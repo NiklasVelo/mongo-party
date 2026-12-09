@@ -88,11 +88,35 @@ func setup(id: int, local: bool, start_facing: float) -> void:
 		collision_mask = 0
 
 
-## Neuer Netzwerkzustand für eine fremde Figur.
-func apply_remote(pos: Vector3, new_facing: float, new_anim: String) -> void:
+## Puffer für fremde Figuren: [Zeit des Absenders, Position, Blickrichtung, Animation].
+## Die Figur wird leicht verzögert zwischen zwei Zuständen abgespielt. So bleibt sie auch
+## flüssig, wenn Pakete in Schüben ankommen (z. B. Fenster des Spielers im Hintergrund,
+## Windows bremst es dann aus).
+var _snapshots: Array = []
+var _clock_offset := INF # Ortszeit - Absenderzeit (kleinster beobachteter Wert, driftet nach oben)
+var _last_arrival := -1.0
+var _gap := 0.05 # größter Abstand zwischen Paketen in letzter Zeit
+var _delay := 0.1
+
+
+## Neuer Netzwerkzustand für eine fremde Figur. sender_time < 0: ohne Puffer.
+func apply_remote(pos: Vector3, new_facing: float, new_anim: String, sender_time := -1.0) -> void:
 	_target_position = pos
 	_target_facing = new_facing
-	anim = new_anim
+	if sender_time < 0.0:
+		anim = new_anim
+		return
+	var now := Time.get_ticks_usec() / 1000000.0
+	_clock_offset = minf(_clock_offset, now - sender_time)
+	if _last_arrival >= 0.0:
+		_gap = maxf(now - _last_arrival, _gap * 0.97)
+	_last_arrival = now
+	_delay = clampf(0.05 + _gap, 0.1, 0.6)
+	if not _snapshots.is_empty() and sender_time <= float(_snapshots.back()[0]):
+		return
+	_snapshots.append([sender_time, pos, new_facing, new_anim])
+	if _snapshots.size() > 60:
+		_snapshots.pop_front()
 
 
 func _physics_process(delta: float) -> void:
@@ -233,11 +257,38 @@ func teleport(pos: Vector3, new_facing: float) -> void:
 
 
 func _remote_update(delta: float) -> void:
+	if not _snapshots.is_empty():
+		_play_snapshots(delta)
+		return
 	if global_position.distance_to(_target_position) > 6.0:
 		global_position = _target_position # zu weit weg: direkt springen
 	else:
 		global_position = global_position.lerp(_target_position, 1.0 - exp(-15.0 * delta))
 	facing = lerp_angle(facing, _target_facing, 1.0 - exp(-15.0 * delta))
+	character.move_speed = 1.0
+
+
+func _play_snapshots(delta: float) -> void:
+	# Versatz langsam nach oben treiben, damit er sich an höhere Laufzeiten anpasst
+	_clock_offset += 0.1 * delta
+	var render_time := Time.get_ticks_usec() / 1000000.0 - _clock_offset - _delay
+	while _snapshots.size() >= 2 and float(_snapshots[1][0]) <= render_time:
+		_snapshots.pop_front()
+	var a: Array = _snapshots[0]
+	var pos: Vector3 = a[1]
+	var new_facing: float = a[2]
+	if _snapshots.size() >= 2 and float(a[0]) <= render_time:
+		var b: Array = _snapshots[1]
+		var f := clampf((render_time - float(a[0])) / maxf(0.001, float(b[0]) - float(a[0])), 0.0, 1.0)
+		if (a[1] as Vector3).distance_to(b[1]) < 6.0: # sonst Teleport: nicht durch die Welt gleiten
+			pos = (a[1] as Vector3).lerp(b[1], f)
+			new_facing = lerp_angle(a[2], b[2], f)
+	if global_position.distance_to(pos) > 6.0:
+		global_position = pos
+	else:
+		global_position = global_position.lerp(pos, 1.0 - exp(-30.0 * delta))
+	facing = lerp_angle(facing, new_facing, 1.0 - exp(-30.0 * delta))
+	anim = a[3]
 	character.move_speed = 1.0
 
 

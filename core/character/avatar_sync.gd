@@ -48,11 +48,19 @@ func remove(id: int) -> void:
 		avatars[id].queue_free()
 		avatars.erase(id)
 		_latest.erase(id)
+		_pending.erase(id)
 	if local_avatar and local_avatar.player_id == id:
 		local_avatar = null
 
 
+## Simulationszeit dieser Instanz (Summe der Physikschritte) als Zeitstempel der Zustände
+var _sim_time := 0.0
+## Server: noch nicht verteilte Zustände je Spieler (alle, nicht nur der letzte)
+var _pending: Dictionary = {}
+
+
 func _physics_process(delta: float) -> void:
+	_sim_time += delta
 	# Nur während das Minispiel läuft übertragen. Danach könnten Pakete noch
 	# unterwegs sein, wenn das Minispiel schon entfernt wurde.
 	if GameManager.phase != GameManager.Phase.PLAYING:
@@ -64,39 +72,48 @@ func _physics_process(delta: float) -> void:
 			_send_timer = SEND_INTERVAL
 			var a := local_avatar
 			if NetworkManager.is_server():
-				_store_state(a.player_id, a.global_position, a.facing, a.character.anim)
+				_store_state(a.player_id, a.global_position, a.facing, a.character.anim, _sim_time)
 			else:
-				_rpc_client_state.rpc_id(1, a.global_position, a.facing, a.character.anim)
+				_rpc_client_state.rpc_id(1, a.global_position, a.facing, a.character.anim, _sim_time)
 
 	# Server: alle Positionen gebündelt verteilen
 	if NetworkManager.is_server():
 		_broadcast_timer -= delta
 		if _broadcast_timer <= 0.0:
 			_broadcast_timer = SEND_INTERVAL
+			if _pending.is_empty():
+				return
 			for peer in GameManager.get_viewers():
 				if NetworkManager.is_peer_connected(peer):
-					_rpc_states.rpc_id(peer, _latest)
+					_rpc_states.rpc_id(peer, _pending)
+			_pending = {}
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _rpc_client_state(pos: Vector3, facing: float, anim: String) -> void:
+func _rpc_client_state(pos: Vector3, facing: float, anim: String, time: float) -> void:
 	if NetworkManager.is_server():
-		_store_state(multiplayer.get_remote_sender_id(), pos, facing, anim)
+		_store_state(multiplayer.get_remote_sender_id(), pos, facing, anim, time)
 
 
-func _store_state(id: int, pos: Vector3, facing: float, anim: String) -> void:
+func _store_state(id: int, pos: Vector3, facing: float, anim: String, time: float) -> void:
 	if not avatars.has(id):
 		return
-	_latest[id] = [pos, facing, anim]
+	_latest[id] = [pos, facing, anim, time]
+	if not _pending.has(id):
+		_pending[id] = []
+	_pending[id].append(_latest[id])
+	if _pending[id].size() > 20:
+		_pending[id].pop_front()
 	var avatar: PlayerAvatar = avatars[id]
 	if not avatar.is_local:
-		avatar.apply_remote(pos, facing, anim)
+		avatar.apply_remote(pos, facing, anim, time)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _rpc_states(states: Dictionary) -> void:
+	# Je Spieler alle Zustände seit dem letzten Paket, in Reihenfolge
 	for id: int in states:
 		var avatar: PlayerAvatar = avatars.get(id)
 		if avatar and not avatar.is_local:
-			var s: Array = states[id]
-			avatar.apply_remote(s[0], s[1], s[2])
+			for s: Array in states[id]:
+				avatar.apply_remote(s[0], s[1], s[2], s[3])

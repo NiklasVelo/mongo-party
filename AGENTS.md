@@ -48,7 +48,7 @@ Repo: `git@github.com:devjosh8/mongo-party.git`, Branch `main`.
   (der Nutzer füllt sie per KI auf).
 - Verstecken (Prop Hunt): genau 1 Sucher, mindestens 4 Spieler, nur solo.
 - Heiße Kartoffel: mindestens 5 Spieler, nur solo. Kritzel-Raten: Team nur 2er-Teams,
-  höchstens 3 Durchgänge, niemand zeichnet doppelt.
+  mindestens 4 Spieler, höchstens 5 Durchgänge, niemand zeichnet doppelt.
 - Spielbeschreibungen (`description` in `info.tres`) kurz halten: 1–2 Sätze.
 - Assets: nichts herunterladen ohne Zustimmung. Grafik entsteht prozedural (Shader, Meshes
   aus Code). Keine Nachbauten existierender Spiele.

@@ -524,7 +524,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Kritzel-Raten
 
-- Einer zeichnet, alle anderen raten im Chat (`minigames/kritzel_raten/`). Höchstens 3
+- Einer zeichnet, alle anderen raten im Chat (`minigames/kritzel_raten/`). Ab 4 Spielern, höchstens 5
   Durchgänge; niemand zeichnet zweimal, im Team zeichnet jedes Team höchstens einmal.
 - Team-Modus nur mit 2er-Teams: `team_size = 2` in der `info.tres` (neues Feld in
   `MinigameInfo`; `GameManager` lässt dann nur passende Aufteilungen zu).
@@ -550,6 +550,15 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (Umschauen), je Faktor 0,2–3,0. Gespeichert in `user://settings.cfg`, Abschnitt `mouse`.
 - Code: `core/settings.gd` (`Settings.mouse("flight")` usw.), Fenster `ui/settings_panel.gd`.
   Neue Minispiele mit Maussteuerung multiplizieren ihre Empfindlichkeit mit dem passenden Faktor.
+
+## Figuren-Synchronisation (AvatarSync)
+
+- Jeder Zustand (Position, Blickrichtung, Animation) trägt die Simulationszeit des Absenders.
+  Der Server leitet alle Zwischenstände weiter (nicht nur den letzten), die Empfänger puffern
+  sie und spielen fremde Figuren leicht verzögert (mind. 0,1 s, mehr bei unregelmäßigen
+  Paketen) zwischen zwei Zuständen ab (`PlayerAvatar._play_snapshots`).
+- Grund: Ist das Fenster eines Spielers im Hintergrund, bremst Windows es aus, und seine
+  Pakete kommen in Schüben. Ohne Puffer ruckelte seine Figur bei allen anderen.
 
 ## Ladescreen zwischen den Minispielen
 

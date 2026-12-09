@@ -12,6 +12,6 @@ scene_path = "res://minigames/kritzel_raten/kritzel_raten.tscn"
 supports_solo = true
 supports_teams = true
 team_size = 2
-min_players = 2
+min_players = 4
 max_players = 8
 max_duration = 300.0

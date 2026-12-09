@@ -1,5 +1,5 @@
 extends Minigame
-## Kritzel-Raten: Einer zeichnet ein Wort, die anderen raten im Chat. Höchstens 3 Durchgänge,
+## Kritzel-Raten: Einer zeichnet ein Wort, die anderen raten im Chat. Höchstens 5 Durchgänge,
 ## niemand zeichnet zweimal (bei Teams: jedes Team höchstens einmal).
 ## Solo: Wer zuerst richtig rät, gewinnt den Durchgang. Team (nur 2er-Teams): das Team des
 ## ersten richtigen Raters. Das Wort ist für alle Rater zuerst nur Unterstriche; mit der
@@ -16,7 +16,7 @@ const WORDS_PATH := "res://assets/woerter/kritzel_raten.txt"
 
 const TURN_TIME := 80.0
 const BETWEEN := 5.0
-const MAX_TURNS := 3
+const MAX_TURNS := 5
 const CANVAS := Vector2i(800, 600)
 const GUESS_POINTS := 3
 const DRAWER_POINTS := 1
