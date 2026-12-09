@@ -1,0 +1,386 @@
+extends Node
+## Zentrale Netzwerkverwaltung (Autoload "NetworkManager").
+##
+## Startet dedizierten Server, Host (Server + Spieler) oder Client und führt
+## die Spielerliste. Nur der Server verändert die Liste; Clients bekommen sie
+## per RPC gespiegelt. Clients schicken Wünsche (Bereit, Farbe, ...) als
+## Anfrage an den Server, der sie prüft und den neuen Stand an alle verteilt.
+
+const PlayerColors := preload("res://core/player_colors.gd")
+
+## Spielerliste hat sich geändert (auf allen Instanzen).
+signal players_changed
+## Client/Host: wir wurden vom Server aufgenommen.
+signal joined
+## Verbindung beendet. reason ist leer, wenn man selbst verlassen hat.
+signal disconnected(reason: String)
+## Nur auf dem Server: Spieler wurde aufgenommen bzw. hat das Spiel verlassen.
+signal player_registered(id: int)
+signal player_left(id: int, info: Dictionary)
+
+const PROTOCOL_VERSION := 1
+const DEFAULT_PORT := 7777
+const MAX_PLAYERS := 8
+const MAX_NAME_LENGTH := 16
+const JOIN_TIMEOUT_SEC := 10.0
+
+enum Mode { OFFLINE, SERVER, HOST, CLIENT }
+
+var mode: Mode = Mode.OFFLINE
+## peer_id -> { "name": String, "color": int, "ready": bool, "order": int }
+## "order" ist die Beitrittsreihenfolge (kleinste = Spielleiter).
+var players: Dictionary = {}
+var server_address := ""
+var server_port := DEFAULT_PORT
+
+var _local_name := ""
+var _joined := false
+var _kick_reason := ""
+var _next_order := 0
+var _join_attempt := 0
+
+
+func _ready() -> void:
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected_to_server)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
+
+
+# --- Verbindung aufbauen / beenden -------------------------------------------
+
+## Dedizierter Server ohne eigenen Spieler.
+func start_dedicated_server(port: int) -> Error:
+	var err := _create_server(port)
+	if err != OK:
+		return err
+	mode = Mode.SERVER
+	server_port = port
+	log_info("Dedizierter Server läuft auf Port %d (max. %d Spieler)" % [port, MAX_PLAYERS])
+	return OK
+
+
+## Host: Server und gleichzeitig Spieler (zum lokalen Testen).
+func host_game(player_name: String, port: int) -> Error:
+	var err := _create_server(port)
+	if err != OK:
+		return err
+	mode = Mode.HOST
+	server_address = "127.0.0.1"
+	server_port = port
+	_local_name = player_name
+	log_info("Host läuft auf Port %d" % port)
+	_server_register(1, player_name, PROTOCOL_VERSION)
+	return OK
+
+
+func join_game(player_name: String, address: String, port: int) -> Error:
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(address, port)
+	if err != OK:
+		return err
+	multiplayer.multiplayer_peer = peer
+	mode = Mode.CLIENT
+	server_address = address
+	server_port = port
+	_local_name = player_name
+	_kick_reason = ""
+	# Eigene Zeitüberschreitung, damit man nicht ewig auf "Verbinde..." hängt.
+	_join_attempt += 1
+	var attempt := _join_attempt
+	get_tree().create_timer(JOIN_TIMEOUT_SEC).timeout.connect(func() -> void:
+		if attempt == _join_attempt and mode == Mode.CLIENT and not _joined:
+			_end("Zeitüberschreitung: Der Server antwortet nicht.")
+	)
+	return OK
+
+
+## Verbindung selbst beenden (Button "Verlassen").
+func leave() -> void:
+	_end("")
+
+
+func _create_server(port: int) -> Error:
+	var peer := ENetMultiplayerPeer.new()
+	# Zwei Plätze mehr als Spieler, damit wir "Server voll" noch mitteilen können.
+	var err := peer.create_server(port, MAX_PLAYERS + 2)
+	if err != OK:
+		return err
+	multiplayer.multiplayer_peer = peer
+	players.clear()
+	_next_order = 0
+	return OK
+
+
+func _end(reason: String) -> void:
+	if mode == Mode.OFFLINE:
+		return
+	if reason != "":
+		log_info("Verbindung beendet: " + reason)
+	mode = Mode.OFFLINE
+	_join_attempt += 1
+	var peer := multiplayer.multiplayer_peer
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	if peer:
+		peer.close()
+	players.clear()
+	_joined = false
+	_kick_reason = ""
+	players_changed.emit()
+	disconnected.emit(reason)
+
+
+# --- Abfragen -----------------------------------------------------------------
+
+func is_server() -> bool:
+	return mode == Mode.SERVER or mode == Mode.HOST
+
+
+func is_dedicated_server() -> bool:
+	return mode == Mode.SERVER
+
+
+func local_id() -> int:
+	return multiplayer.get_unique_id()
+
+
+func has_joined() -> bool:
+	return _joined
+
+
+func get_player(id: int) -> Dictionary:
+	return players.get(id, {})
+
+
+func get_player_name(id: int) -> String:
+	return players[id]["name"] if players.has(id) else "?"
+
+
+func get_player_color(id: int) -> Color:
+	return PlayerColors.get_color(players[id]["color"]) if players.has(id) else Color.GRAY
+
+
+## Spieler-IDs sortiert nach Beitrittsreihenfolge.
+func get_sorted_ids() -> Array[int]:
+	var ids: Array[int] = []
+	for id: int in players:
+		ids.append(id)
+	ids.sort_custom(func(a: int, b: int) -> bool:
+		return players[a]["order"] < players[b]["order"])
+	return ids
+
+
+## Der am längsten verbundene Spieler ist Spielleiter. -1 = niemand.
+func get_leader_id() -> int:
+	var ids := get_sorted_ids()
+	return ids[0] if not ids.is_empty() else -1
+
+
+func is_local_leader() -> bool:
+	return _joined and get_leader_id() == local_id()
+
+
+func all_ready() -> bool:
+	if players.is_empty():
+		return false
+	for id: int in players:
+		if not players[id]["ready"]:
+			return false
+	return true
+
+
+func is_color_taken(color: int, except_id: int = 0) -> bool:
+	for id: int in players:
+		if id != except_id and players[id]["color"] == color:
+			return true
+	return false
+
+
+# --- Anfragen von Spielern (Client -> Server) --------------------------------
+
+func request_set_ready(value: bool) -> void:
+	if is_server():
+		_server_set_ready(local_id(), value)
+	else:
+		_rpc_set_ready.rpc_id(1, value)
+
+
+func request_set_color(color: int) -> void:
+	if is_server():
+		_server_set_color(local_id(), color)
+	else:
+		_rpc_set_color.rpc_id(1, color)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_register(player_name: String, version: int) -> void:
+	if is_server():
+		_server_register(multiplayer.get_remote_sender_id(), player_name, version)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_set_ready(value: bool) -> void:
+	if is_server():
+		_server_set_ready(multiplayer.get_remote_sender_id(), value)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_set_color(color: int) -> void:
+	if is_server():
+		_server_set_color(multiplayer.get_remote_sender_id(), color)
+
+
+# --- Server-Logik --------------------------------------------------------------
+
+func _server_register(id: int, player_name: String, version: int) -> void:
+	if players.has(id):
+		return
+	if version != PROTOCOL_VERSION:
+		_kick(id, "Falsche Spielversion (Server: %d, du: %d)." % [PROTOCOL_VERSION, version])
+		return
+	if players.size() >= MAX_PLAYERS:
+		_kick(id, "Der Server ist voll (max. %d Spieler)." % MAX_PLAYERS)
+		return
+	var final_name := _make_unique_name(_sanitize_name(player_name))
+	players[id] = {
+		"name": final_name,
+		"color": _random_free_color(),
+		"ready": false,
+		"order": _next_order,
+	}
+	_next_order += 1
+	log_info("Spieler beigetreten: %s (ID %d)" % [final_name, id])
+	_broadcast_players()
+	player_registered.emit(id)
+
+
+func _server_set_ready(id: int, value: bool) -> void:
+	if not players.has(id) or not GameManager.is_in_lobby():
+		return
+	players[id]["ready"] = value
+	_broadcast_players()
+
+
+func _server_set_color(id: int, color: int) -> void:
+	if not players.has(id) or not GameManager.is_in_lobby():
+		return
+	if color < 0 or color >= PlayerColors.COLORS.size() or is_color_taken(color, id):
+		return
+	players[id]["color"] = color
+	_broadcast_players()
+
+
+## Setzt bei allen Spielern "Bereit" zurück (z. B. nach Spielende).
+func server_reset_ready() -> void:
+	for id: int in players:
+		players[id]["ready"] = false
+	_broadcast_players()
+
+
+func _kick(id: int, reason: String) -> void:
+	log_info("Spieler %d abgewiesen: %s" % [id, reason])
+	_rpc_kicked.rpc_id(id, reason)
+	# Kurz warten, damit die Nachricht vor dem Trennen ankommt.
+	get_tree().create_timer(0.5).timeout.connect(func() -> void:
+		if is_server() and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+			multiplayer.multiplayer_peer.disconnect_peer(id)
+	)
+
+
+func _sanitize_name(player_name: String) -> String:
+	var clean := player_name.strip_edges().replace("\n", " ")
+	if clean.is_empty():
+		clean = "Spieler"
+	return clean.left(MAX_NAME_LENGTH)
+
+
+## Hängt eine Zahl an, falls der Name schon vergeben ist.
+func _make_unique_name(base: String) -> String:
+	var candidate := base
+	var n := 2
+	while _is_name_taken(candidate):
+		candidate = "%s %d" % [base, n]
+		n += 1
+	return candidate
+
+
+func _is_name_taken(player_name: String) -> bool:
+	for id: int in players:
+		if String(players[id]["name"]).to_lower() == player_name.to_lower():
+			return true
+	return false
+
+
+func _random_free_color() -> int:
+	var free: Array[int] = []
+	for i in PlayerColors.COLORS.size():
+		if not is_color_taken(i):
+			free.append(i)
+	return free.pick_random() if not free.is_empty() else randi() % PlayerColors.COLORS.size()
+
+
+func _broadcast_players() -> void:
+	_rpc_sync_players.rpc(players)
+	_on_players_updated()
+
+
+# --- Server -> Clients ---------------------------------------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_players(new_players: Dictionary) -> void:
+	players = new_players
+	_on_players_updated()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_kicked(reason: String) -> void:
+	_kick_reason = reason
+
+
+func _on_players_updated() -> void:
+	if not _joined and mode != Mode.OFFLINE and players.has(local_id()):
+		_joined = true
+		log_info("Beigetreten als '%s'" % players[local_id()]["name"])
+		joined.emit()
+	players_changed.emit()
+
+
+# --- Signale der Multiplayer-API ---------------------------------------------
+
+func _on_connected_to_server() -> void:
+	# Verbindung steht -> beim Server mit Namen anmelden.
+	_rpc_register.rpc_id(1, _local_name, PROTOCOL_VERSION)
+
+
+func _on_connection_failed() -> void:
+	_end("Verbindung fehlgeschlagen. Läuft der Server? IP und Port prüfen.")
+
+
+func _on_server_disconnected() -> void:
+	_end(_kick_reason if _kick_reason != "" else "Die Verbindung zum Server wurde getrennt.")
+
+
+func _on_peer_connected(_id: int) -> void:
+	pass # Spieler zählen erst nach der Anmeldung (_rpc_register).
+
+
+func _on_peer_disconnected(id: int) -> void:
+	if not is_server() or not players.has(id):
+		return
+	var info: Dictionary = players[id]
+	players.erase(id)
+	log_info("Spieler hat das Spiel verlassen: %s (ID %d)" % [info["name"], id])
+	_broadcast_players()
+	player_left.emit(id, info)
+
+
+# --- Hilfen -------------------------------------------------------------------
+
+func log_info(message: String) -> void:
+	var prefix := "Offline"
+	match mode:
+		Mode.SERVER: prefix = "Server"
+		Mode.HOST: prefix = "Host " + _local_name
+		Mode.CLIENT: prefix = "Client " + _local_name
+	print("[%s] %s" % [prefix, message])

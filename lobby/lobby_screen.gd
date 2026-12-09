@@ -1,0 +1,144 @@
+extends Control
+## Lobby: zeigt alle Spieler (Name, Farbe, Bereit-Status), Farbwahl,
+## Rundenzahl und Start-Button für den Spielleiter.
+
+const CmdLine := preload("res://core/cmdline.gd")
+const PlayerColors := preload("res://core/player_colors.gd")
+
+@onready var _info_label: Label = %InfoLabel
+@onready var _player_list: VBoxContainer = %PlayerList
+@onready var _color_grid: GridContainer = %ColorGrid
+@onready var _rounds_spin: SpinBox = %RoundsSpin
+@onready var _hint_label: Label = %HintLabel
+@onready var _leave_button: Button = %LeaveButton
+@onready var _ready_button: Button = %ReadyButton
+@onready var _start_button: Button = %StartButton
+
+var _color_buttons: Array[Button] = []
+
+
+func _ready() -> void:
+	NetworkManager.players_changed.connect(_refresh)
+	GameManager.state_changed.connect(_refresh)
+	_leave_button.pressed.connect(NetworkManager.leave)
+	_ready_button.toggled.connect(NetworkManager.request_set_ready)
+	_start_button.pressed.connect(GameManager.request_start_game)
+	_rounds_spin.min_value = GameManager.MIN_ROUNDS
+	_rounds_spin.max_value = GameManager.MAX_ROUNDS
+	_rounds_spin.value_changed.connect(func(v: float) -> void: GameManager.request_set_rounds(int(v)))
+	_build_color_buttons()
+
+	if NetworkManager.mode == NetworkManager.Mode.HOST:
+		_info_label.text = "Du bist Host (Port %d)" % NetworkManager.server_port
+	else:
+		_info_label.text = "Server %s:%d" % [NetworkManager.server_address, NetworkManager.server_port]
+	get_window().title = "Partyspiel – " + NetworkManager.get_player_name(NetworkManager.local_id())
+
+	_refresh()
+	if CmdLine.has_flag("auto-ready"):
+		NetworkManager.request_set_ready(true)
+
+
+func _build_color_buttons() -> void:
+	for i in PlayerColors.COLORS.size():
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(36, 36)
+		button.tooltip_text = PlayerColors.NAMES[i]
+		button.pressed.connect(NetworkManager.request_set_color.bind(i))
+		_color_grid.add_child(button)
+		_color_buttons.append(button)
+
+
+func _refresh() -> void:
+	if not NetworkManager.has_joined():
+		return
+	var my_id := NetworkManager.local_id()
+	var me := NetworkManager.get_player(my_id)
+	var leader_id := NetworkManager.get_leader_id()
+	var is_leader := leader_id == my_id
+
+	# Spielerliste neu aufbauen
+	for child in _player_list.get_children():
+		child.queue_free()
+	var ready_count := 0
+	for id in NetworkManager.get_sorted_ids():
+		var info: Dictionary = NetworkManager.players[id]
+		if info["ready"]:
+			ready_count += 1
+		_player_list.add_child(_make_player_row(id, info, id == leader_id, id == my_id))
+
+	# Farbbuttons: belegte Farben sind ausgegraut, die eigene ist umrandet
+	for i in _color_buttons.size():
+		var button := _color_buttons[i]
+		var taken := NetworkManager.is_color_taken(i, my_id)
+		var own: bool = me.get("color", -1) == i
+		_style_color_button(button, PlayerColors.COLORS[i], own)
+		button.disabled = taken or own
+		button.modulate.a = 0.25 if taken else 1.0
+
+	# Bereit-Button
+	var am_ready: bool = me.get("ready", false)
+	_ready_button.set_pressed_no_signal(am_ready)
+	_ready_button.text = "Bereit ✔" if am_ready else "Bereit?"
+
+	# Rundenzahl: nur der Spielleiter darf sie ändern
+	_rounds_spin.set_value_no_signal(GameManager.rounds_total)
+	_rounds_spin.editable = is_leader
+
+	# Start-Button und Hinweis
+	var total := NetworkManager.players.size()
+	var everyone_ready := NetworkManager.all_ready()
+	_start_button.visible = is_leader
+	_start_button.disabled = not everyone_ready
+	if is_leader:
+		_hint_label.text = "Alle sind bereit – du kannst starten!" if everyone_ready \
+				else "Du bist Spielleiter. Warte, bis alle bereit sind (%d/%d)." % [ready_count, total]
+	else:
+		_hint_label.text = "Warte auf Spielleiter %s ... (%d/%d bereit)" % [
+				NetworkManager.get_player_name(leader_id), ready_count, total]
+
+	# Nur zum automatisierten Testen
+	if is_leader and everyone_ready and CmdLine.has_flag("auto-start"):
+		GameManager.request_start_game.call_deferred()
+
+
+func _make_player_row(id: int, info: Dictionary, is_leader: bool, is_me: bool) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+
+	var swatch := ColorRect.new()
+	swatch.custom_minimum_size = Vector2(24, 24)
+	swatch.color = PlayerColors.get_color(info["color"])
+	row.add_child(swatch)
+
+	var name_label := Label.new()
+	name_label.text = info["name"] + (" (du)" if is_me else "")
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+
+	if is_leader:
+		var leader_label := Label.new()
+		leader_label.text = "Spielleiter"
+		leader_label.modulate = Color(1, 0.85, 0.3)
+		row.add_child(leader_label)
+
+	var ready_label := Label.new()
+	ready_label.custom_minimum_size = Vector2(110, 0)
+	ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ready_label.text = "bereit" if info["ready"] else "nicht bereit"
+	ready_label.modulate = Color(0.4, 1, 0.4) if info["ready"] else Color(0.6, 0.6, 0.6)
+	row.add_child(ready_label)
+
+	row.name = "Player_%d" % id
+	return row
+
+
+func _style_color_button(button: Button, color: Color, selected: bool) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(4)
+	if selected:
+		box.set_border_width_all(3)
+		box.border_color = Color.WHITE
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		button.add_theme_stylebox_override(state, box)

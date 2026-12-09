@@ -1,0 +1,110 @@
+extends Control
+## Hauptmenü: Name, IP und Port eingeben, dann beitreten oder hosten.
+
+const CmdLine := preload("res://core/cmdline.gd")
+const SETTINGS_PATH := "user://settings.cfg"
+
+@onready var _name_edit: LineEdit = %NameEdit
+@onready var _ip_edit: LineEdit = %IpEdit
+@onready var _port_spin: SpinBox = %PortSpin
+@onready var _join_button: Button = %JoinButton
+@onready var _host_button: Button = %HostButton
+@onready var _cancel_button: Button = %CancelButton
+@onready var _quit_button: Button = %QuitButton
+@onready var _status_label: Label = %StatusLabel
+
+
+func _ready() -> void:
+	_join_button.pressed.connect(_on_join_pressed)
+	_host_button.pressed.connect(_on_host_pressed)
+	_cancel_button.pressed.connect(_on_cancel_pressed)
+	_quit_button.pressed.connect(func() -> void: get_tree().quit())
+	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
+	_load_settings()
+	_name_edit.grab_focus()
+	get_window().title = "Partyspiel"
+
+
+func show_message(text: String, is_error: bool = false) -> void:
+	_status_label.text = text
+	_status_label.modulate = Color(1, 0.5, 0.5) if is_error else Color.WHITE
+	_set_busy(false)
+
+
+## Entwickler-Abkürzungen: --name X, --join [IP], --host, --port N
+func apply_cmdline() -> void:
+	if CmdLine.has_flag("name"):
+		_name_edit.text = CmdLine.get_value("name")
+	if CmdLine.has_flag("port"):
+		_port_spin.value = CmdLine.get_value("port").to_int()
+	if CmdLine.has_flag("host"):
+		_on_host_pressed()
+	elif CmdLine.has_flag("join"):
+		_ip_edit.text = CmdLine.get_value("join", "127.0.0.1")
+		_on_join_pressed()
+
+
+func _on_join_pressed() -> void:
+	if not _check_name():
+		return
+	var ip := _ip_edit.text.strip_edges()
+	if ip.is_empty():
+		show_message("Bitte eine Server-IP eingeben.", true)
+		return
+	var port := int(_port_spin.value)
+	_save_settings()
+	var err := NetworkManager.join_game(_player_name(), ip, port)
+	if err != OK:
+		show_message("Verbindung konnte nicht aufgebaut werden: " + error_string(err), true)
+		return
+	show_message("Verbinde mit %s:%d ..." % [ip, port])
+	_set_busy(true)
+
+
+func _on_host_pressed() -> void:
+	if not _check_name():
+		return
+	var port := int(_port_spin.value)
+	_save_settings()
+	var err := NetworkManager.host_game(_player_name(), port)
+	if err != OK:
+		show_message("Hosten fehlgeschlagen. Ist Port %d schon belegt? (%s)" % [port, error_string(err)], true)
+
+
+func _on_cancel_pressed() -> void:
+	NetworkManager.leave()
+	show_message("Abgebrochen.")
+
+
+func _check_name() -> bool:
+	if _player_name().is_empty():
+		show_message("Bitte gib einen Namen ein.", true)
+		_name_edit.grab_focus()
+		return false
+	return true
+
+
+func _player_name() -> String:
+	return _name_edit.text.strip_edges()
+
+
+func _set_busy(busy: bool) -> void:
+	_join_button.disabled = busy
+	_host_button.disabled = busy
+	_cancel_button.visible = busy
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		_name_edit.text = cfg.get_value("player", "name", "")
+		_ip_edit.text = cfg.get_value("network", "ip", "127.0.0.1")
+		_port_spin.value = cfg.get_value("network", "port", NetworkManager.DEFAULT_PORT)
+
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("player", "name", _player_name())
+	cfg.set_value("network", "ip", _ip_edit.text.strip_edges())
+	cfg.set_value("network", "port", int(_port_spin.value))
+	cfg.save(SETTINGS_PATH)
