@@ -79,7 +79,7 @@ var _round_names: Dictionary = {}
 ## Peers, die das aktuelle Minispiel geladen haben (Empfänger für Minispiel-RPCs).
 var _viewers: Array[int] = []
 var _phase_time_left := 0.0
-var _last_minigame_id := ""
+var _played_ids: Array[String] = [] # Minispiele dieser Partie, in Reihenfolge
 var _final_started_msec := 0
 
 
@@ -210,7 +210,7 @@ func _server_start_game(sender: int) -> void:
 	for id in NetworkManager.get_sorted_ids():
 		_ensure_score_entry(id)
 	round_index = 0
-	_last_minigame_id = ""
+	_played_ids.clear()
 	_start_round()
 
 
@@ -220,13 +220,13 @@ func _start_round() -> void:
 		_server_return_to_lobby()
 		return
 	round_index += 1
-	var info := MinigameRegistry.pick(ids.size(), _last_minigame_id, CmdLine.has_flag("test-minigames"))
+	var info := MinigameRegistry.pick(ids.size(), _played_ids, CmdLine.has_flag("test-minigames"))
 	# Zum Testen: --minigame ID spielt immer dieses Minispiel
 	var forced := MinigameRegistry.get_info(CmdLine.get_value("minigame", ""))
 	if forced:
 		info = forced
 	minigame_id = info.id
-	_last_minigame_id = info.id
+	_played_ids.append(info.id)
 	round_seed = randi()
 	participants = ids
 	Teams.set_override(info.team_names, info.team_colors) # gleich für die Log-Ausgabe

@@ -28,8 +28,11 @@ static func get_info(id: String) -> MinigameInfo:
 
 
 ## Wählt zufällig ein passendes Minispiel für die Spielerzahl.
-## Das zuletzt gespielte wird nach Möglichkeit nicht direkt wiederholt.
-static func pick(player_count: int, last_id: String, include_test: bool) -> MinigameInfo:
+## played: alle in dieser Partie schon gespielten IDs (in Reihenfolge). Es kommen zuerst
+## die Minispiele dran, die am seltensten gespielt wurden; erst wenn alle passenden einmal
+## dran waren, wiederholt sich eines. Das zuletzt gespielte kommt nie direkt noch einmal,
+## sofern es eine Alternative gibt.
+static func pick(player_count: int, played: Array[String], include_test: bool) -> MinigameInfo:
 	_load_all()
 	var paths: Array[String] = MINIGAMES.duplicate()
 	if include_test or paths.is_empty():
@@ -43,10 +46,15 @@ static func pick(player_count: int, last_id: String, include_test: bool) -> Mini
 		# Notfall: irgendein Minispiel nehmen, statt die Partie abzubrechen.
 		for path in paths:
 			candidates.append(load(path))
-	if candidates.size() > 1:
+	if candidates.size() > 1 and not played.is_empty():
 		for info in candidates.duplicate():
-			if info.id == last_id:
+			if info.id == played.back():
 				candidates.erase(info)
+	# Nur die am seltensten gespielten behalten
+	var fewest := INF
+	for info in candidates:
+		fewest = minf(fewest, played.count(info.id))
+	candidates = candidates.filter(func(info: MinigameInfo) -> bool: return played.count(info.id) == fewest)
 	return candidates.pick_random()
 
 

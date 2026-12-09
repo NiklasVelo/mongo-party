@@ -200,8 +200,9 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
 ## Runden-Framework
 
 Eine Partie besteht aus N Runden. Jede Runde ist ein Minispiel, das der Server zufällig aus
-der Registry wählt. Er nimmt nur Minispiele, die zur Spielerzahl passen, und wiederholt das
-letzte nicht direkt, falls es Alternativen gibt. Ablauf pro Runde:
+der Registry wählt. Er nimmt nur Minispiele, die zur Spielerzahl passen. Innerhalb einer
+Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederholt, und das
+letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
 [Auslosung] -> Intro (6 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
