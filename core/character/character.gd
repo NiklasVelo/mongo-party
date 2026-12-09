@@ -6,7 +6,7 @@ extends Node3D
 ## Nur Optik: Bewegung und Physik macht z. B. PlayerAvatar.
 ## Animationen sind prozedural (Gliedmaßen werden per Code gedreht). Über
 ## `anim` wählt man die Animation:
-##   "idle", "run", "jump", "fall", "sit", "cheer"
+##   "idle", "run", "jump", "fall", "sit", "cheer", "crouch", "crouch_walk"
 ## Blickrichtung ist -Z (wie bei Godot-Kameras).
 ##
 ## Benutzung:
@@ -22,6 +22,8 @@ const Teams := preload("res://core/teams.gd")
 var anim := "idle"
 ## Laufgeschwindigkeit 0..1 (steuert Tempo der Laufanimation).
 var move_speed := 1.0
+## Hält etwas mit beiden Händen vor sich (z. B. ein Gewehr): Arme nach vorn.
+var holds_item := false
 
 @onready var _model: Node3D = $Model
 @onready var _arm_l: Node3D = $Model/ArmL
@@ -167,6 +169,18 @@ func _process(delta: float) -> void:
 			arm_l.x = 0.4 + sin(t * 2.0) * 0.05
 			arm_r.x = 0.4 + sin(t * 2.0 + 1.0) * 0.05
 			model_y = -0.5
+		"crouch":
+			# Ausfallschritt: Hüfte 0,27 m hoch, Beine (0,65 m) schräg bis zum Boden
+			leg_l = 1.14
+			leg_r = -1.14
+			model_y = -0.38
+			lean = -0.2
+		"crouch_walk":
+			var c := sin(t * 9.0)
+			leg_l = 1.14 + c * 0.2
+			leg_r = -1.14 + c * 0.2
+			model_y = -0.38 + absf(c) * 0.03
+			lean = -0.25
 		"cheer":
 			var w := sin(t * 10.0) * 0.35
 			arm_l = Vector2(2.9, -0.4 + w)
@@ -176,6 +190,10 @@ func _process(delta: float) -> void:
 			arm_l = Vector2(sin(t * 2.0) * 0.05, -0.08)
 			arm_r = Vector2(-sin(t * 2.0) * 0.05, 0.08)
 			model_y = sin(t * 2.0) * 0.015
+
+	if holds_item and anim != "cheer" and anim != "fall":
+		arm_r = Vector2(1.45, 0.05)
+		arm_l = Vector2(1.35, 0.45)
 
 	# Weich zum Ziel überblenden
 	var k := 1.0 - exp(-15.0 * delta)

@@ -14,7 +14,7 @@ const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd"
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 
-const DURCHGAENGE := 5
+const DURCHGAENGE := 3
 const ROUND_TIME := 90.0
 const PREP_TIME := 3.0
 const END_TIME := 4.0
@@ -27,6 +27,7 @@ const FOV_SCOPE := 18.0
 ## Streuung ohne Zielfernrohr (Bogenmaß, ca. 3°).
 const HIP_SPREAD := 0.05
 const EYE_HEIGHT := 1.6
+const EYE_HEIGHT_CROUCH := 1.15
 const MOUSE_SENSITIVITY := 0.0025
 const SCOPED_SENSITIVITY := 0.3
 const SCOPED_SPEED := 0.45
@@ -58,6 +59,7 @@ var _camera: Camera3D
 var _yaw := 0.0
 var _pitch := 0.0
 var _scoped := false
+var _eye := EYE_HEIGHT
 var _ammo := MAG_SIZE
 var _reload_left := 0.0
 var _cooldown := 0.0
@@ -106,10 +108,13 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	for id in p_players:
 		var avatar := _avatars.get_avatar(id)
 		avatar.face_camera = true
+		avatar.can_crouch = true
 		_add_hitbox(id, avatar)
-		# Gegner-Namen nicht durch Wände (sonst verraten sie jedes Versteck)
-		var friendly := id == local_id() or (is_team_mode() and get_team_of(id) == get_team_of(local_id()))
-		avatar.character.set_name_through_walls(friendly)
+		# Keine Namen über den Köpfen (sonst verraten sie jedes Versteck)
+		avatar.character.set_name_visible(false)
+		# Alle anderen halten sichtbar ein Gewehr
+		if id != local_id():
+			_add_held_rifle(avatar)
 	var own := _avatars.local_avatar
 	if own:
 		own.hide_model = true # Ego-Perspektive: eigene Figur nicht sehen
@@ -168,6 +173,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	_update_hitbox_heights()
 	# Schüsse im Physik-Schritt auswerten (nur dort darf der Raum abgefragt werden)
 	if is_server():
 		for shot: Array in _pending_shots:
@@ -575,7 +581,9 @@ func _local_tick(delta: float) -> void:
 func _update_camera(delta: float) -> void:
 	if _own_alive():
 		var own := _avatars.local_avatar
-		_camera.global_position = own.global_position + Vector3.UP * EYE_HEIGHT
+		var eye_target := EYE_HEIGHT_CROUCH if own.crouching else EYE_HEIGHT
+		_eye = lerpf(_eye, eye_target, 1.0 - exp(-14.0 * delta)) if delta > 0.0 else eye_target
+		_camera.global_position = own.global_position + Vector3.UP * _eye
 		_camera.rotation = Vector3(_pitch, _yaw, 0)
 	else:
 		# Zuschauen: hinter einem lebenden Spieler (Teamkollegen zuerst), Q/E wechselt
@@ -680,6 +688,47 @@ func _add_hitbox(id: int, avatar: PlayerAvatar) -> void:
 	body.add_child(collision)
 	avatar.add_child(body)
 	_hitboxes[id] = body
+
+
+## Geduckte Figuren haben eine niedrigere Trefferzone (Animation kommt übers Netz).
+func _update_hitbox_heights() -> void:
+	for id: int in _hitboxes:
+		var body: StaticBody3D = _hitboxes[id]
+		var avatar := _avatars.get_avatar(id)
+		if not is_instance_valid(body) or avatar == null:
+			continue
+		var crouched := avatar.character.anim.begins_with("crouch")
+		var collision: CollisionShape3D = body.get_child(0)
+		var shape: CapsuleShape3D = collision.shape
+		shape.height = 1.5 if crouched else 1.9
+		collision.position.y = 0.75 if crouched else 0.95
+
+
+## Kleines Gewehr vor der Brust einer Figur (für die Ansicht der anderen).
+func _add_held_rifle(avatar: PlayerAvatar) -> void:
+	avatar.character.holds_item = true
+	var rifle := Node3D.new()
+	rifle.position = Vector3(0.12, 1.18, -0.42)
+	var model: Node3D = avatar.character.get_node("Model")
+	model.add_child(rifle)
+	var metal := Color(0.16, 0.16, 0.18)
+	var wood := Color(0.42, 0.26, 0.14)
+	for part: Array in [
+		[Vector3(0.08, 0.13, 0.32), Vector3(0, -0.03, 0.2), wood],     # Kolben
+		[Vector3(0.07, 0.09, 0.34), Vector3(0, 0, -0.12), metal],      # Gehäuse
+		[Vector3(0.07, 0.08, 0.3), Vector3(0, -0.012, -0.4), wood],    # Vorderschaft
+		[Vector3(0.035, 0.035, 0.6), Vector3(0, 0.01, -0.7), metal],   # Lauf
+		[Vector3(0.06, 0.06, 0.3), Vector3(0, 0.1, -0.12), metal],     # Zielfernrohr
+	]:
+		var mesh := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = part[0]
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = part[2]
+		box.material = mat
+		mesh.mesh = box
+		mesh.position = part[1]
+		rifle.add_child(mesh)
 
 
 func _set_hitbox(id: int, active: bool) -> void:

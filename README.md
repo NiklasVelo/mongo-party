@@ -397,10 +397,12 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Rechtsklick (halten): Zielfernrohr, starker Zoom, langsamer laufen, Maus feiner.
   Ohne Zielfernrohr streut der Schuss.
 - Solo oder Team (kein Eigenbeschuss). Teams starten beieinander, solo startet jeder
-  möglichst weit weg von den anderen. Gegner-Namen sind nicht durch Wände sichtbar.
-- 5 Durchgänge à max. 90 s. Ein Durchgang endet, wenn nur noch ein Spieler bzw. Team übrig
+  möglichst weit weg von den anderen. Es werden keine Namen über den Figuren angezeigt.
+- Strg oder C (halten): ducken – langsamer, kein Sprung, Kamera und Trefferzone tiefer.
+  Andere Spieler halten sichtbar ein Gewehr.
+- 3 Durchgänge à max. 90 s. Ein Durchgang endet, wenn nur noch ein Spieler bzw. Team übrig
   ist. Punkte pro Durchgang: bei N Spielern/Teams bekommt Platz 1 N Punkte, Platz 2 N−1
-  usw. Nach 5 Durchgängen entscheidet die Summe über die Platzierung.
+  usw. Nach 3 Durchgängen entscheidet die Summe über die Platzierung.
 - Karte (`minigames/scharfschuetzen/sniper_map.gd`): 84 × 84 m, punktsymmetrisch, mit
   Häusern (Fenster auf Augenhöhe, Tür), zwei Aussichtstürmen mit Rampe, Mauern, Hecken,
   Kistenstapeln, Felsen, Bäumen und einem Brunnenplatz in der Mitte. 10 Startpunkte.

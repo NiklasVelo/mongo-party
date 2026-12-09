@@ -37,6 +37,9 @@ var face_camera := false
 var hide_model := false
 ## Tempo-Faktor (z. B. langsamer mit Zielfernrohr).
 var speed_factor := 1.0
+## Darf die Figur ducken (Taste "crouch")? Geduckt: langsamer, kein Sprung.
+var can_crouch := false
+var crouching := false
 ## Faktor für die Beschleunigung am Boden (< 1 = rutschig, z. B. auf Eis).
 var accel_factor := 1.0
 ## Faktor für die Absprunggeschwindigkeit (1.2 -> ca. 1,44-fache Sprunghöhe).
@@ -110,6 +113,11 @@ func _local_physics(delta: float) -> void:
 		elif not GameManager.local_menu_open:
 			input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 			wants_jump = Input.is_action_just_pressed("jump")
+	crouching = can_crouch and controls_enabled and is_on_floor() and not bot \
+			and not GameManager.local_menu_open and Input.is_action_pressed("crouch")
+	if crouching:
+		input *= 0.45
+		wants_jump = false
 
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, camera_yaw)
 	var accel := GROUND_ACCEL * accel_factor if is_on_floor() else AIR_ACCEL
@@ -137,7 +145,9 @@ func _local_physics(delta: float) -> void:
 	# Animation aus dem Bewegungszustand ableiten
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	character.move_speed = horizontal_speed / SPEED
-	if is_on_floor():
+	if is_on_floor() and crouching:
+		anim = "crouch_walk" if horizontal_speed > 0.5 else "crouch"
+	elif is_on_floor():
 		anim = "run" if horizontal_speed > 0.5 else "idle"
 	else:
 		anim = "jump" if velocity.y > 0.0 else "fall"
