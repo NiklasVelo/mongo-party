@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "scharfschuetzen"
+title = "Scharfschützen"
+description = "Sniper-Duell in der Ego-Perspektive! Ein Treffer reicht. Du hast 5 Schuss, dann musst du nachladen. Versteck dich gut. Es gibt 5 Durchgänge: Wer (bzw. welches Team) zuletzt übrig ist, bekommt die meisten Punkte. Nach 5 Durchgängen gewinnt, wer die meisten Punkte hat."
+controls = "WASD laufen · Leertaste springen · Maus zielen · Linksklick schießen · Rechtsklick (halten) Zielfernrohr · R nachladen"
+scene_path = "res://minigames/scharfschuetzen/scharfschuetzen.tscn"
+supports_solo = true
+supports_teams = true
+min_players = 2
+max_players = 8
+max_duration = 560.0

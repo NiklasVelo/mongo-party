@@ -4,7 +4,7 @@
 Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbinden.
 
 > Stand: **Schritt 4 – Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung,
-> Spielfigur und die Minispiele „Plattform-Fallen“, „Wissensabfrage“ und „Lampenfieber“.**
+> Spielfigur und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“ und „Scharfschützen“.**
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -232,6 +232,26 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   ist und wer in welcher Stufe rausgeflogen ist.
 - Platzierung: Wer später rausfliegt, ist besser. In derselben Stufe zählt, wie viele
   Lampen man noch richtig hatte. Der Letzte gewinnt. Nur solo.
+
+## Scharfschützen
+
+- Ego-Perspektive mit Scharfschützengewehr: 5 Schuss, dann 2,5 s nachladen (automatisch
+  oder mit R). Etwa 1 s zwischen zwei Schüssen. Ein Treffer reicht.
+- Rechtsklick (halten): Zielfernrohr, starker Zoom, langsamer laufen, Maus feiner.
+  Ohne Zielfernrohr streut der Schuss.
+- Solo oder Team (kein Eigenbeschuss). Teams starten beieinander, solo startet jeder
+  möglichst weit weg von den anderen. Gegner-Namen sind nicht durch Wände sichtbar.
+- 5 Durchgänge à max. 90 s. Ein Durchgang endet, wenn nur noch ein Spieler bzw. Team übrig
+  ist. Punkte pro Durchgang: bei N Spielern/Teams bekommt Platz 1 N Punkte, Platz 2 N−1
+  usw. Nach 5 Durchgängen entscheidet die Summe über die Platzierung.
+- Karte (`minigames/scharfschuetzen/sniper_map.gd`): 84 × 84 m, punktsymmetrisch, mit
+  Häusern (Fenster auf Augenhöhe, Tür), zwei Aussichtstürmen mit Rampe, Mauern, Hecken,
+  Kistenstapeln, Felsen, Bäumen und einem Brunnenplatz in der Mitte. 10 Startpunkte.
+  Neue Objekte trägt man in `HALF` ein, sie werden automatisch gespiegelt.
+- Der Server prüft jeden Schuss mit einem Strahl gegen Karte und Trefferzonen der Figuren.
+
+**Allgemein bei Team-Spielen:** Das Framework platziert immer ganze Teams. Alle Spieler
+eines Teams bekommen deshalb dieselben Punkte.
 
 ## Ein neues Minispiel hinzufügen
 

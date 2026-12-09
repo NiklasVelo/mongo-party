@@ -31,6 +31,12 @@ var bot_brain: Callable
 var bot_wants_jump := false
 ## Kamerarichtung (Rotation um Y), damit W immer "von der Kamera weg" bedeutet.
 var camera_yaw := 0.0
+## Ego-Perspektive: Figur schaut immer in Kamerarichtung statt in Laufrichtung.
+var face_camera := false
+## Figur nie zeigen (z. B. die eigene in der Ego-Perspektive).
+var hide_model := false
+## Tempo-Faktor (z. B. langsamer mit Zielfernrohr).
+var speed_factor := 1.0
 ## Überschreibt die automatische Animation, z. B. "cheer" für Gewinner.
 var forced_anim := ""
 ## Blickrichtung der Figur (Rotation um Y).
@@ -75,7 +81,7 @@ func _physics_process(delta: float) -> void:
 		_remote_update(delta)
 	character.rotation.y = facing
 	character.anim = forced_anim if forced_anim != "" else anim
-	character.visible = global_position.y > HIDE_BELOW_Y
+	character.visible = global_position.y > HIDE_BELOW_Y and not hide_model
 
 
 func _local_physics(delta: float) -> void:
@@ -92,8 +98,8 @@ func _local_physics(delta: float) -> void:
 
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, camera_yaw)
 	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
-	velocity.x = move_toward(velocity.x, dir.x * SPEED, accel * delta)
-	velocity.z = move_toward(velocity.z, dir.z * SPEED, accel * delta)
+	velocity.x = move_toward(velocity.x, dir.x * SPEED * speed_factor, accel * delta)
+	velocity.z = move_toward(velocity.z, dir.z * SPEED * speed_factor, accel * delta)
 	if is_on_floor():
 		if wants_jump:
 			velocity.y = JUMP_VELOCITY
@@ -102,7 +108,9 @@ func _local_physics(delta: float) -> void:
 	move_and_slide()
 
 	# In Laufrichtung drehen
-	if dir.length() > 0.1:
+	if face_camera:
+		facing = camera_yaw
+	elif dir.length() > 0.1:
 		facing = lerp_angle(facing, atan2(-dir.x, -dir.z), 1.0 - exp(-TURN_SPEED * delta))
 
 	# Animation aus dem Bewegungszustand ableiten

@@ -92,6 +92,11 @@ func set_display_name(text: String) -> void:
 	$Model/NameTag.text = text
 
 
+## Name auch durch Wände sichtbar? (Standard: ja. In Versteck-Spielen für Gegner aus.)
+func set_name_through_walls(value: bool) -> void:
+	$Model/NameTag.no_depth_test = value
+
+
 func set_name_visible(value: bool) -> void:
 	$Model/NameTag.visible = value
 
