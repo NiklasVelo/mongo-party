@@ -11,6 +11,7 @@ const HALF_SIZE := 42.0
 const WALL_HEIGHT := 3.0
 const WALL_THICK := 0.4
 
+const GRASS := Color(0.42, 0.55, 0.32)
 const STONE := Color(0.62, 0.58, 0.52)
 const HOUSE := Color(0.8, 0.68, 0.52)
 const ROOF := Color(0.58, 0.3, 0.25)
@@ -148,7 +149,7 @@ var footprints: Array = []
 ## Baut die Karte unter parent auf.
 func build(parent: Node3D) -> void:
 	var ground := Vector3(0, -0.5, 0)
-	_add_block(parent, ground, Vector3(HALF_SIZE * 2 + 4, 0.5, HALF_SIZE * 2 + 4), Color(0.42, 0.55, 0.32), 0.0, 0.0, false)
+	_add_block(parent, ground, Vector3(HALF_SIZE * 2 + 4, 0.5, HALF_SIZE * 2 + 4), GRASS, 0.0, 0.0, false)
 	# Außenmauern
 	var h := HALF_SIZE + 0.5
 	for side in [Vector3(0, 0, h), Vector3(0, 0, -h)]:
@@ -332,7 +333,17 @@ func _add_wall(parent: Node3D, center: Vector3, length: float, along_x: bool, is
 		_add_block(parent, pos, size, HOUSE, 0.0, 0.0)
 
 
-func _material(color: Color) -> StandardMaterial3D:
+## Große Flächen bekommen den Oberflächen-Shader (Farbe -> Art), der Rest bleibt schlicht.
+func _material(color: Color) -> Material:
+	var kinds := {
+		GRASS: SurfaceMaterial.Kind.GRASS, STONE: SurfaceMaterial.Kind.STONE,
+		ROCK: SurfaceMaterial.Kind.STONE, HOUSE: SurfaceMaterial.Kind.PLASTER,
+		CRATE: SurfaceMaterial.Kind.WOOD, WOOD: SurfaceMaterial.Kind.WOOD,
+		HEDGE: SurfaceMaterial.Kind.FOLIAGE, LEAVES: SurfaceMaterial.Kind.FOLIAGE,
+		SAND: SurfaceMaterial.Kind.DIRT,
+	}
+	if kinds.has(color):
+		return SurfaceMaterial.make(color, kinds[color], 0.0)
 	if not _materials.has(color):
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = color

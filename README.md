@@ -262,6 +262,10 @@ Minispiel, ohne Bild, und simuliert es.
   (`core/character/outline.gdshader`), außer im Geister-Modus.
 - Gemeinsame Shader in `core/shaders/`: `lava.gdshader` (treibende Krustenschollen,
   glühende Risse, pulsierend, ohne Texturen) für die Lavafestung und später Bodenlava.
+- `surface.gdshader` + `core/surface_material.gd` (`SurfaceMaterial.make(Farbe, Art)`):
+  Gras, Erde, Stein, Holz, Putz und Laub mit Farbvariation, selbst erzeugter Normal Map aus
+  3D-Rauschen (keine UVs nötig) und Fake-AO knapp über dem Boden. Genutzt in Verstecken,
+  Scharfschützen und im Flieger-Gelände.
 
 ## Die Spielfigur
 

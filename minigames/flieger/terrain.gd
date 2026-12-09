@@ -118,9 +118,11 @@ func _build_ground(parent: Node3D) -> void:
 					st.add_vertex(v)
 					faces.append(v)
 	var mesh := st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.0
+	# Oberflächen-Shader mit den Vertexfarben; grober Maßstab, man sieht es von weit oben
+	var mat := SurfaceMaterial.make(Color.WHITE, SurfaceMaterial.Kind.GRASS, -10000.0, true).duplicate()
+	mat.set_shader_parameter("scale", 0.12)
+	mat.set_shader_parameter("variation", 0.2)
+	mat.set_shader_parameter("roughness", 1.0)
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = mat
@@ -238,9 +240,8 @@ func _build_trees(parent: Node3D) -> void:
 				Basis.from_scale(Vector3(r, crown_h, r)).rotated(Vector3.UP, rng.randf() * TAU),
 				foot + Vector3(0, trunk_h * 0.6 + crown_h / 2.0, 0)))
 		crowns.set_instance_color(i, Color(0.16, 0.38, 0.18).lerp(Color(0.3, 0.5, 0.2), rng.randf()))
-	var crown_mat := StandardMaterial3D.new()
-	crown_mat.vertex_color_use_as_albedo = true
-	crown_mat.roughness = 1.0
+	var crown_mat := SurfaceMaterial.make(Color.WHITE, SurfaceMaterial.Kind.FOLIAGE, -10000.0, true).duplicate()
+	crown_mat.set_shader_parameter("scale", 0.6)
 	var crown_instance := MultiMeshInstance3D.new()
 	crown_instance.multimesh = crowns
 	crown_instance.material_override = crown_mat

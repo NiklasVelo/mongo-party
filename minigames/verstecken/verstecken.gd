@@ -614,13 +614,14 @@ func _bot_brain(pos: Vector3) -> Vector2:
 
 func _build_farm() -> void:
 	# Boden (Gras) und Weg
-	_block(Vector3(0, -0.5, 0), Vector3(HALF_SIZE * 2 + 4, 1, HALF_SIZE * 2 + 4), Color(0.45, 0.68, 0.32))
-	_deco(Vector3(0, 0.01, 0), Vector3(5, 0.02, HALF_SIZE * 2), Color(0.66, 0.56, 0.4))
-	_deco(Vector3(0, 0.012, 0), Vector3(HALF_SIZE * 2, 0.02, 4), Color(0.66, 0.56, 0.4))
+	var G := SurfaceMaterial.Kind
+	_block(Vector3(0, -0.5, 0), Vector3(HALF_SIZE * 2 + 4, 1, HALF_SIZE * 2 + 4), Color(0.45, 0.68, 0.32), G.GRASS)
+	_deco(Vector3(0, 0.01, 0), Vector3(5, 0.02, HALF_SIZE * 2), Color(0.66, 0.56, 0.4), G.DIRT)
+	_deco(Vector3(0, 0.012, 0), Vector3(HALF_SIZE * 2, 0.02, 4), Color(0.66, 0.56, 0.4), G.DIRT)
 	# Zaun ringsum
 	for side in [-1.0, 1.0]:
-		_block(Vector3(0, 0.6, side * HALF_SIZE), Vector3(HALF_SIZE * 2, 1.2, 0.3), Color(0.72, 0.55, 0.36))
-		_block(Vector3(side * HALF_SIZE, 0.6, 0), Vector3(0.3, 1.2, HALF_SIZE * 2), Color(0.72, 0.55, 0.36))
+		_block(Vector3(0, 0.6, side * HALF_SIZE), Vector3(HALF_SIZE * 2, 1.2, 0.3), Color(0.72, 0.55, 0.36), G.WOOD)
+		_block(Vector3(side * HALF_SIZE, 0.6, 0), Vector3(0.3, 1.2, HALF_SIZE * 2), Color(0.72, 0.55, 0.36), G.WOOD)
 	# Gebäude als Sichtschutz
 	_building(Vector3(-12, 0, -12), Vector3(10, 5, 7), Color(0.72, 0.22, 0.18), Color(0.4, 0.3, 0.28)) # Scheune
 	_building(Vector3(12, 0, 11), Vector3(7, 4, 6), Color(0.92, 0.88, 0.78), Color(0.5, 0.25, 0.2)) # Wohnhaus
@@ -629,8 +630,8 @@ func _build_farm() -> void:
 	# Bäume
 	for p in [Vector3(-4, 0, -17), Vector3(5, 0, -6), Vector3(-17, 0, 2), Vector3(17, 0, -1),
 			Vector3(-5, 0, 7), Vector3(4, 0, 17)]:
-		_block(p + Vector3(0, 1.2, 0), Vector3(0.5, 2.4, 0.5), Color(0.42, 0.3, 0.2))
-		_deco(p + Vector3(0, 3.0, 0), Vector3(2.4, 1.8, 2.4), Color(0.28, 0.55, 0.25))
+		_block(p + Vector3(0, 1.2, 0), Vector3(0.5, 2.4, 0.5), Color(0.42, 0.3, 0.2), G.WOOD)
+		_deco(p + Vector3(0, 3.0, 0), Vector3(2.4, 1.8, 2.4), Color(0.28, 0.55, 0.25), G.FOLIAGE)
 	# Objekte verteilen (feste Saat: auf allen Rechnern gleich)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5150
@@ -679,7 +680,8 @@ func _prop(kind: int, pos: Vector3, yaw: float) -> void:
 
 
 func _building(center: Vector3, size: Vector3, wall: Color, roof: Color) -> void:
-	_block(center + Vector3(0, size.y / 2.0, 0), size, wall)
+	_block(center + Vector3(0, size.y / 2.0, 0), size, wall,
+			SurfaceMaterial.Kind.WOOD if wall.r > wall.g * 1.3 else SurfaceMaterial.Kind.PLASTER)
 	_deco(center + Vector3(0, size.y + 0.25, 0), Vector3(size.x + 0.6, 0.5, size.z + 0.6), roof)
 	_deco(center + Vector3(0, size.y + 0.75, 0), Vector3(size.x * 0.7, 0.5, size.z * 0.5), roof)
 	# Tür und Fenster
@@ -688,7 +690,7 @@ func _building(center: Vector3, size: Vector3, wall: Color, roof: Color) -> void
 		_deco(center + Vector3(x, size.y * 0.6, size.z / 2.0 + 0.02), Vector3(0.9, 0.8, 0.05), Color(0.55, 0.75, 0.9))
 
 
-func _block(center: Vector3, size: Vector3, color: Color) -> void:
+func _block(center: Vector3, size: Vector3, color: Color, kind := -1) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -697,7 +699,7 @@ func _block(center: Vector3, size: Vector3, color: Color) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mi.mesh = mesh
-	mi.material_override = Props.material(color)
+	mi.material_override = _surface(color, kind)
 	body.add_child(mi)
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -707,12 +709,19 @@ func _block(center: Vector3, size: Vector3, color: Color) -> void:
 	_world.add_child(body)
 
 
-func _deco(center: Vector3, size: Vector3, color: Color) -> void:
+## Oberflächen-Shader für große Flächen, sonst schlichtes Material
+func _surface(color: Color, kind: int) -> Material:
+	if kind < 0:
+		return Props.material(color)
+	return SurfaceMaterial.make(color, kind as SurfaceMaterial.Kind, 0.0)
+
+
+func _deco(center: Vector3, size: Vector3, color: Color, kind := -1) -> void:
 	var mi := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mi.mesh = mesh
-	mi.material_override = Props.material(color)
+	mi.material_override = _surface(color, kind)
 	mi.position = center
 	_world.add_child(mi)
 
