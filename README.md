@@ -239,7 +239,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Beim Start läuft eine Einleitung: 4 s Logo mit „Claude + Josh präsentieren“, danach 8 s
   Kamerafahrt über die Scharfschützen-Karte mit herumlaufenden Figuren. Nach 3 s erscheint
   der Titel „Mongo Party“ (Schrift: Luckiest Guy, Apache-Lizenz, `assets/fonts/`).
-  Eine Taste oder ein Klick überspringt sie, `--no-intro` lässt sie ganz weg (für Tests).
+  Sie lässt sich nicht überspringen; nur `--no-intro` lässt sie für Tests weg.
 - Am Ende einer Partie sitzt der Sieger mit Krone auf einem Thron, sein Name steht darüber.
   Bei Gleichstand gibt es mehrere Throne. Die anderen stehen jubelnd daneben und erscheinen
   unten mit Platz und Punkten.

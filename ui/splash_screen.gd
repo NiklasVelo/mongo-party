@@ -3,7 +3,7 @@ extends Control
 ##   1. PRESENTS_TIME s: Logo und "Claude + Josh präsentieren"
 ##   2. CINEMATIC_TIME s: Kamerafahrt über die Scharfschützen-Karte, ein paar
 ##      Figuren laufen herum. Nach TITLE_AT s erscheint der Titel "Mongo Party".
-## Danach (oder bei Tastendruck / Klick) wird finished ausgelöst.
+## Danach wird finished ausgelöst. Im Spiel lässt sie sich nicht überspringen.
 ## Überspringen beim Start: --no-intro
 
 signal finished
@@ -50,13 +50,6 @@ func _ready() -> void:
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	# Überspringen mit beliebiger Taste oder Mausklick
-	if (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed():
-		get_viewport().set_input_as_handled()
-		_finish()
 
 
 func _process(delta: float) -> void:
