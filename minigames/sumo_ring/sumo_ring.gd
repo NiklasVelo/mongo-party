@@ -14,7 +14,8 @@ const Teams := preload("res://core/teams.gd")
 const WaterShader := preload("res://minigames/flieger/water.gdshader")
 const IceShader := preload("res://minigames/sumo_ring/ice.gdshader")
 
-const DURCHGAENGE := 3
+## Durchgänge: 3, ab 4 Spielern 2 (siehe setup)
+var _durchgaenge := 3
 const ROUND_TIME := 75.0
 const PREP_TIME := 3.0
 const END_TIME := 4.0
@@ -108,6 +109,7 @@ var _bot_dash_wait := 1.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_durchgaenge = 2 if p_players.size() >= 4 else 3
 	_rings = 3 + ceili(p_players.size() / 3.0)
 	_build_scene()
 	_build_ice()
@@ -178,7 +180,7 @@ func _process(delta: float) -> void:
 				State.FIGHT:
 					_end_round()
 				State.END:
-					if _round >= DURCHGAENGE:
+					if _round >= _durchgaenge:
 						_finish_game()
 					else:
 						_start_round()
@@ -473,7 +475,7 @@ func _on_prepare(data: Dictionary) -> void:
 	_bot_dash_wait = randf_range(0.5, 1.5)
 	_time_left = ROUND_TIME
 	if _center_label:
-		_center_label.text = "Durchgang %d / %d" % [_round, DURCHGAENGE]
+		_center_label.text = "Durchgang %d / %d" % [_round, _durchgaenge]
 		_update_scores(data.get("points", _points))
 
 
@@ -1018,7 +1020,7 @@ func _build_hud() -> void:
 
 func _update_hud() -> void:
 	_status_label.text = "Durchgang %d / %d   ·   %d s   ·   %d übrig" % [
-			maxi(1, _round), DURCHGAENGE, ceili(_time_left), _alive.size()]
+			maxi(1, _round), _durchgaenge, ceili(_time_left), _alive.size()]
 	if not _own_alive():
 		_dash_label.text = ""
 		if _avatars.local_avatar and _state == State.FIGHT:

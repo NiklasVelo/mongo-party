@@ -6,6 +6,8 @@ extends Minigame
 ## Team-Modus: Das Team, von dem zuletzt noch jemand steht, gewinnt. Ab 45 Sekunden fallen
 ## zusätzlich zufällige Plattformen, immer schneller. Wer runterfällt, ist raus und
 ## schaut zu. Der Letzte gewinnt. Nach 90 Sekunden teilen sich alle Überlebenden Platz 1.
+## Zwei Durchgänge: Pro Durchgang bekommt jeder einen Punkt für jeden, der vor ihm
+## ausgeschieden ist; die Summe entscheidet.
 ##
 ## Server: prüft, wer auf welcher Plattform steht, löst Plattformen aus, erkennt
 ##         Abstürze und beendet das Spiel.
@@ -22,6 +24,10 @@ const TILE_THICKNESS := 0.5
 ## So lange wackelt eine Plattform, bevor sie fällt.
 const SHAKE_TIME := 1.0
 const TIME_LIMIT := 90.0
+const ROUNDS := 2
+## Pause nach einem Durchgang (Sieger jubeln), dann Vorbereitung vor dem nächsten
+const ROUND_PAUSE := 3.5
+const ROUND_PREP := 2.5
 ## Ab dann fallen zusätzlich zufällige Plattformen ...
 const RANDOM_FALL_START := 45.0
 ## ... anfangs alle 1,5 s, zum Schluss alle 0,4 s.
@@ -70,6 +76,13 @@ var _spectate_index := 0
 var _shake_timers: Dictionary = {} # Plattform-Index -> Restzeit
 var _random_timer := 0.0
 var _elimination_time: Dictionary = {} # Peer-ID -> Zeitpunkt des Ausscheidens
+var _totals: Dictionary = {} # Peer-ID -> Punkte aus allen Durchgängen
+var _pause_timer := -1.0
+
+var _round := 1
+var _between := false # zwischen zwei Durchgängen
+var _spawn: Dictionary = {} # Peer-ID -> [Position, Blickrichtung]
+var _tile_tweens: Dictionary = {} # Plattform-Index -> Array[Tween]
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
@@ -92,6 +105,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		positions.append(pos)
 		var to_center := -pos
 		facings.append(atan2(-to_center.x, -to_center.z) if to_center.length() > 0.1 else 0.0)
+		_spawn[p_players[i]] = [positions[i], facings[i]]
 	_avatars.spawn(p_players, positions, facings)
 	if _avatars.local_avatar and _avatars.local_avatar.bot:
 		_avatars.local_avatar.bot_brain = _bot_brain
@@ -127,10 +141,18 @@ func on_player_left(id: int) -> void:
 
 
 func force_finish() -> void:
+	if _running and not _between and not _game_over:
+		_add_round_points() # mitten im Durchgang abgebrochen
 	_end_game()
 
 
 func _physics_process(delta: float) -> void:
+	if _pause_timer >= 0.0 and is_server():
+		_pause_timer -= delta
+		if _pause_timer < 0.0:
+			_round += 1
+			_on_new_round(_round)
+			rpc_clients(&"_rpc_new_round", _round)
 	if _running:
 		_elapsed += delta
 		if is_server():
@@ -186,7 +208,7 @@ func _server_tick(delta: float) -> void:
 	var solo := players.size() == 1
 	var over := _alive.is_empty() if solo else _alive_groups() <= 1
 	if over or _elapsed >= TIME_LIMIT:
-		_end_game()
+		_end_round()
 
 
 ## Wie viele Spieler (bzw. Teams im Team-Modus) sind noch im Spiel?
@@ -213,15 +235,48 @@ func _eliminate(ids: Array[int]) -> void:
 	rpc_clients(&"_rpc_eliminated", ids)
 
 
+## Durchgang vorbei: Punkte verteilen, dann nächster Durchgang oder Spielende.
+func _end_round() -> void:
+	if _game_over or _between:
+		return
+	_add_round_points()
+	if _round >= ROUNDS:
+		_end_game()
+		return
+	_on_round_over(_alive.duplicate())
+	rpc_clients(&"_rpc_round_over", _alive)
+	_pause_timer = ROUND_PAUSE
+
+
+## Jeder bekommt einen Punkt für jeden, der in diesem Durchgang vor ihm ausgeschieden ist
+## (gleichzeitig = gleich viele Punkte). Überlebende zählen als zuletzt ausgeschieden.
+func _add_round_points() -> void:
+	for id in players:
+		var mine: float = _elimination_time.get(id, 1000000.0)
+		var points := 0
+		for other in players:
+			if other != id and float(_elimination_time.get(other, 1000000.0)) < mine:
+				points += 1
+		_totals[id] = int(_totals.get(id, 0)) + points
+		NetworkManager.log_info("Plattform-Fallen: Durchgang %d, %s +%d" % [_round, get_player_name(id), points])
+
+
 func _end_game() -> void:
 	if _game_over:
 		return
-	# Platzierung: wer später ausgeschieden ist, ist besser; Überlebende am besten.
 	var score := {}
 	for id in players:
-		score[id] = _elimination_time.get(id, 1000000.0)
-	_on_game_over(_alive.duplicate())
-	rpc_clients(&"_rpc_game_over", _alive)
+		score[id] = float(_totals.get(id, 0))
+	# Sieger: höchste Gesamtpunktzahl
+	var top_total := -1.0
+	for id in players:
+		top_total = maxf(top_total, score[id])
+	var winners: Array[int] = []
+	for id in players:
+		if score[id] == top_total and NetworkManager.players.has(id):
+			winners.append(id)
+	_on_game_over(winners)
+	rpc_clients(&"_rpc_game_over", winners)
 	if is_team_mode():
 		# Ein Team ist so gut wie sein Mitglied, das am längsten durchhält.
 		var team_scores: Array = []
@@ -261,6 +316,18 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_round_over(winners: Array) -> void:
+	var typed: Array[int] = []
+	typed.assign(winners)
+	_on_round_over(typed)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_new_round(round_number: int) -> void:
+	_on_new_round(round_number)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_game_over(winners: Array) -> void:
 	var typed: Array[int] = []
 	typed.assign(winners)
@@ -276,9 +343,60 @@ func _on_eliminated(ids: Array[int]) -> void:
 			avatar.controls_enabled = false
 
 
+func _on_round_over(winners: Array[int]) -> void:
+	_running = false
+	_between = true
+	_show_winners(winners)
+	_center_label.text += "\nGleich: Durchgang %d / %d" % [_round + 1, ROUNDS]
+
+
+## Neuer Durchgang: Plattformen zurücksetzen, alle zurück an den Start, kurz warten.
+func _on_new_round(round_number: int) -> void:
+	_round = round_number
+	_between = false
+	_elapsed = 0.0
+	_random_timer = 0.0
+	_shake_timers.clear()
+	_elimination_time.clear()
+	_bot_target = -1
+	_reset_tiles()
+	_alive.clear()
+	for id in players:
+		if _avatars.get_avatar(id):
+			_alive.append(id)
+	for avatar: PlayerAvatar in _avatars.avatars.values():
+		avatar.forced_anim = ""
+		avatar.controls_enabled = false
+		if avatar.is_local and _spawn.has(avatar.player_id):
+			var sp: Array = _spawn[avatar.player_id]
+			avatar.teleport(sp[0], sp[1])
+			if _camera:
+				_camera.yaw = sp[1]
+	if _camera and _avatars.local_avatar:
+		_camera.target = _avatars.local_avatar
+		_camera.snap_to_target()
+	_center_label.text = "Durchgang %d / %d" % [_round, ROUNDS]
+	get_tree().create_timer(ROUND_PREP).timeout.connect(func() -> void:
+		if _game_over or not is_inside_tree():
+			return
+		_center_label.text = ""
+		_running = true
+		var own := _avatars.local_avatar
+		if own and _alive.has(own.player_id):
+			own.controls_enabled = true)
+
+
 func _on_game_over(winners: Array[int]) -> void:
 	_running = false
 	_game_over = true
+	_show_winners(winners)
+	if ROUNDS > 1 and not is_team_mode() and not winners.is_empty():
+		var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
+		_center_label.text = "%s gewinnt insgesamt!" % " & ".join(names) if names.size() == 1 \
+				else "%s teilen sich den Gesamtsieg!" % " & ".join(names)
+
+
+func _show_winners(winners: Array[int]) -> void:
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 	for id in winners:
@@ -329,9 +447,9 @@ func _build_tiles() -> void:
 		_tile_materials.append(material)
 
 
-## Kantenlänge des Rasters: 5x5 bei 1-2 Spielern, 6x6 bei 3-4, 7x7 bei 5-6, 8x8 bei 7-8.
+## Kantenlänge des Rasters: 6x6 bei 1-2 Spielern, dann +1 je Spieler bis 12x12 bei 8.
 func _grid_size_for(player_count: int) -> int:
-	return maxi(MIN_GRID_SIZE, 4 + ceili(player_count / 2.0))
+	return clampi(4 + player_count, MIN_GRID_SIZE + 1, 12)
 
 
 ## Höhe der Oberseite einer Schicht.
@@ -392,6 +510,7 @@ func _shake_tile(index: int) -> void:
 	_tile_materials[index].albedo_color = COLOR_SHAKE
 	var mesh_instance: Node3D = _tiles[index].get_child(0)
 	var tween := create_tween().set_loops(int(SHAKE_TIME / 0.1))
+	_remember_tween(index, tween)
 	tween.tween_property(mesh_instance, "position", Vector3(0.06, 0, 0.04), 0.05)
 	tween.tween_property(mesh_instance, "position", Vector3(-0.06, 0, -0.04), 0.05)
 
@@ -404,9 +523,35 @@ func _drop_tile(index: int) -> void:
 	body.collision_layer = 0 # sofort nicht mehr begehbar
 	_tile_materials[index].albedo_color = COLOR_SHAKE.darkened(0.3)
 	var tween := create_tween()
+	_remember_tween(index, tween)
 	tween.tween_property(body, "position:y", body.position.y - 40.0, 2.0) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(body.hide)
+
+
+func _remember_tween(index: int, tween: Tween) -> void:
+	if not _tile_tweens.has(index):
+		_tile_tweens[index] = []
+	_tile_tweens[index].append(tween)
+
+
+func _reset_tiles() -> void:
+	for index: int in _tile_tweens:
+		for tween: Tween in _tile_tweens[index]:
+			if tween.is_valid():
+				tween.kill()
+	_tile_tweens.clear()
+	var per_layer := _grid_size * _grid_size
+	for i in _tiles.size():
+		var body := _tiles[i]
+		body.position = _tile_center(i) + Vector3(0, -TILE_THICKNESS / 2.0, 0)
+		body.visible = true
+		body.collision_layer = 1
+		(body.get_child(0) as Node3D).position = Vector3.ZERO
+		var local := i % per_layer
+		var checker := (local % _grid_size + local / _grid_size) % 2
+		_tile_materials[i].albedo_color = LAYER_COLORS[(i / per_layer) * 2 + checker]
+		_tile_states[i] = TileState.INTACT
 
 
 # --- Kamera und HUD ----------------------------------------------------------------
@@ -437,7 +582,7 @@ func _update_camera() -> void:
 func _update_hud() -> void:
 	var remaining := maxf(0.0, TIME_LIMIT - _elapsed)
 	if is_team_mode():
-		var parts: Array[String] = ["%d s" % ceili(remaining)]
+		var parts: Array[String] = ["Durchgang %d/%d" % [_round, ROUNDS], "%d s" % ceili(remaining)]
 		for i in teams.size():
 			var count := 0
 			for id in _alive:
@@ -446,10 +591,11 @@ func _update_hud() -> void:
 			parts.append("%s: %d" % [Teams.team_name(i), count])
 		_status_label.text = "   ·   ".join(parts)
 	else:
-		_status_label.text = "%d s   ·   %d von %d übrig" % [ceili(remaining), _alive.size(), players.size()]
+		_status_label.text = "Durchgang %d/%d   ·   %d s   ·   %d von %d übrig" % [
+				_round, ROUNDS, ceili(remaining), _alive.size(), players.size()]
 	var own := _avatars.local_avatar
 	var spectating := own == null or not _alive.has(own.player_id)
-	if _game_over:
+	if _game_over or _between:
 		_hint_label.text = ""
 	elif spectating and not _alive.is_empty():
 		var watched := get_player_name(_alive[posmod(_spectate_index, _alive.size())])

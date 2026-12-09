@@ -301,8 +301,8 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 
 - Drei Schichten aus Plattformen übereinander (blau, grün, lila) über einem Abgrund.
   Wer durch ein Loch fällt, landet auf der nächsten Schicht.
-- Die Größe jeder Schicht wächst mit der Spielerzahl: 5×5 bei 1–2 Spielern, 6×6 bei 3–4,
-  7×7 bei 5–6 und 8×8 bei 7–8 Spielern.
+- Die Größe jeder Schicht wächst mit der Spielerzahl: 6×6 bei 1–2 Spielern, dann eine
+  Reihe mehr je Spieler bis 12×12 bei 8 Spielern.
 - Betretene Plattformen werden orange, wackeln 1 s und fallen dann.
 - Ab 45 s fallen zusätzlich zufällige Plattformen, anfangs alle 1,5 s, am Ende alle 0,4 s.
 - Wer unter die unterste Schicht fällt, ist raus und schaut zu: Er folgt einem anderen
@@ -310,6 +310,9 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 - Der Letzte gewinnt. Nach 90 s teilen sich alle Überlebenden Platz 1.
   Wer zur selben Zeit ausscheidet, bekommt denselben Platz.
 - Team-Modus: Das Team, von dem zuletzt noch jemand steht, gewinnt.
+- 2 Durchgänge: Pro Durchgang gibt es einen Punkt für jeden, der vor einem ausgeschieden
+  ist; die Summe entscheidet. Dazwischen werden alle Plattformen zurückgesetzt und alle
+  kehren an ihren Startplatz zurück (kurze Pause, dann geht es weiter).
 - Alle Werte stehen als Konstanten oben in `minigames/plattform_fallen/plattform_fallen.gd`.
 
 Der Server entscheidet, wer auf welcher Plattform steht und wer gefallen ist. Die
@@ -347,7 +350,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   die Lampe ein. Richtig = grün. Falsch = rot, die richtige Lampe leuchtet grün auf und
   die Wand wackelt. Nicht klickbare Lampen reagieren nicht auf die Maus.
 - Wer sich vertut oder zu langsam ist (4 s + 1 s pro Lampe), fliegt raus. Vertun sich
-  alle Übrigen in derselben Stufe, fliegt niemand und die Stufe wird wiederholt.
+  alle Übrigen in derselben Stufe, ist das Spiel vorbei und sie teilen sich Platz 1.
 - Rechts steht eine Spielerliste: wer noch drin ist, wie weit jeder in der aktuellen Stufe
   ist und wer in welcher Stufe rausgeflogen ist.
 - Platzierung: Wer später rausfliegt, ist besser. In derselben Stufe zählt, wie viele
@@ -414,7 +417,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Die Scholle besteht aus einem festen Kern und Ringen aus Randstücken (mehr Ringe bei
   mehr Spielern). Ab 8 s brechen Stücke ab, immer vom äußersten Ring; vorher blinken sie
   1,5 s rot. Spätestens 12 s vor Schluss ist nur noch der Kern übrig.
-- 3 Durchgänge à max. 75 s, Punkte nach Platz wie bei den Scharfschützen.
+- 3 Durchgänge (ab 4 Spielern 2) à max. 75 s, Punkte nach Platz wie bei den Scharfschützen.
 - Netzwerk: Der Rempelnde erkennt den Treffer und meldet ihn; der Server prüft (Sprint
   gerade gestartet, Abstand plausibel) und schickt den Stoß an alle. Die getroffene Figur
   stößt sich selbst weg, weil Bewegung client-autoritativ ist.

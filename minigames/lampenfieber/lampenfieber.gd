@@ -2,8 +2,8 @@ extends Minigame
 ## Lampenfieber: Jeder sieht nur seine eigene Wand mit 4x4 Lampen. Eine Reihenfolge
 ## blinkt auf (alle bekommen dieselbe), danach muss man sie nachklicken.
 ## Stufe 1: 2 Lampen, Stufe 2: 3 Lampen, ... Wer sich vertut oder zu langsam ist,
-## fliegt raus. Vertun sich alle Übrigen in derselben Stufe, fliegt niemand und die
-## Stufe wird mit neuer Reihenfolge wiederholt. Der Letzte gewinnt.
+## fliegt raus. Vertun sich alle Übrigen in derselben Stufe, ist das Spiel vorbei und sie
+## teilen sich den Sieg. Der Letzte gewinnt.
 ##
 ## Server: würfelt die Reihenfolge, prüft jeden Klick und entscheidet, wer raus ist.
 ## Clients: zeigen das Blinken, geben sofortiges Feedback und schicken jeden Klick.
@@ -191,6 +191,9 @@ func _rpc_click(stage: int, cell: int) -> void:
 	_hurry_if_all_resolved()
 
 
+var _all_failed_end := false
+
+
 func _hurry_if_all_resolved() -> void:
 	for id in _alive:
 		if _status.get(id, "") == "":
@@ -205,7 +208,9 @@ func _resolve_stage() -> void:
 			failed.append(id) # falsch geklickt oder Zeit abgelaufen
 	var out: Array[int] = []
 	var all_failed := failed.size() == _alive.size() and players.size() > 1
-	if not all_failed:
+	if all_failed:
+		_all_failed_end = true # alle Übrigen teilen sich Platz 1
+	else:
 		out = failed
 		_length = mini(_length + 1, MAX_LENGTH + 1)
 	for id in out:
@@ -221,7 +226,7 @@ func _resolve_stage() -> void:
 
 
 func _is_over() -> bool:
-	if _length > MAX_LENGTH:
+	if _length > MAX_LENGTH or _all_failed_end:
 		return true
 	return _alive.is_empty() if players.size() == 1 else _alive.size() <= 1
 
@@ -340,7 +345,7 @@ func _on_stage_result(result: Dictionary) -> void:
 		if _character:
 			_character.anim = "sit"
 	elif result["all_failed"]:
-		_hint_label.text = "Alle haben sich vertan – die Stufe wird wiederholt!"
+		_hint_label.text = "Alle haben sich vertan – ihr teilt euch den Sieg!"
 	elif _alive.has(me):
 		_hint_label.text = "Geschafft! Nächste Stufe: eine Lampe mehr."
 		if _character:
