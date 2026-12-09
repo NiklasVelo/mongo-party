@@ -3,7 +3,7 @@ extends Minigame
 ## Gesteuert wird mit Maus-Zielen: Die Maus bewegt einen Zielpunkt, das Flugzeug
 ## dreht von selbst dorthin. W/S Gas, A/D rollen, linke Maustaste MG, R nachladen.
 ##
-## DURCHGAENGE Durchgänge; jeder läuft, bis nur ein Spieler bzw. Team übrig ist
+## Mehrere Durchgänge (2, ab 5 Spielern 1); jeder läuft, bis nur ein Spieler bzw. Team übrig ist
 ## (oder die Zeit um ist).
 ## Team (Rot gegen Blau): Platzpunkte wie bei den Scharfschützen.
 ## Solo: Punkte für Abschüsse plus Überlebensbonus.
@@ -17,7 +17,8 @@ const Terrain := preload("res://minigames/flieger/terrain.gd")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 
-const DURCHGAENGE := 2
+## Durchgänge: 2, ab 5 Spielern 1 (siehe setup)
+var _durchgaenge := 2
 const ROUND_TIME := 150.0
 const PREP_TIME := 3.0
 const END_TIME := 4.0
@@ -135,6 +136,7 @@ var _is_bot := false
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_durchgaenge = 1 if p_players.size() >= 5 else 2
 	_terrain.build(_world)
 	_build_environment()
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
@@ -206,7 +208,7 @@ func _process(delta: float) -> void:
 				State.FIGHT:
 					_end_round()
 				State.END:
-					if _round >= DURCHGAENGE:
+					if _round >= _durchgaenge:
 						_finish_game()
 					else:
 						_start_round()
@@ -570,7 +572,7 @@ func _on_prepare(data: Dictionary) -> void:
 	if own:
 		_aim_dir = -own.global_basis.z
 	if _center_label:
-		_center_label.text = "Durchgang %d / %d" % [_round, DURCHGAENGE]
+		_center_label.text = "Durchgang %d / %d" % [_round, _durchgaenge]
 		_update_scores()
 
 
@@ -1042,7 +1044,7 @@ func _label(root: Control, size: int, preset: Control.LayoutPreset, offset: Vect
 func _update_hud(delta: float) -> void:
 	_hit_flash = maxf(0.0, _hit_flash - delta)
 	var t := ceili(_time_left)
-	_status_label.text = "Durchgang %d / %d  ·  %d:%02d  ·  %d übrig" % [maxi(_round, 1), DURCHGAENGE,
+	_status_label.text = "Durchgang %d / %d  ·  %d:%02d  ·  %d übrig" % [maxi(_round, 1), _durchgaenge,
 			t / 60, t % 60, _alive.size()]
 	var alive := _own_alive() and _fall_time < 0.0
 	_ammo_label.visible = alive

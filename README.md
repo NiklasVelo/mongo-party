@@ -387,7 +387,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Abgestürzten in den letzten 10 s getroffen hat, bekommt den Abschuss.
 - Grenze: Außerhalb von 620 m um die Mitte oder über 380 m Höhe erscheint „Kehr um!“,
   nach 3 s bringt ein Autopilot das Flugzeug zurück. Am Rand liegt ein Bergring.
-- 2 Durchgänge à max. 150 s. Abgeschossene stürzen steil ab (höchstens 12 s). Solo: 2 Punkte pro Abschuss, 3 für den letzten Überlebenden
+- 2 Durchgänge (ab 5 Spielern 1) à max. 150 s. Abgeschossene stürzen steil ab (höchstens 12 s). Solo: 2 Punkte pro Abschuss, 3 für den letzten Überlebenden
   (bei Zeitablauf 1 für jeden Überlebenden). Team (nur Rot gegen Blau): Platzpunkte wie
   bei den Scharfschützen. Startplätze: jeder bzw. jedes Team auf einer anderen Seite.
 - Drei Wahrzeichen als Deckung (`minigames/flieger/landmarks.gd`): Burg auf Felssockel,
