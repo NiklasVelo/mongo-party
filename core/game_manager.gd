@@ -3,7 +3,7 @@ extends Node
 ##
 ## Ablauf einer Partie (nur der Server steuert, Clients spiegeln den Zustand):
 ##   LOBBY -> ( [TEAM_DRAW] -> INTRO -> COUNTDOWN -> PLAYING -> ROUND_RESULTS -> STANDINGS ) x N
-##         -> FINAL_RESULTS -> LOBBY
+##         -> FINAL_RESULTS -> LOBBY   (nach der letzten Runde ohne STANDINGS)
 ## Aus FINAL_RESULTS (Siegerehrung) geht es zurück in die Lobby, sobald der
 ## Spielleiter das will (frühestens nach FINAL_MIN_TIME Sekunden).
 ## TEAM_DRAW (Auslosung Solo/Team mit Animation) gibt es nur, wenn das Minispiel
@@ -279,7 +279,8 @@ func _advance() -> void:
 		Phase.COUNTDOWN:
 			_set_phase(Phase.PLAYING)
 		Phase.ROUND_RESULTS:
-			_set_phase(Phase.STANDINGS)
+			# Nach der letzten Runde direkt zur Siegerehrung (kein Zwischenstand mehr)
+			_set_phase(Phase.FINAL_RESULTS if round_index >= rounds_total else Phase.STANDINGS)
 		Phase.STANDINGS:
 			if round_index >= rounds_total:
 				_set_phase(Phase.FINAL_RESULTS)

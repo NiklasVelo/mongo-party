@@ -207,7 +207,8 @@ letzte nicht direkt, falls es Alternativen gibt. Ablauf pro Runde:
 [Auslosung] -> Intro (6 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
 ```
 
-Nach der letzten Runde kommt der Endstand (5 s), dann geht es zurück in die Lobby.
+Nach der letzten Runde entfällt der Zwischenstand: Auf das Ergebnis folgt direkt die
+Siegerehrung, von dort öffnet der Leiter eine neue Lobby.
 
 **Solo oder Team:** Jedes Minispiel legt in seiner `info.tres` fest, ob es solo
 (`supports_solo`) und/oder im Team (`supports_teams`) spielbar ist.
