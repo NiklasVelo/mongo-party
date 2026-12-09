@@ -6,6 +6,8 @@ extends Control
 ## ESC öffnet ein kleines Menü zum Verlassen der Partie.
 
 const PlayerColors := preload("res://core/player_colors.gd")
+const Teams := preload("res://core/teams.gd")
+const TeamDraw := preload("res://ui/team_draw.gd")
 
 @onready var _round_label: Label = %RoundLabel
 @onready var _panel: PanelContainer = %Panel
@@ -19,6 +21,7 @@ const PlayerColors := preload("res://core/player_colors.gd")
 ## "Los!" wird kurz nach dem Countdown angezeigt.
 var _go_until_msec := 0
 var _last_phase := -1
+var _team_draw: Control = null
 
 
 func _ready() -> void:
@@ -73,8 +76,17 @@ func _refresh() -> void:
 		_round_label.text += " – " + info.title
 	_clear_body()
 	_panel.visible = true
+	if GameManager.phase != GameManager.Phase.TEAM_DRAW and _team_draw:
+		_team_draw.queue_free()
+		_team_draw = null
 
 	match GameManager.phase:
+		GameManager.Phase.TEAM_DRAW:
+			_panel.visible = false
+			if _team_draw == null:
+				_team_draw = TeamDraw.new()
+				add_child(_team_draw)
+				move_child(_team_draw, _pause_menu.get_index()) # Pausenmenü bleibt oben
 		GameManager.Phase.INTRO:
 			_show_intro(info)
 		GameManager.Phase.COUNTDOWN:
@@ -103,13 +115,14 @@ func _refresh() -> void:
 func _show_intro(info: MinigameInfo) -> void:
 	if info == null:
 		return
-	_set_header(info.title, "Runde %d von %d · %s" % [GameManager.round_index, GameManager.rounds_total, info.mode_text()])
+	var mode := "%s gegen %s" % [Teams.NAMES[0], Teams.NAMES[1]] if not GameManager.teams.is_empty() else "Jeder gegen jeden"
+	_set_header(info.title, "Runde %d von %d · %s" % [GameManager.round_index, GameManager.rounds_total, mode])
 	_add_text(info.description)
 	if info.controls != "":
 		_add_text("Steuerung: " + info.controls, Color(0.8, 0.9, 1.0))
 	for i in GameManager.teams.size():
 		var names: Array = GameManager.teams[i].map(func(id: int) -> String: return NetworkManager.get_player_name(id))
-		_add_text("Team %d: %s" % [i + 1, ", ".join(names)], Color(1, 0.85, 0.4))
+		_add_text("%s: %s" % [Teams.team_name(i), ", ".join(names)], Teams.team_color(i))
 	if GameManager.minigame and not GameManager.minigame.is_participant():
 		_add_text("Du schaust in dieser Runde zu.", Color(1, 0.6, 0.6))
 

@@ -2,7 +2,8 @@ extends Minigame
 ## Plattform-Fallen: Alle stehen auf einem Raster aus Plattformen über einem Abgrund,
 ## darunter liegen zwei weitere Schichten. Betretene Plattformen wackeln kurz und
 ## fallen dann weg. Wer durchfällt, landet auf der nächsten Schicht; erst wer unter
-## die unterste fällt, ist raus. Ab 45 Sekunden fallen
+## die unterste fällt, ist raus.
+## Team-Modus: Das Team, von dem zuletzt noch jemand steht, gewinnt. Ab 45 Sekunden fallen
 ## zusätzlich zufällige Plattformen, immer schneller. Wer runterfällt, ist raus und
 ## schaut zu. Der Letzte gewinnt. Nach 90 Sekunden teilen sich alle Überlebenden Platz 1.
 ##
@@ -27,6 +28,8 @@ const RANDOM_FALL_START := 45.0
 const RANDOM_FALL_INTERVAL_START := 1.5
 const RANDOM_FALL_INTERVAL_END := 0.4
 ## Wer tiefer fällt (unter die unterste Schicht), ist raus.
+const Teams := preload("res://core/teams.gd")
+
 const ELIMINATION_Y := -LAYER_SPACING * (LAYERS - 1) - 6.0
 
 ## Punkte rund um die Füße, die beim Auslösen geprüft werden.
@@ -181,8 +184,19 @@ func _server_tick(delta: float) -> void:
 
 	# Spielende?
 	var solo := players.size() == 1
-	if (solo and _alive.is_empty()) or (not solo and _alive.size() <= 1) or _elapsed >= TIME_LIMIT:
+	var over := _alive.is_empty() if solo else _alive_groups() <= 1
+	if over or _elapsed >= TIME_LIMIT:
 		_end_game()
+
+
+## Wie viele Spieler (bzw. Teams im Team-Modus) sind noch im Spiel?
+func _alive_groups() -> int:
+	if not is_team_mode():
+		return _alive.size()
+	var alive_teams := {}
+	for id in _alive:
+		alive_teams[get_team_of(id)] = true
+	return alive_teams.size()
 
 
 func _trigger_tile(index: int) -> void:
@@ -208,7 +222,17 @@ func _end_game() -> void:
 		score[id] = _elimination_time.get(id, 1000000.0)
 	_on_game_over(_alive.duplicate())
 	rpc_clients(&"_rpc_game_over", _alive)
-	finish(make_ranking(score))
+	if is_team_mode():
+		# Ein Team ist so gut wie sein Mitglied, das am längsten durchhält.
+		var team_scores: Array = []
+		for team: Array in teams:
+			var best := 0.0
+			for id: int in team:
+				best = maxf(best, score[id])
+			team_scores.append(best)
+		finish(make_team_ranking(team_scores))
+	else:
+		finish(make_ranking(score))
 
 
 # --- Ereignisse (Server ruft sie direkt auf, Clients per RPC) ------------------------
@@ -262,7 +286,12 @@ func _on_game_over(winners: Array[int]) -> void:
 		if avatar:
 			avatar.forced_anim = "cheer"
 	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
-	if names.is_empty():
+	var winning_teams := {}
+	for id in winners:
+		winning_teams[get_team_of(id)] = true
+	if is_team_mode() and winning_teams.size() == 1:
+		_center_label.text = "%s gewinnt!" % Teams.team_name(winning_teams.keys()[0])
+	elif names.is_empty():
 		_center_label.text = "Alle sind runtergefallen!"
 	elif _elapsed >= TIME_LIMIT and names.size() > 1:
 		_center_label.text = "Zeit um!\n%s teilen sich den Sieg" % ", ".join(names)
@@ -407,7 +436,14 @@ func _update_camera() -> void:
 
 func _update_hud() -> void:
 	var remaining := maxf(0.0, TIME_LIMIT - _elapsed)
-	_status_label.text = "%d s   ·   %d von %d übrig" % [ceili(remaining), _alive.size(), players.size()]
+	if is_team_mode():
+		var counts := [0, 0]
+		for id in _alive:
+			counts[get_team_of(id)] += 1
+		_status_label.text = "%d s   ·   %s: %d   ·   %s: %d" % [ceili(remaining),
+				Teams.NAMES[0], counts[0], Teams.NAMES[1], counts[1]]
+	else:
+		_status_label.text = "%d s   ·   %d von %d übrig" % [ceili(remaining), _alive.size(), players.size()]
 	var own := _avatars.local_avatar
 	var spectating := own == null or not _alive.has(own.player_id)
 	if _game_over:

@@ -16,6 +16,7 @@ extends Node3D
 ##   c.anim = "run"
 
 const PlayerColors := preload("res://core/player_colors.gd")
+const Teams := preload("res://core/teams.gd")
 
 ## Aktuelle Animation.
 var anim := "idle"
@@ -50,10 +51,29 @@ func _ready() -> void:
 	_time = randf() * 10.0
 
 
-## Farbe und Name des Spielers übernehmen.
+## Farbe, Name und (im Team-Modus) Team-Stirnband des Spielers übernehmen.
 func setup_for_player(peer_id: int) -> void:
 	set_color(NetworkManager.get_player_color(peer_id))
 	set_display_name(NetworkManager.get_player_name(peer_id))
+	var team := GameManager.get_team_of(peer_id)
+	if team >= 0:
+		set_team_color(Teams.team_color(team))
+
+
+## Stirnband in Teamfarbe anzeigen (transparente Farbe = keins).
+func set_team_color(color: Color) -> void:
+	var band: MeshInstance3D = get_node_or_null("Model/Head/Headband")
+	if band == null:
+		band = MeshInstance3D.new()
+		band.name = "Headband"
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.56, 0.1, 0.52)
+		band.mesh = mesh
+		band.position.y = 0.17
+		band.material_override = StandardMaterial3D.new()
+		$Model/Head.add_child(band)
+	band.visible = color.a > 0.0
+	(band.material_override as StandardMaterial3D).albedo_color = color
 
 
 func set_color(color: Color) -> void:

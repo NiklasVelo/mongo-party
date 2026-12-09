@@ -3,8 +3,9 @@
 3D-Low-Poly-Multiplayer-Partyspiel für 1–8 Spieler, gebaut mit **Godot 4.7** und GDScript.
 Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbinden.
 
-> Stand: **Schritt 3 – Lobby, Netzwerk, Runden-Framework, Spielfigur und das Minispiel
-> „Plattform-Fallen“.** Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
+> Stand: **Schritt 4 – Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung,
+> Spielfigur und die Minispiele „Plattform-Fallen“ und „Wissensabfrage“.**
+> Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
 
@@ -13,6 +14,9 @@ core/        Autoloads (NetworkManager, GameManager), Hauptszene, Minispiel-Basi
              Registry und Hilfsskripte
 core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
              Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
+core/props/  wiederverwendbare Modelle (z. B. Sessel)
+assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
+tools/       Hilfsskripte (z. B. Fragen prüfen)
 lobby/       Lobby-Screen
 ui/          Hauptmenü und Runden-Overlay (Intro, Countdown, Ergebnisse, Endstand)
 minigames/   ein Unterordner pro Minispiel
@@ -81,6 +85,8 @@ Nur für den Server (bzw. Host):
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (Tasten-Duell) |
+| `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
+| `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
 
 Beispiel: 1 Server, 1 Fenster für dich und 2 Bots ohne Fenster:
 
@@ -116,10 +122,18 @@ der Registry wählt. Er nimmt nur Minispiele, die zur Spielerzahl passen, und wi
 letzte nicht direkt, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-Intro (6 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (6 s) -> Zwischenstand (5 s)
+[Auslosung] -> Intro (6 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
 ```
 
-Nach der letzten Runde kommt der Endstand (12 s), dann geht es zurück in die Lobby.
+Nach der letzten Runde kommt der Endstand (5 s), dann geht es zurück in die Lobby.
+
+**Solo oder Team:** Jedes Minispiel legt in seiner `info.tres` fest, ob es solo
+(`supports_solo`) und/oder im Team (`supports_teams`) spielbar ist. Kann es beides und
+sind mindestens 4 Spieler da, lost der Server vor der Runde aus (50:50). Die Auslosung
+wird animiert: Ein Schriftzug springt zwischen SOLO und TEAMS hin und her und bleibt
+stehen. Bei Teams erscheinen danach die Namen nacheinander in ihren Spalten. Es gibt immer
+zwei zufällig aufgeteilte, möglichst gleich große Teams, „Team Gold“ und „Team Türkis“
+(`core/teams.gd`). Im Spiel tragen die Figuren ein Stirnband in Teamfarbe.
 Die Zeiten stehen in `PHASE_DURATIONS` in `core/game_manager.gd`.
 
 **Punkte** vergibt das Framework zentral (`PLACE_POINTS` in `core/game_manager.gd`):
@@ -142,13 +156,14 @@ sitzt oder nur jubelt. Bausteine in `core/character/`:
 
 | Baustein            | Wofür                                                                  |
 |---------------------|------------------------------------------------------------------------|
-| `Character`         | Nur die Optik: `setup_for_player(id)` setzt Farbe und Namen, `anim` wählt die Animation (`idle`, `run`, `jump`, `fall`, `sit`, `cheer`). Die Animationen sind prozedural, ohne Animationsdateien. |
+| `Character`         | Nur die Optik: `setup_for_player(id)` setzt Farbe, Namen und im Team-Modus das Stirnband, `anim` wählt die Animation (`idle`, `run`, `jump`, `fall`, `sit`, `cheer`). Die Animationen sind prozedural, ohne Animationsdateien. |
 | `PlayerAvatar`      | Figur mit Physik zum Laufen und Springen (WASD, Leertaste). Die eigene Figur rechnet selbst, fremde Figuren gleiten zur empfangenen Position. |
 | `AvatarSync`        | Erzeugt alle `PlayerAvatar`s und überträgt die Bewegungen (20×/s). In die Szene hängen und `spawn(players, positionen, blickrichtungen)` aufrufen. |
 | `ThirdPersonCamera` | Folgt einer Figur, Drehung mit der Maus, Klick fängt die Maus.         |
 
-Beispiele: In Plattform-Fallen laufen die Figuren mit `AvatarSync` herum. Im Tasten-Duell
-sitzen sie als reine `Character` auf ihren Säulen.
+Beispiele: In Plattform-Fallen laufen die Figuren mit `AvatarSync` herum. In der
+Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair.tscn`,
+`Armchair.SIT_OFFSET` sagt, wo die Figur hin muss), im Tasten-Duell auf ihren Säulen.
 
 ## Plattform-Fallen
 
@@ -162,10 +177,32 @@ sitzen sie als reine `Character` auf ihren Säulen.
   Spieler, Q/E wechselt.
 - Der Letzte gewinnt. Nach 90 s teilen sich alle Überlebenden Platz 1.
   Wer zur selben Zeit ausscheidet, bekommt denselben Platz.
+- Team-Modus: Das Team, von dem zuletzt noch jemand steht, gewinnt.
 - Alle Werte stehen als Konstanten oben in `minigames/plattform_fallen/plattform_fallen.gd`.
 
 Der Server entscheidet, wer auf welcher Plattform steht und wer gefallen ist. Die
 Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
+
+## Wissensabfrage
+
+- Alle sitzen in Sesseln im Kreis, Teams nebeneinander. Die Kamera schaut von hinter dem
+  eigenen Sessel über die Mitte auf die anderen.
+- Auswahlfragen mit 4 Antworten (15 s) und Schätzfragen mit Schieberegler (20 s).
+  Jede dritte Frage ist eine Schätzfrage, leichte Fragen kommen eher zuerst.
+  Eine Antwort ist endgültig, sobald man klickt bzw. „Antwort einloggen“ drückt.
+- Bei der Auflösung leuchten die Lampen auf den Sesseln grün oder rot, über jedem Spieler
+  steht seine Antwort, wer richtig lag, jubelt.
+- **Solo** (max. 12 Fragen): Wer falsch oder gar nicht antwortet, ist raus und sein Sessel
+  versinkt im Boden. Liegen alle falsch, fliegt niemand. Bei Schätzfragen fliegt nur, wer
+  am weitesten daneben liegt. Wer allein spielt, fliegt bei einer Schätzung raus, die mehr
+  als 10 % der Reglerbreite daneben liegt. Wer übrig bleibt, gewinnt.
+- **Team** (8 Fragen): Auswahlfrage = Anteil richtiger Antworten im Team × 100 Punkte,
+  Schätzfrage = durchschnittliche Genauigkeit × 100 (0 Punkte ab 25 % der Reglerbreite
+  daneben). Die letzte Frage zählt doppelt. Durchschnitte statt Summen, damit ein
+  kleineres Team keinen Nachteil hat.
+- Fragen: `assets/fragen/wissensabfrage.json`. Format und eine Vorlage zum Erzeugen mit
+  einer KI stehen in `assets/fragen/README.md`. Prüfen: `python3 tools/fragen_pruefen.py`.
+  Gestellte Fragen wiederholen sich erst, wenn alle einmal dran waren (solange der Server läuft).
 
 ## Ein neues Minispiel hinzufügen
 
@@ -203,7 +240,7 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    (Third-Person, First-Person, fest, …).
 4. **Info-Ressource** `info.tres` anlegen (im Editor: Rechtsklick → Neu → Ressource →
    `MinigameInfo`) und ausfüllen: `id`, `title`, `description`, `controls`, `scene_path`,
-   `mode` (alle gegen alle / Teams), `team_count`, `min_players`, `max_players` und
+   `supports_solo`, `supports_teams`, `min_players`, `max_players` und
    `max_duration`. `max_duration` ist eine Absicherung: Danach beendet das Framework das
    Minispiel zwangsweise.
 5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in
@@ -218,7 +255,9 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
 | `rpc_server(&"methode", ...)`   | Client → Server (z. B. Eingaben); klappt auch als Host     |
 | `get_sender_id()`               | Absender in einer per `rpc_server` aufgerufenen Methode    |
 | `rpc_clients(&"methode", ...)`  | Server → alle Clients, die die Runde sehen                 |
-| `make_ranking(werte)`           | Rangliste aus Punktzahlen, inkl. Team-Modus                |
+| `make_ranking(werte)`           | Rangliste aus Punktzahlen pro Spieler (im Team-Modus summiert) |
+| `make_team_ranking([a, b])`     | Rangliste aus einem Wert pro Team                          |
+| `is_team_mode()`                | Wird diese Runde im Team gespielt?                         |
 | `get_team_of(id)`               | Team-Index eines Spielers (-1 = kein Team)                 |
 | `can_capture_mouse()`           | Darf die Maus gefangen werden (Spiel läuft, kein Menü)?    |
 

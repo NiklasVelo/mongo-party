@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "wissensabfrage"
+title = "Wissensabfrage"
+description = "Allgemeinwissen im Stuhlkreis! Vier Antworten oder Schätzfrage per Schieberegler. Solo: Wer falsch liegt, ist raus – bei Schätzfragen nur, wer am weitesten daneben liegt. Team: Punkte für richtige Antworten und gute Schätzungen, die letzte Frage zählt doppelt."
+controls = "Maus: Antwort anklicken bzw. Regler schieben und einloggen"
+scene_path = "res://minigames/wissensabfrage/wissensabfrage.tscn"
+supports_solo = true
+supports_teams = true
+min_players = 1
+max_players = 8
+max_duration = 360.0

@@ -2,8 +2,10 @@ extends Node
 ## Zentraler Spielzustand und Rundenablauf (Autoload "GameManager").
 ##
 ## Ablauf einer Partie (nur der Server steuert, Clients spiegeln den Zustand):
-##   LOBBY -> ( INTRO -> COUNTDOWN -> PLAYING -> ROUND_RESULTS -> STANDINGS ) x N
+##   LOBBY -> ( [TEAM_DRAW] -> INTRO -> COUNTDOWN -> PLAYING -> ROUND_RESULTS -> STANDINGS ) x N
 ##         -> FINAL_RESULTS -> LOBBY
+## TEAM_DRAW (Auslosung Solo/Team mit Animation) gibt es nur, wenn das Minispiel
+## im Team gespielt werden kann.
 ##
 ## Bei jeder Änderung schickt der Server den kompletten Zustand an alle
 ## (_rpc_sync_state). Jede Instanz reagiert darauf in _on_state_updated():
@@ -15,11 +17,12 @@ extends Node
 
 const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const Teams := preload("res://core/teams.gd")
 
 ## Zustand hat sich geändert (auf allen Instanzen).
 signal state_changed
 
-enum Phase { LOBBY, INTRO, COUNTDOWN, PLAYING, ROUND_RESULTS, STANDINGS, FINAL_RESULTS }
+enum Phase { LOBBY, TEAM_DRAW, INTRO, COUNTDOWN, PLAYING, ROUND_RESULTS, STANDINGS, FINAL_RESULTS }
 
 const DEFAULT_ROUNDS := 10
 const MIN_ROUNDS := 1
@@ -45,6 +48,8 @@ var minigame_id := ""
 var participants: Array[int] = []
 ## Teams der aktuellen Runde (Array von Arrays mit IDs), leer = alle gegen alle.
 var teams: Array = []
+## Wurde Solo/Team in dieser Runde ausgelost? (sonst stand der Modus fest)
+var team_drawn := false
 ## Ergebnis der letzten Runde: [{ name, color, place, points }], place 0 = nicht gewertet.
 var round_results: Array = []
 ## Gesamtwertung: [{ name, color, total, connected }], absteigend sortiert.
@@ -105,6 +110,14 @@ func is_in_lobby() -> bool:
 ## Restzeit der aktuellen Phase in Sekunden (für Countdown-Anzeigen).
 func get_phase_time_left() -> float:
 	return maxf(0.0, (_phase_end_msec - Time.get_ticks_msec()) / 1000.0)
+
+
+## Team-Index eines Spielers in der aktuellen Runde oder -1.
+func get_team_of(id: int) -> int:
+	for i in teams.size():
+		if teams[i].has(id):
+			return i
+	return -1
 
 
 func get_current_info() -> MinigameInfo:
@@ -178,22 +191,48 @@ func _start_round() -> void:
 		return
 	round_index += 1
 	var info := MinigameRegistry.pick(ids.size(), _last_minigame_id, CmdLine.has_flag("test-minigames"))
+	# Zum Testen: --minigame ID spielt immer dieses Minispiel
+	var forced := MinigameRegistry.get_info(CmdLine.get_value("minigame", ""))
+	if forced:
+		info = forced
 	minigame_id = info.id
 	_last_minigame_id = info.id
 	participants = ids
-	teams = _make_teams(ids, info.team_count) if info.mode == MinigameInfo.Mode.TEAMS else []
+	var team_mode := _choose_team_mode(info, ids.size())
+	teams = Teams.make_teams(ids) if team_mode else []
 	round_results = []
 	_round_names.clear()
 	for id in ids:
 		_round_names[id] = _ensure_score_entry(id)
 	_viewers = ids.duplicate()
-	NetworkManager.log_info("Runde %d/%d: %s (%d Spieler)" % [round_index, rounds_total, info.title, ids.size()])
-	_set_phase(Phase.INTRO)
+	NetworkManager.log_info("Runde %d/%d: %s (%d Spieler, %s)" % [round_index, rounds_total, info.title,
+			ids.size(), "Teams" if team_mode else "Solo"])
+	# Auslosung nur zeigen, wenn es um Teams geht
+	_set_phase(Phase.TEAM_DRAW if team_drawn or team_mode else Phase.INTRO)
+
+
+## Solo oder Team? Kann das Minispiel beides (und sind genug Spieler da), entscheidet
+## der Zufall. Zum Testen: --mode solo / --mode team erzwingt einen Modus.
+func _choose_team_mode(info: MinigameInfo, player_count: int) -> bool:
+	var can_team := info.supports_teams and player_count >= Teams.MIN_PLAYERS
+	var can_solo := info.supports_solo or not can_team
+	var forced := CmdLine.get_value("mode", "")
+	if forced == "team" and info.supports_teams and player_count >= 2:
+		can_team = true
+		can_solo = false
+	elif forced == "solo" and can_solo:
+		can_team = false
+	team_drawn = can_team and can_solo
+	if team_drawn:
+		return randf() < 0.5
+	return can_team
 
 
 ## Nächste Phase nach Ablauf der Zeit.
 func _advance() -> void:
 	match phase:
+		Phase.TEAM_DRAW:
+			_set_phase(Phase.INTRO)
 		Phase.INTRO:
 			_set_phase(Phase.COUNTDOWN)
 		Phase.COUNTDOWN:
@@ -214,6 +253,8 @@ func _set_phase(new_phase: Phase) -> void:
 	if phase == Phase.PLAYING:
 		var info := get_current_info()
 		_phase_time_left = info.max_duration if info else 180.0
+	elif phase == Phase.TEAM_DRAW and not CmdLine.has_flag("quick"):
+		_phase_time_left = Teams.draw_duration(team_drawn, teams)
 	elif CmdLine.has_flag("quick"):
 		_phase_time_left = 1.0 # Testmodus: alle Zwischenscreens nur 1 Sekunde
 	else:
@@ -240,6 +281,7 @@ func _server_return_to_lobby() -> void:
 	minigame_id = ""
 	participants = []
 	teams = []
+	team_drawn = false
 	round_results = []
 	_viewers.clear()
 	_round_names.clear()
@@ -279,17 +321,6 @@ func _score_round(ranking: Array) -> Array:
 	return results
 
 
-func _make_teams(ids: Array[int], count: int) -> Array:
-	var shuffled := ids.duplicate()
-	shuffled.shuffle()
-	var result: Array = []
-	for i in count:
-		result.append([])
-	for i in shuffled.size():
-		result[i % count].append(shuffled[i])
-	return result
-
-
 ## Legt (falls nötig) den Punkte-Eintrag eines Spielers an und gibt den Schlüssel zurück.
 func _ensure_score_entry(id: int) -> String:
 	var player_name := NetworkManager.get_player_name(id)
@@ -322,9 +353,9 @@ func _on_player_registered(id: int) -> void:
 			NetworkManager.log_info("%s ist zurück und behält %d Punkte" % [_scores[key]["name"], _scores[key]["total"]])
 			NetworkManager.server_set_color(id, _scores[key]["color"]) # alte Farbe, falls frei
 		_ensure_score_entry(id)
-		# Wer im Intro dazukommt, lädt das Minispiel noch und schaut zu.
+		# Wer bei Auslosung oder Intro dazukommt, lädt das Minispiel noch und schaut zu.
 		# Sonst wartet er auf die nächste Runde.
-		if phase == Phase.INTRO:
+		if phase in [Phase.TEAM_DRAW, Phase.INTRO]:
 			_viewers.append(id)
 	_broadcast_state()
 
@@ -361,6 +392,7 @@ func _get_state() -> Dictionary:
 		"minigame_id": minigame_id,
 		"participants": participants.duplicate(),
 		"teams": teams.duplicate(true),
+		"team_drawn": team_drawn,
 		"round_results": round_results.duplicate(true),
 		"standings": standings.duplicate(true),
 		"time_left": _phase_time_left,
@@ -381,6 +413,7 @@ func _apply_state(state: Dictionary) -> void:
 	minigame_id = state["minigame_id"]
 	participants.assign(state["participants"])
 	teams = state["teams"]
+	team_drawn = state["team_drawn"]
 	round_results = state["round_results"]
 	standings = state["standings"]
 	_phase_end_msec = Time.get_ticks_msec() + int(state["time_left"] * 1000.0)
@@ -453,6 +486,7 @@ func _on_disconnected(_reason: String) -> void:
 	minigame_id = ""
 	participants = []
 	teams = []
+	team_drawn = false
 	round_results = []
 	standings = []
 	_scores.clear()

@@ -24,7 +24,7 @@ signal finished(ranking: Array)
 
 ## Teilnehmende Spieler-IDs. Wer nicht drin ist, schaut zu.
 var players: Array[int] = []
-## Teams als Array von Arrays mit Spieler-IDs; leer bei "alle gegen alle".
+## Teams als Array von Arrays mit Spieler-IDs (immer zwei); leer bei "alle gegen alle".
 var teams: Array = []
 ## Registry-Eintrag dieses Minispiels.
 var info: MinigameInfo
@@ -97,6 +97,11 @@ func can_capture_mouse() -> bool:
 	return GameManager.phase == GameManager.Phase.PLAYING and not GameManager.local_menu_open
 
 
+## Spielt diese Runde im Team-Modus?
+func is_team_mode() -> bool:
+	return not teams.is_empty()
+
+
 ## Team-Index eines Spielers oder -1.
 func get_team_of(id: int) -> int:
 	for i in teams.size():
@@ -126,6 +131,15 @@ func rpc_server(method: StringName, ...args: Array) -> void:
 func get_sender_id() -> int:
 	var id := multiplayer.get_remote_sender_id()
 	return id if id != 0 else local_id()
+
+
+## Rangliste aus einem Wert pro Team (Index wie in teams). Gleiche Werte = gleicher Platz.
+func make_team_ranking(score_by_team: Array, higher_is_better: bool = true) -> Array:
+	var per_player := {}
+	for i in teams.size():
+		for id: int in teams[i]:
+			per_player[id] = float(score_by_team[i]) / teams[i].size()
+	return make_ranking(per_player, higher_is_better)
 
 
 ## Baut aus Punktzahlen (id -> Zahl) eine Rangliste. Gleiche Werte = gleicher Platz.

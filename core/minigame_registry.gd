@@ -5,13 +5,13 @@ extends RefCounted
 
 const MINIGAMES: Array[String] = [
 	"res://minigames/plattform_fallen/info.tres",
+	"res://minigames/wissensabfrage/info.tres",
 ]
 
 ## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames läuft
 ## oder MINIGAMES leer ist.
 const TEST_MINIGAMES: Array[String] = [
 	"res://minigames/tasten_duell/info.tres",
-	"res://minigames/tasten_duell/info_teams.tres",
 ]
 
 static var _cache: Dictionary = {}
