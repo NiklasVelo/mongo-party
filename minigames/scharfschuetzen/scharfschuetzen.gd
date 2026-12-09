@@ -749,9 +749,7 @@ func _add_held_rifle(avatar: PlayerAvatar) -> void:
 		var mesh := MeshInstance3D.new()
 		var box := BoxMesh.new()
 		box.size = part[0]
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = part[2]
-		box.material = mat
+		box.material = _gun_material(part[2])
 		mesh.mesh = box
 		mesh.position = part[1]
 		rifle.add_child(mesh)
@@ -783,6 +781,79 @@ func _build_viewmodel() -> void:
 	_gun_cylinder(0.03, 0.05, Vector3(0, 0.075, 0.0), dark)                  # Okular
 	_gun_box(Vector3(0.02, 0.04, 0.02), Vector3(0, 0.04, -0.09), metal)     # Halterung
 	_gun_box(Vector3(0.02, 0.04, 0.02), Vector3(0, 0.04, -0.23), metal)     # Halterung
+	# Details: Backenauflage, Schaftkappe, Mündungsbremse, Kammerknopf, Linsen
+	_gun_box(Vector3(0.072, 0.03, 0.16), Vector3(0, 0.04, 0.14), wood)      # Backenauflage
+	_gun_box(Vector3(0.075, 0.13, 0.02), Vector3(0, -0.035, 0.275), dark)   # Schaftkappe
+	_gun_cylinder(0.022, 0.05, Vector3(0, 0.012, -1.075), metal)             # Mündungsbremse
+	_gun_box(Vector3(0.05, 0.006, 0.03), Vector3(0, 0.012, -1.075), dark)   # Schlitz der Bremse
+	_gun_cylinder(0.028, 0.012, Vector3(0, 0.075, -0.265), metal)            # Ring am Fernrohr
+	_gun_cylinder(0.028, 0.012, Vector3(0, 0.075, -0.055), metal)            # Ring am Fernrohr
+	var knob := _gun_part_mesh(_sphere(0.016), Vector3(0.088, 0.02, -0.04), BRASS, false)
+	knob.material_override = _gun_material(BRASS)
+	var lens := _gun_part_mesh(_disc(0.03), Vector3(0, 0.075, -0.361), Color.WHITE, true)
+	lens.material_override = _lens_material()
+	var eyepiece := _gun_part_mesh(_disc(0.026), Vector3(0, 0.075, 0.026), Color.WHITE, true)
+	eyepiece.material_override = _lens_material()
+	# Riemen-Ösen
+	_gun_box(Vector3(0.012, 0.03, 0.012), Vector3(0, -0.06, -0.52), metal)
+	_gun_box(Vector3(0.012, 0.03, 0.012), Vector3(0, -0.11, 0.2), metal)
+
+
+const BRASS := Color(0.8, 0.62, 0.3)
+const GunWoodShader := preload("res://minigames/scharfschuetzen/gun_wood.gdshader")
+
+
+func _sphere(radius: float) -> SphereMesh:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 10
+	mesh.rings = 5
+	return mesh
+
+
+func _disc(radius: float) -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = 0.002
+	mesh.radial_segments = 16
+	return mesh
+
+
+## Glas der Zielfernrohr-Linse: dunkelblau, spiegelnd, mit leichtem Schimmer am Rand.
+func _lens_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.05, 0.1, 0.2)
+	mat.metallic = 0.9
+	mat.roughness = 0.05
+	mat.rim_enabled = true
+	mat.rim = 1.0
+	mat.rim_tint = 0.2
+	mat.emission_enabled = true
+	mat.emission = Color(0.2, 0.45, 0.8)
+	mat.emission_energy_multiplier = 0.35
+	return mat
+
+
+## Material je Farbe: Holz mit Maserung, Metall brüniert und leicht glänzend.
+func _gun_material(color: Color) -> Material:
+	if color == Color(0.42, 0.26, 0.14):
+		var wood := ShaderMaterial.new()
+		wood.shader = GunWoodShader
+		wood.set_shader_parameter("albedo", color)
+		return wood
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	if color == BRASS:
+		mat.metallic = 0.9
+		mat.roughness = 0.3
+	elif color.get_luminance() < 0.25:
+		mat.metallic = 0.75
+		mat.roughness = 0.38 if color.get_luminance() > 0.1 else 0.55
+	else:
+		mat.roughness = 0.6
+	return mat
 
 
 func _gun_box(size: Vector3, pos: Vector3, color: Color) -> void:
@@ -801,17 +872,19 @@ func _gun_cylinder(radius: float, length: float, pos: Vector3, color: Color) -> 
 
 
 func _gun_part(mesh: Mesh, pos: Vector3, color: Color, along_z: bool) -> void:
+	_gun_part_mesh(mesh, pos, color, along_z)
+
+
+func _gun_part_mesh(mesh: Mesh, pos: Vector3, color: Color, along_z: bool) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh = mesh
 	part.position = pos
 	if along_z:
 		part.rotation.x = PI / 2.0
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.6
-	part.material_override = mat
+	part.material_override = _gun_material(color)
 	_viewmodel.add_child(part)
+	return part
 
 
 ## Gewehr bewegen: Rückstoß, Wackeln beim Laufen, Absenken beim Nachladen.

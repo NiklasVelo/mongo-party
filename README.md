@@ -488,6 +488,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 **Allgemein bei Team-Spielen:** Das Framework platziert immer ganze Teams. Alle Spieler
 eines Teams bekommen deshalb dieselben Punkte.
 
+- Gewehr: brüniertes Metall, Holzschaft mit eigener Maserung (`gun_wood.gdshader`, im
+  Objektraum, damit sie beim Bewegen nicht schwimmt), Linsen, Fernrohrringe,
+  Mündungsbremse, Backenauflage und Kammerknopf aus Messing.
+
 ## Ein neues Minispiel hinzufügen
 
 Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`.

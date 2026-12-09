@@ -92,7 +92,7 @@ Outline, Lava, Oberflächen-Shader, Wind, Wolkenhimmel, Staub/Kamerastoß, Leuch
 Flieger-Cockpit, größerer Verstecken-Hof.
 
 Offen, in dieser Reihenfolge:
-- [ ] Scharfschützen: Gewehr optisch etwas aufwerten (nach eigenem Ermessen)
+- [x] Scharfschützen: Gewehr optisch etwas aufwerten (nach eigenem Ermessen)
 - [ ] Malerei-Arena: zufällig auf der Map erscheinendes Item, gibt eine Extra-Farbbombe
 - [ ] Kartrennen
 - [ ] Bodenlava (Lava steigt, Plattformen hochklettern; Lava-Shader wiederverwenden)
