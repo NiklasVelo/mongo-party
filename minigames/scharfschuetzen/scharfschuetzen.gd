@@ -62,6 +62,10 @@ var _ammo := MAG_SIZE
 var _reload_left := 0.0
 var _cooldown := 0.0
 var _spectate_index := 0
+## Gewehr vor der Kamera (nur die eigene Ansicht)
+var _viewmodel: Node3D
+var _kick := 0.0
+var _bob_time := 0.0
 var _scope: Control
 var _crosshair: Label
 var _status_label: Label
@@ -116,6 +120,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_camera.far = 300.0
 		add_child(_camera)
 		_camera.make_current()
+		_build_viewmodel()
 		_build_hud()
 		_update_camera(0.0)
 
@@ -448,8 +453,8 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3, _victim: int) -> void
 		return
 	var from := origin
 	if shooter == local_id():
-		# Eigener Schuss: Leuchtspur etwas unterhalb der Kamera starten, sonst sieht man sie nicht
-		from = origin - _camera.global_basis.y * 0.25 + _camera.global_basis.x * 0.15
+		# Eigener Schuss: Leuchtspur an der Gewehrmündung starten
+		from = _camera.global_transform * Vector3(0.2, -0.17, -0.95)
 	_spawn_tracer(from, end)
 
 
@@ -563,6 +568,7 @@ func _local_tick(delta: float) -> void:
 		own.camera_yaw = _yaw
 		own.speed_factor = SCOPED_SPEED if _scoped else 1.0
 	_update_camera(delta)
+	_update_viewmodel(delta)
 	_update_hud()
 
 
@@ -611,6 +617,7 @@ func _try_shoot() -> void:
 		dir = (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf() * HIP_SPREAD).normalized()
 	rpc_server(&"_rpc_shoot", _camera.global_position, dir)
 	_pitch = clampf(_pitch + 0.035, -1.45, 1.45) # Rückstoß
+	_kick = 1.0
 	if _ammo == 0:
 		_start_reload()
 
@@ -647,6 +654,7 @@ func _bot_tick(delta: float) -> void:
 	_scoped = true
 	_update_camera(0.0)
 	_try_shoot()
+	_scoped = false
 
 
 # --- Darstellung -------------------------------------------------------------------
@@ -677,6 +685,81 @@ func _add_hitbox(id: int, avatar: PlayerAvatar) -> void:
 func _set_hitbox(id: int, active: bool) -> void:
 	if _hitboxes.has(id) and is_instance_valid(_hitboxes[id]):
 		(_hitboxes[id] as StaticBody3D).collision_layer = HITBOX_LAYER if active else 0
+
+
+## Scharfschützengewehr aus Quadern und Zylindern, rechts unten vor der Kamera.
+func _build_viewmodel() -> void:
+	_viewmodel = Node3D.new()
+	_viewmodel.scale = Vector3.ONE * 0.8
+	_camera.add_child(_viewmodel)
+	var metal := Color(0.16, 0.16, 0.18)
+	var wood := Color(0.42, 0.26, 0.14)
+	var dark := Color(0.07, 0.07, 0.08)
+	_gun_box(Vector3(0.07, 0.12, 0.3), Vector3(0, -0.035, 0.12), wood)      # Kolben
+	_gun_box(Vector3(0.06, 0.08, 0.32), Vector3(0, 0, -0.15), metal)        # Gehäuse
+	_gun_box(Vector3(0.065, 0.07, 0.3), Vector3(0, -0.012, -0.44), wood)    # Vorderschaft
+	_gun_box(Vector3(0.03, 0.08, 0.05), Vector3(0, -0.07, -0.08), metal)    # Abzugsbügel
+	_gun_box(Vector3(0.07, 0.016, 0.016), Vector3(0.05, 0.02, -0.04), metal) # Kammerstängel
+	_gun_box(Vector3(0.04, 0.06, 0.08), Vector3(0, -0.07, -0.2), dark)      # Magazin
+	_gun_cylinder(0.012, 0.5, Vector3(0, 0.012, -0.78), metal)               # Lauf
+	_gun_cylinder(0.018, 0.08, Vector3(0, 0.012, -1.02), dark)               # Mündung
+	_gun_cylinder(0.026, 0.3, Vector3(0, 0.075, -0.16), dark)                # Zielfernrohr
+	_gun_cylinder(0.034, 0.06, Vector3(0, 0.075, -0.33), dark)               # Objektiv
+	_gun_cylinder(0.03, 0.05, Vector3(0, 0.075, 0.0), dark)                  # Okular
+	_gun_box(Vector3(0.02, 0.04, 0.02), Vector3(0, 0.04, -0.09), metal)     # Halterung
+	_gun_box(Vector3(0.02, 0.04, 0.02), Vector3(0, 0.04, -0.23), metal)     # Halterung
+
+
+func _gun_box(size: Vector3, pos: Vector3, color: Color) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	_gun_part(mesh, pos, color, false)
+
+
+func _gun_cylinder(radius: float, length: float, pos: Vector3, color: Color) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = length
+	mesh.radial_segments = 12
+	_gun_part(mesh, pos, color, true)
+
+
+func _gun_part(mesh: Mesh, pos: Vector3, color: Color, along_z: bool) -> void:
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.position = pos
+	if along_z:
+		part.rotation.x = PI / 2.0
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.6
+	part.material_override = mat
+	_viewmodel.add_child(part)
+
+
+## Gewehr bewegen: Rückstoß, Wackeln beim Laufen, Absenken beim Nachladen.
+func _update_viewmodel(delta: float) -> void:
+	var own := _avatars.local_avatar
+	_viewmodel.visible = _own_alive() and not _scoped
+	if not _viewmodel.visible or own == null:
+		return
+	_kick = move_toward(_kick, 0.0, delta * 4.0)
+	var speed := Vector2(own.velocity.x, own.velocity.z).length()
+	if speed > 0.5 and own.is_on_floor():
+		_bob_time += delta * speed * 1.6
+	var bob := Vector3(sin(_bob_time) * 0.012, -absf(cos(_bob_time)) * 0.012, 0)
+	var pos := Vector3(0.2, -0.18, -0.1) + bob + Vector3(0, 0, 0.08 * _kick)
+	var rot := Vector3(0.12 * _kick, 0.04, 0)
+	if _reload_left > 0.0:
+		# Nachladen: Gewehr nach unten kippen, in der Mitte am tiefsten
+		var t := sin(PI * (1.0 - _reload_left / RELOAD_TIME))
+		pos += Vector3(-0.04, -0.1, 0) * t
+		rot += Vector3(-0.5, 0.3, 0.4) * t
+	var k := 1.0 - exp(-18.0 * delta)
+	_viewmodel.position = _viewmodel.position.lerp(pos, k)
+	_viewmodel.rotation = _viewmodel.rotation.lerp(rot, k)
 
 
 ## Leuchtspur eines Schusses, verblasst schnell.

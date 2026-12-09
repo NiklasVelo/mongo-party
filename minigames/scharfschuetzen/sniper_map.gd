@@ -19,6 +19,11 @@ const HEDGE := Color(0.26, 0.5, 0.26)
 const ROCK := Color(0.5, 0.5, 0.53)
 const WOOD := Color(0.45, 0.32, 0.2)
 const LEAVES := Color(0.3, 0.58, 0.3)
+const CONTAINER_RED := Color(0.65, 0.25, 0.2)
+const CONTAINER_BLUE := Color(0.22, 0.38, 0.6)
+const RUST := Color(0.5, 0.35, 0.28)
+const METAL := Color(0.42, 0.44, 0.48)
+const HAY := Color(0.85, 0.75, 0.4)
 
 const RAMP_TILT := -0.497 # ca. 28,5°: höheres Ende Richtung +Z
 
@@ -66,6 +71,44 @@ const HALF: Array = [
 	[Vector3(26, 3.0, 18), Vector3(3.2, 2.4, 3.2), LEAVES, 0.0, 0.0],
 	[Vector3(-30, 0, 20), Vector3(0.6, 3.2, 0.6), WOOD, 0.0, 0.0],
 	[Vector3(-30, 3.0, 20), Vector3(3.2, 2.4, 3.2), LEAVES, 0.0, 0.0],
+	# Container
+	[Vector3(-16, 0, 20), Vector3(6, 2.6, 2.5), CONTAINER_RED, 0.2, 0.0],
+	[Vector3(36, 0, -2), Vector3(2.5, 2.6, 6), CONTAINER_BLUE, 0.0, 0.0],
+	[Vector3(-26, 0, 36), Vector3(6, 2.6, 2.5), CONTAINER_BLUE, 0.0, 0.0],
+	[Vector3(-26, 2.6, 36), Vector3(6, 2.6, 2.5), CONTAINER_RED, 0.05, 0.0],
+	# Autowrack (Unterteil + Kabine)
+	[Vector3(12, 0, 28), Vector3(4.2, 1.5, 2.0), RUST, 0.4, 0.0],
+	[Vector3(12.2, 1.5, 28), Vector3(2.2, 1.0, 1.8), RUST, 0.4, 0.0],
+	# Schuppen
+	[Vector3(-9, 0, 8), Vector3(4, 2.8, 3), WOOD, 0.0, 0.0],
+	[Vector3(-9, 2.8, 8), Vector3(4.6, 0.25, 3.6), ROOF, 0.0, 0.0],
+	# Heuballen
+	[Vector3(30, 0, 26), Vector3(2.4, 1.4, 1.6), HAY, 0.0, 0.0],
+	[Vector3(30.3, 1.4, 26), Vector3(2.4, 1.4, 1.6), HAY, 0.2, 0.0],
+	[Vector3(32.6, 0, 26.4), Vector3(2.4, 1.4, 1.6), HAY, -0.3, 0.0],
+	# Fässer
+	[Vector3(6, 0, 10), Vector3(0.8, 1.2, 0.8), METAL, 0.0, 0.0],
+	[Vector3(6.9, 0, 10.4), Vector3(0.8, 1.2, 0.8), METAL, 0.3, 0.0],
+	[Vector3(6.4, 0, 11.3), Vector3(0.8, 1.2, 0.8), METAL, 0.0, 0.0],
+	[Vector3(6.5, 1.2, 10.6), Vector3(0.8, 1.2, 0.8), METAL, 0.6, 0.0],
+	# Weitere Kisten
+	[Vector3(-28, 0, 4), Vector3(1.6, 1.6, 1.6), CRATE, 0.0, 0.0],
+	[Vector3(-26.3, 0, 4.3), Vector3(1.6, 1.6, 1.6), CRATE, 0.2, 0.0],
+	[Vector3(-27.2, 1.6, 4.1), Vector3(1.6, 1.6, 1.6), CRATE, 0.0, 0.0],
+	[Vector3(26, 0, 38), Vector3(1.6, 1.6, 1.6), CRATE, 0.0, 0.0],
+	[Vector3(26, 1.6, 38), Vector3(1.6, 1.6, 1.6), CRATE, 0.3, 0.0],
+	# Mauerreste und weitere Hecken
+	[Vector3(0, 0, 9.5), Vector3(4, 2.2, 0.5), STONE, 0.0, 0.0],
+	[Vector3(-33, 0, 13), Vector3(1.2, 2.6, 5), HEDGE, 0.0, 0.0],
+	[Vector3(20, 0, 12), Vector3(6, 2.6, 1.2), HEDGE, 0.0, 0.0],
+	[Vector3(-9, 0, 1), Vector3(3, 2.6, 2.5), ROCK, 0.4, 0.0],
+	# Weitere Bäume
+	[Vector3(12, 0, 34), Vector3(0.6, 3.2, 0.6), WOOD, 0.0, 0.0],
+	[Vector3(12, 3.0, 34), Vector3(3.2, 2.4, 3.2), LEAVES, 0.0, 0.0],
+	[Vector3(-14, 0, 27), Vector3(0.6, 3.2, 0.6), WOOD, 0.0, 0.0],
+	[Vector3(-14, 3.0, 27), Vector3(3.2, 2.4, 3.2), LEAVES, 0.0, 0.0],
+	[Vector3(37, 0, 12), Vector3(0.6, 3.2, 0.6), WOOD, 0.0, 0.0],
+	[Vector3(37, 3.0, 12), Vector3(3.2, 2.4, 3.2), LEAVES, 0.0, 0.0],
 	# Säulen am Platz in der Mitte
 	[Vector3(5, 0, 5), Vector3(1.2, 4, 1.2), STONE, 0.0, 0.0],
 	[Vector3(-5, 0, 5), Vector3(1.2, 4, 1.2), STONE, 0.0, 0.0],
