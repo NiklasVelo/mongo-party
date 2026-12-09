@@ -17,11 +17,26 @@ const CARD_INTERVAL := 0.35
 const TEAMS_HOLD := 2.0
 
 
+## Vom aktuellen Minispiel festgelegte Namen/Farben (siehe MinigameInfo), sonst leer.
+static var _names_override: PackedStringArray = []
+static var _colors_override: PackedColorArray = []
+
+
+## Eigene Team-Namen und -Farben für die aktuelle Runde setzen (leer = Standard).
+static func set_override(names: PackedStringArray, colors: PackedColorArray) -> void:
+	_names_override = names
+	_colors_override = colors
+
+
 static func team_name(index: int) -> String:
+	if index >= 0 and index < _names_override.size():
+		return _names_override[index]
 	return NAMES[index] if index >= 0 and index < NAMES.size() else "?"
 
 
 static func team_color(index: int) -> Color:
+	if index >= 0 and index < _colors_override.size():
+		return _colors_override[index]
 	return COLORS[index] if index >= 0 and index < COLORS.size() else Color.WHITE
 
 
@@ -51,7 +66,7 @@ static func make_teams(ids: Array[int], count: int) -> Array:
 ## Kurzbeschreibung der Aufteilung, z. B. "Team Gold gegen Team Türkis" oder "3 Teams à 2".
 static func versus_text(teams: Array) -> String:
 	if teams.size() == 2:
-		return "%s gegen %s" % [NAMES[0], NAMES[1]]
+		return "%s gegen %s" % [team_name(0), team_name(1)]
 	return "%d Teams à %d" % [teams.size(), teams[0].size()]
 
 

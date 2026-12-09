@@ -85,6 +85,7 @@ Nur für den Server (bzw. Host):
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
+| `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (Tasten-Duell) |
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
@@ -249,6 +250,29 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Zeitlimit 90 s. Wertung: wer im Ziel ist nach Zeit, alle anderen nach Fortschritt.
   Rechts oben steht die Live-Rangliste.
 - Für Tests: `--course 0/1/2` erzwingt eine Strecke (auf Server und Clients angeben).
+
+## Flieger
+
+- Luftkampf mit Doppeldeckern (1. Weltkrieg) in der Ego-Perspektive. Im Cockpit sieht man
+  Tacho, Höhenmesser, die zwei MGs und den drehenden Propeller (Shader
+  `minigames/flieger/propeller.gdshader`).
+- Steuerung mit Maus-Zielen: Die Maus bewegt einen grünen Zielpunkt, das Flugzeug dreht
+  von selbst dorthin. W/S Gas geben/bremsen, A/D rollen, Linksklick MG, R nachladen.
+- 50 Schuss, Nachladen 5 s. Schaden pro Treffer: Flügel 3, Rumpf/Leitwerk 4, Motor 9,
+  Pilot 14 (von 100). Ab 60 % Schaden graue, ab 30 % schwarze Rauchfahne.
+- Boden, Wasser, Bäume und Zusammenstöße mit anderen Flugzeugen = Absturz. Wer den
+  Abgestürzten in den letzten 10 s getroffen hat, bekommt den Abschuss.
+- Grenze: Außerhalb von 620 m um die Mitte oder über 380 m Höhe erscheint „Kehr um!“,
+  nach 3 s bringt ein Autopilot das Flugzeug zurück. Am Rand liegt ein Bergring.
+- 3 Durchgänge à max. 150 s. Solo: 2 Punkte pro Abschuss, 3 für den letzten Überlebenden
+  (bei Zeitablauf 1 für jeden Überlebenden). Team (nur Rot gegen Blau): Platzpunkte wie
+  bei den Scharfschützen. Startplätze: jeder bzw. jedes Team auf einer anderen Seite.
+- Namen anderer Spieler erscheinen nur, wenn das Flugzeug weit weg ist (> 180 m).
+- Treffer erkennt der Schütze auf seinem Bildschirm; der Server prüft Rate, Entfernung
+  und Team und rechnet den Schaden.
+- Für Tests: `--chase-cam` zeigt das eigene Flugzeug von außen.
+- Neu im Framework: `MinigameInfo.max_teams`, `team_names`, `team_colors`
+  (z. B. „Team Rot“/„Team Blau“ nur für dieses Minispiel).
 
 ## Einleitung und Siegerehrung
 

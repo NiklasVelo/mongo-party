@@ -9,6 +9,7 @@ const MINIGAMES: Array[String] = [
 	"res://minigames/lampenfieber/info.tres",
 	"res://minigames/scharfschuetzen/info.tres",
 	"res://minigames/jump_and_run/info.tres",
+	"res://minigames/flieger/info.tres",
 ]
 
 ## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames läuft

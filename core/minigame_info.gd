@@ -17,6 +17,11 @@ extends Resource
 ## Kann in zwei Teams gespielt werden? Können beide, wird vor der Runde ausgelost
 ## (Teams erst ab 4 Spielern).
 @export var supports_teams := false
+## Höchstens so viele Teams (z. B. 2 für "Rot gegen Blau").
+@export_range(2, 4) var max_teams := 4
+## Eigene Team-Namen und -Farben für dieses Minispiel (leer = Standard aus Teams).
+@export var team_names: PackedStringArray = []
+@export var team_colors: PackedColorArray = []
 ## Wird nur gewählt, wenn so viele Spieler da sind.
 @export_range(1, 8) var min_players := 1
 @export_range(1, 8) var max_players := 8

@@ -1,0 +1,1130 @@
+extends Minigame
+## Flieger: Luftkampf mit Doppeldeckern in der Ego-Perspektive (Cockpit).
+## Gesteuert wird mit Maus-Zielen: Die Maus bewegt einen Zielpunkt, das Flugzeug
+## dreht von selbst dorthin. W/S Gas, A/D rollen, linke Maustaste MG, R nachladen.
+##
+## DURCHGAENGE Durchgänge; jeder läuft, bis nur ein Spieler bzw. Team übrig ist
+## (oder die Zeit um ist).
+## Team (Rot gegen Blau): Platzpunkte wie bei den Scharfschützen.
+## Solo: Punkte für Abschüsse plus Überlebensbonus.
+##
+## Netzwerk: Jeder Client fliegt sein Flugzeug selbst und schickt Position und Lage
+## (20x/s). Treffer erkennt der Schütze auf seinem Bildschirm und meldet sie; der
+## Server prüft grob, rechnet den Schaden und entscheidet über Abschüsse. Abstürze
+## in Boden oder Bäume meldet der Pilot, Zusammenstöße erkennt der Server.
+
+const Terrain := preload("res://minigames/flieger/terrain.gd")
+const Teams := preload("res://core/teams.gd")
+const CmdLine := preload("res://core/cmdline.gd")
+
+const DURCHGAENGE := 3
+const ROUND_TIME := 150.0
+const PREP_TIME := 3.0
+const END_TIME := 4.0
+
+## Spielbereich: außerhalb Warnung, nach AUTOPILOT_DELAY s fliegt der Autopilot zurück.
+const PLAY_RADIUS := 620.0
+const CEILING := 380.0
+const AUTOPILOT_DELAY := 3.0
+const SPAWN_RADIUS := 520.0
+const SPAWN_ALTITUDE := 140.0
+
+const MAX_HP := 100
+const DAMAGE := { "engine": 9, "pilot": 14, "body": 4, "wing": 3, "tail": 4 }
+const MAG_SIZE := 50
+const RELOAD_TIME := 5.0
+const FIRE_INTERVAL := 0.1
+const SPREAD := 0.008
+const GUN_RANGE := 450.0
+
+## Tempo in m/s (ca. 70 bis 225 km/h)
+const MIN_SPEED := 20.0
+const MAX_SPEED := 62.0
+const THROTTLE_RATE := 0.6
+const PITCH_RATE := 1.3
+const ROLL_RATE := 2.6
+const YAW_RATE := 0.45
+## So weit darf der Maus-Zielpunkt von der Flugrichtung weg sein (Bogenmaß).
+const AIM_MAX_ANGLE := 0.6
+const MOUSE_SENSITIVITY := 0.0022
+## Abstand, ab dem zwei Flugzeuge zusammenstoßen
+const COLLIDE_DISTANCE := 5.0
+## Wer einen Gegner so kurz vor dessen Absturz getroffen hat, bekommt den Abschuss.
+const KILL_CREDIT_TIME := 10.0
+const SEND_INTERVAL := 0.05
+## Namen nur zeigen, wenn das Flugzeug weit weg (klein) ist.
+const NAME_DISTANCE := 180.0
+## Wie lange ein abgeschossenes Flugzeug noch brennend abstürzt.
+const FALL_TIME := 3.0
+
+## Solo-Punkte
+const KILL_POINTS := 2
+const LAST_SURVIVOR_POINTS := 3
+const SURVIVOR_POINTS := 1
+
+enum State { WAITING, PREP, FIGHT, END, DONE }
+
+@onready var _world: Node3D = $World
+@onready var _planes_root: Node3D = $Planes
+@onready var _effects: Node3D = $Effects
+@onready var _hud_layer: CanvasLayer = $HudLayer
+
+var _terrain := Terrain.new()
+var _state := State.WAITING
+var _round := 0
+var _alive: Array[int] = []
+## Gruppe -> Punkte (Gruppe = Spieler-ID solo, Team-Index im Team-Modus)
+var _points: Dictionary = {}
+var _time_left := 0.0
+## Peer-ID -> Biplane
+var _planes: Dictionary = {}
+## Peer-ID -> Lebenspunkte (auf allen Instanzen)
+var _hp: Dictionary = {}
+## Peer-ID -> letzter Netzwerkzustand { pos, rot, speed, throttle, firing, time }
+var _net: Dictionary = {}
+
+# Eigenes Flugzeug
+var _speed := 40.0
+var _throttle := 0.6
+var _aim_dir := Vector3.FORWARD
+var _out_time := 0.0
+var _autopilot := false
+var _ammo := MAG_SIZE
+var _reload_left := 0.0
+var _fire_cooldown := 0.0
+var _firing := false
+var _muzzle_index := 0
+var _send_timer := 0.0
+var _fall_time := -1.0
+var _crashed := false
+
+# Darstellung
+var _camera: Camera3D
+var _spectate_index := 0
+var _remote_fire_timer: Dictionary = {}
+var _status_label: Label
+var _center_label: Label
+var _warning_label: Label
+var _ammo_label: Label
+var _hp_label: Label
+var _score_label: Label
+var _feed: VBoxContainer
+var _reticle: Control
+var _hit_flash := 0.0
+
+# Nur Server
+var _timer := 0.0
+var _broadcast_timer := 0.0
+var _out_order: Array = []
+var _last_attacker: Dictionary = {} # Opfer -> [Schütze, Zeit in ms]
+var _hit_times: Dictionary = {} # Schütze -> Array der letzten Treffer-Zeiten
+var _kills_round: Dictionary = {}
+
+# Nur Testbots
+var _is_bot := false
+
+
+# --- Lebenszyklus ------------------------------------------------------------------
+
+func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_terrain.build(_world)
+	_build_environment()
+	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
+	for group in _groups():
+		_points[group] = 0
+	var spawns := _spawn_points(p_players)
+	for id in p_players:
+		var plane := Biplane.new()
+		plane.name = "Plane_%d" % id
+		_planes_root.add_child(plane)
+		plane.build(id, _plane_color(id))
+		_place_plane(plane, spawns[id])
+		_planes[id] = plane
+		_hp[id] = MAX_HP
+	_alive = p_players.duplicate()
+	var own := _own_plane()
+	if own:
+		own.add_cockpit()
+		_aim_dir = -own.global_basis.z
+	if not NetworkManager.is_dedicated_server():
+		_camera = Camera3D.new()
+		_camera.fov = 75.0
+		_camera.near = 0.05
+		_camera.far = 2600.0
+		_camera.top_level = true
+		add_child(_camera)
+		_camera.make_current()
+		_build_hud()
+		_hud_layer.visible = false
+		_update_camera()
+
+
+func start() -> void:
+	_hud_layer.visible = true
+	if can_capture_mouse():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if is_server():
+		_start_round()
+
+
+func on_player_left(id: int) -> void:
+	if _alive.has(id) and _state == State.FIGHT:
+		_eliminate(id, -1, "hat das Spiel verlassen")
+	_alive.erase(id)
+	rpc_clients(&"_rpc_player_left", id)
+	_on_player_left(id)
+	if _state == State.FIGHT:
+		_check_round_over()
+
+
+func force_finish() -> void:
+	_finish_game()
+
+
+func _process(delta: float) -> void:
+	if _state == State.FIGHT:
+		_time_left = maxf(0.0, _time_left - delta)
+	_update_remote_planes(delta)
+	if _camera:
+		_update_camera()
+		_update_hud(delta)
+	if is_server() and GameManager.phase == GameManager.Phase.PLAYING \
+			and _state != State.DONE and _state != State.WAITING:
+		_timer -= delta
+		if _timer <= 0.0:
+			match _state:
+				State.PREP:
+					_begin_fight()
+				State.FIGHT:
+					_end_round()
+				State.END:
+					if _round >= DURCHGAENGE:
+						_finish_game()
+					else:
+						_start_round()
+
+
+func _physics_process(delta: float) -> void:
+	_fly_own(delta)
+	if is_server():
+		_server_tick(delta)
+
+
+# --- Gruppen -------------------------------------------------------------------------
+
+func _groups() -> Array:
+	return range(teams.size()) if is_team_mode() else players.duplicate()
+
+
+func _group_of(id: int) -> int:
+	return get_team_of(id) if is_team_mode() else id
+
+
+func _alive_groups() -> Array:
+	var result: Array = []
+	for id in _alive:
+		if not result.has(_group_of(id)):
+			result.append(_group_of(id))
+	return result
+
+
+func _group_name(group: int) -> String:
+	return Teams.team_name(group) if is_team_mode() else get_player_name(group)
+
+
+func _is_enemy(a: int, b: int) -> bool:
+	return a != b and (not is_team_mode() or get_team_of(a) != get_team_of(b))
+
+
+func _plane_color(id: int) -> Color:
+	return Teams.team_color(get_team_of(id)) if is_team_mode() else NetworkManager.get_player_color(id)
+
+
+func _own_plane() -> Biplane:
+	if NetworkManager.is_dedicated_server():
+		return null
+	return _planes.get(local_id())
+
+
+func _own_alive() -> bool:
+	return _own_plane() != null and _alive.has(local_id())
+
+
+# --- Startplätze ---------------------------------------------------------------------
+
+## Peer-ID -> [Position, Blickrichtung (Yaw)]. Solo: gleichmäßig im Kreis.
+## Team: jedes Team auf einer Seite, nebeneinander.
+func _spawn_points(ids: Array[int]) -> Dictionary:
+	var result := {}
+	var offset := float(_round) * 0.9
+	if is_team_mode():
+		for t in teams.size():
+			var angle := offset + TAU * t / teams.size()
+			var center := Vector3(cos(angle), 0, sin(angle)) * SPAWN_RADIUS
+			var side := Vector3(-sin(angle), 0, cos(angle))
+			var members: Array = teams[t].filter(func(id: int) -> bool: return ids.has(id))
+			for i in members.size():
+				var pos: Vector3 = center + side * (i - (members.size() - 1) / 2.0) * 40.0
+				pos.y = SPAWN_ALTITUDE + i * 6.0
+				result[members[i]] = [pos, atan2(pos.x, pos.z)]
+		return result
+	for i in ids.size():
+		var angle := offset + TAU * i / ids.size()
+		var pos := Vector3(cos(angle), 0, sin(angle)) * SPAWN_RADIUS
+		pos.y = SPAWN_ALTITUDE
+		result[ids[i]] = [pos, atan2(pos.x, pos.z)]
+	return result
+
+
+func _place_plane(plane: Biplane, spawn: Array) -> void:
+	plane.global_transform = Transform3D(Basis(Vector3.UP, spawn[1]), spawn[0])
+
+
+# --- Server: Ablauf ---------------------------------------------------------------------
+
+func _start_round() -> void:
+	_round += 1
+	_alive.clear()
+	for id in players:
+		if NetworkManager.players.has(id):
+			_alive.append(id)
+	_out_order.clear()
+	_last_attacker.clear()
+	_kills_round.clear()
+	var data := { "round": _round, "spawn": _spawn_points(_alive), "points": _points.duplicate() }
+	_timer = PREP_TIME
+	_on_prepare(data)
+	rpc_clients(&"_rpc_prepare", data)
+
+
+func _begin_fight() -> void:
+	_timer = ROUND_TIME
+	_on_fight()
+	rpc_clients(&"_rpc_fight")
+
+
+func _server_tick(delta: float) -> void:
+	# Zustände verteilen
+	_broadcast_timer -= delta
+	if _broadcast_timer <= 0.0 and not _net.is_empty():
+		_broadcast_timer = SEND_INTERVAL
+		rpc_clients(&"_rpc_states", _pack_states())
+	if _state != State.FIGHT:
+		return
+	# Zusammenstöße
+	var ids := _alive.duplicate()
+	var crashed: Array[int] = []
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			var a: int = ids[i]
+			var b: int = ids[j]
+			if not _net.has(a) or not _net.has(b):
+				continue
+			if (_net[a]["pos"] as Vector3).distance_to(_net[b]["pos"]) < COLLIDE_DISTANCE:
+				for id in [a, b]:
+					if not crashed.has(id):
+						crashed.append(id)
+	for id in crashed:
+		if _alive.has(id):
+			_eliminate(id, _credited_killer(id), "Zusammenstoß")
+	if not crashed.is_empty():
+		_check_round_over()
+
+
+func _pack_states() -> Dictionary:
+	var states := {}
+	for id: int in _net:
+		var n: Dictionary = _net[id]
+		states[id] = [n["pos"], n["rot"], n["speed"], n["throttle"], n["firing"]]
+	return states
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_state(pos: Vector3, rot: Quaternion, speed: float, throttle: float, firing: bool) -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if not _planes.has(id):
+		return
+	_store_state(id, pos, rot, speed, throttle, firing)
+
+
+func _store_state(id: int, pos: Vector3, rot: Quaternion, speed: float, throttle: float, firing: bool) -> void:
+	_net[id] = { "pos": pos, "rot": rot, "speed": speed, "throttle": throttle, "firing": firing,
+			"time": Time.get_ticks_msec() }
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_states(states: Dictionary) -> void:
+	for id: int in states:
+		if id == local_id() or not _planes.has(id):
+			continue
+		var s: Array = states[id]
+		_store_state(id, s[0], s[1], s[2], s[3], s[4])
+
+
+## Schütze meldet einen Treffer (vom Server geprüft).
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_hit(victim: int, part: String) -> void:
+	if not is_server():
+		return
+	var shooter := get_sender_id()
+	if _state != State.FIGHT or not _alive.has(shooter) or not _alive.has(victim) \
+			or not _is_enemy(shooter, victim) or not DAMAGE.has(part):
+		return
+	# Grobe Prüfung: nicht schneller als das MG, nicht über große Entfernung
+	var now := Time.get_ticks_msec()
+	var times: Array = _hit_times.get(shooter, [])
+	times = times.filter(func(t: int) -> bool: return now - t < 1000)
+	if times.size() >= 14:
+		return
+	times.append(now)
+	_hit_times[shooter] = times
+	if _net.has(shooter) and _net.has(victim) \
+			and (_net[shooter]["pos"] as Vector3).distance_to(_net[victim]["pos"]) > GUN_RANGE + 60.0:
+		return
+	_hp[victim] = maxi(0, int(_hp[victim]) - int(DAMAGE[part]))
+	_last_attacker[victim] = [shooter, now]
+	_on_damage(victim, _hp[victim], shooter, part)
+	rpc_clients(&"_rpc_damage", victim, _hp[victim], shooter, part)
+	if _hp[victim] <= 0:
+		_eliminate(victim, shooter, "")
+		_check_round_over()
+
+
+## Pilot meldet Absturz (Boden, Baum, Wasser).
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_crash() -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if _state != State.FIGHT or not _alive.has(id):
+		return
+	_eliminate(id, _credited_killer(id), "Absturz")
+	_check_round_over()
+
+
+func _credited_killer(victim: int) -> int:
+	if not _last_attacker.has(victim):
+		return -1
+	var entry: Array = _last_attacker[victim]
+	if Time.get_ticks_msec() - int(entry[1]) > KILL_CREDIT_TIME * 1000.0:
+		return -1
+	return entry[0]
+
+
+func _eliminate(victim: int, killer: int, cause: String) -> void:
+	var group := _group_of(victim)
+	_alive.erase(victim)
+	if killer >= 0 and _is_enemy(killer, victim):
+		_kills_round[killer] = int(_kills_round.get(killer, 0)) + 1
+	NetworkManager.log_info("Flieger: %s abgeschossen von %s %s" % [get_player_name(victim),
+			get_player_name(killer) if killer >= 0 else "-", cause])
+	if not _alive_groups().has(group):
+		_out_order.append([group])
+	_on_killed(victim, killer, cause)
+	rpc_clients(&"_rpc_killed", victim, killer, cause)
+
+
+func _check_round_over() -> void:
+	if _alive_groups().size() <= 1:
+		_timer = minf(_timer, 2.0)
+
+
+func _end_round() -> void:
+	var gained := {}
+	var alive_groups := _alive_groups()
+	if is_team_mode():
+		# Platzpunkte: Überlebende vorn, dann umgekehrte Ausscheide-Reihenfolge
+		var placing: Array = []
+		if not alive_groups.is_empty():
+			placing.append(alive_groups)
+		for i in range(_out_order.size() - 1, -1, -1):
+			placing.append(_out_order[i])
+		var group_count := 0
+		for place: Array in placing:
+			group_count += place.size()
+		for index in placing.size():
+			for group: int in placing[index]:
+				gained[group] = group_count - index
+	else:
+		# Abschüsse plus Überlebensbonus
+		for id: int in _kills_round:
+			gained[id] = int(gained.get(id, 0)) + int(_kills_round[id]) * KILL_POINTS
+		for id in _alive:
+			gained[id] = int(gained.get(id, 0)) + (LAST_SURVIVOR_POINTS if _alive.size() == 1 else SURVIVOR_POINTS)
+	for group: int in gained:
+		_points[group] = int(_points.get(group, 0)) + int(gained[group])
+	var winners: Array = alive_groups if alive_groups.size() == 1 else []
+	var result := { "round": _round, "winners": winners, "gained": gained, "points": _points.duplicate() }
+	_timer = END_TIME
+	_on_round_end(result)
+	rpc_clients(&"_rpc_round_end", result)
+
+
+func _finish_game() -> void:
+	if _state == State.DONE or not is_server():
+		return
+	var ranking: Array
+	if is_team_mode():
+		var team_scores: Array = []
+		for t in teams.size():
+			team_scores.append(_points.get(t, 0))
+		ranking = make_team_ranking(team_scores)
+	else:
+		ranking = make_ranking(_points)
+	var best: Array = ranking[0] if not ranking.is_empty() else []
+	var names: Array = []
+	for id: int in best:
+		var n := _group_name(_group_of(id))
+		if not names.has(n):
+			names.append(n)
+	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
+	_on_game_over(text)
+	rpc_clients(&"_rpc_game_over", text)
+	finish(ranking)
+
+
+# --- Ereignisse (Server ruft direkt auf, Clients per RPC) ---------------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_prepare(data: Dictionary) -> void:
+	_on_prepare(data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_fight() -> void:
+	_on_fight()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_damage(victim: int, hp: int, shooter: int, part: String) -> void:
+	_on_damage(victim, hp, shooter, part)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_killed(victim: int, killer: int, cause: String) -> void:
+	_alive.erase(victim)
+	_on_killed(victim, killer, cause)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_round_end(result: Dictionary) -> void:
+	_on_round_end(result)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_alive.erase(id)
+	_on_player_left(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_game_over(text: String) -> void:
+	_on_game_over(text)
+
+
+func _on_prepare(data: Dictionary) -> void:
+	_state = State.PREP
+	_round = data["round"]
+	_points = data["points"]
+	_time_left = ROUND_TIME
+	var spawn: Dictionary = data["spawn"]
+	_alive.clear()
+	_net.clear()
+	for id: int in spawn:
+		_alive.append(id)
+		_hp[id] = MAX_HP
+		var plane: Biplane = _planes.get(id)
+		if plane == null:
+			continue
+		plane.visible = true
+		plane.set_damage_level(0)
+		plane.set_hitboxes(true)
+		_place_plane(plane, spawn[id])
+		_store_state(id, plane.global_position, plane.global_basis.get_rotation_quaternion(), 40.0, 0.6, false)
+	# Eigenes Flugzeug zurücksetzen
+	_speed = 40.0
+	_throttle = 0.6
+	_ammo = MAG_SIZE
+	_reload_left = 0.0
+	_fire_cooldown = 0.0
+	_out_time = 0.0
+	_autopilot = false
+	_fall_time = -1.0
+	_crashed = false
+	var own := _own_plane()
+	if own:
+		_aim_dir = -own.global_basis.z
+	if _center_label:
+		_center_label.text = "Durchgang %d / %d" % [_round, DURCHGAENGE]
+		_update_scores()
+
+
+func _on_fight() -> void:
+	_state = State.FIGHT
+	_time_left = ROUND_TIME
+	_show_message("Los!", 1.0)
+
+
+func _on_damage(victim: int, hp: int, shooter: int, _part: String) -> void:
+	_hp[victim] = hp
+	var plane: Biplane = _planes.get(victim)
+	if plane:
+		plane.set_damage_level(0 if hp > 60 else (1 if hp > 30 else 2))
+	if shooter == local_id():
+		_hit_flash = 0.15
+
+
+func _on_killed(victim: int, killer: int, cause: String) -> void:
+	var plane: Biplane = _planes.get(victim)
+	if plane:
+		plane.set_hitboxes(false)
+		plane.set_damage_level(2)
+		_spawn_explosion(plane.global_position)
+		_after(FALL_TIME, func() -> void:
+			if is_instance_valid(plane) and not _alive.has(victim):
+				plane.visible = false)
+	if victim == local_id():
+		_fall_time = 0.0
+		_firing = false
+	if _feed == null:
+		return
+	if killer >= 0:
+		_add_feed("%s  →  %s" % [get_player_name(killer), get_player_name(victim)])
+	else:
+		_add_feed("%s: %s" % [get_player_name(victim), cause if cause != "" else "raus"])
+	if victim == local_id():
+		var text := "Abgeschossen von %s!" % get_player_name(killer) if killer >= 0 else "%s!" % cause
+		_show_message(text, 2.5)
+	elif killer == local_id():
+		_show_message("Abschuss! %s ist raus." % get_player_name(victim), 2.0)
+
+
+func _on_round_end(result: Dictionary) -> void:
+	_state = State.END
+	_points = result["points"]
+	_firing = false
+	if _center_label == null:
+		return
+	var winners: Array = result["winners"]
+	if winners.size() == 1:
+		_show_message("%s gewinnt Durchgang %d!" % [_group_name(winners[0]), result["round"]], END_TIME)
+	else:
+		_show_message("Durchgang %d vorbei" % result["round"], END_TIME)
+	_update_scores(result["gained"])
+
+
+func _on_player_left(id: int) -> void:
+	var plane: Biplane = _planes.get(id)
+	if plane:
+		plane.queue_free()
+	_planes.erase(id)
+	_net.erase(id)
+
+
+func _on_game_over(text: String) -> void:
+	_state = State.DONE
+	_firing = false
+	if _center_label:
+		_show_message(text, 30.0)
+
+
+# --- Eigenes Flugzeug ----------------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _camera == null:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var own := _own_plane()
+		if own and not _autopilot:
+			# Zielpunkt um die Kamera-Achsen drehen und nicht zu weit vom Kurs weg lassen
+			var basis := own.global_basis
+			_aim_dir = _aim_dir.rotated(basis.y, -event.relative.x * MOUSE_SENSITIVITY)
+			_aim_dir = _aim_dir.rotated(basis.x, -event.relative.y * MOUSE_SENSITIVITY).normalized()
+			_clamp_aim(own)
+	elif event is InputEventMouseButton and event.pressed:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and can_capture_mouse():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
+		_start_reload()
+
+
+func _clamp_aim(plane: Biplane) -> void:
+	var forward := -plane.global_basis.z
+	var angle := forward.angle_to(_aim_dir)
+	if angle > AIM_MAX_ANGLE:
+		var axis := forward.cross(_aim_dir).normalized()
+		if axis.length() > 0.5:
+			_aim_dir = forward.rotated(axis, AIM_MAX_ANGLE)
+
+
+func _fly_own(delta: float) -> void:
+	var own := _own_plane()
+	if own == null or not own.visible:
+		return
+	var flying := (_state == State.FIGHT and _alive.has(local_id())) or _fall_time >= 0.0
+	own.spin_propeller(delta, _throttle if _fall_time < 0.0 else 0.1)
+	if not flying or _crashed:
+		_send_own_state(own, delta)
+		return
+	var falling := _fall_time >= 0.0
+	var pitch_cmd := 0.0
+	var roll_cmd := 0.0
+	var yaw_cmd := 0.0
+	if falling:
+		# Abgeschossen: Nase runter, trudeln
+		_fall_time += delta
+		pitch_cmd = -0.6
+		roll_cmd = 0.8
+		_throttle = 0.2
+		if _fall_time > FALL_TIME:
+			_crashed = true
+			own.visible = false
+			return
+	else:
+		_read_controls(own, delta)
+		var cmds := _steer(own)
+		pitch_cmd = cmds.x
+		yaw_cmd = cmds.y
+		roll_cmd = cmds.z
+		var manual := Input.get_axis("move_left", "move_right") if not GameManager.local_menu_open else 0.0
+		if absf(manual) > 0.1 and not _autopilot:
+			roll_cmd = manual
+	# Drehen im eigenen Koordinatensystem
+	var basis := own.global_basis
+	basis = basis * Basis(Vector3.RIGHT, pitch_cmd * PITCH_RATE * delta)
+	basis = basis * Basis(Vector3.UP, -yaw_cmd * YAW_RATE * delta)
+	basis = basis * Basis(Vector3.BACK, -roll_cmd * ROLL_RATE * delta)
+	own.global_basis = basis.orthonormalized()
+	# Tempo: Gas, im Sturzflug schneller, im Steigflug langsamer
+	var forward := -own.global_basis.z
+	var target_speed := MIN_SPEED + _throttle * (MAX_SPEED - MIN_SPEED) - forward.y * 22.0
+	_speed = move_toward(_speed, clampf(target_speed, MIN_SPEED * 0.8, MAX_SPEED * 1.3), 9.0 * delta)
+	own.global_position += forward * _speed * delta
+	# Mit dem Flugzeug mitdrehen, damit der Zielpunkt nicht "hängen bleibt" beim Rollen
+	_clamp_aim(own)
+	# Absturz in Boden, Wasser oder Bäume
+	var pos := own.global_position
+	var ground := maxf(_terrain.height(pos.x, pos.z), Terrain.WATER_Y)
+	if pos.y < ground + 1.2 or _terrain.hits_tree(pos, 1.5):
+		_spawn_explosion(pos)
+		if falling:
+			_crashed = true
+			own.visible = false
+		else:
+			rpc_server(&"_rpc_crash")
+			_fall_time = FALL_TIME # sofort weg
+			_crashed = true
+			own.visible = false
+	# Schießen
+	_update_gun(own, delta)
+	_send_own_state(own, delta)
+
+
+func _read_controls(own: Biplane, delta: float) -> void:
+	var menu := GameManager.local_menu_open
+	if _is_bot:
+		_bot_controls(own)
+	elif not menu:
+		_throttle = clampf(_throttle + Input.get_axis("move_back", "move_forward") * THROTTLE_RATE * delta, 0.0, 1.0)
+		_firing = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	else:
+		_firing = false
+	# Grenze: außerhalb des Spielbereichs Warnung, danach Autopilot zurück zur Mitte
+	var pos := own.global_position
+	var outside := Vector2(pos.x, pos.z).length() > PLAY_RADIUS or pos.y > CEILING
+	if outside:
+		_out_time += delta
+	elif not _autopilot:
+		_out_time = 0.0
+	if _out_time > AUTOPILOT_DELAY:
+		_autopilot = true
+	if _autopilot:
+		_aim_dir = (Vector3(0, 150, 0) - pos).normalized()
+		_firing = false
+		if Vector2(pos.x, pos.z).length() < PLAY_RADIUS - 100.0 and pos.y < CEILING - 50.0:
+			_autopilot = false
+			_out_time = 0.0
+			_aim_dir = -own.global_basis.z
+
+
+## Lenkbefehle Richtung Zielpunkt: Vector3(nicken, gieren, rollen), je -1..1.
+func _steer(own: Biplane) -> Vector3:
+	var basis := own.global_basis
+	var local := basis.inverse() * _aim_dir
+	var forward := -basis.z
+	var angle_off := forward.angle_to(_aim_dir)
+	var pitch := clampf(local.y * 4.0, -1.0, 1.0)
+	var yaw := clampf(local.x * 4.0, -1.0, 1.0)
+	# Weit neben dem Ziel: in die Kurve legen. Nahe am Ziel: Flügel gerade richten.
+	var aggressive := clampf(local.x * 3.0, -1.0, 1.0)
+	var wings_level := clampf(basis.x.y * 2.0, -1.0, 1.0)
+	var roll := lerpf(wings_level, aggressive, clampf(angle_off / 0.2, 0.0, 1.0))
+	return Vector3(pitch, yaw, roll)
+
+
+func _update_gun(own: Biplane, delta: float) -> void:
+	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
+	if _reload_left > 0.0:
+		_reload_left -= delta
+		if _reload_left <= 0.0:
+			_ammo = MAG_SIZE
+		return
+	if not _firing or _fire_cooldown > 0.0:
+		return
+	if _ammo <= 0:
+		_start_reload()
+		return
+	_ammo -= 1
+	_fire_cooldown = FIRE_INTERVAL
+	var eye := own.global_transform * Biplane.EYE
+	var forward := -own.global_basis.z
+	var spread := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * SPREAD
+	var dir := (forward + spread).normalized()
+	var query := PhysicsRayQueryParameters3D.create(eye, eye + dir * GUN_RANGE, 1 | Biplane.HITBOX_LAYER)
+	query.exclude = _own_hitbox_rids(own)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var end := eye + dir * GUN_RANGE
+	if not hit.is_empty():
+		end = hit["position"]
+		var collider: Object = hit["collider"]
+		if collider and collider.has_meta("plane_id"):
+			var victim: int = collider.get_meta("plane_id")
+			if _is_enemy(local_id(), victim) and _alive.has(victim):
+				rpc_server(&"_rpc_hit", victim, String(collider.get_meta("part")))
+	_muzzle_index = 1 - _muzzle_index
+	_spawn_tracer(own.global_transform * Biplane.MUZZLES[_muzzle_index], end)
+	if _ammo == 0:
+		_start_reload()
+
+
+func _own_hitbox_rids(own: Biplane) -> Array[RID]:
+	var rids: Array[RID] = []
+	for child in own.get_children():
+		if child is StaticBody3D:
+			rids.append(child.get_rid())
+	return rids
+
+
+func _start_reload() -> void:
+	if _reload_left > 0.0 or _ammo >= MAG_SIZE or not _own_alive():
+		return
+	_reload_left = RELOAD_TIME
+	_firing = false
+
+
+func _send_own_state(own: Biplane, delta: float) -> void:
+	_send_timer -= delta
+	if _send_timer > 0.0 or GameManager.phase != GameManager.Phase.PLAYING:
+		return
+	_send_timer = SEND_INTERVAL
+	var rot := own.global_basis.get_rotation_quaternion()
+	var firing := _firing and _reload_left <= 0.0 and _ammo > 0
+	if is_server():
+		_store_state(local_id(), own.global_position, rot, _speed, _throttle, firing)
+	else:
+		rpc_server(&"_rpc_state", own.global_position, rot, _speed, _throttle, firing)
+
+
+## Testbot: fliegt auf den nächsten Gegner zu, schießt, wenn er gut zielt, und zieht
+## hoch, wenn der Boden zu nah ist.
+func _bot_controls(own: Biplane) -> void:
+	_throttle = 0.8
+	var pos := own.global_position
+	var best: Biplane = null
+	for id in _alive:
+		if not _is_enemy(local_id(), id):
+			continue
+		var other: Biplane = _planes.get(id)
+		if other and (best == null or other.global_position.distance_to(pos) < best.global_position.distance_to(pos)):
+			best = other
+	_firing = false
+	if best:
+		_aim_dir = (best.global_position - pos).normalized()
+		var forward := -own.global_basis.z
+		_firing = forward.angle_to(_aim_dir) < 0.08 and best.global_position.distance_to(pos) < 350.0
+	if pos.y - _terrain.height(pos.x, pos.z) < 70.0:
+		_aim_dir = (_aim_dir + Vector3.UP * 1.5).normalized()
+	_clamp_aim(own)
+
+
+# --- Fremde Flugzeuge -------------------------------------------------------------------
+
+func _update_remote_planes(delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	for id: int in _planes:
+		if id == local_id() and not NetworkManager.is_dedicated_server():
+			continue
+		var plane: Biplane = _planes[id]
+		if not _net.has(id):
+			continue
+		var n: Dictionary = _net[id]
+		var rot: Quaternion = n["rot"]
+		# Vorhersage: seit dem letzten Paket weitergeflogen
+		var age := minf((now - int(n["time"])) / 1000.0, 0.3)
+		var predicted: Vector3 = n["pos"] + (Basis(rot) * Vector3.FORWARD) * float(n["speed"]) * age
+		var k := 1.0 - exp(-12.0 * delta)
+		if plane.global_position.distance_to(predicted) > 60.0:
+			plane.global_position = predicted
+		else:
+			plane.global_position = plane.global_position.lerp(predicted, k)
+		plane.quaternion = plane.quaternion.slerp(rot, k)
+		plane.spin_propeller(delta, n["throttle"])
+		# Leuchtspuren, solange der andere feuert
+		if n["firing"] and plane.visible and _camera:
+			var t: float = _remote_fire_timer.get(id, 0.0) - delta
+			if t <= 0.0:
+				t = FIRE_INTERVAL * 2.0
+				var muzzle := plane.global_transform * Biplane.MUZZLES[randi() % 2]
+				_spawn_tracer(muzzle, muzzle + (-plane.global_basis.z) * 250.0)
+			_remote_fire_timer[id] = t
+		# Namen nur aus großer Entfernung
+		if _camera:
+			plane.character.set_name_visible(plane.global_position.distance_to(_camera.global_position) > NAME_DISTANCE)
+
+
+# --- Kamera und HUD ------------------------------------------------------------------
+
+func _update_camera() -> void:
+	var own := _own_plane()
+	if own and own.visible and (_alive.has(local_id()) or _fall_time >= 0.0) and not _crashed:
+		if CmdLine.has_flag("chase-cam"): # nur zum Testen: eigenes Flugzeug von außen
+			_camera.global_transform = own.global_transform * Transform3D(Basis(Vector3.UP, 0.5), Vector3(5, 2.5, 9))
+			return
+		_camera.global_transform = own.global_transform * Transform3D(Basis(), Biplane.EYE)
+		return
+	# Zuschauen: hinter einem lebenden Flugzeug (Teamkollegen zuerst), Q/E wechselt
+	var candidates: Array[int] = []
+	for id in _alive:
+		if is_team_mode() and get_team_of(id) == get_team_of(local_id()):
+			candidates.push_front(id)
+		else:
+			candidates.append(id)
+	if Input.is_action_just_pressed("spectate_next"):
+		_spectate_index += 1
+	if Input.is_action_just_pressed("spectate_prev"):
+		_spectate_index -= 1
+	if candidates.is_empty():
+		if own == null:
+			_camera.global_transform = Transform3D(Basis(), Vector3(0, 260, 560)).looking_at(Vector3.ZERO)
+		return
+	var target: Biplane = _planes.get(candidates[posmod(_spectate_index, candidates.size())])
+	if target:
+		var behind := target.global_transform * Vector3(0, 3.5, 14.0)
+		_camera.global_position = _camera.global_position.lerp(behind, 0.2) \
+				if _camera.global_position.distance_to(behind) < 30.0 else behind
+		_camera.look_at(target.global_position + target.global_basis.y * 1.5, target.global_basis.y)
+
+
+func _build_environment() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.32, 0.52, 0.85)
+	sky_mat.sky_horizon_color = Color(0.78, 0.84, 0.9)
+	sky_mat.ground_horizon_color = Color(0.78, 0.84, 0.9)
+	sky_mat.ground_bottom_color = Color(0.4, 0.5, 0.4)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.5, 0.52, 0.58)
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.78, 0.84, 0.9)
+	env.fog_density = 0.0009
+	env.fog_sky_affect = 0.0
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	add_child(world_env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.8, 0.7, 0)
+	sun.light_energy = 0.9
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 150.0
+	add_child(sun)
+
+
+func _build_hud() -> void:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_layer.add_child(root)
+	_reticle = Control.new()
+	_reticle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reticle.draw.connect(_draw_reticle)
+	root.add_child(_reticle)
+	_status_label = _label(root, 26, Control.PRESET_CENTER_TOP, Vector2(0, 30))
+	_center_label = _label(root, 46, Control.PRESET_CENTER, Vector2(0, -140))
+	_warning_label = _label(root, 36, Control.PRESET_CENTER, Vector2(0, 110))
+	_warning_label.add_theme_color_override("font_color", Color(1, 0.3, 0.25))
+	_ammo_label = _label(root, 26, Control.PRESET_BOTTOM_RIGHT, Vector2(-30, -60))
+	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hp_label = _label(root, 26, Control.PRESET_BOTTOM_LEFT, Vector2(30, -60))
+	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_score_label = _label(root, 20, Control.PRESET_TOP_RIGHT, Vector2(-30, 30))
+	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_score_label.add_theme_color_override("font_color", Color(1, 0.9, 0.6))
+	var hint := _label(root, 18, Control.PRESET_CENTER_BOTTOM, Vector2(0, -24))
+	hint.text = "Maus lenken · W/S Gas · A/D rollen · Linksklick MG · R nachladen"
+	_feed = VBoxContainer.new()
+	_feed.position = Vector2(20, 80)
+	root.add_child(_feed)
+	_update_scores()
+
+
+func _label(root: Control, size: int, preset: Control.LayoutPreset, offset: Vector2) -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 8)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(label)
+	label.set_anchors_and_offsets_preset(preset)
+	label.grow_horizontal = Control.GROW_DIRECTION_BOTH if offset.x == 0.0 \
+			else (Control.GROW_DIRECTION_BEGIN if offset.x < 0.0 else Control.GROW_DIRECTION_END)
+	label.grow_vertical = Control.GROW_DIRECTION_BOTH if preset == Control.PRESET_CENTER \
+			else (Control.GROW_DIRECTION_BEGIN if offset.y < 0.0 else Control.GROW_DIRECTION_END)
+	label.position += offset
+	return label
+
+
+func _update_hud(delta: float) -> void:
+	_hit_flash = maxf(0.0, _hit_flash - delta)
+	var t := ceili(_time_left)
+	_status_label.text = "Durchgang %d / %d  ·  %d:%02d  ·  %d übrig" % [maxi(_round, 1), DURCHGAENGE,
+			t / 60, t % 60, _alive.size()]
+	var alive := _own_alive() and _fall_time < 0.0
+	_ammo_label.visible = alive
+	_hp_label.visible = alive
+	if alive:
+		var gun := "Nachladen … %.1f s" % _reload_left if _reload_left > 0.0 else "MG  %d / %d" % [_ammo, MAG_SIZE]
+		_ammo_label.text = "Gas  %d %%\n%s" % [roundi(_throttle * 100.0), gun]
+		var hp: int = _hp.get(local_id(), MAX_HP)
+		_hp_label.text = "Zustand  %d %%" % hp
+		_hp_label.add_theme_color_override("font_color", Color(1, 1, 1) if hp > 60 else (Color(1, 0.8, 0.3) if hp > 30 else Color(1, 0.35, 0.3)))
+		var own := _own_plane()
+		own.update_gauges(_speed * 3.6, own.global_position.y - maxf(_terrain.height(own.global_position.x, own.global_position.z), 0.0))
+	# Grenzwarnung
+	_warning_label.visible = alive and _out_time > 0.0
+	if _autopilot:
+		_warning_label.text = "Autopilot bringt dich zurück …"
+	elif _out_time > 0.0:
+		_warning_label.text = "Kehr um!  %d" % ceili(AUTOPILOT_DELAY - _out_time)
+	_reticle.queue_redraw()
+
+
+## Fadenkreuz (feste Schussrichtung) und Zielpunkt der Maus.
+func _draw_reticle() -> void:
+	if not (_own_alive() and _fall_time < 0.0) or _state == State.DONE:
+		return
+	var center := _reticle.size / 2.0
+	var color := Color(1, 0.3, 0.2) if _hit_flash > 0.0 else Color(1, 1, 1, 0.85)
+	_reticle.draw_arc(center, 16.0, 0.0, TAU, 32, color, 2.0)
+	_reticle.draw_line(center + Vector2(-26, 0), center + Vector2(-10, 0), color, 2.0)
+	_reticle.draw_line(center + Vector2(10, 0), center + Vector2(26, 0), color, 2.0)
+	_reticle.draw_line(center + Vector2(0, 10), center + Vector2(0, 22), color, 2.0)
+	var point := _camera.global_position + _aim_dir * 200.0
+	if not _camera.is_position_behind(point):
+		var screen := _camera.unproject_position(point)
+		_reticle.draw_circle(screen, 5.0, Color(0.3, 1.0, 0.5, 0.9))
+		_reticle.draw_arc(screen, 9.0, 0.0, TAU, 20, Color(0, 0, 0, 0.6), 1.5)
+
+
+func _update_scores(gained: Dictionary = {}) -> void:
+	if _score_label == null:
+		return
+	var groups := _groups()
+	groups.sort_custom(func(a: int, b: int) -> bool: return int(_points.get(a, 0)) > int(_points.get(b, 0)))
+	var lines: Array[String] = ["Punkte"]
+	for g: int in groups:
+		var extra := "  (+%d)" % gained[g] if gained.has(g) and int(gained[g]) > 0 else ""
+		lines.append("%s  %d%s" % [_group_name(g), int(_points.get(g, 0)), extra])
+	_score_label.text = "\n".join(lines)
+
+
+func _show_message(text: String, seconds: float) -> void:
+	if _center_label == null:
+		return
+	_center_label.text = text
+	_after(seconds, func() -> void:
+		if _center_label.text == text:
+			_center_label.text = "")
+
+
+func _add_feed(text: String) -> void:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 20)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 6)
+	_feed.add_child(label)
+	_after(6.0, label.queue_free)
+
+
+func _after(seconds: float, callback: Callable) -> void:
+	var tween := create_tween()
+	tween.tween_interval(seconds)
+	tween.tween_callback(callback)
+
+
+# --- Effekte --------------------------------------------------------------------------
+
+func _spawn_tracer(from: Vector3, to: Vector3) -> void:
+	var length := from.distance_to(to)
+	if length < 0.5:
+		return
+	var tracer := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.06, 0.06, minf(length, 40.0))
+	tracer.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1, 0.85, 0.4)
+	tracer.material_override = mat
+	tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_effects.add_child(tracer)
+	# Kurzes Leuchtgeschoss, das zum Ziel fliegt
+	var dir := (to - from).normalized()
+	tracer.global_transform = Transform3D(Basis.looking_at(dir), from + dir * minf(length, 40.0) / 2.0)
+	var travel := length / 600.0
+	var tween := tracer.create_tween()
+	tween.tween_property(tracer, "global_position", to - dir * minf(length, 40.0) / 2.0, travel)
+	tween.tween_callback(tracer.queue_free)
+
+
+func _spawn_explosion(pos: Vector3) -> void:
+	if _camera == null:
+		return
+	var fire := CPUParticles3D.new()
+	fire.position = pos
+	fire.one_shot = true
+	fire.amount = 40
+	fire.lifetime = 1.4
+	fire.explosiveness = 0.9
+	fire.direction = Vector3.UP
+	fire.spread = 180.0
+	fire.initial_velocity_min = 4.0
+	fire.initial_velocity_max = 12.0
+	fire.gravity = Vector3(0, 2, 0)
+	fire.scale_amount_min = 1.5
+	fire.scale_amount_max = 3.5
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(1.5, 1.5)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture = Biplane.soft_circle()
+	mesh.material = mat
+	fire.mesh = mesh
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(1, 0.9, 0.4), Color(1, 0.4, 0.1), Color(0.15, 0.15, 0.15, 0.0)])
+	ramp.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	fire.color_ramp = ramp
+	_effects.add_child(fire)
+	fire.emitting = true
+	_after(2.0, fire.queue_free)

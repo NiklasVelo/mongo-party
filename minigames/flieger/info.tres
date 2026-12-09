@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "flieger"
+title = "Flieger"
+description = "Luftkampf mit Doppeldeckern! Schieß die anderen ab – Treffer am Motor oder Piloten machen mehr Schaden. Wer viel abbekommt, zieht eine Rauchfahne hinter sich her. Boden, Bäume und Zusammenstöße sind tödlich. 3 Durchgänge. Solo: Punkte für Abschüsse und Überleben. Team: Rot gegen Blau."
+controls = "Maus lenken · W/S Gas geben / bremsen · A/D rollen · Linksklick MG (50 Schuss) · R nachladen"
+scene_path = "res://minigames/flieger/flieger.tscn"
+supports_solo = true
+supports_teams = true
+max_teams = 2
+team_names = PackedStringArray("Team Rot", "Team Blau")
+team_colors = PackedColorArray(0.88, 0.2, 0.18, 1, 0.2, 0.42, 0.95, 1)
+min_players = 2
+max_players = 8
+max_duration = 520.0

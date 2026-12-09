@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://minigames/flieger/flieger.gd" id="1_fl"]
+
+[node name="Flieger" type="Node3D"]
+script = ExtResource("1_fl")
+
+[node name="World" type="Node3D" parent="."]
+
+[node name="Planes" type="Node3D" parent="."]
+
+[node name="Effects" type="Node3D" parent="."]
+
+[node name="HudLayer" type="CanvasLayer" parent="."]

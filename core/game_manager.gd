@@ -229,6 +229,7 @@ func _start_round() -> void:
 	_last_minigame_id = info.id
 	round_seed = randi()
 	participants = ids
+	Teams.set_override(info.team_names, info.team_colors) # gleich für die Log-Ausgabe
 	var team_count := _choose_team_count(info, ids.size())
 	var team_mode := team_count > 0
 	teams = Teams.make_teams(ids, team_count) if team_mode else []
@@ -251,7 +252,7 @@ func _start_round() -> void:
 func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
 	var counts: Array[int] = []
 	if info.supports_teams:
-		counts = Teams.valid_team_counts(player_count)
+		counts.assign(Teams.valid_team_counts(player_count).filter(func(c: int) -> bool: return c <= info.max_teams))
 	var can_team := not counts.is_empty()
 	var can_solo := info.supports_solo or not can_team
 	var forced := CmdLine.get_value("mode", "")
@@ -461,6 +462,11 @@ func _apply_state(state: Dictionary) -> void:
 	team_drawn = state["team_drawn"]
 	round_results = state["round_results"]
 	standings = state["standings"]
+	var info := get_current_info()
+	if info:
+		Teams.set_override(info.team_names, info.team_colors)
+	else:
+		Teams.set_override([], [])
 	_phase_end_msec = Time.get_ticks_msec() + int(state["time_left"] * 1000.0)
 	if phase != old_phase and not NetworkManager.is_server():
 		NetworkManager.log_info("Phase: %s (Runde %d/%d)" % [Phase.keys()[phase], round_index, rounds_total])
