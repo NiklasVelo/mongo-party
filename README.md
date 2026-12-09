@@ -502,6 +502,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Nur solo, ab 5 Spielern (`minigames/hot_potato/`). Runder Sandplatz (Radius 18 m) mit Zaun
   (unsichtbar erhöht, damit niemand hinausspringt), Lagerfeuer in der Mitte, Baumstämme,
   drei Zelte, Holzstapel, Felsgruppen und Kistenstapel.
+- Sprint mit Shift kostet Ausdauer (Leiste unten; leer → erst ab 30 % wieder sprinten).
+  Der Träger ist 20 % schneller. Weitergeben ab 2 m Abstand, Zündschnur 13–21 s.
 - Der Träger brennt (Flammen-Partikel) und blinkt orange (`Character.set_glow`), je heißer
   die Kartoffel, desto heller.
 - Ein zufälliger Spieler bekommt eine glühende Kartoffel über den Kopf und ist 12 % schneller.
@@ -532,6 +534,15 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Unter der Leinwand steht die Figurenreihe; der Zeichner steht etwas vorne, wer errät
   (und der Zeichner) jubelt.
 - Bots kritzeln Schleifen bzw. raten Wörter, die zu Länge und aufgedeckten Buchstaben passen.
+
+## Ladescreen zwischen den Minispielen
+
+- Die Intro-Phase (7 s) ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
+  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut.
+- Clients laden die Szene im Hintergrund-Thread (`ResourceLoader.load_threaded_request`,
+  bei der Team-Auslosung schon vorab). Solange sie laden, ist `multiplayer_poll` aus:
+  Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
+  danach in der richtigen Reihenfolge verarbeitet. Der Server lädt sofort.
 
 ## Einleitung und Siegerehrung
 

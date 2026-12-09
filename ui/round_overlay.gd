@@ -22,7 +22,9 @@ const VictoryScreen := preload("res://ui/victory_screen.gd")
 ## "Los!" wird kurz nach dem Countdown angezeigt.
 var _go_until_msec := 0
 var _last_phase := -1
-var _background: PartyBackground # nur im Zwischenstand sichtbar
+var _background: PartyBackground # im Ladescreen (Intro) und im Zwischenstand sichtbar
+var _load_bar: ProgressBar
+var _load_label: Label
 var _team_draw: Control = null
 var _victory: Control = null
 
@@ -56,6 +58,8 @@ func _set_menu_open(open: bool) -> void:
 
 
 func _process(_delta: float) -> void:
+	if GameManager.phase == GameManager.Phase.INTRO:
+		_update_loading()
 	var left := GameManager.get_phase_time_left()
 	match GameManager.phase:
 		GameManager.Phase.COUNTDOWN:
@@ -81,7 +85,10 @@ func _refresh() -> void:
 		_round_label.text += " – " + info.title
 	_clear_body()
 	_panel.visible = true
-	_background.visible = GameManager.phase == GameManager.Phase.STANDINGS
+	# Intro = Ladescreen: deckender Hintergrund, dahinter wird das Minispiel aufgebaut und
+	# schon gerendert (Shader kompilieren), erst beim Countdown sieht man die Szene.
+	_background.visible = GameManager.phase in [GameManager.Phase.STANDINGS, GameManager.Phase.INTRO]
+	_load_bar = null
 	if GameManager.phase != GameManager.Phase.TEAM_DRAW and _team_draw:
 		_team_draw.queue_free()
 		_team_draw = null
@@ -136,6 +143,38 @@ func _show_intro(info: MinigameInfo) -> void:
 		_add_text("%s: %s" % [Teams.team_name(i), ", ".join(names)], Teams.team_color(i))
 	if GameManager.minigame and not GameManager.minigame.is_participant():
 		_add_text("Du schaust in dieser Runde zu.", Color(1, 0.6, 0.6))
+	# Ladebalken
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	_load_bar = ProgressBar.new()
+	_load_bar.show_percentage = false
+	_load_bar.custom_minimum_size = Vector2(0, 10)
+	_load_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_load_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_load_bar.max_value = 1.0
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.45, 0.8, 1.0)
+	fill.set_corner_radius_all(5)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0, 0, 0, 0.45)
+	back.set_corner_radius_all(5)
+	_load_bar.add_theme_stylebox_override("fill", fill)
+	_load_bar.add_theme_stylebox_override("background", back)
+	box.add_child(_load_bar)
+	_load_label = Label.new()
+	_load_label.custom_minimum_size = Vector2(110, 0)
+	box.add_child(_load_label)
+	_body.add_child(box)
+	_update_loading()
+
+
+func _update_loading() -> void:
+	if _load_bar == null or not is_instance_valid(_load_bar):
+		return
+	var done := GameManager.minigame != null and GameManager.loading_progress >= 1.0
+	var shown := 1.0 if done else GameManager.loading_progress
+	_load_bar.value = lerpf(_load_bar.value, shown, 0.25)
+	_load_label.text = "Bereit!" if done else "Lädt … %d %%" % roundi(shown * 100.0)
 
 
 func _show_round_results(info: MinigameInfo) -> void:

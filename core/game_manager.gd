@@ -33,7 +33,7 @@ const MAX_ROUNDS := 50
 const PLACE_POINTS: Array[int] = [10, 7, 5, 3, 2, 1]
 ## Dauer der automatischen Phasen in Sekunden.
 const PHASE_DURATIONS := {
-	Phase.INTRO: 6.0,
+	Phase.INTRO: 7.0,
 	Phase.COUNTDOWN: 3.0,
 	Phase.ROUND_RESULTS: 5.0,
 	Phase.STANDINGS: 5.0,
@@ -68,6 +68,10 @@ var minigame: Minigame = null
 ## Wird von der UI gesetzt, solange das Pausenmenü offen ist.
 var local_menu_open := false
 var _loaded_round := 0
+## Ladescreen: Fortschritt 0..1 (1 = Minispiel aufgebaut). Clients laden die Szene im
+## Hintergrund-Thread, damit der Ladescreen flüssig bleibt.
+var loading_progress := 0.0
+var _loading_path := ""
 var _minigame_started := false
 var _phase_end_msec := 0
 
@@ -93,6 +97,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _loading_path != "":
+		_poll_loading()
 	if not NetworkManager.is_server() or phase == Phase.LOBBY:
 		return
 	_phase_time_left -= delta
@@ -474,9 +480,12 @@ func _apply_state(state: Dictionary) -> void:
 		NetworkManager.log_info("Phase: %s (Runde %d/%d)" % [Phase.keys()[phase], round_index, rounds_total])
 
 	match phase:
+		Phase.TEAM_DRAW:
+			# Szene schon während der Auslosung im Hintergrund laden
+			_request_preload()
 		Phase.INTRO:
-			if _loaded_round != round_index:
-				_load_minigame()
+			if _loaded_round != round_index and _loading_path == "":
+				_begin_loading()
 		Phase.PLAYING:
 			if minigame and not _minigame_started:
 				_minigame_started = true
@@ -494,14 +503,61 @@ func _apply_state(state: Dictionary) -> void:
 	state_changed.emit()
 
 
-func _load_minigame() -> void:
+func _request_preload() -> void:
+	var info := get_current_info()
+	if info and ResourceLoader.load_threaded_get_status(info.scene_path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		ResourceLoader.load_threaded_request(info.scene_path, "", true)
+
+
+## Minispiel laden. Der Server lädt sofort (er muss vor dem Start bereit sein),
+## Clients im Hintergrund-Thread (siehe _poll_loading).
+func _begin_loading() -> void:
+	_unload_minigame()
+	loading_progress = 0.0
+	var info := get_current_info()
+	if info == null:
+		push_error("Minispiel '%s' unbekannt" % minigame_id)
+		return
+	if NetworkManager.is_server():
+		_load_minigame(load(info.scene_path))
+		return
+	_request_preload()
+	_loading_path = info.scene_path
+	# Netzwerkpakete anhalten, bis das Minispiel steht: Der Server schickt ihm evtl. schon
+	# Nachrichten. ENet puffert sie, danach werden sie in der richtigen Reihenfolge verarbeitet.
+	get_tree().multiplayer_poll = false
+
+
+func _poll_loading() -> void:
+	var progress := []
+	var status := ResourceLoader.load_threaded_get_status(_loading_path, progress)
+	if not progress.is_empty():
+		loading_progress = float(progress[0]) * 0.8
+	var path := _loading_path
+	match status:
+		ResourceLoader.THREAD_LOAD_LOADED:
+			_loading_path = ""
+			_load_minigame(ResourceLoader.load_threaded_get(path))
+		ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			_loading_path = ""
+			_load_minigame(load(path))
+		_:
+			return
+	get_tree().multiplayer_poll = true
+	# Zu spät fertig geworden (sehr langsamer Rechner): direkt starten
+	if minigame and phase == Phase.PLAYING and not _minigame_started:
+		_minigame_started = true
+		minigame.start()
+
+
+func _load_minigame(scene: PackedScene) -> void:
 	_unload_minigame()
 	var info := get_current_info()
 	var world := get_tree().root.get_node_or_null("Main/World")
-	if info == null or world == null:
-		push_error("Minispiel '%s' kann nicht geladen werden" % minigame_id)
+	if info == null or world == null or scene == null or not phase in [Phase.INTRO, Phase.COUNTDOWN, Phase.PLAYING]:
+		if info == null or world == null or scene == null:
+			push_error("Minispiel '%s' kann nicht geladen werden" % minigame_id)
 		return
-	var scene: PackedScene = load(info.scene_path)
 	var node := scene.instantiate()
 	if not node is Minigame:
 		push_error("Wurzelknoten von %s erbt nicht von Minigame" % info.scene_path)
@@ -520,6 +576,7 @@ func _load_minigame() -> void:
 	_loaded_round = round_index
 	_minigame_started = false
 	minigame.setup(minigame.players, minigame.teams)
+	loading_progress = 1.0
 
 
 ## Das HUD des Minispiels (seine CanvasLayer) ausblenden, damit es nicht über dem
@@ -532,6 +589,8 @@ func _hide_minigame_hud() -> void:
 
 
 func _unload_minigame() -> void:
+	_loading_path = ""
+	get_tree().multiplayer_poll = true
 	if minigame == null:
 		return
 	# Sofort aus dem Baum nehmen, damit das nächste Minispiel denselben Namen bekommt.

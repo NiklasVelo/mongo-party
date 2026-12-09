@@ -5,13 +5,19 @@ extends Minigame
 ## Wie lange die Lunte brennt, weiß nur der Server; die Kartoffel glüht und blinkt
 ## zum Ende hin immer schneller.
 
-const FUSE_MIN := 9.0
-const FUSE_MAX := 16.0
+const FUSE_MIN := 13.0
+const FUSE_MAX := 21.0
 const PAUSE := 3.0
-const PASS_DISTANCE := 1.35
+const PASS_DISTANCE := 2.0
 ## Direkt zurückgeben ist kurz gesperrt
 const NO_RETURN := 2.0
-const HOLDER_SPEED := 1.12
+const HOLDER_SPEED := 1.2
+## Sprint (Shift): schneller, kostet Ausdauer. Leer -> erst ab SPRINT_MIN wieder sprinten.
+const SPRINT_FACTOR := 1.45
+const STAMINA_DRAIN := 38.0
+const STAMINA_REGEN := 22.0
+const STAMINA_DELAY := 0.6
+const SPRINT_MIN := 30.0
 const ARENA_RADIUS := 18.0
 
 var _alive: Array[int] = []
@@ -38,6 +44,12 @@ var _hint_label: Label
 var _feed: VBoxContainer
 var _message_time := 0.0
 var _sync_timer := 0.0
+# Sprint (nur lokal; die Bewegung rechnet ohnehin jeder für seine eigene Figur)
+var _stamina := 100.0
+var _sprinting := false
+var _exhausted := false
+var _regen_wait := 0.0
+var _stamina_bar: ProgressBar
 ## Flammen am Träger (wandern mit der Kartoffel mit)
 var _holder_fire: CPUParticles3D
 var _glowing := -1
@@ -114,6 +126,7 @@ func _process(delta: float) -> void:
 	if is_server() and _running and not _game_over:
 		_server_tick(delta)
 	_update_potato(delta)
+	_update_sprint(delta)
 	if _camera:
 		_update_camera()
 		_update_hud(delta)
@@ -232,8 +245,6 @@ func _on_holder(id: int, giver: int) -> void:
 	_holder = id
 	if giver < 0:
 		_heat = 0.0
-	for avatar: PlayerAvatar in _avatars.avatars.values():
-		avatar.speed_factor = HOLDER_SPEED if avatar.player_id == id else 1.0
 	if id < 0:
 		_potato.visible = false
 		_holder_fire.emitting = false
@@ -264,7 +275,6 @@ func _on_exploded(id: int) -> void:
 			if _camera.target and _camera.target.global_position.distance_to(avatar.global_position) < 8.0:
 				_camera.kick(0.8, 8.0)
 		avatar.hide_model = true
-		avatar.speed_factor = 1.0
 		if avatar.is_local:
 			avatar.controls_enabled = false
 			_show_message("BUMM! Du bist raus.", 3.0)
@@ -288,6 +298,49 @@ func _on_game_over(winners: Array[int]) -> void:
 	if _center_label:
 		_message_time = 99.0
 		_center_label.text = ("%s gewinnt!" % get_player_name(winners[0])) if not winners.is_empty() else "Niemand übrig!"
+
+
+# --- Sprint ---------------------------------------------------------------------------
+
+func _update_sprint(delta: float) -> void:
+	var own := _avatars.local_avatar
+	if own == null:
+		return
+	var moving := Vector2(own.velocity.x, own.velocity.z).length() > 1.0
+	var wants := false
+	if own.controls_enabled and _running:
+		if own.bot:
+			wants = _bot_wants_sprint(own)
+		elif not GameManager.local_menu_open:
+			wants = Input.is_key_pressed(KEY_SHIFT)
+	if _exhausted and _stamina >= SPRINT_MIN:
+		_exhausted = false
+	_sprinting = wants and moving and not _exhausted and _stamina > 0.0
+	if _sprinting:
+		_stamina = maxf(0.0, _stamina - STAMINA_DRAIN * delta)
+		_regen_wait = STAMINA_DELAY
+		if _stamina <= 0.0:
+			_exhausted = true
+	else:
+		_regen_wait -= delta
+		if _regen_wait <= 0.0:
+			_stamina = minf(100.0, _stamina + STAMINA_REGEN * delta)
+	var factor := HOLDER_SPEED if _holder == own.player_id else 1.0
+	own.speed_factor = factor * (SPRINT_FACTOR if _sprinting else 1.0)
+	if _stamina_bar:
+		_stamina_bar.value = _stamina
+		_stamina_bar.visible = _alive.has(own.player_id) and not _game_over
+		_stamina_bar.modulate = Color(1, 0.45, 0.35) if _exhausted else Color.WHITE
+
+
+## Bot sprintet, wenn der Träger nah ist (Flucht) bzw. als Träger beim Jagen.
+func _bot_wants_sprint(own: PlayerAvatar) -> bool:
+	if _stamina < 25.0 and not _sprinting:
+		return false
+	if _holder == own.player_id:
+		return true
+	var holder := _avatars.get_avatar(_holder)
+	return holder != null and holder.global_position.distance_to(own.global_position) < 6.0
 
 
 # --- Kartoffel ------------------------------------------------------------------------
@@ -725,7 +778,7 @@ func _update_hud(delta: float) -> void:
 	if _avatars.local_avatar and not _alive.has(local_id()) and not _game_over:
 		_hint_label.text = "Q/E: anderen zuschauen"
 	elif _elapsed < 10.0:
-		_hint_label.text = "WASD laufen · Leertaste springen · Kartoffel weitergeben: jemanden berühren"
+		_hint_label.text = "WASD laufen · Shift sprinten (Ausdauer) · Leertaste springen · Kartoffel weitergeben: jemanden berühren"
 	else:
 		_hint_label.text = ""
 
@@ -744,7 +797,7 @@ func _build_hud() -> void:
 	_hud.add_child(_center_label)
 	_warn_label = _label(34, Color(1, 0.35, 0.2))
 	_warn_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_warn_label.position = Vector2(-500, -110)
+	_warn_label.position = Vector2(-500, -150)
 	_warn_label.custom_minimum_size = Vector2(1000, 0)
 	_warn_label.text = "Du hast die Kartoffel – berühr jemanden!"
 	_warn_label.visible = false
@@ -754,6 +807,23 @@ func _build_hud() -> void:
 	_hint_label.position = Vector2(-600, -40)
 	_hint_label.custom_minimum_size = Vector2(1200, 0)
 	_hud.add_child(_hint_label)
+	_stamina_bar = ProgressBar.new()
+	_stamina_bar.show_percentage = false
+	_stamina_bar.max_value = 100.0
+	_stamina_bar.value = 100.0
+	_stamina_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_stamina_bar.position = Vector2(-150, -78)
+	_stamina_bar.custom_minimum_size = Vector2(300, 14)
+	_stamina_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(1.0, 0.75, 0.2)
+	fill.set_corner_radius_all(5)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0, 0, 0, 0.5)
+	back.set_corner_radius_all(5)
+	_stamina_bar.add_theme_stylebox_override("fill", fill)
+	_stamina_bar.add_theme_stylebox_override("background", back)
+	_hud.add_child(_stamina_bar)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_feed.position = Vector2(-420, 60)
