@@ -2,10 +2,13 @@ extends RefCounted
 ## Team-Namen, -Farben und Aufteilung. Es gibt immer zwei Teams.
 ## Einbinden per: const Teams := preload("res://core/teams.gd")
 
-## Team-Modus wird erst ab so vielen Spielern ausgelost.
-const MIN_PLAYERS := 4
-const NAMES: Array[String] = ["Team Gold", "Team Türkis"]
-const COLORS: Array[Color] = [Color(1.0, 0.76, 0.15), Color(0.2, 0.82, 0.86)]
+## Höchstens so viele Teams; jedes Team hat mindestens MIN_TEAM_SIZE Spieler.
+const MAX_TEAMS := 4
+const MIN_TEAM_SIZE := 2
+const NAMES: Array[String] = ["Team Gold", "Team Türkis", "Team Violett", "Team Limette"]
+const COLORS: Array[Color] = [
+	Color(1.0, 0.76, 0.15), Color(0.2, 0.82, 0.86), Color(0.72, 0.45, 1.0), Color(0.62, 0.95, 0.3),
+]
 
 ## Zeiten der Auslosungs-Animation (siehe ui/team_draw.gd).
 const ROULETTE_TIME := 2.4
@@ -22,14 +25,34 @@ static func team_color(index: int) -> Color:
 	return COLORS[index] if index >= 0 and index < COLORS.size() else Color.WHITE
 
 
-## Zufällige, möglichst gleich große Teams.
-static func make_teams(ids: Array[int]) -> Array:
+## Mögliche Team-Anzahlen für so viele Spieler. Damit kein Team im Nachteil ist,
+## sind nur exakt gleich große Teams erlaubt (z. B. 6 Spieler: 2x3 oder 3x2).
+static func valid_team_counts(player_count: int) -> Array[int]:
+	var result: Array[int] = []
+	for count in range(2, MAX_TEAMS + 1):
+		if player_count % count == 0 and player_count / count >= MIN_TEAM_SIZE:
+			result.append(count)
+	return result
+
+
+## Zufällige Aufteilung in count Teams (bei ungerader Zahl unterscheiden sich die
+## Größen um höchstens 1 – kommt nur bei --mode team vor).
+static func make_teams(ids: Array[int], count: int) -> Array:
 	var shuffled := ids.duplicate()
 	shuffled.shuffle()
-	var result: Array = [[], []]
+	var result: Array = []
+	for i in count:
+		result.append([])
 	for i in shuffled.size():
-		result[i % 2].append(shuffled[i])
+		result[i % count].append(shuffled[i])
 	return result
+
+
+## Kurzbeschreibung der Aufteilung, z. B. "Team Gold gegen Team Türkis" oder "3 Teams à 2".
+static func versus_text(teams: Array) -> String:
+	if teams.size() == 2:
+		return "%s gegen %s" % [NAMES[0], NAMES[1]]
+	return "%d Teams à %d" % [teams.size(), teams[0].size()]
 
 
 ## Wie lange die Auslosung angezeigt wird.

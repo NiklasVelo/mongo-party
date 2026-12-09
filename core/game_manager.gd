@@ -198,34 +198,43 @@ func _start_round() -> void:
 	minigame_id = info.id
 	_last_minigame_id = info.id
 	participants = ids
-	var team_mode := _choose_team_mode(info, ids.size())
-	teams = Teams.make_teams(ids) if team_mode else []
+	var team_count := _choose_team_count(info, ids.size())
+	var team_mode := team_count > 0
+	teams = Teams.make_teams(ids, team_count) if team_mode else []
 	round_results = []
 	_round_names.clear()
 	for id in ids:
 		_round_names[id] = _ensure_score_entry(id)
 	_viewers = ids.duplicate()
 	NetworkManager.log_info("Runde %d/%d: %s (%d Spieler, %s)" % [round_index, rounds_total, info.title,
-			ids.size(), "Teams" if team_mode else "Solo"])
+			ids.size(), Teams.versus_text(teams) if team_mode else "Solo"])
 	# Auslosung nur zeigen, wenn es um Teams geht
 	_set_phase(Phase.TEAM_DRAW if team_drawn or team_mode else Phase.INTRO)
 
 
-## Solo oder Team? Kann das Minispiel beides (und sind genug Spieler da), entscheidet
-## der Zufall. Zum Testen: --mode solo / --mode team erzwingt einen Modus.
-func _choose_team_mode(info: MinigameInfo, player_count: int) -> bool:
-	var can_team := info.supports_teams and player_count >= Teams.MIN_PLAYERS
+## Solo oder Team, und wie viele Teams? Liefert die Team-Anzahl (0 = solo).
+## Teams gibt es nur, wenn alle gleich groß sein können (Teams.valid_team_counts).
+## Kann das Minispiel beides, entscheidet der Zufall: erst Solo/Team 50:50, dann
+## eine der möglichen Team-Anzahlen.
+## Zum Testen: --mode solo / --mode team erzwingt einen Modus.
+func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
+	var counts: Array[int] = []
+	if info.supports_teams:
+		counts = Teams.valid_team_counts(player_count)
+	var can_team := not counts.is_empty()
 	var can_solo := info.supports_solo or not can_team
 	var forced := CmdLine.get_value("mode", "")
 	if forced == "team" and info.supports_teams and player_count >= 2:
+		if counts.is_empty():
+			counts = [2]
 		can_team = true
 		can_solo = false
 	elif forced == "solo" and can_solo:
 		can_team = false
 	team_drawn = can_team and can_solo
-	if team_drawn:
-		return randf() < 0.5
-	return can_team
+	if not can_team or (team_drawn and randf() < 0.5):
+		return 0
+	return counts.pick_random()
 
 
 ## Nächste Phase nach Ablauf der Zeit.

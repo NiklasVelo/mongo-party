@@ -437,11 +437,14 @@ func _update_camera() -> void:
 func _update_hud() -> void:
 	var remaining := maxf(0.0, TIME_LIMIT - _elapsed)
 	if is_team_mode():
-		var counts := [0, 0]
-		for id in _alive:
-			counts[get_team_of(id)] += 1
-		_status_label.text = "%d s   ·   %s: %d   ·   %s: %d" % [ceili(remaining),
-				Teams.NAMES[0], counts[0], Teams.NAMES[1], counts[1]]
+		var parts: Array[String] = ["%d s" % ceili(remaining)]
+		for i in teams.size():
+			var count := 0
+			for id in _alive:
+				if get_team_of(id) == i:
+					count += 1
+			parts.append("%s: %d" % [Teams.team_name(i), count])
+		_status_label.text = "   ·   ".join(parts)
 	else:
 		_status_label.text = "%d s   ·   %d von %d übrig" % [ceili(remaining), _alive.size(), players.size()]
 	var own := _avatars.local_avatar

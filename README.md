@@ -128,12 +128,24 @@ letzte nicht direkt, falls es Alternativen gibt. Ablauf pro Runde:
 Nach der letzten Runde kommt der Endstand (5 s), dann geht es zurück in die Lobby.
 
 **Solo oder Team:** Jedes Minispiel legt in seiner `info.tres` fest, ob es solo
-(`supports_solo`) und/oder im Team (`supports_teams`) spielbar ist. Kann es beides und
-sind mindestens 4 Spieler da, lost der Server vor der Runde aus (50:50). Die Auslosung
-wird animiert: Ein Schriftzug springt zwischen SOLO und TEAMS hin und her und bleibt
-stehen. Bei Teams erscheinen danach die Namen nacheinander in ihren Spalten. Es gibt immer
-zwei zufällig aufgeteilte, möglichst gleich große Teams, „Team Gold“ und „Team Türkis“
-(`core/teams.gd`). Im Spiel tragen die Figuren ein Stirnband in Teamfarbe.
+(`supports_solo`) und/oder im Team (`supports_teams`) spielbar ist.
+Damit kein Team im Nachteil ist, gibt es Teams nur, wenn alle **exakt gleich groß** sind
+(2 bis 4 Teams mit je mindestens 2 Spielern):
+
+| Spieler | mögliche Teams |
+|---|---|
+| 4 | 2 × 2 |
+| 6 | 2 × 3 oder 3 × 2 |
+| 8 | 2 × 4 oder 4 × 2 |
+| 1–3, 5, 7 | nur solo |
+
+Kann ein Minispiel beides, lost der Server vor der Runde aus: erst Solo oder Team (50:50),
+dann eine der möglichen Aufteilungen. Die Spieler werden zufällig verteilt. Die Auslosung
+ist animiert: Ein Schriftzug springt zwischen SOLO und TEAMS hin und her und bleibt
+stehen. Bei Teams erscheinen danach die Namen nacheinander in den Team-Spalten.
+Die Teams heißen „Team Gold“, „Team Türkis“, „Team Violett“ und „Team Limette“
+(`core/teams.gd`). Im Spiel tragen die Figuren ein Stirnband in Teamfarbe, und ihr Name
+ist in der Teamfarbe eingefärbt.
 Die Zeiten stehen in `PHASE_DURATIONS` in `core/game_manager.gd`.
 
 **Punkte** vergibt das Framework zentral (`PLACE_POINTS` in `core/game_manager.gd`):
@@ -156,7 +168,7 @@ sitzt oder nur jubelt. Bausteine in `core/character/`:
 
 | Baustein            | Wofür                                                                  |
 |---------------------|------------------------------------------------------------------------|
-| `Character`         | Nur die Optik: `setup_for_player(id)` setzt Farbe, Namen und im Team-Modus das Stirnband, `anim` wählt die Animation (`idle`, `run`, `jump`, `fall`, `sit`, `cheer`). Die Animationen sind prozedural, ohne Animationsdateien. |
+| `Character`         | Nur die Optik: `setup_for_player(id)` setzt Farbe, Namen und im Team-Modus Stirnband und Namensfarbe, `anim` wählt die Animation (`idle`, `run`, `jump`, `fall`, `sit`, `cheer`). Die Animationen sind prozedural, ohne Animationsdateien. |
 | `PlayerAvatar`      | Figur mit Physik zum Laufen und Springen (WASD, Leertaste). Die eigene Figur rechnet selbst, fremde Figuren gleiten zur empfangenen Position. |
 | `AvatarSync`        | Erzeugt alle `PlayerAvatar`s und überträgt die Bewegungen (20×/s). In die Szene hängen und `spawn(players, positionen, blickrichtungen)` aufrufen. |
 | `ThirdPersonCamera` | Folgt einer Figur, Drehung mit der Maus, Klick fängt die Maus.         |
@@ -192,11 +204,13 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Eine Antwort ist endgültig, sobald man klickt bzw. „Antwort einloggen“ drückt.
 - Bei der Auflösung leuchten die Lampen auf den Sesseln grün oder rot, über jedem Spieler
   steht seine Antwort, wer richtig lag, jubelt.
-- **Solo** (max. 12 Fragen): Wer falsch oder gar nicht antwortet, ist raus und sein Sessel
-  versinkt im Boden. Liegen alle falsch, fliegt niemand. Bei Schätzfragen fliegt nur, wer
-  am weitesten daneben liegt. Wer allein spielt, fliegt bei einer Schätzung raus, die mehr
-  als 10 % der Reglerbreite daneben liegt. Wer übrig bleibt, gewinnt.
-- **Team** (8 Fragen): Auswahlfrage = Anteil richtiger Antworten im Team × 100 Punkte,
+- **Solo** (max. 15 Fragen): Jeder hat 3 Leben (Herzen über den Köpfen, die eigenen oben
+  rechts). Wer falsch oder gar nicht antwortet, verliert ein Leben. Ohne Leben ist man
+  raus, und der Sessel versinkt im Boden. Liegen alle falsch, verliert niemand ein Leben.
+  Bei Schätzfragen verliert nur, wer am weitesten daneben liegt. Wer allein spielt,
+  verliert ein Leben, wenn die Schätzung mehr als 10 % der Reglerbreite daneben liegt.
+  Es gewinnt der Letzte. Nach der letzten Frage gewinnt, wer die meisten Leben hat.
+- **Team** (8 Fragen, 2–4 Teams): Auswahlfrage = Anteil richtiger Antworten im Team × 100 Punkte,
   Schätzfrage = durchschnittliche Genauigkeit × 100 (0 Punkte ab 25 % der Reglerbreite
   daneben). Die letzte Frage zählt doppelt. Durchschnitte statt Summen, damit ein
   kleineres Team keinen Nachteil hat.

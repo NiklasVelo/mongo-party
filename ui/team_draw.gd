@@ -49,7 +49,7 @@ func _ready() -> void:
 	box.add_child(_sub)
 	_columns = HBoxContainer.new()
 	_columns.alignment = BoxContainer.ALIGNMENT_CENTER
-	_columns.add_theme_constant_override("separation", 40)
+	_columns.add_theme_constant_override("separation", 30)
 	box.add_child(_columns)
 
 	var team_mode := not GameManager.teams.is_empty()
@@ -105,7 +105,7 @@ func _land() -> void:
 	_slot.text = FACES[1 if team_mode else 0]
 	_slot.modulate = Color.WHITE
 	_slot.add_theme_color_override("font_color", Teams.team_color(0) if team_mode else Color(1, 0.55, 0.35))
-	_sub.text = "%s gegen %s" % [Teams.NAMES[0], Teams.NAMES[1]] if team_mode else "Jeder gegen jeden!"
+	_sub.text = Teams.versus_text(GameManager.teams) if team_mode else "Jeder gegen jeden!"
 	# Ergebnis "ploppt" auf
 	_slot.pivot_offset = _slot.size / 2.0
 	_slot.scale = Vector2(1.6, 1.6)
@@ -118,7 +118,7 @@ func _build_team_columns() -> void:
 	var columns: Array[VBoxContainer] = []
 	for team_index in GameManager.teams.size():
 		var column := VBoxContainer.new()
-		column.custom_minimum_size.x = 260
+		column.custom_minimum_size.x = 230
 		column.add_theme_constant_override("separation", 6)
 		column.add_child(_make_label(Teams.team_name(team_index), 28, Teams.team_color(team_index)))
 		_columns.add_child(column)

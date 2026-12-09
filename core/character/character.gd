@@ -31,6 +31,8 @@ var move_speed := 1.0
 @onready var _name_tag: Label3D = $Model/NameTag
 
 var _color := Color.WHITE
+## Teamfarbe (transparent = kein Team): färbt Namen und Stirnband.
+var _team_color := Color.TRANSPARENT
 var _time := 0.0
 var _body_mat := StandardMaterial3D.new()
 var _head_mat := StandardMaterial3D.new()
@@ -60,8 +62,11 @@ func setup_for_player(peer_id: int) -> void:
 		set_team_color(Teams.team_color(team))
 
 
-## Stirnband in Teamfarbe anzeigen (transparente Farbe = keins).
+## Stirnband und Name in Teamfarbe (transparente Farbe = kein Team).
 func set_team_color(color: Color) -> void:
+	_team_color = color
+	if is_node_ready():
+		_apply_color()
 	var band: MeshInstance3D = get_node_or_null("Model/Head/Headband")
 	if band == null:
 		band = MeshInstance3D.new()
@@ -95,7 +100,7 @@ func _apply_color() -> void:
 	_body_mat.albedo_color = _color
 	_head_mat.albedo_color = _color.lightened(0.25)
 	_leg_mat.albedo_color = _color.darkened(0.35)
-	_name_tag.modulate = _color.lightened(0.5)
+	_name_tag.modulate = _team_color if _team_color.a > 0.0 else _color.lightened(0.5)
 
 
 func _process(delta: float) -> void:

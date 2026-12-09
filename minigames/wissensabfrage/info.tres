@@ -6,11 +6,11 @@
 script = ExtResource("1_info")
 id = "wissensabfrage"
 title = "Wissensabfrage"
-description = "Allgemeinwissen im Stuhlkreis! Vier Antworten oder Schätzfrage per Schieberegler. Solo: Wer falsch liegt, ist raus – bei Schätzfragen nur, wer am weitesten daneben liegt. Team: Punkte für richtige Antworten und gute Schätzungen, die letzte Frage zählt doppelt."
+description = "Allgemeinwissen im Stuhlkreis! Vier Antworten oder Schätzfrage per Schieberegler. Solo: Jeder hat 3 Leben. Wer falsch liegt, verliert eins – bei Schätzfragen nur, wer am weitesten daneben liegt. Ohne Leben bist du raus. Team: Punkte für richtige Antworten und gute Schätzungen, die letzte Frage zählt doppelt."
 controls = "Maus: Antwort anklicken bzw. Regler schieben und einloggen"
 scene_path = "res://minigames/wissensabfrage/wissensabfrage.tscn"
 supports_solo = true
 supports_teams = true
 min_players = 1
 max_players = 8
-max_duration = 360.0
+max_duration = 480.0

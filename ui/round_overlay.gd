@@ -115,7 +115,7 @@ func _refresh() -> void:
 func _show_intro(info: MinigameInfo) -> void:
 	if info == null:
 		return
-	var mode := "%s gegen %s" % [Teams.NAMES[0], Teams.NAMES[1]] if not GameManager.teams.is_empty() else "Jeder gegen jeden"
+	var mode := Teams.versus_text(GameManager.teams) if not GameManager.teams.is_empty() else "Jeder gegen jeden"
 	_set_header(info.title, "Runde %d von %d · %s" % [GameManager.round_index, GameManager.rounds_total, mode])
 	_add_text(info.description)
 	if info.controls != "":
