@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "flieger"
 title = "Flieger"
-description = "Luftkampf mit Doppeldeckern! Schieß die anderen ab – Treffer am Motor oder Piloten machen mehr Schaden. Wer viel abbekommt, zieht eine Rauchfahne hinter sich her. Boden, Bäume und Zusammenstöße sind tödlich. 3 Durchgänge. Solo: Punkte für Abschüsse und Überleben. Team: Rot gegen Blau."
+description = "Luftkampf mit Doppeldeckern! Treffer am Motor oder Piloten schaden am meisten. Boden, Bäume und Zusammenstöße sind tödlich. 3 Durchgänge."
 controls = "Maus lenken · W/S Gas geben / bremsen · A/D rollen · Linksklick MG (50 Schuss) · R nachladen"
 scene_path = "res://minigames/flieger/flieger.tscn"
 supports_solo = true

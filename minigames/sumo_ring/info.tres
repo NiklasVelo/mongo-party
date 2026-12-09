@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "sumo_ring"
 title = "Sumo-Ring"
-description = "Alle stehen auf einer rutschigen Eisscholle im Polarmeer. Rempel die anderen ins Wasser! Nach und nach brechen Randstücke ab – sie blinken vorher rot. Wer ins Wasser fällt, ist raus. 3 Durchgänge, Punkte nach Platz."
+description = "Rempel die anderen von der rutschigen Eisscholle ins Wasser! Randstücke blinken rot und brechen ab. 3 Durchgänge."
 controls = "WASD rutschen · Linksklick oder Shift rempeln · Leertaste springen · Maus: Kamera"
 scene_path = "res://minigames/sumo_ring/sumo_ring.tscn"
 supports_solo = true

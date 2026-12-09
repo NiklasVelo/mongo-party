@@ -94,6 +94,14 @@ func set_team_color(color: Color) -> void:
 	(band.material_override as StandardMaterial3D).albedo_color = color
 
 
+## Leuchten, z. B. für einen brennenden Spieler. energy 0 = aus.
+func set_glow(color: Color, energy: float) -> void:
+	for mat: StandardMaterial3D in [_body_mat, _head_mat, _leg_mat]:
+		mat.emission_enabled = energy > 0.0
+		mat.emission = color
+		mat.emission_energy_multiplier = energy
+
+
 ## Halbtransparent darstellen (z. B. andere Spieler im Jump and Run). 1.0 = normal.
 func set_ghost(alpha: float) -> void:
 	_alpha = alpha

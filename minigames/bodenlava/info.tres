@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "bodenlava"
 title = "Bodenlava"
-description = "Im Vulkankrater steigt die Lava – und zwar immer schneller! Spring über die schwebenden Basaltblöcke nach oben. Wer die Lava berührt, ist raus. Wer am längsten durchhält, gewinnt."
+description = "Die Lava steigt immer schneller! Spring über die Blöcke nach oben – manche bewegen sich, manche brechen ein. Wer die Lava berührt, ist raus."
 controls = "WASD laufen · Leertaste springen · Maus: Kamera · Q/E zuschauen"
 scene_path = "res://minigames/bodenlava/bodenlava.tscn"
 supports_solo = true

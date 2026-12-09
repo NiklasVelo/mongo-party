@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "tasten_duell"
 title = "Tasten-Duell"
-description = "Drück die Leertaste so oft du kannst! Wer nach 20 Sekunden die höchste Säule hat, gewinnt."
+description = "Drück die Leertaste so oft du kannst! Die höchste Säule gewinnt."
 controls = "Leertaste"
 scene_path = "res://minigames/tasten_duell/tasten_duell.tscn"
 supports_solo = true

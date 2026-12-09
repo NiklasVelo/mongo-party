@@ -100,13 +100,12 @@ func _build_stage(winners: Array, others: Array) -> void:
 	for i in winners.size():
 		_add_throne(stage, winners[i], Vector3(-width / 2.0 + i * 2.2, 0.5, 0.4))
 
-	# Die anderen stehen links und rechts im Halbkreis und jubeln.
+	# Die anderen stehen links und rechts gestaffelt (jede Reihe weiter außen und etwas
+	# weiter hinten), damit sich von der Kamera aus niemand verdeckt.
 	for i in others.size():
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var row := i / 2
-		var angle := deg_to_rad(52.0 + row * 17.0)
-		var radius := 3.0 + width / 2.0
-		var pos := Vector3(side * sin(angle) * radius, 0, -cos(angle) * radius + 0.6)
+		var pos := Vector3(side * (2.3 + width / 2.0 + row * 1.0), 0, 0.2 + row * 1.0)
 		var character := _make_character(others[i])
 		character.position = pos
 		character.rotation.y = atan2(pos.x, pos.z + 6.0) # schaut Richtung Kamera

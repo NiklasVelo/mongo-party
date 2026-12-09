@@ -49,6 +49,7 @@ Repo: `git@github.com:devjosh8/mongo-party.git`, Branch `main`.
 - Verstecken (Prop Hunt): genau 1 Sucher, mindestens 4 Spieler, nur solo.
 - Heiße Kartoffel: mindestens 5 Spieler, nur solo. Kritzel-Raten: Team nur 2er-Teams,
   höchstens 3 Durchgänge, niemand zeichnet doppelt.
+- Spielbeschreibungen (`description` in `info.tres`) kurz halten: 1–2 Sätze.
 - Assets: nichts herunterladen ohne Zustimmung. Grafik entsteht prozedural (Shader, Meshes
   aus Code). Keine Nachbauten existierender Spiele.
 
@@ -106,6 +107,11 @@ Offen, in dieser Reihenfolge:
     Buchstaben aufgedeckt.
   - Zum Start 100 zeichenbare deutsche Nomen.
   - Maximal 3 Runden. Nicht jeder muss zeichnen, aber niemand zeichnet doppelt.
+
+Erledigt (Runde 3): Bodenlava mit Blockvielfalt und garantierten Wegen, Hot-Potato-Map
+größer und Träger brennt, Siegerehrung gestaffelt, kürzere Spielbeschreibungen, Builds.
+
+Offen: –
 
 ## Bekannte Baustellen (nicht von selbst angehen)
 

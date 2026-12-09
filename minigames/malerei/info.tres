@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "malerei"
 title = "Malerei-Arena"
-description = "Lauf über den Boden und färb ihn in deiner Farbe! Übermale die Spuren der anderen, wirf Farbbomben für große Kleckse und schubs damit Gegner weg. Wer springt, malt nicht. Nach 75 Sekunden gewinnt, wem die meiste Fläche gehört."
+description = "Färb den Boden in deiner Farbe! Farbbomben machen große Kleckse und schubsen Gegner weg. Wem am Ende die meiste Fläche gehört, gewinnt."
 controls = "WASD laufen · Linksklick Farbbombe · Leertaste springen · Maus: Kamera"
 scene_path = "res://minigames/malerei/malerei.tscn"
 supports_solo = true

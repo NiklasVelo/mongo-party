@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "jump_and_run"
 title = "Jump and Run"
-description = "Springe über Trittsteine, winzige Säulen, fahrende und kreisende Plattformen und Drehbalken ins Ziel! Alle laufen dieselbe Strecke, die anderen siehst du durchsichtig. Wer runterfällt, startet am letzten Checkpoint (Fahne) neu. Platzierung nach Zieleinlauf, sonst nach Fortschritt."
+description = "Spring über Plattformen, Säulen und Drehbalken ins Ziel! Wer runterfällt, startet an der letzten Fahne neu."
 controls = "WASD laufen · Leertaste springen · Maus: Kamera"
 scene_path = "res://minigames/jump_and_run/jump_and_run.tscn"
 supports_solo = true

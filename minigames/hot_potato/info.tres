@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "hot_potato"
 title = "Heiße Kartoffel"
-description = "Einer hat eine glühende Kartoffel über dem Kopf – berühr jemanden, um sie loszuwerden! Wer sie hält, wenn sie platzt, ist raus. Wann das passiert, weiß niemand: Je schneller sie blinkt, desto knapper wird es. Der Letzte gewinnt."
+description = "Wer die glühende Kartoffel hat, muss jemanden berühren, um sie loszuwerden. Wer sie beim Platzen hält, ist raus. Je schneller sie blinkt, desto knapper wird es!"
 controls = "WASD laufen · Leertaste springen · Maus: Kamera · Berühren = weitergeben"
 scene_path = "res://minigames/hot_potato/hot_potato.tscn"
 supports_solo = true

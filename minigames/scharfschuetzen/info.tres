@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "scharfschuetzen"
 title = "Scharfschützen"
-description = "Sniper-Duell in der Ego-Perspektive! Ein Treffer reicht. Du hast 5 Schuss, dann musst du nachladen. Versteck dich gut. Es gibt 3 Durchgänge: Wer (bzw. welches Team) zuletzt übrig ist, bekommt die meisten Punkte. Nach 3 Durchgängen gewinnt, wer die meisten Punkte hat."
+description = "Sniper-Duell in der Ego-Perspektive! Ein Treffer reicht, nach 5 Schuss wird nachgeladen. Versteck dich gut. 3 Durchgänge."
 controls = "WASD laufen · Leertaste springen · Strg/C ducken · Maus zielen · Linksklick schießen · Rechtsklick (halten) Zielfernrohr · R nachladen"
 scene_path = "res://minigames/scharfschuetzen/scharfschuetzen.tscn"
 supports_solo = true

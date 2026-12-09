@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "kartrennen"
 title = "Kartrennen"
-description = "3 Runden Go-Kart auf dem Rundkurs! Neben der Strecke wird man langsam. Driften lädt einen Boost auf, die leuchtenden Pfeile auf der Strecke auch. Solo: Zieleinlauf zählt. Team: die Platzierungen aller Teammitglieder zählen zusammen."
+description = "3 Runden Go-Kart! Neben der Strecke wirst du langsam. Driften und die leuchtenden Pfeile geben Boost."
 controls = "W Gas · S Bremse / Rückwärts · A/D lenken · Leertaste beim Lenken: Driften"
 scene_path = "res://minigames/kartrennen/kartrennen.tscn"
 supports_solo = true

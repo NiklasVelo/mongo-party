@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "kritzel_raten"
 title = "Kritzel-Raten"
-description = "Einer zeichnet, alle anderen raten im Chat! Das Wort sehen die Rater nur als Striche – mit der Zeit werden Buchstaben aufgedeckt. Wer zuerst richtig rät, gewinnt den Durchgang (der Zeichner bekommt auch einen Punkt). Höchstens 3 Durchgänge, niemand zeichnet zweimal. Team: nur 2er-Teams, das Team des ersten richtigen Raters gewinnt."
+description = "Einer zeichnet, alle anderen raten im Chat. Mit der Zeit werden Buchstaben aufgedeckt. Wer zuerst richtig rät, gewinnt den Durchgang."
 controls = "Zeichner: Maus malen · Farben, Stiftgröße, Radierer, Alles löschen · Rater: Wort tippen + Enter"
 scene_path = "res://minigames/kritzel_raten/kritzel_raten.tscn"
 supports_solo = true

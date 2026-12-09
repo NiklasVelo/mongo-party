@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "plattform_fallen"
 title = "Plattform-Fallen"
-description = "Jede Plattform, die du betrittst, wackelt kurz und fällt dann weg. Fällst du durch, landest du auf der nächsten von drei Schichten. Wer unter die unterste fällt, ist raus – der Letzte gewinnt! Ab der Hälfte der Zeit fallen zusätzlich zufällige Plattformen."
+description = "Jede Plattform, die du betrittst, fällt kurz danach weg. Wer unter die unterste von drei Schichten fällt, ist raus. Der Letzte gewinnt!"
 controls = "WASD laufen · Leertaste springen · Maus: Kamera"
 scene_path = "res://minigames/plattform_fallen/plattform_fallen.tscn"
 supports_solo = true

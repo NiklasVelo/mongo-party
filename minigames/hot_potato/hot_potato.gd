@@ -12,7 +12,7 @@ const PASS_DISTANCE := 1.35
 ## Direkt zurückgeben ist kurz gesperrt
 const NO_RETURN := 2.0
 const HOLDER_SPEED := 1.12
-const ARENA_RADIUS := 13.0
+const ARENA_RADIUS := 18.0
 
 var _alive: Array[int] = []
 var _out_order: Array[int] = []
@@ -38,6 +38,9 @@ var _hint_label: Label
 var _feed: VBoxContainer
 var _message_time := 0.0
 var _sync_timer := 0.0
+## Flammen am Träger (wandern mit der Kartoffel mit)
+var _holder_fire: CPUParticles3D
+var _glowing := -1
 
 @onready var _world: Node3D = $World
 @onready var _avatars: AvatarSync = $Avatars
@@ -53,7 +56,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var facings: Array[float] = []
 	for i in p_players.size():
 		var angle := TAU * i / p_players.size()
-		var pos := Vector3(cos(angle) * 8.0, 0.05, sin(angle) * 8.0)
+		var pos := Vector3(cos(angle) * 10.0, 0.05, sin(angle) * 10.0)
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z))
 	_avatars.spawn(p_players, positions, facings)
@@ -63,6 +66,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_potato = _build_potato()
 	_potato.visible = false
 	add_child(_potato)
+	_holder_fire = _build_holder_fire()
+	add_child(_holder_fire)
 	if not NetworkManager.is_dedicated_server():
 		_camera = ThirdPersonCamera.new()
 		_camera.collide_with_level = false
@@ -231,6 +236,7 @@ func _on_holder(id: int, giver: int) -> void:
 		avatar.speed_factor = HOLDER_SPEED if avatar.player_id == id else 1.0
 	if id < 0:
 		_potato.visible = false
+		_holder_fire.emitting = false
 		return
 	_potato.visible = true
 	_potato.scale = Vector3.ONE * 0.4
@@ -353,7 +359,15 @@ func _build_potato() -> Node3D:
 
 
 func _update_potato(delta: float) -> void:
+	# Träger brennt und blinkt orange (vorheriger Träger wieder normal)
+	if _glowing != _holder or not _potato.visible:
+		var old := _avatars.get_avatar(_glowing)
+		if old:
+			old.character.set_glow(Color.BLACK, 0.0)
+		_glowing = _holder if _potato.visible else -1
 	if _potato == null or not _potato.visible:
+		if _holder_fire:
+			_holder_fire.emitting = false
 		return
 	if is_server() and _fuse_total > 0.0:
 		_heat = clampf(1.0 - _fuse / _fuse_total, 0.0, 1.0)
@@ -369,8 +383,45 @@ func _update_potato(delta: float) -> void:
 	_potato_mat.albedo_color = Color(0.72, 0.5, 0.28).lerp(Color(1, 0.35, 0.1), _heat)
 	(_potato.get_node("Light") as OmniLight3D).light_energy = _heat * 2.5 * blink
 	_potato.rotation.y += delta * 2.0
+	if holder:
+		holder.character.set_glow(Color(1.0, 0.45, 0.1), lerpf(0.25, 1.4, _heat) * (0.35 + 0.65 * blink))
+		_holder_fire.global_position = holder.global_position + Vector3(0, 0.9, 0)
+		_holder_fire.emitting = not holder.hide_model
 	var wobble := 1.0 + _heat * 0.12 * sin(t * 30.0)
 	_potato.scale = _potato.scale.lerp(Vector3.ONE * wobble, 0.3)
+
+
+## Flammen, die vom Träger aufsteigen (Weltkoordinaten: ziehen beim Laufen eine Spur).
+func _build_holder_fire() -> CPUParticles3D:
+	var fire := CPUParticles3D.new()
+	fire.amount = 36
+	fire.lifetime = 0.6
+	fire.local_coords = false
+	fire.emitting = false
+	fire.direction = Vector3.UP
+	fire.spread = 20.0
+	fire.initial_velocity_min = 1.2
+	fire.initial_velocity_max = 2.4
+	fire.gravity = Vector3(0, 2, 0)
+	fire.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	fire.emission_box_extents = Vector3(0.3, 0.6, 0.2)
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1.0))
+	curve.add_point(Vector2(1, 0.1))
+	fire.scale_amount_curve = curve
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(1, 0.95, 0.5), Color(1, 0.45, 0.08), Color(0.5, 0.12, 0.05, 0.0)])
+	fire.color_ramp = ramp
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE * 0.18
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(2.2, 2.2, 2.2)
+	mesh.material = mat
+	fire.mesh = mesh
+	return fire
 
 
 func _explosion(pos: Vector3) -> void:
@@ -421,7 +472,7 @@ func _explosion(pos: Vector3) -> void:
 
 func _build_arena() -> void:
 	var G := SurfaceMaterial.Kind
-	_static_box(Vector3(0, -0.5, 0), Vector3(60, 1, 60), SurfaceMaterial.make(Color(0.45, 0.66, 0.3), G.GRASS))
+	_static_box(Vector3(0, -0.5, 0), Vector3(80, 1, 80), SurfaceMaterial.make(Color(0.45, 0.66, 0.3), G.GRASS))
 	# Runder Sandplatz
 	var sand := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
@@ -435,7 +486,7 @@ func _build_arena() -> void:
 	_world.add_child(sand)
 	# Zaun aus Pfählen ringsum (Kollision als Ring aus Boxen)
 	var wood := SurfaceMaterial.make(Color(0.6, 0.42, 0.26), G.WOOD)
-	var segments := 36
+	var segments := 48
 	for i in segments:
 		var a := TAU * i / segments
 		var p := Vector3(cos(a), 0, sin(a)) * (ARENA_RADIUS + 0.4)
@@ -501,22 +552,39 @@ func _build_arena() -> void:
 	fire_light.omni_range = 9.0
 	fire_light.position.y = 1.2
 	_world.add_child(fire_light)
-	# Baumstämme als Sitzbänke und Hindernisse
+	# Hindernisse: Baumstämme, Zelte, Holzstapel, Felsen, Kistenstapel (feste Lage)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 777
 	for i in 6:
 		var a := TAU * i / 6.0 + 0.5
 		var log_body := _static_box(Vector3(cos(a), 0, sin(a)) * 5.2 + Vector3(0, 0.3, 0), Vector3(2.4, 0.6, 0.6), wood)
 		log_body.rotation.y = -a + PI / 2.0
+	var tent_colors := [Color(0.85, 0.35, 0.25), Color(0.3, 0.55, 0.75), Color(0.9, 0.75, 0.3)]
+	for i in 3:
+		var a := TAU * i / 3.0 + 0.2
+		_tent(Vector3(cos(a), 0, sin(a)) * 13.5, -a + PI / 2.0, tent_colors[i])
+	for i in 3:
+		var a := TAU * i / 3.0 + 1.25
+		_woodpile(Vector3(cos(a), 0, sin(a)) * 9.5, -a)
+	var crate := SurfaceMaterial.make(Color(0.68, 0.5, 0.3), G.WOOD)
+	for i in 4:
+		var a := TAU * i / 4.0 + 0.75
+		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(14.0, 15.5)
+		_static_box(p + Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 1.0), crate).rotation.y = rng.randf() * TAU
+		_static_box(p + Vector3(1.05, 0.5, 0.2), Vector3(1.0, 1.0, 1.0), crate).rotation.y = rng.randf() * TAU
+		_static_box(p + Vector3(0.5, 1.45, 0.1), Vector3(0.9, 0.9, 0.9), crate).rotation.y = rng.randf() * TAU
 	for i in 5:
-		var a := TAU * i / 5.0 + 0.1
-		_static_box(Vector3(cos(a), 0, sin(a)) * 10.0 + Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 1.0),
-				SurfaceMaterial.make(Color(0.68, 0.5, 0.3), G.WOOD)).rotation.y = rng.randf() * TAU
+		var a := TAU * i / 5.0 + 0.95
+		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(6.5, 15.0)
+		for k in 3:
+			var size := rng.randf_range(0.6, 1.2)
+			_static_box(p + Vector3(rng.randf_range(-0.7, 0.7), size / 2.0, rng.randf_range(-0.7, 0.7)),
+					Vector3(size, size, size * 1.1), stone).rotation = Vector3(0, rng.randf() * TAU, 0)
 	# Bäume außen
 	var leaves := SurfaceMaterial.make(Color(0.3, 0.55, 0.26), G.FOLIAGE)
 	for i in 14:
 		var a := TAU * i / 14.0 + rng.randf() * 0.2
-		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(17.0, 24.0)
+		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(22.0, 30.0)
 		_static_box(p + Vector3(0, 1.3, 0), Vector3(0.5, 2.6, 0.5), wood)
 		var crown := MeshInstance3D.new()
 		var cm := BoxMesh.new()
@@ -525,6 +593,54 @@ func _build_arena() -> void:
 		crown.position = p + Vector3(0, 3.4, 0)
 		crown.material_override = leaves
 		_world.add_child(crown)
+
+
+## Zelt: Dach aus zwei schrägen Platten, Kollision als Block.
+func _tent(pos: Vector3, yaw: float, color: Color) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = yaw
+	_world.add_child(root)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.9
+	for side in [-1.0, 1.0]:
+		var panel := MeshInstance3D.new()
+		var m := BoxMesh.new()
+		m.size = Vector3(0.08, 2.4, 3.2)
+		panel.mesh = m
+		panel.position = Vector3(side * 0.75, 0.95, 0)
+		panel.rotation.z = side * 0.62
+		panel.material_override = mat
+		root.add_child(panel)
+	var door := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(0.7, 1.0, 0.05)
+	door.mesh = dm
+	door.position = Vector3(0, 0.5, 1.58)
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_color = color.darkened(0.55)
+	door.material_override = dmat
+	root.add_child(door)
+	var body := StaticBody3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.6, 2.0, 3.2)
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	col.position.y = 1.0
+	body.add_child(col)
+	root.add_child(body)
+
+
+## Holzstapel: gestapelte Scheite.
+func _woodpile(pos: Vector3, yaw: float) -> void:
+	var wood := SurfaceMaterial.make(Color(0.55, 0.36, 0.2), SurfaceMaterial.Kind.WOOD)
+	for row in 3:
+		for k in 4 - row:
+			var log_mesh := _static_box(Vector3.ZERO, Vector3(0.32, 0.32, 2.0), wood)
+			var local := Vector3((k - (3 - row) / 2.0) * 0.36, 0.16 + row * 0.3, 0)
+			log_mesh.position = pos + local.rotated(Vector3.UP, yaw)
+			log_mesh.rotation.y = yaw
 
 
 func _static_box(center: Vector3, size: Vector3, mat: Material) -> StaticBody3D:

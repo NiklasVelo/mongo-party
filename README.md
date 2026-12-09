@@ -474,10 +474,17 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Bodenlava
 
-- Vulkankrater (`minigames/bodenlava/`) mit Kraterboden, Felswand und 34 Ebenen schwebender
-  Basaltblöcke (1,05 m Abstand, Sprunghöhe hier ×1,15). Unten viele Einstiege, oben nur noch
-  2 Blöcke pro Ebene; ganz oben eine leuchtende Fahne. Blöcke überlappen nur mit mehr als
-  4,2 m Höhenunterschied (Kopffreiheit). Feste Saat, also überall gleich.
+- Vulkankrater (`minigames/bodenlava/`) mit Kraterboden, Felswand und bis zu 34 Ebenen
+  schwebender Basaltblöcke (1,05 m Abstand, Sprunghöhe hier ×1,15). Feste Saat, also
+  überall gleich.
+- Blöcke in vier Größen (klein, mittel, groß, langer Steg) und drei Arten:
+  fest (Basalt), bewegt (bläulich, pendelt 0,8–1,4 m hin und her, `AnimatableBody3D`) und
+  bröckelnd (orange mit Glutrissen: betreten → 0,7 s wackeln → fällt weg → nach 5 s wieder da;
+  der Server erkennt das Betreten).
+- Erzeugung (`_generate_blocks`): Ebene 1 ist ein Ring aus 8 Einstiegen. Für jeden Block wird
+  auf der nächsten Ebene ein Block in Sprungweite gesucht oder neu gesetzt (Kantenabstand
+  höchstens 2 m inklusive Bewegung). Dadurch führt jeder Weg nach oben; Wege dürfen sich
+  vereinen. Blöcke überlappen nur mit mehr als 4,2 m Höhenunterschied (Kopffreiheit).
 - Die Lava (gemeinsamer Lava-Shader) steigt nach 8 s Vorlauf immer schneller. Ihre Höhe ist
   eine feste Funktion der Spielzeit (`lava_height`), jeder Rechner berechnet sie selbst.
 - Der Server prüft, wer unter der Lavaoberfläche ist; wer sie berührt, ist raus und schaut
@@ -488,8 +495,11 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Heiße Kartoffel
 
-- Nur solo, ab 5 Spielern (`minigames/hot_potato/`). Runder Sandplatz mit Zaun (unsichtbar
-  erhöht, damit niemand hinausspringt), Lagerfeuer in der Mitte, Baumstämme und Kisten.
+- Nur solo, ab 5 Spielern (`minigames/hot_potato/`). Runder Sandplatz (Radius 18 m) mit Zaun
+  (unsichtbar erhöht, damit niemand hinausspringt), Lagerfeuer in der Mitte, Baumstämme,
+  drei Zelte, Holzstapel, Felsgruppen und Kistenstapel.
+- Der Träger brennt (Flammen-Partikel) und blinkt orange (`Character.set_glow`), je heißer
+  die Kartoffel, desto heller.
 - Ein zufälliger Spieler bekommt eine glühende Kartoffel über den Kopf und ist 12 % schneller.
   Berührt er jemanden (1,35 m), wandert sie weiter; direkt zurückgeben ist 2 s gesperrt.
 - Die Lunte (9–16 s, mit weniger Spielern kürzer) kennt nur der Server. Die Kartoffel
@@ -526,7 +536,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   der Titel „Mongo Party“ (Schrift: Luckiest Guy, Apache-Lizenz, `assets/fonts/`).
   Sie lässt sich nicht überspringen; nur `--no-intro` lässt sie für Tests weg.
 - Am Ende einer Partie sitzt der Sieger mit Krone auf einem Thron, sein Name steht darüber.
-  Bei Gleichstand gibt es mehrere Throne. Die anderen stehen jubelnd daneben und erscheinen
+  Bei Gleichstand gibt es mehrere Throne. Die anderen stehen jubelnd links und rechts daneben, gestaffelt (jede
+  Reihe weiter außen und weiter hinten), damit alle zu sehen sind. Sie erscheinen
   unten mit Platz und Punkten.
 - Nach 5 s kann der Spielleiter „Neue Lobby öffnen“ drücken. Alle kommen zurück in die
   Lobby und sind wieder „nicht bereit“. Mit `--quick` geht es nach 7 s automatisch zurück.

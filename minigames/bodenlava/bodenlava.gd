@@ -20,7 +20,11 @@ const LEVEL_HEIGHT := 1.05
 const BLOCK_THICKNESS := 0.6
 const JUMP_FACTOR := 1.15
 
-var _blocks: Array[Dictionary] = [] # {pos: Vector3 (Mitte Oberseite), size: Vector2}
+## {pos (Mitte Oberseite, Ruhelage), size, kind ("static"/"move"/"crumble"), level, axis, amp,
+##  period, phase, body, base, state (0 heil, 1 wackelt, 2 weg), timer}
+var _blocks: Array[Dictionary] = []
+## Uhr für bewegte Blöcke (läuft ab dem Laden auf allen Rechnern)
+var _clock := 0.0
 var _alive: Array[int] = []
 var _out_time: Dictionary = {}
 var _running := false
@@ -105,6 +109,18 @@ static func lava_height(t: float) -> float:
 	return LAVA_START_Y + RATE_START * s + (RATE_END - RATE_START) * s * s / (2.0 * span)
 
 
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	for b in _blocks:
+		if b["kind"] == "move":
+			var off: float = sin(TAU * _clock / b["period"] + b["phase"]) * b["amp"]
+			(b["body"] as Node3D).position = b["base"] + b["axis"] * off
+		elif b["state"] == 1:
+			# Wackeln vor dem Einbrechen
+			var v: Node3D = b["body"].get_node("Visual")
+			v.position = Vector3(randf_range(-0.06, 0.06), randf_range(-0.03, 0.03), randf_range(-0.06, 0.06))
+
+
 func _process(delta: float) -> void:
 	if _running:
 		_elapsed += delta
@@ -130,10 +146,71 @@ func _server_tick() -> void:
 			burnt.append(id)
 	if not burnt.is_empty():
 		_eliminate(burnt)
+	_crumble_tick()
 	var solo := players.size() == 1
 	var over := _alive.is_empty() if solo else _alive_groups() <= 1
 	if over or _elapsed >= TIME_LIMIT:
 		_end_game()
+
+
+## Bröckelnde Blöcke: betreten -> 0,7 s wackeln -> weg -> nach 5 s wieder da.
+func _crumble_tick() -> void:
+	var delta := get_process_delta_time()
+	for i in _blocks.size():
+		var b: Dictionary = _blocks[i]
+		if b["kind"] != "crumble":
+			continue
+		match int(b["state"]):
+			0:
+				var top := _block_top(i)
+				var s: Vector2 = b["size"]
+				for id in _alive:
+					var avatar := _avatars.get_avatar(id)
+					if avatar == null:
+						continue
+					var p := avatar.global_position
+					if absf(p.y - top.y) < 0.35 and absf(p.x - top.x) < s.x / 2.0 + 0.2 and absf(p.z - top.z) < s.y / 2.0 + 0.2:
+						b["timer"] = 0.7
+						_on_crumble(i, 1)
+						rpc_clients(&"_rpc_crumble", i, 1)
+						break
+			1, 2:
+				b["timer"] -= delta
+				if b["timer"] <= 0.0:
+					var next := 2 if b["state"] == 1 else 0
+					b["timer"] = 5.0
+					_on_crumble(i, next)
+					rpc_clients(&"_rpc_crumble", i, next)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_crumble(i: int, state: int) -> void:
+	_on_crumble(i, state)
+
+
+func _on_crumble(i: int, state: int) -> void:
+	if i < 0 or i >= _blocks.size():
+		return
+	var b: Dictionary = _blocks[i]
+	b["state"] = state
+	var body: StaticBody3D = b["body"]
+	var v: Node3D = body.get_node("Visual")
+	match state:
+		1:
+			pass
+		2:
+			body.collision_layer = 0
+			v.position = Vector3.ZERO
+			var tween := v.create_tween()
+			tween.tween_property(v, "position:y", -3.0, 0.6).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+			tween.parallel().tween_property(v, "scale", Vector3.ONE * 0.6, 0.6)
+			tween.tween_callback(func() -> void: v.visible = false)
+		0:
+			body.collision_layer = 1
+			v.position = Vector3.ZERO
+			v.visible = true
+			v.scale = Vector3.ONE * 0.2
+			v.create_tween().tween_property(v, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _alive_groups() -> int:
@@ -275,10 +352,11 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		var best_score := INF
 		for i in _blocks.size():
 			var b: Dictionary = _blocks[i]
-			var dy: float = b["pos"].y - pos.y
-			if dy < 0.3 or dy > 1.3 or i == _bot_banned:
+			var top := _block_top(i)
+			var dy: float = top.y - pos.y
+			if dy < 0.3 or dy > 1.4 or i == _bot_banned or int(b["state"]) == 2:
 				continue
-			var d := Vector2(b["pos"].x - pos.x, b["pos"].z - pos.z).length()
+			var d := Vector2(top.x - pos.x, top.z - pos.z).length()
 			if d < best_score and d < 25.0:
 				best_score = d
 				best = i
@@ -286,7 +364,7 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	if _bot_target < 0:
 		own.bot_wants_jump = false
 		return Vector2(-pos.x, -pos.z).normalized() if Vector2(pos.x, pos.z).length() > 6.0 else Vector2.ZERO
-	var goal: Vector3 = _blocks[_bot_target]["pos"]
+	var goal := _block_top(_bot_target)
 	var size: Vector2 = _blocks[_bot_target]["size"]
 	var to := Vector2(goal.x - pos.x, goal.z - pos.z)
 	# Erst kurz vor der Kante springen (Abstand zur Kante, nicht zur Mitte)
@@ -318,58 +396,18 @@ func _build_crater() -> void:
 		var body := _static_box(Vector3(cos(a), 0, sin(a)) * (CRATER_RADIUS + 10.0) + Vector3(0, h / 2.0 - 2.0, 0),
 				Vector3(7.0, h, 6.4), stone)
 		body.rotation.y = -a
-	# Basaltblöcke nach oben
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9172
-	var levels: Array = [[Vector3(0, 0, 0)]] # Ebene 0: Boden (Platzhalter in der Mitte)
-	for i in 6:
-		levels[0].append(Vector3(cos(TAU * i / 6.0) * 9.0, 0, sin(TAU * i / 6.0) * 9.0))
-	for level in range(1, LEVELS + 1):
-		var y := level * LEVEL_HEIGHT
-		var here: Array = []
-		# Unten viele Einstiege (jeder Startplatz hat einen Block in der Nähe), oben wenige
-		var want := 7 if level <= 2 else (3 if level < LEVELS * 0.6 else 2)
-		var tries := 0
-		while here.size() < want and tries < 200:
-			tries += 1
-			var below: Vector3 = levels[level - 1][rng.randi() % levels[level - 1].size()]
-			var a := rng.randf() * TAU
-			var dist := rng.randf_range(2.6, 4.2)
-			var p := Vector3(below.x + cos(a) * dist, y, below.z + sin(a) * dist)
-			var max_r := CRATER_RADIUS - 2.0
-			if Vector2(p.x, p.z).length() > max_r:
-				continue
-			var size := Vector2(rng.randf_range(2.2, 3.4), rng.randf_range(2.2, 3.4))
-			if level > LEVELS * 0.8:
-				size *= 0.85
-			if not _free(p, size):
-				continue
-			_blocks.append({ "pos": p, "size": size })
-			here.append(p)
-		if here.is_empty():
-			here = levels[level - 1]
-		levels.append(here)
-	# Zeichnen: Basalt mit glühender Unterkante (Farbe wird nach oben etwas kühler)
-	for b in _blocks:
-		var p: Vector3 = b["pos"]
-		var s: Vector2 = b["size"]
-		var t := p.y / (LEVELS * LEVEL_HEIGHT)
-		var color := Color(0.5, 0.4, 0.36).lerp(Color(0.56, 0.54, 0.56), t)
-		_static_box(p - Vector3(0, BLOCK_THICKNESS / 2.0, 0), Vector3(s.x, BLOCK_THICKNESS, s.y),
-				SurfaceMaterial.make(color, SurfaceMaterial.Kind.STONE))
-		# Glühende Unterseite (von der Lava aufgeheizt)
-		var glow := MeshInstance3D.new()
-		var gm := BoxMesh.new()
-		gm.size = Vector3(s.x - 0.1, 0.08, s.y - 0.1)
-		glow.mesh = gm
-		glow.position = p - Vector3(0, BLOCK_THICKNESS + 0.03, 0)
-		glow.material_override = _glow_mat
-		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_world.add_child(glow)
+	_generate_blocks()
+	if is_server():
+		var top_level := 0
+		for b in _blocks:
+			top_level = maxi(top_level, b["level"])
+		NetworkManager.log_info("Bodenlava: %d Blöcke, oberste Ebene %d" % [_blocks.size(), top_level])
+	for i in _blocks.size():
+		_build_block(i)
 	# Gipfel-Fahne auf dem höchsten Block
 	var top: Dictionary = _blocks[0]
 	for b in _blocks:
-		if b["pos"].y > top["pos"].y:
+		if b["pos"].y > top["pos"].y and b["kind"] == "static":
 			top = b
 	var pole := MeshInstance3D.new()
 	var pm := BoxMesh.new()
@@ -410,16 +448,192 @@ func _build_crater() -> void:
 	_world.add_child(_lava_light)
 
 
+## Blöcke erzeugen (feste Saat). Regel: Jeder Block hat auf der nächsten Ebene mindestens
+## einen Block in Sprungweite. So führt (fast) jeder Weg nach oben und niemand läuft
+## unverdient in eine Sackgasse. Ebene 1 ist vom Kraterboden aus überall erreichbar.
+func _generate_blocks() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9172
+	var previous: Array[int] = []
+	# Ebene 1: Ring aus Einstiegen
+	for k in 8:
+		var a := TAU * k / 8.0 + rng.randf_range(-0.2, 0.2)
+		var r := rng.randf_range(5.0, 11.0)
+		var b := _random_block(rng, Vector3(cos(a) * r, _level_y(rng, 1), sin(a) * r), 1, false)
+		if _free(b):
+			_blocks.append(b)
+			previous.append(_blocks.size() - 1)
+	for level in range(2, LEVELS + 1):
+		var here: Array[int] = []
+		var parents := previous.duplicate()
+		_shuffle(parents, rng)
+		for parent_index: int in parents:
+			var parent: Dictionary = _blocks[parent_index]
+			# Schon ein erreichbarer Block auf dieser Ebene? Dann teilen sich die Wege.
+			var covered := false
+			for other: int in here:
+				if _reachable(parent, _blocks[other]):
+					covered = true
+					break
+			if covered:
+				continue
+			for attempt in 60:
+				var a := rng.randf() * TAU
+				# Nach außen begrenzt: Richtung leicht zur Mitte ziehen
+				var pp: Vector3 = parent["pos"]
+				if Vector2(pp.x, pp.z).length() > CRATER_RADIUS - 6.0:
+					a = lerp_angle(a, atan2(-pp.z, -pp.x), 0.5)
+				var b := _random_block(rng, Vector3.ZERO, level, level > 2)
+				var reach: float = _half_extent(parent, a) + _half_extent(b, a + PI) + rng.randf_range(0.6, 1.6)
+				b["pos"] = Vector3(pp.x + cos(a) * reach, _level_y(rng, level), pp.z + sin(a) * reach)
+				if Vector2(b["pos"].x, b["pos"].z).length() > CRATER_RADIUS - 2.0:
+					continue
+				if not _reachable(parent, b) or not _free(b):
+					continue
+				_blocks.append(b)
+				here.append(_blocks.size() - 1)
+				break
+		if here.is_empty():
+			break
+		previous = here
+
+
+func _shuffle(arr: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(arr.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var t = arr[i]
+		arr[i] = arr[j]
+		arr[j] = t
+
+
+func _level_y(rng: RandomNumberGenerator, level: int) -> float:
+	return level * LEVEL_HEIGHT + rng.randf_range(-0.12, 0.08)
+
+
+## Zufälliger Block: Größe (klein, mittel, groß, langer Steg) und Art (fest, bewegt, bröckelnd).
+func _random_block(rng: RandomNumberGenerator, pos: Vector3, level: int, allow_special: bool) -> Dictionary:
+	var size: Vector2
+	var roll := rng.randf()
+	if roll < 0.25:
+		size = Vector2(rng.randf_range(1.4, 1.9), rng.randf_range(1.4, 1.9))
+	elif roll < 0.7:
+		size = Vector2(rng.randf_range(2.2, 3.2), rng.randf_range(2.2, 3.2))
+	elif roll < 0.85:
+		size = Vector2(rng.randf_range(3.6, 4.6), rng.randf_range(3.2, 4.2))
+	else:
+		size = Vector2(rng.randf_range(4.0, 5.2), rng.randf_range(1.2, 1.6))
+		if rng.randf() < 0.5:
+			size = Vector2(size.y, size.x)
+	if level > LEVELS * 0.75:
+		size *= 0.85
+	var kind := "static"
+	var special := rng.randf()
+	if allow_special and special < 0.15:
+		kind = "move"
+	elif allow_special and special < 0.3:
+		kind = "crumble"
+	var a := rng.randf() * TAU
+	return { "pos": pos, "size": size, "kind": kind, "level": level,
+			"axis": Vector3(cos(a), 0, sin(a)), "amp": rng.randf_range(0.8, 1.4) if kind == "move" else 0.0,
+			"period": rng.randf_range(3.5, 6.0), "phase": rng.randf() * TAU }
+
+
+## Halbe Ausdehnung eines Blocks in Richtung a (für den Abstand beim Platzieren).
+func _half_extent(b: Dictionary, a: float) -> float:
+	var s: Vector2 = b["size"]
+	return absf(cos(a)) * s.x / 2.0 + absf(sin(a)) * s.y / 2.0 + float(b["amp"])
+
+
+## Kann man von a nach b springen? (höher, Kantenabstand klein genug, auch bei Bewegung)
+func _reachable(a: Dictionary, b: Dictionary) -> bool:
+	var dy: float = b["pos"].y - a["pos"].y
+	if dy < 0.4 or dy > 1.35:
+		return false
+	var sa: Vector2 = a["size"]
+	var sb: Vector2 = b["size"]
+	var gx := maxf(0.0, absf(b["pos"].x - a["pos"].x) - (sa.x + sb.x) / 2.0)
+	var gz := maxf(0.0, absf(b["pos"].z - a["pos"].z) - (sa.y + sb.y) / 2.0)
+	return Vector2(gx, gz).length() + float(a["amp"]) + float(b["amp"]) <= 2.0
+
+
 ## Passt ein Block hierhin? (keine Überschneidung, Kopffreiheit über/unter anderen Blöcken)
-func _free(p: Vector3, size: Vector2) -> bool:
+func _free(nb: Dictionary) -> bool:
+	var p: Vector3 = nb["pos"]
+	var size: Vector2 = nb["size"]
 	for b in _blocks:
 		var q: Vector3 = b["pos"]
 		var s: Vector2 = b["size"]
 		if absf(q.y - p.y) > 4.2: # genug Kopffreiheit zum Springen
 			continue
-		if absf(q.x - p.x) < (s.x + size.x) / 2.0 + 0.5 and absf(q.z - p.z) < (s.y + size.y) / 2.0 + 0.5:
+		var margin := 0.5 + float(b["amp"]) + float(nb["amp"])
+		if absf(q.x - p.x) < (s.x + size.x) / 2.0 + margin and absf(q.z - p.z) < (s.y + size.y) / 2.0 + margin:
 			return false
 	return true
+
+
+func _build_block(i: int) -> void:
+	var b: Dictionary = _blocks[i]
+	var p: Vector3 = b["pos"]
+	var s: Vector2 = b["size"]
+	var t := p.y / (LEVELS * LEVEL_HEIGHT)
+	var color := Color(0.5, 0.4, 0.36).lerp(Color(0.56, 0.54, 0.56), t)
+	match b["kind"]:
+		"move":
+			color = Color(0.36, 0.4, 0.5)
+		"crumble":
+			color = Color(0.72, 0.5, 0.32)
+	var body: PhysicsBody3D
+	if b["kind"] == "move":
+		var anim := AnimatableBody3D.new()
+		anim.sync_to_physics = true
+		body = anim
+	else:
+		body = StaticBody3D.new()
+	body.position = p - Vector3(0, BLOCK_THICKNESS / 2.0, 0)
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	body.add_child(visual)
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(s.x, BLOCK_THICKNESS, s.y)
+	mi.mesh = mesh
+	mi.material_override = SurfaceMaterial.make(color, SurfaceMaterial.Kind.STONE)
+	visual.add_child(mi)
+	# Glühende Unterseite (von der Lava aufgeheizt); bröckelnde Blöcke mit Glutrissen oben
+	var glow := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(s.x - 0.1, 0.08, s.y - 0.1)
+	glow.mesh = gm
+	glow.position.y = -BLOCK_THICKNESS / 2.0 - 0.03
+	glow.material_override = _glow_mat
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual.add_child(glow)
+	if b["kind"] == "crumble":
+		for k in 3:
+			var crack := MeshInstance3D.new()
+			var cm := BoxMesh.new()
+			cm.size = Vector3(s.x * 0.8, 0.02, 0.07) if k % 2 == 0 else Vector3(0.07, 0.02, s.y * 0.8)
+			crack.mesh = cm
+			crack.position = Vector3((k - 1) * s.x * 0.2, BLOCK_THICKNESS / 2.0 + 0.005, (1 - k) * s.y * 0.15)
+			crack.rotation.y = 0.3 * (k - 1)
+			crack.material_override = _glow_mat
+			visual.add_child(crack)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(s.x, BLOCK_THICKNESS, s.y)
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	_world.add_child(body)
+	b["body"] = body
+	b["base"] = body.position
+	b["state"] = 0 # 0 heil, 1 wackelt, 2 weg
+	b["timer"] = 0.0
+
+
+## Aktuelle Oberseite eines Blocks (bewegte Blöcke!).
+func _block_top(i: int) -> Vector3:
+	var body: Node3D = _blocks[i]["body"]
+	return body.position + Vector3(0, BLOCK_THICKNESS / 2.0, 0)
 
 
 func _static_box(center: Vector3, size: Vector3, mat: Material) -> StaticBody3D:

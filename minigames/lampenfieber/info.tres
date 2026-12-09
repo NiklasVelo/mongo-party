@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "lampenfieber"
 title = "Lampenfieber"
-description = "Auf deiner Wand blinken Lampen in einer bestimmten Reihenfolge. Merk sie dir und klick sie danach genauso nach! Jede Stufe kommt eine Lampe dazu. Wer sich vertut oder zu langsam ist, fliegt raus – der Letzte gewinnt."
+description = "Merk dir, in welcher Reihenfolge die Lampen blinken, und klick sie nach! Jede Stufe kommt eine dazu. Wer sich vertut, fliegt raus."
 controls = "Maus: Lampen anklicken"
 scene_path = "res://minigames/lampenfieber/lampenfieber.tscn"
 supports_solo = true
