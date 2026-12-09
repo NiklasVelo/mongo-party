@@ -394,6 +394,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Neu im Framework: `MinigameInfo.max_teams`, `team_names`, `team_colors`
   (z. B. „Team Rot“/„Team Blau“ nur für dieses Minispiel).
 
+- Cockpit: Instrumentenbrett mit Holzmaserung, Messingringe und Glasscheiben vor den
+  Instrumenten, leuchtende Zeigerspitzen, Nieten und ein kleiner Kompass.
+
 ## Sumo-Ring
 
 - Alle stehen auf einer runden, rutschigen Eisscholle im Polarmeer und rempeln sich ins

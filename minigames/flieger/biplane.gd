@@ -18,6 +18,7 @@ const MUZZLES: Array[Vector3] = [Vector3(-0.18, 0.56, -1.55), Vector3(0.18, 0.56
 const WOOD := Color(0.36, 0.25, 0.16)
 const METAL := Color(0.35, 0.35, 0.38)
 const DARK := Color(0.1, 0.1, 0.11)
+const BRASS := Color(0.78, 0.6, 0.3)
 
 var plane_id := 0
 var character: Character
@@ -111,11 +112,22 @@ func set_hitboxes(active: bool) -> void:
 func add_cockpit() -> void:
 	character.visible = false
 	# Kleines Brett unten im Blickfeld, Instrumente davor (Pilot schaut nach -Z)
-	_box(Vector3(0.5, 0.2, 0.04), Vector3(0, 0.55, -0.22), WOOD)
+	var board := _box(Vector3(0.5, 0.2, 0.04), Vector3(0, 0.55, -0.22), WOOD)
+	board.material_override = SurfaceMaterial.make(Color(0.5, 0.33, 0.19), SurfaceMaterial.Kind.WOOD)
+	# Messingnieten in den Ecken
+	for x in [-0.23, 0.23]:
+		for y in [0.47, 0.63]:
+			var rivet := _cylinder(0.008, 0.008, 0.01, Vector3(x, y, -0.198), BRASS)
+			rivet.material_override = _brass()
+	# Kleiner Kompass zwischen den Instrumenten
+	var compass := _cylinder(0.022, 0.022, 0.03, Vector3(0, 0.6, -0.19), BRASS)
+	compass.material_override = _brass()
+	var card := _box(Vector3(0.004, 0.026, 0.004), Vector3(0, 0.6, -0.174), Color(0.95, 0.9, 0.75))
+	card.material_override = _glow_paint()
 	_speed_needle = _gauge(Vector3(-0.11, 0.58, -0.195), 0.055)
 	_alt_needle = _gauge(Vector3(0.11, 0.58, -0.195), 0.045)
-	_speed_label = _label3d(Vector3(-0.11, 0.505, -0.198), 8)
-	_alt_label = _label3d(Vector3(0.11, 0.505, -0.198), 8)
+	_speed_label = _label3d(Vector3(-0.11, 0.498, -0.17), 8)
+	_alt_label = _label3d(Vector3(0.11, 0.498, -0.17), 8)
 
 
 ## Instrumente stellen: Tempo in km/h (0..260), Höhe über Grund in m (0..400).
@@ -134,6 +146,29 @@ func _gauge(pos: Vector3, radius: float) -> Node3D:
 	var face := _cylinder(radius, radius, 0.02, pos, Color(0.92, 0.9, 0.82))
 	var rim := _cylinder(radius + 0.012, radius + 0.012, 0.015, pos + Vector3(0, 0, -0.008), DARK)
 	rim.rotation.x = PI / 2.0
+	# Messingring vorn und eine leicht spiegelnde Glasscheibe
+	var bezel := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = radius - 0.002
+	torus.outer_radius = radius + 0.014
+	torus.rings = 24
+	torus.ring_segments = 6
+	bezel.mesh = torus
+	bezel.position = pos + Vector3(0, 0, 0.012)
+	bezel.rotation.x = PI / 2.0
+	bezel.material_override = _brass()
+	add_child(bezel)
+	var glass := _cylinder(radius, radius, 0.002, pos + Vector3(0, 0, 0.02), Color.WHITE)
+	glass.rotation.x = PI / 2.0
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.albedo_color = Color(0.85, 0.92, 1.0, 0.08)
+	glass_mat.roughness = 0.05
+	glass_mat.metallic_specular = 1.0
+	glass_mat.rim_enabled = true
+	glass_mat.rim = 0.6
+	glass.material_override = glass_mat
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	face.rotation.x = PI / 2.0
 	for i in 9:
 		var a := lerpf(-2.3, 2.3, i / 8.0)
@@ -149,6 +184,14 @@ func _gauge(pos: Vector3, radius: float) -> Node3D:
 	needle.position.y = radius * 0.4
 	needle.material_override = _material(Color(0.8, 0.1, 0.1))
 	pivot.add_child(needle)
+	# Leuchtfarbe an der Zeigerspitze (alte Radium-Instrumente)
+	var tip := MeshInstance3D.new()
+	var tip_mesh := BoxMesh.new()
+	tip_mesh.size = Vector3(0.01, radius * 0.18, 0.005)
+	tip.mesh = tip_mesh
+	tip.position.y = radius * 0.75
+	tip.material_override = _glow_paint()
+	pivot.add_child(tip)
 	return pivot
 
 
@@ -257,6 +300,22 @@ func _mesh(mesh: Mesh, pos: Vector3, color: Color) -> MeshInstance3D:
 	instance.material_override = _material(color)
 	add_child(instance)
 	return instance
+
+
+func _brass() -> StandardMaterial3D:
+	var mat := _material(BRASS)
+	mat.metallic = 0.85
+	mat.roughness = 0.3
+	return mat
+
+
+## Schwach leuchtende Farbe (Leuchtziffern), hell genug fürs Glow.
+func _glow_paint() -> StandardMaterial3D:
+	var mat := _material(Color(0.85, 1.0, 0.75))
+	mat.emission_enabled = true
+	mat.emission = Color(0.7, 1.0, 0.6)
+	mat.emission_energy_multiplier = 1.6
+	return mat
 
 
 func _material(color: Color) -> StandardMaterial3D:
