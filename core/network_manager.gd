@@ -263,12 +263,19 @@ func _server_set_ready(id: int, value: bool) -> void:
 
 
 func _server_set_color(id: int, color: int) -> void:
-	if not players.has(id) or not GameManager.is_in_lobby():
-		return
-	if color < 0 or color >= PlayerColors.COLORS.size() or is_color_taken(color, id):
-		return
+	if GameManager.is_in_lobby():
+		server_set_color(id, color)
+
+
+## Setzt die Farbe, falls sie frei ist. Gibt zurück, ob es geklappt hat.
+func server_set_color(id: int, color: int) -> bool:
+	if not players.has(id) or color < 0 or color >= PlayerColors.COLORS.size():
+		return false
+	if is_color_taken(color, id):
+		return false
 	players[id]["color"] = color
 	_broadcast_players()
+	return true
 
 
 ## Setzt bei allen Spielern "Bereit" zurück (z. B. nach Spielende).
@@ -321,7 +328,7 @@ func _random_free_color() -> int:
 
 
 func _broadcast_players() -> void:
-	_rpc_sync_players.rpc(players)
+	rpc_all(self, &"_rpc_sync_players", players)
 	_on_players_updated()
 
 
@@ -376,6 +383,29 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 # --- Hilfen -------------------------------------------------------------------
+
+## Ruft node.method per RPC bei allen verbundenen Peers auf. Anders als rpc()
+## werden Peers übersprungen, die gerade die Verbindung trennen (vermeidet ENet-Fehler).
+func rpc_all(node: Node, method: StringName, ...args: Array) -> void:
+	for id in multiplayer.get_peers():
+		if is_peer_connected(id):
+			node.callv("rpc_id", [id, method] + args)
+
+
+## Ist die Verbindung zu diesem Peer (noch) vollständig aufgebaut?
+func is_peer_connected(id: int) -> bool:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet == null:
+		return false
+	var packet_peer := enet.get_peer(id)
+	return packet_peer != null and packet_peer.get_state() == ENetPacketPeer.STATE_CONNECTED
+
+
+func _exit_tree() -> void:
+	# Beim Beenden sauber trennen, damit der Server es sofort merkt.
+	if multiplayer.multiplayer_peer:
+		multiplayer.multiplayer_peer.close()
+
 
 func log_info(message: String) -> void:
 	var prefix := "Offline"

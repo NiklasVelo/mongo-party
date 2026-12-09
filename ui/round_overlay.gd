@@ -1,0 +1,207 @@
+extends Control
+## Overlay während einer Partie: Intro, Countdown, Rundenergebnis,
+## Zwischenstand und Endstand. Inhalte kommen komplett aus dem GameManager.
+## Während PLAYING ist das Overlay (bis auf die Rundenanzeige) unsichtbar;
+## das Minispiel zeigt dann sein eigenes HUD.
+## ESC öffnet ein kleines Menü zum Verlassen der Partie.
+
+const PlayerColors := preload("res://core/player_colors.gd")
+
+@onready var _round_label: Label = %RoundLabel
+@onready var _panel: PanelContainer = %Panel
+@onready var _title: Label = %Title
+@onready var _subtitle: Label = %Subtitle
+@onready var _body: VBoxContainer = %Body
+@onready var _footer: Label = %Footer
+@onready var _countdown_label: Label = %CountdownLabel
+@onready var _pause_menu: Control = %PauseMenu
+
+## "Los!" wird kurz nach dem Countdown angezeigt.
+var _go_until_msec := 0
+var _last_phase := -1
+
+
+func _ready() -> void:
+	GameManager.state_changed.connect(_refresh)
+	%ResumeButton.pressed.connect(_set_menu_open.bind(false))
+	%LeaveButton.pressed.connect(NetworkManager.leave)
+	_refresh()
+
+
+func _exit_tree() -> void:
+	GameManager.local_menu_open = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_set_menu_open(not _pause_menu.visible)
+		get_viewport().set_input_as_handled()
+
+
+func _set_menu_open(open: bool) -> void:
+	_pause_menu.visible = open
+	GameManager.local_menu_open = open
+	if open:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _process(_delta: float) -> void:
+	var left := GameManager.get_phase_time_left()
+	match GameManager.phase:
+		GameManager.Phase.COUNTDOWN:
+			_countdown_label.text = str(maxi(1, ceili(left)))
+			_countdown_label.visible = true
+		GameManager.Phase.PLAYING:
+			_countdown_label.text = "Los!"
+			_countdown_label.visible = Time.get_ticks_msec() < _go_until_msec
+		_:
+			_countdown_label.visible = false
+	match GameManager.phase:
+		GameManager.Phase.INTRO, GameManager.Phase.ROUND_RESULTS, GameManager.Phase.STANDINGS:
+			_footer.text = "Weiter in %d …" % ceili(left)
+		GameManager.Phase.FINAL_RESULTS:
+			_footer.text = "Zurück zur Lobby in %d …" % ceili(left)
+		_:
+			_footer.text = ""
+
+
+func _refresh() -> void:
+	var info := GameManager.get_current_info()
+	_round_label.text = "Runde %d / %d" % [GameManager.round_index, GameManager.rounds_total] \
+			if GameManager.round_index > 0 else ""
+	if info:
+		_round_label.text += " – " + info.title
+	_clear_body()
+	_panel.visible = true
+
+	match GameManager.phase:
+		GameManager.Phase.INTRO:
+			_show_intro(info)
+		GameManager.Phase.COUNTDOWN:
+			_panel.visible = false
+		GameManager.Phase.PLAYING:
+			if _last_phase == GameManager.Phase.COUNTDOWN:
+				_go_until_msec = Time.get_ticks_msec() + 800
+			# Wer erst während der Runde beigetreten ist, hat das Minispiel nicht geladen.
+			if GameManager.minigame == null:
+				_set_header("Runde läuft …", "Du steigst in der nächsten Runde ein.")
+				_go_until_msec = 0
+			else:
+				_panel.visible = false
+		GameManager.Phase.ROUND_RESULTS:
+			_show_round_results(info)
+		GameManager.Phase.STANDINGS:
+			_set_header("Zwischenstand", "nach Runde %d von %d" % [GameManager.round_index, GameManager.rounds_total])
+			_show_standings()
+		GameManager.Phase.FINAL_RESULTS:
+			_show_final()
+		_:
+			_panel.visible = false
+	_last_phase = GameManager.phase
+
+
+func _show_intro(info: MinigameInfo) -> void:
+	if info == null:
+		return
+	_set_header(info.title, "Runde %d von %d · %s" % [GameManager.round_index, GameManager.rounds_total, info.mode_text()])
+	_add_text(info.description)
+	if info.controls != "":
+		_add_text("Steuerung: " + info.controls, Color(0.8, 0.9, 1.0))
+	for i in GameManager.teams.size():
+		var names: Array = GameManager.teams[i].map(func(id: int) -> String: return NetworkManager.get_player_name(id))
+		_add_text("Team %d: %s" % [i + 1, ", ".join(names)], Color(1, 0.85, 0.4))
+	if GameManager.minigame and not GameManager.minigame.is_participant():
+		_add_text("Du schaust in dieser Runde zu.", Color(1, 0.6, 0.6))
+
+
+func _show_round_results(info: MinigameInfo) -> void:
+	_set_header("Ergebnis", info.title if info else "")
+	for r: Dictionary in GameManager.round_results:
+		var place := "%d." % r["place"] if r["place"] > 0 else "–"
+		_add_row(place, r["name"], r["color"], "+%d" % r["points"], r["place"] > 0)
+
+
+func _show_standings() -> void:
+	var place := 0
+	var last_total := -1
+	for i in GameManager.standings.size():
+		var s: Dictionary = GameManager.standings[i]
+		if s["total"] != last_total:
+			place = i + 1
+			last_total = s["total"]
+		var player_name: String = s["name"] + ("" if s["connected"] else " (getrennt)")
+		_add_row("%d." % place, player_name, s["color"], "%d Pkt." % s["total"], s["connected"])
+
+
+func _show_final() -> void:
+	var winners: Array[String] = []
+	if not GameManager.standings.is_empty():
+		var best: int = GameManager.standings[0]["total"]
+		for s: Dictionary in GameManager.standings:
+			if s["total"] == best:
+				winners.append(s["name"])
+	var title := "Endstand"
+	var subtitle := ""
+	if winners.size() == 1:
+		subtitle = "%s gewinnt!" % winners[0]
+	elif winners.size() > 1:
+		subtitle = "Gleichstand: %s gewinnen!" % " & ".join(winners)
+	_set_header(title, subtitle)
+	_subtitle.modulate = Color(1, 0.85, 0.3)
+	_show_standings()
+
+
+# --- Bausteine -----------------------------------------------------------------
+
+func _clear_body() -> void:
+	for child in _body.get_children():
+		child.queue_free()
+	_subtitle.modulate = Color(0.8, 0.8, 0.8)
+
+
+func _set_header(title: String, subtitle: String) -> void:
+	_title.text = title
+	_subtitle.text = subtitle
+	_subtitle.visible = subtitle != ""
+
+
+func _add_text(text: String, color: Color = Color.WHITE) -> void:
+	var label := Label.new()
+	label.text = text
+	label.modulate = color
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.custom_minimum_size.x = 500
+	_body.add_child(label)
+
+
+func _add_row(place: String, player_name: String, color: int, value: String, active: bool) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.modulate.a = 1.0 if active else 0.5
+
+	var place_label := Label.new()
+	place_label.text = place
+	place_label.custom_minimum_size.x = 40
+	row.add_child(place_label)
+
+	var swatch := ColorRect.new()
+	swatch.custom_minimum_size = Vector2(22, 22)
+	swatch.color = PlayerColors.get_color(color)
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(swatch)
+
+	var name_label := Label.new()
+	name_label.text = player_name
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+
+	var value_label := Label.new()
+	value_label.text = value
+	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value_label.custom_minimum_size.x = 90
+	row.add_child(value_label)
+
+	for label: Label in [place_label, name_label, value_label]:
+		label.add_theme_font_size_override("font_size", 20)
+	_body.add_child(row)

@@ -1,0 +1,53 @@
+extends RefCounted
+## Liste aller verfügbaren Minispiele.
+## Neues Minispiel: seine info.tres in MINIGAMES eintragen – mehr nicht.
+## Einbinden per: const MinigameRegistry := preload("res://core/minigame_registry.gd")
+
+const MINIGAMES: Array[String] = [
+	"res://minigames/tasten_duell/info.tres",
+	"res://minigames/tasten_duell/info_teams.tres",
+]
+
+## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames läuft
+## oder MINIGAMES leer ist.
+const TEST_MINIGAMES: Array[String] = []
+
+static var _cache: Dictionary = {}
+
+
+static func get_info(id: String) -> MinigameInfo:
+	_load_all()
+	return _cache.get(id)
+
+
+## Wählt zufällig ein passendes Minispiel für die Spielerzahl.
+## Das zuletzt gespielte wird nach Möglichkeit nicht direkt wiederholt.
+static func pick(player_count: int, last_id: String, include_test: bool) -> MinigameInfo:
+	_load_all()
+	var paths: Array[String] = MINIGAMES.duplicate()
+	if include_test or paths.is_empty():
+		paths.append_array(TEST_MINIGAMES)
+	var candidates: Array[MinigameInfo] = []
+	for path in paths:
+		var info: MinigameInfo = load(path)
+		if player_count >= info.min_players and player_count <= info.max_players:
+			candidates.append(info)
+	if candidates.is_empty():
+		# Notfall: irgendein Minispiel nehmen, statt die Partie abzubrechen.
+		for path in paths:
+			candidates.append(load(path))
+	if candidates.size() > 1:
+		for info in candidates.duplicate():
+			if info.id == last_id:
+				candidates.erase(info)
+	return candidates.pick_random()
+
+
+static func _load_all() -> void:
+	if not _cache.is_empty():
+		return
+	for path in MINIGAMES + TEST_MINIGAMES:
+		var info: MinigameInfo = load(path)
+		assert(info != null, "Minispiel-Info nicht gefunden: " + path)
+		assert(not _cache.has(info.id), "Doppelte Minispiel-ID: " + info.id)
+		_cache[info.id] = info

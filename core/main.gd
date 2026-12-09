@@ -4,12 +4,13 @@ extends Node
 ##
 ## Struktur:
 ##   Main
-##   ├─ World (Node3D)   -> hier werden später die Minispiele geladen
+##   ├─ World (Node3D)   -> hier lädt der GameManager das aktuelle Minispiel
 ##   └─ UI (CanvasLayer) -> aktueller Screen (Hauptmenü, Lobby, ...)
 
 const CmdLine := preload("res://core/cmdline.gd")
 const MainMenuScene := preload("res://ui/main_menu.tscn")
 const LobbyScene := preload("res://lobby/lobby_screen.tscn")
+const RoundOverlayScene := preload("res://ui/round_overlay.tscn")
 
 enum Screen { NONE, MAIN_MENU, LOBBY, IN_GAME }
 
@@ -24,6 +25,10 @@ func _ready() -> void:
 	if CmdLine.has_flag("autoquit"):
 		get_tree().create_timer(CmdLine.get_value("autoquit", "10").to_float()).timeout.connect(
 			func() -> void: get_tree().quit())
+
+	# Nur zum Testen: jede Sekunde einen Screenshot in den angegebenen Ordner speichern.
+	if CmdLine.has_flag("screenshots"):
+		_start_screenshots(CmdLine.get_value("screenshots", "user://screenshots"))
 
 	if CmdLine.has_flag("server"):
 		_start_dedicated_server()
@@ -63,7 +68,7 @@ func _update_screen() -> void:
 		Screen.LOBBY:
 			_screen_node = LobbyScene.instantiate()
 		Screen.IN_GAME:
-			_screen_node = _make_placeholder_screen()
+			_screen_node = RoundOverlayScene.instantiate()
 	_ui.add_child(_screen_node)
 
 
@@ -73,12 +78,15 @@ func _on_disconnected(reason: String) -> void:
 		_screen_node.show_message(reason, true)
 
 
-## Schritt 1: Platzhalter, bis das Runden-Framework existiert.
-func _make_placeholder_screen() -> Control:
-	var label := Label.new()
-	label.text = "Spiel gestartet!\n(Das Runden-Framework kommt in Schritt 2 –\nin 3 Sekunden geht es zurück in die Lobby.)"
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.add_theme_font_size_override("font_size", 28)
-	return label
+
+func _start_screenshots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var timer := Timer.new()
+	timer.wait_time = 1.0
+	timer.autostart = true
+	var counter := [0]
+	timer.timeout.connect(func() -> void:
+		var image := get_viewport().get_texture().get_image()
+		image.save_png("%s/shot_%03d.png" % [dir, counter[0]])
+		counter[0] += 1)
+	add_child(timer)

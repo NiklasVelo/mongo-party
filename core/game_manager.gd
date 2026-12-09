@@ -1,30 +1,123 @@
 extends Node
-## Zentraler Spielzustand (Autoload "GameManager").
+## Zentraler Spielzustand und Rundenablauf (Autoload "GameManager").
 ##
-## Schritt 1: Lobby-Einstellungen (Rundenzahl) und Spielstart.
-## Der Rundenablauf kommt in Schritt 2 dazu.
-## Wie beim NetworkManager gilt: nur der Server ändert den Zustand.
+## Ablauf einer Partie (nur der Server steuert, Clients spiegeln den Zustand):
+##   LOBBY -> ( INTRO -> COUNTDOWN -> PLAYING -> ROUND_RESULTS -> STANDINGS ) x N
+##         -> FINAL_RESULTS -> LOBBY
+##
+## Bei jeder Änderung schickt der Server den kompletten Zustand an alle
+## (_rpc_sync_state). Jede Instanz reagiert darauf in _on_state_updated():
+## Minispiel laden, starten oder entfernen. Server und Clients nutzen also
+## denselben Code-Pfad.
+##
+## Punkte werden nach Spielernamen geführt. So bekommt ein Spieler, der sich mit
+## demselben Namen neu verbindet, seine Punkte zurück.
 
-## Phase oder Einstellungen haben sich geändert (auf allen Instanzen).
+const CmdLine := preload("res://core/cmdline.gd")
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+
+## Zustand hat sich geändert (auf allen Instanzen).
 signal state_changed
 
-enum Phase { LOBBY, IN_GAME }
+enum Phase { LOBBY, INTRO, COUNTDOWN, PLAYING, ROUND_RESULTS, STANDINGS, FINAL_RESULTS }
 
 const DEFAULT_ROUNDS := 10
 const MIN_ROUNDS := 1
 const MAX_ROUNDS := 50
+## Punkte nach Platz (1., 2., 3., ...). Alle weiteren Plätze: 0.
+const PLACE_POINTS: Array[int] = [10, 7, 5, 3, 2, 1]
+## Dauer der automatischen Phasen in Sekunden.
+const PHASE_DURATIONS := {
+	Phase.INTRO: 6.0,
+	Phase.COUNTDOWN: 3.0,
+	Phase.ROUND_RESULTS: 6.0,
+	Phase.STANDINGS: 5.0,
+	Phase.FINAL_RESULTS: 12.0,
+}
 
+# --- Gespiegelter Zustand (Server -> alle) ------------------------------------
 var phase: Phase = Phase.LOBBY
 var rounds_total := DEFAULT_ROUNDS
+## Aktuelle Runde, beginnend bei 1 (0 = keine Partie).
+var round_index := 0
+var minigame_id := ""
+## Teilnehmer der aktuellen Runde.
+var participants: Array[int] = []
+## Teams der aktuellen Runde (Array von Arrays mit IDs), leer = alle gegen alle.
+var teams: Array = []
+## Ergebnis der letzten Runde: [{ name, color, place, points }], place 0 = nicht gewertet.
+var round_results: Array = []
+## Gesamtwertung: [{ name, color, total, connected }], absteigend sortiert.
+var standings: Array = []
+
+# --- Lokal --------------------------------------------------------------------
+## Das geladene Minispiel (oder null).
+var minigame: Minigame = null
+## Wird von der UI gesetzt, solange das Pausenmenü offen ist.
+var local_menu_open := false
+var _loaded_round := 0
+var _minigame_started := false
+var _phase_end_msec := 0
+
+# --- Nur Server ---------------------------------------------------------------
+## Name (klein geschrieben) -> { "name", "total", "color" }
+var _scores: Dictionary = {}
+## Peer-ID -> Name-Schlüssel der Teilnehmer dieser Runde (auch nach Verbindungsabbruch).
+var _round_names: Dictionary = {}
+## Peers, die das aktuelle Minispiel geladen haben (Empfänger für Minispiel-RPCs).
+var _viewers: Array[int] = []
+var _phase_time_left := 0.0
+var _last_minigame_id := ""
 
 
 func _ready() -> void:
+	# Standard-Rundenzahl des Servers, z. B. --rounds 5
+	if CmdLine.has_flag("rounds"):
+		rounds_total = clampi(CmdLine.get_value("rounds").to_int(), MIN_ROUNDS, MAX_ROUNDS)
 	NetworkManager.player_registered.connect(_on_player_registered)
+	NetworkManager.player_left.connect(_on_player_left)
 	NetworkManager.disconnected.connect(_on_disconnected)
 
 
+func _process(delta: float) -> void:
+	if not NetworkManager.is_server() or phase == Phase.LOBBY:
+		return
+	_phase_time_left -= delta
+	if _phase_time_left > 0.0:
+		return
+	if phase == Phase.PLAYING:
+		# Absicherung: Minispiel hat sein eigenes Zeitlimit nicht eingehalten.
+		NetworkManager.log_info("Zeitlimit des Frameworks erreicht – Minispiel wird beendet")
+		if minigame:
+			minigame.force_finish()
+		if phase == Phase.PLAYING:
+			_on_minigame_finished([])
+	else:
+		_advance()
+
+
+# --- Abfragen -----------------------------------------------------------------
+
 func is_in_lobby() -> bool:
 	return phase == Phase.LOBBY
+
+
+## Restzeit der aktuellen Phase in Sekunden (für Countdown-Anzeigen).
+func get_phase_time_left() -> float:
+	return maxf(0.0, (_phase_end_msec - Time.get_ticks_msec()) / 1000.0)
+
+
+func get_current_info() -> MinigameInfo:
+	return MinigameRegistry.get_info(minigame_id) if minigame_id != "" else null
+
+
+## Nur Server: Clients, die das aktuelle Minispiel geladen haben (ohne den Server selbst).
+func get_viewers() -> Array[int]:
+	var result: Array[int] = []
+	for id in _viewers:
+		if id != NetworkManager.local_id() and NetworkManager.players.has(id):
+			result.append(id)
+	return result
 
 
 # --- Anfragen (nur der Spielleiter darf) ----------------------------------------
@@ -55,7 +148,7 @@ func _rpc_start_game() -> void:
 		_server_start_game(multiplayer.get_remote_sender_id())
 
 
-# --- Server-Logik --------------------------------------------------------------
+# --- Server: Ablauf ------------------------------------------------------------
 
 func _server_set_rounds(sender: int, count: int) -> void:
 	if sender != NetworkManager.get_leader_id() or not is_in_lobby():
@@ -69,52 +162,299 @@ func _server_start_game(sender: int) -> void:
 		return
 	if not NetworkManager.all_ready():
 		return
-	NetworkManager.log_info("Spiel gestartet mit %d Runden" % rounds_total)
-	phase = Phase.IN_GAME
+	NetworkManager.log_info("Partie gestartet mit %d Runden" % rounds_total)
+	_scores.clear()
+	for id in NetworkManager.get_sorted_ids():
+		_ensure_score_entry(id)
+	round_index = 0
+	_last_minigame_id = ""
+	_start_round()
+
+
+func _start_round() -> void:
+	var ids := NetworkManager.get_sorted_ids()
+	if ids.is_empty():
+		_server_return_to_lobby()
+		return
+	round_index += 1
+	var info := MinigameRegistry.pick(ids.size(), _last_minigame_id, CmdLine.has_flag("test-minigames"))
+	minigame_id = info.id
+	_last_minigame_id = info.id
+	participants = ids
+	teams = _make_teams(ids, info.team_count) if info.mode == MinigameInfo.Mode.TEAMS else []
+	round_results = []
+	_round_names.clear()
+	for id in ids:
+		_round_names[id] = _ensure_score_entry(id)
+	_viewers = ids.duplicate()
+	NetworkManager.log_info("Runde %d/%d: %s (%d Spieler)" % [round_index, rounds_total, info.title, ids.size()])
+	_set_phase(Phase.INTRO)
+
+
+## Nächste Phase nach Ablauf der Zeit.
+func _advance() -> void:
+	match phase:
+		Phase.INTRO:
+			_set_phase(Phase.COUNTDOWN)
+		Phase.COUNTDOWN:
+			_set_phase(Phase.PLAYING)
+		Phase.ROUND_RESULTS:
+			_set_phase(Phase.STANDINGS)
+		Phase.STANDINGS:
+			if round_index >= rounds_total:
+				_set_phase(Phase.FINAL_RESULTS)
+			else:
+				_start_round()
+		Phase.FINAL_RESULTS:
+			_server_return_to_lobby()
+
+
+func _set_phase(new_phase: Phase) -> void:
+	phase = new_phase
+	if phase == Phase.PLAYING:
+		var info := get_current_info()
+		_phase_time_left = info.max_duration if info else 180.0
+	elif CmdLine.has_flag("quick"):
+		_phase_time_left = 1.0 # Testmodus: alle Zwischenscreens nur 1 Sekunde
+	else:
+		_phase_time_left = PHASE_DURATIONS.get(phase, 0.0)
+	if phase == Phase.FINAL_RESULTS:
+		NetworkManager.log_info("Endstand: " + ", ".join(standings.map(
+			func(s: Dictionary) -> String: return "%s %d" % [s["name"], s["total"]])))
 	_broadcast_state()
-	# Schritt 1: Platzhalter. Nach 3 Sekunden geht es zurück in die Lobby.
-	await get_tree().create_timer(3.0).timeout
-	_server_return_to_lobby()
+
+
+func _on_minigame_finished(ranking: Array) -> void:
+	if phase != Phase.PLAYING:
+		return
+	round_results = _score_round(ranking)
+	NetworkManager.log_info("Rundenergebnis: " + ", ".join(round_results.map(
+		func(r: Dictionary) -> String: return "%s %s +%d" % ["%d." % r["place"] if r["place"] > 0 else "-", r["name"], r["points"]])))
+	_set_phase(Phase.ROUND_RESULTS)
 
 
 func _server_return_to_lobby() -> void:
-	if not NetworkManager.is_server():
-		return
 	NetworkManager.log_info("Zurück in die Lobby")
 	phase = Phase.LOBBY
+	round_index = 0
+	minigame_id = ""
+	participants = []
+	teams = []
+	round_results = []
+	_viewers.clear()
+	_round_names.clear()
 	_broadcast_state()
 	NetworkManager.server_reset_ready()
 
 
+## Verteilt Punkte nach Platzierung. Gleicher Platz = gleiche Punkte,
+## der nächste Platz folgt direkt (1., 2., 2., 3.).
+## Wer während der Runde die Verbindung verloren hat, wird nicht gewertet;
+## die anderen rücken auf.
+func _score_round(ranking: Array) -> Array:
+	var cleaned: Array = []
+	for group in ranking:
+		var still_here: Array = group.filter(func(id: int) -> bool:
+			return NetworkManager.players.has(id) and _round_names.has(id))
+		if not still_here.is_empty():
+			cleaned.append(still_here)
+
+	var results: Array = []
+	var seen := {}
+	for place_index in cleaned.size():
+		var points := PLACE_POINTS[place_index] if place_index < PLACE_POINTS.size() else 0
+		for id in cleaned[place_index]:
+			if seen.has(id):
+				continue
+			seen[id] = true
+			var entry: Dictionary = _scores[_round_names[id]]
+			entry["total"] += points
+			results.append({ "name": entry["name"], "color": entry["color"],
+					"place": place_index + 1, "points": points })
+	# Teilnehmer ohne Platzierung (z. B. Verbindung verloren) bekommen nichts.
+	for id in participants:
+		if not seen.has(id) and _round_names.has(id):
+			var entry: Dictionary = _scores[_round_names[id]]
+			results.append({ "name": entry["name"], "color": entry["color"], "place": 0, "points": 0 })
+	return results
+
+
+func _make_teams(ids: Array[int], count: int) -> Array:
+	var shuffled := ids.duplicate()
+	shuffled.shuffle()
+	var result: Array = []
+	for i in count:
+		result.append([])
+	for i in shuffled.size():
+		result[i % count].append(shuffled[i])
+	return result
+
+
+## Legt (falls nötig) den Punkte-Eintrag eines Spielers an und gibt den Schlüssel zurück.
+func _ensure_score_entry(id: int) -> String:
+	var player_name := NetworkManager.get_player_name(id)
+	var key := player_name.to_lower()
+	if not _scores.has(key):
+		_scores[key] = { "name": player_name, "total": 0, "color": 0 }
+	_scores[key]["color"] = NetworkManager.get_player(id).get("color", 0)
+	return key
+
+
+func _build_standings() -> Array:
+	var connected := {}
+	for id: int in NetworkManager.players:
+		connected[NetworkManager.get_player_name(id).to_lower()] = true
+	var list: Array = []
+	for key: String in _scores:
+		var entry: Dictionary = _scores[key]
+		list.append({ "name": entry["name"], "color": entry["color"],
+				"total": entry["total"], "connected": connected.has(key) })
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["total"] > b["total"])
+	return list
+
+
+# --- Server: Spieler kommen und gehen --------------------------------------------
+
+func _on_player_registered(id: int) -> void:
+	if phase != Phase.LOBBY:
+		var key := NetworkManager.get_player_name(id).to_lower()
+		if _scores.has(key):
+			NetworkManager.log_info("%s ist zurück und behält %d Punkte" % [_scores[key]["name"], _scores[key]["total"]])
+			NetworkManager.server_set_color(id, _scores[key]["color"]) # alte Farbe, falls frei
+		_ensure_score_entry(id)
+		# Wer im Intro dazukommt, lädt das Minispiel noch und schaut zu.
+		# Sonst wartet er auf die nächste Runde.
+		if phase == Phase.INTRO:
+			_viewers.append(id)
+	_broadcast_state()
+
+
+func _on_player_left(id: int, _info: Dictionary) -> void:
+	if phase == Phase.LOBBY:
+		return
+	_viewers.erase(id)
+	if NetworkManager.players.is_empty():
+		NetworkManager.log_info("Alle Spieler sind weg")
+		_server_return_to_lobby()
+		return
+	if minigame and phase in [Phase.INTRO, Phase.COUNTDOWN, Phase.PLAYING]:
+		minigame.on_player_left(id)
+	_broadcast_state()
+
+
+# --- Synchronisierung ------------------------------------------------------------
+
 func _broadcast_state() -> void:
-	_rpc_sync_state.rpc(_get_state())
-	state_changed.emit()
+	if not NetworkManager.is_server():
+		return
+	standings = _build_standings()
+	var state := _get_state()
+	NetworkManager.rpc_all(self, &"_rpc_sync_state", state)
+	_apply_state(state)
 
 
 func _get_state() -> Dictionary:
-	return { "phase": phase, "rounds_total": rounds_total }
+	return {
+		"phase": phase,
+		"rounds_total": rounds_total,
+		"round_index": round_index,
+		"minigame_id": minigame_id,
+		"participants": participants.duplicate(),
+		"teams": teams.duplicate(true),
+		"round_results": round_results.duplicate(true),
+		"standings": standings.duplicate(true),
+		"time_left": _phase_time_left,
+	}
 
-
-func _on_player_registered(id: int) -> void:
-	# Neuer Spieler bekommt den aktuellen Zustand.
-	if id != NetworkManager.local_id():
-		_rpc_sync_state.rpc_id(id, _get_state())
-
-
-# --- Server -> Clients ---------------------------------------------------------
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_sync_state(state: Dictionary) -> void:
+	_apply_state(state)
+
+
+## Übernimmt den Zustand und lädt/startet/entfernt das Minispiel passend zur Phase.
+func _apply_state(state: Dictionary) -> void:
 	var old_phase := phase
 	phase = state["phase"]
 	rounds_total = state["rounds_total"]
-	if phase != old_phase:
-		NetworkManager.log_info("Phase: " + Phase.keys()[phase])
+	round_index = state["round_index"]
+	minigame_id = state["minigame_id"]
+	participants.assign(state["participants"])
+	teams = state["teams"]
+	round_results = state["round_results"]
+	standings = state["standings"]
+	_phase_end_msec = Time.get_ticks_msec() + int(state["time_left"] * 1000.0)
+	if phase != old_phase and not NetworkManager.is_server():
+		NetworkManager.log_info("Phase: %s (Runde %d/%d)" % [Phase.keys()[phase], round_index, rounds_total])
+
+	match phase:
+		Phase.INTRO:
+			if _loaded_round != round_index:
+				_load_minigame()
+		Phase.PLAYING:
+			if minigame and not _minigame_started:
+				_minigame_started = true
+				minigame.start()
+		Phase.STANDINGS, Phase.FINAL_RESULTS:
+			_unload_minigame()
+		Phase.LOBBY:
+			_unload_minigame()
+			_loaded_round = 0
+	# Außerhalb des Spiels braucht man immer eine sichtbare Maus.
+	if phase != Phase.PLAYING and not NetworkManager.is_dedicated_server():
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	state_changed.emit()
 
 
+func _load_minigame() -> void:
+	_unload_minigame()
+	var info := get_current_info()
+	var world := get_tree().root.get_node_or_null("Main/World")
+	if info == null or world == null:
+		push_error("Minispiel '%s' kann nicht geladen werden" % minigame_id)
+		return
+	var scene: PackedScene = load(info.scene_path)
+	var node := scene.instantiate()
+	if not node is Minigame:
+		push_error("Wurzelknoten von %s erbt nicht von Minigame" % info.scene_path)
+		node.free()
+		return
+	minigame = node
+	minigame.name = "Minigame" # gleicher Pfad auf allen Instanzen -> RPCs funktionieren
+	minigame.info = info
+	minigame.players = participants.duplicate()
+	minigame.teams = teams.duplicate(true)
+	world.add_child(minigame)
+	if NetworkManager.is_server():
+		minigame.finished.connect(_on_minigame_finished)
+	_loaded_round = round_index
+	_minigame_started = false
+	minigame.setup(minigame.players, minigame.teams)
+
+
+func _unload_minigame() -> void:
+	if minigame == null:
+		return
+	# Sofort aus dem Baum nehmen, damit das nächste Minispiel denselben Namen bekommt.
+	minigame.get_parent().remove_child(minigame)
+	minigame.queue_free()
+	minigame = null
+	_minigame_started = false
+
+
 func _on_disconnected(_reason: String) -> void:
-	# Lokalen Zustand zurücksetzen.
+	# Lokalen Zustand komplett zurücksetzen.
+	_unload_minigame()
 	phase = Phase.LOBBY
 	rounds_total = DEFAULT_ROUNDS
+	round_index = 0
+	minigame_id = ""
+	participants = []
+	teams = []
+	round_results = []
+	standings = []
+	_scores.clear()
+	_viewers.clear()
+	_loaded_round = 0
+	local_menu_open = false
 	state_changed.emit()

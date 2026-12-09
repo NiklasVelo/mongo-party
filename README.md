@@ -3,16 +3,17 @@
 3D-Low-Poly-Multiplayer-Partyspiel für 1–8 Spieler, gebaut mit **Godot 4.7** und GDScript.
 Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbinden.
 
-> Stand: **Schritt 1 – Lobby und Netzwerk.** Runden-Framework (Schritt 2) und das
-> Minispiel „Plattform-Fallen“ (Schritt 3) folgen.
+> Stand: **Schritt 2 – Lobby, Netzwerk und Runden-Framework.** Als Platzhalter gibt es das
+> Test-Minispiel „Tasten-Duell“ (auch als Team-Variante). „Plattform-Fallen“ folgt in Schritt 3.
 
 ## Ordnerstruktur
 
 ```
-core/        Autoloads (NetworkManager, GameManager), Hauptszene, Hilfsskripte
+core/        Autoloads (NetworkManager, GameManager), Hauptszene, Minispiel-Basisklasse,
+             Registry und Hilfsskripte
 lobby/       Lobby-Screen
-ui/          Hauptmenü und weitere UI-Screens
-minigames/   ein Unterordner pro Minispiel (ab Schritt 3)
+ui/          Hauptmenü und Runden-Overlay (Intro, Countdown, Ergebnisse, Endstand)
+minigames/   ein Unterordner pro Minispiel
 ```
 
 ## Starten
@@ -68,13 +69,23 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--auto-ready`      | in der Lobby automatisch „Bereit“ drücken                      |
 | `--auto-start`      | als Spielleiter automatisch starten, sobald alle bereit sind   |
 | `--autoquit SEK`    | Instanz nach SEK Sekunden beenden (für automatische Tests)     |
+| `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen)   |
+| `--screenshots DIR` | jede Sekunde einen Screenshot nach DIR speichern               |
+
+Nur für den Server (bzw. Host):
+
+| Argument            | Wirkung                                                        |
+|---------------------|----------------------------------------------------------------|
+| `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
+| `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
+| `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen            |
 
 Beispiel: 1 Server, 1 Fenster für dich und 2 Bots ohne Fenster:
 
 ```bash
 godot --headless --path . -- --server &
-godot --headless --path . -- --join --name Bot1 --auto-ready &
-godot --headless --path . -- --join --name Bot2 --auto-ready &
+godot --headless --path . -- --join --name Bot1 --auto-ready --bot &
+godot --headless --path . -- --join --name Bot2 --auto-ready --bot &
 godot --path . -- --join --name Josh
 ```
 
@@ -92,3 +103,97 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
 - Jeder bekommt zufällig eine freie Farbe und kann eine andere freie Farbe wählen.
 - Doppelte Namen bekommen automatisch eine Nummer angehängt („Anna 2“).
 - Maximal 8 Spieler. Wer danach kommt, wird mit einer Meldung abgewiesen.
+- Wer während einer Partie beitritt, schaut zu und spielt ab der nächsten Runde mit.
+- Verlässt jemand die Partie, bleiben seine Punkte im Endstand (als „getrennt“).
+  Verbindet er sich mit **demselben Namen** neu, spielt er mit seinen alten Punkten weiter.
+
+## Runden-Framework
+
+Eine Partie besteht aus N Runden. Jede Runde ist ein Minispiel, das der Server zufällig aus
+der Registry wählt. Er nimmt nur Minispiele, die zur Spielerzahl passen, und wiederholt das
+letzte nicht direkt, falls es Alternativen gibt. Ablauf pro Runde:
+
+```
+Intro (6 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (6 s) -> Zwischenstand (5 s)
+```
+
+Nach der letzten Runde kommt der Endstand (12 s), dann geht es zurück in die Lobby.
+Die Zeiten stehen in `PHASE_DURATIONS` in `core/game_manager.gd`.
+
+**Punkte** vergibt das Framework zentral (`PLACE_POINTS` in `core/game_manager.gd`):
+1. Platz 10, 2. Platz 7, 3. Platz 5, dann 3, 2, 1, danach 0.
+Bei Gleichstand bekommen alle Beteiligten denselben Platz, der nächste Platz folgt direkt
+(1., 2., 2., 3.). Im Team-Modus bekommt jedes Teammitglied die Punkte seines Teams.
+Wer während einer Runde die Verbindung verliert, wird in dieser Runde nicht gewertet.
+
+**Netzwerk:** Der Server ist die einzige Instanz, die den Spielzustand ändert. Er schickt bei
+jeder Änderung den kompletten Zustand an alle. Jede Instanz lädt das aktuelle Minispiel
+unter `Main/World/Minigame`, also unter demselben Pfad auf allen Rechnern. Dadurch
+funktionieren RPCs innerhalb der Minispiel-Szene. Auch der dedizierte Server lädt das
+Minispiel, ohne Bild, und simuliert es.
+
+## Ein neues Minispiel hinzufügen
+
+Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`.
+
+1. **Ordner anlegen:** `minigames/mein_spiel/`
+2. **Skript** `mein_spiel.gd` anlegen, das von `Minigame` erbt:
+
+   ```gdscript
+   extends Minigame
+
+   func setup(players: Array[int], teams: Array) -> void:
+       # Level und Spielfiguren aufbauen (läuft während des Intros auf allen Rechnern).
+       pass
+
+   func start() -> void:
+       # Countdown ist vorbei, das Spiel läuft.
+       pass
+
+   func on_player_left(id: int) -> void:
+       # Nur Server: Spieler hat die Verbindung verloren -> z. B. ausscheiden lassen.
+       pass
+
+   # Irgendwann auf dem Server: Rangliste übergeben, das Framework vergibt die Punkte.
+   #   finish([[sieger_id], [zweiter_id], [dritter_a, dritter_b]])
+   # oder aus Punktzahlen (funktioniert auch im Team-Modus automatisch):
+   #   finish(make_ranking({ id_a: 12, id_b: 7 }))
+   ```
+
+3. **Szene** `mein_spiel.tscn` anlegen. Der Wurzelknoten ist ein `Node3D` mit dem Skript.
+   Die Szene bringt alles selbst mit: Kamera, Licht, `WorldEnvironment` und ein HUD als
+   `CanvasLayer`. Dadurch kann jedes Minispiel seine eigene Kamera haben
+   (Third-Person, First-Person, fest, …).
+4. **Info-Ressource** `info.tres` anlegen (im Editor: Rechtsklick → Neu → Ressource →
+   `MinigameInfo`) und ausfüllen: `id`, `title`, `description`, `controls`, `scene_path`,
+   `mode` (alle gegen alle / Teams), `team_count`, `min_players`, `max_players` und
+   `max_duration`. `max_duration` ist eine Absicherung: Danach beendet das Framework das
+   Minispiel zwangsweise.
+5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in
+   `core/minigame_registry.gd` eintragen. Fertig.
+
+**Netzwerk-Hilfen in `Minigame`:**
+
+| Funktion                        | Zweck                                                      |
+|---------------------------------|------------------------------------------------------------|
+| `is_server()`                   | Läuft dieser Code auf dem Server?                          |
+| `is_participant(id)`            | Spielt der Spieler (Standard: man selbst) diese Runde mit? |
+| `rpc_server(&"methode", ...)`   | Client → Server (z. B. Eingaben); klappt auch als Host     |
+| `get_sender_id()`               | Absender in einer per `rpc_server` aufgerufenen Methode    |
+| `rpc_clients(&"methode", ...)`  | Server → alle Clients, die die Runde sehen                 |
+| `make_ranking(werte)`           | Rangliste aus Punktzahlen, inkl. Team-Modus                |
+| `get_team_of(id)`               | Team-Index eines Spielers (-1 = kein Team)                 |
+| `can_capture_mouse()`           | Darf die Maus gefangen werden (Spiel läuft, kein Menü)?    |
+
+Methoden, die per RPC aufgerufen werden, brauchen eine Annotation, z. B.
+`@rpc("any_peer", "call_remote", "reliable")` für Client → Server und
+`@rpc("authority", "call_remote", "reliable")` für Server → Clients.
+Für häufige Positionsupdates nimmst du `"unreliable"`.
+
+**Wichtig:** Der Server ändert seinen eigenen Zustand direkt und benachrichtigt mit
+`rpc_clients` nur die anderen. Im Host-Modus ist der Server gleichzeitig ein Spieler und
+sieht die Änderung damit sofort.
+
+**Zuschauer:** Spieler, die nicht in `players` stehen, schauen zu. Das sind Spieler, die
+während des Intros beigetreten sind. Wer später kommt, sieht bis zur nächsten Runde
+einen Wartebildschirm.

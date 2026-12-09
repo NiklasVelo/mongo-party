@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "tasten_duell"
+title = "Tasten-Duell"
+description = "Drück die Leertaste so oft du kannst! Wer nach 10 Sekunden die höchste Säule hat, gewinnt."
+controls = "Leertaste"
+scene_path = "res://minigames/tasten_duell/tasten_duell.tscn"
+mode = 0
+min_players = 1
+max_players = 8
+max_duration = 30.0
