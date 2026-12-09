@@ -268,8 +268,11 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (bei Zeitablauf 1 für jeden Überlebenden). Team (nur Rot gegen Blau): Platzpunkte wie
   bei den Scharfschützen. Startplätze: jeder bzw. jedes Team auf einer anderen Seite.
 - Drei Wahrzeichen als Deckung (`minigames/flieger/landmarks.gd`): Burg auf Felssockel,
-  Eisenbahnviadukt mit Zug über den Fluss (unter den Bögen kann man durchfliegen) und eine
-  Gruppe Felsnadeln. Kugeln bleiben daran hängen, Anfliegen = Absturz.
+  Eisenbahnviadukt mit Zug über den Fluss (Lücken zwischen den Pfeilern ca. 42 m breit und
+  60 m hoch, man kann durchfliegen) und eine Gruppe Felsnadeln. Kugeln bleiben daran hängen,
+  Anfliegen = Absturz.
+- Wasser: `minigames/flieger/water.gdshader` – Sinuswellen heben die unterteilte Fläche,
+  facettierte Normalen, hellere Wellenkämme und Himmelsglanz bei flachem Blickwinkel.
 - Namen anderer Spieler erscheinen nur, wenn das Flugzeug weit weg ist (> 180 m).
 - Geschosse sind echte Projektile (320 m/s plus Flugzeugtempo, leichter Fall): auf Distanz
   muss man vorhalten. Abgeschossene Flugzeuge trudeln unsteuerbar bis zum Boden, der Pilot

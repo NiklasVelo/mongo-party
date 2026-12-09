@@ -141,13 +141,15 @@ func _build_water(parent: Node3D) -> void:
 	var water := MeshInstance3D.new()
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(HALF_SIZE * 2.0, HALF_SIZE * 2.0)
+	# Unterteilt, damit der Shader Wellen in die Fläche heben kann
+	mesh.subdivide_width = 150
+	mesh.subdivide_depth = 150
 	water.mesh = mesh
 	water.position.y = WATER_Y
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.25, 0.5, 0.75)
-	mat.metallic = 0.2
-	mat.roughness = 0.15
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://minigames/flieger/water.gdshader")
 	water.material_override = mat
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(water)
 
 

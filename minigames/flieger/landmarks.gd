@@ -35,7 +35,7 @@ func build(parent: Node3D) -> void:
 	_body.collision_mask = 0
 	parent.add_child(_body)
 	_build_castle(Vector2(-300, -180))
-	_build_viaduct(150.0, -60.0, 230.0)
+	_build_viaduct(150.0, -100.0, 250.0)
 	_build_rocks(Vector2(320, -60))
 
 
@@ -94,19 +94,26 @@ func _build_castle(at: Vector2) -> void:
 # --- Eisenbahnviadukt über den Fluss -----------------------------------------------------
 
 func _build_viaduct(z: float, x_from: float, x_to: float) -> void:
-	const DECK_Y := 52.0
-	const SPAN := 30.0
+	# Hoch und weit genug, dass man zwischen den Pfeilern durchfliegen kann
+	# (Lücke ca. 42 m breit, ca. 60 m hoch über dem Wasser)
+	const DECK_Y := 72.0
+	const SPAN := 50.0
+	const PILLAR := 8.0
 	var length := x_to - x_from
 	var count := int(length / SPAN)
 	for i in count + 1:
 		var x := x_from + i * SPAN
 		var foot: float = minf(_terrain.height(x, z), 0.0) - 8.0
 		var h := DECK_Y - foot
-		_box(Vector3(x, foot + h / 2.0, z), Vector3(7, h, 11), STONE)
-		# Bogen-Andeutung zwischen den Pfeilern
+		_box(Vector3(x, foot + h / 2.0, z), Vector3(PILLAR, h, 12), STONE)
+		# Gestufter Bogen zwischen den Pfeilern
 		if i < count:
-			_box(Vector3(x + SPAN / 2.0, DECK_Y - 4.0, z), Vector3(SPAN - 7.0, 4.0, 10), STONE_DARK)
-			_box(Vector3(x + SPAN / 2.0, DECK_Y - 7.5, z), Vector3(SPAN - 15.0, 3.0, 10), STONE_DARK)
+			var gap := SPAN - PILLAR
+			var y := DECK_Y
+			for step: Array in [[0.0, 4.0], [8.0, 3.5], [18.0, 3.0], [28.0, 2.5]]:
+				y -= float(step[1])
+				_box(Vector3(x + SPAN / 2.0, y + float(step[1]) / 2.0, z),
+						Vector3(gap - float(step[0]), float(step[1]), 11), STONE_DARK)
 	# Fahrbahn und Brüstung
 	var mid := (x_from + x_to) / 2.0
 	_box(Vector3(mid, DECK_Y + 1.5, z), Vector3(length + 10.0, 3.0, 12), STONE)
