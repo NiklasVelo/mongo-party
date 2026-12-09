@@ -61,6 +61,9 @@ var _air_time := 0.0
 var _jump_buffer := 1.0
 ## Nach einem Stoß (knockback) kurz weniger Kontrolle.
 var _knock_time := 0.0
+var _dust: CPUParticles3D
+var _land_dust: CPUParticles3D
+var _was_airborne := false
 
 ## Kurz nach dem Verlassen einer Kante darf man noch springen ...
 const COYOTE_TIME := 0.1
@@ -100,6 +103,7 @@ func _physics_process(delta: float) -> void:
 	character.rotation.y = facing
 	character.anim = forced_anim if forced_anim != "" else anim
 	character.visible = global_position.y > HIDE_BELOW_Y and not hide_model
+	_update_dust(delta)
 
 
 func _local_physics(delta: float) -> void:
@@ -153,9 +157,69 @@ func _local_physics(delta: float) -> void:
 		anim = "jump" if velocity.y > 0.0 else "fall"
 
 
+## Staub: Wölkchen beim Rennen und beim Landen (für alle Figuren, auch fremde).
+func _update_dust(delta: float) -> void:
+	if _dust == null:
+		if NetworkManager.is_dedicated_server():
+			return
+		_dust = _make_dust(10, 0.5, false)
+		_land_dust = _make_dust(14, 0.6, true)
+	var shown := character.visible
+	var current := forced_anim if forced_anim != "" else anim
+	var grounded := current in ["idle", "run", "crouch", "crouch_walk", "cheer"]
+	_dust.emitting = shown and current == "run"
+	if shown and grounded and _was_airborne:
+		_land_dust.restart()
+	_was_airborne = current in ["jump", "fall"]
+
+
+func _make_dust(amount: int, lifetime: float, burst: bool) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.local_coords = false
+	p.amount = amount
+	p.lifetime = lifetime
+	p.one_shot = burst
+	p.explosiveness = 0.9 if burst else 0.0
+	p.emitting = false
+	p.position.y = 0.05
+	p.direction = Vector3.UP
+	p.spread = 80.0 if burst else 40.0
+	p.flatness = 0.6 if burst else 0.0
+	p.initial_velocity_min = 1.2 if burst else 0.3
+	p.initial_velocity_max = 2.4 if burst else 0.8
+	p.gravity = Vector3(0, 0.6, 0)
+	p.damping_min = 3.0
+	p.damping_max = 4.0
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.3
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.6))
+	curve.add_point(Vector2(1, 1.4))
+	p.scale_amount_curve = curve
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0.5), Color(1, 1, 1, 0)])
+	p.color_ramp = ramp
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.09
+	mesh.height = 0.18
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(0.85, 0.82, 0.76)
+	mesh.material = mat
+	p.mesh = mesh
+	add_child(p)
+	return p
+
+
 ## Stoß von außen (z. B. ein Drehbalken). Kurz danach wenig Kontrolle.
 func knockback(impulse: Vector3) -> void:
 	velocity = impulse
+	if is_local and ThirdPersonCamera.current and ThirdPersonCamera.current.target == self:
+		ThirdPersonCamera.current.kick(clampf(impulse.length() / 20.0, 0.2, 0.7), 6.0)
 	_knock_time = 0.35
 	_air_time = 1.0
 

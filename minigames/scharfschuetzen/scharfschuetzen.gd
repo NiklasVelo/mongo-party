@@ -462,6 +462,32 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3, _victim: int) -> void
 		# Eigener Schuss: Leuchtspur an der Gewehrmündung starten
 		from = _camera.global_transform * Vector3(0.2, -0.17, -0.95)
 	_spawn_tracer(from, end)
+	_spawn_muzzle_flash(from)
+
+
+## Kurzer Mündungsblitz: helle Kugel und ein Licht, das sofort wieder ausgeht.
+func _spawn_muzzle_flash(pos: Vector3) -> void:
+	var flash := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.08
+	sphere.height = 0.16
+	flash.mesh = sphere
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(4.0, 3.0, 1.4)
+	flash.material_override = mat
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.8, 0.45)
+	light.light_energy = 3.0
+	light.omni_range = 4.0
+	flash.add_child(light)
+	_effects.add_child(flash)
+	flash.global_position = pos
+	var tween := flash.create_tween()
+	tween.tween_property(light, "light_energy", 0.0, 0.08)
+	tween.parallel().tween_property(flash, "scale", Vector3.ONE * 0.2, 0.08)
+	tween.tween_callback(flash.queue_free)
 
 
 func _on_killed(victim: int, killer: int) -> void:
@@ -823,7 +849,8 @@ func _spawn_tracer(from: Vector3, to: Vector3) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1, 0.9, 0.5, 0.9)
+	# Heller als 1: das Glow der Umgebung lässt die Spur leuchten
+	mat.albedo_color = Color(2.6, 2.2, 1.1, 0.9)
 	tracer.material_override = mat
 	_effects.add_child(tracer)
 	tracer.global_position = (from + to) / 2.0

@@ -270,6 +270,10 @@ Minispiel, ohne Bild, und simuliert es.
 - `sky.gdshader`: Himmel mit ziehenden Comic-Wolken und Sonnenscheibe. VisualStyle ersetzt
   jeden ProceduralSky automatisch und übernimmt dessen Farben; bei dunklen Himmeln (Lava)
   werden die Wolken rauchig.
+- Juice: Staubwölkchen beim Rennen und Landen (`PlayerAvatar._update_dust`), Kamerawackeln
+  und Sichtfeld-Stoß bei Rückstoß (`ThirdPersonCamera.kick`, `ThirdPersonCamera.current`).
+- Leuchten: Leuchtspuren (Scharfschützen, Flieger) und Mündungsblitz mit kurzem Licht sind
+  heller als 1 und glühen dadurch im Glow; erreichte Checkpoint-Fahnen leuchten grün.
 
 ## Die Spielfigur
 

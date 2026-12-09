@@ -1137,7 +1137,7 @@ func _tracer_material() -> StandardMaterial3D:
 	if _tracer_mat == null:
 		_tracer_mat = StandardMaterial3D.new()
 		_tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_tracer_mat.albedo_color = Color(1, 0.85, 0.4)
+		_tracer_mat.albedo_color = Color(3.0, 2.4, 1.0) # > 1: leuchtet im Glow
 	return _tracer_mat
 
 
