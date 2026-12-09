@@ -580,7 +580,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Einstellungen
 
-- Knopf „Einstellungen“ im Hauptmenü und im Pausenmenü (ESC).
+- Knopf „Einstellungen“ im Hauptmenü, in der Lobby (auch ESC) und im Spiel im Pausenmenü (ESC).
 - Grafik: Vollbild (auch F11), VSync, Qualität Hoch / Mittel (ohne SSAO) / Niedrig (ohne
   SSAO und Leuchten, 3D-Auflösung 75 %). Audio: Gesamtlautstärke (Bus „Master“; das Spiel
   hat bisher keine Sounds). Gespeichert in den Abschnitten `graphics` und `audio`,

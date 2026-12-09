@@ -4,6 +4,7 @@ extends Control
 
 const CmdLine := preload("res://core/cmdline.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
+const SettingsPanel := preload("res://ui/settings_panel.gd")
 
 @onready var _info_label: Label = %InfoLabel
 @onready var _player_list: VBoxContainer = %PlayerList
@@ -24,6 +25,11 @@ func _ready() -> void:
 	NetworkManager.players_changed.connect(_refresh)
 	GameManager.state_changed.connect(_refresh)
 	_leave_button.pressed.connect(NetworkManager.leave)
+	# Einstellungen (auch mit ESC)
+	var settings_button := Button.new()
+	settings_button.text = "Einstellungen"
+	settings_button.pressed.connect(_open_settings)
+	_leave_button.add_sibling(settings_button)
 	_ready_button.toggled.connect(NetworkManager.request_set_ready)
 	_start_button.pressed.connect(GameManager.request_start_game)
 	_rounds_spin.min_value = GameManager.MIN_ROUNDS
@@ -136,6 +142,17 @@ func _make_player_row(id: int, info: Dictionary, is_leader: bool, is_me: bool) -
 
 	row.name = "Player_%d" % id
 	return row
+
+
+func _open_settings() -> void:
+	if not find_children("*", "", false, false).any(func(n: Node) -> bool: return n.get_script() == SettingsPanel):
+		add_child(SettingsPanel.new())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_open_settings()
 
 
 func _style_color_button(button: Button, color: Color, selected: bool) -> void:
