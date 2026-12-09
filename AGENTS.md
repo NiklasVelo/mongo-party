@@ -96,7 +96,7 @@ Offen, in dieser Reihenfolge:
 - [x] Malerei-Arena: zufällig auf der Map erscheinendes Item, gibt eine Extra-Farbbombe
 - [x] Kartrennen
 - [x] Bodenlava (Lava steigt, Plattformen hochklettern; Lava-Shader wiederverwenden)
-- [ ] Hot Potato: `min_players = 5`, nur solo
+- [x] Hot Potato: `min_players = 5`, nur solo
 - [ ] Kritzel-Raten, Vorgaben:
   - Solo: wer zuerst errät, gewinnt. Team: das Team, das zuerst errät. **Nur 2er-Teams.**
   - Zeichner kann Stiftgröße und Farbe ändern, radieren und alles löschen.

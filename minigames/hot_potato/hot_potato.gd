@@ -1,0 +1,672 @@
+extends Minigame
+## Heiße Kartoffel: Einer trägt eine glühende Kartoffel über dem Kopf. Berührt er jemanden,
+## wandert sie weiter. Wer sie hält, wenn sie platzt, ist raus. Dann bekommt ein zufälliger
+## Spieler eine neue, bis nur noch einer übrig ist. Nur solo, ab 5 Spielern.
+## Wie lange die Lunte brennt, weiß nur der Server; die Kartoffel glüht und blinkt
+## zum Ende hin immer schneller.
+
+const FUSE_MIN := 9.0
+const FUSE_MAX := 16.0
+const PAUSE := 3.0
+const PASS_DISTANCE := 1.35
+## Direkt zurückgeben ist kurz gesperrt
+const NO_RETURN := 2.0
+const HOLDER_SPEED := 1.12
+const ARENA_RADIUS := 13.0
+
+var _alive: Array[int] = []
+var _out_order: Array[int] = []
+var _holder := -1
+var _last_giver := -1
+var _pass_time := 0.0
+var _fuse := 0.0
+var _fuse_total := 1.0
+var _pause := 0.0
+var _running := false
+var _game_over := false
+var _elapsed := 0.0
+## Alle: Glühen 0..1 (vom Server), Kartoffel-Modell
+var _heat := 0.0
+var _potato: Node3D
+var _potato_mat: StandardMaterial3D
+var _camera: ThirdPersonCamera
+var _spectate_index := 0
+var _status_label: Label
+var _center_label: Label
+var _warn_label: Label
+var _hint_label: Label
+var _feed: VBoxContainer
+var _message_time := 0.0
+var _sync_timer := 0.0
+
+@onready var _world: Node3D = $World
+@onready var _avatars: AvatarSync = $Avatars
+@onready var _hud: Control = %Hud
+
+
+# --- Lebenszyklus ------------------------------------------------------------------
+
+func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_build_arena()
+	_alive = p_players.duplicate()
+	var positions: Array[Vector3] = []
+	var facings: Array[float] = []
+	for i in p_players.size():
+		var angle := TAU * i / p_players.size()
+		var pos := Vector3(cos(angle) * 8.0, 0.05, sin(angle) * 8.0)
+		positions.append(pos)
+		facings.append(atan2(pos.x, pos.z))
+	_avatars.spawn(p_players, positions, facings)
+	var own := _avatars.local_avatar
+	if own and own.bot:
+		own.bot_brain = _bot_brain
+	_potato = _build_potato()
+	_potato.visible = false
+	add_child(_potato)
+	if not NetworkManager.is_dedicated_server():
+		_camera = ThirdPersonCamera.new()
+		_camera.collide_with_level = false
+		_camera.distance = 9.0
+		_camera.pitch = -0.6
+		add_child(_camera)
+		_camera.target = own if own else _avatars.get_avatar(p_players[0])
+		if own:
+			_camera.yaw = own.facing
+		_camera.snap_to_target()
+		_build_hud()
+
+
+func start() -> void:
+	_running = true
+	if _avatars.local_avatar:
+		_avatars.local_avatar.controls_enabled = true
+		if can_capture_mouse():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if is_server():
+		_pause = 1.0
+
+
+func on_player_left(id: int) -> void:
+	if _alive.has(id):
+		_alive.erase(id)
+		_out_order.append(id)
+	rpc_clients(&"_rpc_player_left", id)
+	_on_player_left(id)
+	if id == _holder:
+		_holder = -1
+		_pause = PAUSE
+		_set_holder(-1, -1)
+	_check_end()
+
+
+func force_finish() -> void:
+	_end_game()
+
+
+func _process(delta: float) -> void:
+	if _running:
+		_elapsed += delta
+	if is_server() and _running and not _game_over:
+		_server_tick(delta)
+	_update_potato(delta)
+	if _camera:
+		_update_camera()
+		_update_hud(delta)
+
+
+# --- Server-Logik ------------------------------------------------------------------
+
+func _server_tick(delta: float) -> void:
+	if _holder < 0:
+		_pause -= delta
+		if _pause <= 0.0 and _alive.size() > 1:
+			# Neue Kartoffel für einen zufälligen Spieler; kürzere Lunte, je weniger übrig sind
+			_fuse_total = randf_range(FUSE_MIN, FUSE_MAX) * lerpf(0.75, 1.0, clampf(_alive.size() / 8.0, 0.0, 1.0))
+			_fuse = _fuse_total
+			_last_giver = -1
+			_set_holder(_alive.pick_random(), -1)
+		return
+	_fuse -= delta
+	_pass_time += delta
+	# Weitergeben bei Berührung
+	var holder := _avatars.get_avatar(_holder)
+	if holder and _pass_time > 0.25:
+		var best := -1
+		var best_d := PASS_DISTANCE
+		for id in _alive:
+			if id == _holder or (id == _last_giver and _pass_time < NO_RETURN):
+				continue
+			var other := _avatars.get_avatar(id)
+			if other == null:
+				continue
+			var d := holder.global_position.distance_to(other.global_position)
+			if d < best_d:
+				best_d = d
+				best = id
+		if best >= 0:
+			_set_holder(best, _holder)
+	_sync_timer -= delta
+	if _sync_timer <= 0.0:
+		_sync_timer = 0.2
+		_heat = 1.0 - _fuse / _fuse_total
+		rpc_clients(&"_rpc_heat", _heat)
+	if _fuse <= 0.0:
+		var victim := _holder
+		_alive.erase(victim)
+		_out_order.append(victim)
+		NetworkManager.log_info("Heiße Kartoffel: %s ist raus (%.1f s)" % [get_player_name(victim), _elapsed])
+		_holder = -1
+		_pause = PAUSE
+		_on_exploded(victim)
+		rpc_clients(&"_rpc_exploded", victim)
+		_check_end()
+
+
+func _set_holder(id: int, giver: int) -> void:
+	_holder = id
+	_last_giver = giver
+	_pass_time = 0.0
+	_on_holder(id, giver)
+	rpc_clients(&"_rpc_holder", id, giver)
+
+
+func _check_end() -> void:
+	if _game_over or not is_server():
+		return
+	if _alive.size() <= 1:
+		_end_game()
+
+
+func _end_game() -> void:
+	if _game_over or not is_server():
+		return
+	# Wer später rausflog, ist besser; der Letzte gewinnt
+	var score := {}
+	for i in _out_order.size():
+		score[_out_order[i]] = i
+	for id in _alive:
+		score[id] = 1000
+	for id in players:
+		if not score.has(id):
+			score[id] = -1
+	_on_game_over(_alive.duplicate())
+	rpc_clients(&"_rpc_game_over", _alive)
+	finish(make_ranking(score))
+
+
+# --- Ereignisse ------------------------------------------------------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_holder(id: int, giver: int) -> void:
+	_on_holder(id, giver)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_heat(heat: float) -> void:
+	_heat = heat
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_exploded(id: int) -> void:
+	_on_exploded(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_on_player_left(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_game_over(winners: Array) -> void:
+	var typed: Array[int] = []
+	typed.assign(winners)
+	_on_game_over(typed)
+
+
+func _on_holder(id: int, giver: int) -> void:
+	_holder = id
+	if giver < 0:
+		_heat = 0.0
+	for avatar: PlayerAvatar in _avatars.avatars.values():
+		avatar.speed_factor = HOLDER_SPEED if avatar.player_id == id else 1.0
+	if id < 0:
+		_potato.visible = false
+		return
+	_potato.visible = true
+	_potato.scale = Vector3.ONE * 0.4
+	_potato.create_tween().tween_property(_potato, "scale", Vector3.ONE, 0.25) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if giver >= 0:
+		_add_feed("%s → %s" % [get_player_name(giver), get_player_name(id)])
+	else:
+		_add_feed("%s hat die Kartoffel!" % get_player_name(id))
+	if id == local_id():
+		_show_message("Du hast die Kartoffel!", 1.2)
+		if _camera:
+			_camera.kick(0.35, 4.0)
+
+
+func _on_exploded(id: int) -> void:
+	_holder = -1
+	_potato.visible = false
+	_alive.erase(id)
+	var avatar := _avatars.get_avatar(id)
+	_add_feed("BUMM! %s ist raus" % get_player_name(id))
+	if avatar:
+		if _camera:
+			_explosion(avatar.global_position + Vector3(0, 1.2, 0))
+			if _camera.target and _camera.target.global_position.distance_to(avatar.global_position) < 8.0:
+				_camera.kick(0.8, 8.0)
+		avatar.hide_model = true
+		avatar.speed_factor = 1.0
+		if avatar.is_local:
+			avatar.controls_enabled = false
+			_show_message("BUMM! Du bist raus.", 3.0)
+
+
+func _on_player_left(id: int) -> void:
+	_alive.erase(id)
+	_avatars.remove(id)
+
+
+func _on_game_over(winners: Array[int]) -> void:
+	_running = false
+	_game_over = true
+	_potato.visible = false
+	for avatar: PlayerAvatar in _avatars.avatars.values():
+		avatar.controls_enabled = false
+	for id in winners:
+		var avatar := _avatars.get_avatar(id)
+		if avatar:
+			avatar.forced_anim = "cheer"
+	if _center_label:
+		_message_time = 99.0
+		_center_label.text = ("%s gewinnt!" % get_player_name(winners[0])) if not winners.is_empty() else "Niemand übrig!"
+
+
+# --- Kartoffel ------------------------------------------------------------------------
+
+func _build_potato() -> Node3D:
+	var root := Node3D.new()
+	var body := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.32
+	sphere.height = 0.5
+	sphere.radial_segments = 12
+	sphere.rings = 6
+	body.mesh = sphere
+	body.scale = Vector3(1.2, 1.0, 0.95)
+	_potato_mat = StandardMaterial3D.new()
+	_potato_mat.albedo_color = Color(0.72, 0.5, 0.28)
+	_potato_mat.roughness = 0.85
+	_potato_mat.emission_enabled = true
+	_potato_mat.emission = Color(1.0, 0.3, 0.05)
+	body.material_override = _potato_mat
+	root.add_child(body)
+	# Ein paar dunkle "Augen" der Kartoffel
+	for p in [Vector3(0.2, 0.1, 0.22), Vector3(-0.18, 0.05, 0.24), Vector3(0.05, -0.12, 0.27)]:
+		var eye := MeshInstance3D.new()
+		var em := SphereMesh.new()
+		em.radius = 0.04
+		em.height = 0.08
+		eye.mesh = em
+		eye.position = p
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.35, 0.22, 0.12)
+		eye.material_override = m
+		root.add_child(eye)
+	# Dampf
+	var steam := CPUParticles3D.new()
+	steam.amount = 14
+	steam.lifetime = 0.9
+	steam.direction = Vector3.UP
+	steam.spread = 25.0
+	steam.initial_velocity_min = 0.8
+	steam.initial_velocity_max = 1.6
+	steam.gravity = Vector3(0, 0.5, 0)
+	steam.position.y = 0.25
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.5))
+	curve.add_point(Vector2(1, 1.6))
+	steam.scale_amount_curve = curve
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+	steam.color_ramp = ramp
+	var puff := SphereMesh.new()
+	puff.radius = 0.1
+	puff.height = 0.2
+	puff.radial_segments = 6
+	puff.rings = 3
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.vertex_color_use_as_albedo = true
+	puff.material = pm
+	steam.mesh = puff
+	root.add_child(steam)
+	var light := OmniLight3D.new()
+	light.name = "Light"
+	light.light_color = Color(1, 0.45, 0.15)
+	light.omni_range = 4.0
+	root.add_child(light)
+	return root
+
+
+func _update_potato(delta: float) -> void:
+	if _potato == null or not _potato.visible:
+		return
+	if is_server() and _fuse_total > 0.0:
+		_heat = clampf(1.0 - _fuse / _fuse_total, 0.0, 1.0)
+	var holder := _avatars.get_avatar(_holder)
+	if holder:
+		var target := holder.global_position + Vector3(0, 2.35, 0)
+		_potato.global_position = _potato.global_position.lerp(target, 1.0 - exp(-25.0 * delta))
+	# Blinken: Takt wird mit der Hitze schneller
+	var t := Time.get_ticks_msec() / 1000.0
+	var freq := lerpf(1.0, 9.0, _heat * _heat)
+	var blink := 0.5 + 0.5 * sin(t * TAU * freq)
+	_potato_mat.emission_energy_multiplier = lerpf(0.2, 3.0, _heat) * lerpf(0.5, 1.0, blink)
+	_potato_mat.albedo_color = Color(0.72, 0.5, 0.28).lerp(Color(1, 0.35, 0.1), _heat)
+	(_potato.get_node("Light") as OmniLight3D).light_energy = _heat * 2.5 * blink
+	_potato.rotation.y += delta * 2.0
+	var wobble := 1.0 + _heat * 0.12 * sin(t * 30.0)
+	_potato.scale = _potato.scale.lerp(Vector3.ONE * wobble, 0.3)
+
+
+func _explosion(pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 50
+	p.lifetime = 1.0
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = 4.0
+	p.initial_velocity_max = 9.0
+	p.gravity = Vector3(0, -10, 0)
+	p.damping_min = 2.0
+	p.damping_max = 4.0
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.15
+	mesh.height = 0.3
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(1, 0.9, 0.5), Color(1, 0.4, 0.1), Color(0.25, 0.22, 0.2)])
+	p.color_ramp = ramp
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(2.0, 2.0, 2.0)
+	mesh.material = mat
+	p.mesh = mesh
+	_world.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	var light := OmniLight3D.new()
+	light.light_color = Color(1, 0.6, 0.2)
+	light.light_energy = 8.0
+	light.omni_range = 10.0
+	_world.add_child(light)
+	light.global_position = pos
+	var tween := create_tween()
+	tween.tween_property(light, "light_energy", 0.0, 0.4)
+	tween.tween_interval(1.2)
+	tween.tween_callback(func() -> void:
+		p.queue_free()
+		light.queue_free())
+
+
+# --- Grillplatz -------------------------------------------------------------------------
+
+func _build_arena() -> void:
+	var G := SurfaceMaterial.Kind
+	_static_box(Vector3(0, -0.5, 0), Vector3(60, 1, 60), SurfaceMaterial.make(Color(0.45, 0.66, 0.3), G.GRASS))
+	# Runder Sandplatz
+	var sand := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = ARENA_RADIUS
+	disc.bottom_radius = ARENA_RADIUS
+	disc.height = 0.04
+	disc.radial_segments = 48
+	sand.mesh = disc
+	sand.position.y = 0.0
+	sand.material_override = SurfaceMaterial.make(Color(0.78, 0.68, 0.48), G.DIRT)
+	_world.add_child(sand)
+	# Zaun aus Pfählen ringsum (Kollision als Ring aus Boxen)
+	var wood := SurfaceMaterial.make(Color(0.6, 0.42, 0.26), G.WOOD)
+	var segments := 36
+	for i in segments:
+		var a := TAU * i / segments
+		var p := Vector3(cos(a), 0, sin(a)) * (ARENA_RADIUS + 0.4)
+		var post := _static_box(p + Vector3(0, 0.6, 0), Vector3(0.25, 1.2, 0.25), wood)
+		var rail := _static_box(p + Vector3(0, 0.8, 0), Vector3(0.12, 0.14, TAU * (ARENA_RADIUS + 0.4) / segments + 0.1), wood)
+		rail.rotation.y = -a
+		post.rotation.y = -a
+		# Unsichtbare höhere Wand, damit niemand drüberspringt
+		var wall := StaticBody3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(0.4, 4.0, TAU * (ARENA_RADIUS + 0.4) / segments + 0.2)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		wall.add_child(col)
+		wall.position = p + Vector3(0, 2.0, 0)
+		wall.rotation.y = -a
+		_world.add_child(wall)
+	# Lagerfeuer in der Mitte (Hindernis)
+	var stone := SurfaceMaterial.make(Color(0.5, 0.5, 0.52), G.STONE)
+	for i in 10:
+		var a := TAU * i / 10.0
+		_static_box(Vector3(cos(a) * 1.3, 0.2, sin(a) * 1.3), Vector3(0.5, 0.4, 0.5), stone).rotation.y = a
+	var fire := CPUParticles3D.new()
+	fire.amount = 40
+	fire.lifetime = 0.8
+	fire.direction = Vector3.UP
+	fire.spread = 15.0
+	fire.initial_velocity_min = 1.5
+	fire.initial_velocity_max = 3.0
+	fire.gravity = Vector3(0, 1, 0)
+	fire.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	fire.emission_sphere_radius = 0.5
+	var fcurve := Curve.new()
+	fcurve.add_point(Vector2(0, 1.0))
+	fcurve.add_point(Vector2(1, 0.1))
+	fire.scale_amount_curve = fcurve
+	var framp := Gradient.new()
+	framp.colors = PackedColorArray([Color(1, 0.9, 0.4), Color(1, 0.35, 0.05), Color(0.3, 0.1, 0.05, 0.0)])
+	fire.color_ramp = framp
+	var fm := BoxMesh.new()
+	fm.size = Vector3.ONE * 0.3
+	var fmat := StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.vertex_color_use_as_albedo = true
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.albedo_color = Color(2.2, 2.2, 2.2)
+	fm.material = fmat
+	fire.mesh = fm
+	fire.position.y = 0.3
+	_world.add_child(fire)
+	var block := StaticBody3D.new()
+	var bshape := CylinderShape3D.new()
+	bshape.radius = 1.4
+	bshape.height = 3.0
+	var bcol := CollisionShape3D.new()
+	bcol.shape = bshape
+	block.add_child(bcol)
+	block.position.y = 1.5
+	_world.add_child(block)
+	var fire_light := OmniLight3D.new()
+	fire_light.light_color = Color(1, 0.55, 0.2)
+	fire_light.light_energy = 2.0
+	fire_light.omni_range = 9.0
+	fire_light.position.y = 1.2
+	_world.add_child(fire_light)
+	# Baumstämme als Sitzbänke und Hindernisse
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	for i in 6:
+		var a := TAU * i / 6.0 + 0.5
+		var log_body := _static_box(Vector3(cos(a), 0, sin(a)) * 5.2 + Vector3(0, 0.3, 0), Vector3(2.4, 0.6, 0.6), wood)
+		log_body.rotation.y = -a + PI / 2.0
+	for i in 5:
+		var a := TAU * i / 5.0 + 0.1
+		_static_box(Vector3(cos(a), 0, sin(a)) * 10.0 + Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 1.0),
+				SurfaceMaterial.make(Color(0.68, 0.5, 0.3), G.WOOD)).rotation.y = rng.randf() * TAU
+	# Bäume außen
+	var leaves := SurfaceMaterial.make(Color(0.3, 0.55, 0.26), G.FOLIAGE)
+	for i in 14:
+		var a := TAU * i / 14.0 + rng.randf() * 0.2
+		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(17.0, 24.0)
+		_static_box(p + Vector3(0, 1.3, 0), Vector3(0.5, 2.6, 0.5), wood)
+		var crown := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(2.6, 2.2, 2.6)
+		crown.mesh = cm
+		crown.position = p + Vector3(0, 3.4, 0)
+		crown.material_override = leaves
+		_world.add_child(crown)
+
+
+func _static_box(center: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = center
+	var mi := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mi.mesh = mesh
+	mi.material_override = mat
+	body.add_child(mi)
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	_world.add_child(body)
+	return body
+
+
+# --- Kamera, Bot, HUD ------------------------------------------------------------------
+
+func _update_camera() -> void:
+	var own := _avatars.local_avatar
+	if own:
+		own.camera_yaw = _camera.yaw
+	if own and _alive.has(own.player_id) or _alive.is_empty():
+		return
+	if Input.is_action_just_pressed("spectate_next"):
+		_spectate_index += 1
+	elif Input.is_action_just_pressed("spectate_prev"):
+		_spectate_index -= 1
+	var target := _avatars.get_avatar(_alive[posmod(_spectate_index, _alive.size())])
+	if target and _camera.target != target:
+		_camera.target = target
+
+
+## Testbot: Mit Kartoffel zum Nächsten rennen, sonst vor dem Träger weglaufen.
+func _bot_brain(pos: Vector3) -> Vector2:
+	var own := _avatars.local_avatar
+	if _holder == own.player_id:
+		var best: PlayerAvatar = null
+		var best_d := INF
+		for id in _alive:
+			if id == own.player_id:
+				continue
+			var other := _avatars.get_avatar(id)
+			if other and other.global_position.distance_to(pos) < best_d:
+				best_d = other.global_position.distance_to(pos)
+				best = other
+		if best:
+			return Vector2(best.global_position.x - pos.x, best.global_position.z - pos.z).normalized()
+		return Vector2.ZERO
+	var holder := _avatars.get_avatar(_holder)
+	if holder == null:
+		return Vector2(-pos.x, -pos.z).normalized() * 0.3 if Vector2(pos.x, pos.z).length() > 7.0 else Vector2.ZERO
+	var away := Vector2(pos.x - holder.global_position.x, pos.z - holder.global_position.z)
+	# Weg vom Träger, aber nicht in den Zaun: zur Mitte hin abknicken
+	var to_center := Vector2(-pos.x, -pos.z)
+	var dir := away.normalized()
+	if to_center.length() > ARENA_RADIUS - 3.0:
+		dir = (dir + to_center.normalized() * 1.2).normalized()
+	return dir
+
+
+func _show_message(text: String, seconds: float) -> void:
+	if _center_label:
+		_center_label.text = text
+		_message_time = seconds
+
+
+func _update_hud(delta: float) -> void:
+	_message_time -= delta
+	if _message_time <= 0.0 and not _game_over:
+		_center_label.text = ""
+	if not _game_over:
+		var holder_text := ("%s hat die Kartoffel" % get_player_name(_holder)) if _holder >= 0 else "Gleich kommt eine neue Kartoffel …"
+		_status_label.text = "Noch %d im Spiel  ·  %s" % [_alive.size(), holder_text]
+	_warn_label.visible = _holder == local_id() and not _game_over
+	if _warn_label.visible:
+		_warn_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 1000.0 * TAU * lerpf(1.5, 6.0, _heat))
+	if _avatars.local_avatar and not _alive.has(local_id()) and not _game_over:
+		_hint_label.text = "Q/E: anderen zuschauen"
+	elif _elapsed < 10.0:
+		_hint_label.text = "WASD laufen · Leertaste springen · Kartoffel weitergeben: jemanden berühren"
+	else:
+		_hint_label.text = ""
+
+
+func _build_hud() -> void:
+	_status_label = _label(28, Color.WHITE)
+	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_status_label.position = Vector2(-370, 16)
+	_status_label.custom_minimum_size = Vector2(740, 0)
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud.add_child(_status_label)
+	_center_label = _label(52, Color(1, 0.85, 0.4))
+	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_center_label.position = Vector2(-500, -170)
+	_center_label.custom_minimum_size = Vector2(1000, 0)
+	_hud.add_child(_center_label)
+	_warn_label = _label(34, Color(1, 0.35, 0.2))
+	_warn_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_warn_label.position = Vector2(-500, -110)
+	_warn_label.custom_minimum_size = Vector2(1000, 0)
+	_warn_label.text = "Du hast die Kartoffel – berühr jemanden!"
+	_warn_label.visible = false
+	_hud.add_child(_warn_label)
+	_hint_label = _label(20, Color(1, 1, 1, 0.9))
+	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint_label.position = Vector2(-600, -40)
+	_hint_label.custom_minimum_size = Vector2(1200, 0)
+	_hud.add_child(_hint_label)
+	_feed = VBoxContainer.new()
+	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_feed.position = Vector2(-420, 60)
+	_feed.custom_minimum_size = Vector2(400, 0)
+	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_feed)
+
+
+func _add_feed(text: String) -> void:
+	if _feed == null:
+		return
+	var label := _label(20, Color(1, 0.85, 0.6))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.text = text
+	_feed.add_child(label)
+	while _feed.get_child_count() > 5:
+		_feed.get_child(0).free()
+	var tween := label.create_tween()
+	tween.tween_interval(4.0)
+	tween.tween_property(label, "modulate:a", 0.0, 1.0)
+	tween.tween_callback(label.queue_free)
+
+
+func _label(font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 7)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label

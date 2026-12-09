@@ -6,7 +6,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
-> „Malerei-Arena“, „Kartrennen“ und „Bodenlava“.
+> „Malerei-Arena“, „Kartrennen“, „Bodenlava“ und „Heiße Kartoffel“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -484,6 +484,18 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   100 s. Wertung nach Ausscheidezeit; im Team zählt das Mitglied, das am längsten hält.
 - HUD: Höhenleiste links mit Lava und allen Spielern. Bots suchen den nächsten etwas
   höheren Block, springen kurz vor der Kante und suchen bei Feststecken ein neues Ziel.
+
+## Heiße Kartoffel
+
+- Nur solo, ab 5 Spielern (`minigames/hot_potato/`). Runder Sandplatz mit Zaun (unsichtbar
+  erhöht, damit niemand hinausspringt), Lagerfeuer in der Mitte, Baumstämme und Kisten.
+- Ein zufälliger Spieler bekommt eine glühende Kartoffel über den Kopf und ist 12 % schneller.
+  Berührt er jemanden (1,35 m), wandert sie weiter; direkt zurückgeben ist 2 s gesperrt.
+- Die Lunte (9–16 s, mit weniger Spielern kürzer) kennt nur der Server. Die Kartoffel
+  glüht und blinkt mit steigender Hitze immer schneller (Hitze wird 5-mal pro Sekunde
+  gesendet). Wer sie beim Platzen hält, ist raus und schaut zu (Q/E). Nach 3 s Pause gibt
+  es eine neue Kartoffel, bis nur noch einer übrig ist. Wertung nach Ausscheide-Reihenfolge.
+- Bots: mit Kartoffel zum Nächsten rennen, sonst vom Träger weg (und nicht in den Zaun).
 
 ## Einleitung und Siegerehrung
 
