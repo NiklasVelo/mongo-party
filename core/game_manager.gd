@@ -252,7 +252,8 @@ func _start_round() -> void:
 func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
 	var counts: Array[int] = []
 	if info.supports_teams:
-		counts.assign(Teams.valid_team_counts(player_count).filter(func(c: int) -> bool: return c <= info.max_teams))
+		counts.assign(Teams.valid_team_counts(player_count).filter(func(c: int) -> bool:
+			return c <= info.max_teams and (info.team_size <= 0 or c * info.team_size == player_count)))
 	var can_team := not counts.is_empty()
 	var can_solo := info.supports_solo or not can_team
 	var forced := CmdLine.get_value("mode", "")

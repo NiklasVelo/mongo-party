@@ -6,7 +6,8 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
-> „Malerei-Arena“, „Kartrennen“, „Bodenlava“ und „Heiße Kartoffel“.
+> „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“
+> und „Kritzel-Raten“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -497,6 +498,27 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   es eine neue Kartoffel, bis nur noch einer übrig ist. Wertung nach Ausscheide-Reihenfolge.
 - Bots: mit Kartoffel zum Nächsten rennen, sonst vom Träger weg (und nicht in den Zaun).
 
+## Kritzel-Raten
+
+- Einer zeichnet, alle anderen raten im Chat (`minigames/kritzel_raten/`). Höchstens 3
+  Durchgänge; niemand zeichnet zweimal, im Team zeichnet jedes Team höchstens einmal.
+- Team-Modus nur mit 2er-Teams: `team_size = 2` in der `info.tres` (neues Feld in
+  `MinigameInfo`; `GameManager` lässt dann nur passende Aufteilungen zu).
+- Wörter: `assets/woerter/kritzel_raten.txt` (ein Nomen pro Zeile, 100 Stück, beliebig
+  erweiterbar; beim Export über den `include_filter` dabei). Kein Wort kommt in einer Runde doppelt.
+- Rater sehen das Wort als Unterstriche (mit Buchstabenzahl). Nach 30/50/65/80 % der Zeit
+  (80 s) deckt der Server je einen Buchstaben auf, höchstens die Hälfte. Nur der Zeichner
+  bekommt das Wort (`rpc_id`).
+- Raten: Groß-/Kleinschreibung, Leerzeichen und ä/ae, ö/oe, ü/ue, ß/ss sind egal. Der erste
+  richtige Rater beendet den Durchgang: +3 für ihn, +1 für den Zeichner. Falsche Versuche
+  sieht jeder im Chat (Versuche, die das Wort enthalten, werden nicht gezeigt).
+- Zeichnen: 12 Farben, 4 Stiftgrößen, Radierer, „Alles löschen“. Die Striche gehen gebündelt
+  (alle 0,05 s) über den Server an alle. Gemalt wird in ein `SubViewport` mit
+  `CLEAR_MODE_NEVER`: Pro Frame kommen nur neue Striche dazu.
+- Unter der Leinwand steht die Figurenreihe; der Zeichner steht etwas vorne, wer errät
+  (und der Zeichner) jubelt.
+- Bots kritzeln Schleifen bzw. raten Wörter, die zu Länge und aufgedeckten Buchstaben passen.
+
 ## Einleitung und Siegerehrung
 
 - Beim Start läuft eine Einleitung: 4 s Logo mit „Claude + Josh präsentieren“, danach 8 s
@@ -578,7 +600,8 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
 4. **Info-Ressource** `info.tres` anlegen (im Editor: Rechtsklick → Neu → Ressource →
    `MinigameInfo`) und ausfüllen: `id`, `title`, `description`, `controls`, `scene_path`,
    `supports_solo`, `supports_teams`, `min_players`, `max_players` und
-   `max_duration`. `max_duration` ist eine Absicherung: Danach beendet das Framework das
+   `max_duration`, optional `max_teams` und `team_size` (feste Teamgröße, z. B. 2).
+   `max_duration` ist eine Absicherung: Danach beendet das Framework das
    Minispiel zwangsweise.
 5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in
    `core/minigame_registry.gd` eintragen. Fertig.

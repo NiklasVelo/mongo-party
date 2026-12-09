@@ -47,6 +47,8 @@ Repo: `git@github.com:devjosh8/mongo-party.git`, Branch `main`.
 - Fragen der Wissensabfrage: `assets/fragen/wissensabfrage.json`. **Format stabil halten**
   (der Nutzer füllt sie per KI auf).
 - Verstecken (Prop Hunt): genau 1 Sucher, mindestens 4 Spieler, nur solo.
+- Heiße Kartoffel: mindestens 5 Spieler, nur solo. Kritzel-Raten: Team nur 2er-Teams,
+  höchstens 3 Durchgänge, niemand zeichnet doppelt.
 - Assets: nichts herunterladen ohne Zustimmung. Grafik entsteht prozedural (Shader, Meshes
   aus Code). Keine Nachbauten existierender Spiele.
 
@@ -97,7 +99,7 @@ Offen, in dieser Reihenfolge:
 - [x] Kartrennen
 - [x] Bodenlava (Lava steigt, Plattformen hochklettern; Lava-Shader wiederverwenden)
 - [x] Hot Potato: `min_players = 5`, nur solo
-- [ ] Kritzel-Raten, Vorgaben:
+- [x] Kritzel-Raten, Vorgaben:
   - Solo: wer zuerst errät, gewinnt. Team: das Team, das zuerst errät. **Nur 2er-Teams.**
   - Zeichner kann Stiftgröße und Farbe ändern, radieren und alles löschen.
   - Das Wort ist für alle zuerst komplett als Unterstriche zu sehen; mit der Zeit werden

@@ -19,6 +19,8 @@ extends Resource
 @export var supports_teams := false
 ## Höchstens so viele Teams (z. B. 2 für "Rot gegen Blau").
 @export_range(2, 4) var max_teams := 4
+## Feste Teamgröße (z. B. 2 = nur 2er-Teams). 0 = jede gleichmäßige Aufteilung.
+@export_range(0, 4) var team_size := 0
 ## Eigene Team-Namen und -Farben für dieses Minispiel (leer = Standard aus Teams).
 @export var team_names: PackedStringArray = []
 @export var team_colors: PackedColorArray = []
