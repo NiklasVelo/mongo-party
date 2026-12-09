@@ -127,6 +127,13 @@ const CENTER: Array = [
 	[Vector3(0, 1.3, 0), Vector3(1.4, 1.8, 1.4), STONE, 0.0, 0.0],
 ]
 
+## Teich einer Hälfte (wird gespiegelt): Mitte, Halbachsen x/z. Flach, man kann durchwaten.
+const POND_CENTER := Vector3(18, 0, 20)
+const POND_RADII := Vector2(5.0, 4.0)
+const SAND := Color(0.68, 0.62, 0.44)
+const REED := Color(0.42, 0.55, 0.25)
+const WaterShader := preload("res://minigames/flieger/water.gdshader")
+
 ## Startpunkte einer Hälfte (werden gespiegelt -> 10 Stück).
 const SPAWNS_HALF: Array[Vector3] = [
 	Vector3(-34, 0, 37), Vector3(-12, 0, 38), Vector3(12, 0, 39),
@@ -156,6 +163,77 @@ func build(parent: Node3D) -> void:
 	for house: Array in HOUSES:
 		_add_house(parent, house[0], house[1], house[2], house[3], false)
 		_add_house(parent, mirror(house[0]), house[1], house[2], house[3], true)
+	_add_pond(parent, POND_CENTER, 0.0)
+	_add_pond(parent, mirror(POND_CENTER), PI)
+
+
+## Kleiner Teich: Sandrand, Wasserfläche mit Wellen-Shader, Schilf und Steine.
+func _add_pond(parent: Node3D, center: Vector3, turn: float) -> void:
+	var pond := Node3D.new()
+	pond.position = center
+	pond.rotation.y = turn
+	parent.add_child(pond)
+	var rim := MeshInstance3D.new()
+	rim.mesh = _pond_mesh(POND_RADII + Vector2(1.1, 1.1), 0.02, 2)
+	rim.material_override = _material(SAND)
+	pond.add_child(rim)
+	var water := MeshInstance3D.new()
+	water.mesh = _pond_mesh(POND_RADII, 0.07, 6)
+	var mat := ShaderMaterial.new()
+	mat.shader = WaterShader
+	mat.set_shader_parameter("wave_scale", 9.0)
+	mat.set_shader_parameter("wave_height", 0.04)
+	mat.set_shader_parameter("wave_speed", 1.0)
+	mat.set_shader_parameter("deep_color", Color(0.14, 0.36, 0.5))
+	mat.set_shader_parameter("shallow_color", Color(0.24, 0.52, 0.66))
+	water.material_override = mat
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pond.add_child(water)
+	# Schilf am Ufer (nur Optik) und zwei Steine als kleine Deckung
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for i in 18:
+		var angle := rng.randf_range(-0.9, 1.4)
+		var edge := Vector3(cos(angle) * POND_RADII.x, 0, sin(angle) * POND_RADII.y) * rng.randf_range(0.85, 1.05)
+		var reed := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.08, rng.randf_range(0.8, 1.5), 0.08)
+		reed.mesh = box
+		reed.material_override = _material(REED)
+		reed.position = edge + Vector3(0, box.size.y / 2.0, 0)
+		reed.rotation = Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
+		pond.add_child(reed)
+	var world := pond.global_transform if pond.is_inside_tree() else Transform3D(Basis(Vector3.UP, turn), center)
+	for local: Vector3 in [Vector3(-POND_RADII.x - 0.6, 0, -1.2), Vector3(POND_RADII.x * 0.3, 0, -POND_RADII.y - 0.8)]:
+		_add_block(parent, world * local, Vector3(1.6, 1.0, 1.3), ROCK, turn + 0.4, 0.0)
+
+
+## Flache, unregelmäßige Ellipse aus Ringen (damit der Shader Wellen heben kann).
+func _pond_mesh(radii: Vector2, y: float, rings: int) -> ArrayMesh:
+	const SEGMENTS := 28
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var points: Array = [] # [Ring][Segment]
+	for r in rings + 1:
+		var row: Array[Vector3] = []
+		var k := float(r) / rings
+		for i in SEGMENTS:
+			var a := TAU * i / SEGMENTS
+			var wobble := 1.0 + 0.08 * sin(a * 3.0 + 1.0) + 0.05 * sin(a * 5.0)
+			row.append(Vector3(cos(a) * radii.x, y, sin(a) * radii.y) * Vector3(k * wobble, 1, k * wobble))
+		points.append(row)
+	st.set_normal(Vector3.UP)
+	for r in rings:
+		for i in SEGMENTS:
+			var j := (i + 1) % SEGMENTS
+			var a: Vector3 = points[r][i]
+			var b: Vector3 = points[r][j]
+			var c: Vector3 = points[r + 1][i]
+			var d: Vector3 = points[r + 1][j]
+			# Godot: Vorderseite im Uhrzeigersinn (von oben gesehen)
+			for v in [a, c, d, a, d, b]:
+				st.add_vertex(v)
+	return st.commit()
 
 
 ## Alle 10 Startpunkte.

@@ -409,6 +409,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Häusern (Fenster auf Augenhöhe, Tür), zwei Aussichtstürmen mit Rampe, Mauern, Hecken,
   Kistenstapeln, Felsen, Bäumen und einem Brunnenplatz in der Mitte. 10 Startpunkte.
   Neue Objekte trägt man in `HALF` ein, sie werden automatisch gespiegelt.
+- Zwei kleine, gespiegelte Teiche (um (18, 20) und (−18, −20)) mit Sandrand, Schilf, zwei
+  Steinen und dem Wellen-Shader des Fliegers. Sie sind flach, man kann durchwaten.
 - Dazu kommen Container, ein Autowrack, ein Schuppen, Heuballen, Fässer und weitere Kisten,
   Hecken und Bäume.
 - In der Hand sieht man ein Scharfschützengewehr (mit Rückstoß, Wackeln beim Laufen und
