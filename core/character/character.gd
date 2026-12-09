@@ -55,6 +55,9 @@ func _ready() -> void:
 		mat.rim = 0.35
 		mat.rim_tint = 0.6
 		mat.next_pass = _outline
+		# Emission immer an (schwarz), damit set_glow keine neue Shader-Variante braucht
+		mat.emission_enabled = true
+		mat.emission = Color.BLACK
 	$Model/Torso.material_override = _body_mat
 	$Model/ArmL/Mesh.material_override = _body_mat
 	$Model/ArmR/Mesh.material_override = _body_mat
@@ -97,8 +100,7 @@ func set_team_color(color: Color) -> void:
 ## Leuchten, z. B. für einen brennenden Spieler. energy 0 = aus.
 func set_glow(color: Color, energy: float) -> void:
 	for mat: StandardMaterial3D in [_body_mat, _head_mat, _leg_mat]:
-		mat.emission_enabled = energy > 0.0
-		mat.emission = color
+		mat.emission = color if energy > 0.0 else Color.BLACK
 		mat.emission_energy_multiplier = energy
 
 

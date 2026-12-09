@@ -183,12 +183,11 @@ func _update_own(delta: float) -> void:
 		if grounded and (cp["rect"] as Rect2).has_point(foot) and absf(pos.y - cp["pos"].y) < 1.0:
 			_checkpoint = i
 			var cloth: MeshInstance3D = cp["flag"].get_node("Cloth")
-			var mat := (cloth.material_override as StandardMaterial3D).duplicate()
+			# Nur Werte ändern (Emission ist schon an, siehe course_builder._checkpoint_marker)
+			var mat := cloth.material_override as StandardMaterial3D
 			mat.albedo_color = Color(0.3, 0.9, 0.4)
-			mat.emission_enabled = true
 			mat.emission = Color(0.3, 1.0, 0.45)
 			mat.emission_energy_multiplier = 1.8
-			cloth.material_override = mat
 			_show_message("Checkpoint!", 1.0)
 	# Bröckelnde Platten
 	for i in _builder.crumbles.size():

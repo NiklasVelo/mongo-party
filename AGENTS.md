@@ -75,6 +75,11 @@ Wichtige Muster:
 - Lauf-Spiele: `AvatarSync.spawn(players, positions, facings)`; `PlayerAvatar` hat
   `controls_enabled`, `speed_factor`, `knockback()`, `teleport()`, `bot_brain` (Callable →
   Richtung `Vector2`). Bots (`--bot`) sollen jedes neue Minispiel grob spielen können.
+- **Material-Features nie zur Laufzeit einschalten** (`emission_enabled`, `transparency`,
+  `shading_mode` …): Jede neue Kombination ist eine neue Shader-Variante, und deren
+  Kompilierung friert unter Windows (Direct3D 12) das Bild ein (war der Checkpoint-Hänger im
+  Jump and Run). Features beim Laden setzen und später nur Werte ändern; Effekt-Varianten
+  stehen in `core/shader_warmup.gd` (dort ergänzen, falls eine neue dazukommt).
 - Materialien: `SurfaceMaterial.make(farbe, SurfaceMaterial.Kind.X)` statt flacher Farben.
   Leuchten: Farben/Emission > 1 glühen über das Glow aus `VisualStyle`.
 - Neues Minispiel: Anleitung „Ein neues Minispiel hinzufügen“ in der README. Danach

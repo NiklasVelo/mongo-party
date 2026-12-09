@@ -23,6 +23,8 @@ var _screen_node: Node
 
 func _ready() -> void:
 	get_tree().node_added.connect(VisualStyle.on_node_added)
+	# Shader-Varianten der Effekte schon beim Start kompilieren (siehe shader_warmup.gd)
+	add_child(preload("res://core/shader_warmup.gd").new())
 	# Nur zum automatisierten Testen: Instanz nach X Sekunden beenden.
 	if CmdLine.has_flag("autoquit"):
 		get_tree().create_timer(CmdLine.get_value("autoquit", "10").to_float()).timeout.connect(

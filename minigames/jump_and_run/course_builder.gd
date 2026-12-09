@@ -298,6 +298,13 @@ func _checkpoint_marker(top_center: Vector3, rect: Rect2, is_checkpoint: bool) -
 	_deco_box(Vector3(0, 1.3, 0), Vector3(0.12, 2.6, 0.12), Color(0.9, 0.9, 0.9), flag)
 	var cloth := _deco_box(Vector3(-0.45, 2.25, 0), Vector3(0.8, 0.55, 0.06), Color(1, 0.8, 0.2), flag)
 	cloth.name = "Cloth"
+	# Eigenes Material mit Emission schon beim Laden (aus): Beim Erreichen werden nur Werte
+	# geändert. Ein Feature erst zur Laufzeit einzuschalten erzeugt eine neue Shader-Variante,
+	# deren Kompilierung unter Windows (D3D12) das Bild kurz einfriert.
+	var cloth_mat := _material(Color(1, 0.8, 0.2)).duplicate() as StandardMaterial3D
+	cloth_mat.emission_enabled = true
+	cloth_mat.emission = Color.BLACK
+	cloth.material_override = cloth_mat
 	flag.visible = is_checkpoint
 	checkpoints.append({ "pos": top_center, "rect": rect, "flag": flag })
 

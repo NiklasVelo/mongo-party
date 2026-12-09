@@ -91,6 +91,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_tiles.fill(FREE)
 	_build_arena()
 	_paintable = _tiles.count(FREE)
+	# Item schon jetzt anlegen (Materialien beim Laden, nicht mitten im Spiel)
+	_item_node = _build_item()
+	_item_node.visible = false
+	_effects.add_child(_item_node)
 	var positions: Array[Vector3] = []
 	var facings: Array[float] = []
 	for i in p_players.size():

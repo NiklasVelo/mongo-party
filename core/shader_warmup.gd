@@ -1,0 +1,55 @@
+extends Node3D
+## Shader-Vorwärmung: Legt beim Start winzige Meshes mit allen Material-Varianten an, die
+## Minispiele erst während des Spiels erzeugen (Effekte, Leuchten, Transparenz).
+##
+## Warum: StandardMaterial3D erzeugt für jede Kombination von Features (unshaded,
+## Vertex-Farbe, Transparenz, Emission, Billboard …) eine eigene Shader-Variante. Wird eine
+## Variante zum ersten Mal mitten im Spiel gebraucht, kompiliert Godot sie sofort. Unter
+## Windows (Direct3D 12) friert das Bild dabei spürbar ein. Hier passiert das beim Laden.
+## Die Materialien bleiben bestehen, sonst würde Godot die Shader wieder freigeben.
+##
+## Regel für neuen Code: Material-Features (emission_enabled, transparency, shading_mode …)
+## nie erst zur Laufzeit einschalten. Entweder beim Laden setzen und später nur Werte
+## (Farben, Stärken) ändern, oder die Variante hier ergänzen.
+
+
+func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var variants: Array[StandardMaterial3D] = []
+	for unshaded in [false, true]:
+		for vertex_color in [false, true]:
+			for alpha in [false, true]:
+				for emission in [false, true]:
+					var mat := StandardMaterial3D.new()
+					if unshaded:
+						mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+					mat.vertex_color_use_as_albedo = vertex_color
+					if alpha:
+						mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+					mat.emission_enabled = emission and not unshaded
+					variants.append(mat)
+	# Partikel-Billboards (Rauch, Explosionen), mit und ohne Textur
+	for textured in [false, true]:
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.vertex_color_use_as_albedo = true
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		if textured:
+			mat.albedo_texture = GradientTexture2D.new()
+		variants.append(mat)
+	# Leuchtende, glänzende Teile (Linsen, Figuren mit Randlicht und Emission)
+	var rim := StandardMaterial3D.new()
+	rim.rim_enabled = true
+	rim.emission_enabled = true
+	variants.append(rim)
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE * 0.001
+	for mat in variants:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(0, -5000, 0)
+		add_child(mi)

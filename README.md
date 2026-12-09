@@ -275,6 +275,10 @@ Minispiel, ohne Bild, und simuliert es.
   und Sichtfeld-Stoß bei Rückstoß (`ThirdPersonCamera.kick`, `ThirdPersonCamera.current`).
 - Leuchten: Leuchtspuren (Scharfschützen, Flieger) und Mündungsblitz mit kurzem Licht sind
   heller als 1 und glühen dadurch im Glow; erreichte Checkpoint-Fahnen leuchten grün.
+- Shader-Vorwärmung (`core/shader_warmup.gd`): Beim Start werden winzige Meshes mit allen
+  Effekt-Material-Varianten angelegt, damit Godot die Shader beim Laden kompiliert und nicht
+  mitten im Spiel (unter Windows/Direct3D 12 sonst sichtbares Einfrieren). Leuchten von
+  Figuren (`Character.set_glow`) und Checkpoint-Fahnen ändern nur Werte, keine Features.
 
 ## Die Spielfigur
 
