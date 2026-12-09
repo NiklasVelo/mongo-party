@@ -210,7 +210,7 @@ letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Rund
 [Auslosung] -> Intro (6 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
 ```
 
-Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
+Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
 (`ui/party_background.gd`, eigener SubViewport): Figuren jubeln, hüpfen und laufen, ein
 Doppeldecker fliegt eine Acht, Ballons schwanken, Konfetti rieselt, die Plattformen wogen,
 die Kamera schwebt und die Bühnenlichter wechseln die Farbe. Unsichtbar wird nicht gerendert.

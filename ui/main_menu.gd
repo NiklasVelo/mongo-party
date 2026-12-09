@@ -16,6 +16,10 @@ const SettingsPanel := preload("res://ui/settings_panel.gd")
 
 
 func _ready() -> void:
+	# Lebendige Partybühne als Hintergrund (wie Lobby und Ladescreen)
+	var background := PartyBackground.new()
+	add_child(background)
+	move_child(background, 0)
 	_join_button.pressed.connect(_on_join_pressed)
 	_host_button.pressed.connect(_on_host_pressed)
 	_cancel_button.pressed.connect(_on_cancel_pressed)
