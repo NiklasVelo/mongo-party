@@ -1,0 +1,597 @@
+extends Minigame
+## Kartrennen: 3 Runden auf einem Rundkurs. Jeder fährt sein Kart selbst (client-autoritativ,
+## wie im Flieger), der Server zählt Runden und Plätze aus den gemeldeten Positionen.
+## Driften (Leertaste beim Lenken) lädt einen Mini-Boost, Boost-Felder geben Tempo.
+
+const Track := preload("res://minigames/kartrennen/track.gd")
+const Kart := preload("res://minigames/kartrennen/kart.gd")
+const CmdLine := preload("res://core/cmdline.gd")
+
+const LAPS := 3
+const TIME_LIMIT := 170.0
+## Nach dem ersten Zieleinlauf haben die anderen noch so lange Zeit
+const AFTER_FIRST := 25.0
+const SEND_INTERVAL := 0.05
+
+# Fahrphysik
+const MAX_SPEED := 26.0
+const ACCEL := 13.0
+const BRAKE := 28.0
+const REVERSE_MAX := 7.0
+const COAST := 5.0
+const TURN_RATE := 1.9
+const GRIP := 9.0
+const DRIFT_GRIP := 2.6
+const DRIFT_TURN := 1.35
+const OFFROAD_FACTOR := 0.5
+const BOOST_FACTOR := 1.35
+const PAD_BOOST := 1.4
+const DRIFT_BOOST_TIME := 1.0
+const DRIFT_LEVEL_2 := 1.6
+const KART_RADIUS := 0.95
+
+var _track := Track.new()
+var _karts: Dictionary = {}
+var _running := false
+var _done := false
+var _time := 0.0
+var _end_timer := -1.0
+
+# Eigenes Kart
+var _pos := Vector3.ZERO
+var _heading := 0.0
+var _speed := 0.0
+var _vel := Vector2.ZERO
+var _steer := 0.0
+var _drifting := false
+var _drift_time := 0.0
+var _drift_dir := 0.0
+var _boost := 0.0
+var _hint := -1
+var _send_timer := 0.0
+var _finished_local := false
+var _is_bot := false
+var _bot_offset := 0.0
+
+# Netz: id -> {pos, heading, speed, steer, drift, boost}
+var _net: Dictionary = {}
+# Server: Fortschritt
+var _sv_hint: Dictionary = {}
+var _sv_lap: Dictionary = {}
+var _sv_progress: Dictionary = {}
+var _finish_order: Array[int] = []
+var _finish_times: Dictionary = {}
+var _broadcast_timer := 0.0
+# Alle: Fortschritt/Platz aus Server-Broadcast
+var _progress: Dictionary = {}
+var _laps: Dictionary = {}
+
+var _camera: Camera3D
+var _cam_pos := Vector3.ZERO
+var _fov_kick := 0.0
+var _status_label: Label
+var _place_label: Label
+var _speed_label: Label
+var _center_label: Label
+var _hint_label: Label
+var _board: RichTextLabel
+var _minimap: Control
+var _message_time := 0.0
+
+@onready var _world: Node3D = $World
+@onready var _hud: Control = %Hud
+
+
+# --- Lebenszyklus ------------------------------------------------------------------
+
+func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_track.build(_world)
+	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
+	_bot_offset = randf_range(-2.5, 2.5)
+	var grid := _grid(p_players.size())
+	for i in p_players.size():
+		var id := p_players[i]
+		var kart: Node3D = Kart.new()
+		kart.name = "Kart_%d" % id
+		_world.add_child(kart)
+		kart.build(id, NetworkManager.get_player_color(id))
+		kart.position = grid[i][0]
+		kart.rotation.y = grid[i][1]
+		_karts[id] = kart
+		_net[id] = { "pos": grid[i][0], "heading": grid[i][1], "speed": 0.0, "steer": 0.0, "drift": 0, "boost": false }
+		_progress[id] = 0.0
+		_laps[id] = 0
+		if is_server():
+			_sv_hint[id] = _track.nearest(Vector2(grid[i][0].x, grid[i][0].z))
+			_sv_lap[id] = -1 if _sv_hint[id] > _track.count() / 2 else 0
+	if _karts.has(local_id()):
+		var own: Node3D = _karts[local_id()]
+		_pos = own.position
+		_heading = own.rotation.y
+		_hint = _track.nearest(Vector2(_pos.x, _pos.z))
+		own.character.set_name_visible(false)
+	if not NetworkManager.is_dedicated_server():
+		_camera = Camera3D.new()
+		_camera.fov = 72.0
+		_camera.far = 600.0
+		_camera.top_level = true
+		add_child(_camera)
+		_camera.make_current()
+		var target: Node3D = _karts.get(local_id(), _karts[p_players[0]])
+		_cam_pos = target.position + target.global_basis.z * 7.0 + Vector3.UP * 3.0
+		_update_camera(1.0)
+		_build_hud()
+
+
+func start() -> void:
+	_running = true
+	_show_message("Los!", 1.2)
+
+
+func on_player_left(id: int) -> void:
+	rpc_clients(&"_rpc_player_left", id)
+	_on_player_left(id)
+	_check_end()
+
+
+func force_finish() -> void:
+	_finish_game()
+
+
+## Startaufstellung: zwei Spalten hinter der Ziellinie.
+func _grid(n: int) -> Array:
+	var result := []
+	for i in n:
+		var row := i / 2
+		var side := 2.6 if i % 2 == 0 else -2.6
+		var idx := _track.count() - 3 - row * 3
+		result.append([_track.world(idx, side) + Vector3(0, 0, 0), _track.heading(idx)])
+	return result
+
+
+func _process(delta: float) -> void:
+	if _running:
+		_time += delta
+	_update_remote(delta)
+	if _camera:
+		_update_camera(delta)
+		_update_hud(delta)
+	if is_server() and not _done:
+		_server_tick(delta)
+
+
+func _physics_process(delta: float) -> void:
+	if _karts.has(local_id()):
+		_drive(delta)
+
+
+# --- Fahren (eigenes Kart) -----------------------------------------------------------
+
+func _drive(delta: float) -> void:
+	var kart: Node3D = _karts[local_id()]
+	var throttle := 0.0
+	var steer := 0.0
+	var drift_key := false
+	var can_drive := _running and not _finished_local
+	if can_drive and _is_bot:
+		var bot := _bot_input()
+		throttle = bot.x
+		steer = bot.y
+		drift_key = false
+	elif can_drive and not GameManager.local_menu_open:
+		throttle = Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
+		steer = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
+		drift_key = Input.is_action_pressed("jump")
+	_steer = lerpf(_steer, steer, 1.0 - exp(-10.0 * delta))
+	var pos2 := Vector2(_pos.x, _pos.z)
+	_hint = _track.nearest(pos2, _hint)
+	var lat := _track.lateral(pos2, _hint)
+	var offroad := absf(lat) > Track.HALF_WIDTH + 0.6
+	# Boost-Felder
+	for spot in _track.boost_spots:
+		if spot.distance_to(pos2) < 2.2:
+			if _boost < PAD_BOOST - 0.3:
+				_kick(4.0)
+			_boost = maxf(_boost, PAD_BOOST)
+	_boost = maxf(0.0, _boost - delta)
+	# Gas, Bremse, Rollen
+	var top := MAX_SPEED * (OFFROAD_FACTOR if offroad and _boost <= 0.0 else 1.0) * (BOOST_FACTOR if _boost > 0.0 else 1.0)
+	if _boost > 0.0:
+		_speed = move_toward(_speed, top, ACCEL * 2.5 * delta)
+	elif throttle > 0.0:
+		_speed = move_toward(_speed, top * throttle, ACCEL * delta) if _speed < top * throttle else _speed
+	elif throttle < 0.0:
+		_speed = move_toward(_speed, -REVERSE_MAX, (BRAKE if _speed > 0.0 else ACCEL * 0.6) * delta)
+	else:
+		_speed = move_toward(_speed, 0.0, COAST * delta)
+	if _speed > top:
+		_speed = move_toward(_speed, top, 18.0 * delta)
+	# Driften: Leertaste beim Lenken ab mittlerem Tempo
+	if drift_key and not _drifting and absf(steer) > 0.3 and _speed > 12.0:
+		_drifting = true
+		_drift_dir = signf(steer)
+		_drift_time = 0.0
+	if _drifting:
+		_drift_time += delta
+		if not drift_key or _speed < 8.0:
+			if _drift_time > DRIFT_LEVEL_2:
+				_boost = maxf(_boost, DRIFT_BOOST_TIME)
+				_kick(5.0)
+			_drifting = false
+	# Lenken (im Drift dauerhaft in Driftrichtung, Lenkung nur verstärkt/abgeschwächt)
+	var turn_input := _steer
+	if _drifting:
+		turn_input = _drift_dir * clampf(1.0 + _steer * _drift_dir * 0.6, 0.5, 1.6) * DRIFT_TURN * 0.75
+	var grip_speed := clampf(absf(_speed) / 8.0, 0.0, 1.0)
+	_heading += turn_input * TURN_RATE * grip_speed * signf(_speed if absf(_speed) > 0.1 else 1.0) * delta
+	var forward := Vector2(-sin(_heading), -cos(_heading))
+	var grip := DRIFT_GRIP if _drifting else GRIP
+	_vel = _vel.lerp(forward * _speed, 1.0 - exp(-grip * delta))
+	pos2 += _vel * delta
+	# Andere Karts wegschieben
+	for id: int in _karts:
+		if id == local_id():
+			continue
+		var other: Vector3 = _karts[id].position
+		var off := pos2 - Vector2(other.x, other.z)
+		var d := off.length()
+		if d < KART_RADIUS * 2.0 and d > 0.01:
+			pos2 += off / d * (KART_RADIUS * 2.0 - d)
+			_speed *= 0.97
+	# Begrenzung
+	_hint = _track.nearest(pos2, _hint)
+	lat = _track.lateral(pos2, _hint)
+	var limit := Track.LIMIT - KART_RADIUS
+	if absf(lat) > limit:
+		var n := _track.normal(_hint)
+		pos2 -= n * (lat - signf(lat) * limit)
+		var into := _vel.dot(n * signf(lat))
+		if into > 0.0:
+			_vel -= n * signf(lat) * into * 1.6
+			_speed *= 0.6
+			if into > 6.0:
+				_kick(0.0, 0.5)
+	_pos = Vector3(pos2.x, 0.0, pos2.y)
+	kart.position = _pos
+	kart.rotation.y = _heading + (_drift_dir * 0.35 if _drifting else 0.0)
+	var drift_level := 0 if not _drifting else (2 if _drift_time > DRIFT_LEVEL_2 else 1)
+	kart.animate(delta, _speed, _steer, drift_level, _boost > 0.0)
+	_send_timer -= delta
+	if _send_timer <= 0.0 and not _done:
+		_send_timer = SEND_INTERVAL
+		var state := [_pos, kart.rotation.y, _speed, _steer, drift_level, _boost > 0.0]
+		if is_server():
+			_store_state(local_id(), state)
+		else:
+			rpc_server(&"_rpc_state", state)
+
+
+## Bot: zielt auf einen Punkt ein Stück voraus. Rückgabe: (Gas, Lenkung).
+func _bot_input() -> Vector2:
+	var ahead := _track.world(_hint + 9, _bot_offset)
+	var to := Vector2(ahead.x - _pos.x, ahead.z - _pos.z)
+	var want := atan2(-to.x, -to.y)
+	var diff := wrapf(want - _heading, -PI, PI)
+	var steer := clampf(diff * 2.5, -1.0, 1.0)
+	var throttle := 1.0 if absf(diff) < 0.5 else 0.55
+	return Vector2(throttle, steer)
+
+
+func _kick(fov: float, shake := 0.0) -> void:
+	_fov_kick += fov
+	if shake > 0.0:
+		_cam_pos += Vector3(randf_range(-0.3, 0.3), randf_range(0.0, 0.3), 0)
+
+
+# --- Netzwerk --------------------------------------------------------------------------
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_state(state: Array) -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if _karts.has(id) and state.size() == 6:
+		_store_state(id, state)
+
+
+func _store_state(id: int, s: Array) -> void:
+	_net[id] = { "pos": s[0], "heading": s[1], "speed": s[2], "steer": s[3], "drift": s[4], "boost": s[5] }
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_states(states: Dictionary, progress: Dictionary, laps: Dictionary) -> void:
+	for id: int in states:
+		if id != local_id() and _karts.has(id):
+			_store_state(id, states[id])
+	_apply_progress(progress, laps)
+
+
+func _apply_progress(progress: Dictionary, laps: Dictionary) -> void:
+	for id: int in progress:
+		_progress[id] = progress[id]
+	for id: int in laps:
+		var before: int = _laps.get(id, 0)
+		_laps[id] = laps[id]
+		if id == local_id() and laps[id] > before and laps[id] < LAPS:
+			_show_message("Letzte Runde!" if laps[id] == LAPS - 1 else "Runde %d / %d" % [laps[id] + 1, LAPS], 1.5)
+
+
+func _server_tick(delta: float) -> void:
+	var n := _track.count()
+	for id: int in _karts:
+		if not _net.has(id) or _finish_order.has(id):
+			continue
+		var p: Vector3 = _net[id]["pos"]
+		var old: int = _sv_hint[id]
+		var idx := _track.nearest(Vector2(p.x, p.z), old)
+		if old > n * 0.75 and idx < n * 0.25:
+			_sv_lap[id] += 1
+		elif old < n * 0.25 and idx > n * 0.75:
+			_sv_lap[id] -= 1
+		_sv_hint[id] = idx
+		_sv_progress[id] = _sv_lap[id] * _track.length + _track.cum[idx]
+		if _running and _sv_lap[id] >= LAPS:
+			_finish_order.append(id)
+			_finish_times[id] = _time
+			if _end_timer < 0.0:
+				_end_timer = AFTER_FIRST
+			_on_finished(id, _finish_order.size(), _time)
+			rpc_clients(&"_rpc_finished", id, _finish_order.size(), _time)
+	_broadcast_timer -= delta
+	if _broadcast_timer <= 0.0:
+		_broadcast_timer = SEND_INTERVAL
+		var states := {}
+		for id: int in _net:
+			var s: Dictionary = _net[id]
+			states[id] = [s["pos"], s["heading"], s["speed"], s["steer"], s["drift"], s["boost"]]
+		var laps := {}
+		for id: int in _sv_lap:
+			laps[id] = maxi(0, _sv_lap[id])
+		_apply_progress(_sv_progress.duplicate(), laps)
+		rpc_clients(&"_rpc_states", states, _sv_progress, laps)
+	if _running:
+		if _end_timer >= 0.0:
+			_end_timer -= delta
+		_check_end()
+
+
+func _check_end() -> void:
+	if _done or not is_server():
+		return
+	var all_done := true
+	for id: int in _karts:
+		if not _finish_order.has(id):
+			all_done = false
+	if all_done or _time >= TIME_LIMIT or (_end_timer >= 0.0 and _end_timer <= 0.0):
+		_finish_game()
+
+
+func _finish_game() -> void:
+	if _done or not is_server():
+		return
+	# Wertung: Zieleinlauf, dann nach Fortschritt
+	var rest: Array = _karts.keys().filter(func(id: int) -> bool: return not _finish_order.has(id))
+	rest.sort_custom(func(a: int, b: int) -> bool: return _sv_progress.get(a, 0.0) > _sv_progress.get(b, 0.0))
+	var order: Array = _finish_order.duplicate()
+	order.append_array(rest)
+	var scores := {}
+	for i in order.size():
+		scores[order[i]] = order.size() - i
+	_on_game_over(order)
+	rpc_clients(&"_rpc_game_over", order)
+	finish(make_ranking(scores))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_finished(id: int, place: int, time: float) -> void:
+	_on_finished(id, place, time)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_game_over(order: Array) -> void:
+	_on_game_over(order)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_on_player_left(id)
+
+
+func _on_finished(id: int, place: int, time: float) -> void:
+	_finish_times[id] = time
+	if not _finish_order.has(id):
+		_finish_order.append(id)
+	if _karts.has(id):
+		_karts[id].character.anim = "cheer"
+	if id == local_id():
+		_finished_local = true
+		_show_message("Ziel!  Platz %d  ·  %s" % [place, _fmt_time(time)], 4.0)
+
+
+func _on_game_over(_order: Array) -> void:
+	_running = false
+	_done = true
+	_finished_local = true
+
+
+func _on_player_left(id: int) -> void:
+	if _karts.has(id):
+		_karts[id].queue_free()
+		_karts.erase(id)
+	_net.erase(id)
+	_progress.erase(id)
+
+
+func _update_remote(delta: float) -> void:
+	var k := 1.0 - exp(-12.0 * delta)
+	for id: int in _karts:
+		if id == local_id() or not _net.has(id):
+			continue
+		var kart: Node3D = _karts[id]
+		var s: Dictionary = _net[id]
+		kart.position = kart.position.lerp(s["pos"], k)
+		kart.rotation.y = lerp_angle(kart.rotation.y, s["heading"], k)
+		kart.animate(delta, s["speed"], s["steer"], s["drift"], s["boost"])
+
+
+# --- Kamera und HUD ----------------------------------------------------------------------
+
+func _update_camera(delta: float) -> void:
+	var target: Node3D = _karts.get(local_id())
+	if target == null:
+		# Zuschauer: dem Führenden folgen
+		var best := -INF
+		for id: int in _karts:
+			if _progress.get(id, 0.0) > best:
+				best = _progress.get(id, 0.0)
+				target = _karts[id]
+		if target == null:
+			return
+	var yaw := _heading if target == _karts.get(local_id()) else target.rotation.y
+	var back := Vector3(sin(yaw), 0, cos(yaw))
+	var want := target.position + back * 6.5 + Vector3.UP * 2.7
+	_cam_pos = _cam_pos.lerp(want, 1.0 - exp(-8.0 * delta))
+	_camera.global_position = _cam_pos
+	_camera.look_at(target.position - back * 3.0 + Vector3.UP * 1.0)
+	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-3.0 * delta))
+	var speed := absf(_speed) if target == _karts.get(local_id()) else 15.0
+	_camera.fov = 70.0 + clampf(speed / MAX_SPEED, 0.0, 1.4) * 8.0 + _fov_kick
+
+
+func _place_of(id: int) -> int:
+	var ids: Array = _karts.keys()
+	ids.sort_custom(func(a: int, b: int) -> bool:
+		var fa := _finish_order.find(a)
+		var fb := _finish_order.find(b)
+		if fa >= 0 or fb >= 0:
+			if fa < 0:
+				return false
+			if fb < 0:
+				return true
+			return fa < fb
+		return _progress.get(a, 0.0) > _progress.get(b, 0.0))
+	return ids.find(id) + 1
+
+
+func _fmt_time(t: float) -> String:
+	return "%d:%04.1f" % [int(t) / 60, fmod(t, 60.0)]
+
+
+func _show_message(text: String, seconds: float) -> void:
+	if _center_label:
+		_center_label.text = text
+		_message_time = seconds
+
+
+func _update_hud(delta: float) -> void:
+	_message_time -= delta
+	if _message_time <= 0.0 and _center_label and not _done:
+		_center_label.text = ""
+	var own := _karts.has(local_id())
+	var lap := clampi(int(_laps.get(local_id(), 0)) + 1, 1, LAPS)
+	var left := maxf(0.0, TIME_LIMIT - _time)
+	var extra := ""
+	if _end_timer >= 0.0 or (not _finish_order.is_empty() and not _done):
+		extra = "  ·  Ziel schließt bald"
+	_status_label.text = ("Runde %d / %d  ·  %s%s" % [lap, LAPS, _fmt_time(_time), extra]) if own \
+			else "Kartrennen  ·  %s" % _fmt_time(_time)
+	if left < 15.0 and _running:
+		_status_label.text += "  ·  noch %d s" % ceili(left)
+	_place_label.text = ("%d." % _place_of(local_id())) if own else ""
+	_speed_label.text = ("%d km/h" % roundi(absf(_speed) * 3.6)) if own else ""
+	# Rangliste
+	var ids: Array = _karts.keys()
+	ids.sort_custom(func(a: int, b: int) -> bool: return _place_of(a) < _place_of(b))
+	var lines: Array[String] = []
+	for id: int in ids:
+		var color := NetworkManager.get_player_color(id).lightened(0.25).to_html(false)
+		var mark := "▶ " if id == local_id() else ""
+		var tail := ("  " + _fmt_time(_finish_times[id])) if _finish_times.has(id) else ""
+		lines.append("[color=#%s]%s%d. %s%s[/color]" % [color, mark, _place_of(id), get_player_name(id), tail])
+	_board.text = "[right]%s[/right]" % "\n".join(lines)
+	_hint_label.text = "W Gas · S Bremse/Rückwärts · A/D lenken · Leertaste beim Lenken: Driften (lange driften = Boost)" \
+			if _time < 8.0 else ""
+	_minimap.queue_redraw()
+
+
+func _build_hud() -> void:
+	_status_label = _label(28, Color.WHITE)
+	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_status_label.position = Vector2(-400, 16)
+	_status_label.custom_minimum_size = Vector2(800, 0)
+	_hud.add_child(_status_label)
+	_place_label = _label(72, Color(1, 0.85, 0.3))
+	_place_label.position = Vector2(28, 50)
+	_place_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_hud.add_child(_place_label)
+	_speed_label = _label(30, Color.WHITE)
+	_speed_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_speed_label.position = Vector2(-260, -70)
+	_speed_label.custom_minimum_size = Vector2(230, 0)
+	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hud.add_child(_speed_label)
+	_center_label = _label(54, Color(1, 0.9, 0.4))
+	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_center_label.position = Vector2(-500, -170)
+	_center_label.custom_minimum_size = Vector2(1000, 0)
+	_hud.add_child(_center_label)
+	_hint_label = _label(20, Color(1, 1, 1, 0.9))
+	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint_label.position = Vector2(-600, -40)
+	_hint_label.custom_minimum_size = Vector2(1200, 0)
+	_hud.add_child(_hint_label)
+	_board = RichTextLabel.new()
+	_board.bbcode_enabled = true
+	_board.fit_content = true
+	_board.scroll_active = false
+	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board.add_theme_font_size_override("normal_font_size", 20)
+	_board.add_theme_constant_override("outline_size", 6)
+	_board.add_theme_color_override("font_outline_color", Color.BLACK)
+	_board.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_board.position = Vector2(-330, 16)
+	_board.custom_minimum_size = Vector2(310, 0)
+	_hud.add_child(_board)
+	_minimap = Control.new()
+	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_minimap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_minimap.position = Vector2(20, -220)
+	_minimap.custom_minimum_size = Vector2(200, 200)
+	_minimap.draw.connect(_draw_minimap)
+	_hud.add_child(_minimap)
+
+
+func _draw_minimap() -> void:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p in _track.points:
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var size := hi - lo
+	var scale := 180.0 / maxf(size.x, size.y)
+	var off := Vector2(100, 100) - (lo + size / 2.0) * scale
+	var pts := PackedVector2Array()
+	for p in _track.points:
+		pts.append(p * scale + off)
+	pts.append(pts[0])
+	_minimap.draw_polyline(pts, Color(0, 0, 0, 0.55), 9.0, true)
+	_minimap.draw_polyline(pts, Color(0.85, 0.85, 0.9, 0.9), 5.0, true)
+	var start := _track.points[0] * scale + off
+	_minimap.draw_circle(start, 4.0, Color.WHITE)
+	for id: int in _karts:
+		var p: Vector3 = _karts[id].position
+		var dot := Vector2(p.x, p.z) * scale + off
+		var r := 6.5 if id == local_id() else 5.0
+		_minimap.draw_circle(dot, r + 1.5, Color.BLACK)
+		_minimap.draw_circle(dot, r, NetworkManager.get_player_color(id))
+
+
+func _label(font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 7)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label

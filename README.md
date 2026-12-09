@@ -5,8 +5,8 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
-> „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“ und
-> „Malerei-Arena“.
+> „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
+> „Malerei-Arena“ und „Kartrennen“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -451,6 +451,25 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Item: Alle 6–11 s erscheint ein schwebender Farbeimer mit Lichtsäule auf einem freien
   Feld (höchstens einer gleichzeitig). Wer ihn einsammelt, bekommt eine Extra-Farbbombe
   (Vorrat bis 3), die auch während der Abklingzeit geworfen werden kann.
+
+## Kartrennen
+
+- Rundkurs (`minigames/kartrennen/track.gd`): geschlossene Catmull-Rom-Kurve aus 14
+  Kontrollpunkten, flach, alle 2 m ein Stützpunkt (Mittellinie). Daraus entstehen Asphalt,
+  rot-weiße Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das
+  Start/Ziel-Tor, 4 leuchtende Boost-Felder und 110 Bäume (feste Saat).
+- Kart (`kart.gd`): Go-Kart in Spielerfarbe mit sitzender Figur, drehenden und lenkenden
+  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme.
+- Fahren ist client-autoritativ wie im Flieger: Jeder rechnet sein Kart selbst (Arcade-Physik
+  ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 20-mal pro Sekunde seinen Zustand.
+  Neben der Fahrbahn höchstens halbes Tempo; an der Begrenzung prallt man ab.
+- Driften: Leertaste beim Lenken ab ca. 45 km/h. Nach 1,6 s Driften werden die Funken
+  blau, beim Loslassen gibt es 1 s Boost. Boost-Felder geben 1,4 s Boost.
+- Der Server bestimmt Fortschritt und Runden aus den gemeldeten Positionen (nächster
+  Stützpunkt, nur in der Nähe des letzten gesucht). 3 Runden; nach dem ersten Zieleinlauf
+  haben die anderen noch 25 s, insgesamt höchstens 170 s.
+- Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
+- HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
 
 ## Einleitung und Siegerehrung
 

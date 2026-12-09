@@ -13,6 +13,7 @@ const MINIGAMES: Array[String] = [
 	"res://minigames/sumo_ring/info.tres",
 	"res://minigames/verstecken/info.tres",
 	"res://minigames/malerei/info.tres",
+	"res://minigames/kartrennen/info.tres",
 ]
 
 ## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames läuft
