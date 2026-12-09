@@ -393,7 +393,6 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Für Tests: `--chase-cam` zeigt das eigene Flugzeug von außen.
 - Neu im Framework: `MinigameInfo.max_teams`, `team_names`, `team_colors`
   (z. B. „Team Rot“/„Team Blau“ nur für dieses Minispiel).
-
 - Cockpit: Instrumentenbrett mit Holzmaserung, Messingringe und Glasscheiben vor den
   Instrumenten, leuchtende Zeigerspitzen, Nieten und ein kleiner Kompass.
 
