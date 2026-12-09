@@ -397,12 +397,13 @@ func _build_environment() -> void:
 			mesh.size = Vector2(160, length + 80)
 			plane.mesh = mesh
 			if _course["floor"] == "lava":
-				var mat := StandardMaterial3D.new()
-				mat.albedo_color = Color(0.85, 0.22, 0.04)
-				mat.emission_enabled = true
-				mat.emission = Color(0.9, 0.25, 0.0)
-				mat.emission_energy_multiplier = 0.5
+				# Glühende Lava mit treibenden Krustenschollen (gemeinsamer Shader)
+				mesh.subdivide_width = 80
+				mesh.subdivide_depth = int(mesh.size.y / 2.0)
+				var mat := ShaderMaterial.new()
+				mat.shader = preload("res://core/shaders/lava.gdshader")
 				plane.material_override = mat
+				plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			else:
 				# Wellen-Shader des Fliegers, in Dschungelfarben und mit kürzeren Wellen
 				mesh.subdivide_width = 80

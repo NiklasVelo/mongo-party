@@ -260,6 +260,8 @@ Minispiel, ohne Bild, und simuliert es.
   `keep_style` am WorldEnvironment.
 - Die Figuren haben ein Randlicht und eine dünne dunkle Umrisslinie
   (`core/character/outline.gdshader`), außer im Geister-Modus.
+- Gemeinsame Shader in `core/shaders/`: `lava.gdshader` (treibende Krustenschollen,
+  glühende Risse, pulsierend, ohne Texturen) für die Lavafestung und später Bodenlava.
 
 ## Die Spielfigur
 
