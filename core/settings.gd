@@ -1,7 +1,8 @@
 class_name Settings
 extends RefCounted
-## Spielereinstellungen, gespeichert in user://settings.cfg (gleiche Datei wie Name/IP).
-## Mausempfindlichkeit getrennt nach Art des Minispiels, jeweils als Faktor (1.0 = Standard).
+## Spielereinstellungen, gespeichert in user://settings.cfg (gleiche Datei wie Name/IP):
+## Grafik (Vollbild, VSync, Qualität), Lautstärke und Mausempfindlichkeit getrennt nach Art
+## des Minispiels (Faktor, 1.0 = Standard). main.gd ruft beim Start apply_all() auf.
 
 const PATH := "user://settings.cfg"
 
@@ -15,8 +16,42 @@ const MOUSE_KINDS := {
 const MIN_FACTOR := 0.2
 const MAX_FACTOR := 3.0
 
+## Grafikqualität: 0 niedrig (ohne SSAO und Leuchten, 75 % 3D-Auflösung), 1 mittel (ohne
+## SSAO), 2 hoch (alles an)
+const QUALITY_NAMES: Array[String] = ["Niedrig", "Mittel", "Hoch"]
+
+static var fullscreen := false
+static var vsync := true
+static var quality := 2
+static var volume := 1.0 # Gesamtlautstärke 0..1
+
 static var _mouse: Dictionary = {}
 static var _loaded := false
+
+
+## Alles anwenden (beim Start und nach Änderungen im Einstellungsfenster).
+static func apply_all(tree: SceneTree) -> void:
+	_ensure_loaded()
+	if DisplayServer.get_name() == "headless":
+		return
+	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != mode:
+		DisplayServer.window_set_mode(mode)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	AudioServer.set_bus_mute(0, volume <= 0.001)
+	tree.root.scaling_3d_scale = 0.75 if quality == 0 else 1.0
+	for node in tree.root.find_children("*", "WorldEnvironment", true, false):
+		var env: Environment = (node as WorldEnvironment).environment
+		if env and env.has_meta("styled"):
+			apply_quality(env)
+
+
+## Qualitätsabhängige Effekte eines Environments setzen (auch aus VisualStyle).
+static func apply_quality(env: Environment) -> void:
+	_ensure_loaded()
+	env.ssao_enabled = quality >= 2
+	env.glow_enabled = quality >= 1
 
 
 ## Faktor für eine Art, z. B. Settings.mouse("flight")
@@ -36,6 +71,10 @@ static func save() -> void:
 	cfg.load(PATH)
 	for kind: String in _mouse:
 		cfg.set_value("mouse", kind, _mouse[kind])
+	cfg.set_value("graphics", "fullscreen", fullscreen)
+	cfg.set_value("graphics", "vsync", vsync)
+	cfg.set_value("graphics", "quality", quality)
+	cfg.set_value("audio", "volume", volume)
 	cfg.save(PATH)
 
 
@@ -48,3 +87,7 @@ static func _ensure_loaded() -> void:
 		return
 	for kind: String in MOUSE_KINDS:
 		_mouse[kind] = clampf(float(cfg.get_value("mouse", kind, 1.0)), MIN_FACTOR, MAX_FACTOR)
+	fullscreen = bool(cfg.get_value("graphics", "fullscreen", false))
+	vsync = bool(cfg.get_value("graphics", "vsync", true))
+	quality = clampi(int(cfg.get_value("graphics", "quality", 2)), 0, 2)
+	volume = clampf(float(cfg.get_value("audio", "volume", 1.0)), 0.0, 1.0)

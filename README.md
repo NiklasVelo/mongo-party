@@ -580,7 +580,13 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Einstellungen
 
-- Knopf „Einstellungen“ im Hauptmenü und im Pausenmenü (ESC). Mausempfindlichkeit getrennt
+- Knopf „Einstellungen“ im Hauptmenü und im Pausenmenü (ESC).
+- Grafik: Vollbild (auch F11), VSync, Qualität Hoch / Mittel (ohne SSAO) / Niedrig (ohne
+  SSAO und Leuchten, 3D-Auflösung 75 %). Audio: Gesamtlautstärke (Bus „Master“; das Spiel
+  hat bisher keine Sounds). Gespeichert in den Abschnitten `graphics` und `audio`,
+  angewendet beim Start (`Settings.apply_all`). `--open-settings` öffnet das Fenster sofort
+  (nur zum Testen).
+- Mausempfindlichkeit getrennt
   für Lauf-Spiele (Third-Person), Ego-Sicht (Scharfschützen), Flugspiel und Autospiel
   (Umschauen), je Faktor 0,2–3,0. Gespeichert in `user://settings.cfg`, Abschnitt `mouse`.
 - Code: `core/settings.gd` (`Settings.mouse("flight")` usw.), Fenster `ui/settings_panel.gd`.

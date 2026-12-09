@@ -1,5 +1,6 @@
 extends CenterContainer
-## Einstellungsfenster (aus Hauptmenü und Pausenmenü): Mausempfindlichkeit je Spielart.
+## Einstellungsfenster (aus Hauptmenü und Pausenmenü): Grafik (Vollbild, VSync, Qualität),
+## Lautstärke und Mausempfindlichkeit je Spielart.
 ## Änderungen gelten sofort und werden beim Schließen gespeichert.
 
 signal closed
@@ -9,11 +10,17 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = Color(0, 0, 0, 0.7)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
 	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.13, 0.13, 0.17, 1.0)
+	style.set_corner_radius_all(10)
+	style.border_color = Color(1, 1, 1, 0.12)
+	style.set_border_width_all(1)
+	panel.add_theme_stylebox_override("panel", style)
 	add_child(panel)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -27,10 +34,59 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	box.add_child(title)
-	var sub := Label.new()
-	sub.text = "Mausempfindlichkeit"
-	sub.modulate = Color(0.8, 0.85, 1.0)
-	box.add_child(sub)
+	# Grafik
+	box.add_child(_section("Grafik"))
+	var gfx := GridContainer.new()
+	gfx.columns = 2
+	gfx.add_theme_constant_override("h_separation", 14)
+	box.add_child(gfx)
+	gfx.add_child(_text("Vollbild (auch F11)"))
+	var full := CheckButton.new()
+	full.button_pressed = Settings.fullscreen
+	full.toggled.connect(func(on: bool) -> void:
+		Settings.fullscreen = on
+		Settings.apply_all(get_tree()))
+	gfx.add_child(full)
+	gfx.add_child(_text("VSync"))
+	var vsync := CheckButton.new()
+	vsync.button_pressed = Settings.vsync
+	vsync.toggled.connect(func(on: bool) -> void:
+		Settings.vsync = on
+		Settings.apply_all(get_tree()))
+	gfx.add_child(vsync)
+	gfx.add_child(_text("Qualität"))
+	var quality := OptionButton.new()
+	for name in Settings.QUALITY_NAMES:
+		quality.add_item(name)
+	quality.selected = Settings.quality
+	quality.item_selected.connect(func(index: int) -> void:
+		Settings.quality = index
+		Settings.apply_all(get_tree()))
+	gfx.add_child(quality)
+	# Audio
+	box.add_child(_section("Audio"))
+	var audio := HBoxContainer.new()
+	audio.add_theme_constant_override("separation", 14)
+	box.add_child(audio)
+	audio.add_child(_text("Lautstärke"))
+	var vol := HSlider.new()
+	vol.min_value = 0.0
+	vol.max_value = 1.0
+	vol.step = 0.05
+	vol.value = Settings.volume
+	vol.custom_minimum_size = Vector2(240, 0)
+	vol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	audio.add_child(vol)
+	var vol_label := _text("%d %%" % roundi(Settings.volume * 100.0))
+	vol_label.custom_minimum_size = Vector2(54, 0)
+	audio.add_child(vol_label)
+	vol.value_changed.connect(func(v: float) -> void:
+		Settings.volume = v
+		vol_label.text = "%d %%" % roundi(v * 100.0)
+		Settings.apply_all(get_tree()))
+	# Maus
+	box.add_child(_section("Mausempfindlichkeit"))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
@@ -59,6 +115,20 @@ func _ready() -> void:
 	close.pressed.connect(_close)
 	box.add_child(close)
 	close.grab_focus.call_deferred()
+
+
+func _section(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 19)
+	label.modulate = Color(0.8, 0.85, 1.0)
+	return label
+
+
+func _text(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	return label
 
 
 func _unhandled_input(event: InputEvent) -> void:

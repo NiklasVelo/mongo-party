@@ -43,6 +43,7 @@ static func apply(env: Environment) -> void:
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.1
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	Settings.apply_quality(env) # SSAO/Leuchten je nach Grafikqualität
 	_replace_sky(env)
 
 

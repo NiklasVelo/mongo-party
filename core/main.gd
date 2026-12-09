@@ -21,8 +21,17 @@ var _screen: Screen = Screen.NONE
 var _screen_node: Node
 
 
+## F11: Vollbild an/aus
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
+		Settings.fullscreen = not Settings.fullscreen
+		Settings.apply_all(get_tree())
+		Settings.save()
+
+
 func _ready() -> void:
 	get_tree().node_added.connect(VisualStyle.on_node_added)
+	Settings.apply_all(get_tree())
 	# Shader-Varianten der Effekte schon beim Start kompilieren (siehe shader_warmup.gd)
 	add_child(preload("res://core/shader_warmup.gd").new())
 	# Nur zum automatisierten Testen: Instanz nach X Sekunden beenden.

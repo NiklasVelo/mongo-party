@@ -25,6 +25,8 @@ func _ready() -> void:
 	settings_button.pressed.connect(func() -> void: add_child(SettingsPanel.new()))
 	_quit_button.add_sibling(settings_button)
 	settings_button.get_parent().move_child(settings_button, _quit_button.get_index())
+	if CmdLine.has_flag("open-settings"): # nur zum Testen
+		add_child(SettingsPanel.new())
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
 	_load_settings()
 	_name_edit.grab_focus()
