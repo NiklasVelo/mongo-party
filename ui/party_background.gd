@@ -1,15 +1,254 @@
 class_name PartyBackground
-extends TextureRect
-## Vorgerendertes Hintergrundbild (Lobby, Zwischenstand), leicht abgedunkelt,
-## damit die Panels darauf gut lesbar bleiben. Neu erzeugen mit tools/render_background.tscn.
+extends SubViewportContainer
+## Lebendiger Hintergrund für Lobby, Ladescreen und Zwischenstand: eine kleine 3D-Bühne
+## in eigenem SubViewport (eigene Welt). Figuren jubeln, hüpfen und laufen, ein Doppeldecker
+## fliegt Kurven, Ballons schwanken, Konfetti rieselt, die Plattformen wogen, die Kamera
+## schwebt langsam und die Bühnenlichter wechseln die Farbe. Leicht abgedunkelt, damit die
+## Panels darauf lesbar bleiben. Ist der Hintergrund unsichtbar, wird nicht gerendert.
 
-const IMAGE := preload("res://assets/backgrounds/party.png")
+const CharacterScene := preload("res://core/character/character.tscn")
+const PlayerColors := preload("res://core/player_colors.gd")
+
+var _viewport: SubViewport
+var _camera: Camera3D
+var _plane: Biplane
+var _lights: Array[OmniLight3D] = []
+var _tiles: Array[Node3D] = []
+var _tile_base: Array[float] = []
+var _balloons: Array[Node3D] = []
+var _balloon_base: Array[Vector3] = []
+var _hoppers: Array = [] # [Character, Basis-Position, Phase]
+var _runners: Array = [] # [Character, Basis-Position, Phase]
+var _time := 0.0
+var _rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
-	texture = IMAGE
-	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	modulate = Color(0.72, 0.72, 0.78)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _ready() -> void:
+	_viewport = SubViewport.new()
+	_viewport.own_world_3d = true
+	_viewport.msaa_3d = Viewport.MSAA_4X
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_viewport)
+	_rng.seed = 4242
+	var world := Node3D.new()
+	_viewport.add_child(world)
+	_build(world)
+	_camera = Camera3D.new()
+	_camera.fov = 55.0
+	world.add_child(_camera)
+	_camera.look_at_from_position(Vector3(0, 3.2, 15.5), Vector3(0, 3.4, 0))
+
+
+func _process(delta: float) -> void:
+	if _viewport == null:
+		return
+	var shown := is_visible_in_tree()
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
+	if not shown:
+		return
+	_time += delta
+	var t := _time
+	# Kamera schwebt
+	_camera.look_at_from_position(Vector3(sin(t * 0.13) * 1.4, 3.2 + sin(t * 0.21) * 0.35, 15.5 + sin(t * 0.09) * 0.6),
+			Vector3(sin(t * 0.11) * 0.6, 3.4, 0))
+	# Doppeldecker fliegt eine liegende Acht über die Bühne
+	var a := t * 0.22
+	var pos := Vector3(sin(a) * 15.0, 9.5 + sin(a * 2.0) * 1.2, -13.0 + sin(a * 2.0) * 4.0)
+	var ahead := Vector3(sin(a + 0.05) * 15.0, 9.5 + sin((a + 0.05) * 2.0) * 1.2, -13.0 + sin((a + 0.05) * 2.0) * 4.0)
+	_plane.look_at_from_position(pos, ahead)
+	_plane.rotate_object_local(Vector3.FORWARD, -cos(a) * 0.5)
+	_plane.spin_propeller(delta, 0.9)
+	# Ballons schwanken
+	for i in _balloons.size():
+		var b := _balloons[i]
+		b.position = _balloon_base[i] + Vector3(sin(t * 0.7 + i) * 0.18, sin(t * 1.1 + i * 1.7) * 0.3, 0)
+		b.rotation.z = sin(t * 0.9 + i * 2.3) * 0.08
+	# Plattformen wogen
+	for i in _tiles.size():
+		var tile := _tiles[i]
+		tile.position.y = _tile_base[i] + sin(t * 1.3 + tile.position.x * 0.35 + tile.position.z * 0.25) * 0.07
+	# Hüpfer und Läufer
+	for h: Array in _hoppers:
+		var c: Character = h[0]
+		var hop := absf(sin(t * 2.4 + float(h[2])))
+		c.position.y = (h[1] as Vector3).y + hop * 1.0
+		c.anim = "jump" if hop > 0.25 else "cheer"
+	for r: Array in _runners:
+		var c: Character = r[0]
+		var base: Vector3 = r[1]
+		var phase := t * 0.7 + float(r[2])
+		c.position = base + Vector3(sin(phase) * 1.6, 0, 0)
+		# Figur schaut nach -Z: -PI/2 = Blick nach +X (Laufrichtung)
+		c.rotation.y = -PI / 2.0 if cos(phase) > 0.0 else PI / 2.0
+	# Bühnenlichter wechseln die Farbe
+	for i in _lights.size():
+		_lights[i].light_color = Color.from_hsv(fmod(t * 0.05 + i * 0.5, 1.0), 0.55, 1.0)
+
+
+func _build(world: Node3D) -> void:
+	# Abendhimmel in Lila/Pink (VisualStyle ersetzt ihn durch den Wolkenhimmel)
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.12, 0.07, 0.3)
+	sky_mat.sky_horizon_color = Color(0.85, 0.4, 0.55)
+	sky_mat.ground_horizon_color = Color(0.85, 0.4, 0.55)
+	sky_mat.ground_bottom_color = Color(0.1, 0.05, 0.18)
+	sky_mat.sun_angle_max = 0.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.55, 0.45, 0.65)
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.6, 0.35, 0.55)
+	env.fog_density = 0.012
+	env.fog_sky_affect = 0.0
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	world.add_child(world_env)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.7, 0.5, 0)
+	sun.light_color = Color(1.0, 0.85, 0.7)
+	sun.light_energy = 1.1
+	sun.shadow_enabled = true
+	world.add_child(sun)
+	for side in [-1.0, 1.0]:
+		var spot := OmniLight3D.new()
+		spot.position = Vector3(side * 7.0, 5.0, 4.0)
+		spot.light_energy = 2.5
+		spot.omni_range = 14.0
+		world.add_child(spot)
+		_lights.append(spot)
+
+	# Bühne: Schachbrett aus bunten Plattformen, nach hinten abgestuft
+	var tile_colors := [Color(0.45, 0.62, 0.85), Color(0.45, 0.78, 0.45), Color(0.68, 0.5, 0.85),
+			Color(0.95, 0.75, 0.35), Color(0.9, 0.45, 0.45)]
+	var materials := {}
+	for x in range(-9, 10):
+		for z in range(-6, 6):
+			if Vector2(x, minf(z, 0) * 1.4).length() > 10.5:
+				continue
+			var color: Color = tile_colors[posmod(x * 3 + z * 7, tile_colors.size())]
+			if (x + z) % 2 == 0:
+				color = color.darkened(0.15)
+			if not materials.has(color):
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = color
+				mat.roughness = 0.7
+				materials[color] = mat
+			var h := 0.4 + maxf(0.0, -z - 2) * 0.35 + _rng.randf() * 0.1
+			var tile := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = Vector3(1.9, h, 1.9)
+			tile.mesh = box
+			tile.material_override = materials[color]
+			tile.position = Vector3(x * 2.1, h / 2.0 - 0.4, z * 2.1)
+			world.add_child(tile)
+			_tiles.append(tile)
+			_tile_base.append(tile.position.y)
+
+	# Figuren in allen Spielerfarben, links und rechts (Mitte bleibt ruhiger für die UI)
+	var poses := [
+		[Vector3(-8.0, 0.1, 0.5), "cheer", 0.5], [Vector3(-5.6, 0.1, -1.2), "hop", 0.3],
+		[Vector3(-3.6, 0.1, 2.4), "run", 0.9], [Vector3(-10.2, 0.6, -3.5), "idle", 0.6],
+		[Vector3(8.2, 0.1, 0.4), "cheer", -0.5], [Vector3(5.4, 0.1, -1.6), "hop", -0.2],
+		[Vector3(3.8, 0.1, 2.6), "run", -0.8], [Vector3(10.0, 0.6, -3.2), "crouch", -1.2],
+	]
+	for i in poses.size():
+		var c: Character = CharacterScene.instantiate()
+		world.add_child(c)
+		c.position = poses[i][0]
+		c.rotation.y = PI + poses[i][2] # zur Kamera
+		c.set_color(PlayerColors.get_color(i))
+		c.set_name_visible(false)
+		match poses[i][1]:
+			"hop":
+				_hoppers.append([c, c.position, i * 1.3])
+			"run":
+				c.anim = "run"
+				_runners.append([c, c.position, i * 0.9])
+			_:
+				c.anim = poses[i][1]
+		if i == 3:
+			c.holds_item = true
+
+	# Ballons (Kugel + Schnur, zusammen beweglich)
+	for i in 9:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var pos := Vector3(side * _rng.randf_range(5.0, 12.0), _rng.randf_range(4.5, 9.0), _rng.randf_range(-7.0, 0.0))
+		var color := PlayerColors.get_color(_rng.randi_range(0, 7))
+		var balloon := Node3D.new()
+		balloon.position = pos
+		world.add_child(balloon)
+		var ball := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.55
+		sphere.height = 1.3
+		sphere.radial_segments = 10
+		sphere.rings = 6
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.roughness = 0.3
+		sphere.material = mat
+		ball.mesh = sphere
+		balloon.add_child(ball)
+		var string := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.02, 1.6, 0.02)
+		string.mesh = sm
+		string.position = Vector3(0, -1.4, 0)
+		balloon.add_child(string)
+		_balloons.append(balloon)
+		_balloon_base.append(pos)
+
+	# Doppeldecker
+	_plane = Biplane.new()
+	world.add_child(_plane)
+	_plane.build(0, Color(0.88, 0.2, 0.18))
+	_plane.scale = Vector3.ONE * 0.9
+
+	# Konfetti: rieselt von oben, Farben der Spieler
+	var confetti := CPUParticles3D.new()
+	confetti.amount = 320
+	confetti.lifetime = 12.0
+	confetti.preprocess = 12.0
+	confetti.position = Vector3(0, 13.0, -3.0)
+	confetti.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	confetti.emission_box_extents = Vector3(17, 0.5, 9)
+	confetti.direction = Vector3.DOWN
+	confetti.spread = 20.0
+	confetti.initial_velocity_min = 0.3
+	confetti.initial_velocity_max = 0.8
+	confetti.gravity = Vector3(0.15, -1.0, 0)
+	confetti.particle_flag_rotate_y = true
+	confetti.angular_velocity_min = -240.0
+	confetti.angular_velocity_max = 240.0
+	confetti.angle_min = 0.0
+	confetti.angle_max = 360.0
+	var ramp := Gradient.new()
+	ramp.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	var offsets := PackedFloat32Array()
+	var colors := PackedColorArray()
+	for k in 8:
+		offsets.append(k / 8.0)
+		colors.append(PlayerColors.get_color(k).lightened(0.15))
+	ramp.offsets = offsets
+	ramp.colors = colors
+	confetti.color_initial_ramp = ramp
+	var piece := BoxMesh.new()
+	piece.size = Vector3(0.16, 0.02, 0.1)
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.vertex_color_use_as_albedo = true
+	piece.material = pmat
+	confetti.mesh = piece
+	world.add_child(confetti)

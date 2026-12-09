@@ -210,9 +210,10 @@ letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Rund
 [Auslosung] -> Intro (6 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
 ```
 
-Lobby und Zwischenstand zeigen ein vorgerendertes Partybild (`assets/backgrounds/party.png`,
-2560x1440). Neu erzeugen: `godot --path . res://tools/render_background.tscn`, danach
-`godot --headless --path . --import`.
+Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
+(`ui/party_background.gd`, eigener SubViewport): Figuren jubeln, hüpfen und laufen, ein
+Doppeldecker fliegt eine Acht, Ballons schwanken, Konfetti rieselt, die Plattformen wogen,
+die Kamera schwebt und die Bühnenlichter wechseln die Farbe. Unsichtbar wird nicht gerendert.
 
 Nach der letzten Runde entfällt der Zwischenstand: Auf das Ergebnis folgt direkt die
 Siegerehrung, von dort öffnet der Leiter eine neue Lobby.
