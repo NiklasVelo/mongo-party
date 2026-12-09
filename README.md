@@ -70,8 +70,15 @@ Verlässt der Host das Spiel, landen alle anderen mit einer Meldung im Hauptmen�
   `~/.local/share/godot/export_templates/4.7.2.stable/` kopieren
   (Windows: `%APPDATA%\Godot\export_templates\4.7.2.stable\`).
 
-Die Exporteinstellungen liegen in `export_presets.cfg` (Presets „Linux“ und „Windows“). Die
-Spieldaten werden in die ausführbare Datei eingebettet, es entsteht also jeweils **eine Datei**.
+Die Exporteinstellungen liegen in `export_presets.cfg` (Presets „Linux“ und „Windows“).
+Linux: Die Spieldaten sind in die Datei eingebettet (**eine Datei**). Windows: `MongoParty.exe`
+plus `MongoParty.pck` daneben. Grund: Eine Exe mit eingebetteten Daten melden Chrome und
+Windows Defender oft fälschlich als Virus; so ist die Exe die unveränderte, offizielle
+Godot-Vorlage. Zum Weitergeben beide Dateien zippen:
+
+```bash
+cd build && python3 -c "import zipfile; z = zipfile.ZipFile('MongoParty-Windows.zip', 'w', zipfile.ZIP_DEFLATED); [z.write('windows/' + f, 'MongoParty/' + f) for f in ('MongoParty.exe', 'MongoParty.pck')]"
+```
 Die Fragen-JSON (`assets/fragen/*.json`) wird automatisch mit exportiert.
 
 ### Bauen für Linux und Windows
