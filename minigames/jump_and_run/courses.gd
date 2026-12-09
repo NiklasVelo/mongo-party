@@ -1,7 +1,7 @@
 extends RefCounted
 ## Die drei Jump-and-Run-Strecken. Pro Runde wird eine zufällig gewählt.
 ## Abschnitte siehe CourseBuilder. Zwischen zwei Abschnitten liegt immer ein Checkpoint.
-## Ziel: ca. 1 Minute für einen geübten Spieler.
+## Ziel: ca. 1,5 Minuten für einen geübten Spieler.
 
 const ALL: Array[Dictionary] = [
 	{
@@ -17,6 +17,10 @@ const ALL: Array[Dictionary] = [
 			["beam", 14.0, 2],
 			["crumble", 6],
 			["movers_y", 3, 1.4, 2.6],
+			["orbit", 4.5, 0.8, 3],
+			["tiny", 7, 0.9],
+			["movers_x", 3, 3.0, 2.6],
+			["steps", 4, 0.4, 1.2],
 			["stairs", 5, 0.9],
 		],
 	},
@@ -33,6 +37,10 @@ const ALL: Array[Dictionary] = [
 			["sweeper", 5.5, 1.4, 2],
 			["movers_x", 4, 4.0, 2.4],
 			["crumble", 7],
+			["tiny", 8, 1.0],
+			["orbit", 5.0, -1.0, 3],
+			["sweeper", 6.0, -1.6, 3],
+			["pillars", 5, 1.4],
 			["steps", 5, 0.7, 2.0],
 		],
 	},
@@ -49,6 +57,9 @@ const ALL: Array[Dictionary] = [
 			["pillars", 8, 1.8],
 			["sweeper", 6.0, 1.1, 3],
 			["movers_x", 3, 3.0, 2.8],
+			["orbit", 5.0, 0.9, 4],
+			["crumble", 6],
+			["tiny", 8, 1.1],
 			["beam", 14.0, 2],
 		],
 	},

@@ -15,7 +15,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const Courses := preload("res://minigames/jump_and_run/courses.gd")
 const CourseBuilder := preload("res://minigames/jump_and_run/course_builder.gd")
 
-const TIME_LIMIT := 90.0
+const TIME_LIMIT := 140.0
 ## Lauf- und Sprungtempo gegenüber dem Standard (Sprung ca. 1,9 m hoch, ca. 6 m weit).
 const SPEED_FACTOR := 1.2
 const JUMP_FACTOR := 1.2
@@ -151,6 +151,10 @@ func _physics_process(delta: float) -> void:
 
 func _update_moving_parts() -> void:
 	for m: Dictionary in _builder.movers:
+		if m.has("radius"): # kreisend
+			var a: float = m["phase"] + m["speed"] * _clock
+			(m["body"] as AnimatableBody3D).position = m["center"] + Vector3(cos(a), 0, sin(a)) * m["radius"]
+			continue
 		var offset: float = sin(TAU * _clock / m["period"] + m["phase"]) * m["amp"]
 		(m["body"] as AnimatableBody3D).position = m["base"] + m["axis"] * offset
 	for s: Dictionary in _builder.spinners:
@@ -384,7 +388,7 @@ func _build_environment() -> void:
 		sun.light_color = Color(1.0, 0.75, 0.6)
 	add_child(sun)
 	# Boden tief unter der Strecke (nur Deko, keine Kollision)
-	var length := 220.0
+	var length := -_builder.finish_z + 60.0
 	var floor_y := _builder.min_y - KILL_DEPTH - 1.0
 	match _course["floor"]:
 		"lava", "water":
@@ -392,18 +396,27 @@ func _build_environment() -> void:
 			var mesh := PlaneMesh.new()
 			mesh.size = Vector2(160, length + 80)
 			plane.mesh = mesh
-			var mat := StandardMaterial3D.new()
 			if _course["floor"] == "lava":
+				var mat := StandardMaterial3D.new()
 				mat.albedo_color = Color(0.85, 0.22, 0.04)
 				mat.emission_enabled = true
 				mat.emission = Color(0.9, 0.25, 0.0)
 				mat.emission_energy_multiplier = 0.5
+				plane.material_override = mat
 			else:
-				mat.albedo_color = Color(0.2, 0.5, 0.6, 0.85)
-				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				mat.metallic = 0.3
-				mat.roughness = 0.1
-			plane.material_override = mat
+				# Wellen-Shader des Fliegers, in Dschungelfarben und mit kürzeren Wellen
+				mesh.subdivide_width = 80
+				mesh.subdivide_depth = int(mesh.size.y / 2.0)
+				var mat := ShaderMaterial.new()
+				mat.shader = preload("res://minigames/flieger/water.gdshader")
+				mat.set_shader_parameter("deep_color", Color(0.08, 0.36, 0.38))
+				mat.set_shader_parameter("shallow_color", Color(0.18, 0.55, 0.5))
+				mat.set_shader_parameter("crest_color", Color(0.75, 0.95, 0.88))
+				mat.set_shader_parameter("sky_color", Color(0.7, 0.88, 0.82))
+				mat.set_shader_parameter("wave_scale", 3.0)
+				mat.set_shader_parameter("wave_height", 0.45)
+				plane.material_override = mat
+				plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			plane.position = Vector3(0, floor_y, -length / 2.0)
 			add_child(plane)
 		"clouds":

@@ -325,14 +325,17 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 - Pro Runde wird eine von drei Strecken zufällig gewählt: **Wolkenpfad**, **Lavafestung**,
   **Dschungeltempel** (`minigames/jump_and_run/courses.gd`). Alle laufen gleichzeitig; die
-  anderen sieht man halbtransparent und ohne Kollision.
+  anderen sieht man halbtransparent und ohne Kollision. Der Dschungeltempel liegt über
+  Wasser mit dem Wellen-Shader des Fliegers.
 - Bausteine (`course_builder.gd`): Trittsteine, Zickzack-Säulen, seitlich fahrende
   Plattformen, Aufzüge, schmale Stege mit Drehbalken, Kreisel-Plattformen, bröckelnde
-  Platten und Treppen. Zwischen zwei Abschnitten liegt ein Checkpoint (Fahne wird grün).
+  Platten, Treppen, sehr kleine Säulen (`tiny`, 0,75 m Standfläche) und Plattformen, die
+  waagerecht um eine begehbare Mittelsäule kreisen (`orbit`). Zwischen zwei Abschnitten
+  liegt ein Checkpoint (Fahne wird grün). Jede Strecke hat 9–10 Abschnitte.
 - Wer runterfällt, startet am letzten Checkpoint. Drehbalken stoßen einen weg.
 - Tempo und Sprung sind um 20 % erhöht (Sprung ca. 1,9 m hoch, ca. 6 m weit). Allgemein
   gibt es jetzt etwas Spielraum beim Springen: kurz nach der Kante und kurz vor der Landung.
-- Zeitlimit 90 s. Wertung: wer im Ziel ist nach Zeit, alle anderen nach Fortschritt.
+- Zeitlimit 140 s. Wertung: wer im Ziel ist nach Zeit, alle anderen nach Fortschritt.
   Rechts oben steht die Live-Rangliste.
 - Für Tests: `--course 0/1/2` erzwingt eine Strecke (auf Server und Clients angeben).
 

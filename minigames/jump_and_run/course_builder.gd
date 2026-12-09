@@ -12,6 +12,8 @@ extends RefCounted
 ##   ["sweeper", Radius, Tempo, Balken]               runde Plattform mit Kreiselbalken
 ##   ["crumble", Anzahl]                              Platten, die nach Betreten wegfallen
 ##   ["stairs", Anzahl, Anstieg]                      Treppe aus Blöcken
+##   ["tiny", Anzahl, Seitenversatz]                  sehr kleine Säulen (kaum Standfläche)
+##   ["orbit", Radius, Tempo, Plattformen]            Plattformen kreisen um eine Mittelsäule
 
 ## Abstand zwischen zwei Plattformen (Kante zu Kante)
 const GAP := 2.2
@@ -29,6 +31,7 @@ var checkpoints: Array = []
 ## Mittelpunkte aller Plattformen in Laufrichtung (für Testbots)
 var path: Array[Vector3] = []
 ## Bewegte Plattformen: [{ "body": AnimatableBody3D, "base": Vector3, "axis": Vector3, "amp", "period", "phase" }]
+## oder kreisend: [{ "body", "center": Vector3, "radius", "speed" (rad/s), "phase" }]
 var movers: Array = []
 ## Drehbalken: [{ "node": Node3D, "center": Vector3 (Höhe Balken), "length", "speed", "angle0" }]
 var spinners: Array = []
@@ -74,6 +77,8 @@ func _section(s: Array) -> void:
 		"sweeper": _sweeper(s[1], s[2], s[3])
 		"crumble": _crumble(s[1])
 		"stairs": _stairs(s[1], s[2])
+		"tiny": _tiny_pillars(s[1], s[2])
+		"orbit": _orbit(s[1], s[2], s[3])
 
 
 # --- Abschnitte --------------------------------------------------------------------------
@@ -151,6 +156,37 @@ func _stairs(count: int, rise: float) -> void:
 	for i in count:
 		_y += rise
 		_place(Vector3(_x, _y, 0), Vector3(3.2, 1.0 + _y - min_y, 2.0), 1.2)
+
+
+## Sehr kleine Säulen: nur eine Handbreit Standfläche, leichter Zickzack.
+func _tiny_pillars(count: int, shift: float) -> void:
+	for i in count:
+		var side := 0.0 if i % 3 == 0 else (1.0 if i % 3 == 1 else -1.0)
+		var dy := 0.25 if i % 2 == 1 else 0.0
+		_place(Vector3(_x + side * shift, _y + dy, 0), Vector3(0.75, 7.0, 0.75), 1.7)
+
+
+## Plattformen, die waagerecht um eine Mittelsäule kreisen. Man springt vorn auf, fährt
+## mit und springt hinten wieder ab. Die Mittelsäule ist selbst begehbar (Zwischenstopp).
+func _orbit(radius: float, speed: float, count: int) -> void:
+	var size := Vector3(2.6, 0.6, 2.6)
+	var center := Vector3(_x, _y, _z - GAP - size.z / 2.0 - radius)
+	var hub := _round_platform(center, 1.3)
+	hub.name = "OrbitHub"
+	_deco_box(center + Vector3(0, -3.0, 0), Vector3(0.8, 6.0, 0.8), _theme["accent"])
+	for i in count:
+		var body := AnimatableBody3D.new()
+		body.sync_to_physics = true
+		_add_shape(body, size, _theme["accent"] if i % 2 == 0 else _theme["main2"])
+		var phase := TAU * i / count
+		body.position = center + Vector3(cos(phase), 0, sin(phase)) * radius - Vector3(0, size.y / 2.0, 0)
+		_parent.add_child(body)
+		movers.append({ "body": body, "center": center - Vector3(0, size.y / 2.0, 0),
+				"radius": radius, "speed": speed, "phase": phase })
+	path.append(center + Vector3(0, 0, radius))
+	path.append(center)
+	path.append(center + Vector3(0, 0, -radius))
+	_z = center.z - radius - size.z / 2.0
 
 
 ## Plattform mit Abstand gap hinter die letzte setzen (pos.z wird ignoriert).
