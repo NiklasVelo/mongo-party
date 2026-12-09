@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://minigames/jump_and_run/jump_and_run.gd" id="1_jnr"]
+[ext_resource type="Script" path="res://core/character/avatar_sync.gd" id="2_sync"]
+
+[node name="JumpAndRun" type="Node3D"]
+script = ExtResource("1_jnr")
+
+[node name="Course" type="Node3D" parent="."]
+
+[node name="Avatars" type="Node3D" parent="."]
+script = ExtResource("2_sync")
+
+[node name="HudLayer" type="CanvasLayer" parent="."]

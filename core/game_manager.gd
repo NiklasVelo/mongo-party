@@ -55,6 +55,8 @@ var participants: Array[int] = []
 var teams: Array = []
 ## Wurde Solo/Team in dieser Runde ausgelost? (sonst stand der Modus fest)
 var team_drawn := false
+## Zufallswert der Runde, auf allen Instanzen gleich (z. B. für die Auswahl einer Karte).
+var round_seed := 0
 ## Ergebnis der letzten Runde: [{ name, color, place, points }], place 0 = nicht gewertet.
 var round_results: Array = []
 ## Gesamtwertung: [{ name, color, total, connected }], absteigend sortiert.
@@ -225,6 +227,7 @@ func _start_round() -> void:
 		info = forced
 	minigame_id = info.id
 	_last_minigame_id = info.id
+	round_seed = randi()
 	participants = ids
 	var team_count := _choose_team_count(info, ids.size())
 	var team_mode := team_count > 0
@@ -429,6 +432,7 @@ func _get_state() -> Dictionary:
 		"phase": phase,
 		"rounds_total": rounds_total,
 		"round_index": round_index,
+		"round_seed": round_seed,
 		"minigame_id": minigame_id,
 		"participants": participants.duplicate(),
 		"teams": teams.duplicate(true),
@@ -450,6 +454,7 @@ func _apply_state(state: Dictionary) -> void:
 	phase = state["phase"]
 	rounds_total = state["rounds_total"]
 	round_index = state["round_index"]
+	round_seed = state["round_seed"]
 	minigame_id = state["minigame_id"]
 	participants.assign(state["participants"])
 	teams = state["teams"]

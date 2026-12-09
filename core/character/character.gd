@@ -33,6 +33,7 @@ var move_speed := 1.0
 var _color := Color.WHITE
 ## Teamfarbe (transparent = kein Team): färbt Namen und Stirnband.
 var _team_color := Color.TRANSPARENT
+var _alpha := 1.0
 var _time := 0.0
 var _body_mat := StandardMaterial3D.new()
 var _head_mat := StandardMaterial3D.new()
@@ -81,6 +82,26 @@ func set_team_color(color: Color) -> void:
 	(band.material_override as StandardMaterial3D).albedo_color = color
 
 
+## Halbtransparent darstellen (z. B. andere Spieler im Jump and Run). 1.0 = normal.
+func set_ghost(alpha: float) -> void:
+	_alpha = alpha
+	var ghost := alpha < 1.0
+	for node in $Model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if ghost \
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var mat := mesh.material_override as StandardMaterial3D
+		if mat == null:
+			# Augen und Pupillen: eigenes Material, damit andere Figuren normal bleiben
+			mat = (mesh.get_surface_override_material(0) as StandardMaterial3D).duplicate()
+			mesh.material_override = mat
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if ghost else BaseMaterial3D.TRANSPARENCY_DISABLED
+		mat.albedo_color.a = alpha
+	$Model/NameTag.modulate.a = 0.4 + 0.6 * alpha
+	if is_node_ready():
+		_apply_color()
+
+
 func set_color(color: Color) -> void:
 	_color = color
 	if is_node_ready():
@@ -102,10 +123,10 @@ func set_name_visible(value: bool) -> void:
 
 
 func _apply_color() -> void:
-	_body_mat.albedo_color = _color
-	_head_mat.albedo_color = _color.lightened(0.25)
-	_leg_mat.albedo_color = _color.darkened(0.35)
-	_name_tag.modulate = _team_color if _team_color.a > 0.0 else _color.lightened(0.5)
+	_body_mat.albedo_color = Color(_color, _alpha)
+	_head_mat.albedo_color = Color(_color.lightened(0.25), _alpha)
+	_leg_mat.albedo_color = Color(_color.darkened(0.35), _alpha)
+	_name_tag.modulate = Color(_team_color if _team_color.a > 0.0 else _color.lightened(0.5), 0.4 + 0.6 * _alpha)
 
 
 func _process(delta: float) -> void:

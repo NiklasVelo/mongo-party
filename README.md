@@ -84,6 +84,7 @@ Nur für den Server (bzw. Host):
 |---------------------|----------------------------------------------------------------|
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
+| `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (Tasten-Duell) |
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
@@ -233,6 +234,21 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   ist und wer in welcher Stufe rausgeflogen ist.
 - Platzierung: Wer später rausfliegt, ist besser. In derselben Stufe zählt, wie viele
   Lampen man noch richtig hatte. Der Letzte gewinnt. Nur solo.
+
+## Jump and Run
+
+- Pro Runde wird eine von drei Strecken zufällig gewählt: **Wolkenpfad**, **Lavafestung**,
+  **Dschungeltempel** (`minigames/jump_and_run/courses.gd`). Alle laufen gleichzeitig; die
+  anderen sieht man halbtransparent und ohne Kollision.
+- Bausteine (`course_builder.gd`): Trittsteine, Zickzack-Säulen, seitlich fahrende
+  Plattformen, Aufzüge, schmale Stege mit Drehbalken, Kreisel-Plattformen, bröckelnde
+  Platten und Treppen. Zwischen zwei Abschnitten liegt ein Checkpoint (Fahne wird grün).
+- Wer runterfällt, startet am letzten Checkpoint. Drehbalken stoßen einen weg.
+- Tempo und Sprung sind um 20 % erhöht (Sprung ca. 1,9 m hoch, ca. 6 m weit). Allgemein
+  gibt es jetzt etwas Spielraum beim Springen: kurz nach der Kante und kurz vor der Landung.
+- Zeitlimit 90 s. Wertung: wer im Ziel ist nach Zeit, alle anderen nach Fortschritt.
+  Rechts oben steht die Live-Rangliste.
+- Für Tests: `--course 0/1/2` erzwingt eine Strecke (auf Server und Clients angeben).
 
 ## Einleitung und Siegerehrung
 

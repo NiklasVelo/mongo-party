@@ -37,6 +37,8 @@ var face_camera := false
 var hide_model := false
 ## Tempo-Faktor (z. B. langsamer mit Zielfernrohr).
 var speed_factor := 1.0
+## Faktor für die Absprunggeschwindigkeit (1.2 -> ca. 1,44-fache Sprunghöhe).
+var jump_factor := 1.0
 ## Überschreibt die automatische Animation, z. B. "cheer" für Gewinner.
 var forced_anim := ""
 ## Blickrichtung der Figur (Rotation um Y).
@@ -48,6 +50,17 @@ var _target_position := Vector3.ZERO
 var _target_facing := 0.0
 var _bot_dir := Vector2.ZERO
 var _bot_timer := 0.0
+## Zeit seit dem Verlassen des Bodens (Springen kurz danach ist noch erlaubt).
+var _air_time := 0.0
+## Zeit seit dem letzten Sprung-Tastendruck (kurz vor der Landung gedrückt zählt auch).
+var _jump_buffer := 1.0
+## Nach einem Stoß (knockback) kurz weniger Kontrolle.
+var _knock_time := 0.0
+
+## Kurz nach dem Verlassen einer Kante darf man noch springen ...
+const COYOTE_TIME := 0.1
+## ... und ein Tastendruck kurz vor der Landung wird gemerkt.
+const JUMP_BUFFER_TIME := 0.12
 
 @onready var character: Character = $Character
 
@@ -98,12 +111,18 @@ func _local_physics(delta: float) -> void:
 
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, camera_yaw)
 	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
+	if _knock_time > 0.0:
+		_knock_time -= delta
+		accel = AIR_ACCEL * 0.25
 	velocity.x = move_toward(velocity.x, dir.x * SPEED * speed_factor, accel * delta)
 	velocity.z = move_toward(velocity.z, dir.z * SPEED * speed_factor, accel * delta)
-	if is_on_floor():
-		if wants_jump:
-			velocity.y = JUMP_VELOCITY
-	else:
+	_air_time = 0.0 if is_on_floor() else _air_time + delta
+	_jump_buffer = 0.0 if wants_jump else _jump_buffer + delta
+	if _jump_buffer <= JUMP_BUFFER_TIME and _air_time <= COYOTE_TIME and velocity.y <= 0.5:
+		velocity.y = JUMP_VELOCITY * jump_factor
+		_jump_buffer = 1.0
+		_air_time = 1.0
+	elif not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
 
@@ -120,6 +139,21 @@ func _local_physics(delta: float) -> void:
 		anim = "run" if horizontal_speed > 0.5 else "idle"
 	else:
 		anim = "jump" if velocity.y > 0.0 else "fall"
+
+
+## Stoß von außen (z. B. ein Drehbalken). Kurz danach wenig Kontrolle.
+func knockback(impulse: Vector3) -> void:
+	velocity = impulse
+	_knock_time = 0.35
+	_air_time = 1.0
+
+
+## Sofort an eine Stelle setzen (z. B. zurück zum Checkpoint).
+func teleport(pos: Vector3, new_facing: float) -> void:
+	global_position = pos
+	velocity = Vector3.ZERO
+	facing = new_facing
+	_knock_time = 0.0
 
 
 func _remote_update(delta: float) -> void:
