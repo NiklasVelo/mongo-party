@@ -268,6 +268,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (bei Zeitablauf 1 für jeden Überlebenden). Team (nur Rot gegen Blau): Platzpunkte wie
   bei den Scharfschützen. Startplätze: jeder bzw. jedes Team auf einer anderen Seite.
 - Namen anderer Spieler erscheinen nur, wenn das Flugzeug weit weg ist (> 180 m).
+- Geschosse sind echte Projektile (320 m/s plus Flugzeugtempo, leichter Fall): auf Distanz
+  muss man vorhalten. Abgeschossene Flugzeuge trudeln unsteuerbar bis zum Boden, der Pilot
+  bleibt im Cockpit; erst der Aufprall lässt das Wrack explodieren und verschwinden.
 - Treffer erkennt der Schütze auf seinem Bildschirm; der Server prüft Rate, Entfernung
   und Team und rechnet den Schaden.
 - Für Tests: `--chase-cam` zeigt das eigene Flugzeug von außen.

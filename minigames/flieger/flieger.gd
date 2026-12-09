@@ -36,6 +36,10 @@ const RELOAD_TIME := 5.0
 const FIRE_INTERVAL := 0.1
 const SPREAD := 0.008
 const GUN_RANGE := 450.0
+## Geschosse fliegen mit endlicher Geschwindigkeit: auf Distanz muss man vorhalten.
+const BULLET_SPEED := 320.0
+const BULLET_GRAVITY := 4.0
+const BULLET_LIFETIME := GUN_RANGE / BULLET_SPEED
 
 ## Tempo in m/s (ca. 70 bis 225 km/h)
 const MIN_SPEED := 20.0
@@ -54,8 +58,8 @@ const KILL_CREDIT_TIME := 10.0
 const SEND_INTERVAL := 0.05
 ## Namen nur zeigen, wenn das Flugzeug weit weg (klein) ist.
 const NAME_DISTANCE := 180.0
-## Wie lange ein abgeschossenes Flugzeug noch brennend abstürzt.
-const FALL_TIME := 3.0
+## Abgeschossene Flugzeuge stürzen bis zum Boden; spätestens nach dieser Zeit sind sie weg.
+const MAX_FALL_TIME := 25.0
 
 ## Solo-Punkte
 const KILL_POINTS := 2
@@ -102,6 +106,9 @@ var _crashed := false
 var _camera: Camera3D
 var _spectate_index := 0
 var _remote_fire_timer: Dictionary = {}
+## Fliegende Geschosse: [{ "pos", "vel", "life", "report", "mesh" }]
+## report = eigene Geschosse (melden Treffer), sonst nur zur Anzeige.
+var _bullets: Array = []
 var _status_label: Label
 var _center_label: Label
 var _warning_label: Label
@@ -206,6 +213,7 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_fly_own(delta)
+	_update_bullets(delta)
 	if is_server():
 		_server_tick(delta)
 
@@ -553,6 +561,10 @@ func _on_prepare(data: Dictionary) -> void:
 	_autopilot = false
 	_fall_time = -1.0
 	_crashed = false
+	for b: Dictionary in _bullets:
+		if b["mesh"]:
+			(b["mesh"] as Node).queue_free()
+	_bullets.clear()
 	var own := _own_plane()
 	if own:
 		_aim_dir = -own.global_basis.z
@@ -582,10 +594,11 @@ func _on_killed(victim: int, killer: int, cause: String) -> void:
 		plane.set_hitboxes(false)
 		plane.set_damage_level(2)
 		_spawn_explosion(plane.global_position)
-		_after(FALL_TIME, func() -> void:
-			if is_instance_valid(plane) and not _alive.has(victim):
+		# Sicherheitsnetz, falls die Absturzmeldung nie ankommt
+		_after(MAX_FALL_TIME + 2.0, func() -> void:
+			if is_instance_valid(plane) and not _alive.has(victim) and _state != State.PREP:
 				plane.visible = false)
-	if victim == local_id():
+	if victim == local_id() and not _crashed:
 		_fall_time = 0.0
 		_firing = false
 	if _feed == null:
@@ -673,14 +686,14 @@ func _fly_own(delta: float) -> void:
 	var roll_cmd := 0.0
 	var yaw_cmd := 0.0
 	if falling:
-		# Abgeschossen: Nase runter, trudeln
+		# Abgeschossen: keine Steuerung, kein MG mehr. Nase runter, trudeln bis zum Boden.
 		_fall_time += delta
 		pitch_cmd = -0.6
 		roll_cmd = 0.8
 		_throttle = 0.2
-		if _fall_time > FALL_TIME:
-			_crashed = true
-			own.visible = false
+		_firing = false
+		if _fall_time > MAX_FALL_TIME:
+			_wreck_own(own)
 			return
 	else:
 		_read_controls(own, delta)
@@ -708,18 +721,47 @@ func _fly_own(delta: float) -> void:
 	var pos := own.global_position
 	var ground := maxf(_terrain.height(pos.x, pos.z), Terrain.WATER_Y)
 	if pos.y < ground + 1.2 or _terrain.hits_tree(pos, 1.5):
-		_spawn_explosion(pos)
-		if falling:
-			_crashed = true
-			own.visible = false
-		else:
+		if not falling:
 			rpc_server(&"_rpc_crash")
-			_fall_time = FALL_TIME # sofort weg
-			_crashed = true
-			own.visible = false
+		_wreck_own(own)
+		return
 	# Schießen
-	_update_gun(own, delta)
+	if not falling:
+		_update_gun(own, delta)
 	_send_own_state(own, delta)
+
+
+## Eigenes Flugzeug ist am Boden zerschellt: allen Bescheid geben.
+func _wreck_own(own: Biplane) -> void:
+	_crashed = true
+	_on_wrecked(local_id(), own.global_position)
+	rpc_server(&"_rpc_wreck", own.global_position)
+
+
+## Pilot meldet: Wrack liegt am Boden (Explosion und ausblenden bei allen).
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_wreck(pos: Vector3) -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if id != local_id():
+		_on_wrecked(id, pos)
+	for peer in GameManager.get_viewers():
+		if peer != id and NetworkManager.is_peer_connected(peer):
+			_rpc_wrecked.rpc_id(peer, id, pos)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_wrecked(id: int, pos: Vector3) -> void:
+	_on_wrecked(id, pos)
+
+
+func _on_wrecked(id: int, pos: Vector3) -> void:
+	var plane: Biplane = _planes.get(id)
+	if plane == null or not plane.visible:
+		return
+	_spawn_explosion(pos)
+	plane.visible = false
 
 
 func _read_controls(own: Biplane, delta: float) -> void:
@@ -778,23 +820,12 @@ func _update_gun(own: Biplane, delta: float) -> void:
 		return
 	_ammo -= 1
 	_fire_cooldown = FIRE_INTERVAL
-	var eye := own.global_transform * Biplane.EYE
 	var forward := -own.global_basis.z
 	var spread := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * SPREAD
-	var dir := (forward + spread).normalized()
-	var query := PhysicsRayQueryParameters3D.create(eye, eye + dir * GUN_RANGE, 1 | Biplane.HITBOX_LAYER)
-	query.exclude = _own_hitbox_rids(own)
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	var end := eye + dir * GUN_RANGE
-	if not hit.is_empty():
-		end = hit["position"]
-		var collider: Object = hit["collider"]
-		if collider and collider.has_meta("plane_id"):
-			var victim: int = collider.get_meta("plane_id")
-			if _is_enemy(local_id(), victim) and _alive.has(victim):
-				rpc_server(&"_rpc_hit", victim, String(collider.get_meta("part")))
 	_muzzle_index = 1 - _muzzle_index
-	_spawn_tracer(own.global_transform * Biplane.MUZZLES[_muzzle_index], end)
+	# Geschoss fliegt mit Flugzeugtempo + Mündungsgeschwindigkeit
+	_spawn_bullet(own.global_transform * Biplane.MUZZLES[_muzzle_index],
+			forward * _speed + (forward + spread).normalized() * BULLET_SPEED, true)
 	if _ammo == 0:
 		_start_reload()
 
@@ -841,9 +872,14 @@ func _bot_controls(own: Biplane) -> void:
 			best = other
 	_firing = false
 	if best:
-		_aim_dir = (best.global_position - pos).normalized()
+		# Vorhalten: dort hinzielen, wo der Gegner bei Ankunft der Kugel ist
+		var target := best.global_position
+		if _net.has(best.plane_id):
+			var flight := pos.distance_to(target) / BULLET_SPEED
+			target += (-best.global_basis.z) * float(_net[best.plane_id]["speed"]) * flight
+		_aim_dir = (target - pos).normalized()
 		var forward := -own.global_basis.z
-		_firing = forward.angle_to(_aim_dir) < 0.08 and best.global_position.distance_to(pos) < 350.0
+		_firing = forward.angle_to(_aim_dir) < 0.06 and best.global_position.distance_to(pos) < 350.0
 	if pos.y - _terrain.height(pos.x, pos.z) < 70.0:
 		_aim_dir = (_aim_dir + Vector3.UP * 1.5).normalized()
 	_clamp_aim(own)
@@ -875,9 +911,10 @@ func _update_remote_planes(delta: float) -> void:
 		if n["firing"] and plane.visible and _camera:
 			var t: float = _remote_fire_timer.get(id, 0.0) - delta
 			if t <= 0.0:
-				t = FIRE_INTERVAL * 2.0
+				t = FIRE_INTERVAL
 				var muzzle := plane.global_transform * Biplane.MUZZLES[randi() % 2]
-				_spawn_tracer(muzzle, muzzle + (-plane.global_basis.z) * 250.0)
+				var fwd := -plane.global_basis.z
+				_spawn_bullet(muzzle, fwd * float(n["speed"]) + fwd * BULLET_SPEED, false)
 			_remote_fire_timer[id] = t
 		# Namen nur aus großer Entfernung
 		if _camera:
@@ -1072,27 +1109,70 @@ func _after(seconds: float, callback: Callable) -> void:
 
 # --- Effekte --------------------------------------------------------------------------
 
-func _spawn_tracer(from: Vector3, to: Vector3) -> void:
-	var length := from.distance_to(to)
-	if length < 0.5:
+## Neues Geschoss. Eigene Geschosse (report) prüfen per Strahl, ob sie etwas treffen.
+func _spawn_bullet(pos: Vector3, vel: Vector3, report: bool) -> void:
+	if _camera == null and not report:
 		return
-	var tracer := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.06, 0.06, minf(length, 40.0))
-	tracer.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1, 0.85, 0.4)
-	tracer.material_override = mat
-	tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_effects.add_child(tracer)
-	# Kurzes Leuchtgeschoss, das zum Ziel fliegt
-	var dir := (to - from).normalized()
-	tracer.global_transform = Transform3D(Basis.looking_at(dir), from + dir * minf(length, 40.0) / 2.0)
-	var travel := length / 600.0
-	var tween := tracer.create_tween()
-	tween.tween_property(tracer, "global_position", to - dir * minf(length, 40.0) / 2.0, travel)
-	tween.tween_callback(tracer.queue_free)
+	var mesh: MeshInstance3D = null
+	if _camera:
+		mesh = MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.07, 0.07, 5.0)
+		mesh.mesh = box
+		mesh.material_override = _tracer_material()
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_effects.add_child(mesh)
+	_bullets.append({ "pos": pos, "vel": vel, "life": BULLET_LIFETIME, "report": report, "mesh": mesh })
+
+
+var _tracer_mat: StandardMaterial3D
+
+
+func _tracer_material() -> StandardMaterial3D:
+	if _tracer_mat == null:
+		_tracer_mat = StandardMaterial3D.new()
+		_tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_tracer_mat.albedo_color = Color(1, 0.85, 0.4)
+	return _tracer_mat
+
+
+func _update_bullets(delta: float) -> void:
+	if _bullets.is_empty():
+		return
+	var space := get_world_3d().direct_space_state
+	var own := _own_plane()
+	var exclude: Array[RID] = _own_hitbox_rids(own) if own else []
+	var keep: Array = []
+	for b: Dictionary in _bullets:
+		var from: Vector3 = b["pos"]
+		b["vel"] = (b["vel"] as Vector3) + Vector3.DOWN * BULLET_GRAVITY * delta
+		var to: Vector3 = from + (b["vel"] as Vector3) * delta
+		b["life"] = float(b["life"]) - delta
+		var done := float(b["life"]) <= 0.0
+		if b["report"]:
+			var query := PhysicsRayQueryParameters3D.create(from, to, 1 | Biplane.HITBOX_LAYER)
+			query.exclude = exclude
+			var hit := space.intersect_ray(query)
+			if not hit.is_empty():
+				done = true
+				to = hit["position"]
+				var collider: Object = hit["collider"]
+				if collider and collider.has_meta("plane_id"):
+					var victim: int = collider.get_meta("plane_id")
+					if _is_enemy(local_id(), victim) and _alive.has(victim):
+						rpc_server(&"_rpc_hit", victim, String(collider.get_meta("part")))
+		elif to.y < _terrain.height(to.x, to.z):
+			done = true
+		b["pos"] = to
+		var mesh: MeshInstance3D = b["mesh"]
+		if done:
+			if mesh:
+				mesh.queue_free()
+			continue
+		if mesh:
+			mesh.global_transform = Transform3D(Basis.looking_at((b["vel"] as Vector3).normalized()), to)
+		keep.append(b)
+	_bullets = keep
 
 
 func _spawn_explosion(pos: Vector3) -> void:
