@@ -13,4 +13,4 @@ supports_solo = true
 supports_teams = false
 min_players = 4
 max_players = 8
-max_duration = 340.0
+max_duration = 400.0

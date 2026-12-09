@@ -16,8 +16,8 @@ extends Minigame
 const Props := preload("res://minigames/verstecken/props.gd")
 
 const PREP_TIME := 3.0
-const HIDE_TIME := 25.0
-const SEEK_TIME := 75.0
+const HIDE_TIME := 30.0
+const SEEK_TIME := 90.0
 const END_TIME := 4.0
 const HINT_INTERVAL := 20.0
 ## Reichweite fürs Antippen (vom Sucher aus) und fürs Verwandeln (vom Versteckten aus)
@@ -25,7 +25,9 @@ const TAP_RANGE := 3.2
 const DISGUISE_RANGE := 6.0
 const TAP_COOLDOWN := 0.5
 const MISS_COOLDOWN := 2.0
-const HALF_SIZE := 21.0
+const HALF_SIZE := 32.0
+## Anzahl Objekte auf dem Hof (feste Saat, siehe _build_farm)
+const PROP_COUNT := 220
 const SEEKER_COLOR := Color(0.95, 0.2, 0.2)
 
 enum State { WAITING, PREP, HIDE, SEEK, END, DONE }
@@ -613,40 +615,56 @@ func _bot_brain(pos: Vector3) -> Vector2:
 # --- Bauernhof ----------------------------------------------------------------------
 
 func _build_farm() -> void:
-	# Boden (Gras) und Weg
+	# Boden (Gras) und Wege
 	var G := SurfaceMaterial.Kind
 	_block(Vector3(0, -0.5, 0), Vector3(HALF_SIZE * 2 + 4, 1, HALF_SIZE * 2 + 4), Color(0.45, 0.68, 0.32), G.GRASS)
 	_deco(Vector3(0, 0.01, 0), Vector3(5, 0.02, HALF_SIZE * 2), Color(0.66, 0.56, 0.4), G.DIRT)
 	_deco(Vector3(0, 0.012, 0), Vector3(HALF_SIZE * 2, 0.02, 4), Color(0.66, 0.56, 0.4), G.DIRT)
+	_deco(Vector3(-HALF_SIZE / 2.0, 0.011, -HALF_SIZE / 2.0), Vector3(3, 0.02, HALF_SIZE), Color(0.66, 0.56, 0.4), G.DIRT)
 	# Zaun ringsum
 	for side in [-1.0, 1.0]:
 		_block(Vector3(0, 0.6, side * HALF_SIZE), Vector3(HALF_SIZE * 2, 1.2, 0.3), Color(0.72, 0.55, 0.36), G.WOOD)
 		_block(Vector3(side * HALF_SIZE, 0.6, 0), Vector3(0.3, 1.2, HALF_SIZE * 2), Color(0.72, 0.55, 0.36), G.WOOD)
-	# Gebäude als Sichtschutz
-	_building(Vector3(-12, 0, -12), Vector3(10, 5, 7), Color(0.72, 0.22, 0.18), Color(0.4, 0.3, 0.28)) # Scheune
-	_building(Vector3(12, 0, 11), Vector3(7, 4, 6), Color(0.92, 0.88, 0.78), Color(0.5, 0.25, 0.2)) # Wohnhaus
-	_building(Vector3(12, 0, -12), Vector3(5, 3, 4), Color(0.55, 0.42, 0.3), Color(0.35, 0.3, 0.28)) # Schuppen
-	_building(Vector3(-12, 0, 12), Vector3(4, 2.5, 6), Color(0.6, 0.5, 0.36), Color(0.38, 0.32, 0.26)) # Stall
+	# Gebäude als Sichtschutz: [Mitte, Größe, Wand, Dach]
+	var buildings := [
+		[Vector3(-20, 0, -21), Vector3(12, 6, 9), Color(0.72, 0.22, 0.18), Color(0.4, 0.3, 0.28)], # Scheune
+		[Vector3(21, 0, 19), Vector3(8, 4, 7), Color(0.92, 0.88, 0.78), Color(0.5, 0.25, 0.2)], # Wohnhaus
+		[Vector3(20, 0, -21), Vector3(6, 3, 5), Color(0.55, 0.42, 0.3), Color(0.35, 0.3, 0.28)], # Schuppen
+		[Vector3(-21, 0, 19), Vector3(5, 2.5, 8), Color(0.6, 0.5, 0.36), Color(0.38, 0.32, 0.26)], # Stall
+		[Vector3(9, 0, 26), Vector3(4, 2.2, 3), Color(0.85, 0.75, 0.55), Color(0.5, 0.3, 0.22)], # Hühnerstall
+		[Vector3(-27, 0, 0), Vector3(4, 3, 6), Color(0.5, 0.45, 0.4), Color(0.32, 0.3, 0.3)], # Geräteschuppen
+		[Vector3(27, 0, 1), Vector3(6, 4, 9), Color(0.7, 0.3, 0.2), Color(0.38, 0.3, 0.28)], # zweite Scheune
+		[Vector3(-9, 0, 25), Vector3(5, 2.5, 4), Color(0.8, 0.8, 0.75), Color(0.45, 0.45, 0.5)], # Werkstatt
+	]
+	var blocked: Array[Rect2] = [Rect2(-4, -4, 8, 8)] # Mitte frei (Start)
+	for b: Array in buildings:
+		_building(b[0], b[1], b[2], b[3])
+		blocked.append(Rect2(b[0].x - b[1].x / 2.0, b[0].z - b[1].z / 2.0, b[1].x, b[1].z))
+	# Silo (rund, hoch)
+	_silo(Vector3(-8, 0, -27))
+	blocked.append(Rect2(-10.5, -29.5, 5, 5))
 	# Bäume
-	for p in [Vector3(-4, 0, -17), Vector3(5, 0, -6), Vector3(-17, 0, 2), Vector3(17, 0, -1),
-			Vector3(-5, 0, 7), Vector3(4, 0, 17)]:
+	for p in [Vector3(-4, 0, -17), Vector3(6, 0, -8), Vector3(-17, 0, 3), Vector3(16, 0, -2),
+			Vector3(-6, 0, 9), Vector3(5, 0, 16), Vector3(-28, 0, -12), Vector3(28, 0, -14),
+			Vector3(12, 0, -28), Vector3(-15, 0, 28), Vector3(27, 0, 28), Vector3(-27, 0, 27),
+			Vector3(14, 0, 8), Vector3(-13, 0, -7)]:
 		_block(p + Vector3(0, 1.2, 0), Vector3(0.5, 2.4, 0.5), Color(0.42, 0.3, 0.2), G.WOOD)
 		_deco(p + Vector3(0, 3.0, 0), Vector3(2.4, 1.8, 2.4), Color(0.28, 0.55, 0.25), G.FOLIAGE)
-	# Objekte verteilen (feste Saat: auf allen Rechnern gleich)
+		blocked.append(Rect2(p.x - 0.5, p.z - 0.5, 1.0, 1.0))
+	# Objekte verteilen. Feste Saat und NUR rng benutzen: Das Layout muss auf allen
+	# Rechnern gleich sein (sonst stünden Versteckte hinter Objekten, die andere nicht sehen).
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5150
-	var blocked: Array[Rect2] = [Rect2(-17.5, -16, 11, 8), Rect2(8, 7.5, 8, 7), Rect2(9, -14.5, 6, 5),
-			Rect2(-14.5, 8.5, 5, 7), Rect2(-4, -4, 8, 8)]
 	var placed: Array[Vector3] = []
 	var tries := 0
-	while placed.size() < 90 and tries < 3000:
+	while placed.size() < PROP_COUNT and tries < 8000:
 		tries += 1
 		var kind := rng.randi() % Props.KINDS.size()
 		var pos := Vector3(rng.randf_range(-HALF_SIZE + 1.5, HALF_SIZE - 1.5), 0,
 				rng.randf_range(-HALF_SIZE + 1.5, HALF_SIZE - 1.5))
-		# Häufchen an Gebäuden: Plätze nahe Gebäuden bevorzugen
+		# Häufchen: oft neben ein schon liegendes Objekt
 		if placed.size() > 0 and rng.randf() < 0.55:
-			pos = placed.pick_random() + Vector3(rng.randf_range(-2.2, 2.2), 0, rng.randf_range(-2.2, 2.2))
+			pos = placed[rng.randi() % placed.size()] + Vector3(rng.randf_range(-2.2, 2.2), 0, rng.randf_range(-2.2, 2.2))
 		var free := absf(pos.x) < HALF_SIZE - 1.0 and absf(pos.z) < HALF_SIZE - 1.0
 		for r in blocked:
 			if r.grow(0.8).has_point(Vector2(pos.x, pos.z)):
@@ -659,6 +677,39 @@ func _build_farm() -> void:
 		placed.append(pos)
 		_prop(kind, pos, rng.randf() * TAU)
 	_prop_spots = placed
+
+
+func _silo(center: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = center + Vector3(0, 4.5, 0)
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 2.3
+	mesh.bottom_radius = 2.3
+	mesh.height = 9.0
+	mesh.radial_segments = 16
+	mi.mesh = mesh
+	mi.material_override = SurfaceMaterial.make(Color(0.75, 0.75, 0.78), SurfaceMaterial.Kind.PLASTER, 0.0)
+	body.add_child(mi)
+	var roof := MeshInstance3D.new()
+	var roof_mesh := CylinderMesh.new()
+	roof_mesh.top_radius = 0.2
+	roof_mesh.bottom_radius = 2.5
+	roof_mesh.height = 1.6
+	roof_mesh.radial_segments = 16
+	roof.mesh = roof_mesh
+	roof.position.y = 5.3
+	roof.material_override = Props.material(Color(0.45, 0.48, 0.52))
+	body.add_child(roof)
+	var shape := CylinderShape3D.new()
+	shape.radius = 2.3
+	shape.height = 9.0
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	_world.add_child(body)
 
 
 func _prop(kind: int, pos: Vector3, yaw: float) -> void:

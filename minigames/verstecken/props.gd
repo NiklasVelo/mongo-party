@@ -41,6 +41,34 @@ const KINDS: Array[Dictionary] = [
 		["cyl", Vector3(0.13, 0.2, 0), Vector3(0, 0.75, 0), Color(0.8, 0.82, 0.85)],
 		["cyl", Vector3(0.16, 0.06, 0), Vector3(0, 0.87, 0), Color(0.55, 0.58, 0.62)],
 	] },
+	{ "name": "Holzstapel", "size": Vector3(1.3, 0.7, 0.8), "parts": [
+		["box", Vector3(1.3, 0.22, 0.8), Vector3(0, 0.11, 0), Color(0.5, 0.34, 0.2)],
+		["box", Vector3(1.25, 0.22, 0.7), Vector3(0.02, 0.34, 0), Color(0.58, 0.4, 0.24)],
+		["box", Vector3(1.2, 0.22, 0.6), Vector3(-0.03, 0.57, 0), Color(0.5, 0.34, 0.2)],
+	] },
+	{ "name": "Gießkanne", "size": Vector3(0.6, 0.45, 0.35), "parts": [
+		["cyl", Vector3(0.17, 0.35, 0), Vector3(0, 0.18, 0), Color(0.3, 0.6, 0.35)],
+		["box", Vector3(0.32, 0.06, 0.06), Vector3(0.25, 0.3, 0), Color(0.3, 0.6, 0.35)],
+		["box", Vector3(0.06, 0.12, 0.25), Vector3(0, 0.4, 0), Color(0.25, 0.5, 0.3)],
+	] },
+	{ "name": "Reifen", "size": Vector3(1.0, 0.4, 1.0), "parts": [
+		["cyl", Vector3(0.5, 0.4, 0), Vector3(0, 0.2, 0), Color(0.13, 0.13, 0.14)],
+		["cyl", Vector3(0.28, 0.42, 0), Vector3(0, 0.2, 0), Color(0.35, 0.35, 0.38)],
+	] },
+	{ "name": "Rundballen", "size": Vector3(1.2, 1.1, 1.2), "parts": [
+		["cyl", Vector3(0.6, 1.1, 0), Vector3(0, 0.55, 0), Color(0.86, 0.74, 0.38)],
+		["cyl", Vector3(0.62, 0.08, 0), Vector3(0, 0.55, 0), Color(0.7, 0.55, 0.25)],
+	] },
+	{ "name": "Kohlkopf", "size": Vector3(0.6, 0.5, 0.6), "parts": [
+		["ball", Vector3(0.3, 0.5, 0), Vector3(0, 0.25, 0), Color(0.55, 0.75, 0.4)],
+		["ball", Vector3(0.2, 0.35, 0), Vector3(0, 0.3, 0), Color(0.7, 0.85, 0.5)],
+	] },
+	{ "name": "Hundehütte", "size": Vector3(1.0, 1.0, 1.2), "parts": [
+		["box", Vector3(0.9, 0.7, 1.1), Vector3(0, 0.35, 0), Color(0.7, 0.45, 0.28)],
+		["box", Vector3(1.0, 0.2, 1.2), Vector3(0, 0.8, 0), Color(0.6, 0.2, 0.18)],
+		["box", Vector3(0.7, 0.15, 1.0), Vector3(0, 0.95, 0), Color(0.6, 0.2, 0.18)],
+		["box", Vector3(0.35, 0.4, 0.05), Vector3(0, 0.25, 0.55), Color(0.15, 0.1, 0.08)],
+	] },
 ]
 
 static var _materials: Dictionary = {}
