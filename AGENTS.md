@@ -1,0 +1,112 @@
+# AGENTS.md – Arbeitsanweisungen für KI-Agenten
+
+Diese Datei ist der Einstiegspunkt für jede KI, die an **Mongo Party** arbeitet. Wer seinen
+Kontext verloren hat, liest zuerst diese Datei, dann die `README.md` (technische Details
+zu jedem Minispiel und zum Framework) und dann `git log --oneline | head -30`.
+
+## Projekt in einem Satz
+
+3D-Low-Poly-Multiplayer-Partyspiel (1–8 Spieler) in **Godot 4.7** / GDScript. Ein
+**dedizierter Server** (ENet, Port 7777) simuliert alles, Clients verbinden sich. Eine Partie
+besteht aus N Runden, jede Runde ist ein zufälliges Minispiel. Ausgeliefert wird per
+Launcher auf Desktop-PCs (Linux/Windows), **nicht** im Web.
+Repo: `git@github.com:devjosh8/mongo-party.git`, Branch `main`.
+
+## Feste Regeln (vom Nutzer vorgegeben)
+
+**Sprache und Kommunikation**
+- Der Nutzer schreibt Deutsch. Antworten auf **Deutsch**, knapp.
+- Bezeichner im Code (Variablen, Funktionen, Klassen, Dateien): **Englisch**.
+  Kommentare, README, Commit-Messages und alle Texte im Spiel: **Deutsch**.
+
+**Git**
+- Nach jedem fertigen Feature committen **und pushen** (ausdrücklich erlaubt).
+- Commit-Messages auf Deutsch, Zeile `Co-Authored-By: …` des jeweiligen Modells am Ende.
+- `build/` (Binaries, Windows-Zip) wird nicht bei jedem Feature neu gebaut.
+
+**Testen**
+- Wenige, gebündelte Testläufe. Pro Änderung höchstens: ein Botlauf + bei Optischem ein
+  Screenshot-Kontaktbogen. Für kosmetische Kleinigkeiten nicht erneut laufen lassen.
+- Testclients **immer mit `--no-intro`** starten.
+- Standardweg: `tools/test_run.sh OUT PORT MINISPIEL BOTS SEKUNDEN` (siehe Skriptkopf).
+  Mehrere Läufe parallel mit verschiedenen Ports. Screenshots mit ImageMagick
+  `montage a.png b.png -tile 2x1 -geometry 853x690+4+4 sheet.png` zusammenfassen und ansehen.
+- `godot --headless --script …` funktioniert für Spielskripte **nicht** (keine Autoloads).
+- Nach einem neuen `class_name`: `godot --headless --path . --import`.
+- Die Bots in **Plattform-Fallen** funktionieren nur auf der obersten Ebene. **Nicht beheben**
+  (Nutzerentscheidung: später spielen nur echte Spieler).
+
+**Spieldesign**
+- **Jedes Minispiel nutzt die Spielfigur des Spielers** (Blockfigur in Spielerfarbe, mit
+  Animationen und Name über dem Kopf), auch wenn sie nur irgendwo sitzt.
+- Die Kamera ist pro Minispiel frei wählbar (Third-Person, Ego, fest …).
+- Solo/Team pro Minispiel in `info.tres` (`supports_solo`, `supports_teams`). Teams nur exakt
+  gleich groß (2–4 Teams, je ≥ 2 Spieler); bei 1–3, 5, 7 Spielern immer solo.
+- Punkte 10/7/5/3/2/1/0, Gleichstand teilt den besseren Platz.
+- Intro/Ergebnis/Zwischenstand laufen automatisch weiter; Ergebnis/Endstand je 5 s.
+- Fragen der Wissensabfrage: `assets/fragen/wissensabfrage.json`. **Format stabil halten**
+  (der Nutzer füllt sie per KI auf).
+- Verstecken (Prop Hunt): genau 1 Sucher, mindestens 4 Spieler, nur solo.
+- Assets: nichts herunterladen ohne Zustimmung. Grafik entsteht prozedural (Shader, Meshes
+  aus Code). Keine Nachbauten existierender Spiele.
+
+## Architektur-Spickzettel
+
+| Was | Wo |
+|---|---|
+| Netzwerk, Lobby-Zustand | `core/network_manager.gd` (Autoload `NetworkManager`) |
+| Rundenablauf, Punkte, Phasen | `core/game_manager.gd` (Autoload `GameManager`) |
+| Minispiel-Basisklasse | `core/minigame.gd` (`Minigame`) |
+| Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
+| Kommandozeile | `core/cmdline.gd`, Tabelle in der README |
+| Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
+| Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
+| Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
+| Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
+
+Wichtige Muster:
+- Der **Server ist autoritativ**. Clients schicken Eingaben per `rpc_server`, der Server
+  schickt Zustand per `rpc_clients`. Im Host-Modus ruft `rpc_server` direkt auf.
+- Alles, was auf allen Rechnern gleich aussehen muss (z. B. Objektverteilung), mit einem
+  `RandomNumberGenerator` mit fester Saat bauen, **nie** mit dem globalen Zufall.
+- Lauf-Spiele: `AvatarSync.spawn(players, positions, facings)`; `PlayerAvatar` hat
+  `controls_enabled`, `speed_factor`, `knockback()`, `teleport()`, `bot_brain` (Callable →
+  Richtung `Vector2`). Bots (`--bot`) sollen jedes neue Minispiel grob spielen können.
+- Materialien: `SurfaceMaterial.make(farbe, SurfaceMaterial.Kind.X)` statt flacher Farben.
+  Leuchten: Farben/Emission > 1 glühen über das Glow aus `VisualStyle`.
+- Neues Minispiel: Anleitung „Ein neues Minispiel hinzufügen“ in der README. Danach
+  README-Abschnitt für das Spiel schreiben und es in der „Stand“-Zeile oben ergänzen.
+
+## Arbeitsablauf
+
+1. Offene Aufgabe aus der Liste unten nehmen (Reihenfolge einhalten).
+2. Umsetzen, kurz mit Bots testen, README aktualisieren.
+3. Committen, pushen, Aufgabe hier abhaken (`[x]`), Annahmen notieren.
+4. Kurz auf Deutsch berichten. Bei Designfragen, die der Nutzer nicht entschieden hat:
+   sinnvoll entscheiden und die Annahme im Bericht nennen.
+
+## Aufgabenliste
+
+Erledigt (Auswahl): alle Minispiele aus der README, Grafik-Runde (Forward+, VisualStyle,
+Outline, Lava, Oberflächen-Shader, Wind, Wolkenhimmel, Staub/Kamerastoß, Leuchten),
+Flieger-Cockpit, größerer Verstecken-Hof.
+
+Offen, in dieser Reihenfolge:
+- [ ] Scharfschützen: Gewehr optisch etwas aufwerten (nach eigenem Ermessen)
+- [ ] Malerei-Arena: zufällig auf der Map erscheinendes Item, gibt eine Extra-Farbbombe
+- [ ] Kartrennen
+- [ ] Bodenlava (Lava steigt, Plattformen hochklettern; Lava-Shader wiederverwenden)
+- [ ] Hot Potato: `min_players = 5`, nur solo
+- [ ] Kritzel-Raten, Vorgaben:
+  - Solo: wer zuerst errät, gewinnt. Team: das Team, das zuerst errät. **Nur 2er-Teams.**
+  - Zeichner kann Stiftgröße und Farbe ändern, radieren und alles löschen.
+  - Das Wort ist für alle zuerst komplett als Unterstriche zu sehen; mit der Zeit werden
+    Buchstaben aufgedeckt.
+  - Zum Start 100 zeichenbare deutsche Nomen.
+  - Maximal 3 Runden. Nicht jeder muss zeichnen, aber niemand zeichnet doppelt.
+
+## Bekannte Baustellen (nicht von selbst angehen)
+
+- Bots im Jump and Run kommen kaum voran.
+- Bots in Verstecken schummeln (kennen die Verstecke). Reicht für Tests.
+- Verbindung zum VPS ungeklärt; nur auf Nachfrage wieder versuchen.
