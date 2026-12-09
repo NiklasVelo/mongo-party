@@ -130,8 +130,10 @@ func _physics_process(delta: float) -> void:
 	_update_progress()
 	if _running:
 		_update_own(delta)
-		if is_server():
-			_server_tick(delta)
+	# Der Server tickt auch nach "alle im Ziel" weiter (_running ist dann false),
+	# sonst läuft die kurze Nachlaufzeit bis zum Spielende nie ab.
+	if is_server() and (_running or _end_timer >= 0.0):
+		_server_tick(delta)
 	if _camera:
 		var own := _avatars.local_avatar
 		if own:
