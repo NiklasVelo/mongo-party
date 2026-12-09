@@ -37,6 +37,17 @@ const HITBOX_LAYER := 4
 ## Radius der Startgruppe eines Teams.
 const TEAM_SPAWN_RADIUS := 2.5
 const TEAM_SPAWN_DISTANCE := 32.0
+## Schutzzeit nach dem Start eines Durchgangs: Treffer zählen nicht.
+const PROTECT_TIME := 5.0
+## Zone: ab ZONE_START s schrumpft sie bis ZONE_END s auf ZONE_MIN_RADIUS.
+## Außerhalb verliert man Lebenspunkte (Schaden steigt mit der Zeit), bei 0 ist man raus.
+const ZONE_START := 45.0
+const ZONE_END := 80.0
+const ZONE_START_RADIUS := 62.0
+const ZONE_MIN_RADIUS := 8.0
+const ZONE_DAMAGE := 14.0
+const ZONE_DAMAGE_LATE := 30.0
+const MAX_HEALTH := 100.0
 
 enum State { WAITING, PREP, FIGHT, END, DONE }
 
@@ -52,6 +63,13 @@ var _alive: Array[int] = []
 ## Gruppe -> Punkte (Gruppe = Spieler-ID solo, Team-Index im Team-Modus)
 var _points: Dictionary = {}
 var _time_left := 0.0
+var _zone_center := Vector3.ZERO
+var _health: Dictionary = {} # Peer-ID -> Lebenspunkte gegen die Zone (Server + eigene Anzeige)
+var _health_sync := 0.0
+var _zone_wall: MeshInstance3D
+var _zone_mat: StandardMaterial3D
+var _zone_tint: ColorRect
+var _health_bar: ProgressBar
 var _hitboxes: Dictionary = {} # Peer-ID -> StaticBody3D
 
 # Lokal
@@ -119,6 +137,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	if own:
 		own.hide_model = true # Ego-Perspektive: eigene Figur nicht sehen
 		_yaw = own.facing
+		if own.bot:
+			own.bot_brain = _bot_brain
 	if not NetworkManager.is_dedicated_server():
 		_camera = Camera3D.new()
 		_camera.fov = FOV_NORMAL
@@ -127,6 +147,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_camera.make_current()
 		_build_viewmodel()
 		_build_hud()
+		_build_zone()
 		_update_camera(0.0)
 
 
@@ -172,13 +193,148 @@ func _process(delta: float) -> void:
 						_start_round()
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_update_hitbox_heights()
+	if is_server() and _state == State.FIGHT:
+		_zone_tick(delta)
 	# Schüsse im Physik-Schritt auswerten (nur dort darf der Raum abgefragt werden)
 	if is_server():
 		for shot: Array in _pending_shots:
 			_server_shot(shot[0], shot[1], shot[2])
 		_pending_shots.clear()
+
+
+# --- Zone und Schutzzeit -----------------------------------------------------------
+
+## Sekunden seit Beginn des Kampfes in diesem Durchgang
+func _fight_time() -> float:
+	return ROUND_TIME - _time_left if _state == State.FIGHT else 0.0
+
+
+func zone_radius() -> float:
+	var t := clampf((_fight_time() - ZONE_START) / (ZONE_END - ZONE_START), 0.0, 1.0)
+	return lerpf(ZONE_START_RADIUS, ZONE_MIN_RADIUS, t)
+
+
+func _outside_zone(pos: Vector3) -> bool:
+	return Vector2(pos.x - _zone_center.x, pos.z - _zone_center.z).length() > zone_radius()
+
+
+## Server: Schaden außerhalb der Zone, bei 0 Lebenspunkten raus.
+func _zone_tick(delta: float) -> void:
+	if _fight_time() < ZONE_START:
+		return
+	var late := clampf((_fight_time() - ZONE_START) / (ZONE_END - ZONE_START), 0.0, 1.0)
+	var dps := lerpf(ZONE_DAMAGE, ZONE_DAMAGE_LATE, late)
+	var out: Array[int] = []
+	for id in _alive:
+		var avatar := _avatars.get_avatar(id)
+		if avatar == null or not _outside_zone(avatar.global_position):
+			continue
+		_health[id] = float(_health.get(id, MAX_HEALTH)) - dps * delta
+		if _health[id] <= 0.0:
+			out.append(id)
+	_health_sync -= delta
+	if _health_sync <= 0.0:
+		_health_sync = 0.25
+		_on_health(_health.duplicate())
+		rpc_clients(&"_rpc_health", _health)
+	for id in out:
+		_eliminate(id, -1)
+	if not out.is_empty():
+		_check_round_over()
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_health(health: Dictionary) -> void:
+	_on_health(health)
+
+
+func _on_health(health: Dictionary) -> void:
+	_health = health
+
+
+## Zone (Wand) und Schutzzeit-Leuchten anzeigen.
+func _update_zone_visual() -> void:
+	if _zone_wall == null:
+		return
+	var active := _state == State.FIGHT and _fight_time() >= ZONE_START - 5.0
+	_zone_wall.visible = active
+	if active:
+		var r := zone_radius()
+		_zone_wall.global_position = Vector3(_zone_center.x, 10.0, _zone_center.z)
+		_zone_wall.scale = Vector3(r, 1.0, r)
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 250.0)
+		_zone_mat.albedo_color = Color(1.0, 0.25, 0.15, 0.3 + 0.12 * pulse)
+	var own := _avatars.local_avatar
+	var outside := own != null and _own_alive() and _state == State.FIGHT \
+			and _fight_time() >= ZONE_START and _outside_zone(own.global_position)
+	_zone_tint.visible = outside
+	if outside:
+		_zone_tint.color = Color(1, 0.15, 0.1, 0.12 + 0.08 * sin(Time.get_ticks_msec() / 150.0))
+	var hp := float(_health.get(local_id(), MAX_HEALTH))
+	_health_bar.visible = _own_alive() and _state == State.FIGHT and (outside or hp < MAX_HEALTH)
+	_health_bar.value = hp
+	# Schutzzeit: alle leuchten leicht bläulich
+	var protected := _state == State.FIGHT and _fight_time() < PROTECT_TIME
+	for id: int in _avatars.avatars:
+		var avatar: PlayerAvatar = _avatars.avatars[id]
+		if avatar.character:
+			avatar.character.set_glow(Color(0.4, 0.7, 1.0), 0.6 if protected and _alive.has(id) else 0.0)
+
+
+func _build_zone() -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 1.0
+	mesh.bottom_radius = 1.0
+	mesh.height = 20.0
+	mesh.radial_segments = 64
+	mesh.cap_top = false
+	mesh.cap_bottom = false
+	_zone_mat = StandardMaterial3D.new()
+	_zone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_zone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_zone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_zone_mat.albedo_color = Color(1.0, 0.3, 0.2, 0.2)
+	mesh.material = _zone_mat
+	_zone_wall = MeshInstance3D.new()
+	_zone_wall.mesh = mesh
+	_zone_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_zone_wall.position = Vector3(0, -50, 0) # erst unsichtbar, aber schon gerendert
+	add_child(_zone_wall)
+	_zone_tint = ColorRect.new()
+	_zone_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_zone_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zone_tint.visible = false
+	_hud.add_child(_zone_tint)
+	_hud.move_child(_zone_tint, 0)
+	_health_bar = ProgressBar.new()
+	_health_bar.show_percentage = false
+	_health_bar.max_value = MAX_HEALTH
+	_health_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_health_bar.position = Vector2(-150, -110)
+	_health_bar.custom_minimum_size = Vector2(300, 14)
+	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(1.0, 0.3, 0.25)
+	fill.set_corner_radius_all(5)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0, 0, 0, 0.5)
+	back.set_corner_radius_all(5)
+	_health_bar.add_theme_stylebox_override("fill", fill)
+	_health_bar.add_theme_stylebox_override("background", back)
+	_health_bar.visible = false
+	_hud.add_child(_health_bar)
+
+
+## Bot: außerhalb der (bald) schrumpfenden Zone Richtung Mitte laufen.
+func _bot_brain(pos: Vector3) -> Vector2:
+	if _state != State.FIGHT or _fight_time() < ZONE_START - 5.0:
+		return Vector2.ZERO
+	var to := Vector2(_zone_center.x - pos.x, _zone_center.z - pos.z)
+	if to.length() < maxf(ZONE_MIN_RADIUS * 0.5, zone_radius() - 10.0):
+		return Vector2.ZERO
+	return to.normalized()
 
 
 # --- Gruppen (Spieler solo, Teams im Team-Modus) -----------------------------------
@@ -216,7 +372,9 @@ func _start_round() -> void:
 			_alive.append(id)
 	_out_order.clear()
 	var spawn := _choose_spawns(_alive)
-	var data := { "round": _round, "spawn": spawn }
+	var zone_angle := randf() * TAU
+	var zone := Vector3(cos(zone_angle), 0, sin(zone_angle)) * randf_range(0.0, 16.0)
+	var data := { "round": _round, "spawn": spawn, "zone": zone }
 	_timer = PREP_TIME
 	_on_prepare(data)
 	rpc_clients(&"_rpc_prepare", data)
@@ -298,8 +456,10 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 		var collider: Object = hit["collider"]
 		if collider and collider.has_meta("player_id"):
 			victim = collider.get_meta("player_id")
-	# Kein Treffer bei Ausgeschiedenen und Teamkollegen
+	# Kein Treffer bei Ausgeschiedenen, Teamkollegen und während der Schutzzeit
 	if victim >= 0 and (not _alive.has(victim) or (is_team_mode() and get_team_of(victim) == get_team_of(id))):
+		victim = -1
+	if victim >= 0 and _fight_time() < PROTECT_TIME:
 		victim = -1
 	_on_shot(id, origin, end, victim)
 	rpc_clients(&"_rpc_shot", id, origin, end, victim)
@@ -435,6 +595,10 @@ func _on_prepare(data: Dictionary) -> void:
 	_cooldown = 0.0
 	_scoped = false
 	_bot_timer = randf_range(2.0, 4.0)
+	_zone_center = data.get("zone", Vector3.ZERO)
+	_health.clear()
+	for id: int in spawn:
+		_health[id] = MAX_HEALTH
 	_time_left = ROUND_TIME
 	if _center_label:
 		_center_label.text = "Durchgang %d / %d" % [_round, DURCHGAENGE]
@@ -504,10 +668,11 @@ func _on_killed(victim: int, killer: int) -> void:
 	if killer >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(killer), get_player_name(victim)])
 	else:
-		_add_feed("%s ist weg" % get_player_name(victim))
+		_add_feed("%s ist raus" % get_player_name(victim) + (" (Zone)" if _fight_time() >= ZONE_START else ""))
 	if victim == local_id():
 		_scoped = false
-		_center_label.text = "Erwischt von %s!" % get_player_name(killer) if killer >= 0 else ""
+		_center_label.text = "Erwischt von %s!" % get_player_name(killer) if killer >= 0 \
+				else ("Erwischt von der Zone!" if _fight_time() >= ZONE_START else "")
 		_after(2.0, func() -> void:
 			if _center_label.text.begins_with("Erwischt"):
 				_center_label.text = "")
@@ -602,6 +767,7 @@ func _local_tick(delta: float) -> void:
 	_update_camera(delta)
 	_update_viewmodel(delta)
 	_update_hud()
+	_update_zone_visual()
 
 
 func _update_camera(delta: float) -> void:
@@ -1018,6 +1184,13 @@ func _update_hud() -> void:
 		_hint_label.text = "R: nachladen"
 	elif _state == State.PREP:
 		_hint_label.text = "Linksklick schießen  ·  Rechtsklick (halten) Zielfernrohr  ·  R nachladen"
+	elif _state == State.FIGHT and _fight_time() < PROTECT_TIME:
+		_hint_label.text = "Schutzzeit: noch %d s – Treffer zählen nicht" % ceili(PROTECT_TIME - _fight_time())
+	elif _state == State.FIGHT and _fight_time() >= ZONE_START and _avatars.local_avatar \
+			and _outside_zone(_avatars.local_avatar.global_position):
+		_hint_label.text = "Außerhalb der Zone! Lauf zurück in den Kreis"
+	elif _state == State.FIGHT and _fight_time() >= ZONE_START - 5.0 and _fight_time() < ZONE_START:
+		_hint_label.text = "Die Zone schrumpft gleich!"
 	else:
 		_hint_label.text = ""
 

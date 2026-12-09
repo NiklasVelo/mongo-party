@@ -39,6 +39,12 @@ func _ready() -> void:
 		if textured:
 			mat.albedo_texture = GradientTexture2D.new()
 		variants.append(mat)
+	# Durchsichtige Wände ohne Rückseiten-Culling (Zone im Scharfschützen-Spiel)
+	var wall := StandardMaterial3D.new()
+	wall.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wall.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wall.cull_mode = BaseMaterial3D.CULL_DISABLED
+	variants.append(wall)
 	# Leuchtende, glänzende Teile (Linsen, Figuren mit Randlicht und Emission)
 	var rim := StandardMaterial3D.new()
 	rim.rim_enabled = true

@@ -579,6 +579,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   oder mit R). Etwa 1 s zwischen zwei Schüssen. Ein Treffer reicht.
 - Rechtsklick (halten): Zielfernrohr, starker Zoom, langsamer laufen, Maus feiner.
   Ohne Zielfernrohr streut der Schuss.
+- Schutzzeit: In den ersten 5 s eines Durchgangs zählen Treffer nicht (Figuren leuchten blau).
+- Zone: Ab 45 s schrumpft ein Kreis (rote Wand, Mittelpunkt pro Durchgang zufällig vom
+  Server) bis 80 s auf 8 m Radius. Außerhalb verliert man 14–30 Lebenspunkte pro Sekunde
+  (Leiste unten, roter Bildschirmrand), bei 0 ist man raus. Den Schaden rechnet der Server.
 - Solo oder Team (kein Eigenbeschuss). Teams starten beieinander, solo startet jeder
   möglichst weit weg von den anderen. Es werden keine Namen über den Figuren angezeigt.
 - Strg oder C (halten): ducken – langsamer, kein Sprung, Kamera und Trefferzone tiefer.
