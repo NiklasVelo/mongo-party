@@ -1,10 +1,11 @@
-# Partyspiel
+# Mongo Party
 
 3D-Low-Poly-Multiplayer-Partyspiel für 1–8 Spieler, gebaut mit **Godot 4.7** und GDScript.
 Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbinden.
 
-> Stand: **Schritt 4 – Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung,
-> Spielfigur und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“ und „Scharfschützen“.**
+> Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
+> Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
+> „Scharfschützen“, „Jump and Run“ und „Flieger“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -40,12 +41,8 @@ godot --headless --path . -- --server --port 9000  # anderer Port
 
 Der Server hat kein Fenster und gibt nur Log-Zeilen aus. Beenden mit `Strg+C`.
 
-**Server auf einem anderen Rechner:** Projektordner auf den Server kopieren und dort mit
-dem gleichen Befehl starten. Dafür muss dieselbe Godot-Version installiert sein.
-Alternativ im Editor eine Linux-Exportvorlage anlegen und die exportierte Datei
-mit `--headless -- --server` starten.
-Der Port (Standard **7777, UDP**) muss in der Firewall offen sein. Steht der Server hinter
-einem Router, braucht er dort eine Portweiterleitung.
+Wie man den Server auf einem eigenen Rechner dauerhaft betreibt, steht unter
+[Bauen und Deployen](#bauen-und-deployen).
 
 ### Client
 
@@ -60,6 +57,81 @@ Name, IP und Port werden für das nächste Mal gespeichert.
 
 Im Hauptmenü auf **Hosten** klicken. Andere treten mit deiner IP bei.
 Verlässt der Host das Spiel, landen alle anderen mit einer Meldung im Hauptmenü.
+
+## Bauen und Deployen
+
+### Voraussetzungen
+
+- Godot **4.7.2** (genau diese Version, Client und Server müssen gleich sein).
+- Die passenden **Export-Vorlagen** („Export Templates“) einmalig installieren:
+  im Editor unter *Editor → Export-Vorlagen verwalten → Herunterladen und installieren*.
+  Ohne Editor: `Godot_v4.7.2-stable_export_templates.tpz` von godotengine.org laden, entpacken
+  und den Inhalt des Ordners `templates/` nach
+  `~/.local/share/godot/export_templates/4.7.2.stable/` kopieren
+  (Windows: `%APPDATA%\Godot\export_templates\4.7.2.stable\`).
+
+Die Exporteinstellungen liegen in `export_presets.cfg` (Presets „Linux“ und „Windows“). Die
+Spieldaten werden in die ausführbare Datei eingebettet, es entsteht also jeweils **eine Datei**.
+Die Fragen-JSON (`assets/fragen/*.json`) wird automatisch mit exportiert.
+
+### Bauen für Linux und Windows
+
+```bash
+godot --headless --import                     # einmalig nach dem Auschecken
+mkdir -p build/linux build/windows
+godot --headless --export-release "Linux"   build/linux/MongoParty.x86_64
+godot --headless --export-release "Windows" build/windows/MongoParty.exe
+```
+
+Beides geht von Linux aus; für Windows ist kein Windows-Rechner nötig. Der Ordner `build/`
+steht in `.gitignore`. Die fertigen Dateien an die Mitspieler weitergeben; sie starten sie
+einfach per Doppelklick (Linux: vorher `chmod +x MongoParty.x86_64`).
+
+### Server deployen (Linux-Server, z. B. ein kleiner VPS)
+
+Der Server ist dieselbe Linux-Datei, nur ohne Fenster gestartet:
+
+```bash
+# auf dem eigenen Rechner bauen und hochladen
+scp build/linux/MongoParty.x86_64 user@server:/opt/mongo-party/
+
+# auf dem Server testweise starten
+chmod +x /opt/mongo-party/MongoParty.x86_64
+/opt/mongo-party/MongoParty.x86_64 --headless -- --server --port 7777
+```
+
+Dauerhaft als Dienst mit systemd (`/etc/systemd/system/mongo-party.service`):
+
+```ini
+[Unit]
+Description=Mongo Party Server
+After=network-online.target
+
+[Service]
+ExecStart=/opt/mongo-party/MongoParty.x86_64 --headless -- --server --port 7777
+Restart=on-failure
+User=mongoparty
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo useradd --system --no-create-home mongoparty
+sudo systemctl daemon-reload
+sudo systemctl enable --now mongo-party
+journalctl -u mongo-party -f                  # Log ansehen
+```
+
+- Port **7777/UDP** in der Firewall öffnen (z. B. `sudo ufw allow 7777/udp`). Steht der
+  Server zu Hause hinter einem Router, dort eine Portweiterleitung für UDP 7777 einrichten.
+- **Update:** neue Datei bauen, hochladen, `sudo systemctl restart mongo-party`. Die
+  Mitspieler brauchen dann ebenfalls die neue Version, sonst passen die Netzwerkaufrufe
+  nicht zusammen.
+- Ohne Export geht es auch: Repo auf dem Server klonen, Godot 4.7.2 installieren und
+  `godot --headless --path /pfad/zum/repo -- --server` als `ExecStart` verwenden.
+
+Die Spieler tragen im Hauptmenü die IP oder den Hostnamen des Servers und den Port ein.
 
 ## Lokal mit mehreren Instanzen testen
 
