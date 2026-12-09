@@ -4,3 +4,6 @@
 
 # Exportierte Builds
 build/
+
+# Schlüssel gehören nie ins Repo
+*.pem

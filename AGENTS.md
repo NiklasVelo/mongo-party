@@ -64,6 +64,7 @@ Repo: `git@github.com:devjosh8/mongo-party.git`, Branch `main`.
 | Kommandozeile | `core/cmdline.gd`, Tabelle in der README |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
+| Release (GitHub, Launcher) | `tools/release.sh`, `docs/RELEASE.md`. Der private Schlüssel liegt nie im Repo |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
 

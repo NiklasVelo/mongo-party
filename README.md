@@ -19,7 +19,8 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
              Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
-tools/       Hilfsskripte (z. B. Fragen prüfen)
+tools/       Hilfsskripte (z. B. Fragen prüfen, Release veröffentlichen)
+docs/        Anleitungen (RELEASE.md, SPIELSERVER.md)
 lobby/       Lobby-Screen
 ui/          Hauptmenü und Runden-Overlay (Intro, Countdown, Ergebnisse, Endstand)
 minigames/   ein Unterordner pro Minispiel
@@ -61,6 +62,11 @@ Im Hauptmenü auf **Hosten** klicken. Andere treten mit deiner IP bei.
 Verlässt der Host das Spiel, landen alle anderen mit einer Meldung im Hauptmenü.
 
 ## Bauen und Deployen
+
+> **Neue Version für die Spieler:** `tools/release.sh 1.2.0 --notes "Was neu ist"` baut alles und
+> veröffentlicht es als GitHub-Release; der Launcher holt es von dort. Einrichtung und Ablauf:
+> [docs/RELEASE.md](docs/RELEASE.md). Spielserver aktualisieren und absichern:
+> [docs/SPIELSERVER.md](docs/SPIELSERVER.md). Ab hier steht, wie es von Hand geht.
 
 ### Voraussetzungen
 
@@ -153,6 +159,7 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--join [IP]`       | sofort beitreten (ohne IP: 127.0.0.1)                          |
 | `--host`            | sofort hosten                                                  |
 | `--port N`          | Port (Server, Host und Client)                                 |
+| `--address HOST`    | Server im Hauptmenü eintragen, ohne beizutreten (Launcher)     |
 | `--auto-ready`      | in der Lobby automatisch „Bereit“ drücken                      |
 | `--auto-start [N]`  | als Spielleiter automatisch starten, sobald alle bereit sind (und mindestens N Spieler da sind) |
 | `--autoquit SEK`    | Instanz nach SEK Sekunden beenden (für automatische Tests)     |

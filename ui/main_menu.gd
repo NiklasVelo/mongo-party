@@ -43,10 +43,13 @@ func show_message(text: String, is_error: bool = false) -> void:
 	_set_busy(false)
 
 
-## Entwickler-Abkürzungen: --name X, --join [IP], --host, --port N
+## Entwickler-Abkürzungen: --name X, --join [IP], --host, --port N.
+## Der Launcher startet mit --address HOST --port N: trägt den Server nur ein, ohne beizutreten.
 func apply_cmdline() -> void:
 	if CmdLine.has_flag("name"):
 		_name_edit.text = CmdLine.get_value("name")
+	if CmdLine.has_flag("address"):
+		_ip_edit.text = CmdLine.get_value("address", _ip_edit.text)
 	if CmdLine.has_flag("port"):
 		_port_spin.value = CmdLine.get_value("port").to_int()
 	if CmdLine.has_flag("host"):
