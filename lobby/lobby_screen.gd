@@ -18,6 +18,9 @@ var _color_buttons: Array[Button] = []
 
 
 func _ready() -> void:
+	var background := PartyBackground.new()
+	add_child(background)
+	move_child(background, 0)
 	NetworkManager.players_changed.connect(_refresh)
 	GameManager.state_changed.connect(_refresh)
 	_leave_button.pressed.connect(NetworkManager.leave)

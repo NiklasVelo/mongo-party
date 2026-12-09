@@ -22,11 +22,16 @@ const VictoryScreen := preload("res://ui/victory_screen.gd")
 ## "Los!" wird kurz nach dem Countdown angezeigt.
 var _go_until_msec := 0
 var _last_phase := -1
+var _background: PartyBackground # nur im Zwischenstand sichtbar
 var _team_draw: Control = null
 var _victory: Control = null
 
 
 func _ready() -> void:
+	_background = PartyBackground.new()
+	_background.visible = false
+	add_child(_background)
+	move_child(_background, 0)
 	GameManager.state_changed.connect(_refresh)
 	%ResumeButton.pressed.connect(_set_menu_open.bind(false))
 	%LeaveButton.pressed.connect(NetworkManager.leave)
@@ -76,6 +81,7 @@ func _refresh() -> void:
 		_round_label.text += " – " + info.title
 	_clear_body()
 	_panel.visible = true
+	_background.visible = GameManager.phase == GameManager.Phase.STANDINGS
 	if GameManager.phase != GameManager.Phase.TEAM_DRAW and _team_draw:
 		_team_draw.queue_free()
 		_team_draw = null
