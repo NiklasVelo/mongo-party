@@ -22,6 +22,11 @@ const KNOCK_SPEED := 9.0
 const KNOCK_UP := 4.0
 const SEND_INTERVAL := 0.1
 const PAINT_INTERVAL := 0.05
+## Item „Extra-Farbbombe“: erscheint zufällig, höchstens eins gleichzeitig
+const ITEM_DELAY_MIN := 6.0
+const ITEM_DELAY_MAX := 11.0
+const ITEM_PICKUP := 1.1
+const ITEM_MAX_STOCK := 3
 ## Feld-Werte: -1 frei, -2 blockiert (Hindernis), sonst Gruppen-Index
 const FREE := -1
 const BLOCKED := -2
@@ -62,6 +67,14 @@ var _hint_label: Label
 var _score_label: RichTextLabel
 var _bomb_label: Label
 var _bot_goal := Vector3.ZERO
+## Server: Zeit bis zum nächsten Item, Vorrat pro Spieler
+var _item_timer := ITEM_DELAY_MIN
+var _item_pos := Vector3.ZERO
+var _item_active := false
+var _extra_bombs: Dictionary = {}
+## Alle: Item-Modell; lokal: eigener Vorrat
+var _item_node: Node3D
+var _own_extra := 0
 var _bot_timer := 0.0
 
 
@@ -124,6 +137,11 @@ func _process(delta: float) -> void:
 	if _running:
 		_time_left = maxf(0.0, _time_left - delta)
 	_bomb_cooldown = maxf(0.0, _bomb_cooldown - delta)
+	if _item_node and _item_node.visible:
+		var t := Time.get_ticks_msec() / 1000.0
+		var spin: Node3D = _item_node.get_node("Spin")
+		spin.rotation.y = t * 2.0
+		spin.position.y = 0.7 + sin(t * 3.0) * 0.12
 	if _image_dirty and _texture:
 		_texture.update(_image)
 		_image_dirty = false
@@ -214,8 +232,38 @@ func _server_tick(delta: float) -> void:
 			data.append(_dirty[index])
 		_dirty.clear()
 		rpc_clients(&"_rpc_tiles", data)
+	_server_items(delta)
 	if _time_left <= 0.0:
 		_finish_game()
+
+
+## Item spawnen und einsammeln lassen.
+func _server_items(delta: float) -> void:
+	if not _item_active:
+		_item_timer -= delta
+		if _item_timer <= 0.0 and _time_left > 5.0:
+			for attempt in 30:
+				var index := randi() % _tiles.size()
+				if _tiles[index] == BLOCKED:
+					continue
+				_item_pos = _tile_center(index)
+				_item_active = true
+				_on_item_spawned(_item_pos)
+				rpc_clients(&"_rpc_item_spawned", _item_pos)
+				break
+		return
+	for id: int in _avatars.avatars:
+		var avatar := _avatars.get_avatar(id)
+		if avatar == null:
+			continue
+		var offset := avatar.global_position - _item_pos
+		if Vector2(offset.x, offset.z).length() < ITEM_PICKUP and offset.y < 1.5:
+			_item_active = false
+			_item_timer = randf_range(ITEM_DELAY_MIN, ITEM_DELAY_MAX)
+			_extra_bombs[id] = mini(int(_extra_bombs.get(id, 0)) + 1, ITEM_MAX_STOCK)
+			_on_item_taken(id, _extra_bombs[id])
+			rpc_clients(&"_rpc_item_taken", id, _extra_bombs[id])
+			break
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -225,8 +273,14 @@ func _rpc_bomb() -> void:
 		return
 	var now := Time.get_ticks_msec()
 	if now - int(_last_bomb.get(id, -100000)) < (BOMB_COOLDOWN - 0.3) * 1000.0:
-		return
-	_last_bomb[id] = now
+		# Abklingzeit läuft noch: nur mit einer Extra-Bombe aus dem Item
+		if int(_extra_bombs.get(id, 0)) <= 0:
+			return
+		_extra_bombs[id] -= 1
+		_on_extra_changed(id, _extra_bombs[id])
+		rpc_clients(&"_rpc_extra_changed", id, _extra_bombs[id])
+	else:
+		_last_bomb[id] = now
 	var avatar := _avatars.get_avatar(id)
 	if avatar == null:
 		return
@@ -302,6 +356,105 @@ func _rpc_bonk(victim: int, impulse: Vector3) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_item_spawned(pos: Vector3) -> void:
+	_on_item_spawned(pos)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_item_taken(id: int, stock: int) -> void:
+	_on_item_taken(id, stock)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_extra_changed(id: int, stock: int) -> void:
+	_on_extra_changed(id, stock)
+
+
+func _on_item_spawned(pos: Vector3) -> void:
+	if _item_node == null:
+		_item_node = _build_item()
+		_effects.add_child(_item_node)
+	_item_node.position = pos
+	_item_node.visible = true
+	_item_node.scale = Vector3.ONE * 0.1
+	_item_node.create_tween().tween_property(_item_node, "scale", Vector3.ONE * 1.5, 0.35) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _on_item_taken(id: int, stock: int) -> void:
+	if _item_node:
+		_item_node.visible = false
+		if _camera:
+			_burst(_item_node.position + Vector3(0, 0.6, 0), 24, Color(1, 0.85, 0.3))
+	_on_extra_changed(id, stock)
+
+
+func _on_extra_changed(id: int, stock: int) -> void:
+	if id == local_id():
+		_own_extra = stock
+
+
+## Schwebender Farbeimer mit Regenbogen-Klecks und Lichtkegel.
+func _build_item() -> Node3D:
+	var root := Node3D.new()
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	root.add_child(spin)
+	var bucket := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.32
+	cyl.bottom_radius = 0.26
+	cyl.height = 0.45
+	cyl.radial_segments = 14
+	bucket.mesh = cyl
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.82, 0.84, 0.88)
+	metal.metallic = 0.7
+	metal.roughness = 0.3
+	bucket.material_override = metal
+	spin.add_child(bucket)
+	var colors := [Color(1, 0.3, 0.3), Color(1, 0.85, 0.2), Color(0.3, 0.9, 0.4), Color(0.3, 0.6, 1)]
+	for i in colors.size():
+		var blob := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.14
+		sphere.height = 0.2
+		blob.mesh = sphere
+		var a := TAU * i / colors.size()
+		blob.position = Vector3(cos(a) * 0.14, 0.25, sin(a) * 0.14)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = colors[i]
+		mat.emission_enabled = true
+		mat.emission = colors[i]
+		mat.emission_energy_multiplier = 1.4
+		blob.material_override = mat
+		spin.add_child(blob)
+	# Lichtsäule, damit man es von weitem sieht
+	var beam := MeshInstance3D.new()
+	var beam_mesh := CylinderMesh.new()
+	beam_mesh.top_radius = 0.05
+	beam_mesh.bottom_radius = 0.45
+	beam_mesh.height = 4.0
+	beam.mesh = beam_mesh
+	beam.position.y = 2.0
+	var beam_mat := StandardMaterial3D.new()
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.albedo_color = Color(1, 0.95, 0.6, 0.18)
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.material_override = beam_mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1, 0.9, 0.6)
+	light.light_energy = 1.5
+	light.omni_range = 3.0
+	light.position.y = 0.8
+	root.add_child(light)
+	return root
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_player_left(id: int) -> void:
 	_avatars.remove(id)
 
@@ -343,9 +496,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _try_bomb() -> void:
 	var own := _avatars.local_avatar
-	if own == null or not _running or _bomb_cooldown > 0.0:
+	if own == null or not _running:
 		return
-	_bomb_cooldown = BOMB_COOLDOWN
+	if _bomb_cooldown > 0.0:
+		# Extra-Bombe aus dem Item (der Server zieht sie ab und meldet den neuen Vorrat)
+		if _own_extra <= 0:
+			return
+		_own_extra -= 1
+	else:
+		_bomb_cooldown = BOMB_COOLDOWN
 	own.forced_anim = "cheer"
 	_after(0.3, func() -> void:
 		if not _done:
@@ -366,7 +525,9 @@ func _bot_brain(pos: Vector3) -> Vector2:
 			if _tiles[index] != BLOCKED and _tiles[index] != group:
 				_bot_goal = _tile_center(index)
 				break
-	if _bomb_cooldown <= 0.0 and randf() < 0.02:
+	if _item_node and _item_node.visible and randf() < 0.5:
+		_bot_goal = _item_node.position
+	if (_bomb_cooldown <= 0.0 or _own_extra > 0) and randf() < 0.02:
 		_try_bomb()
 	return to.normalized()
 
@@ -511,7 +672,7 @@ func _build_hud() -> void:
 
 	_bomb_label = _make_label(26, Color.WHITE)
 	_bomb_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_bomb_label.position = Vector2(-340, -70)
+	_bomb_label.position = Vector2(-340, -100)
 	_bomb_label.custom_minimum_size = Vector2(320, 0)
 	_bomb_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hud.add_child(_bomb_label)
@@ -558,10 +719,12 @@ func _update_hud() -> void:
 		_bomb_label.text = "Farbbombe  " + "▮".repeat(filled) + "▯".repeat(10 - filled)
 	else:
 		_bomb_label.text = "Farbbombe bereit!"
+	if _own_extra > 0 and _avatars.local_avatar:
+		_bomb_label.text += "\nExtra-Bomben: " + "●".repeat(_own_extra)
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _done:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _time_left > GAME_TIME - 5.0:
-		_hint_label.text = "Laufen = malen  ·  Linksklick: Farbbombe  ·  Leertaste springen (in der Luft malst du nicht)"
+		_hint_label.text = "Laufen = malen  ·  Linksklick: Farbbombe  ·  Farbeimer einsammeln = Extra-Bombe  ·  in der Luft malst du nicht"
 	else:
 		_hint_label.text = ""
 

@@ -448,6 +448,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   schickt Änderungen gebündelt alle 0,1 s. Der Boden ist eine 30x30-Pixel-Textur mit
   Shader (`floor.gdshader`).
 
+- Item: Alle 6–11 s erscheint ein schwebender Farbeimer mit Lichtsäule auf einem freien
+  Feld (höchstens einer gleichzeitig). Wer ihn einsammelt, bekommt eine Extra-Farbbombe
+  (Vorrat bis 3), die auch während der Abklingzeit geworfen werden kann.
+
 ## Einleitung und Siegerehrung
 
 - Beim Start läuft eine Einleitung: 4 s Logo mit „Claude + Josh präsentieren“, danach 8 s

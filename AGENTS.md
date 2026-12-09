@@ -93,7 +93,7 @@ Flieger-Cockpit, größerer Verstecken-Hof.
 
 Offen, in dieser Reihenfolge:
 - [x] Scharfschützen: Gewehr optisch etwas aufwerten (nach eigenem Ermessen)
-- [ ] Malerei-Arena: zufällig auf der Map erscheinendes Item, gibt eine Extra-Farbbombe
+- [x] Malerei-Arena: zufällig auf der Map erscheinendes Item, gibt eine Extra-Farbbombe
 - [ ] Kartrennen
 - [ ] Bodenlava (Lava steigt, Plattformen hochklettern; Lava-Shader wiederverwenden)
 - [ ] Hot Potato: `min_players = 5`, nur solo
