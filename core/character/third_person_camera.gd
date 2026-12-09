@@ -10,6 +10,8 @@ var distance := 7.0
 ## Höhe des Blickpunkts über dem Ziel.
 var height := 1.6
 var mouse_sensitivity := 0.003
+## Kamera rückt näher, wenn Level-Geometrie im Weg ist (vor add_child setzen).
+var collide_with_level := true
 ## Drehung um Y (links/rechts) und X (hoch/runter).
 var yaw := 0.0
 var pitch := -0.45
@@ -21,7 +23,7 @@ var _arm: SpringArm3D
 func _ready() -> void:
 	_arm = SpringArm3D.new()
 	_arm.spring_length = distance
-	_arm.collision_mask = 1 # nur Level, keine Spieler
+	_arm.collision_mask = 1 if collide_with_level else 0 # nur Level, keine Spieler
 	_arm.margin = 0.2
 	add_child(_arm)
 	camera = Camera3D.new()

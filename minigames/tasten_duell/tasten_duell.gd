@@ -1,15 +1,20 @@
 extends Minigame
-## Tasten-Duell: Wer in 10 Sekunden am häufigsten die Leertaste drückt, gewinnt.
+## Tasten-Duell: Wer in 20 Sekunden am häufigsten die Leertaste drückt, gewinnt.
 ## Kleines Beispiel- und Test-Minispiel für das Framework (auch im Team-Modus).
 ## Jeder Spieler hat eine Säule, die mit jedem Tastendruck wächst.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
-const DURATION := 10.0
+const DURATION := 20.0
+## So viel wächst die Säule pro Tastendruck (in Metern).
+const HEIGHT_PER_PRESS := 0.12
+## Kamera-Abstand zur verfolgten Figur (Höhe über ihr, Abstand nach hinten).
+const CAMERA_OFFSET := Vector3(0, 3.5, 11)
 const SYNC_INTERVAL := 0.2
 
 @onready var _columns_root: Node3D = $Columns
 @onready var _hud_label: Label = %HudLabel
+@onready var _camera: Camera3D = $Camera
 
 ## Nur Server: id -> Anzahl Tastendrücke
 var _counts: Dictionary = {}
@@ -61,6 +66,7 @@ func start() -> void:
 
 
 func _process(delta: float) -> void:
+	_follow_camera(delta)
 	if not _running:
 		return
 	_time_left = maxf(0.0, _time_left - delta)
@@ -125,7 +131,7 @@ func _rpc_counts(counts: Dictionary) -> void:
 func _apply_counts(counts: Dictionary) -> void:
 	for id: int in counts:
 		if _columns.has(id):
-			var height: float = 0.2 + counts[id] * 0.05
+			var height: float = 0.2 + counts[id] * HEIGHT_PER_PRESS
 			var column: MeshInstance3D = _columns[id]
 			column.scale.y = height
 			column.position.y = height / 2.0
@@ -135,6 +141,19 @@ func _apply_counts(counts: Dictionary) -> void:
 func on_player_left(id: int) -> void:
 	# Säule bleibt stehen, Punkte zählen nicht mehr (Spieler wird nicht gewertet).
 	_counts.erase(id)
+
+
+## Die Kamera bleibt immer auf Höhe der eigenen Figur (Zuschauer: der höchsten).
+func _follow_camera(delta: float) -> void:
+	var target: Character = _characters.get(local_id())
+	if target == null:
+		for character: Character in _characters.values():
+			if target == null or character.position.y > target.position.y:
+				target = character
+	if target == null:
+		return
+	var goal := _columns_root.position + target.position + CAMERA_OFFSET
+	_camera.position = _camera.position.lerp(goal, 1.0 - exp(-6.0 * delta))
 
 
 func _update_hud() -> void:

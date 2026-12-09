@@ -152,11 +152,13 @@ sitzen sie als reine `Character` auf ihren Säulen.
 
 ## Plattform-Fallen
 
-- Raster aus Plattformen über einem Abgrund. Die Größe wächst mit der Spielerzahl:
-  8×8 bei 1–2 Spielern, bis 14×14 bei 7–8 Spielern.
+- Drei Schichten aus Plattformen übereinander (blau, grün, lila) über einem Abgrund.
+  Wer durch ein Loch fällt, landet auf der nächsten Schicht.
+- Die Größe jeder Schicht wächst mit der Spielerzahl: 5×5 bei 1–2 Spielern, 6×6 bei 3–4,
+  7×7 bei 5–6 und 8×8 bei 7–8 Spielern.
 - Betretene Plattformen werden orange, wackeln 1 s und fallen dann.
 - Ab 45 s fallen zusätzlich zufällige Plattformen, anfangs alle 1,5 s, am Ende alle 0,4 s.
-- Wer unter die Plattformen fällt, ist raus und schaut zu: Er folgt einem anderen
+- Wer unter die unterste Schicht fällt, ist raus und schaut zu: Er folgt einem anderen
   Spieler, Q/E wechselt.
 - Der Letzte gewinnt. Nach 90 s teilen sich alle Überlebenden Platz 1.
   Wer zur selben Zeit ausscheidet, bekommt denselben Platz.

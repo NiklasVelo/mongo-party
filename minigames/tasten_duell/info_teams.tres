@@ -13,4 +13,4 @@ mode = 1
 team_count = 2
 min_players = 2
 max_players = 8
-max_duration = 30.0
+max_duration = 40.0

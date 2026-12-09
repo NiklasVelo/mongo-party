@@ -1,6 +1,8 @@
 extends Minigame
-## Plattform-Fallen: Alle stehen auf einem Raster aus Plattformen über einem Abgrund.
-## Betretene Plattformen wackeln kurz und fallen dann weg. Ab 45 Sekunden fallen
+## Plattform-Fallen: Alle stehen auf einem Raster aus Plattformen über einem Abgrund,
+## darunter liegen zwei weitere Schichten. Betretene Plattformen wackeln kurz und
+## fallen dann weg. Wer durchfällt, landet auf der nächsten Schicht; erst wer unter
+## die unterste fällt, ist raus. Ab 45 Sekunden fallen
 ## zusätzlich zufällige Plattformen, immer schneller. Wer runterfällt, ist raus und
 ## schaut zu. Der Letzte gewinnt. Nach 90 Sekunden teilen sich alle Überlebenden Platz 1.
 ##
@@ -8,9 +10,11 @@ extends Minigame
 ##         Abstürze und beendet das Spiel.
 ## Clients: steuern ihre eigene Figur und zeigen die Ereignisse des Servers an.
 
-## Rastergröße wächst mit der Spielerzahl (siehe _grid_size_for), damit eine Runde
-## auch mit vielen Spielern nicht nach wenigen Sekunden vorbei ist.
-const MIN_GRID_SIZE := 8
+## Rastergröße wächst mit der Spielerzahl (siehe _grid_size_for).
+const MIN_GRID_SIZE := 5
+## Anzahl der Schichten übereinander und ihr Höhenabstand.
+const LAYERS := 3
+const LAYER_SPACING := 7.0
 const TILE_SIZE := 2.0
 const TILE_SPACING := 2.2 # Abstand der Mittelpunkte (= Plattform + Spalt)
 const TILE_THICKNESS := 0.5
@@ -22,8 +26,8 @@ const RANDOM_FALL_START := 45.0
 ## ... anfangs alle 1,5 s, zum Schluss alle 0,4 s.
 const RANDOM_FALL_INTERVAL_START := 1.5
 const RANDOM_FALL_INTERVAL_END := 0.4
-## Wer tiefer fällt, ist raus.
-const ELIMINATION_Y := -6.0
+## Wer tiefer fällt (unter die unterste Schicht), ist raus.
+const ELIMINATION_Y := -LAYER_SPACING * (LAYERS - 1) - 6.0
 
 ## Punkte rund um die Füße, die beim Auslösen geprüft werden.
 const FOOTPRINT: Array[Vector3] = [
@@ -32,8 +36,12 @@ const FOOTPRINT: Array[Vector3] = [
 
 enum TileState { INTACT, SHAKING, FALLEN }
 
-const COLOR_A := Color(0.45, 0.62, 0.85)
-const COLOR_B := Color(0.38, 0.52, 0.75)
+## Schachbrett-Farben pro Schicht (oben blau, Mitte grün, unten lila).
+const LAYER_COLORS: Array[Color] = [
+	Color(0.45, 0.62, 0.85), Color(0.38, 0.52, 0.75),
+	Color(0.45, 0.78, 0.45), Color(0.36, 0.66, 0.38),
+	Color(0.68, 0.5, 0.85), Color(0.58, 0.42, 0.75),
+]
 const COLOR_SHAKE := Color(1.0, 0.45, 0.2)
 
 @onready var _tiles_root: Node3D = $Tiles
@@ -87,6 +95,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 	if not NetworkManager.is_dedicated_server():
 		_camera = ThirdPersonCamera.new()
+		# Sonst würde die Kamera auf den unteren Schichten an die oberen stoßen.
+		_camera.collide_with_level = false
 		add_child(_camera)
 		var own := _avatars.local_avatar
 		if own:
@@ -138,7 +148,7 @@ func _server_tick(delta: float) -> void:
 		var pos := avatar.global_position
 		if pos.y < ELIMINATION_Y:
 			fallen.append(id)
-		elif avatar.anim in ["idle", "run"] and pos.y > -0.5 and pos.y < 0.8:
+		elif avatar.anim in ["idle", "run"]:
 			# Alle Plattformen unter dem Fußabdruck der Figur auslösen
 			# (sonst könnte man sich im Spalt zwischen zwei Plattformen verstecken).
 			for offset in FOOTPRINT:
@@ -267,7 +277,8 @@ func _build_tiles() -> void:
 	mesh.size = Vector3(TILE_SIZE, TILE_THICKNESS, TILE_SIZE)
 	var shape := BoxShape3D.new()
 	shape.size = mesh.size
-	for i in _grid_size * _grid_size:
+	var per_layer := _grid_size * _grid_size
+	for i in per_layer * LAYERS:
 		var body := StaticBody3D.new()
 		body.collision_layer = 1
 		body.collision_mask = 0
@@ -275,8 +286,9 @@ func _build_tiles() -> void:
 		var mesh_instance := MeshInstance3D.new()
 		mesh_instance.mesh = mesh
 		var material := StandardMaterial3D.new()
-		var checker := (i % _grid_size + i / _grid_size) % 2 == 0
-		material.albedo_color = COLOR_A if checker else COLOR_B
+		var local := i % per_layer
+		var checker := (local % _grid_size + local / _grid_size) % 2
+		material.albedo_color = LAYER_COLORS[(i / per_layer) * 2 + checker]
 		mesh_instance.material_override = material
 		body.add_child(mesh_instance)
 		var collision := CollisionShape3D.new()
@@ -288,39 +300,60 @@ func _build_tiles() -> void:
 		_tile_materials.append(material)
 
 
-## 8x8 bei 1-2 Spielern, 10x10 bei 3-4, 12x12 bei 5-6, 14x14 bei 7-8.
+## Kantenlänge des Rasters: 5x5 bei 1-2 Spielern, 6x6 bei 3-4, 7x7 bei 5-6, 8x8 bei 7-8.
 func _grid_size_for(player_count: int) -> int:
-	return maxi(MIN_GRID_SIZE, 6 + 2 * ceili(player_count / 2.0))
+	return maxi(MIN_GRID_SIZE, 4 + ceili(player_count / 2.0))
 
 
-## Mittelpunkt der Oberseite einer Plattform.
+## Höhe der Oberseite einer Schicht.
+func _layer_y(layer: int) -> float:
+	return -LAYER_SPACING * layer
+
+
+## Schicht, auf deren Oberseite eine Figur in dieser Höhe steht, oder -1.
+func _layer_at_height(y: float) -> int:
+	for layer in LAYERS:
+		if y > _layer_y(layer) - 0.5 and y < _layer_y(layer) + 0.8:
+			return layer
+	return -1
+
+
+## Mittelpunkt der Oberseite einer Plattform. Index = Schicht * n² + Zeile * n + Spalte.
 func _tile_center(index: int) -> Vector3:
+	var per_layer := _grid_size * _grid_size
+	var local := index % per_layer
 	var half := (_grid_size - 1) / 2.0
-	var x := index % _grid_size
-	var z := index / _grid_size
-	return Vector3((x - half) * TILE_SPACING, 0.0, (z - half) * TILE_SPACING)
+	var x := local % _grid_size
+	var z := local / _grid_size
+	return Vector3((x - half) * TILE_SPACING, _layer_y(index / per_layer), (z - half) * TILE_SPACING)
 
 
 ## Index der nächstgelegenen Plattform (ohne Prüfung auf Spalt oder Rand).
 func _nearest_tile(pos: Vector3) -> int:
 	var half := (_grid_size - 1) / 2.0
+	var layer := clampi(roundi(-pos.y / LAYER_SPACING), 0, LAYERS - 1)
 	var x := clampi(roundi(pos.x / TILE_SPACING + half), 0, _grid_size - 1)
 	var z := clampi(roundi(pos.z / TILE_SPACING + half), 0, _grid_size - 1)
-	return z * _grid_size + x
+	return layer * _grid_size * _grid_size + z * _grid_size + x
 
 
-## Index der Plattform direkt unter einer Position oder -1 (Spalt / außerhalb).
+## Index der Plattform direkt unter einer Position oder -1 (Spalt, außerhalb,
+## oder nicht auf Höhe einer Schicht).
 func _tile_index_at(pos: Vector3) -> int:
+	var layer := _layer_at_height(pos.y)
+	if layer < 0:
+		return -1
 	var half := (_grid_size - 1) / 2.0
 	var x := roundi(pos.x / TILE_SPACING + half)
 	var z := roundi(pos.z / TILE_SPACING + half)
 	if x < 0 or z < 0 or x >= _grid_size or z >= _grid_size:
 		return -1
+	var index := layer * _grid_size * _grid_size + z * _grid_size + x
 	# Im Spalt zwischen zwei Plattformen zählt keine
-	var center := _tile_center(z * _grid_size + x)
+	var center := _tile_center(index)
 	if absf(pos.x - center.x) > TILE_SIZE / 2.0 or absf(pos.z - center.z) > TILE_SIZE / 2.0:
 		return -1
-	return z * _grid_size + x
+	return index
 
 
 func _shake_tile(index: int) -> void:
@@ -429,9 +462,12 @@ func _bot_brain(pos: Vector3) -> Vector2:
 
 func _bot_pick_target(pos: Vector3, current: int) -> int:
 	var from := current if current >= 0 else _nearest_tile(pos)
-	var fx := from % _grid_size
-	var fz := from / _grid_size
-	# Erst direkte Nachbarn (gerade), dann diagonale, sonst die nächste intakte Plattform
+	var per_layer := _grid_size * _grid_size
+	var layer_start := (from / per_layer) * per_layer
+	var fx := (from % per_layer) % _grid_size
+	var fz := (from % per_layer) / _grid_size
+	# Erst direkte Nachbarn (gerade), dann diagonale, sonst die nächste intakte
+	# Plattform derselben Schicht
 	for neighbors in [[Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)],
 			[Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]]:
 		neighbors.shuffle()
@@ -439,11 +475,11 @@ func _bot_pick_target(pos: Vector3, current: int) -> int:
 			var x := fx + d.x
 			var z := fz + d.y
 			if x >= 0 and z >= 0 and x < _grid_size and z < _grid_size \
-					and _tile_states[z * _grid_size + x] == TileState.INTACT:
-				return z * _grid_size + x
+					and _tile_states[layer_start + z * _grid_size + x] == TileState.INTACT:
+				return layer_start + z * _grid_size + x
 	var best := -1
 	var best_distance := INF
-	for i in _tile_states.size():
+	for i in range(layer_start, layer_start + per_layer):
 		if _tile_states[i] == TileState.INTACT and i != current:
 			var distance := pos.distance_to(_tile_center(i))
 			if distance < best_distance:
