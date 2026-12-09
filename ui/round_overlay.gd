@@ -9,6 +9,7 @@ const PlayerColors := preload("res://core/player_colors.gd")
 const Teams := preload("res://core/teams.gd")
 const TeamDraw := preload("res://ui/team_draw.gd")
 const VictoryScreen := preload("res://ui/victory_screen.gd")
+const SettingsPanel := preload("res://ui/settings_panel.gd")
 
 @onready var _round_label: Label = %RoundLabel
 @onready var _panel: PanelContainer = %Panel
@@ -37,6 +38,15 @@ func _ready() -> void:
 	GameManager.state_changed.connect(_refresh)
 	%ResumeButton.pressed.connect(_set_menu_open.bind(false))
 	%LeaveButton.pressed.connect(NetworkManager.leave)
+	var settings_button := Button.new()
+	settings_button.text = "Einstellungen"
+	settings_button.pressed.connect(func() -> void:
+		var panel := SettingsPanel.new()
+		_pause_menu.visible = false
+		panel.closed.connect(_set_menu_open.bind(true))
+		add_child(panel))
+	%LeaveButton.add_sibling(settings_button)
+	settings_button.get_parent().move_child(settings_button, %LeaveButton.get_index())
 	_refresh()
 
 

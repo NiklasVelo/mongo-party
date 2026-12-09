@@ -17,7 +17,7 @@ const Terrain := preload("res://minigames/flieger/terrain.gd")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 
-const DURCHGAENGE := 3
+const DURCHGAENGE := 2
 const ROUND_TIME := 150.0
 const PREP_TIME := 3.0
 const END_TIME := 4.0
@@ -45,9 +45,10 @@ const BULLET_LIFETIME := GUN_RANGE / BULLET_SPEED
 const MIN_SPEED := 20.0
 const MAX_SPEED := 62.0
 const THROTTLE_RATE := 0.6
-const PITCH_RATE := 1.3
-const ROLL_RATE := 2.6
-const YAW_RATE := 0.45
+# 30 % wendiger als ursprünglich (1.3 / 2.6 / 0.45)
+const PITCH_RATE := 1.69
+const ROLL_RATE := 3.38
+const YAW_RATE := 0.585
 ## So weit darf der Maus-Zielpunkt von der Flugrichtung weg sein (Bogenmaß).
 const AIM_MAX_ANGLE := 0.6
 const MOUSE_SENSITIVITY := 0.0022
@@ -59,7 +60,7 @@ const SEND_INTERVAL := 0.05
 ## Namen nur zeigen, wenn das Flugzeug weit weg (klein) ist.
 const NAME_DISTANCE := 180.0
 ## Abgeschossene Flugzeuge stürzen bis zum Boden; spätestens nach dieser Zeit sind sie weg.
-const MAX_FALL_TIME := 25.0
+const MAX_FALL_TIME := 12.0
 
 ## Solo-Punkte
 const KILL_POINTS := 2
@@ -653,8 +654,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if own and not _autopilot:
 			# Zielpunkt um die Kamera-Achsen drehen und nicht zu weit vom Kurs weg lassen
 			var basis := own.global_basis
-			_aim_dir = _aim_dir.rotated(basis.y, -event.relative.x * MOUSE_SENSITIVITY)
-			_aim_dir = _aim_dir.rotated(basis.x, -event.relative.y * MOUSE_SENSITIVITY).normalized()
+			var sens := MOUSE_SENSITIVITY * Settings.mouse("flight")
+			_aim_dir = _aim_dir.rotated(basis.y, -event.relative.x * sens)
+			_aim_dir = _aim_dir.rotated(basis.x, -event.relative.y * sens).normalized()
 			_clamp_aim(own)
 	elif event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and can_capture_mouse():
@@ -688,8 +690,9 @@ func _fly_own(delta: float) -> void:
 	if falling:
 		# Abgeschossen: keine Steuerung, kein MG mehr. Nase runter, trudeln bis zum Boden.
 		_fall_time += delta
-		pitch_cmd = -0.6
-		roll_cmd = 0.8
+		# Steil nach unten, damit der Absturz nicht ewig dauert
+		pitch_cmd = -1.2
+		roll_cmd = 0.9
 		_throttle = 0.2
 		_firing = false
 		if _fall_time > MAX_FALL_TIME:
@@ -715,6 +718,9 @@ func _fly_own(delta: float) -> void:
 	var target_speed := MIN_SPEED + _throttle * (MAX_SPEED - MIN_SPEED) - forward.y * 22.0
 	_speed = move_toward(_speed, clampf(target_speed, MIN_SPEED * 0.8, MAX_SPEED * 1.3), 9.0 * delta)
 	own.global_position += forward * _speed * delta
+	if falling:
+		# Zusätzlich durchsacken, immer schneller
+		own.global_position.y -= (8.0 + _fall_time * 14.0) * delta
 	# Mit dem Flugzeug mitdrehen, damit der Zielpunkt nicht "hängen bleibt" beim Rollen
 	_clamp_aim(own)
 	# Absturz in Boden, Wasser oder Bäume

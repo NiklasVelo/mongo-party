@@ -30,6 +30,8 @@ const DRIFT_BOOST_TIME := 1.0
 const DRIFT_LEVEL_2 := 1.6
 const KART_RADIUS := 0.95
 
+var _look_yaw := 0.0
+var _look_idle := 0.0
 var _track := Track.new()
 var _karts: Dictionary = {}
 var _running := false
@@ -436,7 +438,20 @@ func _update_remote(delta: float) -> void:
 
 # --- Kamera und HUD ----------------------------------------------------------------------
 
+## Umschauen mit der Maus (Maus fangen per Klick); dreht nach kurzer Zeit zurück.
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_look_yaw = clampf(_look_yaw - event.relative.x * 0.004 * Settings.mouse("kart"), -2.6, 2.6)
+		_look_idle = 0.0
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and can_capture_mouse():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func _update_camera(delta: float) -> void:
+	_look_idle += delta
+	if _look_idle > 0.8:
+		_look_yaw = lerpf(_look_yaw, 0.0, 1.0 - exp(-4.0 * delta))
 	var target: Node3D = _karts.get(local_id())
 	if target == null:
 		# Zuschauer: dem Führenden folgen
@@ -447,7 +462,7 @@ func _update_camera(delta: float) -> void:
 				target = _karts[id]
 		if target == null:
 			return
-	var yaw := _heading if target == _karts.get(local_id()) else target.rotation.y
+	var yaw := (_heading if target == _karts.get(local_id()) else target.rotation.y) + _look_yaw
 	var back := Vector3(sin(yaw), 0, cos(yaw))
 	var want := target.position + back * 6.5 + Vector3.UP * 2.7
 	_cam_pos = _cam_pos.lerp(want, 1.0 - exp(-8.0 * delta))

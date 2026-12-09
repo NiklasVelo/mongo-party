@@ -384,7 +384,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Abgestürzten in den letzten 10 s getroffen hat, bekommt den Abschuss.
 - Grenze: Außerhalb von 620 m um die Mitte oder über 380 m Höhe erscheint „Kehr um!“,
   nach 3 s bringt ein Autopilot das Flugzeug zurück. Am Rand liegt ein Bergring.
-- 3 Durchgänge à max. 150 s. Solo: 2 Punkte pro Abschuss, 3 für den letzten Überlebenden
+- 2 Durchgänge à max. 150 s. Abgeschossene stürzen steil ab (höchstens 12 s). Solo: 2 Punkte pro Abschuss, 3 für den letzten Überlebenden
   (bei Zeitablauf 1 für jeden Überlebenden). Team (nur Rot gegen Blau): Platzpunkte wie
   bei den Scharfschützen. Startplätze: jeder bzw. jedes Team auf einer anderen Seite.
 - Drei Wahrzeichen als Deckung (`minigames/flieger/landmarks.gd`): Burg auf Felssockel,
@@ -534,6 +534,14 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Unter der Leinwand steht die Figurenreihe; der Zeichner steht etwas vorne, wer errät
   (und der Zeichner) jubelt.
 - Bots kritzeln Schleifen bzw. raten Wörter, die zu Länge und aufgedeckten Buchstaben passen.
+
+## Einstellungen
+
+- Knopf „Einstellungen“ im Hauptmenü und im Pausenmenü (ESC). Mausempfindlichkeit getrennt
+  für Lauf-Spiele (Third-Person), Ego-Sicht (Scharfschützen), Flugspiel und Autospiel
+  (Umschauen), je Faktor 0,2–3,0. Gespeichert in `user://settings.cfg`, Abschnitt `mouse`.
+- Code: `core/settings.gd` (`Settings.mouse("flight")` usw.), Fenster `ui/settings_panel.gd`.
+  Neue Minispiele mit Maussteuerung multiplizieren ihre Empfindlichkeit mit dem passenden Faktor.
 
 ## Ladescreen zwischen den Minispielen
 

@@ -26,6 +26,7 @@ var _prop_mat: ShaderMaterial
 var _prop_phase := 0.0
 var _smoke: CPUParticles3D
 var _smoke_mat: StandardMaterial3D
+var _damage_level := 0
 var _speed_needle: Node3D
 var _alt_needle: Node3D
 var _speed_label: Label3D
@@ -96,6 +97,12 @@ func spin_propeller(delta: float, throttle: float) -> void:
 
 ## Rauch je nach Schaden: 0 keiner, 1 grau, 2 dicht und schwarz.
 func set_damage_level(level: int) -> void:
+	if level == _damage_level and level > 0:
+		return # sonst setzt jeder Treffer den Rauch neu
+	_damage_level = level
+	if level == 0:
+		# Alte Rauchpartikel liegen in Weltkoordinaten und würden sonst stehen bleiben
+		_smoke.restart()
 	_smoke.emitting = level > 0
 	_smoke.amount = 24 if level == 1 else 60
 	_smoke_mat.albedo_color = Color(0.7, 0.7, 0.72, 0.5) if level == 1 else Color(0.08, 0.08, 0.08, 0.75)

@@ -564,7 +564,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _camera == null:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens := MOUSE_SENSITIVITY * (SCOPED_SENSITIVITY if _scoped else 1.0)
+		var sens := MOUSE_SENSITIVITY * Settings.mouse("first_person") * (SCOPED_SENSITIVITY if _scoped else 1.0)
 		_yaw -= event.relative.x * sens
 		_pitch = clampf(_pitch - event.relative.y * sens, -1.45, 1.45)
 	elif event is InputEventMouseButton and event.pressed:

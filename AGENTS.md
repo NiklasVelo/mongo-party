@@ -80,6 +80,8 @@ Wichtige Muster:
   Kompilierung friert unter Windows (Direct3D 12) das Bild ein (war der Checkpoint-Hänger im
   Jump and Run). Features beim Laden setzen und später nur Werte ändern; Effekt-Varianten
   stehen in `core/shader_warmup.gd` (dort ergänzen, falls eine neue dazukommt).
+- Mausempfindlichkeit immer mit `Settings.mouse("third_person"|"first_person"|"flight"|"kart")`
+  multiplizieren (Spieler stellt sie im Einstellungsfenster ein).
 - Materialien: `SurfaceMaterial.make(farbe, SurfaceMaterial.Kind.X)` statt flacher Farben.
   Leuchten: Farben/Emission > 1 glühen über das Glow aus `VisualStyle`.
 - Neues Minispiel: Anleitung „Ein neues Minispiel hinzufügen“ in der README. Danach

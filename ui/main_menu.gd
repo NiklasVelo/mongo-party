@@ -3,6 +3,7 @@ extends Control
 
 const CmdLine := preload("res://core/cmdline.gd")
 const SETTINGS_PATH := "user://settings.cfg"
+const SettingsPanel := preload("res://ui/settings_panel.gd")
 
 @onready var _name_edit: LineEdit = %NameEdit
 @onready var _ip_edit: LineEdit = %IpEdit
@@ -19,6 +20,11 @@ func _ready() -> void:
 	_host_button.pressed.connect(_on_host_pressed)
 	_cancel_button.pressed.connect(_on_cancel_pressed)
 	_quit_button.pressed.connect(func() -> void: get_tree().quit())
+	var settings_button := Button.new()
+	settings_button.text = "Einstellungen"
+	settings_button.pressed.connect(func() -> void: add_child(SettingsPanel.new()))
+	_quit_button.add_sibling(settings_button)
+	settings_button.get_parent().move_child(settings_button, _quit_button.get_index())
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
 	_load_settings()
 	_name_edit.grab_focus()
@@ -110,6 +116,7 @@ func _load_settings() -> void:
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH) # andere Abschnitte (z. B. Maus) behalten
 	cfg.set_value("player", "name", _player_name())
 	cfg.set_value("network", "ip", _ip_edit.text.strip_edges())
 	cfg.set_value("network", "port", int(_port_spin.value))
