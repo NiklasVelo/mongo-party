@@ -53,14 +53,12 @@ func _process(_delta: float) -> void:
 # --- 3D-Bühne ------------------------------------------------------------------
 
 func _build_stage(winners: Array, others: Array) -> void:
-	var container := SubViewportContainer.new()
-	container.stretch = true
-	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# In echter Bildschirmauflösung rendern (siehe NativeViewport)
+	var container := NativeViewport.new()
 	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(container)
-	var viewport := SubViewport.new()
+	var viewport := container.viewport
 	viewport.own_world_3d = true
-	container.add_child(viewport)
 	var stage := Node3D.new()
 	viewport.add_child(stage)
 

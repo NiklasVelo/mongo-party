@@ -26,7 +26,7 @@ var _time := 0.0
 var _done := false
 var _title_shown := false
 var _presents: Control
-var _cinematic: SubViewportContainer
+var _cinematic: NativeViewport
 var _viewport: SubViewport
 var _camera: Camera3D
 var _title: Control
@@ -140,15 +140,14 @@ func _draw_logo(logo: Control) -> void:
 # --- 2. Kamerafahrt -------------------------------------------------------------------
 
 func _build_cinematic() -> void:
-	_cinematic = SubViewportContainer.new()
-	_cinematic.stretch = true
+	# In echter Bildschirmauflösung rendern (siehe NativeViewport)
+	_cinematic = NativeViewport.new()
 	_cinematic.visible = false
 	_cinematic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_cinematic)
-	_viewport = SubViewport.new()
+	_viewport = _cinematic.viewport
 	_viewport.own_world_3d = true
 	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_cinematic.add_child(_viewport)
 	var world := Node3D.new()
 	_viewport.add_child(world)
 
