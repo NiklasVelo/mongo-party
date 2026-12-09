@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "bodenlava"
+title = "Bodenlava"
+description = "Im Vulkankrater steigt die Lava – und zwar immer schneller! Spring über die schwebenden Basaltblöcke nach oben. Wer die Lava berührt, ist raus. Wer am längsten durchhält, gewinnt."
+controls = "WASD laufen · Leertaste springen · Maus: Kamera · Q/E zuschauen"
+scene_path = "res://minigames/bodenlava/bodenlava.tscn"
+supports_solo = true
+supports_teams = true
+min_players = 1
+max_players = 8
+max_duration = 120.0

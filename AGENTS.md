@@ -95,7 +95,7 @@ Offen, in dieser Reihenfolge:
 - [x] Scharfschützen: Gewehr optisch etwas aufwerten (nach eigenem Ermessen)
 - [x] Malerei-Arena: zufällig auf der Map erscheinendes Item, gibt eine Extra-Farbbombe
 - [x] Kartrennen
-- [ ] Bodenlava (Lava steigt, Plattformen hochklettern; Lava-Shader wiederverwenden)
+- [x] Bodenlava (Lava steigt, Plattformen hochklettern; Lava-Shader wiederverwenden)
 - [ ] Hot Potato: `min_players = 5`, nur solo
 - [ ] Kritzel-Raten, Vorgaben:
   - Solo: wer zuerst errät, gewinnt. Team: das Team, das zuerst errät. **Nur 2er-Teams.**

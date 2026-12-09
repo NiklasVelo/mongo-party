@@ -6,7 +6,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
-> „Malerei-Arena“ und „Kartrennen“.
+> „Malerei-Arena“, „Kartrennen“ und „Bodenlava“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -470,6 +470,20 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   haben die anderen noch 25 s, insgesamt höchstens 170 s.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
 - HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
+
+## Bodenlava
+
+- Vulkankrater (`minigames/bodenlava/`) mit Kraterboden, Felswand und 34 Ebenen schwebender
+  Basaltblöcke (1,05 m Abstand, Sprunghöhe hier ×1,15). Unten viele Einstiege, oben nur noch
+  2 Blöcke pro Ebene; ganz oben eine leuchtende Fahne. Blöcke überlappen nur mit mehr als
+  4,2 m Höhenunterschied (Kopffreiheit). Feste Saat, also überall gleich.
+- Die Lava (gemeinsamer Lava-Shader) steigt nach 8 s Vorlauf immer schneller. Ihre Höhe ist
+  eine feste Funktion der Spielzeit (`lava_height`), jeder Rechner berechnet sie selbst.
+- Der Server prüft, wer unter der Lavaoberfläche ist; wer sie berührt, ist raus und schaut
+  zu (Q/E wechseln). Ende, wenn nur noch einer (bzw. ein Team) übrig ist, spätestens nach
+  100 s. Wertung nach Ausscheidezeit; im Team zählt das Mitglied, das am längsten hält.
+- HUD: Höhenleiste links mit Lava und allen Spielern. Bots suchen den nächsten etwas
+  höheren Block, springen kurz vor der Kante und suchen bei Feststecken ein neues Ziel.
 
 ## Einleitung und Siegerehrung
 
