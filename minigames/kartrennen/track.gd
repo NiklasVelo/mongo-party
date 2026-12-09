@@ -11,9 +11,12 @@ const LIMIT := HALF_WIDTH + 6.0
 const STEP := 2.0
 
 const CONTROL: Array[Vector2] = [
-	Vector2(0, -60), Vector2(45, -72), Vector2(85, -52), Vector2(100, -12), Vector2(78, 22),
-	Vector2(45, 18), Vector2(22, 42), Vector2(36, 78), Vector2(2, 100), Vector2(-40, 86),
-	Vector2(-58, 46), Vector2(-90, 18), Vector2(-88, -36), Vector2(-48, -64),
+	# Enge Kehren und Schikanen, damit sich Driften lohnt
+	Vector2(0, -62), Vector2(50, -70), Vector2(84, -64), Vector2(94, -42), Vector2(76, -26),
+	Vector2(42, -30), Vector2(24, -8), Vector2(42, 16), Vector2(80, 20), Vector2(98, 44),
+	Vector2(88, 70), Vector2(58, 70), Vector2(34, 56), Vector2(8, 82), Vector2(-26, 96),
+	Vector2(-56, 82), Vector2(-62, 56), Vector2(-38, 42), Vector2(-42, 18), Vector2(-76, 8),
+	Vector2(-92, -22), Vector2(-72, -48), Vector2(-36, -64),
 ]
 ## Boost-Felder: [Anteil der Strecke 0..1, seitlicher Versatz]
 const BOOSTS: Array = [[0.12, -2.0], [0.37, 2.0], [0.56, 0.0], [0.8, -2.5]]

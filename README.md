@@ -463,14 +463,17 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Kartrennen
 
-- Rundkurs (`minigames/kartrennen/track.gd`): geschlossene Catmull-Rom-Kurve aus 14
-  Kontrollpunkten, flach, alle 2 m ein Stützpunkt (Mittellinie). Daraus entstehen Asphalt,
+- Rundkurs (`minigames/kartrennen/track.gd`): geschlossene Catmull-Rom-Kurve aus 23
+  Kontrollpunkten (ca. 760 m) mit engen Kehren (Radius ab ca. 10 m) und Schikanen, damit sich
+  Driften lohnt. Getrennte Streckenteile liegen mindestens 31 m auseinander. Flach, alle 2 m ein Stützpunkt (Mittellinie). Daraus entstehen Asphalt,
   rot-weiße Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das
   Start/Ziel-Tor, 4 leuchtende Boost-Felder und 110 Bäume (feste Saat).
 - Kart (`kart.gd`): Go-Kart in Spielerfarbe mit sitzender Figur, drehenden und lenkenden
   Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme.
 - Fahren ist client-autoritativ wie im Flieger: Jeder rechnet sein Kart selbst (Arcade-Physik
-  ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 20-mal pro Sekunde seinen Zustand.
+  ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 30-mal pro Sekunde seinen Zustand
+  mit Zeitstempel. Fremde Karts spielt `StateBuffer` (`core/state_buffer.gd`) 0,12 s verzögert
+  gleichmäßig zwischen zwei Zuständen ab (kein Zittern bei unregelmäßigen Paketen).
   Neben der Fahrbahn höchstens halbes Tempo; an der Begrenzung prallt man ab.
 - Driften: Leertaste beim Lenken ab ca. 45 km/h, engere Kurve als normal. Beim Loslassen
   nach 0,7 s gibt es 0,8 s Boost, nach 1,6 s (blaue Funken) 1,9 s Boost. Boost-Felder 1,4 s.
@@ -478,7 +481,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   das Höchsttempo um 12 %; nach 1,2 s im Windschatten gibt es 0,9 s Boost.
 - Der Server bestimmt Fortschritt und Runden aus den gemeldeten Positionen (nächster
   Stützpunkt, nur in der Nähe des letzten gesucht). 3 Runden; nach dem ersten Zieleinlauf
-  haben die anderen noch 25 s, insgesamt höchstens 170 s.
+  haben die anderen noch 25 s, insgesamt höchstens 210 s.
+- Mausrad gedrückt halten: Kamera schaut nach hinten (springt sofort um).
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
 - HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
 
@@ -498,6 +502,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   übrig, zweigen neue ab. Zum Schluss werden Sackgassen entfernt (`_prune_dead_ends`), also
   führt jeder Block nach oben. Das Server-Log nennt die Zahl der Wege je Ebene (meist 4–8).
   Blöcke überlappen nur mit mehr als 4,2 m Höhenunterschied (Kopffreiheit).
+- Schubsen: Läuft man (ab 2 m/s) in einen anderen Spieler hinein, meldet der eigene Client
+  einen Stupser; der Server prüft den Abstand und stößt das Opfer mit 5,5 m/s zur Seite
+  (plus etwas nach oben). Reicht, um jemanden von einer Kante zu schubsen. Pro Opfer
+  höchstens alle 0,7 s, Teammitglieder nicht.
 - Die Lava (gemeinsamer Lava-Shader) steigt nach 8 s Vorlauf immer schneller. Ihre Höhe ist
   eine feste Funktion der Spielzeit (`lava_height`), jeder Rechner berechnet sie selbst.
 - Der Server prüft, wer unter der Lavaoberfläche ist; wer sie berührt, ist raus und schaut
@@ -614,6 +622,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Paketen) zwischen zwei Zuständen ab (`PlayerAvatar._play_snapshots`).
 - Grund: Ist das Fenster eines Spielers im Hintergrund, bremst Windows es aus, und seine
   Pakete kommen in Schüben. Ohne Puffer ruckelte seine Figur bei allen anderen.
+- Fahrzeuge (Kart, Seifenkiste) nutzen dafür `StateBuffer` (`core/state_buffer.gd`): Zustand
+  mit Absender-Uhr, geschätzter Uhrversatz, Abspielen 0,12 s verzögert, kurz extrapolieren.
 
 ## Ladescreen zwischen den Minispielen
 

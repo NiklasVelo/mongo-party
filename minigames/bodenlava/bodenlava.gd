@@ -19,6 +19,12 @@ const LEVELS := 34
 const LEVEL_HEIGHT := 1.05
 const BLOCK_THICKNESS := 0.6
 const JUMP_FACTOR := 1.15
+## Schubsen: wer in jemanden hineinläuft, stupst ihn ein Stück weg (reicht für eine Kante)
+const BUMP_DISTANCE := 0.85
+const BUMP_MIN_SPEED := 2.0
+const BUMP_SPEED := 5.5
+const BUMP_UP := 2.2
+const BUMP_COOLDOWN := 0.7
 
 ## {pos (Mitte Oberseite, Ruhelage), size, kind ("static"/"move"/"crumble"), level, axis, amp,
 ##  period, phase, body, base, state (0 heil, 1 wackelt, 2 weg), timer}
@@ -45,6 +51,7 @@ var _bot_last_pos := Vector3.ZERO
 var _bot_stuck := 0.0
 var _bot_banned := -1
 var _bot_retarget := 0.0
+var _bump_ready: Dictionary = {} # Opfer -> frühester nächster Stupser (ms), lokal
 
 @onready var _world: Node3D = $World
 @onready var _avatars: AvatarSync = $Avatars
@@ -124,6 +131,7 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if _running:
 		_elapsed += delta
+		_bump_tick()
 	var lava_y := lava_height(_elapsed)
 	if _lava:
 		_lava.position.y = lava_y
@@ -133,6 +141,67 @@ func _process(delta: float) -> void:
 	if _camera:
 		_update_camera()
 		_update_hud()
+
+
+# --- Schubsen ------------------------------------------------------------------------
+
+## Lokal: läuft die eigene Figur in eine andere hinein, meldet sie einen Stupser.
+func _bump_tick() -> void:
+	var own := _avatars.local_avatar
+	if own == null or not _alive.has(own.player_id):
+		return
+	var vel := Vector3(own.velocity.x, 0, own.velocity.z)
+	if vel.length() < BUMP_MIN_SPEED:
+		return
+	var now := Time.get_ticks_msec()
+	for id in _alive:
+		if id == own.player_id or now < int(_bump_ready.get(id, 0)):
+			continue
+		if is_team_mode() and get_team_of(id) == get_team_of(own.player_id):
+			continue
+		var other := _avatars.get_avatar(id)
+		if other == null:
+			continue
+		var offset := other.global_position - own.global_position
+		if absf(offset.y) > 1.0:
+			continue
+		offset.y = 0.0
+		if offset.length() > BUMP_DISTANCE or offset.length() < 0.01:
+			continue
+		if vel.normalized().dot(offset.normalized()) < 0.3:
+			continue # nur wer auf den anderen zuläuft
+		_bump_ready[id] = now + int(BUMP_COOLDOWN * 1000.0)
+		rpc_server(&"_rpc_bump", id, (offset.normalized() + vel.normalized()).normalized())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_bump(victim: int, dir: Vector3) -> void:
+	if not is_server() or not _running:
+		return
+	var attacker := get_sender_id()
+	if not _alive.has(attacker) or not _alive.has(victim) or attacker == victim:
+		return
+	var a := _avatars.get_avatar(attacker)
+	var v := _avatars.get_avatar(victim)
+	if a == null or v == null or a.global_position.distance_to(v.global_position) > 2.5:
+		return
+	dir.y = 0.0
+	if dir.length() < 0.1:
+		return
+	var impulse := dir.normalized() * BUMP_SPEED + Vector3.UP * BUMP_UP
+	_on_bumped(victim, impulse)
+	rpc_clients(&"_rpc_bumped", victim, impulse)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_bumped(victim: int, impulse: Vector3) -> void:
+	_on_bumped(victim, impulse)
+
+
+func _on_bumped(victim: int, impulse: Vector3) -> void:
+	var avatar := _avatars.get_avatar(victim)
+	if avatar and avatar.is_local and _alive.has(victim):
+		avatar.knockback(impulse)
 
 
 # --- Server-Logik ------------------------------------------------------------------

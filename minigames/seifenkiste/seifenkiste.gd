@@ -13,7 +13,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 
 const TIME_LIMIT := 180.0
 const AFTER_FIRST := 20.0
-const SEND_INTERVAL := 0.05
+const SEND_INTERVAL := 0.033
 const PUSH_TIME := 3.0
 const PUSH_PER_PRESS := 0.55
 const PUSH_MAX := 9.0
@@ -65,6 +65,7 @@ var _wall_cooldown := 0.0
 var _boost_cooldown := 0.0
 var _last_s := 0.0
 var _remote_hint := {}
+var _buffers := {} # id -> StateBuffer (fremde Kisten gleichmäßig abspielen)
 
 # Netz: id -> [pos, heading, speed, steer, pitch]
 var _net: Dictionary = {}
@@ -108,7 +109,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		box.position = spot[0]
 		box.rotation.y = spot[1]
 		_boxes[id] = box
-		_net[id] = [spot[0], spot[1], 0.0, 0.0, 0.0]
+		_net[id] = [spot[0], spot[1], 0.0, 0.0, 0.0, 0.0]
 		_progress[id] = 0.0
 		if is_server():
 			_sv_hint[id] = _track.nearest(Vector2(spot[0].x, spot[0].z))
@@ -325,7 +326,7 @@ func _drive(delta: float) -> void:
 	_send_timer -= delta
 	if _send_timer <= 0.0 and not _done:
 		_send_timer = SEND_INTERVAL
-		var state := [_pos, _heading, _speed, _steer, box.rotation.x]
+		var state := [_pos, _heading, _speed, _steer, box.rotation.x, StateBuffer.clock()]
 		if is_server():
 			_net[local_id()] = state
 		else:
@@ -386,8 +387,9 @@ func _rpc_state(state: Array) -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
-	if _boxes.has(id) and state.size() == 5:
+	if _boxes.has(id) and state.size() == 6:
 		_net[id] = state
+		_buffer_push(id, state)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -395,8 +397,15 @@ func _rpc_states(states: Dictionary, progress: Dictionary) -> void:
 	for id: int in states:
 		if id != local_id() and _boxes.has(id):
 			_net[id] = states[id]
+			_buffer_push(id, states[id])
 	for id: int in progress:
 		_progress[id] = progress[id]
+
+
+func _buffer_push(id: int, state: Array) -> void:
+	if not _buffers.has(id):
+		_buffers[id] = StateBuffer.new()
+	_buffers[id].push(state[5], state[0], state[1], [state[2], state[3], state[4]])
 
 
 func _server_tick(delta: float) -> void:
@@ -493,22 +502,23 @@ func _on_player_left(id: int) -> void:
 
 
 func _update_remote(delta: float) -> void:
-	var k := 1.0 - exp(-12.0 * delta)
 	for id: int in _boxes:
-		if id == local_id() or not _net.has(id):
+		if id == local_id() or not _buffers.has(id):
+			continue
+		var sample: Array = _buffers[id].sample()
+		if sample.is_empty():
 			continue
 		var box: Node3D = _boxes[id]
-		var s: Array = _net[id]
-		var target: Vector3 = s[0]
-		box.position = target if box.position.distance_to(target) > 8.0 else box.position.lerp(target, k)
+		var data: Array = sample[2]
+		box.position = sample[0]
 		# Beim Interpolieren nie in eine Schanze tauchen
 		var p2 := Vector2(box.position.x, box.position.z)
 		var hint: int = _track.nearest(p2, _remote_hint.get(id, -1))
 		_remote_hint[id] = hint
 		box.position.y = maxf(box.position.y, _track.height(_track.s_at(p2, hint)))
-		box.rotation.y = lerp_angle(box.rotation.y, s[1], k)
-		box.rotation.x = lerpf(box.rotation.x, s[4], k)
-		box.animate(delta, s[2], s[3])
+		box.rotation.y = sample[1]
+		box.rotation.x = lerpf(box.rotation.x, data[2], 1.0 - exp(-12.0 * delta))
+		box.animate(delta, data[0], data[1])
 		if not _finish_order.has(id):
 			box.character.anim = "sit"
 

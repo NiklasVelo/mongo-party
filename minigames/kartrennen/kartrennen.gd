@@ -8,10 +8,10 @@ const Kart := preload("res://minigames/kartrennen/kart.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 
 const LAPS := 3
-const TIME_LIMIT := 170.0
+const TIME_LIMIT := 210.0
 ## Nach dem ersten Zieleinlauf haben die anderen noch so lange Zeit
 const AFTER_FIRST := 25.0
-const SEND_INTERVAL := 0.05
+const SEND_INTERVAL := 0.033
 
 # Fahrphysik
 const MAX_SPEED := 26.0
@@ -68,6 +68,8 @@ var _bot_offset := 0.0
 
 # Netz: id -> {pos, heading, speed, steer, drift, boost}
 var _net: Dictionary = {}
+var _buffers: Dictionary = {} # id -> StateBuffer (fremde Karts gleichmäßig abspielen)
+var _look_back := false
 # Server: Fortschritt
 var _sv_hint: Dictionary = {}
 var _sv_lap: Dictionary = {}
@@ -289,7 +291,7 @@ func _drive(delta: float) -> void:
 	_send_timer -= delta
 	if _send_timer <= 0.0 and not _done:
 		_send_timer = SEND_INTERVAL
-		var state := [_pos, kart.rotation.y, _speed, _steer, drift_level, _boost > 0.0]
+		var state := [_pos, kart.rotation.y, _speed, _steer, drift_level, _boost > 0.0, StateBuffer.clock()]
 		if is_server():
 			_store_state(local_id(), state)
 		else:
@@ -336,12 +338,16 @@ func _rpc_state(state: Array) -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
-	if _karts.has(id) and state.size() == 6:
+	if _karts.has(id) and state.size() == 7:
 		_store_state(id, state)
 
 
 func _store_state(id: int, s: Array) -> void:
-	_net[id] = { "pos": s[0], "heading": s[1], "speed": s[2], "steer": s[3], "drift": s[4], "boost": s[5] }
+	_net[id] = { "pos": s[0], "heading": s[1], "speed": s[2], "steer": s[3], "drift": s[4], "boost": s[5], "t": s[6] }
+	if id != local_id():
+		if not _buffers.has(id):
+			_buffers[id] = StateBuffer.new()
+		_buffers[id].push(s[6], s[0], s[1], [s[2], s[3], s[4], s[5]])
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -389,7 +395,7 @@ func _server_tick(delta: float) -> void:
 		var states := {}
 		for id: int in _net:
 			var s: Dictionary = _net[id]
-			states[id] = [s["pos"], s["heading"], s["speed"], s["steer"], s["drift"], s["boost"]]
+			states[id] = [s["pos"], s["heading"], s["speed"], s["steer"], s["drift"], s["boost"], s.get("t", 0.0)]
 		var laps := {}
 		for id: int in _sv_lap:
 			laps[id] = maxi(0, _sv_lap[id])
@@ -469,15 +475,17 @@ func _on_player_left(id: int) -> void:
 
 
 func _update_remote(delta: float) -> void:
-	var k := 1.0 - exp(-12.0 * delta)
 	for id: int in _karts:
-		if id == local_id() or not _net.has(id):
+		if id == local_id() or not _buffers.has(id):
+			continue
+		var sample: Array = _buffers[id].sample()
+		if sample.is_empty():
 			continue
 		var kart: Node3D = _karts[id]
-		var s: Dictionary = _net[id]
-		kart.position = kart.position.lerp(s["pos"], k)
-		kart.rotation.y = lerp_angle(kart.rotation.y, s["heading"], k)
-		kart.animate(delta, s["speed"], s["steer"], s["drift"], s["boost"])
+		var data: Array = sample[2]
+		kart.position = sample[0]
+		kart.rotation.y = sample[1]
+		kart.animate(delta, data[0], data[1], data[2], data[3])
 
 
 # --- Kamera und HUD ----------------------------------------------------------------------
@@ -509,10 +517,17 @@ func _update_camera(delta: float) -> void:
 		if target == null:
 			return
 		show_spectating(leader)
+	# Mausrad gedrückt halten: nach hinten schauen (Kamera springt sofort um)
+	var back_now: bool = target == _karts.get(local_id()) and not GameManager.local_menu_open \
+			and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
 	var yaw := (_heading if target == _karts.get(local_id()) else target.rotation.y) + _look_yaw
+	if back_now:
+		yaw += PI
+	var snap: bool = back_now != _look_back
+	_look_back = back_now
 	var back := Vector3(sin(yaw), 0, cos(yaw))
 	var want := target.position + back * 6.5 + Vector3.UP * 2.7
-	_cam_pos = _cam_pos.lerp(want, 1.0 - exp(-8.0 * delta))
+	_cam_pos = want if snap else _cam_pos.lerp(want, 1.0 - exp(-8.0 * delta))
 	_camera.global_position = _cam_pos
 	_camera.look_at(target.position - back * 3.0 + Vector3.UP * 1.0)
 	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-3.0 * delta))
