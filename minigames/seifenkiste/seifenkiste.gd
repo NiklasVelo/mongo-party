@@ -1,0 +1,647 @@
+extends Minigame
+## Seifenkistenrennen: Bergab ohne Motor. Am Start wird angeschoben (Leertaste schnell
+## drücken = mehr Starttempo), danach zählt nur das Gefälle. W duckt (weniger Luftwiderstand,
+## aber träger in der Lenkung), S bremst. Schanzen werfen die Kisten in die Luft,
+## Strohballen bremsen. Wer zuerst durchs Ziel rollt, gewinnt.
+##
+## Fahren ist client-autoritativ (wie im Kartrennen): jeder rechnet seine Kiste selbst und
+## schickt 20-mal pro Sekunde den Zustand. Der Server bestimmt Fortschritt und Zieleinlauf.
+
+const Track := preload("res://minigames/seifenkiste/track.gd")
+const Soapbox := preload("res://minigames/seifenkiste/soapbox.gd")
+const CmdLine := preload("res://core/cmdline.gd")
+
+const TIME_LIMIT := 150.0
+const AFTER_FIRST := 20.0
+const SEND_INTERVAL := 0.05
+const PUSH_TIME := 3.0
+const PUSH_PER_PRESS := 0.55
+const PUSH_MAX := 9.0
+
+# Physik
+const GRAVITY := 9.8
+const AIR_GRAVITY := 15.0
+const DRAG := 0.0017
+const TUCK_DRAG := 0.55 # Faktor beim Ducken
+const ROLL := 0.25
+const BRAKE := 9.0
+const OFFROAD_DRAG := 3.0
+const MIN_SPEED := 3.0
+const TURN_RATE := 1.35
+const TUCK_TURN := 0.65
+const GRIP := 6.0
+const BOX_RADIUS := 0.9
+const LAUNCH_DROP := 7.0 # so stark muss die Bodengeschwindigkeit nach unten springen -> Flug
+
+var _track := Track.new()
+var _boxes: Dictionary = {}
+var _running := false
+var _done := false
+var _time := 0.0
+var _end_timer := -1.0
+
+# Eigene Kiste
+var _pos := Vector3.ZERO
+var _heading := 0.0
+var _speed := 0.0
+var _vel := Vector2.ZERO
+var _vy := 0.0
+var _airborne := false
+var _steer := 0.0
+var _tuck := false
+var _hint := 0
+var _push := 0.0
+var _rolling := false
+var _send_timer := 0.0
+var _finished_local := false
+var _is_bot := false
+var _bot_offset := 0.0
+var _bot_push_timer := 0.0
+var _crash_cooldown := 0.0
+
+# Netz: id -> [pos, heading, speed, steer, pitch]
+var _net: Dictionary = {}
+var _sv_hint: Dictionary = {}
+var _sv_progress: Dictionary = {}
+var _finish_order: Array[int] = []
+var _finish_times: Dictionary = {}
+var _broadcast_timer := 0.0
+var _progress: Dictionary = {}
+
+var _camera: Camera3D
+var _cam_pos := Vector3.ZERO
+var _fov_kick := 0.0
+var _hud: CanvasLayer
+var _status_label: Label
+var _place_label: Label
+var _speed_label: Label
+var _center_label: Label
+var _hint_label: Label
+var _board: RichTextLabel
+var _push_bar: ProgressBar
+var _profile: Control
+var _message_time := 0.0
+
+@onready var _world: Node3D = $World
+
+
+# --- Lebenszyklus ----------------------------------------------------------------------
+
+func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_track.build(_world)
+	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
+	_bot_offset = randf_range(-2.0, 2.0)
+	for i in p_players.size():
+		var id := p_players[i]
+		var box: Node3D = Soapbox.new()
+		box.name = "Box_%d" % id
+		_world.add_child(box)
+		box.build(id, NetworkManager.get_player_color(id))
+		var spot := _grid_spot(i)
+		box.position = spot[0]
+		box.rotation.y = spot[1]
+		_boxes[id] = box
+		_net[id] = [spot[0], spot[1], 0.0, 0.0, 0.0]
+		_progress[id] = 0.0
+		if is_server():
+			_sv_hint[id] = _track.nearest(Vector2(spot[0].x, spot[0].z))
+	if _boxes.has(local_id()):
+		var own: Node3D = _boxes[local_id()]
+		_pos = own.position
+		_heading = own.rotation.y
+		_hint = _track.nearest(Vector2(_pos.x, _pos.z))
+		own.character.set_name_visible(false)
+	if not NetworkManager.is_dedicated_server():
+		_camera = Camera3D.new()
+		_camera.fov = 72.0
+		_camera.far = 700.0
+		_camera.top_level = true
+		add_child(_camera)
+		_camera.make_current()
+		var target: Node3D = _boxes.get(local_id(), _boxes[p_players[0]])
+		_cam_pos = target.position + target.global_basis.z * 7.0 + Vector3.UP * 3.0
+		_update_camera(1.0)
+		_build_hud()
+
+
+func start() -> void:
+	_running = true
+	_show_message("Anschieben!", PUSH_TIME)
+
+
+func on_player_left(id: int) -> void:
+	rpc_clients(&"_rpc_player_left", id)
+	_on_player_left(id)
+	_check_end()
+
+
+func force_finish() -> void:
+	_finish_game()
+
+
+## Startaufstellung: zwei Spalten auf der Startrampe.
+func _grid_spot(i: int) -> Array:
+	var row := i / 2
+	var side := 2.0 if i % 2 == 0 else -2.0
+	var idx := _track.index_at(Track.START_S - row * 3.5)
+	var p := _track.world(idx, side)
+	return [p, _track.heading(idx)]
+
+
+func _process(delta: float) -> void:
+	if _running:
+		_time += delta
+	_update_remote(delta)
+	if _camera:
+		_update_camera(delta)
+		_update_hud(delta)
+	if is_server() and not _done:
+		_server_tick(delta)
+
+
+func _physics_process(delta: float) -> void:
+	if _boxes.has(local_id()):
+		_drive(delta)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("jump") and _running and not _rolling and not _is_bot:
+		_push = minf(PUSH_MAX, _push + PUSH_PER_PRESS)
+
+
+# --- Fahren (eigene Kiste) --------------------------------------------------------------
+
+func _drive(delta: float) -> void:
+	var box: Node3D = _boxes[local_id()]
+	# Anschieben
+	if _running and not _rolling:
+		if _is_bot:
+			_bot_push_timer -= delta
+			if _bot_push_timer <= 0.0:
+				_bot_push_timer = randf_range(0.12, 0.25)
+				_push = minf(PUSH_MAX, _push + PUSH_PER_PRESS)
+		if _time >= PUSH_TIME:
+			_rolling = true
+			_speed = 3.0 + _push
+			_kick(6.0)
+			_show_message("Los!", 1.0)
+	var steer := 0.0
+	var brake := false
+	_tuck = false
+	if _rolling and not _finished_local:
+		if _is_bot:
+			var bot := _bot_input()
+			steer = bot.x
+			_tuck = bot.y > 0.5
+		elif not GameManager.local_menu_open:
+			steer = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
+			_tuck = Input.is_action_pressed("move_forward")
+			brake = Input.is_action_pressed("move_back")
+	elif _finished_local:
+		brake = true
+	_steer = lerpf(_steer, steer, 1.0 - exp(-8.0 * delta))
+	_crash_cooldown = maxf(0.0, _crash_cooldown - delta)
+	var pos2 := Vector2(_pos.x, _pos.z)
+	_hint = _track.nearest(pos2, _hint)
+	var s := _track.s_at(pos2, _hint)
+	var lat := _track.lateral(pos2, _hint)
+	if _rolling:
+		var forward := Vector2(-sin(_heading), -cos(_heading))
+		var along := forward.dot(_track.tangents[_hint])
+		var accel := 0.0
+		if not _airborne:
+			# Hangabtrieb: Höhenunterschied über 1 m Fahrt in Fahrtrichtung
+			accel += GRAVITY * (_track.height(s) - _track.height(s + along))
+			accel -= ROLL
+			if absf(lat) > Track.HALF_WIDTH:
+				accel -= OFFROAD_DRAG
+			if brake:
+				accel -= BRAKE
+		accel -= DRAG * (TUCK_DRAG if _tuck else 1.0) * _speed * _speed
+		_speed = maxf(_speed + accel * delta, 0.0 if _finished_local else MIN_SPEED)
+		var turn := TURN_RATE * (TUCK_TURN if _tuck else 1.0) * (0.35 if _airborne else 1.0)
+		_heading += _steer * turn * clampf(_speed / 6.0, 0.0, 1.0) * delta
+		forward = Vector2(-sin(_heading), -cos(_heading))
+		_vel = _vel.lerp(forward * _speed, 1.0 - exp(-(GRIP * (0.15 if _airborne else 1.0)) * delta))
+		pos2 += _vel * delta
+	# Strohballen-Inseln
+	for spot in _track.hay_spots:
+		var off := pos2 - spot
+		var d := off.length()
+		var r := Track.HAY_RADIUS + BOX_RADIUS
+		if d < r and d > 0.01 and not _airborne:
+			pos2 = spot + off / d * r
+			if _crash_cooldown <= 0.0:
+				_speed *= 0.45
+				_vel *= 0.45
+				_crash_cooldown = 0.6
+				_kick(0.0, 0.6)
+				if not _is_bot:
+					_show_message("Rumms! Strohballen", 1.0)
+	# Andere Kisten wegschieben
+	for id: int in _boxes:
+		if id == local_id():
+			continue
+		var other: Vector3 = _boxes[id].position
+		var off := pos2 - Vector2(other.x, other.z)
+		var d := off.length()
+		if d < BOX_RADIUS * 2.0 and d > 0.01 and absf(other.y - _pos.y) < 1.2:
+			pos2 += off / d * (BOX_RADIUS * 2.0 - d)
+			_speed *= 0.98
+	# Begrenzung (Strohballen am Rand)
+	_hint = _track.nearest(pos2, _hint)
+	lat = _track.lateral(pos2, _hint)
+	var limit := Track.LIMIT - BOX_RADIUS * 0.6
+	if absf(lat) > limit:
+		var n := _track.normal(_hint)
+		pos2 -= n * (lat - signf(lat) * limit)
+		var into := _vel.dot(n * signf(lat))
+		if into > 0.0:
+			_vel -= n * signf(lat) * into * 1.5
+			_speed *= 0.8
+			if into > 5.0:
+				_kick(0.0, 0.4)
+	# Höhe: am Boden der Fahrbahn folgen, nach einer Schanze fliegen
+	s = _track.s_at(pos2, _hint)
+	var ground := _track.height(s)
+	if _airborne:
+		_vy -= AIR_GRAVITY * delta
+		_pos.y += _vy * delta
+		if _pos.y <= ground:
+			_pos.y = ground
+			_airborne = false
+			box.land_puff()
+			_kick(2.0, clampf(-_vy / 12.0, 0.0, 0.8))
+	else:
+		var vy_ground := (ground - _pos.y) / maxf(delta, 0.001)
+		if _rolling and _vy > 1.0 and vy_ground < _vy - LAUNCH_DROP:
+			_airborne = true # Schanzenkante: weiterfliegen
+			_pos.y += _vy * delta
+		else:
+			_vy = vy_ground
+			_pos.y = ground
+	_pos.x = pos2.x
+	_pos.z = pos2.y
+	box.position = _pos
+	box.rotation.y = _heading
+	var pitch := _pitch_for(s, _heading) if not _airborne else atan2(_vy, maxf(_speed, 1.0)) * 0.6
+	box.rotation.x = lerpf(box.rotation.x, pitch, 1.0 - exp(-10.0 * delta))
+	box.animate(delta, _speed, _steer)
+	box.character.anim = "sit"
+	_send_timer -= delta
+	if _send_timer <= 0.0 and not _done:
+		_send_timer = SEND_INTERVAL
+		var state := [_pos, _heading, _speed, _steer, box.rotation.x]
+		if is_server():
+			_net[local_id()] = state
+		else:
+			rpc_server(&"_rpc_state", state)
+
+
+## Neigung der Kiste entlang der Fahrbahn (Nase hoch = positiv).
+func _pitch_for(s: float, heading: float) -> float:
+	var forward := Vector2(-sin(heading), -cos(heading))
+	var along := forward.dot(_track.tangents[_track.index_at(s)])
+	return atan2(_track.height(s + along) - _track.height(s - along), 2.0)
+
+
+## Bot: zielt auf einen Punkt voraus, weicht Strohballen aus. Rückgabe: (Lenkung, Ducken).
+func _bot_input() -> Vector2:
+	var look := _hint + 7
+	var offset := _bot_offset
+	for spot in _track.hay_spots:
+		var i := _track.nearest(spot, _hint + 12, 14)
+		if i > _hint and i < _hint + 20:
+			var spot_lat := _track.lateral(spot, i)
+			if absf(spot_lat - offset) < 2.4:
+				offset = spot_lat + (2.8 if spot_lat < 0.0 else -2.8)
+	var ahead := _track.world(look, clampf(offset, -3.5, 3.5))
+	var to := Vector2(ahead.x - _pos.x, ahead.z - _pos.z)
+	var want := atan2(-to.x, -to.y)
+	var diff := wrapf(want - _heading, -PI, PI)
+	return Vector2(clampf(diff * 3.0, -1.0, 1.0), 1.0 if absf(diff) < 0.12 else 0.0)
+
+
+func _kick(fov: float, shake := 0.0) -> void:
+	_fov_kick += fov
+	if shake > 0.0:
+		_cam_pos += Vector3(randf_range(-0.3, 0.3), randf_range(0.0, 0.3), 0) * (1.0 + shake)
+
+
+# --- Netzwerk --------------------------------------------------------------------------
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_state(state: Array) -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if _boxes.has(id) and state.size() == 5:
+		_net[id] = state
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_states(states: Dictionary, progress: Dictionary) -> void:
+	for id: int in states:
+		if id != local_id() and _boxes.has(id):
+			_net[id] = states[id]
+	for id: int in progress:
+		_progress[id] = progress[id]
+
+
+func _server_tick(delta: float) -> void:
+	for id: int in _boxes:
+		if not _net.has(id) or _finish_order.has(id):
+			continue
+		var p: Vector3 = _net[id][0]
+		var idx := _track.nearest(Vector2(p.x, p.z), _sv_hint[id])
+		_sv_hint[id] = idx
+		_sv_progress[id] = _track.cum[idx]
+		if _running and _track.cum[idx] >= _track.finish_s:
+			_finish_order.append(id)
+			_finish_times[id] = _time
+			if _end_timer < 0.0:
+				_end_timer = AFTER_FIRST
+			_on_finished(id, _finish_order.size(), _time)
+			rpc_clients(&"_rpc_finished", id, _finish_order.size(), _time)
+	_broadcast_timer -= delta
+	if _broadcast_timer <= 0.0:
+		_broadcast_timer = SEND_INTERVAL
+		for id: int in _sv_progress:
+			_progress[id] = _sv_progress[id]
+		rpc_clients(&"_rpc_states", _net, _sv_progress)
+	if _running:
+		if _end_timer >= 0.0:
+			_end_timer -= delta
+		_check_end()
+
+
+func _check_end() -> void:
+	if _done or not is_server():
+		return
+	var all_done := true
+	for id: int in _boxes:
+		if not _finish_order.has(id):
+			all_done = false
+	if all_done or _time >= TIME_LIMIT or (_end_timer >= 0.0 and _end_timer <= 0.0):
+		_finish_game()
+
+
+func _finish_game() -> void:
+	if _done or not is_server():
+		return
+	var rest: Array = _boxes.keys().filter(func(id: int) -> bool: return not _finish_order.has(id))
+	rest.sort_custom(func(a: int, b: int) -> bool: return _sv_progress.get(a, 0.0) > _sv_progress.get(b, 0.0))
+	var order: Array = _finish_order.duplicate()
+	order.append_array(rest)
+	var scores := {}
+	for i in order.size():
+		scores[order[i]] = order.size() - i
+	_on_game_over()
+	rpc_clients(&"_rpc_game_over")
+	finish(make_ranking(scores))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_finished(id: int, place: int, time: float) -> void:
+	_on_finished(id, place, time)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_game_over() -> void:
+	_on_game_over()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_on_player_left(id)
+
+
+func _on_finished(id: int, place: int, time: float) -> void:
+	_finish_times[id] = time
+	if not _finish_order.has(id):
+		_finish_order.append(id)
+	if _boxes.has(id):
+		_boxes[id].character.anim = "cheer"
+	if id == local_id():
+		_finished_local = true
+		_show_message("Ziel!  Platz %d  ·  %s" % [place, _fmt_time(time)], 4.0)
+
+
+func _on_game_over() -> void:
+	_running = false
+	_done = true
+	_finished_local = true
+
+
+func _on_player_left(id: int) -> void:
+	if _boxes.has(id):
+		_boxes[id].queue_free()
+		_boxes.erase(id)
+	_net.erase(id)
+	_progress.erase(id)
+
+
+func _update_remote(delta: float) -> void:
+	var k := 1.0 - exp(-12.0 * delta)
+	for id: int in _boxes:
+		if id == local_id() or not _net.has(id):
+			continue
+		var box: Node3D = _boxes[id]
+		var s: Array = _net[id]
+		var target: Vector3 = s[0]
+		box.position = target if box.position.distance_to(target) > 8.0 else box.position.lerp(target, k)
+		box.rotation.y = lerp_angle(box.rotation.y, s[1], k)
+		box.rotation.x = lerpf(box.rotation.x, s[4], k)
+		box.animate(delta, s[2], s[3])
+		if not _finish_order.has(id):
+			box.character.anim = "sit"
+
+
+# --- Kamera und HUD ----------------------------------------------------------------------
+
+func _update_camera(delta: float) -> void:
+	var target: Node3D = _boxes.get(local_id())
+	if target == null:
+		var best := -INF
+		var leader := -1
+		for id: int in _boxes:
+			if _progress.get(id, 0.0) > best:
+				best = _progress.get(id, 0.0)
+				target = _boxes[id]
+				leader = id
+		if target == null:
+			return
+		show_spectating(leader)
+	var yaw := _heading if target == _boxes.get(local_id()) else target.rotation.y
+	var back := Vector3(sin(yaw), 0, cos(yaw))
+	var want := target.position + back * 6.5 + Vector3.UP * 2.8
+	_cam_pos = _cam_pos.lerp(want, 1.0 - exp(-7.0 * delta))
+	# Nie in die Fahrbahn oder eine Schanze tauchen
+	var cam2 := Vector2(_cam_pos.x, _cam_pos.z)
+	var ci := _track.nearest(cam2)
+	_cam_pos.y = maxf(_cam_pos.y, _track.height(_track.s_at(cam2, ci)) + 1.6)
+	_camera.global_position = _cam_pos
+	_camera.look_at(target.position - back * 4.0 + Vector3.UP * 0.6)
+	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-3.0 * delta))
+	var speed := _speed if target == _boxes.get(local_id()) else 15.0
+	_camera.fov = 68.0 + clampf(speed / 30.0, 0.0, 1.4) * 12.0 + _fov_kick
+
+
+func _place_of(id: int) -> int:
+	var ids: Array = _boxes.keys()
+	ids.sort_custom(func(a: int, b: int) -> bool:
+		var fa := _finish_order.find(a)
+		var fb := _finish_order.find(b)
+		if fa >= 0 or fb >= 0:
+			if fa < 0:
+				return false
+			if fb < 0:
+				return true
+			return fa < fb
+		return _progress.get(a, 0.0) > _progress.get(b, 0.0))
+	return ids.find(id) + 1
+
+
+func _fmt_time(t: float) -> String:
+	return "%d:%04.1f" % [int(t) / 60, fmod(t, 60.0)]
+
+
+func _show_message(text: String, seconds: float) -> void:
+	if _center_label:
+		_center_label.text = text
+		_message_time = seconds
+
+
+func _update_hud(delta: float) -> void:
+	_message_time -= delta
+	if _message_time <= 0.0 and _center_label and not _done:
+		_center_label.text = ""
+	var own := _boxes.has(local_id())
+	var left := maxf(0.0, TIME_LIMIT - _time)
+	var extra := "  ·  Ziel schließt bald" if _end_timer >= 0.0 or (not _finish_order.is_empty() and not _done) else ""
+	_status_label.text = "Seifenkistenrennen  ·  %s%s" % [_fmt_time(_time), extra]
+	if left < 15.0 and _running:
+		_status_label.text += "  ·  noch %d s" % ceili(left)
+	_place_label.text = ("%d." % _place_of(local_id())) if own else ""
+	_speed_label.text = ("%d km/h%s" % [roundi(_speed * 3.6), "  ·  geduckt" if _tuck else ""]) if own else ""
+	_push_bar.visible = own and _running and not _rolling
+	_push_bar.value = _push
+	if _running and not _rolling and own:
+		_center_label.text = "Anschieben!  %d" % ceili(PUSH_TIME - _time)
+		_hint_label.text = "Leertaste schnell drücken: mehr Schwung am Start"
+	elif _time < PUSH_TIME + 8.0 and own:
+		_hint_label.text = "A/D lenken · W ducken (schneller, aber träger) · S bremsen · Strohballen meiden!"
+	else:
+		_hint_label.text = ""
+	var ids: Array = _boxes.keys()
+	ids.sort_custom(func(a: int, b: int) -> bool: return _place_of(a) < _place_of(b))
+	var lines: Array[String] = []
+	for id: int in ids:
+		var color := NetworkManager.get_player_color(id).lightened(0.25).to_html(false)
+		var mark := "▶ " if id == local_id() else ""
+		var tail := ("  " + _fmt_time(_finish_times[id])) if _finish_times.has(id) else ""
+		lines.append("[color=#%s]%s%d. %s%s[/color]" % [color, mark, _place_of(id), get_player_name(id), tail])
+	_board.text = "[right]%s[/right]" % "\n".join(lines)
+	_profile.queue_redraw()
+
+
+func _build_hud() -> void:
+	_hud = CanvasLayer.new()
+	add_child(_hud)
+	_status_label = _label(26, Color.WHITE)
+	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_status_label.position = Vector2(-400, 16)
+	_status_label.custom_minimum_size = Vector2(800, 0)
+	_hud.add_child(_status_label)
+	_place_label = _label(72, Color(1, 0.85, 0.3))
+	_place_label.position = Vector2(28, 50)
+	_place_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_hud.add_child(_place_label)
+	_speed_label = _label(30, Color.WHITE)
+	_speed_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_speed_label.position = Vector2(-360, -70)
+	_speed_label.custom_minimum_size = Vector2(330, 0)
+	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hud.add_child(_speed_label)
+	_center_label = _label(54, Color(1, 0.9, 0.4))
+	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_center_label.position = Vector2(-500, -170)
+	_center_label.custom_minimum_size = Vector2(1000, 0)
+	_hud.add_child(_center_label)
+	_hint_label = _label(20, Color(1, 1, 1, 0.9))
+	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint_label.position = Vector2(-600, -40)
+	_hint_label.custom_minimum_size = Vector2(1200, 0)
+	_hud.add_child(_hint_label)
+	_push_bar = ProgressBar.new()
+	_push_bar.show_percentage = false
+	_push_bar.max_value = PUSH_MAX
+	_push_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_push_bar.position = Vector2(-200, -90)
+	_push_bar.custom_minimum_size = Vector2(400, 22)
+	_push_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(1.0, 0.6, 0.2)
+	fill.set_corner_radius_all(6)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0, 0, 0, 0.5)
+	back.set_corner_radius_all(6)
+	_push_bar.add_theme_stylebox_override("fill", fill)
+	_push_bar.add_theme_stylebox_override("background", back)
+	_hud.add_child(_push_bar)
+	_board = RichTextLabel.new()
+	_board.bbcode_enabled = true
+	_board.fit_content = true
+	_board.scroll_active = false
+	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board.add_theme_font_size_override("normal_font_size", 20)
+	_board.add_theme_constant_override("outline_size", 6)
+	_board.add_theme_color_override("font_outline_color", Color.BLACK)
+	_board.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_board.position = Vector2(-330, 16)
+	_board.custom_minimum_size = Vector2(310, 0)
+	_hud.add_child(_board)
+	# Höhenprofil der Strecke mit allen Kisten (unten links)
+	_profile = Control.new()
+	_profile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_profile.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_profile.position = Vector2(20, -130)
+	_profile.custom_minimum_size = Vector2(300, 100)
+	_profile.draw.connect(_draw_profile)
+	_hud.add_child(_profile)
+
+
+func _draw_profile() -> void:
+	var n := _track.count()
+	var top := _track.heights[0]
+	var bottom := top
+	for h in _track.heights:
+		bottom = minf(bottom, h)
+	var to_screen := func(s: float, h: float) -> Vector2:
+		return Vector2(s / _track.length * 300.0, (top - h) / maxf(top - bottom, 1.0) * 90.0 + 5.0)
+	var pts := PackedVector2Array()
+	for i in range(0, n, 4):
+		pts.append(to_screen.call(_track.cum[i], _track.heights[i]))
+	_profile.draw_polyline(pts, Color(0, 0, 0, 0.55), 7.0, true)
+	_profile.draw_polyline(pts, Color(0.95, 0.9, 0.8, 0.9), 3.0, true)
+	var finish: Vector2 = to_screen.call(_track.finish_s, _track.base_height(_track.finish_s))
+	_profile.draw_line(finish + Vector2(0, -12), finish + Vector2(0, 6), Color.WHITE, 3.0)
+	for id: int in _boxes:
+		var s: float = _progress.get(id, 0.0)
+		if id == local_id():
+			s = _track.cum[_hint]
+		var dot: Vector2 = to_screen.call(s, _track.base_height(s))
+		var r := 6.5 if id == local_id() else 5.0
+		_profile.draw_circle(dot, r + 1.5, Color.BLACK)
+		_profile.draw_circle(dot, r, NetworkManager.get_player_color(id))
+
+
+func _label(font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 7)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label

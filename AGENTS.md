@@ -121,7 +121,7 @@ größer und Träger brennt, Siegerehrung gestaffelt, kürzere Spielbeschreibung
 Offen, in dieser Reihenfolge:
 - [x] Showdown (Western-Duell im Turnier, Tribüne, Ego-Sicht, zufällig 3–10 s bis „ZIEH!“)
 - [x] Zuschauen: Name des Beobachteten anzeigen (`Minigame.show_spectating`)
-- [ ] Seifenkistenrennen (nach eigenem Ermessen)
+- [x] Seifenkistenrennen (nach eigenem Ermessen)
 
 ## Bekannte Baustellen (nicht von selbst angehen)
 

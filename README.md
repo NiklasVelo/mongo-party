@@ -7,7 +7,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“
-> und „Showdown“.
+> „Showdown“ und „Seifenkistenrennen“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -539,6 +539,23 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Wertung: wer weiter kommt, ist besser; Verlierer derselben Turnierrunde teilen sich den
   Platz. Bots reagieren nach 0,3–0,7 s und zielen mit kleinem Fehler.
 - Neue Figuren-Animationen dafür: `"aim"` (Arm nach vorn) und `"draw_ready"`.
+
+## Seifenkistenrennen
+
+- Bergab-Rennen ohne Motor (`minigames/seifenkiste/`), solo oder Team, 1–8 Spieler.
+  Strecke (`track.gd`): offene Catmull-Rom-Kurve, ca. 750 m, Gefälle um 12 % (Start steil,
+  am Ende Auslauf bergauf), liegt in einem Tal (Gelände-Höhenfeld aus Code), Strohballen
+  als Begrenzung, 4 Sprungschanzen, 6 Strohballen-Inseln auf der Fahrbahn. Feste Daten,
+  also überall gleich.
+- Start: 3 s anschieben – jeder Druck auf die Leertaste gibt mehr Starttempo.
+- Fahren (client-autoritativ wie im Kartrennen): Tempo aus Hangabtrieb minus Luft- und
+  Rollwiderstand. W duckt (35 % weniger Luftwiderstand, Lenkung träger), S bremst, neben der
+  Fahrspur (weiße Linie) bremst der Randstreifen. Schanzen: springt die Bodenhöhe nach unten,
+  fliegt die Kiste ballistisch weiter. Strohballen-Inseln bremsen stark.
+- Kiste (`soapbox.gd`): Holzkiste mit Speichenrädern, bemalter Nase in Spielerfarbe und
+  Fähnchen; Figur sitzt drin. HUD: Platz, Tempo, Rangliste und Höhenprofil mit allen Kisten.
+- Wertung: Zieleinlauf, danach Fortschritt; nach dem ersten Zieleinlauf noch 20 s,
+  höchstens 150 s. Bots fahren voraus auf einen Punkt, weichen Strohballen aus und ducken.
 
 ## Kritzel-Raten
 
