@@ -33,6 +33,7 @@ var _noise := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
 ## Wald-Mittelpunkte [Vector2, Radius]
 var _forests: Array = []
+var landmarks: Landmarks
 
 
 func _init() -> void:
@@ -67,6 +68,8 @@ func height(x: float, z: float) -> float:
 func build(parent: Node3D) -> void:
 	_build_ground(parent)
 	_build_water(parent)
+	landmarks = Landmarks.new(self)
+	landmarks.build(parent)
 	_place_trees()
 	_build_trees(parent)
 
@@ -167,6 +170,8 @@ func _place_trees() -> void:
 func _add_tree(p: Vector2, tree_height: float, radius: float) -> void:
 	var h := height(p.x, p.y)
 	if h < 1.5 or maxf(absf(p.x), absf(p.y)) > MOUNTAIN_START:
+		return
+	if landmarks and landmarks.hits(Vector3(p.x, h + 4.0, p.y), radius + 3.0):
 		return
 	var index := trees.size()
 	trees.append([Vector3(p.x, h, p.y), tree_height, radius])

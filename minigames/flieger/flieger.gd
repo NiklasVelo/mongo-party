@@ -720,7 +720,8 @@ func _fly_own(delta: float) -> void:
 	# Absturz in Boden, Wasser oder Bäume
 	var pos := own.global_position
 	var ground := maxf(_terrain.height(pos.x, pos.z), Terrain.WATER_Y)
-	if pos.y < ground + 1.2 or _terrain.hits_tree(pos, 1.5):
+	if pos.y < ground + 1.2 or _terrain.hits_tree(pos, 1.5) \
+			or (_terrain.landmarks and _terrain.landmarks.hits(pos, 2.5)):
 		if not falling:
 			rpc_server(&"_rpc_crash")
 		_wreck_own(own)
@@ -882,6 +883,10 @@ func _bot_controls(own: Biplane) -> void:
 		_firing = forward.angle_to(_aim_dir) < 0.06 and best.global_position.distance_to(pos) < 350.0
 	if pos.y - _terrain.height(pos.x, pos.z) < 70.0:
 		_aim_dir = (_aim_dir + Vector3.UP * 1.5).normalized()
+	# Wahrzeichen ausweichen: hochziehen, wenn voraus etwas im Weg ist
+	var ahead := pos + (-own.global_basis.z) * maxf(_speed, 30.0) * 2.0
+	if _terrain.landmarks and (_terrain.landmarks.hits(ahead, 25.0) or _terrain.landmarks.hits(pos.lerp(ahead, 0.5), 25.0)):
+		_aim_dir = (_aim_dir + Vector3.UP * 2.0).normalized()
 	_clamp_aim(own)
 
 
@@ -1161,7 +1166,7 @@ func _update_bullets(delta: float) -> void:
 					var victim: int = collider.get_meta("plane_id")
 					if _is_enemy(local_id(), victim) and _alive.has(victim):
 						rpc_server(&"_rpc_hit", victim, String(collider.get_meta("part")))
-		elif to.y < _terrain.height(to.x, to.z):
+		elif to.y < _terrain.height(to.x, to.z) or _terrain.landmarks.hits(to, 0.0):
 			done = true
 		b["pos"] = to
 		var mesh: MeshInstance3D = b["mesh"]

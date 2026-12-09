@@ -267,6 +267,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - 3 Durchgänge à max. 150 s. Solo: 2 Punkte pro Abschuss, 3 für den letzten Überlebenden
   (bei Zeitablauf 1 für jeden Überlebenden). Team (nur Rot gegen Blau): Platzpunkte wie
   bei den Scharfschützen. Startplätze: jeder bzw. jedes Team auf einer anderen Seite.
+- Drei Wahrzeichen als Deckung (`minigames/flieger/landmarks.gd`): Burg auf Felssockel,
+  Eisenbahnviadukt mit Zug über den Fluss (unter den Bögen kann man durchfliegen) und eine
+  Gruppe Felsnadeln. Kugeln bleiben daran hängen, Anfliegen = Absturz.
 - Namen anderer Spieler erscheinen nur, wenn das Flugzeug weit weg ist (> 180 m).
 - Geschosse sind echte Projektile (320 m/s plus Flugzeugtempo, leichter Fall): auf Distanz
   muss man vorhalten. Abgeschossene Flugzeuge trudeln unsteuerbar bis zum Boden, der Pilot
