@@ -437,6 +437,8 @@ func _apply_state(state: Dictionary) -> void:
 			if minigame and not _minigame_started:
 				_minigame_started = true
 				minigame.start()
+		Phase.ROUND_RESULTS:
+			_hide_minigame_hud()
 		Phase.STANDINGS, Phase.FINAL_RESULTS:
 			_unload_minigame()
 		Phase.LOBBY:
@@ -474,6 +476,15 @@ func _load_minigame() -> void:
 	_loaded_round = round_index
 	_minigame_started = false
 	minigame.setup(minigame.players, minigame.teams)
+
+
+## Das HUD des Minispiels (seine CanvasLayer) ausblenden, damit es nicht über dem
+## Ergebnis-Screen liegt. Die 3D-Szene bleibt im Hintergrund sichtbar.
+func _hide_minigame_hud() -> void:
+	if minigame == null:
+		return
+	for layer in minigame.find_children("*", "CanvasLayer", true, false):
+		(layer as CanvasLayer).visible = false
 
 
 func _unload_minigame() -> void:
