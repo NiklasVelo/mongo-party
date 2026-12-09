@@ -12,6 +12,7 @@ extends Minigame
 
 const Teams := preload("res://core/teams.gd")
 const WaterShader := preload("res://minigames/flieger/water.gdshader")
+const IceShader := preload("res://minigames/sumo_ring/ice.gdshader")
 
 const DURCHGAENGE := 3
 const ROUND_TIME := 75.0
@@ -48,9 +49,9 @@ const BODY_DISTANCE := 0.85
 ## Wer innerhalb dieser Zeit gerempelt hat, bekommt den Stoß ins Wasser zugeschrieben.
 const CREDIT_TIME := 4.0
 
-const ICE_TOP := Color(0.86, 0.95, 1.0)
-const ICE_TOP2 := Color(0.78, 0.9, 0.98)
-const ICE_SIDE := Color(0.45, 0.72, 0.88)
+const ICE_TOP := Color(0.74, 0.86, 0.94)
+const ICE_TOP2 := Color(0.68, 0.82, 0.92)
+const ICE_SIDE := Color(0.3, 0.56, 0.74)
 const CRACK_COLOR := Color(1.0, 0.45, 0.35)
 
 enum State { WAITING, PREP, FIGHT, END, DONE }
@@ -73,7 +74,7 @@ var _rings := 4
 var _pieces: Array[StaticBody3D] = []
 var _piece_ring: Array[int] = []
 var _piece_state: Array[int] = []
-var _piece_materials: Array[StandardMaterial3D] = []
+var _piece_materials: Array[ShaderMaterial] = []
 var _piece_home: Array[Vector3] = []
 var _piece_tweens: Dictionary = {} # Stück -> Array[Tween] (Blinken, Wackeln, Versinken)
 
@@ -496,8 +497,8 @@ func _on_crack(index: int) -> void:
 	var mat := _piece_materials[index]
 	_stop_piece_tweens(index)
 	var tween := create_tween().set_loops(int(CRACK_TIME / 0.3))
-	tween.tween_property(mat, "albedo_color", CRACK_COLOR, 0.15)
-	tween.tween_property(mat, "albedo_color", Color.WHITE, 0.15)
+	tween.tween_property(mat, "shader_parameter/tint", CRACK_COLOR, 0.15)
+	tween.tween_property(mat, "shader_parameter/tint", Color.WHITE, 0.15)
 	var body := _pieces[index]
 	var shake := create_tween().set_loops(int(CRACK_TIME / 0.1))
 	shake.tween_property(body, "position", _piece_home[index] + Vector3(0.05, 0, 0.04), 0.05)
@@ -519,7 +520,7 @@ func _on_break(index: int) -> void:
 	var body := _pieces[index]
 	_stop_piece_tweens(index)
 	body.collision_layer = 0
-	_piece_materials[index].albedo_color = Color(0.85, 0.9, 1.0)
+	_piece_materials[index].set_shader_parameter("tint", Color(0.85, 0.9, 1.0))
 	# Stück kippt nach außen weg und versinkt
 	var out := _piece_home[index]
 	out.y = 0.0
@@ -831,9 +832,9 @@ func _add_piece(mesh_and_points: Array, ring: int, center: Vector3) -> void:
 	body.position = center
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh_and_points[0]
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.35
+	var mat := ShaderMaterial.new()
+	mat.shader = IceShader
+	mat.set_shader_parameter("tint", Color.WHITE)
 	instance.material_override = mat
 	body.add_child(instance)
 	var shape := ConvexPolygonShape3D.new()
@@ -858,7 +859,7 @@ func _reset_ice() -> void:
 		body.visible = true
 		body.collision_layer = 1
 		_piece_state[i] = Piece.INTACT
-		_piece_materials[i].albedo_color = Color.WHITE
+		_piece_materials[i].set_shader_parameter("tint", Color.WHITE)
 
 
 # --- Umgebung und Effekte ----------------------------------------------------------
@@ -886,7 +887,7 @@ func _build_scene() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2207
 	var berg_mat := StandardMaterial3D.new()
-	berg_mat.albedo_color = Color(0.9, 0.96, 1.0)
+	berg_mat.albedo_color = Color(0.78, 0.86, 0.93)
 	berg_mat.roughness = 0.6
 	for i in 14:
 		var angle := TAU * i / 14.0 + rng.randf_range(-0.15, 0.15)

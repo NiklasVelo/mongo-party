@@ -375,6 +375,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Netzwerk: Der Rempelnde erkennt den Treffer und meldet ihn; der Server prüft (Sprint
   gerade gestartet, Abstand plausibel) und schickt den Stoß an alle. Die getroffene Figur
   stößt sich selbst weg, weil Bewegung client-autoritativ ist.
+- Eis-Shader `minigames/sumo_ring/ice.gdshader`: Vertex-Farben, feine Voronoi-Risslinien,
+  Glanz und heller Rand; `tint` färbt ein Stück (rotes Blinken vor dem Abbrechen).
 - Neu in `PlayerAvatar`: `accel_factor` (< 1 = rutschig). Der Wasser-Shader des Fliegers
   hat jetzt `wave_scale` für kleinere Szenen.
 
