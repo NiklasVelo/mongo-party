@@ -1,7 +1,7 @@
 extends Minigame
 ## Verstecken (Prop Hunt) auf einem Bauernhof voller Kisten, Fässer, Heuballen & Co.
 ##
-## Pro Durchgang suchen 1 Spieler (ab 5 Spielern 2), alle anderen verstecken sich.
+## Pro Durchgang sucht genau 1 Spieler, alle anderen verstecken sich.
 ## Versteckphase: Die Sucher sehen nichts, die anderen laufen los und verwandeln sich mit
 ## E in das Objekt, das sie anschauen. Suchphase: Sucher tippen mit Linksklick auf
 ## verdächtige Objekte. Daneben getippt = kurze Pause. Wer gefunden wird, sucht ab dann mit.
@@ -75,7 +75,7 @@ var _prop_spots: Array[Vector3] = []
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_build_farm()
-	_rounds_total = clampi(p_players.size(), 2, 3)
+	_rounds_total = mini(p_players.size(), 3)
 	for id in p_players:
 		_points[id] = 0
 	var positions: Array[Vector3] = []
@@ -198,12 +198,7 @@ func _start_round() -> void:
 	for id in _order:
 		if NetworkManager.players.has(id) and players.has(id):
 			present.append(id)
-	var seeker_count := 1 if present.size() <= 4 else 2
-	var seekers: Array[int] = []
-	for j in seeker_count:
-		var id := present[((_round - 1) * seeker_count + j) % present.size()]
-		if not seekers.has(id):
-			seekers.append(id)
+	var seekers: Array[int] = [present[(_round - 1) % present.size()]]
 	# Startplätze: Sucher in der Mitte, die anderen im Kreis drumherum
 	var spawn := {}
 	var others := present.filter(func(id: int) -> bool: return not seekers.has(id))

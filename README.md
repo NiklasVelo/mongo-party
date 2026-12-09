@@ -395,8 +395,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Prop Hunt auf einem eingezäunten Bauernhof (`minigames/verstecken/`): Scheune, Wohnhaus,
   Schuppen, Stall, Bäume und rund 90 Objekte aus 8 Arten (Kiste, Fass, Heuballen, Kürbis,
   Sack, Eimer, Busch, Milchkanne, siehe `props.gd`). Das Layout ist auf allen Rechnern gleich.
-- Pro Durchgang sucht 1 Spieler (ab 5 Spielern 2), die Sucher wechseln reihum. 2 Spieler
-  spielen 2 Durchgänge, ab 3 Spielern 3.
+- Ab 4 Spielern, nur solo. Pro Durchgang sucht genau 1 Spieler, der Sucher wechselt
+  reihum (3 Durchgänge, niemand sucht doppelt).
 - Ablauf: 3 s Vorbereitung, 25 s Verstecken (Sucher sehen nur Schwarz), 75 s Suchen.
 - Versteckte schauen ein Objekt an und drücken E: Sie verwandeln sich in diese Objektart
   (beliebig oft). Verwandelt laufen sie etwas langsamer.

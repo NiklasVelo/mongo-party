@@ -6,11 +6,11 @@
 script = ExtResource("1_info")
 id = "verstecken"
 title = "Verstecken"
-description = "Versteckspiel auf dem Bauernhof! Wer sich versteckt, verwandelt sich in eine Kiste, ein Fass, einen Kürbis … und hofft, nicht aufzufallen. Wer sucht, tippt verdächtige Objekte an – aber Vorsicht, falsch getippt kostet Zeit. Wer gefunden wird, sucht mit. Alle 20 s piepst jedes Versteck (Wölkchen). 2–3 Durchgänge, jeder sucht mal."
+description = "Versteckspiel auf dem Bauernhof! Wer sich versteckt, verwandelt sich in eine Kiste, ein Fass, einen Kürbis … und hofft, nicht aufzufallen. Wer sucht, tippt verdächtige Objekte an – aber Vorsicht, falsch getippt kostet Zeit. Wer gefunden wird, sucht mit. Alle 20 s piepst jedes Versteck (Wölkchen). 3 Durchgänge, jedes Mal sucht ein anderer."
 controls = "WASD laufen · Maus umsehen · E: in angeschautes Objekt verwandeln · Linksklick: antippen (Sucher)"
 scene_path = "res://minigames/verstecken/verstecken.tscn"
 supports_solo = true
 supports_teams = false
-min_players = 2
+min_players = 4
 max_players = 8
 max_duration = 340.0
