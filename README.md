@@ -84,6 +84,7 @@ Nur für den Server (bzw. Host):
 |---------------------|----------------------------------------------------------------|
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
+| `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (Tasten-Duell) |
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
 | `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
@@ -232,6 +233,18 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   ist und wer in welcher Stufe rausgeflogen ist.
 - Platzierung: Wer später rausfliegt, ist besser. In derselben Stufe zählt, wie viele
   Lampen man noch richtig hatte. Der Letzte gewinnt. Nur solo.
+
+## Einleitung und Siegerehrung
+
+- Beim Start läuft eine Einleitung: 4 s Logo mit „Claude + Josh präsentieren“, danach 8 s
+  Kamerafahrt über die Scharfschützen-Karte mit herumlaufenden Figuren. Nach 3 s erscheint
+  der Titel „Mongo Party“ (Schrift: Luckiest Guy, Apache-Lizenz, `assets/fonts/`).
+  Eine Taste oder ein Klick überspringt sie, `--no-intro` lässt sie ganz weg (für Tests).
+- Am Ende einer Partie sitzt der Sieger mit Krone auf einem Thron, sein Name steht darüber.
+  Bei Gleichstand gibt es mehrere Throne. Die anderen stehen jubelnd daneben und erscheinen
+  unten mit Platz und Punkten.
+- Nach 5 s kann der Spielleiter „Neue Lobby öffnen“ drücken. Alle kommen zurück in die
+  Lobby und sind wieder „nicht bereit“. Mit `--quick` geht es nach 7 s automatisch zurück.
 
 ## Scharfschützen
 

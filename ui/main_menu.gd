@@ -22,7 +22,13 @@ func _ready() -> void:
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
 	_load_settings()
 	_name_edit.grab_focus()
-	get_window().title = "Partyspiel"
+	get_window().title = "Mongo Party"
+	var title: Label = $Center/Panel/Margin/VBox/Title
+	title.add_theme_font_override("font", preload("res://assets/fonts/LuckiestGuy-Regular.ttf"))
+	title.add_theme_font_size_override("font_size", 52)
+	title.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
+	title.add_theme_color_override("font_outline_color", Color(0.16, 0.05, 0.3))
+	title.add_theme_constant_override("outline_size", 14)
 
 
 func show_message(text: String, is_error: bool = false) -> void:

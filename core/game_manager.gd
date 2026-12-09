@@ -4,6 +4,8 @@ extends Node
 ## Ablauf einer Partie (nur der Server steuert, Clients spiegeln den Zustand):
 ##   LOBBY -> ( [TEAM_DRAW] -> INTRO -> COUNTDOWN -> PLAYING -> ROUND_RESULTS -> STANDINGS ) x N
 ##         -> FINAL_RESULTS -> LOBBY
+## Aus FINAL_RESULTS (Siegerehrung) geht es zurück in die Lobby, sobald der
+## Spielleiter das will (frühestens nach FINAL_MIN_TIME Sekunden).
 ## TEAM_DRAW (Auslosung Solo/Team mit Animation) gibt es nur, wenn das Minispiel
 ## im Team gespielt werden kann.
 ##
@@ -35,8 +37,11 @@ const PHASE_DURATIONS := {
 	Phase.COUNTDOWN: 3.0,
 	Phase.ROUND_RESULTS: 5.0,
 	Phase.STANDINGS: 5.0,
-	Phase.FINAL_RESULTS: 5.0,
+	## Sicherheitsnetz: so lange wartet die Siegerehrung höchstens auf den Spielleiter.
+	Phase.FINAL_RESULTS: 3600.0,
 }
+## Frühestens nach dieser Zeit darf der Spielleiter eine neue Lobby öffnen.
+const FINAL_MIN_TIME := 5.0
 
 # --- Gespiegelter Zustand (Server -> alle) ------------------------------------
 var phase: Phase = Phase.LOBBY
@@ -73,6 +78,7 @@ var _round_names: Dictionary = {}
 var _viewers: Array[int] = []
 var _phase_time_left := 0.0
 var _last_minigame_id := ""
+var _final_started_msec := 0
 
 
 func _ready() -> void:
@@ -142,6 +148,14 @@ func request_set_rounds(count: int) -> void:
 		_rpc_set_rounds.rpc_id(1, count)
 
 
+## Spielleiter in der Siegerehrung: alle zurück in eine neue Lobby.
+func request_new_lobby() -> void:
+	if NetworkManager.is_server():
+		_server_new_lobby(NetworkManager.local_id())
+	else:
+		_rpc_new_lobby.rpc_id(1)
+
+
 func request_start_game() -> void:
 	if NetworkManager.is_server():
 		_server_start_game(NetworkManager.local_id())
@@ -153,6 +167,12 @@ func request_start_game() -> void:
 func _rpc_set_rounds(count: int) -> void:
 	if NetworkManager.is_server():
 		_server_set_rounds(multiplayer.get_remote_sender_id(), count)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_new_lobby() -> void:
+	if NetworkManager.is_server():
+		_server_new_lobby(multiplayer.get_remote_sender_id())
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -168,6 +188,14 @@ func _server_set_rounds(sender: int, count: int) -> void:
 		return
 	rounds_total = clampi(count, MIN_ROUNDS, MAX_ROUNDS)
 	_broadcast_state()
+
+
+func _server_new_lobby(sender: int) -> void:
+	if sender != NetworkManager.get_leader_id() or phase != Phase.FINAL_RESULTS:
+		return
+	if Time.get_ticks_msec() - _final_started_msec < int((FINAL_MIN_TIME - 0.2) * 1000.0):
+		return
+	_server_return_to_lobby()
 
 
 func _server_start_game(sender: int) -> void:
@@ -264,11 +292,14 @@ func _set_phase(new_phase: Phase) -> void:
 		_phase_time_left = info.max_duration if info else 180.0
 	elif phase == Phase.TEAM_DRAW and not CmdLine.has_flag("quick"):
 		_phase_time_left = Teams.draw_duration(team_drawn, teams)
+	elif phase == Phase.FINAL_RESULTS and CmdLine.has_flag("quick"):
+		_phase_time_left = FINAL_MIN_TIME + 2.0 # Testmodus: automatisch zurück in die Lobby
 	elif CmdLine.has_flag("quick"):
 		_phase_time_left = 1.0 # Testmodus: alle Zwischenscreens nur 1 Sekunde
 	else:
 		_phase_time_left = PHASE_DURATIONS.get(phase, 0.0)
 	if phase == Phase.FINAL_RESULTS:
+		_final_started_msec = Time.get_ticks_msec()
 		NetworkManager.log_info("Endstand: " + ", ".join(standings.map(
 			func(s: Dictionary) -> String: return "%s %d" % [s["name"], s["total"]])))
 	_broadcast_state()

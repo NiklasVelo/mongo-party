@@ -8,6 +8,7 @@ extends Control
 const PlayerColors := preload("res://core/player_colors.gd")
 const Teams := preload("res://core/teams.gd")
 const TeamDraw := preload("res://ui/team_draw.gd")
+const VictoryScreen := preload("res://ui/victory_screen.gd")
 
 @onready var _round_label: Label = %RoundLabel
 @onready var _panel: PanelContainer = %Panel
@@ -22,6 +23,7 @@ const TeamDraw := preload("res://ui/team_draw.gd")
 var _go_until_msec := 0
 var _last_phase := -1
 var _team_draw: Control = null
+var _victory: Control = null
 
 
 func _ready() -> void:
@@ -62,8 +64,6 @@ func _process(_delta: float) -> void:
 	match GameManager.phase:
 		GameManager.Phase.INTRO, GameManager.Phase.ROUND_RESULTS, GameManager.Phase.STANDINGS:
 			_footer.text = "Weiter in %d …" % ceili(left)
-		GameManager.Phase.FINAL_RESULTS:
-			_footer.text = "Zurück zur Lobby in %d …" % ceili(left)
 		_:
 			_footer.text = ""
 
@@ -106,7 +106,12 @@ func _refresh() -> void:
 			_set_header("Zwischenstand", "nach Runde %d von %d" % [GameManager.round_index, GameManager.rounds_total])
 			_show_standings()
 		GameManager.Phase.FINAL_RESULTS:
-			_show_final()
+			_panel.visible = false
+			_round_label.text = ""
+			if _victory == null:
+				_victory = VictoryScreen.new()
+				add_child(_victory)
+				move_child(_victory, _pause_menu.get_index()) # Pausenmenü bleibt oben
 		_:
 			_panel.visible = false
 	_last_phase = GameManager.phase
@@ -144,24 +149,6 @@ func _show_standings() -> void:
 			last_total = s["total"]
 		var player_name: String = s["name"] + ("" if s["connected"] else " (getrennt)")
 		_add_row("%d." % place, player_name, s["color"], "%d Pkt." % s["total"], s["connected"])
-
-
-func _show_final() -> void:
-	var winners: Array[String] = []
-	if not GameManager.standings.is_empty():
-		var best: int = GameManager.standings[0]["total"]
-		for s: Dictionary in GameManager.standings:
-			if s["total"] == best:
-				winners.append(s["name"])
-	var title := "Endstand"
-	var subtitle := ""
-	if winners.size() == 1:
-		subtitle = "%s gewinnt!" % winners[0]
-	elif winners.size() > 1:
-		subtitle = "Gleichstand: %s gewinnen!" % " & ".join(winners)
-	_set_header(title, subtitle)
-	_subtitle.modulate = Color(1, 0.85, 0.3)
-	_show_standings()
 
 
 # --- Bausteine -----------------------------------------------------------------
