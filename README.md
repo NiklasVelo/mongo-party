@@ -266,6 +266,10 @@ Minispiel, ohne Bild, und simuliert es.
   Gras, Erde, Stein, Holz, Putz und Laub mit Farbvariation, selbst erzeugter Normal Map aus
   3D-Rauschen (keine UVs nötig) und Fake-AO knapp über dem Boden. Genutzt in Verstecken,
   Scharfschützen und im Flieger-Gelände.
+  Laub (Baumkronen, Hecken, Schilf) wiegt sich im Wind (Vertex-Shader, `wind`).
+- `sky.gdshader`: Himmel mit ziehenden Comic-Wolken und Sonnenscheibe. VisualStyle ersetzt
+  jeden ProceduralSky automatisch und übernimmt dessen Farben; bei dunklen Himmeln (Lava)
+  werden die Wolken rauchig.
 
 ## Die Spielfigur
 

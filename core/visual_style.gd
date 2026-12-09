@@ -3,7 +3,8 @@ extends RefCounted
 ## Gemeinsamer Grafik-Stil für alle Szenen. main.gd ruft on_node_added für jeden neuen
 ## Knoten auf; jedes WorldEnvironment bekommt dann automatisch dieselbe Bildstimmung:
 ## Filmic-Tonemapping, etwas mehr Sättigung und Kontrast, Umgebungsverdeckung (SSAO) und
-## ein Leuchten für sehr helle/emissive Flächen (Lava, Mündungsfeuer, Ziel …).
+## ein Leuchten für sehr helle/emissive Flächen (Lava, Mündungsfeuer, Ziel …) und ein
+## Himmel mit ziehenden Wolken statt des einfachen ProceduralSky.
 ## Im OpenGL-Rückfall (Compatibility) gibt es kein SSAO; der Rest greift so weit möglich.
 ##
 ## Eine Szene kann das abschalten: WorldEnvironment mit Meta "keep_style" = true.
@@ -42,3 +43,27 @@ static func apply(env: Environment) -> void:
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.1
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	_replace_sky(env)
+
+
+## ProceduralSky -> eigener Himmel mit ziehenden Wolken (gleiche Farben).
+static func _replace_sky(env: Environment) -> void:
+	if env.sky == null or not env.sky.sky_material is ProceduralSkyMaterial:
+		return
+	var old := env.sky.sky_material as ProceduralSkyMaterial
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://core/shaders/sky.gdshader")
+	mat.set_shader_parameter("top_color", old.sky_top_color)
+	mat.set_shader_parameter("horizon_color", old.sky_horizon_color)
+	mat.set_shader_parameter("ground_horizon_color", old.ground_horizon_color)
+	mat.set_shader_parameter("ground_bottom_color", old.ground_bottom_color)
+	mat.set_shader_parameter("sky_curve", old.sky_curve)
+	mat.set_shader_parameter("energy", old.sky_energy_multiplier)
+	# Dunkle Himmel (Lava, Nacht): dunklere, rauchige Wolken
+	var lum := old.sky_horizon_color.get_luminance()
+	mat.set_shader_parameter("cloud_color", Color.WHITE if lum > 0.45 else old.sky_horizon_color.lerp(Color.WHITE, 0.25))
+	var sky := Sky.new()
+	sky.sky_material = mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	env.sky = sky

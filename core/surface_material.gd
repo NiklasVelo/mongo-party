@@ -11,7 +11,7 @@ const _PRESETS := {
 	Kind.STONE: { "variation": 0.12, "bump": 0.8, "scale": 1.0, "roughness": 0.85 },
 	Kind.WOOD: { "variation": 0.14, "bump": 0.5, "scale": 1.0, "roughness": 0.8 },
 	Kind.PLASTER: { "variation": 0.07, "bump": 0.25, "scale": 1.0, "roughness": 0.9 },
-	Kind.FOLIAGE: { "variation": 0.18, "bump": 0.7, "scale": 1.5, "roughness": 0.9 },
+	Kind.FOLIAGE: { "variation": 0.18, "bump": 0.7, "scale": 1.5, "roughness": 0.9, "wind": 0.07 },
 }
 
 static var _cache: Dictionary = {}

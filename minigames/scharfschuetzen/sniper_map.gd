@@ -340,7 +340,7 @@ func _material(color: Color) -> Material:
 		ROCK: SurfaceMaterial.Kind.STONE, HOUSE: SurfaceMaterial.Kind.PLASTER,
 		CRATE: SurfaceMaterial.Kind.WOOD, WOOD: SurfaceMaterial.Kind.WOOD,
 		HEDGE: SurfaceMaterial.Kind.FOLIAGE, LEAVES: SurfaceMaterial.Kind.FOLIAGE,
-		SAND: SurfaceMaterial.Kind.DIRT,
+		SAND: SurfaceMaterial.Kind.DIRT, REED: SurfaceMaterial.Kind.FOLIAGE,
 	}
 	if kinds.has(color):
 		return SurfaceMaterial.make(color, kinds[color], 0.0)

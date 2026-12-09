@@ -4,6 +4,7 @@
 // - Struktur: Normalen werden über den Rausch-Gradienten leicht verbogen (selbst erzeugte
 //   "Normal Map"), Holz bekommt Maserung, Stein ist körnig
 // - Fake-AO: knapp über dem Boden (ground_y) wird es dunkler
+// - Wind (optional): Pflanzen wiegen sich, oben stärker als unten
 shader_type spatial;
 
 uniform vec4 albedo : source_color = vec4(0.5, 0.5, 0.5, 1.0);
@@ -17,6 +18,9 @@ uniform float ground_y = -10000.0;
 uniform float ao_height = 0.7;
 uniform float ao_strength = 0.35;
 uniform float roughness = 0.9;
+// Wind: oben stärker als unten (lokale Höhe), Phase je nach Ort, damit nicht alles im Takt wiegt
+uniform float wind = 0.0;
+uniform float wind_speed = 1.6;
 
 varying vec3 wpos;
 varying vec3 wnormal;
@@ -53,6 +57,14 @@ float detail(vec3 p) {
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (wind > 0.0) {
+		vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+		float phase = origin.x * 0.37 + origin.z * 0.23;
+		float top = smoothstep(-0.5, 0.5, VERTEX.y);
+		float t = TIME * wind_speed + phase;
+		VERTEX.x += (sin(t) + 0.4 * sin(t * 2.3 + 1.0)) * wind * top;
+		VERTEX.z += cos(t * 0.8 + 0.5) * wind * 0.6 * top;
+	}
 	wnormal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
