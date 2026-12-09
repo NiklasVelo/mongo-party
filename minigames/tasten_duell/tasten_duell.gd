@@ -4,6 +4,7 @@ extends Minigame
 ## Jeder Spieler hat eine Säule, die mit jedem Tastendruck wächst.
 
 const CmdLine := preload("res://core/cmdline.gd")
+const CharacterScene := preload("res://core/character/character.tscn")
 const DURATION := 10.0
 const SYNC_INTERVAL := 0.2
 
@@ -13,6 +14,7 @@ const SYNC_INTERVAL := 0.2
 ## Nur Server: id -> Anzahl Tastendrücke
 var _counts: Dictionary = {}
 var _columns: Dictionary = {} # id -> MeshInstance3D
+var _characters: Dictionary = {} # id -> Character
 var _running := false
 var _time_left := DURATION
 var _sync_timer := 0.0
@@ -30,22 +32,23 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		box.size = Vector3(1, 1, 1)
 		column.mesh = box
 		var material := StandardMaterial3D.new()
-		material.albedo_color = NetworkManager.get_player_color(id)
+		material.albedo_color = NetworkManager.get_player_color(id).darkened(0.45)
 		column.material_override = material
 		column.position = Vector3((i - (p_players.size() - 1) / 2.0) * spacing, 0, 0)
 		_columns_root.add_child(column)
 		_columns[id] = column
 
-		var label := Label3D.new()
-		label.text = NetworkManager.get_player_name(id)
+		# Der Charakter des Spielers sitzt oben auf seiner Säule und schaut zur Kamera.
+		var character: Character = CharacterScene.instantiate()
+		_columns_root.add_child(character)
+		character.setup_for_player(id)
 		var team := get_team_of(id)
 		if team >= 0:
-			label.text += "\nTeam %d" % (team + 1)
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.position = column.position + Vector3(0, 0.35, 0.9)
-		label.font_size = 48
-		label.outline_size = 12
-		_columns_root.add_child(label)
+			character.set_display_name("%s\nTeam %d" % [get_player_name(id), team + 1])
+		character.rotation.y = PI
+		character.position = column.position
+		character.anim = "sit"
+		_characters[id] = character
 		_counts[id] = 0
 	_apply_counts(_counts)
 	_update_hud()
@@ -53,6 +56,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 func start() -> void:
 	_running = true
+	for character: Character in _characters.values():
+		character.anim = "cheer"
 
 
 func _process(delta: float) -> void:
@@ -75,10 +80,12 @@ func _process(delta: float) -> void:
 			_apply_counts(_counts)
 			rpc_clients(&"_rpc_counts", _counts)
 		if _time_left <= 0.0:
-			_running = false
 			_apply_counts(_counts)
 			rpc_clients(&"_rpc_counts", _counts)
-			finish(make_ranking(_counts))
+			var ranking := make_ranking(_counts)
+			_on_game_over(ranking[0] if not ranking.is_empty() else [])
+			rpc_clients(&"_rpc_game_over", ranking[0] if not ranking.is_empty() else [])
+			finish(ranking)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -99,6 +106,18 @@ func _rpc_press() -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_game_over(winners: Array) -> void:
+	_on_game_over(winners)
+
+
+## Gewinner jubeln, alle anderen setzen sich wieder hin.
+func _on_game_over(winners: Array) -> void:
+	_running = false
+	for id: int in _characters:
+		_characters[id].anim = "cheer" if winners.has(id) else "sit"
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_counts(counts: Dictionary) -> void:
 	_apply_counts(counts)
 
@@ -106,10 +125,11 @@ func _rpc_counts(counts: Dictionary) -> void:
 func _apply_counts(counts: Dictionary) -> void:
 	for id: int in counts:
 		if _columns.has(id):
-			var height: float = 0.2 + counts[id] * 0.08
+			var height: float = 0.2 + counts[id] * 0.05
 			var column: MeshInstance3D = _columns[id]
 			column.scale.y = height
 			column.position.y = height / 2.0
+			_characters[id].position.y = height
 
 
 func on_player_left(id: int) -> void:

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "plattform_fallen"
+title = "Plattform-Fallen"
+description = "Jede Plattform, die du betrittst, wackelt kurz und fällt dann in den Abgrund. Ab der Hälfte der Zeit fallen zusätzlich zufällige Plattformen. Wer runterfällt, ist raus – der Letzte gewinnt!"
+controls = "WASD laufen · Leertaste springen · Maus: Kamera"
+scene_path = "res://minigames/plattform_fallen/plattform_fallen.tscn"
+mode = 0
+min_players = 1
+max_players = 8
+max_duration = 120.0

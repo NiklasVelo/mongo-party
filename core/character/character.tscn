@@ -1,0 +1,114 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://core/character/character.gd" id="1_char"]
+
+[sub_resource type="BoxMesh" id="TorsoMesh"]
+size = Vector3(0.62, 0.7, 0.4)
+
+[sub_resource type="BoxMesh" id="HeadMesh"]
+size = Vector3(0.52, 0.5, 0.48)
+
+[sub_resource type="BoxMesh" id="ArmMesh"]
+size = Vector3(0.18, 0.6, 0.18)
+
+[sub_resource type="BoxMesh" id="LegMesh"]
+size = Vector3(0.24, 0.65, 0.26)
+
+[sub_resource type="SphereMesh" id="EyeMesh"]
+radius = 0.085
+height = 0.17
+radial_segments = 12
+rings = 6
+
+[sub_resource type="SphereMesh" id="PupilMesh"]
+radius = 0.045
+height = 0.09
+radial_segments = 10
+rings = 5
+
+[sub_resource type="StandardMaterial3D" id="EyeMat"]
+albedo_color = Color(1, 1, 1, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="PupilMat"]
+albedo_color = Color(0.05, 0.05, 0.05, 1)
+
+[sub_resource type="StandardMaterial3D" id="PlaceholderMat"]
+
+[node name="Character" type="Node3D"]
+script = ExtResource("1_char")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="Torso" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+mesh = SubResource("TorsoMesh")
+surface_material_override/0 = SubResource("PlaceholderMat")
+
+[node name="Head" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
+mesh = SubResource("HeadMesh")
+surface_material_override/0 = SubResource("PlaceholderMat")
+
+[node name="EyeL" type="MeshInstance3D" parent="Model/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.12, 0.05, -0.22)
+mesh = SubResource("EyeMesh")
+surface_material_override/0 = SubResource("EyeMat")
+
+[node name="PupilL" type="MeshInstance3D" parent="Model/Head/EyeL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.06)
+mesh = SubResource("PupilMesh")
+surface_material_override/0 = SubResource("PupilMat")
+
+[node name="EyeR" type="MeshInstance3D" parent="Model/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.05, -0.22)
+mesh = SubResource("EyeMesh")
+surface_material_override/0 = SubResource("EyeMat")
+
+[node name="PupilR" type="MeshInstance3D" parent="Model/Head/EyeR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.06)
+mesh = SubResource("PupilMesh")
+surface_material_override/0 = SubResource("PupilMat")
+
+[node name="ArmL" type="Node3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.41, 1.3, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Model/ArmL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.27, 0)
+mesh = SubResource("ArmMesh")
+surface_material_override/0 = SubResource("PlaceholderMat")
+
+[node name="ArmR" type="Node3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.41, 1.3, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Model/ArmR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.27, 0)
+mesh = SubResource("ArmMesh")
+surface_material_override/0 = SubResource("PlaceholderMat")
+
+[node name="LegL" type="Node3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.16, 0.65, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Model/LegL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.325, 0)
+mesh = SubResource("LegMesh")
+surface_material_override/0 = SubResource("PlaceholderMat")
+
+[node name="LegR" type="Node3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16, 0.65, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Model/LegR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.325, 0)
+mesh = SubResource("LegMesh")
+surface_material_override/0 = SubResource("PlaceholderMat")
+
+[node name="NameTag" type="Label3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+pixel_size = 0.0007
+billboard = 1
+no_depth_test = true
+fixed_size = true
+render_priority = 10
+outline_render_priority = 9
+font_size = 48
+outline_size = 12

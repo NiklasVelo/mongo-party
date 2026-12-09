@@ -1,0 +1,452 @@
+extends Minigame
+## Plattform-Fallen: Alle stehen auf einem Raster aus Plattformen über einem Abgrund.
+## Betretene Plattformen wackeln kurz und fallen dann weg. Ab 45 Sekunden fallen
+## zusätzlich zufällige Plattformen, immer schneller. Wer runterfällt, ist raus und
+## schaut zu. Der Letzte gewinnt. Nach 90 Sekunden teilen sich alle Überlebenden Platz 1.
+##
+## Server: prüft, wer auf welcher Plattform steht, löst Plattformen aus, erkennt
+##         Abstürze und beendet das Spiel.
+## Clients: steuern ihre eigene Figur und zeigen die Ereignisse des Servers an.
+
+## Rastergröße wächst mit der Spielerzahl (siehe _grid_size_for), damit eine Runde
+## auch mit vielen Spielern nicht nach wenigen Sekunden vorbei ist.
+const MIN_GRID_SIZE := 8
+const TILE_SIZE := 2.0
+const TILE_SPACING := 2.2 # Abstand der Mittelpunkte (= Plattform + Spalt)
+const TILE_THICKNESS := 0.5
+## So lange wackelt eine Plattform, bevor sie fällt.
+const SHAKE_TIME := 1.0
+const TIME_LIMIT := 90.0
+## Ab dann fallen zusätzlich zufällige Plattformen ...
+const RANDOM_FALL_START := 45.0
+## ... anfangs alle 1,5 s, zum Schluss alle 0,4 s.
+const RANDOM_FALL_INTERVAL_START := 1.5
+const RANDOM_FALL_INTERVAL_END := 0.4
+## Wer tiefer fällt, ist raus.
+const ELIMINATION_Y := -6.0
+
+## Punkte rund um die Füße, die beim Auslösen geprüft werden.
+const FOOTPRINT: Array[Vector3] = [
+	Vector3.ZERO, Vector3(0.2, 0, 0.2), Vector3(-0.2, 0, 0.2), Vector3(0.2, 0, -0.2), Vector3(-0.2, 0, -0.2),
+]
+
+enum TileState { INTACT, SHAKING, FALLEN }
+
+const COLOR_A := Color(0.45, 0.62, 0.85)
+const COLOR_B := Color(0.38, 0.52, 0.75)
+const COLOR_SHAKE := Color(1.0, 0.45, 0.2)
+
+@onready var _tiles_root: Node3D = $Tiles
+@onready var _avatars: AvatarSync = $Avatars
+@onready var _status_label: Label = %StatusLabel
+@onready var _hint_label: Label = %HintLabel
+@onready var _center_label: Label = %CenterLabel
+@onready var _feed: VBoxContainer = %Feed
+
+var _grid_size := MIN_GRID_SIZE
+var _tiles: Array[StaticBody3D] = []
+var _tile_states: Array[int] = []
+var _tile_materials: Array[StandardMaterial3D] = []
+var _camera: ThirdPersonCamera
+var _running := false
+var _game_over := false
+var _elapsed := 0.0
+## Noch lebende Teilnehmer (auf allen Instanzen gepflegt).
+var _alive: Array[int] = []
+var _spectate_index := 0
+
+# Nur Server
+var _shake_timers: Dictionary = {} # Plattform-Index -> Restzeit
+var _random_timer := 0.0
+var _elimination_time: Dictionary = {} # Peer-ID -> Zeitpunkt des Ausscheidens
+
+
+# --- Lebenszyklus ------------------------------------------------------------------
+
+func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_grid_size = _grid_size_for(p_players.size())
+	_build_tiles()
+	_alive = p_players.duplicate()
+
+	# Startpositionen: Kreis um die Mitte, Blick zur Mitte
+	var positions: Array[Vector3] = []
+	var facings: Array[float] = []
+	for i in p_players.size():
+		var pos := Vector3.ZERO
+		if p_players.size() > 1:
+			var angle := TAU * i / p_players.size()
+			var radius := TILE_SPACING * (_grid_size / 2.0 - 1.5)
+			pos = _tile_center(_nearest_tile(Vector3(cos(angle), 0, sin(angle)) * radius))
+		pos.y = 0.05
+		positions.append(pos)
+		var to_center := -pos
+		facings.append(atan2(-to_center.x, -to_center.z) if to_center.length() > 0.1 else 0.0)
+	_avatars.spawn(p_players, positions, facings)
+	if _avatars.local_avatar and _avatars.local_avatar.bot:
+		_avatars.local_avatar.bot_brain = _bot_brain
+
+	if not NetworkManager.is_dedicated_server():
+		_camera = ThirdPersonCamera.new()
+		add_child(_camera)
+		var own := _avatars.local_avatar
+		if own:
+			_camera.target = own
+			_camera.yaw = own.facing
+		elif not p_players.is_empty():
+			_camera.target = _avatars.get_avatar(p_players[0])
+		_camera.snap_to_target()
+	_update_hud()
+
+
+func start() -> void:
+	_running = true
+	if _avatars.local_avatar:
+		_avatars.local_avatar.controls_enabled = true
+		if not NetworkManager.is_dedicated_server():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func on_player_left(id: int) -> void:
+	if _alive.has(id):
+		_eliminate([id])
+	rpc_clients(&"_rpc_player_left", id)
+	_avatars.remove(id)
+
+
+func force_finish() -> void:
+	_end_game()
+
+
+func _physics_process(delta: float) -> void:
+	if _running:
+		_elapsed += delta
+		if is_server():
+			_server_tick(delta)
+	_update_camera()
+	_update_hud()
+
+
+# --- Server-Logik ------------------------------------------------------------------
+
+func _server_tick(delta: float) -> void:
+	# Abstürze erkennen und betretene Plattformen auslösen
+	var fallen: Array[int] = []
+	for id in _alive:
+		var avatar := _avatars.get_avatar(id)
+		if avatar == null:
+			continue
+		var pos := avatar.global_position
+		if pos.y < ELIMINATION_Y:
+			fallen.append(id)
+		elif avatar.anim in ["idle", "run"] and pos.y > -0.5 and pos.y < 0.8:
+			# Alle Plattformen unter dem Fußabdruck der Figur auslösen
+			# (sonst könnte man sich im Spalt zwischen zwei Plattformen verstecken).
+			for offset in FOOTPRINT:
+				var index := _tile_index_at(pos + offset)
+				if index >= 0 and _tile_states[index] == TileState.INTACT:
+					_trigger_tile(index)
+	if not fallen.is_empty():
+		_eliminate(fallen) # gleichzeitig gefallen = gleicher Platz
+
+	# Wackelnde Plattformen fallen lassen
+	for index: int in _shake_timers.keys():
+		_shake_timers[index] -= delta
+		if _shake_timers[index] <= 0.0:
+			_shake_timers.erase(index)
+			_drop_tile(index)
+			rpc_clients(&"_rpc_drop_tile", index)
+
+	# Ab RANDOM_FALL_START zusätzlich zufällige Plattformen
+	if _elapsed >= RANDOM_FALL_START:
+		_random_timer -= delta
+		if _random_timer <= 0.0:
+			var progress := clampf((_elapsed - RANDOM_FALL_START) / (TIME_LIMIT - RANDOM_FALL_START), 0.0, 1.0)
+			_random_timer = lerpf(RANDOM_FALL_INTERVAL_START, RANDOM_FALL_INTERVAL_END, progress)
+			var intact: Array[int] = []
+			for i in _tile_states.size():
+				if _tile_states[i] == TileState.INTACT:
+					intact.append(i)
+			if not intact.is_empty():
+				_trigger_tile(intact.pick_random())
+
+	# Spielende?
+	var solo := players.size() == 1
+	if (solo and _alive.is_empty()) or (not solo and _alive.size() <= 1) or _elapsed >= TIME_LIMIT:
+		_end_game()
+
+
+func _trigger_tile(index: int) -> void:
+	_shake_timers[index] = SHAKE_TIME
+	_shake_tile(index)
+	rpc_clients(&"_rpc_shake_tile", index)
+
+
+func _eliminate(ids: Array[int]) -> void:
+	for id in ids:
+		_elimination_time[id] = _elapsed
+		NetworkManager.log_info("Plattform-Fallen: %s ist raus (%.1f s)" % [get_player_name(id), _elapsed])
+	_on_eliminated(ids)
+	rpc_clients(&"_rpc_eliminated", ids)
+
+
+func _end_game() -> void:
+	if _game_over:
+		return
+	# Platzierung: wer später ausgeschieden ist, ist besser; Überlebende am besten.
+	var score := {}
+	for id in players:
+		score[id] = _elimination_time.get(id, 1000000.0)
+	_on_game_over(_alive.duplicate())
+	rpc_clients(&"_rpc_game_over", _alive)
+	finish(make_ranking(score))
+
+
+# --- Ereignisse (Server ruft sie direkt auf, Clients per RPC) ------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_shake_tile(index: int) -> void:
+	_shake_tile(index)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_drop_tile(index: int) -> void:
+	_drop_tile(index)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_eliminated(ids: Array) -> void:
+	var typed: Array[int] = []
+	typed.assign(ids)
+	_on_eliminated(typed)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_alive.erase(id)
+	_avatars.remove(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_game_over(winners: Array) -> void:
+	var typed: Array[int] = []
+	typed.assign(winners)
+	_on_game_over(typed)
+
+
+func _on_eliminated(ids: Array[int]) -> void:
+	for id in ids:
+		_alive.erase(id)
+		_add_feed("%s ist raus!" % get_player_name(id))
+		var avatar := _avatars.get_avatar(id)
+		if avatar and avatar.is_local:
+			avatar.controls_enabled = false
+
+
+func _on_game_over(winners: Array[int]) -> void:
+	_running = false
+	_game_over = true
+	for avatar: PlayerAvatar in _avatars.avatars.values():
+		avatar.controls_enabled = false
+	for id in winners:
+		var avatar := _avatars.get_avatar(id)
+		if avatar:
+			avatar.forced_anim = "cheer"
+	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
+	if names.is_empty():
+		_center_label.text = "Alle sind runtergefallen!"
+	elif _elapsed >= TIME_LIMIT and names.size() > 1:
+		_center_label.text = "Zeit um!\n%s teilen sich den Sieg" % ", ".join(names)
+	else:
+		_center_label.text = "%s gewinnt!" % " & ".join(names)
+
+
+# --- Plattformen -------------------------------------------------------------------
+
+func _build_tiles() -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(TILE_SIZE, TILE_THICKNESS, TILE_SIZE)
+	var shape := BoxShape3D.new()
+	shape.size = mesh.size
+	for i in _grid_size * _grid_size:
+		var body := StaticBody3D.new()
+		body.collision_layer = 1
+		body.collision_mask = 0
+		body.position = _tile_center(i) + Vector3(0, -TILE_THICKNESS / 2.0, 0)
+		var mesh_instance := MeshInstance3D.new()
+		mesh_instance.mesh = mesh
+		var material := StandardMaterial3D.new()
+		var checker := (i % _grid_size + i / _grid_size) % 2 == 0
+		material.albedo_color = COLOR_A if checker else COLOR_B
+		mesh_instance.material_override = material
+		body.add_child(mesh_instance)
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		body.add_child(collision)
+		_tiles_root.add_child(body)
+		_tiles.append(body)
+		_tile_states.append(TileState.INTACT)
+		_tile_materials.append(material)
+
+
+## 8x8 bei 1-2 Spielern, 10x10 bei 3-4, 12x12 bei 5-6, 14x14 bei 7-8.
+func _grid_size_for(player_count: int) -> int:
+	return maxi(MIN_GRID_SIZE, 6 + 2 * ceili(player_count / 2.0))
+
+
+## Mittelpunkt der Oberseite einer Plattform.
+func _tile_center(index: int) -> Vector3:
+	var half := (_grid_size - 1) / 2.0
+	var x := index % _grid_size
+	var z := index / _grid_size
+	return Vector3((x - half) * TILE_SPACING, 0.0, (z - half) * TILE_SPACING)
+
+
+## Index der nächstgelegenen Plattform (ohne Prüfung auf Spalt oder Rand).
+func _nearest_tile(pos: Vector3) -> int:
+	var half := (_grid_size - 1) / 2.0
+	var x := clampi(roundi(pos.x / TILE_SPACING + half), 0, _grid_size - 1)
+	var z := clampi(roundi(pos.z / TILE_SPACING + half), 0, _grid_size - 1)
+	return z * _grid_size + x
+
+
+## Index der Plattform direkt unter einer Position oder -1 (Spalt / außerhalb).
+func _tile_index_at(pos: Vector3) -> int:
+	var half := (_grid_size - 1) / 2.0
+	var x := roundi(pos.x / TILE_SPACING + half)
+	var z := roundi(pos.z / TILE_SPACING + half)
+	if x < 0 or z < 0 or x >= _grid_size or z >= _grid_size:
+		return -1
+	# Im Spalt zwischen zwei Plattformen zählt keine
+	var center := _tile_center(z * _grid_size + x)
+	if absf(pos.x - center.x) > TILE_SIZE / 2.0 or absf(pos.z - center.z) > TILE_SIZE / 2.0:
+		return -1
+	return z * _grid_size + x
+
+
+func _shake_tile(index: int) -> void:
+	if _tile_states[index] != TileState.INTACT:
+		return
+	_tile_states[index] = TileState.SHAKING
+	_tile_materials[index].albedo_color = COLOR_SHAKE
+	var mesh_instance: Node3D = _tiles[index].get_child(0)
+	var tween := create_tween().set_loops(int(SHAKE_TIME / 0.1))
+	tween.tween_property(mesh_instance, "position", Vector3(0.06, 0, 0.04), 0.05)
+	tween.tween_property(mesh_instance, "position", Vector3(-0.06, 0, -0.04), 0.05)
+
+
+func _drop_tile(index: int) -> void:
+	if _tile_states[index] == TileState.FALLEN:
+		return
+	_tile_states[index] = TileState.FALLEN
+	var body := _tiles[index]
+	body.collision_layer = 0 # sofort nicht mehr begehbar
+	_tile_materials[index].albedo_color = COLOR_SHAKE.darkened(0.3)
+	var tween := create_tween()
+	tween.tween_property(body, "position:y", body.position.y - 40.0, 2.0) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(body.hide)
+
+
+# --- Kamera und HUD ----------------------------------------------------------------
+
+func _update_camera() -> void:
+	if _camera == null:
+		return
+	var own := _avatars.local_avatar
+	if own and _alive.has(own.player_id):
+		own.camera_yaw = _camera.yaw
+		_camera.target = own
+		return
+	# Zuschauer: einem lebenden Spieler folgen, Q/E wechselt
+	if _alive.is_empty():
+		return
+	if Input.is_action_just_pressed("spectate_next"):
+		_spectate_index += 1
+	if Input.is_action_just_pressed("spectate_prev"):
+		_spectate_index -= 1
+	var target := _avatars.get_avatar(_alive[posmod(_spectate_index, _alive.size())])
+	if target and _camera.target != target:
+		_camera.target = target
+		# Wenn man selbst gerade gefallen ist, nicht sofort umspringen.
+		if own == null or own.global_position.y < ELIMINATION_Y - 10.0:
+			_camera.snap_to_target()
+
+
+func _update_hud() -> void:
+	var remaining := maxf(0.0, TIME_LIMIT - _elapsed)
+	_status_label.text = "%d s   ·   %d von %d übrig" % [ceili(remaining), _alive.size(), players.size()]
+	var own := _avatars.local_avatar
+	var spectating := own == null or not _alive.has(own.player_id)
+	if _game_over:
+		_hint_label.text = ""
+	elif spectating and not _alive.is_empty():
+		var watched := get_player_name(_alive[posmod(_spectate_index, _alive.size())])
+		var prefix := "Du bist raus!" if own else "Du schaust zu."
+		_hint_label.text = "%s Du siehst %s zu  –  Q / E: wechseln" % [prefix, watched]
+	elif not _running:
+		_hint_label.text = "WASD laufen  ·  Leertaste springen  ·  Maus: Kamera"
+	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		_hint_label.text = "Klicken, um die Kamera mit der Maus zu steuern"
+	else:
+		_hint_label.text = ""
+
+
+func _add_feed(text: String) -> void:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.add_theme_font_size_override("font_size", 20)
+	label.add_theme_constant_override("outline_size", 6)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_feed.add_child(label)
+	var tween := label.create_tween()
+	tween.tween_interval(4.0)
+	tween.tween_property(label, "modulate:a", 0.0, 1.0)
+	tween.tween_callback(label.queue_free)
+
+
+## Nur für Testbots (--bot): wie ein geschickter Spieler auf einer Plattform
+## stehen bleiben, bis sie wackelt, dann auf eine intakte Nachbar-Plattform wechseln.
+var _bot_target := -1
+
+
+func _bot_brain(pos: Vector3) -> Vector2:
+	var current := _tile_index_at(pos)
+	if _bot_target < 0 or _tile_states[_bot_target] != TileState.INTACT:
+		_bot_target = _bot_pick_target(pos, current)
+	if _bot_target < 0:
+		return Vector2.ZERO
+	var target := _tile_center(_bot_target)
+	var to_target := Vector2(target.x - pos.x, target.z - pos.z)
+	if to_target.length() < 0.4:
+		return Vector2.ZERO # angekommen: stehen bleiben, bis die Plattform wackelt
+	# Liegt direkt voraus ein Loch, darüber springen.
+	var ahead := _tile_index_at(pos + Vector3(to_target.x, 0, to_target.y).normalized() * 0.8)
+	if ahead != current and (ahead < 0 or _tile_states[ahead] == TileState.FALLEN):
+		_avatars.local_avatar.bot_wants_jump = true
+	return to_target.normalized()
+
+
+func _bot_pick_target(pos: Vector3, current: int) -> int:
+	var from := current if current >= 0 else _nearest_tile(pos)
+	var fx := from % _grid_size
+	var fz := from / _grid_size
+	# Erst direkte Nachbarn (gerade), dann diagonale, sonst die nächste intakte Plattform
+	for neighbors in [[Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)],
+			[Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]]:
+		neighbors.shuffle()
+		for d: Vector2i in neighbors:
+			var x := fx + d.x
+			var z := fz + d.y
+			if x >= 0 and z >= 0 and x < _grid_size and z < _grid_size \
+					and _tile_states[z * _grid_size + x] == TileState.INTACT:
+				return z * _grid_size + x
+	var best := -1
+	var best_distance := INF
+	for i in _tile_states.size():
+		if _tile_states[i] == TileState.INTACT and i != current:
+			var distance := pos.distance_to(_tile_center(i))
+			if distance < best_distance:
+				best_distance = distance
+				best = i
+	return best

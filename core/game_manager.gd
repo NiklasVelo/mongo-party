@@ -30,9 +30,9 @@ const PLACE_POINTS: Array[int] = [10, 7, 5, 3, 2, 1]
 const PHASE_DURATIONS := {
 	Phase.INTRO: 6.0,
 	Phase.COUNTDOWN: 3.0,
-	Phase.ROUND_RESULTS: 6.0,
+	Phase.ROUND_RESULTS: 5.0,
 	Phase.STANDINGS: 5.0,
-	Phase.FINAL_RESULTS: 12.0,
+	Phase.FINAL_RESULTS: 5.0,
 }
 
 # --- Gespiegelter Zustand (Server -> alle) ------------------------------------
@@ -424,6 +424,8 @@ func _load_minigame() -> void:
 	minigame.info = info
 	minigame.players = participants.duplicate()
 	minigame.teams = teams.duplicate(true)
+	for id in participants:
+		minigame.player_names[id] = NetworkManager.get_player_name(id)
 	world.add_child(minigame)
 	if NetworkManager.is_server():
 		minigame.finished.connect(_on_minigame_finished)

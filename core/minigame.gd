@@ -28,6 +28,8 @@ var players: Array[int] = []
 var teams: Array = []
 ## Registry-Eintrag dieses Minispiels.
 var info: MinigameInfo
+## Namen der Teilnehmer beim Rundenstart (bleiben auch nach Verbindungsabbruch abrufbar).
+var player_names: Dictionary = {}
 
 var _finished := false
 
@@ -72,6 +74,13 @@ func is_finished() -> bool:
 
 func is_server() -> bool:
 	return NetworkManager.is_server()
+
+
+## Name eines Spielers – funktioniert auch, wenn er die Verbindung schon verloren hat.
+func get_player_name(id: int) -> String:
+	if NetworkManager.players.has(id):
+		return NetworkManager.get_player_name(id)
+	return player_names.get(id, "?")
 
 
 func local_id() -> int:

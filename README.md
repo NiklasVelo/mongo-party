@@ -3,14 +3,16 @@
 3D-Low-Poly-Multiplayer-Partyspiel für 1–8 Spieler, gebaut mit **Godot 4.7** und GDScript.
 Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbinden.
 
-> Stand: **Schritt 2 – Lobby, Netzwerk und Runden-Framework.** Als Platzhalter gibt es das
-> Test-Minispiel „Tasten-Duell“ (auch als Team-Variante). „Plattform-Fallen“ folgt in Schritt 3.
+> Stand: **Schritt 3 – Lobby, Netzwerk, Runden-Framework, Spielfigur und das Minispiel
+> „Plattform-Fallen“.** Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
 
 ```
 core/        Autoloads (NetworkManager, GameManager), Hauptszene, Minispiel-Basisklasse,
              Registry und Hilfsskripte
+core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
+             Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
 lobby/       Lobby-Screen
 ui/          Hauptmenü und Runden-Overlay (Intro, Countdown, Ergebnisse, Endstand)
 minigames/   ein Unterordner pro Minispiel
@@ -67,7 +69,7 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--host`            | sofort hosten                                                  |
 | `--port N`          | Port (Server, Host und Client)                                 |
 | `--auto-ready`      | in der Lobby automatisch „Bereit“ drücken                      |
-| `--auto-start`      | als Spielleiter automatisch starten, sobald alle bereit sind   |
+| `--auto-start [N]`  | als Spielleiter automatisch starten, sobald alle bereit sind (und mindestens N Spieler da sind) |
 | `--autoquit SEK`    | Instanz nach SEK Sekunden beenden (für automatische Tests)     |
 | `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen)   |
 | `--screenshots DIR` | jede Sekunde einen Screenshot nach DIR speichern               |
@@ -78,7 +80,7 @@ Nur für den Server (bzw. Host):
 |---------------------|----------------------------------------------------------------|
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
-| `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen            |
+| `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (Tasten-Duell) |
 
 Beispiel: 1 Server, 1 Fenster für dich und 2 Bots ohne Fenster:
 
@@ -132,6 +134,37 @@ unter `Main/World/Minigame`, also unter demselben Pfad auf allen Rechnern. Dadur
 funktionieren RPCs innerhalb der Minispiel-Szene. Auch der dedizierte Server lädt das
 Minispiel, ohne Bild, und simuliert es.
 
+## Die Spielfigur
+
+Jeder Spieler hat eine Figur aus Quadern mit Kugelaugen, in seiner Farbe und mit seinem
+Namen darüber. **Jedes Minispiel benutzt diese Figur**, egal ob sie läuft, auf einem Turm
+sitzt oder nur jubelt. Bausteine in `core/character/`:
+
+| Baustein            | Wofür                                                                  |
+|---------------------|------------------------------------------------------------------------|
+| `Character`         | Nur die Optik: `setup_for_player(id)` setzt Farbe und Namen, `anim` wählt die Animation (`idle`, `run`, `jump`, `fall`, `sit`, `cheer`). Die Animationen sind prozedural, ohne Animationsdateien. |
+| `PlayerAvatar`      | Figur mit Physik zum Laufen und Springen (WASD, Leertaste). Die eigene Figur rechnet selbst, fremde Figuren gleiten zur empfangenen Position. |
+| `AvatarSync`        | Erzeugt alle `PlayerAvatar`s und überträgt die Bewegungen (20×/s). In die Szene hängen und `spawn(players, positionen, blickrichtungen)` aufrufen. |
+| `ThirdPersonCamera` | Folgt einer Figur, Drehung mit der Maus, Klick fängt die Maus.         |
+
+Beispiele: In Plattform-Fallen laufen die Figuren mit `AvatarSync` herum. Im Tasten-Duell
+sitzen sie als reine `Character` auf ihren Säulen.
+
+## Plattform-Fallen
+
+- Raster aus Plattformen über einem Abgrund. Die Größe wächst mit der Spielerzahl:
+  8×8 bei 1–2 Spielern, bis 14×14 bei 7–8 Spielern.
+- Betretene Plattformen werden orange, wackeln 1 s und fallen dann.
+- Ab 45 s fallen zusätzlich zufällige Plattformen, anfangs alle 1,5 s, am Ende alle 0,4 s.
+- Wer unter die Plattformen fällt, ist raus und schaut zu: Er folgt einem anderen
+  Spieler, Q/E wechselt.
+- Der Letzte gewinnt. Nach 90 s teilen sich alle Überlebenden Platz 1.
+  Wer zur selben Zeit ausscheidet, bekommt denselben Platz.
+- Alle Werte stehen als Konstanten oben in `minigames/plattform_fallen/plattform_fallen.gd`.
+
+Der Server entscheidet, wer auf welcher Plattform steht und wer gefallen ist. Die
+Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
+
 ## Ein neues Minispiel hinzufügen
 
 Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`.
@@ -161,6 +194,8 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    ```
 
 3. **Szene** `mein_spiel.tscn` anlegen. Der Wurzelknoten ist ein `Node3D` mit dem Skript.
+   **Die Spielfiguren gehören immer dazu** (siehe „Die Spielfigur“): entweder
+   `AvatarSync` für Lauf-Spiele oder einzelne `Character`-Instanzen.
    Die Szene bringt alles selbst mit: Kamera, Licht, `WorldEnvironment` und ein HUD als
    `CanvasLayer`. Dadurch kann jedes Minispiel seine eigene Kamera haben
    (Third-Person, First-Person, fest, …).

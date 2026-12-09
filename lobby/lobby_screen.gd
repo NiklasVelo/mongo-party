@@ -98,7 +98,9 @@ func _refresh() -> void:
 				NetworkManager.get_player_name(leader_id), ready_count, total]
 
 	# Nur zum automatisierten Testen
-	if is_leader and everyone_ready and CmdLine.has_flag("auto-start"):
+	# --auto-start [N]: starten, sobald alle bereit und mindestens N Spieler da sind
+	if is_leader and everyone_ready and CmdLine.has_flag("auto-start") \
+			and total >= CmdLine.get_value("auto-start", "1").to_int():
 		GameManager.request_start_game.call_deferred()
 
 

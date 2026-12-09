@@ -1,0 +1,138 @@
+class_name Character
+extends Node3D
+## Die Spielfigur: ein Männchen aus Quadern mit Kugelaugen, in der Spielerfarbe
+## und mit dem Spielernamen darüber. Wird in jedem Minispiel verwendet.
+##
+## Nur Optik: Bewegung und Physik macht z. B. PlayerAvatar.
+## Animationen sind prozedural (Gliedmaßen werden per Code gedreht). Über
+## `anim` wählt man die Animation:
+##   "idle", "run", "jump", "fall", "sit", "cheer"
+## Blickrichtung ist -Z (wie bei Godot-Kameras).
+##
+## Benutzung:
+##   var c: Character = preload("res://core/character/character.tscn").instantiate()
+##   add_child(c)
+##   c.setup_for_player(peer_id)
+##   c.anim = "run"
+
+const PlayerColors := preload("res://core/player_colors.gd")
+
+## Aktuelle Animation.
+var anim := "idle"
+## Laufgeschwindigkeit 0..1 (steuert Tempo der Laufanimation).
+var move_speed := 1.0
+
+@onready var _model: Node3D = $Model
+@onready var _arm_l: Node3D = $Model/ArmL
+@onready var _arm_r: Node3D = $Model/ArmR
+@onready var _leg_l: Node3D = $Model/LegL
+@onready var _leg_r: Node3D = $Model/LegR
+@onready var _name_tag: Label3D = $Model/NameTag
+
+var _color := Color.WHITE
+var _time := 0.0
+var _body_mat := StandardMaterial3D.new()
+var _head_mat := StandardMaterial3D.new()
+var _leg_mat := StandardMaterial3D.new()
+
+
+func _ready() -> void:
+	for mat in [_body_mat, _head_mat, _leg_mat]:
+		mat.roughness = 0.8
+	$Model/Torso.material_override = _body_mat
+	$Model/ArmL/Mesh.material_override = _body_mat
+	$Model/ArmR/Mesh.material_override = _body_mat
+	$Model/Head.material_override = _head_mat
+	$Model/LegL/Mesh.material_override = _leg_mat
+	$Model/LegR/Mesh.material_override = _leg_mat
+	_apply_color()
+	# Jede Figur startet an einer anderen Stelle der Animation (wirkt lebendiger).
+	_time = randf() * 10.0
+
+
+## Farbe und Name des Spielers übernehmen.
+func setup_for_player(peer_id: int) -> void:
+	set_color(NetworkManager.get_player_color(peer_id))
+	set_display_name(NetworkManager.get_player_name(peer_id))
+
+
+func set_color(color: Color) -> void:
+	_color = color
+	if is_node_ready():
+		_apply_color()
+
+
+## Text über dem Kopf (z. B. Name, optional mit Team in einer zweiten Zeile).
+func set_display_name(text: String) -> void:
+	$Model/NameTag.text = text
+
+
+func set_name_visible(value: bool) -> void:
+	$Model/NameTag.visible = value
+
+
+func _apply_color() -> void:
+	_body_mat.albedo_color = _color
+	_head_mat.albedo_color = _color.lightened(0.25)
+	_leg_mat.albedo_color = _color.darkened(0.35)
+	_name_tag.modulate = _color.lightened(0.5)
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	var t := _time
+	# Zielwinkel: x = vor/zurück schwingen, z = seitlich abspreizen
+	var arm_l := Vector2.ZERO
+	var arm_r := Vector2.ZERO
+	var leg_l := 0.0
+	var leg_r := 0.0
+	var model_y := 0.0
+	var lean := 0.0
+
+	match anim:
+		"run":
+			var speed := 8.0 + 6.0 * clampf(move_speed, 0.0, 1.0)
+			var s := sin(t * speed)
+			leg_l = s * 0.8
+			leg_r = -s * 0.8
+			arm_l.x = -s * 0.7
+			arm_r.x = s * 0.7
+			model_y = absf(cos(t * speed)) * 0.08
+			lean = -0.12
+		"jump":
+			arm_l = Vector2(2.6, -0.3)
+			arm_r = Vector2(2.6, 0.3)
+			leg_l = 0.5
+			leg_r = -0.2
+		"fall":
+			var f := sin(t * 18.0) * 0.5
+			arm_l = Vector2(2.4 + f, -0.6)
+			arm_r = Vector2(2.4 - f, 0.6)
+			leg_l = f
+			leg_r = -f
+		"sit":
+			leg_l = 1.5
+			leg_r = 1.5
+			arm_l.x = 0.4 + sin(t * 2.0) * 0.05
+			arm_r.x = 0.4 + sin(t * 2.0 + 1.0) * 0.05
+			model_y = -0.5
+		"cheer":
+			var w := sin(t * 10.0) * 0.35
+			arm_l = Vector2(2.9, -0.4 + w)
+			arm_r = Vector2(2.9, 0.4 - w)
+			model_y = absf(sin(t * 7.0)) * 0.25
+		_: # idle
+			arm_l = Vector2(sin(t * 2.0) * 0.05, -0.08)
+			arm_r = Vector2(-sin(t * 2.0) * 0.05, 0.08)
+			model_y = sin(t * 2.0) * 0.015
+
+	# Weich zum Ziel überblenden
+	var k := 1.0 - exp(-15.0 * delta)
+	_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arm_l.x, k)
+	_arm_l.rotation.z = lerpf(_arm_l.rotation.z, arm_l.y, k)
+	_arm_r.rotation.x = lerpf(_arm_r.rotation.x, arm_r.x, k)
+	_arm_r.rotation.z = lerpf(_arm_r.rotation.z, arm_r.y, k)
+	_leg_l.rotation.x = lerpf(_leg_l.rotation.x, leg_l, k)
+	_leg_r.rotation.x = lerpf(_leg_r.rotation.x, leg_r, k)
+	_model.position.y = lerpf(_model.position.y, model_y, k)
+	_model.rotation.x = lerpf(_model.rotation.x, lean, k)
