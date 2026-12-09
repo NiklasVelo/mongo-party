@@ -5,7 +5,8 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
-> „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“ und „Verstecken“.
+> „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“ und
+> „Malerei-Arena“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -404,6 +405,18 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Alle 20 s steigt über jedem Versteckten ein Wölkchen auf.
 - Punkte: bis zum Ende versteckt +4, gefunden +1 je angefangene 30 s Suchzeit, jeder Fund +2.
 - Nur Solo. Testbots schummeln: Sucher-Bots wissen, wo die Versteckten sind.
+
+## Malerei-Arena
+
+- Arena aus 30 x 30 Feldern (1 m) mit fünf Blöcken (`minigames/malerei/`). Wer am Boden
+  läuft, färbt die Felder unter sich (Radius 0,85 m) in seiner Farbe, im Team-Modus in der
+  Teamfarbe. Wer in der Luft ist, malt nicht.
+- Linksklick: Farbbombe 2,8 m vor sich, färbt einen Kreis (Radius 2,6 m) und schubst
+  Gegner weg. Abklingzeit 3 s.
+- 75 s, dann gewinnt die größte Fläche. Rechts oben steht die Live-Wertung in Prozent.
+- Der Server bestimmt aus den synchronisierten Positionen, wer welches Feld färbt, und
+  schickt Änderungen gebündelt alle 0,1 s. Der Boden ist eine 30x30-Pixel-Textur mit
+  Shader (`floor.gdshader`).
 
 ## Einleitung und Siegerehrung
 
