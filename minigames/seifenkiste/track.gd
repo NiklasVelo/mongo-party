@@ -15,15 +15,21 @@ const CONTROL: Array[Vector2] = [
 	Vector2(52, -158), Vector2(15, -188), Vector2(-30, -212), Vector2(-56, -258),
 	Vector2(-42, -308), Vector2(0, -334), Vector2(40, -360), Vector2(60, -410),
 	Vector2(44, -460), Vector2(4, -488), Vector2(-36, -518), Vector2(-46, -568),
-	Vector2(-22, -610), Vector2(8, -650), Vector2(14, -700), Vector2(14, -740),
+	Vector2(-22, -610), Vector2(8, -650), Vector2(-15, -690), Vector2(-45, -720),
+	Vector2(-40, -765), Vector2(-12, -790), Vector2(-6, -830), Vector2(-6, -870),
 ]
-## Sprungschanzen: Anteil der Strecke
-const JUMPS: Array[float] = [0.2, 0.41, 0.62, 0.8]
+## Sprungschanzen: Anteil der Strecke. Rampe steigt gegenüber der Fahrbahn um
+## KICK_HEIGHT auf KICK_LEN Meter; an der Kante hebt die Kiste ab (siehe seifenkiste.gd).
+const JUMPS: Array[float] = [0.14, 0.28, 0.42, 0.56, 0.7, 0.84]
 const KICK_LEN := 7.0
-const KICK_HEIGHT := 1.1
-## Strohballen-Inseln auf der Fahrbahn: [Anteil, seitlicher Versatz]
-const HAY: Array = [[0.3, 2.0], [0.36, -2.2], [0.52, -1.6], [0.7, 0.0], [0.88, 2.2], [0.93, -2.0]]
+const KICK_HEIGHT := 1.5
+## Hindernisse: Strohballen-Inseln und Reifenstapel (rund, Radius), Schlammpfützen (bremsen)
+## und Boost-Pfeile. Verteilt mit fester Saat, nicht nahe Start, Ziel und Schanzen.
 const HAY_RADIUS := 1.0
+const TIRE_RADIUS := 0.75
+const MUD_RADIUS := 2.6
+const BOOST_RADIUS := 1.5
+const OBSTACLE_SEED := 5150
 ## Start (Strecke s in Metern) und Ziel (Anteil vor dem Ende)
 const START_S := 16.0
 const FINISH_BEFORE := 45.0
@@ -35,7 +41,12 @@ var heights := PackedFloat32Array()
 var length := 0.0
 var finish_s := 0.0
 var jump_s: Array[float] = []
+## Feste Hindernisse (Kollision): Position, Radius, Art (0 Strohballen, 1 Reifen)
 var hay_spots: Array[Vector2] = []
+var hay_radius: Array[float] = []
+var hay_kind: Array[int] = []
+var mud_spots: Array[Vector2] = []
+var boost_spots: Array[Vector2] = []
 
 
 func _init() -> void:
@@ -160,9 +171,64 @@ func _sample() -> void:
 		h -= grade * STEP
 	for f in JUMPS:
 		jump_s.append(f * length)
-	for spot: Array in HAY:
-		var i := index_at(float(spot[0]) * length)
-		hay_spots.append(points[i] + normal(i) * float(spot[1]))
+	_place_obstacles()
+
+
+## Hindernis-Gruppen alle 26–40 m, abwechselnd aus einigen Mustern.
+func _place_obstacles() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = OBSTACLE_SEED
+	var s := 70.0
+	var last := -1
+	while s < finish_s - 30.0:
+		var blocked := false
+		for js in jump_s:
+			if s > js - 20.0 and s < js + KICK_LEN + 24.0:
+				blocked = true
+		if blocked:
+			s += 6.0
+			continue
+		var kind := rng.randi_range(0, 5)
+		if kind == last:
+			kind = (kind + 1) % 6
+		last = kind
+		match kind:
+			0: # einzelner Strohballen
+				_add_block(s, rng.randf_range(-3.0, 3.0), 0)
+			1: # zwei Strohballen, Lücke in der Mitte
+				_add_block(s, -3.3, 0)
+				_add_block(s, 3.3, 0)
+			2: # Reifen-Schikane
+				var side := 1.0 if rng.randf() < 0.5 else -1.0
+				_add_block(s, side * 2.6, 1)
+				_add_block(s + 11.0, -side * 2.6, 1)
+				_add_block(s + 22.0, side * 2.6, 1)
+				s += 14.0
+			3: # Schlamm
+				_add_spot(mud_spots, s, rng.randf_range(-2.5, 2.5))
+			4: # Boost-Pfeil, daneben ein Reifenstapel
+				var lat := rng.randf_range(-3.0, 3.0)
+				_add_spot(boost_spots, s, lat)
+				_add_block(s - 9.0, -signf(lat) * 3.0 if lat != 0.0 else 3.0, 1)
+			5: # Strohballen-Wand mit einer Lücke
+				var gap := rng.randi_range(0, 3)
+				var lanes: Array[float] = [-4.2, -1.4, 1.4, 4.2]
+				for k in 4:
+					if k != gap:
+						_add_block(s, lanes[k], 0)
+		s += rng.randf_range(26.0, 40.0)
+
+
+func _add_block(s: float, lat: float, kind: int) -> void:
+	var i := index_at(s)
+	hay_spots.append(points[i] + normal(i) * lat)
+	hay_radius.append(HAY_RADIUS if kind == 0 else TIRE_RADIUS)
+	hay_kind.append(kind)
+
+
+func _add_spot(list: Array[Vector2], s: float, lat: float) -> void:
+	var i := index_at(s)
+	list.append(points[i] + normal(i) * lat)
 
 
 # --- Gelände -------------------------------------------------------------------------
@@ -304,8 +370,8 @@ func _kickers(root: Node3D) -> void:
 			var y1 := base_height(s1) + (kicker(s1) if k < steps - 1 else KICK_HEIGHT) + 0.04
 			var c0 := points[i0] + tangents[i0] * (s0 - cum[i0])
 			var c1 := points[i1] + tangents[i1] * (s1 - cum[i1])
-			var n0 := normal(i0) * HALF_WIDTH
-			var n1 := normal(i1) * HALF_WIDTH
+			var n0 := normal(i0) * LIMIT
+			var n1 := normal(i1) * LIMIT
 			st.set_color(Color(1.0, 0.8, 0.1) if k % 2 == 0 else Color(0.12, 0.12, 0.12))
 			_quad_up(st, Vector3(c0.x + n0.x, y0, c0.y + n0.y), Vector3(c0.x - n0.x, y0, c0.y - n0.y),
 					Vector3(c1.x - n1.x, y1, c1.y - n1.y), Vector3(c1.x + n1.x, y1, c1.y + n1.y))
@@ -313,7 +379,7 @@ func _kickers(root: Node3D) -> void:
 		var se := js + KICK_LEN
 		var ie := index_at(se)
 		var ce := points[ie] + tangents[ie] * (se - cum[ie])
-		var ne := normal(ie) * HALF_WIDTH
+		var ne := normal(ie) * LIMIT
 		var top := base_height(se) + KICK_HEIGHT + 0.04
 		var bottom := base_height(se)
 		st.set_color(Color(0.45, 0.32, 0.2))
@@ -349,17 +415,34 @@ func _bales(root: Node3D) -> void:
 
 func _hay_islands(root: Node3D) -> void:
 	var transforms: Array[Transform3D] = []
-	for spot in hay_spots:
+	var tires: Array[Transform3D] = []
+	for k in hay_spots.size():
+		var spot := hay_spots[k]
 		var i := nearest(spot)
 		var y := heights[i]
 		var basis := Basis(Vector3.UP, heading(i))
+		if hay_kind[k] == 1:
+			for level in 3:
+				tires.append(Transform3D(Basis(), Vector3(spot.x, y + 0.2 + level * 0.36, spot.y)))
+			continue
 		transforms.append(Transform3D(basis, Vector3(spot.x, y + 0.45, spot.y)))
 		transforms.append(Transform3D(basis.rotated(Vector3.UP, PI / 2.0), Vector3(spot.x, y + 1.3, spot.y)))
+	var tire := TorusMesh.new()
+	tire.inner_radius = 0.32
+	tire.outer_radius = TIRE_RADIUS
+	tire.rings = 12
+	tire.ring_segments = 6
+	_multimesh(root, tire, tires, _flat(Color(0.13, 0.13, 0.14)))
+	_mud(root)
+	_boosts(root)
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(1.6, 0.85, 1.0)
 	_multimesh(root, mesh, transforms, SurfaceMaterial.make(Color(0.9, 0.76, 0.4), SurfaceMaterial.Kind.DIRT))
-	# Warnfähnchen davor
-	for spot in hay_spots:
+	# Warnfähnchen an den Strohballen
+	for k in hay_spots.size():
+		if hay_kind[k] != 0:
+			continue
+		var spot := hay_spots[k]
 		var i := nearest(spot)
 		var pole := MeshInstance3D.new()
 		var pm := BoxMesh.new()
@@ -375,6 +458,49 @@ func _hay_islands(root: Node3D) -> void:
 		flag.position = Vector3(spot.x + 0.27, heights[i] + 2.2, spot.y)
 		flag.material_override = _flat(Color(1.4, 0.3, 0.15))
 		root.add_child(flag)
+
+
+## Schlammpfützen: flache, dunkle Scheiben mit ein paar Klecksen
+func _mud(root: Node3D) -> void:
+	var transforms: Array[Transform3D] = []
+	for spot in mud_spots:
+		var i := nearest(spot)
+		transforms.append(Transform3D(Basis(Vector3.UP, i * 0.7), Vector3(spot.x, heights[i] + 0.07, spot.y)))
+		for k in 3:
+			var off := Vector2(MUD_RADIUS * 0.8, 0).rotated(i * 1.3 + k * 2.1)
+			transforms.append(Transform3D(Basis().scaled(Vector3(0.35, 1, 0.35)),
+					Vector3(spot.x + off.x, heights[i] + 0.065, spot.y + off.y)))
+	var disc := CylinderMesh.new()
+	disc.top_radius = MUD_RADIUS
+	disc.bottom_radius = MUD_RADIUS
+	disc.height = 0.05
+	disc.radial_segments = 14
+	_multimesh(root, disc, transforms, _flat(Color(0.26, 0.17, 0.09)))
+
+
+## Boost-Pfeile: drei leuchtende Winkel in Fahrtrichtung
+func _boosts(root: Node3D) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for spot in boost_spots:
+		var i := nearest(spot)
+		var t := tangents[i]
+		var n := normal(i)
+		var y := heights[i] + 0.08
+		for k in 3:
+			var c := spot + t * (k - 1) * 0.9
+			var tip := c + t * 0.5
+			for side: float in [1.0, -1.0]:
+				var outer := c - t * 0.3 + n * side * BOOST_RADIUS * 0.8
+				var a := Vector3(tip.x, y, tip.y)
+				var b := Vector3(outer.x, y, outer.y)
+				var b2 := b - Vector3(t.x, 0, t.y) * 0.45
+				var a2 := a - Vector3(t.x, 0, t.y) * 0.45
+				_quad_up(st, a, b, b2, a2)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _flat(Color(1.6, 1.1, 0.2))
+	root.add_child(mi)
 
 
 func _gate(root: Node3D, i: int, text: String) -> void:

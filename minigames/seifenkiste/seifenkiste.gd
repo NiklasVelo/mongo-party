@@ -11,7 +11,7 @@ const Track := preload("res://minigames/seifenkiste/track.gd")
 const Soapbox := preload("res://minigames/seifenkiste/soapbox.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 
-const TIME_LIMIT := 150.0
+const TIME_LIMIT := 180.0
 const AFTER_FIRST := 20.0
 const SEND_INTERVAL := 0.05
 const PUSH_TIME := 3.0
@@ -25,13 +25,16 @@ const DRAG := 0.0017
 const TUCK_DRAG := 0.55 # Faktor beim Ducken
 const ROLL := 0.25
 const BRAKE := 9.0
-const OFFROAD_DRAG := 3.0
+const OFFROAD_DRAG := 2.0
+const MUD_DRAG := 9.0
+const BOOST_SPEED := 7.0
+const WALL_RUB := 2.0 # Bremsen, solange man an der Bande schleift
 const MIN_SPEED := 3.0
 const TURN_RATE := 1.35
 const TUCK_TURN := 0.65
 const GRIP := 6.0
 const BOX_RADIUS := 0.9
-const LAUNCH_DROP := 7.0 # so stark muss die Bodengeschwindigkeit nach unten springen -> Flug
+const LAUNCH_FACTOR := 0.2 # Absprung: Aufwärtstempo = Tempo × Faktor
 
 var _track := Track.new()
 var _boxes: Dictionary = {}
@@ -58,6 +61,10 @@ var _is_bot := false
 var _bot_offset := 0.0
 var _bot_push_timer := 0.0
 var _crash_cooldown := 0.0
+var _wall_cooldown := 0.0
+var _boost_cooldown := 0.0
+var _last_s := 0.0
+var _remote_hint := {}
 
 # Netz: id -> [pos, heading, speed, steer, pitch]
 var _net: Dictionary = {}
@@ -201,6 +208,8 @@ func _drive(delta: float) -> void:
 		brake = true
 	_steer = lerpf(_steer, steer, 1.0 - exp(-8.0 * delta))
 	_crash_cooldown = maxf(0.0, _crash_cooldown - delta)
+	_wall_cooldown = maxf(0.0, _wall_cooldown - delta)
+	_boost_cooldown = maxf(0.0, _boost_cooldown - delta)
 	var pos2 := Vector2(_pos.x, _pos.z)
 	_hint = _track.nearest(pos2, _hint)
 	var s := _track.s_at(pos2, _hint)
@@ -215,6 +224,10 @@ func _drive(delta: float) -> void:
 			accel -= ROLL
 			if absf(lat) > Track.HALF_WIDTH:
 				accel -= OFFROAD_DRAG
+			for mud in _track.mud_spots:
+				if pos2.distance_squared_to(mud) < Track.MUD_RADIUS * Track.MUD_RADIUS:
+					accel -= MUD_DRAG
+					_steer += sin(_time * 23.0) * 0.4 # rutschig
 			if brake:
 				accel -= BRAKE
 		accel -= DRAG * (TUCK_DRAG if _tuck else 1.0) * _speed * _speed
@@ -224,11 +237,22 @@ func _drive(delta: float) -> void:
 		forward = Vector2(-sin(_heading), -cos(_heading))
 		_vel = _vel.lerp(forward * _speed, 1.0 - exp(-(GRIP * (0.15 if _airborne else 1.0)) * delta))
 		pos2 += _vel * delta
-	# Strohballen-Inseln
-	for spot in _track.hay_spots:
+		# Boost-Pfeile
+		if not _airborne and _boost_cooldown <= 0.0:
+			for boost in _track.boost_spots:
+				if pos2.distance_squared_to(boost) < Track.BOOST_RADIUS * Track.BOOST_RADIUS:
+					_speed += BOOST_SPEED
+					_vel = Vector2(-sin(_heading), -cos(_heading)) * _speed
+					_boost_cooldown = 1.0
+					_kick(10.0)
+					if not _is_bot:
+						_show_message("Boost!", 0.8)
+	# Strohballen-Inseln und Reifenstapel
+	for k in _track.hay_spots.size():
+		var spot := _track.hay_spots[k]
 		var off := pos2 - spot
 		var d := off.length()
-		var r := Track.HAY_RADIUS + BOX_RADIUS
+		var r := _track.hay_radius[k] + BOX_RADIUS
 		if d < r and d > 0.01 and not _airborne:
 			pos2 = spot + off / d * r
 			if _crash_cooldown <= 0.0:
@@ -237,7 +261,7 @@ func _drive(delta: float) -> void:
 				_crash_cooldown = 0.6
 				_kick(0.0, 0.6)
 				if not _is_bot:
-					_show_message("Rumms! Strohballen", 1.0)
+					_show_message("Rumms! Strohballen" if _track.hay_kind[k] == 0 else "Rumms! Reifen", 1.0)
 	# Andere Kisten wegschieben
 	for id: int in _boxes:
 		if id == local_id():
@@ -253,13 +277,19 @@ func _drive(delta: float) -> void:
 	lat = _track.lateral(pos2, _hint)
 	var limit := Track.LIMIT - BOX_RADIUS * 0.6
 	if absf(lat) > limit:
-		var n := _track.normal(_hint)
-		pos2 -= n * (lat - signf(lat) * limit)
-		var into := _vel.dot(n * signf(lat))
+		var n := _track.normal(_hint) * signf(lat)
+		pos2 -= n * (absf(lat) - limit)
+		var into := _vel.dot(n)
 		if into > 0.0:
-			_vel -= n * signf(lat) * into * 1.5
-			_speed *= 0.8
-			if into > 5.0:
+			# Seitliches Tempo weg und Kiste entlang der Bande drehen: so schleift man,
+			# statt jedes Bild Tempo zu verlieren. Nur ein harter Einschlag kostet mehr.
+			_vel -= n * into
+			var t := _track.tangents[_hint]
+			_heading = lerp_angle(_heading, atan2(-t.x, -t.y), 1.0 - exp(-6.0 * delta))
+			_speed = maxf(_speed - WALL_RUB * delta, MIN_SPEED)
+			if into > 4.0 and _wall_cooldown <= 0.0:
+				_speed = maxf(_speed - into * 0.35, MIN_SPEED)
+				_wall_cooldown = 0.5
 				_kick(0.0, 0.4)
 	# Höhe: am Boden der Fahrbahn folgen, nach einer Schanze fliegen
 	s = _track.s_at(pos2, _hint)
@@ -274,18 +304,22 @@ func _drive(delta: float) -> void:
 			_kick(2.0, clampf(-_vy / 12.0, 0.0, 0.8))
 	else:
 		var vy_ground := (ground - _pos.y) / maxf(delta, 0.001)
-		if _rolling and _vy > 1.0 and vy_ground < _vy - LAUNCH_DROP:
-			_airborne = true # Schanzenkante: weiterfliegen
-			_pos.y += _vy * delta
+		# Schanzenkante überfahren: abheben (fest über die Streckenposition statt über
+		# Höhensprünge, damit man nie durch die Rampe fällt)
+		if _rolling and s > _last_s and _track.kicker(_last_s) > Track.KICK_HEIGHT * 0.5 and _track.kicker(s) == 0.0:
+			_airborne = true
+			_vy = maxf(_vy, 0.0) + _speed * LAUNCH_FACTOR
+			_pos.y = maxf(_pos.y, ground) + _vy * delta
 		else:
 			_vy = vy_ground
 			_pos.y = ground
+	_last_s = s
 	_pos.x = pos2.x
 	_pos.z = pos2.y
 	box.position = _pos
 	box.rotation.y = _heading
 	var pitch := _pitch_for(s, _heading) if not _airborne else atan2(_vy, maxf(_speed, 1.0)) * 0.6
-	box.rotation.x = lerpf(box.rotation.x, pitch, 1.0 - exp(-10.0 * delta))
+	box.rotation.x = lerpf(box.rotation.x, pitch, 1.0 - exp(-16.0 * delta))
 	box.animate(delta, _speed, _steer)
 	box.character.anim = "sit"
 	_send_timer -= delta
@@ -305,21 +339,38 @@ func _pitch_for(s: float, heading: float) -> float:
 	return atan2(_track.height(s + along) - _track.height(s - along), 2.0)
 
 
-## Bot: zielt auf einen Punkt voraus, weicht Strohballen aus. Rückgabe: (Lenkung, Ducken).
+## Bot: wählt die freie Spur (seitlicher Versatz), die am wenigsten Lenken kostet, und
+## zielt auf einen Punkt voraus. Rückgabe: (Lenkung, Ducken).
 func _bot_input() -> Vector2:
 	var look := _hint + 7
-	var offset := _bot_offset
-	for spot in _track.hay_spots:
-		var i := _track.nearest(spot, _hint + 12, 14)
-		if i > _hint and i < _hint + 20:
-			var spot_lat := _track.lateral(spot, i)
-			if absf(spot_lat - offset) < 2.4:
-				offset = spot_lat + (2.8 if spot_lat < 0.0 else -2.8)
-	var ahead := _track.world(look, clampf(offset, -3.5, 3.5))
+	var here := _track.lateral(Vector2(_pos.x, _pos.z), _hint)
+	# Hindernisse in den nächsten ~40 m: [seitlicher Versatz, Sperrbreite]
+	var blocks: Array[Vector2] = []
+	for k in _track.hay_spots.size():
+		var spot := _track.hay_spots[k]
+		var i := _track.nearest(spot, _hint + 10, 12)
+		if i >= _hint and i <= _hint + 20:
+			blocks.append(Vector2(_track.lateral(spot, i), _track.hay_radius[k] + BOX_RADIUS + 0.45))
+	for mud in _track.mud_spots:
+		var i := _track.nearest(mud, _hint + 10, 12)
+		if i >= _hint and i <= _hint + 20:
+			blocks.append(Vector2(_track.lateral(mud, i), Track.MUD_RADIUS + 0.3))
+	var best := _bot_offset
+	var best_cost := INF
+	for k in 19:
+		var off := -4.5 + k * 0.5
+		var cost := absf(off - here) * 0.5 + absf(off - _bot_offset) * 0.2
+		for b in blocks:
+			if absf(off - b.x) < b.y:
+				cost += 100.0
+		if cost < best_cost:
+			best_cost = cost
+			best = off
+	var ahead := _track.world(look, best)
 	var to := Vector2(ahead.x - _pos.x, ahead.z - _pos.z)
 	var want := atan2(-to.x, -to.y)
 	var diff := wrapf(want - _heading, -PI, PI)
-	return Vector2(clampf(diff * 3.0, -1.0, 1.0), 1.0 if absf(diff) < 0.12 else 0.0)
+	return Vector2(clampf(diff * 3.0, -1.0, 1.0), 1.0 if absf(diff) < 0.12 and blocks.is_empty() else 0.0)
 
 
 func _kick(fov: float, shake := 0.0) -> void:
@@ -450,6 +501,11 @@ func _update_remote(delta: float) -> void:
 		var s: Array = _net[id]
 		var target: Vector3 = s[0]
 		box.position = target if box.position.distance_to(target) > 8.0 else box.position.lerp(target, k)
+		# Beim Interpolieren nie in eine Schanze tauchen
+		var p2 := Vector2(box.position.x, box.position.z)
+		var hint: int = _track.nearest(p2, _remote_hint.get(id, -1))
+		_remote_hint[id] = hint
+		box.position.y = maxf(box.position.y, _track.height(_track.s_at(p2, hint)))
 		box.rotation.y = lerp_angle(box.rotation.y, s[1], k)
 		box.rotation.x = lerpf(box.rotation.x, s[4], k)
 		box.animate(delta, s[2], s[3])

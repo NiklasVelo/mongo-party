@@ -544,19 +544,24 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 ## Seifenkistenrennen
 
 - Bergab-Rennen ohne Motor (`minigames/seifenkiste/`), solo oder Team, 1–8 Spieler.
-  Strecke (`track.gd`): offene Catmull-Rom-Kurve, ca. 750 m, Gefälle um 12 % (Start steil,
+  Strecke (`track.gd`): offene Catmull-Rom-Kurve, ca. 1,1 km, Gefälle um 12 % (Start steil,
   am Ende Auslauf bergauf), liegt in einem Tal (Gelände-Höhenfeld aus Code), Strohballen
-  als Begrenzung, 4 Sprungschanzen, 6 Strohballen-Inseln auf der Fahrbahn. Feste Daten,
-  also überall gleich.
+  als Begrenzung, 6 Sprungschanzen über die volle Breite. Feste Daten, also überall gleich.
+- Hindernisse (`_place_obstacles`, feste Saat, alle 26–40 m, nicht nahe Start, Ziel und
+  Schanzen): einzelne Strohballen, Zweiergruppen mit Lücke in der Mitte, Strohballen-Wand
+  mit einer Lücke, Reifen-Schikanen, Schlammpfützen (bremsen stark, rutschig) und
+  Boost-Pfeile (+7 m/s).
 - Start: 3 s anschieben – jeder Druck auf die Leertaste gibt mehr Starttempo.
 - Fahren (client-autoritativ wie im Kartrennen): Tempo aus Hangabtrieb minus Luft- und
   Rollwiderstand. W duckt (35 % weniger Luftwiderstand, Lenkung träger), S bremst, neben der
-  Fahrspur (weiße Linie) bremst der Randstreifen. Schanzen: springt die Bodenhöhe nach unten,
-  fliegt die Kiste ballistisch weiter. Strohballen-Inseln bremsen stark.
+  Fahrspur (weiße Linie) bremst der Randstreifen. An der Bande schleift man entlang (wenig
+  Tempoverlust); nur harte Einschläge kosten mehr. Schanzen: Abheben fest an der Kante
+  (Streckenposition, nicht Höhensprung), Aufwärtstempo = 20 % des Tempos.
 - Kiste (`soapbox.gd`): Holzkiste mit Speichenrädern, bemalter Nase in Spielerfarbe und
   Fähnchen; Figur sitzt drin. HUD: Platz, Tempo, Rangliste und Höhenprofil mit allen Kisten.
 - Wertung: Zieleinlauf, danach Fortschritt; nach dem ersten Zieleinlauf noch 20 s,
-  höchstens 150 s. Bots fahren voraus auf einen Punkt, weichen Strohballen aus und ducken.
+  höchstens 180 s. Bots wählen die freie Spur mit dem geringsten Lenkaufwand und ducken
+  auf freier Strecke (Bot-Zeit ca. 1:20).
 
 ## Kritzel-Raten
 
