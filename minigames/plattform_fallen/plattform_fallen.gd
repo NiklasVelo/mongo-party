@@ -572,6 +572,7 @@ func _update_camera() -> void:
 	if Input.is_action_just_pressed("spectate_prev"):
 		_spectate_index -= 1
 	var target := _avatars.get_avatar(_alive[posmod(_spectate_index, _alive.size())])
+	show_spectating(_alive[posmod(_spectate_index, _alive.size())])
 	if target and _camera.target != target:
 		_camera.target = target
 		# Wenn man selbst gerade gefallen ist, nicht sofort umspringen.

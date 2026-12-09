@@ -6,7 +6,7 @@ extends Node3D
 ## Nur Optik: Bewegung und Physik macht z. B. PlayerAvatar.
 ## Animationen sind prozedural (Gliedmaßen werden per Code gedreht). Über
 ## `anim` wählt man die Animation:
-##   "idle", "run", "jump", "fall", "sit", "cheer", "crouch", "crouch_walk"
+##   "idle", "run", "jump", "fall", "sit", "cheer", "crouch", "crouch_walk", "aim", "draw_ready"
 ## Blickrichtung ist -Z (wie bei Godot-Kameras).
 ##
 ## Benutzung:
@@ -203,6 +203,15 @@ func _process(delta: float) -> void:
 			leg_r = -1.14 + c * 0.2
 			model_y = -0.38 + absf(c) * 0.03
 			lean = -0.25
+		"aim":
+			# Rechter Arm gerade nach vorn (Revolver), linker locker
+			arm_r = Vector2(1.57, 0.0)
+			arm_l = Vector2(sin(t * 2.0) * 0.05, -0.15)
+		"draw_ready":
+			# Hand über dem Holster, angespannt
+			arm_r = Vector2(0.15, 0.35)
+			arm_l = Vector2(0.05, -0.25)
+			model_y = sin(t * 1.5) * 0.01
 		"cheer":
 			var w := sin(t * 10.0) * 0.35
 			arm_l = Vector2(2.9, -0.4 + w)

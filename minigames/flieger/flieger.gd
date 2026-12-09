@@ -960,6 +960,7 @@ func _update_camera() -> void:
 			_camera.global_transform = Transform3D(Basis(), Vector3(0, 260, 560)).looking_at(Vector3.ZERO)
 		return
 	var target: Biplane = _planes.get(candidates[posmod(_spectate_index, candidates.size())])
+	show_spectating(candidates[posmod(_spectate_index, candidates.size())])
 	if target:
 		var behind := target.global_transform * Vector3(0, 3.5, 14.0)
 		_camera.global_position = _camera.global_position.lerp(behind, 0.2) \

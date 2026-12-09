@@ -77,6 +77,20 @@ func is_server() -> bool:
 
 
 ## Name eines Spielers – funktioniert auch, wenn er die Verbindung schon verloren hat.
+var _spectate_banner: CanvasLayer
+
+
+## Zeigt oben „Du schaust zu: <Name>“. In jedem Frame aufrufen, in dem man jemandem folgt;
+## sonst verschwindet die Anzeige von selbst.
+func show_spectating(id: int) -> void:
+	if NetworkManager.is_dedicated_server() or id < 0:
+		return
+	if _spectate_banner == null:
+		_spectate_banner = preload("res://core/spectate_banner.gd").new()
+		add_child(_spectate_banner)
+	_spectate_banner.show_name(get_player_name(id), NetworkManager.get_player_color(id).lightened(0.3))
+
+
 func get_player_name(id: int) -> String:
 	if NetworkManager.players.has(id):
 		return NetworkManager.get_player_name(id)

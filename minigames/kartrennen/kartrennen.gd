@@ -500,12 +500,15 @@ func _update_camera(delta: float) -> void:
 	if target == null:
 		# Zuschauer: dem Führenden folgen
 		var best := -INF
+		var leader := -1
 		for id: int in _karts:
 			if _progress.get(id, 0.0) > best:
 				best = _progress.get(id, 0.0)
 				target = _karts[id]
+				leader = id
 		if target == null:
 			return
+		show_spectating(leader)
 	var yaw := (_heading if target == _karts.get(local_id()) else target.rotation.y) + _look_yaw
 	var back := Vector3(sin(yaw), 0, cos(yaw))
 	var want := target.position + back * 6.5 + Vector3.UP * 2.7

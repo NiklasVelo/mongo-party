@@ -6,8 +6,8 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
-> „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“
-> und „Kritzel-Raten“.
+> „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“
+> und „Showdown“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -522,6 +522,24 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   es eine neue Kartoffel, bis nur noch einer übrig ist. Wertung nach Ausscheide-Reihenfolge.
 - Bots: mit Kartoffel zum Nächsten rennen, sonst vom Träger weg (und nicht in den Zaun).
 
+## Showdown
+
+- Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), nur solo, 2–8 Spieler. Die
+  Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos. Der Turnierbaum steht
+  rechts oben.
+- Zwei stehen sich auf der Hauptstraße einer Westernstadt gegenüber (14 m), alle anderen
+  sitzen auf der Holztribüne; ihre Kamera schaut von hinter der Tribüne auf das Duell.
+- Ablauf: Ansage (3 s), „Bereit …“ für zufällig 3–10 s, dann „ZIEH!“. Erst ziehen
+  (Leertaste oder Rechtsklick, 0,25 s), dann zielen und schießen (Linksklick). Wer vor
+  dem Signal zieht, verliert (Fehlstart). Vor dem Ziehen ist der Blick leicht verdreht
+  (für beide gleich), man muss also erst auf den Gegner zielen. Trifft 7 s lang niemand,
+  wird das Duell wiederholt.
+- Der Server prüft Schüsse als Strahl gegen die Körperbox des Gegners. Duellanten sehen
+  in Ego-Sicht ihren Revolver; die anderen sehen Figuren mit Hut, Holster und Revolver.
+- Wertung: wer weiter kommt, ist besser; Verlierer derselben Turnierrunde teilen sich den
+  Platz. Bots reagieren nach 0,3–0,7 s und zielen mit kleinem Fehler.
+- Neue Figuren-Animationen dafür: `"aim"` (Arm nach vorn) und `"draw_ready"`.
+
 ## Kritzel-Raten
 
 - Einer zeichnet, alle anderen raten im Chat (`minigames/kritzel_raten/`). Ab 4 Spielern, höchstens 5
@@ -550,6 +568,14 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (Umschauen), je Faktor 0,2–3,0. Gespeichert in `user://settings.cfg`, Abschnitt `mouse`.
 - Code: `core/settings.gd` (`Settings.mouse("flight")` usw.), Fenster `ui/settings_panel.gd`.
   Neue Minispiele mit Maussteuerung multiplizieren ihre Empfindlichkeit mit dem passenden Faktor.
+
+## Zuschauen
+
+- Wer ausgeschieden ist und jemandem folgt, sieht oben „Du schaust zu: <Name>“ in dessen
+  Farbe. Minispiele rufen dazu in jedem Frame `Minigame.show_spectating(id)` auf
+  (`core/spectate_banner.gd`, blendet sich ohne Auffrischung selbst aus). Eingebaut in
+  Bodenlava, Flieger, Heiße Kartoffel, Plattform-Fallen, Scharfschützen, Sumo-Ring und
+  Kartrennen (dort folgt man dem Führenden).
 
 ## Figuren-Synchronisation (AvatarSync)
 

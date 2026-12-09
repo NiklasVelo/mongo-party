@@ -796,6 +796,7 @@ func _update_camera(delta: float) -> void:
 				_camera.rotation = Vector3(-0.8, 0, 0)
 			return
 		var target := _avatars.get_avatar(candidates[posmod(_spectate_index, candidates.size())])
+		show_spectating(candidates[posmod(_spectate_index, candidates.size())])
 		if target:
 			var back := Vector3(sin(target.facing), 0, cos(target.facing))
 			_camera.global_position = target.global_position + Vector3.UP * 2.6 + back * 3.0
