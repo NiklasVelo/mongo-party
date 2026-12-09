@@ -249,6 +249,18 @@ unter `Main/World/Minigame`, also unter demselben Pfad auf allen Rechnern. Dadur
 funktionieren RPCs innerhalb der Minispiel-Szene. Auch der dedizierte Server lädt das
 Minispiel, ohne Bild, und simuliert es.
 
+## Grafik
+
+- Renderer: **Forward+** (Vulkan/D3D12). Ohne passende Grafikkarte fällt Godot automatisch
+  auf OpenGL (Compatibility) zurück, dann fehlen nur einige Effekte. Der dedizierte Server
+  läuft headless und braucht keine Grafik.
+- `core/visual_style.gd` gibt jedem WorldEnvironment automatisch dieselbe Bildstimmung:
+  Filmic-Tonemapping, mehr Sättigung und Kontrast, Umgebungsverdeckung (SSAO), Leuchten
+  für sehr helle Flächen und halb so dichten Nebel. Abschalten pro Szene mit der Meta
+  `keep_style` am WorldEnvironment.
+- Die Figuren haben ein Randlicht und eine dünne dunkle Umrisslinie
+  (`core/character/outline.gdshader`), außer im Geister-Modus.
+
 ## Die Spielfigur
 
 Jeder Spieler hat eine Figur aus Quadern mit Kugelaugen, in seiner Farbe und mit seinem

@@ -40,11 +40,21 @@ var _time := 0.0
 var _body_mat := StandardMaterial3D.new()
 var _head_mat := StandardMaterial3D.new()
 var _leg_mat := StandardMaterial3D.new()
+## Umrisslinie (als next_pass der Figurmaterialien, bei Geistern aus)
+static var _outline: ShaderMaterial
 
 
 func _ready() -> void:
+	if _outline == null:
+		_outline = ShaderMaterial.new()
+		_outline.shader = preload("res://core/character/outline.gdshader")
 	for mat in [_body_mat, _head_mat, _leg_mat]:
 		mat.roughness = 0.8
+		# Randlicht: Kanten zur Lichtseite leuchten leicht auf, die Figur hebt sich ab
+		mat.rim_enabled = true
+		mat.rim = 0.35
+		mat.rim_tint = 0.6
+		mat.next_pass = _outline
 	$Model/Torso.material_override = _body_mat
 	$Model/ArmL/Mesh.material_override = _body_mat
 	$Model/ArmR/Mesh.material_override = _body_mat
@@ -99,6 +109,8 @@ func set_ghost(alpha: float) -> void:
 			mesh.material_override = mat
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if ghost else BaseMaterial3D.TRANSPARENCY_DISABLED
 		mat.albedo_color.a = alpha
+	for mat in [_body_mat, _head_mat, _leg_mat]:
+		mat.next_pass = null if ghost else _outline
 	$Model/NameTag.modulate.a = 0.4 + 0.6 * alpha
 	if is_node_ready():
 		_apply_color()
