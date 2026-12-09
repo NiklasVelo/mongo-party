@@ -5,7 +5,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
-> „Scharfschützen“, „Jump and Run“ und „Flieger“.
+> „Scharfschützen“, „Jump and Run“, „Flieger“ und „Sumo-Ring“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -354,6 +354,22 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Für Tests: `--chase-cam` zeigt das eigene Flugzeug von außen.
 - Neu im Framework: `MinigameInfo.max_teams`, `team_names`, `team_colors`
   (z. B. „Team Rot“/„Team Blau“ nur für dieses Minispiel).
+
+## Sumo-Ring
+
+- Alle stehen auf einer runden, rutschigen Eisscholle im Polarmeer und rempeln sich ins
+  Wasser. Wer reinfällt, ist für den Durchgang raus. Solo und Team.
+- Rempeln: Linksklick oder Shift = kurzer Sprint (Abklingzeit 1,5 s). Wer dabei berührt
+  wird, fliegt weg. Ohne Sprint schiebt man sich nur leicht.
+- Die Scholle besteht aus einem festen Kern und Ringen aus Randstücken (mehr Ringe bei
+  mehr Spielern). Ab 8 s brechen Stücke ab, immer vom äußersten Ring; vorher blinken sie
+  1,5 s rot. Spätestens 12 s vor Schluss ist nur noch der Kern übrig.
+- 3 Durchgänge à max. 75 s, Punkte nach Platz wie bei den Scharfschützen.
+- Netzwerk: Der Rempelnde erkennt den Treffer und meldet ihn; der Server prüft (Sprint
+  gerade gestartet, Abstand plausibel) und schickt den Stoß an alle. Die getroffene Figur
+  stößt sich selbst weg, weil Bewegung client-autoritativ ist.
+- Neu in `PlayerAvatar`: `accel_factor` (< 1 = rutschig). Der Wasser-Shader des Fliegers
+  hat jetzt `wave_scale` für kleinere Szenen.
 
 ## Einleitung und Siegerehrung
 

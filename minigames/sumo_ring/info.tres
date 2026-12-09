@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "sumo_ring"
+title = "Sumo-Ring"
+description = "Alle stehen auf einer rutschigen Eisscholle im Polarmeer. Rempel die anderen ins Wasser! Nach und nach brechen Randstücke ab – sie blinken vorher rot. Wer ins Wasser fällt, ist raus. 3 Durchgänge, Punkte nach Platz."
+controls = "WASD rutschen · Linksklick oder Shift rempeln · Leertaste springen · Maus: Kamera"
+scene_path = "res://minigames/sumo_ring/sumo_ring.tscn"
+supports_solo = true
+supports_teams = true
+min_players = 2
+max_players = 8
+max_duration = 290.0

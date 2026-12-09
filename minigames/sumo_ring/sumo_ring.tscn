@@ -1,0 +1,54 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://minigames/sumo_ring/sumo_ring.gd" id="1_sumo"]
+[ext_resource type="Script" path="res://core/character/avatar_sync.gd" id="2_sync"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
+sky_top_color = Color(0.42, 0.6, 0.85, 1)
+sky_horizon_color = Color(0.82, 0.88, 0.95, 1)
+ground_bottom_color = Color(0.1, 0.25, 0.4, 1)
+ground_horizon_color = Color(0.82, 0.88, 0.95, 1)
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMat")
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 2
+sky = SubResource("Sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.68, 0.78, 1)
+fog_enabled = true
+fog_light_color = Color(0.82, 0.88, 0.95, 1)
+fog_density = 0.008
+fog_sky_affect = 0.0
+
+[node name="SumoRing" type="Node3D"]
+script = ExtResource("1_sumo")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 20, 0)
+light_energy = 0.9
+shadow_enabled = true
+directional_shadow_max_distance = 60.0
+
+[node name="Ice" type="Node3D" parent="."]
+
+[node name="Avatars" type="Node3D" parent="."]
+script = ExtResource("2_sync")
+
+[node name="Effects" type="Node3D" parent="."]
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+
+[node name="Hud" type="Control" parent="HudLayer"]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

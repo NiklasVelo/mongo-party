@@ -37,6 +37,8 @@ var face_camera := false
 var hide_model := false
 ## Tempo-Faktor (z. B. langsamer mit Zielfernrohr).
 var speed_factor := 1.0
+## Faktor für die Beschleunigung am Boden (< 1 = rutschig, z. B. auf Eis).
+var accel_factor := 1.0
 ## Faktor für die Absprunggeschwindigkeit (1.2 -> ca. 1,44-fache Sprunghöhe).
 var jump_factor := 1.0
 ## Überschreibt die automatische Animation, z. B. "cheer" für Gewinner.
@@ -110,7 +112,7 @@ func _local_physics(delta: float) -> void:
 			wants_jump = Input.is_action_just_pressed("jump")
 
 	var dir := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, camera_yaw)
-	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
+	var accel := GROUND_ACCEL * accel_factor if is_on_floor() else AIR_ACCEL
 	if _knock_time > 0.0:
 		_knock_time -= delta
 		accel = AIR_ACCEL * 0.25

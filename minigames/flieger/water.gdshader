@@ -8,6 +8,8 @@ uniform vec4 crest_color : source_color = vec4(0.85, 0.94, 1.0, 1.0);
 uniform vec4 sky_color : source_color = vec4(0.62, 0.78, 0.95, 1.0);
 uniform float wave_height = 1.6;
 uniform float wave_speed = 0.7;
+// > 1 = kürzere Wellen (für kleine Szenen)
+uniform float wave_scale = 1.0;
 
 varying float wave_value;
 
@@ -20,7 +22,7 @@ float waves(vec2 p, float t) {
 
 void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float h = waves(world.xz, TIME * wave_speed);
+	float h = waves(world.xz * wave_scale, TIME * wave_speed);
 	VERTEX.y += h * wave_height;
 	wave_value = h;
 }
