@@ -1,0 +1,78 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://minigames/lampenfieber/lampenfieber.gd" id="1_lamp"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.06, 0.06, 0.1, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.55, 0.65, 1)
+glow_enabled = true
+glow_intensity = 0.6
+
+[sub_resource type="PlaneMesh" id="Mesh_floor"]
+size = Vector2(30, 30)
+
+[sub_resource type="StandardMaterial3D" id="Mat_floor"]
+albedo_color = Color(0.18, 0.16, 0.22, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_board"]
+size = Vector3(5.2, 5.2, 0.4)
+
+[sub_resource type="StandardMaterial3D" id="Mat_board"]
+albedo_color = Color(0.1, 0.1, 0.13, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_post"]
+size = Vector3(0.3, 0.4, 0.3)
+
+[node name="Lampenfieber" type="Node3D"]
+script = ExtResource("1_lamp")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 8, 6)
+light_energy = 0.6
+shadow_enabled = true
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh_floor")
+surface_material_override/0 = SubResource("Mat_floor")
+
+[node name="Wall" type="Node3D" parent="."]
+
+[node name="Board" type="MeshInstance3D" parent="Wall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.0, 0)
+mesh = SubResource("Mesh_board")
+surface_material_override/0 = SubResource("Mat_board")
+
+[node name="PostL" type="MeshInstance3D" parent="Wall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 0.2, 0)
+mesh = SubResource("Mesh_post")
+surface_material_override/0 = SubResource("Mat_board")
+
+[node name="PostR" type="MeshInstance3D" parent="Wall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0.2, 0)
+mesh = SubResource("Mesh_post")
+surface_material_override/0 = SubResource("Mat_board")
+
+[node name="Lamps" type="Node3D" parent="Wall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.0, 0.2)
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.995, 0.1, 0, -0.1, 0.995, 0.8, 3.9, 10.5)
+current = true
+fov = 50.0
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+
+[node name="Hud" type="Control" parent="HudLayer"]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

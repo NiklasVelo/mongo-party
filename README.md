@@ -4,7 +4,7 @@
 Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbinden.
 
 > Stand: **Schritt 4 – Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung,
-> Spielfigur und die Minispiele „Plattform-Fallen“ und „Wissensabfrage“.**
+> Spielfigur und die Minispiele „Plattform-Fallen“, „Wissensabfrage“ und „Lampenfieber“.**
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -217,6 +217,21 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Fragen: `assets/fragen/wissensabfrage.json`. Format und eine Vorlage zum Erzeugen mit
   einer KI stehen in `assets/fragen/README.md`. Prüfen: `python3 tools/fragen_pruefen.py`.
   Gestellte Fragen wiederholen sich erst, wenn alle einmal dran waren (solange der Server läuft).
+
+## Lampenfieber
+
+- Jeder sieht nur seine eigene Wand mit 4×4 Lampen, die eigene Figur steht daneben.
+- Eine Reihenfolge blinkt auf (für alle dieselbe), danach klickt man sie nach.
+  Stufe 1: 2 Lampen, Stufe 2: 3 Lampen usw. Mit jeder Stufe blinkt es etwas schneller.
+- Feedback: Lampen unter der Maus werden heller und größer (Hand-Cursor), ein Klick drückt
+  die Lampe ein. Richtig = grün. Falsch = rot, die richtige Lampe leuchtet grün auf und
+  die Wand wackelt. Nicht klickbare Lampen reagieren nicht auf die Maus.
+- Wer sich vertut oder zu langsam ist (4 s + 1 s pro Lampe), fliegt raus. Vertun sich
+  alle Übrigen in derselben Stufe, fliegt niemand und die Stufe wird wiederholt.
+- Rechts steht eine Spielerliste: wer noch drin ist, wie weit jeder in der aktuellen Stufe
+  ist und wer in welcher Stufe rausgeflogen ist.
+- Platzierung: Wer später rausfliegt, ist besser. In derselben Stufe zählt, wie viele
+  Lampen man noch richtig hatte. Der Letzte gewinnt. Nur solo.
 
 ## Ein neues Minispiel hinzufügen
 

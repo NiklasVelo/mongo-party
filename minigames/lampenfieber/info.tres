@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "lampenfieber"
+title = "Lampenfieber"
+description = "Auf deiner Wand blinken Lampen in einer bestimmten Reihenfolge. Merk sie dir und klick sie danach genauso nach! Jede Stufe kommt eine Lampe dazu. Wer sich vertut oder zu langsam ist, fliegt raus – der Letzte gewinnt."
+controls = "Maus: Lampen anklicken"
+scene_path = "res://minigames/lampenfieber/lampenfieber.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 1
+max_players = 8
+max_duration = 600.0
