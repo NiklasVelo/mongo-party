@@ -401,7 +401,7 @@ func _build_crater() -> void:
 		var top_level := 0
 		for b in _blocks:
 			top_level = maxi(top_level, b["level"])
-		NetworkManager.log_info("Bodenlava: %d Blöcke, oberste Ebene %d" % [_blocks.size(), top_level])
+		NetworkManager.log_info("Bodenlava: %d Blöcke, oberste Ebene %d, Wege je Ebene %s, entfernte Sackgassen %d" % [_blocks.size(), top_level, str(_paths_per_level), _dead_ends])
 	for i in _blocks.size():
 		_build_block(i)
 	# Gipfel-Fahne auf dem höchsten Block
@@ -451,6 +451,12 @@ func _build_crater() -> void:
 ## Blöcke erzeugen (feste Saat). Regel: Jeder Block hat auf der nächsten Ebene mindestens
 ## einen Block in Sprungweite. So führt (fast) jeder Weg nach oben und niemand läuft
 ## unverdient in eine Sackgasse. Ebene 1 ist vom Kraterboden aus überall erreichbar.
+const MIN_PATHS := 4
+var _dead_ends := 0
+## Getrennte Wege je Ebene (für das Log)
+var _paths_per_level: Array[int] = []
+
+
 func _generate_blocks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9172
@@ -468,34 +474,79 @@ func _generate_blocks() -> void:
 		var parents := previous.duplicate()
 		_shuffle(parents, rng)
 		for parent_index: int in parents:
-			var parent: Dictionary = _blocks[parent_index]
-			# Schon ein erreichbarer Block auf dieser Ebene? Dann teilen sich die Wege.
-			var covered := false
-			for other: int in here:
-				if _reachable(parent, _blocks[other]):
-					covered = true
-					break
-			if covered:
+			# Jeder Weg bekommt einen eigenen Block, damit es mehrere getrennte Wege nach oben
+			# gibt. Nur wenn kein Platz ist, schließt er an einen erreichbaren Block an.
+			if _place_child(rng, parent_index, level, here, 60, false):
 				continue
-			for attempt in 60:
-				var a := rng.randf() * TAU
-				# Nach außen begrenzt: Richtung leicht zur Mitte ziehen
-				var pp: Vector3 = parent["pos"]
-				if Vector2(pp.x, pp.z).length() > CRATER_RADIUS - 6.0:
-					a = lerp_angle(a, atan2(-pp.z, -pp.x), 0.5)
-				var b := _random_block(rng, Vector3.ZERO, level, level > 2)
-				var reach: float = _half_extent(parent, a) + _half_extent(b, a + PI) + rng.randf_range(0.6, 1.6)
-				b["pos"] = Vector3(pp.x + cos(a) * reach, _level_y(rng, level), pp.z + sin(a) * reach)
-				if Vector2(b["pos"].x, b["pos"].z).length() > CRATER_RADIUS - 2.0:
-					continue
-				if not _reachable(parent, b) or not _free(b):
-					continue
-				_blocks.append(b)
-				here.append(_blocks.size() - 1)
-				break
+			var merged := false
+			for other: int in here:
+				if _reachable(_blocks[parent_index], _blocks[other]):
+					merged = true
+					break
+			# Zweiter, gründlicher Versuch: kleiner fester Block, jede Richtung
+			if not merged and not _place_child(rng, parent_index, level, here, 300, true):
+				_dead_ends += 1
+		# Abzweigungen, damit immer mindestens MIN_PATHS Wege nebeneinander bestehen
+		var tries := 0
+		while here.size() < MIN_PATHS and tries < 40 and not previous.is_empty():
+			tries += 1
+			_place_child(rng, previous[rng.randi() % previous.size()], level, here, 40, false)
 		if here.is_empty():
 			break
+		_paths_per_level.append(here.size())
 		previous = here
+	_prune_dead_ends()
+
+
+## Entfernt Blöcke, von denen kein Block der nächsten Ebene erreichbar ist (außer ganz
+## oben), so lange, bis es keine Sackgasse mehr gibt. Niemand landet in einer Falle.
+func _prune_dead_ends() -> void:
+	var top := 0
+	for b: Dictionary in _blocks:
+		top = maxi(top, b["level"])
+	var changed := true
+	while changed:
+		changed = false
+		for i in range(_blocks.size() - 1, -1, -1):
+			var b: Dictionary = _blocks[i]
+			if b["level"] >= top:
+				continue
+			var ok := false
+			for other: Dictionary in _blocks:
+				if other["level"] == b["level"] + 1 and _reachable(b, other):
+					ok = true
+					break
+			if not ok:
+				_blocks.remove_at(i)
+				_dead_ends += 1
+				changed = true
+
+
+## Setzt über dem Block parent_index einen erreichbaren Block auf die Ebene level.
+func _place_child(rng: RandomNumberGenerator, parent_index: int, level: int, here: Array[int],
+		attempts: int, small: bool) -> bool:
+	var parent: Dictionary = _blocks[parent_index]
+	var pp: Vector3 = parent["pos"]
+	for attempt in attempts:
+		var a := rng.randf() * TAU
+		if not small:
+			# Grob im Kreis um die Mitte weiterklettern (Wege bleiben verteilt)
+			a = lerp_angle(a, atan2(pp.z, pp.x) + PI / 2.0, 0.35)
+		if Vector2(pp.x, pp.z).length() > CRATER_RADIUS - 6.0:
+			a = lerp_angle(a, atan2(-pp.z, -pp.x), 0.5)
+		var b := _random_block(rng, Vector3.ZERO, level, level > 2 and not small)
+		if small:
+			b["size"] = Vector2(rng.randf_range(1.4, 1.9), rng.randf_range(1.4, 1.9))
+		var reach: float = _half_extent(parent, a) + _half_extent(b, a + PI) + rng.randf_range(0.4, 1.6)
+		b["pos"] = Vector3(pp.x + cos(a) * reach, _level_y(rng, level), pp.z + sin(a) * reach)
+		if Vector2(b["pos"].x, b["pos"].z).length() > CRATER_RADIUS - 2.0:
+			continue
+		if not _reachable(parent, b) or not _free(b):
+			continue
+		_blocks.append(b)
+		here.append(_blocks.size() - 1)
+		return true
+	return false
 
 
 func _shuffle(arr: Array, rng: RandomNumberGenerator) -> void:

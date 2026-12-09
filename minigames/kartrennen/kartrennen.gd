@@ -22,12 +22,22 @@ const COAST := 5.0
 const TURN_RATE := 1.9
 const GRIP := 9.0
 const DRIFT_GRIP := 2.6
-const DRIFT_TURN := 1.35
+const DRIFT_TURN := 1.6
 const OFFROAD_FACTOR := 0.5
 const BOOST_FACTOR := 1.35
 const PAD_BOOST := 1.4
-const DRIFT_BOOST_TIME := 1.0
+## Drift-Boost: kurzer Drift (ab DRIFT_LEVEL_1) gibt einen kleinen, langer einen großen Boost
+const DRIFT_LEVEL_1 := 0.7
 const DRIFT_LEVEL_2 := 1.6
+const DRIFT_BOOST_SMALL := 0.8
+const DRIFT_BOOST_TIME := 1.9
+## Windschatten: dicht hinter einem anderen Kart -> höhere Endgeschwindigkeit, nach
+## voller Ladung ein kurzer Schub
+const DRAFT_RANGE := 14.0
+const DRAFT_CONE := 0.22 # Winkel in rad zur Fahrtrichtung
+const DRAFT_CHARGE := 1.2
+const DRAFT_TOP := 1.12
+const DRAFT_BOOST := 0.9
 const KART_RADIUS := 0.95
 
 var _look_yaw := 0.0
@@ -49,6 +59,7 @@ var _drifting := false
 var _drift_time := 0.0
 var _drift_dir := 0.0
 var _boost := 0.0
+var _draft := 0.0 # 0..1 Windschatten-Ladung
 var _hint := -1
 var _send_timer := 0.0
 var _finished_local := false
@@ -196,8 +207,22 @@ func _drive(delta: float) -> void:
 				_kick(4.0)
 			_boost = maxf(_boost, PAD_BOOST)
 	_boost = maxf(0.0, _boost - delta)
+	# Windschatten
+	var in_draft := _in_slipstream(pos2)
+	if in_draft and _speed > 14.0:
+		_draft = minf(1.0, _draft + delta / DRAFT_CHARGE)
+		if _draft >= 1.0:
+			_draft = 0.0
+			_boost = maxf(_boost, DRAFT_BOOST)
+			_kick(4.0)
+			if not _is_bot:
+				_show_message("Windschatten!", 0.8)
+	else:
+		_draft = maxf(0.0, _draft - delta * 0.8)
 	# Gas, Bremse, Rollen
 	var top := MAX_SPEED * (OFFROAD_FACTOR if offroad and _boost <= 0.0 else 1.0) * (BOOST_FACTOR if _boost > 0.0 else 1.0)
+	if in_draft:
+		top *= DRAFT_TOP
 	if _boost > 0.0:
 		_speed = move_toward(_speed, top, ACCEL * 2.5 * delta)
 	elif throttle > 0.0:
@@ -218,7 +243,10 @@ func _drive(delta: float) -> void:
 		if not drift_key or _speed < 8.0:
 			if _drift_time > DRIFT_LEVEL_2:
 				_boost = maxf(_boost, DRIFT_BOOST_TIME)
-				_kick(5.0)
+				_kick(6.0)
+			elif _drift_time > DRIFT_LEVEL_1:
+				_boost = maxf(_boost, DRIFT_BOOST_SMALL)
+				_kick(3.0)
 			_drifting = false
 	# Lenken (im Drift dauerhaft in Driftrichtung, Lenkung nur verstärkt/abgeschwächt)
 	var turn_input := _steer
@@ -277,6 +305,22 @@ func _bot_input() -> Vector2:
 	var steer := clampf(diff * 2.5, -1.0, 1.0)
 	var throttle := 1.0 if absf(diff) < 0.5 else 0.55
 	return Vector2(throttle, steer)
+
+
+## Fährt das eigene Kart im Windschatten (kurz hinter einem anderen, in Fahrtrichtung)?
+func _in_slipstream(pos2: Vector2) -> bool:
+	var forward := Vector2(-sin(_heading), -cos(_heading))
+	for id: int in _karts:
+		if id == local_id():
+			continue
+		var other: Vector3 = _karts[id].position
+		var to := Vector2(other.x, other.z) - pos2
+		var d := to.length()
+		if d < 2.5 or d > DRAFT_RANGE:
+			continue
+		if absf(forward.angle_to(to)) < DRAFT_CONE:
+			return true
+	return false
 
 
 func _kick(fov: float, shake := 0.0) -> void:

@@ -448,12 +448,12 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Teamfarbe. Wer in der Luft ist, malt nicht.
 - Linksklick: Farbbombe 2,8 m vor sich, färbt einen Kreis (Radius 2,6 m) und schubst
   Gegner weg. Abklingzeit 3 s.
-- 75 s, dann gewinnt die größte Fläche. Rechts oben steht die Live-Wertung in Prozent.
+- 38 s, dann gewinnt die größte Fläche. Rechts oben steht die Live-Wertung in Prozent.
 - Der Server bestimmt aus den synchronisierten Positionen, wer welches Feld färbt, und
   schickt Änderungen gebündelt alle 0,1 s. Der Boden ist eine 30x30-Pixel-Textur mit
   Shader (`floor.gdshader`).
 
-- Item: Alle 6–11 s erscheint ein schwebender Farbeimer mit Lichtsäule auf einem freien
+- Item: Alle 3–5,5 s erscheint ein schwebender Farbeimer mit Lichtsäule auf einem freien
   Feld (höchstens einer gleichzeitig). Wer ihn einsammelt, bekommt eine Extra-Farbbombe
   (Vorrat bis 3), die auch während der Abklingzeit geworfen werden kann.
 
@@ -468,8 +468,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Fahren ist client-autoritativ wie im Flieger: Jeder rechnet sein Kart selbst (Arcade-Physik
   ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 20-mal pro Sekunde seinen Zustand.
   Neben der Fahrbahn höchstens halbes Tempo; an der Begrenzung prallt man ab.
-- Driften: Leertaste beim Lenken ab ca. 45 km/h. Nach 1,6 s Driften werden die Funken
-  blau, beim Loslassen gibt es 1 s Boost. Boost-Felder geben 1,4 s Boost.
+- Driften: Leertaste beim Lenken ab ca. 45 km/h, engere Kurve als normal. Beim Loslassen
+  nach 0,7 s gibt es 0,8 s Boost, nach 1,6 s (blaue Funken) 1,9 s Boost. Boost-Felder 1,4 s.
+- Windschatten: bis 14 m hinter einem anderen Kart (schmaler Kegel in Fahrtrichtung) steigt
+  das Höchsttempo um 12 %; nach 1,2 s im Windschatten gibt es 0,9 s Boost.
 - Der Server bestimmt Fortschritt und Runden aus den gemeldeten Positionen (nächster
   Stützpunkt, nur in der Nähe des letzten gesucht). 3 Runden; nach dem ersten Zieleinlauf
   haben die anderen noch 25 s, insgesamt höchstens 170 s.
@@ -485,10 +487,13 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   fest (Basalt), bewegt (bläulich, pendelt 0,8–1,4 m hin und her, `AnimatableBody3D`) und
   bröckelnd (orange mit Glutrissen: betreten → 0,7 s wackeln → fällt weg → nach 5 s wieder da;
   der Server erkennt das Betreten).
-- Erzeugung (`_generate_blocks`): Ebene 1 ist ein Ring aus 8 Einstiegen. Für jeden Block wird
-  auf der nächsten Ebene ein Block in Sprungweite gesucht oder neu gesetzt (Kantenabstand
-  höchstens 2 m inklusive Bewegung). Dadurch führt jeder Weg nach oben; Wege dürfen sich
-  vereinen. Blöcke überlappen nur mit mehr als 4,2 m Höhenunterschied (Kopffreiheit).
+- Erzeugung (`_generate_blocks`): Ebene 1 ist ein Ring aus 8 Einstiegen, jeder ist der Anfang
+  eines eigenen Weges. Jeder Weg bekommt pro Ebene einen eigenen Block in Sprungweite
+  (Kantenabstand höchstens 2 m inklusive Bewegung) und klettert grob im Kreis um die Mitte.
+  Nur wenn kein Platz ist, schließt er an einen anderen Weg an. Fallen weniger als 4 Wege
+  übrig, zweigen neue ab. Zum Schluss werden Sackgassen entfernt (`_prune_dead_ends`), also
+  führt jeder Block nach oben. Das Server-Log nennt die Zahl der Wege je Ebene (meist 4–8).
+  Blöcke überlappen nur mit mehr als 4,2 m Höhenunterschied (Kopffreiheit).
 - Die Lava (gemeinsamer Lava-Shader) steigt nach 8 s Vorlauf immer schneller. Ihre Höhe ist
   eine feste Funktion der Spielzeit (`lava_height`), jeder Rechner berechnet sie selbst.
 - Der Server prüft, wer unter der Lavaoberfläche ist; wer sie berührt, ist raus und schaut

@@ -9,7 +9,7 @@ extends Minigame
 const Teams := preload("res://core/teams.gd")
 const FloorShader := preload("res://minigames/malerei/floor.gdshader")
 
-const GAME_TIME := 75.0
+const GAME_TIME := 38.0
 const TILES := 30
 const TILE_SIZE := 1.0
 const HALF := TILES * TILE_SIZE / 2.0
@@ -23,8 +23,8 @@ const KNOCK_UP := 4.0
 const SEND_INTERVAL := 0.1
 const PAINT_INTERVAL := 0.05
 ## Item „Extra-Farbbombe“: erscheint zufällig, höchstens eins gleichzeitig
-const ITEM_DELAY_MIN := 6.0
-const ITEM_DELAY_MAX := 11.0
+const ITEM_DELAY_MIN := 3.0
+const ITEM_DELAY_MAX := 5.5
 const ITEM_PICKUP := 1.1
 const ITEM_MAX_STOCK := 3
 ## Feld-Werte: -1 frei, -2 blockiert (Hindernis), sonst Gruppen-Index
