@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "verstecken"
+title = "Verstecken"
+description = "Versteckspiel auf dem Bauernhof! Wer sich versteckt, verwandelt sich in eine Kiste, ein Fass, einen Kürbis … und hofft, nicht aufzufallen. Wer sucht, tippt verdächtige Objekte an – aber Vorsicht, falsch getippt kostet Zeit. Wer gefunden wird, sucht mit. Alle 20 s piepst jedes Versteck (Wölkchen). 2–3 Durchgänge, jeder sucht mal."
+controls = "WASD laufen · Maus umsehen · E: in angeschautes Objekt verwandeln · Linksklick: antippen (Sucher)"
+scene_path = "res://minigames/verstecken/verstecken.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 2
+max_players = 8
+max_duration = 340.0

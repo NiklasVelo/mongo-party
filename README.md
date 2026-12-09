@@ -5,7 +5,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
-> „Scharfschützen“, „Jump and Run“, „Flieger“ und „Sumo-Ring“.
+> „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“ und „Verstecken“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -388,6 +388,22 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Glanz und heller Rand; `tint` färbt ein Stück (rotes Blinken vor dem Abbrechen).
 - Neu in `PlayerAvatar`: `accel_factor` (< 1 = rutschig). Der Wasser-Shader des Fliegers
   hat jetzt `wave_scale` für kleinere Szenen.
+
+## Verstecken
+
+- Prop Hunt auf einem eingezäunten Bauernhof (`minigames/verstecken/`): Scheune, Wohnhaus,
+  Schuppen, Stall, Bäume und rund 90 Objekte aus 8 Arten (Kiste, Fass, Heuballen, Kürbis,
+  Sack, Eimer, Busch, Milchkanne, siehe `props.gd`). Das Layout ist auf allen Rechnern gleich.
+- Pro Durchgang sucht 1 Spieler (ab 5 Spielern 2), die Sucher wechseln reihum. 2 Spieler
+  spielen 2 Durchgänge, ab 3 Spielern 3.
+- Ablauf: 3 s Vorbereitung, 25 s Verstecken (Sucher sehen nur Schwarz), 75 s Suchen.
+- Versteckte schauen ein Objekt an und drücken E: Sie verwandeln sich in diese Objektart
+  (beliebig oft). Verwandelt laufen sie etwas langsamer.
+- Sucher (rotes Stirnband) tippen mit Linksklick aus der Nähe (3,2 m) an. Treffer auf einen
+  Versteckten = gefunden, er sucht ab dann mit. Ein echtes Objekt antippen = 2 s Pause.
+- Alle 20 s steigt über jedem Versteckten ein Wölkchen auf.
+- Punkte: bis zum Ende versteckt +4, gefunden +1 je angefangene 30 s Suchzeit, jeder Fund +2.
+- Nur Solo. Testbots schummeln: Sucher-Bots wissen, wo die Versteckten sind.
 
 ## Einleitung und Siegerehrung
 
