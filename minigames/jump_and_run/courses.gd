@@ -7,8 +7,8 @@ const ALL: Array[Dictionary] = [
 	{
 		"name": "Wolkenpfad",
 		"sky_top": Color(0.35, 0.6, 0.95), "sky_horizon": Color(0.85, 0.9, 1.0),
-		"main": Color(0.95, 0.95, 1.0), "main2": Color(0.78, 0.86, 1.0),
-		"accent": Color(1.0, 0.75, 0.85), "crumble": Color(0.85, 0.75, 0.55),
+		"main": Color(0.74, 0.78, 0.9), "main2": Color(0.52, 0.66, 0.9),
+		"accent": Color(0.9, 0.55, 0.68), "crumble": Color(0.85, 0.75, 0.55),
 		"hazard": Color(0.95, 0.35, 0.4),
 		"floor": "clouds",
 		"sections": [

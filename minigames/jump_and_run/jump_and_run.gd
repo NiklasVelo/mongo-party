@@ -47,6 +47,8 @@ var _progress: Dictionary = {}
 # Eigene Figur
 var _checkpoint := 0
 var _knock_cooldown := 0.0
+## Dunkler Fleck senkrecht unter der eigenen Figur: zeigt, wo man landet.
+var _blob: MeshInstance3D
 ## Zustand der bröckelnden Platten: [{ "state": 0 heil / 1 wackelt / 2 weg, "timer": float }]
 var _crumble_state: Array = []
 
@@ -99,6 +101,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_camera.snap_to_target()
 		_build_hud()
 		_hud_layer.visible = false
+		if own:
+			_build_blob()
 
 
 func start() -> void:
@@ -132,6 +136,7 @@ func _physics_process(delta: float) -> void:
 		var own := _avatars.local_avatar
 		if own:
 			own.camera_yaw = _camera.yaw
+		_update_blob()
 		# Andere Figuren direkt vor der Kamera ausblenden, damit sie nicht die Sicht verdecken
 		var eye := _camera.camera.global_position
 		for avatar: PlayerAvatar in _avatars.avatars.values():
@@ -359,13 +364,19 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.65, 0.66, 0.72)
+	env.ambient_light_color = Color(0.42, 0.44, 0.52)
+	# Leichter Dunst: entfernte Teile wirken blasser, das hilft beim Einschätzen der Tiefe
+	env.fog_enabled = true
+	env.fog_light_color = _course["sky_horizon"]
+	env.fog_density = 0.006
+	env.fog_sky_affect = 0.0
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
 	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(-0.9, 0.5, 0)
+	sun.rotation = Vector3(-0.6, 0.5, 0) # eher flach: Oberseiten nicht zu grell, Seiten mit Kontrast
 	sun.shadow_enabled = true
+	sun.light_energy = 0.75
 	sun.directional_shadow_max_distance = 60.0
 	if _course["floor"] == "lava":
 		sun.light_color = Color(1.0, 0.75, 0.6)
@@ -411,6 +422,41 @@ func _build_environment() -> void:
 				cloud.position = Vector3(rng.randf_range(-70, 70), floor_y - 30.0 + rng.randf_range(-4, 4),
 						rng.randf_range(-length, 30))
 				add_child(cloud)
+
+
+# --- Landeschatten ------------------------------------------------------------------------
+
+func _build_blob() -> void:
+	_blob = MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.42
+	mesh.bottom_radius = 0.42
+	mesh.height = 0.01
+	mesh.radial_segments = 20
+	_blob.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0, 0, 0, 0.45)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_blob.material_override = mat
+	_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_blob)
+
+
+func _update_blob() -> void:
+	var own := _avatars.local_avatar
+	if _blob == null or own == null:
+		return
+	var from := own.global_position + Vector3.UP * 0.2
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 40.0, 1)
+	query.exclude = [own.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	_blob.visible = not hit.is_empty()
+	if hit.is_empty():
+		return
+	_blob.global_position = hit["position"] + Vector3.UP * 0.02
+	var height: float = from.y - hit["position"].y
+	_blob.scale = Vector3.ONE * clampf(1.0 - height / 12.0, 0.4, 1.0)
 
 
 # --- HUD --------------------------------------------------------------------------------

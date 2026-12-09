@@ -18,6 +18,8 @@ const GAP := 2.2
 ## Höhe der Drehbalken über der Lauffläche (zum Drüberspringen)
 const BAR_HEIGHT := 0.5
 const BAR_THICK := 0.35
+## Dicke der hellen Deckplatte auf jeder Plattform
+const CAP := 0.14
 ## Höhenversatz der Säulen im Zickzack
 const PILLAR_DY: Array[float] = [0.0, 0.5, -0.3, 0.6, 0.0, -0.4]
 
@@ -208,8 +210,18 @@ func _round_platform(top_center: Vector3, radius: float) -> StaticBody3D:
 	mesh.radial_segments = 32
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = _material(_theme["main"])
+	mi.material_override = _material((_theme["main"] as Color).darkened(0.35))
 	body.add_child(mi)
+	var top := MeshInstance3D.new()
+	var top_mesh := CylinderMesh.new()
+	top_mesh.top_radius = radius + 0.04
+	top_mesh.bottom_radius = radius + 0.04
+	top_mesh.height = CAP
+	top_mesh.radial_segments = 32
+	top.mesh = top_mesh
+	top.position.y = 0.4 - CAP / 2.0 + 0.01
+	top.material_override = _material(_theme["main"])
+	body.add_child(top)
 	var shape := CylinderShape3D.new()
 	shape.radius = radius
 	shape.height = 0.8
@@ -265,14 +277,28 @@ func _deco_box(pos: Vector3, size: Vector3, color: Color, parent: Node3D = null)
 	return mi
 
 
+## Kollision und Optik eines Quaders. Optik: dunklere Seiten plus eine etwas
+## überstehende, helle Deckplatte, damit man Kanten auch bei hellen Farben gut sieht.
+## Die Optik hängt unter einem Knoten "Visual" (erstes Kind, z. B. zum Wackeln).
 func _add_shape(body: CollisionObject3D, size: Vector3, color: Color) -> void:
 	body.collision_layer = 1
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
-	mi.material_override = _material(color)
-	body.add_child(mi)
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	body.add_child(visual)
+	var side := MeshInstance3D.new()
+	var side_mesh := BoxMesh.new()
+	side_mesh.size = size - Vector3(0, CAP, 0)
+	side.mesh = side_mesh
+	side.position.y = -CAP / 2.0
+	side.material_override = _material(color.darkened(0.45))
+	visual.add_child(side)
+	var cap := MeshInstance3D.new()
+	var cap_mesh := BoxMesh.new()
+	cap_mesh.size = Vector3(size.x + 0.06, CAP, size.z + 0.06)
+	cap.mesh = cap_mesh
+	cap.position.y = size.y / 2.0 - CAP / 2.0
+	cap.material_override = _material(color)
+	visual.add_child(cap)
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var col := CollisionShape3D.new()
