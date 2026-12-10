@@ -134,6 +134,17 @@ func get_team_of(id: int) -> int:
 	return -1
 
 
+## Hat die letzte Runde einen Sieger (oder ein Siegerteam, auch mehrere gleichauf)?
+## Nicht, wenn niemand gewertet wurde oder sich alle Gewerteten den 1. Platz teilen.
+func has_round_winner() -> bool:
+	var rated := 0
+	var first := 0
+	for r: Dictionary in round_results:
+		rated += int(r["place"] > 0)
+		first += int(r["place"] == 1)
+	return first > 0 and (first < rated or rated == 1)
+
+
 func get_current_info() -> MinigameInfo:
 	return MinigameRegistry.get_info(minigame_id) if minigame_id != "" else null
 

@@ -125,6 +125,9 @@ func _refresh() -> void:
 				_panel.visible = false
 		GameManager.Phase.ROUND_RESULTS:
 			_show_round_results(info)
+			# Nur beim Wechsel ins Ergebnis: _refresh läuft auch, wenn z. B. jemand geht.
+			if _last_phase == GameManager.Phase.PLAYING and GameManager.has_round_winner():
+				Sfx.play("sieg", -6.0, 0.0, self)
 		GameManager.Phase.STANDINGS:
 			_set_header("Zwischenstand", "nach Runde %d von %d" % [GameManager.round_index, GameManager.rounds_total])
 			_show_standings()
