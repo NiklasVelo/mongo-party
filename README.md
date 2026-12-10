@@ -411,6 +411,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Tempo und Sprung sind um 20 % erhöht (Sprung ca. 1,9 m hoch, ca. 6 m weit). Allgemein
   gibt es jetzt etwas Spielraum beim Springen: kurz nach der Kante und kurz vor der Landung.
 - Zeitlimit 140 s. Wertung: wer im Ziel ist nach Zeit, alle anderen nach Fortschritt.
+  Sind alle im Ziel oder ist die Zeit um, fliegen alle außer dem Sieger in die Luft; der
+  Sieger jubelt noch 2 s.
   Rechts oben steht die Live-Rangliste.
 - Für Tests: `--course 0/1/2` erzwingt eine Strecke (auf Server und Clients angeben).
 

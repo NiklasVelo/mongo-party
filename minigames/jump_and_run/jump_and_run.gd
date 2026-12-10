@@ -26,7 +26,8 @@ const KILL_DEPTH := 4.0
 const CRUMBLE_DELAY := 0.5
 const CRUMBLE_RESPAWN := 3.0
 const KNOCKBACK_SPEED := 10.0
-const END_DELAY := 3.0
+## Zum Schluss fliegen alle außer dem Sieger in die Luft, der Sieger jubelt noch so lange (s)
+const CELEBRATE_TIME := 2.0
 
 @onready var _course_root: Node3D = $Course
 @onready var _avatars: AvatarSync = $Avatars
@@ -58,8 +59,12 @@ var _center_label: Label
 var _list: VBoxContainer
 var _message_until := 0.0
 
+## Schluss: alle außer dem Sieger sind schon in die Luft geflogen
+var _finale := false
+
 # Nur Server
 var _end_timer := -1.0
+var _ranking: Array = []
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
@@ -142,7 +147,7 @@ func _physics_process(delta: float) -> void:
 		# Andere Figuren direkt vor der Kamera ausblenden, damit sie nicht die Sicht verdecken
 		var eye := _camera.camera.global_position
 		for avatar: PlayerAvatar in _avatars.avatars.values():
-			if avatar != own and own != null:
+			if avatar != own and own != null and not _finale:
 				avatar.hide_model = avatar.global_position.distance_to(eye) < 3.5
 		_update_hud()
 
@@ -272,7 +277,7 @@ func _server_tick(delta: float) -> void:
 	if _game_over:
 		return
 	for id: int in _avatars.avatars:
-		if _finish_times.has(id):
+		if _finish_times.has(id) or _end_timer >= 0.0:
 			continue
 		var avatar: PlayerAvatar = _avatars.avatars[id]
 		var pos := avatar.global_position
@@ -287,9 +292,12 @@ func _server_tick(delta: float) -> void:
 		if _avatars.avatars.has(id) and not _finish_times.has(id):
 			everyone_done = false
 	if _end_timer < 0.0 and (everyone_done or _clock >= TIME_LIMIT):
-		_end_timer = END_DELAY if everyone_done else 0.0
-		_on_time_up(everyone_done)
-		rpc_clients(&"_rpc_time_up", everyone_done)
+		_end_timer = CELEBRATE_TIME
+		# Jetzt festhalten, danach ändert sich nichts mehr an der Wertung
+		_ranking = _make_final_ranking()
+		var winners: Array = _ranking[0] if not _ranking.is_empty() else []
+		_on_time_up(everyone_done, winners)
+		rpc_clients(&"_rpc_time_up", everyone_done, winners)
 	if _end_timer >= 0.0:
 		_end_timer -= delta
 		if _end_timer < 0.0:
@@ -300,11 +308,15 @@ func _end_game() -> void:
 	if _game_over:
 		return
 	_game_over = true
+	finish(_ranking if not _ranking.is_empty() else _make_final_ranking())
+
+
+func _make_final_ranking() -> Array:
 	var score := {}
 	for id in players:
 		# Im Ziel: immer vor allen anderen, schneller ist besser. Sonst: Fortschritt in Metern.
 		score[id] = 100000.0 - _finish_times[id] if _finish_times.has(id) else _progress.get(id, 0.0)
-	finish(make_ranking(score))
+	return make_ranking(score)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -313,8 +325,8 @@ func _rpc_finished(id: int, time: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_time_up(everyone_done: bool) -> void:
-	_on_time_up(everyone_done)
+func _rpc_time_up(everyone_done: bool, winners: Array) -> void:
+	_on_time_up(everyone_done, winners)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -334,12 +346,36 @@ func _on_finished(id: int, time: float) -> void:
 			_show_message("Im Ziel! Platz %d · %s" % [_finish_times.size(), _format_time(time)], 4.0)
 
 
-func _on_time_up(everyone_done: bool) -> void:
+func _on_time_up(everyone_done: bool, winners: Array) -> void:
 	_running = false
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 	if not everyone_done:
 		_show_message("Zeit um!", 5.0)
+	_play_finale(winners)
+
+
+## Alle außer den Siegern fliegen in die Luft, die Sieger jubeln.
+func _play_finale(winners: Array) -> void:
+	_finale = true
+	var anyone := false
+	for id: int in _avatars.avatars:
+		var avatar := _avatars.get_avatar(id)
+		avatar.character.set_ghost(1.0) # alle wieder voll sichtbar
+		if winners.has(id):
+			avatar.hide_model = false
+			avatar.forced_anim = "cheer"
+			if avatar.is_local and not avatar.is_on_floor():
+				# Mitten im Sprung: sicher auf den letzten Checkpoint stellen
+				avatar.teleport(_builder.checkpoints[_checkpoint]["pos"] + Vector3(0, 0.1, 0), 0.0)
+			continue
+		anyone = true
+		if not NetworkManager.is_dedicated_server():
+			avatar.character.burst(_course_root)
+		avatar.visible = false
+		avatar.set_physics_process(false)
+	if anyone:
+		Sfx.play("explosion", -14.0, 0.0, self) # 80 % leiser als bei der Heißen Kartoffel
 
 
 func _remove_player(id: int) -> void:
