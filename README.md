@@ -646,6 +646,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   `CLEAR_MODE_NEVER`: Pro Frame kommen nur neue Striche dazu.
 - Unter der Leinwand steht die Figurenreihe; der Zeichner steht etwas vorne, wer errät
   (und der Zeichner) jubelt.
+- Nach Enter bleibt das Ratefeld zum Weitertippen bereit, bis der Durchgang endet. Test:
+  `godot --headless --path . res://tools/kritzel_chat_test.tscn`.
 - Bots kritzeln Schleifen bzw. raten Wörter, die zu Länge und aufgedeckten Buchstaben passen.
 
 ## Einstellungen
