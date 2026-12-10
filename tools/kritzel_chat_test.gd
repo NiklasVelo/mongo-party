@@ -44,6 +44,13 @@ func _ready() -> void:
 	_check(_field.text == "hallo" and _field.is_editing(), "fremde Nachricht stört: „%s“" % _field.text)
 	await _press(KEY_ENTER)
 
+	# Zu schnell hintereinander: Der Tipp bleibt im Feld stehen und geht beim nächsten Enter raus
+	await _type("flink")
+	_field.text_submitted.emit(_field.text)
+	_check(_field.text == "flink" and not _chat().contains("flink"), "zu schneller Tipp ging verloren")
+	await _press(KEY_ENTER)
+	_check(_field.text == "" and _chat().contains("flink"), "zurückgehaltener Tipp geht nicht raus")
+
 	# Selbst richtig geraten: Durchgang vorbei, kein Fokus, kein Text
 	await _type("haus")
 	await _press(KEY_ENTER)
@@ -102,6 +109,8 @@ func _type(text: String) -> void:
 
 
 func _press(key: Key, unicode := 0) -> void:
+	if key == KEY_ENTER:
+		await get_tree().create_timer(0.7).timeout # der Server nimmt nur zwei Tipps pro Sekunde an
 	for pressed: bool in [true, false]:
 		var event := InputEventKey.new()
 		event.keycode = key

@@ -9,6 +9,8 @@ extends Minigame
 ## weitergibt. Jeder malt sie in ein eigenes SubViewport, das nie gelöscht wird (die
 ## Zeichnung sammelt sich also auf der Grafikkarte an).
 
+## Höchstens so oft nimmt der Server einen Tipp je Spieler an (ms).
+const GUESS_INTERVAL_MS := 500
 const CharacterScene := preload("res://core/character/character.tscn")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -86,6 +88,8 @@ var _status_label: Label
 var _time_label: Label
 var _center_label: Label
 var _chat: RichTextLabel
+## Wann der eigene letzte Tipp rausging (ms)
+var _last_guess_ms := -10000
 var _input: LineEdit
 var _scores: RichTextLabel
 var _eraser_button: Button
@@ -242,7 +246,7 @@ func _rpc_guess(text: String) -> void:
 		return
 	text = text.replace("\n", " ").replace("\r", " ").strip_edges()
 	# Höchstens zwei Tipps pro Sekunde
-	if text == "" or not NetworkManager.allow_request(id, "guess", 500):
+	if text == "" or not NetworkManager.allow_request(id, "guess", GUESS_INTERVAL_MS):
 		return
 	if _phase == Phase.DRAW and id != _drawer and _normalize(text) == _normalize(_word):
 		_end_turn(id)
@@ -750,6 +754,12 @@ func _build_hud() -> void:
 	_input.add_theme_font_size_override("font_size", 18)
 	_input.text_submitted.connect(func(text: String) -> void:
 		if text.strip_edges() != "":
+			# Zu schnell hintereinander verwirft der Server den Tipp: Text stehen lassen, nochmal
+			# Enter schickt ihn. Etwas Luft, weil Pakete nicht gleichmäßig ankommen.
+			var now := Time.get_ticks_msec()
+			if now - _last_guess_ms < GUESS_INTERVAL_MS + 100:
+				return
+			_last_guess_ms = now
 			rpc_server(&"_rpc_guess", text)
 		_input.clear())
 	box.add_child(_input)
