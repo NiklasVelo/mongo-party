@@ -6,6 +6,7 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 | Datei | Quelle |
 |---|---|
 | `gewehr_1`, `gewehr_2`, `revolver_1`, `revolver_2`, `mg_schuss` | The Free Firearm Sound Library (Tikka T3, Mosin Nagant, Smith & Wesson 642, PPSh), CC0, https://opengameart.org/content/the-free-firearm-sound-library |
+| `zoom` | selbst erzeugt (per Code) |
 | `repetieren` | Gun reload sounds, CC0, https://opengameart.org/content/gun-reload-sounds |
 | `explosion` | Chunky Explosion von Joth, CC0, https://opengameart.org/content/chunky-explosion |
 | `kart_leerlauf`, `kart_gas` | Jawa 350 motorbike exhaust sound von Viktor Khodyeyev, gemeinfrei, https://commons.wikimedia.org/wiki/File:Jawa350_motorbike_exhaust_sound.ogg |

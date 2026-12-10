@@ -128,7 +128,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		avatar.face_camera = true
 		avatar.can_crouch = true
 		avatar.step_sound = "schritt_dumpf" # Wiese
-		avatar.step_volume_db = -6.0
+		avatar.step_volume_db = -10.4
 		_add_hitbox(id, avatar)
 		# Keine Namen über den Köpfen (sonst verraten sie jedes Versteck)
 		avatar.character.set_name_visible(false)
@@ -763,7 +763,10 @@ func _local_tick(delta: float) -> void:
 	var can_aim := _state == State.FIGHT and _own_alive() and _reload_left <= 0.0 \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if not _avatars.local_avatar or not _avatars.local_avatar.bot:
+		var was_scoped := _scoped
 		_scoped = can_aim and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		if _scoped and not was_scoped:
+			Sfx.play("zoom", -12.0)
 	_bot_tick(delta)
 	var own := _avatars.local_avatar
 	if own:

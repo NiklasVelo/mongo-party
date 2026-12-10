@@ -284,7 +284,7 @@ func _drive(delta: float) -> void:
 			_speed *= 0.6
 			if into > 6.0:
 				_kick(0.0, 0.5)
-				Sfx.play("kart_crash", -4.0, 0.1)
+				Sfx.play("kart_crash", -10.0, 0.1)
 	_pos = Vector3(pos2.x, 0.0, pos2.y)
 	kart.position = _pos
 	kart.rotation.y = _heading + (_drift_dir * 0.35 if _drifting else 0.0)

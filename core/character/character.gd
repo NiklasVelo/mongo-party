@@ -153,6 +153,50 @@ func _apply_color() -> void:
 	_name_tag.modulate = Color(_team_color if _team_color.a > 0.0 else _color.lightened(0.5), 0.4 + 0.6 * _alpha)
 
 
+## Körperteile, in die burst() die Figur zerlegt (Pupillen und Stirnband bleiben dran).
+const BURST_PARTS: Array[String] = ["Model/Torso", "Model/Head", "Model/ArmL/Mesh", "Model/ArmR/Mesh",
+	"Model/LegL/Mesh", "Model/LegR/Mesh", "Model/Head/EyeL", "Model/Head/EyeR"]
+## Höhe der Figur (m)
+const HEIGHT := 1.87
+
+
+## Sprengt die Figur auseinander: Jedes Teil fliegt einzeln 5 bis 10 Figurenhöhen hoch, fällt
+## mit Physik zurück und verschwindet nach lifetime Sekunden. Nur Optik (auf jedem Rechner
+## anders, stößt keine Spieler an). Die Figur selbst muss der Aufrufer ausblenden.
+func burst(parent: Node3D, lifetime := 15.0) -> void:
+	var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+	for path in BURST_PARTS:
+		var part: MeshInstance3D = get_node(path)
+		var body := RigidBody3D.new()
+		body.collision_layer = 0
+		body.collision_mask = 1 # nur das Level
+		# Ohne Luftwiderstand, sonst stimmt die Flughöhe nicht
+		body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+		body.linear_damp = 0.0
+		var copy: MeshInstance3D = part.duplicate()
+		copy.transform = Transform3D.IDENTITY
+		for eye in ["EyeL", "EyeR"]: # fliegen einzeln
+			if copy.has_node(eye):
+				copy.get_node(eye).free()
+		body.add_child(copy)
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = part.mesh.get_aabb().size
+		col.shape = box
+		body.add_child(col)
+		parent.add_child(body)
+		body.global_transform = part.global_transform.orthonormalized()
+		# Wurfhöhe h braucht die Startgeschwindigkeit sqrt(2 * g * h)
+		var up := sqrt(2.0 * gravity * HEIGHT * randf_range(5.0, 10.0))
+		var side := Vector2.from_angle(randf() * TAU) * randf_range(1.5, 4.5)
+		body.linear_velocity = Vector3(side.x, up, side.y)
+		body.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 14.0
+		var tween := body.create_tween()
+		tween.tween_interval(lifetime - 0.5)
+		tween.tween_property(copy, "scale", Vector3.ONE * 0.01, 0.5)
+		tween.tween_callback(body.queue_free)
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	var t := _time

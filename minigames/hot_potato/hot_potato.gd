@@ -33,6 +33,7 @@ var _game_over := false
 var _elapsed := 0.0
 ## Alle: Glühen 0..1 (vom Server), Kartoffel-Modell
 var _heat := 0.0
+var _blast_view_until := 0 # ms: so lange bleibt die Kamera am Ort der eigenen Explosion
 var _fuse_sound: AudioStreamPlayer3D # zischt schneller, je heißer die Kartoffel
 var _potato: Node3D
 var _potato_mat: StandardMaterial3D
@@ -276,9 +277,11 @@ func _on_exploded(id: int) -> void:
 			_explosion(avatar.global_position + Vector3(0, 1.2, 0))
 			if _camera.target and _camera.target.global_position.distance_to(avatar.global_position) < 8.0:
 				_camera.kick(0.8, 8.0)
+			avatar.character.burst(_world)
 		avatar.hide_model = true
 		if avatar.is_local:
 			avatar.controls_enabled = false
+			_blast_view_until = Time.get_ticks_msec() + 3500
 			_show_message("BUMM! Du bist raus.", 3.0)
 
 
@@ -727,6 +730,8 @@ func _update_camera() -> void:
 		own.camera_yaw = _camera.yaw
 	if own and _alive.has(own.player_id) or _alive.is_empty():
 		return
+	if Time.get_ticks_msec() < _blast_view_until:
+		return # erst die eigene Explosion zu Ende sehen, dann anderen zuschauen
 	if Input.is_action_just_pressed("spectate_next"):
 		_spectate_index += 1
 	elif Input.is_action_just_pressed("spectate_prev"):

@@ -14,6 +14,7 @@ const BUS := &"Effekte"
 const SOUNDS := {
 	"gewehr": [preload("res://assets/sounds/gewehr_1.ogg"), preload("res://assets/sounds/gewehr_2.ogg")],
 	"repetieren": [preload("res://assets/sounds/repetieren.ogg")],
+	"zoom": [preload("res://assets/sounds/zoom.ogg")],
 	"revolver": [preload("res://assets/sounds/revolver_1.ogg"), preload("res://assets/sounds/revolver_2.ogg")],
 	"mg_schuss": [preload("res://assets/sounds/mg_schuss.ogg")],
 	"explosion": [preload("res://assets/sounds/explosion.ogg")],

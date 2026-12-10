@@ -23,8 +23,8 @@ const IDLE_RATE := 32.0
 const RUN_RATE := 43.0
 ## Zündungen pro Sekunde bei Höchsttempo
 const TOP_RATE := 95.0
-const ENGINE_VOLUME := -6.0
-const SQUEAL_VOLUME := -10.0
+const ENGINE_VOLUME := -12.0
+const SQUEAL_VOLUME := -16.0
 
 
 func build(peer_id: int, color: Color) -> void:
