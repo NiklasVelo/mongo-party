@@ -239,8 +239,9 @@ func _rpc_guess(text: String) -> void:
 	var id := get_sender_id()
 	if not players.has(id) or text.length() > 40:
 		return
-	text = text.strip_edges()
-	if text == "":
+	text = text.replace("\n", " ").replace("\r", " ").strip_edges()
+	# Höchstens zwei Tipps pro Sekunde
+	if text == "" or not NetworkManager.allow_request(id, "guess", 500):
 		return
 	if _phase == Phase.DRAW and id != _drawer and _normalize(text) == _normalize(_word):
 		_end_turn(id)
@@ -284,8 +285,13 @@ static func _normalize(text: String) -> String:
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _rpc_stroke(points: PackedVector2Array, color: Color, width: float) -> void:
-	if not is_server() or get_sender_id() != _drawer or _phase != Phase.DRAW or points.size() > 200:
+	if not is_server() or get_sender_id() != _drawer or _phase != Phase.DRAW or points.size() > 200 \
+			or not is_finite(width):
 		return
+	for p in points:
+		if not p.is_finite():
+			return
+	width = clampf(width, 1.0, 60.0)
 	_on_stroke(points, color, width)
 	rpc_clients(&"_rpc_strokes", points, color, width)
 
@@ -298,7 +304,7 @@ func _rpc_strokes(points: PackedVector2Array, color: Color, width: float) -> voi
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_clear_request() -> void:
-	if not is_server() or get_sender_id() != _drawer:
+	if not is_server() or get_sender_id() != _drawer or not NetworkManager.allow_request(_drawer, "clear", 100):
 		return
 	_on_clear()
 	rpc_clients(&"_rpc_clear")

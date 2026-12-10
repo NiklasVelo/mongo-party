@@ -91,8 +91,13 @@ func _physics_process(delta: float) -> void:
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _rpc_client_state(pos: Vector3, facing: float, anim: String, time: float) -> void:
-	if NetworkManager.is_server():
-		_store_state(multiplayer.get_remote_sender_id(), pos, facing, anim, time)
+	if not NetworkManager.is_server():
+		return
+	# Nur plausible Werte übernehmen (kein NaN/Unendlich)
+	if not pos.is_finite() or pos.length() > 10000.0 or not is_finite(facing) or not is_finite(time) \
+			or anim.length() > 16:
+		return
+	_store_state(multiplayer.get_remote_sender_id(), pos, facing, anim, time)
 
 
 func _store_state(id: int, pos: Vector3, facing: float, anim: String, time: float) -> void:

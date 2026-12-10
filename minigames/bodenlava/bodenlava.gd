@@ -191,7 +191,10 @@ func _rpc_bump(victim: int, dir: Vector3) -> void:
 	if a == null or v == null or a.global_position.distance_to(v.global_position) > 2.5:
 		return
 	dir.y = 0.0
-	if dir.length() < 0.1:
+	if not dir.is_finite() or dir.length() < 0.1:
+		return
+	# Abklingzeit auch hier prüfen (etwas großzügiger wegen schwankender Laufzeiten)
+	if not NetworkManager.allow_request(attacker, "bump_%d" % victim, int((BUMP_COOLDOWN - 0.2) * 1000.0)):
 		return
 	var impulse := dir.normalized() * BUMP_SPEED + Vector3.UP * BUMP_UP
 	_on_bumped(victim, impulse)

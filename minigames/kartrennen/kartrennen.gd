@@ -341,8 +341,15 @@ func _rpc_state(state: Array) -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
-	if _karts.has(id) and state.size() == 7:
+	if _karts.has(id) and _is_valid_state(state):
 		_store_state(id, state)
+
+
+## Prüft Typen und Werte eines Zustands vom Client.
+func _is_valid_state(s: Array) -> bool:
+	return s.size() == 7 and s[0] is Vector3 and s[0].is_finite() and s[0].length() < 10000.0 \
+			and [s[1], s[2], s[3], s[6]].all(func(v: Variant) -> bool: return v is float and is_finite(v)) \
+			and s[4] is int and s[5] is bool
 
 
 ## E: Schiffshupe, ohne Abklingzeit. Man selbst hört sie sofort, die anderen über den Server.

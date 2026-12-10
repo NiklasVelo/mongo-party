@@ -100,6 +100,7 @@ var _shrink_interval := 1.0
 var _cracking: Dictionary = {} # Stück -> Restzeit
 var _out_order: Array = []
 var _last_dash: Dictionary = {} # Peer-ID -> Zeitpunkt (ms)
+var _bumped: Dictionary = {} # Peer-ID -> im laufenden Sprint gerempelte Gegner
 var _last_bump: Dictionary = {} # Opfer -> [Rempler, Zeitpunkt ms]
 
 # Nur Testbots
@@ -312,8 +313,10 @@ func _pick_piece_to_crack() -> int:
 ## Rempler meldet: Sprint gestartet (für die Prüfung der Treffer).
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_dash() -> void:
-	if is_server():
+	# Abklingzeit auch hier prüfen (etwas großzügiger wegen schwankender Laufzeiten)
+	if is_server() and NetworkManager.allow_request(get_sender_id(), "dash", int((DASH_COOLDOWN - 0.5) * 1000.0)):
 		_last_dash[get_sender_id()] = Time.get_ticks_msec()
+		_bumped.erase(get_sender_id())
 
 
 ## Rempler meldet einen Treffer.
@@ -331,8 +334,13 @@ func _rpc_bump(victim: int, dir: Vector3) -> void:
 	if a == null or v == null or a.global_position.distance_to(v.global_position) > 4.0:
 		return
 	dir.y = 0.0
-	if dir.length() < 0.1:
+	if not dir.is_finite() or dir.length() < 0.1:
 		return
+	# Jeder Gegner höchstens einmal pro Sprint
+	var bumped: Array = _bumped.get_or_add(attacker, [])
+	if bumped.has(victim):
+		return
+	bumped.append(victim)
 	_last_bump[victim] = [attacker, Time.get_ticks_msec()]
 	var impulse := dir.normalized() * KNOCK_SPEED + Vector3.UP * KNOCK_UP
 	_on_bonk(victim, impulse)

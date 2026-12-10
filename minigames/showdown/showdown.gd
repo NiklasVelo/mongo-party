@@ -230,7 +230,8 @@ func _rpc_shoot(origin: Vector3, dir: Vector3) -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
-	if _state != State.FIGHT or not _duel.has(id) or not _drawn.has(id):
+	if _state != State.FIGHT or not _duel.has(id) or not _drawn.has(id) \
+			or not origin.is_finite() or not dir.is_finite():
 		return
 	var now := Time.get_ticks_msec()
 	if now - int(_last_shot.get(id, -100000)) < int((SHOT_COOLDOWN - 0.1) * 1000.0):

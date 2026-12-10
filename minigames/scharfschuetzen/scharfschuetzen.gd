@@ -430,7 +430,7 @@ func _begin_fight() -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_shoot(origin: Vector3, dir: Vector3) -> void:
-	if is_server():
+	if is_server() and origin.is_finite() and dir.is_finite():
 		_pending_shots.append([get_sender_id(), origin, dir])
 
 
