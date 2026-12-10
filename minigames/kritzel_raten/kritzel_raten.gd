@@ -125,7 +125,13 @@ func start() -> void:
 func on_player_left(id: int) -> void:
 	rpc_clients(&"_rpc_player_left", id)
 	_on_player_left(id)
-	_drawers.erase(id)
+	# Die Zeichner rücken auf, ohne dass einer übersprungen wird
+	var index := _drawers.find(id)
+	if index >= 0:
+		_drawers.remove_at(index)
+		_turns_total -= 1
+		if index < _turn:
+			_turn -= 1
 	if id == _drawer and _phase == Phase.DRAW:
 		_end_turn(-1)
 
