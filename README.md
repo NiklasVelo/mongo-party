@@ -738,10 +738,11 @@ eines Teams bekommen deshalb dieselben Punkte.
 ## Lasertag
 
 - Ego-Perspektive, solo oder Team (kein Eigenbeschuss, Strahlen gehen durch Teamkollegen),
-  ab 2 Spielern. Ein Durchgang von 2,5 Minuten; jeder Treffer gibt einen Punkt.
-- Laserpistole: 15 Schuss, 0,3 s zwischen zwei Schüssen (Maustaste halten = Dauerfeuer),
-  2,5 s Nachladen (automatisch oder mit R).
-- Wer getroffen wird, taucht nach 1,5 s wieder auf und ist 0,5 s geschützt (leuchtet, hat keine
+  ab 2 Spielern. Ein Durchgang von 2,5 Minuten. Jeder hat 3 Leben ohne Regeneration;
+  der dritte Treffer schaltet aus und gibt dem Schützen einen Punkt.
+- Laserpistole: 15 Schuss, 0,2 s zwischen zwei Schüssen (Maustaste halten = Dauerfeuer),
+  2 s Nachladen (automatisch oder mit R).
+- Wer ausgeschaltet wird, taucht nach 1,5 s mit vollen Leben wieder auf und ist 0,5 s geschützt (leuchtet, hat keine
   Trefferzone). Den Platz wählt der Server (`_choose_spawn`): der Startpunkt, dessen nächster
   anderer Spieler am weitesten weg ist und auf den niemand freie Sicht hat (Strahlen von
   Augenhöhe, Blickrichtung egal). Gilt auch für den Start der Runde.

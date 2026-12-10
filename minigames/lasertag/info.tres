@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "lasertag"
 title = "Lasertag"
-description = "Neonlicht, enge Gänge, Laserpistolen! Jeder Treffer zählt einen Punkt. Wer nach 2,5 Minuten die meisten hat, gewinnt."
+description = "Neonlicht, enge Gänge, Laserpistolen! Drei Treffer schalten einen Gegner aus und geben einen Punkt. Wer nach 2,5 Minuten die meisten hat, gewinnt."
 controls = "WASD laufen · Leertaste springen · Strg/C ducken · Maus zielen · Linksklick (halten) schießen · R nachladen"
 scene_path = "res://minigames/lasertag/lasertag.tscn"
 supports_solo = true

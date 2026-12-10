@@ -1,7 +1,7 @@
 extends Minigame
-## Lasertag: Ego-Perspektive in einer Neon-Arena voller Wände und Fenster. Ein Treffer gibt
-## einen Punkt; wer getroffen wird, taucht kurz darauf woanders wieder auf. Ein Durchgang
-## von 2,5 Minuten. Solo oder Team (kein Eigenbeschuss).
+## Lasertag: Ego-Perspektive in einer Neon-Arena voller Wände und Fenster. Jeder hat
+## 3 Leben (keine Regeneration); wer den letzten Treffer setzt, bekommt einen Punkt. Der
+## Getroffene taucht kurz darauf woanders mit vollen Leben wieder auf. Ein Durchgang von 2,5 Minuten. Solo oder Team (kein Eigenbeschuss).
 ##
 ## Server: wählt Startplätze, prüft jeden Schuss per Strahl, zählt Punkte.
 ## Clients: steuern ihre Figur (client-autoritativ) und schicken Schüsse.
@@ -11,8 +11,9 @@ const Teams := preload("res://core/teams.gd")
 
 const GAME_TIME := 150.0
 const MAG_SIZE := 15
-const SHOT_COOLDOWN := 0.3
-const RELOAD_TIME := 2.5
+const SHOT_COOLDOWN := 0.2
+const RELOAD_TIME := 2.0
+const MAX_LIVES := 3
 const PROTECT_TIME := 0.5
 ## Zeit vom Treffer bis zum Wiederauftauchen
 const RESPAWN_TIME := 1.5
@@ -38,6 +39,8 @@ var _alive: Array[int] = []
 ## Gruppe (Spieler-ID bzw. Team-Index) -> Punkte
 var _points: Dictionary = {}
 var _hitboxes: Dictionary = {}
+## Peer-ID -> übrige Treffer bis zum Ausscheiden
+var _lives: Dictionary = {}
 ## Peer-ID -> Nummer des aktuellen Lebens (verwirft veraltete Verzögerungen)
 var _life: Dictionary = {}
 
@@ -56,6 +59,7 @@ var _viewmodel: Node3D
 var _crosshair: Label
 var _time_label: Label
 var _ammo_label: Label
+var _lives_label: Label
 var _center_label: Label
 var _hint_label: Label
 var _score_label: Label
@@ -311,7 +315,11 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 		victim = -1
 	_on_shot(id, origin, end)
 	rpc_clients(&"_rpc_shot", id, origin, end)
-	if victim >= 0:
+	if victim >= 0 and int(_lives.get(victim, MAX_LIVES)) > 1:
+		var left := int(_lives.get(victim, MAX_LIVES)) - 1
+		_on_damage(victim, id, left)
+		rpc_clients(&"_rpc_damage", victim, id, left)
+	elif victim >= 0:
 		_points[_group_of(id)] = int(_points.get(_group_of(id), 0)) + 1
 		_respawn[victim] = RESPAWN_TIME
 		_on_hit(victim, id, _points.duplicate())
@@ -354,6 +362,11 @@ func _rpc_shot(shooter: int, origin: Vector3, end: Vector3) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_damage(victim: int, shooter: int, left: int) -> void:
+	_on_damage(victim, shooter, left)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_hit(victim: int, shooter: int, points: Dictionary) -> void:
 	_on_hit(victim, shooter, points)
 
@@ -376,6 +389,7 @@ func _on_spawn(id: int, pos: Vector3, facing: float) -> void:
 		_alive.append(id)
 	_life[id] = int(_life.get(id, 0)) + 1
 	var life: int = _life[id]
+	_lives[id] = MAX_LIVES
 	_set_hitbox(id, false)
 	avatar.forced_anim = ""
 	if avatar.is_local:
@@ -419,8 +433,37 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3) -> void:
 	_spawn_beam(from, end, _color_of(shooter))
 
 
+## Treffer, aber noch nicht ausgeschieden.
+func _on_damage(victim: int, shooter: int, left: int) -> void:
+	_lives[victim] = left
+	var avatar := _avatars.get_avatar(victim)
+	if avatar:
+		# Getroffene Figur leuchtet kurz rot auf
+		var life: int = _life.get(victim, 0)
+		avatar.character.set_glow(Color(1.0, 0.15, 0.2), 1.2)
+		_after(0.15, func() -> void:
+			if _life.get(victim, 0) == life and is_instance_valid(avatar):
+				avatar.character.set_glow(Color.BLACK, 0.0))
+		if victim != local_id():
+			Sfx.play_at("laser_treffer", avatar.global_position + Vector3.UP, -10.0, 12.0, 0.05, 1.5)
+	if _camera == null:
+		return
+	if victim == local_id():
+		Sfx.play("laser_treffer", -12.0, 0.0, null, 1.5)
+		_flash(0.22)
+	elif shooter == local_id():
+		Sfx.play("fund", -18.0, 0.0, null, 1.3)
+
+
+## Bildschirm kurz rot.
+func _flash(strength: float) -> void:
+	_hit_flash.color.a = strength
+	_hit_flash.create_tween().tween_property(_hit_flash, "color:a", 0.0, 0.5)
+
+
 func _on_hit(victim: int, shooter: int, points: Dictionary) -> void:
 	_points = points
+	_lives[victim] = 0
 	_alive.erase(victim)
 	_set_hitbox(victim, false)
 	var life: int = _life.get(victim, 0)
@@ -441,12 +484,11 @@ func _on_hit(victim: int, shooter: int, points: Dictionary) -> void:
 	if victim == local_id():
 		_reload_left = 0.0
 		Sfx.play("laser_treffer", -8.0)
-		_center_label.text = "Getroffen von %s!" % get_player_name(shooter)
-		_hit_flash.color.a = 0.35
-		_hit_flash.create_tween().tween_property(_hit_flash, "color:a", 0.0, 0.5)
+		_center_label.text = "Ausgeschaltet von %s!" % get_player_name(shooter)
+		_flash(0.4)
 	elif shooter == local_id():
 		Sfx.play("fund", -14.0)
-		var text := "Treffer! %s" % get_player_name(victim)
+		var text := "%s ausgeschaltet!" % get_player_name(victim)
 		_center_label.text = text
 		_after(0.9, func() -> void:
 			if _center_label.text == text:
@@ -796,6 +838,13 @@ func _build_hud() -> void:
 	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hud.add_child(_ammo_label)
 
+	_lives_label = _make_label(34, Color(1.0, 0.3, 0.4))
+	_lives_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_lives_label.position = Vector2(20, -70)
+	_lives_label.custom_minimum_size = Vector2(300, 0)
+	_lives_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_hud.add_child(_lives_label)
+
 	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint_label.position = Vector2(-450, -110)
@@ -824,6 +873,7 @@ func _update_hud() -> void:
 	_time_label.text = "%d:%02d" % [seconds / 60, seconds % 60]
 	_time_label.modulate = Color(1, 0.45, 0.4) if seconds <= 10 else Color.WHITE
 	_ammo_label.text = ""
+	_lives_label.text = "♥".repeat(int(_lives.get(local_id(), MAX_LIVES))) if playing else ""
 	if playing:
 		var shots := "▮".repeat(_ammo) + "▯".repeat(MAG_SIZE - _ammo)
 		_ammo_label.text = ("Lädt …  " if _reload_left > 0.0 else "") + shots
@@ -842,7 +892,7 @@ func _update_scores() -> void:
 		return
 	var groups := _groups()
 	groups.sort_custom(func(a: int, b: int) -> bool: return int(_points.get(a, 0)) > int(_points.get(b, 0)))
-	var lines: Array[String] = ["Treffer"]
+	var lines: Array[String] = ["Punkte"]
 	for group: int in groups:
 		lines.append("%s  %d" % [_group_name(group), int(_points.get(group, 0))])
 	_score_label.text = "\n".join(lines)

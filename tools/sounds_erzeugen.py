@@ -575,18 +575,18 @@ def laser_treffer():
 
 
 def laser_laden():
-    """Energiezelle lädt 2,5 s lang auf (so lange dauert das Nachladen), am Ende ein Bestätigungston."""
-    buf = silence(2.75)
+    """Energiezelle lädt 2 s lang auf (so lange dauert das Nachladen), am Ende ein Bestätigungston."""
+    buf = silence(2.25)
     mix(buf, 0, click(1400, 0.008), 0.5)
     phase = 0.0
-    for i in range(int(R * 2.4)):
+    for i in range(int(R * 1.9)):
         t = i / R
-        k = t / 2.4
+        k = t / 1.9
         phase += 2 * math.pi * (180 + 620 * k * k) / R
         pulse = 0.6 + 0.4 * math.sin(2 * math.pi * (6 * t + 2.5 * t * t))
-        buf[i] += 0.3 * (math.sin(phase) + 0.3 * math.sin(2 * phase)) * pulse * min(1.0, t / 0.1) * min(1.0, (2.4 - t) / 0.05)
-    mix(buf, 2.42, bell(1047, 0.3, 0.07), 0.5)
-    mix(buf, 2.5, bell(1568, 0.25, 0.08), 0.6)
+        buf[i] += 0.3 * (math.sin(phase) + 0.3 * math.sin(2 * phase)) * pulse * min(1.0, t / 0.1) * min(1.0, (1.9 - t) / 0.05)
+    mix(buf, 1.92, bell(1047, 0.3, 0.07), 0.5)
+    mix(buf, 2.0, bell(1568, 0.25, 0.08), 0.6)
     return buf
 
 
