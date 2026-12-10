@@ -7,7 +7,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“
-> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Sniper vs Runner“ und „Tasten-Duell“.
+> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“ und „Tasten-Duell“.
 
 ## Ordnerstruktur
 
@@ -804,6 +804,24 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   zu erkennen ist ein Programm, das im richtigen Moment drückt.
 - Der Start ist bei allen gleichzeitig: Jeder zieht die halbe Paketlaufzeit vom Vorlauf ab.
 - Tests: `godot --headless --path . --script tools/klavier_test.gd`, Stücke: `tools/klavier_pruefen.py`.
+
+## Fast Typers
+
+- Alle tippen denselben zufälligen deutschen Text ab, ihre Figuren laufen dabei um die Wette. Wer
+  zuerst fertig ist, gewinnt. Nur solo, 1 bis 8 Spieler.
+- Ist der Erste fertig, läuft für die anderen ein Countdown von 30 Sekunden. Wer dann nicht fertig
+  ist, wird nach Fortschritt gewertet. Wird niemand fertig, ist nach 150 Sekunden Schluss; sind alle
+  fertig, sofort.
+- Tippfehler sind sofort rot. Erst nach dem Löschen (Rücktaste, mit Strg alles Falsche auf einmal)
+  geht es weiter; richtig Getipptes kann man nicht versehentlich löschen. Groß- und Kleinschreibung zählt.
+- Texte: `assets/woerter/fast_typers.txt`, einer pro Zeile, 140 bis 170 Zeichen. Erlaubt sind nur
+  Buchstaben (auch Umlaute und ß), Leerzeichen und `. , ! ? : ; -`. Ungültige Zeilen werden übersprungen.
+- **Netzwerk:** Jede Taste wirkt beim Spieler sofort und geht an den Server. Der tippt sie selbst nach
+  (`typist.gd`) und misst die Zeit. Es gibt kein Textfeld, Einfügen geht also nicht. Mehr als 18 Zeichen
+  pro Sekunde (mit etwas Reserve für Netzwerk-Hänger) lehnt er ab, setzt den Spieler auf seinen letzten
+  anerkannten Stand zurück und lässt ihn zwei Sekunden pausieren (`referee.gd`). Nicht zu erkennen ist ein Programm, das langsamer tippt.
+- Test (auch der Texte): `godot --headless --path . res://tools/fast_typers_test.tscn`.
+- Bots tippen verschieden schnell, vertun sich manchmal und bessern es aus.
 
 ## Einstellungen
 

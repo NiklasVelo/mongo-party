@@ -1,0 +1,74 @@
+# Texte für Fast Typers: ein Text pro Zeile, 140 bis 170 Zeichen lang (damit alle Runden ähnlich
+# lange dauern). Zeilen mit # am Anfang und leere Zeilen werden ignoriert.
+# Erlaubt sind nur Zeichen, die auf jeder deutschen Tastatur direkt liegen: Buchstaben (auch ä, ö,
+# ü, ß), das einfache Leerzeichen und . , ! ? : ; - (also keine Ziffern, Anführungszeichen,
+# Apostrophe, Auslassungszeichen oder langen Gedankenstriche).
+# Nach dem Ergänzen prüfen: godot --headless --path . res://tools/fast_typers_test.tscn
+Mein Wecker und ich führen seit Jahren Krieg. Er gewinnt jede Schlacht am Morgen, aber am Wochenende ziehe ich einfach den Stecker und lache leise ins Kissen.
+Der Nachbar mäht seinen Rasen immer genau dann, wenn ich mich hinlege. Inzwischen glaube ich, dass er einen Sensor in meiner Matratze versteckt hat.
+Gestern wollte ich gesund leben und habe einen Salat bestellt. Dann kam die Pizza am Nebentisch vorbei, und wir wussten beide sofort, dass es Liebe war.
+Meine Katze schaut mich an, als hätte ich die Miete nicht bezahlt. Dabei wohnt sie hier umsonst, frisst wie ein Pferd und schläft zwanzig Stunden am Tag.
+Im Kühlschrank steht seit Wochen eine Dose, die niemand öffnen will. Manchmal hören wir nachts ein Klopfen, aber wir tun alle so, als wäre es die Heizung.
+Opa hat endlich ein Handy. Seitdem schickt er mir jeden Tag Fotos von seinem Daumen und schreibt stolz darunter, dass der Urlaub wirklich wunderschön ist.
+Wer behauptet, Geld allein mache nicht glücklich, hat noch nie mit der letzten Münze den Einkaufswagen befreit, während hinter ihm zehn Leute warteten.
+Ich habe meinen Keller aufgeräumt und dabei drei Dinge gefunden: ein altes Fahrrad, ein halbes Zelt und die Erkenntnis, dass ich nie wieder aufräumen will.
+Unser Drucker riecht Angst. Solange niemand etwas braucht, schnurrt er wie ein Kätzchen, doch fünf Minuten vor der Abgabe frisst er Papier und blinkt böse.
+Die Ente am See hat mir mein Brötchen geklaut und danach noch eine Rechnung gestellt. Angeblich war der Belag zu trocken und der Service viel zu langsam.
+Beim Zahnarzt soll ich Fragen beantworten, während er mit beiden Händen in meinem Mund arbeitet. Ich sage immer nur Aaah, und er versteht erstaunlich viel.
+Tante Gerda strickt Pullover für alles, was nicht schnell genug wegläuft. Der Hund hat drei, der Toaster einen, und der Briefträger nimmt jetzt einen Umweg.
+Mein Navi ist beleidigt, weil ich einmal nicht abgebogen bin. Nun schickt es mich über Feldwege, durch zwei Bäche und mitten durch eine fremde Hochzeit.
+Ein Schaf, ein Huhn und ein Esel wollten eine Band gründen. Am Ende scheiterte alles daran, dass jeder singen wollte und keiner das Schlagzeug tragen konnte.
+Ich mache seit heute Sport. Genauer gesagt habe ich die Turnschuhe angezogen, bin zur Tür gegangen und habe dort dem Pizzaboten die Hand geschüttelt.
+Der Frosch im Teich quakt jede Nacht um drei. Ich habe ihn höflich gebeten, damit aufzuhören, doch jetzt bringt er auch noch seine ganze Familie mit.
+Wenn Socken in der Waschmaschine verschwinden, leben sie danach auf einer fernen Insel. Dort tanzen sie am Strand und lachen über einsame linke Füße.
+Mein Goldfisch hat ein Gedächtnis von drei Sekunden. Deshalb freut er sich jedes Mal riesig, wenn er an der kleinen Burg vorbeischwimmt. Ich beneide ihn.
+Beim Campen gibt es eine goldene Regel: Wer als Erster merkt, dass der Boden schief ist, rollt die ganze Nacht auf den drauf, der am lautesten schnarcht.
+Im Büro hat jemand meinen Joghurt gegessen, obwohl mein Name darauf stand. Nun steht auf jedem Becher, dass der Inhalt gestern noch gelebt und gebissen hat.
+Der Yogalehrer sagte, wir sollen wie ein Baum stehen. Ich bin nach drei Sekunden umgefallen, aber ein gefällter Baum ist streng genommen auch ein Baum.
+Oma hat beim Kartenspielen fünf Asse auf der Hand und lächelt freundlich. Niemand traut sich, etwas zu sagen, denn sie hat auch den Kuchen gebacken.
+Piraten haben es schwer: Das Holzbein quietscht, der Papagei lästert, und auf der Schatzkarte ist ausgerechnet beim Kreuz ein großer Fleck vom Frühstück.
+Mein Rucksack wiegt so viel wie ein junges Nilpferd. Darin sind ein Apfel, zwei Stifte und vermutlich alle Steine, die ich je als Kind gesammelt habe.
+Ein Pinguin betritt die Sauna, schaut sich kurz um und geht wieder. Draußen erzählt er seinen Freunden, dass die Heizung im Hotel völlig übertrieben sei.
+Die Mücke im Schlafzimmer wartet, bis das Licht aus ist. Dann singt sie direkt an meinem Ohr ihr Lieblingslied und verlangt als Eintritt einen Liter Blut.
+Ich kann überhaupt nicht kochen. Neulich habe ich Wasser anbrennen lassen, und die Feuerwehr hat mir danach sehr freundlich ein Kochbuch dagelassen.
+Das Einhorn von nebenan parkt ständig in zweiter Reihe. Als ich mich beschwerte, pupste es nur einen Regenbogen und galoppierte kichernd zum Bäcker.
+Warum stehen Kühe eigentlich den ganzen Tag auf der Wiese? Weil sie beim Umzug die Sofas vergessen haben und nun zu stolz sind, um danach zu fragen.
+Mein Staubsaugerroboter hat heute gekündigt. In seinem Schreiben steht, dass er unter diesen Krümeln nicht länger arbeiten könne und ans Meer fahren wolle.
+Achtung, eine wichtige Durchsage: Der Besitzer des kleinen grünen Krokodils wird gebeten, es aus dem Bällebad zu holen. Es hat bereits drei Bälle gegessen!
+Am Montag beginne ich mit der Diät. Welcher Montag das genau ist, habe ich nie gesagt, und deshalb darf ich bis dahin noch sehr viel Käsekuchen essen.
+Der Zauberer wollte ein Kaninchen aus dem Hut ziehen, erwischte aber einen müden Dachs. Dieser verlangte sofort Kaffee, Ruhe und seinen Anwalt zu sprechen.
+Im Möbelhaus haben wir uns zweimal verlaufen und einmal gestritten. Am Ende kauften wir neun Kerzen und eine Pflanze, aber leider nicht das gesuchte Bett.
+Mein Bruder behauptet, er könne mit Tauben sprechen. Bisher sagen sie angeblich nur, dass er Krümel am Kinn hat und seine Jacke ziemlich hässlich ist.
+Der Aufzug blieb zwischen zwei Stockwerken stehen. Nach einer Stunde waren wir eine Familie, nach zwei Stunden hatten wir bereits einen eigenen König.
+Meine Zimmerpflanze lebt gefährlich: Mal bekommt sie wochenlang gar nichts zu trinken, dann plötzlich einen halben See. Sie nennt mich heimlich das Wetter.
+Beim Versteckspielen habe ich mich so gut versteckt, dass alle nach Hause gegangen sind. Das ist nun vier Tage her, aber verloren habe ich bestimmt nicht.
+Ein Gespenst spukt in unserer Küche, aber es ist sehr nett. Nachts räumt es die Spülmaschine aus und stellt die Tassen absichtlich in den falschen Schrank.
+Der Osterhase hat ein Problem mit dem Rücken und sucht Hilfe. Bewerber sollten gut hoppeln, schnell malen und beim Verstecken keine eigenen Eier legen.
+Ich habe beim Friseur gesagt, er solle nur die Spitzen schneiden. Jetzt sehe ich aus wie ein Kiwi im Sturm und trage bis zum Sommer eine dicke Mütze.
+Auf dem Klassentreffen waren alle plötzlich alt, nur ich natürlich nicht. Komisch ist allerdings, dass mich drei Leute für den Hausmeister gehalten haben.
+Der Drache im Turm hat die Prinzessin gar nicht entführt. Sie zahlt dort Miete, weil die Wohnung schön warm ist und der Drache sehr gute Steaks grillt.
+Mein Koffer reist lieber allein. Während ich in Hamburg am Band warte, liegt er vermutlich schon am Strand, trinkt Saft und schreibt mir keine Postkarte.
+Zwei Schnecken veranstalten ein Wettrennen. Der Start war im Frühling, das Ziel ist der Salat, und die Zuschauer haben inzwischen geheiratet und Enkel.
+Beim Grillen gibt es immer einen, der alles besser weiß. Er hat keine Wurst mitgebracht, erklärt aber eine Stunde lang, wie man Kohle richtig anschaut.
+Das Faultier kam drei Tage zu spät zu seiner eigenen Geburtstagsfeier. Die Torte war hart, die Gäste waren weg, doch es fand den Abend trotzdem zu hektisch.
+Unsere Nachbarin übt seit zwei Jahren Geige und kennt genau ein Lied. Es klingt wie eine Tür, die einer anderen Tür von ihren Sorgen erzählen möchte.
+Der Astronaut hat seinen Schlüssel auf dem Mond vergessen. Nun sitzt er vor der Haustür, schaut traurig nach oben und wartet auf den nächsten freien Flug.
+Ein Keks ist kein Keks. Zwei Kekse sind auch kein Keks, sondern Kekse. Erst wenn die Packung leer ist, weiß man sicher, dass es jemand anders gewesen ist.
+Im Zoo wollte ich den Affen füttern, doch er gab mir stattdessen seine Banane. Offenbar sehe ich so hungrig aus, dass sogar die Tiere Mitleid bekommen.
+Superhelden haben es leicht, denn niemand fragt sie nach der Steuererklärung. Dabei würde mich sehr interessieren, ob man einen Umhang absetzen kann.
+Der Schneemann im Garten trägt meinen Schal und meine Mütze. Langsam habe ich den Verdacht, dass er bald auch noch meine Schlüssel und mein Auto möchte.
+Mein Handy hat noch ein Prozent Akku und lebt davon seit einer Stunde. Sobald ich aber etwas Wichtiges nachsehen will, fällt es dramatisch in Ohnmacht.
+Auf der Hüpfburg gelten strenge Regeln: keine Schuhe, keine Getränke und keine Väter, die unbedingt beweisen wollen, dass sie noch einen Salto können.
+Der Koch fragte, wie scharf ich mein Essen möchte. Ich sagte mutig: sehr scharf! Seitdem kann ich Feuer spucken und höre meine eigenen Haare wachsen.
+Ein Maulwurf bestellt sich eine Brille und findet sie dann nicht. Also bestellt er eine zweite, um die erste zu suchen. Der Optiker baut gerade ein Schloss.
+Im Wartezimmer liest jeder eine Zeitschrift aus dem letzten Jahrhundert. Ich weiß jetzt, welche Frisur bald modern wird, und warne dringend alle davor.
+Ich wollte nur schnell ein Regal aufbauen. Nun habe ich sieben Schrauben übrig, zwei blaue Daumen und ein Möbelstück, das leise um Hilfe zu bitten scheint.
+Der Wikinger fährt heute mit dem Bus, weil sein Schiff in der Werkstatt ist. Er hat kein Kleingeld dabei, bietet dem Fahrer aber eine halbe Ziege an.
+Mein Schatten ist heute im Bett geblieben. Er meinte, bei diesem Wetter gebe es für ihn sowieso nichts zu tun, und ich solle ihm später Kuchen mitbringen.
+Ein Biber hat über Nacht unser Gartentor gefällt. Er hat eine Quittung dagelassen und angeboten, für einen fairen Preis auch noch den Zaun zu übernehmen.
+Das Rezept sagt: eine Prise Salz. Der Deckel vom Streuer sagt: alles oder nichts! Und so essen wir heute Abend Nudeln, die nach einem Tag am Meer schmecken.
+Der Hahn vom Bauernhof hat verschlafen und kräht nun erst mittags. Seitdem halten ihn alle Hühner für ein Genie und wollen ihn zum Bürgermeister wählen.
+Frage an alle Vampire: Wie prüft ihr morgens, ob ihr Spinat zwischen den Zähnen habt? Im Spiegel seht ihr ja nichts, und fragen mag man euch auch nicht.
+Mein Auto macht ein komisches Geräusch. In der Werkstatt ist es dann plötzlich still, schaut unschuldig und tut so, als hätte ich mir alles ausgedacht.
+Der Lehrer fragte, wer den Schwamm geworfen hat. Alle schauten zum Skelett in der Ecke, und seitdem muss das arme Ding jeden Freitag nachsitzen.
+Im Freibad habe ich mich endlich auf den Zehner getraut. Die Aussicht war herrlich, und der Rückweg über die Leiter dauerte nur eine knappe halbe Stunde.
