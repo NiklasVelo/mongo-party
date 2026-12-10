@@ -1,0 +1,15 @@
+{
+	"name": "Neon-Irokese",
+	"description": "Dreimal am Stück gewonnen, da stellen sich die Haare auf.",
+	"slot": "hair",
+	"unlock": {"type": "win_streak", "count": 3},
+	"parts": [
+		{"shape": "box", "color": "#5fe04a", "pos": [0, 0.265, 0], "size": [0.12, 0.04, 0.5]},
+		{"shape": "cylinder", "color": "#7cf03a", "pos": [0, 0.33999999999999997, -0.22], "rot": [-14, 0, 0], "radius": 0.075, "height": 0.2, "top_radius": 0.0, "sides": 6},
+		{"shape": "cylinder", "color": "#5fe04a", "pos": [0, 0.38, -0.125], "rot": [-8, 0, 0], "radius": 0.075, "height": 0.28, "top_radius": 0.0, "sides": 6},
+		{"shape": "cylinder", "color": "#3fd06a", "pos": [0, 0.405, -0.03], "rot": [-3, 0, 0], "radius": 0.075, "height": 0.33, "top_radius": 0.0, "sides": 6},
+		{"shape": "cylinder", "color": "#2fc08f", "pos": [0, 0.405, 0.065], "rot": [3, 0, 0], "radius": 0.075, "height": 0.33, "top_radius": 0.0, "sides": 6},
+		{"shape": "cylinder", "color": "#2fa8c0", "pos": [0, 0.38, 0.16], "rot": [10, 0, 0], "radius": 0.075, "height": 0.28, "top_radius": 0.0, "sides": 6},
+		{"shape": "cylinder", "color": "#3f86e0", "pos": [0, 0.33999999999999997, 0.255], "rot": [18, 0, 0], "radius": 0.075, "height": 0.2, "top_radius": 0.0, "sides": 6}
+	]
+}

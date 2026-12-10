@@ -17,6 +17,8 @@ extends Node3D
 
 const PlayerColors := preload("res://core/player_colors.gd")
 const Teams := preload("res://core/teams.gd")
+const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
+const CosmeticMesh := preload("res://core/cosmetics/cosmetic_mesh.gd")
 
 ## Aktuelle Animation.
 var anim := "idle"
@@ -36,6 +38,9 @@ var _color := Color.WHITE
 ## Teamfarbe (transparent = kein Team): färbt Namen und Stirnband.
 var _team_color := Color.TRANSPARENT
 var _alpha := 1.0
+## Getragene Kosmetik { Platz: Kennung } und ihr Spieler (0 = keiner).
+var _cosmetics: Dictionary = {}
+var _peer_id := 0
 var _time := 0.0
 var _body_mat := StandardMaterial3D.new()
 var _head_mat := StandardMaterial3D.new()
@@ -76,6 +81,50 @@ func setup_for_player(peer_id: int) -> void:
 	var team := GameManager.get_team_of(peer_id)
 	if team >= 0:
 		set_team_color(Teams.team_color(team))
+	_peer_id = peer_id
+	set_cosmetics(NetworkManager.get_player_cosmetics(peer_id))
+	if not NetworkManager.players_changed.is_connected(_on_players_changed):
+		NetworkManager.players_changed.connect(_on_players_changed)
+
+
+## Gehört zu keinem Spieler mehr: nichts mehr auf dem Kopf.
+func clear_player() -> void:
+	_peer_id = 0
+	set_cosmetics({})
+
+
+func _on_players_changed() -> void:
+	if NetworkManager.players.has(_peer_id):
+		set_cosmetics(NetworkManager.get_player_cosmetics(_peer_id))
+
+
+## Hüte, Masken und Bärte anziehen: { Platz: Kennung } (siehe docs/kosmetik.md). Unbekanntes
+## wird übergangen. Nur Optik: keine Kollision, und wo die Figur unsichtbar ist (Ego-Sicht,
+## Verstecken), ist es die Kosmetik auch. under_crown: Siegerehrung, Hüte weichen der Krone.
+func set_cosmetics(ids: Dictionary, under_crown := false) -> void:
+	var clean := CosmeticRegistry.sanitize(ids)
+	if under_crown and clean.has("hair") and not CosmeticRegistry.get_cosmetic(clean["hair"]).with_crown:
+		clean.erase("hair")
+	if clean == _cosmetics or DisplayServer.get_name() == "headless":
+		return
+	_cosmetics = clean
+	var head: Node3D = $Model/Head
+	var old := head.get_node_or_null("Cosmetics")
+	if old:
+		head.remove_child(old)
+		old.queue_free()
+	if not clean.is_empty():
+		head.add_child(CosmeticMesh.make_node(clean))
+	_fit_headband()
+	if _alpha < 1.0:
+		set_ghost(_alpha)
+
+
+## Das Team-Stirnband liegt über den Haaren, damit man das Team immer erkennt.
+func _fit_headband() -> void:
+	var band: Node3D = get_node_or_null("Model/Head/Headband")
+	if band:
+		band.scale = Vector3(1.24, 1.0, 1.32) if _cosmetics.has("hair") else Vector3.ONE
 
 
 ## Stirnband und Name in Teamfarbe (transparente Farbe = kein Team).
@@ -95,6 +144,7 @@ func set_team_color(color: Color) -> void:
 		$Model/Head.add_child(band)
 	band.visible = color.a > 0.0
 	(band.material_override as StandardMaterial3D).albedo_color = color
+	_fit_headband()
 
 
 ## Leuchten, z. B. für einen brennenden Spieler. energy 0 = aus.
@@ -110,6 +160,9 @@ func set_ghost(alpha: float) -> void:
 	var ghost := alpha < 1.0
 	for node in $Model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
+		if mesh.has_meta(CosmeticMesh.OUTLINE_META):
+			mesh.visible = not ghost # wie die Umrisslinie der Figur
+			continue
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if ghost \
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		var mat := mesh.material_override as StandardMaterial3D

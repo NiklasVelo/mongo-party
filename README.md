@@ -18,6 +18,7 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
              Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
+assets/kosmetik/ Hüte, Haare, Masken und Bärte (je eine JSON-Datei, siehe docs/kosmetik.md)
 tools/       Hilfsskripte (z. B. Fragen prüfen)
 lobby/       Lobby-Screen
 ui/          Hauptmenü und Runden-Overlay (Intro, Countdown, Ergebnisse, Endstand)
@@ -80,7 +81,7 @@ Godot-Vorlage. Zum Weitergeben beide Dateien zippen:
 ```bash
 cd build && python3 -c "import zipfile; z = zipfile.ZipFile('MongoParty-Windows.zip', 'w', zipfile.ZIP_DEFLATED); [z.write('windows/' + f, 'MongoParty/' + f) for f in ('MongoParty.exe', 'MongoParty.pck')]"
 ```
-Die Fragen-JSON (`assets/fragen/*.json`) wird automatisch mit exportiert.
+Die Fragen und die Kosmetik (`assets/fragen/*.json`, `assets/kosmetik/*.json`) werden automatisch mit exportiert.
 
 ### Bauen für Linux und Windows
 
@@ -195,6 +196,8 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--auto-start [N]`  | als Spielleiter automatisch starten, sobald alle bereit sind (und mindestens N Spieler da sind) |
 | `--autoquit SEK`    | Instanz nach SEK Sekunden beenden (für automatische Tests)     |
 | `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen)   |
+| `--open-wardrobe`   | Kosmetik-Fenster im Hauptmenü gleich öffnen                    |
+| `--unlock-all`      | alle Kosmetiks frei (nicht im veröffentlichten Spiel)          |
 | `--screenshots DIR` | jede Sekunde einen Screenshot nach DIR speichern               |
 
 Nur für den Server (bzw. Host):
@@ -335,6 +338,17 @@ sitzt oder nur jubelt. Bausteine in `core/character/`:
 Beispiele: In Plattform-Fallen laufen die Figuren mit `AvatarSync` herum. In der
 Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair.tscn`,
 `Armchair.SIT_OFFSET` sagt, wo die Figur hin muss), im Tasten-Duell auf ihren Säulen.
+
+## Kosmetik
+
+Hüte, Haare, Masken und Bärte für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
+(drei Plätze: Haare/Hut, Gesicht, Bart). Die meisten schaltet man durch Erfolge frei, z. B. ein
+bestimmtes Minispiel gewinnen oder dreimal Letzter werden. In der Lobby stehen die Mitspieler mit
+ihrer Kosmetik links und rechts auf der Bühne.
+
+Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
+Programmieren: [`docs/kosmetik.md`](docs/kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,
+Tests: `godot --headless --path . --script tools/kosmetik_test.gd`.
 
 ## Plattform-Fallen
 

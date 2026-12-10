@@ -18,6 +18,8 @@ var _tile_base: Array[float] = []
 var _balloons: Array[Node3D] = []
 var _balloon_base: Array[Vector3] = []
 var _hoppers: Array = [] # [Character, Basis-Position, Phase]
+## Alle Figuren der Bühne
+var _cast: Array[Character] = []
 var _runners: Array = [] # [Character, Basis-Position, Phase]
 var _time := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -90,6 +92,26 @@ func _process(delta: float) -> void:
 	# Bühnenlichter wechseln die Farbe
 	for i in _lights.size():
 		_lights[i].light_color = Color.from_hsv(fmod(t * 0.05 + i * 0.5, 1.0), 0.55, 1.0)
+
+
+## Lobby: Die Figuren sind die Mitspieler, mit Farbe, Name und Kosmetik. Übrige Figuren
+## bleiben Statisten. Bei jeder Änderung der Spielerliste neu aufrufen.
+func show_players(ids: Array[int]) -> void:
+	# Hüpfer und Läufer weiter nach außen, sonst verdeckt sie das Lobby-Fenster
+	for h: Array in _hoppers:
+		h[1] = Vector3(signf(h[1].x) * 6.7, 0.1, 2.2)
+		(h[0] as Character).position = h[1]
+	for r: Array in _runners:
+		r[1] = Vector3(signf(r[1].x) * 9.8, 0.1, 3.4)
+	var order: Array[int] = [0, 4, 1, 5, 2, 6, 3, 7] # vorn und gut sichtbar zuerst
+	for i in order.size():
+		var c := _cast[order[i]]
+		c.set_name_visible(i < ids.size())
+		if i < ids.size():
+			c.setup_for_player(ids[i])
+		else:
+			c.clear_player()
+			c.set_color(PlayerColors.get_color(order[i]))
 
 
 func _build(world: Node3D) -> void:
@@ -166,6 +188,7 @@ func _build(world: Node3D) -> void:
 	for i in poses.size():
 		var c: Character = CharacterScene.instantiate()
 		world.add_child(c)
+		_cast.append(c)
 		c.position = poses[i][0]
 		c.rotation.y = PI + poses[i][2] # zur Kamera
 		c.set_color(PlayerColors.get_color(i))

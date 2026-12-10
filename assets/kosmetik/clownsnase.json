@@ -1,0 +1,9 @@
+{
+	"name": "Clownsnase",
+	"description": "Verlieren, aber mit Stil. Macht leise „mööp“.",
+	"slot": "face",
+	"unlock": {"type": "last_places", "count": 1},
+	"parts": [
+		{"shape": "ball", "color": "#f2262e", "pos": [0, -0.05, -0.3], "size": [0.17, 0.17, 0.17]}
+	]
+}

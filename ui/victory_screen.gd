@@ -140,6 +140,7 @@ func _add_throne(stage: Node3D, entry: Dictionary, pos: Vector3) -> void:
 	character.anim = "sit"
 	character.set_name_visible(false)
 	throne.add_child(character)
+	character.set_cosmetics(entry.get("cosmetics", {}), true)
 	_add_crown(character.get_node("Model/Head"))
 
 
@@ -193,6 +194,7 @@ func _make_character(entry: Dictionary) -> Character:
 	var character: Character = CharacterScene.instantiate()
 	character.set_color(PlayerColors.get_color(entry["color"]))
 	character.set_display_name(entry["name"])
+	character.set_cosmetics(entry.get("cosmetics", {}))
 	return character
 
 

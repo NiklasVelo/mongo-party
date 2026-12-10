@@ -1,0 +1,14 @@
+{
+	"name": "Gurkenmaske",
+	"description": "Wellness im Versteck. Keiner hat was gesehen, du auch nicht.",
+	"slot": "face",
+	"unlock": {"type": "win_minigame", "minigame": "verstecken", "count": 1},
+	"parts": [
+		{"shape": "box", "color": "#b9e0a5", "pos": [0, -0.03, -0.25], "size": [0.54, 0.32, 0.05]},
+		{"shape": "cylinder", "color": "#4c8f3a", "pos": [0.125, 0.05, -0.335], "rot": [90, 0, 0], "radius": 0.112, "height": 0.04, "mirror": true},
+		{"shape": "cylinder", "color": "#d3efae", "pos": [0.125, 0.05, -0.335], "rot": [90, 0, 0], "radius": 0.094, "height": 0.05, "outline": false, "mirror": true},
+		{"shape": "ball", "color": "#8fc46a", "pos": [0.125, 0.085, -0.36], "size": [0.022, 0.04, 0.02], "outline": false, "mirror": true},
+		{"shape": "ball", "color": "#8fc46a", "pos": [0.155, 0.03, -0.36], "rot": [0, 0, 60], "size": [0.022, 0.04, 0.02], "outline": false, "mirror": true},
+		{"shape": "ball", "color": "#8fc46a", "pos": [0.095, 0.03, -0.36], "rot": [0, 0, -60], "size": [0.022, 0.04, 0.02], "outline": false, "mirror": true}
+	]
+}

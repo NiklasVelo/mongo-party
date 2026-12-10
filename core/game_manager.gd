@@ -57,9 +57,9 @@ var teams: Array = []
 var team_drawn := false
 ## Zufallswert der Runde, auf allen Instanzen gleich (z. B. für die Auswahl einer Karte).
 var round_seed := 0
-## Ergebnis der letzten Runde: [{ name, color, place, points }], place 0 = nicht gewertet.
+## Ergebnis der letzten Runde: [{ id, name, color, place, points }], place 0 = nicht gewertet.
 var round_results: Array = []
-## Gesamtwertung: [{ name, color, total, connected }], absteigend sortiert.
+## Gesamtwertung: [{ name, color, total, connected, cosmetics }], absteigend sortiert.
 var standings: Array = []
 
 # --- Lokal --------------------------------------------------------------------
@@ -76,7 +76,7 @@ var _minigame_started := false
 var _phase_end_msec := 0
 
 # --- Nur Server ---------------------------------------------------------------
-## Name (klein geschrieben) -> { "name", "total", "color" }
+## Name (klein geschrieben) -> { "name", "total", "color", "cosmetics" }
 var _scores: Dictionary = {}
 ## Peer-ID -> Name-Schlüssel der Teilnehmer dieser Runde (auch nach Verbindungsabbruch).
 var _round_names: Dictionary = {}
@@ -363,13 +363,13 @@ func _score_round(ranking: Array) -> Array:
 			seen[id] = true
 			var entry: Dictionary = _scores[_round_names[id]]
 			entry["total"] += points
-			results.append({ "name": entry["name"], "color": entry["color"],
+			results.append({ "id": id, "name": entry["name"], "color": entry["color"],
 					"place": place_index + 1, "points": points })
 	# Teilnehmer ohne Platzierung (z. B. Verbindung verloren) bekommen nichts.
 	for id in participants:
 		if not seen.has(id) and _round_names.has(id):
 			var entry: Dictionary = _scores[_round_names[id]]
-			results.append({ "name": entry["name"], "color": entry["color"], "place": 0, "points": 0 })
+			results.append({ "id": id, "name": entry["name"], "color": entry["color"], "place": 0, "points": 0 })
 	return results
 
 
@@ -380,6 +380,7 @@ func _ensure_score_entry(id: int) -> String:
 	if not _scores.has(key):
 		_scores[key] = { "name": player_name, "total": 0, "color": 0 }
 	_scores[key]["color"] = NetworkManager.get_player(id).get("color", 0)
+	_scores[key]["cosmetics"] = NetworkManager.get_player_cosmetics(id)
 	return key
 
 
@@ -391,7 +392,8 @@ func _build_standings() -> Array:
 	for key: String in _scores:
 		var entry: Dictionary = _scores[key]
 		list.append({ "name": entry["name"], "color": entry["color"],
-				"total": entry["total"], "connected": connected.has(key) })
+				"total": entry["total"], "connected": connected.has(key),
+				"cosmetics": entry.get("cosmetics", {}) })
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["total"] > b["total"])
 	return list
 

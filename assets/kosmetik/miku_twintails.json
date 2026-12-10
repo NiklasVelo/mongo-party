@@ -1,0 +1,29 @@
+{
+	"name": "Miku-Twintails",
+	"description": "Zwei türkise Zöpfe, länger als jede Wartezeit in der Lobby.",
+	"slot": "hair",
+	"unlock": {"type": "win_minigame", "minigame": "lampenfieber", "count": 1},
+	"with_crown": true,
+	"parts": [
+		{"shape": "box", "color": "#39c5bb", "pos": [0, 0.27, 0.0], "size": [0.58, 0.13, 0.54]},
+		{"shape": "box", "color": "#39c5bb", "pos": [0, 0.36, 0.01], "size": [0.5, 0.06, 0.46], "taper": 0.9},
+		{"shape": "box", "color": "#39c5bb", "pos": [0, -0.0, 0.25], "size": [0.58, 0.47, 0.1]},
+		{"shape": "box", "color": "#39c5bb", "pos": [0.285, 0.1, 0.1], "size": [0.07, 0.34, 0.34], "mirror": true},
+		{"shape": "box", "color": "#39c5bb", "pos": [0, 0.22499999999999998, -0.27], "rot": [180, 0, 0], "size": [0.17, 0.16, 0.07], "taper": 0.3},
+		{"shape": "box", "color": "#39c5bb", "pos": [0.15, 0.22499999999999998, -0.27], "rot": [180, 0, -6], "size": [0.17, 0.16, 0.07], "taper": 0.3},
+		{"shape": "box", "color": "#39c5bb", "pos": [-0.15, 0.22499999999999998, -0.27], "rot": [180, 0, 6], "size": [0.17, 0.16, 0.07], "taper": 0.3},
+		{"shape": "tube", "color": "#39c5bb", "points": [[0.28, 0.25, -0.22], [0.305, 0.05, -0.24], [0.29, -0.22, -0.22]], "radii": [0.05, 0.06, 0.01], "mirror": true},
+		{"shape": "box", "color": "#22252b", "pos": [0.335, 0.31, 0.06], "rot": [0, 0, -20], "size": [0.1, 0.2, 0.2], "mirror": true},
+		{"shape": "box", "color": "#e2458a", "pos": [0.335, 0.31, 0.06], "rot": [0, 0, -20], "size": [0.05, 0.23, 0.23], "mirror": true},
+		{"shape": "cylinder", "color": "#22252b", "pos": [0.32, 0.02, -0.02], "rot": [0, 0, 90], "radius": 0.09, "height": 0.06, "mirror": true},
+		{"shape": "cylinder", "color": "#e2458a", "pos": [0.325, 0.02, -0.02], "rot": [0, 0, 90], "radius": 0.05, "height": 0.08, "mirror": true},
+		{"shape": "tube", "color": "#22252b", "points": [[-0.33, -0.02, -0.05], [-0.32, -0.14, -0.2], [-0.2, -0.18, -0.31]], "radii": [0.012, 0.012, 0.012]},
+		{"shape": "ball", "color": "#22252b", "pos": [-0.19, -0.18, -0.31], "size": [0.05, 0.05, 0.05]}
+	],
+	"groups": [
+		{ "pivot": [0.37, 0.32, 0.07], "mirror": true, "swing": 1.0, "parts": [
+			{"shape": "tube", "color": "#39c5bb", "points": [[0.36, 0.32, 0.07], [0.5, 0.38, 0.1], [0.62, 0.22, 0.15], [0.66, -0.2, 0.21], [0.62, -0.75, 0.25], [0.53, -1.18, 0.22]], "radii": [0.07, 0.11, 0.145, 0.15, 0.12, 0.01], "color2": "#7fe9df", "flat": 0.8},
+			{"shape": "tube", "color": "#2aa79e", "points": [[0.6, 0.2, 0.22], [0.71, -0.15, 0.24], [0.73, -0.55, 0.26], [0.68, -0.95, 0.25]], "radii": [0.02, 0.07, 0.07, 0.01]}
+		] }
+	]
+}

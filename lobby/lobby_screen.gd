@@ -5,6 +5,7 @@ extends Control
 const CmdLine := preload("res://core/cmdline.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
+const Wardrobe := preload("res://ui/wardrobe.gd")
 
 @onready var _info_label: Label = %InfoLabel
 @onready var _player_list: VBoxContainer = %PlayerList
@@ -16,12 +17,13 @@ const SettingsPanel := preload("res://ui/settings_panel.gd")
 @onready var _start_button: Button = %StartButton
 
 var _color_buttons: Array[Button] = []
+var _background: PartyBackground
 
 
 func _ready() -> void:
-	var background := PartyBackground.new()
-	add_child(background)
-	move_child(background, 0)
+	_background = PartyBackground.new()
+	add_child(_background)
+	move_child(_background, 0)
 	NetworkManager.players_changed.connect(_refresh)
 	GameManager.state_changed.connect(_refresh)
 	_leave_button.pressed.connect(NetworkManager.leave)
@@ -30,6 +32,10 @@ func _ready() -> void:
 	settings_button.text = "Einstellungen"
 	settings_button.pressed.connect(_open_settings)
 	_leave_button.add_sibling(settings_button)
+	var wardrobe_button := Button.new()
+	wardrobe_button.text = "Kosmetik: Hüte, Masken & Bärte"
+	wardrobe_button.pressed.connect(func() -> void: add_child(Wardrobe.new()))
+	_color_grid.add_sibling(wardrobe_button)
 	_ready_button.toggled.connect(NetworkManager.request_set_ready)
 	_start_button.pressed.connect(GameManager.request_start_game)
 	_rounds_spin.min_value = GameManager.MIN_ROUNDS
@@ -75,6 +81,8 @@ func _refresh() -> void:
 		if info["ready"]:
 			ready_count += 1
 		_player_list.add_child(_make_player_row(id, info, id == leader_id, id == my_id))
+
+	_background.show_players(NetworkManager.get_sorted_ids())
 
 	# Farbbuttons: belegte Farben sind ausgegraut, die eigene ist umrandet
 	for i in _color_buttons.size():

@@ -76,6 +76,7 @@ automatisch ein Release** an alle Spieler.
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
+| Kosmetik (Hüte, Haare, Masken, Bärte) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
 
 Wichtige Muster:
@@ -95,6 +96,9 @@ Wichtige Muster:
   multiplizieren (Spieler stellt sie im Einstellungsfenster ein).
 - Materialien: `SurfaceMaterial.make(farbe, SurfaceMaterial.Kind.X)` statt flacher Farben.
   Leuchten: Farben/Emission > 1 glühen über das Glow aus `VisualStyle`.
+- Neue Kosmetik (auch aus einem kurzen Wunsch-Prompt von Freunden): eine JSON-Datei nach
+  `docs/kosmetik.md`, dann `tools/kosmetik_pruefen.py --bild …` und das Bild ansehen.
+- Neue Figuren immer mit `setup_for_player()` einrichten, dann tragen sie auch ihre Kosmetik.
 - Neues Minispiel: Anleitung „Ein neues Minispiel hinzufügen“ in der README. Danach
   README-Abschnitt für das Spiel schreiben und es in der „Stand“-Zeile oben ergänzen.
 
@@ -133,6 +137,7 @@ Offen, in dieser Reihenfolge:
 - [x] Showdown (Western-Duell im Turnier, Tribüne, Ego-Sicht, zufällig 3–10 s bis „ZIEH!“)
 - [x] Zuschauen: Name des Beobachteten anzeigen (`Minigame.show_spectating`)
 - [x] Seifenkistenrennen (nach eigenem Ermessen)
+- [x] Kosmetik: Hüte, Haare, Masken und Bärte, hinter Erfolgen gesperrt (`docs/kosmetik.md`)
 
 ## Bekannte Baustellen (nicht von selbst angehen)
 

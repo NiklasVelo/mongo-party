@@ -4,6 +4,7 @@ extends Control
 const CmdLine := preload("res://core/cmdline.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 const SettingsPanel := preload("res://ui/settings_panel.gd")
+const Wardrobe := preload("res://ui/wardrobe.gd")
 
 @onready var _name_edit: LineEdit = %NameEdit
 @onready var _ip_edit: LineEdit = %IpEdit
@@ -30,6 +31,12 @@ func _ready() -> void:
 	settings_button.pressed.connect(func() -> void: add_child(SettingsPanel.new()))
 	_quit_button.add_sibling(settings_button)
 	settings_button.get_parent().move_child(settings_button, _quit_button.get_index())
+	var wardrobe_button := Button.new()
+	wardrobe_button.text = "Kosmetik"
+	wardrobe_button.pressed.connect(func() -> void: add_child(Wardrobe.new()))
+	settings_button.add_sibling(wardrobe_button)
+	if CmdLine.has_flag("open-wardrobe"): # nur zum Testen
+		add_child(Wardrobe.new())
 	if CmdLine.has_flag("open-settings"): # nur zum Testen
 		add_child(SettingsPanel.new())
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
