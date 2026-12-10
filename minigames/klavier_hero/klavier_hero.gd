@@ -111,7 +111,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_scores[id] = 0
 		_streaks[id] = 0
 		if is_server() and _track:
-			_judges[id] = Judge.new(_track.times, _track.lanes)
+			_judges[id] = Judge.new(_track.times, _track.lanes, _track.lengths)
 	if is_server() and _track:
 		NetworkManager.log_info("Klavier-Hero: Track %s" % _track.id)
 	if NetworkManager.is_dedicated_server():
@@ -123,7 +123,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		return
 	_build_notes()
 	if is_participant():
-		_judge = Judge.new(_track.times, _track.lanes)
+		_judge = Judge.new(_track.times, _track.lanes, _track.lengths)
 	_music = AudioStreamPlayer.new()
 	_music.bus = &"Musik"
 	_music.stream = Tracks.load_music(_track)
@@ -228,10 +228,16 @@ func _catch_up(server_ms: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key == null or key.echo or not key.pressed or _judge == null or _state != State.RUNNING \
-			or GameManager.local_menu_open:
+	if key == null or key.echo or _judge == null or _state != State.RUNNING:
 		return
 	var lane := maxi(KEYS.find(key.physical_keycode), ARROWS.find(key.physical_keycode))
+	if not key.pressed: # zählt auch bei offenem Menü, sonst hinge die Taste
+		if lane >= 0 and not Input.is_physical_key_pressed(KEYS[lane]) \
+				and not Input.is_physical_key_pressed(ARROWS[lane]):
+			_release(lane)
+		return
+	if GameManager.local_menu_open:
+		return
 	if lane >= 0:
 		_press(lane)
 	elif key.physical_keycode == KEY_PAGEUP:
@@ -256,7 +262,7 @@ func _press(lane: int) -> void:
 		Sfx.play("lampe_klick", -14.0, 0.05, self)
 		return
 	_flashes[lane].albedo_color = Color(COLORS[lane], 0.9)
-	_notes[note].visible = false
+	_notes[note].visible = _track.lengths[note] > 0 # gehaltene laufen noch durch
 	_delta_sum += _judge.last_delta
 	_set_melody(true)
 	var text := QUALITY_NAMES[_judge.last_quality]
@@ -265,11 +271,29 @@ func _press(lane: int) -> void:
 	_show_judgement(text, QUALITY_COLORS[_judge.last_quality])
 
 
+func _release(lane: int) -> void:
+	_update_clock()
+	_on_missed(_judge.advance(_song_ms))
+	var held := _judge.held_note(lane)
+	if held < 0:
+		return
+	var early := _song_ms < _track.times[held] + _track.lengths[held]
+	_report.append(_song_ms)
+	_report.append(lane + LANES)
+	if _judge.release(_song_ms, lane) >= 0:
+		_flashes[lane].albedo_color = Color(COLORS[lane], 0.9)
+		_show_judgement("Gehalten!", QUALITY_COLORS[0])
+	else:
+		_show_judgement("Zu früh losgelassen" if early else "Zu lange gehalten", Color(0.75, 0.8, 0.9))
+
+
 func _on_missed(notes: PackedInt32Array) -> void:
 	if notes.is_empty():
 		return
 	for note in notes:
 		_notes[note].material_override = _missed_mat
+		if _track.lengths[note] > 0:
+			(_notes[note].get_child(0) as MeshInstance3D).material_override = _missed_mat
 	_set_melody(false)
 	_show_judgement("Verpasst", Color(1.0, 0.4, 0.35))
 
@@ -297,13 +321,21 @@ func _change_delay(step: int) -> void:
 func _plan_bot() -> void:
 	for i in _track.times.size():
 		if randf() > 0.07:
-			_bot_plan.append([_track.times[i] + int(randfn(0.0, 35.0)), _track.lanes[i]])
+			var time := _track.times[i] + int(randfn(0.0, 35.0))
+			_bot_plan.append([time, _track.lanes[i]])
+			if _track.lengths[i] > 0:
+				time = maxi(time + 1, _track.times[i] + _track.lengths[i] + int(randfn(0.0, 50.0)))
+				_bot_plan.append([time, _track.lanes[i] + LANES])
 	_bot_plan.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
 
 func _play_bot() -> void:
 	while not _bot_plan.is_empty() and _bot_plan[0][0] <= _song_ms:
-		_press(_bot_plan.pop_front()[1])
+		var code: int = _bot_plan.pop_front()[1]
+		if code < LANES:
+			_press(code)
+		else:
+			_release(code - LANES)
 
 
 # --- Server ---------------------------------------------------------------------------------
@@ -446,7 +478,8 @@ func _average_delta() -> int:
 func _update_view(delta: float) -> void:
 	var song := _song_ms / 1000.0
 	# Nur die Noten in Sichtweite anfassen
-	while _first_note < _notes.size() and _track.times[_first_note] < _song_ms - 400:
+	while _first_note < _notes.size() \
+			and _track.times[_first_note] + _track.lengths[_first_note] < _song_ms - 400:
 		_notes[_first_note].visible = false
 		_first_note += 1
 	for i in range(_first_note, _notes.size()):
@@ -457,6 +490,13 @@ func _update_view(delta: float) -> void:
 		if not _notes[i].has_meta("shown"): # getroffene bleiben verschwunden
 			_notes[i].set_meta("shown", true)
 			_notes[i].visible = true
+		if _judge and _judge.held_note(_track.lanes[i]) == i: # bleibt auf der Trefferlinie liegen
+			_flashes[_track.lanes[i]].albedo_color.a = 0.6
+			_shorten_held(i, z)
+		elif _notes[i].has_meta("held"): # losgelassen
+			_notes[i].visible = false
+		elif z - _track.lengths[i] / 1000.0 * SPEED > 5.0: # auch der Schweif ist vorbei
+			_notes[i].visible = false
 	for lane in LANES:
 		_keys[lane].rotation.x = lerpf(_keys[lane].rotation.x, 0.0, 1.0 - exp(-14.0 * delta))
 		_flashes[lane].albedo_color.a = lerpf(_flashes[lane].albedo_color.a, 0.0, 1.0 - exp(-9.0 * delta))
@@ -474,6 +514,17 @@ func _update_view(delta: float) -> void:
 			_center_label.text = "Finger auf D  F  J  K  oder die Pfeiltasten!" if _judge else ""
 		else:
 			_center_label.text = ""
+
+
+## Was von einer gehaltenen Note schon gespielt ist, verschwindet an der Trefferlinie.
+func _shorten_held(i: int, z: float) -> void:
+	var length := _track.lengths[i] / 1000.0 * SPEED
+	var left := clampf(length - z, 0.01, length)
+	_notes[i].set_meta("held", true)
+	_notes[i].position.z = minf(z, 0.0)
+	var tail: MeshInstance3D = _notes[i].get_child(0)
+	tail.scale.z = left / length
+	tail.position.z = -left / 2.0
 
 
 func _show_judgement(text: String, color: Color) -> void:
@@ -555,8 +606,10 @@ func _build_notes() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.84, 0.24, 0.5)
 	var mats: Array[StandardMaterial3D] = []
+	var tails: Array[StandardMaterial3D] = []
 	for lane in LANES:
 		mats.append(_flat(COLORS[lane], 0.6))
+		tails.append(_flat(COLORS[lane].darkened(0.25), 0.35))
 	for i in _track.times.size():
 		var note := MeshInstance3D.new()
 		note.mesh = mesh
@@ -564,6 +617,9 @@ func _build_notes() -> void:
 		note.position = Vector3(_lane_x(_track.lanes[i]), 0.14, -ROAD_LENGTH)
 		note.visible = false
 		add_child(note)
+		if _track.lengths[i] > 0: # gehaltene Note: Schweif bis zu ihrem Ende
+			var length := _track.lengths[i] / 1000.0 * SPEED
+			_add_box(note, Vector3(0.5, 0.14, length), Vector3(0, -0.02, -length / 2.0), tails[_track.lanes[i]])
 		_notes.append(note)
 
 
