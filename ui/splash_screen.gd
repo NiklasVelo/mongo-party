@@ -20,7 +20,7 @@ const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
 const MUSIC := preload("res://assets/musik/intro.mp3")
 
 ## Höhepunkt der Musik: In diesem Moment erscheint das Menü.
-const MENU_AT := 15.0
+const MENU_AT := 14.5
 ## So lange vorher ist das Bild schwarz und das Menü wird verdeckt aufgebaut.
 const MENU_LEAD := 0.4
 const PRESENTS_TIME := 4.0
