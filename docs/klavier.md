@@ -22,6 +22,7 @@ python3 tools/klavier_aus_midi.py lied.mid mein_lied --musik lied.mp3 \
 Das Werkzeug verteilt die Melodie auf die vier Tasten (hoher Ton = rechts) und legt den Ordner an.
 
 - `--schwierigkeit leicht`, `mittel` oder `schwer` bestimmt, wie dicht die Noten kommen.
+- Es wird von selbst immer schwerer: in den ersten 20 Sekunden nur Viertel, danach auch Achtel.
 - Lange Töne werden gehaltene Noten; im letzten Viertel des Stücks kommen auf den Schlägen Doppelgriffe.
 - Nimmt es die falsche Stimme? `--liste` zeigt die Spuren, `--spur 2` nimmt nur Spur 2.
 - Keine Aufnahme? `--ton` statt `--musik` erzeugt einen Klavierton aus der MIDI-Datei (braucht ffmpeg).

@@ -815,6 +815,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Stück (per Zufall, aus `assets/klavier/`). Nur solo. Eigene Stücke: [`docs/klavier.md`](docs/klavier.md).
 - Punkte je Note: perfekt (±50 ms) 100, gut (±110 ms) 50. Ab 10 Treffern in Folge zählt alles doppelt, ab 25
   dreifach, ab 50 vierfach. Verpasst oder daneben: Die Serie ist weg (Punkte behält man).
+- Jedes Stück wird schwerer: in den ersten 20 s nur Viertel, dann auch Achtel, im letzten Viertel
+  Doppelgriffe (zwei Tasten zugleich).
 - Noten mit Schweif hält man: Wer bis auf 110 ms genau an ihrem Ende loslässt, bekommt die Punkte des
   Anschlags noch einmal. Falsch losgelassen kostet nur diese Punkte, nicht die Serie.
 - Wer verpasst, hört die Melodie nicht mehr, bis er wieder trifft; die Begleitung läuft weiter.
