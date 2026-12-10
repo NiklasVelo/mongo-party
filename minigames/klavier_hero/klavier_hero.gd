@@ -102,6 +102,8 @@ var _judge_label: Label
 var _judge_fade := 0.0
 var _center_label: Label
 var _delay_label: Label
+var _mute_label: Label
+var _wrong_sound: AudioStreamPlayer
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
@@ -126,6 +128,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_build_notes()
 	if is_participant():
 		_judge = Judge.new(_track.times, _track.lanes, _track.lengths)
+		_wrong_sound = AudioStreamPlayer.new()
+		_wrong_sound.bus = Sfx.BUS
+		_wrong_sound.volume_db = -10.0
+		_wrong_sound.stream = _make_wrong_sound()
+		add_child(_wrong_sound)
 	_music = AudioStreamPlayer.new()
 	_music.bus = &"Musik"
 	_music.stream = Tracks.load_music(_track)
@@ -261,7 +268,8 @@ func _press(lane: int) -> void:
 	if note < 0:
 		_flashes[lane].albedo_color = Color(0.6, 0.6, 0.6, 0.35)
 		_show_judgement("Daneben", Color(1.0, 0.4, 0.35))
-		Sfx.play("lampe_klick", -14.0, 0.05, self)
+		_wrong_sound.pitch_scale = randf_range(0.94, 1.06)
+		_wrong_sound.play()
 		return
 	_flashes[lane].albedo_color = Color(COLORS[lane], 0.9)
 	_notes[note].visible = _track.lengths[note] > 0 # gehaltene laufen noch durch
@@ -319,10 +327,29 @@ func _change_delay(step: int) -> void:
 	_update_delay_label()
 
 
-## Nur Testbots (--bot): treffen meist, mal ungenau, mal gar nicht.
+## Kurzer Misston: drei schräg nebeneinander liegende Klaviertöne.
+func _make_wrong_sound() -> AudioStreamWAV:
+	const RATE := 22050
+	var data := PackedByteArray()
+	data.resize(RATE / 2) # 0,25 s zu je zwei Bytes
+	for i in data.size() / 2:
+		var t := float(i) / RATE
+		var x := 0.0
+		for freq: float in [185.0, 196.0, 277.2]:
+			x += sin(TAU * freq * t) + 0.5 * sin(TAU * freq * 2.0 * t) + 0.25 * sin(TAU * freq * 3.0 * t)
+		x *= minf(t / 0.004, 1.0) * exp(-t * 14.0) * minf((0.25 - t) / 0.02, 1.0)
+		data.encode_s16(i * 2, int(clampf(x / 5.25, -1.0, 1.0) * 32000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.data = data
+	return wav
+
+
+## Nur Testbots (--bot): treffen rund 80 % der Noten.
 func _plan_bot() -> void:
 	for i in _track.times.size():
-		if randf() > 0.07:
+		if randf() < 0.8:
 			var time := _track.times[i] + int(randfn(0.0, 35.0))
 			_bot_plan.append([time, _track.lanes[i]])
 			if _track.lengths[i] > 0:
@@ -522,6 +549,7 @@ func _update_view(delta: float) -> void:
 		_keys[lane].rotation.x = lerpf(_keys[lane].rotation.x, 0.0, 1.0 - exp(-14.0 * delta))
 		_flashes[lane].albedo_color.a = lerpf(_flashes[lane].albedo_color.a, 0.0, 1.0 - exp(-9.0 * delta))
 	_progress.value = clampf(float(_song_ms) / _track.length_ms(), 0.0, 1.0)
+	_mute_label.visible = _is_muted()
 	_judge_fade = maxf(0.0, _judge_fade - delta * 1.8)
 	_judge_label.modulate.a = minf(1.0, _judge_fade)
 	if _judge:
@@ -546,6 +574,10 @@ func _shorten_held(i: int, z: float) -> void:
 	var tail: MeshInstance3D = _notes[i].get_child(0)
 	tail.scale.z = left / length
 	tail.position.z = -left / 2.0
+
+
+func _is_muted() -> bool:
+	return is_participant() and minf(Settings.volume, Settings.music_volume) <= 0.001
 
 
 func _show_judgement(text: String, color: Color) -> void:
@@ -742,6 +774,13 @@ func _build_hud() -> void:
 		_update_delay_label()
 	else:
 		_streak_label.text = "Du schaust zu."
+
+	# Ohne Musik gibt es keinen Takt
+	_mute_label = _make_label(24, Color(1.0, 0.55, 0.4))
+	_mute_label.text = "Deine Musik ist stumm! Mach sie in den Einstellungen lauter, sonst fehlt dir der Takt."
+	_mute_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mute_label.visible = _is_muted()
+	top.add_child(_mute_label)
 
 	_judge_label = _make_label(38, Color.WHITE)
 	_judge_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)

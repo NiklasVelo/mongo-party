@@ -742,6 +742,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Noten mit Schweif hält man: Wer bis auf 110 ms genau an ihrem Ende loslässt, bekommt die Punkte des
   Anschlags noch einmal. Falsch losgelassen kostet nur diese Punkte, nicht die Serie.
 - Wer verpasst, hört die Melodie nicht mehr, bis er wieder trifft; die Begleitung läuft weiter.
+- Eine falsche Taste klingt schief. Wer die Musik stumm gestellt hat, bekommt einen Hinweis.
+- Testbots treffen rund 80 % der Noten.
 - Rechts steht der Punktestand aller, die Figuren neben der Bahn jubeln ab einer Serie von 10.
 - **Zeit:** Maßgeblich ist, was gerade aus dem Lautsprecher kommt (Wiedergabestelle samt
   Ausgabeverzögerung). Den Versatz von Funkkopfhörern kennt das System oft nicht: „Ton-Versatz“ in den
