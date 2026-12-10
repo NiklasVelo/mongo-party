@@ -1,0 +1,190 @@
+extends RefCounted
+## Alle Stellschrauben für Waffen, Gegenstände und Beute im Battle Royale an einer Stelle.
+## Entfernungen in Metern, Zeiten in Sekunden. Nur Werte und Würfeln, keine Szene.
+##
+## Ein Gegenstand ist ein Dictionary:
+##   { "kind": "rifle", "rarity": Rarity (-1 = keine), "ammo", "reserve" (-1 = unbegrenzt), "count" }
+
+# --- Seltenheit ---
+enum Rarity { GRAY, GREEN, BLUE, PURPLE, GOLD }
+
+const RARITY_NAMES: Array[String] = ["Grau", "Grün", "Blau", "Lila", "Gold"]
+const RARITY_COLORS: Array[Color] = [
+	Color(0.68, 0.7, 0.72), Color(0.25, 0.85, 0.3), Color(0.25, 0.55, 1.0), Color(0.72, 0.3, 1.0), Color(1.0, 0.75, 0.15),
+]
+const NO_RARITY_COLOR := Color(0.9, 0.95, 0.9)
+## Schaden je Stufe. Blau ist die Grundlage: genau die Werte aus WEAPONS.
+const RARITY_DAMAGE: Array[float] = [0.9, 0.95, 1.0, 1.05, 1.1]
+## Wie oft welche Stufe (grau, grün, blau, lila, gold), in Prozent.
+const RARITY_WEIGHTS: Array[float] = [35, 30, 20, 11, 4]
+
+# --- Waffen ---
+## chance: Anteil an allen gefundenen Waffen (%). damage: je Kugel. spread: Streuung in Grad
+## (aus der Hüfte / gezielt). head: Kopftreffer. auto: Dauerfeuer. rarity: eigene Anteile der
+## Stufen statt RARITY_WEIGHTS. reserve: Schuss zum Nachladen (-1 = unbegrenzt).
+const WEAPONS := {
+	"pistol": { "name": "Pistole", "chance": 25.0, "damage": 25.0, "pellets": 1, "mag": 12, "cooldown": 0.25,
+		"reload": 1.2, "reserve": -1, "head": 1.5, "spread": 1.6, "spread_aim": 0.5, "range": 120.0, "auto": false,
+		"rarity": [45, 35, 20, 0, 0] },
+	"smg": { "name": "Maschinenpistole", "chance": 20.0, "damage": 12.0, "pellets": 1, "mag": 30, "cooldown": 0.08,
+		"reload": 1.8, "reserve": -1, "head": 1.5, "spread": 4.0, "spread_aim": 2.4, "range": 90.0, "auto": true },
+	"rifle": { "name": "Sturmgewehr", "chance": 20.0, "damage": 22.0, "pellets": 1, "mag": 30, "cooldown": 0.15,
+		"reload": 2.2, "reserve": -1, "head": 1.5, "spread": 2.2, "spread_aim": 0.6, "range": 200.0, "auto": true },
+	"shotgun": { "name": "Schrotflinte", "chance": 20.0, "damage": 11.0, "pellets": 8, "mag": 5, "cooldown": 0.9,
+		"reload": 3.0, "reserve": -1, "head": 1.5, "spread": 5.5, "spread_aim": 4.5, "range": 35.0, "auto": false },
+	"sniper": { "name": "Sniper", "chance": 10.0, "damage": 110.0, "pellets": 1, "mag": 5, "cooldown": 1.5,
+		"reload": 2.5, "reserve": -1, "head": 2.0, "spread": 4.0, "spread_aim": 0.0, "range": 300.0, "auto": false,
+		"rarity": [0, 0, 0, 75, 25] },
+	"rocket": { "name": "Raketenwerfer", "chance": 5.0, "damage": 100.0, "pellets": 1, "mag": 1, "cooldown": 0.5,
+		"reload": 3.0, "reserve": 4, "head": 1.0, "spread": 0.5, "spread_aim": 0.0, "range": 300.0, "auto": false,
+		"rarity": [0, 0, 0, 0, 100] },
+}
+
+# --- Gegenstände ---
+## chance: Anteil an allen gefundenen Gegenständen (%). stack: so viele passen auf einen Platz,
+## found: so viele liegen an einer Fundstelle. use: Dauer der Benutzung.
+const ITEMS := {
+	"grenade": { "name": "Granate", "chance": 30.0, "stack": 3, "found": 2, "use": 0.0, "color": Color(0.5, 0.6, 0.3) },
+	"bandage": { "name": "Verband", "chance": 30.0, "stack": 3, "found": 2, "use": 2.0, "color": Color(0.95, 0.9, 0.85) },
+	"medkit": { "name": "Verbandskasten", "chance": 15.0, "stack": 1, "found": 1, "use": 5.0, "color": Color(0.35, 0.9, 0.45) },
+	"shield": { "name": "Schildtrank", "chance": 25.0, "stack": 2, "found": 1, "use": 3.0, "color": Color(0.3, 0.6, 1.0) },
+}
+const KINDS: Array[String] = ["pistol", "smg", "rifle", "shotgun", "sniper", "rocket", "grenade", "bandage", "medkit", "shield"]
+const SLOTS := 5
+
+const MAX_HEALTH := 100.0
+const MAX_SHIELD := 100.0
+const BANDAGE_HEALTH := 30.0
+const SHIELD_POTION := 50.0
+## Tempo beim Heilen bzw. Zielen (Faktor).
+const USE_SPEED := 0.5
+const AIM_SPEED := 0.7
+## So schnell läuft beim Heilen nach Meinung des Servers höchstens jemand (m/s, mit Spielraum).
+const USE_MAX_RUN := 5.0
+
+# --- Explosionen ---
+const BLAST_RADIUS := 5.0
+## Bis hier (m) zählt der volle Schaden, danach fällt er bis BLAST_RADIUS auf null.
+const BLAST_FULL := 1.0
+const GRENADE_DAMAGE := 80.0
+const GRENADE_FUSE := 2.5
+const GRENADE_SPEED := 15.0
+const GRENADE_COOLDOWN := 0.8
+const ROCKET_SPEED := 40.0
+
+# --- Beute ---
+const CHESTS := 40
+const GROUND_SPOTS := 60
+## Anteil der Fundstellen am Boden, an denen eine Waffe liegt.
+const GROUND_WEAPON_CHANCE := 0.5
+## Reichweite für Aufheben und Öffnen: so weit bietet es das Spiel an ...
+const REACH := 2.4
+## ... und so weit lässt es der Server zu (Netzwerkruckler).
+const SERVER_REACH := 3.4
+## Spielraum für Zeitprüfungen (Feuerrate).
+const TIME_GRACE := 0.12
+
+
+# --- Würfeln -----------------------------------------------------------------------------
+
+## Zufälliger Index nach Gewichten.
+static func pick_weighted(weights: Array, rng: RandomNumberGenerator) -> int:
+	var total := 0.0
+	for w: float in weights:
+		total += w
+	var roll := rng.randf() * total
+	for i in weights.size():
+		roll -= weights[i]
+		if roll < 0.0 and weights[i] > 0.0:
+			return i
+	for i in range(weights.size() - 1, -1, -1): # Rundung: letzter mit Gewicht
+		if weights[i] > 0.0:
+			return i
+	return 0
+
+
+static func _pick_kind(table: Dictionary, rng: RandomNumberGenerator) -> String:
+	var kinds := table.keys()
+	return kinds[pick_weighted(kinds.map(func(k: String) -> float: return table[k]["chance"]), rng)]
+
+
+static func rarity_weights(kind: String) -> Array:
+	return WEAPONS[kind].get("rarity", RARITY_WEIGHTS)
+
+
+static func roll_weapon(rng: RandomNumberGenerator) -> Dictionary:
+	var kind := _pick_kind(WEAPONS, rng)
+	return make_item(kind, pick_weighted(rarity_weights(kind), rng))
+
+
+static func roll_item(rng: RandomNumberGenerator) -> Dictionary:
+	var kind := _pick_kind(ITEMS, rng)
+	return make_item(kind, -1, ITEMS[kind]["found"])
+
+
+## Inhalt einer Kiste: eine Waffe und ein Gegenstand.
+static func roll_chest(rng: RandomNumberGenerator) -> Array:
+	return [roll_weapon(rng), roll_item(rng)]
+
+
+## Fundstelle am Boden: Waffe oder Gegenstand.
+static func roll_ground(rng: RandomNumberGenerator) -> Dictionary:
+	return roll_weapon(rng) if rng.randf() < GROUND_WEAPON_CHANCE else roll_item(rng)
+
+
+# --- Gegenstände -------------------------------------------------------------------------
+
+static func make_item(kind: String, rarity := -1, count := 1) -> Dictionary:
+	if WEAPONS.has(kind):
+		return { "kind": kind, "rarity": rarity, "ammo": WEAPONS[kind]["mag"], "reserve": WEAPONS[kind]["reserve"], "count": 1 }
+	return { "kind": kind, "rarity": -1, "ammo": 0, "reserve": 0, "count": count }
+
+
+static func is_weapon(item: Dictionary) -> bool:
+	return WEAPONS.has(item.get("kind", ""))
+
+
+## Anzeigename, bei Waffen mit Stufe, z. B. „Sturmgewehr (Lila)“ oder „Granate x2“.
+static func label(item: Dictionary) -> String:
+	if item.is_empty():
+		return ""
+	if is_weapon(item):
+		return "%s (%s)" % [WEAPONS[item["kind"]]["name"], RARITY_NAMES[item["rarity"]]]
+	var text: String = ITEMS[item["kind"]]["name"]
+	return text if item["count"] <= 1 else "%s x%d" % [text, item["count"]]
+
+
+static func color(item: Dictionary) -> Color:
+	return RARITY_COLORS[item["rarity"]] if is_weapon(item) else NO_RARITY_COLOR
+
+
+## Schaden einer Kugel bzw. Rakete.
+static func damage(kind: String, rarity: int, head := false) -> float:
+	return WEAPONS[kind]["damage"] * RARITY_DAMAGE[rarity] * (WEAPONS[kind]["head"] if head else 1.0)
+
+
+## Anteil des Schadens einer Explosion in dieser Entfernung (0..1).
+static func blast_factor(distance: float) -> float:
+	return clampf(1.0 - (distance - BLAST_FULL) / (BLAST_RADIUS - BLAST_FULL), 0.0, 1.0)
+
+
+## Für das Netz: ein Gegenstand als fünf kleine Zahlen; leer = Art -1.
+static func pack(items: Array) -> PackedInt32Array:
+	var data := PackedInt32Array()
+	for item: Dictionary in items:
+		if item.is_empty():
+			data.append_array([-1, 0, 0, 0, 0])
+		else:
+			data.append_array([KINDS.find(item["kind"]), item["rarity"], item["ammo"], item["reserve"], item["count"]])
+	return data
+
+
+static func unpack(data: PackedInt32Array) -> Array:
+	var items: Array = []
+	for i in range(0, data.size() - 4, 5):
+		if data[i] < 0 or data[i] >= KINDS.size():
+			items.append({})
+		else:
+			items.append({ "kind": KINDS[data[i]], "rarity": data[i + 1], "ammo": data[i + 2],
+					"reserve": data[i + 3], "count": data[i + 4] })
+	return items

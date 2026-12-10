@@ -6,8 +6,8 @@
 script = ExtResource("1_info")
 id = "battle_royale"
 title = "Battle Royale"
-description = "Spring aus dem Flugzeug über der Insel ab und bleib in der schrumpfenden Zone. Wer als Letzter übrig ist, gewinnt."
-controls = "Leertaste abspringen · in der Luft mit WASD lenken · WASD laufen · Leertaste springen · Strg/C ducken · Maus umsehen"
+description = "Spring über der Insel ab, such dir in Kisten Waffen und bleib in der schrumpfenden Zone. Wer als Letzter übrig ist, gewinnt."
+controls = "Leertaste abspringen · WASD lenken/laufen · Strg/C ducken · Linksklick schießen/benutzen · Rechtsklick zielen · R nachladen · 1–5/Mausrad Platz · E aufheben/öffnen · G ablegen"
 scene_path = "res://minigames/battle_royale/battle_royale.tscn"
 supports_solo = true
 supports_teams = false

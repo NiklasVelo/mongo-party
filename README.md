@@ -1030,8 +1030,8 @@ eines Teams bekommen deshalb dieselben Punkte.
 
 ## Battle Royale (im Bau)
 
-Noch ohne Waffen, deshalb nicht in der Zufallsauswahl (`TEST_MINIGAMES`). Starten mit
-`--minigame battle_royale` am Server. 2 bis 8 Spieler, vorerst nur solo.
+Noch nicht in der Zufallsauswahl (`TEST_MINIGAMES`). Starten mit `--minigame battle_royale` am
+Server. 2 bis 8 Spieler, vorerst nur solo (Teams und Wiederbeleben fehlen noch).
 
 - **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
   sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
@@ -1048,7 +1048,22 @@ Noch ohne Waffen, deshalb nicht in der Zufallsauswahl (`TEST_MINIGAMES`). Starte
   nur an, wenn sie möglich sind (`_check_report`, `_check_ground`: Tempo, Kartenrand, Wände, Schweben),
   sonst setzt er die Figur zurück. Was schneller als normal bewegt (z. B. ein Rückstoß), muss dort
   berücksichtigt werden.
-- Wo Waffen, Beute, Teams und Wiederbeleben anschließen, steht am Anfang von `battle_royale.gd`.
+- **Waffen** (`br_rules.gd`, dort stehen alle Werte): Pistole, Maschinenpistole, Sturmgewehr,
+  Schrotflinte, Sniper (mit Zielfernrohr) und Raketenwerfer. Jede gibt es in **Seltenheitsstufen**:
+  grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
+  Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
+  die Stufe (`RARITY_WEIGHTS`). Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
+- **Inventar:** 5 Plätze für alles. Munition ist unbegrenzt (Raketenwerfer: 5 Raketen). Ist es voll,
+  tauscht Aufheben den gewählten Platz. Wer ausscheidet oder geht, lässt alles fallen.
+- **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank; beim Heilen ist man
+  langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
+- **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
+  stehen fest, den Inhalt würfelt der Server jede Runde neu; übers Netz gehen nur Änderungen.
+- **Kampf** (`br_combat.gd`): Clients schicken nur Wünsche (schießen auf Punkt X, aufheben ...). Der
+  Server prüft Phase, Feuerrate, Munition, Reichweite und Wände und rechnet Streuung und Treffer.
+- Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
+  `tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`.
+- Wo Teams und Wiederbeleben anschließen, steht am Anfang von `battle_royale.gd`.
 
 ## Ein neues Minispiel hinzufügen
 
