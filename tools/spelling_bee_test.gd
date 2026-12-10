@@ -1,0 +1,144 @@
+extends SceneTree
+## Tests der Regeln und Wörter von Spelling Bee ohne Fenster und ohne Autoloads:
+##   godot --headless --path . --script tools/spelling_bee_test.gd
+## Endet mit 0 (alles gut) oder 1.
+
+const Rules := preload("res://minigames/spelling_bee/rules.gd")
+const WordList := preload("res://minigames/spelling_bee/word_list.gd")
+
+var _failed := 0
+var _checks := 0
+
+
+func _initialize() -> void:
+	_test_words()
+	_test_input()
+	_test_schedule()
+	_test_rounds()
+	_test_all_out()
+	_test_leaving()
+	_test_alone()
+	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		printerr("FEHLER: ", what)
+
+
+func _test_words() -> void:
+	var total := 0
+	var seen := {}
+	for level in range(1, Rules.LEVELS + 1):
+		var words := WordList.words(level)
+		total += words.size()
+		_check(words.size() >= 200, "Stufe %d hat nur %d Wörter" % [level, words.size()])
+		for word in words:
+			_check(Rules.clean(word) == word and word.length() >= 3, "nicht tippbar: " + word)
+			_check(not seen.has(Rules.fold(word)), "doppelt: " + word)
+			seen[Rules.fold(word)] = true
+		# Erst alle Wörter einmal, dann wieder von vorn
+		var picked := {}
+		for i in words.size():
+			picked[WordList.pick(level)] = true
+		_check(picked.size() == words.size(), "Stufe %d wiederholt sich zu früh" % level)
+		_check(words.has(WordList.pick(level)), "Stufe %d: nach dem letzten Wort geht es nicht weiter" % level)
+	_check(total >= 2000, "nur %d Wörter" % total)
+	var parsed := WordList.parse("# x\n[2]\nHaus\r\n\nzwei Wörter\nBaum1\n[3]\nMaß\n")
+	_check(parsed == { 2: ["Haus"], 3: ["Maß"] }, "falsch gelesen: %s" % parsed)
+	_check(WordList.pick(99) != "", "unbekannte Stufe")
+
+
+func _test_input() -> void:
+	_check(Rules.is_correct("haus", "Haus") and Rules.is_correct("HAUS", "Haus"), "Großschreibung zählt")
+	_check(Rules.is_correct("ÄRGER", "Ärger") and Rules.is_correct("STRAẞE", "Straße"), "große Umlaute")
+	for pair: Array in [["Aerger", "Ärger"], ["Arger", "Ärger"], ["Strasse", "Straße"], ["", "Haus"], ["Hau", "Haus"], ["Hauss", "Haus"]]:
+		_check(not Rules.is_correct(pair[0], pair[1]), "%s gilt als %s" % pair)
+	_check(Rules.clean("Ha us[b]1\nß") == "Hausbß", "nicht gesäubert: " + Rules.clean("Ha us[b]1\nß"))
+	_check(Rules.clean("x".repeat(5000)).length() == Rules.MAX_LETTERS, "zu lang")
+	_check(not Rules.is_letter("") and not Rules.is_letter("ab") and not Rules.is_letter("é"), "kein Buchstabe")
+
+
+func _test_schedule() -> void:
+	for count in range(1, 9):
+		var levels := Rules.make_schedule(count)
+		_check(levels.count(Rules.LEVELS) == Rules.FINAL_ROUNDS, "%d Spieler: schwierigste Stufe nicht 3-mal" % count)
+		var warmup := levels.slice(0, -Rules.FINAL_ROUNDS)
+		for i in warmup.size():
+			_check(warmup[i] < levels[i + 1], "%d Spieler: wird nicht schwieriger" % count)
+
+
+## Spielt eine Runde: Wer in wrong steht, liegt falsch; wer in late steht, antwortet gar nicht.
+func _round(rules: Rules, wrong: Array, late: Array = []) -> void:
+	rules.next_round()
+	for group: Array in rules.turn_groups():
+		var active: Array[int] = []
+		active.assign(group)
+		var answers := {}
+		for id in active:
+			if not late.has(id):
+				answers[id] = { "ok": not wrong.has(id) }
+		for id in rules.losers(active, answers):
+			rules.eliminate(id)
+
+
+func _test_rounds() -> void:
+	# Alle überleben alles: alle gewinnen
+	var order: Array[int] = [5, 3, 9]
+	var rules := Rules.new(order)
+	var rounds := 0
+	while not rules.is_over():
+		_round(rules, [])
+		rounds += 1
+	_check(rounds == rules.schedule.size() and rules.final_round() == 3, "Ende nach der dritten schwierigsten Runde")
+	_check(rules.winners() == order, "alle Überlebenden gewinnen")
+	# Einer fällt falsch, einer zu langsam aus
+	rules = Rules.new(order)
+	_round(rules, [3])
+	_check(rules.alive == [5, 9] and not rules.is_over(), "3 ist raus")
+	_round(rules, [], [5])
+	_check(rules.is_over() and rules.winners() == [9], "9 gewinnt")
+	var scores := rules.scores()
+	_check(scores[9] > scores[5] and scores[5] > scores[3], "Rangfolge")
+
+
+func _test_all_out() -> void:
+	# In derselben Runde fliegen alle Verbliebenen raus: die teilen sich den Sieg
+	var rules := Rules.new([1, 2, 3] as Array[int])
+	_round(rules, [2])
+	_round(rules, [1, 3])
+	_check(rules.is_over() and rules.alive.is_empty(), "alle raus")
+	_check(rules.winners() == [1, 3] and rules.scores()[1] == rules.scores()[3], "Sieg geteilt")
+	_check(rules.scores()[2] < rules.scores()[1], "2 war früher raus")
+
+
+func _test_leaving() -> void:
+	var rules := Rules.new([1, 2, 3] as Array[int])
+	rules.next_round()
+	rules.remove(1)
+	_check(not rules.is_decided_early(), "zwei übrig")
+	rules.remove(2)
+	_check(rules.is_decided_early() and rules.winners() == [3], "Gegner weg")
+	# 1 fliegt raus, 2 geht, 3 war noch nicht dran: 3 muss noch tippen
+	rules = Rules.new([1, 2, 3] as Array[int])
+	rules.next_round()
+	rules.eliminate(1)
+	rules.remove(2)
+	_check(not rules.is_decided_early(), "3 muss noch")
+	rules.eliminate(3)
+	_check(rules.is_over() and rules.winners() == [1, 3], "1 und 3 gleichauf")
+	rules.eliminate(3)
+	rules.remove(3)
+	rules.remove(1)
+	_check(rules.winners().is_empty() and rules.is_decided_early(), "niemand mehr da")
+
+
+func _test_alone() -> void:
+	var rules := Rules.new([7] as Array[int])
+	_round(rules, [])
+	_check(not rules.is_over() and not rules.is_decided_early(), "allein geht es weiter")
+	_round(rules, [7])
+	_check(rules.is_over() and rules.winners() == [7], "allein vorbei")

@@ -6,7 +6,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
-> „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“
+> „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“ und „Tasten-Duell“.
 
 ## Ordnerstruktur
@@ -786,6 +786,28 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Nach Enter bleibt das Ratefeld zum Weitertippen bereit, bis der Durchgang endet. Test:
   `godot --headless --path . res://tools/kritzel_chat_test.tscn`.
 - Bots kritzeln Schleifen bzw. raten Wörter, die zu Länge und aufgedeckten Buchstaben passen.
+
+## Spelling Bee
+
+- Die Spieler stehen auf einer Bühne und sind nacheinander dran (`minigames/spelling_bee/`), nur
+  solo, 1–8 Spieler. Ein Wort ist kurz zu sehen (0,9 s + 0,08 s je Buchstabe), verschwindet und
+  muss eingetippt werden (3 s + 0,4 s je Buchstabe). Falsch oder zu langsam = raus. Groß/klein
+  ist egal, Umlaute und ß zählen. Was bei Zeitablauf dasteht, gilt auch ohne Enter.
+- Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es vier Knöpfe.
+- Sechs Stufen, jede Runde wird schwieriger; die schwierigste läuft dreimal, dann gewinnen alle,
+  die noch leben. Bis 4 Spieler kommen alle Stufen dran, ab 5 fehlt Stufe 2, ab 7 geht es über
+  die Stufen 2 und 4 gleich zur schwierigsten (sonst wird es zäh).
+- Eine Runde wird immer zu Ende gespielt. Fliegen dabei alle Verbliebenen raus, teilen sie sich
+  den Sieg. Wer später rausfliegt, ist besser; dieselbe Runde = derselbe Platz.
+- Der Server prüft Wort, Reihenfolge und Zeit. Es gibt absichtlich kein Eingabefeld, nur
+  einzelne Tasten: So lässt sich nichts einfügen (Strg+V).
+- Wörter: `assets/woerter/spelling_bee.txt`, je Zeile eines unter `[Stufe]`. Neue einfach dazuschreiben
+  (Anleitung oben in der Datei), dann `python3 tools/spelling_bee_pruefen.py`.
+- Testbots machen bei 20 % der Wörter Fehler, einstellbar mit `--bot-fehler N` (Prozent). Tests:
+  `godot --headless --path . --script tools/spelling_bee_test.gd` (Regeln, Wörter) und
+  `godot --headless --path . res://tools/spelling_bee_szene_test.tscn` (Tippen, ganze Runden).
+- Zeiten und Regeln stehen in `rules.gd`. Eine Mutation (z. B. „alle gleichzeitig dasselbe Wort“)
+  ändert dort `turn_groups()` (wer tippt zusammen) und `losers()` (wer fliegt raus).
 
 ## Klavier-Hero
 
