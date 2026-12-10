@@ -128,6 +128,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		avatar.face_camera = true
 		avatar.can_crouch = true
 		avatar.step_sound = "schritt_dumpf" # Wiese
+		avatar.step_volume_db = -6.0
 		_add_hitbox(id, avatar)
 		# Keine Namen über den Köpfen (sonst verraten sie jedes Versteck)
 		avatar.character.set_name_visible(false)
