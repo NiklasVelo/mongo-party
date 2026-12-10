@@ -9,9 +9,15 @@ extends Minigame
 ##
 ## Server: Turnierbaum, Zeitpunkte, prüft Schüsse (Strahl gegen Körperbox).
 ## Clients: Ego-Sicht für die Duellanten, Tribünen-Kamera für alle anderen.
+##
+## Mutation „Zu Pferd“: Die Duellanten reiten im Kreis (ride.gd). _ride ist nur dann gesetzt;
+## wo jemand ist, sagen _body_position, _eye_position und _center_yaw für beide Varianten.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
+const Ride := preload("ride.gd")
+const Horse := preload("horse.gd")
+const ServerClock := preload("server_clock.gd")
 
 const INTRO_TIME := 3.0
 const WAIT_MIN := 3.0
@@ -25,6 +31,13 @@ const EYE := 1.67
 const MAX_LOOK_YAW := 0.9
 const MAX_LOOK_PITCH := 0.5
 const MOUSE_SENSITIVITY := 0.0022
+# Zu Pferd
+const RIDE_FIGHT_TIME := 10.0 # statt FIGHT_TIME
+const RIDE_SLOWER := 0.2 # so viel langsamer wird es bei jeder Wiederholung
+const RIDE_MIN_RATE := 0.4
+## Der Server prüft den Schuss gegen den Augenblick, den der Schütze gesehen hat, aber nie
+## weiter zurück als so viele Sekunden.
+const MAX_REWIND := 0.6
 
 enum State { WAITING, INTRO, READY, FIGHT, RESULT, DONE }
 
@@ -66,6 +79,15 @@ var _hint_label: Label
 var _bracket_label: Label
 var _flash: ColorRect
 
+# Zu Pferd
+var _ride: Ride # null = zu Fuß
+var _ride_time := 0.0 # Serverzeit, die gerade zu sehen ist
+var _clock := ServerClock.new()
+var _clock_left := 0.0
+var _horses: Array[Horse] = []
+var _fallen := -1 # vom Pferd gefallen (Peer-ID)
+var _last_center := 0.0
+
 
 # --- Lebenszyklus ----------------------------------------------------------------------
 
@@ -83,8 +105,12 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_seat(id)
 	for id in p_players:
 		_score[id] = 0
+	if has_mutation("zu_pferd"):
+		process_priority = 1 # nach den Figuren, deren Beine die Reithaltung überschreibt
 	if NetworkManager.is_dedicated_server():
 		return
+	if has_mutation("zu_pferd"):
+		_build_horses()
 	_camera = Camera3D.new()
 	_camera.fov = 70.0
 	_camera.far = 400.0
@@ -144,6 +170,8 @@ func _process(delta: float) -> void:
 					_start_duel(_duel[0], _duel[1], "Niemand getroffen – noch einmal!")
 				State.RESULT:
 					_next_duel()
+	if _ride:
+		_ride_tick(delta)
 	if _camera:
 		_local_tick(delta)
 
@@ -190,6 +218,12 @@ func _start_duel(a: int, b: int, note: String) -> void:
 	var off := Vector2(randf_range(0.18, 0.32) * (1 if randf() < 0.5 else -1), randf_range(-0.3, -0.18))
 	var data := { "a": a, "b": b, "note": note, "round": _tour_round, "offset": off,
 			"bracket": _bracket_text() }
+	if has_mutation("zu_pferd"):
+		var now := _server_time()
+		var ride: Ride = Ride.create(now)
+		if _ride and _repeats > 0: # Wiederholung: weiterreiten, aber langsamer
+			ride = _ride.continued(now, maxf(RIDE_MIN_RATE, 1.0 - RIDE_SLOWER * _repeats))
+		data["ride"] = ride.to_data()
 	_on_duel(data)
 	rpc_clients(&"_rpc_duel", data)
 
@@ -203,7 +237,7 @@ func _begin_ready() -> void:
 
 func _signal() -> void:
 	_state = State.FIGHT
-	_timer = FIGHT_TIME
+	_timer = RIDE_FIGHT_TIME if _ride else FIGHT_TIME
 	_signal_msec = Time.get_ticks_msec()
 	_on_signal()
 	rpc_clients(&"_rpc_signal")
@@ -227,9 +261,19 @@ func _rpc_draw() -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_shoot(origin: Vector3, dir: Vector3) -> void:
-	if not is_server():
-		return
-	var id := get_sender_id()
+	if is_server() and _ride == null:
+		_shoot(get_sender_id(), origin, dir)
+
+
+## Zu Pferd: time ist die Serverzeit, die der Schütze beim Abdrücken gesehen hat.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_shoot_mounted(origin: Vector3, dir: Vector3, time: float) -> void:
+	if is_server() and _ride and is_finite(time):
+		var now := _server_time()
+		_shoot(get_sender_id(), origin, dir, clampf(time, now - MAX_REWIND, now + 0.1))
+
+
+func _shoot(id: int, origin: Vector3, dir: Vector3, time := 0.0) -> void:
 	if _state != State.FIGHT or not _duel.has(id) or not _drawn.has(id) \
 			or not origin.is_finite() or not dir.is_finite():
 		return
@@ -237,13 +281,21 @@ func _rpc_shoot(origin: Vector3, dir: Vector3) -> void:
 	if now - int(_last_shot.get(id, -100000)) < int((SHOT_COOLDOWN - 0.1) * 1000.0):
 		return
 	_last_shot[id] = now
-	var other := _duel[1 - _duel.find(id)]
-	var own_pos := _duel_position(_duel.find(id))
-	if origin.distance_to(own_pos + Vector3.UP * EYE) > 2.0:
-		origin = own_pos + Vector3.UP * EYE
-	var target := _duel_position(_duel.find(other))
-	var box := AABB(target + Vector3(-0.38, 0.0, -0.38), Vector3(0.76, 1.95, 0.76))
-	var hit = box.intersects_ray(origin, dir.normalized())
+	var index := _duel.find(id)
+	var other := _duel[1 - index]
+	var hit = null
+	if _ride:
+		var eye: Vector3 = _ride.eye(index, time)
+		if origin.distance_to(eye) > 0.5:
+			origin = eye
+		hit = _ride.hit(1 - index, time, origin, dir.normalized())
+	else:
+		var own_pos := _duel_position(index)
+		if origin.distance_to(own_pos + Vector3.UP * EYE) > 2.0:
+			origin = own_pos + Vector3.UP * EYE
+		var target := _duel_position(1 - index)
+		var box := AABB(target + Vector3(-0.38, 0.0, -0.38), Vector3(0.76, 1.95, 0.76))
+		hit = box.intersects_ray(origin, dir.normalized())
 	var end: Vector3 = hit if hit != null else origin + dir.normalized() * 60.0
 	_on_shot(id, end)
 	rpc_clients(&"_rpc_shot", id, end)
@@ -356,6 +408,8 @@ func _on_duel(data: Dictionary) -> void:
 		if id != a and id != b:
 			_seat(id)
 	_duel.assign([a, b])
+	if data.has("ride"):
+		_mount(data["ride"])
 	for i in 2:
 		var c: Character = _characters.get(_duel[i])
 		if c == null:
@@ -372,7 +426,8 @@ func _on_duel(data: Dictionary) -> void:
 	_bot_reaction = -1.0
 	var me := _duel.find(local_id())
 	if me >= 0:
-		_yaw = (-PI / 2.0 if me == 0 else PI / 2.0) + _offset.x
+		_last_center = _center_yaw(me)
+		_yaw = _last_center + _offset.x
 		_pitch = _offset.y
 		if can_capture_mouse() and not _is_bot:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -429,6 +484,10 @@ func _on_result(winner: int, loser: int, text: String) -> void:
 		tween.tween_property(l, "rotation:x", PI / 2.0, 0.5) \
 				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tween.parallel().tween_property(l, "position:y", 0.3, 0.5)
+		if _ride:
+			_fall_off(loser, l, tween)
+	if _ride:
+		_ride.stopped = _server_time()
 	if _center_label == null:
 		return
 	# Ergebnis von der Tribüne aus zeigen
@@ -457,6 +516,7 @@ func _on_player_left(id: int) -> void:
 
 func _on_game_over(text: String, champion: int) -> void:
 	_state = State.DONE
+	_dismount_all()
 	for id: int in _characters:
 		_seat(id)
 	var c: Character = _characters.get(champion)
@@ -485,7 +545,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var sens := MOUSE_SENSITIVITY * Settings.mouse("first_person")
 			_yaw -= event.relative.x * sens
 			_pitch = clampf(_pitch - event.relative.y * sens, -MAX_LOOK_PITCH, MAX_LOOK_PITCH)
-			var center := -PI / 2.0 if _duel.find(local_id()) == 0 else PI / 2.0
+			var center := _center_yaw(_duel.find(local_id()))
 			_yaw = center + clampf(angle_difference(center, _yaw), -MAX_LOOK_YAW, MAX_LOOK_YAW)
 	elif event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -513,7 +573,10 @@ func _try_shoot() -> void:
 		return
 	_cooldown = SHOT_COOLDOWN
 	_kick = 1.0
-	rpc_server(&"_rpc_shoot", _camera.global_position, -_camera.global_basis.z)
+	if _ride:
+		rpc_server(&"_rpc_shoot_mounted", _camera.global_position, -_camera.global_basis.z, _ride_time)
+	else:
+		rpc_server(&"_rpc_shoot", _camera.global_position, -_camera.global_basis.z)
 
 
 func _local_tick(delta: float) -> void:
@@ -523,9 +586,8 @@ func _local_tick(delta: float) -> void:
 	_flash.color.a = maxf(0.0, _flash.color.a - delta * 0.8)
 	var me := _duel.find(local_id())
 	if me >= 0 and _state in [State.INTRO, State.READY, State.FIGHT]:
+		_camera.global_position = _eye_position(me)
 		_bot_tick(delta)
-		var eye := _duel_position(me) + Vector3.UP * EYE
-		_camera.global_position = eye
 		_camera.rotation = Vector3(_pitch + _kick * 0.08, _yaw, 0)
 		# Revolver: im Holster unten, gezogen vorn in der Mitte
 		var up := 1.0 - (_draw_left / DRAW_TIME) if _drawn_local else 0.0
@@ -561,8 +623,8 @@ func _bot_tick(delta: float) -> void:
 		_bot_reaction = DRAW_TIME + randf_range(0.1, 0.3)
 		return
 	var me := _duel.find(local_id())
-	var target := _duel_position(1 - me) + Vector3.UP * 1.2
-	var to := target - (_duel_position(me) + Vector3.UP * EYE)
+	var target := _body_position(1 - me) + Vector3.UP * 1.2
+	var to := target - _eye_position(me)
 	_yaw = atan2(-to.x, -to.z) + randf_range(-0.05, 0.05)
 	_pitch = atan2(to.y, Vector2(to.x, to.z).length()) + randf_range(-0.08, 0.08)
 	_camera.rotation = Vector3(_pitch, _yaw, 0)
@@ -573,13 +635,121 @@ func _bot_tick(delta: float) -> void:
 func _tribune_camera() -> void:
 	if _camera == null:
 		return
-	_camera.global_position = Vector3(0, 7.0, 18.0)
+	# Zu Pferd höher, sonst verdecken die Zuschauer die vordere Hälfte der Bahn
+	_camera.global_position = Vector3(0, 11.0, 15.0) if has_mutation("zu_pferd") else Vector3(0, 7.0, 18.0)
 	_camera.look_at(Vector3(0, 1.0, 0))
 	_camera.fov = 50.0
 
 
 func _duel_position(index: int) -> Vector3:
 	return Vector3(-DUEL_DISTANCE if index == 0 else DUEL_DISTANCE, 0, 0)
+
+
+## Füße eines Duellanten, so wie er gerade zu sehen ist.
+func _body_position(index: int) -> Vector3:
+	return _ride.rider(index, _ride_time) if _ride else _duel_position(index)
+
+
+func _eye_position(index: int) -> Vector3:
+	return _ride.eye(index, _ride_time) if _ride else _duel_position(index) + Vector3.UP * EYE
+
+
+## Blickrichtung geradeaus; die Maus dreht davon weg.
+func _center_yaw(index: int) -> float:
+	if _ride:
+		return _ride.inward(index, _ride_time)
+	return -PI / 2.0 if index == 0 else PI / 2.0
+
+
+# --- Mutation „Zu Pferd“ ------------------------------------------------------------------
+
+func _server_time() -> float:
+	return ServerClock.local() if is_server() else _clock.now(ServerClock.local())
+
+
+## Client fragt nach der Uhr des Servers; sent ist seine eigene Uhr.
+@rpc("any_peer", "call_remote", "unreliable")
+func _rpc_ask_time(sent: float) -> void:
+	var id := get_sender_id()
+	if is_server() and GameManager.get_viewers().has(id) and NetworkManager.is_peer_connected(id):
+		_rpc_time.rpc_id(id, sent, ServerClock.local())
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_time(sent: float, server_time: float) -> void:
+	_clock.add_sample(sent, server_time, ServerClock.local())
+
+
+func _build_horses() -> void:
+	for coat: Array in [[Color(0.5, 0.29, 0.16), Color(0.17, 0.11, 0.08)], [Color(0.78, 0.72, 0.64), Color(0.42, 0.36, 0.32)]]:
+		var horse := Horse.new()
+		add_child(horse)
+		horse.build(coat[0], coat[1])
+		horse.visible = false
+		_horses.append(horse)
+
+
+## Duell beginnt: beide sitzen auf (_duel ist schon gesetzt).
+func _mount(data: Array) -> void:
+	_ride = Ride.from_data(data)
+	_fallen = -1
+	if not is_server():
+		_clock.guess(_ride.start, ServerClock.local())
+	_ride_time = _server_time()
+	for i in _horses.size():
+		_horses[i].set_blanket(NetworkManager.get_player_color(_duel[i]))
+		_horses[i].visible = true
+
+
+func _dismount_all() -> void:
+	_ride = null
+	_fallen = -1
+	for horse in _horses:
+		horse.visible = false
+
+
+func _ride_tick(delta: float) -> void:
+	if not is_server():
+		_clock.tick(delta)
+		_clock_left -= delta
+		if _clock_left <= 0.0:
+			_clock_left = 0.3 if not _clock.is_settled() else 2.0
+			rpc_server(&"_rpc_ask_time", ServerClock.local())
+	_ride_time = _server_time()
+	for i in _horses.size():
+		_horses[i].position = _ride.ground(i, _ride_time)
+		_horses[i].rotation.y = _ride.heading(i, _ride_time)
+		_horses[i].pose(_ride.stride(i, _ride_time), _ride.pace(_ride_time), _ride.bob(i, _ride_time))
+	for i in 2:
+		var c: Character = _characters.get(_duel[i])
+		if c and _duel[i] != _fallen:
+			c.position = _ride.rider(i, _ride_time)
+			c.rotation = Vector3(0, _ride.facing(i, _ride_time), 0)
+			_set_legs(c, true, _ride.heading(i, _ride_time) - c.rotation.y)
+	# Der Blick schwenkt mit dem Pferd mit, die Maus dreht nur relativ dazu.
+	var me := _duel.find(local_id())
+	if me >= 0:
+		var center := _center_yaw(me)
+		_yaw += angle_difference(_last_center, center)
+		_last_center = center
+
+
+## Beine links und rechts am Pferd, während der Oberkörper zum Gegner schaut. twist: wie weit
+## das Pferd dazu verdreht ist.
+func _set_legs(c: Character, mounted: bool, twist := 0.0) -> void:
+	for side: int in [-1, 1]:
+		var leg: Node3D = c.get_node("Model/LegL" if side < 0 else "Model/LegR")
+		var hip := Vector3(side * 0.16, 0.65, 0)
+		leg.position = hip.rotated(Vector3.UP, twist) if mounted else hip
+		leg.rotation = Vector3(0.3, twist, side * 0.5) if mounted else Vector3.ZERO
+
+
+## Der Verlierer fällt nach innen vom Pferd, damit es nicht über ihn läuft.
+func _fall_off(id: int, c: Character, tween: Tween) -> void:
+	_fallen = id
+	_set_legs(c, false)
+	tween.parallel().tween_property(c, "position:x", c.position.x * 0.7, 0.5)
+	tween.parallel().tween_property(c, "position:z", c.position.z * 0.7, 0.5)
 
 
 ## Figur auf ihren Tribünenplatz setzen.
@@ -594,6 +764,8 @@ func _seat(id: int) -> void:
 	c.rotation = Vector3.ZERO
 	c.anim = "sit"
 	c.visible = true
+	if has_mutation("zu_pferd"):
+		_set_legs(c, false)
 	_show_gun(id, false)
 
 
