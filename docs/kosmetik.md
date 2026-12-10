@@ -104,6 +104,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 | `slot` | `hair` (Haare/Hut), `face` (Gesicht) oder `beard` (Bart). Je Platz trägt man ein Stück. |
 | `unlock` | Bedingung, siehe unten |
 | `with_crown` | `true`: bleibt auf dem Siegerthron unter der Krone sichtbar (nur für Haare) |
+| `full_head` | `true`: Maske über den ganzen Kopf (nur für `face`). Haare, Hüte und Bärte sind darunter nicht zu sehen. |
 | `parts` | feste Bauteile |
 | `groups` | bewegliche Gruppen: `{"pivot": [x,y,z], "swing": 1.0, "mirror": true, "parts": [...]}` |
 

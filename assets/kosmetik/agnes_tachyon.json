@@ -1,0 +1,47 @@
+{
+	"name": "Agnes Tachyon",
+	"description": "Trink das hier. Nur ein kleines Experiment, du leuchtest höchstens drei Tage.",
+	"slot": "face",
+	"full_head": true,
+	"unlock": {"type": "win_minigame", "minigame": "wissensabfrage", "count": 3},
+	"parts": [
+		{"shape": "box", "color": "#ffe1cf", "pos": [0, -0.005, -0.28], "size": [0.535, 0.505, 0.16]},
+		{"shape": "cylinder", "color": "#ffffff", "pos": [0.125, -0.015, -0.36], "rot": [90, 0, 0], "scale": [1, 1, 0.909], "radius": 0.0825, "height": 0.03, "sides": 16, "outline": false, "mirror": true},
+		{"shape": "cylinder", "color": "#b5202f", "pos": [0.118, -0.015, -0.366], "rot": [90, 0, 0], "scale": [1, 1, 1.304], "radius": 0.0575, "height": 0.034, "sides": 16, "outline": false, "mirror": true},
+		{"shape": "cylinder", "color": "#e0525a", "pos": [0.118, -0.05, -0.372], "rot": [90, 0, 0], "scale": [1, 1, 0.8], "radius": 0.0375, "height": 0.028, "sides": 16, "outline": false, "mirror": true},
+		{"shape": "cylinder", "color": "#4a0d18", "pos": [0.118, -0.005, -0.374], "rot": [90, 0, 0], "scale": [1, 1, 1.364], "radius": 0.0275, "height": 0.032, "sides": 16, "outline": false, "mirror": true},
+		{"shape": "box", "color": "#74462f", "pos": [0.128, 0.058, -0.372], "rot": [0, 0, -5], "size": [0.19, 0.035, 0.035], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#ffe1cf", "pos": [0.128, 0.09, -0.366], "rot": [0, 0, -5], "size": [0.19, 0.035, 0.02], "outline": false, "mirror": true},
+		{"shape": "tube", "color": "#74462f", "points": [[0.05, 0.105, -0.368], [0.12, 0.135, -0.37], [0.2, 0.12, -0.368]], "radii": [0.008, 0.011, 0.006], "outline": false, "mirror": true},
+		{"shape": "tube", "color": "#8c3f3c", "points": [[-0.06, -0.165, -0.364], [0, -0.175, -0.364], [0.055, -0.162, -0.364], [0.085, -0.135, -0.364]], "radii": [0.008, 0.011, 0.011, 0.005], "outline": false},
+		{"shape": "cylinder", "color": "#f7b9a6", "pos": [0.2, -0.115, -0.36], "rot": [90, 0, 0], "scale": [1, 1, 0.438], "radius": 0.04, "height": 0.012, "sides": 16, "outline": false, "mirror": true},
+		{"shape": "box", "color": "#8f5c45", "pos": [0, 0.285, -0.02], "size": [0.6, 0.12, 0.66]},
+		{"shape": "box", "color": "#8f5c45", "pos": [0, 0.365, -0.01], "size": [0.52, 0.07, 0.52], "taper": 0.8},
+		{"shape": "box", "color": "#8f5c45", "pos": [0, 0.0, 0.258], "size": [0.6, 0.48, 0.09]},
+		{"shape": "box", "color": "#8f5c45", "pos": [0.285, 0.02, -0.005], "size": [0.06, 0.46, 0.58], "mirror": true},
+		{"shape": "box", "color": "#8f5c45", "pos": [0.0, 0.16, -0.37], "rot": [180, 0, 4], "size": [0.11, 0.34, 0.06], "taper": 0.15},
+		{"shape": "box", "color": "#8f5c45", "pos": [0.12, 0.205, -0.37], "rot": [180, 0, -6], "size": [0.15, 0.2, 0.06], "taper": 0.15},
+		{"shape": "box", "color": "#8f5c45", "pos": [-0.12, 0.205, -0.37], "rot": [180, 0, 10], "size": [0.15, 0.2, 0.06], "taper": 0.15},
+		{"shape": "box", "color": "#8f5c45", "pos": [0.225, 0.185, -0.37], "rot": [180, 0, -10], "size": [0.13, 0.25, 0.06], "taper": 0.15},
+		{"shape": "box", "color": "#8f5c45", "pos": [-0.225, 0.185, -0.37], "rot": [180, 0, 12], "size": [0.13, 0.25, 0.06], "taper": 0.15},
+		{"shape": "tube", "color": "#8f5c45", "points": [[0.27, 0.24, -0.3], [0.31, 0.03, -0.33], [0.325, -0.15, -0.31], [0.27, -0.3, -0.3]], "radii": [0.05, 0.065, 0.06, 0.008], "mirror": true},
+		{"shape": "box", "color": "#8f5c45", "pos": [0.315, -0.22, -0.12], "rot": [180, 0, -16], "size": [0.1, 0.2, 0.18], "taper": 0.2, "mirror": true},
+		{"shape": "box", "color": "#74462f", "pos": [0.315, -0.22, 0.06], "rot": [180, 0, -16], "size": [0.1, 0.2, 0.18], "taper": 0.2, "mirror": true},
+		{"shape": "box", "color": "#8f5c45", "pos": [0.315, -0.22, 0.22], "rot": [180, 0, -16], "size": [0.1, 0.2, 0.18], "taper": 0.2, "mirror": true},
+		{"shape": "box", "color": "#8f5c45", "pos": [-0.2, -0.24, 0.295], "rot": [164, 0, 0], "size": [0.22, 0.2, 0.1], "taper": 0.2},
+		{"shape": "box", "color": "#74462f", "pos": [0.0, -0.24, 0.295], "rot": [164, 0, 0], "size": [0.22, 0.2, 0.1], "taper": 0.2},
+		{"shape": "box", "color": "#8f5c45", "pos": [0.2, -0.24, 0.295], "rot": [164, 0, 0], "size": [0.22, 0.2, 0.1], "taper": 0.2},
+		{"shape": "tube", "color": "#8f5c45", "points": [[0.0, 0.36, -0.1], [-0.05, 0.5, -0.12], [0.03, 0.56, -0.2], [0.11, 0.5, -0.27]], "radii": [0.035, 0.035, 0.025, 0.005]},
+		{"shape": "tube", "color": "#8f5c45", "points": [[-0.2, 0.35, 0.15], [-0.29, 0.42, 0.24], [-0.36, 0.4, 0.28]], "radii": [0.06, 0.045, 0.005]},
+		{"shape": "tube", "color": "#8f5c45", "points": [[0.18, 0.35, 0.2], [0.24, 0.42, 0.3], [0.28, 0.4, 0.36]], "radii": [0.06, 0.045, 0.005]},
+		{"shape": "ring", "color": "#f2c84b", "pos": [0.36, 0.36, -0.06], "rot": [90, 0, 0], "radius": 0.05, "thickness": 0.012, "sides": 6, "outline": false},
+		{"shape": "ball", "color": "#5fd0c5", "pos": [0.36, 0.285, -0.06], "size": [0.045, 0.045, 0.045], "sides": 8, "outline": false},
+		{"shape": "ball", "color": "#e85c6b", "pos": [0.31, 0.395, -0.06], "size": [0.04, 0.04, 0.04], "sides": 8, "outline": false}
+	],
+	"groups": [
+		{ "pivot": [0.2, 0.32, 0.0], "mirror": true, "swing": -0.4, "parts": [
+			{"shape": "tube", "color": "#8f5c45", "points": [[0.2, 0.32, -0.02], [0.24, 0.45, -0.02], [0.26, 0.57, -0.01], [0.25, 0.72, 0.0]], "radii": [0.075, 0.1, 0.085, 0.008], "flat": 0.6},
+			{"shape": "tube", "color": "#5a3327", "points": [[0.205, 0.39, -0.07], [0.242, 0.47, -0.085], [0.255, 0.56, -0.07], [0.25, 0.66, -0.03]], "radii": [0.02, 0.052, 0.045, 0.005], "flat": 0.5, "outline": false}
+		] }
+	]
+}

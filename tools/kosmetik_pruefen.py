@@ -20,7 +20,7 @@ SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
              "flat", "length", "tip_radius", "turns", "ridge"}
-FILE_KEYS = {"name", "description", "slot", "unlock", "with_crown", "parts", "groups"}
+FILE_KEYS = {"name", "description", "slot", "unlock", "with_crown", "full_head", "parts", "groups"}
 GROUP_KEYS = {"pivot", "swing", "spin", "mirror", "parts"}
 MAX_TRIANGLES = 4000
 OUTLINE = 0.012
@@ -308,6 +308,8 @@ def check(path, minigames):
         errors.append(f"slot muss eines von {', '.join(SLOTS)} sein")
     if "with_crown" in data and not isinstance(data["with_crown"], bool):
         errors.append("with_crown muss true oder false sein")
+    if "full_head" in data and not isinstance(data["full_head"], bool):
+        errors.append("full_head muss true oder false sein")
     u = data.get("unlock")
     if not isinstance(u, dict):
         errors.append("unlock fehlt")

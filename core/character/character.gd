@@ -103,6 +103,9 @@ func _on_players_changed() -> void:
 ## Verstecken), ist es die Kosmetik auch. under_crown: Siegerehrung, Hüte weichen der Krone.
 func set_cosmetics(ids: Dictionary, under_crown := false) -> void:
 	var clean := CosmeticRegistry.sanitize(ids)
+	var face := CosmeticRegistry.get_cosmetic(clean.get("face", ""))
+	if face and face.full_head:
+		clean = { "face": face.id }
 	if under_crown and clean.has("hair") and not CosmeticRegistry.get_cosmetic(clean["hair"]).with_crown:
 		clean.erase("hair")
 	if clean == _cosmetics or DisplayServer.get_name() == "headless":
@@ -124,7 +127,9 @@ func set_cosmetics(ids: Dictionary, under_crown := false) -> void:
 func _fit_headband() -> void:
 	var band: Node3D = get_node_or_null("Model/Head/Headband")
 	if band:
-		band.scale = Vector3(1.24, 1.0, 1.32) if _cosmetics.has("hair") else Vector3.ONE
+		var face := CosmeticRegistry.get_cosmetic(_cosmetics.get("face", ""))
+		var wide := _cosmetics.has("hair") or (face != null and face.full_head)
+		band.scale = Vector3(1.24, 1.0, 1.32) if wide else Vector3.ONE
 
 
 ## Stirnband und Name in Teamfarbe (transparente Farbe = kein Team).

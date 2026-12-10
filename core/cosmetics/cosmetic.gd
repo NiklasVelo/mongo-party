@@ -32,6 +32,8 @@ var unlock_count := 1
 var unlock_minigame := ""
 ## Bleibt auch unter der Siegerkrone sichtbar (Haare ja, Hüte nein).
 var with_crown := false
+## Maske über den ganzen Kopf: Haare, Hüte und Bärte sind darunter nicht zu sehen.
+var full_head := false
 ## Bauteile, siehe cosmetic_mesh.gd
 var parts: Array = []
 var groups: Array = []
@@ -58,6 +60,7 @@ func read(new_id: String, data: Variant) -> String:
 	description = data["description"]
 	slot = data["slot"]
 	with_crown = data.get("with_crown", false) == true
+	full_head = data.get("full_head", false) == true
 	parts = data.get("parts", [])
 	groups = data.get("groups", [])
 	if parts.is_empty() and groups.is_empty():
