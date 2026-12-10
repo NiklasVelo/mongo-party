@@ -683,6 +683,10 @@ ihre Quellen liegen in `assets/sounds/`. Es gibt die Kanäle „Musik“ und „
 (`default_bus_layout.tres`) mit Reglern in den Einstellungen. Zum Anhören im Spiel:
 `tools/sound_test.sh MINISPIEL_ID [ANZAHL_BOTS]`.
 
+Gewinnt jemand ein Minispiel, hören alle beim Rundenergebnis `sieg` (`ui/round_overlay.gd`, gilt
+von selbst für jedes Minispiel). Bei völligem Gleichstand oder ohne Wertung bleibt es still. Die
+Siegerehrung am Ende der Partie hat ihren eigenen Klang (`jubel`, in `ui/victory_screen.gd`).
+
 ## Einleitung und Siegerehrung
 
 - Beim Start läuft eine Einleitung: 4 s Logo mit „Claude + Josh präsentieren“, danach

@@ -1,12 +1,13 @@
 # Soundeffekte: Quellen
 
-Alle Aufnahmen sind CC0 oder gemeinfrei, außer `jubel` (CC BY 4.0) und `reifen` (CC BY 3.0): Da ist die Namensnennung nötig.
+Alle Aufnahmen sind CC0 oder gemeinfrei, außer `jubel` (CC BY 4.0) und `reifen` (CC BY 3.0): Da ist die Namensnennung nötig. `sieg` ist Joshs eigene Komposition.
 Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 
 | Datei | Quelle |
 |---|---|
 | `gewehr_1`, `gewehr_2`, `revolver_1`, `revolver_2`, `mg_schuss` | The Free Firearm Sound Library (Tikka T3, Mosin Nagant, Smith & Wesson 642, PPSh), CC0, https://opengameart.org/content/the-free-firearm-sound-library |
 | `lampe_*`, `kritzel_*` und alle weiteren, die in `tools/sounds_erzeugen.py` stehen | selbst erzeugt mit `tools/sounds_erzeugen.py` |
+| `sieg` | von Josh für Mongo Party komponiert (MP3, unverändert) |
 | `zoom` | selbst erzeugt (per Code) |
 | `repetieren` | Gun reload sounds, CC0, https://opengameart.org/content/gun-reload-sounds |
 | `explosion` | Chunky Explosion von Joth, CC0, https://opengameart.org/content/chunky-explosion |
