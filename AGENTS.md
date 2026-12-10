@@ -21,9 +21,17 @@ automatisch ein Release** an alle Spieler.
   Kommentare, README, Commit-Messages und alle Texte im Spiel: **Deutsch**.
 
 **Git**
+- **Aktive Entwicklung findet immer nur auf dem Branch `dev` statt.** Vor der Arbeit prüfen
+  (`git branch --show-current`) und nie direkt auf `main` committen.
 - Nach jedem fertigen Feature committen **und auf `dev` pushen** (ausdrücklich erlaubt).
-- Auf `main` nur mergen/pushen, wenn der Nutzer ein Release will. Versionsnummer nie von Hand
-  für ein Release ändern, das macht der Workflow (README, „Branches, Version und Release“).
+- **Ein Push auf `main` ist immer eine Veröffentlichung** an alle Spieler. Deshalb nur, wenn der
+  Nutzer ein Release will, und nur so:
+  `git switch main && git merge --ff-only dev && git push && git switch dev`
+- Nach dem Push auf `main` prüfen, dass der Workflow „Spiel-Release“ durchgelaufen ist und das
+  neue Release mit allen drei Dateien bei GitHub steht. Erst dann ist es fertig. (Reine
+  `*.md`-Änderungen lösen kein Release aus.)
+- Die Versionsnummer zählt der Workflow hoch, nicht von Hand für ein Release ändern (README,
+  „Branches, Version und Release“).
 - Commit-Messages auf Deutsch, Zeile `Co-Authored-By: …` des jeweiligen Modells am Ende.
 - `build/` (Binaries, Windows-Zip) wird nicht bei jedem Feature neu gebaut.
 
@@ -94,7 +102,7 @@ Wichtige Muster:
 
 1. Offene Aufgabe aus der Liste unten nehmen (Reihenfolge einhalten).
 2. Umsetzen, kurz mit Bots testen, README aktualisieren.
-3. Committen, pushen, Aufgabe hier abhaken (`[x]`), Annahmen notieren.
+3. Committen, auf `dev` pushen, Aufgabe hier abhaken (`[x]`), Annahmen notieren.
 4. Kurz auf Deutsch berichten. Bei Designfragen, die der Nutzer nicht entschieden hat:
    sinnvoll entscheiden und die Annahme im Bericht nennen.
 

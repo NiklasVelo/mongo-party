@@ -98,7 +98,7 @@ einfach per Doppelklick (Linux: vorher `chmod +x MongoParty.x86_64`).
 
 ### Branches, Version und Release
 
-Entwickelt wird auf **`dev`**. Jeder Push auf **`main`** ist ein Release: GitHub
+Aktiv entwickelt wird **immer nur auf `dev`**, nie direkt auf `main`. Jeder Push auf **`main`** ist ein Release: GitHub
 (`.github/workflows/release.yml`) baut und signiert das Spiel und veröffentlicht es, der
 [Launcher](https://github.com/devjosh8/mongo-party-launcher) installiert es dann. Reine
 Änderungen an `*.md` lösen kein Release aus.
