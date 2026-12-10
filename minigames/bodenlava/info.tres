@@ -14,3 +14,4 @@ supports_teams = true
 min_players = 1
 max_players = 8
 max_duration = 120.0
+emotes_while_playing = true

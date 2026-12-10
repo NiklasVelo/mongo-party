@@ -17,6 +17,8 @@ signal disconnected(reason: String)
 ## Nur auf dem Server: Spieler wurde aufgenommen bzw. hat das Spiel verlassen.
 signal player_registered(id: int)
 signal player_left(id: int, info: Dictionary)
+## Ein Spieler macht ein Emote (auf allen Instanzen mit Bild).
+signal emote_played(id: int, emote_id: String)
 
 const DEFAULT_PORT := 7777
 const MAX_PLAYERS := 8
@@ -383,6 +385,57 @@ func _server_set_cosmetics(id: int, ids: Dictionary) -> void:
 	_broadcast_players()
 
 
+# --- Emotes ----------------------------------------------------------------------
+# Der Client schickt nur die Kennung. Der Server prüft Absender, Kennung, Spielphase und
+# Abklingzeit und verteilt sie; jede Figur des Spielers spielt sie ab (Character).
+
+const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
+## Abstand zwischen zwei Emotes eines Spielers (ms)
+const EMOTE_COOLDOWN := 1500
+## So viel früher nimmt der Server sie an, weil Pakete nicht gleichmäßig ankommen (ms).
+const EMOTE_TOLERANCE := 200
+## Nur Server: Zeitpunkt des letzten Emotes je Spieler (ms).
+var _emote_times: Dictionary = {}
+var _own_emote_time := -EMOTE_COOLDOWN
+
+
+func request_emote(emote_id: String) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _own_emote_time < EMOTE_COOLDOWN:
+		return
+	_own_emote_time = now
+	if is_server():
+		_server_play_emote(local_id(), emote_id)
+	else:
+		_rpc_request_emote.rpc_id(1, emote_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_emote(emote_id: String) -> void:
+	if is_server():
+		_server_play_emote(multiplayer.get_remote_sender_id(), emote_id)
+
+
+func _server_play_emote(id: int, emote_id: String) -> void:
+	if not players.has(id) or not GameManager.emotes_allowed(id):
+		return
+	if EmoteRegistry.get_emote(emote_id) == null:
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(_emote_times.get(id, -EMOTE_COOLDOWN)) < EMOTE_COOLDOWN - EMOTE_TOLERANCE:
+		return
+	_emote_times[id] = now
+	rpc_all(self, &"_rpc_play_emote", id, emote_id)
+	if not is_dedicated_server():
+		emote_played.emit(id, emote_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_play_emote(id: int, emote_id: String) -> void:
+	if players.has(id) and EmoteRegistry.get_emote(emote_id) != null:
+		emote_played.emit(id, emote_id)
+
+
 # --- Server -> Clients ---------------------------------------------------------
 
 @rpc("authority", "call_remote", "reliable")
@@ -463,6 +516,7 @@ func _on_peer_disconnected(id: int) -> void:
 		return
 	var info: Dictionary = players[id]
 	players.erase(id)
+	_emote_times.erase(id)
 	log_info("Spieler hat das Spiel verlassen: %s (ID %d)" % [info["name"], id])
 	_broadcast_players()
 	player_left.emit(id, info)

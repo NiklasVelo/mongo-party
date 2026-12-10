@@ -18,6 +18,9 @@ extends Node3D
 const PlayerColors := preload("res://core/player_colors.gd")
 const Teams := preload("res://core/teams.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
+const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
+const Emote := preload("res://core/emotes/emote.gd")
+const EmoteEffect := preload("res://core/emotes/emote_effect.gd")
 const CosmeticMesh := preload("res://core/cosmetics/cosmetic_mesh.gd")
 
 ## Aktuelle Animation.
@@ -85,11 +88,13 @@ func setup_for_player(peer_id: int) -> void:
 	set_cosmetics(NetworkManager.get_player_cosmetics(peer_id))
 	if not NetworkManager.players_changed.is_connected(_on_players_changed):
 		NetworkManager.players_changed.connect(_on_players_changed)
+	follow_emotes(peer_id)
 
 
 ## Gehört zu keinem Spieler mehr: nichts mehr auf dem Kopf.
 func clear_player() -> void:
 	_peer_id = 0
+	stop_emote()
 	set_cosmetics({})
 
 
@@ -250,8 +255,94 @@ func burst(parent: Node3D, lifetime := 15.0) -> void:
 		tween.tween_callback(body.queue_free)
 
 
+# --- Emotes ---------------------------------------------------------------------
+
+## Bei diesen Animationen bewegt ein Emote den ganzen Körper, bei allen anderen (Laufen,
+## Sitzen, Fallen ...) nur Kopf und Arme.
+const EMOTE_FULL_BODY: Array[String] = ["idle", "cheer"]
+
+var _emote: Emote = null
+var _emote_time := 0.0
+## Körper, Kopf und Name stehen noch anders als ohne Emote.
+var _emote_pose := false
+var _emote_label: Label3D
+var _emote_effect: CPUParticles3D
+@onready var _head: Node3D = $Model/Head
+@onready var _tag_home: Vector3 = _name_tag.position
+
+
+## Emotes dieses Spielers mitmachen (setup_for_player tut das von selbst).
+func follow_emotes(peer_id: int) -> void:
+	_peer_id = peer_id
+	if not NetworkManager.emote_played.is_connected(_on_emote_played):
+		NetworkManager.emote_played.connect(_on_emote_played)
+
+
+func _on_emote_played(id: int, emote_id: String) -> void:
+	if id == _peer_id:
+		play_emote(EmoteRegistry.get_emote(emote_id))
+
+
+## Emote abspielen. Nur Optik: Position, Kollision und Steuerung ändern sich nicht.
+func play_emote(emote: Emote) -> void:
+	stop_emote()
+	if emote == null or not is_inside_tree():
+		return
+	_emote = emote
+	_emote_time = 0.0
+	_emote_pose = true
+	if emote.text != "":
+		# Wie das Namensschild (gleiche Shader-Variante), eine Zeile darüber
+		_emote_label = _name_tag.duplicate()
+		_emote_label.text = emote.text
+		_emote_label.visible = true
+		_emote_label.modulate = Color(1.0, 0.9, 0.35)
+		_emote_label.offset = Vector2(0, 62)
+		add_child(_emote_label)
+		_emote_label.position = _tag_home
+	if emote.effect != "":
+		_emote_effect = EmoteEffect.make(emote.effect)
+		add_child(_emote_effect)
+
+
+func stop_emote() -> void:
+	if _emote == null:
+		return
+	_emote = null
+	# Nach Drehungen um mehr als 180 Grad nicht den ganzen Weg zurückdrehen
+	for part: Node3D in [_model, _head, _arm_l, _arm_r, _leg_l, _leg_r]:
+		for axis in 3:
+			part.rotation[axis] = wrapf(part.rotation[axis], -PI, PI)
+	if _emote_label:
+		_emote_label.queue_free()
+		_emote_label = null
+	if _emote_effect:
+		_emote_effect.fade_out()
+		_emote_effect = null
+
+
+func is_emoting() -> bool:
+	return _emote != null
+
+
+## Werte des Emotes für ein Körperteil: Arme und Beine [vor, seitlich nach außen].
+func _emote_limb(joint: String, side: float) -> Vector2:
+	var v := _emote.sample(joint, _emote_time)
+	return Vector2(deg_to_rad(v.x), deg_to_rad(v.y) * side)
+
+
+## Kopf und Körper [nach vorn, nach links drehen, nach links neigen] als Drehung.
+func _emote_turn(joint: String) -> Vector3:
+	var v := _emote.sample(joint, _emote_time)
+	return Vector3(deg_to_rad(-v.x), deg_to_rad(v.y), deg_to_rad(v.z))
+
+
 func _process(delta: float) -> void:
 	_time += delta
+	if _emote:
+		_emote_time += delta
+		if _emote_time >= _emote.duration:
+			stop_emote()
 	var t := _time
 	# Zielwinkel: x = vor/zurück schwingen, z = seitlich abspreizen
 	var arm_l := Vector2.ZERO
@@ -319,17 +410,68 @@ func _process(delta: float) -> void:
 			arm_r = Vector2(-sin(t * 2.0) * 0.05, 0.08)
 			model_y = sin(t * 2.0) * 0.015
 
+	var leg_side_l := 0.0
+	var leg_side_r := 0.0
+	var body_turn := Vector2.ZERO # drehen, neigen
+	var head_turn := Vector3.ZERO
+	if _emote:
+		head_turn = _emote_turn("head")
+		if anim in EMOTE_FULL_BODY:
+			var l := _emote_limb("leg_l", -1.0)
+			var r := _emote_limb("leg_r", 1.0)
+			leg_l = l.x
+			leg_side_l = l.y
+			leg_r = r.x
+			leg_side_r = r.y
+			var body := _emote_turn("body")
+			lean = body.x
+			body_turn = Vector2(body.y, body.z)
+			model_y = _emote.sample("height", _emote_time).x
+			arm_l = _emote_limb("arm_l", -1.0)
+			arm_r = _emote_limb("arm_r", 1.0)
+		else:
+			if _emote.has_joint("arm_l"):
+				arm_l = _emote_limb("arm_l", -1.0)
+			if _emote.has_joint("arm_r"):
+				arm_r = _emote_limb("arm_r", 1.0)
+
 	if holds_item and anim != "cheer" and anim != "fall":
 		arm_r = Vector2(1.45, 0.05)
 		arm_l = Vector2(1.35, 0.45)
 
-	# Weich zum Ziel überblenden
-	var k := 1.0 - exp(-15.0 * delta)
-	_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arm_l.x, k)
-	_arm_l.rotation.z = lerpf(_arm_l.rotation.z, arm_l.y, k)
-	_arm_r.rotation.x = lerpf(_arm_r.rotation.x, arm_r.x, k)
-	_arm_r.rotation.z = lerpf(_arm_r.rotation.z, arm_r.y, k)
-	_leg_l.rotation.x = lerpf(_leg_l.rotation.x, leg_l, k)
-	_leg_r.rotation.x = lerpf(_leg_r.rotation.x, leg_r, k)
+	# Weich zum Ziel überblenden (Emotes schneller und über volle Drehungen hinweg)
+	var k := 1.0 - exp(-(30.0 if _emote else 15.0) * delta)
+	_arm_l.rotation.x = _blend(_arm_l.rotation.x, arm_l.x, k)
+	_arm_l.rotation.z = _blend(_arm_l.rotation.z, arm_l.y, k)
+	_arm_r.rotation.x = _blend(_arm_r.rotation.x, arm_r.x, k)
+	_arm_r.rotation.z = _blend(_arm_r.rotation.z, arm_r.y, k)
+	_leg_l.rotation.x = _blend(_leg_l.rotation.x, leg_l, k)
+	_leg_r.rotation.x = _blend(_leg_r.rotation.x, leg_r, k)
 	_model.position.y = lerpf(_model.position.y, model_y, k)
-	_model.rotation.x = lerpf(_model.rotation.x, lean, k)
+	_model.rotation.x = _blend(_model.rotation.x, lean, k)
+	if _emote_pose:
+		_leg_l.rotation.z = _blend(_leg_l.rotation.z, leg_side_l, k)
+		_leg_r.rotation.z = _blend(_leg_r.rotation.z, leg_side_r, k)
+		_model.rotation.y = _blend(_model.rotation.y, body_turn.x, k)
+		_model.rotation.z = _blend(_model.rotation.z, body_turn.y, k)
+		_head.rotation = Vector3(_blend(_head.rotation.x, head_turn.x, k),
+				_blend(_head.rotation.y, head_turn.y, k), _blend(_head.rotation.z, head_turn.z, k))
+		# Der Name bleibt oben, auch wenn die Figur kopfsteht
+		_name_tag.position = _model.transform.affine_inverse() * _tag_home
+		if _emote == null and _head.rotation.length() < 0.01 \
+				and absf(_model.rotation.y) + absf(_model.rotation.z) < 0.01:
+			_end_emote_pose()
+
+
+func _blend(from: float, to: float, weight: float) -> float:
+	return lerp_angle(from, to, weight) if _emote else lerpf(from, to, weight)
+
+
+func _end_emote_pose() -> void:
+	_emote_pose = false
+	_leg_l.rotation.z = 0.0
+	_leg_r.rotation.z = 0.0
+	_model.rotation.y = 0.0
+	_model.rotation.z = 0.0
+	_head.rotation = Vector3.ZERO
+	_name_tag.position = _tag_home

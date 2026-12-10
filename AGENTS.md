@@ -43,7 +43,7 @@ automatisch ein Release** an alle Spieler.
   Mehrere Läufe parallel mit verschiedenen Ports. Screenshots mit ImageMagick
   `montage a.png b.png -tile 2x1 -geometry 853x690+4+4 sheet.png` zusammenfassen und ansehen.
 - `godot --headless --script …` funktioniert für Spielskripte **nicht** (keine Autoloads).
-  Ausnahme: `tools/kosmetik_test.gd` prüft nur Skripte ohne Autoloads und läuft so.
+  Ausnahmen: `tools/kosmetik_test.gd` und `tools/emote_test.gd` prüfen nur Skripte ohne Autoloads und laufen so.
 - Nach einem neuen `class_name`: `godot --headless --path . --import`.
 - Die Bots in **Plattform-Fallen** funktionieren nur auf der obersten Ebene. **Nicht beheben**
   (Nutzerentscheidung: später spielen nur echte Spieler).
@@ -78,6 +78,7 @@ automatisch ein Release** an alle Spieler.
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
 | Kosmetik (Hüte, Haare, Masken, Bärte) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
+| Emotes (Winken, Tanzen …) | `assets/emotes/<id>.json`, Code in `core/emotes/`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
 
 Wichtige Muster:
@@ -99,7 +100,10 @@ Wichtige Muster:
   Leuchten: Farben/Emission > 1 glühen über das Glow aus `VisualStyle`.
 - Neue Kosmetik (auch aus einem kurzen Wunsch-Prompt von Freunden): eine JSON-Datei nach
   `docs/kosmetik.md`, dann `tools/kosmetik_pruefen.py --bild …` und das Bild ansehen.
-- Neue Figuren immer mit `setup_for_player()` einrichten, dann tragen sie auch ihre Kosmetik.
+- Neues Emote (auch aus einem Wunsch-Prompt): eine JSON-Datei nach `docs/emotes.md`, dann
+  `tools/emotes_pruefen.py --bild …` und das Bild ansehen. Die Tasten T und 1 bis 8 gehören den Emotes.
+- Neue Figuren immer mit `setup_for_player()` einrichten, dann tragen sie auch ihre Kosmetik und
+  machen Emotes mit.
 - Neues Minispiel: Anleitung „Ein neues Minispiel hinzufügen“ in der README. Danach
   README-Abschnitt für das Spiel schreiben und es in der „Stand“-Zeile oben ergänzen.
 
@@ -139,6 +143,7 @@ Offen, in dieser Reihenfolge:
 - [x] Zuschauen: Name des Beobachteten anzeigen (`Minigame.show_spectating`)
 - [x] Seifenkistenrennen (nach eigenem Ermessen)
 - [x] Kosmetik: Hüte, Haare, Masken und Bärte, hinter Erfolgen gesperrt (`docs/kosmetik.md`)
+- [x] Emotes: Rad auf T, Tasten 1 bis 8 (`docs/emotes.md`)
 
 ## Bekannte Baustellen (nicht von selbst angehen)
 

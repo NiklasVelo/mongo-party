@@ -19,6 +19,7 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
 assets/kosmetik/ Hüte, Haare, Masken und Bärte (je eine JSON-Datei, siehe docs/kosmetik.md)
+assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
 tools/       Hilfsskripte (z. B. Fragen prüfen)
 lobby/       Lobby-Screen
 ui/          Hauptmenü und Runden-Overlay (Intro, Countdown, Ergebnisse, Endstand)
@@ -198,6 +199,7 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen)   |
 | `--open-wardrobe`   | Kosmetik-Fenster im Hauptmenü gleich öffnen                    |
 | `--unlock-all`      | alle Kosmetiks frei (nicht im veröffentlichten Spiel)          |
+| `--auto-emote [ID]` | alle 2 s ein (zufälliges) Emote machen und empfangene ins Log schreiben |
 | `--screenshots DIR` | jede Sekunde einen Screenshot nach DIR speichern               |
 
 Nur für den Server (bzw. Host):
@@ -349,6 +351,16 @@ ihrer Kosmetik links und rechts auf der Bühne.
 Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
 Programmieren: [`docs/kosmetik.md`](docs/kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,
 Tests: `godot --headless --path . --script tools/kosmetik_test.gd`.
+
+## Emotes
+
+**T** öffnet das Emote-Rad, **1 bis 8** lösen ein Emote direkt aus (Winken, Tanzen, Jubeln, Lachen,
+Weinen, Helikopter, Umfallen, Kopfstand). Alle sehen es an der Figur: in der Lobby, beim
+Rundenergebnis, in der Siegerehrung und in Minispielen mit `emotes_while_playing` in der `info.tres`.
+
+Ein neues Emote ist eine JSON-Datei in `assets/emotes/`. Anleitung, auch für Ideen ohne
+Programmieren: [`docs/emotes.md`](docs/emotes.md). Prüfen: `tools/emotes_pruefen.py`,
+Tests: `godot --headless --path . --script tools/emote_test.gd`.
 
 ## Plattform-Fallen
 
@@ -806,7 +818,8 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
 4. **Info-Ressource** `info.tres` anlegen (im Editor: Rechtsklick → Neu → Ressource →
    `MinigameInfo`) und ausfüllen: `id`, `title`, `description`, `controls`, `scene_path`,
    `supports_solo`, `supports_teams`, `min_players`, `max_players` und
-   `max_duration`, optional `max_teams` und `team_size` (feste Teamgröße, z. B. 2).
+   `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2)
+   und `emotes_while_playing` (siehe „Emotes“).
    `max_duration` ist eine Absicherung: Danach beendet das Framework das
    Minispiel zwangsweise.
 5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in
