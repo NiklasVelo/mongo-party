@@ -728,7 +728,7 @@ Siegerehrung am Ende der Partie hat ihren eigenen Klang (`jubel`, in `ui/victory
   Server) bis 80 s auf 8 m Radius. Außerhalb verliert man 14–30 Lebenspunkte pro Sekunde
   (Leiste unten, roter Bildschirmrand), bei 0 ist man raus. Den Schaden rechnet der Server.
 - Solo oder Team (kein Eigenbeschuss). Teams starten beieinander, solo startet jeder
-  möglichst weit weg von den anderen. Es werden keine Namen über den Figuren angezeigt.
+  möglichst weit weg von den anderen. Einen Namen sieht man nur über den eigenen Teamkollegen.
 - Strg oder C (halten): ducken – langsamer, kein Sprung, Kamera und Trefferzone tiefer.
   Andere Spieler halten sichtbar ein Gewehr.
 - 3 Durchgänge à max. 90 s. Ein Durchgang endet, wenn nur noch ein Spieler bzw. Team übrig

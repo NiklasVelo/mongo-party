@@ -130,8 +130,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		avatar.step_sound = "schritt_dumpf" # Wiese
 		avatar.step_volume_db = -10.4
 		_add_hitbox(id, avatar)
-		# Keine Namen über den Köpfen (sonst verraten sie jedes Versteck)
-		avatar.character.set_name_visible(false)
+		# Namen nur über den eigenen Teamkollegen (bei Gegnern verrieten sie jedes Versteck)
+		avatar.character.set_name_visible(is_team_mode() and id != local_id()
+				and get_team_of(id) == get_team_of(local_id()))
 		# Alle anderen halten sichtbar ein Gewehr
 		if id != local_id():
 			_add_held_rifle(avatar)
