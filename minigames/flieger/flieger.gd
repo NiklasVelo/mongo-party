@@ -93,6 +93,7 @@ var _net: Dictionary = {}
 var _speed := 40.0
 var _throttle := 0.6
 var _aim_dir := Vector3.FORWARD
+var _look_back := false
 var _out_time := 0.0
 var _autopilot := false
 var _ammo := MAG_SIZE
@@ -939,11 +940,14 @@ func _update_remote_planes(delta: float) -> void:
 
 func _update_camera() -> void:
 	var own := _own_plane()
+	_look_back = false
 	if own and own.visible and (_alive.has(local_id()) or _fall_time >= 0.0) and not _crashed:
 		if CmdLine.has_flag("chase-cam"): # nur zum Testen: eigenes Flugzeug von außen
 			_camera.global_transform = own.global_transform * Transform3D(Basis(Vector3.UP, 0.5), Vector3(5, 2.5, 9))
 			return
-		_camera.global_transform = own.global_transform * Transform3D(Basis(), Biplane.EYE)
+		# Mausrad gedrückt halten: nach hinten schauen. Gesteuert wird weiter wie nach vorn.
+		_look_back = not GameManager.local_menu_open and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+		_camera.global_transform = own.global_transform * Transform3D(Basis(Vector3.UP, PI if _look_back else 0.0), Biplane.EYE)
 		return
 	# Zuschauen: hinter einem lebenden Flugzeug (Teamkollegen zuerst), Q/E wechselt
 	var candidates: Array[int] = []
@@ -1070,7 +1074,7 @@ func _update_hud(delta: float) -> void:
 
 ## Fadenkreuz (feste Schussrichtung) und Zielpunkt der Maus.
 func _draw_reticle() -> void:
-	if not (_own_alive() and _fall_time < 0.0) or _state == State.DONE:
+	if not (_own_alive() and _fall_time < 0.0) or _state == State.DONE or _look_back:
 		return
 	var center := _reticle.size / 2.0
 	var color := Color(1, 0.3, 0.2) if _hit_flash > 0.0 else Color(1, 1, 1, 0.85)

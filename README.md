@@ -436,6 +436,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   `minigames/flieger/propeller.gdshader`).
 - Steuerung mit Maus-Zielen: Die Maus bewegt einen grünen Zielpunkt, das Flugzeug dreht
   von selbst dorthin. W/S Gas geben/bremsen, A/D rollen, Linksklick MG, R nachladen.
+  Mausrad gedrückt halten: nach hinten schauen.
 - 50 Schuss, Nachladen 5 s. Schaden pro Treffer: Flügel 3, Rumpf/Leitwerk 4, Motor 9,
   Pilot 14 (von 100). Ab 60 % Schaden graue, ab 30 % schwarze Rauchfahne.
 - Boden, Wasser, Bäume und Zusammenstöße mit anderen Flugzeugen = Absturz. Wer den
@@ -621,6 +622,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Fahrspur (weiße Linie) bremst der Randstreifen. An der Bande schleift man entlang (wenig
   Tempoverlust); nur harte Einschläge kosten mehr. Schanzen: Abheben fest an der Kante
   (Streckenposition, nicht Höhensprung), Aufwärtstempo = 20 % des Tempos.
+- Unter etwa 10 m/s beschleunigt das Gefälle 30 % stärker (`LOW_SPEED_BOOST`), bis 18 m/s läuft
+  das aus. Mausrad gedrückt halten: nach hinten schauen.
 - Kiste (`soapbox.gd`): Holzkiste mit Speichenrädern, bemalter Nase in Spielerfarbe und
   Fähnchen; Figur sitzt drin. HUD: Platz, Tempo, Rangliste und Höhenprofil mit allen Kisten.
 - Wertung: Zieleinlauf, danach Fortschritt; nach dem ersten Zieleinlauf noch 20 s,

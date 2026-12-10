@@ -24,6 +24,11 @@ const AIR_GRAVITY := 15.0
 const DRAG := 0.0017
 const TUCK_DRAG := 0.55 # Faktor beim Ducken
 const ROLL := 0.25
+## Schwung holen: bergab bei kleinem Tempo stärker beschleunigen, bis FULL_SPEED (m/s)
+## voll, ab END_SPEED normal. Das Höchsttempo bleibt dadurch gleich.
+const LOW_SPEED_BOOST := 1.3
+const LOW_SPEED_FULL := 10.0
+const LOW_SPEED_END := 18.0
 const BRAKE := 9.0
 const OFFROAD_DRAG := 2.0
 const MUD_DRAG := 9.0
@@ -53,6 +58,7 @@ var _airborne := false
 var _steer := 0.0
 var _tuck := false
 var _hint := 0
+var _look_back := false
 var _push := 0.0
 var _rolling := false
 var _send_timer := 0.0
@@ -228,6 +234,8 @@ func _drive(delta: float) -> void:
 			# Hangabtrieb: Höhenunterschied über 1 m Fahrt in Fahrtrichtung
 			accel += GRAVITY * (_track.height(s) - _track.height(s + along))
 			accel -= ROLL
+			if accel > 0.0:
+				accel *= lerpf(LOW_SPEED_BOOST, 1.0, smoothstep(LOW_SPEED_FULL, LOW_SPEED_END, _speed))
 			if absf(lat) > Track.HALF_WIDTH:
 				accel -= OFFROAD_DRAG
 			for mud in _track.mud_spots:
@@ -548,10 +556,17 @@ func _update_camera(delta: float) -> void:
 		if target == null:
 			return
 		show_spectating(leader)
+	# Mausrad gedrückt halten: nach hinten schauen (Kamera springt sofort um)
+	var back_now: bool = target == _boxes.get(local_id()) and not GameManager.local_menu_open \
+			and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
 	var yaw := _heading if target == _boxes.get(local_id()) else target.rotation.y
+	if back_now:
+		yaw += PI
+	var snap: bool = back_now != _look_back
+	_look_back = back_now
 	var back := Vector3(sin(yaw), 0, cos(yaw))
 	var want := target.position + back * 6.5 + Vector3.UP * 2.8
-	_cam_pos = _cam_pos.lerp(want, 1.0 - exp(-7.0 * delta))
+	_cam_pos = want if snap else _cam_pos.lerp(want, 1.0 - exp(-7.0 * delta))
 	# Nie in die Fahrbahn oder eine Schanze tauchen
 	var cam2 := Vector2(_cam_pos.x, _cam_pos.z)
 	var ci := _track.nearest(cam2)
