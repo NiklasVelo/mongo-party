@@ -1,6 +1,14 @@
-[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="ZuPferd"]
+script = ExtResource("2_mutation")
+id = "zu_pferd"
+title = "Zu Pferd"
+description = "Die Duellanten reiten im Kreis umeinander. Ziel gut, der Gegner galoppiert dir aus dem Visier!"
+chance = 20
 
 [resource]
 script = ExtResource("1_info")
@@ -16,3 +24,4 @@ max_players = 8
 max_duration = 360.0
 record = 2
 record_min = 0.3
+mutations = Array[ExtResource("2_mutation")]([SubResource("ZuPferd")])

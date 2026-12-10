@@ -741,6 +741,16 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Wertung: wer weiter kommt, ist besser; Verlierer derselben Turnierrunde teilen sich den
   Platz. Bots reagieren nach 0,3–0,7 s und zielen mit kleinem Fehler.
 - Neue Figuren-Animationen dafür: `"aim"` (Arm nach vorn) und `"draw_ready"`.
+- **Mutation „Zu Pferd“ (20 %):** Beide reiten von selbst auf einem Kreis (Radius 4,8 m, 7,4 s je
+  Umlauf, Richtung zufällig) einander gegenüber, mal schneller, mal langsamer, immer spiegelgleich:
+  Der Gegner wandert dadurch bis zu 15° im Blickfeld hin und her, für beide gleich. Die Kamera
+  schwenkt mit dem Pferd, die Maus dreht relativ dazu. Schießzeit 10 s; trifft niemand, reiten sie in
+  der Wiederholung langsamer. Treffer aufs Pferd zählen nicht.
+  - `ride.gd` ist die Bahn als Funktion der Serverzeit, `server_clock.gd` schätzt diese auf den
+    Clients. Ein Schuss nennt die Serverzeit, die der Schütze gerade sah; der Server prüft die
+    Körperbox zu genau diesem Zeitpunkt (höchstens 0,6 s zurück). Der Ping ändert also nichts am
+    Zielen. Wer zuerst trifft, entscheidet wie zu Fuß die Ankunft beim Server.
+  - `horse.gd` ist das Pferd (Quader, nur Optik). Test: `godot --headless --path . res://tools/showdown_test.tscn`.
 
 ## Seifenkistenrennen
 
