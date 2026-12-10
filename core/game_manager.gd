@@ -546,6 +546,8 @@ func _apply_state(state: Dictionary) -> void:
 	_phase_end_msec = Time.get_ticks_msec() + int(state["time_left"] * 1000.0)
 	if phase != old_phase and not NetworkManager.is_server():
 		NetworkManager.log_info("Phase: %s (Runde %d/%d)" % [Phase.keys()[phase], round_index, rounds_total])
+		if phase == Phase.COUNTDOWN and record.has("name"):
+			NetworkManager.log_info("Bisheriger Rekord: %s" % record["name"])
 		if phase == Phase.ROUND_RESULTS and record.get("broken", false):
 			NetworkManager.log_info("Neuer Rekord: %s" % record["name"])
 
