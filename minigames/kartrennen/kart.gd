@@ -24,6 +24,8 @@ const RUN_RATE := 43.0
 ## Zündungen pro Sekunde bei Höchsttempo
 const TOP_RATE := 95.0
 const ENGINE_VOLUME := -12.0
+## Leerlauf leiser als Gas: Am Start stehen alle Karts beisammen und knattern gleichzeitig.
+const IDLE_VOLUME := -18.0
 const SQUEAL_VOLUME := -16.0
 
 
@@ -122,7 +124,7 @@ func build(peer_id: int, color: Color) -> void:
 
 
 func add_engine_sound() -> void:
-	_idle_sound = Sfx.attach_loop("kart_leerlauf", self, ENGINE_VOLUME, 6.0)
+	_idle_sound = Sfx.attach_loop("kart_leerlauf", self, IDLE_VOLUME, 6.0)
 	_run_sound = Sfx.attach_loop("kart_gas", self, ENGINE_VOLUME, 6.0)
 	_tire_sound = Sfx.attach_loop("reifen", self, SQUEAL_VOLUME, 6.0)
 	_update_engine(1.0, 0.0, false)
@@ -139,7 +141,7 @@ func _update_engine(delta: float, speed: float, boosting: bool) -> void:
 	_idle_sound.pitch_scale = _firing / IDLE_RATE
 	_run_sound.pitch_scale = _firing / RUN_RATE
 	var mix := smoothstep(38.0, 58.0, _firing) * PI / 2.0
-	_idle_sound.volume_db = ENGINE_VOLUME + linear_to_db(maxf(cos(mix), 0.001))
+	_idle_sound.volume_db = IDLE_VOLUME + linear_to_db(maxf(cos(mix), 0.001))
 	_run_sound.volume_db = ENGINE_VOLUME + linear_to_db(maxf(sin(mix), 0.001))
 
 
