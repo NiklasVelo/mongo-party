@@ -46,7 +46,7 @@ var _boxes: Dictionary = {}
 var _running := false
 var _done := false
 var _time := 0.0
-var _end_timer := -1.0
+var _end_timer := 0.0 # Restzeit, läuft ab dem ersten Zieleinlauf (nur Server)
 
 # Eigene Kiste
 var _pos := Vector3.ZERO
@@ -432,11 +432,12 @@ func _server_tick(delta: float) -> void:
 		var p: Vector3 = _net[id][0]
 		var idx := _track.nearest(Vector2(p.x, p.z), _sv_hint[id])
 		_sv_hint[id] = idx
-		_sv_progress[id] = _track.cum[idx]
+		# Genauer als der Stützpunkt, sonst wären dicht beieinander Fahrende gleichauf
+		_sv_progress[id] = _track.s_at(Vector2(p.x, p.z), idx)
 		if _running and _track.cum[idx] >= _track.finish_s:
 			_finish_order.append(id)
 			_finish_times[id] = _time
-			if _end_timer < 0.0:
+			if _finish_order.size() == 1:
 				_end_timer = AFTER_FIRST
 			_on_finished(id, _finish_order.size(), _time)
 			rpc_clients(&"_rpc_finished", id, _finish_order.size(), _time)
@@ -447,7 +448,7 @@ func _server_tick(delta: float) -> void:
 			_progress[id] = _sv_progress[id]
 		rpc_clients(&"_rpc_states", _net, _sv_progress)
 	if _running:
-		if _end_timer >= 0.0:
+		if not _finish_order.is_empty():
 			_end_timer -= delta
 		_check_end()
 
@@ -459,7 +460,7 @@ func _check_end() -> void:
 	for id: int in _boxes:
 		if not _finish_order.has(id):
 			all_done = false
-	if all_done or _time >= TIME_LIMIT or (_end_timer >= 0.0 and _end_timer <= 0.0):
+	if all_done or _time >= TIME_LIMIT or (not _finish_order.is_empty() and _end_timer <= 0.0):
 		_finish_game()
 
 
@@ -609,7 +610,7 @@ func _update_hud(delta: float) -> void:
 		_center_label.text = ""
 	var own := _boxes.has(local_id())
 	var left := maxf(0.0, TIME_LIMIT - _time)
-	var extra := "  ·  Ziel schließt bald" if _end_timer >= 0.0 or (not _finish_order.is_empty() and not _done) else ""
+	var extra := "  ·  Ziel schließt bald" if not _finish_order.is_empty() and not _done else ""
 	_status_label.text = "Seifenkistenrennen  ·  %s%s" % [_fmt_time(_time), extra]
 	if left < 15.0 and _running:
 		_status_label.text += "  ·  noch %d s" % ceili(left)

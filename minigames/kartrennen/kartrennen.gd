@@ -10,7 +10,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const LAPS := 3
 const TIME_LIMIT := 210.0
 ## Nach dem ersten Zieleinlauf haben die anderen noch so lange Zeit
-const AFTER_FIRST := 25.0
+const AFTER_FIRST := 30.0
 const SEND_INTERVAL := 0.033
 
 # Fahrphysik
@@ -47,7 +47,7 @@ var _karts: Dictionary = {}
 var _running := false
 var _done := false
 var _time := 0.0
-var _end_timer := -1.0
+var _end_timer := 0.0 # Restzeit bis das Ziel schließt, läuft ab dem ersten Zieleinlauf
 
 # Eigenes Kart
 var _pos := Vector3.ZERO
@@ -169,6 +169,8 @@ func _grid(n: int) -> Array:
 func _process(delta: float) -> void:
 	if _running:
 		_time += delta
+		if not _finish_order.is_empty():
+			_end_timer -= delta
 	_update_remote(delta)
 	if _camera:
 		_update_camera(delta)
@@ -424,12 +426,12 @@ func _server_tick(delta: float) -> void:
 		elif old < n * 0.25 and idx > n * 0.75:
 			_sv_lap[id] -= 1
 		_sv_hint[id] = idx
-		_sv_progress[id] = _sv_lap[id] * _track.length + _track.cum[idx]
-		if _running and _sv_lap[id] >= LAPS:
+		# Genauer als der Stützpunkt, sonst wären dicht beieinander Fahrende gleichauf
+		_sv_progress[id] = _sv_lap[id] * _track.length + _track.cum[idx] \
+				+ (Vector2(p.x, p.z) - _track.points[idx]).dot(_track.tangents[idx])
+		if _running and _sv_lap[id] >= LAPS and not _is_closed():
 			_finish_order.append(id)
 			_finish_times[id] = _time
-			if _end_timer < 0.0:
-				_end_timer = AFTER_FIRST
 			_on_finished(id, _finish_order.size(), _time)
 			rpc_clients(&"_rpc_finished", id, _finish_order.size(), _time)
 	_broadcast_timer -= delta
@@ -445,8 +447,6 @@ func _server_tick(delta: float) -> void:
 		_apply_progress(_sv_progress.duplicate(), laps)
 		rpc_clients(&"_rpc_states", states, _sv_progress, laps)
 	if _running:
-		if _end_timer >= 0.0:
-			_end_timer -= delta
 		_check_end()
 
 
@@ -457,8 +457,13 @@ func _check_end() -> void:
 	for id: int in _karts:
 		if not _finish_order.has(id):
 			all_done = false
-	if all_done or _time >= TIME_LIMIT or (_end_timer >= 0.0 and _end_timer <= 0.0):
+	if all_done or _is_closed():
 		_finish_game()
+
+
+## Nach Ablauf der Restzeit (oder der Gesamtzeit) zählt kein Zieleinlauf mehr.
+func _is_closed() -> bool:
+	return _time >= TIME_LIMIT or (not _finish_order.is_empty() and _end_timer <= 0.0)
 
 
 func _finish_game() -> void:
@@ -496,6 +501,10 @@ func _on_finished(id: int, place: int, time: float) -> void:
 	_finish_times[id] = time
 	if not _finish_order.has(id):
 		_finish_order.append(id)
+	if _finish_order.size() == 1:
+		_end_timer = AFTER_FIRST
+		if id != local_id() and _karts.has(local_id()):
+			_show_message("%s ist im Ziel!" % get_player_name(id), 2.5)
 	if _karts.has(id):
 		_karts[id].character.anim = "cheer"
 	if id == local_id():
@@ -617,12 +626,13 @@ func _update_hud(delta: float) -> void:
 	var lap := clampi(int(_laps.get(local_id(), 0)) + 1, 1, LAPS)
 	var left := maxf(0.0, TIME_LIMIT - _time)
 	var extra := ""
-	if _end_timer >= 0.0 or (not _finish_order.is_empty() and not _done):
-		extra = "  ·  Ziel schließt bald"
+	if not _finish_order.is_empty() and not _done:
+		left = minf(left, maxf(0.0, _end_timer))
+		extra = "  ·  Ziel schließt in %d s" % ceili(left)
+	elif left < 15.0 and _running:
+		extra = "  ·  noch %d s" % ceili(left)
 	_status_label.text = ("Runde %d / %d  ·  %s%s" % [lap, LAPS, _fmt_time(_time), extra]) if own \
-			else "Kartrennen  ·  %s" % _fmt_time(_time)
-	if left < 15.0 and _running:
-		_status_label.text += "  ·  noch %d s" % ceili(left)
+			else "Kartrennen  ·  %s%s" % [_fmt_time(_time), extra]
 	_place_label.text = ("%d." % _place_of(local_id())) if own else ""
 	_speed_label.text = ("%d km/h" % roundi(absf(_speed) * 3.6)) if own else ""
 	# Rangliste

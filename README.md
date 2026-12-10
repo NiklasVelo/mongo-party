@@ -537,7 +537,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   das Höchsttempo um 12 %; nach 1,2 s im Windschatten gibt es 0,9 s Boost.
 - Der Server bestimmt Fortschritt und Runden aus den gemeldeten Positionen (nächster
   Stützpunkt, nur in der Nähe des letzten gesucht). 3 Runden; nach dem ersten Zieleinlauf
-  haben die anderen noch 25 s, insgesamt höchstens 210 s.
+  haben die anderen noch 30 s (Anzeige oben), insgesamt höchstens 210 s. Danach zählt kein
+  Zieleinlauf mehr.
 - Mausrad gedrückt halten: Kamera schaut nach hinten (springt sofort um).
 - E: Schiffshupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
@@ -645,7 +646,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   richtige Rater beendet den Durchgang: +3 für ihn, +1 für den Zeichner. Falsche Versuche
   sieht jeder im Chat (Versuche, die das Wort enthalten, werden nicht gezeigt).
 - Zeichnen: 12 Farben, 4 Stiftgrößen, Radierer, „Alles löschen“. Die Striche gehen gebündelt
-  (alle 0,05 s) über den Server an alle. Gemalt wird in ein `SubViewport` mit
+  (alle 0,05 s) zuverlässig und in fester Reihenfolge über den Server an alle; ein ruhender
+  Stift schickt nichts. Gemalt wird in ein `SubViewport` mit
   `CLEAR_MODE_NEVER`: Pro Frame kommen nur neue Striche dazu.
 - Unter der Leinwand steht die Figurenreihe; der Zeichner steht etwas vorne, wer errät
   (und der Zeichner) jubelt.
