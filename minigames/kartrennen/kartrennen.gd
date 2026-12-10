@@ -41,6 +41,11 @@ const DRAFT_BOOST := 0.9
 const KART_RADIUS := 0.95
 ## So lange dauert es, bis man wieder hupen kann (s)
 const HORN_COOLDOWN := 2.5
+## Die Hupe ist die Aufnahme einer Schiffshupe (2,4 s), 5-mal so schnell abgespielt: hoch und 0,5 s kurz
+const HORN_PITCH := 5.0
+const HORN_VOLUME := -12.0
+## Fremde Hupen leiser als die eigene, damit viele gleichzeitig nicht dröhnen
+const HORN_VOLUME_OTHERS := -18.0
 
 var _look_yaw := 0.0
 var _look_idle := 0.0
@@ -347,7 +352,7 @@ func _rpc_state(state: Array) -> void:
 		_store_state(id, state)
 
 
-## E: Schiffshupe. Man selbst hört sie sofort, die anderen über den Server.
+## E: Hupe. Man selbst hört sie sofort, die anderen über den Server.
 func _try_horn() -> void:
 	var id := local_id()
 	if _done or GameManager.local_menu_open or not _karts.has(id) or not _horn_ready(id, 0.0):
@@ -385,8 +390,12 @@ func _horn_ready(id: int, slack: float) -> bool:
 
 
 func _play_horn(id: int) -> void:
-	if _karts.has(id):
-		Sfx.play_on("schiffshupe", _karts[id], 3.0, 25.0)
+	if not _karts.has(id):
+		return
+	var volume := HORN_VOLUME if id == local_id() else HORN_VOLUME_OTHERS
+	var horn := Sfx.play_on("schiffshupe", _karts[id], volume, 10.0)
+	if horn: # null auf dem dedizierten Server
+		horn.pitch_scale = HORN_PITCH * randf_range(0.95, 1.05)
 
 
 func _store_state(id: int, s: Array) -> void:

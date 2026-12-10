@@ -538,7 +538,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Stützpunkt, nur in der Nähe des letzten gesucht). 3 Runden; nach dem ersten Zieleinlauf
   haben die anderen noch 25 s, insgesamt höchstens 210 s.
 - Mausrad gedrückt halten: Kamera schaut nach hinten (springt sofort um).
-- E: Schiffshupe, die alle hören (höchstens alle 2,5 s).
+- E: Hupe, die alle hören (höchstens alle 2,5 s).
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
 - HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
 
