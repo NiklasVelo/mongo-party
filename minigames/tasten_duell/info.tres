@@ -1,6 +1,16 @@
-[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="Zufallstasten"]
+script = ExtResource("2_mutation")
+id = "zufallstasten"
+title = "Zufallstasten"
+description = "Drück immer die Taste, die angezeigt wird! Wer sich verdrückt, ist 1,5 Sekunden gesperrt."
+chance = 30
+controls = "W, A, S, D und Leertaste"
+replaces_description = true
 
 [resource]
 script = ExtResource("1_info")
@@ -17,3 +27,4 @@ max_duration = 40.0
 record = 1
 record_unit = "Anschläge"
 record_max = 400.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Zufallstasten")])

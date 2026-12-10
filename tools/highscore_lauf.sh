@@ -10,7 +10,7 @@ O=$(realpath "$1"); PORT=${2:-7990}; GAME=${3:-tasten_duell}; SEC=${4:-50}; BEST
 rm -f "$FILE" "$FILE".*
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 match() { # NUMMER
-	godot --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame "$GAME" \
+	godot --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame "$GAME" --mutation aus \
 		--records "$FILE" --autoquit $((SEC + 5)) > "$O/server$1.log" 2>&1 &
 	sleep 3
 	for i in 1 2; do

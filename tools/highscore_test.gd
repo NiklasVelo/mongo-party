@@ -121,6 +121,7 @@ func _test_round() -> void:
 	GameManager.set_process(false) # die Phasen schaltet der Test
 	GameManager._highscores = Highscores.new(PATH)
 	CmdLine.get_args()["minigame"] = "tasten_duell"
+	CmdLine.get_args()["mutation"] = "aus" # sonst käme zufällig eine mit eigenem Rekord
 	NetworkManager.mode = NetworkManager.Mode.SERVER
 	_join(2)
 	_join(3)

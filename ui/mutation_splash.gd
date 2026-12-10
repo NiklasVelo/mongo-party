@@ -1,0 +1,88 @@
+extends Control
+## Ansage vor einem Minispiel mit Mutation: groß „MUTATION“, ihr Name und was sie ändert.
+## Wie lange sie steht, bestimmt der Server (GameManager.PHASE_DURATIONS).
+
+const TITLE_FONT := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const GREEN := Color(0.55, 1.0, 0.35)
+const BACK := Color(0.1, 0.03, 0.17)
+const RAYS := 14
+## Bei diesem Zeitpunkt kommt der Schlag im Sound, dann erscheint der Name.
+const IMPACT := 1.0
+
+var _time := 0.0
+var _title: Label
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var info := GameManager.get_current_info()
+	var mutation := GameManager.get_current_mutation()
+	if info == null or mutation == null:
+		return
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	center.add_child(box)
+	box.add_child(_label(info.title, 34, Color(0.85, 0.8, 1.0)))
+	_title = _label("MUTATION", 150, GREEN)
+	_title.add_theme_font_override("font", TITLE_FONT)
+	_title.add_theme_color_override("font_outline_color", Color(0.03, 0.0, 0.06))
+	_title.add_theme_constant_override("outline_size", 30)
+	box.add_child(_title)
+	var mutation_name := _label(mutation.title, 52, Color.WHITE)
+	box.add_child(mutation_name)
+	var description := _label(mutation.description, 28, Color(0.9, 0.9, 0.95))
+	description.custom_minimum_size.x = 900
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(description)
+
+	Sfx.play("mutation", -4.0, 0.0, self)
+	# Schnell genug auch für --quick: sichtbar ist alles sofort, der Rest ist Bewegung.
+	for label: Label in [mutation_name, description]:
+		label.modulate.a = 0.25
+		create_tween().tween_property(label, "modulate:a", 1.0, 0.3).set_delay(IMPACT - 0.2)
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	queue_redraw()
+	if _title == null:
+		return
+	# Erst zitternd anschwellen, mit dem Schlag aufploppen, dann ruhig pulsieren
+	_title.pivot_offset = _title.size / 2.0
+	var size_now := 0.75 + 0.15 * minf(_time / IMPACT, 1.0)
+	var tilt := sin(_time * 45.0) * 0.02 * minf(_time / IMPACT, 1.0)
+	if _time >= IMPACT:
+		var after := _time - IMPACT
+		size_now = 1.0 + 0.35 * exp(-after * 6.0) + 0.02 * sin(after * 5.0)
+		tilt = sin(after * 30.0) * 0.06 * exp(-after * 5.0)
+	_title.scale = Vector2.ONE * size_now
+	_title.rotation = tilt
+
+
+## Deckender Hintergrund mit drehenden Strahlen.
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), BACK)
+	var middle := size / 2.0
+	var reach := size.length()
+	var flash := exp(-maxf(0.0, _time - IMPACT) * 4.0) if _time >= IMPACT else 0.0
+	var color := Color(0.35, 0.12, 0.5).lerp(GREEN, 0.15 + 0.6 * flash)
+	color.a = 0.35
+	for i in RAYS:
+		var angle := TAU * i / RAYS + _time * 0.25
+		draw_colored_polygon(PackedVector2Array([middle,
+				middle + Vector2.from_angle(angle) * reach,
+				middle + Vector2.from_angle(angle + PI / RAYS) * reach]), color)
+
+
+func _label(text: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	return label

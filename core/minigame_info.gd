@@ -45,3 +45,20 @@ enum Record { NONE, HIGHEST, FASTEST }
 ## und die Tasten T und 1 bis 8 frei sind. In Lobby und Ergebnis gehen sie immer.
 @export var emotes_while_playing := false
 
+## Mutationen: seltene Abwandlungen (README, „Mutationen“). Höchstens eine pro Runde.
+@export var mutations: Array[MutationInfo] = []
+
+
+func get_mutation(mutation_id: String) -> MutationInfo:
+	for mutation in mutations:
+		if mutation.id == mutation_id:
+			return mutation
+	return null
+
+
+## Bild für das Menü des Spielleiters: "vorschau.png" im Ordner des Minispiels, für eine
+## Mutation "vorschau_<Kennung>.png". Gibt es keins: null.
+func get_preview(mutation_id := "") -> Texture2D:
+	var path := resource_path.get_base_dir().path_join(
+			"vorschau.png" if mutation_id == "" else "vorschau_%s.png" % mutation_id)
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null

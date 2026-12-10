@@ -459,7 +459,9 @@ def main():
     wanted = [a for a in args if not a.startswith("--")]
     minigames = set()
     for info in ROOT.glob("minigames/*/info.tres"):
-        m = re.search(r'^id = "(.+)"', info.read_text(encoding="utf-8"), re.M)
+        # Erst ab [resource]: Davor stehen die Mutationen mit eigenen Kennungen
+        text = info.read_text(encoding="utf-8").split("\n[resource]", 1)[-1]
+        m = re.search(r'^id = "(.+)"', text, re.M)
         if m:
             minigames.add(m.group(1))
     good, failed, names = {}, 0, {}

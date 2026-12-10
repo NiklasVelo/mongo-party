@@ -43,16 +43,14 @@ static func get_info(id: String) -> MinigameInfo:
 ## die Minispiele dran, die am seltensten gespielt wurden; erst wenn alle passenden einmal
 ## dran waren, wiederholt sich eines. Das zuletzt gespielte kommt nie direkt noch einmal,
 ## sofern es eine Alternative gibt.
-static func pick(player_count: int, played: Array[String], include_test: bool) -> MinigameInfo:
+## off: vom Spielleiter ausgeschaltete IDs. Sie kommen nur dran, wenn sonst keines passt
+## (z. B. weil mitten in der Partie Spieler gegangen sind).
+static func pick(player_count: int, played: Array[String], include_test: bool, off: Array = []) -> MinigameInfo:
 	_load_all()
-	var paths: Array[String] = MINIGAMES.duplicate()
-	if include_test or paths.is_empty():
-		paths.append_array(TEST_MINIGAMES)
-	var candidates: Array[MinigameInfo] = []
-	for path in paths:
-		var info: MinigameInfo = load(path)
-		if player_count >= info.min_players and player_count <= info.max_players:
-			candidates.append(info)
+	var paths := _paths(include_test)
+	var candidates := _fitting(player_count, include_test, off)
+	if candidates.is_empty():
+		candidates = _fitting(player_count, include_test, [])
 	if candidates.is_empty():
 		# Notfall: irgendein Minispiel nehmen, statt die Partie abzubrechen.
 		for path in paths:
@@ -67,6 +65,35 @@ static func pick(player_count: int, played: Array[String], include_test: bool) -
 		fewest = minf(fewest, played.count(info.id))
 	candidates = candidates.filter(func(info: MinigameInfo) -> bool: return played.count(info.id) == fewest)
 	return candidates.pick_random()
+
+
+## Gibt es ein eingeschaltetes Minispiel für so viele Spieler?
+static func any_playable(player_count: int, include_test: bool, off: Array) -> bool:
+	return not _fitting(player_count, include_test, off).is_empty()
+
+
+## Alle Minispiele (ohne Test-Minispiele), z. B. für das Menü des Spielleiters.
+static func all_infos() -> Array[MinigameInfo]:
+	var result: Array[MinigameInfo] = []
+	for path in MINIGAMES:
+		result.append(load(path))
+	return result
+
+
+static func _paths(include_test: bool) -> Array[String]:
+	var paths: Array[String] = MINIGAMES.duplicate()
+	if include_test or paths.is_empty():
+		paths.append_array(TEST_MINIGAMES)
+	return paths
+
+
+static func _fitting(player_count: int, include_test: bool, off: Array) -> Array[MinigameInfo]:
+	var result: Array[MinigameInfo] = []
+	for path in _paths(include_test):
+		var info: MinigameInfo = load(path)
+		if player_count >= info.min_players and player_count <= info.max_players and not off.has(info.id):
+			result.append(info)
+	return result
 
 
 static func _load_all() -> void:

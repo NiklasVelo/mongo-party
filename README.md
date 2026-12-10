@@ -227,6 +227,8 @@ Nur für den Server (bzw. Host):
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
+| `--mutation ID`     | diese Mutation erzwingen, z. B. `--minigame tasten_duell --mutation zufallstasten`; `--mutation aus` = nie eine |
+| `--modes ID,ID`     | nur diese Minispiele sind eingeschaltet (wie im Menü „Modi & Mutationen“) |
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
 | `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
 
@@ -250,6 +252,11 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
 - Der zuerst verbundene Spieler ist **Spielleiter**. Wenn er geht, übernimmt der Nächste.
 - Nur der Spielleiter stellt die Rundenzahl ein (Standard 10) und startet das Spiel.
   Starten geht erst, wenn **alle** bereit sind. Ein einzelner Spieler reicht.
+- Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
+  und aus und stellt ein, wie oft eine Mutation kommt; die anderen können zusehen. Mindestens
+  ein Modus bleibt an. Passt keiner zur Spielerzahl, lässt sich die Partie nicht starten
+  (gehen erst während der Partie Spieler, springt ein ausgeschalteter ein). Die Einstellungen
+  bleiben auf dem Server, bis er neu startet.
 - Jeder bekommt zufällig eine freie Farbe und kann eine andere freie Farbe wählen.
 - Doppelte Namen bekommen automatisch eine Nummer angehängt („Anna 2“).
 - Maximal 8 Spieler. Wer danach kommt, wird mit einer Meldung abgewiesen.
@@ -265,7 +272,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> Intro (6 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
+[Auslosung] -> [Mutation] -> Intro (7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
@@ -348,9 +355,59 @@ und im Skript, auf dem Server vor `finish()`:
 report_record([id], wert)   # oder ein ganzes Team: report_record(teams[i], wert)
 ```
 
+Runden mit Mutation haben von selbst einen eigenen Rekord.
+
 Nur bei Werten, die sonst nicht vergleichbar sind: `record_variant()` überschreiben, z. B. den
 Namen der Strecke oder `lineup()` (Besetzung) zurückgeben. Der Wert muss vom Server kommen,
 nie ungeprüft aus einem Client-RPC.
+
+## Mutationen
+
+Eine Mutation ist eine seltene Abwandlung eines Minispiels. Vor jeder Runde würfelt der Server,
+ob eine kommt (höchstens eine). Dann sehen alle zuerst die Ansage „MUTATION“ mit Name und
+Erklärung (4,5 s, `ui/mutation_splash.gd`, Sound `mutation`), danach Intro und Countdown wie
+immer. Menü, Würfeln, Ansage und Übertragung macht das Framework.
+
+Einem Minispiel eine Mutation geben:
+
+1. **In seiner `info.tres` anmelden** (Beispiel: `minigames/tasten_duell/info.tres`):
+
+   ```
+   [ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+   [sub_resource type="Resource" id="ZuPferd"]
+   script = ExtResource("2_mutation")
+   id = "zu_pferd"
+   title = "Zu Pferd"
+   description = "Was anders ist, in 1 bis 2 Sätzen."
+   chance = 20
+
+   [resource]
+   ...
+   mutations = Array[ExtResource("2_mutation")]([SubResource("ZuPferd")])
+   ```
+
+   `chance` ist die Wahrscheinlichkeit in Prozent, die der Spielleiter ändern kann. Optional:
+   `controls` (andere Steuerung im Ladescreen), `replaces_description = true` (die Beschreibung
+   des Minispiels gilt gar nicht mehr) und `min_players`. Mehrere Mutationen: mehrere
+   `sub_resource` in der Liste, mit Komma getrennt. `load_steps` oben darf fehlen.
+2. **Im Skript des Minispiels abfragen**, ab `setup()` und auf allen Rechnern gleich:
+
+   ```gdscript
+   if has_mutation("zu_pferd"):
+   ```
+3. **Testen:** Server mit `--minigame showdown --mutation zu_pferd` starten.
+
+**Bilder im Menü:** `vorschau.png` im Ordner des Minispiels, für eine Mutation
+`vorschau_<Kennung>.png` (16:9, z. B. 640×360). Nur die Datei ablegen und einmal importieren,
+sonst nichts; ohne Bild zeigt die Karte eine bunte Kachel mit den Anfangsbuchstaben.
+
+Test: `godot --headless --path . res://tools/mutation_test.tscn`. Die Regeln des Menüs stehen in
+`core/mode_settings.gd`, das Menü selbst in `ui/mode_menu.gd`.
+
+**Tasten-Duell „Zufallstasten“ (30 %):** Statt der Leertaste gilt immer die angezeigte Taste
+(W, A, S, D oder Leertaste), für alle dieselbe Folge. Wer sich verdrückt, ist 1,5 s gesperrt und
+bekommt danach die nächste Taste. Der Server prüft Taste und Sperre.
 
 ## Grafik
 
