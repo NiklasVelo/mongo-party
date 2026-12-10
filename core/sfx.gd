@@ -22,6 +22,7 @@ const SOUNDS := {
 	"kart_leerlauf": [preload("res://assets/sounds/kart_leerlauf.ogg")],
 	"kart_gas": [preload("res://assets/sounds/kart_gas.ogg")],
 	"reifen": [preload("res://assets/sounds/reifen.ogg")],
+	"schiffshupe": [preload("res://assets/sounds/schiffshupe.ogg")],
 	"kart_crash": [preload("res://assets/sounds/kart_crash.ogg")],
 	"propeller": [preload("res://assets/sounds/propeller.ogg")],
 	"zuendschnur": [preload("res://assets/sounds/zuendschnur.ogg")],
@@ -136,6 +137,17 @@ static func play_at(sound: String, pos: Vector3, volume_db := 0.0, reach := 12.0
 	player.finished.connect(player.queue_free)
 	_root().add_child(player)
 	player.global_position = pos
+	player.play()
+	return player
+
+
+## Einmaliges Geräusch, das node folgt (z. B. einem fahrenden Kart).
+static func play_on(sound: String, node: Node3D, volume_db := 0.0, reach := 12.0) -> AudioStreamPlayer3D:
+	if NetworkManager.is_dedicated_server():
+		return null
+	var player := _make_3d(sound, volume_db, reach)
+	player.finished.connect(player.queue_free)
+	node.add_child(player)
 	player.play()
 	return player
 

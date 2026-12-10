@@ -527,7 +527,27 @@ def stroh():
     return buf
 
 
-SOUNDS = [lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
+# --- Kartrennen ------------------------------------------------------------------------
+
+def schiffshupe():
+    """Nebelhorn eines großen Schiffs: sehr tiefer Akkord, durch die vielen Obertöne auch auf
+    kleinen Lautsprechern laut."""
+    length = 2.4
+    out = []
+    air = bandpass(noise(length), 300, 0.7)
+    for i in range(int(R * length)):
+        t = i / R
+        env = min(1.0, t / 0.12) * min(1.0, (length - t) / 0.5)
+        bend = 1 - 0.06 * math.exp(-t / 0.07) # läuft von unten an
+        x = 0.0
+        for f, amp in ((55.0, 1.0), (55.4, 0.6), (82.4, 0.8), (110.3, 0.5)):
+            for n in range(1, 13):
+                x += amp * math.sin(2 * math.pi * f * n * t * bend + n) / n ** 0.8
+        out.append(math.tanh((x * 0.45 + air[i] * 0.6) * env))
+    return out
+
+
+SOUNDS = [schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
           frage, einloggen, antwort, richtig, falsch, versinken, lava, zischen, wackeln,

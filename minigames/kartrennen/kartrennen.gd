@@ -39,6 +39,8 @@ const DRAFT_CHARGE := 1.2
 const DRAFT_TOP := 1.12
 const DRAFT_BOOST := 0.9
 const KART_RADIUS := 0.95
+## So lange dauert es, bis man wieder hupen kann (s)
+const HORN_COOLDOWN := 2.5
 
 var _look_yaw := 0.0
 var _look_idle := 0.0
@@ -62,6 +64,7 @@ var _boost := 0.0
 var _draft := 0.0 # 0..1 Windschatten-Ladung
 var _hint := -1
 var _send_timer := 0.0
+var _last_horn: Dictionary = {} # id -> Zeitpunkt (ms) der letzten Hupe
 var _finished_local := false
 var _is_bot := false
 var _bot_offset := 0.0
@@ -344,6 +347,48 @@ func _rpc_state(state: Array) -> void:
 		_store_state(id, state)
 
 
+## E: Schiffshupe. Man selbst hört sie sofort, die anderen über den Server.
+func _try_horn() -> void:
+	var id := local_id()
+	if _done or GameManager.local_menu_open or not _karts.has(id) or not _horn_ready(id, 0.0):
+		return
+	_play_horn(id)
+	if is_server():
+		rpc_clients(&"_rpc_horn", id)
+	else:
+		rpc_server(&"_rpc_horn_request")
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_horn_request() -> void:
+	var id := get_sender_id()
+	# Etwas Spielraum, falls zwei Pakete kurz hintereinander ankommen
+	if not is_server() or _done or not _karts.has(id) or not _horn_ready(id, 0.3):
+		return
+	_play_horn(id)
+	rpc_clients(&"_rpc_horn", id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_horn(id: int) -> void:
+	if id != local_id():
+		_play_horn(id)
+
+
+## Abklingzeit prüfen und, wenn sie vorbei ist, neu starten.
+func _horn_ready(id: int, slack: float) -> bool:
+	var now := Time.get_ticks_msec()
+	if now - int(_last_horn.get(id, -100000)) < (HORN_COOLDOWN - slack) * 1000.0:
+		return false
+	_last_horn[id] = now
+	return true
+
+
+func _play_horn(id: int) -> void:
+	if _karts.has(id):
+		Sfx.play_on("schiffshupe", _karts[id], 3.0, 25.0)
+
+
 func _store_state(id: int, s: Array) -> void:
 	_net[id] = { "pos": s[0], "heading": s[1], "speed": s[2], "steer": s[3], "drift": s[4], "boost": s[5], "t": s[6] }
 	if id != local_id():
@@ -498,6 +543,8 @@ func _update_remote(delta: float) -> void:
 
 ## Umschauen mit der Maus (Maus fangen per Klick); dreht nach kurzer Zeit zurück.
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
+		_try_horn()
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_look_yaw = clampf(_look_yaw - event.relative.x * 0.004 * Settings.mouse("kart"), -2.6, 2.6)
 		_look_idle = 0.0
@@ -592,7 +639,7 @@ func _update_hud(delta: float) -> void:
 		var tail := ("  " + _fmt_time(_finish_times[id])) if _finish_times.has(id) else ""
 		lines.append("[color=#%s]%s%d. %s%s[/color]" % [color, mark, _place_of(id), get_player_name(id), tail])
 	_board.text = "[right]%s[/right]" % "\n".join(lines)
-	_hint_label.text = "W Gas · S Bremse/Rückwärts · A/D lenken · Leertaste beim Lenken: Driften (lange driften = Boost)" \
+	_hint_label.text = "W Gas · S Bremse/Rückwärts · A/D lenken · Leertaste beim Lenken: Driften (lange driften = Boost) · E: Hupe" \
 			if _time < 8.0 else ""
 	_minimap.queue_redraw()
 
