@@ -58,6 +58,7 @@ var _size_index := 1
 var _eraser := false
 var _pen_down := false
 var _pending := PackedVector2Array()
+var _has_new_points := false # enthält _pending mehr als den Anschlusspunkt?
 var _last_point := Vector2.ZERO
 var _send_timer := 0.0
 # Bots
@@ -282,15 +283,20 @@ static func _normalize(text: String) -> String:
 
 # --- Zeichnen ------------------------------------------------------------------------
 
-@rpc("any_peer", "call_remote", "unreliable_ordered")
+# Zuverlässig und im selben Kanal wie „Alles löschen“ und der Durchgangswechsel: So geht kein
+# Strich verloren, und alles kommt in der Reihenfolge an, in der es gezeichnet wurde.
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_stroke(points: PackedVector2Array, color: Color, width: float) -> void:
 	if not is_server() or get_sender_id() != _drawer or _phase != Phase.DRAW or points.size() > 200:
 		return
 	_on_stroke(points, color, width)
-	rpc_clients(&"_rpc_strokes", points, color, width)
+	# Der Zeichner hat seinen Strich schon
+	for peer in GameManager.get_viewers():
+		if peer != _drawer and NetworkManager.is_peer_connected(peer):
+			_rpc_strokes.rpc_id(peer, points, color, width)
 
 
-@rpc("authority", "call_remote", "unreliable_ordered")
+@rpc("authority", "call_remote", "reliable")
 func _rpc_strokes(points: PackedVector2Array, color: Color, width: float) -> void:
 	if _drawer != local_id():
 		_on_stroke(points, color, width)
@@ -306,12 +312,16 @@ func _rpc_clear_request() -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_clear() -> void:
-	_on_clear()
+	# Beim Zeichner ist schon gelöscht; das Echo würde seine neuen Striche mitnehmen
+	if _drawer != local_id():
+		_on_clear()
 
 
 func _flush_stroke() -> void:
-	if _pending.is_empty():
+	# Ein ruhender Stift schickt nichts (dann steht nur der Anschlusspunkt an)
+	if not _has_new_points or _pending.is_empty():
 		return
+	_has_new_points = false
 	var color := Color.WHITE if _eraser else _color
 	var width := SIZES[_size_index] * (1.6 if _eraser else 1.0)
 	_on_stroke(_pending, color, width)
@@ -365,7 +375,8 @@ func _canvas_gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_pen_down = true
 			_last_point = _to_canvas(event.position)
-			_pending.append(_last_point)
+			_pending = PackedVector2Array([_last_point])
+			_has_new_points = true
 		else:
 			_pen_down = false
 			_flush_stroke()
@@ -374,6 +385,7 @@ func _canvas_gui_input(event: InputEvent) -> void:
 		if p.distance_to(_last_point) >= 1.5:
 			_last_point = p
 			_pending.append(p)
+			_has_new_points = true
 
 
 ## Mausposition im TextureRect -> Pixel auf der Leinwand (Seitenverhältnis bleibt erhalten).
@@ -395,6 +407,7 @@ func _bot_draw(delta: float) -> void:
 	_pen_down = true
 	_last_point = _bot_pos
 	_pending.append(_bot_pos)
+	_has_new_points = true
 
 
 func _bot_guess(delta: float) -> void:
