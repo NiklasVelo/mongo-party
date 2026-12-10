@@ -494,6 +494,7 @@ func _on_turn(turn: int, total: int, drawer: int, mask: String) -> void:
 		_input.placeholder_text = "Du zeichnest gerade." if drawer == local_id() else "Raten: Wort eintippen + Enter"
 		if drawer != local_id() and _input.editable and not _is_bot:
 			_input.grab_focus()
+			_input.edit() # Fokus allein reicht zum Tippen nicht
 		_status_text = "Durchgang %d / %d  ·  %s zeichnet" % [turn, total, get_player_name(drawer)]
 		_status_label.text = _status_text
 		_add_chat("[color=#ffd966]%s zeichnet jetzt.[/color]" % get_player_name(drawer))
@@ -535,6 +536,7 @@ func _on_turn_end(word: String, winner: int, points: Dictionary) -> void:
 	if _status_label:
 		_tools.visible = false
 		_input.editable = false
+		_input.release_focus()
 		var text := ("%s hat es erraten!" % get_player_name(winner)) if winner >= 0 else "Niemand hat es erraten."
 		if winner >= 0 and is_team_mode():
 			text = "%s (%s) hat es erraten!" % [get_player_name(winner), Teams.team_name(get_team_of(winner))]
@@ -549,6 +551,7 @@ func _on_done() -> void:
 	if _status_label:
 		_tools.visible = false
 		_input.editable = false
+		_input.release_focus()
 
 
 func _on_player_left(id: int) -> void:
@@ -743,12 +746,12 @@ func _build_hud() -> void:
 	_input = LineEdit.new()
 	_input.max_length = 40
 	_input.editable = false
+	_input.keep_editing_on_text_submit = true # nach Enter gleich weitertippen
 	_input.add_theme_font_size_override("font_size", 18)
 	_input.text_submitted.connect(func(text: String) -> void:
 		if text.strip_edges() != "":
 			rpc_server(&"_rpc_guess", text)
-		_input.clear()
-		_input.grab_focus())
+		_input.clear())
 	box.add_child(_input)
 
 
