@@ -64,6 +64,10 @@ var _knock_time := 0.0
 var _dust: CPUParticles3D
 var _land_dust: CPUParticles3D
 var _was_airborne := false
+var _step_timer := 0.0
+
+## Abstand zwischen zwei Schrittgeräuschen beim Rennen (s)
+const STEP_INTERVAL := 0.3
 
 ## Kurz nach dem Verlassen einer Kante darf man noch springen ...
 const COYOTE_TIME := 0.1
@@ -192,9 +196,26 @@ func _update_dust(delta: float) -> void:
 	var current := forced_anim if forced_anim != "" else anim
 	var grounded := current in ["idle", "run", "crouch", "crouch_walk", "cheer"]
 	_dust.emitting = shown and current == "run"
+	_update_steps(delta, current, grounded)
 	if shown and grounded and _was_airborne:
 		_land_dust.restart()
 	_was_airborne = current in ["jump", "fall"]
+
+
+## Schritte und Landung. Versteckte fremde Figuren (hide_model, z. B. Verstecken) bleiben
+## stumm, sonst würden sie sich verraten; die eigenen Schritte hört man immer.
+func _update_steps(delta: float, current: String, grounded: bool) -> void:
+	if not is_visible_in_tree() or not (character.visible or is_local):
+		return
+	if grounded and _was_airborne:
+		Sfx.play_at("schritt", global_position, -6.0, 3.0, 0.05, 0.75)
+	if current != "run":
+		_step_timer = 0.0
+		return
+	_step_timer -= delta
+	if _step_timer <= 0.0:
+		_step_timer = STEP_INTERVAL
+		Sfx.play_at("schritt", global_position, -12.0, 3.0, 0.1)
 
 
 func _make_dust(amount: int, lifetime: float, burst: bool) -> CPUParticles3D:

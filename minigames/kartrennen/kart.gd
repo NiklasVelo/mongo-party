@@ -11,6 +11,7 @@ var _sparks: Array[CPUParticles3D] = []
 var _spark_mat: StandardMaterial3D
 var _flame: MeshInstance3D
 var _body: Node3D
+var _engine: AudioStreamPlayer3D
 
 
 func build(peer_id: int, color: Color) -> void:
@@ -107,6 +108,13 @@ func build(peer_id: int, color: Color) -> void:
 	add_child(_flame)
 
 
+## Motorgeräusch; die Tonhöhe folgt in animate() dem Tempo.
+func add_engine_sound() -> void:
+	_engine = Sfx.attach_loop("kart_motor", self, -16.0, 6.0)
+	if _engine:
+		_engine.pitch_scale = 0.55
+
+
 ## Optik pro Frame: Räder drehen (speed m/s), lenken (-1..1), Drift-Stufe (0 aus, 1 gelb,
 ## 2 blau = Boost bereit), Boost an/aus.
 func animate(delta: float, speed: float, steer: float, drift: int, boosting: bool) -> void:
@@ -118,6 +126,8 @@ func animate(delta: float, speed: float, steer: float, drift: int, boosting: boo
 		p.emitting = drift > 0
 	_spark_mat.albedo_color = Color(0.6, 1.4, 3.0) if drift >= 2 else Color(2.5, 1.4, 0.3)
 	_flame.visible = boosting
+	if _engine:
+		_engine.pitch_scale = 0.55 + clampf(absf(speed) / 26.0, 0.0, 1.3) * 0.85
 	if boosting:
 		_flame.scale = Vector3.ONE * randf_range(0.8, 1.25)
 	# Leichtes Neigen in Kurven

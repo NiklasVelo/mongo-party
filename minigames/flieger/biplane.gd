@@ -31,6 +31,7 @@ var _speed_needle: Node3D
 var _alt_needle: Node3D
 var _speed_label: Label3D
 var _alt_label: Label3D
+var _engine: AudioStreamPlayer3D
 
 
 ## Modell bauen. color = Lackfarbe, peer_id = Spieler (für Figur und Name).
@@ -93,6 +94,13 @@ func spin_propeller(delta: float, throttle: float) -> void:
 	_prop_phase = fmod(_prop_phase + delta * lerpf(25.0, 60.0, throttle), TAU * 100.0)
 	_prop_mat.set_shader_parameter("phase", _prop_phase)
 	_prop_mat.set_shader_parameter("blur", lerpf(0.6, 1.0, throttle))
+	if _engine:
+		_engine.pitch_scale = lerpf(0.75, 1.25, throttle)
+
+
+## Motorgeräusch (nur im Spiel; im Menü-Hintergrund fliegt der Doppeldecker stumm).
+func add_engine_sound() -> void:
+	_engine = Sfx.attach_loop("propeller", self, -8.0, 15.0)
 
 
 ## Rauch je nach Schaden: 0 keiner, 1 grau, 2 dicht und schwarz.

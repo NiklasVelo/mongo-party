@@ -412,6 +412,7 @@ func _on_shot(shooter: int, end: Vector3) -> void:
 		muzzle = _viewmodel.global_position + (-_camera.global_basis.z) * 0.4
 	_smoke_puff(muzzle)
 	_tracer(muzzle, end)
+	Sfx.play_at("revolver", muzzle, 0.0, 25.0)
 
 
 func _on_result(winner: int, loser: int, text: String) -> void:

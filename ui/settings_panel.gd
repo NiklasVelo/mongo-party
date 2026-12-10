@@ -1,6 +1,6 @@
 extends CenterContainer
 ## Einstellungsfenster (aus Hauptmenü und Pausenmenü): Grafik (Vollbild, VSync, Qualität),
-## Lautstärke und Mausempfindlichkeit je Spielart.
+## Lautstärke (gesamt, Musik, Effekte) und Mausempfindlichkeit je Spielart.
 ## Änderungen gelten sofort und werden beim Schließen gespeichert.
 
 signal closed
@@ -65,26 +65,13 @@ func _ready() -> void:
 	gfx.add_child(quality)
 	# Audio
 	box.add_child(_section("Audio"))
-	var audio := HBoxContainer.new()
-	audio.add_theme_constant_override("separation", 14)
+	var audio := GridContainer.new()
+	audio.columns = 3
+	audio.add_theme_constant_override("h_separation", 14)
 	box.add_child(audio)
-	audio.add_child(_text("Lautstärke"))
-	var vol := HSlider.new()
-	vol.min_value = 0.0
-	vol.max_value = 1.0
-	vol.step = 0.05
-	vol.value = Settings.volume
-	vol.custom_minimum_size = Vector2(240, 0)
-	vol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	audio.add_child(vol)
-	var vol_label := _text("%d %%" % roundi(Settings.volume * 100.0))
-	vol_label.custom_minimum_size = Vector2(54, 0)
-	audio.add_child(vol_label)
-	vol.value_changed.connect(func(v: float) -> void:
-		Settings.volume = v
-		vol_label.text = "%d %%" % roundi(v * 100.0)
-		Settings.apply_all(get_tree()))
+	_add_volume(audio, "Gesamt", Settings.volume, func(v: float) -> void: Settings.volume = v)
+	_add_volume(audio, "Musik", Settings.music_volume, func(v: float) -> void: Settings.music_volume = v)
+	_add_volume(audio, "Effekte", Settings.sfx_volume, func(v: float) -> void: Settings.sfx_volume = v)
 	# Maus
 	box.add_child(_section("Mausempfindlichkeit"))
 	var grid := GridContainer.new()
@@ -115,6 +102,25 @@ func _ready() -> void:
 	close.pressed.connect(_close)
 	box.add_child(close)
 	close.grab_focus.call_deferred()
+
+
+func _add_volume(grid: GridContainer, title: String, current: float, apply: Callable) -> void:
+	grid.add_child(_text(title))
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = current
+	slider.custom_minimum_size = Vector2(240, 0)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	grid.add_child(slider)
+	var label := _text("%d %%" % roundi(current * 100.0))
+	label.custom_minimum_size = Vector2(54, 0)
+	grid.add_child(label)
+	slider.value_changed.connect(func(v: float) -> void:
+		apply.call(v)
+		label.text = "%d %%" % roundi(v * 100.0)
+		Settings.apply_all(get_tree()))
 
 
 func _section(text: String) -> Label:

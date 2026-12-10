@@ -73,6 +73,7 @@ func _ready() -> void:
 func _start_music() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.stream = MUSIC
+	_music.bus = &"Musik"
 	get_parent().add_child.call_deferred(_music)
 	_music.ready.connect(_music.play)
 	_music.finished.connect(_music.queue_free)

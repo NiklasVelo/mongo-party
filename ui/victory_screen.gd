@@ -33,6 +33,7 @@ func _ready() -> void:
 	_build_header(winners, best)
 	_build_others(others)
 	_build_footer()
+	Sfx.play("jubel", -4.0, 0.0, self)
 
 
 func _process(_delta: float) -> void:

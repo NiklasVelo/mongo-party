@@ -627,6 +627,9 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3, _victim: int) -> void
 		from = _camera.global_transform * Vector3(0.2, -0.17, -0.95)
 	_spawn_tracer(from, end)
 	_spawn_muzzle_flash(from)
+	Sfx.play_at("gewehr", from, 0.0, 25.0)
+	if shooter == local_id():
+		_after(0.45, func() -> void: Sfx.play("repetieren", -10.0))
 
 
 ## Kurzer Mündungsblitz: helle Kugel und ein Licht, das sofort wieder ausgeht.

@@ -673,6 +673,13 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
   danach in der richtigen Reihenfolge verarbeitet. Der Server lädt sofort.
 
+## Sound
+
+Effekte spielt `core/sfx.gd` ab (`Sfx.play`, `Sfx.play_at`, `Sfx.attach_loop`), die Dateien und
+ihre Quellen liegen in `assets/sounds/`. Es gibt die Kanäle „Musik“ und „Effekte“
+(`default_bus_layout.tres`) mit Reglern in den Einstellungen. Zum Anhören im Spiel:
+`tools/sound_test.sh MINISPIEL_ID [ANZAHL_BOTS]`.
+
 ## Einleitung und Siegerehrung
 
 - Beim Start läuft eine Einleitung: 4 s Logo mit „Claude + Josh präsentieren“, danach

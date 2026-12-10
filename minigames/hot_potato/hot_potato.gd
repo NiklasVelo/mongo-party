@@ -33,6 +33,7 @@ var _game_over := false
 var _elapsed := 0.0
 ## Alle: Glühen 0..1 (vom Server), Kartoffel-Modell
 var _heat := 0.0
+var _fuse_sound: AudioStreamPlayer3D # zischt schneller, je heißer die Kartoffel
 var _potato: Node3D
 var _potato_mat: StandardMaterial3D
 var _camera: ThirdPersonCamera
@@ -76,6 +77,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	if own and own.bot:
 		own.bot_brain = _bot_brain
 	_potato = _build_potato()
+	_fuse_sound = Sfx.attach_loop("zuendschnur", _potato, -6.0, 6.0)
 	_potato.visible = false
 	add_child(_potato)
 	_holder_fire = _build_holder_fire()
@@ -436,6 +438,8 @@ func _update_potato(delta: float) -> void:
 	_potato_mat.albedo_color = Color(0.72, 0.5, 0.28).lerp(Color(1, 0.35, 0.1), _heat)
 	(_potato.get_node("Light") as OmniLight3D).light_energy = _heat * 2.5 * blink
 	_potato.rotation.y += delta * 2.0
+	if _fuse_sound:
+		_fuse_sound.pitch_scale = lerpf(0.85, 1.5, _heat)
 	if holder:
 		holder.character.set_glow(Color(1.0, 0.45, 0.1), lerpf(0.25, 1.4, _heat) * (0.35 + 0.65 * blink))
 		_holder_fire.global_position = holder.global_position + Vector3(0, 0.9, 0)
@@ -478,6 +482,7 @@ func _build_holder_fire() -> CPUParticles3D:
 
 
 func _explosion(pos: Vector3) -> void:
+	Sfx.play_at("explosion", pos, 0.0, 25.0)
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 1.0

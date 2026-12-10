@@ -24,6 +24,8 @@ static var fullscreen := false
 static var vsync := true
 static var quality := 2
 static var volume := 1.0 # Gesamtlautstärke 0..1
+static var music_volume := 1.0
+static var sfx_volume := 1.0
 
 static var _mouse: Dictionary = {}
 static var _loaded := false
@@ -38,13 +40,22 @@ static func apply_all(tree: SceneTree) -> void:
 	if DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
-	AudioServer.set_bus_mute(0, volume <= 0.001)
+	_apply_volume(&"Master", volume)
+	_apply_volume(&"Musik", music_volume)
+	_apply_volume(&"Effekte", sfx_volume)
 	tree.root.scaling_3d_scale = 0.75 if quality == 0 else 1.0
 	for node in tree.root.find_children("*", "WorldEnvironment", true, false):
 		var env: Environment = (node as WorldEnvironment).environment
 		if env and env.has_meta("styled"):
 			apply_quality(env)
+
+
+static func _apply_volume(bus: StringName, value: float) -> void:
+	var index := AudioServer.get_bus_index(bus)
+	if index < 0:
+		return
+	AudioServer.set_bus_volume_db(index, linear_to_db(maxf(value, 0.0001)))
+	AudioServer.set_bus_mute(index, value <= 0.001)
 
 
 ## Qualitätsabhängige Effekte eines Environments setzen (auch aus VisualStyle).
@@ -75,6 +86,8 @@ static func save() -> void:
 	cfg.set_value("graphics", "vsync", vsync)
 	cfg.set_value("graphics", "quality", quality)
 	cfg.set_value("audio", "volume", volume)
+	cfg.set_value("audio", "music", music_volume)
+	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.save(PATH)
 
 
@@ -91,3 +104,5 @@ static func _ensure_loaded() -> void:
 	vsync = bool(cfg.get_value("graphics", "vsync", true))
 	quality = clampi(int(cfg.get_value("graphics", "quality", 2)), 0, 2)
 	volume = clampf(float(cfg.get_value("audio", "volume", 1.0)), 0.0, 1.0)
+	music_volume = clampf(float(cfg.get_value("audio", "music", 1.0)), 0.0, 1.0)
+	sfx_volume = clampf(float(cfg.get_value("audio", "sfx", 1.0)), 0.0, 1.0)

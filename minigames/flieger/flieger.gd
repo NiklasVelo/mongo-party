@@ -148,6 +148,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		plane.name = "Plane_%d" % id
 		_planes_root.add_child(plane)
 		plane.build(id, _plane_color(id))
+		plane.add_engine_sound()
 		_place_plane(plane, spawns[id])
 		_planes[id] = plane
 		_hp[id] = MAX_HP
@@ -1127,6 +1128,7 @@ func _after(seconds: float, callback: Callable) -> void:
 func _spawn_bullet(pos: Vector3, vel: Vector3, report: bool) -> void:
 	if _camera == null and not report:
 		return
+	Sfx.play_at("mg_schuss", pos, -8.0, 30.0)
 	var mesh: MeshInstance3D = null
 	if _camera:
 		mesh = MeshInstance3D.new()
@@ -1192,6 +1194,7 @@ func _update_bullets(delta: float) -> void:
 func _spawn_explosion(pos: Vector3) -> void:
 	if _camera == null:
 		return
+	Sfx.play_at("explosion", pos, 0.0, 60.0)
 	var fire := CPUParticles3D.new()
 	fire.position = pos
 	fire.one_shot = true
