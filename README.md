@@ -7,8 +7,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“
-> „Showdown“, „Seifenkistenrennen“ und „Lasertag“.
-> Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
+> „Showdown“, „Seifenkistenrennen“, „Lasertag“ und „Tasten-Duell“.
 
 ## Ordnerstruktur
 
@@ -207,7 +206,7 @@ Nur für den Server (bzw. Host):
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
-| `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (Tasten-Duell) |
+| `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
 | `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
 

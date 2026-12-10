@@ -1,6 +1,6 @@
 extends Minigame
 ## Tasten-Duell: Wer in 20 Sekunden am häufigsten die Leertaste drückt, gewinnt.
-## Kleines Beispiel- und Test-Minispiel für das Framework (auch im Team-Modus).
+## Kleinstes Minispiel, dient auch als Vorlage für neue.
 ## Jeder Spieler hat eine Säule, die mit jedem Tastendruck wächst.
 
 const CmdLine := preload("res://core/cmdline.gd")

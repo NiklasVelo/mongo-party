@@ -20,12 +20,12 @@ const MINIGAMES: Array[String] = [
 	"res://minigames/showdown/info.tres",
 	"res://minigames/seifenkiste/info.tres",
 	"res://minigames/lasertag/info.tres",
+	"res://minigames/tasten_duell/info.tres",
 ]
 
 ## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames läuft
 ## oder MINIGAMES leer ist.
 const TEST_MINIGAMES: Array[String] = [
-	"res://minigames/tasten_duell/info.tres",
 ]
 
 static var _cache: Dictionary = {}
