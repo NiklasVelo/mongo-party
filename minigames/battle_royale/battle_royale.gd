@@ -1,0 +1,955 @@
+extends Minigame
+## Battle Royale (Grundgerüst): Absprung aus dem Flugzeug über einer Insel, Landung mit dem
+## Fallschirm, schrumpfende Zone, Wertung nach Überlebensreihenfolge.
+##
+## Server: Uhr, Zone, Schaden, Ausscheiden, Wertung und Flugphase jedes Spielers. Die Bewegung
+##         ist wie überall client-autoritativ, aber jede Meldung wird geprüft (_check_report).
+## Clients: steuern ihre Figur; in der Luft rechnet _air_tick statt PlayerAvatar.
+##
+## Anschluss für die nächsten Schritte:
+##   Waffen/Granaten  -> server_damage(id, Schaden, Cause.PLAYER, Schütze)
+##   Schild           -> in server_damage, Zonenschaden (Cause.ZONE) geht daran vorbei
+##   Heilung          -> _health[id] erhöhen, _send_tick verteilt es
+##   Kisten, Beute    -> _map.house_spots, _map.ground_y, _map.biome_at
+##   Inventar fallen  -> _on_out
+##   Teams            -> _unit_of/_alive_units rechnen schon mit Teams; info.tres freischalten
+##   Wiederbeleben    -> in _flush_deaths: statt OUT eine Phase DOWN, solange das Team noch steht
+
+const BrMap := preload("res://minigames/battle_royale/br_map.gd")
+const BrZone := preload("res://minigames/battle_royale/br_zone.gd")
+const BrPlane := preload("res://minigames/battle_royale/br_plane.gd")
+const BrMinimap := preload("res://minigames/battle_royale/br_minimap.gd")
+const BrAvatarSync := preload("res://minigames/battle_royale/br_avatar_sync.gd")
+
+## Spätestens dann ist Schluss; wer noch lebt, teilt sich den besten Platz.
+const TIME_LIMIT := 360.0
+const END_DELAY := 2.5
+const MAX_HEALTH := 100.0
+
+# --- Flug ---
+const FLIGHT_HEIGHT := 120.0
+const FLIGHT_TIME := 20.0
+## Vorher springt niemand (Überblick verschaffen).
+const JUMP_FROM := 1.0
+## Die Route endet so weit vor der Kartenkante.
+const ROUTE_EDGE := 112.0
+const FALL_SPEED := 28.0
+const FALL_STEER := 12.0
+const CHUTE_HEIGHT := 30.0
+const CHUTE_SPEED := 5.5
+const CHUTE_STEER := 8.0
+## Wer so lange nach dem Absprung nicht gelandet ist, wird auf den Boden gesetzt.
+const MAX_AIR_TIME := 20.0
+
+# --- Prüfung der Meldungen (m/s; etwas großzügiger als die echten Werte) ---
+const MAX_RUN := 8.5
+const MAX_RISE := 10.0
+const MAX_DROP := 50.0
+const MAX_AIR_SIDE := 15.0
+## So viele Sekunden Bewegung dürfen sich bei schlechter Leitung ansammeln.
+const GUARD_WINDOW := 1.5
+const ANIMS: Array[String] = ["idle", "run", "jump", "fall", "sit", "cheer", "crouch", "crouch_walk", "aim", "draw_ready"]
+
+enum State { WAITING, RUNNING, DONE }
+enum Phase { PLANE, FALL, CHUTE, GROUND, OUT }
+enum Cause { ZONE, PLAYER, LEFT }
+
+@onready var _avatars: BrAvatarSync = $Avatars
+@onready var _map_root: Node3D = $Map
+@onready var _hud: Control = %Hud
+
+var _map := BrMap.new()
+var _zone := BrZone.new()
+var _state := State.WAITING
+## Sekunden seit Spielbeginn (Server; Clients gleichen sich an)
+var _clock := 0.0
+var _alive: Array[int] = []
+var _phase: Dictionary = {}  # Peer-ID -> Phase
+var _health: Dictionary = {} # Peer-ID -> Lebenspunkte (Server + Anzeige)
+var _route_from := Vector3.ZERO
+var _route_to := Vector3.ZERO
+
+# Nur Server
+var _died: Dictionary = {}     # in diesem Schritt gestorben: Peer-ID -> [Cause, Täter]
+var _out_order: Dictionary = {} # Peer-ID -> laufende Nummer des Ausscheidens
+var _out_count := 0
+var _end_left := -1.0
+var _start_units := 0
+var _tick_timer := 0.0
+var _known_circles := 0
+var _air_time: Dictionary = {}
+var _guard: Dictionary = {}    # Peer-ID -> Zustand der Bewegungsprüfung
+var _last_correct: Dictionary = {}
+var _last_log: Dictionary = {}
+
+# Lokal
+var _plane: Node3D
+var _camera: ThirdPersonCamera
+var _own_air := false   # eigene Figur fällt/schwebt
+var _own_chute := false
+var _chutes: Dictionary = {}
+var _spectate_index := 0
+var _wind: AudioStreamPlayer
+var _zone_wall: MeshInstance3D
+var _zone_mat: StandardMaterial3D
+var _zone_tint: ColorRect
+var _health_bar: ProgressBar
+var _minimap: BrMinimap
+var _status_label: Label
+var _center_label: Label
+var _hint_label: Label
+var _feed: VBoxContainer
+
+# Nur Testbots
+var _bot_jump_at := 0.0
+var _bot_goal := Vector2.ZERO
+var _bot_check := 0.0
+var _bot_last := Vector3.ZERO
+var _bot_dodge := 0.0
+var _bot_dodge_dir := Vector2.ZERO
+
+
+# --- Lebenszyklus ------------------------------------------------------------------
+
+func setup(p_players: Array[int], _p_teams: Array) -> void:
+	var visual := not NetworkManager.is_dedicated_server()
+	_map.build(_map_root, visual)
+	NetworkManager.log_info("Battle Royale: Karte in %d ms, Prüfsumme %d, %d Formen, %d Meshes, %d Dreiecke" % [
+			_map.stats["ms"], _map.checksum(), _map.stats["shapes"], _map.stats["meshes"], _map.stats["triangles"]])
+	_choose_route()
+	_alive = p_players.duplicate()
+	var positions: Array[Vector3] = []
+	var facings: Array[float] = []
+	for id in p_players:
+		positions.append(_seat_position(id, 0.0))
+		facings.append(_route_yaw())
+		_phase[id] = Phase.PLANE
+		_health[id] = MAX_HEALTH
+	_avatars.check = _check_report
+	_avatars.spawn(p_players, positions, facings)
+	for id in p_players:
+		var avatar := _avatars.get_avatar(id)
+		avatar.set_physics_process(false) # im Flugzeug: siehe _place_passengers
+		avatar.can_crouch = true
+		avatar.step_sound = "schritt_dumpf"
+		avatar.step_volume_db = -6.0
+		# Namen nur über Teamkollegen (bei Gegnern verrieten sie jedes Versteck)
+		avatar.character.set_name_visible(is_team_mode() and id != local_id()
+				and get_team_of(id) == get_team_of(local_id()))
+	if not visual:
+		return
+	_plane = BrPlane.new()
+	add_child(_plane)
+	_plane.build()
+	_plane.rotation.y = _route_yaw()
+	for id in p_players:
+		_chutes[id] = _make_chute(id)
+	var own := _avatars.local_avatar
+	if own and own.bot:
+		own.bot_brain = _bot_brain
+		_bot_jump_at = randf_range(JUMP_FROM + 0.2, FLIGHT_TIME + 2.0)
+		_bot_goal = Vector2(randf_range(-110, 110), randf_range(-110, 110))
+	_camera = ThirdPersonCamera.new()
+	_camera.distance = 24.0
+	_camera.pitch = -0.35
+	_camera.yaw = _route_yaw() + 0.5
+	add_child(_camera)
+	_camera.camera.far = 900.0
+	_camera.target = _plane
+	_wind = Sfx.loop("wind", self)
+	_build_zone_wall()
+	_build_hud()
+	_place_passengers()
+	_camera.snap_to_target()
+
+
+func start() -> void:
+	_state = State.RUNNING
+	if not NetworkManager.is_dedicated_server():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not is_server():
+		return
+	for id in _alive.duplicate():
+		if not NetworkManager.players.has(id):
+			_alive.erase(id)
+	_start_units = _alive_units().size()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	_zone.generate(rng, func(p: Vector2) -> bool: return _map.ground_y(p.x, p.y) > 0.3)
+	_send_circles()
+
+
+func on_player_left(id: int) -> void:
+	if _alive.has(id):
+		_alive.erase(id)
+		_out_count += 1
+		_out_order[id] = _out_count
+	_on_player_left(id)
+	rpc_clients(&"_rpc_player_left", id)
+
+
+func force_finish() -> void:
+	_finish_game()
+
+
+func _process(delta: float) -> void:
+	if _state == State.RUNNING:
+		_clock += delta
+	_place_passengers()
+	if _camera:
+		_local_tick(delta)
+
+
+func _physics_process(delta: float) -> void:
+	if is_server() and _state == State.RUNNING:
+		_server_tick(delta)
+	if _own_air and _avatars.local_avatar:
+		_air_tick(delta)
+
+
+# --- Flugzeug ------------------------------------------------------------------------
+
+## Route aus der Rundensaat, also überall gleich: quer über die Karte, Richtung zufällig.
+func _choose_route() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = GameManager.round_seed
+	var dir := Vector2.from_angle(rng.randf() * TAU)
+	var through := dir.orthogonal() * rng.randf_range(-35.0, 35.0)
+	# Schnitt der Geraden mit dem Quadrat ±ROUTE_EDGE
+	var t_in := -INF
+	var t_out := INF
+	for axis in 2:
+		if absf(dir[axis]) < 0.001:
+			continue
+		var a := (-ROUTE_EDGE - through[axis]) / dir[axis]
+		var b := (ROUTE_EDGE - through[axis]) / dir[axis]
+		t_in = maxf(t_in, minf(a, b))
+		t_out = minf(t_out, maxf(a, b))
+	var from := through + dir * t_in
+	var to := through + dir * t_out
+	_route_from = Vector3(from.x, FLIGHT_HEIGHT, from.y)
+	_route_to = Vector3(to.x, FLIGHT_HEIGHT, to.y)
+
+
+func _route_yaw() -> float:
+	var dir := _route_to - _route_from
+	return atan2(-dir.x, -dir.z)
+
+
+func _plane_position(t: float) -> Vector3:
+	return _route_from + (_route_to - _route_from) * (t / FLIGHT_TIME)
+
+
+func _seat_position(id: int, t: float) -> Vector3:
+	var seat := BrPlane.SEATS[maxi(0, players.find(id)) % BrPlane.SEATS.size()]
+	return _plane_position(t) + Basis(Vector3.UP, _route_yaw()) * seat
+
+
+## Flugzeug bewegen und alle, die noch mitfliegen, auf ihre Plätze setzen.
+func _place_passengers() -> void:
+	if _plane:
+		_plane.position = _plane_position(_clock)
+		_plane.visible = _clock < FLIGHT_TIME + 12.0
+	for id: int in _avatars.avatars:
+		if _phase.get(id) != Phase.PLANE:
+			continue
+		var avatar := _avatars.get_avatar(id)
+		avatar.global_position = _seat_position(id, _clock)
+		avatar.character.rotation.y = _route_yaw()
+		avatar.character.anim = "sit"
+
+
+## Client -> Server: abspringen.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_jump() -> void:
+	if is_server() and _clock >= JUMP_FROM:
+		_server_jump(get_sender_id())
+
+
+func _server_jump(id: int) -> void:
+	if _state != State.RUNNING or not _alive.has(id) or _phase[id] != Phase.PLANE:
+		return
+	var pos := _seat_position(id, minf(_clock, FLIGHT_TIME)) + Vector3.DOWN * 4.0
+	_avatars.force_position(id, pos)
+	_air_time[id] = 0.0
+	_guard.erase(id)
+	_set_phase(id, Phase.FALL, pos)
+
+
+# --- Phasen ----------------------------------------------------------------------------
+
+func _set_phase(id: int, phase: Phase, pos := Vector3.ZERO) -> void:
+	_on_phase(id, phase, pos)
+	rpc_clients(&"_rpc_phase", id, phase, pos)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_phase(id: int, phase: int, pos: Vector3) -> void:
+	_on_phase(id, phase as Phase, pos)
+
+
+func _on_phase(id: int, phase: Phase, pos: Vector3) -> void:
+	_phase[id] = phase
+	var avatar := _avatars.get_avatar(id)
+	if avatar == null:
+		return
+	match phase:
+		Phase.FALL:
+			avatar.teleport(pos, _route_yaw())
+			if avatar.is_local:
+				_own_air = true
+				_own_chute = false
+				var dir := (_route_to - _route_from) / FLIGHT_TIME
+				avatar.velocity = Vector3(dir.x, 0, dir.z)
+			else:
+				avatar.apply_remote(pos, _route_yaw(), "fall")
+				avatar.set_physics_process(true)
+		Phase.CHUTE:
+			Sfx.play_at("stroh", avatar.global_position, 0.0, 10.0)
+		Phase.GROUND:
+			if avatar.is_local:
+				_land()
+
+
+## Höhe über dem nächsten festen Boden (Gelände, Dach, ...). Nur im Physik-Schritt.
+func _altitude(pos: Vector3) -> float:
+	var query := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.5, pos + Vector3.DOWN * 250.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return pos.y - float(hit["position"].y) if not hit.is_empty() else pos.y - _map.ground_y(pos.x, pos.z)
+
+
+## Eigene Figur in der Luft: lenkbarer freier Fall, CHUTE_HEIGHT über dem Boden der Fallschirm.
+func _air_tick(delta: float) -> void:
+	var own := _avatars.local_avatar
+	if not _own_chute and _altitude(own.global_position) <= CHUTE_HEIGHT:
+		_own_chute = true
+	var input := Vector2.ZERO
+	if own.bot:
+		input = (_bot_goal - Vector2(own.global_position.x, own.global_position.z)).limit_length(1.0)
+	elif not GameManager.local_menu_open and _state == State.RUNNING:
+		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back").rotated(-own.camera_yaw)
+	var side := input * (CHUTE_STEER if _own_chute else FALL_STEER)
+	own.velocity.x = move_toward(own.velocity.x, side.x, 18.0 * delta)
+	own.velocity.z = move_toward(own.velocity.z, side.y, 18.0 * delta)
+	if _own_chute:
+		own.velocity.y = move_toward(own.velocity.y, -CHUTE_SPEED, 60.0 * delta)
+	else:
+		own.velocity.y = move_toward(own.velocity.y, -FALL_SPEED, 20.0 * delta)
+	own.move_and_slide()
+	if input.length() > 0.1:
+		own.facing = lerp_angle(own.facing, atan2(-input.x, -input.y), 1.0 - exp(-5.0 * delta))
+	own.character.rotation.y = own.facing
+	own.anim = "jump" if _own_chute else "fall"
+	own.character.anim = own.anim
+	if own.is_on_floor():
+		_land()
+
+
+## Eigene Figur ist unten: ab jetzt normal laufen.
+func _land() -> void:
+	var own := _avatars.local_avatar
+	if not _own_air:
+		return
+	_own_air = false
+	own.velocity.y = maxf(own.velocity.y, -CHUTE_SPEED)
+	own.set_physics_process(true)
+	own.controls_enabled = _state == State.RUNNING
+	Sfx.play_at("landung", own.global_position, -6.0)
+
+
+# --- Server: Ablauf --------------------------------------------------------------------
+
+func _server_tick(delta: float) -> void:
+	for id: int in _alive:
+		_track_player(id, delta)
+	if _end_left < 0.0:
+		_zone_tick(delta)
+		_flush_deaths()
+	if _known_circles != _zone.known_count(_clock):
+		_send_circles()
+	_tick_timer -= delta
+	if _tick_timer <= 0.0:
+		_tick_timer = 0.25
+		rpc_clients(&"_rpc_tick", _clock, _health)
+	if _end_left >= 0.0:
+		_end_left -= delta
+		if _end_left <= 0.0:
+			_finish_game()
+	elif _alive_units().size() <= (1 if _start_units > 1 else 0):
+		_end_left = END_DELAY # kurz nachwirken lassen
+	elif _clock >= TIME_LIMIT:
+		_finish_game()
+
+
+## Flugphase eines Spielers aus seiner (geprüften) Position ableiten.
+func _track_player(id: int, delta: float) -> void:
+	var pos := _avatars.position_of(id)
+	match _phase[id]:
+		Phase.PLANE:
+			if _clock >= FLIGHT_TIME:
+				_server_jump(id)
+		Phase.FALL, Phase.CHUTE:
+			_air_time[id] += delta
+			var altitude := _altitude(pos)
+			if altitude <= 0.6:
+				_set_phase(id, Phase.GROUND)
+			elif _air_time[id] > MAX_AIR_TIME:
+				_avatars.force_position(id, pos + Vector3.DOWN * altitude)
+				_set_phase(id, Phase.GROUND)
+				_correct(id, "zu lange in der Luft")
+			elif _phase[id] == Phase.FALL and altitude <= CHUTE_HEIGHT:
+				_set_phase(id, Phase.CHUTE)
+		Phase.GROUND:
+			_check_ground(id, pos, delta)
+
+
+func _zone_tick(delta: float) -> void:
+	var dps := _zone.dps(_clock)
+	if dps <= 0.0:
+		return
+	for id in _alive:
+		if _phase[id] != Phase.PLANE and _zone.is_outside(_avatars.position_of(id), _clock):
+			server_damage(id, dps * delta, Cause.ZONE)
+
+
+## Nur Server: einziger Weg, jemandem Leben abzuziehen. by = Täter oder -1.
+func server_damage(id: int, amount: float, cause: Cause, by := -1) -> void:
+	if not is_server() or _state != State.RUNNING or _end_left >= 0.0 or not _alive.has(id):
+		return
+	_health[id] = maxf(0.0, float(_health[id]) - amount)
+	if _health[id] <= 0.0 and not _died.has(id):
+		_died[id] = [cause, by]
+
+
+## Wer im selben Physik-Schritt stirbt, teilt sich den Platz.
+func _flush_deaths() -> void:
+	if _died.is_empty():
+		return
+	_out_count += 1
+	for id: int in _died:
+		_out_order[id] = _out_count
+		NetworkManager.log_info("Battle Royale: %s raus nach %d s (%s)" % [
+				get_player_name(id), _clock, Cause.keys()[_died[id][0]]])
+	_on_died(_died)
+	rpc_clients(&"_rpc_died", _died)
+	_died = {}
+
+
+func _send_circles() -> void:
+	_known_circles = _zone.known_count(_clock)
+	rpc_clients(&"_rpc_circles", _zone.centers.slice(0, _known_circles))
+
+
+## Einheit, die zusammen gewertet wird: Team oder einzelner Spieler.
+func _unit_of(id: int) -> int:
+	return get_team_of(id) if is_team_mode() else id
+
+
+func _alive_units() -> Array:
+	var units: Array = []
+	for id in _alive:
+		if not units.has(_unit_of(id)):
+			units.append(_unit_of(id))
+	return units
+
+
+## Plätze: wer noch lebt zuerst, dann umgekehrte Reihenfolge des Ausscheidens. Ein Team zählt
+## wie sein zuletzt ausgeschiedenes Mitglied.
+func _make_survival_ranking() -> Array:
+	var value := {}
+	for id in players:
+		var unit := _unit_of(id)
+		var order: int = 1 << 30 if _alive.has(id) else int(_out_order.get(id, 0))
+		value[unit] = maxi(int(value.get(unit, 0)), order)
+	var places := {}
+	for id in players:
+		var v: int = value[_unit_of(id)]
+		if not places.has(v):
+			places[v] = []
+		places[v].append(id)
+	var keys := places.keys()
+	keys.sort()
+	keys.reverse()
+	return keys.map(func(k: int) -> Array: return places[k])
+
+
+func _finish_game() -> void:
+	if _state == State.DONE or not is_server():
+		return
+	var ranking := _make_survival_ranking()
+	var winners: Array = ranking[0] if not ranking.is_empty() else []
+	_on_game_over(winners)
+	rpc_clients(&"_rpc_game_over", winners)
+	finish(ranking)
+
+
+# --- Server: Meldungen prüfen -------------------------------------------------------------
+
+## Passt die gemeldete Position zu dem, was der Spieler gerade kann? (von BrAvatarSync)
+func _check_report(id: int, pos: Vector3, facing: float, anim: String, time: float) -> bool:
+	if _state != State.RUNNING or not _alive.has(id) or _phase[id] == Phase.PLANE:
+		return false
+	if id == local_id():
+		return true # Host
+	if not (pos.is_finite() and is_finite(facing) and is_finite(time)) or not anim in ANIMS:
+		return false
+	var now := Time.get_ticks_usec() / 1000000.0
+	var last := _avatars.position_of(id)
+	if not _guard.has(id):
+		_guard[id] = { "now": now, "now0": now, "time": time - 1.0, "time0": time, # letzte/erste Meldung
+				"side": 3.0, "up": 2.0, "down": 10.0, # so weit darf es noch gehen (m)
+				"solid": last, "hover": 0.0 }
+	var g: Dictionary = _guard[id]
+	# Absenderzeit läuft vorwärts und nicht schneller als die Uhr
+	if time <= g["time"] or time - g["time0"] > now - g["now0"] + 3.0:
+		return false
+	g["time"] = time
+	var dt: float = now - g["now"]
+	g["now"] = now
+	var airborne: bool = _phase[id] in [Phase.FALL, Phase.CHUTE]
+	var side_speed := MAX_AIR_SIDE if airborne else MAX_RUN
+	for part: Array in [["side", side_speed], ["up", MAX_RISE], ["down", MAX_DROP]]:
+		g[part[0]] = minf(g[part[0]] + dt * part[1], part[1] * GUARD_WINDOW)
+	var side := Vector2(pos.x - last.x, pos.z - last.z).length()
+	var up := pos.y - last.y
+	if airborne and up > 2.0:
+		if _air_time[id] < 1.0:
+			return false # noch unterwegs: Meldung aus dem Flugzeug, kurz vor dem Absprung
+		return _correct(id, "steigt in der Luft")
+	if absf(pos.x) > BrMap.EDGE or absf(pos.z) > BrMap.EDGE or pos.y < _map.ground_y(pos.x, pos.z) - 0.8:
+		return _correct(id, "außerhalb der Karte")
+	if side > g["side"] or up > g["up"] or -up > g["down"]:
+		return _correct(id, "zu schnell")
+	g["side"] -= side
+	if up > 0.0:
+		g["up"] -= up
+	else:
+		g["down"] += up
+	return true
+
+
+## Am Boden: nicht durch Wände, nicht in der Luft stehen.
+func _check_ground(id: int, pos: Vector3, delta: float) -> void:
+	if id == local_id() or not _guard.has(id):
+		return
+	var g: Dictionary = _guard[id]
+	var space := get_world_3d().direct_space_state
+	var solid: Vector3 = g["solid"]
+	if g.get("walking", false) and solid.distance_to(pos) > 0.05:
+		var ray := PhysicsRayQueryParameters3D.create(solid + Vector3.UP, pos + Vector3.UP, 1)
+		if not space.intersect_ray(ray).is_empty():
+			_avatars.force_position(id, solid)
+			_correct(id, "durch die Wand")
+			return
+	g["walking"] = true
+	g["solid"] = pos
+	var below := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.5, pos + Vector3.DOWN * 2.5, 1)
+	var falling: bool = float(g.get("y", pos.y)) - pos.y > 0.02
+	g["y"] = pos.y
+	if falling:
+		g["hover"] = maxf(0.0, g["hover"] - delta * 2.0)
+	elif space.intersect_ray(below).is_empty():
+		g["hover"] += delta
+		if g["hover"] > 1.5:
+			g["hover"] = 0.0
+			var ground := pos + Vector3.DOWN * _altitude(pos)
+			g["solid"] = ground
+			_avatars.force_position(id, ground)
+			_correct(id, "schwebt")
+	else:
+		g["hover"] = 0.0
+
+
+## Spieler auf seine letzte gültige Position zurücksetzen. Liefert immer false.
+func _correct(id: int, reason: String) -> bool:
+	var now := Time.get_ticks_msec()
+	if now - int(_last_log.get(id, -10000)) >= 5000:
+		_last_log[id] = now
+		NetworkManager.log_info("Battle Royale: Position von %s abgelehnt (%s)" % [get_player_name(id), reason])
+	if now - int(_last_correct.get(id, -1000)) >= 250 and NetworkManager.is_peer_connected(id):
+		_last_correct[id] = now
+		rpc_id(id, &"_rpc_correct", _avatars.position_of(id))
+	return false
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_correct(pos: Vector3) -> void:
+	var own := _avatars.local_avatar
+	if own:
+		own.teleport(pos, own.facing)
+
+
+# --- Ereignisse (Server ruft direkt auf, Clients per RPC) -----------------------------------
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_tick(clock: float, health: Dictionary) -> void:
+	if absf(clock - _clock) > 0.15:
+		_clock = clock
+	_health = health
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_circles(centers: Array) -> void:
+	_zone.centers.assign(centers)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_died(died: Dictionary) -> void:
+	_on_died(died)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_alive.erase(id)
+	_on_player_left(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_game_over(winners: Array) -> void:
+	_on_game_over(winners)
+
+
+## died: Peer-ID -> [Cause, Täter oder -1]
+func _on_died(died: Dictionary) -> void:
+	for id: int in died:
+		_alive.erase(id)
+	for id: int in died:
+		_on_out(id, died[id][0], died[id][1])
+
+
+## Jemand ist ausgeschieden.
+func _on_out(id: int, cause: Cause, by: int) -> void:
+	_phase[id] = Phase.OUT
+	var avatar := _avatars.get_avatar(id)
+	if avatar:
+		avatar.controls_enabled = false
+		avatar.forced_anim = "fall"
+		var tween := create_tween()
+		tween.tween_interval(0.8)
+		tween.tween_callback(func() -> void:
+			if is_instance_valid(avatar):
+				avatar.visible = false)
+		if avatar.is_local:
+			_own_air = false
+	if _feed == null:
+		return
+	if by >= 0:
+		_add_feed("%s  →  %s" % [get_player_name(by), get_player_name(id)])
+	else:
+		_add_feed("%s ist raus%s" % [get_player_name(id), " (Zone)" if cause == Cause.ZONE else ""])
+	if id == local_id():
+		_show_center("Du bist raus! Platz %d" % (_alive_units().size() + 1), 3.0)
+		Sfx.play("runter", -8.0)
+
+
+func _on_player_left(id: int) -> void:
+	_chutes.erase(id)
+	_avatars.remove(id)
+	_phase.erase(id)
+	_health.erase(id)
+	if _feed:
+		_add_feed("%s hat das Spiel verlassen" % get_player_name(id))
+
+
+func _on_game_over(winners: Array) -> void:
+	_state = State.DONE
+	_own_air = false
+	for avatar: PlayerAvatar in _avatars.avatars.values():
+		avatar.controls_enabled = false
+		if winners.has(avatar.player_id):
+			avatar.forced_anim = "cheer"
+	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
+	if not names.is_empty():
+		_show_center("%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"], 0.0)
+
+
+# --- Lokal: Kamera und Anzeige ----------------------------------------------------------
+
+func _local_tick(delta: float) -> void:
+	var own := _avatars.local_avatar
+	var own_alive := own != null and _alive.has(own.player_id)
+	if own:
+		own.camera_yaw = _camera.yaw
+	if own_alive and _state == State.RUNNING and _phase[own.player_id] == Phase.PLANE:
+		var wants := _clock >= _bot_jump_at if own.bot \
+				else Input.is_action_just_pressed("jump") and not GameManager.local_menu_open
+		if wants and _clock >= JUMP_FROM:
+			rpc_server(&"_rpc_jump")
+	# Wem folgt die Kamera?
+	var view := own.player_id if own_alive else _spectate_target()
+	var distance := 5.5
+	if view < 0 or _phase.get(view) == Phase.PLANE:
+		_camera.target = _plane
+		distance = 24.0
+	else:
+		_camera.target = _avatars.get_avatar(view)
+		if _phase.get(view) in [Phase.FALL, Phase.CHUTE]:
+			distance = 9.0
+	_camera._arm.spring_length = lerpf(_camera._arm.spring_length, distance, 1.0 - exp(-4.0 * delta))
+	_update_flyers(delta)
+	_update_zone(own_alive)
+	_update_hud(own_alive)
+
+
+## Zuschauen: Teamkollegen zuerst, Q/E wechselt.
+func _spectate_target() -> int:
+	var candidates: Array[int] = []
+	for id in _alive:
+		if _avatars.get_avatar(id) == null:
+			continue
+		if is_team_mode() and get_team_of(id) == get_team_of(local_id()):
+			candidates.push_front(id)
+		else:
+			candidates.append(id)
+	if candidates.is_empty():
+		return local_id() if _avatars.get_avatar(local_id()) else -1
+	if Input.is_action_just_pressed("spectate_next"):
+		_spectate_index += 1
+	if Input.is_action_just_pressed("spectate_prev"):
+		_spectate_index -= 1
+	var id := candidates[posmod(_spectate_index, candidates.size())]
+	if _state == State.RUNNING:
+		show_spectating(id)
+	return id
+
+
+## Haltung im freien Fall (bäuchlings) und Fallschirme, für alle Figuren.
+func _update_flyers(delta: float) -> void:
+	var own_id := local_id()
+	for id: int in _avatars.avatars:
+		var avatar := _avatars.get_avatar(id)
+		var phase: Phase = _phase.get(id, Phase.GROUND)
+		var is_own := id == own_id and _own_air
+		var chute := phase == Phase.CHUTE or (is_own and _own_chute)
+		var falling := phase == Phase.FALL and not chute
+		avatar.character.rotation.x = lerpf(avatar.character.rotation.x, -1.2 if falling else 0.0, 1.0 - exp(-6.0 * delta))
+		var node: Node3D = _chutes.get(id)
+		if node:
+			node.visible = chute
+			node.scale = node.scale.lerp(Vector3.ONE, 1.0 - exp(-8.0 * delta)) if chute else Vector3.ONE * 0.1
+	var loud := -80.0
+	if _own_air:
+		loud = -16.0 if _own_chute else -8.0
+	if _wind:
+		_wind.volume_db = move_toward(_wind.volume_db, loud, delta * 90.0)
+
+
+func _update_zone(own_alive: bool) -> void:
+	var circle := _zone.circle(_clock)
+	var r := maxf(0.05, circle[1])
+	_zone_wall.visible = _state == State.RUNNING
+	_zone_wall.position = Vector3(circle[0].x, 70.0, circle[0].y)
+	_zone_wall.scale = Vector3(r, 1.0, r)
+	_zone_mat.albedo_color = Color(1.0, 0.25, 0.15, 0.24 + 0.06 * sin(Time.get_ticks_msec() / 250.0))
+	var outside := own_alive and _state == State.RUNNING and _zone.dps(_clock) > 0.0 \
+			and _zone.is_outside(_avatars.local_avatar.global_position, _clock)
+	_zone_tint.visible = outside
+	if outside:
+		_zone_tint.color = Color(1, 0.15, 0.1, 0.12 + 0.08 * sin(Time.get_ticks_msec() / 150.0))
+		_hint_label.text = "Außerhalb der Zone! Lauf in den Kreis (Karte oben rechts)"
+	elif own_alive and _phase[local_id()] == Phase.PLANE and _state == State.RUNNING:
+		_hint_label.text = "Leertaste: abspringen" if _clock >= JUMP_FROM else ""
+	elif own_alive and _own_air:
+		_hint_label.text = "WASD: lenken"
+	elif not own_alive and _state == State.RUNNING:
+		_hint_label.text = "Du bist raus – du schaust zu (Q / E: wechseln)" if is_participant() else "Du schaust zu (Q / E: wechseln)"
+	else:
+		_hint_label.text = ""
+
+
+func _update_hud(own_alive: bool) -> void:
+	var seconds := ceili(_zone.time_to_change(_clock))
+	var zone_text := ""
+	if _zone.is_shrinking(_clock):
+		zone_text = "Zone schrumpft noch %d:%02d" % [seconds / 60, seconds % 60]
+	elif seconds > 0:
+		zone_text = "Zone schrumpft in %d:%02d" % [seconds / 60, seconds % 60]
+	_status_label.text = "%d übrig   ·   %s" % [_alive.size(), zone_text]
+	_health_bar.visible = own_alive
+	_health_bar.value = float(_health.get(local_id(), MAX_HEALTH))
+	_minimap.zone = _zone.circle(_clock)
+	_minimap.next = _zone.next_circle(_clock)
+	_minimap.route = [Vector2(_route_from.x, _route_from.z), Vector2(_route_to.x, _route_to.z)] \
+			if _clock < FLIGHT_TIME else []
+	_minimap.show_own = own_alive
+	if own_alive:
+		_minimap.own_pos = _avatars.local_avatar.global_position
+		_minimap.own_yaw = _camera.yaw
+
+
+# --- Aufbau: Fallschirm, Zone, HUD ---------------------------------------------------------
+
+func _make_chute(id: int) -> Node3D:
+	const SIDES := 10
+	var node := Node3D.new()
+	node.visible = false
+	node.scale = Vector3.ONE * 0.1
+	var color := NetworkManager.get_player_color(id)
+	var buffer := BrMap.MeshBuffer.new()
+	var rings: Array = [[2.2, 4.0], [1.7, 4.9], [0.0, 5.3]] # [Radius, Höhe]
+	for i in SIDES:
+		var d0 := Vector3(cos(TAU * i / SIDES), 0, sin(TAU * i / SIDES))
+		var d1 := Vector3(cos(TAU * (i + 1) / SIDES), 0, sin(TAU * (i + 1) / SIDES))
+		var c := (color if i % 2 == 0 else Color.WHITE).srgb_to_linear()
+		for r in 2:
+			var lo := Vector3(0, rings[r][1], 0)
+			var hi := Vector3(0, rings[r + 1][1], 0)
+			var quad: Array[Vector3] = [lo + d0 * rings[r][0], lo + d1 * rings[r][0],
+					hi + d1 * rings[r + 1][0], hi + d0 * rings[r + 1][0]]
+			# Außen- und Innenseite, damit kein eigenes Material ohne Culling nötig ist
+			for inside: Vector3 in [Vector3(0, 4.0, 0), (quad[0] + quad[1]) + Vector3(0, 8, 0)]:
+				buffer.tri(quad[0], quad[1], quad[2], inside, c)
+				if rings[r + 1][0] > 0.0:
+					buffer.tri(quad[0], quad[2], quad[3], inside, c)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.9
+	var dome := MeshInstance3D.new()
+	dome.mesh = buffer.commit()
+	dome.material_override = mat
+	node.add_child(dome)
+	# Leinen
+	for k in 4:
+		var top := Vector3(cos(TAU * (k + 0.5) / 4), 0, sin(TAU * (k + 0.5) / 4)) * 2.1 + Vector3(0, 4.0, 0)
+		var bottom := Vector3(signf(top.x) * 0.3, 1.6, 0)
+		var rope := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.02
+		mesh.bottom_radius = 0.02
+		mesh.height = top.distance_to(bottom)
+		mesh.radial_segments = 4
+		mesh.rings = 0
+		rope.mesh = mesh
+		rope.material_override = mat
+		rope.position = (top + bottom) / 2.0
+		rope.quaternion = Quaternion(Vector3.UP, (top - bottom).normalized())
+		node.add_child(rope)
+	_avatars.get_avatar(id).character.add_child(node)
+	return node
+
+
+func _build_zone_wall() -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 1.0
+	mesh.bottom_radius = 1.0
+	mesh.height = 160.0
+	mesh.radial_segments = 96
+	mesh.cap_top = false
+	mesh.cap_bottom = false
+	_zone_mat = StandardMaterial3D.new()
+	_zone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_zone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_zone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.material = _zone_mat
+	_zone_wall = MeshInstance3D.new()
+	_zone_wall.mesh = mesh
+	_zone_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_zone_wall)
+
+
+func _build_hud() -> void:
+	_zone_tint = ColorRect.new()
+	_zone_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_zone_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zone_tint.visible = false
+	_hud.add_child(_zone_tint)
+	_status_label = _make_label(24, Color.WHITE)
+	_place(_status_label, Control.PRESET_TOP_WIDE, 16)
+	_center_label = _make_label(44, Color(1.0, 0.9, 0.4))
+	_place(_center_label, Control.PRESET_CENTER, -120)
+	_hint_label = _make_label(22, Color(1.0, 0.95, 0.8))
+	_place(_hint_label, Control.PRESET_BOTTOM_WIDE, -130)
+	_health_bar = ProgressBar.new()
+	_health_bar.show_percentage = false
+	_health_bar.max_value = MAX_HEALTH
+	_health_bar.custom_minimum_size = Vector2(300, 18)
+	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for style: Array in [["fill", Color(0.3, 0.85, 0.35)], ["background", Color(0, 0, 0, 0.5)]]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = style[1]
+		box.set_corner_radius_all(5)
+		_health_bar.add_theme_stylebox_override(style[0], box)
+	_place(_health_bar, Control.PRESET_CENTER_BOTTOM, -60)
+	_minimap = BrMinimap.new()
+	_minimap.texture = ImageTexture.create_from_image(_map.make_image(128))
+	_hud.add_child(_minimap)
+	_minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_minimap.offset_left = -BrMinimap.SIZE - 16.0
+	_minimap.offset_right = -16.0
+	_minimap.offset_top = 16.0
+	_minimap.offset_bottom = 16.0 + BrMinimap.SIZE
+	_feed = VBoxContainer.new()
+	_feed.position = Vector2(20, 60)
+	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_feed)
+
+
+func _place(control: Control, preset: Control.LayoutPreset, y: float) -> void:
+	_hud.add_child(control)
+	control.set_anchors_and_offsets_preset(preset)
+	control.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	control.grow_vertical = Control.GROW_DIRECTION_BOTH
+	control.position.y += y
+
+
+func _show_center(text: String, seconds: float) -> void:
+	if _center_label == null:
+		return
+	_center_label.text = text
+	if seconds <= 0.0:
+		return
+	var tween := create_tween()
+	tween.tween_interval(seconds)
+	tween.tween_callback(func() -> void:
+		if _center_label.text == text:
+			_center_label.text = "")
+
+
+func _add_feed(text: String) -> void:
+	var label := _make_label(20, Color.WHITE)
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_feed.add_child(label)
+	var tween := label.create_tween()
+	tween.tween_interval(4.0)
+	tween.tween_property(label, "modulate:a", 0.0, 1.0)
+	tween.tween_callback(label.queue_free)
+
+
+func _make_label(font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 6)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+# --- Nur Testbots (--bot) --------------------------------------------------------------------
+
+## Läuft in den nächsten Kreis; bleibt er hängen, weicht er springend aus.
+func _bot_brain(pos: Vector3) -> Vector2:
+	var delta := get_physics_process_delta_time()
+	var own := _avatars.local_avatar
+	_bot_dodge -= delta
+	_bot_check -= delta
+	if _bot_check <= 0.0:
+		_bot_check = 0.8
+		if pos.distance_to(_bot_last) < 1.0:
+			_bot_dodge = 1.2
+			_bot_dodge_dir = Vector2.from_angle(randf() * TAU)
+			own.bot_wants_jump = true
+		_bot_last = pos
+	if _bot_dodge > 0.0:
+		return _bot_dodge_dir
+	var circle := _zone.next_circle(_clock)
+	if circle.is_empty():
+		circle = _zone.circle(_clock)
+	var here := Vector2(pos.x, pos.z)
+	if here.distance_to(circle[0]) > float(circle[1]) * 0.7 + 1.0:
+		return (circle[0] - here).normalized()
+	if here.distance_to(_bot_goal) < 4.0 or _bot_goal.distance_to(circle[0]) > circle[1]:
+		_bot_goal = circle[0] + Vector2.from_angle(randf() * TAU) * randf() * float(circle[1]) * 0.7
+	return (_bot_goal - here).limit_length(1.0)
