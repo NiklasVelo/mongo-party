@@ -14,3 +14,6 @@ supports_teams = true
 min_players = 2
 max_players = 8
 max_duration = 95.0
+record = 1
+record_unit = "Felder"
+record_max = 900.0

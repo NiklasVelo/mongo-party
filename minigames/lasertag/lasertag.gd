@@ -144,6 +144,11 @@ func on_player_left(id: int) -> void:
 		_finish_game()
 
 
+## Mit mehr Spielern ist es anders schwer, deshalb je Besetzung ein eigener Rekord.
+func record_variant() -> String:
+	return lineup()
+
+
 func force_finish() -> void:
 	_finish_game()
 
@@ -329,6 +334,9 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 func _finish_game() -> void:
 	if _state == State.DONE or not is_server():
 		return
+	if all_players_present(): # sonst wäre es ein Gegner weniger oder vorzeitig zu Ende
+		for group: int in _points:
+			report_record(teams[group] if is_team_mode() else [group], _points[group])
 	var ranking: Array
 	if is_team_mode():
 		var scores: Array = []

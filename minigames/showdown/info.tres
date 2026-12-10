@@ -14,3 +14,5 @@ supports_teams = false
 min_players = 2
 max_players = 8
 max_duration = 360.0
+record = 2
+record_min = 0.3

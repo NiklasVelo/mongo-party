@@ -217,6 +217,8 @@ func _resolve_stage() -> void:
 	for id in _alive:
 		if _status.get(id, "") != "done":
 			failed.append(id) # falsch geklickt oder Zeit abgelaufen
+		else:
+			report_record([id], _sequence.size())
 	var out: Array[int] = []
 	var all_failed := failed.size() == _alive.size() and players.size() > 1
 	if all_failed:

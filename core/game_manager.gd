@@ -20,6 +20,7 @@ extends Node
 const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Teams := preload("res://core/teams.gd")
+const Highscores := preload("res://core/highscores.gd")
 
 ## Zustand hat sich geändert (auf allen Instanzen).
 signal state_changed
@@ -61,6 +62,10 @@ var round_seed := 0
 var round_results: Array = []
 ## Gesamtwertung: [{ name, color, total, connected, cosmetics }], absteigend sortiert.
 var standings: Array = []
+## Ewiger Rekord des laufenden Minispiels: { "variant", "value", "name", "date" }, nach einem
+## neuen Rekord zusätzlich "broken": true und "old" (vorheriger Eintrag oder {}). Ohne "name"
+## gibt es noch keinen; {} = dieses Minispiel hat keine Rekorde.
+var record: Dictionary = {}
 
 # --- Lokal --------------------------------------------------------------------
 ## Das geladene Minispiel (oder null).
@@ -85,6 +90,8 @@ var _viewers: Array[int] = []
 var _phase_time_left := 0.0
 var _played_ids: Array[String] = [] # Minispiele dieser Partie, in Reihenfolge
 var _final_started_msec := 0
+var _highscores: Highscores = null
+var _round_aborted := false # vom Framework abgebrochen, kein Rekord
 
 
 func _ready() -> void:
@@ -107,6 +114,7 @@ func _process(delta: float) -> void:
 	if phase == Phase.PLAYING:
 		# Absicherung: Minispiel hat sein eigenes Zeitlimit nicht eingehalten.
 		NetworkManager.log_info("Zeitlimit des Frameworks erreicht – Minispiel wird beendet")
+		_round_aborted = true
 		if minigame:
 			minigame.force_finish()
 		if phase == Phase.PLAYING:
@@ -251,6 +259,8 @@ func _start_round() -> void:
 	var team_mode := team_count > 0
 	teams = Teams.make_teams(ids, team_count) if team_mode else []
 	round_results = []
+	record = {}
+	_round_aborted = false
 	_round_names.clear()
 	for id in ids:
 		_round_names[id] = _ensure_score_entry(id)
@@ -332,6 +342,7 @@ func _on_minigame_finished(ranking: Array) -> void:
 	if phase != Phase.PLAYING:
 		return
 	round_results = _score_round(ranking)
+	_update_record()
 	NetworkManager.log_info("Rundenergebnis: " + ", ".join(round_results.map(
 		func(r: Dictionary) -> String: return "%s %s +%d" % ["%d." % r["place"] if r["place"] > 0 else "-", r["name"], r["points"]])))
 	_set_phase(Phase.ROUND_RESULTS)
@@ -346,6 +357,7 @@ func _server_return_to_lobby() -> void:
 	teams = []
 	team_drawn = false
 	round_results = []
+	record = {}
 	_viewers.clear()
 	_round_names.clear()
 	_broadcast_state()
@@ -409,6 +421,47 @@ func _build_standings() -> Array:
 	return list
 
 
+# --- Server: ewige Rekorde (siehe README, „Rekorde“) --------------------------------
+
+func _get_highscores() -> Highscores:
+	if _highscores == null:
+		_highscores = Highscores.new(CmdLine.get_value("records", Highscores.PATH))
+		NetworkManager.log_info("Rekorde: " + ProjectSettings.globalize_path(_highscores.path))
+	return _highscores
+
+
+func _record_key() -> String:
+	return Highscores.make_key(minigame.info.id, minigame.record_variant())
+
+
+## Schickt allen den bisherigen Rekord des gerade geladenen Minispiels.
+func _show_record() -> void:
+	if minigame == null or minigame.info.record == MinigameInfo.Record.NONE:
+		return
+	record = _get_highscores().get_record(_record_key())
+	record["variant"] = minigame.record_variant()
+	_broadcast_state()
+
+
+## Rundenende: Hat jemand den Rekord gebrochen?
+func _update_record() -> void:
+	if _round_aborted or minigame == null or minigame.info.record == MinigameInfo.Record.NONE:
+		return
+	var fastest := minigame.info.record == MinigameInfo.Record.FASTEST
+	var best := Highscores.best_entry(minigame.get_record_entries(), fastest)
+	if best.is_empty():
+		return
+	var result := _get_highscores().submit(_record_key(), best["value"], best["name"], fastest,
+			Time.get_date_string_from_system())
+	if result.is_empty():
+		return
+	record = result
+	record["broken"] = true
+	record["variant"] = minigame.record_variant()
+	NetworkManager.log_info("Neuer Rekord: %s von %s" % [
+			Highscores.format_value(best["value"], fastest, minigame.info.record_unit), best["name"]])
+
+
 # --- Server: Spieler kommen und gehen --------------------------------------------
 
 func _on_player_registered(id: int) -> void:
@@ -461,6 +514,7 @@ func _get_state() -> Dictionary:
 		"team_drawn": team_drawn,
 		"round_results": round_results.duplicate(true),
 		"standings": standings.duplicate(true),
+		"record": record.duplicate(true),
 		"time_left": _phase_time_left,
 	}
 
@@ -483,6 +537,7 @@ func _apply_state(state: Dictionary) -> void:
 	team_drawn = state["team_drawn"]
 	round_results = state["round_results"]
 	standings = state["standings"]
+	record = state["record"]
 	var info := get_current_info()
 	if info:
 		Teams.set_override(info.team_names, info.team_colors)
@@ -491,6 +546,8 @@ func _apply_state(state: Dictionary) -> void:
 	_phase_end_msec = Time.get_ticks_msec() + int(state["time_left"] * 1000.0)
 	if phase != old_phase and not NetworkManager.is_server():
 		NetworkManager.log_info("Phase: %s (Runde %d/%d)" % [Phase.keys()[phase], round_index, rounds_total])
+		if phase == Phase.ROUND_RESULTS and record.get("broken", false):
+			NetworkManager.log_info("Neuer Rekord: %s" % record["name"])
 
 	match phase:
 		Phase.TEAM_DRAW:
@@ -589,6 +646,8 @@ func _load_minigame(scene: PackedScene) -> void:
 	_loaded_round = round_index
 	_minigame_started = false
 	minigame.setup(minigame.players, minigame.teams)
+	if NetworkManager.is_server():
+		_show_record.call_deferred()
 	loading_progress = 1.0
 
 
@@ -624,6 +683,7 @@ func _on_disconnected(_reason: String) -> void:
 	teams = []
 	team_drawn = false
 	round_results = []
+	record = {}
 	standings = []
 	_scores.clear()
 	_viewers.clear()

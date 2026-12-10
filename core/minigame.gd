@@ -32,6 +32,8 @@ var info: MinigameInfo
 var player_names: Dictionary = {}
 
 var _finished := false
+## Nur Server: in dieser Runde gemeldete Werte, [{ "ids", "name", "value" }]
+var _record_entries: Array = []
 
 
 # --- Zum Überschreiben -----------------------------------------------------------
@@ -58,6 +60,12 @@ func force_finish() -> void:
 	finish([players.duplicate()])
 
 
+## Wonach der Rekord getrennt geführt wird, z. B. die Strecke oder lineup(). Leer = ein Rekord
+## für das ganze Minispiel. Läuft auf dem Server nach setup().
+func record_variant() -> String:
+	return ""
+
+
 # --- Hilfsfunktionen -----------------------------------------------------------
 
 ## Nur Server: Minispiel beenden und Rangliste übergeben (mehrfacher Aufruf wird ignoriert).
@@ -74,6 +82,40 @@ func is_finished() -> bool:
 
 func is_server() -> bool:
 	return NetworkManager.is_server()
+
+
+## Nur Server: meldet vor finish() einen Wert für den ewigen Rekord (info.record muss gesetzt
+## sein). ids: wem er gehört, also [spieler_id] oder ein ganzes Team. Zählt nur, wenn die Runde
+## regulär endet und alle aus ids dann noch da sind. Darf nie direkt einen Wert aus einem
+## Client-RPC bekommen.
+func report_record(ids: Array, value: float) -> void:
+	if not is_server() or _finished or ids.is_empty() or info == null \
+			or info.record == MinigameInfo.Record.NONE:
+		return
+	if not ids.all(is_participant):
+		return
+	if not is_finite(value) or value < info.record_min or (info.record_max > 0.0 and value > info.record_max):
+		NetworkManager.log_info("Rekord von %s verworfen, unmöglicher Wert: %s" % [get_player_name(ids[0]), value])
+		return
+	_record_entries.append({ "ids": ids.duplicate(), "name": " & ".join(ids.map(get_player_name)), "value": value })
+
+
+## Nur Server (GameManager): gemeldete Werte, deren Spieler noch alle verbunden sind.
+func get_record_entries() -> Array:
+	return _record_entries.filter(func(entry: Dictionary) -> bool:
+		return entry["ids"].all(func(id: int) -> bool: return NetworkManager.players.has(id)))
+
+
+## Nur Server: Sind noch alle Teilnehmer da? (sonst ist ein Punkterekord nicht vergleichbar)
+func all_players_present() -> bool:
+	return players.all(func(id: int) -> bool: return NetworkManager.players.has(id))
+
+
+## Besetzung der Runde, z. B. „4 Spieler“ oder „2 Teams zu 3“ (für record_variant).
+func lineup() -> String:
+	if is_team_mode():
+		return "%d Teams zu %d" % [teams.size(), teams[0].size()]
+	return "%d Spieler" % players.size()
 
 
 ## Name eines Spielers – funktioniert auch, wenn er die Verbindung schon verloren hat.

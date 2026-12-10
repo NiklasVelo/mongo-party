@@ -124,6 +124,11 @@ func on_player_left(id: int) -> void:
 	_remove_player(id)
 
 
+## Jede Strecke hat ihren eigenen Rekord.
+func record_variant() -> String:
+	return _course["name"]
+
+
 func force_finish() -> void:
 	_end_game()
 
@@ -284,6 +289,7 @@ func _server_tick(delta: float) -> void:
 		if avatar.anim in ["idle", "run"] and _builder.finish_rect.has_point(Vector2(pos.x, pos.z)) \
 				and pos.y > _builder.finish_y - 0.6:
 			_finish_times[id] = _clock
+			report_record([id], _clock)
 			NetworkManager.log_info("Jump and Run: %s im Ziel nach %.1f s" % [get_player_name(id), _clock])
 			_on_finished(id, _clock)
 			rpc_clients(&"_rpc_finished", id, _clock)

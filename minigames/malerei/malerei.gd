@@ -133,6 +133,11 @@ func on_player_left(id: int) -> void:
 	_avatars.remove(id)
 
 
+## Mit mehr Spielern ist es anders schwer, deshalb je Besetzung ein eigener Rekord.
+func record_variant() -> String:
+	return lineup()
+
+
 func force_finish() -> void:
 	_finish_game()
 
@@ -321,6 +326,9 @@ func _finish_game() -> void:
 		_dirty.clear()
 		rpc_clients(&"_rpc_tiles", data)
 	var counts := _counts()
+	if all_players_present():
+		for i in counts.size():
+			report_record(teams[i] if is_team_mode() else [players[i]], counts[i])
 	var ranking: Array
 	if is_team_mode():
 		ranking = make_team_ranking(counts)

@@ -89,6 +89,8 @@ func _process(delta: float) -> void:
 		if _time_left <= 0.0:
 			_apply_counts(_counts)
 			rpc_clients(&"_rpc_counts", _counts)
+			for id: int in _counts:
+				report_record([id], _counts[id])
 			var ranking := make_ranking(_counts)
 			_on_game_over(ranking[0] if not ranking.is_empty() else [])
 			rpc_clients(&"_rpc_game_over", ranking[0] if not ranking.is_empty() else [])

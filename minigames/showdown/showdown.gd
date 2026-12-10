@@ -248,6 +248,7 @@ func _rpc_shoot(origin: Vector3, dir: Vector3) -> void:
 	rpc_clients(&"_rpc_shot", id, end)
 	if hit != null:
 		var reaction := (now - _signal_msec) / 1000.0
+		report_record([id], reaction)
 		_end_duel(id, other, "%s trifft nach %.2f s!" % [get_player_name(id), reaction])
 
 
