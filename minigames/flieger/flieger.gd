@@ -357,9 +357,10 @@ func _rpc_state(pos: Vector3, rot: Quaternion, speed: float, throttle: float, fi
 	if not is_server():
 		return
 	var id := get_sender_id()
-	if not _planes.has(id):
+	if not _planes.has(id) or not pos.is_finite() or pos.length() > 10000.0 or not is_finite(speed) \
+			or not is_finite(throttle) or not rot.is_finite() or absf(rot.length() - 1.0) > 0.1:
 		return
-	_store_state(id, pos, rot, speed, throttle, firing)
+	_store_state(id, pos, rot.normalized(), speed, clampf(throttle, 0.0, 1.0), firing)
 
 
 func _store_state(id: int, pos: Vector3, rot: Quaternion, speed: float, throttle: float, firing: bool) -> void:
@@ -393,8 +394,8 @@ func _rpc_hit(victim: int, part: String) -> void:
 		return
 	times.append(now)
 	_hit_times[shooter] = times
-	if _net.has(shooter) and _net.has(victim) \
-			and (_net[shooter]["pos"] as Vector3).distance_to(_net[victim]["pos"]) > GUN_RANGE + 60.0:
+	if not _net.has(shooter) or not _net.has(victim) \
+			or (_net[shooter]["pos"] as Vector3).distance_to(_net[victim]["pos"]) > GUN_RANGE + 60.0:
 		return
 	_hp[victim] = maxi(0, int(_hp[victim]) - int(DAMAGE[part]))
 	_last_attacker[victim] = [shooter, now]
@@ -755,6 +756,9 @@ func _rpc_wreck(pos: Vector3) -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
+	# Wer noch lebt, hat kein Wrack
+	if not _planes.has(id) or _alive.has(id) or not pos.is_finite():
+		return
 	if id != local_id():
 		_on_wrecked(id, pos)
 	for peer in GameManager.get_viewers():

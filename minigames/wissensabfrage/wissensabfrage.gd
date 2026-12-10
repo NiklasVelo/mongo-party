@@ -169,7 +169,8 @@ func _rpc_answer(number: int, value: float) -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
-	if _state != State.QUESTION or number != _number or not _alive.has(id) or _answers.has(id):
+	if _state != State.QUESTION or number != _number or not _alive.has(id) or _answers.has(id) \
+			or not is_finite(value):
 		return
 	if _current["type"] == "choice":
 		value = clampi(int(value), 0, 3)

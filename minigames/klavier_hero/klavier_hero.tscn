@@ -1,0 +1,39 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://minigames/klavier_hero/klavier_hero.gd" id="1_kh"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.04, 0.03, 0.06, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.5, 0.65, 1)
+glow_enabled = true
+
+[node name="KlavierHero" type="Node3D"]
+script = ExtResource("1_kh")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 8, 6)
+light_color = Color(1, 0.93, 0.82, 1)
+light_energy = 0.8
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.937, 0.349, 0, -0.349, 0.937, 0, 4.2, 5.5)
+current = true
+fov = 55.0
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+
+[node name="Hud" type="Control" parent="HudLayer"]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

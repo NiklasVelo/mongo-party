@@ -72,6 +72,7 @@ func _ready() -> void:
 	_add_volume(audio, "Gesamt", Settings.volume, func(v: float) -> void: Settings.volume = v)
 	_add_volume(audio, "Musik", Settings.music_volume, func(v: float) -> void: Settings.music_volume = v)
 	_add_volume(audio, "Effekte", Settings.sfx_volume, func(v: float) -> void: Settings.sfx_volume = v)
+	_add_audio_delay(audio)
 	# Maus
 	box.add_child(_section("Mausempfindlichkeit"))
 	var grid := GridContainer.new()
@@ -121,6 +122,24 @@ func _add_volume(grid: GridContainer, title: String, current: float, apply: Call
 		apply.call(v)
 		label.text = "%d %%" % roundi(v * 100.0)
 		Settings.apply_all(get_tree()))
+
+
+## Ton-Versatz für Rhythmus-Spiele (Funkkopfhörer geben den Ton verspätet aus).
+func _add_audio_delay(grid: GridContainer) -> void:
+	grid.add_child(_text("Ton-Versatz"))
+	var slider := HSlider.new()
+	slider.min_value = Settings.MIN_AUDIO_DELAY
+	slider.max_value = Settings.MAX_AUDIO_DELAY
+	slider.step = 10
+	slider.value = Settings.audio_delay_ms
+	slider.tooltip_text = "Höher, wenn der Ton verspätet ankommt, z. B. bei Funkkopfhörern"
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	grid.add_child(slider)
+	var label := _text("%d ms" % Settings.audio_delay_ms)
+	grid.add_child(label)
+	slider.value_changed.connect(func(v: float) -> void:
+		Settings.audio_delay_ms = int(v)
+		label.text = "%d ms" % Settings.audio_delay_ms)
 
 
 func _section(text: String) -> Label:

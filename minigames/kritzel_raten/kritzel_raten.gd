@@ -9,6 +9,8 @@ extends Minigame
 ## weitergibt. Jeder malt sie in ein eigenes SubViewport, das nie gelöscht wird (die
 ## Zeichnung sammelt sich also auf der Grafikkarte an).
 
+## Höchstens so oft nimmt der Server einen Tipp je Spieler an (ms).
+const GUESS_INTERVAL_MS := 500
 const CharacterScene := preload("res://core/character/character.tscn")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -58,6 +60,7 @@ var _size_index := 1
 var _eraser := false
 var _pen_down := false
 var _pending := PackedVector2Array()
+var _has_new_points := false # enthält _pending mehr als den Anschlusspunkt?
 var _last_point := Vector2.ZERO
 var _send_timer := 0.0
 # Bots
@@ -85,6 +88,8 @@ var _status_label: Label
 var _time_label: Label
 var _center_label: Label
 var _chat: RichTextLabel
+## Wann der eigene letzte Tipp rausging (ms)
+var _last_guess_ms := -10000
 var _input: LineEdit
 var _scores: RichTextLabel
 var _eraser_button: Button
@@ -239,8 +244,9 @@ func _rpc_guess(text: String) -> void:
 	var id := get_sender_id()
 	if not players.has(id) or text.length() > 40:
 		return
-	text = text.strip_edges()
-	if text == "":
+	text = text.replace("\n", " ").replace("\r", " ").strip_edges()
+	# Höchstens zwei Tipps pro Sekunde
+	if text == "" or not NetworkManager.allow_request(id, "guess", GUESS_INTERVAL_MS):
 		return
 	if _phase == Phase.DRAW and id != _drawer and _normalize(text) == _normalize(_word):
 		_end_turn(id)
@@ -282,15 +288,25 @@ static func _normalize(text: String) -> String:
 
 # --- Zeichnen ------------------------------------------------------------------------
 
-@rpc("any_peer", "call_remote", "unreliable_ordered")
+# Zuverlässig und im selben Kanal wie „Alles löschen“ und der Durchgangswechsel: So geht kein
+# Strich verloren, und alles kommt in der Reihenfolge an, in der es gezeichnet wurde.
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_stroke(points: PackedVector2Array, color: Color, width: float) -> void:
-	if not is_server() or get_sender_id() != _drawer or _phase != Phase.DRAW or points.size() > 200:
+	if not is_server() or get_sender_id() != _drawer or _phase != Phase.DRAW or points.size() > 200 \
+			or not is_finite(width):
 		return
+	for p in points:
+		if not p.is_finite():
+			return
+	width = clampf(width, 1.0, 60.0)
 	_on_stroke(points, color, width)
-	rpc_clients(&"_rpc_strokes", points, color, width)
+	# Der Zeichner hat seinen Strich schon
+	for peer in GameManager.get_viewers():
+		if peer != _drawer and NetworkManager.is_peer_connected(peer):
+			_rpc_strokes.rpc_id(peer, points, color, width)
 
 
-@rpc("authority", "call_remote", "unreliable_ordered")
+@rpc("authority", "call_remote", "reliable")
 func _rpc_strokes(points: PackedVector2Array, color: Color, width: float) -> void:
 	if _drawer != local_id():
 		_on_stroke(points, color, width)
@@ -298,7 +314,7 @@ func _rpc_strokes(points: PackedVector2Array, color: Color, width: float) -> voi
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_clear_request() -> void:
-	if not is_server() or get_sender_id() != _drawer:
+	if not is_server() or get_sender_id() != _drawer or not NetworkManager.allow_request(_drawer, "clear", 100):
 		return
 	_on_clear()
 	rpc_clients(&"_rpc_clear")
@@ -306,12 +322,16 @@ func _rpc_clear_request() -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_clear() -> void:
-	_on_clear()
+	# Beim Zeichner ist schon gelöscht; das Echo würde seine neuen Striche mitnehmen
+	if _drawer != local_id():
+		_on_clear()
 
 
 func _flush_stroke() -> void:
-	if _pending.is_empty():
+	# Ein ruhender Stift schickt nichts (dann steht nur der Anschlusspunkt an)
+	if not _has_new_points or _pending.is_empty():
 		return
+	_has_new_points = false
 	var color := Color.WHITE if _eraser else _color
 	var width := SIZES[_size_index] * (1.6 if _eraser else 1.0)
 	_on_stroke(_pending, color, width)
@@ -365,7 +385,8 @@ func _canvas_gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_pen_down = true
 			_last_point = _to_canvas(event.position)
-			_pending.append(_last_point)
+			_pending = PackedVector2Array([_last_point])
+			_has_new_points = true
 		else:
 			_pen_down = false
 			_flush_stroke()
@@ -374,6 +395,7 @@ func _canvas_gui_input(event: InputEvent) -> void:
 		if p.distance_to(_last_point) >= 1.5:
 			_last_point = p
 			_pending.append(p)
+			_has_new_points = true
 
 
 ## Mausposition im TextureRect -> Pixel auf der Leinwand (Seitenverhältnis bleibt erhalten).
@@ -395,6 +417,7 @@ func _bot_draw(delta: float) -> void:
 	_pen_down = true
 	_last_point = _bot_pos
 	_pending.append(_bot_pos)
+	_has_new_points = true
 
 
 func _bot_guess(delta: float) -> void:
@@ -475,6 +498,7 @@ func _on_turn(turn: int, total: int, drawer: int, mask: String) -> void:
 		_input.placeholder_text = "Du zeichnest gerade." if drawer == local_id() else "Raten: Wort eintippen + Enter"
 		if drawer != local_id() and _input.editable and not _is_bot:
 			_input.grab_focus()
+			_input.edit() # Fokus allein reicht zum Tippen nicht
 		_status_text = "Durchgang %d / %d  ·  %s zeichnet" % [turn, total, get_player_name(drawer)]
 		_status_label.text = _status_text
 		_add_chat("[color=#ffd966]%s zeichnet jetzt.[/color]" % get_player_name(drawer))
@@ -516,6 +540,7 @@ func _on_turn_end(word: String, winner: int, points: Dictionary) -> void:
 	if _status_label:
 		_tools.visible = false
 		_input.editable = false
+		_input.release_focus()
 		var text := ("%s hat es erraten!" % get_player_name(winner)) if winner >= 0 else "Niemand hat es erraten."
 		if winner >= 0 and is_team_mode():
 			text = "%s (%s) hat es erraten!" % [get_player_name(winner), Teams.team_name(get_team_of(winner))]
@@ -530,6 +555,7 @@ func _on_done() -> void:
 	if _status_label:
 		_tools.visible = false
 		_input.editable = false
+		_input.release_focus()
 
 
 func _on_player_left(id: int) -> void:
@@ -724,12 +750,18 @@ func _build_hud() -> void:
 	_input = LineEdit.new()
 	_input.max_length = 40
 	_input.editable = false
+	_input.keep_editing_on_text_submit = true # nach Enter gleich weitertippen
 	_input.add_theme_font_size_override("font_size", 18)
 	_input.text_submitted.connect(func(text: String) -> void:
 		if text.strip_edges() != "":
+			# Zu schnell hintereinander verwirft der Server den Tipp: Text stehen lassen, nochmal
+			# Enter schickt ihn. Etwas Luft, weil Pakete nicht gleichmäßig ankommen.
+			var now := Time.get_ticks_msec()
+			if now - _last_guess_ms < GUESS_INTERVAL_MS + 100:
+				return
+			_last_guess_ms = now
 			rpc_server(&"_rpc_guess", text)
-		_input.clear()
-		_input.grab_focus())
+		_input.clear())
 	box.add_child(_input)
 
 

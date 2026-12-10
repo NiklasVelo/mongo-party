@@ -26,6 +26,11 @@ static var quality := 2
 static var volume := 1.0 # Gesamtlautstärke 0..1
 static var music_volume := 1.0
 static var sfx_volume := 1.0
+## So viel später (ms) kommt der Ton an, als das System meldet, z. B. bei Funkkopfhörern.
+## Für Rhythmus-Spiele (Klavier-Hero).
+const MIN_AUDIO_DELAY := -100
+const MAX_AUDIO_DELAY := 500
+static var audio_delay_ms := 0
 
 static var _mouse: Dictionary = {}
 static var _loaded := false
@@ -88,6 +93,7 @@ static func save() -> void:
 	cfg.set_value("audio", "volume", volume)
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
+	cfg.set_value("audio", "delay_ms", audio_delay_ms)
 	cfg.save(PATH)
 
 
@@ -106,3 +112,4 @@ static func _ensure_loaded() -> void:
 	volume = clampf(float(cfg.get_value("audio", "volume", 1.0)), 0.0, 1.0)
 	music_volume = clampf(float(cfg.get_value("audio", "music", 1.0)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx", 1.0)), 0.0, 1.0)
+	audio_delay_ms = clampi(int(cfg.get_value("audio", "delay_ms", 0)), MIN_AUDIO_DELAY, MAX_AUDIO_DELAY)

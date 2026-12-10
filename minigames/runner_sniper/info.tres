@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "runner_sniper"
+title = "Sniper vs Runner"
+description = "Runner: von Deckung zu Deckung bis ins Ziel, dort wartet ein Gewehr. Sniper: lass keinen durch! Ein Treffer reicht, 3 Durchgänge."
+controls = "Runner: WASD laufen · Leertaste springen · Strg/C ducken · Shift Dash   |   Sniper: Rechtsklick (halten) zielen · Linksklick schießen · R nachladen"
+scene_path = "res://minigames/runner_sniper/runner_sniper.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 3
+max_players = 8
+max_duration = 290.0

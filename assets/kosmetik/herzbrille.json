@@ -1,0 +1,14 @@
+{
+	"name": "Herzchenbrille",
+	"description": "Teamgeist auf den ersten Blick.",
+	"slot": "face",
+	"unlock": {"type": "team_wins", "count": 1},
+	"parts": [
+		{"shape": "cylinder", "color": "#ff3466", "pos": [0.17, 0.085, -0.345], "rot": [90, 0, 0], "radius": 0.068, "height": 0.04, "mirror": true},
+		{"shape": "cylinder", "color": "#ff3466", "pos": [0.08, 0.085, -0.345], "rot": [90, 0, 0], "radius": 0.068, "height": 0.04, "mirror": true},
+		{"shape": "box", "color": "#ff3466", "pos": [0.125, 0.047, -0.345], "rot": [0, 0, 45], "size": [0.14, 0.14, 0.039], "mirror": true},
+		{"shape": "ball", "color": "#ffd0dc", "pos": [0.175, 0.105, -0.37], "rot": [0, 0, -30], "size": [0.05, 0.03, 0.01], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#ff3466", "pos": [0.275, 0.09, -0.16], "size": [0.03, 0.035, 0.4], "mirror": true},
+		{"shape": "box", "color": "#ff3466", "pos": [0.275, 0.06, 0.06], "size": [0.03, 0.09, 0.035], "mirror": true}
+	]
+}

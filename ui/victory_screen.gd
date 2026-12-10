@@ -195,6 +195,9 @@ func _make_character(entry: Dictionary) -> Character:
 	character.set_color(PlayerColors.get_color(entry["color"]))
 	character.set_display_name(entry["name"])
 	character.set_cosmetics(entry.get("cosmetics", {}))
+	for id: int in NetworkManager.players:
+		if NetworkManager.get_player_name(id).to_lower() == String(entry["name"]).to_lower():
+			character.follow_emotes(id)
 	return character
 
 

@@ -11,6 +11,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const MainMenuScene := preload("res://ui/main_menu.tscn")
 const LobbyScene := preload("res://lobby/lobby_screen.tscn")
 const RoundOverlayScene := preload("res://ui/round_overlay.tscn")
+const EmoteWheel := preload("res://ui/emote_wheel.gd")
 const SplashScreen := preload("res://ui/splash_screen.gd")
 
 enum Screen { NONE, MAIN_MENU, LOBBY, IN_GAME }
@@ -46,6 +47,7 @@ func _ready() -> void:
 	if CmdLine.has_flag("server"):
 		_start_dedicated_server()
 		return
+	add_child(EmoteWheel.new())
 
 	# Einleitung mit Musik (Logo, Kamerafahrt, Titel). Zum Testen überspringen: --no-intro
 	var splash: SplashScreen = null

@@ -5,6 +5,7 @@ extends Control
 const CmdLine := preload("res://core/cmdline.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
+const EmoteWheel := preload("res://ui/emote_wheel.gd")
 const Wardrobe := preload("res://ui/wardrobe.gd")
 
 @onready var _info_label: Label = %InfoLabel
@@ -36,6 +37,11 @@ func _ready() -> void:
 	wardrobe_button.text = "Kosmetik: Hüte, Masken & Bärte"
 	wardrobe_button.pressed.connect(func() -> void: add_child(Wardrobe.new()))
 	_color_grid.add_sibling(wardrobe_button)
+	var emote_button := Button.new()
+	emote_button.text = "Emotes (T)"
+	emote_button.focus_mode = Control.FOCUS_NONE
+	emote_button.pressed.connect(func() -> void: get_tree().call_group(EmoteWheel.GROUP, "toggle"))
+	wardrobe_button.add_sibling(emote_button)
 	_ready_button.toggled.connect(NetworkManager.request_set_ready)
 	_start_button.pressed.connect(GameManager.request_start_game)
 	_rounds_spin.min_value = GameManager.MIN_ROUNDS

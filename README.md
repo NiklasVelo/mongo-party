@@ -7,7 +7,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“
-> „Showdown“, „Seifenkistenrennen“, „Lasertag“ und „Tasten-Duell“.
+> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Sniper vs Runner“ und „Tasten-Duell“.
 
 ## Ordnerstruktur
 
@@ -19,6 +19,8 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
 assets/kosmetik/ Hüte, Haare, Masken und Bärte (je eine JSON-Datei, siehe docs/kosmetik.md)
+assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
+assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
 tools/       Hilfsskripte (z. B. Fragen prüfen)
 lobby/       Lobby-Screen
 ui/          Hauptmenü und Runden-Overlay (Intro, Countdown, Ergebnisse, Endstand)
@@ -198,6 +200,7 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen)   |
 | `--open-wardrobe`   | Kosmetik-Fenster im Hauptmenü gleich öffnen                    |
 | `--unlock-all`      | alle Kosmetiks frei (nicht im veröffentlichten Spiel)          |
+| `--auto-emote [ID]` | alle 2 s ein (zufälliges) Emote machen und empfangene ins Log schreiben |
 | `--screenshots DIR` | jede Sekunde einen Screenshot nach DIR speichern               |
 
 Nur für den Server (bzw. Host):
@@ -207,6 +210,7 @@ Nur für den Server (bzw. Host):
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
+| `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
@@ -343,12 +347,24 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 
 Hüte, Haare, Masken und Bärte für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
 (drei Plätze: Haare/Hut, Gesicht, Bart). Die meisten schaltet man durch Erfolge frei, z. B. ein
-bestimmtes Minispiel gewinnen oder dreimal Letzter werden. In der Lobby stehen die Mitspieler mit
+bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
+Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
+grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
 ihrer Kosmetik links und rechts auf der Bühne.
 
 Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
 Programmieren: [`docs/kosmetik.md`](docs/kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,
 Tests: `godot --headless --path . --script tools/kosmetik_test.gd`.
+
+## Emotes
+
+**T** öffnet das Emote-Rad, **1 bis 8** lösen ein Emote direkt aus (Winken, Tanzen, Jubeln, Lachen,
+Weinen, Helikopter, Umfallen, Kopfstand). Alle sehen es an der Figur: in der Lobby, beim
+Rundenergebnis, in der Siegerehrung und in Minispielen mit `emotes_while_playing` in der `info.tres`.
+
+Ein neues Emote ist eine JSON-Datei in `assets/emotes/`. Anleitung, auch für Ideen ohne
+Programmieren: [`docs/emotes.md`](docs/emotes.md). Prüfen: `tools/emotes_pruefen.py`,
+Tests: `godot --headless --path . --script tools/emote_test.gd`.
 
 ## Plattform-Fallen
 
@@ -540,9 +556,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   das Höchsttempo um 12 %; nach 1,2 s im Windschatten gibt es 0,9 s Boost.
 - Der Server bestimmt Fortschritt und Runden aus den gemeldeten Positionen (nächster
   Stützpunkt, nur in der Nähe des letzten gesucht). 3 Runden; nach dem ersten Zieleinlauf
-  haben die anderen noch 25 s, insgesamt höchstens 210 s.
+  haben die anderen noch 30 s (Anzeige oben), insgesamt höchstens 210 s. Danach zählt kein
+  Zieleinlauf mehr.
 - Mausrad gedrückt halten: Kamera schaut nach hinten (springt sofort um).
-- E: Schiffshupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
+- E: Hupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
 - HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
 
@@ -648,11 +665,32 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   richtige Rater beendet den Durchgang: +3 für ihn, +1 für den Zeichner. Falsche Versuche
   sieht jeder im Chat (Versuche, die das Wort enthalten, werden nicht gezeigt).
 - Zeichnen: 12 Farben, 4 Stiftgrößen, Radierer, „Alles löschen“. Die Striche gehen gebündelt
-  (alle 0,05 s) über den Server an alle. Gemalt wird in ein `SubViewport` mit
+  (alle 0,05 s) zuverlässig und in fester Reihenfolge über den Server an alle; ein ruhender
+  Stift schickt nichts. Gemalt wird in ein `SubViewport` mit
   `CLEAR_MODE_NEVER`: Pro Frame kommen nur neue Striche dazu.
 - Unter der Leinwand steht die Figurenreihe; der Zeichner steht etwas vorne, wer errät
   (und der Zeichner) jubelt.
+- Nach Enter bleibt das Ratefeld zum Weitertippen bereit, bis der Durchgang endet. Test:
+  `godot --headless --path . res://tools/kritzel_chat_test.tscn`.
 - Bots kritzeln Schleifen bzw. raten Wörter, die zu Länge und aufgedeckten Buchstaben passen.
+
+## Klavier-Hero
+
+- Noten laufen auf fünf Klaviertasten zu (D, F, Leertaste, J, K), alle spielen gleichzeitig dasselbe
+  Stück (per Zufall, aus `assets/klavier/`). Nur solo. Eigene Stücke: [`docs/klavier.md`](docs/klavier.md).
+- Punkte je Note: perfekt (±45 ms) 100, gut (±90 ms) 60, knapp (±135 ms) 30. Alle 10 Treffer in Folge
+  steigt der Faktor, bis ×4. Verpasst oder daneben: Die Serie ist weg (Punkte behält man).
+- Wer verpasst, hört die Melodie nicht mehr, bis er wieder trifft; die Begleitung läuft weiter.
+- Rechts steht der Punktestand aller, die Figuren neben der Bahn jubeln ab einer Serie von 10.
+- **Zeit:** Maßgeblich ist, was gerade aus dem Lautsprecher kommt (Wiedergabestelle samt
+  Ausgabeverzögerung). Den Versatz von Funkkopfhörern kennt das System oft nicht: „Ton-Versatz“ in den
+  Einstellungen oder im Spiel Pfeil hoch/runter. Am Ende steht da, ob man im Schnitt zu früh oder spät ist.
+- **Netzwerk:** Ob ein Anschlag trifft, rechnet der eigene Rechner sofort, der Ping ist egal. Zehnmal pro
+  Sekunde gehen die Anschläge mit ihren Zeiten an den Server. Der prüft sie (Reihenfolge, Uhrzeit,
+  Anzahl, Taste) und rechnet mit demselben Code (`judge.gd`) die Punkte selbst aus; nur die zählen. Nicht
+  zu erkennen ist ein Programm, das im richtigen Moment drückt.
+- Der Start ist bei allen gleichzeitig: Jeder zieht die halbe Paketlaufzeit vom Vorlauf ab.
+- Tests: `godot --headless --path . --script tools/klavier_test.gd`, Stücke: `tools/klavier_pruefen.py`.
 
 ## Einstellungen
 
@@ -775,6 +813,29 @@ eines Teams bekommen deshalb dieselben Punkte.
   Tür, halbe oder niedrige Wand oder nichts (Anteile in `_random_edge`). Jede Zelle hat
   mindestens zwei Ausgänge, alle sind erreichbar. In der Mitte ein Podest mit zwei Rampen.
 
+## Sniper vs Runner
+
+- Ab 3 Spielern, nur solo. 3 Durchgänge à max. 75 s; je Durchgang 1 Sniper (ab 5 Spielern 2),
+  ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren.
+- **Runner** (Third Person, 1 Leben): vom Start über Markt und Baustelle in den Rohbau laufen,
+  springen, ducken, **Shift = Dash** (alle 3 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
+  wechselt in die Ego-Sicht und kann die Sniper erschießen.
+- **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
+  schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
+  6 s am Stück kurz aus. 3 Schuss, dann 3 s Nachladen. Die Lampe über dem Sniper zeigt es den
+  Runnern: rot = zielt, grün = lädt nach. In den ersten 5 s darf er nicht schießen.
+- Zeitfenster für die Runner: Nachladen, Laser, Rauchwolken (Schüsse gehen hindurch) und der
+  fahrende Container vor der Baustelle. Wer raus ist, schaut zu und wirft mit der Leertaste
+  Rauch vor den beobachteten Runner (alle zusammen einmal in 10 s).
+- Sind alle Sniper raus, haben die Runner noch 12 s freie Bahn; sind alle übrigen Runner im
+  Ziel, dauert das Duell höchstens 20 s.
+- Punkte je Durchgang: Runner je 1 für Markt, Baustelle und Ziel, dazu 2 für einen
+  erschossenen Sniper. Sniper 5 × Anteil der erwischten Runner (wer bei Zeitablauf nicht im
+  Ziel ist, zählt halb). Am Ende entscheidet die Summe.
+- Alle Werte stehen in `rules.gd`, Strecke und Deckungen in `course.gd`. Keine offene Stelle
+  ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
+  Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
+
 ## Ein neues Minispiel hinzufügen
 
 Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`.
@@ -812,7 +873,8 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
 4. **Info-Ressource** `info.tres` anlegen (im Editor: Rechtsklick → Neu → Ressource →
    `MinigameInfo`) und ausfüllen: `id`, `title`, `description`, `controls`, `scene_path`,
    `supports_solo`, `supports_teams`, `min_players`, `max_players` und
-   `max_duration`, optional `max_teams` und `team_size` (feste Teamgröße, z. B. 2).
+   `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2)
+   und `emotes_while_playing` (siehe „Emotes“).
    `max_duration` ist eine Absicherung: Danach beendet das Framework das
    Minispiel zwangsweise.
 5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in

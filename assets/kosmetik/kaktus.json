@@ -1,0 +1,29 @@
+{
+	"name": "Topfkaktus",
+	"description": "Umarmungen nur auf eigene Gefahr.",
+	"slot": "hair",
+	"unlock": {"type": "last_places", "count": 6},
+	"parts": [
+		{"shape": "cylinder", "color": "#c4683a", "pos": [0, 0.34, 0], "radius": 0.15, "height": 0.19, "top_radius": 0.2, "sides": 16},
+		{"shape": "ring", "color": "#d87b4a", "pos": [0, 0.43, 0], "radius": 0.2, "thickness": 0.028},
+		{"shape": "cylinder", "color": "#4a2f20", "pos": [0, 0.44, 0], "radius": 0.18, "height": 0.02, "sides": 16, "outline": false}
+	],
+	"groups": [
+		{ "pivot": [0, 0.44, 0], "swing": -0.35, "parts": [
+			{"shape": "tube", "color": "#3fa04a", "points": [[0, 0.43, 0], [0, 0.58, 0], [0, 0.69, 0], [0, 0.74, 0]], "radii": [0.1, 0.115, 0.095, 0.03], "color2": "#5cc060", "sides": 10},
+			{"shape": "tube", "color": "#3fa04a", "points": [[0.06, 0.52, 0], [0.2, 0.53, 0], [0.25, 0.6, 0], [0.25, 0.7, 0]], "radii": [0.055, 0.06, 0.055, 0.02], "color2": "#5cc060"},
+			{"shape": "tube", "color": "#3fa04a", "points": [[-0.06, 0.57, 0], [-0.18, 0.57, 0], [-0.23, 0.63, 0], [-0.23, 0.72, 0]], "radii": [0.05, 0.055, 0.05, 0.02], "color2": "#5cc060"},
+			{"shape": "ball", "color": "#ff5fae", "pos": [0, 0.755, 0], "size": [0.1, 0.06, 0.1]},
+			{"shape": "ball", "color": "#ff5fae", "pos": [0.25, 0.71, 0], "size": [0.07, 0.05, 0.07]},
+			{"shape": "ball", "color": "#fff8d8", "pos": [0.105, 0.5, 0.0], "size": [0.03, 0.03, 0.03], "outline": false},
+			{"shape": "ball", "color": "#fff8d8", "pos": [-0.052, 0.5, 0.091], "size": [0.03, 0.03, 0.03], "outline": false},
+			{"shape": "ball", "color": "#fff8d8", "pos": [-0.053, 0.5, -0.091], "size": [0.03, 0.03, 0.03], "outline": false},
+			{"shape": "ball", "color": "#fff8d8", "pos": [0.053, 0.6, 0.091], "size": [0.03, 0.03, 0.03], "outline": false},
+			{"shape": "ball", "color": "#fff8d8", "pos": [-0.105, 0.6, 0.0], "size": [0.03, 0.03, 0.03], "outline": false},
+			{"shape": "ball", "color": "#fff8d8", "pos": [0.053, 0.6, -0.091], "size": [0.03, 0.03, 0.03], "outline": false},
+			{"shape": "ball", "color": "#fff8d8", "pos": [0.105, 0.68, 0.0], "size": [0.03, 0.03, 0.03], "outline": false},
+			{"shape": "ball", "color": "#fff8d8", "pos": [-0.052, 0.68, 0.091], "size": [0.03, 0.03, 0.03], "outline": false},
+			{"shape": "ball", "color": "#fff8d8", "pos": [-0.053, 0.68, -0.091], "size": [0.03, 0.03, 0.03], "outline": false}
+		] }
+	]
+}

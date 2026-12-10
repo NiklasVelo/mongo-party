@@ -1,0 +1,20 @@
+{
+	"name": "Tasten-Bart",
+	"description": "Klappert beim Reden. Und beim Kauen. Und immer.",
+	"slot": "beard",
+	"unlock": {"type": "win_minigame", "minigame": "tasten_duell", "count": 1},
+	"groups": [
+		{ "pivot": [0, -0.1, -0.26], "swing": 0.35, "parts": [
+			{"shape": "box", "color": "#2a2d38", "pos": [0, -0.235, -0.275], "size": [0.46, 0.31, 0.04]},
+			{"shape": "box", "color": "#f1efe8", "pos": [-0.165, -0.135, -0.315], "rot": [-90, 0, 0], "size": [0.095, 0.07, 0.085], "taper": 0.78},
+			{"shape": "box", "color": "#ff5a4f", "pos": [-0.055, -0.135, -0.315], "rot": [-90, 0, 0], "size": [0.095, 0.07, 0.085], "taper": 0.78},
+			{"shape": "box", "color": "#f1efe8", "pos": [0.055, -0.135, -0.315], "rot": [-90, 0, 0], "size": [0.095, 0.07, 0.085], "taper": 0.78},
+			{"shape": "box", "color": "#f1efe8", "pos": [0.165, -0.135, -0.315], "rot": [-90, 0, 0], "size": [0.095, 0.07, 0.085], "taper": 0.78},
+			{"shape": "box", "color": "#ff5a4f", "pos": [-0.165, -0.235, -0.315], "rot": [-90, 0, 0], "size": [0.095, 0.07, 0.085], "taper": 0.78},
+			{"shape": "box", "color": "#ff5a4f", "pos": [-0.055, -0.235, -0.315], "rot": [-90, 0, 0], "size": [0.095, 0.07, 0.085], "taper": 0.78},
+			{"shape": "box", "color": "#ff5a4f", "pos": [0.055, -0.235, -0.315], "rot": [-90, 0, 0], "size": [0.095, 0.07, 0.085], "taper": 0.78},
+			{"shape": "box", "color": "#f1efe8", "pos": [0.165, -0.235, -0.315], "rot": [-90, 0, 0], "size": [0.095, 0.07, 0.085], "taper": 0.78},
+			{"shape": "box", "color": "#bfc4cf", "pos": [0, -0.335, -0.315], "rot": [-90, 0, 0], "size": [0.36, 0.07, 0.085], "taper": 0.78}
+		] }
+	]
+}

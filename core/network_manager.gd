@@ -17,11 +17,15 @@ signal disconnected(reason: String)
 ## Nur auf dem Server: Spieler wurde aufgenommen bzw. hat das Spiel verlassen.
 signal player_registered(id: int)
 signal player_left(id: int, info: Dictionary)
+## Ein Spieler macht ein Emote (auf allen Instanzen mit Bild).
+signal emote_played(id: int, emote_id: String)
 
 const DEFAULT_PORT := 7777
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 16
 const JOIN_TIMEOUT_SEC := 10.0
+## So lange darf eine Verbindung ohne Anmeldung einen Platz belegen.
+const REGISTER_TIMEOUT_SEC := 10.0
 
 enum Mode { OFFLINE, SERVER, HOST, CLIENT }
 
@@ -37,6 +41,10 @@ var _joined := false
 var _kick_reason := ""
 var _next_order := 0
 var _join_attempt := 0
+## Nur Server: abgewiesene Peers, die gleich getrennt werden (id -> true).
+var _kicked: Dictionary = {}
+## Nur Server: letzte Anfragen je Peer (id -> { Art: Zeitpunkt in ms }), siehe allow_request().
+var _last_requests: Dictionary = {}
 
 
 func _ready() -> void:
@@ -111,8 +119,12 @@ func _create_server(port: int) -> Error:
 	var err := peer.create_server(port, MAX_PLAYERS + 2)
 	if err != OK:
 		return err
+	# Clients reden nur mit dem Server, nichts an andere Clients weiterleiten.
+	(multiplayer as SceneMultiplayer).server_relay = false
 	multiplayer.multiplayer_peer = peer
 	players.clear()
+	_kicked.clear()
+	_last_requests.clear()
 	_next_order = 0
 	return OK
 
@@ -238,7 +250,7 @@ func _rpc_set_color(color: int) -> void:
 # --- Server-Logik --------------------------------------------------------------
 
 func _server_register(id: int, player_name: String) -> void:
-	if players.has(id):
+	if players.has(id) or _kicked.has(id):
 		return
 	if players.size() >= MAX_PLAYERS:
 		_kick(id, "Der Server ist voll (max. %d Spieler)." % MAX_PLAYERS)
@@ -258,14 +270,14 @@ func _server_register(id: int, player_name: String) -> void:
 
 
 func _server_set_ready(id: int, value: bool) -> void:
-	if not players.has(id) or not GameManager.is_in_lobby():
+	if not players.has(id) or not GameManager.is_in_lobby() or not allow_request(id, "ready", 50):
 		return
 	players[id]["ready"] = value
 	_broadcast_players()
 
 
 func _server_set_color(id: int, color: int) -> void:
-	if GameManager.is_in_lobby():
+	if GameManager.is_in_lobby() and allow_request(id, "color", 50):
 		server_set_color(id, color)
 
 
@@ -288,6 +300,7 @@ func server_reset_ready() -> void:
 
 
 func _kick(id: int, reason: String) -> void:
+	_kicked[id] = true
 	log_info("Spieler %d abgewiesen: %s" % [id, reason])
 	_rpc_kicked.rpc_id(id, reason)
 	# Kurz warten, damit die Nachricht vor dem Trennen ankommt.
@@ -298,7 +311,10 @@ func _kick(id: int, reason: String) -> void:
 
 
 func _sanitize_name(player_name: String) -> String:
-	var clean := player_name.strip_edges().replace("\n", " ")
+	# Keine Steuer- und unsichtbaren Zeichen; runde statt eckiger Klammern, damit niemand
+	# BBCode einschleusen kann.
+	var clean := RegEx.create_from_string("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]").sub(player_name.left(64), " ", true)
+	clean = clean.replace("[", "(").replace("]", ")").strip_edges()
 	if clean.is_empty():
 		clean = "Spieler"
 	return clean.left(MAX_NAME_LENGTH)
@@ -383,6 +399,57 @@ func _server_set_cosmetics(id: int, ids: Dictionary) -> void:
 	_broadcast_players()
 
 
+# --- Emotes ----------------------------------------------------------------------
+# Der Client schickt nur die Kennung. Der Server prüft Absender, Kennung, Spielphase und
+# Abklingzeit und verteilt sie; jede Figur des Spielers spielt sie ab (Character).
+
+const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
+## Abstand zwischen zwei Emotes eines Spielers (ms)
+const EMOTE_COOLDOWN := 1500
+## So viel früher nimmt der Server sie an, weil Pakete nicht gleichmäßig ankommen (ms).
+const EMOTE_TOLERANCE := 200
+## Nur Server: Zeitpunkt des letzten Emotes je Spieler (ms).
+var _emote_times: Dictionary = {}
+var _own_emote_time := -EMOTE_COOLDOWN
+
+
+func request_emote(emote_id: String) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _own_emote_time < EMOTE_COOLDOWN:
+		return
+	_own_emote_time = now
+	if is_server():
+		_server_play_emote(local_id(), emote_id)
+	else:
+		_rpc_request_emote.rpc_id(1, emote_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_emote(emote_id: String) -> void:
+	if is_server():
+		_server_play_emote(multiplayer.get_remote_sender_id(), emote_id)
+
+
+func _server_play_emote(id: int, emote_id: String) -> void:
+	if not players.has(id) or not GameManager.emotes_allowed(id):
+		return
+	if EmoteRegistry.get_emote(emote_id) == null:
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(_emote_times.get(id, -EMOTE_COOLDOWN)) < EMOTE_COOLDOWN - EMOTE_TOLERANCE:
+		return
+	_emote_times[id] = now
+	rpc_all(self, &"_rpc_play_emote", id, emote_id)
+	if not is_dedicated_server():
+		emote_played.emit(id, emote_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_play_emote(id: int, emote_id: String) -> void:
+	if players.has(id) and EmoteRegistry.get_emote(emote_id) != null:
+		emote_played.emit(id, emote_id)
+
+
 # --- Server -> Clients ---------------------------------------------------------
 
 @rpc("authority", "call_remote", "reliable")
@@ -415,6 +482,9 @@ func _on_peer_authenticating(id: int) -> void:
 
 
 func _on_auth_received(id: int, data: PackedByteArray) -> void:
+	# Nur die erste Nachricht zählt, sonst ließe sich das Server-Log vollschreiben.
+	if is_server() and not allow_request(id, "auth", 60000):
+		return
 	var other := data.slice(0, 32).get_string_from_utf8()
 	if other == GameVersion.current():
 		(multiplayer as SceneMultiplayer).complete_auth(id)
@@ -427,7 +497,8 @@ func _on_auth_received(id: int, data: PackedByteArray) -> void:
 				% [other, GameVersion.current()], _join_attempt)
 
 
-func _on_peer_authentication_failed(_id: int) -> void:
+func _on_peer_authentication_failed(id: int) -> void:
+	_last_requests.erase(id)
 	if mode == Mode.CLIENT:
 		_end_attempt.call_deferred("Anmeldung fehlgeschlagen. Haben du und der Server dieselbe Spielversion?",
 				_join_attempt)
@@ -454,21 +525,40 @@ func _on_server_disconnected() -> void:
 	_end(_kick_reason if _kick_reason != "" else "Die Verbindung zum Server wurde getrennt.")
 
 
-func _on_peer_connected(_id: int) -> void:
-	pass # Spieler zählen erst nach der Anmeldung (_rpc_register).
+func _on_peer_connected(id: int) -> void:
+	# Spieler zählen erst nach der Anmeldung (_rpc_register). Wer sich nicht anmeldet,
+	# wird getrennt und gibt den Platz wieder frei.
+	get_tree().create_timer(REGISTER_TIMEOUT_SEC).timeout.connect(func() -> void:
+		if is_server() and not players.has(id) and multiplayer.get_peers().has(id):
+			multiplayer.multiplayer_peer.disconnect_peer(id)
+	)
 
 
 func _on_peer_disconnected(id: int) -> void:
+	_kicked.erase(id)
+	_last_requests.erase(id)
 	if not is_server() or not players.has(id):
 		return
 	var info: Dictionary = players[id]
 	players.erase(id)
+	_emote_times.erase(id)
 	log_info("Spieler hat das Spiel verlassen: %s (ID %d)" % [info["name"], id])
 	_broadcast_players()
 	player_left.emit(id, info)
 
 
 # --- Hilfen -------------------------------------------------------------------
+
+## Nur Server: bremst Anfragen, die eine Nachricht an alle auslösen. true, wenn die letzte
+## erlaubte Anfrage dieser Art von diesem Spieler mindestens interval_msec her ist.
+func allow_request(id: int, kind: String, interval_msec: int) -> bool:
+	var times: Dictionary = _last_requests.get_or_add(id, {})
+	var now := Time.get_ticks_msec()
+	if now - int(times.get(kind, -interval_msec)) < interval_msec:
+		return false
+	times[kind] = now
+	return true
+
 
 ## Ruft node.method per RPC bei allen verbundenen Peers auf. Anders als rpc()
 ## werden Peers übersprungen, die gerade die Verbindung trennen (vermeidet ENet-Fehler).

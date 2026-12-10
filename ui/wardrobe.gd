@@ -1,10 +1,19 @@
 extends CenterContainer
 ## Kosmetik-Fenster (aus Hauptmenü und Lobby): links die eigene Figur zum Drehen, rechts die
-## Stücke nach Platz am Kopf. Freies wird beim Klick angelegt, Gesperrtes nur anprobiert.
+## Stücke nach Platz am Kopf als Karten. Oben alles, was man hat (farbig, Angezogenes mit
+## Rahmen und Häkchen), darunter das Gesperrte (grau, mit Schloss, Bedingung und Fortschritt).
+## Freies wird beim Klick angelegt, Gesperrtes nur anprobiert.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
+
+const COLUMNS := 3
+const CARD_SIZE := Vector2(206, 172)
+const GREEN := Color(0.4, 0.9, 0.5)
+const AMBER := Color(1.0, 0.75, 0.25)
+const GRAY := Color(0.62, 0.62, 0.66)
 
 signal closed
 
@@ -13,7 +22,12 @@ var _slot := "hair"
 var _try_on: Cosmetic = null
 var _character: Character
 var _list: VBoxContainer
+var _scroll: ScrollContainer
 var _count_label: Label
+var _count_bar: ProgressBar
+var _try_label: Label
+var _tabs: Dictionary = {} # Platz -> Button
+var _thumbs: CosmeticThumbs
 var _hint_label: Label
 var _time := 0.0
 var _turned := false # Spieler hat selbst gedreht: nicht mehr von allein schwenken
@@ -22,32 +36,33 @@ var _turned := false # Spieler hat selbst gedreht: nicht mehr von allein schwenk
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.7)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dim.custom_minimum_size = get_viewport_rect().size
-	add_child(dim)
+	_thumbs = CosmeticThumbs.new()
+	add_child(_thumbs)
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.13, 0.13, 0.17, 1.0)
 	style.set_corner_radius_all(10)
 	style.border_color = Color(1, 1, 1, 0.12)
 	style.set_border_width_all(1)
-	style.set_content_margin_all(24)
+	style.set_content_margin_all(18)
 	panel.add_theme_stylebox_override("panel", style)
 	add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	panel.add_child(box)
-	var title := Label.new()
-	title.text = "Kosmetik"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
-	box.add_child(title)
-	_count_label = Label.new()
-	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_count_label.modulate = Color(0.75, 0.75, 0.75)
-	box.add_child(_count_label)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	box.add_child(top)
+	var title := _label("Kosmetik", 26, Color.WHITE)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title)
+	_count_label = _label("", 18, GREEN)
+	top.add_child(_count_label)
+	_count_bar = ProgressBar.new()
+	_count_bar.show_percentage = false
+	_count_bar.custom_minimum_size = Vector2(220, 14)
+	_count_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(_count_bar)
 
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 20)
@@ -63,26 +78,27 @@ func _ready() -> void:
 	var group := ButtonGroup.new()
 	for slot in Cosmetic.SLOTS:
 		var tab := Button.new()
-		tab.text = Cosmetic.SLOT_NAMES[slot]
+		_tabs[slot] = tab
 		tab.toggle_mode = true
 		tab.button_group = group
 		tab.button_pressed = slot == _slot
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(_show_slot.bind(slot))
 		tabs.add_child(tab)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(460, 330)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	right.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	# Platz für drei Karten, Abstände und die Bildlaufleiste
+	var list_width := COLUMNS * (CARD_SIZE.x + 8.0) + 16.0
+	_scroll.custom_minimum_size = Vector2(list_width, 420)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	right.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 6)
-	scroll.add_child(_list)
-	_hint_label = Label.new()
-	_hint_label.custom_minimum_size = Vector2(460, 52)
+	_list.add_theme_constant_override("separation", 8)
+	_scroll.add_child(_list)
+	_hint_label = _label("", 16, Color(0.8, 0.9, 1.0))
+	_hint_label.custom_minimum_size = Vector2(list_width, 48)
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint_label.modulate = Color(0.8, 0.9, 1.0)
 	right.add_child(_hint_label)
 
 	var close := Button.new()
@@ -92,6 +108,11 @@ func _ready() -> void:
 	close.grab_focus.call_deferred()
 	CosmeticProgress.changed.connect(_refresh)
 	_refresh()
+
+
+## Abdunkeln (gezeichnet statt als Kind, damit es jeder Fenstergröße folgt).
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
 
 
 ## Kleine 3D-Bühne mit der eigenen Figur.
@@ -132,6 +153,10 @@ func _build_preview() -> Control:
 	camera.rotation = Vector3(-0.1, PI, 0) # Blick nach +Z, leicht nach unten
 	camera.current = true
 	stage.add_child(camera)
+	_try_label = _label("Anprobe (noch gesperrt)", 18, AMBER)
+	_try_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	view.add_child(_try_label)
+	_try_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 8)
 	return view
 
 
@@ -150,67 +175,182 @@ func _on_preview_input(event: InputEvent) -> void:
 func _show_slot(slot: String) -> void:
 	_slot = slot
 	_try_on = null
+	_scroll.scroll_vertical = 0
 	_refresh()
 
 
 func _refresh() -> void:
 	var equipped := CosmeticProgress.get_equipped()
+	var owned: Array[Cosmetic] = []
+	var locked: Array[Cosmetic] = []
+	for slot: String in _tabs:
+		var pieces := CosmeticRegistry.all().filter(func(c: Cosmetic) -> bool: return c.slot == slot)
+		var unlocked := pieces.filter(CosmeticProgress.is_unlocked)
+		_tabs[slot].text = "%s  %d/%d" % [Cosmetic.SLOT_NAMES[slot], unlocked.size(), pieces.size()]
+		if slot == _slot:
+			owned.assign(unlocked)
+			locked.assign(pieces.filter(func(c: Cosmetic) -> bool: return not unlocked.has(c)))
+	# Was am nächsten dran ist, steht vorn
+	locked.sort_custom(func(a: Cosmetic, b: Cosmetic) -> bool:
+		var share_a := _share(a)
+		var share_b := _share(b)
+		return share_a > share_b if share_a != share_b else a.title.naturalnocasecmp_to(b.title) < 0)
 	_count_label.text = "%d von %d freigeschaltet" % [CosmeticProgress.unlocked_count(), CosmeticRegistry.all().size()]
+	_count_bar.max_value = CosmeticRegistry.all().size()
+	_count_bar.value = CosmeticProgress.unlocked_count()
 	# Fokus merken, damit man mit der Tastatur weiterblättern kann
 	var focused := get_viewport().gui_get_focus_owner()
 	var focus_id := str(focused.get_meta(&"cosmetic_id")) if focused and focused.has_meta(&"cosmetic_id") else "-"
+	_thumbs.clear_queue()
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
 	var current: String = equipped.get(_slot, "")
-	var rows: Array[Control] = [_make_button("", "Nichts", "Ganz ohne", current == "", true)]
-	for cosmetic in CosmeticRegistry.all():
-		if cosmetic.slot == _slot:
-			rows.append(_make_row(cosmetic, current == cosmetic.id))
-	for row in rows:
-		_list.add_child(row)
-		var button: Control = row if row is Button else row.get_child(0) as Control
-		if str(button.get_meta(&"cosmetic_id")) == focus_id:
-			button.grab_focus()
+	var have := _add_section("Das hast du (%d)" % owned.size(), GREEN)
+	have.add_child(_make_card(null, current == "", true))
+	for cosmetic in owned:
+		have.add_child(_make_card(cosmetic, current == cosmetic.id, true))
+	if not locked.is_empty():
+		var missing := _add_section("Noch gesperrt (%d)" % locked.size(), GRAY)
+		for cosmetic in locked:
+			missing.add_child(_make_card(cosmetic, false, false))
+	for card in _list.find_children("*", "Button", true, false):
+		if str(card.get_meta(&"cosmetic_id")) == focus_id:
+			card.grab_focus()
 	var shown := equipped.duplicate()
+	_try_label.visible = _try_on != null
 	if _try_on:
 		shown[_try_on.slot] = _try_on.id
 		_hint_label.text = "Anprobe, noch gesperrt: %s. %s" % [_try_on.unlock_text(), _try_on.description]
 	elif current != "":
 		_hint_label.text = CosmeticRegistry.get_cosmetic(current).description
 	else:
-		_hint_label.text = "Gesperrte Stücke kannst du anprobieren."
+		_hint_label.text = "Klick auf ein Stück, um es anzuziehen. Gesperrte Stücke kannst du anprobieren."
 	_character.set_cosmetics(shown)
 
 
-func _make_row(cosmetic: Cosmetic, worn: bool) -> Control:
-	if CosmeticProgress.is_unlocked(cosmetic):
-		return _make_button(cosmetic.id, cosmetic.title, cosmetic.unlock_text(), worn, true)
+## Fortschritt einer gesperrten Kosmetik, 0 bis 1.
+func _share(cosmetic: Cosmetic) -> float:
 	var state := CosmeticProgress.get_progress(cosmetic)
-	var row := VBoxContainer.new()
-	row.add_theme_constant_override("separation", 0)
-	row.add_child(_make_button(cosmetic.id, cosmetic.title + "  (gesperrt)",
-			"%s: %d von %d" % [cosmetic.unlock_text(), state[0], state[1]], _try_on == cosmetic, false))
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 6)
-	bar.max_value = state[1]
-	bar.value = state[0]
-	row.add_child(bar)
-	return row
+	return float(state[0]) / state[1]
 
 
-func _make_button(id: String, title: String, line: String, selected: bool, unlocked: bool) -> Button:
-	var button := Button.new()
-	button.set_meta(&"cosmetic_id", id)
-	button.text = "%s%s\n%s" % ["✔ " if selected and unlocked else "", title, line]
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.toggle_mode = true
-	button.button_pressed = selected
-	button.modulate = Color.WHITE if unlocked else Color(0.75, 0.75, 0.8)
-	button.pressed.connect(_on_pressed.bind(id))
-	return button
+## Überschrift mit Kartenraster darunter.
+func _add_section(text: String, color: Color) -> GridContainer:
+	_list.add_child(_label(text, 17, color))
+	var grid := GridContainer.new()
+	grid.columns = COLUMNS
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	_list.add_child(grid)
+	return grid
+
+
+## Karte eines Stücks; null = „Nichts“.
+func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
+	var id := cosmetic.id if cosmetic else ""
+	var trying := cosmetic != null and cosmetic == _try_on
+	var card := Button.new()
+	card.set_meta(&"cosmetic_id", id)
+	card.custom_minimum_size = CARD_SIZE
+	card.tooltip_text = cosmetic.description if cosmetic else "Diesen Platz leer lassen"
+	card.pressed.connect(_on_pressed.bind(id))
+	var back := Color(0.25, 0.22, 0.43) if unlocked else Color(0.09, 0.09, 0.11)
+	var border := Color(0.52, 0.46, 0.88) if unlocked else Color(0.26, 0.26, 0.29)
+	if worn:
+		back = Color(0.13, 0.33, 0.21)
+		border = GREEN
+	elif trying:
+		border = AMBER
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var bright := 0.0 if state == "normal" else 0.07
+		card.add_theme_stylebox_override(state, _card_style(back.lightened(bright), border, 4 if worn or trying else 2))
+	var focus := _card_style(Color.TRANSPARENT, Color.WHITE, 2)
+	focus.draw_center = false
+	focus.set_expand_margin_all(2)
+	card.add_theme_stylebox_override("focus", focus)
+
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 1)
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(lines)
+	lines.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	var picture := TextureRect.new()
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lines.add_child(picture)
+	if cosmetic:
+		_thumbs.fill(picture, cosmetic, not unlocked)
+	var title := _label(cosmetic.title if cosmetic else "Nichts", 16, Color.WHITE if unlocked else GRAY)
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lines.add_child(title)
+	if unlocked:
+		lines.add_child(_label("Angezogen" if worn else ("Ganz ohne" if cosmetic == null else "Freigeschaltet"),
+				13, GREEN if worn else Color(0.78, 0.76, 0.95)))
+	else:
+		var condition := _label(cosmetic.unlock_text(), 13, AMBER if trying else Color(0.78, 0.78, 0.8))
+		condition.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		condition.max_lines_visible = 2
+		lines.add_child(condition)
+		var state := CosmeticProgress.get_progress(cosmetic)
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 18)
+		bar.max_value = state[1]
+		bar.value = state[0]
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lines.add_child(bar)
+		var number := _label("%d/%d" % [state[0], state[1]], 13, Color.WHITE)
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		bar.add_child(number)
+		number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if worn or not unlocked:
+		var badge := Badge.new()
+		badge.locked = not unlocked
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.custom_minimum_size = Vector2(28, 28)
+		card.add_child(badge)
+		badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
+	return card
+
+
+func _card_style(back: Color, border: Color, width: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = back
+	style.border_color = border
+	style.set_border_width_all(width)
+	style.set_corner_radius_all(8)
+	return style
+
+
+func _label(text: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+## Häkchen (angezogen) oder Schloss (gesperrt), gezeichnet statt als Schriftzeichen: Die
+## Schrift des Spiels kennt kein Schloss.
+class Badge:
+	extends Control
+	var locked := false
+
+	func _draw() -> void:
+		draw_circle(Vector2(14, 14), 14.0, Color(0.05, 0.05, 0.07) if locked else GREEN)
+		if locked:
+			var metal := Color(0.95, 0.85, 0.55)
+			draw_arc(Vector2(14, 11.5), 4.0, PI, TAU, 12, metal, 2.5, true)
+			draw_rect(Rect2(8, 12, 12, 9), metal)
+			draw_circle(Vector2(14, 16), 1.8, Color(0.05, 0.05, 0.07))
+		else:
+			draw_polyline(PackedVector2Array([Vector2(7, 14.5), Vector2(12, 19.5), Vector2(21, 9)]),
+					Color(0.04, 0.18, 0.08), 3.5, true)
 
 
 func _on_pressed(id: String) -> void:
