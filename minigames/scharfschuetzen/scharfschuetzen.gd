@@ -127,6 +127,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		var avatar := _avatars.get_avatar(id)
 		avatar.face_camera = true
 		avatar.can_crouch = true
+		avatar.step_sound = "schritt_dumpf" # Wiese
 		_add_hitbox(id, avatar)
 		# Keine Namen über den Köpfen (sonst verraten sie jedes Versteck)
 		avatar.character.set_name_visible(false)
@@ -629,7 +630,7 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3, _victim: int) -> void
 	_spawn_muzzle_flash(from)
 	Sfx.play_at("gewehr", from, 0.0, 25.0)
 	if shooter == local_id():
-		_after(0.45, func() -> void: Sfx.play("repetieren", -10.0))
+		_after(0.45, func() -> void: Sfx.play("repetieren", -16.0))
 
 
 ## Kurzer Mündungsblitz: helle Kugel und ein Licht, das sofort wieder ausgeht.

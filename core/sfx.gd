@@ -3,7 +3,7 @@ extends RefCounted
 ## Soundeffekte. Aufruf von überall:
 ##   Sfx.play("jubel")                     überall gleich laut
 ##   Sfx.play_at("explosion", position)    an einer Stelle in der 3D-Welt
-##   Sfx.attach_loop("kart_motor", kart)   Dauergeräusch an einem Node3D
+##   Sfx.attach_loop("propeller", plane)   Dauergeräusch an einem Node3D
 ##
 ## Neuer Sound: OGG nach assets/sounds/ legen, unten in SOUNDS eintragen und die Quelle in
 ## assets/sounds/QUELLEN.md ergänzen. Mehrere Dateien pro Name = zufällige Auswahl.
@@ -17,7 +17,8 @@ const SOUNDS := {
 	"revolver": [preload("res://assets/sounds/revolver_1.ogg"), preload("res://assets/sounds/revolver_2.ogg")],
 	"mg_schuss": [preload("res://assets/sounds/mg_schuss.ogg")],
 	"explosion": [preload("res://assets/sounds/explosion.ogg")],
-	"kart_motor": [preload("res://assets/sounds/kart_motor.ogg")],
+	"kart_leerlauf": [preload("res://assets/sounds/kart_leerlauf.ogg")],
+	"kart_gas": [preload("res://assets/sounds/kart_gas.ogg")],
 	"kart_crash": [preload("res://assets/sounds/kart_crash.ogg")],
 	"propeller": [preload("res://assets/sounds/propeller.ogg")],
 	"zuendschnur": [preload("res://assets/sounds/zuendschnur.ogg")],
@@ -26,6 +27,11 @@ const SOUNDS := {
 		preload("res://assets/sounds/schritt_L1.ogg"), preload("res://assets/sounds/schritt_R1.ogg"),
 		preload("res://assets/sounds/schritt_L2.ogg"), preload("res://assets/sounds/schritt_R2.ogg"),
 		preload("res://assets/sounds/schritt_L3.ogg"), preload("res://assets/sounds/schritt_R3.ogg"),
+	],
+	"schritt_dumpf": [
+		preload("res://assets/sounds/schritt_dumpf_L1.ogg"), preload("res://assets/sounds/schritt_dumpf_R1.ogg"),
+		preload("res://assets/sounds/schritt_dumpf_L2.ogg"), preload("res://assets/sounds/schritt_dumpf_R2.ogg"),
+		preload("res://assets/sounds/schritt_dumpf_L3.ogg"), preload("res://assets/sounds/schritt_dumpf_R3.ogg"),
 	],
 }
 
@@ -61,15 +67,21 @@ static func play_at(sound: String, pos: Vector3, volume_db := 0.0, reach := 12.0
 	return player
 
 
-## Dauergeräusch, das node folgt. Verstummt, solange node unsichtbar ist.
+## Dauergeräusch, das node folgt. Läuft nur, solange node sichtbar ist.
 static func attach_loop(sound: String, node: Node3D, volume_db := 0.0, reach := 8.0) -> AudioStreamPlayer3D:
 	if NetworkManager.is_dedicated_server():
 		return null
 	var player := _make_3d(sound, volume_db, reach)
 	(player.stream as AudioStreamOggVorbis).loop = true
-	player.autoplay = true
-	player.stream_paused = not node.visible
-	node.visibility_changed.connect(func() -> void: player.stream_paused = not node.visible)
+	# Nicht über stream_paused: Das wirkt nur auf bereits laufende Wiedergaben.
+	var refresh := func() -> void:
+		var wanted := player.is_inside_tree() and player.is_visible_in_tree()
+		if wanted and not player.playing:
+			player.play()
+		elif not wanted:
+			player.stop()
+	player.ready.connect(refresh)
+	player.visibility_changed.connect(refresh)
 	node.add_child(player)
 	return player
 

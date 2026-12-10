@@ -65,6 +65,8 @@ var _dust: CPUParticles3D
 var _land_dust: CPUParticles3D
 var _was_airborne := false
 var _step_timer := 0.0
+## Schrittgeräusch (Name in Sfx.SOUNDS), je nach Boden des Minispiels.
+var step_sound := "schritt"
 
 ## Abstand zwischen zwei Schrittgeräuschen beim Rennen (s)
 const STEP_INTERVAL := 0.3
@@ -208,14 +210,14 @@ func _update_steps(delta: float, current: String, grounded: bool) -> void:
 	if not is_visible_in_tree() or not (character.visible or is_local):
 		return
 	if grounded and _was_airborne:
-		Sfx.play_at("schritt", global_position, -6.0, 3.0, 0.05, 0.75)
+		Sfx.play_at(step_sound, global_position, -6.0, 3.0, 0.05, 0.75)
 	if current != "run":
 		_step_timer = 0.0
 		return
 	_step_timer -= delta
 	if _step_timer <= 0.0:
 		_step_timer = STEP_INTERVAL
-		Sfx.play_at("schritt", global_position, -12.0, 3.0, 0.1)
+		Sfx.play_at(step_sound, global_position, -12.0, 3.0, 0.1)
 
 
 func _make_dust(amount: int, lifetime: float, burst: bool) -> CPUParticles3D:

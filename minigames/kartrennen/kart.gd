@@ -11,7 +11,17 @@ var _sparks: Array[CPUParticles3D] = []
 var _spark_mat: StandardMaterial3D
 var _flame: MeshInstance3D
 var _body: Node3D
-var _engine: AudioStreamPlayer3D
+# Motor aus zwei Schichten: knatternder Leerlauf und Gas (siehe _update_engine)
+var _idle_sound: AudioStreamPlayer3D
+var _run_sound: AudioStreamPlayer3D
+var _firing := IDLE_RATE # Zündungen pro Sekunde
+
+## So viele Zündungen pro Sekunde sind in den beiden Aufnahmen zu hören.
+const IDLE_RATE := 32.0
+const RUN_RATE := 43.0
+## Zündungen pro Sekunde bei Höchsttempo
+const TOP_RATE := 95.0
+const ENGINE_VOLUME := -6.0
 
 
 func build(peer_id: int, color: Color) -> void:
@@ -108,11 +118,24 @@ func build(peer_id: int, color: Color) -> void:
 	add_child(_flame)
 
 
-## Motorgeräusch; die Tonhöhe folgt in animate() dem Tempo.
 func add_engine_sound() -> void:
-	_engine = Sfx.attach_loop("kart_motor", self, -16.0, 6.0)
-	if _engine:
-		_engine.pitch_scale = 0.55
+	_idle_sound = Sfx.attach_loop("kart_leerlauf", self, ENGINE_VOLUME, 6.0)
+	_run_sound = Sfx.attach_loop("kart_gas", self, ENGINE_VOLUME, 6.0)
+	_update_engine(1.0, 0.0, false)
+
+
+## Drehzahl folgt dem Tempo. Beide Aufnahmen werden auf dieselbe Zündfrequenz gestimmt
+## und mit steigender Drehzahl vom Leerlauf zum Gas überblendet.
+func _update_engine(delta: float, speed: float, boosting: bool) -> void:
+	if _idle_sound == null:
+		return
+	var wanted := lerpf(IDLE_RATE, TOP_RATE, clampf(absf(speed) / 26.0, 0.0, 1.3)) + (8.0 if boosting else 0.0)
+	_firing = lerpf(_firing, wanted, 1.0 - exp(-8.0 * delta))
+	_idle_sound.pitch_scale = _firing / IDLE_RATE
+	_run_sound.pitch_scale = _firing / RUN_RATE
+	var mix := smoothstep(38.0, 58.0, _firing) * PI / 2.0
+	_idle_sound.volume_db = ENGINE_VOLUME + linear_to_db(maxf(cos(mix), 0.001))
+	_run_sound.volume_db = ENGINE_VOLUME + linear_to_db(maxf(sin(mix), 0.001))
 
 
 ## Optik pro Frame: Räder drehen (speed m/s), lenken (-1..1), Drift-Stufe (0 aus, 1 gelb,
@@ -126,8 +149,7 @@ func animate(delta: float, speed: float, steer: float, drift: int, boosting: boo
 		p.emitting = drift > 0
 	_spark_mat.albedo_color = Color(0.6, 1.4, 3.0) if drift >= 2 else Color(2.5, 1.4, 0.3)
 	_flame.visible = boosting
-	if _engine:
-		_engine.pitch_scale = 0.55 + clampf(absf(speed) / 26.0, 0.0, 1.3) * 0.85
+	_update_engine(delta, speed, boosting)
 	if boosting:
 		_flame.scale = Vector3.ONE * randf_range(0.8, 1.25)
 	# Leichtes Neigen in Kurven
