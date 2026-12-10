@@ -212,6 +212,16 @@ func ground_y(x: float, z: float) -> float:
 	return d + (1.0 - fx) * (c - d) + (1.0 - fz) * (b - d)
 
 
+## Steht hier nichts (Haus, Baum, Fels, Kiste ...) und ist es Land?
+func is_free(x: float, z: float, margin := 0.5) -> bool:
+	if ground_y(x, z) < 0.5:
+		return false
+	for rect in _footprints:
+		if rect.grow(margin).has_point(Vector2(x, z)):
+			return false
+	return true
+
+
 func biome_at(x: float, z: float) -> Biome:
 	if Vector2(x, z - 2.0).length() < 48.0 + _rough.get_noise_2d(x, z) * 6.0:
 		return Biome.TOWN

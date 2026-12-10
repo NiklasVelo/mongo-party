@@ -28,7 +28,7 @@ const MINIGAMES: Array[String] = [
 ## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames (oder --minigame ID) läuft
 ## oder MINIGAMES leer ist.
 const TEST_MINIGAMES: Array[String] = [
-	# Noch ohne Waffen: nur per --minigame battle_royale, bis Schritt 2 (#1940) fertig ist
+	# Nur per --minigame battle_royale, bis es für alle freigegeben ist (dann nach MINIGAMES)
 	"res://minigames/battle_royale/info.tres",
 ]
 

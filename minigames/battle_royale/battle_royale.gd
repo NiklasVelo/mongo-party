@@ -6,25 +6,30 @@ extends Minigame
 ##         ist wie überall client-autoritativ, aber jede Meldung wird geprüft (_check_report).
 ## Clients: steuern ihre Figur; in der Luft rechnet _air_tick statt PlayerAvatar.
 ##
-## Anschluss für die nächsten Schritte:
-##   Waffen/Granaten  -> server_damage(id, Schaden, Cause.PLAYER, Schütze)
-##   Schild           -> in server_damage, Zonenschaden (Cause.ZONE) geht daran vorbei
-##   Heilung          -> _health[id] erhöhen, _send_tick verteilt es
-##   Kisten, Beute    -> _map.house_spots, _map.ground_y, _map.biome_at
-##   Inventar fallen  -> _on_out
-##   Teams            -> _unit_of/_alive_units rechnen schon mit Teams; info.tres freischalten
-##   Wiederbeleben    -> in _flush_deaths: statt OUT eine Phase DOWN, solange das Team noch steht
+## Aufgeteilt in: br_combat.gd (Waffen, Inventar, Heilung, Schild), br_loot.gd (Kisten, Beute),
+## br_fighter.gd (Inventar und Feuerrate eines Spielers), br_rules.gd (alle Werte).
+##
+## Anschluss für Teams und Wiederbeleben (Schritt 3):
+##   Teams        -> _unit_of/_alive_units/same_unit rechnen schon mit Teams; info.tres freischalten
+##   Wiederbeleben-> _flush_deaths ist die einzige Stelle, an der jemand ausscheidet: dort statt OUT
+##                   eine Phase DOWN, solange das Team noch steht. can_fight() sperrt dann von selbst
+##                   Schießen, Aufheben und Heilen; _combat.server_out() (Inventar fallen lassen)
+##                   erst beim endgültigen Ausscheiden rufen. Weitere Treffer kommen in server_damage an.
+##   E halten     -> br_combat._unhandled_input/_rpc_interact, mit Vorrang vor dem Aufheben
+##   Leben setzen -> server_set_vitals(id, Leben, Schild)
 
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
 const BrZone := preload("res://minigames/battle_royale/br_zone.gd")
 const BrPlane := preload("res://minigames/battle_royale/br_plane.gd")
 const BrMinimap := preload("res://minigames/battle_royale/br_minimap.gd")
 const BrAvatarSync := preload("res://minigames/battle_royale/br_avatar_sync.gd")
+const BrCombat := preload("res://minigames/battle_royale/br_combat.gd")
+const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
 
 ## Spätestens dann ist Schluss; wer noch lebt, teilt sich den besten Platz.
 const TIME_LIMIT := 360.0
 const END_DELAY := 2.5
-const MAX_HEALTH := 100.0
+const MAX_HEALTH := BrCombat.Rules.MAX_HEALTH
 
 # --- Flug ---
 const FLIGHT_HEIGHT := 120.0
@@ -56,6 +61,8 @@ enum Cause { ZONE, PLAYER, LEFT }
 
 @onready var _avatars: BrAvatarSync = $Avatars
 @onready var _map_root: Node3D = $Map
+@onready var _loot: BrLoot = $Loot
+@onready var _combat: BrCombat = $Combat
 @onready var _hud: Control = %Hud
 
 var _map := BrMap.new()
@@ -66,6 +73,8 @@ var _clock := 0.0
 var _alive: Array[int] = []
 var _phase: Dictionary = {}  # Peer-ID -> Phase
 var _health: Dictionary = {} # Peer-ID -> Lebenspunkte (Server + Anzeige)
+var _shield: Dictionary = {} # Peer-ID -> Schild (Server + Anzeige)
+var _kills: Dictionary = {}  # Peer-ID -> Abschüsse
 var _route_from := Vector3.ZERO
 var _route_to := Vector3.ZERO
 
@@ -93,7 +102,6 @@ var _wind: AudioStreamPlayer
 var _zone_wall: MeshInstance3D
 var _zone_mat: StandardMaterial3D
 var _zone_tint: ColorRect
-var _health_bar: ProgressBar
 var _minimap: BrMinimap
 var _status_label: Label
 var _center_label: Label
@@ -125,6 +133,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		facings.append(_route_yaw())
 		_phase[id] = Phase.PLANE
 		_health[id] = MAX_HEALTH
+		_shield[id] = 0.0
 	_avatars.check = _check_report
 	_avatars.spawn(p_players, positions, facings)
 	for id in p_players:
@@ -136,6 +145,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		# Namen nur über Teamkollegen (bei Gegnern verrieten sie jedes Versteck)
 		avatar.character.set_name_visible(is_team_mode() and id != local_id()
 				and get_team_of(id) == get_team_of(local_id()))
+	_loot.setup(self, _map)
+	_combat.setup(self, _loot, _avatars)
 	if not visual:
 		return
 	_plane = BrPlane.new()
@@ -158,6 +169,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_camera.target = _plane
 	_wind = Sfx.loop("wind", self)
 	_build_zone_wall()
+	_combat.setup_view(_hud, _camera)
 	_build_hud()
 	_place_passengers()
 	_camera.snap_to_target()
@@ -167,6 +179,7 @@ func start() -> void:
 	_state = State.RUNNING
 	if not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_loot.request_snapshot()
 	if not is_server():
 		return
 	for id in _alive.duplicate():
@@ -181,6 +194,7 @@ func start() -> void:
 
 func on_player_left(id: int) -> void:
 	if _alive.has(id):
+		_combat.server_out(id)
 		_alive.erase(id)
 		_out_count += 1
 		_out_order[id] = _out_count
@@ -362,6 +376,7 @@ func _land() -> void:
 func _server_tick(delta: float) -> void:
 	for id: int in _alive:
 		_track_player(id, delta)
+	_combat.server_tick(delta)
 	if _end_left < 0.0:
 		_zone_tick(delta)
 		_flush_deaths()
@@ -370,7 +385,7 @@ func _server_tick(delta: float) -> void:
 	_tick_timer -= delta
 	if _tick_timer <= 0.0:
 		_tick_timer = 0.25
-		rpc_clients(&"_rpc_tick", _clock, _health)
+		rpc_clients(&"_rpc_tick", _clock, _health, _shield)
 	if _end_left >= 0.0:
 		_end_left -= delta
 		if _end_left <= 0.0:
@@ -412,13 +427,63 @@ func _zone_tick(delta: float) -> void:
 			server_damage(id, dps * delta, Cause.ZONE)
 
 
-## Nur Server: einziger Weg, jemandem Leben abzuziehen. by = Täter oder -1.
-func server_damage(id: int, amount: float, cause: Cause, by := -1) -> void:
-	if not is_server() or _state != State.RUNNING or _end_left >= 0.0 or not _alive.has(id):
-		return
+## Nur Server: einziger Weg, jemandem Leben abzuziehen. by = Täter oder -1. Erst geht der Schild
+## ab; die Zone geht an ihm vorbei. Liefert den angerichteten Schaden.
+func server_damage(id: int, amount: float, cause: Cause, by := -1) -> float:
+	if not is_server() or _state != State.RUNNING or _end_left >= 0.0 or not _alive.has(id) or _died.has(id):
+		return 0.0
+	var before := float(_health[id]) + float(_shield[id])
+	if cause != Cause.ZONE:
+		var absorbed := minf(amount, float(_shield[id]))
+		_shield[id] = float(_shield[id]) - absorbed
+		amount -= absorbed
 	_health[id] = maxf(0.0, float(_health[id]) - amount)
-	if _health[id] <= 0.0 and not _died.has(id):
+	if _health[id] <= 0.0:
 		_died[id] = [cause, by]
+	if cause == Cause.PLAYER:
+		_tick_timer = minf(_tick_timer, 0.05) # Treffer sofort anzeigen
+	return before - float(_health[id]) - float(_shield[id])
+
+
+## Nur Server: Leben und Schild setzen (Heilung, später Wiederbeleben).
+func server_set_vitals(id: int, health: float, shield: float) -> void:
+	if not is_server() or not _alive.has(id) or _died.has(id):
+		return
+	_health[id] = clampf(health, 0.0, MAX_HEALTH)
+	_shield[id] = clampf(shield, 0.0, BrCombat.Rules.MAX_SHIELD)
+	_tick_timer = minf(_tick_timer, 0.05)
+
+
+# --- Auskunft für br_combat.gd -------------------------------------------------------------
+
+func clock() -> float:
+	return _clock
+
+
+func health_of(id: int) -> float:
+	return _health.get(id, 0.0)
+
+
+func shield_of(id: int) -> float:
+	return _shield.get(id, 0.0)
+
+
+func kills_of(id: int) -> int:
+	return _kills.get(id, 0)
+
+
+## Darf schießen, aufheben, heilen: lebt, steht am Boden, Spiel läuft.
+func can_fight(id: int) -> bool:
+	return _state == State.RUNNING and _alive.has(id) and _phase.get(id) == Phase.GROUND and not _died.has(id)
+
+
+## Wen Schüsse und Explosionen treffen können.
+func targets() -> Array[int]:
+	return _alive.filter(func(id: int) -> bool: return _phase.get(id) != Phase.PLANE)
+
+
+func same_unit(a: int, b: int) -> bool:
+	return _unit_of(a) == _unit_of(b)
 
 
 ## Wer im selben Physik-Schritt stirbt, teilt sich den Platz.
@@ -427,6 +492,7 @@ func _flush_deaths() -> void:
 		return
 	_out_count += 1
 	for id: int in _died:
+		_combat.server_out(id)
 		_out_order[id] = _out_count
 		NetworkManager.log_info("Battle Royale: %s raus nach %d s (%s)" % [
 				get_player_name(id), _clock, Cause.keys()[_died[id][0]]])
@@ -477,6 +543,7 @@ func _finish_game() -> void:
 	if _state == State.DONE or not is_server():
 		return
 	var ranking := _make_survival_ranking()
+	NetworkManager.log_info("Battle Royale: " + _combat.summary())
 	var winners: Array = ranking[0] if not ranking.is_empty() else []
 	_on_game_over(winners)
 	rpc_clients(&"_rpc_game_over", winners)
@@ -507,7 +574,7 @@ func _check_report(id: int, pos: Vector3, facing: float, anim: String, time: flo
 	var dt: float = now - g["now"]
 	g["now"] = now
 	var airborne: bool = _phase[id] in [Phase.FALL, Phase.CHUTE]
-	var side_speed := MAX_AIR_SIDE if airborne else MAX_RUN
+	var side_speed := MAX_AIR_SIDE if airborne else _combat.max_run(id, MAX_RUN)
 	for part: Array in [["side", side_speed], ["up", MAX_RISE], ["down", MAX_DROP]]:
 		g[part[0]] = minf(g[part[0]] + dt * part[1], part[1] * GUARD_WINDOW)
 	var side := Vector2(pos.x - last.x, pos.z - last.z).length()
@@ -582,10 +649,11 @@ func _rpc_correct(pos: Vector3) -> void:
 # --- Ereignisse (Server ruft direkt auf, Clients per RPC) -----------------------------------
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _rpc_tick(clock: float, health: Dictionary) -> void:
-	if absf(clock - _clock) > 0.15:
-		_clock = clock
+func _rpc_tick(server_clock: float, health: Dictionary, shield: Dictionary) -> void:
+	if absf(server_clock - _clock) > 0.15:
+		_clock = server_clock
 	_health = health
+	_shield = shield
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -620,6 +688,9 @@ func _on_died(died: Dictionary) -> void:
 ## Jemand ist ausgeschieden.
 func _on_out(id: int, cause: Cause, by: int) -> void:
 	_phase[id] = Phase.OUT
+	_combat.on_out(id)
+	if by >= 0 and by != id:
+		_kills[by] = kills_of(by) + 1
 	var avatar := _avatars.get_avatar(id)
 	if avatar:
 		avatar.controls_enabled = false
@@ -633,7 +704,9 @@ func _on_out(id: int, cause: Cause, by: int) -> void:
 			_own_air = false
 	if _feed == null:
 		return
-	if by >= 0:
+	if by == id:
+		_add_feed("%s hat sich selbst erwischt" % get_player_name(id))
+	elif by >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(by), get_player_name(id)])
 	else:
 		_add_feed("%s ist raus%s" % [get_player_name(id), " (Zone)" if cause == Cause.ZONE else ""])
@@ -644,9 +717,11 @@ func _on_out(id: int, cause: Cause, by: int) -> void:
 
 func _on_player_left(id: int) -> void:
 	_chutes.erase(id)
+	_combat.on_left(id)
 	_avatars.remove(id)
 	_phase.erase(id)
 	_health.erase(id)
+	_shield.erase(id)
 	if _feed:
 		_add_feed("%s hat das Spiel verlassen" % get_player_name(id))
 
@@ -677,7 +752,8 @@ func _local_tick(delta: float) -> void:
 			rpc_server(&"_rpc_jump")
 	# Wem folgt die Kamera?
 	var view := own.player_id if own_alive else _spectate_target()
-	var distance := 5.5
+	_combat.local_tick(delta, own_alive and _state == State.RUNNING and _phase.get(own.player_id) == Phase.GROUND and not _own_air)
+	var distance := _combat.camera_distance if own_alive else 5.5
 	if view < 0 or _phase.get(view) == Phase.PLANE:
 		_camera.target = _plane
 		distance = 24.0
@@ -685,7 +761,7 @@ func _local_tick(delta: float) -> void:
 		_camera.target = _avatars.get_avatar(view)
 		if _phase.get(view) in [Phase.FALL, Phase.CHUTE]:
 			distance = 9.0
-	_camera._arm.spring_length = lerpf(_camera._arm.spring_length, distance, 1.0 - exp(-4.0 * delta))
+	_camera._arm.spring_length = lerpf(_camera._arm.spring_length, distance, 1.0 - exp((-25.0 if distance <= 0.0 else -8.0) * delta))
 	_update_flyers(delta)
 	_update_zone(own_alive)
 	_update_hud(own_alive)
@@ -765,8 +841,6 @@ func _update_hud(own_alive: bool) -> void:
 	elif seconds > 0:
 		zone_text = "Zone schrumpft in %d:%02d" % [seconds / 60, seconds % 60]
 	_status_label.text = "%d übrig   ·   %s" % [_alive.size(), zone_text]
-	_health_bar.visible = own_alive
-	_health_bar.value = float(_health.get(local_id(), MAX_HEALTH))
 	_minimap.zone = _zone.circle(_clock)
 	_minimap.next = _zone.next_circle(_clock)
 	_minimap.route = [Vector2(_route_from.x, _route_from.z), Vector2(_route_to.x, _route_to.z)] \
@@ -859,17 +933,6 @@ func _build_hud() -> void:
 	_place(_center_label, Control.PRESET_CENTER, -120)
 	_hint_label = _make_label(22, Color(1.0, 0.95, 0.8))
 	_place(_hint_label, Control.PRESET_BOTTOM_WIDE, -130)
-	_health_bar = ProgressBar.new()
-	_health_bar.show_percentage = false
-	_health_bar.max_value = MAX_HEALTH
-	_health_bar.custom_minimum_size = Vector2(300, 18)
-	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for style: Array in [["fill", Color(0.3, 0.85, 0.35)], ["background", Color(0, 0, 0, 0.5)]]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = style[1]
-		box.set_corner_radius_all(5)
-		_health_bar.add_theme_stylebox_override(style[0], box)
-	_place(_health_bar, Control.PRESET_CENTER_BOTTOM, -60)
 	_minimap = BrMinimap.new()
 	_minimap.texture = ImageTexture.create_from_image(_map.make_image(128))
 	_hud.add_child(_minimap)
@@ -948,6 +1011,9 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	if circle.is_empty():
 		circle = _zone.circle(_clock)
 	var here := Vector2(pos.x, pos.z)
+	var combat := _combat.bot_think(delta, pos, circle)
+	if combat.is_finite() and not _zone.is_outside(pos, _clock):
+		return combat
 	if here.distance_to(circle[0]) > float(circle[1]) * 0.7 + 1.0:
 		return (circle[0] - here).normalized()
 	if here.distance_to(_bot_goal) < 4.0 or _bot_goal.distance_to(circle[0]) > circle[1]:

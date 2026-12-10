@@ -15,6 +15,10 @@ var collide_with_level := true
 ## Drehung um Y (links/rechts) und X (hoch/runter).
 var yaw := 0.0
 var pitch := -0.45
+## So weit kann man nach oben schauen.
+var pitch_max := 0.4
+## Versatz der Kamera gegenüber dem Ziel (z. B. Blick über die Schulter).
+var arm_offset := Vector3.ZERO
 
 var camera: Camera3D
 var _arm: SpringArm3D
@@ -48,6 +52,7 @@ func _process(delta: float) -> void:
 		else:
 			global_position = global_position.lerp(goal, 1.0 - exp(-12.0 * delta))
 	rotation = Vector3(pitch, yaw, 0.0)
+	_arm.position = _arm.position.lerp(arm_offset, 1.0 - exp(-10.0 * delta))
 	# Wackeln und Sichtfeld-Stoß abklingen lassen
 	_shake = maxf(0.0, _shake - delta * 2.5)
 	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-6.0 * delta))
@@ -79,7 +84,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := mouse_sensitivity * Settings.mouse("third_person")
 		yaw -= event.relative.x * sens
-		pitch = clampf(pitch - event.relative.y * sens, -1.3, 0.4)
+		pitch = clampf(pitch - event.relative.y * sens, -1.3, pitch_max)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and can_capture():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
