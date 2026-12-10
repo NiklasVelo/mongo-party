@@ -1,5 +1,5 @@
 extends Minigame
-## Klavier-Hero: Noten laufen auf fünf Klaviertasten zu, alle spielen gleichzeitig denselben
+## Klavier-Hero: Noten laufen auf vier Klaviertasten zu, alle spielen gleichzeitig denselben
 ## Track. Punkte gibt es für genaues Treffen, lange Serien vervielfachen sie; ein Fehler
 ## beendet die Serie. Wer am Ende die meisten Punkte hat, gewinnt.
 ##
@@ -16,10 +16,12 @@ const Judge := preload("res://minigames/klavier_hero/judge.gd")
 const Tracks := preload("res://minigames/klavier_hero/tracks.gd")
 
 const LANES := Judge.LANES
-const KEYS: Array[Key] = [KEY_D, KEY_F, KEY_SPACE, KEY_J, KEY_K]
-const KEY_NAMES: Array[String] = ["D", "F", "LEER", "J", "K"]
-const COLORS: Array[Color] = [Color(0.95, 0.25, 0.35), Color(1.0, 0.62, 0.15), Color(0.95, 0.9, 0.3),
+const KEYS: Array[Key] = [KEY_D, KEY_F, KEY_J, KEY_K]
+const ARROWS: Array[Key] = [KEY_LEFT, KEY_DOWN, KEY_UP, KEY_RIGHT]
+const KEY_NAMES: Array[String] = ["D", "F", "J", "K"]
+const COLORS: Array[Color] = [Color(0.95, 0.25, 0.35), Color(0.95, 0.9, 0.3),
 	Color(0.25, 0.85, 0.45), Color(0.3, 0.6, 1.0)]
+const MAX_COLOR := Color(0.95, 0.9, 0.3)
 const QUALITY_NAMES: Array[String] = ["Perfekt!", "Gut", "Knapp"]
 const QUALITY_COLORS: Array[Color] = [Color(1.0, 0.85, 0.3), Color(0.5, 1.0, 0.6), Color(0.75, 0.8, 0.9)]
 
@@ -226,12 +228,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key == null or key.echo or not key.pressed or _judge == null or _state != State.RUNNING \
 			or GameManager.local_menu_open:
 		return
-	var lane := KEYS.find(key.physical_keycode)
+	var lane := maxi(KEYS.find(key.physical_keycode), ARROWS.find(key.physical_keycode))
 	if lane >= 0:
 		_press(lane)
-	elif key.physical_keycode == KEY_UP:
+	elif key.physical_keycode == KEY_PAGEUP:
 		_change_delay(DELAY_STEP)
-	elif key.physical_keycode == KEY_DOWN:
+	elif key.physical_keycode == KEY_PAGEDOWN:
 		_change_delay(-DELAY_STEP)
 	else:
 		return
@@ -426,8 +428,8 @@ func _on_game_over(winners: Array) -> void:
 		text += "\n%d von %d Noten, längste Serie %d" % [_judge.hits, _track.times.size(), _judge.best_streak]
 		var average := _average_delta()
 		if absi(average) >= 25:
-			text += "\nDu bist im Schnitt %d ms zu %s: Ton-Versatz mit Pfeil %s ändern" % [absi(average),
-					"spät" if average > 0 else "früh", "hoch" if average > 0 else "runter"]
+			text += "\nDu bist im Schnitt %d ms zu %s: Ton-Versatz mit Bild %s ändern" % [absi(average),
+					"spät" if average > 0 else "früh", "auf" if average > 0 else "ab"]
 	_center_label.text = text
 	_judge_label.text = ""
 
@@ -461,10 +463,10 @@ func _update_view(delta: float) -> void:
 	if _judge:
 		_score_label.text = str(_judge.score)
 		_streak_label.text = "Serie %d   ×%d" % [_judge.streak, _judge.multiplier()]
-		_streak_label.modulate = COLORS[2] if _judge.multiplier() == Judge.MAX_MULTIPLIER else Color.WHITE
+		_streak_label.modulate = MAX_COLOR if _judge.multiplier() == Judge.MAX_MULTIPLIER else Color.WHITE
 	if _state == State.RUNNING:
 		if song < 0.0:
-			_center_label.text = "Finger auf D  F  Leertaste  J  K!" if _judge else ""
+			_center_label.text = "Finger auf D  F  J  K  oder die Pfeiltasten!" if _judge else ""
 		else:
 			_center_label.text = ""
 
@@ -506,7 +508,7 @@ func _build_stage() -> void:
 		_add_box(self, Vector3(0.04, 0.02, ROAD_LENGTH), Vector3(i - LANES / 2.0, 0.0, -ROAD_LENGTH / 2.0),
 				_flat(Color(0.35, 0.35, 0.45)))
 	_add_box(self, Vector3(LANES + 0.3, 0.05, 0.16), Vector3(0, 0.02, 0), _flat(Color(1, 1, 1), 1.5))
-	# Klaviertasten (C D E F G), am hinteren Ende gelagert
+	# Klaviertasten (C D E F), am hinteren Ende gelagert
 	for lane in LANES:
 		var key := Node3D.new()
 		key.position = Vector3(_lane_x(lane), 0, 0.1)
@@ -516,7 +518,7 @@ func _build_stage() -> void:
 		_add_box(key, Vector3(0.95, 0.02, 0.35), Vector3(0, 0.06, 0.25), _flat(COLORS[lane], 0.4))
 		var label := Label3D.new()
 		label.text = KEY_NAMES[lane]
-		label.font_size = 80 if lane != 2 else 56
+		label.font_size = 80
 		label.pixel_size = 0.005
 		label.modulate = Color(0.12, 0.12, 0.16)
 		label.outline_size = 0
@@ -529,7 +531,7 @@ func _build_stage() -> void:
 		flash.albedo_color = Color(COLORS[lane], 0.0)
 		_flashes.append(flash)
 		_add_box(self, Vector3(0.92, 0.5, 0.7), Vector3(_lane_x(lane), 0.28, 0), flash)
-	for gap: int in [0, 1, 3]: # zwischen E und F ist keine schwarze Taste
+	for gap: int in [0, 1]: # zwischen E und F ist keine schwarze Taste
 		_add_box(self, Vector3(0.42, 0.26, 0.5), Vector3(_lane_x(gap) + 0.5, 0.08, 0.36), _flat(Color(0.05, 0.05, 0.06)))
 	_missed_mat = _flat(Color(0.3, 0.3, 0.33), 0.0)
 
@@ -679,7 +681,7 @@ func _make_row(id: int) -> Control:
 
 
 func _update_delay_label() -> void:
-	_delay_label.text = "Ton-Versatz: %d ms  (Pfeil hoch/runter)" % Settings.audio_delay_ms
+	_delay_label.text = "Ton-Versatz: %d ms  (Bild auf/ab)" % Settings.audio_delay_ms
 
 
 func _add_column(preset: Control.LayoutPreset, pos: Vector2, width: float) -> VBoxContainer:

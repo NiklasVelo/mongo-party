@@ -6,7 +6,7 @@ extends RefCounted
 ## Der Server glaubt dem Spieler nur die Zeit des Anschlags, nie eine Punktzahl: Welche Note
 ## getroffen ist, rechnet er selbst aus. Jede Note zählt so von allein höchstens einmal.
 
-const LANES := 5
+const LANES := 4
 ## Erlaubte Abweichung in ms je Güte (perfekt, gut, knapp) und die Punkte dafür.
 const WINDOWS: Array[int] = [45, 90, 135]
 const POINTS: Array[int] = [100, 60, 30]
@@ -39,7 +39,7 @@ var _queues: Array[PackedInt32Array] = [] # je Taste: Nummern ihrer Noten
 var _next: PackedInt32Array = [] # je Taste: die erste noch offene Note
 
 
-## times: ms, aufsteigend; lanes: Taste 0..4 je Note.
+## times: ms, aufsteigend; lanes: Taste 0..3 je Note.
 func _init(times: PackedInt32Array, lanes: PackedInt32Array) -> void:
 	_times = times
 	for lane in LANES:

@@ -90,8 +90,8 @@ def check(folder):
             errors.append(f"Note {i}: braucht zwei Zahlen, [Zeit, Taste], nicht {json.dumps(note)}")
         elif not 0 <= note[0] * unit <= MAX_LENGTH:
             errors.append(f"Note {i}: Zeit muss zwischen 0 und {MAX_LENGTH} Sekunden liegen")
-        elif note[1] not in (1, 2, 3, 4, 5):
-            errors.append(f"Note {i}: Tasten gehen von 1 bis 5")
+        elif note[1] not in (1, 2, 3, 4):
+            errors.append(f"Note {i}: Tasten gehen von 1 bis 4")
         else:
             clean.append((note[0] * unit, int(note[1])))
     clean.sort()
@@ -108,7 +108,7 @@ def check(folder):
     per_second = max(sum(t <= u < t + 2 for u, _ in clean) for t, _ in clean) / 2
     if per_second > 9:
         hints.append(f"bis zu {per_second:.0f} Noten pro Sekunde sind kaum zu schaffen")
-    for size in range(3, 6):
+    for size in range(3, 5):
         if any(sum(abs(t - u) < 0.02 for u, _ in clean) >= size for t, _ in clean):
             hints.append("drei oder mehr Tasten gleichzeitig sind sehr schwer")
             break

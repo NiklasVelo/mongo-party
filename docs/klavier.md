@@ -19,7 +19,7 @@ python3 tools/klavier_aus_midi.py lied.mid mein_lied --musik lied.mp3 \
     --titel "Mein Lied" --komponist "Josh" --lizenz "eigene Komposition" --quelle "von Josh komponiert"
 ```
 
-Das Werkzeug verteilt die Melodie auf die fünf Tasten (hoher Ton = rechts) und legt den Ordner an.
+Das Werkzeug verteilt die Melodie auf die vier Tasten (hoher Ton = rechts) und legt den Ordner an.
 
 - `--schwierigkeit leicht`, `mittel` oder `schwer` bestimmt, wie dicht die Noten kommen.
 - Nimmt es die falsche Stimme? `--liste` zeigt die Spuren, `--spur 2` nimmt nur Spur 2.
@@ -43,7 +43,7 @@ Tondatei in den Ordner legen und diese Vorlage als `noten.json` speichern:
 	"bpm": 120,
 	"noten": [
 		[0, 1], [1, 2], [2, 3], [3, 4],
-		[4, 5], [5, 5], [6, 3], [6.5, 4],
+		[4, 4], [5, 4], [6, 2], [6.5, 3],
 		[7, 1], [8, 1], [8, 3]
 	]
 }
@@ -51,7 +51,7 @@ Tondatei in den Ordner legen und diese Vorlage als `noten.json` speichern:
 
 | Feld | Bedeutung |
 |---|---|
-| `noten` | `[Zeit, Taste]`, Taste 1 (links, D) bis 5 (rechts, K). Zwei Noten zur selben Zeit = zwei Tasten zugleich |
+| `noten` | `[Zeit, Taste]`, Taste 1 (links, D) bis 4 (rechts, K). Zwei Noten zur selben Zeit = zwei Tasten zugleich |
 | `bpm` | Tempo. Die Zeiten sind dann **Schläge** (0.5 = halber Schlag). Ohne `bpm` sind es **Sekunden** |
 | `versatz` | So viele Sekunden nach der Notenzeit 0 beginnt die Aufnahme. Liegt der erste Schlag bei 0,4 s in der Aufnahme: `-0.4` |
 | `schwierigkeit` | `leicht`, `mittel` oder `schwer` (nur Anzeige) |
@@ -90,4 +90,4 @@ Im Zweifel weglassen.
 | `tuerkischer_marsch` | Türkischer Marsch (Sonate KV 331, gekürzt) | Wolfgang Amadeus Mozart, † 1791 | Komposition gemeinfrei, Noten und Ton CC0 |
 
 Noten und Klavierton stammen aus `tools/klavier_stuecke.py`: von Hand gesetzt und berechnet, ohne fremde
-Aufnahme, Klangbibliothek oder Notendatei.
+Aufnahme, Klangbibliothek oder Notendatei. Mit `--nur-noten` schreibt es nur die Noten neu, der Ton bleibt.
