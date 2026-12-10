@@ -38,6 +38,8 @@ MIN_GAP = {"leicht": 0.38, "mittel": 0.2, "schwer": 0.13}
 ## man vor der nächsten Note Zeit zum Loslassen hat.
 MIN_HOLD = {"leicht": 0.7, "mittel": 0.6, "schwer": 0.5}
 HOLD_CUT = 0.15
+## So lange (Sekunden) kommen am Anfang nur Viertel, danach auch Achtel.
+EASY_TIME = 20.0
 
 
 # --- Töne auf die vier Tasten verteilen ---------------------------------------------
@@ -82,11 +84,20 @@ def near_beat(beat, step):
     return abs(beat / step - round(beat / step)) * step < 0.04
 
 
-def make_chart(notes, level, double_step=1.0, min_gap=None):
+def get_harder(notes, quarter):
+    """Die ersten EASY_TIME Sekunden nur Viertel, danach Achtel. quarter: so viele Beats sind ein Viertel."""
+    if sum(near_beat(n[1], quarter / 4) for n in notes) < 0.8 * len(notes):
+        print("Nicht genau im Takt eingespielt: Der leichte Anfang (nur Viertel) entfällt.")
+        return notes
+    kept = [n for n in notes if near_beat(n[1], quarter if n[0] < EASY_TIME else quarter / 2)]
+    return kept if len(kept) >= 10 else notes
+
+
+def make_chart(notes, level, double_step=1.0, min_gap=None, quarter=1.0):
     """Aus Tönen [(Sekunde, Beat, Tonhöhe, Dauer)] die Noten eines Stücks: [[Sekunde, Taste]] oder
-    [[Sekunde, Taste, Haltedauer]]. Lange Töne sind zu halten; im
+    [[Sekunde, Taste, Haltedauer]]. Es wird immer schwerer (get_harder). Lange Töne sind zu halten; im
     letzten Viertel des Stücks kommt alle double_step Beats ein Doppelgriff."""
-    notes = thin(notes, min_gap or MIN_GAP[level])
+    notes = thin(get_harder(notes, quarter), min_gap or MIN_GAP[level])
     chart = lanes(notes)
     start, end = notes[0][0], notes[-1][0]
     doubles = []

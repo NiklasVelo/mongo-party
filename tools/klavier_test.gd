@@ -43,6 +43,14 @@ func _test_tracks() -> void:
 		for i in track.times.size():
 			holds += int(track.lengths[i] > 0)
 			doubles += int(i > 0 and track.times[i] == track.times[i - 1])
+		var easy := 0 # Noten in den ersten und (gleich lang) den letzten Sekunden
+		var hard := 0
+		for i in track.times.size():
+			if track.times[i] < 20000:
+				easy += 1
+				_check(i == 0 or track.times[i] - track.times[i - 1] >= 380, track.id + ": zu schwer am Anfang")
+			hard += int(track.times[i] > track.times[-1] - 19500)
+		_check(hard > easy, track.id + ": wird nicht schwerer")
 		_check(holds >= 3, track.id + ": keine gehaltenen Noten")
 		_check(doubles >= 5, track.id + ": keine Doppelgriffe")
 		if music is AudioStreamSynchronized:
