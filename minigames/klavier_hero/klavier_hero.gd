@@ -1,7 +1,7 @@
 extends Minigame
 ## Klavier-Hero: Noten laufen auf vier Klaviertasten zu, alle spielen gleichzeitig denselben
 ## Track. Punkte gibt es für genaues Treffen, lange Serien vervielfachen sie; ein Fehler
-## beendet die Serie. Wer am Ende die meisten Punkte hat, gewinnt.
+## beendet die Serie. Wer am Ende die meisten Punkte hat, gewinnt; im Team zählt der Durchschnitt.
 ##
 ## Zeit: Maßgeblich ist, was gerade aus dem Lautsprecher kommt (_update_clock). Ob ein Anschlag
 ## trifft, bewertet der Rechner des Spielers sofort; der Ping spielt dabei keine Rolle.
@@ -14,6 +14,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const Judge := preload("res://minigames/klavier_hero/judge.gd")
 const Tracks := preload("res://minigames/klavier_hero/tracks.gd")
+const Teams := preload("res://core/teams.gd")
 
 const LANES := Judge.LANES
 const KEYS: Array[Key] = [KEY_D, KEY_F, KEY_J, KEY_K]
@@ -90,6 +91,7 @@ var _keys: Array[Node3D] = []
 var _flashes: Array[StandardMaterial3D] = []
 var _characters: Dictionary = {}
 var _rows: Dictionary = {} # id -> { "row", "score", "streak" }
+var _team_rows: Array[Dictionary] = [] # je Team { "row", "score" }
 var _list: VBoxContainer
 var _title_label: Label
 var _progress: ProgressBar
@@ -398,8 +400,21 @@ func _server_game_over() -> void:
 				get_player_name(id), j.score, j.hits, j.missed, j.wrong, j.best_streak])))
 
 
+## Punkte eines Teams: Durchschnitt derer, die noch da sind (niemand mehr da: -1).
+func _team_average(team: Array) -> float:
+	var sum := 0
+	var count := 0
+	for id: int in team:
+		if not _left.has(id):
+			sum += _judges[id].score if _judges.has(id) else int(_scores[id])
+			count += 1
+	return float(sum) / count if count > 0 else -1.0
+
+
 ## Wer die Verbindung verloren hat, steht ganz hinten; das Framework wertet ihn ohnehin nicht.
 func _server_ranking() -> Array:
+	if is_team_mode():
+		return make_team_ranking(teams.map(_team_average))
 	var by_player := {}
 	for id in players:
 		by_player[id] = _judges[id].score if _judges.has(id) else -1
@@ -457,6 +472,12 @@ func _on_game_over(winners: Array) -> void:
 	create_tween().tween_property(_music, "volume_db", -40.0, OUTRO_TIME - 0.5)
 	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
 	var text := "%s gewinnt!" % names[0] if names.size() == 1 else "%s teilen sich den Sieg!" % " & ".join(names)
+	if is_team_mode() and not winners.is_empty():
+		names = []
+		for i in teams.size():
+			if teams[i].any(func(id: int) -> bool: return winners.has(id)):
+				names.append(Teams.team_name(i))
+		text = "%s gewinnt!" % names[0] if names.size() == 1 else "%s teilen sich den Sieg!" % " & ".join(names)
 	if players.size() == 1 and _judge:
 		text = "%d Punkte!" % _judge.score
 	if _judge:
@@ -538,16 +559,31 @@ func _refresh_list() -> void:
 		return
 	var order: Array[int] = players.duplicate()
 	order.sort_custom(func(a: int, b: int) -> bool: return _rank_value(a) > _rank_value(b))
-	for i in order.size():
-		var id := order[i]
+	if is_team_mode():
+		_sort_teams(order)
+	for id in order:
 		var row: Dictionary = _rows[id]
-		_list.move_child(row["row"], i)
+		if not is_team_mode():
+			_list.move_child(row["row"], -1)
 		row["score"].text = "weg" if _left.has(id) else str(_scores[id])
 		row["row"].modulate.a = 0.4 if _left.has(id) else 1.0
 		row["streak"].text = _streak_text(_streaks[id])
 		row["streak"].add_theme_color_override("font_color", _streak_color(_streaks[id]))
 		if _state == State.RUNNING:
 			_characters[id].anim = "cheer" if _streaks[id] >= CHEER_STREAK else "idle"
+
+
+## Teams nach Durchschnitt, darunter ihre Spieler (in der Reihenfolge von order).
+func _sort_teams(order: Array[int]) -> void:
+	var averages := teams.map(_team_average)
+	var by_rank := range(teams.size())
+	by_rank.sort_custom(func(a: int, b: int) -> bool: return averages[a] > averages[b])
+	for i: int in by_rank:
+		_list.move_child(_team_rows[i]["row"], -1)
+		_team_rows[i]["score"].text = "Ø %d" % roundi(averages[i]) if averages[i] >= 0.0 else "weg"
+		for id in order:
+			if teams[i].has(id):
+				_list.move_child(_rows[id]["row"], -1)
 
 
 ## Serie und Faktor, z. B. „27 ×3“
@@ -736,6 +772,8 @@ func _build_hud() -> void:
 	panel.add_child(_list)
 	for id in players:
 		_list.add_child(_make_row(id))
+	for i in teams.size():
+		_list.add_child(_make_team_row(i))
 	_refresh_list()
 
 
@@ -760,6 +798,20 @@ func _make_row(id: int) -> Control:
 	score.custom_minimum_size = Vector2(66, 0)
 	row.add_child(score)
 	_rows[id] = { "row": row, "score": score, "streak": streak }
+	return row
+
+
+func _make_team_row(team: int) -> Control:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var color := Teams.team_color(team)
+	var name_label := _make_label(20, color, HORIZONTAL_ALIGNMENT_LEFT)
+	name_label.text = Teams.team_name(team)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+	var score := _make_label(20, color, HORIZONTAL_ALIGNMENT_RIGHT)
+	row.add_child(score)
+	_team_rows.append({ "row": row, "score": score })
 	return row
 
 
