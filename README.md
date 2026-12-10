@@ -327,6 +327,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Kartrennen, Seifenkistenrennen | kürzeste Zeit | – |
 | Showdown | schnellster Treffer nach „ZIEH!“ | – |
 | Tasten-Duell | meiste Anschläge | – |
+| Fast Typers | schnellster Text in Anschlägen pro Minute, nur wer fertig wird | – |
 | Lampenfieber | längste richtig geklickte Reihenfolge | – |
 | Malerei-Arena | meiste Felder | Besetzung (z. B. 4 Spieler, 2 Teams zu 3) |
 | Lasertag | meiste Punkte | Besetzung |
@@ -336,6 +337,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
   `/var/lib/mongo-party/.local/share/godot/app_userdata/Mongo Party/rekorde.json` (der Pfad
   steht auch im Server-Log). Sie übersteht Neustart und Update. Fehlt sie oder ist sie kaputt
   (dann bleibt sie als `rekorde.json.kaputt` liegen), fängt der Server neu an.
+- Spelling Bee hat keinen Rekord: Wer alle Runden übersteht, hat das Höchstmaß schon erreicht.
 - Kein Rekord: Gleichstand, vom Framework abgebrochene Runden, wer vor dem Ergebnis geht,
   und unmögliche Werte (`record_min`, `record_max`).
 - Ändert sich eine Strecke oder Regel so, dass alte Werte nicht mehr vergleichbar sind, den

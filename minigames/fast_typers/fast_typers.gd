@@ -245,6 +245,8 @@ func _rpc_keys(keys: String, epoch: int) -> void:
 
 func _server_player_done(id: int, referee: Referee) -> void:
 	NetworkManager.log_info("Fast Typers: %s ist nach %.1f s fertig" % [get_player_name(id), referee.finish_time])
+	# Anschläge pro Minute statt Sekunden: Die Texte sind nicht alle gleich lang
+	report_record([id], _text.length() / maxf(0.1, referee.finish_time) * 60.0)
 	if not _ending:
 		_ending = true
 		_time_left = END_TIME

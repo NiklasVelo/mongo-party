@@ -139,6 +139,7 @@ func _start_game(count: int) -> void:
 	_ranking = []
 	_game = GameScene.instantiate()
 	_game.players = ids
+	_game.info = Info
 	add_child(_game)
 	_game.finished.connect(func(ranking: Array) -> void: _ranking = ranking)
 	_game.setup(ids, [])
@@ -242,8 +243,12 @@ func _test_ranking() -> void:
 	var text: String = _game._text
 	_finish(4, 20.0)
 	_finish(2, 20.04)
+	var record: Array = _game._record_entries
+	_check(record.size() == 2 and record[0]["ids"] == [4] and is_equal_approx(record[0]["value"], text.length() * 3.0),
+			"Rekord falsch gemeldet: %s" % [record])
 	_game._referees[5].apply(text.left(30), 0, 25.0)
 	_game._referees[3].apply(text.left(20), 0, 25.0)
+	_check(_game._record_entries.size() == 2, "Rekord ohne fertigen Text")
 	_check(_game._server_ranking() == [[4], [2], [5], [3], [1]], "Rangliste falsch: %s" % [_game._server_ranking()])
 	# Wer geht, hält die anderen nicht auf
 	_game.on_player_left(1)
