@@ -191,9 +191,349 @@ def kritzel_richtig():
     return buf
 
 
+# --- Bausteine für die übrigen Minispiele ------------------------------------------------
+
+def noise(seconds):
+    return [random.uniform(-1, 1) for _ in range(int(R * seconds))]
+
+
+def shape(samples, attack, tau):
+    """Schnell da, dann exponentiell leiser."""
+    return [x * min(1.0, i / R / attack) * math.exp(-i / R / tau) for i, x in enumerate(samples)]
+
+
+def sweep(f0, f1, seconds, tau, second=0.25, vibrato=0.0):
+    """Ton, der von f0 nach f1 gleitet. second = Stärke des Obertons."""
+    phase = 0.0
+    out = []
+    for i in range(int(R * seconds)):
+        t = i / R
+        f = f0 * (f1 / f0) ** (t / seconds) * (1 + vibrato * math.sin(2 * math.pi * 7 * t))
+        phase += 2 * math.pi * f / R
+        out.append((math.sin(phase) + second * math.sin(2 * phase))
+                   * min(1.0, t / 0.004) * math.exp(-t / tau) * min(1.0, (seconds - t) / 0.02))
+    return out
+
+
+def whoosh(seconds, f0, f1, q=1.2):
+    """Luftzug: Rauschen, dessen Klangfarbe von f0 nach f1 wandert."""
+    x1 = x2 = y1 = y2 = 0.0
+    out = []
+    n = int(R * seconds)
+    for i in range(n):
+        w = 2 * math.pi * f0 * (f1 / f0) ** (i / n) / R
+        a = math.sin(w) / (2 * q)
+        x = random.uniform(-1, 1)
+        y = (a * (x - x2) + 2 * math.cos(w) * y1 - (1 - a) * y2) / (1 + a)
+        x2, x1, y2, y1 = x1, x, y1, y
+        out.append(y * math.sin(math.pi * i / n) ** 1.5)
+    return out
+
+
+def thud(freq, tau, seconds=0.4):
+    """Dumpfer Schlag."""
+    out = sweep(freq * 2.2, freq, seconds, tau, 0.3)
+    mix(out, 0, shape(bandpass(noise(seconds), freq * 3, 0.7), 0.001, tau * 0.5), 0.8)
+    return out
+
+
+def rattle(seconds, hits, lo, hi, tau):
+    """Viele kleine Schläge, zum Ende hin weniger."""
+    buf = silence(seconds + 0.15)
+    for _ in range(hits):
+        at = seconds * random.random() ** 1.4
+        mix(buf, at, click(random.uniform(lo, hi), tau), random.uniform(0.3, 1.0))
+    return buf
+
+
+def bubbles(buf, count, start, end, amp):
+    for _ in range(count):
+        f = random.uniform(150, 500)
+        mix(buf, random.uniform(start, end), sweep(f, f * 1.8, 0.09, 0.04, 0.0), amp * random.uniform(0.4, 1.0))
+
+
+def notes(seconds, tau, *events):
+    """Melodie: events = (Zeit, Frequenz, Frequenz ...)"""
+    buf = silence(seconds)
+    for at, *freqs in events:
+        for f in freqs:
+            mix(buf, at, bell(f, seconds - at, tau), 1.0 / math.sqrt(len(freqs)))
+    return buf
+
+
+# --- Allgemein (mehrere Minispiele) ------------------------------------------------------
+
+def gong():
+    """Ende der Zeit."""
+    return bell(196, 2.2, 1.1, ((1, 1.0), (2.1, 0.6), (2.76, 0.5), (4.1, 0.3), (5.4, 0.2)))
+
+
+def ziel():
+    """Fanfare beim Zieleinlauf."""
+    return notes(1.9, 0.5, (0.0, 523), (0.12, 523), (0.24, 523), (0.38, 523, 659, 784, 1047))
+
+
+def checkpoint():
+    return notes(0.8, 0.25, (0.0, 784), (0.1, 1175))
+
+
+def runter():
+    """Absturz: fallende Lotusflöte."""
+    return sweep(1150, 240, 0.9, 1.2, 0.12, 0.012)
+
+
+def rempler():
+    """Zusammenstoß zweier Figuren."""
+    buf = silence(0.35)
+    mix(buf, 0, sweep(300, 110, 0.3, 0.07, 0.4))
+    mix(buf, 0, click(500, 0.015), 0.7)
+    return buf
+
+
+def sprint():
+    return whoosh(0.32, 500, 1700)
+
+
+def broeckeln():
+    """Stein bröckelt."""
+    buf = rattle(0.65, 45, 250, 1100, 0.012)
+    mix(buf, 0, shape(bandpass(noise(0.6), 140, 0.7), 0.02, 0.25), 1.2)
+    return buf
+
+
+def faellt():
+    """Platte oder Block fällt weg."""
+    buf = silence(0.7)
+    mix(buf, 0, whoosh(0.65, 700, 160))
+    mix(buf, 0, thud(80, 0.06), 0.35)
+    return buf
+
+
+def platsch():
+    """Figur fällt ins Wasser."""
+    buf = silence(1.1)
+    mix(buf, 0, thud(90, 0.08), 0.5)
+    mix(buf, 0.01, shape(bandpass(noise(1.0), 900, 0.5), 0.01, 0.16))
+    mix(buf, 0.12, shape(bandpass(noise(0.9), 2200, 0.7), 0.08, 0.22), 0.5)
+    bubbles(buf, 16, 0.2, 0.95, 0.12)
+    return buf
+
+
+# --- Tasten-Duell ----------------------------------------------------------------------
+
+def druck():
+    """Tastendruck: kurzes Hüpfen nach oben."""
+    buf = silence(0.14)
+    mix(buf, 0, sweep(330, 620, 0.12, 0.05, 0.2))
+    mix(buf, 0, click(1800, 0.004), 0.5)
+    return buf
+
+
+# --- Wissensabfrage --------------------------------------------------------------------
+
+def frage():
+    return notes(1.1, 0.3, (0.0, 392, 494), (0.16, 587, 740))
+
+
+def einloggen():
+    buf = silence(0.35)
+    mix(buf, 0, click(1100, 0.008))
+    mix(buf, 0.02, bell(659, 0.3, 0.08), 0.5)
+    return buf
+
+
+def antwort():
+    return bell(1175, 0.2, 0.05)
+
+
+def richtig():
+    return notes(1.2, 0.35, (0.0, 659), (0.09, 784), (0.18, 1047, 1319))
+
+
+def falsch():
+    buf = silence(0.6)
+    for at, f, length in ((0.0, 185, 0.16), (0.2, 139, 0.38)):
+        for i in range(int(R * length)):
+            t = i / R
+            x = sum(math.sin(2 * math.pi * f * n * t) / n for n in (1, 3, 5))
+            buf[int(at * R) + i] += x * min(1.0, t / 0.008) * min(1.0, (length - t) / 0.05)
+    return buf
+
+
+def versinken():
+    """Sessel versinkt (das Spiel lässt ihn erst nach 1,2 s los)."""
+    buf = silence(2.6)
+    mix(buf, 1.2, sweep(260, 60, 1.3, 1.5, 0.4, 0.02), 0.7)
+    mix(buf, 1.2, shape(bandpass(noise(1.3), 130, 0.7), 0.2, 0.8), 1.0)
+    return buf
+
+
+# --- Bodenlava -------------------------------------------------------------------------
+
+def lava():
+    """Brodelnde Lava (Schleife)."""
+    out = friction(5.5, [(70, 0.7, 2.0), (160, 0.8, 0.8)], 3, 0)
+    for _ in range(26):
+        f = random.uniform(80, 220)
+        mix(out, random.uniform(0.5, 4.9), sweep(f, f * 1.9, 0.14, 0.06, 0.1), random.uniform(0.1, 0.35))
+    return seamless(out, 0.4)
+
+
+def zischen():
+    """Figur verbrennt."""
+    buf = silence(1.3)
+    mix(buf, 0, thud(70, 0.12), 0.6)
+    mix(buf, 0, shape(bandpass(noise(1.3), 4200, 0.6), 0.01, 0.35))
+    mix(buf, 0, shape(bandpass(noise(1.0), 400, 0.8), 0.02, 0.2), 0.6)
+    return buf
+
+
+# --- Plattform-Fallen --------------------------------------------------------------------
+
+def wackeln():
+    """Platte klappert, immer schneller, bis sie fällt."""
+    buf = silence(0.95)
+    at = 0.0
+    gap = 0.12
+    while at < 0.85:
+        mix(buf, at, click(random.uniform(380, 560), 0.018), 0.5 + at * 0.5)
+        at += gap
+        gap = max(0.045, gap * 0.9)
+    return buf
+
+
+# --- Sumo-Ring -------------------------------------------------------------------------
+
+def eis_knackt():
+    buf = silence(0.6)
+    for at, f in ((0.0, 2600), (0.05, 3800), (0.19, 1900), (0.33, 3100)):
+        mix(buf, at, click(f, 0.012), random.uniform(0.6, 1.0))
+    mix(buf, 0.0, sweep(2600, 420, 0.25, 0.06, 0.0), 0.35) # typisches Eis-"Piu"
+    return buf
+
+
+def eis_bricht():
+    buf = silence(1.1)
+    mix(buf, 0, thud(95, 0.09), 0.9)
+    mix(buf, 0, rattle(0.35, 14, 1500, 3800, 0.012), 0.8)
+    mix(buf, 0.25, shape(bandpass(noise(0.8), 800, 0.5), 0.08, 0.2), 0.8)
+    return buf
+
+
+# --- Verstecken --------------------------------------------------------------------------
+
+def verwandeln():
+    buf = silence(0.8)
+    mix(buf, 0, shape(bandpass(noise(0.5), 700, 0.6), 0.02, 0.1))
+    for k, f in enumerate((1047, 1319, 1568, 2093)):
+        mix(buf, 0.05 + k * 0.05, bell(f, 0.5, 0.12), 0.25)
+    return buf
+
+
+def pieps():
+    buf = silence(0.4)
+    mix(buf, 0, sweep(1500, 2100, 0.12, 0.2, 0.1))
+    mix(buf, 0.18, sweep(1500, 2100, 0.12, 0.2, 0.1))
+    return buf
+
+
+def fund():
+    return notes(1.1, 0.3, (0.0, 523, 659), (0.13, 784, 1047))
+
+
+def daneben():
+    """Klopfen auf Holz."""
+    buf = silence(0.4)
+    for at in (0.0, 0.13):
+        mix(buf, at, thud(170, 0.035, 0.2))
+        mix(buf, at, click(750, 0.01), 0.5)
+    return buf
+
+
+def suche():
+    """Horn: Die Suche beginnt."""
+    buf = silence(1.2)
+    for at, f, length in ((0.0, 220, 0.22), (0.28, 293, 0.8)):
+        for i in range(int(R * length)):
+            t = i / R
+            x = sum(math.sin(2 * math.pi * f * n * t) / n for n in range(1, 7))
+            buf[int(at * R) + i] += x * min(1.0, t / 0.03) * min(1.0, (length - t) / 0.12)
+    return buf
+
+
+# --- Malerei-Arena -----------------------------------------------------------------------
+
+def farbe():
+    """Farbbombe klatscht auf."""
+    buf = silence(0.7)
+    mix(buf, 0, thud(120, 0.05), 0.7)
+    mix(buf, 0, shape(bandpass(noise(0.4), 700, 0.8), 0.004, 0.07))
+    mix(buf, 0.05, shape(bandpass(noise(0.4), 1600, 1.0), 0.02, 0.08), 0.5)
+    bubbles(buf, 12, 0.08, 0.5, 0.3)
+    return buf
+
+
+def item_da():
+    return notes(0.9, 0.2, (0.0, 1319), (0.08, 1568), (0.16, 1976))
+
+
+def item():
+    return notes(0.9, 0.2, (0.0, 784), (0.06, 988), (0.12, 1175), (0.18, 1568))
+
+
+# --- Seifenkistenrennen -------------------------------------------------------------------
+
+def rollen():
+    """Holzräder auf dem Weg (Schleife)."""
+    out = friction(3.3, [(110, 0.8, 1.6), (260, 0.9, 1.0), (700, 0.9, 0.35)], 16, 0)
+    for _ in range(38):
+        mix(out, random.uniform(0.0, 3.2), click(random.uniform(250, 600), 0.015), random.uniform(0.1, 0.35))
+    return seamless(out, 0.3)
+
+
+def wind():
+    """Fahrtwind (Schleife)."""
+    return seamless(friction(5.5, [(450, 0.6, 1.0), (1000, 0.8, 0.4)], 1.5, 0), 0.5)
+
+
+def schieben():
+    """Anschieben: Fuß scharrt, Kiste ruckt."""
+    buf = silence(0.28)
+    mix(buf, 0, shape(bandpass(noise(0.25), 1300, 0.7), 0.02, 0.05))
+    mix(buf, 0.02, thud(110, 0.04, 0.2), 0.5)
+    return buf
+
+
+def landung():
+    """Kiste setzt nach einer Schanze auf."""
+    buf = silence(0.5)
+    mix(buf, 0, thud(75, 0.09))
+    mix(buf, 0.02, rattle(0.22, 9, 300, 800, 0.015), 0.5)
+    return buf
+
+
+def boost():
+    buf = silence(0.8)
+    mix(buf, 0, whoosh(0.75, 300, 2200))
+    mix(buf, 0, sweep(180, 620, 0.6, 0.35, 0.3), 0.3)
+    return buf
+
+
+def stroh():
+    """Rumms in Strohballen, Reifen oder Bande."""
+    buf = silence(0.5)
+    mix(buf, 0, thud(85, 0.08))
+    mix(buf, 0.01, shape(bandpass(noise(0.4), 2600, 0.6), 0.01, 0.09), 0.4)
+    return buf
+
+
 SOUNDS = [lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
-          kritzel_stift, kritzel_radierer, kritzel_richtig]
-LOOPS = [kritzel_stift, kritzel_radierer]
+          kritzel_stift, kritzel_radierer, kritzel_richtig,
+          gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
+          frage, einloggen, antwort, richtig, falsch, versinken, lava, zischen, wackeln,
+          eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
+          rollen, wind, schieben, landung, boost, stroh]
+LOOPS = [kritzel_stift, kritzel_radierer, lava, rollen, wind]
 
 
 def write(make):

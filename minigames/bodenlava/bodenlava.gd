@@ -38,6 +38,7 @@ var _game_over := false
 var _elapsed := 0.0
 var _lava: MeshInstance3D
 var _lava_light: OmniLight3D
+var _lava_sound: AudioStreamPlayer # lauter, je näher die Lava ist
 var _camera: ThirdPersonCamera
 var _spectate_index := 0
 var _status_label: Label
@@ -86,6 +87,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		if own:
 			_camera.yaw = own.facing
 		_camera.snap_to_target()
+		_lava_sound = Sfx.loop("lava", self)
 		_build_hud()
 
 
@@ -136,6 +138,9 @@ func _process(delta: float) -> void:
 	if _lava:
 		_lava.position.y = lava_y
 		_lava_light.position.y = lava_y + 3.0
+	if _lava_sound and is_instance_valid(_camera.target):
+		var height := maxf(0.0, _camera.target.global_position.y - lava_y)
+		_lava_sound.volume_db = lerpf(-9.0, -28.0, minf(height / 12.0, 1.0))
 	if is_server() and _running:
 		_server_tick()
 	if _camera:
@@ -200,6 +205,8 @@ func _rpc_bumped(victim: int, impulse: Vector3) -> void:
 
 func _on_bumped(victim: int, impulse: Vector3) -> void:
 	var avatar := _avatars.get_avatar(victim)
+	if avatar:
+		Sfx.play_at("rempler", avatar.global_position, -8.0, 8.0)
 	if avatar and avatar.is_local and _alive.has(victim):
 		avatar.knockback(impulse)
 
@@ -266,8 +273,9 @@ func _on_crumble(i: int, state: int) -> void:
 	var v: Node3D = body.get_node("Visual")
 	match state:
 		1:
-			pass
+			Sfx.play_at("broeckeln", body.global_position, -8.0, 6.0)
 		2:
+			Sfx.play_at("faellt", body.global_position, -10.0, 6.0)
 			body.collision_layer = 0
 			v.position = Vector3.ZERO
 			var tween := v.create_tween()
@@ -351,6 +359,7 @@ func _on_eliminated(ids: Array[int]) -> void:
 			continue
 		if _camera:
 			_burst(avatar.global_position + Vector3(0, 0.5, 0))
+			Sfx.play_at("zischen", avatar.global_position, -3.0, 15.0)
 		avatar.hide_model = true
 		if avatar.is_local:
 			avatar.controls_enabled = false

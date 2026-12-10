@@ -70,6 +70,7 @@ func _process(delta: float) -> void:
 	if not _running:
 		return
 	_time_left = maxf(0.0, _time_left - delta)
+	Sfx.countdown(_time_left + delta, _time_left, self)
 	_update_hud()
 
 	# Testbots (--bot) drücken zufällig.
@@ -101,6 +102,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _press() -> void:
 	_my_count += 1
+	# Mit jedem Druck etwas höher
+	Sfx.play("druck", -12.0, 0.03, self, 0.8 + 0.9 * minf(_my_count / 150.0, 1.0))
 	rpc_server(&"_rpc_press")
 
 
@@ -119,6 +122,7 @@ func _rpc_game_over(winners: Array) -> void:
 ## Gewinner jubeln, alle anderen setzen sich wieder hin.
 func _on_game_over(winners: Array) -> void:
 	_running = false
+	Sfx.play("gong", -10.0, 0.0, self)
 	for id: int in _characters:
 		_characters[id].anim = "cheer" if winners.has(id) else "sit"
 

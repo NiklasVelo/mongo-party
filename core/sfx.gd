@@ -37,6 +37,41 @@ const SOUNDS := {
 	"kritzel_stift": [preload("res://assets/sounds/kritzel_stift.ogg")],
 	"kritzel_radierer": [preload("res://assets/sounds/kritzel_radierer.ogg")],
 	"kritzel_richtig": [preload("res://assets/sounds/kritzel_richtig.ogg")],
+	"gong": [preload("res://assets/sounds/gong.ogg")],
+	"ziel": [preload("res://assets/sounds/ziel.ogg")],
+	"checkpoint": [preload("res://assets/sounds/checkpoint.ogg")],
+	"runter": [preload("res://assets/sounds/runter.ogg")],
+	"rempler": [preload("res://assets/sounds/rempler.ogg")],
+	"sprint": [preload("res://assets/sounds/sprint.ogg")],
+	"broeckeln": [preload("res://assets/sounds/broeckeln.ogg")],
+	"faellt": [preload("res://assets/sounds/faellt.ogg")],
+	"platsch": [preload("res://assets/sounds/platsch.ogg")],
+	"druck": [preload("res://assets/sounds/druck.ogg")],
+	"frage": [preload("res://assets/sounds/frage.ogg")],
+	"einloggen": [preload("res://assets/sounds/einloggen.ogg")],
+	"antwort": [preload("res://assets/sounds/antwort.ogg")],
+	"richtig": [preload("res://assets/sounds/richtig.ogg")],
+	"falsch": [preload("res://assets/sounds/falsch.ogg")],
+	"versinken": [preload("res://assets/sounds/versinken.ogg")],
+	"lava": [preload("res://assets/sounds/lava.ogg")],
+	"zischen": [preload("res://assets/sounds/zischen.ogg")],
+	"wackeln": [preload("res://assets/sounds/wackeln.ogg")],
+	"eis_knackt": [preload("res://assets/sounds/eis_knackt.ogg")],
+	"eis_bricht": [preload("res://assets/sounds/eis_bricht.ogg")],
+	"verwandeln": [preload("res://assets/sounds/verwandeln.ogg")],
+	"pieps": [preload("res://assets/sounds/pieps.ogg")],
+	"fund": [preload("res://assets/sounds/fund.ogg")],
+	"daneben": [preload("res://assets/sounds/daneben.ogg")],
+	"suche": [preload("res://assets/sounds/suche.ogg")],
+	"farbe": [preload("res://assets/sounds/farbe.ogg")],
+	"item_da": [preload("res://assets/sounds/item_da.ogg")],
+	"item": [preload("res://assets/sounds/item.ogg")],
+	"rollen": [preload("res://assets/sounds/rollen.ogg")],
+	"wind": [preload("res://assets/sounds/wind.ogg")],
+	"schieben": [preload("res://assets/sounds/schieben.ogg")],
+	"landung": [preload("res://assets/sounds/landung.ogg")],
+	"boost": [preload("res://assets/sounds/boost.ogg")],
+	"stroh": [preload("res://assets/sounds/stroh.ogg")],
 	"schritt": [
 		preload("res://assets/sounds/schritt_L1.ogg"), preload("res://assets/sounds/schritt_R1.ogg"),
 		preload("res://assets/sounds/schritt_L2.ogg"), preload("res://assets/sounds/schritt_R2.ogg"),
@@ -66,6 +101,13 @@ static func play(sound: String, volume_db := 0.0, pitch_spread := 0.0, parent: N
 	(parent if parent else _root()).add_child(player)
 	player.play()
 	return player
+
+
+## Ticken für die letzten Sekunden: jedes Bild mit der Restzeit vorher und nachher aufrufen.
+static func countdown(before: float, after: float, parent: Node, from := 5) -> void:
+	var seconds := ceili(after)
+	if seconds > 0 and seconds <= from and seconds < ceili(before):
+		play("lampe_tick", -12.0, 0.0, parent, 1.0 + 0.08 * (from - seconds))
 
 
 ## Dauergeräusch, überall gleich laut, läuft solange parent da ist. Startet stumm: Wer es

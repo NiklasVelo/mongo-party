@@ -140,6 +140,7 @@ func force_finish() -> void:
 func _process(delta: float) -> void:
 	if _running:
 		_time_left = maxf(0.0, _time_left - delta)
+		Sfx.countdown(_time_left + delta, _time_left, self)
 	_bomb_cooldown = maxf(0.0, _bomb_cooldown - delta)
 	if _item_node and _item_node.visible:
 		var t := Time.get_ticks_msec() / 1000.0
@@ -379,6 +380,7 @@ func _on_item_spawned(pos: Vector3) -> void:
 		_item_node = _build_item()
 		_effects.add_child(_item_node)
 	_item_node.position = pos
+	Sfx.play_at("item_da", pos, -12.0, 12.0)
 	_item_node.visible = true
 	_item_node.scale = Vector3.ONE * 0.1
 	_item_node.create_tween().tween_property(_item_node, "scale", Vector3.ONE * 1.5, 0.35) \
@@ -386,6 +388,7 @@ func _on_item_spawned(pos: Vector3) -> void:
 
 
 func _on_item_taken(id: int, stock: int) -> void:
+	Sfx.play("item", -10.0 if id == local_id() else -20.0, 0.0, self)
 	if _item_node:
 		_item_node.visible = false
 		if _camera:
@@ -471,10 +474,13 @@ func _rpc_game_over(text: String, winners: Array) -> void:
 func _on_splat(center: Vector3, group: int) -> void:
 	if _camera:
 		_burst(center + Vector3(0, 0.3, 0), 40, _group_colors[group])
+		Sfx.play_at("farbe", center, -3.0, 10.0, 0.1)
 
 
 func _on_bonk(victim: int, impulse: Vector3) -> void:
 	var avatar := _avatars.get_avatar(victim)
+	if avatar:
+		Sfx.play_at("rempler", avatar.global_position, -10.0, 8.0)
 	if avatar and avatar.is_local:
 		avatar.knockback(impulse)
 
@@ -482,6 +488,7 @@ func _on_bonk(victim: int, impulse: Vector3) -> void:
 func _on_game_over(text: String, winners: Array) -> void:
 	_running = false
 	_done = true
+	Sfx.play("gong", -10.0, 0.0, self)
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 		avatar.forced_anim = "cheer" if winners.has(avatar.player_id) else "idle"

@@ -110,6 +110,8 @@ func _process(delta: float) -> void:
 	_symbol.rotate_y(delta * 0.8)
 	if _state == State.QUESTION:
 		_time_left = maxf(0.0, _time_left - delta)
+		if _alive.has(local_id()) and _own_answer == null:
+			Sfx.countdown(_time_left + delta, _time_left, self)
 		_hud.set_time(_time_left, _current.get("time", 1.0))
 		_bot_tick(delta)
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING and _state != State.DONE:
@@ -344,6 +346,7 @@ func _on_question(data: Dictionary) -> void:
 		_set_lamp(seat, Color(0.25, 0.25, 0.3), false)
 		if seat["character"].anim != "fall":
 			seat["character"].anim = "sit"
+	Sfx.play("frage", -12.0, 0.0, self)
 	var can_answer := _alive.has(local_id())
 	var note := ""
 	if not is_participant():
@@ -360,6 +363,8 @@ func _on_question(data: Dictionary) -> void:
 func _on_answered(id: int) -> void:
 	if not _answered.has(id):
 		_answered.append(id)
+	if id != local_id():
+		Sfx.play("antwort", -20.0, 0.0, self)
 	if _seats.has(id):
 		_set_lamp(_seats[id], Color(1.0, 0.9, 0.4), true)
 	_hud.set_answered(_answered.size(), _alive.size())
@@ -371,6 +376,7 @@ func _on_reveal(result: Dictionary) -> void:
 	var answers: Dictionary = result["answers"]
 	var is_choice: bool = _current["type"] == "choice"
 	var correct = result["correct"]
+	var own_sound := "einloggen" # wer nur zuschaut
 	for id: int in _seats:
 		var seat: Dictionary = _seats[id]
 		if not _alive.has(id):
@@ -389,9 +395,12 @@ func _on_reveal(result: Dictionary) -> void:
 		if not is_team_mode() and not is_choice:
 			# Schätzung: rot nur, wer ein Leben verliert
 			good = not (result["lost"] as Array).has(id)
+		if id == local_id():
+			own_sound = "richtig" if good else "falsch"
 		_set_lamp(seat, Color(0.3, 0.95, 0.4) if good else Color(1.0, 0.3, 0.25), true)
 		if good:
 			seat["character"].anim = "cheer"
+	Sfx.play(own_sound, -20.0 if own_sound == "falsch" else -11.0, 0.0, self)
 	if result.has("lives"):
 		_lives = result["lives"]
 		_update_hearts()
@@ -432,6 +441,7 @@ func _submit_answer(value: float) -> void:
 	if _state != State.QUESTION or _own_answer != null or not _alive.has(local_id()):
 		return
 	_own_answer = value
+	Sfx.play("einloggen", -12.0, 0.0, self)
 	rpc_server(&"_rpc_answer", int(_current["number"]), value)
 
 
@@ -544,6 +554,7 @@ func _sink_seat(id: int) -> void:
 	var seat: Node3D = _seats[id]["seat"]
 	var character: Character = _seats[id]["character"]
 	character.anim = "fall"
+	Sfx.play("versinken", -14.0, 0.0, self)
 	var tween := create_tween()
 	tween.tween_interval(1.2)
 	tween.tween_property(seat, "position:y", -4.0, 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)

@@ -496,6 +496,7 @@ func _on_crack(index: int) -> void:
 	if _piece_state[index] != Piece.INTACT:
 		return
 	_piece_state[index] = Piece.CRACKING
+	Sfx.play_at("eis_knackt", _piece_home[index], -4.0, 10.0)
 	var mat := _piece_materials[index]
 	_stop_piece_tweens(index)
 	var tween := create_tween().set_loops(int(CRACK_TIME / 0.3))
@@ -519,6 +520,7 @@ func _on_break(index: int) -> void:
 	if _piece_state[index] == Piece.BROKEN:
 		return
 	_piece_state[index] = Piece.BROKEN
+	Sfx.play_at("eis_bricht", _piece_home[index], -5.0, 10.0)
 	var body := _pieces[index]
 	_stop_piece_tweens(index)
 	body.collision_layer = 0
@@ -543,6 +545,7 @@ func _on_bonk(victim: int, impulse: Vector3) -> void:
 		return
 	if avatar.is_local and _alive.has(victim):
 		avatar.knockback(impulse)
+	Sfx.play_at("rempler", avatar.global_position, -3.0, 12.0)
 	if _camera:
 		_spawn_bonk(avatar.global_position + Vector3(0, 1.0, 0))
 
@@ -554,6 +557,7 @@ func _on_out(victim: int, pusher: int, cause: String) -> void:
 		avatar.forced_anim = "fall"
 		if _camera:
 			_spawn_splash(Vector3(avatar.global_position.x, WATER_Y, avatar.global_position.z), 30)
+			Sfx.play_at("platsch", avatar.global_position, 0.0, 14.0)
 	if _feed == null:
 		return
 	if cause != "":
@@ -636,6 +640,7 @@ func _try_dash() -> void:
 	_dash_cooldown = DASH_COOLDOWN
 	_dash_time = 0.0
 	_dash_hit.clear()
+	Sfx.play("sprint", -12.0, 0.05, self)
 	var forward := Vector3(-sin(own.facing), 0, -cos(own.facing))
 	own.knockback(forward * DASH_SPEED)
 	rpc_server(&"_rpc_dash")

@@ -173,6 +173,7 @@ func _update_own(delta: float) -> void:
 		var cp: Dictionary = _builder.checkpoints[_checkpoint]
 		own.teleport(cp["pos"] + Vector3(0, 0.1, 0), 0.0)
 		_camera.yaw = 0.0
+		Sfx.play("runter", -20.0, 0.05, self)
 		_show_message("Zurück zum Checkpoint", 1.0)
 		return
 	var grounded := own.is_on_floor()
@@ -188,6 +189,7 @@ func _update_own(delta: float) -> void:
 			mat.albedo_color = Color(0.3, 0.9, 0.4)
 			mat.emission = Color(0.3, 1.0, 0.45)
 			mat.emission_energy_multiplier = 1.8
+			Sfx.play("checkpoint", -12.0, 0.0, self)
 			_show_message("Checkpoint!", 1.0)
 	# Bröckelnde Platten
 	for i in _builder.crumbles.size():
@@ -199,6 +201,7 @@ func _update_own(delta: float) -> void:
 					st["state"] = 1
 					st["timer"] = CRUMBLE_DELAY
 					_shake(c["body"])
+					Sfx.play("broeckeln", -10.0, 0.1, self)
 			1:
 				st["timer"] -= delta
 				if st["timer"] <= 0.0:
@@ -242,6 +245,7 @@ func _check_spinners(own: PlayerAvatar) -> void:
 		push = push.normalized()
 		own.knockback(push * KNOCKBACK_SPEED + Vector3.UP * 5.0)
 		_knock_cooldown = 0.6
+		Sfx.play("rempler", -8.0, 0.05, self)
 		return
 
 
@@ -326,6 +330,7 @@ func _on_finished(id: int, time: float) -> void:
 		avatar.forced_anim = "cheer"
 		if avatar.is_local:
 			avatar.controls_enabled = false
+			Sfx.play("ziel", -10.0, 0.0, self)
 			_show_message("Im Ziel! Platz %d · %s" % [_finish_times.size(), _format_time(time)], 4.0)
 
 

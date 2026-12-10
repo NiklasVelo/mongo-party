@@ -338,6 +338,7 @@ func _on_eliminated(ids: Array[int]) -> void:
 	for id in ids:
 		_alive.erase(id)
 		_add_feed("%s ist raus!" % get_player_name(id))
+		Sfx.play("runter", -18.0 if id == local_id() else -25.0, 0.05, self)
 		var avatar := _avatars.get_avatar(id)
 		if avatar and avatar.is_local:
 			avatar.controls_enabled = false
@@ -507,6 +508,7 @@ func _shake_tile(index: int) -> void:
 	if _tile_states[index] != TileState.INTACT:
 		return
 	_tile_states[index] = TileState.SHAKING
+	Sfx.play_at("wackeln", _tiles[index].global_position, -14.0, 4.0, 0.1)
 	_tile_materials[index].albedo_color = COLOR_SHAKE
 	var mesh_instance: Node3D = _tiles[index].get_child(0)
 	var tween := create_tween().set_loops(int(SHAKE_TIME / 0.1))
@@ -521,6 +523,7 @@ func _drop_tile(index: int) -> void:
 	_tile_states[index] = TileState.FALLEN
 	var body := _tiles[index]
 	body.collision_layer = 0 # sofort nicht mehr begehbar
+	Sfx.play_at("faellt", body.global_position, -14.0, 5.0, 0.1)
 	_tile_materials[index].albedo_color = COLOR_SHAKE.darkened(0.3)
 	var tween := create_tween()
 	_remember_tween(index, tween)

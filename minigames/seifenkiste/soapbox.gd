@@ -9,6 +9,9 @@ var _body: Node3D
 var _wheels: Array[Node3D] = []
 var _front: Array[Node3D] = []
 var _dust: CPUParticles3D
+var _roll_sound: AudioStreamPlayer3D # Räderrollen, siehe animate()
+
+const ROLL_VOLUME := -9.0
 
 
 func build(peer_id: int, color: Color) -> void:
@@ -91,10 +94,15 @@ func build(peer_id: int, color: Color) -> void:
 	_dust.mesh = dm
 	_dust.position = Vector3(0, 0.1, 0)
 	add_child(_dust)
+	_roll_sound = Sfx.attach_loop("rollen", self, ROLL_VOLUME, 6.0)
 
 
-## Optik pro Frame: Räder drehen (speed m/s), lenken (-1..1), Neigen.
-func animate(delta: float, speed: float, steer: float) -> void:
+## Pro Frame: Räder drehen (speed m/s), lenken (-1..1), Neigen, Rollgeräusch (nicht in der Luft).
+func animate(delta: float, speed: float, steer: float, airborne := false) -> void:
+	if _roll_sound:
+		var level := 0.0 if airborne else clampf(speed / 20.0, 0.0, 1.0)
+		_roll_sound.volume_db = ROLL_VOLUME + linear_to_db(maxf(level, 0.0001))
+		_roll_sound.pitch_scale = lerpf(0.7, 1.4, clampf(speed / 30.0, 0.0, 1.0))
 	for w in _wheels:
 		w.rotation.x -= speed * delta / 0.3
 	for w in _front:

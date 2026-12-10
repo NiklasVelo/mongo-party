@@ -374,6 +374,7 @@ func _on_state(state: int, duration: float) -> void:
 			if _center_label.text.begins_with("Lauf"):
 				_center_label.text = "")
 	elif _state == State.SEEK:
+		Sfx.play("suche", -20.0, 0.0, self)
 		_center_label.text = "Die Suche beginnt!"
 		_after(1.5, func() -> void:
 			if _center_label.text.begins_with("Die Suche"):
@@ -386,6 +387,8 @@ func _on_disguise(id: int, kind: int) -> void:
 	var avatar := _avatars.get_avatar(id)
 	if avatar and _camera:
 		_burst(avatar.global_position + Vector3(0, 0.6, 0), 16, Color(1, 1, 1), 0.18)
+		if not _seekers.has(local_id()): # Sucher dürfen es nicht hören
+			Sfx.play_at("verwandeln", avatar.global_position, -10.0, 6.0)
 	if avatar and avatar.is_local and _center_label:
 		_center_label.text = "Du bist jetzt: %s" % Props.KINDS[kind]["name"]
 		_after(1.2, func() -> void:
@@ -430,6 +433,7 @@ func _on_caught(victim: int, catcher: int, points: Dictionary) -> void:
 		avatar.character.set_team_color(SEEKER_COLOR)
 		if _camera:
 			_burst(avatar.global_position + Vector3(0, 1.0, 0), 30, Color(1.0, 0.85, 0.3), 0.16)
+			Sfx.play("fund", -11.0, 0.0, self)
 	if _feed:
 		_add_feed("%s hat %s gefunden!" % [get_player_name(catcher), get_player_name(victim)])
 		_update_scores()
@@ -447,6 +451,7 @@ func _on_hint() -> void:
 		var avatar := _avatars.get_avatar(id)
 		if avatar:
 			_burst(avatar.global_position + Vector3(0, 1.2, 0), 10, Color(0.85, 0.95, 1.0), 0.22, 2.0)
+			Sfx.play_at("pieps", avatar.global_position, -14.0, 6.0)
 	if _hint_label and _seekers.has(local_id()):
 		_add_feed("Pieps! Achte auf die Wölkchen.")
 
@@ -527,6 +532,7 @@ func _tap_from_camera(own: PlayerAvatar) -> void:
 	elif hit["collider"].has_meta("prop_kind"):
 		_tap_cooldown = MISS_COOLDOWN
 		_wobble(hit["collider"])
+		Sfx.play("daneben", -10.0, 0.05, self)
 		_flash_center("Daneben – nur ein Objekt!", 1.0)
 
 

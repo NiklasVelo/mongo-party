@@ -89,6 +89,7 @@ var _board: RichTextLabel
 var _push_bar: ProgressBar
 var _profile: Control
 var _message_time := 0.0
+var _wind_sound: AudioStreamPlayer # Fahrtwind der eigenen Kiste
 
 @onready var _world: Node3D = $World
 
@@ -129,6 +130,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		var target: Node3D = _boxes.get(local_id(), _boxes[p_players[0]])
 		_cam_pos = target.position + target.global_basis.z * 7.0 + Vector3.UP * 3.0
 		_update_camera(1.0)
+		_wind_sound = Sfx.loop("wind", self)
 		_build_hud()
 
 
@@ -160,6 +162,8 @@ func _process(delta: float) -> void:
 	if _running:
 		_time += delta
 	_update_remote(delta)
+	if _wind_sound:
+		_wind_sound.volume_db = -10.0 + linear_to_db(maxf(pow(clampf(_speed / 30.0, 0.0, 1.0), 1.5), 0.0001))
 	if _camera:
 		_update_camera(delta)
 		_update_hud(delta)
@@ -175,6 +179,7 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("jump") and _running and not _rolling and not _is_bot:
 		_push = minf(PUSH_MAX, _push + PUSH_PER_PRESS)
+		Sfx.play("schieben", -8.0, 0.1, self)
 
 
 # --- Fahren (eigene Kiste) --------------------------------------------------------------
@@ -246,6 +251,7 @@ func _drive(delta: float) -> void:
 					_vel = Vector2(-sin(_heading), -cos(_heading)) * _speed
 					_boost_cooldown = 1.0
 					_kick(10.0)
+					Sfx.play("boost", -13.0, 0.0, self)
 					if not _is_bot:
 						_show_message("Boost!", 0.8)
 	# Strohballen-Inseln und Reifenstapel
@@ -261,6 +267,7 @@ func _drive(delta: float) -> void:
 				_vel *= 0.45
 				_crash_cooldown = 0.6
 				_kick(0.0, 0.6)
+				Sfx.play("stroh", -5.0, 0.1, self)
 				if not _is_bot:
 					_show_message("Rumms! Strohballen" if _track.hay_kind[k] == 0 else "Rumms! Reifen", 1.0)
 	# Andere Kisten wegschieben
@@ -292,6 +299,7 @@ func _drive(delta: float) -> void:
 				_speed = maxf(_speed - into * 0.35, MIN_SPEED)
 				_wall_cooldown = 0.5
 				_kick(0.0, 0.4)
+				Sfx.play("stroh", -11.0, 0.1, self)
 	# Höhe: am Boden der Fahrbahn folgen, nach einer Schanze fliegen
 	s = _track.s_at(pos2, _hint)
 	var ground := _track.height(s)
@@ -302,6 +310,7 @@ func _drive(delta: float) -> void:
 			_pos.y = ground
 			_airborne = false
 			box.land_puff()
+			Sfx.play("landung", -8.0, 0.1, self)
 			_kick(2.0, clampf(-_vy / 12.0, 0.0, 0.8))
 	else:
 		var vy_ground := (ground - _pos.y) / maxf(delta, 0.001)
@@ -321,7 +330,7 @@ func _drive(delta: float) -> void:
 	box.rotation.y = _heading
 	var pitch := _pitch_for(s, _heading) if not _airborne else atan2(_vy, maxf(_speed, 1.0)) * 0.6
 	box.rotation.x = lerpf(box.rotation.x, pitch, 1.0 - exp(-16.0 * delta))
-	box.animate(delta, _speed, _steer)
+	box.animate(delta, _speed, _steer, _airborne)
 	box.character.anim = "sit"
 	_send_timer -= delta
 	if _send_timer <= 0.0 and not _done:
@@ -484,6 +493,7 @@ func _on_finished(id: int, place: int, time: float) -> void:
 		_boxes[id].character.anim = "cheer"
 	if id == local_id():
 		_finished_local = true
+		Sfx.play("ziel", -10.0, 0.0, self)
 		_show_message("Ziel!  Platz %d  ·  %s" % [place, _fmt_time(time)], 4.0)
 
 
@@ -518,7 +528,7 @@ func _update_remote(delta: float) -> void:
 		box.position.y = maxf(box.position.y, _track.height(_track.s_at(p2, hint)))
 		box.rotation.y = sample[1]
 		box.rotation.x = lerpf(box.rotation.x, data[2], 1.0 - exp(-12.0 * delta))
-		box.animate(delta, data[0], data[1])
+		box.animate(delta, data[0] if not _done else 0.0, data[1])
 		if not _finish_order.has(id):
 			box.character.anim = "sit"
 
