@@ -25,6 +25,14 @@ const SOUNDS := {
 	"propeller": [preload("res://assets/sounds/propeller.ogg")],
 	"zuendschnur": [preload("res://assets/sounds/zuendschnur.ogg")],
 	"jubel": [preload("res://assets/sounds/jubel.ogg")],
+	"lampe_ton": [preload("res://assets/sounds/lampe_ton.ogg")],
+	"lampe_klick": [preload("res://assets/sounds/lampe_klick.ogg")],
+	"lampe_stufe": [preload("res://assets/sounds/lampe_stufe.ogg")],
+	"lampe_los": [preload("res://assets/sounds/lampe_los.ogg")],
+	"lampe_richtig": [preload("res://assets/sounds/lampe_richtig.ogg")],
+	"lampe_falsch": [preload("res://assets/sounds/lampe_falsch.ogg")],
+	"lampe_raus": [preload("res://assets/sounds/lampe_raus.ogg")],
+	"lampe_tick": [preload("res://assets/sounds/lampe_tick.ogg")],
 	"schritt": [
 		preload("res://assets/sounds/schritt_L1.ogg"), preload("res://assets/sounds/schritt_R1.ogg"),
 		preload("res://assets/sounds/schritt_L2.ogg"), preload("res://assets/sounds/schritt_R2.ogg"),
@@ -38,16 +46,18 @@ const SOUNDS := {
 }
 
 
-## Überall gleich laut. pitch_spread 0.05 = Tonhöhe zufällig ±5 %. Mit parent endet der
+## Überall gleich laut. pitch: Tonhöhe (2.0 = eine Oktave höher), pitch_spread 0.05 = zufällig
+## ±5 % davon. Mit parent endet der
 ## Sound, sobald dieser Knoten verschwindet.
-static func play(sound: String, volume_db := 0.0, pitch_spread := 0.0, parent: Node = null) -> AudioStreamPlayer:
+static func play(sound: String, volume_db := 0.0, pitch_spread := 0.0, parent: Node = null,
+		pitch := 1.0) -> AudioStreamPlayer:
 	if NetworkManager.is_dedicated_server():
 		return null
 	var player := AudioStreamPlayer.new()
 	player.stream = _pick(sound)
 	player.bus = BUS
 	player.volume_db = volume_db
-	player.pitch_scale = _random_pitch(pitch_spread)
+	player.pitch_scale = pitch * _random_pitch(pitch_spread)
 	player.finished.connect(player.queue_free)
 	(parent if parent else _root()).add_child(player)
 	player.play()

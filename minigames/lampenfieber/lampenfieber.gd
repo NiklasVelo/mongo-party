@@ -27,6 +27,12 @@ const INPUT_BASE := 4.0
 const INPUT_PER_LAMP := 1.0
 const RESULT_TIME := 2.5
 
+## Jede Lampe hat ihren eigenen Ton (unten links tief, oben rechts hoch): Halbtöne über dem
+## tiefsten, aus der Moll-Pentatonik. So klingt jede Reihenfolge wie eine kleine Melodie.
+const SCALE: Array[int] = [0, 3, 5, 7, 10]
+## Ab so vielen Sekunden Restzeit tickt es.
+const TICK_FROM := 3
+
 const COLOR_OFF := Color(0.2, 0.21, 0.28)
 const COLOR_HOVER := Color(0.42, 0.46, 0.62)
 const COLOR_BLINK := Color(1.0, 0.82, 0.25)
@@ -58,6 +64,7 @@ var _my_clicks := 0
 var _show_tween: Tween
 var _input_left := 0.0
 var _input_total := 1.0
+var _last_tick := 0
 var _character: Character
 
 # HUD
@@ -129,6 +136,10 @@ func _process(delta: float) -> void:
 	if _state == State.INPUT and _time_bar:
 		_input_left = maxf(0.0, _input_left - delta)
 		_time_bar.value = _input_left / _input_total
+		var seconds := ceili(_input_left)
+		if seconds <= TICK_FROM and seconds > 0 and seconds != _last_tick and _can_click():
+			_last_tick = seconds
+			Sfx.play("lampe_tick", -8.0, 0.0, self, 1.0 + 0.12 * (TICK_FROM - seconds))
 		_bot_tick(delta)
 	_update_lamp_colors()
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING and _state != State.DONE:
@@ -298,6 +309,7 @@ func _on_stage(data: Dictionary) -> void:
 	if _character and _alive.has(local_id()):
 		_character.anim = "idle"
 	_refresh_list()
+	Sfx.play("lampe_stufe", -8.0, 0.0, self)
 	# Blink-Animation
 	if _show_tween:
 		_show_tween.kill()
@@ -305,13 +317,14 @@ func _on_stage(data: Dictionary) -> void:
 	_show_tween = create_tween()
 	_show_tween.tween_interval(SHOW_LEAD)
 	for cell: int in _sequence:
-		_show_tween.tween_callback(_flash.bind(cell, COLOR_BLINK, on_time))
+		_show_tween.tween_callback(_blink.bind(cell, on_time))
 		_show_tween.tween_interval(on_time + BLINK_GAP)
 	_show_tween.tween_callback(_begin_input)
 
 
 func _begin_input() -> void:
 	_state = State.INPUT
+	_last_tick = 0
 	_time_bar.visible = true
 	if not is_participant():
 		_hint_label.text = "Du schaust zu."
@@ -319,6 +332,7 @@ func _begin_input() -> void:
 		_hint_label.text = "Du bist raus – schau, wie weit die anderen kommen."
 	else:
 		_hint_label.text = "Jetzt du!   0 / %d" % _sequence.size()
+		Sfx.play("lampe_los", -10.0, 0.0, self)
 		if CmdLine.has_flag("bot"):
 			_bot_timer = 0.6
 
@@ -342,6 +356,7 @@ func _on_stage_result(result: Dictionary) -> void:
 	var me := local_id()
 	if out.has(me):
 		_hint_label.text = "Du bist raus!"
+		Sfx.play("lampe_raus", -6.0, 0.0, self)
 		if _character:
 			_character.anim = "sit"
 	elif result["all_failed"]:
@@ -390,11 +405,14 @@ func _click(cell: int) -> void:
 		return
 	var expected: int = _sequence[_my_clicks]
 	_press_effect(cell)
+	Sfx.play("lampe_klick", -14.0, 0.03, self)
 	if cell == expected:
 		_my_clicks += 1
 		_flash(cell, COLOR_GOOD, 0.35)
+		_play_tone(cell)
 		if _my_clicks == _sequence.size():
 			_hint_label.text = "Richtig! Warte auf die anderen …"
+			Sfx.play("lampe_richtig", -9.0, 0.0, self)
 			if _character:
 				_character.anim = "cheer"
 		else:
@@ -405,6 +423,7 @@ func _click(cell: int) -> void:
 		_flash(cell, COLOR_BAD, 1.2)
 		_flash(expected, COLOR_GOOD, 1.2)
 		_shake_wall()
+		Sfx.play("lampe_falsch", -10.0, 0.0, self)
 		_hint_label.text = "Falsch!"
 	rpc_server(&"_rpc_click", _stage, cell)
 
@@ -469,6 +488,19 @@ var _flash_colors: Array = []
 func _flash(cell: int, color: Color, duration: float) -> void:
 	_flash_colors[cell] = color
 	_flash_until[cell] = Time.get_ticks_msec() / 1000.0 + duration
+
+
+## Lampe beim Vorspielen der Reihenfolge: leuchten und klingen.
+func _blink(cell: int, duration: float) -> void:
+	_flash(cell, COLOR_BLINK, duration)
+	_play_tone(cell)
+
+
+func _play_tone(cell: int) -> void:
+	var step := (GRID - 1 - cell / GRID) * GRID + cell % GRID # 0 = unten links
+	var semitones := SCALE[step % SCALE.size()] + 12 * (step / SCALE.size())
+	# Aufnahme liegt bei 440 Hz, die tiefste Lampe eine Oktave darunter
+	Sfx.play("lampe_ton", -8.0, 0.0, self, 0.5 * pow(2.0, semitones / 12.0))
 
 
 func _update_lamp_colors() -> void:
