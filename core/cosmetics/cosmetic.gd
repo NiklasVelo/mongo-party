@@ -1,0 +1,86 @@
+extends RefCounted
+## Eine Kosmetik (Hut, Haare, Maske, Bart), gelesen aus assets/kosmetik/<id>.json.
+## Anleitung und Dateiformat: docs/kosmetik.md
+
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+
+## Plätze am Kopf, je Platz trägt man höchstens ein Stück.
+const SLOTS: Array[String] = ["hair", "face", "beard"]
+const SLOT_NAMES := { "hair": "Haare & Hüte", "face": "Gesicht", "beard": "Bärte" }
+const MAX_ID_LENGTH := 32
+
+## Freischalt-Bedingungen -> [Text bei 1, Text ab 2 (%d = Anzahl)].
+## "start" (von Anfang an) und "win_minigame" haben eigene Texte in unlock_text().
+const UNLOCK_TEXTS := {
+	"rounds": ["Spiele eine Runde", "Spiele %d Runden"],
+	"wins": ["Gewinne eine Runde", "Gewinne %d Runden"],
+	"matches": ["Spiele eine Partie zu Ende", "Spiele %d Partien zu Ende"],
+	"match_wins": ["Gewinne eine ganze Partie", "Gewinne %d ganze Partien"],
+	"last_places": ["Werde Letzter", "Werde %d-mal Letzter"],
+	"win_streak": ["Gewinne eine Runde", "Gewinne %d Runden in Folge"],
+	"different_wins": ["Gewinne ein Minispiel", "Gewinne %d verschiedene Minispiele"],
+	"team_wins": ["Gewinne eine Runde im Team", "Gewinne %d Runden im Team"],
+	"points": ["Sammle einen Punkt", "Sammle %d Punkte"],
+}
+
+var id := ""
+var title := ""
+var description := ""
+var slot := ""
+var unlock_type := "start"
+var unlock_count := 1
+var unlock_minigame := ""
+## Bleibt auch unter der Siegerkrone sichtbar (Haare ja, Hüte nein).
+var with_crown := false
+## Bauteile, siehe cosmetic_mesh.gd
+var parts: Array = []
+var groups: Array = []
+
+
+## Übernimmt die JSON-Daten. Liefert "" oder den Grund, warum die Datei nicht taugt.
+## Die ausführliche Prüfung aller Felder macht tools/kosmetik_pruefen.py.
+func read(new_id: String, data: Variant) -> String:
+	if not data is Dictionary:
+		return "kein gültiges JSON"
+	if new_id == "" or new_id.length() > MAX_ID_LENGTH:
+		return "Dateiname leer oder zu lang"
+	for key: String in ["name", "description", "slot"]:
+		if not data.get(key) is String:
+			return "'%s' fehlt" % key
+	if not data["slot"] in SLOTS:
+		return "slot '%s' gibt es nicht" % data["slot"]
+	if not data.get("unlock") is Dictionary:
+		return "'unlock' fehlt"
+	if not data.get("parts", []) is Array or not data.get("groups", []) is Array:
+		return "'parts' und 'groups' müssen Listen sein"
+	id = new_id
+	title = data["name"]
+	description = data["description"]
+	slot = data["slot"]
+	with_crown = data.get("with_crown", false) == true
+	parts = data.get("parts", [])
+	groups = data.get("groups", [])
+	if parts.is_empty() and groups.is_empty():
+		return "keine Bauteile"
+	var unlock: Dictionary = data["unlock"]
+	unlock_type = str(unlock.get("type", ""))
+	unlock_minigame = str(unlock.get("minigame", ""))
+	unlock_count = maxi(1, int(unlock.get("count", 1)))
+	if unlock_type == "win_minigame":
+		if MinigameRegistry.get_info(unlock_minigame) == null:
+			return "Minispiel '%s' gibt es nicht" % unlock_minigame
+	elif unlock_type != "start" and not UNLOCK_TEXTS.has(unlock_type):
+		return "Bedingung '%s' gibt es nicht" % unlock_type
+	return ""
+
+
+## Bedingung als Satz, z. B. „Gewinne 5 Runden“.
+func unlock_text() -> String:
+	if unlock_type == "start":
+		return "Von Anfang an dabei"
+	if unlock_type == "win_minigame":
+		var info := MinigameRegistry.get_info(unlock_minigame)
+		var text := "Gewinne „%s“" % (info.title if info else unlock_minigame)
+		return text if unlock_count == 1 else "%s %d-mal" % [text, unlock_count]
+	var texts: Array = UNLOCK_TEXTS[unlock_type]
+	return texts[0] if unlock_count == 1 else texts[1] % unlock_count

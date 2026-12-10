@@ -1,0 +1,27 @@
+{
+	"name": "Königskrone",
+	"description": "Wer sie trägt, darf das letzte Stück Pizza nehmen.",
+	"slot": "hair",
+	"unlock": {"type": "match_wins", "count": 1},
+	"parts": [
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [0, 0.32, 0], "radius": 0.27, "height": 0.14, "top_radius": 0.29, "sides": 18},
+		{"shape": "cylinder", "color": "#a8202e", "pos": [0, 0.375, 0], "radius": 0.26, "height": 0.05, "sides": 18},
+		{"shape": "ball", "color": "#a8202e", "pos": [0, 0.39, 0], "size": [0.5, 0.24, 0.5], "half": true},
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [0.249, 0.46, 0.103], "radius": 0.075, "height": 0.18, "top_radius": 0.0, "sides": 6},
+		{"shape": "ball", "color": "#ff3d6a", "pos": [0.263, 0.32, 0.109], "size": [0.06, 0.06, 0.06]},
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [0.103, 0.46, 0.249], "radius": 0.075, "height": 0.18, "top_radius": 0.0, "sides": 6},
+		{"shape": "ball", "color": "#4fd1ff", "pos": [0.109, 0.32, 0.263], "size": [0.06, 0.06, 0.06]},
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [-0.103, 0.46, 0.249], "radius": 0.075, "height": 0.18, "top_radius": 0.0, "sides": 6},
+		{"shape": "ball", "color": "#ff3d6a", "pos": [-0.109, 0.32, 0.263], "size": [0.06, 0.06, 0.06]},
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [-0.249, 0.46, 0.103], "radius": 0.075, "height": 0.18, "top_radius": 0.0, "sides": 6},
+		{"shape": "ball", "color": "#4fd1ff", "pos": [-0.263, 0.32, 0.109], "size": [0.06, 0.06, 0.06]},
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [-0.249, 0.46, -0.103], "radius": 0.075, "height": 0.18, "top_radius": 0.0, "sides": 6},
+		{"shape": "ball", "color": "#ff3d6a", "pos": [-0.263, 0.32, -0.109], "size": [0.06, 0.06, 0.06]},
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [-0.103, 0.46, -0.249], "radius": 0.075, "height": 0.18, "top_radius": 0.0, "sides": 6},
+		{"shape": "ball", "color": "#4fd1ff", "pos": [-0.109, 0.32, -0.263], "size": [0.06, 0.06, 0.06]},
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [0.103, 0.46, -0.249], "radius": 0.075, "height": 0.18, "top_radius": 0.0, "sides": 6},
+		{"shape": "ball", "color": "#ff3d6a", "pos": [0.109, 0.32, -0.263], "size": [0.06, 0.06, 0.06]},
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [0.249, 0.46, -0.103], "radius": 0.075, "height": 0.18, "top_radius": 0.0, "sides": 6},
+		{"shape": "ball", "color": "#4fd1ff", "pos": [0.263, 0.32, -0.109], "size": [0.06, 0.06, 0.06]}
+	]
+}

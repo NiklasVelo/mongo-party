@@ -1,0 +1,14 @@
+{
+	"name": "Gummiente",
+	"description": "Quietscht nur nach innen. Sie hat alles gesehen.",
+	"slot": "hair",
+	"unlock": {"type": "win_minigame", "minigame": "plattform_fallen", "count": 1},
+	"parts": [
+		{"shape": "ball", "color": "#ffd42e", "pos": [0, 0.34, 0.04], "size": [0.36, 0.22, 0.42]},
+		{"shape": "ball", "color": "#ffd42e", "pos": [0, 0.53, -0.08], "size": [0.24, 0.24, 0.24]},
+		{"shape": "ball", "color": "#ffd42e", "pos": [0, 0.4, 0.24], "rot": [40, 0, 0], "size": [0.14, 0.14, 0.14]},
+		{"shape": "ball", "color": "#ffc414", "pos": [0.17, 0.36, 0.05], "size": [0.08, 0.14, 0.22], "mirror": true},
+		{"shape": "box", "color": "#ff8a1c", "pos": [0, 0.51, -0.22], "size": [0.13, 0.045, 0.12], "taper": 0.8},
+		{"shape": "ball", "color": "#1b1b1f", "pos": [0.075, 0.57, -0.175], "size": [0.045, 0.045, 0.045], "outline": false, "mirror": true}
+	]
+}

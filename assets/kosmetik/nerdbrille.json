@@ -1,0 +1,12 @@
+{
+	"name": "Nerdbrille",
+	"description": "+10 auf Klugscheißen. Wirkt nicht bei Schätzfragen.",
+	"slot": "face",
+	"unlock": {"type": "win_minigame", "minigame": "wissensabfrage", "count": 1},
+	"parts": [
+		{"shape": "ring", "color": "#2b1d14", "pos": [0.125, 0.05, -0.335], "rot": [90, 0, 0], "radius": 0.105, "thickness": 0.02, "mirror": true},
+		{"shape": "box", "color": "#2b1d14", "pos": [0, 0.07, -0.335], "size": [0.06, 0.03, 0.03]},
+		{"shape": "box", "color": "#f5f5f5", "pos": [0, 0.07, -0.345], "rot": [0, 0, 8], "size": [0.05, 0.06, 0.035]},
+		{"shape": "box", "color": "#2b1d14", "pos": [0.255, 0.07, -0.17], "size": [0.04, 0.03, 0.36], "mirror": true}
+	]
+}

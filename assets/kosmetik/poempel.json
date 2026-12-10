@@ -1,0 +1,12 @@
+{
+	"name": "Pömpel",
+	"description": "Für alle, bei denen es heute einfach nicht läuft.",
+	"slot": "hair",
+	"unlock": {"type": "last_places", "count": 3},
+	"parts": [
+		{"shape": "ball", "color": "#c43b2e", "pos": [0, 0.25, 0], "size": [0.46, 0.34, 0.46], "half": true},
+		{"shape": "ring", "color": "#a52d22", "pos": [0, 0.265, 0], "radius": 0.225, "thickness": 0.025},
+		{"shape": "cylinder", "color": "#d9a866", "pos": [0.0, 0.58, 0], "radius": 0.03, "height": 0.36},
+		{"shape": "ball", "color": "#d9a866", "pos": [0, 0.76, 0], "size": [0.08, 0.06, 0.08]}
+	]
+}

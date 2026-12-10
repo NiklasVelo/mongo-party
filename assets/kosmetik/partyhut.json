@@ -1,0 +1,13 @@
+{
+	"name": "Partyhut",
+	"description": "Der Klassiker. Das Gummiband zwickt wie früher.",
+	"slot": "hair",
+	"unlock": {"type": "start"},
+	"parts": [
+		{"shape": "cylinder", "color": "#ff5fa2", "pos": [0.0, 0.46, 0], "rot": [0, 0, -6], "radius": 0.21, "height": 0.44, "top_radius": 0.0, "sides": 14},
+		{"shape": "ring", "color": "#ffd23f", "pos": [0.015, 0.4, 0], "rot": [0, 0, -6], "radius": 0.135, "thickness": 0.02},
+		{"shape": "ring", "color": "#3fd0ff", "pos": [-0.02, 0.25, 0], "rot": [0, 0, -6], "radius": 0.205, "thickness": 0.025},
+		{"shape": "ring", "color": "#3fd0ff", "pos": [0.03, 0.53, 0], "rot": [0, 0, -6], "radius": 0.075, "thickness": 0.018},
+		{"shape": "ball", "color": "#ffd23f", "pos": [0.025, 0.69, 0], "size": [0.13, 0.13, 0.13]}
+	]
+}

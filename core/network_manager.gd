@@ -26,8 +26,8 @@ const JOIN_TIMEOUT_SEC := 10.0
 enum Mode { OFFLINE, SERVER, HOST, CLIENT }
 
 var mode: Mode = Mode.OFFLINE
-## peer_id -> { "name": String, "color": int, "ready": bool, "order": int }
-## "order" ist die Beitrittsreihenfolge (kleinste = Spielleiter).
+## peer_id -> { "name": String, "color": int, "ready": bool, "order": int, "cosmetics": Dictionary }
+## "order" ist die Beitrittsreihenfolge (kleinste = Spielleiter), "cosmetics" { Platz: Kennung }.
 var players: Dictionary = {}
 var server_address := ""
 var server_port := DEFAULT_PORT
@@ -249,6 +249,7 @@ func _server_register(id: int, player_name: String) -> void:
 		"color": _random_free_color(),
 		"ready": false,
 		"order": _next_order,
+		"cosmetics": {},
 	}
 	_next_order += 1
 	log_info("Spieler beigetreten: %s (ID %d)" % [final_name, id])
@@ -331,6 +332,55 @@ func _random_free_color() -> int:
 func _broadcast_players() -> void:
 	rpc_all(self, &"_rpc_sync_players", players)
 	_on_players_updated()
+
+
+# --- Kosmetik --------------------------------------------------------------------
+# Übertragen werden nur Kennungen ({ Platz: Kennung }). Der Server lässt nur bekannte am
+# richtigen Platz durch; die Figur jedes Clients prüft sie noch einmal (Character.set_cosmetics).
+
+const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
+## Nur Server: Zeitpunkt der letzten Kosmetik-Anfrage je Spieler (ms).
+var _cosmetic_times: Dictionary = {}
+
+
+## Was ein Spieler trägt: { Platz: Kennung }
+func get_player_cosmetics(id: int) -> Dictionary:
+	var ids: Variant = get_player(id).get("cosmetics")
+	return ids if ids is Dictionary else {}
+
+
+func request_set_cosmetics(ids: Dictionary) -> void:
+	if is_server():
+		_server_set_cosmetics(local_id(), ids)
+	else:
+		_rpc_set_cosmetics.rpc_id(1, ids)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_set_cosmetics(ids: Dictionary) -> void:
+	if is_server():
+		_server_set_cosmetics(multiplayer.get_remote_sender_id(), ids)
+
+
+func _server_set_cosmetics(id: int, ids: Dictionary) -> void:
+	if not players.has(id):
+		return
+	# Umziehen nur in der Lobby; wer mitten in der Partie dazukommt, darf sich einmal anziehen.
+	if not GameManager.is_in_lobby() and not get_player_cosmetics(id).is_empty():
+		return
+	# Bremse, weil jede Änderung an alle geht (der Client selbst wartet 300 ms)
+	var now := Time.get_ticks_msec()
+	if now - int(_cosmetic_times.get(id, -1000)) < 100:
+		return
+	for old: int in _cosmetic_times.keys():
+		if not players.has(old):
+			_cosmetic_times.erase(old)
+	_cosmetic_times[id] = now
+	var clean := CosmeticRegistry.sanitize(ids)
+	if clean == get_player_cosmetics(id):
+		return
+	players[id]["cosmetics"] = clean
+	_broadcast_players()
 
 
 # --- Server -> Clients ---------------------------------------------------------

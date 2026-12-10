@@ -1,0 +1,16 @@
+{
+	"name": "Pixel-Sonnenbrille",
+	"description": "Zu cool für Runde eins.",
+	"slot": "face",
+	"unlock": {"type": "start"},
+	"parts": [
+		{"shape": "box", "color": "#17171c", "pos": [0, 0.12, -0.35], "size": [0.58, 0.045, 0.05]},
+		{"shape": "box", "color": "#17171c", "pos": [0.14, 0.07, -0.35], "size": [0.22, 0.06, 0.05], "mirror": true},
+		{"shape": "box", "color": "#17171c", "pos": [0.14, 0.02, -0.35], "size": [0.17, 0.04, 0.05], "mirror": true},
+		{"shape": "box", "color": "#f2f2f2", "pos": [0.09, 0.075, -0.375], "size": [0.04, 0.03, 0.02], "outline": false},
+		{"shape": "box", "color": "#f2f2f2", "pos": [-0.19, 0.075, -0.375], "size": [0.04, 0.03, 0.02], "outline": false},
+		{"shape": "box", "color": "#8a8a95", "pos": [0.13, 0.045, -0.375], "size": [0.04, 0.03, 0.02], "outline": false},
+		{"shape": "box", "color": "#8a8a95", "pos": [-0.15, 0.045, -0.375], "size": [0.04, 0.03, 0.02], "outline": false},
+		{"shape": "box", "color": "#17171c", "pos": [0.285, 0.12, -0.17], "size": [0.03, 0.04, 0.4], "mirror": true}
+	]
+}
