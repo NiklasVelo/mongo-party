@@ -125,7 +125,18 @@ Ohne ihn bekommen verteilte Launcher keine Updates mehr.
 
 ### Server deployen (Linux-Server, z. B. ein kleiner VPS)
 
-Der Server ist dieselbe Linux-Datei, nur ohne Fenster gestartet:
+**Empfohlen, automatisch:** `tools/server_update.sh` auf dem Server einmal mit `--install`
+starten. Es richtet den Dienst `mongo-party` ein und prüft alle 5 Minuten auf ein neues Release
+(Signatur und SHA-256 wie der Launcher). Ist jemand verbunden, wartet das Update.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/devjosh8/mongo-party/dev/tools/server_update.sh
+sudo bash server_update.sh --install
+```
+
+Danach: `sudo mongo-party-update` (sofort prüfen, `--force` auch während gespielt wird).
+
+**Von Hand:** Der Server ist dieselbe Linux-Datei, nur ohne Fenster gestartet:
 
 ```bash
 # auf dem eigenen Rechner bauen und hochladen
