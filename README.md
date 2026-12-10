@@ -543,7 +543,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   haben die anderen noch 30 s (Anzeige oben), insgesamt höchstens 210 s. Danach zählt kein
   Zieleinlauf mehr.
 - Mausrad gedrückt halten: Kamera schaut nach hinten (springt sofort um).
-- E: Schiffshupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
+- E: Hupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
 - HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
 
