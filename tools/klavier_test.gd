@@ -103,18 +103,23 @@ func _test_judge() -> void:
 	var j := _judge()
 	_check(j.press(1000, 0) == 0 and j.last_quality == 0 and j.score == 100, "perfekter Treffer")
 	_check(j.press(1001, 0) == -1 and j.streak == 0 and j.score == 100, "dieselbe Note zählt nicht zweimal")
-	_check(j.press(1500 - 90, 1) == 1 and j.last_quality == 1, "gut, etwas zu früh")
-	_check(j.press(2000 + 135, 2) == 2 and j.last_quality == 2, "knapp, zu spät")
-	_check(j.press(2500 - 136, 3) == -1, "zu früh ist daneben")
-	_check(j.advance(2500 + 135).is_empty(), "noch nicht verpasst")
-	_check(j.advance(2500 + 136).size() == 1 and j.missed == 1, "verpasst")
+	_check(j.press(1500 - 110, 1) == 1 and j.last_quality == 1, "gut, etwas zu früh")
+	_check(j.score == 150, "gut bringt 50 Punkte")
+	_check(j.press(2000 + 50, 2) == 2 and j.last_quality == 0, "perfekt bis 50 ms")
+	_check(j.press(2500 + 51, 3) == 3 and j.last_quality == 1, "gut ab 51 ms")
+	_check(j.press(3000 - 111, 0) == -1, "zu früh ist daneben")
+	_check(j.advance(3000 + 110).is_empty(), "noch nicht verpasst")
+	_check(j.advance(3000 + 111).size() == 1 and j.missed == 1, "verpasst")
 	_check(j.press(5000, 1) == -1, "falsche Taste")
 	j = _judge()
 	var best := 0
 	for i in 30:
-		best += 100 * mini(1 + (i + 1) / 10, 4)
+		best += 100 * (1 if i < 9 else 2 if i < 24 else 3)
 		j.press(1000 + i * 500, i % 4)
 	_check(j.score == best and j.best_streak == 30, "Serie vervielfacht")
+	_check(j.max_score() == best and best == 900 + 3000 + 1800, "Höchstpunktzahl")
+	for pair: Array in [[0, 1], [9, 1], [10, 2], [24, 2], [25, 3], [49, 3], [50, 4], [500, 4]]:
+		_check(Judge.multiplier_for(pair[0]) == pair[1], "Faktor bei Serie %d" % pair[0])
 
 
 func _test_reports() -> void:

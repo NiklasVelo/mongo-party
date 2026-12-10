@@ -7,13 +7,12 @@ extends RefCounted
 ## getroffen ist, rechnet er selbst aus. Jede Note zählt so von allein höchstens einmal.
 
 const LANES := 4
-## Erlaubte Abweichung in ms je Güte (perfekt, gut, knapp) und die Punkte dafür.
-const WINDOWS: Array[int] = [45, 90, 135]
-const POINTS: Array[int] = [100, 60, 30]
-const MAX_WINDOW := 135
-## Alle so viele Treffer in Folge steigt der Faktor um eins, bis MAX_MULTIPLIER.
-const STREAK_STEP := 10
-const MAX_MULTIPLIER := 4
+## Erlaubte Abweichung in ms je Güte (perfekt, gut) und die Punkte dafür.
+const WINDOWS: Array[int] = [50, 110]
+const POINTS: Array[int] = [100, 50]
+const MAX_WINDOW := 110
+## Ab so vielen Treffern in Folge gibt es doppelte, dreifache, vierfache Punkte.
+const STREAKS: Array[int] = [10, 25, 50]
 
 ## Prüfung der Meldungen auf dem Server (ms): so weit darf die Uhr des Spielers vor- bzw.
 ## nachgehen, und so viele Anschläge sind höchstens möglich.
@@ -50,7 +49,23 @@ func _init(times: PackedInt32Array, lanes: PackedInt32Array) -> void:
 
 
 func multiplier() -> int:
-	return mini(1 + streak / STREAK_STEP, MAX_MULTIPLIER)
+	return multiplier_for(streak)
+
+
+static func multiplier_for(hits_in_a_row: int) -> int:
+	var factor := 1
+	for limit in STREAKS:
+		if hits_in_a_row >= limit:
+			factor += 1
+	return factor
+
+
+## So viele Punkte bringt es, alles perfekt zu treffen. Mehr kann niemand haben.
+func max_score() -> int:
+	var total := 0
+	for i in _times.size():
+		total += POINTS[0] * multiplier_for(i + 1)
+	return total
 
 
 ## Noten, die bis jetzt nicht getroffen wurden, sind verpasst. Liefert ihre Nummern.

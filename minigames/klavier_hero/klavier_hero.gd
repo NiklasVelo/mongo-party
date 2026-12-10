@@ -21,9 +21,11 @@ const ARROWS: Array[Key] = [KEY_LEFT, KEY_DOWN, KEY_UP, KEY_RIGHT]
 const KEY_NAMES: Array[String] = ["D", "F", "J", "K"]
 const COLORS: Array[Color] = [Color(0.95, 0.25, 0.35), Color(0.95, 0.9, 0.3),
 	Color(0.25, 0.85, 0.45), Color(0.3, 0.6, 1.0)]
-const MAX_COLOR := Color(0.95, 0.9, 0.3)
-const QUALITY_NAMES: Array[String] = ["Perfekt!", "Gut", "Knapp"]
-const QUALITY_COLORS: Array[Color] = [Color(1.0, 0.85, 0.3), Color(0.5, 1.0, 0.6), Color(0.75, 0.8, 0.9)]
+## Farbe der Serie bei einfachen, doppelten, dreifachen und vierfachen Punkten
+const STREAK_COLORS: Array[Color] = [Color(0.8, 0.83, 0.9), Color(0.45, 0.9, 1.0), Color(1.0, 0.65, 0.25),
+	Color(1.0, 0.9, 0.3)]
+const QUALITY_NAMES: Array[String] = ["Perfekt!", "Gut"]
+const QUALITY_COLORS: Array[Color] = [Color(1.0, 0.85, 0.3), Color(0.5, 1.0, 0.6)]
 
 ## Vorlauf, bis der Track beginnt (Sekunden).
 const LEAD := 3.0
@@ -93,6 +95,7 @@ var _title_label: Label
 var _progress: ProgressBar
 var _score_label: Label
 var _streak_label: Label
+var _factor_label: Label
 var _judge_label: Label
 var _judge_fade := 0.0
 var _center_label: Label
@@ -462,8 +465,10 @@ func _update_view(delta: float) -> void:
 	_judge_label.modulate.a = minf(1.0, _judge_fade)
 	if _judge:
 		_score_label.text = str(_judge.score)
-		_streak_label.text = "Serie %d   ×%d" % [_judge.streak, _judge.multiplier()]
-		_streak_label.modulate = MAX_COLOR if _judge.multiplier() == Judge.MAX_MULTIPLIER else Color.WHITE
+		_streak_label.text = "Serie %d" % _judge.streak
+		_factor_label.text = "×%d" % _judge.multiplier()
+		_streak_label.modulate = _streak_color(_judge.streak)
+		_factor_label.modulate = _streak_label.modulate
 	if _state == State.RUNNING:
 		if song < 0.0:
 			_center_label.text = "Finger auf D  F  J  K  oder die Pfeiltasten!" if _judge else ""
@@ -488,9 +493,19 @@ func _refresh_list() -> void:
 		_list.move_child(row["row"], i)
 		row["score"].text = "weg" if _left.has(id) else str(_scores[id])
 		row["row"].modulate.a = 0.4 if _left.has(id) else 1.0
-		row["streak"].text = "×%d" % mini(1 + _streaks[id] / Judge.STREAK_STEP, Judge.MAX_MULTIPLIER)
+		row["streak"].text = _streak_text(_streaks[id])
+		row["streak"].add_theme_color_override("font_color", _streak_color(_streaks[id]))
 		if _state == State.RUNNING:
 			_characters[id].anim = "cheer" if _streaks[id] >= CHEER_STREAK else "idle"
+
+
+## Serie und Faktor, z. B. „27 ×3“
+func _streak_text(streak: int) -> String:
+	return "%d ×%d" % [streak, Judge.multiplier_for(streak)]
+
+
+func _streak_color(streak: int) -> Color:
+	return STREAK_COLORS[Judge.multiplier_for(streak) - 1]
 
 
 func _rank_value(id: int) -> int:
@@ -615,10 +630,22 @@ func _build_hud() -> void:
 	var left := _add_column(Control.PRESET_TOP_LEFT, Vector2(16, 60), 260)
 	_score_label = _make_label(52, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	left.add_child(_score_label)
-	_streak_label = _make_label(26, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	left.add_child(_streak_label)
 	_delay_label = _make_label(15, Color(0.75, 0.78, 0.85), HORIZONTAL_ALIGNMENT_LEFT)
 	left.add_child(_delay_label)
+	# Unten, links neben den Klaviertasten: groß die eigene Serie
+	var bottom := VBoxContainer.new()
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.anchor_left = 0.02
+	bottom.anchor_right = 0.28
+	bottom.offset_top = -190
+	bottom.offset_bottom = -24
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(bottom)
+	_streak_label = _make_label(54, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+	bottom.add_child(_streak_label)
+	_factor_label = _make_label(54, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+	bottom.add_child(_factor_label)
 	if is_participant():
 		_update_delay_label()
 	else:
