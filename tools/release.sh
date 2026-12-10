@@ -108,6 +108,7 @@ export_preset() {
 export_preset Linux "$OUT/linux/MongoParty.x86_64"
 export_preset Windows "$OUT/windows/MongoParty.exe"
 [ -s "$OUT/windows/MongoParty.pck" ] || die "MongoParty.pck fehlt im Windows-Export."
+python3 tools/icon_pruefen.py "$OUT/windows/MongoParty.exe" icon.ico || die "MongoParty.exe trägt nicht das Spiel-Icon."
 
 # --- Packen und signieren ------------------------------------------------------------
 # Format: README des Launchers, Abschnitt „Spiel-Release: Dateien und Manifest“.
