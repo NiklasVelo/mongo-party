@@ -47,16 +47,21 @@ func _ready() -> void:
 		_start_dedicated_server()
 		return
 
-	# Einleitung (Logo, Kamerafahrt, Titel). Zum Testen überspringen: --no-intro
+	# Einleitung mit Musik (Logo, Kamerafahrt, Titel). Zum Testen überspringen: --no-intro
+	var splash: SplashScreen = null
 	if not CmdLine.has_flag("no-intro"):
-		var splash := SplashScreen.new()
+		splash = SplashScreen.new()
 		_ui.add_child(splash)
-		await splash.finished
+		await splash.prepare_menu
 
 	NetworkManager.joined.connect(_update_screen)
 	NetworkManager.disconnected.connect(_on_disconnected)
 	GameManager.state_changed.connect(_update_screen)
 	_update_screen()
+	if splash:
+		# Das Menü steht schon, die schwarze Einleitung verdeckt es bis zum Höhepunkt der Musik.
+		_ui.move_child(splash, -1)
+		await splash.finished
 	# Entwickler-Abkürzungen (--host / --join), siehe README.
 	if _screen_node.has_method("apply_cmdline"):
 		_screen_node.apply_cmdline()

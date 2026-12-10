@@ -675,9 +675,11 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Einleitung und Siegerehrung
 
-- Beim Start läuft eine Einleitung: 4 s Logo mit „Claude + Josh präsentieren“, danach 8 s
-  Kamerafahrt über die Scharfschützen-Karte mit herumlaufenden Figuren. Nach 3 s erscheint
+- Beim Start läuft eine Einleitung: 4 s Logo mit „Claude + Josh präsentieren“, danach
+  Kamerafahrt über die Scharfschützen-Karte mit herumlaufenden Figuren. Nach 4 s erscheint
   der Titel „Mongo Party“ (Schrift: Luckiest Guy, Apache-Lizenz, `assets/fonts/`).
+  Dazu läuft sofort die Musik `assets/musik/intro.mp3`; genau bei 15 s, ihrem Höhepunkt,
+  erscheint das Hauptmenü (`MENU_AT` in `ui/splash_screen.gd`). Die Musik gibt den Takt vor.
   Sie lässt sich nicht überspringen; nur `--no-intro` lässt sie für Tests weg.
 - Am Ende einer Partie sitzt der Sieger mit Krone auf einem Thron, sein Name steht darüber.
   Bei Gleichstand gibt es mehrere Throne. Die anderen stehen jubelnd links und rechts daneben, gestaffelt (jede

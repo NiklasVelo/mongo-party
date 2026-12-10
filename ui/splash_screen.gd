@@ -3,9 +3,13 @@ extends Control
 ##   1. PRESENTS_TIME s: Logo und "Claude + Josh präsentieren"
 ##   2. CINEMATIC_TIME s: Kamerafahrt über die Scharfschützen-Karte, ein paar
 ##      Figuren laufen herum. Nach TITLE_AT s erscheint der Titel "Mongo Party".
-## Danach wird finished ausgelöst. Im Spiel lässt sie sich nicht überspringen.
+## Dazu läuft ab dem ersten Moment die Musik. Genau bei MENU_AT s (Höhepunkt der Musik)
+## wird finished ausgelöst und das Menü erscheint; die Musik klingt darüber aus. Kurz
+## vorher, wenn das Bild schon schwarz ist, kommt prepare_menu: Dann baut main.gd das Menü
+## verdeckt auf, damit es ohne Hänger pünktlich da ist. Im Spiel lässt sie sich nicht überspringen.
 ## Überspringen beim Start: --no-intro
 
+signal prepare_menu
 signal finished
 
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -13,9 +17,15 @@ const SniperMap := preload("res://minigames/scharfschuetzen/sniper_map.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
 
+const MUSIC := preload("res://assets/musik/intro.mp3")
+
+## Höhepunkt der Musik: In diesem Moment erscheint das Menü.
+const MENU_AT := 15.0
+## So lange vorher ist das Bild schwarz und das Menü wird verdeckt aufgebaut.
+const MENU_LEAD := 0.4
 const PRESENTS_TIME := 4.0
-const CINEMATIC_TIME := 8.0
-const TITLE_AT := 3.0
+const CINEMATIC_TIME := MENU_AT - MENU_LEAD - PRESENTS_TIME
+const TITLE_AT := 4.0
 const FADE := 0.6
 const WALKERS := 7
 const WALK_SPEED := 2.6
@@ -24,6 +34,8 @@ const CLAUDE_ORANGE := Color(0.85, 0.47, 0.34)
 
 var _time := 0.0
 var _done := false
+var _prepared := false
+var _music: AudioStreamPlayer
 var _title_shown := false
 var _presents: Control
 var _cinematic: NativeViewport
@@ -50,13 +62,41 @@ func _ready() -> void:
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
+	_start_music()
+
+
+## Die Musik hängt am Elternknoten, damit sie nach der Einleitung über dem Menü ausklingt.
+func _start_music() -> void:
+	_music = AudioStreamPlayer.new()
+	_music.stream = MUSIC
+	get_parent().add_child.call_deferred(_music)
+	_music.ready.connect(_music.play)
+	_music.finished.connect(_music.queue_free)
+
+
+## Zeit seit dem Start: gibt die Musik vor, damit Bild und Ton auch nach einem Ruckler
+## (Laden, Shader) zusammenpassen. Läuft nie rückwärts.
+func _advance_time(delta: float) -> void:
+	if _music.is_inside_tree() and _music.playing:
+		var heard := _music.get_playback_position() + AudioServer.get_time_since_last_mix() \
+				- AudioServer.get_output_latency()
+		_time = maxf(_time, heard)
+	elif _music.is_inside_tree():
+		_time += delta
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	_advance_time(delta)
+	if _time >= MENU_AT:
+		_finish()
+		return
 	var total := PRESENTS_TIME + CINEMATIC_TIME
 	if _time >= total:
-		_finish()
+		_fade.modulate.a = 1.0
+		_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if not _prepared:
+			_prepared = true
+			prepare_menu.emit()
 		return
 	# Überblendung: am Anfang, beim Wechsel und am Ende über Schwarz
 	var to_edge := minf(_time, absf(_time - PRESENTS_TIME))
@@ -199,7 +239,7 @@ func _build_cinematic() -> void:
 ## Kamera kreist im Bogen um die Mitte und kommt dabei langsam tiefer und näher.
 func _update_camera(progress: float) -> void:
 	var p := smoothstep(0.0, 1.0, progress)
-	var angle := lerpf(-2.4, -1.0, p)
+	var angle := lerpf(-2.4, -0.6, p)
 	var radius := lerpf(36.0, 20.0, p)
 	var height := lerpf(22.0, 7.0, p)
 	_camera.position = Vector3(cos(angle) * radius, height, sin(angle) * radius)
