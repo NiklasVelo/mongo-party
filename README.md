@@ -96,6 +96,22 @@ Beides geht von Linux aus; für Windows ist kein Windows-Rechner nötig. Der Ord
 steht in `.gitignore`. Die fertigen Dateien an die Mitspieler weitergeben; sie starten sie
 einfach per Doppelklick (Linux: vorher `chmod +x MongoParty.x86_64`).
 
+### Release für den Launcher
+
+Der [Launcher](https://github.com/devjosh8/mongo-party-launcher) installiert das neueste
+GitHub-Release dieses Repos. Veröffentlichen (baut, signiert, setzt die Version in
+`project.godot`, committet sie und lädt alles hoch):
+
+```bash
+tools/release.sh 1.0.1 "Was ist neu"             # veröffentlichen
+tools/release.sh --dry-run 1.0.1 "Was ist neu"   # nur bauen und signieren
+```
+
+Voraussetzungen: `gh` (angemeldet mit `gh auth login`) und der private Signierschlüssel in
+`~/.config/mongo-party/release_key.pem` (einmalig anlegen: `tools/release.sh --init-key`).
+**Den Schlüssel sichern und nie ins Repo legen:** Ohne ihn bekommen verteilte Launcher keine
+Updates mehr. Danach auch den Server auf dieselbe Version bringen.
+
 ### Server deployen (Linux-Server, z. B. ein kleiner VPS)
 
 Der Server ist dieselbe Linux-Datei, nur ohne Fenster gestartet:
@@ -152,6 +168,7 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--name NAME`       | Name vorausfüllen                                              |
 | `--join [IP]`       | sofort beitreten (ohne IP: 127.0.0.1)                          |
 | `--host`            | sofort hosten                                                  |
+| `--address HOST`    | Serveradresse vorausfüllen, ohne beizutreten (nutzt der Launcher) |
 | `--port N`          | Port (Server, Host und Client)                                 |
 | `--auto-ready`      | in der Lobby automatisch „Bereit“ drücken                      |
 | `--auto-start [N]`  | als Spielleiter automatisch starten, sobald alle bereit sind (und mindestens N Spieler da sind) |
