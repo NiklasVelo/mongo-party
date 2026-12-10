@@ -487,7 +487,11 @@ func _update_remote(delta: float) -> void:
 		var data: Array = sample[2]
 		kart.position = sample[0]
 		kart.rotation.y = sample[1]
-		kart.animate(delta, data[0], data[1], data[2], data[3])
+		if _done:
+			# Es kommen keine Zustände mehr: Motor und Reifen nicht auf dem letzten hängen lassen
+			kart.animate(delta, 0.0, 0.0, 0, false)
+		else:
+			kart.animate(delta, data[0], data[1], data[2], data[3])
 
 
 # --- Kamera und HUD ----------------------------------------------------------------------

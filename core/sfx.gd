@@ -19,6 +19,7 @@ const SOUNDS := {
 	"explosion": [preload("res://assets/sounds/explosion.ogg")],
 	"kart_leerlauf": [preload("res://assets/sounds/kart_leerlauf.ogg")],
 	"kart_gas": [preload("res://assets/sounds/kart_gas.ogg")],
+	"reifen": [preload("res://assets/sounds/reifen.ogg")],
 	"kart_crash": [preload("res://assets/sounds/kart_crash.ogg")],
 	"propeller": [preload("res://assets/sounds/propeller.ogg")],
 	"zuendschnur": [preload("res://assets/sounds/zuendschnur.ogg")],

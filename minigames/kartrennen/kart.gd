@@ -14,6 +14,8 @@ var _body: Node3D
 # Motor aus zwei Schichten: knatternder Leerlauf und Gas (siehe _update_engine)
 var _idle_sound: AudioStreamPlayer3D
 var _run_sound: AudioStreamPlayer3D
+var _tire_sound: AudioStreamPlayer3D # Reifenquietschen beim Driften
+var _squeal := 0.0 # 0 = still, 1 = voll
 var _firing := IDLE_RATE # Zündungen pro Sekunde
 
 ## So viele Zündungen pro Sekunde sind in den beiden Aufnahmen zu hören.
@@ -22,6 +24,7 @@ const RUN_RATE := 43.0
 ## Zündungen pro Sekunde bei Höchsttempo
 const TOP_RATE := 95.0
 const ENGINE_VOLUME := -6.0
+const SQUEAL_VOLUME := -10.0
 
 
 func build(peer_id: int, color: Color) -> void:
@@ -121,7 +124,9 @@ func build(peer_id: int, color: Color) -> void:
 func add_engine_sound() -> void:
 	_idle_sound = Sfx.attach_loop("kart_leerlauf", self, ENGINE_VOLUME, 6.0)
 	_run_sound = Sfx.attach_loop("kart_gas", self, ENGINE_VOLUME, 6.0)
+	_tire_sound = Sfx.attach_loop("reifen", self, SQUEAL_VOLUME, 6.0)
 	_update_engine(1.0, 0.0, false)
+	_update_squeal(1.0, 0.0, false)
 
 
 ## Drehzahl folgt dem Tempo. Beide Aufnahmen werden auf dieselbe Zündfrequenz gestimmt
@@ -138,6 +143,15 @@ func _update_engine(delta: float, speed: float, boosting: bool) -> void:
 	_run_sound.volume_db = ENGINE_VOLUME + linear_to_db(maxf(sin(mix), 0.001))
 
 
+## Reifenquietschen beim Driften, weich ein- und ausgeblendet, bei Tempo etwas höher.
+func _update_squeal(delta: float, speed: float, drifting: bool) -> void:
+	if _tire_sound == null:
+		return
+	_squeal = move_toward(_squeal, 1.0 if drifting else 0.0, delta * 8.0)
+	_tire_sound.volume_db = SQUEAL_VOLUME + linear_to_db(maxf(_squeal, 0.0001))
+	_tire_sound.pitch_scale = lerpf(0.85, 1.1, clampf(absf(speed) / 26.0, 0.0, 1.0))
+
+
 ## Optik pro Frame: Räder drehen (speed m/s), lenken (-1..1), Drift-Stufe (0 aus, 1 gelb,
 ## 2 blau = Boost bereit), Boost an/aus.
 func animate(delta: float, speed: float, steer: float, drift: int, boosting: bool) -> void:
@@ -150,6 +164,7 @@ func animate(delta: float, speed: float, steer: float, drift: int, boosting: boo
 	_spark_mat.albedo_color = Color(0.6, 1.4, 3.0) if drift >= 2 else Color(2.5, 1.4, 0.3)
 	_flame.visible = boosting
 	_update_engine(delta, speed, boosting)
+	_update_squeal(delta, speed, drift > 0)
 	if boosting:
 		_flame.scale = Vector3.ONE * randf_range(0.8, 1.25)
 	# Leichtes Neigen in Kurven

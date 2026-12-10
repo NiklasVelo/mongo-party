@@ -1,6 +1,6 @@
 # Soundeffekte: Quellen
 
-Alle Aufnahmen sind CC0 oder gemeinfrei, außer `jubel` (CC BY 4.0, Namensnennung nötig).
+Alle Aufnahmen sind CC0 oder gemeinfrei, außer `jubel` (CC BY 4.0) und `reifen` (CC BY 3.0): Da ist die Namensnennung nötig.
 Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 
 | Datei | Quelle |
@@ -10,6 +10,7 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 | `explosion` | Chunky Explosion von Joth, CC0, https://opengameart.org/content/chunky-explosion |
 | `kart_leerlauf`, `kart_gas` | Jawa 350 motorbike exhaust sound von Viktor Khodyeyev, gemeinfrei, https://commons.wikimedia.org/wiki/File:Jawa350_motorbike_exhaust_sound.ogg |
 | `kart_crash` | Crash / Collision von qubodup, CC0, https://opengameart.org/content/crash-collision |
+| `reifen` | Car tire squeal skid loop von Tom Haigh (audible-edge), Schleife von qubodup, **CC BY 3.0** (https://creativecommons.org/licenses/by/3.0/), Pegel angepasst, https://opengameart.org/content/car-tire-squeal-skid-loop |
 | `propeller` | Propeller plane and birds singing von ezwa, gemeinfrei, https://commons.wikimedia.org/wiki/File:Propeller_plane_and_birds_singing.ogg |
 | `zuendschnur` | Simple fuse sound von themightyglider, CC0, https://opengameart.org/content/simple-fuse-sound |
 | `schritt_*` (auch `schritt_dumpf_*`, gefiltert) | Fantozzi's Footsteps (Stone), CC0, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone |
