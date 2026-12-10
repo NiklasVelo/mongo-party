@@ -547,7 +547,50 @@ def schiffshupe():
     return out
 
 
-SOUNDS = [schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
+# --- Lasertag --------------------------------------------------------------------------
+
+def laser():
+    """„Piu“: Ton, der in einer Zehntelsekunde von hoch nach tief fällt."""
+    out = []
+    phase = 0.0
+    for i in range(int(R * 0.24)):
+        t = i / R
+        phase += 2 * math.pi * (260 + 2100 * math.exp(-t / 0.05)) / R
+        x = math.sin(phase) + 0.35 * math.sin(2 * phase + 0.5) + 0.15 * math.sin(3 * phase)
+        out.append(x * min(1.0, t / 0.002) * math.exp(-t / 0.07))
+    return out
+
+
+def laser_treffer():
+    """Elektrisches Brutzeln mit absackendem Ton (die Weste geht aus)."""
+    out = []
+    phase = 0.0
+    crackle = bandpass(noise(0.6), 2600, 1.2)
+    for i in range(int(R * 0.6)):
+        t = i / R
+        phase += 2 * math.pi * (120 + 520 * math.exp(-t / 0.18)) / R
+        buzz = math.tanh(3 * math.sin(phase)) * (0.6 + 0.4 * math.sin(2 * math.pi * 31 * t))
+        out.append((0.6 * buzz + 1.2 * crackle[i] * math.exp(-t / 0.09)) * min(1.0, t / 0.003) * math.exp(-t / 0.2))
+    return out
+
+
+def laser_laden():
+    """Energiezelle lädt 2,5 s lang auf (so lange dauert das Nachladen), am Ende ein Bestätigungston."""
+    buf = silence(2.75)
+    mix(buf, 0, click(1400, 0.008), 0.5)
+    phase = 0.0
+    for i in range(int(R * 2.4)):
+        t = i / R
+        k = t / 2.4
+        phase += 2 * math.pi * (180 + 620 * k * k) / R
+        pulse = 0.6 + 0.4 * math.sin(2 * math.pi * (6 * t + 2.5 * t * t))
+        buf[i] += 0.3 * (math.sin(phase) + 0.3 * math.sin(2 * phase)) * pulse * min(1.0, t / 0.1) * min(1.0, (2.4 - t) / 0.05)
+    mix(buf, 2.42, bell(1047, 0.3, 0.07), 0.5)
+    mix(buf, 2.5, bell(1568, 0.25, 0.08), 0.6)
+    return buf
+
+
+SOUNDS = [laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
           frage, einloggen, antwort, richtig, falsch, versinken, lava, zischen, wackeln,

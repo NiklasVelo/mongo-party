@@ -7,7 +7,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“
-> „Showdown“ und „Seifenkistenrennen“.
+> „Showdown“, „Seifenkistenrennen“ und „Lasertag“.
 > Das Test-Minispiel „Tasten-Duell“ läuft nur mit `--test-minigames`.
 
 ## Ordnerstruktur
@@ -735,6 +735,21 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Gewehr: brüniertes Metall, Holzschaft mit eigener Maserung (`gun_wood.gdshader`, im
   Objektraum, damit sie beim Bewegen nicht schwimmt), Linsen, Fernrohrringe,
   Mündungsbremse, Backenauflage und Kammerknopf aus Messing.
+
+## Lasertag
+
+- Ego-Perspektive, solo oder Team (kein Eigenbeschuss, Strahlen gehen durch Teamkollegen),
+  ab 2 Spielern. Ein Durchgang von 2,5 Minuten; jeder Treffer gibt einen Punkt.
+- Laserpistole: 15 Schuss, 0,3 s zwischen zwei Schüssen (Maustaste halten = Dauerfeuer),
+  2,5 s Nachladen (automatisch oder mit R).
+- Wer getroffen wird, taucht nach 1,5 s wieder auf und ist 0,5 s geschützt (leuchtet, hat keine
+  Trefferzone). Den Platz wählt der Server (`_choose_spawn`): der Startpunkt, dessen nächster
+  anderer Spieler am weitesten weg ist und auf den niemand freie Sicht hat (Strahlen von
+  Augenhöhe, Blickrichtung egal). Gilt auch für den Start der Runde.
+- Arena (`minigames/lasertag/laser_map.gd`): 72 × 72 m, 12 × 12 Zellen, punktsymmetrisch, aus
+  fester Saat (`SEED`). Zwischen je zwei Zellen steht eine Wand, Wand mit Fenstern, Wand mit
+  Tür, halbe oder niedrige Wand oder nichts (Anteile in `_random_edge`). Jede Zelle hat
+  mindestens zwei Ausgänge, alle sind erreichbar. In der Mitte ein Podest mit zwei Rampen.
 
 ## Ein neues Minispiel hinzufügen
 

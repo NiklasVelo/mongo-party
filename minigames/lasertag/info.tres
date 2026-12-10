@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "lasertag"
+title = "Lasertag"
+description = "Neonlicht, enge Gänge, Laserpistolen! Jeder Treffer zählt einen Punkt. Wer nach 2,5 Minuten die meisten hat, gewinnt."
+controls = "WASD laufen · Leertaste springen · Strg/C ducken · Maus zielen · Linksklick (halten) schießen · R nachladen"
+scene_path = "res://minigames/lasertag/lasertag.tscn"
+supports_solo = true
+supports_teams = true
+min_players = 2
+max_players = 8
+max_duration = 175.0
