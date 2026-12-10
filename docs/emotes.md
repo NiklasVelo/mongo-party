@@ -1,0 +1,140 @@
+# Emotes: Winken, Tanzen, Lachen und mehr
+
+Kurze Bewegungen der Spielfigur, die alle Mitspieler sehen. Jedes Emote ist **eine einzige Datei**.
+
+- [So benutzt man sie](#so-benutzt-man-sie)
+- [Ich habe eine Idee (ohne Programmieren)](#ich-habe-eine-idee-ohne-programmieren)
+- [Für die KI, die es baut](#für-die-ki-die-es-baut)
+
+---
+
+## So benutzt man sie
+
+- **T** öffnet das Emote-Rad, noch einmal T oder ESC schließt es. In der Lobby gibt es dafür auch
+  einen Knopf.
+- **1 bis 8** (oder ein Klick im Rad) löst ein Emote aus. Die Ziffern gehen auch ohne offenes Rad.
+- Es geht in der **Lobby**, beim **Rundenergebnis** und bei der **Siegerehrung**. Während des Spiels
+  nur in Plattform-Fallen, Jump and Run, Bodenlava, Malerei-Arena, Sumo-Ring und Heiße Kartoffel.
+- Man kann sich dabei weiter bewegen: Wer läuft oder sitzt, macht das Emote mit Kopf und Armen.
+- Zwischen zwei Emotes vergehen mindestens 1,5 Sekunden. Vorteile im Spiel gibt es dadurch nie.
+
+## Ich habe eine Idee (ohne Programmieren)
+
+Du musst nichts können. Kopiere die Vorlage, fülle sie aus und schick sie an Josh oder
+Niklas. Eine KI baut daraus das Emote.
+
+### Vorlage zum Kopieren
+
+```text
+Neues Emote für Mongo Party (bitte nach docs/emotes.md bauen):
+
+Name (höchstens 11 Buchstaben):
+So bewegt sich die Figur (1 bis 3 Sätze):
+Das ruft sie dabei (kurz, darf leer sein):
+Wie lange? (1 bis 5 Sekunden):
+Dazu: nichts / Tränen / Konfetti
+```
+
+### Beispiel
+
+```text
+Neues Emote für Mongo Party (bitte nach docs/emotes.md bauen):
+
+Name: Huhn
+So bewegt sich die Figur: Sie beugt sich vor, flattert mit den Armen und pickt mit dem Kopf.
+Das ruft sie dabei: Bok bok bok!
+Wie lange? 3 Sekunden
+Dazu: nichts
+```
+
+**Gut zu wissen:** Die Figur hat keine Ellenbogen, Knie, Hände und kein Gesicht, das sich bewegt.
+Große, übertriebene Bewegungen wirken am besten. Bitte keine Tänze aus anderen Spielen nachbauen.
+
+---
+
+## Für die KI, die es baut
+
+Lege `assets/emotes/<kennung>.json` an. **Mehr ist nicht nötig**: Das Spiel findet die Datei
+selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen.
+
+1. Ähnliches Emote als Vorlage ansehen (Arme: `winken.json`, ganzer Körper: `tanzen.json`,
+   Drehung: `helikopter.json`, Liegen: `umfallen.json`).
+2. Datei schreiben (Format unten).
+3. Prüfen und **das Bild wirklich ansehen** (nur Python nötig):
+   ```bash
+   tools/emotes_pruefen.py                                # alle Dateien prüfen
+   tools/emotes_pruefen.py --bild /tmp/a.png KENNUNG      # acht Augenblicke von vorn
+   tools/emotes_pruefen.py --bild /tmp/b.png --seite KENNUNG   # von der Seite
+   ```
+   Achte auf: versinkt nichts im Boden, schwebt nichts ungewollt, erkennt man die Bewegung?
+4. Wenn Godot da ist: `godot --headless --path . --script tools/emote_test.gd`.
+
+### Die Datei
+
+```json
+{
+	"name": "Huhn",
+	"order": 90,
+	"text": "Bok bok bok!",
+	"duration": 3,
+	"cycle": 0.5,
+	"pose": {
+		"arm_l": [[0, 0, 20], [0.5, 0, 80], [1, 0, 20]],
+		"arm_r": [[0, 0, 20], [0.5, 0, 80], [1, 0, 20]],
+		"head": [[0, -10, 0, 0], [0.5, 35, 0, 0], [1, -10, 0, 0]],
+		"body": [[0, 20, 0, 0]]
+	}
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| Dateiname | Kennung: `a-z`, `0-9`, `_`, höchstens 32 Zeichen |
+| `name` | Text im Rad, höchstens 11 Zeichen |
+| `text` | Ruf über dem Namen, höchstens 18 Zeichen (darf fehlen) |
+| `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (T). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
+| `duration` | Dauer in Sekunden (1 bis 5) |
+| `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
+| `effect` | `tears` (Tränen) oder `confetti`, darf fehlen |
+| `pose` | die Bewegung, siehe unten |
+
+### Die Bewegung (`pose`)
+
+Je Körperteil eine Liste von Haltepunkten `[Zeitpunkt, Werte …]`. Der Zeitpunkt läuft von `0` (Anfang
+des Durchgangs) bis `1` (Ende); dazwischen wird weich übergeblendet. Damit eine Wiederholung nicht
+ruckt, ist der letzte Haltepunkt gleich dem ersten. Ein einziger Haltepunkt = feste Haltung.
+Körperteile, die fehlen, bleiben ruhig.
+
+| Körperteil | Werte (Grad, `height` in Metern) |
+|---|---|
+| `arm_l`, `arm_r` | nach vorn heben (0 = hängt, 90 = nach vorn, 180 = nach oben), zur Seite abspreizen (negativ = vor den Bauch) |
+| `leg_l`, `leg_r` | nach vorn, zur Seite |
+| `head` | nicken (positiv = nach unten), nach links drehen, nach links neigen |
+| `body` | nach vorn lehnen, nach links drehen, nach links neigen |
+| `height` | Höhe über dem Boden (0 bis 2) |
+
+- „Links“ ist aus Sicht der Figur. Der Körper dreht sich um den Punkt zwischen den Füßen: Beim
+  Liegen (`body` -88) braucht es `height` 0.22, beim Kopfstand (180) 1.87, sonst versinkt sie.
+- Ganze Drehungen: über 360 hinausgehen (`[[0, 0, 0, 0], [1, 0, 720, 0]]` = zweimal herum).
+- Läuft, fällt oder sitzt die Figur, wirken nur `head`, `arm_l` und `arm_r`.
+
+### Wie es im Spiel funktioniert
+
+| Was | Wo |
+|---|---|
+| Dateien lesen und prüfen, Haltung zu einem Zeitpunkt | `core/emotes/emote_registry.gd`, `emote.gd` (gleiche Rechnung in `tools/emotes_pruefen.py`: **immer beide ändern**) |
+| Auf der Figur abspielen | `Character.play_emote()`, in Minispielen automatisch über `setup_for_player()` |
+| Tränen, Konfetti | `core/emotes/emote_effect.gd` |
+| Netzwerk | `NetworkManager`, Abschnitt „Emotes“ |
+| Wann erlaubt | `GameManager.emotes_allowed()` |
+| Auswahlrad, Tasten | `ui/emote_wheel.gd`, Aktion `emote_menu` in `project.godot` |
+
+- Der Client schickt nur die Kennung. Der Server prüft Absender, Kennung, Spielphase und
+  Abklingzeit (`EMOTE_COOLDOWN`) und verteilt sie an alle.
+- Nur Optik: Position, Kollision und Steuerung ändern sich nicht.
+- Neues Minispiel: In seiner `info.tres` schaltet `emotes_while_playing = true` Emotes während des
+  Spiels frei. Nur, wo sie niemanden verraten (Verstecken) oder verdecken (Schießspiele) und T und
+  1 bis 8 frei sind.
+- Neuer Effekt: `emote_effect.gd`, `EFFECTS` in `emote.gd` und in `tools/emotes_pruefen.py`.
+- Testen ohne Tastatur: `--auto-emote [KENNUNG]` löst alle 2 s eines aus und schreibt jedes
+  empfangene ins Log.

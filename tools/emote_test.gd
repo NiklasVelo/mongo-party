@@ -1,0 +1,76 @@
+extends SceneTree
+## Tests der Emotes ohne Fenster und ohne Autoloads:
+##   godot --headless --path . --script tools/emote_test.gd
+## Endet mit 0 (alles gut) oder 1. Vorher einmal importieren (godot --headless --import).
+
+const Registry := preload("res://core/emotes/emote_registry.gd")
+const Emote := preload("res://core/emotes/emote.gd")
+const EmoteEffect := preload("res://core/emotes/emote_effect.gd")
+
+var _failed := 0
+var _checks := 0
+
+
+func _initialize() -> void:
+	_test_files()
+	_test_ids()
+	_test_broken_files()
+	_test_sampling()
+	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		printerr("FEHLER: ", what)
+
+
+## Jede Datei wird gefunden und liefert zu jeder Zeit brauchbare Werte.
+func _test_files() -> void:
+	var files := Array(DirAccess.get_files_at(Registry.FOLDER)).filter(
+			func(f: String) -> bool: return f.ends_with(".json"))
+	_check(not files.is_empty(), "keine Emote-Dateien gefunden")
+	_check(Registry.all().size() == files.size(), "nicht alle Emote-Dateien sind gültig")
+	var last := -1
+	for emote in Registry.all():
+		_check(emote.order >= last, emote.id + " steht an falscher Stelle")
+		last = emote.order
+		_check(Registry.get_emote(emote.id) == emote, emote.id + " wird nicht gefunden")
+		for joint: String in Emote.JOINTS:
+			for i in 101:
+				_check(emote.sample(joint, emote.duration * i / 100.0).is_finite(), emote.id + " liefert Unsinn")
+	for effect in Emote.EFFECTS.slice(1):
+		var node := EmoteEffect.make(effect)
+		_check(node.mesh != null and node.amount < 100, "Effekt %s taugt nicht" % effect)
+		node.free()
+
+
+## Falsches aus dem Netzwerk.
+func _test_ids() -> void:
+	for id: String in ["", "gibtsnicht", "../../core/main", "winken.json", "WINKEN", "x".repeat(100000)]:
+		_check(Registry.get_emote(id) == null, "unbekannte Kennung angenommen: " + id.left(40))
+
+
+func _test_broken_files() -> void:
+	var good := { "name": "X", "duration": 2, "pose": { "head": [[0, 1, 2, 3]] } }
+	_check(Emote.new().read("x", good) == "", "gültige Datei abgelehnt")
+	for raw: Variant in [null, 5, "x", [], {}, { "name": "X" }, { "name": 5, "pose": { "head": [[0, 1, 2, 3]] } }]:
+		_check(Emote.new().read("x", raw) != "", "kaputte Datei angenommen: %s" % [raw])
+	for change: Dictionary in [{ "duration": "lang" }, { "cycle": NAN }, { "effect": "feuer" }, { "text": 5 },
+			{ "pose": {} }, { "pose": { "nase": [[0, 1]] } }, { "pose": { "head": [] } }, { "pose": { "head": [[0, 1]] } },
+			{ "pose": { "head": 5 } }, { "pose": { "height": [[0, "x"]] } }, { "pose": { "height": [[0, INF]] } },
+			{ "pose": { "height": [[0.5, 1], [0.2, 1]] } }, { "pose": { "height": [[0, 1], [2, 1]] } }]:
+		_check(Emote.new().read("x", good.merged(change, true)) != "", "kaputte Datei angenommen: %s" % change)
+	_check(Emote.new().read("x".repeat(40), good) != "", "zu langer Dateiname angenommen")
+
+
+func _test_sampling() -> void:
+	var emote := Emote.new()
+	emote.read("x", { "name": "X", "duration": 99, "cycle": 2, "pose": { "height": [[0, 0], [0.5, 1], [1, 0]] } })
+	_check(emote.duration == Emote.MAX_DURATION, "Dauer nicht begrenzt")
+	_check(is_equal_approx(emote.sample("height", 1.0).x, 1.0), "Mitte falsch")
+	_check(is_equal_approx(emote.sample("height", 0.5).x, 0.5), "Zwischenwert falsch")
+	_check(is_equal_approx(emote.sample("height", 3.0).x, 1.0), "Wiederholung falsch")
+	_check(emote.sample("arm_l", 1.0) == Vector3.ZERO and not emote.has_joint("arm_l"), "fehlendes Teil bewegt sich")

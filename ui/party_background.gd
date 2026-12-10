@@ -79,12 +79,23 @@ func _process(delta: float) -> void:
 	# Hüpfer und Läufer
 	for h: Array in _hoppers:
 		var c: Character = h[0]
+		if c.is_emoting(): # landen und stehen bleiben, danach weiterhüpfen
+			h[2] = float(h[2]) - delta * 2.4
+			c.position.y = move_toward(c.position.y, (h[1] as Vector3).y, delta * 4.0)
+			c.anim = "idle"
+			continue
 		var hop := absf(sin(t * 2.4 + float(h[2])))
-		c.position.y = (h[1] as Vector3).y + hop * 1.0
+		c.position.y = move_toward(c.position.y, (h[1] as Vector3).y + hop * 1.0, delta * 8.0)
 		c.anim = "jump" if hop > 0.25 else "cheer"
 	for r: Array in _runners:
 		var c: Character = r[0]
 		var base: Vector3 = r[1]
+		if c.is_emoting(): # stehen bleiben und zur Kamera schauen, danach weiterlaufen
+			r[2] = float(r[2]) - delta * 0.7
+			c.anim = "idle"
+			c.rotation.y = lerp_angle(c.rotation.y, PI, 1.0 - exp(-10.0 * delta))
+			continue
+		c.anim = "run"
 		var phase := t * 0.7 + float(r[2])
 		c.position = base + Vector3(sin(phase) * 1.6, 0, 0)
 		# Figur schaut nach -Z: -PI/2 = Blick nach +X (Laufrichtung)
@@ -109,6 +120,7 @@ func show_players(ids: Array[int]) -> void:
 		c.set_name_visible(i < ids.size())
 		if i < ids.size():
 			c.setup_for_player(ids[i])
+			c.holds_item = false # Hände frei für Emotes
 		else:
 			c.clear_player()
 			c.set_color(PlayerColors.get_color(order[i]))

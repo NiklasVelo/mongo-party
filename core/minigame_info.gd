@@ -29,4 +29,7 @@ extends Resource
 @export_range(1, 8) var max_players := 8
 ## Absicherung: Nach so vielen Sekunden beendet das Framework das Minispiel zwangsweise.
 @export var max_duration := 180.0
+## Sind Emotes auch während des Spiels erlaubt? Nur, wo sie niemanden stören oder verraten
+## und die Tasten T und 1 bis 8 frei sind. In Lobby und Ergebnis gehen sie immer.
+@export var emotes_while_playing := false
 

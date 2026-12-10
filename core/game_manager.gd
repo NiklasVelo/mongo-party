@@ -121,6 +121,18 @@ func is_in_lobby() -> bool:
 	return phase == Phase.LOBBY
 
 
+## Darf dieser Spieler gerade ein Emote machen? In Lobby, Rundenergebnis und Siegerehrung
+## immer, im laufenden Minispiel nur, wo es nicht stört (info.emotes_while_playing).
+func emotes_allowed(id: int) -> bool:
+	match phase:
+		Phase.LOBBY, Phase.ROUND_RESULTS, Phase.FINAL_RESULTS:
+			return true
+		Phase.PLAYING:
+			var info := get_current_info()
+			return info != null and info.emotes_while_playing and participants.has(id)
+	return false
+
+
 ## Restzeit der aktuellen Phase in Sekunden (für Countdown-Anzeigen).
 func get_phase_time_left() -> float:
 	return maxf(0.0, (_phase_end_msec - Time.get_ticks_msec()) / 1000.0)
