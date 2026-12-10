@@ -1,0 +1,93 @@
+# Klavier-Hero: eigene Stücke hinzufügen
+
+Jedes Stück ist **ein Ordner** in `assets/klavier/`. Programmieren muss man nicht, das Spiel findet
+neue Ordner von selbst. Ein kaputter Ordner wird übergangen, das Spiel läuft trotzdem.
+
+```
+assets/klavier/mein_lied/       Name: nur a-z, 0-9 und _
+    noten.json                  was man spielen muss
+    musik.ogg                   was man hört (OGG Vorbis, MP3 oder WAV)
+```
+
+## Weg 1: aus einer MIDI-Datei (am einfachsten)
+
+Wer am Rechner komponiert, speichert das Stück als MIDI **und** als MP3, OGG oder WAV ab (beides ab
+demselben Anfang). Dann im Projektordner:
+
+```bash
+python3 tools/klavier_aus_midi.py lied.mid mein_lied --musik lied.mp3 \
+    --titel "Mein Lied" --komponist "Josh" --lizenz "eigene Komposition" --quelle "von Josh komponiert"
+```
+
+Das Werkzeug verteilt die Melodie auf die fünf Tasten (hoher Ton = rechts) und legt den Ordner an.
+
+- `--schwierigkeit leicht`, `mittel` oder `schwer` bestimmt, wie dicht die Noten kommen.
+- Nimmt es die falsche Stimme? `--liste` zeigt die Spuren, `--spur 2` nimmt nur Spur 2.
+- Keine Aufnahme? `--ton` statt `--musik` erzeugt einen Klavierton aus der MIDI-Datei (braucht ffmpeg).
+- Die Noten kommen gleichmäßig zu früh oder zu spät? In der `noten.json` den `versatz` ändern. Bei MP3-Dateien
+  kommt der Ton oft etwa 0,05 s zu spät, dann hilft `"versatz": -0.05`.
+
+## Weg 2: von Hand
+
+Tondatei in den Ordner legen und diese Vorlage als `noten.json` speichern:
+
+```json
+{
+	"titel": "Mein Lied",
+	"komponist": "Josh",
+	"lizenz": "eigene Komposition",
+	"quelle": "von Josh komponiert",
+	"schwierigkeit": "leicht",
+	"musik": "musik.ogg",
+	"versatz": 0.0,
+	"bpm": 120,
+	"noten": [
+		[0, 1], [1, 2], [2, 3], [3, 4],
+		[4, 5], [5, 5], [6, 3], [6.5, 4],
+		[7, 1], [8, 1], [8, 3]
+	]
+}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `noten` | `[Zeit, Taste]`, Taste 1 (links, D) bis 5 (rechts, K). Zwei Noten zur selben Zeit = zwei Tasten zugleich |
+| `bpm` | Tempo. Die Zeiten sind dann **Schläge** (0.5 = halber Schlag). Ohne `bpm` sind es **Sekunden** |
+| `versatz` | So viele Sekunden nach der Notenzeit 0 beginnt die Aufnahme. Liegt der erste Schlag bei 0,4 s in der Aufnahme: `-0.4` |
+| `schwierigkeit` | `leicht`, `mittel` oder `schwer` (nur Anzeige) |
+| `musik` | Name der Tondatei |
+| `melodie` | freiwillig: zweite Tondatei, gleich lang, nur mit der Melodie. Sie verstummt, solange man nicht trifft; in `musik` steckt dann nur die Begleitung |
+| `komponist`, `lizenz`, `quelle` | damit klar ist, dass wir das Stück benutzen dürfen |
+
+Grenzen: 10 bis 2000 Noten, höchstens 150 Sekunden (am besten 45 bis 90), auf derselben Taste
+mindestens 0,1 s Abstand.
+
+## Prüfen und ausprobieren
+
+```bash
+python3 tools/klavier_pruefen.py            # sagt auf Deutsch, was nicht stimmt
+godot --headless --path . --import          # neue Tondateien einlesen (macht auch der Editor)
+godot --headless --path . -- --server --minigame klavier_hero --track mein_lied &
+godot --path . -- --no-intro --join --name Josh --auto-ready --auto-start --track mein_lied
+```
+
+`--track` gilt nur, wenn man es beim Server und bei jedem Spieler angibt. Beim Einchecken gehören auch die
+`.import`-Dateien dazu, die Godot neben die Tondateien legt.
+
+## Was darf hinein?
+
+Nur Eigenes oder eindeutig frei Nutzbares. Bei klassischer Musik ist die **Komposition** frei, wenn der
+Komponist über 70 Jahre tot ist. Die **Aufnahme** oder eine MIDI-Datei aus dem Netz ist es dadurch noch nicht.
+Im Zweifel weglassen.
+
+## Die mitgelieferten Stücke
+
+| Ordner | Stück | Komponist | Lizenz |
+|---|---|---|---|
+| `ode_an_die_freude` | Ode an die Freude (9. Sinfonie) | Ludwig van Beethoven, † 1827 | Komposition gemeinfrei, Noten und Ton CC0 |
+| `fuer_elise` | Für Elise (gekürzt) | Ludwig van Beethoven, † 1827 | Komposition gemeinfrei, Noten und Ton CC0 |
+| `bergkoenig` | In der Halle des Bergkönigs (Hauptthema) | Edvard Grieg, † 1907 | Komposition gemeinfrei, Noten und Ton CC0 |
+| `tuerkischer_marsch` | Türkischer Marsch (Sonate KV 331, gekürzt) | Wolfgang Amadeus Mozart, † 1791 | Komposition gemeinfrei, Noten und Ton CC0 |
+
+Noten und Klavierton stammen aus `tools/klavier_stuecke.py`: von Hand gesetzt und berechnet, ohne fremde
+Aufnahme, Klangbibliothek oder Notendatei.

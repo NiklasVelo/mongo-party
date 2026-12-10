@@ -43,7 +43,7 @@ automatisch ein Release** an alle Spieler.
   Mehrere Läufe parallel mit verschiedenen Ports. Screenshots mit ImageMagick
   `montage a.png b.png -tile 2x1 -geometry 853x690+4+4 sheet.png` zusammenfassen und ansehen.
 - `godot --headless --script …` funktioniert für Spielskripte **nicht** (keine Autoloads).
-  Ausnahme: `tools/kosmetik_test.gd` prüft nur Skripte ohne Autoloads und läuft so.
+  Ausnahme: `tools/kosmetik_test.gd` und `tools/klavier_test.gd` prüfen nur Skripte ohne Autoloads.
 - Nach einem neuen `class_name`: `godot --headless --path . --import`.
 - Die Bots in **Plattform-Fallen** funktionieren nur auf der obersten Ebene. **Nicht beheben**
   (Nutzerentscheidung: später spielen nur echte Spieler).
@@ -78,6 +78,7 @@ automatisch ein Release** an alle Spieler.
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
 | Kosmetik (Hüte, Haare, Masken, Bärte) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
+| Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
 
 Wichtige Muster:
