@@ -13,6 +13,7 @@ const SettingsPanel := preload("res://ui/settings_panel.gd")
 @onready var _cancel_button: Button = %CancelButton
 @onready var _quit_button: Button = %QuitButton
 @onready var _status_label: Label = %StatusLabel
+var _version_label: Label
 
 
 func _ready() -> void:
@@ -44,9 +45,28 @@ func _ready() -> void:
 	title.add_theme_constant_override("outline_size", 14)
 
 
+## Nur den Hintergrund zeigen (Übergang aus der Einleitung), bis reveal() kommt.
+func conceal() -> void:
+	$Center.modulate.a = 0.0
+	_version_label.modulate.a = 0.0
+
+
+## Menüfeld federnd einblenden.
+func reveal() -> void:
+	var center: Control = $Center
+	center.pivot_offset = center.size / 2.0
+	center.scale = Vector2.ONE * 0.85
+	var tween := create_tween().set_parallel()
+	tween.tween_property(center, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(center, "modulate:a", 1.0, 0.2)
+	tween.tween_property(_version_label, "modulate:a", 0.7, 0.4)
+	_name_edit.grab_focus()
+
+
 ## Spielversion unten rechts
 func _add_version_label() -> void:
 	var label := Label.new()
+	_version_label = label
 	label.text = "Version " + GameVersion.current()
 	label.modulate = Color(1, 1, 1, 0.7)
 	add_child(label)

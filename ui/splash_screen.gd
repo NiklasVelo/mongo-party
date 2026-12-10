@@ -4,12 +4,14 @@ extends Control
 ##   2. CINEMATIC_TIME s: Kamerafahrt über die Scharfschützen-Karte, ein paar
 ##      Figuren laufen herum. Nach TITLE_AT s erscheint der Titel "Mongo Party".
 ## Dazu läuft ab dem ersten Moment die Musik. Genau bei MENU_AT s (Höhepunkt der Musik)
-## wird finished ausgelöst und das Menü erscheint; die Musik klingt darüber aus. Kurz
-## vorher, wenn das Bild schon schwarz ist, kommt prepare_menu: Dann baut main.gd das Menü
-## verdeckt auf, damit es ohne Hänger pünktlich da ist. Im Spiel lässt sie sich nicht überspringen.
+## wird finished ausgelöst und das Menü erscheint; die Musik klingt darüber aus.
+## Der Übergang ist eine Überblendung ohne Schwarz: main.gd baut das Menü schon bei
+## prepare_menu verdeckt auf (dunkler Moment nach dem Logo, dort stört das Laden nicht).
+## Ab crossfade_started wird die Kamerafahrt über CROSSFADE s durchsichtig. Im Spiel lässt sie sich nicht überspringen.
 ## Überspringen beim Start: --no-intro
 
 signal prepare_menu
+signal crossfade_started
 signal finished
 
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -21,10 +23,10 @@ const MUSIC := preload("res://assets/musik/intro.mp3")
 
 ## Höhepunkt der Musik: In diesem Moment erscheint das Menü.
 const MENU_AT := 14.5
-## So lange vorher ist das Bild schwarz und das Menü wird verdeckt aufgebaut.
-const MENU_LEAD := 0.4
+## So lange vorher beginnt die Überblendung zum Menü-Hintergrund.
+const CROSSFADE := 1.2
 const PRESENTS_TIME := 4.0
-const CINEMATIC_TIME := MENU_AT - MENU_LEAD - PRESENTS_TIME
+const CINEMATIC_TIME := MENU_AT - PRESENTS_TIME
 const TITLE_AT := 4.0
 const FADE := 0.6
 const WALKERS := 7
@@ -35,6 +37,8 @@ const CLAUDE_ORANGE := Color(0.85, 0.47, 0.34)
 var _time := 0.0
 var _done := false
 var _prepared := false
+var _crossfading := false
+var _background: ColorRect
 var _music: AudioStreamPlayer
 var _title_shown := false
 var _presents: Control
@@ -50,10 +54,10 @@ var _walkers: Array = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var background := ColorRect.new()
-	background.color = Color(0.05, 0.04, 0.07)
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(background)
+	_background = ColorRect.new()
+	_background.color = Color(0.05, 0.04, 0.07)
+	_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_background)
 	_build_cinematic()
 	_build_presents()
 	_build_title()
@@ -74,13 +78,18 @@ func _start_music() -> void:
 	_music.finished.connect(_music.queue_free)
 
 
-## Zeit seit dem Start: gibt die Musik vor, damit Bild und Ton auch nach einem Ruckler
-## (Laden, Shader) zusammenpassen. Läuft nie rückwärts.
+## Zeit seit dem Start, ausgerichtet an der Musik, damit Bild und Ton auch nach einem Ruckler
+## (Laden, Shader) zusammenpassen. Die Abspielposition zittert leicht; deshalb läuft die Zeit
+## gleichmäßig mit delta und wird nur sanft nachgezogen (nie rückwärts).
 func _advance_time(delta: float) -> void:
 	if _music.is_inside_tree() and _music.playing:
 		var heard := _music.get_playback_position() + AudioServer.get_time_since_last_mix() \
 				- AudioServer.get_output_latency()
-		_time = maxf(_time, heard)
+		var behind := heard - _time
+		if behind > 0.15:
+			_time = heard
+		else:
+			_time += delta * clampf(1.0 + behind * 2.0, 0.5, 1.5)
 	elif _music.is_inside_tree():
 		_time += delta
 
@@ -90,17 +99,8 @@ func _process(delta: float) -> void:
 	if _time >= MENU_AT:
 		_finish()
 		return
-	var total := PRESENTS_TIME + CINEMATIC_TIME
-	if _time >= total:
-		_fade.modulate.a = 1.0
-		_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		if not _prepared:
-			_prepared = true
-			prepare_menu.emit()
-		return
-	# Überblendung: am Anfang, beim Wechsel und am Ende über Schwarz
+	# Am Anfang und nach dem Logo über Schwarz blenden
 	var to_edge := minf(_time, absf(_time - PRESENTS_TIME))
-	to_edge = minf(to_edge, total - _time)
 	_fade.modulate.a = clampf(1.0 - to_edge / FADE, 0.0, 1.0)
 
 	var in_cinematic := _time >= PRESENTS_TIME
@@ -112,11 +112,29 @@ func _process(delta: float) -> void:
 		logo.rotation = _time * 0.15
 		logo.scale = Vector2.ONE * (0.92 + 0.08 * minf(_time / PRESENTS_TIME, 1.0))
 		return
+	if not _prepared:
+		_prepared = true
+		prepare_menu.emit()
+	_update_crossfade()
 	var t := _time - PRESENTS_TIME
 	_update_camera(t / CINEMATIC_TIME)
 	_update_walkers(delta)
 	if t >= TITLE_AT and not _title_shown:
 		_show_title()
+
+
+## Kamerafahrt (samt Titel) wird durchsichtig, darunter steht schon der Menü-Hintergrund.
+func _update_crossfade() -> void:
+	var start := MENU_AT - CROSSFADE
+	if _time < start:
+		return
+	if not _crossfading:
+		_crossfading = true
+		# Sonst schiene das Dunkle durch und das Bild würde zwischendurch düster.
+		_background.visible = false
+		_fade.visible = false
+		crossfade_started.emit()
+	modulate.a = 1.0 - smoothstep(start, MENU_AT, _time)
 
 
 func _finish() -> void:

@@ -680,6 +680,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   der Titel „Mongo Party“ (Schrift: Luckiest Guy, Apache-Lizenz, `assets/fonts/`).
   Dazu läuft sofort die Musik `assets/musik/intro.mp3`; genau bei 14,5 s, ihrem Höhepunkt,
   erscheint das Hauptmenü (`MENU_AT` in `ui/splash_screen.gd`). Die Musik gibt den Takt vor.
+  Vorher blendet die Kamerafahrt ohne Schwarzbild in den Menü-Hintergrund über.
   Sie lässt sich nicht überspringen; nur `--no-intro` lässt sie für Tests weg.
 - Am Ende einer Partie sitzt der Sieger mit Krone auf einem Thron, sein Name steht darüber.
   Bei Gleichstand gibt es mehrere Throne. Die anderen stehen jubelnd links und rechts daneben, gestaffelt (jede

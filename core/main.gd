@@ -59,12 +59,25 @@ func _ready() -> void:
 	GameManager.state_changed.connect(_update_screen)
 	_update_screen()
 	if splash:
-		# Das Menü steht schon, die schwarze Einleitung verdeckt es bis zum Höhepunkt der Musik.
 		_ui.move_child(splash, -1)
-		await splash.finished
+		await _blend_into_menu(splash)
 	# Entwickler-Abkürzungen (--host / --join), siehe README.
 	if _screen_node.has_method("apply_cmdline"):
 		_screen_node.apply_cmdline()
+
+
+## Flüssiger Übergang von der Einleitung ins Hauptmenü, das verdeckt schon aufgebaut ist.
+func _blend_into_menu(splash: SplashScreen) -> void:
+	var menu := _screen_node
+	menu.conceal()
+	# Ein paar Bilder verdeckt rendern (kompiliert die Shader), dann bis zur Überblendung aus.
+	for i in 4:
+		await get_tree().process_frame
+	menu.visible = false
+	await splash.crossfade_started
+	menu.visible = true
+	await splash.finished
+	menu.reveal()
 
 
 func _start_dedicated_server() -> void:
