@@ -154,12 +154,12 @@ func _show_intro(info: MinigameInfo) -> void:
 	_add_text(info.description)
 	if info.controls != "":
 		_add_text("Steuerung: " + info.controls, Color(0.8, 0.9, 1.0))
-	_add_record(info)
 	for i in GameManager.teams.size():
 		var names: Array = GameManager.teams[i].map(func(id: int) -> String: return NetworkManager.get_player_name(id))
 		_add_text("%s: %s" % [Teams.team_name(i), ", ".join(names)], Teams.team_color(i))
 	if GameManager.minigame and not GameManager.minigame.is_participant():
 		_add_text("Du schaust in dieser Runde zu.", Color(1, 0.6, 0.6))
+	_add_record(info)
 	# Ladebalken
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
