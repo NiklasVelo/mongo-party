@@ -475,13 +475,14 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Das Layout entsteht aus einer festen Saat und ist auf allen Rechnern gleich.
 - Ab 4 Spielern, nur solo. Pro Durchgang sucht genau 1 Spieler, der Sucher wechselt
   reihum (3 Durchgänge, niemand sucht doppelt).
-- Ablauf: 3 s Vorbereitung, 30 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.
+- Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.
 - Versteckte schauen ein Objekt an und drücken E: Sie verwandeln sich in diese Objektart
   (beliebig oft). Verwandelt laufen sie etwas langsamer.
 - Sucher (rotes Stirnband) tippen mit Linksklick aus der Nähe (3,2 m) an. Treffer auf einen
   Versteckten = gefunden, er sucht ab dann mit. Ein echtes Objekt antippen = 2 s Pause.
-- Alle 20 s steigt über jedem Versteckten ein Wölkchen auf.
-- Punkte: bis zum Ende versteckt +4, gefunden +1 je angefangene 30 s Suchzeit, jeder Fund +2.
+- Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kaum sichtbares
+  Wölkchen) und bekommt dafür +1.
+- Punkte: bis zum Ende versteckt +4, je Pfiff +1, gefunden +1 je angefangene 30 s Suchzeit, jeder Fund +2.
 - Nur Solo. Testbots schummeln: Sucher-Bots wissen, wo die Versteckten sind.
 
 ## Malerei-Arena

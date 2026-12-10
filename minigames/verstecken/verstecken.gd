@@ -5,9 +5,10 @@ extends Minigame
 ## Versteckphase: Die Sucher sehen nichts, die anderen laufen los und verwandeln sich mit
 ## E in das Objekt, das sie anschauen. Suchphase: Sucher tippen mit Linksklick auf
 ## verdächtige Objekte. Daneben getippt = kurze Pause. Wer gefunden wird, sucht ab dann mit.
-## Alle 20 s steigt über jedem Versteckten eine kleine Wolke auf ("Pieps").
+## Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kaum sichtbares
+## Wölkchen) und bekommt dafür einen Bonuspunkt.
 ##
-## Punkte: Bis zum Schluss versteckt +4, gefunden +1 pro angefangene 30 s im Versteck,
+## Punkte: Bis zum Schluss versteckt +4, je Pfiff +1, gefunden +1 pro angefangene 30 s im Versteck,
 ## jeder Fund +2 für den Finder. Die Sucher wechseln jeden Durchgang.
 ##
 ## Netzwerk: Bewegung ist client-autoritativ (AvatarSync). Verwandeln und Fangen fragen
@@ -16,10 +17,12 @@ extends Minigame
 const Props := preload("res://minigames/verstecken/props.gd")
 
 const PREP_TIME := 3.0
-const HIDE_TIME := 30.0
+const HIDE_TIME := 20.0
 const SEEK_TIME := 90.0
 const END_TIME := 4.0
 const HINT_INTERVAL := 20.0
+## Bonus für jeden Versteckten pro Pfiff
+const HINT_POINTS := 1
 ## Reichweite fürs Antippen (vom Sucher aus) und fürs Verwandeln (vom Versteckten aus)
 const TAP_RANGE := 3.2
 const DISGUISE_RANGE := 6.0
@@ -164,8 +167,10 @@ func _server_tick(delta: float) -> void:
 		_hint_timer -= delta
 		if _hint_timer <= 0.0:
 			_hint_timer = HINT_INTERVAL
-			_on_hint()
-			rpc_clients(&"_rpc_hint")
+			for id in _hiders:
+				_points[id] = int(_points.get(id, 0)) + HINT_POINTS
+			_on_hint(_points.duplicate())
+			rpc_clients(&"_rpc_hint", _points.duplicate())
 		if _hiders.is_empty() or _seekers.is_empty():
 			_timer = minf(_timer, 1.0)
 	elif _state == State.HIDE and (_hiders.is_empty() or _seekers.is_empty()):
@@ -296,8 +301,8 @@ func _rpc_caught(victim: int, catcher: int, points: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_hint() -> void:
-	_on_hint()
+func _rpc_hint(points: Dictionary) -> void:
+	_on_hint(points)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -444,16 +449,20 @@ func _on_caught(victim: int, catcher: int, points: Dictionary) -> void:
 					_center_label.text = "")
 
 
-func _on_hint() -> void:
+func _on_hint(points: Dictionary) -> void:
+	_points = points
 	if _camera == null:
 		return
 	for id in _hiders:
 		var avatar := _avatars.get_avatar(id)
 		if avatar:
-			_burst(avatar.global_position + Vector3(0, 1.2, 0), 10, Color(0.85, 0.95, 1.0), 0.22, 2.0)
-			Sfx.play_at("pieps", avatar.global_position, -14.0, 6.0)
+			_burst(avatar.global_position + Vector3(0, 1.2, 0), 3, Color(0.9, 0.95, 1.0, 0.3), 0.06, 0.9)
+			Sfx.play_at("pieps", avatar.global_position, -8.0, 7.0)
+	_update_scores()
 	if _hint_label and _seekers.has(local_id()):
-		_add_feed("Pieps! Achte auf die Wölkchen.")
+		_add_feed("Horch! Die Versteckten pfeifen.")
+	elif _hint_label and _hiders.has(local_id()):
+		_add_feed("Du hast gepfiffen: +%d" % HINT_POINTS)
 
 
 func _on_round_end(result: Dictionary) -> void:
@@ -806,6 +815,8 @@ func _burst(pos: Vector3, amount: int, color: Color, size: float, lifetime := 0.
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = color
+	if color.a < 1.0:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mesh.material = mat
 	p.mesh = mesh
 	_effects.add_child(p)
