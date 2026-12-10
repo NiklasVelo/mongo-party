@@ -209,6 +209,27 @@ func _test_round() -> void:
 	GameManager.minigame.set("_points", { 2: 4, 3: 1 })
 	GameManager.minigame.call("_finish_game")
 	_check(Highscores.new(PATH).get_record("lasertag/2 Spieler").get("name") == "S2", "Lasertag: %s" % GameManager.record)
+	# Klavier-Hero: je Stück, die Punkte einzelner Spieler und nie mehr als möglich
+	CmdLine.get_args()["minigame"] = "klavier_hero"
+	CmdLine.get_args()["track"] = "fuer_elise"
+	for mode: String in ["solo", "team"]:
+		CmdLine.get_args()["mode"] = mode
+		await _start_round()
+		if mode == "team": # erst kommt die Auslosung
+			GameManager._set_phase(GameManager.Phase.INTRO)
+			await get_tree().process_frame
+		GameManager._set_phase(GameManager.Phase.PLAYING)
+		var piano := GameManager.minigame
+		var judges: Dictionary = piano.get("_judges")
+		judges[2].score = 5000 if mode == "solo" else 7000
+		judges[3].score = 3000 if mode == "solo" else judges[3].max_score() + 1
+		piano.call("_server_game_over")
+		piano.call("_server_tick", 10.0)
+		var best := Highscores.new(PATH).get_record("klavier_hero/Für Elise")
+		_check(best.get("name") == "S2" and best.get("value") == (5000.0 if mode == "solo" else 7000.0),
+				"Klavier-Hero (%s): %s" % [mode, best])
+		_check(piano.is_team_mode() == (mode == "team"), "Klavier-Hero nicht im Modus " + mode)
+	CmdLine.get_args()["mode"] = "solo"
 
 	# Kein RPC führt zu den Rekorden
 	for path: String in ["res://core/minigame.gd", "res://core/highscores.gd"]:

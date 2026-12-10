@@ -180,6 +180,11 @@ func on_player_left(id: int) -> void:
 	rpc_clients(&"_rpc_left", id)
 
 
+## Jedes Stück hat andere Noten, also auch einen eigenen Rekord.
+func record_variant() -> String:
+	return _track.title if _track else ""
+
+
 func force_finish() -> void:
 	if _track:
 		finish(_server_ranking())
@@ -390,6 +395,10 @@ func _server_tick(delta: float) -> void:
 	if _state == State.OUTRO:
 		_outro_left -= delta
 		if _outro_left <= 0.0:
+			# Immer die eigenen Punkte, auch im Team: die Regeln sind dieselben.
+			for id: int in _judges:
+				if _judges[id].score <= _judges[id].max_score():
+					report_record([id], _judges[id].score)
 			finish(_server_ranking())
 		return
 	_score_timer -= delta
