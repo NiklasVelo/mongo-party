@@ -2,6 +2,8 @@ class_name MinigameInfo
 extends Resource
 ## Beschreibung eines Minispiels für die Registry (eine info.tres pro Minispiel).
 
+enum Record { NONE, HIGHEST, FASTEST }
+
 ## Eindeutige ID, z. B. "plattform_fallen".
 @export var id := ""
 ## Anzeigename im Intro-Screen.
@@ -27,6 +29,16 @@ extends Resource
 ## Wird nur gewählt, wenn so viele Spieler da sind.
 @export_range(1, 8) var min_players := 1
 @export_range(1, 8) var max_players := 8
+@export_group("Rekord")
+## Ewiger Rekord auf dem Server: keiner, höchster Wert (Punkte) oder kürzeste Zeit (Sekunden).
+## Siehe README, „Rekorde“.
+@export var record: Record = Record.NONE
+## Einheit hinter Punkten, z. B. "Anschläge".
+@export var record_unit := ""
+## Was außerhalb liegt, ist unmöglich und wird kein Rekord (record_max 0 = keine Grenze).
+@export var record_min := 0.0
+@export var record_max := 0.0
+@export_group("")
 ## Absicherung: Nach so vielen Sekunden beendet das Framework das Minispiel zwangsweise.
 @export var max_duration := 180.0
 ## Sind Emotes auch während des Spiels erlaubt? Nur, wo sie niemanden stören oder verraten

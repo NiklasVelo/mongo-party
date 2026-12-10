@@ -14,3 +14,6 @@ supports_teams = false
 min_players = 1
 max_players = 8
 max_duration = 40.0
+record = 1
+record_unit = "Anschläge"
+record_max = 400.0

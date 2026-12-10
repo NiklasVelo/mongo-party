@@ -514,6 +514,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 func _on_finished(id: int, place: int, time: float) -> void:
+	report_record([id], time) # tut nur auf dem Server etwas
 	_finish_times[id] = time
 	if not _finish_order.has(id):
 		_finish_order.append(id)

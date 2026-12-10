@@ -9,6 +9,7 @@ const PlayerColors := preload("res://core/player_colors.gd")
 const Teams := preload("res://core/teams.gd")
 const TeamDraw := preload("res://ui/team_draw.gd")
 const VictoryScreen := preload("res://ui/victory_screen.gd")
+const Highscores := preload("res://core/highscores.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
 
 @onready var _round_label: Label = %RoundLabel
@@ -19,6 +20,8 @@ const SettingsPanel := preload("res://ui/settings_panel.gd")
 @onready var _footer: Label = %Footer
 @onready var _countdown_label: Label = %CountdownLabel
 @onready var _pause_menu: Control = %PauseMenu
+
+const RECORD_COLOR := Color(1.0, 0.82, 0.25)
 
 ## "Los!" wird kurz nach dem Countdown angezeigt.
 var _go_until_msec := 0
@@ -158,6 +161,7 @@ func _show_intro(info: MinigameInfo) -> void:
 		_add_text("%s: %s" % [Teams.team_name(i), ", ".join(names)], Teams.team_color(i))
 	if GameManager.minigame and not GameManager.minigame.is_participant():
 		_add_text("Du schaust in dieser Runde zu.", Color(1, 0.6, 0.6))
+	_add_record(info)
 	# Ladebalken
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
@@ -194,9 +198,41 @@ func _update_loading() -> void:
 
 func _show_round_results(info: MinigameInfo) -> void:
 	_set_header("Ergebnis", info.title if info else "")
+	_add_record(info)
 	for r: Dictionary in GameManager.round_results:
 		var place := "%d." % r["place"] if r["place"] > 0 else "–"
 		_add_row(place, r["name"], r["color"], "+%d" % r["points"], r["place"] > 0)
+
+
+## Ewiger Rekord des Minispiels; groß, wenn er gerade gebrochen wurde.
+func _add_record(info: MinigameInfo) -> void:
+	var record := GameManager.record
+	if info == null or record.is_empty():
+		return
+	var variant: String = " (%s)" % record["variant"] if record["variant"] != "" else ""
+	if not record.has("name"):
+		_add_text("Rekord%s: noch keiner, hol ihn dir!" % variant, RECORD_COLOR)
+	elif not record.get("broken", false):
+		_add_text("Rekord%s: %s" % [variant, _record_text(record, info)], RECORD_COLOR)
+	else:
+		var title := _add_text("NEUER REKORD!", RECORD_COLOR)
+		title.add_theme_font_size_override("font_size", 34)
+		var tween := title.create_tween().set_loops(6)
+		tween.tween_property(title, "modulate", Color.WHITE, 0.3)
+		tween.tween_property(title, "modulate", RECORD_COLOR, 0.3)
+		var line := _add_text("%s: %s%s" % [record["name"], _record_value(record, info), variant], RECORD_COLOR)
+		line.add_theme_font_size_override("font_size", 22)
+		var old: Dictionary = record["old"]
+		_add_text("Der allererste Rekord hier" if old.is_empty() else "Vorher: " + _record_text(old, info),
+				Color(0.8, 0.8, 0.8))
+
+
+func _record_value(entry: Dictionary, info: MinigameInfo) -> String:
+	return Highscores.format_value(entry["value"], info.record == MinigameInfo.Record.FASTEST, info.record_unit)
+
+
+func _record_text(entry: Dictionary, info: MinigameInfo) -> String:
+	return "%s von %s, %s" % [_record_value(entry, info), entry["name"], Highscores.format_date(entry["date"])]
 
 
 func _show_standings() -> void:
@@ -225,7 +261,7 @@ func _set_header(title: String, subtitle: String) -> void:
 	_subtitle.visible = subtitle != ""
 
 
-func _add_text(text: String, color: Color = Color.WHITE) -> void:
+func _add_text(text: String, color: Color = Color.WHITE) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.modulate = color
@@ -233,6 +269,7 @@ func _add_text(text: String, color: Color = Color.WHITE) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.custom_minimum_size.x = 500
 	_body.add_child(label)
+	return label
 
 
 func _add_row(place: String, player_name: String, color: int, value: String, active: bool) -> void:

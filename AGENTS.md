@@ -73,6 +73,7 @@ automatisch ein Release** an alle Spieler.
 | Rundenablauf, Punkte, Phasen | `core/game_manager.gd` (Autoload `GameManager`) |
 | Minispiel-Basisklasse | `core/minigame.gd` (`Minigame`) |
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
+| Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` (README, „Rekorde“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in der README |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |

@@ -160,6 +160,8 @@ After=network-online.target
 ExecStart=/opt/mongo-party/MongoParty.x86_64 --headless -- --server --port 7777
 Restart=on-failure
 User=mongoparty
+StateDirectory=mongo-party
+Environment=HOME=/var/lib/mongo-party
 
 [Install]
 WantedBy=multi-user.target
@@ -172,6 +174,8 @@ sudo systemctl enable --now mongo-party
 journalctl -u mongo-party -f                  # Log ansehen
 ```
 
+- `StateDirectory` und `HOME` geben dem Server einen Datenordner. Ohne ihn gehen die ewigen
+  Rekorde bei jedem Neustart verloren (siehe „Rekorde“).
 - Port **7777/UDP** in der Firewall öffnen (z. B. `sudo ufw allow 7777/udp`). Steht der
   Server zu Hause hinter einem Router, dort eine Portweiterleitung für UDP 7777 einrichten.
 - **Update:** neue Datei bauen, hochladen, `sudo systemctl restart mongo-party`. Die
@@ -208,6 +212,7 @@ Nur für den Server (bzw. Host):
 | Argument            | Wirkung                                                        |
 |---------------------|----------------------------------------------------------------|
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
+| `--records DATEI`   | Rekorde in dieser Datei führen (voller Pfad), z. B. für Testläufe |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
@@ -295,6 +300,49 @@ jeder Änderung den kompletten Zustand an alle. Jede Instanz lädt das aktuelle 
 unter `Main/World/Minigame`, also unter demselben Pfad auf allen Rechnern. Dadurch
 funktionieren RPCs innerhalb der Minispiel-Szene. Auch der dedizierte Server lädt das
 Minispiel, ohne Bild, und simuliert es.
+
+## Rekorde
+
+Der Server merkt sich je Minispiel den besten Wert aller Zeiten mit Name und Datum. Der
+Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen wurde.
+
+| Minispiel | Rekord | getrennt nach |
+|---|---|---|
+| Jump and Run | kürzeste Zeit | Strecke |
+| Kartrennen, Seifenkistenrennen | kürzeste Zeit | – |
+| Showdown | schnellster Treffer nach „ZIEH!“ | – |
+| Tasten-Duell | meiste Anschläge | – |
+| Lampenfieber | längste richtig geklickte Reihenfolge | – |
+| Malerei-Arena | meiste Felder | Besetzung (z. B. 4 Spieler, 2 Teams zu 3) |
+| Lasertag | meiste Punkte | Besetzung |
+
+- Datei: `user://rekorde.json` auf dem Server, mit `tools/server_update.sh` eingerichtet also
+  `/var/lib/mongo-party/.local/share/godot/app_userdata/Mongo Party/rekorde.json` (der Pfad
+  steht auch im Server-Log). Sie übersteht Neustart und Update. Fehlt sie oder ist sie kaputt
+  (dann bleibt sie als `rekorde.json.kaputt` liegen), fängt der Server neu an.
+- Kein Rekord: Gleichstand, vom Framework abgebrochene Runden, wer vor dem Ergebnis geht,
+  und unmögliche Werte (`record_min`, `record_max`).
+- Ändert sich eine Strecke oder Regel so, dass alte Werte nicht mehr vergleichbar sind, den
+  Eintrag bei gestopptem Server aus der Datei löschen.
+- Code: `core/highscores.gd`. Tests: `godot --headless --path . res://tools/highscore_test.tscn`
+  und `tools/highscore_lauf.sh AUSGABEORDNER` (Server und zwei Bots).
+
+**Ein Minispiel anmelden:** in der `info.tres`
+
+```
+record = 1                  # 1 = höchster Wert, 2 = kürzeste Zeit in Sekunden
+record_unit = "Treffer"     # nur bei 1
+```
+
+und im Skript, auf dem Server vor `finish()`:
+
+```gdscript
+report_record([id], wert)   # oder ein ganzes Team: report_record(teams[i], wert)
+```
+
+Nur bei Werten, die sonst nicht vergleichbar sind: `record_variant()` überschreiben, z. B. den
+Namen der Strecke oder `lineup()` (Besetzung) zurückgeben. Der Wert muss vom Server kommen,
+nie ungeprüft aus einem Client-RPC.
 
 ## Grafik
 
@@ -892,6 +940,7 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
 | `make_ranking(werte)`           | Rangliste aus Punktzahlen pro Spieler (im Team-Modus summiert) |
 | `make_team_ranking([a, b])`     | Rangliste aus einem Wert pro Team                          |
 | `is_team_mode()`                | Wird diese Runde im Team gespielt?                         |
+| `report_record([id], wert)`     | Wert für den ewigen Rekord melden (siehe „Rekorde“)        |
 | `get_team_of(id)`               | Team-Index eines Spielers (-1 = kein Team)                 |
 | `can_capture_mouse()`           | Darf die Maus gefangen werden (Spiel läuft, kein Menü)?    |
 
