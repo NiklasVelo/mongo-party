@@ -21,6 +21,7 @@ const MINIGAMES: Array[String] = [
 	"res://minigames/showdown/info.tres",
 	"res://minigames/seifenkiste/info.tres",
 	"res://minigames/lasertag/info.tres",
+	"res://minigames/runner_sniper/info.tres",
 	"res://minigames/tasten_duell/info.tres",
 ]
 

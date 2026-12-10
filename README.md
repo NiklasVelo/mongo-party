@@ -7,7 +7,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“
-> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“ und „Tasten-Duell“.
+> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Sniper vs Runner“ und „Tasten-Duell“.
 
 ## Ordnerstruktur
 
@@ -812,6 +812,29 @@ eines Teams bekommen deshalb dieselben Punkte.
   fester Saat (`SEED`). Zwischen je zwei Zellen steht eine Wand, Wand mit Fenstern, Wand mit
   Tür, halbe oder niedrige Wand oder nichts (Anteile in `_random_edge`). Jede Zelle hat
   mindestens zwei Ausgänge, alle sind erreichbar. In der Mitte ein Podest mit zwei Rampen.
+
+## Sniper vs Runner
+
+- Ab 3 Spielern, nur solo. 3 Durchgänge à max. 75 s; je Durchgang 1 Sniper (ab 5 Spielern 2),
+  ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren.
+- **Runner** (Third Person, 1 Leben): vom Start über Markt und Baustelle in den Rohbau laufen,
+  springen, ducken, **Shift = Dash** (alle 3 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
+  wechselt in die Ego-Sicht und kann die Sniper erschießen.
+- **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
+  schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
+  6 s am Stück kurz aus. 3 Schuss, dann 3 s Nachladen. Die Lampe über dem Sniper zeigt es den
+  Runnern: rot = zielt, grün = lädt nach. In den ersten 5 s darf er nicht schießen.
+- Zeitfenster für die Runner: Nachladen, Laser, Rauchwolken (Schüsse gehen hindurch) und der
+  fahrende Container vor der Baustelle. Wer raus ist, schaut zu und wirft mit der Leertaste
+  Rauch vor den beobachteten Runner (alle zusammen einmal in 10 s).
+- Sind alle Sniper raus, haben die Runner noch 12 s freie Bahn; sind alle übrigen Runner im
+  Ziel, dauert das Duell höchstens 20 s.
+- Punkte je Durchgang: Runner je 1 für Markt, Baustelle und Ziel, dazu 2 für einen
+  erschossenen Sniper. Sniper 5 × Anteil der erwischten Runner (wer bei Zeitablauf nicht im
+  Ziel ist, zählt halb). Am Ende entscheidet die Summe.
+- Alle Werte stehen in `rules.gd`, Strecke und Deckungen in `course.gd`. Keine offene Stelle
+  ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
+  Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
 
 ## Ein neues Minispiel hinzufügen
 
