@@ -734,8 +734,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 - Noten laufen auf vier Klaviertasten zu (D, F, J, K oder die Pfeiltasten), alle spielen gleichzeitig dasselbe
   Stück (per Zufall, aus `assets/klavier/`). Nur solo. Eigene Stücke: [`docs/klavier.md`](docs/klavier.md).
-- Punkte je Note: perfekt (±45 ms) 100, gut (±90 ms) 60, knapp (±135 ms) 30. Alle 10 Treffer in Folge
-  steigt der Faktor, bis ×4. Verpasst oder daneben: Die Serie ist weg (Punkte behält man).
+- Punkte je Note: perfekt (±50 ms) 100, gut (±110 ms) 50. Ab 10 Treffern in Folge zählt alles doppelt, ab 25
+  dreifach, ab 50 vierfach. Verpasst oder daneben: Die Serie ist weg (Punkte behält man).
 - Wer verpasst, hört die Melodie nicht mehr, bis er wieder trifft; die Begleitung läuft weiter.
 - Rechts steht der Punktestand aller, die Figuren neben der Bahn jubeln ab einer Serie von 10.
 - **Zeit:** Maßgeblich ist, was gerade aus dem Lautsprecher kommt (Wiedergabestelle samt
