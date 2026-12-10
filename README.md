@@ -343,7 +343,9 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 
 Hüte, Haare, Masken und Bärte für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
 (drei Plätze: Haare/Hut, Gesicht, Bart). Die meisten schaltet man durch Erfolge frei, z. B. ein
-bestimmtes Minispiel gewinnen oder dreimal Letzter werden. In der Lobby stehen die Mitspieler mit
+bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
+Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
+grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
 ihrer Kosmetik links und rechts auf der Bühne.
 
 Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne

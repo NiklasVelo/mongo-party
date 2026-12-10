@@ -1,0 +1,30 @@
+{
+	"name": "Wikingerzöpfe",
+	"description": "Zehn Siege lang geflochten.",
+	"slot": "beard",
+	"unlock": {"type": "wins", "count": 10},
+	"parts": [
+		{"shape": "box", "color": "#c0521e", "pos": [0.275, -0.1, -0.12], "size": [0.06, 0.26, 0.2], "mirror": true},
+		{"shape": "box", "color": "#c0521e", "pos": [0, -0.21, -0.25], "size": [0.54, 0.12, 0.1]},
+		{"shape": "tube", "color": "#d4622a", "points": [[0, -0.1, -0.29], [0.11, -0.11, -0.31], [0.23, -0.18, -0.29]], "radii": [0.04, 0.055, 0.01], "mirror": true}
+	],
+	"groups": [
+		{ "pivot": [0.15, -0.22, -0.27], "swing": 0.8, "mirror": true, "parts": [
+			{"shape": "ball", "color": "#c0521e", "pos": [0.15, -0.28, -0.28], "size": [0.13, 0.11, 0.11]},
+			{"shape": "ball", "color": "#d4622a", "pos": [0.154, -0.36, -0.292], "size": [0.122, 0.11, 0.104]},
+			{"shape": "ball", "color": "#c0521e", "pos": [0.159, -0.44, -0.304], "size": [0.114, 0.11, 0.098]},
+			{"shape": "ball", "color": "#d4622a", "pos": [0.164, -0.52, -0.316], "size": [0.10600000000000001, 0.11, 0.092]},
+			{"shape": "cylinder", "color": "#ffd23f", "pos": [0.168, -0.59, -0.328], "radius": 0.052, "height": 0.05},
+			{"shape": "ball", "color": "#c0521e", "pos": [0.168, -0.65, -0.328], "size": [0.07, 0.1, 0.07]}
+		] },
+		{ "pivot": [0, -0.22, -0.28], "swing": 0.7, "parts": [
+			{"shape": "ball", "color": "#c0521e", "pos": [0.0, -0.28, -0.3], "size": [0.13, 0.11, 0.11]},
+			{"shape": "ball", "color": "#d4622a", "pos": [0.0, -0.36, -0.312], "size": [0.122, 0.11, 0.104]},
+			{"shape": "ball", "color": "#c0521e", "pos": [0.0, -0.44, -0.324], "size": [0.114, 0.11, 0.098]},
+			{"shape": "ball", "color": "#d4622a", "pos": [0.0, -0.52, -0.336], "size": [0.10600000000000001, 0.11, 0.092]},
+			{"shape": "ball", "color": "#c0521e", "pos": [0.0, -0.6, -0.348], "size": [0.098, 0.11, 0.086]},
+			{"shape": "cylinder", "color": "#ffd23f", "pos": [0.0, -0.67, -0.36], "radius": 0.052, "height": 0.05},
+			{"shape": "ball", "color": "#c0521e", "pos": [0.0, -0.73, -0.36], "size": [0.07, 0.1, 0.07]}
+		] }
+	]
+}

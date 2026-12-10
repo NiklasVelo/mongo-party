@@ -1,0 +1,26 @@
+{
+	"name": "Kleines UFO",
+	"description": "Wollte nur kurz nach dem Weg fragen.",
+	"slot": "hair",
+	"unlock": {"type": "different_wins", "count": 8},
+	"parts": [
+		{"shape": "cylinder", "color": "#b8ffd0", "pos": [0, 0.35, 0], "radius": 0.23, "height": 0.22, "top_radius": 0.1, "sides": 16, "outline": false},
+		{"shape": "ball", "color": "#9aa6b8", "pos": [0, 0.5, 0], "size": [0.74, 0.15, 0.74], "sides": 18},
+		{"shape": "cylinder", "color": "#6f7b8e", "pos": [0, 0.555, 0], "radius": 0.2, "height": 0.05, "top_radius": 0.17, "sides": 16},
+		{"shape": "ball", "color": "#7be04f", "pos": [0, 0.655, 0], "size": [0.25, 0.26, 0.23]},
+		{"shape": "ball", "color": "#141414", "pos": [0.06, 0.68, -0.1], "rot": [0, 0, -25], "size": [0.075, 0.1, 0.05], "outline": false, "mirror": true},
+		{"shape": "ball", "color": "#141414", "pos": [0.06, 0.68, 0.1], "rot": [0, 0, -25], "size": [0.075, 0.1, 0.05], "outline": false, "mirror": true}
+	],
+	"groups": [
+		{ "pivot": [0, 0.5, 0], "spin": 110, "parts": [
+			{"shape": "ball", "color": "#ff4f6d", "pos": [0.33, 0.5, 0.0], "size": [0.075, 0.075, 0.075]},
+			{"shape": "ball", "color": "#ffe14a", "pos": [0.233, 0.5, 0.233], "size": [0.075, 0.075, 0.075]},
+			{"shape": "ball", "color": "#5be36a", "pos": [0.0, 0.5, 0.33], "size": [0.075, 0.075, 0.075]},
+			{"shape": "ball", "color": "#4fc3ff", "pos": [-0.233, 0.5, 0.233], "size": [0.075, 0.075, 0.075]},
+			{"shape": "ball", "color": "#ff4f6d", "pos": [-0.33, 0.5, 0.0], "size": [0.075, 0.075, 0.075]},
+			{"shape": "ball", "color": "#ffe14a", "pos": [-0.233, 0.5, -0.233], "size": [0.075, 0.075, 0.075]},
+			{"shape": "ball", "color": "#5be36a", "pos": [0.0, 0.5, -0.33], "size": [0.075, 0.075, 0.075]},
+			{"shape": "ball", "color": "#4fc3ff", "pos": [0.233, 0.5, -0.233], "size": [0.075, 0.075, 0.075]}
+		] }
+	]
+}

@@ -1,0 +1,18 @@
+{
+	"name": "Augenklappe",
+	"description": "Das Auge ist noch da. Es sieht nur cooler aus.",
+	"slot": "face",
+	"unlock": {"type": "rounds", "count": 8},
+	"parts": [
+		{"shape": "ball", "color": "#1b1a20", "pos": [-0.12, 0.05, -0.325], "size": [0.22, 0.21, 0.08]},
+		{"shape": "box", "color": "#1b1a20", "pos": [-0.12, 0.1, -0.325], "size": [0.2, 0.07, 0.06]},
+		{"shape": "box", "color": "#1b1a20", "pos": [0, 0.11, -0.25], "rot": [0, 0, 20], "size": [0.58, 0.035, 0.03]},
+		{"shape": "box", "color": "#1b1a20", "pos": [0.27, 0.208, 0], "size": [0.03, 0.035, 0.52]},
+		{"shape": "box", "color": "#1b1a20", "pos": [-0.27, 0.012, 0], "size": [0.03, 0.035, 0.52]},
+		{"shape": "box", "color": "#1b1a20", "pos": [0, 0.11, 0.25], "rot": [0, 0, 20], "size": [0.58, 0.035, 0.03]},
+		{"shape": "ball", "color": "#f5f1e6", "pos": [-0.12, 0.065, -0.365], "size": [0.075, 0.07, 0.03], "outline": false},
+		{"shape": "box", "color": "#f5f1e6", "pos": [-0.12, 0.03, -0.36], "size": [0.04, 0.03, 0.02], "outline": false},
+		{"shape": "ball", "color": "#1b1a20", "pos": [-0.138, 0.065, -0.38], "size": [0.02, 0.022, 0.012], "outline": false},
+		{"shape": "ball", "color": "#1b1a20", "pos": [-0.102, 0.065, -0.38], "size": [0.02, 0.022, 0.012], "outline": false}
+	]
+}

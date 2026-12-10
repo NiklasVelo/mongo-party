@@ -1,0 +1,22 @@
+{
+	"name": "Disco-Afro",
+	"description": "Darin sind schon drei Minispiele verloren gegangen.",
+	"slot": "hair",
+	"unlock": {"type": "rounds", "count": 20},
+	"parts": [
+		{"shape": "ball", "color": "#4a2a17", "pos": [0, 0.47, 0.02], "size": [0.84, 0.6, 0.78], "sides": 16},
+		{"shape": "ball", "color": "#43250f", "pos": [0.267, 0.42, 0.097], "size": [0.36, 0.36, 0.34], "sides": 10},
+		{"shape": "ball", "color": "#54301b", "pos": [0.102, 0.42, 0.262], "size": [0.36, 0.36, 0.34], "sides": 10},
+		{"shape": "ball", "color": "#43250f", "pos": [-0.14, 0.42, 0.245], "size": [0.36, 0.36, 0.34], "sides": 10},
+		{"shape": "ball", "color": "#54301b", "pos": [-0.277, 0.42, 0.059], "size": [0.36, 0.36, 0.34], "sides": 10},
+		{"shape": "ball", "color": "#43250f", "pos": [-0.205, 0.42, -0.157], "size": [0.36, 0.36, 0.34], "sides": 10},
+		{"shape": "ball", "color": "#54301b", "pos": [0.021, 0.42, -0.239], "size": [0.36, 0.36, 0.34], "sides": 10},
+		{"shape": "ball", "color": "#43250f", "pos": [0.231, 0.42, -0.126], "size": [0.36, 0.36, 0.34], "sides": 10},
+		{"shape": "ball", "color": "#43250f", "pos": [0.149, 0.62, 0.116], "size": [0.34, 0.3, 0.34], "sides": 10},
+		{"shape": "ball", "color": "#54301b", "pos": [-0.102, 0.62, 0.16], "size": [0.34, 0.3, 0.34], "sides": 10},
+		{"shape": "ball", "color": "#43250f", "pos": [-0.149, 0.62, -0.076], "size": [0.34, 0.3, 0.34], "sides": 10},
+		{"shape": "ball", "color": "#54301b", "pos": [0.102, 0.62, -0.12], "size": [0.34, 0.3, 0.34], "sides": 10},
+		{"shape": "box", "color": "#ff9d2e", "pos": [0.3, 0.66, 0.22], "rot": [0, -45, -40], "size": [0.05, 0.24, 0.03]},
+		{"shape": "box", "color": "#ff9d2e", "pos": [0.24, 0.6, 0.18], "rot": [0, -45, -40], "size": [0.2, 0.05, 0.03]}
+	]
+}

@@ -168,11 +168,13 @@ aufgesetzte Details).
 | Erfolge zählen und speichern | `cosmetic_stats.gd` (reine Daten), `cosmetic_progress.gd` (Autoload) |
 | Auf die Figur setzen | `Character.set_cosmetics()`, in Minispielen automatisch über `setup_for_player()` |
 | Netzwerk | `NetworkManager`, Abschnitt „Kosmetik“ |
-| Auswahlfenster, Meldung | `ui/wardrobe.gd`, `ui/unlock_toast.gd` |
+| Auswahlfenster, Vorschaubilder, Meldung | `ui/wardrobe.gd`, `ui/cosmetic_thumbs.gd`, `ui/unlock_toast.gd` |
 
 - Übertragen werden nur Kennungen. Server und Clients übergehen Unbekanntes.
 - Der Fortschritt liegt lokal in `user://kosmetik.json` und übersteht Updates. Der Server prüft
   nicht, ob jemand sein Stück wirklich freigespielt hat (nur Optik, unter Freunden).
+- Das Auswahlfenster nimmt neue Dateien von selbst auf: Karte, Zähler und Vorschaubild (auch das
+  graue für Gesperrtes) entstehen aus der Datei. Gesperrtes lässt sich nur anprobieren.
 - Umziehen geht im Hauptmenü und in der Lobby, nicht während einer Partie.
 - Materialien: bewusst `StandardMaterial3D` wie die Figur selbst. Der Oberflächen-Shader hängt an
   Weltkoordinaten (das Muster würde beim Laufen wandern), und Geister im Jump and Run brauchen
