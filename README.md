@@ -496,8 +496,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (beliebig oft). Auch in einen der Bäume; antippen kann man da nur den Stamm. Verwandelt laufen sie etwas langsamer.
 - Sucher (rotes Stirnband) tippen mit Linksklick aus der Nähe (3,2 m) an. Treffer auf einen
   Versteckten = gefunden, er sucht ab dann mit. Ein echtes Objekt antippen = 2 s Pause.
-- Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kaum sichtbares
+- Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kleines
   Wölkchen) und bekommt dafür +1.
+- Sucher hören Pfiffe lauter, weiter und mit stärkerer Trennung zwischen links und rechts.
 - Mit F pfeifen Versteckte in der Suchphase selbst, höchstens alle 10 s: +1, aber viel lauter und
   mit viel Rauch.
 - Punkte: bis zum Ende versteckt +4, je Pfiff +1, gefunden +1 je angefangene 30 s Suchzeit, jeder Fund +2.

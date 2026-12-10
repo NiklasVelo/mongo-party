@@ -5,7 +5,7 @@ extends Minigame
 ## Versteckphase: Die Sucher sehen nichts, die anderen laufen los und verwandeln sich mit
 ## E in das Objekt, das sie anschauen. Suchphase: Sucher tippen mit Linksklick auf
 ## verdächtige Objekte. Daneben getippt = kurze Pause. Wer gefunden wird, sucht ab dann mit.
-## Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kaum sichtbares
+## Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kleines
 ## Wölkchen) und bekommt dafür einen Bonuspunkt. Mit F kann man in der Suchphase alle 10 s selbst
 ## pfeifen: deutlich lauter und mit viel Rauch, dafür ein weiterer Punkt.
 ##
@@ -486,13 +486,22 @@ func _on_hint(points: Dictionary) -> void:
 	for id in _hiders:
 		var avatar := _avatars.get_avatar(id)
 		if avatar:
-			_burst(avatar.global_position + Vector3(0, 1.2, 0), 3, Color(0.9, 0.95, 1.0, 0.3), 0.06, 0.9)
-			Sfx.play_at("pieps", avatar.global_position, -8.0, 7.0)
+			_burst(avatar.global_position + Vector3(0, 1.2, 0), 8, Color(0.9, 0.95, 1.0, 0.35), 0.07, 1.1)
+			_play_whistle(avatar.global_position, -8.0, 7.0)
 	_update_scores()
 	if _hint_label and _seekers.has(local_id()):
 		_add_feed("Horch! Die Versteckten pfeifen.")
 	elif _hint_label and _hiders.has(local_id()):
 		_add_feed("Du hast gepfiffen: +%d" % HINT_POINTS)
+
+
+## Sucher hören Pfiffe lauter, weiter und deutlicher aus ihrer Richtung.
+func _play_whistle(pos: Vector3, volume_db: float, reach: float) -> void:
+	var seeking := _seekers.has(local_id())
+	var player := Sfx.play_at("pieps", pos, volume_db + (5.0 if seeking else 0.0), reach * (1.4 if seeking else 1.0))
+	if player and seeking:
+		player.panning_strength = 2.0 # volle Trennung links/rechts (Standard im Projekt: halb)
+		player.attenuation_filter_cutoff_hz = 20500.0 # in der Ferne nicht dumpf
 
 
 ## Freiwilliger Pfiff: weit zu hören und viel Rauch.
@@ -503,7 +512,7 @@ func _on_whistle(id: int, points: Dictionary) -> void:
 	var avatar := _avatars.get_avatar(id)
 	if avatar:
 		_burst(avatar.global_position + Vector3(0, 1.0, 0), 45, Color(0.92, 0.94, 0.97, 0.55), 0.2, 2.2)
-		Sfx.play_at("pieps", avatar.global_position, 3.0, 18.0)
+		_play_whistle(avatar.global_position, 3.0, 18.0)
 	_update_scores()
 	if id == local_id():
 		_whistle_left = WHISTLE_COOLDOWN
