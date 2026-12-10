@@ -43,6 +43,7 @@ automatisch ein Release** an alle Spieler.
   Mehrere Läufe parallel mit verschiedenen Ports. Screenshots mit ImageMagick
   `montage a.png b.png -tile 2x1 -geometry 853x690+4+4 sheet.png` zusammenfassen und ansehen.
 - `godot --headless --script …` funktioniert für Spielskripte **nicht** (keine Autoloads).
+  Ausnahme: `tools/kosmetik_test.gd` prüft nur Skripte ohne Autoloads und läuft so.
 - Nach einem neuen `class_name`: `godot --headless --path . --import`.
 - Die Bots in **Plattform-Fallen** funktionieren nur auf der obersten Ebene. **Nicht beheben**
   (Nutzerentscheidung: später spielen nur echte Spieler).
