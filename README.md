@@ -745,7 +745,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Wer verpasst, hört die Melodie nicht mehr, bis er wieder trifft; die Begleitung läuft weiter.
 - Eine falsche Taste klingt schief. Wer die Musik stumm gestellt hat, bekommt einen Hinweis.
 - Testbots treffen rund 80 % der Noten.
-- Rechts steht der Punktestand aller, die Figuren neben der Bahn jubeln ab einer Serie von 10.
+- Rechts steht der Punktestand aller. Die Figuren stehen als Band auf der Bühne (`stage.gd`): Wer trifft,
+  rockt, wer verpasst, stolpert. Ab einer Serie von 25 jubelt die Figur, und alle 25 Treffer das Publikum.
 - **Zeit:** Maßgeblich ist, was gerade aus dem Lautsprecher kommt (Wiedergabestelle samt
   Ausgabeverzögerung). Den Versatz von Funkkopfhörern kennt das System oft nicht: „Ton-Versatz“ in den
   Einstellungen oder im Spiel Bild auf/ab. Am Ende steht da, ob man im Schnitt zu früh oder spät ist.

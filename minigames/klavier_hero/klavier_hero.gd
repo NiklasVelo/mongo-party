@@ -15,6 +15,7 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const Judge := preload("res://minigames/klavier_hero/judge.gd")
 const Tracks := preload("res://minigames/klavier_hero/tracks.gd")
 const Teams := preload("res://core/teams.gd")
+const Stage := preload("res://minigames/klavier_hero/stage.gd")
 
 const LANES := Judge.LANES
 const KEYS: Array[Key] = [KEY_D, KEY_F, KEY_J, KEY_K]
@@ -46,8 +47,9 @@ const DELAY_STEP := 10
 const SPEED := 13.0
 const ROAD_LENGTH := 32.0
 const STAGE_Y := -0.6
-## Ab dieser Serie jubelt die Figur.
-const CHEER_STREAK := 10
+## Ab dieser Serie jubelt die Figur, und jedes Mal, wenn jemand wieder so viele Treffer
+## geschafft hat, auch das Publikum.
+const CHEER_STREAK := 25
 
 enum State { WAITING, RUNNING, OUTRO }
 
@@ -74,6 +76,7 @@ var _bot_plan: Array = []
 # Punkte wie vom Server gemeldet: id -> Zahl
 var _scores: Dictionary = {}
 var _streaks: Dictionary = {}
+var _fails: Dictionary = {} # verpasst und daneben
 var _left: Array[int] = []
 
 # Nur Server
@@ -90,6 +93,7 @@ var _missed_mat: StandardMaterial3D
 var _keys: Array[Node3D] = []
 var _flashes: Array[StandardMaterial3D] = []
 var _characters: Dictionary = {}
+var _stage: Stage
 var _rows: Dictionary = {} # id -> { "row", "score", "streak" }
 var _team_rows: Array[Dictionary] = [] # je Team { "row", "score" }
 var _list: VBoxContainer
@@ -114,6 +118,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	for id in p_players:
 		_scores[id] = 0
 		_streaks[id] = 0
+		_fails[id] = 0
 		if is_server() and _track:
 			_judges[id] = Judge.new(_track.times, _track.lanes, _track.lengths)
 	if is_server() and _track:
@@ -272,6 +277,7 @@ func _press(lane: int) -> void:
 	_keys[lane].rotation.x = 0.13
 	if note < 0:
 		_flashes[lane].albedo_color = Color(0.6, 0.6, 0.6, 0.35)
+		_stage.stumble(local_id())
 		_show_judgement("Daneben", Color(1.0, 0.4, 0.35))
 		_wrong_sound.pitch_scale = randf_range(0.94, 1.06)
 		_wrong_sound.play()
@@ -280,6 +286,7 @@ func _press(lane: int) -> void:
 	_notes[note].visible = _track.lengths[note] > 0 # gehaltene laufen noch durch
 	_delta_sum += _judge.last_delta
 	_set_melody(true)
+	_stage.rock(local_id())
 	var text := QUALITY_NAMES[_judge.last_quality]
 	if _judge.last_quality > 0:
 		text += "  (zu spät)" if _judge.last_delta > 0 else "  (zu früh)"
@@ -310,6 +317,7 @@ func _on_missed(notes: PackedInt32Array) -> void:
 		if _track.lengths[note] > 0:
 			(_notes[note].get_child(0) as MeshInstance3D).material_override = _missed_mat
 	_set_melody(false)
+	_stage.stumble(local_id())
 	_show_judgement("Verpasst", Color(1.0, 0.4, 0.35))
 
 
@@ -461,16 +469,17 @@ func _broadcast_scores() -> void:
 	var ids: Array = _judges.keys()
 	var scores: Array = ids.map(func(id: int) -> int: return _judges[id].score)
 	var streaks: Array = ids.map(func(id: int) -> int: return _judges[id].streak)
+	var fails: Array = ids.map(func(id: int) -> int: return _judges[id].missed + _judges[id].wrong)
 	var server_ms := _server_ms()
-	rpc_clients(&"_rpc_scores", server_ms, ids, scores, streaks)
-	_apply_scores(ids, scores, streaks)
+	rpc_clients(&"_rpc_scores", server_ms, ids, scores, streaks, fails)
+	_apply_scores(ids, scores, streaks, fails)
 
 
 # --- Server -> Clients ------------------------------------------------------------------------
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_scores(server_ms: int, ids: Array, scores: Array, streaks: Array) -> void:
-	_apply_scores(ids, scores, streaks)
+func _rpc_scores(server_ms: int, ids: Array, scores: Array, streaks: Array, fails: Array) -> void:
+	_apply_scores(ids, scores, streaks, fails)
 	_catch_up(server_ms)
 
 
@@ -484,10 +493,20 @@ func _rpc_game_over(winners: Array) -> void:
 	_on_game_over(winners)
 
 
-func _apply_scores(ids: Array, scores: Array, streaks: Array) -> void:
+func _apply_scores(ids: Array, scores: Array, streaks: Array, fails: Array) -> void:
 	for i in ids.size():
-		_scores[ids[i]] = scores[i]
-		_streaks[ids[i]] = streaks[i]
+		var id: int = ids[i]
+		if _stage and _state == State.RUNNING:
+			if streaks[i] / CHEER_STREAK > _streaks[id] / CHEER_STREAK:
+				_stage.cheer()
+			if id != local_id(): # die eigene Figur reagiert schon beim Anschlag
+				if fails[i] > _fails[id]:
+					_stage.stumble(id)
+				elif scores[i] > _scores[id]:
+					_stage.rock(id)
+		_scores[id] = scores[i]
+		_streaks[id] = streaks[i]
+		_fails[id] = fails[i]
 	_refresh_list()
 
 
@@ -645,6 +664,8 @@ func _build_stage() -> void:
 			SurfaceMaterial.make(Color(0.3, 0.19, 0.13), SurfaceMaterial.Kind.WOOD))
 	_add_box(self, Vector3(60, 26, 0.4), Vector3(0, 12, -44),
 			SurfaceMaterial.make(Color(0.42, 0.05, 0.1), SurfaceMaterial.Kind.PLASTER))
+	_stage = Stage.new()
+	add_child(_stage)
 	# Notenbahn mit Trennlinien und Trefferlinie
 	_add_box(self, Vector3(LANES + 0.3, 0.2, ROAD_LENGTH), Vector3(0, -0.12, -ROAD_LENGTH / 2.0), _flat(Color(0.07, 0.07, 0.1)))
 	for i in LANES + 1:
@@ -700,12 +721,19 @@ func _build_notes() -> void:
 		_notes.append(note)
 
 
-## Alle Figuren stehen links und rechts der Bahn, die eigene vorn links.
+## Alle Figuren stehen als Band links und rechts der Bahn, die eigene vorn links. Im Team-Modus
+## stehen die Teams abwechselnd, bei zweien also eines links und eines rechts.
 func _build_characters() -> void:
 	var order: Array[int] = players.duplicate()
 	if order.has(local_id()):
 		order.erase(local_id())
 		order.push_front(local_id())
+	if is_team_mode():
+		order.clear()
+		for k in teams[0].size():
+			for team: Array in teams:
+				if k < team.size():
+					order.append(team[k])
 	for i in order.size():
 		var id := order[i]
 		var character: Character = CharacterScene.instantiate()
@@ -716,6 +744,7 @@ func _build_characters() -> void:
 		character.position = Vector3(side * (4.3 + 0.5 * row), STAGE_Y, -3.5 - 3.2 * row)
 		character.rotation.y = PI + side * -0.35 # Blick (-Z) nach vorn zum Spieler, leicht zur Mitte
 		_characters[id] = character
+		_stage.add_member(id, character, i)
 
 
 func _lane_x(lane: int) -> float:
