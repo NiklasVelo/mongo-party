@@ -96,21 +96,32 @@ Beides geht von Linux aus; für Windows ist kein Windows-Rechner nötig. Der Ord
 steht in `.gitignore`. Die fertigen Dateien an die Mitspieler weitergeben; sie starten sie
 einfach per Doppelklick (Linux: vorher `chmod +x MongoParty.x86_64`).
 
-### Release für den Launcher
+### Branches, Version und Release
 
-Der [Launcher](https://github.com/devjosh8/mongo-party-launcher) installiert das neueste
-GitHub-Release dieses Repos. Veröffentlichen (baut, signiert, setzt die Version in
-`project.godot`, committet sie und lädt alles hoch):
+Entwickelt wird auf **`dev`**. Jeder Push auf **`main`** ist ein Release: GitHub
+(`.github/workflows/release.yml`) baut und signiert das Spiel und veröffentlicht es, der
+[Launcher](https://github.com/devjosh8/mongo-party-launcher) installiert es dann. Reine
+Änderungen an `*.md` lösen kein Release aus.
 
 ```bash
-tools/release.sh 1.0.1 "Was ist neu"             # veröffentlichen
-tools/release.sh --dry-run 1.0.1 "Was ist neu"   # nur bauen und signieren
+git switch main && git merge --ff-only dev && git push   # veröffentlichen
+git switch dev                                           # weiterentwickeln
 ```
 
-Voraussetzungen: `gh` (angemeldet mit `gh auth login`) und der private Signierschlüssel in
-`~/.config/mongo-party/release_key.pem` (einmalig anlegen: `tools/release.sh --init-key`).
-**Den Schlüssel sichern und nie ins Repo legen:** Ohne ihn bekommen verteilte Launcher keine
-Updates mehr. Danach auch den Server auf dieselbe Version bringen.
+Die **Versionsnummer** zählt dabei von selbst hoch (1.0.0 → 1.0.1 …), maßgeblich ist das letzte
+Release-Tag. Für einen größeren Sprung auf `dev` in `project.godot` z. B.
+`config/version="1.1.0-dev"` eintragen. Änderungsnotizen sind die Commit-Titel seit dem letzten
+Release. Im Repo endet die Version immer auf `-dev`.
+
+Im Spiel steht die Version im Hauptmenü unten rechts. **Nur gleiche Versionen spielen
+zusammen:** Server und Client vergleichen sie beim Verbinden, bevor der erste RPC läuft
+(`core/network_manager.gd`, „Versionsprüfung“). Nach jedem Release braucht also auch der Server
+die neue Version. Zwei Entwicklungsstände mit gleicher `-dev`-Nummer gelten als gleich.
+
+Lokal prüfen: `tools/release.sh --dry-run` (baut und signiert, lädt nichts hoch). Der private
+Signierschlüssel liegt in `~/.config/mongo-party/release_key.pem` und bei GitHub als Secret
+`RELEASE_KEY` im Environment `release` (nur Branch `main`). **Sichern und nie ins Repo legen:**
+Ohne ihn bekommen verteilte Launcher keine Updates mehr.
 
 ### Server deployen (Linux-Server, z. B. ein kleiner VPS)
 

@@ -18,7 +18,6 @@ signal disconnected(reason: String)
 signal player_registered(id: int)
 signal player_left(id: int, info: Dictionary)
 
-const PROTOCOL_VERSION := 1
 const DEFAULT_PORT := 7777
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 16
@@ -41,6 +40,11 @@ var _join_attempt := 0
 
 
 func _ready() -> void:
+	# Versionsprüfung vor jedem RPC (siehe "Versionsprüfung" unten)
+	var scene_multiplayer := multiplayer as SceneMultiplayer
+	scene_multiplayer.auth_callback = _on_auth_received
+	scene_multiplayer.peer_authenticating.connect(_on_peer_authenticating)
+	scene_multiplayer.peer_authentication_failed.connect(_on_peer_authentication_failed)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -57,7 +61,7 @@ func start_dedicated_server(port: int) -> Error:
 		return err
 	mode = Mode.SERVER
 	server_port = port
-	log_info("Dedizierter Server läuft auf Port %d (max. %d Spieler)" % [port, MAX_PLAYERS])
+	log_info("Dedizierter Server läuft auf Port %d (max. %d Spieler, Version %s)" % [port, MAX_PLAYERS, GameVersion.current()])
 	return OK
 
 
@@ -71,7 +75,7 @@ func host_game(player_name: String, port: int) -> Error:
 	server_port = port
 	_local_name = player_name
 	log_info("Host läuft auf Port %d" % port)
-	_server_register(1, player_name, PROTOCOL_VERSION)
+	_server_register(1, player_name)
 	return OK
 
 
@@ -214,9 +218,9 @@ func request_set_color(color: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_register(player_name: String, version: int) -> void:
+func _rpc_register(player_name: String) -> void:
 	if is_server():
-		_server_register(multiplayer.get_remote_sender_id(), player_name, version)
+		_server_register(multiplayer.get_remote_sender_id(), player_name)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -233,11 +237,8 @@ func _rpc_set_color(color: int) -> void:
 
 # --- Server-Logik --------------------------------------------------------------
 
-func _server_register(id: int, player_name: String, version: int) -> void:
+func _server_register(id: int, player_name: String) -> void:
 	if players.has(id):
-		return
-	if version != PROTOCOL_VERSION:
-		_kick(id, "Falsche Spielversion (Server: %d, du: %d)." % [PROTOCOL_VERSION, version])
 		return
 	if players.size() >= MAX_PLAYERS:
 		_kick(id, "Der Server ist voll (max. %d Spieler)." % MAX_PLAYERS)
@@ -353,11 +354,46 @@ func _on_players_updated() -> void:
 	players_changed.emit()
 
 
+# --- Versionsprüfung ------------------------------------------------------------
+# Läuft in der Anmeldephase von SceneMultiplayer, also bevor der erste RPC möglich ist:
+# Verschiedene Versionen können verschiedene RPCs haben, ein RPC wäre dafür unzuverlässig.
+# Beide Seiten schicken ihre Version als Text und lassen die Verbindung nur bei Gleichheit
+# zu. Dieses Format nie ändern, sonst klappt die Meldung zwischen alt und neu nicht mehr.
+
+func _on_peer_authenticating(id: int) -> void:
+	(multiplayer as SceneMultiplayer).send_auth(id, GameVersion.current().to_utf8_buffer())
+
+
+func _on_auth_received(id: int, data: PackedByteArray) -> void:
+	var other := data.slice(0, 32).get_string_from_utf8()
+	if other == GameVersion.current():
+		(multiplayer as SceneMultiplayer).complete_auth(id)
+	elif is_server():
+		# Der Client trennt sich selbst, sobald er unsere Version kennt; sonst
+		# trennt ihn die Zeitüberschreitung der Anmeldung (auth_timeout).
+		log_info("Spieler %d abgewiesen: Version %s statt %s" % [id, other.c_escape(), GameVersion.current()])
+	else:
+		_end_attempt.call_deferred("Andere Spielversion: Server %s, du %s. Beide brauchen dieselbe Version."
+				% [other, GameVersion.current()], _join_attempt)
+
+
+func _on_peer_authentication_failed(_id: int) -> void:
+	if mode == Mode.CLIENT:
+		_end_attempt.call_deferred("Anmeldung fehlgeschlagen. Haben du und der Server dieselbe Spielversion?",
+				_join_attempt)
+
+
+## Beendet nur diesen Verbindungsversuch (nicht einen inzwischen neu gestarteten).
+func _end_attempt(reason: String, attempt: int) -> void:
+	if attempt == _join_attempt:
+		_end(reason)
+
+
 # --- Signale der Multiplayer-API ---------------------------------------------
 
 func _on_connected_to_server() -> void:
 	# Verbindung steht -> beim Server mit Namen anmelden.
-	_rpc_register.rpc_id(1, _local_name, PROTOCOL_VERSION)
+	_rpc_register.rpc_id(1, _local_name)
 
 
 func _on_connection_failed() -> void:

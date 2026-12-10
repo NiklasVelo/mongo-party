@@ -35,12 +35,22 @@ func _ready() -> void:
 	_load_settings()
 	_name_edit.grab_focus()
 	get_window().title = "Mongo Party"
+	_add_version_label()
 	var title: Label = $Center/Panel/Margin/VBox/Title
 	title.add_theme_font_override("font", preload("res://assets/fonts/LuckiestGuy-Regular.ttf"))
 	title.add_theme_font_size_override("font_size", 52)
 	title.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.05, 0.3))
 	title.add_theme_constant_override("outline_size", 14)
+
+
+## Spielversion unten rechts
+func _add_version_label() -> void:
+	var label := Label.new()
+	label.text = "Version " + GameVersion.current()
+	label.modulate = Color(1, 1, 1, 0.7)
+	add_child(label)
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 
 
 func show_message(text: String, is_error: bool = false) -> void:

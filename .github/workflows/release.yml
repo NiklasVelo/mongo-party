@@ -1,0 +1,68 @@
+# Bei jedem Push auf main: Spiel für Linux und Windows bauen, signieren und als
+# GitHub-Release mit der nächsten Versionsnummer veröffentlichen (tools/release.sh).
+# Entwickelt wird auf dem Branch dev. Reine Textänderungen (*.md) lösen kein Release aus.
+#
+# Einmalig nötig: Environment "release" (nur Branch main erlaubt) mit dem Secret RELEASE_KEY
+# = privater Signierschlüssel (PEM, ~/.config/mongo-party/release_key.pem).
+name: Spiel-Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: game-release
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_BASE_URL: https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+  # SHA-512 aus SHA512-SUMS.txt des offiziellen Godot-Releases 4.7.2-stable
+  GODOT_ZIP_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+  TEMPLATES_SHA512: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Godot und Export-Vorlagen holen (Prüfsumme)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo godot.zip "$GODOT_BASE_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSLo templates.tpz "$GODOT_BASE_URL/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          echo "$GODOT_ZIP_SHA512  godot.zip" | sha512sum -c -
+          echo "$TEMPLATES_SHA512  templates.tpz" | sha512sum -c -
+          unzip -q godot.zip
+          echo "GODOT=$RUNNER_TEMP/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+          TPL="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TPL"
+          # Nur die vier gebrauchten Dateien entpacken (das Archiv hat über 1 GB).
+          unzip -q templates.tpz templates/linux_release.x86_64 templates/windows_release_x86_64.exe \
+            templates/windows_release_x86_64_console.exe templates/version.txt -d templates
+          cp templates/templates/linux_release.x86_64 templates/templates/windows_release_x86_64.exe \
+            templates/templates/windows_release_x86_64_console.exe templates/templates/version.txt "$TPL/"
+
+      - name: Bauen, signieren, veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+        run: |
+          if [ -z "$RELEASE_KEY" ]; then
+            echo "::error::Secret RELEASE_KEY fehlt (siehe Kopf dieser Datei)."
+            exit 1
+          fi
+          export MONGO_PARTY_KEY="$RUNNER_TEMP/release_key.pem"
+          ( umask 077; printf '%s\n' "$RELEASE_KEY" > "$MONGO_PARTY_KEY" )
+          unset RELEASE_KEY
+          trap 'rm -f "$MONGO_PARTY_KEY"' EXIT
+          tools/release.sh

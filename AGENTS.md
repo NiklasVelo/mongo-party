@@ -10,7 +10,8 @@ zu jedem Minispiel und zum Framework) und dann `git log --oneline | head -30`.
 **dedizierter Server** (ENet, Port 7777) simuliert alles, Clients verbinden sich. Eine Partie
 besteht aus N Runden, jede Runde ist ein zufälliges Minispiel. Ausgeliefert wird per
 Launcher auf Desktop-PCs (Linux/Windows), **nicht** im Web.
-Repo: `git@github.com:devjosh8/mongo-party.git`, Branch `main`.
+Repo: `git@github.com:devjosh8/mongo-party.git`. Entwickelt wird auf `dev`; **jeder Push auf `main` veröffentlicht
+automatisch ein Release** an alle Spieler.
 
 ## Feste Regeln (vom Nutzer vorgegeben)
 
@@ -20,7 +21,9 @@ Repo: `git@github.com:devjosh8/mongo-party.git`, Branch `main`.
   Kommentare, README, Commit-Messages und alle Texte im Spiel: **Deutsch**.
 
 **Git**
-- Nach jedem fertigen Feature committen **und pushen** (ausdrücklich erlaubt).
+- Nach jedem fertigen Feature committen **und auf `dev` pushen** (ausdrücklich erlaubt).
+- Auf `main` nur mergen/pushen, wenn der Nutzer ein Release will. Versionsnummer nie von Hand
+  für ein Release ändern, das macht der Workflow (README, „Branches, Version und Release“).
 - Commit-Messages auf Deutsch, Zeile `Co-Authored-By: …` des jeweiligen Modells am Ende.
 - `build/` (Binaries, Windows-Zip) wird nicht bei jedem Feature neu gebaut.
 

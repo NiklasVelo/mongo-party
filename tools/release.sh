@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # Veröffentlicht eine neue Spielversion als GitHub-Release, das der Launcher installiert.
 #
-#   tools/release.sh VERSION "Änderungsnotizen"   z. B. tools/release.sh 1.0.1 "Neues Minispiel"
-#   tools/release.sh --dry-run VERSION "Notizen"  nur bauen und signieren, nichts hochladen
+# Normalerweise ruft das der GitHub-Workflow bei jedem Push auf main auf
+# (.github/workflows/release.yml). Die Versionsnummer zählt automatisch hoch.
+#
+#   tools/release.sh                              bauen, signieren, veröffentlichen (nur von main)
+#   tools/release.sh --dry-run                    nur bauen und signieren, nichts hochladen
+#   tools/release.sh --next-version               nächste Versionsnummer ausgeben
 #   tools/release.sh --init-key                   einmalig: Signierschlüssel anlegen
 #   tools/release.sh --public-key                 öffentlichen Schlüssel ausgeben (für den Launcher)
 #
-# Der private Schlüssel liegt nur auf diesem Rechner: ~/.config/mongo-party/release_key.pem
-# (anderer Ort: Umgebungsvariable MONGO_PARTY_KEY). UNBEDINGT SICHERN: Ohne ihn bekommen
-# bereits verteilte Launcher keine Updates mehr. Niemals ins Repo oder zu GitHub legen.
+# Der private Schlüssel liegt in ~/.config/mongo-party/release_key.pem (anderer Ort:
+# Umgebungsvariable MONGO_PARTY_KEY) und als Secret RELEASE_KEY bei GitHub. UNBEDINGT
+# SICHERN: Ohne ihn bekommen verteilte Launcher keine Updates mehr. Nie ins Repo legen.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,6 +25,23 @@ GAME_PORT=7777
 
 die() { echo "FEHLER: $*" >&2; exit 1; }
 usage() { sed -n '2,11p' "${BASH_SOURCE[0]}"; }
+
+# Nächste Version: project.godot (ohne "-dev"), wenn höher als das letzte Release-Tag,
+# sonst letztes Release + 0.0.1. Für 1.1.0 also auf dev config/version="1.1.0-dev" eintragen.
+latest_version() {
+	git -C "$ROOT" ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/v||' \
+		| { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n 1
+}
+next_version() { # $1 = letztes Release (leer = keins)
+	local base
+	base="$(sed -n 's|^config/version="\([0-9]*\.[0-9]*\.[0-9]*\)\(-dev\)\{0,1\}"$|\1|p' "$ROOT/project.godot")"
+	[ -n "$base" ] || die "config/version in project.godot muss die Form 1.2.3-dev haben."
+	if [ -z "$1" ] || { [ "$base" != "$1" ] && [ "$(printf '%s\n' "$base" "$1" | sort -V | tail -n 1)" = "$base" ]; }; then
+		echo "$base"
+	else
+		echo "${1%.*}.$((${1##*.} + 1))"
+	fi
+}
 
 DRY_RUN=false
 case "${1:-}" in
@@ -35,16 +56,13 @@ case "${1:-}" in
 		[ -f "$KEY" ] || die "Kein Schlüssel ($KEY). Anlegen: tools/release.sh --init-key"
 		openssl pkey -in "$KEY" -pubout
 		exit 0 ;;
-	-h|--help|"") usage; exit 0 ;;
+	--next-version) LATEST="$(latest_version)"; next_version "$LATEST"; exit 0 ;;
+	-h|--help) usage; exit 0 ;;
 	--dry-run) DRY_RUN=true; shift ;;
 esac
-[ $# -eq 2 ] || { usage >&2; exit 1; }
-VERSION="$1"
-NOTES="$2"
+[ $# -eq 0 ] || { usage >&2; exit 1; }
 
 # --- Prüfungen -------------------------------------------------------------------
-[[ "$VERSION" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]] || die "Version muss die Form 1.2.3 haben: $VERSION"
-[ -n "$NOTES" ] || die "Änderungsnotizen fehlen."
 [ -f "$KEY" ] || die "Kein Schlüssel ($KEY). Anlegen: tools/release.sh --init-key"
 for tool in python3 openssl git "$GODOT"; do
 	command -v "$tool" >/dev/null || die "$tool wird gebraucht."
@@ -57,18 +75,21 @@ if ! $DRY_RUN; then
 	command -v gh >/dev/null || die "gh (GitHub-CLI) wird gebraucht."
 	gh auth status >/dev/null 2>&1 || die "Nicht bei GitHub angemeldet. Erst: gh auth login"
 	[ "$(git branch --show-current)" = main ] || die "Releases gibt es nur vom Branch main."
-	git fetch -q origin main
+	[ -n "${GITHUB_ACTIONS:-}" ] || git fetch -q origin main
 	[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "main und origin/main sind verschieden. Erst git pull / git push."
 fi
-# Der Launcher installiert nur höhere Versionen.
-LATEST="$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/v||' | { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n 1)"
+LATEST="$(latest_version)"
+VERSION="$(next_version "$LATEST")"
+# Änderungsnotizen: Commit-Titel seit dem letzten Release (höchstens 30)
 if [ -n "$LATEST" ]; then
-	[ "$VERSION" != "$LATEST" ] && [ "$(printf '%s\n' "$VERSION" "$LATEST" | sort -V | tail -n 1)" = "$VERSION" ] \
-		|| die "Version $VERSION ist nicht höher als die letzte ($LATEST)."
+	git fetch -q origin tag "v$LATEST"
+	NOTES="$(git log --no-merges --max-count=30 --format='- %s' "v$LATEST..HEAD")"
+	[ -n "$NOTES" ] || { echo "Keine neuen Commits seit $LATEST, nichts zu tun."; exit 0; }
+else
+	NOTES="Erste Version im Launcher"
 fi
 
-# --- Version eintragen (bei Fehler oder Probelauf wieder zurücknehmen) ---------------
-grep -q '^config/version="' project.godot || die "config/version fehlt in project.godot."
+# --- Version eintragen (nur für den Build, wird danach zurückgenommen) ---------------
 trap 'git checkout -q -- project.godot' EXIT
 sed -i "s|^config/version=.*|config/version=\"$VERSION\"|" project.godot
 
@@ -124,10 +145,6 @@ if $DRY_RUN; then
 fi
 
 # --- Veröffentlichen -----------------------------------------------------------------
-if ! git diff --quiet -- project.godot; then
-	git commit -q -m "Version $VERSION" -- project.godot
-	git push -q origin main
-fi
 # gh lädt erst alle Dateien in einen Entwurf hoch und veröffentlicht dann: Launcher sehen
 # nie ein halbes Release.
 gh release create "v$VERSION" "${FILES[@]}" --repo "$REPO" --target "$(git rev-parse HEAD)" \
