@@ -18,6 +18,8 @@ func _initialize() -> void:
 	_test_all_out()
 	_test_leaving()
 	_test_alone()
+	_test_together()
+	_test_together_game()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -80,7 +82,7 @@ func _round(rules: Rules, wrong: Array, late: Array = []) -> void:
 		var answers := {}
 		for id in active:
 			if not late.has(id):
-				answers[id] = { "ok": not wrong.has(id) }
+				answers[id] = { "ok": not wrong.has(id), "entered": true, "ms": 1000 * (1 + active.find(id)) }
 		for id in rules.losers(active, answers):
 			rules.eliminate(id)
 
@@ -142,3 +144,74 @@ func _test_alone() -> void:
 	_check(not rules.is_over() and not rules.is_decided_early(), "allein geht es weiter")
 	_round(rules, [7])
 	_check(rules.is_over() and rules.winners() == [7], "allein vorbei")
+
+
+# --- Mutation „Alle gleichzeitig“ ----------------------------------------------------
+
+## Wer fliegt raus? answers: id -> [richtig, mit Enter, Zeit in ms]
+func _losers(ids: Array[int], answers: Dictionary) -> Array[int]:
+	var full := {}
+	for id: int in answers:
+		full[id] = { "ok": answers[id][0], "entered": answers[id][1], "ms": answers[id][2] }
+	return Rules.new(ids, true).losers(ids, full)
+
+
+func _test_together() -> void:
+	var ids: Array[int] = [1, 2, 3]
+	_check(_losers(ids, { 1: [true, true, 500], 2: [true, true, 900], 3: [true, true, 700] }) == [2], "der Letzte fliegt")
+	_check(_losers(ids, { 2: [true, true, 900], 1: [false, true, 100], 3: [true, true, 700] }) == [1],
+			"nur der Falsche fliegt, nicht auch der Letzte")
+	_check(_losers(ids, { 1: [true, true, 500], 2: [true, true, 900] }) == [3], "ohne Antwort raus, der Letzte bleibt")
+	_check(_losers(ids, { 1: [false, true, 1], 2: [false, true, 2] }) == [1, 2, 3], "alle falsch: alle raus")
+	# Gleichstand
+	_check(_losers(ids, { 1: [true, true, 100], 2: [true, true, 900], 3: [true, true, 900] }).is_empty(), "Gleichstand: niemand")
+	_check(_losers(ids, { 1: [true, true, 100], 2: [true, true, 900], 3: [true, true, 900 + Rules.TIE_MS] }).is_empty(),
+			"fast gleichzeitig: niemand")
+	_check(_losers(ids, { 1: [true, true, 100], 2: [true, true, 900], 3: [true, true, 901 + Rules.TIE_MS] }) == [3],
+			"knapp Letzter fliegt")
+	_check(_losers(ids, { 1: [true, true, 900], 2: [true, true, 900], 3: [true, true, 2000] }) == [3],
+			"Gleichstand weiter vorn ist egal")
+	# Enter vergessen: nach allen mit Enter, auch wenn das Wort früher dastand
+	_check(_losers(ids, { 1: [true, true, 5000], 2: [true, false, 100], 3: [true, true, 700] }) == [2], "ohne Enter ist Letzter")
+	_check(_losers(ids, { 1: [true, true, 100], 2: [true, false, 800], 3: [true, false, 3000] }) == [3],
+			"mehrere ohne Enter: wer das Wort zuletzt fertig hatte")
+	_check(_losers(ids, { 1: [true, true, 100], 2: [true, false, 3000], 3: [true, false, 3000 + Rules.TIE_TYPED_MS] }).is_empty(),
+			"mehrere ohne Enter gleichzeitig: niemand")
+	# Allein fliegt man nicht, nur weil man Letzter ist
+	_check(_losers([1] as Array[int], { 1: [true, true, 900] }).is_empty(), "allein Letzter")
+	_check(_losers([1] as Array[int], { 1: [false, true, 900] }) == [1], "allein falsch")
+	# Wer mitten im Zug geht, steht nicht mehr in active, auch wenn seine Antwort noch da ist
+	_check(_losers([1, 2] as Array[int], { 3: [true, true, 9000], 1: [true, true, 100], 2: [true, true, 500] }) == [2],
+			"Gegangener zählt noch als Letzter")
+	# Ohne Mutation fliegt niemand, weil er Letzter ist
+	var full := { 1: { "ok": true, "entered": true, "ms": 1 }, 2: { "ok": true, "entered": false, "ms": 9 } }
+	_check(Rules.new([1, 2] as Array[int]).losers([1, 2] as Array[int], full).is_empty(), "Grundmodus kennt keinen Letzten")
+
+
+func _test_together_game() -> void:
+	for count in range(1, 9):
+		var order: Array[int] = []
+		for id in range(1, count + 1):
+			order.append(id)
+		var rules := Rules.new(order, true)
+		_check(rules.schedule == [1, 2, 3, 4, 5, 6, 6, 6], "%d Spieler: nicht alle Stufen" % count)
+		_check(rules.turn_groups() == [order], "nicht alle zusammen")
+		# Alle immer richtig: jede Runde fliegt genau einer
+		while not rules.is_over():
+			_round(rules, [])
+			_check(count == 1 or rules.alive.size() == count - rules.round_no, "%d Spieler: nicht genau einer raus" % count)
+		_check(rules.winners() == [1], "%d Spieler: Sieger %s" % [count, rules.winners()])
+		_check(rules.round_no == (8 if count == 1 else count - 1), "%d Spieler: %d Runden" % [count, rules.round_no])
+	# Immer Gleichstand: nach der dritten schwierigsten Runde gewinnen alle
+	var ids: Array[int] = [1, 2]
+	var tied := Rules.new(ids, true)
+	while not tied.is_over():
+		tied.next_round()
+		_check(tied.losers(ids, { 1: { "ok": true, "entered": true, "ms": 5 }, 2: { "ok": true, "entered": true, "ms": 5 } }).is_empty(),
+				"Gleichstand")
+	_check(tied.final_round() == 3 and tied.winners() == ids, "alle Überlebenden gewinnen")
+	# Alle zugleich falsch: geteilter Sieg
+	var all_out := Rules.new([1, 2, 3] as Array[int], true)
+	_round(all_out, [])
+	_round(all_out, [1, 2])
+	_check(all_out.is_over() and all_out.winners() == [1, 2] and all_out.scores()[3] < all_out.scores()[1], "alle raus: Sieg geteilt")

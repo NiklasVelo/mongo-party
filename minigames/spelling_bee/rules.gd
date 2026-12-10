@@ -32,6 +32,14 @@ const END_TIME := 2.5
 const LETTERS := "abcdefghijklmnopqrstuvwxyzäöüß"
 const MAX_LETTERS := 30
 
+# --- Mutation „Alle gleichzeitig“ ---
+const TOGETHER := "gleichzeitig"
+## Werden die beiden Langsamsten mit höchstens so viel Abstand fertig (ms), gilt das als
+## gleichzeitig (etwa ein Server-Takt) und niemand fliegt raus.
+const TIE_MS := 20
+## Dasselbe für alle, die Enter vergessen haben: Ihr Stand kommt nur alle 0,1 s beim Server an.
+const TIE_TYPED_MS := 120
+
 ## Wer noch dabei ist, in der Reihenfolge, in der getippt wird.
 var alive: Array[int] = []
 ## id -> Runde, in der der Spieler ausgeschieden ist.
@@ -40,14 +48,18 @@ var out_round: Dictionary = {}
 var round_no := 0
 ## Stufe jeder Runde.
 var schedule: Array[int] = []
+## Mutation „Alle gleichzeitig“: alle tippen zusammen dasselbe Wort.
+var together := false
 
 var _started_with := 0
 
 
-func _init(order: Array[int]) -> void:
+func _init(order: Array[int], p_together := false) -> void:
 	alive = order.duplicate()
+	together = p_together
 	_started_with = order.size()
-	schedule = make_schedule(order.size())
+	# Tippen alle zusammen, dauert eine Runde immer gleich lang: alle Stufen, egal wie viele da sind
+	schedule = make_schedule(1 if together else order.size())
 
 
 static func make_schedule(player_count: int) -> Array[int]:
@@ -111,17 +123,37 @@ func final_round() -> int:
 
 
 ## Wer tippt in dieser Runde zusammen? Jede Gruppe ist ein Zug.
-## Anschluss für die Mutation „alle gleichzeitig dasselbe Wort“: dort [alive.duplicate()].
 func turn_groups() -> Array:
+	if together:
+		return [alive.duplicate()]
 	return alive.map(func(id: int) -> Array: return [id])
 
 
-## Wer fliegt nach diesem Zug raus? answers: id -> { "ok": bool, ... }, in der Reihenfolge, in
-## der die Antworten ankamen; wer nicht rechtzeitig war, fehlt.
-## Anschluss für die Mutation: liegen alle richtig, fliegt der Letzte (answers.keys().back()).
+## Wer fliegt nach diesem Zug raus? answers: id -> { "ok": richtig?, "entered": mit Enter
+## abgeschickt?, "ms": wann fertig }; wer nicht rechtzeitig war, fehlt.
 func losers(active: Array[int], answers: Dictionary) -> Array[int]:
-	return active.filter(func(id: int) -> bool:
+	var out: Array[int] = active.filter(func(id: int) -> bool:
 		return not answers.has(id) or not answers[id]["ok"])
+	if together and out.is_empty():
+		return _slowest(active, answers)
+	return out
+
+
+## Alle haben es richtig: Wer war zuletzt fertig? Leer, wenn man allein ist oder die Letzten
+## gleichzeitig fertig waren. Wer Enter vergessen hat, kommt nach allen mit Enter.
+func _slowest(active: Array[int], answers: Dictionary) -> Array[int]:
+	var nobody: Array[int] = []
+	if active.size() < 2:
+		return nobody
+	var last: Array[int] = active.filter(func(id: int) -> bool: return not answers[id]["entered"])
+	var tie := TIE_TYPED_MS
+	if last.is_empty():
+		last = active.duplicate()
+		tie = TIE_MS
+	last.sort_custom(func(a: int, b: int) -> bool: return answers[a]["ms"] > answers[b]["ms"])
+	if last.size() > 1 and answers[last[0]]["ms"] - answers[last[1]]["ms"] <= tie:
+		return nobody
+	return last.slice(0, 1)
 
 
 func eliminate(id: int) -> void:
