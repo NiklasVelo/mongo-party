@@ -1,0 +1,26 @@
+{
+	"name": "Ofenkartoffel",
+	"description": "Frisch vom Grill. Bitte nicht weiterreichen.",
+	"slot": "hair",
+	"unlock": {"type": "win_minigame", "minigame": "hot_potato", "count": 1},
+	"parts": [
+		{"shape": "ball", "color": "#d4dce5", "pos": [0, 0.4, 0], "rot": [180, 0, 0], "size": [0.6, 0.34, 0.54], "half": true},
+		{"shape": "box", "color": "#e4ebf2", "pos": [0.249, 0.4, 0.092], "rot": [0, 68, 0], "size": [0.17, 0.16, 0.05], "taper": 0.25},
+		{"shape": "box", "color": "#c9d2dc", "pos": [0.103, 0.4, 0.222], "rot": [0, 22, 0], "size": [0.17, 0.16, 0.05], "taper": 0.25},
+		{"shape": "box", "color": "#e4ebf2", "pos": [-0.103, 0.4, 0.222], "rot": [0, -22, 0], "size": [0.17, 0.16, 0.05], "taper": 0.25},
+		{"shape": "box", "color": "#c9d2dc", "pos": [-0.249, 0.4, 0.092], "rot": [0, -68, 0], "size": [0.17, 0.16, 0.05], "taper": 0.25},
+		{"shape": "box", "color": "#e4ebf2", "pos": [-0.249, 0.4, -0.092], "rot": [0, -112, 0], "size": [0.17, 0.16, 0.05], "taper": 0.25},
+		{"shape": "box", "color": "#c9d2dc", "pos": [-0.103, 0.4, -0.222], "rot": [0, -157, 0], "size": [0.17, 0.16, 0.05], "taper": 0.25},
+		{"shape": "box", "color": "#e4ebf2", "pos": [0.103, 0.4, -0.222], "rot": [0, -202, 0], "size": [0.17, 0.16, 0.05], "taper": 0.25},
+		{"shape": "box", "color": "#c9d2dc", "pos": [0.249, 0.4, -0.092], "rot": [0, -248, 0], "size": [0.17, 0.16, 0.05], "taper": 0.25},
+		{"shape": "ball", "color": "#b5793a", "pos": [0, 0.43, 0], "size": [0.5, 0.3, 0.43]},
+		{"shape": "ball", "color": "#fffdf2", "pos": [0, 0.555, 0], "size": [0.3, 0.12, 0.24]},
+		{"shape": "ball", "color": "#fffdf2", "pos": [0.1, 0.53, 0.1], "size": [0.16, 0.1, 0.14]},
+		{"shape": "ball", "color": "#fffdf2", "pos": [-0.12, 0.52, 0.06], "size": [0.16, 0.12, 0.16]},
+		{"shape": "box", "color": "#3fae3a", "pos": [0.05, 0.62, 0.02], "rot": [0, 30, 0], "size": [0.05, 0.025, 0.02], "outline": false},
+		{"shape": "box", "color": "#3fae3a", "pos": [-0.07, 0.61, -0.03], "rot": [0, -40, 0], "size": [0.05, 0.025, 0.02], "outline": false},
+		{"shape": "box", "color": "#3fae3a", "pos": [0, 0.61, 0.07], "rot": [0, 80, 0], "size": [0.05, 0.025, 0.02], "outline": false},
+		{"shape": "box", "color": "#3fae3a", "pos": [-0.12, 0.585, 0.06], "rot": [0, 10, 0], "size": [0.05, 0.025, 0.02], "outline": false},
+		{"shape": "box", "color": "#3fae3a", "pos": [0.1, 0.585, 0.1], "rot": [0, -20, 0], "size": [0.05, 0.025, 0.02], "outline": false}
+	]
+}

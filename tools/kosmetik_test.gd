@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_files()
 	_test_network_values()
 	_test_broken_saves()
+	_test_old_save()
 	_test_counting()
 	_test_unlocks()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
@@ -73,6 +74,28 @@ func _test_broken_saves() -> void:
 	var json := JSON.new()
 	_check(json.parse(JSON.stringify(data)) == OK and Stats.normalize(json.data) == data, "Speichern und Laden verändert Daten")
 	_check(data["unlocked"].has("alt"), "unbekannte Kennung ging verloren")
+
+
+## Ein Spielstand aus der ersten Kosmetik-Version behält alles, und die alten Kennungen gibt es noch.
+func _test_old_save() -> void:
+	var first := { "hair": ["gummiente", "hasenohren", "irokese", "koenigskrone", "miku_twintails", "partyhut",
+			"poempel", "propellermuetze", "spiegelei", "teto_bohrer", "verkehrshuetchen", "zahnrad", "zylinder"],
+		"face": ["clownsnase", "grinsemaske", "gurkenmaske", "nerdbrille", "sonnenbrille"],
+		"beard": ["bananenbart", "rauschebart", "schnurrbart", "zweifingerbart"] }
+	var ids: Array = []
+	for slot: String in first:
+		ids.append_array(first[slot])
+		for id: String in first[slot]:
+			_check(Registry.sanitize({ slot: id }) == { slot: id }, "alte Kosmetik fehlt: " + id)
+	var worn := { "hair": "zylinder", "face": "grinsemaske", "beard": "rauschebart" }
+	var data := Stats.normalize({ "version": 1, "counts": { "rounds": 25, "wins": 4, "points": 160 },
+			"minigame_wins": { "showdown": 1 }, "unlocked": ids, "equipped": worn })
+	var fresh := Stats.collect_unlocks(data).map(func(c: RefCounted) -> String: return c.id)
+	for id: String in ids:
+		_check(data["unlocked"].has(id) and Stats.is_unlocked(Registry.get_cosmetic(id), data), id + " ging verloren")
+	_check(data["equipped"] == worn, "Angezogenes ging verloren")
+	_check(fresh.has("cowboyhut") and fresh.has("afro"), "frühere Erfolge zählen nicht für neue Stücke")
+	_check(not fresh.has("wikingerbart"), "Stück ohne Erfolg freigeschaltet")
 
 
 func _result(id: int, place: int) -> Dictionary:

@@ -1,0 +1,14 @@
+{
+	"name": "Künstler-Baskenmütze",
+	"description": "Das ist keine Wurst. Das ist moderne Kunst.",
+	"slot": "hair",
+	"unlock": {"type": "win_minigame", "minigame": "kritzel_raten", "count": 1},
+	"parts": [
+		{"shape": "ring", "color": "#3a1420", "pos": [0, 0.255, 0], "radius": 0.26, "thickness": 0.028},
+		{"shape": "ball", "color": "#c8283c", "pos": [0.07, 0.32, 0.02], "rot": [0, 0, -9], "size": [0.74, 0.2, 0.66]},
+		{"shape": "cylinder", "color": "#8f1a2b", "pos": [0.085, 0.43, 0.02], "rot": [0, 0, -15], "radius": 0.018, "height": 0.07},
+		{"shape": "cylinder", "color": "#ffc928", "pos": [0.295, 0.16, -0.02], "rot": [-80, 0, 0], "radius": 0.026, "height": 0.42, "sides": 6},
+		{"shape": "cylinder", "color": "#f0d0a0", "pos": [0.295, 0.202, -0.258], "rot": [-80, 0, 0], "radius": 0.026, "height": 0.06, "top_radius": 0, "sides": 6},
+		{"shape": "cylinder", "color": "#ff8fb0", "pos": [0.295, 0.12, 0.207], "rot": [-80, 0, 0], "radius": 0.028, "height": 0.05, "sides": 8}
+	]
+}
