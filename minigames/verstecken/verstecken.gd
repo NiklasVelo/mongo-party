@@ -584,6 +584,11 @@ func _tap_from_camera(own: PlayerAvatar) -> void:
 		if avatar == null:
 			continue
 		var t := _ray_box(origin, dir, _hitbox(id, avatar))
+		var kind: int = _disguise.get(id, -1)
+		if kind >= 0 and Props.KINDS[kind].has("top"): # Baumkrone, wie beim echten Baum
+			var top: Array = Props.KINDS[kind]["top"]
+			var size: Vector3 = top[1]
+			t = minf(t, _ray_box(origin, dir, AABB(avatar.global_position + top[0] - size / 2.0, size)))
 		if t < best_t:
 			best_t = t
 			best_id = id
@@ -803,6 +808,14 @@ func _prop(kind: int, pos: Vector3, yaw: float) -> void:
 	col.shape = shape
 	col.position.y = size.y / 2.0
 	body.add_child(col)
+	if Props.KINDS[kind].has("top"):
+		var top: Array = Props.KINDS[kind]["top"]
+		var top_shape := BoxShape3D.new()
+		top_shape.size = top[1]
+		var top_col := CollisionShape3D.new()
+		top_col.shape = top_shape
+		top_col.position = top[0]
+		body.add_child(top_col)
 	_world.add_child(body)
 
 

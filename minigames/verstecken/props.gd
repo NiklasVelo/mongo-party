@@ -71,8 +71,9 @@ const KINDS: Array[Dictionary] = [
 		["box", Vector3(0.35, 0.4, 0.05), Vector3(0, 0.25, 0.55), Color(0.15, 0.1, 0.08)],
 	] },
 	# Als Letztes: Bäume stehen an festen Plätzen und werden nicht mit verteilt (SCATTERED).
-	# Antippen kann man nur den Stamm.
-	{ "name": "Baum", "size": Vector3(0.5, 2.4, 0.5), "parts": [
+	# "top": zweite Hüllbox [Mitte, Größe] für die Krone, sonst könnte man auf dem Stamm stehen.
+	{ "name": "Baum", "size": Vector3(0.5, 2.4, 0.5),
+		"top": [Vector3(0, 3.0, 0), Vector3(2.4, 1.8, 2.4)], "parts": [
 		["box", Vector3(0.5, 2.4, 0.5), Vector3(0, 1.2, 0), Color(0.42, 0.3, 0.2), SurfaceMaterial.Kind.WOOD],
 		["box", Vector3(2.4, 1.8, 2.4), Vector3(0, 3.0, 0), Color(0.28, 0.55, 0.25), SurfaceMaterial.Kind.FOLIAGE],
 	] },
