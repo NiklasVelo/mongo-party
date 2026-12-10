@@ -34,10 +34,16 @@ LANES = 4
 MIN_GAP = {"leicht": 0.38, "mittel": 0.2, "schwer": 0.13}
 
 
+## Ab dieser Tondauer (Sekunden) ist eine Note zu halten; der letzte Rest davon fällt weg, damit
+## man vor der nächsten Note Zeit zum Loslassen hat.
+MIN_HOLD = {"leicht": 0.7, "mittel": 0.6, "schwer": 0.5}
+HOLD_CUT = 0.15
+
+
 # --- Töne auf die vier Tasten verteilen ---------------------------------------------
 
 def thin(notes, min_gap):
-    """notes: [(Sekunde, Beat, Tonhöhe)] nach Zeit. Zu dichte Töne fallen weg, betonte bleiben."""
+    """notes: [(Sekunde, Beat, Tonhöhe, Dauer)] nach Zeit. Zu dichte Töne fallen weg, betonte bleiben."""
     def strength(beat):
         near = lambda step: abs(beat / step - round(beat / step)) * step < 0.04
         return 2 if near(1) else 1 if near(0.5) else 0
@@ -54,7 +60,7 @@ def thin(notes, min_gap):
 def lanes(notes):
     """Höherer Ton = weiter rechts, gemessen an den Tönen kurz davor und danach. [[Sekunde, Taste 1..4]]"""
     out, last_pitch, last_lane = [], None, None
-    for i, (time, _beat, pitch) in enumerate(notes):
+    for i, (time, _beat, pitch, _dur) in enumerate(notes):
         around = sorted({n[2] for n in notes[max(0, i - 5):i + 6]})
         rank = around.index(pitch)
         if len(around) >= LANES:
@@ -70,6 +76,30 @@ def lanes(notes):
         out.append([round(time, 3), lane + 1])
         last_pitch, last_lane = pitch, lane
     return out
+
+
+def near_beat(beat, step):
+    return abs(beat / step - round(beat / step)) * step < 0.04
+
+
+def make_chart(notes, level, double_step=1.0, min_gap=None):
+    """Aus Tönen [(Sekunde, Beat, Tonhöhe, Dauer)] die Noten eines Stücks: [[Sekunde, Taste]] oder
+    [[Sekunde, Taste, Haltedauer]]. Lange Töne sind zu halten; im
+    letzten Viertel des Stücks kommt alle double_step Beats ein Doppelgriff."""
+    notes = thin(notes, min_gap or MIN_GAP[level])
+    chart = lanes(notes)
+    start, end = notes[0][0], notes[-1][0]
+    doubles = []
+    for i, (time, beat, _pitch, dur) in enumerate(notes):
+        following = notes[i + 1][0] - time if i + 1 < len(notes) else dur
+        hold = round(min(dur, following) - HOLD_CUT, 3)
+        if min(dur, following) >= MIN_HOLD[level] - 0.002:
+            chart[i].append(hold)
+        if time >= start + 0.75 * (end - start) and near_beat(beat, double_step):
+            # Zwei Tasten weiter, also eine mit jeder Hand: D+J oder F+K
+            partner = chart[i][1] + (2 if chart[i][1] <= 2 else -2)
+            doubles.append([chart[i][0], partner] + chart[i][2:])
+    return sorted(chart + doubles)
 
 
 # --- Klavierton -----------------------------------------------------------------------
@@ -168,7 +198,7 @@ def write_track(track_id, meta, chart, melody=None, backing=None, musik=None, ve
     rows = [json.dumps(chart[i:i + 8])[1:-1] for i in range(0, len(chart), 8)]
     (folder / "noten.json").write_text(head + ',\n\t"noten": [\n\t\t' + ",\n\t\t".join(rows) + "\n\t]\n}\n",
                                        encoding="utf-8")
-    print(f"{folder.relative_to(ROOT)}: {len(chart)} Noten, {chart[-1][0]:.0f} s")
+    print(f"{folder.relative_to(ROOT)}: {len(chart)} Noten, {max(n[0] for n in chart):.0f} s")
 
 
 # --- MIDI lesen -------------------------------------------------------------------------
@@ -296,7 +326,8 @@ def main():
         melody.append(note)
     if len(melody) < 10:
         sys.exit("Zu wenig Noten für einen Track (siehe --liste und --spur).")
-    chart = lanes(thin([(to_sec(n[0]), n[0] / division, n[2]) for n in melody], MIN_GAP[args.schwierigkeit]))
+    chart = make_chart([(to_sec(n[0]), n[0] / division, n[2], to_sec(n[0] + n[1]) - to_sec(n[0])) for n in melody],
+                       args.schwierigkeit)
     chosen = set(melody)
     sound = lambda notes: [(to_sec(t), to_sec(t + d) - to_sec(t), p, 0.3 + 0.7 * v) for t, d, p, v, _c, _i in notes]
     meta = {"titel": args.titel or args.ordner.replace("_", " ").title(), "komponist": args.komponist,

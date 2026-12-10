@@ -14,7 +14,7 @@ import math
 import sys
 
 sys.dont_write_bytecode = True # kein __pycache__ im Projekt
-from klavier_aus_midi import MIN_GAP, lanes, thin, write_track
+from klavier_aus_midi import make_chart, write_track
 
 STEPS = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
 PAD = 0.5 # Stille vor dem ersten Ton
@@ -167,10 +167,13 @@ PIECES = {
 def build(track_id, only_notes=False):
     make, title, composer, level = PIECES[track_id]
     melody, backing, clock = make()
-    gap = 0.155 if track_id == "bergkoenig" else MIN_GAP[level]
+    gap = 0.155 if track_id == "bergkoenig" else None
+    # Beim einen sind die Beats Sechzehntel, das andere ist am Ende sehr schnell.
+    double_step = 2 if track_id in ("fuer_elise", "bergkoenig") else 1
     sound = lambda notes, vel: [(PAD + clock(b), clock(b + d) - clock(b), p, vel if i == 0 else vel * 0.6)
                                 for b, d, ps in notes for i, p in enumerate(ps)]
-    chart = lanes(thin([(PAD + clock(b), b, max(ps)) for b, _d, ps in sorted(melody)], gap))
+    chart = make_chart([(PAD + clock(b), b, max(ps), clock(b + d) - clock(b)) for b, d, ps in sorted(melody)],
+                       level, double_step, gap)
     meta = {"titel": title, "komponist": composer, "lizenz": "Komposition gemeinfrei, Noten und Ton CC0",
             "quelle": "Von Hand gesetzt und berechnet mit tools/klavier_stuecke.py", "schwierigkeit": level}
     write_track(track_id, meta, chart, sound(melody, 1.0), sound(backing, 0.5),

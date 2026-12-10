@@ -736,13 +736,15 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Stück (per Zufall, aus `assets/klavier/`). Nur solo. Eigene Stücke: [`docs/klavier.md`](docs/klavier.md).
 - Punkte je Note: perfekt (±50 ms) 100, gut (±110 ms) 50. Ab 10 Treffern in Folge zählt alles doppelt, ab 25
   dreifach, ab 50 vierfach. Verpasst oder daneben: Die Serie ist weg (Punkte behält man).
+- Noten mit Schweif hält man: Wer bis auf 110 ms genau an ihrem Ende loslässt, bekommt die Punkte des
+  Anschlags noch einmal. Falsch losgelassen kostet nur diese Punkte, nicht die Serie.
 - Wer verpasst, hört die Melodie nicht mehr, bis er wieder trifft; die Begleitung läuft weiter.
 - Rechts steht der Punktestand aller, die Figuren neben der Bahn jubeln ab einer Serie von 10.
 - **Zeit:** Maßgeblich ist, was gerade aus dem Lautsprecher kommt (Wiedergabestelle samt
   Ausgabeverzögerung). Den Versatz von Funkkopfhörern kennt das System oft nicht: „Ton-Versatz“ in den
   Einstellungen oder im Spiel Bild auf/ab. Am Ende steht da, ob man im Schnitt zu früh oder spät ist.
 - **Netzwerk:** Ob ein Anschlag trifft, rechnet der eigene Rechner sofort, der Ping ist egal. Zehnmal pro
-  Sekunde gehen die Anschläge mit ihren Zeiten an den Server. Der prüft sie (Reihenfolge, Uhrzeit,
+  Sekunde gehen Anschläge und Loslassen mit ihren Zeiten an den Server. Der prüft sie (Reihenfolge, Uhrzeit,
   Anzahl, Taste) und rechnet mit demselben Code (`judge.gd`) die Punkte selbst aus; nur die zählen. Nicht
   zu erkennen ist ein Programm, das im richtigen Moment drückt.
 - Der Start ist bei allen gleichzeitig: Jeder zieht die halbe Paketlaufzeit vom Vorlauf ab.

@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_test_tracks()
 	_test_broken_tracks()
 	_test_judge()
+	_test_holds()
 	_test_reports()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -36,6 +37,14 @@ func _test_tracks() -> void:
 		var music := Tracks.load_music(track)
 		_check(music != null, track.id + ": Ton lässt sich nicht laden")
 		_check(track.times.size() == track.lanes.size(), track.id + ": Noten unvollständig")
+		_check(track.times.size() == track.lengths.size(), track.id + ": Haltedauern unvollständig")
+		var holds := 0
+		var doubles := 0
+		for i in track.times.size():
+			holds += int(track.lengths[i] > 0)
+			doubles += int(i > 0 and track.times[i] == track.times[i - 1])
+		_check(holds >= 3, track.id + ": keine gehaltenen Noten")
+		_check(doubles >= 5, track.id + ": keine Doppelgriffe")
 		if music is AudioStreamSynchronized:
 			for i in 2:
 				var length := (music as AudioStreamSynchronized).get_sync_stream(i).get_length()
@@ -56,6 +65,11 @@ func _test_broken_tracks() -> void:
 	in_beats["bpm"] = 120
 	var track := Tracks.Track.new()
 	_check(Tracks.read(track, in_beats) == "" and track.times[2] == 500, "bpm wird falsch gerechnet")
+	var with_hold := good.duplicate(true)
+	with_hold["noten"].append([10, 1, 2])
+	track = Tracks.Track.new()
+	_check(Tracks.read(track, with_hold) == "" and track.lengths[-1] == 2000 and track.length_ms() == 12000,
+			"gehaltene Note wird falsch gelesen")
 	for data: Variant in [null, [], "x", 5, {}]:
 		_check(_read(data) != "", "Unsinn angenommen: %s" % [data])
 	var changes := {
@@ -68,7 +82,7 @@ func _test_broken_tracks() -> void:
 			var bad := good.duplicate(true)
 			bad[key] = value
 			_check(_read(bad) != "", "angenommen: %s = %s" % [key, value])
-	for note: Variant in [null, [], [1], [1, 2, 3], ["a", 1], [1, "a"], [-1, 1], [1e9, 1], [NAN, 1], [1, 0],
+	for note: Variant in [null, [], [1], [1, 2, 3, 4], [1, 2, "a"], [1, 2, -1], [1, 2, 0.1], [1, 2, NAN], [149, 2, 5], [0.5, 2, 2], ["a", 1], [1, "a"], [-1, 1], [1e9, 1], [NAN, 1], [1, 0],
 			[1, 5], [1, 2.5], [1, INF], [0.05, 1], {}]:
 		var bad := good.duplicate(true)
 		bad["noten"].append(note)
@@ -89,14 +103,18 @@ func _read(data: Variant) -> String:
 	return Tracks.read(Tracks.Track.new(), data)
 
 
-func _judge() -> Judge:
+func _judge(holds := false) -> Judge:
 	# 30 Noten, alle 500 ms, Taste reihum
 	var times := PackedInt32Array()
 	var lanes := PackedInt32Array()
 	for i in 30:
 		times.append(1000 + i * 500)
 		lanes.append(i % 4)
-	return Judge.new(times, lanes)
+	var lengths := PackedInt32Array()
+	lengths.resize(30)
+	if holds:
+		lengths.fill(400)
+	return Judge.new(times, lanes, lengths)
 
 
 func _test_judge() -> void:
@@ -122,20 +140,50 @@ func _test_judge() -> void:
 		_check(Judge.multiplier_for(pair[0]) == pair[1], "Faktor bei Serie %d" % pair[0])
 
 
+func _test_holds() -> void:
+	# Note 0: Taste 0, 1000 bis 2000 ms gehalten; Note 1: Taste 1, 1500 ms; Note 2: Taste 0, 2300 ms
+	var make := func() -> Judge:
+		return Judge.new(PackedInt32Array([1000, 1500, 2300]), PackedInt32Array([0, 1, 0]), PackedInt32Array([1000, 0, 0]))
+	var j: Judge = make.call()
+	_check(j.max_score() == 400, "Höchstpunktzahl mit gehaltener Note")
+	_check(j.release(1000, 0) == -1 and j.score == 0, "loslassen ohne Anschlag")
+	j.press(1000, 0)
+	_check(j.held_note(0) == 0 and j.score == 100, "Anschlag hält")
+	j.press(1500, 1)
+	_check(j.held_note(0) == 0 and j.held_note(1) == -1 and j.score == 200, "andere Taste löst das Halten nicht")
+	_check(j.release(2000 + 110, 0) == 0 and j.score == 300 and j.streak == 2, "am Ende losgelassen")
+	_check(j.release(2000, 0) == -1 and j.score == 300, "zweimal loslassen zählt nicht doppelt")
+	for time: int in [2000 - 111, 2000 + 111]:
+		j = make.call()
+		j.press(1000 + 60, 0)
+		j.press(1500, 1)
+		j.advance(time)
+		_check(j.release(time, 0) == -1 and j.score == 150 and j.streak == 2, "falsch losgelassen bei %d" % time)
+	j = make.call()
+	j.press(1000 + 60, 0)
+	_check(j.release(2000, 0) == 0 and j.score == 100, "dieselben Punkte noch einmal")
+	j = make.call()
+	j.press(1000, 0)
+	j.press(1200, 0)
+	_check(j.release(2000, 0) == -1 and j.score == 100, "neu angeschlagen ist losgelassen")
+	j = make.call()
+	_check(j.apply_report(PackedInt32Array([2000, 1000, 0, 1500, 1, 1990, 4]), 2000) == "" and j.score == 300,
+			"Server wertet das Loslassen")
+
+
 func _test_reports() -> void:
 	# Beim Spieler und auf dem Server kommt dasselbe heraus.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var client := _judge()
-	var server := _judge()
+	var client := _judge(true)
+	var server := _judge(true)
 	var report := PackedInt32Array()
 	for ms in range(0, 18000, 16):
 		client.advance(ms)
 		if rng.randf() < 0.1:
-			var lane := rng.randi() % 4
-			client.advance(ms)
-			client.press(ms, lane)
-			report.append_array([ms, lane])
+			var code := rng.randi() % 8
+			client.handle(ms, code)
+			report.append_array([ms, code])
 		if ms % 112 == 0:
 			_check(server.apply_report(PackedInt32Array([ms]) + report, ms + 80) == "", "ehrliche Meldung abgelehnt")
 			report.clear()
@@ -150,7 +198,7 @@ func _test_reports() -> void:
 	bad.call([1000, 1000], 1000, "gerade Länge")
 	bad.call([800], 1000, "rückwärts")
 	bad.call([9000, 1000, 0, 1500, 1], 1000, "Zukunft")
-	bad.call([1000, 1000, 4], 1000, "Taste 4")
+	bad.call([1000, 1000, 8], 1000, "Taste 8")
 	bad.call([1000, 1000, -1], 1000, "Taste -1")
 	bad.call([1000, 1001, 0], 1000, "Anschlag nach jetzt")
 	bad.call([1000, 899, 0], 1000, "Anschlag vor der letzten Meldung")
