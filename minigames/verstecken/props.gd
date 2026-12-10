@@ -2,6 +2,7 @@ extends RefCounted
 ## Objekte für das Versteckspiel: Hofkram, in den man sich verwandeln kann.
 ## Jede Art hat eine Hüllbox (size, Unterkante bei y = 0) und Bauteile für die Optik.
 ## Bauteil: [Form ("box" / "cyl" / "ball"), Größe, Mittelpunkt, Farbe]
+## Optional dahinter: Art der Oberfläche (SurfaceMaterial.Kind), sonst schlichte Farbe.
 ## Bei "cyl" ist Größe = (Radius, Höhe, -), bei "ball" = (Radius, Höhe, -).
 
 const KINDS: Array[Dictionary] = [
@@ -69,7 +70,16 @@ const KINDS: Array[Dictionary] = [
 		["box", Vector3(0.7, 0.15, 1.0), Vector3(0, 0.95, 0), Color(0.6, 0.2, 0.18)],
 		["box", Vector3(0.35, 0.4, 0.05), Vector3(0, 0.25, 0.55), Color(0.15, 0.1, 0.08)],
 	] },
+	# Als Letztes: Bäume stehen an festen Plätzen und werden nicht mit verteilt (SCATTERED).
+	# Antippen kann man nur den Stamm.
+	{ "name": "Baum", "size": Vector3(0.5, 2.4, 0.5), "parts": [
+		["box", Vector3(0.5, 2.4, 0.5), Vector3(0, 1.2, 0), Color(0.42, 0.3, 0.2), SurfaceMaterial.Kind.WOOD],
+		["box", Vector3(2.4, 1.8, 2.4), Vector3(0, 3.0, 0), Color(0.28, 0.55, 0.25), SurfaceMaterial.Kind.FOLIAGE],
+	] },
 ]
+## So viele Arten (von vorn) liegen zufällig verteilt auf dem Hof.
+const SCATTERED := 14
+const TREE := 14
 
 static var _materials: Dictionary = {}
 
@@ -102,7 +112,7 @@ static func build_visual(kind: int) -> Node3D:
 				mesh.rings = 6
 				mi.mesh = mesh
 		mi.position = part[2]
-		mi.material_override = material(part[3])
+		mi.material_override = SurfaceMaterial.make(part[3], part[4], 0.0) if part.size() > 4 else material(part[3])
 		root.add_child(mi)
 	return root
 

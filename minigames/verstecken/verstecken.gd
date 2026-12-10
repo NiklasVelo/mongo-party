@@ -6,7 +6,8 @@ extends Minigame
 ## E in das Objekt, das sie anschauen. Suchphase: Sucher tippen mit Linksklick auf
 ## verdächtige Objekte. Daneben getippt = kurze Pause. Wer gefunden wird, sucht ab dann mit.
 ## Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kaum sichtbares
-## Wölkchen) und bekommt dafür einen Bonuspunkt.
+## Wölkchen) und bekommt dafür einen Bonuspunkt. Mit F kann man in der Suchphase alle 10 s selbst
+## pfeifen: deutlich lauter und mit viel Rauch, dafür ein weiterer Punkt.
 ##
 ## Punkte: Bis zum Schluss versteckt +4, je Pfiff +1, gefunden +1 pro angefangene 30 s im Versteck,
 ## jeder Fund +2 für den Finder. Die Sucher wechseln jeden Durchgang.
@@ -23,6 +24,9 @@ const END_TIME := 4.0
 const HINT_INTERVAL := 20.0
 ## Bonus für jeden Versteckten pro Pfiff
 const HINT_POINTS := 1
+## Selbst pfeifen (F)
+const WHISTLE_COOLDOWN := 10.0
+const WHISTLE_POINTS := 1
 ## Reichweite fürs Antippen (vom Sucher aus) und fürs Verwandeln (vom Versteckten aus)
 const TAP_RANGE := 3.2
 const DISGUISE_RANGE := 6.0
@@ -54,6 +58,7 @@ var _order: Array[int] = [] # Reihenfolge, in der gesucht wird
 var _timer := 0.0
 var _hint_timer := 0.0
 var _seek_clock := 0.0
+var _whistle_at: Dictionary = {} # Peer-ID -> Zeitpunkt (ms) des letzten eigenen Pfiffs
 
 # Lokal
 var _camera: ThirdPersonCamera
@@ -61,6 +66,7 @@ var _tap_cooldown := 0.0
 var _want_tap := false
 var _want_disguise := false
 var _aim_kind := -1
+var _whistle_left := 0.0 # bis zum nächsten eigenen Pfiff
 var _status_label: Label
 var _center_label: Label
 var _hint_label: Label
@@ -127,6 +133,7 @@ func _process(delta: float) -> void:
 	if _state in [State.HIDE, State.SEEK]:
 		_time_left = maxf(0.0, _time_left - delta)
 	_tap_cooldown = maxf(0.0, _tap_cooldown - delta)
+	_whistle_left = maxf(0.0, _whistle_left - delta)
 	_update_disguise_transforms()
 	if _camera:
 		var own := _avatars.local_avatar
@@ -183,6 +190,7 @@ func _server_tick(delta: float) -> void:
 		State.HIDE:
 			_hint_timer = HINT_INTERVAL
 			_seek_clock = 0.0
+			_whistle_at.clear()
 			_set_state(State.SEEK, SEEK_TIME)
 		State.SEEK:
 			_end_round()
@@ -236,6 +244,22 @@ func _rpc_disguise_request(kind: int) -> void:
 		return
 	_on_disguise(id, kind)
 	rpc_clients(&"_rpc_disguise", id, kind)
+
+
+## Versteckter pfeift freiwillig (F).
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_whistle_request() -> void:
+	var id := get_sender_id()
+	if not is_server() or _state != State.SEEK or not _hiders.has(id):
+		return
+	# Etwas Spielraum, falls zwei Pakete kurz hintereinander ankommen
+	var now := Time.get_ticks_msec()
+	if now - int(_whistle_at.get(id, -100000)) < int((WHISTLE_COOLDOWN - 0.3) * 1000.0):
+		return
+	_whistle_at[id] = now
+	_points[id] = int(_points.get(id, 0)) + WHISTLE_POINTS
+	_on_whistle(id, _points.duplicate())
+	rpc_clients(&"_rpc_whistle", id, _points.duplicate())
 
 
 ## Sucher meldet einen Fund.
@@ -303,6 +327,11 @@ func _rpc_caught(victim: int, catcher: int, points: Dictionary) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _rpc_hint(points: Dictionary) -> void:
 	_on_hint(points)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_whistle(id: int, points: Dictionary) -> void:
+	_on_whistle(id, points)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -379,6 +408,7 @@ func _on_state(state: int, duration: float) -> void:
 			if _center_label.text.begins_with("Lauf"):
 				_center_label.text = "")
 	elif _state == State.SEEK:
+		_whistle_left = 0.0
 		Sfx.play("suche", -20.0, 0.0, self)
 		_center_label.text = "Die Suche beginnt!"
 		_after(1.5, func() -> void:
@@ -465,6 +495,21 @@ func _on_hint(points: Dictionary) -> void:
 		_add_feed("Du hast gepfiffen: +%d" % HINT_POINTS)
 
 
+## Freiwilliger Pfiff: weit zu hören und viel Rauch.
+func _on_whistle(id: int, points: Dictionary) -> void:
+	_points = points
+	if _camera == null:
+		return
+	var avatar := _avatars.get_avatar(id)
+	if avatar:
+		_burst(avatar.global_position + Vector3(0, 1.0, 0), 45, Color(0.92, 0.94, 0.97, 0.55), 0.2, 2.2)
+		Sfx.play_at("pieps", avatar.global_position, 3.0, 18.0)
+	_update_scores()
+	if id == local_id():
+		_whistle_left = WHISTLE_COOLDOWN
+		_add_feed("Du hast gepfiffen: +%d" % WHISTLE_POINTS)
+
+
 func _on_round_end(result: Dictionary) -> void:
 	_state = State.END
 	_points = result["points"]
@@ -505,6 +550,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_want_tap = true
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		_want_disguise = true
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F:
+		if _state == State.SEEK and _hiders.has(local_id()) and _whistle_left <= 0.0:
+			_whistle_left = 0.5 # bis die Antwort des Servers da ist
+			rpc_server(&"_rpc_whistle_request")
 
 
 func _ray_world() -> Dictionary:
@@ -600,6 +649,9 @@ func _bot_brain(pos: Vector3) -> Vector2:
 			if not _disguise.has(own.player_id) and _bot_wait <= 0.0:
 				_bot_wait = 2.0
 				rpc_server(&"_rpc_disguise_request", randi() % Props.KINDS.size())
+			elif _state == State.SEEK and _whistle_left <= 0.0:
+				_whistle_left = randf_range(10.0, 25.0)
+				rpc_server(&"_rpc_whistle_request")
 			return Vector2.ZERO
 		var to := Vector2(_bot_goal.x - pos.x, _bot_goal.z - pos.z)
 		if to.length() < 1.6:
@@ -663,8 +715,8 @@ func _build_farm() -> void:
 			Vector3(-6, 0, 9), Vector3(5, 0, 16), Vector3(-28, 0, -12), Vector3(28, 0, -14),
 			Vector3(12, 0, -28), Vector3(-15, 0, 28), Vector3(27, 0, 28), Vector3(-27, 0, 27),
 			Vector3(14, 0, 8), Vector3(-13, 0, -7)]:
-		_block(p + Vector3(0, 1.2, 0), Vector3(0.5, 2.4, 0.5), Color(0.42, 0.3, 0.2), G.WOOD)
-		_deco(p + Vector3(0, 3.0, 0), Vector3(2.4, 1.8, 2.4), Color(0.28, 0.55, 0.25), G.FOLIAGE)
+		# Verschieden gedreht, sonst fiele ein Verwandelter an seiner Drehung auf
+		_prop(Props.TREE, p, p.x * 1.7 + p.z * 0.9)
 		blocked.append(Rect2(p.x - 0.5, p.z - 0.5, 1.0, 1.0))
 	# Objekte verteilen. Feste Saat und NUR rng benutzen: Das Layout muss auf allen
 	# Rechnern gleich sein (sonst stünden Versteckte hinter Objekten, die andere nicht sehen).
@@ -674,7 +726,7 @@ func _build_farm() -> void:
 	var tries := 0
 	while placed.size() < PROP_COUNT and tries < 8000:
 		tries += 1
-		var kind := rng.randi() % Props.KINDS.size()
+		var kind := rng.randi() % Props.SCATTERED
 		var pos := Vector3(rng.randf_range(-HALF_SIZE + 1.5, HALF_SIZE - 1.5), 0,
 				rng.randf_range(-HALF_SIZE + 1.5, HALF_SIZE - 1.5))
 		# Häufchen: oft neben ein schon liegendes Objekt
@@ -912,6 +964,9 @@ func _update_hud() -> void:
 			_hint_label.text = "Du bist: %s  ·  Objekt anschauen + E: anderes Objekt" % Props.KINDS[_disguise[own]]["name"]
 		else:
 			_hint_label.text = "Schau ein Objekt an und drück E, um dich zu verwandeln"
+		if _state == State.SEEK:
+			_hint_label.text += "  ·  " + ("F: laut pfeifen (+%d)" % WHISTLE_POINTS if _whistle_left <= 0.0
+					else "Pfeifen in %d s" % ceili(_whistle_left))
 	elif _seekers.has(own) and _state == State.SEEK:
 		_hint_label.text = "Linksklick: verdächtiges Objekt antippen (aus der Nähe)"
 	else:

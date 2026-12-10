@@ -493,11 +493,13 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   reihum (3 Durchgänge, niemand sucht doppelt).
 - Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.
 - Versteckte schauen ein Objekt an und drücken E: Sie verwandeln sich in diese Objektart
-  (beliebig oft). Verwandelt laufen sie etwas langsamer.
+  (beliebig oft). Auch in einen der Bäume; antippen kann man da nur den Stamm. Verwandelt laufen sie etwas langsamer.
 - Sucher (rotes Stirnband) tippen mit Linksklick aus der Nähe (3,2 m) an. Treffer auf einen
   Versteckten = gefunden, er sucht ab dann mit. Ein echtes Objekt antippen = 2 s Pause.
 - Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kaum sichtbares
   Wölkchen) und bekommt dafür +1.
+- Mit F pfeifen Versteckte in der Suchphase selbst, höchstens alle 10 s: +1, aber viel lauter und
+  mit viel Rauch.
 - Punkte: bis zum Ende versteckt +4, je Pfiff +1, gefunden +1 je angefangene 30 s Suchzeit, jeder Fund +2.
 - Nur Solo. Testbots schummeln: Sucher-Bots wissen, wo die Versteckten sind.
 
