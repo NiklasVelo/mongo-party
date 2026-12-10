@@ -77,6 +77,13 @@ const CHESTS := 40
 const GROUND_SPOTS := 60
 ## Anteil der Fundstellen am Boden, an denen eine Waffe liegt.
 const GROUND_WEAPON_CHANCE := 0.5
+## Lootdrops je Runde: fester Zeitraum je Drop (s nach Spielbeginn); der letzte kommt nur mit
+## LAST_DROP_CHANCE, also zwei oder drei. Alle fallen in den Kreis, in den die Zone als Nächstes schrumpft.
+const DROP_TIMES: Array = [[60.0, 80.0], [140.0, 160.0], [212.0, 225.0]]
+const LAST_DROP_CHANCE := 0.5
+## Fallhöhe und Tempo am Fallschirm: 12 s vom Ansagen bis zur Landung.
+const DROP_HEIGHT := 60.0
+const DROP_SPEED := 5.0
 ## Reichweite für Aufheben und Öffnen: so weit bietet es das Spiel an ...
 const REACH := 2.4
 ## ... und so weit lässt es der Server zu (Netzwerkruckler).
@@ -125,6 +132,27 @@ static func roll_item(rng: RandomNumberGenerator) -> Dictionary:
 ## Inhalt einer Kiste: eine Waffe und ein Gegenstand.
 static func roll_chest(rng: RandomNumberGenerator) -> Array:
 	return [roll_weapon(rng), roll_item(rng)]
+
+
+## Lootdrop: immer eine lila oder goldene Waffe, dazu Heilung oder Schild. Waffe und Stufe sind
+## unter den erlaubten so verteilt wie sonst auch.
+static func roll_drop(rng: RandomNumberGenerator) -> Array:
+	var kinds := WEAPONS.keys().filter(func(k: String) -> bool:
+		return rarity_weights(k)[Rarity.PURPLE] + rarity_weights(k)[Rarity.GOLD] > 0)
+	var kind: String = kinds[pick_weighted(kinds.map(func(k: String) -> float: return WEAPONS[k]["chance"]), rng)]
+	var weights := rarity_weights(kind)
+	var rarity := pick_weighted([0, 0, 0, weights[Rarity.PURPLE], weights[Rarity.GOLD]], rng)
+	var help: String = ["medkit", "shield", "bandage"][rng.randi() % 3]
+	return [make_item(kind, rarity), make_item(help, -1, ITEMS[help]["stack"])]
+
+
+## Wann die Lootdrops dieser Runde kommen.
+static func roll_drop_times(rng: RandomNumberGenerator) -> Array[float]:
+	var times: Array[float] = []
+	for i in DROP_TIMES.size():
+		if i < DROP_TIMES.size() - 1 or rng.randf() < LAST_DROP_CHANCE:
+			times.append(rng.randf_range(DROP_TIMES[i][0], DROP_TIMES[i][1]))
+	return times
 
 
 ## Fundstelle am Boden: Waffe oder Gegenstand.

@@ -10,6 +10,8 @@ var zone: Array = []
 var next: Array = []
 ## Flugroute [von, nach] oder leer
 var route: Array = []
+## Lootdrops (x/z)
+var drops: Array = []
 var own_pos := Vector3.ZERO
 var own_yaw := 0.0
 var show_own := false
@@ -40,6 +42,10 @@ func _draw() -> void:
 		draw_arc(_to_map(zone[0]), maxf(1.0, zone[1] * k), 0.0, TAU, 64, Color(1.0, 0.3, 0.2), 2.5)
 	if next.size() == 2:
 		draw_arc(_to_map(next[0]), maxf(2.0, next[1] * k), 0.0, TAU, 64, Color.WHITE, 2.0)
+	for drop: Vector2 in drops:
+		var box := Rect2(_to_map(drop) - Vector2(5, 5), Vector2(10, 10))
+		draw_rect(box, Color(1.0, 0.8, 0.2))
+		draw_rect(box, Color.BLACK, false, 1.5)
 	if show_own:
 		var at := _to_map(Vector2(own_pos.x, own_pos.z))
 		var ahead := Vector2(-sin(own_yaw), -cos(own_yaw))

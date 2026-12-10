@@ -923,6 +923,9 @@ Server. 2 bis 8 Spieler, vorerst nur solo (Teams und Wiederbeleben fehlen noch).
   langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
   stehen fest, den Inhalt würfelt der Server jede Runde neu; übers Netz gehen nur Änderungen.
+- **Lootdrops:** zwei oder drei je Runde (`DROP_TIMES`), am Fallschirm in den Kreis, in den die Zone
+  als Nächstes schrumpft. Angesagt, mit Rauchsäule und als goldenes Quadrat auf der Minikarte.
+  Darin: immer eine lila oder goldene Waffe und Heilung oder Schild.
 - **Kampf** (`br_combat.gd`): Clients schicken nur Wünsche (schießen auf Punkt X, aufheben ...). Der
   Server prüft Phase, Feuerrate, Munition, Reichweite und Wände und rechnet Streuung und Treffer.
 - Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz

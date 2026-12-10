@@ -377,6 +377,7 @@ func _server_tick(delta: float) -> void:
 	for id: int in _alive:
 		_track_player(id, delta)
 	_combat.server_tick(delta)
+	_loot.server_tick()
 	if _end_left < 0.0:
 		_zone_tick(delta)
 		_flush_deaths()
@@ -480,6 +481,22 @@ func can_fight(id: int) -> bool:
 ## Wen Schüsse und Explosionen treffen können.
 func targets() -> Array[int]:
 	return _alive.filter(func(id: int) -> bool: return _phase.get(id) != Phase.PLANE)
+
+
+## Nur Server: Kreis, in den der nächste Lootdrop fällt.
+func drop_circle() -> Array:
+	var next := _zone.next_circle(_clock)
+	return next if not next.is_empty() else _zone.circle(_clock)
+
+
+## Alle hören und sehen, dass ein Lootdrop kommt.
+func announce_drop(pos: Vector3) -> void:
+	NetworkManager.log_info("Battle Royale: Lootdrop bei %d / %d" % [pos.x, pos.z])
+	if _feed == null:
+		return
+	_show_center("Lootdrop im Anflug!", 3.0)
+	_add_feed("Lootdrop: goldenes Quadrat auf der Karte, Rauchsäule")
+	Sfx.play("gong", -8.0)
 
 
 func same_unit(a: int, b: int) -> bool:
@@ -846,6 +863,7 @@ func _update_hud(own_alive: bool) -> void:
 	_minimap.route = [Vector2(_route_from.x, _route_from.z), Vector2(_route_to.x, _route_to.z)] \
 			if _clock < FLIGHT_TIME else []
 	_minimap.show_own = own_alive
+	_minimap.drops = _loot.open_drops()
 	if own_alive:
 		_minimap.own_pos = _avatars.local_avatar.global_position
 		_minimap.own_yaw = _camera.yaw

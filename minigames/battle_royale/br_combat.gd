@@ -833,7 +833,7 @@ func _bot_pick_loot(pos: Vector3, zone: Array) -> Dictionary:
 		var list := _loot.chests if is_chest else _loot.items
 		for id: int in list:
 			var at: Vector3 = list[id]["pos"]
-			if _bot_avoid.has([is_chest, id]) or (is_chest and list[id]["open"]) \
+			if _bot_avoid.has([is_chest, id]) or (is_chest and not _loot.is_ready(id)) \
 					or Vector2(at.x, at.z).distance_to(zone[0]) > zone[1]:
 				continue
 			if pos.distance_to(at) < best_distance:

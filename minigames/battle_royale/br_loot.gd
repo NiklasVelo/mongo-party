@@ -1,5 +1,5 @@
 extends Node3D
-## Beute auf der Karte: Kisten und herumliegende Gegenstände.
+## Beute auf der Karte: Kisten, Lootdrops und herumliegende Gegenstände.
 ##
 ## Die Plätze stehen durch die Karte fest und sind überall gleich. Was darin liegt, weiß nur der
 ## Server: Er schickt beim Start einmal alles, was offen herumliegt (_rpc_snapshot), und danach
@@ -10,20 +10,26 @@ const BrMap := preload("res://minigames/battle_royale/br_map.gd")
 const Models := preload("res://minigames/battle_royale/br_models.gd")
 
 const SEED := 1940
+const FIRST_DROP := 1000
 const VIEW_RANGE := 90.0
 const HUM_RANGE := 14.0
 const CHEST_SIZE := Vector3(1.0, 0.7, 0.62)
 
-## Kisten: Index -> { "pos", "open", "node" }
+## Kisten: Index -> { "pos", "open", "node" }. Lootdrops stehen ab FIRST_DROP mit darin und haben
+## zusätzlich "land": Spielzeit, zu der sie aufsetzen.
 var chests: Dictionary = {}
 ## Herumliegendes: Nummer -> { "item", "pos", "node" }
 var items: Dictionary = {}
 ## Nur Server: so viele Kisten gingen auf.
 var opened := 0
 
-var _game: Minigame
+## battle_royale.gd (ohne Typ, sonst lüden sich die Skripte gegenseitig)
+var _game: Variant
+var _map: BrMap
 var _rng := RandomNumberGenerator.new()
 var _next_id := 1
+var _next_drop := FIRST_DROP
+var _drop_times: Array[float] = [] # nur Server
 var _contents: Dictionary = {}   # nur Server: Kiste -> Array von Gegenständen
 var _snapshot_sent: Dictionary = {} # nur Server: wer den Anfangsstand schon hat
 var _hum: AudioStreamPlayer3D
@@ -31,8 +37,9 @@ var _hum: AudioStreamPlayer3D
 
 # --- Aufbau (überall gleich) ---------------------------------------------------------------
 
-func setup(game: Minigame, map: BrMap) -> void:
+func setup(game: Node, map: BrMap) -> void:
 	_game = game
+	_map = map
 	_rng.randomize()
 	var spots := make_spots(map)
 	var body := StaticBody3D.new()
@@ -50,6 +57,7 @@ func setup(game: Minigame, map: BrMap) -> void:
 	if _game.is_server():
 		for i: int in chests:
 			_contents[i] = Rules.roll_chest(_rng)
+		_drop_times = Rules.roll_drop_times(_rng)
 		for pos: Vector3 in spots["ground"]:
 			_add_item(_next_id, Rules.roll_ground(_rng), pos)
 			_next_id += 1
@@ -153,7 +161,22 @@ func _rpc_request_snapshot() -> void:
 	if not _game.is_server() or _snapshot_sent.has(id):
 		return
 	_snapshot_sent[id] = true
-	_rpc_snapshot.rpc_id(id, _opened_list(), _pack_items(items.keys()))
+	_rpc_snapshot.rpc_id(id, _drop_list(), _opened_list(), _pack_items(items.keys()))
+
+
+## Lootdrops als [[Nummer, Position, Landezeit], ...]
+func _drop_list() -> Array:
+	return chests.keys().filter(is_drop).map(func(i: int) -> Array: return [i, chests[i]["pos"], chests[i]["land"]])
+
+
+func is_drop(index: int) -> bool:
+	return index >= FIRST_DROP
+
+
+## Kann man sie öffnen? (zu, und als Lootdrop schon unten)
+func is_ready(index: int) -> bool:
+	var chest: Dictionary = chests.get(index, {})
+	return not chest.is_empty() and not chest["open"] and _game.clock() >= float(chest.get("land", 0.0))
 
 
 func _opened_list() -> Array:
@@ -187,7 +210,7 @@ func can_reach(from: Vector3, to: Vector3, reach: float) -> bool:
 ## Kiste öffnen: Der Inhalt springt vor den Spieler.
 func server_open(index: int, from: Vector3) -> bool:
 	var chest: Dictionary = chests.get(index, {})
-	if chest.is_empty() or chest["open"] or not can_reach(from, chest["pos"], Rules.SERVER_REACH):
+	if not is_ready(index) or not can_reach(from, chest["pos"], Rules.SERVER_REACH):
 		return false
 	opened += 1
 	_open(index)
@@ -196,6 +219,38 @@ func server_open(index: int, from: Vector3) -> bool:
 	spill(_contents.get(index, []), chest["pos"], Vector2(out.x, out.z).angle())
 	_contents.erase(index)
 	return true
+
+
+## Fällige Lootdrops abwerfen.
+func server_tick() -> void:
+	if _drop_times.is_empty() or _game.clock() < _drop_times[0]:
+		return
+	_drop_times.pop_front()
+	server_drop(_game.drop_circle())
+
+
+## Lootdrop in diesen Kreis ([Mitte, Radius]) abwerfen.
+func server_drop(circle: Array) -> void:
+	var number := _next_drop
+	_next_drop += 1
+	var pos := _drop_spot(circle)
+	var land: float = _game.clock() + Rules.DROP_HEIGHT / Rules.DROP_SPEED
+	_contents[number] = Rules.roll_drop(_rng)
+	_on_drop(number, pos, land)
+	_broadcast(&"_rpc_drop", [number, pos, land])
+
+
+## Freie Stelle an Land im Kreis, sonst möglichst nah an der Mitte.
+func _drop_spot(circle: Array) -> Vector3:
+	var center: Vector2 = circle[0]
+	for attempt in 80:
+		var p := center + Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * float(circle[1]) * 0.85
+		if absf(p.x) < 118.0 and absf(p.y) < 118.0 and _map.is_free(p.x, p.y, 1.0):
+			return Vector3(p.x, _map.ground_y(p.x, p.y), p.y)
+	# Kein freier Fleck: obendrauf (Dach, Fels ...)
+	var top := Vector3(center.x, 60.0, center.y)
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 80.0, 1))
+	return hit["position"] if not hit.is_empty() else Vector3(center.x, _map.ground_y(center.x, center.y), center.y)
 
 
 ## Gegenstand nehmen. Liefert ihn (und entfernt ihn von der Karte) oder {}.
@@ -241,7 +296,9 @@ func _floor_spot(pos: Vector3, dir: Vector3, distance: float) -> Vector3:
 # --- Ereignisse ------------------------------------------------------------------------------
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_snapshot(opened_chests: Array, packed: Array) -> void:
+func _rpc_snapshot(drops: Array, opened_chests: Array, packed: Array) -> void:
+	for drop: Array in drops:
+		_on_drop(drop[0], drop[1], drop[2], false)
 	for index: int in opened_chests:
 		_open(index, false)
 	_rpc_added(packed[0], packed[1], packed[2], false)
@@ -253,6 +310,24 @@ func _rpc_added(ids: PackedInt32Array, packed: PackedInt32Array, positions: Pack
 	for i in ids.size():
 		if not items.has(ids[i]) and not list[i].is_empty():
 			_add_item(ids[i], list[i], positions[i], animate)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_drop(number: int, pos: Vector3, land: float) -> void:
+	_on_drop(number, pos, land)
+
+
+func _on_drop(number: int, pos: Vector3, land: float, loud := true) -> void:
+	if chests.has(number):
+		return
+	chests[number] = { "pos": pos, "open": false, "node": null, "land": land }
+	if NetworkManager.is_dedicated_server():
+		return
+	chests[number]["node"] = Models.make_drop()
+	add_child(chests[number]["node"])
+	chests[number]["node"].position = pos
+	if loud:
+		_game.announce_drop(pos)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -275,6 +350,9 @@ func _open(index: int, loud := true) -> void:
 	var node: Node3D = chest["node"]
 	if node:
 		node.get_node("Glow").visible = false
+		if is_drop(index):
+			node.get_node("Smoke").emitting = false
+			return
 		(node.get_child(0) as MeshInstance3D).mesh = Models.mesh("chest_open")
 
 
@@ -306,9 +384,9 @@ func nearest(pos: Vector3) -> Dictionary:
 	var best_distance := Rules.REACH
 	for index: int in chests:
 		var chest: Dictionary = chests[index]
-		if not chest["open"] and _near(pos, chest["pos"]) < best_distance:
+		if is_ready(index) and _near(pos, chest["pos"]) < best_distance:
 			best_distance = _near(pos, chest["pos"])
-			best = { "chest": true, "id": index, "text": "Kiste öffnen", "color": Rules.RARITY_COLORS[Rules.Rarity.GOLD], "pos": chest["pos"] }
+			best = { "chest": true, "id": index, "text": "Lootdrop öffnen" if is_drop(index) else "Kiste öffnen", "color": Rules.RARITY_COLORS[Rules.Rarity.GOLD], "pos": chest["pos"] }
 	for id: int in items:
 		var entry: Dictionary = items[id]
 		if _near(pos, entry["pos"]) < best_distance:
@@ -321,12 +399,24 @@ func _near(from: Vector3, to: Vector3) -> float:
 	return Vector2(to.x - from.x, to.z - from.z).length() if absf(to.y - from.y) < 2.0 else INF
 
 
+## Wo noch ungeöffnete Lootdrops liegen (für die Minikarte).
+func open_drops() -> Array:
+	return chests.keys().filter(func(i: int) -> bool: return is_drop(i) and not chests[i]["open"]).map(
+			func(i: int) -> Vector2: return Vector2(chests[i]["pos"].x, chests[i]["pos"].z))
+
+
 ## Sound und Drehung (nur in der Nähe der Kamera).
 func update_visuals(delta: float, view: Vector3) -> void:
 	for id: int in items:
 		var node: Node3D = items[id]["node"]
 		if node and node.position.distance_squared_to(view) < 900.0:
 			node.get_node("Spin").rotation.y += delta * 1.5
+	for index: int in chests:
+		if is_drop(index):
+			var height := maxf(0.0, chests[index]["land"] - _game.clock()) * Rules.DROP_SPEED
+			var falling: Node3D = chests[index]["node"].get_node("Falling")
+			falling.position.y = height
+			falling.get_node("Chute").visible = height > 0.0
 	var closest := HUM_RANGE
 	var at := Vector3.INF
 	for index: int in chests:
