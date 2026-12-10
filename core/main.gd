@@ -12,6 +12,10 @@ const MainMenuScene := preload("res://ui/main_menu.tscn")
 const LobbyScene := preload("res://lobby/lobby_screen.tscn")
 const RoundOverlayScene := preload("res://ui/round_overlay.tscn")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
+## Wird hier nicht benutzt, nur beim Start geladen und behalten: Sonst laden Minispiel und
+## avatar_sync.gd sie gleichzeitig im Hintergrund, und unter Last bleibt der Client dabei
+## manchmal im Ladescreen hängen.
+const PlayerAvatarScene := preload("res://core/character/player_avatar.tscn")
 const SplashScreen := preload("res://ui/splash_screen.gd")
 
 enum Screen { NONE, MAIN_MENU, LOBBY, IN_GAME }
