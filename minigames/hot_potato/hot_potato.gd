@@ -5,6 +5,8 @@ extends Minigame
 ## Wie lange die Lunte brennt, weiß nur der Server; die Kartoffel glüht und blinkt
 ## zum Ende hin immer schneller.
 
+const Explosion := preload("res://core/explosion.gd")
+
 const FUSE_MIN := 13.0
 const FUSE_MAX := 21.0
 const PAUSE := 3.0
@@ -274,7 +276,7 @@ func _on_exploded(id: int) -> void:
 	_add_feed("BUMM! %s ist raus" % get_player_name(id))
 	if avatar:
 		if _camera:
-			_explosion(avatar.global_position + Vector3(0, 1.2, 0))
+			Explosion.spawn(_world, avatar.global_position + Vector3(0, 1.2, 0))
 			if _camera.target and _camera.target.global_position.distance_to(avatar.global_position) < 8.0:
 				_camera.kick(0.8, 8.0)
 			avatar.character.burst(_world)
@@ -482,51 +484,6 @@ func _build_holder_fire() -> CPUParticles3D:
 	mesh.material = mat
 	fire.mesh = mesh
 	return fire
-
-
-func _explosion(pos: Vector3) -> void:
-	Sfx.play_at("explosion", pos, 0.0, 25.0)
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.explosiveness = 1.0
-	p.amount = 50
-	p.lifetime = 1.0
-	p.direction = Vector3.UP
-	p.spread = 180.0
-	p.initial_velocity_min = 4.0
-	p.initial_velocity_max = 9.0
-	p.gravity = Vector3(0, -10, 0)
-	p.damping_min = 2.0
-	p.damping_max = 4.0
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.15
-	mesh.height = 0.3
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color(1, 0.9, 0.5), Color(1, 0.4, 0.1), Color(0.25, 0.22, 0.2)])
-	p.color_ramp = ramp
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = Color(2.0, 2.0, 2.0)
-	mesh.material = mat
-	p.mesh = mesh
-	_world.add_child(p)
-	p.global_position = pos
-	p.emitting = true
-	var light := OmniLight3D.new()
-	light.light_color = Color(1, 0.6, 0.2)
-	light.light_energy = 8.0
-	light.omni_range = 10.0
-	_world.add_child(light)
-	light.global_position = pos
-	var tween := create_tween()
-	tween.tween_property(light, "light_energy", 0.0, 0.4)
-	tween.tween_interval(1.2)
-	tween.tween_callback(func() -> void:
-		p.queue_free()
-		light.queue_free())
 
 
 # --- Grillplatz -------------------------------------------------------------------------
