@@ -28,6 +28,9 @@ const COLORS: Array[Color] = [
 	Color(1.0, 0.85, 0.15), Color(0.3, 0.75, 0.25), Color(0.1, 0.45, 0.2), Color(0.25, 0.6, 1.0),
 	Color(0.15, 0.2, 0.7), Color(0.6, 0.3, 0.8), Color(1.0, 0.55, 0.75), Color(0.5, 0.32, 0.18),
 ]
+## Stiftgeräusch: Lautstärke (dB) und Zeichentempo (Pixel/s), ab dem es voll zu hören ist
+const PEN_VOLUME := -14.0
+const PEN_FULL_SPEED := 1200.0
 const SIZES: Array[float] = [4.0, 9.0, 18.0, 34.0]
 
 enum Phase { WAIT, DRAW, REVEAL, DONE }
@@ -63,6 +66,14 @@ var _bot_timer := 0.0
 var _bot_angle := 0.0
 var _bot_pos := Vector2(400, 300)
 
+# Stiftgeräusch (folgt den ankommenden Strichen, bei allen Spielern)
+var _pen_sounds: Array[AudioStreamPlayer] = [] # [Stift, Radierer]
+var _pen_levels: Array[float] = [0.0, 0.0]
+var _pen_active := 0 # Index in _pen_sounds
+var _pen_target := 0.0
+var _pen_hold := 0.0 # so lange gilt _pen_target noch
+var _pen_pitch := 1.0
+
 # Anzeige
 var _characters: Dictionary = {}
 var _viewport: SubViewport
@@ -95,6 +106,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	if not NetworkManager.is_dedicated_server():
 		_build_hud()
 		_update_scores()
+		_pen_sounds = [Sfx.loop("kritzel_stift", self), Sfx.loop("kritzel_radierer", self)]
 
 
 func start() -> void:
@@ -159,6 +171,7 @@ func _process(delta: float) -> void:
 			_flush_stroke()
 	elif _is_bot and _phase == Phase.DRAW and players.has(local_id()):
 		_bot_guess(delta)
+	_update_pen_sound(delta)
 	if _time_label:
 		_time_label.text = ("%d s" % ceili(_time_left)) if _phase == Phase.DRAW else ""
 
@@ -308,9 +321,35 @@ func _flush_stroke() -> void:
 
 
 func _on_stroke(points: PackedVector2Array, color: Color, width: float) -> void:
+	_pen_heard(points, color, width)
 	if _painter:
 		_painter.ops.append(["stroke", points, color, width])
 		_painter.queue_redraw()
+
+
+## Ein Stück Strich (SEND_INTERVAL lang) ist angekommen: bestimmt, wie laut der Stift kratzt.
+func _pen_heard(points: PackedVector2Array, color: Color, width: float) -> void:
+	var length := 0.0
+	for i in range(1, points.size()):
+		length += points[i].distance_to(points[i - 1])
+	if length < 1.0:
+		return # Stift ruht
+	_pen_active = 1 if color == Color.WHITE else 0 # Weiß malt nur der Radierer
+	_pen_target = sqrt(clampf(length / SEND_INTERVAL / PEN_FULL_SPEED, 0.0, 1.0))
+	_pen_hold = SEND_INTERVAL * 2.5
+	_pen_pitch = remap(clampf(width, SIZES[0], SIZES[-1]), SIZES[0], SIZES[-1], 1.1, 0.8)
+
+
+func _update_pen_sound(delta: float) -> void:
+	_pen_hold -= delta
+	if _pen_hold <= 0.0 or _phase != Phase.DRAW:
+		_pen_target = 0.0
+	for i in _pen_sounds.size():
+		var target := _pen_target if i == _pen_active else 0.0
+		# schnell da, etwas langsamer weg
+		_pen_levels[i] = lerpf(_pen_levels[i], target, 1.0 - exp(-delta * (30.0 if target > _pen_levels[i] else 14.0)))
+		_pen_sounds[i].volume_db = PEN_VOLUME + linear_to_db(maxf(_pen_levels[i], 0.0001))
+		_pen_sounds[i].pitch_scale = _pen_pitch * lerpf(0.85, 1.2, _pen_levels[i])
 
 
 func _on_clear() -> void:
@@ -467,6 +506,9 @@ func _on_turn_end(word: String, winner: int, points: Dictionary) -> void:
 		_points[id] = points[id]
 	_mask = word
 	_secret = word
+	if winner >= 0:
+		# Für Rater und Zeichner lauter als für die anderen
+		Sfx.play("kritzel_richtig", -9.0 if local_id() in [winner, _drawer] else -15.0, 0.0, self)
 	if winner >= 0 and _characters.has(winner):
 		(_characters[winner] as Character).anim = "cheer"
 		if _characters.has(_drawer):

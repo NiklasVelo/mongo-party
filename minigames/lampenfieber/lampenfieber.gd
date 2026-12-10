@@ -139,7 +139,7 @@ func _process(delta: float) -> void:
 		var seconds := ceili(_input_left)
 		if seconds <= TICK_FROM and seconds > 0 and seconds != _last_tick and _can_click():
 			_last_tick = seconds
-			Sfx.play("lampe_tick", -8.0, 0.0, self, 1.0 + 0.12 * (TICK_FROM - seconds))
+			Sfx.play("lampe_tick", -11.7, 0.0, self, 1.0 + 0.12 * (TICK_FROM - seconds))
 		_bot_tick(delta)
 	_update_lamp_colors()
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING and _state != State.DONE:
@@ -309,7 +309,7 @@ func _on_stage(data: Dictionary) -> void:
 	if _character and _alive.has(local_id()):
 		_character.anim = "idle"
 	_refresh_list()
-	Sfx.play("lampe_stufe", -8.0, 0.0, self)
+	Sfx.play("lampe_stufe", -11.7, 0.0, self)
 	# Blink-Animation
 	if _show_tween:
 		_show_tween.kill()
@@ -332,7 +332,7 @@ func _begin_input() -> void:
 		_hint_label.text = "Du bist raus – schau, wie weit die anderen kommen."
 	else:
 		_hint_label.text = "Jetzt du!   0 / %d" % _sequence.size()
-		Sfx.play("lampe_los", -10.0, 0.0, self)
+		Sfx.play("lampe_los", -13.7, 0.0, self)
 		if CmdLine.has_flag("bot"):
 			_bot_timer = 0.6
 
@@ -356,7 +356,7 @@ func _on_stage_result(result: Dictionary) -> void:
 	var me := local_id()
 	if out.has(me):
 		_hint_label.text = "Du bist raus!"
-		Sfx.play("lampe_raus", -6.0, 0.0, self)
+		Sfx.play("lampe_raus", -9.7, 0.0, self)
 		if _character:
 			_character.anim = "sit"
 	elif result["all_failed"]:
@@ -405,14 +405,14 @@ func _click(cell: int) -> void:
 		return
 	var expected: int = _sequence[_my_clicks]
 	_press_effect(cell)
-	Sfx.play("lampe_klick", -14.0, 0.03, self)
+	Sfx.play("lampe_klick", -17.7, 0.03, self)
 	if cell == expected:
 		_my_clicks += 1
 		_flash(cell, COLOR_GOOD, 0.35)
 		_play_tone(cell)
 		if _my_clicks == _sequence.size():
 			_hint_label.text = "Richtig! Warte auf die anderen …"
-			Sfx.play("lampe_richtig", -9.0, 0.0, self)
+			Sfx.play("lampe_richtig", -12.7, 0.0, self)
 			if _character:
 				_character.anim = "cheer"
 		else:
@@ -423,7 +423,7 @@ func _click(cell: int) -> void:
 		_flash(cell, COLOR_BAD, 1.2)
 		_flash(expected, COLOR_GOOD, 1.2)
 		_shake_wall()
-		Sfx.play("lampe_falsch", -10.0, 0.0, self)
+		Sfx.play("lampe_falsch", -13.7, 0.0, self)
 		_hint_label.text = "Falsch!"
 	rpc_server(&"_rpc_click", _stage, cell)
 
@@ -500,7 +500,7 @@ func _play_tone(cell: int) -> void:
 	var step := (GRID - 1 - cell / GRID) * GRID + cell % GRID # 0 = unten links
 	var semitones := SCALE[step % SCALE.size()] + 12 * (step / SCALE.size())
 	# Aufnahme liegt bei 440 Hz, die tiefste Lampe eine Oktave darunter
-	Sfx.play("lampe_ton", -8.0, 0.0, self, 0.5 * pow(2.0, semitones / 12.0))
+	Sfx.play("lampe_ton", -11.7, 0.0, self, 0.5 * pow(2.0, semitones / 12.0))
 
 
 func _update_lamp_colors() -> void:

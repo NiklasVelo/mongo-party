@@ -4,6 +4,7 @@ extends RefCounted
 ##   Sfx.play("jubel")                     überall gleich laut
 ##   Sfx.play_at("explosion", position)    an einer Stelle in der 3D-Welt
 ##   Sfx.attach_loop("propeller", plane)   Dauergeräusch an einem Node3D
+##   Sfx.loop("kritzel_stift", self)       Dauergeräusch, überall gleich laut
 ##
 ## Neuer Sound: OGG nach assets/sounds/ legen, unten in SOUNDS eintragen und die Quelle in
 ## assets/sounds/QUELLEN.md ergänzen. Mehrere Dateien pro Name = zufällige Auswahl.
@@ -33,6 +34,9 @@ const SOUNDS := {
 	"lampe_falsch": [preload("res://assets/sounds/lampe_falsch.ogg")],
 	"lampe_raus": [preload("res://assets/sounds/lampe_raus.ogg")],
 	"lampe_tick": [preload("res://assets/sounds/lampe_tick.ogg")],
+	"kritzel_stift": [preload("res://assets/sounds/kritzel_stift.ogg")],
+	"kritzel_radierer": [preload("res://assets/sounds/kritzel_radierer.ogg")],
+	"kritzel_richtig": [preload("res://assets/sounds/kritzel_richtig.ogg")],
 	"schritt": [
 		preload("res://assets/sounds/schritt_L1.ogg"), preload("res://assets/sounds/schritt_R1.ogg"),
 		preload("res://assets/sounds/schritt_L2.ogg"), preload("res://assets/sounds/schritt_R2.ogg"),
@@ -61,6 +65,21 @@ static func play(sound: String, volume_db := 0.0, pitch_spread := 0.0, parent: N
 	player.finished.connect(player.queue_free)
 	(parent if parent else _root()).add_child(player)
 	player.play()
+	return player
+
+
+## Dauergeräusch, überall gleich laut, läuft solange parent da ist. Startet stumm: Wer es
+## aufruft, regelt volume_db und pitch_scale selbst.
+static func loop(sound: String, parent: Node) -> AudioStreamPlayer:
+	if NetworkManager.is_dedicated_server():
+		return null
+	var player := AudioStreamPlayer.new()
+	player.stream = _pick(sound)
+	(player.stream as AudioStreamOggVorbis).loop = true
+	player.bus = BUS
+	player.volume_db = -80.0
+	player.autoplay = true
+	parent.add_child(player)
 	return player
 
 

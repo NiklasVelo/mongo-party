@@ -126,14 +126,81 @@ def lampe_tick():
     return buf
 
 
-SOUNDS = [lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick]
+# --- Kritzel-Raten ---------------------------------------------------------------------
+
+def bandpass(samples, freq, q):
+    w = 2 * math.pi * freq / R
+    a = math.sin(w) / (2 * q)
+    x1 = x2 = y1 = y2 = 0.0
+    out = []
+    for x in samples:
+        y = (a * (x - x2) + 2 * math.cos(w) * y1 - (1 - a) * y2) / (1 + a)
+        x2, x1, y2, y1 = x1, x, y1, y
+        out.append(y)
+    return out
+
+
+def seamless(samples, blend):
+    """Anfang und Ende überblenden, damit die Schleife nahtlos läuft."""
+    n = int(R * blend)
+    out = samples[n:]
+    for i in range(n):
+        k = i / n * math.pi / 2
+        out[len(out) - n + i] = samples[len(samples) - n + i] * math.cos(k) + samples[i] * math.sin(k)
+    return out
+
+
+def friction(seconds, bands, grain, ticks):
+    """Reiben auf Papier: gefiltertes Rauschen, dessen Stärke unregelmäßig schwankt (Körnung),
+    plus feine Knackser von den Papierfasern. bands: [(Frequenz, Güte, Stärke)]"""
+    n = int(R * seconds)
+    noise = [random.uniform(-1, 1) for _ in range(n)]
+    level = 0.0
+    k = 1 - math.exp(-2 * math.pi * grain / R)
+    for i in range(n):
+        level += k * (random.uniform(-1, 1) - level)
+        noise[i] *= 0.35 + min(1.0, abs(level) / math.sqrt(k) * 1.8)
+    for _ in range(int(ticks * seconds)):
+        noise[random.randrange(n)] += random.choice((-1, 1)) * random.uniform(2.0, 7.0)
+    out = [0.0] * n
+    for freq, q, amp in bands:
+        for i, x in enumerate(bandpass(noise, freq, q)):
+            out[i] += x * amp
+    return out
+
+
+def kritzel_stift():
+    """Bleistift auf Papier (Schleife); das Spiel regelt Lautstärke und Tonhöhe nach Tempo."""
+    return seamless(friction(3.3, [(1500, 0.8, 0.5), (3300, 0.9, 1.0), (6000, 1.0, 0.35)], 70, 120), 0.3)
+
+
+def kritzel_radierer():
+    """Radiergummi (Schleife): dumpfer und weicher."""
+    return seamless(friction(3.3, [(450, 0.8, 1.0), (1100, 0.9, 0.5)], 25, 0), 0.3)
+
+
+def kritzel_richtig():
+    """Wort erraten: „ta-ta-daa“ mit Akkord und Glitzern."""
+    buf = silence(2.0)
+    mix(buf, 0.0, bell(784, 0.5, 0.15), 0.8)
+    mix(buf, 0.11, bell(784, 0.5, 0.15), 0.8)
+    for f in (523, 1047, 1319, 1568):
+        mix(buf, 0.24, bell(f, 1.7, 0.6), 0.7)
+    for k in range(6):
+        mix(buf, 0.4 + k * 0.07, bell((2093, 2637, 3136)[k % 3], 0.5, 0.12), 0.14)
+    return buf
+
+
+SOUNDS = [lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
+          kritzel_stift, kritzel_radierer, kritzel_richtig]
+LOOPS = [kritzel_stift, kritzel_radierer]
 
 
 def write(make):
     random.seed(1)
     buf = make()
     peak = max(map(abs, buf))
-    fade = int(R * 0.01) # am Ende ausblenden, damit nichts knackt
+    fade = 0 if make in LOOPS else int(R * 0.01) # am Ende ausblenden, damit nichts knackt
     for i in range(fade):
         buf[-1 - i] *= i / fade
     pcm = array.array("h", [int(x / peak * 0.6 * 32767) for x in buf]).tobytes()
