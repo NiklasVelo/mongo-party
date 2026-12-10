@@ -4,6 +4,7 @@
 
 - [ ] **Sniper vs Runner** (Entwurf unten, noch nicht freigegeben)
 - [ ] **Guitar-Heroes-Spiel:** Man muss 4 Tasten im Takt der Musik drücken.
+- [ ] **Mongo Fortnite** (Battle Royale, Vorgaben unten, noch nicht freigegeben)
 
 ---
 
@@ -73,3 +74,40 @@ In Markt und Baustelle je zwei Wege: kurz und offener oder länger und sicherer.
 Gewehr, Zielfernrohr und Trefferprüfung (Scharfschützen), Figur und Kamera (Jump and Run),
 Rollenwechsel (Verstecken), vorhandene Sounds. Neu zu bauen: Karte, fahrende Deckung, Wechsel
 von Third zu First Person mitten im Durchgang, Wertung.
+
+---
+
+## Vorgaben: Mongo Fortnite (Battle Royale)
+
+**Noch nicht umsetzen.**
+
+### Festgelegt von Josh
+
+- Battle Royale **wie Fortnite**, nur **eine Runde**, höchstens etwa **6 Minuten**, bis die Zone zu ist.
+- **Third Person.** Kein Bauen.
+- **Solo oder Teams:** 2er- und 3er-Teams.
+- **Start:** Man springt aus einem fliegenden **Propellerflugzeug der 1930er** ab und landet mit dem
+  **Fallschirm**.
+- **Karte:** mindestens 9-fache Fläche der Sniper-Karte, also etwa **250 × 250 m**. Verschiedene
+  **Biome**, **Häuser**, Low-Poly-Stil.
+- **6 Waffen:** Raketenwerfer, Sniper, Sturmgewehr (AR), Schrotflinte, Pistole und eine weitere
+  Schnellfeuerwaffe.
+- **Weiteres:** Granaten, Heilung und Schilde.
+- Alles liegt in **Kisten** und verteilt **auf der Karte**.
+- Mit der Zeit kommt eine **Zone**.
+- Wer ausgeschaltet wird, ist erst **am Boden** und kann von Teamkollegen **wiederbelebt** werden.
+  **Kein Neustart-Bus**: Wer ganz raus ist, bleibt raus.
+
+### Beim Umsetzen beachten
+
+- **Teamgrößen:** Das Framework kennt nur gleich große Teams und in `info.tres` nur eine feste
+  Teamgröße. 2er und 3er gehen also bei 4, 6 und 8 Spielern; „2er oder 3er, aber keine 4er“
+  muss erst ergänzt werden. Bei 5 und 7 Spielern bleibt es nach heutiger Regel solo.
+- **Kartengröße:** Etwa 40 s zu Fuß quer rüber. Sichtweite, Nebel und Zahl der Objekte früh prüfen.
+- **Name:** „Fortnite“ ist eine geschützte Marke und das Repo ist öffentlich. Als Arbeitstitel in
+  Ordnung, vor dem Release über einen eigenen Namen entscheiden.
+
+### Wiederverwendbar
+
+Sniper und Zielfernrohr, Zone (Scharfschützen), Propellersound (Flieger), Items (Malerei, Kart),
+Explosion, Figur und Third-Person-Kamera.
