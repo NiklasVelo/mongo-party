@@ -183,6 +183,32 @@ func _test_round() -> void:
 		_check(shown.contains(part), "fehlt im Ergebnis: " + part)
 	overlay.free()
 
+	# Spiele, in denen Bots kaum punkten oder ins Ziel kommen; je Strecke bzw. Besetzung getrennt
+	NetworkManager.mode = NetworkManager.Mode.SERVER
+	CmdLine.get_args()["minigame"] = "jump_and_run"
+	await _start_round()
+	GameManager._set_phase(GameManager.Phase.PLAYING)
+	var run: Node = GameManager.minigame
+	var runner: PlayerAvatar = run.get("_avatars").get_avatar(3)
+	var builder: RefCounted = run.get("_builder")
+	var middle: Vector2 = builder.get("finish_rect").get_center()
+	runner.global_position = Vector3(middle.x, builder.get("finish_y"), middle.y)
+	runner.anim = "idle"
+	run.set("_clock", 61.5)
+	run.call("_server_tick", 0.0)
+	run.call("_end_game")
+	var course: String = run.get("_course")["name"]
+	_check(GameManager.record.get("broken") == true and GameManager.record.get("name") == "S3"
+			and GameManager.record.get("variant") == course, "Jump and Run: %s" % GameManager.record)
+	_check(Highscores.new(PATH).get_record("jump_and_run/" + course).get("value") == 61.5, "Streckenrekord fehlt")
+	CmdLine.get_args()["minigame"] = "lasertag"
+	CmdLine.get_args()["mode"] = "solo"
+	await _start_round()
+	GameManager._set_phase(GameManager.Phase.PLAYING)
+	GameManager.minigame.set("_points", { 2: 4, 3: 1 })
+	GameManager.minigame.call("_finish_game")
+	_check(Highscores.new(PATH).get_record("lasertag/2 Spieler").get("name") == "S2", "Lasertag: %s" % GameManager.record)
+
 	# Kein RPC führt zu den Rekorden
 	for path: String in ["res://core/minigame.gd", "res://core/highscores.gd"]:
 		for line in FileAccess.get_file_as_string(path).split("\n"):
