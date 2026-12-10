@@ -25,9 +25,11 @@ const MINIGAMES: Array[String] = [
 	"res://minigames/tasten_duell/info.tres",
 ]
 
-## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames läuft
+## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames (oder --minigame ID) läuft
 ## oder MINIGAMES leer ist.
 const TEST_MINIGAMES: Array[String] = [
+	# Noch ohne Waffen: nur per --minigame battle_royale, bis Schritt 2 (#1940) fertig ist
+	"res://minigames/battle_royale/info.tres",
 ]
 
 static var _cache: Dictionary = {}

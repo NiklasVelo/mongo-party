@@ -892,6 +892,28 @@ eines Teams bekommen deshalb dieselben Punkte.
   ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
 
+## Battle Royale (im Bau)
+
+Noch ohne Waffen, deshalb nicht in der Zufallsauswahl (`TEST_MINIGAMES`). Starten mit
+`--minigame battle_royale` am Server. 2 bis 8 Spieler, vorerst nur solo.
+
+- **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
+  sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
+  Fall ist lenkbar, 30 m über dem Boden (oder Dach) öffnet der Fallschirm von selbst. Kein Fallschaden.
+- **Zone** (`br_zone.gd`, Tabelle `STAGES`): schrumpft ab 1:30 in vier Stufen auf null (5:45). Der
+  nächste Kreis steht vorher auf der Minikarte. Schluss ist spätestens nach 6 Minuten.
+- **Wertung:** Reihenfolge des Ausscheidens; wer im selben Moment stirbt, teilt sich den Platz.
+- **Karte** (`br_map.gd`): Insel, 254 × 254 m begehbar, aus fester Saat. Kleinstadt in der Mitte, Wald
+  (NW), Schneeberg (NO), Western-Wüste (SW), Hafen (SO); 28 begehbare Häuser, Liste `HOUSES`.
+  Alles wird je 64-m-Kachel und Material zu einem Mesh zusammengefasst (zusammen knapp 100),
+  der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
+  Clients gleich sein.
+- **Server** entscheidet über Flugphase, Zone, Leben und Ausscheiden. Gemeldete Positionen nimmt er
+  nur an, wenn sie möglich sind (`_check_report`, `_check_ground`: Tempo, Kartenrand, Wände, Schweben),
+  sonst setzt er die Figur zurück. Was schneller als normal bewegt (z. B. ein Rückstoß), muss dort
+  berücksichtigt werden.
+- Wo Waffen, Beute, Teams und Wiederbeleben anschließen, steht am Anfang von `battle_royale.gd`.
+
 ## Ein neues Minispiel hinzufügen
 
 Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`.
