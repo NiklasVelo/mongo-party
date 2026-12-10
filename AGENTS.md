@@ -113,6 +113,8 @@ Wichtige Muster:
 
 ## Aufgabenliste
 
+Ideen für neue Modi stehen in `TODO.md`. **Erst umsetzen, wenn der Nutzer es ausdrücklich sagt.**
+
 Erledigt (Auswahl): alle Minispiele aus der README, Grafik-Runde (Forward+, VisualStyle,
 Outline, Lava, Oberflächen-Shader, Wind, Wolkenhimmel, Staub/Kamerastoß, Leuchten),
 Flieger-Cockpit, größerer Verstecken-Hof.
