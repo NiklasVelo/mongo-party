@@ -1,0 +1,22 @@
+{
+	"name": "Generalsmütze",
+	"description": "Verleiht sofort Befehlsgewalt. Gehorchen tut trotzdem keiner.",
+	"slot": "hair",
+	"unlock": {"type": "team_wins", "count": 5},
+	"parts": [
+		{"shape": "cylinder", "color": "#15161a", "pos": [0, 0.215, -0.27], "radius": 0.3, "height": 0.03, "sides": 24, "rot": [-14, 0, 0], "scale": [1.05, 1, 0.95]},
+		{"shape": "cylinder", "color": "#22252b", "pos": [0, 0.265, 0], "radius": 0.375, "height": 0.15, "sides": 24},
+		{"shape": "cylinder", "color": "#4d5a38", "pos": [0, 0.395, -0.01], "radius": 0.375, "height": 0.14, "sides": 24, "top_radius": 0.5, "rot": [8, 0, 0]},
+		{"shape": "cylinder", "color": "#4d5a38", "pos": [0, 0.495, -0.02], "radius": 0.5, "height": 0.06, "sides": 24, "top_radius": 0.43, "rot": [8, 0, 0]},
+		{"shape": "ring", "color": "#e8bf4a", "pos": [0, 0.335, 0], "radius": 0.378, "thickness": 0.014, "sides": 24, "outline": false},
+		{"shape": "tube", "color": "#e8bf4a", "points": [[-0.3, 0.25, -0.25], [-0.17, 0.222, -0.365], [0, 0.215, -0.4], [0.17, 0.222, -0.365], [0.3, 0.25, -0.25]], "radii": [0.02, 0.02, 0.02, 0.02, 0.02], "outline": false},
+		{"shape": "ball", "color": "#e8bf4a", "pos": [0.305, 0.255, -0.245], "size": [0.06, 0.06, 0.06], "sides": 8, "outline": false, "mirror": true},
+		{"shape": "tube", "color": "#e8bf4a", "points": [[-0.296, 0.191, -0.365], [-0.223, 0.166, -0.466], [-0.118, 0.151, -0.526], [0.0, 0.146, -0.547], [0.118, 0.151, -0.526], [0.223, 0.166, -0.466], [0.296, 0.191, -0.365]], "radii": [0.016, 0.016, 0.016, 0.016, 0.016, 0.016, 0.016], "outline": false},
+		{"shape": "box", "color": "#e8bf4a", "pos": [-0.0, 0.43, -0.455], "rot": [0, 0, 0], "size": [0.058, 0.085, 0.04], "taper": 0.1, "outline": false},
+		{"shape": "box", "color": "#e8bf4a", "pos": [-0.038, 0.4024, -0.455], "rot": [0, 0, 72], "size": [0.058, 0.085, 0.04], "taper": 0.1, "outline": false},
+		{"shape": "box", "color": "#e8bf4a", "pos": [-0.0235, 0.3576, -0.455], "rot": [0, 0, 144], "size": [0.058, 0.085, 0.04], "taper": 0.1, "outline": false},
+		{"shape": "box", "color": "#e8bf4a", "pos": [0.0235, 0.3576, -0.455], "rot": [0, 0, 216], "size": [0.058, 0.085, 0.04], "taper": 0.1, "outline": false},
+		{"shape": "box", "color": "#e8bf4a", "pos": [0.038, 0.4024, -0.455], "rot": [0, 0, 288], "size": [0.058, 0.085, 0.04], "taper": 0.1, "outline": false},
+		{"shape": "tube", "color": "#e8bf4a", "points": [[0.02, 0.29000000000000004, -0.43], [0.1, 0.33, -0.435], [0.125, 0.41000000000000003, -0.44], [0.1, 0.47500000000000003, -0.45]], "radii": [0.01, 0.018, 0.018, 0.004], "outline": false, "mirror": true}
+	]
+}
