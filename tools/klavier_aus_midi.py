@@ -29,12 +29,12 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / "assets/klavier"
 R = 44100
-LANES = 5
+LANES = 4
 ## Mindestabstand zweier Anschläge in Sekunden
 MIN_GAP = {"leicht": 0.38, "mittel": 0.2, "schwer": 0.13}
 
 
-# --- Töne auf die fünf Tasten verteilen ---------------------------------------------
+# --- Töne auf die vier Tasten verteilen ---------------------------------------------
 
 def thin(notes, min_gap):
     """notes: [(Sekunde, Beat, Tonhöhe)] nach Zeit. Zu dichte Töne fallen weg, betonte bleiben."""
@@ -52,7 +52,7 @@ def thin(notes, min_gap):
 
 
 def lanes(notes):
-    """Höherer Ton = weiter rechts, gemessen an den Tönen kurz davor und danach. [[Sekunde, Taste 1..5]]"""
+    """Höherer Ton = weiter rechts, gemessen an den Tönen kurz davor und danach. [[Sekunde, Taste 1..4]]"""
     out, last_pitch, last_lane = [], None, None
     for i, (time, _beat, pitch) in enumerate(notes):
         around = sorted({n[2] for n in notes[max(0, i - 5):i + 6]})
@@ -137,12 +137,17 @@ def write_audio(path, samples, gain):
                     "-c:a", "libvorbis", "-q:a", "4", str(path)], input=pcm, check=True)
 
 
-def write_track(track_id, meta, chart, melody=None, backing=None, musik=None, versatz=0.0):
-    """Schreibt assets/klavier/<track_id>. melody/backing: [(Sekunde, Dauer, Tonhöhe, Stärke)]"""
+def write_track(track_id, meta, chart, melody=None, backing=None, musik=None, versatz=0.0, only_notes=False):
+    """Schreibt assets/klavier/<track_id>. melody/backing: [(Sekunde, Dauer, Tonhöhe, Stärke)]
+    only_notes: die vorhandene Aufnahme bleibt, nur die Noten werden neu geschrieben."""
     folder = FOLDER / track_id
     folder.mkdir(parents=True, exist_ok=True)
     data = dict(meta)
-    if musik is not None:
+    if only_notes:
+        old = json.loads((folder / "noten.json").read_text(encoding="utf-8"))
+        data.update({key: old[key] for key in ("melodie", "musik") if key in old})
+        versatz = old.get("versatz", versatz)
+    elif musik is not None:
         data["musik"] = "musik" + musik.suffix.lower()
         shutil.copyfile(musik, folder / data["musik"])
     else:

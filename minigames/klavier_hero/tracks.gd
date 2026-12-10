@@ -8,7 +8,7 @@ const FOLDER := "res://assets/klavier"
 const FILE := "noten.json"
 const LEVELS: Array[String] = ["leicht", "mittel", "schwer"]
 const AUDIO_TYPES: Array[String] = ["ogg", "mp3", "wav"]
-const LANES := 5
+const LANES := 4
 const MIN_NOTES := 10
 const MAX_NOTES := 2000
 ## So lang darf ein Track höchstens sein (Sekunden, letzte Note).
@@ -27,7 +27,7 @@ class Track:
 	var melody := ""
 	## So viel später (Sekunden) als die Notenzeiten beginnt die Aufnahme.
 	var offset := 0.0
-	## Noten, nach Zeit sortiert: Zeitpunkt in ms und Taste 0..4.
+	## Noten, nach Zeit sortiert: Zeitpunkt in ms und Taste 0..3.
 	var times: PackedInt32Array = []
 	var lanes: PackedInt32Array = []
 

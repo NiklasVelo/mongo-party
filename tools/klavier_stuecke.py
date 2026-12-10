@@ -2,6 +2,7 @@
 """Erzeugt die mitgelieferten Klavier-Hero-Tracks (nur Python-Standardbibliothek + ffmpeg).
 
 Aufruf: python3 tools/klavier_stuecke.py [NAME ...]      ohne NAME alle neu
+        python3 tools/klavier_stuecke.py --nur-noten   nur noten.json, der Ton bleibt (ohne ffmpeg)
 
 Alle Stücke sind gemeinfrei. Noten und Begleitung sind hier von Hand gesetzt, der Klavierton ist
 berechnet (klavier_aus_midi.py). Es steckt also weder eine fremde Aufnahme noch eine fremde
@@ -163,7 +164,7 @@ PIECES = {
 }
 
 
-def build(track_id):
+def build(track_id, only_notes=False):
     make, title, composer, level = PIECES[track_id]
     melody, backing, clock = make()
     gap = 0.155 if track_id == "bergkoenig" else MIN_GAP[level]
@@ -172,9 +173,11 @@ def build(track_id):
     chart = lanes(thin([(PAD + clock(b), b, max(ps)) for b, _d, ps in sorted(melody)], gap))
     meta = {"titel": title, "komponist": composer, "lizenz": "Komposition gemeinfrei, Noten und Ton CC0",
             "quelle": "Von Hand gesetzt und berechnet mit tools/klavier_stuecke.py", "schwierigkeit": level}
-    write_track(track_id, meta, chart, sound(melody, 1.0), sound(backing, 0.5))
+    write_track(track_id, meta, chart, sound(melody, 1.0), sound(backing, 0.5),
+                only_notes=only_notes)
 
 
 if __name__ == "__main__":
-    for name in sys.argv[1:] or PIECES:
-        build(name)
+    names = [arg for arg in sys.argv[1:] if arg != "--nur-noten"]
+    for name in names or PIECES:
+        build(name, "--nur-noten" in sys.argv)

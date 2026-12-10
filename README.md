@@ -811,7 +811,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Klavier-Hero
 
-- Noten laufen auf fünf Klaviertasten zu (D, F, Leertaste, J, K), alle spielen gleichzeitig dasselbe
+- Noten laufen auf vier Klaviertasten zu (D, F, J, K oder die Pfeiltasten), alle spielen gleichzeitig dasselbe
   Stück (per Zufall, aus `assets/klavier/`). Nur solo. Eigene Stücke: [`docs/klavier.md`](docs/klavier.md).
 - Punkte je Note: perfekt (±45 ms) 100, gut (±90 ms) 60, knapp (±135 ms) 30. Alle 10 Treffer in Folge
   steigt der Faktor, bis ×4. Verpasst oder daneben: Die Serie ist weg (Punkte behält man).
@@ -819,7 +819,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Rechts steht der Punktestand aller, die Figuren neben der Bahn jubeln ab einer Serie von 10.
 - **Zeit:** Maßgeblich ist, was gerade aus dem Lautsprecher kommt (Wiedergabestelle samt
   Ausgabeverzögerung). Den Versatz von Funkkopfhörern kennt das System oft nicht: „Ton-Versatz“ in den
-  Einstellungen oder im Spiel Pfeil hoch/runter. Am Ende steht da, ob man im Schnitt zu früh oder spät ist.
+  Einstellungen oder im Spiel Bild auf/ab. Am Ende steht da, ob man im Schnitt zu früh oder spät ist.
 - **Netzwerk:** Ob ein Anschlag trifft, rechnet der eigene Rechner sofort, der Ping ist egal. Zehnmal pro
   Sekunde gehen die Anschläge mit ihren Zeiten an den Server. Der prüft sie (Reihenfolge, Uhrzeit,
   Anzahl, Taste) und rechnet mit demselben Code (`judge.gd`) die Punkte selbst aus; nur die zählen. Nicht

@@ -50,7 +50,7 @@ func _test_tracks() -> void:
 func _test_broken_tracks() -> void:
 	var good := { "titel": "X", "schwierigkeit": "leicht", "musik": "a.ogg", "noten": [] }
 	for i in 20:
-		good["noten"].append([i * 0.5, 1 + i % 5])
+		good["noten"].append([i * 0.5, 1 + i % 4])
 	_check(_read(good) == "", "gültiger Track abgelehnt")
 	var in_beats := good.duplicate(true)
 	in_beats["bpm"] = 120
@@ -69,7 +69,7 @@ func _test_broken_tracks() -> void:
 			bad[key] = value
 			_check(_read(bad) != "", "angenommen: %s = %s" % [key, value])
 	for note: Variant in [null, [], [1], [1, 2, 3], ["a", 1], [1, "a"], [-1, 1], [1e9, 1], [NAN, 1], [1, 0],
-			[1, 6], [1, 2.5], [1, INF], [0.05, 1], {}]:
+			[1, 5], [1, 2.5], [1, INF], [0.05, 1], {}]:
 		var bad := good.duplicate(true)
 		bad["noten"].append(note)
 		_check(_read(bad) != "", "Note angenommen: %s" % [note])
@@ -95,7 +95,7 @@ func _judge() -> Judge:
 	var lanes := PackedInt32Array()
 	for i in 30:
 		times.append(1000 + i * 500)
-		lanes.append(i % 5)
+		lanes.append(i % 4)
 	return Judge.new(times, lanes)
 
 
@@ -108,12 +108,12 @@ func _test_judge() -> void:
 	_check(j.press(2500 - 136, 3) == -1, "zu früh ist daneben")
 	_check(j.advance(2500 + 135).is_empty(), "noch nicht verpasst")
 	_check(j.advance(2500 + 136).size() == 1 and j.missed == 1, "verpasst")
-	_check(j.press(5000, 4) == -1, "falsche Taste")
+	_check(j.press(5000, 1) == -1, "falsche Taste")
 	j = _judge()
 	var best := 0
 	for i in 30:
 		best += 100 * mini(1 + (i + 1) / 10, 4)
-		j.press(1000 + i * 500, i % 5)
+		j.press(1000 + i * 500, i % 4)
 	_check(j.score == best and j.best_streak == 30, "Serie vervielfacht")
 
 
@@ -127,7 +127,7 @@ func _test_reports() -> void:
 	for ms in range(0, 18000, 16):
 		client.advance(ms)
 		if rng.randf() < 0.1:
-			var lane := rng.randi() % 5
+			var lane := rng.randi() % 4
 			client.advance(ms)
 			client.press(ms, lane)
 			report.append_array([ms, lane])
@@ -145,7 +145,7 @@ func _test_reports() -> void:
 	bad.call([1000, 1000], 1000, "gerade Länge")
 	bad.call([800], 1000, "rückwärts")
 	bad.call([9000, 1000, 0, 1500, 1], 1000, "Zukunft")
-	bad.call([1000, 1000, 5], 1000, "Taste 5")
+	bad.call([1000, 1000, 4], 1000, "Taste 4")
 	bad.call([1000, 1000, -1], 1000, "Taste -1")
 	bad.call([1000, 1001, 0], 1000, "Anschlag nach jetzt")
 	bad.call([1000, 899, 0], 1000, "Anschlag vor der letzten Meldung")
@@ -153,7 +153,7 @@ func _test_reports() -> void:
 	bad.call([1000, 1000, 0], 10000, "viel zu spät")
 	var spam := [1000]
 	for i in 40:
-		spam.append_array([1000, i % 5])
+		spam.append_array([1000, i % 4])
 	bad.call(spam, 1000, "zu viele Anschläge")
 	bad.call([2147483647], 1000, "größte Zahl")
 	bad.call([-2147483648], 1000, "kleinste Zahl")
