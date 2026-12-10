@@ -7,7 +7,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“
-> „Showdown“, „Seifenkistenrennen“, „Lasertag“ und „Tasten-Duell“.
+> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“ und „Tasten-Duell“.
 
 ## Ordnerstruktur
 
@@ -20,6 +20,7 @@ core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
 assets/kosmetik/ Hüte, Haare, Masken und Bärte (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
+assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
 tools/       Hilfsskripte (z. B. Fragen prüfen)
 lobby/       Lobby-Screen
 ui/          Hauptmenü und Runden-Overlay (Intro, Countdown, Ergebnisse, Endstand)
@@ -209,6 +210,7 @@ Nur für den Server (bzw. Host):
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
+| `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
@@ -671,6 +673,24 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Nach Enter bleibt das Ratefeld zum Weitertippen bereit, bis der Durchgang endet. Test:
   `godot --headless --path . res://tools/kritzel_chat_test.tscn`.
 - Bots kritzeln Schleifen bzw. raten Wörter, die zu Länge und aufgedeckten Buchstaben passen.
+
+## Klavier-Hero
+
+- Noten laufen auf fünf Klaviertasten zu (D, F, Leertaste, J, K), alle spielen gleichzeitig dasselbe
+  Stück (per Zufall, aus `assets/klavier/`). Nur solo. Eigene Stücke: [`docs/klavier.md`](docs/klavier.md).
+- Punkte je Note: perfekt (±45 ms) 100, gut (±90 ms) 60, knapp (±135 ms) 30. Alle 10 Treffer in Folge
+  steigt der Faktor, bis ×4. Verpasst oder daneben: Die Serie ist weg (Punkte behält man).
+- Wer verpasst, hört die Melodie nicht mehr, bis er wieder trifft; die Begleitung läuft weiter.
+- Rechts steht der Punktestand aller, die Figuren neben der Bahn jubeln ab einer Serie von 10.
+- **Zeit:** Maßgeblich ist, was gerade aus dem Lautsprecher kommt (Wiedergabestelle samt
+  Ausgabeverzögerung). Den Versatz von Funkkopfhörern kennt das System oft nicht: „Ton-Versatz“ in den
+  Einstellungen oder im Spiel Pfeil hoch/runter. Am Ende steht da, ob man im Schnitt zu früh oder spät ist.
+- **Netzwerk:** Ob ein Anschlag trifft, rechnet der eigene Rechner sofort, der Ping ist egal. Zehnmal pro
+  Sekunde gehen die Anschläge mit ihren Zeiten an den Server. Der prüft sie (Reihenfolge, Uhrzeit,
+  Anzahl, Taste) und rechnet mit demselben Code (`judge.gd`) die Punkte selbst aus; nur die zählen. Nicht
+  zu erkennen ist ein Programm, das im richtigen Moment drückt.
+- Der Start ist bei allen gleichzeitig: Jeder zieht die halbe Paketlaufzeit vom Vorlauf ab.
+- Tests: `godot --headless --path . --script tools/klavier_test.gd`, Stücke: `tools/klavier_pruefen.py`.
 
 ## Einstellungen
 
