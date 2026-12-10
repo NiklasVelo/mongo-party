@@ -819,8 +819,14 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Testbots machen bei 20 % der Wörter Fehler, einstellbar mit `--bot-fehler N` (Prozent). Tests:
   `godot --headless --path . --script tools/spelling_bee_test.gd` (Regeln, Wörter) und
   `godot --headless --path . res://tools/spelling_bee_szene_test.tscn` (Tippen, ganze Runden).
-- Zeiten und Regeln stehen in `rules.gd`. Eine Mutation (z. B. „alle gleichzeitig dasselbe Wort“)
-  ändert dort `turn_groups()` (wer tippt zusammen) und `losers()` (wer fliegt raus).
+- Zeiten und Regeln stehen in `rules.gd`.
+- **Mutation „Alle gleichzeitig“ (20 %, ab 2 Spielern):** Alle Lebenden tippen zugleich dasselbe
+  Wort. Falsch oder nicht rechtzeitig = raus. Haben es alle richtig, fliegt der raus, dessen
+  Antwort als letzte beim Server ankam. Trennen die beiden Letzten höchstens 0,02 s, fliegt niemand.
+  - Wer bei Zeitablauf richtig dasteht, aber Enter vergessen hat, kommt nach allen mit Enter.
+    Sind das mehrere, fliegt, wer das Wort zuletzt fertig dastehen hatte (bis 0,12 s: niemand).
+  - Was andere tippen, sieht nur, wer raus ist oder zuschaut; sonst steht nur „fertig“ über den Köpfen.
+  - Es kommen immer alle sechs Stufen dran, weil eine Runde mit vielen Spielern nicht länger dauert.
 
 ## Klavier-Hero
 

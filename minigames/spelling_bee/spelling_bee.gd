@@ -7,9 +7,9 @@ extends Minigame
 ## Server: wählt die Wörter, hält Reihenfolge und Zeit ein und prüft die Antwort (Regeln: rules.gd).
 ## Clients: zeigen das Wort, nehmen Tasten an und schicken den Stand für die Zuschauer mit.
 ##
-## Ein Zug kann auch mehrere Spieler haben (_active): vorbereitet für die Mutation „alle
-## gleichzeitig dasselbe Wort“. Dafür genügen andere Antworten von rules.turn_groups() und
-## rules.losers(); was andere tippen, darf man dann nicht sehen (_rpc_typing).
+## Mutation „Alle gleichzeitig“ (_together): Ein Zug hat alle Lebenden auf einmal (_active). Wer
+## falsch liegt, fliegt raus; liegen alle richtig, der Langsamste. Was jemand tippt, bekommen
+## nur die geschickt, die nicht mehr mitspielen; die anderen sehen nur, wer fertig ist.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -39,13 +39,17 @@ var _word := ""
 var _data: Dictionary = {}
 var _typed: Dictionary = {} # id -> bisher getippt
 var _out: Dictionary = {} # id -> true, ausgeschieden oder weg
+## Mutation „Alle gleichzeitig“?
+var _together := false
+var _done: Dictionary = {} # id -> true, hat schon abgeschickt (nur mit _together)
 
 # Nur Server
 var _rules: Rules
 var _server_state := State.WAITING
 var _timer := 0.0
 var _groups: Array = []
-var _answers: Dictionary = {} # id -> { "text": String, "ok": bool }
+var _answers: Dictionary = {} # id -> { "text": String, "ok": bool, "entered": bool, "ms": int }
+var _last_typing: Dictionary = {} # id -> { "text": String, "ms": int }, letzter gemeldeter Stand
 
 # Anzeige und Eingabe (nur mit Bild)
 var _left := 0.0
@@ -58,6 +62,7 @@ var _status_label: Label
 var _alive_label: Label
 var _title_label: Label
 var _big_label: RichTextLabel
+var _big_label_height := 96.0
 var _hint_label: Label
 var _time_bar: ProgressBar
 var _umlauts: HBoxContainer
@@ -73,6 +78,7 @@ var _bot_timer := 0.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_together = has_mutation(Rules.TOGETHER)
 	_order = p_players.duplicate()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = GameManager.round_seed
@@ -82,7 +88,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_order[i] = _order[j]
 		_order[j] = other
 	if is_server():
-		_rules = Rules.new(_order)
+		_rules = Rules.new(_order, _together)
 	if NetworkManager.is_dedicated_server():
 		return
 	_build_stage()
@@ -100,9 +106,10 @@ func on_player_left(id: int) -> void:
 	_rules.remove(id)
 	_on_left(id)
 	rpc_clients(&"_rpc_left", id)
+	_answers.erase(id)
 	if not _server_state in [State.SHOW, State.TYPE]:
 		return
-	if _active.is_empty():
+	if _active.is_empty() or (_together and _rules.is_decided_early()):
 		# Der Zug ist hinfällig, gleich weiter mit dem Nächsten
 		_server_state = State.RESULT
 		_timer = 0.3
@@ -164,15 +171,16 @@ func _next_turn() -> void:
 		"level": _rules.level(), "final": _rules.final_round(),
 	}
 	_answers.clear()
+	_last_typing.clear()
 	_server_state = State.SHOW
 	_timer = Rules.LEAD + Rules.show_time(word)
 	_on_turn(data)
 	rpc_clients(&"_rpc_turn", data)
 
 
-## Ein Spieler schickt sein Wort ab.
+## Ein Spieler schickt sein Wort ab. entered: mit Enter, sonst war die Zeit um.
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_submit(turn: int, text: String) -> void:
+func _rpc_submit(turn: int, text: String, entered := true) -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
@@ -182,7 +190,13 @@ func _rpc_submit(turn: int, text: String) -> void:
 	if _server_state != State.TYPE and not (_server_state == State.SHOW and _timer < 0.3):
 		return
 	text = Rules.clean(text)
-	_answers[id] = { "text": text, "ok": Rules.is_correct(text, _word) }
+	var ms := Time.get_ticks_msec()
+	if not entered and _last_typing.has(id) and _last_typing[id]["text"] == text:
+		ms = _last_typing[id]["ms"] # fertig war er schon, als das Wort zuletzt so dastand
+	_answers[id] = { "text": text, "ok": Rules.is_correct(text, _word), "entered": entered, "ms": ms }
+	if _together:
+		_on_done(id)
+		rpc_clients(&"_rpc_done", _turn, id)
 	_resolve_if_complete()
 
 
@@ -192,12 +206,22 @@ func _rpc_typing(turn: int, text: String) -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
-	if turn != _turn or not _active.has(id) or _answers.has(id) or _server_state not in [State.SHOW, State.TYPE] \
-			or not NetworkManager.allow_request(id, "spelling", TYPING_LIMIT_MS):
+	if turn != _turn or not _active.has(id) or _answers.has(id) or _server_state not in [State.SHOW, State.TYPE]:
 		return
 	text = Rules.clean(text)
+	_last_typing[id] = { "text": text, "ms": Time.get_ticks_msec() }
+	if not NetworkManager.allow_request(id, "spelling", TYPING_LIMIT_MS):
+		return
 	_on_typed(id, text)
-	rpc_clients(&"_rpc_typed", turn, id, text)
+	for peer in _typing_readers():
+		if NetworkManager.is_peer_connected(peer):
+			_rpc_typed.rpc_id(peer, turn, id, text)
+
+
+## Wer darf mitlesen? Tippen alle zusammen, nur wer nicht mehr mitspielt.
+func _typing_readers() -> Array[int]:
+	return GameManager.get_viewers().filter(func(id: int) -> bool:
+		return not _together or not _rules.alive.has(id))
 
 
 func _resolve_if_complete() -> void:
@@ -213,7 +237,7 @@ func _resolve() -> void:
 		var text: String = _answers[id]["text"] if _answers.has(id) else "(zu langsam)"
 		NetworkManager.log_info("Spelling Bee: Runde %d, Stufe %d: %s soll „%s“ tippen: „%s“ – %s" % [
 				_rules.round_no, _rules.level(), get_player_name(id), _word, text,
-				"raus" if out.has(id) else "richtig"])
+				"richtig" if not out.has(id) else "raus (als Letzter)" if _answers.has(id) and _answers[id]["ok"] else "raus"])
 	for id in out:
 		_rules.eliminate(id)
 	_server_state = State.RESULT
@@ -256,6 +280,12 @@ func _rpc_typed(turn: int, id: int, text: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_done(turn: int, id: int) -> void:
+	if turn == _turn:
+		_on_done(id)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_result(texts: Dictionary, out: Array) -> void:
 	_on_result(texts, out)
 
@@ -276,6 +306,7 @@ func _on_turn(data: Dictionary) -> void:
 	_active.assign(data["active"])
 	_word = data["word"]
 	_typed.clear()
+	_done.clear()
 	_submitted = false
 	_typing_dirty = false
 	_bot_plan = ""
@@ -296,14 +327,24 @@ func _on_turn(data: Dictionary) -> void:
 	for id: int in _characters:
 		if not _out.has(id):
 			_place(id, _active.size() == 1 and _active.has(id))
+	if _together:
+		_title_label.text = "Alle tippen!" if mine else "Die anderen tippen"
+		_show_done()
 	if mine:
 		Sfx.play("frage", -10.0, 0.0, self)
 
 
 func _on_typed(id: int, text: String) -> void:
 	_typed[id] = text
-	if _big_label and _state == State.TYPE and id == _shown_player():
+	if _big_label and _state == State.TYPE and (id == _shown_player() or _watching_all()):
 		_show_typed()
+
+
+## Mutation: Jemand hat abgeschickt. Ob es richtig war, kommt erst mit dem Ergebnis.
+func _on_done(id: int) -> void:
+	_done[id] = true
+	if _big_label:
+		_show_done()
 
 
 func _on_result(texts: Dictionary, out: Array) -> void:
@@ -314,6 +355,24 @@ func _on_result(texts: Dictionary, out: Array) -> void:
 	_state = State.RESULT
 	_time_bar.visible = false
 	_umlauts.visible = false
+	if _together:
+		_done.clear()
+		_show_done()
+		_show_together_result(texts, out)
+	else:
+		_show_result(texts, out)
+	var first := true
+	for other: int in _active:
+		if _characters.has(other):
+			if out.has(other):
+				_drop(other, first)
+				first = false
+			else:
+				_characters[other].anim = "cheer"
+	_refresh_alive()
+
+
+func _show_result(texts: Dictionary, out: Array) -> void:
 	var id := _shown_player()
 	var lost := out.has(id)
 	if texts.has(id):
@@ -328,23 +387,51 @@ func _on_result(texts: Dictionary, out: Array) -> void:
 	else:
 		_hint_label.text = "Richtig!"
 		Sfx.play("richtig", -12.0, 0.0, self)
-	for other: int in _active:
-		if _characters.has(other):
-			if out.has(other):
-				_drop(other)
-			else:
-				_characters[other].anim = "cheer"
-	_refresh_alive()
+
+
+func _show_together_result(texts: Dictionary, out: Array) -> void:
+	for id: int in texts:
+		_typed[id] = texts[id]
+	var me := local_id()
+	if out.is_empty():
+		_title_label.text = "Niemand ist raus!"
+	elif out.has(me):
+		_title_label.text = "Du bist raus!"
+	elif out.size() > 3:
+		_title_label.text = "%d Spieler sind raus!" % out.size()
+	else:
+		_title_label.text = "%s %s raus!" % [_names(out), "ist" if out.size() == 1 else "sind"]
+	if _watching_all():
+		_set_big(_typing_table(true), 16)
+		_hint_label.text = "Das Wort war:  %s" % _word
+	elif not texts.has(me):
+		_set_big("[color=#%s]Zu langsam![/color]" % COLOR_BAD.to_html(false))
+		_hint_label.text = "Richtig wäre:  %s" % _word
+	else:
+		_set_big(_marked(texts[me], _word))
+		if not Rules.is_correct(texts[me], _word):
+			_hint_label.text = "Richtig wäre:  %s" % _word
+		elif out.has(me):
+			_hint_label.text = "Richtig, aber du warst am langsamsten!"
+		elif out.is_empty() and _active.size() > 1:
+			_hint_label.text = "Richtig! Die Letzten waren gleichzeitig fertig."
+		else:
+			_hint_label.text = "Richtig!"
+	var bad := out.has(me) if _active.has(me) else not out.is_empty()
+	Sfx.play("falsch" if bad else "richtig", -10.0 if bad else -12.0, 0.0, self)
 
 
 func _on_left(id: int) -> void:
 	_out[id] = true
 	_active.erase(id)
+	_done.erase(id)
 	if _characters.has(id):
 		_characters[id].queue_free()
 		_characters.erase(id)
 	if _big_label:
 		_refresh_alive()
+		if _together:
+			_show_done()
 		if _active.is_empty() and _state in [State.LEAD, State.SHOW, State.TYPE]:
 			_state = State.RESULT
 			_time_bar.visible = false
@@ -417,13 +504,15 @@ func _erase_letter() -> void:
 	_on_typed(local_id(), _my_text().left(-1))
 
 
-func _submit() -> void:
+func _submit(entered := true) -> void:
 	if _submitted or not _active.has(local_id()) or _my_text() == "":
 		return
 	_submitted = true
 	_umlauts.visible = false
 	Sfx.play("einloggen", -14.0, 0.0, self)
-	rpc_server(&"_rpc_submit", _turn, _my_text())
+	if _together:
+		_hint_label.text = "Fertig! Warte auf die anderen …"
+	rpc_server(&"_rpc_submit", _turn, _my_text(), entered)
 
 
 func _send_typing(delta: float) -> void:
@@ -487,7 +576,7 @@ func _update_display(delta: float) -> void:
 			if _can_type():
 				Sfx.countdown(before, _left, self, 3)
 			if _left <= 0.0 and not _submitted:
-				_submit() # Was jetzt dasteht, zählt
+				_submit(false) # Was jetzt dasteht, zählt
 
 
 func _begin_typing() -> void:
@@ -499,6 +588,8 @@ func _begin_typing() -> void:
 	var mine := _active.has(local_id())
 	_umlauts.visible = mine
 	_hint_label.text = "Tipp das Wort, dann Enter" if mine else "Schau zu, was passiert …"
+	if mine and _together and _active.size() > 1:
+		_hint_label.text = "Schnell tippen, dann Enter – der Langsamste fliegt!"
 	if mine and CmdLine.has_flag("bot"):
 		_plan_bot()
 	_show_typed()
@@ -511,7 +602,15 @@ func _shown_player() -> int:
 	return _active[0] if not _active.is_empty() else -1
 
 
+## Schaut der lokale Spieler zu, während alle anderen zusammen tippen?
+func _watching_all() -> bool:
+	return _together and not _active.has(local_id())
+
+
 func _show_typed() -> void:
+	if _watching_all():
+		_set_big(_typing_table(false), 16)
+		return
 	_set_big("%s[color=#888888]_[/color]" % _typed.get(_shown_player(), ""))
 
 
@@ -519,6 +618,21 @@ func _show_typed() -> void:
 func _set_big(bbcode: String, font_size := 52) -> void:
 	_big_label.add_theme_font_size_override("normal_font_size", font_size)
 	_big_label.text = "[center]%s[/center]" % bbcode
+
+
+## Was alle gerade tippen bzw. getippt haben, zwei nebeneinander.
+func _typing_table(marked: bool) -> String:
+	var cells := ""
+	for id in _active:
+		var text: String = _typed.get(id, "")
+		cells += "[cell expand=1]%s:  %s[/cell]" % [_plain(get_player_name(id).left(12)), _marked(text, _word) if marked else text]
+	return "[table=2]%s[/table]" % cells
+
+
+## Über den Köpfen: wer schon fertig ist (nur mit _together).
+func _show_done() -> void:
+	for id: int in _characters:
+		_characters[id].set_display_name(get_player_name(id) + ("\nfertig" if _done.has(id) else ""))
 
 
 ## Getipptes Wort: richtige Buchstaben grün, falsche rot.
@@ -577,6 +691,8 @@ func _build_hud() -> void:
 	board.offset_top = 56
 	board.offset_bottom = 320
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _together:
+		_big_label_height = 112.0 # Platz für vier Zeilen beim Zuschauen
 	_hud.add_child(board)
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -592,7 +708,7 @@ func _build_hud() -> void:
 	_big_label.scroll_active = false
 	_big_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_big_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_big_label.custom_minimum_size = Vector2(0, 96)
+	_big_label.custom_minimum_size = Vector2(0, _big_label_height)
 	_big_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_big_label)
 	_hint_label = _label(22, Color(0.85, 0.95, 0.88))
@@ -707,10 +823,11 @@ func _place(id: int, at_spot: bool) -> void:
 
 
 ## Ausgeschieden: fällt durch den Bühnenboden und sitzt danach auf der Bank.
-func _drop(id: int) -> void:
+func _drop(id: int, with_sound := true) -> void:
 	var character: Character = _characters[id]
 	character.anim = "fall"
-	Sfx.play("runter", -12.0, 0.0, self)
+	if with_sound: # fallen mehrere zugleich, nur einmal
+		Sfx.play("runter", -12.0, 0.0, self)
 	var tween := character.create_tween()
 	tween.tween_property(character, "position:y", -3.5, 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tween.tween_callback(func() -> void:
