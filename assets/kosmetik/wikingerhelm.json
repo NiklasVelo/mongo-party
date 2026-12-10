@@ -2,7 +2,7 @@
 	"name": "Wikingerhelm",
 	"description": "Gemeinsam plündern macht mehr Spaß.",
 	"slot": "hair",
-	"unlock": {"type": "team_wins", "count": 3},
+	"unlock": {"type": "team_wins", "count": 5},
 	"parts": [
 		{"shape": "ball", "color": "#8d97a5", "pos": [0, 0.25, 0], "size": [0.6, 0.5, 0.58], "half": true, "sides": 18},
 		{"shape": "ring", "color": "#b07a30", "pos": [0, 0.26, 0], "radius": 0.285, "thickness": 0.035},

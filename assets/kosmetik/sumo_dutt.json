@@ -1,0 +1,15 @@
+{
+	"name": "Sumo-Dutt",
+	"description": "Sitzt fest, auch wenn der Rest vom Ring fliegt.",
+	"slot": "hair",
+	"unlock": {"type": "win_minigame", "minigame": "sumo_ring", "count": 1},
+	"with_crown": true,
+	"parts": [
+		{"shape": "box", "color": "#221d2b", "pos": [0, 0.25, 0.01], "size": [0.58, 0.1, 0.54]},
+		{"shape": "ball", "color": "#221d2b", "pos": [0, 0.28, 0.02], "size": [0.52, 0.2, 0.48], "half": true},
+		{"shape": "box", "color": "#221d2b", "pos": [0, 0.11, 0.255], "size": [0.56, 0.22, 0.05]},
+		{"shape": "box", "color": "#221d2b", "pos": [0.275, 0.12, 0.1], "size": [0.05, 0.22, 0.28], "mirror": true},
+		{"shape": "tube", "color": "#2e2839", "points": [[0, 0.3, 0.24], [0, 0.44, 0.3], [0, 0.5, 0.14], [0, 0.42, -0.06]], "radii": [0.07, 0.08, 0.085, 0.11], "flat": 0.6},
+		{"shape": "ring", "color": "#f4f1e6", "pos": [0, 0.43, 0.28], "rot": [10, 0, 0], "radius": 0.07, "thickness": 0.025}
+	]
+}
