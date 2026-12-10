@@ -39,8 +39,6 @@ const DRAFT_CHARGE := 1.2
 const DRAFT_TOP := 1.12
 const DRAFT_BOOST := 0.9
 const KART_RADIUS := 0.95
-## So lange dauert es, bis man wieder hupen kann (s)
-const HORN_COOLDOWN := 2.5
 
 var _look_yaw := 0.0
 var _look_idle := 0.0
@@ -64,7 +62,7 @@ var _boost := 0.0
 var _draft := 0.0 # 0..1 Windschatten-Ladung
 var _hint := -1
 var _send_timer := 0.0
-var _last_horn: Dictionary = {} # id -> Zeitpunkt (ms) der letzten Hupe
+var _horns: Dictionary = {} # id -> AudioStreamPlayer3D der letzten Hupe
 var _finished_local := false
 var _is_bot := false
 var _bot_offset := 0.0
@@ -347,10 +345,10 @@ func _rpc_state(state: Array) -> void:
 		_store_state(id, state)
 
 
-## E: Schiffshupe. Man selbst hört sie sofort, die anderen über den Server.
+## E: Schiffshupe, ohne Abklingzeit. Man selbst hört sie sofort, die anderen über den Server.
 func _try_horn() -> void:
 	var id := local_id()
-	if _done or GameManager.local_menu_open or not _karts.has(id) or not _horn_ready(id, 0.0):
+	if _done or GameManager.local_menu_open or not _karts.has(id):
 		return
 	_play_horn(id)
 	if is_server():
@@ -362,8 +360,7 @@ func _try_horn() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_horn_request() -> void:
 	var id := get_sender_id()
-	# Etwas Spielraum, falls zwei Pakete kurz hintereinander ankommen
-	if not is_server() or _done or not _karts.has(id) or not _horn_ready(id, 0.3):
+	if not is_server() or _done or not _karts.has(id):
 		return
 	_play_horn(id)
 	rpc_clients(&"_rpc_horn", id)
@@ -375,18 +372,17 @@ func _rpc_horn(id: int) -> void:
 		_play_horn(id)
 
 
-## Abklingzeit prüfen und, wenn sie vorbei ist, neu starten.
-func _horn_ready(id: int, slack: float) -> bool:
-	var now := Time.get_ticks_msec()
-	if now - int(_last_horn.get(id, -100000)) < (HORN_COOLDOWN - slack) * 1000.0:
-		return false
-	_last_horn[id] = now
-	return true
-
-
+## Jedes Hupen fängt neu an und blendet das vorige desselben Karts aus. So kann man im
+## Takt hupen, und es wird beim Spammen nicht immer lauter.
 func _play_horn(id: int) -> void:
-	if _karts.has(id):
-		Sfx.play_on("schiffshupe", _karts[id], 3.0, 25.0)
+	if not _karts.has(id):
+		return
+	var last: Variant = _horns.get(id)
+	if is_instance_valid(last):
+		var tween: Tween = last.create_tween()
+		tween.tween_property(last, "volume_db", -60.0, 0.08)
+		tween.tween_callback(last.queue_free)
+	_horns[id] = Sfx.play_on("schiffshupe", _karts[id], 3.0, 25.0)
 
 
 func _store_state(id: int, s: Array) -> void:
