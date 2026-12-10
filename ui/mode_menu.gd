@@ -1,0 +1,397 @@
+extends CenterContainer
+## Fenster „Modi & Mutationen“ in der Lobby: je Minispiel eine Karte mit Bild, Erklärung,
+## Schalter und seinen Mutationen (Schalter und Wahrscheinlichkeit). Nur der Spielleiter kann
+## etwas ändern, alle anderen sehen zu. Der Server prüft jede Änderung (GameManager).
+
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const ModeSettings := preload("res://core/mode_settings.gd")
+const CmdLine := preload("res://core/cmdline.gd")
+
+const COLUMNS := 3
+const CARD_WIDTH := 368.0
+const PICTURE_HEIGHT := 198.0 # 16:9 bei dieser Kartenbreite
+const GREEN := Color(0.4, 0.9, 0.5)
+const AMBER := Color(1.0, 0.75, 0.25)
+const GRAY := Color(0.62, 0.62, 0.66)
+const MUTATION_COLOR := Color(0.62, 1.0, 0.42)
+## Änderungen so lange sammeln, bevor sie zum Server gehen (Schieberegler).
+const SEND_DELAY := 0.15
+
+## Eigener Stand, solange noch nicht alles beim Server ist, sonst leer.
+var _draft: Dictionary = {}
+var _send_timer: Timer
+var _hint: Label
+var _count: Label
+var _all_button: Button
+var _master: CheckButton
+## [{ info, card, picture, title, on, only, players, mutations: [{ mutation, on, slider, percent, box }] }]
+var _cards: Array[Dictionary] = []
+
+
+## Kurzer Stand für den Knopf in der Lobby.
+static func summary() -> String:
+	var infos := MinigameRegistry.all_infos()
+	var on := infos.filter(func(info: MinigameInfo) -> bool:
+		return ModeSettings.is_minigame_on(GameManager.mode_settings, info)).size()
+	return "Modi (%d/%d) & Mutationen" % [on, infos.size()]
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_send_timer = Timer.new()
+	_send_timer.one_shot = true
+	_send_timer.wait_time = SEND_DELAY
+	_send_timer.timeout.connect(_send)
+	add_child(_send_timer)
+	var panel := PanelContainer.new()
+	var style := _box(Color(0.13, 0.13, 0.17), Color(1, 1, 1, 0.12), 1)
+	style.set_content_margin_all(16)
+	panel.add_theme_stylebox_override("panel", style)
+	add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 18)
+	box.add_child(top)
+	top.add_child(_label("Modi & Mutationen", 26, Color.WHITE))
+	_count = _label("", 18, GREEN)
+	_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_count)
+	_all_button = Button.new()
+	_all_button.text = "Alle Modi an"
+	_all_button.pressed.connect(_on_all_on)
+	top.add_child(_all_button)
+	_master = CheckButton.new()
+	_master.text = "Mutationen"
+	_master.toggled.connect(_set_off.bind(ModeSettings.ALL_MUTATIONS))
+	top.add_child(_master)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(COLUMNS * (CARD_WIDTH + 10.0) + 16.0, 520)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	box.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = COLUMNS
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(grid)
+	var infos := MinigameRegistry.all_infos()
+	infos.sort_custom(func(a: MinigameInfo, b: MinigameInfo) -> bool:
+		return a.title.naturalnocasecmp_to(b.title) < 0)
+	for info in infos:
+		grid.add_child(_make_card(info))
+
+	_hint = _label("", 16, GRAY)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_hint)
+	var close := Button.new()
+	close.text = "Fertig"
+	close.pressed.connect(_close)
+	box.add_child(close)
+	close.grab_focus.call_deferred()
+	GameManager.state_changed.connect(_refresh)
+	NetworkManager.players_changed.connect(_refresh)
+	_refresh()
+
+
+## Abdunkeln (gezeichnet statt als Kind, damit es jeder Fenstergröße folgt).
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
+
+
+# --- Karten --------------------------------------------------------------------
+
+func _make_card(info: MinigameInfo) -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size.x = CARD_WIDTH
+	card.size_flags_vertical = Control.SIZE_FILL
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 4)
+	card.add_child(lines)
+	var picture := _make_picture(info)
+	lines.add_child(picture)
+
+	var head := HBoxContainer.new()
+	lines.add_child(head)
+	var title := _label(info.title, 20, Color.WHITE)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(title)
+	var only := Button.new()
+	only.text = "Nur diesen"
+	only.tooltip_text = "Alle anderen Modi ausschalten"
+	only.flat = true
+	only.add_theme_font_size_override("font_size", 13)
+	only.pressed.connect(_on_only.bind(info.id))
+	head.add_child(only)
+	var on := CheckButton.new()
+	on.toggled.connect(_set_off.bind(info.id))
+	head.add_child(on)
+
+	var text := _label(info.description, 14, Color(0.85, 0.85, 0.9))
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lines.add_child(text)
+	var players := _label("", 13, GRAY)
+	lines.add_child(players)
+
+	var entry := { "info": info, "card": card, "picture": picture, "title": title, "on": on, "only": only,
+			"players": players, "mutations": [] }
+	for mutation in info.mutations:
+		lines.add_child(_make_mutation(entry, info, mutation))
+	_cards.append(entry)
+	return card
+
+
+func _make_mutation(entry: Dictionary, info: MinigameInfo, mutation: MutationInfo) -> Control:
+	var key := ModeSettings.key(info, mutation)
+	var box := PanelContainer.new()
+	var style := _box(Color(0.1, 0.16, 0.1), MUTATION_COLOR.darkened(0.5), 1)
+	style.set_content_margin_all(8)
+	box.add_theme_stylebox_override("panel", style)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 3)
+	box.add_child(lines)
+	var head := HBoxContainer.new()
+	lines.add_child(head)
+	var title := _label("Mutation: " + mutation.title, 15, MUTATION_COLOR)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(title)
+	var on := CheckButton.new()
+	on.toggled.connect(_set_off.bind(key))
+	head.add_child(on)
+	var image := info.get_preview(mutation.id)
+	if image:
+		lines.add_child(_make_image(image, PICTURE_HEIGHT * 0.75))
+	var text := _label(mutation.description, 13, Color(0.8, 0.88, 0.8))
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lines.add_child(text)
+	var row := HBoxContainer.new()
+	lines.add_child(row)
+	row.add_child(_label("Chance", 13, GRAY))
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 5
+	slider.scrollable = false # das Mausrad scrollt die Liste
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.value_changed.connect(_set_chance.bind(key))
+	row.add_child(slider)
+	var percent := _label("", 14, Color.WHITE)
+	percent.custom_minimum_size.x = 48
+	percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(percent)
+	entry["mutations"].append({ "mutation": mutation, "on": on, "slider": slider, "percent": percent, "box": box })
+	return box
+
+
+## Bild des Minispiels (minigames/<id>/vorschau.png) oder eine bunte Ersatzkachel.
+func _make_picture(info: MinigameInfo) -> Control:
+	var image := info.get_preview()
+	if image:
+		return _make_image(image, PICTURE_HEIGHT)
+	var tile := Placeholder.new()
+	tile.text = info.title
+	tile.custom_minimum_size.y = PICTURE_HEIGHT
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.clip_contents = true
+	return tile
+
+
+func _make_image(image: Texture2D, height: float) -> TextureRect:
+	var rect := TextureRect.new()
+	rect.texture = image
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	rect.custom_minimum_size.y = height
+	rect.clip_contents = true
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return rect
+
+
+# --- Stand anzeigen --------------------------------------------------------------
+
+func _settings() -> Dictionary:
+	return GameManager.mode_settings if _draft.is_empty() else _draft
+
+
+func _refresh() -> void:
+	if not NetworkManager.has_joined():
+		return
+	var settings := _settings()
+	var leader := NetworkManager.is_local_leader()
+	if not leader:
+		_draft = {} # nicht (mehr) Spielleiter: Angefangenes verfällt
+		settings = _settings()
+	var count := NetworkManager.players.size()
+	var active := 0
+	for entry in _cards:
+		active += int(ModeSettings.is_minigame_on(settings, entry["info"]))
+	var master := ModeSettings.mutations_on(settings)
+	_master.set_pressed_no_signal(master)
+	_master.disabled = not leader
+	_all_button.disabled = not leader or active == _cards.size()
+	_count.text = "%d von %d Modi an" % [active, _cards.size()]
+	for entry in _cards:
+		_refresh_card(entry, settings, leader, active, count, master)
+	_set_hint("" if leader else "Nur der Spielleiter kann hier etwas ändern.", GRAY)
+	if not MinigameRegistry.any_playable(count, CmdLine.has_flag("test-minigames"), settings["off"]):
+		_set_hint("Kein eingeschalteter Modus passt zu %d Spielern, so lässt sich nicht starten." % count, AMBER)
+	elif leader and active == 1:
+		_set_hint("Mindestens ein Modus bleibt an.", GRAY)
+
+
+func _refresh_card(entry: Dictionary, settings: Dictionary, leader: bool, active: int, count: int,
+		master: bool) -> void:
+	var info: MinigameInfo = entry["info"]
+	var on := ModeSettings.is_minigame_on(settings, info)
+	var card: PanelContainer = entry["card"]
+	var style := _box(Color(0.2, 0.19, 0.3) if on else Color(0.1, 0.1, 0.12),
+			Color(0.52, 0.46, 0.88) if on else Color(0.26, 0.26, 0.29), 2)
+	style.set_content_margin_all(8)
+	card.add_theme_stylebox_override("panel", style)
+	entry["picture"].modulate = Color.WHITE if on else Color(0.35, 0.35, 0.38)
+	entry["title"].add_theme_color_override("font_color", Color.WHITE if on else GRAY)
+	var toggle: CheckButton = entry["on"]
+	toggle.set_pressed_no_signal(on)
+	toggle.disabled = not leader or (on and active == 1) # der letzte bleibt an
+	entry["only"].visible = leader
+	entry["only"].disabled = on and active == 1
+	var fits := count >= info.min_players and count <= info.max_players
+	var players: Label = entry["players"]
+	players.text = _players_text(info) + ("" if fits else " – passt nicht zu %d" % count)
+	players.add_theme_color_override("font_color", GRAY if fits else AMBER)
+	for item: Dictionary in entry["mutations"]:
+		var mutation: MutationInfo = item["mutation"]
+		var mutation_on := ModeSettings.is_mutation_on(settings, info, mutation)
+		item["on"].set_pressed_no_signal(mutation_on)
+		item["on"].disabled = not leader
+		item["slider"].set_value_no_signal(ModeSettings.get_chance(settings, info, mutation))
+		item["slider"].editable = leader
+		item["percent"].text = "%d %%" % ModeSettings.get_chance(settings, info, mutation)
+		item["box"].modulate.a = 1.0 if on and mutation_on and master else 0.45
+
+
+func _players_text(info: MinigameInfo) -> String:
+	var mode := "Solo oder Team" if info.supports_solo and info.supports_teams \
+			else ("nur Team" if info.supports_teams else "nur Solo")
+	var range_text := str(info.min_players) if info.min_players == info.max_players \
+			else "%d bis %d" % [info.min_players, info.max_players]
+	return "%s Spieler, %s" % [range_text, mode]
+
+
+func _set_hint(text: String, color: Color) -> void:
+	_hint.text = text
+	_hint.add_theme_color_override("font_color", color)
+
+
+# --- Änderungen --------------------------------------------------------------------
+
+func _edit() -> Dictionary:
+	if _draft.is_empty():
+		_draft = GameManager.mode_settings.duplicate(true)
+	return _draft
+
+
+func _set_off(on: bool, key: String) -> void:
+	var off: Array = _edit()["off"]
+	off.erase(key)
+	if not on:
+		off.append(key)
+	_changed()
+
+
+func _on_only(id: String) -> void:
+	var off: Array = _edit()["off"]
+	for entry in _cards:
+		var other: String = entry["info"].id
+		off.erase(other)
+		if other != id:
+			off.append(other)
+	_changed()
+
+
+func _on_all_on() -> void:
+	var off: Array = _edit()["off"]
+	for entry in _cards:
+		off.erase(entry["info"].id)
+	_changed()
+
+
+func _set_chance(value: float, key: String) -> void:
+	_edit()["chances"][key] = roundi(value)
+	_changed()
+
+
+func _changed() -> void:
+	_refresh()
+	_send_timer.start()
+
+
+func _send() -> void:
+	if _draft.is_empty():
+		return
+	var settings := _draft
+	_draft = {} # ab jetzt gilt wieder, was der Server schickt
+	GameManager.request_set_modes(settings)
+
+
+# --- Bausteine ---------------------------------------------------------------------
+
+func _box(back: Color, border: Color, width: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = back
+	style.border_color = border
+	style.set_border_width_all(width)
+	style.set_corner_radius_all(8)
+	return style
+
+
+func _label(text: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+## Ersatz für ein fehlendes Bild: Streifen in einer Farbe, die zum Namen gehört, und der
+## Anfangsbuchstabe jedes Wortes.
+class Placeholder:
+	extends Control
+
+	const TITLE_FONT := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+	var text := ""
+
+	func _draw() -> void:
+		var hue := float(absi(text.hash()) % 360) / 360.0
+		draw_rect(Rect2(Vector2.ZERO, size), Color.from_hsv(hue, 0.55, 0.42))
+		var x := -size.y
+		while x < size.x:
+			draw_colored_polygon(PackedVector2Array([Vector2(x, size.y), Vector2(x + 28, size.y),
+					Vector2(x + 28 + size.y, 0), Vector2(x + size.y, 0)]), Color.from_hsv(hue, 0.6, 0.5))
+			x += 56.0
+		var letters := ""
+		for word in text.replace("-", " ").split(" ", false):
+			letters += word.left(1).to_upper()
+		var where := Vector2(0, size.y / 2.0 + 28.0)
+		draw_string_outline(TITLE_FONT, where, letters, HORIZONTAL_ALIGNMENT_CENTER, size.x, 76, 16, Color(0, 0, 0, 0.45))
+		draw_string(TITLE_FONT, where, letters, HORIZONTAL_ALIGNMENT_CENTER, size.x, 76, Color(1, 1, 1, 0.92))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close()
+
+
+func _close() -> void:
+	_send()
+	queue_free()

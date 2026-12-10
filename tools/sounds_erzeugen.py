@@ -3,6 +3,7 @@
 
 Aufruf im Projektordner: python3 tools/sounds_erzeugen.py [NAME ...]
 Ohne NAME werden alle neu erzeugt. Ergebnis: assets/sounds/NAME.ogg
+(die in WAVS ohne ffmpeg als NAME.wav)
 """
 import array
 import math
@@ -10,6 +11,7 @@ import pathlib
 import random
 import subprocess
 import sys
+import wave
 
 R = 44100
 OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "sounds"
@@ -590,12 +592,34 @@ def laser_laden():
     return buf
 
 
-SOUNDS = [laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
+# --- Mutationen --------------------------------------------------------------------------
+
+def mutation():
+    """Ansage einer Mutation: Anlauf mit Vibrato nach oben, Blubbern wie im Labor, dann ein
+    Schlag mit schrägem Akkord."""
+    buf = silence(3.0)
+    mix(buf, 0.0, sweep(70, 420, 1.0, 9.0, 0.6, 0.05), 0.55)
+    mix(buf, 0.0, sweep(106, 630, 1.0, 9.0, 0.4, 0.07), 0.3)
+    mix(buf, 0.1, whoosh(0.95, 300, 4500), 0.6)
+    bubbles(buf, 16, 0.1, 0.95, 0.5)
+    mix(buf, 1.0, thud(55, 0.35, 1.2), 1.3)
+    for f in (147, 208, 294, 416):
+        tone = [math.tanh(2.2 * math.sin(2 * math.pi * f * i / R + 2.5 * math.sin(2 * math.pi * 5.5 * i / R)))
+                * min(1.0, i / R / 0.01) * math.exp(-i / R / 0.6) for i in range(int(R * 1.9))]
+        mix(buf, 1.0, tone, 0.3)
+    for k in range(7):
+        mix(buf, 1.25 + k * 0.11, bell((1245, 1760, 1480)[k % 3], 0.5, 0.12), 0.16)
+    bubbles(buf, 14, 1.2, 2.5, 0.3)
+    return buf
+
+
+SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
           frage, einloggen, antwort, richtig, falsch, versinken, lava, zischen, wackeln,
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh]
+WAVS = [mutation]
 LOOPS = [kritzel_stift, kritzel_radierer, lava, rollen, wind]
 
 
@@ -607,6 +631,12 @@ def write(make):
     for i in range(fade):
         buf[-1 - i] *= i / fade
     pcm = array.array("h", [int(x / peak * 0.6 * 32767) for x in buf]).tobytes()
+    if make in WAVS:
+        with wave.open(str(OUT / (make.__name__ + ".wav")), "wb") as f:
+            f.setparams((1, 2, R, 0, "NONE", ""))
+            f.writeframes(pcm)
+        print(make.__name__)
+        return
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(R), "-ac", "1", "-i", "-",
                     "-c:a", "libvorbis", "-q:a", "5", str(OUT / (make.__name__ + ".ogg"))],
                    input=pcm, check=True)

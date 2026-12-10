@@ -30,6 +30,7 @@ const SOUNDS := {
 	"propeller": [preload("res://assets/sounds/propeller.ogg")],
 	"zuendschnur": [preload("res://assets/sounds/zuendschnur.ogg")],
 	"jubel": [preload("res://assets/sounds/jubel.ogg")],
+	"mutation": [preload("res://assets/sounds/mutation.wav")],
 	"sieg": [preload("res://assets/sounds/sieg.mp3")],
 	"lampe_ton": [preload("res://assets/sounds/lampe_ton.ogg")],
 	"lampe_klick": [preload("res://assets/sounds/lampe_klick.ogg")],

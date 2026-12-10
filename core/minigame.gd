@@ -28,6 +28,8 @@ var players: Array[int] = []
 var teams: Array = []
 ## Registry-Eintrag dieses Minispiels.
 var info: MinigameInfo
+## Kennung der Mutation dieser Runde, "" = keine (schon vor setup() gesetzt).
+var mutation := ""
 ## Namen der Teilnehmer beim Rundenstart (bleiben auch nach Verbindungsabbruch abrufbar).
 var player_names: Dictionary = {}
 
@@ -78,6 +80,11 @@ func finish(ranking: Array) -> void:
 
 func is_finished() -> bool:
 	return _finished
+
+
+## Läuft diese Runde mit der Mutation mutation_id (aus der info.tres)?
+func has_mutation(mutation_id: String) -> bool:
+	return mutation == mutation_id
 
 
 func is_server() -> bool:

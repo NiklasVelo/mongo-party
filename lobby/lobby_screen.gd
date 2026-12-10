@@ -6,6 +6,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
+const ModeMenu := preload("res://ui/mode_menu.gd")
 const Wardrobe := preload("res://ui/wardrobe.gd")
 
 @onready var _info_label: Label = %InfoLabel
@@ -19,6 +20,7 @@ const Wardrobe := preload("res://ui/wardrobe.gd")
 
 var _color_buttons: Array[Button] = []
 var _background: PartyBackground
+var _modes_button: Button
 
 
 func _ready() -> void:
@@ -47,6 +49,10 @@ func _ready() -> void:
 	_rounds_spin.min_value = GameManager.MIN_ROUNDS
 	_rounds_spin.max_value = GameManager.MAX_ROUNDS
 	_rounds_spin.value_changed.connect(func(v: float) -> void: GameManager.request_set_rounds(int(v)))
+	# In derselben Zeile wie die Rundenzahl, damit die Lobby nicht höher wird
+	_modes_button = Button.new()
+	_modes_button.pressed.connect(func() -> void: add_child(ModeMenu.new()))
+	_rounds_spin.add_sibling(_modes_button)
 	_build_color_buttons()
 
 	if NetworkManager.mode == NetworkManager.Mode.HOST:
@@ -108,12 +114,18 @@ func _refresh() -> void:
 	_rounds_spin.set_value_no_signal(GameManager.rounds_total)
 	_rounds_spin.editable = is_leader
 
+	_modes_button.text = ModeMenu.summary()
+
 	# Start-Button und Hinweis
 	var total := NetworkManager.players.size()
 	var everyone_ready := NetworkManager.all_ready()
 	_start_button.visible = is_leader
-	_start_button.disabled = not everyone_ready
-	if is_leader:
+	var playable := GameManager.has_playable_minigame()
+	_start_button.disabled = not everyone_ready or not playable
+	if not playable:
+		_hint_label.text = "Kein eingeschalteter Modus passt zu %d Spielern. %s" % [total,
+				"Schalte unter „Modi“ einen dazu." if is_leader else "Der Spielleiter muss einen dazuschalten."]
+	elif is_leader:
 		_hint_label.text = "Alle sind bereit – du kannst starten!" if everyone_ready \
 				else "Du bist Spielleiter. Warte, bis alle bereit sind (%d/%d)." % [ready_count, total]
 	else:

@@ -2,6 +2,11 @@ extends Minigame
 ## Tasten-Duell: Wer in 20 Sekunden am häufigsten die Leertaste drückt, gewinnt.
 ## Kleinstes Minispiel, dient auch als Vorlage für neue.
 ## Jeder Spieler hat eine Säule, die mit jedem Tastendruck wächst.
+##
+## Mutation „Zufallstasten“: Statt der Leertaste gilt immer die angezeigte Taste (W, A, S, D
+## oder Leertaste), für alle dieselbe Folge. Ein falscher Druck sperrt STUN_TIME lang, danach
+## kommt die nächste Taste. Der Client zeigt die nächste Taste sofort (sonst würde ein hoher
+## Ping bremsen), der Server führt für jeden Spieler Schritt und Sperre selbst.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -13,6 +18,17 @@ const CAMERA_OFFSET := Vector3(0, 3.5, 11)
 const SYNC_INTERVAL := 0.2
 ## Schneller drückt kein Mensch (pro Sekunde, im Schnitt); alles darüber zählt nicht.
 const MAX_PRESS_RATE := 25.0
+
+const RANDOM_KEYS := "zufallstasten"
+const KEY_ACTIONS: Array[StringName] = [&"move_forward", &"move_left", &"move_back", &"move_right", &"jump"]
+const KEY_NAMES: Array[String] = ["W", "A", "S", "D", "LEER"]
+## So lange ist man nach einem falschen Druck gesperrt (Sekunden).
+const STUN_TIME := 1.5
+## So viel früher nimmt der Server die nächste Taste an, weil Pakete nicht gleichmäßig
+## ankommen (Sekunden).
+const STUN_TOLERANCE := 0.15
+## Mit Zufallstasten drückt man seltener, dafür wächst die Säule schneller.
+const RANDOM_KEYS_HEIGHT := 0.35
 
 @onready var _columns_root: Node3D = $Columns
 @onready var _hud_label: Label = %HudLabel
@@ -28,8 +44,24 @@ var _sync_timer := 0.0
 var _my_count := 0
 var _bot_timer := 0.0
 
+# Mutation „Zufallstasten“
+var _random_keys := false
+var _sequence: PackedInt32Array = [] # Index in KEY_ACTIONS, auf allen Rechnern gleich
+## Nur Server: id -> Nummer der Taste, die dran ist
+var _steps: Dictionary = {}
+## Nur Server: id -> gesperrt bis (ms)
+var _stunned_until: Dictionary = {}
+var _my_step := 0
+var _my_stun := 0.0
+var _key_panel: PanelContainer
+var _key_label: Label
+
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_random_keys = has_mutation(RANDOM_KEYS)
+	if _random_keys:
+		_build_sequence()
+		_build_key_display()
 	# Eine Säule pro Teilnehmer nebeneinander aufstellen.
 	var spacing := 1.6
 	for i in p_players.size():
@@ -57,6 +89,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		character.anim = "sit"
 		_characters[id] = character
 		_counts[id] = 0
+		_steps[id] = 0
 	_apply_counts(_counts)
 	_update_hud()
 
@@ -72,6 +105,7 @@ func _process(delta: float) -> void:
 	if not _running:
 		return
 	_time_left = maxf(0.0, _time_left - delta)
+	_my_stun = maxf(0.0, _my_stun - delta)
 	Sfx.countdown(_time_left + delta, _time_left, self)
 	_update_hud()
 
@@ -79,8 +113,13 @@ func _process(delta: float) -> void:
 	if CmdLine.has_flag("bot") and is_participant():
 		_bot_timer -= delta
 		if _bot_timer <= 0.0:
-			_bot_timer = randf_range(0.08, 0.3)
-			_press()
+			if not _random_keys:
+				_bot_timer = randf_range(0.08, 0.3)
+				_press()
+			elif _my_stun <= 0.0:
+				_bot_timer = randf_range(0.25, 0.6)
+				# ab und zu daneben
+				_press_key((_key_at(_my_step) + int(randf() < 0.08)) % KEY_ACTIONS.size())
 
 	if is_server():
 		_sync_timer -= delta
@@ -100,7 +139,14 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _running and is_participant() and event.is_action_pressed("jump") and not event.is_echo():
+	if not _running or not is_participant() or event.is_echo():
+		return
+	if _random_keys:
+		for key in KEY_ACTIONS.size():
+			if event.is_action_pressed(KEY_ACTIONS[key]) and not GameManager.local_menu_open:
+				_press_key(key)
+				return
+	elif event.is_action_pressed("jump"):
 		_press()
 
 
@@ -114,8 +160,125 @@ func _press() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_press() -> void:
 	var id := get_sender_id()
-	if _running and _counts.has(id) and _counts[id] < (DURATION - _time_left) * MAX_PRESS_RATE + 10.0:
+	if _running and not _random_keys and _counts.has(id) and _within_rate(id):
 		_counts[id] += 1
+
+
+func _within_rate(id: int) -> bool:
+	return _counts[id] < (DURATION - _time_left) * MAX_PRESS_RATE + 10.0
+
+
+# --- Mutation „Zufallstasten“ -------------------------------------------------------
+
+## Aus der Saat der Runde, damit alle dieselbe Folge haben. Nie zweimal dieselbe Taste
+## hintereinander, sonst sähe man nicht, dass eine neue dran ist.
+func _build_sequence() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = GameManager.round_seed
+	var last := -1
+	for i in int(DURATION * MAX_PRESS_RATE) + 10:
+		var key := rng.randi_range(0, KEY_ACTIONS.size() - 1)
+		if key == last:
+			key = (key + rng.randi_range(1, KEY_ACTIONS.size() - 1)) % KEY_ACTIONS.size()
+		_sequence.append(key)
+		last = key
+
+
+func _key_at(step: int) -> int:
+	return _sequence[step % _sequence.size()]
+
+
+## Eigener Tastendruck (Index in KEY_ACTIONS).
+func _press_key(key: int) -> void:
+	if _my_stun > 0.0 or _time_left <= 0.0:
+		return
+	var step := _my_step
+	_my_step += 1
+	if key == _key_at(step):
+		_my_count += 1
+		Sfx.play("druck", -10.0, 0.03, self, 0.8 + 0.9 * minf(_my_count / 50.0, 1.0))
+	else:
+		_my_stun = STUN_TIME
+		Sfx.play("falsch", -8.0, 0.0, self)
+	rpc_server(&"_rpc_press_key", step, key)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_press_key(step: int, key: int) -> void:
+	var id := get_sender_id()
+	if not _random_keys or not _running or not _steps.has(id) or step < _steps[id]:
+		return
+	var now := Time.get_ticks_msec()
+	var locked: bool = now < int(_stunned_until.get(id, 0)) - int(STUN_TOLERANCE * 1000.0)
+	if step > _steps[id] or locked or not _within_rate(id):
+		# Der Client ist weiter als der Server erlaubt: auf dessen Stand zurücksetzen
+		var stun := maxf(0.0, (int(_stunned_until.get(id, 0)) - now) / 1000.0)
+		if id == local_id():
+			_rpc_correct(_steps[id], _counts[id], stun)
+		elif NetworkManager.is_peer_connected(id):
+			_rpc_correct.rpc_id(id, _steps[id], _counts[id], stun)
+		return
+	_steps[id] += 1
+	if key == _key_at(step):
+		_counts[id] += 1
+	else:
+		_stunned_until[id] = now + int(STUN_TIME * 1000.0)
+		_rpc_stunned(id)
+		rpc_clients(&"_rpc_stunned", id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_correct(step: int, count: int, stun: float) -> void:
+	_my_step = step
+	_my_count = count
+	_my_stun = stun
+
+
+## Jemand hat sich verdrückt: Seine Figur sitzt, solange sie gesperrt ist.
+@rpc("authority", "call_remote", "reliable")
+func _rpc_stunned(id: int) -> void:
+	if not _running or not _characters.has(id):
+		return
+	var character: Character = _characters[id]
+	character.anim = "sit"
+	create_tween().tween_callback(func() -> void:
+		if _running:
+			character.anim = "cheer").set_delay(STUN_TIME)
+
+
+## Große Taste unten in der Mitte.
+func _build_key_display() -> void:
+	_key_panel = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.set_corner_radius_all(16)
+	style.set_border_width_all(5)
+	style.border_width_bottom = 12
+	style.content_margin_left = 36
+	style.content_margin_right = 36
+	_key_panel.add_theme_stylebox_override("panel", style)
+	_key_panel.visible = false
+	_key_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_label.add_sibling(_key_panel)
+	_key_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_key_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_key_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_key_panel.offset_top = -50
+	_key_panel.offset_bottom = -50
+	_key_label = Label.new()
+	_key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_key_label.custom_minimum_size.x = 90
+	_key_label.add_theme_font_size_override("font_size", 84)
+	_key_panel.add_child(_key_label)
+
+
+func _update_key_display() -> void:
+	_key_panel.visible = _running and is_participant()
+	var stunned := _my_stun > 0.0
+	_key_label.text = "GESPERRT %.1f s" % _my_stun if stunned else KEY_NAMES[_key_at(_my_step)]
+	_key_label.modulate = Color.WHITE if stunned else Color(0.1, 0.1, 0.14)
+	var style: StyleBoxFlat = _key_panel.get_theme_stylebox("panel")
+	style.bg_color = Color(0.65, 0.12, 0.12) if stunned else Color(0.96, 0.95, 0.9)
+	style.border_color = style.bg_color.darkened(0.35)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -126,6 +289,8 @@ func _rpc_game_over(winners: Array) -> void:
 ## Gewinner jubeln, alle anderen setzen sich wieder hin.
 func _on_game_over(winners: Array) -> void:
 	_running = false
+	if _random_keys:
+		_update_key_display()
 	Sfx.play("gong", -10.0, 0.0, self)
 	for id: int in _characters:
 		_characters[id].anim = "cheer" if winners.has(id) else "sit"
@@ -139,7 +304,7 @@ func _rpc_counts(counts: Dictionary) -> void:
 func _apply_counts(counts: Dictionary) -> void:
 	for id: int in counts:
 		if _columns.has(id):
-			var height: float = 0.2 + counts[id] * HEIGHT_PER_PRESS
+			var height: float = 0.2 + counts[id] * (RANDOM_KEYS_HEIGHT if _random_keys else HEIGHT_PER_PRESS)
 			var column: MeshInstance3D = _columns[id]
 			column.scale.y = height
 			column.position.y = height / 2.0
@@ -149,6 +314,7 @@ func _apply_counts(counts: Dictionary) -> void:
 func on_player_left(id: int) -> void:
 	# Säule bleibt stehen, Punkte zählen nicht mehr (Spieler wird nicht gewertet).
 	_counts.erase(id)
+	_steps.erase(id)
 
 
 ## Die Kamera bleibt immer auf Höhe der eigenen Figur (Zuschauer: der höchsten).
@@ -165,9 +331,14 @@ func _follow_camera(delta: float) -> void:
 
 
 func _update_hud() -> void:
+	if _random_keys:
+		_update_key_display()
 	if not is_participant():
 		_hud_label.text = "Du schaust zu – %.1f s" % _time_left
 	elif not _running and _time_left > 0.0:
-		_hud_label.text = "Gleich geht's los: drück dann LEERTASTE so oft du kannst!"
+		_hud_label.text = "Gleich geht's los: drück immer die Taste, die unten erscheint!" if _random_keys \
+				else "Gleich geht's los: drück dann LEERTASTE so oft du kannst!"
+	elif _random_keys:
+		_hud_label.text = "%d richtig   –   noch %.1f s" % [_my_count, _time_left]
 	else:
 		_hud_label.text = "LEERTASTE drücken! %d×   –   noch %.1f s" % [_my_count, _time_left]
