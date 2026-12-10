@@ -232,7 +232,7 @@ func _drop_player(id: int) -> void:
 func _rpc_disguise_request(kind: int) -> void:
 	var id := get_sender_id()
 	if not is_server() or not _hiders.has(id) or kind < 0 or kind >= Props.KINDS.size() \
-			or _state not in [State.HIDE, State.SEEK]:
+			or _state not in [State.HIDE, State.SEEK] or not NetworkManager.allow_request(id, "disguise", 100):
 		return
 	_on_disguise(id, kind)
 	rpc_clients(&"_rpc_disguise", id, kind)

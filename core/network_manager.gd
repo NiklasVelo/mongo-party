@@ -22,6 +22,8 @@ const DEFAULT_PORT := 7777
 const MAX_PLAYERS := 8
 const MAX_NAME_LENGTH := 16
 const JOIN_TIMEOUT_SEC := 10.0
+## So lange darf eine Verbindung ohne Anmeldung einen Platz belegen.
+const REGISTER_TIMEOUT_SEC := 10.0
 
 enum Mode { OFFLINE, SERVER, HOST, CLIENT }
 
@@ -37,6 +39,10 @@ var _joined := false
 var _kick_reason := ""
 var _next_order := 0
 var _join_attempt := 0
+## Nur Server: abgewiesene Peers, die gleich getrennt werden (id -> true).
+var _kicked: Dictionary = {}
+## Nur Server: letzte Anfragen je Peer (id -> { Art: Zeitpunkt in ms }), siehe allow_request().
+var _last_requests: Dictionary = {}
 
 
 func _ready() -> void:
@@ -111,8 +117,12 @@ func _create_server(port: int) -> Error:
 	var err := peer.create_server(port, MAX_PLAYERS + 2)
 	if err != OK:
 		return err
+	# Clients reden nur mit dem Server, nichts an andere Clients weiterleiten.
+	(multiplayer as SceneMultiplayer).server_relay = false
 	multiplayer.multiplayer_peer = peer
 	players.clear()
+	_kicked.clear()
+	_last_requests.clear()
 	_next_order = 0
 	return OK
 
@@ -238,7 +248,7 @@ func _rpc_set_color(color: int) -> void:
 # --- Server-Logik --------------------------------------------------------------
 
 func _server_register(id: int, player_name: String) -> void:
-	if players.has(id):
+	if players.has(id) or _kicked.has(id):
 		return
 	if players.size() >= MAX_PLAYERS:
 		_kick(id, "Der Server ist voll (max. %d Spieler)." % MAX_PLAYERS)
@@ -257,14 +267,14 @@ func _server_register(id: int, player_name: String) -> void:
 
 
 func _server_set_ready(id: int, value: bool) -> void:
-	if not players.has(id) or not GameManager.is_in_lobby():
+	if not players.has(id) or not GameManager.is_in_lobby() or not allow_request(id, "ready", 50):
 		return
 	players[id]["ready"] = value
 	_broadcast_players()
 
 
 func _server_set_color(id: int, color: int) -> void:
-	if GameManager.is_in_lobby():
+	if GameManager.is_in_lobby() and allow_request(id, "color", 50):
 		server_set_color(id, color)
 
 
@@ -287,6 +297,7 @@ func server_reset_ready() -> void:
 
 
 func _kick(id: int, reason: String) -> void:
+	_kicked[id] = true
 	log_info("Spieler %d abgewiesen: %s" % [id, reason])
 	_rpc_kicked.rpc_id(id, reason)
 	# Kurz warten, damit die Nachricht vor dem Trennen ankommt.
@@ -297,7 +308,10 @@ func _kick(id: int, reason: String) -> void:
 
 
 func _sanitize_name(player_name: String) -> String:
-	var clean := player_name.strip_edges().replace("\n", " ")
+	# Keine Steuer- und unsichtbaren Zeichen; runde statt eckiger Klammern, damit niemand
+	# BBCode einschleusen kann.
+	var clean := RegEx.create_from_string("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]").sub(player_name.left(64), " ", true)
+	clean = clean.replace("[", "(").replace("]", ")").strip_edges()
 	if clean.is_empty():
 		clean = "Spieler"
 	return clean.left(MAX_NAME_LENGTH)
@@ -365,6 +379,9 @@ func _on_peer_authenticating(id: int) -> void:
 
 
 func _on_auth_received(id: int, data: PackedByteArray) -> void:
+	# Nur die erste Nachricht zählt, sonst ließe sich das Server-Log vollschreiben.
+	if is_server() and not allow_request(id, "auth", 60000):
+		return
 	var other := data.slice(0, 32).get_string_from_utf8()
 	if other == GameVersion.current():
 		(multiplayer as SceneMultiplayer).complete_auth(id)
@@ -377,7 +394,8 @@ func _on_auth_received(id: int, data: PackedByteArray) -> void:
 				% [other, GameVersion.current()], _join_attempt)
 
 
-func _on_peer_authentication_failed(_id: int) -> void:
+func _on_peer_authentication_failed(id: int) -> void:
+	_last_requests.erase(id)
 	if mode == Mode.CLIENT:
 		_end_attempt.call_deferred("Anmeldung fehlgeschlagen. Haben du und der Server dieselbe Spielversion?",
 				_join_attempt)
@@ -404,11 +422,18 @@ func _on_server_disconnected() -> void:
 	_end(_kick_reason if _kick_reason != "" else "Die Verbindung zum Server wurde getrennt.")
 
 
-func _on_peer_connected(_id: int) -> void:
-	pass # Spieler zählen erst nach der Anmeldung (_rpc_register).
+func _on_peer_connected(id: int) -> void:
+	# Spieler zählen erst nach der Anmeldung (_rpc_register). Wer sich nicht anmeldet,
+	# wird getrennt und gibt den Platz wieder frei.
+	get_tree().create_timer(REGISTER_TIMEOUT_SEC).timeout.connect(func() -> void:
+		if is_server() and not players.has(id) and multiplayer.get_peers().has(id):
+			multiplayer.multiplayer_peer.disconnect_peer(id)
+	)
 
 
 func _on_peer_disconnected(id: int) -> void:
+	_kicked.erase(id)
+	_last_requests.erase(id)
 	if not is_server() or not players.has(id):
 		return
 	var info: Dictionary = players[id]
@@ -419,6 +444,17 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 # --- Hilfen -------------------------------------------------------------------
+
+## Nur Server: bremst Anfragen, die eine Nachricht an alle auslösen. true, wenn die letzte
+## erlaubte Anfrage dieser Art von diesem Spieler mindestens interval_msec her ist.
+func allow_request(id: int, kind: String, interval_msec: int) -> bool:
+	var times: Dictionary = _last_requests.get_or_add(id, {})
+	var now := Time.get_ticks_msec()
+	if now - int(times.get(kind, -interval_msec)) < interval_msec:
+		return false
+	times[kind] = now
+	return true
+
 
 ## Ruft node.method per RPC bei allen verbundenen Peers auf. Anders als rpc()
 ## werden Peers übersprungen, die gerade die Verbindung trennen (vermeidet ENet-Fehler).

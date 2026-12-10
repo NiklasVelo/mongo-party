@@ -396,9 +396,15 @@ func _rpc_state(state: Array) -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
-	if _boxes.has(id) and state.size() == 6:
+	if _boxes.has(id) and _is_valid_state(state):
 		_net[id] = state
 		_buffer_push(id, state)
+
+
+## Prüft Typen und Werte eines Zustands vom Client.
+func _is_valid_state(s: Array) -> bool:
+	return s.size() == 6 and s[0] is Vector3 and s[0].is_finite() and s[0].length() < 10000.0 \
+			and s.slice(1).all(func(v: Variant) -> bool: return v is float and is_finite(v))
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")

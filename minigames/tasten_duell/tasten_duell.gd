@@ -11,6 +11,8 @@ const HEIGHT_PER_PRESS := 0.12
 ## Kamera-Abstand zur verfolgten Figur (Höhe über ihr, Abstand nach hinten).
 const CAMERA_OFFSET := Vector3(0, 3.5, 11)
 const SYNC_INTERVAL := 0.2
+## Schneller drückt kein Mensch (pro Sekunde, im Schnitt); alles darüber zählt nicht.
+const MAX_PRESS_RATE := 25.0
 
 @onready var _columns_root: Node3D = $Columns
 @onready var _hud_label: Label = %HudLabel
@@ -110,7 +112,7 @@ func _press() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_press() -> void:
 	var id := get_sender_id()
-	if _running and _counts.has(id):
+	if _running and _counts.has(id) and _counts[id] < (DURATION - _time_left) * MAX_PRESS_RATE + 10.0:
 		_counts[id] += 1
 
 
