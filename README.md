@@ -77,8 +77,8 @@ Verlässt der Host das Spiel, landen alle anderen mit einer Meldung im Hauptmen�
 Die Exporteinstellungen liegen in `export_presets.cfg` (Presets „Linux“ und „Windows“).
 Linux: Die Spieldaten sind in die Datei eingebettet (**eine Datei**). Windows: `MongoParty.exe`
 plus `MongoParty.pck` daneben. Grund: Eine Exe mit eingebetteten Daten melden Chrome und
-Windows Defender oft fälschlich als Virus; so ist die Exe die unveränderte, offizielle
-Godot-Vorlage. Zum Weitergeben beide Dateien zippen:
+Windows Defender oft fälschlich als Virus; so ist die Exe die offizielle Godot-Vorlage, in der
+nur Icon und Versionsangaben ersetzt sind. Zum Weitergeben beide Dateien zippen:
 
 ```bash
 cd build && python3 -c "import zipfile; z = zipfile.ZipFile('MongoParty-Windows.zip', 'w', zipfile.ZIP_DEFLATED); [z.write('windows/' + f, 'MongoParty/' + f) for f in ('MongoParty.exe', 'MongoParty.pck')]"
@@ -97,6 +97,14 @@ godot --headless --export-release "Windows" build/windows/MongoParty.exe
 Beides geht von Linux aus; für Windows ist kein Windows-Rechner nötig. Der Ordner `build/`
 steht in `.gitignore`. Die fertigen Dateien an die Mitspieler weitergeben; sie starten sie
 einfach per Doppelklick (Linux: vorher `chmod +x MongoParty.x86_64`).
+
+### Icon
+
+`icon.svg` ist das Icon für Editor und Linux-Fenster, `icon.ico` das für Windows (Fenster,
+Taskleiste und `MongoParty.exe`). Der Launcher benutzt dieselben beiden Dateien. Für 16 bis 32 px
+gibt es eine einfachere Zeichnung (`assets/icon/icon_klein.svg`). Nach einer Änderung an den SVGs
+`tools/icon_erzeugen.py` ausführen (baut ICO, PNGs und `assets/icon/vorschau.png`). Ob die Exe das
+Icon wirklich trägt, prüft `tools/icon_pruefen.py` bei jedem Release.
 
 ### Branches, Version und Release
 
