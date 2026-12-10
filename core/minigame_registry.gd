@@ -45,18 +45,13 @@ static func get_info(id: String) -> MinigameInfo:
 ## die Minispiele dran, die am seltensten gespielt wurden; erst wenn alle passenden einmal
 ## dran waren, wiederholt sich eines. Das zuletzt gespielte kommt nie direkt noch einmal,
 ## sofern es eine Alternative gibt.
-## off: vom Spielleiter ausgeschaltete IDs. Sie kommen nur dran, wenn sonst keines passt
-## (z. B. weil mitten in der Partie Spieler gegangen sind).
+## off: vom Spielleiter ausgeschaltete IDs, sie kommen nie dran. Passt dann keines zur
+## Spielerzahl, ist das Ergebnis null (der GameManager fragt vorher any_playable).
 static func pick(player_count: int, played: Array[String], include_test: bool, off: Array = []) -> MinigameInfo:
 	_load_all()
-	var paths := _paths(include_test)
 	var candidates := _fitting(player_count, include_test, off)
 	if candidates.is_empty():
-		candidates = _fitting(player_count, include_test, [])
-	if candidates.is_empty():
-		# Notfall: irgendein Minispiel nehmen, statt die Partie abzubrechen.
-		for path in paths:
-			candidates.append(load(path))
+		return null
 	if candidates.size() > 1 and not played.is_empty():
 		for info in candidates.duplicate():
 			if info.id == played.back():

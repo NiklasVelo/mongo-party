@@ -142,8 +142,10 @@ func _test_pick() -> void:
 	off = _all_but("hot_potato") # braucht 5 Spieler
 	_check(MinigameRegistry.any_playable(5, false, off), "Heiße Kartoffel passt nicht zu 5")
 	_check(not MinigameRegistry.any_playable(4, false, off), "Heiße Kartoffel passt zu 4")
-	for i in 20:
-		_check(MinigameRegistry.pick(4, none, false, off).min_players <= 4, "Ersatz passt nicht zur Spielerzahl")
+	_check(MinigameRegistry.pick(4, none, false, off) == null, "ausgeschalteter Modus springt ein")
+	for count in range(1, 9):
+		for i in 20:
+			_check(MinigameRegistry.pick(count, none, false, []).min_players <= count, "Modus passt nicht zur Spielerzahl")
 
 
 # --- Anfragen an den Server --------------------------------------------------------
@@ -253,6 +255,10 @@ func _test_phases() -> void:
 	GameManager.mode_settings["chances"] = { KEY: 0 }
 	GameManager._start_round()
 	_check(GameManager.phase == GameManager.Phase.INTRO and GameManager.mutation_id == "", "Ansage ohne Mutation")
+	# Es sind so viele gegangen, dass kein eingeschalteter Modus mehr passt
+	GameManager.mode_settings = { "off": _all_but("hot_potato"), "chances": {} } # braucht 5 Spieler
+	GameManager._start_round()
+	_check(GameManager.phase == GameManager.Phase.FINAL_RESULTS, "Partie endet nicht, obwohl kein Modus passt")
 	GameManager._server_return_to_lobby()
 	GameManager.mode_settings = ModeSettings.defaults()
 

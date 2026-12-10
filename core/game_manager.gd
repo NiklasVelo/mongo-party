@@ -314,6 +314,12 @@ func _start_round() -> void:
 	if ids.is_empty():
 		_server_return_to_lobby()
 		return
+	# Mitten in der Partie sind so viele gegangen (oder gekommen), dass kein eingeschaltetes
+	# Minispiel mehr passt: lieber aufhören, als ein ausgeschaltetes zu spielen.
+	if not has_playable_minigame():
+		NetworkManager.log_info("Kein eingeschaltetes Minispiel passt mehr, die Partie endet")
+		_set_phase(Phase.FINAL_RESULTS)
+		return
 	round_index += 1
 	var info := MinigameRegistry.pick(ids.size(), _played_ids, CmdLine.has_flag("test-minigames"),
 			mode_settings["off"])

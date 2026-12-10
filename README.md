@@ -255,7 +255,7 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
 - Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
   und aus und stellt ein, wie oft eine Mutation kommt; die anderen können zusehen. Mindestens
   ein Modus bleibt an. Passt keiner zur Spielerzahl, lässt sich die Partie nicht starten
-  (gehen erst während der Partie Spieler, springt ein ausgeschalteter ein). Die Einstellungen
+  (gehen erst während der Partie Spieler, endet sie mit der Siegerehrung). Die Einstellungen
   bleiben auf dem Server, bis er neu startet.
 - Jeder bekommt zufällig eine freie Farbe und kann eine andere freie Farbe wählen.
 - Doppelte Namen bekommen automatisch eine Nummer angehängt („Anna 2“).
