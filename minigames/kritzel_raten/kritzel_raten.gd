@@ -28,8 +28,8 @@ const COLORS: Array[Color] = [
 	Color(1.0, 0.85, 0.15), Color(0.3, 0.75, 0.25), Color(0.1, 0.45, 0.2), Color(0.25, 0.6, 1.0),
 	Color(0.15, 0.2, 0.7), Color(0.6, 0.3, 0.8), Color(1.0, 0.55, 0.75), Color(0.5, 0.32, 0.18),
 ]
-## Stiftgeräusch: Lautstärke (dB) und Zeichentempo (Pixel/s), ab dem es voll zu hören ist
-const PEN_VOLUME := -14.0
+## Stiftgeräusch: Lautstärke (dB) von Stift und Radierer und Zeichentempo (Pixel/s), ab dem es voll zu hören ist
+const PEN_VOLUMES: Array[float] = [-7.0, -14.0]
 const PEN_FULL_SPEED := 1200.0
 const SIZES: Array[float] = [4.0, 9.0, 18.0, 34.0]
 
@@ -348,7 +348,7 @@ func _update_pen_sound(delta: float) -> void:
 		var target := _pen_target if i == _pen_active else 0.0
 		# schnell da, etwas langsamer weg
 		_pen_levels[i] = lerpf(_pen_levels[i], target, 1.0 - exp(-delta * (30.0 if target > _pen_levels[i] else 14.0)))
-		_pen_sounds[i].volume_db = PEN_VOLUME + linear_to_db(maxf(_pen_levels[i], 0.0001))
+		_pen_sounds[i].volume_db = PEN_VOLUMES[i] + linear_to_db(maxf(_pen_levels[i], 0.0001))
 		_pen_sounds[i].pitch_scale = _pen_pitch * lerpf(0.85, 1.2, _pen_levels[i])
 
 
