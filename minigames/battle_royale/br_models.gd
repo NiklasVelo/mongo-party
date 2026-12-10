@@ -6,6 +6,8 @@ const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
 const Rifle := preload("res://minigames/runner_sniper/rifle.gd")
 
+const Biplane := preload("res://minigames/flieger/biplane.gd")
+
 const METAL := Color(0.16, 0.16, 0.18)
 const STEEL := Color(0.34, 0.36, 0.4)
 const WOOD := Color(0.42, 0.26, 0.14)
@@ -191,3 +193,66 @@ static func make_pickup(item: Dictionary) -> Node3D:
 		column.position.y = 1.2
 		node.add_child(column)
 	return node
+
+
+## Lootdrop: Kiste am Fallschirm („Falling“), Rauchsäule („Smoke“) und Lichtsäule („Glow“) am Landeplatz.
+static func make_drop() -> Node3D:
+	var gold := Rules.RARITY_COLORS[Rules.Rarity.GOLD]
+	var node := Node3D.new()
+	var falling := Node3D.new()
+	falling.name = "Falling"
+	node.add_child(falling)
+	falling.add_child(make_mesh_node(mesh("drop"), material(), true))
+	var dome := CylinderMesh.new()
+	dome.top_radius = 0.5
+	dome.bottom_radius = 2.6
+	dome.height = 1.3
+	dome.radial_segments = 12
+	dome.rings = 0
+	var chute := make_mesh_node(dome, glow_material(gold))
+	chute.name = "Chute"
+	chute.position.y = 4.2
+	falling.add_child(chute)
+	var beam := CylinderMesh.new()
+	beam.top_radius = 0.25
+	beam.bottom_radius = 0.4
+	beam.height = 70.0
+	beam.radial_segments = 8
+	beam.rings = 0
+	var column := make_mesh_node(beam, glow_material(gold, 0.35))
+	column.name = "Glow"
+	column.position.y = 35.0
+	node.add_child(column)
+	node.add_child(_make_smoke(Color(0.75, 0.45, 0.95)))
+	return node
+
+
+## Aufsteigende Rauchsäule, gut 30 m hoch.
+static func _make_smoke(color: Color) -> CPUParticles3D:
+	var smoke := CPUParticles3D.new()
+	smoke.name = "Smoke"
+	smoke.amount = 48
+	smoke.lifetime = 7.0
+	smoke.preprocess = 5.0
+	smoke.direction = Vector3.UP
+	smoke.spread = 6.0
+	smoke.gravity = Vector3(0.25, 0.0, 0.1)
+	smoke.initial_velocity_min = 4.0
+	smoke.initial_velocity_max = 5.0
+	smoke.scale_amount_min = 1.2
+	smoke.scale_amount_max = 2.2
+	smoke.visibility_aabb = AABB(Vector3(-10, -2, -10), Vector3(20, 50, 20))
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(color, 0.75), Color(color.lightened(0.3), 0.0)])
+	smoke.color_ramp = ramp
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.6, 1.6)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture = Biplane.soft_circle()
+	quad.material = mat
+	smoke.mesh = quad
+	return smoke

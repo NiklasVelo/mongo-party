@@ -81,6 +81,16 @@ func _test_rolls() -> void:
 	for i in 200:
 		var chest := Rules.roll_chest(_rng)
 		_check(chest.size() == 2 and Rules.is_weapon(chest[0]) and not Rules.is_weapon(chest[1]), "Kiste: %s" % [chest])
+	# Lootdrops: zwei oder drei, immer lila oder goldene Waffe und Heilung oder Schild
+	var counts := {}
+	for i in 1000:
+		var drop := Rules.roll_drop(_rng)
+		_check(drop.size() == 2 and Rules.is_weapon(drop[0]) and drop[0]["rarity"] >= Rules.Rarity.PURPLE and drop[0]["kind"] != "pistol"
+				and drop[1]["kind"] in ["medkit", "bandage", "shield"], "Lootdrop: %s" % [drop])
+		_check(drop[0]["kind"] != "rocket" or drop[0]["rarity"] == Rules.Rarity.GOLD, "lila Raketenwerfer")
+		var times := Rules.roll_drop_times(_rng)
+		counts[times.size()] = true
+	_check(counts.size() == 2 and counts.has(2) and counts.has(3), "Lootdrops je Runde: %s" % [counts.keys()])
 	# Netzformat
 	var list := [Rules.make_item("rocket", 4), {}, Rules.make_item("grenade", -1, 3)]
 	_check(Rules.unpack(Rules.pack(list)) == list, "Gegenstände gehen im Netz kaputt")
@@ -208,6 +218,7 @@ func _test_game() -> void:
 	for id in [1, 2, 3, 4]:
 		_game._phase[id] = _game.Phase.GROUND
 	await _test_loot()
+	await _test_drops()
 	await _test_shots()
 	await _test_explosions()
 	await _test_vitals()
@@ -323,6 +334,44 @@ func _test_loot() -> void:
 	var count: int = _loot.items.size()
 	_combat.server_drop(1)
 	_check(_loot.items.size() == count + 1 and _combat.fighters[1].slots.count({}) == 5, "Ablegen")
+
+
+func _test_drops() -> void:
+	await _reset()
+	# Nach Plan: in den nächsten Kreis
+	_game._zone.generate(_rng, func(p: Vector2) -> bool: return _game._map.ground_y(p.x, p.y) > 0.3)
+	_loot._drop_times.assign([70.0, 150.0, 220.0])
+	for time: float in [70.0, 150.0, 220.0]:
+		_game._clock = time
+		var circle: Array = _game._zone.next_circle(time)
+		_loot.server_tick()
+		_loot.server_tick()
+		var number: int = _loot.chests.keys().max()
+		var pos: Vector3 = _loot.chests[number]["pos"]
+		_check(Vector2(pos.x, pos.z).distance_to(circle[0]) <= circle[1], "Lootdrop außerhalb des nächsten Kreises: %s" % pos)
+		_check(_near(_loot.chests[number]["land"], time + 12.0), "Landezeit")
+	_check(_loot.chests.size() == 43 and _loot.open_drops().size() == 3, "%d Lootdrops" % (_loot.chests.size() - 40))
+	# Erst nach der Landung, aus der Nähe, einmal
+	_loot.server_drop([Vector2(_spot.x, _spot.z), 0.0])
+	var last: int = _loot.chests.keys().max()
+	var at: Vector3 = _loot.chests[last]["pos"]
+	_check(at.distance_to(_spot) < 1.0, "Lootdrop fällt nach %s" % at)
+	_place(1, at + Vector3(1.5, 0, 0))
+	_check(not _combat.server_interact(1, true, last), "Lootdrop in der Luft geöffnet")
+	_game._clock += 12.5
+	_place(1, at + Vector3(6, 0, 0))
+	_check(not _combat.server_interact(1, true, last), "Lootdrop aus der Ferne geöffnet")
+	_place(1, at + Vector3(1.5, 0, 0))
+	_game._clock += 1.0
+	var before: int = _loot.items.size()
+	_check(_combat.server_interact(1, true, last) and _loot.items.size() == before + 2, "Lootdrop geht nicht auf")
+	_game._clock += 1.0
+	_check(not _combat.server_interact(1, true, last), "Lootdrop zweimal geöffnet")
+	_loot.update_visuals(0.016, _spot)
+	for i: int in _loot.items.keys().slice(-2):
+		_loot.server_remove(i)
+	for d: int in _loot.chests.keys().filter(_loot.is_drop):
+		_loot.chests[d]["open"] = true
 
 
 # --- Treffer --------------------------------------------------------------------------------------
