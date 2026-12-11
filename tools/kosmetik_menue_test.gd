@@ -7,6 +7,7 @@ extends Node
 const Wardrobe := preload("res://ui/wardrobe.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
+const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const ME := 1 # eigene ID ohne Verbindung
 
 var _menu: Wardrobe
@@ -20,7 +21,9 @@ func _ready() -> void:
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	NetworkManager.set("_joined", true)
 	NetworkManager.players[ME] = { "name": "S1", "color": 0, "ready": false, "order": 0, "cosmetics": {} }
-	CosmeticProgress._persistent = false # den echten Spielstand nicht anfassen
+	# Den echten Spielstand nicht anfassen und nicht von ihm abhängen: leerer Fortschritt
+	CosmeticProgress._persistent = false
+	CosmeticProgress._data = CosmeticStats.normalize(null)
 	get_window().size = Vector2i(1280, 720)
 	_unlock_all()
 	_menu = Wardrobe.new()
