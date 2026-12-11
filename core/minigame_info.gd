@@ -56,9 +56,8 @@ func get_mutation(mutation_id: String) -> MutationInfo:
 	return null
 
 
-## Bild für das Menü des Spielleiters: "vorschau.png" im Ordner des Minispiels, für eine
-## Mutation "vorschau_<Kennung>.png". Gibt es keins: null.
+## Bild für das Menü des Spielleiters: assets/modi/<id>.webp, für eine Mutation
+## assets/modi/<id>-<Kennung>.webp (README, „Bilder im Menü“). Gibt es keins: null.
 func get_preview(mutation_id := "") -> Texture2D:
-	var path := resource_path.get_base_dir().path_join(
-			"vorschau.png" if mutation_id == "" else "vorschau_%s.png" % mutation_id)
+	var path := "res://assets/modi/%s.webp" % (id if mutation_id == "" else id + "-" + mutation_id)
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null

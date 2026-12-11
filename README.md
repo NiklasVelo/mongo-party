@@ -398,9 +398,21 @@ Einem Minispiel eine Mutation geben:
    ```
 3. **Testen:** Server mit `--minigame showdown --mutation zu_pferd` starten.
 
-**Bilder im Menü:** `vorschau.png` im Ordner des Minispiels, für eine Mutation
-`vorschau_<Kennung>.png` (16:9, z. B. 640×360). Nur die Datei ablegen und einmal importieren,
-sonst nichts; ohne Bild zeigt die Karte eine bunte Kachel mit den Anfangsbuchstaben.
+**Bilder im Menü:** `assets/modi/<id>.webp`, für eine Mutation `assets/modi/<id>-<Kennung>.webp`
+(16:9, 640×360, um die 30 KB). Das Menü findet sie über die Kennung, einzutragen ist nichts; ohne
+Bild zeigt die Karte eine bunte Kachel mit den Anfangsbuchstaben. Der Text daneben ist die
+`description` aus der `info.tres`. So entsteht ein neues Bild:
+
+1. `tools/modus_bild.sh /tmp/bild 8300 mein_spiel 5 120` spielt den Modus mit fünf Bots und
+   speichert zwölfmal Rohbilder: `hud_*.png` (wie im Spiel), `frei_*.png` (ohne
+   Anzeigen). Als sechste Angabe geht eine eigene Kamera, siehe Kopf des Skripts.
+2. Ansehen und eines nehmen, an dem man den Modus sofort erkennt, dann verkleinern:
+   `magick frei_003.png -resize 640x360 -quality 90 assets/modi/mein_spiel.webp`
+3. `godot --headless --path . --import`, danach Bild **und** `.import`-Datei committen (darin
+   `compress/mode=1`, sonst liegt das Bild unkomprimiert groß im Spiel).
+
+Auf einem Rechner ohne Grafikkarte und Bildschirm (Debian 12) vorher
+`tools/software_grafik.sh /tmp/grafik` aufrufen und `GL=/tmp/grafik/gl.sh` vor Schritt 1 setzen.
 
 Test: `godot --headless --path . res://tools/mutation_test.tscn`. Die Regeln des Menüs stehen in
 `core/mode_settings.gd`, das Menü selbst in `ui/mode_menu.gd`.
@@ -991,7 +1003,8 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    `max_duration` ist eine Absicherung: Danach beendet das Framework das
    Minispiel zwangsweise.
 5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in
-   `core/minigame_registry.gd` eintragen. Fertig.
+   `core/minigame_registry.gd` eintragen.
+6. **Bild fürs Menü** nach `assets/modi/<id>.webp` legen (siehe „Bilder im Menü“). Fertig.
 
 **Netzwerk-Hilfen in `Minigame`:**
 
