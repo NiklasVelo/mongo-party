@@ -101,13 +101,35 @@ func _ready() -> void:
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_hint_label)
 
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 16)
+	box.add_child(bottom)
+	_build_uid(bottom)
 	var close := Button.new()
 	close.text = "Fertig"
+	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close.pressed.connect(_close)
-	box.add_child(close)
+	bottom.add_child(close)
 	close.grab_focus.call_deferred()
 	CosmeticProgress.changed.connect(_refresh)
 	_refresh()
+
+
+## Eigene Spieler-ID mit Knopf zum Kopieren (für „neuer PC“, siehe docs/kosmetik.md).
+func _build_uid(row: HBoxContainer) -> void:
+	var uid := NetworkManager.get_identity().uid
+	if uid == "":
+		row.add_child(_label("Gast: Fortschritt wird nicht gespeichert", 13, GRAY))
+		return
+	row.add_child(_label("Deine Spieler-ID: " + uid, 13, GRAY))
+	var copy := Button.new()
+	copy.text = "Kopieren"
+	copy.add_theme_font_size_override("font_size", 13)
+	copy.tooltip_text = "Für den Fall, dass du einen neuen Rechner bekommst: Schick die ID dem, der den Server betreibt."
+	copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(uid)
+		copy.text = "Kopiert!")
+	row.add_child(copy)
 
 
 ## Abdunkeln (gezeichnet statt als Kind, damit es jeder Fenstergröße folgt).

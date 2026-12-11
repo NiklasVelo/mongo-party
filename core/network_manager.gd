@@ -7,6 +7,8 @@ extends Node
 ## Anfrage an den Server, der sie prüft und den neuen Stand an alle verteilt.
 
 const PlayerColors := preload("res://core/player_colors.gd")
+const CmdLine := preload("res://core/cmdline.gd")
+const PlayerIdentity := preload("res://core/player_identity.gd")
 
 ## Spielerliste hat sich geändert (auf allen Instanzen).
 signal players_changed
@@ -45,6 +47,12 @@ var _join_attempt := 0
 var _kicked: Dictionary = {}
 ## Nur Server: letzte Anfragen je Peer (id -> { Art: Zeitpunkt in ms }), siehe allow_request().
 var _last_requests: Dictionary = {}
+## Nur Server: offene Zufallszahlen der Anmeldung (id -> PackedByteArray), je Verbindung eine.
+var _challenges: Dictionary = {}
+## Nur Server: feste Spieler-IDs (id -> UID, "" = Gast). Steht nicht in players, weil die
+## Mitspieler sie nicht bekommen.
+var _uids: Dictionary = {}
+var _identity: PlayerIdentity = null
 
 
 func _ready() -> void:
@@ -83,7 +91,7 @@ func host_game(player_name: String, port: int) -> Error:
 	server_port = port
 	_local_name = player_name
 	log_info("Host läuft auf Port %d" % port)
-	_server_register(1, player_name)
+	_server_register(1, player_name, get_identity().uid)
 	return OK
 
 
@@ -125,6 +133,8 @@ func _create_server(port: int) -> Error:
 	players.clear()
 	_kicked.clear()
 	_last_requests.clear()
+	_challenges.clear()
+	_uids.clear()
 	_next_order = 0
 	return OK
 
@@ -141,6 +151,8 @@ func _end(reason: String) -> void:
 	if peer:
 		peer.close()
 	players.clear()
+	_challenges.clear()
+	_uids.clear()
 	_joined = false
 	_kick_reason = ""
 	players_changed.emit()
@@ -163,6 +175,20 @@ func local_id() -> int:
 
 func has_joined() -> bool:
 	return _joined
+
+
+## Nur Server: feste ID des Spielers ("" = Gast). In allem anderen gilt die Peer-ID.
+func get_uid(id: int) -> String:
+	return _uids.get(id, "")
+
+
+## Schlüssel und UID dieses Rechners (beim ersten Mal angelegt). Testbots sind Gäste, damit sie
+## keinen Fortschritt sammeln; mit --with-uid bekommen auch sie eine.
+func get_identity() -> PlayerIdentity:
+	if _identity == null:
+		var guest := CmdLine.has_flag("bot") and not CmdLine.has_flag("with-uid")
+		_identity = PlayerIdentity.new("" if guest else PlayerIdentity.PATH)
+	return _identity
 
 
 func get_player(id: int) -> Dictionary:
@@ -230,12 +256,6 @@ func request_set_color(color: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_register(player_name: String) -> void:
-	if is_server():
-		_server_register(multiplayer.get_remote_sender_id(), player_name)
-
-
-@rpc("any_peer", "call_remote", "reliable")
 func _rpc_set_ready(value: bool) -> void:
 	if is_server():
 		_server_set_ready(multiplayer.get_remote_sender_id(), value)
@@ -249,13 +269,14 @@ func _rpc_set_color(color: int) -> void:
 
 # --- Server-Logik --------------------------------------------------------------
 
-func _server_register(id: int, player_name: String) -> void:
+func _server_register(id: int, player_name: String, uid: String) -> void:
 	if players.has(id) or _kicked.has(id):
 		return
 	if players.size() >= MAX_PLAYERS:
 		_kick(id, "Der Server ist voll (max. %d Spieler)." % MAX_PLAYERS)
 		return
-	var final_name := _make_unique_name(_sanitize_name(player_name))
+	var own_name := _sanitize_name(player_name)
+	var final_name := _make_unique_name(own_name)
 	players[id] = {
 		"name": final_name,
 		"color": _random_free_color(),
@@ -264,6 +285,8 @@ func _server_register(id: int, player_name: String) -> void:
 		"cosmetics": {},
 	}
 	_next_order += 1
+	_uids[id] = uid
+	players[id]["cosmetics"] = PlayerProfiles.server_join(id, own_name)
 	log_info("Spieler beigetreten: %s (ID %d)" % [final_name, id])
 	_broadcast_players()
 	player_registered.emit(id)
@@ -352,7 +375,7 @@ func _broadcast_players() -> void:
 
 # --- Kosmetik --------------------------------------------------------------------
 # Übertragen werden nur Kennungen ({ Platz: Kennung }). Der Server lässt nur bekannte am
-# richtigen Platz durch; die Figur jedes Clients prüft sie noch einmal (Character.set_cosmetics).
+# richtigen Platz durch, die der Spieler freigeschaltet hat (PlayerProfiles); die Figur jedes Clients prüft sie noch einmal (Character.set_cosmetics).
 
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 ## Nur Server: Zeitpunkt der letzten Kosmetik-Anfrage je Spieler (ms).
@@ -392,11 +415,19 @@ func _server_set_cosmetics(id: int, ids: Dictionary) -> void:
 		if not players.has(old):
 			_cosmetic_times.erase(old)
 	_cosmetic_times[id] = now
-	var clean := CosmeticRegistry.sanitize(ids)
-	if clean == get_player_cosmetics(id):
-		return
-	players[id]["cosmetics"] = clean
-	_broadcast_players()
+	_dress(id, PlayerProfiles.server_wear(id, CosmeticRegistry.sanitize(ids)))
+
+
+## Zieht einen Spieler an, sofern gerade Umziehen erlaubt ist (siehe oben).
+func server_dress(id: int, ids: Dictionary) -> void:
+	if players.has(id) and (GameManager.is_in_lobby() or get_player_cosmetics(id).is_empty()):
+		_dress(id, ids)
+
+
+func _dress(id: int, ids: Dictionary) -> void:
+	if ids != get_player_cosmetics(id):
+		players[id]["cosmetics"] = ids
+		_broadcast_players()
 
 
 # --- Emotes ----------------------------------------------------------------------
@@ -510,11 +541,47 @@ func _end_attempt(reason: String, attempt: int) -> void:
 		_end(reason)
 
 
+# --- Anmeldung mit fester Spieler-ID ----------------------------------------------
+# Nach der Versionsprüfung schickt der Server jeder Verbindung eine eigene Zufallszahl. Der
+# Client unterschreibt sie mit seinem Schlüssel (core/player_identity.gd) und meldet sich damit
+# an. Die Zufallszahl gilt genau einmal, eine mitgeschnittene Anmeldung ist also wertlos.
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_challenge(nonce: PackedByteArray) -> void:
+	if mode != Mode.CLIENT or _joined:
+		return
+	var identity := get_identity()
+	if identity.is_guest():
+		_rpc_register.rpc_id(1, _local_name, "", PackedByteArray())
+	else:
+		_rpc_register.rpc_id(1, _local_name, identity.public_key, identity.sign_challenge(nonce))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_register(player_name: String, public_key: String, signature: PackedByteArray) -> void:
+	if is_server():
+		_server_login(multiplayer.get_remote_sender_id(), player_name, public_key, signature)
+
+
+func _server_login(id: int, player_name: String, public_key: String, signature: PackedByteArray) -> void:
+	if not _challenges.has(id):
+		return # schon benutzt (oder nie verschickt)
+	var nonce: PackedByteArray = _challenges[id]
+	_challenges.erase(id)
+	var uid := ""
+	if public_key != "":
+		uid = PlayerIdentity.verify(public_key, nonce, signature)
+		if uid == "":
+			_kick(id, "Anmeldung fehlgeschlagen: Deine Spieler-ID ließ sich nicht prüfen.")
+			return
+	_server_register(id, player_name, uid)
+
+
 # --- Signale der Multiplayer-API ---------------------------------------------
 
 func _on_connected_to_server() -> void:
-	# Verbindung steht -> beim Server mit Namen anmelden.
-	_rpc_register.rpc_id(1, _local_name)
+	# Verbindung steht -> der Server schickt gleich die Zufallszahl zur Anmeldung (_rpc_challenge).
+	log_info("Verbunden, melde mich an")
 
 
 func _on_connection_failed() -> void:
@@ -528,6 +595,9 @@ func _on_server_disconnected() -> void:
 func _on_peer_connected(id: int) -> void:
 	# Spieler zählen erst nach der Anmeldung (_rpc_register). Wer sich nicht anmeldet,
 	# wird getrennt und gibt den Platz wieder frei.
+	if is_server():
+		_challenges[id] = PlayerIdentity.make_challenge()
+		_rpc_challenge.rpc_id(id, _challenges[id])
 	get_tree().create_timer(REGISTER_TIMEOUT_SEC).timeout.connect(func() -> void:
 		if is_server() and not players.has(id) and multiplayer.get_peers().has(id):
 			multiplayer.multiplayer_peer.disconnect_peer(id)
@@ -537,10 +607,12 @@ func _on_peer_connected(id: int) -> void:
 func _on_peer_disconnected(id: int) -> void:
 	_kicked.erase(id)
 	_last_requests.erase(id)
+	_challenges.erase(id)
 	if not is_server() or not players.has(id):
 		return
 	var info: Dictionary = players[id]
 	players.erase(id)
+	_uids.erase(id)
 	_emote_times.erase(id)
 	log_info("Spieler hat das Spiel verlassen: %s (ID %d)" % [info["name"], id])
 	_broadcast_players()
