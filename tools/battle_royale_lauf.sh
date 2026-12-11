@@ -2,14 +2,16 @@
 # Battle Royale über das echte Netz: 1 Server und BOTS Bots spielen eine ganze Runde, alle ohne
 # Fenster (bis zu 6,5 Minuten). Mit GEHT verlässt der letzte Bot so viele Sekunden nach dem
 # Rundenstart das Spiel (Absprung frühestens nach etwa 4 s, gelandet ist man nach 15 bis 35 s).
-# Aufruf (im Projektordner): tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS [GEHT]
+# Aufruf (im Projektordner): [TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS [GEHT]
+# TEAM=2 oder TEAM=3 erzwingt Teams dieser Größe, sonst wird solo gespielt.
 set -u
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:?Port fehlt}; BOTS=${3:?Anzahl Bots fehlt}; LEAVE=${4:-0}; MAX=450; fails=0
+TEAM=${TEAM:-0}; MODE="--mode solo"; [ "$TEAM" != 0 ] && MODE="--mode team --team-size $TEAM"
 rm -f "$O"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 pids=()
-godot --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame battle_royale \
+godot --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame battle_royale $MODE \
 	--records "$O/rekorde.json" --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
 sleep 4
 for i in $(seq 1 "$BOTS"); do
@@ -35,5 +37,11 @@ check "Karte überall gleich" '[ "$(grep -ho "Prüfsumme [0-9]*" "$O"/*.log | so
 [ "$LEAVE" != 0 ] && check "Bot$BOTS ist mittendrin gegangen" 'grep -q "verlassen: Bot$BOTS" "$O/server.log" && ! grep -q "Bot$BOTS raus" "$O/server.log"'
 check "Waffen aufgehoben" 'grep -qE "[1-9][0-9]* aufgehoben" "$O/server.log"'
 [ "$BOTS" -gt 1 ] && check "Waffen benutzt, Schaden gemacht" 'grep -qE "[1-9][0-9]* Schaden" "$O/server.log"'
-grep -h "Battle Royale: {\|raus nach\|Rundenergebnis\|abgelehnt" "$O/server.log"
+if [ "$TEAM" = 0 ]; then
+	check "solo: niemand am Boden" 'grep -q "Runde 1/1.*Solo" "$O/server.log" && ! grep -q "am Boden" "$O/server.log"'
+else
+	check "Teams gebildet" '! grep -q "Runde 1/1.*Solo" "$O/server.log"'
+	check "am Boden gewesen" 'grep -q "am Boden nach" "$O/server.log"'
+fi
+grep -h "Runde 1/1\|am Boden nach\|wiederbelebt\|verlassen\|Battle Royale: {\|raus nach\|Rundenergebnis\|abgelehnt" "$O/server.log"
 [ $fails = 0 ]

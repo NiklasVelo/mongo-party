@@ -4,6 +4,8 @@ extends Node
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/battle_royale_lauf.sh
 
 const CmdLine := preload("res://core/cmdline.gd")
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const Teams := preload("res://core/teams.gd")
 const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 const BrFighter := preload("res://minigames/battle_royale/br_fighter.gd")
 const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
@@ -12,11 +14,13 @@ const ROLLS := 20000
 
 var _failed := 0
 var _checks := 0
+var _done: Array = []
 var _rng := RandomNumberGenerator.new()
 var _game: Node
 var _combat: Node
 var _loot: Node
 var _avatars: Node
+var _revive: Node
 ## Freie, ebene Stelle (zugefrorener See)
 var _spot := Vector3.ZERO
 
@@ -26,7 +30,11 @@ func _ready() -> void:
 	_test_rolls()
 	_test_damage()
 	_test_fighter()
+	_test_team_sizes()
 	await _test_game()
+	await _test_team_game()
+	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
+	_check(_done == ["solo", "team"], "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -194,26 +202,9 @@ func _test_game() -> void:
 	await get_tree().process_frame
 	GameManager.set_process(false)
 	CmdLine.get_args()["minigame"] = "battle_royale"
-	NetworkManager.mode = NetworkManager.Mode.HOST
-	for id in [1, 2, 3, 4]:
-		NetworkManager.players[id] = { "name": "S%d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
-	GameManager._start_round()
-	await get_tree().process_frame
-	_game = GameManager.minigame
-	_combat = _game.get_node("Combat")
-	_loot = _game.get_node("Loot")
-	_avatars = _game.get_node("Avatars")
-	var map: RefCounted = _game.get("_map")
-	_spot = Vector3(26, map.ground_y(26, -104) + 0.02, -104)
-	GameManager._set_phase(GameManager.Phase.PLAYING)
-	# Uhr und Schritte macht der Test
-	_game.set_process(false)
-	_game.set_physics_process(false)
-	for id: int in _avatars.avatars:
-		_avatars.get_avatar(id).set_physics_process(false)
-	_game._clock = 30.0
+	await _start([1, 2, 3, 4], [])
 
-	await _test_spots(map)
+	await _test_spots(_game.get("_map"))
 	_test_not_landed()
 	for id in [1, 2, 3, 4]:
 		_game._phase[id] = _game.Phase.GROUND
@@ -224,6 +215,40 @@ func _test_game() -> void:
 	await _test_vitals()
 	await _test_out()
 	await _test_local()
+	_stop()
+	_done.append("solo")
+
+
+## Neue Runde mit diesen Spielern und Teams ([] = solo), Uhr und Schritte macht der Test.
+func _start(ids: Array, teams: Array) -> void:
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	NetworkManager.players.clear()
+	for id: int in ids:
+		NetworkManager.players[id] = { "name": "S%d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
+	CmdLine.get_args()["mode"] = "solo"
+	GameManager._start_round()
+	if not teams.is_empty():
+		GameManager._unload_minigame()
+		GameManager._loaded_round = 0
+		GameManager.teams = teams
+		GameManager._set_phase(GameManager.Phase.INTRO)
+	await get_tree().process_frame
+	_game = GameManager.minigame
+	_combat = _game.get_node("Combat")
+	_loot = _game.get_node("Loot")
+	_avatars = _game.get_node("Avatars")
+	_revive = _game.get_node("Revive")
+	var map: RefCounted = _game.get("_map")
+	_spot = Vector3(26, map.ground_y(26, -104) + 0.02, -104)
+	GameManager._set_phase(GameManager.Phase.PLAYING)
+	_game.set_process(false)
+	_game.set_physics_process(false)
+	for id: int in _avatars.avatars:
+		_avatars.get_avatar(id).set_physics_process(false)
+	_game._clock = 30.0
+
+
+func _stop() -> void:
 	GameManager._on_disconnected("")
 	NetworkManager.mode = NetworkManager.Mode.OFFLINE
 
@@ -235,7 +260,7 @@ func _place(id: int, pos: Vector3) -> void:
 
 ## Alle nach _spot: 1 in der Mitte, die anderen weit weg.
 func _reset() -> void:
-	for id: int in [1, 2, 3, 4]:
+	for id: int in _game._alive:
 		_place(id, _spot + Vector3(0, 0, 0) if id == 1 else _spot + Vector3(id * 2.0 - 6.0, 0, 11))
 		_game._health[id] = 100.0
 		_game._shield[id] = 0.0
@@ -572,3 +597,479 @@ func _test_local() -> void:
 	for i in 3:
 		_game._process(0.016)
 		await get_tree().process_frame
+
+
+# --- Teams: Aufteilung je Spielerzahl -----------------------------------------------------------------
+
+func _test_team_sizes() -> void:
+	var info := MinigameRegistry.get_info("battle_royale")
+	_check(not info.resource_path in MinigameRegistry.MINIGAMES, "Battle Royale ist schon in der Zufallsauswahl")
+	for text: String in [info.title, info.description, info.controls]:
+		_check(not text.to_lower().contains("fortnite"), "geschützter Name: " + text)
+	CmdLine.get_args().erase("mode")
+	# Spielerzahl -> mögliche Teamgrößen (1 = solo)
+	var expected := { 1: [1], 2: [1], 3: [1], 4: [1, 2], 5: [1], 6: [1, 2, 3], 7: [1], 8: [1, 2] }
+	for n: int in expected:
+		_check(_drawn_sizes(info, n) == expected[n], "%d Spieler: Teamgrößen %s" % [n, _drawn_sizes(info, n)])
+		CmdLine.get_args()["mode"] = "team"
+		var forced: Array = expected[n] if expected[n].size() == 1 else expected[n].slice(1)
+		_check(_drawn_sizes(info, n) == forced, "%d Spieler, --mode team: %s" % [n, _drawn_sizes(info, n)])
+		CmdLine.get_args()["mode"] = "solo"
+		_check(_drawn_sizes(info, n) == [1], "%d Spieler, --mode solo" % n)
+		CmdLine.get_args().erase("mode")
+	CmdLine.get_args()["mode"] = "team"
+	for size: int in [2, 3]:
+		CmdLine.get_args()["team-size"] = str(size)
+		_check(_drawn_sizes(info, 6) == [size], "--team-size %d: %s" % [size, _drawn_sizes(info, 6)])
+	CmdLine.get_args().erase("team-size")
+	CmdLine.get_args().erase("mode")
+	# Die anderen Minispiele teilen auf wie immer
+	for path: String in MinigameRegistry.MINIGAMES:
+		var other: MinigameInfo = load(path)
+		_check(other.team_sizes.is_empty(), other.id + " hat Teamgrößen")
+		for n in range(1, 9):
+			var sizes := {}
+			for count in range(2, other.max_teams + 1):
+				if other.supports_teams and n % count == 0 and n / count >= 2 and (other.team_size == 0 or n / count == other.team_size):
+					sizes[n / count] = true
+			if other.supports_solo or sizes.is_empty():
+				sizes[1] = true
+			var all := sizes.keys()
+			all.sort()
+			_check(_drawn_sizes(other, n) == all, "%s mit %d Spielern: %s statt %s" % [other.id, n, _drawn_sizes(other, n), all])
+
+
+## Welche Teamgrößen kommen für so viele Spieler vor?
+func _drawn_sizes(info: MinigameInfo, n: int) -> Array:
+	var sizes := {}
+	var ids: Array[int] = []
+	ids.assign(range(1, n + 1))
+	for i in 60:
+		var count: int = GameManager._choose_team_count(info, n)
+		if count == 0:
+			sizes[1] = true
+			continue
+		var all: Array = []
+		for team: Array in Teams.make_teams(ids, count):
+			sizes[team.size()] = true
+			all.append_array(team)
+		all.sort()
+		_check(all == ids, "Aufteilung %s" % [all])
+	var list := sizes.keys()
+	list.sort()
+	return list
+
+
+# --- Teamrunde -----------------------------------------------------------------------------------------
+
+func _test_team_game() -> void:
+	await _test_down()
+	await _test_revive()
+	await _test_revive_abort()
+	await _test_revive_key()
+	await _test_team_out()
+	await _test_team_leave()
+	await _test_team_end()
+	_stop()
+	_done.append("team")
+
+
+## Neue Runde im Team; alle gelandet, Teamkollegen von 1 stehen gleich daneben.
+func _start_teams(teams: Array) -> void:
+	_stop()
+	var ids: Array = []
+	for team: Array in teams:
+		ids.append_array(team)
+	ids.sort()
+	await _start(ids, teams)
+	for id: int in ids:
+		_game._phase[id] = _game.Phase.GROUND
+	_game._zone.centers.assign([Vector2.ZERO])
+	await _reset()
+	for i in range(1, teams[0].size()):
+		_place(teams[0][i], _spot + Vector3(1.2 * i, 0, 0))
+	await _frames()
+
+
+func _tick(seconds: float) -> void:
+	for i in roundi(seconds / 0.05):
+		_game._clock += 0.05
+		_game._server_tick(0.05)
+
+
+func _hit(id: int, amount := 500.0, by := 4) -> float:
+	var done: float = _game.server_damage(id, amount, _game.Cause.PLAYER, by)
+	_game._flush_deaths()
+	return done
+
+
+func _left(id: int) -> float:
+	return _revive.downed[id]["left"] if _revive.is_down(id) else -1.0
+
+
+func _test_down() -> void:
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_check(_game.is_team_mode() and _game._alive_units().size() == 2, "keine Teamrunde")
+	_check(_avatars.get_avatar(2).character.get_node("Model/NameTag").visible
+			and not _avatars.get_avatar(4).character.get_node("Model/NameTag").visible, "Namen der Mitspieler")
+	_give(2, "rifle", 2)
+	_give(2, "medkit")
+	_combat.fighters[2].select(1)
+	_game._health[2] = 40.0
+	_check(_combat.server_primary(2, _spot, false) and _combat.fighters[2].is_using(), "Heilen beginnt nicht")
+	var items: int = _loot.items.size()
+	var stand: float = _combat._hitboxes[2].get_child(0).shape.height
+	_hit(2, 60.0)
+	_check(_revive.is_down(2) and _game._alive.has(2) and not _game._out_order.has(2), "geht nicht zu Boden")
+	_check(_left(2) == 25.0 and _game._health[2] == 0.0, "Restzeit %s" % _left(2))
+	_check(_loot.items.size() == items and _combat.fighters[2].slots.count({}) == 3, "Inventar fällt schon am Boden")
+	_check(not _combat.fighters[2].is_using(), "Heilen läuft am Boden weiter")
+	_check(not _game.can_fight(2), "Liegender darf kämpfen")
+	_game._clock += 6.0
+	_combat.fighters[2].select(0)
+	_check(not _combat.server_primary(2, _chest_at(4), true), "Liegender schießt")
+	_combat.fighters[2].select(1)
+	_check(not _combat.server_primary(2, _spot, false), "Liegender heilt sich")
+	_combat.server_drop(2)
+	_loot.spill([Rules.make_item("pistol", 0)], _avatars.position_of(2), 0.0)
+	_check(_combat.fighters[2].slots.count({}) == 3 and not _combat.server_interact(2, false, _loot.items.keys().max()), "Liegender hebt auf oder legt ab")
+	_game.server_set_vitals(2, 100.0, 100.0)
+	_check(_game._health[2] == 0.0, "Heilung stellt Liegenden auf")
+	_check(_revive.max_run(2, 8.5) < 3.0 and _revive.max_run(1, 8.5) == 8.5, "rennt am Boden")
+	_combat._physics_process(0.016)
+	_check(_combat._hitboxes[2].get_child(0).shape.height < stand - 0.5 and _combat._hitboxes[2].collision_layer != 0, "Trefferzone am Boden")
+	_check(_avatars.get_avatar(2).forced_anim == "crawl" and _revive._labels.has(2), "Figur liegt nicht")
+	# Treffer: je 5 s, nie von Mitspielern
+	_tick(2.0)
+	var left := _left(2)
+	_check(_near(left, 23.0, 0.06), "Uhr am Boden: %s" % left)
+	_combat._hurt(2, 50.0, 1)
+	_check(_left(2) == left, "Mitspieler verletzt Liegenden")
+	_hit(2, 1.0)
+	_check(_near(_left(2), left - 5.0), "Treffer kostet nicht 5 s: %s" % _left(2))
+	# Wirklicher Schuss auf den Liegenden
+	_place(2, _spot + Vector3(0, 0, 4))
+	await _frames()
+	_game._clock += 1.0
+	_give(4, "sniper", 4)
+	_check(_combat.server_primary(4, _avatars.position_of(2) + Vector3.UP * 0.5, true) and _near(_left(2), left - 10.0), "Schuss auf Liegenden: %s" % _left(2))
+	_game._flush_deaths()
+	# Zone: kein Schaden, aber die Uhr läuft doppelt
+	_game._zone.centers.assign([Vector2(-1000, 0), Vector2(-1000, 0)])
+	_game._clock = 100.0
+	_game._health[1] = 100.0
+	left = _left(2)
+	_tick(2.0)
+	_check(_near(_left(2), left - 4.0, 0.15) and _game._health[1] < 97.0, "Zone am Boden: %s s" % (left - _left(2)))
+	_check(_revive.is_down(2), "Zone erledigt Liegenden sofort")
+	_game._zone.centers.assign([Vector2.ZERO])
+	_game._clock = 60.0
+	# Erledigt
+	items = _loot.items.size()
+	_hit(2, 1.0, 5)
+	_check(_revive.is_down(2), "zu früh erledigt: %s" % _left(2))
+	_hit(2, 1.0, 5)
+	_check(not _revive.is_down(2) and not _game._alive.has(2) and _game._phase[2] == _game.Phase.OUT, "Erledigen geht nicht")
+	_check(_loot.items.size() == items + 2 and _game.kills_of(5) == 1 and _game.kills_of(4) == 0, "Inventar oder Abschuss beim Erledigen")
+	_check(not _revive.server_help(1, 2), "Ausgeschiedenen wiederbelebt")
+	_check(_game._alive.size() == 5 and _game._alive_units().size() == 2, "Team lebt nicht weiter")
+	# Verbluten: nach 25 s, zählt für den, der ihn umgelegt hat
+	_hit(3)
+	_tick(24.8)
+	_check(_revive.is_down(3), "verblutet zu früh")
+	_tick(0.3)
+	_check(not _game._alive.has(3) and _game.kills_of(4) == 1, "verblutet nicht")
+	# Am Fallschirm getroffen: liegt, landet weiter
+	_game._phase[5] = _game.Phase.CHUTE
+	_hit(5, 500.0, 1)
+	_check(_revive.is_down(5) and _game._phase[5] == _game.Phase.CHUTE and not _revive.can_revive(4, 5, 99.0), "am Fallschirm getroffen")
+
+
+func _test_revive() -> void:
+	await _start_teams([[1, 2], [4, 5], [3, 6]])
+	_give(2, "rifle", 3)
+	_hit(2)
+	_give(1, "medkit")
+	_give(1, "rifle", 2)
+	_game._health[1] = 50.0
+	_combat.server_primary(1, _spot, false)
+	_check(_combat.fighters[1].is_using() and _revive.server_help(1, 2), "Aufhelfen beginnt nicht")
+	_check(not _combat.fighters[1].is_using(), "heilt sich beim Aufhelfen")
+	_game._clock += 1.0
+	_combat.fighters[1].select(1)
+	_check(not _combat.server_primary(1, _chest_at(4), false), "schießt beim Aufhelfen")
+	var left := _left(2)
+	_tick(4.9)
+	_check(_revive.is_down(2) and _left(2) == left, "Uhr läuft beim Aufhelfen")
+	# Helfer wird getroffen (aber steht noch), Liegender auch: geht weiter
+	_hit(1, 10.0)
+	_hit(2, 10.0)
+	_check(_near(_left(2), left - 5.0) and _revive.downed[2]["helper"] == 1, "Treffer bricht Aufhelfen ab")
+	_tick(0.2)
+	_check(not _revive.is_down(2) and _game._health[2] == 30.0 and _game._shield[2] == 0.0, "steht nicht wieder: %s" % _game._health[2])
+	_check(_game.can_fight(1) and _game.can_fight(2) and _combat.fighters[2].item()["kind"] == "rifle", "kann danach nicht kämpfen")
+	_check(_avatars.get_avatar(2).forced_anim == "" and not _revive._labels.has(2), "Figur liegt noch")
+	_check(_combat.server_primary(2, _chest_at(4), true), "schießt nach dem Aufstehen nicht")
+	# Noch einmal um: wieder volle Zeit
+	_hit(2)
+	_check(_left(2) == 25.0, "zweites Mal am Boden: %s" % _left(2))
+
+
+func _test_revive_abort() -> void:
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_hit(2)
+	# Wer nicht darf, auch von ganz nah
+	_place(4, _spot + Vector3(1.2, 0, 1))
+	await _frames()
+	for id: int in [2, 4, 99]:
+		_check(not _revive.server_help(id, 2), "%d hilft 2 auf" % id)
+	_check(not _revive.server_help(1, 3) and not _revive.server_help(1, 1) and not _revive.server_help(1, 77), "hilft Stehenden auf")
+	_game._phase[1] = _game.Phase.CHUTE
+	_check(not _revive.server_help(1, 2), "hilft vom Fallschirm aus")
+	_game._phase[1] = _game.Phase.GROUND
+	# Losgelassen: Fortschritt weg, Uhr läuft weiter
+	_revive.server_help(1, 2)
+	_tick(4.0)
+	_revive.server_help(1, 0)
+	_tick(1.5)
+	_check(_revive.is_down(2) and _near(_left(2), 23.5, 0.06), "Loslassen: %s" % _left(2))
+	_revive.server_help(1, 2)
+	_tick(4.5)
+	_check(_revive.is_down(2), "Fortschritt bleibt nach dem Loslassen")
+	# Zweiter Helfer kommt nicht dazwischen
+	_check(not _revive.server_help(3, 2) and _revive.downed[2]["helper"] == 1, "zwei Helfer")
+	# Weggelaufen
+	_place(1, _spot + Vector3(0, 0, 8))
+	_tick(0.1)
+	_check(_revive.downed[2]["helper"] == 0 and not _revive.server_help(1, 2), "Aufhelfen aus der Ferne")
+	_place(1, _spot)
+	# Durch die Wand
+	var wall := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.2, 4, 4)
+	col.shape = box
+	wall.add_child(col)
+	_game.add_child(wall)
+	wall.global_position = _spot + Vector3(0.6, 1, 0)
+	await _frames()
+	_check(not _revive.server_help(1, 2), "Aufhelfen durch die Wand")
+	wall.free()
+	await _frames()
+	# Helfer fällt selbst um
+	_revive.server_help(1, 2)
+	_tick(3.0)
+	_hit(1)
+	_tick(0.1)
+	_check(_revive.is_down(1) and _revive.is_down(2) and _revive.downed[2]["helper"] == 0, "umgefallener Helfer hilft weiter")
+	_check(not _revive.server_help(1, 2) and not _revive.server_help(2, 1), "Liegende helfen einander auf")
+	# Der Dritte hilft einem nach dem anderen, nie beiden zugleich
+	_place(3, _spot + Vector3(0.6, 0, 0))
+	await _frames()
+	_revive.server_help(3, 2)
+	_revive.server_help(3, 1)
+	_check(_revive.downed[2]["helper"] == 0 and _revive.downed[1]["helper"] == 3, "hilft zweien zugleich")
+	# Im letzten Moment erledigt statt aufgestanden
+	_tick(4.9)
+	_revive.downed[1]["progress"] = 4.99
+	_revive.downed[1]["left"] = 3.0
+	_game.server_damage(1, 1.0, _game.Cause.PLAYER, 4)
+	_tick(0.2)
+	_check(not _game._alive.has(1) and not _revive.is_down(1) and _game._out_order.has(1), "Erledigter steht auf")
+
+
+## Taste E: hilft auf, hebt nicht auf.
+func _test_revive_key() -> void:
+	await _start_teams([[1, 2], [4, 5]])
+	_hit(2)
+	_loot.spill([Rules.make_item("sniper", 4)], _spot + Vector3(0.3, 0, 0), 0.0)
+	_game._own_air = false
+	_game._clock += 5.0
+	for i in 2:
+		_game._process(0.016)
+	_check(_revive.target == 2 and _combat._hud.prompt == "E halten: S2 aufhelfen", "Hinweis: %s" % _combat._hud.prompt)
+	var items: int = _loot.items.size()
+	_press_e(true)
+	_game._process(0.016)
+	_check(_revive.downed[2]["helper"] == 1 and _revive.helping == 2, "E hilft nicht auf")
+	_check(_loot.items.size() == items, "E hebt auf statt aufzuhelfen")
+	_check(_avatars.get_avatar(1).speed_factor == 0.0 and _avatars.get_avatar(1).forced_anim == "crouch", "Helfer läuft")
+	_check(not _game._minimap.mates.is_empty() and _game._minimap.mates[0][2] and _combat._hud.team.size() == 1
+			and _combat._hud.team[0]["state"].begins_with("am Boden"), "Mitspieler in der Anzeige: %s" % [_combat._hud.team])
+	_tick(2.0)
+	_game._process(0.016)
+	_check(_combat._hud.progress > 0.3, "Fortschritt: %s" % _combat._hud.progress)
+	_press_e(false)
+	_game._process(0.016)
+	_check(_revive.downed[2]["helper"] == 0 and _revive.helping == 0 and _avatars.get_avatar(1).forced_anim == ""
+			and _avatars.get_avatar(1).speed_factor > 0.0, "E loslassen")
+	_press_e(true)
+	_game._process(0.016)
+	_tick(5.1)
+	_game._process(0.016)
+	_check(not _revive.is_down(2) and _revive.helping == 0 and _combat._hud.team[0]["state"] == "", "E bis zum Ende")
+	_press_e(false)
+	# Ohne Liegenden hebt E wieder auf
+	_game._process(0.016)
+	_game._clock += 1.0
+	_press_e(true)
+	_check(_loot.items.size() == items - 1, "E hebt nicht mehr auf")
+	_press_e(false)
+	# Eigene Figur am Boden
+	_hit(1)
+	_game._process(0.016)
+	var own: PlayerAvatar = _avatars.get_avatar(1)
+	_check(not _combat._hud.active and _combat._hud.down_part > 0.9 and _near(own.speed_factor, Rules.CRAWL_SPEED) and own.jump_factor == 0.0
+			and own.forced_anim == "crawl", "eigene Figur am Boden")
+	_place(2, _spot + Vector3(0.5, 0, 0))
+	await _frames()
+	_revive.server_help(2, 1)
+	_game._process(0.016)
+	_check(_combat._hud.down_text == "S2 hilft dir auf", _combat._hud.down_text)
+	_tick(5.1)
+	_game._process(0.016)
+	_check(_combat._hud.active and _combat._hud.down_part < 0.0 and own.speed_factor == 1.0 and own.jump_factor == 1.0
+			and own.forced_anim == "" and own.can_crouch, "eigene Figur steht nicht richtig auf")
+
+
+func _press_e(pressed: bool) -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_E
+	key.pressed = pressed
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+
+
+func _test_team_out() -> void:
+	# Zwei liegen, der Dritte fällt: alle drei sofort raus, gleicher Platz
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_give(2, "pistol", 1)
+	var items: int = _loot.items.size()
+	_hit(1)
+	_hit(2)
+	_check(_game._alive.size() == 6 and _revive.downed.size() == 2, "zwei am Boden")
+	_hit(3)
+	_check(_game._alive == [4, 5, 6] and _revive.downed.is_empty(), "Team nicht raus: %s" % [_game._alive])
+	_check(_loot.items.size() == items + 1 and _game.kills_of(4) == 3, "Inventar/Abschüsse beim Team-Aus")
+	_check(_game._make_survival_ranking() == [[4, 5, 6], [1, 2, 3]], "Wertung: %s" % [_game._make_survival_ranking()])
+	_tick(0.1)
+	_check(_game._end_left >= 0.0, "Runde geht mit einem Team weiter")
+	# Alle auf einmal (Explosion): niemand bleibt liegen
+	await _start_teams([[1, 2], [4, 5], [3, 6]])
+	for id: int in [1, 2]:
+		_game.server_damage(id, 500.0, _game.Cause.PLAYER, 4)
+	_game._flush_deaths()
+	_check(not _game._alive.has(1) and not _game._alive.has(2) and _revive.downed.is_empty(), "gleichzeitig getroffen")
+	# Zwei Teams im selben Moment: geteilter Platz
+	for id: int in [4, 5, 3]:
+		_game.server_damage(id, 500.0, _game.Cause.ZONE)
+	_game.server_damage(6, 500.0, _game.Cause.ZONE)
+	_game._flush_deaths()
+	var ranking: Array = _game._make_survival_ranking()
+	_check(ranking.size() == 2 and ranking[0].size() == 4 and ranking[1] == [1, 2], "zwei Teams zugleich: %s" % [ranking])
+	# Solo: sofort raus
+	_stop()
+	await _start([1, 2, 3], [])
+	for id: int in [1, 2, 3]:
+		_game._phase[id] = _game.Phase.GROUND
+	_hit(2, 500.0, 1)
+	_check(not _game._alive.has(2) and _revive.downed.is_empty(), "solo am Boden")
+
+
+func _leave(id: int) -> void:
+	NetworkManager.players.erase(id)
+	_game.on_player_left(id)
+
+
+func _test_team_leave() -> void:
+	# Liegender geht: Inventar fällt, Team spielt weiter
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_give(2, "smg", 1)
+	_hit(2)
+	_revive.server_help(1, 2)
+	var items: int = _loot.items.size()
+	_leave(2)
+	_tick(0.1)
+	_check(not _revive.is_down(2) and _loot.items.size() == items + 1 and _game._alive.size() == 5, "Liegender geht")
+	_check(_game.can_fight(1), "Helfer hängt fest")
+	await _frames()
+	# Helfer geht
+	_place(3, _spot + Vector3(0.5, 0, 0))
+	_hit(3)
+	_revive.server_help(1, 3)
+	_tick(2.0)
+	_hit(4, 500.0, 1) # am Boden, 5 und 6 stehen
+	_leave(5)
+	_tick(0.1)
+	_check(_revive.is_down(4), "Team mit Stehendem ist raus")
+	# Der letzte Stehende geht: der Liegende ist sofort raus, das andere Team gewinnt
+	_leave(6)
+	_tick(0.1)
+	_check(not _game._alive.has(4) and _game._end_left >= 0.0, "Liegender ohne Team lebt weiter")
+	_check(_game._make_survival_ranking()[0] == [1, 2, 3], "Sieger: %s" % [_game._make_survival_ranking()])
+	# Helfer geht, ein anderer steht noch
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_hit(5, 500.0, 1)
+	_place(5, _spot + Vector3(0, 0, 6))
+	_place(4, _spot + Vector3(0, 0, 7))
+	await _frames()
+	_check(_revive.server_help(4, 5), "Aufhelfen")
+	_leave(4)
+	_tick(0.1)
+	_check(_revive.is_down(5) and _revive.downed[5]["helper"] == 0, "Helfer ist gegangen")
+	# Getroffen und im selben Moment gegangen
+	_game.server_damage(6, 500.0, _game.Cause.PLAYER, 1)
+	_leave(6)
+	_game._flush_deaths()
+	_check(not _game._alive.has(5) and not _revive.is_down(6) and _game._out_order[6] < _game._out_order[5], "letzter geht im Sterben")
+	# Ein ganzes Team geht vor dem Start
+	_stop()
+	await _start([1, 2, 3, 4], [[1, 2], [3, 4]])
+	for id: int in [1, 2, 3, 4]:
+		_game._phase[id] = _game.Phase.GROUND
+	_leave(3)
+	_leave(4)
+	_game._start_units = 1
+	_tick(0.1)
+	_check(_game._end_left >= 0.0, "Team spielt allein weiter")
+
+
+func _test_team_end() -> void:
+	# Sieg: auch wer liegt oder schon raus ist, gewinnt mit; Punkte fürs ganze Team
+	await _start_teams([[1, 2], [3, 4], [5, 6]])
+	_hit(3, 500.0, 5)
+	_hit(4, 500.0, 5)
+	_hit(1, 500.0, 5)
+	for i in 5:
+		_hit(1, 1.0, 5)
+	_check(not _game._alive.has(1) and _game._alive.has(2), "Erledigen")
+	_hit(6, 500.0, 2)
+	_check(_game._end_left < 0.0, "Ende zu früh")
+	_hit(5, 500.0, 2)
+	_tick(0.1)
+	_check(_game._end_left > 2.0, "kein Ende mit einem Team")
+	_tick(3.0)
+	_check(_game._state == _game.State.DONE, "Runde endet nicht")
+	var points := {}
+	var places := {}
+	for r: Dictionary in GameManager.round_results:
+		points[r["id"]] = r["points"]
+		places[r["id"]] = r["place"]
+	_check(points == { 1: 10, 2: 10, 5: 7, 6: 7, 3: 5, 4: 5 }, "Punkte: %s" % [points])
+	_check(places.get(1) == 1 and places.get(6) == 2 and places.get(3) == 3, "Plätze: %s" % [places])
+	_check(_game._center_label.text.begins_with("Team Gold gewinnt!"), "Ansage: " + _game._center_label.text)
+	# Wer beim Sieg noch liegt, jubelt mit
+	await _start_teams([[1, 2], [3, 4]])
+	_hit(2)
+	_hit(3, 500.0, 1)
+	_hit(4, 500.0, 1)
+	_tick(3.0)
+	_check(_revive.downed.is_empty() and _avatars.get_avatar(2).forced_anim == "cheer" and _avatars.get_avatar(1).forced_anim == "cheer", "Liegender Sieger jubelt nicht")
+	# Zeitlimit: wer noch lebt, teilt sich den Platz
+	await _start_teams([[1, 2], [3, 4], [5, 6]])
+	_hit(5, 500.0, 1)
+	_hit(6, 500.0, 1)
+	_hit(3, 500.0, 1)
+	_game._zone.centers.assign([Vector2(_spot.x, _spot.z)])
+	_game._finish_game()
+	_check(_game._make_survival_ranking() == [[1, 2, 3, 4], [5, 6]], "Zeitlimit: %s" % [_game._make_survival_ranking()])
