@@ -1,0 +1,24 @@
+# Vor einem Release: Verraten die Patchnotes einen Minispiel- oder Mutationsnamen?
+name: Prüfung
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  patchnotes:
+    name: Patchnotes ohne Spoiler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patchnotes prüfen
+        run: python3 tools/patchnotes_pruefen.py
+      - name: Test der Prüfung und des Release-Textes
+        if: always()
+        run: python3 tools/patchnotes_test.py

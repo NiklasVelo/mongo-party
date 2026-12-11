@@ -40,6 +40,9 @@ automatisch ein Release** an alle Spieler.
   Der Workflow zählt von selbst **nur Patch** hoch. Für Minor/Major vorher auf `dev`
   `config/version="X.Y.0-dev"` in `project.godot` eintragen und committen, dann mit
   `tools/release.sh --next-version` prüfen und erst danach auf `main` gehen.
+- **Update-Texte (`docs/patchnotes/<Version>.md`, Release, Launcher) nennen nie Namen von Minispielen,
+  Modi oder Mutationen**, nur allgemein („ein neues Minispiel“): Namen verraten Überraschungen.
+  Vor dem Push `tools/patchnotes_pruefen.py` laufen lassen.
 - Commit-Messages auf Deutsch, Zeile `Co-Authored-By: …` des jeweiligen Modells am Ende.
 - `build/` (Binaries, Windows-Zip) wird nicht bei jedem Feature neu gebaut.
 
