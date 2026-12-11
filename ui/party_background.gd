@@ -9,6 +9,9 @@ extends SubViewportContainer
 const CharacterScene := preload("res://core/character/character.tscn")
 const PlayerColors := preload("res://core/player_colors.gd")
 
+## Die ersten Figuren stehen immer da, die weiteren nur als Mitspieler in der Lobby.
+const EXTRAS_FROM := 8
+
 var _viewport: SubViewport
 var _camera: Camera3D
 var _plane: Biplane
@@ -110,19 +113,21 @@ func _process(delta: float) -> void:
 func show_players(ids: Array[int]) -> void:
 	# Hüpfer und Läufer weiter nach außen, sonst verdeckt sie das Lobby-Fenster
 	for h: Array in _hoppers:
-		h[1] = Vector3(signf(h[1].x) * 6.7, 0.1, 2.2)
+		h[1] = Vector3(signf(h[1].x) * (6.7 if ids.size() <= EXTRAS_FROM else 8.6), 0.1, 2.2)
 		(h[0] as Character).position = h[1]
 	for r: Array in _runners:
 		r[1] = Vector3(signf(r[1].x) * 9.8, 0.1, 3.4)
-	var order: Array[int] = [0, 4, 1, 5, 2, 6, 3, 7] # vorn und gut sichtbar zuerst
+	var order: Array[int] = [0, 4, 1, 5, 2, 6, 3, 7, 8, 9, 10, 11] # vorn und gut sichtbar zuerst
 	for i in order.size():
 		var c := _cast[order[i]]
 		c.set_name_visible(i < ids.size())
 		if i < ids.size():
+			c.visible = true
 			c.setup_for_player(ids[i])
 			c.holds_item = false # Hände frei für Emotes
 		else:
 			c.clear_player()
+			c.visible = order[i] < EXTRAS_FROM
 			c.set_color(PlayerColors.get_color(order[i]))
 
 
@@ -196,6 +201,9 @@ func _build(world: Node3D) -> void:
 		[Vector3(-3.6, 0.1, 2.4), "run", 0.9], [Vector3(-10.2, 0.6, -3.5), "idle", 0.6],
 		[Vector3(8.2, 0.1, 0.4), "cheer", -0.5], [Vector3(5.4, 0.1, -1.6), "hop", -0.2],
 		[Vector3(3.8, 0.1, 2.6), "run", -0.8], [Vector3(10.0, 0.6, -3.2), "crouch", -1.2],
+		# ab hier nur, wenn so viele in der Lobby sind
+		[Vector3(-13.0, 0.4, -4.0), "cheer", 0.4], [Vector3(13.0, 0.4, -4.0), "cheer", -0.4],
+		[Vector3(-11.6, 0.1, 0.8), "idle", 0.7], [Vector3(11.6, 0.1, 0.8), "idle", -0.7],
 	]
 	for i in poses.size():
 		var c: Character = CharacterScene.instantiate()
@@ -205,6 +213,7 @@ func _build(world: Node3D) -> void:
 		c.rotation.y = PI + poses[i][2] # zur Kamera
 		c.set_color(PlayerColors.get_color(i))
 		c.set_name_visible(false)
+		c.visible = i < EXTRAS_FROM
 		match poses[i][1]:
 			"hop":
 				_hoppers.append([c, c.position, i * 1.3])

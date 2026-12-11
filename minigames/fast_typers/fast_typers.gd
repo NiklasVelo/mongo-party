@@ -25,7 +25,9 @@ const SYNC_INTERVAL := 0.2
 ## Rennbahn (Meter): gelaufen wird nach +X, die eigene Bahn liegt vorn.
 const START_X := -8.0
 const FINISH_X := 5.0
-const LANE_WIDTH := 1.3
+## Breite der ganzen Bahn: acht Bahnen zu 1,3 m, ab 9 Spielern mehr und schmalere.
+const TRACK_DEPTH := 10.4
+const MIN_LANES := 8
 const FRONT_Z := 4.6
 const CAMERA_FOV := 45.0
 const KEY_ROWS: Array[String] = ["QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "YXCVBNM,.-ß"]
@@ -68,6 +70,7 @@ var _outro_left := 0.0
 var _warned: Dictionary = {}
 
 # Anzeige
+var _lanes := MIN_LANES
 var _characters: Dictionary = {}
 var _rows: Dictionary = {} # id -> { "row", "bar", "value" }
 var _keycaps: Dictionary = {} # Zeichen -> MeshInstance3D
@@ -81,6 +84,7 @@ var _note_label: Label
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_lanes = maxi(MIN_LANES, p_players.size())
 	for id in p_players:
 		_progress[id] = 0.0
 	if is_server():
@@ -525,8 +529,17 @@ func _push_keycap(character: String) -> void:
 
 # --- Aufbau ---------------------------------------------------------------------------------
 
+func _lane_width() -> float:
+	return TRACK_DEPTH / _lanes
+
+
+## Vorderkante der Bahn (sie bleibt, wo sie ist, egal wie viele Bahnen es sind).
+func _front_edge() -> float:
+	return FRONT_Z + TRACK_DEPTH / MIN_LANES / 2.0
+
+
 func _lane_z(lane: int) -> float:
-	return FRONT_Z - lane * LANE_WIDTH
+	return _front_edge() - (lane + 0.5) * _lane_width()
 
 
 ## Auf schmaleren Bildschirmen als 16:9 bleibt die ganze Breite der Bahn im Bild.
@@ -539,24 +552,24 @@ func _fit_camera() -> void:
 
 
 func _build_track() -> void:
-	var depth := 8 * LANE_WIDTH
-	var center_z := FRONT_Z - 3.5 * LANE_WIDTH
+	var depth := TRACK_DEPTH
+	var center_z := _front_edge() - depth / 2.0
 	_add_box(Vector3(90, 0.2, 60), Vector3(0, -0.2, -10), SurfaceMaterial.make(Color(0.33, 0.62, 0.28), SurfaceMaterial.Kind.GRASS))
 	_add_box(Vector3(FINISH_X - START_X + 5.0, 0.1, depth), Vector3((START_X + FINISH_X) / 2.0, -0.05, center_z),
 			SurfaceMaterial.make(Color(0.68, 0.3, 0.2), SurfaceMaterial.Kind.DIRT))
 	var white := _flat(Color(0.95, 0.95, 0.95))
-	for i in 9:
-		_add_box(Vector3(FINISH_X - START_X + 5.0, 0.02, 0.06), Vector3((START_X + FINISH_X) / 2.0, 0.0, FRONT_Z + (0.5 - i) * LANE_WIDTH), white)
+	for i in _lanes + 1:
+		_add_box(Vector3(FINISH_X - START_X + 5.0, 0.02, 0.06), Vector3((START_X + FINISH_X) / 2.0, 0.0, _front_edge() - i * _lane_width()), white)
 	_add_box(Vector3(0.12, 0.02, depth), Vector3(START_X + 0.4, 0.0, center_z), white)
 	# Ziellinie kariert, dahinter das Zieltor
 	var black := _flat(Color(0.08, 0.08, 0.08))
 	for i in 16:
 		for column in 2:
 			_add_box(Vector3(0.35, 0.02, depth / 16.0),
-					Vector3(FINISH_X + 0.4 + column * 0.35, 0.005, FRONT_Z + 0.5 * LANE_WIDTH - (i + 0.5) * depth / 16.0),
+					Vector3(FINISH_X + 0.4 + column * 0.35, 0.005, _front_edge() - (i + 0.5) * depth / 16.0),
 					white if (i + column) % 2 == 0 else black)
 	var post := SurfaceMaterial.make(Color(0.85, 0.2, 0.2), SurfaceMaterial.Kind.PLASTER)
-	for z: float in [FRONT_Z + 0.5 * LANE_WIDTH, FRONT_Z - 7.5 * LANE_WIDTH]:
+	for z: float in [_front_edge(), _front_edge() - depth]:
 		_add_box(Vector3(0.2, 3.4, 0.2), Vector3(FINISH_X + 0.55, 1.7, z), post)
 	_add_box(Vector3(0.2, 0.2, depth), Vector3(FINISH_X + 0.55, 3.4, center_z), post)
 
@@ -597,7 +610,7 @@ func _build_characters() -> void:
 		order.erase(local_id())
 		order.push_front(local_id())
 	# Wenige Spieler laufen in der Mitte der Bahn
-	var first_lane := (8 - order.size()) / 2
+	var first_lane := (_lanes - order.size()) / 2
 	for i in order.size():
 		var character: Character = CharacterScene.instantiate()
 		add_child(character)
@@ -673,30 +686,38 @@ func _build_hud() -> void:
 	_list = VBoxContainer.new()
 	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	side.add_child(_list)
+	if _is_crowd():
+		_list.add_theme_constant_override("separation", 2)
 	for id in players:
 		_list.add_child(_make_row(id))
 	_refresh_list()
 
 
+## Mit mehr als acht Spielern werden die Zeilen niedriger, sonst reichen sie in den Text unten.
+func _is_crowd() -> bool:
+	return players.size() > 8
+
+
 func _make_row(id: int) -> Control:
+	var font_size := 14 if _is_crowd() else 17
 	var row := VBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 2)
+	row.add_theme_constant_override("separation", 0 if _is_crowd() else 2)
 	var line := HBoxContainer.new()
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(line)
-	var name_label := _make_label(17, Color(1, 0.9, 0.5) if id == local_id() else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
+	var name_label := _make_label(font_size, Color(1, 0.9, 0.5) if id == local_id() else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	name_label.text = get_player_name(id)
 	name_label.clip_text = true
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(name_label)
-	var value := _make_label(17, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+	var value := _make_label(font_size, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
 	line.add_child(value)
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.max_value = 1.0
 	bar.step = 0.001
-	bar.custom_minimum_size = Vector2(0, 8)
+	bar.custom_minimum_size = Vector2(0, 5 if _is_crowd() else 8)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = NetworkManager.get_player_color(id)

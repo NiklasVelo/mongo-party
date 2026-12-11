@@ -15,5 +15,5 @@ max_teams = 2
 team_names = PackedStringArray("Team Rot", "Team Blau")
 team_colors = PackedColorArray(0.88, 0.2, 0.18, 1, 0.2, 0.42, 0.95, 1)
 min_players = 2
-max_players = 8
+max_players = 12
 max_duration = 520.0

@@ -12,6 +12,6 @@ scene_path = "res://minigames/sumo_ring/sumo_ring.tscn"
 supports_solo = true
 supports_teams = true
 min_players = 2
-max_players = 8
+max_players = 12
 max_duration = 290.0
 emotes_while_playing = true
