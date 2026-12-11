@@ -229,6 +229,7 @@ Nur für den Server (bzw. Host):
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
 | `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
+| `--team-size N`     | nur Teams dieser Größe, z. B. `--mode team --team-size 3`       |
 
 Beispiel: 1 Server, 1 Fenster für dich und 2 Bots ohne Fenster:
 
@@ -895,14 +896,23 @@ eines Teams bekommen deshalb dieselben Punkte.
 ## Battle Royale (im Bau)
 
 Noch nicht in der Zufallsauswahl (`TEST_MINIGAMES`). Starten mit `--minigame battle_royale` am
-Server. 2 bis 8 Spieler, vorerst nur solo (Teams und Wiederbeleben fehlen noch).
+Server. 2 bis 8 Spieler, solo oder in Teams zu 2 (bei 4, 6, 8 Spielern) oder 3 (bei 6), sonst solo.
 
 - **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
   sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
   Fall ist lenkbar, 30 m über dem Boden (oder Dach) öffnet der Fallschirm von selbst. Kein Fallschaden.
 - **Zone** (`br_zone.gd`, Tabelle `STAGES`): schrumpft ab 1:30 in vier Stufen auf null (5:45). Der
   nächste Kreis steht vorher auf der Minikarte. Schluss ist spätestens nach 6 Minuten.
-- **Wertung:** Reihenfolge des Ausscheidens; wer im selben Moment stirbt, teilt sich den Platz.
+- **Wertung:** Reihenfolge des Ausscheidens; wer im selben Moment stirbt, teilt sich den Platz. Im Team
+  zählt der Platz des Teams (des letzten, der steht), auch für die schon Ausgeschiedenen.
+- **Teams:** Schüsse und Explosionen verletzen Mitspieler nicht. Mitspieler erkennt man an Name (auch
+  durch Wände) und Stirnband, auf der Minikarte (rotes Kreuz = am Boden) und unten links.
+- **Am Boden** (`br_revive.gd`, nur im Team): Wer auf 0 Leben fällt, solange ein Mitspieler steht, kriecht
+  25 s lang. Ein Mitspieler hält 5 s lang E (die Uhr steht so lange), danach geht es mit 30 Leben und ohne
+  Schild weiter. Jeder Treffer kostet 5 s; außerhalb der Zone läuft die Uhr doppelt so schnell. Treffer
+  unterbrechen das Aufhelfen nicht, Loslassen, Weglaufen oder selbst Umfallen schon (Fortschritt weg).
+  Steht niemand mehr, ist das ganze Team sofort raus. Der Abschuss zählt für den, der zu Boden gebracht
+  hat, beim Erledigen durch Treffer für den letzten Schützen.
 - **Karte** (`br_map.gd`): Insel, 254 × 254 m begehbar, aus fester Saat. Kleinstadt in der Mitte, Wald
   (NW), Schneeberg (NO), Western-Wüste (SW), Hafen (SO); 28 begehbare Häuser, Liste `HOUSES`.
   Alles wird je 64-m-Kachel und Material zu einem Mesh zusammengefasst (zusammen knapp 100),
@@ -929,8 +939,7 @@ Server. 2 bis 8 Spieler, vorerst nur solo (Teams und Wiederbeleben fehlen noch).
 - **Kampf** (`br_combat.gd`): Clients schicken nur Wünsche (schießen auf Punkt X, aufheben ...). Der
   Server prüft Phase, Feuerrate, Munition, Reichweite und Wände und rechnet Streuung und Treffer.
 - Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
-  `tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`.
-- Wo Teams und Wiederbeleben anschließen, steht am Anfang von `battle_royale.gd`.
+  `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`.
 
 ## Ein neues Minispiel hinzufügen
 
@@ -969,7 +978,8 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
 4. **Info-Ressource** `info.tres` anlegen (im Editor: Rechtsklick → Neu → Ressource →
    `MinigameInfo`) und ausfüllen: `id`, `title`, `description`, `controls`, `scene_path`,
    `supports_solo`, `supports_teams`, `min_players`, `max_players` und
-   `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2)
+   `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2),
+   `team_sizes` (mehrere erlaubte Größen, z. B. 2 und 3; geht keine auf, wird solo gespielt)
    und `emotes_while_playing` (siehe „Emotes“).
    `max_duration` ist eine Absicherung: Danach beendet das Framework das
    Minispiel zwangsweise.
