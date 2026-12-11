@@ -1056,7 +1056,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Ab 3 Spielern, nur solo. 3 Durchgänge à max. 75 s; je Durchgang 1 Sniper (ab 5 Spielern 2),
   ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren.
 - **Runner** (Third Person, 1 Leben): vom Start über Markt und Baustelle in den Rohbau laufen,
-  springen, ducken, **Shift = Dash** (alle 3 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
+  springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
   wechselt in die Ego-Sicht und kann die Sniper erschießen.
 - **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
   schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
@@ -1073,6 +1073,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Alle Werte stehen in `rules.gd`, Strecke und Deckungen in `course.gd`. Keine offene Stelle
   ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
+- Test (Dash): `godot --headless --path . res://tools/runner_sniper_test.tscn`.
 
 ## Mongo Royale
 
