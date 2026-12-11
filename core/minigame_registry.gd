@@ -17,7 +17,9 @@ const MINIGAMES: Array[String] = [
 	"res://minigames/bodenlava/info.tres",
 	"res://minigames/hot_potato/info.tres",
 	"res://minigames/kritzel_raten/info.tres",
+	"res://minigames/spelling_bee/info.tres",
 	"res://minigames/klavier_hero/info.tres",
+	"res://minigames/fast_typers/info.tres",
 	"res://minigames/showdown/info.tres",
 	"res://minigames/seifenkiste/info.tres",
 	"res://minigames/lasertag/info.tres",
@@ -43,20 +45,13 @@ static func get_info(id: String) -> MinigameInfo:
 ## die Minispiele dran, die am seltensten gespielt wurden; erst wenn alle passenden einmal
 ## dran waren, wiederholt sich eines. Das zuletzt gespielte kommt nie direkt noch einmal,
 ## sofern es eine Alternative gibt.
-static func pick(player_count: int, played: Array[String], include_test: bool) -> MinigameInfo:
+## off: vom Spielleiter ausgeschaltete IDs, sie kommen nie dran. Passt dann keines zur
+## Spielerzahl, ist das Ergebnis null (der GameManager fragt vorher any_playable).
+static func pick(player_count: int, played: Array[String], include_test: bool, off: Array = []) -> MinigameInfo:
 	_load_all()
-	var paths: Array[String] = MINIGAMES.duplicate()
-	if include_test or paths.is_empty():
-		paths.append_array(TEST_MINIGAMES)
-	var candidates: Array[MinigameInfo] = []
-	for path in paths:
-		var info: MinigameInfo = load(path)
-		if player_count >= info.min_players and player_count <= info.max_players:
-			candidates.append(info)
+	var candidates := _fitting(player_count, include_test, off)
 	if candidates.is_empty():
-		# Notfall: irgendein Minispiel nehmen, statt die Partie abzubrechen.
-		for path in paths:
-			candidates.append(load(path))
+		return null
 	if candidates.size() > 1 and not played.is_empty():
 		for info in candidates.duplicate():
 			if info.id == played.back():
@@ -67,6 +62,35 @@ static func pick(player_count: int, played: Array[String], include_test: bool) -
 		fewest = minf(fewest, played.count(info.id))
 	candidates = candidates.filter(func(info: MinigameInfo) -> bool: return played.count(info.id) == fewest)
 	return candidates.pick_random()
+
+
+## Gibt es ein eingeschaltetes Minispiel für so viele Spieler?
+static func any_playable(player_count: int, include_test: bool, off: Array) -> bool:
+	return not _fitting(player_count, include_test, off).is_empty()
+
+
+## Alle Minispiele (ohne Test-Minispiele), z. B. für das Menü des Spielleiters.
+static func all_infos() -> Array[MinigameInfo]:
+	var result: Array[MinigameInfo] = []
+	for path in MINIGAMES:
+		result.append(load(path))
+	return result
+
+
+static func _paths(include_test: bool) -> Array[String]:
+	var paths: Array[String] = MINIGAMES.duplicate()
+	if include_test or paths.is_empty():
+		paths.append_array(TEST_MINIGAMES)
+	return paths
+
+
+static func _fitting(player_count: int, include_test: bool, off: Array) -> Array[MinigameInfo]:
+	var result: Array[MinigameInfo] = []
+	for path in _paths(include_test):
+		var info: MinigameInfo = load(path)
+		if player_count >= info.min_players and player_count <= info.max_players and not off.has(info.id):
+			result.append(info)
+	return result
 
 
 static func _load_all() -> void:

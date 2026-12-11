@@ -8,13 +8,15 @@ const FOLDER := "res://assets/klavier"
 const FILE := "noten.json"
 const LEVELS: Array[String] = ["leicht", "mittel", "schwer"]
 const AUDIO_TYPES: Array[String] = ["ogg", "mp3", "wav"]
-const LANES := 5
+const LANES := 4
 const MIN_NOTES := 10
 const MAX_NOTES := 2000
 ## So lang darf ein Track höchstens sein (Sekunden, letzte Note).
 const MAX_LENGTH := 150.0
 ## Zwei Noten auf derselben Taste brauchen mindestens diesen Abstand (Sekunden).
 const MIN_SAME_LANE := 0.1
+## Gehaltene Noten sind mindestens so lang (Sekunden).
+const MIN_HOLD := 0.3
 
 class Track:
 	extends RefCounted
@@ -27,12 +29,17 @@ class Track:
 	var melody := ""
 	## So viel später (Sekunden) als die Notenzeiten beginnt die Aufnahme.
 	var offset := 0.0
-	## Noten, nach Zeit sortiert: Zeitpunkt in ms und Taste 0..4.
+	## Noten, nach Zeit sortiert: Zeitpunkt in ms, Taste 0..3 und Haltedauer.
 	var times: PackedInt32Array = []
 	var lanes: PackedInt32Array = []
+	## Wie lange die Note zu halten ist (ms), 0 = nur anschlagen.
+	var lengths: PackedInt32Array = []
 
 	func length_ms() -> int:
-		return times[-1]
+		var end := 0
+		for i in times.size():
+			end = maxi(end, times[i] + lengths[i])
+		return end
 
 
 static var _all: Array[Track] = []
@@ -145,15 +152,18 @@ static func read(track: Track, data: Variant) -> String:
 		return "noten braucht %d bis %d Einträge" % [MIN_NOTES, MAX_NOTES]
 	var sorted: Array = []
 	for note: Variant in notes:
-		if not note is Array or note.size() != 2 or not _is_number(note[0]) or not _is_number(note[1]):
-			return "jede Note braucht zwei Zahlen: [Zeit, Taste]"
+		if not note is Array or note.size() < 2 or note.size() > 3 or not note.all(_is_number):
+			return "jede Note braucht zwei oder drei Zahlen: [Zeit, Taste] oder [Zeit, Taste, Haltedauer]"
 		var time := float(note[0]) * unit
 		var lane := float(note[1])
+		var hold := float(note[2]) * unit if note.size() == 3 else 0.0
+		if hold != 0.0 and (hold < MIN_HOLD or time + hold > MAX_LENGTH):
+			return "Haltedauer muss 0 oder mindestens %.1f s sein und vor %d s enden" % [MIN_HOLD, int(MAX_LENGTH)]
 		if time < 0.0 or time > MAX_LENGTH:
 			return "Notenzeiten müssen zwischen 0 und %d Sekunden liegen" % int(MAX_LENGTH)
 		if lane != floorf(lane) or lane < 1.0 or lane > LANES:
 			return "Tasten gehen von 1 bis %d" % LANES
-		sorted.append([roundi(time * 1000.0), int(lane) - 1])
+		sorted.append([roundi(time * 1000.0), int(lane) - 1, roundi(hold * 1000.0)])
 	sorted.sort_custom(func(a: Array, b: Array) -> bool:
 		return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	var last: Array[int] = []
@@ -162,9 +172,10 @@ static func read(track: Track, data: Variant) -> String:
 	for note: Array in sorted:
 		if note[0] - last[note[1]] < int(MIN_SAME_LANE * 1000.0):
 			return "Noten auf Taste %d liegen bei %.2f s zu dicht" % [note[1] + 1, note[0] / 1000.0]
-		last[note[1]] = note[0]
+		last[note[1]] = note[0] + note[2]
 		track.times.append(note[0])
 		track.lanes.append(note[1])
+		track.lengths.append(note[2])
 	return ""
 
 

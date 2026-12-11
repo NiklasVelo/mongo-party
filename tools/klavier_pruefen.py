@@ -18,6 +18,7 @@ LEVELS = ("leicht", "mittel", "schwer")
 TYPES = (".ogg", ".mp3", ".wav")
 KEYS = {"titel", "komponist", "lizenz", "quelle", "schwierigkeit", "musik", "melodie", "versatz", "bpm", "noten"}
 MAX_LENGTH = 150
+MIN_HOLD = 0.3
 
 
 def is_number(value):
@@ -86,33 +87,38 @@ def check(folder):
         return errors + ["noten braucht 10 bis 2000 Einträge"], hints, ""
     clean = []
     for i, note in enumerate(notes, 1):
-        if not isinstance(note, list) or len(note) != 2 or not all(map(is_number, note)):
-            errors.append(f"Note {i}: braucht zwei Zahlen, [Zeit, Taste], nicht {json.dumps(note)}")
-        elif not 0 <= note[0] * unit <= MAX_LENGTH:
+        if not isinstance(note, list) or len(note) not in (2, 3) or not all(map(is_number, note)):
+            errors.append(f"Note {i}: braucht [Zeit, Taste] oder [Zeit, Taste, Haltedauer], nicht {json.dumps(note)}")
+            continue
+        hold = note[2] * unit if len(note) == 3 else 0
+        if not 0 <= note[0] * unit <= MAX_LENGTH:
             errors.append(f"Note {i}: Zeit muss zwischen 0 und {MAX_LENGTH} Sekunden liegen")
-        elif note[1] not in (1, 2, 3, 4, 5):
-            errors.append(f"Note {i}: Tasten gehen von 1 bis 5")
+        elif hold != 0 and (hold < MIN_HOLD or note[0] * unit + hold > MAX_LENGTH):
+            errors.append(f"Note {i}: Haltedauer muss 0 oder mindestens {MIN_HOLD} s sein und vor {MAX_LENGTH} s enden")
+        elif note[1] not in (1, 2, 3, 4):
+            errors.append(f"Note {i}: Tasten gehen von 1 bis 4")
         else:
-            clean.append((note[0] * unit, int(note[1])))
+            clean.append((note[0] * unit, int(note[1]), hold))
     clean.sort()
     last = {}
-    for time, lane in clean:
+    for time, lane, hold in clean:
         if time - last.get(lane, -99) < 0.1 - 0.0005:
             errors.append(f"Taste {lane} kommt bei {time:.2f} s zweimal innerhalb von 0,1 s")
-        last[lane] = time
+        last[lane] = time + hold
     if errors or not clean:
         return errors[:12], hints, ""
-    length = clean[-1][0]
+    length = max(time + hold for time, _lane, hold in clean)
     if not 45 <= length <= 90:
         hints.append(f"{length:.0f} s lang; am besten sind 45 bis 90")
-    per_second = max(sum(t <= u < t + 2 for u, _ in clean) for t, _ in clean) / 2
+    per_second = max(sum(t <= u < t + 2 for u, _, _ in clean) for t, _, _ in clean) / 2
     if per_second > 9:
         hints.append(f"bis zu {per_second:.0f} Noten pro Sekunde sind kaum zu schaffen")
-    for size in range(3, 6):
-        if any(sum(abs(t - u) < 0.02 for u, _ in clean) >= size for t, _ in clean):
+    for size in range(3, 5):
+        if any(sum(abs(t - u) < 0.02 for u, _, _ in clean) >= size for t, _, _ in clean):
             hints.append("drei oder mehr Tasten gleichzeitig sind sehr schwer")
             break
-    text = f"{title} ({data['schwierigkeit']}): {len(clean)} Noten, {length:.0f} s, dichteste Stelle {per_second:.1f}/s"
+    text = f"{title} ({data['schwierigkeit']}): {len(clean)} Noten ({sum(h > 0 for _, _, h in clean)} gehalten, " \
+        f"{len(clean) - len({t for t, _, _ in clean})} Doppelgriffe), {length:.0f} s, dichteste Stelle {per_second:.1f}/s"
     return errors, hints, text
 
 

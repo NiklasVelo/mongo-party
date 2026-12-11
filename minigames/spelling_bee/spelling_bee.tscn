@@ -1,0 +1,37 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://minigames/spelling_bee/spelling_bee.gd" id="1_sb"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.09, 0.07, 0.12, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.7, 0.72, 1)
+ambient_light_energy = 0.8
+
+[node name="SpellingBee" type="Node3D"]
+script = ExtResource("1_sb")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 10, 0)
+light_color = Color(1, 0.94, 0.85, 1)
+light_energy = 0.9
+shadow_enabled = true
+directional_shadow_max_distance = 40.0
+
+[node name="World" type="Node3D" parent="."]
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+
+[node name="Hud" type="Control" parent="HudLayer"]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

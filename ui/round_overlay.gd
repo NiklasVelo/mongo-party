@@ -8,6 +8,7 @@ extends Control
 const PlayerColors := preload("res://core/player_colors.gd")
 const Teams := preload("res://core/teams.gd")
 const TeamDraw := preload("res://ui/team_draw.gd")
+const MutationSplash := preload("res://ui/mutation_splash.gd")
 const VictoryScreen := preload("res://ui/victory_screen.gd")
 const Highscores := preload("res://core/highscores.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
@@ -30,6 +31,7 @@ var _background: PartyBackground # im Ladescreen (Intro) und im Zwischenstand si
 var _load_bar: ProgressBar
 var _load_label: Label
 var _team_draw: Control = null
+var _mutation_splash: Control = null
 var _victory: Control = null
 
 
@@ -96,6 +98,10 @@ func _refresh() -> void:
 			if GameManager.round_index > 0 else ""
 	if info:
 		_round_label.text += " – " + info.title
+	var mutation := GameManager.get_current_mutation()
+	if mutation:
+		# Kurz halten: In der Mitte oben zeigen manche Minispiele ihre Runde an
+		_round_label.text += ": " + mutation.title
 	_clear_body()
 	_panel.visible = true
 	# Intro = Ladescreen: deckender Hintergrund, dahinter wird das Minispiel aufgebaut und
@@ -105,6 +111,9 @@ func _refresh() -> void:
 	if GameManager.phase != GameManager.Phase.TEAM_DRAW and _team_draw:
 		_team_draw.queue_free()
 		_team_draw = null
+	if GameManager.phase != GameManager.Phase.MUTATION and _mutation_splash:
+		_mutation_splash.queue_free()
+		_mutation_splash = null
 
 	match GameManager.phase:
 		GameManager.Phase.TEAM_DRAW:
@@ -113,6 +122,12 @@ func _refresh() -> void:
 				_team_draw = TeamDraw.new()
 				add_child(_team_draw)
 				move_child(_team_draw, _pause_menu.get_index()) # Pausenmenü bleibt oben
+		GameManager.Phase.MUTATION:
+			_panel.visible = false
+			if _mutation_splash == null:
+				_mutation_splash = MutationSplash.new()
+				add_child(_mutation_splash)
+				move_child(_mutation_splash, _pause_menu.get_index()) # Pausenmenü bleibt oben
 		GameManager.Phase.INTRO:
 			_show_intro(info)
 		GameManager.Phase.COUNTDOWN:
@@ -151,9 +166,14 @@ func _show_intro(info: MinigameInfo) -> void:
 		return
 	var mode := Teams.versus_text(GameManager.teams) if not GameManager.teams.is_empty() else "Jeder gegen jeden"
 	_set_header(info.title, "Runde %d von %d · %s" % [GameManager.round_index, GameManager.rounds_total, mode])
-	_add_text(info.description)
-	if info.controls != "":
-		_add_text("Steuerung: " + info.controls, Color(0.8, 0.9, 1.0))
+	var mutation := GameManager.get_current_mutation()
+	if mutation == null or not mutation.replaces_description:
+		_add_text(info.description)
+	if mutation:
+		_add_text("MUTATION „%s“: %s" % [mutation.title, mutation.description], MutationSplash.GREEN)
+	var controls := mutation.controls if mutation and mutation.controls != "" else info.controls
+	if controls != "":
+		_add_text("Steuerung: " + controls, Color(0.8, 0.9, 1.0))
 	if info.emotes_while_playing:
 		_add_text("Emotes: T oder 1 bis 8", Color(0.8, 0.9, 1.0))
 	for i in GameManager.teams.size():

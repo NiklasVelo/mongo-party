@@ -2,12 +2,12 @@ extends Node
 ## Zentraler Spielzustand und Rundenablauf (Autoload "GameManager").
 ##
 ## Ablauf einer Partie (nur der Server steuert, Clients spiegeln den Zustand):
-##   LOBBY -> ( [TEAM_DRAW] -> INTRO -> COUNTDOWN -> PLAYING -> ROUND_RESULTS -> STANDINGS ) x N
+##   LOBBY -> ( [TEAM_DRAW] -> [MUTATION] -> INTRO -> COUNTDOWN -> PLAYING -> ROUND_RESULTS -> STANDINGS ) x N
 ##         -> FINAL_RESULTS -> LOBBY   (nach der letzten Runde ohne STANDINGS)
 ## Aus FINAL_RESULTS (Siegerehrung) geht es zurück in die Lobby, sobald der
 ## Spielleiter das will (frühestens nach FINAL_MIN_TIME Sekunden).
 ## TEAM_DRAW (Auslosung Solo/Team mit Animation) gibt es nur, wenn das Minispiel
-## im Team gespielt werden kann.
+## im Team gespielt werden kann. MUTATION (Ansage) gibt es nur in Runden mit Mutation.
 ##
 ## Bei jeder Änderung schickt der Server den kompletten Zustand an alle
 ## (_rpc_sync_state). Jede Instanz reagiert darauf in _on_state_updated():
@@ -19,13 +19,14 @@ extends Node
 
 const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const ModeSettings := preload("res://core/mode_settings.gd")
 const Teams := preload("res://core/teams.gd")
 const Highscores := preload("res://core/highscores.gd")
 
 ## Zustand hat sich geändert (auf allen Instanzen).
 signal state_changed
 
-enum Phase { LOBBY, TEAM_DRAW, INTRO, COUNTDOWN, PLAYING, ROUND_RESULTS, STANDINGS, FINAL_RESULTS }
+enum Phase { LOBBY, TEAM_DRAW, MUTATION, INTRO, COUNTDOWN, PLAYING, ROUND_RESULTS, STANDINGS, FINAL_RESULTS }
 
 const DEFAULT_ROUNDS := 10
 const MIN_ROUNDS := 1
@@ -34,6 +35,7 @@ const MAX_ROUNDS := 50
 const PLACE_POINTS: Array[int] = [10, 7, 5, 3, 2, 1]
 ## Dauer der automatischen Phasen in Sekunden.
 const PHASE_DURATIONS := {
+	Phase.MUTATION: 4.5,
 	Phase.INTRO: 7.0,
 	Phase.COUNTDOWN: 3.0,
 	Phase.ROUND_RESULTS: 5.0,
@@ -56,6 +58,10 @@ var participants: Array[int] = []
 var teams: Array = []
 ## Wurde Solo/Team in dieser Runde ausgelost? (sonst stand der Modus fest)
 var team_drawn := false
+## Mutation der aktuellen Runde ("" = keine), siehe MutationInfo.
+var mutation_id := ""
+## Vom Spielleiter ein- und ausgeschaltete Minispiele und Mutationen, siehe ModeSettings.
+var mode_settings: Dictionary = ModeSettings.defaults()
 ## Zufallswert der Runde, auf allen Instanzen gleich (z. B. für die Auswahl einer Karte).
 var round_seed := 0
 ## Ergebnis der letzten Runde: [{ id, name, color, place, points }], place 0 = nicht gewertet.
@@ -92,12 +98,16 @@ var _played_ids: Array[String] = [] # Minispiele dieser Partie, in Reihenfolge
 var _final_started_msec := 0
 var _highscores: Highscores = null
 var _round_aborted := false # vom Framework abgebrochen, kein Rekord
+## Teilnehmer, die bei Auslosung oder Ansage gegangen sind, also bevor das Minispiel geladen war.
+var _left_early: Array[int] = []
 
 
 func _ready() -> void:
 	# Standard-Rundenzahl des Servers, z. B. --rounds 5
 	if CmdLine.has_flag("rounds"):
 		rounds_total = clampi(CmdLine.get_value("rounds").to_int(), MIN_ROUNDS, MAX_ROUNDS)
+	if CmdLine.has_flag("modes"):
+		_apply_modes_argument(CmdLine.get_value("modes"))
 	NetworkManager.player_registered.connect(_on_player_registered)
 	NetworkManager.player_left.connect(_on_player_left)
 	NetworkManager.disconnected.connect(_on_disconnected)
@@ -169,6 +179,17 @@ func get_current_info() -> MinigameInfo:
 	return MinigameRegistry.get_info(minigame_id) if minigame_id != "" else null
 
 
+func get_current_mutation() -> MutationInfo:
+	var info := get_current_info()
+	return info.get_mutation(mutation_id) if info else null
+
+
+## Passt mindestens ein eingeschaltetes Minispiel zur Spielerzahl in der Lobby?
+func has_playable_minigame() -> bool:
+	return CmdLine.has_flag("minigame") or MinigameRegistry.any_playable(NetworkManager.players.size(),
+			CmdLine.has_flag("test-minigames"), mode_settings["off"])
+
+
 ## Nur Server: Clients, die das aktuelle Minispiel geladen haben (ohne den Server selbst).
 func get_viewers() -> Array[int]:
 	var result: Array[int] = []
@@ -185,6 +206,14 @@ func request_set_rounds(count: int) -> void:
 		_server_set_rounds(NetworkManager.local_id(), count)
 	else:
 		_rpc_set_rounds.rpc_id(1, count)
+
+
+## Spielleiter in der Lobby: Minispiele und Mutationen einstellen (Aufbau: ModeSettings).
+func request_set_modes(settings: Dictionary) -> void:
+	if NetworkManager.is_server():
+		_server_set_modes(NetworkManager.local_id(), settings)
+	else:
+		_rpc_set_modes.rpc_id(1, settings)
 
 
 ## Spielleiter in der Siegerehrung: alle zurück in eine neue Lobby.
@@ -209,6 +238,12 @@ func _rpc_set_rounds(count: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
+func _rpc_set_modes(settings: Dictionary) -> void:
+	if NetworkManager.is_server():
+		_server_set_modes(multiplayer.get_remote_sender_id(), settings)
+
+
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_new_lobby() -> void:
 	if NetworkManager.is_server():
 		_server_new_lobby(multiplayer.get_remote_sender_id())
@@ -229,6 +264,31 @@ func _server_set_rounds(sender: int, count: int) -> void:
 	_broadcast_state()
 
 
+func _server_set_modes(sender: int, settings: Dictionary) -> void:
+	if sender != NetworkManager.get_leader_id() or not is_in_lobby() \
+			or not NetworkManager.allow_request(sender, "modes", 50):
+		return
+	var clean := ModeSettings.sanitize(settings)
+	if not clean.is_empty():
+		mode_settings = clean
+	# Auch nach einer Ablehnung, damit das Menü wieder den gültigen Stand zeigt
+	_broadcast_state()
+
+
+## Zum Testen: --modes sumo_ring,malerei schaltet alle anderen Minispiele aus.
+func _apply_modes_argument(list: String) -> void:
+	var wanted := list.split(",", false)
+	var off := []
+	for info in MinigameRegistry.all_infos():
+		if not wanted.has(info.id):
+			off.append(info.id)
+	var clean := ModeSettings.sanitize({ "off": off })
+	if clean.is_empty():
+		push_warning("--modes: kein bekanntes Minispiel in '%s'" % list)
+	else:
+		mode_settings = clean
+
+
 func _server_new_lobby(sender: int) -> void:
 	if sender != NetworkManager.get_leader_id() or phase != Phase.FINAL_RESULTS:
 		return
@@ -240,7 +300,7 @@ func _server_new_lobby(sender: int) -> void:
 func _server_start_game(sender: int) -> void:
 	if sender != NetworkManager.get_leader_id() or not is_in_lobby():
 		return
-	if not NetworkManager.all_ready():
+	if not NetworkManager.all_ready() or not has_playable_minigame():
 		return
 	NetworkManager.log_info("Partie gestartet mit %d Runden" % rounds_total)
 	_scores.clear()
@@ -256,8 +316,15 @@ func _start_round() -> void:
 	if ids.is_empty():
 		_server_return_to_lobby()
 		return
+	# Mitten in der Partie sind so viele gegangen (oder gekommen), dass kein eingeschaltetes
+	# Minispiel mehr passt: lieber aufhören, als ein ausgeschaltetes zu spielen.
+	if not has_playable_minigame():
+		NetworkManager.log_info("Kein eingeschaltetes Minispiel passt mehr, die Partie endet")
+		_set_phase(Phase.FINAL_RESULTS)
+		return
 	round_index += 1
-	var info := MinigameRegistry.pick(ids.size(), _played_ids, CmdLine.has_flag("test-minigames"))
+	var info := MinigameRegistry.pick(ids.size(), _played_ids, CmdLine.has_flag("test-minigames"),
+			mode_settings["off"])
 	# Zum Testen: --minigame ID spielt immer dieses Minispiel
 	var forced := MinigameRegistry.get_info(CmdLine.get_value("minigame", ""))
 	if forced:
@@ -270,17 +337,36 @@ func _start_round() -> void:
 	var team_count := _choose_team_count(info, ids.size())
 	var team_mode := team_count > 0
 	teams = Teams.make_teams(ids, team_count) if team_mode else []
+	mutation_id = _choose_mutation(info, ids.size())
 	round_results = []
 	record = {}
 	_round_aborted = false
+	_left_early.clear()
 	_round_names.clear()
 	for id in ids:
 		_round_names[id] = _ensure_score_entry(id)
 	_viewers = ids.duplicate()
-	NetworkManager.log_info("Runde %d/%d: %s (%d Spieler, %s)" % [round_index, rounds_total, info.title,
-			ids.size(), Teams.versus_text(teams) if team_mode else "Solo"])
+	NetworkManager.log_info("Runde %d/%d: %s (%d Spieler, %s%s)" % [round_index, rounds_total, info.title,
+			ids.size(), Teams.versus_text(teams) if team_mode else "Solo",
+			", Mutation: " + get_current_mutation().title if mutation_id != "" else ""])
 	# Auslosung nur zeigen, wenn es um Teams geht
-	_set_phase(Phase.TEAM_DRAW if team_drawn or team_mode else Phase.INTRO)
+	_set_phase(Phase.TEAM_DRAW if team_drawn or team_mode else _phase_after_draw())
+
+
+func _phase_after_draw() -> Phase:
+	return Phase.MUTATION if mutation_id != "" else Phase.INTRO
+
+
+## Würfelt die Mutation der Runde aus ("" = keine).
+## Zum Testen: --mutation ID erzwingt sie, sobald das Minispiel sie hat, --mutation aus keine.
+func _choose_mutation(info: MinigameInfo, player_count: int) -> String:
+	var forced := CmdLine.get_value("mutation", "")
+	if forced == "aus":
+		return ""
+	if info.get_mutation(forced):
+		return forced
+	var mutation := ModeSettings.roll_mutation(mode_settings, info, player_count, randf())
+	return mutation.id if mutation else ""
 
 
 ## Solo oder Team, und wie viele Teams? Liefert die Team-Anzahl (0 = solo).
@@ -313,6 +399,8 @@ func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
 func _advance() -> void:
 	match phase:
 		Phase.TEAM_DRAW:
+			_set_phase(_phase_after_draw())
+		Phase.MUTATION:
 			_set_phase(Phase.INTRO)
 		Phase.INTRO:
 			_set_phase(Phase.COUNTDOWN)
@@ -348,6 +436,12 @@ func _set_phase(new_phase: Phase) -> void:
 		NetworkManager.log_info("Endstand: " + ", ".join(standings.map(
 			func(s: Dictionary) -> String: return "%s %d" % [s["name"], s["total"]])))
 	_broadcast_state()
+	if phase == Phase.PLAYING and minigame:
+		# Erst jetzt, denn vor dem Start kann ein Minispiel noch nicht enden
+		for id: int in _left_early.duplicate():
+			if phase == Phase.PLAYING and participants.has(id):
+				minigame.on_player_left(id)
+		_left_early.clear()
 
 
 func _on_minigame_finished(ranking: Array) -> void:
@@ -365,6 +459,7 @@ func _server_return_to_lobby() -> void:
 	phase = Phase.LOBBY
 	round_index = 0
 	minigame_id = ""
+	mutation_id = ""
 	participants = []
 	teams = []
 	team_drawn = false
@@ -443,7 +538,16 @@ func _get_highscores() -> Highscores:
 
 
 func _record_key() -> String:
-	return Highscores.make_key(minigame.info.id, minigame.record_variant())
+	return Highscores.make_key(minigame.info.id, _record_variant())
+
+
+## Runden mit Mutation haben ihren eigenen Rekord.
+func _record_variant() -> String:
+	var variant := minigame.record_variant()
+	var mutation := get_current_mutation()
+	if mutation:
+		variant += (", " if variant != "" else "") + "Mutation " + mutation.title
+	return variant
 
 
 ## Schickt allen den bisherigen Rekord des gerade geladenen Minispiels.
@@ -451,7 +555,7 @@ func _show_record() -> void:
 	if minigame == null or minigame.info.record == MinigameInfo.Record.NONE:
 		return
 	record = _get_highscores().get_record(_record_key())
-	record["variant"] = minigame.record_variant()
+	record["variant"] = _record_variant()
 	_broadcast_state()
 
 
@@ -469,7 +573,7 @@ func _update_record() -> void:
 		return
 	record = result
 	record["broken"] = true
-	record["variant"] = minigame.record_variant()
+	record["variant"] = _record_variant()
 	NetworkManager.log_info("Neuer Rekord: %s von %s" % [
 			Highscores.format_value(best["value"], fastest, minigame.info.record_unit), best["name"]])
 
@@ -483,9 +587,9 @@ func _on_player_registered(id: int) -> void:
 			NetworkManager.log_info("%s ist zurück und behält %d Punkte" % [_scores[key]["name"], _scores[key]["total"]])
 			NetworkManager.server_set_color(id, _scores[key]["color"]) # alte Farbe, falls frei
 		_ensure_score_entry(id)
-		# Wer bei Auslosung oder Intro dazukommt, lädt das Minispiel noch und schaut zu.
+		# Wer bei Auslosung, Ansage oder Intro dazukommt, lädt das Minispiel noch und schaut zu.
 		# Sonst wartet er auf die nächste Runde.
-		if phase in [Phase.TEAM_DRAW, Phase.INTRO]:
+		if phase in [Phase.TEAM_DRAW, Phase.MUTATION, Phase.INTRO]:
 			_viewers.append(id)
 	_broadcast_state()
 
@@ -500,6 +604,8 @@ func _on_player_left(id: int, _info: Dictionary) -> void:
 		return
 	if minigame and phase in [Phase.INTRO, Phase.COUNTDOWN, Phase.PLAYING]:
 		minigame.on_player_left(id)
+	elif phase in [Phase.TEAM_DRAW, Phase.MUTATION]:
+		_left_early.append(id)
 	_broadcast_state()
 
 
@@ -521,6 +627,8 @@ func _get_state() -> Dictionary:
 		"round_index": round_index,
 		"round_seed": round_seed,
 		"minigame_id": minigame_id,
+		"mutation_id": mutation_id,
+		"mode_settings": mode_settings.duplicate(true),
 		"participants": participants.duplicate(),
 		"teams": teams.duplicate(true),
 		"team_drawn": team_drawn,
@@ -544,6 +652,8 @@ func _apply_state(state: Dictionary) -> void:
 	round_index = state["round_index"]
 	round_seed = state["round_seed"]
 	minigame_id = state["minigame_id"]
+	mutation_id = state["mutation_id"]
+	mode_settings = state["mode_settings"]
 	participants.assign(state["participants"])
 	teams = state["teams"]
 	team_drawn = state["team_drawn"]
@@ -564,8 +674,8 @@ func _apply_state(state: Dictionary) -> void:
 			NetworkManager.log_info("Neuer Rekord: %s" % record["name"])
 
 	match phase:
-		Phase.TEAM_DRAW:
-			# Szene schon während der Auslosung im Hintergrund laden
+		Phase.TEAM_DRAW, Phase.MUTATION:
+			# Szene schon während Auslosung und Ansage im Hintergrund laden
 			_request_preload()
 		Phase.INTRO:
 			if _loaded_round != round_index and _loading_path == "":
@@ -652,6 +762,7 @@ func _load_minigame(scene: PackedScene) -> void:
 	minigame.info = info
 	minigame.players = participants.duplicate()
 	minigame.teams = teams.duplicate(true)
+	minigame.mutation = mutation_id
 	for id in participants:
 		minigame.player_names[id] = NetworkManager.get_player_name(id)
 	world.add_child(minigame)
@@ -693,6 +804,8 @@ func _on_disconnected(_reason: String) -> void:
 	rounds_total = DEFAULT_ROUNDS
 	round_index = 0
 	minigame_id = ""
+	mutation_id = ""
+	mode_settings = ModeSettings.defaults()
 	participants = []
 	teams = []
 	team_drawn = false

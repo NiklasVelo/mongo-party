@@ -79,6 +79,21 @@ func _ready() -> void:
 	_game._on_done()
 	_check_idle("am Ende der Runde")
 
+	# Wer geht, zeichnet nicht mehr, und keiner der anderen wird übersprungen
+	_game._phase = _game.Phase.REVEAL
+	_game._drawers.assign([2, 3, 4])
+	_game._turns_total = 3
+	_game._turn = 0
+	_game._next_turn()
+	_game.on_player_left(2)
+	_check(_game._phase == _game.Phase.REVEAL, "Durchgang läuft ohne Zeichner weiter")
+	_game._next_turn()
+	_check(_game._drawer == 3, "Zeichner 3 übersprungen")
+	_game._end_turn(-1)
+	_game.on_player_left(4)
+	_game._next_turn()
+	_check(_game._phase == _game.Phase.DONE, "Spiel endet nicht, obwohl kein Zeichner mehr da ist")
+
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 

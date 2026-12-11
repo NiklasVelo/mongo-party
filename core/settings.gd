@@ -28,7 +28,7 @@ static var music_volume := 1.0
 static var sfx_volume := 1.0
 ## So viel später (ms) kommt der Ton an, als das System meldet, z. B. bei Funkkopfhörern.
 ## Für Rhythmus-Spiele (Klavier-Hero).
-const MIN_AUDIO_DELAY := -100
+const MIN_AUDIO_DELAY := -200
 const MAX_AUDIO_DELAY := 500
 static var audio_delay_ms := 0
 

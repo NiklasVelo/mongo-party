@@ -1,0 +1,835 @@
+extends Minigame
+## Spelling Bee: Die Spieler stehen auf der Bühne und sind nacheinander dran. Ein Wort ist kurz
+## zu sehen, verschwindet und muss richtig eingetippt werden. Falsch oder zu langsam = raus.
+## Jede Runde wird schwieriger; nach drei Runden auf der schwierigsten Stufe gewinnen alle, die
+## noch dabei sind.
+##
+## Server: wählt die Wörter, hält Reihenfolge und Zeit ein und prüft die Antwort (Regeln: rules.gd).
+## Clients: zeigen das Wort, nehmen Tasten an und schicken den Stand für die Zuschauer mit.
+##
+## Mutation „Alle gleichzeitig“ (_together): Ein Zug hat alle Lebenden auf einmal (_active). Wer
+## falsch liegt, fliegt raus; liegen alle richtig, der Langsamste. Was jemand tippt, bekommen
+## nur die geschickt, die nicht mehr mitspielen; die anderen sehen nur, wer fertig ist.
+
+const CharacterScene := preload("res://core/character/character.tscn")
+const CmdLine := preload("res://core/cmdline.gd")
+const Rules := preload("res://minigames/spelling_bee/rules.gd")
+const WordList := preload("res://minigames/spelling_bee/word_list.gd")
+
+## So oft (s) geht der getippte Stand an die Zuschauer.
+const TYPING_INTERVAL := 0.1
+const TYPING_LIMIT_MS := 40
+const SPOT := Vector3(0, 0, 1.3)
+const COLOR_GOOD := Color(0.45, 1.0, 0.55)
+const COLOR_BAD := Color(1.0, 0.4, 0.35)
+const COLOR_GOLD := Color(1.0, 0.87, 0.45)
+
+## Was die Anzeige gerade zeigt bzw. worauf der Server gerade wartet.
+enum State { WAITING, LEAD, SHOW, TYPE, RESULT, DONE }
+
+## Reihenfolge, in der getippt wird (auf allen Rechnern gleich).
+var _order: Array[int] = []
+
+# Laufender Zug
+var _state := State.WAITING
+var _turn := 0
+## Wer gerade tippt.
+var _active: Array[int] = []
+var _word := ""
+var _data: Dictionary = {}
+var _typed: Dictionary = {} # id -> bisher getippt
+var _out: Dictionary = {} # id -> true, ausgeschieden oder weg
+## Mutation „Alle gleichzeitig“?
+var _together := false
+var _done: Dictionary = {} # id -> true, hat schon abgeschickt (nur mit _together)
+
+# Nur Server
+var _rules: Rules
+var _server_state := State.WAITING
+var _timer := 0.0
+var _groups: Array = []
+var _answers: Dictionary = {} # id -> { "text": String, "ok": bool, "entered": bool, "ms": int }
+var _last_typing: Dictionary = {} # id -> { "text": String, "ms": int }, letzter gemeldeter Stand
+
+# Anzeige und Eingabe (nur mit Bild)
+var _left := 0.0
+var _type_total := 1.0
+var _submitted := false
+var _typing_dirty := false
+var _typing_timer := 0.0
+var _characters: Dictionary = {}
+var _status_label: Label
+var _alive_label: Label
+var _title_label: Label
+var _big_label: RichTextLabel
+var _big_label_height := 96.0
+var _hint_label: Label
+var _time_bar: ProgressBar
+var _umlauts: HBoxContainer
+
+# Nur Testbots
+var _bot_plan := ""
+var _bot_timer := 0.0
+
+@onready var _world: Node3D = $World
+@onready var _hud: Control = %Hud
+
+
+# --- Lebenszyklus ------------------------------------------------------------------
+
+func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_together = has_mutation(Rules.TOGETHER)
+	_order = p_players.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = GameManager.round_seed
+	for i in range(_order.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var other := _order[i]
+		_order[i] = _order[j]
+		_order[j] = other
+	if is_server():
+		_rules = Rules.new(_order, _together)
+	if NetworkManager.is_dedicated_server():
+		return
+	_build_stage()
+	_build_hud()
+
+
+func start() -> void:
+	if not NetworkManager.is_dedicated_server():
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if is_server():
+		_timer = Rules.START_DELAY
+
+
+func on_player_left(id: int) -> void:
+	_rules.remove(id)
+	_on_left(id)
+	rpc_clients(&"_rpc_left", id)
+	_answers.erase(id)
+	if not _server_state in [State.SHOW, State.TYPE]:
+		return
+	if _active.is_empty() or (_together and _rules.is_decided_early()):
+		# Der Zug ist hinfällig, gleich weiter mit dem Nächsten
+		_server_state = State.RESULT
+		_timer = 0.3
+	else:
+		_resolve_if_complete()
+
+
+func force_finish() -> void:
+	if _server_state != State.DONE:
+		_game_over()
+	finish(make_ranking(_rules.scores()))
+
+
+func _process(delta: float) -> void:
+	if is_server() and GameManager.phase == GameManager.Phase.PLAYING:
+		_server_tick(delta)
+	if _big_label:
+		_update_display(delta)
+		_bot_tick(delta)
+		_send_typing(delta)
+
+
+# --- Server: Ablauf ----------------------------------------------------------------
+
+func _server_tick(delta: float) -> void:
+	_timer -= delta
+	if _timer > 0.0 or is_finished():
+		return
+	match _server_state:
+		State.WAITING, State.RESULT:
+			_next_turn()
+		State.SHOW:
+			_server_state = State.TYPE
+			_timer = Rules.type_time(_word) + Rules.GRACE
+		State.TYPE:
+			_resolve()
+		State.DONE:
+			finish(make_ranking(_rules.scores()))
+
+
+func _next_turn() -> void:
+	if _rules.is_decided_early():
+		_game_over()
+		return
+	var group: Array[int] = []
+	while group.is_empty():
+		if _groups.is_empty():
+			if _rules.is_over():
+				_game_over()
+				return
+			_rules.next_round()
+			_groups = _rules.turn_groups()
+		# Wer inzwischen weg ist, wird übersprungen
+		group.assign((_groups.pop_front() as Array).filter(func(id: int) -> bool: return _rules.alive.has(id)))
+	var word := WordList.pick(_rules.level())
+	var data := {
+		"turn": _turn + 1, "active": group, "word": word,
+		"round": _rules.round_no, "rounds": _rules.schedule.size(),
+		"level": _rules.level(), "final": _rules.final_round(),
+	}
+	_answers.clear()
+	_last_typing.clear()
+	_server_state = State.SHOW
+	_timer = Rules.LEAD + Rules.show_time(word)
+	_on_turn(data)
+	rpc_clients(&"_rpc_turn", data)
+
+
+## Ein Spieler schickt sein Wort ab. entered: mit Enter, sonst war die Zeit um.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_submit(turn: int, text: String, entered := true) -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if turn != _turn or not _active.has(id) or _answers.has(id):
+		return
+	# Beim Tippenden läuft die Uhr etwas anders als hier: ganz knapp zu früh ist in Ordnung
+	if _server_state != State.TYPE and not (_server_state == State.SHOW and _timer < 0.3):
+		return
+	text = Rules.clean(text)
+	var ms := Time.get_ticks_msec()
+	if not entered and _last_typing.has(id) and _last_typing[id]["text"] == text:
+		ms = _last_typing[id]["ms"] # fertig war er schon, als das Wort zuletzt so dastand
+	_answers[id] = { "text": text, "ok": Rules.is_correct(text, _word), "entered": entered, "ms": ms }
+	if _together:
+		_on_done(id)
+		rpc_clients(&"_rpc_done", _turn, id)
+	_resolve_if_complete()
+
+
+## Zwischenstand beim Tippen, nur für die Anzeige bei den anderen.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_typing(turn: int, text: String) -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if turn != _turn or not _active.has(id) or _answers.has(id) or _server_state not in [State.SHOW, State.TYPE]:
+		return
+	text = Rules.clean(text)
+	_last_typing[id] = { "text": text, "ms": Time.get_ticks_msec() }
+	if not NetworkManager.allow_request(id, "spelling", TYPING_LIMIT_MS):
+		return
+	_on_typed(id, text)
+	for peer in _typing_readers():
+		if NetworkManager.is_peer_connected(peer):
+			_rpc_typed.rpc_id(peer, turn, id, text)
+
+
+## Wer darf mitlesen? Tippen alle zusammen, nur wer nicht mehr mitspielt.
+func _typing_readers() -> Array[int]:
+	return GameManager.get_viewers().filter(func(id: int) -> bool:
+		return not _together or not _rules.alive.has(id))
+
+
+func _resolve_if_complete() -> void:
+	for id in _active:
+		if not _answers.has(id):
+			return
+	_resolve()
+
+
+func _resolve() -> void:
+	var out := _rules.losers(_active, _answers)
+	for id in _active:
+		var text: String = _answers[id]["text"] if _answers.has(id) else "(zu langsam)"
+		NetworkManager.log_info("Spelling Bee: Runde %d, Stufe %d: %s soll „%s“ tippen: „%s“ – %s" % [
+				_rules.round_no, _rules.level(), get_player_name(id), _word, text,
+				"richtig" if not out.has(id) else "raus (als Letzter)" if _answers.has(id) and _answers[id]["ok"] else "raus"])
+	for id in out:
+		_rules.eliminate(id)
+	_server_state = State.RESULT
+	_timer = Rules.RESULT_OK if out.is_empty() else Rules.RESULT_OUT
+	var texts := {}
+	for id: int in _answers:
+		texts[id] = _answers[id]["text"]
+	_on_result(texts, out)
+	rpc_clients(&"_rpc_result", texts, out)
+
+
+func _game_over() -> void:
+	var winners := _rules.winners()
+	var names := PackedStringArray()
+	for id in winners:
+		names.append(get_player_name(id))
+	var text := "%s gewinnt!" % names[0] if names.size() == 1 else "Unentschieden!"
+	if players.size() == 1:
+		text = "Alle Runden geschafft!" if not _rules.alive.is_empty() else "Runde %d erreicht!" % _rules.round_no
+	elif names.size() > 1:
+		text = "%s und %s gewinnen!" % [", ".join(names.slice(0, -1)), names[-1]]
+	_server_state = State.DONE
+	_timer = Rules.END_TIME
+	NetworkManager.log_info("Spelling Bee: nach Runde %d: %s" % [_rules.round_no, text])
+	_on_game_over(text, winners)
+	rpc_clients(&"_rpc_game_over", text, winners)
+
+
+# --- Ereignisse (Server ruft direkt auf, Clients per RPC) -----------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_turn(data: Dictionary) -> void:
+	_on_turn(data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_typed(turn: int, id: int, text: String) -> void:
+	if turn == _turn and id != local_id():
+		_on_typed(id, text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_done(turn: int, id: int) -> void:
+	if turn == _turn:
+		_on_done(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_result(texts: Dictionary, out: Array) -> void:
+	_on_result(texts, out)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_left(id: int) -> void:
+	_on_left(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_game_over(text: String, winners: Array) -> void:
+	_on_game_over(text, winners)
+
+
+func _on_turn(data: Dictionary) -> void:
+	_data = data
+	_turn = data["turn"]
+	_active.assign(data["active"])
+	_word = data["word"]
+	_typed.clear()
+	_done.clear()
+	_submitted = false
+	_typing_dirty = false
+	_bot_plan = ""
+	if _big_label == null:
+		return
+	_state = State.LEAD
+	_left = Rules.LEAD
+	var status := "Runde %d von %d   ·   Stufe %d von %d" % [data["round"], data["rounds"], data["level"], Rules.LEVELS]
+	if data["final"] > 0:
+		status = "Schwierigste Stufe!   ·   Runde %d von %d" % [data["final"], Rules.FINAL_ROUNDS]
+	_status_label.text = status
+	var mine := _active.has(local_id())
+	_title_label.text = "Du bist dran!" if mine else "%s ist dran" % _names(_active)
+	_title_label.add_theme_color_override("font_color", COLOR_GOLD if mine else Color.WHITE)
+	_set_big("")
+	_hint_label.text = "Merk dir das Wort!" if mine else ""
+	_time_bar.visible = false
+	for id: int in _characters:
+		if not _out.has(id):
+			_place(id, _active.size() == 1 and _active.has(id))
+	if _together:
+		_title_label.text = "Alle tippen!" if mine else "Die anderen tippen"
+		_show_done()
+	if mine:
+		Sfx.play("frage", -10.0, 0.0, self)
+
+
+func _on_typed(id: int, text: String) -> void:
+	_typed[id] = text
+	if _big_label and _state == State.TYPE and (id == _shown_player() or _watching_all()):
+		_show_typed()
+
+
+## Mutation: Jemand hat abgeschickt. Ob es richtig war, kommt erst mit dem Ergebnis.
+func _on_done(id: int) -> void:
+	_done[id] = true
+	if _big_label:
+		_show_done()
+
+
+func _on_result(texts: Dictionary, out: Array) -> void:
+	for id: int in out:
+		_out[id] = true
+	if _big_label == null:
+		return
+	_state = State.RESULT
+	_time_bar.visible = false
+	_umlauts.visible = false
+	if _together:
+		_done.clear()
+		_show_done()
+		_show_together_result(texts, out)
+	else:
+		_show_result(texts, out)
+	var first := true
+	for other: int in _active:
+		if _characters.has(other):
+			if out.has(other):
+				_drop(other, first)
+				first = false
+			else:
+				_characters[other].anim = "cheer"
+	_refresh_alive()
+
+
+func _show_result(texts: Dictionary, out: Array) -> void:
+	var id := _shown_player()
+	var lost := out.has(id)
+	if texts.has(id):
+		_typed[id] = texts[id]
+		_set_big(_marked(texts[id], _word))
+	else:
+		_set_big("[color=#%s]Zu langsam![/color]" % COLOR_BAD.to_html(false))
+	if lost:
+		_hint_label.text = "Richtig wäre:  %s" % _word
+		_title_label.text = "Du bist raus!" if id == local_id() else "%s ist raus!" % _names(out)
+		Sfx.play("falsch", -10.0, 0.0, self)
+	else:
+		_hint_label.text = "Richtig!"
+		Sfx.play("richtig", -12.0, 0.0, self)
+
+
+func _show_together_result(texts: Dictionary, out: Array) -> void:
+	for id: int in texts:
+		_typed[id] = texts[id]
+	var me := local_id()
+	if out.is_empty():
+		_title_label.text = "Niemand ist raus!"
+	elif out.has(me):
+		_title_label.text = "Du bist raus!"
+	elif out.size() > 3:
+		_title_label.text = "%d Spieler sind raus!" % out.size()
+	else:
+		_title_label.text = "%s %s raus!" % [_names(out), "ist" if out.size() == 1 else "sind"]
+	if _watching_all():
+		_set_big(_typing_table(true), 16)
+		_hint_label.text = "Das Wort war:  %s" % _word
+	elif not texts.has(me):
+		_set_big("[color=#%s]Zu langsam![/color]" % COLOR_BAD.to_html(false))
+		_hint_label.text = "Richtig wäre:  %s" % _word
+	else:
+		_set_big(_marked(texts[me], _word))
+		if not Rules.is_correct(texts[me], _word):
+			_hint_label.text = "Richtig wäre:  %s" % _word
+		elif out.has(me):
+			_hint_label.text = "Richtig, aber du warst am langsamsten!"
+		elif out.is_empty() and _active.size() > 1:
+			_hint_label.text = "Richtig! Die Letzten waren gleichzeitig fertig."
+		else:
+			_hint_label.text = "Richtig!"
+	var bad := out.has(me) if _active.has(me) else not out.is_empty()
+	Sfx.play("falsch" if bad else "richtig", -10.0 if bad else -12.0, 0.0, self)
+
+
+func _on_left(id: int) -> void:
+	_out[id] = true
+	_active.erase(id)
+	_done.erase(id)
+	if _characters.has(id):
+		_characters[id].queue_free()
+		_characters.erase(id)
+	if _big_label:
+		_refresh_alive()
+		if _together:
+			_show_done()
+		if _active.is_empty() and _state in [State.LEAD, State.SHOW, State.TYPE]:
+			_state = State.RESULT
+			_time_bar.visible = false
+			_set_big("")
+			_hint_label.text = ""
+			_title_label.text = "%s ist weg" % get_player_name(id)
+
+
+func _on_game_over(text: String, winners: Array) -> void:
+	_state = State.DONE
+	if _big_label == null:
+		return
+	_umlauts.visible = false
+	_time_bar.visible = false
+	_status_label.text = ""
+	_title_label.text = ""
+	_hint_label.text = ""
+	_set_big("[color=#%s]%s[/color]" % [COLOR_GOLD.to_html(false), _plain(text)], 38)
+	Sfx.play("gong", -10.0, 0.0, self)
+	for id: int in _characters:
+		if winners.has(id):
+			_characters[id].anim = "cheer"
+
+
+# --- Eingabe -----------------------------------------------------------------------
+# Kein Eingabefeld, nur einzelne Tasten: So gibt es kein Einfügen aus der Zwischenablage.
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or not _can_type():
+		return
+	# Strg+V und Ähnliches nicht als Buchstaben nehmen. AltGr meldet Windows als Strg+Alt.
+	if key.meta_pressed or (key.ctrl_pressed and not key.alt_pressed):
+		return
+	if key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		if not key.echo:
+			_submit()
+	elif key.keycode == KEY_BACKSPACE:
+		_erase_letter()
+	elif key.unicode != 0 and Rules.is_letter(String.chr(key.unicode)):
+		if not key.echo:
+			_type_letter(String.chr(key.unicode))
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+## Kann der lokale Spieler gerade tippen?
+func _can_type() -> bool:
+	return _state == State.TYPE and not _submitted and _active.has(local_id()) and not GameManager.local_menu_open
+
+
+func _my_text() -> String:
+	return _typed.get(local_id(), "")
+
+
+func _type_letter(letter: String) -> void:
+	if not _can_type() or _my_text().length() >= Rules.MAX_LETTERS:
+		return
+	_typing_dirty = true
+	Sfx.play("druck", -16.0, 0.04, self)
+	_on_typed(local_id(), _my_text() + letter)
+
+
+func _erase_letter() -> void:
+	if not _can_type() or _my_text() == "":
+		return
+	_typing_dirty = true
+	Sfx.play("druck", -18.0, 0.04, self, 0.8)
+	_on_typed(local_id(), _my_text().left(-1))
+
+
+func _submit(entered := true) -> void:
+	if _submitted or not _active.has(local_id()) or _my_text() == "":
+		return
+	_submitted = true
+	_umlauts.visible = false
+	Sfx.play("einloggen", -14.0, 0.0, self)
+	if _together:
+		_hint_label.text = "Fertig! Warte auf die anderen …"
+	rpc_server(&"_rpc_submit", _turn, _my_text(), entered)
+
+
+func _send_typing(delta: float) -> void:
+	_typing_timer -= delta
+	if _typing_dirty and not _submitted and _typing_timer <= 0.0:
+		_typing_dirty = false
+		_typing_timer = TYPING_INTERVAL
+		rpc_server(&"_rpc_typing", _turn, _my_text())
+
+
+# --- Testbots (--bot) ----------------------------------------------------------------
+
+## Legt fest, was der Bot gleich tippt: meistens das richtige Wort, sonst mit einem Fehler.
+## --bot-fehler N: so viel Prozent der Wörter sind falsch (Standard 20).
+func _plan_bot() -> void:
+	_bot_plan = _word
+	_bot_timer = randf_range(0.3, 0.7)
+	if randf() * 100.0 >= CmdLine.get_value("bot-fehler", "20").to_float():
+		return
+	var at := randi() % _word.length()
+	match randi() % 3:
+		0: # ein Buchstabe fehlt
+			_bot_plan = _word.erase(at)
+		1: # ein falscher Buchstabe
+			_bot_plan = _word.left(at) + ("q" if Rules.fold(_word[at]) != "q" else "x") + _word.substr(at + 1)
+		2: # zu langsam: tippt gar nichts
+			_bot_plan = ""
+
+
+func _bot_tick(delta: float) -> void:
+	if not CmdLine.has_flag("bot") or _bot_plan == "" or not _can_type():
+		return
+	_bot_timer -= delta
+	if _bot_timer > 0.0:
+		return
+	_bot_timer = randf_range(0.06, 0.16)
+	if _my_text().length() < _bot_plan.length():
+		_type_letter(_bot_plan[_my_text().length()])
+	else:
+		_submit()
+
+
+# --- Anzeige -----------------------------------------------------------------------
+
+func _update_display(delta: float) -> void:
+	if not _state in [State.LEAD, State.SHOW, State.TYPE]:
+		return
+	var before := _left
+	_left -= delta
+	match _state:
+		State.LEAD:
+			if _left <= 0.0:
+				_state = State.SHOW
+				_left = Rules.show_time(_word)
+				_set_big("[color=#%s]%s[/color]" % [COLOR_GOLD.to_html(false), _word])
+		State.SHOW:
+			if _left <= 0.0:
+				_begin_typing()
+		State.TYPE:
+			_time_bar.value = maxf(0.0, _left / _type_total)
+			if _can_type():
+				Sfx.countdown(before, _left, self, 3)
+			if _left <= 0.0 and not _submitted:
+				_submit(false) # Was jetzt dasteht, zählt
+
+
+func _begin_typing() -> void:
+	_state = State.TYPE
+	_type_total = Rules.type_time(_word)
+	_left = _type_total
+	_time_bar.value = 1.0
+	_time_bar.visible = true
+	var mine := _active.has(local_id())
+	_umlauts.visible = mine
+	_hint_label.text = "Tipp das Wort, dann Enter" if mine else "Schau zu, was passiert …"
+	if mine and _together and _active.size() > 1:
+		_hint_label.text = "Schnell tippen, dann Enter – der Langsamste fliegt!"
+	if mine and CmdLine.has_flag("bot"):
+		_plan_bot()
+	_show_typed()
+
+
+## Wessen Text steht auf der Tafel?
+func _shown_player() -> int:
+	if _active.has(local_id()):
+		return local_id()
+	return _active[0] if not _active.is_empty() else -1
+
+
+## Schaut der lokale Spieler zu, während alle anderen zusammen tippen?
+func _watching_all() -> bool:
+	return _together and not _active.has(local_id())
+
+
+func _show_typed() -> void:
+	if _watching_all():
+		_set_big(_typing_table(false), 16)
+		return
+	_set_big("%s[color=#888888]_[/color]" % _typed.get(_shown_player(), ""))
+
+
+## Text groß auf die Tafel (BBCode).
+func _set_big(bbcode: String, font_size := 52) -> void:
+	_big_label.add_theme_font_size_override("normal_font_size", font_size)
+	_big_label.text = "[center]%s[/center]" % bbcode
+
+
+## Was alle gerade tippen bzw. getippt haben, zwei nebeneinander.
+func _typing_table(marked: bool) -> String:
+	var cells := ""
+	for id in _active:
+		var text: String = _typed.get(id, "")
+		cells += "[cell expand=1]%s:  %s[/cell]" % [_plain(get_player_name(id).left(12)), _marked(text, _word) if marked else text]
+	return "[table=2]%s[/table]" % cells
+
+
+## Über den Köpfen: wer schon fertig ist (nur mit _together).
+func _show_done() -> void:
+	for id: int in _characters:
+		_characters[id].set_display_name(get_player_name(id) + ("\nfertig" if _done.has(id) else ""))
+
+
+## Getipptes Wort: richtige Buchstaben grün, falsche rot.
+func _marked(text: String, word: String) -> String:
+	var result := ""
+	for i in text.length():
+		var ok := i < word.length() and Rules.fold(text[i]) == Rules.fold(word[i])
+		result += "[color=#%s]%s[/color]" % [(COLOR_GOOD if ok else COLOR_BAD).to_html(false), text[i]]
+	return result
+
+
+## Eckige Klammern entschärfen, damit kein Name BBCode einschleust.
+func _plain(text: String) -> String:
+	return text.replace("[", "(").replace("]", ")")
+
+
+func _names(ids: Array) -> String:
+	return ", ".join(ids.map(func(id: int) -> String: return get_player_name(id)))
+
+
+func _refresh_alive() -> void:
+	var count := 0
+	for id in players:
+		count += int(not _out.has(id))
+	_alive_label.text = "Noch dabei: %d von %d" % [count, players.size()]
+
+
+func _build_hud() -> void:
+	_status_label = _label(22, Color(1, 1, 1, 0.9))
+	_status_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_status_label.offset_top = 12
+	_status_label.offset_bottom = 44
+	_hud.add_child(_status_label)
+	_alive_label = _label(20, Color(0.85, 0.9, 1.0))
+	_alive_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_alive_label.offset_left = -300
+	_alive_label.offset_right = -16
+	_alive_label.offset_top = 12
+	_alive_label.offset_bottom = 44
+	_alive_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hud.add_child(_alive_label)
+
+	# Schultafel
+	var board := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.2, 0.15, 0.94)
+	style.border_color = Color(0.45, 0.3, 0.16)
+	style.set_border_width_all(8)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(18)
+	board.add_theme_stylebox_override("panel", style)
+	board.anchor_left = 0.5
+	board.anchor_right = 0.5
+	board.offset_left = -450
+	board.offset_right = 450
+	board.offset_top = 56
+	board.offset_bottom = 320
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _together:
+		_big_label_height = 112.0 # Platz für vier Zeilen beim Zuschauen
+	_hud.add_child(board)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board.add_child(box)
+	_title_label = _label(28, Color.WHITE)
+	_title_label.text = "Gleich geht's los …"
+	_title_label.clip_text = true
+	box.add_child(_title_label)
+	_big_label = RichTextLabel.new()
+	_big_label.bbcode_enabled = true
+	_big_label.scroll_active = false
+	_big_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_big_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_big_label.custom_minimum_size = Vector2(0, _big_label_height)
+	_big_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_big_label)
+	_hint_label = _label(22, Color(0.85, 0.95, 0.88))
+	box.add_child(_hint_label)
+	_time_bar = ProgressBar.new()
+	_time_bar.show_percentage = false
+	_time_bar.max_value = 1.0
+	_time_bar.step = 0.0
+	_time_bar.custom_minimum_size = Vector2(0, 10)
+	_time_bar.visible = false
+	_time_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(_time_bar)
+
+	# Für Tastaturen ohne Umlaute
+	_umlauts = HBoxContainer.new()
+	_umlauts.anchor_left = 0.5
+	_umlauts.anchor_right = 0.5
+	_umlauts.offset_left = -150
+	_umlauts.offset_right = 150
+	_umlauts.offset_top = 330
+	_umlauts.offset_bottom = 370
+	_umlauts.alignment = BoxContainer.ALIGNMENT_CENTER
+	_umlauts.visible = false
+	_hud.add_child(_umlauts)
+	for letter: String in ["ä", "ö", "ü", "ß"]:
+		var button := Button.new()
+		button.text = letter
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(44, 36)
+		button.pressed.connect(_type_letter.bind(letter))
+		_umlauts.add_child(button)
+	_refresh_alive()
+
+
+func _label(font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 6)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+# --- Bühne ---------------------------------------------------------------------------
+
+func _build_stage() -> void:
+	var kind := SurfaceMaterial.Kind
+	_box(Vector3(24, 0.4, 6), Vector3(0, -0.2, 0), SurfaceMaterial.make(Color(0.6, 0.42, 0.26), kind.WOOD))
+	_box(Vector3(24, 4, 0.3), Vector3(0, -2.2, 3.0), SurfaceMaterial.make(Color(0.38, 0.25, 0.15), kind.WOOD))
+	# Vorhang aus Streifen
+	for i in 30:
+		var color := Color(0.62, 0.1, 0.13) if i % 2 == 0 else Color(0.5, 0.07, 0.1)
+		_box(Vector3(0.85, 11, 0.3), Vector3((i - 14.5) * 0.85, 5.3, -2.6 - 0.15 * (i % 2)),
+				SurfaceMaterial.make(color, kind.PLASTER))
+	# Mikrofon
+	var metal := SurfaceMaterial.make(Color(0.2, 0.2, 0.23), kind.STONE)
+	_box(Vector3(0.06, 1.15, 0.06), SPOT + Vector3(0, 0.57, 0.7), metal)
+	_box(Vector3(0.5, 0.05, 0.5), SPOT + Vector3(0, 0.03, 0.7), metal)
+	_box(Vector3(0.14, 0.2, 0.14), SPOT + Vector3(0, 1.2, 0.7), metal)
+	# Bänke an den Seiten für alle, die raus sind
+	var bench := SurfaceMaterial.make(Color(0.45, 0.45, 0.52), kind.WOOD)
+	for side: float in [-1.0, 1.0]:
+		for row in 2:
+			var seat := _seat(row * 2 + (4 if side > 0.0 else 0))
+			_box(Vector3(2.4, 0.42, 0.5), Vector3(seat.x + side * 0.6, seat.y, seat.z), bench)
+	for i in _order.size():
+		var character: Character = CharacterScene.instantiate()
+		character.position = _home(i)
+		character.rotation.y = PI # zum Publikum
+		_world.add_child(character)
+		character.setup_for_player(_order[i])
+		_characters[_order[i]] = character
+	var camera := Camera3D.new()
+	camera.fov = 50.0
+	_world.add_child(camera)
+	camera.position = Vector3(0, 3.4, 12)
+	camera.look_at(Vector3(0, 3.0, 0))
+	camera.make_current()
+
+
+func _box(size: Vector3, pos: Vector3, material: Material) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.position = pos
+	instance.material_override = material
+	_world.add_child(instance)
+
+
+## Platz in der Reihe, in der Reihenfolge, in der getippt wird.
+func _home(index: int) -> Vector3:
+	return Vector3((index - (_order.size() - 1) / 2.0) * 1.2, 0, -0.8)
+
+
+## Platz auf der Bank: je 4 links und rechts, in zwei Reihen hintereinander.
+func _seat(index: int) -> Vector3:
+	var side := -1.0 if index < 4 else 1.0
+	var row := index % 4 / 2
+	return Vector3(side * (5.7 + 1.2 * (index % 2) + 0.4 * row), 0.1 + 0.5 * row, 0.6 - 1.3 * row)
+
+
+## Figur ans Mikrofon oder zurück in die Reihe.
+func _place(id: int, at_spot: bool) -> void:
+	var character: Character = _characters[id]
+	character.anim = "idle"
+	var goal := SPOT if at_spot else _home(_order.find(id))
+	if not character.position.is_equal_approx(goal):
+		create_tween().tween_property(character, "position", goal, 0.25)
+
+
+## Ausgeschieden: fällt durch den Bühnenboden und sitzt danach auf der Bank.
+func _drop(id: int, with_sound := true) -> void:
+	var character: Character = _characters[id]
+	character.anim = "fall"
+	if with_sound: # fallen mehrere zugleich, nur einmal
+		Sfx.play("runter", -12.0, 0.0, self)
+	var tween := character.create_tween()
+	tween.tween_property(character, "position:y", -3.5, 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_callback(func() -> void:
+		character.position = _seat(_order.find(id)) + Vector3(0, 0.1, 0.1)
+		character.anim = "sit")

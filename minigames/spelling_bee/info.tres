@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="Gleichzeitig"]
+script = ExtResource("2_mutation")
+id = "gleichzeitig"
+title = "Alle gleichzeitig"
+description = "Alle tippen gleichzeitig dasselbe Wort! Wer es falsch eingibt, fliegt raus. Haben es alle richtig, fliegt der Langsamste."
+chance = 20
+replaces_description = true
+min_players = 2
+
+[resource]
+script = ExtResource("1_info")
+id = "spelling_bee"
+title = "Spelling Bee"
+description = "Merk dir das Wort und tipp es richtig ein, wenn du dran bist! Wer sich vertippt oder zu langsam ist, fliegt raus."
+controls = "Tastatur: Wort tippen
+Enter: abschicken"
+scene_path = "res://minigames/spelling_bee/spelling_bee.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 1
+max_players = 8
+max_duration = 720.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Gleichzeitig")])

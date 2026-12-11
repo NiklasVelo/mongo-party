@@ -6,8 +6,8 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
-> „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“
-> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Sniper vs Runner“ und „Tasten-Duell“.
+> „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
+> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“ und „Tasten-Duell“.
 
 ## Ordnerstruktur
 
@@ -227,6 +227,8 @@ Nur für den Server (bzw. Host):
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
+| `--mutation ID`     | diese Mutation erzwingen, z. B. `--minigame tasten_duell --mutation zufallstasten`; `--mutation aus` = nie eine |
+| `--modes ID,ID`     | nur diese Minispiele sind eingeschaltet (wie im Menü „Modi & Mutationen“) |
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
 | `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
 
@@ -250,6 +252,11 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
 - Der zuerst verbundene Spieler ist **Spielleiter**. Wenn er geht, übernimmt der Nächste.
 - Nur der Spielleiter stellt die Rundenzahl ein (Standard 10) und startet das Spiel.
   Starten geht erst, wenn **alle** bereit sind. Ein einzelner Spieler reicht.
+- Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
+  und aus und stellt ein, wie oft eine Mutation kommt; die anderen können zusehen. Mindestens
+  ein Modus bleibt an. Passt keiner zur Spielerzahl, lässt sich die Partie nicht starten
+  (gehen erst während der Partie Spieler, endet sie mit der Siegerehrung). Die Einstellungen
+  bleiben auf dem Server, bis er neu startet.
 - Jeder bekommt zufällig eine freie Farbe und kann eine andere freie Farbe wählen.
 - Doppelte Namen bekommen automatisch eine Nummer angehängt („Anna 2“).
 - Maximal 8 Spieler. Wer danach kommt, wird mit einer Meldung abgewiesen.
@@ -265,7 +272,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> Intro (6 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
+[Auslosung] -> [Mutation] -> Intro (7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
@@ -320,14 +327,17 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Kartrennen, Seifenkistenrennen | kürzeste Zeit | – |
 | Showdown | schnellster Treffer nach „ZIEH!“ | – |
 | Tasten-Duell | meiste Anschläge | – |
+| Fast Typers | schnellster Text in Anschlägen pro Minute, nur wer fertig wird | – |
 | Lampenfieber | längste richtig geklickte Reihenfolge | – |
 | Malerei-Arena | meiste Felder | Besetzung (z. B. 4 Spieler, 2 Teams zu 3) |
 | Lasertag | meiste Punkte | Besetzung |
+| Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
 
 - Datei: `user://rekorde.json` auf dem Server, mit `tools/server_update.sh` eingerichtet also
   `/var/lib/mongo-party/.local/share/godot/app_userdata/Mongo Party/rekorde.json` (der Pfad
   steht auch im Server-Log). Sie übersteht Neustart und Update. Fehlt sie oder ist sie kaputt
   (dann bleibt sie als `rekorde.json.kaputt` liegen), fängt der Server neu an.
+- Spelling Bee hat keinen Rekord: Wer alle Runden übersteht, hat das Höchstmaß schon erreicht.
 - Kein Rekord: Gleichstand, vom Framework abgebrochene Runden, wer vor dem Ergebnis geht,
   und unmögliche Werte (`record_min`, `record_max`).
 - Ändert sich eine Strecke oder Regel so, dass alte Werte nicht mehr vergleichbar sind, den
@@ -348,9 +358,71 @@ und im Skript, auf dem Server vor `finish()`:
 report_record([id], wert)   # oder ein ganzes Team: report_record(teams[i], wert)
 ```
 
+Runden mit Mutation haben von selbst einen eigenen Rekord.
+
 Nur bei Werten, die sonst nicht vergleichbar sind: `record_variant()` überschreiben, z. B. den
 Namen der Strecke oder `lineup()` (Besetzung) zurückgeben. Der Wert muss vom Server kommen,
 nie ungeprüft aus einem Client-RPC.
+
+## Mutationen
+
+Eine Mutation ist eine seltene Abwandlung eines Minispiels. Vor jeder Runde würfelt der Server,
+ob eine kommt (höchstens eine). Dann sehen alle zuerst die Ansage „MUTATION“ mit Name und
+Erklärung (4,5 s, `ui/mutation_splash.gd`, Sound `mutation`), danach Intro und Countdown wie
+immer. Menü, Würfeln, Ansage und Übertragung macht das Framework.
+
+Einem Minispiel eine Mutation geben:
+
+1. **In seiner `info.tres` anmelden** (Beispiel: `minigames/tasten_duell/info.tres`):
+
+   ```
+   [ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+   [sub_resource type="Resource" id="ZuPferd"]
+   script = ExtResource("2_mutation")
+   id = "zu_pferd"
+   title = "Zu Pferd"
+   description = "Was anders ist, in 1 bis 2 Sätzen."
+   chance = 20
+
+   [resource]
+   ...
+   mutations = Array[ExtResource("2_mutation")]([SubResource("ZuPferd")])
+   ```
+
+   `chance` ist die Wahrscheinlichkeit in Prozent, die der Spielleiter ändern kann. Optional:
+   `controls` (andere Steuerung im Ladescreen), `replaces_description = true` (die Beschreibung
+   des Minispiels gilt gar nicht mehr) und `min_players`. Mehrere Mutationen: mehrere
+   `sub_resource` in der Liste, mit Komma getrennt. `load_steps` oben darf fehlen.
+2. **Im Skript des Minispiels abfragen**, ab `setup()` und auf allen Rechnern gleich:
+
+   ```gdscript
+   if has_mutation("zu_pferd"):
+   ```
+3. **Testen:** Server mit `--minigame showdown --mutation zu_pferd` starten.
+
+**Bilder im Menü:** `assets/modi/<id>.webp`, für eine Mutation `assets/modi/<id>-<Kennung>.webp`
+(16:9, 640×360, um die 30 KB). Das Menü findet sie über die Kennung, einzutragen ist nichts; ohne
+Bild zeigt die Karte eine bunte Kachel mit den Anfangsbuchstaben. Der Text daneben ist die
+`description` aus der `info.tres`. So entsteht ein neues Bild:
+
+1. `tools/modus_bild.sh /tmp/bild 8300 mein_spiel 5 120` spielt den Modus mit fünf Bots und
+   speichert zwölfmal Rohbilder: `hud_*.png` (wie im Spiel), `frei_*.png` (ohne
+   Anzeigen). Als sechste Angabe geht eine eigene Kamera, siehe Kopf des Skripts.
+2. Ansehen und eines nehmen, an dem man den Modus sofort erkennt, dann verkleinern:
+   `magick frei_003.png -resize 640x360 -quality 90 assets/modi/mein_spiel.webp`
+3. `godot --headless --path . --import`, danach Bild **und** `.import`-Datei committen (darin
+   `compress/mode=1`, sonst liegt das Bild unkomprimiert groß im Spiel).
+
+Auf einem Rechner ohne Grafikkarte und Bildschirm (Debian 12) vorher
+`tools/software_grafik.sh /tmp/grafik` aufrufen und `GL=/tmp/grafik/gl.sh` vor Schritt 1 setzen.
+
+Test: `godot --headless --path . res://tools/mutation_test.tscn`. Die Regeln des Menüs stehen in
+`core/mode_settings.gd`, das Menü selbst in `ui/mode_menu.gd`.
+
+**Tasten-Duell „Zufallstasten“ (30 %):** Statt der Leertaste gilt immer die angezeigte Taste
+(W, A, S, D oder Leertaste), für alle dieselbe Folge. Wer sich verdrückt, ist 1,5 s gesperrt und
+bekommt danach die nächste Taste. Der Server prüft Taste und Sperre.
 
 ## Grafik
 
@@ -681,6 +753,16 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Wertung: wer weiter kommt, ist besser; Verlierer derselben Turnierrunde teilen sich den
   Platz. Bots reagieren nach 0,3–0,7 s und zielen mit kleinem Fehler.
 - Neue Figuren-Animationen dafür: `"aim"` (Arm nach vorn) und `"draw_ready"`.
+- **Mutation „Zu Pferd“ (20 %):** Beide reiten von selbst auf einem Kreis (Radius 4,8 m, 7,4 s je
+  Umlauf, Richtung zufällig) einander gegenüber, mal schneller, mal langsamer, immer spiegelgleich:
+  Der Gegner wandert dadurch bis zu 15° im Blickfeld hin und her, für beide gleich. Die Kamera
+  schwenkt mit dem Pferd, die Maus dreht relativ dazu. Schießzeit 10 s; trifft niemand, reiten sie in
+  der Wiederholung langsamer. Treffer aufs Pferd zählen nicht.
+  - `ride.gd` ist die Bahn als Funktion der Serverzeit, `server_clock.gd` schätzt diese auf den
+    Clients. Ein Schuss nennt die Serverzeit, die der Schütze gerade sah; der Server prüft die
+    Körperbox zu genau diesem Zeitpunkt (höchstens 0,6 s zurück). Der Ping ändert also nichts am
+    Zielen. Wer zuerst trifft, entscheidet wie zu Fuß die Ankunft beim Server.
+  - `horse.gd` ist das Pferd (Quader, nur Optik). Test: `godot --headless --path . res://tools/showdown_test.tscn`.
 
 ## Seifenkistenrennen
 
@@ -730,23 +812,77 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   `godot --headless --path . res://tools/kritzel_chat_test.tscn`.
 - Bots kritzeln Schleifen bzw. raten Wörter, die zu Länge und aufgedeckten Buchstaben passen.
 
+## Spelling Bee
+
+- Die Spieler stehen auf einer Bühne und sind nacheinander dran (`minigames/spelling_bee/`), nur
+  solo, 1–8 Spieler. Ein Wort ist kurz zu sehen (0,9 s + 0,08 s je Buchstabe), verschwindet und
+  muss eingetippt werden (3 s + 0,4 s je Buchstabe). Falsch oder zu langsam = raus. Groß/klein
+  ist egal, Umlaute und ß zählen. Was bei Zeitablauf dasteht, gilt auch ohne Enter.
+- Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es vier Knöpfe.
+- Sechs Stufen, jede Runde wird schwieriger; die schwierigste läuft dreimal, dann gewinnen alle,
+  die noch leben. Bis 4 Spieler kommen alle Stufen dran, ab 5 fehlt Stufe 2, ab 7 geht es über
+  die Stufen 2 und 4 gleich zur schwierigsten (sonst wird es zäh).
+- Eine Runde wird immer zu Ende gespielt. Fliegen dabei alle Verbliebenen raus, teilen sie sich
+  den Sieg. Wer später rausfliegt, ist besser; dieselbe Runde = derselbe Platz.
+- Der Server prüft Wort, Reihenfolge und Zeit. Es gibt absichtlich kein Eingabefeld, nur
+  einzelne Tasten: So lässt sich nichts einfügen (Strg+V).
+- Wörter: `assets/woerter/spelling_bee.txt`, je Zeile eines unter `[Stufe]`. Neue einfach dazuschreiben
+  (Anleitung oben in der Datei), dann `python3 tools/spelling_bee_pruefen.py`.
+- Testbots machen bei 20 % der Wörter Fehler, einstellbar mit `--bot-fehler N` (Prozent). Tests:
+  `godot --headless --path . --script tools/spelling_bee_test.gd` (Regeln, Wörter) und
+  `godot --headless --path . res://tools/spelling_bee_szene_test.tscn` (Tippen, ganze Runden).
+- Zeiten und Regeln stehen in `rules.gd`.
+- **Mutation „Alle gleichzeitig“ (20 %, ab 2 Spielern):** Alle Lebenden tippen zugleich dasselbe
+  Wort. Falsch oder nicht rechtzeitig = raus. Haben es alle richtig, fliegt der raus, dessen
+  Antwort als letzte beim Server ankam. Trennen die beiden Letzten höchstens 0,02 s, fliegt niemand.
+  - Wer bei Zeitablauf richtig dasteht, aber Enter vergessen hat, kommt nach allen mit Enter.
+    Sind das mehrere, fliegt, wer das Wort zuletzt fertig dastehen hatte (bis 0,12 s: niemand).
+  - Was andere tippen, sieht nur, wer raus ist oder zuschaut; sonst steht nur „fertig“ über den Köpfen.
+  - Es kommen immer alle sechs Stufen dran, weil eine Runde mit vielen Spielern nicht länger dauert.
+
 ## Klavier-Hero
 
-- Noten laufen auf fünf Klaviertasten zu (D, F, Leertaste, J, K), alle spielen gleichzeitig dasselbe
-  Stück (per Zufall, aus `assets/klavier/`). Nur solo. Eigene Stücke: [`docs/klavier.md`](docs/klavier.md).
-- Punkte je Note: perfekt (±45 ms) 100, gut (±90 ms) 60, knapp (±135 ms) 30. Alle 10 Treffer in Folge
-  steigt der Faktor, bis ×4. Verpasst oder daneben: Die Serie ist weg (Punkte behält man).
+- Noten laufen auf vier Klaviertasten zu (D, F, J, K oder die Pfeiltasten), alle spielen gleichzeitig dasselbe
+  Stück (per Zufall, aus `assets/klavier/`). Solo oder im
+  Team, dann zählt der Durchschnitt der Punkte im Team. Eigene Stücke: [`docs/klavier.md`](docs/klavier.md).
+- Punkte je Note: perfekt (±50 ms) 100, gut (±110 ms) 50. Ab 10 Treffern in Folge zählt alles doppelt, ab 25
+  dreifach, ab 50 vierfach. Verpasst oder daneben: Die Serie ist weg (Punkte behält man).
+- Jedes Stück wird schwerer: in den ersten 20 s nur Viertel, dann auch Achtel, im letzten Viertel
+  Doppelgriffe (zwei Tasten zugleich).
+- Noten mit Schweif hält man: Wer bis auf 110 ms genau an ihrem Ende loslässt, bekommt die Punkte des
+  Anschlags noch einmal. Falsch losgelassen kostet nur diese Punkte, nicht die Serie.
 - Wer verpasst, hört die Melodie nicht mehr, bis er wieder trifft; die Begleitung läuft weiter.
-- Rechts steht der Punktestand aller, die Figuren neben der Bahn jubeln ab einer Serie von 10.
+- Eine falsche Taste klingt schief. Wer die Musik stumm gestellt hat, bekommt einen Hinweis.
+- Testbots treffen rund 80 % der Noten.
+- Rechts steht der Punktestand aller. Die Figuren stehen als Band auf der Bühne (`stage.gd`): Wer trifft,
+  rockt, wer verpasst, stolpert. Ab einer Serie von 25 jubelt die Figur, und alle 25 Treffer das Publikum.
 - **Zeit:** Maßgeblich ist, was gerade aus dem Lautsprecher kommt (Wiedergabestelle samt
   Ausgabeverzögerung). Den Versatz von Funkkopfhörern kennt das System oft nicht: „Ton-Versatz“ in den
-  Einstellungen oder im Spiel Pfeil hoch/runter. Am Ende steht da, ob man im Schnitt zu früh oder spät ist.
+  Einstellungen oder im Spiel Bild auf/ab. Am Ende steht da, ob man im Schnitt zu früh oder spät ist.
 - **Netzwerk:** Ob ein Anschlag trifft, rechnet der eigene Rechner sofort, der Ping ist egal. Zehnmal pro
-  Sekunde gehen die Anschläge mit ihren Zeiten an den Server. Der prüft sie (Reihenfolge, Uhrzeit,
+  Sekunde gehen Anschläge und Loslassen mit ihren Zeiten an den Server. Der prüft sie (Reihenfolge, Uhrzeit,
   Anzahl, Taste) und rechnet mit demselben Code (`judge.gd`) die Punkte selbst aus; nur die zählen. Nicht
   zu erkennen ist ein Programm, das im richtigen Moment drückt.
 - Der Start ist bei allen gleichzeitig: Jeder zieht die halbe Paketlaufzeit vom Vorlauf ab.
 - Tests: `godot --headless --path . --script tools/klavier_test.gd`, Stücke: `tools/klavier_pruefen.py`.
+
+## Fast Typers
+
+- Alle tippen denselben zufälligen deutschen Text ab, ihre Figuren laufen dabei um die Wette. Wer
+  zuerst fertig ist, gewinnt. Nur solo, 1 bis 8 Spieler.
+- Ist der Erste fertig, läuft für die anderen ein Countdown von 30 Sekunden. Wer dann nicht fertig
+  ist, wird nach Fortschritt gewertet. Wird niemand fertig, ist nach 150 Sekunden Schluss; sind alle
+  fertig, sofort.
+- Tippfehler sind sofort rot. Erst nach dem Löschen (Rücktaste, mit Strg alles Falsche auf einmal)
+  geht es weiter; richtig Getipptes kann man nicht versehentlich löschen. Groß- und Kleinschreibung zählt.
+- Texte: `assets/woerter/fast_typers.txt`, einer pro Zeile, 140 bis 170 Zeichen. Erlaubt sind nur
+  Buchstaben (auch Umlaute und ß), Leerzeichen und `. , ! ? : ; -`. Ungültige Zeilen werden übersprungen.
+- **Netzwerk:** Jede Taste wirkt beim Spieler sofort und geht an den Server. Der tippt sie selbst nach
+  (`typist.gd`) und misst die Zeit. Es gibt kein Textfeld, Einfügen geht also nicht. Mehr als 18 Zeichen
+  pro Sekunde (mit etwas Reserve für Netzwerk-Hänger) lehnt er ab, setzt den Spieler auf seinen letzten
+  anerkannten Stand zurück und lässt ihn zwei Sekunden pausieren (`referee.gd`). Nicht zu erkennen ist ein Programm, das langsamer tippt.
+- Test (auch der Texte): `godot --headless --path . res://tools/fast_typers_test.tscn`.
+- Bots tippen verschieden schnell, vertun sich manchmal und bessern es aus.
 
 ## Einstellungen
 
@@ -934,7 +1070,8 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    `max_duration` ist eine Absicherung: Danach beendet das Framework das
    Minispiel zwangsweise.
 5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in
-   `core/minigame_registry.gd` eintragen. Fertig.
+   `core/minigame_registry.gd` eintragen.
+6. **Bild fürs Menü** nach `assets/modi/<id>.webp` legen (siehe „Bilder im Menü“). Fertig.
 
 **Netzwerk-Hilfen in `Minigame`:**
 
