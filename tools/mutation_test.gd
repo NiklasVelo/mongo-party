@@ -278,6 +278,19 @@ func _test_phases() -> void:
 	GameManager.mode_settings["chances"] = { KEY: 0 }
 	GameManager._start_round()
 	_check(GameManager.phase == GameManager.Phase.INTRO and GameManager.mutation_id == "", "Ansage ohne Mutation")
+	# Wer während der Ansage geht, hält die anderen im Spiel nicht auf
+	GameManager.mode_settings["chances"] = { KEY: 100 }
+	GameManager._start_round()
+	_check(GameManager.phase == GameManager.Phase.MUTATION, "keine Ansage vor dem Weggehen")
+	var gone: Dictionary = NetworkManager.players[4]
+	NetworkManager.players.erase(4)
+	GameManager._on_player_left(4, gone)
+	for i in 3: # Intro, Countdown, Spiel
+		GameManager._advance()
+	_check(GameManager.phase == GameManager.Phase.PLAYING and GameManager.minigame._counts.size() == 3,
+			"Minispiel erfährt nicht, dass jemand während der Ansage gegangen ist")
+	NetworkManager.players[4] = gone
+	GameManager._server_return_to_lobby()
 	# Es sind so viele gegangen, dass kein eingeschalteter Modus mehr passt
 	GameManager.mode_settings = { "off": _all_but("hot_potato"), "chances": {} } # braucht 5 Spieler
 	GameManager._start_round()

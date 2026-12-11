@@ -98,6 +98,8 @@ var _played_ids: Array[String] = [] # Minispiele dieser Partie, in Reihenfolge
 var _final_started_msec := 0
 var _highscores: Highscores = null
 var _round_aborted := false # vom Framework abgebrochen, kein Rekord
+## Teilnehmer, die bei Auslosung oder Ansage gegangen sind, also bevor das Minispiel geladen war.
+var _left_early: Array[int] = []
 
 
 func _ready() -> void:
@@ -339,6 +341,7 @@ func _start_round() -> void:
 	round_results = []
 	record = {}
 	_round_aborted = false
+	_left_early.clear()
 	_round_names.clear()
 	for id in ids:
 		_round_names[id] = _ensure_score_entry(id)
@@ -433,6 +436,12 @@ func _set_phase(new_phase: Phase) -> void:
 		NetworkManager.log_info("Endstand: " + ", ".join(standings.map(
 			func(s: Dictionary) -> String: return "%s %d" % [s["name"], s["total"]])))
 	_broadcast_state()
+	if phase == Phase.PLAYING and minigame:
+		# Erst jetzt, denn vor dem Start kann ein Minispiel noch nicht enden
+		for id: int in _left_early.duplicate():
+			if phase == Phase.PLAYING and participants.has(id):
+				minigame.on_player_left(id)
+		_left_early.clear()
 
 
 func _on_minigame_finished(ranking: Array) -> void:
@@ -595,6 +604,8 @@ func _on_player_left(id: int, _info: Dictionary) -> void:
 		return
 	if minigame and phase in [Phase.INTRO, Phase.COUNTDOWN, Phase.PLAYING]:
 		minigame.on_player_left(id)
+	elif phase in [Phase.TEAM_DRAW, Phase.MUTATION]:
+		_left_early.append(id)
 	_broadcast_state()
 
 
