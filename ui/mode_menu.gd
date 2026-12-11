@@ -283,7 +283,7 @@ func _players_text(info: MinigameInfo) -> String:
 			else ("nur Team" if info.supports_teams else "nur Solo")
 	var range_text := str(info.min_players) if info.min_players == info.max_players \
 			else "%d bis %d" % [info.min_players, info.max_players]
-	return "%s Spieler, %s" % [range_text, mode]
+	return "%s Spieler, %s%s" % [range_text, mode, ", anfangs aus" if info.off_by_default else ""]
 
 
 func _set_hint(text: String, color: Color) -> void:

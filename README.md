@@ -7,7 +7,8 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
-> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“ und „Tasten-Duell“.
+> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
+> „Tasten-Duell“ und „Battle Royale“ (anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -231,6 +232,7 @@ Nur für den Server (bzw. Host):
 | `--modes ID,ID`     | nur diese Minispiele sind eingeschaltet (wie im Menü „Modi & Mutationen“) |
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
 | `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
+| `--team-size N`     | nur Teams dieser Größe, z. B. `--mode team --team-size 3`       |
 
 Beispiel: 1 Server, 1 Fenster für dich und 2 Bots ohne Fenster:
 
@@ -254,9 +256,9 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
   Starten geht erst, wenn **alle** bereit sind. Ein einzelner Spieler reicht.
 - Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
   und aus und stellt ein, wie oft eine Mutation kommt; die anderen können zusehen. Mindestens
-  ein Modus bleibt an. Passt keiner zur Spielerzahl, lässt sich die Partie nicht starten
-  (gehen erst während der Partie Spieler, endet sie mit der Siegerehrung). Die Einstellungen
-  bleiben auf dem Server, bis er neu startet.
+  ein Modus bleibt an. Battle Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
+  die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
+  Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
 - Jeder bekommt zufällig eine freie Farbe und kann eine andere freie Farbe wählen.
 - Doppelte Namen bekommen automatisch eine Nummer angehängt („Anna 2“).
 - Maximal 8 Spieler. Wer danach kommt, wird mit einer Meldung abgewiesen.
@@ -1028,6 +1030,56 @@ eines Teams bekommen deshalb dieselben Punkte.
   ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
 
+## Battle Royale
+
+Anfangs ausgeschaltet (`off_by_default`): Es kommt erst in die Auslosung, wenn der Spielleiter es
+unter „Modi & Mutationen“ einschaltet. Zum Testen `--minigame battle_royale` am Server.
+2 bis 8 Spieler, solo oder in Teams zu 2 (bei 4, 6, 8 Spielern) oder 3 (bei 6), sonst solo. Keine
+Mutation, kein Rekord.
+
+- **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
+  sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
+  Fall ist lenkbar, 30 m über dem Boden (oder Dach) öffnet der Fallschirm von selbst. Kein Fallschaden.
+- **Zone** (`br_zone.gd`, Tabelle `STAGES`): schrumpft ab 1:30 in vier Stufen auf null (5:45). Der
+  nächste Kreis steht vorher auf der Minikarte. Schluss ist spätestens nach 6 Minuten.
+- **Wertung:** Reihenfolge des Ausscheidens; wer im selben Moment stirbt, teilt sich den Platz. Im Team
+  zählt der Platz des Teams (des letzten, der steht), auch für die schon Ausgeschiedenen.
+- **Teams:** Schüsse und Explosionen verletzen Mitspieler nicht. Mitspieler erkennt man an Name (auch
+  durch Wände) und Stirnband, auf der Minikarte (rotes Kreuz = am Boden) und unten links.
+- **Am Boden** (`br_revive.gd`, nur im Team): Wer auf 0 Leben fällt, solange ein Mitspieler steht, kriecht
+  25 s lang. Ein Mitspieler hält 5 s lang E (die Uhr steht so lange), danach geht es mit 30 Leben und ohne
+  Schild weiter. Jeder Treffer kostet 5 s; außerhalb der Zone läuft die Uhr doppelt so schnell. Treffer
+  unterbrechen das Aufhelfen nicht, Loslassen, Weglaufen oder selbst Umfallen schon (Fortschritt weg).
+  Steht niemand mehr, ist das ganze Team sofort raus. Der Abschuss zählt für den, der zu Boden gebracht
+  hat, beim Erledigen durch Treffer für den letzten Schützen.
+- **Karte** (`br_map.gd`): Insel, 254 × 254 m begehbar, aus fester Saat. Kleinstadt in der Mitte, Wald
+  (NW), Schneeberg (NO), Western-Wüste (SW), Hafen (SO); 28 begehbare Häuser, Liste `HOUSES`.
+  Alles wird je 64-m-Kachel und Material zu einem Mesh zusammengefasst (zusammen knapp 100),
+  der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
+  Clients gleich sein.
+- **Server** entscheidet über Flugphase, Zone, Leben und Ausscheiden. Gemeldete Positionen nimmt er
+  nur an, wenn sie möglich sind (`_check_report`, `_check_ground`: Tempo, Kartenrand, Wände, Schweben),
+  sonst setzt er die Figur zurück. Was schneller als normal bewegt (z. B. ein Rückstoß), muss dort
+  berücksichtigt werden.
+- **Waffen** (`br_rules.gd`, dort stehen alle Werte): Pistole, Maschinenpistole, Sturmgewehr,
+  Schrotflinte, Sniper (mit Zielfernrohr) und Raketenwerfer. Jede gibt es in **Seltenheitsstufen**:
+  grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
+  Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
+  die Stufe (`RARITY_WEIGHTS`). Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
+- **Inventar:** 5 Plätze für alles. Munition ist unbegrenzt (Raketenwerfer: 5 Raketen). Ist es voll,
+  tauscht Aufheben den gewählten Platz. Wer ausscheidet oder geht, lässt alles fallen.
+- **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank; beim Heilen ist man
+  langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
+- **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
+  stehen fest, den Inhalt würfelt der Server jede Runde neu; übers Netz gehen nur Änderungen.
+- **Lootdrops:** zwei oder drei je Runde (`DROP_TIMES`), am Fallschirm in den Kreis, in den die Zone
+  als Nächstes schrumpft. Angesagt, mit Rauchsäule und als goldenes Quadrat auf der Minikarte.
+  Darin: immer eine lila oder goldene Waffe und Heilung oder Schild.
+- **Kampf** (`br_combat.gd`): Clients schicken nur Wünsche (schießen auf Punkt X, aufheben ...). Der
+  Server prüft Phase, Feuerrate, Munition, Reichweite und Wände und rechnet Streuung und Treffer.
+- Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
+  `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`.
+
 ## Ein neues Minispiel hinzufügen
 
 Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`.
@@ -1065,8 +1117,10 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
 4. **Info-Ressource** `info.tres` anlegen (im Editor: Rechtsklick → Neu → Ressource →
    `MinigameInfo`) und ausfüllen: `id`, `title`, `description`, `controls`, `scene_path`,
    `supports_solo`, `supports_teams`, `min_players`, `max_players` und
-   `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2)
-   und `emotes_while_playing` (siehe „Emotes“).
+   `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2),
+   `team_sizes` (mehrere erlaubte Größen, z. B. 2 und 3; geht keine auf, wird solo gespielt),
+   `emotes_while_playing` (siehe „Emotes“) und `off_by_default` (anfangs ausgeschaltet, kommt
+   erst dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet).
    `max_duration` ist eine Absicherung: Danach beendet das Framework das
    Minispiel zwangsweise.
 5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in

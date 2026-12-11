@@ -1,0 +1,876 @@
+extends Node3D
+## Kampf im Battle Royale: Waffen, Geschosse, Granaten, Heilung, Schilde und Inventar.
+##
+## Server: entscheidet alles. Ein Client schickt nur Wünsche (schießen auf Punkt X, nachladen, Platz
+##         wechseln, aufheben, ablegen); geprüft werden Phase, Feuerrate, Munition und Reichweite.
+##         Schüsse gehen von der geprüften Position der Figur aus, die Streuung würfelt der Server.
+## Clients: Eingaben, Kamera beim Zielen, Anzeige und Effekte.
+##
+## Schaden läuft immer über _game.server_damage(), dort geht auch der Schild ab.
+## Sammelt, was in einem Schritt passiert, und schickt es gebündelt alle SYNC Sekunden.
+
+const Rules := preload("res://minigames/battle_royale/br_rules.gd")
+const BrFighter := preload("res://minigames/battle_royale/br_fighter.gd")
+const BrAvatarSync := preload("res://minigames/battle_royale/br_avatar_sync.gd")
+const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
+const BrTracers := preload("res://minigames/battle_royale/br_tracers.gd")
+const BrHud := preload("res://minigames/battle_royale/br_hud.gd")
+const Models := preload("res://minigames/battle_royale/br_models.gd")
+const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd")
+const Explosion := preload("res://core/explosion.gd")
+
+const HITBOX_LAYER := 4
+const SYNC := 0.05
+const MUZZLE := 1.4
+const MUZZLE_CROUCH := 0.95
+## Ab dieser Höhe über den Füßen ist es ein Kopftreffer.
+const HEAD := 1.37
+const HEAD_CROUCH := 1.0
+## Trefferzone stehend, geduckt, am Boden liegend: [Höhe, Radius]
+const HITBOX := [1.9, 0.42]
+const HITBOX_CROUCH := [1.5, 0.42]
+const HITBOX_DOWN := [1.1, 0.5]
+const GRENADE_GRAVITY := 18.0
+const FOV_NORMAL := 70.0
+const FOV_AIM := 48.0
+const FOV_SCOPE := 16.0
+## [Sound, Lautstärke, Tonhöhe, Reichweite]
+const SOUNDS := {
+	"pistol": ["revolver", -4.0, 1.1, 25.0], "smg": ["mg_schuss", -4.0, 1.2, 22.0], "rifle": ["mg_schuss", 0.0, 0.85, 30.0],
+	"shotgun": ["gewehr", 0.0, 0.75, 25.0], "sniper": ["gewehr", 2.0, 1.0, 40.0], "rocket": ["boost", 0.0, 0.8, 30.0],
+}
+
+## battle_royale.gd (ohne Typ, sonst lüden sich die Skripte gegenseitig)
+var _game: Variant
+var _loot: BrLoot
+var _avatars: BrAvatarSync
+var _rng := RandomNumberGenerator.new()
+var _hitboxes: Dictionary = {}    # Peer-ID -> StaticBody3D
+var _holders: Dictionary = {}     # Peer-ID -> Node3D mit der Waffe in der Hand
+var _projectiles: Dictionary = {} # Nummer -> { "kind", "pos", "vel", "fuse", "by", "rarity", "node" }
+
+# Nur Server
+var fighters: Dictionary = {}     # Peer-ID -> BrFighter
+## Für das Log: abgegebene Schüsse/Würfe/Benutzungen je Art und Trefferschaden.
+var stats := { "uses": {}, "damage": 0.0, "taken": 0 }
+var _held: Dictionary = {}        # Peer-ID -> [Art, Stufe], zuletzt gemeldet
+var _shots: Array = []            # noch zu verteilen: [Schütze, Art, Einschläge]
+var _hits: Dictionary = {}        # Schütze -> Schaden seit der letzten Meldung
+var _next_projectile := 1
+var _sync_timer := 0.0
+var _last_request: Dictionary = {} # Peer-ID -> Zeit der letzten Aufheben-Anfrage
+
+# Lokal
+## Wunschabstand der Kamera.
+var camera_distance := 5.5
+var own_slots: Array = []
+var own_selected := 0
+var _own_reload := -1.0
+var _own_use := -1.0
+var _fire_wait := 0.0
+var _trigger := false
+var _clicked := false
+var _aiming := false
+var _face_time := 0.0
+var _target := {}
+var _tracers: BrTracers
+var _hud: BrHud
+var _scope: ScopeOverlay
+var _camera: ThirdPersonCamera
+
+
+func setup(game: Node, loot: BrLoot, avatars: BrAvatarSync) -> void:
+	_game = game
+	_loot = loot
+	_avatars = avatars
+	_rng.randomize()
+	for id: int in game.players:
+		fighters[id] = BrFighter.new()
+		_add_hitbox(id, avatars.get_avatar(id))
+	if NetworkManager.is_dedicated_server():
+		return
+	for id: int in game.players:
+		var holder := Node3D.new()
+		holder.position = Vector3(0.12, 1.18, -0.42)
+		avatars.get_avatar(id).character.get_node("Model").add_child(holder)
+		_holders[id] = holder
+	for i in Rules.SLOTS:
+		own_slots.append({})
+	_tracers = BrTracers.new()
+	add_child(_tracers)
+
+
+## Nur Clients: Anzeige und Kamera.
+func setup_view(hud_parent: Control, camera: ThirdPersonCamera) -> void:
+	_camera = camera
+	_camera.pitch_max = 1.1
+	_scope = ScopeOverlay.new()
+	_scope.visible = false
+	hud_parent.add_child(_scope)
+	_hud = BrHud.new()
+	hud_parent.add_child(_hud)
+
+
+func _add_hitbox(id: int, avatar: PlayerAvatar) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = HITBOX_LAYER
+	body.collision_mask = 0
+	body.set_meta("player_id", id)
+	var collision := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	collision.shape = shape
+	body.add_child(collision)
+	avatar.add_child(body)
+	_hitboxes[id] = body
+	_fit_hitbox(id)
+
+
+func _fit_hitbox(id: int) -> void:
+	var size: Array = HITBOX_DOWN if _game.is_down(id) else (HITBOX_CROUCH if _is_crouching(id) else HITBOX)
+	var collision: CollisionShape3D = _hitboxes[id].get_child(0)
+	(collision.shape as CapsuleShape3D).height = size[0]
+	(collision.shape as CapsuleShape3D).radius = size[1]
+	collision.position.y = size[0] / 2.0
+
+
+func _is_crouching(id: int) -> bool:
+	var avatar := _avatars.get_avatar(id)
+	return avatar != null and avatar.character.anim.begins_with("crouch")
+
+
+func _physics_process(delta: float) -> void:
+	if _game == null:
+		return
+	for id: int in _hitboxes: # geduckt oder am Boden: niedrigere Trefferzone
+		_fit_hitbox(id)
+	if not _game.is_server():
+		for p: Dictionary in _projectiles.values():
+			_fly(p, delta)
+
+
+# --- Server: Wünsche der Clients -------------------------------------------------------------
+
+## Darf dieser Spieler gerade etwas tun?
+func _may_act(id: int) -> bool:
+	return _game.is_server() and fighters.has(id) and _game.can_fight(id)
+
+
+## Linksklick: schießen, werfen oder benutzen. point = Ziel des Fadenkreuzes.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_primary(point: Vector3, aiming: bool) -> void:
+	if point.is_finite():
+		server_primary(_game.get_sender_id(), point, aiming)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_reload() -> void:
+	var id: int = _game.get_sender_id()
+	if _may_act(id):
+		fighters[id].start_reload(_game.clock())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_select(slot: int) -> void:
+	var id: int = _game.get_sender_id()
+	if _may_act(id):
+		fighters[id].select(slot)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_drop() -> void:
+	server_drop(_game.get_sender_id())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_interact(is_chest: bool, number: int) -> void:
+	server_interact(_game.get_sender_id(), is_chest, number)
+
+
+func server_primary(id: int, point: Vector3, aiming: bool) -> bool:
+	if not _may_act(id):
+		return false
+	var fighter: BrFighter = fighters[id]
+	var item: Dictionary = fighter.item().duplicate()
+	if item.is_empty():
+		return false
+	var origin := _muzzle(id)
+	var dir := (point - origin).normalized()
+	if dir.is_zero_approx():
+		return false
+	var now: float = _game.clock()
+	if Rules.is_weapon(item):
+		if not fighter.try_fire(now):
+			return false
+		_count_use(item["kind"])
+		if item["kind"] == "rocket":
+			_launch("rocket", origin, dir * Rules.ROCKET_SPEED, 6.0, id, item["rarity"])
+			_shots.append([id, Rules.KINDS.find("rocket"), PackedVector3Array()])
+		else:
+			_server_shot(id, item, origin, dir, aiming)
+		return true
+	if item["kind"] == "grenade":
+		if not fighter.try_throw(now):
+			return false
+		_count_use("grenade")
+		_launch("grenade", origin, dir * Rules.GRENADE_SPEED + Vector3.UP * 3.0, Rules.GRENADE_FUSE, id, -1)
+		return true
+	return fighter.start_use(now, _game.health_of(id), _game.shield_of(id))
+
+
+func server_interact(id: int, is_chest: bool, number: int) -> bool:
+	if not _may_act(id) or fighters[id].is_using():
+		return false
+	var now: float = _game.clock()
+	if now - float(_last_request.get(id, -1.0)) < 0.15:
+		return false
+	_last_request[id] = now
+	var pos: Vector3 = _avatars.position_of(id)
+	if is_chest:
+		return _loot.server_open(number, pos)
+	var item := _loot.server_take(number, pos)
+	if item.is_empty():
+		return false
+	stats["taken"] += 1
+	var left: Dictionary = fighters[id].take_in(item)
+	if not left.is_empty():
+		_loot.spill([left], pos, _facing_angle(id))
+	return true
+
+
+func server_drop(id: int) -> void:
+	if not _may_act(id):
+		return
+	var item: Dictionary = fighters[id].drop_selected()
+	if not item.is_empty():
+		_loot.spill([item], _avatars.position_of(id), _facing_angle(id))
+
+
+## Ausgeschieden oder gegangen: das ganze Inventar liegt da, wo der Spieler war.
+func server_out(id: int) -> void:
+	if fighters.has(id):
+		_loot.spill(fighters[id].drop_all(), _avatars.position_of(id), 0.0)
+		fighters.erase(id)
+
+
+func _facing_angle(id: int) -> float:
+	var facing: float = _avatars._latest[id][1]
+	return Vector2(-sin(facing), -cos(facing)).angle()
+
+
+func _muzzle(id: int) -> Vector3:
+	return _avatars.position_of(id) + Vector3.UP * (MUZZLE_CROUCH if _is_crouching(id) else MUZZLE)
+
+
+func _count_use(kind: String) -> void:
+	stats["uses"][kind] = int(stats["uses"].get(kind, 0)) + 1
+
+
+# --- Server: Treffer -------------------------------------------------------------------------
+
+func _server_shot(id: int, item: Dictionary, origin: Vector3, dir: Vector3, aiming: bool) -> void:
+	var weapon: Dictionary = Rules.WEAPONS[item["kind"]]
+	var ends := PackedVector3Array()
+	var damages := {}
+	for pellet in weapon["pellets"]:
+		var way := _spread(dir, weapon["spread_aim"] if aiming else weapon["spread"])
+		var to: Vector3 = origin + way * float(weapon["range"])
+		var hit := _ray(origin, to, id)
+		if hit.is_empty():
+			ends.append(to)
+			continue
+		ends.append(hit["position"])
+		var victim: int = hit["collider"].get_meta("player_id", -1)
+		if victim >= 0:
+			var feet: float = _avatars.get_avatar(victim).global_position.y
+			var head: bool = hit["position"].y - feet > (HEAD_CROUCH if _is_crouching(victim) else HEAD)
+			damages[victim] = float(damages.get(victim, 0.0)) + Rules.damage(item["kind"], item["rarity"], head)
+	_shots.append([id, Rules.KINDS.find(item["kind"]), ends])
+	for victim: int in damages:
+		_hurt(victim, damages[victim], id)
+
+
+func _ray(from: Vector3, to: Vector3, shooter: int) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1 | HITBOX_LAYER)
+	if _hitboxes.has(shooter):
+		query.exclude = [(_hitboxes[shooter] as StaticBody3D).get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
+func _spread(dir: Vector3, degrees: float) -> Vector3:
+	if degrees <= 0.0:
+		return dir
+	var side := dir.cross(Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT).normalized()
+	var tilted := dir.rotated(side, deg_to_rad(degrees) * sqrt(_rng.randf()))
+	return tilted.rotated(dir, _rng.randf() * TAU).normalized()
+
+
+## Teamkollegen verletzt man nie, sich selbst (Granate, Rakete) schon.
+func _hurt(victim: int, amount: float, by: int) -> void:
+	if victim != by and _game.same_unit(victim, by):
+		return
+	var done: float = _game.server_damage(victim, amount, _game.Cause.PLAYER, by)
+	if done > 0.0 and victim != by:
+		_hits[by] = float(_hits.get(by, 0.0)) + done
+		stats["damage"] += done
+
+
+## Schaden im Umkreis; Wände schützen.
+func explode(pos: Vector3, damage: float, by: int) -> void:
+	var space := get_world_3d().direct_space_state
+	for id: int in _game.targets():
+		var feet: Vector3 = _avatars.position_of(id)
+		var factor := Rules.blast_factor(maxf(0.0, pos.distance_to(feet + Vector3.UP * 0.9) - 0.4))
+		if factor <= 0.0:
+			continue
+		for height: float in [0.9, 1.6]:
+			if space.intersect_ray(PhysicsRayQueryParameters3D.create(pos, feet + Vector3.UP * height, 1)).is_empty():
+				_hurt(id, damage * factor, by)
+				break
+
+
+# --- Geschosse (Server rechnet, Clients fliegen dieselbe Bahn mit) --------------------------------
+
+func _launch(kind: String, pos: Vector3, vel: Vector3, fuse: float, by: int, rarity: int) -> void:
+	var number := _next_projectile
+	_next_projectile += 1
+	_on_launched(number, kind, pos, vel)
+	_projectiles[number].merge({ "fuse": fuse, "by": by, "rarity": rarity })
+	_broadcast(&"_rpc_launched", [number, kind, pos, vel])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_launched(number: int, kind: String, pos: Vector3, vel: Vector3) -> void:
+	_on_launched(number, kind, pos, vel)
+
+
+func _on_launched(number: int, kind: String, pos: Vector3, vel: Vector3) -> void:
+	var node: Node3D = null
+	if not NetworkManager.is_dedicated_server():
+		if kind == "grenade":
+			node = Models.make_item("grenade", -1)
+		else:
+			node = Models.make_mesh_node(Models.mesh("rocket"), Models.material())
+			node.scale = Vector3.ONE * 0.6
+			node.add_child(Models.make_mesh_node(_spark_mesh(), Models.glow_material(Color(1.0, 0.6, 0.2))))
+		add_child(node)
+		node.global_position = pos
+		if kind == "rocket":
+			node.look_at(pos + vel, Vector3.UP if absf(vel.normalized().y) < 0.99 else Vector3.RIGHT)
+	_projectiles[number] = { "kind": kind, "pos": pos, "vel": vel, "node": node }
+
+
+func _spark_mesh() -> Mesh:
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.22
+	mesh.height = 0.44
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	return mesh
+
+
+## Einen Schritt weiter. Granaten prallen an der Karte ab, Raketen fliegen geradeaus.
+func _fly(p: Dictionary, delta: float) -> void:
+	if p["kind"] == "grenade":
+		p["vel"] += Vector3.DOWN * GRENADE_GRAVITY * delta
+		var to: Vector3 = p["pos"] + p["vel"] * delta
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p["pos"], to, 1))
+		if hit.is_empty():
+			p["pos"] = to
+		else:
+			p["pos"] = hit["position"] + hit["normal"] * 0.06
+			p["vel"] = p["vel"].bounce(hit["normal"]) * 0.42
+			if p["vel"].length() < 0.8:
+				p["vel"] = Vector3.ZERO
+	else:
+		p["pos"] += p["vel"] * delta
+	if p["node"]:
+		p["node"].global_position = p["pos"]
+		if p["kind"] == "grenade":
+			p["node"].rotation.x += p["vel"].length() * delta
+
+
+func _server_projectiles(delta: float) -> void:
+	for number: int in _projectiles.keys():
+		var p: Dictionary = _projectiles[number]
+		p["fuse"] -= delta
+		var from: Vector3 = p["pos"]
+		var boom := false
+		if p["kind"] == "rocket":
+			var hit := _ray(from, from + p["vel"] * delta, p["by"])
+			if not hit.is_empty():
+				boom = true
+				p["pos"] = hit["position"] - p["vel"].normalized() * 0.15
+		if not boom:
+			_fly(p, delta)
+		if boom or p["fuse"] <= 0.0:
+			var damage := Rules.GRENADE_DAMAGE if p["kind"] == "grenade" else Rules.damage("rocket", p["rarity"])
+			explode(p["pos"] + Vector3.UP * (0.15 if p["kind"] == "grenade" else 0.0), damage, p["by"])
+			_on_exploded(number, p["pos"])
+			_broadcast(&"_rpc_exploded", [number, p["pos"]])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_exploded(number: int, pos: Vector3) -> void:
+	_on_exploded(number, pos)
+
+
+func _on_exploded(number: int, pos: Vector3) -> void:
+	if _projectiles.has(number):
+		if _projectiles[number]["node"]:
+			_projectiles[number]["node"].queue_free()
+		_projectiles.erase(number)
+	if NetworkManager.is_dedicated_server():
+		return
+	Explosion.spawn(self, pos, 1.3, 45.0)
+	if _camera and _camera.global_position.distance_to(pos) < 15.0:
+		_camera.kick(0.5)
+
+
+# --- Server: Schritt und Verteilen -------------------------------------------------------------
+
+func server_tick(delta: float) -> void:
+	var now: float = _game.clock()
+	_server_projectiles(delta)
+	for id: int in fighters:
+		var done: String = fighters[id].tick(now)
+		if done != "":
+			_count_use(done)
+			var result := BrFighter.apply_use(done, _game.health_of(id), _game.shield_of(id))
+			_game.server_set_vitals(id, result[0], result[1])
+	_sync_timer -= delta
+	if _sync_timer > 0.0:
+		return
+	_sync_timer = SYNC
+	for id: int in fighters:
+		var fighter: BrFighter = fighters[id]
+		if not fighter.dirty:
+			continue
+		fighter.dirty = false
+		_send_to(id, &"_rpc_own", [Rules.pack(fighter.slots), fighter.selected,
+				fighter.reload_end - now if fighter.reload_end >= 0.0 else -1.0,
+				fighter.use_end - now if fighter.use_end >= 0.0 else -1.0])
+		var held := [Rules.KINDS.find(fighter.item().get("kind", "")), fighter.item().get("rarity", -1)]
+		if _game.is_down(id):
+			held = [-1, -1]
+		if _held.get(id, [-1, -1]) != held:
+			_held[id] = held
+			_on_held(id, held[0], held[1])
+			_broadcast(&"_rpc_held", [id, held[0], held[1]])
+	if not _shots.is_empty():
+		_on_shots(_shots)
+		_broadcast(&"_rpc_shots", [_shots])
+		_shots = []
+	for id: int in _hits:
+		_send_to(id, &"_rpc_hit", [_hits[id]])
+	_hits = {}
+
+
+func _broadcast(method: StringName, args: Array) -> void:
+	for peer in GameManager.get_viewers():
+		if NetworkManager.is_peer_connected(peer):
+			callv("rpc_id", [peer, method] + args)
+
+
+## An genau einen Spieler (im Host-Modus direkt).
+func _send_to(id: int, method: StringName, args: Array) -> void:
+	if id == _game.local_id() and not NetworkManager.is_dedicated_server():
+		callv(method, args)
+	elif NetworkManager.is_peer_connected(id):
+		callv("rpc_id", [id, method] + args)
+
+
+func summary() -> String:
+	return "%s, %d Schaden, %d aufgehoben, %d Kisten" % [stats["uses"], stats["damage"], stats["taken"], _loot.opened]
+
+
+## Der Server nimmt beim Heilen nur langsames Laufen an.
+func max_run(id: int, normal: float) -> float:
+	return Rules.USE_MAX_RUN if fighters.has(id) and fighters[id].is_using() else normal
+
+
+# --- Ereignisse ------------------------------------------------------------------------------
+
+## Eigener Stand: Inventar, gewählter Platz, Restzeit von Nachladen und Benutzen (-1 = nein).
+@rpc("authority", "call_remote", "reliable")
+func _rpc_own(packed: PackedInt32Array, selected: int, reload_left: float, use_left: float) -> void:
+	var before := own_slots
+	own_slots = Rules.unpack(packed)
+	own_selected = selected
+	if reload_left >= 0.0 and _own_reload < 0.0:
+		Sfx.play("repetieren", -14.0)
+	_own_reload = reload_left
+	_own_use = use_left
+	for i in own_slots.size():
+		if not own_slots[i].is_empty() and (i >= before.size() or before[i].get("kind") != own_slots[i]["kind"]):
+			Sfx.play("item", -14.0)
+			break
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_held(id: int, kind: int, rarity: int) -> void:
+	_on_held(id, kind, rarity)
+
+
+func _on_held(id: int, kind: int, rarity: int) -> void:
+	var holder: Node3D = _holders.get(id)
+	var avatar := _avatars.get_avatar(id)
+	if holder == null or avatar == null:
+		return
+	for child in holder.get_children():
+		child.queue_free()
+	avatar.character.holds_item = kind >= 0
+	if kind >= 0:
+		holder.add_child(Models.make_item(Rules.KINDS[kind], rarity))
+
+
+## Unzuverlässig, denn nur Optik: Schüsse der letzten 50 ms.
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_shots(shots: Array) -> void:
+	_on_shots(shots)
+
+
+func _on_shots(shots: Array) -> void:
+	if _tracers == null:
+		return
+	for shot: Array in shots:
+		var id: int = shot[0]
+		var avatar := _avatars.get_avatar(id)
+		if avatar == null:
+			continue
+		var from := _muzzle_view(id)
+		if id != _game.local_id(): # den eigenen Schuss hört man schon beim Klick
+			_shot_sound(Rules.KINDS[shot[1]], from)
+		for i in shot[2].size():
+			_tracers.add_shot(from, shot[2][i], i == 0)
+
+
+func _muzzle_view(id: int) -> Vector3:
+	if id == _game.local_id() and _camera and _scope.visible:
+		return _camera.camera.global_transform * Vector3(0.2, -0.2, -0.8)
+	var holder: Node3D = _holders.get(id)
+	return holder.global_transform * Vector3(0, 0.02, -0.7) if is_instance_valid(holder) else _avatars.get_avatar(id).global_position
+
+
+func _shot_sound(kind: String, pos: Vector3) -> void:
+	var s: Array = SOUNDS[kind]
+	Sfx.play_at(s[0], pos, s[1], s[3], 0.05, s[2])
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_hit(amount: float) -> void:
+	if _hud:
+		_hud.show_hit(amount)
+		Sfx.play("druck", -12.0)
+
+
+## Überall: Figur ist raus.
+func on_out(id: int) -> void:
+	if _hitboxes.has(id) and is_instance_valid(_hitboxes[id]):
+		(_hitboxes[id] as StaticBody3D).collision_layer = 0
+	_on_held(id, -1, -1)
+	_held.erase(id)
+
+
+## Überall: Figur liegt am Boden. Das Inventar behält sie, die Waffe ist nicht mehr zu sehen.
+func on_down(id: int) -> void:
+	_on_held(id, -1, -1)
+	_held.erase(id)
+	if _hud and id == _game.local_id():
+		_hud.health = 0.0
+		_hud.shield = 0.0
+
+
+## Überall: Figur steht wieder. Der Server meldet gleich, was sie in der Hand hat.
+func on_up(id: int) -> void:
+	if fighters.has(id):
+		fighters[id].dirty = true
+
+
+func get_hud() -> BrHud:
+	return _hud
+
+
+func on_left(id: int) -> void:
+	_hitboxes.erase(id)
+	_holders.erase(id)
+	fighters.erase(id)
+	_held.erase(id)
+
+
+# --- Lokal: Eingabe, Kamera, Anzeige --------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _hud == null or not _hud.active or _game.is_helping_now():
+		return
+	if event is InputEventMouseButton:
+		var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		match event.button_index:
+			MOUSE_BUTTON_LEFT:
+				_trigger = event.pressed and captured
+				_clicked = _clicked or _trigger
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				if event.pressed and captured:
+					_select(posmod(own_selected + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), Rules.SLOTS))
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode
+		if key >= KEY_1 and key < KEY_1 + Rules.SLOTS:
+			_select(key - KEY_1)
+		elif key == KEY_R:
+			_request(&"_rpc_reload", [])
+		elif key == KEY_G:
+			_request(&"_rpc_drop", [])
+		elif key == KEY_E:
+			# Aufhelfen geht vor (br_revive.gd fragt die Taste selbst ab)
+			if not _game.can_help_now():
+				_interact()
+
+
+## Client -> Server; im Host-Modus direkt.
+func _request(method: StringName, args: Array) -> void:
+	if _game.is_server():
+		callv(method, args)
+	else:
+		callv("rpc_id", [1, method] + args)
+
+
+func _select(slot: int) -> void:
+	if slot != own_selected:
+		own_selected = slot
+		_own_reload = -1.0
+		_own_use = -1.0
+		_request(&"_rpc_select", [slot])
+
+
+func _interact() -> void:
+	if not _target.is_empty():
+		_request(&"_rpc_interact", [_target["chest"], _target["id"]])
+
+
+func _own_item() -> Dictionary:
+	return own_slots[own_selected] if own_selected < own_slots.size() else {}
+
+
+## Läuft jedes Bild auf jedem Client. active: eigene Figur steht am Boden und das Spiel läuft.
+func local_tick(delta: float, active: bool) -> void:
+	_fire_wait = maxf(0.0, _fire_wait - delta)
+	_face_time = maxf(0.0, _face_time - delta)
+	if _own_reload >= 0.0:
+		_own_reload = maxf(0.0, _own_reload - delta)
+	if _own_use >= 0.0:
+		_own_use = maxf(0.0, _own_use - delta)
+	_loot.update_visuals(delta, _camera.camera.global_position)
+	var own := _avatars.local_avatar
+	var item := _own_item()
+	var weapon := Rules.is_weapon(item)
+	_hud.active = active
+	_scope.visible = false
+	if own == null or not active:
+		_aiming = false
+		_trigger = false
+		_clicked = false
+		camera_distance = 5.0
+		_camera.arm_offset = Vector3.ZERO
+		_camera._base_fov = FOV_NORMAL
+		_camera.mouse_sensitivity = 0.003
+		if own:
+			own.hide_model = false
+			own.face_camera = false
+			own.speed_factor = 1.0
+		return
+	var free: bool = not GameManager.local_menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+			and not _game.is_helping_now()
+	_aiming = weapon and _own_use < 0.0 and ((free and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) or (own.bot and _face_time > 0.0))
+	var scoped: bool = _aiming and item["kind"] == "sniper" and not own.bot and _own_reload < 0.0
+	if scoped and camera_distance > 0.0:
+		Sfx.play("zoom", -12.0)
+	_scope.visible = scoped
+	camera_distance = 0.0 if scoped else (3.2 if _aiming else 5.0)
+	_camera.arm_offset = Vector3.ZERO if scoped else _shoulder(own)
+	_camera._base_fov = lerpf(_camera._base_fov, FOV_SCOPE if scoped else (FOV_AIM if _aiming else FOV_NORMAL), 1.0 - exp(-16.0 * delta))
+	_camera.mouse_sensitivity = 0.003 * _camera._base_fov / FOV_NORMAL
+	own.hide_model = scoped
+	own.face_camera = _aiming or _face_time > 0.0
+	own.speed_factor = Rules.USE_SPEED if _own_use >= 0.0 else (Rules.AIM_SPEED if _aiming else 1.0)
+	_target = _loot.nearest(own.global_position)
+	if free and not own.bot and (_clicked or (_trigger and weapon and Rules.WEAPONS[item["kind"]]["auto"])):
+		if primary(_aim_point()):
+			_clicked = false
+	if not _trigger:
+		_clicked = false
+	_update_hud(item, weapon, scoped)
+
+
+## Linksklick: was man in der Hand hat, abfeuern, werfen oder benutzen.
+func primary(point: Vector3) -> bool:
+	var item := _own_item()
+	if item.is_empty() or _fire_wait > 0.0 or _own_use >= 0.0:
+		return false
+	var own := _avatars.local_avatar
+	_fire_wait = 0.4
+	if Rules.is_weapon(item):
+		if _own_reload >= 0.0:
+			return false
+		if item["ammo"] <= 0:
+			_request(&"_rpc_reload", [])
+			return false
+		_fire_wait = Rules.WEAPONS[item["kind"]]["cooldown"]
+		item["ammo"] -= 1 # der Server berichtigt es
+		_face_time = 0.7
+		_shot_sound(item["kind"], own.global_position + Vector3.UP * 1.4)
+		_camera.kick(0.06 if Rules.WEAPONS[item["kind"]]["auto"] else 0.25)
+		_camera.pitch = minf(_camera.pitch + (0.004 if Rules.WEAPONS[item["kind"]]["auto"] else 0.02), _camera.pitch_max)
+	elif item["kind"] == "grenade":
+		_fire_wait = Rules.GRENADE_COOLDOWN
+		_face_time = 0.7
+	_request(&"_rpc_primary", [point, _aiming])
+	return true
+
+
+## Blick über die rechte Schulter; an einer Wand rückt er heran, sonst sähe man hindurch.
+func _shoulder(own: PlayerAvatar) -> Vector3:
+	var head := own.global_position + Vector3.UP * _camera.height
+	var side := Basis(Vector3.UP, _camera.yaw) * Vector3.RIGHT
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(head, head + side * 1.0, 1))
+	var room := 0.75 if hit.is_empty() else maxf(0.0, head.distance_to(hit["position"]) - 0.25)
+	return Vector3(room, 0.35, 0)
+
+
+## Punkt unter dem Fadenkreuz: Strahl ab der Figur, nicht schon ab der Kamera dahinter.
+func _aim_point() -> Vector3:
+	var view := _camera.camera.global_transform
+	var dir := -view.basis.z
+	var from := view.origin + dir * _camera._arm.get_hit_length()
+	var hit := _ray(from, from + dir * 300.0, _game.local_id())
+	return hit["position"] if not hit.is_empty() else from + dir * 300.0
+
+
+func _update_hud(item: Dictionary, weapon: bool, scoped: bool) -> void:
+	_hud.slots = own_slots
+	_hud.selected = own_selected
+	var own := _avatars.local_avatar
+	var health: float = _game.health_of(own.player_id)
+	var shield: float = _game.shield_of(own.player_id)
+	if health + shield < _hud.health + _hud.shield - 0.01:
+		_hud.show_hurt()
+	_hud.health = health
+	_hud.shield = shield
+	_hud.kills = _game.kills_of(own.player_id)
+	_hud.crosshair = not item.is_empty() and not scoped
+	_hud.progress = -1.0
+	if _own_use >= 0.0 and not item.is_empty() and not weapon:
+		_hud.progress = 1.0 - _own_use / maxf(0.1, Rules.ITEMS[item["kind"]]["use"])
+		_hud.progress_text = Rules.ITEMS[item["kind"]]["name"]
+	elif _own_reload >= 0.0 and weapon:
+		_hud.progress = 1.0 - _own_reload / Rules.WEAPONS[item["kind"]]["reload"]
+		_hud.progress_text = "Nachladen"
+	_hud.prompt = ""
+	if not _target.is_empty():
+		_hud.prompt = "E: " + _target["text"]
+		_hud.prompt_color = (_target["color"] as Color).lightened(0.15)
+
+
+# --- Nur Testbots (--bot) --------------------------------------------------------------------------
+
+var _bot_enemy := 0
+var _bot_look := 0.0
+var _bot_swap := 0.0
+var _bot_grab := 0.0
+var _bot_loot := {}
+var _bot_loot_time := 0.0
+var _bot_avoid: Dictionary = {}
+
+
+## Kämpfen, plündern, heilen. Liefert, wohin der Bot laufen soll (Weltrichtung x/z), oder Vector2.INF.
+func bot_think(delta: float, pos: Vector3, zone: Array) -> Vector2:
+	_bot_look -= delta
+	_bot_swap -= delta
+	_bot_grab -= delta
+	_bot_loot_time -= delta
+	if _hud == null or not _hud.active or _own_use >= 0.0:
+		return Vector2.INF
+	if _bot_look <= 0.0:
+		_bot_look = 0.4
+		_bot_enemy = _bot_find_enemy(pos)
+	if _bot_grab <= 0.0 and not _target.is_empty() and _bot_wants(_target):
+		_bot_grab = 0.6
+		_interact()
+	var own := _avatars.local_avatar
+	var armed: Array = range(own_slots.size()).filter(func(i: int) -> bool:
+		return Rules.is_weapon(own_slots[i]) or own_slots[i].get("kind") == "grenade")
+	if _bot_enemy == 0:
+		for i in own_slots.size(): # in Ruhe heilen
+			var kind: String = own_slots[i].get("kind", "")
+			var hurt: bool = _game.health_of(own.player_id) < 70.0
+			if (kind in ["bandage", "medkit"] and hurt) or (kind == "shield" and _game.shield_of(own.player_id) < 50.0):
+				_select(i)
+				primary(pos + Vector3.FORWARD)
+				return Vector2.ZERO
+	elif not armed.is_empty():
+		if _bot_swap <= 0.0: # alle Waffen einmal benutzen
+			_bot_swap = randf_range(2.0, 4.0)
+			_select(armed.pick_random())
+		var enemy := _avatars.get_avatar(_bot_enemy)
+		if enemy == null:
+			return Vector2.INF
+		var to := enemy.global_position - pos
+		_camera.yaw = atan2(-to.x, -to.z)
+		_face_time = 0.7
+		var miss := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * (0.3 + to.length() * 0.02)
+		primary(enemy.global_position + Vector3.UP * 1.0 + miss)
+		var ahead := Vector2(to.x, to.z).normalized()
+		return ahead if to.length() > 18.0 else ahead.orthogonal() * (1.0 if Time.get_ticks_msec() / 1500 % 2 == 0 else -1.0)
+	return _bot_walk_to_loot(pos, zone)
+
+
+func _bot_find_enemy(pos: Vector3) -> int:
+	var best := 0
+	var best_distance := 70.0
+	for id: int in _game.targets():
+		var avatar := _avatars.get_avatar(id)
+		if avatar == null or id == _game.local_id() or _game.same_unit(id, _game.local_id()):
+			continue
+		var distance := pos.distance_to(avatar.global_position)
+		if _game.is_down(id): # erst die, die noch stehen
+			distance += 40.0
+		if distance < best_distance and get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
+				pos + Vector3.UP * 1.4, avatar.global_position + Vector3.UP * 1.2, 1)).is_empty():
+			best = id
+			best_distance = distance
+	return best
+
+
+func _bot_wants(target: Dictionary) -> bool:
+	if target["chest"]:
+		return true
+	return _loot.items.has(target["id"]) and own_slots.has({})
+
+
+func _bot_walk_to_loot(pos: Vector3, zone: Array) -> Vector2:
+	if not own_slots.has({}):
+		return Vector2.INF
+	var gone: bool = not _bot_loot.is_empty() and (_loot.chests[_bot_loot["id"]]["open"] if _bot_loot["chest"] else not _loot.items.has(_bot_loot["id"]))
+	if _bot_loot.is_empty() or gone or _bot_loot_time <= 0.0:
+		if not _bot_loot.is_empty() and not gone:
+			_bot_avoid[[_bot_loot["chest"], _bot_loot["id"]]] = true # kam nicht hin
+		_bot_loot = _bot_pick_loot(pos, zone)
+		_bot_loot_time = 12.0
+	if _bot_loot.is_empty():
+		return Vector2.INF
+	var to: Vector3 = _bot_loot["pos"] - pos
+	return Vector2(to.x, to.z).normalized()
+
+
+func _bot_pick_loot(pos: Vector3, zone: Array) -> Dictionary:
+	var best := {}
+	var best_distance := 60.0
+	for is_chest: bool in [true, false]:
+		var list := _loot.chests if is_chest else _loot.items
+		for id: int in list:
+			var at: Vector3 = list[id]["pos"]
+			if _bot_avoid.has([is_chest, id]) or (is_chest and not _loot.is_ready(id)) \
+					or Vector2(at.x, at.z).distance_to(zone[0]) > zone[1]:
+				continue
+			if pos.distance_to(at) < best_distance:
+				best_distance = pos.distance_to(at)
+				best = { "chest": is_chest, "id": id, "pos": at }
+	return best

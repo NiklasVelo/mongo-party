@@ -45,6 +45,10 @@ func _ready() -> void:
 	wall.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	wall.cull_mode = BaseMaterial3D.CULL_DISABLED
 	variants.append(wall)
+	# Leuchtspuren (Battle Royale): dasselbe mit Vertex-Farben
+	var tracer := wall.duplicate()
+	tracer.vertex_color_use_as_albedo = true
+	variants.append(tracer)
 	# Leuchtende, glänzende Teile (Linsen, Figuren mit Randlicht und Emission)
 	var rim := StandardMaterial3D.new()
 	rim.rim_enabled = true

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "battle_royale"
+title = "Battle Royale"
+description = "Spring über der Insel ab, such dir in Kisten Waffen und bleib in der schrumpfenden Zone. Der letzte Spieler oder das letzte Team gewinnt."
+controls = "Leertaste abspringen · WASD lenken/laufen · Strg/C ducken · Linksklick schießen/benutzen · Rechtsklick zielen · R nachladen · 1–5/Mausrad Platz · E aufheben/öffnen, gedrückt halten: wiederbeleben · G ablegen"
+scene_path = "res://minigames/battle_royale/battle_royale.tscn"
+supports_solo = true
+supports_teams = true
+team_sizes = PackedInt32Array(2, 3)
+min_players = 2
+max_players = 8
+off_by_default = true
+max_duration = 390.0

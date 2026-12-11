@@ -1,6 +1,7 @@
 extends RefCounted
 ## Liste aller verfügbaren Minispiele.
-## Neues Minispiel: seine info.tres in MINIGAMES eintragen – mehr nicht.
+## Neues Minispiel: seine info.tres in MINIGAMES eintragen – mehr nicht. Soll es anfangs aus sein,
+## dort off_by_default setzen.
 ## Einbinden per: const MinigameRegistry := preload("res://core/minigame_registry.gd")
 
 const MINIGAMES: Array[String] = [
@@ -25,12 +26,12 @@ const MINIGAMES: Array[String] = [
 	"res://minigames/lasertag/info.tres",
 	"res://minigames/runner_sniper/info.tres",
 	"res://minigames/tasten_duell/info.tres",
+	"res://minigames/battle_royale/info.tres",
 ]
 
-## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames läuft
+## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames (oder --minigame ID) läuft
 ## oder MINIGAMES leer ist.
-const TEST_MINIGAMES: Array[String] = [
-]
+const TEST_MINIGAMES: Array[String] = []
 
 static var _cache: Dictionary = {}
 

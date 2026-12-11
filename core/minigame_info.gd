@@ -23,12 +23,17 @@ enum Record { NONE, HIGHEST, FASTEST }
 @export_range(2, 4) var max_teams := 4
 ## Feste Teamgröße (z. B. 2 = nur 2er-Teams). 0 = jede gleichmäßige Aufteilung.
 @export_range(0, 4) var team_size := 0
+## Mehrere erlaubte Teamgrößen (z. B. 2 und 3); geht keine auf, wird solo gespielt. Leer = egal.
+@export var team_sizes: PackedInt32Array = []
 ## Eigene Team-Namen und -Farben für dieses Minispiel (leer = Standard aus Teams).
 @export var team_names: PackedStringArray = []
 @export var team_colors: PackedColorArray = []
 ## Wird nur gewählt, wenn so viele Spieler da sind.
 @export_range(1, 8) var min_players := 1
 @export_range(1, 8) var max_players := 8
+## Im Menü „Modi & Mutationen“ anfangs ausgeschaltet; gespielt wird es nur, wenn der Spielleiter
+## es einschaltet.
+@export var off_by_default := false
 @export_group("Rekord")
 ## Ewiger Rekord auf dem Server: keiner, höchster Wert (Punkte) oder kürzeste Zeit (Sekunden).
 ## Siehe README, „Rekorde“.

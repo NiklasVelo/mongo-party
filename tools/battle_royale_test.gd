@@ -1,0 +1,1086 @@
+extends Node
+## Tests vom Battle Royale ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
+##   godot --headless --path . res://tools/battle_royale_test.tscn
+## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/battle_royale_lauf.sh
+
+const CmdLine := preload("res://core/cmdline.gd")
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const Teams := preload("res://core/teams.gd")
+const Rules := preload("res://minigames/battle_royale/br_rules.gd")
+const BrFighter := preload("res://minigames/battle_royale/br_fighter.gd")
+const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
+const BrMap := preload("res://minigames/battle_royale/br_map.gd")
+const ROLLS := 20000
+
+var _failed := 0
+var _checks := 0
+var _done: Array = []
+var _rng := RandomNumberGenerator.new()
+var _game: Node
+var _combat: Node
+var _loot: Node
+var _avatars: Node
+var _revive: Node
+## Freie, ebene Stelle (zugefrorener See)
+var _spot := Vector3.ZERO
+
+
+func _ready() -> void:
+	_rng.seed = 42
+	_test_rolls()
+	_test_damage()
+	_test_fighter()
+	_test_team_sizes()
+	await _test_game()
+	await _test_team_game()
+	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
+	_check(_done == ["solo", "team"], "nicht bis zum Ende gekommen: %s" % [_done])
+	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		printerr("FEHLER: ", what)
+
+
+func _near(a: float, b: float, tolerance := 0.01) -> bool:
+	return absf(a - b) <= tolerance
+
+
+# --- Stufen und Waffen würfeln --------------------------------------------------------------
+
+func _test_rolls() -> void:
+	var allowed := {
+		"pistol": [0, 1, 2], "smg": [0, 1, 2, 3, 4], "rifle": [0, 1, 2, 3, 4], "shotgun": [0, 1, 2, 3, 4],
+		"sniper": [3, 4], "rocket": [4],
+	}
+	var kinds := {}
+	var rarities := {}
+	for i in ROLLS * 2:
+		var item := Rules.roll_weapon(_rng)
+		kinds[item["kind"]] = int(kinds.get(item["kind"], 0)) + 1
+		var key := [item["kind"], item["rarity"]]
+		rarities[key] = int(rarities.get(key, 0)) + 1
+	_check(kinds.size() == 6, "nicht sechs Waffen: %s" % [kinds.keys()])
+	for kind: String in Rules.WEAPONS:
+		var share: float = 100.0 * kinds[kind] / (ROLLS * 2)
+		_check(_near(share, Rules.WEAPONS[kind]["chance"], 1.0), "%s: %.1f %% statt %.1f" % [kind, share, Rules.WEAPONS[kind]["chance"]])
+		var weights := Rules.rarity_weights(kind)
+		var total := 0.0
+		for w: float in weights:
+			total += w
+		_check(_near(total, 100.0), kind + ": Stufen ergeben nicht 100 %")
+		for r in 5:
+			var part: float = 100.0 * rarities.get([kind, r], 0) / kinds[kind]
+			_check(allowed[kind].has(r) == (part > 0.0), "%s gibt es in Stufe %d: %.1f %%" % [kind, r, part])
+			_check(_near(part, weights[r], 3.0), "%s Stufe %d: %.1f %% statt %.1f" % [kind, r, part, weights[r]])
+	# Joshs Häufigkeiten und die Stufen im Wortlaut
+	_check(Rules.WEAPONS.keys().map(func(k: String) -> float: return Rules.WEAPONS[k]["chance"]) == [25.0, 20.0, 20.0, 20.0, 10.0, 5.0], "Häufigkeit der Waffen")
+	_check(Rules.RARITY_WEIGHTS == [35.0, 30.0, 20.0, 11.0, 4.0], "Häufigkeit der Stufen")
+	var items := {}
+	for i in ROLLS:
+		var item := Rules.roll_item(_rng)
+		items[item["kind"]] = true
+		_check(item["count"] <= Rules.ITEMS[item["kind"]]["stack"], "Fundstelle mit zu vielen " + item["kind"])
+	_check(items.size() == 4, "nicht vier Gegenstände")
+	for i in 200:
+		var chest := Rules.roll_chest(_rng)
+		_check(chest.size() == 2 and Rules.is_weapon(chest[0]) and not Rules.is_weapon(chest[1]), "Kiste: %s" % [chest])
+	# Lootdrops: zwei oder drei, immer lila oder goldene Waffe und Heilung oder Schild
+	var counts := {}
+	for i in 1000:
+		var drop := Rules.roll_drop(_rng)
+		_check(drop.size() == 2 and Rules.is_weapon(drop[0]) and drop[0]["rarity"] >= Rules.Rarity.PURPLE and drop[0]["kind"] != "pistol"
+				and drop[1]["kind"] in ["medkit", "bandage", "shield"], "Lootdrop: %s" % [drop])
+		_check(drop[0]["kind"] != "rocket" or drop[0]["rarity"] == Rules.Rarity.GOLD, "lila Raketenwerfer")
+		var times := Rules.roll_drop_times(_rng)
+		counts[times.size()] = true
+	_check(counts.size() == 2 and counts.has(2) and counts.has(3), "Lootdrops je Runde: %s" % [counts.keys()])
+	# Netzformat
+	var list := [Rules.make_item("rocket", 4), {}, Rules.make_item("grenade", -1, 3)]
+	_check(Rules.unpack(Rules.pack(list)) == list, "Gegenstände gehen im Netz kaputt")
+	_check(Rules.unpack(PackedInt32Array([99, 0, 0, 0, 0])) == [{}], "unbekannte Art aus dem Netz")
+
+
+func _test_damage() -> void:
+	var josh := { # Schaden, Kugeln, Magazin, Pause, Nachladen
+		"pistol": [25, 1, 12, 0.25, 1.2], "smg": [12, 1, 30, 0.08, 1.8], "rifle": [22, 1, 30, 0.15, 2.2],
+		"shotgun": [11, 8, 5, 0.9, 3.0], "sniper": [110, 1, 5, 1.5, 2.5], "rocket": [100, 1, 1, 0.5, 3.0],
+	}
+	for kind: String in josh:
+		var w: Dictionary = Rules.WEAPONS[kind]
+		var j: Array = josh[kind]
+		_check(_near(Rules.damage(kind, Rules.Rarity.BLUE), j[0]) and w["pellets"] == j[1] and w["mag"] == j[2]
+				and (kind == "rocket" or w["cooldown"] == j[3]) and w["reload"] == j[4], kind + ": Blau ist nicht Joshs Wert")
+		var factors := [0.9, 0.95, 1.0, 1.05, 1.1]
+		for r in 5:
+			_check(_near(Rules.damage(kind, r), j[0] * factors[r]), "%s Stufe %d: Schaden" % [kind, r])
+		_check(_near(Rules.damage(kind, 2, true), j[0] * (2.0 if kind == "sniper" else (1.0 if kind == "rocket" else 1.5))), kind + ": Kopftreffer")
+	_check(Rules.make_item("rocket", 4)["ammo"] + Rules.make_item("rocket", 4)["reserve"] == 5, "nicht fünf Raketen")
+	_check(Rules.blast_factor(0.5) == 1.0 and Rules.blast_factor(5.0) == 0.0 and Rules.blast_factor(3.0) == 0.5, "Explosion")
+
+
+# --- Inventar, Feuerrate, Nachladen, Heilen -----------------------------------------------------
+
+func _test_fighter() -> void:
+	var f := BrFighter.new()
+	_check(f.slots.size() == 5 and not f.try_fire(1.0), "leere Hände schießen")
+	f.take_in(Rules.make_item("rifle", 2))
+	# Dauerfeuer, viel schneller angefragt als erlaubt
+	var shots := 0
+	var t := 10.0
+	while t < 13.0:
+		shots += int(f.try_fire(t))
+		t += 0.01
+	_check(shots <= 22 and shots >= 19, "Sturmgewehr schießt %d mal in 3 s" % shots)
+	while f.item()["ammo"] > 0:
+		f.try_fire(t)
+		t += 0.15
+	_check(f.reload_end > t and not f.try_fire(t + 1.0), "schießt beim Nachladen")
+	f.tick(f.reload_end)
+	_check(f.item()["ammo"] == 30 and f.try_fire(t + 5.0), "Nachladen")
+	f.start_reload(t + 5.0)
+	f.select(3)
+	f.tick(t + 20.0)
+	f.select(0)
+	_check(f.item()["ammo"] == 29, "Platzwechsel bricht Nachladen nicht ab")
+	_check(not f.select(5) and not f.select(-1) and f.selected == 0, "Platz 6 gewählt")
+	# Raketen gehen aus
+	var r := BrFighter.new()
+	r.take_in(Rules.make_item("rocket", 4))
+	var rockets := 0
+	for i in 400:
+		rockets += int(r.try_fire(i * 0.1))
+		r.tick(i * 0.1)
+	_check(rockets == 5, "%d Raketen statt 5" % rockets)
+	# Nicht durch Waffentausch schneller schießen
+	var q := BrFighter.new()
+	q.take_in(Rules.make_item("sniper", 4))
+	q.take_in(Rules.make_item("sniper", 4))
+	_check(q.try_fire(1.0) and q.select(1) and not q.try_fire(1.2), "Waffentausch umgeht die Feuerrate")
+	# Stapel, voller Rucksack, Tausch
+	var g := BrFighter.new()
+	_check(g.take_in(Rules.make_item("grenade", -1, 2)).is_empty() and g.take_in(Rules.make_item("grenade", -1, 2)).is_empty()
+			and g.slots[0]["count"] == 3 and g.slots[1]["count"] == 1, "Granaten stapeln: %s" % [g.slots])
+	for kind: String in ["pistol", "smg", "shotgun"]:
+		g.take_in(Rules.make_item(kind, 0))
+	_check(not g.slots.has({}), "Plätze: %s" % [g.slots])
+	_check(g.take_in(Rules.make_item("grenade", -1, 3)).get("count") == 1 and g.slots[1]["count"] == 3, "Rest bleibt liegen")
+	_check(g.take_in(Rules.make_item("grenade", -1, 1)).get("count") == 1 and g.slots[0]["count"] == 3, "voller Stapel getauscht")
+	g.select(2)
+	_check(g.take_in(Rules.make_item("rifle", 4)).get("kind") == "pistol" and g.item()["kind"] == "rifle", "Tausch mit dem gewählten Platz")
+	_check(g.drop_selected()["kind"] == "rifle" and g.item().is_empty() and g.drop_all().size() == 4, "Ablegen")
+	# Heilung und Schild
+	var h := BrFighter.new()
+	h.take_in(Rules.make_item("bandage", -1, 2))
+	_check(not h.start_use(0.0, 100.0, 0.0), "Verband bei vollem Leben")
+	_check(h.start_use(0.0, 50.0, 0.0) and h.tick(1.9) == "" and not h.start_use(1.0, 50.0, 0.0), "Verband zu früh fertig")
+	_check(h.tick(2.0) == "bandage" and h.slots[0]["count"] == 1 and h.tick(9.0) == "", "Verband")
+	h.start_use(10.0, 50.0, 0.0)
+	h.select(1)
+	_check(h.tick(20.0) == "" and h.slots[0]["count"] == 1, "Platzwechsel bricht Heilen nicht ab")
+	_check(BrFighter.apply_use("bandage", 50.0, 0.0) == [80.0, 0.0] and BrFighter.apply_use("bandage", 90.0, 5.0) == [100.0, 5.0]
+			and BrFighter.apply_use("medkit", 1.0, 7.0) == [100.0, 7.0] and BrFighter.apply_use("shield", 40.0, 30.0) == [40.0, 80.0]
+			and BrFighter.apply_use("shield", 40.0, 70.0) == [40.0, 100.0], "Wirkung von Heilung und Schild")
+	_check(Rules.ITEMS["bandage"]["use"] == 2.0 and Rules.ITEMS["medkit"]["use"] == 5.0 and Rules.ITEMS["shield"]["use"] == 3.0
+			and Rules.ITEMS["grenade"]["stack"] == 3 and Rules.ITEMS["bandage"]["stack"] == 3 and Rules.ITEMS["medkit"]["stack"] == 1
+			and Rules.ITEMS["shield"]["stack"] == 2, "Joshs Werte der Gegenstände")
+
+
+# --- Echte Runde: Spieler 1 ist Host (also auch Kamera und Anzeige), 2 bis 4 sind Gegner ----------
+
+func _test_game() -> void:
+	var main := Node.new()
+	main.name = "Main"
+	var world := Node3D.new()
+	world.name = "World"
+	main.add_child(world)
+	get_tree().root.add_child.call_deferred(main)
+	await get_tree().process_frame
+	GameManager.set_process(false)
+	CmdLine.get_args()["minigame"] = "battle_royale"
+	await _start([1, 2, 3, 4], [])
+
+	await _test_spots(_game.get("_map"))
+	_test_not_landed()
+	for id in [1, 2, 3, 4]:
+		_game._phase[id] = _game.Phase.GROUND
+	await _test_loot()
+	await _test_drops()
+	await _test_shots()
+	await _test_explosions()
+	await _test_vitals()
+	await _test_out()
+	await _test_local()
+	_stop()
+	_done.append("solo")
+
+
+## Neue Runde mit diesen Spielern und Teams ([] = solo), Uhr und Schritte macht der Test.
+func _start(ids: Array, teams: Array) -> void:
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	NetworkManager.players.clear()
+	for id: int in ids:
+		NetworkManager.players[id] = { "name": "S%d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
+	CmdLine.get_args()["mode"] = "solo"
+	GameManager._start_round()
+	if not teams.is_empty():
+		GameManager._unload_minigame()
+		GameManager._loaded_round = 0
+		GameManager.teams = teams
+		GameManager._set_phase(GameManager.Phase.INTRO)
+	await get_tree().process_frame
+	_game = GameManager.minigame
+	_combat = _game.get_node("Combat")
+	_loot = _game.get_node("Loot")
+	_avatars = _game.get_node("Avatars")
+	_revive = _game.get_node("Revive")
+	var map: RefCounted = _game.get("_map")
+	_spot = Vector3(26, map.ground_y(26, -104) + 0.02, -104)
+	GameManager._set_phase(GameManager.Phase.PLAYING)
+	_game.set_process(false)
+	_game.set_physics_process(false)
+	for id: int in _avatars.avatars:
+		_avatars.get_avatar(id).set_physics_process(false)
+	_game._clock = 30.0
+
+
+func _stop() -> void:
+	GameManager._on_disconnected("")
+	NetworkManager.mode = NetworkManager.Mode.OFFLINE
+
+
+func _place(id: int, pos: Vector3) -> void:
+	_avatars.force_position(id, pos)
+	_avatars.get_avatar(id).global_position = pos
+
+
+## Alle nach _spot: 1 in der Mitte, die anderen weit weg.
+func _reset() -> void:
+	for id: int in _game._alive:
+		_place(id, _spot + Vector3(0, 0, 0) if id == 1 else _spot + Vector3(id * 2.0 - 6.0, 0, 11))
+		_game._health[id] = 100.0
+		_game._shield[id] = 0.0
+		_combat.fighters[id] = BrFighter.new()
+	_game._clock += 10.0
+	await _frames()
+
+
+func _frames() -> void:
+	for i in 3:
+		await get_tree().physics_frame
+
+
+func _give(id: int, kind: String, rarity := -1, count := 1) -> void:
+	_combat.fighters[id].take_in(Rules.make_item(kind, rarity, count))
+
+
+func _chest_at(id: int) -> Vector3:
+	return _avatars.position_of(id) + Vector3.UP * 1.0
+
+
+func _test_spots(map: RefCounted) -> void:
+	_check(_loot.chests.size() == 40, "%d Kisten" % _loot.chests.size())
+	_check(_loot.items.size() == 60, "%d Fundstellen" % _loot.items.size())
+	var spots := BrLoot.make_spots(map)
+	var again := BrMap.new()
+	var root := Node3D.new()
+	again.build(root, false)
+	_check(BrLoot.make_spots(again) == spots, "Plätze der Beute sind nicht überall gleich")
+	root.free()
+	await _frames()
+	var space: PhysicsDirectSpaceState3D = _game.get_world_3d().direct_space_state
+	for list: Array in [[spots["chests"], 0.72, "Kiste"], [spots["ground"], 0.0, "Fundstelle"]]:
+		for pos: Vector3 in list[0]:
+			# Boden direkt darunter (neben der Kiste, die selbst fest ist)
+			var up: Vector3 = pos + Vector3.UP * 1.4
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(up, pos + Vector3.DOWN * 2.0, 1))
+			_check(not hit.is_empty() and _near(hit["position"].y, pos.y + list[1], 0.35), "%s schwebt oder steckt fest: %s" % [list[2], pos])
+			# Von mindestens einer Seite kommt man heran
+			var free := 0
+			for i in 8:
+				var side := Vector3.UP * 1.0 + Vector3(cos(i * PI / 4), 0, sin(i * PI / 4)) * 1.3
+				free += int(space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP, pos + side, 1)).is_empty())
+			_check(free >= 2, "%s eingemauert: %s" % [list[2], pos])
+
+
+func _test_not_landed() -> void:
+	_give(1, "rifle", 2)
+	_check(not _combat.server_primary(1, _spot, false), "schießt im Flugzeug")
+	_game._phase[1] = _game.Phase.CHUTE
+	_check(not _combat.server_primary(1, _spot, false) and not _combat.server_interact(1, true, 0), "handelt am Fallschirm")
+	_check(_combat._projectiles.is_empty() and _combat._shots.is_empty(), "Schuss in der Luft")
+
+
+# --- Kisten und Aufheben ------------------------------------------------------------------------
+
+func _test_loot() -> void:
+	await _reset()
+	var chest: Vector3 = _loot.chests[0]["pos"]
+	_place(1, _spot)
+	_check(not _combat.server_interact(1, true, 0) and not _loot.chests[0]["open"], "Kiste aus der Ferne geöffnet")
+	_check(not _combat.server_interact(1, true, 999) and not _combat.server_interact(1, false, 999), "Unbekanntes geöffnet")
+	_place(1, chest + Vector3(0, 0, 1.4))
+	_place(2, chest + Vector3(0, 0, 1.6))
+	await _frames()
+	_game._clock += 1.0
+	var before: Array = _loot.items.keys()
+	_check(_combat.server_interact(1, true, 0) and _loot.chests[0]["open"], "Kiste geht nicht auf")
+	var fresh: Array = _loot.items.keys().filter(func(i: int) -> bool: return not before.has(i))
+	_check(fresh.size() == 2, "Kiste gibt %d Dinge" % fresh.size())
+	for i: int in fresh:
+		var at: Vector3 = _loot.items[i]["pos"]
+		_check(at.distance_to(chest) < 1.8 and _near(at.y, chest.y, 0.4), "Inhalt liegt falsch: %s" % at)
+	_game._clock += 1.0
+	_check(not _combat.server_interact(2, true, 0) and _loot.items.size() == before.size() + 2, "Kiste zweimal geöffnet")
+	# Aufheben: nur einer bekommt es
+	_game._clock += 1.0
+	_check(_combat.server_interact(1, false, fresh[0]), "Aufheben")
+	_game._clock += 1.0
+	_check(not _combat.server_interact(2, false, fresh[0]), "zweimal aufgehoben")
+	_check(_combat.fighters[1].slots.filter(func(s: Dictionary) -> bool: return not s.is_empty()).size() == 1
+			and _combat.fighters[2].slots.count({}) == 5, "Inventar nach dem Aufheben")
+	# Nicht durch die Hauswand: außen an der Nordwand, Kiste innen
+	_place(1, chest + Vector3(0, 0, -1.9))
+	await _frames()
+	_loot.chests[0]["open"] = false
+	_game._clock += 1.0
+	_check(not _combat.server_interact(1, true, 0), "Kiste durch die Wand geöffnet")
+	_check(chest.distance_to(_avatars.position_of(1)) < 2.4 and _loot.nearest(_avatars.position_of(1)).get("id", -1) != 0, "Kiste wird durch die Wand angeboten")
+	_loot.chests[0]["open"] = true
+	# Anfragen im Dauerfeuer
+	_place(1, _loot.items[fresh[1]]["pos"])
+	_game._clock += 1.0
+	_combat.server_interact(1, true, 0)
+	_check(not _combat.server_interact(1, false, fresh[1]), "Anfragen ohne Pause")
+	# Ablegen
+	var count: int = _loot.items.size()
+	_combat.server_drop(1)
+	_check(_loot.items.size() == count + 1 and _combat.fighters[1].slots.count({}) == 5, "Ablegen")
+
+
+func _test_drops() -> void:
+	await _reset()
+	# Nach Plan: in den nächsten Kreis
+	_game._zone.generate(_rng, func(p: Vector2) -> bool: return _game._map.ground_y(p.x, p.y) > 0.3)
+	_loot._drop_times.assign([70.0, 150.0, 220.0])
+	for time: float in [70.0, 150.0, 220.0]:
+		_game._clock = time
+		var circle: Array = _game._zone.next_circle(time)
+		_loot.server_tick()
+		_loot.server_tick()
+		var number: int = _loot.chests.keys().max()
+		var pos: Vector3 = _loot.chests[number]["pos"]
+		_check(Vector2(pos.x, pos.z).distance_to(circle[0]) <= circle[1], "Lootdrop außerhalb des nächsten Kreises: %s" % pos)
+		_check(_near(_loot.chests[number]["land"], time + 12.0), "Landezeit")
+	_check(_loot.chests.size() == 43 and _loot.open_drops().size() == 3, "%d Lootdrops" % (_loot.chests.size() - 40))
+	# Erst nach der Landung, aus der Nähe, einmal
+	_loot.server_drop([Vector2(_spot.x, _spot.z), 0.0])
+	var last: int = _loot.chests.keys().max()
+	var at: Vector3 = _loot.chests[last]["pos"]
+	_check(at.distance_to(_spot) < 1.0, "Lootdrop fällt nach %s" % at)
+	_place(1, at + Vector3(1.5, 0, 0))
+	_check(not _combat.server_interact(1, true, last), "Lootdrop in der Luft geöffnet")
+	_game._clock += 12.5
+	_place(1, at + Vector3(6, 0, 0))
+	_check(not _combat.server_interact(1, true, last), "Lootdrop aus der Ferne geöffnet")
+	_place(1, at + Vector3(1.5, 0, 0))
+	_game._clock += 1.0
+	var before: int = _loot.items.size()
+	_check(_combat.server_interact(1, true, last) and _loot.items.size() == before + 2, "Lootdrop geht nicht auf")
+	_game._clock += 1.0
+	_check(not _combat.server_interact(1, true, last), "Lootdrop zweimal geöffnet")
+	_loot.update_visuals(0.016, _spot)
+	for i: int in _loot.items.keys().slice(-2):
+		_loot.server_remove(i)
+	for d: int in _loot.chests.keys().filter(_loot.is_drop):
+		_loot.chests[d]["open"] = true
+
+
+# --- Treffer --------------------------------------------------------------------------------------
+
+func _test_shots() -> void:
+	await _reset()
+	_place(2, _spot + Vector3(0, 0, -8))
+	await _frames()
+	_give(1, "sniper", 4)
+	_check(_combat.server_primary(1, _chest_at(2), true), "Schuss geht nicht")
+	_check(_game._died.has(2) and _game._health[2] == 0.0, "Sniper tötet nicht: %s" % _game._health[2])
+	_game._died.clear()
+	# Stufen wirken auch im Spiel (Rumpftreffer, gezielt, ganz nah)
+	for rarity: int in [0, 2, 4]:
+		await _reset()
+		_place(2, _spot + Vector3(0, 0, -3))
+		await _frames()
+		_give(1, "rifle", rarity)
+		_combat.server_primary(1, _chest_at(2), true)
+		_check(_near(_game._health[2], 100.0 - 22.0 * [0.9, 0.0, 1.0, 0.0, 1.1][rarity]), "Sturmgewehr Stufe %d: Leben %s" % [rarity, _game._health[2]])
+	# Kopf
+	await _reset()
+	_place(2, _spot + Vector3(0, 0, -3))
+	await _frames()
+	_give(1, "pistol", 2)
+	_combat.server_primary(1, _chest_at(2) + Vector3.UP * 0.65, true)
+	_check(_near(_game._health[2], 62.5), "Kopftreffer: %s" % _game._health[2])
+	# Feuerrate, Munition, gefälschte Wünsche
+	await _reset()
+	_give(1, "pistol", 0)
+	_check(_combat.server_primary(1, _spot + Vector3(0, 1, -5), false) and not _combat.server_primary(1, _spot + Vector3(0, 1, -5), false), "Pistole im selben Moment zweimal")
+	_combat._rpc_primary(Vector3(NAN, 0, 0), false)
+	_check(_combat.fighters[1].item()["ammo"] == 11, "Schuss auf NaN")
+	_check(not _combat.server_primary(99, _spot, false), "Fremder schießt")
+	# Hinter Deckung passiert nichts
+	await _reset()
+	var wall := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4, 4, 0.3)
+	col.shape = box
+	wall.add_child(col)
+	_game.add_child(wall)
+	wall.global_position = _spot + Vector3(0, 1, -2)
+	_place(2, _spot + Vector3(0, 0, -4))
+	await _frames()
+	_give(1, "sniper", 3)
+	_combat.server_primary(1, _chest_at(2), true)
+	_check(_game._health[2] == 100.0, "durch die Wand geschossen")
+	_combat.explode(_spot + Vector3(0, 0.5, -1.7), 100.0, 1)
+	_check(_game._health[2] == 100.0 and _game._health[1] < 100.0, "Explosion geht durch die Wand")
+	wall.free()
+	_game._died.clear()
+	# Teams: kein Schaden an Kollegen
+	await _reset()
+	_game.teams = [[1, 2], [3, 4]]
+	_place(2, _spot + Vector3(0, 0, -3))
+	await _frames()
+	_give(1, "rifle", 4)
+	_combat.server_primary(1, _chest_at(2), true)
+	_combat.explode(_spot + Vector3(0, 0.5, -3), 80.0, 1)
+	_check(_game._health[2] == 100.0 and _game._health[1] < 100.0, "Teamkollege verletzt: %s" % _game._health)
+	_game.teams = []
+	# Wer am Boden liegt/raus ist, schießt nicht
+	_game._phase[1] = _game.Phase.OUT
+	_game._clock += 5.0
+	_check(not _combat.server_primary(1, _chest_at(3), true), "Ausgeschiedener schießt")
+	_game._phase[1] = _game.Phase.GROUND
+	_game._died.clear()
+
+
+func _test_explosions() -> void:
+	await _reset()
+	_place(2, _spot + Vector3(0, 0, -8))
+	_place(3, _spot + Vector3(2.5, 0, -8))
+	await _frames()
+	_give(1, "rocket", 4)
+	_check(_combat.server_primary(1, _chest_at(2), true) and _combat._projectiles.size() == 1, "Rakete fliegt nicht")
+	for i in 60:
+		_combat.server_tick(1.0 / 60.0)
+	_check(_combat._projectiles.is_empty() and _game._health[2] <= 0.0, "Rakete trifft nicht: %s" % _game._health[2])
+	_check(_game._health[3] < 100.0 and _game._health[3] > 0.0, "kein Schaden im Umkreis: %s" % _game._health[3])
+	_game._died.clear()
+	await _reset()
+	_give(1, "grenade", -1, 2)
+	_check(_combat.server_primary(1, _spot + Vector3(0, 0, -20), false), "Wurf")
+	_check(_combat.fighters[1].item()["count"] == 1, "Granate nicht verbraucht")
+	var time := 0.0
+	var last := Vector3.ZERO
+	while not _combat._projectiles.is_empty() and time < 5.0:
+		last = _combat._projectiles.values()[0]["pos"]
+		_combat.server_tick(1.0 / 60.0)
+		time += 1.0 / 60.0
+	_check(_near(time, 2.5, 0.05), "Zünder: %s s" % time)
+	_check(last.distance_to(_spot) > 5.0 and _near(last.y, _game._map.ground_y(last.x, last.z), 1.5), "Granate landet bei %s" % last)
+
+
+# --- Leben, Schild, Heilung -----------------------------------------------------------------------
+
+func _test_vitals() -> void:
+	await _reset()
+	_game._shield[2] = 50.0
+	_check(_game.server_damage(2, 30.0, _game.Cause.PLAYER, 1) == 30.0 and _game._shield[2] == 20.0 and _game._health[2] == 100.0, "Schild hält nicht")
+	_game.server_damage(2, 30.0, _game.Cause.PLAYER, 1)
+	_check(_game._shield[2] == 0.0 and _game._health[2] == 90.0, "Schaden nach dem Schild")
+	_game._shield[2] = 50.0
+	_game.server_damage(2, 10.0, _game.Cause.ZONE)
+	_check(_game._shield[2] == 50.0 and _game._health[2] == 80.0, "Zone geht nicht am Schild vorbei")
+	# Über den Server benutzen
+	_give(2, "shield", -1, 2)
+	_check(_combat.server_primary(2, _spot, false) and _combat.fighters[2].is_using(), "Schildtrank")
+	_check(_combat.max_run(2, 8.5) < 8.5, "rennt beim Trinken")
+	_game._clock += 2.9
+	_combat.server_tick(0.1)
+	_check(_game._shield[2] == 50.0, "Schild zu früh")
+	_game._clock += 0.2
+	_combat.server_tick(0.1)
+	_check(_game._shield[2] == 100.0 and _combat.fighters[2].item()["count"] == 1, "Schild: %s" % _game._shield[2])
+	_check(not _combat.server_primary(2, _spot, false), "Trank bei vollem Schild")
+	_give(2, "medkit")
+	_combat.fighters[2].select(1)
+	_combat.server_primary(2, _spot, false)
+	_game._clock += 5.1
+	_combat.server_tick(0.1)
+	_check(_game._health[2] == 100.0 and _combat.fighters[2].item().is_empty(), "Verbandskasten")
+	_game.server_set_vitals(2, 500.0, 500.0)
+	_check(_game._health[2] == 100.0 and _game._shield[2] == 100.0, "mehr als voll")
+
+
+func _test_out() -> void:
+	await _reset()
+	_give(4, "rifle", 3)
+	_give(4, "bandage", -1, 2)
+	var count: int = _loot.items.size()
+	_game.server_damage(4, 500.0, _game.Cause.PLAYER, 1)
+	_game._flush_deaths()
+	_check(not _game._alive.has(4) and _loot.items.size() == count + 2, "Inventar fällt nicht")
+	_check(_game.kills_of(1) == 1, "Abschuss zählt nicht")
+	_check(not _combat.server_primary(4, _spot, false) and not _combat.fighters.has(4), "Ausgeschiedener handelt")
+	_check(_combat._hitboxes[4].collision_layer == 0, "Ausgeschiedener steht im Weg")
+	# Mittendrin gegangen
+	_give(3, "pistol", 1)
+	count = _loot.items.size()
+	NetworkManager.players.erase(3)
+	_game.on_player_left(3)
+	_check(_loot.items.size() == count + 1 and not _combat.fighters.has(3), "Wer geht, lässt nichts fallen")
+	await _frames()
+
+
+# --- Eingabe, Kamera und Anzeige der eigenen Figur ---------------------------------------------------
+
+func _test_local() -> void:
+	_place(1, _spot)
+	_place(2, _spot + Vector3(0, 0, -8))
+	_game._health[2] = 100.0
+	_game._shield[2] = 0.0
+	_combat.fighters[1] = BrFighter.new()
+	_give(1, "rifle", 4)
+	_give(1, "sniper", 3)
+	_game._own_air = false
+	_game._clock += 10.0
+	_game._camera.yaw = 0.0
+	_game._camera.pitch = 0.0
+	_game._process(0.016)
+	_game._camera.snap_to_target()
+	await _frames()
+	_combat.server_tick(0.1)
+	_check(_combat.own_slots[0].get("kind") == "rifle" and _combat._hud.active, "Anzeige kennt das Inventar nicht")
+	_check(_combat._holders[1].get_child_count() > 0 and _avatars.get_avatar(1).character.holds_item, "Waffe nicht in der Hand")
+	for i in 5:
+		await get_tree().process_frame
+	var aim: Vector3 = _combat._aim_point()
+	_check(aim.is_finite() and aim.distance_to(_spot) > 3.0, "Fadenkreuz zeigt auf %s" % aim)
+	_check(_combat.primary(_chest_at(2)), "Linksklick schießt nicht")
+	_check(_game._health[2] < 100.0, "eigener Schuss trifft nicht")
+	_check(not _combat.primary(_chest_at(2)), "zweiter Schuss ohne Pause")
+	_check(_avatars.get_avatar(1).character.holds_item and _combat._face_time > 0.0, "Figur dreht sich nicht zum Ziel")
+	# Platz 2 per Taste, dann per Server bestätigt
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_2
+	key.pressed = true
+	_combat._unhandled_input(key)
+	_check(_combat.own_selected == 1 and _combat.fighters[1].selected == 1, "Taste 2 wählt nicht Platz 2")
+	key.physical_keycode = KEY_G
+	_combat._unhandled_input(key)
+	_check(_combat.fighters[1].item().is_empty(), "G legt nicht ab")
+	_place(1, _spot)
+	_game._process(0.016)
+	_check(not _combat._target.is_empty() and _combat._target["text"] == "Sniper (Lila)" and _combat._hud.prompt == "E: Sniper (Lila)"
+			and _combat._target["color"] == Rules.RARITY_COLORS[3], "Stufe beim Aufheben: %s" % _combat._target)
+	_game._clock += 1.0
+	key.physical_keycode = KEY_E
+	_combat._unhandled_input(key)
+	_check(_combat.fighters[1].item().get("kind") == "sniper", "E hebt nicht auf")
+	# Der Server bleibt beim Wort: Anzeige folgt ihm
+	_combat.server_tick(0.1)
+	_check(_combat.own_slots == _combat.fighters[1].slots, "Anzeige weicht vom Server ab")
+	for i in 3:
+		_game._process(0.016)
+		await get_tree().process_frame
+
+
+# --- Teams: Aufteilung je Spielerzahl -----------------------------------------------------------------
+
+func _test_team_sizes() -> void:
+	var info := MinigameRegistry.get_info("battle_royale")
+	_check(info.resource_path in MinigameRegistry.MINIGAMES and info.off_by_default, "Battle Royale ist im Menü nicht anfangs aus")
+	_check(info.mutations.is_empty() and info.record == MinigameInfo.Record.NONE, "Battle Royale hat Mutation oder Rekord")
+	for text: String in [info.title, info.description, info.controls]:
+		_check(not text.to_lower().contains("fortnite"), "geschützter Name: " + text)
+	CmdLine.get_args().erase("mode")
+	# Spielerzahl -> mögliche Teamgrößen (1 = solo)
+	var expected := { 1: [1], 2: [1], 3: [1], 4: [1, 2], 5: [1], 6: [1, 2, 3], 7: [1], 8: [1, 2] }
+	for n: int in expected:
+		_check(_drawn_sizes(info, n) == expected[n], "%d Spieler: Teamgrößen %s" % [n, _drawn_sizes(info, n)])
+		CmdLine.get_args()["mode"] = "team"
+		var forced: Array = expected[n] if expected[n].size() == 1 else expected[n].slice(1)
+		_check(_drawn_sizes(info, n) == forced, "%d Spieler, --mode team: %s" % [n, _drawn_sizes(info, n)])
+		CmdLine.get_args()["mode"] = "solo"
+		_check(_drawn_sizes(info, n) == [1], "%d Spieler, --mode solo" % n)
+		CmdLine.get_args().erase("mode")
+	CmdLine.get_args()["mode"] = "team"
+	for size: int in [2, 3]:
+		CmdLine.get_args()["team-size"] = str(size)
+		_check(_drawn_sizes(info, 6) == [size], "--team-size %d: %s" % [size, _drawn_sizes(info, 6)])
+	CmdLine.get_args().erase("team-size")
+	CmdLine.get_args().erase("mode")
+	# Die anderen Minispiele teilen auf wie immer
+	for path: String in MinigameRegistry.MINIGAMES:
+		var other: MinigameInfo = load(path)
+		if other == info:
+			continue
+		_check(other.team_sizes.is_empty(), other.id + " hat Teamgrößen")
+		for n in range(1, 9):
+			var sizes := {}
+			for count in range(2, other.max_teams + 1):
+				if other.supports_teams and n % count == 0 and n / count >= 2 and (other.team_size == 0 or n / count == other.team_size):
+					sizes[n / count] = true
+			if other.supports_solo or sizes.is_empty():
+				sizes[1] = true
+			var all := sizes.keys()
+			all.sort()
+			_check(_drawn_sizes(other, n) == all, "%s mit %d Spielern: %s statt %s" % [other.id, n, _drawn_sizes(other, n), all])
+
+
+## Welche Teamgrößen kommen für so viele Spieler vor?
+func _drawn_sizes(info: MinigameInfo, n: int) -> Array:
+	var sizes := {}
+	var ids: Array[int] = []
+	ids.assign(range(1, n + 1))
+	for i in 60:
+		var count: int = GameManager._choose_team_count(info, n)
+		if count == 0:
+			sizes[1] = true
+			continue
+		var all: Array = []
+		for team: Array in Teams.make_teams(ids, count):
+			sizes[team.size()] = true
+			all.append_array(team)
+		all.sort()
+		_check(all == ids, "Aufteilung %s" % [all])
+	var list := sizes.keys()
+	list.sort()
+	return list
+
+
+# --- Teamrunde -----------------------------------------------------------------------------------------
+
+func _test_team_game() -> void:
+	await _test_down()
+	await _test_revive()
+	await _test_revive_abort()
+	await _test_revive_key()
+	await _test_team_out()
+	await _test_team_leave()
+	await _test_team_end()
+	_stop()
+	_done.append("team")
+
+
+## Neue Runde im Team; alle gelandet, Teamkollegen von 1 stehen gleich daneben.
+func _start_teams(teams: Array) -> void:
+	_stop()
+	var ids: Array = []
+	for team: Array in teams:
+		ids.append_array(team)
+	ids.sort()
+	await _start(ids, teams)
+	for id: int in ids:
+		_game._phase[id] = _game.Phase.GROUND
+	_game._zone.centers.assign([Vector2.ZERO])
+	await _reset()
+	for i in range(1, teams[0].size()):
+		_place(teams[0][i], _spot + Vector3(1.2 * i, 0, 0))
+	await _frames()
+
+
+func _tick(seconds: float) -> void:
+	for i in roundi(seconds / 0.05):
+		_game._clock += 0.05
+		_game._server_tick(0.05)
+
+
+func _hit(id: int, amount := 500.0, by := 4) -> float:
+	var done: float = _game.server_damage(id, amount, _game.Cause.PLAYER, by)
+	_game._flush_deaths()
+	return done
+
+
+func _left(id: int) -> float:
+	return _revive.downed[id]["left"] if _revive.is_down(id) else -1.0
+
+
+func _test_down() -> void:
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_check(_game.is_team_mode() and _game._alive_units().size() == 2, "keine Teamrunde")
+	_check(_avatars.get_avatar(2).character.get_node("Model/NameTag").visible
+			and not _avatars.get_avatar(4).character.get_node("Model/NameTag").visible, "Namen der Mitspieler")
+	_give(2, "rifle", 2)
+	_give(2, "medkit")
+	_combat.fighters[2].select(1)
+	_game._health[2] = 40.0
+	_check(_combat.server_primary(2, _spot, false) and _combat.fighters[2].is_using(), "Heilen beginnt nicht")
+	var items: int = _loot.items.size()
+	var stand: float = _combat._hitboxes[2].get_child(0).shape.height
+	_hit(2, 60.0)
+	_check(_revive.is_down(2) and _game._alive.has(2) and not _game._out_order.has(2), "geht nicht zu Boden")
+	_check(_left(2) == 25.0 and _game._health[2] == 0.0, "Restzeit %s" % _left(2))
+	_check(_loot.items.size() == items and _combat.fighters[2].slots.count({}) == 3, "Inventar fällt schon am Boden")
+	_check(not _combat.fighters[2].is_using(), "Heilen läuft am Boden weiter")
+	_check(not _game.can_fight(2), "Liegender darf kämpfen")
+	_game._clock += 6.0
+	_combat.fighters[2].select(0)
+	_check(not _combat.server_primary(2, _chest_at(4), true), "Liegender schießt")
+	_combat.fighters[2].select(1)
+	_check(not _combat.server_primary(2, _spot, false), "Liegender heilt sich")
+	_combat.server_drop(2)
+	_loot.spill([Rules.make_item("pistol", 0)], _avatars.position_of(2), 0.0)
+	_check(_combat.fighters[2].slots.count({}) == 3 and not _combat.server_interact(2, false, _loot.items.keys().max()), "Liegender hebt auf oder legt ab")
+	_game.server_set_vitals(2, 100.0, 100.0)
+	_check(_game._health[2] == 0.0, "Heilung stellt Liegenden auf")
+	_check(_revive.max_run(2, 8.5) < 3.0 and _revive.max_run(1, 8.5) == 8.5, "rennt am Boden")
+	_combat._physics_process(0.016)
+	_check(_combat._hitboxes[2].get_child(0).shape.height < stand - 0.5 and _combat._hitboxes[2].collision_layer != 0, "Trefferzone am Boden")
+	_check(_avatars.get_avatar(2).forced_anim == "crawl" and _revive._labels.has(2), "Figur liegt nicht")
+	# Treffer: je 5 s, nie von Mitspielern
+	_tick(2.0)
+	var left := _left(2)
+	_check(_near(left, 23.0, 0.06), "Uhr am Boden: %s" % left)
+	_combat._hurt(2, 50.0, 1)
+	_check(_left(2) == left, "Mitspieler verletzt Liegenden")
+	_hit(2, 1.0)
+	_check(_near(_left(2), left - 5.0), "Treffer kostet nicht 5 s: %s" % _left(2))
+	# Wirklicher Schuss auf den Liegenden
+	_place(2, _spot + Vector3(0, 0, 4))
+	await _frames()
+	_game._clock += 1.0
+	_give(4, "sniper", 4)
+	_check(_combat.server_primary(4, _avatars.position_of(2) + Vector3.UP * 0.5, true) and _near(_left(2), left - 10.0), "Schuss auf Liegenden: %s" % _left(2))
+	_game._flush_deaths()
+	# Zone: kein Schaden, aber die Uhr läuft doppelt
+	_game._zone.centers.assign([Vector2(-1000, 0), Vector2(-1000, 0)])
+	_game._clock = 100.0
+	_game._health[1] = 100.0
+	left = _left(2)
+	_tick(2.0)
+	_check(_near(_left(2), left - 4.0, 0.15) and _game._health[1] < 97.0, "Zone am Boden: %s s" % (left - _left(2)))
+	_check(_revive.is_down(2), "Zone erledigt Liegenden sofort")
+	_game._zone.centers.assign([Vector2.ZERO])
+	_game._clock = 60.0
+	# Erledigt
+	items = _loot.items.size()
+	_hit(2, 1.0, 5)
+	_check(_revive.is_down(2), "zu früh erledigt: %s" % _left(2))
+	_hit(2, 1.0, 5)
+	_check(not _revive.is_down(2) and not _game._alive.has(2) and _game._phase[2] == _game.Phase.OUT, "Erledigen geht nicht")
+	_check(_loot.items.size() == items + 2 and _game.kills_of(5) == 1 and _game.kills_of(4) == 0, "Inventar oder Abschuss beim Erledigen")
+	_check(not _revive.server_help(1, 2), "Ausgeschiedenen wiederbelebt")
+	_check(_game._alive.size() == 5 and _game._alive_units().size() == 2, "Team lebt nicht weiter")
+	# Verbluten: nach 25 s, zählt für den, der ihn umgelegt hat
+	_hit(3)
+	_tick(24.8)
+	_check(_revive.is_down(3), "verblutet zu früh")
+	_tick(0.3)
+	_check(not _game._alive.has(3) and _game.kills_of(4) == 1, "verblutet nicht")
+	# Am Fallschirm getroffen: liegt, landet weiter
+	_game._phase[5] = _game.Phase.CHUTE
+	_hit(5, 500.0, 1)
+	_check(_revive.is_down(5) and _game._phase[5] == _game.Phase.CHUTE and not _revive.can_revive(4, 5, 99.0), "am Fallschirm getroffen")
+
+
+func _test_revive() -> void:
+	await _start_teams([[1, 2], [4, 5], [3, 6]])
+	_give(2, "rifle", 3)
+	_hit(2)
+	_give(1, "medkit")
+	_give(1, "rifle", 2)
+	_game._health[1] = 50.0
+	_combat.server_primary(1, _spot, false)
+	_check(_combat.fighters[1].is_using() and _revive.server_help(1, 2), "Aufhelfen beginnt nicht")
+	_check(not _combat.fighters[1].is_using(), "heilt sich beim Aufhelfen")
+	_game._clock += 1.0
+	_combat.fighters[1].select(1)
+	_check(not _combat.server_primary(1, _chest_at(4), false), "schießt beim Aufhelfen")
+	var left := _left(2)
+	_tick(4.9)
+	_check(_revive.is_down(2) and _left(2) == left, "Uhr läuft beim Aufhelfen")
+	# Helfer wird getroffen (aber steht noch), Liegender auch: geht weiter
+	_hit(1, 10.0)
+	_hit(2, 10.0)
+	_check(_near(_left(2), left - 5.0) and _revive.downed[2]["helper"] == 1, "Treffer bricht Aufhelfen ab")
+	_tick(0.2)
+	_check(not _revive.is_down(2) and _game._health[2] == 30.0 and _game._shield[2] == 0.0, "steht nicht wieder: %s" % _game._health[2])
+	_check(_game.can_fight(1) and _game.can_fight(2) and _combat.fighters[2].item()["kind"] == "rifle", "kann danach nicht kämpfen")
+	_check(_avatars.get_avatar(2).forced_anim == "" and not _revive._labels.has(2), "Figur liegt noch")
+	_check(_combat.server_primary(2, _chest_at(4), true), "schießt nach dem Aufstehen nicht")
+	# Noch einmal um: wieder volle Zeit
+	_hit(2)
+	_check(_left(2) == 25.0, "zweites Mal am Boden: %s" % _left(2))
+
+
+func _test_revive_abort() -> void:
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_hit(2)
+	# Wer nicht darf, auch von ganz nah
+	_place(4, _spot + Vector3(1.2, 0, 1))
+	await _frames()
+	for id: int in [2, 4, 99]:
+		_check(not _revive.server_help(id, 2), "%d hilft 2 auf" % id)
+	_check(not _revive.server_help(1, 3) and not _revive.server_help(1, 1) and not _revive.server_help(1, 77), "hilft Stehenden auf")
+	_game._phase[1] = _game.Phase.CHUTE
+	_check(not _revive.server_help(1, 2), "hilft vom Fallschirm aus")
+	_game._phase[1] = _game.Phase.GROUND
+	# Losgelassen: Fortschritt weg, Uhr läuft weiter
+	_revive.server_help(1, 2)
+	_tick(4.0)
+	_revive.server_help(1, 0)
+	_tick(1.5)
+	_check(_revive.is_down(2) and _near(_left(2), 23.5, 0.06), "Loslassen: %s" % _left(2))
+	_revive.server_help(1, 2)
+	_tick(4.5)
+	_check(_revive.is_down(2), "Fortschritt bleibt nach dem Loslassen")
+	# Zweiter Helfer kommt nicht dazwischen
+	_check(not _revive.server_help(3, 2) and _revive.downed[2]["helper"] == 1, "zwei Helfer")
+	# Weggelaufen
+	_place(1, _spot + Vector3(0, 0, 8))
+	_tick(0.1)
+	_check(_revive.downed[2]["helper"] == 0 and not _revive.server_help(1, 2), "Aufhelfen aus der Ferne")
+	_place(1, _spot)
+	# Durch die Wand
+	var wall := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.2, 4, 4)
+	col.shape = box
+	wall.add_child(col)
+	_game.add_child(wall)
+	wall.global_position = _spot + Vector3(0.6, 1, 0)
+	await _frames()
+	_check(not _revive.server_help(1, 2), "Aufhelfen durch die Wand")
+	wall.free()
+	await _frames()
+	# Helfer fällt selbst um
+	_revive.server_help(1, 2)
+	_tick(3.0)
+	_hit(1)
+	_tick(0.1)
+	_check(_revive.is_down(1) and _revive.is_down(2) and _revive.downed[2]["helper"] == 0, "umgefallener Helfer hilft weiter")
+	_check(not _revive.server_help(1, 2) and not _revive.server_help(2, 1), "Liegende helfen einander auf")
+	# Der Dritte hilft einem nach dem anderen, nie beiden zugleich
+	_place(3, _spot + Vector3(0.6, 0, 0))
+	await _frames()
+	_revive.server_help(3, 2)
+	_revive.server_help(3, 1)
+	_check(_revive.downed[2]["helper"] == 0 and _revive.downed[1]["helper"] == 3, "hilft zweien zugleich")
+	# Im letzten Moment erledigt statt aufgestanden
+	_tick(4.9)
+	_revive.downed[1]["progress"] = 4.99
+	_revive.downed[1]["left"] = 3.0
+	_game.server_damage(1, 1.0, _game.Cause.PLAYER, 4)
+	_tick(0.2)
+	_check(not _game._alive.has(1) and not _revive.is_down(1) and _game._out_order.has(1), "Erledigter steht auf")
+
+
+## Taste E: hilft auf, hebt nicht auf.
+func _test_revive_key() -> void:
+	await _start_teams([[1, 2], [4, 5]])
+	_hit(2)
+	_loot.spill([Rules.make_item("sniper", 4)], _spot + Vector3(0.3, 0, 0), 0.0)
+	_game._own_air = false
+	_game._clock += 5.0
+	for i in 2:
+		_game._process(0.016)
+	_check(_revive.target == 2 and _combat._hud.prompt == "E halten: S2 aufhelfen", "Hinweis: %s" % _combat._hud.prompt)
+	var items: int = _loot.items.size()
+	_press_e(true)
+	_game._process(0.016)
+	_check(_revive.downed[2]["helper"] == 1 and _revive.helping == 2, "E hilft nicht auf")
+	_check(_loot.items.size() == items, "E hebt auf statt aufzuhelfen")
+	_check(_avatars.get_avatar(1).speed_factor == 0.0 and _avatars.get_avatar(1).forced_anim == "crouch", "Helfer läuft")
+	_check(not _game._minimap.mates.is_empty() and _game._minimap.mates[0][2] and _combat._hud.team.size() == 1
+			and _combat._hud.team[0]["state"].begins_with("am Boden"), "Mitspieler in der Anzeige: %s" % [_combat._hud.team])
+	_tick(2.0)
+	_game._process(0.016)
+	_check(_combat._hud.progress > 0.3, "Fortschritt: %s" % _combat._hud.progress)
+	_press_e(false)
+	_game._process(0.016)
+	_check(_revive.downed[2]["helper"] == 0 and _revive.helping == 0 and _avatars.get_avatar(1).forced_anim == ""
+			and _avatars.get_avatar(1).speed_factor > 0.0, "E loslassen")
+	_press_e(true)
+	_game._process(0.016)
+	_tick(5.1)
+	_game._process(0.016)
+	_check(not _revive.is_down(2) and _revive.helping == 0 and _combat._hud.team[0]["state"] == "", "E bis zum Ende")
+	_press_e(false)
+	# Ohne Liegenden hebt E wieder auf
+	_game._process(0.016)
+	_game._clock += 1.0
+	_press_e(true)
+	_check(_loot.items.size() == items - 1, "E hebt nicht mehr auf")
+	_press_e(false)
+	# Eigene Figur am Boden
+	_hit(1)
+	_game._process(0.016)
+	var own: PlayerAvatar = _avatars.get_avatar(1)
+	_check(not _combat._hud.active and _combat._hud.down_part > 0.9 and _near(own.speed_factor, Rules.CRAWL_SPEED) and own.jump_factor == 0.0
+			and own.forced_anim == "crawl", "eigene Figur am Boden")
+	_place(2, _spot + Vector3(0.5, 0, 0))
+	await _frames()
+	_revive.server_help(2, 1)
+	_game._process(0.016)
+	_check(_combat._hud.down_text == "S2 hilft dir auf", _combat._hud.down_text)
+	_tick(5.1)
+	_game._process(0.016)
+	_check(_combat._hud.active and _combat._hud.down_part < 0.0 and own.speed_factor == 1.0 and own.jump_factor == 1.0
+			and own.forced_anim == "" and own.can_crouch, "eigene Figur steht nicht richtig auf")
+
+
+func _press_e(pressed: bool) -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_E
+	key.pressed = pressed
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+
+
+func _test_team_out() -> void:
+	# Zwei liegen, der Dritte fällt: alle drei sofort raus, gleicher Platz
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_give(2, "pistol", 1)
+	var items: int = _loot.items.size()
+	_hit(1)
+	_hit(2)
+	_check(_game._alive.size() == 6 and _revive.downed.size() == 2, "zwei am Boden")
+	_hit(3)
+	_check(_game._alive == [4, 5, 6] and _revive.downed.is_empty(), "Team nicht raus: %s" % [_game._alive])
+	_check(_loot.items.size() == items + 1 and _game.kills_of(4) == 3, "Inventar/Abschüsse beim Team-Aus")
+	_check(_game._make_survival_ranking() == [[4, 5, 6], [1, 2, 3]], "Wertung: %s" % [_game._make_survival_ranking()])
+	_tick(0.1)
+	_check(_game._end_left >= 0.0, "Runde geht mit einem Team weiter")
+	# Alle auf einmal (Explosion): niemand bleibt liegen
+	await _start_teams([[1, 2], [4, 5], [3, 6]])
+	for id: int in [1, 2]:
+		_game.server_damage(id, 500.0, _game.Cause.PLAYER, 4)
+	_game._flush_deaths()
+	_check(not _game._alive.has(1) and not _game._alive.has(2) and _revive.downed.is_empty(), "gleichzeitig getroffen")
+	# Zwei Teams im selben Moment: geteilter Platz
+	for id: int in [4, 5, 3]:
+		_game.server_damage(id, 500.0, _game.Cause.ZONE)
+	_game.server_damage(6, 500.0, _game.Cause.ZONE)
+	_game._flush_deaths()
+	var ranking: Array = _game._make_survival_ranking()
+	_check(ranking.size() == 2 and ranking[0].size() == 4 and ranking[1] == [1, 2], "zwei Teams zugleich: %s" % [ranking])
+	# Solo: sofort raus
+	_stop()
+	await _start([1, 2, 3], [])
+	for id: int in [1, 2, 3]:
+		_game._phase[id] = _game.Phase.GROUND
+	_hit(2, 500.0, 1)
+	_check(not _game._alive.has(2) and _revive.downed.is_empty(), "solo am Boden")
+
+
+func _leave(id: int) -> void:
+	NetworkManager.players.erase(id)
+	_game.on_player_left(id)
+
+
+func _test_team_leave() -> void:
+	# Liegender geht: Inventar fällt, Team spielt weiter
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_give(2, "smg", 1)
+	_hit(2)
+	_revive.server_help(1, 2)
+	var items: int = _loot.items.size()
+	_leave(2)
+	_tick(0.1)
+	_check(not _revive.is_down(2) and _loot.items.size() == items + 1 and _game._alive.size() == 5, "Liegender geht")
+	_check(_game.can_fight(1), "Helfer hängt fest")
+	await _frames()
+	# Helfer geht
+	_place(3, _spot + Vector3(0.5, 0, 0))
+	_hit(3)
+	_revive.server_help(1, 3)
+	_tick(2.0)
+	_hit(4, 500.0, 1) # am Boden, 5 und 6 stehen
+	_leave(5)
+	_tick(0.1)
+	_check(_revive.is_down(4), "Team mit Stehendem ist raus")
+	# Der letzte Stehende geht: der Liegende ist sofort raus, das andere Team gewinnt
+	_leave(6)
+	_tick(0.1)
+	_check(not _game._alive.has(4) and _game._end_left >= 0.0, "Liegender ohne Team lebt weiter")
+	_check(_game._make_survival_ranking()[0] == [1, 2, 3], "Sieger: %s" % [_game._make_survival_ranking()])
+	# Helfer geht, ein anderer steht noch
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_hit(5, 500.0, 1)
+	_place(5, _spot + Vector3(0, 0, 6))
+	_place(4, _spot + Vector3(0, 0, 7))
+	await _frames()
+	_check(_revive.server_help(4, 5), "Aufhelfen")
+	_leave(4)
+	_tick(0.1)
+	_check(_revive.is_down(5) and _revive.downed[5]["helper"] == 0, "Helfer ist gegangen")
+	# Getroffen und im selben Moment gegangen
+	_game.server_damage(6, 500.0, _game.Cause.PLAYER, 1)
+	_leave(6)
+	_game._flush_deaths()
+	_check(not _game._alive.has(5) and not _revive.is_down(6) and _game._out_order[6] < _game._out_order[5], "letzter geht im Sterben")
+	# Ein ganzes Team geht vor dem Start
+	_stop()
+	await _start([1, 2, 3, 4], [[1, 2], [3, 4]])
+	for id: int in [1, 2, 3, 4]:
+		_game._phase[id] = _game.Phase.GROUND
+	_leave(3)
+	_leave(4)
+	_tick(0.1)
+	_check(_game._end_left >= 0.0, "Team spielt allein weiter")
+	# Solo zu zweit: Der andere geht schon während Intro oder Countdown
+	_stop()
+	await _start([1, 2], [])
+	_game._state = _game.State.WAITING
+	_leave(2)
+	_game.start()
+	_tick(0.1)
+	_check(_game._end_left >= 0.0, "Letzter spielt allein weiter, wenn der andere vor dem Start ging")
+
+
+func _test_team_end() -> void:
+	# Sieg: auch wer liegt oder schon raus ist, gewinnt mit; Punkte fürs ganze Team
+	await _start_teams([[1, 2], [3, 4], [5, 6]])
+	_hit(3, 500.0, 5)
+	_hit(4, 500.0, 5)
+	_hit(1, 500.0, 5)
+	for i in 5:
+		_hit(1, 1.0, 5)
+	_check(not _game._alive.has(1) and _game._alive.has(2), "Erledigen")
+	_hit(6, 500.0, 2)
+	_check(_game._end_left < 0.0, "Ende zu früh")
+	_hit(5, 500.0, 2)
+	_tick(0.1)
+	_check(_game._end_left > 2.0, "kein Ende mit einem Team")
+	_tick(3.0)
+	_check(_game._state == _game.State.DONE, "Runde endet nicht")
+	var points := {}
+	var places := {}
+	for r: Dictionary in GameManager.round_results:
+		points[r["id"]] = r["points"]
+		places[r["id"]] = r["place"]
+	_check(points == { 1: 10, 2: 10, 5: 7, 6: 7, 3: 5, 4: 5 }, "Punkte: %s" % [points])
+	_check(places.get(1) == 1 and places.get(6) == 2 and places.get(3) == 3, "Plätze: %s" % [places])
+	_check(_game._center_label.text.begins_with("Team Gold gewinnt!"), "Ansage: " + _game._center_label.text)
+	# Wer beim Sieg noch liegt, jubelt mit
+	await _start_teams([[1, 2], [3, 4]])
+	_hit(2)
+	_hit(3, 500.0, 1)
+	_hit(4, 500.0, 1)
+	_tick(3.0)
+	_check(_revive.downed.is_empty() and _avatars.get_avatar(2).forced_anim == "cheer" and _avatars.get_avatar(1).forced_anim == "cheer", "Liegender Sieger jubelt nicht")
+	# Zeitlimit: wer noch lebt, teilt sich den Platz
+	await _start_teams([[1, 2], [3, 4], [5, 6]])
+	_hit(5, 500.0, 1)
+	_hit(6, 500.0, 1)
+	_hit(3, 500.0, 1)
+	_game._zone.centers.assign([Vector2(_spot.x, _spot.z)])
+	_game._finish_game()
+	_check(_game._make_survival_ranking() == [[1, 2, 3, 4], [5, 6]], "Zeitlimit: %s" % [_game._make_survival_ranking()])
