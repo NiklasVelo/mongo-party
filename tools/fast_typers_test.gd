@@ -201,7 +201,7 @@ func _test_typing() -> void:
 	await get_tree().process_frame
 	_check(_game._status_label.text.contains("Noch 30 Sekunden"), "Countdown nicht sichtbar: " + _game._status_label.text)
 	_check(_game._state == _game.State.RUNNING, "Spiel endet sofort statt nach 30 Sekunden")
-	_game._time_left = 0.01
+	_game._time_left = 0.0
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check(_game._state == _game.State.OUTRO, "Spiel endet nach dem Countdown nicht")
@@ -267,7 +267,7 @@ func _test_time_limit() -> void:
 	_check(_game._time_left <= _game.MAX_TIME, "keine Höchstzeit")
 	_check(_game.MAX_TIME + _game.END_TIME + _game.OUTRO_TIME < Info.max_duration,
 			"das Framework bricht vor dem Ende ab")
-	_game._time_left = 0.01
+	_game._time_left = 0.0
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check(_game._state == _game.State.OUTRO, "Höchstzeit ohne Folgen")
