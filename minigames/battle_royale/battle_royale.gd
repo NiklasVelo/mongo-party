@@ -6,7 +6,8 @@ extends Minigame
 ##         ist wie überall client-autoritativ, aber jede Meldung wird geprüft (_check_report).
 ## Clients: steuern ihre Figur; in der Luft rechnet _air_tick statt PlayerAvatar.
 ##
-## Aufgeteilt in: br_combat.gd (Waffen, Inventar, Heilung, Schild), br_loot.gd (Kisten, Beute),
+## Aufgeteilt in: br_combat.gd (Waffen, Inventar, Heilung, Schild), br_inventory.gd (Fenster),
+## br_icons.gd (Vorschaubilder), br_loot.gd (Kisten, Beute),
 ## br_fighter.gd (Inventar und Feuerrate eines Spielers), br_revive.gd (am Boden, Wiederbeleben),
 ## br_rules.gd (alle Werte).
 ##
