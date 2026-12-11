@@ -56,8 +56,9 @@ check "die UID geht nicht an Mitspieler" '! grep -q "$(uid Anna)" "$O"/Ben1.log 
 DORA=$(uid Dora); ANNA=$(uid Anna)
 
 # --- 2: Neustart des Servers, Betrugsversuche, zweites Fenster, gesperrtes Stück
-old_save Dora 99 koenigskrone
-echo '{"version":1,"unlocked":["koenigskrone"],"equipped":{"hair":"koenigskrone"},"equipped_changed":true}' > "$(folder Anna)/kosmetik_server.json"
+# Ein Stück, das man in den kurzen Partien aus Lauf 1 nicht erspielen kann (8 verschiedene Minispiele gewinnen)
+old_save Dora 99 ufo
+echo '{"version":1,"unlocked":["ufo"],"equipped":{"hair":"ufo"},"equipped_changed":true}' > "$(folder Anna)/kosmetik_server.json"
 server 2 45
 join 2 Dora 12
 sleep 1
@@ -67,8 +68,8 @@ sleep 6
 check "Dora trägt nach dem Neustart noch ihren Hut" '[ "$(value Dora "p[\"cosmetics\"][\"equipped\"]")" = "{'\''hair'\'': '\''zylinder'\''}" ]'
 check "zweites Fenster mit derselben UID darf mitspielen" 'grep -q "Dora 2" "$O/server2.log"'
 wait -n; sleep 7
-check "gesperrtes Stück abgelehnt" 'grep -q "Anna darf nicht alles tragen: koenigskrone" "$O/server2.log" && [ "$(value Anna "p[\"cosmetics\"][\"equipped\"]")" = "{}" ]'
-check "Fortschritt wird nur einmal übernommen" '[ "$(value x "[(v[\"cosmetics\"][\"counts\"][\"rounds\"], \"koenigskrone\" in v[\"cosmetics\"][\"unlocked\"]) for k, v in d[\"players\"].items() if k == \"$DORA\"]")" = "[($ROUNDS, False)]" ]'
+check "gesperrtes Stück abgelehnt" 'grep -q "Anna darf nicht alles tragen: ufo" "$O/server2.log" && [ "$(value Anna "p[\"cosmetics\"][\"equipped\"]")" = "{}" ]'
+check "Fortschritt wird nur einmal übernommen" '[ "$(value x "[(v[\"cosmetics\"][\"counts\"][\"rounds\"], \"ufo\" in v[\"cosmetics\"][\"unlocked\"]) for k, v in d[\"players\"].items() if k == \"$DORA\"]")" = "[($ROUNDS, False)]" ]'
 check "UIDs nach dem Neustart gleich" '[ "$(value x "len(d[\"players\"]), \"$ANNA\" in d[\"players\"]")" = "(3, True)" ]'
 trick ehrlich; trick wiederholen; trick falsch; trick leer
 check "ehrliche Anmeldung klappt" 'grep -q ANGEMELDET "$O/trick_ehrlich.log"'
