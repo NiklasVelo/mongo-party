@@ -10,6 +10,7 @@ const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 const BrFighter := preload("res://minigames/battle_royale/br_fighter.gd")
 const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
+const Sicht := preload("res://tools/battle_royale_sicht.gd")
 const ROLLS := 20000
 
 var _failed := 0
@@ -77,8 +78,8 @@ func _test_rolls() -> void:
 			var part: float = 100.0 * rarities.get([kind, r], 0) / kinds[kind]
 			_check(allowed[kind].has(r) == (part > 0.0), "%s gibt es in Stufe %d: %.1f %%" % [kind, r, part])
 			_check(_near(part, weights[r], 3.0), "%s Stufe %d: %.1f %% statt %.1f" % [kind, r, part, weights[r]])
-	# Joshs Häufigkeiten und die Stufen im Wortlaut
-	_check(Rules.WEAPONS.keys().map(func(k: String) -> float: return Rules.WEAPONS[k]["chance"]) == [25.0, 20.0, 20.0, 20.0, 10.0, 5.0], "Häufigkeit der Waffen")
+	# Joshs Häufigkeiten (die Sniper auf Niklas' Wunsch seltener) und die Stufen im Wortlaut
+	_check(Rules.WEAPONS.keys().map(func(k: String) -> float: return Rules.WEAPONS[k]["chance"]) == [25.0, 22.0, 22.0, 22.0, 4.0, 5.0], "Häufigkeit der Waffen")
 	_check(Rules.RARITY_WEIGHTS == [35.0, 30.0, 20.0, 11.0, 4.0], "Häufigkeit der Stufen")
 	var items := {}
 	for i in ROLLS:
@@ -91,6 +92,7 @@ func _test_rolls() -> void:
 		_check(chest.size() == 2 and Rules.is_weapon(chest[0]) and not Rules.is_weapon(chest[1]), "Kiste: %s" % [chest])
 	# Lootdrops: zwei oder drei, immer lila oder goldene Waffe und Heilung oder Schild
 	var counts := {}
+	var snipers := 0
 	for i in 1000:
 		var drop := Rules.roll_drop(_rng)
 		_check(drop.size() == 2 and Rules.is_weapon(drop[0]) and drop[0]["rarity"] >= Rules.Rarity.PURPLE and drop[0]["kind"] != "pistol"
@@ -98,6 +100,8 @@ func _test_rolls() -> void:
 		_check(drop[0]["kind"] != "rocket" or drop[0]["rarity"] == Rules.Rarity.GOLD, "lila Raketenwerfer")
 		var times := Rules.roll_drop_times(_rng)
 		counts[times.size()] = true
+		snipers += int(drop[0]["kind"] == "sniper")
+	_check(snipers > 20 and snipers < 90, "Sniper in %d von 1000 Lootdrops" % snipers)
 	_check(counts.size() == 2 and counts.has(2) and counts.has(3), "Lootdrops je Runde: %s" % [counts.keys()])
 	# Netzformat
 	var list := [Rules.make_item("rocket", 4), {}, Rules.make_item("grenade", -1, 3)]
@@ -211,6 +215,7 @@ func _test_game() -> void:
 	await _start([1, 2, 3, 4], [])
 
 	await _test_spots(_game.get("_map"))
+	_test_sight(_game.get("_map"))
 	_test_not_landed()
 	for id in [1, 2, 3, 4]:
 		_game._phase[id] = _game.Phase.GROUND
@@ -311,6 +316,25 @@ func _test_spots(map: RefCounted) -> void:
 				var side := Vector3.UP * 1.0 + Vector3(cos(i * PI / 4), 0, sin(i * PI / 4)) * 1.3
 				free += int(space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP, pos + side, 1)).is_empty())
 			_check(free >= 2, "%s eingemauert: %s" % [list[2], pos])
+
+
+## Deckung: kaum freie Schussbahnen über 100 m, wenige Fenster, trotzdem kommt man überall hin.
+func _test_sight(map: RefCounted) -> void:
+	var space: PhysicsDirectSpaceState3D = _game.get_world_3d().direct_space_state
+	var sight := Sicht.measure(map, space, Sicht.stand_points(map, space))
+	# Vor der zusätzlichen Deckung waren es 9, 11 und 31 %
+	for limit: Array in [["alle", 2.0], ["schnee", 2.0], ["berg", 6.0]]:
+		var part := Sicht.share(sight[limit[0]], 100)
+		_check(part < limit[1], "freie Sicht über 100 m ab %s: %.2f %%" % [limit[0], part])
+	_check(map.stats["windows"] <= 70, "%d Fenster" % map.stats["windows"])
+	var reach := Sicht.reachable(map, space)
+	_check(reach["reached"] > reach["free"] * 0.99, "nur %d von %d Feldern erreichbar" % [reach["reached"], reach["free"]])
+	_check(Sicht.unreachable_spots(map, reach).is_empty(), "Beute nicht erreichbar: %s" % [Sicht.unreachable_spots(map, reach)])
+	# Jede Deckung hält Schüsse auf (derselbe Strahl wie in _server_shot)
+	for spot: Array in BrMap.COVER:
+		var at := Vector3(spot[0], map.ground_y(spot[0], spot[1]) + 2.5, spot[1])
+		for side: Vector3 in [Vector3(8, 0, 0), Vector3(0, 0, 8)]:
+			_check(not _combat._ray(at + side, at - side, 1).is_empty(), "Schuss geht durch die Deckung bei %s" % [spot])
 
 
 func _test_not_landed() -> void:
@@ -457,6 +481,18 @@ func _test_shots() -> void:
 	_check(_game._health[2] == 100.0 and _game._health[1] < 100.0, "Explosion geht durch die Wand")
 	wall.free()
 	_game._died.clear()
+	# Auch echte Deckung der Karte hält den Schuss auf
+	await _reset()
+	var cover := Vector3(18, 0, 82)
+	_check(BrMap.COVER.has([18, 82]), "Deckung am Hafenweg fehlt")
+	for id: int in [1, 2]:
+		var at := cover + Vector3(0, 0, 5 if id == 1 else -5)
+		_place(id, Vector3(at.x, _game._map.ground_y(at.x, at.z) + 0.02, at.z))
+	await _frames()
+	_give(1, "sniper", 4)
+	_check(_combat.server_primary(1, _chest_at(2), true) and _game._health[2] == 100.0, "durch die Deckung geschossen")
+	var end: Vector3 = _combat._shots[-1][2][0]
+	_check(Vector2(end.x - cover.x, end.z - cover.z).length() < 3.5, "Schuss endet bei %s statt an der Deckung" % end)
 	# Teams: kein Schaden an Kollegen
 	await _reset()
 	_game.teams = [[1, 2], [3, 4]]

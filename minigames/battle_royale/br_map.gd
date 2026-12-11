@@ -95,6 +95,29 @@ const PADS: Array = [
 ]
 const LAKE := Vector2(26, -104)
 const MOUNTAIN := Vector2(74, -70)
+const MOUNTAIN_H := 16.0
+## Hügelrücken als Sichtschutz neben den langen Wegen zwischen den Gebieten: [von, bis, Höhe]
+const RIDGES: Array = [
+	[Vector2(-114, 11), Vector2(-66, 11), 5.0], # Wald / Wüste
+	[Vector2(-14, -114), Vector2(-14, -62), 5.0], # Wald / Schnee
+	[Vector2(-12, 66), Vector2(-12, 112), 5.0], # Wüste / Hafen
+	[Vector2(64, 13), Vector2(114, 13), 5.0], # Schnee / Hafen
+]
+const RIDGE_W := 10.0
+## Hohe Deckung auf den langen Sichtlinien [x, z]: Fels, Hecke oder Container, je nach Gebiet.
+## Nach Messung ausgesucht (tools/battle_royale_sicht.gd): Stellen, die am meisten verdecken.
+const COVER: Array = [
+	[-90, 46], [-86, 38], [-78, -94], [-74, 22], [-70, -42], [-70, -10], [-62, 18], [-62, 30], [-54, -42],
+	[-54, -18], [-54, 38], [-50, 14], [-46, -34], [-42, -58], [-42, -50], [-42, 62], [-38, -14], [-38, 42],
+	[-30, 54], [-26, -62], [-22, 30], [-14, -98], [-14, -82], [-14, -74], [-14, -42], [-14, 50], [-10, 58],
+	[10, -66], [10, -54], [10, 54], [10, 66], [10, 86], [14, 30], [14, 42], [18, -54], [18, 82],
+	[18, 94], [22, 62], [30, 34], [30, 78], [34, -46], [34, 22], [38, -34], [38, 42], [42, -54],
+	[46, -78], [46, -26], [46, 22], [50, -14], [54, -78], [54, -42], [58, -94], [58, 10], [58, 42],
+	[62, -86], [62, -50], [62, -42], [62, -10], [62, 34], [63, -64], [70, -58], [70, 14], [78, -58],
+	[86, -54], [86, -46], [86, 14], [94, 14], [102, 58], [110, 46],
+]
+const COVER_H := 4.5
+
 ## Kai und Schiff (Hafen)
 const QUAY := Rect2(42, 98, 70, 10)
 
@@ -102,7 +125,7 @@ const QUAY := Rect2(42, 98, 70, 10)
 ## Kisten und Fundstellen (Schritt 2).
 var house_spots: Array = []
 ## Messwerte des Aufbaus
-var stats := { "ms": 0, "shapes": 0, "bodies": 0, "meshes": 0, "triangles": 0 }
+var stats := { "ms": 0, "shapes": 0, "bodies": 0, "meshes": 0, "triangles": 0, "windows": 0 }
 
 var _visual := true
 var _parent: Node3D
@@ -180,6 +203,7 @@ func build(parent: Node3D, visual: bool) -> void:
 	_build_desert()
 	_build_harbor()
 	_scatter()
+	_build_cover()
 	for tile: Vector2i in _bodies:
 		_parent.add_child(_bodies[tile])
 	stats["bodies"] = _bodies.size()
@@ -289,7 +313,10 @@ func _base_height(x: float, z: float) -> float:
 	# Wald hügelig, Wüste mit Dünen, Schnee mit Berg
 	h += smoothstep(0.0, 60.0, -x) * smoothstep(0.0, 60.0, -z) * (_rough.get_noise_2d(x, z) * 3.5 + 1.0)
 	h += smoothstep(10.0, 50.0, -x) * smoothstep(10.0, 50.0, z) * sin(x * 0.09 + z * 0.05 + _noise.get_noise_2d(x, z) * 3.0) * 1.1
-	h += 21.0 * exp(-p.distance_squared_to(MOUNTAIN) / (34.0 * 34.0))
+	h += MOUNTAIN_H * exp(-p.distance_squared_to(MOUNTAIN) / (34.0 * 34.0))
+	for ridge: Array in RIDGES:
+		var near := Geometry2D.get_closest_point_to_segment(p, ridge[0], ridge[1])
+		h += ridge[2] * (1.0 - smoothstep(0.0, RIDGE_W, p.distance_to(near)))
 	for pad: Array in PADS:
 		var k := 1.0 - smoothstep(pad[1], pad[2], p.distance_to(pad[0]))
 		h = lerpf(h, pad[3], k)
@@ -503,6 +530,15 @@ func _wall(center: Vector3, length: float, along_x: bool, height: float, holes: 
 	_wall_piece(center, along_x, from, length / 2.0, 0.0, height, color, kind)
 
 
+## Wenige Fenster: unten hinten und auf einer Seite, oben vorn und auf der anderen Seite.
+func _has_window(side: String, door: String, level: int) -> bool:
+	var opposite := { "n": "s", "s": "n", "w": "o", "o": "w" }
+	var turned := { "n": "o", "o": "s", "s": "w", "w": "n" }
+	if level == 0:
+		return side == opposite[door] or side == turned[door]
+	return side == door or side == opposite[turned[door]]
+
+
 func _wall_piece(center: Vector3, along_x: bool, from: float, to: float, bottom: float, top: float,
 		color: Color, kind: String) -> void:
 	if to - from < 0.01 or top - bottom < 0.01:
@@ -537,14 +573,10 @@ func _build_house(house: Array) -> void:
 			var off := Vector3(0, 0, s * (d - WALL_T) / 2.0) if along_x else Vector3(s * (w - WALL_T) / 2.0, 0, 0)
 			var holes: Array = []
 			if side == door and level == 0:
-				var gap := 3.0 if w > 13.0 else 1.6
-				holes = [[0.0, gap, 0.0, 2.4]]
-				if length > 8.5:
-					holes = [[-length / 4.0 - 0.6, 1.3, 1.1, 2.1], holes[0], [length / 4.0 + 0.6, 1.3, 1.1, 2.1]]
-			elif length > 7.0:
-				holes = [[-length / 4.0, 1.4, 1.1, 2.1], [length / 4.0, 1.4, 1.1, 2.1]]
-			else:
-				holes = [[0.0, 1.6, 1.1, 2.1]]
+				holes = [[0.0, 3.0 if w > 13.0 else 1.6, 0.0, 2.4]]
+			elif _has_window(side, door, level):
+				holes = [[0.0, 1.4, 1.1, 2.1]]
+				stats["windows"] += 1
 			_wall(y + off, length, along_x, WALL_H, holes, wall, kind)
 	var top := c + Vector3(0, floors * (WALL_H + 0.2) - 0.2, 0)
 	if style == "giebel":
@@ -602,6 +634,19 @@ func _prop(x: float, z: float, size: Vector3, color: Color, kind: String, rot :=
 	if lift == 0.0:
 		var r := Vector2(size.x, size.z).length() / 2.0
 		_footprints.append(Rect2(x - r, z - r, r * 2.0, r * 2.0))
+
+
+## Wie _prop, aber bis unter die tiefste Ecke eingesunken: Am Hang klafft unten kein Spalt.
+func _sunk_prop(x: float, z: float, size: Vector3, color: Color, kind: String, rot: float) -> void:
+	var y := ground_y(x, z)
+	var low := y
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var at := Vector2(x, z) + (corner * Vector2(size.x, size.z) / 2.0).rotated(-rot)
+		low = minf(low, ground_y(at.x, at.y))
+	var sink := y - low + 0.3
+	_box(Vector3(x, y - sink, z), size + Vector3(0, sink, 0), color, kind, rot)
+	var r := Vector2(size.x, size.z).length() / 2.0
+	_footprints.append(Rect2(x - r, z - r, r * 2.0, r * 2.0))
 
 
 # --- Gebiete -------------------------------------------------------------------------
@@ -754,6 +799,38 @@ func _scatter() -> void:
 					_tree(x, y, z, size)
 				else:
 					_prop(x, z, Vector3.ONE * 1.5, CRATE, "holz", turn)
+
+
+## Sichtschutz, mannshoch und mehr. Erst nach _scatter: so bleiben alle Bäume, wo sie waren.
+func _build_cover() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 11
+	for spot: Array in COVER:
+		var at := Vector2(spot[0], spot[1])
+		# Breitseite zum Berg, denn von dort sieht man am weitesten
+		var turn := (MOUNTAIN - at).angle_to(Vector2.DOWN) + rng.randf_range(-0.3, 0.3)
+		var side := Vector2.RIGHT.rotated(-turn)
+		var lump := Vector3(rng.randf_range(2.6, 3.2), rng.randf_range(1.8, 2.6), rng.randf_range(2.4, 3.0))
+		var off := side * (2.2 if rng.randf() < 0.5 else -2.2)
+		var biome := biome_at(at.x, at.y)
+		var color := ROCK
+		match biome:
+			Biome.SNOW:
+				color = ROCK.lerp(SNOW, 0.3)
+			Biome.DESERT:
+				color = RED_ROCK
+			Biome.TOWN, Biome.HARBOR:
+				if ground_color(at.x, at.y, ground_y(at.x, at.y)) == CONCRETE:
+					_prop(at.x, at.y, Vector3(6, 2.6, 2.5), CONTAINERS[rng.randi() % 4], "glatt", turn)
+					_prop(at.x, at.y, Vector3(6, 2.6, 2.5), CONTAINERS[rng.randi() % 4], "glatt", turn + 0.04, 2.6)
+				else:
+					_sunk_prop(at.x, at.y, Vector3(5.4, COVER_H, 2.4), LEAVES.darkened(0.12), "laub", turn)
+				continue
+		# Fels: ein hoher Block, einer schräg davor; im Schnee mit weißer Haube
+		_sunk_prop(at.x, at.y, Vector3(4.8, COVER_H, 3.4), color, "stein", turn)
+		_sunk_prop(at.x + off.x, at.y + off.y, lump, color.darkened(0.06), "stein", turn + 0.6)
+		if biome == Biome.SNOW:
+			_box(Vector3(at.x, ground_y(at.x, at.y) + COVER_H, at.y), Vector3(4.4, 0.35, 3.0), SNOW, "erde", turn + 0.05)
 
 
 func _blocked(x: float, z: float, margin: float) -> bool:
