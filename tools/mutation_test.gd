@@ -7,6 +7,7 @@ extends Node
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const ModeSettings := preload("res://core/mode_settings.gd")
 const ModeMenu := preload("res://ui/mode_menu.gd")
+const CardGrid := preload("res://ui/card_grid.gd")
 const MutationSplash := preload("res://ui/mutation_splash.gd")
 const LobbyScene := preload("res://lobby/lobby_screen.tscn")
 const GameScene := preload("res://minigames/tasten_duell/tasten_duell.tscn")
@@ -36,6 +37,8 @@ func _ready() -> void:
 	_test_roll()
 	_test_pick()
 	await _test_requests()
+	_test_arrange()
+	await _test_card_grid()
 	await _test_menu()
 	await _test_lobby()
 	_test_phases()
@@ -200,6 +203,7 @@ func _test_menu() -> void:
 	_check(cards.size() == _all_ids().size(), "nicht jeder Modus hat eine Karte")
 	_check(_inside(menu), "Menü passt nicht in 1280x720")
 	_test_pictures(menu)
+	_check_menu_grid(menu, "Menü")
 	var scroll: ScrollContainer = menu.find_children("*", "ScrollContainer", true, false)[0]
 	_check(scroll.get_v_scroll_bar().max_value > scroll.size.y, "Liste ist nicht höher als das Fenster")
 	_check(scroll.get_child(0).size.x <= scroll.size.x, "Karten sind zu breit")
@@ -237,9 +241,144 @@ func _test_menu() -> void:
 	NetworkManager.players[2]["order"] = 2
 	NetworkManager.players_changed.emit()
 	_check(not sumo["on"].disabled, "Spielleiter kann das Menü nicht bedienen")
+	# Längster Hinweis bei der Spielerzahl, und ein anderes Seitenverhältnis des Fensters
+	_players(10)
+	NetworkManager.players_changed.emit()
+	await _frames(3)
+	_check_menu_grid(menu, "Menü mit 10 Spielern")
+	_check(_inside(menu), "Menü mit 10 Spielern passt nicht in 1280x720")
+	for window_size: Vector2i in [Vector2i(1024, 768), Vector2i(1920, 800)]:
+		get_window().size = window_size
+		await _frames(3)
+		_check_menu_grid(menu, "Menü in %s" % window_size)
+		var panel: PanelContainer = menu.find_children("*", "PanelContainer", false, false)[0]
+		_check(menu.get_viewport_rect().encloses(panel.get_global_rect()), "Menü passt nicht in %s" % window_size)
+	get_window().size = Vector2i(1280, 720)
+	_players(4)
 	menu.queue_free()
 	await get_tree().create_timer(0.1).timeout
 	GameManager.request_set_modes({})
+	await _test_future_menu()
+
+
+# --- Raster der Karten -------------------------------------------------------------
+
+## Anordnung, nur gerechnet: keine Lücke mitten im Raster, so wenige Zeilen wie möglich.
+func _test_arrange() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2063
+	for run in 400:
+		var columns := rng.randi_range(2, 4)
+		var spans: Array[int] = []
+		for i in rng.randi_range(1, 30):
+			spans.append(2 if rng.randf() < 0.25 else 1)
+		var order := CardGrid.arrange(spans, columns)
+		var sorted: Array[int] = []
+		sorted.assign(order.map(func(i: int) -> int: return spans[i]))
+		var all := order.duplicate()
+		all.sort()
+		_check(all == range(spans.size()), "Anordnung verliert Karten: %s" % [spans])
+		var taken := {}
+		var cells := CardGrid.place(sorted, columns)
+		for i in cells.size():
+			_check(i == 0 or cells[i].y * columns + cells[i].x > cells[i - 1].y * columns + cells[i - 1].x,
+					"Karten stehen nicht in der Reihenfolge: %s" % [sorted])
+			for row in sorted[i]:
+				var cell := cells[i] + Vector2i(0, row)
+				_check(not taken.has(cell) and cell.x < columns, "Feld doppelt belegt: %s" % [sorted])
+				taken[cell] = true
+		var rows := CardGrid.row_count(sorted, columns)
+		for index in (rows - 2) * columns: # nur in den letzten beiden Zeilen darf etwas frei sein
+			_check(taken.has(Vector2i(index % columns, index / columns)), "Lücke im Raster: %s" % [sorted])
+		_check(rows <= CardGrid.row_count(spans, columns), "Umstellen macht es länger: %s" % [spans])
+		# Mit genug normalen Karten bleibt keine Zeile überhängen
+		if spans.count(1) >= 2 * columns:
+			_check(rows == ceili(taken.size() / float(columns)), "Unnötige Zeile: %s" % [spans])
+	var plain: Array[int] = [1, 2, 1, 1, 2, 1, 1, 1, 1]
+	_check(CardGrid.arrange(plain, 3) == range(9), "Reihenfolge ohne Not geändert")
+	var overhang: Array[int] = [1, 1, 1, 2]
+	_check(CardGrid.arrange(overhang, 3) == [0, 1, 3, 2], "Überhängende Karte rückt nicht vor")
+
+
+## Ist eine Karte zu hoch, werden alle Felder höher, auch nachträglich.
+func _test_card_grid() -> void:
+	var grid := CardGrid.new()
+	add_child(grid)
+	var cards: Array[Control] = []
+	var spans: Array[int] = [1, 2, 1, 1, 1]
+	for span in spans:
+		var card := Control.new()
+		card.custom_minimum_size = Vector2(100, 200)
+		cards.append(card)
+		grid.add_card(card, span == 2)
+	for height: float in [200.0, 655.0]:
+		cards[1].custom_minimum_size.y = height
+		await _frames(3)
+		_check_grid(cards, spans, grid.gap, "Raster mit %d" % height)
+		_check(grid.get_combined_minimum_size().y == 2 * grid.cell_height() + grid.gap, "Höhe des Rasters falsch")
+	_check(cards[0].size.y == 323.0, "Grundhöhe steigt nicht mit (%s)" % cards[0].size.y)
+	grid.queue_free()
+
+
+## So viele Mutationen und so lange Texte gibt es (noch) nicht: Das Raster muss trotzdem stimmen.
+func _test_future_menu() -> void:
+	var infos := MinigameRegistry.all_infos()
+	var changed: Array = infos.slice(0, 5)
+	var old := changed.map(func(info: MinigameInfo) -> Array: return info.mutations)
+	var long := "Ein ziemlich langer Text, der sich über mehrere Zeilen der schmalen Karte zieht. ".repeat(2)
+	for i in changed.size():
+		var mutations: Array[MutationInfo] = []
+		for number in i + 1:
+			var mutation := MutationInfo.new()
+			mutation.id = "test%d" % number
+			mutation.title = "Testmutation %d" % number
+			mutation.description = long
+			mutations.append(mutation)
+		changed[i].mutations = mutations
+	var menu := ModeMenu.new()
+	add_child(menu)
+	await _frames(4)
+	_check_menu_grid(menu, "Menü mit vielen Mutationen")
+	_check(_inside(menu), "Menü mit vielen Mutationen passt nicht in 1280x720")
+	menu.queue_free()
+	await _frames(2)
+	for i in changed.size():
+		changed[i].mutations = old[i]
+
+
+func _check_menu_grid(menu: ModeMenu, what: String) -> void:
+	var cards: Array[Control] = []
+	var spans: Array[int] = []
+	for entry: Dictionary in menu._cards:
+		cards.append(entry["card"])
+		spans.append(1 if entry["info"].mutations.is_empty() else 2)
+	_check_grid(cards, spans, ModeMenu.CARD_GAP, what)
+
+
+## Doppelte Karte = 2 normale + Abstand, nichts überlappt, kein Inhalt ragt heraus.
+func _check_grid(cards: Array[Control], spans: Array[int], gap: float, what: String) -> void:
+	var normal := cards[spans.find(1)].size
+	for i in cards.size():
+		var card := cards[i]
+		var wanted := normal.y if spans[i] == 1 else 2.0 * normal.y + gap
+		_check(card.size.is_equal_approx(Vector2(normal.x, wanted)), "%s: Karte %d ist %s statt %s hoch" % [what, i, card.size, wanted])
+		var needed := card.get_combined_minimum_size()
+		_check(card.size.x >= needed.x and card.size.y >= needed.y, "%s: Karte %d ist zu klein" % [what, i])
+		for j in i:
+			_check(not card.get_rect().grow(gap - 0.1).intersects(cards[j].get_rect()), "%s: Karten %d und %d zu nah" % [what, i, j])
+		_check(card.get_rect().position.x >= 0 and card.get_rect().end.x <= card.get_parent_area_size().x + 0.5
+				and card.get_rect().end.y <= card.get_parent_area_size().y + 0.5, "%s: Karte %d ragt aus der Liste" % [what, i])
+		for part: Control in card.find_children("*", "Control", true, false):
+			if not part.is_visible_in_tree():
+				continue
+			_check(card.get_global_rect().grow(0.5).encloses(part.get_global_rect()), "%s: %s ragt aus Karte %d" % [what, part, i])
+			if part is Label:
+				_check((part as Label).get_visible_line_count() >= (part as Label).get_line_count(),
+						"%s: Text abgeschnitten: %s" % [what, part.text])
+				var font := part.get_theme_font("font")
+				if part.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING:
+					_check(font.get_string_size(part.text, HORIZONTAL_ALIGNMENT_LEFT, -1, part.get_theme_font_size("font_size")).x
+							<= part.size.x, "%s: Text gekürzt: %s" % [what, part.text])
 
 
 ## Jede Karte zeigt das Bild ihres Modus (oder die Ersatzkachel) und einen Erklärtext.

@@ -451,6 +451,10 @@ Auf einem Rechner ohne Grafikkarte und Bildschirm (Debian 12) vorher
 Test: `godot --headless --path . res://tools/mutation_test.tscn`. Die Regeln des Menüs stehen in
 `core/mode_settings.gd`, das Menü selbst in `ui/mode_menu.gd`.
 
+Die Karten ordnet `ui/card_grid.gd` an: Ein Modus mit Mutationen bekommt genau die doppelte Höhe
+(zwei normale Karten plus Abstand), daneben stehen zwei normale untereinander. Das ergibt sich aus
+der `info.tres`; braucht eine Karte mehr Platz, werden alle Felder höher.
+
 **Tasten-Duell „Zufallstasten“ (30 %):** Statt der Leertaste gilt immer die angezeigte Taste
 (W, A, S, D oder Leertaste), für alle dieselbe Folge. Wer sich verdrückt, ist 1,5 s gesperrt und
 bekommt danach die nächste Taste. Der Server prüft Taste und Sperre.
