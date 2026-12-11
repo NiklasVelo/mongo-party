@@ -629,7 +629,7 @@ func _build_hud() -> void:
 	# Dunkle Fläche dahinter, sonst geht die Zeit vor der hellen Tastatur unter
 	var top := _make_panel(Color(0.05, 0.06, 0.1, 0.88), 2)
 	_hud.add_child(top)
-	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	top.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	top.offset_top = 44
 	top.add_child(_status_label)
