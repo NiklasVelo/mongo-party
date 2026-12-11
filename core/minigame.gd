@@ -53,6 +53,12 @@ func start() -> void:
 
 ## Nur Server: ein Spieler hat während der Runde die Verbindung verloren.
 ## Typischerweise: Spieler ausscheiden lassen bzw. prüfen, ob das Spiel vorbei ist.
+## Darf dieser Spieler gerade ein Emote machen? Gilt zusätzlich zu `info.emotes_while_playing`;
+## ein Minispiel kann es nur für einen Abschnitt erlauben (Mongo Royale: im Flugzeug).
+func emotes_allowed_now(_id: int) -> bool:
+	return true
+
+
 func on_player_left(_id: int) -> void:
 	pass
 

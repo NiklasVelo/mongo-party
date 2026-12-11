@@ -14,7 +14,7 @@ Kurze Bewegungen der Spielfigur, die alle Mitspieler sehen. Jedes Emote ist **ei
   einen Knopf.
 - **1 bis 8** (oder ein Klick im Rad) löst ein Emote aus. Die Ziffern gehen auch ohne offenes Rad.
 - Es geht in der **Lobby**, beim **Rundenergebnis** und bei der **Siegerehrung**. Während des Spiels
-  nur in Plattform-Fallen, Jump and Run, Bodenlava, Malerei-Arena, Sumo-Ring und Heiße Kartoffel.
+  nur in Plattform-Fallen, Jump and Run, Bodenlava, Malerei-Arena, Sumo-Ring und Heiße Kartoffel sowie in Mongo Royale auf dem Flugzeug (vor dem Absprung).
 - Man kann sich dabei weiter bewegen: Wer läuft oder sitzt, macht das Emote mit Kopf und Armen.
 - Zwischen zwei Emotes vergehen mindestens 1,5 Sekunden. Vorteile im Spiel gibt es dadurch nie.
 
@@ -132,6 +132,7 @@ Körperteile, die fehlen, bleiben ruhig.
 - Der Client schickt nur die Kennung. Der Server prüft Absender, Kennung, Spielphase und
   Abklingzeit (`EMOTE_COOLDOWN`) und verteilt sie an alle.
 - Nur Optik: Position, Kollision und Steuerung ändern sich nicht.
+- Nur für einen Abschnitt erlauben: `Minigame.emotes_allowed_now(id)` überschreiben (Royale: nur im Flugzeug).
 - Neues Minispiel: In seiner `info.tres` schaltet `emotes_while_playing = true` Emotes während des
   Spiels frei. Nur, wo sie niemanden verraten (Verstecken) oder verdecken (Schießspiele) und T und
   1 bis 8 frei sind.

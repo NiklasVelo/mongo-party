@@ -150,7 +150,8 @@ func emotes_allowed(id: int) -> bool:
 			return true
 		Phase.PLAYING:
 			var info := get_current_info()
-			return info != null and info.emotes_while_playing and participants.has(id)
+			return info != null and info.emotes_while_playing and participants.has(id) \
+					and (minigame == null or minigame.emotes_allowed_now(id))
 	return false
 
 

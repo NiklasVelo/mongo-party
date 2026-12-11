@@ -275,6 +275,11 @@ func _place_passengers() -> void:
 		avatar.character.anim = "sit"
 
 
+## Emotes nur auf dem Flugzeug (vor dem Absprung): Danach brauchen Inventar und Kampf die Tasten 1–5.
+func emotes_allowed_now(id: int) -> bool:
+	return _state == State.RUNNING and _phase.get(id) == Phase.PLANE
+
+
 ## Client -> Server: abspringen.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_jump() -> void:
@@ -309,6 +314,8 @@ func _on_phase(id: int, phase: Phase, pos: Vector3) -> void:
 	var avatar := _avatars.get_avatar(id)
 	if avatar == null:
 		return
+	if phase != Phase.PLANE:
+		avatar.character.stop_emote() # Emote vom Flugzeug nicht mit in den Fall nehmen
 	match phase:
 		Phase.FALL:
 			avatar.teleport(pos, _route_yaw())
@@ -952,7 +959,7 @@ func _update_zone(own_alive: bool) -> void:
 		_zone_tint.color = Color(1, 0.15, 0.1, 0.12 + 0.08 * sin(Time.get_ticks_msec() / 150.0))
 		_hint_label.text = "Außerhalb der Zone! Lauf in den Kreis (Karte oben rechts)"
 	elif own_alive and _phase[local_id()] == Phase.PLANE and _state == State.RUNNING:
-		_hint_label.text = "Leertaste: abspringen" if _clock >= JUMP_FROM else ""
+		_hint_label.text = "Leertaste: abspringen · T: Emote" if _clock >= JUMP_FROM else "T: Emote"
 	elif own_alive and is_down(local_id()):
 		_hint_label.text = "WASD: kriechen – ein Mitspieler muss bei dir E halten"
 	elif own_alive and _own_air:

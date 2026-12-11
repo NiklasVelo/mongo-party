@@ -1099,6 +1099,10 @@ Mutation, kein Rekord.
 - **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
   sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
   Fall ist lenkbar, 30 m über dem Boden (oder Dach) öffnet der Fallschirm von selbst. Kein Fallschaden.
+- **Emotes im Flugzeug:** Vor dem Absprung gehen das Emote-Rad (T) und 1–8 wie sonst im Spiel
+  (`docs/emotes.md`, gleiche Logik und Netzwerkwege). Dafür `emotes_while_playing = true` in der
+  `info.tres` und `emotes_allowed_now()` im Minispiel: nur in `Phase.PLANE`. Nach dem Absprung sind
+  die Tasten wieder für Inventar und Kampf frei, ein laufendes Emote endet dann sofort. Nur Optik.
 - **Zone** (`br_zone.gd`, Tabelle `STAGES`): schrumpft ab 1:30 in vier Stufen auf null (5:45). Der
   nächste Kreis steht vorher auf der Minikarte. Schluss ist spätestens nach 6 Minuten.
 - **Wertung:** Reihenfolge des Ausscheidens; wer im selben Moment stirbt, teilt sich den Platz. Im Team
