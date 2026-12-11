@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "mongo_date"
+title = "Mongo-Date"
+description = "Jeder hat sein eigenes Date mit einer sehr seltsamen Gestalt. Wähle die charmantesten Antworten: Die meisten Herzen gewinnen."
+controls = "Maus: Antwort anklicken"
+scene_path = "res://minigames/mongo_date/mongo_date.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 1
+max_players = 8
+max_duration = 200.0

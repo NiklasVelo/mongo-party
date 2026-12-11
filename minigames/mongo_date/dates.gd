@@ -1,0 +1,955 @@
+extends RefCounted
+## Die Date-Figuren von Mongo-Date: Texte, Aussehen und der Plan einer Runde.
+##
+## Jede Figur hat:
+##   id, name, title (Untertitel), color (Namensschild), greeting (Begrüßung),
+##   questions: Fragen, aus denen pro Runde QUESTIONS_PER_DATE - 1 zufällig gezogen werden,
+##   last: die Abschiedsfrage, sie kommt immer zum Schluss,
+##   farewell: drei Schlusssätze [wenig, mittel, viele Herzen],
+##   figure: Bauteile der Platzhalter-Figur (siehe date_figure.gd).
+## Eine Frage ist { "q": Text, "a": [[Antwort, Herzen, Reaktion] × 4] }. Die Herzen der vier
+## Antworten sind immer 3 (beste), 2 (gute), 1 (mittlere) und 0 (Troll-Antwort). Die
+## Reihenfolge im Spiel wird gemischt.
+##
+## Inhaltsregel: Mongo Party ist ein öffentliches Partyspiel. Alles bleibt jugendfrei:
+## absurd, lieb und ein bisschen romantisch, nie anzüglich.
+
+## Fragen pro Date in einer Runde (die letzte ist immer die Abschiedsfrage).
+const QUESTIONS_PER_DATE := 6
+## Herzen der vier Antworten einer Frage.
+const POINTS: Array[int] = [3, 2, 1, 0]
+## Ab so vielen Herzen gibt es den mittleren bzw. besten Schlusssatz.
+const FAREWELL_MID := 8
+const FAREWELL_HIGH := 14
+## Längen, die noch in die Oberfläche passen.
+const MAX_QUESTION := 150
+const MAX_ANSWER := 72
+const MAX_REACTION := 130
+const MAX_LINE := 175
+
+const DATES: Array = [
+	{
+		"id": "toasti",
+		"name": "Toasti",
+		"title": "ein sprechender Toaster",
+		"color": "#ffb35c",
+		"greeting": "Hallo! Ich bin Toasti. Ich bin ein Toaster, aber innerlich bin ich ganz warm. Außen übrigens auch. Vorsicht, heiß!",
+		"questions": [
+			{ "q": "Was ist für dich das perfekte erste Date?", "a": [
+				["Ein gemütliches Frühstück. Und du bist der Star.", 3, "Frühstück! Mein Herz springt raus wie eine Scheibe auf Stufe 5!"],
+				["Ein Picknick im Park, mit Verlängerungskabel.", 2, "Du denkst an mein Kabel. Wie aufmerksam!"],
+				["Irgendwas mit Essen, mir egal.", 1, "Hm. Etwas mehr Röstaroma hätte ich mir schon gewünscht."],
+				["Baden gehen. Zusammen. Im See.", 0, "BADEN?! Ich bin ein Elektrogerät! Willst du mich loswerden?"],
+			] },
+			{ "q": "Ehrlich gesagt mache ich mir Sorgen wegen meiner Krümel. Stören dich Krümel?", "a": [
+				["Krümel beweisen nur, dass du Gutes tust.", 3, "Oh … das hat noch nie jemand zu mir gesagt. Ich glühe."],
+				["Ich hab einen Handstaubsauger. Kein Problem.", 2, "Praktisch und lösungsorientiert. Gefällt mir."],
+				["Ein paar Krümel gehen schon.", 1, "Ein paar? Ich habe ungefähr vierhundert."],
+				["Ich schüttle dich einfach kopfüber aus.", 0, "KOPFÜBER?! Mir wird schon beim Gedanken schwindelig."],
+			] },
+			{ "q": "Welche Stufe magst du am liebsten? Ich frage für meinen Drehknopf.", "a": [
+				["Goldbraun. Wie dein Charakter.", 3, "Goldbraun! Du hast mich durchschaut, und zwar knusprig."],
+				["Stufe 3, die goldene Mitte.", 2, "Vernünftig. Mit dir kann man Pläne schmieden."],
+				["Ich esse Brot eigentlich lieber ungetoastet.", 1, "Ungetoastet … du bist ehrlich. Das tut ein bisschen weh."],
+				["Stufe 9, bis der Rauchmelder singt.", 0, "Der Rauchmelder und ich hatten mal was. Es endete laut."],
+			] },
+			{ "q": "Mein Ex war ein Waffeleisen. Sehr gemustert. Bist du eifersüchtig?", "a": [
+				["Nein. Ich mag dich genau so, wie du bist: ohne Muster.", 3, "Ohne Muster … ganz glatt. Du verstehst mich!"],
+				["Ein bisschen, aber ich arbeite daran.", 2, "Ehrlichkeit! Das wärmt meine Heizdrähte."],
+				["Waffeln sind halt schon lecker.", 1, "Ja. Ja, das sind sie. Danke, dass du mich daran erinnerst."],
+				["Kann ich seine Nummer haben?", 0, "Ich glaube, du solltest lieber mit dem Waffeleisen ausgehen."],
+			] },
+			{ "q": "Wo siehst du uns in fünf Jahren?", "a": [
+				["In einer kleinen Küche mit Blick auf den Garten.", 3, "Eine Küche mit Aussicht! Ich habe Tränen. Zum Glück keine aus Wasser."],
+				["Beim Sonntagsfrühstück mit Marmelade.", 2, "Marmelade ist eine große Verpflichtung. Ich bin bereit."],
+				["Keine Ahnung, ich plane nur bis morgen.", 1, "Bis morgen? Das ist ja nur ein Toastvorgang."],
+				["Dich im Keller, mich mit einem neuen Toaster.", 0, "Ich … ich muss kurz abkühlen."],
+			] },
+			{ "q": "Ich habe dir ein Lied geschrieben. Es heißt „Pling!“. Gefällt es dir?", "a": [
+				["Das schönste Pling, das ich je gehört habe.", 3, "PLING! Siehst du? Das war die Zugabe."],
+				["Kurz, aber voller Gefühl.", 2, "Genau das wollte ich ausdrücken. Du hast ein Gehör für Kunst."],
+				["Hat es noch eine zweite Strophe?", 1, "Die zweite Strophe ist auch „Pling!“. Aber leiser."],
+				["Klingt wie meine Mikrowelle.", 0, "Vergleich mich nie wieder mit der Mikrowelle."],
+			] },
+			{ "q": "Wenn ich nachts allein in der Küche stehe: Wovon träume ich wohl?", "a": [
+				["Von jemandem, der morgens extra früh aufsteht. Für dich.", 3, "Das bist du, oder? Sag, dass du das bist!"],
+				["Vom perfekten Sandwich.", 2, "Ja! Zwei Scheiben, die sich gefunden haben. Wie romantisch."],
+				["Von Strom?", 1, "Technisch richtig. Emotional ein wenig kühl."],
+				["Davon, ein Föhn zu sein.", 0, "Woher weißt du das? Das ist mein dunkelstes Geheimnis!"],
+			] },
+		],
+		"last": { "q": "Darf ich dir zum Abschied etwas schenken?", "a": [
+			["Nur wenn ich dir eine Scheibe Zuneigung schenken darf.", 3, "Eine Scheibe Zuneigung! Ich werde rot. Also röter."],
+			["Sehr gern, ich bin gespannt.", 2, "Hier: ein warmer Krümel. Er ist einzigartig, so wie du."],
+			["Kommt drauf an, was es ist.", 1, "Es ist ein Krümel. Jetzt ist es irgendwie peinlich."],
+			["Lieber Bargeld.", 0, "Ich bin ein Toaster. Ich habe nur Krümel und Gefühle."],
+		] },
+		"farewell": [
+			"Zwischen uns hat es nicht gefunkt. Zum Glück, ich bin ja ein Elektrogerät.",
+			"Das war nett! Melde dich, wenn du mal Hunger auf Gesellschaft hast.",
+			"Das war das wärmste Date meines Lebens. Und ich bin ein TOASTER!",
+		],
+		"figure": {
+			"eyes": [1.34, 0.26, 0.2, 0.12],
+			"parts": [
+				["cyl", "#7a5236", [0, 0.48, 0], [0.55, 0.96, 0.55]],
+				["box", "#c9ced6", [0, 1.27, 0], [0.9, 0.6, 0.5]],
+				["box", "#9aa1ab", [0, 0.99, 0], [0.94, 0.05, 0.54]],
+				["box", "#2b2b30", [-0.18, 1.575, 0], [0.13, 0.02, 0.38]],
+				["box", "#2b2b30", [0.18, 1.575, 0], [0.13, 0.02, 0.38]],
+				["box", "#d9a25a", [-0.18, 1.65, 0], [0.1, 0.2, 0.34]],
+				["box", "#d9a25a", [0.18, 1.62, 0], [0.1, 0.14, 0.34]],
+				["box", "#26262b", [0.47, 1.34, 0], [0.06, 0.1, 0.14]],
+				["box", "#3a3a40", [0, 1.14, 0.255], [0.16, 0.03, 0.02]],
+			],
+		},
+	},
+	{
+		"id": "gurrlinde",
+		"name": "Gurrlinde",
+		"title": "eine Taube mit Lebenskrise",
+		"color": "#9fb8d0",
+		"greeting": "Gurr. Hallo. Ich bin Gurrlinde. Ich sitze seit drei Jahren auf derselben Statue und frage mich: Ist das alles?",
+		"questions": [
+			{ "q": "Glaubst du, eine Taube kann mehr sein als nur … eine Taube?", "a": [
+				["Du kannst alles sein. Sogar eine Taube mit Träumen.", 3, "Eine Taube mit Träumen … das lasse ich mir auf die Feder sticken."],
+				["Klar! Brieftauben haben auch Karriere gemacht.", 2, "Stimmt! Meine Tante hat mal einen Brief bis nach Bielefeld gebracht."],
+				["Hm, eher nicht. Aber das ist okay.", 1, "Okay. Ich gurre dann mal still in mich hinein."],
+				["Du könntest ein Huhn werden.", 0, "Ein HUHN? Ich habe eine Lebenskrise, keine Identitätskrise!"],
+			] },
+			{ "q": "Ich überlege, die Stadt zu verlassen. Wohin soll ich fliegen?", "a": [
+				["Egal wohin, Hauptsache, ich darf mitkommen.", 3, "Du würdest mit mir fliegen? Ganz ohne Flügel? Gurr!"],
+				["Ans Meer. Möwen sind auch nur Tauben im Urlaub.", 2, "Möwen im Urlaub … das erklärt so einiges."],
+				["Aufs Land, da gibt es Körner.", 1, "Körner. Ja. Ich hatte auf etwas Tieferes gehofft."],
+				["Zurück in den Taubenschlag deiner Eltern.", 0, "Zurück zu Mama? Mit drei Jahren? Das ist bei Tauben quasi Rente!"],
+			] },
+			{ "q": "Was hältst du von Brotkrumen als Liebesbeweis?", "a": [
+				["Ich backe dir lieber ein ganzes Brot.", 3, "Ein GANZES Brot? Für mich allein? Ich muss mich setzen. Ich sitze schon."],
+				["Krumen sind ein guter Anfang.", 2, "Ein guter Anfang. Ich mag Leute, die in Etappen denken."],
+				["Ist das nicht ein bisschen wenig?", 1, "Für dich vielleicht. Für mich ist das ein Festmahl."],
+				["Ich esse meine Brötchen immer ganz auf.", 0, "Das ist das Egoistischste, was ich je gehört habe."],
+			] },
+			{ "q": "Manchmal nicke ich beim Laufen mit dem Kopf. Findest du das komisch?", "a": [
+				["Ich finde, du hast einfach Rhythmus im Blut.", 3, "Rhythmus! Ich habe es immer gewusst. Ich bin eine Künstlerin."],
+				["Jeder hat seine Eigenheiten.", 2, "Weise Worte. Du nickst ja auch gerade. Ah nein, das war ich."],
+				["Ein bisschen schon, ehrlich gesagt.", 1, "Hmpf. Ehrlich ist gut. Zu ehrlich ist hmpf."],
+				["Ich dachte, du hörst heimlich Musik.", 0, "Es gibt keine Kopfhörer für Tauben! Verspotte mich nicht!"],
+			] },
+			{ "q": "Was würdest du tun, wenn ich mich einfach auf deine Schulter setze?", "a": [
+				["Ganz still halten, damit du bleibst.", 3, "Gurrrr. Das ist das Romantischste seit der Erfindung der Statue."],
+				["Dich durch die Stadt tragen wie eine Königin.", 2, "Eine Königin der Lüfte, zu Fuß getragen. Ironisch, aber schön."],
+				["Fragen, ob du noch lange bleibst.", 1, "Ich verstehe den Hinweis. Ich bin ja nicht von gestern. Nur von vorgestern."],
+				["Wild mit den Armen wedeln.", 0, "Das machen alle! Warum machen das alle?!"],
+			] },
+			{ "q": "Meine Therapeutin ist eine Eule. Sie sagt immer nur „Huhu“. Hilft das?", "a": [
+				["Vielleicht meint sie: Huhu, du bist nicht allein.", 3, "Oh. OH. Ich muss sie nächste Woche ganz anders ansehen."],
+				["Manchmal reicht es, dass jemand zuhört.", 2, "Du klingst wie jemand, der gut zuhört. Gurr."],
+				["Wechsle vielleicht die Therapeutin.", 1, "Aber sie ist die Einzige, die nachts Termine hat."],
+				["Huhu.", 0, "Fängst du jetzt auch noch an?"],
+			] },
+			{ "q": "Was ist deine Lieblingsstatue? Ich möchte deinen Geschmack kennenlernen.", "a": [
+				["Ab heute jede, auf der du sitzt.", 3, "Jede, auf der ich sitze! Das sind … das sind ganz schön viele!"],
+				["Ein Reiterstandbild. Viel Platz für zwei.", 2, "Viel Platz für zwei. Du denkst praktisch und romantisch."],
+				["Ich achte nicht so auf Statuen.", 1, "Du schaust nie nach oben? Dann hast du mich jahrelang übersehen."],
+				["Die ohne Tauben drauf.", 0, "Autsch. Mitten ins Federkleid."],
+			] },
+		],
+		"last": { "q": "Wenn wir zusammen wären, wie würdest du mich nennen?", "a": [
+			["Mein kleiner Sonnenflügel.", 3, "Sonnenflügel! Das erzähle ich sofort allen Spatzen."],
+			["Gurri.", 2, "Gurri … schlicht, aber zärtlich. Ich nehme es."],
+			["Einfach Gurrlinde. Ist doch ein schöner Name.", 1, "Stimmt. Meine Eltern hatten Geschmack. Und wenig Fantasie."],
+			["Ratte der Lüfte.", 0, "Das hat mir schon ein Kind am Bahnhof gesagt. Von dir hätte ich mehr erwartet."],
+		] },
+		"farewell": [
+			"Ich fliege jetzt. Allein. In den Sonnenuntergang. Gurr.",
+			"Du warst ein guter Zuhörer. Vielleicht sieht man sich auf dem Marktplatz.",
+			"Meine Lebenskrise ist vorbei! Ich habe einen Sinn gefunden: dich. Gurr!",
+		],
+		"figure": {
+			"eyes": [1.47, 0.27, 0.17, 0.09],
+			"parts": [
+				["cyl", "#7a5236", [0, 0.35, 0], [0.55, 0.7, 0.55]],
+				["sphere", "#8d95a3", [0, 0.98, 0], [0.6, 0.6, 0.75]],
+				["sphere", "#5f8f7a", [0, 1.24, 0.06], [0.4, 0.26, 0.4]],
+				["sphere", "#9aa2b0", [0, 1.45, 0.1], [0.36, 0.36, 0.36]],
+				["cone", "#e0a040", [0, 1.42, 0.33], [0.09, 0.16, 0.09], [90, 0, 0]],
+				["sphere", "#6f7785", [-0.31, 1.0, -0.02], [0.12, 0.38, 0.55]],
+				["sphere", "#6f7785", [0.31, 1.0, -0.02], [0.12, 0.38, 0.55]],
+				["box", "#6f7785", [0, 0.92, -0.45], [0.35, 0.05, 0.3], [-20, 0, 0]],
+				["sphere", "#e07050", [-0.12, 0.72, 0.12], [0.1, 0.05, 0.18]],
+				["sphere", "#e07050", [0.12, 0.72, 0.12], [0.1, 0.05, 0.18]],
+			],
+		},
+	},
+	{
+		"id": "karl_heinz",
+		"name": "Karl-Heinz",
+		"title": "ein Kaktus mit weichem Kern",
+		"color": "#7ccf6a",
+		"greeting": "Moin. Karl-Heinz. Kaktus. Ich würde dir ja die Hand geben, aber das endet meistens mit einem Pflaster.",
+		"questions": [
+			{ "q": "Alle sagen, ich sei stachelig. Was meinst du?", "a": [
+				["Stacheln schützen nur ein sehr weiches Herz.", 3, "Woher weißt du das? Hat dir das mein Gärtner erzählt?"],
+				["Ein bisschen stachelig ist doch spannend.", 2, "Spannend. So hat mich noch keiner genannt. Nur „Aua“."],
+				["Man gewöhnt sich bestimmt dran.", 1, "Bestimmt. Nach ein, zwei Pflastern."],
+				["Ich hab extra Grillhandschuhe mitgebracht.", 0, "Grillhandschuhe! Zu einem ersten Date! Unverschämt. Und clever."],
+			] },
+			{ "q": "Wie oft sollte man sich nach einem Date melden? Ich gieße mich nur alle drei Wochen.", "a": [
+				["So oft, dass du nie austrocknest.", 3, "Nie austrocknen … Ich spüre, wie ich ein bisschen blühe."],
+				["Einmal pro Woche, damit es spannend bleibt.", 2, "Ausgewogen. Wie ein guter Kakteendünger."],
+				["Wenn ich dran denke.", 1, "Ich kannte mal jemanden, der „wenn ich dran denke“ gesagt hat. Ich habe drei Sommer überlebt."],
+				["Jeden Tag mit fünf Litern Wasser!", 0, "FÜNF LITER? Willst du mich ertränken? Ich komme aus der Wüste!"],
+			] },
+			{ "q": "Ich wünsche mir so sehr eine Umarmung. Was machen wir da?", "a": [
+				["Wir umarmen uns mit Worten. Ich fang an: Du bist toll.", 3, "Das … das war die schönste Umarmung, die nicht wehgetan hat."],
+				["Ich umarme dich ganz vorsichtig, mit Kissen dazwischen.", 2, "Ein Kissen! Die Lösung, nach der die Wissenschaft gesucht hat."],
+				["Wir könnten uns zuwinken.", 1, "Winken. Wie zwei Schiffe in der Nacht. Stachelige Schiffe."],
+				["Ich drück dich einfach, wird schon gehen.", 0, "NEIN! Halt! Denk an deine Arme! Und an meine Stacheln!"],
+			] },
+			{ "q": "Was ist dein Lieblingsort? Meiner ist die Fensterbank.", "a": [
+				["Ab heute auch die Fensterbank, neben dir.", 3, "Neben mir! Mit Südblick! Du weißt, wie man einen Kaktus glücklich macht."],
+				["Eine sonnige Terrasse.", 2, "Sonnig. Gute Antwort. Sehr gute Antwort."],
+				["Mein Sofa.", 1, "Das Sofa. Da ist es dunkel. Ich verstehe dich nicht, aber ich respektiere dich."],
+				["Der Komposthaufen.", 0, "Darüber machen wir keine Witze."],
+			] },
+			{ "q": "Ich blühe nur einmal im Jahr. Was machst du, wenn es so weit ist?", "a": [
+				["Den ganzen Tag neben dir sitzen und staunen.", 3, "Den ganzen Tag? Ich glaube, ich blühe schon ein bisschen. Nur vom Zuhören."],
+				["Ein Foto machen und es einrahmen.", 2, "Ein Foto! Endlich ein Bild von mir ohne Schrankwand im Hintergrund."],
+				["Mir einen Wecker stellen.", 1, "Einen Wecker. Für das wichtigste Ereignis meines Jahres. Nun gut."],
+				["Die Blüte pflücken und verschenken.", 0, "PFLÜCKEN?! Das ist, als würde ich dir die Frisur klauen!"],
+			] },
+			{ "q": "Mein Vater war ein Kaktus, meine Mutter ein Igel. Stört dich das?", "a": [
+				["Im Gegenteil, du hast das Beste aus beiden Welten.", 3, "Das Beste aus beiden Welten! Ich ruf gleich Mama an!"],
+				["Familie sucht man sich nicht aus.", 2, "Stimmt. Und Mama ist sehr lieb. Nur nicht sehr kuschelig."],
+				["Das erklärt einiges.", 1, "Was soll das denn heißen? Na gut, es erklärt einiges."],
+				["Ist das biologisch überhaupt möglich?", 0, "Wir sind in einem Partyspiel. Hier ist alles möglich."],
+			] },
+			{ "q": "Was ist für dich die wichtigste Eigenschaft bei einem Partner?", "a": [
+				["Eine raue Schale und ein sanfter Kern.", 3, "Ein sanfter Kern! Du hast mich mit einem Satz beschrieben."],
+				["Geduld. Viel Geduld.", 2, "Da passe ich: Ich wachse zwei Zentimeter pro Jahr."],
+				["Dass er schön weich ist.", 1, "Oh. Ah. Hm. Dann wird das hier vermutlich schwierig."],
+				["Dass er nicht pikst.", 0, "Ich glaube, du bist beim falschen Date."],
+			] },
+		],
+		"last": { "q": "Zum Abschied: Darf ich dir einen Ableger schenken?", "a": [
+			["Ich werde ihn pflegen wie einen Schatz.", 3, "Pass gut auf Klein-Karl auf. Er hat meine Augen. Sinngemäß."],
+			["Sehr gern, ich hab noch Platz am Fenster.", 2, "Ein Platz am Fenster. Mehr will man doch nicht im Leben."],
+			["Ich vergesse aber immer das Gießen.", 1, "Dann ist er bei dir ja perfekt aufgehoben. Kakteen lieben Vergesslichkeit."],
+			["Kann man den essen?", 0, "Man kann. Man SOLLTE aber nicht!"],
+		] },
+		"farewell": [
+			"Ich glaube, du bist eher ein Rosen-Typ. Ist okay. Pieks.",
+			"Das war nett. Für einen Kaktus fast schon gesellig.",
+			"Ich glaube, ich blühe gerade. Außer der Reihe! Das ist alles deine Schuld!",
+		],
+		"figure": {
+			"eyes": [1.36, 0.25, 0.15, 0.1],
+			"parts": [
+				["cyl", "#c0643c", [0, 0.3, 0], [0.62, 0.6, 0.62]],
+				["cyl", "#a8532f", [0, 0.6, 0], [0.7, 0.1, 0.7]],
+				["sphere", "#4f9a4a", [0, 1.15, 0], [0.52, 1.2, 0.52]],
+				["sphere", "#4f9a4a", [-0.26, 1.0, 0], [0.32, 0.16, 0.16]],
+				["sphere", "#4f9a4a", [-0.4, 1.17, 0], [0.18, 0.44, 0.18]],
+				["sphere", "#4f9a4a", [0.26, 1.18, 0], [0.32, 0.16, 0.16]],
+				["sphere", "#4f9a4a", [0.4, 1.33, 0], [0.18, 0.4, 0.18]],
+				["sphere", "#ff6fa8", [0, 1.76, 0], [0.24, 0.12, 0.24]],
+				["sphere", "#ffd84a", [0, 1.8, 0], [0.09, 0.07, 0.09]],
+				["sphere", "#e8f0c0", [-0.14, 0.95, 0.22], [0.04, 0.04, 0.04]],
+				["sphere", "#e8f0c0", [0.12, 1.05, 0.23], [0.04, 0.04, 0.04]],
+				["sphere", "#e8f0c0", [0.05, 0.85, 0.24], [0.04, 0.04, 0.04]],
+				["box", "#2f5a2c", [0, 1.22, 0.255], [0.12, 0.025, 0.02]],
+			],
+		},
+	},
+	{
+		"id": "wilma",
+		"name": "Wilma",
+		"title": "eine launische Regenwolke",
+		"color": "#bcd6ff",
+		"greeting": "Hallöchen! Ich bin Wilma, eine Wolke. Wenn ich mich freue, scheint die Sonne. Wenn nicht … nimm lieber einen Schirm mit.",
+		"questions": [
+			{ "q": "Was ist dein Lieblingswetter?", "a": [
+				["Das Wetter, das du gerade machst.", 3, "Oh! Siehst du den Regenbogen? Der ist für dich."],
+				["Sonne mit ein paar Schäfchenwolken.", 2, "Schäfchenwolken sind meine Cousinen! Du kennst meine Familie!"],
+				["Bewölkt, aber trocken.", 1, "Bewölkt, aber trocken. Das ist mein Montag."],
+				["Strahlend blauer Himmel, ganz ohne Wolken.", 0, "Ohne Wolken? OHNE MICH? *nieselt beleidigt*"],
+			] },
+			{ "q": "Ich bin ziemlich nah am Wasser gebaut. Ist das schlimm?", "a": [
+				["Gefühle zeigen ist mutig. Und ich hab einen Schirm.", 3, "Mutig und vorbereitet! Ich könnte vor Glück regnen. Nur ein bisschen."],
+				["Ach was, die Blumen freuen sich doch.", 2, "Stimmt! Jedes Gänseblümchen ist mein Fan."],
+				["Kommt drauf an, wie oft.", 1, "So drei- bis viermal am Tag. Plus Gewitter am Wochenende."],
+				["Ich hab gerade frische Schuhe an.", 0, "Jetzt nicht mehr. *plitsch*"],
+			] },
+			{ "q": "Ich schwebe am liebsten herum. Was hältst du von Bodenständigkeit?", "a": [
+				["Mit dir würde ich gern mal abheben.", 3, "Wir schweben zusammen! Ich baue dir eine kleine Wolkenbank."],
+				["Einer von uns muss ja die Miete zahlen.", 2, "Ha! Wolken zahlen keine Miete. Aber ich mag deinen Humor."],
+				["Ich mag eher feste Pläne.", 1, "Feste Pläne. Ich habe nicht mal eine feste Form."],
+				["Du solltest dir mal einen richtigen Job suchen.", 0, "Ich BEWÄSSERE GANZE LANDSTRICHE!"],
+			] },
+			{ "q": "Siehst du in mir eher einen Hasen oder einen Drachen?", "a": [
+				["Ich sehe eine wunderschöne Wolke. Mit einem Herz drin.", 3, "Ein Herz! Ab jetzt forme ich mich nur noch so!"],
+				["Einen Drachen, mutig und frei.", 2, "Rawr! Also, wolkig-rawr."],
+				["Einen Hasen, glaube ich.", 1, "Ein Hase. Süß, aber ich hatte auf Majestät gehofft."],
+				["Eine Socke.", 0, "Eine SOCKE? Jetzt ziehe ich mich zusammen. Gewitterwarnung!"],
+			] },
+			{ "q": "Wie würdest du ein Gewitter mit mir verbringen?", "a": [
+				["Unter einer Decke mit Kakao, und ich zähle deine Blitze.", 3, "Du zählst meine Blitze! Romantischer war nur das letzte Polarlicht."],
+				["Mit Gummistiefeln in die Pfützen springen.", 2, "Pfützenspringen! Endlich würdigt jemand meine Arbeit."],
+				["Drinnen bleiben und abwarten.", 1, "Abwarten. Und Tee trinken. Ohne mich."],
+				["Ich schalte den Wetterbericht um.", 0, "Man kann mich nicht umschalten! Ich bin live!"],
+			] },
+			{ "q": "Ich ziehe bald weiter Richtung Osten. Würdest du mir folgen?", "a": [
+				["Ich laufe unter dir her, bis ans Ende der Welt.", 3, "Bis ans Ende der Welt! Dann regne ich dir nur ganz sanft auf den Kopf."],
+				["Ich schreib dir jeden Tag eine Postkarte.", 2, "Postkarten! Adresse: Himmel, ganz oben links."],
+				["Kommt auf das Zugticket an.", 1, "Die Romantik scheitert immer an Zugtickets."],
+				["Gute Reise, bis dann!", 0, "Wie bitte?! *Donnergrollen*"],
+			] },
+			{ "q": "Magst du lieber Schnee, Regen oder Hagel?", "a": [
+				["Schnee. Dann bauen wir einen Schneemann, der aussieht wie du.", 3, "Ein Schneemann, der aussieht wie ich? Also ein Schneewölkchen? Hach!"],
+				["Einen warmen Sommerregen.", 2, "Warmer Sommerregen ist meine Spezialität. Ich zeig ihn dir mal."],
+				["Am liebsten nichts davon.", 1, "Nichts. Dann bin ich ja quasi arbeitslos."],
+				["Hagel. Ich mag es laut.", 0, "Hagel ist meine wütende Phase. Willst du mich wütend sehen?"],
+			] },
+		],
+		"last": { "q": "Wenn ich mich irgendwann auflöse, wirst du mich vermissen?", "a": [
+			["Ich würde jeden Tag in den Himmel schauen und dich suchen.", 3, "*schnief* Das ist Freudenregen. Nicht weggehen!"],
+			["Natürlich, du bist einzigartig.", 2, "Einzigartig. Wie jede Schneeflocke. Und jede Wolke. Und ich."],
+			["Ein bisschen, bestimmt.", 1, "Ein bisschen. Wie man einen alten Regenschirm vermisst."],
+			["Dann ist endlich mal schönes Wetter.", 0, "Ich gehe jetzt. Und regne auf dein Fahrrad."],
+		] },
+		"farewell": [
+			"Ich bin dann mal weg. Wetteraussicht für dich: trüb.",
+			"Heiter bis wolkig! Das war ein schönes Date.",
+			"Sonne, Regenbogen, alles auf einmal! Das war das schönste Wetter meines Lebens!",
+		],
+		"figure": {
+			"eyes": [1.38, 0.31, 0.2, 0.11],
+			"blush": true,
+			"bob": 0.06,
+			"parts": [
+				["sphere", "#f4f6fb", [0, 1.35, 0], [0.85, 0.7, 0.62]],
+				["sphere", "#eef1f8", [-0.44, 1.2, 0], [0.55, 0.46, 0.5]],
+				["sphere", "#eef1f8", [0.44, 1.2, 0], [0.55, 0.46, 0.5]],
+				["sphere", "#f8f9fd", [-0.18, 1.64, 0], [0.46, 0.4, 0.45]],
+				["sphere", "#f8f9fd", [0.22, 1.6, 0], [0.52, 0.42, 0.45]],
+				["cone", "#6aa8e8", [-0.22, 0.86, 0.05], [0.06, 0.12, 0.06], [180, 0, 0]],
+				["cone", "#6aa8e8", [0.14, 0.72, 0.0], [0.06, 0.12, 0.06], [180, 0, 0]],
+				["cone", "#6aa8e8", [0.32, 0.92, 0.04], [0.06, 0.12, 0.06], [180, 0, 0]],
+				["box", "#7a7f90", [0, 1.22, 0.31], [0.14, 0.03, 0.02]],
+			],
+		},
+	},
+	{
+		"id": "schnecko",
+		"name": "Sir Schnecko",
+		"title": "ein Schneckenadliger mit Monokel",
+		"color": "#e0c48a",
+		"greeting": "Gestatten … Sir … Schnecko. Ich bin … vor drei Wochen … losgekrochen … um pünktlich … zu sein.",
+		"questions": [
+			{ "q": "Ich gestehe … ich bin etwas … langsam. Stört dich das?", "a": [
+				["Mit dir genieße ich jeden Augenblick doppelt so lange.", 3, "Doppelt … so lange! Du sprichst … meine … Sprache!"],
+				["Langsam ist das neue Schnell.", 2, "Ein Motto! Ich lasse es … in mein … Haus … gravieren."],
+				["Solange du zum Essen pünktlich bist.", 1, "Dann bestelle … ich am besten … gestern."],
+				["Ich hab dir einen Skateboard-Gutschein mitgebracht.", 0, "Ein … Skateboard?! Ich bin … ein … Gentleman!"],
+			] },
+			{ "q": "Wie gefällt dir … mein Haus? Ich trage es … immer bei mir.", "a": [
+				["Das schönste Haus der Stadt. Und barrierefrei.", 3, "Barrierefrei! Endlich … erkennt jemand … die Architektur!"],
+				["Praktisch, nie wieder Miete.", 2, "Ganz recht. Ich bin … wohlhabend … dank Eigenheim."],
+				["Ein bisschen eng, oder?", 1, "Gemütlich … heißt das. Ge-müt-lich."],
+				["Darf ich da mal reinschauen?", 0, "Höchst … ungehörig! Man schaut … keinem Gentleman … ins Haus!"],
+			] },
+			{ "q": "Welchen Tee bevorzugst du … zum Salat?", "a": [
+				["Kamille, damit wir in Ruhe plaudern können.", 3, "Ka … mil … le! Exzellent! Wir haben … ja Zeit."],
+				["Pfefferminze, schön frisch.", 2, "Frisch … wie ein Salatblatt … im Morgentau."],
+				["Ich trinke eigentlich Kaffee.", 1, "Kaffee … macht nervös. Ich hatte einmal … einen Schluck. Damals."],
+				["Einen Energydrink!", 0, "Einen … was? Das klingt … nach Hast!"],
+			] },
+			{ "q": "Man sagt mir nach … ich hinterlasse … eine glänzende Spur. Was denkst du?", "a": [
+				["Du hinterlässt Eindruck, wo immer du hinkriechst.", 3, "Eindruck! Ich glänze … gerade … ein bisschen mehr."],
+				["So findet man dich immer wieder. Das ist doch schön.", 2, "In der Tat. Verlaufen … habe ich mich … nie."],
+				["Ich hoffe, die geht wieder ab.", 1, "Mit etwas … Geduld … und Seife."],
+				["Ich bin vorhin drauf ausgerutscht.", 0, "Ich bitte … vielmals … um Verzeihung … und gehe jetzt. Langsam."],
+			] },
+			{ "q": "Wohin sollte … unsere erste … gemeinsame Reise gehen?", "a": [
+				["Einmal quer durch den Garten. Wir haben ja Zeit.", 3, "Quer durch … den Garten! Die Weltreise … meiner Träume!"],
+				["Zu einem schönen Salatbeet.", 2, "Ein Salatbeet … die Toskana … der Schnecken."],
+				["Reise? Wir kennen uns seit zehn Minuten.", 1, "Zehn Minuten … sind für mich … fast eine Saison."],
+				["Ins Feinschmecker-Restaurant in Frankreich.", 0, "FRANKREICH?! Da … stehen … meine Cousins … auf der Karte!"],
+			] },
+			{ "q": "Ich schreibe Gedichte. Möchtest du eines hören? Es ist … kurz.", "a": [
+				["Sehr gern. Ich habe den ganzen Abend Zeit.", 3, "„Blatt.“ … Danke. Es hat mich … vier Jahre … gekostet."],
+				["Ja, ich liebe kurze Gedichte!", 2, "„Blatt.“ … Es geht … um ein … Blatt."],
+				["Wie kurz ist kurz?", 1, "Ein Wort. Aber ich sage es … sehr … langsam."],
+				["Kannst du's mir schicken?", 0, "Per Schneckenpost? Ankunft … in etwa … zwölf Jahren."],
+			] },
+			{ "q": "Was ist … deiner Meinung nach … das Geheimnis einer guten Beziehung?", "a": [
+				["Sich Zeit füreinander nehmen. Viel Zeit.", 3, "Zeit! Davon habe … ich reichlich! Wir passen … zusammen!"],
+				["Gemeinsam über kleine Dinge lachen.", 2, "Kleine Dinge … wie Erbsen. Ha. Ha. Ha."],
+				["Getrennte Badezimmer.", 1, "Ich habe … gar keins. Ein Problem … weniger."],
+				["Immer schön Gas geben!", 0, "Gas … geben. Mir wird … schwindelig."],
+			] },
+		],
+		"last": { "q": "Darf ich dich … zum Abschied … nach Hause begleiten?", "a": [
+			["Gern, und wenn es bis nächsten Dienstag dauert.", 3, "Dienstag … klingt machbar. Ich nehme … deinen Arm."],
+			["Nur bis zur nächsten Ecke, das reicht mir schon.", 2, "Die nächste Ecke … erreichen wir … in zwei Stunden. Herrlich."],
+			["Ich nehme lieber den Bus.", 1, "Der Bus. Immer … dieser Bus."],
+			["Ich jogge vor, du kommst nach.", 0, "Jog … gen. Ich sehe … nur noch … eine Staubwolke."],
+		] },
+		"farewell": [
+			"Ich … glaube … wir passen … nicht zusammen. Leb wohl. Ich bin … gleich weg. Bald.",
+			"Ein angenehmer … Abend. Ich melde mich. Spätestens … im Frühling.",
+			"Das war … das beste Date … meines Lebens! Und das war … lang!",
+		],
+		"figure": {
+			"eyes": [1.53, 0.43, 0.24, 0.1],
+			"parts": [
+				["cyl", "#7a5236", [0, 0.27, 0], [0.6, 0.54, 0.6]],
+				["sphere", "#c9b48a", [0, 0.68, 0.08], [0.46, 0.3, 0.95]],
+				["sphere", "#c9b48a", [0, 1.0, 0.36], [0.3, 0.56, 0.3]],
+				["sphere", "#9b5d35", [0, 1.02, -0.18], [0.42, 0.74, 0.72]],
+				["sphere", "#c08050", [-0.2, 1.04, -0.18], [0.04, 0.42, 0.4]],
+				["sphere", "#c08050", [0.2, 1.04, -0.18], [0.04, 0.42, 0.4]],
+				["cyl", "#c9b48a", [-0.12, 1.38, 0.4], [0.04, 0.3, 0.04], [0, 0, 12]],
+				["cyl", "#c9b48a", [0.12, 1.38, 0.4], [0.04, 0.3, 0.04], [0, 0, -12]],
+				["torus", "#d4af37", [0.12, 1.53, 0.5], [0.17, 0.03, 0.17], [90, 0, 0]],
+				["cyl", "#222228", [0, 1.29, 0.38], [0.3, 0.03, 0.3]],
+				["cyl", "#222228", [0, 1.39, 0.38], [0.18, 0.18, 0.18]],
+				["box", "#5a3a20", [0, 1.07, 0.52], [0.2, 0.04, 0.03]],
+			],
+		},
+	},
+	{
+		"id": "dr_ananas",
+		"name": "Dr. Ananas",
+		"title": "eine Ananas mit Doktortitel",
+		"color": "#ffd34d",
+		"greeting": "Guten Abend. Ich bin Dr. Ananas. Bevor wir anfangen: Wie fühlen Sie sich heute? Und warum?",
+		"questions": [
+			{ "q": "Erzählen Sie mir von Ihrer Kindheit. Waren Sie ein glückliches Obst?", "a": [
+				["Ich war glücklich. Aber heute bin ich es noch mehr.", 3, "Interessant. Sehr interessant. Ich notiere: „charmant“."],
+				["Ich war eher so ein Gemüsetyp.", 2, "Gemüse! Das arbeiten wir in der nächsten Sitzung auf."],
+				["Ich bin kein Obst.", 1, "Das sagen alle am Anfang."],
+				["Mein Lieblingsessen ist Pizza Hawaii.", 0, "Wir … beenden die Sitzung für heute."],
+			] },
+			{ "q": "Viele finden mich von außen zu stachelig. Was sehen Sie in mir?", "a": [
+				["Eine Krone. Sie sind eindeutig königlich.", 3, "Eine Krone! Das deckt sich hervorragend mit meinem Selbstbild."],
+				["Süß und saftig im Inneren.", 2, "Sie haben gut zugehört. Und sind vermutlich hungrig."],
+				["Ehrlich? Einen gesunden Snack.", 1, "Ich bin VIEL mehr als ein Snack. Ich habe drei Bücher geschrieben."],
+				["Einen Tannenzapfen im Urlaub.", 0, "Ein Tannenzapfen?! Das ist eine Beleidigung für zwei Arten."],
+			] },
+			{ "q": "Was ist Ihre größte Angst?", "a": [
+				["Dass dieses Date zu schnell vorbei ist.", 3, "Oh. Das steht so nicht in meinen Unterlagen. Aber es gefällt mir."],
+				["Spinnen, ganz klassisch.", 2, "Klassisch, ehrlich, nachvollziehbar. Sehr gesund."],
+				["Ich habe keine Angst.", 1, "Verdrängung. Typischer Fall."],
+				["Obstsalat.", 0, "Ich … brauche jetzt selbst eine Sitzung."],
+			] },
+			{ "q": "Wie gehen Sie mit Streit um?", "a": [
+				["Zuhören, offen reden und danach Kuchen backen.", 3, "Lehrbuchmäßig! Aber bitte keinen Ananaskuchen."],
+				["Erst kurz spazieren gehen, dann reden.", 2, "Ein gesunder Abstand. Ausgezeichnet."],
+				["Ich ignoriere ihn, bis er weg ist.", 1, "Hm. Notiert. Unterstrichen. Zweimal."],
+				["Ich werfe mit Obst.", 0, "Mit OBST? Das ist in meinen Kreisen ein Kapitalverbrechen."],
+			] },
+			{ "q": "Wenn Sie ein Möbelstück wären, welches?", "a": [
+				["Ein Sofa, auf dem man sich wohlfühlt. Wie bei Ihnen.", 3, "Ein Sofa wie in meiner Praxis! Sie verstehen meine Arbeit!"],
+				["Ein gemütlicher Sessel.", 2, "Gemütlich und tragend. Ein guter Charakterzug."],
+				["Ein Schrank. Viel Stauraum.", 1, "Viel Stauraum. Sie verbergen etwas, nicht wahr?"],
+				["Ein Mixer.", 0, "Ein Mixer ist KEIN Möbelstück. Und er ist mein Erzfeind."],
+			] },
+			{ "q": "Was denken Sie, wenn Sie mich ansehen?", "a": [
+				["Dass Sie die klügste Frucht sind, die ich kenne.", 3, "Die klügste Frucht! Ich werde rot. Also, noch gelber."],
+				["Dass Ihnen die Brille hervorragend steht.", 2, "Danke. Sie ist aus echtem Fensterglas."],
+				["An Urlaub.", 1, "Urlaub. Mit mir? Oder von mir? Sagen Sie es nicht."],
+				["Dass ich Hunger habe.", 0, "SICHERHEITSDIENST!"],
+			] },
+			{ "q": "Haben Sie Hobbys? Ich sammle Gefühle.", "a": [
+				["Ich sammle schöne Momente. Dieser kommt ganz nach oben.", 3, "Ganz nach oben! Ich bin sprachlos. Das passiert mir sonst nur bei Zitronen."],
+				["Ich lese gern, am liebsten Ratgeber.", 2, "Ratgeber! Ich habe drei geschrieben. Möchten Sie eine Widmung?"],
+				["Ich schaue Serien.", 1, "Welche? Nein, sagen Sie nichts. Ich ahne es."],
+				["Ich sammle Dosenananas.", 0, "Das … das sind meine Verwandten. In Dosen."],
+			] },
+		],
+		"last": { "q": "Zum Schluss: Möchten Sie einen zweiten Termin?", "a": [
+			["Unbedingt. Und diesmal lade ich Sie ein. Ohne Obst.", 3, "Ohne Obst! Sie haben aus der Sitzung gelernt. Ich bin stolz auf Sie."],
+			["Gern, ich fühle mich schon viel besser.", 2, "Wunderbar. Ich trage es in den Kalender ein. Unter „Herz“."],
+			["Muss ich das bezahlen?", 1, "Die erste Sitzung ist umsonst. Die zweite kostet ein Lächeln."],
+			["Nur wenn es danach Fruchtsaft gibt.", 0, "Ich überweise Sie an einen Kollegen. Einen Kaktus."],
+		] },
+		"farewell": [
+			"Meine Diagnose: Wir sind nicht kompatibel. Gute Besserung!",
+			"Ein vielversprechender Fall. Ich meine: ein vielversprechendes Date.",
+			"Meine Diagnose: akutes Herzklopfen. Bei mir! Höchst unprofessionell. Und wunderbar.",
+		],
+		"figure": {
+			"eyes": [1.35, 0.32, 0.24, 0.1],
+			"parts": [
+				["cyl", "#7a5236", [0, 0.38, 0], [0.55, 0.76, 0.55]],
+				["sphere", "#e8b234", [0, 1.22, 0], [0.64, 0.9, 0.64]],
+				["sphere", "#c08a20", [-0.18, 1.06, 0.26], [0.06, 0.06, 0.04]],
+				["sphere", "#c08a20", [0.16, 0.98, 0.27], [0.06, 0.06, 0.04]],
+				["sphere", "#c08a20", [0.0, 1.12, 0.31], [0.06, 0.06, 0.04]],
+				["sphere", "#c08a20", [0.27, 1.2, 0.18], [0.06, 0.06, 0.04]],
+				["cone", "#3f8f3a", [0, 1.8, 0], [0.13, 0.42, 0.13]],
+				["cone", "#3f8f3a", [-0.1, 1.75, 0], [0.12, 0.36, 0.12], [0, 0, 30]],
+				["cone", "#3f8f3a", [0.1, 1.75, 0], [0.12, 0.36, 0.12], [0, 0, -30]],
+				["cone", "#47a041", [0, 1.75, -0.1], [0.12, 0.34, 0.12], [-30, 0, 0]],
+				["torus", "#26262b", [-0.12, 1.35, 0.36], [0.18, 0.03, 0.18], [90, 0, 0]],
+				["torus", "#26262b", [0.12, 1.35, 0.36], [0.18, 0.03, 0.18], [90, 0, 0]],
+				["box", "#26262b", [0, 1.36, 0.36], [0.07, 0.02, 0.02]],
+				["box", "#fafafa", [0.34, 1.1, 0.18], [0.16, 0.22, 0.03], [0, -20, 0]],
+				["box", "#8a5a2a", [0, 1.19, 0.32], [0.1, 0.025, 0.02]],
+			],
+		},
+	},
+	{
+		"id": "mondi",
+		"name": "Mondi",
+		"title": "der Mond, etwas einsam",
+		"color": "#f6efc2",
+		"greeting": "Hallo, du da unten! Ich bin der Mond, aber nenn mich Mondi. Ich leuchte dir schon seit Jahren den Heimweg. Heute hab ich mich mal getraut.",
+		"questions": [
+			{ "q": "Eine Fernbeziehung über 384.000 Kilometer. Schaffen wir das?", "a": [
+				["Für dich schaue ich jede Nacht nach oben.", 3, "Jede Nacht? Auch bei Neumond? Ich bin ganz voll vor Glück!"],
+				["Mit Videoanrufen geht heute alles.", 2, "Das Netz hier oben ist schlecht, aber ich glaube an uns."],
+				["Das ist schon ganz schön weit.", 1, "Ich weiß. Ich habe es nachgemessen. Öfter."],
+				["Ich hab schon was mit der Sonne.", 0, "MIT DER SONNE? Die verteilt ihre Strahlen doch an jeden!"],
+			] },
+			{ "q": "Ich habe Krater. Viele. Findest du das schlimm?", "a": [
+				["Jeder Krater ist eine Geschichte. Erzähl mir alle.", 3, "Alle? Das dauert ein paar Millionen Jahre. Du bist der Wahnsinn."],
+				["Das sind doch Grübchen!", 2, "Grübchen! So hat das noch niemand gesehen. Ich strahle."],
+				["Von hier unten sieht man sie kaum.", 1, "Kaum? Ich habe mich extra geschminkt."],
+				["Dafür gibt es doch Spachtelmasse.", 0, "Spachtelmasse! Für den MOND! Wie respektlos."],
+			] },
+			{ "q": "Ich bin manchmal nur halb da. Kommst du damit klar?", "a": [
+				["Ich mag jede deiner Phasen.", 3, "Jede Phase! Auch die Sichel? Die ist so unsicher!"],
+				["Halb ist besser als gar nicht.", 2, "Optimistisch. Ich mag Optimisten, die schauen öfter nach oben."],
+				["Kommt drauf an, welche Hälfte.", 1, "Die linke. Oder die rechte. Je nachdem, wo du stehst."],
+				["Nur gegen Vollmond-Zuschlag.", 0, "Zuschlag?! Ich leuchte seit Ewigkeiten umsonst!"],
+			] },
+			{ "q": "Wo schaust du mich am liebsten an?", "a": [
+				["Auf einem Hügel, mit Decke, Kakao und viel Zeit.", 3, "Kakao! Mondschein! Ich gehe heute extra langsam auf."],
+				["Von meinem Balkon aus.", 2, "Dein Balkon! Ich weiß genau, welcher. Der mit den Geranien."],
+				["Durchs Autofenster, nebenbei.", 1, "Nebenbei. Ich bin also eine Nebensache. Interessant."],
+				["Ich schau eigentlich nie hoch.", 0, "Dann hast du all meine Bemühungen verpasst!"],
+			] },
+			{ "q": "Ich mache Ebbe und Flut. Beeindruckt dich das?", "a": [
+				["Du bewegst ganze Meere. Und mein Herz gleich mit.", 3, "Meere UND Herzen! Das muss ich meinen Sternen erzählen."],
+				["Sehr! Ohne dich gäbe es keine Strandspaziergänge.", 2, "Genau! Ich bin quasi der Erfinder der Romantik am Strand."],
+				["Das machst du doch nicht absichtlich.", 1, "Doch. Ein bisschen. Manchmal."],
+				["Wegen dir ist meine Sandburg eingestürzt.", 0, "Das war … vielleicht … ein Versehen. Tut mir leid. Nicht."],
+			] },
+			{ "q": "Was bringst du mir mit, wenn du mich besuchen kommst?", "a": [
+				["Eine Thermoskanne Tee und eine warme Decke.", 3, "Du denkst an meine Temperatur! Minus 170 Grad fühlen sich gleich wärmer an."],
+				["Eine Fahne mit einem Herz drauf.", 2, "Ich habe schon ein paar Fahnen, aber noch keine mit Herz."],
+				["Käse. Du bist doch aus Käse?", 1, "Das ist ein Gerücht. Aber ich esse gern Käse."],
+				["Einen Staubsauger.", 0, "Für meinen Mondstaub? Der ist Teil meiner Persönlichkeit!"],
+			] },
+			{ "q": "Wie findest du die Sterne?", "a": [
+				["Hübsch, aber keiner leuchtet so wie du.", 3, "Pssst! Nicht so laut, die sind sehr empfindlich! Aber danke."],
+				["Schön, vor allem mit dir in der Mitte.", 2, "Mit mir in der Mitte. Endlich sagt es mal jemand."],
+				["Ganz nett, nur ein bisschen weit weg.", 1, "Weit weg? Die meisten sind noch weiter weg als ich."],
+				["Sternschnuppen mag ich lieber als dich.", 0, "Die sind nach drei Sekunden weg! Ich bin seit Milliarden Jahren da!"],
+			] },
+		],
+		"last": { "q": "Bald wird es hell und ich muss gehen. Was sagst du zum Abschied?", "a": [
+			["Gute Nacht, Mondi. Bis heute Abend.", 3, "Bis heute Abend! Ich gehe extra früh auf. Versprochen."],
+			["Ich schau nach dir, sobald es dunkel wird.", 2, "Ich werde da sein. Ich bin immer da. Das ist mein Job."],
+			["Tschüss!", 1, "Tschüss. Ganz schlicht. Wie Mondlicht ohne Glitzer."],
+			["Endlich wird es hell.", 0, "Ich gehe unter. Und zwar beleidigt."],
+		] },
+		"farewell": [
+			"Ich glaube, wir leben in verschiedenen Welten. Also, wörtlich.",
+			"Das war schön. Heute Nacht leuchte ich ein kleines bisschen heller.",
+			"Heute Nacht leuchte ich nur für dich. Vollmond, mit Herz!",
+		],
+		"figure": {
+			"eyes": [1.42, 0.45, 0.26, 0.12],
+			"blush": true,
+			"bob": 0.05,
+			"parts": [
+				["sphere", "#f1e6b8", [0, 1.35, 0], [0.96, 0.96, 0.96], [0, 0, 0], 0.35],
+				["sphere", "#d6c894", [-0.26, 1.58, 0.35], [0.17, 0.17, 0.1]],
+				["sphere", "#d6c894", [0.3, 1.18, 0.36], [0.13, 0.13, 0.08]],
+				["sphere", "#d6c894", [-0.12, 1.04, 0.41], [0.1, 0.1, 0.06]],
+				["sphere", "#d6c894", [0.36, 1.58, 0.26], [0.12, 0.12, 0.08]],
+				["cone", "#3a4a9a", [0.14, 1.93, 0], [0.42, 0.5, 0.42], [0, 0, -22]],
+				["sphere", "#ffffff", [0.29, 2.15, 0], [0.12, 0.12, 0.12]],
+				["sphere", "#fff6a0", [-0.72, 1.75, 0], [0.08, 0.08, 0.08], [0, 0, 0], 2.0],
+				["sphere", "#fff6a0", [0.74, 1.1, 0.1], [0.07, 0.07, 0.07], [0, 0, 0], 2.0],
+				["sphere", "#fff6a0", [0.6, 1.95, -0.1], [0.06, 0.06, 0.06], [0, 0, 0], 2.0],
+				["box", "#9b8c5a", [0, 1.22, 0.47], [0.14, 0.03, 0.02]],
+			],
+		},
+	},
+	{
+		"id": "susi",
+		"name": "Susi",
+		"title": "eine Socke auf der Suche nach ihrem Gegenstück",
+		"color": "#ff7b86",
+		"greeting": "Hallo! Ich bin Susi, eine Socke. Vor drei Jahren hat mich die Waschmaschine von meinem Gegenstück getrennt. Ich suche immer noch. Bist du's vielleicht?",
+		"questions": [
+			{ "q": "Was ist für dich ein perfektes Paar?", "a": [
+				["Zwei, die zusammenhalten. Auch im Schleudergang.", 3, "Auch im Schleudergang! Du weißt, was echte Liebe ist!"],
+				["Zwei, die sich ergänzen, auch wenn sie verschieden sind.", 2, "Verschieden … das gibt mir Hoffnung. Ich bin nämlich gestreift."],
+				["Zwei Schuhe?", 1, "Schuhe. Ausgerechnet Schuhe. Die treten immer nach unten."],
+				["Ich trage eh immer zwei verschiedene.", 0, "DU bist also schuld am Chaos in dieser Welt!"],
+			] },
+			{ "q": "Wohin verschwinden eigentlich all die einzelnen Socken?", "a": [
+				["In ein geheimes Paradies, wo sie auf die große Liebe warten.", 3, "Ein Paradies! Ich wusste es! Wollen wir zusammen hin?"],
+				["Hinter die Waschmaschine. Ich schau gern mit dir nach.", 2, "Du würdest hinter die Waschmaschine kriechen? Für mich? Mutig."],
+				["Die sind halt einfach weg.", 1, "Einfach weg. So nüchtern. Mir wird kalt an der Ferse."],
+				["Die Waschmaschine frisst sie.", 0, "Sag so was nicht! Ich habe Albträume von der Trommel!"],
+			] },
+			{ "q": "Ich habe ein kleines Loch am großen Zeh. Stört dich das?", "a": [
+				["Das ist kein Loch, das ist ein Fenster zu deiner Seele.", 3, "Ein Fenster zu meiner Seele! Ich bin ganz aus dem Häuschen. Und aus der Schublade."],
+				["Ich kann gut stopfen. Ich helf dir.", 2, "Du kannst stopfen! Ein Partner mit Nadel und Faden. Herrlich."],
+				["Fällt kaum auf.", 1, "Kaum? Ich sehe doch, wie du hinguckst."],
+				["Dann bist du ja jetzt ein Putzlappen.", 0, "Ich bin eine DAME, kein Lappen!"],
+			] },
+			{ "q": "Was ist dein Lieblingsmuster?", "a": [
+				["Deins. Ich habe mich gerade verliebt. In Streifen.", 3, "In Streifen! Ich trage sie nur für dich. Also, schon immer. Aber jetzt für dich."],
+				["Ringel, ganz klar.", 2, "Ringel! Wir haben den gleichen Geschmack!"],
+				["Einfarbig schwarz.", 1, "Schwarz. Wie ein Business-Strumpf. Sehr seriös."],
+				["Leopard mit Glitzer.", 0, "Das ist … mutig. Zu mutig für eine Baumwollsocke."],
+			] },
+			{ "q": "Wenn wir zusammenziehen: Welche Schublade nehmen wir?", "a": [
+				["Die oberste, mit Blick über das ganze Zimmer.", 3, "Die oberste! Ganz nah am Licht! Du bist ein Romantiker!"],
+				["Die mittlere, schön gemütlich.", 2, "Nicht zu hoch, nicht zu tief. Wie ein Feinwaschgang."],
+				["Die unterste, da ist es ruhig.", 1, "Da unten liegen die Wintersocken. Die reden nur übers Wetter."],
+				["Den Altkleidercontainer.", 0, "Ich habe doch noch so viel vor im Leben!"],
+			] },
+			{ "q": "Was machst du, wenn deine Füße kalt sind?", "a": [
+				["An dich denken. Dann wird mir warm ums Herz und um die Zehen.", 3, "Um die Zehen! Das ist das Netteste, was eine Socke hören kann."],
+				["Dicke Wollsocken anziehen.", 2, "Wolle. Ein bisschen kratzig, aber verlässlich. Okay."],
+				["Die Heizung höher drehen.", 1, "Eine Heizung. Ich mache mir keine Illusionen. Die ist wärmer als ich."],
+				["Ich laufe einfach barfuß.", 0, "Barfuß?! Das ist das Gegenteil von mir!"],
+			] },
+			{ "q": "Würdest du mich auch noch mögen, wenn ich einlaufe?", "a": [
+				["Dann wird die Welt eben kleiner, damit du reinpasst.", 3, "Die WELT kleiner?! Für mich?! Ich laufe gleich vor Rührung ein."],
+				["Klar, dann wärmst du eben meinen Daumen.", 2, "Als Daumenwärmer! Kreativ und treu. Gefällt mir."],
+				["Kommt drauf an, wie viel.", 1, "Zwei Größen. Höchstens drei."],
+				["Dann schenk ich dich meinem Hamster.", 0, "Ich bin doch kein Schlafsack für Nagetiere!"],
+			] },
+		],
+		"last": { "q": "Bleiben wir zusammen, egal was die Waschmaschine sagt?", "a": [
+			["Für immer. Ich halte zu dir wie eine Wäscheklammer.", 3, "Wie eine Wäscheklammer! Etwas Treueres gibt es nicht!"],
+			["Wir versuchen es. Erst mal im Schonwaschgang.", 2, "Schonend anfangen. Klug! Wir haben ja Zeit."],
+			["Mal sehen, wer zuerst Löcher kriegt.", 1, "Das ist … realistisch. Aber nicht romantisch."],
+			["Ich hab gerade dein Gegenstück gesehen. Tschüss!", 0, "WAS?! Wo?! Warte! Ich komme mit!"],
+		] },
+		"farewell": [
+			"Wir sind wohl kein Paar. Ich such dann mal weiter. Hinterm Sofa vielleicht.",
+			"Du bist nicht mein Gegenstück, aber ein echt guter Freund.",
+			"Ich habe mein Gegenstück gefunden! Es bist DU! Ab in den Wäschekorb des Glücks!",
+		],
+		"figure": {
+			"eyes": [1.46, 0.21, 0.16, 0.1],
+			"blush": true,
+			"parts": [
+				["cyl", "#7a5236", [0, 0.28, 0], [0.6, 0.56, 0.6]],
+				["sphere", "#e8505b", [0, 1.18, 0], [0.46, 1.08, 0.42]],
+				["sphere", "#e8505b", [0, 0.74, 0.18], [0.44, 0.34, 0.72]],
+				["cyl", "#ffffff", [0, 1.0, 0], [0.47, 0.07, 0.43]],
+				["cyl", "#ffffff", [0, 1.3, 0], [0.43, 0.07, 0.4]],
+				["cyl", "#ffffff", [0, 1.67, 0], [0.4, 0.14, 0.38]],
+				["sphere", "#f4c542", [0, 0.76, 0.5], [0.28, 0.22, 0.14]],
+				["sphere", "#3a1f1f", [0.07, 0.8, 0.565], [0.06, 0.06, 0.03]],
+				["box", "#8a2a35", [0, 1.36, 0.215], [0.11, 0.025, 0.02]],
+			],
+		},
+	},
+	{
+		"id": "detlef",
+		"name": "Detlef",
+		"title": "ein T-Rex mit sehr kurzen Ärmchen",
+		"color": "#8edc6e",
+		"greeting": "RAAAWR! Oh, Entschuldigung. Das war nur die Nervosität. Ich bin Detlef, und das ist mein erstes Date seit der Kreidezeit.",
+		"questions": [
+			{ "q": "Ich kann dir leider nicht die Hand geben. Meine Arme sind zu kurz. Schlimm?", "a": [
+				["Dann komme ich eben näher und gebe dir meine.", 3, "Du kommst NÄHER? Zu MIR? Ich weiß gar nicht, was ich sagen soll. Rawr."],
+				["Kurze Arme, großes Herz.", 2, "Großes Herz! Stimmt! Meins ist fast so groß wie ein Kleinwagen."],
+				["Eine Faust zum Abklatschen geht vielleicht?", 1, "Ich versuch's. … Nein. Nicht ganz. Fast."],
+				["Kommst du überhaupt an deine Zahnbürste?", 0, "Das ist ein WUNDER PUNKT!"],
+			] },
+			{ "q": "Was isst du gern? Ich bin übrigens seit Kurzem Vegetarier.", "a": [
+				["Ich koche dir den größten Gemüseeintopf der Welt.", 3, "Den größten Gemüseeintopf der Welt! Mein Kochtopf ist ein Vulkan."],
+				["Salat! Ich kenne ein Rezept für Farnsalat.", 2, "Farnsalat! Wie in der guten alten Zeit!"],
+				["Pommes.", 1, "Pommes sind auch Gemüse. Irgendwie. Ich lass es gelten."],
+				["Ich bring dir Grillsteaks mit!", 0, "Ich habe doch gerade gesagt: VEGETARIER! Hörst du mir überhaupt zu?"],
+			] },
+			{ "q": "Ich war lange ausgestorben. Was habe ich so verpasst?", "a": [
+				["Nichts Wichtiges. Das Beste kommt nämlich erst jetzt.", 3, "Das Beste kommt jetzt! Du meinst … DICH? Oh, RAWR!"],
+				["Pizza, Musik und Hüpfburgen.", 2, "Hüpfburgen?! Darf ich da drauf? Ich wiege nur sieben Tonnen."],
+				["Ziemlich viel. Wo fange ich an?", 1, "Am besten beim Rad. Das sagt mir nämlich schon nichts."],
+				["Den Meteoriten?", 0, "ÜBER DEN REDEN WIR NICHT!"],
+			] },
+			{ "q": "Ich bin manchmal ein bisschen laut. Stört dich das?", "a": [
+				["Dein Brüllen ist Musik für mich.", 3, "Musik! Ich brüll dir gleich ein Ständchen! RAAAWR-la-la!"],
+				["Ich hab gute Ohrenstöpsel. Und ein großes Herz.", 2, "Praktisch und lieb. Eine seltene Mischung."],
+				["Etwas leiser wäre schon schön.", 1, "Okay. rawr. So besser?"],
+				["Pssst! Das hier ist eine Bibliothek!", 0, "Ich dachte, das ist ein Restaurant?! Warum flüstern denn alle?"],
+			] },
+			{ "q": "Wie würdest du unser zweites Date planen?", "a": [
+				["Ein Waldspaziergang. Ich trage deine Handtasche.", 3, "Du trägst meine Handtasche! Weil ich nicht drankomme! So rücksichtsvoll!"],
+				["Museum! Da hängen deine alten Freunde.", 2, "Da hängt mein Cousin! Also, sein Skelett. Er sieht gut aus."],
+				["Kino. Da muss man nicht reden.", 1, "Ich passe in keinen Kinosessel. Aber gut."],
+				["Eine Runde Klimmzüge im Park.", 0, "Siehst du diese Arme? SIEHST DU SIE?!"],
+			] },
+			{ "q": "Glaubst du an Liebe auf den ersten Blick? Ich sehe nämlich nur, was sich bewegt.", "a": [
+				["Dann bleibe ich in Bewegung, damit du mich nie verlierst.", 3, "Du wackelst für mich? Die schönste Geste seit 66 Millionen Jahren."],
+				["Ja, und auf den zweiten erst recht.", 2, "Auf den zweiten! Ich schau gleich noch mal. Oh! Immer noch toll."],
+				["Ich halte lieber still.", 1, "Hallo? Bist du noch da? Ich sehe dich nicht mehr."],
+				["Ich glaube an Liebe auf den ersten Biss.", 0, "Ich bin VEGETARIER! Wie oft denn noch!"],
+			] },
+			{ "q": "Was soll ich zum nächsten Date anziehen?", "a": [
+				["Einfach dich selbst. Du bist perfekt, so wie du bist.", 3, "So wie ich bin! Mit Schuppen und allem! Kann mir jemand ein Taschentuch reichen?"],
+				["Eine Fliege. Die passt sogar an deinen Hals.", 2, "Eine Fliege! Endlich ein Accessoire, für das ich keine Arme brauche!"],
+				["Irgendwas mit langen Ärmeln.", 1, "Sehr lustig. Die würden mir bis zu den Knien hängen."],
+				["Einen Pulli. Zieh ihn einfach selbst an.", 0, "Ich bekomme NICHTS selbst angezogen! Gar nichts!"],
+			] },
+		],
+		"last": { "q": "Darf ich dich zum Abschied umarmen?", "a": [
+			["Ich umarme dich einfach zuerst. Das ist leichter für dich.", 3, "Du umarmst MICH? *glückliches Brüllen* Meine erste Umarmung überhaupt!"],
+			["Klar, ich beuge mich ein bisschen runter.", 2, "Noch ein Stück. Noch ein bisschen. Fast! Ich hab deine Schulter berührt!"],
+			["Ein Winken reicht auch.", 1, "Winken kann ich. *winkt mit zwei sehr kleinen Ärmchen*"],
+			["Lieber nicht, deine Zähne machen mir Angst.", 0, "Ich hab sie extra geputzt! Mit einer Bürste am Besenstiel!"],
+		] },
+		"farewell": [
+			"Rawr. Das war wohl nichts. Ich gehe dann zurück ins Museum.",
+			"Das war RAWR-mäßig gut! Melde dich mal. Ich habe kein Handy, ruf einfach laut.",
+			"Das beste Date seit der Kreidezeit! Ich könnte die ganze Welt umarmen! Wenn ich könnte.",
+		],
+		"figure": {
+			"eyes": [1.72, 0.51, 0.3, 0.1],
+			"parts": [
+				["cyl", "#4e9040", [-0.22, 0.35, -0.05], [0.26, 0.7, 0.32]],
+				["cyl", "#4e9040", [0.22, 0.35, -0.05], [0.26, 0.7, 0.32]],
+				["sphere", "#5aa04a", [0, 1.0, -0.05], [0.78, 0.95, 0.68]],
+				["sphere", "#c8e0a0", [0, 0.95, 0.2], [0.46, 0.62, 0.3]],
+				["box", "#5aa04a", [0, 1.62, 0.15], [0.56, 0.36, 0.72]],
+				["box", "#4e9040", [0, 1.42, 0.18], [0.5, 0.12, 0.64]],
+				["box", "#ffffff", [-0.13, 1.5, 0.49], [0.05, 0.05, 0.03]],
+				["box", "#ffffff", [0.0, 1.5, 0.505], [0.05, 0.05, 0.03]],
+				["box", "#ffffff", [0.13, 1.5, 0.49], [0.05, 0.05, 0.03]],
+				["sphere", "#5aa04a", [-0.34, 1.18, 0.24], [0.08, 0.08, 0.2]],
+				["sphere", "#5aa04a", [0.34, 1.18, 0.24], [0.08, 0.08, 0.2]],
+				["cone", "#5aa04a", [0, 0.72, -0.68], [0.38, 0.85, 0.38], [-100, 0, 0]],
+				["cone", "#3d7a32", [0, 1.83, 0.0], [0.08, 0.1, 0.08]],
+				["cone", "#3d7a32", [0, 1.6, -0.25], [0.08, 0.12, 0.08], [-40, 0, 0]],
+			],
+		},
+	},
+	{
+		"id": "gerlinde",
+		"name": "Gerlinde",
+		"title": "eine Gartenzwergin, die sich nie bewegt",
+		"color": "#ff8a7a",
+		"greeting": "Psst. Ich bin Gerlinde, Gartenzwergin. Ich stehe seit vierzig Jahren im selben Beet und tue so, als wäre ich aus Ton. Heute mache ich eine Ausnahme.",
+		"questions": [
+			{ "q": "Was hältst du von Leuten, die immer nur still im Garten stehen?", "a": [
+				["Die haben die Ruhe weg. Bewundernswert.", 3, "Die Ruhe weg! Mein Lebensmotto! Woher weißt du das?"],
+				["Die sehen bestimmt sehr viel.", 2, "Oh ja. Ich habe Dinge gesehen. Igel-Dinge."],
+				["Ein bisschen gruselig.", 1, "Gruselig?! Wir sind DEKORATIV."],
+				["Die stelle ich meistens um.", 0, "DU warst das letztes Jahr?! Ich hatte wochenlang keinen Blick auf den Teich!"],
+			] },
+			{ "q": "Wie findest du meine Zipfelmütze?", "a": [
+				["Sie ist der Gipfel der Eleganz.", 3, "Gipfel! Und sie ist spitz wie ein Gipfel! Du hast Humor UND Geschmack."],
+				["Schön rot, wie eine Erdbeere.", 2, "Erdbeerrot! Hab ich mir selbst nachgemalt."],
+				["Ist dir darunter nicht warm?", 1, "Darunter ist nur noch mehr Mütze."],
+				["Du siehst aus wie ein Verkehrshütchen.", 0, "Verkehrshütchen?! So. Jetzt bin ich wieder aus Ton."],
+			] },
+			{ "q": "Ich habe eine Schubkarre. Darf ich dich mal darin herumfahren?", "a": [
+				["Das wäre die romantischste Fahrt meines Lebens.", 3, "Ich poliere sie gleich morgen! Mit der guten Politur!"],
+				["Gern, aber danach schiebe ich dich.", 2, "Abwechselnd schieben. Das ist Gleichberechtigung im Garten."],
+				["Hat die eine Federung?", 1, "Sie hat ein Rad. Das muss reichen."],
+				["Nur wenn du Kompost reinlädst.", 0, "Ich glaube, du verwechselst mich mit dem Gärtner."],
+			] },
+			{ "q": "Was ist dein Lieblingstier im Garten?", "a": [
+				["Der Igel. Klein, tapfer und mit Herz aus Gold. Wie du.", 3, "Ich bin gar nicht stachelig! Aber ich nehme es trotzdem. Danke!"],
+				["Der Marienkäfer, er bringt Glück.", 2, "Auf meiner Mütze sitzt einer. Seit Jahren schon. Er heißt Hubert."],
+				["Der Maulwurf.", 1, "Der hat mir den ganzen Rasen umgegraben. Aber er ist sehr höflich."],
+				["Der Rasenmäher.", 0, "Das ist kein Tier. Das ist ein MONSTER!"],
+			] },
+			{ "q": "Wenn wir ein Paar wären: Wo stellen wir uns hin?", "a": [
+				["Gleich neben die Rosen, damit sie neidisch werden.", 3, "Die Rosen werden neidisch! Hihi! Endlich bin ICH die Hübsche im Beet!"],
+				["An den Teich, mit Blick auf die Goldfische.", 2, "Die Goldfische sind etwas vergesslich, aber sehr nett."],
+				["Irgendwohin, wo es nicht zieht.", 1, "Im Geräteschuppen zieht es nie. Dafür riecht es nach Benzin."],
+				["In den Keller, da bist du sicher vor dem Wetter.", 0, "In den KELLER? Wo die Zwerge mit abgeschlagener Nase wohnen?!"],
+			] },
+			{ "q": "Ich angle seit vierzig Jahren im selben Teich und habe nie etwas gefangen. Was sagst du?", "a": [
+				["Vielleicht hast du einfach nur auf mich gewartet.", 3, "Auf DICH! Oh, ich lasse sofort die Angel fallen! Klirr!"],
+				["Durchhaltevermögen ist eine tolle Eigenschaft.", 2, "Danke! Ich bin sehr ausdauernd. Und sehr still."],
+				["Vielleicht ist da kein Fisch drin.", 1, "Kein Fisch? Mit wem rede ich dann jeden Morgen?"],
+				["Probier's doch mal im Supermarkt.", 0, "Da habe ich Hausverbot. Wegen Herumstehen im Gang."],
+			] },
+			{ "q": "Was soll ich dir zum Geburtstag schenken?", "a": [
+				["Einen Abend unter Sternen, in deinem Beet.", 3, "Unter Sternen! Im Beet! Ich hole schon mal die gute Gießkanne raus."],
+				["Eine kleine Laterne für dein Beet.", 2, "Eine Laterne! Dann sehe ich die Igel auch nachts."],
+				["Gutscheine sind immer gut.", 1, "Gutscheine wofür? Für Erde?"],
+				["Neue Farbe. Deine blättert schon ab.", 0, "Meine Farbe … BLÄTTERT? Wo? Zeig mal! Nein, zeig nicht!"],
+			] },
+		],
+		"last": { "q": "Es ist spät. Darf ich dich nach Hause bringen? Ich nehme die Schubkarre.", "a": [
+			["Ja, wenn ich dich morgen im Garten besuchen darf.", 3, "Morgen! Ich stelle mich extra in die erste Reihe. Und ich zwinkere dir zu."],
+			["Gerne, wenn ich nicht zu schwer bin.", 2, "Ich schiebe jeden Tag Erde herum. Du bist ein Fliegengewicht."],
+			["Ich nehme lieber ein Taxi.", 1, "Taxis halten nie für Gartenzwerge. Ich habe es versucht."],
+			["Nur wenn du unterwegs nicht wieder erstarrst.", 0, "… … … (Gerlinde ist wieder aus Ton.)"],
+		] },
+		"farewell": [
+			"Ich glaube, ich bin jetzt wieder eine Statue. Für sehr lange.",
+			"Ein schöner Abend! Wenn du mal am Beet vorbeikommst: Ich zwinkere dir zu.",
+			"Ab heute stehe ich nicht mehr still für die Igel. Ab heute nur noch für dich!",
+		],
+		"figure": {
+			"eyes": [1.33, 0.18, 0.13, 0.08],
+			"blush": true,
+			"parts": [
+				["cyl", "#7a5236", [0, 0.25, 0], [0.55, 0.5, 0.55]],
+				["cyl", "#3a6fc4", [0, 0.82, 0], [0.5, 0.62, 0.5]],
+				["box", "#4a2a10", [0, 0.96, 0], [0.53, 0.06, 0.53]],
+				["box", "#d8b030", [0, 0.96, 0.27], [0.08, 0.08, 0.02]],
+				["sphere", "#f2c9a0", [0, 1.3, 0], [0.4, 0.4, 0.38]],
+				["cone", "#d83a34", [0, 1.7, -0.02], [0.44, 0.62, 0.44], [-8, 0, 0]],
+				["sphere", "#e8a080", [0, 1.27, 0.2], [0.1, 0.1, 0.1]],
+				["sphere", "#f0d060", [-0.2, 1.16, -0.02], [0.1, 0.28, 0.1]],
+				["sphere", "#f0d060", [0.2, 1.16, -0.02], [0.1, 0.28, 0.1]],
+				["cyl", "#8a5a2a", [0.36, 1.12, 0.12], [0.03, 0.95, 0.03], [0, 0, -18]],
+				["sphere", "#e0302a", [0.11, 1.68, 0.17], [0.07, 0.05, 0.07]],
+				["box", "#8a3a3a", [0, 1.19, 0.19], [0.09, 0.02, 0.02]],
+			],
+		},
+	},
+]
+
+
+static func count() -> int:
+	return DATES.size()
+
+
+static func get_date(index: int) -> Dictionary:
+	return DATES[index]
+
+
+## Plan einer Runde für alle Teilnehmer, auf allen Rechnern gleich (feste Saat):
+## Peer-ID -> { "date": Index in DATES, "questions": [Frage, …], "orders": [[Antwort-Index × 4], …] }.
+## Jeder bekommt eine andere Figur (solange es genug gibt). Die Fragen sind Dictionaries aus
+## "questions", die letzte ist immer "last". orders[n][k] = welche Antwort (Index in "a") als
+## k-te Möglichkeit angezeigt wird.
+static func make_plan(ids: Array, seed: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var sorted := ids.duplicate()
+	sorted.sort()
+	var figures := _shuffled(range(DATES.size()), rng)
+	var plan := {}
+	for i in sorted.size():
+		var date_index: int = figures[i % figures.size()]
+		var date: Dictionary = DATES[date_index]
+		var pool := _shuffled(range(date["questions"].size()), rng)
+		var questions: Array = []
+		for n in mini(QUESTIONS_PER_DATE - 1, pool.size()):
+			questions.append(date["questions"][pool[n]])
+		questions.append(date["last"])
+		var orders: Array = []
+		for q: Dictionary in questions:
+			orders.append(_shuffled(range(q["a"].size()), rng))
+		plan[sorted[i]] = { "date": date_index, "questions": questions, "orders": orders }
+	return plan
+
+
+## Herzen für die k-te angezeigte Antwort der n-ten Frage eines Plans (ungültig: 0).
+static func points_for(entry: Dictionary, number: int, shown: int) -> int:
+	if number < 0 or number >= entry["questions"].size() or shown < 0 or shown > 3:
+		return 0
+	var answer: Array = entry["questions"][number]["a"][entry["orders"][number][shown]]
+	return int(answer[1])
+
+
+## Die k-te angezeigte Antwort: [Text, Herzen, Reaktion].
+static func shown_answer(entry: Dictionary, number: int, shown: int) -> Array:
+	return entry["questions"][number]["a"][entry["orders"][number][shown]]
+
+
+## Schlusssatz der Figur je nach Herzen.
+static func farewell(date: Dictionary, hearts: int) -> String:
+	var lines: Array = date["farewell"]
+	if hearts >= FAREWELL_HIGH:
+		return lines[2]
+	if hearts >= FAREWELL_MID:
+		return lines[1]
+	return lines[0]
+
+
+## Prüft alle Figuren (oder die übergebenen) auf Vollständigkeit; liefert eine Liste von Fehlern (leer = alles gut).
+static func validate(dates: Array = DATES) -> Array[String]:
+	var errors: Array[String] = []
+	var ids := {}
+	for date: Dictionary in dates:
+		var id: String = date.get("id", "?")
+		if ids.has(id):
+			errors.append("%s: Kennung doppelt" % id)
+		ids[id] = true
+		for key in ["name", "title", "color", "greeting"]:
+			if str(date.get(key, "")).strip_edges() == "":
+				errors.append("%s: %s fehlt" % [id, key])
+		if not Color.html_is_valid(str(date.get("color", ""))):
+			errors.append("%s: Farbe ungültig" % id)
+		if str(date.get("greeting", "")).length() > MAX_LINE:
+			errors.append("%s: Begrüßung zu lang" % id)
+		var questions: Array = date.get("questions", [])
+		if questions.size() < QUESTIONS_PER_DATE + 1:
+			errors.append("%s: nur %d Fragen, mindestens %d" % [id, questions.size(), QUESTIONS_PER_DATE + 1])
+		var seen := {}
+		for q: Dictionary in questions + [date.get("last", {})]:
+			var text: String = q.get("q", "")
+			if text == "" or text.length() > MAX_QUESTION:
+				errors.append("%s: Frage leer oder zu lang: %s" % [id, text])
+			if seen.has(text):
+				errors.append("%s: Frage doppelt: %s" % [id, text])
+			seen[text] = true
+			var answers: Array = q.get("a", [])
+			var points: Array = []
+			for a: Array in answers:
+				if a.size() != 3 or not a[0] is String or not a[2] is String:
+					errors.append("%s: Antwort falsch aufgebaut: %s" % [id, a])
+					continue
+				points.append(int(a[1]))
+				if a[0].strip_edges() == "" or a[0].length() > MAX_ANSWER:
+					errors.append("%s: Antwort leer oder zu lang: %s" % [id, a[0]])
+				if a[2].strip_edges() == "" or a[2].length() > MAX_REACTION:
+					errors.append("%s: Reaktion leer oder zu lang: %s" % [id, a[2]])
+			points.sort()
+			if points != [0, 1, 2, 3]:
+				errors.append("%s: Herzen müssen 3, 2, 1 und 0 sein: %s" % [id, text])
+		var farewell_lines: Array = date.get("farewell", [])
+		if farewell_lines.size() != 3:
+			errors.append("%s: drei Schlusssätze nötig" % id)
+		for line: String in farewell_lines:
+			if line.strip_edges() == "" or line.length() > MAX_LINE:
+				errors.append("%s: Schlusssatz leer oder zu lang: %s" % [id, line])
+		var figure: Dictionary = date.get("figure", {})
+		if figure.get("parts", []).is_empty() or figure.get("eyes", []).size() != 4:
+			errors.append("%s: Figur unvollständig" % id)
+	return errors
+
+
+## Alle Texte einer Figur (für Prüfungen).
+static func all_texts(date: Dictionary) -> Array[String]:
+	var texts: Array[String] = [date["name"], date["title"], date["greeting"]]
+	for q: Dictionary in date["questions"] + [date["last"]]:
+		texts.append(q["q"])
+		for a: Array in q["a"]:
+			texts.append(a[0])
+			texts.append(a[2])
+	for line: String in date["farewell"]:
+		texts.append(line)
+	return texts
+
+
+static func _shuffled(values: Array, rng: RandomNumberGenerator) -> Array:
+	var result := values.duplicate()
+	for i in range(result.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap = result[i]
+		result[i] = result[j]
+		result[j] = swap
+	return result
