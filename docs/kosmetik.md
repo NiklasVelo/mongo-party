@@ -1,9 +1,10 @@
-# Kosmetik: Hüte, Haare, Masken und Bärte
+# Kosmetik: Hüte, Haare, Masken, Bärte und Autos
 
-Alles, was man auf dem Kopf tragen kann. Jedes Stück ist **eine einzige Datei**.
+Alles, was man auf dem Kopf tragen kann, und die Autos fürs Kartrennen. Jedes Stück ist **eine einzige Datei**.
 
 - [Ich habe eine Idee (ohne Programmieren)](#ich-habe-eine-idee-ohne-programmieren)
 - [Für die KI, die es baut](#für-die-ki-die-es-baut)
+- [Autos fürs Kartrennen](#autos-fürs-kartrennen)
 - [Spieler-ID und Fortschritt auf dem Server](#spieler-id-und-fortschritt-auf-dem-server)
 
 ---
@@ -19,7 +20,7 @@ Niklas. Eine KI baut daraus das Stück.
 Neue Kosmetik für Mongo Party (bitte nach docs/kosmetik.md bauen):
 
 Name:
-Platz: Haare/Hut, Gesicht oder Bart
+Platz: Haare/Hut, Gesicht, Bart oder Auto
 So sieht es aus (Form, Farben, 1 bis 3 Sätze):
 Lustiger Spruch dazu:
 Freischalten durch:
@@ -57,7 +58,7 @@ Freischalten durch: Sumo-Ring gewinnen
 Bewegt sich etwas? Die Tentakel wippen beim Laufen.
 ```
 
-**Gut zu wissen:** Nur Sachen am Kopf, keine ganze Kleidung. Grobe Formen und kräftige Farben
+**Gut zu wissen:** Nur Sachen am Kopf und Autos, keine ganze Kleidung. Grobe Formen und kräftige Farben
 wirken am besten, denn man sieht die Figur meist klein und **von hinten**. Schrift und feine
 Muster gehen nicht. Vorteile im Spiel gibt es dadurch nie.
 
@@ -102,7 +103,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 |---|---|
 | Dateiname | Kennung: `a-z`, `0-9`, `_`, höchstens 32 Zeichen. Später **nie ändern** (steht in Speicherständen). |
 | `name`, `description` | Deutsch, höchstens 28 bzw. 120 Zeichen |
-| `slot` | `hair` (Haare/Hut), `face` (Gesicht) oder `beard` (Bart). Je Platz trägt man ein Stück. |
+| `slot` | `hair` (Haare/Hut), `face` (Gesicht), `beard` (Bart) oder `kart` (Auto, [siehe unten](#autos-fürs-kartrennen)). Je Platz trägt man ein Stück. |
 | `unlock` | Bedingung, siehe unten |
 | `with_crown` | `true`: bleibt auf dem Siegerthron unter der Krone sichtbar (nur für Haare) |
 | `full_head` | `true`: Maske über den ganzen Kopf (nur für `face`). Haare, Hüte und Bärte sind darunter nicht zu sehen. |
@@ -145,6 +146,47 @@ Figur) +X.
 - Das Team-Stirnband (y 0.12 bis 0.22) soll sichtbar bleiben: Haare dort höchstens x ±0.32, z ±0.31.
 - Masken bei z ≈ -0.36 und nicht höher als y = 0.13, dann passen Bärte (z -0.25 bis -0.34) dahinter.
 
+### Autos fürs Kartrennen
+
+Ein Auto ist eine Datei wie jede andere, mit `"slot": "kart"`. Man trägt es zusätzlich zu den
+Kopfsachen; ohne Auto fährt man das Standard-Kart. Es ist **nur Optik**: Fahrverhalten, Kollision
+und Kamera sind für alle gleich.
+
+1. `assets/kosmetik/auto_<name>.json` anlegen, am besten `auto_traktor.json` oder `auto_rakete.json` kopieren.
+2. `tools/kosmetik_pruefen.py --bild /tmp/a.png auto_<name>` zeigt es mit Rädern, Fahrer, Sitz und
+   Lenkrad; `--kamera` aus der Sicht im Rennen, `--zusammen auto_<name> zylinder` mit Hut.
+3. Mit Godot: `godot --headless --path . res://tools/kart_test.tscn`; ansehen mit
+   `godot --path . -- --no-intro --open-wardrobe --unlock-all`.
+
+```json
+{
+	"name": "Seifenkistchen",
+	"description": "Bergab unschlagbar.",
+	"slot": "kart",
+	"unlock": {"type": "rounds", "count": 5},
+	"wheels": {"front_radius": 0.28, "rear_radius": 0.34, "width": 0.28, "rim": "#f2c230"},
+	"parts": [
+		{"shape": "box", "color": "spieler", "pos": [0, 0.32, 0], "size": [0.9, 0.16, 2.8]},
+		{"shape": "box", "color": "#b98f2e", "pos": [0.5, 0.55, 0.1], "size": [0.1, 0.34, 1.5], "mirror": true},
+		{"shape": "box", "color": "#b98f2e", "pos": [0, 0.6, -1.05], "size": [0.9, 0.4, 0.8], "taper": 0.8}
+	]
+}
+```
+
+- **Koordinaten:** Meter ab der **Wagenmitte am Boden**. Vorn ist -Z, oben +Y. Erlaubt: x ±1.02,
+  y 0.05 bis 1.8, z -1.75 bis 1.7. Was hinter dem Fahrer höher als 1.3 ist, verdeckt ihn von hinten.
+- **Das Spiel baut selbst:** vier Räder (x ±0.78, z -0.85 und 0.8), Lenkrad (y 0.78, z -0.35), Sitz mit
+  Lehne (x ±0.35, y 0.44 bis 0.8, z 0.15 bis 0.86), den Fahrer, Driftfunken und die Boost-Flamme
+  (ab y 0.55, z 1.6). Der Aufbau bleibt zwischen den Rädern, vorn und hinten also bei x ±0.6.
+- **Platz für den Fahrer:** x ±0.37, y 0.67 bis 1.5, z 0.1 bis 0.62 und rund ums Lenkrad bleibt frei.
+  `kosmetik_pruefen.py` meldet „kein Platz für“. Die Autos sind also immer oben offen.
+- **Spielerfarbe:** Statt `"#rrggbb"` geht bei Autos auch `"spieler"`, `"spieler_hell"` und
+  `"spieler_dunkel"`. Jedes Auto soll etwas davon haben.
+- **`wheels`** (alles optional): `front_radius` und `rear_radius` (0.2 bis 0.6), `width` (0.15 bis 0.44),
+  `tire` und `rim` (Farben von Reifen und Felge). Große Räder stehen höher, der Aufbau bleibt.
+- `groups` gehen auch (z. B. eine wippende Flosse), dieselben Formen und Bedingungen wie oben.
+- Keine echten Marken und keine Nachbauten aus anderen Spielen.
+
 ### Formen
 
 Alle Teile: `shape`, `color` (`"#rrggbb"`), optional `pos`, `rot` (Grad, `[x, y, z]`), `scale`,
@@ -171,11 +213,13 @@ aufgesetzte Details).
 | Auf dem Server führen und speichern | `core/player_profiles.gd` (Autoload), `core/player_store.gd` (Datei) |
 | Beim Spieler anzeigen | `cosmetic_progress.gd` (Autoload) |
 | Spieler-ID | `core/player_identity.gd`, Anmeldung in `NetworkManager` |
+| Autos im Kartrennen (Räder, Sitz, Standard-Kart) | `minigames/kartrennen/kart.gd` |
 | Auf die Figur setzen | `Character.set_cosmetics()`, in Minispielen automatisch über `setup_for_player()` |
 | Netzwerk | `NetworkManager`, Abschnitt „Kosmetik“ |
 | Auswahlfenster, Vorschaubilder, Meldung | `ui/wardrobe.gd`, `ui/cosmetic_thumbs.gd`, `ui/unlock_toast.gd` |
 
-- Übertragen werden nur Kennungen. Server und Clients übergehen Unbekanntes.
+- Übertragen werden nur Kennungen. Server und Clients übergehen Unbekanntes; ein unbekanntes Auto
+  wird zum Standard-Kart.
 - Den Fortschritt führt der Server, er lässt nur Freigeschaltetes durch (nächster Abschnitt).
 - `--unlock-all` (nur im Entwicklungsstand) zeigt alles im Fenster. Tragen kann man es nur, wenn
   auch der Server oder Host so gestartet ist.

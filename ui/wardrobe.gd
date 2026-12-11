@@ -1,12 +1,13 @@
 extends CenterContainer
-## Kosmetik-Fenster (aus Hauptmenü und Lobby): links die eigene Figur zum Drehen, rechts die
-## Stücke nach Platz am Kopf als Karten. Oben alles, was man hat (farbig, Angezogenes mit
+## Kosmetik-Fenster (aus Hauptmenü und Lobby): links die eigene Figur zum Drehen (bei den Autos
+## im Kart), rechts die Stücke nach Platz als Karten. Oben alles, was man hat (farbig, Angezogenes mit
 ## Rahmen und Häkchen), darunter das Gesperrte (grau, mit Schloss, Bedingung und Fortschritt).
 ## Freies wird beim Klick angelegt, Gesperrtes nur anprobiert.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const Kart := preload("res://minigames/kartrennen/kart.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 
 const COLUMNS := 3
@@ -21,12 +22,18 @@ var _slot := "hair"
 ## Gesperrtes Stück, das gerade anprobiert wird.
 var _try_on: Cosmetic = null
 var _character: Character
+var _kart: Kart # Vorschau der Autos
+var _turntable: Node3D
+var _camera: Camera3D
 var _list: VBoxContainer
 var _scroll: ScrollContainer
 var _count_label: Label
 var _count_bar: ProgressBar
 var _try_label: Label
 var _tabs: Dictionary = {} # Platz -> Button
+## Die Karten in der Liste und wofür sie stehen: [Platz, [Kennungen oben], [Kennungen gesperrt]]
+var _cards: Array[Button] = []
+var _layout: Array = []
 var _thumbs: CosmeticThumbs
 var _hint_label: Label
 var _time := 0.0
@@ -90,14 +97,14 @@ func _ready() -> void:
 	var list_width := COLUMNS * (CARD_SIZE.x + 8.0) + 16.0
 	_scroll.custom_minimum_size = Vector2(list_width, 420)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.follow_focus = true
 	right.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 8)
 	_scroll.add_child(_list)
 	_hint_label = _label("", 16, Color(0.8, 0.9, 1.0))
-	_hint_label.custom_minimum_size = Vector2(list_width, 48)
+	# Platz für drei Zeilen, damit das Fenster bei langen Texten nicht wächst und sich verschiebt
+	_hint_label.custom_minimum_size = Vector2(list_width, 75)
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_hint_label)
 
@@ -160,21 +167,24 @@ func _build_preview() -> Control:
 	sun.rotation = Vector3(-0.8, PI - 0.5, 0) # von vorn oben (die Kamera steht bei -Z)
 	sun.light_energy = 1.1
 	stage.add_child(sun)
+	var color := Color(0.2, 0.45, 0.95)
+	if NetworkManager.has_joined():
+		color = NetworkManager.get_player_color(NetworkManager.local_id())
+	_turntable = Node3D.new()
+	stage.add_child(_turntable)
 	_character = CharacterScene.instantiate()
 	_character.set_name_visible(false)
-	var my_id := NetworkManager.local_id()
-	if NetworkManager.has_joined():
-		_character.set_color(NetworkManager.get_player_color(my_id))
-	else:
-		_character.set_color(Color(0.2, 0.45, 0.95))
-	_character.rotation.y = 0.0
-	stage.add_child(_character)
-	var camera := Camera3D.new()
-	camera.fov = 40.0
-	camera.position = Vector3(0, 1.75, -3.1)
-	camera.rotation = Vector3(-0.1, PI, 0) # Blick nach +Z, leicht nach unten
-	camera.current = true
-	stage.add_child(camera)
+	_character.set_color(color)
+	_turntable.add_child(_character)
+	_kart = Kart.new()
+	_kart.build(0, color)
+	_kart.character.set_name_visible(false)
+	_kart.character.set_color(color)
+	_turntable.add_child(_kart)
+	_camera = Camera3D.new()
+	_camera.fov = 40.0
+	_camera.current = true
+	stage.add_child(_camera)
 	_try_label = _label("Anprobe (noch gesperrt)", 18, AMBER)
 	_try_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	view.add_child(_try_label)
@@ -185,13 +195,13 @@ func _build_preview() -> Control:
 func _process(delta: float) -> void:
 	if not _turned:
 		_time += delta
-		_character.rotation.y = sin(_time * 0.8) * 0.7
+		_turntable.rotation.y = sin(_time * 0.8) * 0.7
 
 
 func _on_preview_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_turned = true
-		_character.rotation.y += event.relative.x * 0.012
+		_turntable.rotation.y += event.relative.x * 0.012
 
 
 func _show_slot(slot: String) -> void:
@@ -220,25 +230,15 @@ func _refresh() -> void:
 	_count_label.text = "%d von %d freigeschaltet" % [CosmeticProgress.unlocked_count(), CosmeticRegistry.all().size()]
 	_count_bar.max_value = CosmeticRegistry.all().size()
 	_count_bar.value = CosmeticProgress.unlocked_count()
-	# Fokus merken, damit man mit der Tastatur weiterblättern kann
-	var focused := get_viewport().gui_get_focus_owner()
-	var focus_id := str(focused.get_meta(&"cosmetic_id")) if focused and focused.has_meta(&"cosmetic_id") else "-"
 	_thumbs.clear_queue()
-	for child in _list.get_children():
-		_list.remove_child(child)
-		child.queue_free()
 	var current: String = equipped.get(_slot, "")
-	var have := _add_section("Das hast du (%d)" % owned.size(), GREEN)
-	have.add_child(_make_card(null, current == "", true))
+	var have: Array[Button] = [_make_card(null, current == "", true)]
 	for cosmetic in owned:
-		have.add_child(_make_card(cosmetic, current == cosmetic.id, true))
-	if not locked.is_empty():
-		var missing := _add_section("Noch gesperrt (%d)" % locked.size(), GRAY)
-		for cosmetic in locked:
-			missing.add_child(_make_card(cosmetic, false, false))
-	for card in _list.find_children("*", "Button", true, false):
-		if str(card.get_meta(&"cosmetic_id")) == focus_id:
-			card.grab_focus()
+		have.append(_make_card(cosmetic, current == cosmetic.id, true))
+	var missing: Array[Button] = []
+	for cosmetic in locked:
+		missing.append(_make_card(cosmetic, false, false))
+	_show_cards(have, missing)
 	var shown := equipped.duplicate()
 	_try_label.visible = _try_on != null
 	if _try_on:
@@ -249,12 +249,77 @@ func _refresh() -> void:
 	else:
 		_hint_label.text = "Klick auf ein Stück, um es anzuziehen. Gesperrte Stücke kannst du anprobieren."
 	_character.set_cosmetics(shown)
+	_kart.set_cosmetics(shown)
+	_kart.character.set_cosmetics(shown)
+	# Bei den Autos sitzt die Figur im Kart, die Kamera steht dafür weiter weg. Blick nach +Z.
+	var driving := _slot == Cosmetic.KART_SLOT
+	_character.visible = not driving
+	_kart.visible = driving
+	_camera.position = Vector3(0, 2.6, -6.3) if driving else Vector3(0, 1.75, -3.1)
+	_camera.rotation = Vector3(-0.3 if driving else -0.1, PI, 0)
 
 
 ## Fortschritt einer gesperrten Kosmetik, 0 bis 1.
 func _share(cosmetic: Cosmetic) -> float:
 	var state := CosmeticProgress.get_progress(cosmetic)
 	return float(state[0]) / state[1]
+
+
+## Zeigt die Karten an. Solange dieselben Stücke an denselben Stellen stehen, bleiben die
+## vorhandenen Karten und bekommen nur den neuen Inhalt: So springt die Liste nicht, der Fokus
+## bleibt, und ein gerade gedrückter Knopf verliert seinen Klick nicht.
+func _show_cards(have: Array[Button], missing: Array[Button]) -> void:
+	var get_id := func(card: Button) -> String: return card.get_meta(&"cosmetic_id")
+	var layout := [_slot, have.map(get_id), missing.map(get_id)]
+	var fresh := have + missing
+	if layout == _layout:
+		for i in fresh.size():
+			_redress(_cards[i], fresh[i])
+		return
+	var scroll := _scroll.scroll_vertical
+	var focused := get_viewport().gui_get_focus_owner()
+	var old := _cards.find(focused) if focused is Button else -1
+	var focus_id := get_id.call(_cards[old]) as String if old >= 0 else "-"
+	var focus_visible := old >= 0 and focused.has_focus(true)
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	_layout = layout
+	_cards = fresh
+	var owned_grid := _add_section("Das hast du (%d)" % (have.size() - 1), GREEN)
+	for card in have:
+		owned_grid.add_child(card)
+	if not missing.is_empty():
+		var locked_grid := _add_section("Noch gesperrt (%d)" % missing.size(), GRAY)
+		for card in missing:
+			locked_grid.add_child(card)
+	# Erst den Fokus setzen, dann verbinden: Die neuen Karten haben noch keinen Platz (alle bei
+	# 0), zu ihnen zu rollen hieße ganz nach oben zu springen.
+	for card in fresh:
+		if get_id.call(card) == focus_id:
+			card.grab_focus(not focus_visible)
+		card.focus_entered.connect(_follow_focus.bind(card))
+	_scroll.scroll_vertical = scroll
+
+
+## Beim Blättern mit Tastatur oder Gamepad rollt die Liste mit, bei einem Mausklick (Fokus ohne
+## Rahmen) bleibt sie stehen. Das follow_focus der Liste würde bei beidem rollen.
+func _follow_focus(card: Button) -> void:
+	if card.has_focus(true):
+		_scroll.ensure_control_visible(card)
+
+
+## Gibt einer Karte Aussehen und Inhalt einer frisch gebauten, die dafür verbraucht wird.
+func _redress(card: Button, fresh: Button) -> void:
+	for child in card.get_children():
+		card.remove_child(child)
+		child.queue_free()
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		card.add_theme_stylebox_override(state, fresh.get_theme_stylebox(state))
+	for child in fresh.get_children():
+		fresh.remove_child(child)
+		card.add_child(child)
+	fresh.free()
 
 
 ## Überschrift mit Kartenraster darunter.
@@ -268,14 +333,16 @@ func _add_section(text: String, color: Color) -> GridContainer:
 	return grid
 
 
-## Karte eines Stücks; null = „Nichts“.
+## Karte eines Stücks; null = „Nichts“ (bei den Autos das Standard-Kart).
 func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 	var id := cosmetic.id if cosmetic else ""
+	var standard_kart := cosmetic == null and _slot == Cosmetic.KART_SLOT
 	var trying := cosmetic != null and cosmetic == _try_on
 	var card := Button.new()
 	card.set_meta(&"cosmetic_id", id)
 	card.custom_minimum_size = CARD_SIZE
-	card.tooltip_text = cosmetic.description if cosmetic else "Diesen Platz leer lassen"
+	card.tooltip_text = cosmetic.description if cosmetic \
+			else ("Das normale Kart in deiner Farbe" if standard_kart else "Diesen Platz leer lassen")
 	card.pressed.connect(_on_pressed.bind(id))
 	var back := Color(0.25, 0.22, 0.43) if unlocked else Color(0.09, 0.09, 0.11)
 	var border := Color(0.52, 0.46, 0.88) if unlocked else Color(0.26, 0.26, 0.29)
@@ -303,13 +370,13 @@ func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.add_child(picture)
-	if cosmetic:
+	if cosmetic or standard_kart:
 		_thumbs.fill(picture, cosmetic, not unlocked)
-	var title := _label(cosmetic.title if cosmetic else "Nichts", 16, Color.WHITE if unlocked else GRAY)
+	var title := _label(cosmetic.title if cosmetic else ("Standard-Kart" if standard_kart else "Nichts"), 16, Color.WHITE if unlocked else GRAY)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lines.add_child(title)
 	if unlocked:
-		lines.add_child(_label("Angezogen" if worn else ("Ganz ohne" if cosmetic == null else "Freigeschaltet"),
+		lines.add_child(_label("Angezogen" if worn else ("Ganz ohne" if cosmetic == null and not standard_kart else "Freigeschaltet"),
 				13, GREEN if worn else Color(0.78, 0.76, 0.95)))
 	else:
 		var condition := _label(cosmetic.unlock_text(), 13, AMBER if trying else Color(0.78, 0.78, 0.8))
@@ -382,7 +449,7 @@ func _on_pressed(id: String) -> void:
 		_refresh.call_deferred()
 		return
 	_try_on = null
-	# Aufgeschoben: _refresh baut die Liste neu, in der dieser Knopf gerade steckt
+	# Aufgeschoben: _refresh ändert die Liste, in der dieser Knopf gerade steckt
 	CosmeticProgress.equip.call_deferred(_slot, id)
 
 

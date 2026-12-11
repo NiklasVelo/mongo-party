@@ -282,6 +282,9 @@ func _test_server() -> void:
 	var locked_slot := "face" if free.slot != "face" else "hair"
 	_check(_wear(2, { free.slot: free.id, locked_slot: "grinsemaske" if locked_slot == "face" else "zylinder" }) == wanted, "Freies abgelehnt")
 	_check(_wear(3, wanted) == wanted and _wear(3, { "hair": "zylinder" }).is_empty(), "Gast trägt das Falsche")
+	# Autos fürs Kartrennen: derselbe Weg, eigener Platz
+	_check(_wear(3, { "kart": "auto_rakete" }).is_empty(), "Gesperrtes Auto angezogen")
+	_check(_wear(3, { "kart": "auto_badewanne" }) == { "kart": "auto_badewanne" }, "Freies Auto abgelehnt")
 	store.unlock(me.uid, "zylinder")
 	_check(_wear(2, { "hair": "zylinder" }) == { "hair": "zylinder" }, "Freigeschaltetes abgelehnt")
 	# Wieder da: gleich angezogen, auch nach Neustart des Servers

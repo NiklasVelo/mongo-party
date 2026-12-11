@@ -43,6 +43,11 @@ enum Record { NONE, HIGHEST, FASTEST }
 ## Was außerhalb liegt, ist unmöglich und wird kein Rekord (record_max 0 = keine Grenze).
 @export var record_min := 0.0
 @export var record_max := 0.0
+## Zusätzlich eine Bestenliste (höchster Wert oder kürzeste Zeit), z. B. „Schnellste Runde“.
+@export var board: Record = Record.NONE
+@export var board_title := ""
+## Was besser ist, ist unmöglich und kommt nicht hinein (0 = keine Grenze).
+@export var board_limit := 0.0
 @export_group("")
 ## Absicherung: Nach so vielen Sekunden beendet das Framework das Minispiel zwangsweise.
 @export var max_duration := 180.0

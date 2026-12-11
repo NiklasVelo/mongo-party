@@ -2,7 +2,10 @@ extends RefCounted
 ## Ewige Rekorde der Minispiele: laden, vergleichen, speichern. Ohne Autoloads. Benutzt wird es
 ## nur vom GameManager auf dem Server, die Clients bekommen das Ergebnis mit dem Rundenzustand.
 ##
-## Datei (JSON): { "version": 1, "records": { SCHLÜSSEL: { "value", "name", "date" } } }
+## Datei (JSON): { "version": 1, "records": { SCHLÜSSEL: { "value", "name", "date" } },
+##                 "boards": { SCHLÜSSEL: [ { "value", "name", "date" }, … ] } }
+## "boards" sind Bestenlisten (bester Eintrag zuerst, jeder Name nur einmal); ältere Dateien
+## haben noch keine.
 ## SCHLÜSSEL ist die Minispiel-ID, bei getrennten Wertungen „ID/Variante“.
 ## Fehlt die Datei, ist sie kaputt oder nicht schreibbar, geht das Spiel trotzdem weiter: Die
 ## Rekorde leben dann nur, bis der Server endet.
@@ -12,9 +15,12 @@ const PATH := "user://rekorde.json"
 ## Zeiten und Punkte werden auf Hundertstel gerundet; was danach gleich ist, ist Gleichstand.
 const STEP := 0.01
 const MAX_NAME_LENGTH := 160 # acht Namen im Team
+## So viele Plätze hat eine Bestenliste.
+const BOARD_SIZE := 10
 
 var path := PATH
 var _records: Dictionary = {}
+var _boards: Dictionary = {}
 ## false: Die vorhandene Datei ist nicht lesbar, dann auch nicht überschreiben.
 var _can_save := true
 
@@ -46,6 +52,48 @@ func submit(key: String, value: float, player_name: String, fastest: bool, date:
 	var result := entry.duplicate()
 	result["old"] = old
 	return result
+
+
+## Die Bestenliste: [{ "value", "name", "date" }], bester Eintrag zuerst.
+func get_board(key: String) -> Array:
+	return (_boards.get(key, []) as Array).duplicate(true)
+
+
+## Trägt die Werte { "value", "name" } einer Runde in die Bestenliste ein; von jedem Namen bleibt
+## nur der beste. Liefert die Liste, neue Einträge mit "new": true, oder [], wenn keiner dazukam.
+func submit_board(key: String, entries: Array, fastest: bool, date: String) -> Array:
+	var board := get_board(key)
+	for entry: Dictionary in entries:
+		if not is_valid(entry["value"]):
+			continue
+		var fresh := { "value": snappedf(entry["value"], STEP),
+				"name": str(entry["name"]).left(MAX_NAME_LENGTH), "date": date, "new": true }
+		var own := _find_name(board, fresh["name"])
+		if own >= 0:
+			if not is_better(fresh["value"], board[own], fastest):
+				continue
+			board.remove_at(own)
+		# Gleichstand: Wer zuerst da war, bleibt vorn
+		var place := 0
+		while place < board.size() and not is_better(fresh["value"], board[place], fastest):
+			place += 1
+		board.insert(place, fresh)
+	board = board.slice(0, BOARD_SIZE)
+	if not board.any(func(entry: Dictionary) -> bool: return entry.has("new")):
+		return []
+	var stored := board.duplicate(true)
+	for entry: Dictionary in stored:
+		entry.erase("new")
+	_boards[key] = stored
+	_save()
+	return board
+
+
+static func _find_name(board: Array, player_name: String) -> int:
+	for i in board.size():
+		if str(board[i]["name"]).to_lower() == player_name.to_lower():
+			return i
+	return -1
 
 
 static func is_valid(value: float) -> bool:
@@ -101,17 +149,36 @@ static func format_date(date: String) -> String:
 static func normalize(raw: Dictionary) -> Dictionary:
 	var result := {}
 	for key: Variant in raw:
-		var entry: Variant = raw[key]
-		if not (key is String and entry is Dictionary):
-			continue
-		var value: Variant = entry.get("value")
-		var player_name: Variant = entry.get("name")
-		var date: Variant = entry.get("date")
-		if not (value is float or value is int) or not is_valid(float(value)) or not player_name is String:
-			continue
-		result[key] = { "value": float(value), "name": (player_name as String).left(MAX_NAME_LENGTH),
-				"date": date if date is String else "" }
+		var entry := _normalize_entry(raw[key])
+		if key is String and not entry.is_empty():
+			result[key] = entry
 	return result
+
+
+static func normalize_boards(raw: Dictionary) -> Dictionary:
+	var result := {}
+	for key: Variant in raw:
+		if not (key is String and raw[key] is Array):
+			continue
+		var board := []
+		for item: Variant in raw[key]:
+			var entry := _normalize_entry(item)
+			if not entry.is_empty() and _find_name(board, entry["name"]) < 0 and board.size() < BOARD_SIZE:
+				board.append(entry)
+		result[key] = board
+	return result
+
+
+static func _normalize_entry(entry: Variant) -> Dictionary:
+	if not entry is Dictionary:
+		return {}
+	var value: Variant = entry.get("value")
+	var player_name: Variant = entry.get("name")
+	var date: Variant = entry.get("date")
+	if not (value is float or value is int) or not is_valid(float(value)) or not player_name is String:
+		return {}
+	return { "value": float(value), "name": (player_name as String).left(MAX_NAME_LENGTH),
+			"date": date if date is String else "" }
 
 
 func _load() -> void:
@@ -130,6 +197,8 @@ func _load() -> void:
 		parsed = json.data
 	if parsed is Dictionary and parsed.get("records") is Dictionary:
 		_records = normalize(parsed["records"])
+		if parsed.get("boards") is Dictionary:
+			_boards = normalize_boards(parsed["boards"])
 		return
 	# Kaputte Datei zur Seite legen und frisch anfangen
 	push_warning("Rekorde sind beschädigt und werden neu angelegt: " + path)
@@ -146,7 +215,7 @@ func _save() -> void:
 	if file == null:
 		push_warning("Rekorde können nicht gespeichert werden: " + path)
 		return
-	var ok := file.store_string(JSON.stringify({ "version": 1, "records": _records }, "\t"))
+	var ok := file.store_string(JSON.stringify({ "version": 1, "records": _records, "boards": _boards }, "\t"))
 	file.flush()
 	ok = ok and file.get_error() == OK
 	file.close()

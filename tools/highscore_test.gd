@@ -17,6 +17,7 @@ func _ready() -> void:
 	_clean()
 	_test_store()
 	_test_broken_files()
+	_test_boards()
 	_test_text()
 	await _test_round()
 	_clean()
@@ -97,6 +98,46 @@ func _test_broken_files() -> void:
 	var locked := Highscores.new("user://gibt/es/nicht/rekorde.json")
 	_check(not locked.submit("a", 3.0, "Anna", false, DAY).is_empty(), "ohne Schreibrecht kein Rekord")
 	_check(locked.get_record("a").get("name") == "Anna", "Rekord ohne Schreibrecht sofort vergessen")
+	_clean()
+
+
+# --- Bestenlisten -------------------------------------------------------------------------
+
+func _test_boards() -> void:
+	# Eine Datei von früher (ohne Bestenlisten) bleibt gültig und behält ihre Rekorde.
+	_write('{"version": 1, "records": {"rennen": {"value": 80.5, "name": "Anna", "date": "2026-01-02"}}}')
+	var store := Highscores.new(PATH)
+	_check(store.get_board("rennen").is_empty(), "alte Datei liefert eine Bestenliste")
+	var first := store.submit_board("rennen", [{ "name": "Anna", "value": 26.0 }, { "name": "Ben", "value": 25.0 },
+			{ "name": "Anna", "value": 24.504 }, { "name": "Cem", "value": NAN }, { "name": "Ben", "value": 0.0 }], true, DAY)
+	_check(first == [{ "value": 24.5, "name": "Anna", "date": DAY, "new": true },
+			{ "value": 25.0, "name": "Ben", "date": DAY, "new": true }], "Bestenliste falsch: %s" % [first])
+	_check(store.submit_board("rennen", [{ "name": "ANNA", "value": 24.5 }, { "name": "Ben", "value": 26.0 }], true, DAY).is_empty(),
+			"schlechtere Zeiten ändern die Bestenliste")
+	_check(store.submit_board("rennen", [], true, DAY).is_empty(), "leere Runde ändert die Bestenliste")
+	# Gleichstand kommt dahinter, wer sich verbessert, steht nur einmal drin
+	var second := store.submit_board("rennen", [{ "name": "Cem", "value": 24.5 }, { "name": "ben", "value": 24.0 }], true, "2027-01-01")
+	_check(second.map(func(e: Dictionary) -> String: return e["name"]) == ["ben", "Anna", "Cem"], "Reihenfolge: %s" % [second])
+	_check(not second[1].has("new"), "alter Eintrag gilt als neu")
+	# Neustart
+	var again := Highscores.new(PATH)
+	_check(again.get_board("rennen").map(func(e: Dictionary) -> float: return e["value"]) == [24.0, 24.5, 24.5]
+			and again.get_board("rennen")[1] == { "value": 24.5, "name": "Anna", "date": DAY }, "Bestenliste nach Neustart falsch")
+	_check(again.get_record("rennen") == { "value": 80.5, "name": "Anna", "date": "2026-01-02" }, "Rekord aus alter Datei verloren")
+	again.submit("rennen", 70.0, "Ben", true, DAY)
+	_check(Highscores.new(PATH).get_board("rennen").size() == 3, "neuer Rekord löscht die Bestenliste")
+	# Höchstens BOARD_SIZE Plätze, mehr Punkte sind besser
+	var many := []
+	for i in Highscores.BOARD_SIZE + 3:
+		many.append({ "name": "S%d" % i, "value": 10.0 + i })
+	var full := again.submit_board("punkte", many, false, DAY)
+	_check(full.size() == Highscores.BOARD_SIZE and full[0]["value"] == 22.0, "volle Bestenliste falsch: %s" % [full])
+	_check(again.submit_board("punkte", [{ "name": "X", "value": 1.0 }], false, DAY).is_empty(), "zu schlecht für die Liste")
+	# Kaputte Einträge
+	_write('{"records": {}, "boards": {"a": 5, "b": [1, {"value": "x", "name": "B"}, {"value": 4, "name": "Anna"}, {"value": 5, "name": "anna"}]}}')
+	var mixed := Highscores.new(PATH)
+	_check(mixed.get_board("a").is_empty() and mixed.get_board("b") == [{ "value": 4.0, "name": "Anna", "date": "" }],
+			"kaputte Bestenliste: %s" % [mixed.get_board("b")])
 	_clean()
 
 

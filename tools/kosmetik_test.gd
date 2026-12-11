@@ -55,6 +55,11 @@ func _test_network_values() -> void:
 	_check(Registry.sanitize({ "hair": "../../core/main" }).is_empty(), "Pfad angenommen")
 	_check(Registry.sanitize({ "hair": "x".repeat(100000) }).is_empty(), "überlange Kennung angenommen")
 	_check(Registry.sanitize({ "hair": 5, "face": null, "beard": ["schnurrbart"] }).is_empty(), "falscher Typ angenommen")
+	# Ein Auto trägt man zusätzlich zu den Kopfsachen
+	var both := { "hair": "partyhut", "kart": "auto_badewanne" }
+	_check(Registry.sanitize(both) == both, "Auto und Hut zusammen abgelehnt")
+	_check(Registry.sanitize({ "hair": "partyhut", "kart": "auto_gibtsnicht" }) == { "hair": "partyhut" }, "unbekanntes Auto angenommen")
+	_check(Registry.sanitize({ "kart": "partyhut", "hair": "auto_badewanne" }).is_empty(), "Auto auf dem Kopf oder Hut als Auto angenommen")
 	_check(Registry.sanitize("partyhut").is_empty() and Registry.sanitize(null).is_empty(), "kein Dictionary angenommen")
 	_check(Registry.sanitize({ "hair": "partyhut", "rucksack": "x" }) == { "hair": "partyhut" }, "fremder Platz angenommen")
 	var many := {}
@@ -95,6 +100,8 @@ func _test_old_save() -> void:
 		_check(data["unlocked"].has(id) and Stats.is_unlocked(Registry.get_cosmetic(id), data), id + " ging verloren")
 	_check(data["equipped"] == worn, "Angezogenes ging verloren")
 	_check(fresh.has("cowboyhut") and fresh.has("afro"), "frühere Erfolge zählen nicht für neue Stücke")
+	_check(not data["equipped"].has("kart"), "alter Spielstand fährt nicht das Standard-Kart")
+	_check(fresh.has("auto_badewanne") and fresh.has("auto_traktor"), "Autos für frühere Erfolge fehlen")
 	_check(not fresh.has("wikingerbart"), "Stück ohne Erfolg freigeschaltet")
 
 

@@ -30,8 +30,19 @@ automatisch ein Release** an alle Spieler.
 - Nach dem Push auf `main` prüfen, dass der Workflow „Spiel-Release“ durchgelaufen ist und das
   neue Release mit allen drei Dateien bei GitHub steht. Erst dann ist es fertig. (Reine
   `*.md`-Änderungen lösen kein Release aus.)
-- Die Versionsnummer zählt der Workflow hoch, nicht von Hand für ein Release ändern (README,
-  „Branches, Version und Release“).
+- **Versionsnummer vor jedem Release passend wählen** (Vorgabe des Nutzers, Regeln in der README,
+  „Branches, Version und Release“). Dazu `git log v<letztes Release>..dev` durchsehen; die größte
+  Änderung entscheidet:
+  - **Major** (2.0.0): inkompatibler Bruch (z. B. Spielstände/Rekorde oder Launcher) oder Komplettumbau.
+  - **Minor** (1.1.0): neues Minispiel, neuer Modus oder andere größere neue Funktion.
+  - **Patch** (1.0.5): nur Fixes, Feinschliff, einzelne Kosmetik.
+
+  Der Workflow zählt von selbst **nur Patch** hoch. Für Minor/Major vorher auf `dev`
+  `config/version="X.Y.0-dev"` in `project.godot` eintragen und committen, dann mit
+  `tools/release.sh --next-version` prüfen und erst danach auf `main` gehen.
+- **Update-Texte (`docs/patchnotes/<Version>.md`, Release, Launcher) nennen nie Namen von Minispielen,
+  Modi oder Mutationen**, nur allgemein („ein neues Minispiel“): Namen verraten Überraschungen.
+  Vor dem Push `tools/patchnotes_pruefen.py` laufen lassen.
 - Commit-Messages auf Deutsch, Zeile `Co-Authored-By: …` des jeweiligen Modells am Ende.
 - `build/` (Binaries, Windows-Zip) wird nicht bei jedem Feature neu gebaut.
 
@@ -73,14 +84,14 @@ automatisch ein Release** an alle Spieler.
 | Rundenablauf, Punkte, Phasen | `core/game_manager.gd` (Autoload `GameManager`) |
 | Minispiel-Basisklasse | `core/minigame.gd` (`Minigame`) |
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
-| Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` (README, „Rekorde“) |
+| Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (README, „Rekorde“) |
 | Spieler-ID, Erfolge und Freischaltungen (Server) | `core/player_identity.gd`, `core/player_profiles.gd` (Autoload `PlayerProfiles`), `core/player_store.gd` ([`docs/kosmetik.md`](docs/kosmetik.md), „Spieler-ID“) |
 | Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (README, „Mutationen“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in der README |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
-| Kosmetik (Hüte, Haare, Masken, Bärte) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
+| Kosmetik (Hüte, Haare, Masken, Bärte, Autos) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
 | Emotes (Winken, Tanzen …) | `assets/emotes/<id>.json`, Code in `core/emotes/`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |

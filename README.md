@@ -19,7 +19,7 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
              Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
-assets/kosmetik/ Hüte, Haare, Masken und Bärte (je eine JSON-Datei, siehe docs/kosmetik.md)
+assets/kosmetik/ Hüte, Haare, Masken, Bärte und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
 assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
 tools/       Hilfsskripte (z. B. Fragen prüfen)
@@ -119,10 +119,30 @@ git switch main && git merge --ff-only dev && git push   # veröffentlichen
 git switch dev                                           # weiterentwickeln
 ```
 
-Die **Versionsnummer** zählt dabei von selbst hoch (1.0.0 → 1.0.1 …), maßgeblich ist das letzte
-Release-Tag. Für einen größeren Sprung auf `dev` in `project.godot` z. B.
-`config/version="1.1.0-dev"` eintragen. Änderungsnotizen sind die Commit-Titel seit dem letzten
-Release. Im Repo endet die Version immer auf `-dev`.
+Die **Versionsnummer** (`MAJOR.MINOR.PATCH`) muss zum Umfang passen. Die größte Änderung seit dem
+letzten Release entscheidet:
+
+| Stufe | Wann | Beispiel |
+|---|---|---|
+| Major | Inkompatibler Bruch: alte Spielstände oder Rekorde unbrauchbar, Launcher muss von Hand neu installiert werden; oder Komplettumbau des Spiels | 1.4.2 → 2.0.0 |
+| Minor | Neues Minispiel, neuer Modus, andere größere neue Funktion | 1.0.4 → 1.1.0 |
+| Patch | Nur Fehlerbehebungen, Feinschliff, einzelne Kosmetik | 1.1.0 → 1.1.1 |
+
+Dass Server und Clients dieselbe Version brauchen, gilt bei jedem Release und ist allein kein
+Grund für Major.
+
+Von selbst zählt der Workflow **nur Patch** hoch, ausgehend vom letzten Release-Tag. Für Minor
+oder Major vor dem Release auf `dev` in `project.godot` z. B. `config/version="1.1.0-dev"`
+eintragen und committen; `tools/release.sh --next-version` zeigt, welche Nummer herauskommt.
+Im Repo endet die Version immer auf `-dev`.
+
+**Änderungsnotizen** stehen in `docs/patchnotes/<Version>.md`: nur das Wichtigste, grob
+zusammengefasst, als einfache `- `-Liste ohne weiteres Markdown (der Launcher zeigt reinen Text).
+**Keine Namen von Minispielen oder Mutationen nennen** (das verrät Überraschungen), nur allgemein:
+„ein neues Minispiel“, „neue Mutationen“. Das prüft `tools/patchnotes_pruefen.py`, auch bei
+GitHub für jeden Pull Request und jeden Push auf `dev`. Schon veröffentlichte Versionen prüft es
+nicht; Fehlalarme kommen in `docs/patchnotes/ausnahmen.txt`. Fehlt die Datei zur Version, steht im
+Release nur ein allgemeiner Satz.
 
 Im Spiel steht die Version im Hauptmenü unten rechts. **Nur gleiche Versionen spielen
 zusammen:** Server und Client vergleichen sie beim Verbinden, bevor der erste RPC läuft
@@ -340,6 +360,9 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Lasertag | meiste Punkte | Besetzung |
 | Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
 
+Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden: zehn Plätze, jeder Name einmal.
+Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
+
 - Datei: `user://rekorde.json` auf dem Server, mit `tools/server_update.sh` eingerichtet also
   `/var/lib/mongo-party/.local/share/godot/app_userdata/Mongo Party/rekorde.json` (der Pfad
   steht auch im Server-Log). Sie übersteht Neustart und Update. Fehlt sie oder ist sie kaputt
@@ -364,6 +387,16 @@ und im Skript, auf dem Server vor `finish()`:
 ```gdscript
 report_record([id], wert)   # oder ein ganzes Team: report_record(teams[i], wert)
 ```
+
+Eine Bestenliste geht genauso, mit oder ohne Rekord: in der `info.tres`
+
+```
+board = 2                           # wie record: 1 = höchster Wert, 2 = kürzeste Zeit
+board_title = "Schnellste Runde"
+board_limit = 18.0                  # bessere Werte sind unmöglich
+```
+
+und im Skript `report_board(id, wert)`, auch mehrmals je Spieler: Der beste Wert zählt.
 
 Runden mit Mutation haben von selbst einen eigenen Rekord.
 
@@ -427,6 +460,10 @@ Auf einem Rechner ohne Grafikkarte und Bildschirm (Debian 12) vorher
 Test: `godot --headless --path . res://tools/mutation_test.tscn`. Die Regeln des Menüs stehen in
 `core/mode_settings.gd`, das Menü selbst in `ui/mode_menu.gd`.
 
+Die Karten ordnet `ui/card_grid.gd` an: Ein Modus mit Mutationen bekommt genau die doppelte Höhe
+(zwei normale Karten plus Abstand), daneben stehen zwei normale untereinander. Das ergibt sich aus
+der `info.tres`; braucht eine Karte mehr Platz, werden alle Felder höher.
+
 **Tasten-Duell „Zufallstasten“ (30 %):** Statt der Leertaste gilt immer die angezeigte Taste
 (W, A, S, D oder Leertaste), für alle dieselbe Folge. Wer sich verdrückt, ist 1,5 s gesperrt und
 bekommt danach die nächste Taste. Der Server prüft Taste und Sperre.
@@ -481,11 +518,12 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 ## Kosmetik
 
 Hüte, Haare, Masken und Bärte für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
-(drei Plätze: Haare/Hut, Gesicht, Bart). Die meisten schaltet man durch Erfolge frei, z. B. ein
+(vier Plätze: Haare/Hut, Gesicht, Bart und das Auto fürs Kartrennen). Die meisten schaltet man durch Erfolge frei, z. B. ein
 bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
 Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
 grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
 ihrer Kosmetik links und rechts auf der Bühne.
+Test des Fensters: `godot --headless --path . res://tools/kosmetik_menue_test.tscn`.
 
 Erfolge und Freischaltungen führt der **Server** je Spieler (`user://spieler.json`). Er erkennt ihn
 an einer festen Spieler-ID, die an den Rechner gebunden ist. Neuer PC, Freischalten von Hand und wie
@@ -493,7 +531,8 @@ das funktioniert: [`docs/kosmetik.md`](docs/kosmetik.md#spieler-id-und-fortschri
 
 Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
 Programmieren: [`docs/kosmetik.md`](docs/kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,
-Tests: `godot --headless --path . --script tools/kosmetik_test.gd`.
+Tests: `godot --headless --path . --script tools/kosmetik_test.gd`, für die Autos auch
+`tools/kart_test.tscn` und `tools/kart_abgleich_lauf.sh` (Server und zwei Clients).
 
 ## Emotes
 
@@ -634,6 +673,16 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   stößt sich selbst weg, weil Bewegung client-autoritativ ist.
 - Eis-Shader `minigames/sumo_ring/ice.gdshader`: Vertex-Farben, feine Voronoi-Risslinien,
   Glanz und heller Rand; `tint` färbt ein Stück (rotes Blinken vor dem Abbrechen).
+- **Mutation „Schneebälle“ (20 %):** Schneebälle fallen vom Himmel, im Lauf des Durchgangs immer
+  mehr (`SNOW_RATE…` in `sumo_ring.gd`). 1,4 s vorher erscheint am Boden ein Schatten mit
+  violettem Rand: Das ist genau die Trefferfläche. Wer beim Einschlag darin steht, fliegt rund 4 m
+  weg, in der Mitte weiter als am Rand, und ist danach 0,8 s geschützt. Die Hälfte zielt in die
+  Nähe eines Spielers, der Rest fällt irgendwohin; steht der Sieger fest, fällt nichts mehr.
+  - Der Server wirft (`_rpc_snowball`), alle zeigen denselben Ball (`snowballs.gd`). Den Treffer
+    meldet wie beim Rempeln, wer ihn auf seinem Rechner sieht, hier der Getroffene; der Server
+    prüft (Ball, Zeitpunkt, Abstand) und verteilt den Stoß.
+  - Tests: `godot --headless --path . res://tools/sumo_schnee_test.tscn`, über das Netz
+    `tools/sumo_schnee_lauf.sh AUSGABEORDNER`.
 - Neu in `PlayerAvatar`: `accel_factor` (< 1 = rutschig). Der Wasser-Shader des Fliegers
   hat jetzt `wave_scale` für kleinere Szenen.
 
@@ -683,20 +732,29 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   rot-weiße Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das
   Start/Ziel-Tor, 4 leuchtende Boost-Felder und 110 Bäume (feste Saat).
 - Kart (`kart.gd`): Go-Kart in Spielerfarbe mit sitzender Figur, drehenden und lenkenden
-  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme.
+  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor,
+  Hai …) sind Kosmetik, reine Optik (`docs/kosmetik.md`, „Autos fürs Kartrennen“).
 - Fahren ist client-autoritativ wie im Flieger: Jeder rechnet sein Kart selbst (Arcade-Physik
   ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 30-mal pro Sekunde seinen Zustand
   mit Zeitstempel. Fremde Karts spielt `StateBuffer` (`core/state_buffer.gd`) 0,12 s verzögert
   gleichmäßig zwischen zwei Zuständen ab (kein Zittern bei unregelmäßigen Paketen).
   Neben der Fahrbahn höchstens halbes Tempo; an der Begrenzung prallt man ab.
-- Driften: Leertaste beim Lenken ab ca. 45 km/h, engere Kurve als normal. Beim Loslassen
-  nach 0,7 s gibt es 0,8 s Boost, nach 1,6 s (blaue Funken) 1,9 s Boost. Boost-Felder 1,4 s.
+- Driften: Leertaste beim Lenken ab ca. 45 km/h. Das Heck rutscht nach außen, ohne Lenken fährt
+  man einen weiteren Bogen als normal (Radius ca. 20 m statt 13 m). Einlenken macht ihn eng
+  (ca. 12 m), Gegenlenken weit bis geradeaus. Im Drift 5 % weniger Höchsttempo. Beim Loslassen
+  nach 0,7 s gibt es 0,8 s Boost, nach 1,6 s (blaue Funken) 1,9 s Boost; wer gegenlenkt, lädt
+  langsamer oder gar nicht. Boost-Felder 1,4 s. Alle Werte stehen als `DRIFT_…` oben in
+  `kartrennen.gd`; was sie bewirken, misst `godot --headless --path . res://tools/kart_test.tscn`.
 - Windschatten: bis 14 m hinter einem anderen Kart (schmaler Kegel in Fahrtrichtung) steigt
   das Höchsttempo um 12 %; nach 1,2 s im Windschatten gibt es 0,9 s Boost.
 - Der Server bestimmt Fortschritt und Runden aus den gemeldeten Positionen (nächster
   Stützpunkt, nur in der Nähe des letzten gesucht). 3 Runden; nach dem ersten Zieleinlauf
   haben die anderen noch 30 s (Anzeige oben), insgesamt höchstens 210 s. Danach zählt kein
   Zieleinlauf mehr.
+- Schnellste Runde: Der Server misst jede Runde von Ziellinie zu Ziellinie (`lap_timer.gd`). Es
+  zählt nur, wer alle acht Abschnitte der Reihe nach und innerhalb der Begrenzung durchfährt. Die
+  erste Runde beginnt an der Linie, nicht am Startplatz. Eigene Zeiten und der Rundenrekord stehen
+  oben, die Bestenliste im Ladescreen und im Ergebnis (siehe „Rekorde“).
 - Mausrad gedrückt halten: Kamera schaut nach hinten (springt sofort um).
 - E: Hupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
@@ -1021,7 +1079,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Ab 3 Spielern, nur solo. 3 Durchgänge à max. 75 s; je Durchgang 1 Sniper (ab 5 Spielern 2),
   ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren.
 - **Runner** (Third Person, 1 Leben): vom Start über Markt und Baustelle in den Rohbau laufen,
-  springen, ducken, **Shift = Dash** (alle 3 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
+  springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
   wechselt in die Ego-Sicht und kann die Sniper erschießen.
 - **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
   schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
@@ -1038,6 +1096,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Alle Werte stehen in `rules.gd`, Strecke und Deckungen in `course.gd`. Keine offene Stelle
   ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
+- Test (Dash): `godot --headless --path . res://tools/runner_sniper_test.tscn`.
 
 ## Mongo Royale
 
@@ -1064,6 +1123,9 @@ Mutation, kein Rekord.
   hat, beim Erledigen durch Treffer für den letzten Schützen.
 - **Karte** (`br_map.gd`): Insel, 254 × 254 m begehbar, aus fester Saat. Kleinstadt in der Mitte, Wald
   (NW), Schneeberg (NO), Western-Wüste (SW), Hafen (SO); 28 begehbare Häuser, Liste `HOUSES`.
+  Gegen Schüsse quer über die Insel: Hügelrücken zwischen den Gebieten (`RIDGES`), hohe Deckung auf
+  den langen Sichtlinien (`COVER`) und wenige Fenster (`_has_window`). Wer an der Karte etwas ändert,
+  misst mit `godot --headless --path . res://tools/battle_royale_sicht.tscn` nach.
   Alles wird je 64-m-Kachel und Material zu einem Mesh zusammengefasst (zusammen knapp 100),
   der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
   Clients gleich sein.
@@ -1075,9 +1137,16 @@ Mutation, kein Rekord.
   Schrotflinte, Sniper (mit Zielfernrohr) und Raketenwerfer. Jede gibt es in **Seltenheitsstufen**:
   grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
   Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
-  die Stufe (`RARITY_WEIGHTS`). Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
+  die Stufe (`RARITY_WEIGHTS`). Die Sniper ist selten (4 % der Waffen) und feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
 - **Inventar:** 5 Plätze für alles. Munition ist unbegrenzt (Raketenwerfer: 5 Raketen). Ist es voll,
   tauscht Aufheben den gewählten Platz. Wer ausscheidet oder geht, lässt alles fallen.
+- **Umsortieren** (`br_inventory.gd`): Tab öffnet das Inventar, Tab, ESC oder ein Klick daneben schließt
+  es (wer Tab hält, schließt mit dem Loslassen). Ziehen tauscht zwei Plätze, ein Klick nimmt den Platz in
+  die Hand, 1–5 über einem Gegenstand legt ihn auf diesen Platz. Laufen geht weiter, Schießen und Kamera
+  ruhen. Den Tausch prüft der Server (`server_swap`); was man hält, bleibt in der Hand, Nachladen und
+  Heilen laufen weiter. Beim Umfallen, Ausscheiden, Aufhelfen und Rundenende geht es von selbst zu.
+- **Vorschaubilder** (`br_icons.gd`): entstehen beim Laden einmal aus den Modellen in `br_models.gd`,
+  für jede Art in `Rules.KINDS` und jede Stufe. Ein neuer Gegenstand braucht also kein eigenes Bild.
 - **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank; beim Heilen ist man
   langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
@@ -1085,10 +1154,12 @@ Mutation, kein Rekord.
 - **Lootdrops:** zwei oder drei je Runde (`DROP_TIMES`), am Fallschirm in den Kreis, in den die Zone
   als Nächstes schrumpft. Angesagt, mit Rauchsäule und als goldenes Quadrat auf der Minikarte.
   Darin: immer eine lila oder goldene Waffe und Heilung oder Schild.
+- **Lauftempo:** 93 % des üblichen (`RUN_SPEED`, rund 6 m/s), beim Zielen und Heilen noch weniger.
 - **Kampf** (`br_combat.gd`): Clients schicken nur Wünsche (schießen auf Punkt X, aufheben ...). Der
   Server prüft Phase, Feuerrate, Munition, Reichweite und Wände und rechnet Streuung und Treffer.
 - Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
-  `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`.
+  `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`; das Inventar mit Server und zwei
+  Clients: `tools/royale_inventar_lauf.sh AUSGABEORDNER`.
 
 ## Ein neues Minispiel hinzufügen
 
@@ -1150,6 +1221,7 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
 | `make_team_ranking([a, b])`     | Rangliste aus einem Wert pro Team                          |
 | `is_team_mode()`                | Wird diese Runde im Team gespielt?                         |
 | `report_record([id], wert)`     | Wert für den ewigen Rekord melden (siehe „Rekorde“)        |
+| `report_board(id, wert)`        | Wert für die Bestenliste melden (siehe „Rekorde“)          |
 | `get_team_of(id)`               | Team-Index eines Spielers (-1 = kein Team)                 |
 | `can_capture_mouse()`           | Darf die Maus gefangen werden (Spiel läuft, kein Menü)?    |
 

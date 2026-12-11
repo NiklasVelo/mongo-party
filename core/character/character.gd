@@ -18,6 +18,7 @@ extends Node3D
 const PlayerColors := preload("res://core/player_colors.gd")
 const Teams := preload("res://core/teams.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
+const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const Emote := preload("res://core/emotes/emote.gd")
 const EmoteEffect := preload("res://core/emotes/emote_effect.gd")
@@ -108,6 +109,7 @@ func _on_players_changed() -> void:
 ## Verstecken), ist es die Kosmetik auch. under_crown: Siegerehrung, Hüte weichen der Krone.
 func set_cosmetics(ids: Dictionary, under_crown := false) -> void:
 	var clean := CosmeticRegistry.sanitize(ids)
+	clean.erase(Cosmetic.KART_SLOT) # das Auto gehört nicht auf den Kopf, es zeigt kart.gd
 	var face := CosmeticRegistry.get_cosmetic(clean.get("face", ""))
 	if face and face.full_head:
 		clean = { "face": face.id }
