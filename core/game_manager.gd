@@ -373,16 +373,22 @@ func _choose_mutation(info: MinigameInfo, player_count: int) -> String:
 ## Teams gibt es nur, wenn alle gleich groß sein können (Teams.valid_team_counts).
 ## Kann das Minispiel beides, entscheidet der Zufall: erst Solo/Team 50:50, dann
 ## eine der möglichen Team-Anzahlen.
-## Zum Testen: --mode solo / --mode team erzwingt einen Modus.
+## Zum Testen: --mode solo / --mode team erzwingt einen Modus, --team-size N die Teamgröße.
 func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
 	var counts: Array[int] = []
 	if info.supports_teams:
 		counts.assign(Teams.valid_team_counts(player_count).filter(func(c: int) -> bool:
-			return c <= info.max_teams and (info.team_size <= 0 or c * info.team_size == player_count)))
+			return c <= info.max_teams and (info.team_size <= 0 or c * info.team_size == player_count) \
+					and (info.team_sizes.is_empty() or info.team_sizes.has(player_count / c))))
+	var size := CmdLine.get_value("team-size", "").to_int()
+	if size > 0:
+		counts = counts.filter(func(c: int) -> bool: return c * size == player_count)
 	var can_team := not counts.is_empty()
 	var can_solo := info.supports_solo or not can_team
 	var forced := CmdLine.get_value("mode", "")
-	if forced == "team" and info.supports_teams and player_count >= 2:
+	# Mit team_sizes gibt es auch erzwungen keine ungleichen Teams
+	if forced == "team" and info.supports_teams and player_count >= 2 \
+			and not (counts.is_empty() and not info.team_sizes.is_empty()):
 		if counts.is_empty():
 			counts = [2]
 		can_team = true
