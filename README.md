@@ -1114,6 +1114,9 @@ Mutation, kein Rekord.
   hat, beim Erledigen durch Treffer für den letzten Schützen.
 - **Karte** (`br_map.gd`): Insel, 254 × 254 m begehbar, aus fester Saat. Kleinstadt in der Mitte, Wald
   (NW), Schneeberg (NO), Western-Wüste (SW), Hafen (SO); 28 begehbare Häuser, Liste `HOUSES`.
+  Gegen Schüsse quer über die Insel: Hügelrücken zwischen den Gebieten (`RIDGES`), hohe Deckung auf
+  den langen Sichtlinien (`COVER`) und wenige Fenster (`_has_window`). Wer an der Karte etwas ändert,
+  misst mit `godot --headless --path . res://tools/battle_royale_sicht.tscn` nach.
   Alles wird je 64-m-Kachel und Material zu einem Mesh zusammengefasst (zusammen knapp 100),
   der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
   Clients gleich sein.
@@ -1125,7 +1128,7 @@ Mutation, kein Rekord.
   Schrotflinte, Sniper (mit Zielfernrohr) und Raketenwerfer. Jede gibt es in **Seltenheitsstufen**:
   grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
   Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
-  die Stufe (`RARITY_WEIGHTS`). Die Sniper feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
+  die Stufe (`RARITY_WEIGHTS`). Die Sniper ist selten (4 % der Waffen) und feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
 - **Inventar:** 5 Plätze für alles. Munition ist unbegrenzt (Raketenwerfer: 5 Raketen). Ist es voll,
   tauscht Aufheben den gewählten Platz. Wer ausscheidet oder geht, lässt alles fallen.
 - **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank; beim Heilen ist man
