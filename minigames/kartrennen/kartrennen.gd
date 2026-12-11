@@ -5,7 +5,9 @@ extends Minigame
 
 const Track := preload("res://minigames/kartrennen/track.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
+const LapTimer := preload("res://minigames/kartrennen/lap_timer.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const Highscores := preload("res://core/highscores.gd")
 
 const LAPS := 3
 const TIME_LIMIT := 210.0
@@ -21,12 +23,27 @@ const REVERSE_MAX := 7.0
 const COAST := 5.0
 const TURN_RATE := 1.9
 const GRIP := 9.0
-const DRIFT_GRIP := 2.6
-const DRIFT_TURN := 1.6
 const OFFROAD_FACTOR := 0.5
 const BOOST_FACTOR := 1.35
 const PAD_BOOST := 1.4
-## Drift-Boost: kurzer Drift (ab DRIFT_LEVEL_1) gibt einen kleinen, langer einen großen Boost
+# Drift: alle Stellschrauben. Die Wirkung misst tools/kart_test.tscn (Kurvenradius, Rundenzeit).
+## Ab diesem Tempo (m/s) beginnt ein Drift, unter dem zweiten endet er
+const DRIFT_START_SPEED := 12.0
+const DRIFT_END_SPEED := 8.0
+## So schnell dreht sich das Kart im Drift, als Anteil der normalen Lenkung (TURN_RATE): beim
+## Einlenken (enger), ohne Lenken und beim Gegenlenken (weiter; unter 0 = aus der Kurve heraus)
+const DRIFT_TURN_IN := 1.15
+const DRIFT_TURN_NEUTRAL := 0.6
+const DRIFT_TURN_COUNTER := -0.2
+## Wie schnell die Fahrtrichtung der Nase folgt: kleiner = rutscht weiter nach außen
+const DRIFT_GRIP := 3.0
+## Höchsttempo im Drift: kleiner = Driften kostet mehr und lohnt nur in echten Kurven
+const DRIFT_SPEED := 0.95
+## Nur Optik: So weit (rad) steht das Heck zusätzlich nach außen
+const DRIFT_TAIL_ANGLE := 0.25
+## Drift-Boost: Nach so vielen Sekunden Drift gibt es einen kleinen, dann einen großen Boost.
+## Es zählt nur, was auch um die Kurve geht: Gegenlenken lädt langsamer oder gar nicht, sonst
+## gäbe es den Boost auch auf der Geraden.
 const DRIFT_LEVEL_1 := 0.7
 const DRIFT_LEVEL_2 := 1.6
 const DRIFT_BOOST_SMALL := 0.8
@@ -61,8 +78,9 @@ var _speed := 0.0
 var _vel := Vector2.ZERO
 var _steer := 0.0
 var _drifting := false
-var _drift_time := 0.0
+var _drift_time := 0.0 # geladene Zeit, siehe DRIFT_LEVEL_1
 var _drift_dir := 0.0
+var _drift_tail := 0.0 # Optik: aktueller Winkel des Hecks
 var _boost := 0.0
 var _draft := 0.0 # 0..1 Windschatten-Ladung
 var _hint := -1
@@ -82,15 +100,22 @@ var _sv_lap: Dictionary = {}
 var _sv_progress: Dictionary = {}
 var _finish_order: Array[int] = []
 var _finish_times: Dictionary = {}
+var _lap_timer := LapTimer.new(_track)
 var _broadcast_timer := 0.0
 # Alle: Fortschritt/Platz aus Server-Broadcast
 var _progress: Dictionary = {}
 var _laps: Dictionary = {}
+# Alle: Rundenzeiten, die der Server gemessen hat (0 = noch keine)
+var _last_lap := 0.0 # eigene
+var _best_lap := 0.0 # eigene beste
+var _race_best_lap := { "value": INF, "name": "" } # schnellste von allen in diesem Rennen
+var _lap_flash := 0.0 # Restzeit, in der die Anzeige golden ist
 
 var _camera: Camera3D
 var _cam_pos := Vector3.ZERO
 var _fov_kick := 0.0
 var _status_label: Label
+var _lap_label: Label
 var _place_label: Label
 var _speed_label: Label
 var _center_label: Label
@@ -234,6 +259,8 @@ func _drive(delta: float) -> void:
 	var top := MAX_SPEED * (OFFROAD_FACTOR if offroad and _boost <= 0.0 else 1.0) * (BOOST_FACTOR if _boost > 0.0 else 1.0)
 	if in_draft:
 		top *= DRAFT_TOP
+	if _drifting:
+		top *= DRIFT_SPEED
 	if _boost > 0.0:
 		_speed = move_toward(_speed, top, ACCEL * 2.5 * delta)
 	elif throttle > 0.0:
@@ -245,13 +272,12 @@ func _drive(delta: float) -> void:
 	if _speed > top:
 		_speed = move_toward(_speed, top, 18.0 * delta)
 	# Driften: Leertaste beim Lenken ab mittlerem Tempo
-	if drift_key and not _drifting and absf(steer) > 0.3 and _speed > 12.0:
+	if drift_key and not _drifting and absf(steer) > 0.3 and _speed > DRIFT_START_SPEED:
 		_drifting = true
 		_drift_dir = signf(steer)
 		_drift_time = 0.0
 	if _drifting:
-		_drift_time += delta
-		if not drift_key or _speed < 8.0:
+		if not drift_key or _speed < DRIFT_END_SPEED:
 			if _drift_time > DRIFT_LEVEL_2:
 				_boost = maxf(_boost, DRIFT_BOOST_TIME)
 				_kick(6.0)
@@ -259,15 +285,24 @@ func _drive(delta: float) -> void:
 				_boost = maxf(_boost, DRIFT_BOOST_SMALL)
 				_kick(3.0)
 			_drifting = false
-	# Lenken (im Drift dauerhaft in Driftrichtung, Lenkung nur verstärkt/abgeschwächt)
-	var turn_input := _steer
+	# Lenken. Im Drift dreht das Kart von selbst weiter, Einlenken macht die Kurve enger,
+	# Gegenlenken weiter.
+	var turn := _steer
 	if _drifting:
-		turn_input = _drift_dir * clampf(1.0 + _steer * _drift_dir * 0.6, 0.5, 1.6) * DRIFT_TURN * 0.75
+		var inward := _steer * _drift_dir # 1 = einlenken, -1 = gegenlenken
+		var share := lerpf(DRIFT_TURN_NEUTRAL, DRIFT_TURN_IN if inward > 0.0 else DRIFT_TURN_COUNTER, absf(inward))
+		turn = _drift_dir * share
+		_drift_time += delta * clampf(share / DRIFT_TURN_NEUTRAL, 0.0, 1.0)
 	var grip_speed := clampf(absf(_speed) / 8.0, 0.0, 1.0)
-	_heading += turn_input * TURN_RATE * grip_speed * signf(_speed if absf(_speed) > 0.1 else 1.0) * delta
+	_heading += turn * TURN_RATE * grip_speed * signf(_speed if absf(_speed) > 0.1 else 1.0) * delta
 	var forward := Vector2(-sin(_heading), -cos(_heading))
-	var grip := DRIFT_GRIP if _drifting else GRIP
-	_vel = _vel.lerp(forward * _speed, 1.0 - exp(-grip * delta))
+	if _drifting:
+		# Rutschen: Die Fahrtrichtung kommt der Nase nur langsam nach, das Tempo bleibt erhalten
+		var pace := lerpf(_vel.length(), _speed, 1.0 - exp(-GRIP * delta))
+		var slide := _vel.angle_to(forward) * (1.0 - exp(-DRIFT_GRIP * delta))
+		_vel = _vel.rotated(slide).normalized() * pace
+	else:
+		_vel = _vel.lerp(forward * _speed, 1.0 - exp(-GRIP * delta))
 	pos2 += _vel * delta
 	# Andere Karts wegschieben
 	for id: int in _karts:
@@ -295,7 +330,8 @@ func _drive(delta: float) -> void:
 				Sfx.play("kart_crash", -10.0, 0.1)
 	_pos = Vector3(pos2.x, 0.0, pos2.y)
 	kart.position = _pos
-	kart.rotation.y = _heading + (_drift_dir * 0.35 if _drifting else 0.0)
+	_drift_tail = lerpf(_drift_tail, _drift_dir * DRIFT_TAIL_ANGLE if _drifting else 0.0, 1.0 - exp(-10.0 * delta))
+	kart.rotation.y = _heading + _drift_tail
 	var drift_level := 0 if not _drifting else (2 if _drift_time > DRIFT_LEVEL_2 else 1)
 	kart.animate(delta, _speed, _steer, drift_level, _boost > 0.0)
 	_send_timer -= delta
@@ -442,6 +478,11 @@ func _server_tick(delta: float) -> void:
 		elif old < n * 0.25 and idx > n * 0.75:
 			_sv_lap[id] -= 1
 		_sv_hint[id] = idx
+		if _running and not _is_closed():
+			var lap_time := _lap_timer.update(id, old, idx, Vector2(p.x, p.z), _time)
+			if lap_time > 0.0:
+				_on_lap(id, lap_time)
+				rpc_clients(&"_rpc_lap", id, lap_time)
 		# Genauer als der Stützpunkt, sonst wären dicht beieinander Fahrende gleichauf
 		_sv_progress[id] = _sv_lap[id] * _track.length + _track.cum[idx] \
 				+ (Vector2(p.x, p.z) - _track.points[idx]).dot(_track.tangents[idx])
@@ -504,6 +545,11 @@ func _rpc_finished(id: int, place: int, time: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_lap(id: int, time: float) -> void:
+	_on_lap(id, time)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_game_over(order: Array) -> void:
 	_on_game_over(order)
 
@@ -527,6 +573,29 @@ func _on_finished(id: int, place: int, time: float) -> void:
 	if id == local_id():
 		_finished_local = true
 		_show_message("Ziel!  Platz %d  ·  %s" % [place, _fmt_time(time)], 4.0)
+
+
+## Jemand hat eine gültige Runde fertig gefahren.
+func _on_lap(id: int, time: float) -> void:
+	report_board(id, time) # tut nur auf dem Server etwas
+	var record_before := _lap_record()
+	if time < _race_best_lap["value"]:
+		_race_best_lap = { "value": time, "name": get_player_name(id) }
+	if id != local_id():
+		return
+	_last_lap = time
+	if _best_lap <= 0.0 or time < _best_lap:
+		_best_lap = time
+	if record_before.is_empty() or time < record_before["value"]:
+		_lap_flash = 4.0
+
+
+## Schnellste Runde aller Zeiten samt diesem Rennen: { "value", "name" } oder {}.
+func _lap_record() -> Dictionary:
+	var entries: Array = GameManager.board.get("entries", [])
+	if not entries.is_empty() and entries[0]["value"] <= _race_best_lap["value"]:
+		return entries[0]
+	return _race_best_lap if is_finite(_race_best_lap["value"]) else {}
 
 
 func _on_game_over(_order: Array) -> void:
@@ -650,6 +719,9 @@ func _update_hud(delta: float) -> void:
 		extra = "  ·  noch %d s" % ceili(left)
 	_status_label.text = ("Runde %d / %d  ·  %s%s" % [lap, LAPS, _fmt_time(_time), extra]) if own \
 			else "Kartrennen  ·  %s%s" % [_fmt_time(_time), extra]
+	_lap_flash -= delta
+	_lap_label.modulate = Color(1, 0.82, 0.25) if _lap_flash > 0.0 else Color.WHITE
+	_lap_label.text = _lap_text()
 	_place_label.text = ("%d." % _place_of(local_id())) if own else ""
 	_speed_label.text = ("%d km/h" % roundi(absf(_speed) * 3.6)) if own else ""
 	# Rangliste
@@ -667,12 +739,32 @@ func _update_hud(delta: float) -> void:
 	_minimap.queue_redraw()
 
 
+## Eigene Rundenzeiten und darunter der Rekord für eine Runde.
+func _lap_text() -> String:
+	var lines: Array[String] = []
+	if _last_lap > 0.0:
+		lines.append("Letzte Runde %s  ·  Beste %s" % [Highscores.format_value(_last_lap, true, ""),
+				Highscores.format_value(_best_lap, true, "")])
+	if _lap_flash > 0.0:
+		lines.append("NEUER RUNDENREKORD!")
+	else:
+		var best := _lap_record()
+		if not best.is_empty():
+			lines.append("Rundenrekord %s (%s)" % [Highscores.format_value(best["value"], true, ""), best["name"]])
+	return "\n".join(lines)
+
+
 func _build_hud() -> void:
 	_status_label = _label(28, Color.WHITE)
 	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_status_label.position = Vector2(-400, 16)
 	_status_label.custom_minimum_size = Vector2(800, 0)
 	_hud.add_child(_status_label)
+	_lap_label = _label(18, Color.WHITE)
+	_lap_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_lap_label.position = Vector2(-400, 54)
+	_lap_label.custom_minimum_size = Vector2(800, 0)
+	_hud.add_child(_lap_label)
 	_place_label = _label(72, Color(1, 0.85, 0.3))
 	_place_label.position = Vector2(28, 50)
 	_place_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

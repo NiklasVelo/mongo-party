@@ -73,7 +73,7 @@ automatisch ein Release** an alle Spieler.
 | Rundenablauf, Punkte, Phasen | `core/game_manager.gd` (Autoload `GameManager`) |
 | Minispiel-Basisklasse | `core/minigame.gd` (`Minigame`) |
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
-| Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` (README, „Rekorde“) |
+| Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (README, „Rekorde“) |
 | Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (README, „Mutationen“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in der README |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |

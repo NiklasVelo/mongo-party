@@ -36,6 +36,7 @@ var player_names: Dictionary = {}
 var _finished := false
 ## Nur Server: in dieser Runde gemeldete Werte, [{ "ids", "name", "value" }]
 var _record_entries: Array = []
+var _board_entries: Array = [] # ebenso, für die Bestenliste
 
 
 # --- Zum Überschreiben -----------------------------------------------------------
@@ -107,9 +108,30 @@ func report_record(ids: Array, value: float) -> void:
 	_record_entries.append({ "ids": ids.duplicate(), "name": " & ".join(ids.map(get_player_name)), "value": value })
 
 
+## Nur Server: meldet vor finish() einen Wert für die Bestenliste (info.board muss gesetzt sein).
+## Mehrere Werte je Spieler sind erlaubt, der beste zählt. Sonst gilt dasselbe wie für report_record.
+func report_board(id: int, value: float) -> void:
+	if not is_server() or _finished or not is_participant(id) or info == null \
+			or info.board == MinigameInfo.Record.NONE:
+		return
+	var fastest := info.board == MinigameInfo.Record.FASTEST
+	if not is_finite(value) or info.board_limit > 0.0 and (value < info.board_limit if fastest else value > info.board_limit):
+		NetworkManager.log_info("Wert von %s verworfen, unmöglich: %s" % [get_player_name(id), value])
+		return
+	_board_entries.append({ "ids": [id], "name": get_player_name(id), "value": value })
+
+
 ## Nur Server (GameManager): gemeldete Werte, deren Spieler noch alle verbunden sind.
 func get_record_entries() -> Array:
-	return _record_entries.filter(func(entry: Dictionary) -> bool:
+	return _still_connected(_record_entries)
+
+
+func get_board_entries() -> Array:
+	return _still_connected(_board_entries)
+
+
+func _still_connected(entries: Array) -> Array:
+	return entries.filter(func(entry: Dictionary) -> bool:
 		return entry["ids"].all(func(id: int) -> bool: return NetworkManager.players.has(id)))
 
 

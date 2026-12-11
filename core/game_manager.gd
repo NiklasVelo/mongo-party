@@ -72,6 +72,9 @@ var standings: Array = []
 ## neuen Rekord zusätzlich "broken": true und "old" (vorheriger Eintrag oder {}). Ohne "name"
 ## gibt es noch keinen; {} = dieses Minispiel hat keine Rekorde.
 var record: Dictionary = {}
+## Bestenliste des laufenden Minispiels: { "title", "entries": [{ "value", "name", "date" }] }, nach
+## der Runde neue Einträge mit "new": true. {} = dieses Minispiel hat keine.
+var board: Dictionary = {}
 
 # --- Lokal --------------------------------------------------------------------
 ## Das geladene Minispiel (oder null).
@@ -340,6 +343,7 @@ func _start_round() -> void:
 	mutation_id = _choose_mutation(info, ids.size())
 	round_results = []
 	record = {}
+	board = {}
 	_round_aborted = false
 	_left_early.clear()
 	_round_names.clear()
@@ -455,6 +459,7 @@ func _on_minigame_finished(ranking: Array) -> void:
 		return
 	round_results = _score_round(ranking)
 	_update_record()
+	_update_board()
 	NetworkManager.log_info("Rundenergebnis: " + ", ".join(round_results.map(
 		func(r: Dictionary) -> String: return "%s %s +%d" % ["%d." % r["place"] if r["place"] > 0 else "-", r["name"], r["points"]])))
 	_set_phase(Phase.ROUND_RESULTS)
@@ -471,6 +476,7 @@ func _server_return_to_lobby() -> void:
 	team_drawn = false
 	round_results = []
 	record = {}
+	board = {}
 	_viewers.clear()
 	_round_names.clear()
 	_broadcast_state()
@@ -558,11 +564,15 @@ func _record_variant() -> String:
 
 ## Schickt allen den bisherigen Rekord des gerade geladenen Minispiels.
 func _show_record() -> void:
-	if minigame == null or minigame.info.record == MinigameInfo.Record.NONE:
+	if minigame == null:
 		return
-	record = _get_highscores().get_record(_record_key())
-	record["variant"] = _record_variant()
-	_broadcast_state()
+	if minigame.info.board != MinigameInfo.Record.NONE:
+		board = { "title": minigame.info.board_title, "entries": _get_highscores().get_board(_record_key()) }
+	if minigame.info.record != MinigameInfo.Record.NONE:
+		record = _get_highscores().get_record(_record_key())
+		record["variant"] = _record_variant()
+	if not record.is_empty() or not board.is_empty():
+		_broadcast_state()
 
 
 ## Rundenende: Hat jemand den Rekord gebrochen?
@@ -582,6 +592,22 @@ func _update_record() -> void:
 	record["variant"] = _record_variant()
 	NetworkManager.log_info("Neuer Rekord: %s von %s" % [
 			Highscores.format_value(best["value"], fastest, minigame.info.record_unit), best["name"]])
+
+
+## Rundenende: Kommt jemand in die Bestenliste?
+func _update_board() -> void:
+	if _round_aborted or minigame == null or minigame.info.board == MinigameInfo.Record.NONE:
+		return
+	var fastest := minigame.info.board == MinigameInfo.Record.FASTEST
+	var entries := _get_highscores().submit_board(_record_key(), minigame.get_board_entries(), fastest,
+			Time.get_date_string_from_system())
+	if entries.is_empty():
+		return
+	board = { "title": minigame.info.board_title, "entries": entries }
+	for entry: Dictionary in entries:
+		if entry.has("new"):
+			NetworkManager.log_info("Bestenliste „%s“: %s von %s" % [board["title"],
+					Highscores.format_value(entry["value"], fastest, minigame.info.record_unit), entry["name"]])
 
 
 # --- Server: Spieler kommen und gehen --------------------------------------------
@@ -641,6 +667,7 @@ func _get_state() -> Dictionary:
 		"round_results": round_results.duplicate(true),
 		"standings": standings.duplicate(true),
 		"record": record.duplicate(true),
+		"board": board.duplicate(true),
 		"time_left": _phase_time_left,
 	}
 
@@ -666,6 +693,7 @@ func _apply_state(state: Dictionary) -> void:
 	round_results = state["round_results"]
 	standings = state["standings"]
 	record = state["record"]
+	board = state["board"]
 	var info := get_current_info()
 	if info:
 		Teams.set_override(info.team_names, info.team_colors)
@@ -817,6 +845,7 @@ func _on_disconnected(_reason: String) -> void:
 	team_drawn = false
 	round_results = []
 	record = {}
+	board = {}
 	standings = []
 	_scores.clear()
 	_viewers.clear()

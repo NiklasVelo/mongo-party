@@ -182,6 +182,7 @@ func _show_intro(info: MinigameInfo) -> void:
 	if GameManager.minigame and not GameManager.minigame.is_participant():
 		_add_text("Du schaust in dieser Runde zu.", Color(1, 0.6, 0.6))
 	_add_record(info)
+	_add_board(info, 5, true)
 	# Ladebalken
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
@@ -222,6 +223,8 @@ func _show_round_results(info: MinigameInfo) -> void:
 	for r: Dictionary in GameManager.round_results:
 		var place := "%d." % r["place"] if r["place"] > 0 else "–"
 		_add_row(place, r["name"], r["color"], "+%d" % r["points"], r["place"] > 0)
+	# Mit vielen Spielern ist weniger Platz
+	_add_board(info, 5 if GameManager.round_results.size() <= 4 else 3, false)
 
 
 ## Ewiger Rekord des Minispiels; groß, wenn er gerade gebrochen wurde.
@@ -245,6 +248,37 @@ func _add_record(info: MinigameInfo) -> void:
 		var old: Dictionary = record["old"]
 		_add_text("Der allererste Rekord hier" if old.is_empty() else "Vorher: " + _record_text(old, info),
 				Color(0.8, 0.8, 0.8))
+
+
+## Die besten Plätze der Bestenliste; was diese Runde neu ist, in Gold.
+func _add_board(info: MinigameInfo, count: int, with_date: bool) -> void:
+	var board := GameManager.board
+	if info == null or board.is_empty():
+		return
+	var entries: Array = board["entries"]
+	if entries.is_empty():
+		_add_text("%s: noch kein Eintrag, hol dir Platz 1!" % board["title"], RECORD_COLOR)
+		return
+	_add_text("%s%s" % [board["title"], " – NEUER REKORD!" if entries[0].has("new") else ""], RECORD_COLOR)
+	var grid := GridContainer.new()
+	grid.columns = 4 if with_date else 3
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 0)
+	for i in mini(count, entries.size()):
+		var entry: Dictionary = entries[i]
+		var cells: Array[String] = ["%d." % (i + 1),
+				Highscores.format_value(entry["value"], info.board == MinigameInfo.Record.FASTEST, info.record_unit),
+				entry["name"]]
+		if with_date:
+			cells.append(Highscores.format_date(entry["date"]))
+		for text in cells:
+			var label := Label.new()
+			label.text = text
+			label.modulate = RECORD_COLOR if entry.has("new") else Color(0.85, 0.85, 0.85)
+			label.add_theme_font_size_override("font_size", 16)
+			grid.add_child(label)
+	_body.add_child(grid)
 
 
 func _record_value(entry: Dictionary, info: MinigameInfo) -> String:
