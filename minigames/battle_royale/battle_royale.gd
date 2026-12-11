@@ -45,7 +45,7 @@ const CHUTE_STEER := 8.0
 const MAX_AIR_TIME := 20.0
 
 # --- Prüfung der Meldungen (m/s; etwas großzügiger als die echten Werte) ---
-const MAX_RUN := 8.5
+const MAX_RUN := 7.9
 const MAX_RISE := 10.0
 const MAX_DROP := 50.0
 const MAX_AIR_SIDE := 15.0

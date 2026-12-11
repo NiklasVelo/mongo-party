@@ -108,7 +108,7 @@ func _test_rolls() -> void:
 func _test_damage() -> void:
 	var josh := { # Schaden, Kugeln, Magazin, Pause, Nachladen
 		"pistol": [25, 1, 12, 0.25, 1.2], "smg": [12, 1, 30, 0.08, 1.8], "rifle": [22, 1, 30, 0.15, 2.2],
-		"shotgun": [11, 8, 5, 0.9, 3.0], "sniper": [110, 1, 5, 1.5, 2.5], "rocket": [100, 1, 1, 0.5, 3.0],
+		"shotgun": [11, 8, 5, 0.9, 3.0], "sniper": [110, 1, 5, 2.2, 2.5], "rocket": [100, 1, 1, 0.5, 3.0],
 	}
 	for kind: String in josh:
 		var w: Dictionary = Rules.WEAPONS[kind]
@@ -161,6 +161,12 @@ func _test_fighter() -> void:
 	q.take_in(Rules.make_item("sniper", 4))
 	q.take_in(Rules.make_item("sniper", 4))
 	_check(q.try_fire(1.0) and q.select(1) and not q.try_fire(1.2), "Waffentausch umgeht die Feuerrate")
+	# Die Sniper feuert in beiden Stufen gleich langsam (TIME_GRACE gleicht nur Netzruckler aus)
+	for rarity: int in [3, 4]:
+		var s := BrFighter.new()
+		s.take_in(Rules.make_item("sniper", rarity))
+		_check(s.try_fire(1.0) and not s.try_fire(3.0) and s.try_fire(3.2), "Pause der Sniper, Stufe %d" % rarity)
+	_check(Rules.damage("sniper", 4) > Rules.damage("sniper", 3), "goldene Sniper nicht besser als lila")
 	# Stapel, voller Rucksack, Tausch
 	var g := BrFighter.new()
 	_check(g.take_in(Rules.make_item("grenade", -1, 2)).is_empty() and g.take_in(Rules.make_item("grenade", -1, 2)).is_empty()
@@ -566,6 +572,10 @@ func _test_local() -> void:
 	await _frames()
 	_combat.server_tick(0.1)
 	_check(_combat.own_slots[0].get("kind") == "rifle" and _combat._hud.active, "Anzeige kennt das Inventar nicht")
+	# Lauftempo: gesenkt, und der Server nimmt es mit Spielraum an
+	var run: float = PlayerAvatar.SPEED * _avatars.local_avatar.speed_factor
+	_check(_near(run, PlayerAvatar.SPEED * Rules.RUN_SPEED) and run < _game.MAX_RUN and run * Rules.USE_SPEED < Rules.USE_MAX_RUN,
+			"Lauftempo %s m/s" % run)
 	_check(_combat._holders[1].get_child_count() > 0 and _avatars.get_avatar(1).character.holds_item, "Waffe nicht in der Hand")
 	for i in 5:
 		await get_tree().process_frame
@@ -1026,7 +1036,7 @@ func _test_revive_key() -> void:
 	_check(_combat._hud.down_text == "S2 hilft dir auf", _combat._hud.down_text)
 	_tick(5.1)
 	_game._process(0.016)
-	_check(_combat._hud.active and _combat._hud.down_part < 0.0 and own.speed_factor == 1.0 and own.jump_factor == 1.0
+	_check(_combat._hud.active and _combat._hud.down_part < 0.0 and _near(own.speed_factor, Rules.RUN_SPEED) and own.jump_factor == 1.0
 			and own.forced_anim == "" and own.can_crouch, "eigene Figur steht nicht richtig auf")
 
 

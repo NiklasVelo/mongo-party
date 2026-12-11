@@ -1110,7 +1110,7 @@ Mutation, kein Rekord.
   Schrotflinte, Sniper (mit Zielfernrohr) und Raketenwerfer. Jede gibt es in **Seltenheitsstufen**:
   grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
   Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
-  die Stufe (`RARITY_WEIGHTS`). Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
+  die Stufe (`RARITY_WEIGHTS`). Die Sniper feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
 - **Inventar:** 5 Plätze für alles. Munition ist unbegrenzt (Raketenwerfer: 5 Raketen). Ist es voll,
   tauscht Aufheben den gewählten Platz. Wer ausscheidet oder geht, lässt alles fallen.
 - **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank; beim Heilen ist man
@@ -1120,6 +1120,7 @@ Mutation, kein Rekord.
 - **Lootdrops:** zwei oder drei je Runde (`DROP_TIMES`), am Fallschirm in den Kreis, in den die Zone
   als Nächstes schrumpft. Angesagt, mit Rauchsäule und als goldenes Quadrat auf der Minikarte.
   Darin: immer eine lila oder goldene Waffe und Heilung oder Schild.
+- **Lauftempo:** 93 % des üblichen (`RUN_SPEED`, rund 6 m/s), beim Zielen und Heilen noch weniger.
 - **Kampf** (`br_combat.gd`): Clients schicken nur Wünsche (schießen auf Punkt X, aufheben ...). Der
   Server prüft Phase, Feuerrate, Munition, Reichweite und Wände und rechnet Streuung und Treffer.
 - Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
