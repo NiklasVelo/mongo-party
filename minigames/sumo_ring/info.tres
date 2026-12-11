@@ -1,6 +1,14 @@
-[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="Schneebaelle"]
+script = ExtResource("2_mutation")
+id = "schneebaelle"
+title = "Schneebälle"
+description = "Dicke Schneebälle fallen vom Himmel und schubsen dich weg. Achte auf die Schatten auf dem Eis!"
+chance = 20
 
 [resource]
 script = ExtResource("1_info")
@@ -15,3 +23,4 @@ min_players = 2
 max_players = 8
 max_duration = 290.0
 emotes_while_playing = true
+mutations = Array[ExtResource("2_mutation")]([SubResource("Schneebaelle")])
