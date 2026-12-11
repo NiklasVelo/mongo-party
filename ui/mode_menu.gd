@@ -191,7 +191,7 @@ func _make_mutation(entry: Dictionary, info: MinigameInfo, mutation: MutationInf
 	return box
 
 
-## Bild des Minispiels (minigames/<id>/vorschau.png) oder eine bunte Ersatzkachel.
+## Bild des Minispiels (assets/modi/<id>.webp) oder eine bunte Ersatzkachel.
 func _make_picture(info: MinigameInfo) -> Control:
 	var image := info.get_preview()
 	if image:

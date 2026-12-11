@@ -186,6 +186,7 @@ func _test_menu() -> void:
 	var cards: Array = menu._cards
 	_check(cards.size() == _all_ids().size(), "nicht jeder Modus hat eine Karte")
 	_check(_inside(menu), "Menü passt nicht in 1280x720")
+	_test_pictures(menu)
 	var scroll: ScrollContainer = menu.find_children("*", "ScrollContainer", true, false)[0]
 	_check(scroll.get_v_scroll_bar().max_value > scroll.size.y, "Liste ist nicht höher als das Fenster")
 	_check(scroll.get_child(0).size.x <= scroll.size.x, "Karten sind zu breit")
@@ -216,6 +217,28 @@ func _test_menu() -> void:
 	menu.queue_free()
 	await get_tree().create_timer(0.1).timeout
 	GameManager.request_set_modes({})
+
+
+## Jede Karte zeigt das Bild ihres Modus (oder die Ersatzkachel) und einen Erklärtext.
+func _test_pictures(menu: ModeMenu) -> void:
+	var missing := []
+	for entry: Dictionary in menu._cards:
+		var info: MinigameInfo = entry["info"]
+		var image := info.get_preview()
+		var picture: Control = entry["picture"]
+		if image:
+			_check(picture is TextureRect and (picture as TextureRect).texture == image, info.id + ": Karte zeigt ihr Bild nicht")
+			_check(absf(image.get_width() / float(image.get_height()) - 16.0 / 9.0) < 0.02, info.id + ": Bild ist nicht 16:9")
+		else:
+			missing.append(info.id)
+			_check(picture is ModeMenu.Placeholder, info.id + ": weder Bild noch Ersatzkachel")
+		_check(picture.size.x > 300 and picture.size.y > 150, info.id + ": Bild zu klein (%s)" % picture.size)
+		_check(info.description != "", info.id + ": kein Erklärtext")
+		_check(entry["card"].find_children("*", "Label", true, false).any(func(l: Label) -> bool:
+			return l.text == info.description and l.size.y >= l.get_combined_minimum_size().y), info.id + ": Erklärtext fehlt oder ist abgeschnitten")
+	if not missing.is_empty():
+		print("Ohne Bild (Ersatzkachel): ", ", ".join(missing))
+	_check(MinigameInfo.new().get_preview() == null, "Bild ohne Datei")
 
 
 func _test_lobby() -> void:
