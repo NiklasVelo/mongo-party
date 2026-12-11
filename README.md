@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“ und „Battle Royale“ (anfangs ausgeschaltet).
+> „Tasten-Duell“ und „Mongo Royale“ (anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -256,7 +256,7 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
   Starten geht erst, wenn **alle** bereit sind. Ein einzelner Spieler reicht.
 - Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
   und aus und stellt ein, wie oft eine Mutation kommt; die anderen können zusehen. Mindestens
-  ein Modus bleibt an. Battle Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
+  ein Modus bleibt an. Mongo Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
   die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
   Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
 - Jeder bekommt zufällig eine freie Farbe und kann eine andere freie Farbe wählen.
@@ -1030,9 +1030,9 @@ eines Teams bekommen deshalb dieselben Punkte.
   ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
 
-## Battle Royale
+## Mongo Royale
 
-Anfangs ausgeschaltet (`off_by_default`): Es kommt erst in die Auslosung, wenn der Spielleiter es
+Battle Royale, Kennung `battle_royale`. Anfangs ausgeschaltet (`off_by_default`): Es kommt erst in die Auslosung, wenn der Spielleiter es
 unter „Modi & Mutationen“ einschaltet. Zum Testen `--minigame battle_royale` am Server.
 2 bis 8 Spieler, solo oder in Teams zu 2 (bei 4, 6, 8 Spielern) oder 3 (bei 6), sonst solo. Keine
 Mutation, kein Rekord.
@@ -1047,7 +1047,8 @@ Mutation, kein Rekord.
 - **Teams:** Schüsse und Explosionen verletzen Mitspieler nicht. Mitspieler erkennt man an Name (auch
   durch Wände) und Stirnband, auf der Minikarte (rotes Kreuz = am Boden) und unten links.
 - **Am Boden** (`br_revive.gd`, nur im Team): Wer auf 0 Leben fällt, solange ein Mitspieler steht, kriecht
-  25 s lang. Ein Mitspieler hält 5 s lang E (die Uhr steht so lange), danach geht es mit 30 Leben und ohne
+  25 s lang. In der ersten Sekunde ist er geschützt (`DOWN_GUARD`): Treffer und Explosionen zählen nicht,
+  und auch außerhalb der Zone läuft die Uhr nur normal. Ein Mitspieler hält 5 s lang E (die Uhr steht so lange), danach geht es mit 30 Leben und ohne
   Schild weiter. Jeder Treffer kostet 5 s; außerhalb der Zone läuft die Uhr doppelt so schnell. Treffer
   unterbrechen das Aufhelfen nicht, Loslassen, Weglaufen oder selbst Umfallen schon (Fortschritt weg).
   Steht niemand mehr, ist das ganze Team sofort raus. Der Abschuss zählt für den, der zu Boden gebracht

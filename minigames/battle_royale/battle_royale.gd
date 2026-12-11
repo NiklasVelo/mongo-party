@@ -442,7 +442,7 @@ func server_damage(id: int, amount: float, cause: Cause, by := -1) -> float:
 	if not is_server() or _state != State.RUNNING or _end_left >= 0.0 or not _alive.has(id) or _died.has(id):
 		return 0.0
 	if is_down(id):
-		if cause != Cause.PLAYER:
+		if cause != Cause.PLAYER or _revive.is_guarded(id):
 			return 0.0
 		if _revive.server_hit(id):
 			_died[id] = [cause, by]

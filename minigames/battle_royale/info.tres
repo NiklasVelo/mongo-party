@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_info")
 id = "battle_royale"
-title = "Battle Royale"
+title = "Mongo Royale"
 description = "Spring über der Insel ab, such dir in Kisten Waffen und bleib in der schrumpfenden Zone. Der letzte Spieler oder das letzte Team gewinnt."
 controls = "Leertaste abspringen · WASD lenken/laufen · Strg/C ducken · Linksklick schießen/benutzen · Rechtsklick zielen · R nachladen · 1–5/Mausrad Platz · E aufheben/öffnen, gedrückt halten: wiederbeleben · G ablegen"
 scene_path = "res://minigames/battle_royale/battle_royale.tscn"

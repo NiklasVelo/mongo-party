@@ -3,7 +3,8 @@ extends Node3D
 ##
 ## Wer auf 0 Leben fällt, solange noch ein Mitspieler steht, liegt am Boden: Er kriecht, kann sonst
 ## nichts und hat DOWN_TIME Sekunden. Ein Mitspieler hält REVIVE_TIME Sekunden lang E, solange steht
-## die Uhr. Jeder Treffer kostet DOWN_HIT Sekunden; außerhalb der Zone läuft die Uhr schneller.
+## die Uhr. Nach dem Umfallen ist man DOWN_GUARD Sekunden geschützt, danach kostet
+## jeder Treffer DOWN_HIT Sekunden, und außerhalb der Zone läuft die Uhr schneller.
 ## Wer am Boden liegt, gehört weiter zu battle_royale._alive; ob jemand endgültig ausscheidet,
 ## entscheidet battle_royale._flush_deaths.
 ##
@@ -28,7 +29,7 @@ var _avatars: BrAvatarSync
 var _combat: BrCombat
 
 ## Wer am Boden liegt: Peer-ID -> { "left": Restzeit, "helper": Peer-ID oder 0, "progress": s,
-## "cause", "by": wodurch und durch wen }
+## "guard": Rest des Schutzes nach dem Umfallen, "cause", "by": wodurch und durch wen }
 var downed: Dictionary = {}
 var _sync_timer := 0.0
 
@@ -53,6 +54,11 @@ func setup(game: Node, loot: BrLoot, avatars: BrAvatarSync, combat: BrCombat) ->
 
 func is_down(id: int) -> bool:
 	return downed.has(id)
+
+
+## Eben erst umgefallen und noch geschützt?
+func is_guarded(id: int) -> bool:
+	return is_down(id) and downed[id]["guard"] > 0.0
 
 
 ## Hilft dieser Spieler gerade jemandem auf?
@@ -128,6 +134,8 @@ func server_tick(delta: float) -> Array[int]:
 		var d: Dictionary = downed[id]
 		if _game.is_dying(id):
 			continue
+		var guarded := is_guarded(id)
+		d["guard"] = maxf(0.0, d["guard"] - delta)
 		# Weggelaufen, selbst umgefallen, gegangen ...
 		if d["helper"] != 0 and not can_revive(d["helper"], id, Rules.REVIVE_SERVER_REACH):
 			_set_helper(id, 0)
@@ -136,7 +144,7 @@ func server_tick(delta: float) -> Array[int]:
 			if d["progress"] >= Rules.REVIVE_TIME:
 				_server_up(id, d["helper"])
 			continue
-		d["left"] -= delta * (Rules.DOWN_ZONE_SPEED if _game.in_zone_damage(id) else 1.0)
+		d["left"] -= delta * (Rules.DOWN_ZONE_SPEED if _game.in_zone_damage(id) and not guarded else 1.0)
 		if d["left"] <= 0.0:
 			over.append(id)
 	_sync_timer -= delta
@@ -181,7 +189,7 @@ func _rpc_down(id: int, cause: int, by: int) -> void:
 
 
 func _on_down(id: int, cause: int, by: int) -> void:
-	downed[id] = { "left": Rules.DOWN_TIME, "helper": 0, "progress": 0.0, "cause": cause, "by": by }
+	downed[id] = { "left": Rules.DOWN_TIME, "helper": 0, "progress": 0.0, "guard": Rules.DOWN_GUARD, "cause": cause, "by": by }
 	_sync_timer = 0.0
 	_combat.on_down(id)
 	var avatar := _avatars.get_avatar(id)
@@ -246,6 +254,7 @@ func local_tick(delta: float) -> void:
 		return
 	if not _game.is_server():
 		for d: Dictionary in downed.values(): # bis zum nächsten Paket weiterrechnen
+			d["guard"] = maxf(0.0, d["guard"] - delta)
 			if d["helper"] != 0:
 				d["progress"] = minf(Rules.REVIVE_TIME, d["progress"] + delta)
 			else:
@@ -310,7 +319,7 @@ func _update_own(own: PlayerAvatar) -> void:
 		hud.down_part = d["progress"] / Rules.REVIVE_TIME if helped else d["left"] / Rules.DOWN_TIME
 		hud.down_color = HELP_COLOR if helped else DOWN_COLOR
 		hud.down_text = "%s hilft dir auf" % _game.get_player_name(d["helper"]) if helped \
-				else "Du liegst am Boden: noch %d s" % ceili(d["left"])
+				else "Du liegst am Boden: noch %d s%s" % [ceili(d["left"]), _guard_text(own.player_id)]
 	elif helping != 0:
 		own.speed_factor = 0.0
 		hud.prompt = ""
@@ -332,6 +341,10 @@ func _update_poses(delta: float) -> void:
 		character.position = character.position.lerp(back, 1.0 - exp(-12.0 * delta))
 
 
+func _guard_text(id: int) -> String:
+	return " (geschützt)" if is_guarded(id) else ""
+
+
 func _add_label(id: int, avatar: PlayerAvatar) -> void:
 	# Wie das Namensschild (gleiche Shader-Variante)
 	var label: Label3D = avatar.character.get_node("Model/NameTag").duplicate()
@@ -350,7 +363,7 @@ func _update_labels() -> void:
 		var d: Dictionary = downed[id]
 		label.modulate = HELP_COLOR if d["helper"] != 0 else DOWN_COLOR
 		label.text = "steht auf: %d %%" % (100.0 * d["progress"] / Rules.REVIVE_TIME) if d["helper"] != 0 \
-				else "AM BODEN: %d s" % ceili(d["left"])
+				else "AM BODEN: %d s%s" % [ceili(d["left"]), _guard_text(id)]
 
 
 # --- Nur Testbots (--bot) ----------------------------------------------------------------------
