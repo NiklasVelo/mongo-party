@@ -80,7 +80,7 @@ if ! $DRY_RUN; then
 fi
 LATEST="$(latest_version)"
 VERSION="$(next_version "$LATEST")"
-# Änderungsnotizen: Commit-Titel seit dem letzten Release (höchstens 30)
+# Änderungsnotizen: docs/patchnotes/<Version>.md, sonst Commit-Titel seit dem letzten Release (höchstens 30)
 if [ -n "$LATEST" ]; then
 	git fetch -q origin tag "v$LATEST"
 	NOTES="$(git log --no-merges --max-count=30 --format='- %s' "v$LATEST..HEAD")"
@@ -88,6 +88,9 @@ if [ -n "$LATEST" ]; then
 else
 	NOTES="Erste Version im Launcher"
 fi
+# Von Hand geschriebene Notizen haben Vorrang (reiner Text, der Launcher zeigt kein Markdown).
+NOTES_FILE="$ROOT/docs/patchnotes/$VERSION.md"
+[ ! -s "$NOTES_FILE" ] || NOTES="$(cat "$NOTES_FILE")"
 
 # --- Version eintragen (nur für den Build, wird danach zurückgenommen) ---------------
 trap 'git checkout -q -- project.godot' EXIT

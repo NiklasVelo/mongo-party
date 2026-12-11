@@ -134,8 +134,11 @@ Grund für Major.
 Von selbst zählt der Workflow **nur Patch** hoch, ausgehend vom letzten Release-Tag. Für Minor
 oder Major vor dem Release auf `dev` in `project.godot` z. B. `config/version="1.1.0-dev"`
 eintragen und committen; `tools/release.sh --next-version` zeigt, welche Nummer herauskommt.
-Änderungsnotizen sind die Commit-Titel seit dem letzten Release. Im Repo endet die Version immer
-auf `-dev`.
+Im Repo endet die Version immer auf `-dev`.
+
+**Änderungsnotizen** stehen in `docs/patchnotes/<Version>.md`: nur das Wichtigste, grob
+zusammengefasst, als einfache `- `-Liste ohne weiteres Markdown (der Launcher zeigt reinen Text).
+Fehlt die Datei, werden es die Commit-Titel seit dem letzten Release.
 
 Im Spiel steht die Version im Hauptmenü unten rechts. **Nur gleiche Versionen spielen
 zusammen:** Server und Client vergleichen sie beim Verbinden, bevor der erste RPC läuft
