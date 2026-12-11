@@ -605,6 +605,7 @@ func _test_local() -> void:
 func _test_team_sizes() -> void:
 	var info := MinigameRegistry.get_info("battle_royale")
 	_check(info.resource_path in MinigameRegistry.MINIGAMES and info.off_by_default, "Battle Royale ist im Menü nicht anfangs aus")
+	_check(info.title == "Mongo Royale", "heißt " + info.title)
 	_check(info.mutations.is_empty() and info.record == MinigameInfo.Record.NONE, "Battle Royale hat Mutation oder Rekord")
 	for text: String in [info.title, info.description, info.controls]:
 		_check(not text.to_lower().contains("fortnite"), "geschützter Name: " + text)
@@ -668,6 +669,7 @@ func _drawn_sizes(info: MinigameInfo, n: int) -> Array:
 
 func _test_team_game() -> void:
 	await _test_down()
+	await _test_guard()
 	await _test_revive()
 	await _test_revive_abort()
 	await _test_revive_key()
@@ -705,6 +707,11 @@ func _hit(id: int, amount := 500.0, by := 4) -> float:
 	var done: float = _game.server_damage(id, amount, _game.Cause.PLAYER, by)
 	_game._flush_deaths()
 	return done
+
+
+## Schutz nach dem Umfallen vorzeitig vorbei.
+func _unguard(id: int) -> void:
+	_revive.downed[id]["guard"] = 0.0
 
 
 func _left(id: int) -> float:
@@ -787,6 +794,93 @@ func _test_down() -> void:
 	_game._phase[5] = _game.Phase.CHUTE
 	_hit(5, 500.0, 1)
 	_check(_revive.is_down(5) and _game._phase[5] == _game.Phase.CHUTE and not _revive.can_revive(4, 5, 99.0), "am Fallschirm getroffen")
+
+
+## Schutz nach dem Umfallen (DOWN_GUARD).
+func _test_guard() -> void:
+	await _start_teams([[1, 2, 3], [4, 5, 6]])
+	_give(4, "smg", 2)
+	_place(2, _spot + Vector3(0, 0, 4))
+	await _frames()
+	# Dauerfeuer über das Umfallen hinweg: Schaden zählt erst nach 1 s wieder
+	_game._health[2] = 1.0
+	var first_hit := -1.0
+	for i in 20: # 1 s in Schritten des Servers
+		_game._clock += 0.05
+		_combat.server_primary(4, _avatars.position_of(2) + Vector3.UP * 0.5, true)
+		_game.server_damage(2, 50.0, _game.Cause.PLAYER, 4)
+		_game._server_tick(0.05)
+		if not _revive.is_down(2):
+			_check(false, "Dauerfeuer legt nicht um oder erledigt im Schutz (Schritt %d)" % i)
+			return
+	_check(_near(_left(2), 25.0 - 20 * 0.05, 0.06), "Dauerfeuer im Schutz kostet Zeit: %s" % _left(2))
+	_check(_hit(2, 50.0) == 0.0 or not _revive.is_guarded(2), "Schutz verlängert sich")
+	_tick(0.1)
+	_check(not _revive.is_guarded(2), "Schutz endet nicht")
+	var left := _left(2)
+	_check(_hit(2, 1.0) > 0.0 and _near(_left(2), left - 5.0), "nach dem Schutz zählt ein Treffer nicht")
+	for i in 4:
+		_hit(2, 1.0)
+	_check(not _game._alive.has(2), "nach dem Schutz nicht zu erledigen")
+
+	# Explosion und Rakete: im Schutz nichts, danach 5 s
+	_place(3, _spot + Vector3(0, 0, 6))
+	await _frames()
+	_hit(3)
+	var stats: float = _combat.stats["damage"]
+	_combat.explode(_avatars.position_of(3) + Vector3.UP, 100.0, 4)
+	_check(_left(3) == 25.0 and _combat.stats["damage"] == stats, "Explosion im Schutz: %s" % _left(3))
+	_tick(1.05)
+	left = _left(3)
+	_combat.explode(_avatars.position_of(3) + Vector3.UP, 100.0, 4)
+	_check(_near(_left(3), left - 5.0), "Explosion nach dem Schutz: %s" % _left(3))
+
+	# Zone: wirft um, im Schutz läuft die Uhr normal, danach doppelt
+	await _start_teams([[1, 2], [4, 5]])
+	_game._zone.centers.assign([Vector2(-1000, 0), Vector2(-1000, 0)])
+	_game._clock = 100.0
+	_game.server_damage(2, 500.0, _game.Cause.ZONE)
+	_game._flush_deaths()
+	_check(_revive.is_guarded(2) and _game.in_zone_damage(2), "durch die Zone umgefallen, kein Schutz")
+	_tick(1.0)
+	_check(_near(_left(2), 24.0, 0.11), "Zone im Schutz: %s" % _left(2))
+	left = _left(2)
+	_tick(1.0)
+	_check(_near(_left(2), left - 2.0, 0.11), "Zone nach dem Schutz: %s" % _left(2))
+
+	# Aufhelfen: dauert länger als der Schutz; wer wieder steht, hat keinen
+	await _start_teams([[1, 2], [4, 5]])
+	_hit(2)
+	_check(_revive.server_help(1, 2), "Aufhelfen im Schutz")
+	_tick(1.05)
+	_check(not _revive.is_guarded(2) and _near(_left(2), 25.0), "Schutz läuft beim Aufhelfen nicht ab")
+	_tick(4.1)
+	_check(not _revive.is_down(2) and _game._health[2] == 30.0, "steht nicht auf")
+	_check(_hit(2, 10.0) == 10.0 and _game._health[2] == 20.0, "nach dem Aufstehen geschützt")
+	_hit(2)
+	_check(_revive.is_guarded(2) and _left(2) == 25.0, "zweites Umfallen ohne Schutz")
+	# Der letzte Stehende: sofort alle raus, auch der eben erst Umgefallene
+	_hit(1)
+	_check(not _game._alive.has(1) and not _game._alive.has(2), "Schutz hält das Team im Spiel")
+	_tick(0.1)
+	_check(_game._end_left > 2.0, "Schutz verzögert das Rundenende")
+	# Das ganze Team im selben Moment
+	await _start_teams([[1, 2], [4, 5]])
+	for id: int in [1, 2]:
+		_game.server_damage(id, 500.0, _game.Cause.PLAYER, 4)
+	_game._flush_deaths()
+	_check(_revive.downed.is_empty() and _game._alive == [4, 5], "Team zugleich getroffen")
+	# Der letzte Stehende geht, während der andere geschützt liegt
+	await _start_teams([[1, 2], [4, 5]])
+	_hit(2)
+	_leave(1)
+	_tick(0.05)
+	_check(not _game._alive.has(2) and _game._end_left >= 0.0, "Geschützter ohne Team bleibt im Spiel")
+	# Solo: kein Schutz, sofort raus
+	_stop()
+	await _start([1, 2, 3], [])
+	_hit(2, 500.0, 1)
+	_check(_revive.downed.is_empty() and not _game._alive.has(2), "solo geschützt")
 
 
 func _test_revive() -> void:
@@ -1051,6 +1145,7 @@ func _test_team_end() -> void:
 	_hit(3, 500.0, 5)
 	_hit(4, 500.0, 5)
 	_hit(1, 500.0, 5)
+	_unguard(1)
 	for i in 5:
 		_hit(1, 1.0, 5)
 	_check(not _game._alive.has(1) and _game._alive.has(2), "Erledigen")

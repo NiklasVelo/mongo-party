@@ -64,6 +64,8 @@ const USE_MAX_RUN := 5.0
 
 # --- Am Boden und Wiederbeleben (Team) ---
 const DOWN_TIME := 25.0
+## So lange nach dem Umfallen kann einem nichts etwas anhaben (Waffen, Explosionen, Zone).
+const DOWN_GUARD := 1.0
 ## Jeder weitere Treffer kostet so viel Restzeit.
 const DOWN_HIT := 5.0
 const REVIVE_TIME := 5.0
