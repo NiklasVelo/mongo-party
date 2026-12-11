@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“ und „Mongo Royale“ (anfangs ausgeschaltet).
+> „Tasten-Duell“, „Tung Tung Tung Sahur“ und „Mongo Royale“ (anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -963,8 +963,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Wer ausgeschieden ist und jemandem folgt, sieht oben „Du schaust zu: <Name>“ in dessen
   Farbe. Minispiele rufen dazu in jedem Frame `Minigame.show_spectating(id)` auf
   (`core/spectate_banner.gd`, blendet sich ohne Auffrischung selbst aus). Eingebaut in
-  Bodenlava, Flieger, Heiße Kartoffel, Plattform-Fallen, Scharfschützen, Sumo-Ring und
-  Kartrennen (dort folgt man dem Führenden).
+  Bodenlava, Flieger, Heiße Kartoffel, Plattform-Fallen, Scharfschützen, Sumo-Ring,
+  Tung Tung Tung Sahur und Kartrennen (dort folgt man dem Führenden).
 
 ## Figuren-Synchronisation (AvatarSync)
 
@@ -1151,6 +1151,46 @@ Mutation, kein Rekord.
 - Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
   `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`; das Inventar mit Server und zwei
   Clients: `tools/royale_inventar_lauf.sh AUSGABEORDNER`.
+
+## Tung Tung Tung Sahur
+
+- Nur solo, ab 2 Spielern (`minigames/tung_sahur/`; Spielerzahl nach oben nicht begrenzt, getestet
+  mit 12). Ein zufälliger Spieler ist **Tung Tung Tung Sahur**, der Jäger mit dem Baseballschläger.
+  Alle anderen sind die Gejagten und laufen über einen Bahnsteig. Wen der Schläger trifft, fliegt
+  wie ein Baseball davon (hohe Flugbahn mit Leuchtspur, am Ende liegt er auf dem Boden) und ist
+  raus. Der Jäger steht die ersten 4 s still, damit die Gejagten loslaufen können.
+- **Zeit:** 60 s bei 2 Spielern, für jeden weiteren Spieler 10 s mehr (`Tung.time_limit`, 12
+  Spieler = 160 s). Erwischt der Jäger alle, gewinnt er; sonst gewinnen die Überlebenden
+  gemeinsam. Danach zählt, wer länger durchgehalten hat; der Jäger ist bei Misserfolg Letzter.
+  Verlässt der Jäger das Spiel, gewinnen die Überlebenden; sind alle Gejagten weg, der Jäger.
+- **Jäger, Steuerung:** Linksklick schlagen (Kegel von 160° bis 2,8 m, 0,9 s Abklingzeit, danach
+  kurz langsamer), **Q Trommeln** („Tung Tung Tung“: alle Gejagten 4 s auf halbe Geschwindigkeit,
+  orange Leuchten, Trommelklang, Bildblitz, 20 s Abklingzeit), **Rechtsklick Schläger werfen**
+  (22 m weit mit 30 m/s, prallt an Säulen und Wänden ab, trifft jeden Gejagten auf dem Weg und
+  fliegt dann zum Jäger zurück; solange er weg ist, kann der Jäger nicht schlagen; 10 s
+  Abklingzeit ab der Rückkehr). Der Jäger ist 10 % schneller, glüht rot und blickt immer in
+  Kamerarichtung.
+- **Server entscheidet:** Clients schicken nur „schlagen“, „trommeln“, „werfen“ (`_rpc_swing`,
+  `_rpc_drum`, `_rpc_throw`). Der Server prüft Absender (nur der Jäger), Phase, Schonzeit,
+  Abklingzeit und Reichweite an den Positionen, die er kennt, und erklärt dann Treffer. Den Flug
+  des Schlägers rechnet nur der Server (mit Strahl gegen die Wand), die Clients bekommen die
+  Position. Die Flugbahn der Weggeschlagenen rechnet jeder Rechner selbst aus Startort und
+  Richtung (`FLY_H`, `FLY_V`, `FLY_G`), sie sieht überall gleich aus. Ein dedizierter Server
+  zeichnet nichts davon.
+- **Karte** (`tung_map.gd`): Bahnsteig 64 × 12 m mit zwei Gleisen (Sprung hinunter und
+  wieder hinauf, rund 1 m), einem stehenden Zug auf dem einen Gleis (Lücken zwischen den Wagen
+  zum Durchschlüpfen), 14 Säulen in zwei Reihen, Dachstücken, Bänken, Automaten, Mülleimern,
+  Gepäckwagen, Kiosk und Aufzugschächten. Alles aus Quadern, ohne Zufall. Hinter den Mauern liegt
+  Boden, damit die Weggeschlagenen landen können. Spielerzahl-unabhängige Startplätze in einer
+  Reihe über den Bahnsteig.
+- Bots: Gejagte laufen vom Jäger weg und weichen seitlich aus, der Jäger läuft zum Nächsten,
+  schlägt in Reichweite, wirft auf 6–16 m und trommelt.
+- Töne: `tung_trommel`, `tung_schlag`, `tung_wurf` (mit `tools/sounds_erzeugen.py` erzeugt).
+  Das Menübild ist ein gezeichneter Platzhalter.
+- Tests: `godot --headless --path . res://tools/tung_sahur_test.tscn` (Regeln mit 12 Spielern:
+  Schlag, Kegel, Abklingzeiten, Flug, Trommel, Wurf, Ende, Zeit, Weggehen) und über das Netz
+  `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
+  dieselben Flüge, Trommeln und Würfe auf jedem Rechner, dasselbe Ende).
 
 ## Ein neues Minispiel hinzufügen
 

@@ -30,7 +30,7 @@ enum Record { NONE, HIGHEST, FASTEST }
 @export var team_colors: PackedColorArray = []
 ## Wird nur gewählt, wenn so viele Spieler da sind.
 @export_range(1, 8) var min_players := 1
-@export_range(1, 8) var max_players := 8
+@export_range(1, 12) var max_players := 8
 ## Im Menü „Modi & Mutationen“ anfangs ausgeschaltet; gespielt wird es nur, wenn der Spielleiter
 ## es einschaltet.
 @export var off_by_default := false
