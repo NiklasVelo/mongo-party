@@ -83,7 +83,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var positions: Array[Vector3] = []
 	var facings: Array[float] = []
 	for i in p_players.size():
-		positions.append(Vector3((i - (p_players.size() - 1) / 2.0) * 0.9, 0.05, 0.5))
+		# Höchstens acht in einer Reihe, mehr passen nicht auf die Startplattform
+		var per_row := p_players.size() if p_players.size() <= 8 else ceili(p_players.size() / 2.0)
+		var row := i / per_row
+		var in_row := mini(per_row, p_players.size() - row * per_row)
+		positions.append(Vector3((i % per_row - (in_row - 1) / 2.0) * 0.9, 0.05, 0.5 + row * 1.2))
 		facings.append(0.0)
 		_progress[p_players[i]] = 0.0
 	_avatars.spawn(p_players, positions, facings)

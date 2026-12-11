@@ -28,7 +28,7 @@ var _max_label: Label
 var _lock_button: Button
 var _status: Label
 var _big: Label
-var _guess_list: VBoxContainer
+var _guess_list: GridContainer
 
 var _q: Dictionary = {}
 ## Keine Eingabe mehr möglich (eingeloggt, raus oder Auflösung).
@@ -85,15 +85,21 @@ func _ready() -> void:
 	_big = _label(40, Color.WHITE)
 	_big.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	middle.add_child(_big)
-	_guess_list = VBoxContainer.new()
-	_guess_list.alignment = BoxContainer.ALIGNMENT_CENTER
+	_guess_list = GridContainer.new()
+	_guess_list.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_guess_list.add_theme_constant_override("h_separation", 48)
 	middle.add_child(_guess_list)
 
 	# Unten: Antworten
 	var bottom := VBoxContainer.new()
 	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bottom.position = Vector2(-450, -230)
-	bottom.custom_minimum_size = Vector2(900, 0)
+	# Wird es höher (viele Namen unter den Antworten), wächst es nach oben
+	bottom.custom_minimum_size = Vector2(900, 203)
+	bottom.offset_left = -450
+	bottom.offset_right = 450
+	bottom.offset_top = -230
+	bottom.offset_bottom = -27
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom.add_theme_constant_override("separation", 10)
 	add_child(bottom)
 	_status = _label(22, Color(0.9, 0.9, 0.9))
@@ -183,6 +189,7 @@ func show_question(q: Dictionary, can_answer: bool, note: String) -> void:
 		for i in 4:
 			var button := _choice_buttons[i]
 			button.text = "%s   %s" % [LETTERS[i], q["answers"][i]]
+			button.add_theme_font_size_override("font_size", 22)
 			button.disabled = not can_answer
 			button.modulate = Color.WHITE
 			_style_choice(button, CHOICE_COLORS[i], false)
@@ -238,6 +245,8 @@ func show_reveal(q: Dictionary, result: Dictionary, names: Array, feedback: Stri
 			button.text = "%s   %s" % [LETTERS[i], q["answers"][i]]
 			if not pickers.is_empty():
 				button.text += "\n" + ", ".join(pickers)
+			if pickers.size() > 6:
+				button.add_theme_font_size_override("font_size", 17)
 			_style_choice(button, Color(0.25, 0.8, 0.35) if i == correct else CHOICE_COLORS[i], i == correct)
 			button.modulate = Color.WHITE if i == correct else Color(1, 1, 1, 0.4)
 	else:
@@ -249,9 +258,11 @@ func show_reveal(q: Dictionary, result: Dictionary, names: Array, feedback: Stri
 		var sorted := names.duplicate()
 		sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return QuestionBank.distance(q, a["value"], answer) < QuestionBank.distance(q, b["value"], answer))
+		# Mit vielen Spielern zwei Spalten, sonst läuft die Liste in den Regler darunter
+		_guess_list.columns = 2 if sorted.size() > 8 else 1
 		for i in sorted.size():
 			var entry: Dictionary = sorted[i]
-			var label := _label(22, (entry["color"] as Color).lightened(0.4))
+			var label := _label(22 if sorted.size() <= 8 else 18, (entry["color"] as Color).lightened(0.4))
 			label.text = "%d.  %s:  %s" % [i + 1, entry["name"], _format(entry["value"])]
 			_guess_list.add_child(label)
 

@@ -21,7 +21,8 @@ signal player_left(id: int, info: Dictionary)
 signal emote_played(id: int, emote_id: String)
 
 const DEFAULT_PORT := 7777
-const MAX_PLAYERS := 8
+## Nicht größer als die Farbpalette (PlayerColors), sonst gibt es Farben doppelt.
+const MAX_PLAYERS := 12
 const MAX_NAME_LENGTH := 16
 const JOIN_TIMEOUT_SEC := 10.0
 ## So lange darf eine Verbindung ohne Anmeldung einen Platz belegen.

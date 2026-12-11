@@ -197,6 +197,8 @@ func _server_tick(delta: float) -> void:
 		if _random_timer <= 0.0:
 			var progress := clampf((_elapsed - RANDOM_FALL_START) / (TIME_LIMIT - RANDOM_FALL_START), 0.0, 1.0)
 			_random_timer = lerpf(RANDOM_FALL_INTERVAL_START, RANDOM_FALL_INTERVAL_END, progress)
+			if _grid_size > 12: # größeres Feld: entsprechend öfter
+				_random_timer *= 144.0 / (_grid_size * _grid_size)
 			var intact: Array[int] = []
 			for i in _tile_states.size():
 				if _tile_states[i] == TileState.INTACT:
@@ -448,8 +450,11 @@ func _build_tiles() -> void:
 		_tile_materials.append(material)
 
 
-## Kantenlänge des Rasters: 6x6 bei 1-2 Spielern, dann +1 je Spieler bis 12x12 bei 8.
+## Kantenlänge des Rasters: 6x6 bei 1-2 Spielern, dann +1 je Spieler bis 12x12 bei 8. Darüber
+## bleibt die Fläche je Spieler gleich (15x15 bei 12).
 func _grid_size_for(player_count: int) -> int:
+	if player_count > 8:
+		return roundi(sqrt(18.0 * player_count))
 	return clampi(4 + player_count, MIN_GRID_SIZE + 1, 12)
 
 

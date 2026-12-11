@@ -14,7 +14,7 @@ const FREE_RUN_TIME := 12.0
 ## Alle übrigen Runner sind im Ziel: so lange dauert das Duell mit dem Sniper höchstens.
 const DUEL_TIME := 20.0
 ## Sniper je Durchgang nach Spielerzahl (Index = Spielerzahl).
-const SNIPERS: Array[int] = [0, 1, 1, 1, 1, 2, 2, 2, 2]
+const SNIPERS: Array[int] = [0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3]
 
 # --- Gewehr (Sniper und Runner im Ziel) ---
 const MAG_SIZE := 3

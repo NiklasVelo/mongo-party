@@ -13,6 +13,9 @@ const WARMUP_SOME: Array[int] = [1, 3, 4, 5]
 const WARMUP_MANY: Array[int] = [2, 4]
 const FEW_PLAYERS := 4
 const SOME_PLAYERS := 6
+## Solange mehr als so viele dabei sind, tippen immer zwei zusammen dasselbe Wort (jeder für
+## sich), sonst wartet man zu lange auf seinen nächsten Zug.
+const CROWD := 8
 
 # --- Zeiten ---
 const START_DELAY := 0.8
@@ -134,6 +137,11 @@ func final_round() -> int:
 func turn_groups() -> Array:
 	if together:
 		return [alive.duplicate()]
+	if alive.size() > CROWD:
+		var pairs: Array = []
+		for i in range(0, alive.size(), 2):
+			pairs.append(alive.slice(i, i + 2))
+		return pairs
 	return alive.map(func(id: int) -> Array: return [id])
 
 

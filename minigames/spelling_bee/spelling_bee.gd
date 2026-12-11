@@ -4,6 +4,8 @@ extends Minigame
 ## Jede Runde wird schwieriger; nach drei Runden auf der schwierigsten Stufe gewinnen alle, die
 ## noch dabei sind.
 ##
+## Sind mehr als acht dabei, tippen immer zwei zusammen (Rules.CROWD).
+##
 ## Server: wählt die Wörter, hält Reihenfolge und Zeit ein und prüft die Antwort (Regeln: rules.gd).
 ## Clients: zeigen das Wort, nehmen Tasten an und schicken den Stand für die Zuschauer mit.
 ##
@@ -218,10 +220,11 @@ func _rpc_typing(turn: int, text: String) -> void:
 			_rpc_typed.rpc_id(peer, turn, id, text)
 
 
-## Wer darf mitlesen? Tippen alle zusammen, nur wer nicht mehr mitspielt.
+## Wer darf mitlesen? Tippen alle zusammen, nur wer nicht mehr mitspielt; sonst alle, die
+## nicht gerade selbst dran sind.
 func _typing_readers() -> Array[int]:
 	return GameManager.get_viewers().filter(func(id: int) -> bool:
-		return not _together or not _rules.alive.has(id))
+		return not (_rules.alive if _together else _active).has(id))
 
 
 func _resolve_if_complete() -> void:
@@ -319,14 +322,14 @@ func _on_turn(data: Dictionary) -> void:
 		status = "Schwierigste Stufe!   ·   Runde %d von %d" % [data["final"], Rules.FINAL_ROUNDS]
 	_status_label.text = status
 	var mine := _active.has(local_id())
-	_title_label.text = "Du bist dran!" if mine else "%s ist dran" % _names(_active)
+	_title_label.text = "Du bist dran!" if mine else "%s dran" % _names_are(_active)
 	_title_label.add_theme_color_override("font_color", COLOR_GOLD if mine else Color.WHITE)
 	_set_big("")
 	_hint_label.text = "Merk dir das Wort – auch Groß und klein!" if mine else ""
 	_time_bar.visible = false
 	for id: int in _characters:
 		if not _out.has(id):
-			_place(id, _active.size() == 1 and _active.has(id))
+			_place(id, not _together and _active.has(id))
 	if _together:
 		_title_label.text = "Alle tippen!" if mine else "Die anderen tippen"
 		_show_done()
@@ -358,6 +361,8 @@ func _on_result(texts: Dictionary, out: Array) -> void:
 	if _together:
 		_done.clear()
 		_show_done()
+		_show_together_result(texts, out)
+	elif _active.size() > 1:
 		_show_together_result(texts, out)
 	else:
 		_show_result(texts, out)
@@ -394,15 +399,15 @@ func _show_together_result(texts: Dictionary, out: Array) -> void:
 		_typed[id] = texts[id]
 	var me := local_id()
 	if out.is_empty():
-		_title_label.text = "Niemand ist raus!"
+		_title_label.text = "Niemand ist raus!" if _together else "Beide richtig!"
 	elif out.has(me):
 		_title_label.text = "Du bist raus!"
 	elif out.size() > 3:
 		_title_label.text = "%d Spieler sind raus!" % out.size()
 	else:
-		_title_label.text = "%s %s raus!" % [_names(out), "ist" if out.size() == 1 else "sind"]
+		_title_label.text = "%s raus!" % _names_are(out)
 	if _watching_all():
-		_set_big(_typing_table(true), 16)
+		_show_table(true)
 		_hint_label.text = "Das Wort war:  %s" % _word
 	elif not texts.has(me):
 		_set_big("[color=#%s]Zu langsam![/color]" % COLOR_BAD.to_html(false))
@@ -413,7 +418,7 @@ func _show_together_result(texts: Dictionary, out: Array) -> void:
 			_hint_label.text = _correction(texts[me])
 		elif out.has(me):
 			_hint_label.text = "Richtig, aber du warst am langsamsten!"
-		elif out.is_empty() and _active.size() > 1:
+		elif _together and out.is_empty() and _active.size() > 1:
 			_hint_label.text = "Richtig! Die Letzten waren gleichzeitig fertig."
 		else:
 			_hint_label.text = "Richtig!"
@@ -510,7 +515,7 @@ func _submit(entered := true) -> void:
 	_submitted = true
 	_umlauts.visible = false
 	Sfx.play("einloggen", -14.0, 0.0, self)
-	if _together:
+	if _active.size() > 1:
 		_hint_label.text = "Fertig! Warte auf die anderen …"
 	rpc_server(&"_rpc_submit", _turn, _my_text(), entered)
 
@@ -606,14 +611,14 @@ func _shown_player() -> int:
 	return _active[0] if not _active.is_empty() else -1
 
 
-## Schaut der lokale Spieler zu, während alle anderen zusammen tippen?
+## Schaut der lokale Spieler zu, während mehrere zusammen tippen?
 func _watching_all() -> bool:
-	return _together and not _active.has(local_id())
+	return (_together or _active.size() > 1) and not _active.has(local_id())
 
 
 func _show_typed() -> void:
 	if _watching_all():
-		_set_big(_typing_table(false), 16)
+		_show_table(false)
 		return
 	_set_big("%s[color=#888888]_[/color]" % _typed.get(_shown_player(), ""))
 
@@ -624,13 +629,20 @@ func _set_big(bbcode: String, font_size := 52) -> void:
 	_big_label.text = "[center]%s[/center]" % bbcode
 
 
-## Was alle gerade tippen bzw. getippt haben, zwei nebeneinander.
+## Was alle tippen, auf die Tafel: klein, ein einzelnes Paar groß.
+func _show_table(marked: bool) -> void:
+	_set_big(_typing_table(marked), 16 if _together else 30)
+
+
+## Was alle gerade tippen bzw. getippt haben, zwei nebeneinander (viele: drei, ein Paar:
+## untereinander).
 func _typing_table(marked: bool) -> String:
 	var cells := ""
 	for id in _active:
 		var text: String = _typed.get(id, "")
 		cells += "[cell expand=1]%s:  %s[/cell]" % [_plain(get_player_name(id).left(12)), _marked(text, _word) if marked else text]
-	return "[table=2]%s[/table]" % cells
+	var columns := 1 if not _together else (2 if _active.size() <= 8 else 3)
+	return "[table=%d]%s[/table]" % [columns, cells]
 
 
 ## Über den Köpfen: wer schon fertig ist (nur mit _together).
@@ -663,6 +675,11 @@ func _plain(text: String) -> String:
 
 func _names(ids: Array) -> String:
 	return ", ".join(ids.map(func(id: int) -> String: return get_player_name(id)))
+
+
+## „Anna ist“ oder „Anna, Ben sind“
+func _names_are(ids: Array) -> String:
+	return "%s %s" % [_names(ids), "ist" if ids.size() == 1 else "sind"]
 
 
 func _refresh_alive() -> void:
@@ -786,8 +803,9 @@ func _build_stage() -> void:
 	var bench := SurfaceMaterial.make(Color(0.45, 0.45, 0.52), kind.WOOD)
 	for side: float in [-1.0, 1.0]:
 		for row in 2:
-			var seat := _seat(row * 2 + (4 if side > 0.0 else 0))
-			_box(Vector3(2.4, 0.42, 0.5), Vector3(seat.x + side * 0.6, seat.y, seat.z), bench)
+			var seat := _seat(row * _bench_seats() + (_bench_seats() * 2 if side > 0.0 else 0))
+			_box(Vector3(1.2 * _bench_seats(), 0.42, 0.5),
+					Vector3(seat.x + side * 0.6 * (_bench_seats() - 1), seat.y, seat.z), bench)
 	for i in _order.size():
 		var character: Character = CharacterScene.instantiate()
 		character.position = _home(i)
@@ -815,21 +833,31 @@ func _box(size: Vector3, pos: Vector3, material: Material) -> void:
 
 ## Platz in der Reihe, in der Reihenfolge, in der getippt wird.
 func _home(index: int) -> Vector3:
-	return Vector3((index - (_order.size() - 1) / 2.0) * 1.2, 0, -0.8)
+	# Viele stehen enger, sonst ragt die Reihe in die Bänke
+	var gap := 1.2 if _order.size() <= 8 else 0.9
+	return Vector3((index - (_order.size() - 1) / 2.0) * gap, 0, -0.8)
 
 
-## Platz auf der Bank: je 4 links und rechts, in zwei Reihen hintereinander.
+## Plätze je Bank
+func _bench_seats() -> int:
+	return 2 if _order.size() <= 8 else 3
+
+
+## Platz auf der Bank: links und rechts je zwei Reihen hintereinander.
 func _seat(index: int) -> Vector3:
-	var side := -1.0 if index < 4 else 1.0
-	var row := index % 4 / 2
-	return Vector3(side * (5.7 + 1.2 * (index % 2) + 0.4 * row), 0.1 + 0.5 * row, 0.6 - 1.3 * row)
+	var seats := _bench_seats()
+	var side := -1.0 if index < seats * 2 else 1.0
+	var row := index % (seats * 2) / seats
+	return Vector3(side * (5.7 + 1.2 * (index % seats) + 0.4 * row), 0.1 + 0.5 * row, 0.6 - 1.3 * row)
 
 
 ## Figur ans Mikrofon oder zurück in die Reihe.
 func _place(id: int, at_spot: bool) -> void:
 	var character: Character = _characters[id]
 	character.anim = "idle"
-	var goal := SPOT if at_spot else _home(_order.find(id))
+	var goal := _home(_order.find(id))
+	if at_spot:
+		goal = SPOT + Vector3((_active.find(id) - (_active.size() - 1) / 2.0) * 1.2, 0, 0)
 	if not character.position.is_equal_approx(goal):
 		create_tween().tween_property(character, "position", goal, 0.25)
 

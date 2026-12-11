@@ -140,6 +140,8 @@ const SPAWNS_HALF: Array[Vector3] = [
 	Vector3(-34, 0, 37), Vector3(-12, 0, 38), Vector3(12, 0, 39),
 	Vector3(36, 0, 38), Vector3(-39, 0, 15),
 ]
+## Zusätzlicher Startpunkt je Hälfte, wenn die zehn nicht reichen.
+const SPAWN_EXTRA := Vector3(39, 0, 12)
 
 var _materials: Dictionary = {}
 ## Grundrisse aller Blöcke als [Rect2 (x/z), Unterkante, Oberkante] für die Startplatz-Suche.
@@ -237,12 +239,15 @@ func _pond_mesh(radii: Vector2, y: float, rings: int) -> ArrayMesh:
 	return st.commit()
 
 
-## Alle 10 Startpunkte.
-static func spawn_points() -> Array[Vector3]:
+## Alle 10 Startpunkte, ab 11 Spielern 12.
+static func spawn_points(player_count := 0) -> Array[Vector3]:
 	var result: Array[Vector3] = []
 	for p in SPAWNS_HALF:
 		result.append(p)
 		result.append(mirror(p))
+	if player_count > result.size():
+		result.append(SPAWN_EXTRA)
+		result.append(mirror(SPAWN_EXTRA))
 	return result
 
 
@@ -293,7 +298,7 @@ func _add_block(parent: Node3D, bottom: Vector3, size: Vector3, color: Color, ro
 	collision.shape = shape
 	body.add_child(collision)
 	parent.add_child(body)
-	if record and tilt == 0.0:
+	if record:
 		# Grundriss (bei Drehung großzügig als umschließendes Quadrat)
 		var extent := Vector2(size.x, size.z) / 2.0
 		if rot_y != 0.0 and fmod(absf(rot_y), PI) > 0.01:

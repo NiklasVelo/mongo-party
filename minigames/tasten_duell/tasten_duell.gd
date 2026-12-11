@@ -63,7 +63,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_build_sequence()
 		_build_key_display()
 	# Eine Säule pro Teilnehmer nebeneinander aufstellen.
-	var spacing := 1.6
+	# Ab 9 Spielern enger, damit man auch vom Rand aus noch alle sieht.
+	var spacing := 1.6 if p_players.size() <= 8 else 1.25
 	for i in p_players.size():
 		var id := p_players[i]
 		var column := MeshInstance3D.new()
