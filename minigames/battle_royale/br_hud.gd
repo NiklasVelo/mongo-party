@@ -19,6 +19,12 @@ var progress_text := ""
 var crosshair := false
 var prompt := ""
 var prompt_color := Color.WHITE
+## Eigene Figur am Boden: Balken 0..1, -1 = steht
+var down_part := -1.0
+var down_text := ""
+var down_color := Color.WHITE
+## Mitspieler: [{ "name", "color", "health", "shield", "state" (Text statt der Balken, sonst "") }]
+var team: Array = []
 
 var _hit_time := 0.0
 var _hit_text := ""
@@ -48,9 +54,15 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if _hurt > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.9, 0.05, 0.05, 0.22 * _hurt))
+	_draw_team()
+	var c := size / 2.0
+	if down_part >= 0.0:
+		var bar := Rect2(c + Vector2(-160, 90), Vector2(320, 16))
+		draw_rect(bar.grow(3.0), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(down_part, 0.0, 1.0), bar.size.y)), down_color)
+		_text(c + Vector2(-300, 80), down_text, 26, down_color.lightened(0.2), 600.0, HORIZONTAL_ALIGNMENT_CENTER)
 	if not active:
 		return
-	var c := size / 2.0
 	if crosshair:
 		for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 			draw_line(c + d * 6.0, c + d * 14.0, Color(0, 0, 0, 0.7), 4.0)
@@ -101,10 +113,26 @@ func _draw_inventory() -> void:
 	_text(Vector2(start.x, y - 28), "Abschüsse: %d" % kills, 18, Color.WHITE, width, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
-func _bar(rect: Rect2, part: float, color: Color, value: int) -> void:
+## Links unten: je Mitspieler Name, Leben und Schild.
+func _draw_team() -> void:
+	for i in team.size():
+		var mate: Dictionary = team[i]
+		var at := Vector2(20, size.y - 62.0 - 52.0 * (team.size() - 1 - i))
+		draw_rect(Rect2(at, Vector2(200, 46)), Color(0, 0, 0, 0.45))
+		draw_rect(Rect2(at, Vector2(6, 46)), mate["color"])
+		_text(at + Vector2(14, 17), mate["name"], 16, (mate["color"] as Color).lightened(0.4), 180.0)
+		if mate["state"] != "":
+			_text(at + Vector2(14, 38), mate["state"], 16, Color(1.0, 0.5, 0.4))
+			continue
+		_bar(Rect2(at + Vector2(14, 24), Vector2(178, 5)), mate["shield"] / Rules.MAX_SHIELD, Color(0.3, 0.6, 1.0))
+		_bar(Rect2(at + Vector2(14, 31), Vector2(178, 10)), mate["health"] / Rules.MAX_HEALTH, Color(0.3, 0.85, 0.35))
+
+
+func _bar(rect: Rect2, part: float, color: Color, value := -1) -> void:
 	draw_rect(rect, Color(0, 0, 0, 0.55))
 	draw_rect(Rect2(rect.position, Vector2(rect.size.x * clampf(part, 0.0, 1.0), rect.size.y)), color)
-	_text(rect.position + Vector2(6, 12), str(value), 13, Color.WHITE)
+	if value >= 0:
+		_text(rect.position + Vector2(6, 12), str(value), 13, Color.WHITE)
 
 
 func _text(pos: Vector2, text: String, font_size: int, color: Color, width := -1.0,

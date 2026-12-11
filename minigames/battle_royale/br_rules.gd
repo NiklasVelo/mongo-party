@@ -62,6 +62,21 @@ const AIM_SPEED := 0.7
 ## So schnell läuft beim Heilen nach Meinung des Servers höchstens jemand (m/s, mit Spielraum).
 const USE_MAX_RUN := 5.0
 
+# --- Am Boden und Wiederbeleben (Team) ---
+const DOWN_TIME := 25.0
+## Jeder weitere Treffer kostet so viel Restzeit.
+const DOWN_HIT := 5.0
+const REVIVE_TIME := 5.0
+const REVIVE_HEALTH := 30.0
+## Außerhalb der Zone läuft die Restzeit so viel schneller (Zonenschaden gibt es am Boden nicht).
+const DOWN_ZONE_SPEED := 2.0
+## Reichweite zum Aufhelfen: so weit bietet es das Spiel an, so weit lässt es der Server zu.
+const REVIVE_REACH := 2.0
+const REVIVE_SERVER_REACH := 3.0
+## Kriechtempo (Faktor) und was der Server höchstens annimmt (m/s, mit Spielraum).
+const CRAWL_SPEED := 0.2
+const CRAWL_MAX_RUN := 2.2
+
 # --- Explosionen ---
 const BLAST_RADIUS := 5.0
 ## Bis hier (m) zählt der volle Schaden, danach fällt er bis BLAST_RADIUS auf null.
