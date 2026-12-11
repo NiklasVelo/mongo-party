@@ -335,6 +335,9 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Lasertag | meiste Punkte | Besetzung |
 | Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
 
+Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden: zehn Plätze, jeder Name einmal.
+Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
+
 - Datei: `user://rekorde.json` auf dem Server, mit `tools/server_update.sh` eingerichtet also
   `/var/lib/mongo-party/.local/share/godot/app_userdata/Mongo Party/rekorde.json` (der Pfad
   steht auch im Server-Log). Sie übersteht Neustart und Update. Fehlt sie oder ist sie kaputt
@@ -359,6 +362,16 @@ und im Skript, auf dem Server vor `finish()`:
 ```gdscript
 report_record([id], wert)   # oder ein ganzes Team: report_record(teams[i], wert)
 ```
+
+Eine Bestenliste geht genauso, mit oder ohne Rekord: in der `info.tres`
+
+```
+board = 2                           # wie record: 1 = höchster Wert, 2 = kürzeste Zeit
+board_title = "Schnellste Runde"
+board_limit = 18.0                  # bessere Werte sind unmöglich
+```
+
+und im Skript `report_board(id, wert)`, auch mehrmals je Spieler: Der beste Wert zählt.
 
 Runden mit Mutation haben von selbst einen eigenen Rekord.
 
@@ -680,14 +693,22 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   mit Zeitstempel. Fremde Karts spielt `StateBuffer` (`core/state_buffer.gd`) 0,12 s verzögert
   gleichmäßig zwischen zwei Zuständen ab (kein Zittern bei unregelmäßigen Paketen).
   Neben der Fahrbahn höchstens halbes Tempo; an der Begrenzung prallt man ab.
-- Driften: Leertaste beim Lenken ab ca. 45 km/h, engere Kurve als normal. Beim Loslassen
-  nach 0,7 s gibt es 0,8 s Boost, nach 1,6 s (blaue Funken) 1,9 s Boost. Boost-Felder 1,4 s.
+- Driften: Leertaste beim Lenken ab ca. 45 km/h. Das Heck rutscht nach außen, ohne Lenken fährt
+  man einen weiteren Bogen als normal (Radius ca. 20 m statt 13 m). Einlenken macht ihn eng
+  (ca. 12 m), Gegenlenken weit bis geradeaus. Im Drift 5 % weniger Höchsttempo. Beim Loslassen
+  nach 0,7 s gibt es 0,8 s Boost, nach 1,6 s (blaue Funken) 1,9 s Boost; wer gegenlenkt, lädt
+  langsamer oder gar nicht. Boost-Felder 1,4 s. Alle Werte stehen als `DRIFT_…` oben in
+  `kartrennen.gd`; was sie bewirken, misst `godot --headless --path . res://tools/kart_test.tscn`.
 - Windschatten: bis 14 m hinter einem anderen Kart (schmaler Kegel in Fahrtrichtung) steigt
   das Höchsttempo um 12 %; nach 1,2 s im Windschatten gibt es 0,9 s Boost.
 - Der Server bestimmt Fortschritt und Runden aus den gemeldeten Positionen (nächster
   Stützpunkt, nur in der Nähe des letzten gesucht). 3 Runden; nach dem ersten Zieleinlauf
   haben die anderen noch 30 s (Anzeige oben), insgesamt höchstens 210 s. Danach zählt kein
   Zieleinlauf mehr.
+- Schnellste Runde: Der Server misst jede Runde von Ziellinie zu Ziellinie (`lap_timer.gd`). Es
+  zählt nur, wer alle acht Abschnitte der Reihe nach und innerhalb der Begrenzung durchfährt. Die
+  erste Runde beginnt an der Linie, nicht am Startplatz. Eigene Zeiten und der Rundenrekord stehen
+  oben, die Bestenliste im Ladescreen und im Ergebnis (siehe „Rekorde“).
 - Mausrad gedrückt halten: Kamera schaut nach hinten (springt sofort um).
 - E: Hupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
@@ -1141,6 +1162,7 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
 | `make_team_ranking([a, b])`     | Rangliste aus einem Wert pro Team                          |
 | `is_team_mode()`                | Wird diese Runde im Team gespielt?                         |
 | `report_record([id], wert)`     | Wert für den ewigen Rekord melden (siehe „Rekorde“)        |
+| `report_board(id, wert)`        | Wert für die Bestenliste melden (siehe „Rekorde“)          |
 | `get_team_of(id)`               | Team-Index eines Spielers (-1 = kein Team)                 |
 | `can_capture_mouse()`           | Darf die Maus gefangen werden (Spiel läuft, kein Menü)?    |
 
