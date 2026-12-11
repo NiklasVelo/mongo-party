@@ -68,7 +68,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var facings: Array[float] = []
 	for i in p_players.size():
 		var angle := TAU * i / p_players.size()
-		var pos := Vector3(cos(angle) * 9.0, 0.05, sin(angle) * 9.0)
+		var pos := _free_start(angle)
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z))
 	_avatars.spawn(p_players, positions, facings)
@@ -89,6 +89,23 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_camera.snap_to_target()
 		_lava_sound = Sfx.loop("lava", self)
 		_build_hud()
+
+
+## Startplatz in dieser Richtung: möglichst 9 m von der Mitte, aber nicht in einem Block.
+func _free_start(angle: float) -> Vector3:
+	var dir := Vector3(cos(angle), 0, sin(angle))
+	for step: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, 6.0]:
+		var pos := dir * (9.0 + step)
+		var free := true
+		for b in _blocks:
+			var p: Vector3 = b["pos"]
+			var size: Vector2 = b["size"]
+			if p.y - BLOCK_THICKNESS < 2.0 and absf(p.x - pos.x) < size.x / 2.0 + 0.6 and absf(p.z - pos.z) < size.y / 2.0 + 0.6:
+				free = false
+				break
+		if free:
+			return pos + Vector3(0, 0.05, 0)
+	return dir * 9.0 + Vector3(0, 0.05, 0)
 
 
 func start() -> void:

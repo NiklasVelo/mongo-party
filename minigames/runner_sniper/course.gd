@@ -86,7 +86,7 @@ static func runner_spawn(index: int) -> Vector3:
 
 
 static func sniper_spawn(index: int, count: int) -> Vector3:
-	return TOWER + Vector3((index - (count - 1) / 2.0) * 4.0, 0.05, 0.6)
+	return TOWER + Vector3((index - (count - 1) / 2.0) * (4.0 if count <= 2 else 2.8), 0.05, 0.6)
 
 
 ## Sicherer Platz hinter einer Deckung.

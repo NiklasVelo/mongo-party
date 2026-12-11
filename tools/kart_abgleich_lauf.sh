@@ -6,7 +6,9 @@ set -u
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-7991}
 run() { exec godot --headless --path . res://tools/kart_abgleich_test.tscn -- --port "$PORT" "${@:2}" > "$O/$1.log" 2>&1; }
-run server --server & server=$!
+# --unlock-all: Die Bots sind Gäste, ohne den Schalter ließe der Server die gesperrten Autos nicht
+# durch (das prüft tools/spieler_test.gd)
+run server --server --unlock-all & server=$!
 sleep 2
 # --bot: nichts wird gespeichert
 run client1 --bot --name Anna --car auto_haifisch --other auto_rakete & c1=$!

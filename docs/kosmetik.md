@@ -5,6 +5,7 @@ Alles, was man auf dem Kopf tragen kann, und die Autos fürs Kartrennen. Jedes S
 - [Ich habe eine Idee (ohne Programmieren)](#ich-habe-eine-idee-ohne-programmieren)
 - [Für die KI, die es baut](#für-die-ki-die-es-baut)
 - [Autos fürs Kartrennen](#autos-fürs-kartrennen)
+- [Spieler-ID und Fortschritt auf dem Server](#spieler-id-und-fortschritt-auf-dem-server)
 
 ---
 
@@ -208,7 +209,10 @@ aufgesetzte Details).
 | Dateien lesen, Werte aus dem Netz prüfen | `core/cosmetics/cosmetic_registry.gd`, `cosmetic.gd` |
 | Modell bauen | `core/cosmetics/cosmetic_mesh.gd` (gleiche Formen in `tools/kosmetik_pruefen.py`: **immer beide ändern**) |
 | Wippen und Drehen | `core/cosmetics/cosmetic_motion.gd` |
-| Erfolge zählen und speichern | `cosmetic_stats.gd` (reine Daten), `cosmetic_progress.gd` (Autoload) |
+| Erfolge zählen, freischalten, alten Stand prüfen | `cosmetic_stats.gd` (reine Daten) |
+| Auf dem Server führen und speichern | `core/player_profiles.gd` (Autoload), `core/player_store.gd` (Datei) |
+| Beim Spieler anzeigen | `cosmetic_progress.gd` (Autoload) |
+| Spieler-ID | `core/player_identity.gd`, Anmeldung in `NetworkManager` |
 | Autos im Kartrennen (Räder, Sitz, Standard-Kart) | `minigames/kartrennen/kart.gd` |
 | Auf die Figur setzen | `Character.set_cosmetics()`, in Minispielen automatisch über `setup_for_player()` |
 | Netzwerk | `NetworkManager`, Abschnitt „Kosmetik“ |
@@ -216,8 +220,9 @@ aufgesetzte Details).
 
 - Übertragen werden nur Kennungen. Server und Clients übergehen Unbekanntes; ein unbekanntes Auto
   wird zum Standard-Kart.
-- Der Fortschritt liegt lokal in `user://kosmetik.json` und übersteht Updates. Der Server prüft
-  nicht, ob jemand sein Stück wirklich freigespielt hat (nur Optik, unter Freunden).
+- Den Fortschritt führt der Server, er lässt nur Freigeschaltetes durch (nächster Abschnitt).
+- `--unlock-all` (nur im Entwicklungsstand) zeigt alles im Fenster. Tragen kann man es nur, wenn
+  auch der Server oder Host so gestartet ist.
 - Das Auswahlfenster nimmt neue Dateien von selbst auf: Karte, Zähler und Vorschaubild (auch das
   graue für Gesperrtes) entstehen aus der Datei. Gesperrtes lässt sich nur anprobieren.
 - Umziehen geht im Hauptmenü und in der Lobby, nicht während einer Partie.
@@ -226,3 +231,72 @@ aufgesetzte Details).
   ein Standardmaterial. Alle Varianten sind in `core/shader_warmup.gd` schon enthalten.
 - Neue **Bedingungsart**: `UNLOCK_TEXTS` in `cosmetic.gd`, Zählen in `cosmetic_stats.gd`,
   `COUNT_TYPES` in `tools/kosmetik_pruefen.py` und die Tabelle oben ergänzen.
+
+---
+
+## Spieler-ID und Fortschritt auf dem Server
+
+Der **Server** merkt sich je Spieler Erfolge, Freischaltungen und was er trägt. Dafür hat jeder
+Rechner eine feste **Spieler-ID (UID)**, ohne Konto und ohne Passwort. Sie entsteht beim ersten
+Start von selbst und steht unten im Kosmetik-Fenster, mit Knopf zum Kopieren.
+
+### Neuer PC: so behält man seinen Fortschritt
+
+**Entweder** die Schlüsseldatei mitnehmen: auf dem alten Rechner `spieler_schluessel.pem` in den
+gleichen Ordner auf dem neuen kopieren (Spiel vorher schließen). Fertig, es ist dieselbe UID.
+Die Datei ist wie ein Passwort, also niemandem sonst geben.
+
+- Windows: `%APPDATA%\Godot\app_userdata\Mongo Party\`
+- Linux: `~/.local/share/godot/app_userdata/Mongo Party/`
+
+**Oder** der Server-Betreiber stellt um:
+
+1. Auf dem neuen PC einmal mit dem Server verbinden.
+2. Die neue Spieler-ID kopieren (Kosmetik-Fenster) und dem Server-Betreiber schicken.
+3. Er sucht die alte ID heraus und stellt um; der Server darf dabei laufen:
+   ```bash
+   sudo bash server_spieler.sh liste
+   sudo bash server_spieler.sh umstellen NEUE-UID ALTE-UID
+   ```
+4. Neu verbinden. Alles ist wieder da, Neues vom neuen PC bleibt auch freigeschaltet.
+
+Vertippt? `server_spieler.sh loesen NEUE-UID` macht es rückgängig. Einzelne Stücke von Hand:
+`server_spieler.sh freischalten SPIELER zylinder afro` (Kennungen: `server_spieler.sh stuecke`).
+
+### Für den Server-Betreiber
+
+Das Werkzeug einmal holen, alle Befehle zeigt es ohne Angaben:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/devjosh8/mongo-party/dev/tools/server_spieler.sh
+sudo bash server_spieler.sh liste
+```
+
+- Die Datei ist `user://spieler.json`, neben `rekorde.json` (README, „Rekorde“). **Ab und zu
+  sichern.** Sie übersteht Neustart und Update. Ist sie kaputt, bleibt sie als
+  `spieler.json.kaputt` liegen und der Server fängt neu an.
+- **Einmalige Übernahme:** Verbindet sich eine UID zum ersten Mal, übernimmt der Server den alten
+  Fortschritt aus `user://kosmetik.json` des Spielers, danach nie wieder. Das geht nur 30 Tage
+  lang, ab dem ersten Spieler. Sonst könnte sich jeder mit neuer UID und bearbeiteter Datei
+  alles geben. Früher schließen: `server_spieler.sh uebernahme 0`, wieder öffnen: `uebernahme 14`.
+- Eine Freischaltung oder Umstellung sieht der Spieler, sobald er neu verbindet.
+
+### Wie es funktioniert
+
+- Beim ersten Start entsteht ein Schlüsselpaar (RSA 2048) in `user://spieler_schluessel.pem`. Die
+  UID ist der Anfang des SHA-256 vom öffentlichen Schlüssel. Nach der Versionsprüfung schickt der
+  Server eine Zufallszahl, der Client unterschreibt sie. Der private Schlüssel bleibt auf dem Rechner.
+- Die UID kennt nur der Server. Im Spiel gilt überall weiter die `peer_id`.
+- **Zweites Fenster** auf demselben Rechner: darf mitspielen und trägt dasselbe. Je Runde zählt
+  nur eine Verbindung je UID, und gegen sich selbst spielen zählt nicht.
+- **Testbots** (`--bot`) sind Gäste ohne UID: Sie tragen nur, was jeder von Anfang an hat, und
+  werden nicht gespeichert. `--with-uid` gibt ihnen eine. Gast ist auch, wessen Schlüsseldatei
+  sich nicht lesen oder speichern lässt.
+- **Hosten:** Der Host führt seinen eigenen Speicher, getrennt vom Server. Ein neuer Server fängt
+  also mit dem alten lokalen Fortschritt an, nicht mit dem des anderen Servers.
+- **Beim Spieler** liegt in `user://kosmetik_server.json` nur der zuletzt gesehene Stand, für das
+  Fenster im Hauptmenü. Die alte `user://kosmetik.json` wird nur noch gelesen und nie verändert,
+  damit die Übernahme auch klappt, wenn man vorher woanders gespielt hat. Fehlt sie oder ist sie
+  kaputt, fängt man von vorn an.
+- Tests: `godot --headless --path . res://tools/spieler_test.tscn` und
+  `tools/spieler_lauf.sh AUSGABEORDNER` (Server und Clients über das echte Netz).

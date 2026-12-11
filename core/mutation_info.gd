@@ -17,4 +17,4 @@ extends Resource
 ## sonst beide.
 @export var replaces_description := false
 ## Kommt nur vor, wenn so viele Spieler da sind.
-@export_range(1, 8) var min_players := 1
+@export_range(1, 12) var min_players := 1

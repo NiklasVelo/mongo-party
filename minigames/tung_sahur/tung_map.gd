@@ -37,7 +37,7 @@ static func spawn_points(count: int) -> Array[Vector3]:
 	var result: Array[Vector3] = []
 	for i in count:
 		var t := 0.5 if count == 1 else float(i) / (count - 1)
-		result.append(Vector3(lerpf(-27.0, 27.0, t), 0.05, 2.4 if i % 2 == 0 else -2.4))
+		result.append(Vector3(lerpf(-27.0, 27.0, t), 0.05, 1.85 if i % 2 == 0 else -1.85))
 	return result
 
 

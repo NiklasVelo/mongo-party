@@ -15,6 +15,6 @@ record_max = 900.0
 supports_solo = true
 supports_teams = true
 min_players = 2
-max_players = 8
+max_players = 12
 max_duration = 95.0
 emotes_while_playing = true

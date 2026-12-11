@@ -270,13 +270,17 @@ func _build_header(winners: Array, best: int) -> void:
 
 
 func _build_others(others: Array) -> void:
-	var row := HBoxContainer.new()
-	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	row.position.y -= 150
-	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	# Passen nicht alle Karten nebeneinander, brechen sie in eine zweite Reihe um
+	var row := HFlowContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	row.offset_left = 20
+	row.offset_right = -20
+	row.offset_top = -150
+	row.offset_bottom = -150
 	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 10)
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation", 10)
+	row.add_theme_constant_override("v_separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
 	# Platz mit Gleichständen (der Sieger ist Platz 1)
@@ -287,10 +291,10 @@ func _build_others(others: Array) -> void:
 		if s["total"] != last_total:
 			place = GameManager.standings.find(s) + 1
 			last_total = s["total"]
-		row.add_child(_make_card(place, s))
+		row.add_child(_make_card(place, s, others.size() > 7))
 
 
-func _make_card(place: int, entry: Dictionary) -> Control:
+func _make_card(place: int, entry: Dictionary, compact: bool) -> Control:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.1, 0.07, 0.16, 0.85)
@@ -306,9 +310,11 @@ func _make_card(place: int, entry: Dictionary) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 0)
 	panel.add_child(box)
-	box.add_child(_label("%d. Platz" % place, 15, Color(0.8, 0.8, 0.9)))
-	box.add_child(_label(entry["name"], 22, PlayerColors.get_color(entry["color"]).lightened(0.3)))
-	box.add_child(_label("%d Pkt." % entry["total"], 18, Color.WHITE))
+	if not compact:
+		box.add_child(_label("%d. Platz" % place, 15, Color(0.8, 0.8, 0.9)))
+	box.add_child(_label(entry["name"], 17 if compact else 22, PlayerColors.get_color(entry["color"]).lightened(0.3)))
+	box.add_child(_label("%d Pkt." % entry["total"] if not compact else "%d. · %d Pkt." % [place, entry["total"]],
+			15 if compact else 18, Color.WHITE))
 	return panel
 
 

@@ -112,7 +112,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		box.name = "Box_%d" % id
 		_world.add_child(box)
 		box.build(id, NetworkManager.get_player_color(id))
-		var spot := _grid_spot(i)
+		var spot := _grid_spot(i, p_players.size())
 		box.position = spot[0]
 		box.rotation.y = spot[1]
 		_boxes[id] = box
@@ -155,10 +155,14 @@ func force_finish() -> void:
 	_finish_game()
 
 
-## Startaufstellung: zwei Spalten auf der Startrampe.
-func _grid_spot(i: int) -> Array:
+## Startaufstellung: zwei Spalten auf der Startrampe, ab 9 Spielern drei (hinter der vierten
+## Reihe ist die Rampe zu Ende).
+func _grid_spot(i: int, player_count: int) -> Array:
 	var row := i / 2
 	var side := 2.0 if i % 2 == 0 else -2.0
+	if player_count > 8:
+		row = i / 3
+		side = (i % 3 - 1) * 3.0
 	var idx := _track.index_at(Track.START_S - row * 3.5)
 	var p := _track.world(idx, side)
 	return [p, _track.heading(idx)]

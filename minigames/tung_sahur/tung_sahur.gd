@@ -974,8 +974,8 @@ func _build_hud() -> void:
 	_hud.add_child(_hint_label)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_feed.position = Vector2(-420, 60)
-	_feed.custom_minimum_size = Vector2(400, 0)
+	_feed.position = Vector2(-470, 60)
+	_feed.custom_minimum_size = Vector2(440, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 	# Blitz über das ganze Bild, wenn die Trommel schlägt
@@ -991,6 +991,7 @@ func _add_feed(text: String) -> void:
 		return
 	var label := _label(20, Color(1, 0.85, 0.6))
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.text = text
 	_feed.add_child(label)
 	while _feed.get_child_count() > 5:
