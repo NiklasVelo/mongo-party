@@ -119,10 +119,23 @@ git switch main && git merge --ff-only dev && git push   # veröffentlichen
 git switch dev                                           # weiterentwickeln
 ```
 
-Die **Versionsnummer** zählt dabei von selbst hoch (1.0.0 → 1.0.1 …), maßgeblich ist das letzte
-Release-Tag. Für einen größeren Sprung auf `dev` in `project.godot` z. B.
-`config/version="1.1.0-dev"` eintragen. Änderungsnotizen sind die Commit-Titel seit dem letzten
-Release. Im Repo endet die Version immer auf `-dev`.
+Die **Versionsnummer** (`MAJOR.MINOR.PATCH`) muss zum Umfang passen. Die größte Änderung seit dem
+letzten Release entscheidet:
+
+| Stufe | Wann | Beispiel |
+|---|---|---|
+| Major | Inkompatibler Bruch: alte Spielstände oder Rekorde unbrauchbar, Launcher muss von Hand neu installiert werden; oder Komplettumbau des Spiels | 1.4.2 → 2.0.0 |
+| Minor | Neues Minispiel, neuer Modus, andere größere neue Funktion | 1.0.4 → 1.1.0 |
+| Patch | Nur Fehlerbehebungen, Feinschliff, einzelne Kosmetik | 1.1.0 → 1.1.1 |
+
+Dass Server und Clients dieselbe Version brauchen, gilt bei jedem Release und ist allein kein
+Grund für Major.
+
+Von selbst zählt der Workflow **nur Patch** hoch, ausgehend vom letzten Release-Tag. Für Minor
+oder Major vor dem Release auf `dev` in `project.godot` z. B. `config/version="1.1.0-dev"`
+eintragen und committen; `tools/release.sh --next-version` zeigt, welche Nummer herauskommt.
+Änderungsnotizen sind die Commit-Titel seit dem letzten Release. Im Repo endet die Version immer
+auf `-dev`.
 
 Im Spiel steht die Version im Hauptmenü unten rechts. **Nur gleiche Versionen spielen
 zusammen:** Server und Client vergleichen sie beim Verbinden, bevor der erste RPC läuft
