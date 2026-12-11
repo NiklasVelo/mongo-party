@@ -349,6 +349,7 @@ func _test_loot() -> void:
 	_loot.chests[0]["open"] = false
 	_game._clock += 1.0
 	_check(not _combat.server_interact(1, true, 0), "Kiste durch die Wand geöffnet")
+	_check(chest.distance_to(_avatars.position_of(1)) < 2.4 and _loot.nearest(_avatars.position_of(1)).get("id", -1) != 0, "Kiste wird durch die Wand angeboten")
 	_loot.chests[0]["open"] = true
 	# Anfragen im Dauerfeuer
 	_place(1, _loot.items[fresh[1]]["pos"])

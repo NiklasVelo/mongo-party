@@ -378,18 +378,18 @@ func _remove_item(id: int) -> void:
 
 # --- Anzeige ---------------------------------------------------------------------------------
 
-## Was die eigene Figur gerade aufheben oder öffnen kann: { "chest": bool, "id", "text", "color" } oder {}.
+## Was die eigene Figur gerade aufheben oder öffnen kann (nicht durch Wände): { "chest": bool, "id", "text", "color" } oder {}.
 func nearest(pos: Vector3) -> Dictionary:
 	var best := {}
 	var best_distance := Rules.REACH
 	for index: int in chests:
 		var chest: Dictionary = chests[index]
-		if is_ready(index) and _near(pos, chest["pos"]) < best_distance:
+		if is_ready(index) and _near(pos, chest["pos"]) < best_distance and can_reach(pos, chest["pos"], Rules.REACH):
 			best_distance = _near(pos, chest["pos"])
 			best = { "chest": true, "id": index, "text": "Lootdrop öffnen" if is_drop(index) else "Kiste öffnen", "color": Rules.RARITY_COLORS[Rules.Rarity.GOLD], "pos": chest["pos"] }
 	for id: int in items:
 		var entry: Dictionary = items[id]
-		if _near(pos, entry["pos"]) < best_distance:
+		if _near(pos, entry["pos"]) < best_distance and can_reach(pos, entry["pos"], Rules.REACH):
 			best_distance = _near(pos, entry["pos"])
 			best = { "chest": false, "id": id, "text": Rules.label(entry["item"]), "color": Rules.color(entry["item"]), "pos": entry["pos"] }
 	return best
