@@ -291,6 +291,9 @@ func _test_layout(window: Vector2i) -> void:
 		for at: int in [0, line.length() / 3, line.length() / 2, line.length()]:
 			label.text = _game.format_text(line, at, 4, true)
 			_check(label.get_content_height() <= label.size.y + 0.5, "Text zu hoch (%d px): %s" % [label.get_content_height(), line])
+	var time := (_game._status_label.get_parent() as Control).get_global_rect()
+	_check(time.position.x > 0.0 and absf(time.get_center().x - screen.x / 2.0) < 2.0 and time.end.y <= 96.0,
+			"Zeitanzeige nicht mittig oben: %s" % time)
 	var side: Rect2 = (_game._list.get_parent() as Control).get_global_rect()
 	_check(side.end.y < panel.position.y, "Liste verdeckt den Text: bis %d, Textfeld ab %d" % [side.end.y, panel.position.y])
 	var camera: Camera3D = _game.get_node("Camera")
