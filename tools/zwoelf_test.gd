@@ -22,6 +22,9 @@ const Teams := preload("res://core/teams.gd")
 const RunnerRules := preload("res://minigames/runner_sniper/rules.gd")
 
 const MAX := 12
+## Autos aus der Kosmetik (Kartrennen)
+const CARS: Array[String] = ["auto_badewanne", "auto_haifisch", "auto_monstertruck", "auto_quietscheente",
+		"auto_rakete", "auto_traktor"]
 ## So nah dürfen sich zwei Startplätze höchstens sein (eine Figur ist rund 0,7 m breit).
 const MIN_GAP := 0.75
 ## Die Spieler haben dort keinen Boden unter den Füßen.
@@ -204,6 +207,10 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String) ->
 	var what := "%s, %d Spieler%s%s" % [info.id, count, ", %d Teams" % team_count if team_count > 0 else "",
 			", " + mutation if mutation != "" else ""]
 	_players(count)
+	if info.id == "kartrennen": # alle Autos (Kosmetik) auf einmal, dazu Standard-Karts
+		for id in _ids:
+			if id % 7 > 0:
+				NetworkManager.players[id]["cosmetics"] = { "kart": CARS[id % 7 - 1] }
 	GameManager._scores.clear()
 	var chances := {}
 	for m in info.mutations:
@@ -225,6 +232,10 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String) ->
 	for i in 3:
 		await get_tree().physics_frame
 	_check_places(what, info, game, "Aufbau")
+	if info.id == "kartrennen":
+		for id in _ids:
+			var car: String = game._karts[id].car
+			_check(car == (CARS[id % 7 - 1] if id % 7 > 0 else ""), "%s: Spieler %d fährt „%s“" % [what, id, car])
 	GameManager._advance() # Countdown
 	await _frames(2)
 	GameManager._advance() # los
