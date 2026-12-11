@@ -8,7 +8,10 @@ const Wardrobe := preload("res://ui/wardrobe.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
+const PlayerStore := preload("res://core/player_store.gd")
 const ME := 1 # eigene ID ohne Verbindung
+## Spieler-ID des Hosts: Der „Server“ lässt nur Freigeschaltetes durch (PlayerProfiles).
+const UID := "0123456789abcdef0123456789abcdef"
 
 var _menu: Wardrobe
 var _scroll: ScrollContainer
@@ -24,6 +27,13 @@ func _ready() -> void:
 	# Den echten Spielstand nicht anfassen und nicht von ihm abhängen: leerer Fortschritt
 	CosmeticProgress._persistent = false
 	CosmeticProgress._data = CosmeticStats.normalize(null)
+	# Der „Server“ führt den Fortschritt: Speicher nur im Arbeitsspeicher, Freigeschaltetes
+	# spiegelt _mirror() aus dem Fortschritt des Tests hinein
+	var store := PlayerStore.new("user://kosmetik_menue_test_gibtsnicht.json")
+	store._can_save = false
+	PlayerProfiles._store = store
+	NetworkManager._uids[ME] = UID
+	_check(store.join(UID, "S1"), "Server nimmt die Spieler-ID nicht an")
 	get_window().size = Vector2i(1280, 720)
 	_unlock_all()
 	_menu = Wardrobe.new()
@@ -59,6 +69,7 @@ func _unlock_all() -> void:
 	for cosmetic in CosmeticRegistry.all():
 		if not CosmeticProgress._data["unlocked"].has(cosmetic.id):
 			CosmeticProgress._data["unlocked"].append(cosmetic.id)
+	_mirror()
 
 
 ## Alles wieder sperren bis auf die freien Stücke.
@@ -66,6 +77,14 @@ func _lock_all() -> void:
 	CosmeticProgress._data["equipped"].clear()
 	CosmeticProgress._data["unlocked"].assign(CosmeticRegistry.all().filter(
 			func(c: Cosmetic) -> bool: return c.unlock_type == "start").map(func(c: Cosmetic) -> String: return c.id))
+	_mirror()
+
+
+## Gibt dem „Server“ dieselben Freischaltungen wie dem Fortschritt des Tests.
+func _mirror() -> void:
+	var entry: Dictionary = PlayerProfiles.get_store()._players[UID]
+	entry["cosmetics"]["unlocked"] = CosmeticProgress._data["unlocked"].duplicate()
+	entry["cosmetics"]["equipped"] = CosmeticProgress._data["equipped"].duplicate()
 
 
 func _of_slot(slot: String) -> Array:
@@ -287,9 +306,11 @@ func _test_unlock() -> void:
 	await _frames(2)
 	var scroll := _scroll.scroll_vertical
 	CosmeticProgress._data["unlocked"].append(locked[0].id)
+	_mirror()
 	_server_confirms()
 	await _watch("anderes Stück wird frei", scroll, target.id, _scroll.get_global_rect())
 	CosmeticProgress._data["unlocked"].append(target.id)
+	_mirror()
 	_server_confirms()
 	await _watch("Stück mit Fokus wird frei", scroll, target.id, _scroll.get_global_rect())
 	_check(_card(target.id).find_children("*", "Label", true, false).any(

@@ -87,6 +87,7 @@ automatisch ein Release** an alle Spieler.
 | Minispiel-Basisklasse | `core/minigame.gd` (`Minigame`) |
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
 | Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (README, „Rekorde“) |
+| Spieler-ID, Erfolge und Freischaltungen (Server) | `core/player_identity.gd`, `core/player_profiles.gd` (Autoload `PlayerProfiles`), `core/player_store.gd` ([`docs/kosmetik.md`](docs/kosmetik.md), „Spieler-ID“) |
 | Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (README, „Mutationen“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in der README |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |

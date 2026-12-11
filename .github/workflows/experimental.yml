@@ -1,0 +1,90 @@
+# Bei jedem Push auf dev: experimentellen Build (Debug-Export mit Entwicklerwerkzeugen) für
+# Linux und Windows bauen (tools/experimental_build.sh) und zum Herunterladen bereitstellen:
+# - als Artefakt dieses Workflow-Laufs (Actions → Experimenteller Build → Lauf → Artifacts),
+# - als Pre-Release mit festem Tag "dev-experimental", das jeder Lauf ersetzt.
+# Von Hand: Actions → Experimenteller Build → Run workflow (andere Branches: nur Artefakt).
+#
+# Sicher für den Launcher: Er lädt nur releases/latest/download/manifest.json, und "latest" ist
+# nie ein Pre-Release; außerdem fehlt hier das signierte Manifest. Kein Secret, kein Schlüssel.
+# Den Release-Workflow (release.yml) und die Versions-Tags v* berührt das nicht.
+name: Experimenteller Build
+
+on:
+  push:
+    branches: [dev]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: experimental-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TAG: dev-experimental
+  # Wie in release.yml (dort mit ändern)
+  GODOT_VERSION: "4.7.2"
+  GODOT_BASE_URL: https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+  # SHA-512 aus SHA512-SUMS.txt des offiziellen Godot-Releases 4.7.2-stable
+  GODOT_ZIP_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+  TEMPLATES_SHA512: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+
+jobs:
+  experimental:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot und Debug-Export-Vorlagen holen (Prüfsumme)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo godot.zip "$GODOT_BASE_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSLo templates.tpz "$GODOT_BASE_URL/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          echo "$GODOT_ZIP_SHA512  godot.zip" | sha512sum -c -
+          echo "$TEMPLATES_SHA512  templates.tpz" | sha512sum -c -
+          unzip -q godot.zip
+          echo "GODOT=$RUNNER_TEMP/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+          TPL="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TPL"
+          # Nur die Debug-Vorlagen entpacken (das Archiv hat über 1 GB).
+          unzip -q templates.tpz templates/linux_debug.x86_64 templates/windows_debug_x86_64.exe \
+            templates/windows_debug_x86_64_console.exe templates/version.txt -d templates
+          cp templates/templates/linux_debug.x86_64 templates/templates/windows_debug_x86_64.exe \
+            templates/templates/windows_debug_x86_64_console.exe templates/templates/version.txt "$TPL/"
+
+      - name: Bauen
+        run: |
+          tools/experimental_build.sh "$RUNNER_TEMP/out"
+          echo "VERSION=$(cat "$RUNNER_TEMP/out/version.txt")" >> "$GITHUB_ENV"
+          echo "SHORT=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+
+      - name: Als Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: MongoParty-experimental-${{ env.SHORT }}
+          path: ${{ runner.temp }}/out/*.zip
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Pre-Release "dev-experimental" ersetzen
+        if: github.ref == 'refs/heads/dev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          # Falls nur das Tag übrig ist: Sonst zeigte das neue Pre-Release auf den alten Commit.
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" 2>/dev/null || true
+          {
+            echo "Experimenteller Build von dev, Commit $GITHUB_SHA ($VERSION)."
+            echo
+            echo "Debug-Export mit Entwicklerwerkzeugen, nicht für normale Partien: spielt nur mit"
+            echo "genau diesem Build zusammen, eigener Datenordner, nicht signiert. Der Launcher"
+            echo "installiert ihn nie. Wird bei jedem Push auf dev ersetzt."
+            echo "Details: README, Abschnitt \"Experimenteller Build\"."
+          } > "$RUNNER_TEMP/notes.txt"
+          gh release create "$TAG" "$RUNNER_TEMP"/out/*.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Experimental (dev) $SHORT" --notes-file "$RUNNER_TEMP/notes.txt"

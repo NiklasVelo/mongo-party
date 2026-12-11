@@ -154,6 +154,35 @@ Signierschlüssel liegt in `~/.config/mongo-party/release_key.pem` und bei GitHu
 `RELEASE_KEY` im Environment `release` (nur Branch `main`). **Sichern und nie ins Repo legen:**
 Ohne ihn bekommen verteilte Launcher keine Updates mehr.
 
+### Experimenteller Build
+
+Jeder Push auf **`dev`** baut zusätzlich einen **experimentellen Build** für Linux und Windows
+(`.github/workflows/experimental.yml`, Skript `tools/experimental_build.sh`). Herunterladen:
+
+- **Pre-Release „Experimental (dev) <Commit>“** unter
+  [Releases](https://github.com/devjosh8/mongo-party/releases/tag/dev-experimental), Tag
+  `dev-experimental`; jeder Lauf ersetzt es. Dateien: `MongoParty-experimental-<Commit>-linux.zip`
+  und `…-windows.zip`.
+- Oder als **Artefakt** des Laufs (Actions → „Experimenteller Build“ → Lauf → Artifacts, 14 Tage).
+  Von Hand starten: „Run workflow“; auf anderen Branches als `dev` gibt es nur das Artefakt.
+
+Was drin ist:
+
+- **Debug-Export** (`--export-debug`, Presets „Linux/Windows Experimental“, Feature-Tag
+  `experimental`, abfragbar mit `GameVersion.is_experimental()`): `OS.is_debug_build()` ist an,
+  damit wirkt `--unlock-all`, Godot schreibt Fehler mit Skript-Zeilen ins Log, und der Remote-Debugger
+  bzw. `--debug-collisions` usw. gehen. Windows: `MongoParty.console.exe` startet mit Konsole.
+- Alle Entwickler-Argumente aus „Lokal mit mehreren Instanzen testen“ (`--host`, `--minigame`,
+  `--mutation`, `--mode`, `--quick`, `--bot` …); die gehen allerdings auch im normalen Spiel.
+- Version `<X.Y.Z>-experimental.<Commit>` (Hauptmenü unten rechts, orange): Er spielt **nur mit genau
+  demselben Build** zusammen, nie mit dem veröffentlichten Server. Eigener Datenordner
+  „Mongo Party Experimental“ (Einstellungen, Spieler-ID, Rekorde), das installierte Spiel bleibt
+  unberührt.
+
+Der Build ist **nicht signiert** und hat kein `manifest.json`; der Launcher lädt nur
+`releases/latest`, und das ist nie ein Pre-Release. Er installiert ihn also nie. Lokal bauen:
+`tools/experimental_build.sh` (braucht Godot 4.7.2 mit Debug-Export-Vorlagen).
+
 ### Server deployen (Linux-Server, z. B. ein kleiner VPS)
 
 **Empfohlen, automatisch:** `tools/server_update.sh` auf dem Server einmal mit `--install`
@@ -204,7 +233,9 @@ journalctl -u mongo-party -f                  # Log ansehen
 ```
 
 - `StateDirectory` und `HOME` geben dem Server einen Datenordner. Ohne ihn gehen die ewigen
-  Rekorde bei jedem Neustart verloren (siehe „Rekorde“).
+  Rekorde (siehe „Rekorde“) und die Freischaltungen der Spieler bei jedem Neustart verloren.
+- Spieler verwalten (Stücke freischalten, neuer PC): `tools/server_spieler.sh`, siehe
+  [`docs/kosmetik.md`](docs/kosmetik.md#spieler-id-und-fortschritt-auf-dem-server).
 - Port **7777/UDP** in der Firewall öffnen (z. B. `sudo ufw allow 7777/udp`). Steht der
   Server zu Hause hinter einem Router, dort eine Portweiterleitung für UDP 7777 einrichten.
 - **Update:** neue Datei bauen, hochladen, `sudo systemctl restart mongo-party`. Die
@@ -230,9 +261,10 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--auto-ready`      | in der Lobby automatisch „Bereit“ drücken                      |
 | `--auto-start [N]`  | als Spielleiter automatisch starten, sobald alle bereit sind (und mindestens N Spieler da sind) |
 | `--autoquit SEK`    | Instanz nach SEK Sekunden beenden (für automatische Tests)     |
-| `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen)   |
+| `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen), als Gast ohne Spieler-ID |
+| `--with-uid`        | zu `--bot`: doch mit Spieler-ID, sammelt also Fortschritt       |
 | `--open-wardrobe`   | Kosmetik-Fenster im Hauptmenü gleich öffnen                    |
-| `--unlock-all`      | alle Kosmetiks frei (nicht im veröffentlichten Spiel)          |
+| `--unlock-all`      | alle Kosmetiks frei (nur Editor/Debug-Build, z. B. experimenteller Build; zum Tragen auch beim Server angeben) |
 | `--auto-emote [ID]` | alle 2 s ein (zufälliges) Emote machen und empfangene ins Log schreiben |
 | `--screenshots DIR` | jede Sekunde einen Screenshot nach DIR speichern               |
 
@@ -242,6 +274,8 @@ Nur für den Server (bzw. Host):
 |---------------------|----------------------------------------------------------------|
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--records DATEI`   | Rekorde in dieser Datei führen (voller Pfad), z. B. für Testläufe |
+| `--profiles DATEI`  | Spieler und Freischaltungen in dieser Datei führen (voller Pfad) |
+| `--admin BEFEHL`    | Spieler verwalten statt einen Server zu starten (`tools/server_spieler.sh`) |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
@@ -524,6 +558,10 @@ Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen),
 grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
 ihrer Kosmetik links und rechts auf der Bühne.
 Test des Fensters: `godot --headless --path . res://tools/kosmetik_menue_test.tscn`.
+
+Erfolge und Freischaltungen führt der **Server** je Spieler (`user://spieler.json`). Er erkennt ihn
+an einer festen Spieler-ID, die an den Rechner gebunden ist. Neuer PC, Freischalten von Hand und wie
+das funktioniert: [`docs/kosmetik.md`](docs/kosmetik.md#spieler-id-und-fortschritt-auf-dem-server).
 
 Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
 Programmieren: [`docs/kosmetik.md`](docs/kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,
