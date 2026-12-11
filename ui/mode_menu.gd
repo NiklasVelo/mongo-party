@@ -6,9 +6,11 @@ extends CenterContainer
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const ModeSettings := preload("res://core/mode_settings.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const CardGrid := preload("res://ui/card_grid.gd")
 
 const COLUMNS := 3
 const CARD_WIDTH := 368.0
+const CARD_GAP := 10.0
 const PICTURE_HEIGHT := 198.0 # 16:9 bei dieser Kartenbreite
 const GREEN := Color(0.4, 0.9, 0.5)
 const AMBER := Color(1.0, 0.75, 0.25)
@@ -70,20 +72,25 @@ func _ready() -> void:
 	top.add_child(_master)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(COLUMNS * (CARD_WIDTH + 10.0) + 16.0, 520)
+	scroll.custom_minimum_size = Vector2(COLUMNS * (CARD_WIDTH + CARD_GAP) + 16.0, 520)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	box.add_child(scroll)
-	var grid := GridContainer.new()
+	var grid := CardGrid.new()
 	grid.columns = COLUMNS
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.column_width = CARD_WIDTH
+	grid.gap = CARD_GAP
 	scroll.add_child(grid)
 	var infos := MinigameRegistry.all_infos()
 	infos.sort_custom(func(a: MinigameInfo, b: MinigameInfo) -> bool:
 		return a.title.naturalnocasecmp_to(b.title) < 0)
+	# Modi mit Mutationen bekommen eine doppelt so hohe Karte. Die Reihenfolge im Baum ist auch
+	# die, in der man mit Tab durchgeht.
+	var spans: Array[int] = []
 	for info in infos:
-		grid.add_child(_make_card(info))
+		spans.append(1 if info.mutations.is_empty() else 2)
+	for i in CardGrid.arrange(spans, COLUMNS):
+		grid.add_card(_make_card(infos[i]), spans[i] == 2)
 
 	_hint = _label("", 16, GRAY)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -108,10 +115,14 @@ func _draw() -> void:
 func _make_card(info: MinigameInfo) -> Control:
 	var card := PanelContainer.new()
 	card.custom_minimum_size.x = CARD_WIDTH
-	card.size_flags_vertical = Control.SIZE_FILL
+	# Oben das Minispiel, darunter seine Mutationen; freier Platz gleicht die Hälften an
+	var halves := VBoxContainer.new()
+	halves.add_theme_constant_override("separation", 4)
+	card.add_child(halves)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 4)
-	card.add_child(lines)
+	lines.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	halves.add_child(lines)
 	var picture := _make_picture(info)
 	lines.add_child(picture)
 
@@ -137,12 +148,18 @@ func _make_card(info: MinigameInfo) -> Control:
 	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lines.add_child(text)
 	var players := _label("", 13, GRAY)
+	players.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # sonst macht ein langer Hinweis alle Karten breiter
 	lines.add_child(players)
 
 	var entry := { "info": info, "card": card, "picture": picture, "title": title, "on": on, "only": only,
 			"players": players, "mutations": [] }
+	var mutations := VBoxContainer.new()
+	mutations.add_theme_constant_override("separation", 4)
+	mutations.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mutations.visible = not info.mutations.is_empty()
+	halves.add_child(mutations)
 	for mutation in info.mutations:
-		lines.add_child(_make_mutation(entry, info, mutation))
+		mutations.add_child(_make_mutation(entry, info, mutation))
 	_cards.append(entry)
 	return card
 
@@ -153,6 +170,7 @@ func _make_mutation(entry: Dictionary, info: MinigameInfo, mutation: MutationInf
 	var style := _box(Color(0.1, 0.16, 0.1), MUTATION_COLOR.darkened(0.5), 1)
 	style.set_content_margin_all(8)
 	box.add_theme_stylebox_override("panel", style)
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 3)
 	box.add_child(lines)
@@ -166,11 +184,25 @@ func _make_mutation(entry: Dictionary, info: MinigameInfo, mutation: MutationInf
 	on.toggled.connect(_set_off.bind(key))
 	head.add_child(on)
 	var image := info.get_preview(mutation.id)
-	if image:
-		lines.add_child(_make_image(image, PICTURE_HEIGHT * 0.95))
-	var text := _label(mutation.description, 13, Color(0.8, 0.88, 0.8))
+	var text := _label(mutation.description, 14, Color(0.8, 0.88, 0.8))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lines.add_child(text)
+	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if image and info.mutations.size() == 1:
+		lines.add_child(_make_image(image, PICTURE_HEIGHT * 0.95))
+		lines.add_child(text)
+	elif image:
+		# Mehrere Mutationen: kleines Bild neben dem Text, damit alle auf die Karte passen
+		var beside := HBoxContainer.new()
+		beside.add_theme_constant_override("separation", 8)
+		lines.add_child(beside)
+		var small := _make_image(image, 63.0)
+		small.custom_minimum_size.x = 112
+		small.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		beside.add_child(small)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		beside.add_child(text)
+	else:
+		lines.add_child(text)
 	var row := HBoxContainer.new()
 	lines.add_child(row)
 	row.add_child(_label("Chance", 13, GRAY))
