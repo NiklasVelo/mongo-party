@@ -603,7 +603,8 @@ func _test_local() -> void:
 
 func _test_team_sizes() -> void:
 	var info := MinigameRegistry.get_info("battle_royale")
-	_check(not info.resource_path in MinigameRegistry.MINIGAMES, "Battle Royale ist schon in der Zufallsauswahl")
+	_check(info.resource_path in MinigameRegistry.MINIGAMES and info.off_by_default, "Battle Royale ist im Menü nicht anfangs aus")
+	_check(info.mutations.is_empty() and info.record == MinigameInfo.Record.NONE, "Battle Royale hat Mutation oder Rekord")
 	for text: String in [info.title, info.description, info.controls]:
 		_check(not text.to_lower().contains("fortnite"), "geschützter Name: " + text)
 	CmdLine.get_args().erase("mode")
@@ -626,6 +627,8 @@ func _test_team_sizes() -> void:
 	# Die anderen Minispiele teilen auf wie immer
 	for path: String in MinigameRegistry.MINIGAMES:
 		var other: MinigameInfo = load(path)
+		if other == info:
+			continue
 		_check(other.team_sizes.is_empty(), other.id + " hat Teamgrößen")
 		for n in range(1, 9):
 			var sizes := {}
@@ -1029,9 +1032,16 @@ func _test_team_leave() -> void:
 		_game._phase[id] = _game.Phase.GROUND
 	_leave(3)
 	_leave(4)
-	_game._start_units = 1
 	_tick(0.1)
 	_check(_game._end_left >= 0.0, "Team spielt allein weiter")
+	# Solo zu zweit: Der andere geht schon während Intro oder Countdown
+	_stop()
+	await _start([1, 2], [])
+	_game._state = _game.State.WAITING
+	_leave(2)
+	_game.start()
+	_tick(0.1)
+	_check(_game._end_left >= 0.0, "Letzter spielt allein weiter, wenn der andere vor dem Start ging")
 
 
 func _test_team_end() -> void:

@@ -31,6 +31,9 @@ enum Record { NONE, HIGHEST, FASTEST }
 ## Wird nur gewählt, wenn so viele Spieler da sind.
 @export_range(1, 8) var min_players := 1
 @export_range(1, 8) var max_players := 8
+## Im Menü „Modi & Mutationen“ anfangs ausgeschaltet; gespielt wird es nur, wenn der Spielleiter
+## es einschaltet.
+@export var off_by_default := false
 @export_group("Rekord")
 ## Ewiger Rekord auf dem Server: keiner, höchster Wert (Punkte) oder kürzeste Zeit (Sekunden).
 ## Siehe README, „Rekorde“.

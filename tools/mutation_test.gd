@@ -91,8 +91,14 @@ func _test_sanitize() -> void:
 	_check(ModeSettings.sanitize({}) == ModeSettings.defaults(), "leer ist nicht der Standard")
 	_check(ModeSettings.sanitize({ "off": "x", "chances": 5 }) == ModeSettings.defaults(), "falsche Typen angenommen")
 	_check(ModeSettings.sanitize({ "off": ["gibtsnicht", 3, null, ["x"]], "chances": { 3: 4, KEY: "viel" } })
-			== ModeSettings.defaults(), "Unbekanntes angenommen")
+			== { "off": [], "chances": {} }, "Unbekanntes angenommen")
 	_check(ModeSettings.sanitize({ "off": _all_ids() }).is_empty(), "alle Modi aus angenommen")
+	# Battle Royale ist anfangs aus. Alle anderen auch auszuschalten, geht trotzdem nicht.
+	_check(ModeSettings.defaults()["off"] == ["battle_royale"], "anfangs aus: %s" % [ModeSettings.defaults()["off"]])
+	_check(ModeSettings.sanitize({ "chances": { KEY: 80 } })["off"] == ["battle_royale"], "ohne „off“ gilt nicht der Standard")
+	_check(ModeSettings.sanitize({ "off": ["sumo_ring"] })["off"] == ["sumo_ring"], "Battle Royale lässt sich nicht einschalten")
+	var all_on := ModeSettings.sanitize({ "off": [] })
+	_check(ModeSettings.is_minigame_on(all_on, MinigameRegistry.get_info("battle_royale")), "Battle Royale bleibt aus")
 	_check(ModeSettings.sanitize({ "off": _all_but("sumo_ring") })["off"].size() == _all_ids().size() - 1,
 			"ein Modus an abgelehnt")
 	_check(ModeSettings.sanitize({ "chances": { KEY: 900 } })["chances"] == { KEY: 100 }, "über 100 %")
@@ -143,6 +149,13 @@ func _test_pick() -> void:
 	_check(MinigameRegistry.any_playable(5, false, off), "Heiße Kartoffel passt nicht zu 5")
 	_check(not MinigameRegistry.any_playable(4, false, off), "Heiße Kartoffel passt zu 4")
 	_check(MinigameRegistry.pick(4, none, false, off) == null, "ausgeschalteter Modus springt ein")
+	# Ohne Zutun des Spielleiters kommt Battle Royale nie, auch nicht mit --test-minigames
+	var default_off: Array = ModeSettings.defaults()["off"]
+	for i in 400:
+		_check(MinigameRegistry.pick(4, none, i % 2 == 0, default_off).id != "battle_royale", "Battle Royale kommt ungefragt")
+	off = _all_but("battle_royale")
+	_check(MinigameRegistry.pick(2, none, false, off).id == "battle_royale", "eingeschaltetes Battle Royale kommt nicht")
+	_check(not MinigameRegistry.any_playable(1, false, off), "Battle Royale allein spielbar")
 	for count in range(1, 9):
 		for i in 20:
 			_check(MinigameRegistry.pick(count, none, false, []).min_players <= count, "Modus passt nicht zur Spielerzahl")
@@ -198,6 +211,16 @@ func _test_menu() -> void:
 	_check(GameManager.mode_settings["off"].has("tasten_duell"), "Schalter des Modus wirkt nicht")
 	_check(GameManager.mode_settings["off"].has(KEY), "Schalter der Mutation wirkt nicht")
 	_check(GameManager.mode_settings["chances"] == { KEY: 75 }, "Regler wirkt nicht")
+	# Battle Royale ist anfangs aus und lässt sich einschalten
+	var royale: Dictionary = cards.filter(func(c: Dictionary) -> bool: return c["info"].id == "battle_royale")[0]
+	_check(not royale["on"].button_pressed and not royale["on"].disabled, "Battle Royale ist nicht anfangs aus")
+	_check(GameManager.mode_settings["off"].has("battle_royale"), "andere Schalter schalten Battle Royale ein")
+	royale["on"].button_pressed = true
+	await get_tree().create_timer(0.3).timeout
+	_check(not GameManager.mode_settings["off"].has("battle_royale"), "Battle Royale lässt sich nicht einschalten")
+	royale["on"].button_pressed = false
+	await get_tree().create_timer(0.3).timeout
+	_check(GameManager.mode_settings["off"].has("battle_royale"), "Battle Royale lässt sich nicht ausschalten")
 	menu._on_only("sumo_ring")
 	await get_tree().create_timer(0.3).timeout
 	var sumo: Dictionary = cards.filter(func(c: Dictionary) -> bool: return c["info"].id == "sumo_ring")[0]

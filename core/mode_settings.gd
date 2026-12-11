@@ -14,8 +14,13 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const ALL_MUTATIONS := "*"
 
 
+## Alles an, bis auf die Minispiele mit off_by_default.
 static func defaults() -> Dictionary:
-	return { "off": [], "chances": {} }
+	var off := []
+	for info in MinigameRegistry.all_infos():
+		if info.off_by_default:
+			off.append(info.id)
+	return { "off": off, "chances": {} }
 
 
 ## Schlüssel einer Mutation, z. B. "tasten_duell/zufallstasten".
@@ -24,11 +29,11 @@ static func key(info: MinigameInfo, mutation: MutationInfo) -> String:
 
 
 ## Bringt Daten aus dem Netzwerk in die richtige Form; Unbekanntes fällt weg.
-## Leeres Ergebnis = ungültig, weil kein Minispiel mehr an wäre.
+## Leeres Ergebnis = ungültig, weil kein Minispiel mehr an wäre. Ohne "off" gilt der Standard.
 static func sanitize(raw: Dictionary) -> Dictionary:
-	var raw_off: Array = raw["off"] if raw.get("off") is Array else []
+	var raw_off: Array = raw["off"] if raw.get("off") is Array else defaults()["off"]
 	var raw_chances: Dictionary = raw["chances"] if raw.get("chances") is Dictionary else {}
-	var result := defaults()
+	var result := { "off": [], "chances": {} }
 	var any_on := false
 	if raw_off.has(ALL_MUTATIONS):
 		result["off"].append(ALL_MUTATIONS)

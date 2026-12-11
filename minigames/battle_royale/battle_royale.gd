@@ -1,5 +1,5 @@
 extends Minigame
-## Battle Royale (Grundgerüst): Absprung aus dem Flugzeug über einer Insel, Landung mit dem
+## Battle Royale: Absprung aus dem Flugzeug über einer Insel, Landung mit dem
 ## Fallschirm, schrumpfende Zone, Wertung nach Überlebensreihenfolge.
 ##
 ## Server: Uhr, Zone, Schaden, Ausscheiden, Wertung und Flugphase jedes Spielers. Die Bewegung
@@ -82,7 +82,6 @@ var _died: Dictionary = {}     # in diesem Schritt gestorben: Peer-ID -> [Cause,
 var _out_order: Dictionary = {} # Peer-ID -> laufende Nummer des Ausscheidens
 var _out_count := 0
 var _end_left := -1.0
-var _start_units := 0
 var _tick_timer := 0.0
 var _known_circles := 0
 var _air_time: Dictionary = {}
@@ -188,7 +187,6 @@ func start() -> void:
 	for id in _alive.duplicate():
 		if not NetworkManager.players.has(id):
 			_alive.erase(id)
-	_start_units = _alive_units().size()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	_zone.generate(rng, func(p: Vector2) -> bool: return _map.ground_y(p.x, p.y) > 0.3)
@@ -396,7 +394,7 @@ func _server_tick(delta: float) -> void:
 		_end_left -= delta
 		if _end_left <= 0.0:
 			_finish_game()
-	elif _alive_units().size() <= (1 if _start_units > 1 or is_team_mode() else 0):
+	elif _alive_units().size() <= (1 if players.size() > 1 else 0): # wer allein startet, darf üben
 		_end_left = END_DELAY # kurz nachwirken lassen
 	elif _clock >= TIME_LIMIT:
 		_finish_game()

@@ -7,7 +7,8 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > Siegerehrung und die Minispiele „Plattform-Fallen“, „Wissensabfrage“, „Lampenfieber“,
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
-> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“ und „Tasten-Duell“.
+> „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
+> „Tasten-Duell“ und „Battle Royale“ (anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -255,9 +256,9 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
   Starten geht erst, wenn **alle** bereit sind. Ein einzelner Spieler reicht.
 - Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
   und aus und stellt ein, wie oft eine Mutation kommt; die anderen können zusehen. Mindestens
-  ein Modus bleibt an. Passt keiner zur Spielerzahl, lässt sich die Partie nicht starten
-  (gehen erst während der Partie Spieler, endet sie mit der Siegerehrung). Die Einstellungen
-  bleiben auf dem Server, bis er neu startet.
+  ein Modus bleibt an. Battle Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
+  die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
+  Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
 - Jeder bekommt zufällig eine freie Farbe und kann eine andere freie Farbe wählen.
 - Doppelte Namen bekommen automatisch eine Nummer angehängt („Anna 2“).
 - Maximal 8 Spieler. Wer danach kommt, wird mit einer Meldung abgewiesen.
@@ -1029,10 +1030,12 @@ eines Teams bekommen deshalb dieselben Punkte.
   ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
 
-## Battle Royale (im Bau)
+## Battle Royale
 
-Noch nicht in der Zufallsauswahl (`TEST_MINIGAMES`). Starten mit `--minigame battle_royale` am
-Server. 2 bis 8 Spieler, solo oder in Teams zu 2 (bei 4, 6, 8 Spielern) oder 3 (bei 6), sonst solo.
+Anfangs ausgeschaltet (`off_by_default`): Es kommt erst in die Auslosung, wenn der Spielleiter es
+unter „Modi & Mutationen“ einschaltet. Zum Testen `--minigame battle_royale` am Server.
+2 bis 8 Spieler, solo oder in Teams zu 2 (bei 4, 6, 8 Spielern) oder 3 (bei 6), sonst solo. Keine
+Mutation, kein Rekord.
 
 - **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
   sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
@@ -1115,8 +1118,9 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    `MinigameInfo`) und ausfüllen: `id`, `title`, `description`, `controls`, `scene_path`,
    `supports_solo`, `supports_teams`, `min_players`, `max_players` und
    `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2),
-   `team_sizes` (mehrere erlaubte Größen, z. B. 2 und 3; geht keine auf, wird solo gespielt)
-   und `emotes_while_playing` (siehe „Emotes“).
+   `team_sizes` (mehrere erlaubte Größen, z. B. 2 und 3; geht keine auf, wird solo gespielt),
+   `emotes_while_playing` (siehe „Emotes“) und `off_by_default` (anfangs ausgeschaltet, kommt
+   erst dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet).
    `max_duration` ist eine Absicherung: Danach beendet das Framework das
    Minispiel zwangsweise.
 5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in
