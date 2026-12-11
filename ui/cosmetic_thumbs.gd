@@ -1,29 +1,34 @@
 extends Node
 ## Vorschaubilder der Kosmetiks für das Kosmetik-Fenster: je Stück ein Kopf, der es trägt, in
-## Farbe und in Grau (gesperrt). Jedes Bild wird nur einmal je Programmlauf gezeichnet,
+## Farbe und in Grau (gesperrt); bei Autos das Auto ohne Fahrer. Jedes Bild wird nur einmal je Programmlauf gezeichnet,
 ## eines pro Frame, damit das Öffnen nicht hakt. Ohne Grafik (headless) gibt es keine Bilder.
 
 const CosmeticMesh := preload("res://core/cosmetics/cosmetic_mesh.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const Kart := preload("res://minigames/kartrennen/kart.gd")
 
 const PIXELS := Vector2i(288, 168)
 const HEAD := AABB(Vector3(-0.26, -0.25, -0.34), Vector3(0.52, 0.5, 0.58))
+const KART_BOX := AABB(Vector3(-1.0, 0.0, -1.7), Vector3(2.0, 1.45, 3.4))
+const STANDARD_KART := "standard_kart/" # kann keine Kennung sein
 
 ## Kennung -> [farbig, grau]
 static var _cache: Dictionary = {}
 
-## [Cosmetic, TextureRect, gesperrt]
+## [Cosmetic oder null, TextureRect, gesperrt]
 var _queue: Array[Array] = []
 var _viewport: SubViewport
 var _stage: Node3D
 var _camera: Camera3D
+var _head: Node3D
 var _busy := false
 
 
-## Trägt das Bild in target ein, sofort oder sobald es gezeichnet ist.
+## Trägt das Bild in target ein, sofort oder sobald es gezeichnet ist. cosmetic null = Standard-Kart.
 func fill(target: TextureRect, cosmetic: Cosmetic, locked: bool) -> void:
-	if _cache.has(cosmetic.id):
-		target.texture = _cache[cosmetic.id][1 if locked else 0]
+	var key := _key(cosmetic)
+	if _cache.has(key):
+		target.texture = _cache[key][1 if locked else 0]
 	elif DisplayServer.get_name() != "headless":
 		_queue.append([cosmetic, target, locked])
 		_work()
@@ -44,15 +49,52 @@ func _work() -> void:
 		if not is_instance_valid(job[1]):
 			continue
 		var cosmetic: Cosmetic = job[0]
-		if not _cache.has(cosmetic.id):
+		var key := _key(cosmetic)
+		if not _cache.has(key):
 			await _render(cosmetic)
 		# Die Karte kann während des Zeichnens verschwunden sein
-		if _cache.has(cosmetic.id) and is_instance_valid(job[1]):
-			job[1].texture = _cache[cosmetic.id][1 if job[2] else 0]
+		if _cache.has(key) and is_instance_valid(job[1]):
+			job[1].texture = _cache[key][1 if job[2] else 0]
 	_busy = false
 
 
+func _key(cosmetic: Cosmetic) -> String:
+	return cosmetic.id if cosmetic else STANDARD_KART
+
+
 func _render(cosmetic: Cosmetic) -> void:
+	var model: Node3D
+	_head.visible = cosmetic != null and cosmetic.slot != Cosmetic.KART_SLOT
+	if _head.visible:
+		model = _pose_head(cosmetic)
+	else:
+		model = _pose_kart(cosmetic)
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	var image := _viewport.get_texture().get_image()
+	model.free()
+	if image == null or image.is_empty():
+		return
+	var gray := image.duplicate() as Image
+	gray.adjust_bcs(0.6, 0.9, 0.0)
+	_cache[_key(cosmetic)] = [ImageTexture.create_from_image(image), ImageTexture.create_from_image(gray)]
+
+
+## Auto in der Farbe der Vorschaufigur, schräg von vorn.
+func _pose_kart(cosmetic: Cosmetic) -> Node3D:
+	var kart := Kart.new()
+	kart.build(0, Color(0.2, 0.45, 0.95))
+	kart.set_cosmetics({ Cosmetic.KART_SLOT: cosmetic.id } if cosmetic else {})
+	kart.character.visible = false
+	kart.process_mode = Node.PROCESS_MODE_DISABLED
+	_stage.add_child(kart)
+	_camera.size = 2.35
+	var center := KART_BOX.get_center()
+	_camera.look_at_from_position(center + Vector3(-3.2, 1.8, -4.2), center)
+	return kart
+
+
+func _pose_head(cosmetic: Cosmetic) -> Node3D:
 	var model := CosmeticMesh.make_node({ cosmetic.slot: cosmetic.id })
 	model.process_mode = Node.PROCESS_MODE_DISABLED
 	_stage.add_child(model)
@@ -65,15 +107,7 @@ func _render(cosmetic: Cosmetic) -> void:
 	_camera.size = maxf(box.size.y, box.size.x * PIXELS.y / PIXELS.x) * 1.15
 	var center := box.get_center()
 	_camera.look_at_from_position(center + Vector3(-0.9, 0.45, -3.0), center)
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	await RenderingServer.frame_post_draw
-	var image := _viewport.get_texture().get_image()
-	model.free()
-	if image == null or image.is_empty():
-		return
-	var gray := image.duplicate() as Image
-	gray.adjust_bcs(0.6, 0.9, 0.0)
-	_cache[cosmetic.id] = [ImageTexture.create_from_image(image), ImageTexture.create_from_image(gray)]
+	return model
 
 
 func _build_stage() -> void:
@@ -100,6 +134,8 @@ func _build_stage() -> void:
 	_camera.environment = env
 	_camera.current = true
 	_stage.add_child(_camera)
+	_head = Node3D.new()
+	_stage.add_child(_head)
 	var head := BoxMesh.new()
 	head.size = Vector3(0.52, 0.5, 0.48)
 	_add_mesh(head, Vector3.ZERO, Color(0.45, 0.62, 0.95))
@@ -122,4 +158,4 @@ func _add_mesh(mesh: Mesh, pos: Vector3, color: Color) -> void:
 	mat.albedo_color = color
 	instance.material_override = mat
 	instance.position = pos
-	_stage.add_child(instance)
+	_head.add_child(instance)

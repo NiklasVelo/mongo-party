@@ -19,7 +19,7 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
              Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
-assets/kosmetik/ Hüte, Haare, Masken und Bärte (je eine JSON-Datei, siehe docs/kosmetik.md)
+assets/kosmetik/ Hüte, Haare, Masken, Bärte und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
 assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
 tools/       Hilfsskripte (z. B. Fragen prüfen)
@@ -502,7 +502,7 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 ## Kosmetik
 
 Hüte, Haare, Masken und Bärte für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
-(drei Plätze: Haare/Hut, Gesicht, Bart). Die meisten schaltet man durch Erfolge frei, z. B. ein
+(vier Plätze: Haare/Hut, Gesicht, Bart und das Auto fürs Kartrennen). Die meisten schaltet man durch Erfolge frei, z. B. ein
 bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
 Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
 grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
@@ -510,7 +510,8 @@ ihrer Kosmetik links und rechts auf der Bühne.
 
 Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
 Programmieren: [`docs/kosmetik.md`](docs/kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,
-Tests: `godot --headless --path . --script tools/kosmetik_test.gd`.
+Tests: `godot --headless --path . --script tools/kosmetik_test.gd`, für die Autos auch
+`tools/kart_test.tscn` und `tools/kart_abgleich_lauf.sh` (Server und zwei Clients).
 
 ## Emotes
 
@@ -700,7 +701,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   rot-weiße Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das
   Start/Ziel-Tor, 4 leuchtende Boost-Felder und 110 Bäume (feste Saat).
 - Kart (`kart.gd`): Go-Kart in Spielerfarbe mit sitzender Figur, drehenden und lenkenden
-  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme.
+  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor,
+  Hai …) sind Kosmetik, reine Optik (`docs/kosmetik.md`, „Autos fürs Kartrennen“).
 - Fahren ist client-autoritativ wie im Flieger: Jeder rechnet sein Kart selbst (Arcade-Physik
   ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 30-mal pro Sekunde seinen Zustand
   mit Zeitstempel. Fremde Karts spielt `StateBuffer` (`core/state_buffer.gd`) 0,12 s verzögert

@@ -1,0 +1,26 @@
+{
+	"name": "Raketenauto",
+	"description": "Der Beipackzettel sagt: nicht in Innenräumen zünden.",
+	"slot": "kart",
+	"unlock": {"type": "win_minigame", "minigame": "kartrennen", "count": 4},
+	"wheels": {"front_radius": 0.26, "rear_radius": 0.3, "width": 0.22, "tire": "#2a2a30", "rim": "#e8484f"},
+	"parts": [
+		{"shape": "cylinder", "sides": 8, "color": "#3a3a40", "pos": [0, 0.26, -0.85], "rot": [0, 0, 90], "radius": 0.06, "height": 1.4},
+		{"shape": "cylinder", "sides": 8, "color": "#3a3a40", "pos": [0, 0.3, 0.8], "rot": [0, 0, 90], "radius": 0.06, "height": 1.4},
+		{"shape": "cylinder", "sides": 18, "color": "#eef0f5", "pos": [0, 0.52, -0.82], "rot": [90, 0, 0], "radius": 0.36, "top_radius": 0.42, "height": 0.6},
+		{"shape": "cylinder", "sides": 18, "color": "spieler", "pos": [0, 0.52, -1.4], "rot": [-90, 0, 0], "radius": 0.36, "top_radius": 0.03, "height": 0.64},
+		{"shape": "ring", "sides": 18, "color": "#8a8f9c", "pos": [0, 0.52, -1.1], "rot": [90, 0, 0], "radius": 0.36, "thickness": 0.035},
+		{"shape": "box", "color": "#eef0f5", "pos": [0, 0.34, 0.1], "size": [0.76, 0.2, 1.4]},
+		{"shape": "box", "color": "#eef0f5", "pos": [0.43, 0.52, 0.12], "rot": [0, 0, -8], "size": [0.1, 0.42, 1.4], "mirror": true},
+		{"shape": "box", "color": "spieler", "pos": [0.49, 0.56, 0.12], "rot": [0, 0, -8], "size": [0.04, 0.1, 1.38], "mirror": true, "outline": false},
+		{"shape": "cylinder", "sides": 18, "color": "#eef0f5", "pos": [0, 0.52, 1.12], "rot": [90, 0, 0], "radius": 0.42, "top_radius": 0.3, "height": 0.6},
+		{"shape": "cylinder", "sides": 18, "color": "#3a3a44", "pos": [0, 0.52, 1.52], "rot": [90, 0, 0], "radius": 0.18, "top_radius": 0.3, "height": 0.26},
+		{"shape": "cylinder", "sides": 18, "color": "#ff9a1f", "pos": [0, 0.52, 1.645], "rot": [90, 0, 0], "radius": 0.2, "height": 0.02, "outline": false},
+		{"shape": "cylinder", "color": "#e8484f", "pos": [0.7, 0.5, 0.04], "rot": [90, 0, 0], "radius": 0.15, "height": 0.6, "mirror": true},
+		{"shape": "cylinder", "color": "#eef0f5", "pos": [0.7, 0.5, -0.38], "rot": [-90, 0, 0], "radius": 0.15, "top_radius": 0.02, "height": 0.26, "mirror": true},
+		{"shape": "cylinder", "color": "#3a3a44", "pos": [0.7, 0.5, 0.4], "rot": [90, 0, 0], "radius": 0.07, "top_radius": 0.13, "height": 0.14, "mirror": true},
+		{"shape": "box", "color": "spieler", "pos": [0, 1.04, 1.28], "rot": [24, 0, 0], "size": [0.08, 0.6, 0.46], "taper": 0.55},
+		{"shape": "box", "color": "spieler", "pos": [0.6, 0.78, 1.28], "rot": [0, -22, 14], "size": [0.62, 0.07, 0.4], "mirror": true},
+		{"shape": "ball", "color": "#58bdf0", "pos": [0.36, 0.64, -0.8], "size": [0.14, 0.2, 0.2], "mirror": true}
+	]
+}

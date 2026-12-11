@@ -7,6 +7,10 @@ const KartScene := preload("res://minigames/kartrennen/kartrennen.tscn")
 const LapTimer := preload("res://minigames/kartrennen/lap_timer.gd")
 const Highscores := preload("res://core/highscores.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const Kart := preload("res://minigames/kartrennen/kart.gd")
+const Wardrobe := preload("res://ui/wardrobe.gd")
+const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
+const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const OverlayScene := preload("res://ui/round_overlay.tscn")
 const PATH := "user://kart_test_rekorde.json"
 const Track := preload("res://minigames/kartrennen/track.gd")
@@ -29,6 +33,8 @@ func _ready() -> void:
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	_test_drift()
 	_test_lap_timer()
+	_test_cars()
+	await _test_wardrobe()
 	await _test_race()
 	NetworkManager.mode = NetworkManager.Mode.OFFLINE
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
@@ -164,6 +170,79 @@ func _lap(with_drift: bool) -> float:
 	_press(false, 0.0, false)
 	game.free()
 	return time - lap_start
+
+
+# --- Autos (Kosmetik) -------------------------------------------------------------------------
+
+func _cars() -> Array:
+	return CosmeticRegistry.all().filter(func(c: Cosmetic) -> bool: return c.slot == Cosmetic.KART_SLOT)
+
+
+func _mesh_count(kart: Node) -> int:
+	return kart.find_children("*", "MeshInstance3D", true, false).size()
+
+
+func _test_cars() -> void:
+	_check(_cars().size() >= 4, "zu wenige Autos")
+	var kart := Kart.new()
+	add_child(kart)
+	kart.build(0, Color.RED)
+	var standard := _mesh_count(kart)
+	var seat := kart.character.transform
+	for car: Cosmetic in _cars():
+		kart.set_cosmetics({ "hair": "partyhut", "kart": car.id })
+		kart.animate(STEP, 20.0, 0.5, 1, true)
+		_check(kart.car == car.id, car.id + " wird nicht gezeigt")
+		_check(kart._chassis.find_children("*", "MeshInstance3D", true, false).size() >= 2, car.id + " hat kein Modell")
+		_check(kart._wheels.size() == 4 and kart._front.size() == 2, car.id + " hat nicht vier Räder")
+		for wheel: Node3D in kart._wheels:
+			var radius: float = ((wheel.get_child(0) as MeshInstance3D).mesh as CylinderMesh).bottom_radius
+			_check(is_equal_approx(wheel.position.y, radius), car.id + ": ein Rad steht nicht auf dem Boden")
+		_check(kart.character.transform == seat, car.id + " verschiebt den Fahrer")
+		_check(kart.find_children("*", "CollisionObject3D", true, false).is_empty(), car.id + " kollidiert")
+	# Unbekanntes, Unsinn und gar nichts: immer das Standard-Kart
+	for ids: Dictionary in [{ "kart": "auto_gibtsnicht" }, { "kart": "partyhut" }, { "kart": 5 }, {}]:
+		kart.set_cosmetics({ "kart": "auto_rakete" })
+		kart.set_cosmetics(ids)
+		_check(kart.car == "" and _mesh_count(kart) == standard, "kein Standard-Kart bei %s" % ids)
+	kart.free()
+	# Das Auto eines Spielers, auch wenn es sich später ändert
+	NetworkManager.players[7] = { "name": "S7", "color": 1, "ready": true, "order": 7, "cosmetics": { "kart": "auto_haifisch" } }
+	kart = Kart.new()
+	add_child(kart)
+	kart.build(7, Color.RED)
+	_check(kart.car == "auto_haifisch", "Auto des Spielers fehlt")
+	NetworkManager.players[7]["cosmetics"] = { "kart": "auto_gibtsnicht" }
+	NetworkManager.players_changed.emit()
+	_check(kart.car == "", "unbekanntes Auto eines Spielers")
+	NetworkManager.players.erase(7)
+	NetworkManager.players_changed.emit()
+	kart.free()
+	# Nur Optik: mit jedem Auto dieselbe Rundenzeit
+	var id := NetworkManager.local_id()
+	var plain := _lap(true)
+	for car: Cosmetic in _cars():
+		NetworkManager.players[id] = { "name": "S1", "color": 1, "ready": true, "order": 1, "cosmetics": { "kart": car.id } }
+		_check(_lap(true) == plain, car.id + " fährt anders")
+	NetworkManager.players.erase(id)
+
+
+## Kosmetik-Fenster: Autos stehen auf einem eigenen Platz und lassen sich anprobieren.
+func _test_wardrobe() -> void:
+	var wardrobe := Wardrobe.new()
+	add_child(wardrobe)
+	await get_tree().process_frame
+	wardrobe._show_slot("kart")
+	_check(wardrobe._list.find_children("*", "Button", true, false).size() == _cars().size() + 1, "Karten der Autos fehlen")
+	_check(wardrobe._kart.visible and not wardrobe._character.visible, "Figur sitzt nicht im Kart")
+	var locked := _cars().filter(func(c: Cosmetic) -> bool: return not CosmeticProgress.is_unlocked(c))
+	if not locked.is_empty():
+		wardrobe._on_pressed(locked[0].id)
+		await get_tree().process_frame
+		_check(wardrobe._kart.car == locked[0].id, "Anprobe zeigt das Auto nicht")
+	wardrobe._show_slot("hair")
+	_check(wardrobe._character.visible and not wardrobe._kart.visible, "Figur fehlt")
+	wardrobe.free()
 
 
 # --- Rundenzeit ------------------------------------------------------------------------------
