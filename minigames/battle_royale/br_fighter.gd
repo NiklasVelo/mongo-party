@@ -37,6 +37,26 @@ func select(slot: int) -> bool:
 	return true
 
 
+## Zwei Plätze tauschen. Was man in der Hand hat, bleibt dort (selected wandert mit), Nachladen und
+## Benutzen laufen weiter. Ist die Hand leer, bleibt der Platz gewählt und bekommt den Gegenstand.
+func swap(a: int, b: int) -> bool:
+	if a == b or mini(a, b) < 0 or maxi(a, b) >= slots.size() or (slots[a].is_empty() and slots[b].is_empty()):
+		return false
+	selected = selected_after_swap(slots, selected, a, b)
+	var moved: Dictionary = slots[a]
+	slots[a] = slots[b]
+	slots[b] = moved
+	dirty = true
+	return true
+
+
+## Gewählter Platz, nachdem a und b getauscht sind (p_slots: Stand davor). Auch der Client rechnet so.
+static func selected_after_swap(p_slots: Array, chosen: int, a: int, b: int) -> int:
+	if (chosen != a and chosen != b) or p_slots[chosen].is_empty():
+		return chosen
+	return b if chosen == a else a
+
+
 func cancel() -> void:
 	reload_end = -1.0
 	use_end = -1.0

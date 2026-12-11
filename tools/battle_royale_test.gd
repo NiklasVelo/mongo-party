@@ -8,6 +8,7 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Teams := preload("res://core/teams.gd")
 const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 const BrFighter := preload("res://minigames/battle_royale/br_fighter.gd")
+const BrIcons := preload("res://minigames/battle_royale/br_icons.gd")
 const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
 const Sicht := preload("res://tools/battle_royale_sicht.gd")
@@ -31,6 +32,8 @@ func _ready() -> void:
 	_test_rolls()
 	_test_damage()
 	_test_fighter()
+	_test_swap()
+	_test_icons()
 	_test_team_sizes()
 	await _test_game()
 	await _test_team_game()
@@ -200,6 +203,62 @@ func _test_fighter() -> void:
 			and Rules.ITEMS["shield"]["stack"] == 2, "Joshs Werte der Gegenstände")
 
 
+## Umsortieren: was man hält, bleibt in der Hand, mit Munition, Nachladen und Benutzen.
+func _test_swap() -> void:
+	var f := BrFighter.new()
+	_check(not f.swap(0, 1), "zwei leere Plätze getauscht")
+	f.take_in(Rules.make_item("rifle", 2))
+	f.take_in(Rules.make_item("sniper", 4))
+	f.take_in(Rules.make_item("bandage", -1, 2))
+	var before := f.slots.duplicate(true)
+	f.dirty = false
+	for bad: Array in [[0, 0], [-1, 0], [0, -1], [0, 5], [5, 0], [99, -99], [3, 4]]:
+		_check(not f.swap(bad[0], bad[1]), "Tausch %s geht" % [bad])
+	_check(f.slots == before and f.selected == 0 and not f.dirty, "ungültiger Tausch ändert etwas: %s" % [f.slots])
+	# Nachladen läuft weiter und trifft die richtige Waffe
+	f.try_fire(1.0)
+	f.start_reload(1.5)
+	_check(f.swap(0, 3) and f.selected == 3 and f.item()["kind"] == "rifle" and f.item()["ammo"] == 29 and f.slots[0].is_empty()
+			and f.reload_end > 0.0 and f.dirty, "gehaltene Waffe auf einen leeren Platz")
+	_check(not f.try_fire(2.0), "Tausch bricht Nachladen ab")
+	_check(f.swap(1, 3) and f.selected == 1 and f.slots[3]["kind"] == "sniper" and f.slots[3]["ammo"] == 5, "Tausch mit einem vollen Platz")
+	f.tick(1.5 + 2.2)
+	_check(f.slots[1]["kind"] == "rifle" and f.slots[1]["ammo"] == 30 and f.slots[3]["ammo"] == 5, "Nachladen nach dem Tausch: %s" % [f.slots])
+	# Feuerrate: der Tausch umgeht sie nicht
+	f.select(3)
+	_check(f.try_fire(10.0) and f.swap(3, 0) and f.selected == 0 and not f.try_fire(10.5) and f.item()["ammo"] == 4, "Tausch umgeht die Feuerrate")
+	# Andere Plätze: die Hand bleibt, wo sie ist
+	_check(f.swap(1, 2) and f.selected == 0 and f.slots[1]["kind"] == "bandage" and f.slots[1]["count"] == 2, "fremde Plätze tauschen")
+	# Benutzen läuft weiter und verbraucht den richtigen Stapel
+	f.select(1)
+	f.start_use(20.0, 50.0, 0.0)
+	_check(f.swap(1, 4) and f.is_using() and f.tick(22.0) == "bandage" and f.slots[4]["count"] == 1, "Benutzen nach dem Tausch")
+	# Ablegen trifft, was man hält
+	_check(f.swap(2, 4) and f.selected == 2 and f.drop_selected()["kind"] == "bandage" and f.slots[4]["kind"] == "rifle", "Ablegen nach dem Tausch")
+	# Leere Hand bleibt stehen und bekommt den Gegenstand, von beiden Seiten
+	_check(f.item().is_empty() and f.swap(4, 2) and f.selected == 2 and f.item()["kind"] == "rifle", "in die leere Hand gezogen")
+	f.drop_selected()
+	_check(f.swap(2, 0) and f.selected == 2 and f.item()["kind"] == "sniper", "leere Hand als erster Platz")
+	_check(f.drop_all().size() == 1, "beim Tauschen ging etwas verloren")
+
+
+## Jeder Gegenstand hat ein Modell, aus dem das Vorschaubild entsteht (gezeichnet wird nur mit Grafik).
+func _test_icons() -> void:
+	var keys := BrIcons.all_keys()
+	_check(keys.size() == Rules.WEAPONS.size() * 5 + Rules.ITEMS.size(), "%d Vorschaubilder" % keys.size())
+	var maker := BrIcons.new()
+	for key: Array in keys:
+		var model := maker._make_model(key[0], key[1], 1.6)
+		var box := AABB()
+		for part: MeshInstance3D in model.get_children():
+			var own: AABB = model.transform * part.transform * part.mesh.get_aabb()
+			box = own if box.size == Vector3.ZERO else box.merge(own)
+		_check(box.size.x > 0.3 and box.size.y > 0.3 and box.get_center().length() < 2.0, "Vorschaubild %s: %s" % [key, box])
+		model.free()
+	maker.free()
+	_check(BrIcons.icon({}) == null, "Bild für nichts")
+
+
 # --- Echte Runde: Spieler 1 ist Host (also auch Kamera und Anzeige), 2 bis 4 sind Gegner ----------
 
 func _test_game() -> void:
@@ -224,8 +283,10 @@ func _test_game() -> void:
 	await _test_shots()
 	await _test_explosions()
 	await _test_vitals()
+	await _test_server_swap()
 	await _test_out()
 	await _test_local()
+	await _test_inventory()
 	_stop()
 	_done.append("solo")
 
@@ -644,6 +705,138 @@ func _test_local() -> void:
 	for i in 3:
 		_game._process(0.016)
 		await get_tree().process_frame
+
+
+# --- Umsortieren: Server und Fenster ------------------------------------------------------------------
+
+func _test_server_swap() -> void:
+	await _reset()
+	_give(2, "rifle", 2)
+	_give(2, "sniper", 3)
+	var fighter: BrFighter = _combat.fighters[2]
+	_check(_combat.server_swap(2, 0, 4) and fighter.slots[4]["kind"] == "rifle" and fighter.selected == 4, "Server tauscht nicht")
+	_check(_combat.fighters[3].slots.count({}) == 5, "Tausch trifft andere")
+	for bad: Array in [[4, 5], [-1, 4], [4, 4], [0, 2]]:
+		_check(not _combat.server_swap(2, bad[0], bad[1]), "Server nimmt Tausch %s an" % [bad])
+	_check(not _combat.server_swap(77, 0, 1), "Fremder tauscht")
+	# In der Luft, sterbend und nach dem Ausscheiden nicht; die Anzeige wird berichtigt
+	_game._phase[2] = _game.Phase.CHUTE
+	fighter.dirty = false
+	_check(not _combat.server_swap(2, 4, 0) and fighter.slots[4]["kind"] == "rifle" and fighter.dirty, "tauscht am Fallschirm")
+	_game._phase[2] = _game.Phase.GROUND
+	_game._died[2] = [_game.Cause.ZONE, -1]
+	_check(not _combat.server_swap(2, 4, 0), "tauscht sterbend")
+	_game._died.clear()
+	# Nach dem Tausch schießt und legt man ab, was man hält
+	_check(_combat.server_primary(2, _chest_at(3), false) and fighter.slots[4]["ammo"] == 29, "schießt nach dem Tausch nicht")
+	var lying: int = _loot.items.size()
+	_combat.server_drop(2)
+	_check(fighter.slots[4].is_empty() and fighter.slots[1]["kind"] == "sniper" and _loot.items.size() == lying + 1, "Ablegen nach dem Tausch")
+	_combat._shots.clear()
+
+
+func _press(code: Key, pressed := true) -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = code
+	key.keycode = code
+	key.pressed = pressed
+	get_viewport().push_input(key)
+
+
+func _mouse(pos: Vector2, pressed: bool) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = pos
+	move.global_position = pos
+	get_viewport().push_input(move, true)
+	var click := InputEventMouseButton.new()
+	click.position = pos
+	click.global_position = pos
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = pressed
+	get_viewport().push_input(click, true)
+
+
+## Das Fenster mit echten Tasten und Klicks.
+func _test_inventory() -> void:
+	var window: Control = _combat._inventory
+	_place(1, _spot)
+	_combat.fighters[1] = BrFighter.new()
+	_give(1, "rifle", 4)
+	_give(1, "grenade", -1, 2)
+	_combat.server_tick(0.1)
+	_game._process(0.016)
+	_check(not window.is_open(), "Inventar von selbst offen")
+	var at := func(slot: int) -> Vector2: return window.slot_rect(slot).get_center()
+	var kinds := func() -> Array: return _combat.fighters[1].slots.map(func(i: Dictionary) -> String: return i.get("kind", ""))
+	_press(KEY_TAB)
+	_check(window.is_open() and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Tab öffnet das Inventar nicht")
+	_press(KEY_TAB, false)
+	_check(window.is_open(), "kurzer Druck auf Tab schließt gleich wieder")
+	for i in Rules.SLOTS:
+		_check(get_viewport().get_visible_rect().encloses(window.slot_rect(i)), "Platz %d liegt außerhalb" % i)
+	# Ziehen: Gewehr (in der Hand) auf Platz 5
+	_combat._trigger = true
+	_mouse(at.call(0), true)
+	_mouse(at.call(4), false)
+	_check(kinds.call() == ["", "grenade", "", "", "rifle"] and _combat.fighters[1].selected == 4 and _combat.own_selected == 4,
+			"Ziehen tauscht nicht: %s" % [kinds.call()])
+	_game._process(0.016)
+	_check(not _combat._trigger and not _combat._clicked and _combat._shots.is_empty() and _combat.fighters[1].slots[4]["ammo"] == 30, "Inventar schießt")
+	_check(_combat._hud.slots[4].get("kind") == "rifle" and _combat._hud.selected == 4, "Slot-Leiste folgt nicht")
+	# Klick nimmt in die Hand, Ziehen von einem leeren Platz und ins Leere tut nichts
+	_mouse(at.call(1), true)
+	_mouse(at.call(1), false)
+	_check(_combat.fighters[1].selected == 1 and _combat.own_selected == 1, "Klick nimmt nicht in die Hand")
+	_mouse(at.call(0), true)
+	_mouse(at.call(1), false)
+	_mouse(at.call(1), true)
+	_mouse(Vector2(5, 5), false)
+	_check(kinds.call() == ["", "grenade", "", "", "rifle"] and window.is_open(), "leerer Platz gezogen: %s" % [kinds.call()])
+	# Zifferntaste über einem Gegenstand
+	_mouse(at.call(4), false)
+	_press(KEY_3)
+	_check(kinds.call() == ["", "grenade", "rifle", "", ""] and _combat.own_selected == 1, "Taste 3 über Platz 5: %s" % [kinds.call()])
+	_mouse(at.call(0), false)
+	_press(KEY_3)
+	_check(_combat.fighters[1].selected == 2, "Taste 3 über einem leeren Platz wählt nicht")
+	# ESC, Klick daneben und Tab schließen
+	_press(KEY_ESCAPE)
+	_check(not window.is_open() and not GameManager.local_menu_open, "ESC schließt das Inventar nicht")
+	_press(KEY_TAB)
+	_mouse(Vector2(5, 300), true)
+	_check(not window.is_open() and _combat._shots.is_empty(), "Klick daneben schließt nicht oder schießt")
+	_press(KEY_TAB)
+	_press(KEY_TAB)
+	_check(not window.is_open(), "Tab schließt nicht")
+	# Tab lange gehalten: Loslassen schließt
+	_press(KEY_TAB)
+	window._opened_at -= 1000
+	_press(KEY_TAB, false)
+	_check(not window.is_open(), "Loslassen nach langem Halten schließt nicht")
+	# Pausenmenü, Tod und Rundenende schließen; dann geht es auch nicht auf
+	for way: String in ["Menü", "Tod", "Ende"]:
+		_press(KEY_TAB)
+		_mouse(at.call(2), true)
+		_check(window.is_open(), "geht nicht auf: " + way)
+		match way:
+			"Menü":
+				GameManager.local_menu_open = true
+			"Tod":
+				_game._alive.erase(1)
+			"Ende":
+				_game._state = _game.State.DONE
+		_game._process(0.016)
+		window._process(0.016)
+		_check(not window.is_open() and window._pressed == -1, "bleibt offen: " + way)
+		_mouse(at.call(0), false)
+		_press(KEY_TAB)
+		_check(not window.is_open() and kinds.call()[2] == "rifle", "geht auf: " + way)
+		GameManager.local_menu_open = false
+		if not _game._alive.has(1):
+			_game._alive.append(1)
+		_game._state = _game.State.RUNNING
+		_game._process(0.016)
+	await get_tree().process_frame
 
 
 # --- Teams: Aufteilung je Spielerzahl -----------------------------------------------------------------

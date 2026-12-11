@@ -1131,6 +1131,13 @@ Mutation, kein Rekord.
   die Stufe (`RARITY_WEIGHTS`). Die Sniper ist selten (4 % der Waffen) und feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
 - **Inventar:** 5 Plätze für alles. Munition ist unbegrenzt (Raketenwerfer: 5 Raketen). Ist es voll,
   tauscht Aufheben den gewählten Platz. Wer ausscheidet oder geht, lässt alles fallen.
+- **Umsortieren** (`br_inventory.gd`): Tab öffnet das Inventar, Tab, ESC oder ein Klick daneben schließt
+  es (wer Tab hält, schließt mit dem Loslassen). Ziehen tauscht zwei Plätze, ein Klick nimmt den Platz in
+  die Hand, 1–5 über einem Gegenstand legt ihn auf diesen Platz. Laufen geht weiter, Schießen und Kamera
+  ruhen. Den Tausch prüft der Server (`server_swap`); was man hält, bleibt in der Hand, Nachladen und
+  Heilen laufen weiter. Beim Umfallen, Ausscheiden, Aufhelfen und Rundenende geht es von selbst zu.
+- **Vorschaubilder** (`br_icons.gd`): entstehen beim Laden einmal aus den Modellen in `br_models.gd`,
+  für jede Art in `Rules.KINDS` und jede Stufe. Ein neuer Gegenstand braucht also kein eigenes Bild.
 - **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank; beim Heilen ist man
   langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
@@ -1142,7 +1149,8 @@ Mutation, kein Rekord.
 - **Kampf** (`br_combat.gd`): Clients schicken nur Wünsche (schießen auf Punkt X, aufheben ...). Der
   Server prüft Phase, Feuerrate, Munition, Reichweite und Wände und rechnet Streuung und Treffer.
 - Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
-  `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`.
+  `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`; das Inventar mit Server und zwei
+  Clients: `tools/royale_inventar_lauf.sh AUSGABEORDNER`.
 
 ## Ein neues Minispiel hinzufügen
 

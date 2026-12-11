@@ -2,7 +2,7 @@ extends Node3D
 ## Kampf im Battle Royale: Waffen, Geschosse, Granaten, Heilung, Schilde und Inventar.
 ##
 ## Server: entscheidet alles. Ein Client schickt nur Wünsche (schießen auf Punkt X, nachladen, Platz
-##         wechseln, aufheben, ablegen); geprüft werden Phase, Feuerrate, Munition und Reichweite.
+##         wechseln, umsortieren, aufheben, ablegen); geprüft werden Phase, Feuerrate, Munition und Reichweite.
 ##         Schüsse gehen von der geprüften Position der Figur aus, die Streuung würfelt der Server.
 ## Clients: Eingaben, Kamera beim Zielen, Anzeige und Effekte.
 ##
@@ -15,6 +15,8 @@ const BrAvatarSync := preload("res://minigames/battle_royale/br_avatar_sync.gd")
 const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
 const BrTracers := preload("res://minigames/battle_royale/br_tracers.gd")
 const BrHud := preload("res://minigames/battle_royale/br_hud.gd")
+const BrIcons := preload("res://minigames/battle_royale/br_icons.gd")
+const BrInventory := preload("res://minigames/battle_royale/br_inventory.gd")
 const Models := preload("res://minigames/battle_royale/br_models.gd")
 const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd")
 const Explosion := preload("res://core/explosion.gd")
@@ -75,6 +77,7 @@ var _face_time := 0.0
 var _target := {}
 var _tracers: BrTracers
 var _hud: BrHud
+var _inventory: BrInventory
 var _scope: ScopeOverlay
 var _camera: ThirdPersonCamera
 
@@ -109,6 +112,11 @@ func setup_view(hud_parent: Control, camera: ThirdPersonCamera) -> void:
 	hud_parent.add_child(_scope)
 	_hud = BrHud.new()
 	hud_parent.add_child(_hud)
+	_inventory = BrInventory.new()
+	_inventory.moved.connect(_swap)
+	_inventory.picked.connect(_select)
+	hud_parent.add_child(_inventory)
+	BrIcons.prepare(self)
 
 
 func _add_hitbox(id: int, avatar: PlayerAvatar) -> void:
@@ -176,6 +184,12 @@ func _rpc_select(slot: int) -> void:
 		fighters[id].select(slot)
 
 
+## Zwei Plätze im Inventar tauschen.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_swap(from: int, to: int) -> void:
+	server_swap(_game.get_sender_id(), from, to)
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_drop() -> void:
 	server_drop(_game.get_sender_id())
@@ -235,6 +249,14 @@ func server_interact(id: int, is_chest: bool, number: int) -> bool:
 	if not left.is_empty():
 		_loot.spill([left], pos, _facing_angle(id))
 	return true
+
+
+func server_swap(id: int, from: int, to: int) -> bool:
+	if _may_act(id) and fighters[id].swap(from, to):
+		return true
+	if fighters.has(id): # der Client hat schon getauscht: seine Anzeige berichtigen
+		fighters[id].dirty = true
+	return false
 
 
 func server_drop(id: int) -> void:
@@ -614,7 +636,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
 		if key >= KEY_1 and key < KEY_1 + Rules.SLOTS:
-			_select(key - KEY_1)
+			var over := _inventory.hovered()
+			if over >= 0 and not own_slots[over].is_empty():
+				_swap(over, key - KEY_1)
+			else:
+				_select(key - KEY_1)
 		elif key == KEY_R:
 			_request(&"_rpc_reload", [])
 		elif key == KEY_G:
@@ -641,6 +667,17 @@ func _select(slot: int) -> void:
 		_request(&"_rpc_select", [slot])
 
 
+## Plätze tauschen; die Anzeige wartet nicht auf den Server.
+func _swap(from: int, to: int) -> void:
+	if from == to or own_slots[from].is_empty():
+		return
+	own_selected = BrFighter.selected_after_swap(own_slots, own_selected, from, to)
+	var item: Dictionary = own_slots[from]
+	own_slots[from] = own_slots[to]
+	own_slots[to] = item
+	_request(&"_rpc_swap", [from, to])
+
+
 func _interact() -> void:
 	if not _target.is_empty():
 		_request(&"_rpc_interact", [_target["chest"], _target["id"]])
@@ -664,6 +701,10 @@ func local_tick(delta: float, active: bool) -> void:
 	var weapon := Rules.is_weapon(item)
 	_hud.active = active
 	_scope.visible = false
+	_inventory.can_open = own != null and active and not own.bot and not _game.is_helping_now()
+	if _inventory.is_open(): # ein noch gedrückter Abzug zählt nach dem Schließen nicht weiter
+		_trigger = false
+		_clicked = false
 	if own == null or not active:
 		_aiming = false
 		_trigger = false
@@ -747,6 +788,9 @@ func _aim_point() -> Vector3:
 func _update_hud(item: Dictionary, weapon: bool, scoped: bool) -> void:
 	_hud.slots = own_slots
 	_hud.selected = own_selected
+	_inventory.slots = own_slots
+	_inventory.selected = own_selected
+	_hud.lift = 80.0 if _inventory.is_open() else 0.0
 	var own := _avatars.local_avatar
 	var health: float = _game.health_of(own.player_id)
 	var shield: float = _game.shield_of(own.player_id)
