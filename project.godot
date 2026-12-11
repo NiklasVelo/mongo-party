@@ -21,6 +21,7 @@ config/windows_native_icon="res://icon.ico"
 
 NetworkManager="*res://core/network_manager.gd"
 GameManager="*res://core/game_manager.gd"
+PlayerProfiles="*res://core/player_profiles.gd"
 CosmeticProgress="*res://core/cosmetics/cosmetic_progress.gd"
 
 [display]

@@ -16,6 +16,7 @@ const EmoteWheel := preload("res://ui/emote_wheel.gd")
 ## avatar_sync.gd sie gleichzeitig im Hintergrund, und unter Last bleibt der Client dabei
 ## manchmal im Ladescreen hängen.
 const PlayerAvatarScene := preload("res://core/character/player_avatar.tscn")
+const PlayerAdmin := preload("res://core/player_admin.gd")
 const SplashScreen := preload("res://ui/splash_screen.gd")
 
 enum Screen { NONE, MAIN_MENU, LOBBY, IN_GAME }
@@ -35,6 +36,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _ready() -> void:
+	# Werkzeug des Server-Betreibers: kein Spiel, nur den Spieler-Speicher ansehen oder ändern
+	if CmdLine.has_flag("admin"):
+		_run_admin()
+		return
 	get_tree().node_added.connect(VisualStyle.on_node_added)
 	Settings.apply_all(get_tree())
 	# Shader-Varianten der Effekte schon beim Start kompilieren (siehe shader_warmup.gd)
@@ -51,6 +56,7 @@ func _ready() -> void:
 	if CmdLine.has_flag("server"):
 		_start_dedicated_server()
 		return
+	NetworkManager.get_identity() # Spieler-ID, beim allerersten Start wird der Schlüssel angelegt
 	add_child(EmoteWheel.new())
 
 	# Einleitung mit Musik (Logo, Kamerafahrt, Titel). Zum Testen überspringen: --no-intro
@@ -84,6 +90,13 @@ func _blend_into_menu(splash: SplashScreen) -> void:
 	menu.visible = true
 	await splash.finished
 	menu.reveal()
+
+
+func _run_admin() -> void:
+	var args := OS.get_cmdline_user_args()
+	var result := PlayerAdmin.new(PlayerProfiles.get_store()).run(args.slice(args.find("--admin") + 1))
+	print(result["text"])
+	get_tree().quit(0 if result["ok"] else 1)
 
 
 func _start_dedicated_server() -> void:
