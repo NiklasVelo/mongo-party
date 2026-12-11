@@ -31,7 +31,7 @@ const SHOT_RANGE := 150.0
 # --- Runner ---
 const DASH_SPEED := 17.0
 const DASH_TIME := 0.22
-const DASH_COOLDOWN := 3.0
+const DASH_COOLDOWN := 5.0
 
 # --- Rauch ---
 const SMOKE_FIRST := 7.0

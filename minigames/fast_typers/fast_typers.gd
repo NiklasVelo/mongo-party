@@ -31,6 +31,13 @@ const MIN_LANES := 8
 const FRONT_Z := 4.6
 const CAMERA_FOV := 45.0
 const KEY_ROWS: Array[String] = ["QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "YXCVBNM,.-ß"]
+## Oberkante des Rasens (siehe _build_track)
+const GRASS_Y := -0.1
+## Riesentastatur: Mitte, Neigung (Grad) und Maßstab. Steiler oder größer verschwindet sie weiter
+## hinter der Zeitanzeige.
+const KEYBOARD_Z := -7.65
+const KEYBOARD_TILT := 20.0
+const KEYBOARD_SCALE := 0.85
 
 const COLOR_TYPED := "6fdc7f"
 const COLOR_WRONG := "c62828"
@@ -577,10 +584,15 @@ func _build_track() -> void:
 ## Hinter der Bahn steht eine riesige Tastatur; die eigenen Treffer drücken dort die Tasten.
 func _build_keyboard() -> void:
 	var board := Node3D.new()
-	board.position = Vector3(-1.5, 0.0, -8.5)
-	board.rotation.x = deg_to_rad(38)
+	var size := Vector3(18.5, 0.4, 5.4)
+	var tilt := deg_to_rad(KEYBOARD_TILT)
+	# Gekippt wird um die Mitte: so weit anheben, dass die vordere Unterkante auf dem Rasen aufliegt
+	var lift := (size.y * cos(tilt) + size.z / 2.0 * sin(tilt)) * KEYBOARD_SCALE
+	board.position = Vector3(-1.5, GRASS_Y + lift, KEYBOARD_Z)
+	board.rotation.x = tilt
+	board.scale = Vector3.ONE * KEYBOARD_SCALE
 	add_child(board)
-	_add_box(Vector3(18.5, 0.4, 5.4), Vector3(0, -0.2, 0), SurfaceMaterial.make(Color(0.16, 0.17, 0.22), SurfaceMaterial.Kind.PLASTER), board)
+	_add_box(size, Vector3(0, -size.y / 2.0, 0), SurfaceMaterial.make(Color(0.16, 0.17, 0.22), SurfaceMaterial.Kind.PLASTER), board)
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(1.35, 0.7, 1.35)
 	var mat := _flat(Color(0.88, 0.88, 0.92))

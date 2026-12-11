@@ -8,11 +8,14 @@ extends Minigame
 ## Der Rempelnde erkennt den Treffer auf seinem Rechner und meldet ihn; der Server prüft
 ## (Sprint kurz vorher gestartet, Abstand plausibel) und schickt den Stoß an alle –
 ## die getroffene Figur stößt sich selbst weg (Bewegung ist client-autoritativ).
+## Mutation „Schneebälle“: Der Server wirft (_throw_snowball), alle sehen denselben Ball fallen
+## (snowballs.gd); wer getroffen wird, meldet es, und der Server verteilt den Stoß wie beim Rempeln.
 ## Leichtes Schieben ohne Sprint macht jeder Client selbst (weicher Abstand zu anderen).
 
 const Teams := preload("res://core/teams.gd")
 const WaterShader := preload("res://minigames/flieger/water.gdshader")
 const IceShader := preload("res://minigames/sumo_ring/ice.gdshader")
+const Snowballs := preload("res://minigames/sumo_ring/snowballs.gd")
 
 ## Durchgänge: 3, ab 4 Spielern 2 (siehe setup)
 var _durchgaenge := 3
@@ -49,6 +52,33 @@ const KNOCK_UP := 4.0
 const BODY_DISTANCE := 0.85
 ## Wer innerhalb dieser Zeit gerempelt hat, bekommt den Stoß ins Wasser zugeschrieben.
 const CREDIT_TIME := 4.0
+
+# Mutation „Schneebälle“
+const SNOW := "schneebaelle"
+## Erster Ball so lange nach dem „Los!“.
+const SNOW_START := 2.5
+## Bälle pro Sekunde am Anfang: Grundwert und je lebendem Spieler.
+const SNOW_RATE := 0.6
+const SNOW_RATE_PER_PLAYER := 0.15
+## Auf das Wievielfache es bis SNOW_FULL Sekunden ansteigt.
+const SNOW_RATE_END := 2.5
+const SNOW_FULL := 40.0
+## So viele sind höchstens zugleich in der Luft.
+const SNOW_MAX := 20
+const SNOW_RADIUS := 1.25
+const SNOW_RADIUS_BIG := 2.0
+const SNOW_BIG_CHANCE := 0.15
+## Anteil der Bälle, die in die Nähe eines Spielers zielen; die anderen fallen irgendwohin.
+const SNOW_AIMED := 0.5
+## Stoß in der Mitte und am Rand der Trefferfläche. Schwächer als ein Rempler (KNOCK_SPEED).
+const SNOW_KNOCK := 9.0
+const SNOW_KNOCK_EDGE := 6.0
+const SNOW_KNOCK_UP := 3.5
+## So lange nach einem Treffer trifft einen kein weiterer.
+const SNOW_IMMUNE := 0.8
+## So viel später (Laufzeit im Netz) oder früher darf ein Treffer gemeldet werden.
+const SNOW_LATE := 1.0
+const SNOW_EARLY := 0.25
 
 const ICE_TOP := Color(0.74, 0.86, 0.94)
 const ICE_TOP2 := Color(0.68, 0.82, 0.92)
@@ -102,6 +132,13 @@ var _out_order: Array = []
 var _last_dash: Dictionary = {} # Peer-ID -> Zeitpunkt (ms)
 var _bumped: Dictionary = {} # Peer-ID -> im laufenden Sprint gerempelte Gegner
 var _last_bump: Dictionary = {} # Opfer -> [Rempler, Zeitpunkt ms]
+var _snow_wait := 0.0
+var _snow_id := 0
+var _snow_live: Dictionary = {} # Kennung -> { "pos", "radius", "drift", "lands" (_fight_time), "hit" }
+var _last_snow: Dictionary = {} # Getroffener -> _fight_time
+
+# Mutation „Schneebälle“ (sonst null)
+var _snowballs: Snowballs
 
 # Nur Testbots
 var _bot_dash_wait := 1.0
@@ -114,6 +151,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_rings = 3 + ceili(p_players.size() / 3.0)
 	_build_scene()
 	_build_ice()
+	if has_mutation(SNOW):
+		_snowballs = Snowballs.new()
+		add_child(_snowballs)
+		_snowballs.prepare()
+		_snowballs.landed.connect(_on_snowball_landed)
 	_alive = p_players.duplicate()
 	for group in _groups():
 		_points[group] = 0
@@ -264,6 +306,9 @@ func _begin_fight() -> void:
 			breakable += 1
 	_shrink_interval = (ROUND_TIME - SHRINK_END_BEFORE - SHRINK_START) / maxf(1.0, breakable)
 	_shrink_timer = SHRINK_START
+	_snow_wait = SNOW_START
+	_snow_live.clear()
+	_last_snow.clear()
 	_on_fight()
 	rpc_clients(&"_rpc_fight")
 
@@ -290,6 +335,8 @@ func _server_fight_tick(delta: float) -> void:
 			_cracking.erase(index)
 			_on_break(index)
 			rpc_clients(&"_rpc_break", index)
+	if _snowballs:
+		_server_snow_tick(delta)
 	if _alive_groups().size() <= 1 and players.size() > 1:
 		_timer = minf(_timer, 1.0)
 	elif _alive.is_empty():
@@ -347,12 +394,80 @@ func _rpc_bump(victim: int, dir: Vector3) -> void:
 	rpc_clients(&"_rpc_bonk", victim, impulse)
 
 
+# --- Server: Schneebälle -------------------------------------------------------------
+
+func _server_snow_tick(delta: float) -> void:
+	for id: int in _snow_live.keys():
+		if _fight_time > _snow_live[id]["lands"] + SNOW_LATE:
+			_snow_live.erase(id)
+	_snow_wait -= delta
+	# Steht der Sieger fest, fällt nichts mehr
+	if _snow_wait > 0.0 or _snowballs.active.size() >= SNOW_MAX or _is_decided():
+		return
+	_snow_wait = randf_range(0.6, 1.4) / _snow_rate()
+	var spot := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * _safe_radius()
+	if randf() < SNOW_AIMED and not _alive.is_empty():
+		var avatar := _avatars.get_avatar(_alive.pick_random())
+		if avatar:
+			spot = Vector2(avatar.global_position.x, avatar.global_position.z) + Vector2.from_angle(randf() * TAU) * randf() * 1.5
+			spot = spot.limit_length(_safe_radius())
+	_throw_snowball(Vector3(spot.x, 0, spot.y), SNOW_RADIUS_BIG if randf() < SNOW_BIG_CHANCE else SNOW_RADIUS,
+			Vector3(1, 0, 0).rotated(Vector3.UP, randf() * TAU) * randf_range(2.0, 6.0))
+
+
+## Bälle pro Sekunde: mehr bei mehr Spielern, und im Lauf des Durchgangs immer mehr.
+func _snow_rate() -> float:
+	return (SNOW_RATE + SNOW_RATE_PER_PLAYER * _alive.size()) * lerpf(1.0, SNOW_RATE_END, clampf(_fight_time / SNOW_FULL, 0.0, 1.0))
+
+
+func _is_decided() -> bool:
+	return _alive.is_empty() or (_alive_groups().size() <= 1 and players.size() > 1)
+
+
+## drift: so weit seitlich versetzt fängt der Ball oben an.
+func _throw_snowball(pos: Vector3, radius: float, drift: Vector3) -> void:
+	_snow_id += 1
+	_snow_live[_snow_id] = { "pos": pos, "radius": radius, "drift": drift,
+			"lands": _fight_time + Snowballs.FALL_TIME, "hit": [] }
+	_on_snowball(_snow_id, pos, radius, drift)
+	rpc_clients(&"_rpc_snowball", _snow_id, pos, radius, drift)
+
+
+## Wer unter einem Schneeball stand, meldet es selbst (wie beim Rempeln: Seine Figur steht nur bei
+## ihm genau da, wo er sie sieht). offset: wo er stand, von der Mitte des Einschlags aus.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_snow_hit(ball_id: int, offset: Vector3) -> void:
+	if not is_server() or _state != State.FIGHT or not _snow_live.has(ball_id) or _is_decided():
+		return
+	var victim := get_sender_id()
+	var ball: Dictionary = _snow_live[ball_id]
+	if not _alive.has(victim) or ball["hit"].has(victim) or _fight_time < ball["lands"] - SNOW_EARLY \
+			or _fight_time > ball["lands"] + SNOW_LATE:
+		return
+	var avatar := _avatars.get_avatar(victim)
+	offset.y = 0.0
+	if avatar == null or not offset.is_finite() or offset.length() > ball["radius"] + 0.01 \
+			or avatar.global_position.distance_to(ball["pos"]) > 5.0:
+		return
+	ball["hit"].append(victim)
+	if _fight_time - float(_last_snow.get(victim, -100.0)) < SNOW_IMMUNE:
+		return
+	_last_snow[victim] = _fight_time
+	# Genau in der Mitte: dorthin, wohin der Ball flog
+	var dir := offset if offset.length() > 0.1 else -(ball["drift"] as Vector3)
+	var impulse := dir.normalized() * lerpf(SNOW_KNOCK, SNOW_KNOCK_EDGE, offset.length() / ball["radius"]) + Vector3.UP * SNOW_KNOCK_UP
+	_on_bonk(victim, impulse)
+	rpc_clients(&"_rpc_bonk", victim, impulse)
+
+
 func _eliminate(victim: int, cause: String) -> void:
 	var group := _group_of(victim)
 	_alive.erase(victim)
 	var pusher := -1
 	if _last_bump.has(victim) and Time.get_ticks_msec() - int(_last_bump[victim][1]) < CREDIT_TIME * 1000.0:
 		pusher = _last_bump[victim][0]
+	elif cause == "" and _snowballs and _fight_time - float(_last_snow.get(victim, -100.0)) < CREDIT_TIME:
+		cause = "wurde vom Schneeball erwischt"
 	NetworkManager.log_info("Sumo-Ring: %s ist raus (%s)" % [get_player_name(victim),
 			cause if cause != "" else "gestoßen von %s" % get_player_name(pusher) if pusher >= 0 else "abgerutscht"])
 	if not _alive_groups().has(group):
@@ -437,6 +552,11 @@ func _rpc_bonk(victim: int, impulse: Vector3) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_snowball(id: int, pos: Vector3, radius: float, drift: Vector3) -> void:
+	_on_snowball(id, pos, radius, drift)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_out(victim: int, pusher: int, cause: String) -> void:
 	_alive.erase(victim)
 	_on_out(victim, pusher, cause)
@@ -462,6 +582,7 @@ func _on_prepare(data: Dictionary) -> void:
 	_state = State.PREP
 	_round = data["round"]
 	_reset_ice()
+	_clear_snowballs()
 	var spawn: Dictionary = data["spawn"]
 	_alive.clear()
 	for id: int in spawn:
@@ -588,6 +709,7 @@ func _on_out(victim: int, pusher: int, cause: String) -> void:
 
 func _on_round_end(result: Dictionary) -> void:
 	_state = State.END
+	_clear_snowballs()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 	_points = result["points"]
@@ -608,12 +730,40 @@ func _on_round_end(result: Dictionary) -> void:
 	_update_scores(result["points"], result["gained"])
 
 
+func _on_snowball(id: int, pos: Vector3, radius: float, drift: Vector3) -> void:
+	if _snowballs and _state == State.FIGHT:
+		_snowballs.add(id, pos, radius, drift)
+
+
+## Auf jedem Rechner: Ein Ball schlägt ein. Jeder prüft nur die eigene Figur.
+func _on_snowball_landed(id: int, pos: Vector3, radius: float) -> void:
+	if _camera:
+		if _ice_at(pos):
+			Sfx.play_at("landung", pos, -4.0, 8.0, 0.1, 0.8)
+		else:
+			Sfx.play_at("platsch", pos, -10.0, 8.0)
+	if _state != State.FIGHT or not _own_alive():
+		return
+	var own := _avatars.local_avatar
+	var offset := own.global_position - pos
+	offset.y = 0.0
+	if own.global_position.y > OUT_Y and offset.length() <= radius:
+		rpc_server(&"_rpc_snow_hit", id, offset)
+
+
+func _clear_snowballs() -> void:
+	_snow_live.clear()
+	if _snowballs:
+		_snowballs.clear()
+
+
 func _on_player_left(id: int) -> void:
 	_avatars.remove(id)
 
 
 func _on_game_over(text: String, winners: Array) -> void:
 	_state = State.DONE
+	_clear_snowballs()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 		avatar.forced_anim = "cheer" if winners.has(avatar.player_id) else "idle"
@@ -715,6 +865,13 @@ func _update_camera() -> void:
 func _bot_brain(pos: Vector3) -> Vector2:
 	var safe := _safe_radius() - 1.2
 	var flat := Vector2(pos.x, pos.z)
+	if _snowballs:
+		# Jedem zweiten Schneeball ausweichen
+		for id: int in _snowballs.active:
+			var ball: Dictionary = _snowballs.active[id]
+			var away := flat - Vector2(ball["pos"].x, ball["pos"].z)
+			if id % 2 == 0 and away.length() < ball["radius"] + 0.3:
+				return (away - flat * 0.2).normalized()
 	if flat.length() > safe:
 		return -flat.normalized()
 	var target := _bot_target(pos)
@@ -758,6 +915,19 @@ func _bot_tick(delta: float) -> void:
 
 func _outer_radius() -> float:
 	return CORE_RADIUS + _rings * RING_WIDTH
+
+
+## Ist hier noch Eis?
+func _ice_at(pos: Vector3) -> bool:
+	var flat := Vector3(pos.x, 0, pos.z)
+	if flat.length() <= CORE_RADIUS:
+		return true
+	var ring := int((flat.length() - CORE_RADIUS) / RING_WIDTH)
+	var best := -1
+	for i in _pieces.size():
+		if _piece_ring[i] == ring and (best < 0 or _piece_home[i].distance_squared_to(flat) < _piece_home[best].distance_squared_to(flat)):
+			best = i
+	return best >= 0 and _piece_state[best] != Piece.BROKEN
 
 
 ## Radius, bis zu dem die Scholle noch sicher steht (äußerster intakter Ring).

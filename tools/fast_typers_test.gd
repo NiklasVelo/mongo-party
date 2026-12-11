@@ -28,6 +28,7 @@ func _ready() -> void:
 	await _test_rejection()
 	await _test_ranking()
 	await _test_time_limit()
+	await _test_keyboard()
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 960), Vector2i(1720, 720)]:
 		await _test_layout(window)
 	_game.free()
@@ -275,6 +276,29 @@ func _test_time_limit() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check(_ranking == [[1, 2]], "ohne Tippen kein Gleichstand: %s" % [_ranking])
+
+
+## Die Riesentastatur liegt auf dem Rasen auf: nichts steckt im Boden, auch keine gedrückte Taste.
+func _test_keyboard() -> void:
+	await _start_game(2)
+	_game.set_process(false) # sonst federn die Tasten zurück
+	for key: String in _game._keycaps:
+		_game._push_keycap(key)
+	var board: Node3D = _game._keycaps["A"].get_parent()
+	var lowest := INF
+	for part: MeshInstance3D in board.find_children("*", "MeshInstance3D", true, false):
+		var bottom := (part.global_transform * part.get_aabb()).position.y
+		lowest = minf(lowest, bottom)
+		_check(bottom > _game.GRASS_Y - 0.001, "Tastatur steckt %.2f m im Boden" % (_game.GRASS_Y - bottom))
+	_check(absf(lowest - _game.GRASS_Y) < 0.01, "Tastatur schwebt %.2f m über dem Boden" % (lowest - _game.GRASS_Y))
+	# Gedrückt ragt jede Taste noch aus dem Gehäuse (sonst flackern ihre Oberseiten)
+	for cap: MeshInstance3D in _game._keycaps.values():
+		_check(cap.position.y + cap.get_aabb().end.y > 0.1, "gedrückte Taste verschwindet im Gehäuse")
+	# Alle Reihen sind im Bild
+	var camera: Camera3D = _game.get_node("Camera")
+	var screen := get_viewport().get_visible_rect()
+	for cap: MeshInstance3D in _game._keycaps.values():
+		_check(screen.has_point(camera.unproject_position(cap.global_position)), "Taste außerhalb des Bildes")
 
 
 ## Passt alles ins Bild? Figuren und Text dürfen sich nicht verdecken.

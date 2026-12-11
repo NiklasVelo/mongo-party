@@ -19,7 +19,7 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
              Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
-assets/kosmetik/ Hüte, Haare, Masken und Bärte (je eine JSON-Datei, siehe docs/kosmetik.md)
+assets/kosmetik/ Hüte, Haare, Masken, Bärte und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
 assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
 tools/       Hilfsskripte (z. B. Fragen prüfen)
@@ -138,7 +138,11 @@ Im Repo endet die Version immer auf `-dev`.
 
 **Änderungsnotizen** stehen in `docs/patchnotes/<Version>.md`: nur das Wichtigste, grob
 zusammengefasst, als einfache `- `-Liste ohne weiteres Markdown (der Launcher zeigt reinen Text).
-Fehlt die Datei, werden es die Commit-Titel seit dem letzten Release.
+**Keine Namen von Minispielen oder Mutationen nennen** (das verrät Überraschungen), nur allgemein:
+„ein neues Minispiel“, „neue Mutationen“. Das prüft `tools/patchnotes_pruefen.py`, auch bei
+GitHub für jeden Pull Request und jeden Push auf `dev`. Schon veröffentlichte Versionen prüft es
+nicht; Fehlalarme kommen in `docs/patchnotes/ausnahmen.txt`. Fehlt die Datei zur Version, steht im
+Release nur ein allgemeiner Satz.
 
 Im Spiel steht die Version im Hauptmenü unten rechts. **Nur gleiche Versionen spielen
 zusammen:** Server und Client vergleichen sie beim Verbinden, bevor der erste RPC läuft
@@ -514,15 +518,17 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 ## Kosmetik
 
 Hüte, Haare, Masken und Bärte für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
-(drei Plätze: Haare/Hut, Gesicht, Bart). Die meisten schaltet man durch Erfolge frei, z. B. ein
+(vier Plätze: Haare/Hut, Gesicht, Bart und das Auto fürs Kartrennen). Die meisten schaltet man durch Erfolge frei, z. B. ein
 bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
 Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
 grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
 ihrer Kosmetik links und rechts auf der Bühne.
+Test des Fensters: `godot --headless --path . res://tools/kosmetik_menue_test.tscn`.
 
 Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
 Programmieren: [`docs/kosmetik.md`](docs/kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,
-Tests: `godot --headless --path . --script tools/kosmetik_test.gd`.
+Tests: `godot --headless --path . --script tools/kosmetik_test.gd`, für die Autos auch
+`tools/kart_test.tscn` und `tools/kart_abgleich_lauf.sh` (Server und zwei Clients).
 
 ## Emotes
 
@@ -663,6 +669,16 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   stößt sich selbst weg, weil Bewegung client-autoritativ ist.
 - Eis-Shader `minigames/sumo_ring/ice.gdshader`: Vertex-Farben, feine Voronoi-Risslinien,
   Glanz und heller Rand; `tint` färbt ein Stück (rotes Blinken vor dem Abbrechen).
+- **Mutation „Schneebälle“ (20 %):** Schneebälle fallen vom Himmel, im Lauf des Durchgangs immer
+  mehr (`SNOW_RATE…` in `sumo_ring.gd`). 1,4 s vorher erscheint am Boden ein Schatten mit
+  violettem Rand: Das ist genau die Trefferfläche. Wer beim Einschlag darin steht, fliegt rund 4 m
+  weg, in der Mitte weiter als am Rand, und ist danach 0,8 s geschützt. Die Hälfte zielt in die
+  Nähe eines Spielers, der Rest fällt irgendwohin; steht der Sieger fest, fällt nichts mehr.
+  - Der Server wirft (`_rpc_snowball`), alle zeigen denselben Ball (`snowballs.gd`). Den Treffer
+    meldet wie beim Rempeln, wer ihn auf seinem Rechner sieht, hier der Getroffene; der Server
+    prüft (Ball, Zeitpunkt, Abstand) und verteilt den Stoß.
+  - Tests: `godot --headless --path . res://tools/sumo_schnee_test.tscn`, über das Netz
+    `tools/sumo_schnee_lauf.sh AUSGABEORDNER`.
 - Neu in `PlayerAvatar`: `accel_factor` (< 1 = rutschig). Der Wasser-Shader des Fliegers
   hat jetzt `wave_scale` für kleinere Szenen.
 
@@ -712,7 +728,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   rot-weiße Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das
   Start/Ziel-Tor, 4 leuchtende Boost-Felder und 110 Bäume (feste Saat).
 - Kart (`kart.gd`): Go-Kart in Spielerfarbe mit sitzender Figur, drehenden und lenkenden
-  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme.
+  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor,
+  Hai …) sind Kosmetik, reine Optik (`docs/kosmetik.md`, „Autos fürs Kartrennen“).
 - Fahren ist client-autoritativ wie im Flieger: Jeder rechnet sein Kart selbst (Arcade-Physik
   ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 30-mal pro Sekunde seinen Zustand
   mit Zeitstempel. Fremde Karts spielt `StateBuffer` (`core/state_buffer.gd`) 0,12 s verzögert
@@ -1062,7 +1079,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Ab 3 Spielern, nur solo. 3 Durchgänge à max. 75 s; je Durchgang 1 Sniper (ab 5 Spielern 2, ab 11 drei),
   ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren.
 - **Runner** (Third Person, 1 Leben): vom Start über Markt und Baustelle in den Rohbau laufen,
-  springen, ducken, **Shift = Dash** (alle 3 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
+  springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
   wechselt in die Ego-Sicht und kann die Sniper erschießen.
 - **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
   schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
@@ -1079,6 +1096,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Alle Werte stehen in `rules.gd`, Strecke und Deckungen in `course.gd`. Keine offene Stelle
   ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
+- Test (Dash): `godot --headless --path . res://tools/runner_sniper_test.tscn`.
 
 ## Mongo Royale
 
@@ -1105,6 +1123,9 @@ Mutation, kein Rekord.
   hat, beim Erledigen durch Treffer für den letzten Schützen.
 - **Karte** (`br_map.gd`): Insel, 254 × 254 m begehbar, aus fester Saat. Kleinstadt in der Mitte, Wald
   (NW), Schneeberg (NO), Western-Wüste (SW), Hafen (SO); 28 begehbare Häuser, Liste `HOUSES`.
+  Gegen Schüsse quer über die Insel: Hügelrücken zwischen den Gebieten (`RIDGES`), hohe Deckung auf
+  den langen Sichtlinien (`COVER`) und wenige Fenster (`_has_window`). Wer an der Karte etwas ändert,
+  misst mit `godot --headless --path . res://tools/battle_royale_sicht.tscn` nach.
   Alles wird je 64-m-Kachel und Material zu einem Mesh zusammengefasst (zusammen knapp 100),
   der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
   Clients gleich sein.
@@ -1116,9 +1137,16 @@ Mutation, kein Rekord.
   Schrotflinte, Sniper (mit Zielfernrohr) und Raketenwerfer. Jede gibt es in **Seltenheitsstufen**:
   grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
   Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
-  die Stufe (`RARITY_WEIGHTS`). Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
+  die Stufe (`RARITY_WEIGHTS`). Die Sniper ist selten (4 % der Waffen) und feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
 - **Inventar:** 5 Plätze für alles. Munition ist unbegrenzt (Raketenwerfer: 5 Raketen). Ist es voll,
   tauscht Aufheben den gewählten Platz. Wer ausscheidet oder geht, lässt alles fallen.
+- **Umsortieren** (`br_inventory.gd`): Tab öffnet das Inventar, Tab, ESC oder ein Klick daneben schließt
+  es (wer Tab hält, schließt mit dem Loslassen). Ziehen tauscht zwei Plätze, ein Klick nimmt den Platz in
+  die Hand, 1–5 über einem Gegenstand legt ihn auf diesen Platz. Laufen geht weiter, Schießen und Kamera
+  ruhen. Den Tausch prüft der Server (`server_swap`); was man hält, bleibt in der Hand, Nachladen und
+  Heilen laufen weiter. Beim Umfallen, Ausscheiden, Aufhelfen und Rundenende geht es von selbst zu.
+- **Vorschaubilder** (`br_icons.gd`): entstehen beim Laden einmal aus den Modellen in `br_models.gd`,
+  für jede Art in `Rules.KINDS` und jede Stufe. Ein neuer Gegenstand braucht also kein eigenes Bild.
 - **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank; beim Heilen ist man
   langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
@@ -1126,10 +1154,12 @@ Mutation, kein Rekord.
 - **Lootdrops:** zwei oder drei je Runde (`DROP_TIMES`), am Fallschirm in den Kreis, in den die Zone
   als Nächstes schrumpft. Angesagt, mit Rauchsäule und als goldenes Quadrat auf der Minikarte.
   Darin: immer eine lila oder goldene Waffe und Heilung oder Schild.
+- **Lauftempo:** 93 % des üblichen (`RUN_SPEED`, rund 6 m/s), beim Zielen und Heilen noch weniger.
 - **Kampf** (`br_combat.gd`): Clients schicken nur Wünsche (schießen auf Punkt X, aufheben ...). Der
   Server prüft Phase, Feuerrate, Munition, Reichweite und Wände und rechnet Streuung und Treffer.
 - Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
-  `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`.
+  `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`; das Inventar mit Server und zwei
+  Clients: `tools/royale_inventar_lauf.sh AUSGABEORDNER`.
 
 ## Ein neues Minispiel hinzufügen
 

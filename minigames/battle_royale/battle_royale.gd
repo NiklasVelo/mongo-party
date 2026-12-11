@@ -6,7 +6,8 @@ extends Minigame
 ##         ist wie überall client-autoritativ, aber jede Meldung wird geprüft (_check_report).
 ## Clients: steuern ihre Figur; in der Luft rechnet _air_tick statt PlayerAvatar.
 ##
-## Aufgeteilt in: br_combat.gd (Waffen, Inventar, Heilung, Schild), br_loot.gd (Kisten, Beute),
+## Aufgeteilt in: br_combat.gd (Waffen, Inventar, Heilung, Schild), br_inventory.gd (Fenster),
+## br_icons.gd (Vorschaubilder), br_loot.gd (Kisten, Beute),
 ## br_fighter.gd (Inventar und Feuerrate eines Spielers), br_revive.gd (am Boden, Wiederbeleben),
 ## br_rules.gd (alle Werte).
 ##
@@ -45,7 +46,7 @@ const CHUTE_STEER := 8.0
 const MAX_AIR_TIME := 20.0
 
 # --- Prüfung der Meldungen (m/s; etwas großzügiger als die echten Werte) ---
-const MAX_RUN := 8.5
+const MAX_RUN := 7.9
 const MAX_RISE := 10.0
 const MAX_DROP := 50.0
 const MAX_AIR_SIDE := 15.0

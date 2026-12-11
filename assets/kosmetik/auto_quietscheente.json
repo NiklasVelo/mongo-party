@@ -1,0 +1,29 @@
+{
+	"name": "Quietscheente",
+	"description": "Quietscht auch ohne Reifen.",
+	"slot": "kart",
+	"unlock": {"type": "last_places", "count": 4},
+	"wheels": {"front_radius": 0.28, "rear_radius": 0.32, "width": 0.28, "rim": "#ff8a1f"},
+	"parts": [
+		{"shape": "cylinder", "sides": 8, "color": "#3a3a40", "pos": [0, 0.28, -0.85], "rot": [0, 0, 90], "radius": 0.06, "height": 1.4},
+		{"shape": "cylinder", "sides": 8, "color": "#3a3a40", "pos": [0, 0.32, 0.8], "rot": [0, 0, 90], "radius": 0.06, "height": 1.4},
+		{"shape": "ball", "half": true, "sides": 20, "color": "#ffd21f", "pos": [0, 0.62, 0.05], "rot": [180, 0, 0], "size": [1.14, 0.92, 2.7]},
+		{"shape": "ring", "sides": 24, "color": "#ffd21f", "pos": [0, 0.68, 0.05], "radius": 0.51, "thickness": 0.075, "scale": [1.1, 1.7, 2.3]},
+		{"shape": "cylinder", "color": "#ffd21f", "pos": [0, 0.78, -1.1], "radius": 0.3, "top_radius": 0.2, "height": 0.36},
+		{"shape": "ball", "color": "#ffd21f", "pos": [0, 0.98, -1.18], "size": [0.66, 0.6, 0.66]},
+		{"shape": "ball", "color": "#ff8a1f", "pos": [0, 0.96, -1.52], "size": [0.4, 0.1, 0.4]},
+		{"shape": "ball", "color": "#f0701a", "pos": [0, 0.88, -1.48], "size": [0.3, 0.08, 0.32]},
+		{"shape": "ball", "color": "#ffffff", "pos": [0.2, 1.08, -1.38], "size": [0.18, 0.2, 0.16], "mirror": true},
+		{"shape": "ball", "color": "#15151a", "pos": [0.21, 1.08, -1.45], "size": [0.09, 0.11, 0.08], "mirror": true, "outline": false},
+		{"shape": "cylinder", "color": "spieler", "pos": [0, 1.26, -1.12], "rot": [10, 0, 0], "radius": 0.26, "top_radius": 0.22, "height": 0.12},
+		{"shape": "cylinder", "color": "#ffffff", "pos": [0, 1.21, -1.13], "rot": [10, 0, 0], "radius": 0.28, "height": 0.07},
+		{"shape": "ring", "sides": 18, "color": "spieler", "pos": [0, 0.78, -1.12], "radius": 0.25, "thickness": 0.07},
+		{"shape": "cylinder", "sides": 4, "color": "#ffd21f", "pos": [0, 0.84, 1.28], "rot": [38, 0, 0], "radius": 0.3, "top_radius": 0.03, "height": 0.5},
+		{"shape": "cylinder", "color": "#5a5a62", "pos": [0, 0.48, 1.36], "rot": [90, 0, 0], "radius": 0.08, "height": 0.4}
+	],
+	"groups": [
+		{"pivot": [0.6, 0.86, -0.1], "swing": 0.5, "mirror": true, "parts": [
+			{"shape": "ball", "color": "#f2b600", "pos": [0.68, 0.72, 0.02], "rot": [18, 0, 0], "size": [0.14, 0.36, 0.8]}
+		]}
+	]
+}

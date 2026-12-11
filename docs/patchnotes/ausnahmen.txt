@@ -1,0 +1,2 @@
+# Wendungen, die tools/patchnotes_pruefen.py in Patchnotes durchlässt, eine je Zeile.
+# Nur für Fehlalarme: ein normales Wort, das zufällig wie ein Minispiel oder eine Mutation heißt.
