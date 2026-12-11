@@ -3,6 +3,7 @@
 # Fenster (bis zu 6,5 Minuten). Mit GEHT verlässt der letzte Bot so viele Sekunden nach dem
 # Rundenstart das Spiel (Absprung frühestens nach etwa 4 s, gelandet ist man nach 15 bis 35 s).
 # Aufruf (im Projektordner): [TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS [GEHT]
+# GEHT=boden: Es verlässt das Spiel, wer als Erster am Boden liegt (nur im Team).
 # TEAM=2 oder TEAM=3 erzwingt Teams dieser Größe, sonst wird solo gespielt.
 set -u
 mkdir -p "${1:?Ausgabeordner fehlt}"
@@ -23,7 +24,10 @@ started=0
 for t in $(seq 1 $MAX); do
 	grep -q "Rundenergebnis" "$O/server.log" && break
 	[ $started = 0 ] && grep -q "Runde 1/1" "$O/server.log" && started=$t
-	if [ "$LEAVE" != 0 ] && [ $started != 0 ] && [ $((t - started)) = "$LEAVE" ]; then
+	if [ "$LEAVE" = boden ]; then
+		gone=$(grep -o "Bot[0-9]* am Boden nach" "$O/server.log" | head -1 | tr -dc 0-9)
+		[ -n "$gone" ] && [ -z "${left:-}" ] && left=$gone && kill "${pids[$gone]}"
+	elif [ "$LEAVE" != 0 ] && [ $started != 0 ] && [ $((t - started)) = "$LEAVE" ]; then
 		kill "${pids[-1]}"
 	fi
 	sleep 1
@@ -34,7 +38,8 @@ wait 2>/dev/null
 check "Runde endet mit Ergebnis" 'grep -q "Rundenergebnis" "$O/server.log"'
 check "keine Skriptfehler" '! grep -qE "SCRIPT ERROR|USER ERROR|^ERROR: .*(rpc|RPC|Node not found)" "$O"/*.log'
 check "Karte überall gleich" '[ "$(grep -ho "Prüfsumme [0-9]*" "$O"/*.log | sort -u | wc -l)" = 1 ]'
-[ "$LEAVE" != 0 ] && check "Bot$BOTS ist mittendrin gegangen" 'grep -q "verlassen: Bot$BOTS" "$O/server.log" && ! grep -q "Bot$BOTS raus" "$O/server.log"'
+[ "$LEAVE" = boden ] && check "Bot${left:-?} ist am Boden gegangen" 'grep -q "verlassen: Bot${left:-?}" "$O/server.log"'
+[ "$LEAVE" != 0 ] && [ "$LEAVE" != boden ] && check "Bot$BOTS ist mittendrin gegangen" 'grep -q "verlassen: Bot$BOTS" "$O/server.log" && ! grep -q "Bot$BOTS raus" "$O/server.log"'
 check "Waffen aufgehoben" 'grep -qE "[1-9][0-9]* aufgehoben" "$O/server.log"'
 [ "$BOTS" -gt 1 ] && check "Waffen benutzt, Schaden gemacht" 'grep -qE "[1-9][0-9]* Schaden" "$O/server.log"'
 if [ "$TEAM" = 0 ]; then
