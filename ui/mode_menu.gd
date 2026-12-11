@@ -167,7 +167,7 @@ func _make_mutation(entry: Dictionary, info: MinigameInfo, mutation: MutationInf
 	head.add_child(on)
 	var image := info.get_preview(mutation.id)
 	if image:
-		lines.add_child(_make_image(image, PICTURE_HEIGHT * 0.75))
+		lines.add_child(_make_image(image, PICTURE_HEIGHT * 0.95))
 	var text := _label(mutation.description, 13, Color(0.8, 0.88, 0.8))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lines.add_child(text)
