@@ -1,12 +1,13 @@
 extends CenterContainer
-## Kosmetik-Fenster (aus Hauptmenü und Lobby): links die eigene Figur zum Drehen, rechts die
-## Stücke nach Platz am Kopf als Karten. Oben alles, was man hat (farbig, Angezogenes mit
+## Kosmetik-Fenster (aus Hauptmenü und Lobby): links die eigene Figur zum Drehen (bei den Autos
+## im Kart), rechts die Stücke nach Platz als Karten. Oben alles, was man hat (farbig, Angezogenes mit
 ## Rahmen und Häkchen), darunter das Gesperrte (grau, mit Schloss, Bedingung und Fortschritt).
 ## Freies wird beim Klick angelegt, Gesperrtes nur anprobiert.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const Kart := preload("res://minigames/kartrennen/kart.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 
 const COLUMNS := 3
@@ -21,6 +22,9 @@ var _slot := "hair"
 ## Gesperrtes Stück, das gerade anprobiert wird.
 var _try_on: Cosmetic = null
 var _character: Character
+var _kart: Kart # Vorschau der Autos
+var _turntable: Node3D
+var _camera: Camera3D
 var _list: VBoxContainer
 var _scroll: ScrollContainer
 var _count_label: Label
@@ -141,21 +145,24 @@ func _build_preview() -> Control:
 	sun.rotation = Vector3(-0.8, PI - 0.5, 0) # von vorn oben (die Kamera steht bei -Z)
 	sun.light_energy = 1.1
 	stage.add_child(sun)
+	var color := Color(0.2, 0.45, 0.95)
+	if NetworkManager.has_joined():
+		color = NetworkManager.get_player_color(NetworkManager.local_id())
+	_turntable = Node3D.new()
+	stage.add_child(_turntable)
 	_character = CharacterScene.instantiate()
 	_character.set_name_visible(false)
-	var my_id := NetworkManager.local_id()
-	if NetworkManager.has_joined():
-		_character.set_color(NetworkManager.get_player_color(my_id))
-	else:
-		_character.set_color(Color(0.2, 0.45, 0.95))
-	_character.rotation.y = 0.0
-	stage.add_child(_character)
-	var camera := Camera3D.new()
-	camera.fov = 40.0
-	camera.position = Vector3(0, 1.75, -3.1)
-	camera.rotation = Vector3(-0.1, PI, 0) # Blick nach +Z, leicht nach unten
-	camera.current = true
-	stage.add_child(camera)
+	_character.set_color(color)
+	_turntable.add_child(_character)
+	_kart = Kart.new()
+	_kart.build(0, color)
+	_kart.character.set_name_visible(false)
+	_kart.character.set_color(color)
+	_turntable.add_child(_kart)
+	_camera = Camera3D.new()
+	_camera.fov = 40.0
+	_camera.current = true
+	stage.add_child(_camera)
 	_try_label = _label("Anprobe (noch gesperrt)", 18, AMBER)
 	_try_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	view.add_child(_try_label)
@@ -166,13 +173,13 @@ func _build_preview() -> Control:
 func _process(delta: float) -> void:
 	if not _turned:
 		_time += delta
-		_character.rotation.y = sin(_time * 0.8) * 0.7
+		_turntable.rotation.y = sin(_time * 0.8) * 0.7
 
 
 func _on_preview_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_turned = true
-		_character.rotation.y += event.relative.x * 0.012
+		_turntable.rotation.y += event.relative.x * 0.012
 
 
 func _show_slot(slot: String) -> void:
@@ -220,6 +227,14 @@ func _refresh() -> void:
 	else:
 		_hint_label.text = "Klick auf ein Stück, um es anzuziehen. Gesperrte Stücke kannst du anprobieren."
 	_character.set_cosmetics(shown)
+	_kart.set_cosmetics(shown)
+	_kart.character.set_cosmetics(shown)
+	# Bei den Autos sitzt die Figur im Kart, die Kamera steht dafür weiter weg. Blick nach +Z.
+	var driving := _slot == Cosmetic.KART_SLOT
+	_character.visible = not driving
+	_kart.visible = driving
+	_camera.position = Vector3(0, 2.6, -6.3) if driving else Vector3(0, 1.75, -3.1)
+	_camera.rotation = Vector3(-0.3 if driving else -0.1, PI, 0)
 
 
 ## Fortschritt einer gesperrten Kosmetik, 0 bis 1.
@@ -296,14 +311,16 @@ func _add_section(text: String, color: Color) -> GridContainer:
 	return grid
 
 
-## Karte eines Stücks; null = „Nichts“.
+## Karte eines Stücks; null = „Nichts“ (bei den Autos das Standard-Kart).
 func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 	var id := cosmetic.id if cosmetic else ""
+	var standard_kart := cosmetic == null and _slot == Cosmetic.KART_SLOT
 	var trying := cosmetic != null and cosmetic == _try_on
 	var card := Button.new()
 	card.set_meta(&"cosmetic_id", id)
 	card.custom_minimum_size = CARD_SIZE
-	card.tooltip_text = cosmetic.description if cosmetic else "Diesen Platz leer lassen"
+	card.tooltip_text = cosmetic.description if cosmetic \
+			else ("Das normale Kart in deiner Farbe" if standard_kart else "Diesen Platz leer lassen")
 	card.pressed.connect(_on_pressed.bind(id))
 	var back := Color(0.25, 0.22, 0.43) if unlocked else Color(0.09, 0.09, 0.11)
 	var border := Color(0.52, 0.46, 0.88) if unlocked else Color(0.26, 0.26, 0.29)
@@ -331,13 +348,13 @@ func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.add_child(picture)
-	if cosmetic:
+	if cosmetic or standard_kart:
 		_thumbs.fill(picture, cosmetic, not unlocked)
-	var title := _label(cosmetic.title if cosmetic else "Nichts", 16, Color.WHITE if unlocked else GRAY)
+	var title := _label(cosmetic.title if cosmetic else ("Standard-Kart" if standard_kart else "Nichts"), 16, Color.WHITE if unlocked else GRAY)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lines.add_child(title)
 	if unlocked:
-		lines.add_child(_label("Angezogen" if worn else ("Ganz ohne" if cosmetic == null else "Freigeschaltet"),
+		lines.add_child(_label("Angezogen" if worn else ("Ganz ohne" if cosmetic == null and not standard_kart else "Freigeschaltet"),
 				13, GREEN if worn else Color(0.78, 0.76, 0.95)))
 	else:
 		var condition := _label(cosmetic.unlock_text(), 13, AMBER if trying else Color(0.78, 0.78, 0.8))

@@ -1,12 +1,14 @@
 extends RefCounted
-## Eine Kosmetik (Hut, Haare, Maske, Bart), gelesen aus assets/kosmetik/<id>.json.
+## Eine Kosmetik (Hut, Haare, Maske, Bart, Auto), gelesen aus assets/kosmetik/<id>.json.
 ## Anleitung und Dateiformat: docs/kosmetik.md
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 
-## Plätze am Kopf, je Platz trägt man höchstens ein Stück.
-const SLOTS: Array[String] = ["hair", "face", "beard"]
-const SLOT_NAMES := { "hair": "Haare & Hüte", "face": "Gesicht", "beard": "Bärte" }
+## Plätze, je Platz trägt man höchstens ein Stück. Alle am Kopf, nur KART_SLOT ist das Auto im
+## Kartrennen (gezeigt von minigames/kartrennen/kart.gd; leer = Standard-Kart).
+const SLOTS: Array[String] = ["hair", "face", "beard", KART_SLOT]
+const SLOT_NAMES := { "hair": "Haare & Hüte", "face": "Gesicht", "beard": "Bärte", KART_SLOT: "Autos" }
+const KART_SLOT := "kart"
 const MAX_ID_LENGTH := 32
 
 ## Freischalt-Bedingungen -> [Text bei 1, Text ab 2 (%d = Anzahl)].
@@ -37,6 +39,8 @@ var full_head := false
 ## Bauteile, siehe cosmetic_mesh.gd
 var parts: Array = []
 var groups: Array = []
+## Nur Autos: Größe und Farben der Räder, siehe kart.gd
+var wheels: Dictionary = {}
 
 
 ## Übernimmt die JSON-Daten. Liefert "" oder den Grund, warum die Datei nicht taugt.
@@ -55,6 +59,8 @@ func read(new_id: String, data: Variant) -> String:
 		return "'unlock' fehlt"
 	if not data.get("parts", []) is Array or not data.get("groups", []) is Array:
 		return "'parts' und 'groups' müssen Listen sein"
+	if not data.get("wheels", {}) is Dictionary:
+		return "'wheels' muss in { } stehen"
 	id = new_id
 	title = data["name"]
 	description = data["description"]
@@ -63,6 +69,7 @@ func read(new_id: String, data: Variant) -> String:
 	full_head = data.get("full_head", false) == true
 	parts = data.get("parts", [])
 	groups = data.get("groups", [])
+	wheels = data.get("wheels", {})
 	if parts.is_empty() and groups.is_empty():
 		return "keine Bauteile"
 	var unlock: Dictionary = data["unlock"]

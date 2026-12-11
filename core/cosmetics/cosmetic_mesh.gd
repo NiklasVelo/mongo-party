@@ -7,6 +7,7 @@ extends RefCounted
 ## Form ändert, ändert sie dort auch.
 ##
 ## Koordinaten: Kopfmitte = (0, 0, 0), vorn ist -Z, oben +Y. Kopf 0,52 x 0,50 x 0,48 m.
+## Bei Autos ist (0, 0, 0) die Wagenmitte am Boden.
 
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
@@ -17,7 +18,7 @@ const OUTLINE_COLOR := Color(0.07, 0.05, 0.1)
 ## Meta-Kennzeichen der Umriss-Meshes (Character blendet sie bei Geistern aus).
 const OUTLINE_META := &"cosmetic_outline"
 
-## Kennung -> [{ "pivot", "swing", "spin", "mesh", "outline" }]
+## Kennung (bei Autos samt Spielerfarbe) -> [{ "pivot", "swing", "spin", "mesh", "outline" }]
 static var _cache: Dictionary = {}
 
 
@@ -58,15 +59,16 @@ class Buffer:
 		return mesh
 
 
-## Knoten mit allen Kosmetiks { Platz: Kennung }, zum Einhängen unter "Model/Head".
-static func make_node(ids: Dictionary) -> Node3D:
+## Knoten mit allen Kosmetiks { Platz: Kennung }, zum Einhängen unter "Model/Head" (Autos: unter
+## das Kart). paint ist die Spielerfarbe für Teile mit der Farbe "spieler" (nur Autos).
+static func make_node(ids: Dictionary, paint := Color.WHITE) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Cosmetics"
 	for id: String in ids.values():
 		var cosmetic := CosmeticRegistry.get_cosmetic(id)
 		if cosmetic == null:
 			continue
-		for piece: Dictionary in _pieces(cosmetic):
+		for piece: Dictionary in _pieces(cosmetic, paint):
 			var holder: Node3D
 			if piece["swing"] != 0.0 or piece["spin"] != 0.0:
 				var motion := CosmeticMotion.new()
@@ -100,30 +102,34 @@ static func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance
 	return instance
 
 
-static func _pieces(cosmetic: Cosmetic) -> Array:
-	if _cache.has(cosmetic.id):
-		return _cache[cosmetic.id]
+static func _pieces(cosmetic: Cosmetic, paint: Color) -> Array:
+	var key := cosmetic.id
+	if cosmetic.slot == Cosmetic.KART_SLOT:
+		key += "#" + paint.to_html(false)
+	if _cache.has(key):
+		return _cache[key]
 	var pieces: Array = []
-	_add_piece(pieces, cosmetic.parts, Vector3.ZERO, 0.0, 0.0, false)
+	_add_piece(pieces, cosmetic.parts, Vector3.ZERO, 0.0, 0.0, false, paint)
 	for group: Variant in cosmetic.groups:
 		if not group is Dictionary or not group.get("parts") is Array:
 			continue
 		var pivot := _vec(group, "pivot", Vector3.ZERO)
 		var swing := _num(group, "swing", 0.0)
 		var spin := _num(group, "spin", 0.0)
-		_add_piece(pieces, group["parts"], pivot, swing, spin, false)
+		_add_piece(pieces, group["parts"], pivot, swing, spin, false, paint)
 		if group.get("mirror", false):
-			_add_piece(pieces, group["parts"], pivot, swing, spin, true)
-	_cache[cosmetic.id] = pieces
+			_add_piece(pieces, group["parts"], pivot, swing, spin, true, paint)
+	_cache[key] = pieces
 	return pieces
 
 
 ## Teile stehen in Kopf-Koordinaten, das Mesh relativ zum Drehpunkt.
-static func _add_piece(pieces: Array, parts: Array, pivot: Vector3, swing: float, spin: float, flip: bool) -> void:
+static func _add_piece(pieces: Array, parts: Array, pivot: Vector3, swing: float, spin: float, flip: bool,
+		paint: Color) -> void:
 	var buffer := Buffer.new()
 	for part: Variant in parts:
 		if part is Dictionary:
-			_add_part(buffer, part, pivot, flip)
+			_add_part(buffer, part, pivot, flip, paint)
 	if buffer.vertices.is_empty():
 		return
 	pieces.append({
@@ -135,17 +141,16 @@ static func _add_piece(pieces: Array, parts: Array, pivot: Vector3, swing: float
 	})
 
 
-static func _add_part(buffer: Buffer, part: Dictionary, pivot: Vector3, flip: bool) -> void:
+static func _add_part(buffer: Buffer, part: Dictionary, pivot: Vector3, flip: bool, paint: Color) -> void:
 	var patches := _make_patches(part)
 	var rot := _vec(part, "rot", Vector3.ZERO)
 	var basis := Basis.from_euler(Vector3(deg_to_rad(rot.x), deg_to_rad(rot.y), deg_to_rad(rot.z)))
 	var pos := _vec(part, "pos", Vector3.ZERO)
 	var scale := _vec(part, "scale", Vector3.ONE)
-	# Vertex-Farben rechnet Godot linear, die Werte in der Datei sind wie im Malprogramm (sRGB)
-	var color := Color.from_string(str(part.get("color", "#ffffff")), Color.WHITE).srgb_to_linear()
+	var color := _color(part, "color", paint)
 	var color2 := color
 	if part.has("color2"):
-		color2 = Color.from_string(str(part["color2"]), Color.WHITE).srgb_to_linear()
+		color2 = _color(part, "color2", paint)
 	var with_rim: bool = part.get("outline", true) != false
 	_emit(buffer, patches, basis, pos, scale, pivot, flip, color, color2, with_rim)
 	if part.get("mirror", false):
@@ -416,6 +421,21 @@ static func _circle(radius: float, y: float, sides: int) -> Array[Vector3]:
 static func _num(data: Dictionary, key: String, default: float) -> float:
 	var value: Variant = data.get(key)
 	return float(value) if value is float or value is int else default
+
+
+static func _color(part: Dictionary, key: String, paint: Color) -> Color:
+	var color: Color
+	match str(part.get(key, "#ffffff")):
+		"spieler":
+			color = paint
+		"spieler_hell":
+			color = paint.lightened(0.3)
+		"spieler_dunkel":
+			color = paint.darkened(0.35)
+		var text:
+			color = Color.from_string(text, Color.WHITE)
+	# Vertex-Farben rechnet Godot linear, die Werte in der Datei sind wie im Malprogramm (sRGB)
+	return color.srgb_to_linear()
 
 
 static func _sides(part: Dictionary, default: int) -> int:

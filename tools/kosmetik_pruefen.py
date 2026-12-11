@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Prüft die Kosmetik-Dateien in assets/kosmetik und malt auf Wunsch Vorschaubilder.
+Autos (slot "kart") werden samt Rädern, Sitz und Fahrer gemalt.
 
   tools/kosmetik_pruefen.py                       alle Dateien prüfen
   tools/kosmetik_pruefen.py --bild blatt.png      zusätzlich alle als Bild (vorn, schräg, hinten)
@@ -13,16 +14,24 @@ import json, math, pathlib, re, struct, sys, zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / "assets/kosmetik"
-SLOTS = ("hair", "face", "beard")
+SLOTS = ("hair", "face", "beard", "kart")
 COUNT_TYPES = ("rounds", "wins", "matches", "match_wins", "last_places", "win_streak",
                "different_wins", "team_wins", "points")
 SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
              "flat", "length", "tip_radius", "turns", "ridge"}
-FILE_KEYS = {"name", "description", "slot", "unlock", "with_crown", "full_head", "parts", "groups"}
+FILE_KEYS = {"name", "description", "slot", "unlock", "with_crown", "full_head", "parts", "groups", "wheels"}
 GROUP_KEYS = {"pivot", "swing", "spin", "mirror", "parts"}
 MAX_TRIANGLES = 4000
+# Autos: Farben des Spielers, Räder {Feld: (Vorgabe, kleinster, größter Wert)} wie in
+# minigames/kartrennen/kart.gd, erlaubte Maße und der freie Raum für Fahrer und Lenkrad
+PLAYER_COLORS = {"spieler": "#3372f2", "spieler_hell": "#709cf6", "spieler_dunkel": "#214a9d"}
+WHEEL_SIZES = {"front_radius": (0.3, 0.2, 0.6), "rear_radius": (0.34, 0.2, 0.6), "width": (0.32, 0.15, 0.44)}
+WHEEL_COLORS = {"tire": "#1f1f21", "rim": "#8c8f99"}
+HEAD_BOUNDS = ((-0.95, 0.95), (-1.3, 0.8), (-0.75, 0.75))
+KART_BOUNDS = ((-1.02, 1.02), (0.05, 1.8), (-1.75, 1.7))
+KART_FREE = (("Fahrer", (-0.37, 0.37), (0.67, 1.5), (0.1, 0.62)), ("Lenkrad", (-0.2, 0.2), (0.66, 0.96), (-0.45, -0.25)))
 OUTLINE = 0.012
 
 
@@ -180,6 +189,7 @@ def rotation(deg):
 
 
 def color(text):
+    text = PLAYER_COLORS.get(text, text)
     return tuple(int(text[i:i + 2], 16) / 255 for i in (1, 3, 5))
 
 
@@ -246,7 +256,7 @@ def numbers(v, count=None):
         all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v)
 
 
-def check_part(p, where, errors):
+def check_part(p, where, errors, kart=False):
     before = len(errors)
     if not isinstance(p, dict):
         errors.append(f"{where}: ein Teil muss in {{ }} stehen")
@@ -258,6 +268,8 @@ def check_part(p, where, errors):
         errors.append(f"{where}: shape muss eines von {', '.join(SHAPES)} sein")
         return
     for key in ("color", "color2"):
+        if kart and p.get(key) in PLAYER_COLORS:
+            continue
         if (key == "color" or key in p) and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(p.get(key))):
             errors.append(f"{where}: {key} muss wie \"#39c5bb\" aussehen")
     for key in ("pos", "rot", "scale"):
@@ -287,6 +299,46 @@ def check_part(p, where, errors):
     return len(errors) == before
 
 
+def check_wheels(data, kart, errors):
+    if "wheels" not in data:
+        return
+    w = data["wheels"]
+    if not kart or not isinstance(w, dict):
+        errors.append("wheels gibt es nur bei Autos (slot 'kart') und muss in { } stehen")
+        return
+    for key, value in w.items():
+        if key in WHEEL_SIZES:
+            _, lo, hi = WHEEL_SIZES[key]
+            if not numbers([value]) or not lo <= value <= hi:
+                errors.append(f"wheels: {key} muss zwischen {lo} und {hi} liegen")
+        elif key in WHEEL_COLORS:
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(value)):
+                errors.append(f"wheels: {key} muss wie \"#39c5bb\" aussehen")
+        else:
+            errors.append(f"wheels: unbekanntes Feld '{key}'")
+
+
+def blocked(tris):
+    """Welche freizuhaltenden Räume eines Autos verstellt sind (Dreiecke fein abgetastet)."""
+    hit = set()
+    for tri in tris:
+        a, b, c = tri[0]
+        for name, *room in KART_FREE:
+            if any(max(q[k] for q in (a, b, c)) < lo or min(q[k] for q in (a, b, c)) > hi
+                   for k, (lo, hi) in enumerate(room)):
+                continue
+            n = 1 + int(max(math.dist(a, b), math.dist(b, c), math.dist(a, c)) / 0.02)
+            for i in range(n + 1):
+                for j in range(n + 1 - i):
+                    q = [a[k] + (b[k] - a[k]) * i / n + (c[k] - a[k]) * j / n for k in range(3)]
+                    if all(lo < v < hi for v, (lo, hi) in zip(q, room)):
+                        hit.add(name)
+                        break
+                if name in hit:
+                    break
+    return hit
+
+
 def check(path, minigames):
     """(Daten oder None, Liste der Fehler)"""
     errors = []
@@ -310,6 +362,8 @@ def check(path, minigames):
         errors.append("with_crown muss true oder false sein")
     if "full_head" in data and not isinstance(data["full_head"], bool):
         errors.append("full_head muss true oder false sein")
+    kart = data.get("slot") == "kart"
+    check_wheels(data, kart, errors)
     u = data.get("unlock")
     if not isinstance(u, dict):
         errors.append("unlock fehlt")
@@ -327,7 +381,7 @@ def check(path, minigames):
     if not isinstance(parts, list) or not isinstance(groups, list) or not (parts or groups):
         return data, errors + ["es fehlen Teile (parts oder groups)"]
     for i, p in enumerate(parts):
-        check_part(p, f"Teil {i + 1}", errors)
+        check_part(p, f"Teil {i + 1}", errors, kart)
     for i, g in enumerate(groups):
         where = f"Gruppe {i + 1}"
         if not isinstance(g, dict) or not isinstance(g.get("parts"), list) or not g["parts"]:
@@ -341,7 +395,7 @@ def check(path, minigames):
             if key in g and not numbers([g[key]]):
                 errors.append(f"{where}: {key} muss eine Zahl sein")
         for k, p in enumerate(g["parts"]):
-            check_part(p, f"{where}, Teil {k + 1}", errors)
+            check_part(p, f"{where}, Teil {k + 1}", errors, kart)
     if errors:
         return data, errors
     # Maße (Kopfmitte = 0,0,0; Kopf 0.52 x 0.50 x 0.48; vorn ist -Z)
@@ -349,11 +403,14 @@ def check(path, minigames):
     if len(tris) > MAX_TRIANGLES:
         errors.append(f"{len(tris)} Dreiecke, höchstens {MAX_TRIANGLES}")
     pts = [q for t in tris for q in t[0]]
-    for axis, lo, hi in ((0, -0.95, 0.95), (1, -1.3, 0.8), (2, -0.75, 0.75)):
+    for axis, (lo, hi) in enumerate(KART_BOUNDS if kart else HEAD_BOUNDS):
         a, b = min(q[axis] for q in pts), max(q[axis] for q in pts)
         if a < lo or b > hi:
             errors.append(f"zu groß: {'xyz'[axis]} reicht von {a:.2f} bis {b:.2f}, erlaubt {lo} bis {hi}")
-    if data["slot"] != "face" and any(abs(q[0]) < 0.2 and -0.03 < q[1] < 0.12 and q[2] < -0.2 for q in pts):
+    if kart:
+        for name in sorted(blocked(tris)):
+            errors.append(f"kein Platz für: {name}")
+    if data["slot"] not in ("face", "kart") and any(abs(q[0]) < 0.2 and -0.03 < q[1] < 0.12 and q[2] < -0.2 for q in pts):
         errors.append("verdeckt die Augen (das darf nur slot 'face')")
     return data, errors
 
@@ -370,6 +427,37 @@ BODY = [ # Maße aus core/character/character.tscn, relativ zur Kopfmitte (y 1.6
 def body_triangles():
     return [t for s, size, pos, c in BODY
             for t in part_triangles({"shape": s, "size": size, "pos": pos, "color": c, "outline": s == "box"})]
+
+
+# Auto: Fahrer in Sitzhaltung, Sitz und Lenkrad (Maße aus minigames/kartrennen/kart.gd). Die Figur
+# ist dort 0,72-mal so groß, ihre Kopfmitte liegt bei HEAD_IN_KART.
+HEAD_IN_KART, KART_FIGURE = (0, 1.226, 0.42), 0.72
+KART_BODY = [
+    ("box", (0.45, 0.5, 0.29), (0, 0.78, 0.42), "#3372f2", 0), ("box", (0.37, 0.36, 0.35), HEAD_IN_KART, "#6695f5", 0),
+    ("box", (0.13, 0.43, 0.13), (-0.295, 0.82, 0.34), "#3372f2", 23), ("box", (0.13, 0.43, 0.13), (0.295, 0.82, 0.34), "#3372f2", 23),
+    ("box", (0.17, 0.19, 0.47), (-0.115, 0.53, 0.19), "#214a9d", 0), ("box", (0.17, 0.19, 0.47), (0.115, 0.53, 0.19), "#214a9d", 0),
+    ("ball", (0.12,) * 3, (-0.086, 1.26, 0.26), "#ffffff", 0), ("ball", (0.12,) * 3, (0.086, 1.26, 0.26), "#ffffff", 0),
+    ("box", (0.7, 0.12, 0.6), (0, 0.5, 0.45), "#1f1f21", 0), ("box", (0.7, 0.32, 0.12), (0, 0.64, 0.8), "#1f1f21", 0)]
+
+
+def kart_body(wheels):
+    parts = [{"shape": s, "size": size, "pos": pos, "color": c, "rot": (rx, 0, 0), "outline": s == "box"}
+             for s, size, pos, c, rx in KART_BODY]
+    parts.append({"shape": "ring", "radius": 0.15, "thickness": 0.02, "pos": (0, 0.78, -0.35), "rot": (63, 0, 0),
+                  "color": "#1f1f21", "outline": False})
+    size = {k: wheels.get(k, v[0]) for k, v in WHEEL_SIZES.items()}
+    look = {k: wheels.get(k, v) for k, v in WHEEL_COLORS.items()}
+    for z, r in ((-0.85, size["front_radius"]), (0.8, size["rear_radius"])):
+        for radius, width, c in ((r, size["width"], look["tire"]), (r * 0.55, size["width"] + 0.02, look["rim"])):
+            parts.append({"shape": "cylinder", "radius": radius, "height": width, "pos": (0.78, r, z), "rot": (0, 0, 90),
+                          "sides": 12, "color": c, "mirror": True, "outline": False})
+    return [t for p in parts for t in part_triangles(p)]
+
+
+def on_driver(tris):
+    """Kopfsachen auf den Kopf des Fahrers setzen."""
+    move = lambda l: l and [add(mul(q, KART_FIGURE), HEAD_IN_KART) for q in l]
+    return [(move(pts), normals, cols, move(rim)) for pts, normals, cols, rim in tris]
 
 
 def render(tris, eye, target, fov, w, h):
@@ -426,20 +514,22 @@ def save_png(path, w, h, buf):
 
 
 def sheet(path, figures, game_camera, per_row=2):
-    """Eine Figur je Zelle mit drei Ansichten nebeneinander, per_row Figuren pro Zeile."""
+    """Eine Figur (Dreiecke samt Körper, Auto?) je Zelle mit drei Ansichten nebeneinander, per_row Figuren pro Zeile."""
     w, h = 250, 300
     views = [((-1.15, 0.35, -3.1), (0, -0.22, 0), 41), ((2.9, 0.45, -1.0), (0, -0.22, 0), 41),
              ((0.7, 0.5, 3.2), (0, -0.22, 0), 41)]
     if game_camera:
         # ThirdPersonCamera: 7 m Abstand, Blickpunkt 1,6 m hoch, Neigung -0,45, Sichtfeld 70 Grad
         views = [((0, math.sin(0.45) * 7, math.cos(0.45) * 7), (0, 0, 0), 25)]
+    kart_views = [((-2.6, 1.9, -4.3), (0, 0.65, 0), 52), ((5.2, 1.2, -0.4), (0, 0.65, 0), 52), ((1.7, 2.1, 4.7), (0, 0.65, 0), 52)]
+    if game_camera:
+        kart_views = [((0, 2.7, 6.5), (0, 0.8, 0), 25)] # Kamera des Kartrennens
     rows = -(-len(figures) // per_row)
     width, height = w * len(views) * per_row, h * rows
     out = [(0, 0, 0)] * (width * height)
-    body = body_triangles()
-    for i, tris in enumerate(figures):
-        for k, (eye, target, fov) in enumerate(views):
-            img = render(body + tris, eye, target, fov, w, h)
+    for i, (tris, kart) in enumerate(figures):
+        for k, (eye, target, fov) in enumerate(kart_views if kart else views):
+            img = render(tris, eye, target, fov, w, h)
             x0, y0 = (i % per_row * len(views) + k) * w, i // per_row * h
             for y in range(h):
                 out[(y0 + y) * width + x0:(y0 + y) * width + x0 + w] = img[y * w:(y + 1) * w]
@@ -482,9 +572,16 @@ def main():
     print(f"{len(good) + failed} Kosmetiks: {len(good)} in Ordnung, {failed} mit Fehlern")
     if image:
         ids = wanted or list(good)
-        figures = [cosmetic_triangles(good[i]) for i in ids]
+        cars = [i for i in ids if good[i]["slot"] == "kart"]
+        figures = [(cosmetic_triangles(good[i]) + (kart_body(good[i].get("wheels", {})) if i in cars else body_triangles()),
+                    i in cars) for i in ids]
         if "--zusammen" in flags:
-            figures = [[t for f in figures for t in f]]
+            # Mit einem Auto dabei sitzen die Kopfsachen auf dem Fahrer
+            worn = [t for i in ids if i not in cars for t in cosmetic_triangles(good[i])]
+            if cars:
+                figures = [(cosmetic_triangles(good[c]) + kart_body(good[c].get("wheels", {})) + on_driver(worn), True) for c in cars]
+            else:
+                figures = [(body_triangles() + worn, False)]
         sheet(image, figures, "--kamera" in flags, 1 if len(figures) == 1 else 4 if "--kamera" in flags else 2)
         print("Bild:", image, "| Reihenfolge:", ", ".join(ids))
     sys.exit(1 if failed else 0)
