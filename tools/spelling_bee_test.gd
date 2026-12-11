@@ -55,10 +55,18 @@ func _test_words() -> void:
 
 
 func _test_input() -> void:
-	_check(Rules.is_correct("haus", "Haus") and Rules.is_correct("HAUS", "Haus"), "Großschreibung zählt")
-	_check(Rules.is_correct("ÄRGER", "Ärger") and Rules.is_correct("STRAẞE", "Straße"), "große Umlaute")
-	for pair: Array in [["Aerger", "Ärger"], ["Arger", "Ärger"], ["Strasse", "Straße"], ["", "Haus"], ["Hau", "Haus"], ["Hauss", "Haus"]]:
+	# Groß- und Kleinschreibung zählt
+	for pair: Array in [["Hund", "Hund"], ["Ärger", "Ärger"], ["Öl", "Öl"], ["Übung", "Übung"], ["Straße", "Straße"],
+			["Straẞe", "Straße"], ["süß", "süß"], ["ängstlich", "ängstlich"]]:
+		_check(Rules.is_correct(pair[0], pair[1]), "%s gilt nicht als %s" % pair)
+	for pair: Array in [["hund", "Hund"], ["HUND", "Hund"], ["hUND", "Hund"], ["HunD", "Hund"], ["ärger", "Ärger"],
+			["ÄRGER", "Ärger"], ["STRAẞE", "Straße"], ["Süß", "süß"], ["Ängstlich", "ängstlich"],
+			["Aerger", "Ärger"], ["Arger", "Ärger"], ["Strasse", "Straße"], ["", "Haus"], ["Hau", "Haus"], ["Hauss", "Haus"]]:
 		_check(not Rules.is_correct(pair[0], pair[1]), "%s gilt als %s" % pair)
+	_check(Rules.is_case_error("hund", "Hund") and Rules.is_case_error("ärger", "Ärger"), "Schreibfehler nicht erkannt")
+	_check(not Rules.is_case_error("Hund", "Hund") and not Rules.is_case_error("hunt", "Hund"), "Schreibfehler, wo keiner ist")
+	_check(Rules.is_letter("Ä") and Rules.is_letter("Ö") and Rules.is_letter("Ü") and Rules.is_letter("ẞ"), "große Umlaute")
+	_check(Rules.clean("Ärger") == "Ärger", "Großbuchstaben gehen beim Säubern verloren")
 	_check(Rules.clean("Ha us[b]1\nß") == "Hausbß", "nicht gesäubert: " + Rules.clean("Ha us[b]1\nß"))
 	_check(Rules.clean("x".repeat(5000)).length() == Rules.MAX_LETTERS, "zu lang")
 	_check(not Rules.is_letter("") and not Rules.is_letter("ab") and not Rules.is_letter("é"), "kein Buchstabe")
