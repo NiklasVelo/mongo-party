@@ -626,10 +626,16 @@ func _flat(color: Color) -> StandardMaterial3D:
 
 func _build_hud() -> void:
 	_status_label = _make_label(28, Color(1, 0.85, 0.4))
-	_hud.add_child(_status_label)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_status_label.offset_top = 48
-	_status_label.offset_bottom = 88
+	# Dunkle Fläche dahinter, sonst geht die Zeit vor der hellen Tastatur unter
+	var top := _make_panel(Color(0.05, 0.06, 0.1, 0.88), 2)
+	_hud.add_child(top)
+	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	top.offset_top = 44
+	top.add_child(_status_label)
+	var top_style: StyleBoxFlat = top.get_theme_stylebox("panel")
+	top_style.content_margin_left = 24
+	top_style.content_margin_right = 24
 
 	# Unten: der Text und darunter, was man gerade tippt
 	var panel := _make_panel(Color(0.05, 0.06, 0.1, 0.88), 18)
