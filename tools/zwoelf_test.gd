@@ -50,6 +50,7 @@ func _ready() -> void:
 	await _frames(2)
 	GameManager.set_process(false) # die Phasen schaltet der Test weiter
 	_test_rules()
+	_test_points()
 	for info in MinigameRegistry.all_infos():
 		if CmdLine.has_flag("nur") and not CmdLine.get_value("nur").split(",").has(info.id):
 			continue
@@ -120,6 +121,50 @@ func _test_rules() -> void:
 	NetworkManager._server_register(13, "Zu viel")
 	_check(NetworkManager.players.size() == MAX, "ein Dreizehnter kommt herein")
 	NetworkManager._kicked.clear()
+
+
+## Punkte: bis 8 Spieler wie immer, ab 9 bekommen zehn Plätze welche.
+func _test_points() -> void:
+	var few := [10, 7, 5, 3, 2, 1, 0, 0]
+	var many := [15, 12, 10, 8, 6, 5, 4, 3, 2, 1, 0, 0]
+	for count in range(1, MAX + 1):
+		_players(count)
+		var wanted: Array = (few if count <= 8 else many).slice(0, count)
+		_check(_points_of(_ids.map(func(id: int) -> Array: return [id])) == wanted, "%d Spieler: falsche Punkte" % count)
+	# Gleichstand: alle bekommen den besseren Platz, der nächste Platz folgt direkt
+	_players(9)
+	_check(_points_of([[1, 2, 3], [4, 5], [6], [7], [8], [9]]) == [15, 15, 15, 12, 12, 10, 8, 6, 5], "Gleichstand mit 9")
+	_players(8)
+	_check(_points_of([[1, 2, 3], [4, 5], [6], [7], [8]]) == [10, 10, 10, 7, 7, 5, 3, 2], "Gleichstand mit 8")
+	# Team: jeder bekommt die Punkte seines Teams
+	_players(12)
+	_check(_points_of([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]]) == [15, 15, 15, 15, 12, 12, 12, 12, 10, 10, 10, 10], "3 Teams")
+	# Geht von neun einer während der Runde, bleibt es bei den Punkten für neun
+	_players(9)
+	_check(_points_of(_ids.map(func(id: int) -> Array: return [id]), 2) == [15, 12, 10, 8, 6, 5, 4, 3, 0], "einer von neun geht")
+	# Endstand: Punkte laufen richtig auf
+	_players(9)
+	GameManager._scores.clear()
+	for i in 2:
+		_points_of(_ids.map(func(id: int) -> Array: return [id]), 0, false)
+	GameManager.standings = GameManager._build_standings()
+	_check(GameManager.standings[0]["total"] == 30 and GameManager.standings[8]["total"] == 4, "Endstand nach zwei Runden")
+	GameManager.participants.clear()
+	GameManager._round_names.clear()
+	GameManager._scores.clear()
+
+
+## Punkte einer Runde in der Reihenfolge des Ergebnisses. left: wer mittendrin gegangen ist.
+func _points_of(ranking: Array, left := 0, fresh := true) -> Array:
+	if fresh:
+		GameManager._scores.clear()
+	GameManager._round_names.clear()
+	GameManager.participants.assign(_ids)
+	for id in _ids:
+		GameManager._round_names[id] = GameManager._ensure_score_entry(id)
+	if left > 0:
+		NetworkManager.players.erase(left)
+	return GameManager._score_round(ranking).map(func(r: Dictionary) -> int: return r["points"])
 
 
 ## Farbe als CIELAB (Abstand = wie verschieden sie aussehen).
@@ -198,6 +243,8 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String) ->
 	for r: Dictionary in GameManager.round_results:
 		found.append(r["id"])
 		_check(r["place"] > 0, "%s: %s ohne Platz" % [what, r["name"]])
+		_check(r["points"] == GameManager.points_for_place(r["place"], count), "%s: Platz %d bekommt %d Punkte" % [
+				what, r["place"], r["points"]])
 	found.sort()
 	_check(GameManager.phase == GameManager.Phase.ROUND_RESULTS and found == _ids, "%s: Ergebnis unvollständig: %s" % [what, found])
 	GameManager._server_return_to_lobby()
@@ -332,7 +379,8 @@ func _test_screens() -> void:
 		GameManager.minigame_id = "tasten_duell"
 		GameManager.round_index = 1
 		GameManager.round_results = _ids.map(func(id: int) -> Dictionary:
-			return { "id": id, "name": NetworkManager.get_player_name(id), "color": id - 1, "place": id, "points": 10 })
+			return { "id": id, "name": NetworkManager.get_player_name(id), "color": id - 1, "place": id,
+					"points": GameManager.points_for_place(id, count) })
 		GameManager.standings = _ids.map(func(id: int) -> Dictionary:
 			return { "name": NetworkManager.get_player_name(id), "color": id - 1, "total": 100 - id, "connected": true, "cosmetics": {} })
 		GameManager.record = { "variant": "", "value": 120.0, "name": NetworkManager.get_player_name(1), "date": "2026-12-11",
@@ -358,6 +406,8 @@ func _test_screens() -> void:
 					var shown: Array = overlay._body.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 					for id in _ids:
 						_check(shown.has(NetworkManager.get_player_name(id)), "%s %s: Spieler %d fehlt" % [phase_name, what, id])
+						if p == GameManager.Phase.ROUND_RESULTS:
+							_check(shown.has("+%d" % GameManager.points_for_place(id, count)), "%s: Punkte von Platz %d fehlen" % [what, id])
 				overlay.queue_free()
 				await _frames(2)
 		GameManager._on_disconnected("")

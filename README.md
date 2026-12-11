@@ -328,6 +328,7 @@ Die Zeiten stehen in `PHASE_DURATIONS` in `core/game_manager.gd`.
 
 **Punkte** vergibt das Framework zentral (`PLACE_POINTS` in `core/game_manager.gd`):
 1. Platz 10, 2. Platz 7, 3. Platz 5, dann 3, 2, 1, danach 0.
+Ab 9 Teilnehmern bekommen zehn Plätze Punkte (`CROWD_PLACE_POINTS`): 15, 12, 10, 8, 6, 5, 4, 3, 2, 1.
 Bei Gleichstand bekommen alle Beteiligten denselben Platz, der nächste Platz folgt direkt
 (1., 2., 2., 3.). Im Team-Modus bekommt jedes Teammitglied die Punkte seines Teams.
 Wer während einer Runde die Verbindung verliert, wird in dieser Runde nicht gewertet.
