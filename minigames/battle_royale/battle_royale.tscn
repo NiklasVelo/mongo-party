@@ -1,9 +1,10 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://minigames/battle_royale/battle_royale.gd" id="1_main"]
 [ext_resource type="Script" path="res://minigames/battle_royale/br_avatar_sync.gd" id="2_sync"]
 [ext_resource type="Script" path="res://minigames/battle_royale/br_loot.gd" id="3_loot"]
 [ext_resource type="Script" path="res://minigames/battle_royale/br_combat.gd" id="4_combat"]
+[ext_resource type="Script" path="res://minigames/battle_royale/br_revive.gd" id="5_revive"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
 sky_top_color = Color(0.3, 0.52, 0.85, 1)
@@ -43,6 +44,9 @@ script = ExtResource("3_loot")
 
 [node name="Combat" type="Node3D" parent="."]
 script = ExtResource("4_combat")
+
+[node name="Revive" type="Node3D" parent="."]
+script = ExtResource("5_revive")
 
 [node name="HudLayer" type="CanvasLayer" parent="."]
 

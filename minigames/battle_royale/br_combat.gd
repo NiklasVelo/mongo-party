@@ -26,6 +26,10 @@ const MUZZLE_CROUCH := 0.95
 ## Ab dieser Höhe über den Füßen ist es ein Kopftreffer.
 const HEAD := 1.37
 const HEAD_CROUCH := 1.0
+## Trefferzone stehend, geduckt, am Boden liegend: [Höhe, Radius]
+const HITBOX := [1.9, 0.42]
+const HITBOX_CROUCH := [1.5, 0.42]
+const HITBOX_DOWN := [1.1, 0.5]
 const GRENADE_GRAVITY := 18.0
 const FOV_NORMAL := 70.0
 const FOV_AIM := 48.0
@@ -114,13 +118,19 @@ func _add_hitbox(id: int, avatar: PlayerAvatar) -> void:
 	body.set_meta("player_id", id)
 	var collision := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.42
-	shape.height = 1.9
 	collision.shape = shape
-	collision.position.y = 0.95
 	body.add_child(collision)
 	avatar.add_child(body)
 	_hitboxes[id] = body
+	_fit_hitbox(id)
+
+
+func _fit_hitbox(id: int) -> void:
+	var size: Array = HITBOX_DOWN if _game.is_down(id) else (HITBOX_CROUCH if _is_crouching(id) else HITBOX)
+	var collision: CollisionShape3D = _hitboxes[id].get_child(0)
+	(collision.shape as CapsuleShape3D).height = size[0]
+	(collision.shape as CapsuleShape3D).radius = size[1]
+	collision.position.y = size[0] / 2.0
 
 
 func _is_crouching(id: int) -> bool:
@@ -131,11 +141,8 @@ func _is_crouching(id: int) -> bool:
 func _physics_process(delta: float) -> void:
 	if _game == null:
 		return
-	for id: int in _hitboxes: # geduckt: niedrigere Trefferzone
-		var crouched := _is_crouching(id)
-		var collision: CollisionShape3D = _hitboxes[id].get_child(0)
-		(collision.shape as CapsuleShape3D).height = 1.5 if crouched else 1.9
-		collision.position.y = 0.75 if crouched else 0.95
+	for id: int in _hitboxes: # geduckt oder am Boden: niedrigere Trefferzone
+		_fit_hitbox(id)
 	if not _game.is_server():
 		for p: Dictionary in _projectiles.values():
 			_fly(p, delta)
@@ -443,6 +450,8 @@ func server_tick(delta: float) -> void:
 				fighter.reload_end - now if fighter.reload_end >= 0.0 else -1.0,
 				fighter.use_end - now if fighter.use_end >= 0.0 else -1.0])
 		var held := [Rules.KINDS.find(fighter.item().get("kind", "")), fighter.item().get("rarity", -1)]
+		if _game.is_down(id):
+			held = [-1, -1]
 		if _held.get(id, [-1, -1]) != held:
 			_held[id] = held
 			_on_held(id, held[0], held[1])
@@ -562,6 +571,25 @@ func on_out(id: int) -> void:
 	_held.erase(id)
 
 
+## Überall: Figur liegt am Boden. Das Inventar behält sie, die Waffe ist nicht mehr zu sehen.
+func on_down(id: int) -> void:
+	_on_held(id, -1, -1)
+	_held.erase(id)
+	if _hud and id == _game.local_id():
+		_hud.health = 0.0
+		_hud.shield = 0.0
+
+
+## Überall: Figur steht wieder. Der Server meldet gleich, was sie in der Hand hat.
+func on_up(id: int) -> void:
+	if fighters.has(id):
+		fighters[id].dirty = true
+
+
+func get_hud() -> BrHud:
+	return _hud
+
+
 func on_left(id: int) -> void:
 	_hitboxes.erase(id)
 	_holders.erase(id)
@@ -572,7 +600,7 @@ func on_left(id: int) -> void:
 # --- Lokal: Eingabe, Kamera, Anzeige --------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _hud == null or not _hud.active:
+	if _hud == null or not _hud.active or _game.is_helping_now():
 		return
 	if event is InputEventMouseButton:
 		var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -592,7 +620,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif key == KEY_G:
 			_request(&"_rpc_drop", [])
 		elif key == KEY_E:
-			_interact()
+			# Aufhelfen geht vor (br_revive.gd fragt die Taste selbst ab)
+			if not _game.can_help_now():
+				_interact()
 
 
 ## Client -> Server; im Host-Modus direkt.
@@ -638,6 +668,7 @@ func local_tick(delta: float, active: bool) -> void:
 		_aiming = false
 		_trigger = false
 		_clicked = false
+		camera_distance = 5.0
 		_camera.arm_offset = Vector3.ZERO
 		_camera._base_fov = FOV_NORMAL
 		_camera.mouse_sensitivity = 0.003
@@ -646,7 +677,8 @@ func local_tick(delta: float, active: bool) -> void:
 			own.face_camera = false
 			own.speed_factor = 1.0
 		return
-	var free := not GameManager.local_menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var free: bool = not GameManager.local_menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+			and not _game.is_helping_now()
 	_aiming = weapon and _own_use < 0.0 and ((free and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) or (own.bot and _face_time > 0.0))
 	var scoped: bool = _aiming and item["kind"] == "sniper" and not own.bot and _own_reload < 0.0
 	if scoped and camera_distance > 0.0:
@@ -798,6 +830,8 @@ func _bot_find_enemy(pos: Vector3) -> int:
 		if avatar == null or id == _game.local_id() or _game.same_unit(id, _game.local_id()):
 			continue
 		var distance := pos.distance_to(avatar.global_position)
+		if _game.is_down(id): # erst die, die noch stehen
+			distance += 40.0
 		if distance < best_distance and get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
 				pos + Vector3.UP * 1.4, avatar.global_position + Vector3.UP * 1.2, 1)).is_empty():
 			best = id

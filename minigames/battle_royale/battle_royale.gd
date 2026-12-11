@@ -7,16 +7,12 @@ extends Minigame
 ## Clients: steuern ihre Figur; in der Luft rechnet _air_tick statt PlayerAvatar.
 ##
 ## Aufgeteilt in: br_combat.gd (Waffen, Inventar, Heilung, Schild), br_loot.gd (Kisten, Beute),
-## br_fighter.gd (Inventar und Feuerrate eines Spielers), br_rules.gd (alle Werte).
+## br_fighter.gd (Inventar und Feuerrate eines Spielers), br_revive.gd (am Boden, Wiederbeleben),
+## br_rules.gd (alle Werte).
 ##
-## Anschluss für Teams und Wiederbeleben (Schritt 3):
-##   Teams        -> _unit_of/_alive_units/same_unit rechnen schon mit Teams; info.tres freischalten
-##   Wiederbeleben-> _flush_deaths ist die einzige Stelle, an der jemand ausscheidet: dort statt OUT
-##                   eine Phase DOWN, solange das Team noch steht. can_fight() sperrt dann von selbst
-##                   Schießen, Aufheben und Heilen; _combat.server_out() (Inventar fallen lassen)
-##                   erst beim endgültigen Ausscheiden rufen. Weitere Treffer kommen in server_damage an.
-##   E halten     -> br_combat._unhandled_input/_rpc_interact, mit Vorrang vor dem Aufheben
-##   Leben setzen -> server_set_vitals(id, Leben, Schild)
+## Teams (2er oder 3er, siehe info.tres): _unit_of/_alive_units/same_unit. Wer am Boden liegt
+## (br_revive.gd), zählt weiter zu _alive und behält seine Phase (auch am Fallschirm kann es einen
+## treffen). _flush_deaths ist die einzige Stelle, an der jemand umfällt oder ausscheidet.
 
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
 const BrZone := preload("res://minigames/battle_royale/br_zone.gd")
@@ -25,6 +21,8 @@ const BrMinimap := preload("res://minigames/battle_royale/br_minimap.gd")
 const BrAvatarSync := preload("res://minigames/battle_royale/br_avatar_sync.gd")
 const BrCombat := preload("res://minigames/battle_royale/br_combat.gd")
 const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
+const BrRevive := preload("res://minigames/battle_royale/br_revive.gd")
+const Teams := preload("res://core/teams.gd")
 
 ## Spätestens dann ist Schluss; wer noch lebt, teilt sich den besten Platz.
 const TIME_LIMIT := 360.0
@@ -53,7 +51,7 @@ const MAX_DROP := 50.0
 const MAX_AIR_SIDE := 15.0
 ## So viele Sekunden Bewegung dürfen sich bei schlechter Leitung ansammeln.
 const GUARD_WINDOW := 1.5
-const ANIMS: Array[String] = ["idle", "run", "jump", "fall", "sit", "cheer", "crouch", "crouch_walk", "aim", "draw_ready"]
+const ANIMS: Array[String] = ["idle", "run", "jump", "fall", "sit", "cheer", "crouch", "crouch_walk", "aim", "draw_ready", "crawl"]
 
 enum State { WAITING, RUNNING, DONE }
 enum Phase { PLANE, FALL, CHUTE, GROUND, OUT }
@@ -63,6 +61,7 @@ enum Cause { ZONE, PLAYER, LEFT }
 @onready var _map_root: Node3D = $Map
 @onready var _loot: BrLoot = $Loot
 @onready var _combat: BrCombat = $Combat
+@onready var _revive: BrRevive = $Revive
 @onready var _hud: Control = %Hud
 
 var _map := BrMap.new()
@@ -146,6 +145,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		avatar.character.set_name_visible(is_team_mode() and id != local_id()
 				and get_team_of(id) == get_team_of(local_id()))
 	_loot.setup(self, _map)
+	_revive.setup(self, _loot, _avatars, _combat)
 	_combat.setup(self, _loot, _avatars)
 	if not visual:
 		return
@@ -158,8 +158,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var own := _avatars.local_avatar
 	if own and own.bot:
 		own.bot_brain = _bot_brain
-		_bot_jump_at = randf_range(JUMP_FROM + 0.2, FLIGHT_TIME + 2.0)
-		_bot_goal = Vector2(randf_range(-110, 110), randf_range(-110, 110))
+		# Ein Team springt zusammen
+		var rng := RandomNumberGenerator.new()
+		rng.seed = GameManager.round_seed + 1000 + _unit_of(own.player_id)
+		_bot_jump_at = rng.randf_range(JUMP_FROM + 0.2, FLIGHT_TIME + 2.0)
+		_bot_goal = Vector2(rng.randf_range(-110, 110), rng.randf_range(-110, 110))
 	_camera = ThirdPersonCamera.new()
 	_camera.distance = 24.0
 	_camera.pitch = -0.35
@@ -379,6 +382,8 @@ func _server_tick(delta: float) -> void:
 	_combat.server_tick(delta)
 	_loot.server_tick()
 	if _end_left < 0.0:
+		for id in _revive.server_tick(delta): # Zeit am Boden ist um
+			_died[id] = [_revive.downed[id]["cause"], _revive.downed[id]["by"]]
 		_zone_tick(delta)
 		_flush_deaths()
 	if _known_circles != _zone.known_count(_clock):
@@ -391,7 +396,7 @@ func _server_tick(delta: float) -> void:
 		_end_left -= delta
 		if _end_left <= 0.0:
 			_finish_game()
-	elif _alive_units().size() <= (1 if _start_units > 1 else 0):
+	elif _alive_units().size() <= (1 if _start_units > 1 or is_team_mode() else 0):
 		_end_left = END_DELAY # kurz nachwirken lassen
 	elif _clock >= TIME_LIMIT:
 		_finish_game()
@@ -424,8 +429,13 @@ func _zone_tick(delta: float) -> void:
 	if dps <= 0.0:
 		return
 	for id in _alive:
-		if _phase[id] != Phase.PLANE and _zone.is_outside(_avatars.position_of(id), _clock):
+		if in_zone_damage(id):
 			server_damage(id, dps * delta, Cause.ZONE)
+
+
+## Nur Server: Steht dieser Spieler da, wo die Zone Schaden macht?
+func in_zone_damage(id: int) -> bool:
+	return _zone.dps(_clock) > 0.0 and _phase[id] != Phase.PLANE and _zone.is_outside(_avatars.position_of(id), _clock)
 
 
 ## Nur Server: einziger Weg, jemandem Leben abzuziehen. by = Täter oder -1. Erst geht der Schild
@@ -433,6 +443,12 @@ func _zone_tick(delta: float) -> void:
 func server_damage(id: int, amount: float, cause: Cause, by := -1) -> float:
 	if not is_server() or _state != State.RUNNING or _end_left >= 0.0 or not _alive.has(id) or _died.has(id):
 		return 0.0
+	if is_down(id):
+		if cause != Cause.PLAYER:
+			return 0.0
+		if _revive.server_hit(id):
+			_died[id] = [cause, by]
+		return amount
 	var before := float(_health[id]) + float(_shield[id])
 	if cause != Cause.ZONE:
 		var absorbed := minf(amount, float(_shield[id]))
@@ -446,9 +462,9 @@ func server_damage(id: int, amount: float, cause: Cause, by := -1) -> float:
 	return before - float(_health[id]) - float(_shield[id])
 
 
-## Nur Server: Leben und Schild setzen (Heilung, später Wiederbeleben).
+## Nur Server: Leben und Schild setzen (Heilung, Wiederbeleben).
 func server_set_vitals(id: int, health: float, shield: float) -> void:
-	if not is_server() or not _alive.has(id) or _died.has(id):
+	if not is_server() or not _alive.has(id) or _died.has(id) or is_down(id):
 		return
 	_health[id] = clampf(health, 0.0, MAX_HEALTH)
 	_shield[id] = clampf(shield, 0.0, BrCombat.Rules.MAX_SHIELD)
@@ -473,9 +489,41 @@ func kills_of(id: int) -> int:
 	return _kills.get(id, 0)
 
 
-## Darf schießen, aufheben, heilen: lebt, steht am Boden, Spiel läuft.
+## Darf schießen, aufheben, heilen: steht auf der Insel, hilft niemandem auf, Spiel läuft.
 func can_fight(id: int) -> bool:
-	return _state == State.RUNNING and _alive.has(id) and _phase.get(id) == Phase.GROUND and not _died.has(id)
+	return _state == State.RUNNING and on_ground(id) and stands(id) and not _revive.is_helping(id)
+
+
+func is_running() -> bool:
+	return _state == State.RUNNING and _end_left < 0.0
+
+
+## Gelandet (statt im Flugzeug, im Fall oder am Fallschirm)?
+func on_ground(id: int) -> bool:
+	return _phase.get(id) == Phase.GROUND
+
+
+## Lebt und liegt nicht am Boden.
+func stands(id: int) -> bool:
+	return _alive.has(id) and not _died.has(id) and not is_down(id)
+
+
+func is_down(id: int) -> bool:
+	return _revive.is_down(id)
+
+
+## Nur Server: in diesem Schritt gestorben?
+func is_dying(id: int) -> bool:
+	return _died.has(id)
+
+
+## Eigene Figur: hilft gerade jemandem auf bzw. könnte es.
+func is_helping_now() -> bool:
+	return _revive.helping != 0
+
+
+func can_help_now() -> bool:
+	return _revive.target != 0
 
 
 ## Wen Schüsse und Explosionen treffen können.
@@ -499,23 +547,75 @@ func announce_drop(pos: Vector3) -> void:
 	Sfx.play("gong", -8.0)
 
 
+## Jemand liegt am Boden.
+func announce_down(id: int, by: int) -> void:
+	_health[id] = 0.0
+	_shield[id] = 0.0
+	if is_server():
+		NetworkManager.log_info("Battle Royale: %s am Boden nach %d s" % [get_player_name(id), _clock])
+	if _feed == null:
+		return
+	if by >= 0 and by != id:
+		_add_feed("%s bringt %s zu Boden" % [get_player_name(by), get_player_name(id)])
+	else:
+		_add_feed("%s liegt am Boden" % get_player_name(id))
+	if id == local_id():
+		_show_center("Du liegst am Boden!", 3.0)
+		Sfx.play("runter", -8.0)
+	elif is_participant() and same_unit(id, local_id()):
+		_show_center("%s liegt am Boden – hilf auf!" % get_player_name(id), 3.0)
+		Sfx.play("lampe_falsch", -8.0)
+
+
+func announce_up(id: int, helper: int) -> void:
+	if is_server():
+		NetworkManager.log_info("Battle Royale: %s wiederbelebt von %s nach %d s" % [
+				get_player_name(id), get_player_name(helper), _clock])
+	if _feed == null:
+		return
+	_add_feed("%s hilft %s auf" % [get_player_name(helper), get_player_name(id)])
+	if is_participant() and same_unit(id, local_id()):
+		_show_center("Du stehst wieder!" if id == local_id() else "%s steht wieder!" % get_player_name(id), 2.0)
+		Sfx.play("richtig", -8.0)
+
+
 func same_unit(a: int, b: int) -> bool:
 	return _unit_of(a) == _unit_of(b)
 
 
-## Wer im selben Physik-Schritt stirbt, teilt sich den Platz.
+## Steht noch ein Mitspieler? (solo: nie)
+func _has_standing_mate(id: int) -> bool:
+	return _alive.any(func(other: int) -> bool: return other != id and same_unit(other, id) and stands(other))
+
+
+## Wer auf 0 fiel, geht zu Boden oder scheidet aus. Wer im selben Physik-Schritt ausscheidet, teilt
+## sich den Platz. Läuft auch ohne Tote: Geht der letzte stehende Mitspieler, ist das Team raus.
 func _flush_deaths() -> void:
-	if _died.is_empty():
+	var down := {}
+	var out := {}
+	for id: int in _died:
+		if not _alive.has(id):
+			continue # inzwischen gegangen
+		if not is_down(id) and _has_standing_mate(id):
+			down[id] = _died[id]
+		else:
+			out[id] = _died[id]
+	for id in _alive:
+		if is_down(id) and not out.has(id) and not _has_standing_mate(id):
+			out[id] = [_revive.downed[id]["cause"], _revive.downed[id]["by"]]
+	_died = {}
+	for id: int in down:
+		_revive.server_down(id, down[id][0], down[id][1])
+	if out.is_empty():
 		return
 	_out_count += 1
-	for id: int in _died:
+	for id: int in out:
 		_combat.server_out(id)
 		_out_order[id] = _out_count
 		NetworkManager.log_info("Battle Royale: %s raus nach %d s (%s)" % [
-				get_player_name(id), _clock, Cause.keys()[_died[id][0]]])
-	_on_died(_died)
-	rpc_clients(&"_rpc_died", _died)
-	_died = {}
+				get_player_name(id), _clock, Cause.keys()[out[id][0]]])
+	_on_died(out)
+	rpc_clients(&"_rpc_died", out)
 
 
 func _send_circles() -> void:
@@ -591,7 +691,7 @@ func _check_report(id: int, pos: Vector3, facing: float, anim: String, time: flo
 	var dt: float = now - g["now"]
 	g["now"] = now
 	var airborne: bool = _phase[id] in [Phase.FALL, Phase.CHUTE]
-	var side_speed := MAX_AIR_SIDE if airborne else _combat.max_run(id, MAX_RUN)
+	var side_speed := MAX_AIR_SIDE if airborne else _revive.max_run(id, _combat.max_run(id, MAX_RUN))
 	for part: Array in [["side", side_speed], ["up", MAX_RISE], ["down", MAX_DROP]]:
 		g[part[0]] = minf(g[part[0]] + dt * part[1], part[1] * GUARD_WINDOW)
 	var side := Vector2(pos.x - last.x, pos.z - last.z).length()
@@ -705,6 +805,7 @@ func _on_died(died: Dictionary) -> void:
 ## Jemand ist ausgeschieden.
 func _on_out(id: int, cause: Cause, by: int) -> void:
 	_phase[id] = Phase.OUT
+	_revive.forget(id)
 	_combat.on_out(id)
 	if by >= 0 and by != id:
 		_kills[by] = kills_of(by) + 1
@@ -728,12 +829,18 @@ func _on_out(id: int, cause: Cause, by: int) -> void:
 	else:
 		_add_feed("%s ist raus%s" % [get_player_name(id), " (Zone)" if cause == Cause.ZONE else ""])
 	if id == local_id():
-		_show_center("Du bist raus! Platz %d" % (_alive_units().size() + 1), 3.0)
+		if is_team_mode():
+			var fights_on := _alive_units().has(_unit_of(id))
+			_show_center("Du bist raus! Dein Team kämpft weiter" if fights_on
+					else "Dein Team ist raus! Platz %d" % (_alive_units().size() + 1), 3.0)
+		else:
+			_show_center("Du bist raus! Platz %d" % (_alive_units().size() + 1), 3.0)
 		Sfx.play("runter", -8.0)
 
 
 func _on_player_left(id: int) -> void:
 	_chutes.erase(id)
+	_revive.forget(id)
 	_combat.on_left(id)
 	_avatars.remove(id)
 	_phase.erase(id)
@@ -746,12 +853,15 @@ func _on_player_left(id: int) -> void:
 func _on_game_over(winners: Array) -> void:
 	_state = State.DONE
 	_own_air = false
+	_revive.clear()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 		if winners.has(avatar.player_id):
 			avatar.forced_anim = "cheer"
 	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
-	if not names.is_empty():
+	if is_team_mode() and not winners.is_empty() and winners.all(func(id: int) -> bool: return same_unit(id, winners[0])):
+		_show_center("%s gewinnt!\n%s" % [Teams.team_name(get_team_of(winners[0])), " & ".join(names)], 0.0)
+	elif not names.is_empty():
 		_show_center("%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"], 0.0)
 
 
@@ -769,7 +879,9 @@ func _local_tick(delta: float) -> void:
 			rpc_server(&"_rpc_jump")
 	# Wem folgt die Kamera?
 	var view := own.player_id if own_alive else _spectate_target()
-	_combat.local_tick(delta, own_alive and _state == State.RUNNING and _phase.get(own.player_id) == Phase.GROUND and not _own_air)
+	_combat.local_tick(delta, own_alive and _state == State.RUNNING and on_ground(own.player_id) and not _own_air
+			and not is_down(own.player_id))
+	_revive.local_tick(delta)
 	var distance := _combat.camera_distance if own_alive else 5.5
 	if view < 0 or _phase.get(view) == Phase.PLANE:
 		_camera.target = _plane
@@ -842,6 +954,8 @@ func _update_zone(own_alive: bool) -> void:
 		_hint_label.text = "Außerhalb der Zone! Lauf in den Kreis (Karte oben rechts)"
 	elif own_alive and _phase[local_id()] == Phase.PLANE and _state == State.RUNNING:
 		_hint_label.text = "Leertaste: abspringen" if _clock >= JUMP_FROM else ""
+	elif own_alive and is_down(local_id()):
+		_hint_label.text = "WASD: kriechen – ein Mitspieler muss bei dir E halten"
 	elif own_alive and _own_air:
 		_hint_label.text = "WASD: lenken"
 	elif not own_alive and _state == State.RUNNING:
@@ -857,7 +971,11 @@ func _update_hud(own_alive: bool) -> void:
 		zone_text = "Zone schrumpft noch %d:%02d" % [seconds / 60, seconds % 60]
 	elif seconds > 0:
 		zone_text = "Zone schrumpft in %d:%02d" % [seconds / 60, seconds % 60]
-	_status_label.text = "%d übrig   ·   %s" % [_alive.size(), zone_text]
+	var left_text := "%d übrig" % _alive.size()
+	if is_team_mode():
+		left_text = "%d Teams, %d Spieler übrig" % [_alive_units().size(), _alive.size()]
+	_status_label.text = "%s   ·   %s" % [left_text, zone_text]
+	_update_team()
 	_minimap.zone = _zone.circle(_clock)
 	_minimap.next = _zone.next_circle(_clock)
 	_minimap.route = [Vector2(_route_from.x, _route_from.z), Vector2(_route_to.x, _route_to.z)] \
@@ -867,6 +985,30 @@ func _update_hud(own_alive: bool) -> void:
 	if own_alive:
 		_minimap.own_pos = _avatars.local_avatar.global_position
 		_minimap.own_yaw = _camera.yaw
+
+
+## Mitspieler auf der Minikarte und unten links.
+func _update_team() -> void:
+	var rows: Array = []
+	var dots: Array = []
+	if is_team_mode() and is_participant():
+		for id: int in teams[get_team_of(local_id())]:
+			if id == local_id():
+				continue
+			var color := NetworkManager.get_player_color(id)
+			var state := ""
+			if not _alive.has(id):
+				state = "ist raus"
+			elif is_down(id):
+				state = "am Boden: noch %d s" % ceili(_revive.downed[id]["left"])
+			rows.append({ "name": get_player_name(id), "color": color, "state": state,
+					"health": health_of(id), "shield": shield_of(id) })
+			var avatar := _avatars.get_avatar(id)
+			if avatar and _alive.has(id):
+				var pos := avatar.global_position
+				dots.append([Vector2(pos.x, pos.z), color, is_down(id)])
+	_combat.get_hud().team = rows
+	_minimap.mates = dots
 
 
 # --- Aufbau: Fallschirm, Zone, HUD ---------------------------------------------------------
@@ -1014,6 +1156,10 @@ func _make_label(font_size: int, color: Color) -> Label:
 func _bot_brain(pos: Vector3) -> Vector2:
 	var delta := get_physics_process_delta_time()
 	var own := _avatars.local_avatar
+	var rescue := _revive.bot_think(pos)
+	if rescue == Vector2.ZERO:
+		_bot_check = 0.8 # liegt oder hilft auf: nicht ausweichen
+		return rescue
 	_bot_dodge -= delta
 	_bot_check -= delta
 	if _bot_check <= 0.0:
@@ -1025,6 +1171,8 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		_bot_last = pos
 	if _bot_dodge > 0.0:
 		return _bot_dodge_dir
+	if rescue.is_finite():
+		return rescue
 	var circle := _zone.next_circle(_clock)
 	if circle.is_empty():
 		circle = _zone.circle(_clock)
@@ -1034,6 +1182,19 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		return combat
 	if here.distance_to(circle[0]) > float(circle[1]) * 0.7 + 1.0:
 		return (circle[0] - here).normalized()
+	var leader := _bot_leader()
+	if leader and leader.global_position.distance_to(pos) > 12.0:
+		var to := leader.global_position - pos
+		return Vector2(to.x, to.z).normalized()
 	if here.distance_to(_bot_goal) < 4.0 or _bot_goal.distance_to(circle[0]) > circle[1]:
 		_bot_goal = circle[0] + Vector2.from_angle(randf() * TAU) * randf() * float(circle[1]) * 0.7
 	return (_bot_goal - here).limit_length(1.0)
+
+
+## Im Team bleiben die Bots bei dem mit der kleinsten Nummer, der noch steht.
+func _bot_leader() -> PlayerAvatar:
+	var first := local_id()
+	for id in _alive:
+		if same_unit(id, local_id()) and stands(id) and on_ground(id):
+			first = mini(first, id)
+	return _avatars.get_avatar(first) if first != local_id() else null
