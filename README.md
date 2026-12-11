@@ -664,6 +664,16 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   stößt sich selbst weg, weil Bewegung client-autoritativ ist.
 - Eis-Shader `minigames/sumo_ring/ice.gdshader`: Vertex-Farben, feine Voronoi-Risslinien,
   Glanz und heller Rand; `tint` färbt ein Stück (rotes Blinken vor dem Abbrechen).
+- **Mutation „Schneebälle“ (20 %):** Schneebälle fallen vom Himmel, im Lauf des Durchgangs immer
+  mehr (`SNOW_RATE…` in `sumo_ring.gd`). 1,4 s vorher erscheint am Boden ein Schatten mit
+  violettem Rand: Das ist genau die Trefferfläche. Wer beim Einschlag darin steht, fliegt rund 4 m
+  weg, in der Mitte weiter als am Rand, und ist danach 0,8 s geschützt. Die Hälfte zielt in die
+  Nähe eines Spielers, der Rest fällt irgendwohin; steht der Sieger fest, fällt nichts mehr.
+  - Der Server wirft (`_rpc_snowball`), alle zeigen denselben Ball (`snowballs.gd`). Den Treffer
+    meldet wie beim Rempeln, wer ihn auf seinem Rechner sieht, hier der Getroffene; der Server
+    prüft (Ball, Zeitpunkt, Abstand) und verteilt den Stoß.
+  - Tests: `godot --headless --path . res://tools/sumo_schnee_test.tscn`, über das Netz
+    `tools/sumo_schnee_lauf.sh AUSGABEORDNER`.
 - Neu in `PlayerAvatar`: `accel_factor` (< 1 = rutschig). Der Wasser-Shader des Fliegers
   hat jetzt `wave_scale` für kleinere Szenen.
 
