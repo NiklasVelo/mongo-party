@@ -1,9 +1,10 @@
 extends Node
-## Kosmetik des lokalen Spielers (Autoload "CosmeticProgress"): zählt Erfolge, schaltet frei,
-## speichert in user://kosmetik.json und meldet die getragenen Stücke dem Server.
+## Kosmetik des lokalen Spielers (Autoload "CosmeticProgress"): zeigt den Stand an, den der
+## Server führt (PlayerProfiles), und meldet ihm die getragenen Stücke.
 ##
-## Gezählt wird nur, was der Server als Rundenergebnis bzw. Endstand verteilt. Der Speicherort
-## hängt nicht an der Spielversion, der Fortschritt übersteht also Updates.
+## Auf dem Rechner liegt nur der zuletzt gesehene Stand, damit das Kosmetik-Fenster auch im
+## Hauptmenü etwas zeigt. user://kosmetik.json ist der Fortschritt aus der Zeit davor: Er wird
+## nur noch gelesen, und jeder Server übernimmt ihn höchstens einmal.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -14,13 +15,18 @@ const UnlockToast := preload("res://ui/unlock_toast.gd")
 ## Auswahl oder Fortschritt hat sich geändert.
 signal changed
 
-const PATH := "user://kosmetik.json"
+## Zuletzt gesehener Stand des Servers, dazu "equipped_changed".
+const PATH := "user://kosmetik_server.json"
+## Fortschritt aus der Zeit, als noch jeder Rechner selbst zählte. Nie ändern oder löschen:
+## Das ist die Vorlage für die Übernahme, auch auf einem zweiten Server.
+const OLD_PATH := "user://kosmetik.json"
 ## Erst nach dieser Pause geht eine Auswahl an den Server (Durchklicken im Menü).
 const SEND_DELAY := 0.3
 
 var _data: Dictionary = CosmeticStats.normalize(null)
 var _last_phase := -1
-var _rounds_in_match := 0
+## Auswahl geändert, der Server weiß es noch nicht.
+var _equipped_changed := false
 var _send_timer: Timer
 var _toast: UnlockToast
 ## Testbots und der dedizierte Server speichern nichts.
@@ -35,22 +41,21 @@ func _ready() -> void:
 		_load()
 	else:
 		_dress_bot()
-	CosmeticStats.collect_unlocks(_data) # die freien Stücke ohne Meldung
+	CosmeticStats.collect_unlocks(_data) # die Stücke von Anfang an
 	_last_phase = GameManager.phase
 	_send_timer = Timer.new()
 	_send_timer.one_shot = true
 	_send_timer.wait_time = SEND_DELAY
 	_send_timer.timeout.connect(_send)
 	add_child(_send_timer)
-	NetworkManager.joined.connect(_send, CONNECT_DEFERRED)
 	GameManager.state_changed.connect(_on_state_changed)
 
 
 # --- Für die Oberfläche --------------------------------------------------------------
 
 func is_unlocked(cosmetic: Cosmetic) -> bool:
-	# Zum Ansehen beim Entwickeln: --unlock-all (nicht im veröffentlichten Spiel)
-	if OS.is_debug_build() and CmdLine.has_flag("unlock-all"):
+	# Zum Ansehen beim Entwickeln: --unlock-all (zum Tragen auch beim Server)
+	if PlayerProfiles.unlocks_everything():
 		return true
 	return CosmeticStats.is_unlocked(cosmetic, _data)
 
@@ -85,6 +90,7 @@ func equip(slot: String, id: String) -> void:
 		if cosmetic == null or cosmetic.slot != slot or not is_unlocked(cosmetic):
 			return
 		_data["equipped"][slot] = id
+	_equipped_changed = true
 	_save()
 	changed.emit()
 	if _send_timer:
@@ -99,36 +105,42 @@ func _send() -> void:
 	var wanted := get_equipped()
 	if NetworkManager.get_player_cosmetics(NetworkManager.local_id()) != wanted:
 		NetworkManager.request_set_cosmetics(wanted)
+	else:
+		_equipped_changed = false
+		_save()
 
-
-# --- Erfolge zählen --------------------------------------------------------------------
 
 func _on_state_changed() -> void:
 	if GameManager.phase == _last_phase:
 		return
 	_last_phase = GameManager.phase
-	match GameManager.phase:
-		GameManager.Phase.LOBBY:
-			_rounds_in_match = 0
-			_send() # während der Partie Geändertes nachreichen
-		GameManager.Phase.ROUND_RESULTS:
-			var key := "%d:%d:%s" % [GameManager.round_seed, GameManager.round_index, GameManager.minigame_id]
-			if CosmeticStats.add_round(_data, GameManager.round_results, NetworkManager.local_id(),
-					GameManager.minigame_id, not GameManager.teams.is_empty(), key):
-				_rounds_in_match += 1
-				_after_counting()
-		GameManager.Phase.FINAL_RESULTS:
-			# Nur wer mitgespielt hat (nicht wer gerade erst dazugekommen ist)
-			if _rounds_in_match > 0 and CosmeticStats.add_match(_data, GameManager.standings,
-					NetworkManager.get_player_name(NetworkManager.local_id()), str(GameManager.round_seed)):
-				_after_counting()
+	if GameManager.phase == GameManager.Phase.LOBBY and _equipped_changed:
+		_send() # während der Partie Geändertes nachreichen
 
 
-func _after_counting() -> void:
-	var fresh := CosmeticStats.collect_unlocks(_data)
+# --- Stand vom Server -------------------------------------------------------------------
+
+## fresh: gerade freigeschaltete Kennungen. is_answer: Antwort auf eine Auswahl (_send).
+## wants_import: Der Server möchte den alten lokalen Fortschritt haben.
+func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool, wants_import: bool) -> void:
+	var own: Dictionary = _data["equipped"]
+	_data = CosmeticStats.normalize(state)
+	if is_answer and _send_timer.is_stopped():
+		_equipped_changed = false
+	if _equipped_changed:
+		_data["equipped"] = own # hat Vorrang, bis der Server geantwortet hat
 	_save()
 	changed.emit()
-	for cosmetic in fresh:
+	if not is_answer:
+		NetworkManager.log_info("Stand vom Server: %d Stücke, %d Runden" % [unlocked_count(), _data["counts"]["rounds"]])
+	if wants_import:
+		PlayerProfiles.send_import(_load_file(OLD_PATH) if _persistent else {})
+	elif _equipped_changed and not is_answer:
+		_send()
+	for id: Variant in fresh:
+		var cosmetic := CosmeticRegistry.get_cosmetic(str(id))
+		if cosmetic == null:
+			continue
 		NetworkManager.log_info("Kosmetik freigeschaltet: " + cosmetic.title)
 		if _toast == null:
 			_toast = UnlockToast.new()
@@ -139,17 +151,22 @@ func _after_counting() -> void:
 # --- Speichern ---------------------------------------------------------------------------
 
 func _load() -> void:
-	if not FileAccess.file_exists(PATH):
-		return
+	var raw := _load_file(PATH)
+	if raw.is_empty():
+		raw = _load_file(OLD_PATH) # noch nie mit einem Server verbunden, der selbst zählt
+	_equipped_changed = raw.get("equipped_changed", false) is bool and raw.get("equipped_changed", false)
+	_data = CosmeticStats.normalize(raw)
+
+
+## {} wenn die Datei fehlt oder kaputt ist.
+func _load_file(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
 	var json := JSON.new()
-	var parsed: Variant = null
-	if json.parse(FileAccess.get_file_as_string(PATH)) == OK:
-		parsed = json.data
-	if not parsed is Dictionary:
-		# Kaputte Datei zur Seite legen und frisch anfangen
-		push_warning("Kosmetik-Fortschritt ist beschädigt und wird neu angelegt")
-		DirAccess.rename_absolute(PATH, PATH + ".kaputt")
-	_data = CosmeticStats.normalize(parsed)
+	if json.parse(FileAccess.get_file_as_string(path)) == OK and json.data is Dictionary:
+		return json.data
+	push_warning("Kosmetik-Datei ist beschädigt und wird übergangen: " + path)
+	return {}
 
 
 ## Erst daneben schreiben, dann umbenennen: ein Absturz kann die Datei so nicht zerstören.
@@ -161,18 +178,21 @@ func _save() -> void:
 	if file == null:
 		push_warning("Kosmetik-Fortschritt kann nicht gespeichert werden")
 		return
-	var ok := file.store_string(JSON.stringify(_data, "\t"))
+	var stored := _data.duplicate()
+	stored["equipped_changed"] = _equipped_changed
+	var ok := file.store_string(JSON.stringify(stored, "\t"))
 	file.close()
 	if ok:
 		DirAccess.rename_absolute(temp, PATH)
 
 
-## Testbots tragen zufällige Stücke, dann sieht man sie in Testläufen.
+## Testbots tragen zufällige Stücke von denen, die jeder hat (mit --unlock-all bei Bot und
+## Server: von allen), dann sieht man sie in Testläufen.
 func _dress_bot() -> void:
 	for slot in Cosmetic.SLOTS:
-		var choices := CosmeticRegistry.all().filter(func(c: Cosmetic) -> bool: return c.slot == slot)
+		var choices := CosmeticRegistry.all().filter(func(c: Cosmetic) -> bool: return c.slot == slot and is_unlocked(c))
 		if choices.is_empty() or randf() < 0.25:
 			continue
 		var cosmetic: Cosmetic = choices.pick_random()
-		_data["unlocked"].append(cosmetic.id)
+		_equipped_changed = true
 		_data["equipped"][slot] = cosmetic.id

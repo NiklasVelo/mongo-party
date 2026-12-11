@@ -6,7 +6,7 @@ zu jedem Minispiel und zum Framework) und dann `git log --oneline | head -30`.
 
 ## Projekt in einem Satz
 
-3D-Low-Poly-Multiplayer-Partyspiel (1–8 Spieler) in **Godot 4.7** / GDScript. Ein
+3D-Low-Poly-Multiplayer-Partyspiel (1–12 Spieler) in **Godot 4.7** / GDScript. Ein
 **dedizierter Server** (ENet, Port 7777) simuliert alles, Clients verbinden sich. Eine Partie
 besteht aus N Runden, jede Runde ist ein zufälliges Minispiel. Ausgeliefert wird per
 Launcher auf Desktop-PCs (Linux/Windows), **nicht** im Web.
@@ -55,6 +55,8 @@ automatisch ein Release** an alle Spieler.
   `montage a.png b.png -tile 2x1 -geometry 853x690+4+4 sheet.png` zusammenfassen und ansehen.
 - `godot --headless --script …` funktioniert für Spielskripte **nicht** (keine Autoloads).
   Ausnahmen: `tools/kosmetik_test.gd`, `tools/emote_test.gd` und `tools/klavier_test.gd` prüfen nur Skripte ohne Autoloads und laufen so.
+- **Jedes Minispiel muss 12 Spieler vertragen** (Startplätze, Anzeigen, Wartezeiten). Prüfung mit 2 bis 12:
+  `godot --headless --path . res://tools/zwoelf_test.tscn`, echte Runde mit 12 Bots: `tools/zwoelf_lauf.sh`.
 - Nach einem neuen `class_name`: `godot --headless --path . --import`.
 - Die Bots in **Plattform-Fallen** funktionieren nur auf der obersten Ebene. **Nicht beheben**
   (Nutzerentscheidung: später spielen nur echte Spieler).
@@ -64,8 +66,8 @@ automatisch ein Release** an alle Spieler.
   Animationen und Name über dem Kopf), auch wenn sie nur irgendwo sitzt.
 - Die Kamera ist pro Minispiel frei wählbar (Third-Person, Ego, fest …).
 - Solo/Team pro Minispiel in `info.tres` (`supports_solo`, `supports_teams`). Teams nur exakt
-  gleich groß (2–4 Teams, je ≥ 2 Spieler); bei 1–3, 5, 7 Spielern immer solo.
-- Punkte 10/7/5/3/2/1/0, Gleichstand teilt den besseren Platz.
+  gleich groß (2–4 Teams, je ≥ 2 Spieler); bei 1–3, 5, 7, 11 Spielern immer solo.
+- Punkte 10/7/5/3/2/1/0, ab 9 Spielern 15/12/10/8/6/5/4/3/2/1/0; Gleichstand teilt den besseren Platz.
 - Intro/Ergebnis/Zwischenstand laufen automatisch weiter; Ergebnis/Endstand je 5 s.
 - Fragen der Wissensabfrage: `assets/fragen/wissensabfrage.json`. **Format stabil halten**
   (der Nutzer füllt sie per KI auf).
@@ -85,6 +87,7 @@ automatisch ein Release** an alle Spieler.
 | Minispiel-Basisklasse | `core/minigame.gd` (`Minigame`) |
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
 | Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (README, „Rekorde“) |
+| Spieler-ID, Erfolge und Freischaltungen (Server) | `core/player_identity.gd`, `core/player_profiles.gd` (Autoload `PlayerProfiles`), `core/player_store.gd` ([`docs/kosmetik.md`](docs/kosmetik.md), „Spieler-ID“) |
 | Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (README, „Mutationen“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in der README |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |

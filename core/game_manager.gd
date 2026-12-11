@@ -33,6 +33,9 @@ const MIN_ROUNDS := 1
 const MAX_ROUNDS := 50
 ## Punkte nach Platz (1., 2., 3., ...). Alle weiteren Plätze: 0.
 const PLACE_POINTS: Array[int] = [10, 7, 5, 3, 2, 1]
+## Ab so vielen Teilnehmern bekommen mehr Plätze Punkte, sonst ginge die halbe Runde leer aus.
+const CROWD := 9
+const CROWD_PLACE_POINTS: Array[int] = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1]
 ## Dauer der automatischen Phasen in Sekunden.
 const PHASE_DURATIONS := {
 	Phase.MUTATION: 4.5,
@@ -484,6 +487,13 @@ func _server_return_to_lobby() -> void:
 	NetworkManager.server_reset_ready()
 
 
+## Punkte für einen Platz (1 = bester) bei so vielen Teilnehmern. Es zählt, wer die Runde
+## begonnen hat: Geht jemand mittendrin, ändert das die Punkte der anderen nicht.
+static func points_for_place(place: int, player_count: int) -> int:
+	var table := CROWD_PLACE_POINTS if player_count >= CROWD else PLACE_POINTS
+	return table[place - 1] if place >= 1 and place <= table.size() else 0
+
+
 ## Verteilt Punkte nach Platzierung. Gleicher Platz = gleiche Punkte,
 ## der nächste Platz folgt direkt (1., 2., 2., 3.).
 ## Wer während der Runde die Verbindung verloren hat, wird nicht gewertet;
@@ -499,7 +509,7 @@ func _score_round(ranking: Array) -> Array:
 	var results: Array = []
 	var seen := {}
 	for place_index in cleaned.size():
-		var points := PLACE_POINTS[place_index] if place_index < PLACE_POINTS.size() else 0
+		var points := points_for_place(place_index + 1, participants.size())
 		for id in cleaned[place_index]:
 			if seen.has(id):
 				continue
