@@ -115,7 +115,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_points[group] = 0
 	# Vorläufige Startplätze (gleich auf allen Rechnern); die echten verteilt der
 	# Server zu Beginn jedes Durchgangs.
-	var spawns := SniperMap.spawn_points()
+	var spawns := SniperMap.spawn_points(p_players.size())
 	var positions: Array[Vector3] = []
 	var facings: Array[float] = []
 	for i in p_players.size():
@@ -395,11 +395,16 @@ func _choose_spawns(ids: Array[int]) -> Dictionary:
 			var members: Array = teams[t].filter(func(id: int) -> bool: return ids.has(id))
 			for i in members.size():
 				var a := TAU * i / maxi(1, members.size())
-				var pos := _map.find_free(center + Vector3(cos(a), 0, sin(a)) * TEAM_SPAWN_RADIUS)
+				var pos := Vector3.ZERO
+				# Schieben Hindernisse zwei auf denselben Fleck, weiter außen versuchen
+				for step in 8:
+					pos = _map.find_free(center + Vector3(cos(a), 0, sin(a)) * (TEAM_SPAWN_RADIUS + step))
+					if result.values().all(func(other: Array) -> bool: return pos.distance_to(other[0]) > 1.2):
+						break
 				result[members[i]] = [pos, atan2(pos.x, pos.z)]
 		return result
 	# Solo: der Reihe nach den Startpunkt wählen, der am weitesten von allen bisherigen weg ist
-	var points := SniperMap.spawn_points()
+	var points := SniperMap.spawn_points(ids.size())
 	points.shuffle()
 	var chosen: Array[Vector3] = []
 	var order := ids.duplicate()

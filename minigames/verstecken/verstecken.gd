@@ -214,18 +214,23 @@ func _start_round() -> void:
 		if NetworkManager.players.has(id) and players.has(id):
 			present.append(id)
 	var seekers: Array[int] = [present[(_round - 1) % present.size()]]
-	# Startplätze: Sucher in der Mitte, die anderen im Kreis drumherum
-	var spawn := {}
 	var others := present.filter(func(id: int) -> bool: return not seekers.has(id))
+	var spawn := _spawn_places(seekers, others)
+	var data := { "round": _round, "seekers": seekers, "spawn": spawn, "points": _points.duplicate() }
+	_timer = PREP_TIME
+	_on_prepare(data)
+	rpc_clients(&"_rpc_prepare", data)
+
+
+## Startplätze: Sucher in der Mitte, die anderen im Kreis drumherum.
+func _spawn_places(seekers: Array, others: Array) -> Dictionary:
+	var spawn := {}
 	for i in seekers.size():
 		spawn[seekers[i]] = [Vector3(i * 1.2 - 0.6 * (seekers.size() - 1), 0.05, 0), PI]
 	for i in others.size():
 		var angle := TAU * i / maxi(1, others.size())
 		spawn[others[i]] = [Vector3(cos(angle) * 3.5, 0.05, sin(angle) * 3.5), -angle - PI / 2.0]
-	var data := { "round": _round, "seekers": seekers, "spawn": spawn, "points": _points.duplicate() }
-	_timer = PREP_TIME
-	_on_prepare(data)
-	rpc_clients(&"_rpc_prepare", data)
+	return spawn
 
 
 func _drop_player(id: int) -> void:
