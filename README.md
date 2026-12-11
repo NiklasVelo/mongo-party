@@ -138,7 +138,11 @@ Im Repo endet die Version immer auf `-dev`.
 
 **Änderungsnotizen** stehen in `docs/patchnotes/<Version>.md`: nur das Wichtigste, grob
 zusammengefasst, als einfache `- `-Liste ohne weiteres Markdown (der Launcher zeigt reinen Text).
-Fehlt die Datei, werden es die Commit-Titel seit dem letzten Release.
+**Keine Namen von Minispielen oder Mutationen nennen** (das verrät Überraschungen), nur allgemein:
+„ein neues Minispiel“, „neue Mutationen“. Das prüft `tools/patchnotes_pruefen.py`, auch bei
+GitHub für jeden Pull Request und jeden Push auf `dev`. Schon veröffentlichte Versionen prüft es
+nicht; Fehlalarme kommen in `docs/patchnotes/ausnahmen.txt`. Fehlt die Datei zur Version, steht im
+Release nur ein allgemeiner Satz.
 
 Im Spiel steht die Version im Hauptmenü unten rechts. **Nur gleiche Versionen spielen
 zusammen:** Server und Client vergleichen sie beim Verbinden, bevor der erste RPC läuft

@@ -80,11 +80,12 @@ if ! $DRY_RUN; then
 fi
 LATEST="$(latest_version)"
 VERSION="$(next_version "$LATEST")"
-# Änderungsnotizen: docs/patchnotes/<Version>.md, sonst Commit-Titel seit dem letzten Release (höchstens 30)
+# Änderungsnotizen: docs/patchnotes/<Version>.md, sonst ein allgemeiner Satz. Nie Commit-Titel:
+# Die nennen Minispiele beim Namen und verraten so Überraschungen.
 if [ -n "$LATEST" ]; then
 	git fetch -q origin tag "v$LATEST"
-	NOTES="$(git log --no-merges --max-count=30 --format='- %s' "v$LATEST..HEAD")"
-	[ -n "$NOTES" ] || { echo "Keine neuen Commits seit $LATEST, nichts zu tun."; exit 0; }
+	[ -n "$(git log --no-merges --max-count=1 --format=%h "v$LATEST..HEAD")" ] || { echo "Keine neuen Commits seit $LATEST, nichts zu tun."; exit 0; }
+	NOTES="Neue Version mit Neuerungen und Verbesserungen"
 else
 	NOTES="Erste Version im Launcher"
 fi
