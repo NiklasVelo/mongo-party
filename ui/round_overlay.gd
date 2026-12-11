@@ -100,7 +100,8 @@ func _refresh() -> void:
 		_round_label.text += " – " + info.title
 	var mutation := GameManager.get_current_mutation()
 	if mutation:
-		_round_label.text += " (Mutation: %s)" % mutation.title
+		# Kurz halten: In der Mitte oben zeigen manche Minispiele ihre Runde an
+		_round_label.text += ": " + mutation.title
 	_clear_body()
 	_panel.visible = true
 	# Intro = Ladescreen: deckender Hintergrund, dahinter wird das Minispiel aufgebaut und
