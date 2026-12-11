@@ -958,6 +958,32 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Code: `core/settings.gd` (`Settings.mouse("flight")` usw.), Fenster `ui/settings_panel.gd`.
   Neue Minispiele mit Maussteuerung multiplizieren ihre Empfindlichkeit mit dem passenden Faktor.
 
+### Tastenbelegung
+
+- Im Einstellungsfenster „Tastenbelegung …“: je Aktion zwei Belegungen (Taste oder Maustaste,
+  nicht das Mausrad drehen). Klick auf eine Belegung, dann neue Taste drücken; Esc bricht ab,
+  Entf löscht. „Auf Standard zurücksetzen“ stellt alles wie in `project.godot` her.
+- Doppelbelegung: Hat eine andere Aktion die Taste schon, tauschen beide (die andere bekommt
+  die bisherige Taste, sonst ist sie dort frei); das Fenster sagt es. Nicht belegte Aktionen
+  stehen rot da. Die beiden Zuschauen-Tasten dürfen sich Tasten mit dem Spiel teilen (man
+  spielt ja nicht mehr mit), aber nicht miteinander.
+- Fest und nicht belegbar: Esc, F11, Tab, 1 bis 8. Ebenfalls fest: die Tasten von Klavier-Hero,
+  Fast Typers und Spelling Bee (Tippspiele) und Klicks auf Knöpfe, Lampen oder die Zeichenfläche.
+- Aktionen (InputMap): `move_forward/back/left/right`, `jump`, `crouch`, `dash` (Shift: Sprint,
+  Dash, Rempeln), `primary` (Linksklick: schießen, werfen, antippen), `aim` (Rechtsklick),
+  `interact` (E), `reload` (R), `drop` (G), `whistle` (F), `look_back` (Mausrad drücken),
+  `emote_menu`, `spectate_prev/next`.
+- Gespeichert in einer eigenen Datei `user://tastenbelegung.cfg` (nur Abweichungen vom
+  Standard), geladen beim Start (`Keybinds.load_saved()` in `main.gd`).
+- Code: `core/keybinds.gd` (`Keybinds`), Fenster `ui/keybind_panel.gd`.
+  Test: `godot --headless --path . res://tools/tastenbelegung_test.tscn`.
+- **Für neue Minispiele:** Tasten nie fest abfragen (`KEY_E`, `MOUSE_BUTTON_LEFT` …), sondern
+  über die Aktion (`event.is_action_pressed("interact")`, `Input.is_action_pressed("aim")`).
+  Neue Aktionen in `project.godot` und in `Keybinds.ACTIONS` eintragen. Tastenhinweise
+  (HUD und `controls` in `info.tres`) mit Platzhaltern schreiben: `{jump}` wird zur Belegung
+  („Leertaste“), `{move}` zu „WASD“, `{move_forward.1}` nur zur ersten Belegung. Im HUD per
+  `Keybinds.fill("{reload}: nachladen")`, `controls` füllt der Ladescreen selbst.
+
 ## Zuschauen
 
 - Wer ausgeschieden ist und jemandem folgt, sieht oben „Du schaust zu: <Name>“ in dessen

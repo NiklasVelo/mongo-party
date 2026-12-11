@@ -319,7 +319,7 @@ func _update_sprint(delta: float) -> void:
 		if own.bot:
 			wants = _bot_wants_sprint(own)
 		elif not GameManager.local_menu_open:
-			wants = Input.is_key_pressed(KEY_SHIFT)
+			wants = Input.is_action_pressed("dash")
 	if _exhausted and _stamina >= SPRINT_MIN:
 		_exhausted = false
 	_sprinting = wants and moving and not _exhausted and _stamina > 0.0
@@ -744,9 +744,9 @@ func _update_hud(delta: float) -> void:
 	if _warn_label.visible:
 		_warn_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 1000.0 * TAU * lerpf(1.5, 6.0, _heat))
 	if _avatars.local_avatar and not _alive.has(local_id()) and not _game_over:
-		_hint_label.text = "Q/E: anderen zuschauen"
+		_hint_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: anderen zuschauen")
 	elif _elapsed < 10.0:
-		_hint_label.text = "WASD laufen · Shift sprinten (Ausdauer) · Leertaste springen · Kartoffel weitergeben: jemanden berühren"
+		_hint_label.text = Keybinds.fill("{move} laufen · {dash} sprinten (Ausdauer) · {jump} springen · Kartoffel weitergeben: jemanden berühren")
 	else:
 		_hint_label.text = ""
 

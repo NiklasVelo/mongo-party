@@ -21,7 +21,6 @@ const MAX_PRESS_RATE := 25.0
 
 const RANDOM_KEYS := "zufallstasten"
 const KEY_ACTIONS: Array[StringName] = [&"move_forward", &"move_left", &"move_back", &"move_right", &"jump"]
-const KEY_NAMES: Array[String] = ["W", "A", "S", "D", "LEER"]
 ## So lange ist man nach einem falschen Druck gesperrt (Sekunden).
 const STUN_TIME := 1.5
 ## So viel früher nimmt der Server die nächste Taste an, weil Pakete nicht gleichmäßig
@@ -271,10 +270,16 @@ func _build_key_display() -> void:
 	_key_panel.add_child(_key_label)
 
 
+## Beschriftung der Taste für KEY_ACTIONS[key], so wie der Spieler sie belegt hat.
+func _key_name(key: int) -> String:
+	var text := Keybinds.first_label(KEY_ACTIONS[key])
+	return "LEER" if text == "Leertaste" else text.to_upper()
+
+
 func _update_key_display() -> void:
 	_key_panel.visible = _running and is_participant()
 	var stunned := _my_stun > 0.0
-	_key_label.text = "GESPERRT %.1f s" % _my_stun if stunned else KEY_NAMES[_key_at(_my_step)]
+	_key_label.text = "GESPERRT %.1f s" % _my_stun if stunned else _key_name(_key_at(_my_step))
 	_key_label.modulate = Color.WHITE if stunned else Color(0.1, 0.1, 0.14)
 	var style: StyleBoxFlat = _key_panel.get_theme_stylebox("panel")
 	style.bg_color = Color(0.65, 0.12, 0.12) if stunned else Color(0.96, 0.95, 0.9)
@@ -337,8 +342,8 @@ func _update_hud() -> void:
 		_hud_label.text = "Du schaust zu – %.1f s" % _time_left
 	elif not _running and _time_left > 0.0:
 		_hud_label.text = "Gleich geht's los: drück immer die Taste, die unten erscheint!" if _random_keys \
-				else "Gleich geht's los: drück dann LEERTASTE so oft du kannst!"
+				else "Gleich geht's los: drück dann %s so oft du kannst!" % Keybinds.label(&"jump").to_upper()
 	elif _random_keys:
 		_hud_label.text = "%d richtig   –   noch %.1f s" % [_my_count, _time_left]
 	else:
-		_hud_label.text = "LEERTASTE drücken! %d×   –   noch %.1f s" % [_my_count, _time_left]
+		_hud_label.text = "%s drücken! %d×   –   noch %.1f s" % [Keybinds.label(&"jump").to_upper(), _my_count, _time_left]

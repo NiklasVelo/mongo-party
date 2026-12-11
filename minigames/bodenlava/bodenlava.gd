@@ -857,8 +857,8 @@ func _update_hud() -> void:
 		if _elapsed < GRACE and _running:
 			text = "Die Lava kommt in %d s – klettert nach oben!" % ceili(GRACE - _elapsed)
 		_status_label.text = text
-	_hint_label.text = "WASD laufen · Leertaste springen · Maus: Kamera" if _elapsed < 12.0 else \
-			("Q/E: anderen zuschauen" if _avatars.local_avatar and not _alive.has(local_id()) else "")
+	_hint_label.text = Keybinds.fill("{move} laufen · {jump} springen · Maus: Kamera") if _elapsed < 12.0 else \
+			(Keybinds.fill("{spectate_prev}/{spectate_next}: anderen zuschauen") if _avatars.local_avatar and not _alive.has(local_id()) else "")
 	if lava_y > 0.0 and _running and _alive.has(local_id()):
 		var own := _avatars.local_avatar
 		if own and own.global_position.y - lava_y < 1.6:

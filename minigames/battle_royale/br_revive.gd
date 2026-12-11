@@ -279,7 +279,7 @@ func _update_help(delta: float, own: PlayerAvatar) -> void:
 		if distance < best:
 			best = distance
 			target = id
-	var pressed := _bot_hold if own.bot else Input.is_physical_key_pressed(KEY_E) and not GameManager.local_menu_open
+	var pressed := _bot_hold if own.bot else Input.is_action_pressed("interact") and not GameManager.local_menu_open
 	var wanted := target if pressed else 0
 	_retry -= delta
 	if wanted != helping or (wanted != 0 and _retry <= 0.0 and downed[wanted]["helper"] != own.player_id):
@@ -326,7 +326,7 @@ func _update_own(own: PlayerAvatar) -> void:
 		hud.progress = downed[helping]["progress"] / Rules.REVIVE_TIME
 		hud.progress_text = "%s aufhelfen" % _game.get_player_name(helping)
 	elif target != 0:
-		hud.prompt = "E halten: %s aufhelfen" % _game.get_player_name(target)
+		hud.prompt = "%s halten: %s aufhelfen" % [Keybinds.first_label(&"interact"), _game.get_player_name(target)]
 		hud.prompt_color = HELP_COLOR
 
 

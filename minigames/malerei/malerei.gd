@@ -509,7 +509,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or GameManager.local_menu_open:
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if event.is_action_pressed("primary"):
 		_try_bomb()
 
 
@@ -743,7 +743,7 @@ func _update_hud() -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _done:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _time_left > GAME_TIME - 5.0:
-		_hint_label.text = "Laufen = malen  ·  Linksklick: Farbbombe  ·  Farbeimer einsammeln = Extra-Bombe  ·  in der Luft malst du nicht"
+		_hint_label.text = Keybinds.fill("Laufen = malen  ·  {primary}: Farbbombe  ·  Farbeimer einsammeln = Extra-Bombe  ·  in der Luft malst du nicht")
 	else:
 		_hint_label.text = ""
 

@@ -549,7 +549,7 @@ func _build_hud() -> void:
 	_list.offset_top = 30
 	root.add_child(_list)
 	var hint := _label(20)
-	hint.text = "WASD laufen · Leertaste springen · Maus: Kamera"
+	hint.text = Keybinds.fill("{move} laufen · {jump} springen · Maus: Kamera")
 	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hint.position.y -= 50

@@ -624,15 +624,13 @@ func on_left(id: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _hud == null or not _hud.active or _game.is_helping_now():
 		return
-	if event is InputEventMouseButton:
-		var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		match event.button_index:
-			MOUSE_BUTTON_LEFT:
-				_trigger = event.pressed and captured
-				_clicked = _clicked or _trigger
-			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed and captured:
-					_select(posmod(own_selected + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), Rules.SLOTS))
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if event.is_action("primary") and not event.is_echo():
+		_trigger = event.is_pressed() and captured
+		_clicked = _clicked or _trigger
+	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if event.pressed and captured:
+			_select(posmod(own_selected + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), Rules.SLOTS))
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
 		if key >= KEY_1 and key < KEY_1 + Rules.SLOTS:
@@ -641,14 +639,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				_swap(over, key - KEY_1)
 			else:
 				_select(key - KEY_1)
-		elif key == KEY_R:
-			_request(&"_rpc_reload", [])
-		elif key == KEY_G:
-			_request(&"_rpc_drop", [])
-		elif key == KEY_E:
-			# Aufhelfen geht vor (br_revive.gd fragt die Taste selbst ab)
-			if not _game.can_help_now():
-				_interact()
+	if event.is_action_pressed("reload"):
+		_request(&"_rpc_reload", [])
+	if event.is_action_pressed("drop"):
+		_request(&"_rpc_drop", [])
+	if event.is_action_pressed("interact"):
+		# Aufhelfen geht vor (br_revive.gd fragt die Taste selbst ab)
+		if not _game.can_help_now():
+			_interact()
 
 
 ## Client -> Server; im Host-Modus direkt.
@@ -720,7 +718,7 @@ func local_tick(delta: float, active: bool) -> void:
 		return
 	var free: bool = not GameManager.local_menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and not _game.is_helping_now()
-	_aiming = weapon and _own_use < 0.0 and ((free and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) or (own.bot and _face_time > 0.0))
+	_aiming = weapon and _own_use < 0.0 and ((free and Input.is_action_pressed("aim")) or (own.bot and _face_time > 0.0))
 	var scoped: bool = _aiming and item["kind"] == "sniper" and not own.bot and _own_reload < 0.0
 	if scoped and camera_distance > 0.0:
 		Sfx.play("zoom", -12.0)
@@ -809,7 +807,7 @@ func _update_hud(item: Dictionary, weapon: bool, scoped: bool) -> void:
 		_hud.progress_text = "Nachladen"
 	_hud.prompt = ""
 	if not _target.is_empty():
-		_hud.prompt = "E: " + _target["text"]
+		_hud.prompt = Keybinds.first_label(&"interact") + ": " + _target["text"]
 		_hud.prompt_color = (_target["color"] as Color).lightened(0.15)
 
 

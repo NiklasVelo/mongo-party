@@ -743,11 +743,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if can_capture_mouse():
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			return
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_try_shoot()
-	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_R:
-			_start_reload()
+	if event.is_action_pressed("primary") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_try_shoot()
+	elif event.is_action_pressed("reload"):
+		_start_reload()
 
 
 func _own_alive() -> bool:
@@ -765,7 +764,7 @@ func _local_tick(delta: float) -> void:
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if not _avatars.local_avatar or not _avatars.local_avatar.bot:
 		var was_scoped := _scoped
-		_scoped = can_aim and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		_scoped = can_aim and Input.is_action_pressed("aim")
 		if _scoped and not was_scoped:
 			Sfx.play("zoom", -12.0)
 	_bot_tick(delta)
@@ -1180,7 +1179,7 @@ func _update_hud() -> void:
 	if not _own_alive():
 		_ammo_label.text = ""
 		if _avatars.local_avatar and _state == State.FIGHT:
-			_hint_label.text = "Du bist raus – du schaust zu (Q / E: wechseln)"
+			_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
 		elif _avatars.local_avatar == null:
 			_hint_label.text = "Du schaust zu."
 		else:
@@ -1191,9 +1190,9 @@ func _update_hud() -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _ammo == 0 and _reload_left <= 0.0:
-		_hint_label.text = "R: nachladen"
+		_hint_label.text = Keybinds.fill("{reload}: nachladen")
 	elif _state == State.PREP:
-		_hint_label.text = "Linksklick schießen  ·  Rechtsklick (halten) Zielfernrohr  ·  R nachladen"
+		_hint_label.text = Keybinds.fill("{primary} schießen  ·  {aim} (halten) Zielfernrohr  ·  {reload} nachladen")
 	elif _state == State.FIGHT and _fight_time() < PROTECT_TIME:
 		_hint_label.text = "Schutzzeit: noch %d s – Treffer zählen nicht" % ceili(PROTECT_TIME - _fight_time())
 	elif _state == State.FIGHT and _fight_time() >= ZONE_START and _avatars.local_avatar \

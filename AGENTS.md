@@ -87,6 +87,7 @@ automatisch ein Release** an alle Spieler.
 | Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (README, „Rekorde“) |
 | Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (README, „Mutationen“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in der README |
+| Tastenbelegung (InputMap, Fenster, Platzhalter `{jump}` in Hinweisen) | `core/keybinds.gd`, `ui/keybind_panel.gd` (README, „Tastenbelegung“) |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
@@ -110,6 +111,9 @@ Wichtige Muster:
   stehen in `core/shader_warmup.gd` (dort ergänzen, falls eine neue dazukommt).
 - Mausempfindlichkeit immer mit `Settings.mouse("third_person"|"first_person"|"flight"|"kart")`
   multiplizieren (Spieler stellt sie im Einstellungsfenster ein).
+- Tasten nie fest abfragen (`KEY_E`, `MOUSE_BUTTON_LEFT`), sondern über InputMap-Aktionen
+  (`interact`, `primary` …), sonst wirkt die Tastenbelegung der Spieler nicht. Tastenhinweise
+  mit Platzhaltern über `Keybinds.fill("{reload}: nachladen")` (README, „Tastenbelegung“).
 - Materialien: `SurfaceMaterial.make(farbe, SurfaceMaterial.Kind.X)` statt flacher Farben.
   Leuchten: Farben/Emission > 1 glühen über das Glow aus `VisualStyle`.
 - Neue Kosmetik (auch aus einem kurzen Wunsch-Prompt von Freunden): eine JSON-Datei nach
