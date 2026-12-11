@@ -32,7 +32,7 @@ const WEAPONS := {
 		"reload": 2.2, "reserve": -1, "head": 1.5, "spread": 2.2, "spread_aim": 0.6, "range": 200.0, "auto": true },
 	"shotgun": { "name": "Schrotflinte", "chance": 20.0, "damage": 11.0, "pellets": 8, "mag": 5, "cooldown": 0.9,
 		"reload": 3.0, "reserve": -1, "head": 1.5, "spread": 5.5, "spread_aim": 4.5, "range": 35.0, "auto": false },
-	"sniper": { "name": "Sniper", "chance": 10.0, "damage": 110.0, "pellets": 1, "mag": 5, "cooldown": 1.5,
+	"sniper": { "name": "Sniper", "chance": 10.0, "damage": 110.0, "pellets": 1, "mag": 5, "cooldown": 2.2,
 		"reload": 2.5, "reserve": -1, "head": 2.0, "spread": 4.0, "spread_aim": 0.0, "range": 300.0, "auto": false,
 		"rarity": [0, 0, 0, 75, 25] },
 	"rocket": { "name": "Raketenwerfer", "chance": 5.0, "damage": 100.0, "pellets": 1, "mag": 1, "cooldown": 0.5,
@@ -56,11 +56,13 @@ const MAX_HEALTH := 100.0
 const MAX_SHIELD := 100.0
 const BANDAGE_HEALTH := 30.0
 const SHIELD_POTION := 50.0
-## Tempo beim Heilen bzw. Zielen (Faktor).
+## Lauftempo (Faktor auf das übliche Tempo der Spielfigur).
+const RUN_SPEED := 0.93
+## Tempo beim Heilen bzw. Zielen (Faktor, zusätzlich zu RUN_SPEED).
 const USE_SPEED := 0.5
 const AIM_SPEED := 0.7
 ## So schnell läuft beim Heilen nach Meinung des Servers höchstens jemand (m/s, mit Spielraum).
-const USE_MAX_RUN := 5.0
+const USE_MAX_RUN := 4.6
 
 # --- Am Boden und Wiederbeleben (Team) ---
 const DOWN_TIME := 25.0

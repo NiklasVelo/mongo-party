@@ -675,7 +675,7 @@ func local_tick(delta: float, active: bool) -> void:
 		if own:
 			own.hide_model = false
 			own.face_camera = false
-			own.speed_factor = 1.0
+			own.speed_factor = Rules.RUN_SPEED
 		return
 	var free: bool = not GameManager.local_menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and not _game.is_helping_now()
@@ -690,7 +690,7 @@ func local_tick(delta: float, active: bool) -> void:
 	_camera.mouse_sensitivity = 0.003 * _camera._base_fov / FOV_NORMAL
 	own.hide_model = scoped
 	own.face_camera = _aiming or _face_time > 0.0
-	own.speed_factor = Rules.USE_SPEED if _own_use >= 0.0 else (Rules.AIM_SPEED if _aiming else 1.0)
+	own.speed_factor = Rules.RUN_SPEED * (Rules.USE_SPEED if _own_use >= 0.0 else (Rules.AIM_SPEED if _aiming else 1.0))
 	_target = _loot.nearest(own.global_position)
 	if free and not own.bot and (_clicked or (_trigger and weapon and Rules.WEAPONS[item["kind"]]["auto"])):
 		if primary(_aim_point()):
