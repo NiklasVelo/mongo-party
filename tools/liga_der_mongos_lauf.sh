@@ -27,6 +27,7 @@ check "Runde mit $BOTS Spielern gespielt (nach ${t} s)" '[ "$(grep Rundenergebni
 check "es wurde gekämpft (Niederlagen: $(deaths "$O/server.log"), zerstörte Bauwerke: $(grep -c "zerstört (von" "$O/server.log"))" \
 	'[ "$(deaths "$O/server.log")" -ge 1 ] || grep -q "zerstört (von" "$O/server.log"'
 check "Vasallen sind gelaufen" 'grep -qE "Vasallen [1-9]" "$O/server.log"'
+check "die Bots haben Fähigkeiten eingesetzt ($(grep -oE "Zauber [0-9]+" "$O/server.log" | tail -1))" 'grep -oE "Zauber [0-9]+" "$O/server.log" | tail -1 | grep -qE "Zauber [1-9]"'
 check "Runde hat einen Sieger oder ein Zeitende gemeldet" 'grep -qE "Liga der Mongos: (Sieger|Zeitende)" "$O/server.log"'
 check "Runde endete mit einem Spielende, nicht am Zeitlimit des Frameworks" '! grep -q "Zeitlimit des Frameworks" "$O/server.log"'
 for i in $(seq 1 "$BOTS"); do

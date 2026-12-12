@@ -3,6 +3,11 @@
 Stand: 11.12.2026, Ticket #2088 (nur Plan, noch kein Code). Grundlage ist `upstream/dev`
 (978e118). Niedrige Priorität: kommt, wenn Zeit ist.
 
+**Umsetzung Etappe 3 (Ticket #2088, 12.12.2026):** die vier weiteren Champions (Brocken, Säbel, Schleuder,
+Pflaster) mit allen Fähigkeiten, Statuseffekte (Betäubung, Festhalten, Schild, Tempo, Heilung über Zeit, Rückstoß),
+neue Zielarten (`SELF`, `DASH`, `UNIT`), Zufallsverteilung wie im ARAM, Ausrüstungsteile, Bots für alle Zielarten.
+Siehe README.
+
 **Umsetzung Etappe 2 (Ticket #2088, 12.12.2026):** Bahn mit Turm und Kern, Vasallenwellen (`StateBuffer`), Heilpakete, Stufen, Bewegungsprüfung (`check`); Sieg durch den Kern, Zeitlimit nach Kern-Leben. Siehe README.
 
 **Umsetzung Etappe 1 (Ticket #2088, 12.12.2026):** Gebaut ist die Variante **ohne Kernumbau**: alles

@@ -72,6 +72,8 @@ var forced_champion := ""
 
 # Nur Server
 var _time := 0.0
+## Wie oft wurde gezaubert (für das Protokoll und die Botläufe).
+var cast_count := 0
 var _next_id := 1
 var _projectiles: Array = []
 var _areas: Array = []
@@ -382,6 +384,7 @@ func _server_cast(id: int, slot: int, ground: Vector3) -> void:
 			extra = target.id
 			aim = pos_of(target.id)
 	unit.cd_ready[slot] = _time + ability.cooldown
+	cast_count += 1
 	_bcast(&"_rpc_cast_done", [id, slot, pos, aim, extra])
 	_server_self_buff(unit, ability)
 	match ability.targeting:
