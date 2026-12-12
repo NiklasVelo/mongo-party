@@ -176,8 +176,9 @@ func _server_tick(delta: float) -> void:
 			_hint_timer = HINT_INTERVAL
 			for id in _hiders:
 				_points[id] = int(_points.get(id, 0)) + HINT_POINTS
-			_on_hint(_points.duplicate())
-			rpc_clients(&"_rpc_hint", _points.duplicate())
+			var spots := _whistle_spots(_hiders)
+			_on_hint(_points.duplicate(), spots)
+			rpc_clients(&"_rpc_hint", _points.duplicate(), spots)
 		if _hiders.is_empty() or _seekers.is_empty():
 			_timer = minf(_timer, 1.0)
 	elif _state == State.HIDE and (_hiders.is_empty() or _seekers.is_empty()):
@@ -233,6 +234,17 @@ func _spawn_places(seekers: Array, others: Array) -> Dictionary:
 	return spawn
 
 
+## Server: Wo pfeifen die Versteckten wirklich? Die zuletzt gemeldeten Positionen, nicht die
+## gezeigten Figuren (die können auf einem Rechner noch am Startplatz in der Mitte hängen).
+## Wer sich gerade nicht meldet, pfeift nicht: sonst käme der Pfiff aus dem Nichts.
+func _whistle_spots(ids: Array[int]) -> Dictionary:
+	var spots := {}
+	for id in ids:
+		if _avatars.get_avatar(id) and _avatars.heard_recently(id):
+			spots[id] = _avatars.get_raw_position(id)
+	return spots
+
+
 func _drop_player(id: int) -> void:
 	_seekers.erase(id)
 	_hiders.erase(id)
@@ -263,8 +275,9 @@ func _rpc_whistle_request() -> void:
 		return
 	_whistle_at[id] = now
 	_points[id] = int(_points.get(id, 0)) + WHISTLE_POINTS
-	_on_whistle(id, _points.duplicate())
-	rpc_clients(&"_rpc_whistle", id, _points.duplicate())
+	var spots := _whistle_spots([id])
+	_on_whistle(id, _points.duplicate(), spots)
+	rpc_clients(&"_rpc_whistle", id, _points.duplicate(), spots)
 
 
 ## Sucher meldet einen Fund.
@@ -330,13 +343,13 @@ func _rpc_caught(victim: int, catcher: int, points: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_hint(points: Dictionary) -> void:
-	_on_hint(points)
+func _rpc_hint(points: Dictionary, spots: Dictionary) -> void:
+	_on_hint(points, spots)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_whistle(id: int, points: Dictionary) -> void:
-	_on_whistle(id, points)
+func _rpc_whistle(id: int, points: Dictionary, spots: Dictionary) -> void:
+	_on_whistle(id, points, spots)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -484,15 +497,15 @@ func _on_caught(victim: int, catcher: int, points: Dictionary) -> void:
 					_center_label.text = "")
 
 
-func _on_hint(points: Dictionary) -> void:
+func _on_hint(points: Dictionary, spots: Dictionary) -> void:
 	_points = points
 	if _camera == null:
 		return
-	for id in _hiders:
-		var avatar := _avatars.get_avatar(id)
-		if avatar:
-			_burst(avatar.global_position + Vector3(0, 1.2, 0), 8, Color(0.9, 0.95, 1.0, 0.35), 0.07, 1.1)
-			_play_whistle(avatar.global_position, -8.0, 7.0)
+	for id: int in spots:
+		if _hiders.has(id) and spots[id] is Vector3:
+			var pos: Vector3 = spots[id]
+			_burst(pos + Vector3(0, 1.2, 0), 8, Color(0.9, 0.95, 1.0, 0.35), 0.07, 1.1)
+			_play_whistle(pos, -8.0, 7.0)
 	_update_scores()
 	if _hint_label and _seekers.has(local_id()):
 		_add_feed("Horch! Die Versteckten pfeifen.")
@@ -510,14 +523,14 @@ func _play_whistle(pos: Vector3, volume_db: float, reach: float) -> void:
 
 
 ## Freiwilliger Pfiff: weit zu hören und viel Rauch.
-func _on_whistle(id: int, points: Dictionary) -> void:
+func _on_whistle(id: int, points: Dictionary, spots: Dictionary) -> void:
 	_points = points
 	if _camera == null:
 		return
-	var avatar := _avatars.get_avatar(id)
-	if avatar:
-		_burst(avatar.global_position + Vector3(0, 1.0, 0), 45, Color(0.92, 0.94, 0.97, 0.55), 0.2, 2.2)
-		_play_whistle(avatar.global_position, 3.0, 18.0)
+	if spots.get(id) is Vector3:
+		var pos: Vector3 = spots[id]
+		_burst(pos + Vector3(0, 1.0, 0), 45, Color(0.92, 0.94, 0.97, 0.55), 0.2, 2.2)
+		_play_whistle(pos, 3.0, 18.0)
 	_update_scores()
 	if id == local_id():
 		_whistle_left = WHISTLE_COOLDOWN
