@@ -90,6 +90,10 @@ Im Zweifel weglassen.
 | `fuer_elise` | Für Elise (gekürzt) | Ludwig van Beethoven, † 1827 | Komposition gemeinfrei, Noten und Ton CC0 |
 | `bergkoenig` | In der Halle des Bergkönigs (Hauptthema) | Edvard Grieg, † 1907 | Komposition gemeinfrei, Noten und Ton CC0 |
 | `tuerkischer_marsch` | Türkischer Marsch (Sonate KV 331, gekürzt) | Wolfgang Amadeus Mozart, † 1791 | Komposition gemeinfrei, Noten und Ton CC0 |
+| `fuenfte_sinfonie` | 5. Sinfonie, 1. Satz (Schicksalsmotiv, gekürzt) | Ludwig van Beethoven, † 1827 | Komposition gemeinfrei, Noten und Ton CC0 |
+| `neunte_sinfonie` | 9. Sinfonie, 1. Satz (Anfang und Hauptthema) | Ludwig van Beethoven, † 1827 | Komposition gemeinfrei, Noten und Ton CC0 |
+| `appassionata` | Appassionata (Sonate Nr. 23), 1. Satz, Anfang | Ludwig van Beethoven, † 1827 | Komposition gemeinfrei, Noten und Ton CC0 |
+| `appassionata_finale` | Appassionata (Sonate Nr. 23), 3. Satz (frei gekürzt) | Ludwig van Beethoven, † 1827 | Komposition gemeinfrei, Noten und Ton CC0 |
 
 Noten und Klavierton stammen aus `tools/klavier_stuecke.py`: von Hand gesetzt und berechnet, ohne fremde
 Aufnahme, Klangbibliothek oder Notendatei. Mit `--nur-noten` schreibt es nur die Noten neu, der Ton bleibt.

@@ -156,11 +156,117 @@ def bergkoenig():
     return melody, backing, lambda x: 60 / rise * math.log(1 + rise * x / slow)
 
 
+# --- 5. Sinfonie, 1. Satz (Beethoven): Schicksalsmotiv ----------------------------------------
+
+def fuenfte(): # ein Beat = eine Achtel
+    motif = "r:1 g4 g4 g4 | eb4:6 r:2 | r:1 f4 f4 f4 | d4:10 r:2 |"
+    rise = ("r:1 g4 g4 g4 | ab4 ab4 ab4 g4 | eb5 eb5 eb5 c5 | r:1 g4 g4 g4 | ab4 ab4 ab4 g4 |"
+            "f5 f5 f5 d5 | r:1 g5 g5 g5 | ab5 ab5 ab5 g5 | eb6:2 c6:2 | g5:2 eb5:2 | c5:2 g4:2 |"
+            "d5:4 | g4:4 |")
+    horn = "r:1 bb4 bb4 bb4 | eb5:4 | f5:4 | bb4:6 r:2 |"
+    answer = ("r:1 eb5 eb5 eb5 | f5 f5 f5 eb5 | g5:4 | r:1 ab5 ab5 ab5 | g5 g5 g5 f5 | eb5:4 |"
+              "r:1 f5 f5 f5 | d5:4 | bb4:4 r:4 |")
+    ending = "r:1 g4 g4 g4 | c5:2 g4:2 | c5:2 g4:2 | c5:2 r:2 | c4+eb4+g4+c5:8"
+    parts = [(motif, False), (rise, False), (motif, True), (rise, True), (horn, False), (answer, False),
+             (horn, True), (motif, True), (rise, True), (ending, True)]
+    melody, backing, beat = [], [], 0.0
+    for text, loud in parts:
+        notes, beat = parse(text, beat)
+        melody += octaves(notes) if loud else notes
+        backing += shift(notes, -24 if loud else -12)
+    return melody, backing, lambda beat: beat * 60 / 380
+
+
+# --- 9. Sinfonie, 1. Satz (Beethoven): leere Quinten, dann das Hauptthema --------------------------
+
+def neunte(): # ein Beat = eine Viertel
+    fall = "r:2 | e5:.5 a4:1.5 | r:2 | a4:.5 e4:1.5 | r:2 | e4:.5 a3:1.5 | r:2 |"
+    push = ("e5:.5 a4:1.5 | a4:.5 e4:1.5 | e4:.5 a3:1.5 | e5:.25 a4 a4 e4 e4 a3 a3 e3 |"
+            "e5:.25 a4 a4 e4 e4 a3 a3 e3 | a3:.5 e4 a4 e5 |")
+    theme = ("d5:1 a4:.75 f4:.25 | d4:1 a3:.75 f3:.25 | d3:2 | r:1 d4:.75 e4:.25 |"
+             "f4:.75 g4:.25 a4:.75 bb4:.25 | c#5:1 d5:1 | bb5:1.5 a5:.5 | g5:1 f5:1 | e5:1 d5:1 |"
+             "c#5:2 | d5:1 a4:1 | f4:1 d4:1 |")
+    tremolo = lambda beats: " ".join(["a2+e3:.25"] * int(beats * 4))
+    melody, backing, beat = [], [], 0.0
+    for text, loud in [(fall, False), (push, False), (theme, True), (fall, False), (push, False),
+                       (theme, True)]:
+        start = beat
+        notes, beat = parse(text, beat)
+        melody += octaves(notes) if loud else notes
+        if loud:
+            backing += shift(notes, -24)
+        else:
+            backing += parse(tremolo(beat - start), start)[0]
+    melody += parse("d4+a4+d5:1 r:1 d4+f4+a4+d5:3", beat)[0]
+    backing += parse("d2+d3:1 r:1 d2+d3+a3:3", beat)[0]
+    return melody, backing, lambda beat: beat * 60 / 92
+
+
+# --- Appassionata (Klaviersonate Nr. 23 f-Moll), 1. Satz: der Anfang -------------------------------
+
+def appassionata(): # ein Beat = eine Achtel, ein Takt = 12
+    theme = "c5:2 ab4:1 f4:6 f4:1 ab4 c5 | f5:3 e5:1.5 f5:1.5 g5:1 f5 e5 f5:3 | c5:9 r:3 |"
+    bridge = "c5:3 db5:3 c5:3 b4:3 | c5:6 g4:3 c5:3 |"
+    knock = "r:1 db4:1 db4 db4 c4:8 | r:1 db4:1 db4 db4 c4:8 |"
+    run = "c6:1 ab5 f5 c5 ab4 f4 c4 ab3 f3 c3:3 | c4+e4+g4+bb4:3 r:3 c4+e4+g4+bb4:3 r:3 |"
+    ending = "f4+ab4+c5:3 r:3 f3+ab3+c4+f4:6"
+    parts = [(theme, 0, False), (theme, 1, False), (bridge, 0, False), (knock, 0, False), (run, 0, True),
+             (theme, 0, True), (theme, 1, True), (knock, 0, True), (run, 0, True), (ending, 0, True)]
+    melody, backing, beat = [], [], 0.0
+    for text, up, loud in parts:
+        notes, beat = parse(text, beat)
+        notes = shift(notes, up)
+        melody += octaves(notes) if loud and text is theme else notes
+        backing += shift(notes, -24) if text is not knock else \
+            [(b + k * 0.5, 0.45, [53, 56, 60]) for b, d, _ps in notes for k in range(int(d * 2))]
+    return melody, backing, lambda beat: beat * 60 / 300
+
+
+# --- Appassionata, 3. Satz: Sturm aus Sechzehnteln -------------------------------------------------
+
+def appassionata_finale(): # ein Beat = eine Sechzehntel, ein Takt = 8
+    chord = "e4+g4+bb4+db5"
+    intro = (f"{chord}:2 r:2 {chord}:2 r:2 | {chord}:2 r:2 {chord}:2 r:2 | {chord}:1 r:1 {chord}:1 r:1 "
+             f"{chord}:1 r:1 {chord}:1 r:1 | db6:1 bb5 g5 e5 db5 bb4 g4 e4 | db4 bb3 g3 e3 c3:4 |")
+    a = ("c5:1 ab4 g4 ab4 c5 ab4 g4 ab4 | db5 bb4 ab4 bb4 db5 bb4 ab4 bb4 | c5 ab4 g4 ab4 f5 c5 ab4 c5 |"
+         "e4 g4 c5 e5 g5:4 |")
+    b = ("ab5:1 g5 f5 g5 ab5 g5 f5 e5 | f5 e5 db5 e5 f5 e5 db5 c5 | db5 c5 bb4 c5 db5 bb4 g4 e4 |"
+         "f4:4 r:4 |")
+    left_a = "f2:1 c3 f3 ab3 c4 ab3 f3 c3 | bb2 f3 bb3 db4 f4 db4 bb3 f3 | f2 c3 f3 ab3 c4 ab3 f3 c3 |" \
+             "c2 g2 c3 e3 g3 e3 c3 g2 |"
+    left_b = "f2:1 c3 f3 ab3 c4 ab3 f3 c3 | db2 ab2 db3 f3 ab3 f3 db3 ab2 | bb1 f2 bb2 db3 c2 g2 c3 e3 |" \
+             "f2:4 r:4 |"
+    melody, backing, beat = [], [], 0.0
+    notes, beat = parse(intro)
+    melody += notes
+    backing += shift(notes, -24)
+    for up, right, left in [(0, a, left_a), (0, b, left_b), (0, a, left_a), (12, b, left_b),
+                            (12, a, left_a), (12, b, left_b), (0, a, left_a), (0, b, left_b),
+                            (12, a, left_a), (12, b, left_b)]:
+        start = beat
+        notes, beat = parse(right, beat)
+        melody += octaves(shift(notes, up)) if up and right is a else shift(notes, up)
+        low, end = parse(left, start)
+        assert end == beat, (start, end, beat)
+        backing += low
+    notes, beat = parse(intro, beat)
+    melody += notes
+    backing += shift(notes, -24)
+    melody += parse("f4+ab4+c5+f5:4 r:4 f4+c5+f5:8", beat)[0]
+    backing += parse("f2+c3+f3:4 r:4 f1+f2:8", beat)[0]
+    return melody, backing, lambda beat: beat * 60 / 480
+
+
 PIECES = {
     "ode_an_die_freude": (ode, "Ode an die Freude", "Ludwig van Beethoven (1770–1827)", "leicht"),
     "fuer_elise": (elise, "Für Elise", "Ludwig van Beethoven (1770–1827)", "mittel"),
     "bergkoenig": (bergkoenig, "In der Halle des Bergkönigs", "Edvard Grieg (1843–1907)", "schwer"),
     "tuerkischer_marsch": (marsch, "Türkischer Marsch", "Wolfgang Amadeus Mozart (1756–1791)", "schwer"),
+    "fuenfte_sinfonie": (fuenfte, "5. Sinfonie, 1. Satz", "Ludwig van Beethoven (1770–1827)", "mittel"),
+    "neunte_sinfonie": (neunte, "9. Sinfonie, 1. Satz", "Ludwig van Beethoven (1770–1827)", "mittel"),
+    "appassionata": (appassionata, "Appassionata, 1. Satz (Anfang)", "Ludwig van Beethoven (1770–1827)", "mittel"),
+    "appassionata_finale": (appassionata_finale, "Appassionata, 3. Satz", "Ludwig van Beethoven (1770–1827)",
+                            "schwer"),
 }
 
 
@@ -169,8 +275,9 @@ def build(track_id, only_notes=False):
     melody, backing, clock = make()
     gap = 0.155 if track_id == "bergkoenig" else None
     # Beim einen sind die Beats Sechzehntel, das andere ist am Ende sehr schnell.
-    quarter = 2 if track_id == "fuer_elise" else 1
-    double_step = 2 if track_id in ("fuer_elise", "bergkoenig") else 1
+    quarter = {"fuer_elise": 2, "fuenfte_sinfonie": 4, "appassionata": 2, "appassionata_finale": 4}.get(track_id, 1)
+    double_step = {"fuer_elise": 2, "bergkoenig": 2, "fuenfte_sinfonie": 2, "appassionata": 3,
+                   "appassionata_finale": 4}.get(track_id, 1)
     sound = lambda notes, vel: [(PAD + clock(b), clock(b + d) - clock(b), p, vel if i == 0 else vel * 0.6)
                                 for b, d, ps in notes for i, p in enumerate(ps)]
     chart = make_chart([(PAD + clock(b), b, max(ps), clock(b + d) - clock(b)) for b, d, ps in sorted(melody)],
