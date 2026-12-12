@@ -1,6 +1,6 @@
 extends Minigame
 ## Liga der Mongos (Etappe 2): kleines MOBA für zwei Teams auf einer Bahn. Rechtsklick läuft und
-## greift an, Q W E R sind Fähigkeiten. Jeder bekommt zufällig einen Champion (bisher: Zunder).
+## greift an, Q W E R sind Fähigkeiten. Jeder bekommt zufällig einen Champion (Brocken, Säbel, Zunder, Schleuder, Pflaster).
 ## Vasallenwellen laufen die Bahn entlang, je Team gibt es einen Turm und einen Kern. Gewonnen hat
 ## das Team, das den gegnerischen Kern zerstört; nach Ablauf der Zeit zählt das Kern-Leben, dann das
 ## Turm-Leben, dann die Besiegten.
@@ -113,10 +113,10 @@ func _physics_process(delta: float) -> void:
 		_log_timer -= delta
 		if _log_timer <= 0.0:
 			_log_timer = 20.0
-			NetworkManager.log_info("Liga der Mongos: noch %d s, Kern %d %% : %d %%, Turm %d %% : %d %%, Vasallen %d, Besiegte %d : %d" % [
+			NetworkManager.log_info("Liga der Mongos: noch %d s, Kern %d %% : %d %%, Turm %d %% : %d %%, Vasallen %d, Besiegte %d : %d, Zauber %d" % [
 					ceili(_time_left), _core_percent(0), _core_percent(1), _tower_percent(0), _tower_percent(1),
 					_arena.units.values().filter(func(u: MobaUnit) -> bool: return u.kind == MobaUnit.Kind.MINION).size(),
-					_team_kills(0), _team_kills(1)])
+					_team_kills(0), _team_kills(1), _arena.cast_count])
 	if is_server() and _time_left <= 0.0:
 		_finish_by_score()
 
@@ -138,8 +138,7 @@ func _active_members(team: int) -> int:
 
 ## Höchstens so schnell (m/s) kann der Champion von id laufen (für die Bewegungsprüfung).
 func _max_speed(id: int) -> float:
-	var unit: MobaUnit = _arena.units.get(id)
-	return PlayerAvatar.SPEED * (unit.def.move_speed if unit and unit.def else 1.0)
+	return PlayerAvatar.SPEED * _arena.max_speed_factor(id)
 
 
 func _tower_percent(team: int) -> int:
@@ -161,8 +160,8 @@ func _finish_by_score() -> void:
 		var core: MobaUnit = _arena.cores[team]
 		var tower: MobaUnit = _arena.towers[team]
 		scores.append([core.hp / core.max_hp, tower.hp / tower.max_hp, _team_kills(team)])
-	NetworkManager.log_info("Liga der Mongos: Zeitende, Kern %d %% : %d %%, Besiegte %d : %d" % [_core_percent(0), _core_percent(1),
-			_team_kills(0), _team_kills(1)])
+	NetworkManager.log_info("Liga der Mongos: Zeitende, Kern %d %% : %d %%, Besiegte %d : %d, Zauber %d" % [_core_percent(0), _core_percent(1),
+			_team_kills(0), _team_kills(1), _arena.cast_count])
 	for i in 3:
 		if not is_equal_approx(scores[0][i], scores[1][i]):
 			_finish_with(0 if scores[0][i] > scores[1][i] else 1)
@@ -178,8 +177,8 @@ func _finish_with(winner: int) -> void:
 		return
 	_playing = false
 	_arena.running = false
-	NetworkManager.log_info("Liga der Mongos: Sieger %s, Kern %d %% : %d %%, Besiegte %d : %d" % [TEAM_NAMES[winner],
-			_core_percent(0), _core_percent(1), _team_kills(0), _team_kills(1)])
+	NetworkManager.log_info("Liga der Mongos: Sieger %s, Kern %d %% : %d %%, Besiegte %d : %d, Zauber %d" % [TEAM_NAMES[winner],
+			_core_percent(0), _core_percent(1), _team_kills(0), _team_kills(1), _arena.cast_count])
 	if _arena.hud:
 		_arena.hud.big_text = "%s gewinnt!" % TEAM_NAMES[winner]
 		_arena.hud.big_text_left = 6.0

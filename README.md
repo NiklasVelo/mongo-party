@@ -1392,9 +1392,9 @@ Mutation, kein Rekord.
 
 ## Liga der Mongos
 
-Kleines MOBA für **zwei Teams** (Kennung `liga_der_mongos`, `minigames/liga_der_mongos/`). **Etappe 2:**
-Bahn mit Turm und Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung; ein Champion
-(Zunder), die übrigen folgen (Plan: `docs/plan-liga-der-mongos.md`). Anfangs ausgeschaltet
+Kleines MOBA für **zwei Teams** (Kennung `liga_der_mongos`, `minigames/liga_der_mongos/`). **Etappe 3:**
+fünf Champions (Brocken, Säbel, Zunder, Schleuder, Pflaster) mit allen Fähigkeiten; davor Bahn mit Turm und
+Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung (Plan: `docs/plan-liga-der-mongos.md`). Anfangs ausgeschaltet
 (`off_by_default`): Es kommt nur dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet.
 
 - **Spieler:** mindestens 4, höchstens 12, nur Teams (`supports_solo = false`, `max_teams = 2`,
@@ -1430,11 +1430,29 @@ Bahn mit Turm und Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungs
 - **Stufen** (`moba_levels.gd`): Erfahrung für besiegte Vasallen (14), Champions (45) in 13 m Nähe und
   Türme (80, ganzes Team). Stufe 1 bis 6 (40, 60, 80 … Erfahrung): je Stufe +8 % Leben (die Differenz wird
   geheilt) und +7 % Schaden. Anzeige: Stufe neben dem Lebensbalken.
-- **Champion Zunder** (Magier, 560 Leben, Reichweite 7,5 m): **Q Feuerball** (Geschoss in Mausrichtung,
-  trifft den Ersten, 85 Schaden, 4 s), **W Glutfeld** (Boden, 3 m, 0,8 s Warnung, 60 Schaden und
-  40 % langsamer, 9 s), **E Funkensprung** (Sprung bis 6 m, 12 s), **R Meteor** (Boden, 4 m, 1,2 s
-  Warnung, 230 Schaden, 40 s). Schaden = Wert × 100 / (100 + Rüstung); Fähigkeiten treffen auch Vasallen
-  und Bauwerke.
+- **Champions** (zufällig verteilt wie im ARAM, je Team ohne Doppelte; mit 6 je Team gibt es einen
+  doppelt; Namen und Aussehen sind eigene Erfindungen, das Ausrüstungsteil baut `moba_gear.gd`). Werte
+  sind Startwerte zum Ausbalancieren. Schaden = Wert × 100 / (100 + Rüstung), mal Stufenbonus. Alle
+  Fähigkeiten treffen auch Vasallen und Bauwerke (Kontrolleffekte nur Champions). Die große Fähigkeit (R)
+  hat bei allen mindestens 30 s Abklingzeit.
+
+  | Champion | Rolle, Leben, Rüstung, Angriff | Q | W | E | R |
+  |---|---|---|---|---|---|
+  | **Brocken** | Tank, Nahkampf; 940, 40, 40 Schaden, 2,4 m, langsam (×0,88) | Schildwurf: Geschoss, 70 Schaden, 40 % langsamer 1,5 s (7 s) | Steinhaut: Schild 15 % des Lebens, 3 s (12 s) | Stampfer: 3 m um sich, 50 Schaden, 0,75 s betäubt (11 s) | Lawine: Sprung bis 8 m, 3,5 m Umkreis, 120 Schaden, 3 m Rückstoß (40 s) |
+  | **Säbel** | Kämpfer, Nahkampf; 720, 25, 48 Schaden, 2,4 m | Wirbel: 2,5 m um sich, 75 Schaden (6 s) | Blutdurst: Angriffe heilen 50 % des Schadens, 4 s (14 s) | Satz: Sprung bis 6 m, 60 Schaden am Landeplatz (10 s) | Richtspruch: Gegner nahe der Maus bis 4,5 m, 150 Schaden, +50 % unter 40 % Leben (38 s) |
+  | **Zunder** | Magier, Fernkampf; 560, 15, 38 Schaden, 7,5 m | Feuerball: Geschoss, 85 Schaden (4 s) | Glutfeld: Boden, 3 m, 0,8 s Warnung, 60 Schaden, 40 % langsamer (9 s) | Funkensprung: Teleport bis 6 m (12 s) | Meteor: Boden, 4 m, 1,2 s Warnung, 230 Schaden (40 s) |
+  | **Schleuder** | Schütze, Fernkampf; 480, 10, 55 Schaden, 9 m, Angriff alle 0,75 s | Durchschlag: Geschoss durch alle in der Linie, 80 Schaden (7 s) | Dauerfeuer: 60 % schnellere Angriffe, 4 s (13 s) | Hechtrolle: Sprung bis 4 m (9 s) | Riesenkiesel: Geschoss 30 m, 140 Schaden, 1 s betäubt (40 s) |
+  | **Pflaster** | Unterstützer, Fernkampf; 520, 15, 30 Schaden, 7,5 m | Heilwelle: Verbündeter nahe der Maus (oder man selbst) bis 7 m, +130 Leben (8 s) | Schutzkuppel: Boden, 3,5 m, Schild 110 für alle Verbündeten, 4 s (14 s) | Fessel: Geschoss, 20 Schaden, 1,25 s festgehalten (12 s) | Hymne: Verbündete in 8 m ×1,3 Tempo und +30 Leben je Sekunde, 4 s (45 s) |
+
+  Beim Rundenstart steht 7 s lang „Du bist …“ mit den vier Fähigkeiten im Bild.
+- **Zielarten und Wirkungen** (`ability_def.gd`): `DIRECTION` (Geschoss, auch `pierce`), `GROUND` (Fläche mit
+  Verzögerung), `BLINK` (Teleport), `DASH` (Sprung mit Wirkung am Landeplatz), `SELF` (sofort um sich
+  herum und auf sich selbst), `UNIT` (die Einheit nahe der Maus; mit `target_allies` Verbündete). Wirkungen
+  auf Gegner: Schaden, Verlangsamung, Betäubung (kein Laufen, Angriff, Zauber), Festhalten (kein Laufen und
+  Springen), Rückstoß, Zusatzschaden bei wenig Leben; auf Verbündete: Heilung, Schild, Tempo-Schub, Heilung
+  über Zeit; auf sich selbst: Schild, Angriffstempo, Lebensraub. Das Schild nimmt Schaden vor dem Leben auf
+  (hellblauer Streifen am Lebensbalken), ein schwächeres ersetzt nie ein stärkeres, der Tod löscht alle
+  Statuseffekte. Eine `UNIT`-Fähigkeit ohne Ziel in Reichweite bleibt bereit.
 - **Netz:** Der Server entscheidet. Clients schicken nur Wünsche (`_rpc_cast`, `_rpc_attack`); der Server
   prüft Leben, Abklingzeit, Reichweite und führt aus. Geschosse, Flächen, Vasallen, Turm und Heilung
   rechnet nur er; Schaden, Tod, Stufen, Pakete und neue Vasallen kommen als Ereignisse, die Vasallen
@@ -1443,8 +1461,10 @@ Bahn mit Turm und Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungs
   client-autoritativ (`AvatarSync`), wird aber vom Server geprüft (`moba_avatar_sync.gd`, wie `check` im
   Battle Royale): Jede Meldung verbraucht ein Wegstrecken-Guthaben (Tempo × 1,25 × Zeit, höchstens
   2,5 s Vorrat); zu weite Sprünge, Positionen außerhalb der Karte, NaN oder Höhenflüge werden
-  verworfen und der Spieler zurückgesetzt. Funkensprung und Wiederbelebung meldet der Server vorher an
-  (`allow_jump`). Ein dedizierter Server zeichnet nichts.
+  verworfen und der Spieler zurückgesetzt. Sprünge, Rückstoß und Wiederbelebung meldet der Server vorher an
+  (`allow_jump`); das Tempo-Limit steigt mit dem Tempo-Schub. Statuseffekte kommen als `_rpc_status`
+  (Betäubung, Festhalten, Tempo, Schild) beim Besitzer an, der dann nicht mehr läuft; Heilung als `_rpc_heal`,
+  Rückstoß als `_rpc_knock`. Ein dedizierter Server zeichnet nichts.
 - **Klick-Bewegung ohne Kernänderung** (Variante A im Plan): Die eigene Figur bekommt `bot = true` und
   als `bot_brain` die Richtung aus `MobaMover`. Wer wirklich ein Bot ist, merkt sich die Arena aus `--bot`.
 - **Aufbau:** `liga_der_mongos.gd` (Teams, Regeln, Wertung) und `liga_map.gd` kennen die Steuerung nur
@@ -1453,21 +1473,28 @@ Bahn mit Turm und Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungs
   `moba_lane.gd` (Server: Wellen, Turm, Heilung), `moba_lane_view.gd` (Vasallen und Pakete zeigen),
   `moba_levels.gd`, `moba_avatar_sync.gd`, `moba_pathing.gd`, `moba_mover.gd`, `moba_camera.gd`,
   `moba_hud.gd`, `moba_bot.gd`, `moba_actions.gd`, `ability_def.gd`, `champion_def.gd`.
-- **Neuen Champion anlegen:** `moba/champions/zunder.gd` kopieren, Werte und vier Fähigkeiten
-  (`DIRECTION`, `GROUND` oder `BLINK`) ändern und in `moba/champions.gd` eintragen. `problems()` meldet
-  unvollständige Champions beim Test; die Bots spielen jeden Champion nach seiner Beschreibung.
+- **Neuen Champion anlegen:** `moba/champions/brocken.gd` (Nahkampf) oder `schleuder.gd` kopieren, Werte
+  und vier Fähigkeiten (`AbilityDef.build(Name, Text, Zielart, { Werte })`, Felder siehe `ability_def.gd`)
+  ändern, in `moba/champions.gd` eintragen und in `moba_gear.gd` ein Ausrüstungsteil ergänzen.
+  `problems()` meldet unvollständige Champions beim Test; die Bots spielen jeden Champion nach seiner
+  Beschreibung (Zielart und Wirkung bestimmen, wann sie zaubern).
 - **Bots:** bleiben hinter dem vordersten eigenen Vasallen, kämpfen gegen Champions und Vasallen in 9 m
   (nicht innerhalb der Turmreichweite ohne Deckung), greifen den Turm nur an, wenn mindestens 2 eigene
   Vasallen in 7 m um ihn sind und das Leben über 50 % liegt, danach den Kern; holen Heilpakete unter
-  65 % Leben und ziehen sich unter 35 % in die Basis zurück (bis 85 %).
+  65 % Leben und ziehen sich unter 35 % in die Basis zurück (bis 85 %). Fähigkeiten: Geschosse und
+  Flächen auf Ziele in 90 % der Reichweite (Flächen auf Vasallen erst ab 2 beieinander), „große“
+  (Abklingzeit ab 30 s) nur gegen Champions, Rundumschläge bei einem Champion (oder 2 Vasallen) in
+  Reichweite, Schilde und Lebensraub im Kampf, Richtspruch erst bei angeschlagenem Ziel, Angriffssprünge
+  gegen Champions mit Abstand, Fluchtsprünge und Schilde auf dem Rückzug; Pflaster heilt Verbündete unter
+  60 % und schützt, wenn ein Gegner-Champion in 14 m ist.
 - **Zum Testen** (Kommandozeile): `--moba-struct F` (Faktor auf Leben von Turm und Kern, z. B. 0.25),
-  `--moba-time S` (Spielzeit in Sekunden).
-- **Noch nicht** (spätere Etappen): die übrigen vier Champions (Brocken, Säbel, Schleuder, Pflaster),
-  „Plötzlicher Tod“ und Wiederbelebungszeit nach Spielzeit, Fernkampf-Vasallen, Tastenbelegung im
+  `--moba-time S` (Spielzeit in Sekunden), `--moba-champion ID` (alle spielen diesen Champion).
+- **Noch nicht** (spätere Etappen): „Plötzlicher Tod“ und Wiederbelebungszeit nach Spielzeit, Fernkampf-Vasallen, Tastenbelegung im
   Fenster, Menübild (`assets/modi/liga_der_mongos.webp`), eigene Sounds, `shader_warmup.gd`-Einträge.
 - **Tests:** `godot --headless --path . res://tools/liga_der_mongos_test.tscn` (Eintrag, Champions, Karte
   und Wegsuche, Teilung, Fähigkeiten, Angriff, Tod, Bauwerke, Wellen, Turmziele, Pakete, Basisheilung, Stufen,
-  Bewegungsprüfung, Sieg, Zeitlimit, Weggang, ungerade Zahlen) und über das Netz
+  Bewegungsprüfung, Sieg, Zeitlimit, Weggang, ungerade Zahlen, die vier weiteren Champions mit allen
+  Fähigkeiten und Statuseffekten, Verteilung, Bot-Entscheidungen) und über das Netz
   `tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]` (alle sehen dieselben Niederlagen
   wie der Server, Runde endet mit Ergebnis).
 

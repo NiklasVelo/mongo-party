@@ -3,7 +3,9 @@ extends RefCounted
 ## kämpft gegen Champions und Vasallen in der Nähe, greift den Turm nur an, wenn eigene Vasallen
 ## ihn ablenken (Turm nicht blind tanken), geht danach auf den Kern, holt Heilpakete und zieht
 ## sich bei wenig Leben in die Basis zurück (dort heilt es). Nutzt dieselben Befehle wie die
-## Maus (local_move_to, local_cast, local_attack_unit) und folgt der Champion-Beschreibung.
+## Maus (local_move_to, local_cast, local_attack_unit) und folgt der Champion-Beschreibung:
+## Jede Fähigkeit wird nach ihrer Zielart und Wirkung eingesetzt (siehe _try_ability), neue
+## Champions brauchen also keine eigene Bot-Logik. Große Fähigkeiten (Abklingzeit ab 30 s) nur gegen Champions.
 
 const AbilityDef := preload("res://minigames/liga_der_mongos/moba/ability_def.gd")
 const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
@@ -16,12 +18,25 @@ const FIGHT_RANGE := 9.0
 const COVER_MINIONS := 1
 const COVER_RADIUS := 7.0
 const TOWER_MARGIN := 1.2
+## Fähigkeiten mit mindestens dieser Abklingzeit sind „groß“: nicht an Vasallen verschwenden.
+const BIG_COOLDOWN := 30.0
+## Unter diesem Lebensanteil gilt ein Verbündeter als heilbedürftig.
+const HURT_BELOW := 0.6
+## Kommt ein Gegner-Champion so lange nicht voran (z. B. weil sein Team ihn heilt und schützt),
+## lässt der Bot ihn eine Weile in Ruhe und greift Vasallen und Bauwerke an.
+const STALL_TIME := 6.0
+const STALL_PROGRESS := 0.12
+const STALL_PAUSE := 10.0
 
 var _arena: Node3D
 var _id := 0
 var _timer := 0.0
 var _retreating := false
 var _goal := Vector3(INF, 0.0, INF)
+var _focus_id := 0
+var _focus_since := 0.0
+var _focus_hp := 0.0
+var _ignore_champions_until := 0.0
 
 
 func _init(arena: Node3D, id: int) -> void:
@@ -46,6 +61,8 @@ func think(delta: float) -> void:
 		_retreating = false
 	var enemy_tower: MobaUnit = _arena.towers.get(1 - me.team)
 	var cover := _has_cover(me, enemy_tower) and health > 0.5
+	if _try_support(me, here):
+		return
 	if _retreating:
 		_retreat(me, here)
 		return
@@ -60,23 +77,137 @@ func think(delta: float) -> void:
 			_go(pack)
 			return
 	var target := _pick_target(me, here, enemy_tower, cover)
+	target = _check_stall(target, me, here, enemy_tower, cover)
 	if target == null:
 		_advance(me, here, enemy_tower, cover)
 		return
 	var target_pos: Vector3 = _arena.pos_of(target.id)
 	var gap := Vector2(here.x - target_pos.x, here.z - target_pos.z).length() - target.radius
-	for slot in [3, 1, 0]:
-		var ability: AbilityDef = me.def.abilities[slot]
-		if me.cd_left[slot] > 0.0 or gap > ability.range * 0.9:
-			continue
-		if slot == 3 and target.kind == MobaUnit.Kind.MINION:
-			continue # die Große nicht an Vasallen verschwenden
-		if ability.targeting == AbilityDef.Targeting.BLINK:
-			continue
-		if target.kind == MobaUnit.Kind.MINION and slot == 1 and _count_enemy_minions_near(me, target_pos) < 2:
-			continue
-		_arena.local_cast(slot, target_pos)
+	for slot in [3, 1, 0, 2]:
+		if _try_ability(slot, me, here, target, target_pos, gap):
+			break
 	_arena.local_attack_unit(target.id)
+
+
+## Setzt Fähigkeit slot ein, wenn sie bereit ist und zur Lage passt. True, wenn gewirkt wurde.
+func _try_ability(slot: int, me: MobaUnit, here: Vector3, target: MobaUnit, target_pos: Vector3, gap: float) -> bool:
+	var ability: AbilityDef = me.def.abilities[slot]
+	if me.cd_left[slot] > 0.0 or not me.alive:
+		return false
+	var big: bool = ability.cooldown >= BIG_COOLDOWN
+	var champion_target: bool = target.kind == MobaUnit.Kind.CHAMPION
+	if big and not champion_target:
+		return false
+	var cast_at := target_pos
+	match ability.targeting:
+		AbilityDef.Targeting.DIRECTION:
+			if gap > ability.range * 0.9:
+				return false
+		AbilityDef.Targeting.GROUND:
+			if ability.helps_allies() and not ability.hits_enemies():
+				return false # Hilfszauber: siehe _try_support
+			if gap > ability.range * 0.9:
+				return false
+			if not champion_target and _count_enemy_minions_near(me, target_pos) < 2:
+				return false
+		AbilityDef.Targeting.SELF:
+			if ability.hits_enemies():
+				var near := _count_enemies_within(me, here, ability.radius * 0.9)
+				if near[0] == 0 and (big or near[1] < 2):
+					return false
+				cast_at = here
+			elif ability.has_self_buff() and not ability.helps_allies():
+				# Schilde und Schub nur im Kampf gegen einen Champion in der Nähe
+				if not champion_target or gap > me.def.attack_range + 3.0:
+					return false
+				if ability.self_lifesteal > 0.0 or ability.self_shield > 0.0:
+					if me.hp / me.max_hp > 0.85 and champion_target and target.hp / target.max_hp > 0.5:
+						return false
+				cast_at = here
+			else:
+				return false
+		AbilityDef.Targeting.UNIT:
+			if ability.target_allies:
+				return false # siehe _try_support
+			if gap > ability.range:
+				return false
+			if ability.execute_below > 0.0 and target.hp / target.max_hp > ability.execute_below + 0.1:
+				return false # den Richtspruch erst, wenn das Ziel angeschlagen ist
+		AbilityDef.Targeting.BLINK, AbilityDef.Targeting.DASH:
+			# nur Sprünge mit Wirkung zum Angriff; reine Fluchtsprünge siehe _retreat
+			if not ability.hits_enemies() or not champion_target or gap < 3.0 or gap > ability.range * 0.9:
+				return false
+	_arena.local_cast(slot, cast_at)
+	return true
+
+
+## Zauber für das Team (Heilung, Schild, Schub): unabhängig davon, wen der Bot angreift.
+func _try_support(me: MobaUnit, here: Vector3) -> bool:
+	for slot in 4:
+		var ability: AbilityDef = me.def.abilities[slot]
+		if me.cd_left[slot] > 0.0 or not ability.helps_allies():
+			continue
+		var hurt: MobaUnit = null
+		var hurt_fraction := INF
+		var allies := 0
+		for unit: MobaUnit in _arena.champions():
+			if unit.team != me.team or not unit.alive or unit.left:
+				continue
+			var gap: float = Vector2(here.x - _arena.pos_of(unit.id).x, here.z - _arena.pos_of(unit.id).z).length()
+			if gap > ability.range:
+				continue
+			if gap <= maxf(ability.radius, 1.0):
+				allies += 1
+			var fraction: float = unit.hp / unit.max_hp
+			if fraction < HURT_BELOW and fraction < hurt_fraction:
+				hurt = unit
+				hurt_fraction = fraction
+		var enemy_near := _count_enemy_champions_within(me, here, 14.0) > 0
+		if ability.targeting == AbilityDef.Targeting.UNIT:
+			if hurt:
+				_arena.local_cast(slot, _arena.pos_of(hurt.id))
+				return true
+		elif enemy_near and (hurt != null or allies >= 2):
+			_arena.local_cast(slot, here)
+			return true
+	return false
+
+
+## [Champions, Vasallen] der Gegner im Umkreis radius um pos.
+func _count_enemies_within(me: MobaUnit, pos: Vector3, radius: float) -> Array[int]:
+	var result: Array[int] = [0, 0]
+	for unit: MobaUnit in _arena.units.values():
+		if unit.team == me.team or not _arena.is_targetable(unit) or unit.is_structure():
+			continue
+		var at: Vector3 = _arena.pos_of(unit.id)
+		if Vector2(pos.x - at.x, pos.z - at.z).length() - unit.radius <= radius:
+			result[0 if unit.kind == MobaUnit.Kind.CHAMPION else 1] += 1
+	return result
+
+
+func _count_enemy_champions_within(me: MobaUnit, pos: Vector3, radius: float) -> int:
+	return _count_enemies_within(me, pos, radius)[0]
+
+
+## Merkt sich, wie weit der Bot gegen denselben Champion kommt; ohne Fortschritt wird er ignoriert.
+func _check_stall(target: MobaUnit, me: MobaUnit, here: Vector3, enemy_tower: MobaUnit, cover: bool) -> MobaUnit:
+	var now := Time.get_ticks_msec() / 1000.0
+	if target == null or target.kind != MobaUnit.Kind.CHAMPION:
+		_focus_id = 0
+		return target
+	if target.id != _focus_id:
+		_focus_id = target.id
+		_focus_since = now
+		_focus_hp = target.hp
+		return target
+	if target.hp < _focus_hp - target.max_hp * STALL_PROGRESS:
+		_focus_since = now # kommt voran
+		_focus_hp = target.hp
+	elif now - _focus_since > STALL_TIME:
+		_ignore_champions_until = now + STALL_PAUSE
+		_focus_id = 0
+		return _pick_target(me, here, enemy_tower, cover)
+	return target
 
 
 func _pick_target(me: MobaUnit, here: Vector3, enemy_tower: MobaUnit, cover: bool) -> MobaUnit:
@@ -93,6 +224,8 @@ func _pick_target(me: MobaUnit, here: Vector3, enemy_tower: MobaUnit, cover: boo
 			continue
 		if enemy_tower and enemy_tower.alive and not cover and _in_tower_range(pos, enemy_tower, 0.0):
 			continue # nicht in den Turm hineinjagen
+		if unit.kind == MobaUnit.Kind.CHAMPION and Time.get_ticks_msec() / 1000.0 < _ignore_champions_until:
+			continue
 		if unit.kind == MobaUnit.Kind.CHAMPION and gap < champion_gap:
 			best_champion = unit
 			champion_gap = gap
@@ -189,11 +322,17 @@ func _retreat(me: MobaUnit, here: Vector3) -> void:
 		var ability: AbilityDef = me.def.abilities[slot]
 		if me.cd_left[slot] > 0.0:
 			continue
-		if ability.targeting == AbilityDef.Targeting.BLINK:
+		if ability.is_jump() and not ability.hits_enemies():
 			_arena.local_cast(slot, here + (home - here).normalized() * ability.range)
 			return
-		if enemy and ability.targeting == AbilityDef.Targeting.GROUND and best < ability.range * 0.8:
+		if enemy and ability.targeting == AbilityDef.Targeting.GROUND and ability.hits_enemies() and best < ability.range * 0.8:
 			_arena.local_cast(slot, _arena.pos_of(enemy.id))
+			return
+		# Schutz und Betäubung auf der Flucht
+		if ability.targeting == AbilityDef.Targeting.SELF and (ability.self_shield > 0.0
+				or (ability.stun_time > 0.0 and enemy != null and best < ability.radius)):
+			_arena.local_cast(slot, here)
+			return
 
 
 func _nearest_pack(here: Vector3, enemy_tower: MobaUnit) -> Vector3:

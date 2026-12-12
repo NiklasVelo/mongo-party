@@ -28,6 +28,27 @@ var armor := 0.0
 ## Restzeit der Verlangsamung und ihr Tempo-Faktor (Anzeige und eigenes Tempo).
 var slow_left := 0.0
 var slow_factor := 1.0
+## Statuseffekte (Restzeiten in Sekunden; Server und Clients zählen mit). Betäubt: kein Laufen,
+## Angriff, Zauber. Festgehalten: kein Laufen. Schild nimmt Schaden zuerst auf.
+var stun_left := 0.0
+var root_left := 0.0
+var haste_left := 0.0
+var haste_factor := 1.0
+var shield := 0.0
+var shield_left := 0.0
+## Nur Server: Zeitpunkte (Zeit der Arena) für Angriffstempo, Lebensraub, Heilung über Zeit.
+var attack_speed_until := 0.0
+var attack_speed_factor := 1.0
+var lifesteal_until := 0.0
+var lifesteal := 0.0
+var hot_pulses := 0
+var hot_per_second := 0.0
+var hot_next := 0.0
+## Nur Server: Zeitpunkt bis zu dem Betäubung/Festhalten gilt (für die Prüfung von Wünschen).
+var stun_until := 0.0
+var root_until := 0.0
+var haste_until := 0.0
+var shield_until := 0.0
 ## Anzeige: Restzeit und Gesamtzeit der Abklingzeit je Fähigkeit.
 var cd_left: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var cd_total: Array[float] = [1.0, 1.0, 1.0, 1.0]
@@ -143,6 +164,12 @@ func tick_client(delta: float) -> void:
 	for i in cd_left.size():
 		cd_left[i] = maxf(0.0, cd_left[i] - delta)
 	slow_left = maxf(0.0, slow_left - delta)
+	stun_left = maxf(0.0, stun_left - delta)
+	root_left = maxf(0.0, root_left - delta)
+	haste_left = maxf(0.0, haste_left - delta)
+	shield_left = maxf(0.0, shield_left - delta)
+	if shield_left <= 0.0:
+		shield = 0.0
 	hit_flash = maxf(0.0, hit_flash - delta)
 
 
@@ -150,4 +177,30 @@ func tick_client(delta: float) -> void:
 func speed_factor() -> float:
 	if def == null:
 		return 1.0
-	return def.move_speed * (slow_factor if slow_left > 0.0 else 1.0)
+	return def.move_speed * (slow_factor if slow_left > 0.0 else 1.0) * (haste_factor if haste_left > 0.0 else 1.0)
+
+
+func is_stunned() -> bool:
+	return stun_left > 0.0
+
+
+func is_rooted() -> bool:
+	return root_left > 0.0 or stun_left > 0.0
+
+
+## Alle Statuseffekte weg (Tod, Wiederbelebung).
+func clear_status() -> void:
+	slow_left = 0.0
+	stun_left = 0.0
+	root_left = 0.0
+	haste_left = 0.0
+	shield = 0.0
+	shield_left = 0.0
+	slow_until = 0.0
+	stun_until = 0.0
+	root_until = 0.0
+	haste_until = 0.0
+	shield_until = 0.0
+	attack_speed_until = 0.0
+	lifesteal_until = 0.0
+	hot_pulses = 0
