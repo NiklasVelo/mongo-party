@@ -514,6 +514,11 @@ der `info.tres`; braucht eine Karte mehr Platz, werden alle Felder höher.
 (W, A, S, D oder Leertaste), für alle dieselbe Folge. Wer sich verdrückt, ist 1,5 s gesperrt und
 bekommt danach die nächste Taste. Der Server prüft Taste und Sperre.
 
+**Tasten-Duell „Jede Taste“ (15 %):** Jeder neue Tastendruck zählt, egal welche Taste (nicht
+Esc, kein Echo beim Gedrückthalten). Der Weg zum Server ist derselbe wie im Normalfall
+(`_rpc_press`, höchstens `MAX_PRESS_RATE` pro Sekunde); die Säule wächst wie sonst. Bots drücken
+wie im Normalfall. Eigener Rekord wie bei jeder Mutation.
+
 ## Grafik
 
 - Renderer: **Forward+** (Vulkan/D3D12). Ohne passende Grafikkarte fällt Godot automatisch

@@ -12,6 +12,7 @@ const MutationSplash := preload("res://ui/mutation_splash.gd")
 const LobbyScene := preload("res://lobby/lobby_screen.tscn")
 const GameScene := preload("res://minigames/tasten_duell/tasten_duell.tscn")
 const KEY := "tasten_duell/zufallstasten"
+const KEY2 := "tasten_duell/jede_taste"
 const IDS: Array[int] = [1, 2, 3, 4]
 
 var _failed := 0
@@ -44,6 +45,7 @@ func _ready() -> void:
 	_test_phases()
 	await _test_splash()
 	await _test_random_keys()
+	await _test_any_key()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -88,6 +90,8 @@ func _test_infos() -> void:
 			seen.append(mutation.id)
 	var mutation := _duell().get_mutation("zufallstasten")
 	_check(mutation != null and mutation.chance == 30, "Zufallstasten kommen nicht zu 30 %")
+	mutation = _duell().get_mutation("jede_taste")
+	_check(mutation != null and mutation.chance == 15, "Jede Taste kommt nicht zu 15 %")
 
 
 func _test_sanitize() -> void:
@@ -115,13 +119,16 @@ func _test_roll() -> void:
 	var info := _duell()
 	var settings := ModeSettings.defaults()
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.29) != null, "29 % ist keine Mutation")
-	_check(ModeSettings.roll_mutation(settings, info, 1, 0.31) == null, "31 % ist eine Mutation")
+	_check(ModeSettings.roll_mutation(settings, info, 1, 0.31) != null, "31 % ist keine Mutation (Jede Taste)")
+	_check(ModeSettings.roll_mutation(settings, info, 1, 0.31).id == "jede_taste", "31 % ist nicht Jede Taste")
+	_check(ModeSettings.roll_mutation(settings, info, 1, 0.46) == null, "46 % ist eine Mutation")
 	settings["chances"][KEY] = 100
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.999) != null, "100 % kommt nicht immer")
 	settings["chances"][KEY] = 0
+	settings["chances"][KEY2] = 0
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.0) == null, "0 % kommt vor")
 	settings["chances"][KEY] = 100
-	settings["off"] = [KEY]
+	settings["off"] = [KEY, KEY2]
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.0) == null, "ausgeschaltete Mutation kommt vor")
 	settings["off"] = ["*"]
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.0) == null, "Mutation trotz Hauptschalter")
@@ -528,6 +535,66 @@ func _test_random_keys() -> void:
 	game._rpc_press_key(0, 0)
 	_check(game._counts[1] == 2, "Zufallstasten-Paket zählt ohne Mutation")
 	game.free()
+
+
+# --- Tasten-Duell mit Jede Taste ---------------------------------------------------
+
+func _test_any_key() -> void:
+	var game := _start_duell("jede_taste", [])
+	_check(game._any_key and not game._random_keys and game._key_panel == null, "Jede Taste nicht eingerichtet")
+	# Beliebige Tasten zählen, je genau einmal
+	for physical: Key in [KEY_SPACE, KEY_Q, KEY_F, KEY_ENTER, KEY_5, KEY_SHIFT]:
+		await _press_physical(physical)
+	_check(game._counts[1] == 6 and game._my_count == 6, "beliebige Tasten zählen nicht: %d" % game._counts[1])
+	# Echo (Gedrückthalten) zählt nicht, Loslassen auch nicht, Esc und Maus nicht
+	var echo := InputEventKey.new()
+	echo.physical_keycode = KEY_X
+	echo.pressed = true
+	echo.echo = true
+	Input.parse_input_event(echo)
+	var up := InputEventKey.new()
+	up.physical_keycode = KEY_X
+	up.pressed = false
+	Input.parse_input_event(up)
+	await _press_physical(KEY_ESCAPE)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	Input.parse_input_event(click)
+	await _frames(2)
+	_check(game._counts[1] == 6, "Echo, Loslassen, Esc oder Maus zählt: %d" % game._counts[1])
+	_check(not game._counts_as_any_key(echo) and not game._counts_as_any_key(up) and not game._counts_as_any_key(click),
+			"_counts_as_any_key lässt Falsches durch")
+	# Der Server zählt das Paket genau einmal, auch ohne Zufallstasten-Schritte
+	game._rpc_press()
+	_check(game._counts[1] == 7, "Paket zählt nicht genau einmal")
+	game._rpc_press_key(0, 0)
+	_check(game._counts[1] == 7, "Zufallstasten-Paket zählt bei Jede Taste")
+	game.free()
+
+	# Ohne Mutation zählt nur die Leertaste
+	game = _start_duell("", [])
+	for physical: Key in [KEY_Q, KEY_F, KEY_ENTER]:
+		await _press_physical(physical)
+	_check(game._counts[1] == 0 and not game._any_key, "Normalmodus: andere Taste als Leertaste zählt")
+	await _press_physical(KEY_SPACE)
+	_check(game._counts[1] == 1, "Normalmodus: Leertaste zählt nicht")
+	game.free()
+	# Mit Zufallstasten zählt eine beliebige Taste nicht
+	game = _start_duell("zufallstasten", [])
+	await _press_physical(KEY_Q)
+	_check(game._counts[1] == 0 and not game._any_key, "Zufallstasten: Q zählt")
+	game.free()
+
+
+func _press_physical(physical: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = physical
+		event.keycode = physical
+		event.pressed = pressed
+		Input.parse_input_event(event)
+	await _frames(2)
 
 
 func _start_duell(mutation: String, teams: Array) -> Node:
