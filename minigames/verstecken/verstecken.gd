@@ -33,6 +33,9 @@ const DISGUISE_RANGE := 6.0
 const TAP_COOLDOWN := 0.5
 const MISS_COOLDOWN := 2.0
 const HALF_SIZE := 32.0
+## Unsichtbare Wand rund um den Hof: Höhe und Dicke (der Zaun ist nur 1,2 m hoch)
+const WALL_HEIGHT := 40.0
+const WALL_THICKNESS := 2.0
 ## Anzahl Objekte auf dem Hof (feste Saat, siehe _build_farm)
 const PROP_COUNT := 220
 const SEEKER_COLOR := Color(0.95, 0.2, 0.2)
@@ -727,6 +730,7 @@ func _build_farm() -> void:
 	for side in [-1.0, 1.0]:
 		_block(Vector3(0, 0.6, side * HALF_SIZE), Vector3(HALF_SIZE * 2, 1.2, 0.3), Color(0.72, 0.55, 0.36), G.WOOD)
 		_block(Vector3(side * HALF_SIZE, 0.6, 0), Vector3(0.3, 1.2, HALF_SIZE * 2), Color(0.72, 0.55, 0.36), G.WOOD)
+	_build_boundary()
 	# Gebäude als Sichtschutz: [Mitte, Größe, Wand, Dach]
 	var buildings := [
 		[Vector3(-20, 0, -21), Vector3(12, 6, 9), Color(0.72, 0.22, 0.18), Color(0.4, 0.3, 0.28)], # Scheune
@@ -781,6 +785,33 @@ func _build_farm() -> void:
 		placed.append(pos)
 		_prop(kind, pos, rng.randf() * TAU)
 	_prop_spots = placed
+
+
+## Unsichtbare, rundum geschlossene Wand knapp außerhalb des Zauns (ohne Mesh), damit niemand
+## über den Zaun von der Karte springen kann. Die Ecken überlappen sich, es gibt keine Lücke.
+func _build_boundary() -> void:
+	var holder := Node3D.new()
+	holder.name = "Boundary"
+	_world.add_child(holder)
+	var reach := HALF_SIZE + 0.3 # Außenkante des Zauns
+	var length := (reach + WALL_THICKNESS) * 2.0
+	var offset := reach + WALL_THICKNESS / 2.0
+	for i in 4:
+		var along_x := i < 2
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var body := StaticBody3D.new()
+		body.name = "Wall%d" % i
+		body.collision_layer = 1
+		body.collision_mask = 0
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(length, WALL_HEIGHT, WALL_THICKNESS) if along_x \
+				else Vector3(WALL_THICKNESS, WALL_HEIGHT, length)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		body.add_child(col)
+		body.position = Vector3(0, WALL_HEIGHT / 2.0, side * offset) if along_x \
+				else Vector3(side * offset, WALL_HEIGHT / 2.0, 0)
+		holder.add_child(body)
 
 
 func _silo(center: Vector3) -> void:
