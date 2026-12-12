@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_test_old_save()
 	_test_counting()
 	_test_unlocks()
+	_test_tung_hits()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -157,3 +158,40 @@ func _test_unlocks() -> void:
 		_check(Stats.collect_unlocks(data).has(cosmetic), cosmetic.id + " wird nicht gemeldet")
 		data["counts"] = Stats.normalize(null)["counts"]
 		_check(Stats.is_unlocked(cosmetic, data), cosmetic.id + " ging wieder verloren")
+
+
+## Zähler „Treffer als Tung Tung Tung Sahur“ und das Gesicht „Triple-T“ (25 Treffer insgesamt).
+func _test_tung_hits() -> void:
+	var triple := Registry.get_cosmetic("triple_t")
+	_check(triple != null and triple.slot == "face" and triple.full_head, "triple_t fehlt oder ist kein Gesicht")
+	if triple == null:
+		return
+	_check(triple.unlock_type == "tung_hits" and triple.unlock_count == 25, "triple_t braucht nicht 25 Treffer")
+	_check(triple.unlock_text().contains("25"), "Text der Bedingung ohne Zahl: " + triple.unlock_text())
+	var data := Stats.normalize(null)
+	_check(data["counts"]["tung_hits"] == 0, "Zähler startet nicht bei 0")
+	_check(not Stats.add_count(data, "rounds") and not Stats.add_count(data, "gibt_es_nicht"), "fremder Zähler zählt")
+	_check(not Stats.add_count(data, "tung_hits", 0) and not Stats.add_count(data, "tung_hits", -3), "0 oder negativ zählt")
+	for i in 24:
+		_check(Stats.add_count(data, "tung_hits"), "Treffer zählt nicht")
+	var state := Stats.progress(triple, data)
+	_check(state[0] == 24 and state[1] == 25, "Fortschritt nach 24: %s" % [state])
+	_check(not Stats.is_unlocked(triple, data) and not Stats.collect_unlocks(data).has(triple), "bei 24 schon frei")
+	Stats.add_count(data, "tung_hits")
+	_check(Stats.collect_unlocks(data).has(triple) and data["unlocked"].has("triple_t"), "bei 25 nicht frei")
+	_check(Stats.collect_unlocks(data).is_empty(), "Freischaltung doppelt gemeldet")
+	# Der Zähler übersteht Speichern und Laden, Rundenwertung ändert ihn nicht
+	var loaded := Stats.normalize(JSON.parse_string(JSON.stringify(data)))
+	_check(loaded["counts"]["tung_hits"] == 25, "Zähler geht beim Speichern verloren")
+	Stats.add_round(loaded, [_result(1, 1), _result(2, 2)], 1, "tung_sahur", false, "x")
+	_check(loaded["counts"]["tung_hits"] == 25, "Runde verändert den Zähler")
+	# Alte Stände ohne den Zähler und gefälschte Stände
+	_check(Stats.normalize({ "counts": { "rounds": 3 } })["counts"]["tung_hits"] == 0, "alter Stand ohne Zähler")
+	var forged := Stats.plausible({ "counts": { "rounds": 500, "tung_hits": 9999 }, "unlocked": ["triple_t"] })
+	_check(forged["counts"]["tung_hits"] == 0, "Übernahme glaubt dem Zähler")
+	var merged := Stats.normalize(null)
+	Stats.merge(merged, data)
+	_check(merged["counts"]["tung_hits"] == 25, "Zusammenführen verliert den Zähler")
+	var cap := Stats.normalize(null)
+	cap["counts"]["tung_hits"] = Stats.MAX_COUNT
+	_check(Stats.add_count(cap, "tung_hits", 5) and cap["counts"]["tung_hits"] == Stats.MAX_COUNT, "Zähler läuft über")

@@ -4,7 +4,8 @@ extends RefCounted
 ## der Client zeigt den Stand nur an (CosmeticProgress).
 ##
 ## Aufbau der Daten (je Spieler auf dem Server in user://spieler.json):
-##   counts         { rounds, wins, matches, match_wins, last_places, team_wins, points, best_streak }
+##   counts         { rounds, wins, matches, match_wins, last_places, team_wins, points, best_streak,
+##                  tung_hits (als Jäger in Tung Tung Tung Sahur getroffene Spieler, insgesamt) }
 ##   minigame_wins  { Minispiel-ID: Siege }
 ##   streak         aktuelle Siegesserie
 ##   unlocked       [Kennungen] – einmal frei, immer frei
@@ -15,7 +16,9 @@ const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 
 const COUNTS: Array[String] = ["rounds", "wins", "matches", "match_wins", "last_places", "team_wins",
-	"points", "best_streak"]
+	"points", "best_streak", "tung_hits"]
+## Zähler, die der Server direkt hochzählt (add_count) statt aus der Rundenwertung.
+const EVENT_COUNTS: Array[String] = ["tung_hits"]
 const MAX_COUNT := 1000000
 ## Mehr Runden nimmt die einmalige Übernahme alter lokaler Stände nicht an.
 const MAX_IMPORT_ROUNDS := 2000
@@ -94,6 +97,14 @@ static func add_round(data: Dictionary, results: Array, my_id: int, minigame_id:
 	return true
 
 
+## Zählt ein Ereignis außerhalb der Runden-Wertung hoch (z. B. "tung_hits"). false: kein bekannter Zähler.
+static func add_count(data: Dictionary, key: String, amount := 1) -> bool:
+	if not EVENT_COUNTS.has(key) or amount <= 0:
+		return false
+	data["counts"][key] = mini(int(data["counts"][key]) + amount, MAX_COUNT)
+	return true
+
+
 ## Zählt eine beendete Partie. standings: GameManager.standings, absteigend sortiert.
 static func add_match(data: Dictionary, standings: Array, my_name: String, key: String) -> bool:
 	if data["last_match"] == key:
@@ -162,6 +173,8 @@ static func plausible(raw: Dictionary) -> Dictionary:
 		counts[limit[0]] = mini(counts[limit[0]], counts[limit[1]])
 	counts["last_places"] = mini(counts["last_places"], counts["rounds"] - counts["wins"])
 	counts["points"] = mini(counts["points"], counts["rounds"] * MAX_POINTS_PER_ROUND)
+	for key in EVENT_COUNTS:
+		counts[key] = 0 # gab es im alten lokalen Stand nicht, also nie übernehmen
 	data["streak"] = mini(_count(raw.get("streak")), counts["best_streak"])
 	var raw_wins: Dictionary = raw["minigame_wins"] if raw.get("minigame_wins") is Dictionary else {}
 	var wins_left: int = counts["wins"]

@@ -112,6 +112,20 @@ func _on_state_changed() -> void:
 						str(GameManager.round_seed)))
 
 
+## Ein Minispiel meldet ein Ereignis des Spielers id (z. B. "tung_hits": ein Treffer als Jäger),
+## nur auf dem Server. other: wer dabei der Gegenspieler war (zählt nicht, wenn es dieselbe UID
+## ist, also gegen sich selbst im zweiten Fenster). Gäste ohne UID zählen nicht.
+func server_count(id: int, key: String, other := 0) -> void:
+	if not NetworkManager.is_server():
+		return
+	var uid := NetworkManager.get_uid(id)
+	if uid == "" or (other != 0 and get_store().resolve(NetworkManager.get_uid(other)) == get_store().resolve(uid)):
+		return
+	var counted := get_store().add_count(uid, key)
+	if not counted.is_empty():
+		_send_state(id, counted["fresh"].map(func(c: Cosmetic) -> String: return c.id))
+
+
 ## Ruft action(id, uid, andere Verbindungen mit derselben UID) für jeden Spieler mit UID auf
 ## und schickt, was sich geändert hat. Ist dieselbe UID mehrfach verbunden (zweites Fenster oder
 ## Neuverbindung, während die alte noch nicht abgelaufen ist), zählt nur eine Verbindung, die

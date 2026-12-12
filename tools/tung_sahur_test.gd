@@ -9,6 +9,9 @@ const ModeSettings := preload("res://core/mode_settings.gd")
 const GameScene := preload("res://minigames/tung_sahur/tung_sahur.tscn")
 const Tung := preload("res://minigames/tung_sahur/tung_sahur.gd")
 const Map := preload("res://minigames/tung_sahur/tung_map.gd")
+const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
+const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
+const PlayerStore := preload("res://core/player_store.gd")
 const PLAYERS := 12
 
 var _failed := 0
@@ -35,8 +38,9 @@ func _ready() -> void:
 	await _test_time_up()
 	await _test_leaving()
 	await _test_two_players()
+	await _test_look()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 10, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 11, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -372,3 +376,48 @@ func _test_two_players() -> void:
 	_check(game.is_finished() and _ranking[0] == [2] and _ranking[1] == [1], "Zwei Spieler: %s" % [_ranking])
 	game.free()
 	_done.append("zwei")
+
+
+## Der Jäger wird sichtbar zu Tung Tung Tung Sahur, die anderen nicht; danach wieder zurück.
+## Jeder Treffer zählt dem Jäger für „Triple-T“ (nur mit UID).
+func _test_look() -> void:
+	var game := _start(PLAYERS, 3)
+	var hunter := game._avatars.get_avatar(3).character
+	var other := game._avatars.get_avatar(4).character
+	_check(TungLook.is_active(hunter) and not TungLook.is_active(other), "falsche Figur verwandelt")
+	_check(hunter.get_node_or_null("Model/TungBody") != null and other.get_node_or_null("Model/TungBody") == null, "Holzkörper fehlt")
+	_check(not (hunter.get_node("Model/Torso") as Node3D).visible and (other.get_node("Model/Torso") as Node3D).visible, "Rumpf der Figur")
+	_check((hunter.get_node("Model/ArmR/Mesh") as Node3D).scale.x < 1.0 and (other.get_node("Model/ArmR/Mesh") as Node3D).scale.x == 1.0, "Arme")
+	# Zweimal ändert nichts, Rückverwandlung stellt alles wieder her
+	TungLook.apply(hunter)
+	_check(hunter.get_node("Model").get_children().filter(func(n: Node) -> bool: return n.name == &"TungBody").size() == 1, "doppelt verwandelt")
+	TungLook.revert(hunter, Color.RED)
+	_check(not TungLook.is_active(hunter) and hunter.get_node_or_null("Model/TungBody") == null, "Rückverwandlung")
+	_check((hunter.get_node("Model/Torso") as Node3D).visible and (hunter.get_node("Model/ArmR/Mesh") as Node3D).scale == Vector3.ONE, "Figur nicht wiederhergestellt")
+	_check((hunter.get_node("Model/Head/EyeL") as Node3D).visible, "Augen nicht wieder da")
+	TungLook.apply(hunter)
+	# Gesicht: dieselbe Datei wie die Kosmetik (im Test ohne Fenster nur die Datei prüfen)
+	_check(CosmeticRegistry.get_cosmetic(TungLook.FACE_ID) != null, "Gesichtsdatei fehlt")
+	# Zählen: ein Jäger mit UID bekommt je Treffer einen Punkt
+	var path := "user://tung_look_test.json"
+	for ending in ["", ".neu"]:
+		if FileAccess.file_exists(path + ending):
+			DirAccess.remove_absolute(path + ending)
+	var store := PlayerStore.new(path)
+	PlayerProfiles._store = store
+	var uid := "aaaa0000000000000000000000000000"
+	NetworkManager._uids[3] = uid
+	_park(game, [3, 4, 5])
+	_put(game, 3, Vector3(0, 0.05, 0))
+	_put(game, 4, Vector3(0, 0.05, -1.5))
+	_put(game, 5, Vector3(0.5, 0.05, -1.2))
+	game._server_swing(3, 0.0)
+	_check(store.get_progress(uid)["counts"]["tung_hits"] == 2, "Treffer nicht gezählt: %s" % store.get_progress(uid)["counts"]["tung_hits"])
+	game.free()
+	# Die Figur ist weg, aber Weggeschlagene und Gejagte haben nie etwas bekommen
+	NetworkManager._uids.erase(3)
+	PlayerProfiles._store = null
+	for ending in ["", ".neu"]:
+		if FileAccess.file_exists(path + ending):
+			DirAccess.remove_absolute(path + ending)
+	_done.append("aussehen")
