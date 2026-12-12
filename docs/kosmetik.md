@@ -185,7 +185,7 @@ und Kamera sind für alle gleich.
 - **`wheels`** (alles optional): `front_radius` und `rear_radius` (0.2 bis 0.6), `width` (0.15 bis 0.44),
   `tire` und `rim` (Farben von Reifen und Felge). Große Räder stehen höher, der Aufbau bleibt.
 - `groups` gehen auch (z. B. eine wippende Flosse), dieselben Formen und Bedingungen wie oben.
-- Keine echten Marken und keine Nachbauten aus anderen Spielen.
+- Keine Nachbauten aus anderen Spielen. Echte Automodelle nur auf ausdrücklichen Wunsch des Nutzers (privates Spiel), z. B. `auto_porsche_gt3rs`.
 
 ### Formen
 
