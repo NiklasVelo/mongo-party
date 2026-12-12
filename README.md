@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo-Date“, „Mongo Royale“, „Tung Tung Tung Sahur“ (anfangs ausgeschaltet).
+> „Tasten-Duell“, „Mongo-Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“ (anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -992,6 +992,28 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   anerkannten Stand zurück und lässt ihn zwei Sekunden pausieren (`referee.gd`). Nicht zu erkennen ist ein Programm, das langsamer tippt.
 - Test (auch der Texte): `godot --headless --path . res://tools/fast_typers_test.tscn`.
 - Bots tippen verschieden schnell, vertun sich manchmal und bessern es aus.
+
+## Pferderennen
+
+Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spieler, kein Rekord).
+
+- **Ablauf:** 15 Sekunden Zeit, heimlich auf eines von fünf Pferden zu tippen (Tasten 1 bis 5 oder
+  Mausklick; mehrere dürfen dasselbe Pferd wählen). Der Tipp gilt sofort und endgültig; sind alle
+  fertig, geht es früher weiter. Dann läuft das Rennen rund 15 Sekunden mit Führungswechseln und
+  knappem Zieleinlauf (Kamera fährt mit, rechts der Zwischenstand). Danach löst eine Tafel auf, wer
+  auf welches Pferd gesetzt hat.
+- **Wertung:** Ein zufälliges Pferd gewinnt. Alle, die auf es getippt haben, teilen sich Platz 1
+  (10 Punkte, mehrere Sieger möglich), alle anderen sind dahinter. Wer nicht tippt, hat kein Pferd
+  und verliert. Hat niemand oder haben alle richtig getippt, teilen sich alle Platz 1.
+- **Pferde:** Rice Shower, Grasswonder, Agnes Tachyon, Special Week, Oguri Cap
+  (`race_course.gd`, `HORSES`).
+- **Netzwerk:** Der Server sammelt die Tipps und verrät sie erst bei der Auflösung (vorher sehen alle
+  nur, *wer* schon getippt hat, nicht *worauf*). Er würfelt Sieger und Saat des Rennens und schickt
+  nur diese zwei Zahlen; `race_course.gd` baut daraus auf jedem Rechner denselben Lauf. Wer zu spät
+  tippt, wird abgewiesen.
+- **Tests:** `godot --headless --path . res://tools/pferderennen_test.tscn` (Verlauf, Wahl, mehrere
+  Sieger, Dauer, Auflösung) und über das Netz `tools/pferderennen_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+  Bots tippen nach einer kleinen Weile zufällig.
 
 ## Mongo-Date
 
