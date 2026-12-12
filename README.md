@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo-Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“ (anfangs ausgeschaltet).
+> „Tasten-Duell“, „Mongo-Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“ und „Woolblock“ (anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -993,6 +993,30 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Test (auch der Texte): `godot --headless --path . res://tools/fast_typers_test.tscn`.
 - Bots tippen verschieden schnell, vertun sich manchmal und bessern es aus.
 
+## Woolblock
+
+- Alle stehen auf einer großen quadratischen Plattform aus bunten Wollblöcken (3 m je Block,
+  12 x 12 bis 18 x 18 Blöcke, je nach Spielerzahl; reicht auch für 12 Spieler). Oben in der Mitte
+  steht die angesagte Farbe in dieser Farbe (z. B. „HELLBLAU“ in Hellblau, mit Umriss), darunter
+  der Countdown. Läuft er ab, verschwinden alle andersfarbigen Blöcke gleichzeitig; wer nicht auf
+  der Farbe steht, fällt und ist raus. Dann kommt die Plattform neu verteilt zurück, die nächste
+  Farbe wird angesagt (nie zweimal dieselbe).
+- Countdown: 8 s in der ersten Runde, jede Runde 0,8 s kürzer, mindestens 2,5 s. In der letzten
+  Sekunde zittern die Blöcke, die gleich verschwinden.
+- Sieg: Der Letzte gewinnt. Fallen in einer Runde alle runter, gewinnen alle, die vor dieser
+  Runde noch dabei waren. Wer in derselben Runde ausscheidet, teilt den Platz. Nur solo,
+  1 bis 8 Spieler (so viele erlaubt der Server); allein spielt man, bis man fällt.
+- Verteilung (`woolblock_rules.gd`): Die Plattform besteht aus zusammenhängenden Farbflächen
+  unterschiedlicher Größe. Jede der 6 Farben kommt in mindestens 2 getrennten Flächen von je
+  mindestens 4 Blöcken (6 x 6 m) vor, nie als Einzelblock, und liegt in mindestens 3 der 4
+  Arena-Viertel. Nachbarflächen haben nie dieselbe Farbe. Die Verteilung kommt aus einer Saat,
+  die der Server mitschickt; so sieht sie überall gleich aus. Taugt der Zufall nicht, gilt eine
+  feste Notverteilung.
+- **Netzwerk:** Der Server sagt Runde, Farbe, Saat und Countdown an, löst das Verschwinden aus
+  und zählt Stürze (Figur tiefer als 9 m unter der Plattform). Die Bewegung ist wie überall
+  client-autoritativ (AvatarSync).
+- Test (Verteilung, Countdown, Siegregel): `godot --headless --path . --script tools/woolblock_test.gd`.
+- Bots laufen nach der Ansage zum nächsten Block der Farbe, bevorzugt mitten in einer Fläche.
 ## Pferderennen
 
 Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spieler, kein Rekord).
