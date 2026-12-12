@@ -1,6 +1,6 @@
 extends Minigame
 ## Liga der Mongos (Etappe 2): kleines MOBA für zwei Teams auf einer Bahn. Rechtsklick läuft und
-## greift an, Q W E R sind Fähigkeiten. Jeder bekommt zufällig einen Champion (bisher: Zunder).
+## greift an, Q W E R sind Fähigkeiten. Jeder bekommt zufällig einen Champion (Brocken, Säbel, Zunder, Schleuder, Pflaster).
 ## Vasallenwellen laufen die Bahn entlang, je Team gibt es einen Turm und einen Kern. Gewonnen hat
 ## das Team, das den gegnerischen Kern zerstört; nach Ablauf der Zeit zählt das Kern-Leben, dann das
 ## Turm-Leben, dann die Besiegten.
@@ -138,8 +138,7 @@ func _active_members(team: int) -> int:
 
 ## Höchstens so schnell (m/s) kann der Champion von id laufen (für die Bewegungsprüfung).
 func _max_speed(id: int) -> float:
-	var unit: MobaUnit = _arena.units.get(id)
-	return PlayerAvatar.SPEED * (unit.def.move_speed if unit and unit.def else 1.0)
+	return PlayerAvatar.SPEED * _arena.max_speed_factor(id)
 
 
 func _tower_percent(team: int) -> int:

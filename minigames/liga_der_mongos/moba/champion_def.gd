@@ -31,8 +31,14 @@ func problems() -> Array[String]:
 	if abilities.size() != 4:
 		result.append("%s: %d statt 4 Fähigkeiten" % [id, abilities.size()])
 	for ability in abilities:
-		if ability.name == "" or ability.cooldown <= 0.0 or ability.range <= 0.0:
+		if ability.name == "" or ability.cooldown <= 0.0 or (ability.range <= 0.0 and ability.targeting != AbilityDef.Targeting.SELF):
 			result.append("%s: Fähigkeit „%s“ unvollständig" % [id, ability.name])
 		if ability.targeting == AbilityDef.Targeting.GROUND and ability.radius <= 0.0:
 			result.append("%s: Fähigkeit „%s“ ohne Radius" % [id, ability.name])
+		if not (ability.hits_enemies() or ability.helps_allies() or ability.has_self_buff() or ability.is_jump()):
+			result.append("%s: Fähigkeit „%s“ bewirkt nichts" % [id, ability.name])
+		if ability.targeting == AbilityDef.Targeting.UNIT and ability.target_allies != (ability.helps_allies() and not ability.hits_enemies()):
+			result.append("%s: Einheiten-Fähigkeit „%s“: Ziel und Wirkung passen nicht zusammen" % [id, ability.name])
+		if ability.is_jump() and ability.range > 12.0:
+			result.append("%s: Sprung „%s“ zu weit" % [id, ability.name])
 	return result

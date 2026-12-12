@@ -23,6 +23,7 @@ const MobaLaneView := preload("res://minigames/liga_der_mongos/moba/moba_lane_vi
 const MobaLevels := preload("res://minigames/liga_der_mongos/moba/moba_levels.gd")
 const MobaMover := preload("res://minigames/liga_der_mongos/moba/moba_mover.gd")
 const MobaPathing := preload("res://minigames/liga_der_mongos/moba/moba_pathing.gd")
+const MobaGear := preload("res://minigames/liga_der_mongos/moba/moba_gear.gd")
 const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
 
 const RESPAWN_TIME := 5.0
@@ -33,6 +34,9 @@ const CAST_SLACK := 1.5
 const ATTACK_REQUEST_INTERVAL := 0.15
 ## Kein Angriffsziel (IDs von Vasallen und Bauwerken sind negativ, 0 ist nie eine ID).
 const NO_TARGET := 0
+
+## Statuseffekte, die der Server an die Clients meldet (_rpc_status).
+enum Status { STUN, ROOT, HASTE, SHIELD, ATTACK_SPEED, LIFESTEAL, HOT }
 
 signal unit_died(unit: MobaUnit, killer_id: int)
 signal unit_leveled(unit: MobaUnit)
@@ -63,6 +67,8 @@ var floaters: Array = []
 ## Restzeit bis zur eigenen Wiederbelebung (Anzeige).
 var respawn_left := 0.0
 var spectate_index := 0
+## Zum Testen und für Botläufe: alle Champions sind dieser (--moba-champion ID); leer = Zufall.
+var forced_champion := ""
 
 # Nur Server
 var _time := 0.0
@@ -104,6 +110,7 @@ func setup(p_host: Minigame, p_avatars: AvatarSync, p_pathing: MobaPathing, p_sp
 		elif unit.kind == MobaUnit.Kind.CORE:
 			cores[unit.team] = unit
 	MobaActions.register()
+	forced_champion = CmdLine.get_value("moba-champion", "")
 	_fx_root = Node3D.new()
 	_fx_root.name = "Effects"
 	add_child(_fx_root)
@@ -153,6 +160,8 @@ func begin() -> void:
 	for team in spawns.keys():
 		var pool := Champions.all()
 		pool.shuffle()
+		if forced_champion != "" and Champions.get_def(forced_champion):
+			pool = [Champions.get_def(forced_champion)]
 		var members: Array = champions().filter(func(u: MobaUnit) -> bool: return u.team == team)
 		members.sort_custom(func(a: MobaUnit, b: MobaUnit) -> bool: return a.id < b.id)
 		for i in members.size():
@@ -194,6 +203,14 @@ func pos_of(id: int) -> Vector3:
 	return avatar.global_position if avatar else Vector3.ZERO
 
 
+## Höchster Tempo-Faktor eines Champions (Grundtempo mal Tempo-Schub), für die Bewegungsprüfung.
+func max_speed_factor(id: int) -> float:
+	var unit: MobaUnit = units.get(id)
+	if unit == null or unit.def == null:
+		return 1.0
+	return unit.def.move_speed * (unit.haste_factor if unit.haste_until > _time else 1.0)
+
+
 func local_unit() -> MobaUnit:
 	return units.get(NetworkManager.local_id())
 
@@ -209,18 +226,25 @@ func is_enemy(a: MobaUnit, b: MobaUnit) -> bool:
 # --- Server: Schaden und Tod ------------------------------------------------------------
 
 ## Einzige Stelle, an der Leben abgezogen wird (Rüstung, Tod, Wertung).
-func server_damage(target_id: int, amount: float, source_id: int) -> void:
+## Gibt den Schaden nach Rüstung zurück (0, wenn nichts passiert ist).
+func server_damage(target_id: int, amount: float, source_id: int) -> float:
 	var unit: MobaUnit = units.get(target_id)
 	if unit == null or not is_targetable(unit) or not running or amount <= 0.0:
-		return
+		return 0.0
 	var source: MobaUnit = units.get(source_id)
 	if source and source.kind == MobaUnit.Kind.CHAMPION and unit.kind == MobaUnit.Kind.CHAMPION and lane:
 		lane.note_champion_attack(source_id, _time)
 	var real: float = amount * 100.0 / (100.0 + unit.armor)
-	unit.hp = maxf(0.0, unit.hp - real)
-	_bcast(&"_rpc_damage", [target_id, real, unit.hp, source_id])
+	var through := real
+	if unit.shield > 0.0 and _time < unit.shield_until:
+		var absorbed := minf(unit.shield, real)
+		unit.shield -= absorbed
+		through = real - absorbed
+	unit.hp = maxf(0.0, unit.hp - through)
+	_bcast(&"_rpc_damage", [target_id, real, unit.hp, source_id, unit.shield])
 	if unit.hp <= 0.0:
 		_server_kill(unit, source_id)
+	return real
 
 
 func _server_kill(unit: MobaUnit, killer_id: int) -> void:
@@ -230,6 +254,7 @@ func _server_kill(unit: MobaUnit, killer_id: int) -> void:
 	var champion_kill: bool = unit.kind == MobaUnit.Kind.CHAMPION
 	if champion_kill:
 		unit.respawn_at = _time + RESPAWN_TIME
+		unit.clear_status()
 		if killer and killer.kind == MobaUnit.Kind.CHAMPION and killer.team != unit.team:
 			killer.kills += 1
 	var killer_name := _name_of(killer_id)
@@ -324,41 +349,211 @@ func _server_cast(id: int, slot: int, ground: Vector3) -> void:
 	var unit: MobaUnit = units.get(id)
 	if unit == null or unit.kind != MobaUnit.Kind.CHAMPION or unit.left or not unit.alive or not running or slot < 0 or slot >= 4 or unit.cd_ready[slot] > _time:
 		return
+	if unit.stun_until > _time:
+		return
 	var ability: AbilityDef = unit.def.abilities[slot]
+	if ability.is_jump() and unit.root_until > _time:
+		return # festgehalten: kein Sprung
 	var pos := pos_of(id)
 	var flat := Vector3(ground.x - pos.x, 0.0, ground.z - pos.z)
 	var aim := Vector3.ZERO
-	var projectile_id := 0
+	var extra := 0 # Geschoss-ID, bei UNIT die ID des Ziels
 	match ability.targeting:
 		AbilityDef.Targeting.DIRECTION:
 			aim = flat.normalized() if flat.length() > 0.1 else Vector3.RIGHT.rotated(Vector3.UP, avatars.get_avatar(id).facing)
-			projectile_id = _next_id
+			extra = _next_id
 			_next_id += 1
-			_projectiles.append({ "id": projectile_id, "owner": id, "team": unit.team, "pos": pos + aim * 0.8,
-					"dir": aim, "left": ability.range, "ability": ability, "scale": unit.damage_scale })
+			_projectiles.append({ "id": extra, "owner": id, "team": unit.team, "pos": pos + aim * 0.8,
+					"dir": aim, "left": ability.range, "ability": ability, "scale": unit.damage_scale, "hit_ids": [] })
 		AbilityDef.Targeting.GROUND:
 			aim = _clamp_range(pos, ground, ability.range)
 			_areas.append({ "at": _time + ability.delay, "pos": aim, "owner": id, "team": unit.team, "ability": ability,
 						"scale": unit.damage_scale })
-		AbilityDef.Targeting.BLINK:
+		AbilityDef.Targeting.BLINK, AbilityDef.Targeting.DASH:
 			aim = pathing.nearest_free(_clamp_range(pos, ground, ability.range))
 			if avatars.has_method("allow_jump"):
 				avatars.allow_jump(id, aim)
+		AbilityDef.Targeting.SELF:
+			aim = pos
+		AbilityDef.Targeting.UNIT:
+			var target := _pick_unit_target(unit, ability, pos, ground)
+			if target == null:
+				return # niemand in Reichweite: die Fähigkeit bleibt bereit
+			extra = target.id
+			aim = pos_of(target.id)
 	unit.cd_ready[slot] = _time + ability.cooldown
-	_bcast(&"_rpc_cast_done", [id, slot, pos, aim, projectile_id])
+	_bcast(&"_rpc_cast_done", [id, slot, pos, aim, extra])
+	_server_self_buff(unit, ability)
+	match ability.targeting:
+		AbilityDef.Targeting.SELF:
+			_server_area(ability, unit.team, id, pos, unit.damage_scale, pos)
+		AbilityDef.Targeting.BLINK, AbilityDef.Targeting.DASH:
+			if ability.radius > 0.0 and (ability.hits_enemies() or ability.helps_allies()):
+				_server_area(ability, unit.team, id, aim, unit.damage_scale, aim)
+		AbilityDef.Targeting.UNIT:
+			var target: MobaUnit = units[extra]
+			if ability.target_allies:
+				_server_help(target, ability)
+			else:
+				_server_hit(target, ability, id, unit.damage_scale, pos)
+
+
+## Die Einheit, die eine UNIT-Fähigkeit trifft: nahe der Maus (ground), höchstens `range` vom
+## Champion entfernt. Verbündete: Champions (auch er selbst); Gegner: alles, was getroffen werden kann.
+func _pick_unit_target(caster: MobaUnit, ability: AbilityDef, pos: Vector3, ground: Vector3) -> MobaUnit:
+	var best: MobaUnit = null
+	var best_distance := INF
+	for unit: MobaUnit in units.values():
+		if ability.target_allies:
+			if unit.team != caster.team or unit.kind != MobaUnit.Kind.CHAMPION or not unit.alive or unit.left:
+				continue
+		elif unit.team == caster.team or not is_targetable(unit):
+			continue
+		var at := pos_of(unit.id)
+		if _flat_distance(pos, at) - unit.radius > ability.range + CAST_SLACK:
+			continue
+		var distance := _flat_distance(ground, at)
+		if distance < best_distance:
+			best = unit
+			best_distance = distance
+	return best
+
+
+# --- Server: Wirkungen ---------------------------------------------------------------------
+
+## Wirkung einer Fähigkeit auf einen Gegner: Schaden (mit Zusatz bei wenig Leben), Verlangsamung,
+## Betäubung, Festhalten und Rückstoß weg von `origin`. Kontrolleffekte treffen nur Champions.
+func _server_hit(unit: MobaUnit, ability: AbilityDef, owner_id: int, scale: float, origin: Vector3) -> void:
+	var amount := ability.damage * scale
+	if ability.execute_below > 0.0 and unit.hp < unit.max_hp * ability.execute_below:
+		amount *= 1.0 + ability.execute_bonus
+	if amount > 0.0:
+		server_damage(unit.id, amount, owner_id)
+	if not unit.alive or unit.kind != MobaUnit.Kind.CHAMPION:
+		return
+	_server_apply_slow(unit, ability.slow_factor, ability.slow_time)
+	if ability.stun_time > 0.0:
+		_server_status(unit, Status.STUN, 1.0, ability.stun_time)
+	if ability.root_time > 0.0:
+		_server_status(unit, Status.ROOT, 1.0, ability.root_time)
+	if ability.knockback > 0.0:
+		_server_knockback(unit, origin, ability.knockback)
+
+
+## Wirkung einer Fähigkeit auf einen Verbündeten: Heilung, Schild, Tempo, Heilung über Zeit.
+func _server_help(unit: MobaUnit, ability: AbilityDef) -> void:
+	if ability.heal > 0.0:
+		_server_heal(unit, ability.heal)
+	if ability.ally_shield > 0.0:
+		_server_status(unit, Status.SHIELD, ability.ally_shield, ability.ally_shield_time)
+	if ability.haste_time > 0.0:
+		_server_status(unit, Status.HASTE, ability.haste_factor, ability.haste_time)
+	if ability.hot_time > 0.0:
+		_server_status(unit, Status.HOT, ability.hot_per_second, ability.hot_time)
+
+
+## Wirkung auf den Champion selbst (Schild, Angriffstempo, Lebensraub).
+func _server_self_buff(unit: MobaUnit, ability: AbilityDef) -> void:
+	if ability.self_shield > 0.0:
+		_server_status(unit, Status.SHIELD, unit.max_hp * ability.self_shield, ability.buff_time)
+	if ability.self_attack_speed > 1.0:
+		_server_status(unit, Status.ATTACK_SPEED, ability.self_attack_speed, ability.buff_time)
+	if ability.self_lifesteal > 0.0:
+		_server_status(unit, Status.LIFESTEAL, ability.self_lifesteal, ability.buff_time)
+
+
+## Fläche um `center`: Gegner bekommen die Gegnerwirkung, Verbündete die Hilfswirkung.
+func _server_area(ability: AbilityDef, team: int, owner_id: int, center: Vector3, scale: float, origin: Vector3) -> void:
+	for unit: MobaUnit in units.values().duplicate():
+		var distance := _flat_distance(pos_of(unit.id), center)
+		if unit.team != team:
+			if ability.hits_enemies() and is_targetable(unit) and distance <= ability.radius + unit.radius * 0.5:
+				_server_hit(unit, ability, owner_id, scale, origin)
+		elif ability.helps_allies() and unit.kind == MobaUnit.Kind.CHAMPION and unit.alive and not unit.left \
+				and distance <= ability.radius:
+			_server_help(unit, ability)
+
+
+func _server_heal(unit: MobaUnit, amount: float) -> void:
+	if not unit.alive or unit.left or amount <= 0.0:
+		return
+	var healed := minf(amount, unit.max_hp - unit.hp)
+	if healed <= 0.0:
+		return
+	unit.hp += healed
+	_bcast(&"_rpc_heal", [unit.id, healed, unit.hp])
+
+
+## Statuseffekt setzen und melden. Wiederholte Wirkung verlängert, ersetzt nie durch Schwächeres.
+func _server_status(unit: MobaUnit, kind: int, value: float, duration: float) -> void:
+	if not unit.alive or unit.left or duration <= 0.0:
+		return
+	_set_status(unit, kind, value, duration)
+	_bcast(&"_rpc_status", [unit.id, kind, value, duration])
+
+
+func _set_status(unit: MobaUnit, kind: int, value: float, duration: float) -> void:
+	var server := NetworkManager.is_server()
+	match kind:
+		Status.STUN:
+			unit.stun_left = maxf(unit.stun_left, duration)
+			if server:
+				unit.stun_until = maxf(unit.stun_until, _time + duration)
+		Status.ROOT:
+			unit.root_left = maxf(unit.root_left, duration)
+			if server:
+				unit.root_until = maxf(unit.root_until, _time + duration)
+		Status.HASTE:
+			unit.haste_factor = maxf(value, unit.haste_factor if unit.haste_left > 0.0 else 1.0)
+			unit.haste_left = maxf(unit.haste_left, duration)
+			if server:
+				unit.haste_until = maxf(unit.haste_until, _time + duration)
+		Status.SHIELD:
+			unit.shield = maxf(value, unit.shield if unit.shield_left > 0.0 else 0.0)
+			unit.shield_left = maxf(unit.shield_left, duration)
+			if server:
+				unit.shield_until = maxf(unit.shield_until, _time + duration)
+		Status.ATTACK_SPEED:
+			if server:
+				unit.attack_speed_factor = value
+				unit.attack_speed_until = maxf(unit.attack_speed_until, _time + duration)
+		Status.LIFESTEAL:
+			if server:
+				unit.lifesteal = value
+				unit.lifesteal_until = maxf(unit.lifesteal_until, _time + duration)
+		Status.HOT:
+			if server:
+				unit.hot_per_second = value
+				unit.hot_next = _time + 1.0
+				unit.hot_pulses = roundi(duration)
+
+
+## Rückstoß: der Champion wird von `origin` weg versetzt (auf freien Boden, Server erlaubt den Sprung).
+func _server_knockback(unit: MobaUnit, origin: Vector3, distance: float) -> void:
+	var pos := pos_of(unit.id)
+	var away := Vector3(pos.x - origin.x, 0.0, pos.z - origin.z)
+	if away.length() < 0.05:
+		away = Vector3.RIGHT if unit.team == 0 else Vector3.LEFT
+	var dest := pathing.nearest_free(pos + away.normalized() * distance)
+	if avatars.has_method("allow_jump"):
+		avatars.allow_jump(unit.id, dest)
+	_bcast(&"_rpc_knock", [unit.id, dest])
 
 
 func _server_attack(id: int, target_id: int) -> void:
 	var unit: MobaUnit = units.get(id)
 	var target: MobaUnit = units.get(target_id)
 	if unit == null or unit.kind != MobaUnit.Kind.CHAMPION or target == null or not unit.alive or not is_targetable(target) \
-			or not running or unit.team == target.team or unit.attack_ready > _time:
+			or not running or unit.team == target.team or unit.attack_ready > _time or unit.stun_until > _time:
 		return
 	if _flat_distance(pos_of(id), pos_of(target_id)) - target.radius > unit.def.attack_range + ATTACK_SLACK:
 		return
-	unit.attack_ready = _time + unit.def.attack_interval * 0.95
+	var speed := unit.attack_speed_factor if unit.attack_speed_until > _time else 1.0
+	unit.attack_ready = _time + unit.def.attack_interval * 0.95 / speed
 	_bcast(&"_rpc_attack_done", [id, target_id])
-	server_damage(target_id, unit.def.attack_damage * unit.damage_scale, id)
+	var dealt := server_damage(target_id, unit.def.attack_damage * unit.damage_scale, id)
+	if dealt > 0.0 and unit.lifesteal_until > _time:
+		_server_heal(unit, dealt * unit.lifesteal)
 
 
 ## Angriff eines Vasallen oder Turms (die Bahn-Logik prüft Reichweite und Abklingzeit selbst).
@@ -409,6 +604,7 @@ func _server_tick(delta: float) -> void:
 	_time += delta
 	_tick_projectiles(delta)
 	_tick_areas()
+	_tick_status()
 	if lane:
 		lane.tick(delta, _time)
 	for unit: MobaUnit in champions():
@@ -442,21 +638,24 @@ func _tick_projectiles(delta: float) -> void:
 		var step := minf(ability.speed * delta, p["left"])
 		p["pos"] += p["dir"] * step
 		p["left"] -= step
-		var hit: MobaUnit = null
-		var hit_distance := INF
+		var hits: Array = []
 		for unit: MobaUnit in units.values():
-			if unit.team == p["team"] or not is_targetable(unit):
+			if unit.team == p["team"] or not is_targetable(unit) or p["hit_ids"].has(unit.id):
 				continue
 			var distance := _flat_distance(pos_of(unit.id), p["pos"])
-			if distance <= ability.radius + unit.radius and distance < hit_distance:
-				hit = unit
-				hit_distance = distance
-		if hit or p["left"] <= 0.0 or pathing.is_solid_at(p["pos"]):
+			if distance <= ability.radius + unit.radius:
+				hits.append([distance, unit])
+		hits.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		if not ability.pierce and hits.size() > 1:
+			hits.resize(1) # trifft nur den Ersten
+		var done: bool = p["left"] <= 0.0 or pathing.is_solid_at(p["pos"]) or (not ability.pierce and not hits.is_empty())
+		for entry: Array in hits:
+			var unit: MobaUnit = entry[1]
+			p["hit_ids"].append(unit.id)
+			_server_hit(unit, ability, p["owner"], p.get("scale", 1.0), p["pos"])
+		if done:
 			_projectiles.erase(p)
-			_bcast(&"_rpc_projectile_end", [p["id"], p["pos"], hit != null])
-			if hit:
-				server_damage(hit.id, ability.damage * p.get("scale", 1.0), p["owner"])
-				_server_apply_slow(hit, ability.slow_factor, ability.slow_time)
+			_bcast(&"_rpc_projectile_end", [p["id"], p["pos"], not hits.is_empty()])
 
 
 func _tick_areas() -> void:
@@ -466,11 +665,18 @@ func _tick_areas() -> void:
 		_areas.erase(area)
 		var ability: AbilityDef = area["ability"]
 		_bcast(&"_rpc_area_burst", [area["pos"], ability.radius, ability.color])
-		for unit: MobaUnit in units.values().duplicate():
-			if unit.team != area["team"] and is_targetable(unit) \
-					and _flat_distance(pos_of(unit.id), area["pos"]) <= ability.radius + unit.radius * 0.5:
-				server_damage(unit.id, ability.damage * area.get("scale", 1.0), area["owner"])
-				_server_apply_slow(unit, ability.slow_factor, ability.slow_time)
+		_server_area(ability, area["team"], area["owner"], area["pos"], area.get("scale", 1.0), area["pos"])
+
+
+## Schild läuft aus, Heilung über Zeit tickt (je Sekunde ein Schub).
+func _tick_status() -> void:
+	for unit: MobaUnit in champions():
+		if unit.shield > 0.0 and _time >= unit.shield_until:
+			unit.shield = 0.0
+		if unit.alive and unit.hot_pulses > 0 and _time >= unit.hot_next:
+			unit.hot_next += 1.0
+			unit.hot_pulses -= 1
+			_server_heal(unit, unit.hot_per_second)
 
 
 # --- Ereignisse vom Server (laufen auf Clients, im Host-Modus auch auf dem Server) -----------
@@ -486,11 +692,19 @@ func _apply_assignment(assignment: Dictionary) -> void:
 		var def = Champions.get_def(assignment[id])
 		if unit and def:
 			unit.assign(def)
+			var avatar := avatars.get_avatar(id)
+			if avatar and avatar.character and not NetworkManager.is_dedicated_server():
+				MobaGear.attach(avatar.character, def.id)
 	running = true
 	var own := local_unit()
 	if own and own.def and hud:
 		hud.big_text = "Du bist %s (%s)" % [own.def.display_name, own.def.role]
-		hud.big_text_left = 5.0
+		hud.big_text_left = 7.0
+		var lines: Array[String] = []
+		for slot in 4:
+			var ability: AbilityDef = own.def.abilities[slot]
+			lines.append("%s  %s – %s" % [MobaActions.ABILITY_LABELS[slot], ability.name, ability.description])
+		hud.intro_lines = lines
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -509,7 +723,7 @@ func _apply_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_cast_done(id: int, slot: int, origin: Vector3, aim: Vector3, projectile_id: int) -> void:
+func _rpc_cast_done(id: int, slot: int, origin: Vector3, aim: Vector3, extra_id: int) -> void:
 	var unit: MobaUnit = units.get(id)
 	if unit == null or unit.def == null:
 		return
@@ -522,17 +736,30 @@ func _rpc_cast_done(id: int, slot: int, origin: Vector3, aim: Vector3, projectil
 		return
 	match ability.targeting:
 		AbilityDef.Targeting.DIRECTION:
-			_spawn_projectile(projectile_id, origin + Vector3.UP * 1.1, aim, ability)
+			_spawn_projectile(extra_id, origin + Vector3.UP * 1.1, aim, ability)
 			Sfx.play_at("laser", origin, -8.0, 30.0)
 		AbilityDef.Targeting.GROUND:
-			warnings.append({ "pos": aim, "radius": ability.radius, "left": ability.delay, "total": ability.delay,
+			warnings.append({ "pos": aim, "radius": ability.radius, "left": ability.delay, "total": maxf(ability.delay, 0.2),
 					"color": ability.color })
 			Sfx.play_at("zuendschnur", origin, -10.0, 30.0)
 		AbilityDef.Targeting.BLINK:
 			_spawn_burst(origin, 1.2, ability.color, 0.4)
 			_spawn_burst(aim, 1.2, ability.color, 0.4)
 			Sfx.play_at("sprint", aim, -8.0, 30.0)
-	if ability.targeting == AbilityDef.Targeting.BLINK and id == NetworkManager.local_id() and avatars.local_avatar:
+		AbilityDef.Targeting.DASH:
+			for step in 5:
+				_spawn_burst(origin.lerp(aim, step / 4.0) + Vector3.UP * 0.3, 0.9, ability.color, 0.3 + 0.05 * step)
+			if ability.radius > 0.0:
+				_spawn_burst(aim + Vector3.UP * 0.3, ability.radius, ability.color, 0.45)
+			Sfx.play_at("sprint", aim, -8.0, 30.0)
+		AbilityDef.Targeting.SELF:
+			_spawn_burst(origin + Vector3.UP * 0.4, maxf(ability.radius, 1.2), ability.color, 0.45)
+			Sfx.play_at("item", origin, -10.0, 30.0)
+		AbilityDef.Targeting.UNIT:
+			_spawn_bolt(origin + Vector3.UP * 1.3, aim + Vector3.UP * 1.1, ability.color)
+			_spawn_burst(aim + Vector3.UP * 1.1, 1.0, ability.color, 0.4)
+			Sfx.play_at("item", aim, -8.0, 30.0)
+	if ability.is_jump() and id == NetworkManager.local_id() and avatars.local_avatar:
 		avatars.local_avatar.teleport(aim, avatars.local_avatar.facing)
 		mover.stop()
 		_attack_target = NO_TARGET
@@ -550,6 +777,10 @@ func _rpc_attack_done(id: int, target_id: int) -> void:
 	var color: Color = attacker.def.color if attacker.def else team_colors[attacker.team % team_colors.size()]
 	if attacker.kind == MobaUnit.Kind.MINION:
 		return # Nahkampf: der Stoß der Figur genügt
+	if attacker.def and attacker.def.attack_range < 4.0:
+		_spawn_burst(to, 0.7, color, 0.15) # Nahkämpfer schießen nicht: kurzer Schlagblitz
+		Sfx.play_at("laser", from, -18.0, 30.0, 0.1)
+		return
 	_spawn_bolt(from, to, color)
 	Sfx.play_at("laser", from, -16.0 if attacker.kind == MobaUnit.Kind.CHAMPION else -10.0, 30.0, 0.1)
 
@@ -589,11 +820,12 @@ func _rpc_slow(id: int, factor: float, duration: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_damage(id: int, amount: float, new_hp: float, source_id: int) -> void:
+func _rpc_damage(id: int, amount: float, new_hp: float, source_id: int, new_shield: float) -> void:
 	var unit: MobaUnit = units.get(id)
 	if unit == null:
 		return
 	unit.hp = new_hp
+	unit.shield = new_shield
 	if NetworkManager.is_dedicated_server():
 		return
 	var local := NetworkManager.local_id()
@@ -606,6 +838,51 @@ func _rpc_damage(id: int, amount: float, new_hp: float, source_id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_status(id: int, kind: int, value: float, duration: float) -> void:
+	var unit: MobaUnit = units.get(id)
+	if unit == null:
+		return
+	_set_status(unit, kind, value, duration)
+	if id == NetworkManager.local_id() and (kind == Status.STUN or kind == Status.ROOT) and mover:
+		mover.stop()
+		_attack_target = NO_TARGET
+	if NetworkManager.is_dedicated_server() or kind > Status.SHIELD:
+		return
+	var at := _visual_pos(id)
+	var labels := ["Betäubt", "Festgehalten", "Tempo", "Schild"]
+	var colors := [Color(1.0, 0.9, 0.3), Color(0.8, 0.5, 0.95), Color(0.6, 0.9, 1.0), Color(0.5, 0.8, 1.0)]
+	floaters.append({ "text": labels[kind], "pos": at + Vector3(0.0, 3.4, 0.0), "age": 0.0, "color": colors[kind] })
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_heal(id: int, amount: float, new_hp: float) -> void:
+	var unit: MobaUnit = units.get(id)
+	if unit == null:
+		return
+	unit.hp = new_hp
+	if NetworkManager.is_dedicated_server() or amount < 1.0:
+		return
+	var at := _visual_pos(id)
+	_spawn_burst(at + Vector3.UP * 1.2, 1.0, Color(0.4, 1.0, 0.55), 0.35)
+	floaters.append({ "text": "+%d" % roundi(amount), "pos": at + Vector3(randf_range(-0.3, 0.3), 2.8, 0.0), "age": 0.0,
+			"color": Color(0.4, 1.0, 0.55) })
+
+
+## Rückstoß: der Besitzer der Figur setzt sie an den Zielort (die anderen sehen es über die Meldungen).
+@rpc("authority", "call_remote", "reliable")
+func _rpc_knock(id: int, dest: Vector3) -> void:
+	var avatar := avatars.get_avatar(id)
+	if avatar and avatar.is_local:
+		avatar.teleport(dest, avatar.facing)
+		if mover:
+			mover.stop()
+		if camera:
+			camera.snap()
+	if not NetworkManager.is_dedicated_server():
+		_spawn_burst(_visual_pos(id) + Vector3.UP * 0.6, 1.4, Color(1, 1, 1), 0.3)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_died(id: int, killer_id: int, respawn_in: float, killer_kills: int, victim_deaths: int) -> void:
 	var unit: MobaUnit = units.get(id)
 	if unit == null:
@@ -613,6 +890,7 @@ func _rpc_died(id: int, killer_id: int, respawn_in: float, killer_kills: int, vi
 	unit.alive = false
 	unit.hp = 0.0
 	unit.deaths = victim_deaths
+	unit.clear_status()
 	if unit.kind != MobaUnit.Kind.CHAMPION:
 		_on_other_died(unit)
 		return
@@ -665,7 +943,7 @@ func _rpc_respawn(id: int, pos: Vector3, new_hp: float) -> void:
 		return
 	unit.alive = true
 	unit.hp = new_hp
-	unit.slow_left = 0.0
+	unit.clear_status()
 	var avatar := avatars.get_avatar(id)
 	if avatar:
 		avatar.hide_model = false
@@ -728,7 +1006,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _can_act() -> bool:
 	var me := local_unit()
-	return running and me != null and me.alive and me.def != null and not GameManager.local_menu_open \
+	return running and me != null and me.alive and me.def != null and not me.is_stunned() and not GameManager.local_menu_open \
 			and GameManager.phase == GameManager.Phase.PLAYING and avatars.local_avatar != null
 
 
@@ -737,7 +1015,7 @@ func _local_update(delta: float) -> void:
 	var me := local_unit()
 	if avatar == null or me == null:
 		return
-	avatar.controls_enabled = _can_act()
+	avatar.controls_enabled = _can_act() and not me.is_rooted()
 	avatar.speed_factor = me.speed_factor()
 	if not _can_act():
 		return

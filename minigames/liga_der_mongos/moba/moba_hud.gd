@@ -15,6 +15,8 @@ var arena: Node3D
 ## Mitteilung groß in der Mitte (z. B. „Du bist Zunder“) und wie lange noch.
 var big_text := ""
 var big_text_left := 0.0
+## Fähigkeiten des eigenen Champions, solange die Mitteilung steht (eine Zeile je Taste).
+var intro_lines: Array[String] = []
 ## Kopfzeile (Spielstand, Zeit), vom Minispiel gesetzt.
 var top_text := ""
 ## Farben je Team (Ringe, Balken).
@@ -73,7 +75,13 @@ func _draw_unit(camera: Camera3D, unit) -> void:
 	var at := camera.unproject_position(head) - Vector2(BAR_SIZE.x * 0.5, 0.0)
 	draw_rect(Rect2(at - Vector2(1, 1), BAR_SIZE + Vector2(2, 2)), Color(0, 0, 0, 0.75))
 	draw_rect(Rect2(at, Vector2(BAR_SIZE.x * clampf(unit.hp / unit.max_hp, 0.0, 1.0), BAR_SIZE.y)), color)
+	_draw_shield(Rect2(at, BAR_SIZE), unit)
 	_text(at + Vector2(-10.0, BAR_SIZE.y), str(unit.level), 14, Color(1.0, 0.9, 0.3), true)
+	if unit.stun_left > 0.0 or unit.root_left > 0.0:
+		_text(at + Vector2(BAR_SIZE.x * 0.5, -6.0), "betäubt" if unit.stun_left > 0.0 else "festgehalten", 14,
+				Color(1.0, 0.9, 0.3) if unit.stun_left > 0.0 else Color(0.85, 0.55, 0.95), true)
+	elif unit.haste_left > 0.0:
+		_text(at + Vector2(BAR_SIZE.x * 0.5, -6.0), "schnell", 13, Color(0.6, 0.9, 1.0), true)
 	if unit.slow_left > 0.0:
 		draw_rect(Rect2(at + Vector2(0, BAR_SIZE.y + 2.0), Vector2(BAR_SIZE.x * clampf(unit.slow_left / 2.0, 0.0, 1.0), 3.0)),
 				Color(0.5, 0.75, 1.0))
@@ -100,6 +108,17 @@ func _draw_other(camera: Camera3D, unit) -> void:
 		_text(at + Vector2(size.x * 0.5, -4.0), "geschützt", 13, Color(0.85, 0.85, 0.9), true)
 
 
+## Schild als hellblauer Streifen hinter dem Leben (Breite im Verhältnis zum höchsten Leben).
+func _draw_shield(bar: Rect2, unit) -> void:
+	if unit.shield <= 0.0:
+		return
+	var start: float = bar.size.x * clampf(unit.hp / unit.max_hp, 0.0, 1.0)
+	var width: float = minf(bar.size.x - start, bar.size.x * unit.shield / unit.max_hp)
+	if width > 0.0:
+		draw_rect(Rect2(bar.position + Vector2(start, 0.0), Vector2(width, bar.size.y)), Color(0.55, 0.85, 1.0))
+	draw_rect(bar, Color(0.55, 0.85, 1.0), false, 1.5)
+
+
 func _draw_warnings(camera: Camera3D) -> void:
 	for warning: Dictionary in arena.warnings:
 		var progress := clampf(1.0 - warning["left"] / maxf(warning["total"], 0.01), 0.0, 1.0)
@@ -117,6 +136,10 @@ func _draw_indicator(camera: Camera3D) -> void:
 		return
 	var ability: AbilityDef = me.def.abilities[slot]
 	var from := avatar.global_position + Vector3.UP * 0.08
+	if ability.targeting == AbilityDef.Targeting.SELF:
+		if ability.radius > 0.0:
+			_ring(camera, from, ability.radius, ability.color, 3.0)
+		return
 	var mouse: Vector3 = arena.mouse_ground()
 	var delta := Vector3(mouse.x - from.x, 0.0, mouse.z - from.z)
 	var white := Color(1, 1, 1, 0.55)
@@ -131,7 +154,7 @@ func _draw_indicator(camera: Camera3D) -> void:
 	if delta.length() > ability.range:
 		delta = delta.normalized() * ability.range
 	var target := from + delta
-	if ability.targeting == AbilityDef.Targeting.GROUND:
+	if ability.targeting == AbilityDef.Targeting.GROUND or (ability.is_jump() and ability.radius > 0.0):
 		_ring(camera, target, ability.radius, ability.color, 3.0)
 	else:
 		_ring(camera, target, 0.6, ability.color, 3.0)
@@ -147,6 +170,7 @@ func _draw_bar(_camera: Camera3D) -> void:
 	var life := Rect2(origin + Vector2(0, -22.0), Vector2(total, 14.0))
 	draw_rect(life.grow(2.0), Color(0, 0, 0, 0.75))
 	draw_rect(Rect2(life.position, Vector2(life.size.x * clampf(me.hp / me.max_hp, 0.0, 1.0), life.size.y)), _team_color(me.team))
+	_draw_shield(life, me)
 	_text(life.get_center() + Vector2(0, 5), "%d / %d" % [ceili(me.hp), roundi(me.max_hp)], 12, Color.WHITE, true)
 	for slot in 4:
 		var ability: AbilityDef = me.def.abilities[slot]
@@ -172,6 +196,9 @@ func _draw_messages() -> void:
 		message = "Gefallen – zurück in %d s" % ceili(arena.respawn_left)
 	if message != "":
 		_text(Vector2(_view.x * 0.5, _view.y * 0.3), message, 36, Color.WHITE, true)
+	if big_text_left > 0.0 and arena.respawn_left <= 0.0:
+		for i in intro_lines.size():
+			_text(Vector2(_view.x * 0.5, _view.y * 0.3 + 40.0 + i * 26.0), intro_lines[i], 18, Color(1, 1, 1, 0.95), true)
 
 
 func _team_color(team: int) -> Color:

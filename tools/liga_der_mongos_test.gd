@@ -14,6 +14,7 @@ const LigaMap := preload("res://minigames/liga_der_mongos/liga_map.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const ModeSettings := preload("res://core/mode_settings.gd")
 const MobaActions := preload("res://minigames/liga_der_mongos/moba/moba_actions.gd")
+const MobaBotScript := preload("res://minigames/liga_der_mongos/moba/moba_bot.gd")
 const MobaAvatarSync := preload("res://minigames/liga_der_mongos/moba/moba_avatar_sync.gd")
 const MobaLevels := preload("res://minigames/liga_der_mongos/moba/moba_levels.gd")
 const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
@@ -46,6 +47,13 @@ func _ready() -> void:
 	await _test_levels_and_heal()
 	await _test_move_check()
 	await _test_odd_count()
+	await _test_brocken()
+	await _test_saebel()
+	await _test_schleuder()
+	await _test_pflaster()
+	await _test_status_rules()
+	await _test_assignment()
+	_test_bot_logic()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -63,7 +71,7 @@ func _frames(count: int) -> void:
 
 
 ## Spiel mit count Spielern (teams leer = das Spiel teilt selbst). Zeit läuft nur per _tick.
-func _start(count: int, teams: Array, with_lane := false) -> Minigame:
+func _start(count: int, teams: Array, with_lane := false, champion := "zunder") -> Minigame:
 	var game: Minigame = GameScene.instantiate()
 	game.info = MinigameRegistry.get_info(ID)
 	for id in range(1, count + 1):
@@ -73,6 +81,7 @@ func _start(count: int, teams: Array, with_lane := false) -> Minigame:
 	game.setup(game.players, teams)
 	game._arena.set_process(false)
 	game._arena.set_physics_process(false)
+	game._arena.forced_champion = champion # sonst würfelt der Server (Prüfungen rechnen mit festen Werten)
 	if not with_lane:
 		game._arena.lane = null # keine Vasallen: die Kampfprüfungen rechnen mit festen Zahlen
 	game.start()
@@ -122,10 +131,23 @@ func _test_info() -> void:
 
 
 func _test_champions() -> void:
-	_check(Champions.all().size() >= 1, "kein Champion")
+	var ids: Array = Champions.all().map(func(def) -> String: return def.id)
+	_check(ids == ["brocken", "saebel", "zunder", "schleuder", "pflaster"], "Champions: %s" % [ids])
+	var roles := {}
 	for def in Champions.all():
 		_check(def.problems().is_empty(), "Champion unvollständig: %s" % [def.problems()])
 		_check(Champions.get_def(def.id) == def, "%s nicht über die Kennung zu finden" % def.id)
+		roles[def.role] = true
+		_check(def.abilities.size() == 4 and def.abilities[3].cooldown >= 30.0, "%s: R nicht „groß“ (Abklingzeit ab 30 s)" % def.id)
+		for ability in def.abilities:
+			_check(ability.description != "" and ability.description.length() < 100, "%s/%s: Beschreibung fehlt oder zu lang" % [def.id, ability.name])
+	_check(roles.size() == 5, "Rollen nicht alle verschieden: %s" % [roles.keys()])
+	# jede Zielart kommt vor, damit die Bots und die Anzeige sie alle können müssen
+	var kinds := {}
+	for def in Champions.all():
+		for ability in def.abilities:
+			kinds[ability.targeting] = true
+	_check(kinds.size() == 6, "nicht alle Zielarten benutzt: %s" % [kinds.keys()])
 
 
 func _test_map_and_paths() -> void:
@@ -509,3 +531,424 @@ func _test_move_check() -> void:
 	sync._store_state(1, landed, 0.0, "idle", 2.0) # Spieler 1 ist der Host: immer angenommen
 	_check(sync.rejected == 4, "Host geprüft")
 	await _finish_game(game)
+
+
+# --- Die vier weiteren Champions -----------------------------------------------------------------
+
+func _give(game: Minigame, id: int, champion_id: String) -> void:
+	game._arena.units[id].assign(Champions.get_def(champion_id))
+
+
+## Alle vier Spieler weit weg voneinander (mitten auf der Bahn stören keine Bauwerke).
+func _spread(game: Minigame) -> void:
+	_place(game, 1, Vector3(-20, 0, -10))
+	_place(game, 2, Vector3(-20, 0, 10))
+	_place(game, 3, Vector3(20, 0, -10))
+	_place(game, 4, Vector3(20, 0, 10))
+
+
+## Schaden, den die Einheit id von „roh“ wirklich nimmt (Rüstung).
+func _dmg(game: Minigame, id: int, raw: float) -> float:
+	return raw * 100.0 / (100.0 + game._arena.units[id].armor)
+
+
+func _close(a: float, b: float, what: String) -> void:
+	_check(absf(a - b) < 0.2, "%s: %s statt %s" % [what, snappedf(a, 0.01), snappedf(b, 0.01)])
+
+
+func _test_brocken() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	var arena = game._arena
+	_give(game, 1, "brocken")
+	var b = arena.units[1]
+	_check(b.max_hp == 940.0 and b.hp == 940.0 and b.def.attack_range < 4.0, "Brocken: Werte")
+	_spread(game)
+	# Q Schildwurf: Schaden und langsamer
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 3, Vector3(-3, 0, -2))
+	arena._server_cast(1, 0, Vector3(-3, 0, -2))
+	_tick(game, 1.0)
+	_close(_hp(game, 3), 560.0 - _dmg(game, 3, 70.0), "Schildwurf: Schaden")
+	_check(arena.units[3].slow_left > 0.0 and absf(arena.units[3].slow_factor - 0.6) < 0.01, "Schildwurf verlangsamt nicht")
+	# W Steinhaut: Schild nimmt Schaden zuerst auf, läuft nach 3 s aus
+	arena._server_cast(1, 1, Vector3.ZERO)
+	_close(b.shield, 940.0 * 0.15, "Steinhaut: Schild")
+	arena.server_damage(1, 100.0, 3)
+	_check(b.hp == 940.0 and absf(b.shield - (141.0 - _dmg(game, 1, 100.0))) < 0.2, "Schild nimmt den Schaden nicht auf (hp %s, Schild %s)" % [b.hp, b.shield])
+	arena.server_damage(1, 200.0, 3)
+	_check(b.shield == 0.0 and b.hp < 940.0 and b.hp > 940.0 - _dmg(game, 1, 200.0), "Rest des Schildes nicht verbraucht (hp %s)" % b.hp)
+	arena._server_cast(1, 1, Vector3.ZERO)
+	_check(b.shield == 0.0, "Steinhaut trotz Abklingzeit")
+	_tick(game, 12.0)
+	arena._server_cast(1, 1, Vector3.ZERO)
+	_check(b.shield > 0.0, "Steinhaut nach Abklingzeit nicht möglich")
+	_tick(game, 3.2)
+	_check(b.shield == 0.0, "Schild läuft nicht aus")
+	# E Stampfer: Schaden und Betäubung nur in der Nähe
+	b.hp = b.max_hp
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 3, Vector3(-3, 0, -6))
+	_place(game, 4, Vector3(-3, 0, -3.5))
+	arena.units[3].hp = 560.0
+	arena._server_cast(1, 2, Vector3.ZERO)
+	_close(_hp(game, 3), 560.0 - _dmg(game, 3, 50.0), "Stampfer: Schaden")
+	_check(_hp(game, 4) == 560.0, "Stampfer trifft zu weit weg")
+	_check(arena.units[3].stun_until > 0.0 and arena.units[3].is_stunned() and arena.units[4].stun_until == 0.0, "Stampfer betäubt falsch")
+	arena._server_cast(3, 0, Vector3(-3, 0, -8))
+	_check(arena._projectiles.is_empty() and arena.units[3].cd_ready[0] == 0.0, "Betäubter wirkt eine Fähigkeit")
+	_place(game, 1, Vector3(-3, 0, -7))
+	arena._server_attack(3, 1)
+	_check(_hp(game, 1) == b.max_hp, "Betäubter greift an")
+	_tick(game, 0.8)
+	arena._server_cast(3, 0, Vector3(-3, 0, -8))
+	_check(arena._projectiles.size() == 1, "Betäubung hört nicht auf")
+	_tick(game, 1.0)
+	# R Lawine: Sprung 8 m auf die Bahn, Schaden und Rückstoß im Umkreis
+	_spread(game)
+	_place(game, 1, Vector3(-6, 0, 0))
+	_place(game, 3, Vector3(3, 0, 0.5))
+	arena.units[3].hp = 560.0
+	arena._server_cast(1, 3, Vector3(20, 0, 0)) # weiter als 8 m: gekürzt
+	var landed: Vector3 = game._avatars.get_avatar(1).global_position
+	_check(absf(landed.x - 2.0) < 0.8 and absf(landed.z) < 0.8, "Lawine: Landung %s" % landed)
+	_close(_hp(game, 3), 560.0 - _dmg(game, 3, 120.0), "Lawine: Schaden")
+	_check(game._avatars._jumps.has(3) and game._avatars._jumps[3]["to"].x > 5.0, "Lawine: kein Rückstoß weg vom Aufprall (%s)" % [game._avatars._jumps.get(3)])
+	await _finish_game(game)
+
+
+func _test_saebel() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	var arena = game._arena
+	_give(game, 1, "saebel")
+	var s = arena.units[1]
+	_check(s.max_hp == 720.0 and s.def.attack_range < 4.0, "Säbel: Werte")
+	_spread(game)
+	# Q Wirbel: nur wer nah ist
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 3, Vector3(-3, 0, -6))
+	_place(game, 4, Vector3(-3, 0, -4.5))
+	arena._server_cast(1, 0, Vector3.ZERO)
+	_close(_hp(game, 3), 560.0 - _dmg(game, 3, 75.0), "Wirbel: Schaden")
+	_check(_hp(game, 4) == 560.0, "Wirbel trifft zu weit weg")
+	# W Blutdurst: Angriffe heilen um die Hälfte des Schadens, aber nur solange es wirkt
+	s.hp = 300.0
+	_place(game, 3, Vector3(-3, 0, -6.5))
+	arena._server_attack(1, 3)
+	_check(s.hp == 300.0, "Heilung ohne Blutdurst")
+	_tick(game, 1.0)
+	arena._server_cast(1, 1, Vector3.ZERO)
+	var before := _hp(game, 3)
+	arena._server_attack(1, 3)
+	var dealt := before - _hp(game, 3)
+	_close(s.hp, 300.0 + dealt * 0.5, "Blutdurst: Heilung")
+	_tick(game, 4.5)
+	s.hp = 300.0
+	arena._server_attack(1, 3)
+	_check(s.hp == 300.0, "Blutdurst wirkt zu lange")
+	# E Satz: Sprung 6 m, Schaden am Landeplatz, kein Rückstoß
+	_spread(game)
+	arena.units[3].hp = 560.0
+	_place(game, 1, Vector3(-6, 0, 0))
+	_place(game, 3, Vector3(0.8, 0, 0.5))
+	arena._server_cast(1, 2, Vector3(5, 0, 0))
+	_close(_hp(game, 3), 560.0 - _dmg(game, 3, 60.0), "Satz: Schaden")
+	_check(not game._avatars._jumps.has(3), "Satz stößt zurück")
+	# R Richtspruch: Einheit nahe der Maus, mehr gegen Angeschlagene, nichts in Reichweite = bleibt bereit
+	_spread(game)
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 3, Vector3(-3, 0, -5))
+	arena.units[3].hp = 560.0
+	arena._server_cast(1, 3, Vector3(-3, 0, -5))
+	_close(_hp(game, 3), 560.0 - _dmg(game, 3, 150.0), "Richtspruch: Schaden")
+	s.cd_ready[3] = 0.0
+	arena.units[3].hp = 220.0
+	arena._server_cast(1, 3, Vector3(-3, 0, -5))
+	_close(_hp(game, 3), 220.0 - _dmg(game, 3, 225.0), "Richtspruch gegen Angeschlagene: +50 %")
+	s.cd_ready[3] = 0.0
+	_place(game, 3, Vector3(-3, 0, 2))
+	arena._server_cast(1, 3, Vector3(-3, 0, 2))
+	_check(s.cd_ready[3] == 0.0, "Richtspruch ohne Ziel in Reichweite verbraucht die Abklingzeit")
+	await _finish_game(game)
+
+
+func _test_schleuder() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	var arena = game._arena
+	_give(game, 1, "schleuder")
+	var s = arena.units[1]
+	_check(s.max_hp == 480.0 and s.def.attack_range >= 8.0, "Schleuder: Werte")
+	_spread(game)
+	# Q Durchschlag: beide Gegner in der Linie, Mitspieler bleiben heil
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 2, Vector3(-3, 0, -6))
+	_place(game, 3, Vector3(-3, 0, -4))
+	_place(game, 4, Vector3(-3, 0, 1))
+	arena._server_cast(1, 0, Vector3(-3, 0, 5))
+	_tick(game, 1.0)
+	_close(_hp(game, 3), 560.0 - _dmg(game, 3, 80.0), "Durchschlag: erster Gegner")
+	_close(_hp(game, 4), 560.0 - _dmg(game, 4, 80.0), "Durchschlag: zweiter Gegner")
+	_check(_hp(game, 2) == 560.0 and arena._projectiles.is_empty(), "Durchschlag: Eigenbeschuss oder hängt")
+	# W Dauerfeuer: Angriffe kommen schneller
+	_spread(game)
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 3, Vector3(-3, 0, -3))
+	arena.units[3].hp = 560.0
+	arena._server_attack(1, 3)
+	var after_first := _hp(game, 3)
+	_tick(game, 0.5)
+	arena._server_attack(1, 3)
+	_check(_hp(game, 3) == after_first, "ohne Dauerfeuer zu schneller Angriff")
+	_tick(game, 0.5)
+	arena._server_cast(1, 1, Vector3.ZERO)
+	arena._server_attack(1, 3)
+	var second := _hp(game, 3)
+	_tick(game, 0.5)
+	arena._server_attack(1, 3)
+	_check(_hp(game, 3) < second, "Dauerfeuer: Angriff nach 0,5 s nicht möglich")
+	_tick(game, 4.5)
+	arena._server_attack(1, 3)
+	var third := _hp(game, 3)
+	_tick(game, 0.5)
+	arena._server_attack(1, 3)
+	_check(_hp(game, 3) == third, "Dauerfeuer wirkt zu lange")
+	# E Hechtrolle: höchstens 4 m, kein Schaden
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 3, Vector3(-3, 0, -4))
+	arena.units[3].hp = 560.0
+	arena._server_cast(1, 2, Vector3(-3, 0, 8))
+	var rolled: Vector3 = game._avatars.get_avatar(1).global_position
+	_check(absf(rolled.z - (-4.0)) < 0.8 and _hp(game, 3) == 560.0, "Hechtrolle: Ziel %s" % rolled)
+	# R Riesenkiesel: weit, Schaden und Betäubung
+	_spread(game)
+	_place(game, 1, Vector3(-9, 0, 0))
+	_place(game, 3, Vector3(9, 0, 0))
+	arena._server_cast(1, 3, Vector3(9, 0, 0))
+	_tick(game, 1.0)
+	_close(_hp(game, 3), 560.0 - _dmg(game, 3, 140.0), "Riesenkiesel: Schaden")
+	_check(arena.units[3].is_stunned() or arena.units[3].stun_until > 0.0, "Riesenkiesel betäubt nicht")
+	await _finish_game(game)
+
+
+func _test_pflaster() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	var arena = game._arena
+	_give(game, 1, "pflaster")
+	var p = arena.units[1]
+	_check(p.max_hp == 520.0 and p.def.attack_range >= 7.0, "Pflaster: Werte")
+	_spread(game)
+	# Q Heilwelle: der Verbündete nahe der Maus, höchstens bis zum höchsten Leben, sonst die eigene Figur
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 2, Vector3(-3, 0, -4))
+	arena.units[2].hp = 200.0
+	arena._server_cast(1, 0, Vector3(-3, 0, -4))
+	_close(_hp(game, 2), 330.0, "Heilwelle: Heilung")
+	p.cd_ready[0] = 0.0
+	arena.units[2].hp = 540.0
+	arena._server_cast(1, 0, Vector3(-3, 0, -4))
+	_close(_hp(game, 2), 560.0, "Heilwelle über das höchste Leben")
+	p.cd_ready[0] = 0.0
+	_place(game, 2, Vector3(-3, 0, 5)) # außer Reichweite
+	arena.units[2].hp = 200.0
+	p.hp = 300.0
+	arena._server_cast(1, 0, Vector3(-3, 0, 5))
+	_check(_hp(game, 2) == 200.0 and absf(p.hp - 430.0) < 0.2, "Heilwelle außer Reichweite (Ziel %s, selbst %s)" % [_hp(game, 2), p.hp])
+	arena._server_cast(1, 0, Vector3(-3, 0, 5))
+	_check(p.cd_ready[0] > 0.0, "Heilwelle hat keine Abklingzeit")
+	# W Schutzkuppel: Schild für Verbündete in der Fläche, nicht für Gegner
+	_spread(game)
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 2, Vector3(-3, 0, -6.5))
+	_place(game, 3, Vector3(-3, 0, -6))
+	arena._server_cast(1, 1, Vector3(-3, 0, -7))
+	_tick(game, 0.1)
+	_check(arena.units[1].shield == 110.0 and arena.units[2].shield == 110.0 and arena.units[3].shield == 0.0, "Schutzkuppel: Schilde %s/%s/%s" % [
+			arena.units[1].shield, arena.units[2].shield, arena.units[3].shield])
+	# E Fessel: festgehalten (Sprung gesperrt, Zauber und Angriff nicht)
+	_spread(game)
+	_give(game, 3, "saebel")
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 3, Vector3(-3, 0, -3))
+	arena.units[3].hp = arena.units[3].max_hp
+	arena._server_cast(1, 2, Vector3(-3, 0, -3))
+	_tick(game, 1.0)
+	var rooted = arena.units[3]
+	_check(rooted.root_until > 0.0 and rooted.is_rooted() and not rooted.is_stunned(), "Fessel hält nicht fest")
+	_check(rooted.hp < rooted.max_hp, "Fessel macht keinen Schaden")
+	arena._server_cast(3, 2, Vector3(-3, 0, -8)) # Satz
+	_check(rooted.cd_ready[2] == 0.0, "Festgehaltener springt")
+	arena._server_cast(3, 0, Vector3.ZERO) # Wirbel geht
+	_check(rooted.cd_ready[0] > 0.0, "Festgehaltener kann nicht zaubern")
+	_tick(game, 0.5)
+	_check(not rooted.is_rooted() or rooted.root_left > 0.0, "Festhalten (Anzeige) ungeprüft")
+	# R Hymne: Tempo und Heilung über Zeit für Verbündete in der Nähe
+	_spread(game)
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 2, Vector3(-3, 0, -2))
+	_place(game, 3, Vector3(-3, 0, -4))
+	arena.units[2].hp = 300.0
+	var base: float = arena.units[2].def.move_speed
+	arena._server_cast(1, 3, Vector3.ZERO)
+	_close(arena.max_speed_factor(2), base * 1.3, "Hymne: Tempo")
+	_check(arena.max_speed_factor(3) == arena.units[3].def.move_speed, "Hymne beschleunigt Gegner")
+	_tick(game, 1.1)
+	_close(_hp(game, 2), 330.0, "Hymne: erste Heilung")
+	_tick(game, 3.0)
+	_close(_hp(game, 2), 420.0, "Hymne: Heilung über 4 s")
+	_check(arena.max_speed_factor(2) == base, "Tempo-Schub hört nicht auf")
+	await _finish_game(game)
+
+
+func _test_status_rules() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	var arena = game._arena
+	_give(game, 1, "brocken")
+	_spread(game)
+	# Tod löscht alle Statuseffekte (auch Schild)
+	var victim = arena.units[3]
+	arena._server_status(victim, arena.Status.STUN, 1.0, 5.0)
+	arena._server_status(victim, arena.Status.SHIELD, 50.0, 5.0)
+	_check(victim.is_stunned() and victim.shield == 50.0, "Status wird nicht gesetzt")
+	arena.server_damage(3, 9999.0, 1)
+	_check(not victim.alive and not victim.is_stunned() and victim.shield == 0.0 and victim.stun_until == 0.0, "Tod behält Statuseffekte")
+	arena._server_status(victim, arena.Status.STUN, 1.0, 5.0)
+	_check(not victim.is_stunned(), "Toter wird betäubt")
+	# Statuseffekte laufen auch auf der Anzeige ab
+	var other = arena.units[4]
+	arena._server_status(other, arena.Status.ROOT, 1.0, 0.3)
+	other.tick_client(0.5)
+	_check(not other.is_rooted(), "Festhalten läuft in der Anzeige nicht ab")
+	# Wiederholter Schild ersetzt nie durch Schwächeres
+	arena._server_status(other, arena.Status.SHIELD, 100.0, 3.0)
+	arena._server_status(other, arena.Status.SHIELD, 40.0, 3.0)
+	_check(other.shield == 100.0, "schwächerer Schild ersetzt den stärkeren")
+	# Kontrolleffekte treffen Vasallen und Bauwerke nicht (nur Champions), Schaden schon
+	var tower = arena.towers[1]
+	var tower_hp: float = tower.hp
+	arena._server_hit(tower, arena.units[1].def.abilities[2], 1, 1.0, tower.pos)
+	_check(tower.hp < tower_hp and tower.stun_until == 0.0, "Turm wird betäubt oder nicht getroffen")
+	await _finish_game(game)
+
+
+func _test_assignment() -> void:
+	# zufällig (ARAM): im Team nie doppelt, über viele Läufe nicht immer dasselbe
+	var game := _start(4, [[1, 2], [3, 4]], false, "")
+	await _frames(1)
+	var arena = game._arena
+	var seen := {}
+	for run in 25:
+		arena.begin()
+		for team in [[1, 2], [3, 4]]:
+			_check(arena.units[team[0]].def.id != arena.units[team[1]].def.id, "Team mit doppeltem Champion: %s" % arena.units[team[0]].def.id)
+		seen[arena.units[1].def.id] = true
+		for id in range(1, 5):
+			_check(arena.units[id].hp == arena.units[id].max_hp and arena.units[id].alive, "Spieler %d nach der Verteilung nicht bereit" % id)
+	_check(seen.size() >= 3, "Verteilung nicht zufällig: %s" % [seen.keys()])
+	await _finish_game(game)
+	# erzwungen (Tests, Botläufe)
+	game = _start(4, [[1, 2], [3, 4]], false, "pflaster")
+	await _frames(1)
+	_check(game._arena.units.values().filter(func(u: MobaUnit) -> bool: return u.kind == MobaUnit.Kind.CHAMPION).all(
+			func(u: MobaUnit) -> bool: return u.def.id == "pflaster"), "erzwungener Champion nicht übernommen")
+	await _finish_game(game)
+	# 12 Spieler: sechs je Team, fünf Champions: alle kommen vor, einer doppelt
+	game = _start(12, [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]], false, "")
+	await _frames(1)
+	for team in [range(1, 7), range(7, 13)]:
+		var ids := {}
+		for id in team:
+			ids[game._arena.units[id].def.id] = true
+		_check(ids.size() == 5, "12 Spieler: Team ohne alle fünf Champions (%s)" % [ids.keys()])
+	await _finish_game(game)
+
+
+# --- Bots: wann setzen sie welche Fähigkeit ein? ---------------------------------------------------
+
+## Stand-in für die Arena: nur das, was die Bot-Logik anfragt. Merkt sich die Zauber.
+class FakeArena extends Node3D:
+	var units := {}
+	var positions := {}
+	var casts: Array = []
+
+	func pos_of(id: int) -> Vector3:
+		return positions.get(id, Vector3.ZERO)
+
+	func is_targetable(unit) -> bool:
+		return unit.alive
+
+	func champions() -> Array:
+		return units.values().filter(func(u) -> bool: return u.kind == 0)
+
+	func local_cast(slot: int, at: Vector3) -> void:
+		casts.append([slot, at])
+
+
+func _bot_world(champion_id: String, enemy_id: String, gap: float) -> Array:
+	var arena := FakeArena.new()
+	var me := MobaUnit.new(1, 0)
+	me.assign(Champions.get_def(champion_id))
+	var enemy := MobaUnit.new(3, 1)
+	enemy.assign(Champions.get_def(enemy_id))
+	arena.units = { 1: me, 3: enemy }
+	arena.positions = { 1: Vector3.ZERO, 3: Vector3(gap, 0, 0) }
+	var bot := MobaBotScript.new(arena, 1)
+	return [arena, bot, me, enemy]
+
+
+func _fight(world: Array, gap: float) -> Array:
+	var me = world[2]
+	var enemy = world[3]
+	var fired: Array = []
+	for slot in [3, 1, 0, 2]:
+		if world[1]._try_ability(slot, me, Vector3.ZERO, enemy, Vector3(gap, 0, 0), gap - enemy.radius):
+			fired.append(slot)
+	return fired
+
+
+func _test_bot_logic() -> void:
+	# Im Nahkampf mit einem Champion setzt jeder Champion mindestens eine Fähigkeit ein
+	for def in Champions.all():
+		var gap := 1.8 if def.attack_range < 4.0 else 5.0 # Nahkämpfer stehen dicht dran
+		var world := _bot_world(def.id, "zunder", gap)
+		_check(not _fight(world, gap).is_empty(), "%s: Bot setzt in keinem Kampf eine Fähigkeit ein" % def.id)
+	# Abklingzeit wird beachtet
+	var world := _bot_world("brocken", "zunder", 2.0)
+	for slot in 4:
+		world[2].cd_left[slot] = 1.0
+	_check(_fight(world, 2.0).is_empty(), "Bot wirkt trotz Abklingzeit")
+	# Richtspruch erst bei angeschlagenem Ziel
+	world = _bot_world("saebel", "zunder", 3.0)
+	_check(not _fight(world, 3.0).has(3), "Richtspruch gegen vollen Gegner")
+	world[3].hp = world[3].max_hp * 0.3
+	_check(_fight(world, 3.0).has(3), "Richtspruch gegen angeschlagenen Gegner bleibt aus")
+	# Große Fähigkeiten nicht an Vasallen
+	world = _bot_world("zunder", "zunder", 5.0)
+	var minion := MobaUnit.make_minion(-100, 1, Vector3(5, 0, 0))
+	_check(not world[1]._try_ability(3, world[2], Vector3.ZERO, minion, minion.pos, 4.5), "Meteor an einen Vasallen verschwendet")
+	# Reine Fluchtsprünge nicht im Kampf; Angriffssprünge (Lawine) gegen Champions mit Abstand
+	world = _bot_world("schleuder", "zunder", 5.0)
+	_check(not _fight(world, 5.0).has(2), "Hechtrolle im Kampf")
+	world = _bot_world("brocken", "zunder", 5.0)
+	_check(_fight(world, 5.0).has(3), "Lawine gegen einen Champion in Sprungweite bleibt aus")
+	# Pflaster: Heilwelle auf den angeschlagenen Verbündeten, sonst nichts
+	world = _bot_world("pflaster", "zunder", 20.0)
+	var ally := MobaUnit.new(2, 0)
+	ally.assign(Champions.get_def("brocken"))
+	world[0].units[2] = ally
+	world[0].positions[2] = Vector3(4, 0, 0)
+	_check(not world[1]._try_support(world[2], Vector3.ZERO), "Bot heilt Gesunde oder wirkt ohne Gegner")
+	ally.hp = ally.max_hp * 0.3
+	_check(world[1]._try_support(world[2], Vector3.ZERO) and world[0].casts[0][0] == 0 and world[0].casts[0][1].is_equal_approx(Vector3(4, 0, 0)),
+			"Bot heilt den angeschlagenen Verbündeten nicht: %s" % [world[0].casts])
+	# Schutzkuppel/Hymne erst, wenn ein Gegner-Champion in der Nähe ist und jemand Hilfe braucht
+	world[0].casts.clear()
+	world[2].cd_left[0] = 1.0 # Heilwelle in Abklingzeit
+	world[0].positions[3] = Vector3(10, 0, 0)
+	_check(world[1]._try_support(world[2], Vector3.ZERO), "Bot schützt im Kampf nicht")
+	for world_free in [world[0], world[1], world[2], world[3]]:
+		if world_free is Node:
+			world_free.free()
