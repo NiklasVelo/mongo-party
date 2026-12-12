@@ -1,5 +1,5 @@
 extends Node
-## Debug-Anzeige zum Netz-Sync (Testbau, Ticket 1997): Messwerte je fremdem Spieler oben links
+## Debug-Anzeige zum Netz-Sync (Tickets 1997 und 2099): Messwerte je fremdem Spieler oben links
 ## und ein gelber Pfosten („Geist“) dort, wo der neueste empfangene Zustand liegt. Sichtbar,
 ## solange der Spielleiter für dieses Minispiel „Messwerte“ eingeschaltet hat; dann stehen die
 ## Werte auch alle LOG_INTERVAL Sekunden im Log (für Botläufe).

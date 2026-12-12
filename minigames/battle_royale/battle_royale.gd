@@ -135,6 +135,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_shield[id] = 0.0
 	_avatars.check = _check_report
 	_avatars.spawn(p_players, positions, facings)
+	# Netz-Sync: fremde Figuren beim Spieler vorhersagen (Standard Hybrid; Treffer prüft der Server wie bisher)
+	_avatars.use_remote_motion("battle_royale")
 	for id in p_players:
 		var avatar := _avatars.get_avatar(id)
 		avatar.set_physics_process(false) # im Flugzeug: siehe _place_passengers

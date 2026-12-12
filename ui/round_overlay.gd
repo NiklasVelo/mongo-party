@@ -37,7 +37,7 @@ var _load_label: Label
 var _team_draw: Control = null
 var _mutation_splash: Control = null
 var _victory: Control = null
-var _net_sync_button: Button # nur für den Spielleiter sichtbar (Testbau Netz-Sync)
+var _net_sync_button: Button # nur für den Spielleiter sichtbar (Netz-Sync)
 
 
 func _ready() -> void:
@@ -58,8 +58,8 @@ func _ready() -> void:
 	%LeaveButton.add_sibling(settings_button)
 	settings_button.get_parent().move_child(settings_button, %LeaveButton.get_index())
 	_net_sync_button = Button.new()
-	_net_sync_button.text = "Netz-Sync (Test)"
-	_net_sync_button.tooltip_text = "Spielleiter: wie fremde Spieler in Kart, Seifenkiste und Heißer Kartoffel abgespielt werden"
+	_net_sync_button.text = "Netz-Sync"
+	_net_sync_button.tooltip_text = "Spielleiter: Vorhersage fremder Spieler je Minispiel einstellen"
 	_net_sync_button.visible = false
 	_net_sync_button.pressed.connect(func() -> void:
 		var panel := NetSyncPanel.new()

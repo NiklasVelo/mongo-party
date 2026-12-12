@@ -1,9 +1,10 @@
 extends CenterContainer
-## Fenster „Netz-Sync (Test)“ im Pausenmenü, nur für den Spielleiter (Testbau, Ticket 1997).
-## Schaltet für die Problem-Minispiele (Kartrennen, Seifenkiste, Heiße Kartoffel), wie fremde
-## Spieler abgespielt werden: an/aus, Modus, Verzögerung, Horizont, Glättung, Messwerte. Jede
+## Fenster „Netz-Sync“ im Pausenmenü, nur für den Spielleiter (Tickets 1997 und 2099).
+## Schaltet für die Minispiele mit Vorhersage (RemoteMotion.GAMES), wie fremde Spieler
+## abgespielt werden: an/aus, Modus, Verzögerung, Horizont, Glättung, Messwerte. Zeigt den
+## Standard des Minispiels (RemoteMotion.DEFAULT_MODES), „Standard“ stellt ihn wieder her. Jede
 ## Änderung gilt sofort, auch mitten in der Runde: Der Server verteilt sie an alle
-## (GameManager.request_set_net_sync). „Aus“ ist das bisherige Verhalten.
+## (GameManager.request_set_net_sync). „Aus“ ist das Verhalten von vor der Vorhersage.
 
 signal closed
 
@@ -24,6 +25,7 @@ var _debug: CheckButton
 var _raw: CheckButton
 var _raw_label: Label
 var _hint: Label
+var _default_label: Label
 
 
 func _ready() -> void:
@@ -50,12 +52,12 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 12)
 	margin.add_child(box)
 	var title := Label.new()
-	title.text = "Netz-Sync (Test)"
+	title.text = "Netz-Sync"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	box.add_child(title)
 	var info := Label.new()
-	info.text = "Wie fremde Spieler gezeigt werden. Gilt sofort für alle.\n„Aus“ = wie bisher."
+	info.text = "Wie fremde Spieler gezeigt werden (Vorhersage gegen den Ping).\nGilt sofort für alle. Ohne „An“ wie früher ohne Vorhersage."
 	info.modulate = Color(0.75, 0.75, 0.75)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(info)
@@ -71,10 +73,13 @@ func _ready() -> void:
 		_game = RemoteMotion.GAMES[index]
 		_refresh())
 	_add_row(grid, "Minispiel", _game_select)
+	_default_label = Label.new()
+	_default_label.modulate = Color(0.75, 0.75, 0.75)
+	_add_row(grid, "Standard", _default_label)
 	_on = CheckButton.new()
 	_on.text = "An"
 	_on.toggled.connect(func(value: bool) -> void: _set_value("on", value))
-	_add_row(grid, "Neuer Sync", _on)
+	_add_row(grid, "Vorhersage", _on)
 	_mode = OptionButton.new()
 	for i in range(1, RemoteMotion.MODE_NAMES.size()):
 		_mode.add_item(RemoteMotion.MODE_NAMES[i], i)
@@ -109,7 +114,8 @@ func _ready() -> void:
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)
 	var reset := Button.new()
-	reset.text = "Standard (aus)"
+	reset.text = "Standard"
+	reset.tooltip_text = "Einstellung dieses Minispiels auf den Standard zurücksetzen"
 	reset.pressed.connect(func() -> void:
 		_draft[_game] = RemoteMotion.game_defaults(_game)
 		_dirty = true
@@ -197,6 +203,7 @@ func _refresh() -> void:
 	_updating = true
 	var leader := NetworkManager.is_local_leader()
 	var s: Dictionary = _draft[_game]
+	_default_label.text = RemoteMotion.default_mode_name(_game)
 	_on.button_pressed = s["on"]
 	_mode.select(_mode.get_item_index(s["mode"]) if s["mode"] != RemoteMotion.Mode.OFF else 0)
 	for key: String in _sliders:

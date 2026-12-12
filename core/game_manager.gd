@@ -233,8 +233,8 @@ func request_set_modes(settings: Dictionary) -> void:
 		_rpc_set_modes.rpc_id(1, settings)
 
 
-## Spielleiter, jederzeit (auch während der Runde): Netz-Sync der Problem-Minispiele
-## umschalten (Aufbau: RemoteMotion.defaults()). Testbau, Ticket 1997.
+## Spielleiter, jederzeit (auch während der Runde): Netz-Sync (Vorhersage fremder Spieler)
+## der Minispiele umschalten (Aufbau: RemoteMotion.defaults()). Tickets 1997 und 2099.
 func request_set_net_sync(settings: Dictionary) -> void:
 	if NetworkManager.is_server():
 		_server_set_net_sync(NetworkManager.local_id(), settings)
@@ -347,12 +347,12 @@ func _apply_net_sync(settings: Dictionary) -> void:
 ## Server: --net-sync MODUS, --net-sync-debug, --potato-raw (siehe RemoteMotion.from_cmdline).
 func _apply_net_sync_argument() -> void:
 	if CmdLine.has_flag("net-sync") or CmdLine.has_flag("net-sync-debug") or CmdLine.has_flag("potato-raw"):
-		_apply_net_sync(RemoteMotion.from_cmdline(CmdLine.get_value("net-sync", "aus"),
+		_apply_net_sync(RemoteMotion.from_cmdline(CmdLine.get_value("net-sync", "standard"),
 				CmdLine.has_flag("net-sync-debug"), CmdLine.has_flag("potato-raw")))
 
 
 ## Zum Testen (Bot als Spielleiter): schaltet während der Runde alle 6 s den Netz-Sync-Modus
-## der Problem-Minispiele weiter (aus, Interpolation, Extrapolation, Hybrid), über den Server.
+## aller Minispiele mit Schalter weiter (aus, Interpolation, Extrapolation, Hybrid), über den Server.
 func _start_net_sync_cycle() -> void:
 	var timer := Timer.new()
 	timer.wait_time = 6.0

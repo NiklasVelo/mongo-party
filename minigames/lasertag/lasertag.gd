@@ -97,6 +97,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z))
 	_avatars.spawn(p_players, positions, facings)
+	# Netz-Sync: fremde Figuren beim Spieler vorhersagen (Standard Hybrid; Treffer prüft der Server wie bisher)
+	_avatars.use_remote_motion("lasertag")
 	for id in p_players:
 		var avatar := _avatars.get_avatar(id)
 		avatar.face_camera = true

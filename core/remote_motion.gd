@@ -1,11 +1,13 @@
 extends RefCounted
-## Abspielen fremder Bewegungen mit umschaltbarem Sync-Modus (Testbau, Ticket 1997).
+## Abspielen fremder Bewegungen mit umschaltbarem Sync-Modus (Ticket 1997, Standard seit 2099).
 ## Einbinden per: const RemoteMotion := preload("res://core/remote_motion.gd")
 ##
 ## Eine Instanz pro fremdem Spieler. push() bekommt die Zustände (Zeitstempel des Absenders),
 ## sample() liefert, was gezeigt wird. Welcher Modus gilt, steht in der statischen
-## Einstellung `config` (vom Spielleiter live umschaltbar, siehe GameManager.request_set_net_sync):
-##   AUS            heutiges Verhalten, Wort für Wort der alte StateBuffer (Rückweg)
+## Einstellung `config` (vom Spielleiter live umschaltbar, siehe GameManager.request_set_net_sync).
+## Standard je Minispiel: DEFAULT_MODES (Extrapolation für Fahrzeuge, Flieger und Kartoffel,
+## Hybrid für die Schießspiele); alle anderen Minispiele bleiben beim bisherigen Puffer.
+##   AUS            bisheriges Verhalten, Wort für Wort der alte StateBuffer (Rückweg)
 ##   INTERPOLATION  um "delay" verzögert zwischen zwei Zuständen, nie raten (bleibt am neuesten stehen)
 ##   EXTRAPOLATION  immer vom neuesten Zustand mit Tempo und Drehrate vorausrechnen, "delay" < 0
 ##                  rechnet zusätzlich so weit in die Zukunft (Laufzeit ausgleichen)
@@ -22,9 +24,23 @@ const StateBuffer := preload("res://core/state_buffer.gd")
 enum Mode { OFF, INTERPOLATION, EXTRAPOLATION, HYBRID }
 const MODE_NAMES := ["Aus (wie bisher)", "Interpolation", "Extrapolation", "Hybrid"]
 const MODE_KEYS := ["aus", "interpolation", "extrapolation", "hybrid"]
-## Minispiele, die den Schalter haben (Testbau: nur die Problemfälle)
-const GAMES := ["kartrennen", "seifenkiste", "hot_potato"]
-const GAME_NAMES := ["Kartrennen", "Seifenkiste", "Heiße Kartoffel"]
+## Minispiele mit Vorhersage und ihr Standard (mit Niklas und Josh getestet, Ticket 2099).
+## Alle anderen Minispiele spielen fremde Spieler wie bisher ab.
+const DEFAULT_MODES := {
+	"kartrennen": Mode.EXTRAPOLATION,
+	"seifenkiste": Mode.EXTRAPOLATION,
+	"hot_potato": Mode.EXTRAPOLATION,
+	"flieger": Mode.EXTRAPOLATION,
+	"lasertag": Mode.HYBRID,
+	"battle_royale": Mode.HYBRID,
+	"liga_der_mongos": Mode.HYBRID,
+	"scharfschuetzen": Mode.HYBRID,
+}
+## Minispiele mit Schalter (Reihenfolge im Menü) und ihre Namen dort
+const GAMES := ["kartrennen", "seifenkiste", "hot_potato", "flieger", "lasertag", "battle_royale",
+		"liga_der_mongos", "scharfschuetzen"]
+const GAME_NAMES := ["Kartrennen", "Seifenkistenrennen", "Heiße Kartoffel", "Flieger", "Lasertag",
+		"Mongo Royale", "Liga der Mongos", "Scharfschützen"]
 ## Vorschlag für "delay" je Modus (das Menü setzt ihn beim Moduswechsel)
 const MODE_DELAY := [0.12, 0.12, 0.0, 0.05]
 const DELAY_RANGE := Vector2(-0.15, 0.4)
@@ -68,8 +84,11 @@ static func clock() -> float:
 
 # --- Einstellungen ----------------------------------------------------------------
 
+## Standard eines Minispiels: der Modus aus DEFAULT_MODES (an), sonst aus.
 static func game_defaults(id: String) -> Dictionary:
-	var result := { "on": false, "mode": Mode.HYBRID, "delay": MODE_DELAY[Mode.HYBRID], "horizon": 0.25,
+	var mode: int = DEFAULT_MODES.get(id, Mode.OFF)
+	var shown := mode if mode != Mode.OFF else Mode.HYBRID # Vorschlag im Menü, falls jemand einschaltet
+	var result := { "on": mode != Mode.OFF, "mode": shown, "delay": MODE_DELAY[shown], "horizon": 0.25,
 			"smoothing": 12.0, "debug": false }
 	if id == "hot_potato":
 		result["raw_server"] = false # Server prüft Berührungen mit den neuesten statt gepufferten Positionen
@@ -126,14 +145,22 @@ static func mode_of(id: String) -> int:
 	return settings_for(id)["mode"] if is_active(id) else Mode.OFF
 
 
+## Name des Standardmodus eines Minispiels (für das Menü).
+static func default_mode_name(id: String) -> String:
+	return MODE_NAMES[DEFAULT_MODES.get(id, Mode.OFF)]
+
+
 ## Kommandozeile des Servers: --net-sync aus|interpolation|extrapolation|hybrid schaltet alle
-## Problem-Minispiele in den Modus, --net-sync-debug zeigt/loggt Messwerte, --potato-raw lässt
-## den Server in der Heißen Kartoffel mit Rohwerten messen.
+## Minispiele mit Schalter in den Modus („standard“ oder ohne Wert: DEFAULT_MODES),
+## --net-sync-debug zeigt/loggt Messwerte, --potato-raw lässt den Server in der Heißen
+## Kartoffel mit Rohwerten messen.
 static func from_cmdline(mode_key: String, debug: bool, potato_raw: bool) -> Dictionary:
 	var result := defaults()
 	var mode := MODE_KEYS.find(mode_key.to_lower())
 	for id: String in GAMES:
-		if mode > 0:
+		if mode == Mode.OFF:
+			result[id]["on"] = false
+		elif mode > 0:
 			result[id]["on"] = true
 			result[id]["mode"] = mode
 			result[id]["delay"] = MODE_DELAY[mode]
