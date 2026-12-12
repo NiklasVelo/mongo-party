@@ -1,6 +1,6 @@
 {
 	"name": "Teto-Bohrlocken",
-	"description": "Zwei Bohrer-Zöpfe. Im Baumarkt leider ausverkauft.",
+	"description": "Zwei kurze Bohrlocken. Im Baumarkt leider ausverkauft.",
 	"slot": "hair",
 	"unlock": {"type": "wins", "count": 5},
 	"with_crown": true,
@@ -19,8 +19,8 @@
 		{"shape": "ball", "color": "#2b2b33", "pos": [0.36, 0.2, 0.06], "size": [0.17, 0.17, 0.17], "mirror": true}
 	],
 	"groups": [
-		{ "pivot": [0.38, 0.18, 0.06], "mirror": true, "swing": 0.7, "parts": [
-			{"shape": "drill", "color": "#d63a5e", "pos": [0.42, 0.2, 0.07], "rot": [0, 0, 14], "radius": 0.23, "tip_radius": 0.05, "length": 0.92, "turns": 4.5, "ridge": 0.42, "color2": "#8f1d3c", "sides": 16}
+		{ "pivot": [0.38, 0.18, 0.06], "mirror": true, "swing": 0.45, "parts": [
+			{"shape": "drill", "color": "#d63a5e", "pos": [0.4, 0.2, 0.09], "rot": [0, 0, 8], "radius": 0.15, "tip_radius": 0.05, "length": 0.46, "turns": 3.5, "ridge": 0.42, "color2": "#8f1d3c", "sides": 16}
 		] }
 	]
 }
