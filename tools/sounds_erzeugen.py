@@ -613,13 +613,40 @@ def mutation():
     return buf
 
 
+# --- Tung Tung Tung Sahur -------------------------------------------------------------
+
+def tung_trommel():
+    """Drei dumpfe Holztrommel-Schläge, „Tung Tung Tung“, der letzte etwas tiefer."""
+    buf = silence(1.5)
+    for k, f in enumerate((150, 150, 118)):
+        mix(buf, 0.1 + k * 0.38, thud(f, 0.16, 0.5), 1.0)
+        mix(buf, 0.1 + k * 0.38, click(900, 0.006, 0.05), 0.5)
+    return buf
+
+
+def tung_schlag():
+    """Baseballschläger trifft: hartes Knacken, dumpfer Schlag, kurzes Pfeifen nach oben."""
+    buf = silence(0.9)
+    mix(buf, 0.0, click(2400, 0.01, 0.1), 1.0)
+    mix(buf, 0.0, thud(95, 0.18, 0.5), 1.2)
+    mix(buf, 0.05, sweep(500, 1900, 0.7, 0.3, 0.1), 0.25)
+    return buf
+
+
+def tung_wurf():
+    """Schläger fliegt durch die Luft: Wuuusch."""
+    buf = silence(0.7)
+    mix(buf, 0.0, whoosh(0.65, 500, 2500, 2.0), 1.0)
+    return buf
+
+
 SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
           frage, einloggen, antwort, richtig, falsch, versinken, lava, zischen, wackeln,
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
-          rollen, wind, schieben, landung, boost, stroh]
-WAVS = [mutation]
+          rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf]
 LOOPS = [kritzel_stift, kritzel_radierer, lava, rollen, wind]
 
 

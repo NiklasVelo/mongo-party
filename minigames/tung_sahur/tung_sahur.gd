@@ -1,0 +1,1013 @@
+extends Minigame
+## Tung Tung Tung Sahur: Ein zufälliger Spieler ist der Jäger mit dem Baseballschläger, alle
+## anderen sind die Gejagten auf einem Bahnsteig. Wen der Schläger trifft, fliegt wie ein
+## Baseball davon und ist raus. Der Jäger gewinnt, wenn er alle erwischt, sonst die Überlebenden
+## bei Zeitablauf. Nur solo.
+##
+## Der Jäger hat zwei Fähigkeiten mit Abklingzeit: Trommeln (alle Gejagten werden kurz langsam)
+## und Schläger werfen (trifft auf Distanz, kommt zum Jäger zurück).
+## Der Server entscheidet über jeden Treffer; die Flugbahn der Weggeschlagenen rechnet jeder
+## Rechner selbst aus denselben Angaben (Ort, Richtung), sie sieht überall gleich aus.
+
+const Map := preload("res://minigames/tung_sahur/tung_map.gd")
+const CharacterScene := preload("res://core/character/character.tscn")
+
+## Sekunden Zeitlimit: 60 bei zwei Spielern, für jeden weiteren 10 mehr.
+const TIME_BASE := 60.0
+const TIME_PER_EXTRA := 10.0
+## So lange steht der Jäger am Anfang still, die Gejagten laufen los.
+const GRACE := 4.0
+const HUNTER_SPEED := 1.1
+const SWING_RANGE := 2.8
+## Treffer-Kegel um die Blickrichtung (Kosinus von 80°)
+const SWING_COS := 0.17
+const SWING_COOLDOWN := 0.9
+## Nach dem Schlag ist der Jäger kurz langsamer
+const SWING_LOCK := 0.35
+const SWING_LOCK_SPEED := 0.55
+## Drehwinkel des Schlägers beim Schwung (Bogen um die senkrechte Achse der Hand)
+const SWING_FROM := 0.8
+const SWING_TO := -2.9
+const DRUM_COOLDOWN := 20.0
+const DRUM_TIME := 4.0
+const DRUM_SLOW := 0.5
+const THROW_COOLDOWN := 10.0
+const THROW_RANGE := 22.0
+const THROW_SPEED := 30.0
+const BACK_SPEED := 26.0
+const BAT_RADIUS := 1.1
+const BAT_MAX_TIME := 6.0
+## Flug der Weggeschlagenen (wie ein Wurf: Geschwindigkeit waagerecht und hoch, Schwerkraft)
+const FLY_H := 17.0
+const FLY_V := 19.0
+const FLY_G := 20.0
+## Höhe der Körpermitte über den Füßen
+const BODY_CENTER := 0.95
+
+var _alive: Array[int] = []
+var _out_order: Array[int] = []
+var _out_at := {}
+var _hunter := -1
+var _running := false
+var _game_over := false
+var _hunter_won := false
+var _elapsed := 0.0
+var _time_total := 0.0
+var _time_left := 0.0
+var _grace_left := 0.0
+## Nur zum Testen: dieser Spieler wird Jäger statt eines zufälligen
+var forced_hunter := -1
+
+# Nur Server: Abklingzeiten und fliegender Schläger
+var _srv_swing_cd := 0.0
+var _srv_drum_cd := 0.0
+var _srv_throw_cd := 0.0
+var _bat_on := false
+var _bat_back := false
+var _bat_pos := Vector3.ZERO
+var _bat_dir := Vector3.FORWARD
+var _bat_dist := 0.0
+var _bat_age := 0.0
+var _bat_sync := 0.0
+
+# Alle: Anzeige und lokale Abklingzeiten
+var _cd_swing := 0.0
+var _cd_drum := 0.0
+var _cd_throw := 0.0
+var _swing_lock := 0.0
+var _slow_until := -1.0
+var _bat_held: Node3D
+var _bat_pivot: Node3D
+var _bat_flying: Node3D
+var _bat_target := Vector3.ZERO
+var _bat_trail: CPUParticles3D
+var _bat_spin := 0.0
+var _flights: Array[Dictionary] = []
+var _flight_view_until := 0 # ms: so lange schaut man dem eigenen Flug nach
+var _camera: ThirdPersonCamera
+var _spectate_index := 0
+var _status_label: Label
+var _center_label: Label
+var _hint_label: Label
+var _perk_label: Label
+var _feed: VBoxContainer
+var _flash: ColorRect
+var _message_time := 0.0
+var _glowing_ids := {}
+
+@onready var _world: Node3D = $World
+@onready var _avatars: AvatarSync = $Avatars
+@onready var _hud: Control = %Hud
+
+
+## Zeitlimit in Sekunden für so viele Spieler.
+static func time_limit(count: int) -> float:
+	return TIME_BASE + TIME_PER_EXTRA * maxf(0.0, count - 2.0)
+
+
+# --- Lebenszyklus ------------------------------------------------------------------
+
+func setup(p_players: Array[int], _p_teams: Array) -> void:
+	Map.build(_world)
+	_alive = p_players.duplicate()
+	var positions := Map.spawn_points(p_players.size())
+	var facings: Array[float] = []
+	for pos in positions:
+		facings.append(atan2(pos.x, pos.z)) # zur Bahnsteigmitte
+	_avatars.spawn(p_players, positions, facings)
+	_bat_held = _make_bat()
+	_bat_held.visible = false
+	_bat_flying = _make_bat()
+	_bat_flying.visible = false
+	_bat_trail = _make_trail()
+	add_child(_bat_flying)
+	add_child(_bat_trail)
+	var own := _avatars.local_avatar
+	if own and own.bot:
+		own.bot_brain = _bot_brain
+	if not NetworkManager.is_dedicated_server():
+		_camera = ThirdPersonCamera.new()
+		_camera.distance = 7.5
+		_camera.pitch = -0.4
+		add_child(_camera)
+		_camera.target = own if own else _avatars.get_avatar(p_players[0])
+		if own:
+			_camera.yaw = own.facing
+		_camera.snap_to_target()
+		_build_hud()
+
+
+func start() -> void:
+	_running = true
+	if is_server():
+		var runner_pool: Array[int] = players.duplicate()
+		var chosen: int = forced_hunter if players.has(forced_hunter) else runner_pool.pick_random()
+		var limit := time_limit(players.size())
+		_begin(chosen, limit)
+		rpc_clients(&"_rpc_begin", chosen, limit)
+	elif _hunter < 0:
+		_set_local_controls()
+
+
+## Alle Rechner: Jäger steht fest, die Uhr läuft.
+func _begin(hunter: int, limit: float) -> void:
+	_hunter = hunter
+	_alive.erase(hunter)
+	_time_total = limit
+	_time_left = limit
+	_grace_left = GRACE
+	var avatar := _avatars.get_avatar(hunter)
+	if avatar:
+		avatar.face_camera = true
+		avatar.speed_factor = HUNTER_SPEED
+		avatar.character.holds_item = true
+		_attach_bat(avatar)
+	_add_feed("%s ist Tung Tung Tung Sahur!" % get_player_name(hunter))
+	if hunter == local_id():
+		_show_message("Du bist Tung Tung Tung Sahur!\nTrifft sie alle!", 3.5)
+	else:
+		_show_message("Lauft! %s ist Tung Tung Tung Sahur!" % get_player_name(hunter), 3.5)
+	Sfx.play("tung_trommel", -4.0)
+	_set_local_controls()
+	if _avatars.local_avatar and can_capture_mouse() and not _avatars.local_avatar.bot:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func on_player_left(id: int) -> void:
+	if _game_over:
+		return
+	var was_alive := _alive.has(id)
+	if was_alive:
+		_alive.erase(id)
+		_out_order.append(id)
+		_out_at[id] = _elapsed
+	_remove_avatar(id)
+	rpc_clients(&"_rpc_player_left", id)
+	if id == _hunter:
+		_end(false)
+	else:
+		_check_end()
+
+
+func force_finish() -> void:
+	_end(false)
+
+
+func _process(delta: float) -> void:
+	if _running and not _game_over:
+		_elapsed += delta
+		_time_left = maxf(0.0, _time_left - delta)
+		_grace_left = maxf(0.0, _grace_left - delta)
+		_cd_swing = maxf(0.0, _cd_swing - delta)
+		_cd_drum = maxf(0.0, _cd_drum - delta)
+		if _bat_on_client():
+			_cd_throw = THROW_COOLDOWN
+		else:
+			_cd_throw = maxf(0.0, _cd_throw - delta)
+		_swing_lock = maxf(0.0, _swing_lock - delta)
+	_update_local()
+	_update_flights(delta)
+	_update_bat(delta)
+	_update_glow()
+	if _camera:
+		_update_camera()
+		_update_hud(delta)
+
+
+func _physics_process(delta: float) -> void:
+	if not (is_server() and _running and not _game_over):
+		return
+	_srv_swing_cd = maxf(0.0, _srv_swing_cd - delta)
+	_srv_drum_cd = maxf(0.0, _srv_drum_cd - delta)
+	if not _bat_on:
+		_srv_throw_cd = maxf(0.0, _srv_throw_cd - delta)
+	else:
+		_tick_bat(delta)
+	if _game_over:
+		return
+	if _hunter >= 0 and _time_left <= 0.0:
+		_end(false)
+
+
+# --- Server: Fähigkeiten ----------------------------------------------------------------
+
+func _can_act(id: int) -> bool:
+	return is_server() and _running and not _game_over and id == _hunter \
+			and _grace_left <= 0.0 and _avatars.get_avatar(id) != null
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_swing(yaw: float) -> void:
+	_server_swing(get_sender_id(), yaw)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_drum() -> void:
+	_server_drum(get_sender_id())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_throw(yaw: float) -> void:
+	_server_throw(get_sender_id(), yaw)
+
+
+func _server_swing(id: int, yaw: float) -> void:
+	if not is_finite(yaw) or not _can_act(id) or _srv_swing_cd > 0.0 or _bat_on:
+		return
+	_srv_swing_cd = SWING_COOLDOWN
+	var origin := _avatars.get_avatar(id).global_position
+	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var hits: Array[int] = []
+	for victim in _alive:
+		var avatar := _avatars.get_avatar(victim)
+		if avatar == null:
+			continue
+		var offset := avatar.global_position - origin
+		var flat := Vector3(offset.x, 0.0, offset.z)
+		if absf(offset.y) > 2.0 or flat.length() > SWING_RANGE:
+			continue
+		if flat.length() < 0.6 or flat.normalized().dot(forward) >= SWING_COS:
+			hits.append(victim)
+	rpc_clients(&"_rpc_swing_fx", id, yaw)
+	_swing_fx(id, yaw)
+	for victim in hits:
+		var offset := _avatars.get_avatar(victim).global_position - origin
+		var away := Vector3(offset.x, 0.0, offset.z).normalized()
+		_eliminate(victim, (forward + away).normalized())
+	_check_end()
+
+
+func _server_drum(id: int) -> void:
+	if not _can_act(id) or _srv_drum_cd > 0.0:
+		return
+	_srv_drum_cd = DRUM_COOLDOWN
+	rpc_clients(&"_rpc_drum_fx")
+	_drum_fx()
+
+
+func _server_throw(id: int, yaw: float) -> void:
+	if not is_finite(yaw) or not _can_act(id) or _bat_on or _srv_throw_cd > 0.0 or _srv_swing_cd > 0.0:
+		return
+	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	_bat_on = true
+	_bat_back = false
+	_bat_dir = forward
+	_bat_dist = 0.0
+	_bat_age = 0.0
+	_bat_pos = _avatars.get_avatar(id).global_position + Vector3(0, 1.1, 0) + forward * 0.8
+	rpc_clients(&"_rpc_bat_thrown", _bat_pos)
+	_bat_thrown(_bat_pos)
+
+
+func _tick_bat(delta: float) -> void:
+	_bat_age += delta
+	var hunter := _avatars.get_avatar(_hunter)
+	if hunter == null or _bat_age > BAT_MAX_TIME:
+		_bat_return_done()
+		return
+	var hit_dir := _bat_dir
+	if not _bat_back:
+		var step := _bat_dir * THROW_SPEED * delta
+		var query := PhysicsRayQueryParameters3D.create(_bat_pos, _bat_pos + step)
+		query.collision_mask = 1 # nur das Level: prallt an Säulen und Wänden ab
+		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			_bat_back = true
+		else:
+			_bat_pos += step
+			_bat_dist += step.length()
+			if _bat_dist >= THROW_RANGE:
+				_bat_back = true
+	else:
+		var to_hunter := hunter.global_position + Vector3(0, 1.1, 0) - _bat_pos
+		if to_hunter.length() < 1.0:
+			_bat_return_done()
+			return
+		hit_dir = to_hunter.normalized()
+		hit_dir.y = 0.0
+		hit_dir = hit_dir.normalized() if hit_dir.length() > 0.01 else _bat_dir
+		_bat_pos += to_hunter.normalized() * minf(BACK_SPEED * delta, to_hunter.length())
+	for victim in _alive.duplicate():
+		var avatar := _avatars.get_avatar(victim)
+		if avatar and _bat_pos.distance_to(avatar.global_position + Vector3(0, 0.9, 0)) < BAT_RADIUS:
+			_eliminate(victim, hit_dir)
+	_check_end()
+	_bat_sync -= delta
+	if _bat_sync <= 0.0 and _bat_on:
+		_bat_sync = 0.04
+		rpc_clients(&"_rpc_bat_pos", _bat_pos)
+		_bat_target = _bat_pos
+
+
+func _bat_return_done() -> void:
+	_bat_on = false
+	_srv_throw_cd = THROW_COOLDOWN
+	rpc_clients(&"_rpc_bat_back")
+	_bat_arrived()
+
+
+## Spieler ausscheiden lassen; dir ist die Richtung, in die er fliegt.
+func _eliminate(victim: int, dir: Vector3) -> void:
+	if _game_over or not _alive.has(victim):
+		return
+	var avatar := _avatars.get_avatar(victim)
+	var from := avatar.global_position if avatar else Vector3.ZERO
+	_alive.erase(victim)
+	_out_order.append(victim)
+	_out_at[victim] = _elapsed
+	NetworkManager.log_info("Tung Sahur: %s ist raus (%.1f s)" % [get_player_name(victim), _elapsed])
+	rpc_clients(&"_rpc_hit", victim, from, dir)
+	_hit(victim, from, dir)
+
+
+func _check_end() -> void:
+	if _game_over or not is_server() or _hunter < 0:
+		return
+	if _alive.is_empty():
+		_end(true)
+
+
+func _end(hunter_won: bool) -> void:
+	if _game_over or not is_server():
+		return
+	# Je länger jemand durchhält, desto besser; wer bis zum Schluss bleibt, gewinnt
+	var score := {}
+	for id in players:
+		score[id] = -1.0
+	for id in _out_order:
+		score[id] = float(_out_at.get(id, 0.0))
+	if hunter_won:
+		score[_hunter] = 100000.0
+	else:
+		for id in _alive:
+			score[id] = 100000.0
+	_game_over_fx(hunter_won)
+	rpc_clients(&"_rpc_game_over", hunter_won)
+	finish(make_ranking(score))
+
+
+# --- Ereignisse (auf allen Rechnern) ---------------------------------------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_begin(hunter: int, limit: float) -> void:
+	_begin(hunter, limit)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_hit(victim: int, from: Vector3, dir: Vector3) -> void:
+	_hit(victim, from, dir)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_swing_fx(id: int, yaw: float) -> void:
+	_swing_fx(id, yaw)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_drum_fx() -> void:
+	_drum_fx()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_bat_thrown(pos: Vector3) -> void:
+	_bat_thrown(pos)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_bat_pos(pos: Vector3) -> void:
+	_bat_target = pos
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_bat_back() -> void:
+	_bat_arrived()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_alive.erase(id)
+	_remove_avatar(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_game_over(hunter_won: bool) -> void:
+	_game_over_fx(hunter_won)
+
+
+## Ob die Figur gerade ausgeblendet ist (Weggeschlagene fliegen als eigene Figur).
+func _get_avatar_hidden(id: int) -> bool:
+	var avatar := _avatars.get_avatar(id)
+	return avatar != null and avatar.hide_model
+
+
+func _remove_avatar(id: int) -> void:
+	_avatars.remove(id)
+
+
+func _swing_fx(id: int, _yaw: float) -> void:
+	var avatar := _avatars.get_avatar(id)
+	if avatar:
+		Sfx.play_at("tung_wurf", avatar.global_position, -2.0, 25.0)
+	if id == local_id():
+		return # der eigene Schwung läuft schon seit dem Tastendruck
+	_play_swing_animation()
+
+
+func _play_swing_animation() -> void:
+	if _bat_pivot == null or not _bat_held.visible:
+		return
+	# Ausholen nach hinten, dann in einem Bogen an der rechten Seite nach vorn durchziehen
+	_bat_pivot.rotation.z = SWING_FROM
+	var tween := _bat_pivot.create_tween()
+	tween.tween_property(_bat_pivot, "rotation:z", SWING_TO, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(_bat_pivot, "rotation:z", 0.0, 0.35)
+
+
+func _drum_fx() -> void:
+	_slow_until = _elapsed + DRUM_TIME
+	Sfx.play("tung_trommel", 0.0)
+	_show_message("TUNG TUNG TUNG!", 1.6)
+	if _flash:
+		_flash.color.a = 0.35
+		_flash.create_tween().tween_property(_flash, "color:a", 0.0, 1.2)
+	if _camera:
+		_camera.kick(0.5, 5.0)
+	if _hunter != local_id() and _camera:
+		_add_feed("Die Trommel macht langsam!")
+
+
+func _bat_thrown(pos: Vector3) -> void:
+	_bat_target = pos
+	_bat_flying.global_position = pos
+	_bat_flying.visible = true
+	_bat_held.visible = false
+	_bat_trail.global_position = pos
+	_bat_trail.emitting = true
+	Sfx.play_at("tung_wurf", pos, 2.0, 30.0)
+
+
+func _bat_arrived() -> void:
+	_bat_flying.visible = false
+	_bat_trail.emitting = false
+	var avatar := _avatars.get_avatar(_hunter)
+	if avatar:
+		_bat_held.visible = true
+		Sfx.play_at("item", avatar.global_position, -2.0, 15.0)
+	if _hunter == local_id():
+		_cd_throw = THROW_COOLDOWN
+
+
+func _hit(victim: int, from: Vector3, dir: Vector3) -> void:
+	_alive.erase(victim)
+	var avatar := _avatars.get_avatar(victim)
+	_add_feed("%s wurde weggeschlagen!" % get_player_name(victim))
+	Sfx.play_at("tung_schlag", from, 2.0, 40.0)
+	if avatar:
+		avatar.hide_model = true
+		avatar.controls_enabled = false
+		avatar.velocity = Vector3.ZERO
+		_launch(victim, from, dir)
+	if victim == local_id():
+		_show_message("Weggeschlagen! Du bist raus.", 3.0)
+	if _camera and _camera.target and _camera.target.global_position.distance_to(from) < 10.0:
+		_camera.kick(0.7, 7.0)
+
+
+func _game_over_fx(hunter_won: bool) -> void:
+	_running = false
+	_game_over = true
+	_hunter_won = hunter_won
+	for avatar: PlayerAvatar in _avatars.avatars.values():
+		avatar.controls_enabled = false
+		avatar.speed_factor = 1.0
+	var winners: Array[int] = []
+	if hunter_won:
+		winners.append(_hunter)
+	else:
+		winners.assign(_alive)
+	for id in winners:
+		var avatar := _avatars.get_avatar(id)
+		if avatar:
+			avatar.forced_anim = "cheer"
+	if _center_label:
+		_message_time = 99.0
+		if hunter_won:
+			_center_label.text = "%s hat alle erwischt!" % get_player_name(_hunter)
+		else:
+			_center_label.text = "Zeit um – die Gejagten überleben!"
+	if not hunter_won:
+		Sfx.play("gong", -4.0)
+
+
+# --- Flug der Weggeschlagenen -----------------------------------------------------------
+
+## Startet den Flug (nur Optik, auf jedem Rechner dieselbe Bahn).
+func _launch(victim: int, from: Vector3, dir: Vector3) -> void:
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
+	if NetworkManager.is_dedicated_server():
+		return # der Server zeigt nichts an
+	var holder := Node3D.new()
+	var pivot := Node3D.new()
+	pivot.position = Vector3(0, -BODY_CENTER, 0) # dreht sich um die Körpermitte
+	holder.add_child(pivot)
+	var character: Character = CharacterScene.instantiate()
+	pivot.add_child(character)
+	character.setup_for_player(victim)
+	character.anim = "fall"
+	_world.add_child(holder)
+	holder.global_position = from + Vector3(0, BODY_CENTER, 0)
+	var trail := _make_trail()
+	_world.add_child(trail)
+	trail.global_position = holder.global_position
+	trail.emitting = true
+	var flight := {
+		"holder": holder, "character": character, "trail": trail, "vel": flat * FLY_H + Vector3(0, FLY_V, 0),
+		"axis": Vector3(flat.z, 0.0, -flat.x), "landed": false, "time": 0.0, "victim": victim,
+	}
+	_flights.append(flight)
+	if victim == local_id() and _camera:
+		_camera.target = holder
+		_flight_view_until = Time.get_ticks_msec() + 4500
+
+
+func _update_flights(delta: float) -> void:
+	for flight in _flights.duplicate():
+		var holder: Node3D = flight["holder"]
+		if not is_instance_valid(holder):
+			_flights.erase(flight)
+			continue
+		flight["time"] += delta
+		if not flight["landed"]:
+			var vel: Vector3 = flight["vel"]
+			vel.y -= FLY_G * delta
+			flight["vel"] = vel
+			holder.global_position += vel * delta
+			holder.rotate(flight["axis"], 14.0 * delta)
+			(flight["trail"] as Node3D).global_position = holder.global_position
+			var ground := Map.ground_height(holder.global_position)
+			if holder.global_position.y - BODY_CENTER <= ground and vel.y < 0.0:
+				flight["landed"] = true
+				flight["land_time"] = flight["time"]
+				holder.global_position.y = ground + BODY_CENTER
+				holder.rotation = Vector3(0, atan2(-vel.x, -vel.z), 0)
+				(flight["character"] as Character).anim = "crawl"
+				(flight["trail"] as CPUParticles3D).emitting = false
+				Sfx.play_at("landung", holder.global_position, 0.0, 30.0)
+				var puff := _make_dust()
+				_world.add_child(puff)
+				puff.global_position = holder.global_position
+				puff.emitting = true
+				puff.finished.connect(puff.queue_free)
+		elif flight["time"] - float(flight["land_time"]) > 2.5:
+			(flight["trail"] as Node3D).queue_free()
+			holder.queue_free()
+			_flights.erase(flight)
+
+
+func _make_dust() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 20
+	p.lifetime = 0.8
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 5.0
+	p.gravity = Vector3(0, -6, 0)
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE * 0.25
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(0.85, 0.82, 0.76)
+	mesh.material = mat
+	p.mesh = mesh
+	return p
+
+
+## Leuchtspur hinter dem Schläger und den Weggeschlagenen (Weltkoordinaten: bleibt stehen).
+func _make_trail() -> CPUParticles3D:
+	var trail := CPUParticles3D.new()
+	trail.amount = 60
+	trail.lifetime = 0.7
+	trail.local_coords = false
+	trail.emitting = false
+	trail.direction = Vector3.UP
+	trail.spread = 180.0
+	trail.initial_velocity_min = 0.1
+	trail.initial_velocity_max = 0.6
+	trail.gravity = Vector3.ZERO
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1.0))
+	curve.add_point(Vector2(1, 0.0))
+	trail.scale_amount_curve = curve
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(1, 1, 0.85, 0.95), Color(1, 0.75, 0.25, 0.6), Color(1, 0.4, 0.1, 0.0)])
+	trail.color_ramp = ramp
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE * 0.28
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(2.0, 2.0, 2.0)
+	mesh.material = mat
+	trail.mesh = mesh
+	return trail
+
+
+# --- Schläger ------------------------------------------------------------------------
+
+## Baseballschläger: Griff am Ursprung, Schlagfläche in +Y.
+func _make_bat() -> Node3D:
+	var root := Node3D.new()
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.82, 0.62, 0.35)
+	wood.roughness = 0.7
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.25, 0.15, 0.1)
+	var barrel := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.bottom_radius = 0.03
+	cone.top_radius = 0.075
+	cone.height = 0.95
+	cone.radial_segments = 10
+	barrel.mesh = cone
+	barrel.position.y = 0.475
+	barrel.material_override = wood
+	root.add_child(barrel)
+	var grip := MeshInstance3D.new()
+	var grip_mesh := CylinderMesh.new()
+	grip_mesh.top_radius = 0.034
+	grip_mesh.bottom_radius = 0.034
+	grip_mesh.height = 0.22
+	grip_mesh.radial_segments = 8
+	grip.mesh = grip_mesh
+	grip.position.y = 0.11
+	grip.material_override = dark
+	root.add_child(grip)
+	var knob := MeshInstance3D.new()
+	var knob_mesh := SphereMesh.new()
+	knob_mesh.radius = 0.045
+	knob_mesh.height = 0.09
+	knob_mesh.radial_segments = 8
+	knob_mesh.rings = 4
+	knob.mesh = knob_mesh
+	knob.material_override = dark
+	root.add_child(knob)
+	return root
+
+
+func _attach_bat(avatar: PlayerAvatar) -> void:
+	var arm: Node3D = avatar.character.get_node("Model/ArmR")
+	_bat_pivot = Node3D.new()
+	_bat_pivot.position = Vector3(0, -0.55, 0)
+	arm.add_child(_bat_pivot)
+	# Ruhelage: der Schläger liegt schräg nach hinten über der Schulter
+	_bat_held.rotation = Vector3(-PI / 2.0 + 1.15, 0.0, 0.0)
+	_bat_pivot.add_child(_bat_held)
+	_bat_held.visible = true
+
+
+func _bat_on_client() -> bool:
+	return _bat_flying != null and _bat_flying.visible
+
+
+func _update_bat(delta: float) -> void:
+	if _bat_flying == null or not _bat_flying.visible:
+		return
+	_bat_flying.global_position = _bat_flying.global_position.lerp(_bat_target, 1.0 - exp(-30.0 * delta))
+	_bat_spin += 20.0 * delta
+	_bat_flying.rotation = Vector3(PI / 2.0, _bat_spin, 0.0)
+	_bat_trail.global_position = _bat_flying.global_position
+
+
+# --- Lokal: Eingabe, Figur, Kamera ------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _camera == null or _game_over or _hunter != local_id() or not _running:
+		return
+	var own := _avatars.local_avatar
+	if own == null or own.bot or GameManager.local_menu_open:
+		return
+	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_try_swing()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_try_throw()
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Q:
+		_try_drum()
+
+
+func _local_yaw() -> float:
+	var own := _avatars.local_avatar
+	if own == null:
+		return 0.0
+	return _camera.yaw if _camera else own.facing
+
+
+## yaw: Blickrichtung des Schlags (ohne Angabe die der Kamera)
+func _try_swing(yaw := NAN) -> void:
+	if _grace_left > 0.0 or _cd_swing > 0.0 or _bat_on_client():
+		return
+	_cd_swing = SWING_COOLDOWN
+	_swing_lock = SWING_LOCK
+	_play_swing_animation()
+	rpc_server(&"_rpc_swing", _local_yaw() if is_nan(yaw) else yaw)
+
+
+func _try_drum() -> void:
+	if _grace_left > 0.0 or _cd_drum > 0.0:
+		return
+	_cd_drum = DRUM_COOLDOWN
+	rpc_server(&"_rpc_drum")
+
+
+func _try_throw() -> void:
+	if _grace_left > 0.0 or _cd_throw > 0.0 or _cd_swing > 0.0 or _bat_on_client():
+		return
+	_cd_throw = 0.6 # bis der Server den Wurf bestätigt
+	rpc_server(&"_rpc_throw", _local_yaw())
+
+
+func _set_local_controls() -> void:
+	var own := _avatars.local_avatar
+	if own == null:
+		return
+	own.controls_enabled = _running and not _game_over and (_alive.has(own.player_id) or own.player_id == _hunter) \
+			and not (own.player_id == _hunter and _grace_left > 0.0)
+
+
+func _update_local() -> void:
+	var own := _avatars.local_avatar
+	if own == null:
+		return
+	if _camera:
+		own.camera_yaw = _camera.yaw
+	if not _running or _game_over:
+		return
+	var id := own.player_id
+	if id == _hunter:
+		own.controls_enabled = _grace_left <= 0.0
+		own.speed_factor = HUNTER_SPEED * (SWING_LOCK_SPEED if _swing_lock > 0.0 else 1.0)
+		if own.bot:
+			_bot_hunter_actions(own)
+	elif _alive.has(id):
+		own.controls_enabled = true
+		own.speed_factor = DRUM_SLOW if _elapsed < _slow_until else 1.0
+	else:
+		own.controls_enabled = false
+
+
+## Der Jäger leuchtet rot, wer von der Trommel getroffen ist, orange.
+func _update_glow() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for id: int in _avatars.avatars:
+		var avatar := _avatars.get_avatar(id)
+		if avatar == null:
+			continue
+		if id == _hunter and _running:
+			avatar.character.set_glow(Color(1.0, 0.15, 0.1), 0.35 + 0.25 * sin(t * 6.0))
+			_glowing_ids[id] = true
+		elif _alive.has(id) and _elapsed < _slow_until and not _game_over:
+			avatar.character.set_glow(Color(1.0, 0.6, 0.1), 0.5 + 0.3 * sin(t * 12.0))
+			_glowing_ids[id] = true
+		elif _glowing_ids.has(id):
+			avatar.character.set_glow(Color.BLACK, 0.0)
+			_glowing_ids.erase(id)
+
+
+func _spectate_list() -> Array[int]:
+	var list: Array[int] = _alive.duplicate()
+	if _hunter >= 0 and _avatars.get_avatar(_hunter):
+		list.append(_hunter)
+	return list
+
+
+func _update_camera() -> void:
+	var own := _avatars.local_avatar
+	if own and (own.player_id == _hunter or _alive.has(own.player_id)):
+		if _camera.target != own:
+			_camera.target = own
+		return
+	if Time.get_ticks_msec() < _flight_view_until:
+		return # erst dem eigenen Flug nachschauen, dann anderen zuschauen
+	var list := _spectate_list()
+	if list.is_empty():
+		return
+	if Input.is_action_just_pressed("spectate_next"):
+		_spectate_index += 1
+	elif Input.is_action_just_pressed("spectate_prev"):
+		_spectate_index -= 1
+	var id := list[posmod(_spectate_index, list.size())]
+	show_spectating(id)
+	var target := _avatars.get_avatar(id)
+	if target and _camera.target != target:
+		_camera.target = target
+
+
+# --- Bots ---------------------------------------------------------------------------------
+
+func _bot_brain(pos: Vector3) -> Vector2:
+	var own := _avatars.local_avatar
+	if own == null:
+		return Vector2.ZERO
+	if own.player_id == _hunter:
+		var target := _nearest_runner(pos)
+		if target == null:
+			return Vector2.ZERO
+		return Vector2(target.global_position.x - pos.x, target.global_position.z - pos.z).normalized()
+	var hunter := _avatars.get_avatar(_hunter)
+	if hunter == null:
+		return Vector2.ZERO
+	var away := Vector2(pos.x - hunter.global_position.x, pos.z - hunter.global_position.z)
+	var dir := away.normalized()
+	# Nicht in die Wand laufen: zur Mitte hin abknicken
+	var to_center := Vector2(-pos.x, -pos.z)
+	if absf(pos.x) > Map.WALL_X - 6.0 or absf(pos.z) > Map.TRACK_Z + 2.0:
+		dir = (dir + to_center.normalized() * 1.4).normalized()
+	elif away.length() < 7.0:
+		# Seitlich ausweichen statt nur geradeaus: Säulen zwischen sich und den Jäger bringen
+		dir = (dir + dir.orthogonal() * 0.6 * (1.0 if int(own.player_id) % 2 == 0 else -1.0)).normalized()
+	return dir
+
+
+func _nearest_runner(pos: Vector3) -> PlayerAvatar:
+	var best: PlayerAvatar = null
+	var best_d := INF
+	for id in _alive:
+		var avatar := _avatars.get_avatar(id)
+		if avatar and avatar.global_position.distance_to(pos) < best_d:
+			best_d = avatar.global_position.distance_to(pos)
+			best = avatar
+	return best
+
+
+func _bot_hunter_actions(own: PlayerAvatar) -> void:
+	var target := _nearest_runner(own.global_position)
+	if target == null:
+		return
+	var offset := target.global_position - own.global_position
+	var yaw := atan2(-offset.x, -offset.z)
+	var dist := Vector2(offset.x, offset.z).length()
+	if _camera:
+		_camera.yaw = yaw
+	own.facing = yaw
+	if dist < SWING_RANGE - 0.5:
+		_try_swing(yaw)
+	elif dist > 6.0 and dist < 16.0 and _cd_throw <= 0.0:
+		_cd_throw = 0.6
+		rpc_server(&"_rpc_throw", yaw)
+	elif dist < 14.0 and _cd_drum <= 0.0:
+		_try_drum()
+
+
+# --- Anzeige ---------------------------------------------------------------------------------
+
+func _show_message(text: String, seconds: float) -> void:
+	if _center_label:
+		_center_label.text = text
+		_message_time = seconds
+
+
+func _fmt_time(seconds: float) -> String:
+	var s := ceili(seconds)
+	return "%d:%02d" % [int(s / 60.0), s % 60]
+
+
+func _update_hud(delta: float) -> void:
+	_message_time -= delta
+	if _message_time <= 0.0 and not _game_over:
+		_center_label.text = ""
+	if not _game_over:
+		var left := "%d Gejagte übrig" % _alive.size() if _alive.size() != 1 else "1 Gejagter übrig"
+		var prefix := "Sahur wacht auf … %d" % ceili(_grace_left) if _grace_left > 0.0 and _hunter >= 0 else _fmt_time(_time_left)
+		_status_label.text = "%s  ·  %s" % [prefix, left]
+	var own_id := local_id()
+	if _game_over:
+		_perk_label.text = ""
+		_hint_label.text = ""
+		return
+	if own_id == _hunter:
+		_perk_label.text = "Linksklick: Schlagen   ·   Q: Trommeln %s   ·   Rechtsklick: Werfen %s" % [
+				_cd_text(_cd_drum), _throw_text()]
+		_hint_label.text = "Triff die Gejagten mit dem Schläger – wer getroffen wird, fliegt davon" if _elapsed < 12.0 else ""
+	elif _avatars.local_avatar and not _alive.has(own_id) and own_id != _hunter:
+		_perk_label.text = ""
+		_hint_label.text = "Q/E: anderen zuschauen"
+	else:
+		_perk_label.text = "Verlangsamt!" if _elapsed < _slow_until else ""
+		_hint_label.text = "WASD laufen · Leertaste springen (aufs Gleis und zurück) · Weg vom Jäger!" if _elapsed < 12.0 else ""
+
+
+func _cd_text(cd: float) -> String:
+	return "bereit" if cd <= 0.05 else "%d s" % ceili(cd)
+
+
+func _throw_text() -> String:
+	return "unterwegs" if _bat_on_client() else _cd_text(_cd_throw)
+
+
+func _build_hud() -> void:
+	_status_label = _label(30, Color.WHITE)
+	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_status_label.position = Vector2(-370, 16)
+	_status_label.custom_minimum_size = Vector2(740, 0)
+	_hud.add_child(_status_label)
+	_center_label = _label(46, Color(1, 0.85, 0.4))
+	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_center_label.position = Vector2(-500, -190)
+	_center_label.custom_minimum_size = Vector2(1000, 0)
+	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud.add_child(_center_label)
+	_perk_label = _label(26, Color(1, 0.95, 0.7))
+	_perk_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_perk_label.position = Vector2(-600, -90)
+	_perk_label.custom_minimum_size = Vector2(1200, 0)
+	_hud.add_child(_perk_label)
+	_hint_label = _label(20, Color(1, 1, 1, 0.9))
+	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint_label.position = Vector2(-600, -45)
+	_hint_label.custom_minimum_size = Vector2(1200, 0)
+	_hud.add_child(_hint_label)
+	_feed = VBoxContainer.new()
+	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_feed.position = Vector2(-470, 60)
+	_feed.custom_minimum_size = Vector2(440, 0)
+	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_feed)
+	# Blitz über das ganze Bild, wenn die Trommel schlägt
+	_flash = ColorRect.new()
+	_flash.color = Color(1.0, 0.7, 0.2, 0.0)
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_flash)
+
+
+func _add_feed(text: String) -> void:
+	if _feed == null:
+		return
+	var label := _label(20, Color(1, 0.85, 0.6))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.text = text
+	_feed.add_child(label)
+	while _feed.get_child_count() > 5:
+		_feed.get_child(0).free()
+	var tween := label.create_tween()
+	tween.tween_interval(4.0)
+	tween.tween_property(label, "modulate:a", 0.0, 1.0)
+	tween.tween_callback(label.queue_free)
+
+
+func _label(font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 7)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
