@@ -959,13 +959,13 @@ func _update_zone(own_alive: bool) -> void:
 		_zone_tint.color = Color(1, 0.15, 0.1, 0.12 + 0.08 * sin(Time.get_ticks_msec() / 150.0))
 		_hint_label.text = "Außerhalb der Zone! Lauf in den Kreis (Karte oben rechts)"
 	elif own_alive and _phase[local_id()] == Phase.PLANE and _state == State.RUNNING:
-		_hint_label.text = "Leertaste: abspringen · T: Emote" if _clock >= JUMP_FROM else "T: Emote"
+		_hint_label.text = Keybinds.fill("{jump}: abspringen · {emote_menu}: Emote") if _clock >= JUMP_FROM else Keybinds.fill("{emote_menu}: Emote")
 	elif own_alive and is_down(local_id()):
-		_hint_label.text = "WASD: kriechen – ein Mitspieler muss bei dir E halten"
+		_hint_label.text = Keybinds.fill("{move}: kriechen – ein Mitspieler muss bei dir {interact.1} halten")
 	elif own_alive and _own_air:
 		_hint_label.text = "WASD: lenken"
 	elif not own_alive and _state == State.RUNNING:
-		_hint_label.text = "Du bist raus – du schaust zu (Q / E: wechseln)" if is_participant() else "Du schaust zu (Q / E: wechseln)"
+		_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)" if is_participant() else "Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
 	else:
 		_hint_label.text = ""
 

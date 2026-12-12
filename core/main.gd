@@ -42,6 +42,7 @@ func _ready() -> void:
 		return
 	get_tree().node_added.connect(VisualStyle.on_node_added)
 	Settings.apply_all(get_tree())
+	Keybinds.load_saved() # eigene Tastenbelegung über die Standardbelegung legen
 	# Shader-Varianten der Effekte schon beim Start kompilieren (siehe shader_warmup.gd)
 	add_child(preload("res://core/shader_warmup.gd").new())
 	# Nur zum automatisierten Testen: Instanz nach X Sekunden beenden.
