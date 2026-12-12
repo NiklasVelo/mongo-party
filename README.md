@@ -582,7 +582,7 @@ Tests: `godot --headless --path . --script tools/kosmetik_test.gd`, für die Aut
 
 ## Emotes
 
-**T** öffnet das Emote-Rad, **1 bis 8** lösen ein Emote direkt aus (Winken, Tanzen, Jubeln, Lachen,
+**T** halten öffnet das Emote-Rad (mit der Maus zeigen, T loslassen), **1 bis 8** lösen ein Emote direkt aus (Winken, Tanzen, Jubeln, Lachen,
 Weinen, Helikopter, Umfallen, Kopfstand; Six Seven auf der zweiten Seite des Rads). Alle sehen es an der Figur: in der Lobby, beim
 Rundenergebnis, in der Siegerehrung und in Minispielen mit `emotes_while_playing` in der `info.tres`.
 

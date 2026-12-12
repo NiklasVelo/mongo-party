@@ -192,7 +192,7 @@ func _show_intro(info: MinigameInfo) -> void:
 	if controls != "":
 		_add_text("Steuerung: " + Keybinds.fill(controls), Color(0.8, 0.9, 1.0))
 	if info.emotes_while_playing:
-		_add_text(Keybinds.fill("Emotes: {emote_menu} oder 1 bis 8"), Color(0.8, 0.9, 1.0))
+		_add_text(Keybinds.fill("Emotes: {emote_menu} halten oder 1 bis 8"), Color(0.8, 0.9, 1.0))
 	for i in GameManager.teams.size():
 		var names: Array = GameManager.teams[i].map(func(id: int) -> String: return NetworkManager.get_player_name(id))
 		_add_text("%s: %s" % [Teams.team_name(i), ", ".join(names)], Teams.team_color(i))

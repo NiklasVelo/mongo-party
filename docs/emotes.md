@@ -10,9 +10,11 @@ Kurze Bewegungen der Spielfigur, die alle Mitspieler sehen. Jedes Emote ist **ei
 
 ## So benutzt man sie
 
-- **T** öffnet das Emote-Rad, noch einmal T oder ESC schließt es. In der Lobby gibt es dafür auch
-  einen Knopf.
-- **1 bis 8** (oder ein Klick im Rad) löst ein Emote aus. Die Ziffern gehen auch ohne offenes Rad.
+- **T gedrückt halten** öffnet das Emote-Rad in der Bildmitte. Mit der Maus auf ein Emote zeigen und
+  T loslassen löst es aus; bleibt die Maus in der Mitte, passiert nichts. Das Mausrad blättert zur
+  nächsten Seite (ab neun Emotes).
+- In der Lobby öffnet auch ein Knopf das Rad; dann wählt ein Klick, ESC schließt.
+- **1 bis 8** lösen ein Emote direkt aus, ohne Rad.
 - Es geht in der **Lobby**, beim **Rundenergebnis** und bei der **Siegerehrung**. Während des Spiels
   nur in Plattform-Fallen, Jump and Run, Bodenlava, Malerei-Arena, Sumo-Ring und Heiße Kartoffel sowie in Mongo Royale auf dem Flugzeug (vor dem Absprung).
 - Man kann sich dabei weiter bewegen: Wer läuft oder sitzt, macht das Emote mit Kopf und Armen.
@@ -92,7 +94,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | Dateiname | Kennung: `a-z`, `0-9`, `_`, höchstens 32 Zeichen |
 | `name` | Text im Rad, höchstens 11 Zeichen |
 | `text` | Ruf über dem Namen, höchstens 18 Zeichen (darf fehlen) |
-| `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (T). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
+| `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (Mausrad im offenen Rad). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
 | `duration` | Dauer in Sekunden (1 bis 5) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
 | `effect` | `tears` (Tränen) oder `confetti`, darf fehlen |
