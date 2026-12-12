@@ -49,6 +49,7 @@ var _avatars: BrAvatarSync
 var _rng := RandomNumberGenerator.new()
 var _hitboxes: Dictionary = {}    # Peer-ID -> StaticBody3D
 var _holders: Dictionary = {}     # Peer-ID -> Node3D mit der Waffe in der Hand
+var _knife_holders: Dictionary = {} # Peer-ID -> Node3D in der rechten Hand (Messer)
 var _projectiles: Dictionary = {} # Nummer -> { "kind", "pos", "vel", "fuse", "by", "rarity", "node" }
 
 # Nur Server
@@ -97,8 +98,16 @@ func setup(game: Node, loot: BrLoot, avatars: BrAvatarSync) -> void:
 		holder.position = Vector3(0.12, 1.18, -0.42)
 		avatars.get_avatar(id).character.get_node("Model").add_child(holder)
 		_holders[id] = holder
+		# Messer in der Faust, Klinge schräg nach vorn unten; schwingt mit dem Arm
+		var hand := Node3D.new()
+		hand.position = Vector3(0, -0.5, -0.02)
+		hand.rotation = Vector3(deg_to_rad(-55.0), 0, 0)
+		hand.scale = Vector3.ONE * 1.6 # sonst sieht man es von hinten kaum
+		avatars.get_avatar(id).character.get_node("Model/ArmR").add_child(hand)
+		_knife_holders[id] = hand
 	for i in Rules.SLOTS:
 		own_slots.append({})
+	own_slots[Rules.KNIFE_SLOT] = Rules.make_item("knife")
 	_tracers = BrTracers.new()
 	add_child(_tracers)
 
@@ -212,6 +221,12 @@ func server_primary(id: int, point: Vector3, aiming: bool) -> bool:
 	if dir.is_zero_approx():
 		return false
 	var now: float = _game.clock()
+	if Rules.is_knife(item):
+		if not fighter.try_stab(now):
+			return false
+		_count_use("knife")
+		_server_stab(id, origin, dir)
+		return true
 	if Rules.is_weapon(item):
 		if not fighter.try_fire(now):
 			return false
@@ -309,6 +324,38 @@ func _server_shot(id: int, item: Dictionary, origin: Vector3, dir: Vector3, aimi
 	_shots.append([id, Rules.KINDS.find(item["kind"]), ends])
 	for victim: int in damages:
 		_hurt(victim, damages[victim], id)
+
+
+## Messerstich: trifft den nächsten Gegner, dessen Trefferzone (dieselbe Kapsel wie für Schüsse)
+## in Reichweite vor der Brust liegt, ohne Wand dazwischen. Teamkollegen nie.
+func _server_stab(id: int, origin: Vector3, dir: Vector3) -> void:
+	var best := -1
+	var best_distance := INF
+	var best_point := Vector3.ZERO
+	var space := get_world_3d().direct_space_state
+	for victim: int in _game.targets():
+		if victim == id or _game.same_unit(victim, id) or not _hitboxes.has(victim):
+			continue
+		var size: Array = HITBOX_DOWN if _game.is_down(victim) else (HITBOX_CROUCH if _is_crouching(victim) else HITBOX)
+		var feet: Vector3 = _avatars.position_of(victim)
+		var point := Geometry3D.get_closest_point_to_segment(origin,
+				feet + Vector3.UP * float(size[1]), feet + Vector3.UP * maxf(size[1], size[0] - size[1]))
+		var to := point - origin
+		var distance := to.length() - float(size[1])
+		if distance > Rules.KNIFE["range"] or distance >= best_distance:
+			continue
+		if to.length() > 0.5 and rad_to_deg(dir.angle_to(to)) > Rules.KNIFE["cone"]:
+			continue
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, point, 1)).is_empty():
+			continue
+		best = victim
+		best_distance = distance
+		best_point = point - to.normalized() * float(size[1])
+	var ends := PackedVector3Array()
+	if best >= 0:
+		ends.append(best_point)
+		_hurt(best, Rules.knife_damage(), id)
+	_shots.append([id, Rules.KINDS.find("knife"), ends])
 
 
 func _ray(from: Vector3, to: Vector3, shooter: int) -> Dictionary:
@@ -535,13 +582,17 @@ func _rpc_held(id: int, kind: int, rarity: int) -> void:
 
 func _on_held(id: int, kind: int, rarity: int) -> void:
 	var holder: Node3D = _holders.get(id)
+	var hand: Node3D = _knife_holders.get(id)
 	var avatar := _avatars.get_avatar(id)
-	if holder == null or avatar == null:
+	if holder == null or hand == null or avatar == null:
 		return
-	for child in holder.get_children():
+	for child in holder.get_children() + hand.get_children():
 		child.queue_free()
-	avatar.character.holds_item = kind >= 0
-	if kind >= 0:
+	var knife := kind >= 0 and Rules.KINDS[kind] == "knife"
+	avatar.character.holds_item = kind >= 0 and not knife # das Messer trägt die rechte Hand allein
+	if knife:
+		hand.add_child(Models.make_item("knife", rarity))
+	elif kind >= 0:
 		holder.add_child(Models.make_item(Rules.KINDS[kind], rarity))
 
 
@@ -559,6 +610,12 @@ func _on_shots(shots: Array) -> void:
 		var avatar := _avatars.get_avatar(id)
 		if avatar == null:
 			continue
+		if Rules.KINDS[shot[1]] == "knife":
+			if id != _game.local_id(): # den eigenen Schlag zeigt der Klick schon
+				_swing(avatar)
+			if not shot[2].is_empty():
+				Sfx.play_at("tung_schlag", shot[2][0], -4.0, 14.0, 0.1, 1.7)
+			continue
 		var from := _muzzle_view(id)
 		if id != _game.local_id(): # den eigenen Schuss hört man schon beim Klick
 			_shot_sound(Rules.KINDS[shot[1]], from)
@@ -571,6 +628,62 @@ func _muzzle_view(id: int) -> Vector3:
 		return _camera.camera.global_transform * Vector3(0.2, -0.2, -0.8)
 	var holder: Node3D = _holders.get(id)
 	return holder.global_transform * Vector3(0, 0.02, -0.7) if is_instance_valid(holder) else _avatars.get_avatar(id).global_position
+
+
+## Messerschwung: Armbewegung, Zischen und ein kurzer Bogen aus Licht vor der Figur, der nach
+## dem Ausholen von rechts oben nach links unten durchzieht, so wie der Arm.
+func _swing(avatar: PlayerAvatar) -> void:
+	avatar.character.strike()
+	Sfx.play_at("tung_wurf", avatar.global_position + Vector3.UP * 1.3, -6.0, 15.0, 0.1, 1.6)
+	var mat := _arc_material()
+	mat.albedo_color.a = 0.0
+	var arc := Models.make_mesh_node(_arc_mesh(), mat)
+	avatar.add_child(arc)
+	arc.global_transform = Transform3D(avatar.character.get_node("Model").global_basis,
+			avatar.global_position + Vector3.UP * 1.2)
+	arc.rotate_object_local(Vector3.FORWARD, deg_to_rad(-35.0))
+	arc.rotate_object_local(Vector3.UP, deg_to_rad(-70.0))
+	var start := arc.transform
+	var swing := create_tween()
+	swing.tween_interval(Character.STRIKE_TIME * 0.28)
+	swing.tween_method(func(f: float) -> void:
+		if is_instance_valid(arc):
+			arc.transform = start * Transform3D(Basis(Vector3.UP, deg_to_rad(125.0) * f), Vector3.ZERO)
+			mat.albedo_color.a = 0.8 * (1.0 - f * f), 0.0, 1.0, 0.16)
+	swing.tween_callback(arc.queue_free)
+
+
+static var _arc: ArrayMesh
+
+
+## Sichel aus Dreiecken (beidseitig), flach in der Ebene x/z, Mitte nach -Z.
+static func _arc_mesh() -> ArrayMesh:
+	if _arc == null:
+		var points := PackedVector3Array()
+		var steps := 10
+		for i in steps:
+			var corners: Array[Vector3] = []
+			for j in [i, i + 1]:
+				var angle := deg_to_rad(-50.0 + 100.0 * j / steps)
+				var thick := sin(PI * j / steps) # in der Mitte breit, an den Enden spitz
+				var dir := Vector3(sin(angle), 0, -cos(angle))
+				corners.append(dir * (1.5 - 0.5 * thick))
+				corners.append(dir * 1.55)
+			for tri: Array in [[0, 1, 3], [0, 3, 2], [0, 3, 1], [0, 2, 3]]:
+				for k: int in tri:
+					points.append(corners[k])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = points
+		_arc = ArrayMesh.new()
+		_arc.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return _arc
+
+
+## Eigene Instanz je Bogen (er blendet aus); dieselben Merkmale wie die Lichtsäulen, also keine
+## neue Shader-Variante.
+static func _arc_material() -> StandardMaterial3D:
+	return Models.glow_material(Color(0.85, 0.9, 1.0), 0.75).duplicate()
 
 
 func _shot_sound(kind: String, pos: Vector3) -> void:
@@ -615,6 +728,7 @@ func get_hud() -> BrHud:
 func on_left(id: int) -> void:
 	_hitboxes.erase(id)
 	_holders.erase(id)
+	_knife_holders.erase(id)
 	fighters.erase(id)
 	_held.erase(id)
 
@@ -667,7 +781,7 @@ func _select(slot: int) -> void:
 
 ## Plätze tauschen; die Anzeige wartet nicht auf den Server.
 func _swap(from: int, to: int) -> void:
-	if from == to or own_slots[from].is_empty():
+	if from == to or own_slots[from].is_empty() or Rules.KNIFE_SLOT in [from, to]:
 		return
 	own_selected = BrFighter.selected_after_swap(own_slots, own_selected, from, to)
 	var item: Dictionary = own_slots[from]
@@ -731,7 +845,8 @@ func local_tick(delta: float, active: bool) -> void:
 	own.face_camera = _aiming or _face_time > 0.0
 	own.speed_factor = Rules.RUN_SPEED * (Rules.USE_SPEED if _own_use >= 0.0 else (Rules.AIM_SPEED if _aiming else 1.0))
 	_target = _loot.nearest(own.global_position)
-	if free and not own.bot and (_clicked or (_trigger and weapon and Rules.WEAPONS[item["kind"]]["auto"])):
+	var holds: bool = Rules.is_knife(item) or (weapon and Rules.WEAPONS[item["kind"]]["auto"]) # gedrückt halten geht
+	if free and not own.bot and (_clicked or (_trigger and holds)):
 		if primary(_aim_point()):
 			_clicked = false
 	if not _trigger:
@@ -746,7 +861,11 @@ func primary(point: Vector3) -> bool:
 		return false
 	var own := _avatars.local_avatar
 	_fire_wait = 0.4
-	if Rules.is_weapon(item):
+	if Rules.is_knife(item):
+		_fire_wait = Rules.KNIFE["cooldown"]
+		_face_time = 0.5
+		_swing(own)
+	elif Rules.is_weapon(item):
 		if _own_reload >= 0.0:
 			return false
 		if item["ammo"] <= 0:
@@ -839,6 +958,17 @@ func bot_think(delta: float, pos: Vector3, zone: Array) -> Vector2:
 	var own := _avatars.local_avatar
 	var armed: Array = range(own_slots.size()).filter(func(i: int) -> bool:
 		return Rules.is_weapon(own_slots[i]) or own_slots[i].get("kind") == "grenade")
+	var foe := _avatars.get_avatar(_bot_enemy) if _bot_enemy != 0 else null
+	var close := pos.distance_to(foe.global_position) if foe else INF
+	# Messer: ohne Schusswaffe gegen Nahe, mit Waffe nur, wenn der Gegner direkt davor steht
+	if foe and ((armed.is_empty() and close < 12.0) or close < 2.2):
+		_select(Rules.KNIFE_SLOT)
+		var to_foe := foe.global_position - pos
+		_camera.yaw = atan2(-to_foe.x, -to_foe.z)
+		_face_time = 0.7
+		if close < 2.0:
+			primary(foe.global_position + Vector3.UP * 1.0)
+		return Vector2(to_foe.x, to_foe.z).normalized() if close > 1.2 else Vector2.ZERO
 	if _bot_enemy == 0:
 		for i in own_slots.size(): # in Ruhe heilen
 			var kind: String = own_slots[i].get("kind", "")
@@ -848,7 +978,7 @@ func bot_think(delta: float, pos: Vector3, zone: Array) -> Vector2:
 				primary(pos + Vector3.FORWARD)
 				return Vector2.ZERO
 	elif not armed.is_empty():
-		if _bot_swap <= 0.0: # alle Waffen einmal benutzen
+		if _bot_swap <= 0.0 or own_selected == Rules.KNIFE_SLOT: # alle Waffen einmal benutzen
 			_bot_swap = randf_range(2.0, 4.0)
 			_select(armed.pick_random())
 		var enemy := _avatars.get_avatar(_bot_enemy)

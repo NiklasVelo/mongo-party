@@ -49,8 +49,17 @@ const ITEMS := {
 	"medkit": { "name": "Verbandskasten", "chance": 15.0, "stack": 1, "found": 1, "use": 5.0, "color": Color(0.35, 0.9, 0.45) },
 	"shield": { "name": "Schildtrank", "chance": 25.0, "stack": 2, "found": 1, "use": 3.0, "color": Color(0.3, 0.6, 1.0) },
 }
-const KINDS: Array[String] = ["pistol", "smg", "rifle", "shotgun", "sniper", "rocket", "grenade", "bandage", "medkit", "shield"]
-const SLOTS := 5
+## Neue Arten immer hinten anhängen: Der Index geht übers Netz (pack/unpack).
+const KINDS: Array[String] = ["pistol", "smg", "rifle", "shotgun", "sniper", "rocket", "grenade", "bandage", "medkit", "shield", "knife"]
+## Platz 1 (Index 0) gehört dem Messer, die übrigen fünf der Beute.
+const SLOTS := 6
+const KNIFE_SLOT := 0
+
+# --- Messer ---
+## Jeder hat es ab dem Absprung fest auf Platz 1: nicht ablegbar, nicht tauschbar, liegt nie in
+## Kisten oder am Boden. Grau, also schwach. range: Reichweite ab der Brust bis zur Trefferzone,
+## cone: halber Öffnungswinkel vor der Figur (Grad).
+const KNIFE := { "name": "Messer", "damage": 20.0, "cooldown": 0.6, "range": 1.6, "cone": 60.0 }
 
 const MAX_HEALTH := 100.0
 const MAX_SHIELD := 100.0
@@ -182,6 +191,8 @@ static func roll_ground(rng: RandomNumberGenerator) -> Dictionary:
 # --- Gegenstände -------------------------------------------------------------------------
 
 static func make_item(kind: String, rarity := -1, count := 1) -> Dictionary:
+	if kind == "knife":
+		return { "kind": kind, "rarity": Rarity.GRAY, "ammo": 0, "reserve": 0, "count": 1 }
 	if WEAPONS.has(kind):
 		return { "kind": kind, "rarity": rarity, "ammo": WEAPONS[kind]["mag"], "reserve": WEAPONS[kind]["reserve"], "count": 1 }
 	return { "kind": kind, "rarity": -1, "ammo": 0, "reserve": 0, "count": count }
@@ -191,23 +202,39 @@ static func is_weapon(item: Dictionary) -> bool:
 	return WEAPONS.has(item.get("kind", ""))
 
 
+static func is_knife(item: Dictionary) -> bool:
+	return item.get("kind", "") == "knife"
+
+
+## Name ohne Stufe und Anzahl.
+static func title(kind: String) -> String:
+	if kind == "knife":
+		return KNIFE["name"]
+	return WEAPONS[kind]["name"] if WEAPONS.has(kind) else ITEMS[kind]["name"]
+
+
 ## Anzeigename, bei Waffen mit Stufe, z. B. „Sturmgewehr (Lila)“ oder „Granate x2“.
 static func label(item: Dictionary) -> String:
 	if item.is_empty():
 		return ""
-	if is_weapon(item):
-		return "%s (%s)" % [WEAPONS[item["kind"]]["name"], RARITY_NAMES[item["rarity"]]]
+	if is_weapon(item) or is_knife(item):
+		return "%s (%s)" % [title(item["kind"]), RARITY_NAMES[item["rarity"]]]
 	var text: String = ITEMS[item["kind"]]["name"]
 	return text if item["count"] <= 1 else "%s x%d" % [text, item["count"]]
 
 
 static func color(item: Dictionary) -> Color:
-	return RARITY_COLORS[item["rarity"]] if is_weapon(item) else NO_RARITY_COLOR
+	return RARITY_COLORS[item["rarity"]] if is_weapon(item) or is_knife(item) else NO_RARITY_COLOR
 
 
 ## Schaden einer Kugel bzw. Rakete.
 static func damage(kind: String, rarity: int, head := false) -> float:
 	return WEAPONS[kind]["damage"] * RARITY_DAMAGE[rarity] * (WEAPONS[kind]["head"] if head else 1.0)
+
+
+## Schaden eines Messerstichs (grau).
+static func knife_damage() -> float:
+	return KNIFE["damage"]
 
 
 ## Anteil des Schadens einer Explosion in dieser Entfernung (0..1).

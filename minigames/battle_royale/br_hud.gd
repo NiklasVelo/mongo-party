@@ -121,13 +121,17 @@ static func draw_slot(on: Control, rect: Rect2, index: int, item: Dictionary, ch
 	text(on, rect.position + Vector2(5, 16), str(index + 1), 13, Color(1, 1, 1, 0.8))
 	if item.is_empty():
 		return
+	if Rules.is_knife(item): # keine Munition, keine Anzahl
+		if big or icon == null:
+			text(on, rect.position + Vector2(2, rect.size.y - 10.0), Rules.title("knife"), 13 if big else 12,
+					Color.WHITE, rect.size.x - 4.0, HORIZONTAL_ALIGNMENT_CENTER)
+		return
 	var amount := "x%d" % item["count"]
 	if weapon:
 		amount = "%d / %s" % [item["ammo"], "∞" if item["reserve"] < 0 else str(item["reserve"])]
 	var amount_at := rect.position + Vector2(2, rect.size.y - 10.0)
 	if big or icon == null:
-		var title: String = Rules.WEAPONS[item["kind"]]["name"] if weapon else Rules.ITEMS[item["kind"]]["name"]
-		text(on, amount_at - Vector2(0, 16), title, 13 if big else 12, Color.WHITE, rect.size.x - 4.0, HORIZONTAL_ALIGNMENT_CENTER)
+		text(on, amount_at - Vector2(0, 16), Rules.title(item["kind"]), 13 if big else 12, Color.WHITE, rect.size.x - 4.0, HORIZONTAL_ALIGNMENT_CENTER)
 		text(on, amount_at, amount, 13, Color.WHITE, rect.size.x - 4.0, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		text(on, amount_at, amount, 13, Color.WHITE, rect.size.x - 7.0, HORIZONTAL_ALIGNMENT_RIGHT)

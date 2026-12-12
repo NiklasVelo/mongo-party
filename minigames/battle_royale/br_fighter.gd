@@ -1,5 +1,5 @@
 extends RefCounted
-## Nur Server: Inventar (5 Plätze), Munition, Feuerrate, Nachladen und Benutzen eines Spielers.
+## Nur Server: Inventar (Messer + 5 Plätze), Munition, Feuerrate, Nachladen und Benutzen eines Spielers.
 ## Reine Rechnung; „now“ ist die Spieluhr in Sekunden.
 
 const Rules := preload("res://minigames/battle_royale/br_rules.gd")
@@ -18,6 +18,7 @@ var _next_fire := 0.0
 func _init() -> void:
 	for i in Rules.SLOTS:
 		slots.append({})
+	slots[Rules.KNIFE_SLOT] = Rules.make_item("knife")
 
 
 func item() -> Dictionary:
@@ -40,7 +41,8 @@ func select(slot: int) -> bool:
 ## Zwei Plätze tauschen. Was man in der Hand hat, bleibt dort (selected wandert mit), Nachladen und
 ## Benutzen laufen weiter. Ist die Hand leer, bleibt der Platz gewählt und bekommt den Gegenstand.
 func swap(a: int, b: int) -> bool:
-	if a == b or mini(a, b) < 0 or maxi(a, b) >= slots.size() or (slots[a].is_empty() and slots[b].is_empty()):
+	if a == b or mini(a, b) < 0 or maxi(a, b) >= slots.size() or (slots[a].is_empty() and slots[b].is_empty()) \
+			or Rules.KNIFE_SLOT in [a, b]: # das Messer bleibt auf seinem Platz
 		return false
 	selected = selected_after_swap(slots, selected, a, b)
 	var moved: Dictionary = slots[a]
@@ -91,7 +93,12 @@ func take_in(new_item: Dictionary) -> Dictionary:
 		free = selected
 	if free >= 0:
 		slots[free] = left
+		if Rules.is_knife(item()): # aus der Messerhand gleich zugreifen
+			selected = free
+			cancel()
 		return {}
+	if selected == Rules.KNIFE_SLOT: # Messer in der Hand: nichts tauschen, liegen lassen
+		return left
 	var old := item()
 	slots[selected] = left
 	cancel()
@@ -101,17 +108,20 @@ func take_in(new_item: Dictionary) -> Dictionary:
 ## Gewählten Gegenstand ablegen.
 func drop_selected() -> Dictionary:
 	var old := item()
+	if Rules.is_knife(old):
+		return {}
 	if not old.is_empty():
 		slots[selected] = {}
 		cancel()
 	return old
 
 
-## Alles ablegen (ausgeschieden).
+## Alles ablegen (ausgeschieden). Das Messer bleibt nie liegen.
 func drop_all() -> Array:
-	var all := slots.filter(func(s: Dictionary) -> bool: return not s.is_empty())
+	var all := slots.filter(func(s: Dictionary) -> bool: return not s.is_empty() and not Rules.is_knife(s))
 	for i in slots.size():
-		slots[i] = {}
+		if not Rules.is_knife(slots[i]):
+			slots[i] = {}
 	cancel()
 	return all
 
@@ -129,6 +139,13 @@ func try_fire(now: float) -> bool:
 	dirty = true
 	if item()["ammo"] <= 0:
 		start_reload(now)
+	return true
+
+
+## Messerstich, wenn das Messer in der Hand ist und die Pause um ist.
+func try_stab(now: float) -> bool:
+	if not Rules.is_knife(item()) or is_using() or not _rate_ok(now, Rules.KNIFE["cooldown"]):
+		return false
 	return true
 
 

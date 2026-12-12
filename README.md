@@ -1350,11 +1350,20 @@ Mutation, kein Rekord.
   grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
   Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
   die Stufe (`RARITY_WEIGHTS`). Die Sniper ist selten (4 % der Waffen) und feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
-- **Inventar:** 5 Plätze für alles. Munition ist unbegrenzt (Raketenwerfer: 5 Raketen). Ist es voll,
-  tauscht Aufheben den gewählten Platz. Wer ausscheidet oder geht, lässt alles fallen.
+- **Inventar:** Platz 1 ist das Messer, dazu 5 Plätze für alles (Tasten 2–6). Munition ist unbegrenzt
+  (Raketenwerfer: 5 Raketen). Ist es voll, tauscht Aufheben den gewählten Platz; mit dem Messer in der
+  Hand bleibt der Gegenstand liegen. Hält man das Messer, kommt Aufgehobenes gleich in die Hand. Wer
+  ausscheidet oder geht, lässt alles fallen, nur das Messer nicht.
+- **Messer** (`Rules.KNIFE`, Art `knife`, immer grau): hat jeder ab dem Absprung fest auf Platz 1. Nicht
+  ablegbar, nicht verschiebbar, nie in Kisten, am Boden oder in Lootdrops. Linksklick (gedrückt halten
+  geht auch) sticht: 20 Schaden, alle 0,6 s. Der Server trifft den nächsten Gegner, dessen Trefferzone
+  (dieselbe Kapsel wie für Schüsse) höchstens 1,6 m vor der Brust liegt, in einem Kegel von ±60° zur
+  Blickrichtung und ohne Wand dazwischen (`_server_stab`). Animation: `Character.strike()` (ausholen
+  über die Schulter, diagonal durchziehen, Rumpf dreht mit), dazu ein Lichtbogen und ein Zischen. Bots
+  nehmen es ohne Schusswaffe oder wenn ein Gegner direkt vor ihnen steht.
 - **Umsortieren** (`br_inventory.gd`): Tab öffnet das Inventar, Tab, ESC oder ein Klick daneben schließt
   es (wer Tab hält, schließt mit dem Loslassen). Ziehen tauscht zwei Plätze, ein Klick nimmt den Platz in
-  die Hand, 1–5 über einem Gegenstand legt ihn auf diesen Platz. Laufen geht weiter, Schießen und Kamera
+  die Hand, 2–6 über einem Gegenstand legt ihn auf diesen Platz (das Messer bleibt auf Platz 1). Laufen geht weiter, Schießen und Kamera
   ruhen. Den Tausch prüft der Server (`server_swap`); was man hält, bleibt in der Hand, Nachladen und
   Heilen laufen weiter. Beim Umfallen, Ausscheiden, Aufhelfen und Rundenende geht es von selbst zu.
 - **Vorschaubilder** (`br_icons.gd`): entstehen beim Laden einmal aus den Modellen in `br_models.gd`,

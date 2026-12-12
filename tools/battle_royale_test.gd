@@ -34,6 +34,7 @@ func _ready() -> void:
 	_test_fighter()
 	_test_swap()
 	_test_icons()
+	_test_knife_rules()
 	_test_team_sizes()
 	await _test_game()
 	await _test_team_game()
@@ -134,8 +135,9 @@ func _test_damage() -> void:
 
 func _test_fighter() -> void:
 	var f := BrFighter.new()
-	_check(f.slots.size() == 5 and not f.try_fire(1.0), "leere Hände schießen")
+	_check(f.slots.size() == 6 and Rules.is_knife(f.item()) and not f.try_fire(1.0), "Messer schießt")
 	f.take_in(Rules.make_item("rifle", 2))
+	_check(f.selected == 1 and f.item()["kind"] == "rifle", "aus der Messerhand nicht zugegriffen")
 	# Dauerfeuer, viel schneller angefragt als erlaubt
 	var shots := 0
 	var t := 10.0
@@ -152,9 +154,9 @@ func _test_fighter() -> void:
 	f.start_reload(t + 5.0)
 	f.select(3)
 	f.tick(t + 20.0)
-	f.select(0)
+	f.select(1)
 	_check(f.item()["ammo"] == 29, "Platzwechsel bricht Nachladen nicht ab")
-	_check(not f.select(5) and not f.select(-1) and f.selected == 0, "Platz 6 gewählt")
+	_check(not f.select(6) and not f.select(-1) and f.selected == 1, "Platz 7 gewählt")
 	# Raketen gehen aus
 	var r := BrFighter.new()
 	r.take_in(Rules.make_item("rocket", 4))
@@ -167,7 +169,7 @@ func _test_fighter() -> void:
 	var q := BrFighter.new()
 	q.take_in(Rules.make_item("sniper", 4))
 	q.take_in(Rules.make_item("sniper", 4))
-	_check(q.try_fire(1.0) and q.select(1) and not q.try_fire(1.2), "Waffentausch umgeht die Feuerrate")
+	_check(q.try_fire(1.0) and q.select(2) and not q.try_fire(1.2), "Waffentausch umgeht die Feuerrate")
 	# Die Sniper feuert in beiden Stufen gleich langsam (TIME_GRACE gleicht nur Netzruckler aus)
 	for rarity: int in [3, 4]:
 		var s := BrFighter.new()
@@ -177,24 +179,28 @@ func _test_fighter() -> void:
 	# Stapel, voller Rucksack, Tausch
 	var g := BrFighter.new()
 	_check(g.take_in(Rules.make_item("grenade", -1, 2)).is_empty() and g.take_in(Rules.make_item("grenade", -1, 2)).is_empty()
-			and g.slots[0]["count"] == 3 and g.slots[1]["count"] == 1, "Granaten stapeln: %s" % [g.slots])
+			and g.slots[1]["count"] == 3 and g.slots[2]["count"] == 1, "Granaten stapeln: %s" % [g.slots])
 	for kind: String in ["pistol", "smg", "shotgun"]:
 		g.take_in(Rules.make_item(kind, 0))
 	_check(not g.slots.has({}), "Plätze: %s" % [g.slots])
-	_check(g.take_in(Rules.make_item("grenade", -1, 3)).get("count") == 1 and g.slots[1]["count"] == 3, "Rest bleibt liegen")
-	_check(g.take_in(Rules.make_item("grenade", -1, 1)).get("count") == 1 and g.slots[0]["count"] == 3, "voller Stapel getauscht")
-	g.select(2)
+	_check(g.take_in(Rules.make_item("grenade", -1, 3)).get("count") == 1 and g.slots[2]["count"] == 3, "Rest bleibt liegen")
+	_check(g.take_in(Rules.make_item("grenade", -1, 1)).get("count") == 1 and g.slots[1]["count"] == 3, "voller Stapel getauscht")
+	g.select(0)
+	_check(g.take_in(Rules.make_item("rifle", 4)).get("kind") == "rifle" and Rules.is_knife(g.item()), "Messer getauscht")
+	_check(g.drop_selected().is_empty() and Rules.is_knife(g.item()), "Messer abgelegt")
+	g.select(3)
 	_check(g.take_in(Rules.make_item("rifle", 4)).get("kind") == "pistol" and g.item()["kind"] == "rifle", "Tausch mit dem gewählten Platz")
-	_check(g.drop_selected()["kind"] == "rifle" and g.item().is_empty() and g.drop_all().size() == 4, "Ablegen")
+	_check(g.drop_selected()["kind"] == "rifle" and g.item().is_empty() and g.drop_all().size() == 4
+			and Rules.is_knife(g.slots[0]), "Ablegen (Messer bleibt)")
 	# Heilung und Schild
 	var h := BrFighter.new()
 	h.take_in(Rules.make_item("bandage", -1, 2))
 	_check(not h.start_use(0.0, 100.0, 0.0), "Verband bei vollem Leben")
 	_check(h.start_use(0.0, 50.0, 0.0) and h.tick(1.9) == "" and not h.start_use(1.0, 50.0, 0.0), "Verband zu früh fertig")
-	_check(h.tick(2.0) == "bandage" and h.slots[0]["count"] == 1 and h.tick(9.0) == "", "Verband")
+	_check(h.tick(2.0) == "bandage" and h.slots[1]["count"] == 1 and h.tick(9.0) == "", "Verband")
 	h.start_use(10.0, 50.0, 0.0)
-	h.select(1)
-	_check(h.tick(20.0) == "" and h.slots[0]["count"] == 1, "Platzwechsel bricht Heilen nicht ab")
+	h.select(2)
+	_check(h.tick(20.0) == "" and h.slots[1]["count"] == 1, "Platzwechsel bricht Heilen nicht ab")
 	_check(BrFighter.apply_use("bandage", 50.0, 0.0) == [80.0, 0.0] and BrFighter.apply_use("bandage", 90.0, 5.0) == [100.0, 5.0]
 			and BrFighter.apply_use("medkit", 1.0, 7.0) == [100.0, 7.0] and BrFighter.apply_use("shield", 40.0, 30.0) == [40.0, 80.0]
 			and BrFighter.apply_use("shield", 40.0, 70.0) == [40.0, 100.0], "Wirkung von Heilung und Schild")
@@ -206,46 +212,60 @@ func _test_fighter() -> void:
 ## Umsortieren: was man hält, bleibt in der Hand, mit Munition, Nachladen und Benutzen.
 func _test_swap() -> void:
 	var f := BrFighter.new()
-	_check(not f.swap(0, 1), "zwei leere Plätze getauscht")
+	_check(not f.swap(1, 2), "zwei leere Plätze getauscht")
+	_check(not f.swap(0, 2) and Rules.is_knife(f.slots[0]), "Messer verschoben")
 	f.take_in(Rules.make_item("rifle", 2))
 	f.take_in(Rules.make_item("sniper", 4))
 	f.take_in(Rules.make_item("bandage", -1, 2))
 	var before := f.slots.duplicate(true)
 	f.dirty = false
-	for bad: Array in [[0, 0], [-1, 0], [0, -1], [0, 5], [5, 0], [99, -99], [3, 4]]:
+	for bad: Array in [[1, 1], [-1, 1], [1, -1], [1, 6], [6, 1], [99, -99], [4, 5], [0, 1], [1, 0], [0, 4]]:
 		_check(not f.swap(bad[0], bad[1]), "Tausch %s geht" % [bad])
-	_check(f.slots == before and f.selected == 0 and not f.dirty, "ungültiger Tausch ändert etwas: %s" % [f.slots])
+	_check(f.slots == before and f.selected == 1 and not f.dirty, "ungültiger Tausch ändert etwas: %s" % [f.slots])
 	# Nachladen läuft weiter und trifft die richtige Waffe
 	f.try_fire(1.0)
 	f.start_reload(1.5)
-	_check(f.swap(0, 3) and f.selected == 3 and f.item()["kind"] == "rifle" and f.item()["ammo"] == 29 and f.slots[0].is_empty()
+	_check(f.swap(1, 4) and f.selected == 4 and f.item()["kind"] == "rifle" and f.item()["ammo"] == 29 and f.slots[1].is_empty()
 			and f.reload_end > 0.0 and f.dirty, "gehaltene Waffe auf einen leeren Platz")
 	_check(not f.try_fire(2.0), "Tausch bricht Nachladen ab")
-	_check(f.swap(1, 3) and f.selected == 1 and f.slots[3]["kind"] == "sniper" and f.slots[3]["ammo"] == 5, "Tausch mit einem vollen Platz")
+	_check(f.swap(2, 4) and f.selected == 2 and f.slots[4]["kind"] == "sniper" and f.slots[4]["ammo"] == 5, "Tausch mit einem vollen Platz")
 	f.tick(1.5 + 2.2)
-	_check(f.slots[1]["kind"] == "rifle" and f.slots[1]["ammo"] == 30 and f.slots[3]["ammo"] == 5, "Nachladen nach dem Tausch: %s" % [f.slots])
+	_check(f.slots[2]["kind"] == "rifle" and f.slots[2]["ammo"] == 30 and f.slots[4]["ammo"] == 5, "Nachladen nach dem Tausch: %s" % [f.slots])
 	# Feuerrate: der Tausch umgeht sie nicht
-	f.select(3)
-	_check(f.try_fire(10.0) and f.swap(3, 0) and f.selected == 0 and not f.try_fire(10.5) and f.item()["ammo"] == 4, "Tausch umgeht die Feuerrate")
+	f.select(4)
+	_check(f.try_fire(10.0) and f.swap(4, 1) and f.selected == 1 and not f.try_fire(10.5) and f.item()["ammo"] == 4, "Tausch umgeht die Feuerrate")
 	# Andere Plätze: die Hand bleibt, wo sie ist
-	_check(f.swap(1, 2) and f.selected == 0 and f.slots[1]["kind"] == "bandage" and f.slots[1]["count"] == 2, "fremde Plätze tauschen")
+	_check(f.swap(2, 3) and f.selected == 1 and f.slots[2]["kind"] == "bandage" and f.slots[2]["count"] == 2, "fremde Plätze tauschen")
 	# Benutzen läuft weiter und verbraucht den richtigen Stapel
-	f.select(1)
+	f.select(2)
 	f.start_use(20.0, 50.0, 0.0)
-	_check(f.swap(1, 4) and f.is_using() and f.tick(22.0) == "bandage" and f.slots[4]["count"] == 1, "Benutzen nach dem Tausch")
+	_check(f.swap(2, 5) and f.is_using() and f.tick(22.0) == "bandage" and f.slots[5]["count"] == 1, "Benutzen nach dem Tausch")
 	# Ablegen trifft, was man hält
-	_check(f.swap(2, 4) and f.selected == 2 and f.drop_selected()["kind"] == "bandage" and f.slots[4]["kind"] == "rifle", "Ablegen nach dem Tausch")
+	_check(f.swap(3, 5) and f.selected == 3 and f.drop_selected()["kind"] == "bandage" and f.slots[5]["kind"] == "rifle", "Ablegen nach dem Tausch")
 	# Leere Hand bleibt stehen und bekommt den Gegenstand, von beiden Seiten
-	_check(f.item().is_empty() and f.swap(4, 2) and f.selected == 2 and f.item()["kind"] == "rifle", "in die leere Hand gezogen")
+	_check(f.item().is_empty() and f.swap(5, 3) and f.selected == 3 and f.item()["kind"] == "rifle", "in die leere Hand gezogen")
 	f.drop_selected()
-	_check(f.swap(2, 0) and f.selected == 2 and f.item()["kind"] == "sniper", "leere Hand als erster Platz")
+	_check(f.swap(3, 1) and f.selected == 3 and f.item()["kind"] == "sniper", "leere Hand als erster Platz")
 	_check(f.drop_all().size() == 1, "beim Tauschen ging etwas verloren")
+
+
+## Das Messer: nie Beute, immer grau.
+func _test_knife_rules() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 3000:
+		var rolled: Array = Rules.roll_chest(rng) + Rules.roll_drop(rng) + [Rules.roll_ground(rng)]
+		for item: Dictionary in rolled:
+			_check(not Rules.is_knife(item), "Messer als Beute")
+	var knife := Rules.make_item("knife")
+	_check(knife["rarity"] == Rules.Rarity.GRAY and Rules.label(knife) == "Messer (Grau)" and Rules.knife_damage() == 20.0
+			and Rules.unpack(Rules.pack([knife])) == [knife], "Messer: %s" % [knife])
 
 
 ## Jeder Gegenstand hat ein Modell, aus dem das Vorschaubild entsteht (gezeichnet wird nur mit Grafik).
 func _test_icons() -> void:
 	var keys := BrIcons.all_keys()
-	_check(keys.size() == Rules.WEAPONS.size() * 5 + Rules.ITEMS.size(), "%d Vorschaubilder" % keys.size())
+	_check(keys.size() == Rules.WEAPONS.size() * 5 + Rules.ITEMS.size() + 1, "%d Vorschaubilder" % keys.size())
 	var maker := BrIcons.new()
 	for key: Array in keys:
 		var model := maker._make_model(key[0], key[1], 1.6)
@@ -287,6 +307,7 @@ func _test_game() -> void:
 	await _test_out()
 	await _test_local()
 	await _test_inventory()
+	await _test_knife()
 	_stop()
 	_done.append("solo")
 
@@ -432,7 +453,7 @@ func _test_loot() -> void:
 	_check(_combat.server_interact(1, false, fresh[0]), "Aufheben")
 	_game._clock += 1.0
 	_check(not _combat.server_interact(2, false, fresh[0]), "zweimal aufgehoben")
-	_check(_combat.fighters[1].slots.filter(func(s: Dictionary) -> bool: return not s.is_empty()).size() == 1
+	_check(_combat.fighters[1].slots.filter(func(s: Dictionary) -> bool: return not s.is_empty()).size() == 2
 			and _combat.fighters[2].slots.count({}) == 5, "Inventar nach dem Aufheben")
 	# Nicht durch die Hauswand: außen an der Nordwand, Kiste innen
 	_place(1, chest + Vector3(0, 0, -1.9))
@@ -621,7 +642,7 @@ func _test_vitals() -> void:
 	_check(_game._shield[2] == 100.0 and _combat.fighters[2].item()["count"] == 1, "Schild: %s" % _game._shield[2])
 	_check(not _combat.server_primary(2, _spot, false), "Trank bei vollem Schild")
 	_give(2, "medkit")
-	_combat.fighters[2].select(1)
+	_combat.fighters[2].select(2)
 	_combat.server_primary(2, _spot, false)
 	_game._clock += 5.1
 	_combat.server_tick(0.1)
@@ -668,7 +689,7 @@ func _test_local() -> void:
 	_game._camera.snap_to_target()
 	await _frames()
 	_combat.server_tick(0.1)
-	_check(_combat.own_slots[0].get("kind") == "rifle" and _combat._hud.active, "Anzeige kennt das Inventar nicht")
+	_check(_combat.own_slots[1].get("kind") == "rifle" and _combat._hud.active, "Anzeige kennt das Inventar nicht")
 	# Lauftempo: gesenkt, und der Server nimmt es mit Spielraum an
 	var run: float = PlayerAvatar.SPEED * _avatars.local_avatar.speed_factor
 	_check(_near(run, PlayerAvatar.SPEED * Rules.RUN_SPEED) and run < _game.MAX_RUN and run * Rules.USE_SPEED < Rules.USE_MAX_RUN,
@@ -684,10 +705,10 @@ func _test_local() -> void:
 	_check(_avatars.get_avatar(1).character.holds_item and _combat._face_time > 0.0, "Figur dreht sich nicht zum Ziel")
 	# Platz 2 per Taste, dann per Server bestätigt
 	var key := InputEventKey.new()
-	key.physical_keycode = KEY_2
+	key.physical_keycode = KEY_3
 	key.pressed = true
 	_combat._unhandled_input(key)
-	_check(_combat.own_selected == 1 and _combat.fighters[1].selected == 1, "Taste 2 wählt nicht Platz 2")
+	_check(_combat.own_selected == 2 and _combat.fighters[1].selected == 2, "Taste 3 wählt nicht Platz 3")
 	key.physical_keycode = KEY_G
 	_combat._unhandled_input(key)
 	_check(_combat.fighters[1].item().is_empty(), "G legt nicht ab")
@@ -714,24 +735,24 @@ func _test_server_swap() -> void:
 	_give(2, "rifle", 2)
 	_give(2, "sniper", 3)
 	var fighter: BrFighter = _combat.fighters[2]
-	_check(_combat.server_swap(2, 0, 4) and fighter.slots[4]["kind"] == "rifle" and fighter.selected == 4, "Server tauscht nicht")
+	_check(_combat.server_swap(2, 1, 5) and fighter.slots[5]["kind"] == "rifle" and fighter.selected == 5, "Server tauscht nicht")
 	_check(_combat.fighters[3].slots.count({}) == 5, "Tausch trifft andere")
-	for bad: Array in [[4, 5], [-1, 4], [4, 4], [0, 2]]:
+	for bad: Array in [[5, 6], [-1, 5], [5, 5], [1, 3], [0, 5], [5, 0]]:
 		_check(not _combat.server_swap(2, bad[0], bad[1]), "Server nimmt Tausch %s an" % [bad])
-	_check(not _combat.server_swap(77, 0, 1), "Fremder tauscht")
+	_check(not _combat.server_swap(77, 1, 2), "Fremder tauscht")
 	# In der Luft, sterbend und nach dem Ausscheiden nicht; die Anzeige wird berichtigt
 	_game._phase[2] = _game.Phase.CHUTE
 	fighter.dirty = false
-	_check(not _combat.server_swap(2, 4, 0) and fighter.slots[4]["kind"] == "rifle" and fighter.dirty, "tauscht am Fallschirm")
+	_check(not _combat.server_swap(2, 5, 1) and fighter.slots[5]["kind"] == "rifle" and fighter.dirty, "tauscht am Fallschirm")
 	_game._phase[2] = _game.Phase.GROUND
 	_game._died[2] = [_game.Cause.ZONE, -1]
-	_check(not _combat.server_swap(2, 4, 0), "tauscht sterbend")
+	_check(not _combat.server_swap(2, 5, 1), "tauscht sterbend")
 	_game._died.clear()
 	# Nach dem Tausch schießt und legt man ab, was man hält
-	_check(_combat.server_primary(2, _chest_at(3), false) and fighter.slots[4]["ammo"] == 29, "schießt nach dem Tausch nicht")
+	_check(_combat.server_primary(2, _chest_at(3), false) and fighter.slots[5]["ammo"] == 29, "schießt nach dem Tausch nicht")
 	var lying: int = _loot.items.size()
 	_combat.server_drop(2)
-	_check(fighter.slots[4].is_empty() and fighter.slots[1]["kind"] == "sniper" and _loot.items.size() == lying + 1, "Ablegen nach dem Tausch")
+	_check(fighter.slots[5].is_empty() and fighter.slots[2]["kind"] == "sniper" and _loot.items.size() == lying + 1, "Ablegen nach dem Tausch")
 	_combat._shots.clear()
 
 
@@ -776,29 +797,29 @@ func _test_inventory() -> void:
 		_check(get_viewport().get_visible_rect().encloses(window.slot_rect(i)), "Platz %d liegt außerhalb" % i)
 	# Ziehen: Gewehr (in der Hand) auf Platz 5
 	_combat._trigger = true
-	_mouse(at.call(0), true)
-	_mouse(at.call(4), false)
-	_check(kinds.call() == ["", "grenade", "", "", "rifle"] and _combat.fighters[1].selected == 4 and _combat.own_selected == 4,
+	_mouse(at.call(1), true)
+	_mouse(at.call(5), false)
+	_check(kinds.call() == ["knife", "", "grenade", "", "", "rifle"] and _combat.fighters[1].selected == 5 and _combat.own_selected == 5,
 			"Ziehen tauscht nicht: %s" % [kinds.call()])
 	_game._process(0.016)
-	_check(not _combat._trigger and not _combat._clicked and _combat._shots.is_empty() and _combat.fighters[1].slots[4]["ammo"] == 30, "Inventar schießt")
-	_check(_combat._hud.slots[4].get("kind") == "rifle" and _combat._hud.selected == 4, "Slot-Leiste folgt nicht")
+	_check(not _combat._trigger and not _combat._clicked and _combat._shots.is_empty() and _combat.fighters[1].slots[5]["ammo"] == 30, "Inventar schießt")
+	_check(_combat._hud.slots[5].get("kind") == "rifle" and _combat._hud.selected == 5, "Slot-Leiste folgt nicht")
 	# Klick nimmt in die Hand, Ziehen von einem leeren Platz und ins Leere tut nichts
+	_mouse(at.call(2), true)
+	_mouse(at.call(2), false)
+	_check(_combat.fighters[1].selected == 2 and _combat.own_selected == 2, "Klick nimmt nicht in die Hand")
 	_mouse(at.call(1), true)
-	_mouse(at.call(1), false)
-	_check(_combat.fighters[1].selected == 1 and _combat.own_selected == 1, "Klick nimmt nicht in die Hand")
-	_mouse(at.call(0), true)
-	_mouse(at.call(1), false)
-	_mouse(at.call(1), true)
+	_mouse(at.call(2), false)
+	_mouse(at.call(2), true)
 	_mouse(Vector2(5, 5), false)
-	_check(kinds.call() == ["", "grenade", "", "", "rifle"] and window.is_open(), "leerer Platz gezogen: %s" % [kinds.call()])
+	_check(kinds.call() == ["knife", "", "grenade", "", "", "rifle"] and window.is_open(), "leerer Platz gezogen: %s" % [kinds.call()])
 	# Zifferntaste über einem Gegenstand
-	_mouse(at.call(4), false)
-	_press(KEY_3)
-	_check(kinds.call() == ["", "grenade", "rifle", "", ""] and _combat.own_selected == 1, "Taste 3 über Platz 5: %s" % [kinds.call()])
-	_mouse(at.call(0), false)
-	_press(KEY_3)
-	_check(_combat.fighters[1].selected == 2, "Taste 3 über einem leeren Platz wählt nicht")
+	_mouse(at.call(5), false)
+	_press(KEY_4)
+	_check(kinds.call() == ["knife", "", "grenade", "rifle", "", ""] and _combat.own_selected == 2, "Taste 4 über Platz 6: %s" % [kinds.call()])
+	_mouse(at.call(1), false)
+	_press(KEY_4)
+	_check(_combat.fighters[1].selected == 3, "Taste 4 über einem leeren Platz wählt nicht")
 	# ESC, Klick daneben und Tab schließen
 	_press(KEY_ESCAPE)
 	_check(not window.is_open() and not GameManager.local_menu_open, "ESC schließt das Inventar nicht")
@@ -816,7 +837,7 @@ func _test_inventory() -> void:
 	# Pausenmenü, Tod und Rundenende schließen; dann geht es auch nicht auf
 	for way: String in ["Menü", "Tod", "Ende"]:
 		_press(KEY_TAB)
-		_mouse(at.call(2), true)
+		_mouse(at.call(3), true)
 		_check(window.is_open(), "geht nicht auf: " + way)
 		match way:
 			"Menü":
@@ -828,9 +849,9 @@ func _test_inventory() -> void:
 		_game._process(0.016)
 		window._process(0.016)
 		_check(not window.is_open() and window._pressed == -1, "bleibt offen: " + way)
-		_mouse(at.call(0), false)
+		_mouse(at.call(1), false)
 		_press(KEY_TAB)
-		_check(not window.is_open() and kinds.call()[2] == "rifle", "geht auf: " + way)
+		_check(not window.is_open() and kinds.call()[3] == "rifle", "geht auf: " + way)
 		GameManager.local_menu_open = false
 		if not _game._alive.has(1):
 			_game._alive.append(1)
@@ -964,7 +985,7 @@ func _test_down() -> void:
 			and not _avatars.get_avatar(4).character.get_node("Model/NameTag").visible, "Namen der Mitspieler")
 	_give(2, "rifle", 2)
 	_give(2, "medkit")
-	_combat.fighters[2].select(1)
+	_combat.fighters[2].select(2)
 	_game._health[2] = 40.0
 	_check(_combat.server_primary(2, _spot, false) and _combat.fighters[2].is_using(), "Heilen beginnt nicht")
 	var items: int = _loot.items.size()
@@ -976,9 +997,9 @@ func _test_down() -> void:
 	_check(not _combat.fighters[2].is_using(), "Heilen läuft am Boden weiter")
 	_check(not _game.can_fight(2), "Liegender darf kämpfen")
 	_game._clock += 6.0
-	_combat.fighters[2].select(0)
-	_check(not _combat.server_primary(2, _chest_at(4), true), "Liegender schießt")
 	_combat.fighters[2].select(1)
+	_check(not _combat.server_primary(2, _chest_at(4), true), "Liegender schießt")
+	_combat.fighters[2].select(2)
 	_check(not _combat.server_primary(2, _spot, false), "Liegender heilt sich")
 	_combat.server_drop(2)
 	_loot.spill([Rules.make_item("pistol", 0)], _avatars.position_of(2), 0.0)
@@ -1418,3 +1439,44 @@ func _test_team_end() -> void:
 	_game._zone.centers.assign([Vector2(_spot.x, _spot.z)])
 	_game._finish_game()
 	_check(_game._make_survival_ranking() == [[1, 2, 3, 4], [5, 6]], "Zeitlimit: %s" % [_game._make_survival_ranking()])
+
+
+# --- Messer: Treffer vorn in Reichweite, nicht hinten, nicht durch Wände, fällt nie heraus -------------
+
+func _test_knife() -> void:
+	await _reset()
+	_place(1, _spot)
+	_place(2, _spot + Vector3(0, 0, -1.5))
+	await _frames()
+	_check(Rules.is_knife(_combat.fighters[1].item()) and _combat.fighters[1].selected == Rules.KNIFE_SLOT, "Messer nicht in der Hand")
+	_combat._shots.clear()
+	_check(_combat.server_primary(1, _chest_at(2), false) and _near(_game._health[2], 80.0), "Stich: %s" % _game._health[2])
+	_check(_combat._shots.size() == 1 and _combat._shots[0][2].size() == 1, "Stich nicht gemeldet: %s" % [_combat._shots])
+	_check(not _combat.server_primary(1, _chest_at(2), false) and _near(_game._health[2], 80.0), "Stich ohne Pause")
+	_game._clock += 1.0
+	_check(_combat.server_primary(1, _spot + Vector3(0, 1.4, 5.0), false) and _near(_game._health[2], 80.0), "trifft nach hinten")
+	_game._clock += 1.0
+	_place(2, _spot + Vector3(0, 0, -2.6))
+	await _frames()
+	_combat.server_primary(1, _chest_at(2), false)
+	_check(_near(_game._health[2], 80.0), "trifft zu weit")
+	# Durch die Hauswand: einer außen an der Nordwand, einer innen bei der Kiste
+	var chest: Vector3 = _loot.chests[0]["pos"]
+	_place(1, chest + Vector3(0, 0, -1.9))
+	_place(2, chest)
+	await _frames()
+	_game._clock += 1.0
+	_combat.server_primary(1, _chest_at(2), false)
+	_check(_near(_game._health[2], 80.0), "Stich durch die Wand")
+	# Ausgeschieden: das Messer bleibt nicht liegen
+	_place(1, _spot)
+	_place(2, _spot + Vector3(0, 0, 5))
+	_give(2, "pistol", 1)
+	var count: int = _loot.items.size()
+	_game.server_damage(2, 500.0, _game.Cause.PLAYER, 1)
+	_game._flush_deaths()
+	_check(_loot.items.size() == count + 1, "Inventar mit Messer: %d" % (_loot.items.size() - count))
+	_check(not _loot.items.values().any(func(i: Dictionary) -> bool: return Rules.is_knife(i["item"])), "Messer liegt in der Welt")
+	_combat.server_drop(1)
+	_check(Rules.is_knife(_combat.fighters[1].slots[0]), "Messer abgelegt")
+	await _frames()

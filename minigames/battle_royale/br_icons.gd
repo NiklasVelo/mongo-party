@@ -34,7 +34,8 @@ static func prepare(parent: Node) -> void:
 static func all_keys() -> Array:
 	var keys: Array = []
 	for kind: String in Rules.KINDS:
-		for rarity in (range(Rules.RARITY_NAMES.size()) if Rules.WEAPONS.has(kind) else [-1]):
+		var rarities: Array = [Rules.Rarity.GRAY] if kind == "knife" else [-1]
+		for rarity in (range(Rules.RARITY_NAMES.size()) if Rules.WEAPONS.has(kind) else rarities):
 			keys.append([kind, rarity])
 	return keys
 
@@ -90,7 +91,7 @@ func _make_stage(pixels: Vector2i, rows: int) -> SubViewport:
 ## Modell, gedreht, auf ein Feld verkleinert oder vergrößert und um den Ursprung zentriert.
 func _make_model(kind: String, rarity: int, wide: float) -> Node3D:
 	var model := Models.make_item(kind, rarity)
-	var view := WEAPON_VIEW if Rules.WEAPONS.has(kind) else ITEM_VIEW
+	var view := WEAPON_VIEW if Rules.WEAPONS.has(kind) or kind == "knife" else ITEM_VIEW
 	model.basis = Basis.from_euler(Vector3(view.x, 0, view.z), EULER_ORDER_XYZ) * Basis(Vector3.UP, view.y)
 	var low := Vector3.INF
 	var high := -Vector3.INF

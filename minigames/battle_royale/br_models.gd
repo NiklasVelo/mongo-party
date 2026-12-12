@@ -54,6 +54,15 @@ const PARTS := {
 		[Vector3(0.18, 0.24, 0.18), Vector3(0, -0.03, 0), Color(0.2, 0.5, 1.0)], [Vector3(0.1, 0.1, 0.1), Vector3(0, 0.13, 0), Color(0.55, 0.75, 1.0)],
 		[Vector3(0.08, 0.05, 0.08), Vector3(0, 0.2, 0), WOOD],
 	],
+	# Klinge nach -Z: Griff mit Wicklung, Parierstange, Klinge mit Schneide und Spitze
+	"knife": [
+		[Vector3(0.045, 0.055, 0.15), Vector3(0, 0, 0.09), METAL], [Vector3(0.05, 0.06, 0.025), Vector3(0, 0, 0.05), STEEL],
+		[Vector3(0.05, 0.06, 0.025), Vector3(0, 0, 0.13), STEEL], [Vector3(0.12, 0.035, 0.03), Vector3(0, 0, 0.0), STEEL],
+		[Vector3(0.018, 0.06, 0.22), Vector3(0, 0.005, -0.125), Color(0.78, 0.8, 0.84)],
+		[Vector3(0.012, 0.018, 0.2), Vector3(0, -0.032, -0.115), Color(0.93, 0.95, 0.98)],
+		[Vector3(0.016, 0.035, 0.06), Vector3(0, -0.005, -0.255), Color(0.78, 0.8, 0.84)],
+		[Vector3(0.012, 0.015, 0.04), Vector3(0, -0.012, -0.295), Color(0.93, 0.95, 0.98)],
+	],
 	"chest": [
 		[Vector3(1.0, 0.45, 0.62), Vector3(0, 0.225, 0), WOOD], [Vector3(1.04, 0.22, 0.66), Vector3(0, 0.56, 0), Color(0.5, 0.32, 0.17)],
 		[Vector3(0.1, 0.7, 0.7), Vector3(-0.35, 0.35, 0), STEEL], [Vector3(0.1, 0.7, 0.7), Vector3(0.35, 0.35, 0), STEEL],
@@ -76,6 +85,7 @@ const GLOW_PARTS := {
 	"shotgun": [Vector3(0.086, 0.03, 0.2), Vector3(0, 0.03, -0.06)],
 	"sniper": [Vector3(0.076, 0.03, 0.3), Vector3(0, 0.03, -0.12)],
 	"rocket": [Vector3(0.186, 0.186, 0.1), Vector3(0, 0.04, -0.4)],
+	"knife": [Vector3(0.05, 0.062, 0.03), Vector3(0, 0, 0.165)],
 }
 
 static var _meshes: Dictionary = {}

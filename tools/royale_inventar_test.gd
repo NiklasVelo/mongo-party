@@ -44,7 +44,7 @@ func _process(delta: float) -> void:
 	if game._phase.get(own) == game.Phase.PLANE and game._clock > 8.0 and _jump_wait <= 0.0:
 		_jump_wait = 2.0
 		game.rpc_server(&"_rpc_jump")
-	if not _started and _combat._hud.active and not _combat.own_slots[0].is_empty():
+	if not _started and _combat._hud.active and not _combat.own_slots[1].is_empty():
 		_started = true
 		if NetworkManager.get_player_name(own) == "Anna":
 			_anna()
@@ -92,17 +92,17 @@ func _anna() -> void:
 	var yaw: float = _combat._camera.yaw
 	_key(KEY_TAB)
 	_check(window.is_open() and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Tab öffnet, Maus frei")
-	await _drag(0, 4)
+	await _drag(1, 5)
 	await _wait(3.5)
-	_check(_kinds() == ["", "sniper", "grenade", "shield", "rifle"] and _combat.own_selected == 4, "Gewehr in der Hand auf Platz 5: %s" % [_kinds()])
-	_check(_combat.own_slots[4].get("ammo") == 30, "Nachladen lief nach dem Umsortieren weiter, kein Schuss abgegeben")
+	_check(_kinds() == ["knife", "", "sniper", "grenade", "shield", "rifle"] and _combat.own_selected == 5, "Gewehr in der Hand auf Platz 6: %s" % [_kinds()])
+	_check(_combat.own_slots[5].get("ammo") == 30, "Nachladen lief nach dem Umsortieren weiter, kein Schuss abgegeben")
 	_check(_combat._camera.yaw == yaw, "Kamera dreht sich nicht")
 	# Was ein veränderter Client schicken könnte
-	for bad: Array in [[0, 99], [-1, 2], [2, 2], [5, 0], [-99, 99]]:
+	for bad: Array in [[1, 99], [-1, 3], [3, 3], [6, 1], [-99, 99], [0, 5], [5, 0]]:
 		_combat._rpc_swap.rpc_id(1, bad[0], bad[1])
 	await _wait(1.0)
-	_check(_kinds() == ["", "sniper", "grenade", "shield", "rifle"], "ungültige Tausche ändern nichts")
-	await _drag(4, 1)
+	_check(_kinds() == ["knife", "", "sniper", "grenade", "shield", "rifle"], "ungültige Tausche ändern nichts")
+	await _drag(5, 2)
 	await _wait(0.5)
 	await _shot("inventar")
 	_key(KEY_TAB)
@@ -112,14 +112,14 @@ func _anna() -> void:
 	await _shot("leiste")
 	_key(KEY_G)
 	await _wait(1.0)
-	_check(_kinds() == ["", "", "grenade", "shield", "sniper"], "G legt ab, was man hält: %s" % [_kinds()])
-	_key(KEY_5)
+	_check(_kinds() == ["knife", "", "", "grenade", "shield", "sniper"], "G legt ab, was man hält: %s" % [_kinds()])
+	_key(KEY_6)
 	await _wait(1.0)
 	_combat.primary(_combat._aim_point())
 	await _wait(1.0)
-	_check(_combat.own_selected == 4 and _combat.own_slots[4].get("ammo") == 4, "Taste 5 nimmt, was jetzt auf Platz 5 liegt")
+	_check(_combat.own_selected == 5 and _combat.own_slots[5].get("ammo") == 4, "Taste 6 nimmt, was jetzt auf Platz 6 liegt")
 	_key(KEY_TAB)
-	_mouse(window.slot_rect(2).get_center(), true) # mitten im Ziehen
+	_mouse(window.slot_rect(3).get_center(), true) # mitten im Ziehen
 	_check(window.is_open(), "Inventar offen beim Ausscheiden")
 	while _game._alive.has(NetworkManager.local_id()):
 		await get_tree().process_frame
@@ -130,9 +130,9 @@ func _anna() -> void:
 func _ben() -> void:
 	var window: Control = _combat._inventory
 	_key(KEY_TAB)
-	await _drag(0, 2)
+	await _drag(1, 3)
 	await _wait(1.0)
-	_check(_kinds() == ["", "medkit", "shotgun", "", ""] and _combat.own_selected == 2, "Ben sortiert unabhängig: %s" % [_kinds()])
+	_check(_kinds() == ["knife", "", "medkit", "shotgun", "", ""] and _combat.own_selected == 3, "Ben sortiert unabhängig: %s" % [_kinds()])
 	_check(window.is_open(), "Inventar offen beim Rundenende")
 	while is_instance_valid(_game) and _game._state == _game.State.RUNNING:
 		await get_tree().process_frame

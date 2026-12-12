@@ -277,7 +277,7 @@ func _place_passengers() -> void:
 		avatar.character.anim = "sit"
 
 
-## Emotes nur auf dem Flugzeug (vor dem Absprung): Danach brauchen Inventar und Kampf die Tasten 1–5.
+## Emotes nur auf dem Flugzeug (vor dem Absprung): Danach brauchen Inventar und Kampf die Tasten 1–6.
 func emotes_allowed_now(id: int) -> bool:
 	return _state == State.RUNNING and _phase.get(id) == Phase.PLANE
 

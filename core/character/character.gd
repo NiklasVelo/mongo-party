@@ -30,6 +30,8 @@ var anim := "idle"
 var move_speed := 1.0
 ## Hält etwas mit beiden Händen vor sich (z. B. ein Gewehr): Arme nach vorn.
 var holds_item := false
+## Dauer eines Nahkampfschlags (strike()).
+const STRIKE_TIME := 0.38
 
 @onready var _model: Node3D = $Model
 @onready var _arm_l: Node3D = $Model/ArmL
@@ -46,6 +48,9 @@ var _alpha := 1.0
 var _cosmetics: Dictionary = {}
 var _peer_id := 0
 var _time := 0.0
+## Fortschritt des Nahkampfschlags in Sekunden (-1 = keiner) und ob der Rumpf noch gedreht ist.
+var _strike := -1.0
+var _twisted := false
 var _body_mat := StandardMaterial3D.new()
 var _head_mat := StandardMaterial3D.new()
 var _leg_mat := StandardMaterial3D.new()
@@ -455,16 +460,36 @@ func _process(delta: float) -> void:
 		arm_r = Vector2(1.45, 0.05)
 		arm_l = Vector2(1.35, 0.45)
 
+	var twist := 0.0
+	var k_arm := 1.0 - exp(-15.0 * delta)
+	if _strike >= 0.0:
+		_strike += delta
+		var pose := strike_pose(_strike / STRIKE_TIME)
+		arm_r = pose[0]
+		twist = pose[1]
+		lean += pose[2]
+		k_arm = 1.0 - exp(-45.0 * delta) # schnell, damit der Schlag knallt
+		if _strike >= STRIKE_TIME:
+			_strike = -1.0
 	# Weich zum Ziel überblenden (Emotes schneller und über volle Drehungen hinweg)
 	var k := 1.0 - exp(-(30.0 if _emote else 15.0) * delta)
+	if _strike >= 0.0 or _emote:
+		k_arm = maxf(k_arm, k)
+	else:
+		k_arm = k
 	_arm_l.rotation.x = _blend(_arm_l.rotation.x, arm_l.x, k)
 	_arm_l.rotation.z = _blend(_arm_l.rotation.z, arm_l.y, k)
-	_arm_r.rotation.x = _blend(_arm_r.rotation.x, arm_r.x, k)
-	_arm_r.rotation.z = _blend(_arm_r.rotation.z, arm_r.y, k)
+	_arm_r.rotation.x = _blend(_arm_r.rotation.x, arm_r.x, k_arm)
+	_arm_r.rotation.z = _blend(_arm_r.rotation.z, arm_r.y, k_arm)
 	_leg_l.rotation.x = _blend(_leg_l.rotation.x, leg_l, k)
 	_leg_r.rotation.x = _blend(_leg_r.rotation.x, leg_r, k)
 	_model.position.y = lerpf(_model.position.y, model_y, k)
 	_model.rotation.x = _blend(_model.rotation.x, lean, k)
+	if not _emote_pose and (_strike >= 0.0 or _twisted):
+		_model.rotation.y = lerpf(_model.rotation.y, twist, 1.0 - exp(-30.0 * delta))
+		_twisted = _strike >= 0.0 or absf(_model.rotation.y) > 0.002
+		if not _twisted:
+			_model.rotation.y = 0.0
 	if _emote_pose:
 		_leg_l.rotation.z = _blend(_leg_l.rotation.z, leg_side_l, k)
 		_leg_r.rotation.z = _blend(_leg_r.rotation.z, leg_side_r, k)
@@ -477,6 +502,29 @@ func _process(delta: float) -> void:
 		if _emote == null and _head.rotation.length() < 0.01 \
 				and absf(_model.rotation.y) + absf(_model.rotation.z) < 0.01:
 			_end_emote_pose()
+
+
+## Nahkampfschlag mit dem rechten Arm: ausholen über die Schulter, diagonal quer vor dem Körper
+## nach unten links durchziehen, zurück. Der Rumpf dreht mit. Ein neuer Schlag beginnt von vorn.
+func strike() -> void:
+	_strike = 0.0
+
+
+func is_striking() -> bool:
+	return _strike >= 0.0
+
+
+## Pose des Schlags zum Zeitpunkt p (0..1): [Arm rechts (x, z), Rumpfdrehung, Vorneigung]
+static func strike_pose(p: float) -> Array:
+	var wind := [Vector2(2.95, 0.55), -0.45, 0.0]   # ausgeholt über die Schulter, Rumpf nach rechts
+	var hit := [Vector2(0.95, -0.75), 0.55, -0.18]  # durchgezogen, Rumpf nach links, vorgebeugt
+	var back := [Vector2(0.35, 0.12), 0.0, 0.0]
+	if p < 0.28:
+		return wind
+	if p < 0.55:
+		var f := smoothstep(0.28, 0.55, p)
+		return [wind[0].lerp(hit[0], f), lerpf(wind[1], hit[1], f), lerpf(wind[2], hit[2], f)]
+	return hit if p < 0.7 else back
 
 
 func _blend(from: float, to: float, weight: float) -> float:
