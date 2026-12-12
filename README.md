@@ -985,6 +985,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   `python3 tools/spelling_bee_pruefen.py --schwaebisch`). Weil Schwäbisch keine feste Schreibung hat
   und die Stimme Hochdeutsch spricht, wird das Wort gezeigt (1 s länger als sonst), darunter klein
   die Bedeutung; danach genau so abtippen. Fehlt eine Stufe, kommt die nächstleichtere.
+- **Mutation „Zeichensalat“ (15 %):** Statt Wörtern sinnlose Folgen aus Sonderzeichen
+  (`Rules.SYMBOLS`, ohne tote Tasten und eckige Klammern), je Stufe 4 bis 13 Zeichen
+  (`SYMBOL_LENGTHS`), vom Server ausgewürfelt. Gezeigt statt vorgelesen (2 s länger), Tippzeit x1,6.
+  Sonderzeichen gelten überall als tippbar (`is_letter`); in normalen Runden sind sie einfach falsch.
 
 ## Klavier-Hero
 
@@ -1029,6 +1033,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   anerkannten Stand zurück und lässt ihn zwei Sekunden pausieren (`referee.gd`). Nicht zu erkennen ist ein Programm, das langsamer tippt.
 - Test (auch der Texte): `godot --headless --path . res://tools/fast_typers_test.tscn`.
 - Bots tippen verschieden schnell, vertun sich manchmal und bessern es aus.
+
+- **Mutation „Schwäbisch“ (20 %):** Texte aus `assets/woerter/fast_typers_schwaebisch.txt`
+  (gleiche Regeln wie die normalen Texte, geprüft im `fast_typers_test`), eigener Rekord.
 
 ## Woolblock
 

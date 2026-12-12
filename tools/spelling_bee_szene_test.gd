@@ -31,6 +31,7 @@ func _ready() -> void:
 	await _test_together_leaving()
 	await _test_together_alone()
 	await _test_swabian()
+	await _test_symbols()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -186,6 +187,33 @@ func _test_swabian() -> void:
 	await _press(KEY_ENTER)
 	await get_tree().create_timer(0.3).timeout
 	_check(_game._rules.alive.has(ME), "richtig abgetipptes schwäbisches Wort zählt nicht")
+	await _stop()
+
+
+# --- Mutation „Zeichensalat“ -------------------------------------------------------------
+
+func _test_symbols() -> void:
+	var Rules := preload("res://minigames/spelling_bee/rules.gd")
+	_check(load("res://minigames/spelling_bee/info.tres").get_mutation("zeichensalat") != null, "Zeichensalat nicht angemeldet")
+	var rng := RandomNumberGenerator.new()
+	for level in range(1, 7):
+		var salad := Rules.symbol_salad(level, rng)
+		_check(salad.length() == Rules.SYMBOL_LENGTHS[level], "Länge Stufe %d: %s" % [level, salad])
+		_check(Rules.clean(salad) == salad, "Server würde Zeichen streichen: " + salad)
+		for c in salad:
+			_check(Rules.SYMBOLS.contains(c), "kein Sonderzeichen: " + c)
+	await _start(IDS, "zeichensalat")
+	await _my_turn()
+	var word: String = _game._word
+	await _until(func() -> bool: return _game._state == _game.State.SHOW)
+	_check(_shown().contains(word), "Zeichensalat nicht zu sehen: %s / %s" % [word, _shown()])
+	_check(not _game._voice.playing, "Zeichensalat wird vorgelesen")
+	await _until(func() -> bool: return _game._can_type())
+	await _type_word()
+	_check(_text() == word, "getippt: %s statt %s" % [_text(), word])
+	await _press(KEY_ENTER)
+	await get_tree().create_timer(0.3).timeout
+	_check(_game._rules.alive.has(ME), "richtig getippter Zeichensalat zählt nicht")
 	await _stop()
 
 

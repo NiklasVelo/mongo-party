@@ -4,6 +4,8 @@ extends RefCounted
 ## tools/fast_typers_test.tscn meldet sie.
 
 const PATH := "res://assets/woerter/fast_typers.txt"
+## Mutation „Schwäbisch“: gleiche Regeln, eigene Datei.
+const SWABIAN_PATH := "res://assets/woerter/fast_typers_schwaebisch.txt"
 ## Alle Texte sind ähnlich lang, damit jede Runde etwa gleich lange dauert.
 const MIN_LENGTH := 140
 const MAX_LENGTH := 170
@@ -14,18 +16,18 @@ const FALLBACK := "Der Zettel mit den lustigen Texten ist leider verschwunden. V
 
 
 ## Alle Zeilen der Datei, auch ungültige.
-static func read_lines() -> PackedStringArray:
+static func read_lines(path := PATH) -> PackedStringArray:
 	var lines := PackedStringArray()
-	for line in FileAccess.get_file_as_string(PATH).split("\n"):
+	for line in FileAccess.get_file_as_string(path).split("\n"):
 		line = line.trim_suffix("\r")
 		if line != "" and not line.begins_with("#"):
 			lines.append(line)
 	return lines
 
 
-static func load_all() -> PackedStringArray:
+static func load_all(path := PATH) -> PackedStringArray:
 	var texts := PackedStringArray()
-	for line in read_lines():
+	for line in read_lines(path):
 		var error := get_error(line)
 		if error == "":
 			texts.append(line)
