@@ -23,6 +23,7 @@ const UNLOCK_TEXTS := {
 	"different_wins": ["Gewinne ein Minispiel", "Gewinne %d verschiedene Minispiele"],
 	"team_wins": ["Gewinne eine Runde im Team", "Gewinne %d Runden im Team"],
 	"points": ["Sammle einen Punkt", "Sammle %d Punkte"],
+	"tung_hits": ["Erwische als Tung Tung Tung Sahur einen Spieler", "Erwische als Tung Tung Tung Sahur %d Spieler"],
 }
 
 var id := ""

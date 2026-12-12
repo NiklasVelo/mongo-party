@@ -99,6 +99,15 @@ func add_round(uid: String, results: Array, id: int, minigame_id: String, team_m
 	return _counted(entry)
 
 
+## Zählt ein Ereignis (siehe CosmeticStats.add_count), Ergebnis wie add_round.
+func add_count(uid: String, key: String, amount := 1) -> Dictionary:
+	_load()
+	var entry := _entry(uid)
+	if entry.is_empty() or not CosmeticStats.add_count(entry["cosmetics"], key, amount):
+		return {}
+	return _counted(entry)
+
+
 ## Zählt eine Partie (siehe CosmeticStats.add_match), Ergebnis wie add_round.
 func add_match(uid: String, standings: Array, player_name: String, key: String) -> Dictionary:
 	_load()

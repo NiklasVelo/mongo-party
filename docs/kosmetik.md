@@ -129,6 +129,7 @@ links noch einmal. Teile in Gruppen stehen ganz normal in Kopf-Koordinaten.
 | `{"type": "match_wins", "count": 1}` | ganze Partie gewonnen |
 | `{"type": "last_places", "count": 3}` | Letzter geworden |
 | `{"type": "points", "count": 200}` | Punkte gesammelt |
+| `{"type": "tung_hits", "count": 25}` | als Jäger im Schläger-Minispiel insgesamt so viele Spieler getroffen (Zähler `tung_hits`, siehe `PlayerProfiles.server_count`) |
 
 Runden allein zählen nicht, es müssen mindestens zwei Spieler gewertet werden.
 

@@ -1381,12 +1381,21 @@ Mutation, kein Rekord.
   Gepäckwagen, Kiosk und Aufzugschächten. Alles aus Quadern, ohne Zufall. Hinter den Mauern liegt
   Boden, damit die Weggeschlagenen landen können. Spielerzahl-unabhängige Startplätze in einer
   Reihe über den Bahnsteig.
+- **Verwandlung:** Der Jäger wird für alle sichtbar zu Tung Tung Tung Sahur (`tung_look.gd`): Holzklotz
+  mit Rindenstreifen als Rumpf, dünne Stockarme und -beine, das Holzgesicht der Kosmetik „Triple-T“
+  (`assets/kosmetik/triple_t.json`) statt Kopf und Hut. Jeder Rechner baut es selbst aus der
+  Jäger-Angabe, die schon über `_rpc_begin` kommt; ein dedizierter Server zeigt nichts. Beim
+  Verlassen der Szene wird zurückverwandelt (`TungLook.revert`).
+- **Erfolg „Triple-T“:** Jeder Treffer des Jägers (Schlag oder Wurf) zählt der Spieler-ID als
+  `tung_hits` (`PlayerProfiles.server_count`, gespeichert wie die anderen Zähler in `user://spieler.json`).
+  Gäste und Treffer gegen das eigene zweite Fenster zählen nicht. Bei 25 Treffern insgesamt schaltet
+  das Gesicht „Triple-T“ frei (`{"type": "tung_hits", "count": 25}`).
 - Bots: Gejagte laufen vom Jäger weg und weichen seitlich aus, der Jäger läuft zum Nächsten,
   schlägt in Reichweite, wirft auf 6–16 m und trommelt.
 - Töne: `tung_trommel`, `tung_schlag`, `tung_wurf` (mit `tools/sounds_erzeugen.py` erzeugt).
   Das Menübild ist ein gezeichneter Platzhalter.
 - Tests: `godot --headless --path . res://tools/tung_sahur_test.tscn` (Regeln mit 12 Spielern:
-  Schlag, Kegel, Abklingzeiten, Flug, Trommel, Wurf, Ende, Zeit, Weggehen) und über das Netz
+  Schlag, Kegel, Abklingzeiten, Flug, Trommel, Wurf, Ende, Zeit, Weggehen, Verwandlung, Treffer-Zähler) und über das Netz
   `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
   dieselben Flüge, Trommeln und Würfe auf jedem Rechner, dasselbe Ende).
 

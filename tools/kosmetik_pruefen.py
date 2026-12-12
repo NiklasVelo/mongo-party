@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / "assets/kosmetik"
 SLOTS = ("hair", "face", "beard", "kart")
 COUNT_TYPES = ("rounds", "wins", "matches", "match_wins", "last_places", "win_streak",
-               "different_wins", "team_wins", "points")
+               "different_wins", "team_wins", "points", "tung_hits")
 SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",

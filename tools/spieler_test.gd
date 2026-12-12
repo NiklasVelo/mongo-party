@@ -27,6 +27,7 @@ func _ready() -> void:
 	_test_files()
 	_test_admin()
 	_test_server()
+	_test_tung_hits()
 	_clean()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -323,3 +324,42 @@ func _round(number: int, order: Array) -> void:
 		return { "id": id, "name": "Spieler %d" % id, "place": order.find(id) + 1, "points": 1 })
 	GameManager.phase = GameManager.Phase.ROUND_RESULTS
 	GameManager.state_changed.emit()
+
+
+## „Triple-T“ über den Server: Treffer als Jäger zählen je UID, Gäste und das eigene zweite Fenster nicht,
+## bei 25 kommt das Gesicht, und alles bleibt nach einem Neustart.
+func _test_tung_hits() -> void:
+	var store := _fresh_store()
+	PlayerProfiles._store = store
+	NetworkManager.mode = NetworkManager.Mode.SERVER
+	var me := PlayerIdentity.new(KEY)
+	var other := PlayerIdentity.new(KEY2)
+	_login(32, me)
+	_login(33, other)
+	_login(34, me) # zweites Fenster derselben UID
+	NetworkManager._challenges[35] = PlayerIdentity.make_challenge()
+	NetworkManager._server_login(35, "Gast", "", PackedByteArray())
+	var hits := func() -> int: return store.get_progress(me.uid)["counts"]["tung_hits"]
+	PlayerProfiles.server_count(32, "tung_hits", 33)
+	_check(hits.call() == 1, "Treffer zählt nicht")
+	PlayerProfiles.server_count(32, "tung_hits", 34)
+	_check(hits.call() == 1, "Treffer gegen das eigene zweite Fenster zählt")
+	PlayerProfiles.server_count(35, "tung_hits", 33)
+	_check(store.get_uids().size() == 2, "Gast wird gespeichert")
+	PlayerProfiles.server_count(32, "rounds", 33)
+	_check(store.get_progress(me.uid)["counts"]["rounds"] == 0, "fremder Zähler zählt")
+	for i in 23:
+		PlayerProfiles.server_count(32, "tung_hits", 33)
+	_check(hits.call() == 24 and not store.get_progress(me.uid)["unlocked"].has("triple_t"), "bei 24 schon frei")
+	PlayerProfiles.server_count(32, "tung_hits", 33)
+	_check(hits.call() == 25 and store.get_progress(me.uid)["unlocked"].has("triple_t"), "bei 25 nicht frei")
+	_check(store.get_progress(other.uid)["counts"]["tung_hits"] == 0, "Opfer bekommt den Zähler")
+	# Tragen darf man es jetzt, vorher nicht
+	_check(_wear(32, { "face": "triple_t" }) == { "face": "triple_t" }, "Triple-T lässt sich nicht tragen")
+	_check(_wear(33, { "face": "triple_t" }).is_empty(), "Triple-T ohne Treffer getragen")
+	# Neustart des Servers: Zähler und Freischaltung bleiben
+	PlayerProfiles._store = PlayerStore.new(FILE)
+	_check(PlayerProfiles._store.get_progress(me.uid)["counts"]["tung_hits"] == 25, "Zähler nach Neustart weg")
+	_check(PlayerProfiles._store.get_progress(me.uid)["unlocked"].has("triple_t"), "Triple-T nach Neustart weg")
+	for id in [32, 33, 34, 35]:
+		NetworkManager._on_peer_disconnected(id)

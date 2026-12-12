@@ -11,6 +11,7 @@ extends Minigame
 
 const BotLevel := preload("res://core/bot_level.gd")
 const Map := preload("res://minigames/tung_sahur/tung_map.gd")
+const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 
 ## Sekunden Zeitlimit: 60 bei zwei Spielern, für jeden weiteren 10 mehr.
@@ -168,6 +169,7 @@ func _begin(hunter: int, limit: float) -> void:
 		avatar.speed_factor = HUNTER_SPEED
 		avatar.character.holds_item = true
 		_attach_bat(avatar)
+		_transform_hunter(avatar)
 	_add_feed("%s ist Tung Tung Tung Sahur!" % get_player_name(hunter))
 	if hunter == local_id():
 		_show_message("Du bist Tung Tung Tung Sahur!\nTrifft sie alle!", 3.5)
@@ -177,6 +179,19 @@ func _begin(hunter: int, limit: float) -> void:
 	_set_local_controls()
 	if _avatars.local_avatar and can_capture_mouse() and not _avatars.local_avatar.bot:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Der Jäger wird sichtbar zu Tung Tung Tung Sahur (alle Rechner, Server zeigt nichts an).
+func _transform_hunter(avatar: PlayerAvatar) -> void:
+	if not NetworkManager.is_dedicated_server():
+		TungLook.apply(avatar.character)
+
+
+func _exit_tree() -> void:
+	# Die Figuren gehen mit dem Minispiel, aber sicherheitshalber wieder zurückverwandeln
+	var avatar := _avatars.get_avatar(_hunter) if is_instance_valid(_avatars) and _hunter >= 0 else null
+	if avatar and avatar.character:
+		TungLook.revert(avatar.character, NetworkManager.get_player_color(_hunter))
 
 
 func on_player_left(id: int) -> void:
@@ -363,6 +378,8 @@ func _eliminate(victim: int, dir: Vector3) -> void:
 	NetworkManager.log_info("Tung Sahur: %s ist raus (%.1f s)" % [get_player_name(victim), _elapsed])
 	rpc_clients(&"_rpc_hit", victim, from, dir)
 	_hit(victim, from, dir)
+	# Erfolg „Triple-T“: Treffer als Jäger zählen (nur Server, Gäste und das eigene zweite Fenster nicht)
+	PlayerProfiles.server_count(_hunter, "tung_hits", victim)
 
 
 func _check_end() -> void:
