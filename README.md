@@ -1490,7 +1490,9 @@ Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung (Plan: `d
 - **Zum Testen** (Kommandozeile): `--moba-struct F` (Faktor auf Leben von Turm und Kern, z. B. 0.25),
   `--moba-time S` (Spielzeit in Sekunden), `--moba-champion ID` (alle spielen diesen Champion).
 - **Noch nicht** (spätere Etappen): „Plötzlicher Tod“ und Wiederbelebungszeit nach Spielzeit, Fernkampf-Vasallen, Tastenbelegung im
-  Fenster, Menübild (`assets/modi/liga_der_mongos.webp`), eigene Sounds, `shader_warmup.gd`-Einträge.
+  Fenster, eigene Sounds (bisher klingen Treffer, Fähigkeiten und Türme mit vorhandenen Dateien), `shader_warmup.gd`-Einträge.
+- **Menübild:** `assets/modi/liga_der_mongos.webp` (echtes Spielbild: 6 Spieler, aufgenommen mit
+  `EXTRA="--moba-struct 0.25 --moba-time 90" tools/modus_bild.sh … liga_der_mongos 5 200`, Software-Grafik).
 - **Tests:** `godot --headless --path . res://tools/liga_der_mongos_test.tscn` (Eintrag, Champions, Karte
   und Wegsuche, Teilung, Fähigkeiten, Angriff, Tod, Bauwerke, Wellen, Turmziele, Pakete, Basisheilung, Stufen,
   Bewegungsprüfung, Sieg, Zeitlimit, Weggang, ungerade Zahlen, die vier weiteren Champions mit allen
