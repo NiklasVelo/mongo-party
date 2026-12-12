@@ -5,12 +5,12 @@
 [resource]
 script = ExtResource("1_info")
 id = "mongo_date"
-title = "Mongo-Date"
+title = "Mongo Date"
 description = "Jeder hat sein eigenes Date mit einer sehr seltsamen Gestalt. Wähle die charmantesten Antworten: Die meisten Herzen gewinnen."
 controls = "Maus: Antwort anklicken"
 scene_path = "res://minigames/mongo_date/mongo_date.tscn"
 supports_solo = true
 supports_teams = false
 min_players = 1
-max_players = 8
+max_players = 12
 max_duration = 200.0

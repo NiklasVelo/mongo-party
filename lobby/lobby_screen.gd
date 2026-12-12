@@ -22,6 +22,8 @@ const Wardrobe := preload("res://ui/wardrobe.gd")
 var _color_buttons: Array[Button] = []
 var _background: PartyBackground
 var _modes_button: Button
+var _bot_add_button: Button
+var _bot_remove_button: Button
 
 
 func _ready() -> void:
@@ -45,6 +47,7 @@ func _ready() -> void:
 	emote_button.focus_mode = Control.FOCUS_NONE
 	emote_button.pressed.connect(func() -> void: get_tree().call_group(EmoteWheel.GROUP, "toggle"))
 	wardrobe_button.add_sibling(emote_button)
+	_build_bot_buttons(settings_button)
 	_ready_button.toggled.connect(NetworkManager.request_set_ready)
 	_start_button.pressed.connect(GameManager.request_start_game)
 	_rounds_spin.min_value = GameManager.MIN_ROUNDS
@@ -65,6 +68,39 @@ func _ready() -> void:
 	_refresh()
 	if CmdLine.has_flag("auto-ready"):
 		NetworkManager.request_set_ready(true)
+	# --add-bots N: als Host (nur Entwicklerbuilds) gleich N Bots wie per Knopf starten
+	if DevBots.available() and CmdLine.has_flag("add-bots"):
+		for i in CmdLine.get_value("add-bots", "1").to_int():
+			DevBots.get_instance(get_tree()).add_bot()
+
+
+## Nur Entwicklerbuilds (experimentell, Debug, Editor): Bots als eigene Prozesse hinzufügen/entfernen.
+func _build_bot_buttons(after: Control) -> void:
+	if not DevBots.available():
+		return
+	_bot_add_button = Button.new()
+	_bot_add_button.text = "Bot hinzufügen"
+	_bot_add_button.pressed.connect(func() -> void:
+		DevBots.get_instance(get_tree()).add_bot()
+		_refresh_bot_buttons.call_deferred(true))
+	after.add_sibling(_bot_add_button)
+	_bot_remove_button = Button.new()
+	_bot_remove_button.text = "Bot entfernen"
+	_bot_remove_button.pressed.connect(func() -> void:
+		DevBots.get_instance(get_tree()).remove_bot()
+		_refresh_bot_buttons.call_deferred(true))
+	_bot_add_button.add_sibling(_bot_remove_button)
+
+
+func _refresh_bot_buttons(is_leader: bool) -> void:
+	if _bot_add_button == null:
+		return
+	var bots := DevBots.get_instance(get_tree())
+	# Prozesse gibt es nur auf dem Host-Rechner; ein Client zeigt die Knöpfe nicht.
+	_bot_add_button.visible = NetworkManager.mode == NetworkManager.Mode.HOST and is_leader
+	_bot_remove_button.visible = _bot_add_button.visible
+	_bot_add_button.disabled = not bots.can_add()
+	_bot_remove_button.disabled = bots.bot_count() == 0
 
 
 func _build_color_buttons() -> void:
@@ -120,6 +156,7 @@ func _refresh() -> void:
 	_rounds_spin.editable = is_leader
 
 	_modes_button.text = ModeMenu.summary()
+	_refresh_bot_buttons(is_leader)
 
 	# Start-Button und Hinweis
 	var total := NetworkManager.players.size()

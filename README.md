@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo-Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“ und „Woolblock“ (anfangs ausgeschaltet).
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“ und „Woolblock“ (anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -175,6 +175,13 @@ Was drin ist:
   bzw. `--debug-collisions` usw. gehen. Windows: `MongoParty.console.exe` startet mit Konsole.
 - Alle Entwickler-Argumente aus „Lokal mit mehreren Instanzen testen“ (`--host`, `--minigame`,
   `--mutation`, `--mode`, `--quick`, `--bot` …); die gehen allerdings auch im normalen Spiel.
+- **Bots per Knopf:** Als Host zeigt die Lobby „Bot hinzufügen“ und „Bot entfernen“ (nur im
+  experimentellen Build, Debug-Build und Editor; im normalen Release gibt es die Knöpfe nie). Jeder
+  Bot ist ein eigener Prozess (`--headless -- --join 127.0.0.1 --port <Port> --name BotN --auto-ready
+  --bot --no-intro`), Namen `Bot1`, `Bot2` … (kleinste freie Nummer). Bei voller Lobby
+  (`NetworkManager.MAX_PLAYERS`) ist „Bot hinzufügen“ ausgegraut. „Bot entfernen“ beendet den
+  zuletzt gestarteten; beim Verlassen der Lobby oder Schließen des Spiels werden alle beendet
+  (`core/dev_bots.gd`). `--add-bots N` startet als Host gleich N Bots (zum Testen).
 - Version `<X.Y.Z>-experimental.<Commit>` (Hauptmenü unten rechts, orange): Er spielt **nur mit genau
   demselben Build** zusammen, nie mit dem veröffentlichten Server. Eigener Datenordner
   „Mongo Party Experimental“ (Einstellungen, Spieler-ID, Rekorde), das installierte Spiel bleibt
@@ -1007,7 +1014,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Sekunde zittern die Blöcke, die gleich verschwinden.
 - Sieg: Der Letzte gewinnt. Fallen in einer Runde alle runter, gewinnen alle, die vor dieser
   Runde noch dabei waren. Wer in derselben Runde ausscheidet, teilt den Platz. Nur solo,
-  1 bis 8 Spieler (so viele erlaubt der Server); allein spielt man, bis man fällt.
+  1 bis 12 Spieler (so viele erlaubt der Server); allein spielt man, bis man fällt.
 - Verteilung (`woolblock_rules.gd`): Die Plattform besteht aus zusammenhängenden Farbflächen
   unterschiedlicher Größe. Jede der 6 Farben kommt in mindestens 2 getrennten Flächen von je
   mindestens 4 Blöcken (6 x 6 m) vor, nie als Einzelblock, und liegt in mindestens 3 der 4
@@ -1041,11 +1048,11 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
   Sieger, Dauer, Auflösung) und über das Netz `tools/pferderennen_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
   Bots tippen nach einer kleinen Weile zufällig.
 
-## Mongo-Date
+## Mongo Date
 
 - Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
   seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond …). Nur solo,
-  1 bis 8 Spieler. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
+  1 bis 12 Spieler (ab 11 Spielern gibt es eine Figur zweimal, an verschiedenen Tischen). Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
 - Ablauf im Gleichtakt für alle: Begrüßung (6 s), dann 6 Fragen mit je 4 Antworten (15 s zum
   Anklicken, danach 6 s Reaktion der Figur), zum Schluss ein Abschiedssatz je nach Herzen (6 s).
   Haben alle geantwortet, geht es sofort weiter. Höchstens gut 2 Minuten.
