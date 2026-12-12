@@ -1,0 +1,38 @@
+extends RefCounted
+## Beschreibung eines Champions. Neue Champions: eine Datei in champions/ nach dem Muster von
+## zunder.gd anlegen und in champions.gd eintragen.
+
+const AbilityDef := preload("res://minigames/liga_der_mongos/moba/ability_def.gd")
+
+var id := ""
+var display_name := ""
+var role := ""
+var description := ""
+var color := Color.WHITE
+var max_health := 500.0
+## Schaden wird mit 100 / (100 + Rüstung) verrechnet.
+var armor := 0.0
+## Laufgeschwindigkeit als Faktor auf PlayerAvatar.SPEED.
+var move_speed := 1.0
+var attack_damage := 30.0
+var attack_range := 6.0
+var attack_interval := 0.9
+## Genau vier Fähigkeiten (Q, W, E, R).
+var abilities: Array[AbilityDef] = []
+
+
+## Meldet Fehler in der Beschreibung (leere Liste = in Ordnung).
+func problems() -> Array[String]:
+	var result: Array[String] = []
+	if id == "" or display_name == "" or role == "":
+		result.append("%s: Kennung, Name oder Rolle fehlt" % id)
+	if max_health <= 0.0 or attack_damage <= 0.0 or attack_range <= 0.0 or attack_interval <= 0.0 or move_speed <= 0.0:
+		result.append("%s: Grundwerte müssen größer als 0 sein" % id)
+	if abilities.size() != 4:
+		result.append("%s: %d statt 4 Fähigkeiten" % [id, abilities.size()])
+	for ability in abilities:
+		if ability.name == "" or ability.cooldown <= 0.0 or ability.range <= 0.0:
+			result.append("%s: Fähigkeit „%s“ unvollständig" % [id, ability.name])
+		if ability.targeting == AbilityDef.Targeting.GROUND and ability.radius <= 0.0:
+			result.append("%s: Fähigkeit „%s“ ohne Radius" % [id, ability.name])
+	return result

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "liga_der_mongos"
+title = "Liga der Mongos"
+description = "Zwei Teams, eine Arena: Jeder bekommt einen Champion mit vier Fähigkeiten. Wer mit seinem Team zuerst zehn Gegner besiegt, gewinnt."
+controls = "Rechtsklick laufen/angreifen · Q W E R Fähigkeit (halten = zielen, loslassen = wirken) · S stehen bleiben · Leertaste Kamera · Mausrad zoomen"
+scene_path = "res://minigames/liga_der_mongos/liga_der_mongos.tscn"
+supports_solo = false
+supports_teams = true
+max_teams = 2
+team_names = PackedStringArray("Team Sonne", "Team Mond")
+team_colors = PackedColorArray(1, 0.76, 0.15, 1, 0.2, 0.82, 0.86, 1)
+min_players = 4
+max_players = 12
+off_by_default = true
+max_duration = 190.0

@@ -96,9 +96,10 @@ func _test_sanitize() -> void:
 	_check(ModeSettings.sanitize({ "off": ["gibtsnicht", 3, null, ["x"]], "chances": { 3: 4, KEY: "viel" } })
 			== { "off": [], "chances": {} }, "Unbekanntes angenommen")
 	_check(ModeSettings.sanitize({ "off": _all_ids() }).is_empty(), "alle Modi aus angenommen")
-	# Battle Royale ist anfangs aus. Alle anderen auch auszuschalten, geht trotzdem nicht.
-	_check(ModeSettings.defaults()["off"] == ["battle_royale"], "anfangs aus: %s" % [ModeSettings.defaults()["off"]])
-	_check(ModeSettings.sanitize({ "chances": { KEY: 80 } })["off"] == ["battle_royale"], "ohne „off“ gilt nicht der Standard")
+	# Battle Royale und Liga der Mongos sind anfangs aus. Alle anderen auch auszuschalten, geht trotzdem nicht.
+	var off_at_first := ["battle_royale", "liga_der_mongos"]
+	_check(ModeSettings.defaults()["off"] == off_at_first, "anfangs aus: %s" % [ModeSettings.defaults()["off"]])
+	_check(ModeSettings.sanitize({ "chances": { KEY: 80 } })["off"] == off_at_first, "ohne „off“ gilt nicht der Standard")
 	_check(ModeSettings.sanitize({ "off": ["sumo_ring"] })["off"] == ["sumo_ring"], "Battle Royale lässt sich nicht einschalten")
 	var all_on := ModeSettings.sanitize({ "off": [] })
 	_check(ModeSettings.is_minigame_on(all_on, MinigameRegistry.get_info("battle_royale")), "Battle Royale bleibt aus")
