@@ -9,6 +9,7 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticMesh := preload("res://core/cosmetics/cosmetic_mesh.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const Biplane := preload("res://minigames/flieger/biplane.gd")
 
 const DARK := Color(0.12, 0.12, 0.13)
 const METAL := Color(0.55, 0.56, 0.6)
@@ -33,6 +34,8 @@ var _run_sound: AudioStreamPlayer3D
 var _tire_sound: AudioStreamPlayer3D # Reifenquietschen beim Driften
 var _squeal := 0.0 # 0 = still, 1 = voll
 var _firing := IDLE_RATE # Zündungen pro Sekunde
+var _exhaust: Array[CPUParticles3D] = [] # Abgase aus der Kosmetik ("exhaust")
+static var _exhaust_mat: StandardMaterial3D
 
 ## So viele Zündungen pro Sekunde sind in den beiden Aufnahmen zu hören.
 const IDLE_RATE := 32.0
@@ -132,6 +135,7 @@ func set_cosmetics(ids: Dictionary) -> void:
 	_wheels.clear()
 	_front.clear()
 	_wheel_radius.clear()
+	_exhaust.clear()
 	_chassis = Node3D.new()
 	_body.add_child(_chassis)
 	_axles = Node3D.new()
@@ -148,6 +152,60 @@ func set_cosmetics(ids: Dictionary) -> void:
 	var rear := _wheel_size(data, "rear_radius", 0.34, 0.2, 0.6)
 	_add_axle(-0.85, front, front, width, tire, rim, front)
 	_add_axle(0.8, rear, rear, width, tire, rim, rear)
+	_build_exhaust(CosmeticRegistry.get_cosmetic(id).exhaust)
+
+
+## Abgase aus der Kosmetik: { "pos": [[x, y, z], ...], "strength": 0.5 bis 3, "color": "#rrggbb" }.
+## Rauchwolken steigen aus jeder Öffnung, wachsen und verblassen; sie bleiben in der Welt zurück
+## (local_coords aus), so zieht das Auto eine Fahne hinter sich her. Beim Boost qualmt es schneller.
+func _build_exhaust(data: Dictionary) -> void:
+	var points: Variant = data.get("pos", [])
+	if not points is Array or NetworkManager.is_dedicated_server():
+		return
+	var raw: Variant = data.get("strength", 1.0)
+	var strength := clampf(float(raw), 0.5, 3.0) if raw is float or raw is int else 1.0
+	var color := Color.from_string(str(data.get("color", "")), Color(0.25, 0.25, 0.27))
+	if _exhaust_mat == null:
+		_exhaust_mat = StandardMaterial3D.new()
+		_exhaust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_exhaust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_exhaust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		_exhaust_mat.vertex_color_use_as_albedo = true
+		_exhaust_mat.albedo_texture = Biplane.soft_circle()
+	for point: Variant in (points as Array).slice(0, 4):
+		if not point is Array or point.size() != 3:
+			continue
+		var smoke := CPUParticles3D.new()
+		smoke.position = Vector3(float(point[0]), float(point[1]), float(point[2]))
+		smoke.local_coords = false
+		smoke.amount = roundi(40.0 * strength) # im Rennen fährt man 20 bis 30 m/s: sonst reißt die Fahne
+		smoke.lifetime = 1.4 + 0.5 * strength
+		smoke.direction = Vector3(0, 1, 0.25)
+		smoke.spread = 14.0
+		smoke.gravity = Vector3(0, 1.6, 0) # steigt schnell über die Kamera dahinter
+		smoke.initial_velocity_min = 2.4
+		smoke.initial_velocity_max = 3.6
+		smoke.damping_min = 0.6
+		smoke.damping_max = 1.0
+		smoke.scale_amount_min = 0.35 * (0.7 + 0.3 * strength)
+		smoke.scale_amount_max = 0.6 * (0.7 + 0.3 * strength)
+		var grow := Curve.new()
+		grow.max_value = 3.0
+		grow.add_point(Vector2(0, 0.9))
+		grow.add_point(Vector2(1, 3.0))
+		smoke.scale_amount_curve = grow
+		var fade := Gradient.new()
+		# Der eigene Rauch ist dünner: Die Kamera fährt durch die Fahne, man soll die Strecke noch sehen
+		var alpha := 0.35 if _peer_id > 0 and _peer_id == NetworkManager.local_id() else 0.9
+		fade.colors = PackedColorArray([Color(color, alpha), Color(color.lightened(0.35), 0.0)])
+		smoke.color_ramp = fade
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE * 0.9
+		quad.material = _exhaust_mat
+		smoke.mesh = quad
+		smoke.visibility_aabb = AABB(Vector3(-8, -2, -8), Vector3(16, 14, 16))
+		_chassis.add_child(smoke)
+		_exhaust.append(smoke)
 
 
 func _wheel_size(data: Dictionary, key: String, default: float, low: float, high: float) -> float:
@@ -233,6 +291,8 @@ func animate(delta: float, speed: float, steer: float, drift: int, boosting: boo
 		p.emitting = drift > 0
 	_spark_mat.albedo_color = Color(0.6, 1.4, 3.0) if drift >= 2 else Color(2.5, 1.4, 0.3)
 	_flame.visible = boosting
+	for smoke in _exhaust:
+		smoke.speed_scale = 1.8 if boosting else 1.0
 	_update_engine(delta, speed, boosting)
 	_update_squeal(delta, speed, drift > 0)
 	if boosting:

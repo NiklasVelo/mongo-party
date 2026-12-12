@@ -42,6 +42,8 @@ var parts: Array = []
 var groups: Array = []
 ## Nur Autos: Größe und Farben der Räder, siehe kart.gd
 var wheels: Dictionary = {}
+## Nur Autos: Abgase { "pos": [[x, y, z], ...], "strength", "color" }, siehe kart.gd
+var exhaust: Dictionary = {}
 
 
 ## Übernimmt die JSON-Daten. Liefert "" oder den Grund, warum die Datei nicht taugt.
@@ -62,6 +64,8 @@ func read(new_id: String, data: Variant) -> String:
 		return "'parts' und 'groups' müssen Listen sein"
 	if not data.get("wheels", {}) is Dictionary:
 		return "'wheels' muss in { } stehen"
+	if not data.get("exhaust", {}) is Dictionary:
+		return "'exhaust' muss in { } stehen"
 	id = new_id
 	title = data["name"]
 	description = data["description"]
@@ -71,6 +75,7 @@ func read(new_id: String, data: Variant) -> String:
 	parts = data.get("parts", [])
 	groups = data.get("groups", [])
 	wheels = data.get("wheels", {})
+	exhaust = data.get("exhaust", {})
 	if parts.is_empty() and groups.is_empty():
 		return "keine Bauteile"
 	var unlock: Dictionary = data["unlock"]

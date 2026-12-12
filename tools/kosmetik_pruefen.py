@@ -21,7 +21,7 @@ SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
              "flat", "length", "tip_radius", "turns", "ridge"}
-FILE_KEYS = {"name", "description", "slot", "unlock", "with_crown", "full_head", "parts", "groups", "wheels"}
+FILE_KEYS = {"name", "description", "slot", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust"}
 GROUP_KEYS = {"pivot", "swing", "spin", "mirror", "parts"}
 MAX_TRIANGLES = 4000
 # Autos: Farben des Spielers, Räder {Feld: (Vorgabe, kleinster, größter Wert)} wie in
@@ -318,6 +318,29 @@ def check_wheels(data, kart, errors):
             errors.append(f"wheels: unbekanntes Feld '{key}'")
 
 
+
+def check_exhaust(data, kart, errors):
+    """Abgase (nur Autos): pos = 1 bis 4 Öffnungen im erlaubten Raum, strength 0.5 bis 3, color."""
+    if "exhaust" not in data:
+        return
+    e = data["exhaust"]
+    if not kart or not isinstance(e, dict):
+        errors.append("exhaust gibt es nur bei Autos (slot 'kart') und muss in { } stehen")
+        return
+    pts = e.get("pos")
+    if not isinstance(pts, list) or not 1 <= len(pts) <= 4 or not all(numbers(q, 3) for q in pts):
+        errors.append("exhaust: pos braucht 1 bis 4 Punkte mit je drei Zahlen")
+    elif not all(lo <= q[i] <= hi for q in pts for i, (lo, hi) in enumerate(KART_BOUNDS)):
+        errors.append("exhaust: ein Punkt liegt außerhalb des erlaubten Raums")
+    if "strength" in e and (not numbers([e["strength"]]) or not 0.5 <= e["strength"] <= 3):
+        errors.append("exhaust: strength muss zwischen 0.5 und 3 liegen")
+    if "color" in e and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(e["color"])):
+        errors.append("exhaust: color muss wie \"#39c5bb\" aussehen")
+    for key in e:
+        if key not in ("pos", "strength", "color"):
+            errors.append(f"exhaust: unbekanntes Feld '{key}'")
+
+
 def blocked(tris):
     """Welche freizuhaltenden Räume eines Autos verstellt sind (Dreiecke fein abgetastet)."""
     hit = set()
@@ -364,6 +387,7 @@ def check(path, minigames):
         errors.append("full_head muss true oder false sein")
     kart = data.get("slot") == "kart"
     check_wheels(data, kart, errors)
+    check_exhaust(data, kart, errors)
     u = data.get("unlock")
     if not isinstance(u, dict):
         errors.append("unlock fehlt")

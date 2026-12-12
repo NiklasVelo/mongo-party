@@ -185,6 +185,11 @@ und Kamera sind für alle gleich.
   `"spieler_dunkel"`. Jedes Auto soll etwas davon haben.
 - **`wheels`** (alles optional): `front_radius` und `rear_radius` (0.2 bis 0.6), `width` (0.15 bis 0.44),
   `tire` und `rim` (Farben von Reifen und Felge). Große Räder stehen höher, der Aufbau bleibt.
+- **`exhaust`** (optional): Abgase, z. B. `{"pos": [[0.3, 1.0, 1.5]], "strength": 3, "color": "#2b2a2a"}`.
+  `pos`: 1 bis 4 Auspufföffnungen (Koordinaten wie oben), `strength` 0.5 bis 3 (Menge und Größe der
+  Wolken), `color` die Rauchfarbe. Der Rauch steigt auf und bleibt als Fahne hinter dem Auto; beim
+  Boost qualmt es schneller, der eigene Rauch ist dünner. Das Prüfbild zeigt ihn nicht, nur das Spiel
+  (`minigames/kartrennen/kart.gd`, `_build_exhaust`). Beispiel: `auto_tiger.json`.
 - `groups` gehen auch (z. B. eine wippende Flosse), dieselben Formen und Bedingungen wie oben.
 - Keine Nachbauten aus anderen Spielen. Echte Automodelle nur auf ausdrücklichen Wunsch des Nutzers (privates Spiel), z. B. `auto_porsche_gt3rs`.
 
