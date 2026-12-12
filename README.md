@@ -296,7 +296,7 @@ Nur für den Server (bzw. Host):
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
 | `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
 | `--team-size N`     | nur Teams dieser Größe, z. B. `--mode team --team-size 3`       |
-| `--net-sync MODUS`  | Netz-Sync-Testbau: Kart, Seifenkiste, Heiße Kartoffel in diesem Modus (`aus`, `interpolation`, `extrapolation`, `hybrid`) |
+| `--net-sync MODUS`  | Netz-Sync: alle Minispiele mit Vorhersage in diesem Modus (`aus`, `interpolation`, `extrapolation`, `hybrid`; `standard` = Standard je Minispiel) |
 | `--net-sync-debug`  | Netz-Sync: Messwerte und Geister an (auch im Log der Clients) |
 | `--potato-raw`      | Heiße Kartoffel: Server prüft Berührungen mit Rohwerten |
 
@@ -782,7 +782,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Hai …) sind Kosmetik, reine Optik (`docs/kosmetik.md`, „Autos fürs Kartrennen“).
 - Fahren ist client-autoritativ wie im Flieger: Jeder rechnet sein Kart selbst (Arcade-Physik
   ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 30-mal pro Sekunde seinen Zustand
-  mit Zeitstempel. Fremde Karts spielt `StateBuffer` (`core/state_buffer.gd`) 0,12 s verzögert
+  mit Zeitstempel. Fremde Karts werden standardmäßig vorausgerechnet (`RemoteMotion`, siehe
+  „Netz-Sync“); mit „Aus“ spielt sie `StateBuffer` (`core/state_buffer.gd`) 0,12 s verzögert
   gleichmäßig zwischen zwei Zuständen ab (kein Zittern bei unregelmäßigen Paketen).
   Neben der Fahrbahn höchstens halbes Tempo; an der Begrenzung prallt man ab.
 - Driften: Leertaste beim Lenken ab ca. 45 km/h. Das Heck rutscht nach außen, ohne Lenken fährt
@@ -1134,25 +1135,45 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
   Pakete kommen in Schüben. Ohne Puffer ruckelte seine Figur bei allen anderen.
 - Fahrzeuge (Kart, Seifenkiste) nutzen dafür `StateBuffer` (`core/state_buffer.gd`): Zustand
   mit Absender-Uhr, geschätzter Uhrversatz, Abspielen 0,12 s verzögert, kurz extrapolieren.
+- In den Minispielen mit Netz-Sync (nächster Abschnitt) ersetzt standardmäßig `RemoteMotion`
+  diesen Puffer beim Abspielen; „Aus“ im Menü des Spielleiters ist der Weg zurück.
 
-### Netz-Sync (Testbau, Ticket 1997)
+### Netz-Sync: Vorhersage fremder Spieler (Tickets 1997 und 2099)
 
-Für die Problem-Minispiele **Kartrennen, Seifenkiste und Heiße Kartoffel** lässt sich live
-umschalten, wie fremde Spieler abgespielt werden. Standard ist **aus = genau das bisherige
-Verhalten**; alle anderen Minispiele bleiben unverändert.
+In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/remote_motion.gd`,
+`RemoteMotion`). Standard je Minispiel (`RemoteMotion.DEFAULT_MODES`, mit Niklas und Josh getestet):
 
-- **Schalter:** Der Spielleiter drückt im Spiel ESC → **„Netz-Sync (Test)“** (nur für ihn
-  sichtbar). Je Minispiel: An/Aus, Modus, Verzögerung, Horizont, Glättung, „Messwerte und
-  Geister“, bei der Heißen Kartoffel zusätzlich „Server misst: Rohwerte“. Jede Änderung geht über
-  den Server an alle (`GameManager.request_set_net_sync`), gilt sofort, auch mitten in der Runde,
-  und steht im Zustand für Nachzügler. „Standard (aus)“ ist der Rückweg.
-- **Modi** (`core/remote_motion.gd`, `RemoteMotion`):
+| Standard | Minispiele |
+|---|---|
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Kartrennen, Seifenkistenrennen |
+| Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
+| aus (bisheriger Puffer) | alle anderen |
+
+- **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Was der Server
+  prüft, bleibt unverändert. Lasertag, Mongo Royale, Liga der Mongos und Scharfschützen binden die
+  Vorhersage mit `AvatarSync.use_remote_motion(id)` an, und zwar nur auf Clients: Auf dem Server
+  (auch im Host-Modus) behalten die Figuren den alten Puffer, weil dort Treffer an ihnen geprüft
+  werden. Der Flieger rechnet auf dem Server weiter mit den gemeldeten Zuständen (`_net`); die
+  Zustände tragen dafür die Uhr des Piloten. Die Heiße Kartoffel verhält sich wie im Testbau
+  (ihr Server misst an der gezeigten Figur, „Rohwerte“ siehe unten).
+- **Schalter:** Der Spielleiter drückt im Spiel ESC → **„Netz-Sync“** (nur für ihn sichtbar). Je
+  Minispiel: Vorhersage an/aus, Modus, Verzögerung, Horizont, Glättung, „Messwerte und Geister“,
+  bei der Heißen Kartoffel zusätzlich „Server misst: Rohwerte“. Das Fenster zeigt den Standard des
+  Minispiels, „Standard“ stellt ihn wieder her, ohne „An“ ist es wie früher ohne Vorhersage. Jede
+  Änderung geht über den Server an alle (`GameManager.request_set_net_sync`), gilt sofort, auch
+  mitten in der Runde, und steht im Zustand für Nachzügler. Neue Lobby = wieder Standard.
+- **Modi:**
   - *Interpolation*: um „Verzögerung“ (Vorschlag 120 ms) zwischen zwei Zuständen, rät nie.
   - *Extrapolation*: immer vom neuesten Zustand mit Tempo und Drehrate vorausrechnen (bis
     „Horizont“); Verzögerung unter 0 rechnet zusätzlich in die Zukunft.
   - *Hybrid*: kleiner Puffer (50 ms), reicht er nicht, wird bis „Horizont“ vorausgerechnet.
   - Versetzt ein neues Paket das Gezeigte, wird der Ruck mit „Glättung“ (1/s) abgebaut statt
-    gesprungen; ab 8–10 m (Respawn) wird gesprungen.
+    gesprungen; ab 6–10 m (Respawn, beim Flieger 40 m) wird gesprungen.
+- **Seifenkiste an Schanzen:** Geradeaus vorausgerechnet schoss die Kiste über ihre Flugbahn hinaus
+  und sackte hinter der Kante ab (bis ~0,4 m, sichtbares Ruckeln). Beim Vorausrechnen rechnet sie
+  ihre Höhe deshalb selbst (`_remote_height`): am Boden auf der Fahrbahn, über die Kante mit
+  Absprung, in der Luft als Bogen (Zustand trägt Steigtempo und „in der Luft“). Im Test an einer
+  echten Schanze: höchstens 0,08 m Abweichung (aus: 0,12 m).
 - **Messwerte** (Schalter „Messwerte und Geister“, `core/remote_motion_debug.gd`): oben links je
   fremdem Spieler *Alter* (Snapshot Age: wie alt der neueste Zustand ist, ohne die kleinste
   Laufzeit), *Rückstand* (wie weit das Gezeigte hinter „jetzt“ liegt) und *Fehler* (Prediction
@@ -1161,14 +1182,16 @@ Verhalten**; alle anderen Minispiele bleiben unverändert.
   Bei der Heißen Kartoffel beziehen sich die Werte im Modus „Aus“ auf einen Vergleichspuffer
   (0,12 s), nicht auf den eigenen Puffer der Spielfigur.
 - **Heiße Kartoffel, „Server misst: Rohwerte“:** Der Server prüft Berührungen mit der neuesten
-  gemeldeten Position (`AvatarSync.get_raw_position`) statt mit der bei ihm gepuffert
-  angezeigten Figur (bisher bis 0,6 s alt).
-- Server-Argumente: `--net-sync aus|interpolation|extrapolation|hybrid` (alle drei Minispiele),
-  `--net-sync-debug`, `--potato-raw`. Für Bots: `--net-sync-cycle` lässt den Bot-Spielleiter
-  während der Runde alle 6 s den Modus weiterschalten.
-- Tests: `godot --headless --path . res://tools/net_sync_test.tscn` (Regeln, „Aus“ = alter
-  Puffer, Wirkung der Modi an einem simulierten Paketstrom, Verteilung, Menü, Spielfigur) und
-  über das Netz `tools/net_sync_lauf.sh AUSGABE PORT MINISPIEL BOTS SEKUNDEN MODUS`.
+  gemeldeten Position (`AvatarSync.get_raw_position`) statt mit der bei ihm angezeigten Figur.
+- Server-Argumente: `--net-sync aus|interpolation|extrapolation|hybrid|standard` (alle Minispiele
+  mit Vorhersage), `--net-sync-debug`, `--potato-raw`. Für Bots: `--net-sync-cycle` lässt den
+  Bot-Spielleiter während der Runde alle 6 s den Modus weiterschalten.
+- Neues Minispiel mit Vorhersage: in `DEFAULT_MODES`, `GAMES` und `GAME_NAMES` eintragen und die
+  fremden Spieler über `RemoteMotion` abspielen (Lauf-Spiele: `use_remote_motion` nach `spawn()`).
+- Tests: `godot --headless --path . res://tools/net_sync_test.tscn` (Standards, Regeln, „Aus“ =
+  alter Puffer, Wirkung der Modi an einem simulierten Paketstrom, Schanze, Flieger, Verteilung,
+  Menü, Spielfigur, nur auf Clients) und über das Netz
+  `tools/net_sync_lauf.sh AUSGABE PORT MINISPIEL BOTS SEKUNDEN MODUS`.
 
 ## Ladescreen zwischen den Minispielen
 

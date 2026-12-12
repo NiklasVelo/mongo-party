@@ -59,6 +59,8 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		positions.append(points[_split[team].find(id) % points.size()])
 		facings.append(-PI * 0.5 if team == 0 else PI * 0.5) # zur Gegenseite
 	_avatars.spawn(p_players, positions, facings)
+	# Netz-Sync: fremde Figuren beim Spieler vorhersagen (Standard Hybrid; Treffer prüft der Server wie bisher)
+	_avatars.use_remote_motion("liga_der_mongos")
 	var units: Array = []
 	for id in p_players:
 		var unit := MobaUnit.new(id, _team_of[id])

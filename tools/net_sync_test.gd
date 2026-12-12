@@ -1,16 +1,23 @@
 extends Node
-## Test des Netz-Sync-Testbaus (Ticket 1997) ohne Fenster (als Szene, weil GameManager und
+## Test des Netz-Sync (Tickets 1997 und 2099) ohne Fenster (als Szene, weil GameManager und
 ## Menü die Autoloads brauchen):
 ##   godot --headless --path . res://tools/net_sync_test.tscn
-## Prüft die Regeln (Standard aus, Bereinigung), dass „Aus“ genau der alte StateBuffer ist, was
-## die Modi an einem simulierten Paketstrom (Laufzeit schwankt, Pakete fehlen) bewirken, die
-## Verteilung durch den Server (nur der Spielleiter, auch während der Runde), das Menü und die
-## Spielfigur der Heißen Kartoffel. Endet mit 0 (alles gut) oder 1.
+## Prüft die Regeln (Standard je Minispiel, Bereinigung), dass „Aus“ genau der alte StateBuffer ist,
+## was die Modi an einem simulierten Paketstrom (Laufzeit schwankt, Pakete fehlen) bewirken, die
+## Verteilung durch den Server (nur der Spielleiter, auch während der Runde), das Menü, die
+## Spielfigur (Heiße Kartoffel, AvatarSync nur auf Clients), den Flieger und die Seifenkiste an
+## einer echten Schanze. Endet mit 0 (alles gut) oder 1.
 
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const StateBuffer := preload("res://core/state_buffer.gd")
 const NetSyncPanel := preload("res://ui/net_sync_panel.gd")
 const AvatarScene := preload("res://core/character/player_avatar.tscn")
+const SoapboxGame := preload("res://minigames/seifenkiste/seifenkiste.gd")
+const FliegerGame := preload("res://minigames/flieger/flieger.gd")
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+## Standard laut Wunsch (Ticket 2099): alle anderen Minispiele ohne Vorhersage
+const WANT_EXTRAPOLATION := ["hot_potato", "flieger", "kartrennen", "seifenkiste"]
+const WANT_HYBRID := ["lasertag", "battle_royale", "liga_der_mongos", "scharfschuetzen"]
 const GAME := "kartrennen"
 ## Simulierter Strom: so oft sendet der Absender (wie Kart), so lange läuft er
 const SEND := 0.033
@@ -32,9 +39,12 @@ func _ready() -> void:
 	_test_modes()
 	_test_teleport()
 	_test_switch()
+	_test_soapbox_jump()
+	_test_flieger()
 	await _test_requests()
 	await _test_panel()
 	await _test_avatar()
+	await _test_avatar_sync_clients_only()
 	RemoteMotion.config = RemoteMotion.defaults()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -59,14 +69,47 @@ func _configure(game: String, values: Dictionary) -> void:
 	RemoteMotion.config = config
 
 
+## Alles aus (Verhalten vor der Vorhersage), z. B. als Ausgangslage
+func _all_off() -> Dictionary:
+	var config := RemoteMotion.defaults()
+	for id: String in config:
+		config[id]["on"] = false
+	return config
+
+
 # --- Regeln ------------------------------------------------------------------------
 
 func _test_rules() -> void:
+	RemoteMotion.config = RemoteMotion.defaults()
 	var d := RemoteMotion.defaults()
-	_check(d.keys() == RemoteMotion.GAMES, "nicht genau die Problem-Minispiele")
+	_check(d.keys() == RemoteMotion.GAMES, "Schalter nicht genau für die Minispiele mit Vorhersage")
+	_check(RemoteMotion.GAME_NAMES.size() == RemoteMotion.GAMES.size(), "Namen im Menü fehlen")
+	# Standardwerte (Ticket 2099)
+	for id: String in WANT_EXTRAPOLATION:
+		_check(d.has(id) and d[id]["on"] and d[id]["mode"] == RemoteMotion.Mode.EXTRAPOLATION
+				and d[id]["delay"] == RemoteMotion.MODE_DELAY[RemoteMotion.Mode.EXTRAPOLATION],
+				"%s: Standard ist nicht Vorausrechnen" % id)
+		_check(RemoteMotion.mode_of(id) == RemoteMotion.Mode.EXTRAPOLATION, "%s: Vorausrechnen wirkt nicht" % id)
+	for id: String in WANT_HYBRID:
+		_check(d.has(id) and d[id]["on"] and d[id]["mode"] == RemoteMotion.Mode.HYBRID
+				and d[id]["delay"] == RemoteMotion.MODE_DELAY[RemoteMotion.Mode.HYBRID], "%s: Standard ist nicht Hybrid" % id)
+		_check(RemoteMotion.mode_of(id) == RemoteMotion.Mode.HYBRID, "%s: Hybrid wirkt nicht" % id)
+	_check(RemoteMotion.GAMES.size() == WANT_EXTRAPOLATION.size() + WANT_HYBRID.size(), "Vorhersage in weiteren Minispielen")
+	for id: String in d:
+		_check(not d[id]["debug"], "%s: Messwerte standardmäßig an" % id)
+	# Alle anderen Minispiele bleiben ohne Vorhersage; jedes mit Vorhersage gibt es wirklich
+	var all_ids: Array[String] = []
+	for path: String in MinigameRegistry.MINIGAMES:
+		all_ids.append(path.get_base_dir().get_file())
 	for id: String in RemoteMotion.GAMES:
-		_check(not d[id]["on"] and not d[id]["debug"], "%s ist nicht standardmäßig aus" % id)
-		_check(not RemoteMotion.is_active(id), "%s aktiv ohne Einstellung" % id)
+		_check(all_ids.has(id), "Vorhersage für unbekanntes Minispiel %s" % id)
+	for id: String in all_ids:
+		if not RemoteMotion.GAMES.has(id):
+			_check(RemoteMotion.mode_of(id) == RemoteMotion.Mode.OFF and not RemoteMotion.is_active(id),
+					"%s hat ungewollt eine Vorhersage" % id)
+	_check(RemoteMotion.default_mode_name("lasertag") == "Hybrid"
+			and RemoteMotion.default_mode_name("flieger") == "Extrapolation"
+			and RemoteMotion.default_mode_name("sumo_ring") == RemoteMotion.MODE_NAMES[0], "Name des Standards falsch")
 	_check(d["hot_potato"].has("raw_server") and not d["hot_potato"]["raw_server"], "Rohwerte nicht standardmäßig aus")
 	_check(not d["kartrennen"].has("raw_server"), "Rohwerte-Schalter am Kart")
 	_check(RemoteMotion.mode_of("sumo_ring") == RemoteMotion.Mode.OFF, "fremdes Minispiel hat einen Modus")
@@ -85,7 +128,11 @@ func _test_rules() -> void:
 	var cmd := RemoteMotion.from_cmdline("Hybrid", true, true)
 	_check(cmd["kartrennen"]["on"] and cmd["hot_potato"]["mode"] == RemoteMotion.Mode.HYBRID, "--net-sync hybrid wirkt nicht")
 	_check(cmd["seifenkiste"]["debug"] and cmd["hot_potato"]["raw_server"], "--net-sync-debug/--potato-raw wirken nicht")
-	_check(not RemoteMotion.from_cmdline("aus", false, false)["kartrennen"]["on"], "--net-sync aus schaltet ein")
+	var off := RemoteMotion.from_cmdline("aus", false, false)
+	_check(RemoteMotion.GAMES.all(func(id: String) -> bool: return not off[id]["on"]), "--net-sync aus schaltet nicht alles aus")
+	_check(RemoteMotion.from_cmdline("standard", false, false) == d, "--net-sync standard ist nicht der Standard")
+	_check(RemoteMotion.from_cmdline("standard", true, false)["lasertag"]["mode"] == RemoteMotion.Mode.HYBRID
+			and RemoteMotion.from_cmdline("standard", true, false)["lasertag"]["debug"], "--net-sync-debug ändert den Standard")
 	_check(RemoteMotion.sanitize(cmd) == cmd, "Kommandozeilen-Einstellung übersteht die Bereinigung nicht")
 
 
@@ -148,7 +195,7 @@ func _run(motion: Variant, seed_value: int) -> Dictionary:
 
 ## „Aus“ zeigt genau, was der alte StateBuffer zeigt (gleiche Pakete, gleiche Uhr).
 func _test_off_is_legacy() -> void:
-	RemoteMotion.config = RemoteMotion.defaults()
+	RemoteMotion.config = _all_off()
 	var motion := RemoteMotion.new(GAME)
 	var legacy := StateBuffer.new()
 	var same := true
@@ -167,7 +214,7 @@ func _test_off_is_legacy() -> void:
 
 
 func _test_modes() -> void:
-	RemoteMotion.config = RemoteMotion.defaults()
+	RemoteMotion.config = _all_off()
 	var legacy := _run(StateBuffer.new(), 7)
 	var off := _run(RemoteMotion.new(GAME), 7)
 	_check(absf(off["error"] - legacy["error"]) < 0.05, "„Aus“ weicht im Strom vom alten Puffer ab (%.3f / %.3f)" % [off["error"], legacy["error"]])
@@ -203,7 +250,7 @@ func _test_modes() -> void:
 
 ## Live umschalten (aus -> Extrapolation): kein Sprung, sondern Überblenden.
 func _test_switch() -> void:
-	RemoteMotion.config = RemoteMotion.defaults()
+	RemoteMotion.config = _all_off()
 	var motion := RemoteMotion.new(GAME)
 	var start := 100.0
 	var last := Vector3.INF
@@ -246,6 +293,7 @@ func _test_requests() -> void:
 	var wish := RemoteMotion.defaults()
 	wish["hot_potato"]["on"] = true
 	wish["hot_potato"]["raw_server"] = true
+	wish["kartrennen"]["on"] = false # der Spielleiter darf auch ausschalten
 	GameManager._server_set_net_sync(2, wish)
 	_check(RemoteMotion.config == RemoteMotion.defaults(), "Mitspieler darf Netz-Sync einstellen")
 	GameManager.phase = GameManager.Phase.PLAYING
@@ -265,9 +313,32 @@ func _test_requests() -> void:
 
 
 func _test_panel() -> void:
+	# Standard: Menü zeigt ihn; „Standard“ stellt ihn nach einer Änderung wieder her
 	RemoteMotion.config = RemoteMotion.defaults()
-	GameManager.minigame_id = "seifenkiste"
+	GameManager.minigame_id = "scharfschuetzen"
 	var panel := NetSyncPanel.new()
+	add_child(panel)
+	await get_tree().process_frame
+	_check(panel._game == "scharfschuetzen", "Scharfschützen nicht vorgewählt")
+	_check(panel._default_label.text == "Hybrid" and panel._on.button_pressed
+			and panel._mode.get_item_id(panel._mode.selected) == RemoteMotion.Mode.HYBRID, "Menü zeigt den Standard (Hybrid) nicht")
+	_check(_find_text(panel, "Netz-Sync") and not _find_text(panel, "(Test)"), "Menütitel falsch")
+	panel._on.button_pressed = false
+	await get_tree().create_timer(0.3).timeout
+	_check(not RemoteMotion.is_active("scharfschuetzen"), "Ausschalten wirkt nicht")
+	_find_button(panel, "Standard").pressed.emit()
+	await get_tree().create_timer(0.3).timeout
+	_check(RemoteMotion.mode_of("scharfschuetzen") == RemoteMotion.Mode.HYBRID, "„Standard“ stellt Hybrid nicht wieder her")
+	panel._game_select.select(RemoteMotion.GAMES.find("flieger"))
+	panel._game_select.item_selected.emit(panel._game_select.selected)
+	await get_tree().process_frame
+	_check(panel._default_label.text == "Extrapolation", "Standard des Fliegers nicht gezeigt")
+	panel._close()
+	await get_tree().process_frame
+	# Ab hier wie im Testbau: Seifenkiste von „aus“ an einschalten
+	RemoteMotion.config = _all_off()
+	GameManager.minigame_id = "seifenkiste"
+	panel = NetSyncPanel.new()
 	add_child(panel)
 	await get_tree().process_frame
 	_check(panel._game == "seifenkiste", "laufendes Minispiel nicht vorgewählt")
@@ -289,6 +360,7 @@ func _test_panel() -> void:
 	panel._game_select.item_selected.emit(2)
 	await get_tree().process_frame
 	_check(panel._raw.visible and not panel._on.button_pressed, "Heiße Kartoffel: Rohwerte fehlen oder falscher Stand")
+	_check(panel._default_label.text == "Extrapolation", "Standard der Heißen Kartoffel nicht gezeigt")
 	panel._raw.button_pressed = true
 	await get_tree().create_timer(0.3).timeout
 	_check(RemoteMotion.config["hot_potato"]["raw_server"] and RemoteMotion.is_active("seifenkiste"),
@@ -307,7 +379,7 @@ func _test_panel() -> void:
 
 ## Spielfigur (Heiße Kartoffel): Aus = eigener Puffer wie bisher, an = RemoteMotion.
 func _test_avatar() -> void:
-	RemoteMotion.config = RemoteMotion.defaults()
+	RemoteMotion.config = _all_off()
 	var avatar: PlayerAvatar = AvatarScene.instantiate()
 	add_child(avatar)
 	avatar.setup(2, false, 0.0)
@@ -337,3 +409,187 @@ func _test_avatar() -> void:
 	_check(sync.get_avatar(2).global_position != Vector3(5, 0, 0), "Figur springt ungepuffert (Test sinnlos)")
 	sync.queue_free()
 	RemoteMotion.config = RemoteMotion.defaults()
+
+
+func _find_text(node: Node, text: String) -> bool:
+	if node is Label and (node as Label).text.contains(text):
+		return true
+	for child in node.get_children():
+		if _find_text(child, text):
+			return true
+	return false
+
+
+func _find_button(node: Node, text: String) -> Button:
+	if node is Button and (node as Button).text == text:
+		return node
+	for child in node.get_children():
+		var found := _find_button(child, text)
+		if found:
+			return found
+	return null
+
+
+## AvatarSync.use_remote_motion (Lasertag, Royale, Liga, Scharfschützen): nur auf Clients. Auf dem
+## Server (auch Host) bleiben die Figuren beim alten Puffer, weil dort Treffer geprüft werden.
+func _test_avatar_sync_clients_only() -> void:
+	RemoteMotion.config = RemoteMotion.defaults()
+	var ids: Array[int] = [1, 2, 3]
+	var positions: Array[Vector3] = [Vector3.ZERO, Vector3(3, 0, 0), Vector3(6, 0, 0)]
+	var facings: Array[float] = [0.0, 0.0, 0.0]
+	var server_sync := AvatarSync.new()
+	add_child(server_sync)
+	server_sync.spawn(ids, positions, facings)
+	server_sync.use_remote_motion("lasertag")
+	_check(server_sync.avatars.values().all(func(a: PlayerAvatar) -> bool: return a.remote_motion == null),
+			"Server (Host) spielt Figuren mit Vorhersage ab, Trefferprüfung würde sich ändern")
+	server_sync.queue_free()
+	NetworkManager.mode = NetworkManager.Mode.CLIENT
+	var client_sync := AvatarSync.new()
+	add_child(client_sync)
+	client_sync.spawn(ids, positions, facings)
+	client_sync.use_remote_motion("lasertag")
+	var remote := 0
+	for id: int in client_sync.avatars:
+		var avatar: PlayerAvatar = client_sync.avatars[id]
+		if avatar.is_local:
+			_check(avatar.remote_motion == null, "eigene Figur bekommt eine Vorhersage")
+		elif avatar.remote_motion and avatar.remote_motion.game_id == "lasertag":
+			remote += 1
+	_check(remote == 2, "Client: fremde Figuren ohne Vorhersage (%d)" % remote)
+	# Hybrid wirkt an der Figur: sie folgt RemoteMotion, nicht dem alten Puffer
+	var avatar: PlayerAvatar = client_sync.get_avatar(2)
+	var t0 := RemoteMotion.clock()
+	for i in 10:
+		avatar.apply_remote(Vector3(3 + i * 0.3, 0, 0), 0.0, "run", t0 - 0.5 + i * 0.05)
+	await get_tree().create_timer(0.1).timeout
+	_check(avatar.global_position.distance_to(avatar.remote_motion._last_out[0]) < 0.05, "Figur folgt nicht der Vorhersage")
+	client_sync.remove(3)
+	_check(not client_sync._sync_debug._motions.has(3), "Messwerte eines Gegangenen bleiben")
+	client_sync.queue_free()
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	await get_tree().process_frame
+
+
+## Flieger: gemeldete Zustände (mit Uhr des Piloten) gehen in den Netz-Sync-Puffer, der Startplatz
+## eines Durchgangs nicht; der Server rechnet weiter mit _net.
+func _test_flieger() -> void:
+	RemoteMotion.config = RemoteMotion.defaults()
+	var game: Node = FliegerGame.new()
+	var rot := Quaternion.IDENTITY
+	game._store_state(2, Vector3(0, 100, 0), rot, 40.0, 0.5, false) # Startplatz
+	_check(not game._motions.has(2), "Startplatz im Netz-Sync-Puffer")
+	for i in 6:
+		game._store_state(2, Vector3(0, 100, -i * 2.0), rot, 40.0, 0.5, false, 10.0 + i * 0.05)
+	_check(game._motions.has(2) and not game._motions[2].is_empty(), "Flieger füllt den Netz-Sync-Puffer nicht")
+	_check(game._net[2]["pos"] == Vector3(0, 100, -10), "Server-Zustand (_net) nicht der gemeldete")
+	_check(game._pack_states()[2].size() == 6, "Uhr des Piloten wird nicht weitergegeben")
+	var newest: Array = game._motions[2].newest()
+	_check(absf(float(newest[2])) < 0.01 and newest[3][0] == rot, "Gier oder Lage falsch im Puffer")
+	game._on_player_left(2)
+	_check(not game._motions.has(2), "Puffer bleibt nach dem Verlassen")
+	game.free()
+
+
+## Seifenkiste an einer echten Schanze, Vorausrechnen: Die gezeigte Kiste bleibt auf ihrer Bahn
+## (vorher schoss sie über die Bahn hinaus und sackte hinter der Kante ab, bis ~0,4 m).
+func _test_soapbox_jump() -> void:
+	var results := {}
+	for variant in ["aus", "gerade", "neu"]:
+		var worst := 0.0
+		for seed_value in 12:
+			worst = maxf(worst, _soapbox_run(variant, seed_value))
+		results[variant] = worst
+	print("Seifenkiste an der Schanze, größte Abweichung von der Bahn: aus %.2f m, geradeaus %.2f m, mit Bahnhöhe %.2f m"
+			% [results["aus"], results["gerade"], results["neu"]])
+	_check(results["neu"] < 0.2, "Kiste weicht an der Schanze um %.2f m von der Bahn ab" % results["neu"])
+	_check(results["neu"] < results["gerade"] * 0.6, "Bahnhöhe hilft an der Schanze nicht")
+	_check(results["neu"] <= results["aus"] + 0.03, "Vorausrechnen an der Schanze schlechter als aus")
+	RemoteMotion.config = RemoteMotion.defaults()
+
+
+func _soapbox_run(variant: String, seed_value: int) -> float:
+	var config := RemoteMotion.defaults()
+	if variant == "aus":
+		config["seifenkiste"]["on"] = false
+	RemoteMotion.config = config
+	var game: Node = SoapboxGame.new()
+	var track: RefCounted = game._track
+	var lip: float = track.jump_s[0] + track.KICK_LEN
+	# Wahre Fahrt auf der Mittellinie, Höhe wie in seifenkiste.gd (_physics_process)
+	var speed := 24.0
+	var s: float = lip - 30.0
+	var y: float = track.height(s)
+	var vy := 0.0
+	var air := false
+	var last_s := s
+	var truth: Array = [] # [Zeit, s, Position, vy, in der Luft]
+	var t := 0.0
+	while s < lip + 45.0:
+		s += speed * FRAME
+		var ground: float = track.height(s)
+		if air:
+			vy -= SoapboxGame.AIR_GRAVITY * FRAME
+			y += vy * FRAME
+			if y <= ground:
+				y = ground
+				air = false
+		elif s > last_s and track.kicker(last_s) > track.KICK_HEIGHT * 0.5 and track.kicker(s) == 0.0:
+			air = true
+			vy = maxf(vy, 0.0) + speed * SoapboxGame.LAUNCH_FACTOR
+			y = maxf(y, ground) + vy * FRAME
+		else:
+			vy = (ground - y) / FRAME
+			y = ground
+		last_s = s
+		t += FRAME
+		var p2 := _center(track, s)
+		truth.append([t, s, Vector3(p2.x, y, p2.y), vy, air])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var packets: Array = []
+	for k in range(0, truth.size(), 2): # ~33 ms wie SEND_INTERVAL
+		if rng.randf() > 0.1:
+			packets.append([truth[k][0] + 0.04 + rng.randf() * 0.06, truth[k]])
+	packets.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	game._buffers[2] = RemoteMotion.new("seifenkiste", 10.0)
+	var motion: RemoteMotion = game._buffers[2]
+	var next := 0
+	var now := 0.3
+	var worst := 0.0
+	var hint := -1
+	while now < t - 0.2:
+		while next < packets.size() and packets[next][0] <= now:
+			var st: Array = packets[next][1]
+			motion.push(st[0], st[2], 0.0, [speed, 0.0, 0.0, st[3], 1.0 if st[4] else 0.0], 1000.0 + packets[next][0])
+			next += 1
+		var shown := motion.sample(FRAME, 1000.0 + now)
+		if not shown.is_empty():
+			var pos: Vector3 = shown[0]
+			var p2 := Vector2(pos.x, pos.z)
+			hint = track.nearest(p2, hint)
+			var ss: float = track.s_at(p2, hint)
+			var shown_y: float
+			if variant == "neu":
+				shown_y = game._remote_height(2, p2, ss, hint, FRAME)
+			else:
+				shown_y = maxf(pos.y, track.height(ss)) # bisher: nur nicht in die Bahn tauchen
+			if ss > lip - 15.0 and ss < lip + 35.0:
+				worst = maxf(worst, absf(shown_y - _truth_height(truth, ss)))
+		now += FRAME
+	game.free()
+	return worst
+
+
+static func _center(track: RefCounted, s: float) -> Vector2:
+	var i: int = clampi(track.cum.bsearch(s) - 1, 0, track.points.size() - 1)
+	return track.points[i] + track.tangents[i] * (s - track.cum[i])
+
+
+static func _truth_height(truth: Array, s: float) -> float:
+	for i in range(1, truth.size()):
+		if float(truth[i][1]) >= s:
+			var a: Array = truth[i - 1]
+			var b: Array = truth[i]
+			return lerpf(a[2].y, b[2].y, (s - float(a[1])) / maxf(float(b[1]) - float(a[1]), 0.0001))
+	return truth[-1][2].y

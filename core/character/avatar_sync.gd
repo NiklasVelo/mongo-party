@@ -9,6 +9,8 @@ extends Node3D
 ## Der Server kennt so jederzeit die Positionen und kann Spielregeln prüfen.
 
 const AvatarScene := preload("res://core/character/player_avatar.tscn")
+const RemoteMotion := preload("res://core/remote_motion.gd")
+const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const SEND_INTERVAL := 0.05
 
 ## Peer-ID -> PlayerAvatar
@@ -20,6 +22,8 @@ var _send_timer := 0.0
 var _broadcast_timer := 0.0
 ## Nur Server: letzter Zustand pro Spieler: [Position, Blickrichtung, Animation]
 var _latest: Dictionary = {}
+## Netz-Sync: Messwerte/Geister der fremden Figuren (siehe use_remote_motion)
+var _sync_debug: RemoteMotionDebug = null
 
 
 ## Figuren erzeugen. positions/facings haben dieselbe Reihenfolge wie players.
@@ -53,6 +57,24 @@ func get_raw_position(id: int) -> Vector3:
 	return avatar.global_position if avatar else Vector3.ZERO
 
 
+## Netz-Sync (Vorhersage, Ticket 2099): Fremde Figuren über RemoteMotion abspielen; welcher
+## Modus gilt, stellt der Spielleiter je Minispiel ein (RemoteMotion.DEFAULT_MODES). Nach spawn()
+## aufrufen. Nur auf Clients: Auf dem Server (auch im Host-Modus) bleiben die Figuren beim
+## bisherigen Puffer, weil Schießspiele dort Treffer an ihnen prüfen. Vorhergesagt wird also nur,
+## was die Spieler sehen; Trefferprüfung und Autorität bleiben, wie sie sind.
+func use_remote_motion(game_id: String, teleport := 6.0) -> void:
+	if NetworkManager.is_server():
+		return
+	if _sync_debug == null:
+		_sync_debug = RemoteMotionDebug.new(game_id, self)
+		add_child(_sync_debug)
+	for id: int in avatars:
+		var avatar: PlayerAvatar = avatars[id]
+		if not avatar.is_local and avatar.remote_motion == null:
+			avatar.remote_motion = RemoteMotion.new(game_id, teleport)
+			_sync_debug.track(id, avatar.remote_motion)
+
+
 ## Figur entfernen (z. B. Spieler hat das Spiel verlassen).
 func remove(id: int) -> void:
 	if avatars.has(id):
@@ -60,6 +82,8 @@ func remove(id: int) -> void:
 		avatars.erase(id)
 		_latest.erase(id)
 		_pending.erase(id)
+	if _sync_debug:
+		_sync_debug.untrack(id)
 	if local_avatar and local_avatar.player_id == id:
 		local_avatar = null
 

@@ -12,10 +12,17 @@ extends Minigame
 ## (20x/s). Treffer erkennt der Schütze auf seinem Bildschirm und meldet sie; der
 ## Server prüft grob, rechnet den Schaden und entscheidet über Abschüsse. Abstürze
 ## in Boden oder Bäume meldet der Pilot, Zusammenstöße erkennt der Server.
+## Fremde Flugzeuge zeigt RemoteMotion (Netz-Sync, Standard Vorausrechnen); „Aus“ im Menü des
+## Spielleiters ist die alte Vorhersage in _update_remote_planes. Prüfungen des Servers rechnen
+## weiter mit den gemeldeten Zuständen (_net), nie mit dem Gezeigten.
 
 const Terrain := preload("res://minigames/flieger/terrain.gd")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const RemoteMotion := preload("res://core/remote_motion.gd")
+const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
+## Ab diesem Versatz springt ein fremdes Flugzeug (Neustart des Durchgangs), statt zu gleiten
+const SYNC_TELEPORT := 40.0
 
 ## Durchgänge: 2, ab 5 Spielern 1 (siehe setup)
 var _durchgaenge := 2
@@ -84,6 +91,9 @@ var _points: Dictionary = {}
 var _time_left := 0.0
 ## Peer-ID -> Biplane
 var _planes: Dictionary = {}
+## id -> RemoteMotion: fremde Flugzeuge (Netz-Sync), Daten je Zustand: [Lage]
+var _motions: Dictionary = {}
+var _sync_debug: RemoteMotionDebug = null
 ## Peer-ID -> Lebenspunkte (auf allen Instanzen)
 var _hp: Dictionary = {}
 ## Peer-ID -> letzter Netzwerkzustand { pos, rot, speed, throttle, firing, time }
@@ -348,24 +358,42 @@ func _pack_states() -> Dictionary:
 	var states := {}
 	for id: int in _net:
 		var n: Dictionary = _net[id]
-		states[id] = [n["pos"], n["rot"], n["speed"], n["throttle"], n["firing"]]
+		states[id] = [n["pos"], n["rot"], n["speed"], n["throttle"], n["firing"], n["t"]]
 	return states
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _rpc_state(pos: Vector3, rot: Quaternion, speed: float, throttle: float, firing: bool) -> void:
+func _rpc_state(pos: Vector3, rot: Quaternion, speed: float, throttle: float, firing: bool, time: float) -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
 	if not _planes.has(id) or not pos.is_finite() or pos.length() > 10000.0 or not is_finite(speed) \
-			or not is_finite(throttle) or not rot.is_finite() or absf(rot.length() - 1.0) > 0.1:
+			or not is_finite(throttle) or not rot.is_finite() or absf(rot.length() - 1.0) > 0.1 or not is_finite(time):
 		return
-	_store_state(id, pos, rot.normalized(), speed, clampf(throttle, 0.0, 1.0), firing)
+	_store_state(id, pos, rot.normalized(), speed, clampf(throttle, 0.0, 1.0), firing, time)
 
 
-func _store_state(id: int, pos: Vector3, rot: Quaternion, speed: float, throttle: float, firing: bool) -> void:
+## time: Uhr des Piloten (RemoteMotion.clock()) beim Senden; < 0 = kein gemeldeter Zustand
+## (Startplatz), der dann auch nicht in den Netz-Sync-Puffer geht.
+func _store_state(id: int, pos: Vector3, rot: Quaternion, speed: float, throttle: float, firing: bool,
+		time := -1.0) -> void:
 	_net[id] = { "pos": pos, "rot": rot, "speed": speed, "throttle": throttle, "firing": firing,
-			"time": Time.get_ticks_msec() }
+			"time": Time.get_ticks_msec(), "t": time }
+	if time >= 0.0 and (id != local_id() or NetworkManager.is_dedicated_server()):
+		if not _motions.has(id):
+			_motions[id] = _new_motion(id)
+		var forward := Basis(rot) * Vector3.FORWARD
+		_motions[id].push(time, pos, atan2(-forward.x, -forward.z), [rot])
+
+
+## Netz-Sync-Puffer für ein fremdes Flugzeug; die Debug-Anzeige (Spielleiter) liest mit.
+func _new_motion(id: int) -> RemoteMotion:
+	var motion := RemoteMotion.new("flieger", SYNC_TELEPORT)
+	if _sync_debug == null:
+		_sync_debug = RemoteMotionDebug.new("flieger", self)
+		add_child(_sync_debug)
+	_sync_debug.track(id, motion)
+	return motion
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -374,7 +402,7 @@ func _rpc_states(states: Dictionary) -> void:
 		if id == local_id() or not _planes.has(id):
 			continue
 		var s: Array = states[id]
-		_store_state(id, s[0], s[1], s[2], s[3], s[4])
+		_store_state(id, s[0], s[1], s[2], s[3], s[4], s[5] if s.size() > 5 else -1.0)
 
 
 ## Schütze meldet einen Treffer (vom Server geprüft).
@@ -546,6 +574,12 @@ func _on_prepare(data: Dictionary) -> void:
 	var spawn: Dictionary = data["spawn"]
 	_alive.clear()
 	_net.clear()
+	# Neuer Durchgang: alte Zustände nicht weiter abspielen (sonst stünde das Flugzeug kurz an
+	# der Absturzstelle), bis neue kommen, gilt der Startplatz
+	for id: int in _motions:
+		if _sync_debug:
+			_sync_debug.untrack(id)
+	_motions.clear()
 	for id: int in spawn:
 		_alive.append(id)
 		_hp[id] = MAX_HP
@@ -640,6 +674,9 @@ func _on_player_left(id: int) -> void:
 		plane.queue_free()
 	_planes.erase(id)
 	_net.erase(id)
+	_motions.erase(id)
+	if _sync_debug:
+		_sync_debug.untrack(id)
 
 
 func _on_game_over(text: String) -> void:
@@ -868,9 +905,9 @@ func _send_own_state(own: Biplane, delta: float) -> void:
 	var rot := own.global_basis.get_rotation_quaternion()
 	var firing := _firing and _reload_left <= 0.0 and _ammo > 0
 	if is_server():
-		_store_state(local_id(), own.global_position, rot, _speed, _throttle, firing)
+		_store_state(local_id(), own.global_position, rot, _speed, _throttle, firing, RemoteMotion.clock())
 	else:
-		rpc_server(&"_rpc_state", own.global_position, rot, _speed, _throttle, firing)
+		rpc_server(&"_rpc_state", own.global_position, rot, _speed, _throttle, firing, RemoteMotion.clock())
 
 
 ## Testbot: fliegt auf den nächsten Gegner zu, schießt, wenn er gut zielt, und zieht
@@ -916,14 +953,21 @@ func _update_remote_planes(delta: float) -> void:
 			continue
 		var n: Dictionary = _net[id]
 		var rot: Quaternion = n["rot"]
-		# Vorhersage: seit dem letzten Paket weitergeflogen
-		var age := minf((now - int(n["time"])) / 1000.0, 0.3)
-		var predicted: Vector3 = n["pos"] + (Basis(rot) * Vector3.FORWARD) * float(n["speed"]) * age
 		var k := 1.0 - exp(-12.0 * delta)
-		if plane.global_position.distance_to(predicted) > 60.0:
-			plane.global_position = predicted
+		var motion: RemoteMotion = _motions.get(id)
+		var shown: Array = motion.sample(delta) if motion and not motion.is_empty() else [] # auch aus: Messwerte
+		if not shown.is_empty() and RemoteMotion.is_active("flieger"):
+			# Netz-Sync: Position vorausgerechnet und geglättet, Lage des gezeigten Zustands
+			plane.global_position = shown[0]
+			rot = shown[2][0]
 		else:
-			plane.global_position = plane.global_position.lerp(predicted, k)
+			# Aus (wie bisher): seit dem letzten Paket mit dem gemeldeten Tempo weitergeflogen
+			var age := minf((now - int(n["time"])) / 1000.0, 0.3)
+			var predicted: Vector3 = n["pos"] + (Basis(rot) * Vector3.FORWARD) * float(n["speed"]) * age
+			if plane.global_position.distance_to(predicted) > 60.0:
+				plane.global_position = predicted
+			else:
+				plane.global_position = plane.global_position.lerp(predicted, k)
 		plane.quaternion = plane.quaternion.slerp(rot, k)
 		plane.spin_propeller(delta, n["throttle"])
 		# Leuchtspuren, solange der andere feuert

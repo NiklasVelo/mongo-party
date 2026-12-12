@@ -85,7 +85,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z))
 	_avatars.spawn(p_players, positions, facings)
-	# Netz-Sync-Testbau: fremde Figuren wahlweise über RemoteMotion (Spielleiter-Menü)
+	# Netz-Sync: fremde Figuren über RemoteMotion (Standard Vorausrechnen, Spielleiter-Menü)
 	_sync_debug = RemoteMotionDebug.new("hot_potato", self)
 	add_child(_sync_debug)
 	for id in p_players:

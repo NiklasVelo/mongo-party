@@ -106,7 +106,7 @@ var _clock_offset := INF # Ortszeit - Absenderzeit (kleinster beobachteter Wert,
 var _last_arrival := -1.0
 var _gap := 0.05 # größter Abstand zwischen Paketen in letzter Zeit
 var _delay := 0.1
-## Netz-Sync-Testbau (Ticket 1997): Ist das gesetzt und für sein Minispiel ein Modus an, spielt
+## Netz-Sync (Tickets 1997, 2099): Ist das gesetzt und für sein Minispiel ein Modus an, spielt
 ## RemoteMotion die fremde Figur ab statt des Puffers hier. Aus = alles wie bisher.
 var remote_motion: RemoteMotion = null
 

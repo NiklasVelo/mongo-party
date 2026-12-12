@@ -75,8 +75,10 @@ var _last_s := 0.0
 var _remote_hint := {}
 var _sync_debug: RemoteMotionDebug = null
 var _buffers := {} # id -> RemoteMotion (Sync-Modus umschaltbar, fremde Kisten gleichmäßig abspielen)
+## Netz-Sync, Vorausrechnen: id -> [neuester Zustand beim letzten Bild, Höhenversatz] (siehe _remote_height)
+var _remote_y := {}
 
-# Netz: id -> [pos, heading, speed, steer, pitch]
+# Netz: id -> [pos, heading, speed, steer, pitch, Absenderuhr, Steigtempo, in der Luft (1/0)]
 var _net: Dictionary = {}
 var _sv_hint: Dictionary = {}
 var _sv_progress: Dictionary = {}
@@ -119,7 +121,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		box.position = spot[0]
 		box.rotation.y = spot[1]
 		_boxes[id] = box
-		_net[id] = [spot[0], spot[1], 0.0, 0.0, 0.0, 0.0]
+		_net[id] = [spot[0], spot[1], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 		_progress[id] = 0.0
 		if is_server():
 			_sv_hint[id] = _track.nearest(Vector2(spot[0].x, spot[0].z))
@@ -350,11 +352,56 @@ func _drive(delta: float) -> void:
 	_send_timer -= delta
 	if _send_timer <= 0.0 and not _done:
 		_send_timer = SEND_INTERVAL
-		var state := [_pos, _heading, _speed, _steer, box.rotation.x, RemoteMotion.clock()]
+		var state := [_pos, _heading, _speed, _steer, box.rotation.x, RemoteMotion.clock(), _vy,
+				1.0 if _airborne else 0.0]
 		if is_server():
 			_net[local_id()] = state
 		else:
 			rpc_server(&"_rpc_state", state)
+
+
+## Höhe einer fremden Kiste beim Vorausrechnen (Netz-Sync), für die gezeigte Stelle p2 (Streckenposition
+## s): Geradeaus weitergerechnet schoss die Kiste an Schanzen über ihre Bahn hinaus und sackte hinter
+## der Kante ab (bis 0,4 m, sichtbares Ruckeln). Deshalb rechnet die Höhe hier wie beim Fahrer:
+## am Boden auf der Fahrbahn, über eine Schanzenkante hinweg mit Absprung, in der Luft als Bogen. Bringt
+## ein neues Paket einen anderen Ausgangspunkt, wird der Unterschied geglättet abgebaut.
+func _remote_height(id: int, p2: Vector2, s: float, hint: int, delta: float) -> float:
+	var newest: Array = _buffers[id].newest()
+	var ground := _track.height(s)
+	var memo: Array = _remote_y.get(id, [newest, 0.0])
+	var offset: float = memo[1]
+	if memo[0] != newest:
+		offset += _height_from(memo[0], p2, s, hint) - _height_from(newest, p2, s, hint)
+		if absf(offset) > 3.0:
+			offset = 0.0 # Sprung (Neustart): nicht glätten
+	var smoothing := float(RemoteMotion.settings_for("seifenkiste")["smoothing"])
+	offset = 0.0 if smoothing <= 0.0 else lerpf(offset, 0.0, 1.0 - exp(-smoothing * delta))
+	_remote_y[id] = [newest, offset]
+	return maxf(_height_from(newest, p2, s, hint) + offset, ground)
+
+
+## Höhe an der Stelle p2/s, ausgehend vom Zustand state ([Zeit, Position, Gier, Daten] aus RemoteMotion).
+func _height_from(state: Array, p2: Vector2, s: float, hint: int) -> float:
+	var pos: Vector3 = state[1]
+	var data: Array = state[3]
+	var ground := _track.height(s)
+	var from2 := Vector2(pos.x, pos.z)
+	var speed := maxf(float(data[0]), 1.0)
+	var from_s := _track.s_at(from2, _track.nearest(from2, hint))
+	if s <= from_s:
+		return maxf(pos.y, ground) # hinter dem Zustand (Glättung): nichts vorauszurechnen
+	var dt := from2.distance_to(p2) / speed
+	var vy := float(data[3])
+	if float(data[4]) > 0.5:
+		return pos.y + vy * dt - 0.5 * AIR_GRAVITY * dt * dt
+	# Am Boden: über eine Schanzenkante hinweg? Dann abheben wie beim Fahrer (_physics_process)
+	for js in _track.jump_s:
+		var lip: float = js + Track.KICK_LEN
+		if from_s < lip and s >= lip and _track.kicker(from_s) > 0.0:
+			var t := (s - lip) / speed
+			var up := maxf(vy, 0.0) + speed * LAUNCH_FACTOR
+			return _track.base_height(lip) + Track.KICK_HEIGHT + up * t - 0.5 * AIR_GRAVITY * t * t
+	return ground
 
 
 ## Neigung der Kiste entlang der Fahrbahn (Nase hoch = positiv).
@@ -418,7 +465,7 @@ func _rpc_state(state: Array) -> void:
 
 ## Prüft Typen und Werte eines Zustands vom Client.
 func _is_valid_state(s: Array) -> bool:
-	return s.size() == 6 and s[0] is Vector3 and s[0].is_finite() and s[0].length() < 10000.0 \
+	return s.size() == 8 and s[0] is Vector3 and s[0].is_finite() and s[0].length() < 10000.0 \
 			and s.slice(1).all(func(v: Variant) -> bool: return v is float and is_finite(v))
 
 
@@ -435,7 +482,8 @@ func _rpc_states(states: Dictionary, progress: Dictionary) -> void:
 func _buffer_push(id: int, state: Array) -> void:
 	if not _buffers.has(id):
 		_buffers[id] = _new_motion(id)
-	_buffers[id].push(state[5], state[0], state[1], [state[2], state[3], state[4]])
+	_buffers[id].push(state[5], state[0], state[1], [state[2], state[3], state[4],
+			state[6] if state.size() > 7 else 0.0, state[7] if state.size() > 7 else 0.0])
 
 
 func _server_tick(delta: float) -> void:
@@ -550,7 +598,12 @@ func _update_remote(delta: float) -> void:
 		var p2 := Vector2(box.position.x, box.position.z)
 		var hint: int = _track.nearest(p2, _remote_hint.get(id, -1))
 		_remote_hint[id] = hint
-		box.position.y = maxf(box.position.y, _track.height(_track.s_at(p2, hint)))
+		var s := _track.s_at(p2, hint)
+		if RemoteMotion.mode_of("seifenkiste") == RemoteMotion.Mode.EXTRAPOLATION:
+			box.position.y = _remote_height(id, p2, s, hint, delta)
+		else:
+			_remote_y.erase(id)
+			box.position.y = maxf(box.position.y, _track.height(s))
 		box.rotation.y = sample[1]
 		box.rotation.x = lerpf(box.rotation.x, data[2], 1.0 - exp(-12.0 * delta))
 		box.animate(delta, data[0] if not _done else 0.0, data[1])
