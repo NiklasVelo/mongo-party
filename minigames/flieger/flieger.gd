@@ -666,7 +666,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and can_capture_mouse():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
+	if event.is_action_pressed("reload"):
 		_start_reload()
 
 
@@ -785,7 +785,7 @@ func _read_controls(own: Biplane, delta: float) -> void:
 		_bot_controls(own)
 	elif not menu:
 		_throttle = clampf(_throttle + Input.get_axis("move_back", "move_forward") * THROTTLE_RATE * delta, 0.0, 1.0)
-		_firing = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		_firing = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("primary")
 	else:
 		_firing = false
 	# Grenze: außerhalb des Spielbereichs Warnung, danach Autopilot zurück zur Mitte
@@ -950,7 +950,7 @@ func _update_camera() -> void:
 			_camera.global_transform = own.global_transform * Transform3D(Basis(Vector3.UP, 0.5), Vector3(5, 2.5, 9))
 			return
 		# Mausrad gedrückt halten: nach hinten schauen. Gesteuert wird weiter wie nach vorn.
-		_look_back = not GameManager.local_menu_open and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+		_look_back = not GameManager.local_menu_open and Input.is_action_pressed("look_back")
 		_camera.global_transform = own.global_transform * Transform3D(Basis(Vector3.UP, PI if _look_back else 0.0), Biplane.EYE)
 		return
 	# Zuschauen: hinter einem lebenden Flugzeug (Teamkollegen zuerst), Q/E wechselt
@@ -1027,7 +1027,7 @@ func _build_hud() -> void:
 	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_score_label.add_theme_color_override("font_color", Color(1, 0.9, 0.6))
 	var hint := _label(root, 18, Control.PRESET_CENTER_BOTTOM, Vector2(0, -24))
-	hint.text = "Maus lenken · W/S Gas · A/D rollen · Linksklick MG · R nachladen"
+	hint.text = Keybinds.fill("Maus lenken · {move_forward.1}/{move_back.1} Gas · {move_left.1}/{move_right.1} rollen · {primary} MG · {reload} nachladen")
 	_feed = VBoxContainer.new()
 	_feed.position = Vector2(20, 80)
 	root.add_child(_feed)

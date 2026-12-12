@@ -5,7 +5,7 @@ extends RefCounted
 const COLORS: Array[Color] = [
 	Color(0.90, 0.20, 0.20), # Rot
 	Color(0.20, 0.45, 0.95), # Blau
-	Color(0.20, 0.75, 0.25), # Grün
+	Color(0.10, 0.62, 0.22), # Grün (dunkler als Hellgrün)
 	Color(0.98, 0.85, 0.15), # Gelb
 	Color(0.95, 0.50, 0.10), # Orange
 	Color(0.60, 0.25, 0.85), # Lila

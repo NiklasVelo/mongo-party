@@ -10,6 +10,10 @@ const Explosion := preload("res://core/explosion.gd")
 const FUSE_MIN := 13.0
 const FUSE_MAX := 21.0
 const PAUSE := 3.0
+## Solange mehr als so viele mitspielen, geht es schneller, sonst warten die Ersten zu lange.
+const CROWD := 8
+const CROWD_FUSE := 0.6
+const CROWD_PAUSE := 2.0
 const PASS_DISTANCE := 2.0
 ## Direkt zurückgeben ist kurz gesperrt
 const NO_RETURN := 2.0
@@ -71,8 +75,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var positions: Array[Vector3] = []
 	var facings: Array[float] = []
 	for i in p_players.size():
-		var angle := TAU * i / p_players.size()
-		var pos := Vector3(cos(angle) * 10.0, 0.05, sin(angle) * 10.0)
+		# Radius und Drehung so, dass bei keiner Spielerzahl jemand in einem Hindernis steht
+		var angle := TAU * i / p_players.size() + 0.2
+		var pos := Vector3(cos(angle) * 8.0, 0.05, sin(angle) * 8.0)
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z))
 	_avatars.spawn(p_players, positions, facings)
@@ -145,6 +150,8 @@ func _server_tick(delta: float) -> void:
 		if _pause <= 0.0 and _alive.size() > 1:
 			# Neue Kartoffel für einen zufälligen Spieler; kürzere Lunte, je weniger übrig sind
 			_fuse_total = randf_range(FUSE_MIN, FUSE_MAX) * lerpf(0.75, 1.0, clampf(_alive.size() / 8.0, 0.0, 1.0))
+			if _alive.size() > CROWD:
+				_fuse_total *= CROWD_FUSE
 			_fuse = _fuse_total
 			_last_giver = -1
 			_set_holder(_alive.pick_random(), -1)
@@ -179,7 +186,7 @@ func _server_tick(delta: float) -> void:
 		_out_order.append(victim)
 		NetworkManager.log_info("Heiße Kartoffel: %s ist raus (%.1f s)" % [get_player_name(victim), _elapsed])
 		_holder = -1
-		_pause = PAUSE
+		_pause = CROWD_PAUSE if _alive.size() > CROWD else PAUSE
 		_on_exploded(victim)
 		rpc_clients(&"_rpc_exploded", victim)
 		_check_end()
@@ -319,7 +326,7 @@ func _update_sprint(delta: float) -> void:
 		if own.bot:
 			wants = _bot_wants_sprint(own)
 		elif not GameManager.local_menu_open:
-			wants = Input.is_key_pressed(KEY_SHIFT)
+			wants = Input.is_action_pressed("dash")
 	if _exhausted and _stamina >= SPRINT_MIN:
 		_exhausted = false
 	_sprinting = wants and moving and not _exhausted and _stamina > 0.0
@@ -744,9 +751,9 @@ func _update_hud(delta: float) -> void:
 	if _warn_label.visible:
 		_warn_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 1000.0 * TAU * lerpf(1.5, 6.0, _heat))
 	if _avatars.local_avatar and not _alive.has(local_id()) and not _game_over:
-		_hint_label.text = "Q/E: anderen zuschauen"
+		_hint_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: anderen zuschauen")
 	elif _elapsed < 10.0:
-		_hint_label.text = "WASD laufen · Shift sprinten (Ausdauer) · Leertaste springen · Kartoffel weitergeben: jemanden berühren"
+		_hint_label.text = Keybinds.fill("{move} laufen · {dash} sprinten (Ausdauer) · {jump} springen · Kartoffel weitergeben: jemanden berühren")
 	else:
 		_hint_label.text = ""
 

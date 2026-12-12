@@ -1,9 +1,14 @@
 extends CenterContainer
 ## Einstellungsfenster (aus Hauptmenü und Pausenmenü): Grafik (Vollbild, VSync, Qualität),
-## Lautstärke (gesamt, Musik, Effekte) und Mausempfindlichkeit je Spielart.
+## Lautstärke (gesamt, Musik, Effekte) und Mausempfindlichkeit je Spielart; von hier geht es
+## zur Tastenbelegung (keybind_panel.gd).
 ## Änderungen gelten sofort und werden beim Schließen gespeichert.
 
 signal closed
+
+const KeybindPanel := preload("res://ui/keybind_panel.gd")
+
+var _keys_button: Button
 
 
 func _ready() -> void:
@@ -98,11 +103,31 @@ func _ready() -> void:
 		slider.value_changed.connect(func(v: float) -> void:
 			Settings.set_mouse(kind, v)
 			value.text = "%.2f×" % v)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	var keys := Button.new()
+	_keys_button = keys
+	keys.text = "Tastenbelegung …"
+	keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	keys.pressed.connect(_open_keybinds)
+	row.add_child(keys)
 	var close := Button.new()
 	close.text = "Fertig"
+	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close.pressed.connect(_close)
-	box.add_child(close)
+	row.add_child(close)
 	close.grab_focus.call_deferred()
+
+
+## Tastenbelegung statt dieses Fensters zeigen; danach geht es hier weiter.
+func _open_keybinds() -> void:
+	var panel := KeybindPanel.new()
+	visible = false
+	panel.closed.connect(func() -> void:
+		visible = true
+		_keys_button.grab_focus())
+	add_sibling(panel)
 
 
 func _add_volume(grid: GridContainer, title: String, current: float, apply: Callable) -> void:
@@ -157,7 +182,7 @@ func _text(text: String) -> Label:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close()
 

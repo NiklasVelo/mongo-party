@@ -214,18 +214,23 @@ func _start_round() -> void:
 		if NetworkManager.players.has(id) and players.has(id):
 			present.append(id)
 	var seekers: Array[int] = [present[(_round - 1) % present.size()]]
-	# Startplätze: Sucher in der Mitte, die anderen im Kreis drumherum
-	var spawn := {}
 	var others := present.filter(func(id: int) -> bool: return not seekers.has(id))
+	var spawn := _spawn_places(seekers, others)
+	var data := { "round": _round, "seekers": seekers, "spawn": spawn, "points": _points.duplicate() }
+	_timer = PREP_TIME
+	_on_prepare(data)
+	rpc_clients(&"_rpc_prepare", data)
+
+
+## Startplätze: Sucher in der Mitte, die anderen im Kreis drumherum.
+func _spawn_places(seekers: Array, others: Array) -> Dictionary:
+	var spawn := {}
 	for i in seekers.size():
 		spawn[seekers[i]] = [Vector3(i * 1.2 - 0.6 * (seekers.size() - 1), 0.05, 0), PI]
 	for i in others.size():
 		var angle := TAU * i / maxi(1, others.size())
 		spawn[others[i]] = [Vector3(cos(angle) * 3.5, 0.05, sin(angle) * 3.5), -angle - PI / 2.0]
-	var data := { "round": _round, "seekers": seekers, "spawn": spawn, "points": _points.duplicate() }
-	_timer = PREP_TIME
-	_on_prepare(data)
-	rpc_clients(&"_rpc_prepare", data)
+	return spawn
 
 
 func _drop_player(id: int) -> void:
@@ -555,11 +560,11 @@ func _on_game_over(text: String, winners: Array) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or GameManager.local_menu_open:
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if event.is_action_pressed("primary"):
 		_want_tap = true
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
+	elif event.is_action_pressed("interact"):
 		_want_disguise = true
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F:
+	elif event.is_action_pressed("whistle"):
 		if _state == State.SEEK and _hiders.has(local_id()) and _whistle_left <= 0.0:
 			_whistle_left = 0.5 # bis die Antwort des Servers da ist
 			rpc_server(&"_rpc_whistle_request")
@@ -981,16 +986,16 @@ func _update_hud() -> void:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _hiders.has(own) and _state in [State.PREP, State.HIDE, State.SEEK]:
 		if _aim_kind >= 0:
-			_hint_label.text = "E: verwandeln in %s" % Props.KINDS[_aim_kind]["name"]
+			_hint_label.text = Keybinds.fill("{interact}: verwandeln in %s") % Props.KINDS[_aim_kind]["name"]
 		elif _disguise.has(own):
-			_hint_label.text = "Du bist: %s  ·  Objekt anschauen + E: anderes Objekt" % Props.KINDS[_disguise[own]]["name"]
+			_hint_label.text = Keybinds.fill("Du bist: %s  ·  Objekt anschauen + {interact}: anderes Objekt") % Props.KINDS[_disguise[own]]["name"]
 		else:
 			_hint_label.text = "Schau ein Objekt an und drück E, um dich zu verwandeln"
 		if _state == State.SEEK:
-			_hint_label.text += "  ·  " + ("F: laut pfeifen (+%d)" % WHISTLE_POINTS if _whistle_left <= 0.0
+			_hint_label.text += "  ·  " + (Keybinds.fill("{whistle}: laut pfeifen (+%d)") % WHISTLE_POINTS if _whistle_left <= 0.0
 					else "Pfeifen in %d s" % ceili(_whistle_left))
 	elif _seekers.has(own) and _state == State.SEEK:
-		_hint_label.text = "Linksklick: verdächtiges Objekt antippen (aus der Nähe)"
+		_hint_label.text = Keybinds.fill("{primary}: verdächtiges Objekt antippen (aus der Nähe)")
 	else:
 		_hint_label.text = ""
 
