@@ -48,8 +48,8 @@ func _check(ok: bool, what: String) -> void:
 func _test_data() -> void:
 	for error in DateBook.validate():
 		_check(false, error)
-	# Bei mehr Spielern als Figuren (11 und 12) wiederholt sich eine Figur an einem anderen Tisch.
-	_check(DateBook.count() >= 8, "nur %d Figuren" % DateBook.count())
+	# Es gibt mindestens so viele Figuren wie Spieler (12), damit keine doppelt vorkommt.
+	_check(DateBook.count() >= 12, "nur %d Figuren" % DateBook.count())
 	_check(Info.min_players == 1 and Info.max_players == 12 and Info.supports_solo, "Spielerzahl nicht 1 bis 12")
 	_check(Info.resource_path in MinigameRegistry.MINIGAMES, "Minispiel nicht angemeldet")
 	_check(MinigameRegistry.get_info("mongo_date") == Info, "Registry findet das Minispiel nicht")
