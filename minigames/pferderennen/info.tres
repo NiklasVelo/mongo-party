@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "pferderennen"
+title = "Pferderennen"
+description = "Tippe heimlich auf eines von fünf Pferden und schau dem Rennen zu. Wer auf das siegreiche Pferd gesetzt hat, gewinnt."
+controls = "Tasten 1 bis 5 oder Mausklick"
+scene_path = "res://minigames/pferderennen/pferderennen.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 1
+max_players = 12
+max_duration = 75.0

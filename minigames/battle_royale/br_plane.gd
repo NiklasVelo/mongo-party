@@ -5,10 +5,11 @@ extends Node3D
 
 const PropellerShader := preload("res://minigames/flieger/propeller.gdshader")
 
-## Sitzplätze (Füße der Figur), je vier links und rechts.
+## Sitzplätze (Füße der Figur), je sechs links und rechts.
 const SEATS: Array[Vector3] = [
 	Vector3(-2.6, 0.45, -0.4), Vector3(2.6, 0.45, -0.4), Vector3(-5.4, 0.55, -0.3), Vector3(5.4, 0.55, -0.3),
 	Vector3(-7.0, 0.6, -0.2), Vector3(7.0, 0.6, -0.2), Vector3(-8.6, 0.65, -0.1), Vector3(8.6, 0.65, -0.1),
+	Vector3(-4.0, 0.5, -0.35), Vector3(4.0, 0.5, -0.35), Vector3(-10.2, 0.7, 0.0), Vector3(10.2, 0.7, 0.0),
 ]
 
 const BODY := Color(0.66, 0.68, 0.7)

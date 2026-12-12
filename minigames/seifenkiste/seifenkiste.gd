@@ -10,6 +10,8 @@ extends Minigame
 const Track := preload("res://minigames/seifenkiste/track.gd")
 const Soapbox := preload("res://minigames/seifenkiste/soapbox.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const RemoteMotion := preload("res://core/remote_motion.gd")
+const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 
 const TIME_LIMIT := 180.0
 const AFTER_FIRST := 20.0
@@ -71,7 +73,8 @@ var _wall_cooldown := 0.0
 var _boost_cooldown := 0.0
 var _last_s := 0.0
 var _remote_hint := {}
-var _buffers := {} # id -> StateBuffer (fremde Kisten gleichmäßig abspielen)
+var _sync_debug: RemoteMotionDebug = null
+var _buffers := {} # id -> RemoteMotion (Sync-Modus umschaltbar, fremde Kisten gleichmäßig abspielen)
 
 # Netz: id -> [pos, heading, speed, steer, pitch]
 var _net: Dictionary = {}
@@ -112,7 +115,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		box.name = "Box_%d" % id
 		_world.add_child(box)
 		box.build(id, NetworkManager.get_player_color(id))
-		var spot := _grid_spot(i)
+		var spot := _grid_spot(i, p_players.size())
 		box.position = spot[0]
 		box.rotation.y = spot[1]
 		_boxes[id] = box
@@ -155,10 +158,14 @@ func force_finish() -> void:
 	_finish_game()
 
 
-## Startaufstellung: zwei Spalten auf der Startrampe.
-func _grid_spot(i: int) -> Array:
+## Startaufstellung: zwei Spalten auf der Startrampe, ab 9 Spielern drei (hinter der vierten
+## Reihe ist die Rampe zu Ende).
+func _grid_spot(i: int, player_count: int) -> Array:
 	var row := i / 2
 	var side := 2.0 if i % 2 == 0 else -2.0
+	if player_count > 8:
+		row = i / 3
+		side = (i % 3 - 1) * 3.0
 	var idx := _track.index_at(Track.START_S - row * 3.5)
 	var p := _track.world(idx, side)
 	return [p, _track.heading(idx)]
@@ -343,7 +350,7 @@ func _drive(delta: float) -> void:
 	_send_timer -= delta
 	if _send_timer <= 0.0 and not _done:
 		_send_timer = SEND_INTERVAL
-		var state := [_pos, _heading, _speed, _steer, box.rotation.x, StateBuffer.clock()]
+		var state := [_pos, _heading, _speed, _steer, box.rotation.x, RemoteMotion.clock()]
 		if is_server():
 			_net[local_id()] = state
 		else:
@@ -427,7 +434,7 @@ func _rpc_states(states: Dictionary, progress: Dictionary) -> void:
 
 func _buffer_push(id: int, state: Array) -> void:
 	if not _buffers.has(id):
-		_buffers[id] = StateBuffer.new()
+		_buffers[id] = _new_motion(id)
 	_buffers[id].push(state[5], state[0], state[1], [state[2], state[3], state[4]])
 
 
@@ -525,13 +532,15 @@ func _on_player_left(id: int) -> void:
 		_boxes.erase(id)
 	_net.erase(id)
 	_progress.erase(id)
+	if _sync_debug:
+		_sync_debug.untrack(id)
 
 
 func _update_remote(delta: float) -> void:
 	for id: int in _boxes:
 		if id == local_id() or not _buffers.has(id):
 			continue
-		var sample: Array = _buffers[id].sample()
+		var sample: Array = _buffers[id].sample(delta)
 		if sample.is_empty():
 			continue
 		var box: Node3D = _boxes[id]
@@ -566,7 +575,7 @@ func _update_camera(delta: float) -> void:
 		show_spectating(leader)
 	# Mausrad gedrückt halten: nach hinten schauen (Kamera springt sofort um)
 	var back_now: bool = target == _boxes.get(local_id()) and not GameManager.local_menu_open \
-			and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+			and Input.is_action_pressed("look_back")
 	var yaw := _heading if target == _boxes.get(local_id()) else target.rotation.y
 	if back_now:
 		yaw += PI
@@ -627,7 +636,7 @@ func _update_hud(delta: float) -> void:
 	_push_bar.value = _push
 	if _running and not _rolling and own:
 		_center_label.text = "Anschieben!  %d" % ceili(PUSH_TIME - _time)
-		_hint_label.text = "Leertaste schnell drücken: mehr Schwung am Start"
+		_hint_label.text = Keybinds.fill("{jump} schnell drücken: mehr Schwung am Start")
 	elif _time < PUSH_TIME + 8.0 and own:
 		_hint_label.text = "A/D lenken · W ducken (schneller, aber träger) · S bremsen · Strohballen meiden!"
 	else:
@@ -744,3 +753,13 @@ func _label(font_size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Puffer für einen fremden Spieler; die Debug-Anzeige (Spielleiter: Netz-Sync) liest mit.
+func _new_motion(id: int) -> RemoteMotion:
+	var motion := RemoteMotion.new("seifenkiste", 10.0)
+	if _sync_debug == null:
+		_sync_debug = RemoteMotionDebug.new("seifenkiste", _world)
+		add_child(_sync_debug)
+	_sync_debug.track(id, motion)
+	return motion

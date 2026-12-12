@@ -12,6 +12,7 @@ const MutationSplash := preload("res://ui/mutation_splash.gd")
 const VictoryScreen := preload("res://ui/victory_screen.gd")
 const Highscores := preload("res://core/highscores.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
+const NetSyncPanel := preload("res://ui/net_sync_panel.gd")
 
 @onready var _round_label: Label = %RoundLabel
 @onready var _panel: PanelContainer = %Panel
@@ -22,17 +23,21 @@ const SettingsPanel := preload("res://ui/settings_panel.gd")
 @onready var _countdown_label: Label = %CountdownLabel
 @onready var _pause_menu: Control = %PauseMenu
 
+## Bis zu so viele Zeilen stehen untereinander, mehr in zwei Spalten.
+const MAX_ROWS := 8
 const RECORD_COLOR := Color(1.0, 0.82, 0.25)
 
 ## "Los!" wird kurz nach dem Countdown angezeigt.
 var _go_until_msec := 0
 var _last_phase := -1
 var _background: PartyBackground # im Ladescreen (Intro) und im Zwischenstand sichtbar
+var _rows: Control # wohin _add_row schreibt
 var _load_bar: ProgressBar
 var _load_label: Label
 var _team_draw: Control = null
 var _mutation_splash: Control = null
 var _victory: Control = null
+var _net_sync_button: Button # nur für den Spielleiter sichtbar (Testbau Netz-Sync)
 
 
 func _ready() -> void:
@@ -52,6 +57,17 @@ func _ready() -> void:
 		add_child(panel))
 	%LeaveButton.add_sibling(settings_button)
 	settings_button.get_parent().move_child(settings_button, %LeaveButton.get_index())
+	_net_sync_button = Button.new()
+	_net_sync_button.text = "Netz-Sync (Test)"
+	_net_sync_button.tooltip_text = "Spielleiter: wie fremde Spieler in Kart, Seifenkiste und Heißer Kartoffel abgespielt werden"
+	_net_sync_button.visible = false
+	_net_sync_button.pressed.connect(func() -> void:
+		var panel := NetSyncPanel.new()
+		_pause_menu.visible = false
+		panel.closed.connect(_set_menu_open.bind(true))
+		add_child(panel))
+	%LeaveButton.add_sibling(_net_sync_button)
+	_net_sync_button.get_parent().move_child(_net_sync_button, %LeaveButton.get_index())
 	_refresh()
 
 
@@ -68,6 +84,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _set_menu_open(open: bool) -> void:
 	_pause_menu.visible = open
 	GameManager.local_menu_open = open
+	_net_sync_button.visible = NetworkManager.is_local_leader()
 	if open:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -173,9 +190,9 @@ func _show_intro(info: MinigameInfo) -> void:
 		_add_text("MUTATION „%s“: %s" % [mutation.title, mutation.description], MutationSplash.GREEN)
 	var controls := mutation.controls if mutation and mutation.controls != "" else info.controls
 	if controls != "":
-		_add_text("Steuerung: " + controls, Color(0.8, 0.9, 1.0))
+		_add_text("Steuerung: " + Keybinds.fill(controls), Color(0.8, 0.9, 1.0))
 	if info.emotes_while_playing:
-		_add_text("Emotes: T oder 1 bis 8", Color(0.8, 0.9, 1.0))
+		_add_text(Keybinds.fill("Emotes: {emote_menu} oder 1 bis 8"), Color(0.8, 0.9, 1.0))
 	for i in GameManager.teams.size():
 		var names: Array = GameManager.teams[i].map(func(id: int) -> String: return NetworkManager.get_player_name(id))
 		_add_text("%s: %s" % [Teams.team_name(i), ", ".join(names)], Teams.team_color(i))
@@ -220,6 +237,7 @@ func _update_loading() -> void:
 func _show_round_results(info: MinigameInfo) -> void:
 	_set_header("Ergebnis", info.title if info else "")
 	_add_record(info)
+	_begin_rows(GameManager.round_results.size())
 	for r: Dictionary in GameManager.round_results:
 		var place := "%d." % r["place"] if r["place"] > 0 else "–"
 		_add_row(place, r["name"], r["color"], "+%d" % r["points"], r["place"] > 0)
@@ -292,6 +310,7 @@ func _record_text(entry: Dictionary, info: MinigameInfo) -> String:
 func _show_standings() -> void:
 	var place := 0
 	var last_total := -1
+	_begin_rows(GameManager.standings.size())
 	for i in GameManager.standings.size():
 		var s: Dictionary = GameManager.standings[i]
 		if s["total"] != last_total:
@@ -326,6 +345,25 @@ func _add_text(text: String, color: Color = Color.WHITE) -> Label:
 	return label
 
 
+## Vor den Zeilen von _add_row aufrufen: legt bei vielen zwei Spalten an (erst links hinunter,
+## dann rechts), damit alles auf den Bildschirm passt.
+func _begin_rows(count: int) -> void:
+	_rows = _body
+	if count <= MAX_ROWS:
+		return
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 36)
+	_body.add_child(columns)
+	_rows = columns
+	for i in 2:
+		var box := VBoxContainer.new()
+		box.custom_minimum_size.x = 400
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_theme_constant_override("separation", 6)
+		columns.add_child(box)
+	columns.set_meta("per_column", ceili(count / 2.0))
+
+
 func _add_row(place: String, player_name: String, color: int, value: String, active: bool) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -355,4 +393,8 @@ func _add_row(place: String, player_name: String, color: int, value: String, act
 
 	for label: Label in [place_label, name_label, value_label]:
 		label.add_theme_font_size_override("font_size", 20)
-	_body.add_child(row)
+	if _rows.has_meta("per_column"):
+		var left: Control = _rows.get_child(0)
+		(left if left.get_child_count() < int(_rows.get_meta("per_column")) else _rows.get_child(1)).add_child(row)
+	else:
+		_rows.add_child(row)

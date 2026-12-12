@@ -1,0 +1,291 @@
+extends Node
+## Smoketest von Mongo-Date ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
+##   godot --headless --path . res://tools/mongo_date_test.tscn
+## Prüft die Texte und Figuren, den Plan einer Runde, einen ganzen Ablauf mit Wertung durch den
+## Server, Abgänge, Zuschauer und ob alles ins Bild passt. Endet mit 0 (alles gut) oder 1.
+
+const GameScene := preload("res://minigames/mongo_date/mongo_date.tscn")
+const DateBook := preload("res://minigames/mongo_date/dates.gd")
+const Info: MinigameInfo = preload("res://minigames/mongo_date/info.tres")
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const ME := 1 # eigene ID ohne Verbindung
+## Diese Wörter haben in einem jugendfreien Partyspiel nichts zu suchen (klein geschrieben).
+const BANNED: Array[String] = ["sex", "nackt", "geil", "goon", "lucky", "panier", "busen", "erotik", "fummel", "bett"]
+
+var _game: Node3D # ohne Typ Minigame, der Test greift auf Inneres des Spiels zu
+var _ranking: Array = []
+var _failed := 0
+var _checks := 0
+
+
+func _ready() -> void:
+	_test_data()
+	_test_plan()
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	GameManager.phase = GameManager.Phase.PLAYING
+	GameManager._phase_time_left = 1.0e9 # das Zeitlimit des Frameworks greift hier nicht
+	await _test_round()
+	await _test_timers()
+	await _test_leaving()
+	await _test_spectator()
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 960), Vector2i(1720, 720)]:
+		await _test_layout(window)
+	_game.free()
+	GameManager.phase = GameManager.Phase.LOBBY
+	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		printerr("FEHLER: ", what)
+
+
+# --- Ohne Szene ---------------------------------------------------------------------
+
+func _test_data() -> void:
+	for error in DateBook.validate():
+		_check(false, error)
+	_check(DateBook.count() >= Info.max_players, "nur %d Figuren für %d Spieler" % [DateBook.count(), Info.max_players])
+	_check(Info.min_players == 1 and Info.max_players == 8 and Info.supports_solo, "Spielerzahl nicht 1 bis 8")
+	_check(Info.resource_path in MinigameRegistry.MINIGAMES, "Minispiel nicht angemeldet")
+	_check(MinigameRegistry.get_info("mongo_date") == Info, "Registry findet das Minispiel nicht")
+	var names := {}
+	for date: Dictionary in DateBook.DATES:
+		_check(not names.has(date["name"]), "Name doppelt: " + date["name"])
+		names[date["name"]] = true
+		for text: String in DateBook.all_texts(date):
+			var lower := text.to_lower()
+			for word in BANNED:
+				_check(not lower.contains(word), "%s: verbotenes Wort „%s“ in: %s" % [date["id"], word, text])
+	# Die Prüfung selbst erkennt Fehler
+	var broken: Dictionary = DateBook.DATES[0].duplicate(true)
+	broken["questions"][0]["a"][0][1] = 2
+	var errors := DateBook.validate(DateBook.DATES + [broken])
+	_check(errors.any(func(e: String) -> bool: return e.contains("Herzen")), "falsche Herzen nicht erkannt")
+	_check(errors.any(func(e: String) -> bool: return e.contains("doppelt")), "doppelte Kennung nicht erkannt")
+
+
+func _test_plan() -> void:
+	for count in range(1, 9):
+		var ids: Array = range(10, 10 + count)
+		ids.reverse() # Reihenfolge der Spieler darf keine Rolle spielen
+		var plan := DateBook.make_plan(ids, 4711 + count)
+		ids.sort()
+		_check(plan == DateBook.make_plan(ids, 4711 + count), "Plan hängt von der Reihenfolge ab (%d Spieler)" % count)
+		var dates := {}
+		for id: int in ids:
+			var entry: Dictionary = plan[id]
+			dates[entry["date"]] = true
+			var date := DateBook.get_date(entry["date"])
+			var questions: Array = entry["questions"]
+			_check(questions.size() == DateBook.QUESTIONS_PER_DATE, "falsche Zahl an Fragen")
+			_check(questions.back() == date["last"], "Abschiedsfrage nicht am Schluss")
+			var texts := {}
+			for n in questions.size():
+				texts[questions[n]["q"]] = true
+				var order: Array = entry["orders"][n].duplicate()
+				order.sort()
+				_check(order == [0, 1, 2, 3], "Reihenfolge der Antworten kaputt: %s" % [entry["orders"][n]])
+				var points: Array = []
+				for k in 4:
+					points.append(DateBook.points_for(entry, n, k))
+					_check(DateBook.shown_answer(entry, n, k)[1] == points[k], "Herzen und Antwort passen nicht")
+				points.sort()
+				_check(points == [0, 1, 2, 3], "Herzen einer Frage: %s" % [points])
+			_check(texts.size() == questions.size(), "Frage doppelt in einem Date")
+			_check(DateBook.points_for(entry, 0, 4) == 0 and DateBook.points_for(entry, 0, -1) == 0
+					and DateBook.points_for(entry, 99, 0) == 0, "ungültige Wahl bringt Herzen")
+		_check(dates.size() == count, "%d Spieler, aber nur %d verschiedene Dates" % [count, dates.size()])
+	# Verschiedene Runden mischen verschieden
+	var a := DateBook.make_plan([1, 2, 3], 1)
+	var b := DateBook.make_plan([1, 2, 3], 2)
+	_check(a != b, "Saat ohne Wirkung")
+	_check(DateBook.farewell(DateBook.DATES[0], 0) == DateBook.DATES[0]["farewell"][0]
+			and DateBook.farewell(DateBook.DATES[0], 18) == DateBook.DATES[0]["farewell"][2], "Schlusssatz falsch")
+
+
+# --- Mit Szene -------------------------------------------------------------------------
+
+func _start_game(ids: Array[int], viewers := 0) -> void:
+	if _game:
+		_game.free()
+	NetworkManager.players.clear()
+	for id in ids + range(100, 100 + viewers):
+		NetworkManager.players[id] = { "name": "Spieler mit Name%d" % id, "color": (id - 1) % 8, "ready": true, "order": id }
+	if not NetworkManager.players.has(ME):
+		NetworkManager.players[ME] = { "name": "Ich", "color": 0, "ready": true, "order": 0 }
+	_ranking = []
+	GameManager.round_seed = 1234 + ids.size()
+	_game = GameScene.instantiate()
+	_game.players = ids
+	_game.info = Info
+	add_child(_game)
+	_game.finished.connect(func(ranking: Array) -> void: _ranking = ranking)
+	_game.setup(ids, [])
+	_game.start()
+	await get_tree().process_frame
+
+
+func _step() -> void:
+	_game._server_next_step()
+	await get_tree().process_frame
+
+
+func _test_round() -> void:
+	var ids: Array[int] = [1, 2, 3]
+	await _start_game(ids)
+	var hud: Control = _game._hud
+	_check(hud.visible, "Oberfläche nach dem Start unsichtbar")
+	var own_date := DateBook.get_date(_game._plan[ME]["date"])
+	_check(hud.dialog_text() == own_date["greeting"], "keine Begrüßung: " + hud.dialog_text())
+	var expected := { 1: 0, 2: 0, 3: 0 }
+	for n in DateBook.QUESTIONS_PER_DATE:
+		await _step()
+		_check(_game._state == _game.State.QUESTION and _game._number == n, "Frage %d kommt nicht" % (n + 1))
+		var entry: Dictionary = _game._plan[ME]
+		_check(hud.dialog_text() == entry["questions"][n]["q"], "falsche Frage im Textfeld")
+		_check(hud.button(2).text == DateBook.shown_answer(entry, n, 2)[0] and not hud.button(2).disabled,
+				"Antwort 3 falsch oder gesperrt")
+		# Eigene Wahl per Klick: jede Runde eine andere
+		var mine := n % 4
+		hud.button(mine).pressed.emit()
+		_check(_game._choices.get(ME) == mine, "Klick kommt nicht beim Server an")
+		hud.button((mine + 1) % 4).pressed.emit()
+		_check(_game._choices.get(ME) == mine, "zweiter Klick ändert die Wahl")
+		expected[1] += DateBook.points_for(entry, n, mine)
+		# Spieler 2 antwortet, Spieler 3 nicht. Falsche Meldungen werden verworfen.
+		_game._server_choose(2, n + 1, 0)
+		_game._server_choose(2, n, 7)
+		_game._server_choose(99, n, 0)
+		_check(not _game._choices.has(2) and not _game._choices.has(99), "ungültige Wahl angenommen")
+		_game._server_choose(2, n, 3)
+		expected[2] += DateBook.points_for(_game._plan[2], n, 3)
+		_check(_game._timer > _game.HURRY_TIME, "wartet nicht auf Spieler 3")
+		await _step()
+		_check(_game._state == _game.State.REACTION, "keine Reaktion")
+		_check(hud.dialog_text() == DateBook.shown_answer(entry, n, mine)[2], "falsche Reaktion: " + hud.dialog_text())
+		_check(hud.feedback_text().contains("+%d" % DateBook.points_for(entry, n, mine)), "Herzen nicht angezeigt: " + hud.feedback_text())
+		_check(_game._hearts == expected, "Herzen falsch: %s statt %s" % [_game._hearts, expected])
+	await _step()
+	_check(_game._state == _game.State.FAREWELL, "kein Abschied")
+	_check(hud.dialog_text() == DateBook.farewell(own_date, expected[1]), "falscher Schlusssatz")
+	_check(_ranking.is_empty(), "Runde endet vor dem Abschied")
+	await _step()
+	var want: Array = _game.make_ranking(expected)
+	_check(_ranking == want and not _ranking.is_empty(), "Rangliste falsch: %s statt %s" % [_ranking, want])
+	_check(_ranking.back().has(3) or expected[3] > 0, "wer nie antwortet, ist nicht Letzter")
+
+
+## Läuft die Runde von selbst durch, und passt sie ins Zeitlimit des Frameworks?
+func _test_timers() -> void:
+	var longest: float = _game.GREETING_TIME + DateBook.QUESTIONS_PER_DATE * (_game.ANSWER_TIME + _game.REACTION_TIME) \
+			+ _game.FAREWELL_TIME
+	_check(longest > 90.0 and longest < 180.0, "Runde dauert %d s" % longest)
+	_check(longest + 10.0 < Info.max_duration, "das Framework bricht vor dem Ende ab")
+	var ids: Array[int] = [1, 2]
+	await _start_game(ids)
+	for i in 2000:
+		if not _ranking.is_empty():
+			break
+		_game._timer = 0.0 # Zeit vorspulen
+		if _game._state == _game.State.QUESTION:
+			_game._choose(i % 4)
+		await get_tree().process_frame
+	_check(not _ranking.is_empty(), "Runde endet nicht von selbst")
+	_check(_game._hearts[2] == 0 and _game._hearts[1] > 0, "Herzen ohne Antwort: %s" % [_game._hearts])
+	# Abbruch durch das Framework geht jederzeit
+	await _start_game(ids)
+	await _step()
+	_game._choose(0)
+	_game.force_finish()
+	_check(_ranking.size() >= 1, "force_finish ohne Rangliste")
+
+
+func _test_leaving() -> void:
+	var ids: Array[int] = [1, 2, 3, 4]
+	await _start_game(ids)
+	await _step()
+	_game._choose(1)
+	_game._server_choose(2, 0, 1)
+	_game._server_choose(3, 0, 2)
+	_game.on_player_left(4)
+	_check(_game._timer <= _game.HURRY_TIME, "wartet nach dem Abgang weiter")
+	await _step()
+	_check(not _game._last_points.has(4), "Gegangener wird noch gewertet")
+	_check(_game._hud._scores.text.contains("(weg)"), "Abgang nicht in der Liste")
+	_game.force_finish()
+	_check(_ranking.any(func(place: Array) -> bool: return place.has(4)), "Gegangener fehlt in der Rangliste")
+
+
+## Wer nicht mitspielt, sieht das Date des Führenden und kann nichts anklicken.
+func _test_spectator() -> void:
+	var ids: Array[int] = [5, 6, 7]
+	await _start_game(ids)
+	await _step()
+	_check(_game._view_id in ids, "Zuschauer sieht kein Date")
+	_check(_game._hud.button(0).disabled, "Zuschauer kann antworten")
+	_game._choose(0)
+	_check(_game._choices.is_empty(), "Zuschauer-Antwort angenommen")
+	_game._server_choose(6, 0, _best_shown(6, 0))
+	await _step()
+	_check(_game._view_id == 6, "Zuschauer folgt nicht dem Führenden")
+	var camera: Camera3D = _game.get_node("Camera")
+	_check(camera.position.distance_to(_game._booths[6]["root"].position + _game.CAMERA_POS) < 0.01, "Kamera nicht beim Führenden")
+
+
+## Passt alles ins Bild? Das Date muss über dem Textfeld zu sehen sein, die Texte in ihre Felder.
+func _test_layout(window: Vector2i) -> void:
+	get_window().size = window
+	await get_tree().process_frame
+	var ids: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
+	await _start_game(ids)
+	await _step()
+	await get_tree().process_frame
+	var screen := get_viewport().get_visible_rect().size
+	var hud: Control = _game._hud
+	var dialog: Rect2 = hud.dialog_rect()
+	_check(Rect2(Vector2.ZERO, screen).encloses(dialog), "Textfeld ragt aus dem Bild: %s in %s" % [dialog, screen])
+	_check(dialog.position.y > screen.y * 0.45, "Textfeld zu hoch: %s" % dialog)
+	# Alle Fragen und Antworten aller Figuren: Das Feld darf nicht über die Bildmitte wachsen
+	var highest := dialog.position.y
+	for date: Dictionary in DateBook.DATES:
+		for q: Dictionary in date["questions"] + [date["last"]]:
+			var answers: Array = q["a"].map(func(a: Array) -> String: return a[0])
+			hud.show_question(q["q"], answers, true, "Klick die Antwort an, die ihr am besten gefällt.")
+			await get_tree().process_frame
+			highest = minf(highest, hud.dialog_rect().position.y)
+			for a: Array in q["a"]:
+				hud.show_reaction(a[2], a[1], 0)
+				await get_tree().process_frame
+				highest = minf(highest, hud.dialog_rect().position.y)
+		for line: String in date["farewell"] + [date["greeting"]]:
+			hud.show_line(line, "18 Herzen – bestes Date!")
+			await get_tree().process_frame
+			highest = minf(highest, hud.dialog_rect().position.y)
+	_check(highest > screen.y * 0.4, "Textfeld wächst zu weit nach oben: ab %d von %d" % [highest, screen.y])
+	# Gesicht jeder Figur über dem Textfeld, im Bild und nicht vom eigenen Kopf verdeckt
+	var camera: Camera3D = _game.get_node("Camera")
+	for id: int in ids:
+		_game._view_id = id
+		_game._place_camera()
+		var entry: Dictionary = _game._plan[id]
+		var date := DateBook.get_date(entry["date"])
+		var origin: Vector3 = _game._booths[id]["root"].position
+		var face := camera.unproject_position(origin + _game.DATE_POS + Vector3(0, date["figure"]["eyes"][0], date["figure"]["eyes"][1]))
+		_check(face.y > 70.0 and face.y < highest - 40.0 and face.x > screen.x * 0.25 and face.x < screen.x * 0.75,
+				"%s: Gesicht nicht gut im Bild: %s (Textfeld ab %d)" % [date["id"], face, highest])
+		var head := camera.unproject_position(origin + _game.CHAIR_POS + Vector3(0, 1.45, 0))
+		_check(head.distance_to(face) > 120.0 and head.x > 0.0, "%s: eigener Kopf verdeckt das Date (%s, %s)" % [date["id"], head, face])
+		var top: float = _game._booths[id]["figure"].top_height(date["figure"])
+		var tag := camera.unproject_position(origin + _game.DATE_POS + Vector3(0, top + 0.55, 0))
+		_check(tag.y > 0.0, "%s: Namensschild oben aus dem Bild (%s)" % [date["id"], tag])
+
+
+func _best_shown(id: int, number: int) -> int:
+	for k in 4:
+		if DateBook.points_for(_game._plan[id], number, k) == 3:
+			return k
+	return 0

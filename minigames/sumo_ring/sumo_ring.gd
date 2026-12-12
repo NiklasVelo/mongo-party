@@ -776,12 +776,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or GameManager.local_menu_open:
 		return
-	var pressed := false
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		pressed = true
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_SHIFT:
-		pressed = true
-	if pressed:
+	if event.is_action_pressed("primary") or event.is_action_pressed("dash"):
 		_try_dash()
 
 
@@ -1208,7 +1203,7 @@ func _update_hud() -> void:
 	if not _own_alive():
 		_dash_label.text = ""
 		if _avatars.local_avatar and _state == State.FIGHT:
-			_hint_label.text = "Du bist raus – du schaust zu (Q / E: wechseln)"
+			_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
 		elif _avatars.local_avatar == null:
 			_hint_label.text = "Du schaust zu."
 		else:
@@ -1222,7 +1217,7 @@ func _update_hud() -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _state == State.PREP:
-		_hint_label.text = "WASD rutschen  ·  Linksklick / Shift rempeln  ·  Leertaste springen"
+		_hint_label.text = Keybinds.fill("{move} rutschen  ·  {primary} / {dash} rempeln  ·  {jump} springen")
 	else:
 		_hint_label.text = ""
 

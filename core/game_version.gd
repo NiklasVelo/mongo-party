@@ -7,3 +7,9 @@ extends RefCounted
 
 static func current() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", "unbekannt"))
+
+
+## Experimenteller Build von dev (Export-Presets „… Experimental“, Feature-Tag "experimental"):
+## Debug-Export mit Entwicklerwerkzeugen, eigene Version und eigener Datenordner.
+static func is_experimental() -> bool:
+	return OS.has_feature("experimental")

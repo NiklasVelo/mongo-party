@@ -9,7 +9,7 @@ id = "zufallstasten"
 title = "Zufallstasten"
 description = "Drück immer die Taste, die angezeigt wird! Wer sich verdrückt, ist 1,5 Sekunden gesperrt."
 chance = 30
-controls = "W, A, S, D und Leertaste"
+controls = "{move_forward.1}, {move_left.1}, {move_back.1}, {move_right.1} und {jump}"
 replaces_description = true
 
 [resource]
@@ -17,12 +17,12 @@ script = ExtResource("1_info")
 id = "tasten_duell"
 title = "Tasten-Duell"
 description = "Drück die Leertaste so oft du kannst! Die höchste Säule gewinnt."
-controls = "Leertaste"
+controls = "{jump}"
 scene_path = "res://minigames/tasten_duell/tasten_duell.tscn"
 supports_solo = true
 supports_teams = false
 min_players = 1
-max_players = 8
+max_players = 12
 max_duration = 40.0
 record = 1
 record_unit = "Anschläge"

@@ -42,7 +42,7 @@ func _ready() -> void:
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
 	_load_settings()
 	_name_edit.grab_focus()
-	get_window().title = "Mongo Party"
+	get_window().title = "Mongo Party (Experimental)" if GameVersion.is_experimental() else "Mongo Party"
 	_add_version_label()
 	var title: Label = $Center/Panel/Margin/VBox/Title
 	title.add_theme_font_override("font", preload("res://assets/fonts/LuckiestGuy-Regular.ttf"))
@@ -76,6 +76,10 @@ func _add_version_label() -> void:
 	_version_label = label
 	label.text = "Version " + GameVersion.current()
 	label.modulate = Color(1, 1, 1, 0.7)
+	if GameVersion.is_experimental():
+		label.text = "Experimenteller Build (Entwicklerwerkzeuge an)\n" + label.text
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.2))
 	add_child(label)
 	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 

@@ -29,7 +29,7 @@ func _ready() -> void:
 	_wheel.visible = false
 	add_child(_wheel)
 	_hint = Label.new()
-	_hint.text = "T: Emotes"
+	_hint.text = Keybinds.fill("{emote_menu}: Emotes")
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint.add_theme_constant_override("outline_size", 6)
 	_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
@@ -47,7 +47,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _wheel.visible and _is_playing():
 		_close_timer -= delta
-		if _close_timer <= 0.0:
+		if _close_timer <= 0.0 or not _is_allowed(): # auch, wenn das Minispiel es mittendrin sperrt
 			close()
 
 
@@ -145,7 +145,7 @@ func _build() -> void:
 		_wheel.add_child(button)
 	var middle := Label.new()
 	var more := (_page + 1) * PER_PAGE < EmoteRegistry.all().size()
-	middle.text = "Emotes\n%s" % ("T: weitere" if more else "T: schließen")
+	middle.text = "Emotes\n%s" % Keybinds.fill("{emote_menu}: weitere" if more else "{emote_menu}: schließen")
 	middle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	middle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	middle.add_theme_font_size_override("font_size", 20)

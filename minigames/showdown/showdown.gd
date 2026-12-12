@@ -24,6 +24,11 @@ const WAIT_MIN := 3.0
 const WAIT_MAX := 10.0
 const FIGHT_TIME := 7.0
 const RESULT_TIME := 3.0
+# Ab so vielen Spielern geht es zwischen den Schüssen schneller (es sind bis zu elf Duelle)
+const CROWD := 9
+const CROWD_INTRO_TIME := 2.0
+const CROWD_WAIT_MAX := 7.0
+const CROWD_RESULT_TIME := 2.5
 const DRAW_TIME := 0.25 # so lange dauert das Ziehen, erst dann kann man schießen
 const SHOT_COOLDOWN := 0.45
 const DUEL_DISTANCE := 7.0 # Abstand jedes Duellanten zur Mitte
@@ -212,7 +217,7 @@ func _next_duel() -> void:
 
 func _start_duel(a: int, b: int, note: String) -> void:
 	_state = State.INTRO
-	_timer = INTRO_TIME if note == "" else 2.0
+	_timer = (CROWD_INTRO_TIME if _is_crowd() else INTRO_TIME) if note == "" else 2.0
 	_drawn.clear()
 	_last_shot.clear()
 	var off := Vector2(randf_range(0.18, 0.32) * (1 if randf() < 0.5 else -1), randf_range(-0.3, -0.18))
@@ -228,9 +233,13 @@ func _start_duel(a: int, b: int, note: String) -> void:
 	rpc_clients(&"_rpc_duel", data)
 
 
+func _is_crowd() -> bool:
+	return players.size() >= CROWD
+
+
 func _begin_ready() -> void:
 	_state = State.READY
-	_timer = randf_range(WAIT_MIN, WAIT_MAX)
+	_timer = randf_range(WAIT_MIN, CROWD_WAIT_MAX if _is_crowd() else WAIT_MAX)
 	_on_ready()
 	rpc_clients(&"_rpc_ready")
 
@@ -309,7 +318,7 @@ func _end_duel(winner: int, loser: int, text: String) -> void:
 	if _state == State.RESULT or _state == State.DONE:
 		return
 	_state = State.RESULT
-	_timer = RESULT_TIME
+	_timer = CROWD_RESULT_TIME if _is_crowd() else RESULT_TIME
 	_next_round.append(winner)
 	_score[winner] = _tour_round
 	_score[loser] = _tour_round - 1
@@ -552,12 +561,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if can_capture_mouse():
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			return
-		if event.button_index == MOUSE_BUTTON_RIGHT:
-			_try_draw()
-		elif event.button_index == MOUSE_BUTTON_LEFT:
-			_try_shoot()
-	elif event.is_action_pressed("jump"):
+	if event.is_action_pressed("aim") or event.is_action_pressed("jump"):
 		_try_draw()
+	elif event.is_action_pressed("primary") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_try_shoot()
 
 
 func _try_draw() -> void:
@@ -604,9 +611,9 @@ func _update_hint(me: int) -> void:
 		return
 	match _state:
 		State.INTRO, State.READY:
-			_hint_label.text = "Warte auf „ZIEH!“ · dann Leertaste/Rechtsklick ziehen · Linksklick schießen"
+			_hint_label.text = Keybinds.fill("Warte auf „ZIEH!“ · dann {jump}/{aim} ziehen · {primary} schießen")
 		State.FIGHT:
-			_hint_label.text = "Linksklick: schießen!" if _drawn_local else "Leertaste oder Rechtsklick: ziehen!"
+			_hint_label.text = Keybinds.fill("{primary}: schießen!" if _drawn_local else "{jump} oder {aim}: ziehen!")
 		_:
 			_hint_label.text = ""
 
@@ -994,8 +1001,8 @@ func _build_hud() -> void:
 	_hud.add_child(crosshair)
 	_center_label = _label(54)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_center_label.position = Vector2(-500, 90)
-	_center_label.custom_minimum_size = Vector2(1000, 0)
+	_center_label.position = Vector2(-600, 90)
+	_center_label.custom_minimum_size = Vector2(1200, 0)
 	_hud.add_child(_center_label)
 	_sub_label = _label(26)
 	_sub_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)

@@ -10,9 +10,10 @@ const Teams := preload("res://core/teams.gd")
 const FloorShader := preload("res://minigames/malerei/floor.gdshader")
 
 const GAME_TIME := 38.0
+## Felder je Seite; ab 9 Spielern ist die Arena größer, damit jeder gleich viel Platz hat.
 const TILES := 30
+const TILES_MANY := 36
 const TILE_SIZE := 1.0
-const HALF := TILES * TILE_SIZE / 2.0
 ## Pinselradius beim Laufen und Bombenradius (Meter)
 const BRUSH := 0.85
 const BOMB_RADIUS := 2.6
@@ -44,6 +45,9 @@ const OBSTACLES: Array = [
 var _running := false
 var _done := false
 var _time_left := GAME_TIME
+## Felder je Seite und halbe Kantenlänge in dieser Runde
+var _size := TILES
+var _half := TILES * TILE_SIZE / 2.0
 var _tiles := PackedInt32Array()
 var _paintable := 0
 ## Gruppen: Solo = Index in players, Team = Team-Index
@@ -87,7 +91,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	else:
 		for id in p_players:
 			_group_colors.append(NetworkManager.get_player_color(id))
-	_tiles.resize(TILES * TILES)
+	if p_players.size() > 8:
+		_size = TILES_MANY
+		_half = _size * TILE_SIZE / 2.0
+	_tiles.resize(_size * _size)
 	_tiles.fill(FREE)
 	_build_arena()
 	_paintable = _tiles.count(FREE)
@@ -99,7 +106,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var facings: Array[float] = []
 	for i in p_players.size():
 		var angle := TAU * i / p_players.size() + 0.4
-		var pos := Vector3(cos(angle) * 11.0, 0.05, sin(angle) * 11.0)
+		var pos := Vector3(cos(angle), 0, sin(angle)) * (_half - 2.0) + Vector3(0, 0.05, 0)
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z))
 	_avatars.spawn(p_players, positions, facings)
@@ -167,15 +174,15 @@ func _process(delta: float) -> void:
 # --- Felder ---------------------------------------------------------------------------
 
 func _tile_index(x: float, z: float) -> int:
-	var ix := floori((x + HALF) / TILE_SIZE)
-	var iz := floori((z + HALF) / TILE_SIZE)
-	if ix < 0 or iz < 0 or ix >= TILES or iz >= TILES:
+	var ix := floori((x + _half) / TILE_SIZE)
+	var iz := floori((z + _half) / TILE_SIZE)
+	if ix < 0 or iz < 0 or ix >= _size or iz >= _size:
 		return -1
-	return iz * TILES + ix
+	return iz * _size + ix
 
 
 func _tile_center(index: int) -> Vector3:
-	return Vector3((index % TILES + 0.5) * TILE_SIZE - HALF, 0, (index / TILES + 0.5) * TILE_SIZE - HALF)
+	return Vector3((index % _size + 0.5) * TILE_SIZE - _half, 0, (index / _size + 0.5) * TILE_SIZE - _half)
 
 
 func _group_of(id: int) -> int:
@@ -188,15 +195,15 @@ func _paint_circle(center: Vector3, radius: float, group: int) -> void:
 	var c := _tile_index(center.x, center.z)
 	if c < 0:
 		return
-	var cx := c % TILES
-	var cz := c / TILES
+	var cx := c % _size
+	var cz := c / _size
 	for dz in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			var ix := cx + dx
 			var iz := cz + dz
-			if ix < 0 or iz < 0 or ix >= TILES or iz >= TILES:
+			if ix < 0 or iz < 0 or ix >= _size or iz >= _size:
 				continue
-			var index := iz * TILES + ix
+			var index := iz * _size + ix
 			if _tiles[index] == BLOCKED or _tiles[index] == group:
 				continue
 			var tc := _tile_center(index)
@@ -209,7 +216,7 @@ func _set_tile(index: int, group: int) -> void:
 	_tiles[index] = group
 	if _image:
 		var color := _group_colors[group] if group >= 0 else Color(0, 0, 0, 0)
-		_image.set_pixel(index % TILES, index / TILES, color)
+		_image.set_pixel(index % _size, index / _size, color)
 		_image_dirty = true
 
 
@@ -509,7 +516,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or GameManager.local_menu_open:
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if event.is_action_pressed("primary"):
 		_try_bomb()
 
 
@@ -556,36 +563,36 @@ func _bot_brain(pos: Vector3) -> Vector2:
 func _build_arena() -> void:
 	# Boden mit Mal-Textur
 	if not NetworkManager.is_dedicated_server():
-		_image = Image.create(TILES, TILES, false, Image.FORMAT_RGBA8)
+		_image = Image.create(_size, _size, false, Image.FORMAT_RGBA8)
 		_image.fill(Color(0, 0, 0, 0))
 		_texture = ImageTexture.create_from_image(_image)
 	var floor_body := StaticBody3D.new()
 	floor_body.collision_layer = 1
 	floor_body.collision_mask = 0
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(TILES * TILE_SIZE, 1, TILES * TILE_SIZE)
+	shape.size = Vector3(_size * TILE_SIZE, 1, _size * TILE_SIZE)
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	col.position.y = -0.5
 	floor_body.add_child(col)
 	var mi := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(TILES * TILE_SIZE, TILES * TILE_SIZE)
+	plane.size = Vector2(_size * TILE_SIZE, _size * TILE_SIZE)
 	mi.mesh = plane
 	var mat := ShaderMaterial.new()
 	mat.shader = FloorShader
-	mat.set_shader_parameter("tiles", float(TILES))
+	mat.set_shader_parameter("tiles", float(_size))
 	if _texture:
 		mat.set_shader_parameter("paint", _texture)
 	mi.material_override = mat
 	floor_body.add_child(mi)
 	_world.add_child(floor_body)
 	# Sockel unter dem Boden
-	_box(Vector3(0, -1.5, 0), Vector3(TILES + 0.4, 2.0, TILES + 0.4), Color(0.35, 0.32, 0.4), false)
+	_box(Vector3(0, -1.5, 0), Vector3(_size + 0.4, 2.0, _size + 0.4), Color(0.35, 0.32, 0.4), false)
 	# Bande ringsum
 	for side in [-1.0, 1.0]:
-		_box(Vector3(0, 0.4, side * (HALF + 0.25)), Vector3(TILES + 1.0, 0.8, 0.5), Color(0.95, 0.95, 0.97), true)
-		_box(Vector3(side * (HALF + 0.25), 0.4, 0), Vector3(0.5, 0.8, TILES + 1.0), Color(0.95, 0.95, 0.97), true)
+		_box(Vector3(0, 0.4, side * (_half + 0.25)), Vector3(_size + 1.0, 0.8, 0.5), Color(0.95, 0.95, 0.97), true)
+		_box(Vector3(side * (_half + 0.25), 0.4, 0), Vector3(0.5, 0.8, _size + 1.0), Color(0.95, 0.95, 0.97), true)
 	# Hindernisse (Felder darunter zählen nicht)
 	var colors := [Color(0.95, 0.75, 0.3), Color(0.4, 0.75, 0.9), Color(0.9, 0.5, 0.7), Color(0.6, 0.85, 0.5), Color(0.98, 0.98, 0.98)]
 	for i in OBSTACLES.size():
@@ -600,7 +607,7 @@ func _build_arena() -> void:
 	rng.seed = 77
 	for i in 16:
 		var angle := TAU * i / 16.0
-		var pos := Vector3(cos(angle), 0, sin(angle)) * (HALF + 3.0)
+		var pos := Vector3(cos(angle), 0, sin(angle)) * (_half + 3.0)
 		var bucket := MeshInstance3D.new()
 		var mesh := CylinderMesh.new()
 		mesh.top_radius = 0.7
@@ -743,7 +750,7 @@ func _update_hud() -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _done:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _time_left > GAME_TIME - 5.0:
-		_hint_label.text = "Laufen = malen  ·  Linksklick: Farbbombe  ·  Farbeimer einsammeln = Extra-Bombe  ·  in der Luft malst du nicht"
+		_hint_label.text = Keybinds.fill("Laufen = malen  ·  {primary}: Farbbombe  ·  Farbeimer einsammeln = Extra-Bombe  ·  in der Luft malst du nicht")
 	else:
 		_hint_label.text = ""
 

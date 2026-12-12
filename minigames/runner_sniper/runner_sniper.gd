@@ -947,13 +947,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sens := MOUSE_SENSITIVITY * Settings.mouse("first_person") * (SCOPED_SENSITIVITY if _scoped else 1.0)
 		_yaw -= event.relative.x * sens
 		_pitch = clampf(_pitch - event.relative.y * sens, -1.45, 1.45)
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if captured:
-			_try_shoot()
-	elif event is InputEventKey and event.pressed and not event.echo and not GameManager.local_menu_open:
-		if event.physical_keycode == KEY_SHIFT:
+	elif event.is_action_pressed("primary") and captured:
+		_try_shoot()
+	elif not GameManager.local_menu_open:
+		if event.is_action_pressed("dash"):
 			_try_dash()
-		elif event.physical_keycode == KEY_R and not _own_gun().is_empty():
+		elif event.is_action_pressed("reload") and not _own_gun().is_empty():
 			rpc_server(&"_rpc_reload")
 		elif event.is_action_pressed("jump"):
 			_try_smoke()
@@ -1003,7 +1002,7 @@ func _update_aim(gun: Dictionary, delta: float) -> void:
 		_scoped = false
 		return
 	var wanted := _bot_aim if _avatars.local_avatar.bot else \
-			Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+			Input.is_action_pressed("aim") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	wanted = wanted and _can_aim(local_id()) and _aim_retry <= 0.0
 	if wanted != _scoped:
 		_scoped = wanted
@@ -1347,17 +1346,17 @@ func _update_hud() -> void:
 	elif _own_alive():
 		_bar.visible = true
 		_bar.value = 1.0 - _dash_wait / Rules.DASH_COOLDOWN
-		_hint_label.text = "Shift: Dash" if _dash_wait <= 0.0 else "Dash lädt …"
+		_hint_label.text = Keybinds.fill("{dash}: Dash") if _dash_wait <= 0.0 else "Dash lädt …"
 		_hud_sniper_alert()
 	elif _runners.has(local_id()):
 		if _alive.has(_spectated) and _runners.has(_spectated):
 			_bar.visible = true
 			_bar.value = 1.0 - _ghost_smoke_in / Rules.GHOST_SMOKE_COOLDOWN
-			_hint_label.text = "Du bist raus  ·  Leertaste: Rauch für %s  ·  Q / E: wechseln" % get_player_name(_spectated)
+			_hint_label.text = Keybinds.fill("Du bist raus  ·  {jump}: Rauch für %s  ·  {spectate_prev} / {spectate_next}: wechseln") % get_player_name(_spectated)
 		else:
-			_hint_label.text = "Du bist raus  ·  Q / E: wechseln"
+			_hint_label.text = Keybinds.fill("Du bist raus  ·  {spectate_prev} / {spectate_next}: wechseln")
 	elif _avatars.local_avatar:
-		_hint_label.text = "Du bist raus  ·  Q / E: wechseln"
+		_hint_label.text = Keybinds.fill("Du bist raus  ·  {spectate_prev} / {spectate_next}: wechseln")
 	else:
 		_hint_label.text = "Du schaust zu."
 	if _avatars.local_avatar and _own_alive() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -1374,9 +1373,9 @@ func _hud_gun(gun: Dictionary) -> void:
 	elif gun["locked"]:
 		_hint_label.text = "Laser überhitzt – kurz warten"
 	elif _scoped:
-		_hint_label.text = "Laser lädt …" if gun["aim_time"] < Rules.AIM_MIN else "Linksklick: schießen"
+		_hint_label.text = "Laser lädt …" if gun["aim_time"] < Rules.AIM_MIN else Keybinds.fill("{primary}: schießen")
 	else:
-		_hint_label.text = "Rechtsklick (halten): zielen  ·  R: nachladen"
+		_hint_label.text = Keybinds.fill("{aim} (halten): zielen  ·  {reload}: nachladen")
 
 
 ## Für Runner: was machen die Sniper gerade?
