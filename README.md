@@ -708,6 +708,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 - Alle stehen auf einer runden, rutschigen Eisscholle im Polarmeer und rempeln sich ins
   Wasser. Wer reinfällt, ist für den Durchgang raus. Solo und Team.
+- Fremde Figuren werden standardmäßig vorausgerechnet (Netz-Sync, Extrapolation, siehe „Netz-Sync“);
+  Rempler und Rauswurf entscheidet weiter der Server.
 - Rempeln: Linksklick oder Shift = kurzer Sprint (Abklingzeit 1,5 s). Wer dabei berührt
   wird, fliegt weg. Ohne Sprint schiebt man sich nur leicht.
 - Die Scholle besteht aus einem festen Kern und Ringen aus Randstücken (mehr Ringe bei
@@ -1157,12 +1159,12 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Kartrennen, Seifenkistenrennen |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Kartrennen, Seifenkistenrennen |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
 | aus (bisheriger Puffer) | alle anderen |
 
 - **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Was der Server
-  prüft, bleibt unverändert. Lasertag, Mongo Royale, Liga der Mongos und Scharfschützen binden die
+  prüft, bleibt unverändert. Sumo-Ring, Lasertag, Mongo Royale, Liga der Mongos und Scharfschützen binden die
   Vorhersage mit `AvatarSync.use_remote_motion(id)` an, und zwar nur auf Clients: Auf dem Server
   (auch im Host-Modus) behalten die Figuren den alten Puffer, weil dort Treffer an ihnen geprüft
   werden. Der Flieger rechnet auf dem Server weiter mit den gemeldeten Zuständen (`_net`); die
