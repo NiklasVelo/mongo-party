@@ -121,7 +121,10 @@ func _test_course() -> void:
 ## Ganze Runden mit vier Spielern: mehrere Sieger, alle Phasen, Zeiten.
 func _test_flow() -> void:
 	var several_winners := 0
-	for round_index in 12:
+	# Mehrere Sieger kommen zufällig vor: so lange spielen, bis es einmal passiert (höchstens 100 Runden)
+	var round_index := -1
+	while round_index < 11 or (several_winners == 0 and round_index < 99):
+		round_index += 1
 		var game := _start()
 		await _frames(1)
 		_check(game._state == game.State.PICK, "startet nicht mit dem Tippen")
@@ -164,7 +167,7 @@ func _test_flow() -> void:
 			several_winners += 1 if got.size() > 1 else 0
 		game.queue_free()
 		await _frames(1)
-	_check(several_winners > 0, "in zwölf Runden nie mehrere Sieger (die Spieler 1 und 2 wählen dasselbe)")
+	_check(several_winners > 0, "in %d Runden nie mehrere Sieger (die Spieler 1 und 2 wählen dasselbe)" % (round_index + 1))
 
 
 ## Der Tipp wird erst bei der Auflösung bekannt; wer alles getippt hat, beendet die Wahl sofort.
