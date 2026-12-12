@@ -9,6 +9,7 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 | `lampe_*`, `kritzel_*` und alle weiteren, die in `tools/sounds_erzeugen.py` stehen | selbst erzeugt mit `tools/sounds_erzeugen.py` |
 | `sieg` | von Josh für Mongo Party komponiert (MP3, unverändert) |
 | `zoom` | selbst erzeugt (per Code) |
+| `tung_trommel`, `tung_schlag`, `tung_wurf` | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg) |
 | `repetieren` | Gun reload sounds, CC0, https://opengameart.org/content/gun-reload-sounds |
 | `explosion` | Chunky Explosion von Joth, CC0, https://opengameart.org/content/chunky-explosion |
 | `kart_leerlauf`, `kart_gas` | Jawa 350 motorbike exhaust sound von Viktor Khodyeyev, gemeinfrei, https://commons.wikimedia.org/wiki/File:Jawa350_motorbike_exhaust_sound.ogg |

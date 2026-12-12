@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "tung_sahur"
+title = "Tung Tung Tung Sahur"
+description = "Einer ist Tung Tung Tung Sahur und jagt alle anderen mit dem Baseballschläger über den Bahnsteig. Wer getroffen wird, fliegt davon! Die Gejagten gewinnen, wenn sie bis zum Ablauf der Zeit durchhalten."
+controls = "WASD laufen · Leertaste springen · Maus: Kamera · Jäger: Linksklick schlagen · Q trommeln (Gejagte werden langsam) · Rechtsklick Schläger werfen"
+scene_path = "res://minigames/tung_sahur/tung_sahur.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 2
+max_players = 12
+max_duration = 220.0

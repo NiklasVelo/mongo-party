@@ -121,7 +121,7 @@ func _test_rules() -> void:
 		_check(seen == _ids.slice(0, count), "Spelling Bee: nicht jeder genau einmal dran")
 	# Server voll: der Dreizehnte kommt nicht herein
 	NetworkManager._kicked[13] = true # wie nach der Ablehnung, hier gibt es keine Verbindung
-	NetworkManager._server_register(13, "Zu viel", "uid-zu-viel")
+	NetworkManager._server_register(13, "Zu viel", "zwoelf-test-13")
 	_check(NetworkManager.players.size() == MAX, "ein Dreizehnter kommt herein")
 	NetworkManager._kicked.clear()
 

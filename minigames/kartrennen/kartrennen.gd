@@ -634,7 +634,7 @@ func _update_remote(delta: float) -> void:
 
 ## Umschauen mit der Maus (Maus fangen per Klick); dreht nach kurzer Zeit zurück.
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
+	if event.is_action_pressed("interact"):
 		_try_horn()
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_look_yaw = clampf(_look_yaw - event.relative.x * 0.004 * Settings.mouse("kart"), -2.6, 2.6)
@@ -663,7 +663,7 @@ func _update_camera(delta: float) -> void:
 		show_spectating(leader)
 	# Mausrad gedrückt halten: nach hinten schauen (Kamera springt sofort um)
 	var back_now: bool = target == _karts.get(local_id()) and not GameManager.local_menu_open \
-			and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+			and Input.is_action_pressed("look_back")
 	var yaw := (_heading if target == _karts.get(local_id()) else target.rotation.y) + _look_yaw
 	if back_now:
 		yaw += PI
@@ -734,7 +734,7 @@ func _update_hud(delta: float) -> void:
 		var tail := ("  " + _fmt_time(_finish_times[id])) if _finish_times.has(id) else ""
 		lines.append("[color=#%s]%s%d. %s%s[/color]" % [color, mark, _place_of(id), get_player_name(id), tail])
 	_board.text = "[right]%s[/right]" % "\n".join(lines)
-	_hint_label.text = "W Gas · S Bremse/Rückwärts · A/D lenken · Leertaste beim Lenken: Driften (lange driften = Boost) · E: Hupe" \
+	_hint_label.text = Keybinds.fill("{move_forward.1} Gas · {move_back.1} Bremse/Rückwärts · {move_left.1}/{move_right.1} lenken · {jump} beim Lenken: Driften (lange driften = Boost) · {interact}: Hupe") \
 			if _time < 8.0 else ""
 	_minimap.queue_redraw()
 

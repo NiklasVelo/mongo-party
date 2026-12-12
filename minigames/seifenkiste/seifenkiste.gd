@@ -570,7 +570,7 @@ func _update_camera(delta: float) -> void:
 		show_spectating(leader)
 	# Mausrad gedrückt halten: nach hinten schauen (Kamera springt sofort um)
 	var back_now: bool = target == _boxes.get(local_id()) and not GameManager.local_menu_open \
-			and Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+			and Input.is_action_pressed("look_back")
 	var yaw := _heading if target == _boxes.get(local_id()) else target.rotation.y
 	if back_now:
 		yaw += PI
@@ -631,7 +631,7 @@ func _update_hud(delta: float) -> void:
 	_push_bar.value = _push
 	if _running and not _rolling and own:
 		_center_label.text = "Anschieben!  %d" % ceili(PUSH_TIME - _time)
-		_hint_label.text = "Leertaste schnell drücken: mehr Schwung am Start"
+		_hint_label.text = Keybinds.fill("{jump} schnell drücken: mehr Schwung am Start")
 	elif _time < PUSH_TIME + 8.0 and own:
 		_hint_label.text = "A/D lenken · W ducken (schneller, aber träger) · S bremsen · Strohballen meiden!"
 	else:
