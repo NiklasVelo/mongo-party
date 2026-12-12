@@ -15,6 +15,7 @@ extends Minigame
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 const Ride := preload("ride.gd")
 const Horse := preload("horse.gd")
 const ServerClock := preload("server_clock.gd")
@@ -466,7 +467,7 @@ func _on_signal() -> void:
 	_sub_label.text = ""
 	_flash.color = Color(1, 0.9, 0.6, 0.35)
 	if _duel.has(local_id()) and _is_bot:
-		_bot_reaction = randf_range(0.3, 0.7)
+		_bot_reaction = BotLevel.reaction(randf_range(0.3, 0.7))
 
 
 func _on_shot(shooter: int, end: Vector3) -> void:
@@ -618,7 +619,7 @@ func _update_hint(me: int) -> void:
 			_hint_label.text = ""
 
 
-## Testbot: reagiert nach 0,3–0,7 s, zielt mit kleinem Fehler.
+## Testbot: reagiert nach 0,3–0,7 s, zielt mit kleinem Fehler (beides je nach Bot-Stärke).
 func _bot_tick(delta: float) -> void:
 	if not _is_bot or _state != State.FIGHT or _bot_reaction < 0.0:
 		return
@@ -627,16 +628,16 @@ func _bot_tick(delta: float) -> void:
 		return
 	if not _drawn_local:
 		_try_draw()
-		_bot_reaction = DRAW_TIME + randf_range(0.1, 0.3)
+		_bot_reaction = DRAW_TIME + BotLevel.reaction(randf_range(0.1, 0.3))
 		return
 	var me := _duel.find(local_id())
 	var target := _body_position(1 - me) + Vector3.UP * 1.2
 	var to := target - _eye_position(me)
-	_yaw = atan2(-to.x, -to.z) + randf_range(-0.05, 0.05)
-	_pitch = atan2(to.y, Vector2(to.x, to.z).length()) + randf_range(-0.08, 0.08)
+	_yaw = atan2(-to.x, -to.z) + randf_range(-1.0, 1.0) * BotLevel.aim_error(0.05)
+	_pitch = atan2(to.y, Vector2(to.x, to.z).length()) + randf_range(-1.0, 1.0) * BotLevel.aim_error(0.08)
 	_camera.rotation = Vector3(_pitch, _yaw, 0)
 	_try_shoot()
-	_bot_reaction = randf_range(0.5, 0.9)
+	_bot_reaction = BotLevel.reaction(randf_range(0.5, 0.9))
 
 
 func _tribune_camera() -> void:

@@ -86,6 +86,15 @@ static func _validate(q) -> String:
 
 # --- Schieberegler-Mathematik (Server und Clients) --------------------------------
 
+## Frage zum Fragetext (Testbots wissen so die Lösung; leeres Dictionary, wenn unbekannt).
+static func find_by_text(text: String) -> Dictionary:
+	_load()
+	for q: Dictionary in _all:
+		if q["question"] == text:
+			return q
+	return {}
+
+
 ## Wert -> Reglerposition 0..1
 static func to_slider(q: Dictionary, value: float) -> float:
 	var lo: float = q["min"]

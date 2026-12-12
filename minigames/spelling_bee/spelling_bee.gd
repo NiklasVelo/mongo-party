@@ -15,6 +15,7 @@ extends Minigame
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 const Rules := preload("res://minigames/spelling_bee/rules.gd")
 const WordList := preload("res://minigames/spelling_bee/word_list.gd")
 
@@ -531,11 +532,14 @@ func _send_typing(delta: float) -> void:
 # --- Testbots (--bot) ----------------------------------------------------------------
 
 ## Legt fest, was der Bot gleich tippt: meistens das richtige Wort, sonst mit einem Fehler.
-## --bot-fehler N: so viel Prozent der Wörter sind falsch (Standard 20).
+## --bot-fehler N: so viel Prozent der Wörter sind falsch (Standard 20 bei mittel; die Stärke
+## --bot-staerke skaliert den Standard, ein ausdrückliches --bot-fehler gilt unverändert).
 func _plan_bot() -> void:
 	_bot_plan = _word
-	_bot_timer = randf_range(0.3, 0.7)
-	if randf() * 100.0 >= CmdLine.get_value("bot-fehler", "20").to_float():
+	_bot_timer = BotLevel.reaction(randf_range(0.3, 0.7))
+	var error_percent := CmdLine.get_value("bot-fehler", "").to_float() if CmdLine.has_flag("bot-fehler") \
+			else BotLevel.miss_percent(20.0)
+	if randf() * 100.0 >= error_percent:
 		return
 	var at := randi() % _word.length()
 	match randi() % 3:
@@ -553,7 +557,7 @@ func _bot_tick(delta: float) -> void:
 	_bot_timer -= delta
 	if _bot_timer > 0.0:
 		return
-	_bot_timer = randf_range(0.06, 0.16)
+	_bot_timer = randf_range(0.06, 0.16) * BotLevel.REACTION[BotLevel.level()]
 	if _my_text().length() < _bot_plan.length():
 		_type_letter(_bot_plan[_my_text().length()])
 	else:

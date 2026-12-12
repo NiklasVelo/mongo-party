@@ -9,6 +9,7 @@ extends Minigame
 ## Ping bremsen), der Server führt für jeden Spieler Schritt und Sperre selbst.
 
 const CmdLine := preload("res://core/cmdline.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const DURATION := 20.0
 ## So viel wächst die Säule pro Tastendruck (in Metern).
@@ -114,12 +115,12 @@ func _process(delta: float) -> void:
 		_bot_timer -= delta
 		if _bot_timer <= 0.0:
 			if not _random_keys:
-				_bot_timer = randf_range(0.08, 0.3)
+				_bot_timer = BotLevel.reaction(randf_range(0.08, 0.3))
 				_press()
 			elif _my_stun <= 0.0:
-				_bot_timer = randf_range(0.25, 0.6)
+				_bot_timer = BotLevel.reaction(randf_range(0.25, 0.6))
 				# ab und zu daneben
-				_press_key((_key_at(_my_step) + int(randf() < 0.08)) % KEY_ACTIONS.size())
+				_press_key((_key_at(_my_step) + int(randf() < BotLevel.miss_percent(8.0) / 100.0)) % KEY_ACTIONS.size())
 
 	if is_server():
 		_sync_timer -= delta

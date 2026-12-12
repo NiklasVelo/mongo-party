@@ -11,6 +11,7 @@ extends Minigame
 ## Neue Tracks: docs/klavier.md
 
 const CmdLine := preload("res://core/cmdline.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const Judge := preload("res://minigames/klavier_hero/judge.gd")
 const Tracks := preload("res://minigames/klavier_hero/tracks.gd")
@@ -359,14 +360,15 @@ func _make_wrong_sound() -> AudioStreamWAV:
 	return wav
 
 
-## Nur Testbots (--bot): treffen rund 80 % der Noten.
+## Nur Testbots (--bot): treffen rund 80 % der Noten (Bot-Stärke: leicht 65 %, schwer 94 %),
+## Zeitfehler je nach Stärke.
 func _plan_bot() -> void:
 	for i in _track.times.size():
-		if randf() < 0.8:
-			var time := _track.times[i] + int(randfn(0.0, 35.0))
+		if BotLevel.hits(0.8):
+			var time := _track.times[i] + int(randfn(0.0, BotLevel.aim_error(35.0)))
 			_bot_plan.append([time, _track.lanes[i]])
 			if _track.lengths[i] > 0:
-				time = maxi(time + 1, _track.times[i] + _track.lengths[i] + int(randfn(0.0, 50.0)))
+				time = maxi(time + 1, _track.times[i] + _track.lengths[i] + int(randfn(0.0, BotLevel.aim_error(50.0))))
 				_bot_plan.append([time, _track.lanes[i] + LANES])
 	_bot_plan.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 

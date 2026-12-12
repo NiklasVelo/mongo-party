@@ -9,6 +9,7 @@ extends Minigame
 ## Der Server entscheidet über jeden Treffer; die Flugbahn der Weggeschlagenen rechnet jeder
 ## Rechner selbst aus denselben Angaben (Ort, Richtung), sie sieht überall gleich aus.
 
+const BotLevel := preload("res://core/bot_level.gd")
 const Map := preload("res://minigames/tung_sahur/tung_map.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 
@@ -68,6 +69,11 @@ var _bat_pos := Vector3.ZERO
 var _bat_dir := Vector3.FORWARD
 var _bat_dist := 0.0
 var _bat_age := 0.0
+# Nur Testbots: letzte gesehene Stelle, Reaktionszeit nach dem Sichten
+var _bot_last_seen := Vector3.ZERO
+var _bot_has_goal := false
+var _bot_saw := false
+var _bot_act_timer := 0.0
 var _bat_sync := 0.0
 
 # Alle: Anzeige und lokale Abklingzeiten
@@ -855,10 +861,8 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	if own == null:
 		return Vector2.ZERO
 	if own.player_id == _hunter:
-		var target := _nearest_runner(pos)
-		if target == null:
-			return Vector2.ZERO
-		return Vector2(target.global_position.x - pos.x, target.global_position.z - pos.z).normalized()
+		var goal := _hunter_goal(own, pos)
+		return Vector2(goal.x - pos.x, goal.z - pos.z).normalized()
 	var hunter := _avatars.get_avatar(_hunter)
 	if hunter == null:
 		return Vector2.ZERO
@@ -874,11 +878,35 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	return dir
 
 
-func _nearest_runner(pos: Vector3) -> PlayerAvatar:
+## Freie Sicht (nur Level: Säulen, Wände) von Auge zu Auge?
+func _bot_sees(from: Vector3, to: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 1.1, to + Vector3.UP * 1.1, 1)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Wohin läuft der Jäger-Bot? Zum nächsten Gejagten mit freier Sicht; sonst zur letzten
+## gesehenen Stelle, danach zu zufälligen Punkten der Bahn (Suche).
+func _hunter_goal(own: PlayerAvatar, pos: Vector3) -> Vector3:
+	var seen := _nearest_runner(pos, true)
+	if seen:
+		_bot_last_seen = seen.global_position
+		_bot_has_goal = true
+		return seen.global_position
+	if not _bot_has_goal or Vector2(_bot_last_seen.x - pos.x, _bot_last_seen.z - pos.z).length() < 2.0:
+		_bot_last_seen = Vector3(randf_range(-Map.WALL_X + 6.0, Map.WALL_X - 6.0), pos.y,
+				randf_range(-Map.TRACK_Z, Map.TRACK_Z))
+		_bot_has_goal = true
+	return _bot_last_seen
+
+
+## visible_only: nur Gejagte, die der Jäger (Level-Raycast) sehen kann.
+func _nearest_runner(pos: Vector3, visible_only := false) -> PlayerAvatar:
 	var best: PlayerAvatar = null
 	var best_d := INF
 	for id in _alive:
 		var avatar := _avatars.get_avatar(id)
+		if avatar and visible_only and not _bot_sees(pos, avatar.global_position):
+			continue
 		if avatar and avatar.global_position.distance_to(pos) < best_d:
 			best_d = avatar.global_position.distance_to(pos)
 			best = avatar
@@ -886,11 +914,18 @@ func _nearest_runner(pos: Vector3) -> PlayerAvatar:
 
 
 func _bot_hunter_actions(own: PlayerAvatar) -> void:
-	var target := _nearest_runner(own.global_position)
+	var target := _nearest_runner(own.global_position, true)
 	if target == null:
+		_bot_saw = false
+		return
+	if not _bot_saw: # gerade erst gesehen: kurze Reaktionszeit je nach Bot-Stärke
+		_bot_saw = true
+		_bot_act_timer = BotLevel.reaction(0.25)
+	_bot_act_timer -= get_process_delta_time()
+	if _bot_act_timer > 0.0:
 		return
 	var offset := target.global_position - own.global_position
-	var yaw := atan2(-offset.x, -offset.z)
+	var yaw := atan2(-offset.x, -offset.z) + randf_range(-1.0, 1.0) * BotLevel.aim_error(0.04)
 	var dist := Vector2(offset.x, offset.z).length()
 	if _camera:
 		_camera.yaw = yaw

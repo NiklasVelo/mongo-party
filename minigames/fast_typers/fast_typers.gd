@@ -10,6 +10,7 @@ extends Minigame
 ## Texte: assets/woerter/fast_typers.txt
 
 const CmdLine := preload("res://core/cmdline.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const Texts := preload("res://minigames/fast_typers/texts.gd")
 const Typist := preload("res://minigames/fast_typers/typist.gd")
@@ -209,7 +210,7 @@ func _play_bot(delta: float) -> void:
 	_bot_timer = randf_range(0.5, 1.5) / _bot_speed
 	if _typist.wrong != "" and (_typist.wrong.length() >= 2 or randf() < 0.6):
 		_press(Typist.BACKSPACE)
-	elif randf() < 0.04:
+	elif randf() < BotLevel.miss_percent(4.0) / 100.0:
 		_press("xqy"[randi() % 3])
 	else:
 		_press(_text[mini(_typist.correct + _typist.wrong.length(), _text.length() - 1)])
@@ -357,7 +358,7 @@ func _on_begin(text: String) -> void:
 		return
 	if is_participant():
 		_typist = Typist.new(text)
-		_bot_speed = randf_range(4.0, 8.0)
+		_bot_speed = BotLevel.speed(randf_range(4.0, 8.0))
 		get_viewport().gui_release_focus()
 	_refresh_text()
 

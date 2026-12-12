@@ -1,0 +1,75 @@
+# Testbots (`--bot`) und ihre Stärke
+
+Ein Bot ist ein eigener Client (`--bot`, meist `--headless`), der das Minispiel im Client-Code
+selbst spielt. Der Server merkt davon nichts: Er sieht einen ganz normalen Spieler.
+Bots sind Gäste ohne Spieler-ID (`--with-uid` ändert das).
+
+## Flags
+
+| Flag | Wirkung |
+|---|---|
+| `--bot` | Client spielt automatisch |
+| `--bot-staerke leicht\|mittel\|schwer` | gemeinsame Schwierigkeit, Standard `mittel` (= bisheriges Verhalten) |
+| `--bot-fehler N` | nur Spelling Bee: Prozent falscher Wörter; überschreibt den Standard der Stärke |
+
+Die Stärke gilt pro Bot-Prozess. Zentral gelesen wird sie in `core/bot_level.gd`
+(`const BotLevel := preload("res://core/bot_level.gd")`). Ein Minispiel ruft nur den Helfer auf und
+gibt dabei die Werte von „mittel“ an:
+
+| Aufruf | leicht | mittel | schwer |
+|---|---|---|---|
+| `BotLevel.reaction(s)` – Wartezeit | ×1,6 | ×1 | ×0,6 |
+| `BotLevel.aim_error(x)` – Zielfehler/Zeitstreuung | ×2 | ×1 | ×0,4 |
+| `BotLevel.speed(v)` – Tempo | ×0,7 | ×1 | ×1,4 |
+| `BotLevel.miss_percent(p)` – Fehlerquote (%) | ×1,75 | ×1 | ×0,4 |
+| `BotLevel.hit_chance(c)` / `hits(c)` – Trefferquote | Verlustrest ×1,75 | wie angegeben | Verlustrest ×0,3 |
+
+(Trefferquote 0,8 wird so leicht 0,65, schwer 0,94.) Neue Bots in anderen Minispielen sollen
+dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
+
+## Was pro Minispiel gilt
+
+| Minispiel | Wirkung der Stärke |
+|---|---|
+| Wissensabfrage | Bot kennt die Lösung (aus der Fragendatei, `QuestionBank.find_by_text`) mit 55 % (mittel; leicht ≈ 21 %, schwer ≈ 87 %), sonst rät er. Schätzfragen: nah an der Lösung, Streuung nach Stärke. Antwortzeit ×Reaktion. **Änderung zu vorher:** mittel antwortet jetzt etwas besser als reines Raten (vorher 25 % bei Auswahlfragen). |
+| Spelling Bee | Fehlerquote 20 % (mittel; leicht 35 %, schwer 8 %), Startverzögerung und Tipptempo je nach Stärke. Ausdrückliches `--bot-fehler` gilt unverändert. |
+| Fast Typers | Tipptempo ×0,7 / ×1 / ×1,4, Vertipper 4 % (leicht 7 %, schwer 1,6 %). |
+| Tasten-Duell | Drückintervall ×Reaktion, falsche Taste 8 % (mittel) skaliert. |
+| Pferderennen | Tippverzögerung ×Reaktion. Es gibt keine Quoten (der Sieger ist rein zufällig), also tippt jeder Bot zufällig. |
+| Klavier-Hero | Trefferquote 80 % (mittel; leicht 65 %, schwer 94 %), Zeitfehler ±35 ms/±50 ms nach Stärke. |
+| Showdown | Reaktion nach „ZIEH!“ und Nachladepause ×Reaktion, Zielfehler nach Stärke. |
+| Scharfschützen | Zielt nur auf Gegner mit freier Sichtlinie (Raycast gegen das Level); sieht er niemanden, schaut er nach 0,5 s neu. Zielfehler und Schussabstand nach Stärke. |
+| Lasertag | Zielwahl nur unter sichtbaren Gegnern (Raycast). Ohne Sicht läuft der Bot zur letzten bekannten Position, danach zu zufälligen Startpunkten (Wegpunkte der Karte). Reaktionszeit und Zielwackeln nach Stärke. |
+| Tung Tung Tung Sahur | Jäger läuft zum nächsten sichtbaren Gejagten (Raycast gegen Säulen/Wände), sonst zur letzten gesehenen Stelle, danach zu zufälligen Punkten der Bahn. Reaktionszeit nach dem Sichten und Schlagfehler nach Stärke. |
+
+Alle anderen Minispiele haben Bots wie bisher, ohne Stärke.
+
+## Testen
+
+```
+tools/test_run.sh OUT PORT MINISPIEL BOTS SEKUNDEN     # Bots bekommen kein --bot-staerke
+```
+Für eine Stärke den Bot-Start um `--bot-staerke schwer` ergänzen (z. B. über `EXTRA="--bot-staerke schwer"`:
+`test_run.sh` reicht `$EXTRA` an alle Instanzen weiter, `zwoelf_lauf.sh` nur an den Server).
+
+## Absprache mit Josh nötig (nicht Teil dieser Stärke-Änderung)
+
+Damit man später in normalen Runden Bots als Gegner dazuholen kann (ohne dass jemand extra
+Bot-Prozesse starten muss), sind größere Umbauten nötig, die zuerst mit Josh besprochen werden:
+
+1. **Bewegungsautorität.** Figuren bewegen sich client-autoritativ; der Server prüft nur
+   grob. Virtuelle Bots im Server bräuchten serverseitige Bewegung/Physik pro Minispiel.
+2. **Virtuelle Peer-IDs.** Bots haben heute eine echte ENet-Verbindung. Server-Bots brauchen
+   eigene IDs (Lobby, Teams, Zuschauer, Reconnect, `rpc`-Absender) ohne Kollision mit echten Peers.
+3. **Trennung von Bot- und Client-Logik.** Der Bot-Code steckt in jedem Minispiel-Client
+   (`_bot_tick`, `bot_brain`, Rendern, Eingabe). Für Server-Bots muss die Entscheidung
+   (Eingabe erzeugen) vom Client (Kamera, HUD, Sound) getrennt werden, z. B. eine Bot-Klasse je
+   Minispiel mit der Schnittstelle „Zustand rein, Eingabe raus“.
+4. **Highscores und Erfolge mit Bots.** Bots dürfen keine ewigen Rekorde, Erfolge, Freischaltungen
+   oder Spieler-Profile verändern; Rundenpunkte und Platzierung mit Bots (Gleichstand, Teamgrößen,
+   `min_players`) müssen festgelegt werden.
+5. **Schummeln.** Einige Bots kennen versteckte Information (Verstecken-Bots kennen die Verstecke,
+   Wissensabfrage-Bots die Lösung). Für echte Gegner braucht es ehrliche Sicht-/Wissensgrenzen.
+6. **Minispiele ohne brauchbare Bots** (Jump and Run, Plattform-Fallen nur oben, Verstecken).
+7. **Zahl der Spieler.** Bots füllen Plätze auf: Wie mit `max_players`, Teams (nur gleich große)
+   und dem Wertungs-/Punkteschema umgehen?
