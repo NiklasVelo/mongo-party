@@ -75,6 +75,8 @@ automatisch ein Release** an alle Spieler.
 - Heiße Kartoffel: mindestens 5 Spieler, nur solo. Kritzel-Raten: Team nur 2er-Teams,
   mindestens 4 Spieler, höchstens 5 Durchgänge, niemand zeichnet doppelt.
 - Spielbeschreibungen (`description` in `info.tres`) kurz halten: 1–2 Sätze.
+- Mongo-Date (Dating-Sim): Texte in `minigames/mongo_date/dates.gd`, immer jugendfrei (albern,
+  ein bisschen romantisch, nie anzüglich). Herzen je Frage genau 3/2/1/0.
 - Assets: nichts herunterladen ohne Zustimmung. Grafik entsteht prozedural (Shader, Meshes
   aus Code). Keine Nachbauten existierender Spiele.
 

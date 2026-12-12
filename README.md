@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Tung Tung Tung Sahur“ und „Mongo Royale“ (anfangs ausgeschaltet).
+> „Tasten-Duell“, „Mongo-Date“, „Mongo Royale“, „Tung Tung Tung Sahur“ (anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -989,6 +989,31 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   anerkannten Stand zurück und lässt ihn zwei Sekunden pausieren (`referee.gd`). Nicht zu erkennen ist ein Programm, das langsamer tippt.
 - Test (auch der Texte): `godot --headless --path . res://tools/fast_typers_test.tscn`.
 - Bots tippen verschieden schnell, vertun sich manchmal und bessern es aus.
+
+## Mongo-Date
+
+- Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
+  seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond …). Nur solo,
+  1 bis 8 Spieler. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
+- Ablauf im Gleichtakt für alle: Begrüßung (6 s), dann 6 Fragen mit je 4 Antworten (15 s zum
+  Anklicken, danach 6 s Reaktion der Figur), zum Schluss ein Abschiedssatz je nach Herzen (6 s).
+  Haben alle geantwortet, geht es sofort weiter. Höchstens gut 2 Minuten.
+- Jede Antwort hat feste Herzen: 3 (beste), 2 (gute), 1 (mittlere), 0 (Troll-Antwort); keine
+  Antwort 0. Die meisten Herzen gewinnen, Gleichstand teilt den Platz. Rechts oben stehen die
+  Herzen aller.
+- Figuren und Texte: `minigames/mongo_date/dates.gd` (10 Figuren mit je 7 Fragen plus einer
+  Abschiedsfrage; pro Runde kommen 5 zufällige und die Abschiedsfrage). Aufbau oben in der Datei.
+  Die Figuren sind Platzhalter aus einfachen Formen (`date_figure.gd`), eine Liste von Bauteilen
+  pro Figur. Neue Figur: Eintrag in `DATES` ergänzen, der Test prüft Vollständigkeit, Herzen
+  und Längen.
+- **Netzwerk:** Welche Figur, welche Fragen und welche Reihenfolge der Antworten jeder bekommt,
+  folgt aus der Saat der Runde (`make_plan`), auf allen Rechnern gleich. Clients schicken nur die
+  Nummer der angeklickten Antwort, die Herzen rechnet der Server und schickt sie mit der Auflösung.
+- Kamera über der Schulter der eigenen Figur im Sessel, gegenüber das Date. Zuschauer sehen das
+  Date des Führenden.
+- Tests: `godot --headless --path . res://tools/mongo_date_test.tscn` (Texte, Plan, Wertung,
+  Abgänge, Bildaufteilung), über das Netz `tools/mongo_date_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+- Bots klicken nach 1,5 bis 5 s irgendeine Antwort.
 
 ## Einstellungen
 
