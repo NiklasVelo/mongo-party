@@ -22,6 +22,7 @@ assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
 assets/kosmetik/ Hüte, Haare, Masken, Bärte und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
 assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
+docs/bots.md    Testbots: Stärke (`--bot-staerke`), Verhalten je Minispiel, offene Punkte
 tools/       Hilfsskripte (z. B. Fragen prüfen)
 lobby/       Lobby-Screen
 ui/          Hauptmenü und Runden-Overlay (Intro, Countdown, Ergebnisse, Endstand)
@@ -263,6 +264,7 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--autoquit SEK`    | Instanz nach SEK Sekunden beenden (für automatische Tests)     |
 | `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen), als Gast ohne Spieler-ID |
 | `--with-uid`        | zu `--bot`: doch mit Spieler-ID, sammelt also Fortschritt       |
+| `--bot-staerke S`   | zu `--bot`: `leicht`, `mittel` (Standard) oder `schwer`; Reaktion, Treffer-/Fehlerquote, Zielfehler, Tempo (siehe docs/bots.md) |
 | `--open-wardrobe`   | Kosmetik-Fenster im Hauptmenü gleich öffnen                    |
 | `--unlock-all`      | alle Kosmetiks frei (nur Editor/Debug-Build, z. B. experimenteller Build; zum Tragen auch beim Server angeben) |
 | `--auto-emote [ID]` | alle 2 s ein (zufälliges) Emote machen und empfangene ins Log schreiben |

@@ -13,6 +13,7 @@ const SniperMap := preload("res://minigames/scharfschuetzen/sniper_map.gd")
 const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 
 const DURCHGAENGE := 3
 const ROUND_TIME := 90.0
@@ -602,7 +603,7 @@ func _on_prepare(data: Dictionary) -> void:
 	_reload_left = 0.0
 	_cooldown = 0.0
 	_scoped = false
-	_bot_timer = randf_range(2.0, 4.0)
+	_bot_timer = BotLevel.reaction(randf_range(2.0, 4.0))
 	_zone_center = data.get("zone", Vector3.ZERO)
 	_health.clear()
 	for id: int in spawn:
@@ -843,7 +844,9 @@ func _start_reload() -> void:
 	_scoped = false
 
 
-## Nur Testbots (--bot): zielt ab und zu auf den nächsten Gegner und schießt.
+## Nur Testbots (--bot): zielt ab und zu auf den nächsten Gegner mit freier Sichtlinie und schießt.
+## Reaktionszeit und Zielfehler hängen von --bot-staerke ab. Wer hinter einer Wand steht, wird
+## nicht anvisiert (der Bot wartet kurz und sucht dann neu).
 func _bot_tick(delta: float) -> void:
 	var own := _avatars.local_avatar
 	if own == null or not own.bot or _state != State.FIGHT or not _own_alive():
@@ -851,24 +854,34 @@ func _bot_tick(delta: float) -> void:
 	_bot_timer -= delta
 	if _bot_timer > 0.0:
 		return
-	_bot_timer = randf_range(2.0, 4.0)
+	_bot_timer = BotLevel.reaction(randf_range(2.0, 4.0))
+	var eye := own.global_position + Vector3.UP * EYE_HEIGHT
 	var best: PlayerAvatar = null
 	for id in _alive:
 		if id == own.player_id or (is_team_mode() and get_team_of(id) == get_team_of(own.player_id)):
 			continue
 		var other := _avatars.get_avatar(id)
-		if other and (best == null or other.global_position.distance_to(own.global_position)
-				< best.global_position.distance_to(own.global_position)):
+		if other == null or not _bot_can_see(eye, other.global_position + Vector3.UP * 1.1):
+			continue
+		if best == null or other.global_position.distance_to(own.global_position) \
+				< best.global_position.distance_to(own.global_position):
 			best = other
 	if best == null:
+		_bot_timer = 0.5 # niemand zu sehen: bald neu schauen
 		return
-	var to := best.global_position + Vector3.UP * 1.1 - (own.global_position + Vector3.UP * EYE_HEIGHT)
-	_yaw = atan2(-to.x, -to.z) + randf_range(-0.015, 0.015)
-	_pitch = atan2(to.y, Vector2(to.x, to.z).length())
+	var to := best.global_position + Vector3.UP * 1.1 - eye
+	_yaw = atan2(-to.x, -to.z) + randf_range(-1.0, 1.0) * BotLevel.aim_error(0.015)
+	_pitch = atan2(to.y, Vector2(to.x, to.z).length()) + randf_range(-1.0, 1.0) * BotLevel.aim_error(0.004)
 	_scoped = true
 	_update_camera(0.0)
 	_try_shoot()
 	_scoped = false
+
+
+## Freie Sichtlinie (nur Level, keine Figuren) vom Auge zum Ziel?
+func _bot_can_see(from: Vector3, to: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 # --- Darstellung -------------------------------------------------------------------

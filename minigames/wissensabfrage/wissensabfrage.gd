@@ -18,7 +18,10 @@ const Teams := preload("res://core/teams.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const ArmchairScene := preload("res://core/props/armchair.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 
+## Testbots: Wahrscheinlichkeit (Stärke mittel), dass der Bot die Antwort weiß.
+const BOT_KNOWS := 0.55
 const SOLO_QUESTIONS := 15
 const SOLO_LIVES := 3
 const TEAM_QUESTIONS := 8
@@ -358,7 +361,7 @@ func _on_question(data: Dictionary) -> void:
 	_hud.set_answered(0, _alive.size())
 	_symbol.text = "?"
 	if can_answer and CmdLine.has_flag("bot"):
-		_bot_timer = randf_range(1.0, 4.0)
+		_bot_timer = BotLevel.reaction(randf_range(1.0, 4.0))
 
 
 func _on_answered(id: int) -> void:
@@ -446,16 +449,26 @@ func _submit_answer(value: float) -> void:
 	rpc_server(&"_rpc_answer", int(_current["number"]), value)
 
 
-## Nur Testbots (--bot): nach kurzer Zeit zufällig antworten.
+## Nur Testbots (--bot): nach kurzer Zeit antworten. Mit der Trefferquote der Bot-Stärke
+## (mittel 55 %) kennt der Bot die Lösung (aus der Fragendatei), sonst rät er.
 func _bot_tick(delta: float) -> void:
 	if _bot_timer < 0.0:
 		return
 	_bot_timer -= delta
 	if _bot_timer < 0.0:
+		var known := QuestionBank.find_by_text(_current["question"]) if BotLevel.hits(BOT_KNOWS) else {}
 		if _current["type"] == "choice":
-			_submit_answer(randi() % 4)
+			var pick := randi() % 4
+			if not known.is_empty():
+				pick = int(_current["answers"].find(known["correct"]))
+			_submit_answer(pick)
 		else:
-			_submit_answer(QuestionBank.from_slider(_current, randf()))
+			var t := randf()
+			if not known.is_empty():
+				# nah an der Lösung, mit kleinem Fehler (leichter Bot streut weiter)
+				t = clampf(QuestionBank.to_slider(_current, known["answer"])
+						+ randfn(0.0, BotLevel.aim_error(0.03)), 0.0, 1.0)
+			_submit_answer(QuestionBank.from_slider(_current, t))
 
 
 # --- Darstellung -------------------------------------------------------------------

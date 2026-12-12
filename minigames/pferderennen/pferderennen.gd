@@ -13,6 +13,7 @@ extends Minigame
 const RaceCourse := preload("res://minigames/pferderennen/race_course.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 
 enum State { WAIT, PICK, LOCKED, RACE, REVEAL, DONE }
 
@@ -83,7 +84,7 @@ func start() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_state = State.PICK
 	_time_left = PICK_TIME
-	_bot_delay = randf_range(1.0, 6.0)
+	_bot_delay = BotLevel.reaction(randf_range(1.0, 6.0))
 	for character: Character in _characters.values():
 		character.anim = "idle"
 	_refresh_ui()
@@ -286,7 +287,8 @@ func _process(delta: float) -> void:
 	_update_hud()
 
 
-## Testbots (--bot) tippen nach einer kleinen Weile auf ein zufälliges Pferd.
+## Testbots (--bot) tippen nach einer kleinen Weile (Bot-Stärke) auf ein zufälliges Pferd.
+## Quoten gibt es nicht: der Sieger steht vorher fest und ist rein zufällig, ein Bot kann nicht klüger tippen.
 func _run_bot(delta: float) -> void:
 	if CmdLine.has_flag("bot") and is_participant() and _my_pick < 0:
 		_bot_delay -= delta

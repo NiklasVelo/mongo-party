@@ -6,6 +6,7 @@ extends Minigame
 ## Server: wählt Startplätze, prüft jeden Schuss per Strahl, zählt Punkte.
 ## Clients: steuern ihre Figur (client-autoritativ) und schicken Schüsse.
 
+const BotLevel := preload("res://core/bot_level.gd")
 const LaserMap := preload("res://minigames/lasertag/laser_map.gd")
 const Teams := preload("res://core/teams.gd")
 
@@ -77,6 +78,8 @@ var _spawned: Dictionary = {} # Peer-ID -> [Position, Zeitpunkt in ms]
 var _bot_target: PlayerAvatar
 var _bot_sees := false
 var _bot_think := 0.0
+var _bot_goal := Vector3.ZERO # letzte bekannte Position des Gegners oder Suchpunkt
+var _bot_has_goal := false
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
@@ -617,46 +620,55 @@ func _start_reload() -> void:
 
 # --- Testbots --------------------------------------------------------------------------
 
-## Nächsten Gegner suchen und, wenn er zu sehen ist, auf ihn zielen.
+## Nächsten sichtbaren Gegner suchen (Raycast gegen das Level) und auf ihn zielen. Sieht der Bot
+## niemanden, läuft er zur letzten bekannten Position und danach zu zufälligen Startpunkten.
+## Reaktionszeit und Zielfehler hängen von --bot-staerke ab.
 func _bot_look(delta: float) -> void:
 	var own := _avatars.local_avatar
 	if own == null or not own.bot or not _own_alive() or _state != State.PLAY:
 		_bot_sees = false
 		return
+	var eye := own.global_position + Vector3.UP * EYE_HEIGHT
 	_bot_think -= delta
 	if _bot_think <= 0.0:
 		_bot_think = 0.2
 		_bot_target = null
 		for id in _alive:
 			var other := _avatars.get_avatar(id)
-			if other == null or _group_of(id) == _group_of(own.player_id):
+			if other == null or _group_of(id) == _group_of(own.player_id) or not other.visible:
+				continue
+			if _blocked(eye, other.global_position + Vector3.UP * 1.1):
 				continue
 			if _bot_target == null or other.global_position.distance_to(own.global_position) \
 					< _bot_target.global_position.distance_to(own.global_position):
 				_bot_target = other
-	if not is_instance_valid(_bot_target):
-		_bot_sees = false
-		return
-	var eye := own.global_position + Vector3.UP * EYE_HEIGHT
-	var aim := _bot_target.global_position + Vector3.UP * 1.1
-	var seen := _bot_target.visible and not _blocked(eye, aim)
+	var seen := is_instance_valid(_bot_target) and _bot_target.visible \
+			and not _blocked(eye, _bot_target.global_position + Vector3.UP * 1.1)
 	if seen and not _bot_sees:
-		_cooldown = maxf(_cooldown, 0.5) # Reaktionszeit
+		_cooldown = maxf(_cooldown, BotLevel.reaction(0.5)) # Reaktionszeit
 	_bot_sees = seen
 	if seen:
+		_bot_goal = _bot_target.global_position
+		_bot_has_goal = true
+		var aim := _bot_target.global_position + Vector3.UP * 1.1
 		var to := aim - eye
-		var wobble := Vector2(sin(Time.get_ticks_msec() / 310.0), sin(Time.get_ticks_msec() / 470.0)) * 0.05
+		var wobble := Vector2(sin(Time.get_ticks_msec() / 310.0), sin(Time.get_ticks_msec() / 470.0)) \
+				* BotLevel.aim_error(0.05)
 		_yaw = atan2(-to.x, -to.z) + wobble.x
 		_pitch = atan2(to.y, Vector2(to.x, to.z).length()) + wobble.y
 
 
 func _bot_brain(pos: Vector3) -> Vector2:
-	if not is_instance_valid(_bot_target) or not _own_alive():
+	if not _own_alive():
 		return Vector2.ZERO
 	if _bot_sees:
 		# seitlich ausweichen
 		return Vector2(cos(_yaw), -sin(_yaw)) * signf(sin(Time.get_ticks_msec() / 700.0))
-	var to := _map.next_waypoint(pos, _bot_target.global_position) - pos
+	if not _bot_has_goal or Vector2(_bot_goal.x - pos.x, _bot_goal.z - pos.z).length() < 2.0:
+		# letzte Position erreicht und niemand da: nächster zufälliger Startpunkt
+		_bot_goal = _map.spawn_points.pick_random()
+		_bot_has_goal = true
+	var to := _map.next_waypoint(pos, _bot_goal) - pos
 	var dir := Vector2(to.x, to.z).normalized()
 	if not dir.is_zero_approx():
 		_yaw = lerp_angle(_yaw, atan2(-dir.x, -dir.y), 0.15)
