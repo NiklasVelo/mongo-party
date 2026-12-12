@@ -12,6 +12,6 @@ scene_path = "res://minigames/woolblock/woolblock.tscn"
 supports_solo = true
 supports_teams = false
 min_players = 1
-max_players = 8
+max_players = 12
 max_duration = 240.0
 emotes_while_playing = true

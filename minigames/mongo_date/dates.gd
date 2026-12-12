@@ -1,5 +1,5 @@
 extends RefCounted
-## Die Date-Figuren von Mongo-Date: Texte, Aussehen und der Plan einer Runde.
+## Die Date-Figuren von Mongo Date: Texte, Aussehen und der Plan einer Runde.
 ##
 ## Jede Figur hat:
 ##   id, name, title (Untertitel), color (Namensschild), greeting (Begrüßung),

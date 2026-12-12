@@ -1,5 +1,5 @@
 extends Minigame
-## Mongo-Date: Jeder Spieler hat gleichzeitig sein eigenes Date mit einer seltsamen Gestalt
+## Mongo Date: Jeder Spieler hat gleichzeitig sein eigenes Date mit einer seltsamen Gestalt
 ## (ein Toaster, eine Taube mit Lebenskrise …), jeder mit einer anderen. Im Stil einer Visual
 ## Novel stellt die Figur QUESTIONS_PER_DATE Fragen mit je vier Antworten. Jede Antwort bringt
 ## feste Herzen (3 beste, 2 gute, 1 mittlere, 0 Troll-Antwort). Die meisten Herzen gewinnen.
@@ -287,7 +287,7 @@ func _on_reveal(result: Dictionary) -> void:
 	if _last_points.has(local_id()):
 		var own: int = _last_points[local_id()]
 		if _last_choices.has(local_id()):
-			NetworkManager.log_info("Mongo-Date: Antwort auf Frage %d: +%d Herzen" % [_number + 1, own])
+			NetworkManager.log_info("Mongo Date: Antwort auf Frage %d: +%d Herzen" % [_number + 1, own])
 		Sfx.play("richtig" if own >= 2 else "falsch", -11.0 if own >= 2 else -18.0, 0.0, self)
 	if not is_participant():
 		_view_id = _leader()
