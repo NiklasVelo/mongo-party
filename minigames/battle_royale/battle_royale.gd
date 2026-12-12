@@ -18,6 +18,7 @@ extends Minigame
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
 const BrZone := preload("res://minigames/battle_royale/br_zone.gd")
 const BrPlane := preload("res://minigames/battle_royale/br_plane.gd")
+const Biplane := preload("res://minigames/flieger/biplane.gd")
 const BrMinimap := preload("res://minigames/battle_royale/br_minimap.gd")
 const BrAvatarSync := preload("res://minigames/battle_royale/br_avatar_sync.gd")
 const BrCombat := preload("res://minigames/battle_royale/br_combat.gd")
@@ -37,13 +38,13 @@ const FLIGHT_TIME := 20.0
 const JUMP_FROM := 1.0
 ## Die Route endet so weit vor der Kartenkante.
 const ROUTE_EDGE := 112.0
-const FALL_SPEED := 28.0
+const FALL_SPEED := 21.0 # freier Fall, 25 % langsamer als früher (28)
 const FALL_STEER := 12.0
 const CHUTE_HEIGHT := 30.0
-const CHUTE_SPEED := 5.5
+const CHUTE_SPEED := 1.4 # am Schirm, 75 % langsamer als früher (5,5): rund 21 s Gleiten
 const CHUTE_STEER := 8.0
 ## Wer so lange nach dem Absprung nicht gelandet ist, wird auf den Boden gesetzt.
-const MAX_AIR_TIME := 20.0
+const MAX_AIR_TIME := 40.0
 
 # --- Prüfung der Meldungen (m/s; etwas großzügiger als die echten Werte) ---
 const MAX_RUN := 7.9
@@ -939,6 +940,9 @@ func _update_flyers(delta: float) -> void:
 		var node: Node3D = _chutes.get(id)
 		if node:
 			node.visible = chute
+			var spray := chute and node.scale.x > 0.9 # erst, wenn der Schirm ganz offen ist
+			for trail: CPUParticles3D in node.get_meta("trails"):
+				trail.color = Color(1, 1, 1, 1.0 if spray else 0.0)
 			node.scale = node.scale.lerp(Vector3.ONE, 1.0 - exp(-8.0 * delta)) if chute else Vector3.ONE * 0.1
 	var loud := -80.0
 	if _own_air:
@@ -1066,8 +1070,59 @@ func _make_chute(id: int) -> Node3D:
 		rope.position = (top + bottom) / 2.0
 		rope.quaternion = Quaternion(Vector3.UP, (top - bottom).normalized())
 		node.add_child(rope)
-	_avatars.get_avatar(id).character.add_child(node)
+	# Kondensstreifen an beiden Schirmkanten; bleiben in der Welt stehen (local_coords aus)
+	# An der Figur und immer aktiv: Beim Einschalten (emitting) blitzte im ersten Bild ein
+	# schwarzer Fleck auf. Ein- und ausgeblendet wird über die Farbe.
+	var character := _avatars.get_avatar(id).character
+	var trails: Array[CPUParticles3D] = []
+	for side in [-1.0, 1.0]:
+		var trail := _make_chute_trail(Vector3(side * 2.2, 4.1, 0), color)
+		character.add_child(trail)
+		trails.append(trail)
+	node.set_meta("trails", trails)
+	character.add_child(node)
 	return node
+
+
+## Partikelspur hinter dem Schirm. Sprüht nur, solange der Schirm offen ist (_update_flyers).
+func _make_chute_trail(pos: Vector3, color: Color) -> CPUParticles3D:
+	var trail := CPUParticles3D.new()
+	trail.name = "Trail"
+	trail.position = pos
+	trail.local_coords = false
+	trail.amount = 40
+	trail.lifetime = 1.6
+	trail.direction = Vector3.UP
+	trail.spread = 12.0
+	trail.gravity = Vector3.ZERO
+	trail.initial_velocity_min = 0.3
+	trail.initial_velocity_max = 0.8
+	trail.damping_min = 0.5
+	trail.damping_max = 1.0
+	trail.scale_amount_min = 0.5
+	trail.scale_amount_max = 0.8
+	trail.color = Color(1, 1, 1, 0) # sprüht immer, unsichtbar, solange der Schirm zu ist (_update_flyers)
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.6))
+	grow.add_point(Vector2(1, 1.6))
+	trail.scale_amount_curve = grow
+	trail.visibility_aabb = AABB(Vector3(-20, -10, -20), Vector3(40, 40, 40))
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(Color.WHITE, 0.8))
+	ramp.set_color(1, Color(color, 0.0))
+	ramp.add_point(0.4, Color(color.lightened(0.5), 0.45))
+	trail.color_ramp = ramp
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.7, 0.7)
+	var mat := StandardMaterial3D.new() # gleiche Merkmale wie der Rauch der Lootdrops (br_models)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture = Biplane.soft_circle()
+	quad.material = mat
+	trail.mesh = quad
+	return trail
 
 
 func _build_zone_wall() -> void:

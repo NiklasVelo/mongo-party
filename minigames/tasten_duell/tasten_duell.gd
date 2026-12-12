@@ -12,6 +12,9 @@ const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const DURATION := 20.0
+## Mutation „Marathon“: so lange dauert die Runde stattdessen.
+const MARATHON := "marathon"
+const MARATHON_DURATION := 90.0
 ## So viel wächst die Säule pro Tastendruck (in Metern).
 const HEIGHT_PER_PRESS := 0.12
 ## Kamera-Abstand zur verfolgten Figur (Höhe über ihr, Abstand nach hinten).
@@ -39,6 +42,7 @@ var _counts: Dictionary = {}
 var _columns: Dictionary = {} # id -> MeshInstance3D
 var _characters: Dictionary = {} # id -> Character
 var _running := false
+var _duration := DURATION
 var _time_left := DURATION
 var _sync_timer := 0.0
 var _my_count := 0
@@ -58,6 +62,9 @@ var _key_label: Label
 
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	if has_mutation(MARATHON):
+		_duration = MARATHON_DURATION
+		_time_left = _duration
 	_random_keys = has_mutation(RANDOM_KEYS)
 	if _random_keys:
 		_build_sequence()
@@ -166,7 +173,7 @@ func _rpc_press() -> void:
 
 
 func _within_rate(id: int) -> bool:
-	return _counts[id] < (DURATION - _time_left) * MAX_PRESS_RATE + 10.0
+	return _counts[id] < (_duration - _time_left) * MAX_PRESS_RATE + 10.0
 
 
 # --- Mutation „Zufallstasten“ -------------------------------------------------------
@@ -177,7 +184,7 @@ func _build_sequence() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = GameManager.round_seed
 	var last := -1
-	for i in int(DURATION * MAX_PRESS_RATE) + 10:
+	for i in int(_duration * MAX_PRESS_RATE) + 10:
 		var key := rng.randi_range(0, KEY_ACTIONS.size() - 1)
 		if key == last:
 			key = (key + rng.randi_range(1, KEY_ACTIONS.size() - 1)) % KEY_ACTIONS.size()

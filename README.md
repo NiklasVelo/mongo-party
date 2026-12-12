@@ -514,6 +514,9 @@ der `info.tres`; braucht eine Karte mehr Platz, werden alle Felder höher.
 (W, A, S, D oder Leertaste), für alle dieselbe Folge. Wer sich verdrückt, ist 1,5 s gesperrt und
 bekommt danach die nächste Taste. Der Server prüft Taste und Sperre.
 
+**Tasten-Duell „Marathon“ (20 %):** Die Runde dauert 90 s statt 20 s (`MARATHON_DURATION`).
+Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist ohnehin eigen.
+
 ## Grafik
 
 - Renderer: **Forward+** (Vulkan/D3D12). Ohne passende Grafikkarte fällt Godot automatisch
@@ -1327,7 +1330,8 @@ Mutation, kein Rekord.
 
 - **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
   sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
-  Fall ist lenkbar, 30 m über dem Boden (oder Dach) öffnet der Fallschirm von selbst. Kein Fallschaden.
+  Fall ist lenkbar (21 m/s), 30 m über dem Boden (oder Dach) öffnet der Fallschirm von selbst und
+  gleitet langsam (1,4 m/s, rund 21 s) mit Partikelspur an den Schirmkanten. Kein Fallschaden.
 - **Emotes im Flugzeug:** Vor dem Absprung gehen das Emote-Rad (T) und 1–8 wie sonst im Spiel
   (`docs/emotes.md`, gleiche Logik und Netzwerkwege). Dafür `emotes_while_playing = true` in der
   `info.tres` und `emotes_allowed_now()` im Minispiel: nur in `Phase.PLANE`. Nach dem Absprung sind

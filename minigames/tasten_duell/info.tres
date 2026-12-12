@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MinigameInfo" load_steps=4 format=3]
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
 [ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
@@ -12,6 +12,13 @@ chance = 30
 controls = "{move_forward.1}, {move_left.1}, {move_back.1}, {move_right.1} und {jump}"
 replaces_description = true
 
+[sub_resource type="Resource" id="Marathon"]
+script = ExtResource("2_mutation")
+id = "marathon"
+title = "Marathon"
+description = "Die Runde dauert 90 Sekunden statt 20. Teil dir deine Kraft ein!"
+chance = 20
+
 [resource]
 script = ExtResource("1_info")
 id = "tasten_duell"
@@ -23,8 +30,8 @@ supports_solo = true
 supports_teams = false
 min_players = 1
 max_players = 12
-max_duration = 40.0
+max_duration = 110.0
 record = 1
 record_unit = "Anschläge"
-record_max = 400.0
-mutations = Array[ExtResource("2_mutation")]([SubResource("Zufallstasten")])
+record_max = 1800.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Zufallstasten"), SubResource("Marathon")])
