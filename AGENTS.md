@@ -100,6 +100,7 @@ automatisch ein Release** an alle Spieler.
 | Emotes (Winken, Tanzen …) | `assets/emotes/<id>.json`, Code in `core/emotes/`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
+| MOBA-Steuerung (Klick-Bewegung, Fähigkeiten, Champions) | `minigames/liga_der_mongos/moba/` (zieht später nach `core/moba/`), README „Liga der Mongos“, Plan `docs/plan-liga-der-mongos.md` |
 
 Wichtige Muster:
 - Der **Server ist autoritativ**. Clients schicken Eingaben per `rpc_server`, der Server

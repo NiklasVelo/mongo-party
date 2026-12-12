@@ -1,0 +1,35 @@
+#!/bin/bash
+# Liga der Mongos über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine
+# Runde. Alle müssen dieselben Niederlagen sehen wie der Server, es muss Treffer und Tode geben,
+# und die Runde muss mit allen im Ergebnis enden. Mit --moba-kills 3 dauert es gut eine Minute.
+# Aufruf (im Projektordner): tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]
+# Zusätzliche Argumente für den Server über EXTRA, z. B. EXTRA="--mode team".
+set -u
+mkdir -p "${1:?Ausgabeordner fehlt}"
+O=$(realpath "$1"); PORT=${2:-7994}; BOTS=${3:-4}; MAX=${4:-200}; fails=0
+rm -f "${O:?}"/*.log
+check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
+pids=()
+godot --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame liga_der_mongos --moba-kills 3 \
+	${EXTRA:-} --records "$O/rekorde.json" --autoquit "$MAX" > "$O/server.log" 2>&1 & pids+=($!)
+sleep 4
+for i in $(seq 1 "$BOTS"); do
+	godot --headless --max-fps 30 --path . -- --no-intro --join --port "$PORT" --name "Bot$i" --bot --auto-ready \
+		--auto-start "$BOTS" --autoquit "$MAX" > "$O/bot$i.log" 2>&1 & pids+=($!)
+	sleep 0.4
+done
+for t in $(seq 1 "$MAX"); do grep -q "Rundenergebnis" "$O/server.log" && break; sleep 1; done
+sleep 2
+kill "${pids[@]}" 2>/dev/null
+wait 2>/dev/null
+deaths() { grep -c "Liga: .* wurde von .* besiegt" "$1"; }
+check "Runde mit $BOTS Spielern gespielt (nach ${t} s)" '[ "$(grep Rundenergebnis "$O/server.log" | grep -o "Bot[0-9]*" | sort -u | wc -l)" = "$BOTS" ]'
+check "es gab Niederlagen (Server: $(deaths "$O/server.log"))" '[ "$(deaths "$O/server.log")" -ge 1 ]'
+check "Runde endete mit einem Spielende, nicht am Zeitlimit des Frameworks" '! grep -q "Zeitlimit des Frameworks" "$O/server.log"'
+for i in $(seq 1 "$BOTS"); do
+	check "Bot$i sieht dieselben Niederlagen wie der Server ($(deaths "$O/bot$i.log") von $(deaths "$O/server.log"))" \
+		'[ "$(deaths "$O/bot$i.log")" = "$(deaths "$O/server.log")" ]'
+done
+check "niemand verloren gegangen" "! sed '/Rundenergebnis/,\$d' \"\$O/server.log\" | grep -q 'hat das Spiel verlassen'"
+check "keine Skriptfehler" '! grep -qE "SCRIPT ERROR|USER ERROR|^ERROR: .*(rpc|RPC|Node not found)" "$O"/*.log'
+[ $fails = 0 ]
