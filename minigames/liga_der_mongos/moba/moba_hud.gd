@@ -184,7 +184,7 @@ func _draw_bar(_camera: Camera3D) -> void:
 					Color(0, 0, 0, 0.6))
 			_text(rect.get_center() + Vector2(0, 12), "%.1f" % left if left < 10.0 else str(ceili(left)), 24, Color.WHITE, true)
 		draw_rect(rect, Color.WHITE if left <= 0.0 else Color(1, 1, 1, 0.3), false, 2.0)
-		_text(rect.position + Vector2(SLOT_SIZE * 0.5, 30.0), MobaActions.ABILITY_LABELS[slot], 26, Color.WHITE, true)
+		_text(rect.position + Vector2(SLOT_SIZE * 0.5, 30.0), MobaActions.ability_label(slot), 26, Color.WHITE, true)
 		_text(rect.position + Vector2(SLOT_SIZE * 0.5, SLOT_SIZE - 8.0), ability.name, 12, Color(1, 1, 1, 0.9), true)
 
 

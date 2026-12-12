@@ -1409,7 +1409,7 @@ Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung (Plan: `d
   nach), Rechtsklick auf einen Gegner, Vasallen oder ein Bauwerk läuft hin und greift an. **Q W E R**
   wirken die Fähigkeiten: Taste halten zeigt Reichweite und Ziel, loslassen wirkt (kurz tippen = sofort
   Richtung Maus). **S** bleibt stehen, **Leertaste** zentriert die Kamera, das **Mausrad** zoomt.
-  WASD und Springen sind aus. Die Tasten stehen noch nicht im Fenster „Tastenbelegung“ (Umzug in den Kern).
+  WASD und Springen sind aus. Die Tasten stehen noch nicht im Fenster „Tastenbelegung“: Sie teilen sich S, W, E, R, Leertaste und Rechtsklick mit Spielaktionen, dafür braucht `Keybinds.conflicts()` eine eigene Gruppe (wie beim Zuschauen), eine Kernänderung nach Absprache mit Josh; die Anzeigen der Liga lesen die Taste schon aus der InputMap.
 - **Karte** (`liga_map.gd`, 56 × 26 m, spiegelsymmetrisch): eine Bahn von links (Team Sonne) nach rechts.
   Je Team von hinten nach vorn: **Kern** (x = ±25), Startplätze/Basis (±21), **Turm** (±13). Zwei
   Steinwände begrenzen die Bahn, in der Mitte liegen zwei neutrale **Heilpakete** (z = ±11,4).

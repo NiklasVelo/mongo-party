@@ -706,7 +706,7 @@ func _apply_assignment(assignment: Dictionary) -> void:
 		var lines: Array[String] = []
 		for slot in 4:
 			var ability: AbilityDef = own.def.abilities[slot]
-			lines.append("%s  %s – %s" % [MobaActions.ABILITY_LABELS[slot], ability.name, ability.description])
+			lines.append("%s  %s – %s" % [MobaActions.ability_label(slot), ability.name, ability.description])
 		hud.intro_lines = lines
 
 

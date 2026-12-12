@@ -13,6 +13,18 @@ const ABILITY_KEYS: Array[Key] = [KEY_Q, KEY_W, KEY_E, KEY_R]
 const ABILITY_LABELS: Array[String] = ["Q", "W", "E", "R"]
 
 
+## Aktuelle Taste der Fähigkeit (Anzeige): folgt der InputMap, auch wenn sie später umbelegt wird.
+static func ability_label(slot: int) -> String:
+	var action := ABILITIES[slot]
+	if not InputMap.has_action(action) or InputMap.action_get_events(action).is_empty():
+		return ABILITY_LABELS[slot]
+	var event := InputMap.action_get_events(action)[0]
+	if event is InputEventKey:
+		var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+		return OS.get_keycode_string(key).to_upper()
+	return ABILITY_LABELS[slot]
+
+
 ## Trägt alle Aktionen ein (mehrfach aufrufen ist harmlos).
 static func register() -> void:
 	_add(MOVE, _mouse(MOUSE_BUTTON_RIGHT))
