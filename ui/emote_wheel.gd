@@ -47,7 +47,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _wheel.visible and _is_playing():
 		_close_timer -= delta
-		if _close_timer <= 0.0:
+		if _close_timer <= 0.0 or not _is_allowed(): # auch, wenn das Minispiel es mittendrin sperrt
 			close()
 
 
