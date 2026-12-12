@@ -535,9 +535,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 				_cooldown = maxf(_cooldown, SHOT_COOLDOWN) # dieser Klick schießt nicht
 			return
-	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_R:
-			_start_reload()
+	if event.is_action_pressed("reload"):
+		_start_reload()
 
 
 func _own_alive() -> bool:
@@ -559,7 +558,7 @@ func _local_tick(delta: float) -> void:
 	if own and own.bot:
 		if _bot_sees:
 			_try_shoot()
-	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("primary"):
 		_try_shoot()
 	_update_viewmodel(delta)
 	_update_hud()
@@ -886,7 +885,7 @@ func _update_hud() -> void:
 		var shots := "▮".repeat(_ammo) + "▯".repeat(MAG_SIZE - _ammo)
 		_ammo_label.text = ("Lädt …  " if _reload_left > 0.0 else "") + shots
 	if _avatars.local_avatar == null:
-		_hint_label.text = "Du schaust zu (Q / E: wechseln)"
+		_hint_label.text = Keybinds.fill("Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and _state == State.PLAY:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _state == State.PLAY and not playing:

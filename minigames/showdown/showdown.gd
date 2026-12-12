@@ -561,12 +561,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if can_capture_mouse():
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			return
-		if event.button_index == MOUSE_BUTTON_RIGHT:
-			_try_draw()
-		elif event.button_index == MOUSE_BUTTON_LEFT:
-			_try_shoot()
-	elif event.is_action_pressed("jump"):
+	if event.is_action_pressed("aim") or event.is_action_pressed("jump"):
 		_try_draw()
+	elif event.is_action_pressed("primary") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_try_shoot()
 
 
 func _try_draw() -> void:
@@ -613,9 +611,9 @@ func _update_hint(me: int) -> void:
 		return
 	match _state:
 		State.INTRO, State.READY:
-			_hint_label.text = "Warte auf „ZIEH!“ · dann Leertaste/Rechtsklick ziehen · Linksklick schießen"
+			_hint_label.text = Keybinds.fill("Warte auf „ZIEH!“ · dann {jump}/{aim} ziehen · {primary} schießen")
 		State.FIGHT:
-			_hint_label.text = "Linksklick: schießen!" if _drawn_local else "Leertaste oder Rechtsklick: ziehen!"
+			_hint_label.text = Keybinds.fill("{primary}: schießen!" if _drawn_local else "{jump} oder {aim}: ziehen!")
 		_:
 			_hint_label.text = ""
 
