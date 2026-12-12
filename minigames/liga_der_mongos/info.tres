@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "liga_der_mongos"
 title = "Liga der Mongos"
-description = "Zwei Teams, eine Arena: Jeder bekommt einen Champion mit vier Fähigkeiten. Wer mit seinem Team zuerst zehn Gegner besiegt, gewinnt."
+description = "Zwei Teams, eine Arena: Jeder bekommt einen Champion mit vier Fähigkeiten. Vasallen laufen die Bahn entlang; wer zuerst den gegnerischen Kern zerstört, gewinnt."
 controls = "Rechtsklick laufen/angreifen · Q W E R Fähigkeit (halten = zielen, loslassen = wirken) · S stehen bleiben · Leertaste Kamera · Mausrad zoomen"
 scene_path = "res://minigames/liga_der_mongos/liga_der_mongos.tscn"
 supports_solo = false
@@ -17,4 +17,4 @@ team_colors = PackedColorArray(1, 0.76, 0.15, 1, 0.2, 0.82, 0.86, 1)
 min_players = 4
 max_players = 12
 off_by_default = true
-max_duration = 190.0
+max_duration = 220.0

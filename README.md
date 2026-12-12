@@ -1387,10 +1387,10 @@ Mutation, kein Rekord.
 
 ## Liga der Mongos
 
-Kleines MOBA für **zwei Teams** (Kennung `liga_der_mongos`, `minigames/liga_der_mongos/`). **Etappe 1:**
-Steuerung, ein Champion und eine Testkarte; Karte mit Türmen und Vasallen und die übrigen Champions
-folgen (Plan: `docs/plan-liga-der-mongos.md`). Anfangs ausgeschaltet (`off_by_default`): Es kommt nur
-dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet.
+Kleines MOBA für **zwei Teams** (Kennung `liga_der_mongos`, `minigames/liga_der_mongos/`). **Etappe 2:**
+Bahn mit Turm und Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung; ein Champion
+(Zunder), die übrigen folgen (Plan: `docs/plan-liga-der-mongos.md`). Anfangs ausgeschaltet
+(`off_by_default`): Es kommt nur dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet.
 
 - **Spieler:** mindestens 4, höchstens 12, nur Teams (`supports_solo = false`, `max_teams = 2`,
   „Team Sonne“ gegen „Team Mond“). Bei gerader Zahl lost das Framework die Teams aus. **Ungerade Zahl**
@@ -1401,47 +1401,70 @@ dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet.
   der Fragen an Josh im Plan.)
 - **Steuerung** (Tasten werden per Code in die InputMap eingetragen, `moba_actions.gd`):
   **Rechtsklick** auf den Boden läuft (Wegsuche um Hindernisse, gehalten läuft der Champion der Maus
-  nach), Rechtsklick auf einen Gegner läuft hin und greift an. **Q W E R** wirken die Fähigkeiten:
-  Taste halten zeigt Reichweite und Ziel, loslassen wirkt (kurz tippen = sofort Richtung Maus).
-  **S** bleibt stehen, **Leertaste** zentriert die Kamera, das **Mausrad** zoomt. WASD und Springen
-  sind aus. Die Tasten stehen noch nicht im Fenster „Tastenbelegung“ (siehe unten, Umzug in den Kern).
+  nach), Rechtsklick auf einen Gegner, Vasallen oder ein Bauwerk läuft hin und greift an. **Q W E R**
+  wirken die Fähigkeiten: Taste halten zeigt Reichweite und Ziel, loslassen wirkt (kurz tippen = sofort
+  Richtung Maus). **S** bleibt stehen, **Leertaste** zentriert die Kamera, das **Mausrad** zoomt.
+  WASD und Springen sind aus. Die Tasten stehen noch nicht im Fenster „Tastenbelegung“ (Umzug in den Kern).
+- **Karte** (`liga_map.gd`, 56 × 26 m, spiegelsymmetrisch): eine Bahn von links (Team Sonne) nach rechts.
+  Je Team von hinten nach vorn: **Kern** (x = ±25), Startplätze/Basis (±21), **Turm** (±13). Zwei
+  Steinwände begrenzen die Bahn, in der Mitte liegen zwei neutrale **Heilpakete** (z = ±11,4).
 - **Regeln:** Jeder bekommt zufällig einen Champion (je Team ohne Doppelte, solange es genug gibt).
-  Wer stirbt, kommt nach 5 s in der eigenen Basis wieder. Gewonnen hat das Team, das zuerst 10 Gegner
-  besiegt hat (`KILLS_TO_WIN`, zum Testen `--moba-kills N`), oder nach 150 s das mit mehr Besiegten;
-  gleich viele = alle teilen Platz 1. Geht ein ganzes Team, gewinnt das andere sofort.
+  Wer stirbt, kommt nach 5 s in der eigenen Basis wieder. Gewonnen hat das Team, das den **gegnerischen
+  Kern zerstört**. Der Kern ist erst angreifbar, wenn der eigene Turm davor gefallen ist (HUD: „geschützt“).
+  Nach 180 s zählt: mehr **Kern-Leben** (Anteil), dann mehr **Turm-Leben**, dann mehr **Besiegte**;
+  ganz gleich = alle teilen Platz 1. Geht ein ganzes Team, gewinnt das andere sofort.
+  Besiegte zählen nur für Champions (Vasallen nicht).
+- **Vasallen** (`moba_lane.gd`, nur Server): ab 4 s, dann alle 14 s je Team 3 Nahkämpfer (170 Leben,
+  15 Schaden, 3,4 m/s), jede Welle 5 % stärker (bis ×1,8). Sie folgen der Bahn und greifen das
+  Nächste in 5 m an (Vasall vor Champion vor Bauwerk), halten Abstand zueinander.
+- **Turm** (800 Leben, Rüstung 25, 80 Schaden alle 1,1 s, Reichweite 9 m): schießt auf Vasallen, auf
+  Champions erst, wenn kein Vasall in Reichweite ist oder der Champion in den letzten 3 s einen
+  Champion angegriffen hat. **Kern:** 1200 Leben, schießt nicht.
+- **Heilung:** In der Basis (6,5 m um den Kern) heilt jeder 12 % Leben pro Sekunde. Ein Heilpaket gibt
+  35 % und kommt nach 25 s wieder; bei vollem Leben bleibt es liegen.
+- **Stufen** (`moba_levels.gd`): Erfahrung für besiegte Vasallen (14), Champions (45) in 13 m Nähe und
+  Türme (80, ganzes Team). Stufe 1 bis 6 (40, 60, 80 … Erfahrung): je Stufe +8 % Leben (die Differenz wird
+  geheilt) und +7 % Schaden. Anzeige: Stufe neben dem Lebensbalken.
 - **Champion Zunder** (Magier, 560 Leben, Reichweite 7,5 m): **Q Feuerball** (Geschoss in Mausrichtung,
   trifft den Ersten, 85 Schaden, 4 s), **W Glutfeld** (Boden, 3 m, 0,8 s Warnung, 60 Schaden und
   40 % langsamer, 9 s), **E Funkensprung** (Sprung bis 6 m, 12 s), **R Meteor** (Boden, 4 m, 1,2 s
-  Warnung, 230 Schaden, 40 s). Schaden = Wert × 100 / (100 + Rüstung).
-- **Netz:** Der Server entscheidet. Clients schicken nur Wünsche (`_rpc_cast` mit Taste und Zielpunkt,
-  `_rpc_attack` mit Ziel); der Server prüft Leben, Abklingzeit, Reichweite (er kürzt Ziele auf die
-  Reichweite) und führt aus; Geschosse und Flächen rechnet nur er (Kreis gegen Kreis in der
-  XZ-Ebene), die Clients fliegen die Geschosse aus Startwerten nach. Schaden, Tod, Wiederbelebung und
-  Verlangsamung kommen als Ereignisse an alle, dazu alle 0,5 s ein Abgleich der Lebenspunkte. Die
-  **Bewegung bleibt client-autoritativ** (`AvatarSync`), der Server prüft sie in Etappe 1 nicht
-  (Plan: `check` wie im Battle Royale). Ein dedizierter Server zeichnet nichts.
+  Warnung, 230 Schaden, 40 s). Schaden = Wert × 100 / (100 + Rüstung); Fähigkeiten treffen auch Vasallen
+  und Bauwerke.
+- **Netz:** Der Server entscheidet. Clients schicken nur Wünsche (`_rpc_cast`, `_rpc_attack`); der Server
+  prüft Leben, Abklingzeit, Reichweite und führt aus. Geschosse, Flächen, Vasallen, Turm und Heilung
+  rechnet nur er; Schaden, Tod, Stufen, Pakete und neue Vasallen kommen als Ereignisse, die Vasallen
+  10 × pro Sekunde als Zustandspaket (`_rpc_minion_states`), das die Clients mit `StateBuffer`
+  glätten (`moba_lane_view.gd`); alle 0,5 s ein Abgleich der Lebenspunkte. Die **Bewegung** bleibt
+  client-autoritativ (`AvatarSync`), wird aber vom Server geprüft (`moba_avatar_sync.gd`, wie `check` im
+  Battle Royale): Jede Meldung verbraucht ein Wegstrecken-Guthaben (Tempo × 1,25 × Zeit, höchstens
+  2,5 s Vorrat); zu weite Sprünge, Positionen außerhalb der Karte, NaN oder Höhenflüge werden
+  verworfen und der Spieler zurückgesetzt. Funkensprung und Wiederbelebung meldet der Server vorher an
+  (`allow_jump`). Ein dedizierter Server zeichnet nichts.
 - **Klick-Bewegung ohne Kernänderung** (Variante A im Plan): Die eigene Figur bekommt `bot = true` und
-  als `bot_brain` die Richtung aus `MobaMover`. Wer wirklich ein Bot ist, merkt sich die Arena aus
-  `--bot` (`avatar.bot` taugt in diesem Spiel nicht dafür).
-- **Aufbau:** `liga_der_mongos.gd` (Teams, Regeln, Wertung) und `liga_map.gd` (Testkarte, spiegel-
-  symmetrisch, 6 Startplätze je Team) kennen die Steuerung nur über `moba/`, das später nach
-  `core/moba/` umziehen kann (dann ändern sich nur die `preload`-Pfade): `moba_arena.gd` (Einheiten,
-  Fähigkeiten, Schaden, Netz), `moba_unit.gd`, `moba_pathing.gd` (`AStarGrid2D`, 0,5 m), `moba_mover.gd`,
-  `moba_camera.gd` (schräg von oben, folgt der Figur; Zuschauer folgen reihum), `moba_hud.gd`
-  (Lebensbalken, Teamringe, Warnkreise, Fähigkeitsleiste, alles gezeichnet, keine neuen Material-
-  Varianten), `moba_bot.gd`, `moba_actions.gd`, `ability_def.gd`, `champion_def.gd`.
+  als `bot_brain` die Richtung aus `MobaMover`. Wer wirklich ein Bot ist, merkt sich die Arena aus `--bot`.
+- **Aufbau:** `liga_der_mongos.gd` (Teams, Regeln, Wertung) und `liga_map.gd` kennen die Steuerung nur
+  über `moba/` (später `core/moba/`): `moba_arena.gd` (Einheiten, Fähigkeiten, Schaden, Netz),
+  `moba_unit.gd` (Champion, Vasall, Turm, Kern; negative IDs für alles außer Champions),
+  `moba_lane.gd` (Server: Wellen, Turm, Heilung), `moba_lane_view.gd` (Vasallen und Pakete zeigen),
+  `moba_levels.gd`, `moba_avatar_sync.gd`, `moba_pathing.gd`, `moba_mover.gd`, `moba_camera.gd`,
+  `moba_hud.gd`, `moba_bot.gd`, `moba_actions.gd`, `ability_def.gd`, `champion_def.gd`.
 - **Neuen Champion anlegen:** `moba/champions/zunder.gd` kopieren, Werte und vier Fähigkeiten
   (`DIRECTION`, `GROUND` oder `BLINK`) ändern und in `moba/champions.gd` eintragen. `problems()` meldet
   unvollständige Champions beim Test; die Bots spielen jeden Champion nach seiner Beschreibung.
-- **Bots:** laufen zum nächsten Gegner, greifen an, wirken R/W/Q in Reichweite und ziehen sich unter
-  30 % Leben zur Basis zurück (Funkensprung, wenn bereit).
-- **Noch nicht** (spätere Etappen): Türme, Kern, Vasallen, Heilpakete, Stufen, die übrigen vier
-  Champions (Brocken, Säbel, Schleuder, Pflaster), Tastenbelegung im Fenster, Menübild
-  (`assets/modi/liga_der_mongos.webp`), Sounds eigens für das Spiel (bisher vorhandene).
-- **Tests:** `godot --headless --path . res://tools/liga_der_mongos_test.tscn` (Eintrag, Champions,
-  Karte und Wegsuche, Teilung, Fähigkeiten, Angriff, Tod, Sieg, Zeit, Weggang, ungerade Zahlen) und über
-  das Netz `tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]` (alle sehen dieselben
-  Niederlagen wie der Server).
+- **Bots:** bleiben hinter dem vordersten eigenen Vasallen, kämpfen gegen Champions und Vasallen in 9 m
+  (nicht innerhalb der Turmreichweite ohne Deckung), greifen den Turm nur an, wenn mindestens 2 eigene
+  Vasallen in 7 m um ihn sind und das Leben über 50 % liegt, danach den Kern; holen Heilpakete unter
+  65 % Leben und ziehen sich unter 35 % in die Basis zurück (bis 85 %).
+- **Zum Testen** (Kommandozeile): `--moba-struct F` (Faktor auf Leben von Turm und Kern, z. B. 0.25),
+  `--moba-time S` (Spielzeit in Sekunden).
+- **Noch nicht** (spätere Etappen): die übrigen vier Champions (Brocken, Säbel, Schleuder, Pflaster),
+  „Plötzlicher Tod“ und Wiederbelebungszeit nach Spielzeit, Fernkampf-Vasallen, Tastenbelegung im
+  Fenster, Menübild (`assets/modi/liga_der_mongos.webp`), eigene Sounds, `shader_warmup.gd`-Einträge.
+- **Tests:** `godot --headless --path . res://tools/liga_der_mongos_test.tscn` (Eintrag, Champions, Karte
+  und Wegsuche, Teilung, Fähigkeiten, Angriff, Tod, Bauwerke, Wellen, Turmziele, Pakete, Basisheilung, Stufen,
+  Bewegungsprüfung, Sieg, Zeitlimit, Weggang, ungerade Zahlen) und über das Netz
+  `tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]` (alle sehen dieselben Niederlagen
+  wie der Server, Runde endet mit Ergebnis).
 
 ## Ein neues Minispiel hinzufügen
 
