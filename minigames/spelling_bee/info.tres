@@ -7,7 +7,7 @@
 script = ExtResource("2_mutation")
 id = "gleichzeitig"
 title = "Alle gleichzeitig"
-description = "Alle tippen gleichzeitig dasselbe Wort! Wer es falsch eingibt, fliegt raus. Haben es alle richtig, fliegt der Langsamste."
+description = "Alle tippen gleichzeitig dasselbe Wort, Groß- und Kleinschreibung zählt! Wer es falsch eingibt, fliegt raus. Haben es alle richtig, fliegt der Langsamste."
 chance = 20
 replaces_description = true
 min_players = 2
@@ -16,7 +16,7 @@ min_players = 2
 script = ExtResource("1_info")
 id = "spelling_bee"
 title = "Spelling Bee"
-description = "Merk dir das Wort und tipp es richtig ein, wenn du dran bist! Wer sich vertippt oder zu langsam ist, fliegt raus."
+description = "Merk dir das Wort und tipp es richtig ein, wenn du dran bist – Groß- und Kleinschreibung zählt! Wer sich vertippt oder zu langsam ist, fliegt raus."
 controls = "Tastatur: Wort tippen
 Enter: abschicken"
 scene_path = "res://minigames/spelling_bee/spelling_bee.tscn"

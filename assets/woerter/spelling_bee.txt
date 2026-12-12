@@ -1,8 +1,9 @@
 # Wörter für Spelling Bee
 #
 # So ergänzt du Wörter: unter der passenden Stufe eine Zeile mit genau einem Wort einfügen, fertig.
-# - Richtig geschrieben (Duden) und in normaler Groß-/Kleinschreibung. Ein Schreibfehler hier wirft
-#   Spieler zu Unrecht raus! Im Zweifel nachschlagen.
+# - Richtig geschrieben (Duden) und in normaler Groß-/Kleinschreibung: Nomen groß, alles andere klein.
+#   Im Spiel zählt Groß/klein mit. Ein Schreibfehler hier wirft Spieler zu Unrecht raus! Im Zweifel
+#   nachschlagen.
 # - Nur die Buchstaben a bis z, ä, ö, ü, ß. Keine Leerzeichen, Bindestriche oder Akzente.
 # - Jedes Wort nur einmal in der ganzen Datei, nichts Anstößiges, am besten nur eine gültige Schreibweise.
 # - Länge je Stufe: 1: 3-5, 2: 5-8, 3: 6-9, 4: 9-13, 5: 8-15 (kniffliger als 4), 6: 12-22 Buchstaben.

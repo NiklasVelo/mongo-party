@@ -101,13 +101,21 @@ static func clean(text: String) -> String:
 	return result
 
 
-## Klein geschrieben. Umlaute und ß bleiben, was sie sind.
+## Klein geschrieben. Umlaute und ß bleiben, was sie sind. Nur für Vergleiche, bei denen die
+## Schreibung egal ist (Doppelte in der Wortliste, Tippfehler der Bots), nicht für die Antwort.
 static func fold(text: String) -> String:
 	return text.replace("ẞ", "ß").to_lower()
 
 
+## Groß- und Kleinschreibung zählt: „Hund“ ist richtig, „hund“ und „HUND“ nicht. Nur das große ẞ
+## gilt als ß, weil kein Wort damit anfängt und es manche Tastaturen statt ß liefern.
 static func is_correct(typed: String, word: String) -> bool:
-	return fold(typed) == fold(word)
+	return typed.replace("ẞ", "ß") == word.replace("ẞ", "ß")
+
+
+## Richtig bis auf Groß- und Kleinschreibung? Für den Hinweis nach dem Rauswurf.
+static func is_case_error(typed: String, word: String) -> bool:
+	return not is_correct(typed, word) and fold(typed) == fold(word)
 
 
 # --- Runden -----------------------------------------------------------------------

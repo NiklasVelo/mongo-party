@@ -933,9 +933,12 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 - Die Spieler stehen auf einer Bühne und sind nacheinander dran (`minigames/spelling_bee/`), nur
   solo, 1–12 Spieler. Ein Wort ist kurz zu sehen (0,9 s + 0,08 s je Buchstabe), verschwindet und
-  muss eingetippt werden (3 s + 0,4 s je Buchstabe). Falsch oder zu langsam = raus. Groß/klein
-  ist egal, Umlaute und ß zählen. Was bei Zeitablauf dasteht, gilt auch ohne Enter.
-- Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es vier Knöpfe.
+  muss eingetippt werden (3 s + 0,4 s je Buchstabe). Falsch oder zu langsam = raus. Groß- und
+  Kleinschreibung zählt („Hund“ richtig, „hund“ falsch; Idee aus dem Discord), ebenso Umlaute
+  und ß; nur ein großes ẞ gilt als ß. Die Ansage sagt das, und wer nur an Groß/klein scheitert,
+  bekommt das als Hinweis. Was bei Zeitablauf dasteht, gilt auch ohne Enter.
+- Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es Knöpfe für ä, ö, ü,
+  ß, Ä, Ö und Ü.
 - Sechs Stufen, jede Runde wird schwieriger; die schwierigste läuft dreimal, dann gewinnen alle,
   die noch leben. Bis 4 Spieler kommen alle Stufen dran, ab 5 fehlt Stufe 2, ab 7 geht es über
   die Stufen 2 und 4 gleich zur schwierigsten (sonst wird es zäh). Solange mehr als 8 dabei sind,

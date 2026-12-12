@@ -326,7 +326,7 @@ func _on_turn(data: Dictionary) -> void:
 	_title_label.text = "Du bist dran!" if mine else "%s dran" % _names_are(_active)
 	_title_label.add_theme_color_override("font_color", COLOR_GOLD if mine else Color.WHITE)
 	_set_big("")
-	_hint_label.text = "Merk dir das Wort!" if mine else ""
+	_hint_label.text = "Merk dir das Wort – auch Groß und klein!" if mine else ""
 	_time_bar.visible = false
 	for id: int in _characters:
 		if not _out.has(id):
@@ -387,7 +387,7 @@ func _show_result(texts: Dictionary, out: Array) -> void:
 	else:
 		_set_big("[color=#%s]Zu langsam![/color]" % COLOR_BAD.to_html(false))
 	if lost:
-		_hint_label.text = "Richtig wäre:  %s" % _word
+		_hint_label.text = _correction(texts.get(id, ""))
 		_title_label.text = "Du bist raus!" if id == local_id() else "%s ist raus!" % _names(out)
 		Sfx.play("falsch", -10.0, 0.0, self)
 	else:
@@ -416,7 +416,7 @@ func _show_together_result(texts: Dictionary, out: Array) -> void:
 	else:
 		_set_big(_marked(texts[me], _word))
 		if not Rules.is_correct(texts[me], _word):
-			_hint_label.text = "Richtig wäre:  %s" % _word
+			_hint_label.text = _correction(texts[me])
 		elif out.has(me):
 			_hint_label.text = "Richtig, aber du warst am langsamsten!"
 		elif _together and out.is_empty() and _active.size() > 1:
@@ -542,7 +542,11 @@ func _plan_bot() -> void:
 	if randf() * 100.0 >= error_percent:
 		return
 	var at := randi() % _word.length()
-	match randi() % 3:
+	match randi() % 4:
+		3: # falsche Groß-/Kleinschreibung am Anfang
+			var first := _word.left(1)
+			first = first.to_lower() if first != first.to_lower() else first.to_upper()
+			_bot_plan = first + _word.substr(1)
 		0: # ein Buchstabe fehlt
 			_bot_plan = _word.erase(at)
 		1: # ein falscher Buchstabe
@@ -655,9 +659,17 @@ func _show_done() -> void:
 func _marked(text: String, word: String) -> String:
 	var result := ""
 	for i in text.length():
-		var ok := i < word.length() and Rules.fold(text[i]) == Rules.fold(word[i])
+		var ok := i < word.length() and Rules.is_correct(text[i], word[i])
 		result += "[color=#%s]%s[/color]" % [(COLOR_GOOD if ok else COLOR_BAD).to_html(false), text[i]]
 	return result
+
+
+## Hinweis nach einer falschen Antwort, mit Extra-Satz, wenn nur Groß/klein falsch war.
+func _correction(typed: String) -> String:
+	var text := "Richtig wäre:  %s" % _word
+	if Rules.is_case_error(typed, _word):
+		text += "   (Groß/klein zählt!)"
+	return text
 
 
 ## Eckige Klammern entschärfen, damit kein Name BBCode einschleust.
@@ -747,14 +759,14 @@ func _build_hud() -> void:
 	_umlauts = HBoxContainer.new()
 	_umlauts.anchor_left = 0.5
 	_umlauts.anchor_right = 0.5
-	_umlauts.offset_left = -150
-	_umlauts.offset_right = 150
+	_umlauts.offset_left = -200
+	_umlauts.offset_right = 200
 	_umlauts.offset_top = 330
 	_umlauts.offset_bottom = 370
 	_umlauts.alignment = BoxContainer.ALIGNMENT_CENTER
 	_umlauts.visible = false
 	_hud.add_child(_umlauts)
-	for letter: String in ["ä", "ö", "ü", "ß"]:
+	for letter: String in ["ä", "ö", "ü", "ß", "Ä", "Ö", "Ü"]:
 		var button := Button.new()
 		button.text = letter
 		button.focus_mode = Control.FOCUS_NONE

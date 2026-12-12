@@ -74,15 +74,15 @@ func _test_typing() -> void:
 	await _press(KEY_A, "a")
 	GameManager.local_menu_open = false
 	_check(_text() == "", "Tippen trotz Pausenmenü")
-	# Richtig, klein geschrieben
-	for c in word.to_lower():
+	# Richtig, in der Schreibung des Worts (Groß/klein zählt)
+	for c in word:
 		await _press(KEY_A, c)
 	await _press(KEY_ENTER)
 	_check(_game._rules.alive.has(ME) and _game._answers[ME]["ok"], "richtiges Wort nicht erkannt")
 	_game._rpc_submit(_game._turn, "falsch")
 	_check(_game._answers[ME]["ok"], "zweite Antwort überschreibt die erste")
 	await _press(KEY_A, "a")
-	_check(_text().to_lower() == word.to_lower(), "Tippen nach dem Abschicken")
+	_check(_text() == word, "Tippen nach dem Abschicken")
 	# Wenn andere dran sind, kann man weder tippen noch antworten
 	await _until(func() -> bool: return _game._state == _game.State.TYPE and not _game._active.has(ME))
 	await _press(KEY_A, "a")
@@ -96,10 +96,13 @@ func _test_typing() -> void:
 	# Falsch getippt: raus
 	await _my_turn()
 	await _until(func() -> bool: return _game._can_type())
-	await _press(KEY_Q, "q")
+	# Nur die Groß-/Kleinschreibung falsch: auch raus, mit Hinweis
+	var wrong: String = _game._word.to_upper() if _game._word != _game._word.to_upper() else _game._word.to_lower()
+	for c in wrong:
+		await _press(KEY_A, c)
 	await _press(KEY_ENTER)
-	_check(not _game._rules.alive.has(ME) and _game._out.has(ME), "falsches Wort wirft nicht raus")
-	_check(_shown().contains("q") and _game._hint_label.text.contains(_game._word), "richtiges Wort fehlt nach dem Fehler")
+	_check(not _game._rules.alive.has(ME) and _game._out.has(ME), "falsche Groß-/Kleinschreibung wirft nicht raus")
+	_check(_game._hint_label.text.contains(_game._word) and _game._hint_label.text.contains("Groß"), "Hinweis auf Groß/klein fehlt: " + _game._hint_label.text)
 	await _stop()
 
 
@@ -332,11 +335,19 @@ func _check_layout() -> void:
 	_check(not board.get_global_rect().intersects(_game._umlauts.get_global_rect()), "Umlaut-Knöpfe auf der Tafel")
 	_check(not board.get_global_rect().intersects(_game._status_label.get_global_rect()), "Statuszeile auf der Tafel")
 	var font: Font = _game._big_label.get_theme_font("normal_font")
-	for i in 5:
-		_check(font.has_char("äöüß_".unicode_at(i)), "Schrift kann „%s“ nicht" % "äöüß_"[i])
+	var real_word: String = _game._word
+	for c in "äöüßÄÖÜ_":
+		_check(font.has_char(c.unicode_at(0)), "Schrift kann „%s“ nicht" % c)
 	for word: String in _game.WordList.words(6):
 		var width := font.get_string_size(word + "_", HORIZONTAL_ALIGNMENT_LEFT, -1, 52).x
 		_check(width < _game._big_label.size.x, "zu breit für die Tafel: " + word)
+		# Hinweis nach einem Fehler nur in der Groß-/Kleinschreibung
+		var hint_font: Font = _game._hint_label.get_theme_font("font")
+		_game._word = word
+		var hint: String = _game._correction(word.to_lower())
+		var hint_width := hint_font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		_check(hint_width < _game._big_label.size.x, "Hinweis zu breit für die Tafel: " + hint)
+	_game._word = real_word
 	_game._umlauts.visible = false
 	_game._time_bar.visible = false
 
