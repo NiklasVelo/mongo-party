@@ -1,5 +1,5 @@
 extends Control
-## Oberfläche von Mongo-Date im Stil einer Visual Novel: unten ein Textfeld mit Namensschild
+## Oberfläche von Mongo Date im Stil einer Visual Novel: unten ein Textfeld mit Namensschild
 ## und vier Antworten, oben Fortschritt und Zeit, rechts die Herzen aller Spieler.
 ## Wird komplett per Code aufgebaut.
 

@@ -1,5 +1,5 @@
 extends Node
-## Smoketest von Mongo-Date ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
+## Smoketest von Mongo Date ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/mongo_date_test.tscn
 ## Prüft die Texte und Figuren, den Plan einer Runde, einen ganzen Ablauf mit Wertung durch den
 ## Server, Abgänge, Zuschauer und ob alles ins Bild passt. Endet mit 0 (alles gut) oder 1.
@@ -48,8 +48,9 @@ func _check(ok: bool, what: String) -> void:
 func _test_data() -> void:
 	for error in DateBook.validate():
 		_check(false, error)
-	_check(DateBook.count() >= Info.max_players, "nur %d Figuren für %d Spieler" % [DateBook.count(), Info.max_players])
-	_check(Info.min_players == 1 and Info.max_players == 8 and Info.supports_solo, "Spielerzahl nicht 1 bis 8")
+	# Bei mehr Spielern als Figuren (11 und 12) wiederholt sich eine Figur an einem anderen Tisch.
+	_check(DateBook.count() >= 8, "nur %d Figuren" % DateBook.count())
+	_check(Info.min_players == 1 and Info.max_players == 12 and Info.supports_solo, "Spielerzahl nicht 1 bis 12")
 	_check(Info.resource_path in MinigameRegistry.MINIGAMES, "Minispiel nicht angemeldet")
 	_check(MinigameRegistry.get_info("mongo_date") == Info, "Registry findet das Minispiel nicht")
 	var names := {}
@@ -69,7 +70,7 @@ func _test_data() -> void:
 
 
 func _test_plan() -> void:
-	for count in range(1, 9):
+	for count in range(1, 13):
 		var ids: Array = range(10, 10 + count)
 		ids.reverse() # Reihenfolge der Spieler darf keine Rolle spielen
 		var plan := DateBook.make_plan(ids, 4711 + count)
@@ -98,7 +99,7 @@ func _test_plan() -> void:
 			_check(texts.size() == questions.size(), "Frage doppelt in einem Date")
 			_check(DateBook.points_for(entry, 0, 4) == 0 and DateBook.points_for(entry, 0, -1) == 0
 					and DateBook.points_for(entry, 99, 0) == 0, "ungültige Wahl bringt Herzen")
-		_check(dates.size() == count, "%d Spieler, aber nur %d verschiedene Dates" % [count, dates.size()])
+		_check(dates.size() == mini(count, DateBook.count()), "%d Spieler, aber nur %d verschiedene Dates" % [count, dates.size()])
 	# Verschiedene Runden mischen verschieden
 	var a := DateBook.make_plan([1, 2, 3], 1)
 	var b := DateBook.make_plan([1, 2, 3], 2)
@@ -114,7 +115,7 @@ func _start_game(ids: Array[int], viewers := 0) -> void:
 		_game.free()
 	NetworkManager.players.clear()
 	for id in ids + range(100, 100 + viewers):
-		NetworkManager.players[id] = { "name": "Spieler mit Name%d" % id, "color": (id - 1) % 8, "ready": true, "order": id }
+		NetworkManager.players[id] = { "name": "Spieler mit Name%d" % id, "color": (id - 1) % 12, "ready": true, "order": id }
 	if not NetworkManager.players.has(ME):
 		NetworkManager.players[ME] = { "name": "Ich", "color": 0, "ready": true, "order": 0 }
 	_ranking = []
@@ -240,7 +241,7 @@ func _test_spectator() -> void:
 func _test_layout(window: Vector2i) -> void:
 	get_window().size = window
 	await get_tree().process_frame
-	var ids: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8]
+	var ids: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 	await _start_game(ids)
 	await _step()
 	await get_tree().process_frame

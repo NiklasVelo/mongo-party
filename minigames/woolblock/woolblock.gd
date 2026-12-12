@@ -122,8 +122,10 @@ func on_player_left(id: int) -> void:
 
 ## Zeitlimit des Frameworks: Wer noch steht, gewinnt gemeinsam.
 func force_finish() -> void:
+	# Ohne die Wartezeit von END_DELAY: Tests und das Framework wollen sofort ein Ergebnis.
 	if not _ending:
-		_end_game(_alive.duplicate())
+		_ending = true
+		finish(make_ranking(Rules.scores(players, _out_round, _alive)))
 
 
 func _physics_process(delta: float) -> void:

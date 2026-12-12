@@ -1,5 +1,5 @@
 #!/bin/bash
-# Mongo-Date über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine ganze
+# Mongo Date über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine ganze
 # Runde (gut zwei Minuten). Jeder Bot muss jede Frage beantworten können und das Ergebnis sehen.
 # Aufruf (im Projektordner): tools/mongo_date_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 set -u
@@ -25,11 +25,11 @@ sleep 2
 kill "$server" "${pids[@]}" 2>/dev/null
 wait 2>/dev/null
 echo "Runde nach $took s"
-check "Runde startet" 'grep -q "Mongo-Date" "$O/server.log"'
+check "Runde startet" 'grep -q "Mongo Date" "$O/server.log"'
 check "Runde endet regulär" 'grep -q "Rundenergebnis" "$O/server.log" && ! grep -q "Zeitlimit des Frameworks" "$O/server.log"'
 check "Runde dauert 1 bis 3 Minuten" '[ $took -ge 60 ] && [ $took -le 180 ]'
 for i in $(seq 1 "$BOTS"); do
-	check "Bot$i hat alle Fragen beantwortet" '[ "$(grep -c "Mongo-Date: Antwort" "$O/bot$i.log")" = 6 ]'
+	check "Bot$i hat alle Fragen beantwortet" '[ "$(grep -c "Mongo Date: Antwort" "$O/bot$i.log")" = 6 ]'
 done
 check "keine Skriptfehler" '! grep -q "SCRIPT ERROR" "$O"/*.log'
 [ $fails = 0 ]
