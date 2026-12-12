@@ -22,9 +22,12 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const ModeSettings := preload("res://core/mode_settings.gd")
 const Teams := preload("res://core/teams.gd")
 const Highscores := preload("res://core/highscores.gd")
+const RemoteMotion := preload("res://core/remote_motion.gd")
 
 ## Zustand hat sich geändert (auf allen Instanzen).
 signal state_changed
+## Netz-Sync-Einstellung (RemoteMotion.config) hat sich geändert (auf allen Instanzen).
+signal net_sync_changed
 
 enum Phase { LOBBY, TEAM_DRAW, MUTATION, INTRO, COUNTDOWN, PLAYING, ROUND_RESULTS, STANDINGS, FINAL_RESULTS }
 
@@ -106,6 +109,8 @@ var _highscores: Highscores = null
 var _round_aborted := false # vom Framework abgebrochen, kein Rekord
 ## Teilnehmer, die bei Auslosung oder Ansage gegangen sind, also bevor das Minispiel geladen war.
 var _left_early: Array[int] = []
+## Netz-Sync-Wunsch des Spielleiters, der wegen der Bremse noch wartet
+var _net_sync_pending: Dictionary = {}
 
 
 func _ready() -> void:
@@ -114,6 +119,9 @@ func _ready() -> void:
 		rounds_total = clampi(CmdLine.get_value("rounds").to_int(), MIN_ROUNDS, MAX_ROUNDS)
 	if CmdLine.has_flag("modes"):
 		_apply_modes_argument(CmdLine.get_value("modes"))
+	_apply_net_sync_argument()
+	if CmdLine.has_flag("net-sync-cycle"):
+		_start_net_sync_cycle()
 	NetworkManager.player_registered.connect(_on_player_registered)
 	NetworkManager.player_left.connect(_on_player_left)
 	NetworkManager.disconnected.connect(_on_disconnected)
@@ -122,6 +130,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _loading_path != "":
 		_poll_loading()
+	if not _net_sync_pending.is_empty() and NetworkManager.is_server():
+		_flush_net_sync()
 	if not NetworkManager.is_server() or phase == Phase.LOBBY:
 		return
 	_phase_time_left -= delta
@@ -222,6 +232,15 @@ func request_set_modes(settings: Dictionary) -> void:
 		_rpc_set_modes.rpc_id(1, settings)
 
 
+## Spielleiter, jederzeit (auch während der Runde): Netz-Sync der Problem-Minispiele
+## umschalten (Aufbau: RemoteMotion.defaults()). Testbau, Ticket 1997.
+func request_set_net_sync(settings: Dictionary) -> void:
+	if NetworkManager.is_server():
+		_server_set_net_sync(NetworkManager.local_id(), settings)
+	else:
+		_rpc_set_net_sync.rpc_id(1, settings)
+
+
 ## Spielleiter in der Siegerehrung: alle zurück in eine neue Lobby.
 func request_new_lobby() -> void:
 	if NetworkManager.is_server():
@@ -247,6 +266,17 @@ func _rpc_set_rounds(count: int) -> void:
 func _rpc_set_modes(settings: Dictionary) -> void:
 	if NetworkManager.is_server():
 		_server_set_modes(multiplayer.get_remote_sender_id(), settings)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_set_net_sync(settings: Dictionary) -> void:
+	if NetworkManager.is_server():
+		_server_set_net_sync(multiplayer.get_remote_sender_id(), settings)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_net_sync(settings: Dictionary) -> void:
+	_apply_net_sync(settings)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -279,6 +309,67 @@ func _server_set_modes(sender: int, settings: Dictionary) -> void:
 		mode_settings = clean
 	# Auch nach einer Ablehnung, damit das Menü wieder den gültigen Stand zeigt
 	_broadcast_state()
+
+
+func _server_set_net_sync(sender: int, settings: Dictionary) -> void:
+	if sender != NetworkManager.get_leader_id():
+		# Abgelehnt: dem Absender den gültigen Stand zurückschicken, damit sein Menü stimmt
+		if sender != NetworkManager.local_id() and NetworkManager.is_peer_connected(sender):
+			_rpc_net_sync.rpc_id(sender, RemoteMotion.config)
+		return
+	# Zu schnell hintereinander: nicht verwerfen, sondern gleich nachreichen (_process)
+	_net_sync_pending = settings
+	_flush_net_sync()
+
+
+func _flush_net_sync() -> void:
+	if _net_sync_pending.is_empty() \
+			or not NetworkManager.allow_request(NetworkManager.get_leader_id(), "net_sync", 50):
+		return
+	var clean := RemoteMotion.sanitize(_net_sync_pending)
+	_net_sync_pending = {}
+	NetworkManager.rpc_all(self, &"_rpc_net_sync", clean)
+	_apply_net_sync(clean)
+	NetworkManager.log_info("Netz-Sync: " + ", ".join(RemoteMotion.GAMES.map(func(id: String) -> String:
+		var g: Dictionary = clean[id]
+		return "%s %s" % [id, RemoteMotion.MODE_KEYS[g["mode"]] if g["on"] else "aus"])))
+
+
+func _apply_net_sync(settings: Dictionary) -> void:
+	var clean := RemoteMotion.sanitize(settings)
+	if clean == RemoteMotion.config:
+		return
+	RemoteMotion.config = clean
+	net_sync_changed.emit()
+
+
+## Server: --net-sync MODUS, --net-sync-debug, --potato-raw (siehe RemoteMotion.from_cmdline).
+func _apply_net_sync_argument() -> void:
+	if CmdLine.has_flag("net-sync") or CmdLine.has_flag("net-sync-debug") or CmdLine.has_flag("potato-raw"):
+		_apply_net_sync(RemoteMotion.from_cmdline(CmdLine.get_value("net-sync", "aus"),
+				CmdLine.has_flag("net-sync-debug"), CmdLine.has_flag("potato-raw")))
+
+
+## Zum Testen (Bot als Spielleiter): schaltet während der Runde alle 6 s den Netz-Sync-Modus
+## der Problem-Minispiele weiter (aus, Interpolation, Extrapolation, Hybrid), über den Server.
+func _start_net_sync_cycle() -> void:
+	var timer := Timer.new()
+	timer.wait_time = 6.0
+	timer.autostart = true
+	add_child(timer)
+	var step := [0]
+	timer.timeout.connect(func() -> void:
+		if phase != Phase.PLAYING or not NetworkManager.is_local_leader():
+			return
+		step[0] = (step[0] + 1) % RemoteMotion.MODE_KEYS.size()
+		var wish := RemoteMotion.config.duplicate(true)
+		for id: String in RemoteMotion.GAMES:
+			wish[id]["on"] = step[0] > 0
+			if step[0] > 0:
+				wish[id]["mode"] = step[0]
+				wish[id]["delay"] = RemoteMotion.MODE_DELAY[step[0]]
+		NetworkManager.log_info("Netz-Sync-Wechsel angefragt: " + RemoteMotion.MODE_KEYS[step[0]])
+		request_set_net_sync(wish))
 
 
 ## Zum Testen: --modes sumo_ring,malerei schaltet alle anderen Minispiele aus.
@@ -671,6 +762,7 @@ func _get_state() -> Dictionary:
 		"minigame_id": minigame_id,
 		"mutation_id": mutation_id,
 		"mode_settings": mode_settings.duplicate(true),
+		"net_sync": RemoteMotion.config.duplicate(true),
 		"participants": participants.duplicate(),
 		"teams": teams.duplicate(true),
 		"team_drawn": team_drawn,
@@ -697,6 +789,8 @@ func _apply_state(state: Dictionary) -> void:
 	minigame_id = state["minigame_id"]
 	mutation_id = state["mutation_id"]
 	mode_settings = state["mode_settings"]
+	if state.has("net_sync"):
+		_apply_net_sync(state["net_sync"])
 	participants.assign(state["participants"])
 	teams = state["teams"]
 	team_drawn = state["team_drawn"]
@@ -850,6 +944,7 @@ func _on_disconnected(_reason: String) -> void:
 	minigame_id = ""
 	mutation_id = ""
 	mode_settings = ModeSettings.defaults()
+	_apply_net_sync(RemoteMotion.defaults())
 	participants = []
 	teams = []
 	team_drawn = false

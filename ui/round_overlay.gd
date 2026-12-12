@@ -12,6 +12,7 @@ const MutationSplash := preload("res://ui/mutation_splash.gd")
 const VictoryScreen := preload("res://ui/victory_screen.gd")
 const Highscores := preload("res://core/highscores.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
+const NetSyncPanel := preload("res://ui/net_sync_panel.gd")
 
 @onready var _round_label: Label = %RoundLabel
 @onready var _panel: PanelContainer = %Panel
@@ -36,6 +37,7 @@ var _load_label: Label
 var _team_draw: Control = null
 var _mutation_splash: Control = null
 var _victory: Control = null
+var _net_sync_button: Button # nur für den Spielleiter sichtbar (Testbau Netz-Sync)
 
 
 func _ready() -> void:
@@ -55,6 +57,17 @@ func _ready() -> void:
 		add_child(panel))
 	%LeaveButton.add_sibling(settings_button)
 	settings_button.get_parent().move_child(settings_button, %LeaveButton.get_index())
+	_net_sync_button = Button.new()
+	_net_sync_button.text = "Netz-Sync (Test)"
+	_net_sync_button.tooltip_text = "Spielleiter: wie fremde Spieler in Kart, Seifenkiste und Heißer Kartoffel abgespielt werden"
+	_net_sync_button.visible = false
+	_net_sync_button.pressed.connect(func() -> void:
+		var panel := NetSyncPanel.new()
+		_pause_menu.visible = false
+		panel.closed.connect(_set_menu_open.bind(true))
+		add_child(panel))
+	%LeaveButton.add_sibling(_net_sync_button)
+	_net_sync_button.get_parent().move_child(_net_sync_button, %LeaveButton.get_index())
 	_refresh()
 
 
@@ -71,6 +84,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _set_menu_open(open: bool) -> void:
 	_pause_menu.visible = open
 	GameManager.local_menu_open = open
+	_net_sync_button.visible = NetworkManager.is_local_leader()
 	if open:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

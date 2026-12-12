@@ -7,6 +7,8 @@ const Track := preload("res://minigames/kartrennen/track.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
 const LapTimer := preload("res://minigames/kartrennen/lap_timer.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const RemoteMotion := preload("res://core/remote_motion.gd")
+const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const Highscores := preload("res://core/highscores.gd")
 
 const LAPS := 3
@@ -92,7 +94,8 @@ var _bot_offset := 0.0
 
 # Netz: id -> {pos, heading, speed, steer, drift, boost}
 var _net: Dictionary = {}
-var _buffers: Dictionary = {} # id -> StateBuffer (fremde Karts gleichmäßig abspielen)
+var _sync_debug: RemoteMotionDebug = null
+var _buffers: Dictionary = {} # id -> RemoteMotion (Sync-Modus umschaltbar, fremde Karts gleichmäßig abspielen)
 var _look_back := false
 # Server: Fortschritt
 var _sv_hint: Dictionary = {}
@@ -337,7 +340,7 @@ func _drive(delta: float) -> void:
 	_send_timer -= delta
 	if _send_timer <= 0.0 and not _done:
 		_send_timer = SEND_INTERVAL
-		var state := [_pos, kart.rotation.y, _speed, _steer, drift_level, _boost > 0.0, StateBuffer.clock()]
+		var state := [_pos, kart.rotation.y, _speed, _steer, drift_level, _boost > 0.0, RemoteMotion.clock()]
 		if is_server():
 			_store_state(local_id(), state)
 		else:
@@ -443,7 +446,7 @@ func _store_state(id: int, s: Array) -> void:
 	_net[id] = { "pos": s[0], "heading": s[1], "speed": s[2], "steer": s[3], "drift": s[4], "boost": s[5], "t": s[6] }
 	if id != local_id():
 		if not _buffers.has(id):
-			_buffers[id] = StateBuffer.new()
+			_buffers[id] = _new_motion(id)
 		_buffers[id].push(s[6], s[0], s[1], [s[2], s[3], s[4], s[5]])
 
 
@@ -610,13 +613,15 @@ func _on_player_left(id: int) -> void:
 		_karts.erase(id)
 	_net.erase(id)
 	_progress.erase(id)
+	if _sync_debug:
+		_sync_debug.untrack(id)
 
 
 func _update_remote(delta: float) -> void:
 	for id: int in _karts:
 		if id == local_id() or not _buffers.has(id):
 			continue
-		var sample: Array = _buffers[id].sample()
+		var sample: Array = _buffers[id].sample(delta)
 		if sample.is_empty():
 			continue
 		var kart: Node3D = _karts[id]
@@ -840,3 +845,13 @@ func _label(font_size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Puffer für einen fremden Spieler; die Debug-Anzeige (Spielleiter: Netz-Sync) liest mit.
+func _new_motion(id: int) -> RemoteMotion:
+	var motion := RemoteMotion.new("kartrennen", 10.0)
+	if _sync_debug == null:
+		_sync_debug = RemoteMotionDebug.new("kartrennen", _world)
+		add_child(_sync_debug)
+	_sync_debug.track(id, motion)
+	return motion
