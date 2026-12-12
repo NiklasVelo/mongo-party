@@ -744,6 +744,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   und 220 Objekte aus 14 Arten (Kiste, Fass, Heuballen, Kürbis, Sack, Eimer, Busch,
   Milchkanne, Holzstapel, Gießkanne, Reifen, Rundballen, Kohlkopf, Hundehütte; `props.gd`).
   Das Layout entsteht aus einer festen Saat und ist auf allen Rechnern gleich.
+- Rund um den Hof steht knapp außerhalb des Zauns eine unsichtbare Wand (`_build_boundary`, vier
+  `StaticBody3D` ohne Mesh, 40 m hoch, Ecken überlappen), damit niemand über den Zaun springt.
+  Test: `godot --headless --path . res://tools/verstecken_wand_test.tscn`.
 - Ab 4 Spielern, nur solo. Pro Durchgang sucht genau 1 Spieler, der Sucher wechselt
   reihum (3 Durchgänge, niemand sucht doppelt).
 - Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.
