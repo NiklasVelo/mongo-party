@@ -174,6 +174,13 @@ Was drin ist:
   bzw. `--debug-collisions` usw. gehen. Windows: `MongoParty.console.exe` startet mit Konsole.
 - Alle Entwickler-Argumente aus „Lokal mit mehreren Instanzen testen“ (`--host`, `--minigame`,
   `--mutation`, `--mode`, `--quick`, `--bot` …); die gehen allerdings auch im normalen Spiel.
+- **Bots per Knopf:** Als Host zeigt die Lobby „Bot hinzufügen“ und „Bot entfernen“ (nur im
+  experimentellen Build, Debug-Build und Editor; im normalen Release gibt es die Knöpfe nie). Jeder
+  Bot ist ein eigener Prozess (`--headless -- --join 127.0.0.1 --port <Port> --name BotN --auto-ready
+  --bot --no-intro`), Namen `Bot1`, `Bot2` … (kleinste freie Nummer). Bei voller Lobby
+  (`NetworkManager.MAX_PLAYERS`) ist „Bot hinzufügen“ ausgegraut. „Bot entfernen“ beendet den
+  zuletzt gestarteten; beim Verlassen der Lobby oder Schließen des Spiels werden alle beendet
+  (`core/dev_bots.gd`). `--add-bots N` startet als Host gleich N Bots (zum Testen).
 - Version `<X.Y.Z>-experimental.<Commit>` (Hauptmenü unten rechts, orange): Er spielt **nur mit genau
   demselben Build** zusammen, nie mit dem veröffentlichten Server. Eigener Datenordner
   „Mongo Party Experimental“ (Einstellungen, Spieler-ID, Rekorde), das installierte Spiel bleibt
