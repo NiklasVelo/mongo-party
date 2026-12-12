@@ -56,8 +56,13 @@ func _draw() -> void:
 
 
 func _draw_unit(camera: Camera3D, unit) -> void:
+	if not unit.alive:
+		return
+	if unit.kind != 0: # kein Champion: Vasall, Turm, Kern
+		_draw_other(camera, unit)
+		return
 	var avatar: Node3D = arena.avatars.get_avatar(unit.id)
-	if avatar == null or not unit.alive or unit.def == null or not avatar.visible:
+	if avatar == null or unit.def == null or not avatar.visible:
 		return
 	var color := _team_color(unit.team)
 	var own: bool = unit.id == NetworkManager.local_id()
@@ -68,9 +73,31 @@ func _draw_unit(camera: Camera3D, unit) -> void:
 	var at := camera.unproject_position(head) - Vector2(BAR_SIZE.x * 0.5, 0.0)
 	draw_rect(Rect2(at - Vector2(1, 1), BAR_SIZE + Vector2(2, 2)), Color(0, 0, 0, 0.75))
 	draw_rect(Rect2(at, Vector2(BAR_SIZE.x * clampf(unit.hp / unit.max_hp, 0.0, 1.0), BAR_SIZE.y)), color)
+	_text(at + Vector2(-10.0, BAR_SIZE.y), str(unit.level), 14, Color(1.0, 0.9, 0.3), true)
 	if unit.slow_left > 0.0:
 		draw_rect(Rect2(at + Vector2(0, BAR_SIZE.y + 2.0), Vector2(BAR_SIZE.x * clampf(unit.slow_left / 2.0, 0.0, 1.0), 3.0)),
 				Color(0.5, 0.75, 1.0))
+
+
+## Vasallen, Türme und Kerne: Ring und Lebensbalken; der Kern zeigt, solange der Turm steht, einen Schild.
+func _draw_other(camera: Camera3D, unit) -> void:
+	var base: Vector3 = arena.pos_of(unit.id)
+	if unit.node and unit.kind == 1:
+		base = unit.node.position
+	var color := _team_color(unit.team)
+	var structure: bool = unit.kind >= 2
+	_ring(camera, base + Vector3.UP * 0.05, unit.radius + (0.3 if structure else 0.1), color, 3.0 if structure else 1.5)
+	var head := base + Vector3.UP * (6.0 if unit.kind == 2 else (5.2 if unit.kind == 3 else 2.0))
+	if camera.is_position_behind(head):
+		return
+	var size := Vector2(110.0, 12.0) if structure else Vector2(40.0, 5.0)
+	var at := camera.unproject_position(head) - Vector2(size.x * 0.5, 0.0)
+	draw_rect(Rect2(at - Vector2(1, 1), size + Vector2(2, 2)), Color(0, 0, 0, 0.75))
+	var shielded: bool = unit.kind == 3 and not arena.is_targetable(unit)
+	draw_rect(Rect2(at, Vector2(size.x * clampf(unit.hp / unit.max_hp, 0.0, 1.0), size.y)),
+			Color(0.7, 0.7, 0.75) if shielded else color)
+	if shielded:
+		_text(at + Vector2(size.x * 0.5, -4.0), "geschützt", 13, Color(0.85, 0.85, 0.9), true)
 
 
 func _draw_warnings(camera: Camera3D) -> void:

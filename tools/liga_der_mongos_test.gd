@@ -3,7 +3,9 @@ extends Node
 ##   godot --headless --path . res://tools/liga_der_mongos_test.tscn
 ## Prüft Eintrag (nur auf Wunsch des Spielleiters), Champions, Karte und Wegsuche, Teamaufteilung
 ## bei gerader und ungerader Spielerzahl, Fähigkeiten (Abklingzeit, Reichweite, Treffer, kein
-## Eigenbeschuss), Angriff, Tod und Wiederbelebung sowie Sieg, Zeitlimit und Weggang.
+## Eigenbeschuss), Angriff, Tod und Wiederbelebung, Bauwerke (Kern erst nach dem Turm), Vasallen-
+## wellen, Turmziele, Heilpakete, Basisheilung, Stufen, Bewegungsprüfung des Servers sowie Sieg
+## (Kern), Zeitlimit (Kern-Leben, Turm-Leben, Besiegte) und Weggang.
 ## Endet mit 0 (alles gut) oder 1.
 
 const Champions := preload("res://minigames/liga_der_mongos/moba/champions.gd")
@@ -12,6 +14,9 @@ const LigaMap := preload("res://minigames/liga_der_mongos/liga_map.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const ModeSettings := preload("res://core/mode_settings.gd")
 const MobaActions := preload("res://minigames/liga_der_mongos/moba/moba_actions.gd")
+const MobaAvatarSync := preload("res://minigames/liga_der_mongos/moba/moba_avatar_sync.gd")
+const MobaLevels := preload("res://minigames/liga_der_mongos/moba/moba_levels.gd")
+const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
 const MobaMover := preload("res://minigames/liga_der_mongos/moba/moba_mover.gd")
 const MobaPathing := preload("res://minigames/liga_der_mongos/moba/moba_pathing.gd")
 
@@ -36,6 +41,10 @@ func _ready() -> void:
 	_test_split()
 	await _test_flow()
 	await _test_endings()
+	await _test_structures()
+	await _test_lane()
+	await _test_levels_and_heal()
+	await _test_move_check()
 	await _test_odd_count()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -54,7 +63,7 @@ func _frames(count: int) -> void:
 
 
 ## Spiel mit count Spielern (teams leer = das Spiel teilt selbst). Zeit läuft nur per _tick.
-func _start(count: int, teams: Array) -> Minigame:
+func _start(count: int, teams: Array, with_lane := false) -> Minigame:
 	var game: Minigame = GameScene.instantiate()
 	game.info = MinigameRegistry.get_info(ID)
 	for id in range(1, count + 1):
@@ -64,6 +73,8 @@ func _start(count: int, teams: Array) -> Minigame:
 	game.setup(game.players, teams)
 	game._arena.set_process(false)
 	game._arena.set_physics_process(false)
+	if not with_lane:
+		game._arena.lane = null # keine Vasallen: die Kampfprüfungen rechnen mit festen Zahlen
 	game.start()
 	_rankings.clear()
 	game.finished.connect(func(ranking: Array) -> void: _rankings.append(ranking))
@@ -142,9 +153,15 @@ func _test_map_and_paths() -> void:
 		_check(pathing.line_clear(here, point), "Weg geht durch ein Hindernis: %s -> %s" % [here, point])
 		here = point
 	_check(here.distance_to(to) < 0.6, "Weg endet nicht am Ziel")
-	# Quer durch den Mittelblock: der Weg muss ihn umgehen
-	var across := pathing.find_path(Vector3(-5, 0, 0), Vector3(5, 0, 0))
-	_check(across.size() >= 2, "Mittelblock nicht umgangen: %s" % [across])
+	# Quer durch den Turm: der Weg muss ihn umgehen, die Bahn selbst ist frei
+	var across := pathing.find_path(Vector3(-17, 0, 0), Vector3(-9, 0, 0))
+	_check(across.size() >= 2, "Turm nicht umgangen: %s" % [across])
+	_check(pathing.line_clear(map.lane[0], Vector3(-15, 0, 0)) and pathing.line_clear(Vector3(-9, 0, 0), Vector3(9, 0, 0)), "Bahn ist nicht frei")
+	for point in map.pack_points:
+		_check(not pathing.is_solid_at(point), "Heilpaket im Hindernis: %s" % point)
+	for team in 2:
+		_check(pathing.is_solid_at(map.tower_pos[team]) and pathing.is_solid_at(map.core_pos[team]), "Bauwerk ohne Hindernis")
+		_check(absf(map.tower_pos[0].x + map.tower_pos[1].x) < 0.01 and absf(map.core_pos[0].x + map.core_pos[1].x) < 0.01, "Bauwerke nicht gespiegelt")
 	# Ziel im Hindernis: endet am nächsten freien Punkt
 	var inside := pathing.find_path(Vector3(-10, 0, 0), Vector3(0, 0, 0))
 	_check(not inside.is_empty() and not pathing.is_solid_at(inside[-1]), "Ziel im Block: kein freier Endpunkt")
@@ -199,13 +216,13 @@ func _test_flow() -> void:
 			"eigene Figur nicht auf Klick-Bewegung umgestellt")
 	var defense: float = 100.0 / 115.0
 	# Q: ein Feuerball trifft den Ersten (Gegner), die Mitspielerin im Weg bleibt heil
-	_place(game, 1, Vector3(-5, 0, -8))
-	_place(game, 2, Vector3(-5, 0, -6))
-	_place(game, 3, Vector3(-5, 0, -2))
+	_place(game, 1, Vector3(-3, 0, -8))
+	_place(game, 2, Vector3(-3, 0, -6))
+	_place(game, 3, Vector3(-3, 0, -2))
 	_place(game, 4, Vector3(10, 0, 9))
-	arena._server_cast(1, 0, Vector3(-5, 0, -2))
+	arena._server_cast(1, 0, Vector3(-3, 0, -2))
 	_check(arena._projectiles.size() == 1 and arena.units[1].cd_ready[0] > 0.0, "Q wirkt nicht")
-	arena._server_cast(1, 0, Vector3(-5, 0, -2))
+	arena._server_cast(1, 0, Vector3(-3, 0, -2))
 	_check(arena._projectiles.size() == 1, "Q trotz Abklingzeit ein zweites Mal gewirkt")
 	_tick(game, 1.0)
 	_check(arena._projectiles.is_empty(), "Feuerball trifft nichts")
@@ -267,11 +284,6 @@ func _test_flow() -> void:
 	_tick(game, 1.2)
 	_check(arena.units[3].alive and _hp(game, 3) == 560.0 and not game._avatars.get_avatar(3).hide_model, "nicht wiederbelebt")
 	_check(arena.units[3].kills == 0 and arena.units[1].kills == 1, "Wiederbelebung ändert den Stand")
-	# Sieg nach zehn Besiegten: Sieger-Team Platz 1
-	for i in 9:
-		arena.server_damage(3, 9999.0, 1)
-		_tick(game, 5.2)
-	_check(_rankings.size() == 1 and _rankings[0] == [[1, 2], [3, 4]], "Sieg: Rangliste %s" % [_rankings])
 	await _finish_game(game)
 
 
@@ -311,10 +323,189 @@ func _test_odd_count() -> void:
 		var sizes := [game._split[0].size(), game._split[1].size()]
 		_check(absi(sizes[0] - sizes[1]) == 1, "%d Spieler: Teams %s" % [count, sizes])
 		var small: int = 0 if sizes[0] < sizes[1] else 1
-		for unit in game._arena.units.values():
+		for unit in game._arena.champions():
 			var expected: float = 560.0 * (1.2 if unit.team == small else 1.0)
 			_check(absf(unit.max_hp - expected) < 0.01, "%d Spieler: Leben %s statt %s" % [count, unit.max_hp, expected])
 		game._arena.server_damage(game._split[1 - small][0], 9999.0, game._split[small][0])
 		game.force_finish()
 		_check(_rankings.size() == 1 and _rankings[0].size() == 2 and _rankings[0][0] == game._split[small], "%d Spieler: %s" % [count, _rankings])
 		await _finish_game(game)
+
+
+## Bauwerke: Kern erst nach dem Turm angreifbar, Kern weg = Sieg des anderen Teams.
+func _test_structures() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	var arena = game._arena
+	var tower0: MobaUnit = arena.towers[0]
+	var core0: MobaUnit = arena.cores[0]
+	_check(tower0.id == -1 and core0.id == -2 and tower0.alive and core0.alive, "Bauwerke fehlen")
+	_check(tower0.max_hp == 800.0 and core0.max_hp == 1200.0, "Bauwerks-Leben")
+	arena.server_damage(core0.id, 500.0, 3)
+	_check(core0.hp == core0.max_hp, "Kern verletzt, obwohl der Turm steht")
+	_check(not arena.is_targetable(core0) and arena.is_targetable(tower0), "Ziel-Regel Kern/Turm")
+	# Angriff eines Champions auf den Turm (Reichweite: Rand zu Rand)
+	_place(game, 3, tower0.pos + Vector3(6, 0, 0))
+	arena._server_attack(3, tower0.id)
+	_check(absf(tower0.hp - (800.0 - 38.0 * 100.0 / 125.0)) < 0.1, "Angriff auf den Turm: hp %s" % tower0.hp)
+	_place(game, 3, tower0.pos + Vector3(14, 0, 0))
+	var before := tower0.hp
+	_tick(game, 1.0)
+	arena._server_attack(3, tower0.id)
+	_check(tower0.hp == before, "Angriff auf den Turm außer Reichweite")
+	# Teamgenosse greift den eigenen Turm nicht an
+	_place(game, 1, tower0.pos + Vector3(3, 0, 0))
+	arena._server_attack(1, tower0.id)
+	_check(tower0.hp == before, "Angriff auf den eigenen Turm")
+	# Turm fällt: Kern angreifbar
+	arena.server_damage(tower0.id, 99999.0, 3)
+	_check(not tower0.alive and arena.is_targetable(core0), "Turm fällt nicht")
+	_check(_rankings.is_empty(), "Runde endet schon mit dem Turm")
+	arena.server_damage(core0.id, 99999.0, 3)
+	_check(_rankings == [[[3, 4], [1, 2]]], "Kern zerstört: Rangliste %s" % [_rankings])
+	await _finish_game(game)
+	# Zeitlimit: mehr Kern-Leben gewinnt, dann Turm-Leben, dann Besiegte
+	game = _start(4, [[1, 2], [3, 4]])
+	game._arena.cores[0].hp = 600.0
+	game._arena.server_damage(1, 9999.0, 3) # Besiegte für Team Mond zählen nicht vor dem Kern
+	game._arena.server_damage(3, 9999.0, 1)
+	game._arena.server_damage(3, 9999.0, 2)
+	game.force_finish()
+	_check(_rankings == [[[3, 4], [1, 2]]], "Zeitlimit nach Kern-Leben: %s" % [_rankings])
+	await _finish_game(game)
+	game = _start(4, [[1, 2], [3, 4]])
+	game._arena.towers[1].hp = 100.0
+	game._arena.server_damage(1, 9999.0, 3)
+	game.force_finish()
+	_check(_rankings == [[[1, 2], [3, 4]]], "Zeitlimit nach Turm-Leben: %s" % [_rankings])
+	await _finish_game(game)
+
+
+## Vasallenwellen, Turmziele, Zählung.
+func _test_lane() -> void:
+	var game := _start(4, [[1, 2], [3, 4]], true)
+	var arena = game._arena
+	_tick(game, 3.5)
+	_check(arena.units.size() == 4 + 4, "Vasallen vor der ersten Welle")
+	_tick(game, 1.0)
+	var minions: Array = arena.units.values().filter(func(u: MobaUnit) -> bool: return u.kind == MobaUnit.Kind.MINION)
+	_check(minions.size() == 6, "erste Welle: %d Vasallen" % minions.size())
+	for m: MobaUnit in minions:
+		_check(m.id <= -100 and m.alive and m.hp == m.max_hp, "Vasall falsch angelegt")
+	var team0 := minions.filter(func(u: MobaUnit) -> bool: return u.team == 0)
+	var x0: float = team0[0].pos.x
+	_tick(game, 3.0)
+	_check(team0[0].pos.x > x0 + 6.0, "Vasall läuft nicht die Bahn entlang (%s -> %s)" % [x0, team0[0].pos.x])
+	# sie treffen sich, kämpfen, und niemand zählt als Besiegter eines Spielers
+	_tick(game, 20.0)
+	_check(game._team_kills(0) == 0 and game._team_kills(1) == 0, "Vasallentod zählt als Besiegter")
+	_check(arena.units.values().filter(func(u: MobaUnit) -> bool: return u.kind == MobaUnit.Kind.MINION).size() < 18, "Vasallen sterben nie")
+	_check(arena.units.keys().all(func(id: int) -> bool: return arena.units[id].alive or id > 0 or arena.units[id].is_structure()),
+			"Toter Vasall bleibt in der Liste")
+	# Wellen werden stärker
+	_tick(game, 30.0)
+	var strong: Array = arena.units.values().filter(func(u: MobaUnit) -> bool: return u.kind == MobaUnit.Kind.MINION and u.max_hp > 170.5)
+	_check(not strong.is_empty(), "spätere Wellen nicht stärker")
+	await _finish_game(game)
+	# Turm: Vasall vor Champion; Angreifer eines Champions wird Ziel
+	game = _start(4, [[1, 2], [3, 4]], true)
+	arena = game._arena
+	var tower0: MobaUnit = arena.towers[0]
+	_place(game, 3, tower0.pos + Vector3(5, 0, 2))
+	var minion: MobaUnit = MobaUnit.make_minion(-500, 1, tower0.pos + Vector3(6, 0, -2))
+	arena.units[minion.id] = minion
+	var champ_hp := _hp(game, 3)
+	_tick(game, 0.2)
+	_check(minion.hp < minion.max_hp and _hp(game, 3) == champ_hp, "Turm: Vasall geht vor Champion")
+	arena.server_damage(1, 10.0, 3) # Gegner greift einen Champion an
+	_tick(game, 1.3)
+	_check(_hp(game, 3) < champ_hp, "Turm schießt nicht auf den Angreifer")
+	await _finish_game(game)
+	# Turm schießt auf einen Champion, wenn kein Vasall da ist
+	game = _start(4, [[1, 2], [3, 4]], true)
+	arena = game._arena
+	_place(game, 3, arena.towers[0].pos + Vector3(5, 0, 0))
+	_tick(game, 0.2)
+	_check(_hp(game, 3) < 560.0, "Turm schießt nicht auf Champion ohne Vasallen")
+	_place(game, 4, arena.towers[0].pos + Vector3(14, 0, 0))
+	_tick(game, 3.0)
+	_check(_hp(game, 4) == 560.0, "Turm schießt außerhalb der Reichweite")
+	await _finish_game(game)
+
+
+func _test_levels_and_heal() -> void:
+	var game := _start(4, [[1, 2], [3, 4]], true)
+	var arena = game._arena
+	var unit: MobaUnit = arena.units[1]
+	_place(game, 1, Vector3(-5, 0, 0))
+	var count := 0
+	while unit.level < 2 and count < 20:
+		var m: MobaUnit = MobaUnit.make_minion(-600 - count, 1, Vector3(-4, 0, 0))
+		arena.units[m.id] = m
+		arena.server_damage(m.id, 9999.0, 1)
+		count += 1
+	_check(unit.level == 2 and count == 3, "Stufe 2 nach %d Vasallen (erwartet 3: 3 x %s von %s)" % [count, MobaLevels.XP_MINION, MobaLevels.xp_needed(1)])
+	_check(absf(unit.max_hp - 560.0 * 1.08) < 0.1 and absf(unit.damage_scale - 1.07) < 0.001, "Stufenwerte: %s %s" % [unit.max_hp, unit.damage_scale])
+	_check(unit.hp == unit.max_hp, "Stufe heilt nicht den Zuwachs")
+	# weit weg: keine Erfahrung
+	var far: MobaUnit = arena.units[2]
+	_place(game, 2, Vector3(20, 0, 10))
+	var m2: MobaUnit = MobaUnit.make_minion(-700, 1, Vector3(-4, 0, 0))
+	arena.units[m2.id] = m2
+	arena.server_damage(m2.id, 9999.0, 1)
+	_check(far.xp == 0.0 and far.level == 1, "Erfahrung für einen weit entfernten Champion")
+	# Heilpaket
+	var pack_pos: Vector3 = arena.lane.packs[0]["pos"]
+	arena.units[3].hp = 100.0
+	_place(game, 3, pack_pos)
+	_tick(game, 0.2)
+	_check(absf(arena.units[3].hp - (100.0 + 560.0 * 0.35)) < 1.0 and not arena.lane.packs[0]["active"], "Heilpaket: hp %s" % arena.units[3].hp)
+	arena.units[3].hp = 100.0
+	_tick(game, 0.2)
+	_check(arena.units[3].hp < 110.0, "Heilpaket zweimal benutzt")
+	_place(game, 3, Vector3(0, 0, 0))
+	_tick(game, 25.0)
+	_check(arena.lane.packs[0]["active"], "Heilpaket kommt nicht wieder")
+	# volle Leben: Paket bleibt liegen
+	_place(game, 3, pack_pos)
+	arena.units[3].hp = arena.units[3].max_hp
+	_tick(game, 0.2)
+	_check(arena.lane.packs[0]["active"], "Heilpaket bei vollem Leben verbraucht")
+	# Basis heilt
+	_place(game, 4, arena.cores[1].pos + Vector3(-3, 0, 0))
+	arena.units[4].hp = 100.0
+	_tick(game, 2.0)
+	_check(arena.units[4].hp > 100.0 + 560.0 * 0.2, "Basis heilt nicht: %s" % arena.units[4].hp)
+	await _finish_game(game)
+
+
+## Bewegungsprüfung des Servers (wie im Battle Royale): Sprünge und Rennen werden verworfen.
+func _test_move_check() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	var sync = game._avatars
+	_check(sync is MobaAvatarSync, "Avatare ohne Bewegungsprüfung")
+	var corrections := []
+	sync.correct = func(id: int, pos: Vector3) -> void: corrections.append([id, pos])
+	var start: Vector3 = sync.position_of(2)
+	sync._store_state(2, start + Vector3(1, 0, 0), 0.0, "run", 1.0)
+	_check(sync.position_of(2).distance_to(start + Vector3(1, 0, 0)) < 0.01, "kleiner Schritt abgelehnt")
+	sync._store_state(2, start + Vector3(15, 0, 0), 0.0, "run", 1.1)
+	_check(sync.rejected == 1 and sync.position_of(2).distance_to(start + Vector3(1, 0, 0)) < 0.01, "Teleport angenommen")
+	_check(corrections.size() == 1 and corrections[0][0] == 2, "Spieler nicht zurückgesetzt")
+	sync._store_state(2, start + Vector3(300, 0, 0), 0.0, "run", 1.2)
+	_check(sync.rejected == 2, "Position außerhalb der Karte angenommen")
+	sync._store_state(2, Vector3(NAN, 0, 0), 0.0, "run", 1.3)
+	_check(sync.rejected == 3, "NaN angenommen")
+	sync._store_state(2, start + Vector3(1, 8, 0), 0.0, "run", 1.4)
+	_check(sync.rejected == 4, "Flug angenommen")
+	# angemeldeter Sprung (Funkensprung, Wiederbelebung) geht durch
+	sync.allow_jump(2, start + Vector3(15, 0, 0))
+	sync._store_state(2, start + Vector3(15, 0, 0), 0.0, "run", 1.5)
+	_check(sync.rejected == 4 and sync.position_of(2).distance_to(start + Vector3(15, 0, 0)) < 0.01, "angemeldeter Sprung abgelehnt")
+	# der Funkensprung des Servers meldet ihn selbst an
+	game._arena.server_damage(1, 0.0, 3)
+	var jump_from: Vector3 = sync.position_of(1)
+	game._arena._server_cast(1, 2, jump_from + Vector3(0, 0, 5))
+	var landed: Vector3 = game._avatars.get_avatar(1).global_position
+	sync._store_state(1, landed, 0.0, "idle", 2.0) # Spieler 1 ist der Host: immer angenommen
+	_check(sync.rejected == 4, "Host geprüft")
+	await _finish_game(game)

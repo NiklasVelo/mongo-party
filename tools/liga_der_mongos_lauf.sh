@@ -1,7 +1,7 @@
 #!/bin/bash
 # Liga der Mongos über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine
 # Runde. Alle müssen dieselben Niederlagen sehen wie der Server, es muss Treffer und Tode geben,
-# und die Runde muss mit allen im Ergebnis enden. Mit --moba-kills 3 dauert es gut eine Minute.
+# und die Runde muss mit allen im Ergebnis enden. Mit --moba-struct 0.25 dauert es gut eine Minute.
 # Aufruf (im Projektordner): tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]
 # Zusätzliche Argumente für den Server über EXTRA, z. B. EXTRA="--mode team".
 set -u
@@ -10,7 +10,7 @@ O=$(realpath "$1"); PORT=${2:-7994}; BOTS=${3:-4}; MAX=${4:-200}; fails=0
 rm -f "${O:?}"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 pids=()
-godot --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame liga_der_mongos --moba-kills 3 \
+godot --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame liga_der_mongos --moba-struct 0.25 --moba-time 90 \
 	${EXTRA:-} --records "$O/rekorde.json" --autoquit "$MAX" > "$O/server.log" 2>&1 & pids+=($!)
 sleep 4
 for i in $(seq 1 "$BOTS"); do
@@ -24,7 +24,10 @@ kill "${pids[@]}" 2>/dev/null
 wait 2>/dev/null
 deaths() { grep -c "Liga: .* wurde von .* besiegt" "$1"; }
 check "Runde mit $BOTS Spielern gespielt (nach ${t} s)" '[ "$(grep Rundenergebnis "$O/server.log" | grep -o "Bot[0-9]*" | sort -u | wc -l)" = "$BOTS" ]'
-check "es gab Niederlagen (Server: $(deaths "$O/server.log"))" '[ "$(deaths "$O/server.log")" -ge 1 ]'
+check "es wurde gekämpft (Niederlagen: $(deaths "$O/server.log"), zerstörte Bauwerke: $(grep -c "zerstört (von" "$O/server.log"))" \
+	'[ "$(deaths "$O/server.log")" -ge 1 ] || grep -q "zerstört (von" "$O/server.log"'
+check "Vasallen sind gelaufen" 'grep -qE "Vasallen [1-9]" "$O/server.log"'
+check "Runde hat einen Sieger oder ein Zeitende gemeldet" 'grep -qE "Liga der Mongos: (Sieger|Zeitende)" "$O/server.log"'
 check "Runde endete mit einem Spielende, nicht am Zeitlimit des Frameworks" '! grep -q "Zeitlimit des Frameworks" "$O/server.log"'
 for i in $(seq 1 "$BOTS"); do
 	check "Bot$i sieht dieselben Niederlagen wie der Server ($(deaths "$O/bot$i.log") von $(deaths "$O/server.log"))" \

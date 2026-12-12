@@ -13,24 +13,29 @@ extends Node3D
 const AbilityDef := preload("res://minigames/liga_der_mongos/moba/ability_def.gd")
 const Champions := preload("res://minigames/liga_der_mongos/moba/champions.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const StateBuffer := preload("res://core/state_buffer.gd")
 const MobaActions := preload("res://minigames/liga_der_mongos/moba/moba_actions.gd")
 const MobaBot := preload("res://minigames/liga_der_mongos/moba/moba_bot.gd")
 const MobaCamera := preload("res://minigames/liga_der_mongos/moba/moba_camera.gd")
 const MobaHud := preload("res://minigames/liga_der_mongos/moba/moba_hud.gd")
+const MobaLane := preload("res://minigames/liga_der_mongos/moba/moba_lane.gd")
+const MobaLaneView := preload("res://minigames/liga_der_mongos/moba/moba_lane_view.gd")
+const MobaLevels := preload("res://minigames/liga_der_mongos/moba/moba_levels.gd")
 const MobaMover := preload("res://minigames/liga_der_mongos/moba/moba_mover.gd")
 const MobaPathing := preload("res://minigames/liga_der_mongos/moba/moba_pathing.gd")
 const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
 
-## Ein Champion ist so breit (für Treffer, Kreis gegen Kreis).
-const UNIT_RADIUS := 0.6
 const RESPAWN_TIME := 5.0
 const HP_SYNC_INTERVAL := 0.5
 ## Der Server lässt Angriffe etwas weiter als die Reichweite zu (Verzögerung der Positionen).
 const ATTACK_SLACK := 1.2
 const CAST_SLACK := 1.5
 const ATTACK_REQUEST_INTERVAL := 0.15
+## Kein Angriffsziel (IDs von Vasallen und Bauwerken sind negativ, 0 ist nie eine ID).
+const NO_TARGET := 0
 
 signal unit_died(unit: MobaUnit, killer_id: int)
+signal unit_leveled(unit: MobaUnit)
 signal unit_respawned(unit: MobaUnit)
 
 var avatars: AvatarSync
@@ -38,8 +43,16 @@ var pathing: MobaPathing
 var host: Minigame
 ## Team -> Array[Vector3] (Startplätze und Wiederbelebung)
 var spawns: Dictionary = {}
-## Spieler-ID -> MobaUnit
+## ID -> MobaUnit: Champions (Spieler-ID), Bauwerke und Vasallen (negative IDs)
 var units: Dictionary = {}
+## Bauwerk-ID -> Node3D (Anzeige), damit zerstörte Bauwerke verschwinden
+var structure_nodes: Dictionary = {}
+var lane: MobaLane
+var lane_view: MobaLaneView
+var team_colors: Array[Color] = [Color(1.0, 0.76, 0.15), Color(0.2, 0.82, 0.86)]
+## Team -> Turm / Kern (aus units, beim Aufbau gesucht)
+var towers: Dictionary = {}
+var cores: Dictionary = {}
 var running := false
 var camera: MobaCamera
 var hud: MobaHud
@@ -61,7 +74,7 @@ var _sync_timer := 0.0
 # Lokal
 var mover: MobaMover
 var _bot: MobaBot
-var _attack_target := -1
+var _attack_target := NO_TARGET
 var _chase_timer := 0.0
 var _attack_timer := 0.0
 var _cast_lock := 0.0
@@ -71,13 +84,25 @@ var _fx: Array = []
 var _fx_root: Node3D
 
 
-func setup(p_host: Minigame, p_avatars: AvatarSync, p_pathing: MobaPathing, p_spawns: Dictionary, p_units: Array) -> void:
+## lane_points: Weg der Vasallen (leer = keine Vasallen), pack_points: Heilpakete,
+## p_structure_nodes: Anzeige der Bauwerke (nur mit Bild).
+func setup(p_host: Minigame, p_avatars: AvatarSync, p_pathing: MobaPathing, p_spawns: Dictionary, p_units: Array,
+		lane_points: Array[Vector3] = [], pack_points: Array[Vector3] = [], p_structure_nodes: Dictionary = {}) -> void:
 	host = p_host
 	avatars = p_avatars
 	pathing = p_pathing
 	spawns = p_spawns
+	structure_nodes = p_structure_nodes
 	for unit: MobaUnit in p_units:
 		units[unit.id] = unit
+	if not lane_points.is_empty():
+		lane = MobaLane.new()
+		lane.setup(self, lane_points, pack_points)
+	for unit: MobaUnit in p_units:
+		if unit.kind == MobaUnit.Kind.TOWER:
+			towers[unit.team] = unit
+		elif unit.kind == MobaUnit.Kind.CORE:
+			cores[unit.team] = unit
 	MobaActions.register()
 	_fx_root = Node3D.new()
 	_fx_root.name = "Effects"
@@ -108,6 +133,18 @@ func setup(p_host: Minigame, p_avatars: AvatarSync, p_pathing: MobaPathing, p_sp
 			camera.snap()
 
 
+## Teamfarben für Anzeige (Lebensbalken, Ringe, Vasallen); nach setup() aufrufen.
+func set_team_colors(colors: Array[Color]) -> void:
+	team_colors = colors
+	if hud:
+		hud.team_colors = colors
+	if lane and not NetworkManager.is_dedicated_server() and lane_view == null:
+		lane_view = MobaLaneView.new()
+		lane_view.name = "LaneView"
+		add_child(lane_view)
+		lane_view.setup(self, colors, lane.pack_points())
+
+
 ## Start der Runde: Der Server verteilt die Champions (zufällig, je Team ohne Doppelte).
 func begin() -> void:
 	if not NetworkManager.is_server():
@@ -116,7 +153,7 @@ func begin() -> void:
 	for team in spawns.keys():
 		var pool := Champions.all()
 		pool.shuffle()
-		var members: Array = units.values().filter(func(u: MobaUnit) -> bool: return u.team == team)
+		var members: Array = champions().filter(func(u: MobaUnit) -> bool: return u.team == team)
 		members.sort_custom(func(a: MobaUnit, b: MobaUnit) -> bool: return a.id < b.id)
 		for i in members.size():
 			assignment[members[i].id] = pool[i % pool.size()].id
@@ -131,8 +168,26 @@ func remove_unit(id: int) -> void:
 		_bcast(&"_rpc_unit_left", [id])
 
 
+## Alle Champions (ohne Bauwerke und Vasallen).
+func champions() -> Array:
+	return units.values().filter(func(u: MobaUnit) -> bool: return u.kind == MobaUnit.Kind.CHAMPION)
+
+
+## Kann diese Einheit gerade getroffen werden? Der Kern erst, wenn der eigene Turm gefallen ist.
+func is_targetable(unit: MobaUnit) -> bool:
+	if not unit.alive or unit.left:
+		return false
+	if unit.kind == MobaUnit.Kind.CORE:
+		var tower: MobaUnit = towers.get(unit.team)
+		return tower == null or not tower.alive
+	return true
+
+
 ## Position einer Einheit (auf dem Server die zuletzt gemeldete, sonst die gezeigte).
 func pos_of(id: int) -> Vector3:
+	var unit: MobaUnit = units.get(id)
+	if unit and unit.kind != MobaUnit.Kind.CHAMPION:
+		return unit.pos
 	if NetworkManager.is_server():
 		return avatars.get_raw_position(id)
 	var avatar := avatars.get_avatar(id)
@@ -156,9 +211,12 @@ func is_enemy(a: MobaUnit, b: MobaUnit) -> bool:
 ## Einzige Stelle, an der Leben abgezogen wird (Rüstung, Tod, Wertung).
 func server_damage(target_id: int, amount: float, source_id: int) -> void:
 	var unit: MobaUnit = units.get(target_id)
-	if unit == null or not unit.alive or not running or amount <= 0.0:
+	if unit == null or not is_targetable(unit) or not running or amount <= 0.0:
 		return
-	var real: float = amount * 100.0 / (100.0 + unit.def.armor)
+	var source: MobaUnit = units.get(source_id)
+	if source and source.kind == MobaUnit.Kind.CHAMPION and unit.kind == MobaUnit.Kind.CHAMPION and lane:
+		lane.note_champion_attack(source_id, _time)
+	var real: float = amount * 100.0 / (100.0 + unit.armor)
 	unit.hp = maxf(0.0, unit.hp - real)
 	_bcast(&"_rpc_damage", [target_id, real, unit.hp, source_id])
 	if unit.hp <= 0.0:
@@ -168,19 +226,68 @@ func server_damage(target_id: int, amount: float, source_id: int) -> void:
 func _server_kill(unit: MobaUnit, killer_id: int) -> void:
 	unit.alive = false
 	unit.deaths += 1
-	unit.respawn_at = _time + RESPAWN_TIME
 	var killer: MobaUnit = units.get(killer_id)
-	if killer and killer.team != unit.team:
-		killer.kills += 1
-	_bcast(&"_rpc_died", [unit.id, killer_id, RESPAWN_TIME, killer.kills if killer else 0, unit.deaths])
-	NetworkManager.log_info("Liga: %s wurde von %s besiegt (%s : %s)" % [host.get_player_name(unit.id),
-			host.get_player_name(killer_id), team_kills(0), team_kills(1)])
+	var champion_kill: bool = unit.kind == MobaUnit.Kind.CHAMPION
+	if champion_kill:
+		unit.respawn_at = _time + RESPAWN_TIME
+		if killer and killer.kind == MobaUnit.Kind.CHAMPION and killer.team != unit.team:
+			killer.kills += 1
+	var killer_name := _name_of(killer_id)
+	_server_award_xp(unit)
+	_bcast(&"_rpc_died", [unit.id, killer_id, RESPAWN_TIME if champion_kill else 0.0,
+			killer.kills if killer else 0, unit.deaths])
+	if champion_kill:
+		NetworkManager.log_info("Liga: %s wurde von %s besiegt (%s : %s)" % [host.get_player_name(unit.id),
+				killer_name, team_kills(0), team_kills(1)])
+	elif unit.is_structure():
+		NetworkManager.log_info("Liga: %s von Team %d zerstört (von %s)" % [
+				"Turm" if unit.kind == MobaUnit.Kind.TOWER else "Kern", unit.team, killer_name])
 	unit_died.emit(unit, killer_id)
+	if unit.kind == MobaUnit.Kind.MINION:
+		units.erase(unit.id) # auf Clients erledigt es _rpc_died (hier für den dedizierten Server)
+
+
+func _name_of(id: int) -> String:
+	var unit: MobaUnit = units.get(id)
+	if unit == null:
+		return "?"
+	match unit.kind:
+		MobaUnit.Kind.CHAMPION:
+			return host.get_player_name(id)
+		MobaUnit.Kind.MINION:
+			return "Vasall"
+		MobaUnit.Kind.TOWER:
+			return "Turm"
+	return "Kern"
+
+
+## Erfahrung für die Champions des Gegners in der Nähe des Besiegten.
+func _server_award_xp(dead: MobaUnit) -> void:
+	var amount := MobaLevels.XP_MINION
+	match dead.kind:
+		MobaUnit.Kind.CHAMPION:
+			amount = MobaLevels.XP_CHAMPION
+		MobaUnit.Kind.TOWER:
+			amount = MobaLevels.XP_TOWER
+		MobaUnit.Kind.CORE:
+			return
+	var dead_pos := pos_of(dead.id) if dead.kind == MobaUnit.Kind.CHAMPION else dead.pos
+	for unit: MobaUnit in champions():
+		if unit.team == dead.team or not unit.alive or unit.left or unit.def == null:
+			continue
+		if dead.kind != MobaUnit.Kind.TOWER and _flat_distance(pos_of(unit.id), dead_pos) > MobaLevels.SHARE_RADIUS:
+			continue
+		unit.xp += amount
+		while unit.level < MobaLevels.MAX_LEVEL and unit.xp >= MobaLevels.xp_needed(unit.level):
+			unit.xp -= MobaLevels.xp_needed(unit.level)
+			unit.apply_level(unit.level + 1, MobaLevels.hp_bonus(unit.level + 1), MobaLevels.damage_scale(unit.level + 1))
+			_bcast(&"_rpc_level", [unit.id, unit.level, unit.max_hp, unit.hp])
+			unit_leveled.emit(unit)
 
 
 func team_kills(team: int) -> int:
 	var total := 0
-	for unit: MobaUnit in units.values():
+	for unit: MobaUnit in champions():
 		if unit.team == team:
 			total += unit.kills
 	return total
@@ -215,7 +322,7 @@ func _sender() -> int:
 
 func _server_cast(id: int, slot: int, ground: Vector3) -> void:
 	var unit: MobaUnit = units.get(id)
-	if unit == null or unit.left or not unit.alive or not running or slot < 0 or slot >= 4 or unit.cd_ready[slot] > _time:
+	if unit == null or unit.kind != MobaUnit.Kind.CHAMPION or unit.left or not unit.alive or not running or slot < 0 or slot >= 4 or unit.cd_ready[slot] > _time:
 		return
 	var ability: AbilityDef = unit.def.abilities[slot]
 	var pos := pos_of(id)
@@ -228,12 +335,15 @@ func _server_cast(id: int, slot: int, ground: Vector3) -> void:
 			projectile_id = _next_id
 			_next_id += 1
 			_projectiles.append({ "id": projectile_id, "owner": id, "team": unit.team, "pos": pos + aim * 0.8,
-					"dir": aim, "left": ability.range, "ability": ability })
+					"dir": aim, "left": ability.range, "ability": ability, "scale": unit.damage_scale })
 		AbilityDef.Targeting.GROUND:
 			aim = _clamp_range(pos, ground, ability.range)
-			_areas.append({ "at": _time + ability.delay, "pos": aim, "owner": id, "team": unit.team, "ability": ability })
+			_areas.append({ "at": _time + ability.delay, "pos": aim, "owner": id, "team": unit.team, "ability": ability,
+						"scale": unit.damage_scale })
 		AbilityDef.Targeting.BLINK:
 			aim = pathing.nearest_free(_clamp_range(pos, ground, ability.range))
+			if avatars.has_method("allow_jump"):
+				avatars.allow_jump(id, aim)
 	unit.cd_ready[slot] = _time + ability.cooldown
 	_bcast(&"_rpc_cast_done", [id, slot, pos, aim, projectile_id])
 
@@ -241,14 +351,40 @@ func _server_cast(id: int, slot: int, ground: Vector3) -> void:
 func _server_attack(id: int, target_id: int) -> void:
 	var unit: MobaUnit = units.get(id)
 	var target: MobaUnit = units.get(target_id)
-	if unit == null or target == null or not unit.alive or not target.alive or not running \
-			or unit.team == target.team or unit.attack_ready > _time:
+	if unit == null or unit.kind != MobaUnit.Kind.CHAMPION or target == null or not unit.alive or not is_targetable(target) \
+			or not running or unit.team == target.team or unit.attack_ready > _time:
 		return
-	if _flat_distance(pos_of(id), pos_of(target_id)) > unit.def.attack_range + ATTACK_SLACK:
+	if _flat_distance(pos_of(id), pos_of(target_id)) - target.radius > unit.def.attack_range + ATTACK_SLACK:
 		return
 	unit.attack_ready = _time + unit.def.attack_interval * 0.95
 	_bcast(&"_rpc_attack_done", [id, target_id])
-	server_damage(target_id, unit.def.attack_damage, id)
+	server_damage(target_id, unit.def.attack_damage * unit.damage_scale, id)
+
+
+## Angriff eines Vasallen oder Turms (die Bahn-Logik prüft Reichweite und Abklingzeit selbst).
+func server_unit_attack(attacker: MobaUnit, target: MobaUnit) -> void:
+	if not running or not attacker.alive or not is_targetable(target):
+		return
+	_bcast(&"_rpc_attack_done", [attacker.id, target.id])
+	server_damage(target.id, attacker.attack_damage, attacker.id)
+
+
+## Server: Vasallen sind entstanden (Einträge [id, team, x, z, scale]).
+func server_minions_spawned(entries: Array) -> void:
+	_bcast(&"_rpc_spawn_minions", [entries])
+
+
+func server_send_minion_states(states: Dictionary) -> void:
+	var stamp := StateBuffer.clock()
+	for peer in GameManager.get_viewers():
+		if NetworkManager.is_peer_connected(peer):
+			_rpc_minion_states.rpc_id(peer, stamp, states)
+	if not NetworkManager.is_dedicated_server():
+		_rpc_minion_states(stamp, states)
+
+
+func server_pack_changed(index: int, active: bool, taker_id: int) -> void:
+	_bcast(&"_rpc_pack", [index, active, taker_id])
 
 
 func _clamp_range(from: Vector3, to: Vector3, max_range: float) -> Vector3:
@@ -273,16 +409,21 @@ func _server_tick(delta: float) -> void:
 	_time += delta
 	_tick_projectiles(delta)
 	_tick_areas()
-	for unit: MobaUnit in units.values():
+	if lane:
+		lane.tick(delta, _time)
+	for unit: MobaUnit in champions():
 		if not unit.alive and unit.respawn_at > 0.0 and _time >= unit.respawn_at:
 			unit.respawn_at = 0.0
 			var points: Array = spawns[unit.team]
-			var ids: Array = units.values().filter(func(u: MobaUnit) -> bool: return u.team == unit.team).map(
+			var ids: Array = champions().filter(func(u: MobaUnit) -> bool: return u.team == unit.team).map(
 					func(u: MobaUnit) -> int: return u.id)
 			ids.sort()
 			unit.hp = unit.max_hp
 			unit.alive = true
-			_bcast(&"_rpc_respawn", [unit.id, points[maxi(0, ids.find(unit.id)) % points.size()], unit.hp])
+			var spot: Vector3 = points[maxi(0, ids.find(unit.id)) % points.size()]
+			if avatars.has_method("allow_jump"):
+				avatars.allow_jump(unit.id, spot)
+			_bcast(&"_rpc_respawn", [unit.id, spot, unit.hp])
 			unit_respawned.emit(unit)
 	_sync_timer -= delta
 	if _sync_timer <= 0.0:
@@ -302,16 +443,19 @@ func _tick_projectiles(delta: float) -> void:
 		p["pos"] += p["dir"] * step
 		p["left"] -= step
 		var hit: MobaUnit = null
+		var hit_distance := INF
 		for unit: MobaUnit in units.values():
-			if unit.alive and unit.team != p["team"] \
-					and _flat_distance(pos_of(unit.id), p["pos"]) <= ability.radius + UNIT_RADIUS:
+			if unit.team == p["team"] or not is_targetable(unit):
+				continue
+			var distance := _flat_distance(pos_of(unit.id), p["pos"])
+			if distance <= ability.radius + unit.radius and distance < hit_distance:
 				hit = unit
-				break
+				hit_distance = distance
 		if hit or p["left"] <= 0.0 or pathing.is_solid_at(p["pos"]):
 			_projectiles.erase(p)
 			_bcast(&"_rpc_projectile_end", [p["id"], p["pos"], hit != null])
 			if hit:
-				server_damage(hit.id, ability.damage, p["owner"])
+				server_damage(hit.id, ability.damage * p.get("scale", 1.0), p["owner"])
 				_server_apply_slow(hit, ability.slow_factor, ability.slow_time)
 
 
@@ -322,10 +466,10 @@ func _tick_areas() -> void:
 		_areas.erase(area)
 		var ability: AbilityDef = area["ability"]
 		_bcast(&"_rpc_area_burst", [area["pos"], ability.radius, ability.color])
-		for unit: MobaUnit in units.values():
-			if unit.alive and unit.team != area["team"] \
-					and _flat_distance(pos_of(unit.id), area["pos"]) <= ability.radius + UNIT_RADIUS * 0.5:
-				server_damage(unit.id, ability.damage, area["owner"])
+		for unit: MobaUnit in units.values().duplicate():
+			if unit.team != area["team"] and is_targetable(unit) \
+					and _flat_distance(pos_of(unit.id), area["pos"]) <= ability.radius + unit.radius * 0.5:
+				server_damage(unit.id, ability.damage * area.get("scale", 1.0), area["owner"])
 				_server_apply_slow(unit, ability.slow_factor, ability.slow_time)
 
 
@@ -391,19 +535,23 @@ func _rpc_cast_done(id: int, slot: int, origin: Vector3, aim: Vector3, projectil
 	if ability.targeting == AbilityDef.Targeting.BLINK and id == NetworkManager.local_id() and avatars.local_avatar:
 		avatars.local_avatar.teleport(aim, avatars.local_avatar.facing)
 		mover.stop()
-		_attack_target = -1
+		_attack_target = NO_TARGET
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_attack_done(id: int, target_id: int) -> void:
-	if NetworkManager.is_dedicated_server():
+	var attacker: MobaUnit = units.get(id)
+	if attacker and attacker.kind == MobaUnit.Kind.MINION:
+		attacker.hit_flash = 0.18
+	if NetworkManager.is_dedicated_server() or attacker == null or not units.has(target_id):
 		return
-	var from := avatars.get_avatar(id)
-	var to := avatars.get_avatar(target_id)
-	if from and to:
-		_spawn_bolt(from.global_position + Vector3.UP * 1.3, to.global_position + Vector3.UP * 1.1,
-				(units[id].def.color if units.has(id) and units[id].def else Color.WHITE))
-		Sfx.play_at("laser", from.global_position, -16.0, 30.0, 0.1)
+	var from := _visual_pos(id) + Vector3.UP * (1.3 if attacker.kind == MobaUnit.Kind.CHAMPION else (4.3 if attacker.kind == MobaUnit.Kind.TOWER else 0.8))
+	var to := _visual_pos(target_id) + Vector3.UP * 1.1
+	var color: Color = attacker.def.color if attacker.def else team_colors[attacker.team % team_colors.size()]
+	if attacker.kind == MobaUnit.Kind.MINION:
+		return # Nahkampf: der Stoß der Figur genügt
+	_spawn_bolt(from, to, color)
+	Sfx.play_at("laser", from, -16.0 if attacker.kind == MobaUnit.Kind.CHAMPION else -10.0, 30.0, 0.1)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -448,11 +596,13 @@ func _rpc_damage(id: int, amount: float, new_hp: float, source_id: int) -> void:
 	unit.hp = new_hp
 	if NetworkManager.is_dedicated_server():
 		return
-	var avatar := avatars.get_avatar(id)
-	if avatar:
-		var mine := source_id == NetworkManager.local_id() or id == NetworkManager.local_id()
-		floaters.append({ "text": str(roundi(amount)), "pos": avatar.global_position + Vector3(randf_range(-0.4, 0.4), 2.6, 0.0),
-				"age": 0.0, "color": Color(1.0, 0.85, 0.3) if mine else Color(1, 1, 1, 0.8) })
+	var local := NetworkManager.local_id()
+	var mine := source_id == local or id == local
+	# Zahlen über Champions immer; über Vasallen und Bauwerken nur für eigene Treffer
+	if unit.kind != MobaUnit.Kind.CHAMPION and source_id != local:
+		return
+	floaters.append({ "text": str(roundi(amount)), "pos": _visual_pos(id) + Vector3(randf_range(-0.4, 0.4), 2.6 + unit.radius, 0.0),
+			"age": 0.0, "color": Color(1.0, 0.85, 0.3) if mine else Color(1, 1, 1, 0.8) })
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -463,8 +613,12 @@ func _rpc_died(id: int, killer_id: int, respawn_in: float, killer_kills: int, vi
 	unit.alive = false
 	unit.hp = 0.0
 	unit.deaths = victim_deaths
-	if units.has(killer_id) and units[killer_id].team != unit.team:
-		units[killer_id].kills = killer_kills
+	if unit.kind != MobaUnit.Kind.CHAMPION:
+		_on_other_died(unit)
+		return
+	var killer: MobaUnit = units.get(killer_id)
+	if killer and killer.kind == MobaUnit.Kind.CHAMPION and killer.team != unit.team:
+		killer.kills = killer_kills
 	var avatar := avatars.get_avatar(id)
 	if avatar:
 		avatar.hide_model = true
@@ -474,12 +628,34 @@ func _rpc_died(id: int, killer_id: int, respawn_in: float, killer_kills: int, vi
 			_spawn_burst(avatar.global_position + Vector3.UP, 1.5, Color(1, 1, 1), 0.5)
 	if not NetworkManager.is_server():
 		NetworkManager.log_info("Liga: %s wurde von %s besiegt (%s : %s)" % [host.get_player_name(id),
-				host.get_player_name(killer_id), team_kills(0), team_kills(1)])
+				_name_of(killer_id), team_kills(0), team_kills(1)])
 	if id == NetworkManager.local_id():
 		respawn_left = respawn_in
-		_attack_target = -1
+		_attack_target = NO_TARGET
 		if mover:
 			mover.stop()
+
+
+## Vasall, Turm oder Kern ist gefallen (Anzeige; der Server hat den Vasallen schon aus der Liste).
+func _on_other_died(unit: MobaUnit) -> void:
+	if _attack_target == unit.id:
+		_attack_target = NO_TARGET
+		if mover:
+			mover.stop()
+	if not NetworkManager.is_dedicated_server():
+		var at := _visual_pos(unit.id)
+		if unit.kind == MobaUnit.Kind.MINION:
+			_spawn_burst(at + Vector3.UP * 0.7, 0.9, team_colors[unit.team % team_colors.size()], 0.3)
+		else:
+			_spawn_burst(at + Vector3.UP * 1.5, 4.0 if unit.kind == MobaUnit.Kind.CORE else 3.0, Color(1.0, 0.6, 0.2), 0.8)
+			Sfx.play_at("explosion", at, -2.0, 50.0)
+			var node: Node3D = structure_nodes.get(unit.id)
+			if node:
+				node.visible = false
+	if unit.kind == MobaUnit.Kind.MINION:
+		if lane_view:
+			lane_view.remove_minion(unit)
+		units.erase(unit.id)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -579,7 +755,7 @@ func _read_input(delta: float) -> void:
 		var enemy := unit_at_mouse()
 		if enemy and Input.is_action_just_pressed(MobaActions.MOVE):
 			local_attack_unit(enemy.id)
-		elif enemy == null or _attack_target < 0:
+		elif enemy == null or _attack_target == NO_TARGET:
 			local_move_to(mouse_ground())
 			if Input.is_action_just_pressed(MobaActions.MOVE):
 				_spawn_burst(mouse_ground() + Vector3.UP * 0.1, 0.5, Color(0.6, 1.0, 0.6), 0.3)
@@ -598,21 +774,21 @@ func local_move_to(pos: Vector3) -> void:
 	var avatar := avatars.local_avatar
 	if avatar == null:
 		return
-	_attack_target = -1
+	_attack_target = NO_TARGET
 	mover.move_to(avatar.global_position, pos)
 
 
 func local_attack_unit(id: int) -> void:
 	var target: MobaUnit = units.get(id)
 	var me := local_unit()
-	if target == null or me == null or target.team == me.team or not target.alive:
+	if target == null or me == null or target.team == me.team or not is_targetable(target):
 		return
 	_attack_target = id
 	_chase_timer = 0.0
 
 
 func local_stop() -> void:
-	_attack_target = -1
+	_attack_target = NO_TARGET
 	if mover:
 		mover.stop()
 
@@ -631,15 +807,15 @@ func local_cast(slot: int, ground: Vector3) -> void:
 
 
 func _attack_update(delta: float, me: MobaUnit, avatar: PlayerAvatar) -> void:
-	if _attack_target < 0:
+	if _attack_target == NO_TARGET:
 		return
 	var target: MobaUnit = units.get(_attack_target)
-	if target == null or not target.alive:
-		_attack_target = -1
+	if target == null or not is_targetable(target):
+		_attack_target = NO_TARGET
 		mover.stop()
 		return
 	var target_pos := pos_of(_attack_target)
-	var distance := _flat_distance(avatar.global_position, target_pos)
+	var distance := _flat_distance(avatar.global_position, target_pos) - target.radius
 	if distance > me.def.attack_range - 0.6:
 		_chase_timer -= delta
 		if _chase_timer <= 0.0 or not mover.is_moving():
@@ -683,13 +859,18 @@ func unit_at_mouse() -> MobaUnit:
 	var best: MobaUnit = null
 	var best_dist := 48.0
 	for unit: MobaUnit in units.values():
-		var avatar := avatars.get_avatar(unit.id)
-		if avatar == null or not unit.alive or unit.team == me.team:
+		if unit.team == me.team or not is_targetable(unit):
 			continue
-		var point := avatar.global_position + Vector3.UP
+		if unit.kind == MobaUnit.Kind.CHAMPION and avatars.get_avatar(unit.id) == null:
+			continue
+		var point := _visual_pos(unit.id) + Vector3.UP * (1.0 if unit.kind != MobaUnit.Kind.TOWER and unit.kind != MobaUnit.Kind.CORE else 2.0)
 		if camera.is_position_behind(point):
 			continue
-		var dist := camera.unproject_position(point).distance_to(mouse)
+		# Bauwerke sind groß: ihr Treffer reicht weiter vom Mittelpunkt
+		var dist := camera.unproject_position(point).distance_to(mouse) - (22.0 if unit.is_structure() else 0.0)
+		# Champions gehen vor Vasallen
+		if unit.kind == MobaUnit.Kind.MINION:
+			dist += 10.0
 		if dist < best_dist:
 			best_dist = dist
 			best = unit
@@ -817,3 +998,91 @@ func _update_effects(delta: float) -> void:
 		if t >= 1.0:
 			node.queue_free()
 			_fx.remove_at(i)
+
+
+# --- Bahn: Vasallen, Heilpakete, Stufen ------------------------------------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_spawn_minions(entries: Array) -> void:
+	for entry: Array in entries:
+		if units.has(entry[0]):
+			continue
+		var unit: MobaUnit = MobaUnit.make_minion(entry[0], entry[1], Vector3(entry[2], 0.0, entry[3]), entry[4])
+		unit.yaw = PI * 0.5 if entry[1] == 0 else -PI * 0.5
+		units[unit.id] = unit
+		if lane_view:
+			lane_view.add_minion(unit)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_minion_states(stamp: float, states: Dictionary) -> void:
+	if lane_view:
+		lane_view.push_states(stamp, states)
+	else:
+		# Ohne Bild (dedizierter Server, Bots ohne Fenster): nur die Orte nachführen
+		for id: int in states:
+			var unit: MobaUnit = units.get(id)
+			if unit and not NetworkManager.is_server():
+				unit.pos = Vector3(states[id][0], 0.0, states[id][1])
+				unit.yaw = states[id][2]
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_pack(index: int, active: bool, taker_id: int) -> void:
+	if lane:
+		lane.packs[index]["active"] = active
+	if lane_view:
+		lane_view.set_pack(index, active)
+	if not active and not NetworkManager.is_dedicated_server() and units.has(taker_id):
+		var at := _visual_pos(taker_id)
+		_spawn_burst(at + Vector3.UP, 1.6, Color(0.3, 1.0, 0.45), 0.5)
+		Sfx.play_at("item", at, -6.0, 30.0)
+		floaters.append({ "text": "Heilung", "pos": at + Vector3(0.0, 3.0, 0.0), "age": 0.0, "color": Color(0.4, 1.0, 0.55) })
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_level(id: int, level: int, max_hp: float, hp: float) -> void:
+	var unit: MobaUnit = units.get(id)
+	if unit == null:
+		return
+	unit.level = level
+	unit.damage_scale = MobaLevels.damage_scale(level)
+	unit.max_hp = max_hp
+	unit.hp = hp
+	if NetworkManager.is_dedicated_server():
+		return
+	var at := _visual_pos(id)
+	_spawn_burst(at + Vector3.UP * 1.2, 1.8, Color(1.0, 0.9, 0.3), 0.6)
+	floaters.append({ "text": "Stufe %d" % level, "pos": at + Vector3(0.0, 3.2, 0.0), "age": 0.0, "color": Color(1.0, 0.9, 0.3) })
+	if id == NetworkManager.local_id() and hud:
+		Sfx.play("gong", -14.0)
+
+
+## Server korrigiert eine unmögliche Bewegung: die Figur zurück an die letzte gute Stelle.
+@rpc("authority", "call_remote", "reliable")
+func _rpc_correct(pos: Vector3) -> void:
+	var avatar := avatars.local_avatar
+	if avatar and avatar.is_local:
+		avatar.teleport(pos, avatar.facing)
+		if mover:
+			mover.stop()
+
+
+## Ort, an dem eine Einheit gezeigt wird (Champion: Figur, sonst die geglättete Anzeige).
+func _visual_pos(id: int) -> Vector3:
+	var unit: MobaUnit = units.get(id)
+	if unit == null:
+		return Vector3.ZERO
+	if unit.kind == MobaUnit.Kind.CHAMPION:
+		var avatar := avatars.get_avatar(id)
+		return avatar.global_position if avatar else Vector3.ZERO
+	if unit.kind == MobaUnit.Kind.MINION and unit.node:
+		return unit.node.position
+	return unit.pos
+
+
+func server_correct(peer: int, pos: Vector3) -> void:
+	if peer == NetworkManager.local_id():
+		_rpc_correct(pos)
+	elif NetworkManager.is_peer_connected(peer):
+		_rpc_correct.rpc_id(peer, pos)
