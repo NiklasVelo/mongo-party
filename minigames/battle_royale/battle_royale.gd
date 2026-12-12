@@ -48,6 +48,9 @@ const MAX_AIR_TIME := 40.0
 
 # --- Prüfung der Meldungen (m/s; etwas großzügiger als die echten Werte) ---
 const MAX_RUN := 7.9
+## Mutation „Turbo“: doppeltes Lauftempo am Boden (Fall und Fallschirm bleiben gleich).
+const TURBO := "turbo"
+const TURBO_FACTOR := 2.0
 const MAX_RISE := 10.0
 const MAX_DROP := 50.0
 const MAX_AIR_SIDE := 15.0
@@ -701,6 +704,8 @@ func _check_report(id: int, pos: Vector3, facing: float, anim: String, time: flo
 	g["now"] = now
 	var airborne: bool = _phase[id] in [Phase.FALL, Phase.CHUTE]
 	var side_speed := MAX_AIR_SIDE if airborne else _revive.max_run(id, _combat.max_run(id, MAX_RUN))
+	if not airborne and has_mutation(TURBO):
+		side_speed *= TURBO_FACTOR
 	for part: Array in [["side", side_speed], ["up", MAX_RISE], ["down", MAX_DROP]]:
 		g[part[0]] = minf(g[part[0]] + dt * part[1], part[1] * GUARD_WINDOW)
 	var side := Vector2(pos.x - last.x, pos.z - last.z).length()
@@ -891,6 +896,8 @@ func _local_tick(delta: float) -> void:
 	_combat.local_tick(delta, own_alive and _state == State.RUNNING and on_ground(own.player_id) and not _own_air
 			and not is_down(own.player_id))
 	_revive.local_tick(delta)
+	if own and has_mutation(TURBO): # Kampf und Wiederbeleben setzen das Tempo jedes Bild neu
+		own.speed_factor *= TURBO_FACTOR
 	var distance := _combat.camera_distance if own_alive else 5.5
 	if view < 0 or _phase.get(view) == Phase.PLANE:
 		_camera.target = _plane

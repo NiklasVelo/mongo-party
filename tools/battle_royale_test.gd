@@ -866,7 +866,8 @@ func _test_team_sizes() -> void:
 	var info := MinigameRegistry.get_info("battle_royale")
 	_check(info.resource_path in MinigameRegistry.MINIGAMES and info.off_by_default, "Battle Royale ist im Menü nicht anfangs aus")
 	_check(info.title == "Mongo Royale", "heißt " + info.title)
-	_check(info.mutations.is_empty() and info.record == MinigameInfo.Record.NONE, "Battle Royale hat Mutation oder Rekord")
+	_check(info.record == MinigameInfo.Record.NONE, "Battle Royale hat einen Rekord")
+	_check(info.mutations.size() == 1 and info.get_mutation("turbo") != null, "Mutation Turbo fehlt")
 	for text: String in [info.title, info.description, info.controls]:
 		_check(not text.to_lower().contains("fortnite"), "geschützter Name: " + text)
 	CmdLine.get_args().erase("mode")

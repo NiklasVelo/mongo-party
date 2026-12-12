@@ -457,6 +457,9 @@ func _set_disguise_visual(id: int, kind: int) -> void:
 	if old:
 		old.free()
 	avatar.hide_model = kind >= 0
+	if avatar.is_local and _camera: # als Haus weiter weg, sonst steckt die Kamera in der Wand
+		var s: Vector3 = Props.KINDS[kind]["size"] if kind >= 0 else Vector3.ONE
+		_camera.distance = 4.5 + maxf(0.0, maxf(s.x, s.z) - 1.5) * 1.5
 	if kind >= 0:
 		var visual := Props.build_visual(kind)
 		visual.name = "Disguise"
@@ -730,7 +733,6 @@ func _build_farm() -> void:
 		[Vector3(21, 0, 19), Vector3(8, 4, 7), Color(0.92, 0.88, 0.78), Color(0.5, 0.25, 0.2)], # Wohnhaus
 		[Vector3(20, 0, -21), Vector3(6, 3, 5), Color(0.55, 0.42, 0.3), Color(0.35, 0.3, 0.28)], # Schuppen
 		[Vector3(-21, 0, 19), Vector3(5, 2.5, 8), Color(0.6, 0.5, 0.36), Color(0.38, 0.32, 0.26)], # Stall
-		[Vector3(9, 0, 26), Vector3(4, 2.2, 3), Color(0.85, 0.75, 0.55), Color(0.5, 0.3, 0.22)], # Hühnerstall
 		[Vector3(-27, 0, 0), Vector3(4, 3, 6), Color(0.5, 0.45, 0.4), Color(0.32, 0.3, 0.3)], # Geräteschuppen
 		[Vector3(27, 0, 1), Vector3(6, 4, 9), Color(0.7, 0.3, 0.2), Color(0.38, 0.3, 0.28)], # zweite Scheune
 		[Vector3(-9, 0, 25), Vector3(5, 2.5, 4), Color(0.8, 0.8, 0.75), Color(0.45, 0.45, 0.5)], # Werkstatt
@@ -739,6 +741,9 @@ func _build_farm() -> void:
 	for b: Array in buildings:
 		_building(b[0], b[1], b[2], b[3])
 		blocked.append(Rect2(b[0].x - b[1].x / 2.0, b[0].z - b[1].z / 2.0, b[1].x, b[1].z))
+	# Hühnerstall: kleinstes Haus, als Objekt gebaut, damit man sich in ihn verwandeln kann
+	_prop(Props.HUT, Vector3(9, 0, 26), 0.0)
+	blocked.append(Rect2(7, 24.5, 4, 3))
 	# Silo (rund, hoch)
 	_silo(Vector3(-8, 0, -27))
 	blocked.append(Rect2(-10.5, -29.5, 5, 5))

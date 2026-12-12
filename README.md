@@ -748,7 +748,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   reihum (3 Durchgänge, niemand sucht doppelt).
 - Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.
 - Versteckte schauen ein Objekt an und drücken E: Sie verwandeln sich in diese Objektart
-  (beliebig oft). Auch in einen der Bäume (Stamm und Krone sind fest). Verwandelt laufen sie etwas langsamer.
+  (beliebig oft). Auch in einen der Bäume (Stamm und Krone sind fest) oder in den Hühnerstall, das
+  kleinste Haus (`Props.HUT`, steht als Objekt auf dem Hof; als Haus rückt die Kamera weiter weg).
+  Verwandelt laufen sie etwas langsamer.
 - Sucher (rotes Stirnband) tippen mit Linksklick aus der Nähe (3,2 m) an. Treffer auf einen
   Versteckten = gefunden, er sucht ab dann mit. Ein echtes Objekt antippen = 2 s Pause.
 - Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kleines
@@ -1327,8 +1329,9 @@ eines Teams bekommen deshalb dieselben Punkte.
 
 Battle Royale, Kennung `battle_royale`. Anfangs ausgeschaltet (`off_by_default`): Es kommt erst in die Auslosung, wenn der Spielleiter es
 unter „Modi & Mutationen“ einschaltet. Zum Testen `--minigame battle_royale` am Server.
-2 bis 12 Spieler, solo oder in Teams zu 2 (bei 4, 6, 8 Spielern) oder 3 (bei 6, 9, 12), sonst solo. Keine
-Mutation, kein Rekord.
+2 bis 12 Spieler, solo oder in Teams zu 2 (bei 4, 6, 8 Spielern) oder 3 (bei 6, 9, 12), sonst solo. Kein
+Rekord. Mutation „Turbo“ (20 %): doppeltes Lauftempo am Boden (`TURBO_FACTOR`, auch in der
+Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 
 - **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
   sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
