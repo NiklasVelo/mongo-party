@@ -287,6 +287,9 @@ Nur für den Server (bzw. Host):
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
 | `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
 | `--team-size N`     | nur Teams dieser Größe, z. B. `--mode team --team-size 3`       |
+| `--net-sync MODUS`  | Netz-Sync-Testbau: Kart, Seifenkiste, Heiße Kartoffel in diesem Modus (`aus`, `interpolation`, `extrapolation`, `hybrid`) |
+| `--net-sync-debug`  | Netz-Sync: Messwerte und Geister an (auch im Log der Clients) |
+| `--potato-raw`      | Heiße Kartoffel: Server prüft Berührungen mit Rohwerten |
 
 Beispiel: 1 Server, 1 Fenster für dich und 2 Bots ohne Fenster:
 
@@ -1073,6 +1076,41 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Pakete kommen in Schüben. Ohne Puffer ruckelte seine Figur bei allen anderen.
 - Fahrzeuge (Kart, Seifenkiste) nutzen dafür `StateBuffer` (`core/state_buffer.gd`): Zustand
   mit Absender-Uhr, geschätzter Uhrversatz, Abspielen 0,12 s verzögert, kurz extrapolieren.
+
+### Netz-Sync (Testbau, Ticket 1997)
+
+Für die Problem-Minispiele **Kartrennen, Seifenkiste und Heiße Kartoffel** lässt sich live
+umschalten, wie fremde Spieler abgespielt werden. Standard ist **aus = genau das bisherige
+Verhalten**; alle anderen Minispiele bleiben unverändert.
+
+- **Schalter:** Der Spielleiter drückt im Spiel ESC → **„Netz-Sync (Test)“** (nur für ihn
+  sichtbar). Je Minispiel: An/Aus, Modus, Verzögerung, Horizont, Glättung, „Messwerte und
+  Geister“, bei der Heißen Kartoffel zusätzlich „Server misst: Rohwerte“. Jede Änderung geht über
+  den Server an alle (`GameManager.request_set_net_sync`), gilt sofort, auch mitten in der Runde,
+  und steht im Zustand für Nachzügler. „Standard (aus)“ ist der Rückweg.
+- **Modi** (`core/remote_motion.gd`, `RemoteMotion`):
+  - *Interpolation*: um „Verzögerung“ (Vorschlag 120 ms) zwischen zwei Zuständen, rät nie.
+  - *Extrapolation*: immer vom neuesten Zustand mit Tempo und Drehrate vorausrechnen (bis
+    „Horizont“); Verzögerung unter 0 rechnet zusätzlich in die Zukunft.
+  - *Hybrid*: kleiner Puffer (50 ms), reicht er nicht, wird bis „Horizont“ vorausgerechnet.
+  - Versetzt ein neues Paket das Gezeigte, wird der Ruck mit „Glättung“ (1/s) abgebaut statt
+    gesprungen; ab 8–10 m (Respawn) wird gesprungen.
+- **Messwerte** (Schalter „Messwerte und Geister“, `core/remote_motion_debug.gd`): oben links je
+  fremdem Spieler *Alter* (Snapshot Age: wie alt der neueste Zustand ist, ohne die kleinste
+  Laufzeit), *Rückstand* (wie weit das Gezeigte hinter „jetzt“ liegt) und *Fehler* (Prediction
+  Error: wie weit neue Pakete das Gezeigte versetzt haben, Ø und max). Ein gelber Pfosten zeigt
+  den neuesten empfangenen Zustand. Alle 5 s stehen die Werte auch im Log („Netz-Sync …“).
+  Bei der Heißen Kartoffel beziehen sich die Werte im Modus „Aus“ auf einen Vergleichspuffer
+  (0,12 s), nicht auf den eigenen Puffer der Spielfigur.
+- **Heiße Kartoffel, „Server misst: Rohwerte“:** Der Server prüft Berührungen mit der neuesten
+  gemeldeten Position (`AvatarSync.get_raw_position`) statt mit der bei ihm gepuffert
+  angezeigten Figur (bisher bis 0,6 s alt).
+- Server-Argumente: `--net-sync aus|interpolation|extrapolation|hybrid` (alle drei Minispiele),
+  `--net-sync-debug`, `--potato-raw`. Für Bots: `--net-sync-cycle` lässt den Bot-Spielleiter
+  während der Runde alle 6 s den Modus weiterschalten.
+- Tests: `godot --headless --path . res://tools/net_sync_test.tscn` (Regeln, „Aus“ = alter
+  Puffer, Wirkung der Modi an einem simulierten Paketstrom, Verteilung, Menü, Spielfigur) und
+  über das Netz `tools/net_sync_lauf.sh AUSGABE PORT MINISPIEL BOTS SEKUNDEN MODUS`.
 
 ## Ladescreen zwischen den Minispielen
 
