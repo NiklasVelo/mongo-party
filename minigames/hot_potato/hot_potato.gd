@@ -6,6 +6,8 @@ extends Minigame
 ## zum Ende hin immer schneller.
 
 const Explosion := preload("res://core/explosion.gd")
+const RemoteMotion := preload("res://core/remote_motion.gd")
+const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 
 const FUSE_MIN := 13.0
 const FUSE_MAX := 21.0
@@ -63,6 +65,8 @@ var _holder_fire: CPUParticles3D
 var _glowing := -1
 
 @onready var _world: Node3D = $World
+var _sync_debug: RemoteMotionDebug = null
+
 @onready var _avatars: AvatarSync = $Avatars
 @onready var _hud: Control = %Hud
 
@@ -81,6 +85,14 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z))
 	_avatars.spawn(p_players, positions, facings)
+	# Netz-Sync-Testbau: fremde Figuren wahlweise über RemoteMotion (Spielleiter-Menü)
+	_sync_debug = RemoteMotionDebug.new("hot_potato", self)
+	add_child(_sync_debug)
+	for id in p_players:
+		var avatar := _avatars.get_avatar(id)
+		if avatar and not avatar.is_local:
+			avatar.remote_motion = RemoteMotion.new("hot_potato", 6.0)
+			_sync_debug.track(id, avatar.remote_motion)
 	var own := _avatars.local_avatar
 	if own and own.bot:
 		own.bot_brain = _bot_brain
@@ -169,7 +181,7 @@ func _server_tick(delta: float) -> void:
 			var other := _avatars.get_avatar(id)
 			if other == null:
 				continue
-			var d := holder.global_position.distance_to(other.global_position)
+			var d := _touch_position(_holder).distance_to(_touch_position(id))
 			if d < best_d:
 				best_d = d
 				best = id
@@ -190,6 +202,14 @@ func _server_tick(delta: float) -> void:
 		_on_exploded(victim)
 		rpc_clients(&"_rpc_exploded", victim)
 		_check_end()
+
+
+## Position für die Berührungsprüfung des Servers: gepuffert wie angezeigt (bisher) oder,
+## mit „Server misst roh“ im Netz-Sync-Menü, die neueste gemeldete.
+func _touch_position(id: int) -> Vector3:
+	if RemoteMotion.settings_for("hot_potato").get("raw_server", false):
+		return _avatars.get_raw_position(id)
+	return _avatars.get_avatar(id).global_position
 
 
 func _set_holder(id: int, giver: int) -> void:
@@ -296,6 +316,8 @@ func _on_exploded(id: int) -> void:
 
 func _on_player_left(id: int) -> void:
 	_alive.erase(id)
+	if _sync_debug:
+		_sync_debug.untrack(id)
 	_avatars.remove(id)
 
 

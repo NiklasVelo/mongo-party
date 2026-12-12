@@ -19,8 +19,9 @@ static func clock() -> float:
 	return Time.get_ticks_usec() / 1000000.0
 
 
-func push(time: float, pos: Vector3, yaw: float, data: Variant = null) -> void:
-	var off := clock() - time
+## now nur für Tests (feste Uhr)
+func push(time: float, pos: Vector3, yaw: float, data: Variant = null, now := -1.0) -> void:
+	var off := (clock() if now < 0.0 else now) - time
 	# kleinster Versatz gewinnt; langsam nachwachsen lassen (Uhrdrift, Neustart)
 	_offset = minf(_offset + 0.0004, off)
 	if not _items.is_empty() and time <= float(_items[-1][0]):
@@ -35,10 +36,10 @@ func is_empty() -> bool:
 
 
 ## [position, gier, daten] zur Abspielzeit; leer, wenn noch nichts da ist.
-func sample() -> Array:
+func sample(now := -1.0) -> Array:
 	if _items.is_empty():
 		return []
-	var t := clock() - _offset - DELAY
+	var t := (clock() if now < 0.0 else now) - _offset - DELAY
 	while _items.size() > 2 and float(_items[1][0]) <= t:
 		_items.pop_front()
 	var a: Array = _items[0]

@@ -8,6 +8,7 @@ extends CharacterBody3D
 ## Die Netzwerk-Übertragung erledigt AvatarSync.
 
 const CmdLine := preload("res://core/cmdline.gd")
+const RemoteMotion := preload("res://core/remote_motion.gd")
 
 const SPEED := 6.5
 const GROUND_ACCEL := 45.0
@@ -105,6 +106,9 @@ var _clock_offset := INF # Ortszeit - Absenderzeit (kleinster beobachteter Wert,
 var _last_arrival := -1.0
 var _gap := 0.05 # größter Abstand zwischen Paketen in letzter Zeit
 var _delay := 0.1
+## Netz-Sync-Testbau (Ticket 1997): Ist das gesetzt und für sein Minispiel ein Modus an, spielt
+## RemoteMotion die fremde Figur ab statt des Puffers hier. Aus = alles wie bisher.
+var remote_motion: RemoteMotion = null
 
 
 ## Neuer Netzwerkzustand für eine fremde Figur. sender_time < 0: ohne Puffer.
@@ -114,6 +118,8 @@ func apply_remote(pos: Vector3, new_facing: float, new_anim: String, sender_time
 	if sender_time < 0.0:
 		anim = new_anim
 		return
+	if remote_motion:
+		remote_motion.push(sender_time, pos, new_facing, new_anim)
 	var now := Time.get_ticks_usec() / 1000000.0
 	_clock_offset = minf(_clock_offset, now - sender_time)
 	if _last_arrival >= 0.0:
@@ -282,6 +288,14 @@ func teleport(pos: Vector3, new_facing: float) -> void:
 
 
 func _remote_update(delta: float) -> void:
+	if remote_motion and not remote_motion.is_empty():
+		var shown := remote_motion.sample(delta) # auch im Aus-Modus, für die Messwerte
+		if RemoteMotion.is_active(remote_motion.game_id):
+			global_position = shown[0]
+			facing = shown[1]
+			anim = shown[2]
+			character.move_speed = 1.0
+			return
 	if not _snapshots.is_empty():
 		_play_snapshots(delta)
 		return

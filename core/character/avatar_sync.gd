@@ -42,6 +42,17 @@ func get_avatar(id: int) -> PlayerAvatar:
 	return avatars.get(id)
 
 
+## Neueste gemeldete Position eines Spielers, ungepuffert (die gezeigte Figur hängt etwas
+## hinterher). Nur auf dem Server vollständig. Eigene Figur: wo sie gerade ist.
+func get_raw_position(id: int) -> Vector3:
+	var avatar: PlayerAvatar = avatars.get(id)
+	if avatar and avatar.is_local:
+		return avatar.global_position
+	if _latest.has(id):
+		return _latest[id][0]
+	return avatar.global_position if avatar else Vector3.ZERO
+
+
 ## Figur entfernen (z. B. Spieler hat das Spiel verlassen).
 func remove(id: int) -> void:
 	if avatars.has(id):

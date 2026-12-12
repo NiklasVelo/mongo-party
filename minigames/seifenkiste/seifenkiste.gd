@@ -10,6 +10,8 @@ extends Minigame
 const Track := preload("res://minigames/seifenkiste/track.gd")
 const Soapbox := preload("res://minigames/seifenkiste/soapbox.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const RemoteMotion := preload("res://core/remote_motion.gd")
+const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 
 const TIME_LIMIT := 180.0
 const AFTER_FIRST := 20.0
@@ -71,7 +73,8 @@ var _wall_cooldown := 0.0
 var _boost_cooldown := 0.0
 var _last_s := 0.0
 var _remote_hint := {}
-var _buffers := {} # id -> StateBuffer (fremde Kisten gleichmäßig abspielen)
+var _sync_debug: RemoteMotionDebug = null
+var _buffers := {} # id -> RemoteMotion (Sync-Modus umschaltbar, fremde Kisten gleichmäßig abspielen)
 
 # Netz: id -> [pos, heading, speed, steer, pitch]
 var _net: Dictionary = {}
@@ -347,7 +350,7 @@ func _drive(delta: float) -> void:
 	_send_timer -= delta
 	if _send_timer <= 0.0 and not _done:
 		_send_timer = SEND_INTERVAL
-		var state := [_pos, _heading, _speed, _steer, box.rotation.x, StateBuffer.clock()]
+		var state := [_pos, _heading, _speed, _steer, box.rotation.x, RemoteMotion.clock()]
 		if is_server():
 			_net[local_id()] = state
 		else:
@@ -431,7 +434,7 @@ func _rpc_states(states: Dictionary, progress: Dictionary) -> void:
 
 func _buffer_push(id: int, state: Array) -> void:
 	if not _buffers.has(id):
-		_buffers[id] = StateBuffer.new()
+		_buffers[id] = _new_motion(id)
 	_buffers[id].push(state[5], state[0], state[1], [state[2], state[3], state[4]])
 
 
@@ -529,13 +532,15 @@ func _on_player_left(id: int) -> void:
 		_boxes.erase(id)
 	_net.erase(id)
 	_progress.erase(id)
+	if _sync_debug:
+		_sync_debug.untrack(id)
 
 
 func _update_remote(delta: float) -> void:
 	for id: int in _boxes:
 		if id == local_id() or not _buffers.has(id):
 			continue
-		var sample: Array = _buffers[id].sample()
+		var sample: Array = _buffers[id].sample(delta)
 		if sample.is_empty():
 			continue
 		var box: Node3D = _boxes[id]
@@ -748,3 +753,13 @@ func _label(font_size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Puffer für einen fremden Spieler; die Debug-Anzeige (Spielleiter: Netz-Sync) liest mit.
+func _new_motion(id: int) -> RemoteMotion:
+	var motion := RemoteMotion.new("seifenkiste", 10.0)
+	if _sync_debug == null:
+		_sync_debug = RemoteMotionDebug.new("seifenkiste", _world)
+		add_child(_sync_debug)
+	_sync_debug.track(id, motion)
+	return motion
