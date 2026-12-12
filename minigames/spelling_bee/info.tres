@@ -12,6 +12,13 @@ chance = 20
 replaces_description = true
 min_players = 2
 
+[sub_resource type="Resource" id="Schwaebisch"]
+script = ExtResource("2_mutation")
+id = "schwaebisch"
+title = "Schwäbisch"
+description = "Heit wird gschwätzt wie im Ländle: Alle Wörter sind schwäbisch und werden kurz gezeigt statt vorgelesen. Genau so abtippen!"
+chance = 20
+
 [resource]
 script = ExtResource("1_info")
 id = "spelling_bee"
@@ -25,4 +32,4 @@ supports_teams = false
 min_players = 1
 max_players = 12
 max_duration = 720.0
-mutations = Array[ExtResource("2_mutation")]([SubResource("Gleichzeitig")])
+mutations = Array[ExtResource("2_mutation")]([SubResource("Gleichzeitig"), SubResource("Schwaebisch")])

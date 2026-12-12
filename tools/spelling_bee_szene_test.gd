@@ -30,6 +30,7 @@ func _ready() -> void:
 	await _test_together_watching()
 	await _test_together_leaving()
 	await _test_together_alone()
+	await _test_swabian()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -156,6 +157,35 @@ func _test_survivors() -> void:
 			_answer(_game._active[0], _game._word)
 	_check(levels == [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6, 6, 6], "Ablauf der Stufen: %s" % [levels])
 	_check(_ranking.size() == 1 and _ranking[0].size() == 2, "beide gewinnen: %s" % [_ranking])
+	await _stop()
+
+
+# --- Mutation „Schwäbisch“ ----------------------------------------------------------
+
+func _test_swabian() -> void:
+	var mutation: MutationInfo = load("res://minigames/spelling_bee/info.tres").get_mutation("schwaebisch")
+	_check(mutation != null, "Mutation Schwäbisch nicht angemeldet")
+	var WordList := preload("res://minigames/spelling_bee/word_list.gd")
+	var total := 0
+	for level in range(1, 7):
+		var words: Array[String] = WordList.swabian_words(level)
+		total += words.size()
+		for w in words:
+			_check(WordList.meaning(w) != "", "keine Bedeutung: " + w)
+	_check(total >= 150, "nur %d schwäbische Wörter" % total)
+	await _start(IDS, "schwaebisch")
+	await _my_turn()
+	var word: String = _game._word
+	_check(WordList.meaning(word) != "", "kein schwäbisches Wort: " + word)
+	await _until(func() -> bool: return _game._state == _game.State.SHOW)
+	_check(_shown().contains(word) and _shown().contains(WordList.meaning(word)), "Wort/Bedeutung nicht zu sehen: " + _shown())
+	_check(not _game._voice.playing, "schwäbisches Wort wird vorgelesen")
+	await _until(func() -> bool: return _game._can_type())
+	_check(not _game._replay.visible, "Knopf zum Hören bei Schwäbisch")
+	await _type_word()
+	await _press(KEY_ENTER)
+	await get_tree().create_timer(0.3).timeout
+	_check(_game._rules.alive.has(ME), "richtig abgetipptes schwäbisches Wort zählt nicht")
 	await _stop()
 
 

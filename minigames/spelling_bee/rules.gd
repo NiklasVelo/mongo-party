@@ -37,6 +37,10 @@ const MAX_LETTERS := 30
 
 # --- Mutation „Alle gleichzeitig“ ---
 const TOGETHER := "gleichzeitig"
+## Mutation „Schwäbisch“: schwäbische Wörter, gezeigt statt vorgelesen (word_list.gd).
+const SWABIAN := "schwaebisch"
+## So viel länger stehen sie da als ein normales Wort ohne Sprachausgabe (Sekunden).
+const SWABIAN_EXTRA_SHOW := 1.0
 ## Werden die beiden Langsamsten mit höchstens so viel Abstand fertig (ms), gilt das als
 ## gleichzeitig (etwa ein Server-Takt) und niemand fliegt raus.
 const TIE_MS := 20

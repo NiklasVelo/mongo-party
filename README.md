@@ -919,7 +919,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Durchgänge; niemand zeichnet zweimal, im Team zeichnet jedes Team höchstens einmal.
 - Team-Modus nur mit 2er-Teams: `team_size = 2` in der `info.tres` (neues Feld in
   `MinigameInfo`; `GameManager` lässt dann nur passende Aufteilungen zu).
-- Wörter: `assets/woerter/kritzel_raten.txt` (ein Nomen pro Zeile, 100 Stück, beliebig
+- Wörter: `assets/woerter/kritzel_raten.txt` (ein Nomen pro Zeile, 324 Stück, beliebig
   erweiterbar; beim Export über den `include_filter` dabei). Kein Wort kommt in einer Runde doppelt.
 - Rater sehen das Wort als Unterstriche (mit Buchstabenzahl). Nach 30/50/65/80 % der Zeit
   (80 s) deckt der Server je einen Buchstaben auf, höchstens die Hälfte. Nur der Zeichner
@@ -980,6 +980,11 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
     Sind das mehrere, fliegt, wer das Wort zuletzt fertig dastehen hatte (bis 0,12 s: niemand).
   - Was andere tippen, sieht nur, wer raus ist oder zuschaut; sonst steht nur „fertig“ über den Köpfen.
   - Es kommen immer alle sechs Stufen dran, weil eine Runde mit vielen Spielern nicht länger dauert.
+- **Mutation „Schwäbisch“ (20 %):** Die Wörter kommen aus `assets/woerter/schwaebisch.txt`
+  (Zeilen `Wort = Bedeutung`, Stufen nach Länge, rund 200 Wörter; prüfen mit
+  `python3 tools/spelling_bee_pruefen.py --schwaebisch`). Weil Schwäbisch keine feste Schreibung hat
+  und die Stimme Hochdeutsch spricht, wird das Wort gezeigt (1 s länger als sonst), darunter klein
+  die Bedeutung; danach genau so abtippen. Fehlt eine Stufe, kommt die nächstleichtere.
 
 ## Klavier-Hero
 
