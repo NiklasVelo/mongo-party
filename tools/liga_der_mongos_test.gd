@@ -873,6 +873,8 @@ class FakeArena extends Node3D:
 	var units := {}
 	var positions := {}
 	var casts: Array = []
+	var towers := {}
+	var cores := {}
 
 	func pos_of(id: int) -> Vector3:
 		return positions.get(id, Vector3.ZERO)
@@ -934,6 +936,14 @@ func _test_bot_logic() -> void:
 	_check(not _fight(world, 5.0).has(2), "Hechtrolle im Kampf")
 	world = _bot_world("brocken", "zunder", 5.0)
 	_check(_fight(world, 5.0).has(3), "Lawine gegen einen Champion in Sprungweite bleibt aus")
+	# Ein Gegner-Champion, der nicht vorankommt (wird geheilt), wird nach einer Weile in Ruhe gelassen
+	world = _bot_world("pflaster", "pflaster", 5.0)
+	var stall_bot = world[1]
+	_check(stall_bot._check_stall(world[3], world[2], Vector3.ZERO, null, true) == world[3], "Stall: erstes Ziel nicht übernommen")
+	_check(stall_bot._check_stall(world[3], world[2], Vector3.ZERO, null, true) == world[3], "Stall: zu früh aufgegeben")
+	stall_bot._focus_since -= 20.0
+	_check(stall_bot._check_stall(world[3], world[2], Vector3.ZERO, null, true) == null, "Stall: Bot hängt am nicht verwundbaren Champion")
+	_check(stall_bot._pick_target(world[2], Vector3.ZERO, null, true) == null, "Stall: Champion wird in der Pause wieder gewählt")
 	# Pflaster: Heilwelle auf den angeschlagenen Verbündeten, sonst nichts
 	world = _bot_world("pflaster", "zunder", 20.0)
 	var ally := MobaUnit.new(2, 0)

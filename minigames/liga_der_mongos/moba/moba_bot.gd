@@ -22,12 +22,21 @@ const TOWER_MARGIN := 1.2
 const BIG_COOLDOWN := 30.0
 ## Unter diesem Lebensanteil gilt ein Verbündeter als heilbedürftig.
 const HURT_BELOW := 0.6
+## Kommt ein Gegner-Champion so lange nicht voran (z. B. weil sein Team ihn heilt und schützt),
+## lässt der Bot ihn eine Weile in Ruhe und greift Vasallen und Bauwerke an.
+const STALL_TIME := 6.0
+const STALL_PROGRESS := 0.12
+const STALL_PAUSE := 10.0
 
 var _arena: Node3D
 var _id := 0
 var _timer := 0.0
 var _retreating := false
 var _goal := Vector3(INF, 0.0, INF)
+var _focus_id := 0
+var _focus_since := 0.0
+var _focus_hp := 0.0
+var _ignore_champions_until := 0.0
 
 
 func _init(arena: Node3D, id: int) -> void:
@@ -68,6 +77,7 @@ func think(delta: float) -> void:
 			_go(pack)
 			return
 	var target := _pick_target(me, here, enemy_tower, cover)
+	target = _check_stall(target, me, here, enemy_tower, cover)
 	if target == null:
 		_advance(me, here, enemy_tower, cover)
 		return
@@ -179,6 +189,27 @@ func _count_enemy_champions_within(me: MobaUnit, pos: Vector3, radius: float) ->
 	return _count_enemies_within(me, pos, radius)[0]
 
 
+## Merkt sich, wie weit der Bot gegen denselben Champion kommt; ohne Fortschritt wird er ignoriert.
+func _check_stall(target: MobaUnit, me: MobaUnit, here: Vector3, enemy_tower: MobaUnit, cover: bool) -> MobaUnit:
+	var now := Time.get_ticks_msec() / 1000.0
+	if target == null or target.kind != MobaUnit.Kind.CHAMPION:
+		_focus_id = 0
+		return target
+	if target.id != _focus_id:
+		_focus_id = target.id
+		_focus_since = now
+		_focus_hp = target.hp
+		return target
+	if target.hp < _focus_hp - target.max_hp * STALL_PROGRESS:
+		_focus_since = now # kommt voran
+		_focus_hp = target.hp
+	elif now - _focus_since > STALL_TIME:
+		_ignore_champions_until = now + STALL_PAUSE
+		_focus_id = 0
+		return _pick_target(me, here, enemy_tower, cover)
+	return target
+
+
 func _pick_target(me: MobaUnit, here: Vector3, enemy_tower: MobaUnit, cover: bool) -> MobaUnit:
 	var best_champion: MobaUnit = null
 	var best_minion: MobaUnit = null
@@ -193,6 +224,8 @@ func _pick_target(me: MobaUnit, here: Vector3, enemy_tower: MobaUnit, cover: boo
 			continue
 		if enemy_tower and enemy_tower.alive and not cover and _in_tower_range(pos, enemy_tower, 0.0):
 			continue # nicht in den Turm hineinjagen
+		if unit.kind == MobaUnit.Kind.CHAMPION and Time.get_ticks_msec() / 1000.0 < _ignore_champions_until:
+			continue
 		if unit.kind == MobaUnit.Kind.CHAMPION and gap < champion_gap:
 			best_champion = unit
 			champion_gap = gap
