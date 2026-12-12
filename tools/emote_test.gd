@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_test_ids()
 	_test_broken_files()
 	_test_sampling()
+	_test_six_seven()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -74,3 +75,17 @@ func _test_sampling() -> void:
 	_check(is_equal_approx(emote.sample("height", 0.5).x, 0.5), "Zwischenwert falsch")
 	_check(is_equal_approx(emote.sample("height", 3.0).x, 1.0), "Wiederholung falsch")
 	_check(emote.sample("arm_l", 1.0) == Vector3.ZERO and not emote.has_joint("arm_l"), "fehlendes Teil bewegt sich")
+
+
+## Six Seven: wird gefunden, steht hinten im Rad und die Arme wiegen gegengleich auf und ab.
+func _test_six_seven() -> void:
+	var emote := Registry.get_emote("six_seven")
+	_check(emote != null, "six_seven nicht gefunden")
+	if emote == null:
+		return
+	_check(emote.text == "6 7!" and emote.order >= 90, "six_seven: Ruf oder Platz im Rad falsch")
+	_check(emote.has_joint("arm_l") and emote.has_joint("arm_r"), "six_seven bewegt die Arme nicht")
+	var a := emote.sample("arm_l", 0.0).x
+	var b := emote.sample("arm_r", 0.0).x
+	_check(absf(a - b) > 30.0, "six_seven: Arme nicht gegengleich")
+	_check(is_equal_approx(emote.sample("arm_l", emote.cycle * 0.5).x, b), "six_seven: Arme tauschen nicht")

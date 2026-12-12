@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“ und „Mongo Royale“ (anfangs ausgeschaltet).
+> „Tasten-Duell“, „Mongo-Date“, „Mongo Royale“, „Tung Tung Tung Sahur“ (anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -571,7 +571,7 @@ Tests: `godot --headless --path . --script tools/kosmetik_test.gd`, für die Aut
 ## Emotes
 
 **T** öffnet das Emote-Rad, **1 bis 8** lösen ein Emote direkt aus (Winken, Tanzen, Jubeln, Lachen,
-Weinen, Helikopter, Umfallen, Kopfstand). Alle sehen es an der Figur: in der Lobby, beim
+Weinen, Helikopter, Umfallen, Kopfstand; Six Seven auf der zweiten Seite des Rads). Alle sehen es an der Figur: in der Lobby, beim
 Rundenergebnis, in der Siegerehrung und in Minispielen mit `emotes_while_playing` in der `info.tres`.
 
 Ein neues Emote ist eine JSON-Datei in `assets/emotes/`. Anleitung, auch für Ideen ohne
@@ -993,6 +993,31 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Test (auch der Texte): `godot --headless --path . res://tools/fast_typers_test.tscn`.
 - Bots tippen verschieden schnell, vertun sich manchmal und bessern es aus.
 
+## Mongo-Date
+
+- Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
+  seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond …). Nur solo,
+  1 bis 8 Spieler. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
+- Ablauf im Gleichtakt für alle: Begrüßung (6 s), dann 6 Fragen mit je 4 Antworten (15 s zum
+  Anklicken, danach 6 s Reaktion der Figur), zum Schluss ein Abschiedssatz je nach Herzen (6 s).
+  Haben alle geantwortet, geht es sofort weiter. Höchstens gut 2 Minuten.
+- Jede Antwort hat feste Herzen: 3 (beste), 2 (gute), 1 (mittlere), 0 (Troll-Antwort); keine
+  Antwort 0. Die meisten Herzen gewinnen, Gleichstand teilt den Platz. Rechts oben stehen die
+  Herzen aller.
+- Figuren und Texte: `minigames/mongo_date/dates.gd` (10 Figuren mit je 7 Fragen plus einer
+  Abschiedsfrage; pro Runde kommen 5 zufällige und die Abschiedsfrage). Aufbau oben in der Datei.
+  Die Figuren sind Platzhalter aus einfachen Formen (`date_figure.gd`), eine Liste von Bauteilen
+  pro Figur. Neue Figur: Eintrag in `DATES` ergänzen, der Test prüft Vollständigkeit, Herzen
+  und Längen.
+- **Netzwerk:** Welche Figur, welche Fragen und welche Reihenfolge der Antworten jeder bekommt,
+  folgt aus der Saat der Runde (`make_plan`), auf allen Rechnern gleich. Clients schicken nur die
+  Nummer der angeklickten Antwort, die Herzen rechnet der Server und schickt sie mit der Auflösung.
+- Kamera über der Schulter der eigenen Figur im Sessel, gegenüber das Date. Zuschauer sehen das
+  Date des Führenden.
+- Tests: `godot --headless --path . res://tools/mongo_date_test.tscn` (Texte, Plan, Wertung,
+  Abgänge, Bildaufteilung), über das Netz `tools/mongo_date_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+- Bots klicken nach 1,5 bis 5 s irgendeine Antwort.
+
 ## Einstellungen
 
 - Knopf „Einstellungen“ im Hauptmenü, in der Lobby (auch ESC) und im Spiel im Pausenmenü (ESC).
@@ -1007,13 +1032,39 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Code: `core/settings.gd` (`Settings.mouse("flight")` usw.), Fenster `ui/settings_panel.gd`.
   Neue Minispiele mit Maussteuerung multiplizieren ihre Empfindlichkeit mit dem passenden Faktor.
 
+### Tastenbelegung
+
+- Im Einstellungsfenster „Tastenbelegung …“: je Aktion zwei Belegungen (Taste oder Maustaste,
+  nicht das Mausrad drehen). Klick auf eine Belegung, dann neue Taste drücken; Esc bricht ab,
+  Entf löscht. „Auf Standard zurücksetzen“ stellt alles wie in `project.godot` her.
+- Doppelbelegung: Hat eine andere Aktion die Taste schon, tauschen beide (die andere bekommt
+  die bisherige Taste, sonst ist sie dort frei); das Fenster sagt es. Nicht belegte Aktionen
+  stehen rot da. Die beiden Zuschauen-Tasten dürfen sich Tasten mit dem Spiel teilen (man
+  spielt ja nicht mehr mit), aber nicht miteinander.
+- Fest und nicht belegbar: Esc, F11, Tab, 1 bis 8. Ebenfalls fest: die Tasten von Klavier-Hero,
+  Fast Typers und Spelling Bee (Tippspiele) und Klicks auf Knöpfe, Lampen oder die Zeichenfläche.
+- Aktionen (InputMap): `move_forward/back/left/right`, `jump`, `crouch`, `dash` (Shift: Sprint,
+  Dash, Rempeln), `primary` (Linksklick: schießen, werfen, antippen), `aim` (Rechtsklick),
+  `interact` (E), `reload` (R), `drop` (G), `whistle` (F), `look_back` (Mausrad drücken),
+  `emote_menu`, `spectate_prev/next`.
+- Gespeichert in einer eigenen Datei `user://tastenbelegung.cfg` (nur Abweichungen vom
+  Standard), geladen beim Start (`Keybinds.load_saved()` in `main.gd`).
+- Code: `core/keybinds.gd` (`Keybinds`), Fenster `ui/keybind_panel.gd`.
+  Test: `godot --headless --path . res://tools/tastenbelegung_test.tscn`.
+- **Für neue Minispiele:** Tasten nie fest abfragen (`KEY_E`, `MOUSE_BUTTON_LEFT` …), sondern
+  über die Aktion (`event.is_action_pressed("interact")`, `Input.is_action_pressed("aim")`).
+  Neue Aktionen in `project.godot` und in `Keybinds.ACTIONS` eintragen. Tastenhinweise
+  (HUD und `controls` in `info.tres`) mit Platzhaltern schreiben: `{jump}` wird zur Belegung
+  („Leertaste“), `{move}` zu „WASD“, `{move_forward.1}` nur zur ersten Belegung. Im HUD per
+  `Keybinds.fill("{reload}: nachladen")`, `controls` füllt der Ladescreen selbst.
+
 ## Zuschauen
 
 - Wer ausgeschieden ist und jemandem folgt, sieht oben „Du schaust zu: <Name>“ in dessen
   Farbe. Minispiele rufen dazu in jedem Frame `Minigame.show_spectating(id)` auf
   (`core/spectate_banner.gd`, blendet sich ohne Auffrischung selbst aus). Eingebaut in
-  Bodenlava, Flieger, Heiße Kartoffel, Plattform-Fallen, Scharfschützen, Sumo-Ring und
-  Kartrennen (dort folgt man dem Führenden).
+  Bodenlava, Flieger, Heiße Kartoffel, Plattform-Fallen, Scharfschützen, Sumo-Ring,
+  Tung Tung Tung Sahur und Kartrennen (dort folgt man dem Führenden).
 
 ## Figuren-Synchronisation (AvatarSync)
 
@@ -1201,6 +1252,46 @@ Mutation, kein Rekord.
 - Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
   `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`; das Inventar mit Server und zwei
   Clients: `tools/royale_inventar_lauf.sh AUSGABEORDNER`.
+
+## Tung Tung Tung Sahur
+
+- Nur solo, ab 2 Spielern (`minigames/tung_sahur/`; Spielerzahl nach oben nicht begrenzt, getestet
+  mit 12). Ein zufälliger Spieler ist **Tung Tung Tung Sahur**, der Jäger mit dem Baseballschläger.
+  Alle anderen sind die Gejagten und laufen über einen Bahnsteig. Wen der Schläger trifft, fliegt
+  wie ein Baseball davon (hohe Flugbahn mit Leuchtspur, am Ende liegt er auf dem Boden) und ist
+  raus. Der Jäger steht die ersten 4 s still, damit die Gejagten loslaufen können.
+- **Zeit:** 60 s bei 2 Spielern, für jeden weiteren Spieler 10 s mehr (`Tung.time_limit`, 12
+  Spieler = 160 s). Erwischt der Jäger alle, gewinnt er; sonst gewinnen die Überlebenden
+  gemeinsam. Danach zählt, wer länger durchgehalten hat; der Jäger ist bei Misserfolg Letzter.
+  Verlässt der Jäger das Spiel, gewinnen die Überlebenden; sind alle Gejagten weg, der Jäger.
+- **Jäger, Steuerung:** Linksklick schlagen (Kegel von 160° bis 2,8 m, 0,9 s Abklingzeit, danach
+  kurz langsamer), **Q Trommeln** („Tung Tung Tung“: alle Gejagten 4 s auf halbe Geschwindigkeit,
+  orange Leuchten, Trommelklang, Bildblitz, 20 s Abklingzeit), **Rechtsklick Schläger werfen**
+  (22 m weit mit 30 m/s, prallt an Säulen und Wänden ab, trifft jeden Gejagten auf dem Weg und
+  fliegt dann zum Jäger zurück; solange er weg ist, kann der Jäger nicht schlagen; 10 s
+  Abklingzeit ab der Rückkehr). Der Jäger ist 10 % schneller, glüht rot und blickt immer in
+  Kamerarichtung.
+- **Server entscheidet:** Clients schicken nur „schlagen“, „trommeln“, „werfen“ (`_rpc_swing`,
+  `_rpc_drum`, `_rpc_throw`). Der Server prüft Absender (nur der Jäger), Phase, Schonzeit,
+  Abklingzeit und Reichweite an den Positionen, die er kennt, und erklärt dann Treffer. Den Flug
+  des Schlägers rechnet nur der Server (mit Strahl gegen die Wand), die Clients bekommen die
+  Position. Die Flugbahn der Weggeschlagenen rechnet jeder Rechner selbst aus Startort und
+  Richtung (`FLY_H`, `FLY_V`, `FLY_G`), sie sieht überall gleich aus. Ein dedizierter Server
+  zeichnet nichts davon.
+- **Karte** (`tung_map.gd`): Bahnsteig 64 × 12 m mit zwei Gleisen (Sprung hinunter und
+  wieder hinauf, rund 1 m), einem stehenden Zug auf dem einen Gleis (Lücken zwischen den Wagen
+  zum Durchschlüpfen), 14 Säulen in zwei Reihen, Dachstücken, Bänken, Automaten, Mülleimern,
+  Gepäckwagen, Kiosk und Aufzugschächten. Alles aus Quadern, ohne Zufall. Hinter den Mauern liegt
+  Boden, damit die Weggeschlagenen landen können. Spielerzahl-unabhängige Startplätze in einer
+  Reihe über den Bahnsteig.
+- Bots: Gejagte laufen vom Jäger weg und weichen seitlich aus, der Jäger läuft zum Nächsten,
+  schlägt in Reichweite, wirft auf 6–16 m und trommelt.
+- Töne: `tung_trommel`, `tung_schlag`, `tung_wurf` (mit `tools/sounds_erzeugen.py` erzeugt).
+  Das Menübild ist ein gezeichneter Platzhalter.
+- Tests: `godot --headless --path . res://tools/tung_sahur_test.tscn` (Regeln mit 12 Spielern:
+  Schlag, Kegel, Abklingzeiten, Flug, Trommel, Wurf, Ende, Zeit, Weggehen) und über das Netz
+  `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
+  dieselben Flüge, Trommeln und Würfe auf jedem Rechner, dasselbe Ende).
 
 ## Ein neues Minispiel hinzufügen
 

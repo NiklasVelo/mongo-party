@@ -609,9 +609,9 @@ func _update_hud() -> void:
 	elif spectating and not _alive.is_empty():
 		var watched := get_player_name(_alive[posmod(_spectate_index, _alive.size())])
 		var prefix := "Du bist raus!" if own else "Du schaust zu."
-		_hint_label.text = "%s Du siehst %s zu  –  Q / E: wechseln" % [prefix, watched]
+		_hint_label.text = "%s Du siehst %s zu  –  %s" % [prefix, watched, Keybinds.fill("{spectate_prev} / {spectate_next}: wechseln")]
 	elif not _running:
-		_hint_label.text = "WASD laufen  ·  Leertaste springen  ·  Maus: Kamera"
+		_hint_label.text = Keybinds.fill("{move} laufen  ·  {jump} springen  ·  Maus: Kamera")
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um die Kamera mit der Maus zu steuern"
 	else:
