@@ -18,6 +18,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const Rules := preload("res://minigames/spelling_bee/rules.gd")
 const WordList := preload("res://minigames/spelling_bee/word_list.gd")
+const WordAudio := preload("res://minigames/spelling_bee/word_audio.gd")
 
 ## So oft (s) geht der getippte Stand an die Zuschauer.
 const TYPING_INTERVAL := 0.1
@@ -69,6 +70,8 @@ var _big_label_height := 96.0
 var _hint_label: Label
 var _time_bar: ProgressBar
 var _umlauts: HBoxContainer
+var _replay: Button
+var _voice: AudioStreamPlayer
 
 # Nur Testbots
 var _bot_plan := ""
@@ -176,7 +179,7 @@ func _next_turn() -> void:
 	_answers.clear()
 	_last_typing.clear()
 	_server_state = State.SHOW
-	_timer = Rules.LEAD + Rules.show_time(word)
+	_timer = Rules.LEAD + _speak_time(word)
 	_on_turn(data)
 	rpc_clients(&"_rpc_turn", data)
 
@@ -326,7 +329,9 @@ func _on_turn(data: Dictionary) -> void:
 	_title_label.text = "Du bist dran!" if mine else "%s dran" % _names_are(_active)
 	_title_label.add_theme_color_override("font_color", COLOR_GOLD if mine else Color.WHITE)
 	_set_big("")
-	_hint_label.text = "Merk dir das Wort – auch Groß und klein!" if mine else ""
+	_hint_label.text = ""
+	if mine:
+		_hint_label.text = "Hör gut zu – Nomen schreibt man groß!" if WordAudio.has(_word) else "Merk dir das Wort – auch Groß und klein!"
 	_time_bar.visible = false
 	for id: int in _characters:
 		if not _out.has(id):
@@ -359,6 +364,7 @@ func _on_result(texts: Dictionary, out: Array) -> void:
 	_state = State.RESULT
 	_time_bar.visible = false
 	_umlauts.visible = false
+	_replay.visible = false
 	if _together:
 		_done.clear()
 		_show_done()
@@ -451,6 +457,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 	if _big_label == null:
 		return
 	_umlauts.visible = false
+	_replay.visible = false
 	_time_bar.visible = false
 	_status_label.text = ""
 	_title_label.text = ""
@@ -475,6 +482,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		if not key.echo:
 			_submit()
+	elif key.keycode == KEY_SPACE: # Wörter haben kein Leerzeichen, die Taste ist frei
+		if not key.echo:
+			_say_word()
 	elif key.keycode == KEY_BACKSPACE:
 		_erase_letter()
 	elif key.unicode != 0 and Rules.is_letter(String.chr(key.unicode)):
@@ -515,6 +525,7 @@ func _submit(entered := true) -> void:
 		return
 	_submitted = true
 	_umlauts.visible = false
+	_replay.visible = false
 	Sfx.play("einloggen", -14.0, 0.0, self)
 	if _active.size() > 1:
 		_hint_label.text = "Fertig! Warte auf die anderen …"
@@ -568,6 +579,24 @@ func _bot_tick(delta: float) -> void:
 		_submit()
 
 
+# --- Sprachausgabe -----------------------------------------------------------------
+
+## Zeit vom Beginn des Vorlesens bis zum Tippen. Ohne Clip wird das Wort wie früher kurz gezeigt.
+func _speak_time(word: String) -> float:
+	return WordAudio.speak_time(word) if WordAudio.has(word) else Rules.show_time(word)
+
+
+## Das Wort (noch einmal) vorlesen. Läuft nur mit Bild und Ton, nicht auf dem Server ohne Anzeige.
+func _say_word() -> void:
+	if _voice == null or _word == "":
+		return
+	var stream := WordAudio.stream_for(_word)
+	if stream == null:
+		return
+	_voice.stream = stream
+	_voice.play()
+
+
 # --- Anzeige -----------------------------------------------------------------------
 
 func _update_display(delta: float) -> void:
@@ -579,8 +608,12 @@ func _update_display(delta: float) -> void:
 		State.LEAD:
 			if _left <= 0.0:
 				_state = State.SHOW
-				_left = Rules.show_time(_word)
-				_set_big("[color=#%s]%s[/color]" % [COLOR_GOLD.to_html(false), _word])
+				_left = _speak_time(_word)
+				if WordAudio.has(_word):
+					_set_big("[color=#%s]Hör zu …[/color]" % COLOR_GOLD.to_html(false))
+					_say_word()
+				else: # keine Sprachausgabe da: das Wort kurz zeigen
+					_set_big("[color=#%s]%s[/color]" % [COLOR_GOLD.to_html(false), _word])
 		State.SHOW:
 			if _left <= 0.0:
 				_begin_typing()
@@ -600,6 +633,7 @@ func _begin_typing() -> void:
 	_time_bar.visible = true
 	var mine := _active.has(local_id())
 	_umlauts.visible = mine
+	_replay.visible = mine and WordAudio.has(_word)
 	_hint_label.text = "Tipp das Wort, dann Enter" if mine else "Schau zu, was passiert …"
 	if mine and _together and _active.size() > 1:
 		_hint_label.text = "Schnell tippen, dann Enter – der Langsamste fliegt!"
@@ -773,6 +807,22 @@ func _build_hud() -> void:
 		button.custom_minimum_size = Vector2(44, 36)
 		button.pressed.connect(_type_letter.bind(letter))
 		_umlauts.add_child(button)
+	_replay = Button.new()
+	_replay.text = "Nochmal hören  (Leertaste)"
+	_replay.focus_mode = Control.FOCUS_NONE
+	_replay.anchor_left = 0.5
+	_replay.anchor_right = 0.5
+	_replay.offset_left = -130
+	_replay.offset_right = 130
+	_replay.offset_top = 378
+	_replay.offset_bottom = 414
+	_replay.visible = false
+	_replay.pressed.connect(_say_word)
+	_hud.add_child(_replay)
+	_voice = AudioStreamPlayer.new()
+	_voice.bus = Sfx.BUS
+	_voice.volume_db = 2.0
+	add_child(_voice)
 	_refresh_alive()
 
 

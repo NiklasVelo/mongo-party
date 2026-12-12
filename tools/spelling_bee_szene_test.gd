@@ -46,8 +46,19 @@ func _test_typing() -> void:
 	_check(_text() == "", "Tippen geht, solange das Wort noch zu sehen ist")
 	_game._rpc_submit(_game._turn, word)
 	_check(_game._answers.is_empty(), "Server nimmt die Antwort zu früh an")
+	# Das Wort wird vorgelesen, nicht angezeigt
+	await _until(func() -> bool: return _game._state == _game.State.SHOW)
+	_check(not _shown().contains(word), "Wort wird angezeigt statt vorgelesen")
+	_check(_game._voice.playing and _game._voice.stream != null, "Wort wird nicht vorgelesen")
 	await _until(func() -> bool: return _game._can_type())
 	_check(not _shown().contains(word), "Wort beim Tippen noch zu sehen")
+	_check(_game._replay.visible, "Knopf zum nochmal Hören fehlt")
+	_game._voice.stop()
+	await _press(KEY_SPACE, " ")
+	_check(_game._voice.playing, "Leertaste liest das Wort nicht noch einmal vor")
+	_game._voice.stop()
+	_game._replay.pressed.emit()
+	_check(_game._voice.playing, "Knopf liest das Wort nicht noch einmal vor")
 	# Tippen und löschen
 	for c: String in ["q", "Ä", "ß"]:
 		await _press(KEY_Q, c)
@@ -330,9 +341,12 @@ func _check_layout() -> void:
 	_game._umlauts.visible = true
 	_game._time_bar.visible = true
 	var board: Control = _game._title_label.get_parent().get_parent()
-	for part: Control in [board, _game._umlauts, _game._status_label, _game._alive_label]:
+	for part: Control in [board, _game._umlauts, _game._replay, _game._status_label, _game._alive_label]:
 		_check(screen.encloses(part.get_global_rect()), "ragt aus dem Bild: %s %s" % [part, part.get_global_rect()])
+	_game._replay.visible = true
 	_check(not board.get_global_rect().intersects(_game._umlauts.get_global_rect()), "Umlaut-Knöpfe auf der Tafel")
+	_check(not _game._replay.get_global_rect().intersects(_game._umlauts.get_global_rect()), "Knöpfe liegen übereinander")
+	_check(not board.get_global_rect().intersects(_game._replay.get_global_rect()), "Hörknopf auf der Tafel")
 	_check(not board.get_global_rect().intersects(_game._status_label.get_global_rect()), "Statuszeile auf der Tafel")
 	var font: Font = _game._big_label.get_theme_font("normal_font")
 	var real_word: String = _game._word
