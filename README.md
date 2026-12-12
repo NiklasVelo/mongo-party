@@ -1,6 +1,6 @@
 # Mongo Party
 
-3D-Low-Poly-Multiplayer-Partyspiel für 1–8 Spieler, gebaut mit **Godot 4.7** und GDScript.
+3D-Low-Poly-Multiplayer-Partyspiel für 1–12 Spieler, gebaut mit **Godot 4.7** und GDScript.
 Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbinden.
 
 > Stand: Lobby, Netzwerk, Runden-Framework mit Solo/Team-Auslosung, Spielfigur, Intro,
@@ -154,6 +154,35 @@ Signierschlüssel liegt in `~/.config/mongo-party/release_key.pem` und bei GitHu
 `RELEASE_KEY` im Environment `release` (nur Branch `main`). **Sichern und nie ins Repo legen:**
 Ohne ihn bekommen verteilte Launcher keine Updates mehr.
 
+### Experimenteller Build
+
+Jeder Push auf **`dev`** baut zusätzlich einen **experimentellen Build** für Linux und Windows
+(`.github/workflows/experimental.yml`, Skript `tools/experimental_build.sh`). Herunterladen:
+
+- **Pre-Release „Experimental (dev) <Commit>“** unter
+  [Releases](https://github.com/devjosh8/mongo-party/releases/tag/dev-experimental), Tag
+  `dev-experimental`; jeder Lauf ersetzt es. Dateien: `MongoParty-experimental-<Commit>-linux.zip`
+  und `…-windows.zip`.
+- Oder als **Artefakt** des Laufs (Actions → „Experimenteller Build“ → Lauf → Artifacts, 14 Tage).
+  Von Hand starten: „Run workflow“; auf anderen Branches als `dev` gibt es nur das Artefakt.
+
+Was drin ist:
+
+- **Debug-Export** (`--export-debug`, Presets „Linux/Windows Experimental“, Feature-Tag
+  `experimental`, abfragbar mit `GameVersion.is_experimental()`): `OS.is_debug_build()` ist an,
+  damit wirkt `--unlock-all`, Godot schreibt Fehler mit Skript-Zeilen ins Log, und der Remote-Debugger
+  bzw. `--debug-collisions` usw. gehen. Windows: `MongoParty.console.exe` startet mit Konsole.
+- Alle Entwickler-Argumente aus „Lokal mit mehreren Instanzen testen“ (`--host`, `--minigame`,
+  `--mutation`, `--mode`, `--quick`, `--bot` …); die gehen allerdings auch im normalen Spiel.
+- Version `<X.Y.Z>-experimental.<Commit>` (Hauptmenü unten rechts, orange): Er spielt **nur mit genau
+  demselben Build** zusammen, nie mit dem veröffentlichten Server. Eigener Datenordner
+  „Mongo Party Experimental“ (Einstellungen, Spieler-ID, Rekorde), das installierte Spiel bleibt
+  unberührt.
+
+Der Build ist **nicht signiert** und hat kein `manifest.json`; der Launcher lädt nur
+`releases/latest`, und das ist nie ein Pre-Release. Er installiert ihn also nie. Lokal bauen:
+`tools/experimental_build.sh` (braucht Godot 4.7.2 mit Debug-Export-Vorlagen).
+
 ### Server deployen (Linux-Server, z. B. ein kleiner VPS)
 
 **Empfohlen, automatisch:** `tools/server_update.sh` auf dem Server einmal mit `--install`
@@ -204,7 +233,9 @@ journalctl -u mongo-party -f                  # Log ansehen
 ```
 
 - `StateDirectory` und `HOME` geben dem Server einen Datenordner. Ohne ihn gehen die ewigen
-  Rekorde bei jedem Neustart verloren (siehe „Rekorde“).
+  Rekorde (siehe „Rekorde“) und die Freischaltungen der Spieler bei jedem Neustart verloren.
+- Spieler verwalten (Stücke freischalten, neuer PC): `tools/server_spieler.sh`, siehe
+  [`docs/kosmetik.md`](docs/kosmetik.md#spieler-id-und-fortschritt-auf-dem-server).
 - Port **7777/UDP** in der Firewall öffnen (z. B. `sudo ufw allow 7777/udp`). Steht der
   Server zu Hause hinter einem Router, dort eine Portweiterleitung für UDP 7777 einrichten.
 - **Update:** neue Datei bauen, hochladen, `sudo systemctl restart mongo-party`. Die
@@ -230,9 +261,10 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--auto-ready`      | in der Lobby automatisch „Bereit“ drücken                      |
 | `--auto-start [N]`  | als Spielleiter automatisch starten, sobald alle bereit sind (und mindestens N Spieler da sind) |
 | `--autoquit SEK`    | Instanz nach SEK Sekunden beenden (für automatische Tests)     |
-| `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen)   |
+| `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen), als Gast ohne Spieler-ID |
+| `--with-uid`        | zu `--bot`: doch mit Spieler-ID, sammelt also Fortschritt       |
 | `--open-wardrobe`   | Kosmetik-Fenster im Hauptmenü gleich öffnen                    |
-| `--unlock-all`      | alle Kosmetiks frei (nicht im veröffentlichten Spiel)          |
+| `--unlock-all`      | alle Kosmetiks frei (nur Editor/Debug-Build, z. B. experimenteller Build; zum Tragen auch beim Server angeben) |
 | `--auto-emote [ID]` | alle 2 s ein (zufälliges) Emote machen und empfangene ins Log schreiben |
 | `--screenshots DIR` | jede Sekunde einen Screenshot nach DIR speichern               |
 
@@ -242,6 +274,8 @@ Nur für den Server (bzw. Host):
 |---------------------|----------------------------------------------------------------|
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--records DATEI`   | Rekorde in dieser Datei führen (voller Pfad), z. B. für Testläufe |
+| `--profiles DATEI`  | Spieler und Freischaltungen in dieser Datei führen (voller Pfad) |
+| `--admin BEFEHL`    | Spieler verwalten statt einen Server zu starten (`tools/server_spieler.sh`) |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
@@ -281,7 +315,8 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
   Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
 - Jeder bekommt zufällig eine freie Farbe und kann eine andere freie Farbe wählen.
 - Doppelte Namen bekommen automatisch eine Nummer angehängt („Anna 2“).
-- Maximal 8 Spieler. Wer danach kommt, wird mit einer Meldung abgewiesen.
+- Maximal 12 Spieler (`MAX_PLAYERS` in `core/network_manager.gd`; mehr gibt die Farbpalette nicht her).
+  Wer danach kommt, wird mit einer Meldung abgewiesen.
 - Wer während einer Partie beitritt, schaut zu und spielt ab der nächsten Runde mit.
 - Verlässt jemand die Partie, bleiben seine Punkte im Endstand (als „getrennt“).
   Verbindet er sich mit **demselben Namen** neu, spielt er mit seinen alten Punkten weiter.
@@ -315,7 +350,10 @@ Damit kein Team im Nachteil ist, gibt es Teams nur, wenn alle **exakt gleich gro
 | 4 | 2 × 2 |
 | 6 | 2 × 3 oder 3 × 2 |
 | 8 | 2 × 4 oder 4 × 2 |
-| 1–3, 5, 7 | nur solo |
+| 9 | 3 × 3 |
+| 10 | 2 × 5 |
+| 12 | 2 × 6, 3 × 4 oder 4 × 3 |
+| 1–3, 5, 7, 11 | nur solo |
 
 Kann ein Minispiel beides, lost der Server vor der Runde aus: erst Solo oder Team (50:50),
 dann eine der möglichen Aufteilungen. Die Spieler werden zufällig verteilt. Die Auslosung
@@ -328,6 +366,7 @@ Die Zeiten stehen in `PHASE_DURATIONS` in `core/game_manager.gd`.
 
 **Punkte** vergibt das Framework zentral (`PLACE_POINTS` in `core/game_manager.gd`):
 1. Platz 10, 2. Platz 7, 3. Platz 5, dann 3, 2, 1, danach 0.
+Ab 9 Teilnehmern bekommen zehn Plätze Punkte (`CROWD_PLACE_POINTS`): 15, 12, 10, 8, 6, 5, 4, 3, 2, 1.
 Bei Gleichstand bekommen alle Beteiligten denselben Platz, der nächste Platz folgt direkt
 (1., 2., 2., 3.). Im Team-Modus bekommt jedes Teammitglied die Punkte seines Teams.
 Wer während einer Runde die Verbindung verliert, wird in dieser Runde nicht gewertet.
@@ -520,6 +559,10 @@ grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen
 ihrer Kosmetik links und rechts auf der Bühne.
 Test des Fensters: `godot --headless --path . res://tools/kosmetik_menue_test.tscn`.
 
+Erfolge und Freischaltungen führt der **Server** je Spieler (`user://spieler.json`). Er erkennt ihn
+an einer festen Spieler-ID, die an den Rechner gebunden ist. Neuer PC, Freischalten von Hand und wie
+das funktioniert: [`docs/kosmetik.md`](docs/kosmetik.md#spieler-id-und-fortschritt-auf-dem-server).
+
 Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
 Programmieren: [`docs/kosmetik.md`](docs/kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,
 Tests: `godot --headless --path . --script tools/kosmetik_test.gd`, für die Autos auch
@@ -540,7 +583,7 @@ Tests: `godot --headless --path . --script tools/emote_test.gd`.
 - Drei Schichten aus Plattformen übereinander (blau, grün, lila) über einem Abgrund.
   Wer durch ein Loch fällt, landet auf der nächsten Schicht.
 - Die Größe jeder Schicht wächst mit der Spielerzahl: 6×6 bei 1–2 Spielern, dann eine
-  Reihe mehr je Spieler bis 12×12 bei 8 Spielern.
+  Reihe mehr je Spieler bis 12×12 bei 8 Spielern, danach 18 Felder je Spieler (15×15 bei 12).
 - Betretene Plattformen werden orange, wackeln 1 s und fallen dann.
 - Ab 45 s fallen zusätzlich zufällige Plattformen, anfangs alle 1,5 s, am Ende alle 0,4 s.
 - Wer unter die unterste Schicht fällt, ist raus und schaut zu: Er folgt einem anderen
@@ -701,14 +744,14 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Malerei-Arena
 
-- Arena aus 30 x 30 Feldern (1 m) mit fünf Blöcken (`minigames/malerei/`). Wer am Boden
+- Arena aus 30 x 30 Feldern (1 m; ab 9 Spielern 36 x 36) mit fünf Blöcken (`minigames/malerei/`). Wer am Boden
   läuft, färbt die Felder unter sich (Radius 0,85 m) in seiner Farbe, im Team-Modus in der
   Teamfarbe. Wer in der Luft ist, malt nicht.
 - Linksklick: Farbbombe 2,8 m vor sich, färbt einen Kreis (Radius 2,6 m) und schubst
   Gegner weg. Abklingzeit 3 s.
 - 38 s, dann gewinnt die größte Fläche. Rechts oben steht die Live-Wertung in Prozent.
 - Der Server bestimmt aus den synchronisierten Positionen, wer welches Feld färbt, und
-  schickt Änderungen gebündelt alle 0,1 s. Der Boden ist eine 30x30-Pixel-Textur mit
+  schickt Änderungen gebündelt alle 0,1 s. Der Boden ist eine Textur mit einem Pixel je Feld und
   Shader (`floor.gdshader`).
 
 - Item: Alle 3–5,5 s erscheint ein schwebender Farbeimer mit Lichtsäule auf einem freien
@@ -794,11 +837,13 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   glüht und blinkt mit steigender Hitze immer schneller (Hitze wird 5-mal pro Sekunde
   gesendet). Wer sie beim Platzen hält, ist raus und schaut zu (Q/E). Nach 3 s Pause gibt
   es eine neue Kartoffel, bis nur noch einer übrig ist. Wertung nach Ausscheide-Reihenfolge.
+- Solange mehr als 8 mitspielen, brennt die Lunte 40 % kürzer und die Pause dauert 2 s, damit die
+  Ersten nicht zu lange zuschauen.
 - Bots: mit Kartoffel zum Nächsten rennen, sonst vom Träger weg (und nicht in den Zaun).
 
 ## Showdown
 
-- Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), nur solo, 2–8 Spieler. Die
+- Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), nur solo, 2–12 Spieler. Die
   Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos. Der Turnierbaum steht
   rechts oben.
 - Zwei stehen sich auf der Hauptstraße einer Westernstadt gegenüber (14 m), alle anderen
@@ -807,7 +852,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (Leertaste oder Rechtsklick, 0,25 s), dann zielen und schießen (Linksklick). Wer vor
   dem Signal zieht, verliert (Fehlstart). Vor dem Ziehen ist der Blick leicht verdreht
   (für beide gleich), man muss also erst auf den Gegner zielen. Trifft 7 s lang niemand,
-  wird das Duell wiederholt.
+  wird das Duell wiederholt. Ab 9 Spielern geht es schneller: Ansage 2 s, Warten 3–7 s.
 - Der Server prüft Schüsse als Strahl gegen die Körperbox des Gegners. Duellanten sehen
   in Ego-Sicht ihren Revolver; die anderen sehen Figuren mit Hut, Holster und Revolver.
 - Wertung: wer weiter kommt, ist besser; Verlierer derselben Turnierrunde teilen sich den
@@ -826,7 +871,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Seifenkistenrennen
 
-- Bergab-Rennen ohne Motor (`minigames/seifenkiste/`), solo oder Team, 1–8 Spieler.
+- Bergab-Rennen ohne Motor (`minigames/seifenkiste/`), solo oder Team, 1–12 Spieler.
   Strecke (`track.gd`): offene Catmull-Rom-Kurve, ca. 1,1 km, Gefälle um 12 % (Start steil,
   am Ende Auslauf bergauf), liegt in einem Tal (Gelände-Höhenfeld aus Code), Strohballen
   als Begrenzung, 6 Sprungschanzen über die volle Breite. Feste Daten, also überall gleich.
@@ -875,13 +920,14 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 ## Spelling Bee
 
 - Die Spieler stehen auf einer Bühne und sind nacheinander dran (`minigames/spelling_bee/`), nur
-  solo, 1–8 Spieler. Ein Wort ist kurz zu sehen (0,9 s + 0,08 s je Buchstabe), verschwindet und
+  solo, 1–12 Spieler. Ein Wort ist kurz zu sehen (0,9 s + 0,08 s je Buchstabe), verschwindet und
   muss eingetippt werden (3 s + 0,4 s je Buchstabe). Falsch oder zu langsam = raus. Groß/klein
   ist egal, Umlaute und ß zählen. Was bei Zeitablauf dasteht, gilt auch ohne Enter.
 - Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es vier Knöpfe.
 - Sechs Stufen, jede Runde wird schwieriger; die schwierigste läuft dreimal, dann gewinnen alle,
   die noch leben. Bis 4 Spieler kommen alle Stufen dran, ab 5 fehlt Stufe 2, ab 7 geht es über
-  die Stufen 2 und 4 gleich zur schwierigsten (sonst wird es zäh).
+  die Stufen 2 und 4 gleich zur schwierigsten (sonst wird es zäh). Solange mehr als 8 dabei sind,
+  tippen immer zwei zusammen dasselbe Wort, jeder für sich; die anderen sehen beide.
 - Eine Runde wird immer zu Ende gespielt. Fliegen dabei alle Verbliebenen raus, teilen sie sich
   den Sieg. Wer später rausfliegt, ist besser; dieselbe Runde = derselbe Platz.
 - Der Server prüft Wort, Reihenfolge und Zeit. Es gibt absichtlich kein Eingabefeld, nur
@@ -929,7 +975,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 ## Fast Typers
 
 - Alle tippen denselben zufälligen deutschen Text ab, ihre Figuren laufen dabei um die Wette. Wer
-  zuerst fertig ist, gewinnt. Nur solo, 1 bis 8 Spieler.
+  zuerst fertig ist, gewinnt. Nur solo, 1 bis 12 Spieler.
 - Ist der Erste fertig, läuft für die anderen ein Countdown von 30 Sekunden. Wer dann nicht fertig
   ist, wird nach Fortschritt gewertet. Wird niemand fertig, ist nach 150 Sekunden Schluss; sind alle
   fertig, sofort.
@@ -1054,7 +1100,8 @@ Siegerehrung am Ende der Partie hat ihren eigenen Klang (`jubel`, in `ui/victory
   usw. Nach 3 Durchgängen entscheidet die Summe über die Platzierung.
 - Karte (`minigames/scharfschuetzen/sniper_map.gd`): 84 × 84 m, punktsymmetrisch, mit
   Häusern (Fenster auf Augenhöhe, Tür), zwei Aussichtstürmen mit Rampe, Mauern, Hecken,
-  Kistenstapeln, Felsen, Bäumen und einem Brunnenplatz in der Mitte. 10 Startpunkte.
+  Kistenstapeln, Felsen, Bäumen und einem Brunnenplatz in der Mitte. 10 Startpunkte (ab 11
+  Spielern 12).
   Neue Objekte trägt man in `HALF` ein, sie werden automatisch gespiegelt.
 - Zwei kleine, gespiegelte Teiche (um (18, 20) und (−18, −20)) mit Sandrand, Schilf, zwei
   Steinen und dem Wellen-Shader des Fliegers. Sie sind flach, man kann durchwaten.
@@ -1089,7 +1136,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 
 ## Sniper vs Runner
 
-- Ab 3 Spielern, nur solo. 3 Durchgänge à max. 75 s; je Durchgang 1 Sniper (ab 5 Spielern 2),
+- Ab 3 Spielern, nur solo. 3 Durchgänge à max. 75 s; je Durchgang 1 Sniper (ab 5 Spielern 2, ab 11 drei),
   ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren.
 - **Runner** (Third Person, 1 Leben): vom Start über Markt und Baustelle in den Rohbau laufen,
   springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
@@ -1115,7 +1162,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 
 Battle Royale, Kennung `battle_royale`. Anfangs ausgeschaltet (`off_by_default`): Es kommt erst in die Auslosung, wenn der Spielleiter es
 unter „Modi & Mutationen“ einschaltet. Zum Testen `--minigame battle_royale` am Server.
-2 bis 8 Spieler, solo oder in Teams zu 2 (bei 4, 6, 8 Spielern) oder 3 (bei 6), sonst solo. Keine
+2 bis 12 Spieler, solo oder in Teams zu 2 (bei 4, 6, 8 Spielern) oder 3 (bei 6, 9, 12), sonst solo. Keine
 Mutation, kein Rekord.
 
 - **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
@@ -1215,6 +1262,8 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    `team_sizes` (mehrere erlaubte Größen, z. B. 2 und 3; geht keine auf, wird solo gespielt),
    `emotes_while_playing` (siehe „Emotes“) und `off_by_default` (anfangs ausgeschaltet, kommt
    erst dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet).
+   In der Regel gilt `max_players = 12` (so viele lässt der Server zu); mit 2 bis 12 Spielern prüft es
+   `godot --headless --path . res://tools/zwoelf_test.tscn`, über das echte Netz `tools/zwoelf_lauf.sh`.
    `max_duration` ist eine Absicherung: Danach beendet das Framework das
    Minispiel zwangsweise.
 5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in

@@ -745,7 +745,7 @@ func _build_hud() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	side.add_child(box)
-	_scores = _rich(18)
+	_scores = _rich(14 if _is_crowd() else 18)
 	_scores.fit_content = true
 	box.add_child(_scores)
 	box.add_child(HSeparator.new())
@@ -804,8 +804,17 @@ func _update_scores() -> void:
 			continue
 		var mark := "▶ " if id == local_id() else ""
 		var pen := "  ✎" if id == _drawer and _phase == Phase.DRAW else ""
-		lines.append("[color=#%s]%s%s  %d[/color]%s" % [_name_color(id).to_html(false), mark, get_player_name(id), _points[id], pen])
-	_scores.text = "\n".join(lines)
+		# Mit vielen Spielern zwei Spalten, sonst bleibt kein Platz für den Chat
+		var shown := get_player_name(id).left(10 if _is_crowd() else 64)
+		lines.append("[color=#%s]%s%s  %d[/color]%s" % [_name_color(id).to_html(false), mark, shown, _points[id], pen])
+	if _is_crowd():
+		_scores.text = "[table=2][cell expand=1]%s[/cell][/table]" % "[/cell][cell expand=1]".join(lines)
+	else:
+		_scores.text = "\n".join(lines)
+
+
+func _is_crowd() -> bool:
+	return players.size() > 8
 
 
 func _name_color(id: int) -> Color:

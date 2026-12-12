@@ -1,8 +1,9 @@
 extends RefCounted
 ## Fortschritt der Kosmetik als reine Daten: laden, zählen, freischalten. Ohne Autoloads,
-## damit tools/kosmetik_test.gd alles prüfen kann. Das Spiel nutzt es über CosmeticProgress.
+## damit tools/kosmetik_test.gd alles prüfen kann. Gezählt wird auf dem Server (PlayerStore),
+## der Client zeigt den Stand nur an (CosmeticProgress).
 ##
-## Aufbau der Daten (so stehen sie auch in user://kosmetik.json):
+## Aufbau der Daten (je Spieler auf dem Server in user://spieler.json):
 ##   counts         { rounds, wins, matches, match_wins, last_places, team_wins, points, best_streak }
 ##   minigame_wins  { Minispiel-ID: Siege }
 ##   streak         aktuelle Siegesserie
@@ -16,6 +17,10 @@ const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const COUNTS: Array[String] = ["rounds", "wins", "matches", "match_wins", "last_places", "team_wins",
 	"points", "best_streak"]
 const MAX_COUNT := 1000000
+## Mehr Runden nimmt die einmalige Übernahme alter lokaler Stände nicht an.
+const MAX_IMPORT_ROUNDS := 2000
+const MAX_IMPORT_UNLOCKED := 1000
+const MAX_POINTS_PER_ROUND := 10
 
 
 ## Bringt beliebige (alte, kaputte, fremde) Daten in die erwartete Form. Unbekannte
@@ -141,6 +146,54 @@ static func collect_unlocks(data: Dictionary) -> Array[Cosmetic]:
 			data["unlocked"].append(cosmetic.id)
 			fresh.append(cosmetic)
 	return fresh
+
+
+## Macht aus einem fremden Stand (vom Client, ungeprüft) einen glaubwürdigen: nur bekannte
+## Kosmetiks und Minispiele, begrenzte und zueinander passende Zähler.
+static func plausible(raw: Dictionary) -> Dictionary:
+	var data := normalize(null)
+	var raw_counts: Dictionary = raw["counts"] if raw.get("counts") is Dictionary else {}
+	var counts: Dictionary = data["counts"]
+	for key in COUNTS:
+		counts[key] = _count(raw_counts.get(key))
+	counts["rounds"] = mini(counts["rounds"], MAX_IMPORT_ROUNDS)
+	for limit: Array in [["wins", "rounds"], ["matches", "rounds"], ["match_wins", "matches"],
+			["team_wins", "wins"], ["best_streak", "wins"]]:
+		counts[limit[0]] = mini(counts[limit[0]], counts[limit[1]])
+	counts["last_places"] = mini(counts["last_places"], counts["rounds"] - counts["wins"])
+	counts["points"] = mini(counts["points"], counts["rounds"] * MAX_POINTS_PER_ROUND)
+	data["streak"] = mini(_count(raw.get("streak")), counts["best_streak"])
+	var raw_wins: Dictionary = raw["minigame_wins"] if raw.get("minigame_wins") is Dictionary else {}
+	var wins_left: int = counts["wins"]
+	for info in Cosmetic.MinigameRegistry.all_infos():
+		var wins := mini(_count(raw_wins.get(info.id)), wins_left)
+		if wins > 0:
+			data["minigame_wins"][info.id] = wins
+			wins_left -= wins
+	var raw_unlocked: Array = raw["unlocked"] if raw.get("unlocked") is Array else []
+	if raw_unlocked.size() <= MAX_IMPORT_UNLOCKED:
+		for cosmetic in CosmeticRegistry.all():
+			if raw_unlocked.has(cosmetic.id):
+				data["unlocked"].append(cosmetic.id)
+	var equipped := CosmeticRegistry.sanitize(raw.get("equipped"))
+	for slot: String in equipped:
+		if is_unlocked(CosmeticRegistry.get_cosmetic(equipped[slot]), data):
+			data["equipped"][slot] = equipped[slot]
+	return data
+
+
+## Nimmt einen anderen Stand in data auf. Von jedem Zähler gilt der höhere, so zählt nichts doppelt.
+static func merge(data: Dictionary, other: Dictionary) -> void:
+	for key in COUNTS:
+		data["counts"][key] = maxi(data["counts"][key], other["counts"][key])
+	for key: String in other["minigame_wins"]:
+		data["minigame_wins"][key] = maxi(int(data["minigame_wins"].get(key, 0)), other["minigame_wins"][key])
+	data["streak"] = maxi(data["streak"], other["streak"])
+	for id: String in other["unlocked"]:
+		if not data["unlocked"].has(id):
+			data["unlocked"].append(id)
+	if data["equipped"].is_empty():
+		data["equipped"] = other["equipped"].duplicate()
 
 
 static func _count(value: Variant) -> int:

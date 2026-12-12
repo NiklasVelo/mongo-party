@@ -12,7 +12,7 @@ mkdir -p "$O"
   exec timeout -k 2 "$T" godot --path . --audio-driver Dummy --resolution 960x540 res://tools/modus_bild.tscn -- --no-intro --host $P --name Alex --bot --auto-ready --auto-start $((N+1)) --rounds 3 --quick --minigame "$M" --records "$O/rekorde.json" $EXTRA --bilder "$O" $K > "$O/host.log" 2>&1 ) &
 HOST=$!
 until grep -q "Phase\|Beigetreten\|ERROR" "$O/host.log" 2>/dev/null || ! kill -0 $HOST 2>/dev/null; do sleep 0.5; done
-NAMES=(Mika Lena Tim Nora Finn Paula Olli)
+NAMES=(Mika Lena Tim Nora Finn Paula Olli Emma Ben Ida Max)
 for i in $(seq 1 $N); do timeout "$T" godot --headless --path . --max-fps 20 res://tools/modus_bild.tscn -- --no-intro --join $P --name "${NAMES[i-1]}" --bot --auto-ready > "$O/bot$i.log" 2>&1 & BOTS="$BOTS $!"; sleep 0.2; done
 wait $HOST
 kill $BOTS 2>/dev/null

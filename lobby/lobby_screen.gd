@@ -10,7 +10,8 @@ const ModeMenu := preload("res://ui/mode_menu.gd")
 const Wardrobe := preload("res://ui/wardrobe.gd")
 
 @onready var _info_label: Label = %InfoLabel
-@onready var _player_list: VBoxContainer = %PlayerList
+@onready var _player_list: GridContainer = %PlayerList
+@onready var _panel: PanelContainer = $Center/Panel
 @onready var _color_grid: GridContainer = %ColorGrid
 @onready var _rounds_spin: SpinBox = %RoundsSpin
 @onready var _hint_label: Label = %HintLabel
@@ -88,6 +89,10 @@ func _refresh() -> void:
 	for child in _player_list.get_children():
 		child.queue_free()
 	var ready_count := 0
+	# Ab neun Spielern zwei Spalten in einem breiteren Fenster, sonst wird die Lobby zu hoch
+	var crowd := NetworkManager.players.size() > 8
+	_player_list.columns = 2 if crowd else 1
+	_panel.custom_minimum_size.x = 820.0 if crowd else 560.0
 	for id in NetworkManager.get_sorted_ids():
 		var info: Dictionary = NetworkManager.players[id]
 		if info["ready"]:
@@ -142,6 +147,7 @@ func _refresh() -> void:
 func _make_player_row(id: int, info: Dictionary, is_leader: bool, is_me: bool) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var swatch := ColorRect.new()
 	swatch.custom_minimum_size = Vector2(24, 24)
