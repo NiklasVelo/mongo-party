@@ -933,11 +933,23 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 ## Spelling Bee
 
 - Die Spieler stehen auf einer Bühne und sind nacheinander dran (`minigames/spelling_bee/`), nur
-  solo, 1–12 Spieler. Ein Wort ist kurz zu sehen (0,9 s + 0,08 s je Buchstabe), verschwindet und
-  muss eingetippt werden (3 s + 0,4 s je Buchstabe). Falsch oder zu langsam = raus. Groß- und
+  solo, 1–12 Spieler. Das Wort wird **vorgelesen** (nicht angezeigt) und
+  muss danach eingetippt werden (3 s + 0,4 s je Buchstabe). Falsch oder zu langsam = raus. Groß- und
   Kleinschreibung zählt („Hund“ richtig, „hund“ falsch; Idee aus dem Discord), ebenso Umlaute
   und ß; nur ein großes ẞ gilt als ß. Die Ansage sagt das, und wer nur an Groß/klein scheitert,
   bekommt das als Hinweis. Was bei Zeitablauf dasteht, gilt auch ohne Enter.
+- Sprachausgabe: Alle Wörter liegen als Ogg-Clips in **einer** Datei, `assets/woerter/spelling_bee.bin`
+  (zlib-gepackt, rund 8 MB, Stimme „thorsten“ von Piper, CC0; Aufbau und Laden in
+  `minigames/spelling_bee/word_audio.gd`). Jeder Rechner spielt die Clips selbst ab, so hören auch
+  Clients das Wort, ohne dass eine Systemstimme (Godot-TTS) nötig wäre: Die fehlt unter Linux oft
+  und klingt überall anders. Wer dran ist, kann das Wort mit der **Leertaste** oder dem Knopf
+  „Nochmal hören“ erneut abspielen (Wörter haben kein Leerzeichen, die Taste ist also frei). Server
+  und Clients lesen die Länge aus demselben Clip, die Tippzeit beginnt nach dem Vorlesen + 0,4 s.
+  Fehlt zu einem Wort der Clip (Datei nicht neu erzeugt), wird es wie früher kurz angezeigt.
+  Nach dem Ändern von `spelling_bee.txt` die Datei neu erzeugen (bleibt für alte Wörter gleich):
+  `python3 -m venv V && V/bin/pip install piper-tts soundfile`, Stimme laden (Pfad im Skriptkopf), dann
+  `V/bin/python tools/spelling_bee_sprache.py --stimme …onnx`; `--pruefen` prüft ohne Piper, dass
+  Liste und Datei zusammenpassen.
 - Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es Knöpfe für ä, ö, ü,
   ß, Ä, Ö und Ü.
 - Sechs Stufen, jede Runde wird schwieriger; die schwierigste läuft dreimal, dann gewinnen alle,

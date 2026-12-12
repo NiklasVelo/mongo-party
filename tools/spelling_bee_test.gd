@@ -5,6 +5,7 @@ extends SceneTree
 
 const Rules := preload("res://minigames/spelling_bee/rules.gd")
 const WordList := preload("res://minigames/spelling_bee/word_list.gd")
+const WordAudio := preload("res://minigames/spelling_bee/word_audio.gd")
 
 var _failed := 0
 var _checks := 0
@@ -12,6 +13,7 @@ var _checks := 0
 
 func _initialize() -> void:
 	_test_words()
+	_test_audio()
 	_test_input()
 	_test_schedule()
 	_test_rounds()
@@ -52,6 +54,29 @@ func _test_words() -> void:
 	var parsed := WordList.parse("# x\n[2]\nHaus\r\n\nzwei Wörter\nBaum1\n[3]\nMaß\n")
 	_check(parsed == { 2: ["Haus"], 3: ["Maß"] }, "falsch gelesen: %s" % parsed)
 	_check(WordList.pick(99) != "", "unbekannte Stufe")
+
+
+func _test_audio() -> void:
+	# Jedes Wort der Liste muss einen Clip haben (sonst würde es doch angezeigt)
+	var missing := 0
+	var longest := 0.0
+	for level in range(1, Rules.LEVELS + 1):
+		for word in WordList.words(level):
+			if not WordAudio.has(word):
+				missing += 1
+				if missing <= 5:
+					printerr("keine Sprachausgabe: ", word)
+	_check(missing == 0, "%d Wörter ohne Sprachausgabe" % missing)
+	for word in ["Aal", "Schmetterling", "Straße", "Ärmel"]:
+		var stream := WordAudio.stream_for(word)
+		_check(stream != null, "kein Clip für " + word)
+		if stream != null:
+			longest = maxf(longest, stream.get_length())
+			_check(stream.get_length() > 0.2 and stream.get_length() < 4.0, "Länge von %s: %f" % [word, stream.get_length()])
+	_check(is_equal_approx(WordAudio.speak_time("Aal"), WordAudio.length("Aal") + WordAudio.PAUSE), "Sprechzeit")
+	_check(not WordAudio.has("Gibtsnicht") and WordAudio.stream_for("Gibtsnicht") == null, "Clip für unbekanntes Wort")
+	_check(WordAudio.length("Gibtsnicht") == WordAudio.FALLBACK_LENGTH, "Ersatzlänge")
+	_check(WordAudio.parse(PackedByteArray()).is_empty() and WordAudio.parse("SBW1xxxx".to_utf8_buffer()).is_empty(), "kaputte Datei")
 
 
 func _test_input() -> void:
