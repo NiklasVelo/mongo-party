@@ -12,5 +12,5 @@ scene_path = "res://minigames/pferderennen/pferderennen.tscn"
 supports_solo = true
 supports_teams = false
 min_players = 1
-max_players = 8
+max_players = 12
 max_duration = 75.0

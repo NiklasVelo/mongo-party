@@ -992,7 +992,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Pferderennen
 
-Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 8 Spieler, kein Rekord).
+Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spieler, kein Rekord).
 
 - **Ablauf:** 15 Sekunden Zeit, heimlich auf eines von fünf Pferden zu tippen (Tasten 1 bis 5 oder
   Mausklick; mehrere dürfen dasselbe Pferd wählen). Der Tipp gilt sofort und endgültig; sind alle

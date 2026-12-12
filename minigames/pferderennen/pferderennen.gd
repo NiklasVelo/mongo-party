@@ -303,10 +303,12 @@ func _horse_progress(horse: int) -> float:
 
 func _move_horses() -> void:
 	var lead_x := START_X
+	var rear_x := INF
 	for i in _horses.size():
 		var p := _horse_progress(i)
 		var x := START_X + p * TRACK_LENGTH
 		lead_x = maxf(lead_x, x)
+		rear_x = minf(rear_x, x)
 		var horse := _horses[i]
 		horse.position.x = x
 		var running := _state == State.RACE and p < 1.0
@@ -316,17 +318,18 @@ func _move_horses() -> void:
 		for leg_index in 4:
 			var leg: Node3D = _legs[i][leg_index]
 			leg.rotation.z = swing if leg_index % 3 == 0 else -swing
-	_place_camera(lead_x, false)
+	_place_camera((lead_x + rear_x) / 2.0 if rear_x != INF else lead_x, false)
 
 
-func _place_camera(lead_x: float, instant: bool) -> void:
+## pack_x: Mitte des Felds (zwischen Spitze und Schlusslicht), damit alle Pferde im Bild bleiben.
+func _place_camera(pack_x: float, instant: bool) -> void:
 	var focus := 8.0
 	if _state == State.RACE or _state == State.REVEAL:
-		focus = clampf(lead_x + 3.0, 8.0, CAMERA_MAX_X)
-	var goal := Vector3(focus, 5.5, 15.0)
+		focus = clampf(pack_x + 3.0, 8.0, CAMERA_MAX_X)
+	var goal := Vector3(focus, 7.0, 19.0)
 	var delta := get_process_delta_time()
 	_camera.position = goal if instant else _camera.position.lerp(goal, 1.0 - exp(-3.0 * delta))
-	_camera.look_at(Vector3(_camera.position.x + 2.0, 1.0, 0.0))
+	_camera.look_at(Vector3(_camera.position.x, 0.8, 0.0))
 
 
 # --- Aufbau der Welt -----------------------------------------------------------------
@@ -429,9 +432,9 @@ func _lane_color(i: int) -> Color:
 func _build_stand(p_players: Array[int]) -> void:
 	var finish_x := START_X + TRACK_LENGTH
 	var back_z := -(LANE_WIDTH * RaceCourse.COUNT / 2.0) - 4.5
-	_add_box(_stand_root, Vector3(15.0, 0.6, 2.4), Vector3(finish_x - 6.0, 0.3, back_z), Color(0.5, 0.5, 0.55), SurfaceMaterial.Kind.STONE)
-	_add_box(_stand_root, Vector3(15.0, 1.4, 2.4), Vector3(finish_x - 6.0, 0.7, back_z - 2.4), Color(0.5, 0.5, 0.55), SurfaceMaterial.Kind.STONE)
-	_add_box(_stand_root, Vector3(15.0, 0.1, 6.0), Vector3(finish_x - 6.0, 4.6, back_z - 1.4), Color(0.8, 0.25, 0.25), SurfaceMaterial.Kind.WOOD)
+	_add_box(_stand_root, Vector3(19.0, 0.6, 2.4), Vector3(finish_x - 8.0, 0.3, back_z), Color(0.5, 0.5, 0.55), SurfaceMaterial.Kind.STONE)
+	_add_box(_stand_root, Vector3(19.0, 1.4, 2.4), Vector3(finish_x - 8.0, 0.7, back_z - 2.4), Color(0.5, 0.5, 0.55), SurfaceMaterial.Kind.STONE)
+	_add_box(_stand_root, Vector3(19.0, 0.1, 6.0), Vector3(finish_x - 8.0, 4.6, back_z - 1.4), Color(0.8, 0.25, 0.25), SurfaceMaterial.Kind.WOOD)
 	for i in p_players.size():
 		var id := p_players[i]
 		var character: Character = CharacterScene.instantiate()
@@ -439,7 +442,7 @@ func _build_stand(p_players: Array[int]) -> void:
 		character.setup_for_player(id)
 		var row := i % 2
 		var column := i / 2
-		character.position = Vector3(finish_x - 11.0 + column * 3.2 + row * 1.6, 0.6 + row * 0.8, back_z - row * 2.4)
+		character.position = Vector3(finish_x - 16.0 + column * 2.4 + row * 1.2, 0.6 + row * 0.8, back_z - row * 2.4)
 		character.rotation.y = 0.0
 		character.anim = "idle"
 		_characters[id] = character
@@ -548,14 +551,15 @@ func _fill_reveal() -> void:
 		child.queue_free()
 	var head := Label.new()
 	head.text = "Gewonnen hat %s!" % RaceCourse.HORSES[_winner]
-	head.add_theme_font_size_override("font_size", 28)
+	var size := 24 if players.size() <= 8 else 19
+	head.add_theme_font_size_override("font_size", size + 4)
 	_reveal_box.add_child(head)
 	for id in players:
 		var pick: int = _revealed.get(id, -1)
 		var row := Label.new()
 		var result := "gewonnen" if pick == _winner else "verloren"
 		row.text = "%s  –  %s  –  %s" % [get_player_name(id), RaceCourse.HORSES[pick] if pick >= 0 else "kein Pferd", result]
-		row.add_theme_font_size_override("font_size", 24)
+		row.add_theme_font_size_override("font_size", size)
 		row.add_theme_color_override("font_color", NetworkManager.get_player_color(id).lightened(0.45) if pick == _winner \
 				else Color(0.75, 0.75, 0.78))
 		_reveal_box.add_child(row)

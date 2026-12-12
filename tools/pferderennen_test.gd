@@ -17,7 +17,7 @@ var _rankings: Array = []
 func _ready() -> void:
 	# Host ohne Netzwerk: Anfragen landen direkt beim „Server“, der Host ist Spieler 1
 	NetworkManager.mode = NetworkManager.Mode.HOST
-	for id in range(1, 5):
+	for id in range(1, 13):
 		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
 	await _frames(2)
 	_test_info()
@@ -26,6 +26,7 @@ func _ready() -> void:
 	await _test_flow()
 	await _test_secret_and_late()
 	await _test_no_pick()
+	await _test_twelve()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -42,10 +43,10 @@ func _frames(count: int) -> void:
 		await get_tree().process_frame
 
 
-func _start() -> Minigame:
+func _start(count := 4) -> Minigame:
 	var game: Minigame = GameScene.instantiate()
 	game.info = MinigameRegistry.get_info("pferderennen")
-	for id in range(1, 5):
+	for id in range(1, count + 1):
 		game.players.append(id)
 	add_child(game)
 	game.set_process(false) # die Zeit läuft nur, wenn der Test sie vorspult
@@ -69,7 +70,7 @@ func _test_info() -> void:
 	var info := MinigameRegistry.get_info("pferderennen")
 	_check(info != null and info.title == "Pferderennen", "nicht angemeldet")
 	_check(info.supports_solo and not info.supports_teams, "muss ein Solo-Spiel sein")
-	_check(info.min_players == 1 and info.max_players == 8, "Spielerzahl")
+	_check(info.min_players == 1 and info.max_players == 12, "Spielerzahl")
 	_check(info.max_duration > 40.0, "Zeitlimit zu knapp für Wahl, Rennen und Auflösung")
 	_check(info.description.count(".") <= 2, "Beschreibung länger als zwei Sätze")
 	_check(MinigameRegistry.any_playable(1, false, []), "mit einem Spieler nicht spielbar")
@@ -215,3 +216,35 @@ func _test_no_pick() -> void:
 			_check(_rankings[0].size() == 1 and _rankings[0][0].size() == 4, "Niemand richtig: alle gleich: %s" % [_rankings[0]])
 		game.queue_free()
 		await _frames(1)
+
+
+## Zwölf Spieler: alle haben eine Figur auf der Tribüne (nicht übereinander), Wertung und Auflösung stimmen.
+func _test_twelve() -> void:
+	var game := _start(12)
+	await _frames(1)
+	_check(game._characters.size() == 12, "nicht für alle zwölf eine Figur")
+	var spots := {}
+	for character: Node3D in game._characters.values():
+		spots[Vector2i(roundi(character.position.x * 10), roundi(character.position.z * 10) * 1000 + roundi(character.position.y * 10))] = true
+	_check(spots.size() == 12, "Figuren stehen übereinander")
+	for id in range(1, 13):
+		if id == 1:
+			game._pick(0)
+		else:
+			game._picks[id] = id % 5
+			game._has_picked[id] = true
+	_until(game, func() -> bool: return game._state == game.State.REVEAL)
+	_check(game._revealed.size() == 12, "Auflösung nicht für alle zwölf")
+	_check(game._reveal_box.get_child_count() >= 12, "Tafel ohne zwölf Zeilen")
+	_until(game, func() -> bool: return not _rankings.is_empty())
+	var ranking: Array = _rankings[0]
+	var total := 0
+	for place: Array in ranking:
+		total += place.size()
+	_check(total == 12, "Rangliste mit %d statt 12 Spielern" % total)
+	for id in range(1, 13):
+		var wins: bool = game._picks.get(id, -1) == game._winner
+		var in_first: bool = ranking[0].has(id)
+		_check(in_first == wins or ranking.size() == 1, "Spieler %d falsch gewertet" % id)
+	game.queue_free()
+	await _frames(1)
