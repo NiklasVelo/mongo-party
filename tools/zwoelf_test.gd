@@ -32,7 +32,7 @@ const FLYING: Array[String] = ["flieger", "battle_royale", "kartrennen", "seifen
 ## Jeder sieht nur die eigene Figur.
 const ALONE: Array[String] = ["lampenfieber"]
 ## Der Server verteilt beim Start neue Plätze; hier im Test ziehen die Figuren ohne Spieler nicht um.
-const SERVER_SPAWNS: Array[String] = ["scharfschuetzen", "sumo_ring", "lasertag", "runner_sniper", "verstecken", "flieger"]
+const SERVER_SPAWNS: Array[String] = ["scharfschuetzen", "sumo_ring", "kissenschlacht", "lasertag", "runner_sniper", "verstecken", "flieger"]
 
 var _failed := 0
 var _checks := 0
@@ -194,10 +194,10 @@ func _test_minigame(info: MinigameInfo) -> void:
 		for mutation in info.mutations:
 			if count >= mutation.min_players:
 				await _play(info, count, 0, mutation.id)
-		for team_count in Teams.valid_team_counts(count):
+		for team_count in Teams.team_counts(count, info.uneven_teams):
 			var size := count / team_count
-			if info.supports_teams and team_count <= info.max_teams and (info.team_size <= 0 or info.team_size == size) \
-					and (info.team_sizes.is_empty() or info.team_sizes.has(size)):
+			if info.supports_teams and team_count <= info.max_teams and (info.uneven_teams or (info.team_size <= 0 or info.team_size == size) \
+					and (info.team_sizes.is_empty() or info.team_sizes.has(size))):
 				await _play(info, count, team_count, "")
 	print("%-18s %.1f s" % [info.id, (Time.get_ticks_msec() - begin) / 1000.0])
 
@@ -310,7 +310,7 @@ func _check_server_spawns(what: String, game: Minigame) -> void:
 	var spots: Array[Vector3] = []
 	var by_id := {}
 	match game.info.id:
-		"scharfschuetzen", "sumo_ring":
+		"scharfschuetzen", "sumo_ring", "kissenschlacht":
 			by_id = game.call("_choose_spawns", _ids)
 		"flieger":
 			by_id = game.call("_spawn_points", _ids)

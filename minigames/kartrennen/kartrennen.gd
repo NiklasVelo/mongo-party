@@ -2,6 +2,9 @@ extends Minigame
 ## Kartrennen: 3 Runden auf einem Rundkurs. Jeder fährt sein Kart selbst (client-autoritativ,
 ## wie im Flieger), der Server zählt Runden und Plätze aus den gemeldeten Positionen.
 ## Driften (Leertaste beim Lenken) lädt einen Mini-Boost, Boost-Felder geben Tempo.
+## Rempler: Der Server rechnet mit der Rammphysik (minigames/shared/ram_physics.gd), wer wen rammt,
+## und schickt jedem Fahrer seine Tempoänderung (Schub nach vorn/hinten aufs Tempo, zur Seite als
+## Rutschen, nach oben als Hüpfer).
 
 const Track := preload("res://minigames/kartrennen/track.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
@@ -10,8 +13,15 @@ const CmdLine := preload("res://core/cmdline.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const Highscores := preload("res://core/highscores.gd")
+const RamPhysics := preload("res://minigames/shared/ram_physics.gd")
 
 const LAPS := 3
+## Mutation: Gas/Bremse und Lenkung vertauscht, dafür nur MIXED_UP_LAPS Runden. Gilt nur für
+## Menschen (Bots fahren normal). Ohne Rekorde und Bestenliste, die gelten für die normale Runde.
+const MIXED_UP := "verdreht"
+const MIXED_UP_LAPS := 1
+const HINT := "{move_forward.1} Gas · {move_back.1} Bremse/Rückwärts · {move_left.1}/{move_right.1} lenken · {jump} beim Lenken: Driften (lange driften = Boost) · {interact}: Hupe"
+const MIXED_UP_HINT := "Vertauscht! {move_back.1} Gas · {move_forward.1} Bremse/Rückwärts · {move_right.1}/{move_left.1} lenken · {jump} beim Lenken: Driften · {interact}: Hupe"
 const TIME_LIMIT := 210.0
 ## Nach dem ersten Zieleinlauf haben die anderen noch so lange Zeit
 const AFTER_FIRST := 30.0
@@ -58,6 +68,9 @@ const DRAFT_CHARGE := 1.2
 const DRAFT_TOP := 1.12
 const DRAFT_BOOST := 0.9
 const KART_RADIUS := 0.95
+## Rempler: So schnell (1/s) baut sich das Rutschen zur Seite ab, so schwer zieht es den Hüpfer zurück
+const KNOCK_DECAY := 2.4
+const HOP_GRAVITY := 22.0
 ## Die Hupe ist die Aufnahme einer Schiffshupe (2,4 s), 5-mal so schnell abgespielt: hoch und 0,5 s kurz
 const HORN_PITCH := 5.0
 const HORN_VOLUME := -12.0
@@ -84,12 +97,18 @@ var _drift_time := 0.0 # geladene Zeit, siehe DRIFT_LEVEL_1
 var _drift_dir := 0.0
 var _drift_tail := 0.0 # Optik: aktueller Winkel des Hecks
 var _boost := 0.0
+var _knock := Vector2.ZERO # Rutschen nach einem Rempler (m/s, Welt)
+var _hop := 0.0 # Höhe über der Fahrbahn nach einem Rempler
+var _hop_vel := 0.0
 var _draft := 0.0 # 0..1 Windschatten-Ladung
 var _hint := -1
 var _send_timer := 0.0
 var _horns: Dictionary = {} # id -> AudioStreamPlayer3D der letzten Hupe
 var _finished_local := false
 var _is_bot := false
+## Rundenzahl dieser Partie (LAPS, mit Mutation MIXED_UP_LAPS) und ob die Steuerung vertauscht ist
+var _lap_count := LAPS
+var _mixed_up := false
 var _bot_offset := 0.0
 
 # Netz: id -> {pos, heading, speed, steer, drift, boost}
@@ -105,6 +124,8 @@ var _finish_order: Array[int] = []
 var _finish_times: Dictionary = {}
 var _lap_timer := LapTimer.new(_track)
 var _broadcast_timer := 0.0
+var _rams := RamPhysics.new()
+var _bump_count := 0
 # Alle: Fortschritt/Platz aus Server-Broadcast
 var _progress: Dictionary = {}
 var _laps: Dictionary = {}
@@ -134,6 +155,8 @@ var _message_time := 0.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_mixed_up = has_mutation(MIXED_UP)
+	_lap_count = MIXED_UP_LAPS if _mixed_up else LAPS
 	_track.build(_world)
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	_bot_offset = randf_range(-2.5, 2.5)
@@ -148,7 +171,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		kart.position = grid[i][0]
 		kart.rotation.y = grid[i][1]
 		_karts[id] = kart
-		_net[id] = { "pos": grid[i][0], "heading": grid[i][1], "speed": 0.0, "steer": 0.0, "drift": 0, "boost": false }
+		_net[id] = { "pos": grid[i][0], "heading": grid[i][1], "speed": 0.0, "steer": 0.0, "drift": 0, "boost": false,
+				"vel": Vector3.ZERO }
 		_progress[id] = 0.0
 		_laps[id] = 0
 		if is_server():
@@ -234,6 +258,9 @@ func _drive(delta: float) -> void:
 		throttle = Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
 		steer = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
 		drift_key = Input.is_action_pressed("jump")
+		if _mixed_up:
+			throttle = -throttle
+			steer = -steer
 	_steer = lerpf(_steer, steer, 1.0 - exp(-10.0 * delta))
 	var pos2 := Vector2(_pos.x, _pos.z)
 	_hint = _track.nearest(pos2, _hint)
@@ -306,7 +333,13 @@ func _drive(delta: float) -> void:
 		_vel = _vel.rotated(slide).normalized() * pace
 	else:
 		_vel = _vel.lerp(forward * _speed, 1.0 - exp(-GRIP * delta))
-	pos2 += _vel * delta
+	pos2 += (_vel + _knock) * delta
+	_knock = _knock.lerp(Vector2.ZERO, 1.0 - exp(-KNOCK_DECAY * delta))
+	if _hop > 0.0 or _hop_vel > 0.0:
+		_hop_vel -= HOP_GRAVITY * delta
+		_hop = maxf(0.0, _hop + _hop_vel * delta)
+		if _hop <= 0.0:
+			_hop_vel = 0.0
 	# Andere Karts wegschieben
 	for id: int in _karts:
 		if id == local_id():
@@ -331,7 +364,10 @@ func _drive(delta: float) -> void:
 			if into > 6.0:
 				_kick(0.0, 0.5)
 				Sfx.play("kart_crash", -10.0, 0.1)
-	_pos = Vector3(pos2.x, 0.0, pos2.y)
+		var knock_in := _knock.dot(n * signf(lat))
+		if knock_in > 0.0:
+			_knock -= n * signf(lat) * knock_in * 1.5
+	_pos = Vector3(pos2.x, _hop, pos2.y)
 	kart.position = _pos
 	_drift_tail = lerpf(_drift_tail, _drift_dir * DRIFT_TAIL_ANGLE if _drifting else 0.0, 1.0 - exp(-10.0 * delta))
 	kart.rotation.y = _heading + _drift_tail
@@ -340,7 +376,9 @@ func _drive(delta: float) -> void:
 	_send_timer -= delta
 	if _send_timer <= 0.0 and not _done:
 		_send_timer = SEND_INTERVAL
-		var state := [_pos, kart.rotation.y, _speed, _steer, drift_level, _boost > 0.0, RemoteMotion.clock()]
+		var moving := _vel + _knock
+		var state := [_pos, kart.rotation.y, _speed, _steer, drift_level, _boost > 0.0, RemoteMotion.clock(),
+				Vector3(moving.x, _hop_vel, moving.y)]
 		if is_server():
 			_store_state(local_id(), state)
 		else:
@@ -393,9 +431,9 @@ func _rpc_state(state: Array) -> void:
 
 ## Prüft Typen und Werte eines Zustands vom Client.
 func _is_valid_state(s: Array) -> bool:
-	return s.size() == 7 and s[0] is Vector3 and s[0].is_finite() and s[0].length() < 10000.0 \
+	return s.size() == 8 and s[0] is Vector3 and s[0].is_finite() and s[0].length() < 10000.0 \
 			and [s[1], s[2], s[3], s[6]].all(func(v: Variant) -> bool: return v is float and is_finite(v)) \
-			and s[4] is int and s[5] is bool
+			and s[4] is int and s[5] is bool and s[7] is Vector3 and s[7].is_finite() and s[7].length() < 100.0
 
 
 ## E: Hupe, ohne Abklingzeit. Man selbst hört sie sofort, die anderen über den Server.
@@ -443,7 +481,9 @@ func _play_horn(id: int) -> void:
 
 
 func _store_state(id: int, s: Array) -> void:
-	_net[id] = { "pos": s[0], "heading": s[1], "speed": s[2], "steer": s[3], "drift": s[4], "boost": s[5], "t": s[6] }
+	# Tempo als Vektor (für Rempler); ältere Zustände ohne ihn: aus Richtung und Tempo
+	var vel: Vector3 = s[7] if s.size() > 7 else Vector3(-sin(s[1]), 0.0, -cos(s[1])) * float(s[2])
+	_net[id] = { "pos": s[0], "heading": s[1], "speed": s[2], "steer": s[3], "drift": s[4], "boost": s[5], "t": s[6], "vel": vel }
 	if id != local_id():
 		if not _buffers.has(id):
 			_buffers[id] = _new_motion(id)
@@ -464,8 +504,8 @@ func _apply_progress(progress: Dictionary, laps: Dictionary) -> void:
 	for id: int in laps:
 		var before: int = _laps.get(id, 0)
 		_laps[id] = laps[id]
-		if id == local_id() and laps[id] > before and laps[id] < LAPS:
-			_show_message("Letzte Runde!" if laps[id] == LAPS - 1 else "Runde %d / %d" % [laps[id] + 1, LAPS], 1.5)
+		if id == local_id() and laps[id] > before and laps[id] < _lap_count:
+			_show_message("Letzte Runde!" if laps[id] == _lap_count - 1 else "Runde %d / %d" % [laps[id] + 1, _lap_count], 1.5)
 
 
 func _server_tick(delta: float) -> void:
@@ -489,7 +529,7 @@ func _server_tick(delta: float) -> void:
 		# Genauer als der Stützpunkt, sonst wären dicht beieinander Fahrende gleichauf
 		_sv_progress[id] = _sv_lap[id] * _track.length + _track.cum[idx] \
 				+ (Vector2(p.x, p.z) - _track.points[idx]).dot(_track.tangents[idx])
-		if _running and _sv_lap[id] >= LAPS and not _is_closed():
+		if _running and _sv_lap[id] >= _lap_count and not _is_closed():
 			_finish_order.append(id)
 			_finish_times[id] = _time
 			_on_finished(id, _finish_order.size(), _time)
@@ -500,14 +540,52 @@ func _server_tick(delta: float) -> void:
 		var states := {}
 		for id: int in _net:
 			var s: Dictionary = _net[id]
-			states[id] = [s["pos"], s["heading"], s["speed"], s["steer"], s["drift"], s["boost"], s.get("t", 0.0)]
+			states[id] = [s["pos"], s["heading"], s["speed"], s["steer"], s["drift"], s["boost"], s.get("t", 0.0), s["vel"]]
 		var laps := {}
 		for id: int in _sv_lap:
 			laps[id] = maxi(0, _sv_lap[id])
 		_apply_progress(_sv_progress.duplicate(), laps)
 		rpc_clients(&"_rpc_states", states, _sv_progress, laps)
 	if _running:
+		_server_rams(delta)
 		_check_end()
+
+
+## Rempler aus den gemeldeten Zuständen (nur Server); wer schon im Ziel ist, fährt außer Konkurrenz.
+func _server_rams(delta: float) -> void:
+	var bodies := []
+	for id: int in _karts:
+		if _net.has(id) and not _finish_order.has(id):
+			bodies.append({ "id": id, "pos": _net[id]["pos"], "vel": _net[id]["vel"], "radius": KART_RADIUS })
+	for hit in _rams.step(bodies, delta):
+		_bump_count += 1
+		_on_bump(hit["a"], hit["dv_a"], hit["b"], hit["dv_b"], hit["point"], hit["strength"])
+		rpc_clients(&"_rpc_bump", hit["a"], hit["dv_a"], hit["b"], hit["dv_b"], hit["point"], hit["strength"])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_bump(a: int, dv_a: Vector3, b: int, dv_b: Vector3, point: Vector3, strength: float) -> void:
+	_on_bump(a, dv_a, b, dv_b, point, strength)
+
+
+## Rempler: Das eigene Kart bekommt seine Tempoänderung, alle hören es krachen.
+func _on_bump(a: int, dv_a: Vector3, b: int, dv_b: Vector3, point: Vector3, strength: float) -> void:
+	var id := local_id()
+	if (a == id or b == id) and _karts.has(id) and not _finished_local:
+		apply_bump(dv_a if a == id else dv_b)
+		_kick(0.0, 0.5)
+	if not NetworkManager.is_dedicated_server():
+		Sfx.play_at("kart_crash" if strength > 9.0 else "rempler", point, -8.0 if strength > 9.0 else -10.0, 14.0, 0.1)
+
+
+## Tempoänderung von einem Rempler: nach vorn/hinten aufs Tempo, zur Seite als Rutschen, nach oben als Hüpfer.
+func apply_bump(dv: Vector3) -> void:
+	var forward := Vector2(-sin(_heading), -cos(_heading))
+	var flat := Vector2(dv.x, dv.z)
+	var along := flat.dot(forward)
+	_speed = maxf(_speed + along, -REVERSE_MAX * 1.5)
+	_knock += flat - forward * along
+	_hop_vel = maxf(_hop_vel, dv.y)
 
 
 func _check_end() -> void:
@@ -537,6 +615,7 @@ func _finish_game() -> void:
 	var scores := {}
 	for i in order.size():
 		scores[order[i]] = order.size() - i
+	NetworkManager.log_info("Kartrennen: Rempler %d" % _bump_count)
 	_on_game_over(order)
 	rpc_clients(&"_rpc_game_over", order)
 	finish(make_ranking(scores))
@@ -563,7 +642,8 @@ func _rpc_player_left(id: int) -> void:
 
 
 func _on_finished(id: int, place: int, time: float) -> void:
-	report_record([id], time) # tut nur auf dem Server etwas
+	if not _mixed_up:
+		report_record([id], time) # tut nur auf dem Server etwas
 	_finish_times[id] = time
 	if not _finish_order.has(id):
 		_finish_order.append(id)
@@ -580,7 +660,8 @@ func _on_finished(id: int, place: int, time: float) -> void:
 
 ## Jemand hat eine gültige Runde fertig gefahren.
 func _on_lap(id: int, time: float) -> void:
-	report_board(id, time) # tut nur auf dem Server etwas
+	if not _mixed_up:
+		report_board(id, time) # tut nur auf dem Server etwas
 	var record_before := _lap_record()
 	if time < _race_best_lap["value"]:
 		_race_best_lap = { "value": time, "name": get_player_name(id) }
@@ -589,7 +670,7 @@ func _on_lap(id: int, time: float) -> void:
 	_last_lap = time
 	if _best_lap <= 0.0 or time < _best_lap:
 		_best_lap = time
-	if record_before.is_empty() or time < record_before["value"]:
+	if not _mixed_up and (record_before.is_empty() or time < record_before["value"]):
 		_lap_flash = 4.0
 
 
@@ -612,6 +693,7 @@ func _on_player_left(id: int) -> void:
 		_karts[id].queue_free()
 		_karts.erase(id)
 	_net.erase(id)
+	_rams.forget(id)
 	_progress.erase(id)
 	if _sync_debug:
 		_sync_debug.untrack(id)
@@ -714,7 +796,7 @@ func _update_hud(delta: float) -> void:
 	if _message_time <= 0.0 and _center_label and not _done:
 		_center_label.text = ""
 	var own := _karts.has(local_id())
-	var lap := clampi(int(_laps.get(local_id(), 0)) + 1, 1, LAPS)
+	var lap := clampi(int(_laps.get(local_id(), 0)) + 1, 1, _lap_count)
 	var left := maxf(0.0, TIME_LIMIT - _time)
 	var extra := ""
 	if not _finish_order.is_empty() and not _done:
@@ -722,7 +804,7 @@ func _update_hud(delta: float) -> void:
 		extra = "  ·  Ziel schließt in %d s" % ceili(left)
 	elif left < 15.0 and _running:
 		extra = "  ·  noch %d s" % ceili(left)
-	_status_label.text = ("Runde %d / %d  ·  %s%s" % [lap, LAPS, _fmt_time(_time), extra]) if own \
+	_status_label.text = ("Runde %d / %d  ·  %s%s" % [lap, _lap_count, _fmt_time(_time), extra]) if own \
 			else "Kartrennen  ·  %s%s" % [_fmt_time(_time), extra]
 	_lap_flash -= delta
 	_lap_label.modulate = Color(1, 0.82, 0.25) if _lap_flash > 0.0 else Color.WHITE
@@ -739,8 +821,7 @@ func _update_hud(delta: float) -> void:
 		var tail := ("  " + _fmt_time(_finish_times[id])) if _finish_times.has(id) else ""
 		lines.append("[color=#%s]%s%d. %s%s[/color]" % [color, mark, _place_of(id), get_player_name(id), tail])
 	_board.text = "[right]%s[/right]" % "\n".join(lines)
-	_hint_label.text = Keybinds.fill("{move_forward.1} Gas · {move_back.1} Bremse/Rückwärts · {move_left.1}/{move_right.1} lenken · {jump} beim Lenken: Driften (lange driften = Boost) · {interact}: Hupe") \
-			if _time < 8.0 else ""
+	_hint_label.text = Keybinds.fill(MIXED_UP_HINT if _mixed_up else HINT) if _time < 8.0 else ""
 	_minimap.queue_redraw()
 
 

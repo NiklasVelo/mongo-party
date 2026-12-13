@@ -50,8 +50,20 @@ static func valid_team_counts(player_count: int) -> Array[int]:
 	return result
 
 
+## Wie valid_team_counts; mit uneven dürfen sich die Teams um einen Spieler unterscheiden
+## (MinigameInfo.uneven_teams), jedes hat trotzdem mindestens MIN_TEAM_SIZE.
+static func team_counts(player_count: int, uneven := false) -> Array[int]:
+	if not uneven:
+		return valid_team_counts(player_count)
+	var result: Array[int] = []
+	for count in range(2, MAX_TEAMS + 1):
+		if player_count / count >= MIN_TEAM_SIZE:
+			result.append(count)
+	return result
+
+
 ## Zufällige Aufteilung in count Teams (bei ungerader Zahl unterscheiden sich die
-## Größen um höchstens 1 – kommt nur bei --mode team vor).
+## Größen um höchstens 1 – nur bei uneven_teams oder --mode team).
 static func make_teams(ids: Array[int], count: int) -> Array:
 	var shuffled := ids.duplicate()
 	shuffled.shuffle()
@@ -67,6 +79,9 @@ static func make_teams(ids: Array[int], count: int) -> Array:
 static func versus_text(teams: Array) -> String:
 	if teams.size() == 2:
 		return "%s gegen %s" % [team_name(0), team_name(1)]
+	var sizes := teams.map(func(team: Array) -> String: return str(team.size()))
+	if sizes.count(sizes[0]) != sizes.size():
+		return "%d Teams (%s)" % [teams.size(), "/".join(sizes)]
 	return "%d Teams à %d" % [teams.size(), teams[0].size()]
 
 

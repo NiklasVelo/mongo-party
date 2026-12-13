@@ -257,6 +257,9 @@ func _refresh() -> void:
 	_kart.visible = driving
 	_camera.position = Vector3(0, 2.6, -6.3) if driving else Vector3(0, 1.75, -3.1)
 	_camera.rotation = Vector3(-0.3 if driving else -0.1, PI, 0)
+	if _slot == Cosmetic.FEET_SLOT: # Schuhe: tiefer und näher, Blick schräg auf die Füße
+		_camera.position = Vector3(0, 0.95, -2.6)
+		_camera.rotation = Vector3(-0.3, PI, 0)
 
 
 ## Fortschritt einer gesperrten Kosmetik, 0 bis 1.

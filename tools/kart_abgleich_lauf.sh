@@ -3,9 +3,10 @@
 # des anderen, eine unbekannte Kennung wird zum Standard-Kart. Dauert etwa zehn Sekunden.
 # Aufruf (im Projektordner): tools/kart_abgleich_lauf.sh AUSGABEORDNER [PORT]
 set -u
+GODOT=${GODOT:-godot}
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-7991}
-run() { exec godot --headless --path . res://tools/kart_abgleich_test.tscn -- --port "$PORT" "${@:2}" > "$O/$1.log" 2>&1; }
+run() { exec "$GODOT" --headless --path . res://tools/kart_abgleich_test.tscn -- --port "$PORT" "${@:2}" > "$O/$1.log" 2>&1; }
 # --unlock-all: Die Bots sind Gäste, ohne den Schalter ließe der Server die gesperrten Autos nicht
 # durch (das prüft tools/spieler_test.gd)
 run server --server --unlock-all & server=$!

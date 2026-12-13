@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "piratenschiffe"
+title = "Piratenschiffe"
+description = "Einer steuert, die anderen laden die Kanonen und feuern Breitseiten. Haltet die Schatzbucht, versenkt die Gegner oder entert sie und plündert ihr Gold!"
+controls = "Steuermann: {move} segeln · Kanoniere: Maus zielen, {primary} laden und feuern · {interact} entern bzw. Säbel"
+scene_path = "res://minigames/piratenschiffe/piratenschiffe.tscn"
+supports_solo = false
+supports_teams = true
+max_teams = 4
+uneven_teams = true
+team_names = PackedStringArray("Die Rotbärte", "Die Seeteufel", "Die Krakenbande", "Die Möwenschrecks")
+team_colors = PackedColorArray(0.92, 0.25, 0.2, 1, 0.22, 0.5, 0.95, 1, 0.66, 0.36, 0.9, 1, 0.35, 0.8, 0.3, 1)
+min_players = 2
+max_players = 12
+record = 1
+record_unit = "Treffer"
+record_max = 200.0
+max_duration = 180.0

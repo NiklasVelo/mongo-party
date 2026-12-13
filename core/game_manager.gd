@@ -42,13 +42,16 @@ const CROWD_PLACE_POINTS: Array[int] = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1]
 ## Dauer der automatischen Phasen in Sekunden.
 const PHASE_DURATIONS := {
 	Phase.MUTATION: 4.5,
-	Phase.INTRO: 7.0,
+	Phase.INTRO: 5.0,
 	Phase.COUNTDOWN: 3.0,
-	Phase.ROUND_RESULTS: 5.0,
+	Phase.ROUND_RESULTS: 4.0,
 	Phase.STANDINGS: 5.0,
 	## Sicherheitsnetz: so lange wartet die Siegerehrung höchstens auf den Spielleiter.
 	Phase.FINAL_RESULTS: 3600.0,
 }
+## So lange wartet das Intro (Ladescreen) höchstens auf Spieler, die nach PHASE_DURATIONS[INTRO]
+## noch laden. Wer dann noch nicht fertig ist, steigt verspätet ein.
+const INTRO_MAX := 7.0
 ## Frühestens nach dieser Zeit darf der Spielleiter eine neue Lobby öffnen.
 const FINAL_MIN_TIME := 5.0
 
@@ -94,6 +97,8 @@ var loading_progress := 0.0
 var _loading_path := ""
 var _minigame_started := false
 var _phase_end_msec := 0
+## Nur Server: Spieler, die das Minispiel dieser Runde fertig geladen haben.
+var _loaded_ids: Dictionary = {}
 
 # --- Nur Server ---------------------------------------------------------------
 ## Name (klein geschrieben) -> { "name", "total", "color", "cosmetics" }
@@ -136,6 +141,10 @@ func _process(delta: float) -> void:
 		return
 	_phase_time_left -= delta
 	if _phase_time_left > 0.0:
+		return
+	# Ladescreen: auf Spieler warten, die noch laden, aber nicht länger als INTRO_MAX
+	if phase == Phase.INTRO and not _everyone_loaded() \
+			and _phase_time_left > PHASE_DURATIONS[Phase.INTRO] - INTRO_MAX:
 		return
 	if phase == Phase.PLAYING:
 		# Absicherung: Minispiel hat sein eigenes Zeitlimit nicht eingehalten.
@@ -284,6 +293,21 @@ func _rpc_net_sync(settings: Dictionary) -> void:
 func _rpc_new_lobby() -> void:
 	if NetworkManager.is_server():
 		_server_new_lobby(multiplayer.get_remote_sender_id())
+
+
+## Client -> Server: Minispiel der Runde round geladen.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_loaded(round: int) -> void:
+	if NetworkManager.is_server() and round == round_index:
+		_loaded_ids[multiplayer.get_remote_sender_id()] = true
+
+
+## Nur Server: Haben alle verbundenen Spieler das Minispiel geladen? (Der Server lädt sofort.)
+func _everyone_loaded() -> bool:
+	for id: int in NetworkManager.players:
+		if id != NetworkManager.local_id() and not _loaded_ids.has(id):
+			return false
+	return true
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -445,6 +469,7 @@ func _start_round() -> void:
 	for id in ids:
 		_round_names[id] = _ensure_score_entry(id)
 	_viewers = ids.duplicate()
+	_loaded_ids.clear()
 	NetworkManager.log_info("Runde %d/%d: %s (%d Spieler, %s%s)" % [round_index, rounds_total, info.title,
 			ids.size(), Teams.versus_text(teams) if team_mode else "Solo",
 			", Mutation: " + get_current_mutation().title if mutation_id != "" else ""])
@@ -469,14 +494,15 @@ func _choose_mutation(info: MinigameInfo, player_count: int) -> String:
 
 
 ## Solo oder Team, und wie viele Teams? Liefert die Team-Anzahl (0 = solo).
-## Teams gibt es nur, wenn alle gleich groß sein können (Teams.valid_team_counts).
+## Teams gibt es nur, wenn alle gleich groß sein können (Teams.team_counts), außer das Minispiel
+## erlaubt ungleiche Teams (uneven_teams).
 ## Kann das Minispiel beides, entscheidet der Zufall: erst Solo/Team 50:50, dann
 ## eine der möglichen Team-Anzahlen.
 ## Zum Testen: --mode solo / --mode team erzwingt einen Modus, --team-size N die Teamgröße.
 func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
 	var counts: Array[int] = []
 	if info.supports_teams:
-		counts.assign(Teams.valid_team_counts(player_count).filter(func(c: int) -> bool:
+		counts.assign(Teams.team_counts(player_count, info.uneven_teams).filter(func(c: int) -> bool:
 			return c <= info.max_teams and (info.team_size <= 0 or c * info.team_size == player_count) \
 					and (info.team_sizes.is_empty() or info.team_sizes.has(player_count / c))))
 	var size := CmdLine.get_value("team-size", "").to_int()
@@ -912,6 +938,8 @@ func _load_minigame(scene: PackedScene) -> void:
 	minigame.setup(minigame.players, minigame.teams)
 	if NetworkManager.is_server():
 		_show_record.call_deferred()
+	elif multiplayer.has_multiplayer_peer() and NetworkManager.mode == NetworkManager.Mode.CLIENT:
+		_rpc_loaded.rpc_id(1, round_index)
 	loading_progress = 1.0
 
 
