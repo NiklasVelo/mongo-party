@@ -29,29 +29,10 @@ var pos := Vector3(0, RADIUS, 0)
 var vel := Vector3.ZERO
 
 
-## Zum Anstoß über die Mitte legen (x: seitlich versetzt, bei zwei Bällen).
-func reset(x := 0.0) -> void:
-	pos = Vector3(x, RADIUS + 1.5, 0)
+## Zum Anstoß über die Mitte legen .
+func reset() -> void:
+	pos = Vector3(0, RADIUS + 1.5, 0)
 	vel = Vector3.ZERO
-
-
-## Zwei Bälle prallen voneinander ab (gleich schwer). Liefert das Aufprall-Tempo, 0 = keine Berührung.
-static func collide_pair(a: RefCounted, b: RefCounted) -> float:
-	var off: Vector3 = b.pos - a.pos
-	var d := off.length()
-	if d >= RADIUS * 2.0:
-		return 0.0
-	var n := off / d if d > 0.001 else Vector3.RIGHT
-	var overlap := RADIUS * 2.0 - d
-	a.pos -= n * overlap * 0.5
-	b.pos += n * overlap * 0.5
-	var approach: float = (a.vel - b.vel).dot(n)
-	if approach <= 0.0:
-		return 0.0
-	var impulse := n * approach * (1.0 + BOUNCE) * 0.5
-	a.vel -= impulse
-	b.vel += impulse
-	return approach
 
 
 ## Ein Schritt. Liefert das Aufprall-Tempo (m/s) an Boden oder Wand, 0 = nichts berührt.

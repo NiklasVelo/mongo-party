@@ -34,7 +34,7 @@ Name (höchstens 11 Buchstaben):
 So bewegt sich die Figur (1 bis 3 Sätze):
 Das ruft sie dabei (kurz, darf leer sein):
 Wie lange? (1 bis 5 Sekunden):
-Dazu: nichts / Tränen / Konfetti
+Dazu: nichts / Tränen / Konfetti / Strahl
 ```
 
 ### Beispiel
@@ -97,7 +97,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (Mausrad im offenen Rad). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
 | `duration` | Dauer in Sekunden (1 bis 5) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
-| `effect` | `tears` (Tränen) oder `confetti`, darf fehlen |
+| `effect` | `tears` (Tränen), `confetti` oder `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze), darf fehlen |
 | `pose` | die Bewegung, siehe unten |
 
 ### Die Bewegung (`pose`)
@@ -126,7 +126,7 @@ Körperteile, die fehlen, bleiben ruhig.
 |---|---|
 | Dateien lesen und prüfen, Haltung zu einem Zeitpunkt | `core/emotes/emote_registry.gd`, `emote.gd` (gleiche Rechnung in `tools/emotes_pruefen.py`: **immer beide ändern**) |
 | Auf der Figur abspielen | `Character.play_emote()`, in Minispielen automatisch über `setup_for_player()` |
-| Tränen, Konfetti | `core/emotes/emote_effect.gd` |
+| Tränen, Konfetti, Strahl | `core/emotes/emote_effect.gd` |
 | Netzwerk | `NetworkManager`, Abschnitt „Emotes“ |
 | Wann erlaubt | `GameManager.emotes_allowed()` |
 | Auswahlrad, Tasten | `ui/emote_wheel.gd`, Aktion `emote_menu` in `project.godot` |

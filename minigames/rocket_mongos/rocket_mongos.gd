@@ -45,9 +45,6 @@ const TOUCH_INTERVAL := 0.08
 const TOUCH_TOLERANCE := 4.0
 const TOUCH_LAG := 0.3
 ## Tor-Explosion: Schub (m/s) in der Nähe, nach außen schwächer, aber jeder fliegt
-## Mutation „Zwei Bälle“: zwei Bälle zugleich, beim Anstoß so weit links und rechts der Mitte
-const TWO_BALLS := "zwei_baelle"
-const BALL_GAP := 7.0
 const EXPLOSION_PUSH := 24.0
 const EXPLOSION_LIFT := 9.0
 const EXPLOSION_REACH := 60.0
@@ -82,7 +79,7 @@ var _ball_cam := true
 var _look_back := false
 
 # Ball: auf dem Server der echte, auf Clients die Vorhersage
-## Die Bälle (einer, mit Mutation TWO_BALLS zwei) und je Ball der Versatz der Glättung
+## Die Bälle (immer einer, als Liste gehalten) und je Ball der Versatz der Glättung
 var _balls: Array = []
 var _ball_offsets: Array[Vector3] = []
 var _latency := 0.0
@@ -134,7 +131,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	for team in 2:
 		for id: int in _split[team]:
 			_team_of[id] = team
-	for i in (2 if has_mutation(TWO_BALLS) else 1):
+	for i in 1:
 		_balls.append(BallPhysics.new())
 		_ball_offsets.append(Vector3.ZERO)
 		_touch_cooldown.append(0.0)
@@ -357,14 +354,11 @@ func _touch_ball(index := 0) -> void:
 	rpc_server(&"_rpc_touch", index, _touch_seq, ball.pos, ball.vel, _car.pos, approach, _latency)
 
 
-## Alle Bälle einen Schritt weiter, dazu prallen zwei Bälle voneinander ab. Liefert das Aufprall-Tempo je Ball.
+## Alle Bälle einen Schritt weiter. Liefert das Aufprall-Tempo je Ball.
 func _step_balls(delta: float) -> Array:
 	var impacts := []
 	for ball: BallPhysics in _balls:
 		impacts.append(ball.step(delta, _arena))
-	if _balls.size() == 2:
-		var hit := BallPhysics.collide_pair(_balls[0], _balls[1])
-		impacts[0] = maxf(impacts[0], hit)
 	return impacts
 
 
@@ -384,7 +378,7 @@ func _shown_ball(index: int) -> Vector3:
 
 func _reset_balls() -> void:
 	for i in _balls.size():
-		(_balls[i] as BallPhysics).reset(0.0 if _balls.size() == 1 else BALL_GAP * (2 * i - 1))
+		(_balls[i] as BallPhysics).reset()
 		_ball_offsets[i] = Vector3.ZERO
 		_pending_touch[i] = 0
 
