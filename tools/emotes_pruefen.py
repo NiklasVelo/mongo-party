@@ -19,7 +19,7 @@ from kosmetik_pruefen import ROOT, add, numbers, part_triangles, render, rotatio
 FOLDER = ROOT / "assets/emotes"
 JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1}
 EFFECTS = ("", "tears", "confetti")
-FILE_KEYS = {"name", "text", "order", "duration", "cycle", "effect", "pose"}
+FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose"}
 MAX_HEIGHT = 2.0
 FRAMES = 8
 
@@ -42,6 +42,9 @@ def check(path):
         errors.append("name muss ein Text mit höchstens 11 Zeichen sein (passt sonst nicht ins Rad)")
     if not isinstance(data.get("text", ""), str) or len(data.get("text", "")) > 18:
         errors.append("text darf höchstens 18 Zeichen haben")
+    for key in ("hand_l", "hand_r"):
+        if not isinstance(data.get(key, ""), str) or len(data.get(key, "")) > 3:
+            errors.append(f"{key} darf höchstens 3 Zeichen haben")
     duration, cycle = data.get("duration"), data.get("cycle", data.get("duration"))
     if not numbers([duration]) or not 1 <= duration <= 5:
         errors.append("duration muss zwischen 1 und 5 Sekunden liegen")

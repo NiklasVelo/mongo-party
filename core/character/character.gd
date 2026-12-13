@@ -278,6 +278,8 @@ var _emote_time := 0.0
 ## Körper, Kopf und Name stehen noch anders als ohne Emote.
 var _emote_pose := false
 var _emote_label: Label3D
+## Rufe an den Händen (hängen als Kinder an den Armen, folgen also jedem Bild der Animation)
+var _emote_hand_labels: Array[Label3D] = []
 var _emote_effect: CPUParticles3D
 @onready var _head: Node3D = $Model/Head
 @onready var _tag_home: Vector3 = _name_tag.position
@@ -312,9 +314,25 @@ func play_emote(emote: Emote) -> void:
 		_emote_label.offset = Vector2(0, 62)
 		add_child(_emote_label)
 		_emote_label.position = _tag_home
+	_add_hand_label(_arm_l, emote.hand_text_l)
+	_add_hand_label(_arm_r, emote.hand_text_r)
 	if emote.effect != "":
 		_emote_effect = EmoteEffect.make(emote.effect)
 		add_child(_emote_effect)
+
+
+## Ruf über der Hand: Kind des Arms, knapp hinter dem Handende (Arm 0,6 m lang), dreht mit dem Arm mit.
+func _add_hand_label(arm: Node3D, text: String) -> void:
+	if text == "":
+		return
+	var label: Label3D = _name_tag.duplicate()
+	label.text = text
+	label.visible = true
+	label.modulate = Color(1.0, 0.9, 0.35)
+	label.offset = Vector2.ZERO
+	arm.add_child(label)
+	label.position = Vector3(0, -0.8, 0)
+	_emote_hand_labels.append(label)
 
 
 func stop_emote() -> void:
@@ -328,6 +346,9 @@ func stop_emote() -> void:
 	if _emote_label:
 		_emote_label.queue_free()
 		_emote_label = null
+	for label in _emote_hand_labels:
+		label.queue_free()
+	_emote_hand_labels.clear()
 	if _emote_effect:
 		_emote_effect.fade_out()
 		_emote_effect = null

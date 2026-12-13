@@ -83,7 +83,7 @@ func _test_six_seven() -> void:
 	_check(emote != null, "six_seven nicht gefunden")
 	if emote == null:
 		return
-	_check(emote.text == "6 7!" and emote.order >= 90, "six_seven: Ruf oder Platz im Rad falsch")
+	_check(emote.hand_text_r == "6" and emote.hand_text_l == "7" and emote.text == "" and emote.order >= 90, "six_seven: Zahlen nicht an den Händen oder Platz im Rad falsch")
 	_check(emote.has_joint("arm_l") and emote.has_joint("arm_r"), "six_seven bewegt die Arme nicht")
 	var a := emote.sample("arm_l", 0.0).x
 	var b := emote.sample("arm_r", 0.0).x
