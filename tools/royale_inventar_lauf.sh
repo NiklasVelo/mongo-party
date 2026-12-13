@@ -5,21 +5,22 @@
 #   GL: Umgebung für Software-Grafik (tools/software_grafik.sh). Dann hat Anna ein Fenster und legt
 #       Bilder in den Ausgabeordner; geprüft wird dabei auch, ob die Maus gefangen ist.
 set -u
+GODOT=${GODOT:-godot}
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-7994}; MAX=200; fails=0; S=res://tools/royale_inventar_test.tscn
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 pids=()
-godot --headless --max-fps 60 --path . $S -- --server --port "$PORT" --rounds 1 --quick --minigame battle_royale --mode solo \
+"$GODOT" --headless --max-fps 60 --path . $S -- --server --port "$PORT" --rounds 1 --quick --minigame battle_royale --mode solo \
 	--records "$O/rekorde.json" --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
 sleep 4
 client() { echo "--no-intro --join --port $PORT --name $1 --auto-ready --auto-start 2 --autoquit $MAX"; }
 if [ -n "${GL:-}" ]; then
-	( . "$GL"; exec godot --path . --audio-driver Dummy --resolution 1280x720 $S -- $(client Anna) --bilder "$O" ) > "$O/Anna.log" 2>&1 & pids+=($!)
+	( . "$GL"; exec "$GODOT" --path . --audio-driver Dummy --resolution 1280x720 $S -- $(client Anna) --bilder "$O" ) > "$O/Anna.log" 2>&1 & pids+=($!)
 	sleep 5
 else
-	godot --headless --max-fps 60 --path . $S -- $(client Anna) > "$O/Anna.log" 2>&1 & pids+=($!)
+	"$GODOT" --headless --max-fps 60 --path . $S -- $(client Anna) > "$O/Anna.log" 2>&1 & pids+=($!)
 fi
-godot --headless --max-fps 60 --path . $S -- $(client Ben) > "$O/Ben.log" 2>&1 & pids+=($!)
+"$GODOT" --headless --max-fps 60 --path . $S -- $(client Ben) > "$O/Ben.log" 2>&1 & pids+=($!)
 for t in $(seq 1 $MAX); do grep -q "Rundenergebnis" "$O/server.log" && break; sleep 1; done
 sleep 4
 kill "${pids[@]}" 2>/dev/null

@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“ und „Liga der Mongos“ (das letzte anfangs ausgeschaltet).
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“, „Zombie-Seuche“, „Flugzeuge abschießen“ und „Piratenschiffe“.
 
 ## Ordnerstruktur
 
@@ -19,7 +19,7 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
              Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
-assets/kosmetik/ Hüte, Haare, Masken, Bärte und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
+assets/kosmetik/ Hüte, Haare, Masken, Bärte, Schuhe und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
 assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
 docs/bots.md    Testbots: Stärke (`--bot-staerke`), Verhalten je Minispiel, offene Punkte
@@ -321,7 +321,8 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
 - Nur der Spielleiter stellt die Rundenzahl ein (Standard 10) und startet das Spiel.
   Starten geht erst, wenn **alle** bereit sind. Ein einzelner Spieler reicht.
 - Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
-  und aus und stellt ein, wie oft eine Mutation kommt; die anderen können zusehen. Mindestens
+  und aus und stellt ein, wie oft eine Mutation kommt (oben „Alle Chancen“ setzt alle Mutationen
+  auf einmal auf einen Wert, „–“ = unterschiedlich); die anderen können zusehen. Mindestens
   ein Modus bleibt an. Mongo Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
   die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
   Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
@@ -341,7 +342,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> [Mutation] -> Intro (7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
+[Auslosung] -> [Mutation] -> Intro (5–7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (4 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
@@ -366,6 +367,10 @@ Damit kein Team im Nachteil ist, gibt es Teams nur, wenn alle **exakt gleich gro
 | 10 | 2 × 5 |
 | 12 | 2 × 6, 3 × 4 oder 4 × 3 |
 | 1–3, 5, 7, 11 | nur solo |
+
+Ausnahme: Ein Minispiel mit `uneven_teams = true` in der `info.tres` gleicht selbst aus und bekommt
+auch Teams, die sich um einen Spieler unterscheiden (z. B. 5 Spieler: 3 gegen 2, 11 Spieler: 4/4/3;
+jedes Team mindestens 2, `Teams.team_counts`). Bisher nur „Flugzeuge abschießen“.
 
 Kann ein Minispiel beides, lost der Server vor der Runde aus: erst Solo oder Team (50:50),
 dann eine der möglichen Aufteilungen. Die Spieler werden zufällig verteilt. Die Auslosung
@@ -405,6 +410,9 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Malerei-Arena | meiste Felder | Besetzung (z. B. 4 Spieler, 2 Teams zu 3) |
 | Lasertag | meiste Punkte | Besetzung |
 | Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
+| Kaiju-Alarm | meister Schaden eines Soldaten am Monster | Besetzung |
+| Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
+| Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
 
 Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden: zehn Plätze, jeder Name einmal.
 Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
@@ -566,8 +574,8 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 
 ## Kosmetik
 
-Hüte, Haare, Masken und Bärte für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
-(vier Plätze: Haare/Hut, Gesicht, Bart und das Auto fürs Kartrennen). Die meisten schaltet man durch Erfolge frei, z. B. ein
+Hüte, Haare, Masken, Bärte und Schuhe für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
+(fünf Plätze: Haare/Hut, Gesicht, Bart, Schuhe und das Auto fürs Kartrennen; High Heels kürzen die Beine um den Absatz). Die meisten schaltet man durch Erfolge frei, z. B. ein
 bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
 Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
 grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
@@ -651,6 +659,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   ist und wer in welcher Stufe rausgeflogen ist.
 - Platzierung: Wer später rausfliegt, ist besser. In derselben Stufe zählt, wie viele
   Lampen man noch richtig hatte. Der Letzte gewinnt. Nur solo.
+- Mutation **„Kleines Feld“** (20 %, `SMALL`): nur 2×2 Lampen, dafür doppelt so groß (füllen dieselbe
+  Wand). Die Reihenfolge wächst wie sonst. Kein Rekord (der gilt für das 4×4-Feld).
 
 ## Jump and Run
 
@@ -706,6 +716,16 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (z. B. „Team Rot“/„Team Blau“ nur für dieses Minispiel).
 - Cockpit: Instrumentenbrett mit Holzmaserung, Messingringe und Glasscheiben vor den
   Instrumenten, leuchtende Zeigerspitzen, Nieten und ein kleiner Kompass.
+- Mutation **„Flak“** (20 %, `minigames/flieger/flak.gd`): drei 8,8-cm-Flakgeschütze am Boden
+  (Kreuzlafette, Schild, langes Rohr, Sandsackring) schießen alle 3 bis 4,5 s auf ein zufälliges
+  Flugzeug in 650 m Umkreis, ab 6 s nach dem Start. Der Server zielt mit Vorhalt auf den aktuellen
+  Kurs und stellt den Zünder auf die Flugzeit (Granate 300 m/s): Die Granate platzt dort, wo das
+  Flugzeug geradeaus wäre, gestreut um 7 m + 0,3 × Tempo und in der Höhe (kann auch darunter
+  platzen). Wer langsam und geradeaus fliegt, wird erwischt; Kurven und Tempo helfen. Schaden
+  höchstens 14 direkt an der Wolke, bis 24 m weniger (Störfeuer), für alle Teams. Alle sehen das
+  Rohr schwenken, Mündungsfeuer, Rückstoß, und die Sprengwolke: Blitz, dann schwarze Wolke, die
+  im Wind zerfasert. Wer daran stirbt oder kurz danach abstürzt, steht im Verlauf als „Von der
+  Flak abgeschossen“. Test: Server mit `--minigame flieger --mutation flak`.
 
 ## Sumo-Ring
 
@@ -736,6 +756,34 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
     `tools/sumo_schnee_lauf.sh AUSGABEORDNER`.
 - Neu in `PlayerAvatar`: `accel_factor` (< 1 = rutschig). Der Wasser-Shader des Fliegers
   hat jetzt `wave_scale` für kleinere Szenen.
+
+## Kissenschlacht
+
+- Alle stehen auf dem Flachdach eines Hochhauses und hauen sich mit Kissen herunter. Wer vom Dach
+  fällt, ist für den Durchgang raus. Solo und Team, 2 bis 12 Spieler (das Dach wächst mit).
+- Linksklick: Hieb mit dem Kissen vor sich (2,3 m, Abklingzeit 0,6 s, trifft alle Gegner im Bogen).
+  Rechtsklick: Kissen in Blickrichtung werfen (fliegt 18 m/s mit leichtem Absinken, Abklingzeit
+  1,8 s). Klimageräte und Lüftungsrohre auf dem Dach halten Kissen auf und geben Deckung.
+- Damit Leute sicher hinausfliegen:
+  - **Zerzaust (Prozent wie in Prügelspielen):** Jeder Hieb +12 %, jedes Kissen +8 %. Der Stoß wächst
+    mit den Prozenten (weiter und höher): aus der Dachmitte bei 0 % rund 2,5 m, bei 60 % fast bis
+    zum Rand, ab gut 100 % vom Dach. Danach rutscht man kurz (wenig Halt). Die Prozente stehen über
+    dem Kopf (weiß, gelb, rot) und unten links für die eigene Figur; neu in jedem Durchgang.
+  - **Windböen:** ab 18 s im Durchgang, angekündigt (1,5 s, Pfeil oben in Blickrichtung der Kamera),
+    dann 2,2 s Schub aus einer zufälligen Richtung. Später häufiger (alle 11 s bis alle 6 s) und
+    stärker (2,4 bis 4,2 m/s, rund 4 m Versatz, wenn man nicht dagegenläuft).
+- Wer zuletzt getroffen hat (bis 5 s vorher), bekommt den Sturz zugeschrieben.
+- 3 Durchgänge (ab 4 Spielern 2) à max. 80 s, Punkte nach Platz wie im Sumo-Ring.
+- Netzwerk wie im Sumo-Ring: Den Hieb erkennt der Schlagende und meldet ihn (`_rpc_swat`), ein Kissen
+  der Getroffene (`_rpc_pillow_hit`). Der Server prüft (Abklingzeit, Abstand, Flugbahn, Team), rechnet
+  Prozente und Stoß aus und schickt den Treffer an alle; die getroffene Figur stößt sich selbst weg.
+  Ein Wurf geht über den Server (`_rpc_throw`), alle rechnen dieselbe Flugbahn
+  (`Pillows.position_at` in `pillows.gd`); der Werfer sieht sein Kissen sofort. Fremde Figuren
+  werden vorausgerechnet (Netz-Sync, Extrapolation). Den Wind schiebt jeder für die eigene Figur.
+- Bots laufen auf den nächsten Gegner zu, hauen aus der Nähe, werfen mit Vorhalt aus 4 bis 14 m,
+  meiden den Rand und stemmen sich gegen den Wind.
+- Tests: `godot --headless --path . res://tools/kissenschlacht_test.tscn`, über das Netz
+  `tools/kissenschlacht_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Verstecken
 
@@ -796,6 +844,12 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   „Netz-Sync“); mit „Aus“ spielt sie `StateBuffer` (`core/state_buffer.gd`) 0,12 s verzögert
   gleichmäßig zwischen zwei Zuständen ab (kein Zittern bei unregelmäßigen Paketen).
   Neben der Fahrbahn höchstens halbes Tempo; an der Begrenzung prallt man ab.
+- Rempler: Wer andere rammt, schubst sie spürbar weg. Der Server rechnet aus den gemeldeten
+  Zuständen (Position und Tempo als Vektor) mit der Rammphysik (`minigames/shared/ram_physics.gd`,
+  siehe „Rocket Mongos“), wer wen gerammt hat, und schickt jedem Fahrer seine Tempoänderung: nach
+  vorn/hinten aufs Tempo (Auffahren schiebt an, frontal bremst), zur Seite als Rutschen, das sich
+  langsam abbaut, nach oben als kleiner Hüpfer. Wer im Ziel ist, fährt außer Konkurrenz. Der
+  Server schreibt am Ende „Kartrennen: Rempler N“ ins Log.
 - Driften: Leertaste beim Lenken ab ca. 45 km/h. Das Heck rutscht nach außen, ohne Lenken fährt
   man einen weiteren Bogen als normal (Radius ca. 20 m statt 13 m). Einlenken macht ihn eng
   (ca. 12 m), Gegenlenken weit bis geradeaus. Im Drift 5 % weniger Höchsttempo. Beim Loslassen
@@ -816,6 +870,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - E: Hupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
 - HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
+- Mutation **„Verdrehte Steuerung“** (20 %, `MIXED_UP`): nur eine Runde, dafür sind Gas/Bremse und
+  links/rechts vertauscht (nur beim Menschen, Bots fahren normal). Rekord und Bestenliste
+  „Schnellste Runde“ zählen dann nicht. Test: Server mit `--minigame kartrennen --mutation verdreht`.
 
 ## Bodenlava
 
@@ -886,7 +943,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Der Gegner wandert dadurch bis zu 15° im Blickfeld hin und her, für beide gleich. Die Kamera
   schwenkt mit dem Pferd, die Maus dreht relativ dazu. Schießzeit 10 s; trifft niemand, reiten sie in
   der Wiederholung langsamer. Treffer aufs Pferd zählen nicht.
-  - `ride.gd` ist die Bahn als Funktion der Serverzeit, `server_clock.gd` schätzt diese auf den
+  - `ride.gd` ist die Bahn als Funktion der Serverzeit, `minigames/shared/server_clock.gd` schätzt diese auf den
     Clients. Ein Schuss nennt die Serverzeit, die der Schütze gerade sah; der Server prüft die
     Körperbox zu genau diesem Zeitpunkt (höchstens 0,6 s zurück). Der Ping ändert also nichts am
     Zielen. Wer zuerst trifft, entscheidet wie zu Fuß die Ankunft beim Server.
@@ -1087,6 +1144,37 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
   Sieger, Dauer, Auflösung) und über das Netz `tools/pferderennen_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
   Bots tippen nach einer kleinen Weile zufällig.
 
+## Ritterturnier
+
+Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (nur solo, 2 bis 12
+Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos; der
+Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
+
+- **Ablauf:** Zwei Ritter reiten auf einer Sandbahn mit Planke in der Mitte aufeinander zu (links an
+  links vorbei), alle anderen sitzen auf der Tribüne. Ansage 3 s (ab 9 Spielern 2 s), dann trabt
+  das Pferd an und ist nach 2,5 s in der Mitte. Während des Anritts pendelt unten ein Zeiger über
+  das Schild des Gegners (Dreieckswelle, überall gleich schnell, für jeden Ritter mit eigener
+  Phase). Mit `primary` oder `jump` senkt man die Lanze: Damit steht der Wert fest.
+- **Wertung eines Ritts:** Mitte (|Zeiger| ≤ 0,12) Volltreffer 3, ≤ 0,35 Treffer 2, ≤ 0,6
+  Streifschuss 1, sonst daneben 0; wer die Lanze nicht senkt, bekommt 0. Ein Volltreffer wirft den
+  Gegner vom Pferd und gewinnt sofort, außer der trifft ebenfalls voll. Sonst gewinnt nach drei
+  Ritten die höhere Summe. Bei Gleichstand folgen bis zu drei Stechen; danach entscheidet die
+  Genauigkeit (Summe der Abweichungen), bei völligem Gleichstand das Los. Jeder Ritt macht den
+  Zeiger schneller (0,7 → 0,85 → 1,0 … höchstens 1,3 Pendel je Sekunde).
+- **Turnier:** Wer weiter kommt, ist besser; Verlierer derselben Runde teilen sich den Platz.
+- **Netzwerk:** Bahn und Zeiger sind Funktionen der Serverzeit (`ritter_rules.gd`); der Server
+  schickt je Ritt nur Startzeit, Phasen und Tempo, die Uhr gleichen die Clients wie beim Showdown
+  ab (`minigames/shared/server_clock.gd`, ebenso das Pferd `horse.gd`). Beim Senken schickt der
+  Client die Serverzeit, die er gerade sah; der Server rechnet den Zeiger zu dieser Zeit (höchstens
+  0,5 s zurück, nie vor dem Start, nie nach dem Zusammenstoß). Keine Figuren-Synchronisation,
+  daher auch kein Eintrag in `core/remote_motion.gd`.
+- **Kamera:** Die beiden Ritter sehen sich von schräg hinten (Verfolgerkamera), alle anderen
+  schauen von hinter der Tribüne zu.
+- **Tests:** `godot --headless --path . res://tools/ritterturnier_test.tscn` (Zeiger, Bahn,
+  Wertung, Zeitprüfung des Servers, Abwurf, Stechen, Abgang, Bot, ganzes Turnier) und über das
+  Netz `tools/ritterturnier_lauf.sh AUSGABEORDNER [PORT [BOTS]]`. Bots senken die Lanze, wenn der
+  Zeiger die Mitte kreuzt, mit kleinem Zeitfehler nach `--bot-staerke`.
+
 ## Mongo Date
 
 - Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
@@ -1111,6 +1199,45 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
 - Tests: `godot --headless --path . res://tools/mongo_date_test.tscn` (Texte, Plan, Wertung,
   Abgänge, Bildaufteilung), über das Netz `tools/mongo_date_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 - Bots klicken nach 1,5 bis 5 s irgendeine Antwort.
+
+## Wer war's?
+
+- Mongo-Gericht mit Täter-Suche, nur solo, 4 bis 12 Spieler. In der Lobby ist etwas passiert
+  (der Kuchen ist weg, Ananas auf allen Pizzen …), und einer der Spieler war es heimlich. Alle stehen
+  zur Gegenüberstellung vor dem Richterpult, bis 6 in einer Reihe, sonst in zwei. Man muss nicht laufen.
+- Jeder Verdächtige hat zwei öffentliche Merkmale: wo er zur Tatzeit war (Küche, Garten, Keller,
+  Dachboden; Bodenplatte in der Farbe des Orts) und was er dabeihatte (Regenschirm, Gitarre,
+  Taschenlampe, Gummiente; steht neben ihm). Links steht beides in der Akte.
+- Jeder Unschuldige bekommt einen **wahren Hinweis** über den Täter („Der Täter war zur Tatzeit nicht
+  im Keller.“, „Anna hat ein wasserdichtes Alibi.“). Einzeln lösen die Hinweise den Fall fast nie,
+  alle zusammen lassen genau einen übrig. Der Täter bekommt **drei gefälschte** Hinweise: Sie passen
+  nicht auf ihn, aber auf mindestens einen Unschuldigen.
+- Ablauf: Einweisung (10 s, Rolle und Hinweis lesen), Verhör (2 Minuten), Abstimmung (20 s), Urteil (9 s).
+  Im Verhör tippt man Aussagen ins Protokoll (rechts, Enter), legt einmal einen Hinweis als Beweis vor
+  (der Täter wählt eine Fälschung) und darf dreimal „EINSPRUCH!“ rufen: Das zielt auf die letzte
+  Aussage oder den letzten Beweis eines anderen und erscheint groß für alle. Drücken alle „Zur
+  Abstimmung“, endet das Verhör sofort; haben alle abgestimmt, kommt sofort das Urteil.
+- Urteil: Wer allein die meisten Stimmen hat, ist verurteilt; Gleichstand an der Spitze ist Freispruch.
+  Danach werden Täter und gefälschter Beweis aufgedeckt. Punkte (daraus die Rangliste):
+  Unschuldige +1 für ihren vorgelegten Hinweis, +3 wenn sie auf den Täter getippt haben, +2 wenn der
+  Täter verurteilt wird; der Täter +1 je Unschuldigen, der nicht auf ihn getippt hat, +3 wenn er
+  davonkommt. Geht der Täter während der Runde, kommt sofort das Urteil („geflohen“, gilt als überführt).
+- **Mutation „Anonyme Hinweise“ (20 %):** Vorgelegte Beweise erscheinen ohne Namen, auch der
+  Einspruch verrät den Vorleger nicht.
+- **Netzwerk:** Den Fall würfelt nur der Server mit eigener Saat (nicht der der Runde), damit kein
+  Client den Täter ausrechnen kann. Die Merkmale gehen an alle, Rolle und Hinweise per `rpc_id` nur an
+  den jeweiligen Spieler; wer wen gewählt hat und wer es war, erst mit dem Urteil. Clients schicken
+  nur Aussage, Beweis-Nummer, Einspruch, „bereit“ und Stimme; der Server prüft Phase, Teilnahme,
+  Länge (80 Zeichen) und Tempo (Aussagen alle 0,6 s, Einsprüche alle 4 s).
+- Code: `minigames/wer_wars/` (`case_file.gd` Fall, Hinweise, Fälschungen und Wertung ohne Szene;
+  `court_hud.gd` Oberfläche; `wer_wars.gd` Ablauf, Netz und Saal). Verbrechen stehen in
+  `CaseFile.CRIMES` (Überschrift und ein, zwei Sätze, immer harmlos).
+- Bots legen nach wenigen Sekunden ihren Hinweis vor (der Täter eine zufällige Fälschung), sagen ein
+  paar Sätze, rufen einmal Einspruch, drücken 4 bis 7 s danach „Zur Abstimmung“ und tippen auf den,
+  zu dem die meisten vorgelegten Beweise und der eigene Hinweis passen (Stärke: `docs/bots.md`).
+- Tests: `godot --headless --path . res://tools/wer_wars_test.tscn` (Fälle mit 4 bis 12 Spielern,
+  Wertung, ganzer Ablauf, Mutation, Abgänge, Zuschauer, Bildaufteilung), über das Netz
+  `tools/wer_wars_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (mit `MUT=anonym` die Mutation).
 
 ## Einstellungen
 
@@ -1180,12 +1307,12 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Kartrennen, Seifenkistenrennen |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Zombie-Seuche, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
 | aus (bisheriger Puffer) | alle anderen |
 
 - **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Was der Server
-  prüft, bleibt unverändert. Sumo-Ring, Lasertag, Mongo Royale, Liga der Mongos und Scharfschützen binden die
+  prüft, bleibt unverändert. Sumo-Ring, Mongo-Panzer, Lasertag, Mongo Royale, Liga der Mongos und Scharfschützen binden die
   Vorhersage mit `AvatarSync.use_remote_motion(id)` an, und zwar nur auf Clients: Auf dem Server
   (auch im Host-Modus) behalten die Figuren den alten Puffer, weil dort Treffer an ihnen geprüft
   werden. Der Flieger rechnet auf dem Server weiter mit den gemeldeten Zuständen (`_net`); die
@@ -1230,8 +1357,11 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 ## Ladescreen zwischen den Minispielen
 
-- Die Intro-Phase (7 s) ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
-  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut.
+- Die Intro-Phase ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
+  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut. Sie dauert 5 s;
+  wer dann noch lädt, auf den wartet der Server höchstens bis 7 s (`INTRO_MAX`). Jeder Client
+  meldet per `_rpc_loaded`, dass sein Minispiel steht. Wer auch nach 7 s nicht fertig ist,
+  steigt verspätet ein.
 - Clients laden die Szene im Hintergrund-Thread (`ResourceLoader.load_threaded_request`,
   bei der Team-Auslosung schon vorab). Solange sie laden, ist `multiplayer_poll` aus:
   Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
@@ -1324,6 +1454,12 @@ eines Teams bekommen deshalb dieselben Punkte.
 - **Runner** (Third Person, 1 Leben): vom Start über Markt und Baustelle in den Rohbau laufen,
   springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
   wechselt in die Ego-Sicht und kann die Sniper erschießen.
+- **Vorteil im Rohbau:** vorn nur drei schmale Schießscharten (1 m breit, 1,3 bis 1,85 m hoch,
+  `Course.SLITS`); geduckt ist man hinter der Brüstung sicher. Eine Schutzwand verdeckt den vorderen
+  Eingang vom Turm aus. Das Gewehr der Runner ist stärker (`Rules.RUNNER_*`: 5 Schuss, Laser nach
+  0,25 s, alle 0,5 s ein Schuss, 2 s Nachladen). Solange ein Runner dort bewaffnet ist, leuchten
+  Scheinwerfer über den Scharten und blenden den Sniper, der durchs Zielfernrohr darauf schaut
+  (je genauer, desto heller, höchstens 82 %; nur Optik, `_update_glare`).
 - **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
   schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
   6 s am Stück kurz aus. 3 Schuss, dann 3 s Nachladen. Die Lampe über dem Sniper zeigt es den
@@ -1386,11 +1522,14 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Schrotflinte, Sniper (mit Zielfernrohr) und Raketenwerfer. Jede gibt es in **Seltenheitsstufen**:
   grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
   Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
-  die Stufe (`RARITY_WEIGHTS`). Die Sniper ist selten (4 % der Waffen) und feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
+  die Stufe (`RARITY_WEIGHTS`). Die Sniper (4 %) und der Raketenwerfer (2 % der Waffen) sind selten, die Sniper feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
 - **Inventar:** Platz 1 ist das Messer, dazu 5 Plätze für alles (Tasten 2–6). Munition ist unbegrenzt
   (Raketenwerfer: 5 Raketen). Ist es voll, tauscht Aufheben den gewählten Platz; mit dem Messer in der
   Hand bleibt der Gegenstand liegen. Hält man das Messer, kommt Aufgehobenes gleich in die Hand. Wer
-  ausscheidet oder geht, lässt alles fallen, nur das Messer nicht.
+  ausscheidet oder geht, lässt alles fallen, nur das Messer nicht. **Aufheben-Sperre:** Was jemand
+  selbst ablegt (G oder beim Tauschen), hebt er `PICKUP_LOCK` (1,5 s) lang nicht wieder auf: der Server
+  lehnt es ab (`_locks` in `br_loot.gd`), der Rechner des Spielers bietet es nicht an (`_rpc_lock`), so
+  geht anderes in Reichweite vor. Alle anderen dürfen es sofort nehmen.
 - **Messer** (`Rules.KNIFE`, Art `knife`, immer grau): hat jeder ab dem Absprung fest auf Platz 1. Nicht
   ablegbar, nicht verschiebbar, nie in Kisten, am Boden oder in Lootdrops. Linksklick (gedrückt halten
   geht auch) sticht: 20 Schaden, alle 0,6 s. Der Server trifft den nächsten Gegner, dessen Trefferzone
@@ -1405,7 +1544,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Heilen laufen weiter. Beim Umfallen, Ausscheiden, Aufhelfen und Rundenende geht es von selbst zu.
 - **Vorschaubilder** (`br_icons.gd`): entstehen beim Laden einmal aus den Modellen in `br_models.gd`,
   für jede Art in `Rules.KINDS` und jede Stufe. Ein neuer Gegenstand braucht also kein eigenes Bild.
-- **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank; beim Heilen ist man
+- **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank (mit 40 % der häufigste Fund); beim Heilen ist man
   langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
   stehen fest, den Inhalt würfelt der Server jede Runde neu; übers Netz gehen nur Änderungen.
@@ -1494,6 +1633,146 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Fangnetz, Bärenfalle, Betäubung und Schonzeit, Boost) und über das Netz
   `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
   dieselben Flüge, Trommeln und Würfe sowie gleich viele Kisten, Netze, Fallen, Festsetzungen und Boosts auf jedem Rechner, dasselbe Ende).
+
+## Kaiju-Alarm
+
+- Nur solo, 2 bis 12 Spieler (`minigames/kaiju_alarm/`): **einer gegen alle.** Ein Spieler ist das
+  Monster, seine Figur ist 14-mal so groß (rund 28 m) und trägt Rückenstacheln, Schwanz, Krallen und
+  glühende Augen. Alle anderen sind die Armee. Wer das Monster ist, entscheidet die Rundensaat
+  (`GameManager.round_seed`), deshalb weiß es jeder Rechner schon in `setup()`.
+- **Stadt** (`kaiju_rules.gd`, auf jedem Rechner aus derselben Saat): 5×5 Blöcke mit je bis zu vier
+  Häusern (6 bis 26 m hoch, in der Mitte höher), Straßen dazwischen, in der Mitte ein Platz mit
+  Brunnen. Lebenspunkte je Haus 40 + 5 je Meter Höhe. Häuser haben einen Kollisionskasten auf Ebene 3
+  (Wert 4): Soldaten und Panzer laufen dagegen, Monster und Mecha laufen hindurch. Ein Haus mit 0
+  Lebenspunkten versinkt mit Staubwolke, Trümmer bleiben liegen und halten nicht mehr auf.
+- **Monster:** Linksklick Prankenhieb (15 m, 60° zu jeder Seite, 1 s), Rechtsklick Atomstrahl (80 m, quer
+  durch alles bis zum Boden, 12 s), Leertaste Stampfen (Fußsoldaten bis 10 m, Fahrzeuge und Häuser bis
+  16 m, 6 s). Durchs Haus laufen zerstört es langsam (12 je Sekunde). Lebenspunkte 400 + 300 je Soldat.
+- **Armee:** Soldaten schießen mit dem Gewehr (4 Schaden, 0,4 s, 70 m; Häuser halten Schüsse auf).
+  E (Benutzen) steigt in einen **Panzer** (Basis im Süden, 2, ab 6 Soldaten 3; 80 Lebenspunkte,
+  Kanone 20 Schaden alle 1,6 s) oder einen **Jet** (Flugfeld im Südwesten, 2; fliegt in 30 m Höhe immer
+  vorwärts, die Maus lenkt, Raketen 12 Schaden suchen sich das Monster, wenn es vorn liegt; 22 s
+  Treibstoff, dann landet er von selbst). Der **Mecha** auf der Plattform im Südosten startet, wenn
+  bis zu drei Soldaten zu Fuß (bei weniger Soldaten alle) 2,5 s zugleich draufstehen; Pilot ist, wer
+  am längsten draufsteht. Er hat 220 Lebenspunkte, läuft durch Häuser und schlägt aus 15 m für 35 zu.
+  Fußsoldaten und Jets fallen beim ersten Treffer, Panzer und Mecha nach ihren Lebenspunkten. Wer
+  fällt, ist 5 s später zu Fuß zurück in der Basis (danach 2 s unverwundbar). Kaputte Fahrzeuge
+  kommen wieder (Panzer 20 s, Jet 15 s, Mecha 35 s).
+- **Sieg:** Ist die Hälfte der Stadt (nach Lebenspunkten) kaputt, gewinnt das Monster; fällt es,
+  gewinnt die Armee gemeinsam (alle teilen den ersten Platz, das Monster ist Letzter). Gewinnt das
+  Monster, kommt die Armee nach Schaden am Monster dahinter. Zeitlimit 150 s + 5 s je Spieler über
+  zwei; läuft es ab, gewinnt, wer seinem Ziel näher ist (Anteil zerstörter Stadt am Ziel gegen
+  Anteil verlorener Lebenspunkte). Rekord: meister Schaden eines Soldaten (je Besetzung).
+- **Netzwerk:** Laufen ist client-autoritativ (`AvatarSync`, ohne Vorhersage), Jets fliegt der eigene
+  Rechner selbst (Physik der Figur aus). Der Server prüft jeden Schuss und jeden Angriff (Abklingzeit,
+  Einheit, Reichweite, Häuser im Weg) mit den zuletzt gemeldeten Positionen und rechnet allen Schaden.
+  Häuser gehen gebündelt 10-mal je Sekunde als ganze Lebenspunkte an alle, dazu Schüsse, Angriffe,
+  Einheitswechsel (mit Sprung an eine Stelle beim Einsteigen und bei der Rückkehr) und der Zustand
+  der Fahrzeuge.
+- **Bots** (`--bot`): Das Monster läuft zum nächsten großen Haus und haut darauf, stampft, wenn Armee
+  nah ist, und brennt mit dem Strahl Jets, Panzer und den Mecha oder eine Häuserreihe weg. Soldaten
+  starten zuerst den Mecha, steigen in freie Panzer und Jets und suchen sich sonst einen Platz im
+  Ring um das Monster mit freier Sicht (nicht bei den anderen), laufen über die Straßenkreuzungen
+  dorthin und schießen. Zu nah am Monster laufen sie weg. Reaktion und Zielfehler nach `--bot-staerke`.
+- Tests: `godot --headless --path . res://tools/kaiju_alarm_test.tscn` (Anmeldung, Stadt und Straßen,
+  Trefferzylinder, Schüsse und Häuser im Weg, Hieb, Strahl, Stampfen, Zertrampeln, Rückkehr, Panzer,
+  Jet, Mecha zu dritt und mit weniger Soldaten, Sieg, Niederlage, Zeitablauf, Verlassen, beide Bots,
+  12 Spieler) und über das Netz `tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]`
+  (Server und Bots: dasselbe Monster und dieselbe Stadt, gleich viele Schüsse, Treffer, Angriffe,
+  eingestürzte Häuser und Einheitswechsel, derselbe Ausgang).
+
+## Mongo-Panzer
+
+- Solo und Team, 2 bis 12 Spieler (`minigames/mongo_panzer/`). Jeder fährt einen kleinen Panzer in
+  Spielerfarbe, die eigene Figur schaut oben aus der Luke und dreht sich mit dem Turm. Die Kamera
+  steht fest schräg über der ganzen Arena (Draufsicht), gezielt wird mit der Maus.
+- **Ein Treffer reicht:** Wer getroffen wird, ist für den Durchgang raus (sein Panzer bleibt als
+  rauchendes Wrack stehen). Geschosse prallen **zweimal** von Mauern und Kisten ab, beim dritten
+  Wandkontakt sind sie weg. Auch der eigene Abpraller trifft (nicht gleich beim Abfeuern, erst nach
+  0,25 s); Teamkameraden treffen sich nie, weder mit Geschossen noch mit Minen. Zwei Geschosse, die
+  sich treffen, löschen sich aus. Höchstens 5 eigene Geschosse zugleich, 0,3 s zwischen zwei Schüssen,
+  kein Schuss, wenn das Rohr in der Mauer steckt.
+- **Minen** (Rechtsklick oder Leertaste, höchstens 2 zugleich): nach 1,5 s scharf, dann löst ein
+  Gegner in 1,4 m Nähe sie aus (0,5 s schnelles Blinken), nach 10 s gehen sie von selbst hoch, ein
+  Geschoss zündet sie sofort. Die Explosion (2,2 m) trifft alle Panzer außer Teamkameraden des
+  Legers, auch ihn selbst, sprengt Holzkisten, löscht Geschosse und zündet andere Minen (Kette).
+- **Karte** (`panzer_rules.gd`): Raster aus 1,6-m-Zellen, 17×11 bis 4 Spieler, 21×13 bis 8, sonst 25×15.
+  Mauerstücke, Kistenreihen und ein Riegel in der Mitte, punktsymmetrisch; Startplätze auf einer
+  Ellipse um die Mitte, je mit freiem 3×3-Feld, alle ohne Kisten verbunden, Teams nebeneinander.
+  Jeder Durchgang hat eine neue Karte (Saat vom Server, auf allen Rechnern gleich gebaut).
+- **Ablauf und Punkte:** 3 Durchgänge à höchstens 60 s. Je Durchgang Punkte nach Platz wie beim
+  Sumo-Ring (Überlebende teilen den besten Platz, dann umgekehrte Ausscheide-Reihenfolge), dazu
+  1 Punkt je Abschuss (nicht für Selbst- und Teamtreffer). Am Ende wertet das Framework die Summe.
+- **Netzwerk:** Fahren ist client-autoritativ (`AvatarSync`, fremde Panzer standardmäßig mit
+  Extrapolation wie beim Sumo-Ring). Geschosse und Minen gehören dem Server: Er prüft jeden Schuss
+  (Abklingzeit, Anzahl, Position, Rohr frei), rechnet Flugbahn und Treffer mit den neuesten gemeldeten
+  Positionen und schickt Schuss, Ende, Mine, Explosion und Ausscheiden an alle. Die Flugbahn rechnet
+  jeder Rechner selbst (`Rules.trace`, exakt an den Zellkanten), der eigene Schuss erscheint sofort
+  und wird mit der Kennung des Servers übernommen. Turmrichtungen gehen 15-mal je Sekunde zum Server
+  und gebündelt 10-mal je Sekunde an alle.
+- **Bots** (`--bot`): schießen direkt, wenn frei, sonst probieren sie 240 Winkel mit bis zu zwei
+  Abprallern durch und schießen nur, wenn der Schuss einen Gegner vor ihnen selbst oder einem
+  Teamkameraden trifft. Sie weichen Geschossen seitlich aus, meiden Minen, fahren über das Raster
+  (Breitensuche) zum nächsten Gegner, halten Abstand und legen ab und zu eine Mine. Reaktion und
+  Zielfehler nach `--bot-staerke`.
+- Tests: `godot --headless --path . res://tools/mongo_panzer_test.tscn` (Karten für 2 bis 12 Spieler,
+  Abprallen genau zweimal und an Ecken, Treffer = raus, eigener Schuss, Teams, Zusammenstoß,
+  Schussgrenzen, Minen mit Scharfwerden, Kisten, Kette und Selbstzündung, Mine per Schuss, Punkte,
+  Verlassen, Bot-Schüsse über die Bande, 12 Spieler solo und in Teams) und über das Netz
+  `tools/mongo_panzer_lauf.sh AUSGABEORDNER [PORT [BOTS [solo|team]]]` (Server und Bots: dieselben
+  Ausgeschiedenen je Durchgang, gleich viele Schüsse, Minen, Explosionen und Kisten, derselbe Endstand).
+
+## Piratenschiffe
+
+- Team-Spiel für 2 bis 12 Spieler (`minigames/piratenschiffe/`, `supports_solo = false`, bis 4 Teams
+  „Die Rotbärte“, „Die Seeteufel“, „Die Krakenbande“, „Die Möwenschrecks“, `uneven_teams = true`: bei
+  5, 7, 11 Spielern lost das Framework Teams aus, die sich um einen Spieler unterscheiden). Jede
+  Mannschaft segelt ein Schiff in Teamfarbe um eine Schatzinsel. Kleinere Mannschaften bekommen je
+  fehlendem Mann 20 % mehr Rumpf. **Ohne Teams** (2 oder 3 Spieler) segelt jeder allein in seiner
+  Spielerfarbe (`schiff_rules.gd`, `make_crews`; gäbe es mehr Spieler ohne Teams, teilt sie das Spiel
+  selbst nach Spieler-ID in zwei bzw. drei Schiffe, auf allen Rechnern gleich).
+- **Rollen:** Der Erste der Mannschaft ist **Steuermann** (W/S Segel setzen bzw. reffen, A/D Ruder,
+  Maus umschauen; Standardbelegung). Alle anderen sind **Kanoniere** an einer
+  eigenen Kanone: Maus zielt (seitlich bis 40° um die Breitseite, hoch/runter = Reichweite bis ca. 70 m,
+  ein Ring auf dem Wasser und Punkte zeigen die Flugbahn), Linksklick dreimal laden (Pulver, Kugel,
+  Stopfen), dann Linksklick Feuer. Wer zur anderen Seite schaut, wechselt an die Kanone dort. Allein
+  ist man Kapitän und macht beides. Geht der Steuermann, übernimmt der Nächste das Ruder.
+- **Entern:** Liegt ein Gegner längsseits (Bordwände höchstens 5 m auseinander), schwingt ein Kanonier
+  mit E hinüber. An Bord plündert er mit Linksklick je 1 Gold aus der Truhe des Gegners (0,4 s
+  Pause), mit E schwingt er zurück, solange das eigene Schiff nah genug ist. Die Mannschaft
+  wehrt sich mit E (Säbelhieb, 0,45 s Pause): nach 3 Hieben geht der Enterer über Bord und
+  schwimmt in 4 s zurück; nach 15 s an Bord springt er von selbst. Sinkt das geenterte Schiff, müssen
+  alle Enterer schwimmen. Der Steuermann entert nicht.
+- **Gold** (mehr Gold = besserer Platz): Schatzbucht (Ring mit Bojen, 24 m um die Insel) 2 Gold je
+  Sekunde, aber nur, wenn **ein** Schiff allein drin liegt (sonst „umkämpft“; der Ring leuchtet in der
+  Farbe des Halters). In den letzten 30 s **Goldrausch**: doppelt. Je Treffer 1 Gold (12 Schaden von
+  100). Versenken: 10 Gold plus ein Viertel vom Gold des Versenkten als Beute. Alle 14 s treibt eine
+  Schatztruhe (höchstens zwei) irgendwo im Meer: 8 Gold für das erste Schiff, das sie berührt.
+  Versenkte Schiffe sinken 5 s und starten dann am Startplatz neu (3 s geschützt, blinkt).
+- **Ablauf:** eine Partie von 2:30 Minuten, danach 3,5 s „Feuer einstellen!“. Rangliste: Team-Modus
+  `make_team_ranking`, sonst jeder Spieler mit dem Gold seines Schiffs (eine Mannschaft teilt den Platz).
+- **Netzwerk:** Der Server ist autoritativ und rechnet Schiffe (`Rules.step`, Kollision mit Insel,
+  Felsenrand und anderen Schiffen über je zwei Kreise), Kugeln, Treffer, Entern und Gold. Clients
+  schicken nur Eingaben: Ruder/Segel und Zielrichtung (unzuverlässig, 10- bzw. 12-mal je Sekunde),
+  Laden, Feuer, Entern und Säbel (zuverlässig, der Server prüft Rolle, Pausen, Ladezustand und
+  Schwenkbereich). 20-mal je Sekunde schickt der Server alle Schiffe, Ziele und Gold; die Schiffe laufen
+  beim Client über den Netz-Sync (`RemoteMotion`, Standard Extrapolation, im Menü „Netz-Sync“ als
+  „Piratenschiffe“). Kugeln fliegen auf allen Rechnern gleich (`Rules.ball_step`), Wasser und Insel
+  rechnet jeder selbst, Rumpftreffer meldet der Server. Knall und Rauch des eigenen Schusses kommen
+  sofort, die Kugel mit der Antwort des Servers.
+- **Bots** (`--bot`) spielen jede Rolle: Steuermann fährt in die Bucht und kreist dort um die Insel,
+  dreht Gegnern in 32 m die Breitseite zu (Abstand 14 bis 24 m), holt Truhen in der Nähe, meidet
+  Felsen und Insel. Kanoniere laden, zielen mit Vorhalt (Flugzeit, Kurs und Tempo des Ziels) und
+  feuern nur im Schwenkbereich, Zielfehler und Pausen nach `--bot-staerke`. Liegt ein Gegner
+  längsseits, entern sie (alle 2 s mit 45 %, allein 15 %), plündern an Bord und wehren eigene
+  Enterer ab.
+- Tests: `godot --headless --path . res://tools/piratenschiffe_test.tscn` (Mannschaften für 2 bis 12,
+  Startplätze, Fahrphysik und Zusammenstoß, Rumpf, Flugbahn und Zielhilfe, Laden und Feuern nur für
+  Kanoniere, Treffer, Versenken mit Beute, Neustart und Schutz, Bucht mit Goldrausch, Entern mit
+  Plündern, Abwehr, Rückweg und Zeitlimit, Truhen, Verlassen, Bots, ein Bot-Gefecht, 12 Spieler in
+  allen Aufteilungen) und über das Netz `tools/piratenschiffe_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
+  (Server und Bots: dieselben Mannschaften und Rollen, gleich viele Schüsse, Treffer, versenkte
+  Schiffe, Enterungen und Truhen, derselbe Endstand; es muss geschossen, getroffen und geentert werden).
 
 ## Liga der Mongos
 
@@ -1605,6 +1884,182 @@ Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung (Plan: `d
   `tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]` (alle sehen dieselben Niederlagen
   wie der Server, Runde endet mit Ergebnis).
 
+## Rocket Mongos
+
+Raketen-Fußball mit Autos (Kennung `rocket_mongos`, `minigames/rocket_mongos/`): zwei Teams, ein
+riesiger Ball, zwei Tore, 3 Minuten. Boost, Sprung und Salto; wer andere rammt, schubst sie weg. Ein
+Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt der nächste Anstoß.
+
+- **Spieler:** 2 bis 12, immer zwei Teams („Team Orange“ verteidigt das Tor bei +z, „Team Blau“ das bei
+  −z; `supports_solo = false`, `max_teams = 2`). Bei gerader Zahl ab 4 lost das Framework die Teams
+  aus. Bei 2, 3, 5, 7, 9 und 11 Spielern meldet das Framework eine Solo-Runde, und das Spiel teilt
+  selbst (abwechselnd nach Spieler-ID, auf allen Rechnern gleich, wie in der Liga der Mongos): 1 gegen 1,
+  1 gegen 2, 2 gegen 3 … Das kleinere Team füllt Boost 2,5-mal so schnell nach und hat schwerere
+  Autos (Masse 1,35: wird beim Rempeln weniger weit geschubst, schubst stärker). Die Anzeige rechts
+  sagt „Unterzahl: mehr Boost, schwerer“.
+- **Steuerung** (Standardtasten, alles über die InputMap, also mit der Tastenbelegung der Spieler):
+  **W/S** Gas und Bremse/rückwärts (in der Luft: Nase kippen), **A/D** lenken (in der Luft: drehen),
+  **Leertaste** springen, ein zweites Mal in der Luft mit Richtung = Salto in diese Richtung (Schub),
+  ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft schiebt er in
+  Richtung der Nase), **E** Ballkamera an/aus, **Mausrad gedrückt** nach hinten schauen.
+- **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 42 + 2,5 m je Spieler, Länge 62 + 3,5 m,
+  Torbreite 11 + 0,3 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 6 m hoch und 5,5 m
+  tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
+  (+100, 10 s) und 6 kleine (+25, 4 s). Startplätze: je Team eine Reihe in der eigenen Hälfte.
+- **Autos:** das Kart aus dem Kartrennen (also mit dem Auto aus der Kosmetik), lackiert in Teamfarbe,
+  dazu eine leuchtende Antennenkugel in Teamfarbe. Fahrphysik ohne Physik-Engine (`car_physics.gd`):
+  16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 4/s).
+- **Ball** (`ball_physics.gd`): Radius 1,9 m, Schwerkraft 13 m/s², Abprall 0,62, höchstens 42 m/s.
+  Ein Auto ist für den Ball eine Kapsel; der Stoß hängt von der Annäherung und dem Tempo des Autos ab
+  (flacher als die Berührung, sonst flöge der große Ball fast nur nach oben).
+- **Netz:** Autos fährt jeder selbst (client-autoritativ wie im Kartrennen, 30 Zustände pro Sekunde
+  mit Tempo als Vektor), fremde Autos zeigt `RemoteMotion` (Standard Extrapolation, Schalter
+  „Rocket Mongos“ im Netz-Sync-Menü). Den **Ball rechnet der Server**, er entscheidet auch die **Tore**.
+  Jeder Client rechnet mit denselben Regeln eine Vorhersage: Zustand vom Server plus halbe Pingzeit
+  (eigener Ping jede Sekunde) vorausgerechnet, Versatz mit 10/s geglättet, ab 8 m gesprungen.
+  Berührt das eigene Auto den gezeigten Ball, stößt der Client ihn sofort selbst an und meldet den
+  Stoß (Ball, Tempo, eigene Position); der Server nimmt ihn nur, wenn sein Ball höchstens
+  4 m + 0,3 s × Balltempo davon weg ist, das Auto nahe an seiner gemeldeten Position und am Ball steht
+  und das neue Balltempo mit diesem Auto möglich ist. Bis die Antwort kommt, übergeht der Client ältere
+  Ballzustände (sonst nähme er den eigenen Stoß kurz zurück).
+- **Rempler:** `minigames/shared/ram_physics.gd` (`RamPhysics`), eigenes Modul außerhalb des Kerns, auch
+  im Kartrennen benutzt. Nur der Server rechnet, aus den gemeldeten Zuständen: Stoß entlang der
+  Verbindungslinie nach Annäherung (ab 2,5 m/s) und Masse, Rückprall 0,35. Wer mehr als 1,5 m/s
+  schneller in den anderen hineinfährt, ist der Rammende: Er gibt 70 % seines Vorsprungs zusätzlich
+  weiter und spürt nur 45 % des Rückstoßes; der Getroffene hüpft ein Stück. Frontal gleich schnell
+  ist ein fairer Abpraller. Höchstens 30 m/s je Stoß, dasselbe Paar erst nach 0,5 s wieder.
+  Jeder Fahrer schiebt sein Auto nur selbst aus den anderen heraus (`push_apart`, ohne das Tempo zu
+  ändern); damit der Server den Rempler trotzdem sieht, zählt eine Berührung bis 0,35 m Abstand.
+- **Ablauf:** Anstoß (beim ersten direkt nach dem Countdown des Frameworks, danach 3 s eingefroren
+  mit Zählung), Spiel, Tor (3,5 s Jubel: Explosion in Teamfarbe, jedes Auto bekommt Schub vom Ball weg,
+  bis 60 m spürbar), nächster Anstoß. Die Uhr läuft nur beim Anstoß nicht. Zeit um: Wer vorne liegt,
+  gewinnt; bei Gleichstand einmal 60 s Verlängerung mit Golden Goal, danach unentschieden (alle
+  teilen Platz 1). Geht ein ganzes Team, gewinnt das andere sofort. Wertung: Siegerteam Platz 1,
+  das andere Platz 2. Torschützen stehen in der Liste rechts (⚽), Eigentore werden genannt.
+- **Bots** (`bot.gd`): Wer im Team am nächsten am Ball ist, fährt hinter den Ball und schiebt ihn aufs
+  gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
+  verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
+  gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
+- Mutation **„Zwei Bälle“** (20 %, `TWO_BALLS`): zwei Bälle zugleich, beim Anstoß je 7 m links und rechts
+  der Mitte. Sie prallen voneinander ab (`BallPhysics.collide_pair`, Server und Vorhersage gleich). Jeder
+  Ball hat eigenen Stoß-Abgleich (`_rpc_touch`/`_rpc_ball` mit Ballnummer); ein Tor mit einem von beiden
+  zählt, danach Anstoß mit beiden. Ballkamera und Bots nehmen den nächsten Ball.
+- **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N),
+  Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
+- **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
+  Arena, Ball, Fahrphysik, Rammphysik, Prüfung gemeldeter Stöße, Bot-Partien ohne Netz, Ablauf mit
+  Tor, Verlängerung, Unentschieden, Weggang, Rempler im Kartrennen) und über das Netz
+  `tools/rocket_mongos_lauf.sh AUSGABE [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]` (Spielzeit zum Testen
+  kürzer mit `--rocket-time S`).
+
+## Zombie-Seuche
+
+- Nur solo, ab 3 Spielern (`minigames/zombie_seuche/`; bis 12, die Karte wächst mit). Ein zufälliger
+  Spieler ist **Patient null** und steht die ersten 3 s still. Wen ein Zombie berührt (waagerecht
+  1,2 m, höchstens 1,6 m Höhenunterschied), der wird selbst zum Zombie und jagt mit. Frisch
+  Angesteckte verwandeln sich 1,2 s lang (stehen still, stecken niemanden an). Zombies sind grünlich
+  eingefärbt, tragen ein giftgrünes Stirnband (der Name wird grün), leuchten schwach und strecken die
+  Arme vor.
+- **Zeit:** 60 s bei 2 Spielern, je weiterem Spieler 5 s mehr (`time_limit`, 12 Spieler = 110 s).
+  Sind alle angesteckt, endet die Runde sofort. **Wertung:** Wer länger gesund bleibt, ist besser;
+  wer bei Zeitablauf noch gesund ist, teilt sich Platz 1. Bei gleicher Zeit zählen die eigenen
+  Ansteckungen. Patient null ist damit meist Letzter. Gehen alle Zombies, haben die Gesunden überlebt.
+- **Zombies werden schneller** (Stufen nach Anteil der Zeit, `STAGE_AT`/`STAGE_SPEED`): 100 %, ab 35 %
+  108 %, ab 60 % 117 %, ab 80 % 128 % des normalen Lauftempos; jede Stufe wird angesagt.
+- **Baseballschläger** (ab 40 % der Zeit, alle 7 s einer, höchstens 1 + Spieler/4 gleichzeitig): liegen
+  an freien Stellen mit leuchtendem Ring und Lichtstrahl. Gesunde heben sie im Vorbeilaufen auf (1,3 m,
+  einer pro Person). `primary` (Linksklick) schlägt in Kamerarichtung (Kegel ±70°, 2,7 m, 0,7 s
+  Abklingzeit). Ein Treffer stößt den Zombie weg und **betäubt ihn 1,8 s** (kann nicht laufen und
+  niemanden anstecken), **keine Heilung**. Nach 3 Schwüngen mit Treffer zerbricht der Schläger; wer
+  angesteckt wird, verliert ihn.
+- **Karte** (`zombie_map.gd`): verlassene Kreuzung bei Nacht mit Brunnen in der Mitte, zwei Straßen mit
+  liegengebliebenen Autos, Häusern in den Ecken, Kisten, Fässern, Bäumen und vier Laternen. Aufbau aus
+  fester Saat und Spielerzahl (auf allen Rechnern gleich). Niedrige Mauer rundherum, darüber eine
+  unsichtbare 40 m hohe Wand. Startplätze im Kreis um den Brunnen.
+- **Server entscheidet:** Ansteckungen prüft er an den Figuren, die er kennt (wie die Heiße Kartoffel);
+  Schläger würfelt, vergibt und prüft er (`_rpc_swing`: Absender gesund, hat Schläger, Abklingzeit,
+  Reichweite, Kegel). Ereignisse gehen per RPC an alle. Den Stoß eines getroffenen Zombies führt
+  dessen eigener Rechner aus; der Server sperrt ihn so lange für Ansteckungen. Fremde Figuren werden
+  vorausgerechnet (Netz-Sync, Standard Extrapolation).
+- Bots: Gesunde fliehen vor nahen Zombies (je näher, desto stärker), meiden die Mauer, holen Schläger,
+  wenn kein Zombie nah ist, und schlagen aus der Nähe zu. Zombies laufen dem nächsten Gesunden
+  entgegen. Beide weichen Hindernissen seitlich aus.
+- Töne: vorhandene (`verwandeln`, `tung_wurf`, `tung_schlag`, `item_da`, `item`, `broeckeln`,
+  `lampe_stufe`, `gong`).
+- Tests: `godot --headless --path . res://tools/zombie_seuche_test.tscn` (Regeln mit bis zu 12 Spielern:
+  Karte, Start, Schonzeit, Berührung, Verwandlung, Stufen, Schläger, Treffer, Betäubung, Zerbrechen,
+  Ende, Wertung, Weggehen, Bots) und über das Netz `tools/zombie_seuche_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
+  (Server und Bots: derselbe Patient null, dieselben Ansteckungen, gleich viele Schläger, Schwünge,
+  Treffer und Stufen auf jedem Rechner, dasselbe Ende).
+- Menübild `assets/modi/zombie_seuche.webp`: echtes Spielbild (Software-Grafik, 8 Spieler, 3 Zombies).
+
+## Flugzeuge abschießen
+
+Nachtgefecht gegen Bomber (Kennung `flugabwehr`, `minigames/flugabwehr/`): Feindliche Verbände
+überfliegen die Stellungen, jedes Team holt mit 2-cm-Flak und Flakscheinwerfern so viele herunter wie
+möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
+
+- **Ablauf:** Zum Start heult die Sirene (echte Aufnahme), jedes Team steht zu Fuß in der Mitte
+  seiner Geräte (`Rules.spawn_points`). Über jedem freien Gerät des eigenen Teams steht „Flak“ bzw.
+  „Scheinwerfer“; jeder sucht sich eins aus und setzt sich mit **E** (`interact`) daran. Der Server
+  nimmt das nächste freie Gerät des Teams im Umkreis von 3,4 m; wer zuerst kommt, sitzt. Nach 20 s
+  (`Rules.PREP_TIME`) kommen die ersten Flugzeuge; wer dann noch steht, wird an ein freies Gerät
+  gesetzt (zuerst an seinen ausgelosten Vorschlag `home`). Vorher nimmt der Server weder Richtungen
+  noch Schüsse an.
+
+- **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
+  es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
+- **Geräte** (`rules.gd`): Jedes Team hat so viele Geräte wie Spieler, davon gleich viele
+  Flakgeschütze, halb so viele wie das kleinste Team Spieler hat (mindestens eins). Der Rest sind
+  Scheinwerfer, ein größeres Team hat also einen Scheinwerfer mehr. Wer welches Gerät bedient,
+  wählen die Spieler selbst (siehe Ablauf); die Auslosung mit der Saat ist nur der Vorschlag für
+  Bots und Nachzügler.
+- **Gelände** (`field.gd`): Die Zonen der Teams liegen nebeneinander (210 m Abstand), dazwischen eine
+  24 m hohe Bruchsteinmauer mit Nadelwald auf beiden Seiten. Die Flugzeuge kreuzen alle Zonen, alle
+  schießen auf dieselben. Bäume (sehr unterschiedlich groß), Feldsteine und Findlinge und Sandsäcke
+  sind MultiMeshes. Boden und Mauern haben Kollision für die Laufphase.
+- **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten
+  beiden mit je einem Flugzeug weniger), abwechselnd
+  aus Ost und West, leicht schräg. Bomber (zweimotorig, 10 Treffer, 3 Punkte) fliegen im Keil auf
+  150–250 m, jede dritte Welle sind es Jäger (4 Treffer, 2 Punkte, schneller, schlingern). Bahnen
+  sind Funktionen der Spielzeit; ohne Licht sind sie fast schwarz und matt, kaum mehr als ein
+  Schattenriss vor Mond und Wolken mit ganz schwach glimmenden Auspuffflammen, aber zu hören (3D-Motorbrummen). Im Lichtkegel leuchtet die Haut
+  silbrig auf (für **alle** Teams, Licht hilft also auch dem Gegner). Abgeschossene stürzen brennend
+  ab und explodieren am Boden.
+- **2-cm-Flak 38** (`flak38.gd`): Dreibein mit Stellspindeln, Oberlafette mit Schild (links niedriger
+  für das Visier), Sitz, Handräder, Stangenmagazin, Mündungsfeuerdämpfer. Ego-Sicht durch das
+  Schwebekreisvisier, kein Fadenkreuz: Der innere Ring ist der Vorhalt für Bomber, der äußere für
+  Jäger. Kadenz 450 Schuss/min, Magazin 20 Schuss, Wechsel 3 s (automatisch, wenn leer, oder
+  **R**). Granate 560 m/s mit Fallkurve, Leuchtspur, nach 2,6 s Selbstzerlegung (kleiner Blitz).
+- **Flakscheinwerfer 34, 150 cm** (`searchlight.gd`): Trommel mit Kühlrippen, Streifenglas,
+  Lüfterhaube, Gabel, Handräder, Maschinensatz mit Kabel. Kamera hinter und neben der Lampe.
+  Der Kegel (`beam.gdshader`): Das Mesh ist nur eine geschlossene, etwas größere Hülle (Rückseiten).
+  Der Shader schneidet jeden Blickstrahl selbst mit dem Kegel (Kegelgleichung), mit Glas und Ende
+  des Strahls und mit dem Tiefenpuffer und summiert das Streulicht auf dieser Strecke (drei
+  Stützstellen): weicher Rand, längs gesehen hell, Vorwärtsstreuung (gegen die Lampe heller), Dunst
+  schluckt mit der Entfernung, ziehende Schwaden. So ist der Kegel von jeder Seite rund, auch am
+  Glas und an der Spitze. Dazu ein echtes `SpotLight3D` und ein Blendfleck, wenn man in die Lampe schaut.
+- **Richten:** mit den Bewegungstasten wie an den Handrädern: **A/D** schwenken, **W/S** heben und
+  senken, **rechte Maustaste** gedrückt fein. Das Gerät läuft mit Trägheit an und aus (Flak flott,
+  Scheinwerfer träge); die Handräder drehen sich mit, dazu Kurbelgeräusch. Bots richten weiter auf
+  ein Ziel.
+- **Schein-Flak:** Alle paar Sekunden schießt jenseits der Wälder eine unsichtbare Batterie einen
+  Feuerstoß (Leuchtspuren, ferner Knall) auf einen Verband oder ins Blaue. Jeder Rechner würfelt
+  das für sich; der Server weiß nichts davon, es gibt keinen Schaden.
+- **Wertung:** Den Abschuss bekommt das Team mit dem letzten Treffer. Der Feed nennt Schützen und
+  wer das Flugzeug gerade im Licht hatte.
+- **Netz:** Alle rechnen Flugplan und Bahnen aus der Saat und der Spielzeit; Clients schätzen dazu
+  die Serveruhr (`minigames/shared/server_clock.gd`). Richtungen gehen 15-mal pro Sekunde zum
+  Server und von dort an alle. Jeder Schuss nennt die Spielzeit, zu der er fiel; der Server rechnet
+  die Granate ab da nach (höchstens 0,4 s zurück), prüft Kadenz und Magazin und meldet Treffer und
+  Abschüsse. Leuchtspuren und Lichtkegel zeichnet jeder Client selbst.
+- **Bots:** Flak sucht das nächste (am liebsten angestrahlte) Flugzeug, hält mit Vorhalt drauf und
+  schießt, wenn das Rohr passt. Scheinwerfer folgen dem nächsten Flugzeug oder suchen den Himmel ab.
+- **Sounds:** `flak_schuss` (Aufnahme aus der Free Firearm Sound Library, tiefer und mit Druckstoß)
+  und `sirene` (echter Fliegeralarm, gemeinfrei, siehe `assets/sounds/QUELLEN.md`); erzeugt mit
+  `tools/sounds_erzeugen.py`: `flak_nachladen`, `flak_leer`, `flak_detonation`, `flak_treffer`,
+  `kurbel`, `scheinwerfer_an`, `scheinwerfer` (Bogenlampe), `bomber`, `jaeger`.
+
 ## Ein neues Minispiel hinzufügen
 
 Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`.
@@ -1644,6 +2099,7 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    `supports_solo`, `supports_teams`, `min_players`, `max_players` und
    `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2),
    `team_sizes` (mehrere erlaubte Größen, z. B. 2 und 3; geht keine auf, wird solo gespielt),
+   `uneven_teams` (Teams dürfen sich um einen Spieler unterscheiden, das Spiel gleicht selbst aus),
    `emotes_while_playing` (siehe „Emotes“) und `off_by_default` (anfangs ausgeschaltet, kommt
    erst dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet).
    In der Regel gilt `max_players = 12` (so viele lässt der Server zu); mit 2 bis 12 Spielern prüft es

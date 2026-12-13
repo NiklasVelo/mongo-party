@@ -1,0 +1,16 @@
+{
+	"name": "Anzugsschuhe",
+	"description": "Für Gewinner, die sich auch so fühlen.",
+	"slot": "feet",
+	"unlock": {"type": "wins", "count": 8},
+	"parts": [
+		{"shape": "box", "color": "#3a281c", "pos": [0, 0.015, -0.07], "size": [0.27, 0.03, 0.44]},
+		{"shape": "box", "color": "#3a281c", "pos": [0, 0.03, 0.1], "size": [0.25, 0.06, 0.1]},
+		{"shape": "box", "color": "#141414", "pos": [0, 0.1, 0.0], "size": [0.26, 0.12, 0.29]},
+		{"shape": "box", "color": "#141414", "pos": [0, 0.07, -0.2], "size": [0.23, 0.08, 0.16], "taper": 0.7},
+		{"shape": "box", "color": "#141414", "pos": [0, 0.12, -0.14], "size": [0.16, 0.06, 0.03], "rot": [-25, 0, 0]},
+		{"shape": "box", "color": "#6a6a72", "pos": [0.03, 0.105, -0.23], "size": [0.04, 0.01, 0.05], "outline": false},
+		{"shape": "box", "color": "#2c2c2c", "pos": [0, 0.108, -0.17], "size": [0.11, 0.01, 0.015], "outline": false},
+		{"shape": "box", "color": "#2c2c2c", "pos": [0, 0.104, -0.19], "size": [0.1, 0.01, 0.015], "outline": false}
+	]
+}

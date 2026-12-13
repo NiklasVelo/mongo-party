@@ -1,9 +1,10 @@
-# Kosmetik: Hüte, Haare, Masken, Bärte und Autos
+# Kosmetik: Hüte, Haare, Masken, Bärte, Schuhe und Autos
 
-Alles, was man auf dem Kopf tragen kann, und die Autos fürs Kartrennen. Jedes Stück ist **eine einzige Datei**.
+Alles, was man auf dem Kopf tragen kann, Schuhe und die Autos fürs Kartrennen. Jedes Stück ist **eine einzige Datei**.
 
 - [Ich habe eine Idee (ohne Programmieren)](#ich-habe-eine-idee-ohne-programmieren)
 - [Für die KI, die es baut](#für-die-ki-die-es-baut)
+- [Schuhe](#schuhe)
 - [Autos fürs Kartrennen](#autos-fürs-kartrennen)
 - [Spieler-ID und Fortschritt auf dem Server](#spieler-id-und-fortschritt-auf-dem-server)
 
@@ -20,7 +21,7 @@ Niklas. Eine KI baut daraus das Stück.
 Neue Kosmetik für Mongo Party (bitte nach docs/kosmetik.md bauen):
 
 Name:
-Platz: Haare/Hut, Gesicht, Bart oder Auto
+Platz: Haare/Hut, Gesicht, Bart, Schuhe oder Auto
 So sieht es aus (Form, Farben, 1 bis 3 Sätze):
 Lustiger Spruch dazu:
 Freischalten durch:
@@ -58,7 +59,7 @@ Freischalten durch: Sumo-Ring gewinnen
 Bewegt sich etwas? Die Tentakel wippen beim Laufen.
 ```
 
-**Gut zu wissen:** Nur Sachen am Kopf und Autos, keine ganze Kleidung. Grobe Formen und kräftige Farben
+**Gut zu wissen:** Nur Sachen am Kopf, Schuhe und Autos, keine ganze Kleidung. Grobe Formen und kräftige Farben
 wirken am besten, denn man sieht die Figur meist klein und **von hinten**. Schrift und feine
 Muster gehen nicht. Vorteile im Spiel gibt es dadurch nie.
 
@@ -103,7 +104,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 |---|---|
 | Dateiname | Kennung: `a-z`, `0-9`, `_`, höchstens 32 Zeichen. Später **nie ändern** (steht in Speicherständen). |
 | `name`, `description` | Deutsch, höchstens 28 bzw. 120 Zeichen |
-| `slot` | `hair` (Haare/Hut), `face` (Gesicht), `beard` (Bart) oder `kart` (Auto, [siehe unten](#autos-fürs-kartrennen)). Je Platz trägt man ein Stück. |
+| `slot` | `hair` (Haare/Hut), `face` (Gesicht), `beard` (Bart), `feet` (Schuhe, [siehe unten](#schuhe)) oder `kart` (Auto, [siehe unten](#autos-fürs-kartrennen)). Je Platz trägt man ein Stück. |
 | `unlock` | Bedingung, siehe unten |
 | `with_crown` | `true`: bleibt auf dem Siegerthron unter der Krone sichtbar (nur für Haare) |
 | `full_head` | `true`: Maske über den ganzen Kopf (nur für `face`). Haare, Hüte und Bärte sind darunter nicht zu sehen. |
@@ -146,6 +147,24 @@ Figur) +X.
 - Hüte beginnen bei y ≈ 0.25. Nur `face` darf die Augen verdecken.
 - Das Team-Stirnband (y 0.12 bis 0.22) soll sichtbar bleiben: Haare dort höchstens x ±0.32, z ±0.31.
 - Masken bei z ≈ -0.36 und nicht höher als y = 0.13, dann passen Bärte (z -0.25 bis -0.34) dahinter.
+
+### Schuhe
+
+Ein Paar Schuhe ist eine Datei mit `"slot": "feet"`. Man baut **nur den rechten Schuh**, den linken
+spiegelt das Spiel. Die Schuhe hängen an den Beinen und schwingen beim Laufen mit. Beispiele:
+`weisse_sneaker.json` (flach), `gummistiefel.json` (hoch), `high_heels.json` (Absatz).
+
+- **Koordinaten:** Meter ab dem **Boden unter dem rechten Bein**. Vorn ist -Z, oben +Y, außen +X.
+  Das Bein ist ein Quader x ±0.12, z ±0.13, 0,65 m hoch. Ein Schuh umschließt es also etwas
+  größer (z. B. x ±0.135, z ±0.15) und reicht vorn bis z ≈ -0.25.
+- Erlaubt: x -0.15 bis 0.3 (innen nicht weiter, sonst stoßen die Schuhe aneinander), y -0.01 bis 0.7,
+  z -0.42 bis 0.35. Ein Teil muss den Boden berühren (y < 0.03).
+- Oben auf dem Schuh sieht man nur, was **vor dem Bein** liegt (z < -0.13): Schnürsenkel, Löcher
+  und Zehen gehören dorthin.
+- **`lift`** (nur Schuhe, 0 bis 0.15): Absatzhöhe. Die Beine werden so viel kürzer, die Figur
+  bleibt gleich groß. Das Bein endet dann bei y = `lift`; darunter muss der Schuh etwas haben.
+- `tools/kosmetik_pruefen.py --bild /tmp/a.png KENNUNG` zeigt beide Beine; mit `--zusammen` und
+  Kopfsachen die ganze Figur.
 
 ### Autos fürs Kartrennen
 

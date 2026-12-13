@@ -1,0 +1,17 @@
+{
+	"name": "Schwarze Sneaker",
+	"description": "Passen zu allem, sogar zu Niederlagen.",
+	"slot": "feet",
+	"unlock": {"type": "rounds", "count": 5},
+	"parts": [
+		{"shape": "box", "color": "#f2f2f2", "pos": [0, 0.025, -0.06], "size": [0.29, 0.05, 0.42]},
+		{"shape": "box", "color": "#232326", "pos": [0, 0.11, 0.0], "size": [0.27, 0.13, 0.3]},
+		{"shape": "box", "color": "#232326", "pos": [0, 0.085, -0.19], "size": [0.26, 0.09, 0.13], "taper": 0.85},
+		{"shape": "box", "color": "#232326", "pos": [0, 0.15, -0.14], "size": [0.16, 0.1, 0.03], "rot": [-20, 0, 0]},
+		{"shape": "box", "color": "#232326", "pos": [0, 0.2, 0.005], "size": [0.275, 0.04, 0.295]},
+		{"shape": "box", "color": "#f2f2f2", "pos": [0.138, 0.1, -0.03], "size": [0.012, 0.05, 0.18], "rot": [-15, 0, 0], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#f2f2f2", "pos": [0, 0.1, 0.152], "size": [0.12, 0.06, 0.012], "outline": false},
+		{"shape": "box", "color": "#e8e8e8", "pos": [0, 0.132, -0.165], "size": [0.13, 0.012, 0.022], "outline": false},
+		{"shape": "box", "color": "#e8e8e8", "pos": [0, 0.132, -0.2], "size": [0.12, 0.012, 0.022], "outline": false}
+	]
+}

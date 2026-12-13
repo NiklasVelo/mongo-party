@@ -83,7 +83,7 @@ func _test_rolls() -> void:
 			_check(allowed[kind].has(r) == (part > 0.0), "%s gibt es in Stufe %d: %.1f %%" % [kind, r, part])
 			_check(_near(part, weights[r], 3.0), "%s Stufe %d: %.1f %% statt %.1f" % [kind, r, part, weights[r]])
 	# Joshs Häufigkeiten (die Sniper auf Niklas' Wunsch seltener) und die Stufen im Wortlaut
-	_check(Rules.WEAPONS.keys().map(func(k: String) -> float: return Rules.WEAPONS[k]["chance"]) == [25.0, 22.0, 22.0, 22.0, 4.0, 5.0], "Häufigkeit der Waffen")
+	_check(Rules.WEAPONS.keys().map(func(k: String) -> float: return Rules.WEAPONS[k]["chance"]) == [25.0, 23.0, 23.0, 23.0, 4.0, 2.0], "Häufigkeit der Waffen")
 	_check(Rules.RARITY_WEIGHTS == [35.0, 30.0, 20.0, 11.0, 4.0], "Häufigkeit der Stufen")
 	var items := {}
 	for i in ROLLS:
@@ -91,6 +91,15 @@ func _test_rolls() -> void:
 		items[item["kind"]] = true
 		_check(item["count"] <= Rules.ITEMS[item["kind"]]["stack"], "Fundstelle mit zu vielen " + item["kind"])
 	_check(items.size() == 4, "nicht vier Gegenstände")
+	# Niklas' Wunsch: Schild öfter (häufigster Gegenstand, gut ein Drittel), Raketenwerfer seltener (immer Gold)
+	var item_chance := func(k: String) -> float: return Rules.ITEMS[k]["chance"]
+	_check(Rules.ITEMS.keys().all(func(k: String) -> bool: return k == "shield" or item_chance.call(k) < item_chance.call("shield")), "Schild nicht der häufigste Gegenstand")
+	_check(item_chance.call("shield") >= 35.0 and absf(Rules.ITEMS.values().reduce(func(a: float, v: Dictionary) -> float: return a + v["chance"], 0.0) - 100.0) < 0.01, "Schild-Anteil / Summe der Gegenstände")
+	_check(Rules.WEAPONS["rocket"]["chance"] <= 2.0 and Rules.WEAPONS["rocket"]["rarity"] == [0, 0, 0, 0, 100], "Raketenwerfer zu häufig oder nicht immer Gold")
+	var shield_share := 0.0
+	for i in ROLLS:
+		shield_share += float(Rules.roll_item(_rng)["kind"] == "shield")
+	_check(_near(100.0 * shield_share / ROLLS, 40.0, 2.0), "Schild gewürfelt in %.1f %%" % (100.0 * shield_share / ROLLS))
 	for i in 200:
 		var chest := Rules.roll_chest(_rng)
 		_check(chest.size() == 2 and Rules.is_weapon(chest[0]) and not Rules.is_weapon(chest[1]), "Kiste: %s" % [chest])
@@ -319,6 +328,9 @@ func _start(ids: Array, teams: Array) -> void:
 	for id: int in ids:
 		NetworkManager.players[id] = { "name": "S%d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
 	CmdLine.get_args()["mode"] = "solo"
+	# Sonst würfelt das Spiel manchmal eine Mutation: Dann kommt erst die Phase „Mutation“ und das Minispiel
+	# steht nicht nach einem Bild da (Zufallsfehler „nicht bis zum Ende gekommen“)
+	CmdLine.get_args()["mutation"] = "aus"
 	GameManager._start_round()
 	if not teams.is_empty():
 		GameManager._unload_minigame()
@@ -326,6 +338,11 @@ func _start(ids: Array, teams: Array) -> void:
 		GameManager.teams = teams
 		GameManager._set_phase(GameManager.Phase.INTRO)
 	await get_tree().process_frame
+	# Das Minispiel steht nicht immer schon nach einem Bild (ohne Fenster läuft es mal schneller, mal langsamer)
+	for i in 300:
+		if is_instance_valid(GameManager.minigame) and GameManager.minigame.has_node("Revive"):
+			break
+		await get_tree().physics_frame
 	_game = GameManager.minigame
 	_combat = _game.get_node("Combat")
 	_loot = _game.get_node("Loot")
@@ -472,6 +489,36 @@ func _test_loot() -> void:
 	var count: int = _loot.items.size()
 	_combat.server_drop(1)
 	_check(_loot.items.size() == count + 1 and _combat.fighters[1].slots.count({}) == 5, "Ablegen")
+	_test_pickup_lock()
+
+
+## Selbst Abgelegtes hebt man nicht gleich wieder auf; andere dürfen, und anderes geht vor.
+func _test_pickup_lock() -> void:
+	_place(1, _spot)
+	_place(2, _spot + Vector3(0.5, 0, 0))
+	_give(1, "rifle", 2)
+	var dropped_ids: Array = _loot.items.keys()
+	_game._clock += 1.0
+	_combat.server_drop(1)
+	var mine: int = _loot.items.keys().filter(func(i: int) -> bool: return not dropped_ids.has(i))[0]
+	_game._clock += 1.0
+	var slots_before: int = _combat.fighters[1].slots.count({})
+	_check(not _combat.server_interact(1, false, mine) and _loot.items.has(mine) and _combat.fighters[1].slots.count({}) == slots_before, "hebt das eben Abgelegte gleich wieder auf")
+	_check(_loot.is_locked_here(mine) and _loot.nearest(_avatars.position_of(1)).get("id", -1) != mine, "bietet das eben Abgelegte wieder an")
+	# Liegt etwas anderes in Reichweite, geht das vor
+	_loot.spill([Rules.make_item("pistol", 0)], _spot + Vector3(1.0, 0, 0), 0.0)
+	var other: int = _loot.items.keys().max()
+	_check(_loot.nearest(_avatars.position_of(1)).get("id", -1) == other, "anderes Item geht nicht vor")
+	# Andere Spieler sofort
+	_game._clock += 1.0
+	_check(_combat.server_interact(2, false, mine), "Anderer darf das Abgelegte nicht gleich aufheben")
+	# Nach der Sperre darf der Ablegende wieder
+	_combat.server_drop(2)
+	var back: int = _loot.items.keys().max()
+	_game._clock += 1.0
+	_check(not _combat.server_interact(2, false, back), "Sperre fehlt beim zweiten Ablegen")
+	_game._clock += Rules.PICKUP_LOCK
+	_check(_combat.server_interact(2, false, back), "Sperre läuft nicht ab")
 
 
 func _test_drops() -> void:
@@ -714,9 +761,13 @@ func _test_local() -> void:
 	_check(_combat.fighters[1].item().is_empty(), "G legt nicht ab")
 	_place(1, _spot)
 	_game._process(0.016)
+	_check(_combat._target.get("text", "") != "Sniper (Lila)", "bietet das eben mit G Abgelegte gleich wieder an: %s" % _combat._target)
+	for id: int in _loot._own_locks:
+		_loot._own_locks[id] = 0.0 # Sperre abgelaufen
+	_game._process(0.016)
 	_check(not _combat._target.is_empty() and _combat._target["text"] == "Sniper (Lila)" and _combat._hud.prompt == "E: Sniper (Lila)"
 			and _combat._target["color"] == Rules.RARITY_COLORS[3], "Stufe beim Aufheben: %s" % _combat._target)
-	_game._clock += 1.0
+	_game._clock += Rules.PICKUP_LOCK
 	key.physical_keycode = KEY_E
 	_combat._unhandled_input(key)
 	_check(_combat.fighters[1].item().get("kind") == "sniper", "E hebt nicht auf")
@@ -895,8 +946,15 @@ func _test_team_sizes() -> void:
 		_check(other.team_sizes.is_empty(), other.id + " hat Teamgrößen")
 		for n in range(1, 9):
 			var sizes := {}
+			if other.supports_teams and other.uneven_teams:
+				# Ungleiche Teams: n / count, bei Rest auch eins mehr
+				for count in Teams.team_counts(n, true):
+					if count <= other.max_teams:
+						sizes[n / count] = true
+						if n % count != 0:
+							sizes[n / count + 1] = true
 			for count in range(2, other.max_teams + 1):
-				if other.supports_teams and n % count == 0 and n / count >= 2 and (other.team_size == 0 or n / count == other.team_size):
+				if other.supports_teams and not other.uneven_teams and n % count == 0 and n / count >= 2 and (other.team_size == 0 or n / count == other.team_size):
 					sizes[n / count] = true
 			if other.supports_solo or sizes.is_empty():
 				sizes[1] = true

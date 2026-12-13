@@ -38,9 +38,14 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Pferderennen | Tippverzögerung ×Reaktion. Es gibt keine Quoten (der Sieger ist rein zufällig), also tippt jeder Bot zufällig. |
 | Klavier-Hero | Trefferquote 80 % (mittel; leicht 65 %, schwer 94 %), Zeitfehler ±35 ms/±50 ms nach Stärke. |
 | Showdown | Reaktion nach „ZIEH!“ und Nachladepause ×Reaktion, Zielfehler nach Stärke. |
+| Ritterturnier | Senkt die Lanze, wenn der Zeiger die Mitte kreuzt, mit einem Zeitfehler von bis zu ±0,08 s ×Zielfehler (mittel meist Treffer, ab und zu ein Volltreffer; leicht öfter Streifschüsse). Spätestens 0,15 s vor dem Zusammenstoß senkt er sie in jedem Fall. |
 | Scharfschützen | Zielt nur auf Gegner mit freier Sichtlinie (Raycast gegen das Level); sieht er niemanden, schaut er nach 0,5 s neu. Zielfehler und Schussabstand nach Stärke. |
 | Lasertag | Zielwahl nur unter sichtbaren Gegnern (Raycast). Ohne Sicht läuft der Bot zur letzten bekannten Position, danach zu zufälligen Startpunkten (Wegpunkte der Karte). Reaktionszeit und Zielwackeln nach Stärke. |
+| Mongo-Panzer | Direkter Schuss bei freier Linie, sonst Suche über 240 Winkel mit bis zu zwei Abprallern (nie, wenn er sich selbst oder einen Teamkameraden zuerst träfe). Weicht Geschossen seitlich aus, meidet Minen, fährt per Breitensuche zum nächsten Gegner, legt in dessen Nähe ab und zu eine Mine. Schussabstand ×Reaktion, Zielfehler nach Stärke. |
+| Piratenschiffe | Steuermann: in die Schatzbucht und um die Insel kreisen, Gegnern in 32 m die Breitseite zeigen, Truhen in der Nähe holen, Felsen und Insel meiden. Kanoniere: laden, zielen mit Vorhalt, feuern nur im Schwenkbereich; entern längsseits liegende Gegner (45 % alle 2 s), plündern, wehren Enterer ab. Lade- und Hiebpausen ×Reaktion, Zielfehler nach Stärke. |
 | Tung Tung Tung Sahur | Jäger läuft zum nächsten sichtbaren Gejagten (Raycast gegen Säulen/Wände), sonst zur letzten gesehenen Stelle, danach zu zufälligen Punkten der Bahn. Reaktionszeit nach dem Sichten und Schlagfehler nach Stärke. Gejagte holen Kisten auf dem Bahnsteig, werfen/legen Fallen und zünden bei Nähe den Boost. |
+| Kaiju-Alarm | Monster: läuft zum nächsten großen Haus und haut darauf, stampft bei Armee in der Nähe, Strahl auf Fahrzeuge oder eine Häuserreihe; Wartezeit ×Reaktion, Zielfehler nach Stärke. Armee: startet zuerst den Mecha, steigt in freie Panzer und Jets, sucht sonst einen Platz mit freier Sicht im Ring um das Monster (Wegpunkte über die Straßenkreuzungen) und schießt nach einer Reaktionszeit; Zielfehler nach Stärke. |
+| Wer war's? | Kennt nur, was auch ein Spieler weiß (Akte, vorgelegte Beweise, eigener Hinweis). Tippt mit 80 % (mittel; leicht 65 %, schwer 94 %) auf den, zu dem die meisten Beweise passen, sonst auf irgendwen. Vorlegen, Einspruch und Abstimmen ×Reaktion. |
 
 Alle anderen Minispiele haben Bots wie bisher, ohne Stärke.
 

@@ -4,6 +4,7 @@ extends Node
 ##   --car A --other B    Client, der Auto A fährt und beim Mitspieler Auto B erwartet
 ## Endet bei Clients mit 0 (alles gut) oder 1.
 
+const NetzSelbstlauf := preload("res://tools/netz_selbstlauf.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
 const UNKNOWN := "auto_gibtsnicht"
@@ -12,6 +13,9 @@ var _failed := 0
 
 
 func _ready() -> void:
+	if NetzSelbstlauf.run_if_direct(get_tree(), "tools/kart_abgleich_lauf.sh"):
+		set_process(false)
+		return
 	var port := CmdLine.get_value("port", "7991").to_int()
 	get_tree().create_timer(25.0).timeout.connect(func() -> void: get_tree().quit(0 if CmdLine.has_flag("server") else 1))
 	if CmdLine.has_flag("server"):

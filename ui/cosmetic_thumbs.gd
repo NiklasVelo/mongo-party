@@ -1,6 +1,6 @@
 extends Node
 ## Vorschaubilder der Kosmetiks für das Kosmetik-Fenster: je Stück ein Kopf, der es trägt, in
-## Farbe und in Grau (gesperrt); bei Autos das Auto ohne Fahrer. Jedes Bild wird nur einmal je Programmlauf gezeichnet,
+## Farbe und in Grau (gesperrt); bei Schuhen beide Füße; bei Autos das Auto ohne Fahrer. Jedes Bild wird nur einmal je Programmlauf gezeichnet,
 ## eines pro Frame, damit das Öffnen nicht hakt. Ohne Grafik (headless) gibt es keine Bilder.
 
 const CosmeticMesh := preload("res://core/cosmetics/cosmetic_mesh.gd")
@@ -9,6 +9,9 @@ const Kart := preload("res://minigames/kartrennen/kart.gd")
 
 const PIXELS := Vector2i(288, 168)
 const HEAD := AABB(Vector3(-0.26, -0.25, -0.34), Vector3(0.52, 0.5, 0.58))
+## Schuhe: beide Füße samt Beinstumpf (Boden = 0)
+const FEET := AABB(Vector3(-0.42, 0.0, -0.4), Vector3(0.84, 0.36, 0.75))
+const FEET_STUMP := 0.3
 const KART_BOX := AABB(Vector3(-1.0, 0.0, -1.7), Vector3(2.0, 1.45, 3.4))
 const STANDARD_KART := "standard_kart/" # kann keine Kennung sein
 
@@ -64,9 +67,11 @@ func _key(cosmetic: Cosmetic) -> String:
 
 func _render(cosmetic: Cosmetic) -> void:
 	var model: Node3D
-	_head.visible = cosmetic != null and cosmetic.slot != Cosmetic.KART_SLOT
+	_head.visible = cosmetic != null and not cosmetic.slot in [Cosmetic.KART_SLOT, Cosmetic.FEET_SLOT]
 	if _head.visible:
 		model = _pose_head(cosmetic)
+	elif cosmetic and cosmetic.slot == Cosmetic.FEET_SLOT:
+		model = _pose_feet(cosmetic)
 	else:
 		model = _pose_kart(cosmetic)
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -92,6 +97,31 @@ func _pose_kart(cosmetic: Cosmetic) -> Node3D:
 	var center := KART_BOX.get_center()
 	_camera.look_at_from_position(center + Vector3(-3.2, 1.8, -4.2), center)
 	return kart
+
+
+## Beide Schuhe an kurzen Beinstümpfen, schräg von vorn.
+func _pose_feet(cosmetic: Cosmetic) -> Node3D:
+	var model := Node3D.new()
+	model.process_mode = Node.PROCESS_MODE_DISABLED
+	var stump := BoxMesh.new()
+	stump.size = Vector3(0.24, FEET_STUMP, 0.26)
+	for side: int in [-1, 1]:
+		var leg := MeshInstance3D.new()
+		leg.mesh = stump
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.13, 0.29, 0.62)
+		leg.material_override = mat
+		leg.position = Vector3(side * 0.16, cosmetic.lift + FEET_STUMP / 2.0, 0.0)
+		model.add_child(leg)
+		var shoe := CosmeticMesh.make_node({ cosmetic.slot: cosmetic.id }, Color.WHITE, side < 0)
+		shoe.position.x = side * 0.16
+		model.add_child(shoe)
+	_stage.add_child(model)
+	var box := FEET
+	_camera.size = maxf(box.size.y, box.size.x * PIXELS.y / PIXELS.x) * 1.1
+	var center := box.get_center()
+	_camera.look_at_from_position(center + Vector3(-1.2, 1.1, -3.0), center)
+	return model
 
 
 func _pose_head(cosmetic: Cosmetic) -> Node3D:

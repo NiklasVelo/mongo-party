@@ -314,6 +314,8 @@ func _test_race() -> void:
 	GameManager._highscores = Highscores.new(PATH)
 	CmdLine.get_args()["minigame"] = "kartrennen"
 	CmdLine.get_args()["mode"] = "solo"
+	# Die Mutation „Verdrehte Steuerung“ zählt keine Rekorde: Hier immer die normale Runde
+	CmdLine.get_args()["mutation"] = "aus"
 	NetworkManager.mode = NetworkManager.Mode.SERVER
 	for id in [2, 3]:
 		NetworkManager.players[id] = { "name": "S%d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
@@ -382,5 +384,22 @@ func _test_race() -> void:
 	game.call("force_finish")
 	entries = Highscores.new(PATH).get_board("kartrennen")
 	_check(entries.size() == 2 and entries[0] == { "value": 25.5, "name": "S2", "date": entries[0]["date"] }, "nach dem zweiten Rennen: %s" % [entries])
+	# Mutation „Verdrehte Steuerung“: eine Runde, keine Rekorde
+	CmdLine.get_args()["mutation"] = "verdreht"
+	GameManager._set_phase(GameManager.Phase.STANDINGS)
+	GameManager._start_round()
+	GameManager._set_phase(GameManager.Phase.INTRO) # die Ansage „Mutation“ überspringen
+	for i in 300:
+		if is_instance_valid(GameManager.minigame) and GameManager.minigame != game:
+			break
+		await get_tree().process_frame
+	game = GameManager.minigame
+	_check(game != null and game.has_mutation("verdreht") and game.get("_lap_count") == 1 and game.get("_mixed_up"),
+			"Mutation: nicht eine Runde mit vertauschter Steuerung")
+	if game:
+		game.call("_on_lap", 2, 20.0)
+		game.call("_on_finished", 2, 1, 20.0)
+		_check(game.get_board_entries().is_empty() and game.get_record_entries().is_empty(), "Mutation zählt Rekorde")
+	CmdLine.get_args()["mutation"] = "aus"
 	GameManager._on_disconnected("")
 	_clean()
