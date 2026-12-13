@@ -181,7 +181,7 @@ func on_player_left(id: int) -> void:
 
 
 func force_finish() -> void:
-	_end(false)
+	_end(not _healthy.is_empty()) # Not-Ende des Frameworks: wer noch gesund ist, hat überlebt
 
 
 func _process(delta: float) -> void:
