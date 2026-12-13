@@ -25,6 +25,9 @@ const MAX := 12
 ## Autos aus der Kosmetik (Kartrennen)
 const CARS: Array[String] = ["auto_badewanne", "auto_haifisch", "auto_monstertruck", "auto_quietscheente",
 		"auto_rakete", "auto_traktor"]
+## Flugzeuge aus der Kosmetik (Flieger)
+const PLANES: Array[String] = ["flieger_rennflieger", "flieger_dreidecker", "flieger_wasserflugzeug", "flieger_duesenflieger",
+		"flieger_papierflieger", "flieger_bruchpilot"]
 ## So nah dürfen sich zwei Startplätze höchstens sein (eine Figur ist rund 0,7 m breit).
 const MIN_GAP := 0.75
 ## Die Spieler haben dort keinen Boden unter den Füßen.
@@ -32,7 +35,7 @@ const FLYING: Array[String] = ["flieger", "battle_royale", "kartrennen", "seifen
 ## Jeder sieht nur die eigene Figur.
 const ALONE: Array[String] = ["lampenfieber"]
 ## Der Server verteilt beim Start neue Plätze; hier im Test ziehen die Figuren ohne Spieler nicht um.
-const SERVER_SPAWNS: Array[String] = ["scharfschuetzen", "sumo_ring", "lasertag", "runner_sniper", "verstecken", "flieger"]
+const SERVER_SPAWNS: Array[String] = ["scharfschuetzen", "sumo_ring", "kissenschlacht", "lasertag", "runner_sniper", "verstecken", "flieger"]
 
 var _failed := 0
 var _checks := 0
@@ -194,10 +197,10 @@ func _test_minigame(info: MinigameInfo) -> void:
 		for mutation in info.mutations:
 			if count >= mutation.min_players:
 				await _play(info, count, 0, mutation.id)
-		for team_count in Teams.valid_team_counts(count):
+		for team_count in Teams.team_counts(count, info.uneven_teams):
 			var size := count / team_count
-			if info.supports_teams and team_count <= info.max_teams and (info.team_size <= 0 or info.team_size == size) \
-					and (info.team_sizes.is_empty() or info.team_sizes.has(size)):
+			if info.supports_teams and team_count <= info.max_teams and (info.uneven_teams or (info.team_size <= 0 or info.team_size == size) \
+					and (info.team_sizes.is_empty() or info.team_sizes.has(size))):
 				await _play(info, count, team_count, "")
 	print("%-18s %.1f s" % [info.id, (Time.get_ticks_msec() - begin) / 1000.0])
 
@@ -211,6 +214,10 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String) ->
 		for id in _ids:
 			if id % 7 > 0:
 				NetworkManager.players[id]["cosmetics"] = { "kart": CARS[id % 7 - 1] }
+	if info.id == "flieger": # alle Flugzeuge (Kosmetik) auf einmal, dazu Standard-Doppeldecker
+		for id in _ids:
+			if id % 7 > 0:
+				NetworkManager.players[id]["cosmetics"] = { "plane": PLANES[id % 7 - 1] }
 	GameManager._scores.clear()
 	var chances := {}
 	for m in info.mutations:
@@ -236,6 +243,10 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String) ->
 		for id in _ids:
 			var car: String = game._karts[id].car
 			_check(car == (CARS[id % 7 - 1] if id % 7 > 0 else ""), "%s: Spieler %d fährt „%s“" % [what, id, car])
+	if info.id == "flieger":
+		for id in _ids:
+			var model: String = game._planes[id].model
+			_check(model == (PLANES[id % 7 - 1] if id % 7 > 0 else ""), "%s: Spieler %d fliegt „%s“" % [what, id, model])
 	GameManager._advance() # Countdown
 	await _frames(2)
 	GameManager._advance() # los
@@ -310,7 +321,7 @@ func _check_server_spawns(what: String, game: Minigame) -> void:
 	var spots: Array[Vector3] = []
 	var by_id := {}
 	match game.info.id:
-		"scharfschuetzen", "sumo_ring":
+		"scharfschuetzen", "sumo_ring", "kissenschlacht":
 			by_id = game.call("_choose_spawns", _ids)
 		"flieger":
 			by_id = game.call("_spawn_points", _ids)

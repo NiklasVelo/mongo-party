@@ -66,14 +66,17 @@ automatisch ein Release** an alle Spieler.
   Animationen und Name über dem Kopf), auch wenn sie nur irgendwo sitzt.
 - Die Kamera ist pro Minispiel frei wählbar (Third-Person, Ego, fest …).
 - Solo/Team pro Minispiel in `info.tres` (`supports_solo`, `supports_teams`). Teams nur exakt
-  gleich groß (2–4 Teams, je ≥ 2 Spieler); bei 1–3, 5, 7, 11 Spielern immer solo.
+  gleich groß (2–4 Teams, je ≥ 2 Spieler); bei 1–3, 5, 7, 11 Spielern immer solo (außer mit `uneven_teams`).
 - Punkte 10/7/5/3/2/1/0, ab 9 Spielern 15/12/10/8/6/5/4/3/2/1/0; Gleichstand teilt den besseren Platz.
-- Intro/Ergebnis/Zwischenstand laufen automatisch weiter; Ergebnis/Endstand je 5 s.
+- Intro/Ergebnis/Zwischenstand laufen automatisch weiter; Ergebnis 4 s, Zwischenstand/Endstand je 5 s.
 - Fragen der Wissensabfrage: `assets/fragen/wissensabfrage.json`. **Format stabil halten**
   (der Nutzer füllt sie per KI auf).
 - Verstecken (Prop Hunt): genau 1 Sucher, mindestens 4 Spieler, nur solo.
 - Heiße Kartoffel: mindestens 5 Spieler, nur solo. Kritzel-Raten: Team nur 2er-Teams,
   mindestens 4 Spieler, höchstens 5 Durchgänge, niemand zeichnet doppelt.
+- Flugzeuge abschießen (`flugabwehr`): nur Team, ungleiche Teams erlaubt (`uneven_teams`), Flak je
+  Team gleich viele, Rest Scheinwerfer; 2-cm-Flak 38 mit Kreisvisier (kein Fadenkreuz), Licht hilft
+  allen Teams, Abschuss zählt fürs Team mit dem letzten Treffer, Gerät wählt jeder selbst (E).
 - Spielbeschreibungen (`description` in `info.tres`) kurz halten: 1–2 Sätze.
 - Mongo Date (Dating-Sim): Texte in `minigames/mongo_date/dates.gd`, immer jugendfrei (albern,
   ein bisschen romantisch, nie anzüglich). Herzen je Frage genau 3/2/1/0.
@@ -96,10 +99,11 @@ automatisch ein Release** an alle Spieler.
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
-| Kosmetik (Hüte, Haare, Masken, Bärte, Autos) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
+| Kosmetik (Hüte, Haare, Masken, Bärte, Schuhe, Autos, Flugzeuge) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
 | Emotes (Winken, Tanzen …) | `assets/emotes/<id>.json`, Code in `core/emotes/`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
+| Rammphysik für Fahrzeuge (Rocket Mongos, Kartrennen) | `minigames/shared/ram_physics.gd` (README, „Rocket Mongos“) |
 | MOBA-Steuerung (Klick-Bewegung, Fähigkeiten, Champions) | `minigames/liga_der_mongos/moba/` (zieht später nach `core/moba/`), README „Liga der Mongos“, Plan `docs/plan-liga-der-mongos.md` |
 
 Wichtige Muster:
@@ -142,6 +146,10 @@ Wichtige Muster:
 ## Aufgabenliste
 
 Ideen für neue Modi stehen in `TODO.md`. **Erst umsetzen, wenn der Nutzer es ausdrücklich sagt.**
+
+Plan für bezahlte Kosmetik (Konten, Repo privat, Lizenz, Zahlungsanbieter):
+[`docs/monetizing-plan.md`](docs/monetizing-plan.md). **Nicht starten, auch keine Vorarbeiten,
+außer der Nutzer verlangt es ausdrücklich.** Die Ausarbeitung steht noch aus.
 
 Erledigt (Auswahl): alle Minispiele aus der README, Grafik-Runde (Forward+, VisualStyle,
 Outline, Lava, Oberflächen-Shader, Wind, Wolkenhimmel, Staub/Kamerastoß, Leuchten),

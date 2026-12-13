@@ -1,6 +1,6 @@
 extends CenterContainer
 ## Kosmetik-Fenster (aus Hauptmenü und Lobby): links die eigene Figur zum Drehen (bei den Autos
-## im Kart), rechts die Stücke nach Platz als Karten. Oben alles, was man hat (farbig, Angezogenes mit
+## im Kart, bei den Flugzeugen im Flieger), rechts die Stücke nach Platz als Karten. Oben alles, was man hat (farbig, Angezogenes mit
 ## Rahmen und Häkchen), darunter das Gesperrte (grau, mit Schloss, Bedingung und Fortschritt).
 ## Freies wird beim Klick angelegt, Gesperrtes nur anprobiert.
 
@@ -8,6 +8,7 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
+const Biplane := preload("res://minigames/flieger/biplane.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 
 const COLUMNS := 3
@@ -15,6 +16,8 @@ const CARD_SIZE := Vector2(206, 172)
 const GREEN := Color(0.4, 0.9, 0.5)
 const AMBER := Color(1.0, 0.75, 0.25)
 const GRAY := Color(0.62, 0.62, 0.66)
+## Größe des Flugzeugs in der Vorschau (8,6 m Spannweite wären zu breit)
+const PLANE_SCALE := 0.42
 
 signal closed
 
@@ -23,6 +26,7 @@ var _slot := "hair"
 var _try_on: Cosmetic = null
 var _character: Character
 var _kart: Kart # Vorschau der Autos
+var _plane: Biplane # Vorschau der Flugzeuge (verkleinert, damit es neben die Figur passt)
 var _turntable: Node3D
 var _camera: Camera3D
 var _list: VBoxContainer
@@ -181,6 +185,14 @@ func _build_preview() -> Control:
 	_kart.character.set_name_visible(false)
 	_kart.character.set_color(color)
 	_turntable.add_child(_kart)
+	_plane = Biplane.new()
+	_turntable.add_child(_plane)
+	_plane.build(0, color)
+	_plane.set_hitboxes(false)
+	_plane.character.set_name_visible(false)
+	_plane.character.set_color(color)
+	_plane.scale = Vector3.ONE * PLANE_SCALE
+	_plane.position.y = 1.2 * PLANE_SCALE # Räder bzw. Schwimmer stehen etwa auf dem Boden
 	_camera = Camera3D.new()
 	_camera.fov = 40.0
 	_camera.current = true
@@ -196,6 +208,8 @@ func _process(delta: float) -> void:
 	if not _turned:
 		_time += delta
 		_turntable.rotation.y = sin(_time * 0.8) * 0.7
+	if _plane.visible:
+		_plane.spin_propeller(delta, 0.3)
 
 
 func _on_preview_input(event: InputEvent) -> void:
@@ -251,12 +265,20 @@ func _refresh() -> void:
 	_character.set_cosmetics(shown)
 	_kart.set_cosmetics(shown)
 	_kart.character.set_cosmetics(shown)
-	# Bei den Autos sitzt die Figur im Kart, die Kamera steht dafür weiter weg. Blick nach +Z.
+	_plane.set_cosmetics(shown)
+	_plane.character.set_cosmetics(shown)
+	# Bei den Autos sitzt die Figur im Kart, bei den Flugzeugen im Flieger, die Kamera steht dafür
+	# weiter weg. Blick nach +Z.
 	var driving := _slot == Cosmetic.KART_SLOT
-	_character.visible = not driving
+	var flying := _slot == Cosmetic.PLANE_SLOT
+	_character.visible = not driving and not flying
 	_kart.visible = driving
-	_camera.position = Vector3(0, 2.6, -6.3) if driving else Vector3(0, 1.75, -3.1)
-	_camera.rotation = Vector3(-0.3 if driving else -0.1, PI, 0)
+	_plane.visible = flying
+	_camera.position = Vector3(0, 2.6, -6.3) if driving or flying else Vector3(0, 1.75, -3.1)
+	_camera.rotation = Vector3(-0.3 if driving or flying else -0.1, PI, 0)
+	if _slot == Cosmetic.FEET_SLOT: # Schuhe: tiefer und näher, Blick schräg auf die Füße
+		_camera.position = Vector3(0, 0.95, -2.6)
+		_camera.rotation = Vector3(-0.3, PI, 0)
 
 
 ## Fortschritt einer gesperrten Kosmetik, 0 bis 1.
@@ -333,16 +355,20 @@ func _add_section(text: String, color: Color) -> GridContainer:
 	return grid
 
 
-## Karte eines Stücks; null = „Nichts“ (bei den Autos das Standard-Kart).
+## Karte eines Stücks; null = „Nichts“ (bei den Autos das Standard-Kart, bei den Flugzeugen der
+## Standard-Doppeldecker).
 func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 	var id := cosmetic.id if cosmetic else ""
 	var standard_kart := cosmetic == null and _slot == Cosmetic.KART_SLOT
+	var standard_plane := cosmetic == null and _slot == Cosmetic.PLANE_SLOT
+	var standard := standard_kart or standard_plane
 	var trying := cosmetic != null and cosmetic == _try_on
 	var card := Button.new()
 	card.set_meta(&"cosmetic_id", id)
 	card.custom_minimum_size = CARD_SIZE
 	card.tooltip_text = cosmetic.description if cosmetic \
-			else ("Das normale Kart in deiner Farbe" if standard_kart else "Diesen Platz leer lassen")
+			else ("Das normale Kart in deiner Farbe" if standard_kart
+				else "Der normale Doppeldecker in deiner Farbe" if standard_plane else "Diesen Platz leer lassen")
 	card.pressed.connect(_on_pressed.bind(id))
 	var back := Color(0.25, 0.22, 0.43) if unlocked else Color(0.09, 0.09, 0.11)
 	var border := Color(0.52, 0.46, 0.88) if unlocked else Color(0.26, 0.26, 0.29)
@@ -370,13 +396,14 @@ func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.add_child(picture)
-	if cosmetic or standard_kart:
-		_thumbs.fill(picture, cosmetic, not unlocked)
-	var title := _label(cosmetic.title if cosmetic else ("Standard-Kart" if standard_kart else "Nichts"), 16, Color.WHITE if unlocked else GRAY)
+	if cosmetic or standard:
+		_thumbs.fill(picture, cosmetic, not unlocked, _slot)
+	var title := _label(cosmetic.title if cosmetic
+			else ("Standard-Kart" if standard_kart else "Doppeldecker" if standard_plane else "Nichts"), 16, Color.WHITE if unlocked else GRAY)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lines.add_child(title)
 	if unlocked:
-		lines.add_child(_label("Angezogen" if worn else ("Ganz ohne" if cosmetic == null and not standard_kart else "Freigeschaltet"),
+		lines.add_child(_label("Angezogen" if worn else ("Ganz ohne" if cosmetic == null and not standard else "Freigeschaltet"),
 				13, GREEN if worn else Color(0.78, 0.76, 0.95)))
 	else:
 		var condition := _label(cosmetic.unlock_text(), 13, AMBER if trying else Color(0.78, 0.78, 0.8))

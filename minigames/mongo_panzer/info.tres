@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "mongo_panzer"
+title = "Mongo-Panzer"
+description = "Kleine Panzer, ein Treffer reicht! Geschosse prallen zweimal von den Wänden ab, Minen sprengen alles in der Nähe."
+controls = "{move} fahren · Maus zielen · {primary} schießen · {aim} oder {jump} Mine legen"
+scene_path = "res://minigames/mongo_panzer/mongo_panzer.tscn"
+supports_solo = true
+supports_teams = true
+min_players = 2
+max_players = 12
+record = 1
+record_unit = "Abschüsse"
+record_max = 60.0
+max_duration = 230.0

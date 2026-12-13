@@ -640,14 +640,130 @@ def tung_wurf():
     return buf
 
 
-SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
-          kritzel_stift, kritzel_radierer, kritzel_richtig,
-          gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
-          frage, einloggen, antwort, richtig, falsch, versinken, lava, zischen, wackeln,
-          eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
-          rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf]
-LOOPS = [kritzel_stift, kritzel_radierer, lava, rollen, wind]
+# --- Flugabwehr (2-cm-Flak, Flakscheinwerfer, Bomber) ------------------------------------
+
+def lowpass(samples, freq):
+    """Einfacher Tiefpass (eine Stufe)."""
+    k = 1 - math.exp(-2 * math.pi * freq / R)
+    y = 0.0
+    out = []
+    for x in samples:
+        y += k * (x - y)
+        out.append(y)
+    return out
+
+
+def flak_nachladen():
+    """Magazin raus, neues Magazin rein, Verschluss spannen (dauert 3 s wie im Spiel)."""
+    buf = silence(3.0)
+    mix(buf, 0.05, click(1300, 0.012, 0.1), 0.8)            # Magazinhalter
+    mix(buf, 0.12, thud(160, 0.05, 0.25), 0.5)              # leeres Magazin fällt
+    mix(buf, 0.18, rattle(0.2, 6, 1800, 3500, 0.004), 0.35) # klappert
+    mix(buf, 1.3, click(700, 0.02, 0.15), 0.9)              # neues Magazin setzt an
+    mix(buf, 1.42, thud(220, 0.04, 0.2), 0.8)
+    mix(buf, 1.45, click(2400, 0.006, 0.06), 0.8)           # rastet ein
+    mix(buf, 2.25, shape(bandpass(noise(0.18), 2600, 1.2), 0.01, 0.05), 0.5)  # Spannhebel gleitet
+    mix(buf, 2.38, click(1600, 0.01, 0.1), 1.0)             # Verschluss schnappt vor
+    mix(buf, 2.4, thud(300, 0.03, 0.15), 0.7)
+    return buf
+
+
+def flak_leer():
+    buf = silence(0.15)
+    mix(buf, 0, click(2200, 0.004), 0.8)
+    mix(buf, 0.02, click(1200, 0.006), 0.4)
+    return buf
+
+
+def flak_detonation():
+    """2-cm-Sprenggranate platzt in der Luft (Treffer oder Selbstzerlegung): trockenes Krachen."""
+    buf = silence(0.9)
+    mix(buf, 0, shape(bandpass(noise(0.4), 900, 0.5), 0.0005, 0.04), 2.0)
+    mix(buf, 0, shape(lowpass(noise(0.9), 300), 0.002, 0.2), 3.0)
+    mix(buf, 0.0, sweep(220, 70, 0.4, 0.1, 0.3), 0.5)
+    return buf
+
+
+def flak_treffer():
+    """Treffer im Flugzeug: Explosion plus metallisches Reißen."""
+    buf = flak_detonation()
+    mix(buf, 0.01, rattle(0.3, 14, 2500, 5000, 0.006), 0.6)
+    mix(buf, 0.0, bell(1700, 0.4, 0.06, ((1, 1.0), (1.33, 0.7), (2.71, 0.4))), 0.25)
+    return buf
+
+
+def kurbel():
+    """Handrad mit Zahnradgetriebe (Schleife): feines Rattern und ein leises Surren."""
+    seconds = 2.0
+    buf = silence(seconds)
+    teeth = 36  # Zahneingriffe pro Sekunde
+    for k in range(int(seconds * teeth)):
+        mix(buf, k / teeth + random.uniform(-0.002, 0.002), click(random.uniform(2600, 3400), 0.003, 0.03), 0.5)
+    for i in range(len(buf)):
+        t = i / R
+        buf[i] += 0.12 * (math.sin(2 * math.pi * 360 * t) + 0.5 * math.sin(2 * math.pi * 720 * t))
+    mix(buf, 0, bandpass(noise(seconds), 900, 1.5), 0.6)
+    return buf
+
+
+def scheinwerfer_an():
+    """Schütz schlägt zu, der Lichtbogen zündet knisternd, dann brummt und zischt er."""
+    buf = silence(1.6)
+    mix(buf, 0, thud(120, 0.06, 0.3), 1.0)
+    mix(buf, 0, click(1100, 0.015, 0.12), 1.0)
+    mix(buf, 0.08, rattle(0.35, 40, 3000, 7000, 0.003), 0.9)   # Bogen zündet
+    hum = []
+    for i in range(int(R * 1.5)):
+        t = i / R
+        env = min(1.0, t / 0.3) * min(1.0, (1.5 - t) / 0.4)
+        hum.append(env * (math.sin(2 * math.pi * 100 * t) + 0.5 * math.sin(2 * math.pi * 200 * t)))
+    mix(buf, 0.1, hum, 0.3)
+    mix(buf, 0.1, shape(bandpass(noise(1.5), 5000, 0.7), 0.2, 0.8), 0.5)
+    return buf
+
+
+def scheinwerfer():
+    """Laufender Bogenscheinwerfer (Schleife): Zischen des Kohlebogens, Netzbrummen, Lüfter."""
+    seconds = 3.0
+    hiss = bandpass(noise(seconds), 5200, 0.6)
+    level = 0.0
+    for i in range(len(hiss)):
+        level += 0.0004 * (random.uniform(-1, 1) - level)  # der Bogen flackert hörbar
+        hiss[i] *= 0.8 + 6.0 * abs(level)
+    buf = [x * 0.6 for x in hiss]
+    for i in range(len(buf)):
+        t = i / R
+        buf[i] += 0.25 * math.sin(2 * math.pi * 100 * t) + 0.12 * math.sin(2 * math.pi * 300 * t)
+    mix(buf, 0, bandpass(noise(seconds), 220, 1.2), 0.5)  # Lüfter
+    return seamless(buf, 0.25)
+
+
+def engine_drone(seconds, freqs, blades, rough):
+    """Kolbenmotoren: je Motor Zündgrundton mit Obertönen, Propellerschlag und Auspuffrauschen."""
+    n = int(R * seconds)
+    buf = [0.0] * n
+    for f in freqs:
+        for i in range(n):
+            t = i / R
+            ph = 2 * math.pi * f * t
+            x = math.sin(ph) + 0.6 * math.sin(2 * ph + 0.3) + 0.35 * math.sin(3 * ph + 1.1) + 0.2 * math.sin(5 * ph)
+            x *= 0.75 + 0.25 * math.sin(2 * math.pi * f / blades * t)  # Propellerblätter
+            buf[i] += x
+    rumble = lowpass(lowpass(noise(seconds), 400), 400)
+    for i in range(n):
+        buf[i] += rumble[i] * rough * 40
+    return buf
+
+
+def bomber():
+    """Zweimotoriger Bomber (Schleife): zwei leicht verstimmte Motoren, daher das typische
+    Wummern (3,5 Schwebungen pro Sekunde). Ganzzahlige Perioden auf 4 s, damit nichts springt."""
+    return seamless(engine_drone(4.25, (85.0, 88.5), 4.0, 0.6), 0.25)
+
+
+def jaeger():
+    """Einmotoriges, schnelles Flugzeug (Schleife): höher und rauer."""
+    return seamless(engine_drone(2.25, (128.0,), 3.0, 0.9), 0.25)
 
 
 def write(make):

@@ -319,7 +319,7 @@ Glocke an einem Stab. Heilt und schützt.
 - Vorstellung: Die ersten 5 s der Runde zeigt das HUD „Du bist **Zunder** (Magier)“ mit den
   vier Fähigkeiten groß. Eine **Wahlphase** (wie in echten MOBAs) wäre länger und braucht
   zusätzliche Zeit vor dem Countdown → offen (5.7).
-- Im Ladescreen (Intro, 7 s) steht nur die allgemeine Steuerung; die Champion-Zuteilung steht
+- Im Ladescreen (Intro, 5–7 s) steht nur die allgemeine Steuerung; die Champion-Zuteilung steht
   zu dem Zeitpunkt schon fest und könnte dort angezeigt werden, wenn `setup()` sie vor dem
   Ladescreen-Ende an die Clients schickt.
 

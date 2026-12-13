@@ -286,6 +286,10 @@ func _test_server() -> void:
 	# Autos fürs Kartrennen: derselbe Weg, eigener Platz
 	_check(_wear(3, { "kart": "auto_rakete" }).is_empty(), "Gesperrtes Auto angezogen")
 	_check(_wear(3, { "kart": "auto_badewanne" }) == { "kart": "auto_badewanne" }, "Freies Auto abgelehnt")
+	# Flugzeuge für Flieger: ebenso
+	_check(_wear(3, { "plane": "flieger_dreidecker" }).is_empty(), "Gesperrtes Flugzeug angezogen")
+	_check(_wear(3, { "plane": "flieger_rennflieger", "kart": "auto_badewanne" }) == { "plane": "flieger_rennflieger", "kart": "auto_badewanne" },
+			"Freies Flugzeug abgelehnt")
 	store.unlock(me.uid, "zylinder")
 	_check(_wear(2, { "hair": "zylinder" }) == { "hair": "zylinder" }, "Freigeschaltetes abgelehnt")
 	# Wieder da: gleich angezogen, auch nach Neustart des Servers
