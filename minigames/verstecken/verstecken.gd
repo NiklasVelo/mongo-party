@@ -1,5 +1,6 @@
 extends Minigame
-## Verstecken (Prop Hunt) auf einem Bauernhof voller Kisten, Fässer, Heuballen & Co.
+## Verstecken (Prop Hunt) auf einer von drei Karten (Bauernhof, Wald, Stadt; maps.gd) voller
+## Objekte, in die man sich verwandeln kann. Die Karte wird pro Runde zufällig gewählt.
 ##
 ## Pro Durchgang sucht genau 1 Spieler, alle anderen verstecken sich.
 ## Versteckphase: Die Sucher sehen nichts, die anderen laufen los und verwandeln sich mit
@@ -16,6 +17,8 @@ extends Minigame
 ## beim Server an; der prüft und schickt das Ergebnis an alle.
 
 const Props := preload("res://minigames/verstecken/props.gd")
+const Maps := preload("res://minigames/verstecken/maps.gd")
+const CmdLine := preload("res://core/cmdline.gd")
 
 const PREP_TIME := 3.0
 const HIDE_TIME := 20.0
@@ -32,12 +35,6 @@ const TAP_RANGE := 3.2
 const DISGUISE_RANGE := 6.0
 const TAP_COOLDOWN := 0.5
 const MISS_COOLDOWN := 2.0
-const HALF_SIZE := 32.0
-## Unsichtbare Wand rund um den Hof: Höhe und Dicke (der Zaun ist nur 1,2 m hoch)
-const WALL_HEIGHT := 40.0
-const WALL_THICKNESS := 2.0
-## Anzahl Objekte auf dem Hof (feste Saat, siehe _build_farm)
-const PROP_COUNT := 220
 const SEEKER_COLOR := Color(0.95, 0.2, 0.2)
 
 enum State { WAITING, PREP, HIDE, SEEK, END, DONE }
@@ -84,11 +81,16 @@ var _bot_goal := Vector3.ZERO
 var _bot_wait := 1.0
 var _prop_spots: Array[Vector3] = []
 
+# Karte (maps.gd): Kennung und Name
+var _map_id := "hof"
+var _map_name := "Bauernhof"
+
 
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
-	_build_farm()
+	_build_map(_choose_map())
+	NetworkManager.log_info("Verstecken: Karte %s" % _map_name)
 	_rounds_total = mini(p_players.size(), 3)
 	for id in p_players:
 		_points[id] = 0
@@ -408,6 +410,8 @@ func _on_prepare(data: Dictionary) -> void:
 			_center_label.text = "Durchgang %d / %d – Versteck dich!" % [_round, _rounds_total]
 		else:
 			_center_label.text = "Durchgang %d / %d" % [_round, _rounds_total]
+		if _round == 1:
+			_center_label.text += "\nKarte: %s" % _map_name
 		_update_scores()
 
 
@@ -717,207 +721,45 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	return dir.normalized() if dir.length() > 1.2 else Vector2.ZERO
 
 
-# --- Bauernhof ----------------------------------------------------------------------
+# --- Karte -------------------------------------------------------------------------
 
-func _build_farm() -> void:
-	# Boden (Gras) und Wege
-	var G := SurfaceMaterial.Kind
-	_block(Vector3(0, -0.5, 0), Vector3(HALF_SIZE * 2 + 4, 1, HALF_SIZE * 2 + 4), Color(0.45, 0.68, 0.32), G.GRASS)
-	_deco(Vector3(0, 0.01, 0), Vector3(5, 0.02, HALF_SIZE * 2), Color(0.66, 0.56, 0.4), G.DIRT)
-	_deco(Vector3(0, 0.012, 0), Vector3(HALF_SIZE * 2, 0.02, 4), Color(0.66, 0.56, 0.4), G.DIRT)
-	_deco(Vector3(-HALF_SIZE / 2.0, 0.011, -HALF_SIZE / 2.0), Vector3(3, 0.02, HALF_SIZE), Color(0.66, 0.56, 0.4), G.DIRT)
-	# Zaun ringsum
-	for side in [-1.0, 1.0]:
-		_block(Vector3(0, 0.6, side * HALF_SIZE), Vector3(HALF_SIZE * 2, 1.2, 0.3), Color(0.72, 0.55, 0.36), G.WOOD)
-		_block(Vector3(side * HALF_SIZE, 0.6, 0), Vector3(0.3, 1.2, HALF_SIZE * 2), Color(0.72, 0.55, 0.36), G.WOOD)
-	_build_boundary()
-	# Gebäude als Sichtschutz: [Mitte, Größe, Wand, Dach]
-	var buildings := [
-		[Vector3(-20, 0, -21), Vector3(12, 6, 9), Color(0.72, 0.22, 0.18), Color(0.4, 0.3, 0.28)], # Scheune
-		[Vector3(21, 0, 19), Vector3(8, 4, 7), Color(0.92, 0.88, 0.78), Color(0.5, 0.25, 0.2)], # Wohnhaus
-		[Vector3(20, 0, -21), Vector3(6, 3, 5), Color(0.55, 0.42, 0.3), Color(0.35, 0.3, 0.28)], # Schuppen
-		[Vector3(-21, 0, 19), Vector3(5, 2.5, 8), Color(0.6, 0.5, 0.36), Color(0.38, 0.32, 0.26)], # Stall
-		[Vector3(-27, 0, 0), Vector3(4, 3, 6), Color(0.5, 0.45, 0.4), Color(0.32, 0.3, 0.3)], # Geräteschuppen
-		[Vector3(27, 0, 1), Vector3(6, 4, 9), Color(0.7, 0.3, 0.2), Color(0.38, 0.3, 0.28)], # zweite Scheune
-		[Vector3(-9, 0, 25), Vector3(5, 2.5, 4), Color(0.8, 0.8, 0.75), Color(0.45, 0.45, 0.5)], # Werkstatt
-	]
-	var blocked: Array[Rect2] = [Rect2(-4, -4, 8, 8)] # Mitte frei (Start)
-	for b: Array in buildings:
-		_building(b[0], b[1], b[2], b[3])
-		blocked.append(Rect2(b[0].x - b[1].x / 2.0, b[0].z - b[1].z / 2.0, b[1].x, b[1].z))
-	# Hühnerstall: kleinstes Haus, als Objekt gebaut, damit man sich in ihn verwandeln kann
-	_prop(Props.HUT, Vector3(9, 0, 26), 0.0)
-	blocked.append(Rect2(7, 24.5, 4, 3))
-	# Silo (rund, hoch)
-	_silo(Vector3(-8, 0, -27))
-	blocked.append(Rect2(-10.5, -29.5, 5, 5))
-	# Bäume
-	for p in [Vector3(-4, 0, -17), Vector3(6, 0, -8), Vector3(-17, 0, 3), Vector3(16, 0, -2),
-			Vector3(-6, 0, 9), Vector3(5, 0, 16), Vector3(-28, 0, -12), Vector3(28, 0, -14),
-			Vector3(12, 0, -28), Vector3(-15, 0, 28), Vector3(27, 0, 28), Vector3(-27, 0, 27),
-			Vector3(14, 0, 8), Vector3(-13, 0, -7)]:
-		# Verschieden gedreht, sonst fiele ein Verwandelter an seiner Drehung auf
-		_prop(Props.TREE, p, p.x * 1.7 + p.z * 0.9)
-		blocked.append(Rect2(p.x - 0.5, p.z - 0.5, 1.0, 1.0))
-	# Objekte verteilen. Feste Saat und NUR rng benutzen: Das Layout muss auf allen
-	# Rechnern gleich sein (sonst stünden Versteckte hinter Objekten, die andere nicht sehen).
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5150
-	var placed: Array[Vector3] = []
-	var tries := 0
-	while placed.size() < PROP_COUNT and tries < 8000:
-		tries += 1
-		var kind := rng.randi() % Props.SCATTERED
-		var pos := Vector3(rng.randf_range(-HALF_SIZE + 1.5, HALF_SIZE - 1.5), 0,
-				rng.randf_range(-HALF_SIZE + 1.5, HALF_SIZE - 1.5))
-		# Häufchen: oft neben ein schon liegendes Objekt
-		if placed.size() > 0 and rng.randf() < 0.55:
-			pos = placed[rng.randi() % placed.size()] + Vector3(rng.randf_range(-2.2, 2.2), 0, rng.randf_range(-2.2, 2.2))
-		var free := absf(pos.x) < HALF_SIZE - 1.0 and absf(pos.z) < HALF_SIZE - 1.0
-		for r in blocked:
-			if r.grow(0.8).has_point(Vector2(pos.x, pos.z)):
-				free = false
-		for other in placed:
-			if other.distance_to(pos) < 1.5:
-				free = false
-		if not free:
-			continue
-		placed.append(pos)
-		_prop(kind, pos, rng.randf() * TAU)
-	_prop_spots = placed
+## Welche Karte? Aus dem Zufallswert der Runde, den der Server auslost und an alle schickt
+## (GameManager.round_seed), also überall dieselbe. `--map ID` erzwingt eine (maps.gd).
+func _choose_map() -> int:
+	return Maps.pick(GameManager.round_seed, CmdLine.get_value("map"))
 
 
-## Unsichtbare, rundum geschlossene Wand knapp außerhalb des Zauns (ohne Mesh), damit niemand
-## über den Zaun von der Karte springen kann. Die Ecken überlappen sich, es gibt keine Lücke.
-func _build_boundary() -> void:
-	var holder := Node3D.new()
-	holder.name = "Boundary"
-	_world.add_child(holder)
-	var reach := HALF_SIZE + 0.3 # Außenkante des Zauns
-	var length := (reach + WALL_THICKNESS) * 2.0
-	var offset := reach + WALL_THICKNESS / 2.0
-	for i in 4:
-		var along_x := i < 2
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var body := StaticBody3D.new()
-		body.name = "Wall%d" % i
-		body.collision_layer = 1
-		body.collision_mask = 0
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(length, WALL_HEIGHT, WALL_THICKNESS) if along_x \
-				else Vector3(WALL_THICKNESS, WALL_HEIGHT, length)
-		var col := CollisionShape3D.new()
-		col.shape = shape
-		body.add_child(col)
-		body.position = Vector3(0, WALL_HEIGHT / 2.0, side * offset) if along_x \
-				else Vector3(side * offset, WALL_HEIGHT / 2.0, 0)
-		holder.add_child(body)
+## Karte bauen (Boden, Gebäude, Objekte, unsichtbare Wand) und Stimmung anpassen.
+func _build_map(index: int) -> void:
+	var map := Maps.new(_world).build(index)
+	_map_id = map["id"]
+	_map_name = map["name"]
+	_prop_spots = map["prop_spots"]
+	_apply_mood()
 
 
-func _silo(center: Vector3) -> void:
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 0
-	body.position = center + Vector3(0, 4.5, 0)
-	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 2.3
-	mesh.bottom_radius = 2.3
-	mesh.height = 9.0
-	mesh.radial_segments = 16
-	mi.mesh = mesh
-	mi.material_override = SurfaceMaterial.make(Color(0.75, 0.75, 0.78), SurfaceMaterial.Kind.PLASTER, 0.0)
-	body.add_child(mi)
-	var roof := MeshInstance3D.new()
-	var roof_mesh := CylinderMesh.new()
-	roof_mesh.top_radius = 0.2
-	roof_mesh.bottom_radius = 2.5
-	roof_mesh.height = 1.6
-	roof_mesh.radial_segments = 16
-	roof.mesh = roof_mesh
-	roof.position.y = 5.3
-	roof.material_override = Props.material(Color(0.45, 0.48, 0.52))
-	body.add_child(roof)
-	var shape := CylinderShape3D.new()
-	shape.radius = 2.3
-	shape.height = 9.0
-	var col := CollisionShape3D.new()
-	col.shape = shape
-	body.add_child(col)
-	_world.add_child(body)
-
-
-func _prop(kind: int, pos: Vector3, yaw: float) -> void:
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 0
-	body.set_meta("prop_kind", kind)
-	body.position = pos
-	body.rotation.y = yaw
-	body.add_child(Props.build_visual(kind))
-	var size: Vector3 = Props.KINDS[kind]["size"]
-	var shape := BoxShape3D.new()
-	shape.size = size
-	var col := CollisionShape3D.new()
-	col.shape = shape
-	col.position.y = size.y / 2.0
-	body.add_child(col)
-	if Props.KINDS[kind].has("top"):
-		var top: Array = Props.KINDS[kind]["top"]
-		var top_shape := BoxShape3D.new()
-		top_shape.size = top[1]
-		var top_col := CollisionShape3D.new()
-		top_col.shape = top_shape
-		top_col.position = top[0]
-		body.add_child(top_col)
-	_world.add_child(body)
-
-
-func _building(center: Vector3, size: Vector3, wall: Color, roof: Color) -> void:
-	_block(center + Vector3(0, size.y / 2.0, 0), size, wall,
-			SurfaceMaterial.Kind.WOOD if wall.r > wall.g * 1.3 else SurfaceMaterial.Kind.PLASTER)
-	_deco(center + Vector3(0, size.y + 0.25, 0), Vector3(size.x + 0.6, 0.5, size.z + 0.6), roof)
-	_deco(center + Vector3(0, size.y + 0.75, 0), Vector3(size.x * 0.7, 0.5, size.z * 0.5), roof)
-	# Tür und Fenster
-	_deco(center + Vector3(0, 1.0, size.z / 2.0 + 0.02), Vector3(1.2, 2.0, 0.05), Color(0.3, 0.2, 0.14))
-	for x in [-size.x / 3.0, size.x / 3.0]:
-		_deco(center + Vector3(x, size.y * 0.6, size.z / 2.0 + 0.02), Vector3(0.9, 0.8, 0.05), Color(0.55, 0.75, 0.9))
-
-
-func _block(center: Vector3, size: Vector3, color: Color, kind := -1) -> void:
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 0
-	body.position = center
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
-	mi.material_override = _surface(color, kind)
-	body.add_child(mi)
-	var shape := BoxShape3D.new()
-	shape.size = size
-	var col := CollisionShape3D.new()
-	col.shape = shape
-	body.add_child(col)
-	_world.add_child(body)
-
-
-## Oberflächen-Shader für große Flächen, sonst schlichtes Material
-func _surface(color: Color, kind: int) -> Material:
-	if kind < 0:
-		return Props.material(color)
-	return SurfaceMaterial.make(color, kind as SurfaceMaterial.Kind, 0.0)
-
-
-func _deco(center: Vector3, size: Vector3, color: Color, kind := -1) -> void:
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
-	mi.material_override = _surface(color, kind)
-	mi.position = center
-	_world.add_child(mi)
+## Nebel und Licht passend zur Karte. Nur Werte ändern (keine Material-Features), auf einer
+## Kopie des Environments: Die Szene teilt es sonst mit der nächsten Runde.
+func _apply_mood() -> void:
+	var env_node := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if env_node == null or env_node.environment == null or _map_id == "hof":
+		return
+	var env := env_node.environment.duplicate() as Environment
+	match _map_id:
+		"wald":
+			env.fog_light_color = Color(0.62, 0.74, 0.6)
+			env.fog_density *= 1.8
+			env.ambient_light_color = Color(0.42, 0.5, 0.42)
+			if sun:
+				sun.light_color = Color(1.0, 0.95, 0.8)
+				sun.light_energy = 0.75
+		"stadt":
+			env.fog_light_color = Color(0.78, 0.8, 0.84)
+			env.ambient_light_color = Color(0.52, 0.52, 0.56)
+			if sun:
+				sun.light_color = Color(1.0, 0.97, 0.92)
+	env_node.environment = env
 
 
 # --- Effekte -------------------------------------------------------------------------

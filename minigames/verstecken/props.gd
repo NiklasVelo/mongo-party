@@ -1,5 +1,5 @@
 extends RefCounted
-## Objekte für das Versteckspiel: Hofkram, in den man sich verwandeln kann.
+## Objekte für das Versteckspiel: Hof-, Wald- und Stadtkram, in den man sich verwandeln kann.
 ## Jede Art hat eine Hüllbox (size, Unterkante bei y = 0) und Bauteile für die Optik.
 ## Bauteil: [Form ("box" / "cyl" / "ball"), Größe, Mittelpunkt, Farbe]
 ## Optional dahinter: Art der Oberfläche (SurfaceMaterial.Kind), sonst schlichte Farbe.
@@ -88,11 +88,108 @@ const KINDS: Array[Dictionary] = [
 		["box", Vector3(0.9, 0.8, 0.05), Vector3(-4.0 / 3.0, 1.32, 1.52), Color(0.55, 0.75, 0.9)],
 		["box", Vector3(0.9, 0.8, 0.05), Vector3(4.0 / 3.0, 1.32, 1.52), Color(0.55, 0.75, 0.9)],
 	] },
+	# --- Wald (maps.gd, Karte „Wald“) ---
+	# Tanne: steht wie der Baum an festen Plätzen, Krone als zweite Hüllbox.
+	{ "name": "Tanne", "size": Vector3(0.4, 1.4, 0.4),
+		"top": [Vector3(0, 2.8, 0), Vector3(2.4, 2.8, 2.4)], "parts": [
+		["box", Vector3(0.4, 1.4, 0.4), Vector3(0, 0.7, 0), Color(0.38, 0.27, 0.18), SurfaceMaterial.Kind.WOOD],
+		["cyl", Vector3(1.2, 1.0, 0), Vector3(0, 1.9, 0), Color(0.16, 0.38, 0.22), SurfaceMaterial.Kind.FOLIAGE],
+		["cyl", Vector3(0.85, 1.0, 0), Vector3(0, 2.8, 0), Color(0.18, 0.42, 0.24), SurfaceMaterial.Kind.FOLIAGE],
+		["cyl", Vector3(0.45, 1.0, 0), Vector3(0, 3.7, 0), Color(0.2, 0.46, 0.26), SurfaceMaterial.Kind.FOLIAGE],
+	] },
+	{ "name": "Baumstumpf", "size": Vector3(0.8, 0.6, 0.8), "parts": [
+		["cyl", Vector3(0.4, 0.55, 0), Vector3(0, 0.275, 0), Color(0.45, 0.32, 0.2)],
+		["cyl", Vector3(0.33, 0.06, 0), Vector3(0, 0.57, 0), Color(0.82, 0.68, 0.46)],
+	] },
+	{ "name": "Felsen", "size": Vector3(1.4, 0.9, 1.4), "parts": [
+		["ball", Vector3(0.7, 0.9, 0), Vector3(0, 0.45, 0), Color(0.55, 0.55, 0.53)],
+		["ball", Vector3(0.38, 0.5, 0), Vector3(0.35, 0.5, -0.2), Color(0.62, 0.62, 0.6)],
+	] },
+	{ "name": "Pilz", "size": Vector3(0.7, 0.8, 0.7), "parts": [
+		["cyl", Vector3(0.12, 0.55, 0), Vector3(0, 0.275, 0), Color(0.94, 0.92, 0.85)],
+		["ball", Vector3(0.35, 0.4, 0), Vector3(0, 0.6, 0), Color(0.85, 0.15, 0.12)],
+		["ball", Vector3(0.06, 0.06, 0), Vector3(0.14, 0.76, 0.1), Color(1, 1, 1)],
+		["ball", Vector3(0.06, 0.06, 0), Vector3(-0.12, 0.75, -0.12), Color(1, 1, 1)],
+	] },
+	{ "name": "Farn", "size": Vector3(1.1, 0.7, 1.1), "parts": [
+		["ball", Vector3(0.55, 0.5, 0), Vector3(0, 0.25, 0), Color(0.26, 0.52, 0.22)],
+		["ball", Vector3(0.3, 0.5, 0), Vector3(0.15, 0.45, -0.1), Color(0.32, 0.6, 0.26)],
+	] },
+	{ "name": "Laubhaufen", "size": Vector3(1.3, 0.6, 1.3), "parts": [
+		["ball", Vector3(0.65, 0.6, 0), Vector3(0, 0.3, 0), Color(0.78, 0.45, 0.16)],
+		["ball", Vector3(0.35, 0.35, 0), Vector3(-0.25, 0.42, 0.2), Color(0.86, 0.6, 0.2)],
+	] },
+	# --- Stadt (maps.gd, Karte „Stadt“) ---
+	{ "name": "Mülltonne", "size": Vector3(0.7, 1.1, 0.7), "parts": [
+		["box", Vector3(0.65, 1.0, 0.65), Vector3(0, 0.5, 0), Color(0.2, 0.32, 0.24)],
+		["box", Vector3(0.7, 0.1, 0.7), Vector3(0, 1.05, 0), Color(0.15, 0.24, 0.18)],
+	] },
+	{ "name": "Hydrant", "size": Vector3(0.45, 0.8, 0.45), "parts": [
+		["cyl", Vector3(0.17, 0.65, 0), Vector3(0, 0.325, 0), Color(0.85, 0.12, 0.1)],
+		["ball", Vector3(0.19, 0.24, 0), Vector3(0, 0.66, 0), Color(0.85, 0.12, 0.1)],
+		["box", Vector3(0.45, 0.1, 0.1), Vector3(0, 0.45, 0), Color(0.7, 0.7, 0.72)],
+	] },
+	{ "name": "Briefkasten", "size": Vector3(0.5, 1.2, 0.4), "parts": [
+		["box", Vector3(0.1, 0.6, 0.1), Vector3(0, 0.3, 0), Color(0.3, 0.3, 0.32)],
+		["box", Vector3(0.5, 0.6, 0.4), Vector3(0, 0.9, 0), Color(0.98, 0.78, 0.1)],
+		["box", Vector3(0.3, 0.04, 0.02), Vector3(0, 1.05, 0.21), Color(0.1, 0.1, 0.1)],
+	] },
+	{ "name": "Parkbank", "size": Vector3(1.8, 0.9, 0.6), "parts": [
+		["box", Vector3(1.8, 0.08, 0.5), Vector3(0, 0.45, 0), Color(0.6, 0.4, 0.22)],
+		["box", Vector3(1.8, 0.4, 0.08), Vector3(0, 0.7, -0.24), Color(0.6, 0.4, 0.22)],
+		["box", Vector3(0.08, 0.45, 0.5), Vector3(-0.8, 0.22, 0), Color(0.2, 0.2, 0.22)],
+		["box", Vector3(0.08, 0.45, 0.5), Vector3(0.8, 0.22, 0), Color(0.2, 0.2, 0.22)],
+	] },
+	{ "name": "Verkehrshütchen", "size": Vector3(0.5, 0.75, 0.5), "parts": [
+		["box", Vector3(0.5, 0.05, 0.5), Vector3(0, 0.025, 0), Color(0.95, 0.4, 0.05)],
+		["cyl", Vector3(0.18, 0.3, 0), Vector3(0, 0.2, 0), Color(0.95, 0.4, 0.05)],
+		["cyl", Vector3(0.13, 0.15, 0), Vector3(0, 0.42, 0), Color(0.95, 0.95, 0.95)],
+		["cyl", Vector3(0.08, 0.25, 0), Vector3(0, 0.62, 0), Color(0.95, 0.4, 0.05)],
+	] },
+	{ "name": "Müllcontainer", "size": Vector3(2.0, 1.4, 1.2), "parts": [
+		["box", Vector3(2.0, 1.25, 1.2), Vector3(0, 0.625, 0), Color(0.2, 0.36, 0.6)],
+		["box", Vector3(2.05, 0.12, 1.25), Vector3(0, 1.31, 0), Color(0.15, 0.27, 0.45)],
+		["box", Vector3(0.12, 0.5, 1.22), Vector3(-0.7, 0.7, 0), Color(0.15, 0.27, 0.45)],
+		["box", Vector3(0.12, 0.5, 1.22), Vector3(0.7, 0.7, 0), Color(0.15, 0.27, 0.45)],
+	] },
+	{ "name": "Auto", "size": Vector3(3.6, 1.5, 1.8), "parts": [
+		["box", Vector3(3.6, 0.7, 1.7), Vector3(0, 0.55, 0), Color(0.75, 0.18, 0.16)],
+		["box", Vector3(2.0, 0.6, 1.55), Vector3(-0.2, 1.2, 0), Color(0.75, 0.18, 0.16)],
+		["box", Vector3(2.04, 0.42, 1.58), Vector3(-0.2, 1.2, 0), Color(0.45, 0.62, 0.75)],
+		["box", Vector3(0.6, 0.6, 1.8), Vector3(-1.15, 0.3, 0), Color(0.12, 0.12, 0.13)],
+		["box", Vector3(0.6, 0.6, 1.8), Vector3(1.15, 0.3, 0), Color(0.12, 0.12, 0.13)],
+		["box", Vector3(0.05, 0.16, 1.2), Vector3(1.8, 0.65, 0), Color(1.0, 0.95, 0.75)],
+	] },
+	{ "name": "Litfaßsäule", "size": Vector3(1.2, 2.8, 1.2), "parts": [
+		["cyl", Vector3(0.6, 2.5, 0), Vector3(0, 1.25, 0), Color(0.92, 0.88, 0.76)],
+		["cyl", Vector3(0.61, 0.9, 0), Vector3(0, 1.5, 0), Color(0.3, 0.55, 0.85)],
+		["cyl", Vector3(0.68, 0.3, 0), Vector3(0, 2.65, 0), Color(0.2, 0.36, 0.25)],
+	] },
+	{ "name": "Blumenkübel", "size": Vector3(0.9, 0.95, 0.9), "parts": [
+		["box", Vector3(0.9, 0.5, 0.9), Vector3(0, 0.25, 0), Color(0.62, 0.6, 0.56), SurfaceMaterial.Kind.STONE],
+		["ball", Vector3(0.42, 0.55, 0), Vector3(0, 0.68, 0), Color(0.32, 0.6, 0.3)],
+		["ball", Vector3(0.1, 0.1, 0), Vector3(0.2, 0.85, 0.15), Color(0.95, 0.3, 0.5)],
+	] },
 ]
 ## So viele Arten (von vorn) liegen zufällig verteilt auf dem Hof.
 const SCATTERED := 14
 const TREE := 14
 const HUT := 15
+const FIR := 16
+const STUMP := 17
+const ROCK := 18
+const MUSHROOM := 19
+const FERN := 20
+const LEAVES := 21
+const BIN := 22
+const HYDRANT := 23
+const MAILBOX := 24
+const BENCH := 25
+const CONE := 26
+const SKIP := 27
+const CAR := 28
+const COLUMN := 29
+const PLANTER := 30
 
 static var _materials: Dictionary = {}
 
