@@ -9,7 +9,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
 > „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Mongo-Panzer“,
-> „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet) und „Rocket Mongos“.
+> „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“ und „Wer war's?“.
 
 ## Ordnerstruktur
 
@@ -322,7 +322,8 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
 - Nur der Spielleiter stellt die Rundenzahl ein (Standard 10) und startet das Spiel.
   Starten geht erst, wenn **alle** bereit sind. Ein einzelner Spieler reicht.
 - Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
-  und aus und stellt ein, wie oft eine Mutation kommt; die anderen können zusehen. Mindestens
+  und aus und stellt ein, wie oft eine Mutation kommt (oben „Alle Chancen“ setzt alle Mutationen
+  auf einmal auf einen Wert, „–“ = unterschiedlich); die anderen können zusehen. Mindestens
   ein Modus bleibt an. Mongo Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
   die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
   Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
@@ -342,7 +343,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> [Mutation] -> Intro (7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
+[Auslosung] -> [Mutation] -> Intro (5–7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
@@ -654,6 +655,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   ist und wer in welcher Stufe rausgeflogen ist.
 - Platzierung: Wer später rausfliegt, ist besser. In derselben Stufe zählt, wie viele
   Lampen man noch richtig hatte. Der Letzte gewinnt. Nur solo.
+- Mutation **„Kleines Feld“** (20 %, `SMALL`): nur 2×2 Lampen, dafür doppelt so groß (füllen dieselbe
+  Wand). Die Reihenfolge wächst wie sonst. Kein Rekord (der gilt für das 4×4-Feld).
 
 ## Jump and Run
 
@@ -709,6 +712,16 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (z. B. „Team Rot“/„Team Blau“ nur für dieses Minispiel).
 - Cockpit: Instrumentenbrett mit Holzmaserung, Messingringe und Glasscheiben vor den
   Instrumenten, leuchtende Zeigerspitzen, Nieten und ein kleiner Kompass.
+- Mutation **„Flak“** (20 %, `minigames/flieger/flak.gd`): drei 8,8-cm-Flakgeschütze am Boden
+  (Kreuzlafette, Schild, langes Rohr, Sandsackring) schießen alle 3 bis 4,5 s auf ein zufälliges
+  Flugzeug in 650 m Umkreis, ab 6 s nach dem Start. Der Server zielt mit Vorhalt auf den aktuellen
+  Kurs und stellt den Zünder auf die Flugzeit (Granate 300 m/s): Die Granate platzt dort, wo das
+  Flugzeug geradeaus wäre, gestreut um 7 m + 0,3 × Tempo und in der Höhe (kann auch darunter
+  platzen). Wer langsam und geradeaus fliegt, wird erwischt; Kurven und Tempo helfen. Schaden
+  höchstens 14 direkt an der Wolke, bis 24 m weniger (Störfeuer), für alle Teams. Alle sehen das
+  Rohr schwenken, Mündungsfeuer, Rückstoß, und die Sprengwolke: Blitz, dann schwarze Wolke, die
+  im Wind zerfasert. Wer daran stirbt oder kurz danach abstürzt, steht im Verlauf als „Von der
+  Flak abgeschossen“. Test: Server mit `--minigame flieger --mutation flak`.
 
 ## Sumo-Ring
 
@@ -1154,6 +1167,45 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
   Abgänge, Bildaufteilung), über das Netz `tools/mongo_date_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 - Bots klicken nach 1,5 bis 5 s irgendeine Antwort.
 
+## Wer war's?
+
+- Mongo-Gericht mit Täter-Suche, nur solo, 4 bis 12 Spieler. In der Lobby ist etwas passiert
+  (der Kuchen ist weg, Ananas auf allen Pizzen …), und einer der Spieler war es heimlich. Alle stehen
+  zur Gegenüberstellung vor dem Richterpult, bis 6 in einer Reihe, sonst in zwei. Man muss nicht laufen.
+- Jeder Verdächtige hat zwei öffentliche Merkmale: wo er zur Tatzeit war (Küche, Garten, Keller,
+  Dachboden; Bodenplatte in der Farbe des Orts) und was er dabeihatte (Regenschirm, Gitarre,
+  Taschenlampe, Gummiente; steht neben ihm). Links steht beides in der Akte.
+- Jeder Unschuldige bekommt einen **wahren Hinweis** über den Täter („Der Täter war zur Tatzeit nicht
+  im Keller.“, „Anna hat ein wasserdichtes Alibi.“). Einzeln lösen die Hinweise den Fall fast nie,
+  alle zusammen lassen genau einen übrig. Der Täter bekommt **drei gefälschte** Hinweise: Sie passen
+  nicht auf ihn, aber auf mindestens einen Unschuldigen.
+- Ablauf: Einweisung (10 s, Rolle und Hinweis lesen), Verhör (2 Minuten), Abstimmung (20 s), Urteil (9 s).
+  Im Verhör tippt man Aussagen ins Protokoll (rechts, Enter), legt einmal einen Hinweis als Beweis vor
+  (der Täter wählt eine Fälschung) und darf dreimal „EINSPRUCH!“ rufen: Das zielt auf die letzte
+  Aussage oder den letzten Beweis eines anderen und erscheint groß für alle. Drücken alle „Zur
+  Abstimmung“, endet das Verhör sofort; haben alle abgestimmt, kommt sofort das Urteil.
+- Urteil: Wer allein die meisten Stimmen hat, ist verurteilt; Gleichstand an der Spitze ist Freispruch.
+  Danach werden Täter und gefälschter Beweis aufgedeckt. Punkte (daraus die Rangliste):
+  Unschuldige +1 für ihren vorgelegten Hinweis, +3 wenn sie auf den Täter getippt haben, +2 wenn der
+  Täter verurteilt wird; der Täter +1 je Unschuldigen, der nicht auf ihn getippt hat, +3 wenn er
+  davonkommt. Geht der Täter während der Runde, kommt sofort das Urteil („geflohen“, gilt als überführt).
+- **Mutation „Anonyme Hinweise“ (20 %):** Vorgelegte Beweise erscheinen ohne Namen, auch der
+  Einspruch verrät den Vorleger nicht.
+- **Netzwerk:** Den Fall würfelt nur der Server mit eigener Saat (nicht der der Runde), damit kein
+  Client den Täter ausrechnen kann. Die Merkmale gehen an alle, Rolle und Hinweise per `rpc_id` nur an
+  den jeweiligen Spieler; wer wen gewählt hat und wer es war, erst mit dem Urteil. Clients schicken
+  nur Aussage, Beweis-Nummer, Einspruch, „bereit“ und Stimme; der Server prüft Phase, Teilnahme,
+  Länge (80 Zeichen) und Tempo (Aussagen alle 0,6 s, Einsprüche alle 4 s).
+- Code: `minigames/wer_wars/` (`case_file.gd` Fall, Hinweise, Fälschungen und Wertung ohne Szene;
+  `court_hud.gd` Oberfläche; `wer_wars.gd` Ablauf, Netz und Saal). Verbrechen stehen in
+  `CaseFile.CRIMES` (Überschrift und ein, zwei Sätze, immer harmlos).
+- Bots legen nach wenigen Sekunden ihren Hinweis vor (der Täter eine zufällige Fälschung), sagen ein
+  paar Sätze, rufen einmal Einspruch, drücken 4 bis 7 s danach „Zur Abstimmung“ und tippen auf den,
+  zu dem die meisten vorgelegten Beweise und der eigene Hinweis passen (Stärke: `docs/bots.md`).
+- Tests: `godot --headless --path . res://tools/wer_wars_test.tscn` (Fälle mit 4 bis 12 Spielern,
+  Wertung, ganzer Ablauf, Mutation, Abgänge, Zuschauer, Bildaufteilung), über das Netz
+  `tools/wer_wars_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (mit `MUT=anonym` die Mutation).
+
 ## Einstellungen
 
 - Knopf „Einstellungen“ im Hauptmenü, in der Lobby (auch ESC) und im Spiel im Pausenmenü (ESC).
@@ -1272,8 +1324,11 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 ## Ladescreen zwischen den Minispielen
 
-- Die Intro-Phase (7 s) ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
-  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut.
+- Die Intro-Phase ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
+  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut. Sie dauert 5 s;
+  wer dann noch lädt, auf den wartet der Server höchstens bis 7 s (`INTRO_MAX`). Jeder Client
+  meldet per `_rpc_loaded`, dass sein Minispiel steht. Wer auch nach 7 s nicht fertig ist,
+  steigt verspätet ein.
 - Clients laden die Szene im Hintergrund-Thread (`ResourceLoader.load_threaded_request`,
   bei der Team-Auslosung schon vorab). Solange sie laden, ist `multiplayer_poll` aus:
   Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
@@ -1366,6 +1421,12 @@ eines Teams bekommen deshalb dieselben Punkte.
 - **Runner** (Third Person, 1 Leben): vom Start über Markt und Baustelle in den Rohbau laufen,
   springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
   wechselt in die Ego-Sicht und kann die Sniper erschießen.
+- **Vorteil im Rohbau:** vorn nur drei schmale Schießscharten (1 m breit, 1,3 bis 1,85 m hoch,
+  `Course.SLITS`); geduckt ist man hinter der Brüstung sicher. Eine Schutzwand verdeckt den vorderen
+  Eingang vom Turm aus. Das Gewehr der Runner ist stärker (`Rules.RUNNER_*`: 5 Schuss, Laser nach
+  0,25 s, alle 0,5 s ein Schuss, 2 s Nachladen). Solange ein Runner dort bewaffnet ist, leuchten
+  Scheinwerfer über den Scharten und blenden den Sniper, der durchs Zielfernrohr darauf schaut
+  (je genauer, desto heller, höchstens 82 %; nur Optik, `_update_glare`).
 - **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
   schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
   6 s am Stück kurz aus. 3 Schuss, dann 3 s Nachladen. Die Lampe über dem Sniper zeigt es den
@@ -1794,6 +1855,10 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
   verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
   gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
+- Mutation **„Zwei Bälle“** (20 %, `TWO_BALLS`): zwei Bälle zugleich, beim Anstoß je 7 m links und rechts
+  der Mitte. Sie prallen voneinander ab (`BallPhysics.collide_pair`, Server und Vorhersage gleich). Jeder
+  Ball hat eigenen Stoß-Abgleich (`_rpc_touch`/`_rpc_ball` mit Ballnummer); ein Tor mit einem von beiden
+  zählt, danach Anstoß mit beiden. Ballkamera und Bots nehmen den nächsten Ball.
 - **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N),
   Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
 - **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,

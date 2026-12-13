@@ -74,6 +74,9 @@ automatisch ein Release** an alle Spieler.
 - Verstecken (Prop Hunt): genau 1 Sucher, mindestens 4 Spieler, nur solo.
 - Heiße Kartoffel: mindestens 5 Spieler, nur solo. Kritzel-Raten: Team nur 2er-Teams,
   mindestens 4 Spieler, höchstens 5 Durchgänge, niemand zeichnet doppelt.
+- Wer war's? (Mongo-Gericht): mindestens 4 Spieler, nur solo. Den Täter würfelt nur der Server, Rolle
+  und Hinweise gehen nur an den jeweiligen Spieler. Verbrechen in `minigames/wer_wars/case_file.gd`,
+  immer harmlos und albern.
 - Spielbeschreibungen (`description` in `info.tres`) kurz halten: 1–2 Sätze.
 - Mongo Date (Dating-Sim): Texte in `minigames/mongo_date/dates.gd`, immer jugendfrei (albern,
   ein bisschen romantisch, nie anzüglich). Herzen je Frage genau 3/2/1/0.

@@ -16,7 +16,7 @@ EVERYDAY = {"Alle gleichzeitig", "Flieger", "Verstecken", "Zu Pferd"}
 UMLAUTS = {"ä": "(?:ä|ae)", "ö": "(?:ö|oe)", "ü": "(?:ü|ue)", "ß": "(?:ß|ss)",
            "Ä": "(?:Ä|Ae)", "Ö": "(?:Ö|Oe)", "Ü": "(?:Ü|Ue)"}
 SYNONYMS = {"vs": r"(?:vs\.?|versus|gegen)", "and": "(?:and|und|&)"}
-GAP = r"[ \t _‐-–-]*\n?[ \t]*"  # „Sumo-Ring“, „Sumo Ring“ und „Sumoring“
+GAP = r"['’´ \t _‐-–-]*\n?[ \t]*"  # „Sumo-Ring“, „war's“, „Sumo Ring“ und „Sumoring“
 
 
 def read_names(root):
@@ -47,8 +47,11 @@ def name_pattern(name, title):
         if word.endswith("e") and len(words) > 1:
             part += "[nrsm]?"  # „der Heißen Kartoffel“
         parts.append(part)
+    # Satzzeichen am Ende des Titels („Wer war's?“) gehören zum Treffer, falls sie dastehen.
+    tail = re.search(r"[^\w\s]+$", name)
+    tail = "(?:" + re.escape(tail[0]) + ")?" if tail else ""
     # Ganzes Wort, dahinter höchstens eine Beugung („des Kartrennens“).
-    return re.compile(r"(?<![^\W_])" + GAP.join(parts) + r"(?:e?[ns])?(?![^\W_])",
+    return re.compile(r"(?<![^\W_])" + GAP.join(parts) + r"(?:e?[ns])?" + tail + r"(?![^\W_])",
                       0 if title in EVERYDAY else re.IGNORECASE)
 
 
