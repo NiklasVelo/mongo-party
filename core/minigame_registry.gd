@@ -34,6 +34,7 @@ const MINIGAMES: Array[String] = [
 	"res://minigames/mongo_panzer/info.tres",
 	"res://minigames/ritterturnier/info.tres",
 	"res://minigames/liga_der_mongos/info.tres",
+	"res://minigames/rocket_mongos/info.tres",
 ]
 
 ## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames (oder --minigame ID) läuft
