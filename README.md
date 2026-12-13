@@ -1443,6 +1443,30 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Position. Die Flugbahn der Weggeschlagenen rechnet jeder Rechner selbst aus Startort und
   Richtung (`FLY_H`, `FLY_V`, `FLY_G`), sie sieht überall gleich aus. Ein dedizierter Server
   zeichnet nichts davon.
+- **Fallen und Boost für die Gejagten** (gegen einen zu starken Jäger): Auf der Karte liegen
+  **versteckte Kisten** (`Map.CRATE_SPOTS`, 8 feste Plätze hinter Aufzugschächten, Automaten, Kiosk und
+  Gepäckwagen, zwischen Zugwagen und im Gleisbett; keine Leuchtfarbe, kein Hinweis). Je Runde würfelt
+  der Server die Plätze (3 Kisten bei 2 Spielern, alle 3 Spieler eine mehr, höchstens 6) und je
+  Kiste eine **zufällige Falle**. Wer als Gejagter bis auf 1,4 m herangeht, nimmt sie auf (immer nur eine;
+  der Jäger nimmt keine). Eine leere Kiste füllt der Server nach 30 s neu. Benutzen mit der Aktion
+  `primary` (Linksklick):
+  - **Fangnetz** (zum Werfen): fliegt mit 24 m/s geradeaus in Kamerarichtung bis 20 m, wird von
+    Säulen und Wänden abgefangen und trifft den Jäger bei 1,25 m Abstand zur Körpermitte.
+  - **Bärenfalle** (zum Auslegen): liegt sichtbar für alle am Boden, ist nach 1 s scharf und schnappt
+    zu, wenn der Jäger bis auf 1,15 m herankommt (Springen darüber hilft).
+  Eine Falle **setzt den Jäger 5 s fest**: keine Bewegung, kein Schlag, keine Trommel, kein Wurf; Sterne
+  über dem Kopf, blaues Leuchten, Meldung für alle. Danach ist er **3 s gefeit** (Fallen wirken nicht
+  und das Netz fliegt durch), damit niemand ihn dauerhaft sperren kann. Die Zeit läuft währenddessen
+  weiter. Außerdem hat jeder Gejagte einen **Boost** auf die Taste „Sprinten / Dash“ (Shift): 1,2 s
+  mit 1,5-facher Geschwindigkeit, dann 5 s Abklingzeit (ein gedrosseltes Tempo durch die Trommel
+  wirkt weiter mit). Der Jäger hat keinen Boost. Werte: Konstanten `STUN_TIME`, `STUN_IMMUNE`, `NET_*`,
+  `MINE_*`, `CRATE_*`, `BOOST_*` oben in `tung_sahur.gd`. Töne: vorhandene (`item`, `rempler`,
+  `druck`, `zischen`, `gong`, `boost`).
+  Der **Server entscheidet**: Clients schicken nur `_rpc_use_trap` (Blickrichtung) und `_rpc_boost`; der
+  Server prüft Absender, Phase, Besitz einer Falle und Abstand zwischen Anfragen (`allow_request`),
+  rechnet Aufnehmen, Netzflug, Zuschnappen und Betäubung und meldet jedes Ereignis per RPC. Das Netz
+  fliegt auf den Clients nur als Optik von Startpunkt und Richtung aus; Treffer und Ende kommen vom
+  Server. Der Jäger bekommt `controls_enabled = false` und kann die Fähigkeiten auch lokal nicht auslösen.
 - **Karte** (`tung_map.gd`): Bahnsteig 64 × 12 m mit zwei Gleisen (Sprung hinunter und
   wieder hinauf, rund 1 m), einem stehenden Zug auf dem einen Gleis (Lücken zwischen den Wagen
   zum Durchschlüpfen), 14 Säulen in zwei Reihen, Dachstücken, Bänken, Automaten, Mülleimern,
@@ -1460,12 +1484,15 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   das Gesicht „Triple-T“ frei (`{"type": "tung_hits", "count": 25}`).
 - Bots: Gejagte laufen vom Jäger weg und weichen seitlich aus, der Jäger läuft zum Nächsten,
   schlägt in Reichweite, wirft auf 6–16 m und trommelt.
+  Gejagte Bots holen sich bei Abstand eine Kiste auf dem Bahnsteig (nicht im Gleisbett), werfen das Netz
+  bei freier Sicht auf 3–18 m, legen die Bärenfalle bei 3,5–12 m Abstand und zünden bei unter 5,5 m den Boost.
 - Töne: `tung_trommel`, `tung_schlag`, `tung_wurf` (mit `tools/sounds_erzeugen.py` erzeugt).
   Das Menübild ist ein gezeichneter Platzhalter.
 - Tests: `godot --headless --path . res://tools/tung_sahur_test.tscn` (Regeln mit 12 Spielern:
-  Schlag, Kegel, Abklingzeiten, Flug, Trommel, Wurf, Ende, Zeit, Weggehen, Verwandlung, Treffer-Zähler) und über das Netz
+  Schlag, Kegel, Abklingzeiten, Flug, Trommel, Wurf, Ende, Zeit, Weggehen, Verwandlung, Treffer-Zähler, Kisten,
+  Fangnetz, Bärenfalle, Betäubung und Schonzeit, Boost) und über das Netz
   `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
-  dieselben Flüge, Trommeln und Würfe auf jedem Rechner, dasselbe Ende).
+  dieselben Flüge, Trommeln und Würfe sowie gleich viele Kisten, Netze, Fallen, Festsetzungen und Boosts auf jedem Rechner, dasselbe Ende).
 
 ## Liga der Mongos
 
