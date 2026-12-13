@@ -79,7 +79,7 @@ automatisch ein Release** an alle Spieler.
   immer harmlos und albern.
 - Flugzeuge abschießen (`flugabwehr`): nur Team, ungleiche Teams erlaubt (`uneven_teams`), Flak je
   Team gleich viele, Rest Scheinwerfer; 2-cm-Flak 38 mit Kreisvisier (kein Fadenkreuz), Licht hilft
-  allen Teams, Abschuss zählt fürs Team mit dem letzten Treffer, Rollen zufällig.
+  allen Teams, Abschuss zählt fürs Team mit dem letzten Treffer, Gerät wählt jeder selbst (E).
 - Spielbeschreibungen (`description` in `info.tres`) kurz halten: 1–2 Sätze.
 - Mongo Date (Dating-Sim): Texte in `minigames/mongo_date/dates.gd`, immer jugendfrei (albern,
   ein bisschen romantisch, nie anzüglich). Herzen je Frage genau 3/2/1/0.

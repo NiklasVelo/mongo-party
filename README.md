@@ -1898,25 +1898,30 @@ Nachtgefecht gegen Bomber (Kennung `flugabwehr`, `minigames/flugabwehr/`): Feind
 möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 
 - **Ablauf:** Zum Start heult die Sirene (echte Aufnahme), jedes Team steht zu Fuß in der Mitte
-  seiner Geräte (`Rules.spawn_points`). Über dem eigenen Gerät steht „Deine Flak“ bzw. „Dein
-  Scheinwerfer“; hinlaufen und mit **E** (`interact`, höchstens 3,4 m entfernt, prüft der Server)
-  hinsetzen. Nach 20 s (`Rules.PREP_TIME`) kommen die ersten Flugzeuge; wer dann noch steht, wird
-  an sein Gerät gesetzt. Vorher nimmt der Server weder Richtungen noch Schüsse an.
+  seiner Geräte (`Rules.spawn_points`). Über jedem freien Gerät des eigenen Teams steht „Flak“ bzw.
+  „Scheinwerfer“; jeder sucht sich eins aus und setzt sich mit **E** (`interact`) daran. Der Server
+  nimmt das nächste freie Gerät des Teams im Umkreis von 3,4 m; wer zuerst kommt, sitzt. Nach 20 s
+  (`Rules.PREP_TIME`) kommen die ersten Flugzeuge; wer dann noch steht, wird an ein freies Gerät
+  gesetzt (zuerst an seinen ausgelosten Vorschlag `home`). Vorher nimmt der Server weder Richtungen
+  noch Schüsse an.
 
 - **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
   es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
-- **Rollen** (ausgelost mit der Saat der Runde, auf allen Rechnern gleich, `rules.gd`): Jedes Team hat
-  gleich viele Flakgeschütze, halb so viele wie das kleinste Team Spieler hat (mindestens eins). Alle
-  übrigen bedienen Scheinwerfer, ein größeres Team hat also einen Scheinwerfer mehr.
+- **Geräte** (`rules.gd`): Jedes Team hat so viele Geräte wie Spieler, davon gleich viele
+  Flakgeschütze, halb so viele wie das kleinste Team Spieler hat (mindestens eins). Der Rest sind
+  Scheinwerfer, ein größeres Team hat also einen Scheinwerfer mehr. Wer welches Gerät bedient,
+  wählen die Spieler selbst (siehe Ablauf); die Auslosung mit der Saat ist nur der Vorschlag für
+  Bots und Nachzügler.
 - **Gelände** (`field.gd`): Die Zonen der Teams liegen nebeneinander (210 m Abstand), dazwischen eine
   24 m hohe Bruchsteinmauer mit Nadelwald auf beiden Seiten. Die Flugzeuge kreuzen alle Zonen, alle
   schießen auf dieselben. Bäume (sehr unterschiedlich groß), Feldsteine und Findlinge und Sandsäcke
   sind MultiMeshes. Boden und Mauern haben Kollision für die Laufphase.
-- **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s, abwechselnd
+- **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten
+  beiden mit je einem Flugzeug weniger), abwechselnd
   aus Ost und West, leicht schräg. Bomber (zweimotorig, 10 Treffer, 3 Punkte) fliegen im Keil auf
   150–250 m, jede dritte Welle sind es Jäger (4 Treffer, 2 Punkte, schneller, schlingern). Bahnen
-  sind Funktionen der Spielzeit; ohne Licht sind sie nur dunkle Schattenrisse vor Mond und Wolken
-  mit glimmenden Auspuffflammen und zu hören (3D-Motorbrummen). Im Lichtkegel leuchtet die Haut
+  sind Funktionen der Spielzeit; ohne Licht sind sie fast schwarz und matt, kaum mehr als ein
+  Schattenriss vor Mond und Wolken mit ganz schwach glimmenden Auspuffflammen, aber zu hören (3D-Motorbrummen). Im Lichtkegel leuchtet die Haut
   silbrig auf (für **alle** Teams, Licht hilft also auch dem Gegner). Abgeschossene stürzen brennend
   ab und explodieren am Boden.
 - **2-cm-Flak 38** (`flak38.gd`): Dreibein mit Stellspindeln, Oberlafette mit Schild (links niedriger
