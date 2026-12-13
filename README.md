@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“ und „Liga der Mongos“ (das letzte anfangs ausgeschaltet).
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet) und „Rocket Mongos“.
 
 ## Ordnerstruktur
 
@@ -19,7 +19,7 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
              Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
-assets/kosmetik/ Hüte, Haare, Masken, Bärte und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
+assets/kosmetik/ Hüte, Haare, Masken, Bärte, Schuhe und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
 assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
 docs/bots.md    Testbots: Stärke (`--bot-staerke`), Verhalten je Minispiel, offene Punkte
@@ -321,7 +321,8 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
 - Nur der Spielleiter stellt die Rundenzahl ein (Standard 10) und startet das Spiel.
   Starten geht erst, wenn **alle** bereit sind. Ein einzelner Spieler reicht.
 - Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
-  und aus und stellt ein, wie oft eine Mutation kommt; die anderen können zusehen. Mindestens
+  und aus und stellt ein, wie oft eine Mutation kommt (oben „Alle Chancen“ setzt alle Mutationen
+  auf einmal auf einen Wert, „–“ = unterschiedlich); die anderen können zusehen. Mindestens
   ein Modus bleibt an. Mongo Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
   die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
   Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
@@ -341,7 +342,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> [Mutation] -> Intro (7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
+[Auslosung] -> [Mutation] -> Intro (5–7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
@@ -567,8 +568,8 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 
 ## Kosmetik
 
-Hüte, Haare, Masken und Bärte für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
-(vier Plätze: Haare/Hut, Gesicht, Bart und das Auto fürs Kartrennen). Die meisten schaltet man durch Erfolge frei, z. B. ein
+Hüte, Haare, Masken, Bärte und Schuhe für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
+(fünf Plätze: Haare/Hut, Gesicht, Bart, Schuhe und das Auto fürs Kartrennen; High Heels kürzen die Beine um den Absatz). Die meisten schaltet man durch Erfolge frei, z. B. ein
 bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
 Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
 grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
@@ -652,6 +653,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   ist und wer in welcher Stufe rausgeflogen ist.
 - Platzierung: Wer später rausfliegt, ist besser. In derselben Stufe zählt, wie viele
   Lampen man noch richtig hatte. Der Letzte gewinnt. Nur solo.
+- Mutation **„Kleines Feld“** (20 %, `SMALL`): nur 2×2 Lampen, dafür doppelt so groß (füllen dieselbe
+  Wand). Die Reihenfolge wächst wie sonst. Kein Rekord (der gilt für das 4×4-Feld).
 
 ## Jump and Run
 
@@ -707,6 +710,16 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (z. B. „Team Rot“/„Team Blau“ nur für dieses Minispiel).
 - Cockpit: Instrumentenbrett mit Holzmaserung, Messingringe und Glasscheiben vor den
   Instrumenten, leuchtende Zeigerspitzen, Nieten und ein kleiner Kompass.
+- Mutation **„Flak“** (20 %, `minigames/flieger/flak.gd`): drei 8,8-cm-Flakgeschütze am Boden
+  (Kreuzlafette, Schild, langes Rohr, Sandsackring) schießen alle 3 bis 4,5 s auf ein zufälliges
+  Flugzeug in 650 m Umkreis, ab 6 s nach dem Start. Der Server zielt mit Vorhalt auf den aktuellen
+  Kurs und stellt den Zünder auf die Flugzeit (Granate 300 m/s): Die Granate platzt dort, wo das
+  Flugzeug geradeaus wäre, gestreut um 7 m + 0,3 × Tempo und in der Höhe (kann auch darunter
+  platzen). Wer langsam und geradeaus fliegt, wird erwischt; Kurven und Tempo helfen. Schaden
+  höchstens 14 direkt an der Wolke, bis 24 m weniger (Störfeuer), für alle Teams. Alle sehen das
+  Rohr schwenken, Mündungsfeuer, Rückstoß, und die Sprengwolke: Blitz, dann schwarze Wolke, die
+  im Wind zerfasert. Wer daran stirbt oder kurz danach abstürzt, steht im Verlauf als „Von der
+  Flak abgeschossen“. Test: Server mit `--minigame flieger --mutation flak`.
 
 ## Sumo-Ring
 
@@ -825,6 +838,12 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   „Netz-Sync“); mit „Aus“ spielt sie `StateBuffer` (`core/state_buffer.gd`) 0,12 s verzögert
   gleichmäßig zwischen zwei Zuständen ab (kein Zittern bei unregelmäßigen Paketen).
   Neben der Fahrbahn höchstens halbes Tempo; an der Begrenzung prallt man ab.
+- Rempler: Wer andere rammt, schubst sie spürbar weg. Der Server rechnet aus den gemeldeten
+  Zuständen (Position und Tempo als Vektor) mit der Rammphysik (`minigames/shared/ram_physics.gd`,
+  siehe „Rocket Mongos“), wer wen gerammt hat, und schickt jedem Fahrer seine Tempoänderung: nach
+  vorn/hinten aufs Tempo (Auffahren schiebt an, frontal bremst), zur Seite als Rutschen, das sich
+  langsam abbaut, nach oben als kleiner Hüpfer. Wer im Ziel ist, fährt außer Konkurrenz. Der
+  Server schreibt am Ende „Kartrennen: Rempler N“ ins Log.
 - Driften: Leertaste beim Lenken ab ca. 45 km/h. Das Heck rutscht nach außen, ohne Lenken fährt
   man einen weiteren Bogen als normal (Radius ca. 20 m statt 13 m). Einlenken macht ihn eng
   (ca. 12 m), Gegenlenken weit bis geradeaus. Im Drift 5 % weniger Höchsttempo. Beim Loslassen
@@ -845,6 +864,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - E: Hupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
 - HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
+- Mutation **„Verdrehte Steuerung“** (20 %, `MIXED_UP`): nur eine Runde, dafür sind Gas/Bremse und
+  links/rechts vertauscht (nur beim Menschen, Bots fahren normal). Rekord und Bestenliste
+  „Schnellste Runde“ zählen dann nicht. Test: Server mit `--minigame kartrennen --mutation verdreht`.
 
 ## Bodenlava
 
@@ -1239,7 +1261,7 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Kartrennen, Seifenkistenrennen |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Kartrennen, Seifenkistenrennen, Rocket Mongos |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
 | aus (bisheriger Puffer) | alle anderen |
 
@@ -1289,8 +1311,11 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 ## Ladescreen zwischen den Minispielen
 
-- Die Intro-Phase (7 s) ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
-  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut.
+- Die Intro-Phase ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
+  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut. Sie dauert 5 s;
+  wer dann noch lädt, auf den wartet der Server höchstens bis 7 s (`INTRO_MAX`). Jeder Client
+  meldet per `_rpc_loaded`, dass sein Minispiel steht. Wer auch nach 7 s nicht fertig ist,
+  steigt verspätet ein.
 - Clients laden die Szene im Hintergrund-Thread (`ResourceLoader.load_threaded_request`,
   bei der Team-Auslosung schon vorab). Solange sie laden, ist `multiplayer_poll` aus:
   Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
@@ -1383,6 +1408,12 @@ eines Teams bekommen deshalb dieselben Punkte.
 - **Runner** (Third Person, 1 Leben): vom Start über Markt und Baustelle in den Rohbau laufen,
   springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
   wechselt in die Ego-Sicht und kann die Sniper erschießen.
+- **Vorteil im Rohbau:** vorn nur drei schmale Schießscharten (1 m breit, 1,3 bis 1,85 m hoch,
+  `Course.SLITS`); geduckt ist man hinter der Brüstung sicher. Eine Schutzwand verdeckt den vorderen
+  Eingang vom Turm aus. Das Gewehr der Runner ist stärker (`Rules.RUNNER_*`: 5 Schuss, Laser nach
+  0,25 s, alle 0,5 s ein Schuss, 2 s Nachladen). Solange ein Runner dort bewaffnet ist, leuchten
+  Scheinwerfer über den Scharten und blenden den Sniper, der durchs Zielfernrohr darauf schaut
+  (je genauer, desto heller, höchstens 82 %; nur Optik, `_update_glare`).
 - **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
   schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
   6 s am Stück kurz aus. 3 Schuss, dann 3 s Nachladen. Die Lampe über dem Sniper zeigt es den
@@ -1707,6 +1738,74 @@ Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung (Plan: `d
   Fähigkeiten und Statuseffekten, Verteilung, Bot-Entscheidungen) und über das Netz
   `tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]` (alle sehen dieselben Niederlagen
   wie der Server, Runde endet mit Ergebnis).
+
+## Rocket Mongos
+
+Raketen-Fußball mit Autos (Kennung `rocket_mongos`, `minigames/rocket_mongos/`): zwei Teams, ein
+riesiger Ball, zwei Tore, 3 Minuten. Boost, Sprung und Salto; wer andere rammt, schubst sie weg. Ein
+Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt der nächste Anstoß.
+
+- **Spieler:** 2 bis 12, immer zwei Teams („Team Orange“ verteidigt das Tor bei +z, „Team Blau“ das bei
+  −z; `supports_solo = false`, `max_teams = 2`). Bei gerader Zahl ab 4 lost das Framework die Teams
+  aus. Bei 2, 3, 5, 7, 9 und 11 Spielern meldet das Framework eine Solo-Runde, und das Spiel teilt
+  selbst (abwechselnd nach Spieler-ID, auf allen Rechnern gleich, wie in der Liga der Mongos): 1 gegen 1,
+  1 gegen 2, 2 gegen 3 … Das kleinere Team füllt Boost 2,5-mal so schnell nach und hat schwerere
+  Autos (Masse 1,35: wird beim Rempeln weniger weit geschubst, schubst stärker). Die Anzeige rechts
+  sagt „Unterzahl: mehr Boost, schwerer“.
+- **Steuerung** (Standardtasten, alles über die InputMap, also mit der Tastenbelegung der Spieler):
+  **W/S** Gas und Bremse/rückwärts (in der Luft: Nase kippen), **A/D** lenken (in der Luft: drehen),
+  **Leertaste** springen, ein zweites Mal in der Luft mit Richtung = Salto in diese Richtung (Schub),
+  ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft schiebt er in
+  Richtung der Nase), **E** Ballkamera an/aus, **Mausrad gedrückt** nach hinten schauen.
+- **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 42 + 2,5 m je Spieler, Länge 62 + 3,5 m,
+  Torbreite 11 + 0,3 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 6 m hoch und 5,5 m
+  tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
+  (+100, 10 s) und 6 kleine (+25, 4 s). Startplätze: je Team eine Reihe in der eigenen Hälfte.
+- **Autos:** das Kart aus dem Kartrennen (also mit dem Auto aus der Kosmetik), lackiert in Teamfarbe,
+  dazu eine leuchtende Antennenkugel in Teamfarbe. Fahrphysik ohne Physik-Engine (`car_physics.gd`):
+  16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 4/s).
+- **Ball** (`ball_physics.gd`): Radius 1,9 m, Schwerkraft 13 m/s², Abprall 0,62, höchstens 42 m/s.
+  Ein Auto ist für den Ball eine Kapsel; der Stoß hängt von der Annäherung und dem Tempo des Autos ab
+  (flacher als die Berührung, sonst flöge der große Ball fast nur nach oben).
+- **Netz:** Autos fährt jeder selbst (client-autoritativ wie im Kartrennen, 30 Zustände pro Sekunde
+  mit Tempo als Vektor), fremde Autos zeigt `RemoteMotion` (Standard Extrapolation, Schalter
+  „Rocket Mongos“ im Netz-Sync-Menü). Den **Ball rechnet der Server**, er entscheidet auch die **Tore**.
+  Jeder Client rechnet mit denselben Regeln eine Vorhersage: Zustand vom Server plus halbe Pingzeit
+  (eigener Ping jede Sekunde) vorausgerechnet, Versatz mit 10/s geglättet, ab 8 m gesprungen.
+  Berührt das eigene Auto den gezeigten Ball, stößt der Client ihn sofort selbst an und meldet den
+  Stoß (Ball, Tempo, eigene Position); der Server nimmt ihn nur, wenn sein Ball höchstens
+  4 m + 0,3 s × Balltempo davon weg ist, das Auto nahe an seiner gemeldeten Position und am Ball steht
+  und das neue Balltempo mit diesem Auto möglich ist. Bis die Antwort kommt, übergeht der Client ältere
+  Ballzustände (sonst nähme er den eigenen Stoß kurz zurück).
+- **Rempler:** `minigames/shared/ram_physics.gd` (`RamPhysics`), eigenes Modul außerhalb des Kerns, auch
+  im Kartrennen benutzt. Nur der Server rechnet, aus den gemeldeten Zuständen: Stoß entlang der
+  Verbindungslinie nach Annäherung (ab 2,5 m/s) und Masse, Rückprall 0,35. Wer mehr als 1,5 m/s
+  schneller in den anderen hineinfährt, ist der Rammende: Er gibt 70 % seines Vorsprungs zusätzlich
+  weiter und spürt nur 45 % des Rückstoßes; der Getroffene hüpft ein Stück. Frontal gleich schnell
+  ist ein fairer Abpraller. Höchstens 30 m/s je Stoß, dasselbe Paar erst nach 0,5 s wieder.
+  Jeder Fahrer schiebt sein Auto nur selbst aus den anderen heraus (`push_apart`, ohne das Tempo zu
+  ändern); damit der Server den Rempler trotzdem sieht, zählt eine Berührung bis 0,35 m Abstand.
+- **Ablauf:** Anstoß (beim ersten direkt nach dem Countdown des Frameworks, danach 3 s eingefroren
+  mit Zählung), Spiel, Tor (3,5 s Jubel: Explosion in Teamfarbe, jedes Auto bekommt Schub vom Ball weg,
+  bis 60 m spürbar), nächster Anstoß. Die Uhr läuft nur beim Anstoß nicht. Zeit um: Wer vorne liegt,
+  gewinnt; bei Gleichstand einmal 60 s Verlängerung mit Golden Goal, danach unentschieden (alle
+  teilen Platz 1). Geht ein ganzes Team, gewinnt das andere sofort. Wertung: Siegerteam Platz 1,
+  das andere Platz 2. Torschützen stehen in der Liste rechts (⚽), Eigentore werden genannt.
+- **Bots** (`bot.gd`): Wer im Team am nächsten am Ball ist, fährt hinter den Ball und schiebt ihn aufs
+  gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
+  verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
+  gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
+- Mutation **„Zwei Bälle“** (20 %, `TWO_BALLS`): zwei Bälle zugleich, beim Anstoß je 7 m links und rechts
+  der Mitte. Sie prallen voneinander ab (`BallPhysics.collide_pair`, Server und Vorhersage gleich). Jeder
+  Ball hat eigenen Stoß-Abgleich (`_rpc_touch`/`_rpc_ball` mit Ballnummer); ein Tor mit einem von beiden
+  zählt, danach Anstoß mit beiden. Ballkamera und Bots nehmen den nächsten Ball.
+- **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N),
+  Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
+- **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
+  Arena, Ball, Fahrphysik, Rammphysik, Prüfung gemeldeter Stöße, Bot-Partien ohne Netz, Ablauf mit
+  Tor, Verlängerung, Unentschieden, Weggang, Rempler im Kartrennen) und über das Netz
+  `tools/rocket_mongos_lauf.sh AUSGABE [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]` (Spielzeit zum Testen
+  kürzer mit `--rocket-time S`).
 
 ## Ein neues Minispiel hinzufügen
 
