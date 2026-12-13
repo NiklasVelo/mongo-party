@@ -1,7 +1,7 @@
 extends Node
 ## Test von Stichfest ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/stichfest_test.tscn
-## Prüft Deck und Regeln (Bedienpflicht, Trumpf, Kapitän, Fahne, Meuterei, Papagei, Pulverfass,
+## Prüft Deck und Regeln (Bedienpflicht, Trumpf, Pirat, Fahne, Meuterei, Papagei, Pulverfass,
 ## Punkte), einen ganzen Ablauf im Host-Modus mit Wertung durch den Server, ungültige Eingaben,
 ## geheime Ansagen, Abgänge, Zeitablauf und ob die Anzeige mit 12 Spielern ins Bild passt.
 ## Endet mit 0 (alles gut) oder 1.
@@ -23,6 +23,8 @@ func _ready() -> void:
 	_test_info()
 	_test_deck()
 	_test_rules()
+	_test_new_cards()
+	_test_times()
 	_test_scores()
 	_test_plans()
 	NetworkManager.mode = NetworkManager.Mode.HOST
@@ -64,7 +66,23 @@ func _test_deck() -> void:
 		_check(not ids.has(card["id"]), "Karte doppelt: " + card["id"])
 		ids[card["id"]] = true
 		_check(CardDeck.card_name(card) != "Karte" and CardDeck.card_hint(card) != "", "Karte ohne Namen: %s" % card)
-	_check(deck.size() == 4 * CardDeck.MAX_VALUE + 14, "Deck hat %d Karten" % deck.size())
+	_check(deck.size() == 4 * 14 + 20 and CardDeck.MAX_VALUE == 14, "Deck hat %d Karten" % deck.size())
+	var counts := {}
+	for card in deck:
+		counts[card["type"]] = int(counts.get(card["type"], 0)) + 1
+	var want := { "number": 56, "pirate": 5, "mermaid": 2, "skull_king": 1, "whale": 1, "kraken": 1,
+			"flag": 4, "mutiny": 2, "parrot": 2, "powder_keg": 2 }
+	_check(counts == want, "Zusammensetzung falsch: %s" % counts)
+	# Jede Sonderkarte kommt beim Mischen vor (über viele Runden aus der Saat der Runde)
+	var seen_types := {}
+	var shuffle_rng := RandomNumberGenerator.new()
+	for seed_value in 40:
+		shuffle_rng.seed = seed_value
+		var shuffled := CardDeck.create_deck()
+		CardDeck.shuffle(shuffled, shuffle_rng)
+		for card in shuffled.slice(0, 12):
+			seen_types[card["type"]] = true
+	_check(seen_types.size() == want.size(), "nicht jede Kartenart wird je ausgeteilt: %s" % seen_types.keys())
 	# Mischen ist mit gleicher Saat gleich, mit anderer anders, und verliert nichts
 	var a := CardDeck.create_deck()
 	var b := CardDeck.create_deck()
@@ -102,16 +120,16 @@ func _winner(cards: Array) -> int:
 
 
 func _test_rules() -> void:
-	var hand: Array[Dictionary] = [_n("yellow", 3), _n("green", 9), _s(CardDeck.CAPTAIN)]
+	var hand: Array[Dictionary] = [_n("yellow", 3), _n("green", 9), _s(CardDeck.PIRATE)]
 	_check(CardDeck.can_play(_n("yellow", 3), hand, "yellow"), "bedienen geht nicht")
 	_check(not CardDeck.can_play(_n("green", 9), hand, "yellow"), "Bedienpflicht fehlt")
-	_check(CardDeck.can_play(_s(CardDeck.CAPTAIN), hand, "yellow"), "Sonderkarte trotz Farbe verboten")
+	_check(CardDeck.can_play(_s(CardDeck.PIRATE), hand, "yellow"), "Sonderkarte trotz Farbe verboten")
 	_check(CardDeck.can_play(_n("green", 9), hand, "purple"), "ohne Farbe darf man nicht abwerfen")
 	_check(CardDeck.can_play(_n("green", 9), hand, ""), "Anspielen verboten")
-	# Farbe, Trumpf, Kapitän, Fahne
+	# Farbe, Trumpf, Pirat, Fahne
 	_check(_winner([_n("yellow", 5), _n("yellow", 12), _n("green", 13)]) == 2, "höchste der Farbe gewinnt nicht")
 	_check(_winner([_n("yellow", 5), _n("black", 1), _n("yellow", 13)]) == 2, "Trumpf sticht nicht")
-	_check(_winner([_n("black", 13), _s(CardDeck.CAPTAIN, 0), _s(CardDeck.CAPTAIN, 1)]) == 2, "erster Kapitän gewinnt nicht")
+	_check(_winner([_n("black", 13), _s(CardDeck.PIRATE, 0), _s(CardDeck.PIRATE, 1)]) == 2, "erster Pirat gewinnt nicht")
 	_check(_winner([_s(CardDeck.FLAG), _n("purple", 2)]) == 2, "Fahne gewinnt")
 	_check(_winner([_s(CardDeck.FLAG, 0), _s(CardDeck.FLAG, 1), _s(CardDeck.POWDER_KEG)]) == 1,
 			"lauter Fahnen: Anspieler gewinnt nicht")
@@ -121,30 +139,92 @@ func _test_rules() -> void:
 	_check(_winner([_n("yellow", 5), _n("yellow", 12), _s(CardDeck.MUTINY)]) == 1, "Meuterei: kleine Zahl gewinnt nicht")
 	_check(_winner([_n("yellow", 5), _n("green", 2), _n("black", 1), _s(CardDeck.MUTINY)]) == 2,
 			"Meuterei: Abwurf schlägt Farbe und Trumpf nicht")
-	_check(_winner([_n("yellow", 5), _n("yellow", 12), _s(CardDeck.CAPTAIN), _s(CardDeck.MUTINY), _s(CardDeck.FLAG)]) == 5,
+	_check(_winner([_n("yellow", 5), _n("yellow", 12), _s(CardDeck.PIRATE), _s(CardDeck.MUTINY), _s(CardDeck.FLAG)]) == 5,
 			"Meuterei: Fahne gewinnt nicht")
-	_check(_winner([_s(CardDeck.CAPTAIN), _n("black", 13), _s(CardDeck.MUTINY)]) == 2, "Meuterei: Kapitän gewinnt")
+	_check(_winner([_s(CardDeck.PIRATE), _n("black", 13), _s(CardDeck.MUTINY)]) == 2, "Meuterei: Pirat gewinnt")
 	_check(_winner([_s(CardDeck.MUTINY, 0), _s(CardDeck.MUTINY, 1)]) == 1, "nur Meutereien: kein Gewinner")
-	_check(_winner([_n("yellow", 5), _n("yellow", 12), _s(CardDeck.CAPTAIN), _n("black", 2)]) == 3, "Kapitän verliert")
-	var reversed := _trick([_n("yellow", 5), _n("yellow", 12), _n("black", 1), _s(CardDeck.CAPTAIN), _s(CardDeck.PARROT)])
-	# Papagei wiederholt den Kapitän: zwei Kapitäne, der erste gewinnt
-	_check(CardDeck.evaluate(reversed)["winner"] == 4, "Papagei als Kapitän falsch")
-	_check(reversed[4]["effective"]["type"] == CardDeck.CAPTAIN and reversed[4]["effective"]["id"] == "parrot_0",
+	_check(_winner([_n("yellow", 5), _n("yellow", 12), _s(CardDeck.PIRATE), _n("black", 2)]) == 3, "Pirat verliert")
+	var reversed := _trick([_n("yellow", 5), _n("yellow", 12), _n("black", 1), _s(CardDeck.PIRATE), _s(CardDeck.PARROT)])
+	# Papagei wiederholt den Pirat: zwei Pirate, der erste gewinnt
+	_check(CardDeck.evaluate(reversed)["winner"] == 4, "Papagei als Pirat falsch")
+	_check(reversed[4]["effective"]["type"] == CardDeck.PIRATE and reversed[4]["effective"]["id"] == "parrot_0",
 			"Papagei übernimmt die Karte nicht")
 	_check(_trick([_s(CardDeck.PARROT)])[0]["effective"]["type"] == CardDeck.FLAG, "Papagei als erste Karte keine Fahne")
 	_check(_winner([_n("green", 3), _n("green", 11), _s(CardDeck.PARROT)]) == 2, "Papagei auf Zahl schlägt Original")
 	# Pulverfass
 	_check(CardDeck.evaluate(_trick([_n("green", 3), _s(CardDeck.POWDER_KEG)]))["double"], "Pulverfass zählt nicht doppelt")
-	_check(not CardDeck.evaluate(_trick([_s(CardDeck.POWDER_KEG), _s(CardDeck.CAPTAIN)]))["double"],
-			"Pulverfass trotz Kapitän doppelt")
+	_check(not CardDeck.evaluate(_trick([_s(CardDeck.POWDER_KEG), _s(CardDeck.PIRATE)]))["double"],
+			"Pulverfass trotz Pirat doppelt")
 	_check(_winner([_s(CardDeck.POWDER_KEG), _n("green", 1)]) == 2, "Pulverfass gewinnt")
+
+
+func _bonus(cards: Array) -> int:
+	return CardDeck.evaluate(_trick(cards))["bonus"]
+
+
+func _test_new_cards() -> void:
+	var pirate := _s(CardDeck.PIRATE)
+	var mermaid := _s(CardDeck.MERMAID)
+	var king := _s(CardDeck.SKULL_KING)
+	var whale := _s(CardDeck.WHALE)
+	var kraken := _s(CardDeck.KRAKEN)
+	# Rangfolge: Skull King > Pirat > Meerjungfrau > Trumpf > Farbe; Meerjungfrau fängt den Skull King
+	_check(_winner([_n("black", 14), mermaid]) == 2, "Meerjungfrau schlägt Zahl nicht")
+	_check(_winner([mermaid, pirate]) == 2, "Pirat schlägt Meerjungfrau nicht")
+	_check(_winner([pirate, king]) == 2, "Skull King schlägt Pirat nicht")
+	_check(_winner([king, mermaid]) == 2, "Meerjungfrau schlägt Skull King nicht")
+	_check(_winner([pirate, king, mermaid]) == 3, "Meerjungfrau gewinnt nicht gegen Pirat und Skull King")
+	_check(_winner([_n("green", 5), king, _n("black", 14)]) == 2, "Skull King schlägt Zahlen nicht")
+	# Bonus 14: 10 (Schwarz 20), nur für den Gewinner des Stichs
+	_check(_bonus([_n("green", 14), _n("green", 2)]) == 10, "grüne 14: kein Bonus")
+	_check(_bonus([_n("yellow", 14), _n("yellow", 2)]) == 10 and _bonus([_n("purple", 14), _n("purple", 2)]) == 10, "gelbe/violette 14")
+	_check(_bonus([_n("black", 14), _n("black", 2)]) == 20, "schwarze 14: kein Bonus")
+	_check(_bonus([_n("green", 14), _n("black", 14), _n("yellow", 14)]) == 40, "mehrere 14 addieren sich nicht")
+	_check(_bonus([_n("green", 13), _n("green", 2)]) == 0, "Bonus ohne 14")
+	_check(_bonus([_n("green", 14), pirate]) == 10, "14 im Stich des Piraten ohne Bonus")
+	# Duelle
+	_check(_bonus([mermaid, pirate]) == 20, "Pirat fängt Meerjungfrau: 20")
+	_check(_bonus([mermaid, mermaid, pirate]) == 40, "Pirat fängt zwei Meerjungfrauen: 40")
+	_check(_bonus([pirate, _s(CardDeck.PIRATE, 1), king]) == 60, "Skull King fängt zwei Piraten: 60")
+	_check(_bonus([pirate, king]) == 30, "Skull King fängt Pirat: 30")
+	_check(_bonus([king, mermaid]) == 40, "Meerjungfrau fängt Skull King: 40")
+	_check(_bonus([pirate, king, mermaid]) == 40, "Meerjungfrau gegen Skull King und Pirat: 40")
+	_check(_bonus([_n("green", 4), pirate]) == 0, "Bonus ohne Duell")
+	_check(_bonus([mermaid, _s(CardDeck.MUTINY), pirate]) == 0, "Fang-Bonus trotz Meuterei")
+	_check(_bonus([_n("black", 14), _n("green", 1), _s(CardDeck.MUTINY)]) == 20, "14-Bonus bei Meuterei fehlt")
+	# Kraken: Stich zählt für niemanden, wer ihn gewonnen hätte, spielt an
+	var voided := CardDeck.evaluate(_trick([_n("green", 3), kraken, _n("green", 9)]))
+	_check(voided["void"] and voided["winner"] == 3 and voided["bonus"] == 0 and not voided["double"], "Kraken: %s" % voided)
+	_check(CardDeck.evaluate(_trick([_n("green", 14), kraken]))["bonus"] == 0, "Bonus im Kraken-Stich")
+	# Wal: Sonderkarten sind Fahnen, die höchste Zahl gewinnt, egal welche Farbe
+	var whale_trick := CardDeck.evaluate(_trick([_n("green", 12), king, whale, _n("yellow", 13), _n("black", 2)]))
+	_check(not whale_trick["void"] and whale_trick["winner"] == 4, "Wal: höchste Zahl gewinnt nicht: %s" % whale_trick)
+	_check(_bonus([pirate, mermaid, whale, _n("green", 14)]) == 10, "Wal: Boni der Sonderkarten bleiben")
+	_check(CardDeck.evaluate(_trick([pirate, whale, king]))["void"], "Wal ohne Zahl zählt")
+	_check(_winner([_n("green", 12), _s(CardDeck.MUTINY), whale, _n("green", 3)]) == 1, "Wal hebt Meuterei nicht auf")
+	_check(CardDeck.evaluate(_trick([_n("green", 3), whale, kraken]))["void"], "Kraken nach Wal gilt nicht")
+	_check(not CardDeck.evaluate(_trick([_n("green", 3), kraken, whale]))["void"], "Wal nach Kraken gilt nicht")
+	# Namen und Hinweise der neuen Karten
+	_check(CardDeck.card_name(pirate) == "Pirat" and CardDeck.card_name(mermaid) == "Meerjungfrau", "Kartennamen")
+	for card in [pirate, mermaid, king, whale, kraken]:
+		_check(CardDeck.can_play(card, [_n("green", 1), card] as Array[Dictionary], "green"), "Sonderkarte nicht spielbar")
+
+
+## Zugzeit: immer 15 s, nur Abwesende weniger.
+func _test_times() -> void:
+	_check(GameScript.PLAY_TIME >= 15.0, "Zugzeit unter 15 s")
+	_check(GameScript.AFK_TIME < GameScript.PLAY_TIME, "Abwesende bekommen nicht weniger Zeit")
 
 
 func _test_scores() -> void:
 	_check(CardDeck.calculate_score(2, 2, 4) == 20, "Treffer 2 falsch")
-	_check(CardDeck.calculate_score(0, 0, 6) == 30, "Null getroffen falsch")
+	_check(CardDeck.calculate_score(0, 0, 6) == 60, "Null getroffen falsch")
+	_check(CardDeck.calculate_score(0, 0, 1) == 10, "Null getroffen mit einer Karte falsch")
 	_check(CardDeck.calculate_score(1, 3, 4) == -10, "Abweichung falsch")
-	_check(CardDeck.calculate_score(0, 1, 4) == -5, "Null verfehlt falsch")
+	_check(CardDeck.calculate_score(0, 1, 4) == -40, "Null verfehlt falsch")
+	_check(CardDeck.calculate_score(0, 3, 6) == -60, "Null verfehlt (mehrere Stiche) falsch")
+	_check(CardDeck.calculate_score(2, 2, 4, 30) == 50, "Bonus bei Treffer fehlt")
+	_check(CardDeck.calculate_score(2, 1, 4, 30) == -5, "Bonus trotz verfehlter Ansage")
 
 
 func _test_plans() -> void:
@@ -229,13 +309,17 @@ func _test_full_game() -> void:
 		_check(_game._phase == GameScript.Phase.PLAYING, "Spiel startet nach den Ansagen nicht")
 		_check(_game._state["bids"].size() == 3, "Ansagen nach dem Aufdecken nicht sichtbar")
 		var tricks := { 1: 0, 2: 0, 3: 0 }
+		var bonus := { 1: 0, 2: 0, 3: 0 }
+		_check(_game._turn_time(_game._current) == 15.0, "Zugzeit nicht 15 s")
 		for t in plan[number]:
 			for k in 3:
 				_check(_game._current in ids, "niemand ist dran")
 				await _play_turn()
 			_check(_game._trick_pause > 0.0, "Stich wird nicht ausgewertet")
 			var result := CardDeck.evaluate(_game._trick)
-			tricks[result["winner"]] += 2 if result["double"] else 1
+			if not result["void"]:
+				tricks[result["winner"]] += 2 if result["double"] else 1
+				bonus[result["winner"]] += result["bonus"]
 			_check(_game._starter == result["winner"], "Gewinner spielt nicht an")
 			_check(_game._table_cards.get_child_count() == 3, "Karten liegen nicht auf dem Tisch")
 			_game._trick_pause = 0.0001
@@ -243,7 +327,7 @@ func _test_full_game() -> void:
 		_check(_game._phase == GameScript.Phase.ROUND_END, "Runde endet nicht")
 		_check(_game._tricks == tricks, "Stiche falsch: %s statt %s" % [_game._tricks, tricks])
 		for id in ids:
-			expected[id] += CardDeck.calculate_score(bids[id], tricks[id], plan[number])
+			expected[id] += CardDeck.calculate_score(bids[id], tricks[id], plan[number], bonus[id])
 		_check(_game._scores == expected, "Punkte falsch: %s statt %s" % [_game._scores, expected])
 		_game._timer = 0.0
 		await get_tree().process_frame
