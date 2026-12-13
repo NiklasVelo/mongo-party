@@ -19,3 +19,5 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 | `zuendschnur` | Simple fuse sound von themightyglider, CC0, https://opengameart.org/content/simple-fuse-sound |
 | `schritt_*` (auch `schritt_dumpf_*`, gefiltert) | Fantozzi's Footsteps (Stone), CC0, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone |
 | `jubel` | „Strong cheering - I“ aus Free Crowd Cheering Sounds von Gregor Quendel (www.gregorquendel.com), **CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/), gekürzt, https://opengameart.org/content/free-crowd-cheering-sounds |
+| `flak_schuss` | The Free Firearm Sound Library (M1917, ein Schuss mit Nachhall), CC0, https://opengameart.org/content/the-free-firearm-sound-library; tiefer gestimmt, mit selbst erzeugtem Druckstoß unterlegt |
+| `sirene` | Alarmsignal „Ogłoszenie alarmu“ des polnischen Innenministeriums (Ministerstwo Spraw Wewnętrznych i Administracji), gemeinfrei, https://commons.wikimedia.org/wiki/File:01a_rodzaje_sygnalow_alarmowych.wav; erste 19 s, ausgeblendet, Pegel angeglichen |

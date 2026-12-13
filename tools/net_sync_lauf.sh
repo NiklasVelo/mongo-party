@@ -5,9 +5,23 @@
 # Aufruf (im Projektordner): tools/net_sync_lauf.sh AUSGABEORDNER PORT MINISPIEL BOTS SEKUNDEN MODUS
 #   MODUS: aus | interpolation | extrapolation | hybrid   (EXTRA="--potato-raw" für die Kartoffel)
 # BOT_EXTRA="--net-sync-cycle": alle Bots bekommen das Argument, wirken tut es beim Spielleiter (Bot1)
+# Minispiele ohne Vorhersage (nicht in RemoteMotion.GAMES) haben nichts zu messen: Das Skript meldet
+# „nicht anwendbar“ und endet mit 0, ohne zu starten. Ein Minispiel MIT Schalter ohne Messwerte bleibt rot.
 # Ergebnis: AUSGABEORDNER/{server,bot1..}.log; Endet mit 1 bei SCRIPT ERROR oder fehlenden Messwerten.
 set -u
 O=${1:?Ausgabeordner fehlt}; PORT=${2:?Port fehlt}; M=${3:?Minispiel fehlt}; N=${4:-3}; T=${5:-40}; MODE=${6:-hybrid}
+# Minispiele mit Vorhersage: die Liste GAMES in core/remote_motion.gd (einzige Quelle)
+games=$(python3 -I - <<'PY'
+import re
+t = open("core/remote_motion.gd", encoding="utf-8").read()
+m = re.search(r"const GAMES\s*:=\s*\[(.*?)\]", t, re.S)
+print(" ".join(re.findall(r'"([a-z0-9_]+)"', m.group(1))) if m else "")
+PY
+)
+[ -n "$games" ] || { echo "FEHLER: GAMES in core/remote_motion.gd nicht gefunden"; exit 1; }
+case " $games " in *" $M "*) ;; *)
+	echo "nicht anwendbar: $M hat keine Vorhersage (nicht in RemoteMotion.GAMES), Modus $MODE wird nicht gemessen"; exit 0;;
+esac
 mkdir -p "$O"; O=$(realpath "$O")
 godot --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame "$M" --records "$O/rekorde.json" \
 	--net-sync "$MODE" --net-sync-debug ${EXTRA:-} --autoquit $((T + 20)) > "$O/server.log" 2>&1 & pids=$!

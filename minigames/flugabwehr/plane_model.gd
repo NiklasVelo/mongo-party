@@ -2,9 +2,9 @@ extends Node3D
 ## Feindflugzeug aus Code (kein Nachbau eines bestimmten Musters), Nase nach -Z.
 ##   Bomber: zweimotorig, verglaste Kanzel, Doppelleitwerk, MG-Kuppel oben.
 ##   Jäger: einmotorig, Tiefdecker mit Kabinenhaube.
-## Nachtanstrich: dunkel, Unterseite schwarz. Im Scheinwerferlicht leuchtet die Haut silbrig auf
+## Nachtanstrich: fast schwarz und matt, damit man sie ohne Licht kaum sieht. Im Scheinwerferlicht leuchtet die Haut silbrig auf
 ## (Emission, beim Bau schon eingeschaltet, später ändert sich nur die Stärke).
-## Auspuffflammen glimmen schwach, bei Schaden zieht es Rauch, beim Absturz brennt es.
+## Auspuffflammen glimmen nur ganz schwach (ohne Glow), bei Schaden zieht es Rauch, beim Absturz brennt es.
 
 const Rules := preload("rules.gd")
 
@@ -26,15 +26,15 @@ static var _fire_mat: StandardMaterial3D
 
 func build(p_kind: int) -> void:
 	kind = p_kind
-	_skin = _skin_material(Color(0.13, 0.14, 0.15))
-	_belly = _skin_material(Color(0.04, 0.04, 0.045))
-	_glass = _skin_material(Color(0.05, 0.07, 0.1))
-	_glass.metallic = 0.6
-	_glass.roughness = 0.1
+	_skin = _skin_material(Color(0.045, 0.048, 0.052))
+	_belly = _skin_material(Color(0.015, 0.015, 0.018))
+	_glass = _skin_material(Color(0.02, 0.025, 0.035))
+	_glass.metallic = 0.3
+	_glass.roughness = 0.35
 	if _exhaust_mat == null:
 		_exhaust_mat = StandardMaterial3D.new()
 		_exhaust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_exhaust_mat.albedo_color = Color(1.8, 0.75, 0.25)
+		_exhaust_mat.albedo_color = Color(0.55, 0.22, 0.07)
 		_smoke_mat = _particle_material()
 		_fire_mat = _particle_material()
 	if kind == Rules.Kind.BOMBER:
@@ -56,8 +56,8 @@ func build(p_kind: int) -> void:
 func _skin_material(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
-	m.metallic = 0.35
-	m.roughness = 0.45
+	m.metallic = 0.1
+	m.roughness = 0.8
 	m.emission_enabled = true
 	m.emission = Color(0.78, 0.84, 0.95)
 	m.emission_energy_multiplier = 0.0
@@ -120,7 +120,7 @@ func _build_fighter() -> void:
 ## Wie hell der Scheinwerfer das Flugzeug gerade anstrahlt (0..1)
 func set_lit(amount: float, delta: float) -> void:
 	_lit = move_toward(_lit, amount, delta * 5.0)
-	var e := _lit * 1.35
+	var e := _lit * 1.5
 	_skin.emission_energy_multiplier = e
 	_belly.emission_energy_multiplier = e * 0.8
 	_glass.emission_energy_multiplier = e * 1.4

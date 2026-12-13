@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“, „Zombie-Seuche“, „Flugzeuge abschießen“ und „Mongo-Mechs“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“, „Zombie-Seuche“, „Flugzeuge abschießen“ „Piratenschiffe“ und „Mongo-Mechs“.
 
 ## Ordnerstruktur
 
@@ -410,7 +410,9 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Malerei-Arena | meiste Felder | Besetzung (z. B. 4 Spieler, 2 Teams zu 3) |
 | Lasertag | meiste Punkte | Besetzung |
 | Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
+| Kaiju-Alarm | meister Schaden eines Soldaten am Monster | Besetzung |
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
+| Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
 
 Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden: zehn Plätze, jeder Name einmal.
 Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
@@ -1304,7 +1306,7 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Zombie-Seuche, Kartrennen, Seifenkistenrennen, Rocket Mongos |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Zombie-Seuche, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs |
 | aus (bisheriger Puffer) | alle anderen |
 
@@ -1631,6 +1633,53 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
   dieselben Flüge, Trommeln und Würfe sowie gleich viele Kisten, Netze, Fallen, Festsetzungen und Boosts auf jedem Rechner, dasselbe Ende).
 
+## Kaiju-Alarm
+
+- Nur solo, 2 bis 12 Spieler (`minigames/kaiju_alarm/`): **einer gegen alle.** Ein Spieler ist das
+  Monster, seine Figur ist 14-mal so groß (rund 28 m) und trägt Rückenstacheln, Schwanz, Krallen und
+  glühende Augen. Alle anderen sind die Armee. Wer das Monster ist, entscheidet die Rundensaat
+  (`GameManager.round_seed`), deshalb weiß es jeder Rechner schon in `setup()`.
+- **Stadt** (`kaiju_rules.gd`, auf jedem Rechner aus derselben Saat): 5×5 Blöcke mit je bis zu vier
+  Häusern (6 bis 26 m hoch, in der Mitte höher), Straßen dazwischen, in der Mitte ein Platz mit
+  Brunnen. Lebenspunkte je Haus 40 + 5 je Meter Höhe. Häuser haben einen Kollisionskasten auf Ebene 3
+  (Wert 4): Soldaten und Panzer laufen dagegen, Monster und Mecha laufen hindurch. Ein Haus mit 0
+  Lebenspunkten versinkt mit Staubwolke, Trümmer bleiben liegen und halten nicht mehr auf.
+- **Monster:** Linksklick Prankenhieb (15 m, 60° zu jeder Seite, 1 s), Rechtsklick Atomstrahl (80 m, quer
+  durch alles bis zum Boden, 12 s), Leertaste Stampfen (Fußsoldaten bis 10 m, Fahrzeuge und Häuser bis
+  16 m, 6 s). Durchs Haus laufen zerstört es langsam (12 je Sekunde). Lebenspunkte 400 + 300 je Soldat.
+- **Armee:** Soldaten schießen mit dem Gewehr (4 Schaden, 0,4 s, 70 m; Häuser halten Schüsse auf).
+  E (Benutzen) steigt in einen **Panzer** (Basis im Süden, 2, ab 6 Soldaten 3; 80 Lebenspunkte,
+  Kanone 20 Schaden alle 1,6 s) oder einen **Jet** (Flugfeld im Südwesten, 2; fliegt in 30 m Höhe immer
+  vorwärts, die Maus lenkt, Raketen 12 Schaden suchen sich das Monster, wenn es vorn liegt; 22 s
+  Treibstoff, dann landet er von selbst). Der **Mecha** auf der Plattform im Südosten startet, wenn
+  bis zu drei Soldaten zu Fuß (bei weniger Soldaten alle) 2,5 s zugleich draufstehen; Pilot ist, wer
+  am längsten draufsteht. Er hat 220 Lebenspunkte, läuft durch Häuser und schlägt aus 15 m für 35 zu.
+  Fußsoldaten und Jets fallen beim ersten Treffer, Panzer und Mecha nach ihren Lebenspunkten. Wer
+  fällt, ist 5 s später zu Fuß zurück in der Basis (danach 2 s unverwundbar). Kaputte Fahrzeuge
+  kommen wieder (Panzer 20 s, Jet 15 s, Mecha 35 s).
+- **Sieg:** Ist die Hälfte der Stadt (nach Lebenspunkten) kaputt, gewinnt das Monster; fällt es,
+  gewinnt die Armee gemeinsam (alle teilen den ersten Platz, das Monster ist Letzter). Gewinnt das
+  Monster, kommt die Armee nach Schaden am Monster dahinter. Zeitlimit 150 s + 5 s je Spieler über
+  zwei; läuft es ab, gewinnt, wer seinem Ziel näher ist (Anteil zerstörter Stadt am Ziel gegen
+  Anteil verlorener Lebenspunkte). Rekord: meister Schaden eines Soldaten (je Besetzung).
+- **Netzwerk:** Laufen ist client-autoritativ (`AvatarSync`, ohne Vorhersage), Jets fliegt der eigene
+  Rechner selbst (Physik der Figur aus). Der Server prüft jeden Schuss und jeden Angriff (Abklingzeit,
+  Einheit, Reichweite, Häuser im Weg) mit den zuletzt gemeldeten Positionen und rechnet allen Schaden.
+  Häuser gehen gebündelt 10-mal je Sekunde als ganze Lebenspunkte an alle, dazu Schüsse, Angriffe,
+  Einheitswechsel (mit Sprung an eine Stelle beim Einsteigen und bei der Rückkehr) und der Zustand
+  der Fahrzeuge.
+- **Bots** (`--bot`): Das Monster läuft zum nächsten großen Haus und haut darauf, stampft, wenn Armee
+  nah ist, und brennt mit dem Strahl Jets, Panzer und den Mecha oder eine Häuserreihe weg. Soldaten
+  starten zuerst den Mecha, steigen in freie Panzer und Jets und suchen sich sonst einen Platz im
+  Ring um das Monster mit freier Sicht (nicht bei den anderen), laufen über die Straßenkreuzungen
+  dorthin und schießen. Zu nah am Monster laufen sie weg. Reaktion und Zielfehler nach `--bot-staerke`.
+- Tests: `godot --headless --path . res://tools/kaiju_alarm_test.tscn` (Anmeldung, Stadt und Straßen,
+  Trefferzylinder, Schüsse und Häuser im Weg, Hieb, Strahl, Stampfen, Zertrampeln, Rückkehr, Panzer,
+  Jet, Mecha zu dritt und mit weniger Soldaten, Sieg, Niederlage, Zeitablauf, Verlassen, beide Bots,
+  12 Spieler) und über das Netz `tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]`
+  (Server und Bots: dasselbe Monster und dieselbe Stadt, gleich viele Schüsse, Treffer, Angriffe,
+  eingestürzte Häuser und Einheitswechsel, derselbe Ausgang).
+
 ## Mongo-Panzer
 
 - Solo und Team, 2 bis 12 Spieler (`minigames/mongo_panzer/`). Jeder fährt einen kleinen Panzer in
@@ -1671,6 +1720,58 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Verlassen, Bot-Schüsse über die Bande, 12 Spieler solo und in Teams) und über das Netz
   `tools/mongo_panzer_lauf.sh AUSGABEORDNER [PORT [BOTS [solo|team]]]` (Server und Bots: dieselben
   Ausgeschiedenen je Durchgang, gleich viele Schüsse, Minen, Explosionen und Kisten, derselbe Endstand).
+
+## Piratenschiffe
+
+- Team-Spiel für 2 bis 12 Spieler (`minigames/piratenschiffe/`, `supports_solo = false`, bis 4 Teams
+  „Die Rotbärte“, „Die Seeteufel“, „Die Krakenbande“, „Die Möwenschrecks“, `uneven_teams = true`: bei
+  5, 7, 11 Spielern lost das Framework Teams aus, die sich um einen Spieler unterscheiden). Jede
+  Mannschaft segelt ein Schiff in Teamfarbe um eine Schatzinsel. Kleinere Mannschaften bekommen je
+  fehlendem Mann 20 % mehr Rumpf. **Ohne Teams** (2 oder 3 Spieler) segelt jeder allein in seiner
+  Spielerfarbe (`schiff_rules.gd`, `make_crews`; gäbe es mehr Spieler ohne Teams, teilt sie das Spiel
+  selbst nach Spieler-ID in zwei bzw. drei Schiffe, auf allen Rechnern gleich).
+- **Rollen:** Der Erste der Mannschaft ist **Steuermann** (W/S Segel setzen bzw. reffen, A/D Ruder,
+  Maus umschauen; Standardbelegung). Alle anderen sind **Kanoniere** an einer
+  eigenen Kanone: Maus zielt (seitlich bis 40° um die Breitseite, hoch/runter = Reichweite bis ca. 70 m,
+  ein Ring auf dem Wasser und Punkte zeigen die Flugbahn), Linksklick dreimal laden (Pulver, Kugel,
+  Stopfen), dann Linksklick Feuer. Wer zur anderen Seite schaut, wechselt an die Kanone dort. Allein
+  ist man Kapitän und macht beides. Geht der Steuermann, übernimmt der Nächste das Ruder.
+- **Entern:** Liegt ein Gegner längsseits (Bordwände höchstens 5 m auseinander), schwingt ein Kanonier
+  mit E hinüber. An Bord plündert er mit Linksklick je 1 Gold aus der Truhe des Gegners (0,4 s
+  Pause), mit E schwingt er zurück, solange das eigene Schiff nah genug ist. Die Mannschaft
+  wehrt sich mit E (Säbelhieb, 0,45 s Pause): nach 3 Hieben geht der Enterer über Bord und
+  schwimmt in 4 s zurück; nach 15 s an Bord springt er von selbst. Sinkt das geenterte Schiff, müssen
+  alle Enterer schwimmen. Der Steuermann entert nicht.
+- **Gold** (mehr Gold = besserer Platz): Schatzbucht (Ring mit Bojen, 24 m um die Insel) 2 Gold je
+  Sekunde, aber nur, wenn **ein** Schiff allein drin liegt (sonst „umkämpft“; der Ring leuchtet in der
+  Farbe des Halters). In den letzten 30 s **Goldrausch**: doppelt. Je Treffer 1 Gold (12 Schaden von
+  100). Versenken: 10 Gold plus ein Viertel vom Gold des Versenkten als Beute. Alle 14 s treibt eine
+  Schatztruhe (höchstens zwei) irgendwo im Meer: 8 Gold für das erste Schiff, das sie berührt.
+  Versenkte Schiffe sinken 5 s und starten dann am Startplatz neu (3 s geschützt, blinkt).
+- **Ablauf:** eine Partie von 2:30 Minuten, danach 3,5 s „Feuer einstellen!“. Rangliste: Team-Modus
+  `make_team_ranking`, sonst jeder Spieler mit dem Gold seines Schiffs (eine Mannschaft teilt den Platz).
+- **Netzwerk:** Der Server ist autoritativ und rechnet Schiffe (`Rules.step`, Kollision mit Insel,
+  Felsenrand und anderen Schiffen über je zwei Kreise), Kugeln, Treffer, Entern und Gold. Clients
+  schicken nur Eingaben: Ruder/Segel und Zielrichtung (unzuverlässig, 10- bzw. 12-mal je Sekunde),
+  Laden, Feuer, Entern und Säbel (zuverlässig, der Server prüft Rolle, Pausen, Ladezustand und
+  Schwenkbereich). 20-mal je Sekunde schickt der Server alle Schiffe, Ziele und Gold; die Schiffe laufen
+  beim Client über den Netz-Sync (`RemoteMotion`, Standard Extrapolation, im Menü „Netz-Sync“ als
+  „Piratenschiffe“). Kugeln fliegen auf allen Rechnern gleich (`Rules.ball_step`), Wasser und Insel
+  rechnet jeder selbst, Rumpftreffer meldet der Server. Knall und Rauch des eigenen Schusses kommen
+  sofort, die Kugel mit der Antwort des Servers.
+- **Bots** (`--bot`) spielen jede Rolle: Steuermann fährt in die Bucht und kreist dort um die Insel,
+  dreht Gegnern in 32 m die Breitseite zu (Abstand 14 bis 24 m), holt Truhen in der Nähe, meidet
+  Felsen und Insel. Kanoniere laden, zielen mit Vorhalt (Flugzeit, Kurs und Tempo des Ziels) und
+  feuern nur im Schwenkbereich, Zielfehler und Pausen nach `--bot-staerke`. Liegt ein Gegner
+  längsseits, entern sie (alle 2 s mit 45 %, allein 15 %), plündern an Bord und wehren eigene
+  Enterer ab.
+- Tests: `godot --headless --path . res://tools/piratenschiffe_test.tscn` (Mannschaften für 2 bis 12,
+  Startplätze, Fahrphysik und Zusammenstoß, Rumpf, Flugbahn und Zielhilfe, Laden und Feuern nur für
+  Kanoniere, Treffer, Versenken mit Beute, Neustart und Schutz, Bucht mit Goldrausch, Entern mit
+  Plündern, Abwehr, Rückweg und Zeitlimit, Truhen, Verlassen, Bots, ein Bot-Gefecht, 12 Spieler in
+  allen Aufteilungen) und über das Netz `tools/piratenschiffe_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
+  (Server und Bots: dieselben Mannschaften und Rollen, gleich viele Schüsse, Treffer, versenkte
+  Schiffe, Enterungen und Truhen, derselbe Endstand; es muss geschossen, getroffen und geentert werden).
 
 ## Liga der Mongos
 
@@ -1897,19 +1998,31 @@ Nachtgefecht gegen Bomber (Kennung `flugabwehr`, `minigames/flugabwehr/`): Feind
 überfliegen die Stellungen, jedes Team holt mit 2-cm-Flak und Flakscheinwerfern so viele herunter wie
 möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 
+- **Ablauf:** Zum Start heult die Sirene (echte Aufnahme), jedes Team steht zu Fuß in der Mitte
+  seiner Geräte (`Rules.spawn_points`). Über jedem freien Gerät des eigenen Teams steht „Flak“ bzw.
+  „Scheinwerfer“; jeder sucht sich eins aus und setzt sich mit **E** (`interact`) daran. Der Server
+  nimmt das nächste freie Gerät des Teams im Umkreis von 3,4 m; wer zuerst kommt, sitzt. Nach 20 s
+  (`Rules.PREP_TIME`) kommen die ersten Flugzeuge; wer dann noch steht, wird an ein freies Gerät
+  gesetzt (zuerst an seinen ausgelosten Vorschlag `home`). Vorher nimmt der Server weder Richtungen
+  noch Schüsse an.
+
 - **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
   es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
-- **Rollen** (ausgelost mit der Saat der Runde, auf allen Rechnern gleich, `rules.gd`): Jedes Team hat
-  gleich viele Flakgeschütze, halb so viele wie das kleinste Team Spieler hat (mindestens eins). Alle
-  übrigen bedienen Scheinwerfer, ein größeres Team hat also einen Scheinwerfer mehr.
+- **Geräte** (`rules.gd`): Jedes Team hat so viele Geräte wie Spieler, davon gleich viele
+  Flakgeschütze, halb so viele wie das kleinste Team Spieler hat (mindestens eins). Der Rest sind
+  Scheinwerfer, ein größeres Team hat also einen Scheinwerfer mehr. Wer welches Gerät bedient,
+  wählen die Spieler selbst (siehe Ablauf); die Auslosung mit der Saat ist nur der Vorschlag für
+  Bots und Nachzügler.
 - **Gelände** (`field.gd`): Die Zonen der Teams liegen nebeneinander (210 m Abstand), dazwischen eine
   24 m hohe Bruchsteinmauer mit Nadelwald auf beiden Seiten. Die Flugzeuge kreuzen alle Zonen, alle
-  schießen auf dieselben. Bäume und Sandsäcke sind MultiMeshes.
-- **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s, abwechselnd
+  schießen auf dieselben. Bäume (sehr unterschiedlich groß), Feldsteine und Findlinge und Sandsäcke
+  sind MultiMeshes. Boden und Mauern haben Kollision für die Laufphase.
+- **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten
+  beiden mit je einem Flugzeug weniger), abwechselnd
   aus Ost und West, leicht schräg. Bomber (zweimotorig, 10 Treffer, 3 Punkte) fliegen im Keil auf
   150–250 m, jede dritte Welle sind es Jäger (4 Treffer, 2 Punkte, schneller, schlingern). Bahnen
-  sind Funktionen der Spielzeit; ohne Licht sind sie nur dunkle Schattenrisse vor Mond und Wolken
-  mit glimmenden Auspuffflammen und zu hören (3D-Motorbrummen). Im Lichtkegel leuchtet die Haut
+  sind Funktionen der Spielzeit; ohne Licht sind sie fast schwarz und matt, kaum mehr als ein
+  Schattenriss vor Mond und Wolken mit ganz schwach glimmenden Auspuffflammen, aber zu hören (3D-Motorbrummen). Im Lichtkegel leuchtet die Haut
   silbrig auf (für **alle** Teams, Licht hilft also auch dem Gegner). Abgeschossene stürzen brennend
   ab und explodieren am Boden.
 - **2-cm-Flak 38** (`flak38.gd`): Dreibein mit Stellspindeln, Oberlafette mit Schild (links niedriger
@@ -1919,13 +2032,19 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   **R**). Granate 560 m/s mit Fallkurve, Leuchtspur, nach 2,6 s Selbstzerlegung (kleiner Blitz).
 - **Flakscheinwerfer 34, 150 cm** (`searchlight.gd`): Trommel mit Kühlrippen, Streifenglas,
   Lüfterhaube, Gabel, Handräder, Maschinensatz mit Kabel. Kamera hinter und neben der Lampe.
-  Der Kegel (`beam.gdshader`) rechnet für jeden Bildpunkt, wie weit der Blick durch das Licht
-  läuft (Sehne durch den Kegel): weicher Rand, längs gesehen hell, Vorwärtsstreuung (gegen die
-  Lampe heller), Dunst schluckt mit der Entfernung, ziehende Schwaden, weich an Flugzeugen und
-  Boden. Dazu ein echtes `SpotLight3D` und ein Blendfleck, wenn man in die Lampe schaut.
-- **Richten:** Maus (mit `Settings.mouse("first_person")`), **rechte Maustaste** fein. Das Gerät
-  folgt mit begrenzter Geschwindigkeit und Trägheit (Flak flott, Scheinwerfer träge); die Handräder
-  drehen sich mit, dazu Kurbelgeräusch.
+  Der Kegel (`beam.gdshader`): Das Mesh ist nur eine geschlossene, etwas größere Hülle (Rückseiten).
+  Der Shader schneidet jeden Blickstrahl selbst mit dem Kegel (Kegelgleichung), mit Glas und Ende
+  des Strahls und mit dem Tiefenpuffer und summiert das Streulicht auf dieser Strecke (drei
+  Stützstellen): weicher Rand, längs gesehen hell, Vorwärtsstreuung (gegen die Lampe heller), Dunst
+  schluckt mit der Entfernung, ziehende Schwaden. So ist der Kegel von jeder Seite rund, auch am
+  Glas und an der Spitze. Dazu ein echtes `SpotLight3D` und ein Blendfleck, wenn man in die Lampe schaut.
+- **Richten:** mit den Bewegungstasten wie an den Handrädern: **A/D** schwenken, **W/S** heben und
+  senken, **rechte Maustaste** gedrückt fein. Das Gerät läuft mit Trägheit an und aus (Flak flott,
+  Scheinwerfer träge); die Handräder drehen sich mit, dazu Kurbelgeräusch. Bots richten weiter auf
+  ein Ziel.
+- **Schein-Flak:** Alle paar Sekunden schießt jenseits der Wälder eine unsichtbare Batterie einen
+  Feuerstoß (Leuchtspuren, ferner Knall) auf einen Verband oder ins Blaue. Jeder Rechner würfelt
+  das für sich; der Server weiß nichts davon, es gibt keinen Schaden.
 - **Wertung:** Den Abschuss bekommt das Team mit dem letzten Treffer. Der Feed nennt Schützen und
   wer das Flugzeug gerade im Licht hatte.
 - **Netz:** Alle rechnen Flugplan und Bahnen aus der Saat und der Spielzeit; Clients schätzen dazu
@@ -1935,9 +2054,10 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   Abschüsse. Leuchtspuren und Lichtkegel zeichnet jeder Client selbst.
 - **Bots:** Flak sucht das nächste (am liebsten angestrahlte) Flugzeug, hält mit Vorhalt drauf und
   schießt, wenn das Rohr passt. Scheinwerfer folgen dem nächsten Flugzeug oder suchen den Himmel ab.
-- **Sounds** (`tools/sounds_erzeugen.py`): `flak_schuss`, `flak_nachladen`, `flak_leer`,
-  `flak_detonation`, `flak_treffer`, `kurbel`, `scheinwerfer_an`, `scheinwerfer` (Bogenlampe),
-  `bomber`, `jaeger`, `sirene` (Fliegeralarm zum Start), `absturz`.
+- **Sounds:** `flak_schuss` (Aufnahme aus der Free Firearm Sound Library, tiefer und mit Druckstoß)
+  und `sirene` (echter Fliegeralarm, gemeinfrei, siehe `assets/sounds/QUELLEN.md`); erzeugt mit
+  `tools/sounds_erzeugen.py`: `flak_nachladen`, `flak_leer`, `flak_detonation`, `flak_treffer`,
+  `kurbel`, `scheinwerfer_an`, `scheinwerfer` (Bogenlampe), `bomber`, `jaeger`.
 
 ## Mongo-Mechs
 

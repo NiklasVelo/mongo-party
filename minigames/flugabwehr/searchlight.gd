@@ -143,13 +143,12 @@ func build(generator_side: float) -> void:
 	_beam_mat.set_shader_parameter("spread", tan(Rules.BEAM_HALF_ANGLE))
 	_beam_mat.set_shader_parameter("intensity", 0.0)
 	var cone := CylinderMesh.new()
-	cone.top_radius = Rules.BEAM_START_RADIUS + Rules.BEAM_RANGE * tan(Rules.BEAM_HALF_ANGLE)
-	cone.bottom_radius = Rules.BEAM_START_RADIUS
-	cone.height = Rules.BEAM_RANGE
-	cone.radial_segments = 32
-	cone.rings = 24
-	cone.cap_top = false
-	cone.cap_bottom = false
+	# Nur die Hülle: etwas größer als der Kegel und geschlossen, die Form rechnet der Shader
+	cone.top_radius = (Rules.BEAM_START_RADIUS + Rules.BEAM_RANGE * tan(Rules.BEAM_HALF_ANGLE)) * 1.15 + 1.0
+	cone.bottom_radius = Rules.BEAM_START_RADIUS * 1.3 + 0.3
+	cone.height = Rules.BEAM_RANGE + 2.0
+	cone.radial_segments = 24
+	cone.rings = 1
 	_beam = MeshInstance3D.new()
 	_beam.mesh = cone
 	_beam.material_override = _beam_mat
@@ -159,7 +158,7 @@ func build(generator_side: float) -> void:
 	holder.position = Vector3(0, 0, -0.66)
 	holder.rotation.x = -PI / 2.0 # +Y des Kegels zeigt nach vorn (-Z)
 	drum.add_child(holder)
-	_beam.position = Vector3(0, Rules.BEAM_RANGE / 2.0, 0)
+	_beam.position = Vector3(0, Rules.BEAM_RANGE / 2.0 - 0.5, 0)
 	holder.add_child(_beam)
 	_build_generator(generator_side)
 

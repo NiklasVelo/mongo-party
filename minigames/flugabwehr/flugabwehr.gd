@@ -1,9 +1,14 @@
 extends Minigame
 ## Flugzeuge abschießen: Nachts fliegen feindliche Verbände über die Stellungen. Jedes Team hat
-## 2-cm-Flak 38 und Flakscheinwerfer (Rollen ausgelost, Flak je Team gleich viele). Die
+## 2-cm-Flak 38 und Flakscheinwerfer (so viele Geräte wie Spieler, Flak je Team gleich viele). Die
 ## Scheinwerfer suchen den Himmel ab, die Flak schießt mit Kreisvisier und Vorhalt. Alle schießen
 ## auf dieselben Flugzeuge; den Abschuss bekommt das Team mit dem letzten Treffer.
 ## Bomber 3 Punkte, Jäger 2. Nach 2:30 gewinnt das Team mit den meisten Punkten.
+## Zu Beginn steht jedes Team in der Mitte seiner Geräte; jeder sucht sich ein freies aus und setzt
+## sich mit E daran. Wer nach Rules.PREP_TIME = 20 s noch steht, wird an ein freies gesetzt, dann
+## kommen die ersten Flugzeuge.
+## Gerichtet wird mit W/A/S/D (Handräder), nicht mit der Maus. Ab und zu schießt in der Ferne
+## Schein-Flak (nur Leuchtspuren und Knall, ohne Wirkung), damit es nach mehr Batterien aussieht.
 ##
 ## Netz: Flugplan und Flugbahnen rechnen alle aus der Saat (rules.gd) und der Spielzeit, die
 ## Clients schätzen dazu die Serveruhr (ServerClock). Clients schicken ihre Richtung (15/s) und
@@ -24,7 +29,6 @@ const NightSky := preload("night_sky.gdshader")
 
 const AIM_SEND := 1.0 / 15.0
 const MAX_REWIND := 0.4
-const MOUSE_SENSITIVITY := 0.0022
 ## Feinrichten (rechte Maustaste): so viel langsamer
 const FINE := 0.3
 ## Richtgeschwindigkeit (rad/s) und Beschleunigung (rad/s²): Die Flak dreht flott, der schwere
@@ -33,8 +37,6 @@ const FLAK_SPEED := Vector2(1.35, 1.0)
 const FLAK_ACCEL := 7.0
 const LIGHT_SPEED := Vector2(0.7, 0.5)
 const LIGHT_ACCEL := 2.2
-## So weit darf das Ziel der Maus dem Gerät vorauseilen (rad)
-const MAX_LEAD := 0.5
 const MAX_TRACERS := 512
 const MOON_DIR := Vector3(0.42, 0.38, -0.82)
 
@@ -49,6 +51,9 @@ var _plane_models: Array = [] # je Flugzeug PlaneModel (nur mit Bild)
 var _team_score: Array[int] = []
 var _running := false
 var _over := false
+var _avatars: AvatarSync
+var _seated: Dictionary = {} # Spieler-ID -> sitzt am Gerät
+var _players: Array[int] = []
 
 # Server
 var _start_local := 0.0
@@ -64,7 +69,8 @@ var _aims_send := 0.0
 var _clock := ServerClock.new()
 var _clock_left := 0.0
 var _start_server := -1.0
-var _own := -1 # eigene Station
+var _own := -1 # Station, an der man sitzt (-1 = noch zu Fuß oder Zuschauer)
+var _team := -1 # eigenes Team (-1 = Zuschauer)
 var _is_bot := false
 var _camera: Camera3D
 var _mag := Rules.MAGAZINE
@@ -72,7 +78,7 @@ var _reload_left := 0.0
 var _fire_cd := 0.0
 var _aim_send_left := 0.0
 var _own_speed := Vector2.ZERO
-var _tracers: Array = [] # { "origin", "dir", "t0" }
+var _tracers: Array = [] # { "origin", "dir", "t0", "station" (-1 = Schein-Flak) }
 var _tracer_mm: MultiMeshInstance3D
 var _bursts: Array[MeshInstance3D] = []
 var _burst_left: Array[float] = []
@@ -86,6 +92,11 @@ var _bot_think := 0.0
 var _bot_error := Vector2.ZERO
 var _bot_sweep := 0.0
 var _orbit := 0.0
+var _tpc: ThirdPersonCamera # Laufphase
+var _free_marks: Dictionary = {} # Station -> Label3D „Flak“/„Scheinwerfer“ über freien Geräten des eigenen Teams
+var _bot_sit_left := 0.0
+var _fake_left := 4.0 # Schein-Flak: bis zum nächsten Feuerstoß
+var _fake_bursts: Array = [] # { "origin", "plane", "dir", "left", "next" }
 
 # HUD
 var _hud: CanvasLayer
@@ -108,12 +119,27 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_rules.make_schedule(GameManager.round_seed)
 	_team_score.resize(_rules.team_count)
 	_team_score.fill(0)
-	_own = _rules.station_of(local_id())
+	_players = p_players.duplicate()
+	_team = _rules.team_of.get(local_id(), -1)
 	var field := Field.new()
 	add_child(field)
 	field.build(_rules, GameManager.round_seed, visual)
 	for i in _rules.stations.size():
 		_build_station(i)
+	# Alle starten zu Fuß in der Mitte der Geräte ihres Teams
+	_avatars = AvatarSync.new()
+	_avatars.name = "Avatars"
+	add_child(_avatars)
+	var spawn := _rules.spawn_points()
+	var positions: Array[Vector3] = []
+	var facings: Array[float] = []
+	for id in p_players:
+		positions.append(spawn[id][0])
+		facings.append(spawn[id][1])
+	_avatars.spawn(p_players, positions, facings)
+	var own_avatar := _avatars.local_avatar
+	if own_avatar and own_avatar.bot:
+		own_avatar.bot_brain = _bot_walk
 	for i in _rules.planes.size():
 		_last_hit_team[i] = -1
 	if is_server():
@@ -137,21 +163,30 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_camera.far = 4000.0
 	add_child(_camera)
 	_camera.make_current()
+	if own_avatar:
+		_tpc = ThirdPersonCamera.new()
+		_tpc.distance = 6.0
+		_tpc.pitch = -0.3
+		add_child(_tpc)
+		_tpc.camera.far = 4000.0
+		_tpc.target = own_avatar
+		_tpc.yaw = own_avatar.facing
+		_tpc.snap_to_target()
+		_build_free_marks()
 	_build_hud()
 	_update_camera(0.0)
-	if _own >= 0:
-		var st: Dictionary = _rules.stations[_own]
-		_role_label.text = "Du bist an der 2-cm-Flak 38" if st["role"] == Rules.Role.FLAK else "Du bedienst einen Flakscheinwerfer"
-		_role_label.add_theme_color_override("font_color", Teams.team_color(st["team"]).lightened(0.25))
-		_gear_sound = Sfx.loop("kurbel", self)
-		if st["role"] == Rules.Role.LIGHT:
-			_hum_sound = Sfx.loop("scheinwerfer", self)
+	if _team >= 0:
+		_role_label.text = "Such dir ein freies Gerät aus: Flak schießt, Scheinwerfer leuchtet"
+		_role_label.add_theme_color_override("font_color", Teams.team_color(_team).lightened(0.25))
 	else:
 		_role_label.text = "Du schaust zu"
 
 
 func start() -> void:
 	_running = true
+	var own := _avatars.local_avatar
+	if own and not _seated.has(own.player_id):
+		own.controls_enabled = true
 	if is_server():
 		_start_local = ServerClock.local()
 		rpc_clients(&"_rpc_begin", _start_local)
@@ -167,8 +202,11 @@ func _on_begin() -> void:
 		if _models[i] is Searchlight:
 			_models[i].set_on(true)
 			Sfx.play_at("scheinwerfer_an", _models[i].global_position + Vector3.UP * 2.0, -4.0, 25.0)
-	if _own >= 0 and not _is_bot and can_capture_mouse():
+	if _team >= 0 and not _is_bot and can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var own := _avatars.local_avatar
+	if own and not _seated.has(own.player_id):
+		own.controls_enabled = true
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -254,19 +292,18 @@ func _build_station(i: int) -> void:
 	_aim_target.append(start)
 	_aim_speed.append(Vector2.ZERO)
 	model.set_aim(start.x, start.y, 0.0, 0.0, 0.0)
-	var id: int = st["id"]
-	var character: Character = CharacterScene.instantiate()
-	if st["role"] == Rules.Role.FLAK:
-		model.seat.add_child(character)
-		character.anim = "sit"
-	else:
-		model.operator_spot.add_child(character)
-		character.anim = "idle"
-	character.setup_for_player(id)
-	if is_team_mode():
-		character.set_team_color(Teams.team_color(st["team"]))
-	character.visible = id != local_id() or not visual
-	_characters[id] = character
+	if visual:
+		# Damit niemand durch das Gerät läuft
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = 1.0 if st["role"] == Rules.Role.FLAK else 1.25
+		cyl.height = 2.5
+		shape.shape = cyl
+		shape.position.y = 1.25
+		body.add_child(shape)
+		body.position = st["pos"]
+		add_child(body)
 
 
 func _setup_environment() -> void:
@@ -365,6 +402,7 @@ func _process(delta: float) -> void:
 	_local_tick(delta, t)
 	_update_stations(delta)
 	_update_planes(delta, t)
+	_update_fake_flak(delta, t)
 	_update_tracers(t)
 	_update_bursts(delta)
 	_update_camera(delta)
@@ -374,6 +412,17 @@ func _process(delta: float) -> void:
 func _server_tick(delta: float, t: float) -> void:
 	if not _running:
 		return
+	# Wer nach der Vorbereitung noch nicht sitzt, wird an ein freies Gerät gesetzt: an sein
+	# vorgeschlagenes, sonst an das nächste
+	if t >= Rules.PREP_TIME:
+		for id in _players:
+			if _is_seated(id) or not _rules.team_of.has(id):
+				continue
+			var station := _rules.home_of(id)
+			if station < 0 or _rules.stations[station]["id"] >= 0:
+				station = _rules.nearest_free(_rules.team_of[id], _avatars.get_raw_position(id))
+			if station >= 0:
+				_seat_everywhere(id, station)
 	_advance_shells(t)
 	_aims_send -= delta
 	if _aims_send <= 0.0:
@@ -407,7 +456,7 @@ func _rpc_aim(yaw: float, pitch: float) -> void:
 	if not is_server():
 		return
 	var station := _rules.station_of(get_sender_id())
-	if station < 0 or not is_finite(yaw) or not is_finite(pitch):
+	if station < 0 or not _is_seated(get_sender_id()) or not is_finite(yaw) or not is_finite(pitch):
 		return
 	_aim_target[station] = Vector2(wrapf(yaw, -PI, PI), clampf(pitch, -0.1, 1.55))
 
@@ -434,53 +483,65 @@ func _update_stations(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _own < 0 or _is_bot or GameManager.local_menu_open:
+	if _team < 0 or _is_bot or GameManager.local_menu_open:
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens := MOUSE_SENSITIVITY * Settings.mouse("first_person")
-		if Input.is_action_pressed("aim"):
-			sens *= FINE
-		var target := _aim_target[_own]
-		target.x -= event.relative.x * sens
-		target.y -= event.relative.y * sens
-		_set_own_target(target)
-	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		if can_capture_mouse():
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not _is_seated(local_id()):
+		if event.is_action_pressed("interact") and _running:
+			rpc_server(&"_rpc_sit")
+		return
 	if event.is_action_pressed("reload"):
 		_start_reload()
 	elif event.is_action_pressed("primary") and _reload_left > 0.0:
 		Sfx.play("flak_leer", -6.0) # Abzug ins Leere, das Magazin ist draußen
 
 
-## Ziel des eigenen Geräts: darf nur ein Stück vorauseilen (schweres Gerät)
-func _set_own_target(target: Vector2) -> void:
-	var cur := _aim[_own]
-	var flak: bool = _rules.stations[_own]["role"] == Rules.Role.FLAK
-	var lo := Rules.FLAK_PITCH_MIN if flak else Rules.LIGHT_PITCH_MIN
-	var hi := Rules.FLAK_PITCH_MAX if flak else Rules.LIGHT_PITCH_MAX
-	target.x = cur.x + clampf(angle_difference(cur.x, target.x), -MAX_LEAD, MAX_LEAD)
-	target.y = clampf(clampf(target.y, cur.y - MAX_LEAD, cur.y + MAX_LEAD), lo, hi)
-	_aim_target[_own] = target
+func _is_seated(id: int) -> bool:
+	return _seated.has(id)
 
 
 func _local_tick(delta: float, t: float) -> void:
+	if _team < 0:
+		return
+	var own_avatar := _avatars.local_avatar
+	if own_avatar and _tpc:
+		own_avatar.camera_yaw = _tpc.yaw
 	if _own < 0:
+		# Bots setzen sich, sobald sie an einem freien Gerät stehen (nochmal, falls es knapp weg war)
+		_bot_sit_left -= delta
+		if _is_bot and _running and own_avatar and _bot_sit_left <= 0.0 \
+				and _rules.nearest_free(_team, own_avatar.global_position, Rules.SIT_RANGE - 0.6) >= 0:
+			_bot_sit_left = 0.5
+			rpc_server(&"_rpc_sit")
 		return
 	var flak: bool = _rules.stations[_own]["role"] == Rules.Role.FLAK
-	if _is_bot and _running:
-		_bot_tick(delta, t, flak)
-	# Gerät folgt dem Ziel mit begrenzter Geschwindigkeit und Trägheit
 	var speed := FLAK_SPEED if flak else LIGHT_SPEED
 	var accel := FLAK_ACCEL if flak else LIGHT_ACCEL
 	var cur := _aim[_own]
-	var diff := Vector2(angle_difference(cur.x, _aim_target[_own].x), _aim_target[_own].y - cur.y)
-	var want := Vector2(clampf(diff.x * 7.0, -speed.x, speed.x), clampf(diff.y * 7.0, -speed.y, speed.y))
+	var want := Vector2.ZERO
+	if _is_bot:
+		if _running:
+			_bot_tick(delta, t, flak)
+		# Bots richten auf ein Ziel: Geschwindigkeit nach der Abweichung
+		var diff := Vector2(angle_difference(cur.x, _aim_target[_own].x), _aim_target[_own].y - cur.y)
+		want = Vector2(clampf(diff.x * 7.0, -speed.x, speed.x), clampf(diff.y * 7.0, -speed.y, speed.y))
+	elif not GameManager.local_menu_open:
+		# W/S Höhe, A/D Seite: wie Kurbeln an den Handrädern, mit Anlauf und Auslaufen
+		var input := Vector2(Input.get_axis("move_right", "move_left"), Input.get_axis("move_back", "move_forward"))
+		want = Vector2(input.x * speed.x, input.y * speed.y)
+		if Input.is_action_pressed("aim"):
+			want *= FINE
 	_own_speed = _own_speed.move_toward(want, accel * delta)
 	cur += _own_speed * delta
 	cur.x = wrapf(cur.x, -PI, PI)
+	var lo := Rules.FLAK_PITCH_MIN if flak else Rules.LIGHT_PITCH_MIN
+	var hi := Rules.FLAK_PITCH_MAX if flak else Rules.LIGHT_PITCH_MAX
+	if cur.y <= lo or cur.y >= hi:
+		_own_speed.y = 0.0 # Anschlag
+	cur.y = clampf(cur.y, lo, hi)
 	_aim[_own] = cur
 	_aim_speed[_own] = _own_speed
+	if not _is_bot:
+		_aim_target[_own] = cur
 	if _gear_sound:
 		var turning := clampf(_own_speed.length() / speed.x, 0.0, 1.0)
 		_gear_sound.volume_db = linear_to_db(maxf(turning, 0.001)) - (8.0 if flak else 4.0)
@@ -490,7 +551,7 @@ func _local_tick(delta: float, t: float) -> void:
 	_aim_send_left -= delta
 	if _aim_send_left <= 0.0 and not _over and GameManager.phase == GameManager.Phase.PLAYING:
 		_aim_send_left = AIM_SEND
-		rpc_server(&"_rpc_aim", _aim_target[_own].x, _aim_target[_own].y)
+		rpc_server(&"_rpc_aim", cur.x, cur.y)
 	if flak:
 		_fire_cd = maxf(-0.05, _fire_cd - delta)
 		if _reload_left > 0.0:
@@ -498,10 +559,113 @@ func _local_tick(delta: float, t: float) -> void:
 			if _reload_left <= 0.0:
 				_mag = Rules.MAGAZINE
 				(_models[_own] as Flak38).set_magazine_visible(true)
-		var trigger := Input.is_action_pressed("primary") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
-				and not GameManager.local_menu_open and not _is_bot
+		var trigger := Input.is_action_pressed("primary") and not GameManager.local_menu_open and not _is_bot
 		if (trigger or (_is_bot and _bot_wants_fire(t))) and _running:
 			_try_fire(t)
+
+
+# --- Laufphase: ein freies Gerät aussuchen und hinsetzen ----------------------------------------
+
+## Client drückt E: Steht er nah genug an einem freien Gerät seines Teams, setzt der Server ihn an
+## das nächste davon.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_sit() -> void:
+	if not is_server() or not _running:
+		return
+	var id := get_sender_id()
+	if _is_seated(id) or not _rules.team_of.has(id):
+		return
+	var station := _rules.nearest_free(_rules.team_of[id], _avatars.get_raw_position(id), Rules.SIT_RANGE)
+	if station >= 0:
+		_seat_everywhere(id, station)
+
+
+func _seat_everywhere(id: int, station: int) -> void:
+	rpc_clients(&"_rpc_seated", id, station)
+	_seat(id, station)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_seated(id: int, station: int) -> void:
+	if station >= 0 and station < _rules.stations.size():
+		_seat(id, station)
+
+
+## Spieler sitzt jetzt am Gerät: Laufende Figur weg, sitzende/stehende Figur am Gerät zeigen
+func _seat(id: int, station: int) -> void:
+	if _is_seated(id) or _rules.stations[station]["id"] >= 0:
+		return
+	_seated[id] = true
+	var st: Dictionary = _rules.stations[station]
+	st["id"] = id
+	var avatar := _avatars.get_avatar(id)
+	if avatar:
+		avatar.controls_enabled = false
+		avatar.visible = false
+	var flak: bool = st["role"] == Rules.Role.FLAK
+	var character: Character = CharacterScene.instantiate()
+	if flak:
+		_models[station].seat.add_child(character)
+		character.anim = "sit"
+	else:
+		_models[station].operator_spot.add_child(character)
+		character.anim = "idle"
+	character.setup_for_player(id)
+	if is_team_mode():
+		character.set_team_color(Teams.team_color(st["team"]))
+	character.visible = id != local_id() or NetworkManager.is_dedicated_server()
+	_characters[id] = character
+	if _free_marks.has(station):
+		_free_marks[station].visible = false
+	if id != local_id() or _camera == null:
+		return
+	_own = station
+	_camera.make_current()
+	for mark: Label3D in _free_marks.values():
+		mark.visible = false
+	_role_label.text = "Du bist an der 2-cm-Flak 38" if flak else "Du bedienst einen Flakscheinwerfer"
+	_gear_sound = Sfx.loop("kurbel", self)
+	if not flak:
+		_hum_sound = Sfx.loop("scheinwerfer", self)
+	Sfx.play_at("flak_leer" if flak else "scheinwerfer_an", _models[station].global_position, -4.0, 10.0)
+	_show_center("Bereit!" if _game_time() < Rules.PREP_TIME else "Feuer frei!" if flak else "Licht an!", 1.5)
+
+
+## Bot läuft zu seinem vorgeschlagenen Gerät oder, wenn das schon besetzt ist, zum nächsten freien
+## (Weltrichtung x, z)
+func _bot_walk(pos: Vector3) -> Vector2:
+	if _team < 0 or _own >= 0:
+		return Vector2.ZERO
+	var station := _rules.home_of(local_id())
+	if station < 0 or _rules.stations[station]["id"] >= 0:
+		station = _rules.nearest_free(_team, pos)
+	if station < 0:
+		return Vector2.ZERO
+	var target: Vector3 = _rules.stations[station]["pos"]
+	var to := Vector2(target.x - pos.x, target.z - pos.z)
+	return to.normalized() if to.length() > 1.6 else Vector2.ZERO
+
+
+## Über jedem freien Gerät des eigenen Teams steht, was es ist; verschwindet, sobald jemand sitzt.
+func _build_free_marks() -> void:
+	if _team < 0:
+		return
+	for i in _rules.stations.size():
+		var st: Dictionary = _rules.stations[i]
+		if st["team"] != _team:
+			continue
+		var mark := Label3D.new()
+		mark.text = ("Flak" if st["role"] == Rules.Role.FLAK else "Scheinwerfer") + "\n▼"
+		mark.font_size = 64
+		mark.outline_size = 12
+		mark.pixel_size = 0.01
+		mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		mark.no_depth_test = true
+		mark.modulate = Teams.team_color(_team).lightened(0.3) if is_team_mode() else Color.WHITE
+		mark.position = st["pos"] + Vector3.UP * 4.2
+		mark.visible = st["id"] < 0
+		add_child(mark)
+		_free_marks[i] = mark
 
 
 func _try_fire(t: float) -> void:
@@ -538,7 +702,7 @@ func _rpc_fire(t: float, dir: Vector3) -> void:
 	if not is_server() or not _running:
 		return
 	var station := _rules.station_of(get_sender_id())
-	if station < 0 or _rules.stations[station]["role"] != Rules.Role.FLAK:
+	if station < 0 or _rules.stations[station]["role"] != Rules.Role.FLAK or not _is_seated(get_sender_id()):
 		return
 	if not is_finite(t) or not dir.is_finite() or dir.length_squared() < 0.5:
 		return
@@ -617,7 +781,7 @@ func _server_hit(plane: int, t: float, station: int) -> void:
 	for i in _rules.stations.size():
 		if _rules.stations[i]["role"] == Rules.Role.LIGHT:
 			var dir := Rules.aim_dir(_aim_target[i].x, _aim_target[i].y)
-			if Rules.lit_amount(_rules.light_origin(i), dir, pos, Rules.KINDS[p["kind"]]["radius"]) > 0.0:
+			if _rules.stations[i]["id"] >= 0 and Rules.lit_amount(_rules.light_origin(i), dir, pos, Rules.KINDS[p["kind"]]["radius"]) > 0.0:
 				spotters.append(_rules.stations[i]["id"])
 	rpc_clients(&"_rpc_down", plane, t, team, shooter, spotters, _team_score)
 	_on_down(plane, t, team, shooter, spotters)
@@ -663,7 +827,6 @@ func _on_down(plane: int, t: float, team: int, shooter: int, spotters: Array) ->
 	var pos: Vector3 = _rules.planes[plane]["down_pos"]
 	_burst(pos, 9.0)
 	Sfx.play_at("flak_treffer", pos, 6.0, 220.0, 0.1, 0.8)
-	Sfx.play_on("absturz", _plane_models[plane], 0.0, 160.0)
 	_update_scores()
 	var text := "%s holt einen %s runter (+%d)" % [get_player_name(shooter), Rules.KINDS[kind]["name"], Rules.points(kind)]
 	if not spotters.is_empty():
@@ -691,6 +854,8 @@ func _update_planes(delta: float, t: float) -> void:
 			if t < ground_t:
 				model.visible = true
 				model.global_transform = Transform3D(_rules.crash_basis(i, t), _rules.crash_position(i, t))
+				# Abgeschossen: Die Scheinwerfer lassen ab, das Wrack ist nur noch ein brennender Schatten
+				model.set_lit(0.0, delta * 3.0)
 			else:
 				model.visible = false
 				if not _crashed.has(i):
@@ -720,16 +885,60 @@ func _update_planes(delta: float, t: float) -> void:
 func _add_tracer(station: int, t: float, dir: Vector3) -> void:
 	if _tracer_mm == null:
 		return
-	if _tracers.size() >= MAX_TRACERS:
-		_tracers.pop_front()
-	_tracers.append({ "origin": _rules.muzzle(station, dir), "dir": dir, "t0": t, "station": station })
-	var model := _models[station] as Flak38
-	model.fire_fx()
 	var muzzle := _rules.muzzle(station, dir)
+	_spawn_tracer(muzzle, dir, t, station)
+	(_models[station] as Flak38).fire_fx()
 	if station == _own:
 		Sfx.play("flak_schuss", -3.0, 0.04)
 	else:
 		Sfx.play_at("flak_schuss", muzzle, 2.0, 30.0, 0.05)
+
+
+func _spawn_tracer(origin: Vector3, dir: Vector3, t: float, station: int) -> void:
+	if _tracers.size() >= MAX_TRACERS:
+		_tracers.pop_front()
+	_tracers.append({ "origin": origin, "dir": dir, "t0": t, "station": station })
+
+
+## Schein-Flak: Batterien jenseits des Waldes schießen ab und zu Feuerstöße auf die Verbände
+## (oder ins Blaue). Nur Bild und Ton, auf jedem Rechner für sich, ohne jede Wirkung.
+func _update_fake_flak(delta: float, t: float) -> void:
+	if not _running or t < Rules.PREP_TIME - 2.0:
+		return
+	_fake_left -= delta
+	if _fake_left <= 0.0:
+		_fake_left = randf_range(1.5, 5.0)
+		var half := _rules.team_count * Rules.ZONE_SPACING / 2.0
+		var a := randf() * TAU
+		var origin := Vector3(cos(a) * (half + randf_range(250.0, 650.0)), 1.5, sin(a) * randf_range(250.0, 600.0))
+		var plane := -1
+		var flying: Array[int] = []
+		for i in _rules.planes.size():
+			if _rules.is_flying(i, t) and _rules.position(i, t).distance_to(origin) < 1300.0:
+				flying.append(i)
+		if not flying.is_empty() and randf() < 0.75:
+			plane = flying.pick_random()
+		var dir := Rules.aim_dir(randf() * TAU, randf_range(0.5, 1.2))
+		_fake_bursts.append({ "origin": origin, "plane": plane, "dir": dir, "left": randi_range(5, 16),
+				"next": 0.0, "error": Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.03 })
+	for k in range(_fake_bursts.size() - 1, -1, -1):
+		var burst: Dictionary = _fake_bursts[k]
+		burst["next"] -= delta
+		if burst["next"] > 0.0:
+			continue
+		burst["next"] = Rules.FIRE_INTERVAL * randf_range(0.95, 1.1)
+		var dir: Vector3 = burst["dir"]
+		var plane: int = burst["plane"]
+		if plane >= 0 and _rules.is_flying(plane, t):
+			# Vorhalt mit Absicht etwas daneben: Die fremden Batterien treffen selten
+			dir = (_rules.lead_dir(burst["origin"], plane, t) + burst["error"]).normalized()
+		dir = (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.006).normalized()
+		_spawn_tracer(burst["origin"], dir, t, -1)
+		if burst["left"] % 3 == 0:
+			Sfx.play_at("flak_schuss", burst["origin"], -4.0, 45.0, 0.08, 0.92)
+		burst["left"] -= 1
+		if burst["left"] <= 0:
+			_fake_bursts.remove_at(k)
 
 
 func _update_tracers(t: float) -> void:
@@ -744,7 +953,7 @@ func _update_tracers(t: float) -> void:
 			# Selbstzerleger: kleiner Sprengpunkt am Ende der Leuchtspur
 			var end := Rules.shell_position(tr["origin"], tr["dir"], Rules.SHELL_LIFE)
 			_burst(end, 2.5)
-			if tr["station"] == _own and randf() < 0.5:
+			if _own >= 0 and tr["station"] == _own and randf() < 0.5:
 				Sfx.play_at("flak_detonation", end, -2.0, 300.0, 0.15)
 			_tracers.remove_at(k)
 			continue
@@ -796,7 +1005,9 @@ func _crash_fx(pos: Vector3) -> void:
 func _update_camera(delta: float) -> void:
 	if _camera == null:
 		return
-	if _own < 0:
+	if _team >= 0 and _own < 0:
+		return # Laufphase: die Third-Person-Kamera folgt der Figur
+	if _team < 0:
 		# Zuschauer: hinter der ersten Zone, der Blick schwenkt langsam über den Himmel
 		_orbit += delta * 0.06
 		var center := Vector3(Rules.zone_center(0, _rules.team_count), 0, 0)
@@ -966,10 +1177,25 @@ func _update_hud(delta: float, t: float) -> void:
 	if _center_left > 0.0:
 		_center_left -= delta
 		_center_label.modulate.a = clampf(_center_left / 0.5, 0.0, 1.0)
-	if _own < 0:
+	if _running and t < Rules.PREP_TIME:
+		_time_label.text = "Flugzeuge in %d s" % ceili(Rules.PREP_TIME - t)
+	if _team < 0:
 		_status_label.text = ""
 		return
-	if _rules.stations[_own]["role"] == Rules.Role.FLAK:
+	if _own < 0:
+		var near := -1
+		var own := _avatars.local_avatar
+		if own:
+			near = _rules.nearest_free(_team, own.global_position, Rules.SIT_RANGE - 0.3)
+		if near >= 0:
+			_status_label.text = Keybinds.fill("{interact}: an die Flak setzen" if _rules.stations[near]["role"] == Rules.Role.FLAK \
+					else "{interact}: an den Scheinwerfer")
+		else:
+			_status_label.text = "Lauf zu einer freien Flak oder einem Scheinwerfer (Markierung)"
+		_status_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6) if near >= 0 else Color(0.9, 0.9, 0.85))
+		return
+	var flak: bool = _rules.stations[_own]["role"] == Rules.Role.FLAK
+	if flak:
 		if _reload_left > 0.0:
 			_status_label.text = "Magazinwechsel …"
 			_status_label.add_theme_color_override("font_color", Color(1.0, 0.7, 0.4))

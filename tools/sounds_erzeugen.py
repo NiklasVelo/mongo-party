@@ -653,19 +653,6 @@ def lowpass(samples, freq):
     return out
 
 
-def flak_schuss():
-    """2-cm-Schuss: scharfer Knall mit Druckwelle, metallisches Nachklingen, Verschluss schlägt vor."""
-    buf = silence(0.6)
-    mix(buf, 0, shape(noise(0.02), 0.0003, 0.004), 1.6)                       # Mündungsknall
-    mix(buf, 0, shape(bandpass(noise(0.25), 1400, 0.6), 0.0005, 0.03), 1.4)   # Knall-Körper
-    mix(buf, 0, shape(lowpass(noise(0.5), 180), 0.001, 0.09), 5.0)            # Druck
-    mix(buf, 0, sweep(140, 55, 0.3, 0.07, 0.4), 0.9)                          # Wumms
-    mix(buf, 0.002, bell(2650, 0.25, 0.05, ((1, 1.0), (1.47, 0.6), (2.3, 0.3))), 0.18)  # Rohr klingt
-    mix(buf, 0.055, click(1900, 0.006, 0.05), 0.5)                            # Verschluss
-    mix(buf, 0.075, click(900, 0.01, 0.06), 0.35)
-    return buf
-
-
 def flak_nachladen():
     """Magazin raus, neues Magazin rein, Verschluss spannen (dauert 3 s wie im Spiel)."""
     buf = silence(3.0)
@@ -777,50 +764,6 @@ def bomber():
 def jaeger():
     """Einmotoriges, schnelles Flugzeug (Schleife): höher und rauer."""
     return seamless(engine_drone(2.25, (128.0,), 3.0, 0.9), 0.25)
-
-
-def sirene():
-    """Fliegeralarm: Sirene heult auf, an- und abschwellend, und läuft aus."""
-    seconds = 7.5
-    buf = []
-    phase = 0.0
-    for i in range(int(R * seconds)):
-        t = i / R
-        if t < 2.2:
-            f = 140 + 420 * (t / 2.2) ** 0.7
-        elif t < 5.2:
-            f = 560 + 70 * math.sin(2 * math.pi * (t - 2.2) / 1.5 - math.pi / 2)
-        else:
-            f = 490 - 330 * ((t - 5.2) / 2.3) ** 1.3
-        phase += 2 * math.pi * f / R
-        x = sum(math.sin(k * phase) / k for k in range(1, 7))  # Lochscheibe: obertonreich
-        env = min(1.0, t / 0.4) * min(1.0, (seconds - t) / 1.2)
-        buf.append(x * env)
-    mix(buf, 0, shape(bandpass(noise(seconds), 600, 0.8), 0.5, 4.0), 0.4)
-    return buf
-
-
-def absturz():
-    """Abgeschossenes Flugzeug stürzt: heulender Motor fällt in der Tonhöhe, Fahrtwind schwillt an."""
-    seconds = 4.5
-    buf = sweep(620, 260, seconds, 99.0, 0.5, vibrato=0.01)
-    for i in range(len(buf)):
-        t = i / R
-        buf[i] *= min(1.0, t / 0.3)
-    mix(buf, 0, whoosh(seconds, 400, 1600, 0.9), 1.6)
-    return buf
-
-
-SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
-          kritzel_stift, kritzel_radierer, kritzel_richtig,
-          gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
-          frage, einloggen, antwort, richtig, falsch, versinken, lava, zischen, wackeln,
-          eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
-          rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
-          flak_schuss, flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, sirene, absturz]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf]
-LOOPS = [kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 
 def write(make):
