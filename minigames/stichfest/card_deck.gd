@@ -10,21 +10,40 @@ extends RefCounted
 const COLORS: Array[String] = ["yellow", "purple", "green", "black"]
 ## Schwarz sticht jede andere Farbe.
 const TRUMP := "black"
-const MAX_VALUE := 13
+const MAX_VALUE := 14
 
 const NUMBER := "number"
-## Kapitän: schlägt jede Zahl; liegen mehrere, gewinnt der zuerst gespielte.
-const CAPTAIN := "captain"
+## Pirat: schlägt jede Zahl und die Meerjungfrau; liegen mehrere, gewinnt der zuerst gespielte.
+const PIRATE := "pirate"
+## Meerjungfrau: schlägt jede Zahl, verliert gegen den Piraten, schlägt aber den Skull King.
+const MERMAID := "mermaid"
+## Skull King: schlägt Piraten und Zahlen, verliert nur gegen die Meerjungfrau.
+const SKULL_KING := "skull_king"
+## Weißer Wal: Sonderkarten zählen wie Fahnen; die höchste Zahl (egal welche Farbe) gewinnt.
+## Liegt keine Zahl im Stich, ist er wie der Kraken hinfällig.
+const WHALE := "whale"
+## Kraken: der Stich zählt für niemanden. Wer ihn gewonnen hätte, spielt den nächsten an.
+const KRAKEN := "kraken"
 ## Weiße Fahne: verliert immer (außer bei Meuterei).
 const FLAG := "flag"
 ## Meuterei: dreht die Rangfolge des ganzen Stichs um. Gewinnt selbst nie.
 const MUTINY := "mutiny"
 ## Papagei: wiederholt die Karte davor (als erste Karte: Weiße Fahne).
 const PARROT := "parrot"
-## Pulverfass: der Stich zählt doppelt, außer ein Kapitän liegt darin. Gewinnt selbst nie.
+## Pulverfass: der Stich zählt doppelt, außer ein Pirat liegt darin. Gewinnt selbst nie.
 const POWDER_KEG := "powder_keg"
 
-const COUNTS := { CAPTAIN: 4, FLAG: 4, MUTINY: 2, PARROT: 2, POWDER_KEG: 2 }
+## Wie oft jede Sonderkarte im Deck liegt (zusammen mit 4 × 14 Zahlen 76 Karten).
+const COUNTS := {
+	PIRATE: 5, MERMAID: 2, SKULL_KING: 1, WHALE: 1, KRAKEN: 1,
+	FLAG: 4, MUTINY: 2, PARROT: 2, POWDER_KEG: 2,
+}
+## Bonus für eine erbeutete 14 (Schwarz mehr) und für gewonnene Duelle der Sonderkarten.
+const BONUS_14 := 10
+const BONUS_BLACK_14 := 20
+const BONUS_PIRATE_MERMAID := 20
+const BONUS_SKULL_KING_PIRATE := 30
+const BONUS_MERMAID_SKULL_KING := 40
 
 
 static func create_deck() -> Array[Dictionary]:
@@ -88,42 +107,87 @@ static func led_color(trick: Array[Dictionary]) -> String:
 	return ""
 
 
-## Wertet einen vollständigen Stich aus: { "winner": Spieler-ID, "double": bool }.
+## Wertet einen vollständigen Stich aus:
+## { "winner": Spieler-ID, "double": bool, "void": bool, "bonus": int }.
 ## Es gibt immer einen Gewinner (bei Gleichstand, z. B. lauter Fahnen, die zuerst gespielte Karte).
+## "void": Der Stich zählt für niemanden (Kraken, Wal ohne Zahl); "winner" spielt dann nur den
+## nächsten an. "bonus": Bonuspunkte für den Gewinner, die er nur bei getroffener Ansage behält.
 static func evaluate(trick: Array[Dictionary]) -> Dictionary:
-	var result := { "winner": -1, "double": false }
+	var result := { "winner": -1, "double": false, "void": false, "bonus": 0 }
 	if trick.is_empty():
 		return result
-	var mutiny := _has_type(trick, MUTINY)
+	var effect := _last_of(trick, [WHALE, KRAKEN])
+	var whale := effect == WHALE
+	var mutiny := _has_type(trick, MUTINY) and not whale # der Wal hebt die Meuterei auf
 	var led := led_color(trick)
 	var best_index := 0
 	var best_rank := -INF
+	var has_skull_king := _has_type(trick, SKULL_KING)
+	var has_mermaid := _has_type(trick, MERMAID)
 	for i in trick.size():
-		var rank := _rank(trick[i]["effective"], led, mutiny)
+		var rank := _rank(trick[i]["effective"], led, mutiny, whale)
+		# Die Meerjungfrau fängt den Skull King, auch wenn Piraten im Stich liegen.
+		if has_skull_king and has_mermaid and not mutiny and not whale \
+				and trick[i]["effective"].get("type", "") == MERMAID:
+			rank = 7.0
 		if rank > best_rank: # bei Gleichstand bleibt die zuerst gespielte Karte vorn
 			best_index = i
 			best_rank = rank
 	result["winner"] = int(trick[best_index]["id"])
-	result["double"] = _has_type(trick, POWDER_KEG) and not _has_type(trick, CAPTAIN)
+	if effect == KRAKEN or (whale and not _has_number(trick)):
+		result["void"] = true
+		return result
+	result["double"] = _has_type(trick, POWDER_KEG) and not _has_type(trick, PIRATE) and not whale
+	result["bonus"] = _bonus(trick, trick[best_index]["effective"].get("type", ""), mutiny or whale)
 	return result
 
 
-## Punkte einer Runde: Ansage getroffen 10 + 5 je Stich, eine getroffene Null bringt 5 je Karte
-## der Runde. Daneben: -5 je Stich Abweichung.
-static func calculate_score(bid: int, tricks: int, round_cards: int) -> int:
+## Bonuspunkte des Stichs für den Gewinner. Die Duelle zählen nur, wenn wirklich der Sieger
+## geschlagen hat (nicht bei Meuterei oder Wal, die die Rangfolge aufheben). Zahlen 14 gelten
+## immer: Gelb, Violett, Grün +10, Schwarz +20.
+static func _bonus(trick: Array[Dictionary], winner_type: String, plain: bool) -> int:
+	var bonus := 0
+	for entry in trick:
+		var card: Dictionary = entry["card"]
+		if is_number(card) and card["value"] == MAX_VALUE:
+			bonus += BONUS_BLACK_14 if card["color"] == TRUMP else BONUS_14
+	if plain:
+		return bonus
+	for entry in trick:
+		var type: String = entry["effective"].get("type", "")
+		if winner_type == PIRATE and type == MERMAID:
+			bonus += BONUS_PIRATE_MERMAID
+		elif winner_type == SKULL_KING and type == PIRATE:
+			bonus += BONUS_SKULL_KING_PIRATE
+		elif winner_type == MERMAID and type == SKULL_KING:
+			bonus += BONUS_MERMAID_SKULL_KING
+	return bonus
+
+
+## Punkte einer Runde. Null angesagt: getroffen +10 je Karte der Runde, verfehlt −10 je Karte.
+## Sonst: Ansage getroffen 10 + 5 je Stich plus Bonus, daneben −5 je Stich Abweichung (kein Bonus).
+static func calculate_score(bid: int, tricks: int, round_cards: int, bonus := 0) -> int:
+	if bid == 0:
+		return 10 * round_cards if tricks == 0 else -10 * round_cards
 	if tricks != bid:
 		return -5 * absi(tricks - bid)
-	if bid == 0:
-		return 5 * round_cards
-	return 10 + 5 * tricks
+	return 10 + 5 * tricks + bonus
 
 
 static func card_name(card: Dictionary) -> String:
 	match card.get("type", ""):
 		NUMBER:
 			return "%s %d" % [color_name(card["color"]), card["value"]]
-		CAPTAIN:
-			return "Kapitän"
+		PIRATE:
+			return "Pirat"
+		MERMAID:
+			return "Meerjungfrau"
+		SKULL_KING:
+			return "Skull King"
+		WHALE:
+			return "Weißer Wal"
+		KRAKEN:
+			return "Kraken"
 		FLAG:
 			return "Weiße Fahne"
 		MUTINY:
@@ -140,8 +204,16 @@ static func card_hint(card: Dictionary) -> String:
 	match card.get("type", ""):
 		NUMBER:
 			return "Schwarz sticht jede andere Farbe." if card["color"] == TRUMP else "Höchste Karte der ausgespielten Farbe gewinnt."
-		CAPTAIN:
-			return "Schlägt jede Zahl. Der erste Kapitän im Stich gewinnt."
+		PIRATE:
+			return "Schlägt jede Zahl und die Meerjungfrau (+20). Der erste Pirat im Stich gewinnt."
+		MERMAID:
+			return "Schlägt jede Zahl und den Skull King (+40), verliert gegen den Piraten."
+		SKULL_KING:
+			return "Schlägt Piraten (+30 je Pirat) und Zahlen, verliert nur gegen die Meerjungfrau."
+		WHALE:
+			return "Sonderkarten zählen wie Fahnen: Die höchste Zahl gewinnt, egal welche Farbe."
+		KRAKEN:
+			return "Der Stich zählt für niemanden. Wer ihn gewonnen hätte, spielt als Nächster an."
 		FLAG:
 			return "Verliert immer."
 		MUTINY:
@@ -149,7 +221,7 @@ static func card_hint(card: Dictionary) -> String:
 		PARROT:
 			return "Wiederholt die Karte davor. Als erste Karte: Weiße Fahne."
 		POWDER_KEG:
-			return "Der Stich zählt doppelt, außer ein Kapitän liegt darin."
+			return "Der Stich zählt doppelt, außer ein Pirat liegt darin."
 	return ""
 
 
@@ -164,8 +236,16 @@ static func card_color(card: Dictionary) -> Color:
 		"black":
 			return Color(0.08, 0.09, 0.11)
 	match card.get("type", ""):
-		CAPTAIN:
+		PIRATE:
 			return Color(0.55, 0.12, 0.10)
+		MERMAID:
+			return Color(0.10, 0.50, 0.62)
+		SKULL_KING:
+			return Color(0.20, 0.20, 0.24)
+		WHALE:
+			return Color(0.25, 0.40, 0.70)
+		KRAKEN:
+			return Color(0.40, 0.15, 0.45)
 		FLAG:
 			return Color(0.85, 0.86, 0.88)
 		MUTINY:
@@ -195,14 +275,20 @@ static func strength(card: Dictionary) -> float:
 	match card.get("type", ""):
 		NUMBER:
 			return float(card["value"]) + (20.0 if card["color"] == TRUMP else 0.0)
-		CAPTAIN:
+		SKULL_KING:
+			return 110.0
+		PIRATE:
 			return 100.0
+		MERMAID:
+			return 25.0
 		MUTINY:
 			return 15.0
 		PARROT:
 			return 12.0
 		POWDER_KEG:
 			return 1.0
+		WHALE, KRAKEN:
+			return 0.5 # nimmt dem Stich die Wirkung: gut zum Loswerden, wenn man keinen will
 	return 0.0
 
 
@@ -211,24 +297,50 @@ static func _card(type: String, color: String, value: int, index: int) -> Dictio
 	return { "id": id, "type": type, "color": color, "value": value }
 
 
-## Rang einer Karte im Stich (höher gewinnt). Fahne 0, Zahlen 1–3,13, Kapitän 5.
-## Bei Meuterei kehrt sich alles um: Fahne vorn, Kapitän hinten, kleine Zahlen schlagen große.
-## Meuterei und Pulverfass selbst gewinnen nie (nur, wenn sonst nichts im Stich liegt).
-static func _rank(card: Dictionary, led: String, mutiny: bool) -> float:
+## Rang einer Karte im Stich (höher gewinnt). Fahne 0, Zahlen 1–3,14, Meerjungfrau 4, Pirat 5,
+## Skull King 6. Bei Meuterei kehrt sich alles um (Fahne vorn, Skull King hinten). Beim Wal zählen
+## nur Zahlen, nach Wert ohne Farbe. Meuterei und Pulverfass selbst gewinnen nie (nur, wenn sonst
+## nichts im Stich liegt), der Kraken zählt wie eine Fahne.
+static func _rank(card: Dictionary, led: String, mutiny: bool, whale := false) -> float:
 	var rank := 0.0
 	match card.get("type", ""):
 		MUTINY, POWDER_KEG:
 			return -1.0
-		CAPTAIN:
+		SKULL_KING:
+			rank = 6.0
+		PIRATE:
 			rank = 5.0
+		MERMAID:
+			rank = 4.0
 		NUMBER:
-			var category := 1.0
-			if card["color"] == TRUMP:
-				category = 3.0
-			elif card["color"] == led:
-				category = 2.0
-			rank = category + float(card["value"]) / 100.0
-	return 6.0 - rank if mutiny else rank
+			if whale:
+				rank = 1.0 + float(card["value"]) / 100.0
+			else:
+				var category := 1.0
+				if card["color"] == TRUMP:
+					category = 3.0
+				elif card["color"] == led:
+					category = 2.0
+				rank = category + float(card["value"]) / 100.0
+	if whale and card.get("type", "") != NUMBER:
+		return 0.0
+	return 7.0 - rank if mutiny else rank
+
+
+## Welche der Typen zuletzt im Stich lag ("" = keiner).
+static func _last_of(trick: Array[Dictionary], types: Array) -> String:
+	for i in range(trick.size() - 1, -1, -1):
+		var type: String = trick[i]["effective"].get("type", "")
+		if types.has(type):
+			return type
+	return ""
+
+
+static func _has_number(trick: Array[Dictionary]) -> bool:
+	for entry in trick:
+		if is_number(entry["effective"]):
+			return true
+	return false
 
 
 static func _has_type(trick: Array[Dictionary], type: String) -> bool:

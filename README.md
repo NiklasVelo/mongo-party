@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“ und „Brückenbauer“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“ und „Brückenbauer“.
 
 ## Ordnerstruktur
 
@@ -1230,19 +1230,31 @@ für Mongo Party angepasst.
 - **Ablauf:** drei Runden; die Kartenzahl wächst (bis 4 Spieler 2/4/6, bis 8 Spieler 2/3/4,
   sonst 1/2/3; `round_plan`). Jede Runde: alle sagen gleichzeitig an, wie viele Stiche sie machen
   (12 s; die Ansagen der anderen sind erst sichtbar, wenn alle angesagt haben). Dann wird reihum
-  gespielt, 8 s pro Zug; wer den Stich gewinnt, spielt den nächsten an. Die erste Runde beginnt der
+  gespielt, 15 s pro Zug; wer den Stich gewinnt, spielt den nächsten an. Die erste Runde beginnt der
   erste Platz, jede weitere der nächste.
-- **Karten** (`card_deck.gd`, 66 Stück): Gelb, Violett, Grün und Schwarz je 1–13, Schwarz ist
-  Trumpf. Bedienpflicht für Zahlen; Sonderkarten gehen immer. Kapitän (4×) schlägt jede Zahl, der
-  erste gewinnt. Weiße Fahne (4×) verliert immer. Meuterei (2×) dreht den Stich um: Fahnen vorn,
-  kleine Zahlen und Abwürfe schlagen große, Kapitäne hinten; sie selbst gewinnt nie. Papagei (2×)
-  wiederholt die Karte davor (als erste Karte: Fahne). Pulverfass (2×) lässt den Stich doppelt
-  zählen, außer ein Kapitän liegt darin; es gewinnt selbst nie. Bei Gleichstand gewinnt die zuerst
-  gespielte Karte.
-- **Punkte je Runde:** Ansage getroffen 10 + 5 je Stich, getroffene Null 5 je Karte der Runde,
-  daneben −5 je Stich Abweichung. Die meisten Punkte nach drei Runden gewinnen.
-- **Zeit:** Wer die Zeit verstreichen lässt, bekommt eine Ansage bzw. Karte vom Server (wie ein
-  Bot) und danach nur noch 2 s pro Zug, bis er wieder selbst spielt. `max_duration` 420 s.
+- **Karten** (`card_deck.gd`, 76 Stück, `COUNTS`): Gelb, Violett, Grün und Schwarz je 1–14,
+  Schwarz ist Trumpf. Bedienpflicht für Zahlen; Sonderkarten gehen immer. Sonderkarten:
+  Pirat (5×) schlägt jede Zahl und die Meerjungfrau, der erste gewinnt. Meerjungfrau (2×)
+  schlägt jede Zahl und den Skull King, verliert gegen den Piraten (liegen alle drei im Stich,
+  gewinnt sie). Skull King (1×) schlägt Piraten und Zahlen. Weißer Wal (1×): Sonderkarten zählen
+  wie Fahnen, die höchste Zahl gewinnt (egal welche Farbe), liegt keine Zahl da, zählt der Stich
+  nicht. Kraken (1×): der Stich zählt für niemanden, wer ihn gewonnen hätte, spielt an. Wal und
+  Kraken: Die zuletzt gespielte der beiden gilt. Weiße Fahne (4×) verliert immer. Meuterei (2×)
+  dreht den Stich um: Fahnen vorn, kleine Zahlen und Abwürfe schlagen große, Skull King und Piraten
+  hinten; sie selbst gewinnt nie. Papagei (2×) wiederholt die Karte davor (als erste Karte:
+  Fahne). Pulverfass (2×) lässt den Stich doppelt zählen, außer ein Pirat liegt darin; es gewinnt
+  selbst nie. Bei Gleichstand gewinnt die zuerst gespielte Karte.
+  Früher fehlten Meerjungfrau, Skull King, Wal und Kraken im Deck ganz; es gab nur „Kapitäne“
+  (jetzt Pirat, intern `PIRATE`).
+- **Punkte je Runde:** Ansage getroffen 10 + 5 je Stich, daneben −5 je Stich Abweichung. Wer
+  **0 ansagt**, bekommt bei 0 Stichen +10 je Handkarte der Runde, sonst −10 je Handkarte.
+  **Bonus** (`evaluate`, nur wenn die Ansage stimmt, sonst verfällt er): erbeutete 14 in Gelb,
+  Violett, Grün +10, Schwarze 14 +20; Pirat fängt Meerjungfrau +20; Skull King fängt Pirat +30
+  (je Pirat); Meerjungfrau fängt Skull King +40. Bei Meuterei und Wal zählen die Fang-Boni nicht
+  (die Rangfolge ist aufgehoben), die 14er schon. Die meisten Punkte nach drei Runden gewinnen.
+- **Zeit:** 15 s pro Karte. Wer die ganze Zeit verstreichen lässt, bekommt eine Ansage bzw. Karte
+  vom Server (wie ein Bot) und danach nur noch 5 s pro Zug, bis er wieder selbst spielt.
+  `max_duration` 900 s.
 - **Netz:** Der Server mischt mit der Saat der Runde, schickt jedem nur seine eigene Hand
   (`_rpc_hand`), prüft Ansage (Runde, Bereich, nur einmal) und Karte (dran, auf der Hand,
   Bedienpflicht) und wertet die Stiche aus. Clients schicken nur Ansage bzw. Kartenkennung; den
@@ -1421,7 +1433,7 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Zombie-Seuche, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs |
 | aus (bisheriger Puffer) | alle anderen |
 
@@ -2061,47 +2073,6 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   Tor, Verlängerung, Unentschieden, Weggang, Rempler im Kartrennen) und über das Netz
   `tools/rocket_mongos_lauf.sh AUSGABE [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]` (Spielzeit zum Testen
   kürzer mit `--rocket-time S`).
-
-## Zombie-Seuche
-
-- Nur solo, ab 3 Spielern (`minigames/zombie_seuche/`; bis 12, die Karte wächst mit). Ein zufälliger
-  Spieler ist **Patient null** und steht die ersten 3 s still. Wen ein Zombie berührt (waagerecht
-  1,2 m, höchstens 1,6 m Höhenunterschied), der wird selbst zum Zombie und jagt mit. Frisch
-  Angesteckte verwandeln sich 1,2 s lang (stehen still, stecken niemanden an). Zombies sind grünlich
-  eingefärbt, tragen ein giftgrünes Stirnband (der Name wird grün), leuchten schwach und strecken die
-  Arme vor.
-- **Zeit:** 60 s bei 2 Spielern, je weiterem Spieler 5 s mehr (`time_limit`, 12 Spieler = 110 s).
-  Sind alle angesteckt, endet die Runde sofort. **Wertung:** Wer länger gesund bleibt, ist besser;
-  wer bei Zeitablauf noch gesund ist, teilt sich Platz 1. Bei gleicher Zeit zählen die eigenen
-  Ansteckungen. Patient null ist damit meist Letzter. Gehen alle Zombies, haben die Gesunden überlebt.
-- **Zombies werden schneller** (Stufen nach Anteil der Zeit, `STAGE_AT`/`STAGE_SPEED`): 100 %, ab 35 %
-  108 %, ab 60 % 117 %, ab 80 % 128 % des normalen Lauftempos; jede Stufe wird angesagt.
-- **Baseballschläger** (ab 40 % der Zeit, alle 7 s einer, höchstens 1 + Spieler/4 gleichzeitig): liegen
-  an freien Stellen mit leuchtendem Ring und Lichtstrahl. Gesunde heben sie im Vorbeilaufen auf (1,3 m,
-  einer pro Person). `primary` (Linksklick) schlägt in Kamerarichtung (Kegel ±70°, 2,7 m, 0,7 s
-  Abklingzeit). Ein Treffer stößt den Zombie weg und **betäubt ihn 1,8 s** (kann nicht laufen und
-  niemanden anstecken), **keine Heilung**. Nach 3 Schwüngen mit Treffer zerbricht der Schläger; wer
-  angesteckt wird, verliert ihn.
-- **Karte** (`zombie_map.gd`): verlassene Kreuzung bei Nacht mit Brunnen in der Mitte, zwei Straßen mit
-  liegengebliebenen Autos, Häusern in den Ecken, Kisten, Fässern, Bäumen und vier Laternen. Aufbau aus
-  fester Saat und Spielerzahl (auf allen Rechnern gleich). Niedrige Mauer rundherum, darüber eine
-  unsichtbare 40 m hohe Wand. Startplätze im Kreis um den Brunnen.
-- **Server entscheidet:** Ansteckungen prüft er an den Figuren, die er kennt (wie die Heiße Kartoffel);
-  Schläger würfelt, vergibt und prüft er (`_rpc_swing`: Absender gesund, hat Schläger, Abklingzeit,
-  Reichweite, Kegel). Ereignisse gehen per RPC an alle. Den Stoß eines getroffenen Zombies führt
-  dessen eigener Rechner aus; der Server sperrt ihn so lange für Ansteckungen. Fremde Figuren werden
-  vorausgerechnet (Netz-Sync, Standard Extrapolation).
-- Bots: Gesunde fliehen vor nahen Zombies (je näher, desto stärker), meiden die Mauer, holen Schläger,
-  wenn kein Zombie nah ist, und schlagen aus der Nähe zu. Zombies laufen dem nächsten Gesunden
-  entgegen. Beide weichen Hindernissen seitlich aus.
-- Töne: vorhandene (`verwandeln`, `tung_wurf`, `tung_schlag`, `item_da`, `item`, `broeckeln`,
-  `lampe_stufe`, `gong`).
-- Tests: `godot --headless --path . res://tools/zombie_seuche_test.tscn` (Regeln mit bis zu 12 Spielern:
-  Karte, Start, Schonzeit, Berührung, Verwandlung, Stufen, Schläger, Treffer, Betäubung, Zerbrechen,
-  Ende, Wertung, Weggehen, Bots) und über das Netz `tools/zombie_seuche_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
-  (Server und Bots: derselbe Patient null, dieselben Ansteckungen, gleich viele Schläger, Schwünge,
-  Treffer und Stufen auf jedem Rechner, dasselbe Ende).
-- Menübild `assets/modi/zombie_seuche.webp`: echtes Spielbild (Software-Grafik, 8 Spieler, 3 Zombies).
 
 ## Flugzeuge abschießen
 
