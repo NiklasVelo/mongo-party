@@ -321,7 +321,8 @@ anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --nam
 - Nur der Spielleiter stellt die Rundenzahl ein (Standard 10) und startet das Spiel.
   Starten geht erst, wenn **alle** bereit sind. Ein einzelner Spieler reicht.
 - Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
-  und aus und stellt ein, wie oft eine Mutation kommt; die anderen können zusehen. Mindestens
+  und aus und stellt ein, wie oft eine Mutation kommt (oben „Alle Chancen“ setzt alle Mutationen
+  auf einmal auf einen Wert, „–“ = unterschiedlich); die anderen können zusehen. Mindestens
   ein Modus bleibt an. Mongo Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
   die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
   Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
@@ -341,7 +342,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> [Mutation] -> Intro (7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
+[Auslosung] -> [Mutation] -> Intro (5–7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
@@ -652,6 +653,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   ist und wer in welcher Stufe rausgeflogen ist.
 - Platzierung: Wer später rausfliegt, ist besser. In derselben Stufe zählt, wie viele
   Lampen man noch richtig hatte. Der Letzte gewinnt. Nur solo.
+- Mutation **„Kleines Feld“** (20 %, `SMALL`): nur 2×2 Lampen, dafür doppelt so groß (füllen dieselbe
+  Wand). Die Reihenfolge wächst wie sonst. Kein Rekord (der gilt für das 4×4-Feld).
 
 ## Jump and Run
 
@@ -1270,8 +1273,11 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 ## Ladescreen zwischen den Minispielen
 
-- Die Intro-Phase (7 s) ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
-  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut.
+- Die Intro-Phase ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
+  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut. Sie dauert 5 s;
+  wer dann noch lädt, auf den wartet der Server höchstens bis 7 s (`INTRO_MAX`). Jeder Client
+  meldet per `_rpc_loaded`, dass sein Minispiel steht. Wer auch nach 7 s nicht fertig ist,
+  steigt verspätet ein.
 - Clients laden die Szene im Hintergrund-Thread (`ResourceLoader.load_threaded_request`,
   bei der Team-Auslosung schon vorab). Solange sie laden, ist `multiplayer_poll` aus:
   Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
@@ -1745,6 +1751,10 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
   verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
   gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
+- Mutation **„Zwei Bälle“** (20 %, `TWO_BALLS`): zwei Bälle zugleich, beim Anstoß je 7 m links und rechts
+  der Mitte. Sie prallen voneinander ab (`BallPhysics.collide_pair`, Server und Vorhersage gleich). Jeder
+  Ball hat eigenen Stoß-Abgleich (`_rpc_touch`/`_rpc_ball` mit Ballnummer); ein Tor mit einem von beiden
+  zählt, danach Anstoß mit beiden. Ballkamera und Bots nehmen den nächsten Ball.
 - **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N),
   Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
 - **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,

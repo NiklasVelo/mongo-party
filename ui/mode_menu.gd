@@ -26,6 +26,9 @@ var _hint: Label
 var _count: Label
 var _all_button: Button
 var _master: CheckButton
+## Ein Regler für die Chance aller Mutationen auf einmal, daneben ihr Wert („–“ = unterschiedlich)
+var _all_slider: HSlider
+var _all_percent: Label
 ## [{ info, card, picture, title, on, only, players, mutations: [{ mutation, on, slider, percent, box }] }]
 var _cards: Array[Dictionary] = []
 
@@ -70,6 +73,20 @@ func _ready() -> void:
 	_master.text = "Mutationen"
 	_master.toggled.connect(_set_off.bind(ModeSettings.ALL_MUTATIONS))
 	top.add_child(_master)
+	top.add_child(_label("Alle Chancen", 15, GRAY))
+	_all_slider = HSlider.new()
+	_all_slider.min_value = 0
+	_all_slider.max_value = 100
+	_all_slider.step = 5
+	_all_slider.scrollable = false
+	_all_slider.custom_minimum_size.x = 160
+	_all_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_all_slider.tooltip_text = "Setzt die Chance jeder Mutation auf diesen Wert"
+	_all_slider.value_changed.connect(_set_all_chances)
+	top.add_child(_all_slider)
+	_all_percent = _label("", 15, Color.WHITE)
+	_all_percent.custom_minimum_size.x = 48
+	top.add_child(_all_percent)
 
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(COLUMNS * (CARD_WIDTH + CARD_GAP) + 16.0, 520)
@@ -268,6 +285,14 @@ func _refresh() -> void:
 	var master := ModeSettings.mutations_on(settings)
 	_master.set_pressed_no_signal(master)
 	_master.disabled = not leader
+	var chances := {}
+	for entry in _cards:
+		for item: Dictionary in entry["mutations"]:
+			chances[ModeSettings.get_chance(settings, entry["info"], item["mutation"])] = true
+	if chances.size() == 1:
+		_all_slider.set_value_no_signal(chances.keys()[0])
+	_all_percent.text = "%d %%" % chances.keys()[0] if chances.size() == 1 else "–"
+	_all_slider.editable = leader
 	_all_button.disabled = not leader or active == _cards.size()
 	_count.text = "%d von %d Modi an" % [active, _cards.size()]
 	for entry in _cards:
@@ -353,6 +378,14 @@ func _on_all_on() -> void:
 	var off: Array = _edit()["off"]
 	for entry in _cards:
 		off.erase(entry["info"].id)
+	_changed()
+
+
+func _set_all_chances(value: float) -> void:
+	var chances: Dictionary = _edit()["chances"]
+	for entry in _cards:
+		for item: Dictionary in entry["mutations"]:
+			chances[ModeSettings.key(entry["info"], item["mutation"])] = roundi(value)
 	_changed()
 
 
