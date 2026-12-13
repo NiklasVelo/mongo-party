@@ -449,9 +449,9 @@ func _test_flow() -> void:
 	_tick(game, GameScript.KICKOFF_TIME + 0.1)
 	_check(game._phase == GameScript.Phase.PLAY, "Spiel startet nicht nach dem Anstoß")
 	# Ball ins Tor des Teams 1 (bei -z): Tor für Team 0
-	game._last_touch = game._split[0][0]
-	game._ball.pos = Vector3(0, 2, -game._arena.length * 0.5 - 3.0)
-	game._ball.vel = Vector3(0, 0, -5)
+	game._last_touch[0] = game._split[0][0]
+	game._balls[0].pos = Vector3(0, 2, -game._arena.length * 0.5 - 3.0)
+	game._balls[0].vel = Vector3(0, 0, -5)
 	var before: Vector3 = game._car.vel
 	_tick(game, DT * 2)
 	_check(game._scores == [1, 0] and game._phase == GameScript.Phase.GOAL, "Tor nicht gezählt: %s" % [game._scores])
@@ -459,21 +459,21 @@ func _test_flow() -> void:
 	_check(game._car.vel.distance_to(before) > 5.0, "Explosion schubst das eigene Auto nicht")
 	_tick(game, GameScript.GOAL_PAUSE + 0.1)
 	_check(game._phase == GameScript.Phase.KICKOFF and game._kickoff_serial == 2, "kein neuer Anstoß nach dem Tor")
-	_check(game._ball.pos.distance_to(Vector3(0, BallPhysics.RADIUS + 1.5, 0)) < 0.1, "Ball nicht in der Mitte")
+	_check(game._balls[0].pos.distance_to(Vector3(0, BallPhysics.RADIUS + 1.5, 0)) < 0.1, "Ball nicht in der Mitte")
 	_check(game._car.pos.is_equal_approx(spot[0]), "Auto nicht zurück am Startplatz")
 	_tick(game, GameScript.KICKOFF_TIME + 0.1)
 	# Eigener Stoß: der Server übernimmt ihn
-	game._ball.pos = game._car.pos + Vector3(0, BallPhysics.RADIUS, 0) - game._car.basis.z * 2.6
-	game._ball.vel = Vector3.ZERO
+	game._balls[0].pos = game._car.pos + Vector3(0, BallPhysics.RADIUS, 0) - game._car.basis.z * 2.6
+	game._balls[0].vel = Vector3.ZERO
 	game._car.vel = -game._car.basis.z * 15.0
 	var touches: int = game._touch_count
 	game._touch_ball()
-	_check(game._touch_count == touches + 1 and game._ball.vel.length() > 15.0 and game._last_touch == 1, "eigener Stoß nicht übernommen")
+	_check(game._touch_count == touches + 1 and game._balls[0].vel.length() > 15.0 and game._last_touch[0] == 1, "eigener Stoß nicht übernommen")
 	# Gemeldeter Stoß eines anderen weit weg vom Ball: abgelehnt
 	var other: int = game._split[1 - own_team][0]
 	var rejected: int = game._touch_rejected
 	game._net[other]["pos"] = Vector3(20, 0, 20)
-	game._rpc_touch(2, Vector3(20, 2, 20), Vector3(0, 0, 30), Vector3(20, 0, 20), 10.0, 0.05)
+	game._rpc_touch(0, 2, Vector3(20, 2, 20), Vector3(0, 0, 30), Vector3(20, 0, 20), 10.0, 0.05)
 	_check(game._touch_rejected == rejected + 1 and game._touch_count == touches + 1, "Stoß an einem Ball weit weg gewertet")
 	# Rempler: der Server schickt dem eigenen Auto die Tempoänderung
 	game._net[other]["pos"] = game._car.pos + Vector3(2.0, 0, 0)
@@ -515,7 +515,7 @@ func _test_overtime_and_draw() -> void:
 			"keine Verlängerung bei Gleichstand")
 	_tick(game, GameScript.KICKOFF_TIME + 0.1)
 	# Golden Goal: Tor für Team 1, danach sofort Ende
-	game._ball.pos = Vector3(0, 2, game._arena.length * 0.5 + 3.0)
+	game._balls[0].pos = Vector3(0, 2, game._arena.length * 0.5 + 3.0)
 	_tick(game, DT * 2)
 	_check(game._scores == [0, 1], "Golden Goal nicht gezählt")
 	_tick(game, GameScript.GOAL_PAUSE + 0.1)

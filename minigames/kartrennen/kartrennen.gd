@@ -16,6 +16,12 @@ const Highscores := preload("res://core/highscores.gd")
 const RamPhysics := preload("res://minigames/shared/ram_physics.gd")
 
 const LAPS := 3
+## Mutation: Gas/Bremse und Lenkung vertauscht, dafür nur MIXED_UP_LAPS Runden. Gilt nur für
+## Menschen (Bots fahren normal). Ohne Rekorde und Bestenliste, die gelten für die normale Runde.
+const MIXED_UP := "verdreht"
+const MIXED_UP_LAPS := 1
+const HINT := "{move_forward.1} Gas · {move_back.1} Bremse/Rückwärts · {move_left.1}/{move_right.1} lenken · {jump} beim Lenken: Driften (lange driften = Boost) · {interact}: Hupe"
+const MIXED_UP_HINT := "Vertauscht! {move_back.1} Gas · {move_forward.1} Bremse/Rückwärts · {move_right.1}/{move_left.1} lenken · {jump} beim Lenken: Driften · {interact}: Hupe"
 const TIME_LIMIT := 210.0
 ## Nach dem ersten Zieleinlauf haben die anderen noch so lange Zeit
 const AFTER_FIRST := 30.0
@@ -100,6 +106,9 @@ var _send_timer := 0.0
 var _horns: Dictionary = {} # id -> AudioStreamPlayer3D der letzten Hupe
 var _finished_local := false
 var _is_bot := false
+## Rundenzahl dieser Partie (LAPS, mit Mutation MIXED_UP_LAPS) und ob die Steuerung vertauscht ist
+var _lap_count := LAPS
+var _mixed_up := false
 var _bot_offset := 0.0
 
 # Netz: id -> {pos, heading, speed, steer, drift, boost}
@@ -146,6 +155,8 @@ var _message_time := 0.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_mixed_up = has_mutation(MIXED_UP)
+	_lap_count = MIXED_UP_LAPS if _mixed_up else LAPS
 	_track.build(_world)
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	_bot_offset = randf_range(-2.5, 2.5)
@@ -247,6 +258,9 @@ func _drive(delta: float) -> void:
 		throttle = Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
 		steer = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
 		drift_key = Input.is_action_pressed("jump")
+		if _mixed_up:
+			throttle = -throttle
+			steer = -steer
 	_steer = lerpf(_steer, steer, 1.0 - exp(-10.0 * delta))
 	var pos2 := Vector2(_pos.x, _pos.z)
 	_hint = _track.nearest(pos2, _hint)
@@ -490,8 +504,8 @@ func _apply_progress(progress: Dictionary, laps: Dictionary) -> void:
 	for id: int in laps:
 		var before: int = _laps.get(id, 0)
 		_laps[id] = laps[id]
-		if id == local_id() and laps[id] > before and laps[id] < LAPS:
-			_show_message("Letzte Runde!" if laps[id] == LAPS - 1 else "Runde %d / %d" % [laps[id] + 1, LAPS], 1.5)
+		if id == local_id() and laps[id] > before and laps[id] < _lap_count:
+			_show_message("Letzte Runde!" if laps[id] == _lap_count - 1 else "Runde %d / %d" % [laps[id] + 1, _lap_count], 1.5)
 
 
 func _server_tick(delta: float) -> void:
@@ -515,7 +529,7 @@ func _server_tick(delta: float) -> void:
 		# Genauer als der Stützpunkt, sonst wären dicht beieinander Fahrende gleichauf
 		_sv_progress[id] = _sv_lap[id] * _track.length + _track.cum[idx] \
 				+ (Vector2(p.x, p.z) - _track.points[idx]).dot(_track.tangents[idx])
-		if _running and _sv_lap[id] >= LAPS and not _is_closed():
+		if _running and _sv_lap[id] >= _lap_count and not _is_closed():
 			_finish_order.append(id)
 			_finish_times[id] = _time
 			_on_finished(id, _finish_order.size(), _time)
@@ -628,7 +642,8 @@ func _rpc_player_left(id: int) -> void:
 
 
 func _on_finished(id: int, place: int, time: float) -> void:
-	report_record([id], time) # tut nur auf dem Server etwas
+	if not _mixed_up:
+		report_record([id], time) # tut nur auf dem Server etwas
 	_finish_times[id] = time
 	if not _finish_order.has(id):
 		_finish_order.append(id)
@@ -645,7 +660,8 @@ func _on_finished(id: int, place: int, time: float) -> void:
 
 ## Jemand hat eine gültige Runde fertig gefahren.
 func _on_lap(id: int, time: float) -> void:
-	report_board(id, time) # tut nur auf dem Server etwas
+	if not _mixed_up:
+		report_board(id, time) # tut nur auf dem Server etwas
 	var record_before := _lap_record()
 	if time < _race_best_lap["value"]:
 		_race_best_lap = { "value": time, "name": get_player_name(id) }
@@ -654,7 +670,7 @@ func _on_lap(id: int, time: float) -> void:
 	_last_lap = time
 	if _best_lap <= 0.0 or time < _best_lap:
 		_best_lap = time
-	if record_before.is_empty() or time < record_before["value"]:
+	if not _mixed_up and (record_before.is_empty() or time < record_before["value"]):
 		_lap_flash = 4.0
 
 
@@ -780,7 +796,7 @@ func _update_hud(delta: float) -> void:
 	if _message_time <= 0.0 and _center_label and not _done:
 		_center_label.text = ""
 	var own := _karts.has(local_id())
-	var lap := clampi(int(_laps.get(local_id(), 0)) + 1, 1, LAPS)
+	var lap := clampi(int(_laps.get(local_id(), 0)) + 1, 1, _lap_count)
 	var left := maxf(0.0, TIME_LIMIT - _time)
 	var extra := ""
 	if not _finish_order.is_empty() and not _done:
@@ -788,7 +804,7 @@ func _update_hud(delta: float) -> void:
 		extra = "  ·  Ziel schließt in %d s" % ceili(left)
 	elif left < 15.0 and _running:
 		extra = "  ·  noch %d s" % ceili(left)
-	_status_label.text = ("Runde %d / %d  ·  %s%s" % [lap, LAPS, _fmt_time(_time), extra]) if own \
+	_status_label.text = ("Runde %d / %d  ·  %s%s" % [lap, _lap_count, _fmt_time(_time), extra]) if own \
 			else "Kartrennen  ·  %s%s" % [_fmt_time(_time), extra]
 	_lap_flash -= delta
 	_lap_label.modulate = Color(1, 0.82, 0.25) if _lap_flash > 0.0 else Color.WHITE
@@ -805,8 +821,7 @@ func _update_hud(delta: float) -> void:
 		var tail := ("  " + _fmt_time(_finish_times[id])) if _finish_times.has(id) else ""
 		lines.append("[color=#%s]%s%d. %s%s[/color]" % [color, mark, _place_of(id), get_player_name(id), tail])
 	_board.text = "[right]%s[/right]" % "\n".join(lines)
-	_hint_label.text = Keybinds.fill("{move_forward.1} Gas · {move_back.1} Bremse/Rückwärts · {move_left.1}/{move_right.1} lenken · {jump} beim Lenken: Driften (lange driften = Boost) · {interact}: Hupe") \
-			if _time < 8.0 else ""
+	_hint_label.text = Keybinds.fill(MIXED_UP_HINT if _mixed_up else HINT) if _time < 8.0 else ""
 	_minimap.queue_redraw()
 
 

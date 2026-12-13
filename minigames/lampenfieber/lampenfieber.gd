@@ -12,6 +12,9 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 
 const GRID := 4
+## Mutation „Kleines Feld“: nur SMALL_GRID x SMALL_GRID Lampen. Ohne Rekord (der gilt fürs große Feld).
+const SMALL := "kleines_feld"
+const SMALL_GRID := 2
 const START_LENGTH := 2
 const MAX_LENGTH := 16
 const LAMP_SPACING := 1.15
@@ -41,6 +44,8 @@ const COLOR_BAD := Color(1.0, 0.25, 0.2)
 
 enum State { WAITING, SHOW, INPUT, RESULT, DONE }
 
+## Lampen je Reihe und Spalte in dieser Runde (GRID, mit Mutation SMALL_GRID)
+var _grid := GRID
 @onready var _lamps_root: Node3D = $Wall/Lamps
 @onready var _hud: Control = %Hud
 
@@ -85,6 +90,7 @@ var _bot_timer := -1.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_grid = SMALL_GRID if has_mutation(SMALL) else GRID
 	_alive = p_players.duplicate()
 	for id in p_players:
 		_progress[id] = 0
@@ -165,7 +171,7 @@ func _next_stage() -> void:
 	_stage += 1
 	var sequence: Array = []
 	while sequence.size() < _length:
-		var cell := randi() % (GRID * GRID)
+		var cell := randi() % (_grid * _grid)
 		if sequence.is_empty() or sequence[-1] != cell: # nie zweimal direkt hintereinander
 			sequence.append(cell)
 	var on_time := maxf(BLINK_ON_MIN, BLINK_ON_START - 0.04 * (_length - START_LENGTH))
@@ -218,7 +224,8 @@ func _resolve_stage() -> void:
 		if _status.get(id, "") != "done":
 			failed.append(id) # falsch geklickt oder Zeit abgelaufen
 		else:
-			report_record([id], _sequence.size())
+			if _grid == GRID:
+				report_record([id], _sequence.size())
 	var out: Array[int] = []
 	var all_failed := failed.size() == _alive.size() and players.size() > 1
 	if all_failed:
@@ -445,7 +452,7 @@ func _bot_tick(delta: float) -> void:
 	if _bot_timer < 0.0 and _can_click():
 		var cell: int = _sequence[_my_clicks]
 		if randf() < 0.07:
-			cell = (cell + 1) % (GRID * GRID)
+			cell = (cell + 1) % (_grid * _grid)
 		_click(cell)
 		_bot_timer = 0.45
 
@@ -453,14 +460,16 @@ func _bot_tick(delta: float) -> void:
 # --- Lampen ------------------------------------------------------------------------
 
 func _build_lamps() -> void:
+	# Weniger Lampen werden größer und füllen dieselbe Wand
+	var zoom := float(GRID) / _grid
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(LAMP_SIZE, LAMP_SIZE, 0.25)
+	mesh.size = Vector3(LAMP_SIZE * zoom, LAMP_SIZE * zoom, 0.25)
 	var shape := BoxShape3D.new()
 	shape.size = mesh.size
-	var half := (GRID - 1) / 2.0
-	for cell in GRID * GRID:
+	var half := (_grid - 1) / 2.0
+	for cell in _grid * _grid:
 		var lamp := Node3D.new()
-		lamp.position = Vector3((cell % GRID - half) * LAMP_SPACING, (half - cell / GRID) * LAMP_SPACING, 0.12)
+		lamp.position = Vector3((cell % _grid - half), (half - cell / _grid), 0.0) * LAMP_SPACING * zoom + Vector3(0, 0, 0.12)
 		_lamps_root.add_child(lamp)
 		var mesh_instance := MeshInstance3D.new()
 		mesh_instance.mesh = mesh
@@ -480,7 +489,7 @@ func _build_lamps() -> void:
 		_lamp_nodes.append(lamp)
 		_lamp_mats.append(mat)
 		_flash_until.append(0.0)
-	_flash_colors.resize(GRID * GRID)
+	_flash_colors.resize(_grid * _grid)
 
 
 var _flash_colors: Array = []
@@ -499,7 +508,7 @@ func _blink(cell: int, duration: float) -> void:
 
 
 func _play_tone(cell: int) -> void:
-	var step := (GRID - 1 - cell / GRID) * GRID + cell % GRID # 0 = unten links
+	var step := (_grid - 1 - cell / _grid) * _grid + cell % _grid # 0 = unten links
 	var semitones := SCALE[step % SCALE.size()] + 12 * (step / SCALE.size())
 	# Aufnahme liegt bei 440 Hz, die tiefste Lampe eine Oktave darunter
 	Sfx.play("lampe_ton", -11.7, 0.0, self, 0.5 * pow(2.0, semitones / 12.0))

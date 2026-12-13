@@ -45,6 +45,9 @@ const TOUCH_INTERVAL := 0.08
 const TOUCH_TOLERANCE := 4.0
 const TOUCH_LAG := 0.3
 ## Tor-Explosion: Schub (m/s) in der Nähe, nach außen schwächer, aber jeder fliegt
+## Mutation „Zwei Bälle“: zwei Bälle zugleich, beim Anstoß so weit links und rechts der Mitte
+const TWO_BALLS := "zwei_baelle"
+const BALL_GAP := 7.0
 const EXPLOSION_PUSH := 24.0
 const EXPLOSION_LIFT := 9.0
 const EXPLOSION_REACH := 60.0
@@ -70,17 +73,18 @@ var _own := false
 var _is_bot := false
 var _bot: RocketBot
 var _send_timer := 0.0
-var _touch_cooldown := 0.0
+var _touch_cooldown: Array[float] = [] # je Ball
 var _touch_seq := 0
-var _pending_touch := 0
-var _pending_until := 0.0
+var _pending_touch: Array[int] = [] # je Ball: eigener Stoß, auf dessen Bestätigung man wartet
+var _pending_until: Array[float] = []
 var _pad_requested: Dictionary = {}
 var _ball_cam := true
 var _look_back := false
 
 # Ball: auf dem Server der echte, auf Clients die Vorhersage
-var _ball := BallPhysics.new()
-var _ball_offset := Vector3.ZERO
+## Die Bälle (einer, mit Mutation TWO_BALLS zwei) und je Ball der Versatz der Glättung
+var _balls: Array = []
+var _ball_offsets: Array[Vector3] = []
 var _latency := 0.0
 var _ping_timer := 0.0
 
@@ -93,8 +97,8 @@ var _sync_debug: RemoteMotionDebug = null
 var _rams := RamPhysics.new()
 var _pad_ready: Array[float] = []
 var _server_clock := 0.0
-var _last_touch := 0
-var _accepted_touch: Array = [0, 0]
+var _last_touch: Array[int] = [] # je Ball: wer zuletzt dran war
+var _accepted_touch: Array = [] # je Ball: [Spieler, Nummer des Stoßes]
 var _touch_count := 0
 var _touch_rejected := 0
 var _bump_count := 0
@@ -107,8 +111,8 @@ var _pad_off: Array[float] = []
 var _camera: Camera3D
 var _cam_pos := Vector3.ZERO
 var _shake := 0.0
-var _ball_node: Node3D
-var _ball_blob: MeshInstance3D
+var _ball_nodes: Array[Node3D] = []
+var _ball_blobs: Array[MeshInstance3D] = []
 var _bursts: Array[CPUParticles3D] = []
 var _flash: OmniLight3D
 var _score_label: RichTextLabel
@@ -130,6 +134,14 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	for team in 2:
 		for id: int in _split[team]:
 			_team_of[id] = team
+	for i in (2 if has_mutation(TWO_BALLS) else 1):
+		_balls.append(BallPhysics.new())
+		_ball_offsets.append(Vector3.ZERO)
+		_touch_cooldown.append(0.0)
+		_pending_touch.append(0)
+		_pending_until.append(0.0)
+		_last_touch.append(0)
+		_accepted_touch.append([0, 0])
 	_game_time = maxf(5.0, CmdLine.get_value("rocket-time", str(GAME_TIME)).to_float())
 	_time_left = _game_time
 	_arena.setup(p_players.size())
@@ -166,9 +178,10 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		_cars[local_id()].character.set_name_visible(false)
 		if _is_bot:
 			_bot = RocketBot.new(local_id() * 7919 + p_players.size())
-	_ball.reset()
+	_reset_balls()
 	if show:
-		_build_ball()
+		for i in _balls.size():
+			_build_ball()
 		_build_effects()
 		_camera = Camera3D.new()
 		_camera.fov = 74.0
@@ -231,14 +244,16 @@ func _spot_of(id: int) -> Array:
 
 
 func _physics_process(delta: float) -> void:
-	_touch_cooldown -= delta
+	for i in _balls.size():
+		_touch_cooldown[i] -= delta
 	if _own:
 		_drive(delta)
 	if is_server():
 		_server_tick(delta)
 	elif _phase == Phase.PLAY:
-		_ball.step(delta, _arena)
-	_ball_offset = _ball_offset.lerp(Vector3.ZERO, 1.0 - exp(-10.0 * delta))
+		_step_balls(delta)
+	for i in _balls.size():
+		_ball_offsets[i] = _ball_offsets[i].lerp(Vector3.ZERO, 1.0 - exp(-10.0 * delta))
 	if not is_server() and _phase != Phase.OVER and _phase != Phase.WAIT:
 		_ping_timer -= delta
 		if _ping_timer <= 0.0:
@@ -275,7 +290,8 @@ func _drive(delta: float) -> void:
 	var input := {}
 	var can_drive := (_phase == Phase.PLAY or _phase == Phase.GOAL) and not is_finished()
 	if can_drive and _is_bot:
-		input = _bot.think(_car, _ball.pos, _ball.vel, _team_of[local_id()], _arena, _positions(true), _positions(false), delta)
+		var ball: BallPhysics = _balls[_nearest_ball(_car.pos)]
+		input = _bot.think(_car, ball.pos, ball.vel, _team_of[local_id()], _arena, _positions(true), _positions(false), delta)
 	elif can_drive and not GameManager.local_menu_open:
 		input = {
 			"throttle": Input.get_action_strength("move_forward") - Input.get_action_strength("move_back"),
@@ -300,7 +316,8 @@ func _drive(delta: float) -> void:
 		var fix := RamPhysics.push_apart(_car.pos + Vector3.UP * 0.5, RAM_RADIUS, other + Vector3.UP * 0.5, RAM_RADIUS)
 		_car.pos += fix # nur die Lage: Das Tempo bleibt, damit der Server den Rempler sieht
 	if _phase == Phase.PLAY:
-		_touch_ball()
+		for i in _balls.size():
+			_touch_ball(i)
 	if _phase == Phase.PLAY or _phase == Phase.KICKOFF or _phase == Phase.GOAL:
 		_check_pads()
 	kart.position = _car.pos
@@ -317,26 +334,59 @@ func _drive(delta: float) -> void:
 			rpc_server(&"_rpc_state", state)
 
 
-## Berührt das eigene Auto den gezeigten Ball? Dann sofort anstoßen und dem Server melden.
-func _touch_ball() -> void:
-	if _car.pos.distance_to(_ball.pos) > 8.0:
+## Berührt das eigene Auto den gezeigten Ball index? Dann sofort anstoßen und dem Server melden.
+func _touch_ball(index := 0) -> void:
+	var ball: BallPhysics = _balls[index]
+	if _car.pos.distance_to(ball.pos) > 8.0:
 		return
 	# Gegen den Ball, den man sieht (Vorhersage plus Glättung)
-	_ball.pos += _ball_offset
-	_ball_offset = Vector3.ZERO
-	var approach := _ball.hit_by_car(_car.pos, _car.basis, _car.vel)
-	if approach < 0.0 or _touch_cooldown > 0.0:
+	ball.pos += _ball_offsets[index]
+	_ball_offsets[index] = Vector3.ZERO
+	var approach := ball.hit_by_car(_car.pos, _car.basis, _car.vel)
+	if approach < 0.0 or _touch_cooldown[index] > 0.0:
 		return
 	if approach < 0.5 and not is_server():
 		return
-	_touch_cooldown = TOUCH_INTERVAL
+	_touch_cooldown[index] = TOUCH_INTERVAL
 	_touch_seq += 1
 	if approach > 3.0 and _camera:
-		_play_ball_hit(_ball.pos, approach)
+		_play_ball_hit(ball.pos, approach)
 	if not is_server():
-		_pending_touch = _touch_seq
-		_pending_until = RemoteMotion.clock() + clampf(_latency * 2.0 + 0.2, 0.25, 0.8)
-	rpc_server(&"_rpc_touch", _touch_seq, _ball.pos, _ball.vel, _car.pos, approach, _latency)
+		_pending_touch[index] = _touch_seq
+		_pending_until[index] = RemoteMotion.clock() + clampf(_latency * 2.0 + 0.2, 0.25, 0.8)
+	rpc_server(&"_rpc_touch", index, _touch_seq, ball.pos, ball.vel, _car.pos, approach, _latency)
+
+
+## Alle Bälle einen Schritt weiter, dazu prallen zwei Bälle voneinander ab. Liefert das Aufprall-Tempo je Ball.
+func _step_balls(delta: float) -> Array:
+	var impacts := []
+	for ball: BallPhysics in _balls:
+		impacts.append(ball.step(delta, _arena))
+	if _balls.size() == 2:
+		var hit := BallPhysics.collide_pair(_balls[0], _balls[1])
+		impacts[0] = maxf(impacts[0], hit)
+	return impacts
+
+
+## Nummer des Balls, der p am nächsten ist.
+func _nearest_ball(p: Vector3) -> int:
+	var best := 0
+	for i in _balls.size():
+		if (_balls[i] as BallPhysics).pos.distance_to(p) < (_balls[best] as BallPhysics).pos.distance_to(p):
+			best = i
+	return best
+
+
+## Gezeigte Position eines Balls (Vorhersage plus Glättung).
+func _shown_ball(index: int) -> Vector3:
+	return (_balls[index] as BallPhysics).pos + _ball_offsets[index]
+
+
+func _reset_balls() -> void:
+	for i in _balls.size():
+		(_balls[i] as BallPhysics).reset(0.0 if _balls.size() == 1 else BALL_GAP * (2 * i - 1))
+		_ball_offsets[i] = Vector3.ZERO
+		_pending_touch[i] = 0
 
 
 func _check_pads() -> void:
@@ -446,22 +496,23 @@ func _rpc_pong(t: float) -> void:
 # --- Netz: Ball ---------------------------------------------------------------------------
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_touch(seq: int, ball_pos: Vector3, ball_vel: Vector3, car_pos: Vector3, approach: float, lag: float) -> void:
-	if not is_server() or _phase != Phase.PLAY:
+func _rpc_touch(index: int, seq: int, ball_pos: Vector3, ball_vel: Vector3, car_pos: Vector3, approach: float, lag: float) -> void:
+	if not is_server() or _phase != Phase.PLAY or index < 0 or index >= _balls.size():
 		return
 	var id := get_sender_id()
 	if not _cars.has(id) or not (ball_pos.is_finite() and ball_vel.is_finite() and car_pos.is_finite()
 			and is_finite(approach) and is_finite(lag)):
 		return
-	if not accept_touch(_ball.pos, _ball.vel, ball_pos, ball_vel, car_pos, _net[id]["pos"], _net[id]["vel"]):
+	var ball: BallPhysics = _balls[index]
+	if not accept_touch(ball.pos, ball.vel, ball_pos, ball_vel, car_pos, _net[id]["pos"], _net[id]["vel"]):
 		_touch_rejected += 1
 		return
-	_ball.pos = ball_pos
-	_ball.vel = ball_vel
+	ball.pos = ball_pos
+	ball.vel = ball_vel
 	if id != local_id():
-		_ball.advance(clampf(lag, 0.0, 0.3), _arena) # der Stoß war beim Spieler „jetzt“, hier ist es später
-	_last_touch = id
-	_accepted_touch = [id, seq]
+		ball.advance(clampf(lag, 0.0, 0.3), _arena) # der Stoß war beim Spieler „jetzt“, hier ist es später
+	_last_touch[index] = id
+	_accepted_touch[index] = [id, seq]
 	_touch_count += 1
 	_broadcast_ball()
 	if approach > 3.0:
@@ -487,21 +538,24 @@ static func accept_touch(server_ball: Vector3, server_vel: Vector3, ball_pos: Ve
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _rpc_ball(pos: Vector3, vel: Vector3, touch_owner: int, touch_seq: int, time_left: float) -> void:
+func _rpc_ball(index: int, pos: Vector3, vel: Vector3, touch_owner: int, touch_seq: int, time_left: float) -> void:
+	if index < 0 or index >= _balls.size():
+		return
 	_time_left = time_left
-	if _pending_touch > 0:
-		if touch_owner == local_id() and touch_seq >= _pending_touch:
-			_pending_touch = 0
-		elif RemoteMotion.clock() < _pending_until:
+	if _pending_touch[index] > 0:
+		if touch_owner == local_id() and touch_seq >= _pending_touch[index]:
+			_pending_touch[index] = 0
+		elif RemoteMotion.clock() < _pending_until[index]:
 			return # eigener Stoß ist noch unterwegs: ältere Zustände würden ihn zurücknehmen
 		else:
-			_pending_touch = 0
-	var shown := _ball.pos + _ball_offset
-	_ball.pos = pos
-	_ball.vel = vel
+			_pending_touch[index] = 0
+	var ball: BallPhysics = _balls[index]
+	var shown := _shown_ball(index)
+	ball.pos = pos
+	ball.vel = vel
 	if _phase == Phase.PLAY:
-		_ball.advance(_latency, _arena)
-	_ball_offset = Vector3.ZERO if shown.distance_to(_ball.pos) > 8.0 else shown - _ball.pos
+		ball.advance(_latency, _arena)
+	_ball_offsets[index] = Vector3.ZERO if shown.distance_to(ball.pos) > 8.0 else shown - ball.pos
 
 
 @rpc("authority", "call_remote", "unreliable")
@@ -511,7 +565,9 @@ func _rpc_ball_hit(id: int, pos: Vector3, approach: float) -> void:
 
 
 func _broadcast_ball() -> void:
-	rpc_clients(&"_rpc_ball", _ball.pos, _ball.vel, int(_accepted_touch[0]), int(_accepted_touch[1]), _time_left)
+	for i in _balls.size():
+		var ball: BallPhysics = _balls[i]
+		rpc_clients(&"_rpc_ball", i, ball.pos, ball.vel, int(_accepted_touch[i][0]), int(_accepted_touch[i][1]), _time_left)
 
 
 # --- Server -------------------------------------------------------------------------------
@@ -524,13 +580,17 @@ func _server_tick(delta: float) -> void:
 				_set_phase(Phase.PLAY)
 		Phase.PLAY:
 			_time_left = maxf(0.0, _time_left - delta)
-			var impact := _ball.step(delta, _arena)
-			if impact > 6.0 and _camera:
-				Sfx.play_at("rempler", _ball.pos, -14.0, 14.0, 0.1, 0.6)
-			var side := _arena.goal_side(_ball.pos, BallPhysics.RADIUS)
-			if side != 0:
-				_score(side)
-			elif _time_left <= 0.0:
+			var impacts := _step_balls(delta)
+			var scored := false
+			for i in _balls.size():
+				var ball: BallPhysics = _balls[i]
+				if impacts[i] > 6.0 and _camera:
+					Sfx.play_at("rempler", ball.pos, -14.0, 14.0, 0.1, 0.6)
+				var side := _arena.goal_side(ball.pos, BallPhysics.RADIUS)
+				if side != 0 and not scored:
+					scored = true
+					_score(side, i)
+			if not scored and _time_left <= 0.0:
 				_time_up()
 		Phase.GOAL:
 			if not _overtime:
@@ -587,17 +647,18 @@ func _set_phase(phase: Phase) -> void:
 		_on_play()
 
 
-func _score(side: int) -> void:
+func _score(side: int, index := 0) -> void:
 	var team := 1 - Arena.defender_of_side(side)
 	_scores[team] += 1
-	var scorer := _last_touch if _cars.has(_last_touch) else 0
+	var scorer := _last_touch[index] if _cars.has(_last_touch[index]) else 0
 	var own_goal: bool = scorer != 0 and _team_of[scorer] != team
 	if scorer != 0 and not own_goal:
 		_goals[scorer] = _goals.get(scorer, 0) + 1
 	NetworkManager.log_info("Rocket Mongos: Tor für %s%s (%d:%d)" % [TEAM_NAMES[team],
 			(" (Eigentor von %s)" if own_goal else " von %s") % get_player_name(scorer) if scorer != 0 else "", _scores[0], _scores[1]])
-	_on_goal(team, scorer, own_goal, _ball.pos, _scores[0], _scores[1])
-	rpc_clients(&"_rpc_goal", team, scorer, own_goal, _ball.pos, _scores[0], _scores[1])
+	var pos: Vector3 = (_balls[index] as BallPhysics).pos
+	_on_goal(team, scorer, own_goal, pos, _scores[0], _scores[1])
+	rpc_clients(&"_rpc_goal", team, scorer, own_goal, pos, _scores[0], _scores[1])
 
 
 func _after_goal() -> void:
@@ -675,15 +736,13 @@ func _on_kickoff(serial: int, time_left: float, overtime: bool) -> void:
 	_phase = Phase.KICKOFF
 	# Beim ersten Anstoß hat das Framework schon 3-2-1 gezählt
 	_phase_left = FIRST_KICKOFF_TIME if first else KICKOFF_TIME
-	_ball.reset()
-	_ball_offset = Vector3.ZERO
-	_pending_touch = 0
+	_reset_balls()
 	if _own:
 		var spot: Array = _spot_of(local_id())
 		_car.place(spot[0], spot[1])
 		_car.boost = CarPhysics.BOOST_START
-	if _ball_node:
-		_ball_node.visible = true
+	for node in _ball_nodes:
+		node.visible = true
 	if _camera and not first:
 		_show_message("Verlängerung: Golden Goal!" if overtime else "Anstoß", 1.0)
 
@@ -714,8 +773,9 @@ func _on_goal(team: int, scorer: int, own_goal: bool, pos: Vector3, score_a: int
 	_scores = [score_a, score_b]
 	_phase = Phase.GOAL
 	_phase_left = GOAL_PAUSE
-	_ball.pos = pos
-	_ball.vel = Vector3.ZERO
+	# Alle Bälle stehen still und verschwinden bis zum Anstoß
+	for ball: BallPhysics in _balls:
+		ball.vel = Vector3.ZERO
 	# Explosion: alle fliegen weg
 	if _own:
 		var away := _car.pos - pos
@@ -725,8 +785,8 @@ func _on_goal(team: int, scorer: int, own_goal: bool, pos: Vector3, score_a: int
 		var dir := away / d if d > 0.1 else Vector3.BACK
 		_car.push(dir * EXPLOSION_PUSH * power + Vector3.UP * EXPLOSION_LIFT * power)
 	if _camera:
-		if _ball_node:
-			_ball_node.visible = false
+		for node in _ball_nodes:
+			node.visible = false
 		var burst := _bursts[team]
 		burst.global_position = pos
 		burst.restart()
@@ -806,9 +866,11 @@ func _on_player_left(id: int) -> void:
 
 # --- Optik -----------------------------------------------------------------------------------
 
+## Baut einen Ball (Hülle, Flecken, Schatten) und hängt ihn an _ball_nodes und _ball_blobs an.
 func _build_ball() -> void:
-	_ball_node = Node3D.new()
-	_world.add_child(_ball_node)
+	var node := Node3D.new()
+	_world.add_child(node)
+	_ball_nodes.append(node)
 	var shell := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius = BallPhysics.RADIUS
@@ -822,7 +884,7 @@ func _build_ball() -> void:
 	white.rim_enabled = true
 	white.rim = 0.3
 	shell.material_override = white
-	_ball_node.add_child(shell)
+	node.add_child(shell)
 	# Fünfeck-Flecken wie bei einem Fußball (Ecken eines Ikosaeders)
 	var patch_mat := StandardMaterial3D.new()
 	patch_mat.albedo_color = Color(0.12, 0.12, 0.14)
@@ -842,21 +904,22 @@ func _build_ball() -> void:
 		mi.position = dir * (BallPhysics.RADIUS - 0.2)
 		var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
 		mi.basis = Basis.looking_at(dir, up) * Basis(Vector3.RIGHT, PI * 0.5)
-		_ball_node.add_child(mi)
+		node.add_child(mi)
 	# Schatten-Fleck unter dem Ball, damit man die Höhe abschätzen kann
-	_ball_blob = MeshInstance3D.new()
+	var blob := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
 	disc.top_radius = BallPhysics.RADIUS
 	disc.bottom_radius = BallPhysics.RADIUS
 	disc.height = 0.02
-	_ball_blob.mesh = disc
+	blob.mesh = disc
 	var blob_mat := StandardMaterial3D.new()
 	blob_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	blob_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	blob_mat.albedo_color = Color(0, 0, 0, 0.35)
-	_ball_blob.material_override = blob_mat
-	_ball_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_world.add_child(_ball_blob)
+	blob.material_override = blob_mat
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_world.add_child(blob)
+	_ball_blobs.append(blob)
 
 
 ## Antenne mit leuchtender Kugel in Teamfarbe: Auch bunte Autos aus der Kosmetik erkennt man so.
@@ -923,17 +986,19 @@ func _build_effects() -> void:
 
 
 func _update_ball_visual(delta: float) -> void:
-	if _ball_node == null:
-		return
-	var shown := _ball.pos + _ball_offset
-	var flat := Vector3(_ball.vel.x, 0, _ball.vel.z)
-	if flat.length() > 0.05:
-		_ball_node.rotate(Vector3.UP.cross(flat).normalized(), flat.length() * delta / BallPhysics.RADIUS)
-	_ball_node.position = shown
-	_ball_blob.visible = _ball_node.visible
-	_ball_blob.position = Vector3(shown.x, 0.03, shown.z)
-	var s := clampf(1.2 - shown.y / 25.0, 0.4, 1.2)
-	_ball_blob.scale = Vector3(s, 1, s)
+	for i in mini(_ball_nodes.size(), _balls.size()):
+		var node := _ball_nodes[i]
+		var blob := _ball_blobs[i]
+		var ball: BallPhysics = _balls[i]
+		var shown := _shown_ball(i)
+		var flat := Vector3(ball.vel.x, 0, ball.vel.z)
+		if flat.length() > 0.05:
+			node.rotate(Vector3.UP.cross(flat).normalized(), flat.length() * delta / BallPhysics.RADIUS)
+		node.position = shown
+		blob.visible = node.visible
+		blob.position = Vector3(shown.x, 0.03, shown.z)
+		var s := clampf(1.2 - shown.y / 25.0, 0.4, 1.2)
+		blob.scale = Vector3(s, 1, s)
 
 
 func _play_ball_hit(pos: Vector3, approach: float) -> void:
@@ -949,7 +1014,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _update_camera(delta: float) -> void:
-	var ball := _ball.pos + _ball_offset
+	# Eigenes Auto: der nächste Ball; Zuschauer: die Mitte zwischen den Bällen
+	var ball := _shown_ball(_nearest_ball(_car.pos)) if _own else Vector3.ZERO
+	if not _own:
+		for i in _balls.size():
+			ball += _shown_ball(i) / _balls.size()
+	var ball_shown := not _ball_nodes.is_empty() and _ball_nodes[0].visible
 	var want: Vector3
 	var look: Vector3
 	if _own:
@@ -960,7 +1030,7 @@ func _update_camera(delta: float) -> void:
 		_look_back = back_now
 		if back_now:
 			fwd = -fwd
-		if _ball_cam and not back_now and _ball_node and _ball_node.visible and car.distance_to(ball) > 3.0:
+		if _ball_cam and not back_now and ball_shown and car.distance_to(ball) > 3.0:
 			var to := ball - car
 			var flat := Vector3(to.x, 0, to.z)
 			var dir := flat.normalized()
