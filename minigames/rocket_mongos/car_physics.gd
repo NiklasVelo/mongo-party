@@ -35,7 +35,7 @@ const AIR_YAW := 2.6
 const AIR_MAX := 32.0
 ## Boost: Verbrauch und Nachfüllen je Sekunde (Unterzahl bekommt mehr, siehe regen)
 const BOOST_USE := 33.0
-const BOOST_REGEN := 4.0
+const BOOST_REGEN := 2.9
 const BOOST_START := 34.0
 ## Kollisionskugel für Wände (Mitte so hoch über dem Boden)
 const BODY_RADIUS := 1.1

@@ -68,6 +68,10 @@ func _test_info() -> void:
 	_check(info != null and info.title == "Rocket Mongos", "nicht angemeldet")
 	if info == null:
 		return
+	_check(info.mutations.is_empty(), "Rocket Mongos hat keine Mutation mehr")
+	_check(Arena.GOAL_HEIGHT >= 8.0 and Arena.GOAL_DEPTH >= 6.0, "Tore zu klein")
+	_check(CarPhysics.BOOST_REGEN < 3.2 and CarPhysics.BOOST_REGEN > 2.5, "Boost-Nachfüllen nicht 25–30 %% langsamer")
+	_check(Arena.BIG_PAD_BOOST == 100.0 and Arena.SMALL_PAD_BOOST == 25.0, "Boostfelder verändert")
 	_check(not info.supports_solo and info.supports_teams and info.max_teams == 2, "nur zwei Teams")
 	_check(info.min_players == 2 and info.max_players == 12, "Spielerzahl")
 	_check(not info.off_by_default, "anfangs ausgeschaltet")
