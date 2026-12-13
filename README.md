@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“ und „Liga der Mongos“ (das letzte anfangs ausgeschaltet).
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Liga der Mongos“ (anfangs ausgeschaltet) und „Rocket Mongos“.
 
 ## Ordnerstruktur
 
@@ -796,6 +796,12 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   „Netz-Sync“); mit „Aus“ spielt sie `StateBuffer` (`core/state_buffer.gd`) 0,12 s verzögert
   gleichmäßig zwischen zwei Zuständen ab (kein Zittern bei unregelmäßigen Paketen).
   Neben der Fahrbahn höchstens halbes Tempo; an der Begrenzung prallt man ab.
+- Rempler: Wer andere rammt, schubst sie spürbar weg. Der Server rechnet aus den gemeldeten
+  Zuständen (Position und Tempo als Vektor) mit der Rammphysik (`minigames/shared/ram_physics.gd`,
+  siehe „Rocket Mongos“), wer wen gerammt hat, und schickt jedem Fahrer seine Tempoänderung: nach
+  vorn/hinten aufs Tempo (Auffahren schiebt an, frontal bremst), zur Seite als Rutschen, das sich
+  langsam abbaut, nach oben als kleiner Hüpfer. Wer im Ziel ist, fährt außer Konkurrenz. Der
+  Server schreibt am Ende „Kartrennen: Rempler N“ ins Log.
 - Driften: Leertaste beim Lenken ab ca. 45 km/h. Das Heck rutscht nach außen, ohne Lenken fährt
   man einen weiteren Bogen als normal (Radius ca. 20 m statt 13 m). Einlenken macht ihn eng
   (ca. 12 m), Gegenlenken weit bis geradeaus. Im Drift 5 % weniger Höchsttempo. Beim Loslassen
@@ -1179,7 +1185,7 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Kartrennen, Seifenkistenrennen |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Kartrennen, Seifenkistenrennen, Rocket Mongos |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
 | aus (bisheriger Puffer) | alle anderen |
 
@@ -1603,6 +1609,70 @@ Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung (Plan: `d
   Fähigkeiten und Statuseffekten, Verteilung, Bot-Entscheidungen) und über das Netz
   `tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]` (alle sehen dieselben Niederlagen
   wie der Server, Runde endet mit Ergebnis).
+
+## Rocket Mongos
+
+Raketen-Fußball mit Autos (Kennung `rocket_mongos`, `minigames/rocket_mongos/`): zwei Teams, ein
+riesiger Ball, zwei Tore, 3 Minuten. Boost, Sprung und Salto; wer andere rammt, schubst sie weg. Ein
+Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt der nächste Anstoß.
+
+- **Spieler:** 2 bis 12, immer zwei Teams („Team Orange“ verteidigt das Tor bei +z, „Team Blau“ das bei
+  −z; `supports_solo = false`, `max_teams = 2`). Bei gerader Zahl ab 4 lost das Framework die Teams
+  aus. Bei 2, 3, 5, 7, 9 und 11 Spielern meldet das Framework eine Solo-Runde, und das Spiel teilt
+  selbst (abwechselnd nach Spieler-ID, auf allen Rechnern gleich, wie in der Liga der Mongos): 1 gegen 1,
+  1 gegen 2, 2 gegen 3 … Das kleinere Team füllt Boost 2,5-mal so schnell nach und hat schwerere
+  Autos (Masse 1,35: wird beim Rempeln weniger weit geschubst, schubst stärker). Die Anzeige rechts
+  sagt „Unterzahl: mehr Boost, schwerer“.
+- **Steuerung** (Standardtasten, alles über die InputMap, also mit der Tastenbelegung der Spieler):
+  **W/S** Gas und Bremse/rückwärts (in der Luft: Nase kippen), **A/D** lenken (in der Luft: drehen),
+  **Leertaste** springen, ein zweites Mal in der Luft mit Richtung = Salto in diese Richtung (Schub),
+  ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft schiebt er in
+  Richtung der Nase), **E** Ballkamera an/aus, **Mausrad gedrückt** nach hinten schauen.
+- **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 42 + 2,5 m je Spieler, Länge 62 + 3,5 m,
+  Torbreite 11 + 0,3 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 6 m hoch und 5,5 m
+  tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
+  (+100, 10 s) und 6 kleine (+25, 4 s). Startplätze: je Team eine Reihe in der eigenen Hälfte.
+- **Autos:** das Kart aus dem Kartrennen (also mit dem Auto aus der Kosmetik), lackiert in Teamfarbe,
+  dazu eine leuchtende Antennenkugel in Teamfarbe. Fahrphysik ohne Physik-Engine (`car_physics.gd`):
+  16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 4/s).
+- **Ball** (`ball_physics.gd`): Radius 1,9 m, Schwerkraft 13 m/s², Abprall 0,62, höchstens 42 m/s.
+  Ein Auto ist für den Ball eine Kapsel; der Stoß hängt von der Annäherung und dem Tempo des Autos ab
+  (flacher als die Berührung, sonst flöge der große Ball fast nur nach oben).
+- **Netz:** Autos fährt jeder selbst (client-autoritativ wie im Kartrennen, 30 Zustände pro Sekunde
+  mit Tempo als Vektor), fremde Autos zeigt `RemoteMotion` (Standard Extrapolation, Schalter
+  „Rocket Mongos“ im Netz-Sync-Menü). Den **Ball rechnet der Server**, er entscheidet auch die **Tore**.
+  Jeder Client rechnet mit denselben Regeln eine Vorhersage: Zustand vom Server plus halbe Pingzeit
+  (eigener Ping jede Sekunde) vorausgerechnet, Versatz mit 10/s geglättet, ab 8 m gesprungen.
+  Berührt das eigene Auto den gezeigten Ball, stößt der Client ihn sofort selbst an und meldet den
+  Stoß (Ball, Tempo, eigene Position); der Server nimmt ihn nur, wenn sein Ball höchstens
+  4 m + 0,3 s × Balltempo davon weg ist, das Auto nahe an seiner gemeldeten Position und am Ball steht
+  und das neue Balltempo mit diesem Auto möglich ist. Bis die Antwort kommt, übergeht der Client ältere
+  Ballzustände (sonst nähme er den eigenen Stoß kurz zurück).
+- **Rempler:** `minigames/shared/ram_physics.gd` (`RamPhysics`), eigenes Modul außerhalb des Kerns, auch
+  im Kartrennen benutzt. Nur der Server rechnet, aus den gemeldeten Zuständen: Stoß entlang der
+  Verbindungslinie nach Annäherung (ab 2,5 m/s) und Masse, Rückprall 0,35. Wer mehr als 1,5 m/s
+  schneller in den anderen hineinfährt, ist der Rammende: Er gibt 70 % seines Vorsprungs zusätzlich
+  weiter und spürt nur 45 % des Rückstoßes; der Getroffene hüpft ein Stück. Frontal gleich schnell
+  ist ein fairer Abpraller. Höchstens 30 m/s je Stoß, dasselbe Paar erst nach 0,5 s wieder.
+  Jeder Fahrer schiebt sein Auto nur selbst aus den anderen heraus (`push_apart`, ohne das Tempo zu
+  ändern); damit der Server den Rempler trotzdem sieht, zählt eine Berührung bis 0,35 m Abstand.
+- **Ablauf:** Anstoß (beim ersten direkt nach dem Countdown des Frameworks, danach 3 s eingefroren
+  mit Zählung), Spiel, Tor (3,5 s Jubel: Explosion in Teamfarbe, jedes Auto bekommt Schub vom Ball weg,
+  bis 60 m spürbar), nächster Anstoß. Die Uhr läuft nur beim Anstoß nicht. Zeit um: Wer vorne liegt,
+  gewinnt; bei Gleichstand einmal 60 s Verlängerung mit Golden Goal, danach unentschieden (alle
+  teilen Platz 1). Geht ein ganzes Team, gewinnt das andere sofort. Wertung: Siegerteam Platz 1,
+  das andere Platz 2. Torschützen stehen in der Liste rechts (⚽), Eigentore werden genannt.
+- **Bots** (`bot.gd`): Wer im Team am nächsten am Ball ist, fährt hinter den Ball und schiebt ihn aufs
+  gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
+  verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
+  gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
+- **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N),
+  Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
+- **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
+  Arena, Ball, Fahrphysik, Rammphysik, Prüfung gemeldeter Stöße, Bot-Partien ohne Netz, Ablauf mit
+  Tor, Verlängerung, Unentschieden, Weggang, Rempler im Kartrennen) und über das Netz
+  `tools/rocket_mongos_lauf.sh AUSGABE [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]` (Spielzeit zum Testen
+  kürzer mit `--rocket-time S`).
 
 ## Ein neues Minispiel hinzufügen
 
