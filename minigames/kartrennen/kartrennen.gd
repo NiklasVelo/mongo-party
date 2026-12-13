@@ -200,6 +200,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 func start() -> void:
 	_running = true
 	_show_message("Los!", 1.2)
+	RaceMusic.play(self)
 
 
 func on_player_left(id: int) -> void:

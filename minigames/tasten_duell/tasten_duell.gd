@@ -24,6 +24,7 @@ const SYNC_INTERVAL := 0.2
 const MAX_PRESS_RATE := 25.0
 
 const RANDOM_KEYS := "zufallstasten"
+const ANY_KEY := "jede_taste"
 const KEY_ACTIONS: Array[StringName] = [&"move_forward", &"move_left", &"move_back", &"move_right", &"jump"]
 ## So lange ist man nach einem falschen Druck gesperrt (Sekunden).
 const STUN_TIME := 1.5
@@ -50,6 +51,8 @@ var _bot_timer := 0.0
 
 # Mutation „Zufallstasten“
 var _random_keys := false
+# Mutation „Jede Taste“
+var _any_key := false
 var _sequence: PackedInt32Array = [] # Index in KEY_ACTIONS, auf allen Rechnern gleich
 ## Nur Server: id -> Nummer der Taste, die dran ist
 var _steps: Dictionary = {}
@@ -66,6 +69,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_duration = MARATHON_DURATION
 		_time_left = _duration
 	_random_keys = has_mutation(RANDOM_KEYS)
+	_any_key = has_mutation(ANY_KEY)
 	if _random_keys:
 		_build_sequence()
 		_build_key_display()
@@ -154,8 +158,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.is_action_pressed(KEY_ACTIONS[key]) and not GameManager.local_menu_open:
 				_press_key(key)
 				return
+	elif _any_key:
+		if _counts_as_any_key(event) and not GameManager.local_menu_open:
+			_press()
 	elif event.is_action_pressed("jump"):
 		_press()
+
+
+## „Jede Taste“: ein neuer Druck einer Tastaturtaste (Esc bleibt fürs Menü).
+func _counts_as_any_key(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	return key != null and key.pressed and not key.echo and key.keycode != KEY_ESCAPE \
+			and (key.keycode != KEY_NONE or key.physical_keycode != KEY_NONE)
 
 
 func _press() -> void:
@@ -351,8 +365,11 @@ func _update_hud() -> void:
 		_hud_label.text = "Du schaust zu – %.1f s" % _time_left
 	elif not _running and _time_left > 0.0:
 		_hud_label.text = "Gleich geht's los: drück immer die Taste, die unten erscheint!" if _random_keys \
+				else "Gleich geht's los: hau dann auf jede Taste, so schnell du kannst!" if _any_key \
 				else "Gleich geht's los: drück dann %s so oft du kannst!" % Keybinds.label(&"jump").to_upper()
 	elif _random_keys:
 		_hud_label.text = "%d richtig   –   noch %.1f s" % [_my_count, _time_left]
+	elif _any_key:
+		_hud_label.text = "JEDE TASTE! %d×   –   noch %.1f s" % [_my_count, _time_left]
 	else:
 		_hud_label.text = "%s drücken! %d×   –   noch %.1f s" % [Keybinds.label(&"jump").to_upper(), _my_count, _time_left]

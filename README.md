@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“ und „Mongo-Mechs“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“ und „Stichfest“.
 
 ## Ordnerstruktur
 
@@ -522,6 +522,11 @@ der `info.tres`; braucht eine Karte mehr Platz, werden alle Felder höher.
 (W, A, S, D oder Leertaste), für alle dieselbe Folge. Wer sich verdrückt, ist 1,5 s gesperrt und
 bekommt danach die nächste Taste. Der Server prüft Taste und Sperre.
 
+**Tasten-Duell „Jede Taste“ (15 %):** Jeder neue Tastendruck zählt, egal welche Taste (nicht
+Esc, kein Echo beim Gedrückthalten). Der Weg zum Server ist derselbe wie im Normalfall
+(`_rpc_press`, höchstens `MAX_PRESS_RATE` pro Sekunde); die Säule wächst wie sonst. Bots drücken
+wie im Normalfall. Eigener Rekord wie bei jeder Mutation.
+
 **Tasten-Duell „Marathon“ (20 %):** Die Runde dauert 90 s statt 20 s (`MARATHON_DURATION`).
 Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist ohnehin eigen.
 
@@ -842,7 +847,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   rot-weiße Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das
   Start/Ziel-Tor, 4 leuchtende Boost-Felder und 110 Bäume (feste Saat).
 - Kart (`kart.gd`): Go-Kart in Spielerfarbe mit sitzender Figur, drehenden und lenkenden
-  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor,
+  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor, Rennpferd,
   Hai …) sind Kosmetik, reine Optik (`docs/kosmetik.md`, „Autos fürs Kartrennen“).
 - Fahren ist client-autoritativ wie im Flieger: Jeder rechnet sein Kart selbst (Arcade-Physik
   ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 30-mal pro Sekunde seinen Zustand
@@ -1209,6 +1214,41 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
   Abgänge, Bildaufteilung), über das Netz `tools/mongo_date_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 - Bots klicken nach 1,5 bis 5 s irgendeine Antwort.
 
+## Stichfest
+
+Kartenspiel mit Stichansage an einem runden Tisch auf einem Schiffsdeck (Kennung `stichfest`,
+`minigames/stichfest/`). **Idee und erste Fassung von Nico** (GitHub: nicolasbecker2605-lab),
+für Mongo Party angepasst.
+
+- **Spieler:** 2 bis 12, nur solo. Alle sitzen in Sesseln um den Tisch (Sitzordnung nach ID, auf
+  allen Rechnern gleich); die Kamera schaut von hinter dem eigenen Platz steil auf den Tisch,
+  Zuschauer vom Platz des ersten Spielers.
+- **Ablauf:** drei Runden; die Kartenzahl wächst (bis 4 Spieler 2/4/6, bis 8 Spieler 2/3/4,
+  sonst 1/2/3; `round_plan`). Jede Runde: alle sagen gleichzeitig an, wie viele Stiche sie machen
+  (12 s; die Ansagen der anderen sind erst sichtbar, wenn alle angesagt haben). Dann wird reihum
+  gespielt, 8 s pro Zug; wer den Stich gewinnt, spielt den nächsten an. Die erste Runde beginnt der
+  erste Platz, jede weitere der nächste.
+- **Karten** (`card_deck.gd`, 66 Stück): Gelb, Violett, Grün und Schwarz je 1–13, Schwarz ist
+  Trumpf. Bedienpflicht für Zahlen; Sonderkarten gehen immer. Kapitän (4×) schlägt jede Zahl, der
+  erste gewinnt. Weiße Fahne (4×) verliert immer. Meuterei (2×) dreht den Stich um: Fahnen vorn,
+  kleine Zahlen und Abwürfe schlagen große, Kapitäne hinten; sie selbst gewinnt nie. Papagei (2×)
+  wiederholt die Karte davor (als erste Karte: Fahne). Pulverfass (2×) lässt den Stich doppelt
+  zählen, außer ein Kapitän liegt darin; es gewinnt selbst nie. Bei Gleichstand gewinnt die zuerst
+  gespielte Karte.
+- **Punkte je Runde:** Ansage getroffen 10 + 5 je Stich, getroffene Null 5 je Karte der Runde,
+  daneben −5 je Stich Abweichung. Die meisten Punkte nach drei Runden gewinnen.
+- **Zeit:** Wer die Zeit verstreichen lässt, bekommt eine Ansage bzw. Karte vom Server (wie ein
+  Bot) und danach nur noch 2 s pro Zug, bis er wieder selbst spielt. `max_duration` 420 s.
+- **Netz:** Der Server mischt mit der Saat der Runde, schickt jedem nur seine eigene Hand
+  (`_rpc_hand`), prüft Ansage (Runde, Bereich, nur einmal) und Karte (dran, auf der Hand,
+  Bedienpflicht) und wertet die Stiche aus. Clients schicken nur Ansage bzw. Kartenkennung; den
+  Rest (Stich, Stiche, Punkte, wer dran ist) bekommen alle per `_rpc_state`. Abgänge: Der
+  Gegangene behält seine Punkte, die übrigen spielen weiter.
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/stichfest_test.tscn` (Regeln, Punkte, ganzer
+  Ablauf, ungültige Eingaben, Abgänge, Zeitablauf, Bild mit 12 Spielern), über das Netz
+  `tools/stichfest_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+
 ## Einstellungen
 
 - Knopf „Einstellungen“ im Hauptmenü, in der Lobby (auch ESC) und im Spiel im Pausenmenü (ESC).
@@ -1535,8 +1575,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Alle anderen sind die Gejagten und laufen über einen Bahnsteig. Wen der Schläger trifft, fliegt
   wie ein Baseball davon (hohe Flugbahn mit Leuchtspur, am Ende liegt er auf dem Boden) und ist
   raus. Der Jäger steht die ersten 4 s still, damit die Gejagten loslaufen können.
-- **Zeit:** 60 s bei 2 Spielern, für jeden weiteren Spieler 10 s mehr (`Tung.time_limit`, 12
-  Spieler = 160 s). Erwischt der Jäger alle, gewinnt er; sonst gewinnen die Überlebenden
+- **Zeit:** 10 s Grundzeit plus 10 s für jeden anwesenden Spieler, der Jäger zählt mit
+  (`Tung.time_limit`, 2 Spieler = 30 s, 12 Spieler = 130 s). Erwischt der Jäger alle, gewinnt er; sonst gewinnen die Überlebenden
   gemeinsam. Danach zählt, wer länger durchgehalten hat; der Jäger ist bei Misserfolg Letzter.
   Verlässt der Jäger das Spiel, gewinnen die Überlebenden; sind alle Gejagten weg, der Jäger.
 - **Jäger, Steuerung:** Linksklick schlagen (Kegel von 160° bis 2,8 m, 0,9 s Abklingzeit, danach
