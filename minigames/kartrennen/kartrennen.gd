@@ -2,6 +2,8 @@ extends Minigame
 ## Kartrennen: 3 Runden auf einem Rundkurs. Jeder fährt sein Kart selbst (client-autoritativ,
 ## wie im Flieger), der Server zählt Runden und Plätze aus den gemeldeten Positionen.
 ## Driften (Leertaste beim Lenken) lädt einen Mini-Boost, Boost-Felder geben Tempo.
+## Strecke: Jede Runde eine aus Track.LAYOUTS, gewählt über die Rundensaat (auf allen Rechnern gleich).
+## Sicherheitsnetz: Wer trotz Begrenzung von der Strecke gerät, kommt an den letzten Kontrollpunkt zurück.
 ## Rempler: Der Server rechnet mit der Rammphysik (minigames/shared/ram_physics.gd), wer wen rammt,
 ## und schickt jedem Fahrer seine Tempoänderung (Schub nach vorn/hinten aufs Tempo, zur Seite als
 ## Rutschen, nach oben als Hüpfer).
@@ -71,6 +73,10 @@ const KART_RADIUS := 0.95
 ## Rempler: So schnell (1/s) baut sich das Rutschen zur Seite ab, so schwer zieht es den Hüpfer zurück
 const KNOCK_DECAY := 2.4
 const HOP_GRAVITY := 22.0
+## Höchstens so schnell (m/s) hüpft ein Kart nach einem Rempler hoch (ca. 1,8 m), niemand fliegt weg
+const HOP_MAX := 9.0
+## Server: Ein Kart, das als verloren gemeldet wird, bekommt höchstens so oft (s) den Befehl zum Zurücksetzen
+const RESCUE_COOLDOWN := 1.0
 ## Die Hupe ist die Aufnahme einer Schiffshupe (2,4 s), 5-mal so schnell abgespielt: hoch und 0,5 s kurz
 const HORN_PITCH := 5.0
 const HORN_VOLUME := -12.0
@@ -110,6 +116,9 @@ var _is_bot := false
 var _lap_count := LAPS
 var _mixed_up := false
 var _bot_offset := 0.0
+## Letzter Stützpunkt, an dem das eigene Kart sicher auf der Fahrbahn war (Sicherheitsnetz)
+var _checkpoint := 0
+var _rescues := 0
 
 # Netz: id -> {pos, heading, speed, steer, drift, boost}
 var _net: Dictionary = {}
@@ -126,6 +135,7 @@ var _lap_timer := LapTimer.new(_track)
 var _broadcast_timer := 0.0
 var _rams := RamPhysics.new()
 var _bump_count := 0
+var _sv_rescue_at: Dictionary = {} # id -> Uhrzeit des letzten Zurücksetzens
 # Alle: Fortschritt/Platz aus Server-Broadcast
 var _progress: Dictionary = {}
 var _laps: Dictionary = {}
@@ -157,7 +167,11 @@ var _message_time := 0.0
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_mixed_up = has_mutation(MIXED_UP)
 	_lap_count = MIXED_UP_LAPS if _mixed_up else LAPS
+	_track = Track.new(_pick_track())
+	NetworkManager.log_info("Kartrennen: Strecke %s" % _track.layout["name"])
+	_lap_timer = LapTimer.new(_track)
 	_track.build(_world)
+	_apply_environment()
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	_bot_offset = randf_range(-2.5, 2.5)
 	var grid := _grid(p_players.size())
@@ -183,6 +197,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_pos = own.position
 		_heading = own.rotation.y
 		_hint = _track.nearest(Vector2(_pos.x, _pos.z))
+		_checkpoint = _hint
 		own.character.set_name_visible(false)
 	if not NetworkManager.is_dedicated_server():
 		_camera = Camera3D.new()
@@ -195,6 +210,35 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_cam_pos = target.position + target.global_basis.z * 7.0 + Vector3.UP * 3.0
 		_update_camera(1.0)
 		_build_hud()
+		_show_message(_track.layout["name"], 4.0)
+
+
+## Strecke dieser Runde: aus der Rundensaat, die alle Rechner kennen. --course N erzwingt eine (Tests).
+func _pick_track() -> int:
+	if CmdLine.has_flag("course"):
+		return clampi(CmdLine.get_value("course").to_int(), 0, Track.LAYOUTS.size() - 1)
+	return Track.pick(GameManager.round_seed)
+
+
+## Himmel und Dunst passend zur Strecke. Die Umgebung wird kopiert, die Szene bleibt unverändert.
+func _apply_environment() -> void:
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_env == null:
+		return
+	var env := world_env.environment.duplicate(true) as Environment
+	var sky := env.sky.sky_material as ProceduralSkyMaterial
+	sky.sky_top_color = _track.layout["sky_top"]
+	sky.sky_horizon_color = _track.layout["sky_horizon"]
+	sky.ground_horizon_color = _track.layout["sky_horizon"]
+	sky.ground_bottom_color = (_track.layout["ground"] as Color).darkened(0.4)
+	env.fog_light_color = _track.layout["sky_horizon"]
+	env.fog_density = _track.layout["fog"]
+	world_env.environment = env
+
+
+## Der Rekord und die Bestenliste gelten je Strecke; die erste Strecke behält die bisherigen.
+func record_variant() -> String:
+	return "" if _track.index == 0 else _track.layout["name"]
 
 
 func start() -> void:
@@ -246,6 +290,8 @@ func _physics_process(delta: float) -> void:
 
 func _drive(delta: float) -> void:
 	var kart: Node3D = _karts[local_id()]
+	if _track.is_lost(_pos): # Sicherheitsnetz, z. B. nach einem kaputten Zustand
+		rescue()
 	var throttle := 0.0
 	var steer := 0.0
 	var drift_key := false
@@ -369,6 +415,10 @@ func _drive(delta: float) -> void:
 		if knock_in > 0.0:
 			_knock -= n * signf(lat) * knock_in * 1.5
 	_pos = Vector3(pos2.x, _hop, pos2.y)
+	if _track.is_lost(_pos):
+		rescue()
+	elif absf(lat) <= Track.HALF_WIDTH:
+		_checkpoint = _hint
 	kart.position = _pos
 	_drift_tail = lerpf(_drift_tail, _drift_dir * DRIFT_TAIL_ANGLE if _drifting else 0.0, 1.0 - exp(-10.0 * delta))
 	kart.rotation.y = _heading + _drift_tail
@@ -515,6 +565,7 @@ func _server_tick(delta: float) -> void:
 		if not _net.has(id) or _finish_order.has(id):
 			continue
 		var p: Vector3 = _net[id]["pos"]
+		_server_rescue(id, p)
 		var old: int = _sv_hint[id]
 		var idx := _track.nearest(Vector2(p.x, p.z), old)
 		if old > n * 0.75 and idx < n * 0.25:
@@ -586,7 +637,49 @@ func apply_bump(dv: Vector3) -> void:
 	var along := flat.dot(forward)
 	_speed = maxf(_speed + along, -REVERSE_MAX * 1.5)
 	_knock += flat - forward * along
-	_hop_vel = maxf(_hop_vel, dv.y)
+	_hop_vel = clampf(maxf(_hop_vel, dv.y), 0.0, HOP_MAX)
+
+
+## Sicherheitsnetz: Das eigene Kart steht wieder still in der Mitte des letzten Kontrollpunkts,
+## in Fahrtrichtung. Der Fortschritt bleibt, der Kontrollpunkt liegt ja hinter einem.
+func rescue() -> void:
+	if not _karts.has(local_id()):
+		return
+	_rescues += 1
+	_hint = posmod(_checkpoint, _track.count())
+	_pos = _track.world(_hint)
+	_heading = _track.heading(_hint)
+	_speed = 0.0
+	_vel = Vector2.ZERO
+	_knock = Vector2.ZERO
+	_hop = 0.0
+	_hop_vel = 0.0
+	_drifting = false
+	_boost = 0.0
+	var kart: Node3D = _karts[local_id()]
+	kart.position = _pos
+	kart.rotation.y = _heading
+	if not _is_bot:
+		_show_message("Zurück auf die Strecke", 1.5)
+
+
+## Server: Ein gemeldetes Kart ist verloren (z. B. ein Client mit hängendem Sicherheitsnetz):
+## Es bekommt den Befehl, sich zurückzusetzen.
+func _server_rescue(id: int, pos: Vector3) -> void:
+	if not _track.is_lost(pos) or _time - float(_sv_rescue_at.get(id, -INF)) < RESCUE_COOLDOWN:
+		return
+	_sv_rescue_at[id] = _time
+	NetworkManager.log_info("Kartrennen: %s zurückgesetzt" % get_player_name(id))
+	if id == local_id():
+		rescue()
+	else:
+		rpc_clients(&"_rpc_rescue", id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_rescue(id: int) -> void:
+	if id == local_id():
+		rescue()
 
 
 func _check_end() -> void:
@@ -806,7 +899,7 @@ func _update_hud(delta: float) -> void:
 	elif left < 15.0 and _running:
 		extra = "  ·  noch %d s" % ceili(left)
 	_status_label.text = ("Runde %d / %d  ·  %s%s" % [lap, _lap_count, _fmt_time(_time), extra]) if own \
-			else "Kartrennen  ·  %s%s" % [_fmt_time(_time), extra]
+			else "%s  ·  %s%s" % [_track.layout["name"], _fmt_time(_time), extra]
 	_lap_flash -= delta
 	_lap_label.modulate = Color(1, 0.82, 0.25) if _lap_flash > 0.0 else Color.WHITE
 	_lap_label.text = _lap_text()

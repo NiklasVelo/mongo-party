@@ -286,7 +286,7 @@ Nur für den Server (bzw. Host):
 | `--profiles DATEI`  | Spieler und Freischaltungen in dieser Datei führen (voller Pfad) |
 | `--admin BEFEHL`    | Spieler verwalten statt einen Server zu starten (`tools/server_spieler.sh`) |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
-| `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
+| `--course N`        | Jump and Run bzw. Kartrennen: Strecke 0, 1 oder 2 erzwingen (Server und alle Clients) |
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
@@ -402,7 +402,8 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Minispiel | Rekord | getrennt nach |
 |---|---|---|
 | Jump and Run | kürzeste Zeit | Strecke |
-| Kartrennen, Seifenkistenrennen | kürzeste Zeit | – |
+| Kartrennen | kürzeste Zeit | Strecke (die erste behält die bisherigen Rekorde) |
+| Seifenkistenrennen | kürzeste Zeit | – |
 | Showdown | schnellster Treffer nach „ZIEH!“ | – |
 | Tasten-Duell | meiste Anschläge | – |
 | Fast Typers | schnellster Text in Anschlägen pro Minute, nur wer fertig wird | – |
@@ -414,7 +415,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
 | Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
 
-Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden: zehn Plätze, jeder Name einmal.
+Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden (je Strecke): zehn Plätze, jeder Name einmal.
 Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
 
 - Datei: `user://rekorde.json` auf dem Server, mit `tools/server_update.sh` eingerichtet also
@@ -841,11 +842,31 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Kartrennen
 
-- Rundkurs (`minigames/kartrennen/track.gd`): geschlossene Catmull-Rom-Kurve aus 23
-  Kontrollpunkten (ca. 760 m) mit engen Kehren (Radius ab ca. 10 m) und Schikanen, damit sich
-  Driften lohnt. Getrennte Streckenteile liegen mindestens 31 m auseinander. Flach, alle 2 m ein Stützpunkt (Mittellinie). Daraus entstehen Asphalt,
-  rot-weiße Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das
-  Start/Ziel-Tor, 4 leuchtende Boost-Felder und 110 Bäume (feste Saat).
+- Drei Rundkurse (`minigames/kartrennen/track.gd`, `LAYOUTS`), jede Runde zufällig einer: Der
+  Index ist `Track.pick(GameManager.round_seed)`, die Rundensaat kennen Server und alle Clients,
+  also fahren alle dieselbe Strecke. Zum Testen erzwingt `--course 0/1/2` eine (auf Server und
+  Clients angeben). Der Name steht zu Beginn groß im Bild und bei Zuschauern oben.
+  - **Wiesenring** (0): 23 Kontrollpunkte, ca. 760 m, enge Kehren und Schikanen, Wiese, 110 Bäume.
+  - **Wüstencanyon** (1): 22 Kontrollpunkte, ca. 855 m, lange Gerade, weite Bögen; Sand, Dünen,
+    Kakteen, Felsbrocken, Tafelberge am Horizont, Sandstein-Begrenzung, orange Randsteine.
+  - **Schneepass** (2): 18 Kontrollpunkte, ca. 735 m, fließende Kurven mit Haarnadel; Schnee,
+    verschneite Tannen, Schneemänner, Berge mit Schneekappe, Schneewall, blaue Randsteine.
+- Jede Strecke ist eine geschlossene Catmull-Rom-Kurve, flach, alle 2 m ein Stützpunkt
+  (Mittellinie). Getrennte Streckenteile liegen mindestens 31 m auseinander (2 · Begrenzung + 6 m),
+  sonst fände die Suche nach dem nächsten Stützpunkt den falschen Teil. Daraus entstehen Asphalt,
+  Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das Start/Ziel-Tor,
+  4 leuchtende Boost-Felder und die Deko (feste Saat je Strecke, nie innerhalb der Begrenzung).
+  Himmel und Dunst passen sich an (die Umgebung der Szene wird dafür kopiert).
+- Niemand fällt hinaus: Die Begrenzung ist durchgehend und unsichtbar fest (jedes Kart wird
+  innerhalb von `Track.LIMIT` gehalten), Hüpfer nach Remplern sind gedeckelt (`HOP_MAX`, ca. 1,8 m).
+  **Sicherheitsnetz:** Ist ein Kart trotzdem verloren (`Track.is_lost`: weiter als `LOST_DISTANCE`
+  von der Mittellinie, unter `LOST_DEPTH` oder ungültige Position), setzt es sich still an den
+  letzten Kontrollpunkt zurück (letzter Stützpunkt, an dem es auf der Fahrbahn war; Anzeige
+  „Zurück auf die Strecke“). Der Server prüft die gemeldeten Positionen ebenso und schickt dem
+  Fahrer dann den Befehl dazu (höchstens einmal pro Sekunde, Log „Kartrennen: … zurückgesetzt“).
+- Rekord und Bestenliste gelten je Strecke; der Wiesenring behält die bisherigen (ohne Zusatz).
+- Test der Strecken (Form, Auswahl, Startaufstellung für 12, Bot-Runden, wildes Fahren gegen die
+  Wände, Sicherheitsnetz): `godot --headless --path . res://tools/kart_strecken_test.tscn`.
 - Kart (`kart.gd`): Go-Kart in Spielerfarbe mit sitzender Figur, drehenden und lenkenden
   Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor, Rennpferd,
   Hai …) sind Kosmetik, reine Optik (`docs/kosmetik.md`, „Autos fürs Kartrennen“).
