@@ -4,6 +4,7 @@ extends Node
 ## Explosionen und gesprengte Kisten er sieht und wie die Partie endet. Das Skript vergleicht danach
 ## alle Rechner.
 
+const NetzSelbstlauf := preload("res://tools/netz_selbstlauf.gd")
 const MainScene := preload("res://core/main.tscn")
 
 var _game: Node
@@ -14,6 +15,9 @@ var _over := false
 
 
 func _ready() -> void:
+	if NetzSelbstlauf.run_if_direct(get_tree(), "tools/mongo_panzer_lauf.sh"):
+		set_process(false)
+		return
 	# So heißt die Hauptszene im echten Spiel; der GameManager sucht sie unter /root/Main
 	get_tree().root.add_child.call_deferred(MainScene.instantiate())
 	process_priority = 100 # nach dem Minispiel

@@ -8,8 +8,8 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Mongo-Panzer“,
-> „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“ und „Wer war's?“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“,
+> „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“ und „Wer war's?“.
 
 ## Ordnerstruktur
 
@@ -343,7 +343,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> [Mutation] -> Intro (5–7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
+[Auslosung] -> [Mutation] -> Intro (5–7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (4 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
@@ -752,6 +752,34 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
     `tools/sumo_schnee_lauf.sh AUSGABEORDNER`.
 - Neu in `PlayerAvatar`: `accel_factor` (< 1 = rutschig). Der Wasser-Shader des Fliegers
   hat jetzt `wave_scale` für kleinere Szenen.
+
+## Kissenschlacht
+
+- Alle stehen auf dem Flachdach eines Hochhauses und hauen sich mit Kissen herunter. Wer vom Dach
+  fällt, ist für den Durchgang raus. Solo und Team, 2 bis 12 Spieler (das Dach wächst mit).
+- Linksklick: Hieb mit dem Kissen vor sich (2,3 m, Abklingzeit 0,6 s, trifft alle Gegner im Bogen).
+  Rechtsklick: Kissen in Blickrichtung werfen (fliegt 18 m/s mit leichtem Absinken, Abklingzeit
+  1,8 s). Klimageräte und Lüftungsrohre auf dem Dach halten Kissen auf und geben Deckung.
+- Damit Leute sicher hinausfliegen:
+  - **Zerzaust (Prozent wie in Prügelspielen):** Jeder Hieb +12 %, jedes Kissen +8 %. Der Stoß wächst
+    mit den Prozenten (weiter und höher): aus der Dachmitte bei 0 % rund 2,5 m, bei 60 % fast bis
+    zum Rand, ab gut 100 % vom Dach. Danach rutscht man kurz (wenig Halt). Die Prozente stehen über
+    dem Kopf (weiß, gelb, rot) und unten links für die eigene Figur; neu in jedem Durchgang.
+  - **Windböen:** ab 18 s im Durchgang, angekündigt (1,5 s, Pfeil oben in Blickrichtung der Kamera),
+    dann 2,2 s Schub aus einer zufälligen Richtung. Später häufiger (alle 11 s bis alle 6 s) und
+    stärker (2,4 bis 4,2 m/s, rund 4 m Versatz, wenn man nicht dagegenläuft).
+- Wer zuletzt getroffen hat (bis 5 s vorher), bekommt den Sturz zugeschrieben.
+- 3 Durchgänge (ab 4 Spielern 2) à max. 80 s, Punkte nach Platz wie im Sumo-Ring.
+- Netzwerk wie im Sumo-Ring: Den Hieb erkennt der Schlagende und meldet ihn (`_rpc_swat`), ein Kissen
+  der Getroffene (`_rpc_pillow_hit`). Der Server prüft (Abklingzeit, Abstand, Flugbahn, Team), rechnet
+  Prozente und Stoß aus und schickt den Treffer an alle; die getroffene Figur stößt sich selbst weg.
+  Ein Wurf geht über den Server (`_rpc_throw`), alle rechnen dieselbe Flugbahn
+  (`Pillows.position_at` in `pillows.gd`); der Werfer sieht sein Kissen sofort. Fremde Figuren
+  werden vorausgerechnet (Netz-Sync, Extrapolation). Den Wind schiebt jeder für die eigene Figur.
+- Bots laufen auf den nächsten Gegner zu, hauen aus der Nähe, werfen mit Vorhalt aus 4 bis 14 m,
+  meiden den Rand und stemmen sich gegen den Wind.
+- Tests: `godot --headless --path . res://tools/kissenschlacht_test.tscn`, über das Netz
+  `tools/kissenschlacht_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Verstecken
 
@@ -1274,7 +1302,7 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kartrennen, Seifenkistenrennen, Rocket Mongos |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Kartrennen, Seifenkistenrennen, Rocket Mongos |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
 | aus (bisheriger Puffer) | alle anderen |
 
