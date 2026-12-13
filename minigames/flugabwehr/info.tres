@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="MinigameInfo" format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "flugabwehr"
+title = "Flugzeuge abschießen"
+description = "Nachts greifen Bomber an! Die Scheinwerfer suchen den Himmel ab, die Flak holt sie mit Vorhalt herunter – jeder Abschuss zählt fürs Team."
+controls = "Maus richten (schweres Gerät, dreht träge) · {aim} gedrückt: fein richten · Flak: {primary} Dauerfeuer, {reload} nachladen · Scheinwerfer: Flugzeuge im Lichtkegel halten"
+scene_path = "res://minigames/flugabwehr/flugabwehr.tscn"
+supports_solo = false
+supports_teams = true
+uneven_teams = true
+min_players = 4
+max_players = 12
+max_duration = 170.0

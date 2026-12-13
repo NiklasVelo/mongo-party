@@ -38,6 +38,7 @@ const MINIGAMES: Array[String] = [
 	"res://minigames/wer_wars/info.tres",
 	"res://minigames/rocket_mongos/info.tres",
 	"res://minigames/zombie_seuche/info.tres",
+	"res://minigames/flugabwehr/info.tres",
 ]
 
 ## Test-Minispiele: nur aktiv, wenn der Server mit --test-minigames (oder --minigame ID) läuft

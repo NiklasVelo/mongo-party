@@ -494,14 +494,15 @@ func _choose_mutation(info: MinigameInfo, player_count: int) -> String:
 
 
 ## Solo oder Team, und wie viele Teams? Liefert die Team-Anzahl (0 = solo).
-## Teams gibt es nur, wenn alle gleich groß sein können (Teams.valid_team_counts).
+## Teams gibt es nur, wenn alle gleich groß sein können (Teams.team_counts), außer das Minispiel
+## erlaubt ungleiche Teams (uneven_teams).
 ## Kann das Minispiel beides, entscheidet der Zufall: erst Solo/Team 50:50, dann
 ## eine der möglichen Team-Anzahlen.
 ## Zum Testen: --mode solo / --mode team erzwingt einen Modus, --team-size N die Teamgröße.
 func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
 	var counts: Array[int] = []
 	if info.supports_teams:
-		counts.assign(Teams.valid_team_counts(player_count).filter(func(c: int) -> bool:
+		counts.assign(Teams.team_counts(player_count, info.uneven_teams).filter(func(c: int) -> bool:
 			return c <= info.max_teams and (info.team_size <= 0 or c * info.team_size == player_count) \
 					and (info.team_sizes.is_empty() or info.team_sizes.has(player_count / c))))
 	var size := CmdLine.get_value("team-size", "").to_int()
