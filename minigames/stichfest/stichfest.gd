@@ -1,0 +1,846 @@
+extends Minigame
+## Stichfest: Stichspiel mit Ansage an einem Tisch auf einem Schiffsdeck. Ursprünglich von Nico
+## (GitHub: nicolasbecker2605-lab) geschrieben, für Mongo Party angepasst.
+##
+## Drei Runden mit wachsender Kartenzahl (ROUND_PLANS). Jede Runde: Alle sagen gleichzeitig an,
+## wie viele Stiche sie machen; die Ansagen sind erst sichtbar, wenn alle angesagt haben. Dann wird
+## reihum gespielt (Bedienpflicht, Schwarz ist Trumpf, Sonderkarten in card_deck.gd). Wer den
+## Stich gewinnt, spielt den nächsten an. Am Ende der Runde gibt es Punkte für getroffene Ansagen.
+##
+## Der Server ist autoritativ: Er mischt (Saat der Runde), schickt jedem nur seine eigene Hand
+## (_rpc_hand), prüft Ansagen und Karten und wertet die Stiche aus. Clients schicken nur die
+## Ansage und die Kennung der Karte. Den übrigen Zustand bekommen alle per _rpc_state.
+
+const CardDeck := preload("res://minigames/stichfest/card_deck.gd")
+const CharacterScene := preload("res://core/character/character.tscn")
+const ArmchairScene := preload("res://core/props/armchair.tscn")
+const CmdLine := preload("res://core/cmdline.gd")
+const BotLevel := preload("res://core/bot_level.gd")
+
+## Karten je Runde, je nach Spielerzahl (mehr Spieler: kürzere Runden).
+const ROUND_PLANS := { 4: [2, 4, 6], 8: [2, 3, 4], 12: [1, 2, 3] }
+const BID_TIME := 12.0
+const PLAY_TIME := 8.0
+## Wer einmal die Zeit verstreichen ließ, bekommt nur noch so lange (bis er selbst wieder spielt).
+const AFK_TIME := 2.0
+const TRICK_PAUSE := 1.8
+const ROUND_RESULT_TIME := 4.0
+const SEAT_RADIUS := 3.1
+const TABLE_RADIUS := 2.0
+const TABLE_TOP := 1.05
+
+enum Phase { BIDDING, PLAYING, ROUND_END, DONE }
+
+# --- Nur Server ---
+var _rng := RandomNumberGenerator.new()
+var _active: Array[int] = [] # noch verbundene Mitspieler
+var _hands: Dictionary = {} # id -> Array[Dictionary]
+var _bids: Dictionary = {}
+var _tricks: Dictionary = {}
+var _scores: Dictionary = {}
+var _afk: Dictionary = {}
+var _trick: Array[Dictionary] = []
+var _phase := Phase.BIDDING
+var _round := 0
+var _round_cards := 0
+var _timer := 0.0
+var _trick_pause := 0.0
+var _starter := -1 # spielt den aktuellen Stich an
+var _current := -1
+var _last_result := ""
+var _round_points: Dictionary = {}
+var _sync_timer := 0.0
+
+# --- Alle Rechner ---
+var _seats: Array[int] = [] # Sitzordnung, gleich auf allen Rechnern
+var _characters: Dictionary = {}
+var _my_hand: Array[Dictionary] = []
+var _state: Dictionary = {}
+var _is_bot := false
+var _bot_timer := -1.0
+var _bot_key := ""
+
+var _table_cards: Node3D
+var _table_key := ""
+var _hud: CanvasLayer
+var _status_label: Label
+var _result_label: Label
+var _score_box: VBoxContainer
+var _hint_label: Label
+var _bid_box: HBoxContainer
+var _card_box: HBoxContainer
+var _hand_key := ""
+@onready var _camera: Camera3D = $Camera
+
+
+## Wie viele Karten es in welcher Runde gibt.
+static func round_plan(count: int) -> Array[int]:
+	var plan: Array[int] = []
+	for limit: int in ROUND_PLANS:
+		if count <= limit:
+			plan.assign(ROUND_PLANS[limit])
+			break
+	var most := CardDeck.create_deck().size() / maxi(1, count)
+	for i in plan.size():
+		plan[i] = mini(plan[i], most)
+	return plan
+
+
+func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_rng.seed = GameManager.round_seed
+	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
+	_seats.assign(p_players)
+	_seats.sort()
+	_active.assign(_seats)
+	for id in _seats:
+		_scores[id] = 0
+	_build_ship()
+	_add_characters()
+	_position_camera()
+	if not NetworkManager.is_dedicated_server():
+		_build_hud()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_apply_state(_state_data())
+
+
+func start() -> void:
+	if is_server():
+		_start_round(1)
+
+
+func on_player_left(id: int) -> void:
+	if not is_server() or not _active.has(id):
+		return
+	_active.erase(id)
+	_hands.erase(id)
+	_bids.erase(id)
+	_last_result = "%s hat das Schiff verlassen." % get_player_name(id)
+	if _active.is_empty():
+		_finish_game()
+		return
+	if _phase == Phase.BIDDING and _bids.size() >= _active.size():
+		_finish_bidding()
+	elif _phase == Phase.PLAYING and _trick_pause <= 0.0:
+		_current = _next_player()
+		_timer = _turn_time(_current)
+		if _current < 0:
+			_resolve_trick()
+	_sync_state()
+
+
+func force_finish() -> void:
+	if is_server():
+		_finish_game()
+
+
+func _process(delta: float) -> void:
+	if is_server():
+		_server_tick(delta)
+	if _is_bot and is_participant():
+		_bot_tick(delta)
+	if _hud != null:
+		_update_timer_text(delta)
+
+
+# --- Server ------------------------------------------------------------------------
+
+func _server_tick(delta: float) -> void:
+	if _phase == Phase.DONE or GameManager.phase != GameManager.Phase.PLAYING:
+		return
+	_timer = maxf(0.0, _timer - delta)
+	match _phase:
+		Phase.BIDDING:
+			if _timer <= 0.0:
+				_finish_bidding()
+		Phase.PLAYING:
+			if _trick_pause > 0.0:
+				_trick_pause -= delta
+				if _trick_pause <= 0.0:
+					_after_trick()
+			elif _timer <= 0.0 and _current >= 0:
+				_afk[_current] = true
+				_play_card(_current, choose_card(_hands.get(_current, []), _trick, _tricks.get(_current, 0), _bids.get(_current, 0)))
+		Phase.ROUND_END:
+			if _timer <= 0.0:
+				if _round >= round_plan(_seats.size()).size():
+					_finish_game()
+				else:
+					_start_round(_round + 1)
+	# Ab und zu den ganzen Zustand schicken (Uhr; Nachzügler unter den Zuschauern)
+	_sync_timer -= delta
+	if _sync_timer <= 0.0:
+		_sync_timer = 1.0
+		rpc_clients(&"_rpc_state", _state_data())
+
+
+func _start_round(number: int) -> void:
+	_round = number
+	_round_cards = round_plan(_seats.size())[number - 1]
+	_phase = Phase.BIDDING
+	_timer = BID_TIME
+	_trick_pause = 0.0
+	_bids.clear()
+	_tricks.clear()
+	_trick.clear()
+	_round_points.clear()
+	_current = -1
+	_last_result = "Runde %d: Wie viele Stiche machst du?" % number
+	var deck := CardDeck.create_deck()
+	CardDeck.shuffle(deck, _rng)
+	var offset := 0
+	for id in _active:
+		var hand: Array[Dictionary] = []
+		hand.assign(deck.slice(offset, offset + _round_cards))
+		offset += _round_cards
+		_hands[id] = hand
+		_tricks[id] = 0
+		_send_hand(id)
+	NetworkManager.log_info("Stichfest: Runde %d mit %d Karten" % [number, _round_cards])
+	_sync_state()
+
+
+## Nur der Besitzer erfährt seine Karten.
+func _send_hand(id: int) -> void:
+	var hand: Array = _hands.get(id, [])
+	if id == local_id() and not NetworkManager.is_dedicated_server():
+		_rpc_hand(hand)
+	elif NetworkManager.is_peer_connected(id) and GameManager.get_viewers().has(id):
+		_rpc_hand.rpc_id(id, hand)
+
+
+func _finish_bidding() -> void:
+	if _phase != Phase.BIDDING:
+		return
+	for id in _active:
+		if not _bids.has(id):
+			_bids[id] = choose_bid(_hands[id], _round_cards)
+			_afk[id] = true
+	_phase = Phase.PLAYING
+	_trick.clear()
+	_starter = _seats[(_round - 1) % _seats.size()]
+	_current = _next_player()
+	_timer = _turn_time(_current)
+	var parts: Array[String] = []
+	for id in _seats:
+		if _bids.has(id):
+			parts.append("%s %d" % [get_player_name(id), _bids[id]])
+	_last_result = "Ansagen: " + ", ".join(parts)
+	NetworkManager.log_info("Stichfest: " + _last_result)
+	_sync_state()
+
+
+func _turn_time(id: int) -> float:
+	return AFK_TIME if _afk.get(id, false) else PLAY_TIME
+
+
+## Wer im aktuellen Stich als Nächster dran ist (ab dem Anspieler reihum), -1 = alle haben gespielt.
+func _next_player() -> int:
+	var played := {}
+	for entry in _trick:
+		played[entry["id"]] = true
+	var start := _seats.find(_starter)
+	for k in _seats.size():
+		var id: int = _seats[(start + k) % _seats.size()]
+		if _active.has(id) and not played.has(id):
+			return id
+	return -1
+
+
+func _rpc_play_checked(id: int, card_id: String) -> void:
+	if _phase != Phase.PLAYING or _trick_pause > 0.0 or id != _current:
+		return
+	var hand: Array = _hands.get(id, [])
+	for card: Dictionary in hand:
+		if card["id"] == card_id:
+			_afk.erase(id)
+			_play_card(id, card)
+			return
+
+
+func _play_card(id: int, card: Dictionary) -> void:
+	var hand: Array[Dictionary] = []
+	hand.assign(_hands.get(id, []))
+	var index := -1
+	for i in hand.size():
+		if hand[i]["id"] == card.get("id", ""):
+			index = i
+	if index < 0 or not CardDeck.can_play(card, hand, CardDeck.led_color(_trick)):
+		return
+	hand.remove_at(index)
+	_hands[id] = hand
+	_send_hand(id)
+	var previous: Dictionary = {} if _trick.is_empty() else _trick[-1]["effective"]
+	_trick.append({ "id": id, "card": card, "effective": CardDeck.effective_card(card, previous) })
+	_last_result = "%s spielt %s" % [get_player_name(id), CardDeck.card_name(card)]
+	_current = _next_player()
+	_timer = _turn_time(_current)
+	if _current < 0:
+		_resolve_trick()
+	_sync_state()
+
+
+func _resolve_trick() -> void:
+	var result := CardDeck.evaluate(_trick)
+	var winner: int = result["winner"]
+	var gained := 2 if result["double"] else 1
+	_tricks[winner] = int(_tricks.get(winner, 0)) + gained
+	_last_result = "%s gewinnt den Stich!" % get_player_name(winner)
+	if result["double"]:
+		_last_result += " Das Pulverfass zählt doppelt."
+	NetworkManager.log_info("Stichfest: Stich an %s (%d)" % [get_player_name(winner), gained])
+	_starter = winner
+	_current = -1
+	_trick_pause = TRICK_PAUSE
+	rpc_clients(&"_rpc_cheer", winner)
+	_rpc_cheer(winner)
+
+
+func _after_trick() -> void:
+	_trick.clear()
+	var empty := _active.all(func(id: int) -> bool: return _hands.get(id, []).is_empty())
+	if empty:
+		_finish_round()
+		return
+	_current = _next_player()
+	_timer = _turn_time(_current)
+	_last_result = ""
+	_sync_state()
+
+
+func _finish_round() -> void:
+	_phase = Phase.ROUND_END
+	_timer = ROUND_RESULT_TIME
+	_current = -1
+	var parts: Array[String] = []
+	for id in _active:
+		var points := CardDeck.calculate_score(_bids[id], _tricks[id], _round_cards)
+		_round_points[id] = points
+		_scores[id] += points
+		parts.append("%s %+d" % [get_player_name(id), points])
+	_last_result = "Runde %d vorbei: %s" % [_round, ", ".join(parts)]
+	NetworkManager.log_info("Stichfest: Runde %d beendet: %s" % [_round, ", ".join(parts)])
+	_sync_state()
+
+
+func _finish_game() -> void:
+	if _phase == Phase.DONE:
+		return
+	_phase = Phase.DONE
+	_current = -1
+	_trick.clear()
+	_sync_state()
+	finish(make_ranking(_scores))
+
+
+# --- Bots und automatische Karten (auch für den Server bei Zeitablauf) ------------------
+
+## Ansage aus der Hand: starke Karten zählen ganz, mittlere halb.
+static func choose_bid(hand: Array, cards: int) -> int:
+	var strong := 0.0
+	for card: Dictionary in hand:
+		var s := CardDeck.strength(card)
+		if s >= 28.0: # Kapitän oder Trumpf ab 8
+			strong += 1.0
+		elif s >= 11.0 and card["type"] == CardDeck.NUMBER:
+			strong += 0.5
+	return clampi(roundi(strong), 0, cards)
+
+
+## Braucht man noch Stiche, die stärkste erlaubte Karte, sonst die schwächste.
+static func choose_card(hand: Array, trick: Array[Dictionary], tricks: int, bid: int) -> Dictionary:
+	var typed: Array[Dictionary] = []
+	typed.assign(hand)
+	var led := CardDeck.led_color(trick)
+	var valid := typed.filter(func(card: Dictionary) -> bool: return CardDeck.can_play(card, typed, led))
+	if valid.is_empty():
+		return {}
+	var want_high := tricks < bid
+	valid.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa := CardDeck.strength(a)
+		var sb := CardDeck.strength(b)
+		return sa > sb if want_high else sa < sb)
+	return valid[0]
+
+
+## Nur Testbots (--bot): spielt wie ein Mensch über dieselben RPCs.
+func _bot_tick(delta: float) -> void:
+	var phase: int = _state.get("phase", Phase.DONE)
+	var key := ""
+	if phase == Phase.BIDDING and not _state.get("bid_done", []).has(local_id()) and not _my_hand.is_empty():
+		key = "bid%d" % _state.get("round", 0)
+	elif phase == Phase.PLAYING and _state.get("current", -1) == local_id():
+		key = "play%d_%d" % [_state.get("round", 0), _my_hand.size()]
+	if key == "" or key == _bot_key:
+		_bot_timer = -1.0
+		return
+	if _bot_timer < 0.0:
+		_bot_timer = BotLevel.reaction(randf_range(0.5, 1.3))
+		return
+	_bot_timer -= delta
+	if _bot_timer > 0.0:
+		return
+	_bot_timer = -1.0
+	_bot_key = key
+	if phase == Phase.BIDDING:
+		var bid := choose_bid(_my_hand, _state.get("cards", 0))
+		NetworkManager.log_info("Stichfest: Ansage %d" % bid)
+		_send_bid(bid)
+	else:
+		var me := local_id()
+		var trick: Array[Dictionary] = []
+		trick.assign(_state.get("trick", []))
+		var card := choose_card(_my_hand, trick, _state.get("tricks", {}).get(me, 0), _state.get("bids", {}).get(me, 0))
+		if not card.is_empty():
+			NetworkManager.log_info("Stichfest: Karte %s" % CardDeck.card_name(card))
+			_send_card(card)
+
+
+# --- Netz ----------------------------------------------------------------------------
+
+func _send_bid(bid: int) -> void:
+	rpc_server(&"_rpc_bid", int(_state.get("round", 0)), bid)
+
+
+func _send_card(card: Dictionary) -> void:
+	rpc_server(&"_rpc_play", str(card["id"]))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_bid(number: int, bid: int) -> void:
+	if not is_server() or _phase != Phase.BIDDING or number != _round:
+		return
+	var id := get_sender_id()
+	if not _active.has(id) or _bids.has(id) or bid < 0 or bid > _round_cards:
+		return
+	_bids[id] = bid
+	_afk.erase(id)
+	if _bids.size() >= _active.size():
+		_finish_bidding()
+	else:
+		_sync_state()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_play(card_id: String) -> void:
+	if is_server():
+		_rpc_play_checked(get_sender_id(), card_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_hand(hand: Array) -> void:
+	_my_hand.assign(hand)
+	_refresh_hud()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_state(data: Dictionary) -> void:
+	_apply_state(data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_cheer(winner: int) -> void:
+	for id: int in _characters:
+		_characters[id].anim = "cheer" if id == winner else "sit"
+	get_tree().create_timer(TRICK_PAUSE).timeout.connect(func() -> void:
+		for character: Character in _characters.values():
+			if is_instance_valid(character):
+				character.anim = "sit")
+
+
+func _sync_state() -> void:
+	var data := _state_data()
+	rpc_clients(&"_rpc_state", data)
+	_apply_state(data)
+
+
+func _state_data() -> Dictionary:
+	# Ansagen sind geheim, bis alle angesagt haben
+	var bidding := _phase == Phase.BIDDING
+	return {
+		"phase": int(_phase),
+		"round": _round,
+		"rounds": round_plan(_seats.size()).size(),
+		"cards": _round_cards,
+		"bid_done": _bids.keys(),
+		"bids": {} if bidding else _bids.duplicate(),
+		"tricks": _tricks.duplicate(),
+		"scores": _scores.duplicate(),
+		"points": _round_points.duplicate(),
+		"trick": _trick.duplicate(true),
+		"current": _current,
+		"time": _timer if _phase != Phase.PLAYING or _trick_pause <= 0.0 else 0.0,
+		"result": _last_result,
+		"active": _active.duplicate(),
+	}
+
+
+func _apply_state(data: Dictionary) -> void:
+	_state = data
+	_refresh_hud()
+	_update_table_cards()
+
+
+# --- Welt ----------------------------------------------------------------------------
+
+func _build_ship() -> void:
+	var sea := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(160, 160)
+	plane.subdivide_width = 80
+	plane.subdivide_depth = 80
+	sea.mesh = plane
+	var sea_mat := ShaderMaterial.new()
+	sea_mat.shader = preload("res://minigames/flieger/water.gdshader")
+	sea_mat.set_shader_parameter("wave_height", 0.22)
+	sea_mat.set_shader_parameter("wave_scale", 2.2)
+	sea_mat.set_shader_parameter("deep_color", Color(0.08, 0.36, 0.56))
+	sea_mat.set_shader_parameter("shallow_color", Color(0.18, 0.6, 0.72))
+	sea.material_override = sea_mat
+	sea.position.y = -1.2
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sea)
+
+	var wood := SurfaceMaterial.make(Color(0.42, 0.25, 0.12), SurfaceMaterial.Kind.WOOD)
+	var dark_wood := SurfaceMaterial.make(Color(0.30, 0.17, 0.08), SurfaceMaterial.Kind.WOOD)
+	_add_cylinder(7.0, 7.0, 0.5, Vector3(0, -0.25, 0), wood, 40) # Deck
+	_add_cylinder(7.3, 6.2, 1.0, Vector3(0, -0.95, 0), dark_wood, 40) # Rumpf
+	_add_cylinder(TABLE_RADIUS, TABLE_RADIUS, 0.14, Vector3(0, TABLE_TOP - 0.07, 0), wood, 36)
+	_add_cylinder(0.35, 0.6, TABLE_TOP - 0.14, Vector3(0, (TABLE_TOP - 0.14) / 2.0, 0), dark_wood, 16)
+	# Reling mit Pfosten
+	for i in 24:
+		var angle := TAU * i / 24.0
+		_add_cylinder(0.07, 0.07, 0.9, Vector3(cos(angle) * 6.8, 0.45, sin(angle) * 6.8), dark_wood, 8)
+	var rail := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 6.72
+	torus.outer_radius = 6.88
+	rail.mesh = torus
+	rail.position.y = 0.9
+	rail.material_override = dark_wood
+	add_child(rail)
+	# Mast hinter dem Tisch
+	_add_cylinder(0.18, 0.24, 9.0, Vector3(0, 4.5, -5.6), dark_wood, 12)
+	var lantern := OmniLight3D.new()
+	lantern.position = Vector3(0, 3.2, 0)
+	lantern.light_color = Color(1.0, 0.78, 0.45)
+	lantern.light_energy = 1.2
+	lantern.omni_range = 7.0
+	add_child(lantern)
+	_table_cards = Node3D.new()
+	_table_cards.position.y = TABLE_TOP + 0.01
+	add_child(_table_cards)
+
+
+func _add_cylinder(top: float, bottom: float, height: float, pos: Vector3, mat: Material, segments: int) -> void:
+	var node := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top
+	mesh.bottom_radius = bottom
+	mesh.height = height
+	mesh.radial_segments = segments
+	node.mesh = mesh
+	node.position = pos
+	node.material_override = mat
+	add_child(node)
+
+
+## Richtung vom Tisch zum Platz eines Spielers.
+func _seat_dir(id: int) -> Vector3:
+	var angle := TAU * _seats.find(id) / maxf(1.0, _seats.size()) + PI / 2.0
+	return Vector3(cos(angle), 0.0, sin(angle))
+
+
+func _add_characters() -> void:
+	for id in _seats:
+		var dir := _seat_dir(id)
+		var chair: Node3D = ArmchairScene.instantiate()
+		chair.position = dir * SEAT_RADIUS
+		chair.rotation.y = atan2(dir.x, dir.z) # Vorderseite (-Z) zum Tisch
+		add_child(chair)
+		var character: Character = CharacterScene.instantiate()
+		add_child(character)
+		character.setup_for_player(id)
+		character.transform = chair.transform * Transform3D(Basis(), Armchair.SIT_OFFSET)
+		character.anim = "sit"
+		_characters[id] = character
+
+
+func _position_camera() -> void:
+	var dir := _seat_dir(local_id()) if is_participant() else _seat_dir(_seats[0]) if not _seats.is_empty() else Vector3.BACK
+	# Hoch hinter dem eigenen Platz, steil auf den Tisch: die eigene Figur verdeckt die Mitte nicht
+	_camera.position = dir * (SEAT_RADIUS + 2.4) + Vector3.UP * 6.4
+	_camera.look_at(Vector3(0, TABLE_TOP, 0) - dir * 0.9, Vector3.UP)
+
+
+## Die Karten des aktuellen Stichs auf dem Tisch.
+func _update_table_cards() -> void:
+	if _table_cards == null:
+		return
+	var trick: Array = _state.get("trick", [])
+	var key := str(trick.map(func(entry: Dictionary) -> String: return "%d:%s" % [entry["id"], entry["card"]["id"]]))
+	if key == _table_key:
+		return
+	_table_key = key
+	for child in _table_cards.get_children():
+		_table_cards.remove_child(child)
+		child.queue_free()
+	# Jede Karte liegt vor dem, der sie gespielt hat, lesbar von der eigenen Kamera aus
+	var view := _seat_dir(local_id()) if is_participant() else _seat_dir(_seats[0])
+	for i in trick.size():
+		var entry: Dictionary = trick[i]
+		var card: Dictionary = entry["effective"]
+		var root := Node3D.new()
+		root.position = _seat_dir(entry["id"]) * 1.2 + Vector3.UP * 0.01 * i
+		root.rotation.y = atan2(view.x, view.z)
+		var mesh_node := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.62, 0.02, 0.86)
+		mesh_node.mesh = mesh
+		mesh_node.material_override = SurfaceMaterial.make(CardDeck.card_color(card), SurfaceMaterial.Kind.PLASTER)
+		root.add_child(mesh_node)
+		var label := Label3D.new()
+		label.text = CardDeck.card_name(card).replace(" ", "\n")
+		label.font_size = 64
+		label.pixel_size = 0.0035
+		label.outline_size = 10
+		label.position.y = 0.02
+		label.rotation.x = -PI / 2.0
+		root.add_child(label)
+		_table_cards.add_child(root)
+
+
+# --- Anzeige -------------------------------------------------------------------------
+
+func _build_hud() -> void:
+	_hud = CanvasLayer.new()
+	add_child(_hud)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(root)
+
+	var top := VBoxContainer.new()
+	top.position = Vector2(24, 54)
+	top.size = Vector2(760, 80)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top)
+	_status_label = _make_label(26)
+	top.add_child(_status_label)
+	_result_label = _make_label(18)
+	_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_result_label.custom_minimum_size.x = 760
+	top.add_child(_result_label)
+
+	var panel := PanelContainer.new()
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.offset_left = -300
+	panel.offset_right = -16
+	panel.offset_top = 54
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0.45)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(8)
+	panel.add_theme_stylebox_override("panel", style)
+	root.add_child(panel)
+	_score_box = VBoxContainer.new()
+	_score_box.add_theme_constant_override("separation", 0)
+	panel.add_child(_score_box)
+
+	var bottom := VBoxContainer.new()
+	bottom.anchor_left = 0.5
+	bottom.anchor_right = 0.5
+	bottom.anchor_top = 1.0
+	bottom.anchor_bottom = 1.0
+	bottom.offset_left = -420
+	bottom.offset_right = 420
+	bottom.offset_top = -250
+	bottom.offset_bottom = -12
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bottom)
+	_hint_label = _make_label(18)
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bottom.add_child(_hint_label)
+	_bid_box = HBoxContainer.new()
+	_bid_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom.add_child(_bid_box)
+	_card_box = HBoxContainer.new()
+	_card_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_card_box.add_theme_constant_override("separation", 8)
+	bottom.add_child(_card_box)
+
+
+func _make_label(font_size: int) -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 6)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+func _update_timer_text(delta: float) -> void:
+	if _state.get("phase", Phase.DONE) == Phase.DONE:
+		return
+	_state["time"] = maxf(0.0, float(_state.get("time", 0.0)) - delta)
+	_status_label.text = _status_text()
+
+
+func _status_text() -> String:
+	var round_text := "Runde %d/%d" % [_state.get("round", 0), _state.get("rounds", 3)]
+	var seconds := ceili(float(_state.get("time", 0.0)))
+	match _state.get("phase", Phase.DONE):
+		Phase.BIDDING:
+			return "%s – Ansagen: %d s" % [round_text, seconds]
+		Phase.PLAYING:
+			var current: int = _state.get("current", -1)
+			if current < 0:
+				return round_text
+			if current == local_id():
+				return "%s – Du bist dran: %d s" % [round_text, seconds]
+			return "%s – %s ist dran: %d s" % [round_text, get_player_name(current), seconds]
+		Phase.ROUND_END:
+			return "%s beendet" % round_text
+	return "Stichfest beendet"
+
+
+func _refresh_hud() -> void:
+	if _hud == null:
+		return
+	_status_label.text = _status_text()
+	_result_label.text = str(_state.get("result", ""))
+	_update_scores()
+	var phase: int = _state.get("phase", Phase.DONE)
+	var playing: bool = is_participant() and _state.get("active", []).has(local_id())
+	var my_turn: bool = phase == Phase.PLAYING and _state.get("current", -1) == local_id()
+	var bid_open: bool = phase == Phase.BIDDING and not _state.get("bid_done", []).has(local_id())
+	_update_bid_buttons(playing and bid_open)
+	_update_card_buttons(playing and my_turn)
+	if not playing:
+		_hint_label.text = ""
+	elif bid_open:
+		_hint_label.text = "Wie viele Stiche machst du? Klick deine Ansage an."
+	elif phase == Phase.BIDDING:
+		_hint_label.text = "Warte auf die anderen Ansagen …"
+	elif my_turn:
+		_hint_label.text = "Klick eine Karte an. Bedienen ist Pflicht, Schwarz ist Trumpf."
+	else:
+		_hint_label.text = ""
+	_hint_label.visible = _hint_label.text != ""
+
+
+func _update_scores() -> void:
+	var bids: Dictionary = _state.get("bids", {})
+	var tricks: Dictionary = _state.get("tricks", {})
+	var scores: Dictionary = _state.get("scores", {})
+	var done: Array = _state.get("bid_done", [])
+	var active: Array = _state.get("active", [])
+	while _score_box.get_child_count() < _seats.size():
+		var label := _make_label(15)
+		label.custom_minimum_size.x = 268
+		label.clip_text = true
+		_score_box.add_child(label)
+	for i in _seats.size():
+		var id := _seats[i]
+		var label: Label = _score_box.get_child(i)
+		var bid := str(bids[id]) if bids.has(id) else ("✓" if done.has(id) else "?")
+		var line := "%d  %s  (%d/%s)" % [int(scores.get(id, 0)), get_player_name(id), int(tricks.get(id, 0)), bid]
+		if not active.has(id):
+			line += " (weg)"
+		label.text = line
+		var color := NetworkManager.get_player_color(id).lightened(0.35)
+		label.add_theme_color_override("font_color", Color.WHITE if id == local_id() else color)
+
+
+func _update_bid_buttons(enabled: bool) -> void:
+	var count: int = _state.get("cards", 0) + 1
+	if _bid_box.get_child_count() != count:
+		for child in _bid_box.get_children():
+			child.queue_free()
+			_bid_box.remove_child(child)
+		for bid in count:
+			var button := Button.new()
+			button.text = str(bid)
+			button.custom_minimum_size = Vector2(52, 44)
+			button.add_theme_font_size_override("font_size", 22)
+			button.pressed.connect(func() -> void: _send_bid(bid))
+			_bid_box.add_child(button)
+	_bid_box.visible = enabled
+
+
+func _update_card_buttons(my_turn: bool) -> void:
+	var key := str(_my_hand.map(func(card: Dictionary) -> String: return card["id"]))
+	if key != _hand_key:
+		_hand_key = key
+		for child in _card_box.get_children():
+			child.queue_free()
+			_card_box.remove_child(child)
+		for card in _my_hand:
+			_card_box.add_child(_make_card_button(card))
+	var trick: Array[Dictionary] = []
+	trick.assign(_state.get("trick", []))
+	var led := CardDeck.led_color(trick)
+	for i in _card_box.get_child_count():
+		var button: Button = _card_box.get_child(i)
+		var playable := my_turn and CardDeck.can_play(_my_hand[i], _my_hand, led)
+		button.disabled = not playable
+		button.modulate = Color.WHITE if playable or not my_turn else Color(0.55, 0.55, 0.55)
+	_card_box.visible = not _my_hand.is_empty() and is_participant()
+
+
+func _make_card_button(card: Dictionary) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(96, 136)
+	button.tooltip_text = "%s: %s" % [CardDeck.card_name(card), CardDeck.card_hint(card)]
+	button.focus_mode = Control.FOCUS_NONE
+	var background := CardDeck.card_color(card)
+	var border := Color(0.95, 0.85, 0.5) if card.get("color", "") == CardDeck.TRUMP else Color.WHITE
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = background.lightened(0.12) if state == "hover" else background
+		style.border_color = border
+		style.set_border_width_all(4 if state == "hover" else 3)
+		style.set_corner_radius_all(9)
+		button.add_theme_stylebox_override(state, style)
+	var text_color := Color.BLACK if card.get("type", "") == CardDeck.FLAG else Color.WHITE
+	var symbol := _card_label(_card_symbol(card), 34, text_color)
+	symbol.position = Vector2(4, 22)
+	symbol.size = Vector2(88, 50)
+	button.add_child(symbol)
+	var name_label := _card_label(CardDeck.card_name(card), 14, text_color)
+	name_label.position = Vector2(4, 84)
+	name_label.size = Vector2(88, 44)
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.add_child(name_label)
+	button.pressed.connect(func() -> void: _send_card(card))
+	return button
+
+
+func _card_symbol(card: Dictionary) -> String:
+	match card.get("type", ""):
+		CardDeck.NUMBER:
+			return str(card["value"])
+		CardDeck.CAPTAIN:
+			return "K"
+		CardDeck.FLAG:
+			return "F"
+		CardDeck.MUTINY:
+			return "M"
+		CardDeck.PARROT:
+			return "P"
+		CardDeck.POWDER_KEG:
+			return "X2"
+	return "?"
+
+
+func _card_label(text: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
