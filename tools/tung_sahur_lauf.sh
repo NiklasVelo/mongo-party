@@ -52,6 +52,13 @@ check(f"Trommel überall gleich oft ({sorted(set(drums.values()))})", len(set(dr
 throws = {n: len(lines(n, "WURF")) for n in bots + ["server"]}
 check(f"Wurf überall gleich oft ({sorted(set(throws.values()))})", len(set(throws.values())) == 1)
 check("Jäger setzt beide Fähigkeiten ein", max(drums.values()) > 0 and max(throws.values()) > 0)
+# Fallen und Boost: Kisten, Netze, Bärenfallen, Festsetzen und Boosts müssen überall gleich oft ankommen
+for key, name in (("KISTE", "Kisten aufgehoben"), ("NETZ", "Netze geworfen"), ("FALLE", "Fallen ausgelegt"),
+                  ("FESTGESETZT", "Jäger festgesetzt"), ("BOOST", "Boosts")):
+    counts = {n: len(lines(n, key)) for n in bots + ["server"]}
+    check(f"{name} überall gleich oft ({sorted(set(counts.values()))})", len(set(counts.values())) == 1)
+    if key in ("KISTE", "BOOST"):
+        check(f"{name}: mindestens einmal", max(counts.values()) > 0)
 sys.exit(bad > 0)
 P
 [ $fails = 0 ]

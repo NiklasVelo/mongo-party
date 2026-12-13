@@ -11,6 +11,7 @@ var _slow := -1.0
 var _bat := false
 var _hunter := -1
 var _over := false
+var _events := {}
 
 
 func _ready() -> void:
@@ -30,6 +31,11 @@ func _process(_delta: float) -> void:
 		_bat = false
 		_hunter = -1
 		_over = false
+		_events = { "kiste": 0, "netz": 0, "falle": 0, "festgesetzt": 0, "boost": 0 }
+	for key: String in _events:
+		while _events[key] < game.event_counts[key]:
+			_events[key] += 1
+			print("%s %d" % [key.to_upper(), _events[key]])
 	if game._hunter != _hunter:
 		_hunter = game._hunter
 		print("JAEGER %d %d" % [_hunter, game._alive.size()])

@@ -41,6 +41,21 @@ static func spawn_points(count: int) -> Array[Vector3]:
 	return result
 
 
+## Mögliche Plätze für versteckte Kisten (Boden-Mitte der Kiste): hinter Aufzugschächten, Automaten,
+## Kiosk und Gepäckwagen, zwischen Zugwagen und unten im Gleisbett. Fest, ohne Zufall; welche davon
+## in einer Runde benutzt werden, würfelt der Server.
+const CRATE_SPOTS: Array[Vector3] = [
+	Vector3(-30.5, 0.0, 5.45),   # hinter dem Aufzugschacht links
+	Vector3(30.5, 0.0, -5.45),   # hinter dem Aufzugschacht rechts
+	Vector3(30.3, 0.0, 0.0),     # hinter dem Kiosk
+	Vector3(8.0, 0.0, 5.65),     # hinter dem Automaten
+	Vector3(-29.5, 0.0, -5.65),  # hinter dem Automaten am Ende
+	Vector3(-11.0, 0.0, 4.15),   # hinter dem Gepäckwagen
+	Vector3(-20.8, GROUND_Y, -9.0), # zwischen zwei Zugwagen
+	Vector3(18.0, GROUND_Y, 7.4),   # im Gleisbett unter der Kante
+]
+
+
 ## Höhe des Bodens an dieser Stelle: Bahnsteig oder Gleisbett (der Zug zählt nicht).
 static func ground_height(pos: Vector3) -> float:
 	return 0.0 if absf(pos.x) <= HALF_X and absf(pos.z) <= HALF_Z else GROUND_Y
