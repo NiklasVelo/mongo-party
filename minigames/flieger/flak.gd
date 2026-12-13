@@ -122,7 +122,7 @@ func show_shot(index: int, burst: Vector3, flight: float) -> void:
 	tween.tween_callback(func() -> void:
 		var muzzle := barrel.global_position + (-barrel.global_basis.z) * 3.4
 		_muzzle_flash(muzzle, -barrel.global_basis.z)
-		Sfx.play_at("gewehr_1", muzzle, 4.0, 260.0, 0.08, 0.38)
+		Sfx.play_at("gewehr", muzzle, 4.0, 260.0, 0.08, 0.38)
 		# Rückstoß
 		var kick := create_tween()
 		kick.tween_property(barrel, "position:z", 0.6, 0.05)
