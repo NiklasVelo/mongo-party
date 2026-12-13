@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“ und „Leck im U-Boot“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“ und „Pointen-Battle“.
 
 ## Ordnerstruktur
 
@@ -1310,6 +1310,40 @@ Realismus.
 - Tests: `godot --headless --path . res://tools/mongo_boerse_test.tscn` (Marktregeln, Runde mit
   Handel, Gerücht, Crash, Abgang und Wertung, Bild mit 12 Spielern), über das Netz
   `tools/mongo_boerse_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+
+## Pointen-Battle
+
+Lückentexte mit der lustigsten Pointe füllen (Kennung `pointen_battle`, `minigames/pointen_battle/`).
+Passt gut zu Mongo Date: albern, nie anzüglich.
+
+- **Spieler:** 3 bis 12, nur solo. Alle stehen auf einer Bühne vor einem roten Vorhang, die Kamera ist
+  fest; darüber liegt die Anzeige (`pointen_hud.gd`) mit Lückentext, Eingabefeld bzw. den beiden
+  Pointen und rechts dem Punktestand.
+- **Ablauf:** Bis 6 Spieler zwei Runden, darüber eine (sonst dauert es zu lange). Jede Runde bekommt
+  jeder zwei Lückentexte („Das Schlimmste, was man beim ersten Date sagen kann: ___“) und hat 70 s
+  für beide Pointen (tippen + Enter, höchstens 60 Zeichen). Jeder Lückentext geht an genau zwei
+  Spieler (Ring über die gemischte Reihenfolge, also zwei verschiedene Gegner). Danach treten die
+  Pointen Duell für Duell **anonym** gegeneinander an; alle anderen stimmen per Klick ab (12 s,
+  vorbei, sobald alle abgestimmt haben). Erst bei der Auflösung treten die beiden Autoren ans
+  Mikrofon, und man sieht, von wem was war.
+- **Punkte:** 100 je Stimme, Abräumer (alle Stimmen) +100; die zweite Runde zählt doppelt. Wer
+  nichts schreibt, bekommt eine Ersatzpointe vom Spiel („Ähm … Kartoffel?“), die nie Punkte bringt.
+  Schreiben beide dasselbe (ohne Groß/klein und Satzzeichen am Ende), gibt es für keinen etwas. Die
+  meisten Punkte gewinnen, Gleichstand teilt den Platz.
+- **Mutation „Kurz und knapp“ (20 %):** Jede Pointe hat höchstens drei Wörter, der Rest wird
+  abgeschnitten (auch vom Server).
+- **Lückentexte:** `PROMPTS` in `rules.gd` (über 70; innerhalb eines Spiels kommt keiner
+  doppelt). Neue einfach ergänzen: genau eine Lücke `___`, höchstens 110 Zeichen, jugendfrei; der
+  Test prüft das.
+- **Netz:** Den Ablauf führt nur der Server. Er lost die Duelle mit der Saat der Runde aus, schickt
+  jedem nur seine eigenen Lückentexte (`_rpc_prompts`), prüft Pointen (`_rpc_answer`: eigenes Duell,
+  nur einmal, gesäubert) und Stimmen (`_rpc_vote`: kein Autor, nur einmal), schickt das Duell ohne
+  Namen (`_rpc_duel`, je Empfänger mit „darfst abstimmen“) und dann die Auflösung mit Punkten
+  (`_rpc_reveal`). Abgänge: Ihre Pointen bleiben im Duell, sie selbst werden nicht mehr gewertet.
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/pointen_battle_test.tscn` (Texte, Duell-Auslosung,
+  Säubern, Punkte, zwei ganze Runden mit ungültigen Eingaben, Ersatz- und gleichen Pointen, Abgang,
+  Mutation, Bild mit 12 Spielern), über das Netz `tools/pointen_battle_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Einstellungen
 
