@@ -522,6 +522,11 @@ der `info.tres`; braucht eine Karte mehr Platz, werden alle Felder höher.
 (W, A, S, D oder Leertaste), für alle dieselbe Folge. Wer sich verdrückt, ist 1,5 s gesperrt und
 bekommt danach die nächste Taste. Der Server prüft Taste und Sperre.
 
+**Tasten-Duell „Jede Taste“ (15 %):** Jeder neue Tastendruck zählt, egal welche Taste (nicht
+Esc, kein Echo beim Gedrückthalten). Der Weg zum Server ist derselbe wie im Normalfall
+(`_rpc_press`, höchstens `MAX_PRESS_RATE` pro Sekunde); die Säule wächst wie sonst. Bots drücken
+wie im Normalfall. Eigener Rekord wie bei jeder Mutation.
+
 **Tasten-Duell „Marathon“ (20 %):** Die Runde dauert 90 s statt 20 s (`MARATHON_DURATION`).
 Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist ohnehin eigen.
 
@@ -1571,8 +1576,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Alle anderen sind die Gejagten und laufen über einen Bahnsteig. Wen der Schläger trifft, fliegt
   wie ein Baseball davon (hohe Flugbahn mit Leuchtspur, am Ende liegt er auf dem Boden) und ist
   raus. Der Jäger steht die ersten 4 s still, damit die Gejagten loslaufen können.
-- **Zeit:** 60 s bei 2 Spielern, für jeden weiteren Spieler 10 s mehr (`Tung.time_limit`, 12
-  Spieler = 160 s). Erwischt der Jäger alle, gewinnt er; sonst gewinnen die Überlebenden
+- **Zeit:** 10 s Grundzeit plus 10 s für jeden anwesenden Spieler, der Jäger zählt mit
+  (`Tung.time_limit`, 2 Spieler = 30 s, 12 Spieler = 130 s). Erwischt der Jäger alle, gewinnt er; sonst gewinnen die Überlebenden
   gemeinsam. Danach zählt, wer länger durchgehalten hat; der Jäger ist bei Misserfolg Letzter.
   Verlässt der Jäger das Spiel, gewinnen die Überlebenden; sind alle Gejagten weg, der Jäger.
 - **Jäger, Steuerung:** Linksklick schlagen (Kegel von 160° bis 2,8 m, 0,9 s Abklingzeit, danach

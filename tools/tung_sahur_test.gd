@@ -130,9 +130,9 @@ func _test_info() -> void:
 	for i in 300:
 		picked = picked or MinigameRegistry.pick(5, [], false).id == "tung_sahur"
 	_check(picked, "kommt nie dran")
-	# Zeitlimit: 1 Minute bei 2 Spielern, 10 Sekunden für jeden weiteren
-	_check(Tung.time_limit(2) == 60.0 and Tung.time_limit(3) == 70.0 and Tung.time_limit(8) == 120.0
-			and Tung.time_limit(12) == 160.0, "Zeitlimit stimmt nicht")
+	# Zeitlimit: 10 Sekunden Grundzeit plus 10 Sekunden für jeden anwesenden Spieler
+	_check(Tung.time_limit(2) == 30.0 and Tung.time_limit(3) == 40.0 and Tung.time_limit(8) == 90.0
+			and Tung.time_limit(12) == 130.0, "Zeitlimit stimmt nicht")
 	_check(info.max_duration > Tung.time_limit(12) + Tung.GRACE, "max_duration reicht nicht für 12 Spieler")
 	# Karte: Startplätze innerhalb, ohne zwei auf demselben Fleck
 	for count in [2, 5, 12]:
@@ -149,7 +149,7 @@ func _test_start() -> void:
 	var game := _start(PLAYERS, 3, false)
 	_check(game._hunter == 3, "Jäger nicht gesetzt")
 	_check(game._alive.size() == PLAYERS - 1 and not game._alive.has(3), "Gejagte falsch: %s" % [game._alive])
-	_check(is_equal_approx(game._time_left, 160.0), "Zeit bei 12 Spielern: %s" % game._time_left)
+	_check(is_equal_approx(game._time_left, 130.0), "Zeit bei 12 Spielern: %s" % game._time_left)
 	_check(game._avatars.avatars.size() == PLAYERS, "nicht alle Figuren")
 	_check(game._bat_held.visible and game._bat_held.is_inside_tree(), "Jäger ohne Schläger")
 	# Zufälliger Jäger, wenn nichts vorgegeben ist
@@ -381,7 +381,7 @@ func _test_leaving() -> void:
 
 func _test_two_players() -> void:
 	var game := _start(2, 2)
-	_check(is_equal_approx(game._time_left, 60.0), "Zeit bei zwei Spielern")
+	_check(is_equal_approx(game._time_left, 30.0), "Zeit bei zwei Spielern")
 	_park(game, [2, 1])
 	_put(game, 2, Vector3(0, 0.05, 0))
 	_put(game, 1, Vector3(0, 0.05, -1.0))

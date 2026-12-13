@@ -12,6 +12,15 @@ chance = 30
 controls = "{move_forward.1}, {move_left.1}, {move_back.1}, {move_right.1} und {jump}"
 replaces_description = true
 
+[sub_resource type="Resource" id="JedeTaste"]
+script = ExtResource("2_mutation")
+id = "jede_taste"
+title = "Jede Taste"
+description = "Jede Taste zählt! Hau so schnell du kannst auf der ganzen Tastatur herum."
+chance = 15
+controls = "Jede Taste"
+replaces_description = true
+
 [sub_resource type="Resource" id="Marathon"]
 script = ExtResource("2_mutation")
 id = "marathon"
@@ -34,4 +43,4 @@ max_duration = 110.0
 record = 1
 record_unit = "Anschläge"
 record_max = 1800.0
-mutations = Array[ExtResource("2_mutation")]([SubResource("Zufallstasten"), SubResource("Marathon")])
+mutations = Array[ExtResource("2_mutation")]([SubResource("Zufallstasten"), SubResource("JedeTaste"), SubResource("Marathon")])

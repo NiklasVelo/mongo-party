@@ -6,6 +6,7 @@ const MAX_ID_LENGTH := 32
 ## Bewegliche Teile -> Anzahl der Werte (Winkel in Grad, height in Metern)
 const JOINTS := { "arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1 }
 const EFFECTS: Array[String] = ["", "tears", "confetti", "pee"]
+const MAX_HAND_TEXT := 3
 const MIN_DURATION := 1.0
 const MAX_DURATION := 5.0
 
@@ -13,6 +14,9 @@ var id := ""
 var title := ""
 ## Kurzer Ruf, der über dem Namen erscheint (darf leer sein).
 var text := ""
+## Kurze Rufe, die den Händen folgen (z. B. "6" und "7"); leer = keiner.
+var hand_text_l := ""
+var hand_text_r := ""
 ## Reihenfolge im Auswahlrad (klein = zuerst).
 var order := 1000
 ## Dauer (s)
@@ -34,6 +38,9 @@ func read(new_id: String, data: Variant) -> String:
 		return "Dateiname leer oder zu lang"
 	if not data.get("name") is String or not data.get("text", "") is String:
 		return "'name' und 'text' müssen Texte sein"
+	for key: String in ["hand_l", "hand_r"]:
+		if not data.get(key, "") is String or data.get(key, "").length() > MAX_HAND_TEXT:
+			return "'%s' muss ein kurzer Text sein" % key
 	for key: String in ["order", "duration", "cycle"]:
 		if not _is_number(data.get(key, 1.0)):
 			return "'%s' muss eine Zahl sein" % key
@@ -51,6 +58,8 @@ func read(new_id: String, data: Variant) -> String:
 	id = new_id
 	title = data["name"]
 	text = data.get("text", "")
+	hand_text_l = data.get("hand_l", "")
+	hand_text_r = data.get("hand_r", "")
 	order = int(data.get("order", order))
 	duration = clampf(data.get("duration", duration), MIN_DURATION, MAX_DURATION)
 	cycle = clampf(data.get("cycle", duration), 0.2, duration)

@@ -14,9 +14,9 @@ const Map := preload("res://minigames/tung_sahur/tung_map.gd")
 const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 
-## Sekunden Zeitlimit: 60 bei zwei Spielern, für jeden weiteren 10 mehr.
-const TIME_BASE := 60.0
-const TIME_PER_EXTRA := 10.0
+## Sekunden Zeitlimit: 10 Grundzeit plus 10 für jeden anwesenden Spieler (der Jäger zählt mit).
+const TIME_BASE := 10.0
+const TIME_PER_PLAYER := 10.0
 ## So lange steht der Jäger am Anfang still, die Gejagten laufen los.
 const GRACE := 4.0
 const HUNTER_SPEED := 1.1
@@ -161,7 +161,7 @@ var _glowing_ids := {}
 
 ## Zeitlimit in Sekunden für so viele Spieler.
 static func time_limit(count: int) -> float:
-	return TIME_BASE + TIME_PER_EXTRA * maxf(0.0, count - 2.0)
+	return TIME_BASE + TIME_PER_PLAYER * maxf(0.0, float(count))
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
