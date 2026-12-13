@@ -941,7 +941,8 @@ func _test_team_sizes() -> void:
 	# Die anderen Minispiele teilen auf wie immer
 	for path: String in MinigameRegistry.MINIGAMES:
 		var other: MinigameInfo = load(path)
-		if other == info:
+		# uneven_teams teilt absichtlich auch ungleich auf (z. B. 3 gegen 2), dafür gilt die Rechnung unten nicht
+		if other == info or other.uneven_teams:
 			continue
 		_check(other.team_sizes.is_empty(), other.id + " hat Teamgrößen")
 		for n in range(1, 9):
