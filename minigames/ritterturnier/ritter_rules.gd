@@ -18,6 +18,10 @@ const RIDER_HEIGHT := 0.62 # Sattelhöhe der Figur über dem Boden (wie beim Sho
 const FULL := 0.12
 const GOOD := 0.35
 const GRAZE := 0.6
+## Die Treffer-Zonen (Volltreffer, Treffer, Streifschuss) werden mit jedem Ritt des Turniers
+## schmaler: je Ritt um SHRINK_STEP, nie unter MIN_ZONE_SCALE (Anteil der Grundbreite).
+const SHRINK_STEP := 0.08
+const MIN_ZONE_SCALE := 0.5
 ## Zeigertempo (Hin und Her je Sekunde) im ersten Ritt; jeder weitere wird schneller.
 const BASE_RATE := 0.7
 const RATE_STEP := 0.15
@@ -33,6 +37,13 @@ static func rate(number: int) -> float:
 	return minf(MAX_RATE, BASE_RATE + RATE_STEP * number)
 
 
+## Breite der Treffer-Zonen (1 = Grundbreite) im Ritt pass_number (0 = erster) der Turnierrunde
+## tour_round (1 = erste). Zählt über alle Ritte des Turniers, Stechen eingeschlossen.
+static func zone_scale(tour_round: int, pass_number: int) -> float:
+	var stage := maxi(0, tour_round - 1) * PASSES + maxi(0, pass_number)
+	return maxf(MIN_ZONE_SCALE, 1.0 - SHRINK_STEP * stage)
+
+
 ## Zeigerwert in [-1, 1] (Dreieckswelle, also überall gleich schnell): 0 ist die Mitte des
 ## Schilds. elapsed: Sekunden seit dem Start des Ritts.
 static func aim(phase: float, pass_rate: float, elapsed: float) -> float:
@@ -41,21 +52,21 @@ static func aim(phase: float, pass_rate: float, elapsed: float) -> float:
 
 
 ## Punkte für einen Zeigerwert: 3 Volltreffer, 2 Treffer, 1 Streifschuss, 0 daneben.
-static func points(value: float) -> int:
+static func points(value: float, scale := 1.0) -> int:
 	var a := absf(value)
-	if a <= FULL:
+	if a <= FULL * scale:
 		return 3
-	if a <= GOOD:
+	if a <= GOOD * scale:
 		return 2
-	if a <= GRAZE:
+	if a <= GRAZE * scale:
 		return 1
 	return 0
 
 
-static func points_text(value: float, locked: bool) -> String:
+static func points_text(value: float, locked: bool, scale := 1.0) -> String:
 	if not locked:
 		return "Lanze nicht gesenkt"
-	return ["Daneben", "Streifschuss", "Treffer", "Volltreffer"][points(value)]
+	return ["Daneben", "Streifschuss", "Treffer", "Volltreffer"][points(value, scale)]
 
 
 ## Zurückgelegter Weg (m) seit dem Start: antraben, Galopp, nach der Mitte bremsen.

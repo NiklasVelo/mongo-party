@@ -84,6 +84,18 @@ func _test_aim() -> void:
 			"Zeiger wird nicht schneller")
 	_check(Rules.points(0.0) == 3 and Rules.points(-0.2) == 2 and Rules.points(0.5) == 1 and Rules.points(-0.9) == 0,
 			"Zonen falsch")
+	# Zonen werden von Ritt zu Ritt schmaler, mit Untergrenze
+	var prev := 2.0
+	for stage in 12:
+		var sc := Rules.zone_scale(1 + stage / Rules.PASSES, stage % Rules.PASSES)
+		_check(sc <= prev and sc >= Rules.MIN_ZONE_SCALE, "Zonenbreite %d: %.2f" % [stage, sc])
+		prev = sc
+	_check(Rules.zone_scale(1, 0) == 1.0 and is_equal_approx(Rules.zone_scale(50, 0), Rules.MIN_ZONE_SCALE)
+			and Rules.zone_scale(2, 0) < Rules.zone_scale(1, 2), "Zonenbreite Anfang/Ende/Rundenwechsel")
+	_check(Rules.points(0.1, Rules.MIN_ZONE_SCALE) == 2 and Rules.points(0.3, Rules.MIN_ZONE_SCALE) == 1
+			and Rules.points(0.5, Rules.MIN_ZONE_SCALE) == 0 and Rules.points(0.05, Rules.MIN_ZONE_SCALE) == 3,
+			"Zonen bei Mindestbreite falsch")
+	_check(Rules.points_text(0.1, true, Rules.MIN_ZONE_SCALE) == "Treffer", "Text bei schmalen Zonen")
 	_check(Rules.points_text(0.0, false) == "Lanze nicht gesenkt" and Rules.points_text(0.0, true) == "Volltreffer",
 			"Texte falsch")
 
@@ -223,7 +235,7 @@ func _test_points() -> void:
 	var b: int = game._duel[1]
 	for ride in 3:
 		_check(game._pass == ride, "Ritt %d fehlt" % (ride + 1))
-		_impact(game, 0.9, 0.3) # 0 gegen 2
+		_impact(game, 0.9, 0.2) # 0 gegen 2
 		if ride < 2:
 			_check(game._state == game.State.PASS_RESULT, "nach Ritt %d schon entschieden" % (ride + 1))
 			game._timer = 0.0
