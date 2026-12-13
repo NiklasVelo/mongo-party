@@ -823,6 +823,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - E: Hupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
 - HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
+- Mutation **„Verdrehte Steuerung“** (20 %, `MIXED_UP`): nur eine Runde, dafür sind Gas/Bremse und
+  links/rechts vertauscht (nur beim Menschen, Bots fahren normal). Rekord und Bestenliste
+  „Schnellste Runde“ zählen dann nicht. Test: Server mit `--minigame kartrennen --mutation verdreht`.
 
 ## Bodenlava
 
