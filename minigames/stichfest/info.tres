@@ -6,11 +6,11 @@
 script = ExtResource("1_info")
 id = "stichfest"
 title = "Stichfest"
-description = "Kartenspiel an Deck: Sag an, wie viele Stiche du machst, und triff deine Ansage genau. Kapitäne, Meuterei und Pulverfass mischen mit."
+description = "Kartenspiel an Deck: Sag an, wie viele Stiche du machst, und triff deine Ansage genau. Piraten, Meerjungfrauen, Skull King und viele Sonderkarten mischen mit."
 controls = "Maus: Ansage und Karte anklicken"
 scene_path = "res://minigames/stichfest/stichfest.tscn"
 supports_solo = true
 supports_teams = false
 min_players = 2
 max_players = 12
-max_duration = 420.0
+max_duration = 900.0

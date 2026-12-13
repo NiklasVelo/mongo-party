@@ -1,0 +1,28 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://minigames/uboot_flut/uboot_flut.gd" id="1_uboot"]
+[ext_resource type="Script" path="res://core/character/avatar_sync.gd" id="2_sync"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.02, 0.05, 0.08, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.42, 0.48, 0.55, 1)
+ambient_light_energy = 0.6
+fog_enabled = true
+fog_light_color = Color(0.05, 0.12, 0.16, 1)
+fog_density = 0.008
+fog_sky_affect = 0.0
+
+[node name="UbootFlut" type="Node3D"]
+script = ExtResource("1_uboot")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="World" type="Node3D" parent="."]
+
+[node name="Avatars" type="Node3D" parent="."]
+script = ExtResource("2_sync")
+
+[node name="HUD" type="CanvasLayer" parent="."]

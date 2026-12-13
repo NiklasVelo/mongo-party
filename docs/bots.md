@@ -38,7 +38,8 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Pferderennen | Tippverzögerung ×Reaktion. Es gibt keine Quoten (der Sieger ist rein zufällig), also tippt jeder Bot zufällig. |
 | Klavier-Hero | Trefferquote 80 % (mittel; leicht 65 %, schwer 94 %), Zeitfehler ±35 ms/±50 ms nach Stärke. |
 | Showdown | Reaktion nach „ZIEH!“ und Nachladepause ×Reaktion, Zielfehler nach Stärke. |
-| Stichfest | Wartezeit vor Ansage und Karte ×Reaktion. Ansage: Kapitäne und Trumpf ab 8 zählen als ein Stich, andere Zahlen ab 11 als halber. Braucht der Bot noch Stiche, spielt er die stärkste erlaubte Karte, sonst die schwächste (dieselbe Wahl trifft der Server für Spieler, deren Zeit abläuft). |
+| Stichfest | Wartezeit vor Ansage und Karte ×Reaktion. Ansage: Skull King, Piraten und Trumpf ab 8 zählen als ein Stich, andere Zahlen ab 11 als halber. Braucht der Bot noch Stiche, spielt er die stärkste erlaubte Karte, sonst die schwächste (Wal und Kraken gelten als schwächste Karten und werden so losgeworden; dieselbe Wahl trifft der Server für Spieler, deren Zeit abläuft). |
+| Mongo-Börse | Alle 0,6–1,5 s ×Reaktion ein Auftrag. Glaubt frischen Gerüchten (85 %): kauft bei „steigt“ so viel wie geht, verkauft bei „fällt“ alles. Verkauft bei einer Crash-Warnung die betroffene Aktie (80 %). Löst zwischen 20 und 60 s einen Crash auf die Aktie aus, die die anderen am meisten halten und er selbst nicht. Sonst kauft oder verkauft er zufällig. Trefferquoten nach Stärke. |
 | Ritterturnier | Senkt die Lanze, wenn der Zeiger die Mitte kreuzt, mit einem Zeitfehler von bis zu ±0,08 s ×Zielfehler (mittel meist Treffer, ab und zu ein Volltreffer; leicht öfter Streifschüsse). Spätestens 0,15 s vor dem Zusammenstoß senkt er sie in jedem Fall. |
 | Scharfschützen | Zielt nur auf Gegner mit freier Sichtlinie (Raycast gegen das Level); sieht er niemanden, schaut er nach 0,5 s neu. Zielfehler und Schussabstand nach Stärke. |
 | Lasertag | Zielwahl nur unter sichtbaren Gegnern (Raycast). Ohne Sicht läuft der Bot zur letzten bekannten Position, danach zu zufälligen Startpunkten (Wegpunkte der Karte). Reaktionszeit und Zielwackeln nach Stärke. |
@@ -47,6 +48,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Tung Tung Tung Sahur | Jäger läuft zum nächsten sichtbaren Gejagten (Raycast gegen Säulen/Wände), sonst zur letzten gesehenen Stelle, danach zu zufälligen Punkten der Bahn. Reaktionszeit nach dem Sichten und Schlagfehler nach Stärke. Gejagte holen Kisten auf dem Bahnsteig, werfen/legen Fallen und zünden bei Nähe den Boost. |
 | Kaiju-Alarm | Monster: läuft zum nächsten großen Haus und haut darauf, stampft bei Armee in der Nähe, Strahl auf Fahrzeuge oder eine Häuserreihe; Wartezeit ×Reaktion, Zielfehler nach Stärke. Armee: startet zuerst den Mecha, steigt in freie Panzer und Jets, sucht sonst einen Platz mit freier Sicht im Ring um das Monster (Wegpunkte über die Straßenkreuzungen) und schießt nach einer Reaktionszeit; Zielfehler nach Stärke. |
 
+| Leck im U-Boot | Bedenkzeit nach dem Alarm (0,5–3 s) ×Reaktion. Danach ein zufälliger Raum (30 % bleiben, wenn sie schon in einem stehen), Weg über die Mittellinie durch die Gänge. |
 Alle anderen Minispiele haben Bots wie bisher, ohne Stärke.
 
 ## Testen
