@@ -275,7 +275,7 @@ func _on_round(round_number: int, seconds: float) -> void:
 	_center_label.text = ""
 	_bot_room = -1
 	if _siren and is_instance_valid(_siren):
-		_siren.stop()
+		_siren.queue_free()
 	_siren = Sfx.play("sirene", -9.0, 0.0, self)
 	if round_number > 1:
 		Sfx.play("schieben", -14.0, 0.05, self)
@@ -286,7 +286,7 @@ func _on_flood(flooded: Array[int]) -> void:
 	_flooded = flooded
 	NetworkManager.log_info("U-Boot-Flut Runde %d: %s" % [_round, ",".join(flooded.map(str))])
 	if _siren and is_instance_valid(_siren):
-		_siren.stop()
+		_siren.queue_free()
 	_siren = null
 	_center_label.text = "Wasser im %s!" % " und im ".join(flooded.map(func(i: int) -> String: return Rules.ROOMS[i]))
 	Sfx.play("schieben", -8.0, 0.05, self, 0.8)
@@ -319,7 +319,7 @@ func _on_game_over(winners: Array[int]) -> void:
 	_ending = true
 	_phase = Phase.OVER
 	if _siren and is_instance_valid(_siren):
-		_siren.stop()
+		_siren.queue_free()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 	for id in winners:
