@@ -1866,12 +1866,12 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft schiebt er in
   Richtung der Nase), **E** Ballkamera an/aus, **Mausrad gedrückt** nach hinten schauen.
 - **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 42 + 2,5 m je Spieler, Länge 62 + 3,5 m,
-  Torbreite 11 + 0,3 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 6 m hoch und 5,5 m
+  Torbreite 16 + 0,4 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 8,5 m hoch und 6,5 m
   tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
   (+100, 10 s) und 6 kleine (+25, 4 s). Startplätze: je Team eine Reihe in der eigenen Hälfte.
 - **Autos:** das Kart aus dem Kartrennen (also mit dem Auto aus der Kosmetik), lackiert in Teamfarbe,
   dazu eine leuchtende Antennenkugel in Teamfarbe. Fahrphysik ohne Physik-Engine (`car_physics.gd`):
-  16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 4/s).
+  16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 2,9/s).
 - **Ball** (`ball_physics.gd`): Radius 1,9 m, Schwerkraft 13 m/s², Abprall 0,62, höchstens 42 m/s.
   Ein Auto ist für den Ball eine Kapsel; der Stoß hängt von der Annäherung und dem Tempo des Autos ab
   (flacher als die Berührung, sonst flöge der große Ball fast nur nach oben).
@@ -1903,10 +1903,6 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
   verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
   gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
-- Mutation **„Zwei Bälle“** (20 %, `TWO_BALLS`): zwei Bälle zugleich, beim Anstoß je 7 m links und rechts
-  der Mitte. Sie prallen voneinander ab (`BallPhysics.collide_pair`, Server und Vorhersage gleich). Jeder
-  Ball hat eigenen Stoß-Abgleich (`_rpc_touch`/`_rpc_ball` mit Ballnummer); ein Tor mit einem von beiden
-  zählt, danach Anstoß mit beiden. Ballkamera und Bots nehmen den nächsten Ball.
 - **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N),
   Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
 - **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
