@@ -61,6 +61,13 @@ func _frames(count: int) -> void:
 		await get_tree().process_frame
 
 
+## Auf Physik-Ticks warten: Der Server rechnet in `_physics_process` (Kisten, Fallen), und ohne Bildschirm
+## laufen Bildframes schneller als Ticks, so dass `_frames` dafür zu kurz sein kann.
+func _ticks(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
@@ -456,15 +463,15 @@ func _test_crates() -> void:
 	var second: Dictionary = game._crates[1]
 	_park(game, [3, 4])
 	_put(game, 3, Map.CRATE_SPOTS[first["spot"]])
-	await _frames(2)
+	await _ticks(3)
 	_check(first["active"] and game._carry.is_empty(), "Jäger hebt eine Kiste auf")
 	first["kind"] = Tung.Trap.MINE
 	_put(game, 4, Map.CRATE_SPOTS[first["spot"]] + Vector3(0.5, 0, 0))
-	await _frames(2)
+	await _ticks(3)
 	_check(game._carry.get(4, -1) == Tung.Trap.MINE and not first["active"], "Kiste nicht aufgehoben: %s" % [game._carry])
 	_check(not game._crate_nodes[0].visible and game._crate_nodes[1].visible, "Kisten-Anzeige")
 	_put(game, 4, Map.CRATE_SPOTS[second["spot"]])
-	await _frames(2)
+	await _ticks(3)
 	_check(second["active"] and game._carry.size() == 1, "zweite Falle aufgehoben")
 	# Nachschub nach der Wartezeit, mit neuem Inhalt
 	first["wait"] = 0.02
