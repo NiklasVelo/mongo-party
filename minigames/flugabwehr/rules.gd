@@ -12,7 +12,7 @@ enum Kind { BOMBER, FIGHTER }
 const ROUND_TIME := 150.0
 ## Vorbereitung: Alle laufen zu ihren Geräten, dann kommen die ersten Flugzeuge
 const PREP_TIME := 20.0
-## So nah (m) muss man am eigenen Gerät stehen, um sich mit E daran zu setzen
+## So nah (m) muss man an einem freien Gerät des eigenen Teams stehen, um sich mit E daran zu setzen
 const SIT_RANGE := 3.4
 ## Abstand der Zonenmitten; die Mauer steht genau dazwischen
 const ZONE_SPACING := 210.0
@@ -57,8 +57,13 @@ const KINDS := {
 }
 const CRASH_GRAVITY := 11.0
 
-## [{ "id", "team", "role", "slot", "pos" }], gleiche Reihenfolge auf allen Rechnern
+## [{ "id", "home", "team", "role", "slot", "pos" }], gleiche Reihenfolge auf allen Rechnern.
+## id: wer gerade daran sitzt (-1 = frei, setzt der Server). home: Vorschlag aus der Auslosung,
+## danach laufen die Bots und dorthin setzt der Server, wer sich bis zum Ende der Vorbereitung
+## nicht selbst hingesetzt hat (falls frei).
 var stations: Array = []
+## Spieler-ID -> Team
+var team_of: Dictionary = {}
 ## Flugplan, siehe make_schedule()
 var planes: Array = []
 var team_count := 1
@@ -87,8 +92,9 @@ static func wall_xs(count: int) -> Array[float]:
 	return result
 
 
-## Rollen zufällig, aber auf allen Rechnern gleich (Saat der Runde). Ohne Teams spielt einer allein
-## ein Team (nur beim Testen mit zu wenigen Spielern).
+## Jedes Team bekommt so viele Geräte, wie es Spieler hat. Wer sich an welches setzt, entscheiden
+## die Spieler selbst; die Auslosung (Saat der Runde) liefert nur den Vorschlag "home". Ohne Teams
+## spielt einer allein ein Team (nur beim Testen mit zu wenigen Spielern).
 func build_stations(players: Array[int], teams: Array, seed_value: int) -> void:
 	var groups: Array = teams.duplicate(true) if not teams.is_empty() else [players.duplicate()]
 	team_count = groups.size()
@@ -96,8 +102,11 @@ func build_stations(players: Array[int], teams: Array, seed_value: int) -> void:
 	rng.seed = seed_value
 	var flak := flak_per_team(groups)
 	stations.clear()
+	team_of.clear()
 	for team in groups.size():
 		var ids: Array = groups[team].duplicate()
+		for id: int in ids:
+			team_of[id] = team
 		ids.sort()
 		for i in range(ids.size() - 1, 0, -1):
 			var j := rng.randi_range(0, i)
@@ -114,7 +123,7 @@ func build_stations(players: Array[int], teams: Array, seed_value: int) -> void:
 					12.0 if is_flak else -28.0)
 			# Versetzt, damit es nicht wie auf dem Exerzierplatz aussieht
 			pos.z += (4.0 if slot % 2 == 1 else 0.0) * (1.0 if is_flak else -1.0)
-			stations.append({ "id": ids[k], "team": team, "role": Role.FLAK if is_flak else Role.LIGHT,
+			stations.append({ "id": -1, "home": ids[k], "team": team, "role": Role.FLAK if is_flak else Role.LIGHT,
 					"slot": slot, "pos": pos })
 
 
@@ -132,15 +141,38 @@ func spawn_points() -> Dictionary:
 		for k in members.size():
 			var a := TAU * k / members.size()
 			var pos := center + Vector3(cos(a) * radius, 0.0, sin(a) * radius)
-			result[members[k]["id"]] = [pos, atan2(pos.x - center.x, pos.z - center.z)]
+			result[members[k]["home"]] = [pos, atan2(pos.x - center.x, pos.z - center.z)]
 	return result
 
 
+## Gerät, an dem id gerade sitzt, sonst -1
 func station_of(id: int) -> int:
 	for i in stations.size():
 		if stations[i]["id"] == id:
 			return i
 	return -1
+
+
+func home_of(id: int) -> int:
+	for i in stations.size():
+		if stations[i]["home"] == id:
+			return i
+	return -1
+
+
+## Nächstes freies Gerät des Teams (Abstand am Boden), höchstens max_dist entfernt; sonst -1
+func nearest_free(team: int, pos: Vector3, max_dist := INF) -> int:
+	var best := -1
+	var best_dist := max_dist
+	for i in stations.size():
+		var st: Dictionary = stations[i]
+		if st["team"] != team or st["id"] >= 0:
+			continue
+		var d := Vector2(pos.x - st["pos"].x, pos.z - st["pos"].z).length()
+		if d <= best_dist:
+			best_dist = d
+			best = i
+	return best
 
 
 # --- Flugplan ---------------------------------------------------------------------------
@@ -166,6 +198,9 @@ func make_schedule(seed_value: int) -> void:
 		var data: Dictionary = KINDS[kind]
 		var count := rng.randi_range(1, 2) + (1 if team_count > 2 else 0) if fighters \
 				else rng.randi_range(3, 4) + (1 if team_count > 2 else 0)
+		# Zum Warmwerden: Die ersten beiden Wellen sind kleiner
+		if wave < 2:
+			count = maxi(1, count - 1)
 		var speed := rng.randf_range(data["speed"].x, data["speed"].y)
 		var alt := rng.randf_range(115.0, 200.0) if fighters else rng.randf_range(150.0, 250.0)
 		for k in count:
