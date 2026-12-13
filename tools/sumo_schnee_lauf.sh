@@ -4,16 +4,17 @@
 # den der Server anerkennt, muss den Getroffenen wegstoßen. Dauert bis zu vier Minuten.
 # Aufruf (im Projektordner): tools/sumo_schnee_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 set -u
+GODOT=${GODOT:-godot}
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-7992}; BOTS=${3:-6}; MAX=270; fails=0
 rm -f "${O:?}"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 pids=()
-godot --headless --max-fps 60 --path . res://tools/sumo_schnee_netz_test.tscn -- --server --port "$PORT" --rounds 1 --quick \
+"$GODOT" --headless --max-fps 60 --path . res://tools/sumo_schnee_netz_test.tscn -- --server --port "$PORT" --rounds 1 --quick \
 	--minigame sumo_ring --mutation schneebaelle --mode solo --records "$O/rekorde.json" --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
 sleep 4
 for i in $(seq 1 "$BOTS"); do
-	godot --headless --max-fps 60 --path . res://tools/sumo_schnee_netz_test.tscn -- --no-intro --join --port "$PORT" --name "Bot$i" \
+	"$GODOT" --headless --max-fps 60 --path . res://tools/sumo_schnee_netz_test.tscn -- --no-intro --join --port "$PORT" --name "Bot$i" \
 		--bot --auto-ready --auto-start "$BOTS" --autoquit $MAX > "$O/bot$i.log" 2>&1 & pids+=($!)
 	sleep 0.4
 done
