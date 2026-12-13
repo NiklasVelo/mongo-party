@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“ und „Stichfest“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“ und „Mongo-Börse“.
 
 ## Ordnerstruktur
 
@@ -1243,6 +1243,37 @@ für Mongo Party angepasst.
 - Tests: `godot --headless --path . res://tools/stichfest_test.tscn` (Regeln, Punkte, ganzer
   Ablauf, ungültige Eingaben, Abgänge, Zeitablauf, Bild mit 12 Spielern), über das Netz
   `tools/stichfest_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+
+## Mongo-Börse
+
+Kurzes, chaotisches Börsenspiel (Kennung `mongo_boerse`, `minigames/mongo_boerse/`). Spielspaß vor
+Realismus.
+
+- **Spieler:** 2 bis 12, nur solo. Alle stehen als Händler hinter einem langen Tresen, die Kamera
+  ist fest; darüber liegt der Handelsbildschirm (`boerse_hud.gd`): eigenes Depot, Kursverlauf aller
+  Aktien, Rangliste, Handelstisch, Gerüchte und Eilmeldungen. Bedienung nur mit der Maus.
+- **Ablauf:** 90 s Handel, jeder startet mit 1.000 Talern. Fünf Aktien (Tung-Tung-AG,
+  Agnes-Tachyon-Labs, Kartoffel-Kraftwerke, Lava-Immobilien, Kissen & Söhne) schwanken live mit
+  Zufall und wechselndem Trend; in den letzten 20 s stärker. Knöpfe je Aktie: +1, +10, Max, −1, Alle.
+- **Kurswirkung:** Jeder Handel bewegt den Kurs vor der Abrechnung (4 % je 1.000 Taler). Wer kauft,
+  zahlt also schon mehr, wer verkauft, bekommt weniger; schnelles Hin und Her lohnt nie, gemeinsames
+  Kaufen treibt aber den Kurs.
+- **Eilmeldungen und Gerüchte:** Alle 6–9 s kommt eine Eilmeldung (+20 bis +50 % oder −20 bis −40 %,
+  teure Aktien fallen eher). 5–7 s vorher bekommt jeder mit 75 % heimlich ein Gerücht dazu („Oma
+  Gertrud: ‚Lava-Immobilien geht gleich baden!‘“); es stimmt in 65 % der Fälle, sonst nennt es die
+  falsche Richtung oder die falsche Aktie.
+- **Crash:** Jeder darf einmal pro Runde bei einer Aktie „Crash“ drücken. 5 s später fällt sie auf
+  45 %; die anderen sehen die Warnung erst 3 s vorher, danach verrät die Eilmeldung, wer es war.
+- **Wertung:** Vermögen (Bargeld + Aktien zum Schlusskurs), das meiste gewinnt. Rekord: höchstes
+  Vermögen in Talern.
+- **Netz:** Den Markt führt nur der Server (`market.gd`). Clients schicken Aufträge (`_rpc_trade`,
+  höchstens 8 pro Sekunde) und den Crash (`_rpc_crash`), der Server schickt alle 0,25 s Kurse und
+  Kontostände (`_rpc_state`), Gerüchte nur an den jeweiligen Spieler. Die Startkurse folgen aus der
+  Saat der Runde. Abgänge werden nicht mehr gewertet.
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/mongo_boerse_test.tscn` (Marktregeln, Runde mit
+  Handel, Gerücht, Crash, Abgang und Wertung, Bild mit 12 Spielern), über das Netz
+  `tools/mongo_boerse_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Einstellungen
 
