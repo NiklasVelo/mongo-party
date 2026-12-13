@@ -176,7 +176,8 @@ func _next_turn() -> void:
 			_groups = _rules.turn_groups()
 		# Wer inzwischen weg ist, wird übersprungen
 		group.assign((_groups.pop_front() as Array).filter(func(id: int) -> bool: return _rules.alive.has(id)))
-	var word := WordList.pick(_rules.level())
+	# Wird vorgelesen, keine Wörter mit 3 Buchstaben oder weniger (die Stimme spricht sie schlecht aus)
+	var word := WordList.pick(_rules.level(), WordList.MIN_SPOKEN_LENGTH if WordAudio.available() else 0)
 	if _swabian:
 		word = WordList.pick_swabian(_rules.level())
 	elif _symbols:

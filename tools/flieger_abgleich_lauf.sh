@@ -1,0 +1,25 @@
+#!/bin/bash
+# Flugzeuge (Kosmetik) über das echte Netz prüfen: 1 Server und 2 Clients ohne Fenster sehen das
+# Flugzeug des anderen, eine unbekannte Kennung wird zum Standard-Doppeldecker. Dauert etwa zehn Sekunden.
+# Aufruf (im Projektordner): tools/flieger_abgleich_lauf.sh AUSGABEORDNER [PORT]
+set -u
+GODOT=${GODOT:-godot}
+mkdir -p "${1:?Ausgabeordner fehlt}"
+O=$(realpath "$1"); PORT=${2:-7992}
+run() { exec "$GODOT" --headless --path . res://tools/flieger_abgleich_test.tscn -- --port "$PORT" "${@:2}" > "$O/$1.log" 2>&1; }
+# --unlock-all: Die Bots sind Gäste, ohne den Schalter ließe der Server die gesperrten Flugzeuge
+# nicht durch (das prüft tools/spieler_test.gd)
+run server --server --unlock-all & server=$!
+sleep 2
+# --bot: nichts wird gespeichert
+run client1 --bot --name Anna --plane flieger_dreidecker --other flieger_duesenflieger & c1=$!
+run client2 --bot --name Ben --plane flieger_duesenflieger --other flieger_dreidecker & c2=$!
+fails=0
+wait $c1 || fails=1
+wait $c2 || fails=1
+kill $server 2> /dev/null
+wait 2> /dev/null
+grep -hE "^(ok|FEHLER|ABGLEICH)|SCRIPT ERROR" "$O"/*.log
+grep -q "SCRIPT ERROR" "$O"/*.log && fails=1
+[ $fails = 0 ] && echo "alles gut"
+exit $fails

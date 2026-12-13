@@ -25,6 +25,9 @@ const MAX := 12
 ## Autos aus der Kosmetik (Kartrennen)
 const CARS: Array[String] = ["auto_badewanne", "auto_haifisch", "auto_monstertruck", "auto_quietscheente",
 		"auto_rakete", "auto_traktor"]
+## Flugzeuge aus der Kosmetik (Flieger)
+const PLANES: Array[String] = ["flieger_rennflieger", "flieger_dreidecker", "flieger_wasserflugzeug", "flieger_duesenflieger",
+		"flieger_papierflieger", "flieger_bruchpilot"]
 ## So nah dürfen sich zwei Startplätze höchstens sein (eine Figur ist rund 0,7 m breit).
 const MIN_GAP := 0.75
 ## Die Spieler haben dort keinen Boden unter den Füßen.
@@ -211,6 +214,10 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String) ->
 		for id in _ids:
 			if id % 7 > 0:
 				NetworkManager.players[id]["cosmetics"] = { "kart": CARS[id % 7 - 1] }
+	if info.id == "flieger": # alle Flugzeuge (Kosmetik) auf einmal, dazu Standard-Doppeldecker
+		for id in _ids:
+			if id % 7 > 0:
+				NetworkManager.players[id]["cosmetics"] = { "plane": PLANES[id % 7 - 1] }
 	GameManager._scores.clear()
 	var chances := {}
 	for m in info.mutations:
@@ -236,6 +243,10 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String) ->
 		for id in _ids:
 			var car: String = game._karts[id].car
 			_check(car == (CARS[id % 7 - 1] if id % 7 > 0 else ""), "%s: Spieler %d fährt „%s“" % [what, id, car])
+	if info.id == "flieger":
+		for id in _ids:
+			var model: String = game._planes[id].model
+			_check(model == (PLANES[id % 7 - 1] if id % 7 > 0 else ""), "%s: Spieler %d fliegt „%s“" % [what, id, model])
 	GameManager._advance() # Countdown
 	await _frames(2)
 	GameManager._advance() # los

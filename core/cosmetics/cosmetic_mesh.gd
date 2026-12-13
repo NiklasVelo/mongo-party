@@ -60,8 +60,8 @@ class Buffer:
 
 
 ## Knoten mit allen Kosmetiks { Platz: Kennung }, zum Einhängen unter "Model/Head" (Autos: unter
-## das Kart, Schuhe: unter das Bein). paint ist die Spielerfarbe für Teile mit der Farbe "spieler"
-## (nur Autos). flip spiegelt alles nach links (der linke Schuh).
+## das Kart, Flugzeuge: unter den Flieger, Schuhe: unter das Bein). paint ist die Spielerfarbe für
+## Teile mit der Farbe "spieler" (nur Autos und Flugzeuge). flip spiegelt alles nach links (der linke Schuh).
 static func make_node(ids: Dictionary, paint := Color.WHITE, flip := false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Cosmetics"
@@ -105,7 +105,7 @@ static func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance
 
 static func _pieces(cosmetic: Cosmetic, paint: Color, flip := false) -> Array:
 	var key := cosmetic.id
-	if cosmetic.slot == Cosmetic.KART_SLOT:
+	if cosmetic.slot in Cosmetic.VEHICLE_SLOTS:
 		key += "#" + paint.to_html(false)
 	if flip:
 		key += "#links"

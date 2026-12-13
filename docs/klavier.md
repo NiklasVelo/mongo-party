@@ -86,6 +86,25 @@ Klavierton wird berechnet. `--halt` setzt Fermaten, `--raster` macht den Anfang 
 in den ersten 20 s nur Noten auf jeder Halben). Die Zeit kommt aus Taktnummern, Verschiebungen in
 MIDI-Dateien aus Notensatz schaden also nicht.
 
+## Weg 4: Spielkarte neu setzen, Ton bleibt (Beethoven-Stücke)
+
+Die Noten der sechs Beethoven-Stücke aus Weg 3 (5. und 9. Sinfonie, Appassionata, beide Bagatellen) werden
+nicht mehr direkt von `klavier_aus_partitur.py` ausgedünnt, sondern von `tools/klavier_karten_neu.py`:
+
+```bash
+python3 tools/klavier_karten_neu.py [ID ...]     # schreibt nur noten.json, Ton und Zeiten bleiben
+```
+
+- Die ganze Melodie (Zeit, Beat, Tonhöhe, Dauer) steht in `tools/klavier_melodien/<id>.json`. Die Zeiten
+  sind auf den Ton der Aufnahme abgeglichen, also passt jede Note auf die Millisekunde.
+- `tools/klavier_karte.py` wählt daraus die Noten: Die Dichte steigt gleichmäßig von ruhig (1,5 bis 2 Noten/s)
+  bis zum Höhepunkt kurz vor dem Ende (leicht 3,4, mittel 4,8, schwer 6 Noten/s), immer auf einem festen
+  Raster (Halbe, Viertel, Achtel, Sechzehntel), damit der Rhythmus stimmt. Doppelgriffe kommen erst im letzten Fünftel.
+- Die Tasten folgen der Tonhöhe (hoch = rechts); ein Durchlauf über alle Töne sorgt dafür, dass die Richtung
+  stimmt, gleiche Töne auf einer Taste liegen und Tonschritte Nachbartasten bleiben.
+- `full` in `PIECES` (klavier_karten_neu.py) nimmt für ein Kennmotiv jede Note, z. B. das Kopfmotiv der 5. Sinfonie.
+- Die Karten der älteren Stücke (`klavier_stuecke.py`) bleiben wie sie sind.
+
 ## Prüfen und ausprobieren
 
 ```bash

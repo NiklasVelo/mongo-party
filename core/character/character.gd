@@ -114,7 +114,8 @@ func _on_players_changed() -> void:
 ## Verstecken), ist es die Kosmetik auch. under_crown: Siegerehrung, Hüte weichen der Krone.
 func set_cosmetics(ids: Dictionary, under_crown := false) -> void:
 	var clean := CosmeticRegistry.sanitize(ids)
-	clean.erase(Cosmetic.KART_SLOT) # das Auto gehört nicht auf den Kopf, es zeigt kart.gd
+	for vehicle: String in Cosmetic.VEHICLE_SLOTS:
+		clean.erase(vehicle) # Auto und Flugzeug gehören nicht auf den Kopf (kart.gd, biplane.gd)
 	var shoes: String = clean.get(Cosmetic.FEET_SLOT, "")
 	var face := CosmeticRegistry.get_cosmetic(clean.get("face", ""))
 	if face and face.full_head:
