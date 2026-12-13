@@ -38,6 +38,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Pferderennen | Tippverzögerung ×Reaktion. Es gibt keine Quoten (der Sieger ist rein zufällig), also tippt jeder Bot zufällig. |
 | Klavier-Hero | Trefferquote 80 % (mittel; leicht 65 %, schwer 94 %), Zeitfehler ±35 ms/±50 ms nach Stärke. |
 | Showdown | Reaktion nach „ZIEH!“ und Nachladepause ×Reaktion, Zielfehler nach Stärke. |
+| Ritterturnier | Senkt die Lanze, wenn der Zeiger die Mitte kreuzt, mit einem Zeitfehler von bis zu ±0,08 s ×Zielfehler (mittel meist Treffer, ab und zu ein Volltreffer; leicht öfter Streifschüsse). Spätestens 0,15 s vor dem Zusammenstoß senkt er sie in jedem Fall. |
 | Scharfschützen | Zielt nur auf Gegner mit freier Sichtlinie (Raycast gegen das Level); sieht er niemanden, schaut er nach 0,5 s neu. Zielfehler und Schussabstand nach Stärke. |
 | Lasertag | Zielwahl nur unter sichtbaren Gegnern (Raycast). Ohne Sicht läuft der Bot zur letzten bekannten Position, danach zu zufälligen Startpunkten (Wegpunkte der Karte). Reaktionszeit und Zielwackeln nach Stärke. |
 | Tung Tung Tung Sahur | Jäger läuft zum nächsten sichtbaren Gejagten (Raycast gegen Säulen/Wände), sonst zur letzten gesehenen Stelle, danach zu zufälligen Punkten der Bahn. Reaktionszeit nach dem Sichten und Schlagfehler nach Stärke. Gejagte holen Kisten auf dem Bahnsteig, werfen/legen Fallen und zünden bei Nähe den Boost. |
