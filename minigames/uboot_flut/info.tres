@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "uboot_flut"
+title = "Leck im U-Boot"
+description = "Alarm im sinkenden U-Boot: Lauf vor Ablauf des Countdowns in einen der vier Räume. Dann gehen die Luken zu und ein Raum läuft voll – wer dort oder im Gang steht, ist raus."
+controls = "{move} laufen · {jump} springen · Maus: Kamera · {spectate_prev}/{spectate_next} zuschauen"
+scene_path = "res://minigames/uboot_flut/uboot_flut.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 2
+max_players = 12
+max_duration = 300.0
+emotes_while_playing = true
