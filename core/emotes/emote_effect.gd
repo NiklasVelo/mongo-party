@@ -1,5 +1,5 @@
 extends CPUParticles3D
-## Teilchen zu einem Emote: "tears" (Tränen) oder "confetti". Nur Optik.
+## Teilchen zu einem Emote: "tears" (Tränen), "confetti" oder "pee" (Strahl). Nur Optik.
 ## Material wie in shader_warmup.gd (unshaded, Vertex-Farbe), also ohne Ruckler beim ersten Mal.
 
 static var _material: StandardMaterial3D
@@ -13,7 +13,20 @@ static func make(kind: String) -> CPUParticles3D:
 		_material.vertex_color_use_as_albedo = true
 	p.mesh = p._build(kind)
 	p.mesh.surface_set_material(0, _material)
+	for child in p.get_children():
+		(child as CPUParticles3D).mesh.surface_set_material(0, _material)
 	return p
+
+
+func _ready() -> void:
+	# Spritzer und Pfütze erst, wenn der Strahl unten ankommt
+	for child in get_children():
+		(child as CPUParticles3D).emitting = false
+	if get_child_count() > 0:
+		await get_tree().create_timer(lifetime).timeout
+		if emitting:
+			for child in get_children():
+				(child as CPUParticles3D).emitting = true
 
 
 func _build(kind: String) -> Mesh:
@@ -37,6 +50,8 @@ func _build(kind: String) -> Mesh:
 		drop.radial_segments = 6
 		drop.rings = 3
 		return drop
+	if kind == "pee":
+		return _build_pee()
 	position = Vector3(0, 2.1, 0)
 	amount = 40
 	lifetime = 1.3
@@ -60,7 +75,91 @@ func _build(kind: String) -> Mesh:
 	return piece
 
 
+## Gelber Strahl im Bogen nach vorn. Die Tropfen leben genau bis zum Boden (Füße der Figur,
+## flacher Boden angenommen); dort spritzt es und eine Pfütze wächst.
+func _build_pee() -> Mesh:
+	const START := Vector3(0, 0.68, -0.2)
+	const SPEED := 2.6
+	const GRAVITY := 9.8
+	var dir := Vector3(0, 0.45, -1).normalized()
+	var yellow := Color(1.0, 0.86, 0.15)
+	position = START
+	amount = 90
+	direction = dir
+	spread = 2.5
+	initial_velocity_min = SPEED * 0.97
+	initial_velocity_max = SPEED
+	gravity = Vector3(0, -GRAVITY, 0)
+	color = yellow
+	# Flugzeit bis zum Boden: y0 + vy*t - g/2*t² = 0
+	var vy := dir.y * SPEED
+	var t := (vy + sqrt(vy * vy + 2.0 * GRAVITY * START.y)) / GRAVITY
+	lifetime = t
+	var land := Vector3(0, -START.y, dir.z * SPEED * t)
+
+	var splash := _child_particles(land + Vector3(0, 0.03, 0), yellow.lightened(0.2))
+	splash.amount = 28
+	splash.lifetime = 0.35
+	splash.direction = Vector3.UP
+	splash.spread = 65.0
+	splash.initial_velocity_min = 0.6
+	splash.initial_velocity_max = 1.5
+	splash.gravity = Vector3(0, -9.0, 0)
+	splash.emission_shape = EMISSION_SHAPE_SPHERE
+	splash.emission_sphere_radius = 0.04
+	splash.mesh = _drop(0.022)
+
+	# Pfütze: wenige flache Scheiben, die langsam wachsen und lange liegen bleiben
+	var puddle := _child_particles(land + Vector3(0, 0.015, 0), yellow.darkened(0.1))
+	puddle.amount = 5
+	puddle.lifetime = 2.5
+	puddle.direction = Vector3.ZERO
+	puddle.spread = 0.0
+	puddle.initial_velocity_min = 0.0
+	puddle.initial_velocity_max = 0.0
+	puddle.gravity = Vector3.ZERO
+	puddle.emission_shape = EMISSION_SHAPE_SPHERE
+	puddle.emission_sphere_radius = 0.08
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.3))
+	grow.add_point(Vector2(0.6, 1.0))
+	grow.add_point(Vector2(1.0, 1.0))
+	puddle.scale_amount_curve = grow
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.16
+	disc.bottom_radius = 0.16
+	disc.height = 0.01
+	disc.radial_segments = 12
+	disc.rings = 1
+	puddle.mesh = disc
+	return _drop(0.03)
+
+
+func _child_particles(pos: Vector3, tint: Color) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.local_coords = false
+	p.position = pos
+	p.color = tint
+	add_child(p)
+	return p
+
+
+func _drop(radius: float) -> SphereMesh:
+	var drop := SphereMesh.new()
+	drop.radius = radius
+	drop.height = radius * 2.0
+	drop.radial_segments = 6
+	drop.rings = 3
+	return drop
+
+
 ## Keine neuen Teilchen mehr; verschwindet, wenn die letzten weg sind.
 func fade_out() -> void:
 	emitting = false
+	for child in get_children():
+		if child is CPUParticles3D:
+			child.emitting = false
+	if get_child_count() > 0:
+		get_tree().create_timer(2.7).timeout.connect(queue_free)
+		return
 	get_tree().create_timer(lifetime + 0.2).timeout.connect(queue_free)
