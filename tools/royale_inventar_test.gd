@@ -4,6 +4,7 @@ extends Node
 ## echten Tasten und Klicks. Zum Schluss scheidet Anna mit offenem Inventar aus. Jeder schreibt
 ## seinen Stand auf (STAND), Prüfungen stehen als „ok“ oder „FEHLER“ im Log.
 
+const NetzSelbstlauf := preload("res://tools/netz_selbstlauf.gd")
 const MainScene := preload("res://core/main.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const Rules := preload("res://minigames/battle_royale/br_rules.gd")
@@ -20,6 +21,9 @@ var _seen := ""
 
 
 func _ready() -> void:
+	if NetzSelbstlauf.run_if_direct(get_tree(), "tools/royale_inventar_lauf.sh"):
+		set_process(false)
+		return
 	get_tree().root.add_child.call_deferred(MainScene.instantiate()) # der GameManager sucht /root/Main
 	process_priority = 100
 	# Software-Grafik ist zu langsam zum Mitspielen: gezeichnet wird nur für die Bilder
