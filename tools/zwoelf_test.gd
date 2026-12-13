@@ -32,7 +32,7 @@ const FLYING: Array[String] = ["flieger", "battle_royale", "kartrennen", "seifen
 ## Jeder sieht nur die eigene Figur.
 const ALONE: Array[String] = ["lampenfieber"]
 ## Der Server verteilt beim Start neue Plätze; hier im Test ziehen die Figuren ohne Spieler nicht um.
-const SERVER_SPAWNS: Array[String] = ["scharfschuetzen", "sumo_ring", "lasertag", "runner_sniper", "verstecken", "flieger"]
+const SERVER_SPAWNS: Array[String] = ["scharfschuetzen", "sumo_ring", "kissenschlacht", "lasertag", "runner_sniper", "verstecken", "flieger"]
 
 var _failed := 0
 var _checks := 0
@@ -310,7 +310,7 @@ func _check_server_spawns(what: String, game: Minigame) -> void:
 	var spots: Array[Vector3] = []
 	var by_id := {}
 	match game.info.id:
-		"scharfschuetzen", "sumo_ring":
+		"scharfschuetzen", "sumo_ring", "kissenschlacht":
 			by_id = game.call("_choose_spawns", _ids)
 		"flieger":
 			by_id = game.call("_spawn_points", _ids)
