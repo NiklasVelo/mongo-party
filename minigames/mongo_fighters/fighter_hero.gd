@@ -33,6 +33,8 @@ const FighterPart := preload("res://minigames/mongo_fighters/fighter_part.gd")
 @export var special: FighterMove
 
 @export_group("Aussehen")
+## Hüte und Haare aus der Kosmetik ausblenden, weil der Held selbst etwas auf dem Kopf trägt.
+@export var hides_hat := false
 ## Größe der Figur (1 = normal). Die Trefferzone wächst mit.
 @export var body_scale := Vector3.ONE
 @export var parts: Array[FighterPart] = []

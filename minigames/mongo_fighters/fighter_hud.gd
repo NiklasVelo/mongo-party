@@ -38,15 +38,15 @@ func _ready() -> void:
 	for side in 2:
 		_build_bar(side)
 	_timer = _label(44, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(_timer, 0.5, 0.0, -80, 14, 160, 56)
+	_anchor(_timer, 0.5, 0.0, -80, 40, 160, 56)
 	_round = _label(18, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(_round, 0.5, 0.0, -150, 70, 300, 26)
+	_anchor(_round, 0.5, 0.0, -150, 96, 300, 26)
 	_message = _label(72, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_message, 0.5, 0.5, -600, -150, 1200, 96)
 	_sub = _label(28, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_sub, 0.5, 0.5, -600, -50, 1200, 40)
 	_bracket = _label(15, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_bracket, 1.0, 0.0, -400, 128, 380, 300)
+	_anchor(_bracket, 1.0, 0.0, -400, 156, 380, 300)
 	_bracket.modulate = Color(1, 1, 1, 0.85)
 	_hint = _label(16, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_hint, 0.5, 1.0, -620, -58, 1240, 50)
@@ -84,12 +84,12 @@ func _build_bar(side: int) -> void:
 	var ax := 0.0 if side == 0 else 1.0
 	var align := HORIZONTAL_ALIGNMENT_LEFT if side == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 	var name_label := _label(24, align)
-	_anchor(name_label, ax, 0.0, x, 14, BAR_WIDTH, 32)
+	_anchor(name_label, ax, 0.0, x, 40, BAR_WIDTH, 32)
 	_names.append(name_label)
 	var bar := Control.new()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bar)
-	_anchor(bar, ax, 0.0, x, 50, BAR_WIDTH, BAR_HEIGHT)
+	_anchor(bar, ax, 0.0, x, 76, BAR_WIDTH, BAR_HEIGHT)
 	var back := ColorRect.new()
 	back.color = Color(0.05, 0.05, 0.08, 0.85)
 	back.size = Vector2(BAR_WIDTH, BAR_HEIGHT)
@@ -106,10 +106,10 @@ func _build_bar(side: int) -> void:
 	_trails.append(trail)
 	_fills.append(fill)
 	var value := _label(16, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(value, ax, 0.0, x, 51, BAR_WIDTH, 24)
+	_anchor(value, ax, 0.0, x, 77, BAR_WIDTH, 24)
 	_hp_values.append(value)
 	var hero_label := _label(16, align)
-	_anchor(hero_label, ax, 0.0, x, 80, BAR_WIDTH, 24)
+	_anchor(hero_label, ax, 0.0, x, 106, BAR_WIDTH, 24)
 	_heroes.append(hero_label)
 
 
@@ -226,7 +226,7 @@ func build_cards(heroes: Array) -> void:
 			if event is InputEventMouseButton and event.pressed:
 				hero_clicked.emit(i))
 		_select.add_child(card)
-		_anchor(card, 0.5, 1.0, -total / 2.0 + i * (width + gap), -330, width, 250)
+		_anchor(card, 0.5, 1.0, -total / 2.0 + i * (width + gap), -352, width, 284)
 		var box := VBoxContainer.new()
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_theme_constant_override("separation", 3)
@@ -234,9 +234,10 @@ func build_cards(heroes: Array) -> void:
 		var title := _card_label(box, hero.title, 26, hero.accent.lightened(0.3))
 		title.uppercase = true
 		_card_label(box, hero.role, 15, Color(0.85, 0.85, 0.85))
-		var desc := _card_label(box, hero.description, 14, Color.WHITE)
+		var desc := _card_label(box, hero.description, 13, Color.WHITE)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.custom_minimum_size = Vector2(width - 24, 58)
+		desc.clip_text = false
+		desc.custom_minimum_size = Vector2(width - 24, 92)
 		_card_label(box, "Leben  " + _stars(hero.max_hp, 80.0, 130.0), 14, Color(0.6, 1.0, 0.6))
 		_card_label(box, "Tempo  " + _stars(hero.walk_speed, 3.5, 6.0), 14, Color(0.6, 0.85, 1.0))
 		_card_label(box, "Sprung " + _stars(hero.jump_speed + hero.air_jumps * 3.0, 8.0, 13.0), 14, Color(1.0, 0.85, 0.5))

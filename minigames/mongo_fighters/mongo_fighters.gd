@@ -295,7 +295,8 @@ func _end_fight(index: int, winner: int, loser: int, reason: String) -> void:
 	_score[loser] = _round_no - 1
 	if NetworkManager.players.has(winner):
 		_next.append(winner)
-	NetworkManager.log_info("Mongo Fighters: %s besiegt %s (%s)" % [get_player_name(winner), get_player_name(loser), reason])
+	NetworkManager.log_info("Mongo Fighters: %s besiegt %s (%s, Leben %d:%d)" % [get_player_name(winner), get_player_name(loser),
+			reason, ceili(float(fight["hp"].get(winner, 0.0))), ceili(float(fight["hp"].get(loser, 0.0)))])
 	_on_fight_over(index, winner, loser, reason)
 	rpc_clients(&"_rpc_fight_over", index, winner, loser, reason)
 	if _fights.all(func(f: Dictionary) -> bool: return f["over"]):
@@ -1143,6 +1144,8 @@ func _update_hud() -> void:
 		_hud.set_fighter(0, "", Color.WHITE, "", 0, 1)
 		_hud.set_fighter(1, "", Color.WHITE, "", 0, 1)
 		_hud.set_special("")
+		_hud.set_bracket("")
+		_hud.set_round("")
 		_hud.set_hint(Keybinds.fill("{move_left}/{move_right} Held wählen · {jump} bestätigen (Gamepad: Stick, A)"))
 		_refresh_select(false)
 		return

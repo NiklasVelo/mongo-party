@@ -58,6 +58,8 @@ func setup(p_peer_id: int, p_hero: FighterHero) -> void:
 	_legs = [character.get_node("Model/LegL"), character.get_node("Model/LegR")]
 	_outline = ShaderMaterial.new()
 	_outline.shader = preload("res://core/character/outline.gdshader")
+	# Nach Character (der bei Änderungen die ganze Kosmetik neu anzieht) den Hut wieder abnehmen
+	NetworkManager.players_changed.connect(_fit_cosmetics, CONNECT_DEFERRED)
 	set_hero(p_hero)
 
 
@@ -70,6 +72,7 @@ func set_hero(p_hero: FighterHero) -> void:
 		part.queue_free()
 	_parts.clear()
 	character.scale = hero.body_scale
+	_fit_cosmetics()
 	var player_color := NetworkManager.get_player_color(peer_id)
 	for part: FighterPart in hero.parts:
 		var holder := character.get_node_or_null(ATTACH_PATHS.get(part.attach, "Model")) as Node3D
@@ -94,6 +97,16 @@ func set_hero(p_hero: FighterHero) -> void:
 		mesh.material_override = mat
 		holder.add_child(mesh)
 		_parts.append(mesh)
+
+
+## Kosmetik des Spielers, ohne Hut, wenn der Held selbst einen Kopfschmuck hat.
+func _fit_cosmetics() -> void:
+	if character == null or hero == null or not NetworkManager.players.has(peer_id):
+		return
+	var ids: Dictionary = NetworkManager.get_player_cosmetics(peer_id).duplicate()
+	if hero.hides_hat:
+		ids.erase("hair")
+	character.set_cosmetics(ids)
 
 
 func _make_mesh(part: FighterPart) -> Mesh:

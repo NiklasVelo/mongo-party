@@ -48,11 +48,10 @@ func build(p_index: int) -> void:
 	_box(Vector3(SPACING, 0.2, 30.0), Vector3(0, -0.7, -2.0), SurfaceMaterial.make(Color(0.32, 0.36, 0.3), SurfaceMaterial.Kind.STONE))
 	# Pfosten an den Wänden mit Seilen dazwischen
 	var post_mat := SurfaceMaterial.make(theme[1], SurfaceMaterial.Kind.PLASTER)
+	# Nur hinten: Vorn würden Pfosten den Kampf an der Wand verdecken
 	for side in [-1.0, 1.0]:
 		_box(Vector3(0.35, 2.6, 0.35), Vector3(side * (half + 0.25), 1.3, -1.2), post_mat)
-		_box(Vector3(0.35, 2.6, 0.35), Vector3(side * (half + 0.25), 1.3, 1.8), post_mat)
-		for h in [0.8, 1.5, 2.2]:
-			_box(Vector3(0.06, 0.06, 3.0), Vector3(side * (half + 0.25), h, 0.3), _flat(Color(0.95, 0.95, 0.9)))
+		_box(Vector3(0.35, 0.5, 0.35), Vector3(side * (half + 0.25), 0.25, 1.8), post_mat)
 	for h in [0.8, 1.5, 2.2]:
 		_box(Vector3(half * 2.0 + 0.5, 0.06, 0.06), Vector3(0, h, -1.2), _flat(Color(0.95, 0.95, 0.9)))
 	# Zuschauerbank und Rückwand mit Fahnen
@@ -62,9 +61,9 @@ func build(p_index: int) -> void:
 		_box(Vector3(0.15, BENCH_TOP - 0.12, 0.5), Vector3(x, (BENCH_TOP - 0.12) / 2.0, BENCH_Z), wood)
 	_box(Vector3(SPACING - 4.0, 7.0, 0.5), Vector3(0, 3.0, -6.2), SurfaceMaterial.make(theme[1].darkened(0.3), SurfaceMaterial.Kind.PLASTER))
 	for i in 7:
-		var x := (i - 3) * 2.6
-		var banner := _box(Vector3(1.1, 2.4, 0.06), Vector3(x, 4.2, -5.9), _flat(theme[2] if i % 2 == 0 else theme[0].lightened(0.3)))
-		banner.rotation.z = 0.0
+		if i == 3:
+			continue # Platz für das Schild
+		_box(Vector3(1.1, 2.4, 0.06), Vector3((i - 3) * 2.6, 4.2, -5.9), _flat(theme[2] if i % 2 == 0 else theme[0].lightened(0.3)))
 	# Laternen über der Bühne (leuchten im Glow)
 	for x in [-5.0, 0.0, 5.0]:
 		var lamp := MeshInstance3D.new()
@@ -84,11 +83,11 @@ func build(p_index: int) -> void:
 	# Großes Arena-Schild mit Nummer
 	var sign := Label3D.new()
 	sign.text = "ARENA %d" % (index + 1)
-	sign.font_size = 160
+	sign.font_size = 72
 	sign.pixel_size = 0.01
-	sign.outline_size = 24
+	sign.outline_size = 16
 	sign.modulate = theme[2].lightened(0.2)
-	sign.position = Vector3(0, 6.0, -5.9)
+	sign.position = Vector3(0, 4.2, -5.85)
 	add_child(sign)
 
 

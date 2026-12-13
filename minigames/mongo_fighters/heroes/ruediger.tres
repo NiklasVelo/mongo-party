@@ -125,6 +125,7 @@ accent = Color(0.6, 0.75, 1, 1)
 max_hp = 105.0
 walk_speed = 4.6
 jump_speed = 9.8
+hides_hat = true
 light = SubResource("Light")
 heavy = SubResource("Heavy")
 special = SubResource("Special")
