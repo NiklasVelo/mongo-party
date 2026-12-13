@@ -54,6 +54,17 @@ func _test_words() -> void:
 	var parsed := WordList.parse("# x\n[2]\nHaus\r\n\nzwei Wörter\nBaum1\n[3]\nMaß\n")
 	_check(parsed == { 2: ["Haus"], 3: ["Maß"] }, "falsch gelesen: %s" % parsed)
 	_check(WordList.pick(99) != "", "unbekannte Stufe")
+	# Ohne kurze Wörter: jede Stufe behält genug Wörter, und es kommt nie ein kurzes dran
+	for level in range(1, Rules.LEVELS + 1):
+		var long_words := WordList.words(level).filter(func(w: String) -> bool: return w.length() >= WordList.MIN_SPOKEN_LENGTH)
+		_check(long_words.size() >= 200, "Stufe %d hat ohne kurze Wörter nur %d" % [level, long_words.size()])
+		for i in long_words.size() + 5:
+			var word := WordList.pick(level, WordList.MIN_SPOKEN_LENGTH)
+			_check(word.length() >= WordList.MIN_SPOKEN_LENGTH, "kurzes Wort gezogen: " + word)
+	# Wäre eine Stufe sonst leer, zählen wieder alle Wörter
+	_check(WordList.pick(1, 999) != "", "leere Stufe ohne Rückfall")
+	_check(WordList.pick(1, 0) != "", "ohne Grenze geht nichts")
+	_check(WordAudio.available(), "Sprachausgabe nicht verfügbar")
 
 
 func _test_audio() -> void:

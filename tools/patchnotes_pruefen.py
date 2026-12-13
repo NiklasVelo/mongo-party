@@ -47,7 +47,7 @@ def name_pattern(name, title):
         if word.endswith("e") and len(words) > 1:
             part += "[nrsm]?"  # „der Heißen Kartoffel“
         parts.append(part)
-    # Satzzeichen am Ende des Titels („Wer war's?“) gehören zum Treffer, falls sie dastehen.
+    # Satzzeichen am Ende des Titels („Kritzel-Raten?“ o. ä.) gehören zum Treffer, falls sie dastehen.
     tail = re.search(r"[^\w\s]+$", name)
     tail = "(?:" + re.escape(tail[0]) + ")?" if tail else ""
     # Ganzes Wort, dahinter höchstens eine Beugung („des Kartrennens“).

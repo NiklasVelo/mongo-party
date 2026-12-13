@@ -3,6 +3,8 @@ extends RefCounted
 
 const Rules := preload("res://minigames/spelling_bee/rules.gd")
 const PATH := "res://assets/woerter/spelling_bee.txt"
+## Kürzere Wörter (3 Buchstaben und weniger) werden nicht vorgelesen, sondern übersprungen.
+const MIN_SPOKEN_LENGTH := 4
 ## Mutation „Schwäbisch“: Zeilen „Wort = Bedeutung“, sonst gleicher Aufbau.
 const SWABIAN_PATH := "res://assets/woerter/schwaebisch.txt"
 
@@ -27,10 +29,15 @@ static func words(level: int) -> Array[String]:
 
 
 ## Zufälliges Wort der Stufe. Wiederholt sich erst, wenn alle der Stufe dran waren.
-static func pick(level: int) -> String:
+## min_length: kürzere Wörter überspringen (die Stimme spricht sehr kurze Wörter schlecht aus).
+## Bliebe die Stufe dadurch leer, zählen wieder alle Wörter der Stufe.
+static func pick(level: int, min_length := 0) -> String:
 	var all := words(level)
 	if all.is_empty():
 		return "Ersatzwort"
+	var eligible := all.filter(func(w: String) -> bool: return w.length() >= min_length)
+	if not eligible.is_empty():
+		all.assign(eligible)
 	var fresh := all.filter(func(w: String) -> bool: return not _used.has(Rules.fold(w)))
 	if fresh.is_empty():
 		for w in all:

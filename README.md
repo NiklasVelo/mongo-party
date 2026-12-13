@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“ und „Mongo-Mechs“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“ und „Mongo-Mechs“.
 
 ## Ordnerstruktur
 
@@ -1005,6 +1005,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Kleinschreibung zählt („Hund“ richtig, „hund“ falsch; Idee aus dem Discord), ebenso Umlaute
   und ß; nur ein großes ẞ gilt als ß. Die Ansage sagt das, und wer nur an Groß/klein scheitert,
   bekommt das als Hinweis. Was bei Zeitablauf dasteht, gilt auch ohne Enter.
+- Kurze Wörter: Wird vorgelesen (Sprachdatei da, nicht Schwäbisch/Zeichensalat), zieht `WordList.pick(level, MIN_SPOKEN_LENGTH)`
+  nur Wörter mit mindestens 4 Buchstaben (die Stimme spricht kürzere schlecht aus). Die Liste bleibt unverändert;
+  nur Stufe 1 hat 37 kurze Wörter, jede Stufe behält >200. Wäre eine Stufe leer, zählen wieder alle.
 - Sprachausgabe: Alle Wörter liegen als Ogg-Clips in **einer** Datei, `assets/woerter/spelling_bee.bin`
   (zlib-gepackt, rund 8 MB, Stimme „thorsten“ von Piper, CC0; Aufbau und Laden in
   `minigames/spelling_bee/word_audio.gd`). Jeder Rechner spielt die Clips selbst ab, so hören auch
@@ -1198,45 +1201,6 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 - Tests: `godot --headless --path . res://tools/mongo_date_test.tscn` (Texte, Plan, Wertung,
   Abgänge, Bildaufteilung), über das Netz `tools/mongo_date_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 - Bots klicken nach 1,5 bis 5 s irgendeine Antwort.
-
-## Wer war's?
-
-- Mongo-Gericht mit Täter-Suche, nur solo, 4 bis 12 Spieler. In der Lobby ist etwas passiert
-  (der Kuchen ist weg, Ananas auf allen Pizzen …), und einer der Spieler war es heimlich. Alle stehen
-  zur Gegenüberstellung vor dem Richterpult, bis 6 in einer Reihe, sonst in zwei. Man muss nicht laufen.
-- Jeder Verdächtige hat zwei öffentliche Merkmale: wo er zur Tatzeit war (Küche, Garten, Keller,
-  Dachboden; Bodenplatte in der Farbe des Orts) und was er dabeihatte (Regenschirm, Gitarre,
-  Taschenlampe, Gummiente; steht neben ihm). Links steht beides in der Akte.
-- Jeder Unschuldige bekommt einen **wahren Hinweis** über den Täter („Der Täter war zur Tatzeit nicht
-  im Keller.“, „Anna hat ein wasserdichtes Alibi.“). Einzeln lösen die Hinweise den Fall fast nie,
-  alle zusammen lassen genau einen übrig. Der Täter bekommt **drei gefälschte** Hinweise: Sie passen
-  nicht auf ihn, aber auf mindestens einen Unschuldigen.
-- Ablauf: Einweisung (10 s, Rolle und Hinweis lesen), Verhör (2 Minuten), Abstimmung (20 s), Urteil (9 s).
-  Im Verhör tippt man Aussagen ins Protokoll (rechts, Enter), legt einmal einen Hinweis als Beweis vor
-  (der Täter wählt eine Fälschung) und darf dreimal „EINSPRUCH!“ rufen: Das zielt auf die letzte
-  Aussage oder den letzten Beweis eines anderen und erscheint groß für alle. Drücken alle „Zur
-  Abstimmung“, endet das Verhör sofort; haben alle abgestimmt, kommt sofort das Urteil.
-- Urteil: Wer allein die meisten Stimmen hat, ist verurteilt; Gleichstand an der Spitze ist Freispruch.
-  Danach werden Täter und gefälschter Beweis aufgedeckt. Punkte (daraus die Rangliste):
-  Unschuldige +1 für ihren vorgelegten Hinweis, +3 wenn sie auf den Täter getippt haben, +2 wenn der
-  Täter verurteilt wird; der Täter +1 je Unschuldigen, der nicht auf ihn getippt hat, +3 wenn er
-  davonkommt. Geht der Täter während der Runde, kommt sofort das Urteil („geflohen“, gilt als überführt).
-- **Mutation „Anonyme Hinweise“ (20 %):** Vorgelegte Beweise erscheinen ohne Namen, auch der
-  Einspruch verrät den Vorleger nicht.
-- **Netzwerk:** Den Fall würfelt nur der Server mit eigener Saat (nicht der der Runde), damit kein
-  Client den Täter ausrechnen kann. Die Merkmale gehen an alle, Rolle und Hinweise per `rpc_id` nur an
-  den jeweiligen Spieler; wer wen gewählt hat und wer es war, erst mit dem Urteil. Clients schicken
-  nur Aussage, Beweis-Nummer, Einspruch, „bereit“ und Stimme; der Server prüft Phase, Teilnahme,
-  Länge (80 Zeichen) und Tempo (Aussagen alle 0,6 s, Einsprüche alle 4 s).
-- Code: `minigames/wer_wars/` (`case_file.gd` Fall, Hinweise, Fälschungen und Wertung ohne Szene;
-  `court_hud.gd` Oberfläche; `wer_wars.gd` Ablauf, Netz und Saal). Verbrechen stehen in
-  `CaseFile.CRIMES` (Überschrift und ein, zwei Sätze, immer harmlos).
-- Bots legen nach wenigen Sekunden ihren Hinweis vor (der Täter eine zufällige Fälschung), sagen ein
-  paar Sätze, rufen einmal Einspruch, drücken 4 bis 7 s danach „Zur Abstimmung“ und tippen auf den,
-  zu dem die meisten vorgelegten Beweise und der eigene Hinweis passen (Stärke: `docs/bots.md`).
-- Tests: `godot --headless --path . res://tools/wer_wars_test.tscn` (Fälle mit 4 bis 12 Spielern,
-  Wertung, ganzer Ablauf, Mutation, Abgänge, Zuschauer, Bildaufteilung), über das Netz
-  `tools/wer_wars_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (mit `MUT=anonym` die Mutation).
 
 ## Einstellungen
 
