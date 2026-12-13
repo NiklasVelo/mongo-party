@@ -109,30 +109,69 @@ func _on_players_changed() -> void:
 		set_cosmetics(NetworkManager.get_player_cosmetics(_peer_id))
 
 
-## Hüte, Masken und Bärte anziehen: { Platz: Kennung } (siehe docs/kosmetik.md). Unbekanntes
+## Hüte, Masken, Bärte und Schuhe anziehen: { Platz: Kennung } (siehe docs/kosmetik.md). Unbekanntes
 ## wird übergangen. Nur Optik: keine Kollision, und wo die Figur unsichtbar ist (Ego-Sicht,
 ## Verstecken), ist es die Kosmetik auch. under_crown: Siegerehrung, Hüte weichen der Krone.
 func set_cosmetics(ids: Dictionary, under_crown := false) -> void:
 	var clean := CosmeticRegistry.sanitize(ids)
 	clean.erase(Cosmetic.KART_SLOT) # das Auto gehört nicht auf den Kopf, es zeigt kart.gd
+	var shoes: String = clean.get(Cosmetic.FEET_SLOT, "")
 	var face := CosmeticRegistry.get_cosmetic(clean.get("face", ""))
 	if face and face.full_head:
 		clean = { "face": face.id }
+		if shoes != "":
+			clean[Cosmetic.FEET_SLOT] = shoes
 	if under_crown and clean.has("hair") and not CosmeticRegistry.get_cosmetic(clean["hair"]).with_crown:
 		clean.erase("hair")
 	if clean == _cosmetics or DisplayServer.get_name() == "headless":
 		return
+	var shoes_changed: bool = shoes != _cosmetics.get(Cosmetic.FEET_SLOT, "")
 	_cosmetics = clean
+	var on_head := clean.duplicate()
+	on_head.erase(Cosmetic.FEET_SLOT)
 	var head: Node3D = $Model/Head
 	var old := head.get_node_or_null("Cosmetics")
 	if old:
 		head.remove_child(old)
 		old.queue_free()
-	if not clean.is_empty():
-		head.add_child(CosmeticMesh.make_node(clean))
+	if not on_head.is_empty():
+		head.add_child(CosmeticMesh.make_node(on_head))
+	if shoes_changed:
+		_put_on_shoes(CosmeticRegistry.get_cosmetic(shoes))
 	_fit_headband()
 	if _alpha < 1.0:
 		set_ghost(_alpha)
+
+
+## Beinlänge (m) aus character.tscn: vom Hüftgelenk bis zum Boden.
+const LEG_LENGTH := 0.65
+## Gekürzte Beine je Absatzhöhe (alle Figuren teilen sie).
+static var _leg_meshes: Dictionary = {}
+
+
+## Schuhe an beide Beine (null = barfuß). Mit Absatz werden die Beine kürzer, die Figur bleibt
+## gleich groß. Die Schuhe hängen am Bein-Mesh, fliegen also bei burst() mit.
+func _put_on_shoes(shoes: Cosmetic) -> void:
+	var lift := shoes.lift if shoes else 0.0
+	var length := LEG_LENGTH - lift
+	if not _leg_meshes.has(lift):
+		var box := BoxMesh.new()
+		box.size = Vector3(0.24, length, 0.26)
+		_leg_meshes[lift] = box
+	for side: int in [-1, 1]:
+		var leg: MeshInstance3D = get_node("Model/LegL/Mesh" if side < 0 else "Model/LegR/Mesh")
+		leg.mesh = _leg_meshes[lift]
+		leg.position.y = -length / 2.0
+		var old := leg.get_node_or_null("Shoes")
+		if old:
+			leg.remove_child(old)
+			old.queue_free()
+		if shoes:
+			var node := CosmeticMesh.make_node({ shoes.slot: shoes.id }, Color.WHITE, side < 0)
+			node.name = "Shoes"
+			# Ursprung der Schuhe ist der Boden unter dem Bein
+			node.position = Vector3(0.0, -length / 2.0 - lift, 0.0)
+			leg.add_child(node)
 
 
 ## Das Team-Stirnband liegt über den Haaren, damit man das Team immer erkennt.
