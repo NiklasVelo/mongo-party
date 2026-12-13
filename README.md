@@ -1570,8 +1570,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Alle anderen sind die Gejagten und laufen über einen Bahnsteig. Wen der Schläger trifft, fliegt
   wie ein Baseball davon (hohe Flugbahn mit Leuchtspur, am Ende liegt er auf dem Boden) und ist
   raus. Der Jäger steht die ersten 4 s still, damit die Gejagten loslaufen können.
-- **Zeit:** 60 s bei 2 Spielern, für jeden weiteren Spieler 10 s mehr (`Tung.time_limit`, 12
-  Spieler = 160 s). Erwischt der Jäger alle, gewinnt er; sonst gewinnen die Überlebenden
+- **Zeit:** 10 s Grundzeit plus 10 s für jeden anwesenden Spieler, der Jäger zählt mit
+  (`Tung.time_limit`, 2 Spieler = 30 s, 12 Spieler = 130 s). Erwischt der Jäger alle, gewinnt er; sonst gewinnen die Überlebenden
   gemeinsam. Danach zählt, wer länger durchgehalten hat; der Jäger ist bei Misserfolg Letzter.
   Verlässt der Jäger das Spiel, gewinnen die Überlebenden; sind alle Gejagten weg, der Jäger.
 - **Jäger, Steuerung:** Linksklick schlagen (Kegel von 160° bis 2,8 m, 0,9 s Abklingzeit, danach
