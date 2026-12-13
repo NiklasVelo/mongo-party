@@ -44,7 +44,7 @@ const PHASE_DURATIONS := {
 	Phase.MUTATION: 4.5,
 	Phase.INTRO: 5.0,
 	Phase.COUNTDOWN: 3.0,
-	Phase.ROUND_RESULTS: 5.0,
+	Phase.ROUND_RESULTS: 4.0,
 	Phase.STANDINGS: 5.0,
 	## Sicherheitsnetz: so lange wartet die Siegerehrung höchstens auf den Spielleiter.
 	Phase.FINAL_RESULTS: 3600.0,
