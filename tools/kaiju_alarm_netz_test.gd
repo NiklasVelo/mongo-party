@@ -4,6 +4,7 @@ extends Node
 ## eingestürzte Häuser und Einheitswechsel er sieht und wie die Partie endet. Das Skript vergleicht
 ## danach alle Rechner.
 
+const NetzSelbstlauf := preload("res://tools/netz_selbstlauf.gd")
 const MainScene := preload("res://core/main.tscn")
 
 var _game: Node
@@ -13,6 +14,10 @@ var _units := {}
 
 
 func _ready() -> void:
+	if NetzSelbstlauf.run_if_direct(get_tree(), "tools/kaiju_alarm_lauf.sh"):
+		set_process(false)
+		set_physics_process(false)
+		return
 	# So heißt die Hauptszene im echten Spiel; der GameManager sucht sie unter /root/Main
 	get_tree().root.add_child.call_deferred(MainScene.instantiate())
 	process_priority = 100 # nach dem Minispiel
