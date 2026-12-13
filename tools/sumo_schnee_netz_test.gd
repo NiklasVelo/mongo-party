@@ -8,6 +8,7 @@ const MainScene := preload("res://core/main.tscn")
 ## So viele gezielte Bälle wirft der Test, im Abstand von AIMED_GAP Sekunden Kampfzeit.
 const AIMED_BALLS := 6
 const AIMED_GAP := 1.0
+const AIMED_RADIUS := 3.5
 
 var _game: Node
 var _hits: Dictionary = {}
@@ -72,4 +73,7 @@ func _throw_aimed(game: Node) -> void:
 	if avatar == null:
 		return
 	_aimed += 1
-	game._throw_snowball(Vector3(avatar.global_position.x, 0.0, avatar.global_position.z), game.SNOW_RADIUS_BIG, Vector3.ZERO)
+	# Der Ball fällt 1,4 s lang und die Bots laufen weiter: mit Vorhalt auf die Laufrichtung und einem
+	# größeren Kreis als im Spiel (der Server nimmt Treffer bis 5 m Abstand an), sonst bliebe es Glück.
+	var lead: Vector3 = Vector3(avatar.velocity.x, 0.0, avatar.velocity.z) * game._snowballs.FALL_TIME
+	game._throw_snowball(Vector3(avatar.global_position.x, 0.0, avatar.global_position.z) + lead, AIMED_RADIUS, Vector3.ZERO)
