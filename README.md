@@ -19,7 +19,7 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
              Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
-assets/kosmetik/ Hüte, Haare, Masken, Bärte und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
+assets/kosmetik/ Hüte, Haare, Masken, Bärte, Schuhe und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
 assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
 docs/bots.md    Testbots: Stärke (`--bot-staerke`), Verhalten je Minispiel, offene Punkte
@@ -567,8 +567,8 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 
 ## Kosmetik
 
-Hüte, Haare, Masken und Bärte für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
-(vier Plätze: Haare/Hut, Gesicht, Bart und das Auto fürs Kartrennen). Die meisten schaltet man durch Erfolge frei, z. B. ein
+Hüte, Haare, Masken, Bärte und Schuhe für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
+(fünf Plätze: Haare/Hut, Gesicht, Bart, Schuhe und das Auto fürs Kartrennen; High Heels kürzen die Beine um den Absatz). Die meisten schaltet man durch Erfolge frei, z. B. ein
 bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
 Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
 grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
@@ -823,6 +823,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - E: Hupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
 - HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
+- Mutation **„Verdrehte Steuerung“** (20 %, `MIXED_UP`): nur eine Runde, dafür sind Gas/Bremse und
+  links/rechts vertauscht (nur beim Menschen, Bots fahren normal). Rekord und Bestenliste
+  „Schnellste Runde“ zählen dann nicht. Test: Server mit `--minigame kartrennen --mutation verdreht`.
 
 ## Bodenlava
 

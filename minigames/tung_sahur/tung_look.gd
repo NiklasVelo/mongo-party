@@ -33,6 +33,7 @@ static func apply(character: Character) -> void:
 		(model.get_node(path) as Node3D).scale = Vector3(0.55, 1.0, 0.55)
 	for path in ["LegL/Mesh", "LegR/Mesh"]:
 		(model.get_node(path) as Node3D).scale = Vector3(0.5, 1.0, 0.5)
+		_show_shoes(model.get_node(path), false)
 	var head: Node3D = model.get_node("Head")
 	var worn := head.get_node_or_null("Cosmetics")
 	if worn:
@@ -56,6 +57,8 @@ static func revert(character: Character, original_color: Color) -> void:
 	_drop(model, NODE_BODY)
 	for path in ["ArmL/Mesh", "ArmR/Mesh", "LegL/Mesh", "LegR/Mesh"]:
 		(model.get_node(path) as Node3D).scale = Vector3.ONE
+	for path in ["LegL/Mesh", "LegR/Mesh"]:
+		_show_shoes(model.get_node(path), true)
 	var head: Node3D = model.get_node("Head")
 	_drop(head, NODE_FACE)
 	var worn := head.get_node_or_null("Cosmetics")
@@ -63,6 +66,13 @@ static func revert(character: Character, original_color: Color) -> void:
 		worn.visible = true
 	for path in ["EyeL", "EyeR"]:
 		(head.get_node(path) as Node3D).visible = true
+
+
+## Schuhe (Kosmetik) am Bein zeigen oder verstecken: Der Holzklotz ist barfuß.
+static func _show_shoes(leg: Node, value: bool) -> void:
+	var shoes := leg.get_node_or_null("Shoes") as Node3D
+	if shoes:
+		shoes.visible = value
 
 
 static func _drop(parent: Node, node_name: StringName) -> void:
