@@ -1018,6 +1018,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   zu erkennen ist ein Programm, das im richtigen Moment drückt.
 - Der Start ist bei allen gleichzeitig: Jeder zieht die halbe Paketlaufzeit vom Vorlauf ab.
 - Tests: `godot --headless --path . --script tools/klavier_test.gd`, Stücke: `tools/klavier_pruefen.py`.
+- Spielkarten der Beethoven-Stücke: `tools/klavier_karten_neu.py` (Anleitung „Weg 4“ in `docs/klavier.md`).
 
 ## Fast Typers
 
