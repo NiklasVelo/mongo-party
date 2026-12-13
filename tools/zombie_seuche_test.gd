@@ -290,7 +290,8 @@ func _test_stages() -> void:
 	_check(game._bat_pos.is_empty(), "Schläger zu früh")
 	game._time_left = game._time_total * (1.0 - Zombie.BAT_FROM - 0.01)
 	await _ticks(3)
-	_check(game._bat_pos.size() == 1, "kein Schläger zum Ende hin")
+	# Erschienen ist er auch, wenn ein geparkter Gesunder zufällig darauf steht und ihn gleich aufhebt
+	_check(game.event_counts["schlaeger"] == 1 and game._bat_pos.size() + game._carry.size() == 1, "kein Schläger zum Ende hin")
 	game._srv_bat_timer = 0.0
 	await _ticks(2)
 	_check(game._bat_pos.size() <= 1 + int(PLAYERS / 4.0), "zu viele Schläger")

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "kaiju_alarm"
+title = "Kaiju-Alarm"
+description = "Einer ist ein riesiges Monster und zertrampelt die Stadt, alle anderen sind die Armee mit Panzern, Jets und einem Mecha. Fällt die Stadt oder das Monster?"
+controls = "{move} laufen · Maus zielen · Monster: {primary} Prankenhieb, {aim} Atomstrahl, {jump} Stampfen · Armee: {primary} schießen, {interact} in Panzer/Jet steigen, Mecha: zu dritt auf die Plattform"
+scene_path = "res://minigames/kaiju_alarm/kaiju_alarm.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 2
+max_players = 12
+record = 1
+record_unit = "Schaden"
+record_max = 20000.0
+max_duration = 240.0
