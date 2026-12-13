@@ -1,21 +1,28 @@
 extends Node
 ## Vorschaubilder der Kosmetiks für das Kosmetik-Fenster: je Stück ein Kopf, der es trägt, in
-## Farbe und in Grau (gesperrt); bei Autos das Auto ohne Fahrer. Jedes Bild wird nur einmal je Programmlauf gezeichnet,
+## Farbe und in Grau (gesperrt); bei Schuhen beide Füße; bei Autos das Auto ohne Fahrer, bei
+## Flugzeugen das Flugzeug ohne Pilot. Jedes Bild wird nur einmal je Programmlauf gezeichnet,
 ## eines pro Frame, damit das Öffnen nicht hakt. Ohne Grafik (headless) gibt es keine Bilder.
 
 const CosmeticMesh := preload("res://core/cosmetics/cosmetic_mesh.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
+const Biplane := preload("res://minigames/flieger/biplane.gd")
 
 const PIXELS := Vector2i(288, 168)
 const HEAD := AABB(Vector3(-0.26, -0.25, -0.34), Vector3(0.52, 0.5, 0.58))
+## Schuhe: beide Füße samt Beinstumpf (Boden = 0)
+const FEET := AABB(Vector3(-0.42, 0.0, -0.4), Vector3(0.84, 0.36, 0.75))
+const FEET_STUMP := 0.3
 const KART_BOX := AABB(Vector3(-1.0, 0.0, -1.7), Vector3(2.0, 1.45, 3.4))
-const STANDARD_KART := "standard_kart/" # kann keine Kennung sein
+const PLANE_BOX := AABB(Vector3(-4.4, -1.4, -3.0), Vector3(8.8, 3.3, 6.6))
+## Vorsilbe der Standard-Modelle (Standard-Kart, Standard-Doppeldecker): kann keine Kennung sein
+const STANDARD := "standard/"
 
 ## Kennung -> [farbig, grau]
 static var _cache: Dictionary = {}
 
-## [Cosmetic oder null, TextureRect, gesperrt]
+## [Cosmetic oder null, TextureRect, gesperrt, Platz]
 var _queue: Array[Array] = []
 var _viewport: SubViewport
 var _stage: Node3D
@@ -24,13 +31,14 @@ var _head: Node3D
 var _busy := false
 
 
-## Trägt das Bild in target ein, sofort oder sobald es gezeichnet ist. cosmetic null = Standard-Kart.
-func fill(target: TextureRect, cosmetic: Cosmetic, locked: bool) -> void:
-	var key := _key(cosmetic)
+## Trägt das Bild in target ein, sofort oder sobald es gezeichnet ist. cosmetic null = das
+## Standard-Modell des Platzes slot (Standard-Kart oder Standard-Doppeldecker).
+func fill(target: TextureRect, cosmetic: Cosmetic, locked: bool, slot := Cosmetic.KART_SLOT) -> void:
+	var key := _key(cosmetic, slot)
 	if _cache.has(key):
 		target.texture = _cache[key][1 if locked else 0]
 	elif DisplayServer.get_name() != "headless":
-		_queue.append([cosmetic, target, locked])
+		_queue.append([cosmetic, target, locked, slot])
 		_work()
 
 
@@ -49,24 +57,30 @@ func _work() -> void:
 		if not is_instance_valid(job[1]):
 			continue
 		var cosmetic: Cosmetic = job[0]
-		var key := _key(cosmetic)
+		var key := _key(cosmetic, job[3])
 		if not _cache.has(key):
-			await _render(cosmetic)
+			await _render(cosmetic, job[3])
 		# Die Karte kann während des Zeichnens verschwunden sein
 		if _cache.has(key) and is_instance_valid(job[1]):
 			job[1].texture = _cache[key][1 if job[2] else 0]
 	_busy = false
 
 
-func _key(cosmetic: Cosmetic) -> String:
-	return cosmetic.id if cosmetic else STANDARD_KART
+func _key(cosmetic: Cosmetic, slot: String) -> String:
+	return cosmetic.id if cosmetic else STANDARD + slot
 
 
-func _render(cosmetic: Cosmetic) -> void:
+func _render(cosmetic: Cosmetic, slot: String) -> void:
 	var model: Node3D
-	_head.visible = cosmetic != null and cosmetic.slot != Cosmetic.KART_SLOT
+	if cosmetic:
+		slot = cosmetic.slot
+	_head.visible = not slot in [Cosmetic.FEET_SLOT] + Cosmetic.VEHICLE_SLOTS
 	if _head.visible:
 		model = _pose_head(cosmetic)
+	elif slot == Cosmetic.FEET_SLOT:
+		model = _pose_feet(cosmetic)
+	elif slot == Cosmetic.PLANE_SLOT:
+		model = _pose_plane(cosmetic)
 	else:
 		model = _pose_kart(cosmetic)
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -77,7 +91,7 @@ func _render(cosmetic: Cosmetic) -> void:
 		return
 	var gray := image.duplicate() as Image
 	gray.adjust_bcs(0.6, 0.9, 0.0)
-	_cache[_key(cosmetic)] = [ImageTexture.create_from_image(image), ImageTexture.create_from_image(gray)]
+	_cache[_key(cosmetic, slot)] = [ImageTexture.create_from_image(image), ImageTexture.create_from_image(gray)]
 
 
 ## Auto in der Farbe der Vorschaufigur, schräg von vorn.
@@ -92,6 +106,46 @@ func _pose_kart(cosmetic: Cosmetic) -> Node3D:
 	var center := KART_BOX.get_center()
 	_camera.look_at_from_position(center + Vector3(-3.2, 1.8, -4.2), center)
 	return kart
+
+
+## Flugzeug in der Farbe der Vorschaufigur, schräg von vorn.
+func _pose_plane(cosmetic: Cosmetic) -> Node3D:
+	var plane := Biplane.new()
+	plane.process_mode = Node.PROCESS_MODE_DISABLED
+	_stage.add_child(plane)
+	plane.build(0, Color(0.2, 0.45, 0.95))
+	plane.set_hitboxes(false)
+	plane.set_cosmetics({ Cosmetic.PLANE_SLOT: cosmetic.id } if cosmetic else {})
+	plane.character.visible = false
+	_camera.size = maxf(PLANE_BOX.size.y, PLANE_BOX.size.x * PIXELS.y / PIXELS.x) * 0.95
+	var center := PLANE_BOX.get_center()
+	_camera.look_at_from_position(center + Vector3(-5.5, 3.2, -7.5), center)
+	return plane
+
+
+## Beide Schuhe an kurzen Beinstümpfen, schräg von vorn.
+func _pose_feet(cosmetic: Cosmetic) -> Node3D:
+	var model := Node3D.new()
+	model.process_mode = Node.PROCESS_MODE_DISABLED
+	var stump := BoxMesh.new()
+	stump.size = Vector3(0.24, FEET_STUMP, 0.26)
+	for side: int in [-1, 1]:
+		var leg := MeshInstance3D.new()
+		leg.mesh = stump
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.13, 0.29, 0.62)
+		leg.material_override = mat
+		leg.position = Vector3(side * 0.16, cosmetic.lift + FEET_STUMP / 2.0, 0.0)
+		model.add_child(leg)
+		var shoe := CosmeticMesh.make_node({ cosmetic.slot: cosmetic.id }, Color.WHITE, side < 0)
+		shoe.position.x = side * 0.16
+		model.add_child(shoe)
+	_stage.add_child(model)
+	var box := FEET
+	_camera.size = maxf(box.size.y, box.size.x * PIXELS.y / PIXELS.x) * 1.1
+	var center := box.get_center()
+	_camera.look_at_from_position(center + Vector3(-1.2, 1.1, -3.0), center)
+	return model
 
 
 func _pose_head(cosmetic: Cosmetic) -> Node3D:

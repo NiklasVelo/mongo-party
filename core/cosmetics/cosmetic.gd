@@ -1,14 +1,22 @@
 extends RefCounted
-## Eine Kosmetik (Hut, Haare, Maske, Bart, Auto), gelesen aus assets/kosmetik/<id>.json.
+## Eine Kosmetik (Hut, Haare, Maske, Bart, Schuhe, Auto, Flugzeug), gelesen aus assets/kosmetik/<id>.json.
 ## Anleitung und Dateiformat: docs/kosmetik.md
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 
-## Plätze, je Platz trägt man höchstens ein Stück. Alle am Kopf, nur KART_SLOT ist das Auto im
-## Kartrennen (gezeigt von minigames/kartrennen/kart.gd; leer = Standard-Kart).
-const SLOTS: Array[String] = ["hair", "face", "beard", KART_SLOT]
-const SLOT_NAMES := { "hair": "Haare & Hüte", "face": "Gesicht", "beard": "Bärte", KART_SLOT: "Autos" }
+## Plätze, je Platz trägt man höchstens ein Stück. Am Kopf, dazu FEET_SLOT (ein Paar Schuhe an
+## den Beinen) und KART_SLOT, das Auto im Kartrennen (gezeigt von minigames/kartrennen/kart.gd;
+## leer = Standard-Kart) und PLANE_SLOT, das Flugzeug im Minispiel Flieger (gezeigt von
+## minigames/flieger/biplane.gd; leer = Standard-Doppeldecker).
+const SLOTS: Array[String] = ["hair", "face", "beard", FEET_SLOT, KART_SLOT, PLANE_SLOT]
+const SLOT_NAMES := { "hair": "Haare & Hüte", "face": "Gesicht", "beard": "Bärte", FEET_SLOT: "Schuhe", KART_SLOT: "Autos", PLANE_SLOT: "Flieger" }
 const KART_SLOT := "kart"
+const PLANE_SLOT := "plane"
+## Fahrzeuge: nicht am Körper, sondern als eigenes Modell; Teile dürfen die Spielerfarbe haben.
+const VEHICLE_SLOTS: Array[String] = [KART_SLOT, PLANE_SLOT]
+const FEET_SLOT := "feet"
+## Höchste Absatzhöhe (m), siehe lift
+const MAX_LIFT := 0.15
 const MAX_ID_LENGTH := 32
 
 ## Freischalt-Bedingungen -> [Text bei 1, Text ab 2 (%d = Anzahl)].
@@ -37,6 +45,8 @@ var unlock_minigame := ""
 var with_crown := false
 ## Maske über den ganzen Kopf: Haare, Hüte und Bärte sind darunter nicht zu sehen.
 var full_head := false
+## Nur Schuhe: Absatzhöhe in Metern. Die Beine werden so viel kürzer, die Figur bleibt gleich groß.
+var lift := 0.0
 ## Bauteile, siehe cosmetic_mesh.gd
 var parts: Array = []
 var groups: Array = []
@@ -44,6 +54,8 @@ var groups: Array = []
 var wheels: Dictionary = {}
 ## Nur Autos: Abgase { "pos": [[x, y, z], ...], "strength", "color" }, siehe kart.gd
 var exhaust: Dictionary = {}
+## Nur Flugzeuge: Propellerscheibe { "pos": [x, y, z], "size" }, siehe biplane.gd
+var propeller: Dictionary = {}
 
 
 ## Übernimmt die JSON-Daten. Liefert "" oder den Grund, warum die Datei nicht taugt.
@@ -66,6 +78,8 @@ func read(new_id: String, data: Variant) -> String:
 		return "'wheels' muss in { } stehen"
 	if not data.get("exhaust", {}) is Dictionary:
 		return "'exhaust' muss in { } stehen"
+	if not data.get("propeller", {}) is Dictionary:
+		return "'propeller' muss in { } stehen"
 	id = new_id
 	title = data["name"]
 	description = data["description"]
@@ -76,6 +90,10 @@ func read(new_id: String, data: Variant) -> String:
 	groups = data.get("groups", [])
 	wheels = data.get("wheels", {})
 	exhaust = data.get("exhaust", {})
+	propeller = data.get("propeller", {})
+	var raw_lift: Variant = data.get("lift", 0.0)
+	if slot == FEET_SLOT and (raw_lift is float or raw_lift is int):
+		lift = clampf(float(raw_lift), 0.0, MAX_LIFT)
 	if parts.is_empty() and groups.is_empty():
 		return "keine Bauteile"
 	var unlock: Dictionary = data["unlock"]

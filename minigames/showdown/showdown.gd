@@ -18,7 +18,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const Ride := preload("ride.gd")
 const Horse := preload("horse.gd")
-const ServerClock := preload("server_clock.gd")
+const ServerClock := preload("res://minigames/shared/server_clock.gd")
 
 const INTRO_TIME := 3.0
 const WAIT_MIN := 3.0

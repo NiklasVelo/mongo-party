@@ -22,6 +22,8 @@ var _send_timer := 0.0
 var _broadcast_timer := 0.0
 ## Nur Server: letzter Zustand pro Spieler: [Position, Blickrichtung, Animation]
 var _latest: Dictionary = {}
+## Nur Server: wann (ms) zuletzt ein Zustand je Spieler kam
+var _heard_at: Dictionary = {}
 ## Netz-Sync: Messwerte/Geister der fremden Figuren (siehe use_remote_motion)
 var _sync_debug: RemoteMotionDebug = null
 
@@ -57,6 +59,12 @@ func get_raw_position(id: int) -> Vector3:
 	return avatar.global_position if avatar else Vector3.ZERO
 
 
+## Nur Server: Hat dieser Spieler in den letzten max_ms Millisekunden seine Position gemeldet?
+## Sonst steht seine Figur womöglich noch am Startplatz, ohne dass er wirklich dort ist.
+func heard_recently(id: int, max_ms := 2000) -> bool:
+	return _heard_at.has(id) and Time.get_ticks_msec() - int(_heard_at[id]) <= max_ms
+
+
 ## Netz-Sync (Vorhersage, Ticket 2099): Fremde Figuren über RemoteMotion abspielen; welcher
 ## Modus gilt, stellt der Spielleiter je Minispiel ein (RemoteMotion.DEFAULT_MODES). Nach spawn()
 ## aufrufen. Nur auf Clients: Auf dem Server (auch im Host-Modus) bleiben die Figuren beim
@@ -81,6 +89,7 @@ func remove(id: int) -> void:
 		avatars[id].queue_free()
 		avatars.erase(id)
 		_latest.erase(id)
+		_heard_at.erase(id)
 		_pending.erase(id)
 	if _sync_debug:
 		_sync_debug.untrack(id)
@@ -139,6 +148,7 @@ func _store_state(id: int, pos: Vector3, facing: float, anim: String, time: floa
 	if not avatars.has(id):
 		return
 	_latest[id] = [pos, facing, anim, time]
+	_heard_at[id] = Time.get_ticks_msec()
 	if not _pending.has(id):
 		_pending[id] = []
 	_pending[id].append(_latest[id])

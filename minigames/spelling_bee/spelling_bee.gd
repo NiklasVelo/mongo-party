@@ -45,6 +45,9 @@ var _typed: Dictionary = {} # id -> bisher getippt
 var _out: Dictionary = {} # id -> true, ausgeschieden oder weg
 ## Mutation „Alle gleichzeitig“?
 var _together := false
+var _swabian := false # Mutation „Schwäbisch“
+var _symbols := false # Mutation „Zeichensalat“
+var _symbol_rng := RandomNumberGenerator.new() # nur Server
 var _done: Dictionary = {} # id -> true, hat schon abgeschickt (nur mit _together)
 
 # Nur Server
@@ -85,6 +88,9 @@ var _bot_timer := 0.0
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_together = has_mutation(Rules.TOGETHER)
+	_swabian = has_mutation(Rules.SWABIAN)
+	_symbols = has_mutation(Rules.SYMBOLS_MODE)
+	_symbol_rng.randomize()
 	_order = p_players.duplicate()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = GameManager.round_seed
@@ -149,7 +155,7 @@ func _server_tick(delta: float) -> void:
 			_next_turn()
 		State.SHOW:
 			_server_state = State.TYPE
-			_timer = Rules.type_time(_word) + Rules.GRACE
+			_timer = _type_time(_word) + Rules.GRACE
 		State.TYPE:
 			_resolve()
 		State.DONE:
@@ -170,7 +176,12 @@ func _next_turn() -> void:
 			_groups = _rules.turn_groups()
 		# Wer inzwischen weg ist, wird übersprungen
 		group.assign((_groups.pop_front() as Array).filter(func(id: int) -> bool: return _rules.alive.has(id)))
-	var word := WordList.pick(_rules.level())
+	# Wird vorgelesen, keine Wörter mit 3 Buchstaben oder weniger (die Stimme spricht sie schlecht aus)
+	var word := WordList.pick(_rules.level(), WordList.MIN_SPOKEN_LENGTH if WordAudio.available() else 0)
+	if _swabian:
+		word = WordList.pick_swabian(_rules.level())
+	elif _symbols:
+		word = Rules.symbol_salad(_rules.level(), _symbol_rng)
 	var data := {
 		"turn": _turn + 1, "active": group, "word": word,
 		"round": _rules.round_no, "rounds": _rules.schedule.size(),
@@ -331,7 +342,8 @@ func _on_turn(data: Dictionary) -> void:
 	_set_big("")
 	_hint_label.text = ""
 	if mine:
-		_hint_label.text = "Hör gut zu – Nomen schreibt man groß!" if WordAudio.has(_word) else "Merk dir das Wort – auch Groß und klein!"
+		_hint_label.text = "Hör gut zu – Nomen schreibt man groß!" if _spoken(_word) \
+				else ("Merk dir die Zeichen – jedes einzelne!" if _symbols else "Merk dir das Wort – auch Groß und klein!")
 	_time_bar.visible = false
 	for id: int in _characters:
 		if not _out.has(id):
@@ -582,13 +594,26 @@ func _bot_tick(delta: float) -> void:
 # --- Sprachausgabe -----------------------------------------------------------------
 
 ## Zeit vom Beginn des Vorlesens bis zum Tippen. Ohne Clip wird das Wort wie früher kurz gezeigt.
+func _type_time(word: String) -> float:
+	return Rules.type_time(word) * (Rules.SYMBOLS_TYPE_FACTOR if _symbols else 1.0)
+
+
 func _speak_time(word: String) -> float:
+	if _symbols: # Zeichensalat kann man nicht vorlesen
+		return Rules.show_time(word) + Rules.SYMBOLS_EXTRA_SHOW
+	if _swabian: # gezeigt, nicht vorgelesen (keine feste Aussprache und Schreibung)
+		return Rules.show_time(word) + Rules.SWABIAN_EXTRA_SHOW
 	return WordAudio.speak_time(word) if WordAudio.has(word) else Rules.show_time(word)
+
+
+## Wird das Wort vorgelesen (sonst kurz gezeigt)?
+func _spoken(word: String) -> bool:
+	return not _swabian and not _symbols and WordAudio.has(word)
 
 
 ## Das Wort (noch einmal) vorlesen. Läuft nur mit Bild und Ton, nicht auf dem Server ohne Anzeige.
 func _say_word() -> void:
-	if _voice == null or _word == "":
+	if _voice == null or _word == "" or not _spoken(_word):
 		return
 	var stream := WordAudio.stream_for(_word)
 	if stream == null:
@@ -609,9 +634,13 @@ func _update_display(delta: float) -> void:
 			if _left <= 0.0:
 				_state = State.SHOW
 				_left = _speak_time(_word)
-				if WordAudio.has(_word):
+				if _spoken(_word):
 					_set_big("[color=#%s]Hör zu …[/color]" % COLOR_GOLD.to_html(false))
 					_say_word()
+				elif _swabian: # Schwäbisch: Wort zeigen, darunter klein die Bedeutung
+					var meaning := WordList.meaning(_word)
+					_set_big("[color=#%s]%s[/color]%s" % [COLOR_GOLD.to_html(false), _word,
+							"\n[font_size=28](%s)[/font_size]" % meaning if meaning != "" else ""])
 				else: # keine Sprachausgabe da: das Wort kurz zeigen
 					_set_big("[color=#%s]%s[/color]" % [COLOR_GOLD.to_html(false), _word])
 		State.SHOW:
@@ -627,13 +656,13 @@ func _update_display(delta: float) -> void:
 
 func _begin_typing() -> void:
 	_state = State.TYPE
-	_type_total = Rules.type_time(_word)
+	_type_total = _type_time(_word)
 	_left = _type_total
 	_time_bar.value = 1.0
 	_time_bar.visible = true
 	var mine := _active.has(local_id())
 	_umlauts.visible = mine
-	_replay.visible = mine and WordAudio.has(_word)
+	_replay.visible = mine and _spoken(_word)
 	_hint_label.text = "Tipp das Wort, dann Enter" if mine else "Schau zu, was passiert …"
 	if mine and _together and _active.size() > 1:
 		_hint_label.text = "Schnell tippen, dann Enter – der Langsamste fliegt!"

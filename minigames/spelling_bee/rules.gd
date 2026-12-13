@@ -34,9 +34,23 @@ const END_TIME := 2.5
 # --- Eingabe ---
 const LETTERS := "abcdefghijklmnopqrstuvwxyzäöüß"
 const MAX_LETTERS := 30
+## Mutation „Zeichensalat“: Statt Wörtern sinnlose Folgen aus Sonderzeichen. Nur Zeichen, die auf
+## einer deutschen Tastatur direkt oder mit Umschalt/AltGr liegen, ohne tote Tasten (^ ` ´) und
+## ohne eckige Klammern (BBCode). Die Leertaste bleibt „nochmal hören“.
+const SYMBOLS_MODE := "zeichensalat"
+const SYMBOLS := "!\"§$%&/()=?*+#'-_.:,;<>@~|{}\\"
+## Länge je Stufe (Index = Stufe)
+const SYMBOL_LENGTHS: Array[int] = [0, 4, 5, 7, 9, 11, 13]
+## Länger zeigen und mehr Zeit zum Tippen als bei Wörtern
+const SYMBOLS_EXTRA_SHOW := 2.0
+const SYMBOLS_TYPE_FACTOR := 1.6
 
 # --- Mutation „Alle gleichzeitig“ ---
 const TOGETHER := "gleichzeitig"
+## Mutation „Schwäbisch“: schwäbische Wörter, gezeigt statt vorgelesen (word_list.gd).
+const SWABIAN := "schwaebisch"
+## So viel länger stehen sie da als ein normales Wort ohne Sprachausgabe (Sekunden).
+const SWABIAN_EXTRA_SHOW := 1.0
 ## Werden die beiden Langsamsten mit höchstens so viel Abstand fertig (ms), gilt das als
 ## gleichzeitig (etwa ein Server-Takt) und niemand fliegt raus.
 const TIE_MS := 20
@@ -89,7 +103,18 @@ static func type_time(word: String) -> float:
 # --- Eingabe prüfen ---------------------------------------------------------------
 
 static func is_letter(c: String) -> bool:
-	return c.length() == 1 and LETTERS.contains(fold(c))
+	return c.length() == 1 and (LETTERS.contains(fold(c)) or SYMBOLS.contains(c))
+
+
+## Zeichensalat der Stufe: zufällige Sonderzeichen, nie zweimal dasselbe hintereinander.
+static func symbol_salad(level: int, rng: RandomNumberGenerator) -> String:
+	var length: int = SYMBOL_LENGTHS[clampi(level, 1, SYMBOL_LENGTHS.size() - 1)]
+	var result := ""
+	while result.length() < length:
+		var c := SYMBOLS[rng.randi_range(0, SYMBOLS.length() - 1)]
+		if not result.ends_with(c):
+			result += c
+	return result
 
 
 ## Nur Buchstaben, höchstens MAX_LETTERS. Für alles, was von einem Client kommt.

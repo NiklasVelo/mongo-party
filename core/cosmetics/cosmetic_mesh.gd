@@ -7,7 +7,7 @@ extends RefCounted
 ## Form ändert, ändert sie dort auch.
 ##
 ## Koordinaten: Kopfmitte = (0, 0, 0), vorn ist -Z, oben +Y. Kopf 0,52 x 0,50 x 0,48 m.
-## Bei Autos ist (0, 0, 0) die Wagenmitte am Boden.
+## Bei Autos ist (0, 0, 0) die Wagenmitte am Boden, bei Schuhen der Boden unter dem rechten Bein.
 
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
@@ -60,15 +60,16 @@ class Buffer:
 
 
 ## Knoten mit allen Kosmetiks { Platz: Kennung }, zum Einhängen unter "Model/Head" (Autos: unter
-## das Kart). paint ist die Spielerfarbe für Teile mit der Farbe "spieler" (nur Autos).
-static func make_node(ids: Dictionary, paint := Color.WHITE) -> Node3D:
+## das Kart, Flugzeuge: unter den Flieger, Schuhe: unter das Bein). paint ist die Spielerfarbe für
+## Teile mit der Farbe "spieler" (nur Autos und Flugzeuge). flip spiegelt alles nach links (der linke Schuh).
+static func make_node(ids: Dictionary, paint := Color.WHITE, flip := false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Cosmetics"
 	for id: String in ids.values():
 		var cosmetic := CosmeticRegistry.get_cosmetic(id)
 		if cosmetic == null:
 			continue
-		for piece: Dictionary in _pieces(cosmetic, paint):
+		for piece: Dictionary in _pieces(cosmetic, paint, flip):
 			var holder: Node3D
 			if piece["swing"] != 0.0 or piece["spin"] != 0.0:
 				var motion := CosmeticMotion.new()
@@ -102,23 +103,25 @@ static func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance
 	return instance
 
 
-static func _pieces(cosmetic: Cosmetic, paint: Color) -> Array:
+static func _pieces(cosmetic: Cosmetic, paint: Color, flip := false) -> Array:
 	var key := cosmetic.id
-	if cosmetic.slot == Cosmetic.KART_SLOT:
+	if cosmetic.slot in Cosmetic.VEHICLE_SLOTS:
 		key += "#" + paint.to_html(false)
+	if flip:
+		key += "#links"
 	if _cache.has(key):
 		return _cache[key]
 	var pieces: Array = []
-	_add_piece(pieces, cosmetic.parts, Vector3.ZERO, 0.0, 0.0, false, paint)
+	_add_piece(pieces, cosmetic.parts, Vector3.ZERO, 0.0, 0.0, flip, paint)
 	for group: Variant in cosmetic.groups:
 		if not group is Dictionary or not group.get("parts") is Array:
 			continue
 		var pivot := _vec(group, "pivot", Vector3.ZERO)
 		var swing := _num(group, "swing", 0.0)
 		var spin := _num(group, "spin", 0.0)
-		_add_piece(pieces, group["parts"], pivot, swing, spin, false, paint)
+		_add_piece(pieces, group["parts"], pivot, swing, spin, flip, paint)
 		if group.get("mirror", false):
-			_add_piece(pieces, group["parts"], pivot, swing, spin, true, paint)
+			_add_piece(pieces, group["parts"], pivot, swing, spin, not flip, paint)
 	_cache[key] = pieces
 	return pieces
 

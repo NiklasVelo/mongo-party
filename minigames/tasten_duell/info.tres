@@ -21,6 +21,13 @@ chance = 15
 controls = "Jede Taste"
 replaces_description = true
 
+[sub_resource type="Resource" id="Marathon"]
+script = ExtResource("2_mutation")
+id = "marathon"
+title = "Marathon"
+description = "Die Runde dauert 90 Sekunden statt 20. Teil dir deine Kraft ein!"
+chance = 20
+
 [resource]
 script = ExtResource("1_info")
 id = "tasten_duell"
@@ -32,8 +39,8 @@ supports_solo = true
 supports_teams = false
 min_players = 1
 max_players = 12
-max_duration = 40.0
+max_duration = 110.0
 record = 1
 record_unit = "Anschläge"
-record_max = 400.0
-mutations = Array[ExtResource("2_mutation")]([SubResource("Zufallstasten"), SubResource("JedeTaste")])
+record_max = 1800.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Zufallstasten"), SubResource("JedeTaste"), SubResource("Marathon")])

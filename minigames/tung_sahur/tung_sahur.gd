@@ -46,6 +46,34 @@ const FLY_G := 20.0
 ## Höhe der Körpermitte über den Füßen
 const BODY_CENTER := 0.95
 
+# --- Fallen gegen den Jäger und Boost für die Gejagten ---
+## Falle: Fangnetz (zum Werfen, trifft den Jäger direkt) und Bärenfalle (zum Auslegen, er tritt hinein)
+enum Trap { NET, MINE }
+## So lange sitzt der Jäger fest; danach ist er kurz gegen Fallen gefeit (keine Dauer-Sperre)
+const STUN_TIME := 5.0
+const STUN_IMMUNE := 3.0
+## Fangnetz: Fluggeschwindigkeit, Reichweite, Trefferradius um die Körpermitte
+const NET_SPEED := 24.0
+const NET_RANGE := 20.0
+const NET_RADIUS := 1.25
+## Bärenfalle: Auslöseradius, Scharfstellzeit nach dem Auslegen
+const MINE_RADIUS := 1.15
+const MINE_ARM_TIME := 1.0
+## Kisten: Anzahl nach Spielerzahl (3 bei 2 Spielern, höchstens 6), Aufnahmeradius, Nachschub
+const CRATE_BASE := 3
+const CRATE_MAX := 6
+const CRATE_PICKUP := 1.4
+const CRATE_RESPAWN := 30.0
+## Boost der Gejagten (Taste „Sprinten / Dash“): kurz schneller, dann Abklingzeit
+const BOOST_TIME := 1.2
+const BOOST_FACTOR := 1.5
+const BOOST_COOLDOWN := 5.0
+
+## Wie viele Kisten für so viele Spieler ausliegen.
+static func crate_count(count: int) -> int:
+	return clampi(CRATE_BASE + int(maxf(0.0, count - 2.0) / 3.0), CRATE_BASE, CRATE_MAX)
+
+
 var _alive: Array[int] = []
 var _out_order: Array[int] = []
 var _out_at := {}
@@ -76,6 +104,30 @@ var _bot_has_goal := false
 var _bot_saw := false
 var _bot_act_timer := 0.0
 var _bat_sync := 0.0
+
+# Nur Server: Kisten, fliegende Netze, ausgelegte Fallen, Betäubung des Jägers
+var _crates: Array[Dictionary] = [] # { spot, kind, active, wait }
+var _srv_projs: Array[Dictionary] = [] # { id, pos, dir, dist }
+var _srv_mines: Array[Dictionary] = [] # { id, pos, armed_at }
+var _stun_left := 0.0
+var _immune_left := 0.0
+var _next_id := 1
+## Nur zum Testen: so viele Kisten statt der üblichen Zahl (-1 = üblich)
+var forced_crates := -1
+## Nur für den Netztest: wie oft jedes Fallen-Ereignis auf diesem Rechner angekommen ist
+var event_counts := { "kiste": 0, "netz": 0, "falle": 0, "festgesetzt": 0, "boost": 0 }
+
+# Alle Rechner: wer trägt welche Falle, Anzeige der Kisten, Netze, Fallen, Boost, Betäubung
+var _carry := {} # Spieler-ID -> Trap
+var _crate_nodes: Array[Node3D] = []
+var _crate_spots: Array[int] = []
+var _crate_active: Array[bool] = []
+var _projs := {} # id -> { node, dir }
+var _mine_nodes := {} # id -> Node3D
+var _boost_until := {} # Spieler-ID -> _elapsed
+var _cd_boost := 0.0
+var _stun_until := -1.0
+var _stars: Node3D
 
 # Alle: Anzeige und lokale Abklingzeiten
 var _cd_swing := 0.0
@@ -152,6 +204,9 @@ func start() -> void:
 		var limit := time_limit(players.size())
 		_begin(chosen, limit)
 		rpc_clients(&"_rpc_begin", chosen, limit)
+		var spots := _pick_crates()
+		rpc_clients(&"_rpc_crates", PackedInt32Array(spots))
+		_show_crates(spots)
 	elif _hunter < 0:
 		_set_local_controls()
 
@@ -198,6 +253,7 @@ func on_player_left(id: int) -> void:
 	if _game_over:
 		return
 	var was_alive := _alive.has(id)
+	_carry.erase(id)
 	if was_alive:
 		_alive.erase(id)
 		_out_order.append(id)
@@ -226,7 +282,9 @@ func _process(delta: float) -> void:
 		else:
 			_cd_throw = maxf(0.0, _cd_throw - delta)
 		_swing_lock = maxf(0.0, _swing_lock - delta)
+		_cd_boost = maxf(0.0, _cd_boost - delta)
 	_update_local()
+	_update_nets(delta)
 	_update_flights(delta)
 	_update_bat(delta)
 	_update_glow()
@@ -246,6 +304,10 @@ func _physics_process(delta: float) -> void:
 		_tick_bat(delta)
 	if _game_over:
 		return
+	_tick_stun(delta)
+	_tick_crates(delta)
+	_tick_nets(delta)
+	_tick_mines()
 	if _hunter >= 0 and _time_left <= 0.0:
 		_end(false)
 
@@ -254,7 +316,7 @@ func _physics_process(delta: float) -> void:
 
 func _can_act(id: int) -> bool:
 	return is_server() and _running and not _game_over and id == _hunter \
-			and _grace_left <= 0.0 and _avatars.get_avatar(id) != null
+			and _grace_left <= 0.0 and _stun_left <= 0.0 and _avatars.get_avatar(id) != null
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -448,6 +510,7 @@ func _rpc_bat_back() -> void:
 @rpc("authority", "call_remote", "reliable")
 func _rpc_player_left(id: int) -> void:
 	_alive.erase(id)
+	_carry.erase(id)
 	_remove_avatar(id)
 
 
@@ -521,6 +584,7 @@ func _bat_arrived() -> void:
 
 func _hit(victim: int, from: Vector3, dir: Vector3) -> void:
 	_alive.erase(victim)
+	_carry.erase(victim)
 	var avatar := _avatars.get_avatar(victim)
 	_add_feed("%s wurde weggeschlagen!" % get_player_name(victim))
 	Sfx.play_at("tung_schlag", from, 2.0, 40.0)
@@ -559,6 +623,485 @@ func _game_over_fx(hunter_won: bool) -> void:
 			_center_label.text = "Zeit um – die Gejagten überleben!"
 	if not hunter_won:
 		Sfx.play("gong", -4.0)
+
+
+# --- Fallen: Kisten, Fangnetz, Bärenfalle, Betäubung ----------------------------------------
+# Der Server entscheidet alles: welche Kisten wo liegen und was drin ist, wer sie aufnimmt, wohin
+# das Netz fliegt, wann eine Falle zuschnappt und wie lange der Jäger festsitzt. Die Clients
+# schicken nur „Falle benutzen“ (Blickrichtung) und „Boost“; alles Sichtbare kommt per RPC.
+
+## Nur Server: würfelt die Kisten (Plätze aus der Karte, Inhalt je Kiste zufällig).
+func _pick_crates() -> Array[int]:
+	var all: Array[int] = []
+	for i in Map.CRATE_SPOTS.size():
+		all.append(i)
+	all.shuffle()
+	var count := forced_crates if forced_crates >= 0 else crate_count(players.size())
+	var spots: Array[int] = []
+	spots.assign(all.slice(0, mini(count, all.size())))
+	_crates.clear()
+	for spot in spots:
+		_crates.append({ "spot": spot, "kind": _random_trap(), "active": true, "wait": 0.0 })
+	return spots
+
+
+func _random_trap() -> int:
+	return Trap.NET if randf() < 0.5 else Trap.MINE
+
+
+func _trap_name(kind: int) -> String:
+	return "Fangnetz" if kind == Trap.NET else "Bärenfalle"
+
+
+func _tick_crates(delta: float) -> void:
+	for index in _crates.size():
+		var crate := _crates[index]
+		if not crate["active"]:
+			crate["wait"] = float(crate["wait"]) - delta
+			if float(crate["wait"]) <= 0.0:
+				crate["active"] = true
+				crate["kind"] = _random_trap()
+				rpc_clients(&"_rpc_crate_set", index, true)
+				_crate_set(index, true)
+			continue
+		var pos: Vector3 = Map.CRATE_SPOTS[crate["spot"]]
+		for id in _alive:
+			if _carry.has(id):
+				continue
+			var avatar := _avatars.get_avatar(id)
+			if avatar == null:
+				continue
+			var offset := avatar.global_position - pos
+			if Vector2(offset.x, offset.z).length() > CRATE_PICKUP or absf(offset.y) > 1.6:
+				continue
+			crate["active"] = false
+			crate["wait"] = CRATE_RESPAWN
+			rpc_clients(&"_rpc_crate_taken", index, id, crate["kind"])
+			_crate_taken(index, id, crate["kind"])
+			break
+
+
+func _tick_stun(delta: float) -> void:
+	if _stun_left > 0.0:
+		_stun_left = maxf(0.0, _stun_left - delta)
+		if _stun_left <= 0.0:
+			_immune_left = STUN_IMMUNE
+	else:
+		_immune_left = maxf(0.0, _immune_left - delta)
+
+
+## Nur Server: Jäger festsetzen (nicht, solange er schon festsitzt oder gerade frei gekommen ist).
+func _server_stun(cause: String) -> bool:
+	if _stun_left > 0.0 or _immune_left > 0.0 or _game_over:
+		return false
+	_stun_left = STUN_TIME
+	NetworkManager.log_info("Tung Sahur: Jäger festgesetzt (%s, %.1f s)" % [cause, _elapsed])
+	rpc_clients(&"_rpc_stun", STUN_TIME)
+	_stun_fx(STUN_TIME)
+	return true
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_use_trap(yaw: float) -> void:
+	_server_use_trap(get_sender_id(), yaw)
+
+
+func _server_use_trap(id: int, yaw: float) -> void:
+	if not is_finite(yaw) or not is_server() or not _running or _game_over or not _alive.has(id) \
+			or not _carry.has(id) or _avatars.get_avatar(id) == null:
+		return
+	if not NetworkManager.allow_request(id, "tung_trap", 250):
+		return
+	var kind: int = _carry[id]
+	var avatar := _avatars.get_avatar(id)
+	rpc_clients(&"_rpc_trap_used", id)
+	_trap_used(id)
+	if kind == Trap.NET:
+		var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		var start := avatar.global_position + Vector3(0, 1.1, 0) + forward * 0.8
+		var net := { "id": _next_id, "pos": start, "dir": forward, "dist": 0.0 }
+		_next_id += 1
+		_srv_projs.append(net)
+		rpc_clients(&"_rpc_net_spawn", net["id"], start, forward)
+		_net_spawn(net["id"], start, forward)
+	else:
+		var pos := avatar.global_position
+		var mine := { "id": _next_id, "pos": pos, "armed_at": _elapsed + MINE_ARM_TIME }
+		_next_id += 1
+		_srv_mines.append(mine)
+		rpc_clients(&"_rpc_mine_placed", mine["id"], pos)
+		_mine_placed(mine["id"], pos)
+
+
+func _tick_nets(delta: float) -> void:
+	var hunter := _avatars.get_avatar(_hunter)
+	for net in _srv_projs.duplicate():
+		var from: Vector3 = net["pos"]
+		var to: Vector3 = from + (net["dir"] as Vector3) * NET_SPEED * delta
+		var hit := false
+		var end := false
+		var query := PhysicsRayQueryParameters3D.create(from, to)
+		query.collision_mask = 1 # nur das Level: Säulen und Wände fangen das Netz ab
+		var wall := get_world_3d().direct_space_state.intersect_ray(query)
+		if not wall.is_empty():
+			to = wall["position"]
+			end = true
+		elif hunter and _stun_left <= 0.0 and _immune_left <= 0.0:
+			var center := hunter.global_position + Vector3(0, BODY_CENTER, 0)
+			var closest := Geometry3D.get_closest_point_to_segment(center, from, to)
+			if closest.distance_to(center) < NET_RADIUS:
+				to = closest
+				hit = true
+				end = true
+		net["pos"] = to
+		net["dist"] = float(net["dist"]) + from.distance_to(to)
+		if float(net["dist"]) >= NET_RANGE:
+			end = true
+		if end:
+			_srv_projs.erase(net)
+			if hit:
+				_server_stun("Netz")
+			rpc_clients(&"_rpc_net_end", net["id"], to, hit)
+			_net_end(net["id"], to, hit)
+
+
+func _tick_mines() -> void:
+	var hunter := _avatars.get_avatar(_hunter)
+	if hunter == null or _stun_left > 0.0 or _immune_left > 0.0:
+		return
+	for mine in _srv_mines.duplicate():
+		if _elapsed < float(mine["armed_at"]):
+			continue
+		var offset: Vector3 = hunter.global_position - (mine["pos"] as Vector3)
+		if Vector2(offset.x, offset.z).length() < MINE_RADIUS and absf(offset.y) < 1.0:
+			_srv_mines.erase(mine)
+			_server_stun("Bärenfalle")
+			rpc_clients(&"_rpc_mine_sprung", mine["id"])
+			_mine_sprung(mine["id"])
+			return
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_boost() -> void:
+	_server_boost(get_sender_id())
+
+
+func _server_boost(id: int) -> void:
+	if not is_server() or not _running or _game_over or not _alive.has(id):
+		return
+	if not NetworkManager.allow_request(id, "tung_boost", int((BOOST_COOLDOWN - 0.5) * 1000.0)):
+		return
+	rpc_clients(&"_rpc_boost_fx", id)
+	_boost_fx(id)
+
+
+# --- Fallen: Ereignisse auf allen Rechnern ---------------------------------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_crates(spots: PackedInt32Array) -> void:
+	_show_crates(Array(spots))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_crate_set(index: int, active: bool) -> void:
+	_crate_set(index, active)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_crate_taken(index: int, id: int, kind: int) -> void:
+	_crate_taken(index, id, kind)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_trap_used(id: int) -> void:
+	_trap_used(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_net_spawn(id: int, pos: Vector3, dir: Vector3) -> void:
+	_net_spawn(id, pos, dir)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_net_end(id: int, pos: Vector3, hit: bool) -> void:
+	_net_end(id, pos, hit)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_mine_placed(id: int, pos: Vector3) -> void:
+	_mine_placed(id, pos)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_mine_sprung(id: int) -> void:
+	_mine_sprung(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_stun(seconds: float) -> void:
+	_stun_fx(seconds)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_boost_fx(id: int) -> void:
+	_boost_fx(id)
+
+
+func _show_crates(spots: Array) -> void:
+	_crate_spots.assign(spots)
+	_crate_active.clear()
+	for spot in spots:
+		_crate_active.append(true)
+		if NetworkManager.is_dedicated_server():
+			continue
+		var crate := _make_crate()
+		_world.add_child(crate)
+		crate.position = Map.CRATE_SPOTS[spot]
+		crate.rotation.y = float(spot) * 0.9
+		_crate_nodes.append(crate)
+
+
+func _crate_set(index: int, active: bool) -> void:
+	if index >= _crate_active.size():
+		return
+	_crate_active[index] = active
+	if index < _crate_nodes.size():
+		_crate_nodes[index].visible = active
+		if active:
+			Sfx.play_at("item_da", _crate_nodes[index].global_position, -6.0, 12.0)
+
+
+func _crate_taken(index: int, id: int, kind: int) -> void:
+	event_counts["kiste"] += 1
+	_carry[id] = kind
+	if index >= _crate_active.size():
+		return
+	_crate_active[index] = false
+	var pos: Vector3 = Map.CRATE_SPOTS[_crate_spots[index]]
+	if index < _crate_nodes.size():
+		_crate_nodes[index].visible = false
+		_puff(pos + Vector3(0, 0.4, 0))
+	Sfx.play_at("item", pos, 0.0, 20.0)
+	if id == local_id():
+		_show_message("%s gefunden!\n%s" % [_trap_name(kind), _use_hint(kind)], 3.0)
+
+
+func _use_hint(kind: int) -> String:
+	return Keybinds.fill("{primary}: werfen") if kind == Trap.NET else Keybinds.fill("{primary}: hinlegen")
+
+
+func _trap_used(id: int) -> void:
+	_carry.erase(id)
+
+
+func _net_spawn(id: int, pos: Vector3, dir: Vector3) -> void:
+	event_counts["netz"] += 1
+	Sfx.play_at("tung_wurf", pos, -2.0, 25.0)
+	if NetworkManager.is_dedicated_server():
+		return
+	var net := _make_net()
+	_world.add_child(net)
+	net.global_position = pos
+	_projs[id] = { "node": net, "dir": dir }
+
+
+func _net_end(id: int, pos: Vector3, hit: bool) -> void:
+	var proj: Dictionary = _projs.get(id, {})
+	_projs.erase(id)
+	if proj.has("node") and is_instance_valid(proj["node"]):
+		(proj["node"] as Node3D).queue_free()
+	Sfx.play_at("rempler" if hit else "daneben", pos, 0.0, 25.0)
+	if not NetworkManager.is_dedicated_server():
+		_puff(pos)
+
+
+func _update_nets(delta: float) -> void:
+	for id in _projs:
+		var proj: Dictionary = _projs[id]
+		var node: Node3D = proj["node"]
+		if is_instance_valid(node):
+			node.global_position += (proj["dir"] as Vector3) * NET_SPEED * delta
+			node.rotate_y(14.0 * delta)
+
+
+func _mine_placed(id: int, pos: Vector3) -> void:
+	event_counts["falle"] += 1
+	Sfx.play_at("druck", pos, -2.0, 20.0)
+	if NetworkManager.is_dedicated_server():
+		return
+	var mine := _make_mine()
+	_world.add_child(mine)
+	mine.global_position = pos
+	# Aufpoppen statt hinstellen, damit man das Legen auch von weitem sieht
+	mine.scale = Vector3(0.1, 0.1, 0.1)
+	mine.create_tween().tween_property(mine, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK)
+	_mine_nodes[id] = mine
+
+
+func _mine_sprung(id: int) -> void:
+	var node: Node3D = _mine_nodes.get(id)
+	_mine_nodes.erase(id)
+	if node and is_instance_valid(node):
+		_puff(node.global_position + Vector3(0, 0.3, 0))
+		Sfx.play_at("zischen", node.global_position, 2.0, 30.0)
+		node.queue_free()
+
+
+## Der Jäger sitzt fest (alle Rechner): Sterne über dem Kopf, blaues Leuchten, Meldung.
+func _stun_fx(seconds: float) -> void:
+	event_counts["festgesetzt"] += 1
+	_stun_until = _elapsed + seconds
+	Sfx.play("gong", -2.0)
+	_add_feed("%s sitzt in der Falle!" % get_player_name(_hunter))
+	if _hunter == local_id():
+		_show_message("FESTGESETZT!\n%d s lang geht nichts" % ceili(seconds), seconds)
+	else:
+		_show_message("Sahur sitzt fest! Lauft oder legt nach!", 2.5)
+	if _flash:
+		_flash.color = Color(0.4, 0.7, 1.0, 0.35)
+		_flash.create_tween().tween_property(_flash, "color:a", 0.0, 1.0)
+	if _camera:
+		_camera.kick(0.6, 6.0)
+	var avatar := _avatars.get_avatar(_hunter)
+	if avatar and not NetworkManager.is_dedicated_server():
+		if _stars == null or not is_instance_valid(_stars):
+			_stars = _make_stars()
+		if _stars.get_parent() != avatar:
+			if _stars.get_parent():
+				_stars.get_parent().remove_child(_stars)
+			avatar.add_child(_stars)
+		_stars.position = Vector3(0, 2.5, 0)
+
+
+func _stunned() -> bool:
+	return _elapsed < _stun_until
+
+
+func _boost_fx(id: int) -> void:
+	event_counts["boost"] += 1
+	_boost_until[id] = _elapsed + BOOST_TIME
+	var avatar := _avatars.get_avatar(id)
+	if avatar:
+		Sfx.play_at("boost", avatar.global_position, -3.0, 20.0)
+		if not NetworkManager.is_dedicated_server():
+			_puff(avatar.global_position + Vector3(0, 0.2, 0))
+
+
+func _boosting(id: int) -> bool:
+	return _elapsed < float(_boost_until.get(id, -1.0))
+
+
+func _puff(pos: Vector3) -> void:
+	if NetworkManager.is_dedicated_server():
+		return
+	var puff := _make_dust()
+	_world.add_child(puff)
+	puff.global_position = pos
+	puff.emitting = true
+	puff.finished.connect(puff.queue_free)
+
+
+## Hölzerne Kiste mit dunklen Bändern; bewusst unauffällig (keine Leuchtfarbe, kein Hinweisschild).
+func _make_crate() -> Node3D:
+	var root := Node3D.new()
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.5, 0.36, 0.2)
+	wood.roughness = 0.9
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.2, 0.15, 0.1)
+	var body := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.7, 0.6, 0.7)
+	body.mesh = box
+	body.position.y = 0.3
+	body.material_override = wood
+	root.add_child(body)
+	for dx in [-0.22, 0.22]:
+		var strap := MeshInstance3D.new()
+		var strap_mesh := BoxMesh.new()
+		strap_mesh.size = Vector3(0.1, 0.62, 0.72)
+		strap.mesh = strap_mesh
+		strap.position = Vector3(dx, 0.3, 0)
+		strap.material_override = dark
+		root.add_child(strap)
+	return root
+
+
+func _make_net() -> Node3D:
+	var root := Node3D.new()
+	var rope := StandardMaterial3D.new()
+	rope.albedo_color = Color(0.85, 0.75, 0.4)
+	var knot := StandardMaterial3D.new()
+	knot.albedo_color = Color(0.25, 0.65, 0.55)
+	var ball := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.28
+	sphere.height = 0.56
+	sphere.radial_segments = 10
+	sphere.rings = 5
+	ball.mesh = sphere
+	ball.material_override = knot
+	root.add_child(ball)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.38
+	torus.outer_radius = 0.46
+	torus.rings = 10
+	torus.ring_segments = 6
+	ring.mesh = torus
+	ring.material_override = rope
+	root.add_child(ring)
+	return root
+
+
+## Bärenfalle: dunkle Platte mit Zacken in Warnfarbe.
+func _make_mine() -> Node3D:
+	var root := Node3D.new()
+	var plate := StandardMaterial3D.new()
+	plate.albedo_color = Color(0.18, 0.18, 0.2)
+	plate.metallic = 0.5
+	plate.roughness = 0.5
+	var spike := StandardMaterial3D.new()
+	spike.albedo_color = Color(0.9, 0.25, 0.12)
+	var disc := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.62
+	cyl.bottom_radius = 0.66
+	cyl.height = 0.08
+	cyl.radial_segments = 14
+	disc.mesh = cyl
+	disc.position.y = 0.04
+	disc.material_override = plate
+	root.add_child(disc)
+	for i in 8:
+		var angle := TAU * i / 8.0
+		var tooth := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = 0.09
+		cone.height = 0.3
+		cone.radial_segments = 6
+		tooth.mesh = cone
+		tooth.position = Vector3(cos(angle) * 0.48, 0.2, sin(angle) * 0.48)
+		tooth.material_override = spike
+		root.add_child(tooth)
+	return root
+
+
+## Drei Sterne, die über dem festsitzenden Jäger kreisen.
+func _make_stars() -> Node3D:
+	var root := Node3D.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.9, 0.3)
+	for i in 3:
+		var star := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.22, 0.22, 0.22)
+		star.mesh = mesh
+		star.material_override = mat
+		star.position = Vector3(cos(TAU * i / 3.0) * 0.55, 0.0, sin(TAU * i / 3.0) * 0.55)
+		root.add_child(star)
+	return root
 
 
 # --- Flug der Weggeschlagenen -----------------------------------------------------------
@@ -750,10 +1293,16 @@ func _update_bat(delta: float) -> void:
 # --- Lokal: Eingabe, Figur, Kamera ------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _camera == null or _game_over or _hunter != local_id() or not _running:
+	if _camera == null or _game_over or not _running:
 		return
 	var own := _avatars.local_avatar
 	if own == null or own.bot or GameManager.local_menu_open:
+		return
+	if _hunter != local_id():
+		if event.is_action_pressed(&"dash") and not event.is_echo():
+			_try_boost()
+		elif event.is_action_pressed(&"primary") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_try_use_trap()
 		return
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -773,7 +1322,7 @@ func _local_yaw() -> float:
 
 ## yaw: Blickrichtung des Schlags (ohne Angabe die der Kamera)
 func _try_swing(yaw := NAN) -> void:
-	if _grace_left > 0.0 or _cd_swing > 0.0 or _bat_on_client():
+	if _grace_left > 0.0 or _cd_swing > 0.0 or _bat_on_client() or _stunned():
 		return
 	_cd_swing = SWING_COOLDOWN
 	_swing_lock = SWING_LOCK
@@ -782,17 +1331,33 @@ func _try_swing(yaw := NAN) -> void:
 
 
 func _try_drum() -> void:
-	if _grace_left > 0.0 or _cd_drum > 0.0:
+	if _grace_left > 0.0 or _cd_drum > 0.0 or _stunned():
 		return
 	_cd_drum = DRUM_COOLDOWN
 	rpc_server(&"_rpc_drum")
 
 
 func _try_throw() -> void:
-	if _grace_left > 0.0 or _cd_throw > 0.0 or _cd_swing > 0.0 or _bat_on_client():
+	if _grace_left > 0.0 or _cd_throw > 0.0 or _cd_swing > 0.0 or _bat_on_client() or _stunned():
 		return
 	_cd_throw = 0.6 # bis der Server den Wurf bestätigt
 	rpc_server(&"_rpc_throw", _local_yaw())
+
+
+## Gejagte: Boost (Taste „Sprinten / Dash“). Die Abklingzeit läuft sofort, der Server gibt ihn frei.
+func _try_boost() -> void:
+	var id := local_id()
+	if _cd_boost > 0.0 or not _alive.has(id):
+		return
+	_cd_boost = BOOST_COOLDOWN
+	rpc_server(&"_rpc_boost")
+
+
+## Gejagte: die getragene Falle benutzen (Blickrichtung der Kamera, bei Bots die gegebene).
+func _try_use_trap(yaw := NAN) -> void:
+	if not _carry.has(local_id()) or not _alive.has(local_id()):
+		return
+	rpc_server(&"_rpc_use_trap", _local_yaw() if is_nan(yaw) else yaw)
 
 
 func _set_local_controls() -> void:
@@ -813,13 +1378,15 @@ func _update_local() -> void:
 		return
 	var id := own.player_id
 	if id == _hunter:
-		own.controls_enabled = _grace_left <= 0.0
+		own.controls_enabled = _grace_left <= 0.0 and not _stunned()
 		own.speed_factor = HUNTER_SPEED * (SWING_LOCK_SPEED if _swing_lock > 0.0 else 1.0)
 		if own.bot:
 			_bot_hunter_actions(own)
 	elif _alive.has(id):
 		own.controls_enabled = true
-		own.speed_factor = DRUM_SLOW if _elapsed < _slow_until else 1.0
+		own.speed_factor = (DRUM_SLOW if _elapsed < _slow_until else 1.0) * (BOOST_FACTOR if _boosting(id) else 1.0)
+		if own.bot:
+			_bot_runner_actions(own)
 	else:
 		own.controls_enabled = false
 
@@ -831,8 +1398,14 @@ func _update_glow() -> void:
 		var avatar := _avatars.get_avatar(id)
 		if avatar == null:
 			continue
-		if id == _hunter and _running:
+		if id == _hunter and _running and _stunned():
+			avatar.character.set_glow(Color(0.3, 0.6, 1.0), 0.5 + 0.3 * sin(t * 10.0))
+			_glowing_ids[id] = true
+		elif id == _hunter and _running:
 			avatar.character.set_glow(Color(1.0, 0.15, 0.1), 0.35 + 0.25 * sin(t * 6.0))
+			_glowing_ids[id] = true
+		elif _alive.has(id) and _boosting(id) and not _game_over:
+			avatar.character.set_glow(Color(0.5, 1.0, 0.8), 0.5)
 			_glowing_ids[id] = true
 		elif _alive.has(id) and _elapsed < _slow_until and not _game_over:
 			avatar.character.set_glow(Color(1.0, 0.6, 0.1), 0.5 + 0.3 * sin(t * 12.0))
@@ -840,6 +1413,14 @@ func _update_glow() -> void:
 		elif _glowing_ids.has(id):
 			avatar.character.set_glow(Color.BLACK, 0.0)
 			_glowing_ids.erase(id)
+	_update_stars()
+
+
+func _update_stars() -> void:
+	if _stars == null or not is_instance_valid(_stars):
+		return
+	_stars.visible = _stunned() and not _game_over
+	_stars.rotate_y(0.12)
 
 
 func _spectate_list() -> Array[int]:
@@ -885,6 +1466,11 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		return Vector2.ZERO
 	var away := Vector2(pos.x - hunter.global_position.x, pos.z - hunter.global_position.z)
 	var dir := away.normalized()
+	# Ohne Falle und mit Abstand zum Jäger: zur nächsten Kiste auf dem Bahnsteig laufen
+	if not _carry.has(own.player_id) and (away.length() > 12.0 or _stunned()):
+		var crate := _bot_nearest_crate(pos)
+		if crate != Vector3.INF:
+			return Vector2(crate.x - pos.x, crate.z - pos.z).normalized()
 	# Nicht in die Wand laufen: zur Mitte hin abknicken
 	var to_center := Vector2(-pos.x, -pos.z)
 	if absf(pos.x) > Map.WALL_X - 6.0 or absf(pos.z) > Map.TRACK_Z + 2.0:
@@ -893,6 +1479,37 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		# Seitlich ausweichen statt nur geradeaus: Säulen zwischen sich und den Jäger bringen
 		dir = (dir + dir.orthogonal() * 0.6 * (1.0 if int(own.player_id) % 2 == 0 else -1.0)).normalized()
 	return dir
+
+
+## Nächste volle Kiste auf dem Bahnsteig (Gleisbett-Kisten lassen Bots aus); sonst Vector3.INF.
+func _bot_nearest_crate(pos: Vector3) -> Vector3:
+	var best := Vector3.INF
+	var best_d := INF
+	for index in _crate_active.size():
+		var crate: Vector3 = Map.CRATE_SPOTS[_crate_spots[index]]
+		if not _crate_active[index] or crate.y < -0.1:
+			continue
+		var d := Vector2(crate.x - pos.x, crate.z - pos.z).length()
+		if d < best_d:
+			best_d = d
+			best = crate
+	return best
+
+
+## Gejagte Bots: Falle benutzen, wenn der Jäger passt, und bei Gefahr den Boost zünden.
+func _bot_runner_actions(own: PlayerAvatar) -> void:
+	var hunter := _avatars.get_avatar(_hunter)
+	if hunter == null:
+		return
+	var offset := hunter.global_position - own.global_position
+	var dist := Vector2(offset.x, offset.z).length()
+	if dist < 5.5 and _cd_boost <= 0.0:
+		_try_boost()
+	var kind: int = _carry.get(own.player_id, -1)
+	if kind == Trap.NET and dist > 3.0 and dist < NET_RANGE - 2.0 and _bot_sees(own.global_position, hunter.global_position):
+		_try_use_trap(atan2(-offset.x, -offset.z))
+	elif kind == Trap.MINE and dist > 3.5 and dist < 12.0 and not _stunned():
+		_try_use_trap(0.0)
 
 
 ## Freie Sicht (nur Level: Säulen, Wände) von Auge zu Auge?
@@ -986,12 +1603,20 @@ func _update_hud(delta: float) -> void:
 		_perk_label.text = "Linksklick: Schlagen   ·   Q: Trommeln %s   ·   Rechtsklick: Werfen %s" % [
 				_cd_text(_cd_drum), _throw_text()]
 		_hint_label.text = "Triff die Gejagten mit dem Schläger – wer getroffen wird, fliegt davon" if _elapsed < 12.0 else ""
+		if _stunned():
+			_perk_label.text = "Festgesetzt: noch %d s" % ceili(_stun_until - _elapsed)
 	elif _avatars.local_avatar and not _alive.has(own_id) and own_id != _hunter:
 		_perk_label.text = ""
 		_hint_label.text = "Q/E: anderen zuschauen"
 	else:
-		_perk_label.text = "Verlangsamt!" if _elapsed < _slow_until else ""
-		_hint_label.text = "WASD laufen · Leertaste springen (aufs Gleis und zurück) · Weg vom Jäger!" if _elapsed < 12.0 else ""
+		var parts: Array[String] = []
+		if _elapsed < _slow_until:
+			parts.append("Verlangsamt!")
+		parts.append(Keybinds.fill("{dash}: Boost %s") % _cd_text(_cd_boost))
+		if _carry.has(own_id):
+			parts.append("%s: %s" % [_trap_name(_carry[own_id]), _use_hint(_carry[own_id])])
+		_perk_label.text = "   ·   ".join(parts)
+		_hint_label.text = "WASD laufen · Leertaste springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn." if _elapsed < 12.0 else ""
 
 
 func _cd_text(cd: float) -> String:

@@ -1,0 +1,218 @@
+# Schwäbische Wörter für Spelling Bee (Mutation „Schwäbisch“)
+#
+# Zeile: Wort = Bedeutung auf Hochdeutsch. Die Bedeutung steht im Spiel klein unter dem Wort.
+# - Schwäbisch hat keine feste Rechtschreibung: Im Spiel wird das Wort deshalb gezeigt (nicht
+#   vorgelesen) und muss genau so abgetippt werden. Groß/klein zählt (Nomen groß).
+# - Nur die Buchstaben a bis z, ä, ö, ü, ß. Keine Leerzeichen, Bindestriche, Apostrophe.
+# - Jedes Wort nur einmal, nichts Anstößiges.
+# - Stufen nach Länge: 1: bis 4, 2: 5-6, 3: 7-8, 4: 9-10, 5: 11-13, 6: ab 14 Buchstaben.
+# Danach prüfen:  python3 tools/spelling_bee_pruefen.py --schwaebisch
+
+
+[1]
+ade = tschüss
+Ahne = Großmutter
+arg = sehr
+Bira = Birne
+Bua = Junge
+Bäbb = Klebstoff
+doba = oben
+drui = drei
+fei = (verstärkt die Aussage)
+Fiaß = Füße
+Fuaß = Fuß
+gell = nicht wahr
+glei = gleich
+Goiß = Ziege
+grad = gerade
+Hafa = Topf
+heba = halten
+Hos = Hose
+Häs = Kleidung
+Kapp = Mütze
+letz = verkehrt
+Mosd = Most
+nix = nichts
+noi = nein
+Ofa = Ofen
+Sach = Besitz
+zwoi = zwei
+Ähne = Großvater
+
+[2]
+adele = tschüssle
+brella = weinen
+Buckl = Rücken
+bäbba = kleben
+bäbbig = klebrig
+Bächle = Bächlein
+Bänkle = Bänkchen
+Büble = kleiner Junge
+Dabbes = Tollpatsch
+dapper = schnell
+Deckl = Deckel
+dinna = drinnen
+donda = unten
+dussa = draußen
+Fasnet = Fastnacht
+gitzig = geizig
+Glump = Plunder
+Gosch = Mund
+Grend = Kopf
+gruaba = ausruhen
+Gsälz = Marmelade
+gugga = schauen
+Gutsle = Weihnachtsplätzchen
+Gäßle = Gässchen
+Henna = Hühner
+hogga = sitzen
+Häfele = Töpfchen
+Häusle = Häuschen
+Kirbe = Kirchweih
+Kittl = Kittel
+knitz = schlau
+Kälble = Kälbchen
+Kärrle = Auto
+Laible = Brotlaib
+laufa = gehen
+Linsa = Linsen
+Lumpa = Lappen
+lupfa = anheben
+Ländle = Baden-Württemberg
+motza = meckern
+Mugga = Mücke
+Mädle = Mädchen
+nemme = nicht mehr
+Nochbr = Nachbar
+oimol = einmal
+Ranza = Bauch
+Rüable = Karotte
+Schurz = Schürze
+Schwob = Schwabe
+Seela = schwäbisches Gebäck
+Säule = Schweinchen
+Weckle = Brötchen
+Wefzg = Wespe
+Wäldle = Wäldchen
+Zibeba = Rosinen
+Ziefer = Kleinvieh
+zwicka = kneifen
+äbbes = etwas
+
+[3]
+allaweil = immer
+Bobbele = Baby
+bruddla = nörgeln
+Bruddler = Nörgler
+Bäbberle = Aufkleber
+Dennede = schwäbischer Flammkuchen
+Fuirwehr = Feuerwehr
+Gaggele = Ei
+Gockeler = Hahn
+Gruschd = Kram
+gscheit = klug
+Gschwätz = Gerede
+Gschäft = Arbeit
+Guatsle = Bonbon
+Gugommer = Gurke
+heidanei = Ausruf des Staunens
+Hoigarte = gemütliches Beisammensitzen
+Hosasack = Hosentasche
+Hurnauß = Hornisse
+huschdra = husten
+hälinga = heimlich
+jetzetle = jetzt gerade
+Kehrwoch = Kehrwoche
+Knäuzle = Brotende
+Leilach = Bettlaken
+liadrig = liederlich
+luschdig = lustig
+Pfitzauf = Ofenküchle
+Ranzaweh = Bauchweh
+Ränftle = Brotkanten
+Sackgeld = Taschengeld
+Sacktuch = Taschentuch
+Salätle = Salat
+sauguat = sehr gut
+saumäßig = sehr
+schaffa = arbeiten
+Schaffer = fleißiger Arbeiter
+Schbatz = Spatz
+schdupfa = stoßen
+Schlappa = Hausschuhe
+schlotza = genüsslich lutschen
+Schnägg = Schnecke
+schwätza = reden
+springa = rennen
+Stäffele = Treppenstufen
+Träuble = Johannisbeeren
+verhudla = verpfuschen
+Veschper = Brotzeit
+veschpra = Brotzeit machen
+Viertele = Glas Wein
+
+[4]
+batschnass = klatschnass
+Bettflasch = Wärmflasche
+bockelhart = steinhart
+Butzlumpa = Putzlappen
+Dappschädl = Tollpatsch
+Flädlesupp = Pfannkuchensuppe
+Geldbeitl = Geldbeutel
+Grombiera = Kartoffeln
+gruschdla = herumkramen
+Gschmäckle = verdächtiger Beigeschmack
+Gsälzbrot = Marmeladenbrot
+Gsälzhafa = Marmeladenglas
+Gugelhopf = Gugelhupf
+Halbdackel = Dummerle
+Heigumper = Heuschrecke
+Hennastall = Hühnerstall
+Hutzelbrot = Früchtebrot
+Kehrwisch = Handfeger
+Käsblättle = Lokalzeitung
+Kässpätzle = Käsespätzle
+Moschtbira = Mostbirne
+nägelesnei = nagelneu
+ogschickt = ungeschickt
+Rostbrota = Zwiebelrostbraten
+Rägaschirm = Regenschirm
+Sackmesser = Taschenmesser
+Schbätzle = Spätzle
+Zipfelkapp = Zipfelmütze
+Zwetschga = Zwetschgen
+
+[5]
+Bräschdling = Erdbeere
+Bubaspitzle = Schupfnudeln
+Grombierabrei = Kartoffelbrei
+Häuslebauer = Eigenheimbauer
+Krautkrapfa = Krautkrapfen
+Kuachablech = Kuchenblech
+Kuttrschaufel = Kehrschaufel
+Leberspätzle = Spätzle mit Leber
+Lompaseckel = Schlitzohr
+Maultäschle = kleine Maultasche
+Muggabatscher = Fliegenklatsche
+Muggaseggele = winziges bisschen
+Narrasprung = Narrensprung
+Ofaschlupfer = Brotauflauf
+Schupfnudla = Schupfnudeln
+Schwobaländle = Schwabenland
+Sonntagshäs = Sonntagskleidung
+Spätzlesbrett = Brett zum Spätzleschaben
+Spätzleshobel = Spätzlehobel
+Veschperbrett = Vesperbrett
+
+[6]
+Breschtlingsgsälz = Erdbeermarmelade
+Fasnetsküachle = Fastnachtskrapfen
+Grombierasalat = Kartoffelsalat
+Herrgottsbscheißerle = Maultaschen
+Kehrwochaschild = Kehrwochenschild
+Leberkäsweckle = Leberkäsbrötchen
+Reigschmeckter = Zugezogener
+Saitawürschtle = Wiener Würstchen
+Träubleskuacha = Johannisbeerkuchen
+Zwetschgadatschi = Zwetschgenkuchen
+Zwetschgagsälz = Pflaumenmus

@@ -39,8 +39,12 @@ func _ready() -> void:
 	await _test_leaving()
 	await _test_two_players()
 	await _test_look()
+	await _test_crates()
+	await _test_nets()
+	await _test_mines()
+	await _test_boost()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 11, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 15, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -57,18 +61,27 @@ func _frames(count: int) -> void:
 		await get_tree().process_frame
 
 
+## Auf Physik-Ticks warten: Der Server rechnet in `_physics_process` (Kisten, Fallen), und ohne Bildschirm
+## laufen Bildframes schneller als Ticks, so dass `_frames` dafür zu kurz sein kann.
+func _ticks(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
 
 ## Neue Runde mit count Spielern (Spieler 1 = lokal), hunter ist der Jäger. grace_over: sofort loslegen.
-func _start(count: int, hunter: int, grace_over := true) -> Tung:
+func _start(count: int, hunter: int, grace_over := true, crates := 0) -> Tung:
 	_ranking = []
 	var game: Tung = GameScene.instantiate()
 	for id in range(1, count + 1):
 		game.players.append(id)
 	game.info = MinigameRegistry.get_info("tung_sahur")
 	game.forced_hunter = hunter
+	game.forced_crates = crates # meist keine Kisten: parkende Spieler sollen nichts aufheben
+	NetworkManager._last_requests.clear() # Sperrzeiten gegen schnelle Wiederholung
 	add_child(game)
 	game.finished.connect(func(ranking: Array) -> void: _ranking = ranking)
 	game.setup(game.players, [])
@@ -421,3 +434,207 @@ func _test_look() -> void:
 		if FileAccess.file_exists(path + ending):
 			DirAccess.remove_absolute(path + ending)
 	_done.append("aussehen")
+
+
+## Läuft, bis f wahr ist (höchstens seconds Sekunden), Bild für Bild der Physik.
+func _until(f: Callable, seconds := 5.0) -> void:
+	var t := 0.0
+	while not f.call() and t < seconds:
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+
+
+## Kisten: Anzahl nach Spielerzahl, feste Plätze, aufheben, nur eine Falle, Nachschub.
+func _test_crates() -> void:
+	_check(Tung.crate_count(2) == 3 and Tung.crate_count(5) == 4 and Tung.crate_count(12) == 6, "Kistenzahl")
+	_check(Tung.crate_count(2) <= Map.CRATE_SPOTS.size() and Tung.CRATE_MAX <= Map.CRATE_SPOTS.size(), "zu wenig Plätze")
+	for spot in Map.CRATE_SPOTS:
+		_check(Map.inside(spot, 1.0), "Kistenplatz außerhalb: %s" % spot)
+	var game := _start(PLAYERS, 3, true, -1)
+	_check(game._crates.size() == 6 and game._crate_nodes.size() == 6, "Kisten nicht aufgebaut: %d" % game._crates.size())
+	var spots: Array = game._crates.map(func(c: Dictionary) -> int: return c["spot"])
+	_check(spots.size() == 6 and spots.duplicate().filter(func(x: int) -> bool: return spots.count(x) > 1).is_empty(), "Plätze doppelt")
+	var kinds := {}
+	for i in 40:
+		kinds[game._random_trap()] = true
+	_check(kinds.size() == 2, "nicht beide Fallenarten möglich")
+	# Der Jäger hebt nichts auf, ein Gejagter schon, aber nur eine Falle gleichzeitig
+	var first: Dictionary = game._crates[0]
+	var second: Dictionary = game._crates[1]
+	_park(game, [3, 4])
+	_put(game, 3, Map.CRATE_SPOTS[first["spot"]])
+	await _ticks(3)
+	_check(first["active"] and game._carry.is_empty(), "Jäger hebt eine Kiste auf")
+	first["kind"] = Tung.Trap.MINE
+	_put(game, 4, Map.CRATE_SPOTS[first["spot"]] + Vector3(0.5, 0, 0))
+	await _ticks(3)
+	_check(game._carry.get(4, -1) == Tung.Trap.MINE and not first["active"], "Kiste nicht aufgehoben: %s" % [game._carry])
+	_check(not game._crate_nodes[0].visible and game._crate_nodes[1].visible, "Kisten-Anzeige")
+	_put(game, 4, Map.CRATE_SPOTS[second["spot"]])
+	await _ticks(3)
+	_check(second["active"] and game._carry.size() == 1, "zweite Falle aufgehoben")
+	# Nachschub nach der Wartezeit, mit neuem Inhalt
+	first["wait"] = 0.02
+	await _until(func() -> bool: return first["active"], 1.0)
+	_check(first["active"] and game._crate_nodes[0].visible, "kein Nachschub")
+	# Wer weggeschlagen wird, verliert seine Falle
+	_put(game, 3, Vector3(0, 0.05, 0))
+	_put(game, 4, Vector3(0, 0.05, -1.5))
+	game._server_swing(3, 0.0)
+	_check(not game._alive.has(4) and not game._carry.has(4), "Falle bleibt beim Ausgeschiedenen")
+	game.free()
+	_done.append("kisten")
+
+
+## Fangnetz: fliegt geradeaus, trifft den Jäger, setzt ihn 5 s fest; Säulen fangen es ab.
+func _test_nets() -> void:
+	var game := _start(PLAYERS, 3)
+	_park(game, [3, 4])
+	_put(game, 3, Vector3(-4.5, 0.05, 0))
+	_put(game, 4, Vector3(-4.5, 0.05, -6.0))
+	game._server_use_trap(4, PI)
+	_check(game._srv_projs.is_empty() and game._stun_left == 0.0, "Netz ohne Falle")
+	game._carry[3] = Tung.Trap.NET
+	game._server_use_trap(3, 0.0)
+	_check(game._srv_projs.is_empty(), "Jäger benutzt eine Falle")
+	game._carry.erase(3)
+	game._carry[4] = Tung.Trap.NET
+	game._server_use_trap(4, NAN)
+	_check(game._srv_projs.is_empty() and game._carry.has(4), "Netz mit ungültiger Richtung")
+	game._server_use_trap(4, PI) # +Z, auf den Jäger zu
+	_check(game._srv_projs.size() == 1 and not game._carry.has(4), "Netz startet nicht")
+	_check(game._projs.size() == 1, "Netz ist nicht zu sehen")
+	await _until(func() -> bool: return game._srv_projs.is_empty())
+	_check(game._stun_left > Tung.STUN_TIME - 0.5, "Netz trifft nicht (%.2f)" % game._stun_left)
+	_check(game._stunned() and game._projs.is_empty(), "Betäubung oder Netz auf dem Client")
+	# Wer festsitzt, kann nicht schlagen, trommeln oder werfen
+	game._srv_swing_cd = 0.0
+	_put(game, 4, Vector3(-4.5, 0.05, -1.5))
+	game._server_swing(3, 0.0)
+	game._server_drum(3)
+	game._server_throw(3, 0.0)
+	_check(game._alive.has(4) and game._srv_drum_cd == 0.0 and not game._bat_on, "festgesetzter Jäger handelt")
+	_check(not game._server_stun("Test"), "zweite Betäubung während der ersten")
+	# Danach kurz gefeit: ein zweites Netz fliegt durch
+	game._stun_left = 0.01
+	await _until(func() -> bool: return game._stun_left <= 0.0, 1.0)
+	_check(is_equal_approx(game._immune_left, Tung.STUN_IMMUNE) or game._immune_left > Tung.STUN_IMMUNE - 0.3, "keine Schonzeit danach")
+	_put(game, 4, Vector3(-4.5, 0.05, -6.0))
+	game._carry[4] = Tung.Trap.NET
+	game._server_use_trap(4, PI)
+	await _until(func() -> bool: return game._srv_projs.is_empty())
+	_check(game._stun_left == 0.0, "Netz trifft in der Schonzeit")
+	# Nach der Schonzeit wieder
+	game._immune_left = 0.0
+	NetworkManager._last_requests.clear()
+	game._carry[4] = Tung.Trap.NET
+	game._server_use_trap(4, PI)
+	await _until(func() -> bool: return game._srv_projs.is_empty())
+	_check(game._stun_left > 0.0, "Netz trifft nach der Schonzeit nicht")
+	game.free()
+	# Eine Säule fängt das Netz ab (Säule bei x = -27, z = -2,6)
+	game = _start(PLAYERS, 3)
+	_park(game, [3, 4])
+	_put(game, 3, Vector3(-30.0, 0.05, -2.6))
+	_put(game, 4, Vector3(-24.0, 0.05, -2.6))
+	game._carry[4] = Tung.Trap.NET
+	game._server_use_trap(4, PI / 2.0) # nach -X
+	await _until(func() -> bool: return game._srv_projs.is_empty())
+	_check(game._stun_left == 0.0, "Netz fliegt durch die Säule")
+	# Reichweite: weit weg trifft nichts
+	_put(game, 3, Vector3(-4.5, 0.05, 0))
+	_put(game, 4, Vector3(-4.5, 0.05, -(Tung.NET_RANGE + 3.0)))
+	game._carry[4] = Tung.Trap.NET
+	NetworkManager._last_requests.clear()
+	game._server_use_trap(4, PI)
+	await _until(func() -> bool: return game._srv_projs.is_empty())
+	_check(game._stun_left == 0.0, "Netz weiter als die Reichweite")
+	game.free()
+	_done.append("netz")
+
+
+## Bärenfalle: wird sichtbar ausgelegt, ist erst nach einer Sekunde scharf, springt nur auf den Jäger an.
+func _test_mines() -> void:
+	var game := _start(PLAYERS, 3)
+	_park(game, [3, 4, 5])
+	_put(game, 3, Vector3(-4.5, 0.05, -12.0)) # weit weg (Gleisbett-Seite spielt keine Rolle)
+	_put(game, 4, Vector3(-4.5, 0.05, -3.0))
+	game._carry[4] = Tung.Trap.MINE
+	game._server_use_trap(4, 0.0)
+	_check(game._srv_mines.size() == 1 and game._mine_nodes.size() == 1 and not game._carry.has(4), "Falle nicht ausgelegt")
+	var mine: Dictionary = game._srv_mines[0]
+	_check(mine["pos"].distance_to(Vector3(-4.5, 0.05, -3.0)) < 0.01, "Falle an falscher Stelle")
+	# Ein anderer Gejagter löst sie nicht aus
+	_put(game, 5, mine["pos"])
+	await _frames(3)
+	_check(game._srv_mines.size() == 1 and game._stun_left == 0.0, "Gejagter löst die Falle aus")
+	# Noch nicht scharf: der Jäger läuft darüber
+	_put(game, 3, mine["pos"])
+	mine["armed_at"] = game._elapsed + 5.0
+	await _frames(3)
+	_check(game._srv_mines.size() == 1 and game._stun_left == 0.0, "Falle ist sofort scharf")
+	# Scharf, aber der Jäger springt darüber
+	mine["armed_at"] = -1.0
+	_put(game, 3, mine["pos"] + Vector3(0, 1.6, 0))
+	await _frames(3)
+	_check(game._srv_mines.size() == 1 and game._stun_left == 0.0, "Falle löst im Sprung aus")
+	# Scharf und Jäger tritt hinein
+	_put(game, 3, mine["pos"] + Vector3(0.6, 0.0, 0.0))
+	await _frames(3)
+	_check(game._srv_mines.is_empty() and game._mine_nodes.is_empty(), "Falle springt nicht an")
+	_check(game._stun_left > Tung.STUN_TIME - 0.5 and game._stunned(), "Jäger sitzt nicht fest")
+	game.free()
+	# Am anderen Ende der Karte steht nichts im Weg: Falle bleibt, bis der Jäger kommt
+	game = _start(PLAYERS, 3)
+	_park(game, [3, 4])
+	_put(game, 4, Vector3(10.0, 0.05, -3.0))
+	game._carry[4] = Tung.Trap.MINE
+	game._server_use_trap(4, 0.0)
+	game._srv_mines[0]["armed_at"] = -1.0
+	_put(game, 3, Vector3(10.0, 0.05, -5.5))
+	await _frames(30)
+	_check(game._srv_mines.size() == 1 and game._stun_left == 0.0, "Falle löst aus der Ferne aus")
+	game.free()
+	_done.append("falle")
+
+
+## Boost der Gejagten: nur Gejagte, 1,2 s schneller, 5 s Abklingzeit, Server entscheidet.
+func _test_boost() -> void:
+	var game := _start(PLAYERS, 3) # Spieler 1 ist lokal und Gejagter
+	_park(game, [3, 1])
+	game._server_boost(3)
+	_check(not game._boosting(3), "Jäger bekommt den Boost")
+	game._try_boost()
+	_check(is_equal_approx(game._cd_boost, Tung.BOOST_COOLDOWN), "Abklingzeit startet nicht")
+	_check(game._boosting(1), "Boost kommt nicht an")
+	await _frames(2)
+	var own := game._avatars.local_avatar
+	_check(is_equal_approx(own.speed_factor, Tung.BOOST_FACTOR), "Boost macht nicht schneller: %.2f" % own.speed_factor)
+	game._try_boost()
+	var until: float = game._boost_until[1]
+	_check(game._boost_until[1] == until and game._cd_boost > Tung.BOOST_COOLDOWN - 0.5, "zweiter Boost trotz Abklingzeit")
+	game._server_boost(1)
+	_check(game._boost_until[1] == until, "Server lässt zweiten Boost zu")
+	game._boost_until[1] = game._elapsed - 0.1
+	await _frames(2)
+	_check(is_equal_approx(own.speed_factor, 1.0), "Boost endet nicht")
+	# Mit Trommel zusammen: beides wirkt
+	game._slow_until = game._elapsed + 3.0
+	game._boost_until[1] = game._elapsed + 3.0
+	await _frames(2)
+	_check(is_equal_approx(own.speed_factor, Tung.DRUM_SLOW * Tung.BOOST_FACTOR), "Trommel und Boost")
+	game.free()
+	# Der lokale Jäger kann festgesetzt werden: keine Steuerung, kein Schlag
+	game = _start(PLAYERS, 1)
+	game._server_stun("Test")
+	await _frames(2)
+	var hunter := game._avatars.local_avatar
+	_check(not hunter.controls_enabled, "festgesetzter Jäger kann laufen")
+	game._try_swing(0.0)
+	game._try_drum()
+	_check(game._cd_swing == 0.0 and game._cd_drum == 0.0, "festgesetzter Jäger löst Fähigkeiten aus")
+	game._stun_until = -1.0
+	await _frames(2)
+	_check(hunter.controls_enabled, "Jäger bleibt festgesetzt")
+	game.free()
+	_done.append("boost")

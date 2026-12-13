@@ -18,6 +18,12 @@ const MARKET_END_X := -5.0
 const SITE_END_X := 21.0
 ## Innenraum des Rohbaus = Ziel
 const GOAL := Rect2(29, 2.3, 12.8, 9.5)
+## Schießscharten vorn im Rohbau: Mitte (x), Breite, Unter- und Oberkante. Augenhöhe stehend 1,6 m,
+## geduckt 1,15 m: Geduckt ist man hinter der Brüstung sicher.
+const SLITS: Array[float] = [30.6, 35.0, 39.4]
+const SLIT_WIDTH := 1.0
+const SLIT_BOTTOM := 1.3
+const SLIT_TOP := 1.85
 
 ## Deckungen: [x, z, Breite, Höhe]
 const FRONT: Array = [
@@ -50,8 +56,11 @@ const AWNINGS: Array[Color] = [Color(0.8, 0.28, 0.22), Color(0.95, 0.75, 0.25),
 		Color(0.25, 0.5, 0.75), Color(0.35, 0.6, 0.35)]
 const YELLOW := Color(0.95, 0.7, 0.15)
 const ORANGE := Color(0.85, 0.4, 0.15)
+const SANDBAG := Color(0.66, 0.6, 0.42)
 
 var container: AnimatableBody3D
+## Material der Scheinwerfer am Rohbau (Stärke setzt runner_sniper.gd)
+var glare_material: StandardMaterial3D
 
 var _materials: Dictionary = {}
 var _parent: Node3D
@@ -173,22 +182,62 @@ func _cover(c: Array, index: int) -> void:
 		_block(pos + Vector3(0, c[3] - 0.2, 0), Vector3(c[2], 0.2, 0.8), YELLOW, turn)
 
 
-## Rohbau: vorn drei Fenster zum Turm, zwei Eingänge auf der linken Seite. Der hintere
-## führt in einen Gang, den man vom Turm aus nicht einsehen kann.
+## Rohbau: vorn drei schmale Schießscharten zum Turm (geduckt ist man hinter der Brüstung sicher),
+## zwei Eingänge auf der linken Seite. Eine Schutzwand davor verdeckt den vorderen Eingang vom
+## Turm aus, der hintere führt in einen Gang, den man vom Turm aus nicht einsehen kann. Über den
+## Scharten hängen Scheinwerfer, die den Sniper blenden, solange ein Runner bewaffnet ist.
 func _build_goal() -> void:
 	var h := 3.2
-	_block(Vector3(35, 0, 2), Vector3(14, 1.1, 0.4), CONCRETE) # Brüstung
-	_block(Vector3(35, 2.3, 2), Vector3(14, h - 2.3, 0.4), CONCRETE) # Sturz
-	for x in [28.4, 32.7, 37.0, 41.6]: # Pfeiler zwischen den Fenstern
-		_block(Vector3(x, 1.1, 2), Vector3(0.8, 1.2, 0.4), CONCRETE)
+	_block(Vector3(35, 0, 2), Vector3(14, SLIT_BOTTOM, 0.4), CONCRETE) # Brüstung
+	_block(Vector3(35, SLIT_TOP, 2), Vector3(14, h - SLIT_TOP, 0.4), CONCRETE) # Sturz
+	# Pfeiler zwischen den Scharten: von x 28 bis 42 alles zu außer den Scharten
+	var edges: Array[float] = [28.0]
+	for x: float in SLITS:
+		edges.append(x - SLIT_WIDTH / 2.0)
+		edges.append(x + SLIT_WIDTH / 2.0)
+	edges.append(42.0)
+	for i in range(0, edges.size(), 2):
+		var width := edges[i + 1] - edges[i]
+		_block(Vector3((edges[i] + edges[i + 1]) / 2.0, SLIT_BOTTOM, 2), Vector3(width, SLIT_TOP - SLIT_BOTTOM, 0.4), CONCRETE)
+	# Sandsäcke unter den Scharten (außen, nur Optik)
+	for x: float in SLITS:
+		_block(Vector3(x, 0, 1.45), Vector3(SLIT_WIDTH + 0.8, 0.7, 0.6), SANDBAG, 0.0, false)
 	_block(Vector3(28, 0, 7.6), Vector3(0.4, h, 4.2), CONCRETE) # zwischen den Eingängen
 	_block(Vector3(36.5, 0, 7.5), Vector3(11, h, 0.4), CONCRETE) # Wand vor dem Gang
 	_block(Vector3(42, 0, 7), Vector3(0.4, h, 10.4), CONCRETE)
 	_block(Vector3(35, 0, 12), Vector3(14, h, 0.4), CONCRETE)
 	_block(Vector3(35, h, 7), Vector3(14.4, 0.3, 10.4), YELLOW)
+	# Schutzwand vor dem vorderen Eingang (Sichtschutz zum Turm)
+	_block(Vector3(25.6, 0, 0.3), Vector3(4.6, h, 0.5), CONCRETE)
+	_block(Vector3(25.6, h, 0.3), Vector3(4.6, 0.2, 0.5), YELLOW)
 	# Markierungen an den Eingängen
 	for z in [3.9, 10.8]:
 		_block(Vector3(28, 0, z), Vector3(0.6, 0.03, 2.2), YELLOW, 0.0, false)
+	# Scheinwerfer über den Scharten, zum Turm gerichtet (leuchten, solange ein Runner bewaffnet ist)
+	var lamp_mat := StandardMaterial3D.new()
+	lamp_mat.albedo_color = Color(1.0, 0.95, 0.8)
+	lamp_mat.emission_enabled = true # schon beim Laden an, später ändert sich nur die Stärke
+	lamp_mat.emission = Color(1.0, 0.92, 0.7)
+	lamp_mat.emission_energy_multiplier = 0.0
+	glare_material = lamp_mat
+	for x: float in SLITS:
+		var housing := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.7, 0.5, 0.5)
+		housing.mesh = box
+		housing.material_override = _material(CONCRETE.darkened(0.5))
+		housing.position = Vector3(x, SLIT_TOP + 0.55, 1.6)
+		_parent.add_child(housing)
+		var glass := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.2
+		disc.bottom_radius = 0.2
+		disc.height = 0.05
+		glass.mesh = disc
+		glass.material_override = lamp_mat
+		glass.rotation.x = PI / 2.0
+		glass.position = Vector3(x, SLIT_TOP + 0.55, 1.33)
+		_parent.add_child(glass)
 
 
 func _build_container() -> void:

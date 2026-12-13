@@ -16,8 +16,8 @@ const SoapboxGame := preload("res://minigames/seifenkiste/seifenkiste.gd")
 const FliegerGame := preload("res://minigames/flieger/flieger.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 ## Standard laut Wunsch (Ticket 2099): alle anderen Minispiele ohne Vorhersage
-const WANT_EXTRAPOLATION := ["hot_potato", "flieger", "kartrennen", "seifenkiste"]
-const WANT_HYBRID := ["lasertag", "battle_royale", "liga_der_mongos", "scharfschuetzen"]
+const WANT_EXTRAPOLATION := ["hot_potato", "flieger", "sumo_ring", "mongo_panzer", "kartrennen", "seifenkiste", "rocket_mongos", "kissenschlacht", "zombie_seuche", "piratenschiffe"]
+const WANT_HYBRID := ["lasertag", "battle_royale", "liga_der_mongos", "scharfschuetzen", "mongo_mechs"]
 const GAME := "kartrennen"
 ## Simulierter Strom: so oft sendet der Absender (wie Kart), so lange läuft er
 const SEND := 0.033
@@ -109,10 +109,11 @@ func _test_rules() -> void:
 					"%s hat ungewollt eine Vorhersage" % id)
 	_check(RemoteMotion.default_mode_name("lasertag") == "Hybrid"
 			and RemoteMotion.default_mode_name("flieger") == "Extrapolation"
-			and RemoteMotion.default_mode_name("sumo_ring") == RemoteMotion.MODE_NAMES[0], "Name des Standards falsch")
+			and RemoteMotion.default_mode_name("sumo_ring") == "Extrapolation"
+			and RemoteMotion.default_mode_name("pferderennen") == RemoteMotion.MODE_NAMES[0], "Name des Standards falsch")
 	_check(d["hot_potato"].has("raw_server") and not d["hot_potato"]["raw_server"], "Rohwerte nicht standardmäßig aus")
 	_check(not d["kartrennen"].has("raw_server"), "Rohwerte-Schalter am Kart")
-	_check(RemoteMotion.mode_of("sumo_ring") == RemoteMotion.Mode.OFF, "fremdes Minispiel hat einen Modus")
+	_check(RemoteMotion.mode_of("pferderennen") == RemoteMotion.Mode.OFF, "fremdes Minispiel hat einen Modus")
 	_check(RemoteMotion.sanitize("quatsch") == d, "Unsinn nicht verworfen")
 	var raw := { "kartrennen": { "on": true, "mode": 2, "delay": 9.0, "horizon": "x", "smoothing": NAN, "boese": 1 },
 			"seifenkiste": { "mode": 99, "on": 1 }, "fremd": { "on": true } }
@@ -467,6 +468,30 @@ func _test_avatar_sync_clients_only() -> void:
 	client_sync.remove(3)
 	_check(not client_sync._sync_debug._motions.has(3), "Messwerte eines Gegangenen bleiben")
 	client_sync.queue_free()
+	# Sumo-Ring: gleiches Muster, Standard Extrapolation, nur auf Clients
+	_check(RemoteMotion.mode_of("sumo_ring") == RemoteMotion.Mode.EXTRAPOLATION, "Sumo: Standard ist nicht Extrapolation")
+	var sumo_sync := AvatarSync.new()
+	add_child(sumo_sync)
+	sumo_sync.spawn(ids, positions, facings)
+	sumo_sync.use_remote_motion("sumo_ring")
+	var sumo_remote := 0
+	for id: int in sumo_sync.avatars:
+		var a: PlayerAvatar = sumo_sync.avatars[id]
+		if a.is_local:
+			_check(a.remote_motion == null, "Sumo: eigene Figur bekommt eine Vorhersage")
+		elif a.remote_motion and a.remote_motion.game_id == "sumo_ring":
+			sumo_remote += 1
+	_check(sumo_remote == 2, "Sumo, Client: fremde Figuren ohne Vorhersage (%d)" % sumo_remote)
+	sumo_sync.queue_free()
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	var sumo_server := AvatarSync.new()
+	add_child(sumo_server)
+	sumo_server.spawn(ids, positions, facings)
+	sumo_server.use_remote_motion("sumo_ring")
+	_check(sumo_server.avatars.values().all(func(a: PlayerAvatar) -> bool: return a.remote_motion == null),
+			"Sumo: Server (Host) spielt Figuren mit Vorhersage ab")
+	sumo_server.queue_free()
+	NetworkManager.mode = NetworkManager.Mode.CLIENT
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	await get_tree().process_frame
 

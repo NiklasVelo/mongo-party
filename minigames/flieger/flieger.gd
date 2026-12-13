@@ -23,6 +23,10 @@ const RemoteMotion := preload("res://core/remote_motion.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 ## Ab diesem Versatz springt ein fremdes Flugzeug (Neustart des Durchgangs), statt zu gleiten
 const SYNC_TELEPORT := 40.0
+const Flak := preload("res://minigames/flieger/flak.gd")
+## Mutation: Flakgeschütze am Boden schießen auf alle (siehe flak.gd)
+const FLAK := "flak"
+const FLAK_CAUSE := "Von der Flak abgeschossen"
 
 ## Durchgänge: 2, ab 5 Spielern 1 (siehe setup)
 var _durchgaenge := 2
@@ -139,6 +143,9 @@ var _out_order: Array = []
 var _last_attacker: Dictionary = {} # Opfer -> [Schütze, Zeit in ms]
 var _hit_times: Dictionary = {} # Schütze -> Array der letzten Treffer-Zeiten
 var _kills_round: Dictionary = {}
+var _flak: Flak = null
+## Opfer -> Zeit (ms) des letzten Flak-Treffers: Wer danach abstürzt, wurde von der Flak erwischt
+var _flak_hits: Dictionary = {}
 
 # Nur Testbots
 var _is_bot := false
@@ -150,6 +157,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_durchgaenge = 1 if p_players.size() >= 5 else 2
 	_terrain.build(_world)
 	_build_environment()
+	if has_mutation(FLAK):
+		_flak = Flak.new()
+		_flak.name = "Flak"
+		_effects.add_child(_flak)
+		_flak.setup(_terrain, not NetworkManager.is_dedicated_server(), p_players.size() * 7907 + 88)
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	for group in _groups():
 		_points[group] = 0
@@ -314,6 +326,9 @@ func _start_round() -> void:
 	_out_order.clear()
 	_last_attacker.clear()
 	_kills_round.clear()
+	_flak_hits.clear()
+	if _flak:
+		_flak.reset()
 	var data := { "round": _round, "spawn": _spawn_points(_alive), "points": _points.duplicate() }
 	_timer = PREP_TIME
 	_on_prepare(data)
@@ -334,6 +349,8 @@ func _server_tick(delta: float) -> void:
 		rpc_clients(&"_rpc_states", _pack_states())
 	if _state != State.FIGHT:
 		return
+	if _flak:
+		_server_flak(delta)
 	# Zusammenstöße
 	var ids := _alive.duplicate()
 	var crashed: Array[int] = []
@@ -352,6 +369,51 @@ func _server_tick(delta: float) -> void:
 			_eliminate(id, _credited_killer(id), "Zusammenstoß")
 	if not crashed.is_empty():
 		_check_round_over()
+
+
+## Flak schießt auf die lebenden Flugzeuge; die Granaten platzen nach ihrer Flugzeit.
+func _server_flak(delta: float) -> void:
+	var targets := []
+	for id: int in _alive:
+		if _net.has(id):
+			var n: Dictionary = _net[id]
+			targets.append({ "pos": n["pos"], "vel": Basis(n["rot"] as Quaternion) * Vector3.FORWARD * float(n["speed"]) })
+	for shot: Array in _flak.server_tick(delta, targets):
+		_on_flak(shot[0], shot[1], shot[2])
+		rpc_clients(&"_rpc_flak", shot[0], shot[1], shot[2])
+		_after(shot[2], _flak_burst.bind(shot[1], _round))
+
+
+## Nur Server: Sprengwolke bei pos. Schaden nach Abstand für alle Flugzeuge, auch eigene Teams.
+func _flak_burst(pos: Vector3, round_number: int) -> void:
+	if _state != State.FIGHT or round_number != _round:
+		return
+	var hit := false
+	for id: int in _alive.duplicate():
+		if not _net.has(id):
+			continue
+		var damage := Flak.damage_at((_net[id]["pos"] as Vector3).distance_to(pos))
+		if damage <= 0:
+			continue
+		_hp[id] = maxi(0, int(_hp[id]) - damage)
+		_flak_hits[id] = Time.get_ticks_msec()
+		_on_damage(id, _hp[id], -1, "flak")
+		rpc_clients(&"_rpc_damage", id, _hp[id], -1, "flak")
+		if _hp[id] <= 0:
+			_eliminate(id, -1, FLAK_CAUSE)
+			hit = true
+	if hit:
+		_check_round_over()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_flak(gun: int, burst: Vector3, flight: float) -> void:
+	_on_flak(gun, burst, flight)
+
+
+func _on_flak(gun: int, burst: Vector3, flight: float) -> void:
+	if _flak and _camera and burst.is_finite() and is_finite(flight):
+		_flak.show_shot(gun, burst, clampf(flight, 0.0, 5.0))
 
 
 func _pack_states() -> Dictionary:
@@ -442,7 +504,10 @@ func _rpc_crash() -> void:
 	var id := get_sender_id()
 	if _state != State.FIGHT or not _alive.has(id):
 		return
-	_eliminate(id, _credited_killer(id), "Absturz")
+	var killer := _credited_killer(id)
+	var flak_hit: int = _flak_hits.get(id, -100000)
+	var by_flak := killer < 0 and Time.get_ticks_msec() - flak_hit < KILL_CREDIT_TIME * 1000.0
+	_eliminate(id, killer, FLAK_CAUSE if by_flak else "Absturz")
 	_check_round_over()
 
 
@@ -626,6 +691,8 @@ func _on_damage(victim: int, hp: int, shooter: int, _part: String) -> void:
 		plane.set_damage_level(0 if hp > 60 else (1 if hp > 30 else 2))
 	if shooter == local_id():
 		_hit_flash = 0.15
+	if victim == local_id() and _part == "flak" and hp > 0:
+		_show_message("Flak-Treffer!", 1.0)
 
 
 func _on_killed(victim: int, killer: int, cause: String) -> void:

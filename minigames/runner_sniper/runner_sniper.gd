@@ -28,6 +28,11 @@ const SCOPED_SPEED := 0.45
 const HITBOX_LAYER := 4
 const NET_INTERVAL := 0.05
 
+## Blendlicht: Leuchtstärke der Scheinwerfer, Winkel (rad) zur Rohbau-Mitte, ab dem es blendet,
+## und größte Deckkraft (der Sniper sieht noch etwas, aber schlecht)
+const GLARE_LAMP := 8.0
+const GLARE_ANGLE := 0.16
+const GLARE_MAX := 0.82
 const LAMP_IDLE := Color(1.2, 1.1, 0.7)
 const LAMP_AIM := Color(4.0, 0.3, 0.2)
 const LAMP_RELOAD := Color(0.3, 3.0, 0.5)
@@ -78,6 +83,9 @@ var _dash_dir := Vector3.ZERO
 var _spectate_index := 0
 var _spectated := -1
 var _scope: Control
+## Blendlicht: Ein bewaffneter Runner im Rohbau blendet den Sniper, der durchs Zielfernrohr auf
+## den Rohbau schaut (nur Optik, siehe _update_glare)
+var _glare: ColorRect
 var _crosshair: Label
 var _status_label: Label
 var _alert_label: Label
@@ -205,8 +213,9 @@ func _physics_process(delta: float) -> void:
 
 # --- Gewehr (läuft überall gleich mit; der Server entscheidet) ------------------------
 
-func _new_gun() -> Dictionary:
-	return { "ammo": Rules.MAG_SIZE, "reload": 0.0, "cooldown": 0.0, "aiming": false,
+## runner: Gewehr eines Runners im Ziel (stärker, siehe Rules.RUNNER_MAG_SIZE).
+func _new_gun(runner := false) -> Dictionary:
+	return { "runner": runner, "ammo": Rules.RUNNER_MAG_SIZE if runner else Rules.MAG_SIZE, "reload": 0.0, "cooldown": 0.0, "aiming": false,
 			"aim_time": 0.0, "heat": 0.0, "locked": false,
 			"yaw": 0.0, "pitch": 0.0, "view_yaw": 0.0, "view_pitch": 0.0 }
 
@@ -218,7 +227,7 @@ func _tick_gun(gun: Dictionary, delta: float) -> void:
 		gun["aiming"] = false
 		if gun["reload"] <= 0.0:
 			gun["reload"] = 0.0
-			gun["ammo"] = Rules.MAG_SIZE
+			gun["ammo"] = Rules.mag_size(gun)
 	if gun["aiming"]:
 		gun["aim_time"] += delta
 		gun["heat"] += delta
@@ -516,8 +525,8 @@ func _rpc_reload() -> void:
 		return
 	var id := get_sender_id()
 	if _state == State.FIGHT and _alive.has(id) and _guns.has(id) and _guns[id]["reload"] <= 0.0 \
-			and _guns[id]["ammo"] < Rules.MAG_SIZE:
-		_guns[id]["reload"] = Rules.RELOAD_TIME
+			and _guns[id]["ammo"] < Rules.mag_size(_guns[id]):
+		_guns[id]["reload"] = Rules.reload_time(_guns[id])
 		_send_gun(id)
 
 
@@ -531,7 +540,7 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 		return
 	var gun: Dictionary = _guns[id]
 	var ok: bool = _state == State.FIGHT and _alive.has(id) and _elapsed >= Rules.HEAD_START \
-			and gun["aiming"] and gun["aim_time"] >= Rules.AIM_MIN - Rules.TIME_GRACE \
+			and gun["aiming"] and gun["aim_time"] >= Rules.aim_min(gun) - Rules.TIME_GRACE \
 			and gun["ammo"] > 0 and gun["reload"] <= 0.0 and gun["cooldown"] <= Rules.TIME_GRACE \
 			and origin.is_finite() and dir.is_finite() and dir.length() > 0.1
 	if ok:
@@ -542,9 +551,9 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 		return
 	gun["ammo"] -= 1
 	# Was per Spielraum zu früh kam, wird angehängt: im Schnitt bleibt es bei der Pause
-	gun["cooldown"] += Rules.SHOT_COOLDOWN
+	gun["cooldown"] += Rules.shot_cooldown(gun)
 	if gun["ammo"] <= 0:
-		gun["reload"] = Rules.RELOAD_TIME
+		gun["reload"] = Rules.reload_time(gun)
 	var crouched := String(_reported(id)[2]).begins_with("crouch")
 	var eye := _trusted(id) + Vector3.UP * (EYE_HEIGHT_CROUCH if crouched else EYE_HEIGHT)
 	if origin.distance_to(eye) > 0.8:
@@ -821,7 +830,7 @@ func _on_progress(id: int, section: int, points: Dictionary) -> void:
 	_progress[id] = section
 	_points = points
 	if section == Section.GOAL:
-		_guns[id] = _new_gun()
+		_guns[id] = _new_gun(true)
 		_set_armed(id, true)
 		if id == local_id():
 			_dash_left = 0.0
@@ -973,10 +982,10 @@ func _try_smoke() -> void:
 func _try_shoot() -> void:
 	var gun := _own_gun()
 	if gun.is_empty() or _state != State.FIGHT or _elapsed < Rules.HEAD_START or not gun["aiming"] \
-			or gun["aim_time"] < Rules.AIM_MIN or gun["cooldown"] > 0.0 or gun["ammo"] <= 0:
+			or gun["aim_time"] < Rules.aim_min(gun) or gun["cooldown"] > 0.0 or gun["ammo"] <= 0:
 		return
 	if not is_server():
-		gun["cooldown"] = Rules.SHOT_COOLDOWN # der Server bestätigt gleich
+		gun["cooldown"] = Rules.shot_cooldown(gun) # der Server bestätigt gleich
 	rpc_server(&"_rpc_shoot", _fp_camera.global_position, _aim_dir(_yaw, _pitch))
 	_pitch = clampf(_pitch + 0.03, -1.45, 1.45) # Rückstoß
 	_kick = 1.0
@@ -1029,7 +1038,7 @@ func _update_cameras(first_person: bool, delta: float) -> void:
 		_fp_camera.rotation = Vector3(_pitch, _yaw, 0)
 		_fp_camera.fov = lerpf(_fp_camera.fov, FOV_SCOPE if _scoped else FOV_NORMAL, 1.0 - exp(-20.0 * delta))
 		var gun := _own_gun()
-		var dip: float = sin(PI * (1.0 - gun["reload"] / Rules.RELOAD_TIME)) if gun["reload"] > 0.0 else 0.0
+		var dip: float = sin(PI * (1.0 - gun["reload"] / Rules.reload_time(gun))) if gun["reload"] > 0.0 else 0.0
 		_viewmodel.position = Vector3(0.2, -0.18 - 0.12 * dip, -0.1 + 0.08 * _kick)
 		_viewmodel.rotation = Vector3(0.12 * _kick - 0.5 * dip, 0.04 + 0.3 * dip, 0)
 		_fp_camera.make_current()
@@ -1104,7 +1113,7 @@ func _bot_sniper(delta: float) -> void:
 		_pitch = lerpf(_pitch, atan2(to.y, Vector2(to.x, to.z).length()), 1.0 - exp(-12.0 * delta))
 		_bot_aim = true
 		_bot_delay -= delta
-		if gun["aim_time"] >= Rules.AIM_MIN and _bot_delay <= 0.0:
+		if gun["aim_time"] >= Rules.aim_min(gun) and _bot_delay <= 0.0:
 			_bot_delay = randf_range(0.1, 0.6)
 			_try_shoot()
 		return
@@ -1295,6 +1304,11 @@ func _build_hud() -> void:
 	_scope = ScopeOverlay.new()
 	_scope.visible = false
 	_hud.add_child(_scope)
+	_glare = ColorRect.new()
+	_glare.color = Color(1.0, 0.96, 0.82, 0.0)
+	_glare.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glare.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hud.add_child(_glare)
 	_crosshair = _make_label(28, Color.WHITE, Control.PRESET_CENTER, Vector2(-20, -21), 40)
 	_crosshair.text = "+"
 	_status_label = _make_label(24, Color.WHITE, Control.PRESET_CENTER_TOP, Vector2(-300, 12), 600)
@@ -1328,7 +1342,24 @@ func _build_hud() -> void:
 	_update_scores()
 
 
+## Scheinwerfer am Rohbau an, solange ein Runner dort bewaffnet ist. Wer als Sniper durchs
+## Zielfernrohr darauf schaut, wird geblendet: je genauer der Blick auf die Scharten, desto heller.
+func _update_glare() -> void:
+	var armed := _state == State.FIGHT and _runners.any(func(id: int) -> bool:
+		return _alive.has(id) and _progress.get(id, 0) == Section.GOAL)
+	if _course.glare_material:
+		_course.glare_material.emission_energy_multiplier = GLARE_LAMP if armed else 0.0
+	var strength := 0.0
+	if armed and _scoped and _snipers.has(local_id()) and _fp_camera:
+		var center := Vector3(Course.SLITS[1], (Course.SLIT_BOTTOM + Course.SLIT_TOP) / 2.0, 2.0)
+		var to := center - _fp_camera.global_position
+		var angle := to.angle_to(_aim_dir(_yaw, _pitch))
+		strength = clampf(1.0 - angle / GLARE_ANGLE, 0.0, 1.0)
+	_glare.color.a = lerpf(_glare.color.a, strength * GLARE_MAX, 0.25)
+
+
 func _update_hud() -> void:
+	_update_glare()
 	var gun := _own_gun()
 	var running := _runners.filter(func(id: int) -> bool: return _alive.has(id)).size()
 	_status_label.text = "Durchgang %d / %d   ·   %d s   ·   %d Runner übrig" % [
@@ -1364,7 +1395,7 @@ func _update_hud() -> void:
 
 
 func _hud_gun(gun: Dictionary) -> void:
-	var bullets := "▮".repeat(gun["ammo"]) + "▯".repeat(Rules.MAG_SIZE - gun["ammo"])
+	var bullets := "▮".repeat(gun["ammo"]) + "▯".repeat(Rules.mag_size(gun) - gun["ammo"])
 	_ammo_label.text = "Lädt nach …  " + bullets if gun["reload"] > 0.0 else bullets
 	_bar.visible = true
 	_bar.value = 1.0 - gun["heat"] / Rules.AIM_MAX
@@ -1373,7 +1404,7 @@ func _hud_gun(gun: Dictionary) -> void:
 	elif gun["locked"]:
 		_hint_label.text = "Laser überhitzt – kurz warten"
 	elif _scoped:
-		_hint_label.text = "Laser lädt …" if gun["aim_time"] < Rules.AIM_MIN else Keybinds.fill("{primary}: schießen")
+		_hint_label.text = "Laser lädt …" if gun["aim_time"] < Rules.aim_min(gun) else Keybinds.fill("{primary}: schießen")
 	else:
 		_hint_label.text = Keybinds.fill("{aim} (halten): zielen  ·  {reload}: nachladen")
 

@@ -57,6 +57,16 @@ func _test_texts() -> void:
 		seen[key] = true
 		_check(line.right(1) in [".", "!", "?"], "kein Satzzeichen am Ende: %s" % line)
 	_check(Texts.load_all().size() == lines.size(), "nicht alle Texte geladen")
+	# Mutation „Schwäbisch“: eigene Datei, gleiche Regeln
+	var swabian := Texts.read_lines(Texts.SWABIAN_PATH)
+	_check(swabian.size() >= 15, "nur %d schwäbische Texte" % swabian.size())
+	for line in swabian:
+		_check(Texts.get_error(line) == "", "%s: %s" % [Texts.get_error(line), line])
+		_check(not seen.has(line.to_lower()), "doppelt: %s" % line)
+		seen[line.to_lower()] = true
+	_check(Texts.load_all(Texts.SWABIAN_PATH).size() == swabian.size(), "nicht alle schwäbischen Texte geladen")
+	var mutation: MutationInfo = load("res://minigames/fast_typers/info.tres").get_mutation("schwaebisch")
+	_check(mutation != null, "Mutation Schwäbisch nicht angemeldet")
 	_check(Texts.get_error(Texts.FALLBACK) == "", "Ersatztext ungültig: " + Texts.get_error(Texts.FALLBACK))
 	# Die Prüfung selbst
 	var good := "a".repeat(Texts.MIN_LENGTH)

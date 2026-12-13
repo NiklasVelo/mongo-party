@@ -1,0 +1,55 @@
+#!/bin/bash
+# „Mongo-Panzer“ über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine Partie
+# (3 Durchgänge). Alle Rechner müssen dieselben Ausgeschiedenen je Durchgang, gleich viele Schüsse,
+# Minen, Explosionen und gesprengte Kisten und denselben Endstand sehen. Dauert bis zu vier Minuten.
+# Aufruf (im Projektordner): tools/mongo_panzer_lauf.sh AUSGABEORDNER [PORT [BOTS [MODUS]]]
+#   MODUS: solo (Standard) oder team
+set -u
+mkdir -p "${1:?Ausgabeordner fehlt}"
+O=$(realpath "$1"); PORT=${2:-7994}; BOTS=${3:-6}; MODE=${4:-solo}; MAX=240; fails=0
+GODOT=${GODOT:-godot}
+rm -f "${O:?}"/*.log
+check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
+pids=()
+$GODOT --headless --max-fps 60 --path . res://tools/mongo_panzer_netz_test.tscn -- --server --port "$PORT" --rounds 1 --quick \
+	--minigame mongo_panzer --mode "$MODE" --records "$O/rekorde.json" --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
+sleep 4
+for i in $(seq 1 "$BOTS"); do
+	$GODOT --headless --max-fps 60 --path . res://tools/mongo_panzer_netz_test.tscn -- --no-intro --join --port "$PORT" --name "Bot$i" \
+		--bot --auto-ready --auto-start "$BOTS" --autoquit $MAX > "$O/bot$i.log" 2>&1 & pids+=($!)
+	sleep 0.4
+done
+for t in $(seq 1 $MAX); do grep -q "Rundenergebnis" "$O/server.log" && break; sleep 1; done
+sleep 2
+kill "${pids[@]}" 2>/dev/null
+wait 2>/dev/null
+check "$BOTS Spieler im Ergebnis" '[ "$(grep Rundenergebnis "$O/server.log" | grep -o "Bot[0-9]*" | sort -u | wc -l)" = "$BOTS" ]'
+check "keine Skriptfehler" '! grep -qE "SCRIPT ERROR|USER ERROR|^ERROR: .*(rpc|RPC|Node not found)" "$O"/*.log'
+python3 -I - "$O" "$BOTS" <<'P' || fails=$((fails + 1))
+import glob, os, sys
+folder, bots_count, bad = sys.argv[1], int(sys.argv[2]), 0
+def lines(name, word):
+    return [l.split() for l in open(f"{folder}/{name}.log", errors="replace") if l.split()[:1] == [word]]
+def check(what, ok):
+    global bad
+    print(("ok      " if ok else "FEHLER  ") + what)
+    bad += not ok
+bots = sorted(os.path.basename(f)[:-4] for f in glob.glob(folder + "/bot*.log"))
+everyone = bots + ["server"]
+check(f"{len(bots)} Bots gestartet", len(bots) == bots_count)
+rounds = {n: [w[1] for w in lines(n, "DURCHGANG")] for n in everyone}
+check(f"überall 3 Durchgänge ({sorted({len(r) for r in rounds.values()})})", all(r == ["1", "2", "3"] for r in rounds.values()))
+outs = {n: sorted((w[1], w[2]) for w in lines(n, "RAUS")) for n in everyone}
+check(f"überall dieselben Ausgeschiedenen ({len(outs['server'])})", len({tuple(o) for o in outs.values()}) == 1)
+check("es scheidet überhaupt jemand aus", len(outs["server"]) > 0)
+ends = {n: lines(n, "ENDE") for n in everyone}
+check("jeder Rechner sieht das Ende", all(len(e) == 1 for e in ends.values()))
+check("überall derselbe Endstand", len({tuple(e[0][1:]) for e in ends.values() if e}) == 1)
+for key, name in (("SCHUSS", "Schüsse"), ("MINE", "Minen gelegt"), ("BOOM", "Minen explodiert"), ("KISTE", "Kisten gesprengt")):
+    counts = {n: len(lines(n, key)) for n in everyone}
+    check(f"{name} überall gleich oft ({sorted(set(counts.values()))})", len(set(counts.values())) == 1)
+    if key in ("SCHUSS", "MINE"):
+        check(f"{name}: mindestens einmal", max(counts.values()) > 0)
+sys.exit(bad > 0)
+P
+[ $fails = 0 ]

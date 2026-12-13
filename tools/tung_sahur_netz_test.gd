@@ -3,6 +3,7 @@ extends Node
 ## spielt ganz normal mit und schreibt auf, wer Jäger ist, wer wann wegfliegt, wann getrommelt
 ## und geworfen wird und wie die Runde endet. Das Skript vergleicht danach alle Rechner.
 
+const NetzSelbstlauf := preload("res://tools/netz_selbstlauf.gd")
 const MainScene := preload("res://core/main.tscn")
 
 var _game: Node
@@ -11,9 +12,13 @@ var _slow := -1.0
 var _bat := false
 var _hunter := -1
 var _over := false
+var _events := {}
 
 
 func _ready() -> void:
+	if NetzSelbstlauf.run_if_direct(get_tree(), "tools/tung_sahur_lauf.sh"):
+		set_process(false)
+		return
 	# So heißt die Hauptszene im echten Spiel; der GameManager sucht sie unter /root/Main
 	get_tree().root.add_child.call_deferred(MainScene.instantiate())
 	process_priority = 100 # nach dem Minispiel
@@ -30,6 +35,11 @@ func _process(_delta: float) -> void:
 		_bat = false
 		_hunter = -1
 		_over = false
+		_events = { "kiste": 0, "netz": 0, "falle": 0, "festgesetzt": 0, "boost": 0 }
+	for key: String in _events:
+		while _events[key] < game.event_counts[key]:
+			_events[key] += 1
+			print("%s %d" % [key.to_upper(), _events[key]])
 	if game._hunter != _hunter:
 		_hunter = game._hunter
 		print("JAEGER %d %d" % [_hunter, game._alive.size()])

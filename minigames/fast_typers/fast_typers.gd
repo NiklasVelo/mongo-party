@@ -70,6 +70,8 @@ var _finished_at: Dictionary = {} # id -> Sekunden
 var _left: Array[int] = []
 
 # Nur Server
+## Mutation „Schwäbisch“: Texte aus Texts.SWABIAN_PATH.
+const SWABIAN := "schwaebisch"
 static var _used_texts: PackedStringArray = [] # damit sich Texte nicht so schnell wiederholen
 var _referees: Dictionary = {} # id -> Referee
 var _start_msec := 0
@@ -219,7 +221,7 @@ func _play_bot(delta: float) -> void:
 # --- Server ---------------------------------------------------------------------------
 
 func _pick_text() -> void:
-	var all := Array(Texts.load_all())
+	var all := Array(Texts.load_all(Texts.SWABIAN_PATH if has_mutation(SWABIAN) else Texts.PATH))
 	var fresh := all.filter(func(t: String) -> bool: return not _used_texts.has(t))
 	if fresh.is_empty():
 		_used_texts.clear()

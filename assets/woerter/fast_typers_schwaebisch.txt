@@ -1,0 +1,24 @@
+# Schwäbische Texte für Fast Typers (Mutation „Schwäbisch“): gleiche Regeln wie fast_typers.txt,
+# also ein Text pro Zeile, 140 bis 170 Zeichen, nur die dort erlaubten Zeichen (keine Apostrophe:
+# „d Muader“ statt „d'Muader“). Schwäbisch hat keine feste Schreibung, getippt wird, was dasteht.
+# Nach dem Ergänzen prüfen: godot --headless --path . res://tools/fast_typers_test.tscn
+Jetzetle hock di halt na und schwätz net so viel, sonst wird des Veschper kalt. Do hosch a Weckle mit Gsälz, und des Viertele trink mer nachher no zamma.
+Am Samschdag isch Kehrwoch, des woiß jeder im Haus. Wer bloß mit em Besa a bissle rumfuchtlet, kriegt am Montag a Zettele von der Frau Häberle an die Tür.
+Mei Ähne sagt immer: Schaffa, schaffa, Häusle baua, und net nach de Mädla schaua. Dann goht er selber nauf ins Wirtshaus und schwätzt mit allen bis Mitternacht.
+Heidanei, hosch du gsehn, wie der Bua mit em nägelesneia Rädle in de Bach gfahra isch? Jetzt isch er batschnass, und d Muader bruddelt scho seit a Stund rum.
+Mir kaufat nix, was mir net brauchat, und was mir brauchat, kaufat mir im Agebot. Drum hot der Vadder au no die gleiche Hos wie bei seiner eigena Hochzeit.
+Des isch fei koi Spätzlesteig, des isch a Kleister. Do muasch no a Oi nei und a bissle Mehl, und dann schabsch des Zeug mit em Messer schee langsam ins Wasser.
+Wo hosch du denn mei Sacktuch hidoa? Des isch doch grad no in meim Hosasack gwä! Jetzt muass i halt mit em Ärmel schnaufa, und des gfällt der Ahne gar net.
+Der Nochbr hot an nuia Rasamäher, und jetzt mäht er jeden Obend sei Wiesle, au wenns gar nix zum Mäha geit. Mir hockat dussa und schwätzat nix meh vor lauter Krach.
+Gugg amol, do drüba lauft a Schbatz mit ra ganza Bräzel im Schnabel. Der isch sicher au a Schwob, weil der des Zeug ganz alloi hälinga und ohne Teila frisst.
+Bei uns gibts am Sonntag Maultascha, am Montag Maultascha und am Dienschdag no amol gschmälzte Maultascha. Am Mittwoch isch dann endlich wieder Linsa mit Spätzle.
+Wenn der Schwob sagt, des isch net schlecht, dann isch des des größte Lob, des er überhaupt kennt. Wer mehr will, soll halt nach Bayern ganga und dort schwätza.
+Mei Auto isch scho zwanzig Johr alt, aber des läuft wie a Örgele. Jeden Samschdag wird des gwäscha, au wenns regnet, weil was sollat sonscht die Nochbr denka?
+Da Opa hockt im Garta und bruddelt, weil d Schnägga seine Salätle gfressa hen. Jetzt stellt er jeden Obend a Schälle Bier na, und d Schnägga feiert a Fescht.
+Mir sen jetzt im Urlaub in Italien, aber des Essa isch halt net wie dahoim. Koi Spätzle, koi Maultascha, und d Pizza isch au no so dünn, dass mer durchgugga ka.
+Wer am Morga net aus em Bett kommt, kriegt koi Weckle mehr, so isch des halt. Der Bäcker macht um sechse auf, und um halb siebene isch alles weg bis auf d Seela.
+Des Muggaseggele Salz hot grad no gfehlt, jetzt schmeckt des Kraut wie bei der Ahne. Die hot des früher in am Hafa so groß wie a Badwann kocht, für d ganz Familie.
+Mei Fra sagt, i soll net so viel schaffa, weil i scho ganz grau bin im Gsicht. Aber wer soll denn sonscht des Häusle fertig baua, wenn net mir zwoi selber, hä?
+I han koi Zeit, i muass no zum Baumarkt, des Gruschd im Keller aufräuma und d Hecke schneida. Danach hock i mi na, trink a Moscht und schwätz mit em Nochbr übern Zaun.
+Do hosch dei Sach, und jetzt gang heim. Mir hen jetzt gnuag gschwätzt für heit, des langt für die ganz Woch, und morga isch au no a Dag, an dem mer schwätza ka.
+Wenn d Sonn scheint, hockat alle Schwoba im Biergarta und schimpfat übers Wetter. Wenn es regnet, hockat se dahoim und schimpfat au, bloß halt a bissle leiser.

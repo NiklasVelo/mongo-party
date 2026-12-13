@@ -64,6 +64,47 @@ Tondatei in den Ordner legen und diese Vorlage als `noten.json` speichern:
 Grenzen: 10 bis 2000 Noten, höchstens 150 Sekunden (am besten 45 bis 90), auf derselben Taste
 mindestens 0,1 s Abstand (nach gehaltenen Noten ab deren Ende). Haltedauer mindestens 0,3 s.
 
+## Weg 3: aus einer Partitur (genau die Noten des Originals)
+
+Für bekannte Stücke am besten: eine **gemeinfreie Notendatei** nehmen (Mutopia Project: LilyPond und
+MIDI; Craig Sapps Beethoven-Sonaten im Humdrum-Format auf GitHub; MusicXML) und die gewünschten Takte umsetzen:
+
+```bash
+python3 -m venv /tmp/m21 && /tmp/m21/bin/pip install music21     # nur zum Erzeugen
+cd tools && /tmp/m21/bin/python klavier_aus_partitur.py sonate.krn mein_stueck \
+    --takte 1-24 --takt-viertel 6 --tempo 165 --halt 4:1:1.0 \
+    --titel "..." --komponist "..." --quelle-text "Ausgabe, Notensatz, Lizenz"
+```
+
+Takte mit Wiederholungen, Auftakt oder 1./2. Klammer: erst `--liste` (Index je Takt), dann
+`--folge 0-8,0-8,9-52` in Spielreihenfolge; `0-15/1` nimmt für den Abschnitt die 1. Klammer
+(MEI-Dateien, z. B. vom TROMPA-Projekt). Die Zeit kommt dann aus der echten Länge jedes Takts.
+Bei CC-BY-Noten die Urheber in `--quelle-text`/`--lizenz` und in der Tabelle oben nennen.
+
+Melodie ist die oberste Stimme der ersten Spur (meist die rechte Hand), der Rest wird Begleitung; der
+Klavierton wird berechnet. `--halt` setzt Fermaten, `--raster` macht den Anfang leichter (`--raster 2`:
+in den ersten 20 s nur Noten auf jeder Halben). Die Zeit kommt aus Taktnummern, Verschiebungen in
+MIDI-Dateien aus Notensatz schaden also nicht.
+
+## Weg 4: Spielkarte neu setzen, Ton bleibt (Beethoven-Stücke)
+
+Die Noten der sechs Beethoven-Stücke aus Weg 3 (5. und 9. Sinfonie, Appassionata, beide Bagatellen) werden
+nicht mehr direkt von `klavier_aus_partitur.py` ausgedünnt, sondern von `tools/klavier_karten_neu.py`:
+
+```bash
+python3 tools/klavier_karten_neu.py [ID ...]     # schreibt nur noten.json, Ton und Zeiten bleiben
+```
+
+- Die ganze Melodie (Zeit, Beat, Tonhöhe, Dauer) steht in `tools/klavier_melodien/<id>.json`. Die Zeiten
+  sind auf den Ton der Aufnahme abgeglichen, also passt jede Note auf die Millisekunde.
+- `tools/klavier_karte.py` wählt daraus die Noten: Die Dichte steigt gleichmäßig von ruhig (1,5 bis 2 Noten/s)
+  bis zum Höhepunkt kurz vor dem Ende (leicht 3,4, mittel 4,8, schwer 6 Noten/s), immer auf einem festen
+  Raster (Halbe, Viertel, Achtel, Sechzehntel), damit der Rhythmus stimmt. Doppelgriffe kommen erst im letzten Fünftel.
+- Die Tasten folgen der Tonhöhe (hoch = rechts); ein Durchlauf über alle Töne sorgt dafür, dass die Richtung
+  stimmt, gleiche Töne auf einer Taste liegen und Tonschritte Nachbartasten bleiben.
+- `full` in `PIECES` (klavier_karten_neu.py) nimmt für ein Kennmotiv jede Note, z. B. das Kopfmotiv der 5. Sinfonie.
+- Die Karten der älteren Stücke (`klavier_stuecke.py`) bleiben wie sie sind.
+
 ## Prüfen und ausprobieren
 
 ```bash
@@ -91,5 +132,13 @@ Im Zweifel weglassen.
 | `bergkoenig` | In der Halle des Bergkönigs (Hauptthema) | Edvard Grieg, † 1907 | Komposition gemeinfrei, Noten und Ton CC0 |
 | `tuerkischer_marsch` | Türkischer Marsch (Sonate KV 331, gekürzt) | Wolfgang Amadeus Mozart, † 1791 | Komposition gemeinfrei, Noten und Ton CC0 |
 
-Noten und Klavierton stammen aus `tools/klavier_stuecke.py`: von Hand gesetzt und berechnet, ohne fremde
+| `fuenfte_sinfonie` | 5. Sinfonie, 1. Satz, Takt 1–94 | Ludwig van Beethoven, † 1827 | Klavierauszug (Augener), Notensatz Mutopia Project, gemeinfrei; Ton CC0 |
+| `neunte_sinfonie` | 9. Sinfonie, 1. Satz, Takt 1–35 | Ludwig van Beethoven, † 1827 | Partitur CCARH-Ausgabe (musedata.org) abgelesen, von Hand gesetzt; Ton CC0 |
+| `appassionata` | Appassionata (Sonate Nr. 23), 1. Satz, Takt 1–24 | Ludwig van Beethoven, † 1827 | Ausgabe Durand 1915 (gemeinfrei), kodiert von Craig Sapp (github.com/craigsapp/beethoven-piano-sonatas); Ton CC0 |
+| `bagatelle_h_moll` | Bagatelle h-Moll op. 126 Nr. 4 (Presto), Takt 0–51 mit Wiederholung von Teil A | Ludwig van Beethoven, † 1827 | Ausgabe Breitkopf & Härtel; MEI-Kodierung Werner Goebl, TROMPA-Projekt (github.com/trompamusic-encodings/Beethoven_Op126_BreitkopfHaertel), **CC BY 4.0**; Ton CC0 |
+| `bagatelle_g_dur` | Bagatelle G-Dur op. 126 Nr. 5 (Quasi allegretto), ganz, ohne Wiederholungen | Ludwig van Beethoven, † 1827 | wie Nr. 4, **CC BY 4.0**; Ton CC0 |
+| `appassionata_finale` | Appassionata, 3. Satz, Takt 1–70 | Ludwig van Beethoven, † 1827 | Ausgabe Breitkopf & Härtel, Notensatz Andreas Scherer, Mutopia Project, gemeinfrei; Ton CC0 |
+
+5. Sinfonie, Appassionata und Bagatellen kommen aus `tools/klavier_aus_partitur.py` (Weg 3), die übrigen Noten
+und Klavierton aus `tools/klavier_stuecke.py`: von Hand gesetzt und berechnet, ohne fremde
 Aufnahme, Klangbibliothek oder Notendatei. Mit `--nur-noten` schreibt es nur die Noten neu, der Ton bleibt.

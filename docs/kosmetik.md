@@ -1,10 +1,13 @@
-# Kosmetik: Hüte, Haare, Masken, Bärte und Autos
+# Kosmetik: Hüte, Haare, Masken, Bärte, Schuhe, Autos und Flugzeuge
 
-Alles, was man auf dem Kopf tragen kann, und die Autos fürs Kartrennen. Jedes Stück ist **eine einzige Datei**.
+Alles, was man auf dem Kopf tragen kann, Schuhe, die Autos fürs Kartrennen und die Flugzeuge fürs
+Minispiel Flieger. Jedes Stück ist **eine einzige Datei**.
 
 - [Ich habe eine Idee (ohne Programmieren)](#ich-habe-eine-idee-ohne-programmieren)
 - [Für die KI, die es baut](#für-die-ki-die-es-baut)
+- [Schuhe](#schuhe)
 - [Autos fürs Kartrennen](#autos-fürs-kartrennen)
+- [Flugzeuge für Flieger](#flugzeuge-für-flieger)
 - [Spieler-ID und Fortschritt auf dem Server](#spieler-id-und-fortschritt-auf-dem-server)
 
 ---
@@ -20,7 +23,7 @@ Niklas. Eine KI baut daraus das Stück.
 Neue Kosmetik für Mongo Party (bitte nach docs/kosmetik.md bauen):
 
 Name:
-Platz: Haare/Hut, Gesicht, Bart oder Auto
+Platz: Haare/Hut, Gesicht, Bart, Schuhe, Auto oder Flugzeug
 So sieht es aus (Form, Farben, 1 bis 3 Sätze):
 Lustiger Spruch dazu:
 Freischalten durch:
@@ -58,7 +61,7 @@ Freischalten durch: Sumo-Ring gewinnen
 Bewegt sich etwas? Die Tentakel wippen beim Laufen.
 ```
 
-**Gut zu wissen:** Nur Sachen am Kopf und Autos, keine ganze Kleidung. Grobe Formen und kräftige Farben
+**Gut zu wissen:** Nur Sachen am Kopf, Schuhe, Autos und Flugzeuge, keine ganze Kleidung. Grobe Formen und kräftige Farben
 wirken am besten, denn man sieht die Figur meist klein und **von hinten**. Schrift und feine
 Muster gehen nicht. Vorteile im Spiel gibt es dadurch nie.
 
@@ -103,7 +106,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 |---|---|
 | Dateiname | Kennung: `a-z`, `0-9`, `_`, höchstens 32 Zeichen. Später **nie ändern** (steht in Speicherständen). |
 | `name`, `description` | Deutsch, höchstens 28 bzw. 120 Zeichen |
-| `slot` | `hair` (Haare/Hut), `face` (Gesicht), `beard` (Bart) oder `kart` (Auto, [siehe unten](#autos-fürs-kartrennen)). Je Platz trägt man ein Stück. |
+| `slot` | `hair` (Haare/Hut), `face` (Gesicht), `beard` (Bart), `feet` (Schuhe, [siehe unten](#schuhe)), `kart` (Auto, [siehe unten](#autos-fürs-kartrennen)) oder `plane` (Flugzeug, [siehe unten](#flugzeuge-für-flieger)). Je Platz trägt man ein Stück. |
 | `unlock` | Bedingung, siehe unten |
 | `with_crown` | `true`: bleibt auf dem Siegerthron unter der Krone sichtbar (nur für Haare) |
 | `full_head` | `true`: Maske über den ganzen Kopf (nur für `face`). Haare, Hüte und Bärte sind darunter nicht zu sehen. |
@@ -146,6 +149,24 @@ Figur) +X.
 - Hüte beginnen bei y ≈ 0.25. Nur `face` darf die Augen verdecken.
 - Das Team-Stirnband (y 0.12 bis 0.22) soll sichtbar bleiben: Haare dort höchstens x ±0.32, z ±0.31.
 - Masken bei z ≈ -0.36 und nicht höher als y = 0.13, dann passen Bärte (z -0.25 bis -0.34) dahinter.
+
+### Schuhe
+
+Ein Paar Schuhe ist eine Datei mit `"slot": "feet"`. Man baut **nur den rechten Schuh**, den linken
+spiegelt das Spiel. Die Schuhe hängen an den Beinen und schwingen beim Laufen mit. Beispiele:
+`weisse_sneaker.json` (flach), `gummistiefel.json` (hoch), `high_heels.json` (Absatz).
+
+- **Koordinaten:** Meter ab dem **Boden unter dem rechten Bein**. Vorn ist -Z, oben +Y, außen +X.
+  Das Bein ist ein Quader x ±0.12, z ±0.13, 0,65 m hoch. Ein Schuh umschließt es also etwas
+  größer (z. B. x ±0.135, z ±0.15) und reicht vorn bis z ≈ -0.25.
+- Erlaubt: x -0.15 bis 0.3 (innen nicht weiter, sonst stoßen die Schuhe aneinander), y -0.01 bis 0.7,
+  z -0.42 bis 0.35. Ein Teil muss den Boden berühren (y < 0.03).
+- Oben auf dem Schuh sieht man nur, was **vor dem Bein** liegt (z < -0.13): Schnürsenkel, Löcher
+  und Zehen gehören dorthin.
+- **`lift`** (nur Schuhe, 0 bis 0.15): Absatzhöhe. Die Beine werden so viel kürzer, die Figur
+  bleibt gleich groß. Das Bein endet dann bei y = `lift`; darunter muss der Schuh etwas haben.
+- `tools/kosmetik_pruefen.py --bild /tmp/a.png KENNUNG` zeigt beide Beine; mit `--zusammen` und
+  Kopfsachen die ganze Figur.
 
 ### Autos fürs Kartrennen
 
@@ -193,6 +214,52 @@ und Kamera sind für alle gleich.
 - `groups` gehen auch (z. B. eine wippende Flosse), dieselben Formen und Bedingungen wie oben.
 - Keine Nachbauten aus anderen Spielen. Echte Automodelle nur auf ausdrücklichen Wunsch des Nutzers (privates Spiel), z. B. `auto_porsche_gt3rs`.
 
+### Flugzeuge für Flieger
+
+Ein Flugzeug ist eine Datei mit `"slot": "plane"`, Kennung `flieger_<name>`. Ohne Flugzeug fliegt man den
+Standard-Doppeldecker. Es ist **nur Optik**: Trefferzonen (Motor, Pilot, Rumpf, Flügel, Leitwerk),
+Flugverhalten, Zusammenstöße und MGs sind für alle gleich, egal wie groß das Modell aussieht.
+
+1. `assets/kosmetik/flieger_<name>.json` anlegen, am besten `flieger_dreidecker.json` (Doppel-/Dreidecker)
+   oder `flieger_rennflieger.json` (Eindecker) kopieren.
+2. `tools/kosmetik_pruefen.py --bild /tmp/a.png flieger_<name>` zeigt es mit Pilot, MGs und Propellerkreis;
+   `--kamera` den Blick aus dem Cockpit (Ego-Sicht im Spiel), `--zusammen flieger_<name> zylinder` mit Hut.
+3. Mit Godot: `godot --headless --path . res://tools/flieger_kosmetik_test.tscn` und
+   `tools/flieger_abgleich_lauf.sh AUSGABEORDNER` (Server und zwei Clients); ansehen mit
+   `godot --path . -- --no-intro --open-wardrobe --unlock-all`.
+
+```json
+{
+	"name": "Dreidecker",
+	"description": "Drei Flügel übereinander.",
+	"slot": "plane",
+	"unlock": {"type": "win_minigame", "minigame": "flieger", "count": 2},
+	"propeller": {"pos": [0, 0, -2.66], "size": 2.7},
+	"parts": [
+		{"shape": "box", "color": "spieler", "pos": [0, 0, -0.9], "size": [0.9, 0.95, 2.4]},
+		{"shape": "box", "color": "spieler_hell", "pos": [0, 1.6, -1.45], "size": [6.8, 0.09, 1.0]}
+	]
+}
+```
+
+- **Koordinaten:** Meter ab der **Rumpfmitte**, wie in `minigames/flieger/biplane.gd`. Vorn ist -Z, oben +Y.
+  Erlaubt: x ±4.6, y -1.7 bis 2.2, z -3.2 bis 3.65. Zum Vergleich der Standard-Doppeldecker: Rumpf
+  0,95 m breit von z -1.85 bis 3.25, Flügel 8 m (unten, y -0.45) und 8,6 m (oben, y 1.65), Leitwerk bei
+  z 3, Räder bis y -1.43. Ähnlich groß bauen, dann passen die Treffer zum Bild.
+- **Das Spiel baut selbst:** den Piloten (sitzt bei z 0.35, Kopf bei y 0.75), zwei MGs auf dem Rumpf
+  (x ±0.18, y 0.53, z -0.5 bis -1.6), die Propellerscheibe, Rauch, Trefferzonen und in der Ego-Sicht das
+  Instrumentenbrett (z -0.22).
+- **Frei bleiben muss** (`kosmetik_pruefen.py` meldet „kein Platz für“): Pilot (x ±0.24, y 0.52 bis
+  1.25, z 0.1 bis 0.6), Sicht nach vorn (x ±0.2, y 0.7 bis 1.45, z bis 0.1), MGs (x ±0.26, y 0.5 bis 0.64,
+  z -1.6 bis -0.5) und Instrumente (x ±0.27, y 0.5 bis 0.86, z -0.26 bis 0.1). Der Rumpf endet oben
+  also bei y ≈ 0.48, das Cockpit bleibt offen; Flügel und Streben über dem Kopf gehen (wie beim Doppeldecker).
+- **`propeller`** (optional): `pos` (Mitte der Scheibe, x und y ±0.6, z -3.1 bis -2.1, Vorgabe
+  `[0, 0, -2.66]`) und `size` (Durchmesser 1.4 bis 3.2, Vorgabe 2.7). Die Nase des Modells endet
+  knapp hinter der Scheibe.
+- **Spielerfarbe:** wie bei den Autos `"spieler"`, `"spieler_hell"`, `"spieler_dunkel"`. Im Teamspiel ist das
+  die Teamfarbe (Rot/Blau), also soll jedes Flugzeug viel davon haben.
+- Keine Nachbauten bestimmter Flugzeuge aus anderen Spielen oder echter Typen mit Hoheitszeichen.
+
 ### Formen
 
 Alle Teile: `shape`, `color` (`"#rrggbb"`), optional `pos`, `rot` (Grad, `[x, y, z]`), `scale`,
@@ -220,12 +287,13 @@ aufgesetzte Details).
 | Beim Spieler anzeigen | `cosmetic_progress.gd` (Autoload) |
 | Spieler-ID | `core/player_identity.gd`, Anmeldung in `NetworkManager` |
 | Autos im Kartrennen (Räder, Sitz, Standard-Kart) | `minigames/kartrennen/kart.gd` |
+| Flugzeuge im Flieger (Propeller, MGs, Pilot, Standard-Doppeldecker) | `minigames/flieger/biplane.gd` |
 | Auf die Figur setzen | `Character.set_cosmetics()`, in Minispielen automatisch über `setup_for_player()` |
 | Netzwerk | `NetworkManager`, Abschnitt „Kosmetik“ |
 | Auswahlfenster, Vorschaubilder, Meldung | `ui/wardrobe.gd`, `ui/cosmetic_thumbs.gd`, `ui/unlock_toast.gd` |
 
 - Übertragen werden nur Kennungen. Server und Clients übergehen Unbekanntes; ein unbekanntes Auto
-  wird zum Standard-Kart.
+  wird zum Standard-Kart, ein unbekanntes Flugzeug zum Standard-Doppeldecker.
 - Den Fortschritt führt der Server, er lässt nur Freigeschaltetes durch (nächster Abschnitt).
 - `--unlock-all` (nur im Entwicklungsstand) zeigt alles im Fenster. Tragen kann man es nur, wenn
   auch der Server oder Host so gestartet ist.

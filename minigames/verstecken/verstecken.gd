@@ -33,6 +33,9 @@ const DISGUISE_RANGE := 6.0
 const TAP_COOLDOWN := 0.5
 const MISS_COOLDOWN := 2.0
 const HALF_SIZE := 32.0
+## Unsichtbare Wand rund um den Hof: Höhe und Dicke (der Zaun ist nur 1,2 m hoch)
+const WALL_HEIGHT := 40.0
+const WALL_THICKNESS := 2.0
 ## Anzahl Objekte auf dem Hof (feste Saat, siehe _build_farm)
 const PROP_COUNT := 220
 const SEEKER_COLOR := Color(0.95, 0.2, 0.2)
@@ -176,8 +179,9 @@ func _server_tick(delta: float) -> void:
 			_hint_timer = HINT_INTERVAL
 			for id in _hiders:
 				_points[id] = int(_points.get(id, 0)) + HINT_POINTS
-			_on_hint(_points.duplicate())
-			rpc_clients(&"_rpc_hint", _points.duplicate())
+			var spots := _whistle_spots(_hiders)
+			_on_hint(_points.duplicate(), spots)
+			rpc_clients(&"_rpc_hint", _points.duplicate(), spots)
 		if _hiders.is_empty() or _seekers.is_empty():
 			_timer = minf(_timer, 1.0)
 	elif _state == State.HIDE and (_hiders.is_empty() or _seekers.is_empty()):
@@ -233,6 +237,17 @@ func _spawn_places(seekers: Array, others: Array) -> Dictionary:
 	return spawn
 
 
+## Server: Wo pfeifen die Versteckten wirklich? Die zuletzt gemeldeten Positionen, nicht die
+## gezeigten Figuren (die können auf einem Rechner noch am Startplatz in der Mitte hängen).
+## Wer sich gerade nicht meldet, pfeift nicht: sonst käme der Pfiff aus dem Nichts.
+func _whistle_spots(ids: Array[int]) -> Dictionary:
+	var spots := {}
+	for id in ids:
+		if _avatars.get_avatar(id) and _avatars.heard_recently(id):
+			spots[id] = _avatars.get_raw_position(id)
+	return spots
+
+
 func _drop_player(id: int) -> void:
 	_seekers.erase(id)
 	_hiders.erase(id)
@@ -263,8 +278,9 @@ func _rpc_whistle_request() -> void:
 		return
 	_whistle_at[id] = now
 	_points[id] = int(_points.get(id, 0)) + WHISTLE_POINTS
-	_on_whistle(id, _points.duplicate())
-	rpc_clients(&"_rpc_whistle", id, _points.duplicate())
+	var spots := _whistle_spots([id])
+	_on_whistle(id, _points.duplicate(), spots)
+	rpc_clients(&"_rpc_whistle", id, _points.duplicate(), spots)
 
 
 ## Sucher meldet einen Fund.
@@ -330,13 +346,13 @@ func _rpc_caught(victim: int, catcher: int, points: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_hint(points: Dictionary) -> void:
-	_on_hint(points)
+func _rpc_hint(points: Dictionary, spots: Dictionary) -> void:
+	_on_hint(points, spots)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_whistle(id: int, points: Dictionary) -> void:
-	_on_whistle(id, points)
+func _rpc_whistle(id: int, points: Dictionary, spots: Dictionary) -> void:
+	_on_whistle(id, points, spots)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -444,6 +460,9 @@ func _set_disguise_visual(id: int, kind: int) -> void:
 	if old:
 		old.free()
 	avatar.hide_model = kind >= 0
+	if avatar.is_local and _camera: # als Haus weiter weg, sonst steckt die Kamera in der Wand
+		var s: Vector3 = Props.KINDS[kind]["size"] if kind >= 0 else Vector3.ONE
+		_camera.distance = 4.5 + maxf(0.0, maxf(s.x, s.z) - 1.5) * 1.5
 	if kind >= 0:
 		var visual := Props.build_visual(kind)
 		visual.name = "Disguise"
@@ -484,15 +503,15 @@ func _on_caught(victim: int, catcher: int, points: Dictionary) -> void:
 					_center_label.text = "")
 
 
-func _on_hint(points: Dictionary) -> void:
+func _on_hint(points: Dictionary, spots: Dictionary) -> void:
 	_points = points
 	if _camera == null:
 		return
-	for id in _hiders:
-		var avatar := _avatars.get_avatar(id)
-		if avatar:
-			_burst(avatar.global_position + Vector3(0, 1.2, 0), 8, Color(0.9, 0.95, 1.0, 0.35), 0.07, 1.1)
-			_play_whistle(avatar.global_position, -8.0, 7.0)
+	for id: int in spots:
+		if _hiders.has(id) and spots[id] is Vector3:
+			var pos: Vector3 = spots[id]
+			_burst(pos + Vector3(0, 1.2, 0), 8, Color(0.9, 0.95, 1.0, 0.35), 0.07, 1.1)
+			_play_whistle(pos, -8.0, 7.0)
 	_update_scores()
 	if _hint_label and _seekers.has(local_id()):
 		_add_feed("Horch! Die Versteckten pfeifen.")
@@ -510,14 +529,14 @@ func _play_whistle(pos: Vector3, volume_db: float, reach: float) -> void:
 
 
 ## Freiwilliger Pfiff: weit zu hören und viel Rauch.
-func _on_whistle(id: int, points: Dictionary) -> void:
+func _on_whistle(id: int, points: Dictionary, spots: Dictionary) -> void:
 	_points = points
 	if _camera == null:
 		return
-	var avatar := _avatars.get_avatar(id)
-	if avatar:
-		_burst(avatar.global_position + Vector3(0, 1.0, 0), 45, Color(0.92, 0.94, 0.97, 0.55), 0.2, 2.2)
-		_play_whistle(avatar.global_position, 3.0, 18.0)
+	if spots.get(id) is Vector3:
+		var pos: Vector3 = spots[id]
+		_burst(pos + Vector3(0, 1.0, 0), 45, Color(0.92, 0.94, 0.97, 0.55), 0.2, 2.2)
+		_play_whistle(pos, 3.0, 18.0)
 	_update_scores()
 	if id == local_id():
 		_whistle_left = WHISTLE_COOLDOWN
@@ -711,13 +730,13 @@ func _build_farm() -> void:
 	for side in [-1.0, 1.0]:
 		_block(Vector3(0, 0.6, side * HALF_SIZE), Vector3(HALF_SIZE * 2, 1.2, 0.3), Color(0.72, 0.55, 0.36), G.WOOD)
 		_block(Vector3(side * HALF_SIZE, 0.6, 0), Vector3(0.3, 1.2, HALF_SIZE * 2), Color(0.72, 0.55, 0.36), G.WOOD)
+	_build_boundary()
 	# Gebäude als Sichtschutz: [Mitte, Größe, Wand, Dach]
 	var buildings := [
 		[Vector3(-20, 0, -21), Vector3(12, 6, 9), Color(0.72, 0.22, 0.18), Color(0.4, 0.3, 0.28)], # Scheune
 		[Vector3(21, 0, 19), Vector3(8, 4, 7), Color(0.92, 0.88, 0.78), Color(0.5, 0.25, 0.2)], # Wohnhaus
 		[Vector3(20, 0, -21), Vector3(6, 3, 5), Color(0.55, 0.42, 0.3), Color(0.35, 0.3, 0.28)], # Schuppen
 		[Vector3(-21, 0, 19), Vector3(5, 2.5, 8), Color(0.6, 0.5, 0.36), Color(0.38, 0.32, 0.26)], # Stall
-		[Vector3(9, 0, 26), Vector3(4, 2.2, 3), Color(0.85, 0.75, 0.55), Color(0.5, 0.3, 0.22)], # Hühnerstall
 		[Vector3(-27, 0, 0), Vector3(4, 3, 6), Color(0.5, 0.45, 0.4), Color(0.32, 0.3, 0.3)], # Geräteschuppen
 		[Vector3(27, 0, 1), Vector3(6, 4, 9), Color(0.7, 0.3, 0.2), Color(0.38, 0.3, 0.28)], # zweite Scheune
 		[Vector3(-9, 0, 25), Vector3(5, 2.5, 4), Color(0.8, 0.8, 0.75), Color(0.45, 0.45, 0.5)], # Werkstatt
@@ -726,6 +745,9 @@ func _build_farm() -> void:
 	for b: Array in buildings:
 		_building(b[0], b[1], b[2], b[3])
 		blocked.append(Rect2(b[0].x - b[1].x / 2.0, b[0].z - b[1].z / 2.0, b[1].x, b[1].z))
+	# Hühnerstall: kleinstes Haus, als Objekt gebaut, damit man sich in ihn verwandeln kann
+	_prop(Props.HUT, Vector3(9, 0, 26), 0.0)
+	blocked.append(Rect2(7, 24.5, 4, 3))
 	# Silo (rund, hoch)
 	_silo(Vector3(-8, 0, -27))
 	blocked.append(Rect2(-10.5, -29.5, 5, 5))
@@ -763,6 +785,33 @@ func _build_farm() -> void:
 		placed.append(pos)
 		_prop(kind, pos, rng.randf() * TAU)
 	_prop_spots = placed
+
+
+## Unsichtbare, rundum geschlossene Wand knapp außerhalb des Zauns (ohne Mesh), damit niemand
+## über den Zaun von der Karte springen kann. Die Ecken überlappen sich, es gibt keine Lücke.
+func _build_boundary() -> void:
+	var holder := Node3D.new()
+	holder.name = "Boundary"
+	_world.add_child(holder)
+	var reach := HALF_SIZE + 0.3 # Außenkante des Zauns
+	var length := (reach + WALL_THICKNESS) * 2.0
+	var offset := reach + WALL_THICKNESS / 2.0
+	for i in 4:
+		var along_x := i < 2
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var body := StaticBody3D.new()
+		body.name = "Wall%d" % i
+		body.collision_layer = 1
+		body.collision_mask = 0
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(length, WALL_HEIGHT, WALL_THICKNESS) if along_x \
+				else Vector3(WALL_THICKNESS, WALL_HEIGHT, length)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		body.add_child(col)
+		body.position = Vector3(0, WALL_HEIGHT / 2.0, side * offset) if along_x \
+				else Vector3(side * offset, WALL_HEIGHT / 2.0, 0)
+		holder.add_child(body)
 
 
 func _silo(center: Vector3) -> void:

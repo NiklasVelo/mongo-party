@@ -1,6 +1,14 @@
-[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="MinigameInfo" format=3]
 
 [ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="Flak"]
+script = ExtResource("2_mutation")
+id = "flak"
+title = "Flak"
+description = "Am Boden stehen Flakgeschütze und schießen auf alle! Wer langsam und geradeaus fliegt, wird getroffen."
+chance = 20
 
 [resource]
 script = ExtResource("1_info")
@@ -17,3 +25,4 @@ team_colors = PackedColorArray(0.88, 0.2, 0.18, 1, 0.2, 0.42, 0.95, 1)
 min_players = 2
 max_players = 12
 max_duration = 520.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Flak")])

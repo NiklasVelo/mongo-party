@@ -13,6 +13,8 @@ const LobbyScene := preload("res://lobby/lobby_screen.tscn")
 const GameScene := preload("res://minigames/tasten_duell/tasten_duell.tscn")
 const KEY := "tasten_duell/zufallstasten"
 const KEY2 := "tasten_duell/jede_taste"
+## Zweite Mutation des Tasten-Duells; in den Würfeltests aus, damit nur KEY würfelt.
+const OTHER := "tasten_duell/marathon"
 const IDS: Array[int] = [1, 2, 3, 4]
 
 var _failed := 0
@@ -118,6 +120,7 @@ func _test_sanitize() -> void:
 func _test_roll() -> void:
 	var info := _duell()
 	var settings := ModeSettings.defaults()
+	settings["chances"][OTHER] = 0
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.29) != null, "29 % ist keine Mutation")
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.31) != null, "31 % ist keine Mutation (Jede Taste)")
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.31).id == "jede_taste", "31 % ist nicht Jede Taste")
@@ -433,7 +436,7 @@ func _test_lobby() -> void:
 
 ## Mit Mutation kommt vor dem Intro die Ansage, ohne nicht.
 func _test_phases() -> void:
-	GameManager.mode_settings = { "off": _all_but("tasten_duell"), "chances": { KEY: 100 } }
+	GameManager.mode_settings = { "off": _all_but("tasten_duell"), "chances": { KEY: 100, KEY2: 0, OTHER: 0 } }
 	GameManager._start_round()
 	GameManager._set_phase(GameManager.Phase.TEAM_DRAW)
 	GameManager._advance()
@@ -446,11 +449,11 @@ func _test_phases() -> void:
 	_check(GameManager._record_key() == "tasten_duell/Mutation Zufallstasten", "kein eigener Rekord mit Mutation")
 	GameManager._server_return_to_lobby()
 	_check(GameManager.mutation_id == "", "Mutation bleibt in der Lobby stehen")
-	GameManager.mode_settings["chances"] = { KEY: 0 }
+	GameManager.mode_settings["chances"] = { KEY: 0, KEY2: 0, OTHER: 0 }
 	GameManager._start_round()
 	_check(GameManager.phase == GameManager.Phase.INTRO and GameManager.mutation_id == "", "Ansage ohne Mutation")
 	# Wer während der Ansage geht, hält die anderen im Spiel nicht auf
-	GameManager.mode_settings["chances"] = { KEY: 100 }
+	GameManager.mode_settings["chances"] = { KEY: 100, KEY2: 0, OTHER: 0 }
 	GameManager._start_round()
 	_check(GameManager.phase == GameManager.Phase.MUTATION, "keine Ansage vor dem Weggehen")
 	var gone: Dictionary = NetworkManager.players[4]

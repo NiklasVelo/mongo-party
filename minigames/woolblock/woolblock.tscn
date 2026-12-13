@@ -13,7 +13,7 @@ ground_horizon_color = Color(0.45, 0.45, 0.6, 1)
 sky_material = SubResource("SkyMat")
 
 [sub_resource type="StyleBoxFlat" id="ColorPanelStyle"]
-bg_color = Color(0, 0, 0, 0.5)
+bg_color = Color(0, 0, 0, 0)
 corner_radius_top_left = 24
 corner_radius_top_right = 24
 corner_radius_bottom_right = 24
@@ -67,6 +67,9 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_outline_color = Color(0.04, 0.04, 0.06, 1)
 theme_override_constants/outline_size = 22
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.6)
 theme_override_font_sizes/font_size = 104
 text = "FARBE"
 horizontal_alignment = 1

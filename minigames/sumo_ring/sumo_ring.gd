@@ -168,6 +168,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_avatars.spawn(p_players, positions, facings)
 	for id in p_players:
 		_avatars.get_avatar(id).accel_factor = ICE_ACCEL
+	# Netz-Sync: fremde Figuren beim Spieler vorausrechnen (Standard Extrapolation); Rempler und
+	# Rauswurf entscheidet der Server wie bisher
+	_avatars.use_remote_motion("sumo_ring")
 	var own := _avatars.local_avatar
 	if own and own.bot:
 		own.bot_brain = _bot_brain

@@ -70,17 +70,29 @@ const KINDS: Array[Dictionary] = [
 		["box", Vector3(0.7, 0.15, 1.0), Vector3(0, 0.95, 0), Color(0.6, 0.2, 0.18)],
 		["box", Vector3(0.35, 0.4, 0.05), Vector3(0, 0.25, 0.55), Color(0.15, 0.1, 0.08)],
 	] },
-	# Als Letztes: Bäume stehen an festen Plätzen und werden nicht mit verteilt (SCATTERED).
+	# Am Ende: Bäume (und der Hühnerstall) stehen an festen Plätzen und werden nicht mit verteilt (SCATTERED).
 	# "top": zweite Hüllbox [Mitte, Größe] für die Krone, sonst könnte man auf dem Stamm stehen.
 	{ "name": "Baum", "size": Vector3(0.5, 2.4, 0.5),
 		"top": [Vector3(0, 3.0, 0), Vector3(2.4, 1.8, 2.4)], "parts": [
 		["box", Vector3(0.5, 2.4, 0.5), Vector3(0, 1.2, 0), Color(0.42, 0.3, 0.2), SurfaceMaterial.Kind.WOOD],
 		["box", Vector3(2.4, 1.8, 2.4), Vector3(0, 3.0, 0), Color(0.28, 0.55, 0.25), SurfaceMaterial.Kind.FOLIAGE],
 	] },
+	# Der Hühnerstall, das kleinste Haus auf dem Hof: steht genau einmal (fest, ungedreht) und sieht
+	# aus wie die übrigen Gebäude (verstecken.gd, _building). "top" ist das Dach.
+	{ "name": "Hühnerstall", "size": Vector3(4.0, 2.2, 3.0),
+		"top": [Vector3(0, 2.7, 0), Vector3(4.6, 1.0, 3.6)], "parts": [
+		["box", Vector3(4.0, 2.2, 3.0), Vector3(0, 1.1, 0), Color(0.85, 0.75, 0.55), SurfaceMaterial.Kind.PLASTER],
+		["box", Vector3(4.6, 0.5, 3.6), Vector3(0, 2.45, 0), Color(0.5, 0.3, 0.22)],
+		["box", Vector3(2.8, 0.5, 1.5), Vector3(0, 2.95, 0), Color(0.5, 0.3, 0.22)],
+		["box", Vector3(1.2, 2.0, 0.05), Vector3(0, 1.0, 1.52), Color(0.3, 0.2, 0.14)],
+		["box", Vector3(0.9, 0.8, 0.05), Vector3(-4.0 / 3.0, 1.32, 1.52), Color(0.55, 0.75, 0.9)],
+		["box", Vector3(0.9, 0.8, 0.05), Vector3(4.0 / 3.0, 1.32, 1.52), Color(0.55, 0.75, 0.9)],
+	] },
 ]
 ## So viele Arten (von vorn) liegen zufällig verteilt auf dem Hof.
 const SCATTERED := 14
 const TREE := 14
+const HUT := 15
 
 static var _materials: Dictionary = {}
 

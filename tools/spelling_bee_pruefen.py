@@ -48,6 +48,53 @@ def check(text):
     return errors, words
 
 
+SWABIAN_LENGTHS = {1: (2, 4), 2: (5, 6), 3: (7, 8), 4: (9, 10), 5: (11, 13), 6: (14, 22)}
+SWABIAN_MIN_TOTAL = 150
+
+
+def check_swabian(text):
+    """assets/woerter/schwaebisch.txt: Zeilen „Wort = Bedeutung“. Liefert (Fehler, Anzahl)."""
+    errors, seen, level = [], {}, None
+    for number, line in enumerate(text.split("\n"), 1):
+        where = f"Zeile {number}: '{line}'"
+        if line.strip() == "" or line.startswith("#"):
+            continue
+        if line.startswith("["):
+            match = re.fullmatch(r"\[(\d)\]", line)
+            level = int(match[1]) if match else None
+            if level not in SWABIAN_LENGTHS:
+                errors.append(f"{where}: unbekannte Stufe")
+                level = None
+            continue
+        word, sep, meaning = line.partition(" = ")
+        if not sep or not meaning.strip():
+            errors.append(f"{where}: Aufbau „Wort = Bedeutung“")
+            continue
+        if not re.fullmatch(r"[A-ZÄÖÜa-zäöü][a-zäöüß]*", word):
+            errors.append(f"{where}: nur a-z, ä, ö, ü, ß, groß nur am Anfang")
+            continue
+        if level is None:
+            errors.append(f"{where}: steht unter keiner Stufe")
+            continue
+        low, high = SWABIAN_LENGTHS[level]
+        if not low <= len(word) <= high:
+            errors.append(f"{where}: Stufe {level} braucht {low} bis {high} Buchstaben")
+        if word.lower() in seen:
+            errors.append(f"{where}: doppelt, steht schon in Zeile {seen[word.lower()]}")
+        seen[word.lower()] = number
+    if len(seen) < SWABIAN_MIN_TOTAL:
+        errors.append(f"nur {len(seen)} Wörter, nötig sind {SWABIAN_MIN_TOTAL}")
+    return errors, len(seen)
+
+
+if __name__ == "__main__" and "--schwaebisch" in sys.argv:
+    path = pathlib.Path(__file__).resolve().parent.parent / "assets/woerter/schwaebisch.txt"
+    errors, count = check_swabian(path.read_text(encoding="utf-8"))
+    for e in errors:
+        print("FEHLER:", e)
+    print(f"{count} schwäbische Wörter, {len(errors)} Fehler")
+    sys.exit(1 if errors else 0)
+
 if __name__ == "__main__":
     path = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else \
         pathlib.Path(__file__).resolve().parent.parent / "assets/woerter/spelling_bee.txt"
