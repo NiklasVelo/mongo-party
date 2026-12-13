@@ -3,6 +3,7 @@ extends Node
 ## normal mit und schreibt auf, welche Bälle wann fallen und wer wann getroffen wird.
 ## Die Zeiten sind die Uhr des Rechners (alle laufen auf demselben), so lassen sie sich vergleichen.
 
+const NetzSelbstlauf := preload("res://tools/netz_selbstlauf.gd")
 const MainScene := preload("res://core/main.tscn")
 
 ## So viele gezielte Bälle wirft der Test, im Abstand von AIMED_GAP Sekunden Kampfzeit.
@@ -19,6 +20,9 @@ var _aim_at := 0.0 # Kampfzeit des nächsten gezielten Balls
 
 
 func _ready() -> void:
+	if NetzSelbstlauf.run_if_direct(get_tree(), "tools/sumo_schnee_lauf.sh"):
+		set_process(false)
+		return
 	# So heißt die Hauptszene im echten Spiel; der GameManager sucht sie unter /root/Main
 	get_tree().root.add_child.call_deferred(MainScene.instantiate())
 	process_priority = 100 # nach dem Minispiel
