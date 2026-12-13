@@ -99,6 +99,7 @@ automatisch ein Release** an alle Spieler.
 | Kosmetik (Hüte, Haare, Masken, Bärte, Autos) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
 | Emotes (Winken, Tanzen …) | `assets/emotes/<id>.json`, Code in `core/emotes/`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
+| Helden für Mongo Fighters (eine Datei je Held) | `minigames/mongo_fighters/heroes/<id>.tres`, **Anleitung: [`docs/mongo_fighters.md`](docs/mongo_fighters.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
 | MOBA-Steuerung (Klick-Bewegung, Fähigkeiten, Champions) | `minigames/liga_der_mongos/moba/` (zieht später nach `core/moba/`), README „Liga der Mongos“, Plan `docs/plan-liga-der-mongos.md` |
 
