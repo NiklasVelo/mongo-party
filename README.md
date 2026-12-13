@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo-Panzer“ und „Liga der Mongos“ (das letzte anfangs ausgeschaltet).
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo-Panzer“, „Ritterturnier“ und „Liga der Mongos“ (das letzte anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -1086,6 +1086,37 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
 - **Tests:** `godot --headless --path . res://tools/pferderennen_test.tscn` (Verlauf, Wahl, mehrere
   Sieger, Dauer, Auflösung) und über das Netz `tools/pferderennen_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
   Bots tippen nach einer kleinen Weile zufällig.
+
+## Ritterturnier
+
+Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (nur solo, 2 bis 12
+Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos; der
+Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
+
+- **Ablauf:** Zwei Ritter reiten auf einer Sandbahn mit Planke in der Mitte aufeinander zu (links an
+  links vorbei), alle anderen sitzen auf der Tribüne. Ansage 3 s (ab 9 Spielern 2 s), dann trabt
+  das Pferd an und ist nach 2,5 s in der Mitte. Während des Anritts pendelt unten ein Zeiger über
+  das Schild des Gegners (Dreieckswelle, überall gleich schnell, für jeden Ritter mit eigener
+  Phase). Mit `primary` oder `jump` senkt man die Lanze: Damit steht der Wert fest.
+- **Wertung eines Ritts:** Mitte (|Zeiger| ≤ 0,12) Volltreffer 3, ≤ 0,35 Treffer 2, ≤ 0,6
+  Streifschuss 1, sonst daneben 0; wer die Lanze nicht senkt, bekommt 0. Ein Volltreffer wirft den
+  Gegner vom Pferd und gewinnt sofort, außer der trifft ebenfalls voll. Sonst gewinnt nach drei
+  Ritten die höhere Summe. Bei Gleichstand folgen bis zu drei Stechen; danach entscheidet die
+  Genauigkeit (Summe der Abweichungen), bei völligem Gleichstand das Los. Jeder Ritt macht den
+  Zeiger schneller (0,7 → 0,85 → 1,0 … höchstens 1,3 Pendel je Sekunde).
+- **Turnier:** Wer weiter kommt, ist besser; Verlierer derselben Runde teilen sich den Platz.
+- **Netzwerk:** Bahn und Zeiger sind Funktionen der Serverzeit (`ritter_rules.gd`); der Server
+  schickt je Ritt nur Startzeit, Phasen und Tempo, die Uhr gleichen die Clients wie beim Showdown
+  ab (`minigames/showdown/server_clock.gd`, ebenso das Pferd `horse.gd`). Beim Senken schickt der
+  Client die Serverzeit, die er gerade sah; der Server rechnet den Zeiger zu dieser Zeit (höchstens
+  0,5 s zurück, nie vor dem Start, nie nach dem Zusammenstoß). Keine Figuren-Synchronisation,
+  daher auch kein Eintrag in `core/remote_motion.gd`.
+- **Kamera:** Die beiden Ritter sehen sich von schräg hinten (Verfolgerkamera), alle anderen
+  schauen von hinter der Tribüne zu.
+- **Tests:** `godot --headless --path . res://tools/ritterturnier_test.tscn` (Zeiger, Bahn,
+  Wertung, Zeitprüfung des Servers, Abwurf, Stechen, Abgang, Bot, ganzes Turnier) und über das
+  Netz `tools/ritterturnier_lauf.sh AUSGABEORDNER [PORT [BOTS]]`. Bots senken die Lanze, wenn der
+  Zeiger die Mitte kreuzt, mit kleinem Zeitfehler nach `--bot-staerke`.
 
 ## Mongo Date
 
