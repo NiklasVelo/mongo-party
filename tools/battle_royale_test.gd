@@ -328,6 +328,9 @@ func _start(ids: Array, teams: Array) -> void:
 	for id: int in ids:
 		NetworkManager.players[id] = { "name": "S%d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
 	CmdLine.get_args()["mode"] = "solo"
+	# Sonst würfelt das Spiel manchmal eine Mutation: Dann kommt erst die Phase „Mutation“ und das Minispiel
+	# steht nicht nach einem Bild da (Zufallsfehler „nicht bis zum Ende gekommen“)
+	CmdLine.get_args()["mutation"] = "aus"
 	GameManager._start_round()
 	if not teams.is_empty():
 		GameManager._unload_minigame()
@@ -335,6 +338,11 @@ func _start(ids: Array, teams: Array) -> void:
 		GameManager.teams = teams
 		GameManager._set_phase(GameManager.Phase.INTRO)
 	await get_tree().process_frame
+	# Das Minispiel steht nicht immer schon nach einem Bild (ohne Fenster läuft es mal schneller, mal langsamer)
+	for i in 300:
+		if is_instance_valid(GameManager.minigame) and GameManager.minigame.has_node("Revive"):
+			break
+		await get_tree().physics_frame
 	_game = GameManager.minigame
 	_combat = _game.get_node("Combat")
 	_loot = _game.get_node("Loot")
