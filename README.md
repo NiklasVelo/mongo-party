@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Liga der Mongos“ (anfangs ausgeschaltet) und „Rocket Mongos“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet) und „Rocket Mongos“.
 
 ## Ordnerstruktur
 
@@ -405,6 +405,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Malerei-Arena | meiste Felder | Besetzung (z. B. 4 Spieler, 2 Teams zu 3) |
 | Lasertag | meiste Punkte | Besetzung |
 | Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
+| Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
 
 Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden: zehn Plätze, jeder Name einmal.
 Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
@@ -1092,6 +1093,37 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
   Sieger, Dauer, Auflösung) und über das Netz `tools/pferderennen_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
   Bots tippen nach einer kleinen Weile zufällig.
 
+## Ritterturnier
+
+Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (nur solo, 2 bis 12
+Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos; der
+Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
+
+- **Ablauf:** Zwei Ritter reiten auf einer Sandbahn mit Planke in der Mitte aufeinander zu (links an
+  links vorbei), alle anderen sitzen auf der Tribüne. Ansage 3 s (ab 9 Spielern 2 s), dann trabt
+  das Pferd an und ist nach 2,5 s in der Mitte. Während des Anritts pendelt unten ein Zeiger über
+  das Schild des Gegners (Dreieckswelle, überall gleich schnell, für jeden Ritter mit eigener
+  Phase). Mit `primary` oder `jump` senkt man die Lanze: Damit steht der Wert fest.
+- **Wertung eines Ritts:** Mitte (|Zeiger| ≤ 0,12) Volltreffer 3, ≤ 0,35 Treffer 2, ≤ 0,6
+  Streifschuss 1, sonst daneben 0; wer die Lanze nicht senkt, bekommt 0. Ein Volltreffer wirft den
+  Gegner vom Pferd und gewinnt sofort, außer der trifft ebenfalls voll. Sonst gewinnt nach drei
+  Ritten die höhere Summe. Bei Gleichstand folgen bis zu drei Stechen; danach entscheidet die
+  Genauigkeit (Summe der Abweichungen), bei völligem Gleichstand das Los. Jeder Ritt macht den
+  Zeiger schneller (0,7 → 0,85 → 1,0 … höchstens 1,3 Pendel je Sekunde).
+- **Turnier:** Wer weiter kommt, ist besser; Verlierer derselben Runde teilen sich den Platz.
+- **Netzwerk:** Bahn und Zeiger sind Funktionen der Serverzeit (`ritter_rules.gd`); der Server
+  schickt je Ritt nur Startzeit, Phasen und Tempo, die Uhr gleichen die Clients wie beim Showdown
+  ab (`minigames/showdown/server_clock.gd`, ebenso das Pferd `horse.gd`). Beim Senken schickt der
+  Client die Serverzeit, die er gerade sah; der Server rechnet den Zeiger zu dieser Zeit (höchstens
+  0,5 s zurück, nie vor dem Start, nie nach dem Zusammenstoß). Keine Figuren-Synchronisation,
+  daher auch kein Eintrag in `core/remote_motion.gd`.
+- **Kamera:** Die beiden Ritter sehen sich von schräg hinten (Verfolgerkamera), alle anderen
+  schauen von hinter der Tribüne zu.
+- **Tests:** `godot --headless --path . res://tools/ritterturnier_test.tscn` (Zeiger, Bahn,
+  Wertung, Zeitprüfung des Servers, Abwurf, Stechen, Abgang, Bot, ganzes Turnier) und über das
+  Netz `tools/ritterturnier_lauf.sh AUSGABEORDNER [PORT [BOTS]]`. Bots senken die Lanze, wenn der
+  Zeiger die Mitte kreuzt, mit kleinem Zeitfehler nach `--bot-staerke`.
+
 ## Mongo Date
 
 - Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
@@ -1185,12 +1217,12 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Kartrennen, Seifenkistenrennen, Rocket Mongos |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kartrennen, Seifenkistenrennen, Rocket Mongos |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
 | aus (bisheriger Puffer) | alle anderen |
 
 - **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Was der Server
-  prüft, bleibt unverändert. Sumo-Ring, Lasertag, Mongo Royale, Liga der Mongos und Scharfschützen binden die
+  prüft, bleibt unverändert. Sumo-Ring, Mongo-Panzer, Lasertag, Mongo Royale, Liga der Mongos und Scharfschützen binden die
   Vorhersage mit `AvatarSync.use_remote_motion(id)` an, und zwar nur auf Clients: Auf dem Server
   (auch im Host-Modus) behalten die Figuren den alten Puffer, weil dort Treffer an ihnen geprüft
   werden. Der Flieger rechnet auf dem Server weiter mit den gemeldeten Zuständen (`_net`); die
@@ -1391,11 +1423,14 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Schrotflinte, Sniper (mit Zielfernrohr) und Raketenwerfer. Jede gibt es in **Seltenheitsstufen**:
   grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
   Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
-  die Stufe (`RARITY_WEIGHTS`). Die Sniper ist selten (4 % der Waffen) und feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
+  die Stufe (`RARITY_WEIGHTS`). Die Sniper (4 %) und der Raketenwerfer (2 % der Waffen) sind selten, die Sniper feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
 - **Inventar:** Platz 1 ist das Messer, dazu 5 Plätze für alles (Tasten 2–6). Munition ist unbegrenzt
   (Raketenwerfer: 5 Raketen). Ist es voll, tauscht Aufheben den gewählten Platz; mit dem Messer in der
   Hand bleibt der Gegenstand liegen. Hält man das Messer, kommt Aufgehobenes gleich in die Hand. Wer
-  ausscheidet oder geht, lässt alles fallen, nur das Messer nicht.
+  ausscheidet oder geht, lässt alles fallen, nur das Messer nicht. **Aufheben-Sperre:** Was jemand
+  selbst ablegt (G oder beim Tauschen), hebt er `PICKUP_LOCK` (1,5 s) lang nicht wieder auf: der Server
+  lehnt es ab (`_locks` in `br_loot.gd`), der Rechner des Spielers bietet es nicht an (`_rpc_lock`), so
+  geht anderes in Reichweite vor. Alle anderen dürfen es sofort nehmen.
 - **Messer** (`Rules.KNIFE`, Art `knife`, immer grau): hat jeder ab dem Absprung fest auf Platz 1. Nicht
   ablegbar, nicht verschiebbar, nie in Kisten, am Boden oder in Lootdrops. Linksklick (gedrückt halten
   geht auch) sticht: 20 Schaden, alle 0,6 s. Der Server trifft den nächsten Gegner, dessen Trefferzone
@@ -1410,7 +1445,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Heilen laufen weiter. Beim Umfallen, Ausscheiden, Aufhelfen und Rundenende geht es von selbst zu.
 - **Vorschaubilder** (`br_icons.gd`): entstehen beim Laden einmal aus den Modellen in `br_models.gd`,
   für jede Art in `Rules.KINDS` und jede Stufe. Ein neuer Gegenstand braucht also kein eigenes Bild.
-- **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank; beim Heilen ist man
+- **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank (mit 40 % der häufigste Fund); beim Heilen ist man
   langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
   stehen fest, den Inhalt würfelt der Server jede Runde neu; übers Netz gehen nur Änderungen.
@@ -1499,6 +1534,47 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Fangnetz, Bärenfalle, Betäubung und Schonzeit, Boost) und über das Netz
   `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
   dieselben Flüge, Trommeln und Würfe sowie gleich viele Kisten, Netze, Fallen, Festsetzungen und Boosts auf jedem Rechner, dasselbe Ende).
+
+## Mongo-Panzer
+
+- Solo und Team, 2 bis 12 Spieler (`minigames/mongo_panzer/`). Jeder fährt einen kleinen Panzer in
+  Spielerfarbe, die eigene Figur schaut oben aus der Luke und dreht sich mit dem Turm. Die Kamera
+  steht fest schräg über der ganzen Arena (Draufsicht), gezielt wird mit der Maus.
+- **Ein Treffer reicht:** Wer getroffen wird, ist für den Durchgang raus (sein Panzer bleibt als
+  rauchendes Wrack stehen). Geschosse prallen **zweimal** von Mauern und Kisten ab, beim dritten
+  Wandkontakt sind sie weg. Auch der eigene Abpraller trifft (nicht gleich beim Abfeuern, erst nach
+  0,25 s); Teamkameraden treffen sich nie, weder mit Geschossen noch mit Minen. Zwei Geschosse, die
+  sich treffen, löschen sich aus. Höchstens 5 eigene Geschosse zugleich, 0,3 s zwischen zwei Schüssen,
+  kein Schuss, wenn das Rohr in der Mauer steckt.
+- **Minen** (Rechtsklick oder Leertaste, höchstens 2 zugleich): nach 1,5 s scharf, dann löst ein
+  Gegner in 1,4 m Nähe sie aus (0,5 s schnelles Blinken), nach 10 s gehen sie von selbst hoch, ein
+  Geschoss zündet sie sofort. Die Explosion (2,2 m) trifft alle Panzer außer Teamkameraden des
+  Legers, auch ihn selbst, sprengt Holzkisten, löscht Geschosse und zündet andere Minen (Kette).
+- **Karte** (`panzer_rules.gd`): Raster aus 1,6-m-Zellen, 17×11 bis 4 Spieler, 21×13 bis 8, sonst 25×15.
+  Mauerstücke, Kistenreihen und ein Riegel in der Mitte, punktsymmetrisch; Startplätze auf einer
+  Ellipse um die Mitte, je mit freiem 3×3-Feld, alle ohne Kisten verbunden, Teams nebeneinander.
+  Jeder Durchgang hat eine neue Karte (Saat vom Server, auf allen Rechnern gleich gebaut).
+- **Ablauf und Punkte:** 3 Durchgänge à höchstens 60 s. Je Durchgang Punkte nach Platz wie beim
+  Sumo-Ring (Überlebende teilen den besten Platz, dann umgekehrte Ausscheide-Reihenfolge), dazu
+  1 Punkt je Abschuss (nicht für Selbst- und Teamtreffer). Am Ende wertet das Framework die Summe.
+- **Netzwerk:** Fahren ist client-autoritativ (`AvatarSync`, fremde Panzer standardmäßig mit
+  Extrapolation wie beim Sumo-Ring). Geschosse und Minen gehören dem Server: Er prüft jeden Schuss
+  (Abklingzeit, Anzahl, Position, Rohr frei), rechnet Flugbahn und Treffer mit den neuesten gemeldeten
+  Positionen und schickt Schuss, Ende, Mine, Explosion und Ausscheiden an alle. Die Flugbahn rechnet
+  jeder Rechner selbst (`Rules.trace`, exakt an den Zellkanten), der eigene Schuss erscheint sofort
+  und wird mit der Kennung des Servers übernommen. Turmrichtungen gehen 15-mal je Sekunde zum Server
+  und gebündelt 10-mal je Sekunde an alle.
+- **Bots** (`--bot`): schießen direkt, wenn frei, sonst probieren sie 240 Winkel mit bis zu zwei
+  Abprallern durch und schießen nur, wenn der Schuss einen Gegner vor ihnen selbst oder einem
+  Teamkameraden trifft. Sie weichen Geschossen seitlich aus, meiden Minen, fahren über das Raster
+  (Breitensuche) zum nächsten Gegner, halten Abstand und legen ab und zu eine Mine. Reaktion und
+  Zielfehler nach `--bot-staerke`.
+- Tests: `godot --headless --path . res://tools/mongo_panzer_test.tscn` (Karten für 2 bis 12 Spieler,
+  Abprallen genau zweimal und an Ecken, Treffer = raus, eigener Schuss, Teams, Zusammenstoß,
+  Schussgrenzen, Minen mit Scharfwerden, Kisten, Kette und Selbstzündung, Mine per Schuss, Punkte,
+  Verlassen, Bot-Schüsse über die Bande, 12 Spieler solo und in Teams) und über das Netz
+  `tools/mongo_panzer_lauf.sh AUSGABEORDNER [PORT [BOTS [solo|team]]]` (Server und Bots: dieselben
+  Ausgeschiedenen je Durchgang, gleich viele Schüsse, Minen, Explosionen und Kisten, derselbe Endstand).
 
 ## Liga der Mongos
 

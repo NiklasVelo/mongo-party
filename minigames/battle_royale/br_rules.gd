@@ -26,16 +26,16 @@ const WEAPONS := {
 	"pistol": { "name": "Pistole", "chance": 25.0, "damage": 25.0, "pellets": 1, "mag": 12, "cooldown": 0.25,
 		"reload": 1.2, "reserve": -1, "head": 1.5, "spread": 1.6, "spread_aim": 0.5, "range": 120.0, "auto": false,
 		"rarity": [45, 35, 20, 0, 0] },
-	"smg": { "name": "Maschinenpistole", "chance": 22.0, "damage": 12.0, "pellets": 1, "mag": 30, "cooldown": 0.08,
+	"smg": { "name": "Maschinenpistole", "chance": 23.0, "damage": 12.0, "pellets": 1, "mag": 30, "cooldown": 0.08,
 		"reload": 1.8, "reserve": -1, "head": 1.5, "spread": 4.0, "spread_aim": 2.4, "range": 90.0, "auto": true },
-	"rifle": { "name": "Sturmgewehr", "chance": 22.0, "damage": 22.0, "pellets": 1, "mag": 30, "cooldown": 0.15,
+	"rifle": { "name": "Sturmgewehr", "chance": 23.0, "damage": 22.0, "pellets": 1, "mag": 30, "cooldown": 0.15,
 		"reload": 2.2, "reserve": -1, "head": 1.5, "spread": 2.2, "spread_aim": 0.6, "range": 200.0, "auto": true },
-	"shotgun": { "name": "Schrotflinte", "chance": 22.0, "damage": 11.0, "pellets": 8, "mag": 5, "cooldown": 0.9,
+	"shotgun": { "name": "Schrotflinte", "chance": 23.0, "damage": 11.0, "pellets": 8, "mag": 5, "cooldown": 0.9,
 		"reload": 3.0, "reserve": -1, "head": 1.5, "spread": 5.5, "spread_aim": 4.5, "range": 35.0, "auto": false },
 	"sniper": { "name": "Sniper", "chance": 4.0, "damage": 110.0, "pellets": 1, "mag": 5, "cooldown": 2.2,
 		"reload": 2.5, "reserve": -1, "head": 2.0, "spread": 4.0, "spread_aim": 0.0, "range": 300.0, "auto": false,
 		"rarity": [0, 0, 0, 75, 25] },
-	"rocket": { "name": "Raketenwerfer", "chance": 5.0, "damage": 100.0, "pellets": 1, "mag": 1, "cooldown": 0.5,
+	"rocket": { "name": "Raketenwerfer", "chance": 2.0, "damage": 100.0, "pellets": 1, "mag": 1, "cooldown": 0.5,
 		"reload": 3.0, "reserve": 4, "head": 1.0, "spread": 0.5, "spread_aim": 0.0, "range": 300.0, "auto": false,
 		"rarity": [0, 0, 0, 0, 100] },
 }
@@ -44,10 +44,10 @@ const WEAPONS := {
 ## chance: Anteil an allen gefundenen Gegenständen (%). stack: so viele passen auf einen Platz,
 ## found: so viele liegen an einer Fundstelle. use: Dauer der Benutzung.
 const ITEMS := {
-	"grenade": { "name": "Granate", "chance": 30.0, "stack": 3, "found": 2, "use": 0.0, "color": Color(0.5, 0.6, 0.3) },
-	"bandage": { "name": "Verband", "chance": 30.0, "stack": 3, "found": 2, "use": 2.0, "color": Color(0.95, 0.9, 0.85) },
-	"medkit": { "name": "Verbandskasten", "chance": 15.0, "stack": 1, "found": 1, "use": 5.0, "color": Color(0.35, 0.9, 0.45) },
-	"shield": { "name": "Schildtrank", "chance": 25.0, "stack": 2, "found": 1, "use": 3.0, "color": Color(0.3, 0.6, 1.0) },
+	"grenade": { "name": "Granate", "chance": 25.0, "stack": 3, "found": 2, "use": 0.0, "color": Color(0.5, 0.6, 0.3) },
+	"bandage": { "name": "Verband", "chance": 25.0, "stack": 3, "found": 2, "use": 2.0, "color": Color(0.95, 0.9, 0.85) },
+	"medkit": { "name": "Verbandskasten", "chance": 10.0, "stack": 1, "found": 1, "use": 5.0, "color": Color(0.35, 0.9, 0.45) },
+	"shield": { "name": "Schildtrank", "chance": 40.0, "stack": 2, "found": 1, "use": 3.0, "color": Color(0.3, 0.6, 1.0) },
 }
 ## Neue Arten immer hinten anhängen: Der Index geht übers Netz (pack/unpack).
 const KINDS: Array[String] = ["pistol", "smg", "rifle", "shotgun", "sniper", "rocket", "grenade", "bandage", "medkit", "shield", "knife"]
@@ -116,6 +116,8 @@ const DROP_SPEED := 5.0
 const REACH := 2.4
 ## ... und so weit lässt es der Server zu (Netzwerkruckler).
 const SERVER_REACH := 3.4
+## So lange (s) hebt jemand, was er gerade selbst abgelegt hat, nicht wieder auf (alle anderen sofort).
+const PICKUP_LOCK := 1.5
 ## Spielraum für Zeitprüfungen (Feuerrate).
 const TIME_GRACE := 0.12
 
