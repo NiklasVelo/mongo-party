@@ -58,6 +58,7 @@ var _fight_time := 0.0
 var _fight_left := 0.0
 var _arena_of: Dictionary = {} # Spieler-ID -> Arena der laufenden Runde (-1 = Bank)
 var _out: Array[int] = [] # ausgeschieden
+var _champion := -1 # Turniersieger (nach dem Ende, alle Rechner)
 
 # Eigener Kämpfer
 var _sim: FighterSim
@@ -884,6 +885,7 @@ func _rpc_game_over(champion: int) -> void:
 
 func _on_game_over(champion: int) -> void:
 	_phase = Phase.DONE
+	_champion = champion
 	if _sim:
 		_sim.frozen = true
 	if champion >= 0 and _views.has(champion):
