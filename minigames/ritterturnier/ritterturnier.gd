@@ -16,7 +16,7 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const Horse := preload("res://minigames/showdown/horse.gd")
-const ServerClock := preload("res://minigames/showdown/server_clock.gd")
+const ServerClock := preload("res://minigames/shared/server_clock.gd")
 const Rules := preload("ritter_rules.gd")
 
 const INTRO_TIME := 3.0 # Ansage vor dem ersten Ritt eines Duells

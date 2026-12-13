@@ -66,7 +66,7 @@ automatisch ein Release** an alle Spieler.
   Animationen und Name über dem Kopf), auch wenn sie nur irgendwo sitzt.
 - Die Kamera ist pro Minispiel frei wählbar (Third-Person, Ego, fest …).
 - Solo/Team pro Minispiel in `info.tres` (`supports_solo`, `supports_teams`). Teams nur exakt
-  gleich groß (2–4 Teams, je ≥ 2 Spieler); bei 1–3, 5, 7, 11 Spielern immer solo.
+  gleich groß (2–4 Teams, je ≥ 2 Spieler); bei 1–3, 5, 7, 11 Spielern immer solo (außer mit `uneven_teams`).
 - Punkte 10/7/5/3/2/1/0, ab 9 Spielern 15/12/10/8/6/5/4/3/2/1/0; Gleichstand teilt den besseren Platz.
 - Intro/Ergebnis/Zwischenstand laufen automatisch weiter; Ergebnis 4 s, Zwischenstand/Endstand je 5 s.
 - Fragen der Wissensabfrage: `assets/fragen/wissensabfrage.json`. **Format stabil halten**
@@ -77,6 +77,9 @@ automatisch ein Release** an alle Spieler.
 - Wer war's? (Mongo-Gericht): mindestens 4 Spieler, nur solo. Den Täter würfelt nur der Server, Rolle
   und Hinweise gehen nur an den jeweiligen Spieler. Verbrechen in `minigames/wer_wars/case_file.gd`,
   immer harmlos und albern.
+- Flugzeuge abschießen (`flugabwehr`): nur Team, ungleiche Teams erlaubt (`uneven_teams`), Flak je
+  Team gleich viele, Rest Scheinwerfer; 2-cm-Flak 38 mit Kreisvisier (kein Fadenkreuz), Licht hilft
+  allen Teams, Abschuss zählt fürs Team mit dem letzten Treffer, Gerät wählt jeder selbst (E).
 - Spielbeschreibungen (`description` in `info.tres`) kurz halten: 1–2 Sätze.
 - Mongo Date (Dating-Sim): Texte in `minigames/mongo_date/dates.gd`, immer jugendfrei (albern,
   ein bisschen romantisch, nie anzüglich). Herzen je Frage genau 3/2/1/0.

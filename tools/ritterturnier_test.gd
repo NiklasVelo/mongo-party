@@ -8,7 +8,7 @@ extends Node
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/ritterturnier/ritterturnier.tscn")
 const Rules := preload("res://minigames/ritterturnier/ritter_rules.gd")
-const ServerClock := preload("res://minigames/showdown/server_clock.gd")
+const ServerClock := preload("res://minigames/shared/server_clock.gd")
 
 var _failed := 0
 var _checks := 0
