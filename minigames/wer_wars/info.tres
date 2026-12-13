@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="Anonym"]
+script = ExtResource("2_mutation")
+id = "anonym"
+title = "Anonyme Hinweise"
+description = "Vorgelegte Beweise erscheinen ohne Namen. Wer hat da wohl gefälscht?"
+chance = 20
+
+[resource]
+script = ExtResource("1_info")
+id = "wer_wars"
+title = "Wer war's?"
+description = "Einer von euch ist heimlich der Täter und darf Hinweise fälschen. Verhört euch, legt Beweise vor und stimmt ab, wer es war."
+controls = "Tippen + Enter: Aussage · Maus: Hinweis vorlegen, EINSPRUCH!, abstimmen"
+scene_path = "res://minigames/wer_wars/wer_wars.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 4
+max_players = 12
+max_duration = 200.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Anonym")])
