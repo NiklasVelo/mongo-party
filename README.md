@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“, „Zombie-Seuche“ und „Flugzeuge abschießen“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“, „Zombie-Seuche“ und „Flugzeuge abschießen“.
 
 ## Ordnerstruktur
 
@@ -410,6 +410,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Malerei-Arena | meiste Felder | Besetzung (z. B. 4 Spieler, 2 Teams zu 3) |
 | Lasertag | meiste Punkte | Besetzung |
 | Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
+| Kaiju-Alarm | meister Schaden eines Soldaten am Monster | Besetzung |
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
 
 Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden: zehn Plätze, jeder Name einmal.
@@ -1630,6 +1631,53 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Fangnetz, Bärenfalle, Betäubung und Schonzeit, Boost) und über das Netz
   `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
   dieselben Flüge, Trommeln und Würfe sowie gleich viele Kisten, Netze, Fallen, Festsetzungen und Boosts auf jedem Rechner, dasselbe Ende).
+
+## Kaiju-Alarm
+
+- Nur solo, 2 bis 12 Spieler (`minigames/kaiju_alarm/`): **einer gegen alle.** Ein Spieler ist das
+  Monster, seine Figur ist 14-mal so groß (rund 28 m) und trägt Rückenstacheln, Schwanz, Krallen und
+  glühende Augen. Alle anderen sind die Armee. Wer das Monster ist, entscheidet die Rundensaat
+  (`GameManager.round_seed`), deshalb weiß es jeder Rechner schon in `setup()`.
+- **Stadt** (`kaiju_rules.gd`, auf jedem Rechner aus derselben Saat): 5×5 Blöcke mit je bis zu vier
+  Häusern (6 bis 26 m hoch, in der Mitte höher), Straßen dazwischen, in der Mitte ein Platz mit
+  Brunnen. Lebenspunkte je Haus 40 + 5 je Meter Höhe. Häuser haben einen Kollisionskasten auf Ebene 3
+  (Wert 4): Soldaten und Panzer laufen dagegen, Monster und Mecha laufen hindurch. Ein Haus mit 0
+  Lebenspunkten versinkt mit Staubwolke, Trümmer bleiben liegen und halten nicht mehr auf.
+- **Monster:** Linksklick Prankenhieb (15 m, 60° zu jeder Seite, 1 s), Rechtsklick Atomstrahl (80 m, quer
+  durch alles bis zum Boden, 12 s), Leertaste Stampfen (Fußsoldaten bis 10 m, Fahrzeuge und Häuser bis
+  16 m, 6 s). Durchs Haus laufen zerstört es langsam (12 je Sekunde). Lebenspunkte 400 + 300 je Soldat.
+- **Armee:** Soldaten schießen mit dem Gewehr (4 Schaden, 0,4 s, 70 m; Häuser halten Schüsse auf).
+  E (Benutzen) steigt in einen **Panzer** (Basis im Süden, 2, ab 6 Soldaten 3; 80 Lebenspunkte,
+  Kanone 20 Schaden alle 1,6 s) oder einen **Jet** (Flugfeld im Südwesten, 2; fliegt in 30 m Höhe immer
+  vorwärts, die Maus lenkt, Raketen 12 Schaden suchen sich das Monster, wenn es vorn liegt; 22 s
+  Treibstoff, dann landet er von selbst). Der **Mecha** auf der Plattform im Südosten startet, wenn
+  bis zu drei Soldaten zu Fuß (bei weniger Soldaten alle) 2,5 s zugleich draufstehen; Pilot ist, wer
+  am längsten draufsteht. Er hat 220 Lebenspunkte, läuft durch Häuser und schlägt aus 15 m für 35 zu.
+  Fußsoldaten und Jets fallen beim ersten Treffer, Panzer und Mecha nach ihren Lebenspunkten. Wer
+  fällt, ist 5 s später zu Fuß zurück in der Basis (danach 2 s unverwundbar). Kaputte Fahrzeuge
+  kommen wieder (Panzer 20 s, Jet 15 s, Mecha 35 s).
+- **Sieg:** Ist die Hälfte der Stadt (nach Lebenspunkten) kaputt, gewinnt das Monster; fällt es,
+  gewinnt die Armee gemeinsam (alle teilen den ersten Platz, das Monster ist Letzter). Gewinnt das
+  Monster, kommt die Armee nach Schaden am Monster dahinter. Zeitlimit 150 s + 5 s je Spieler über
+  zwei; läuft es ab, gewinnt, wer seinem Ziel näher ist (Anteil zerstörter Stadt am Ziel gegen
+  Anteil verlorener Lebenspunkte). Rekord: meister Schaden eines Soldaten (je Besetzung).
+- **Netzwerk:** Laufen ist client-autoritativ (`AvatarSync`, ohne Vorhersage), Jets fliegt der eigene
+  Rechner selbst (Physik der Figur aus). Der Server prüft jeden Schuss und jeden Angriff (Abklingzeit,
+  Einheit, Reichweite, Häuser im Weg) mit den zuletzt gemeldeten Positionen und rechnet allen Schaden.
+  Häuser gehen gebündelt 10-mal je Sekunde als ganze Lebenspunkte an alle, dazu Schüsse, Angriffe,
+  Einheitswechsel (mit Sprung an eine Stelle beim Einsteigen und bei der Rückkehr) und der Zustand
+  der Fahrzeuge.
+- **Bots** (`--bot`): Das Monster läuft zum nächsten großen Haus und haut darauf, stampft, wenn Armee
+  nah ist, und brennt mit dem Strahl Jets, Panzer und den Mecha oder eine Häuserreihe weg. Soldaten
+  starten zuerst den Mecha, steigen in freie Panzer und Jets und suchen sich sonst einen Platz im
+  Ring um das Monster mit freier Sicht (nicht bei den anderen), laufen über die Straßenkreuzungen
+  dorthin und schießen. Zu nah am Monster laufen sie weg. Reaktion und Zielfehler nach `--bot-staerke`.
+- Tests: `godot --headless --path . res://tools/kaiju_alarm_test.tscn` (Anmeldung, Stadt und Straßen,
+  Trefferzylinder, Schüsse und Häuser im Weg, Hieb, Strahl, Stampfen, Zertrampeln, Rückkehr, Panzer,
+  Jet, Mecha zu dritt und mit weniger Soldaten, Sieg, Niederlage, Zeitablauf, Verlassen, beide Bots,
+  12 Spieler) und über das Netz `tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]`
+  (Server und Bots: dasselbe Monster und dieselbe Stadt, gleich viele Schüsse, Treffer, Angriffe,
+  eingestürzte Häuser und Einheitswechsel, derselbe Ausgang).
 
 ## Mongo-Panzer
 
