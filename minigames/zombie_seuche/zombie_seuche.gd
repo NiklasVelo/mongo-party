@@ -39,6 +39,9 @@ const BONK_PUSH := 11.0
 const BONK_LIFT := 4.5
 const STUN_TIME := 1.8
 const ZOMBIE_GREEN := Color(0.35, 0.75, 0.3)
+## Haut der Zombies (graugrün) und ihr Stirnband
+const ZOMBIE_SKIN := Color(0.42, 0.55, 0.36)
+const ZOMBIE_BAND := Color(0.55, 1.0, 0.2)
 
 var _healthy: Array[int] = []
 var _zombies: Array[int] = []
@@ -431,7 +434,9 @@ func _turn(id: int, by: int) -> void:
 	var avatar := _avatars.get_avatar(id)
 	if avatar and avatar.character:
 		var base := NetworkManager.get_player_color(id)
-		avatar.character.set_color(base.lerp(ZOMBIE_GREEN, 0.7).darkened(0.1))
+		avatar.character.set_color(base.lerp(ZOMBIE_SKIN, 0.75))
+		# Giftgrünes Stirnband und grüner Name: auch bei grüner Spielerfarbe klar als Zombie zu erkennen
+		avatar.character.set_team_color(ZOMBIE_BAND)
 		avatar.character.holds_item = true # Arme nach vorn gestreckt
 		avatar.step_volume_db = -4.0
 
@@ -629,7 +634,7 @@ func _make_beacon() -> Node3D:
 	var root := Node3D.new()
 	var glow := StandardMaterial3D.new()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color(2.2, 1.7, 0.6)
+	glow.albedo_color = Color(1.6, 1.3, 0.5)
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.6
@@ -642,13 +647,13 @@ func _make_beacon() -> Node3D:
 	root.add_child(ring)
 	var beam := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.05
+	cyl.top_radius = 0.03
 	cyl.bottom_radius = 0.05
-	cyl.height = 6.0
+	cyl.height = 4.0
 	cyl.radial_segments = 6
 	beam.mesh = cyl
 	beam.material_override = glow
-	beam.position.y = 3.0
+	beam.position.y = 2.0
 	root.add_child(beam)
 	return root
 

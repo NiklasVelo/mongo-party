@@ -133,6 +133,7 @@ func _test_info() -> void:
 	_check(info.min_players == 3 and info.max_players >= PLAYERS, "Spielerzahl")
 	_check(not info.off_by_default, "Host-Schalter: soll anfangs an sein")
 	_check(info.description.length() < 260, "Beschreibung zu lang")
+	_check(info.get_preview() != null, "kein Menübild assets/modi/zombie_seuche.webp")
 	_check(info.max_duration > Zombie.time_limit(PLAYERS) + Zombie.GRACE + 10.0, "max_duration zu knapp")
 	_check(MinigameRegistry.all_infos().any(func(i: MinigameInfo) -> bool: return i.id == "zombie_seuche"), "nicht in der Liste")
 	var off := ModeSettings.defaults()["off"] as Array
@@ -235,7 +236,8 @@ func _test_touch() -> void:
 	_check(game._zombies.has(3) and not game._healthy.has(3), "Berührung steckt nicht an")
 	_check(int(game._infections.get(2, 0)) == 1, "Ansteckung nicht gezählt")
 	_check(game.event_counts["angesteckt"] == 1, "Ereignis fehlt")
-	_check(game._avatars.get_avatar(3).character.holds_item, "Angesteckter sieht nicht wie ein Zombie aus")
+	_check(game._avatars.get_avatar(3).character.holds_item and game._avatars.get_avatar(3).character._team_color == Zombie.ZOMBIE_BAND,
+			"Angesteckter sieht nicht wie ein Zombie aus")
 	# Frisch Angesteckte stecken während der Verwandlung niemanden an
 	_put(game, 2, Vector3(-10, 0.05, 0))
 	_put(game, 4, Vector3(10.9, 0.05, 0.5))

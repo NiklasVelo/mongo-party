@@ -1852,7 +1852,8 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   Spieler ist **Patient null** und steht die ersten 3 s still. Wen ein Zombie berührt (waagerecht
   1,2 m, höchstens 1,6 m Höhenunterschied), der wird selbst zum Zombie und jagt mit. Frisch
   Angesteckte verwandeln sich 1,2 s lang (stehen still, stecken niemanden an). Zombies sind grünlich
-  eingefärbt, leuchten schwach und strecken die Arme vor.
+  eingefärbt, tragen ein giftgrünes Stirnband (der Name wird grün), leuchten schwach und strecken die
+  Arme vor.
 - **Zeit:** 60 s bei 2 Spielern, je weiterem Spieler 5 s mehr (`time_limit`, 12 Spieler = 110 s).
   Sind alle angesteckt, endet die Runde sofort. **Wertung:** Wer länger gesund bleibt, ist besser;
   wer bei Zeitablauf noch gesund ist, teilt sich Platz 1. Bei gleicher Zeit zählen die eigenen
@@ -1884,6 +1885,7 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   Ende, Wertung, Weggehen, Bots) und über das Netz `tools/zombie_seuche_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
   (Server und Bots: derselbe Patient null, dieselben Ansteckungen, gleich viele Schläger, Schwünge,
   Treffer und Stufen auf jedem Rechner, dasselbe Ende).
+- Menübild `assets/modi/zombie_seuche.webp`: echtes Spielbild (Software-Grafik, 8 Spieler, 3 Zombies).
 
 ## Ein neues Minispiel hinzufügen
 
