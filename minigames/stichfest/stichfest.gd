@@ -20,9 +20,11 @@ const BotLevel := preload("res://core/bot_level.gd")
 ## Karten je Runde, je nach Spielerzahl (mehr Spieler: kürzere Runden).
 const ROUND_PLANS := { 4: [2, 4, 6], 8: [2, 3, 4], 12: [1, 2, 3] }
 const BID_TIME := 12.0
-const PLAY_TIME := 8.0
-## Wer einmal die Zeit verstreichen ließ, bekommt nur noch so lange (bis er selbst wieder spielt).
-const AFK_TIME := 2.0
+## Überlegzeit pro Karte (für jeden, der mitspielt).
+const PLAY_TIME := 15.0
+## Nur wer eine ganze Überlegzeit verstreichen ließ (abwesend), bekommt nur noch so lange,
+## bis er selbst wieder eine Karte spielt.
+const AFK_TIME := 5.0
 const TRICK_PAUSE := 1.8
 const ROUND_RESULT_TIME := 4.0
 const SEAT_RADIUS := 3.1
@@ -49,6 +51,7 @@ var _starter := -1 # spielt den aktuellen Stich an
 var _current := -1
 var _last_result := ""
 var _round_points: Dictionary = {}
+var _bonus: Dictionary = {} # id -> Bonuspunkte dieser Runde (zählen nur bei getroffener Ansage)
 var _sync_timer := 0.0
 
 # --- Alle Rechner ---
@@ -183,6 +186,7 @@ func _start_round(number: int) -> void:
 	_tricks.clear()
 	_trick.clear()
 	_round_points.clear()
+	_bonus.clear()
 	_current = -1
 	_last_result = "Runde %d: Wie viele Stiche machst du?" % number
 	var deck := CardDeck.create_deck()
@@ -283,10 +287,17 @@ func _resolve_trick() -> void:
 	var result := CardDeck.evaluate(_trick)
 	var winner: int = result["winner"]
 	var gained := 2 if result["double"] else 1
-	_tricks[winner] = int(_tricks.get(winner, 0)) + gained
-	_last_result = "%s gewinnt den Stich!" % get_player_name(winner)
-	if result["double"]:
-		_last_result += " Das Pulverfass zählt doppelt."
+	if result["void"]:
+		gained = 0
+		_last_result = "Der Stich zählt für niemanden. %s spielt als Nächster an." % get_player_name(winner)
+	else:
+		_tricks[winner] = int(_tricks.get(winner, 0)) + gained
+		_bonus[winner] = int(_bonus.get(winner, 0)) + int(result["bonus"])
+		_last_result = "%s gewinnt den Stich!" % get_player_name(winner)
+		if result["double"]:
+			_last_result += " Das Pulverfass zählt doppelt."
+		if int(result["bonus"]) > 0:
+			_last_result += " Bonus: +%d (nur bei getroffener Ansage)." % int(result["bonus"])
 	NetworkManager.log_info("Stichfest: Stich an %s (%d)" % [get_player_name(winner), gained])
 	_starter = winner
 	_current = -1
@@ -313,10 +324,14 @@ func _finish_round() -> void:
 	_current = -1
 	var parts: Array[String] = []
 	for id in _active:
-		var points := CardDeck.calculate_score(_bids[id], _tricks[id], _round_cards)
+		var bonus: int = int(_bonus.get(id, 0))
+		var points := CardDeck.calculate_score(_bids[id], _tricks[id], _round_cards, bonus)
 		_round_points[id] = points
 		_scores[id] += points
-		parts.append("%s %+d" % [get_player_name(id), points])
+		var text := "%s %+d" % [get_player_name(id), points]
+		if bonus > 0 and _tricks[id] == _bids[id]:
+			text += " (Bonus %d)" % bonus
+		parts.append(text)
 	_last_result = "Runde %d vorbei: %s" % [_round, ", ".join(parts)]
 	NetworkManager.log_info("Stichfest: Runde %d beendet: %s" % [_round, ", ".join(parts)])
 	_sync_state()
@@ -339,7 +354,7 @@ static func choose_bid(hand: Array, cards: int) -> int:
 	var strong := 0.0
 	for card: Dictionary in hand:
 		var s := CardDeck.strength(card)
-		if s >= 28.0: # Kapitän oder Trumpf ab 8
+		if s >= 28.0: # Skull King, Pirat oder Trumpf ab 8
 			strong += 1.0
 		elif s >= 11.0 and card["type"] == CardDeck.NUMBER:
 			strong += 0.5
@@ -725,7 +740,7 @@ func _refresh_hud() -> void:
 	elif phase == Phase.BIDDING:
 		_hint_label.text = "Warte auf die anderen Ansagen …"
 	elif my_turn:
-		_hint_label.text = "Klick eine Karte an. Bedienen ist Pflicht, Schwarz ist Trumpf."
+		_hint_label.text = "Klick eine Karte an. Bedienen ist Pflicht, Schwarz ist Trumpf. Karte mit der Maus berühren: Regel."
 	else:
 		_hint_label.text = ""
 	_hint_label.visible = _hint_label.text != ""
@@ -822,14 +837,22 @@ func _card_symbol(card: Dictionary) -> String:
 	match card.get("type", ""):
 		CardDeck.NUMBER:
 			return str(card["value"])
-		CardDeck.CAPTAIN:
-			return "K"
+		CardDeck.PIRATE:
+			return "P"
+		CardDeck.MERMAID:
+			return "MJ"
+		CardDeck.SKULL_KING:
+			return "SK"
+		CardDeck.WHALE:
+			return "W"
+		CardDeck.KRAKEN:
+			return "Kr"
 		CardDeck.FLAG:
 			return "F"
 		CardDeck.MUTINY:
 			return "M"
 		CardDeck.PARROT:
-			return "P"
+			return "Pa"
 		CardDeck.POWDER_KEG:
 			return "X2"
 	return "?"

@@ -1226,19 +1226,31 @@ für Mongo Party angepasst.
 - **Ablauf:** drei Runden; die Kartenzahl wächst (bis 4 Spieler 2/4/6, bis 8 Spieler 2/3/4,
   sonst 1/2/3; `round_plan`). Jede Runde: alle sagen gleichzeitig an, wie viele Stiche sie machen
   (12 s; die Ansagen der anderen sind erst sichtbar, wenn alle angesagt haben). Dann wird reihum
-  gespielt, 8 s pro Zug; wer den Stich gewinnt, spielt den nächsten an. Die erste Runde beginnt der
+  gespielt, 15 s pro Zug; wer den Stich gewinnt, spielt den nächsten an. Die erste Runde beginnt der
   erste Platz, jede weitere der nächste.
-- **Karten** (`card_deck.gd`, 66 Stück): Gelb, Violett, Grün und Schwarz je 1–13, Schwarz ist
-  Trumpf. Bedienpflicht für Zahlen; Sonderkarten gehen immer. Kapitän (4×) schlägt jede Zahl, der
-  erste gewinnt. Weiße Fahne (4×) verliert immer. Meuterei (2×) dreht den Stich um: Fahnen vorn,
-  kleine Zahlen und Abwürfe schlagen große, Kapitäne hinten; sie selbst gewinnt nie. Papagei (2×)
-  wiederholt die Karte davor (als erste Karte: Fahne). Pulverfass (2×) lässt den Stich doppelt
-  zählen, außer ein Kapitän liegt darin; es gewinnt selbst nie. Bei Gleichstand gewinnt die zuerst
-  gespielte Karte.
-- **Punkte je Runde:** Ansage getroffen 10 + 5 je Stich, getroffene Null 5 je Karte der Runde,
-  daneben −5 je Stich Abweichung. Die meisten Punkte nach drei Runden gewinnen.
-- **Zeit:** Wer die Zeit verstreichen lässt, bekommt eine Ansage bzw. Karte vom Server (wie ein
-  Bot) und danach nur noch 2 s pro Zug, bis er wieder selbst spielt. `max_duration` 420 s.
+- **Karten** (`card_deck.gd`, 76 Stück, `COUNTS`): Gelb, Violett, Grün und Schwarz je 1–14,
+  Schwarz ist Trumpf. Bedienpflicht für Zahlen; Sonderkarten gehen immer. Sonderkarten:
+  Pirat (5×) schlägt jede Zahl und die Meerjungfrau, der erste gewinnt. Meerjungfrau (2×)
+  schlägt jede Zahl und den Skull King, verliert gegen den Piraten (liegen alle drei im Stich,
+  gewinnt sie). Skull King (1×) schlägt Piraten und Zahlen. Weißer Wal (1×): Sonderkarten zählen
+  wie Fahnen, die höchste Zahl gewinnt (egal welche Farbe), liegt keine Zahl da, zählt der Stich
+  nicht. Kraken (1×): der Stich zählt für niemanden, wer ihn gewonnen hätte, spielt an. Wal und
+  Kraken: Die zuletzt gespielte der beiden gilt. Weiße Fahne (4×) verliert immer. Meuterei (2×)
+  dreht den Stich um: Fahnen vorn, kleine Zahlen und Abwürfe schlagen große, Skull King und Piraten
+  hinten; sie selbst gewinnt nie. Papagei (2×) wiederholt die Karte davor (als erste Karte:
+  Fahne). Pulverfass (2×) lässt den Stich doppelt zählen, außer ein Pirat liegt darin; es gewinnt
+  selbst nie. Bei Gleichstand gewinnt die zuerst gespielte Karte.
+  Früher fehlten Meerjungfrau, Skull King, Wal und Kraken im Deck ganz; es gab nur „Kapitäne“
+  (jetzt Pirat, intern `PIRATE`).
+- **Punkte je Runde:** Ansage getroffen 10 + 5 je Stich, daneben −5 je Stich Abweichung. Wer
+  **0 ansagt**, bekommt bei 0 Stichen +10 je Handkarte der Runde, sonst −10 je Handkarte.
+  **Bonus** (`evaluate`, nur wenn die Ansage stimmt, sonst verfällt er): erbeutete 14 in Gelb,
+  Violett, Grün +10, Schwarze 14 +20; Pirat fängt Meerjungfrau +20; Skull King fängt Pirat +30
+  (je Pirat); Meerjungfrau fängt Skull King +40. Bei Meuterei und Wal zählen die Fang-Boni nicht
+  (die Rangfolge ist aufgehoben), die 14er schon. Die meisten Punkte nach drei Runden gewinnen.
+- **Zeit:** 15 s pro Karte. Wer die ganze Zeit verstreichen lässt, bekommt eine Ansage bzw. Karte
+  vom Server (wie ein Bot) und danach nur noch 5 s pro Zug, bis er wieder selbst spielt.
+  `max_duration` 900 s.
 - **Netz:** Der Server mischt mit der Saat der Runde, schickt jedem nur seine eigene Hand
   (`_rpc_hand`), prüft Ansage (Runde, Bereich, nur einmal) und Karte (dran, auf der Hand,
   Bedienpflicht) und wertet die Stiche aus. Clients schicken nur Ansage bzw. Kartenkennung; den
