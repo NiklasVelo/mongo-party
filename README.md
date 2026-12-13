@@ -288,6 +288,7 @@ Nur für den Server (bzw. Host):
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
+| `--map ID`          | Verstecken: diese Karte erzwingen, `hof`, `wald` oder `stadt` (Server und alle Clients) |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
@@ -798,14 +799,31 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Verstecken
 
-- Prop Hunt auf einem eingezäunten Bauernhof von 64 x 64 m (`minigames/verstecken/`): zwei
-  Scheunen, Wohnhaus, Schuppen, Stall, Hühnerstall, Geräteschuppen, Werkstatt, Silo, 14 Bäume
-  und 220 Objekte aus 14 Arten (Kiste, Fass, Heuballen, Kürbis, Sack, Eimer, Busch,
-  Milchkanne, Holzstapel, Gießkanne, Reifen, Rundballen, Kohlkopf, Hundehütte; `props.gd`).
-  Das Layout entsteht aus einer festen Saat und ist auf allen Rechnern gleich.
-- Rund um den Hof steht knapp außerhalb des Zauns eine unsichtbare Wand (`_build_boundary`, vier
-  `StaticBody3D` ohne Mesh, 40 m hoch, Ecken überlappen), damit niemand über den Zaun springt.
-  Test: `godot --headless --path . res://tools/verstecken_wand_test.tscn`.
+- Prop Hunt auf einer von drei Karten, je 64 x 64 m (`minigames/verstecken/`, Karten in `maps.gd`).
+  Welche drankommt, entscheidet pro Runde der Zufall: `Maps.pick(GameManager.round_seed)`, den
+  Zufallswert lost der Server beim Rundenstart aus und schickt ihn an alle Clients (auch an später
+  Verbundene). Jeder Rechner baut daraus dieselbe Karte mit fester Saat, die Layouts sind überall
+  gleich. Erzwingen: `--map hof|wald|stadt` (Server und alle Clients). Die Karte steht in der
+  ersten Ansage und im Log.
+  - **Bauernhof** (`hof`, Zaun 1,2 m): zwei Scheunen, Wohnhaus, Schuppen, Stall, Hühnerstall,
+    Geräteschuppen, Werkstatt, Silo, 14 Bäume und 220 Objekte aus 14 Arten (Kiste, Fass,
+    Heuballen, Kürbis, Sack, Eimer, Busch, Milchkanne, Holzstapel, Gießkanne, Reifen, Rundballen,
+    Kohlkopf, Hundehütte; `props.gd`).
+  - **Wald** (`wald`, Wildzaun 1,4 m): Lichtung in der Mitte, Waldwege, 52 Laub- und Nadelbäume
+    (Tanne mit Krone als Hüllbox), Försterhütte, Holzschuppen, Hochsitz, Teich, Felsbrocken,
+    umgestürzte Stämme und 190 Objekte (Baumstumpf, Felsen, Pilz, Farn, Laubhaufen, Busch,
+    Holzstapel). Etwas dichterer, grünlicher Nebel.
+  - **Stadt** (`stadt`, Backsteinmauer 2,5 m): Kreuzung mit Zebrastreifen in der Mitte, elf
+    Häuser mit Fensterreihen (Hochhaus 16 m, Kiosk), Park mit Brunnen und Bäumen, parkende Autos,
+    Parkplatz, Baustelle und 180 Objekte (Mülltonne, Hydrant, Briefkasten, Parkbank,
+    Verkehrshütchen, Litfaßsäule, Blumenkübel, Müllcontainer, Kiste, Fass, Sack, Busch, Reifen).
+    Auch in die Autos kann man sich verwandeln.
+- Rund um jede Karte steht knapp außerhalb von Zaun bzw. Mauer eine unsichtbare Wand
+  (`Maps.build_boundary`, vier `StaticBody3D` ohne Mesh, 40 m hoch, Ecken überlappen), damit
+  niemand über den Rand springt oder fliegt; nichts auf den Karten ist höher als 25 m.
+  Tests: `godot --headless --path . res://tools/verstecken_wand_test.tscn` (Wand je Karte) und
+  `res://tools/verstecken_karten_test.tscn` (Startplätze für 12, Objekte innerhalb, Figuren am Rand
+  laufen/springen/fallen/fliegen nach außen und bleiben drin, zufällige Auswahl und gleiches Layout).
 - Ab 4 Spielern, nur solo. Pro Durchgang sucht genau 1 Spieler, der Sucher wechselt
   reihum (3 Durchgänge, niemand sucht doppelt).
 - Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.
