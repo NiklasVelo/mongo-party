@@ -10,6 +10,10 @@ enum Role { FLAK, LIGHT }
 enum Kind { BOMBER, FIGHTER }
 
 const ROUND_TIME := 150.0
+## Vorbereitung: Alle laufen zu ihren Geräten, dann kommen die ersten Flugzeuge
+const PREP_TIME := 20.0
+## So nah (m) muss man am eigenen Gerät stehen, um sich mit E daran zu setzen
+const SIT_RANGE := 3.4
 ## Abstand der Zonenmitten; die Mauer steht genau dazwischen
 const ZONE_SPACING := 210.0
 const WALL_LENGTH := 900.0
@@ -114,6 +118,24 @@ func build_stations(players: Array[int], teams: Array, seed_value: int) -> void:
 					"slot": slot, "pos": pos })
 
 
+## Startplätze: Jedes Team steht in der Mitte seiner Geräte im Kreis. id -> [Position, Blickrichtung]
+func spawn_points() -> Dictionary:
+	var result := {}
+	for team in team_count:
+		var members: Array = stations.filter(func(st: Dictionary) -> bool: return st["team"] == team)
+		var center := Vector3.ZERO
+		for st: Dictionary in members:
+			center += st["pos"]
+		center /= maxf(1.0, members.size())
+		center.z = -8.0 # zwischen Flak- und Scheinwerferreihe, auf freiem Feld
+		var radius := 1.3 + 0.3 * members.size()
+		for k in members.size():
+			var a := TAU * k / members.size()
+			var pos := center + Vector3(cos(a) * radius, 0.0, sin(a) * radius)
+			result[members[k]["id"]] = [pos, atan2(pos.x - center.x, pos.z - center.z)]
+	return result
+
+
 func station_of(id: int) -> int:
 	for i in stations.size():
 		if stations[i]["id"] == id:
@@ -131,7 +153,7 @@ func make_schedule(seed_value: int) -> void:
 	planes.clear()
 	var half_width := team_count * ZONE_SPACING / 2.0
 	var reach := half_width + 650.0
-	var t := 5.0
+	var t := PREP_TIME
 	var wave := 0
 	while t < ROUND_TIME - 16.0:
 		var east := 1.0 if (wave + rng.randi_range(0, 1)) % 2 == 0 else -1.0

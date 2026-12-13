@@ -1897,6 +1897,12 @@ Nachtgefecht gegen Bomber (Kennung `flugabwehr`, `minigames/flugabwehr/`): Feind
 überfliegen die Stellungen, jedes Team holt mit 2-cm-Flak und Flakscheinwerfern so viele herunter wie
 möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 
+- **Ablauf:** Zum Start heult die Sirene (echte Aufnahme), jedes Team steht zu Fuß in der Mitte
+  seiner Geräte (`Rules.spawn_points`). Über dem eigenen Gerät steht „Deine Flak“ bzw. „Dein
+  Scheinwerfer“; hinlaufen und mit **E** (`interact`, höchstens 3,4 m entfernt, prüft der Server)
+  hinsetzen. Nach 20 s (`Rules.PREP_TIME`) kommen die ersten Flugzeuge; wer dann noch steht, wird
+  an sein Gerät gesetzt. Vorher nimmt der Server weder Richtungen noch Schüsse an.
+
 - **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
   es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
 - **Rollen** (ausgelost mit der Saat der Runde, auf allen Rechnern gleich, `rules.gd`): Jedes Team hat
@@ -1904,7 +1910,8 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   übrigen bedienen Scheinwerfer, ein größeres Team hat also einen Scheinwerfer mehr.
 - **Gelände** (`field.gd`): Die Zonen der Teams liegen nebeneinander (210 m Abstand), dazwischen eine
   24 m hohe Bruchsteinmauer mit Nadelwald auf beiden Seiten. Die Flugzeuge kreuzen alle Zonen, alle
-  schießen auf dieselben. Bäume und Sandsäcke sind MultiMeshes.
+  schießen auf dieselben. Bäume (sehr unterschiedlich groß), Feldsteine und Findlinge und Sandsäcke
+  sind MultiMeshes. Boden und Mauern haben Kollision für die Laufphase.
 - **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s, abwechselnd
   aus Ost und West, leicht schräg. Bomber (zweimotorig, 10 Treffer, 3 Punkte) fliegen im Keil auf
   150–250 m, jede dritte Welle sind es Jäger (4 Treffer, 2 Punkte, schneller, schlingern). Bahnen
@@ -1919,13 +1926,19 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   **R**). Granate 560 m/s mit Fallkurve, Leuchtspur, nach 2,6 s Selbstzerlegung (kleiner Blitz).
 - **Flakscheinwerfer 34, 150 cm** (`searchlight.gd`): Trommel mit Kühlrippen, Streifenglas,
   Lüfterhaube, Gabel, Handräder, Maschinensatz mit Kabel. Kamera hinter und neben der Lampe.
-  Der Kegel (`beam.gdshader`) rechnet für jeden Bildpunkt, wie weit der Blick durch das Licht
-  läuft (Sehne durch den Kegel): weicher Rand, längs gesehen hell, Vorwärtsstreuung (gegen die
-  Lampe heller), Dunst schluckt mit der Entfernung, ziehende Schwaden, weich an Flugzeugen und
-  Boden. Dazu ein echtes `SpotLight3D` und ein Blendfleck, wenn man in die Lampe schaut.
-- **Richten:** Maus (mit `Settings.mouse("first_person")`), **rechte Maustaste** fein. Das Gerät
-  folgt mit begrenzter Geschwindigkeit und Trägheit (Flak flott, Scheinwerfer träge); die Handräder
-  drehen sich mit, dazu Kurbelgeräusch.
+  Der Kegel (`beam.gdshader`): Das Mesh ist nur eine geschlossene, etwas größere Hülle (Rückseiten).
+  Der Shader schneidet jeden Blickstrahl selbst mit dem Kegel (Kegelgleichung), mit Glas und Ende
+  des Strahls und mit dem Tiefenpuffer und summiert das Streulicht auf dieser Strecke (drei
+  Stützstellen): weicher Rand, längs gesehen hell, Vorwärtsstreuung (gegen die Lampe heller), Dunst
+  schluckt mit der Entfernung, ziehende Schwaden. So ist der Kegel von jeder Seite rund, auch am
+  Glas und an der Spitze. Dazu ein echtes `SpotLight3D` und ein Blendfleck, wenn man in die Lampe schaut.
+- **Richten:** mit den Bewegungstasten wie an den Handrädern: **A/D** schwenken, **W/S** heben und
+  senken, **rechte Maustaste** gedrückt fein. Das Gerät läuft mit Trägheit an und aus (Flak flott,
+  Scheinwerfer träge); die Handräder drehen sich mit, dazu Kurbelgeräusch. Bots richten weiter auf
+  ein Ziel.
+- **Schein-Flak:** Alle paar Sekunden schießt jenseits der Wälder eine unsichtbare Batterie einen
+  Feuerstoß (Leuchtspuren, ferner Knall) auf einen Verband oder ins Blaue. Jeder Rechner würfelt
+  das für sich; der Server weiß nichts davon, es gibt keinen Schaden.
 - **Wertung:** Den Abschuss bekommt das Team mit dem letzten Treffer. Der Feed nennt Schützen und
   wer das Flugzeug gerade im Licht hatte.
 - **Netz:** Alle rechnen Flugplan und Bahnen aus der Saat und der Spielzeit; Clients schätzen dazu
@@ -1935,9 +1948,10 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   Abschüsse. Leuchtspuren und Lichtkegel zeichnet jeder Client selbst.
 - **Bots:** Flak sucht das nächste (am liebsten angestrahlte) Flugzeug, hält mit Vorhalt drauf und
   schießt, wenn das Rohr passt. Scheinwerfer folgen dem nächsten Flugzeug oder suchen den Himmel ab.
-- **Sounds** (`tools/sounds_erzeugen.py`): `flak_schuss`, `flak_nachladen`, `flak_leer`,
-  `flak_detonation`, `flak_treffer`, `kurbel`, `scheinwerfer_an`, `scheinwerfer` (Bogenlampe),
-  `bomber`, `jaeger`, `sirene` (Fliegeralarm zum Start), `absturz`.
+- **Sounds:** `flak_schuss` (Aufnahme aus der Free Firearm Sound Library, tiefer und mit Druckstoß)
+  und `sirene` (echter Fliegeralarm, gemeinfrei, siehe `assets/sounds/QUELLEN.md`); erzeugt mit
+  `tools/sounds_erzeugen.py`: `flak_nachladen`, `flak_leer`, `flak_detonation`, `flak_treffer`,
+  `kurbel`, `scheinwerfer_an`, `scheinwerfer` (Bogenlampe), `bomber`, `jaeger`.
 
 ## Ein neues Minispiel hinzufügen
 
