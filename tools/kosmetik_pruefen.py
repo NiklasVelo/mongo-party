@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prüft die Kosmetik-Dateien in assets/kosmetik und malt auf Wunsch Vorschaubilder.
-Autos (slot "kart") werden samt Rädern, Sitz und Fahrer gemalt, Schuhe (slot "feet") an beiden Beinen.
+Autos (slot "kart") werden samt Rädern, Sitz und Fahrer gemalt, Flugzeuge (slot "plane") samt MGs,
+Propeller und Pilot, Schuhe (slot "feet") an beiden Beinen.
 
   tools/kosmetik_pruefen.py                       alle Dateien prüfen
   tools/kosmetik_pruefen.py --bild blatt.png      zusätzlich alle als Bild (vorn, schräg, hinten)
@@ -14,14 +15,14 @@ import json, math, pathlib, re, struct, sys, zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / "assets/kosmetik"
-SLOTS = ("hair", "face", "beard", "feet", "kart")
+SLOTS = ("hair", "face", "beard", "feet", "kart", "plane")
 COUNT_TYPES = ("rounds", "wins", "matches", "match_wins", "last_places", "win_streak",
                "different_wins", "team_wins", "points", "tung_hits")
 SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
              "flat", "length", "tip_radius", "turns", "ridge"}
-FILE_KEYS = {"name", "description", "slot", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift"}
+FILE_KEYS = {"name", "description", "slot", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller"}
 GROUP_KEYS = {"pivot", "swing", "spin", "mirror", "parts"}
 MAX_TRIANGLES = 4000
 # Autos: Farben des Spielers, Räder {Feld: (Vorgabe, kleinster, größter Wert)} wie in
@@ -36,6 +37,14 @@ KART_BOUNDS = ((-1.02, 1.02), (0.05, 1.8), (-1.75, 1.7))
 FEET_BOUNDS = ((-0.15, 0.3), (-0.01, 0.7), (-0.42, 0.35))
 MAX_LIFT, LEG, HIP_TO_HEAD = 0.15, 0.65, 1.62
 KART_FREE = (("Fahrer", (-0.37, 0.37), (0.67, 1.5), (0.1, 0.62)), ("Lenkrad", (-0.2, 0.2), (0.66, 0.96), (-0.45, -0.25)))
+# Flugzeuge (minigames/flieger/biplane.gd): erlaubte Maße, Propellerscheibe und was frei bleiben muss
+# (Pilot, Blick aus dem Cockpit nach vorn, die zwei MGs, das Instrumentenbrett der Ego-Sicht)
+PLANE_BOUNDS = ((-4.6, 4.6), (-1.7, 2.2), (-3.2, 3.65))
+PROP_POS, PROP_SIZE, PROP_SIZE_RANGE = (0, 0, -2.66), 2.7, (1.4, 3.2)
+PROP_BOX = ((-0.6, 0.6), (-0.6, 0.6), (-3.1, -2.1))
+PLANE_FREE = (("Pilot", (-0.24, 0.24), (0.52, 1.25), (0.1, 0.6)), ("Sicht nach vorn", (-0.2, 0.2), (0.7, 1.45), (-3.2, 0.1)),
+              ("MGs", (-0.26, 0.26), (0.5, 0.64), (-1.6, -0.5)), ("Instrumente", (-0.27, 0.27), (0.5, 0.86), (-0.26, 0.1)))
+VEHICLES = ("kart", "plane")
 OUTLINE = 0.012
 
 
@@ -260,7 +269,7 @@ def numbers(v, count=None):
         all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v)
 
 
-def check_part(p, where, errors, kart=False):
+def check_part(p, where, errors, vehicle=False):
     before = len(errors)
     if not isinstance(p, dict):
         errors.append(f"{where}: ein Teil muss in {{ }} stehen")
@@ -272,7 +281,7 @@ def check_part(p, where, errors, kart=False):
         errors.append(f"{where}: shape muss eines von {', '.join(SHAPES)} sein")
         return
     for key in ("color", "color2"):
-        if kart and p.get(key) in PLAYER_COLORS:
+        if vehicle and p.get(key) in PLAYER_COLORS:
             continue
         if (key == "color" or key in p) and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(p.get(key))):
             errors.append(f"{where}: {key} muss wie \"#39c5bb\" aussehen")
@@ -345,12 +354,29 @@ def check_exhaust(data, kart, errors):
             errors.append(f"exhaust: unbekanntes Feld '{key}'")
 
 
-def blocked(tris):
-    """Welche freizuhaltenden Räume eines Autos verstellt sind (Dreiecke fein abgetastet)."""
+def check_propeller(data, plane, errors):
+    """Propellerscheibe (nur Flugzeuge): pos im Rahmen um die Nase, size im erlaubten Bereich."""
+    if "propeller" not in data:
+        return
+    e = data["propeller"]
+    if not plane or not isinstance(e, dict):
+        errors.append("propeller gibt es nur bei Flugzeugen (slot 'plane') und muss in { } stehen")
+        return
+    if "pos" in e and (not numbers(e["pos"], 3) or not all(lo <= v <= hi for v, (lo, hi) in zip(e["pos"], PROP_BOX))):
+        errors.append(f"propeller: pos braucht drei Zahlen in x {PROP_BOX[0]}, y {PROP_BOX[1]}, z {PROP_BOX[2]}")
+    if "size" in e and (not numbers([e["size"]]) or not PROP_SIZE_RANGE[0] <= e["size"] <= PROP_SIZE_RANGE[1]):
+        errors.append(f"propeller: size muss zwischen {PROP_SIZE_RANGE[0]} und {PROP_SIZE_RANGE[1]} liegen")
+    for key in e:
+        if key not in ("pos", "size"):
+            errors.append(f"propeller: unbekanntes Feld '{key}'")
+
+
+def blocked(tris, rooms=KART_FREE):
+    """Welche freizuhaltenden Räume eines Autos oder Flugzeugs verstellt sind (Dreiecke fein abgetastet)."""
     hit = set()
     for tri in tris:
         a, b, c = tri[0]
-        for name, *room in KART_FREE:
+        for name, *room in rooms:
             if any(max(q[k] for q in (a, b, c)) < lo or min(q[k] for q in (a, b, c)) > hi
                    for k, (lo, hi) in enumerate(room)):
                 continue
@@ -390,11 +416,13 @@ def check(path, minigames):
     if "full_head" in data and not isinstance(data["full_head"], bool):
         errors.append("full_head muss true oder false sein")
     kart = data.get("slot") == "kart"
+    plane = data.get("slot") == "plane"
     feet = data.get("slot") == "feet"
     if "lift" in data and (not feet or not numbers([data["lift"]]) or not 0 <= data["lift"] <= MAX_LIFT):
         errors.append(f"lift gibt es nur bei Schuhen (slot 'feet'), Zahl von 0 bis {MAX_LIFT}")
     check_wheels(data, kart, errors)
     check_exhaust(data, kart, errors)
+    check_propeller(data, plane, errors)
     u = data.get("unlock")
     if not isinstance(u, dict):
         errors.append("unlock fehlt")
@@ -412,7 +440,7 @@ def check(path, minigames):
     if not isinstance(parts, list) or not isinstance(groups, list) or not (parts or groups):
         return data, errors + ["es fehlen Teile (parts oder groups)"]
     for i, p in enumerate(parts):
-        check_part(p, f"Teil {i + 1}", errors, kart)
+        check_part(p, f"Teil {i + 1}", errors, kart or plane)
     for i, g in enumerate(groups):
         where = f"Gruppe {i + 1}"
         if not isinstance(g, dict) or not isinstance(g.get("parts"), list) or not g["parts"]:
@@ -426,7 +454,7 @@ def check(path, minigames):
             if key in g and not numbers([g[key]]):
                 errors.append(f"{where}: {key} muss eine Zahl sein")
         for k, p in enumerate(g["parts"]):
-            check_part(p, f"{where}, Teil {k + 1}", errors, kart)
+            check_part(p, f"{where}, Teil {k + 1}", errors, kart or plane)
     if errors:
         return data, errors
     # Maße (Kopfmitte = 0,0,0; Kopf 0.52 x 0.50 x 0.48; vorn ist -Z)
@@ -434,18 +462,18 @@ def check(path, minigames):
     if len(tris) > MAX_TRIANGLES:
         errors.append(f"{len(tris)} Dreiecke, höchstens {MAX_TRIANGLES}")
     pts = [q for t in tris for q in t[0]]
-    for axis, (lo, hi) in enumerate(KART_BOUNDS if kart else FEET_BOUNDS if feet else HEAD_BOUNDS):
+    for axis, (lo, hi) in enumerate(KART_BOUNDS if kart else PLANE_BOUNDS if plane else FEET_BOUNDS if feet else HEAD_BOUNDS):
         a, b = min(q[axis] for q in pts), max(q[axis] for q in pts)
         if a < lo or b > hi:
             errors.append(f"zu groß: {'xyz'[axis]} reicht von {a:.2f} bis {b:.2f}, erlaubt {lo} bis {hi}")
-    if kart:
-        for name in sorted(blocked(tris)):
+    if kart or plane:
+        for name in sorted(blocked(tris, KART_FREE if kart else PLANE_FREE)):
             errors.append(f"kein Platz für: {name}")
     if feet and not any(q[1] < 0.03 for q in pts):
         errors.append("Schuh steht nicht auf dem Boden (kein Teil unter y = 0.03)")
     if feet and data.get("lift", 0) > 0 and not any(abs(q[0]) < 0.1 and abs(q[2]) < 0.1 and q[1] > data["lift"] - 0.01 for q in pts):
         errors.append("lift: unter dem gekürzten Bein ist nichts (Bein endet bei y = lift)")
-    if data["slot"] not in ("face", "kart", "feet") and any(abs(q[0]) < 0.2 and -0.03 < q[1] < 0.12 and q[2] < -0.2 for q in pts):
+    if data["slot"] not in ("face", "feet") + VEHICLES and any(abs(q[0]) < 0.2 and -0.03 < q[1] < 0.12 and q[2] < -0.2 for q in pts):
         errors.append("verdeckt die Augen (das darf nur slot 'face')")
     return data, errors
 
@@ -500,6 +528,34 @@ def kart_body(wheels):
             parts.append({"shape": "cylinder", "radius": radius, "height": width, "pos": (0.78, r, z), "rot": (0, 0, 90),
                           "sides": 12, "color": c, "mirror": True, "outline": False})
     return [t for p in parts for t in part_triangles(p)]
+
+
+# Flugzeug: Pilot in Sitzhaltung (0,6-mal so groß, Kopfmitte bei HEAD_IN_PLANE), die zwei MGs und die
+# Propellerscheibe als dünner Ring (Maße aus minigames/flieger/biplane.gd)
+HEAD_IN_PLANE, PLANE_FIGURE = (0, 0.751, 0.35), 0.6
+
+
+def plane_body(propeller, pilot=True):
+    """pilot False: ohne Figur, wie in der Ego-Sicht (dort ist die eigene Figur unsichtbar)."""
+    k = PLANE_FIGURE / KART_FIGURE # Pilot: wie der Fahrer im Kart, nur kleiner und anders gesetzt
+    figure = [(s, tuple(v * k for v in size), add(mul(sub(pos, HEAD_IN_KART), k), HEAD_IN_PLANE), c, rx)
+             for s, size, pos, c, rx in KART_BODY[:8]]
+    parts = [{"shape": s, "size": size, "pos": pos, "color": c, "rot": (rx, 0, 0), "outline": s == "box"}
+             for s, size, pos, c, rx in figure] if pilot else []
+    for x in (-0.18, 0.18):
+        parts.append({"shape": "box", "size": (0.12, 0.14, 0.85), "pos": (x, 0.53, -0.95), "color": "#1a1a1c"})
+        parts.append({"shape": "cylinder", "radius": 0.035, "height": 0.25, "pos": (x, 0.56, -1.45), "rot": (90, 0, 0),
+                      "color": "#1a1a1c", "outline": False})
+    size = propeller.get("size", PROP_SIZE)
+    parts.append({"shape": "ring", "radius": size / 2 - 0.03, "thickness": 0.03, "pos": propeller.get("pos", PROP_POS),
+                  "rot": (90, 0, 0), "color": "#c8c8c8", "outline": False, "sides": 24})
+    return [t for p in parts for t in part_triangles(p)]
+
+
+def on_pilot(tris):
+    """Kopfsachen auf den Kopf des Piloten setzen."""
+    move = lambda l: l and [add(mul(q, PLANE_FIGURE), HEAD_IN_PLANE) for q in l]
+    return [(move(pts), normals, cols, move(rim)) for pts, normals, cols, rim in tris]
 
 
 def on_driver(tris):
@@ -562,7 +618,7 @@ def save_png(path, w, h, buf):
 
 
 def sheet(path, figures, game_camera, per_row=2):
-    """Eine Figur (Dreiecke samt Körper, Art "kopf", "schuhe", "auto" oder "ganz") je Zelle mit drei Ansichten
+    """Eine Figur (Dreiecke samt Körper, Art "kopf", "schuhe", "auto", "flugzeug" oder "ganz") je Zelle mit drei Ansichten
     nebeneinander, per_row Figuren pro Zeile."""
     w, h = 250, 300
     views = [((-1.15, 0.35, -3.1), (0, -0.22, 0), 41), ((2.9, 0.45, -1.0), (0, -0.22, 0), 41),
@@ -573,13 +629,16 @@ def sheet(path, figures, game_camera, per_row=2):
     kart_views = [((-2.6, 1.9, -4.3), (0, 0.65, 0), 52), ((5.2, 1.2, -0.4), (0, 0.65, 0), 52), ((1.7, 2.1, 4.7), (0, 0.65, 0), 52)]
     if game_camera:
         kart_views = [((0, 2.7, 6.5), (0, 0.8, 0), 25)] # Kamera des Kartrennens
+    plane_views = [((-6.5, 3.6, -9.5), (0, 0.2, 0), 46), ((11.0, 2.0, -0.8), (0, 0.2, 0), 46), ((4.0, 4.5, 10.5), (0, 0.2, 0), 46)]
+    if game_camera:
+        plane_views = [((0, 0.86, 0.35), (0, 0.86, -10), 75)] # Ego-Sicht aus dem Cockpit
     feet = (0, -1.45, 0)
     feet_views = [((-0.9, -0.7, -1.9), feet, 36), ((2.0, -1.0, -0.5), feet, 36), ((0.6, -0.6, 2.1), feet, 36)]
     whole = (0, -0.75, 0)
     whole_views = [((-1.5, 0.0, -4.2), whole, 41), ((4.0, -0.2, -1.3), whole, 41), ((1.0, 0.1, 4.3), whole, 41)]
     if game_camera:
         feet_views = whole_views = views
-    choose = {"auto": kart_views, "schuhe": feet_views, "ganz": whole_views, "kopf": views}
+    choose = {"auto": kart_views, "flugzeug": plane_views, "schuhe": feet_views, "ganz": whole_views, "kopf": views}
     rows = -(-len(figures) // per_row)
     width, height = w * len(views) * per_row, h * rows
     out = [(0, 0, 0)] * (width * height)
@@ -630,18 +689,24 @@ def main():
         ids = wanted or list(good)
         cars = [i for i in ids if good[i]["slot"] == "kart"]
         shoes = [i for i in ids if good[i]["slot"] == "feet"]
+        planes = [i for i in ids if good[i]["slot"] == "plane"]
 
         def figure(i):
             if i in cars:
                 return cosmetic_triangles(good[i]) + kart_body(good[i].get("wheels", {})), "auto"
+            if i in planes:
+                return cosmetic_triangles(good[i]) + plane_body(good[i].get("propeller", {}), "--kamera" not in flags), "flugzeug"
             if i in shoes:
                 return body_triangles(good[i].get("lift", 0)) + on_feet(cosmetic_triangles(good[i])), "schuhe"
             return cosmetic_triangles(good[i]) + body_triangles(), "kopf"
         figures = [figure(i) for i in ids]
         if "--zusammen" in flags:
             # Mit einem Auto dabei sitzen die Kopfsachen auf dem Fahrer (ohne Schuhe, die Beine stecken im Kart)
-            worn = [t for i in ids if i not in cars + shoes for t in cosmetic_triangles(good[i])]
-            if cars:
+            worn = [t for i in ids if i not in cars + shoes + planes for t in cosmetic_triangles(good[i])]
+            if planes:
+                figures = [(cosmetic_triangles(good[c]) + plane_body(good[c].get("propeller", {})) + on_pilot(worn), "flugzeug")
+                           for c in planes]
+            elif cars:
                 figures = [(cosmetic_triangles(good[c]) + kart_body(good[c].get("wheels", {})) + on_driver(worn), "auto") for c in cars]
             else:
                 lift = good[shoes[0]].get("lift", 0) if shoes else 0
