@@ -36,12 +36,13 @@ const DEFAULT_MODES := {
 	"battle_royale": Mode.HYBRID,
 	"liga_der_mongos": Mode.HYBRID,
 	"scharfschuetzen": Mode.HYBRID,
+	"mongo_fighters": Mode.HYBRID,
 }
 ## Minispiele mit Schalter (Reihenfolge im Menü) und ihre Namen dort
 const GAMES := ["kartrennen", "seifenkiste", "hot_potato", "flieger", "sumo_ring", "lasertag", "battle_royale",
-		"liga_der_mongos", "scharfschuetzen"]
+		"liga_der_mongos", "scharfschuetzen", "mongo_fighters"]
 const GAME_NAMES := ["Kartrennen", "Seifenkistenrennen", "Heiße Kartoffel", "Flieger", "Sumo-Ring", "Lasertag",
-		"Mongo Royale", "Liga der Mongos", "Scharfschützen"]
+		"Mongo Royale", "Liga der Mongos", "Scharfschützen", "Mongo Fighters"]
 ## Vorschlag für "delay" je Modus (das Menü setzt ihn beim Moduswechsel)
 const MODE_DELAY := [0.12, 0.12, 0.0, 0.05]
 const DELAY_RANGE := Vector2(-0.15, 0.4)

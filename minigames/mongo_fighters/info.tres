@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "mongo_fighters"
+title = "Mongo Fighters"
+description = "Prügeln von der Seite, immer eins gegen eins im K.-o.-Turnier. Wähle deinen Kämpfer und hau den Gegner um, bevor die Zeit abläuft!"
+controls = "{move_left}/{move_right} laufen · {jump} springen · {move_back} ducken · {dash} blocken · {primary} leicht · {aim} schwer · {interact} Spezial · Gamepad: Stick, A, X, Y, B, LB/RB"
+scene_path = "res://minigames/mongo_fighters/mongo_fighters.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 2
+max_players = 12
+max_duration = 330.0

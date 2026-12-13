@@ -17,7 +17,7 @@ const FliegerGame := preload("res://minigames/flieger/flieger.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 ## Standard laut Wunsch (Ticket 2099): alle anderen Minispiele ohne Vorhersage
 const WANT_EXTRAPOLATION := ["hot_potato", "flieger", "sumo_ring", "kartrennen", "seifenkiste"]
-const WANT_HYBRID := ["lasertag", "battle_royale", "liga_der_mongos", "scharfschuetzen"]
+const WANT_HYBRID := ["lasertag", "battle_royale", "liga_der_mongos", "scharfschuetzen", "mongo_fighters"]
 const GAME := "kartrennen"
 ## Simulierter Strom: so oft sendet der Absender (wie Kart), so lange läuft er
 const SEND := 0.033
