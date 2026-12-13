@@ -65,10 +65,10 @@ func think(delta: float, me: FighterSim, opp: Dictionary, shots: Array) -> Dicti
 	var reach := me.hero.light.hit_offset.x * me.hero.body_scale.x + me.hero.light.hit_size.x / 2.0 + 0.2
 	var special := me.hero.special
 	# Fernkampf: Spezial aus der Distanz
-	if special.kind == FighterMove.Kind.PROJECTILE and dist > 3.5 and me.can_start("special") and _rng.randf() < 0.03:
+	if special.kind == FighterMove.Kind.PROJECTILE and dist > 2.8 and me.can_start("special") and _rng.randf() < 0.12:
 		input["attack"] = "special"
 		return input
-	if special.kind == FighterMove.Kind.LUNGE and dist > 2.0 and dist < 5.0 and me.can_start("special") and _rng.randf() < 0.025:
+	if special.kind == FighterMove.Kind.LUNGE and dist > 2.0 and dist < 5.0 and me.can_start("special") and _rng.randf() < 0.05:
 		input["attack"] = "special"
 		return input
 	if dist > reach:

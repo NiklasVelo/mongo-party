@@ -16,6 +16,7 @@ extends Minigame
 
 const CmdLine := preload("res://core/cmdline.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
+const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const FighterHero := preload("res://minigames/mongo_fighters/fighter_hero.gd")
 const FighterMove := preload("res://minigames/mongo_fighters/fighter_move.gd")
 const FighterSim := preload("res://minigames/mongo_fighters/fighter_sim.gd")
@@ -71,7 +72,9 @@ var _bot_pick_at := -1.0
 var _select_index := 0
 
 # Fremde Kämpfer
-var _remote: Dictionary = {} # Spieler-ID -> StateBuffer (Server) bzw. RemoteMotion (Clients)
+## Spieler-ID -> StateBuffer (Server) bzw. RemoteMotion (Clients), Positionen in Weltkoordinaten
+var _remote: Dictionary = {}
+var _sync_debug: RemoteMotionDebug # Messwerte und Geister (Menü „Netz-Sync“), nur Clients
 var _anim: Dictionary = {} # Spieler-ID -> [serial, Angriff, Zeit seit Beginn]
 var _remote_flags: Dictionary = {}
 
@@ -140,6 +143,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_watch = int(_arena_of.get(local_id(), 0))
 	if NetworkManager.is_dedicated_server():
 		return
+	if not is_server():
+		_sync_debug = RemoteMotionDebug.new(GAME_ID, self)
+		add_child(_sync_debug)
 	_camera = Camera3D.new()
 	_camera.fov = 42.0
 	_camera.far = 300.0
@@ -444,7 +450,11 @@ func _server_hit(attacker: int, defender: int, move: FighterMove, from: Vector2,
 	var dir := 1 if pos.x >= from.x else -1
 	# Geblockt nur, wenn der Verteidiger zum Angreifer schaut
 	var faces_attacker := (flags & FighterSim.FLAG_RIGHT != 0) == (dir < 0)
-	var blocked := flags & FighterSim.FLAG_BLOCK != 0 and faces_attacker
+	# Wer laut Server gerade selbst angreift, blockt nicht (egal, was sein Zustand behauptet)
+	var attacking := false
+	if _moves.has(defender) and not _moves[defender]["canceled"]:
+		attacking = _now() - float(_moves[defender]["t0"]) < (_moves[defender]["move"] as FighterMove).total()
+	var blocked := flags & FighterSim.FLAG_BLOCK != 0 and faces_attacker and not attacking
 	var damage := move.damage * (move.chip if blocked else 1.0)
 	var hp := maxf(0.0, float(fight["hp"][defender]) - damage)
 	fight["hp"][defender] = hp
@@ -482,9 +492,10 @@ func _server_view(id: int) -> Array:
 	if id == local_id() and _sim:
 		return [_sim.pos, _sim.flags()]
 	var buffer: Variant = _remote.get(id)
-	if buffer is StateBuffer and not buffer.is_empty():
+	if buffer is StateBuffer and not buffer.is_empty() and _arena_of.get(id, -1) >= 0:
 		var s: Array = buffer.sample()
-		return [Vector2(s[0].x, s[0].y), int(s[2][0])]
+		var local: Vector3 = s[0] - Arena.origin_of(_arena_of[id])
+		return [Vector2(local.x, local.y), int(s[2][0])]
 	var view: FighterView = _views.get(id)
 	if view:
 		return [view.feet, view.flags]
@@ -525,9 +536,17 @@ func _rpc_states(states: Dictionary) -> void:
 
 
 func _push_remote(id: int, time: float, pos: Vector2, flags: int, move_index: int, serial: int) -> void:
+	var index: int = _arena_of.get(id, -1)
+	if index < 0:
+		return
 	if not _remote.has(id):
-		_remote[id] = StateBuffer.new() if is_server() else RemoteMotion.new(GAME_ID, 6.0)
-	_remote[id].push(time, Vector3(pos.x, pos.y, 0.0), 0.0, [flags, move_index, serial])
+		if is_server():
+			_remote[id] = StateBuffer.new()
+		else:
+			_remote[id] = RemoteMotion.new(GAME_ID, 6.0)
+			if _sync_debug:
+				_sync_debug.track(id, _remote[id])
+	_remote[id].push(time, Arena.origin_of(index) + Vector3(pos.x, pos.y, 0.0), 0.0, [flags, move_index, serial])
 
 
 func _local_physics(delta: float) -> void:
@@ -721,6 +740,9 @@ func _on_round(data: Dictionary) -> void:
 			_apply_hero(id)
 	_fights.clear()
 	_arena_of.clear()
+	if _sync_debug:
+		for id: int in _remote:
+			_sync_debug.untrack(id)
 	_remote.clear()
 	_anim.clear()
 	for number: int in _shots.keys():
@@ -1041,7 +1063,8 @@ func _update_remote_views(delta: float) -> void:
 		var data: Array = s[2]
 		var flags: int = data[0]
 		var view: FighterView = _views[id]
-		view.show_at(Arena.origin_of(index), Vector2(s[0].x, s[0].y), 1 if flags & FighterSim.FLAG_RIGHT else -1, flags)
+		var local: Vector3 = s[0] - Arena.origin_of(index)
+		view.show_at(Arena.origin_of(index), Vector2(local.x, local.y), 1 if flags & FighterSim.FLAG_RIGHT else -1, flags)
 		# Angriffe: Ein neuer Zähler heißt, der Angriff beginnt jetzt
 		var anim: Array = _anim.get(id, [-1, "", 0.0])
 		if int(data[2]) != int(anim[0]):

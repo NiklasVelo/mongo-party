@@ -375,6 +375,7 @@ func _test_server_checks() -> void:
 			"Angriff von einem erfundenen Ort übernommen")
 	game._server_attack(other, "nichts", other_view.feet, Vector2.ZERO, 1, false)
 	# Blocken: der andere blockt und schaut zum Angreifer -> nur ein Bruchteil des Schadens
+	game._moves.erase(other)
 	var heavy: FighterMove = game._hero_of(1).heavy
 	var from := Vector2(other_view.feet.x - 1.0, 0.0)
 	other_view.flags = FighterSim.FLAG_GROUND | FighterSim.FLAG_BLOCK # schaut nach links, zum Angreifer
@@ -382,6 +383,14 @@ func _test_server_checks() -> void:
 	game._server_hit(1, other, heavy, from, other_view.feet)
 	var blocked := before - float(fight["hp"][other])
 	_check(absf(blocked - heavy.damage * heavy.chip) < 0.01, "Block: %.1f Schaden statt %.1f" % [blocked, heavy.damage * heavy.chip])
+	# Mitten im eigenen Angriff hilft der Block-Zustand nicht (Server weiß es besser)
+	game._moves[other] = { "key": "light", "move": game._hero_of(other).light, "hero": game._hero_of(other),
+			"t0": game._now(), "p0": other_view.feet, "v0": Vector2.ZERO, "face": -1, "crouched": false,
+			"hit": false, "canceled": false, "spawned": false }
+	before = float(fight["hp"][other])
+	game._server_hit(1, other, heavy, from, other_view.feet)
+	_check(absf(before - float(fight["hp"][other]) - heavy.damage) < 0.01, "Block mitten im eigenen Angriff wirkt")
+	_check(game._moves[other]["canceled"], "Treffer bricht den Angriff des Getroffenen nicht ab")
 	# Von hinten hilft Blocken nicht
 	other_view.flags = FighterSim.FLAG_GROUND | FighterSim.FLAG_BLOCK | FighterSim.FLAG_RIGHT
 	before = float(fight["hp"][other])
