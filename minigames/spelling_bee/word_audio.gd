@@ -23,6 +23,12 @@ static var _loaded := false
 static var _streams: Dictionary = {}
 
 
+## Gibt es überhaupt eine Sprachausgabe (Datei vorhanden und lesbar)?
+static func available() -> bool:
+	_load()
+	return not _index.is_empty()
+
+
 ## Gibt es einen Clip für dieses Wort?
 static func has(word: String) -> bool:
 	_load()

@@ -74,9 +74,6 @@ automatisch ein Release** an alle Spieler.
 - Verstecken (Prop Hunt): genau 1 Sucher, mindestens 4 Spieler, nur solo.
 - Heiße Kartoffel: mindestens 5 Spieler, nur solo. Kritzel-Raten: Team nur 2er-Teams,
   mindestens 4 Spieler, höchstens 5 Durchgänge, niemand zeichnet doppelt.
-- Wer war's? (Mongo-Gericht): mindestens 4 Spieler, nur solo. Den Täter würfelt nur der Server, Rolle
-  und Hinweise gehen nur an den jeweiligen Spieler. Verbrechen in `minigames/wer_wars/case_file.gd`,
-  immer harmlos und albern.
 - Flugzeuge abschießen (`flugabwehr`): nur Team, ungleiche Teams erlaubt (`uneven_teams`), Flak je
   Team gleich viele, Rest Scheinwerfer; 2-cm-Flak 38 mit Kreisvisier (kein Fadenkreuz), Licht hilft
   allen Teams, Abschuss zählt fürs Team mit dem letzten Treffer, Gerät wählt jeder selbst (E).
@@ -102,7 +99,7 @@ automatisch ein Release** an alle Spieler.
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
-| Kosmetik (Hüte, Haare, Masken, Bärte, Schuhe, Autos) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
+| Kosmetik (Hüte, Haare, Masken, Bärte, Schuhe, Autos, Flugzeuge) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
 | Emotes (Winken, Tanzen …) | `assets/emotes/<id>.json`, Code in `core/emotes/`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |

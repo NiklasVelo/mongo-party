@@ -1,5 +1,6 @@
 extends RefCounted
-## Selbstlauf der Netztests: Die Szenen tools/*_netz_test.tscn, kart_abgleich_test.tscn und
+## Selbstlauf der Netztests: Die Szenen tools/*_netz_test.tscn, kart_abgleich_test.tscn,
+## flieger_abgleich_test.tscn und
 ## royale_inventar_test.tscn sind nur ein Rechner (Server oder Client) ihres Lauf-Skripts. Startet man
 ## eine davon direkt (ohne Argumente nach „--“), führt sie stattdessen ihr Lauf-Skript aus, zeigt
 ## dessen Ausgabe und endet mit dessen Ergebnis (0 = alles gut). So ist jede *_test.tscn für sich
