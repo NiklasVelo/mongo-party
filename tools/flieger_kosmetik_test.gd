@@ -42,7 +42,8 @@ func _planes() -> Array:
 ## Kennungen stehen in Speicherständen: nie umbenennen.
 func _test_registry() -> void:
 	var ids := _planes().map(func(c: Cosmetic) -> String: return c.id)
-	for id: String in ["flieger_rennflieger", "flieger_dreidecker", "flieger_wasserflugzeug", "flieger_duesenflieger"]:
+	for id: String in ["flieger_rennflieger", "flieger_dreidecker", "flieger_wasserflugzeug", "flieger_duesenflieger",
+			"flieger_papierflieger", "flieger_bruchpilot"]:
 		_check(ids.has(id), "Flugzeug %s fehlt" % id)
 	_check(_planes().any(func(c: Cosmetic) -> bool: return c.unlock_type == "start"), "kein Flugzeug von Anfang an")
 	_check(Cosmetic.SLOT_NAMES.has(Cosmetic.PLANE_SLOT) and Cosmetic.SLOTS.has(Cosmetic.PLANE_SLOT), "Platz der Flugzeuge fehlt")

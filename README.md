@@ -709,7 +709,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Für Tests: `--chase-cam` zeigt das eigene Flugzeug von außen.
 - Flugzeug-Kosmetik (Platz `plane`, `assets/kosmetik/flieger_*.json`, Anleitung in
   [`docs/kosmetik.md`](docs/kosmetik.md#flugzeuge-für-flieger)): Statt des Doppeldeckers fliegt man
-  z. B. einen Eindecker, Dreidecker, ein Wasserflugzeug oder einen Düsen-Look, in der eigenen bzw.
+  z. B. einen Eindecker, Dreidecker, ein Wasserflugzeug, einen Düsen-Look, einen Papierflieger oder eine Bastelkiste, in der eigenen bzw.
   Teamfarbe. Nur Optik: Trefferzonen, MGs, Pilot und Cockpit bleiben gleich (`biplane.gd`,
   `set_cosmetics`). Tests: `tools/flieger_kosmetik_test.tscn`, `tools/flieger_abgleich_lauf.sh`.
 - Neu im Framework: `MinigameInfo.max_teams`, `team_names`, `team_colors`

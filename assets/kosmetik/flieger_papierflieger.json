@@ -1,0 +1,17 @@
+{
+	"name": "Papierflieger",
+	"description": "Im Matheunterricht gefaltet, jetzt mit Maschinengewehr.",
+	"slot": "plane",
+	"unlock": {"type": "matches", "count": 2},
+	"propeller": {"pos": [0, 0.15, -2.92], "size": 1.4},
+	"parts": [
+		{"shape": "box", "color": "spieler_hell", "pos": [0, 0.15, 0.3], "rot": [-90, 0, 0], "size": [7.0, 6.2, 0.06], "taper": 0.0},
+		{"shape": "box", "color": "spieler", "pos": [0, -0.2, 0.4], "rot": [-90, 0, 0], "size": [0.08, 6.0, 0.7], "taper": 0.0},
+		{"shape": "box", "color": "#ffffff", "pos": [1.1, 0.17, 1.4], "size": [0.1, 0.03, 3.8], "mirror": true, "outline": false},
+		{"shape": "box", "color": "#ffffff", "pos": [2.3, 0.17, 2.4], "size": [0.1, 0.03, 1.8], "mirror": true, "outline": false},
+		{"shape": "box", "color": "#ebe6d8", "pos": [0, 0.3, -0.95], "size": [0.5, 0.3, 1.2]},
+		{"shape": "box", "color": "#ebe6d8", "pos": [0, 0.3, 0.35], "size": [0.5, 0.34, 0.7]},
+		{"shape": "box", "color": "spieler", "pos": [0, 0.3, 0.35], "size": [0.52, 0.06, 0.72], "outline": false},
+		{"shape": "cylinder", "color": "#2a2a30", "pos": [0, 0.15, -2.82], "rot": [-90, 0, 0], "radius": 0.08, "top_radius": 0.04, "height": 0.18}
+	]
+}
