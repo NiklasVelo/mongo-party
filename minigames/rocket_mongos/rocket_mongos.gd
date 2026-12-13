@@ -1,0 +1,1117 @@
+extends Minigame
+## Rocket Mongos: Raketen-Fußball mit Autos. Zwei Teams, ein riesiger Ball, zwei Tore, 3 Minuten.
+## Boost (Shift), Springen und Salto in der Luft; wer andere rammt, schubst sie spürbar weg. Ein Tor
+## lässt die Arena explodieren, alle fliegen durch die Gegend, dann folgt der nächste Anstoß.
+##
+## Netz:
+## - Autos fährt jeder selbst (client-autoritativ wie im Kartrennen) und schickt 30-mal pro Sekunde
+##   seinen Zustand. Fremde Autos spielt RemoteMotion ab (Standard Extrapolation).
+## - Den Ball rechnet der Server; er entscheidet auch über Tore. Jeder Client rechnet eine Vorhersage
+##   „jetzt beim Server“ (Zustand + halbe Pingzeit vorausgerechnet, Versatz geglättet). Berührt das
+##   eigene Auto den Ball, stößt der Client ihn sofort selbst an und meldet den Stoß; der Server prüft
+##   ihn (Ball und Auto in der Nähe, Tempo möglich) und übernimmt ihn.
+## - Rempler zwischen Autos rechnet nur der Server (RamPhysics aus minigames/shared) und schickt jedem
+##   Fahrer seine Tempoänderung.
+## Teams: gerade Zahl lost das Framework aus. Bei ungerader Zahl (und 2 Spielern) teilt das Spiel
+## selbst in zwei Teams; das kleinere bekommt mehr Boost und schwerere Autos.
+
+const Arena := preload("res://minigames/rocket_mongos/arena.gd")
+const BallPhysics := preload("res://minigames/rocket_mongos/ball_physics.gd")
+const CarPhysics := preload("res://minigames/rocket_mongos/car_physics.gd")
+const RocketBot := preload("res://minigames/rocket_mongos/bot.gd")
+const RamPhysics := preload("res://minigames/shared/ram_physics.gd")
+const Kart := preload("res://minigames/kartrennen/kart.gd")
+const CmdLine := preload("res://core/cmdline.gd")
+const RemoteMotion := preload("res://core/remote_motion.gd")
+const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
+
+const GAME_ID := "rocket_mongos"
+const TEAM_NAMES: Array[String] = ["Team Orange", "Team Blau"]
+const TEAM_COLORS: Array[Color] = [Color(1.0, 0.5, 0.12), Color(0.22, 0.52, 1.0)]
+## Zum Testen: --rocket-time S
+const GAME_TIME := 180.0
+const OVERTIME := 60.0
+const KICKOFF_TIME := 3.0
+const FIRST_KICKOFF_TIME := 0.2
+const GOAL_PAUSE := 3.5
+const SEND_INTERVAL := 0.033
+## Unterzahl: schwerere Autos (Rempler) und schneller Boost nachfüllen
+const SMALL_TEAM_MASS := 1.35
+const SMALL_TEAM_REGEN := 2.5
+const RAM_RADIUS := 1.25
+## Abstand zwischen zwei Ballstößen desselben Autos, die gemeldet werden
+const TOUCH_INTERVAL := 0.08
+## So weit (m) darf der gemeldete Ball vom Ball des Servers weg sein (plus Tempo × TOUCH_LAG)
+const TOUCH_TOLERANCE := 4.0
+const TOUCH_LAG := 0.3
+## Tor-Explosion: Schub (m/s) in der Nähe, nach außen schwächer, aber jeder fliegt
+const EXPLOSION_PUSH := 24.0
+const EXPLOSION_LIFT := 9.0
+const EXPLOSION_REACH := 60.0
+
+enum Phase { WAIT, KICKOFF, PLAY, GOAL, OVER }
+
+var _arena := Arena.new()
+var _split: Array = [[], []]
+var _team_of: Dictionary = {}
+var _cars: Dictionary = {} # id -> Kart
+var _phase := Phase.WAIT
+var _phase_left := 0.0
+var _game_time := GAME_TIME
+var _time_left := GAME_TIME
+var _overtime := false
+var _scores: Array[int] = [0, 0]
+var _goals: Dictionary = {} # id -> Tore
+var _kickoff_serial := 0
+
+# Eigenes Auto
+var _car := CarPhysics.new()
+var _own := false
+var _is_bot := false
+var _bot: RocketBot
+var _send_timer := 0.0
+var _touch_cooldown := 0.0
+var _touch_seq := 0
+var _pending_touch := 0
+var _pending_until := 0.0
+var _pad_requested: Dictionary = {}
+var _ball_cam := true
+var _look_back := false
+
+# Ball: auf dem Server der echte, auf Clients die Vorhersage
+var _ball := BallPhysics.new()
+var _ball_offset := Vector3.ZERO
+var _latency := 0.0
+var _ping_timer := 0.0
+
+# Netz
+var _net: Dictionary = {} # id -> { pos, quat, vel, boost, ground, steer, t }
+var _buffers: Dictionary = {} # id -> RemoteMotion
+var _sync_debug: RemoteMotionDebug = null
+
+# Server
+var _rams := RamPhysics.new()
+var _pad_ready: Array[float] = []
+var _server_clock := 0.0
+var _last_touch := 0
+var _accepted_touch: Array = [0, 0]
+var _touch_count := 0
+var _touch_rejected := 0
+var _bump_count := 0
+var _pad_count := 0
+var _broadcast_timer := 0.0
+var _log_timer := 0.0
+
+# Alle: Anzeige
+var _pad_off: Array[float] = []
+var _camera: Camera3D
+var _cam_pos := Vector3.ZERO
+var _shake := 0.0
+var _ball_node: Node3D
+var _ball_blob: MeshInstance3D
+var _bursts: Array[CPUParticles3D] = []
+var _flash: OmniLight3D
+var _score_label: RichTextLabel
+var _center_label: Label
+var _hint_label: Label
+var _boost_label: Label
+var _boost_gauge: Control
+var _board: RichTextLabel
+var _message_time := 0.0
+
+@onready var _world: Node3D = $World
+@onready var _hud: Control = %Hud
+
+
+# --- Lebenszyklus ------------------------------------------------------------------
+
+func setup(p_players: Array[int], p_teams: Array) -> void:
+	_split = make_split(p_players, p_teams)
+	for team in 2:
+		for id: int in _split[team]:
+			_team_of[id] = team
+	_game_time = maxf(5.0, CmdLine.get_value("rocket-time", str(GAME_TIME)).to_float())
+	_time_left = _game_time
+	_arena.setup(p_players.size())
+	var show := not NetworkManager.is_dedicated_server()
+	if show:
+		_arena.build(_world, TEAM_COLORS)
+	for i in _arena.pads.size():
+		_pad_off.append(0.0)
+		_pad_ready.append(0.0)
+	_is_bot = CmdLine.has_flag("bot") and show
+	for id in p_players:
+		var team: int = _team_of[id]
+		var spot: Array = _spot_of(id)
+		var kart: Node3D = Kart.new()
+		kart.name = "Car_%d" % id
+		_world.add_child(kart)
+		kart.build(id, TEAM_COLORS[team])
+		kart.add_engine_sound()
+		kart.character.set_team_color(TEAM_COLORS[team])
+		if show:
+			_add_topper(kart, team)
+		kart.position = spot[0]
+		kart.rotation.y = spot[1]
+		_cars[id] = kart
+		_goals[id] = 0
+		_net[id] = { "pos": spot[0], "quat": Quaternion(Vector3.UP, spot[1]), "vel": Vector3.ZERO, "boost": false,
+				"ground": true, "steer": 0.0, "t": 0.0 }
+	if _cars.has(local_id()):
+		_own = true
+		var spot: Array = _spot_of(local_id())
+		_car.place(spot[0], spot[1])
+		if _is_small_team(_team_of[local_id()]):
+			_car.regen *= SMALL_TEAM_REGEN
+		_cars[local_id()].character.set_name_visible(false)
+		if _is_bot:
+			_bot = RocketBot.new(local_id() * 7919 + p_players.size())
+	_ball.reset()
+	if show:
+		_build_ball()
+		_build_effects()
+		_camera = Camera3D.new()
+		_camera.fov = 74.0
+		_camera.far = 500.0
+		_camera.top_level = true
+		add_child(_camera)
+		_camera.make_current()
+		_cam_pos = Vector3(0, 12, _arena.length * 0.5)
+		_update_camera(1.0)
+		_build_hud()
+
+
+func start() -> void:
+	if is_server():
+		_begin_kickoff()
+
+
+func on_player_left(id: int) -> void:
+	rpc_clients(&"_rpc_player_left", id)
+	_on_player_left(id)
+	if _phase == Phase.OVER or _phase == Phase.WAIT:
+		return
+	for team in 2:
+		if _active(team) == 0 and _active(1 - team) > 0:
+			_finish_with(1 - team)
+			return
+
+
+func force_finish() -> void:
+	_finish_by_score()
+
+
+## Zwei Teams: die des Frameworks, sonst abwechselnd nach Spieler-ID (auf allen Rechnern gleich).
+static func make_split(p_players: Array[int], p_teams: Array) -> Array:
+	var result: Array = [[], []]
+	if p_teams.size() == 2:
+		for team in 2:
+			result[team] = p_teams[team].duplicate()
+			result[team].sort()
+		return result
+	var sorted := p_players.duplicate()
+	sorted.sort()
+	for i in sorted.size():
+		result[i % 2].append(sorted[i])
+	return result
+
+
+func _is_small_team(team: int) -> bool:
+	return _split[team].size() < _split[1 - team].size()
+
+
+func _active(team: int) -> int:
+	return _split[team].filter(func(id: int) -> bool: return _cars.has(id)).size()
+
+
+## [Position, Gier] des Anstoßplatzes eines Spielers.
+func _spot_of(id: int) -> Array:
+	var team: int = _team_of[id]
+	return _arena.kickoff_spots(team, _split[team].size())[_split[team].find(id)]
+
+
+func _physics_process(delta: float) -> void:
+	_touch_cooldown -= delta
+	if _own:
+		_drive(delta)
+	if is_server():
+		_server_tick(delta)
+	elif _phase == Phase.PLAY:
+		_ball.step(delta, _arena)
+	_ball_offset = _ball_offset.lerp(Vector3.ZERO, 1.0 - exp(-10.0 * delta))
+	if not is_server() and _phase != Phase.OVER and _phase != Phase.WAIT:
+		_ping_timer -= delta
+		if _ping_timer <= 0.0:
+			_ping_timer = 1.0
+			rpc_server(&"_rpc_ping", RemoteMotion.clock())
+
+
+func _process(delta: float) -> void:
+	if _phase == Phase.KICKOFF or _phase == Phase.GOAL:
+		var before := _phase_left
+		_phase_left = maxf(0.0, _phase_left - delta)
+		if _phase == Phase.KICKOFF and _camera:
+			if ceili(_phase_left) < ceili(before) and _phase_left > 0.0:
+				_show_message(str(ceili(_phase_left)), 0.9)
+				Sfx.play("lampe_tick", -10.0)
+	elif _phase == Phase.PLAY and not is_server():
+		_time_left = maxf(0.0, _time_left - delta)
+	for i in _pad_off.size():
+		if _pad_off[i] > 0.0:
+			_pad_off[i] -= delta
+			if _pad_off[i] <= 0.0 and i < _arena.pad_nodes.size():
+				_arena.pad_nodes[i].visible = true
+	_update_remote(delta)
+	if _camera:
+		_update_ball_visual(delta)
+		_update_camera(delta)
+		_update_hud(delta)
+
+
+# --- Eigenes Auto ----------------------------------------------------------------------
+
+func _drive(delta: float) -> void:
+	var kart: Node3D = _cars[local_id()]
+	var input := {}
+	var can_drive := (_phase == Phase.PLAY or _phase == Phase.GOAL) and not is_finished()
+	if can_drive and _is_bot:
+		input = _bot.think(_car, _ball.pos, _ball.vel, _team_of[local_id()], _arena, _positions(true), _positions(false), delta)
+	elif can_drive and not GameManager.local_menu_open:
+		input = {
+			"throttle": Input.get_action_strength("move_forward") - Input.get_action_strength("move_back"),
+			"steer": Input.get_action_strength("move_left") - Input.get_action_strength("move_right"),
+			"jump": Input.is_action_just_pressed("jump"),
+			"boost": Input.is_action_pressed("dash") or Input.is_action_pressed("primary"),
+		}
+	var events := _car.step(input, delta, _arena)
+	if _camera:
+		if events["jumped"] or events["flipped"]:
+			Sfx.play_on("sprint", kart, -14.0, 8.0)
+		if events["landed"]:
+			Sfx.play_on("landung", kart, -16.0, 8.0)
+		if events["wall"] > 9.0:
+			Sfx.play_on("kart_crash", kart, -14.0, 10.0)
+			_shake = maxf(_shake, 0.25)
+	# Nicht durch andere Autos fahren (den Stoß selbst schickt der Server)
+	for id: int in _cars:
+		if id == local_id():
+			continue
+		var other: Vector3 = _cars[id].position
+		var fix := RamPhysics.push_apart(_car.pos + Vector3.UP * 0.5, RAM_RADIUS, other + Vector3.UP * 0.5, RAM_RADIUS)
+		_car.pos += fix # nur die Lage: Das Tempo bleibt, damit der Server den Rempler sieht
+	if _phase == Phase.PLAY:
+		_touch_ball()
+	if _phase == Phase.PLAY or _phase == Phase.KICKOFF or _phase == Phase.GOAL:
+		_check_pads()
+	kart.position = _car.pos
+	kart.basis = _car.shown_basis()
+	kart.animate(delta, _car.vel.dot(_car.forward_flat()), _car.steer_shown, 0, _car.boosting)
+	_send_timer -= delta
+	if _send_timer <= 0.0 and not is_finished() and _phase != Phase.OVER:
+		_send_timer = SEND_INTERVAL
+		var state := [_car.pos, kart.basis.get_rotation_quaternion(), _car.vel, _car.boosting, _car.on_ground,
+				_car.steer_shown, RemoteMotion.clock()]
+		if is_server():
+			_store_state(local_id(), state)
+		else:
+			rpc_server(&"_rpc_state", state)
+
+
+## Berührt das eigene Auto den gezeigten Ball? Dann sofort anstoßen und dem Server melden.
+func _touch_ball() -> void:
+	if _car.pos.distance_to(_ball.pos) > 8.0:
+		return
+	# Gegen den Ball, den man sieht (Vorhersage plus Glättung)
+	_ball.pos += _ball_offset
+	_ball_offset = Vector3.ZERO
+	var approach := _ball.hit_by_car(_car.pos, _car.basis, _car.vel)
+	if approach < 0.0 or _touch_cooldown > 0.0:
+		return
+	if approach < 0.5 and not is_server():
+		return
+	_touch_cooldown = TOUCH_INTERVAL
+	_touch_seq += 1
+	if approach > 3.0 and _camera:
+		_play_ball_hit(_ball.pos, approach)
+	if not is_server():
+		_pending_touch = _touch_seq
+		_pending_until = RemoteMotion.clock() + clampf(_latency * 2.0 + 0.2, 0.25, 0.8)
+	rpc_server(&"_rpc_touch", _touch_seq, _ball.pos, _ball.vel, _car.pos, approach, _latency)
+
+
+func _check_pads() -> void:
+	var now := RemoteMotion.clock()
+	for i in _arena.pads.size():
+		if _pad_off[i] > 0.0 or _car.boost >= 99.0 or _car.pos.y > 2.0:
+			continue
+		var pad: Dictionary = _arena.pads[i]
+		var reach := Arena.PAD_RADIUS * (1.0 if pad["big"] else 0.6) + 0.8
+		var p: Vector3 = pad["pos"]
+		if Vector2(p.x - _car.pos.x, p.z - _car.pos.z).length() > reach:
+			continue
+		if _pad_requested.get(i, 0.0) > now:
+			continue
+		_pad_requested[i] = now + 0.5
+		rpc_server(&"_rpc_pad", i)
+
+
+## Positionen der Mitspieler (mates) oder Gegner, für den Bot.
+func _positions(mates: bool) -> Array:
+	var result := []
+	var mine: int = _team_of.get(local_id(), 0)
+	for id: int in _cars:
+		if id != local_id() and (_team_of[id] == mine) == mates:
+			result.append(_cars[id].position)
+	return result
+
+
+# --- Netz: Autos -------------------------------------------------------------------------
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_state(state: Array) -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if _cars.has(id) and is_valid_state(state):
+		_store_state(id, state)
+
+
+## Prüft Typen und Werte eines Zustands vom Client.
+static func is_valid_state(s: Array) -> bool:
+	return s.size() == 7 and s[0] is Vector3 and s[0].is_finite() and s[0].length() < 1000.0 \
+			and s[1] is Quaternion and s[1].is_finite() and s[2] is Vector3 and s[2].is_finite() \
+			and s[2].length() < 100.0 and s[3] is bool and s[4] is bool \
+			and s[5] is float and is_finite(s[5]) and s[6] is float and is_finite(s[6])
+
+
+func _store_state(id: int, s: Array) -> void:
+	_net[id] = { "pos": s[0], "quat": s[1], "vel": s[2], "boost": s[3], "ground": s[4], "steer": s[5], "t": s[6] }
+	if id != local_id():
+		if not _buffers.has(id):
+			_buffers[id] = _new_motion(id)
+		var q: Quaternion = s[1]
+		var f := Basis(q) * Vector3.FORWARD
+		_buffers[id].push(s[6], s[0], atan2(-f.x, -f.z), [q, (s[2] as Vector3).length(), s[5], s[3], s[4]])
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_states(states: Dictionary) -> void:
+	for id: int in states:
+		if id != local_id() and _cars.has(id) and states[id] is Array and is_valid_state(states[id]):
+			_store_state(id, states[id])
+
+
+func _update_remote(delta: float) -> void:
+	for id: int in _cars:
+		if id == local_id() or not _buffers.has(id):
+			continue
+		var sample: Array = _buffers[id].sample(delta)
+		if sample.is_empty():
+			continue
+		var kart: Node3D = _cars[id]
+		var data: Array = sample[2]
+		kart.position = sample[0]
+		kart.basis = Basis(Vector3.UP, sample[1]) if data[4] else Basis(data[0] as Quaternion)
+		if is_finished():
+			kart.animate(delta, 0.0, 0.0, 0, false)
+		else:
+			kart.animate(delta, data[1], data[2], 0, data[3])
+
+
+## Puffer für einen fremden Spieler; die Debug-Anzeige (Spielleiter: Netz-Sync) liest mit.
+func _new_motion(id: int) -> RemoteMotion:
+	var motion := RemoteMotion.new(GAME_ID, 10.0)
+	if _sync_debug == null and not NetworkManager.is_dedicated_server():
+		_sync_debug = RemoteMotionDebug.new(GAME_ID, _world)
+		add_child(_sync_debug)
+	if _sync_debug:
+		_sync_debug.track(id, motion)
+	return motion
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _rpc_ping(t: float) -> void:
+	if is_server() and is_finite(t):
+		var id := get_sender_id()
+		if id != local_id() and NetworkManager.is_peer_connected(id):
+			rpc_id(id, &"_rpc_pong", t)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_pong(t: float) -> void:
+	var half := clampf((RemoteMotion.clock() - t) * 0.5, 0.0, 0.4)
+	_latency = half if _latency <= 0.0 else lerpf(_latency, half, 0.3)
+
+
+# --- Netz: Ball ---------------------------------------------------------------------------
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_touch(seq: int, ball_pos: Vector3, ball_vel: Vector3, car_pos: Vector3, approach: float, lag: float) -> void:
+	if not is_server() or _phase != Phase.PLAY:
+		return
+	var id := get_sender_id()
+	if not _cars.has(id) or not (ball_pos.is_finite() and ball_vel.is_finite() and car_pos.is_finite()
+			and is_finite(approach) and is_finite(lag)):
+		return
+	if not accept_touch(_ball.pos, _ball.vel, ball_pos, ball_vel, car_pos, _net[id]["pos"], _net[id]["vel"]):
+		_touch_rejected += 1
+		return
+	_ball.pos = ball_pos
+	_ball.vel = ball_vel
+	if id != local_id():
+		_ball.advance(clampf(lag, 0.0, 0.3), _arena) # der Stoß war beim Spieler „jetzt“, hier ist es später
+	_last_touch = id
+	_accepted_touch = [id, seq]
+	_touch_count += 1
+	_broadcast_ball()
+	if approach > 3.0:
+		rpc_clients(&"_rpc_ball_hit", id, ball_pos, approach)
+		if id != local_id() and _camera:
+			_play_ball_hit(ball_pos, approach)
+
+
+## Server: Ist ein gemeldeter Ballstoß glaubwürdig? Ball nah am Ball des Servers, Auto nah an seiner
+## gemeldeten Position, und das neue Tempo ist mit diesem Auto erreichbar.
+static func accept_touch(server_ball: Vector3, server_vel: Vector3, ball_pos: Vector3, ball_vel: Vector3,
+		car_pos: Vector3, reported_car: Vector3, reported_vel: Vector3) -> bool:
+	if ball_vel.length() > BallPhysics.MAX_SPEED + 0.5:
+		return false
+	if server_ball.distance_to(ball_pos) > TOUCH_TOLERANCE + server_vel.length() * TOUCH_LAG:
+		return false
+	if car_pos.distance_to(reported_car) > 5.0 + reported_vel.length() * TOUCH_LAG:
+		return false
+	if car_pos.distance_to(ball_pos) > BallPhysics.RADIUS + BallPhysics.CAR_RADIUS + BallPhysics.CAR_FRONT + 1.0:
+		return false
+	# Mehr als Ball-Tempo + doppeltes Auto-Tempo + Spielraum geht mit keinem Stoß
+	return (ball_vel - server_vel).length() <= reported_vel.length() * 2.6 + 12.0
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_ball(pos: Vector3, vel: Vector3, touch_owner: int, touch_seq: int, time_left: float) -> void:
+	_time_left = time_left
+	if _pending_touch > 0:
+		if touch_owner == local_id() and touch_seq >= _pending_touch:
+			_pending_touch = 0
+		elif RemoteMotion.clock() < _pending_until:
+			return # eigener Stoß ist noch unterwegs: ältere Zustände würden ihn zurücknehmen
+		else:
+			_pending_touch = 0
+	var shown := _ball.pos + _ball_offset
+	_ball.pos = pos
+	_ball.vel = vel
+	if _phase == Phase.PLAY:
+		_ball.advance(_latency, _arena)
+	_ball_offset = Vector3.ZERO if shown.distance_to(_ball.pos) > 8.0 else shown - _ball.pos
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_ball_hit(id: int, pos: Vector3, approach: float) -> void:
+	if id != local_id() and _camera:
+		_play_ball_hit(pos, approach)
+
+
+func _broadcast_ball() -> void:
+	rpc_clients(&"_rpc_ball", _ball.pos, _ball.vel, int(_accepted_touch[0]), int(_accepted_touch[1]), _time_left)
+
+
+# --- Server -------------------------------------------------------------------------------
+
+func _server_tick(delta: float) -> void:
+	_server_clock += delta
+	match _phase:
+		Phase.KICKOFF:
+			if _phase_left <= 0.0:
+				_set_phase(Phase.PLAY)
+		Phase.PLAY:
+			_time_left = maxf(0.0, _time_left - delta)
+			var impact := _ball.step(delta, _arena)
+			if impact > 6.0 and _camera:
+				Sfx.play_at("rempler", _ball.pos, -14.0, 14.0, 0.1, 0.6)
+			var side := _arena.goal_side(_ball.pos, BallPhysics.RADIUS)
+			if side != 0:
+				_score(side)
+			elif _time_left <= 0.0:
+				_time_up()
+		Phase.GOAL:
+			if not _overtime:
+				_time_left = maxf(0.0, _time_left - delta)
+			if _phase_left <= 0.0:
+				_after_goal()
+	if _phase == Phase.PLAY or _phase == Phase.GOAL:
+		_server_rams(delta)
+	_broadcast_timer -= delta
+	# Erst ab dem Anstoß senden: Im Intro haben langsame Clients das Minispiel noch nicht geladen
+	if _broadcast_timer <= 0.0 and _phase != Phase.WAIT:
+		_broadcast_timer = SEND_INTERVAL
+		var states := {}
+		for id: int in _net:
+			var s: Dictionary = _net[id]
+			states[id] = [s["pos"], s["quat"], s["vel"], s["boost"], s["ground"], s["steer"], s["t"]]
+		rpc_clients(&"_rpc_states", states)
+		_broadcast_ball()
+	_log_timer -= delta
+	if _log_timer <= 0.0 and _phase != Phase.WAIT and _phase != Phase.OVER:
+		_log_timer = 20.0
+		_log_status("Rocket Mongos: noch %d s" % ceili(_time_left))
+
+
+func _log_status(prefix: String) -> void:
+	NetworkManager.log_info("%s, Stand %d:%d, Ballkontakte %d (abgelehnt %d), Rempler %d, Boostfelder %d" % [
+			prefix, _scores[0], _scores[1], _touch_count, _touch_rejected, _bump_count, _pad_count])
+
+
+## Rempler aus den gemeldeten Zuständen.
+func _server_rams(delta: float) -> void:
+	var bodies := []
+	for id: int in _cars:
+		var s: Dictionary = _net[id]
+		bodies.append({ "id": id, "pos": (s["pos"] as Vector3) + Vector3.UP * 0.5, "vel": s["vel"], "radius": RAM_RADIUS,
+				"mass": SMALL_TEAM_MASS if _is_small_team(_team_of[id]) else 1.0 })
+	for hit in _rams.step(bodies, delta):
+		_bump_count += 1
+		_on_bump(hit["a"], hit["dv_a"], hit["b"], hit["dv_b"], hit["point"], hit["strength"])
+		rpc_clients(&"_rpc_bump", hit["a"], hit["dv_a"], hit["b"], hit["dv_b"], hit["point"], hit["strength"])
+
+
+func _begin_kickoff() -> void:
+	_kickoff_serial += 1
+	_rams.clear()
+	_on_kickoff(_kickoff_serial, _time_left, _overtime)
+	rpc_clients(&"_rpc_kickoff", _kickoff_serial, _time_left, _overtime)
+
+
+func _set_phase(phase: Phase) -> void:
+	_phase = phase
+	rpc_clients(&"_rpc_phase", phase, _time_left)
+	if phase == Phase.PLAY:
+		_on_play()
+
+
+func _score(side: int) -> void:
+	var team := 1 - Arena.defender_of_side(side)
+	_scores[team] += 1
+	var scorer := _last_touch if _cars.has(_last_touch) else 0
+	var own_goal: bool = scorer != 0 and _team_of[scorer] != team
+	if scorer != 0 and not own_goal:
+		_goals[scorer] = _goals.get(scorer, 0) + 1
+	NetworkManager.log_info("Rocket Mongos: Tor für %s%s (%d:%d)" % [TEAM_NAMES[team],
+			(" (Eigentor von %s)" if own_goal else " von %s") % get_player_name(scorer) if scorer != 0 else "", _scores[0], _scores[1]])
+	_on_goal(team, scorer, own_goal, _ball.pos, _scores[0], _scores[1])
+	rpc_clients(&"_rpc_goal", team, scorer, own_goal, _ball.pos, _scores[0], _scores[1])
+
+
+func _after_goal() -> void:
+	if _overtime or (_time_left <= 0.0 and _scores[0] != _scores[1]):
+		_finish_by_score()
+	elif _time_left <= 0.0:
+		_time_up()
+	else:
+		_begin_kickoff()
+
+
+## Zeit um: Wer vorne liegt, gewinnt. Gleichstand: einmal Verlängerung mit Golden Goal, danach unentschieden.
+func _time_up() -> void:
+	if _scores[0] != _scores[1] or _overtime:
+		_finish_by_score()
+		return
+	_overtime = true
+	_time_left = OVERTIME
+	NetworkManager.log_info("Rocket Mongos: Verlängerung (Golden Goal), Stand %d:%d" % [_scores[0], _scores[1]])
+	_begin_kickoff()
+
+
+func _finish_by_score() -> void:
+	if _phase == Phase.OVER or is_finished():
+		return
+	if _scores[0] == _scores[1]:
+		_log_status("Rocket Mongos: Unentschieden")
+		_on_over(-1)
+		rpc_clients(&"_rpc_over", -1)
+		finish([players.duplicate()])
+		return
+	_finish_with(0 if _scores[0] > _scores[1] else 1)
+
+
+func _finish_with(winner: int) -> void:
+	if _phase == Phase.OVER or is_finished():
+		return
+	_log_status("Rocket Mongos: Sieger %s" % TEAM_NAMES[winner])
+	_on_over(winner)
+	rpc_clients(&"_rpc_over", winner)
+	finish([_split[winner].duplicate(), _split[1 - winner].duplicate()])
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_pad(index: int) -> void:
+	if not is_server() or index < 0 or index >= _arena.pads.size():
+		return
+	var id := get_sender_id()
+	if not _cars.has(id) or _phase == Phase.OVER or _phase == Phase.WAIT or _server_clock < _pad_ready[index]:
+		return
+	var pad: Dictionary = _arena.pads[index]
+	var p: Vector3 = pad["pos"]
+	var car: Vector3 = _net[id]["pos"]
+	var reach := Arena.PAD_RADIUS * (1.0 if pad["big"] else 0.6) + 3.0 + (_net[id]["vel"] as Vector3).length() * 0.2
+	if Vector2(p.x - car.x, p.z - car.z).length() > reach:
+		return
+	_pad_ready[index] = _server_clock + (Arena.BIG_PAD_COOLDOWN if pad["big"] else Arena.SMALL_PAD_COOLDOWN)
+	_pad_count += 1
+	_on_pad(index, id)
+	rpc_clients(&"_rpc_pad_taken", index, id)
+
+
+# --- Ereignisse (Server direkt, Clients per RPC) --------------------------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_kickoff(serial: int, time_left: float, overtime: bool) -> void:
+	_on_kickoff(serial, time_left, overtime)
+
+
+func _on_kickoff(serial: int, time_left: float, overtime: bool) -> void:
+	var first := serial == 1
+	_kickoff_serial = serial
+	_time_left = time_left
+	_overtime = overtime
+	_phase = Phase.KICKOFF
+	# Beim ersten Anstoß hat das Framework schon 3-2-1 gezählt
+	_phase_left = FIRST_KICKOFF_TIME if first else KICKOFF_TIME
+	_ball.reset()
+	_ball_offset = Vector3.ZERO
+	_pending_touch = 0
+	if _own:
+		var spot: Array = _spot_of(local_id())
+		_car.place(spot[0], spot[1])
+		_car.boost = CarPhysics.BOOST_START
+	if _ball_node:
+		_ball_node.visible = true
+	if _camera and not first:
+		_show_message("Verlängerung: Golden Goal!" if overtime else "Anstoß", 1.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_phase(phase: int, time_left: float) -> void:
+	_phase = phase as Phase
+	_time_left = time_left
+	if _phase == Phase.PLAY:
+		_on_play()
+
+
+func _on_play() -> void:
+	if _camera and _kickoff_serial > 1:
+		_show_message("LOS!", 1.0)
+		Sfx.play("gong", -10.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_goal(team: int, scorer: int, own_goal: bool, pos: Vector3, score_a: int, score_b: int) -> void:
+	if scorer != 0 and not own_goal:
+		_goals[scorer] = _goals.get(scorer, 0) + 1
+	NetworkManager.log_info("Rocket Mongos: Tor für %s (%d:%d)" % [TEAM_NAMES[team], score_a, score_b])
+	_on_goal(team, scorer, own_goal, pos, score_a, score_b)
+
+
+func _on_goal(team: int, scorer: int, own_goal: bool, pos: Vector3, score_a: int, score_b: int) -> void:
+	_scores = [score_a, score_b]
+	_phase = Phase.GOAL
+	_phase_left = GOAL_PAUSE
+	_ball.pos = pos
+	_ball.vel = Vector3.ZERO
+	# Explosion: alle fliegen weg
+	if _own:
+		var away := _car.pos - pos
+		away.y = 0.0
+		var d := away.length()
+		var power := clampf(1.0 - d / EXPLOSION_REACH, 0.3, 1.0)
+		var dir := away / d if d > 0.1 else Vector3.BACK
+		_car.push(dir * EXPLOSION_PUSH * power + Vector3.UP * EXPLOSION_LIFT * power)
+	if _camera:
+		if _ball_node:
+			_ball_node.visible = false
+		var burst := _bursts[team]
+		burst.global_position = pos
+		burst.restart()
+		_flash.global_position = pos + Vector3.UP * 2.0
+		_flash.light_color = TEAM_COLORS[team]
+		var tween := create_tween()
+		_flash.light_energy = 12.0
+		tween.tween_property(_flash, "light_energy", 0.0, 1.2)
+		Sfx.play_at("explosion", pos, 0.0, 40.0)
+		Sfx.play("jubel", -8.0)
+		_shake = 1.0
+		var who := ""
+		if scorer != 0:
+			who = ("Eigentor von %s" if own_goal else "%s trifft!") % get_player_name(scorer)
+		_show_message("TOR für %s!\n%s" % [TEAM_NAMES[team], who], GOAL_PAUSE - 0.3)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_bump(a: int, dv_a: Vector3, b: int, dv_b: Vector3, point: Vector3, strength: float) -> void:
+	_on_bump(a, dv_a, b, dv_b, point, strength)
+
+
+func _on_bump(a: int, dv_a: Vector3, b: int, dv_b: Vector3, point: Vector3, strength: float) -> void:
+	if _own and (a == local_id() or b == local_id()):
+		_car.push(dv_a if a == local_id() else dv_b)
+		_shake = maxf(_shake, clampf(strength / 25.0, 0.15, 0.8))
+	if _camera:
+		Sfx.play_at("kart_crash" if strength > 10.0 else "rempler", point, -6.0 if strength > 10.0 else -8.0, 16.0, 0.1)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_pad_taken(index: int, id: int) -> void:
+	if index >= 0 and index < _pad_off.size():
+		_on_pad(index, id)
+
+
+func _on_pad(index: int, id: int) -> void:
+	var big: bool = _arena.pads[index]["big"]
+	_pad_off[index] = Arena.BIG_PAD_COOLDOWN if big else Arena.SMALL_PAD_COOLDOWN
+	if index < _arena.pad_nodes.size():
+		_arena.pad_nodes[index].visible = false
+	if id == local_id() and _own:
+		_car.boost = minf(100.0, _car.boost + (Arena.BIG_PAD_BOOST if big else Arena.SMALL_PAD_BOOST))
+		Sfx.play("item", -14.0 if big else -18.0, 0.05)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_over(winner: int) -> void:
+	_on_over(winner)
+
+
+func _on_over(winner: int) -> void:
+	_phase = Phase.OVER
+	if _camera:
+		Sfx.play("gong", -6.0)
+		_show_message("Unentschieden!" if winner < 0 else "%s gewinnt!" % TEAM_NAMES[winner], 6.0)
+	for id: int in _cars:
+		if winner >= 0 and _team_of[id] == winner:
+			_cars[id].character.anim = "cheer"
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_on_player_left(id)
+
+
+func _on_player_left(id: int) -> void:
+	if _cars.has(id):
+		_cars[id].queue_free()
+		_cars.erase(id)
+	_net.erase(id)
+	_buffers.erase(id)
+	_rams.forget(id)
+	if _sync_debug:
+		_sync_debug.untrack(id)
+
+
+# --- Optik -----------------------------------------------------------------------------------
+
+func _build_ball() -> void:
+	_ball_node = Node3D.new()
+	_world.add_child(_ball_node)
+	var shell := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = BallPhysics.RADIUS
+	sphere.height = BallPhysics.RADIUS * 2.0
+	sphere.radial_segments = 24
+	sphere.rings = 12
+	shell.mesh = sphere
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color(0.96, 0.96, 0.94)
+	white.roughness = 0.5
+	white.rim_enabled = true
+	white.rim = 0.3
+	shell.material_override = white
+	_ball_node.add_child(shell)
+	# Fünfeck-Flecken wie bei einem Fußball (Ecken eines Ikosaeders)
+	var patch_mat := StandardMaterial3D.new()
+	patch_mat.albedo_color = Color(0.12, 0.12, 0.14)
+	var patch := CylinderMesh.new()
+	patch.top_radius = 0.55
+	patch.bottom_radius = 0.55
+	patch.height = 0.5
+	patch.radial_segments = 5
+	var phi := (1.0 + sqrt(5.0)) * 0.5
+	for v: Vector3 in [Vector3(0, 1, phi), Vector3(0, -1, phi), Vector3(0, 1, -phi), Vector3(0, -1, -phi),
+			Vector3(1, phi, 0), Vector3(-1, phi, 0), Vector3(1, -phi, 0), Vector3(-1, -phi, 0),
+			Vector3(phi, 0, 1), Vector3(-phi, 0, 1), Vector3(phi, 0, -1), Vector3(-phi, 0, -1)]:
+		var dir := v.normalized()
+		var mi := MeshInstance3D.new()
+		mi.mesh = patch
+		mi.material_override = patch_mat
+		mi.position = dir * (BallPhysics.RADIUS - 0.2)
+		var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
+		mi.basis = Basis.looking_at(dir, up) * Basis(Vector3.RIGHT, PI * 0.5)
+		_ball_node.add_child(mi)
+	# Schatten-Fleck unter dem Ball, damit man die Höhe abschätzen kann
+	_ball_blob = MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = BallPhysics.RADIUS
+	disc.bottom_radius = BallPhysics.RADIUS
+	disc.height = 0.02
+	_ball_blob.mesh = disc
+	var blob_mat := StandardMaterial3D.new()
+	blob_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	blob_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	blob_mat.albedo_color = Color(0, 0, 0, 0.35)
+	_ball_blob.material_override = blob_mat
+	_ball_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_world.add_child(_ball_blob)
+
+
+## Antenne mit leuchtender Kugel in Teamfarbe: Auch bunte Autos aus der Kosmetik erkennt man so.
+func _add_topper(kart: Node3D, team: int) -> void:
+	var rod := MeshInstance3D.new()
+	var stick := CylinderMesh.new()
+	stick.top_radius = 0.025
+	stick.bottom_radius = 0.025
+	stick.height = 1.3
+	rod.mesh = stick
+	rod.position = Vector3(0.55, 1.15, 0.95)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.15, 0.15, 0.17)
+	rod.material_override = dark
+	kart.add_child(rod)
+	var orb := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.2
+	sphere.height = 0.4
+	sphere.radial_segments = 10
+	sphere.rings = 5
+	orb.mesh = sphere
+	orb.position = Vector3(0.55, 1.85, 0.95)
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = TEAM_COLORS[team]
+	glow.emission_enabled = true
+	glow.emission = TEAM_COLORS[team]
+	glow.emission_energy_multiplier = 2.0
+	orb.material_override = glow
+	kart.add_child(orb)
+
+
+func _build_effects() -> void:
+	for team in 2:
+		var p := CPUParticles3D.new()
+		p.one_shot = true
+		p.emitting = false
+		p.amount = 90
+		p.lifetime = 1.6
+		p.explosiveness = 0.95
+		p.direction = Vector3.UP
+		p.spread = 180.0
+		p.initial_velocity_min = 12.0
+		p.initial_velocity_max = 26.0
+		p.gravity = Vector3(0, -9, 0)
+		p.damping_min = 2.0
+		p.damping_max = 4.0
+		p.scale_amount_min = 0.5
+		p.scale_amount_max = 1.4
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3.ONE * 0.35
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = TEAM_COLORS[team] * 2.5
+		mesh.material = mat
+		p.mesh = mesh
+		p.visibility_aabb = AABB(Vector3(-40, -5, -40), Vector3(80, 50, 80))
+		_world.add_child(p)
+		_bursts.append(p)
+	_flash = OmniLight3D.new()
+	_flash.omni_range = 40.0
+	_flash.light_energy = 0.0
+	_world.add_child(_flash)
+
+
+func _update_ball_visual(delta: float) -> void:
+	if _ball_node == null:
+		return
+	var shown := _ball.pos + _ball_offset
+	var flat := Vector3(_ball.vel.x, 0, _ball.vel.z)
+	if flat.length() > 0.05:
+		_ball_node.rotate(Vector3.UP.cross(flat).normalized(), flat.length() * delta / BallPhysics.RADIUS)
+	_ball_node.position = shown
+	_ball_blob.visible = _ball_node.visible
+	_ball_blob.position = Vector3(shown.x, 0.03, shown.z)
+	var s := clampf(1.2 - shown.y / 25.0, 0.4, 1.2)
+	_ball_blob.scale = Vector3(s, 1, s)
+
+
+func _play_ball_hit(pos: Vector3, approach: float) -> void:
+	Sfx.play_at("rempler", pos, clampf(-16.0 + approach * 0.6, -16.0, -2.0), 20.0, 0.1, 0.75)
+
+
+# --- Kamera und HUD --------------------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact") and _own:
+		_ball_cam = not _ball_cam
+		_show_message("Ballkamera an" if _ball_cam else "Ballkamera aus", 0.8)
+
+
+func _update_camera(delta: float) -> void:
+	var ball := _ball.pos + _ball_offset
+	var want: Vector3
+	var look: Vector3
+	if _own:
+		var car := _car.pos
+		var fwd := _car.forward_flat()
+		var back_now := not GameManager.local_menu_open and Input.is_action_pressed("look_back")
+		var snap := back_now != _look_back
+		_look_back = back_now
+		if back_now:
+			fwd = -fwd
+		if _ball_cam and not back_now and _ball_node and _ball_node.visible and car.distance_to(ball) > 3.0:
+			var to := ball - car
+			var flat := Vector3(to.x, 0, to.z)
+			var dir := flat.normalized()
+			want = car - dir * 8.0 + Vector3.UP * 3.4
+			look = (car + Vector3.UP * 1.4).lerp(ball, 0.55)
+			# Nicht so steil nach oben, dass das eigene Auto aus dem Bild fällt
+			look.y = minf(look.y, car.y + 1.4 + flat.length() * 0.35)
+		else:
+			want = car - fwd * 7.5 + Vector3.UP * 3.0
+			look = car + fwd * 4.0 + Vector3.UP * 1.2
+		_cam_pos = want if snap else _cam_pos.lerp(want, 1.0 - exp(-9.0 * delta))
+	else:
+		# Zuschauer: von der Seite dem Ball folgen
+		want = Vector3(-(_arena.width * 0.5 + 10.0), 20.0, ball.z * 0.8)
+		look = ball
+		_cam_pos = _cam_pos.lerp(want, 1.0 - exp(-3.0 * delta))
+	_cam_pos = _inside_arena(_cam_pos)
+	_shake = maxf(0.0, _shake - delta * 1.6)
+	var jitter := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.35
+	_camera.global_position = _cam_pos + jitter
+	if _cam_pos.distance_to(look) > 0.1:
+		_camera.look_at(look + jitter * 0.5)
+	var boost_fov := 6.0 if _own and _car.boosting else 0.0
+	_camera.fov = lerpf(_camera.fov, 74.0 + boost_fov, 1.0 - exp(-5.0 * delta))
+
+
+## Kamera nicht hinter Glaswand, Ecke oder Decke: sonst verdecken Tribünen das Spiel.
+func _inside_arena(p: Vector3) -> Vector3:
+	var hw := _arena.width * 0.5 - 0.8
+	var hl := _arena.length * 0.5 - 0.8
+	if absf(p.x) < _arena.goal_width * 0.5 - 0.8 and p.y < Arena.GOAL_HEIGHT - 0.5:
+		hl += Arena.GOAL_DEPTH
+	p.x = clampf(p.x, -hw, hw)
+	p.z = clampf(p.z, -hl, hl)
+	p.y = clampf(p.y, 0.6, Arena.CEILING - 1.0)
+	var over := absf(p.x) + absf(p.z) - (_arena.width * 0.5 + _arena.length * 0.5 - Arena.CHAMFER - 1.2)
+	if over > 0.0 and absf(p.z) < _arena.length * 0.5:
+		p.x -= signf(p.x) * over * 0.5
+		p.z -= signf(p.z) * over * 0.5
+	return p
+
+
+func _show_message(text: String, seconds: float) -> void:
+	if _center_label:
+		_center_label.text = text
+		_message_time = seconds
+
+
+func _update_hud(delta: float) -> void:
+	_message_time -= delta
+	if _message_time <= 0.0 and _phase != Phase.OVER:
+		_center_label.text = ""
+	var c0 := TEAM_COLORS[0].lightened(0.2).to_html(false)
+	var c1 := TEAM_COLORS[1].lightened(0.2).to_html(false)
+	var t := ceili(_time_left)
+	var clock := "%d:%02d" % [t / 60, t % 60]
+	if _overtime:
+		clock = "+" + clock
+	_score_label.text = "[center][color=#%s]%s  %d[/color]   %s   [color=#%s]%d  %s[/color][/center]" % [
+			c0, TEAM_NAMES[0].to_upper(), _scores[0], clock, c1, _scores[1], TEAM_NAMES[1].to_upper()]
+	if _own:
+		_boost_label.text = "%d" % roundi(_car.boost)
+		_boost_gauge.queue_redraw()
+	var lines: Array[String] = []
+	for team in 2:
+		var color := TEAM_COLORS[team].lightened(0.25).to_html(false)
+		var head := TEAM_NAMES[team]
+		if _is_small_team(team):
+			head += " (Unterzahl: mehr Boost, schwerer)"
+		lines.append("[color=#%s][b]%s[/b][/color]" % [color, head])
+		for id: int in _split[team]:
+			if not _cars.has(id):
+				continue
+			var mark := "▶ " if id == local_id() else ""
+			var goals: int = _goals.get(id, 0)
+			lines.append("[color=#%s]%s%s%s[/color]" % [color, mark, get_player_name(id), "  ⚽ %d" % goals if goals > 0 else ""])
+	_board.text = "[right]%s[/right]" % "\n".join(lines)
+	_hint_label.text = Keybinds.fill("{move_forward.1}/{move_back.1} Gas/Bremse (in der Luft: kippen) · {move_left.1}/{move_right.1} lenken · {jump} springen, zweimal: Salto · {dash} Boost · {interact} Ballkamera") \
+			if _own and (_phase == Phase.KICKOFF and _kickoff_serial <= 1 or _game_time - _time_left < 8.0) else ""
+
+
+func _build_hud() -> void:
+	_score_label = RichTextLabel.new()
+	_score_label.bbcode_enabled = true
+	_score_label.fit_content = true
+	_score_label.scroll_active = false
+	_score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_score_label.add_theme_font_size_override("normal_font_size", 34)
+	_score_label.add_theme_constant_override("outline_size", 8)
+	_score_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_score_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_score_label.position = Vector2(-450, 14)
+	_score_label.custom_minimum_size = Vector2(900, 0)
+	_hud.add_child(_score_label)
+	_center_label = _label(56, Color(1, 0.92, 0.45))
+	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_center_label.position = Vector2(-550, -190)
+	_center_label.custom_minimum_size = Vector2(1100, 0)
+	_hud.add_child(_center_label)
+	_hint_label = _label(20, Color(1, 1, 1, 0.9))
+	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint_label.position = Vector2(-560, -76)
+	_hint_label.custom_minimum_size = Vector2(960, 0)
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud.add_child(_hint_label)
+	_board = RichTextLabel.new()
+	_board.bbcode_enabled = true
+	_board.fit_content = true
+	_board.scroll_active = false
+	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board.add_theme_font_size_override("normal_font_size", 18)
+	_board.add_theme_font_size_override("bold_font_size", 19)
+	_board.add_theme_constant_override("outline_size", 6)
+	_board.add_theme_color_override("font_outline_color", Color.BLACK)
+	_board.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_board.position = Vector2(-380, 70)
+	_board.custom_minimum_size = Vector2(360, 0)
+	_hud.add_child(_board)
+	if _own:
+		_boost_gauge = Control.new()
+		_boost_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_boost_gauge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		_boost_gauge.position = Vector2(-190, -190)
+		_boost_gauge.custom_minimum_size = Vector2(160, 160)
+		_boost_gauge.draw.connect(_draw_boost)
+		_hud.add_child(_boost_gauge)
+		_boost_label = _label(44, Color.WHITE)
+		_boost_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		_boost_label.position = Vector2(-190, -140)
+		_boost_label.custom_minimum_size = Vector2(160, 0)
+		_hud.add_child(_boost_label)
+
+
+func _draw_boost() -> void:
+	var center := Vector2(80, 80)
+	_boost_gauge.draw_circle(center, 74.0, Color(0, 0, 0, 0.45))
+	_boost_gauge.draw_arc(center, 64.0, 0.0, TAU, 48, Color(1, 1, 1, 0.15), 12.0, true)
+	var share := clampf(_car.boost / 100.0, 0.0, 1.0)
+	if share > 0.0:
+		var start := PI * 0.5
+		_boost_gauge.draw_arc(center, 64.0, start, start + TAU * share, 48, Color(1.0, 0.6, 0.15), 12.0, true)
+	_boost_gauge.draw_string(ThemeDB.fallback_font, Vector2(48, 128), "BOOST", HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
+			Color(1, 1, 1, 0.8))
+
+
+func _label(font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 7)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
