@@ -8,8 +8,9 @@ const FighterSim := preload("res://minigames/mongo_fighters/fighter_sim.gd")
 
 ## Abstand zwischen den Arenen (sie liegen nebeneinander auf der x-Achse).
 const SPACING := 40.0
-const BENCH_Z := -4.2
-const BENCH_TOP := 0.45
+## Zuschauerbank: erhöht hinter dem Ring, damit Zuschauer nicht zwischen den Kämpfern zu stehen scheinen
+const BENCH_Z := -5.0
+const BENCH_TOP := 1.9
 const SEATS := 11
 const SEAT_GAP := 1.2
 ## Farben je Arena: Boden, Rand, Fahnen
@@ -57,12 +58,10 @@ func build(p_index: int) -> void:
 	# Zuschauerbank und Rückwand mit Fahnen
 	var wood := SurfaceMaterial.make(Color(0.45, 0.3, 0.18), SurfaceMaterial.Kind.WOOD)
 	_box(Vector3(SEATS * SEAT_GAP + 0.6, 0.12, 0.7), Vector3(0, BENCH_TOP - 0.06, BENCH_Z), wood)
-	for x in [-6.4, -2.1, 2.1, 6.4]:
-		_box(Vector3(0.15, BENCH_TOP - 0.12, 0.5), Vector3(x, (BENCH_TOP - 0.12) / 2.0, BENCH_Z), wood)
+	_box(Vector3(SEATS * SEAT_GAP + 1.0, BENCH_TOP - 0.12, 1.1), Vector3(0, (BENCH_TOP - 0.12) / 2.0, BENCH_Z - 0.1),
+			SurfaceMaterial.make(theme[1].darkened(0.15), SurfaceMaterial.Kind.PLASTER))
 	_box(Vector3(SPACING - 4.0, 7.0, 0.5), Vector3(0, 3.0, -6.2), SurfaceMaterial.make(theme[1].darkened(0.3), SurfaceMaterial.Kind.PLASTER))
 	for i in 7:
-		if i == 3:
-			continue # Platz für das Schild
 		_box(Vector3(1.1, 2.4, 0.06), Vector3((i - 3) * 2.6, 4.2, -5.9), _flat(theme[2] if i % 2 == 0 else theme[0].lightened(0.3)))
 	# Laternen über der Bühne (leuchten im Glow)
 	for x in [-5.0, 0.0, 5.0]:
@@ -80,15 +79,6 @@ func build(p_index: int) -> void:
 		lamp.position = Vector3(x, 5.6, -3.0)
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(lamp)
-	# Großes Arena-Schild mit Nummer
-	var sign := Label3D.new()
-	sign.text = "ARENA %d" % (index + 1)
-	sign.font_size = 72
-	sign.pixel_size = 0.01
-	sign.outline_size = 16
-	sign.modulate = theme[2].lightened(0.2)
-	sign.position = Vector3(0, 4.2, -5.85)
-	add_child(sign)
 
 
 func _box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:

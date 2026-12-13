@@ -161,6 +161,15 @@ func set_timer(text: String) -> void:
 	_timer.text = text
 
 
+## Beim Zuschauen steht oben „Du schaust zu“ (core/spectate_banner.gd): Zeit und Runde rücken darunter.
+func set_spectating(value: bool) -> void:
+	var y := 104.0 if value else 40.0
+	_timer.offset_top = y
+	_timer.offset_bottom = y + 56.0
+	_round.offset_top = y + 56.0
+	_round.offset_bottom = y + 82.0
+
+
 func set_round(text: String) -> void:
 	_round.text = text
 
@@ -198,14 +207,14 @@ func _build_select() -> void:
 	_select_title.add_theme_color_override("font_outline_color", Color.BLACK)
 	_select_title.add_theme_constant_override("outline_size", 10)
 	_select.add_child(_select_title)
-	_anchor(_select_title, 0.5, 0.0, -600, 110, 1200, 56)
+	_anchor(_select_title, 0.5, 0.0, -600, 34, 1200, 56)
 	_select_info = Label.new()
 	_select_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_select_info.add_theme_font_size_override("font_size", 20)
 	_select_info.add_theme_color_override("font_outline_color", Color.BLACK)
 	_select_info.add_theme_constant_override("outline_size", 6)
 	_select.add_child(_select_info)
-	_anchor(_select_info, 0.5, 0.0, -600, 166, 1200, 30)
+	_anchor(_select_info, 0.5, 0.0, -600, 88, 1200, 30)
 
 
 ## Karten für die Helden bauen (einmal). Breite passt sich der Zahl der Helden an.

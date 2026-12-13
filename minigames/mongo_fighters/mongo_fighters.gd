@@ -1076,7 +1076,7 @@ func _spark(pos: Vector3, color: Color, size: float) -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	quad.material = mat
 	particles.mesh = quad
-	particles.color = color * 2.0
+	particles.color = color
 	add_child(particles)
 	particles.global_position = pos
 	particles.emitting = true
@@ -1108,8 +1108,8 @@ func _update_camera(delta: float) -> void:
 	if _phase == Phase.SELECT and _views.has(local_id()):
 		# Heldenauswahl: nah an die eigene Figur
 		var own: Vector3 = (_views[local_id()] as FighterView).position
-		target = own + Vector3(0, 1.0, 0)
-		dist = 4.6
+		target = own + Vector3(0, 0.7, 0)
+		dist = 5.5
 	elif _watch < _fights.size():
 		var fight: Dictionary = _fights[_watch]
 		var xs: Array[float] = []
@@ -1162,6 +1162,7 @@ func _update_hud() -> void:
 	_hud.set_timer("%d" % ceili(shown_time) if _phase in [Phase.INTRO, Phase.FIGHT] else "")
 	_hud.set_round("%s · Arena %d" % [_round_title, _watch + 1] if _round_title != "" else "")
 	_hud.set_bracket(_bracket_text())
+	_hud.set_spectating(_watching_others())
 	var mine := _fight_index_of(local_id())
 	if mine >= 0 and not _fights[mine]["over"] and _sim:
 		_hud.set_hint(Keybinds.fill("{move_left}/{move_right} laufen · {jump} springen · {move_back} ducken · {dash} blocken · "
