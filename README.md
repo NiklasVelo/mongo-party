@@ -342,7 +342,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> [Mutation] -> Intro (5–7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (5 s) -> Zwischenstand (5 s)
+[Auslosung] -> [Mutation] -> Intro (5–7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (4 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
