@@ -1417,11 +1417,14 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Schrotflinte, Sniper (mit Zielfernrohr) und Raketenwerfer. Jede gibt es in **Seltenheitsstufen**:
   grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
   Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
-  die Stufe (`RARITY_WEIGHTS`). Die Sniper ist selten (4 % der Waffen) und feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
+  die Stufe (`RARITY_WEIGHTS`). Die Sniper (4 %) und der Raketenwerfer (2 % der Waffen) sind selten, die Sniper feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
 - **Inventar:** Platz 1 ist das Messer, dazu 5 Plätze für alles (Tasten 2–6). Munition ist unbegrenzt
   (Raketenwerfer: 5 Raketen). Ist es voll, tauscht Aufheben den gewählten Platz; mit dem Messer in der
   Hand bleibt der Gegenstand liegen. Hält man das Messer, kommt Aufgehobenes gleich in die Hand. Wer
-  ausscheidet oder geht, lässt alles fallen, nur das Messer nicht.
+  ausscheidet oder geht, lässt alles fallen, nur das Messer nicht. **Aufheben-Sperre:** Was jemand
+  selbst ablegt (G oder beim Tauschen), hebt er `PICKUP_LOCK` (1,5 s) lang nicht wieder auf: der Server
+  lehnt es ab (`_locks` in `br_loot.gd`), der Rechner des Spielers bietet es nicht an (`_rpc_lock`), so
+  geht anderes in Reichweite vor. Alle anderen dürfen es sofort nehmen.
 - **Messer** (`Rules.KNIFE`, Art `knife`, immer grau): hat jeder ab dem Absprung fest auf Platz 1. Nicht
   ablegbar, nicht verschiebbar, nie in Kisten, am Boden oder in Lootdrops. Linksklick (gedrückt halten
   geht auch) sticht: 20 Schaden, alle 0,6 s. Der Server trifft den nächsten Gegner, dessen Trefferzone
@@ -1436,7 +1439,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Heilen laufen weiter. Beim Umfallen, Ausscheiden, Aufhelfen und Rundenende geht es von selbst zu.
 - **Vorschaubilder** (`br_icons.gd`): entstehen beim Laden einmal aus den Modellen in `br_models.gd`,
   für jede Art in `Rules.KINDS` und jede Stufe. Ein neuer Gegenstand braucht also kein eigenes Bild.
-- **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank; beim Heilen ist man
+- **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank (mit 40 % der häufigste Fund); beim Heilen ist man
   langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
   stehen fest, den Inhalt würfelt der Server jede Runde neu; übers Netz gehen nur Änderungen.
