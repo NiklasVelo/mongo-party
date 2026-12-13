@@ -44,10 +44,19 @@ bots = sorted(os.path.basename(f)[:-4] for f in glob.glob(folder + "/bot*.log"))
 ends = {}
 for (r, _), (_, _, t) in server.items():
     ends[r] = max(t, ends.get(r, 0))
+# Den eigenen Wurf führt jeder Spieler schon ab dem Klick unter einer vorläufigen Kennung. Landet er,
+# bevor der Server ihn bestätigt (Hindernis dicht vor dem Werfer, träge Verbindung), taucht er beim
+# Werfer nie unter der Kennung des Servers auf. Beim Werfer zählt er deshalb nicht als fehlend.
+ids = {}
+for l in open(f"{folder}/server.log", errors="replace"):
+    if "Spieler beigetreten: " in l:
+        w = l.split("Spieler beigetreten: ")[1].split()
+        ids[w[0]] = w[2].rstrip(")")
 missing, different, worst = 0, 0, 0.0
 for bot in bots:
     seen = pillows(bot)
-    missing += sum(1 for k, (_, _, t) in server.items() if k not in seen and t < ends[k[0]] - 0.5)
+    mine = ids.get("Bot" + bot[3:])
+    missing += sum(1 for k, (who, _, t) in server.items() if k not in seen and who != mine and t < ends[k[0]] - 0.5)
     missing += sum(1 for k in seen if k not in server)
     for k in seen.keys() & server.keys():
         different += seen[k][:2] != server[k][:2]
