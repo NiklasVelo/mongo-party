@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "ritterturnier"
+title = "Ritterturnier"
+description = "Lanzenstechen im Turnier: Zwei Ritter galoppieren aufeinander zu. Senke die Lanze, wenn der Zeiger mitten auf dem Schild steht!"
+controls = "{primary} oder {jump}: Lanze senken"
+scene_path = "res://minigames/ritterturnier/ritterturnier.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 2
+max_players = 12
+max_duration = 420.0
