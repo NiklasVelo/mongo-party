@@ -1,7 +1,7 @@
 extends RefCounted
 ## Bot für Rocket Mongos (--bot): Wer im Team am nächsten am Ball ist, fährt hinter den Ball und
 ## schiebt ihn Richtung gegnerisches Tor (springt und macht einen Salto, wenn der Ball hoch liegt),
-## die anderen halten sich zwischen Ball und eigenem Tor. Ist der Ball weit weg, rammt er gern einen
+## der zweite folgt mit Abstand, die anderen verteilen sich vor dem eigenen Tor. Ist der Ball weit weg, rammt er gern einen
 ## Gegner. Steckt er fest, setzt er zurück. Keine Autoloads.
 
 const Arena := preload("res://minigames/rocket_mongos/arena.gd")
@@ -37,15 +37,21 @@ func think(car: RefCounted, ball_pos: Vector3, ball_vel: Vector3, team: int, are
 	var d_ball := _flat(me).distance_to(ball)
 	var goal: Vector3 = arena.target_goal(team)
 	var own: Vector3 = arena.own_goal(team)
-	var closest := true
+	# Rang im Team nach Abstand zum Ball: 0 greift an, 1 unterstützt, die anderen verteidigen verteilt
+	var rank := 0
 	for m: Vector3 in mates:
 		if _flat(m).distance_to(ball) < d_ball - 2.0:
-			closest = false
+			rank += 1
 	var target: Vector3
 	var to_goal := _flat(goal) - ball
 	var n := to_goal.normalized() if to_goal.length() > 0.1 else Vector3(0, 0, Arena.attack_sign(team))
-	if not closest and d_ball > 9.0:
-		target = own.lerp(ball, 0.35)
+	var into_field := Vector3(0, 0, Arena.attack_sign(team))
+	if rank == 1 and d_ball > 7.0:
+		target = ball - n * 14.0 + n.cross(Vector3.UP) * _side * 6.0
+	elif rank >= 2 and d_ball > 7.0:
+		var spread := float(rank - 2)
+		target = own + into_field * (5.0 + 5.0 * floorf(spread / 2.0)) \
+				+ Vector3(ball.x * 0.4 + _side * (2.0 + 4.0 * fmod(spread, 2.0)), 0, 0)
 	elif (me - ball).dot(n) > -1.0 and d_ball < 16.0:
 		# Auf der falschen Seite des Balls: außen herum dahinter
 		var perp := n.cross(Vector3.UP) * _side
@@ -69,6 +75,13 @@ func think(car: RefCounted, ball_pos: Vector3, ball_vel: Vector3, team: int, are
 	var diff := _angle_to(car, to_target)
 	input["steer"] = clampf(diff * 2.5, -1.0, 1.0)
 	input["throttle"] = 1.0
+	var waiting := rank >= 1 and d_ball > 7.0
+	if waiting and to_target.length() < 8.0:
+		# Am Platz: langsam ausrollen und zum Ball drehen, statt im Kreis zu fahren
+		input["throttle"] = clampf(to_target.length() / 8.0, 0.0, 1.0) * 0.6
+		if to_target.length() < 2.5:
+			input["steer"] = clampf(_angle_to(car, ball - me) * 2.5, -1.0, 1.0)
+			input["throttle"] = 0.15 if absf(_angle_to(car, ball - me)) > 0.4 else 0.0
 	var speed := (car.vel as Vector3).length()
 	# Festgefahren (an der Wand): kurz rückwärts
 	if _reverse > 0.0:
@@ -76,7 +89,7 @@ func think(car: RefCounted, ball_pos: Vector3, ball_vel: Vector3, team: int, are
 		input["throttle"] = -1.0
 		input["steer"] = -input["steer"]
 		return input
-	_stuck = _stuck + delta if speed < 1.5 else 0.0
+	_stuck = _stuck + delta if speed < 1.5 and input["throttle"] > 0.5 else 0.0
 	if _stuck > 0.9:
 		_stuck = 0.0
 		_reverse = 1.1

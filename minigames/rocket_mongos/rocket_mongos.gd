@@ -298,12 +298,7 @@ func _drive(delta: float) -> void:
 			continue
 		var other: Vector3 = _cars[id].position
 		var fix := RamPhysics.push_apart(_car.pos + Vector3.UP * 0.5, RAM_RADIUS, other + Vector3.UP * 0.5, RAM_RADIUS)
-		if fix != Vector3.ZERO:
-			_car.pos += fix
-			var n := fix.normalized()
-			var into := _car.vel.dot(n)
-			if into < 0.0:
-				_car.vel -= n * into * 0.6
+		_car.pos += fix # nur die Lage: Das Tempo bleibt, damit der Server den Rempler sieht
 	if _phase == Phase.PLAY:
 		_touch_ball()
 	if _phase == Phase.PLAY or _phase == Phase.KICKOFF or _phase == Phase.GOAL:

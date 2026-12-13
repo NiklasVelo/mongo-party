@@ -32,6 +32,9 @@ const MAX_DV := 30.0
 ## So lange (s) zählt dasselbe Paar nicht noch einmal: Die Meldungen der Fahrer kommen mit Verzögerung,
 ## bis dahin stecken die Autos beim Server noch ineinander.
 const PAIR_COOLDOWN := 0.5
+## Spielraum (m): Jeder Fahrer schiebt sein Auto selbst aus den anderen heraus (push_apart), deshalb
+## stehen sich zwei Rammende beim Server oft genau auf Abstand gegenüber. Bis so weit darüber zählt es noch.
+const CONTACT_SLOP := 0.35
 ## Höher als das (Anteil der Radien) übereinander: Einer fliegt über den anderen, kein Stoß.
 const VERTICAL_SHARE := 0.9
 
@@ -89,7 +92,7 @@ static func resolve(a: Dictionary, b: Dictionary) -> Dictionary:
 		return {}
 	var flat := Vector3(offset.x, 0.0, offset.z)
 	var dist := flat.length()
-	if dist >= ra + rb:
+	if dist >= ra + rb + CONTACT_SLOP:
 		return {}
 	var va: Vector3 = a["vel"]
 	var vb: Vector3 = b["vel"]

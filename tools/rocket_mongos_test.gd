@@ -15,6 +15,7 @@ const RocketBot := preload("res://minigames/rocket_mongos/bot.gd")
 const RamPhysics := preload("res://minigames/shared/ram_physics.gd")
 const GameScene := preload("res://minigames/rocket_mongos/rocket_mongos.tscn")
 const GameScript := preload("res://minigames/rocket_mongos/rocket_mongos.gd")
+const KartScene := preload("res://minigames/kartrennen/kartrennen.tscn")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const Teams := preload("res://core/teams.gd")
@@ -43,6 +44,7 @@ func _ready() -> void:
 	await _test_flow()
 	await _test_overtime_and_draw()
 	await _test_leave()
+	await _test_kart_rams()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -303,6 +305,9 @@ func _test_rams() -> void:
 	_check(RamPhysics.resolve(_body(1, Vector3.ZERO, Vector3(1, 0, 0)), _body(2, Vector3(2.2, 0, 0), Vector3.ZERO)).is_empty(), "Stoß beim Berühren")
 	_check(RamPhysics.resolve(_body(1, Vector3.ZERO, Vector3(-10, 0, 0)), _body(2, Vector3(2.2, 0, 0), Vector3.ZERO)).is_empty(), "Stoß beim Wegfahren")
 	_check(RamPhysics.resolve(_body(1, Vector3.ZERO, Vector3(20, 0, 0)), _body(2, Vector3(3.0, 0, 0), Vector3.ZERO)).is_empty(), "Stoß ohne Berührung")
+	# Genau auf Abstand (jeder hat sich selbst herausgeschoben): zählt noch
+	_check(not RamPhysics.resolve(_body(1, Vector3.ZERO, Vector3(20, 0, 0)), _body(2, Vector3(2.5, 0, 0), Vector3.ZERO)).is_empty(),
+			"Rempler nach dem Herausschieben verloren")
 	_check(RamPhysics.resolve(_body(1, Vector3.ZERO, Vector3(20, 0, 0)), _body(2, Vector3(0.5, 3.0, 0), Vector3.ZERO)).is_empty(), "Stoß beim Drüberfliegen")
 	# Abklingzeit: dasselbe Paar erst nach PAIR_COOLDOWN wieder
 	var rams := RamPhysics.new()
@@ -401,7 +406,7 @@ func _simulate(count: int, seconds: float, seed_value: int) -> Dictionary:
 
 
 func _test_bot_match() -> void:
-	for setup in [[2, 120.0], [5, 120.0], [12, 90.0]]:
+	for setup in [[2, 120.0], [5, 120.0], [12, 120.0]]:
 		var r := _simulate(setup[0], setup[1], 3)
 		print("Bot-Partie ohne Netz, %d Spieler, %d s: %d Ballkontakte, %d Tore, %d Rempler" % [setup[0], setup[1], r["touches"], r["goals"], r["bumps"]])
 		_check(r["touches"] >= setup[1] / 4.0, "%d Spieler: Bots spielen kaum Ball (%d Kontakte)" % [setup[0], r["touches"]])
@@ -537,5 +542,43 @@ func _test_leave() -> void:
 	game.on_player_left(game._split[lonely][0])
 	_check(_rankings.size() == 1 and _rankings[0][0] == game._split[1 - lonely], "Team ohne Spieler: kein Sieg für die anderen")
 	_check(not game._cars.has(game._split[lonely][0]), "Auto bleibt nach dem Weggang")
+	game.queue_free()
+	await _frames(1)
+
+
+## Kartrennen mit Rammphysik: Der Server erkennt den Rempler aus den Zuständen, das eigene Kart bekommt Schub.
+func _test_kart_rams() -> void:
+	var game: Minigame = KartScene.instantiate()
+	game.info = MinigameRegistry.get_info("kartrennen")
+	game.players.append_array([1, 2])
+	add_child(game)
+	game.set_physics_process(false)
+	game.set_process(false)
+	game.setup(game.players, [])
+	game.start()
+	var own: Vector3 = game._pos
+	var heading: float = game._heading
+	var forward := Vector3(-sin(heading), 0, -cos(heading))
+	# Kart 2 fährt mit 22 m/s von hinten auf
+	var behind := own - forward * 1.7
+	game._store_state(1, [own, heading, 0.0, 0.0, 0, false, 1.0, Vector3.ZERO])
+	game._store_state(2, [behind, heading, 22.0, 0.0, 0, false, 1.0, forward * 22.0])
+	var speed: float = game._speed
+	game._server_rams(DT)
+	_check(game._bump_count == 1 and game._speed > speed + 10.0, "Kartrennen: Auffahren schiebt nicht an (%.1f m/s)" % game._speed)
+	_check(game._hop_vel > 0.0, "Kartrennen: Rempler ohne Hüpfer")
+	# Von der Seite: Rutschen zur Seite statt Tempo
+	game._speed = 10.0
+	game._knock = Vector2.ZERO
+	var right := Vector3(cos(heading), 0, -sin(heading))
+	game._rams.clear()
+	game._store_state(2, [own + right * 1.7, heading, 0.0, 0.0, 0, false, 2.0, -right * 20.0])
+	game._server_rams(DT)
+	var knock: Vector2 = game._knock
+	_check(game._bump_count == 2 and Vector2(-right.x, -right.z).dot(knock) > 8.0 and absf(game._speed - 10.0) < 3.0,
+			"Kartrennen: Seitenrempler schiebt nicht zur Seite (%s, %.1f m/s)" % [knock, game._speed])
+	# Ungültiger Zustand (ohne Tempo-Vektor) wird vom Netz abgelehnt
+	_check(not game._is_valid_state([own, 0.0, 1.0, 0.0, 0, false, 1.0]), "Kartrennen: alter Zustand ohne Tempo angenommen")
+	_check(game._is_valid_state([own, 0.0, 1.0, 0.0, 0, false, 1.0, Vector3.ONE]), "Kartrennen: gültiger Zustand abgelehnt")
 	game.queue_free()
 	await _frames(1)
