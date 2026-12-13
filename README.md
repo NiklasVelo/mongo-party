@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“ und „Mongo-Mechs“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“ und „Stichfest“.
 
 ## Ordnerstruktur
 
@@ -847,7 +847,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   rot-weiße Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das
   Start/Ziel-Tor, 4 leuchtende Boost-Felder und 110 Bäume (feste Saat).
 - Kart (`kart.gd`): Go-Kart in Spielerfarbe mit sitzender Figur, drehenden und lenkenden
-  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor,
+  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor, Rennpferd,
   Hai …) sind Kosmetik, reine Optik (`docs/kosmetik.md`, „Autos fürs Kartrennen“).
 - Fahren ist client-autoritativ wie im Flieger: Jeder rechnet sein Kart selbst (Arcade-Physik
   ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 30-mal pro Sekunde seinen Zustand
@@ -1213,6 +1213,41 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 - Tests: `godot --headless --path . res://tools/mongo_date_test.tscn` (Texte, Plan, Wertung,
   Abgänge, Bildaufteilung), über das Netz `tools/mongo_date_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 - Bots klicken nach 1,5 bis 5 s irgendeine Antwort.
+
+## Stichfest
+
+Kartenspiel mit Stichansage an einem runden Tisch auf einem Schiffsdeck (Kennung `stichfest`,
+`minigames/stichfest/`). **Idee und erste Fassung von Nico** (GitHub: nicolasbecker2605-lab),
+für Mongo Party angepasst.
+
+- **Spieler:** 2 bis 12, nur solo. Alle sitzen in Sesseln um den Tisch (Sitzordnung nach ID, auf
+  allen Rechnern gleich); die Kamera schaut von hinter dem eigenen Platz steil auf den Tisch,
+  Zuschauer vom Platz des ersten Spielers.
+- **Ablauf:** drei Runden; die Kartenzahl wächst (bis 4 Spieler 2/4/6, bis 8 Spieler 2/3/4,
+  sonst 1/2/3; `round_plan`). Jede Runde: alle sagen gleichzeitig an, wie viele Stiche sie machen
+  (12 s; die Ansagen der anderen sind erst sichtbar, wenn alle angesagt haben). Dann wird reihum
+  gespielt, 8 s pro Zug; wer den Stich gewinnt, spielt den nächsten an. Die erste Runde beginnt der
+  erste Platz, jede weitere der nächste.
+- **Karten** (`card_deck.gd`, 66 Stück): Gelb, Violett, Grün und Schwarz je 1–13, Schwarz ist
+  Trumpf. Bedienpflicht für Zahlen; Sonderkarten gehen immer. Kapitän (4×) schlägt jede Zahl, der
+  erste gewinnt. Weiße Fahne (4×) verliert immer. Meuterei (2×) dreht den Stich um: Fahnen vorn,
+  kleine Zahlen und Abwürfe schlagen große, Kapitäne hinten; sie selbst gewinnt nie. Papagei (2×)
+  wiederholt die Karte davor (als erste Karte: Fahne). Pulverfass (2×) lässt den Stich doppelt
+  zählen, außer ein Kapitän liegt darin; es gewinnt selbst nie. Bei Gleichstand gewinnt die zuerst
+  gespielte Karte.
+- **Punkte je Runde:** Ansage getroffen 10 + 5 je Stich, getroffene Null 5 je Karte der Runde,
+  daneben −5 je Stich Abweichung. Die meisten Punkte nach drei Runden gewinnen.
+- **Zeit:** Wer die Zeit verstreichen lässt, bekommt eine Ansage bzw. Karte vom Server (wie ein
+  Bot) und danach nur noch 2 s pro Zug, bis er wieder selbst spielt. `max_duration` 420 s.
+- **Netz:** Der Server mischt mit der Saat der Runde, schickt jedem nur seine eigene Hand
+  (`_rpc_hand`), prüft Ansage (Runde, Bereich, nur einmal) und Karte (dran, auf der Hand,
+  Bedienpflicht) und wertet die Stiche aus. Clients schicken nur Ansage bzw. Kartenkennung; den
+  Rest (Stich, Stiche, Punkte, wer dran ist) bekommen alle per `_rpc_state`. Abgänge: Der
+  Gegangene behält seine Punkte, die übrigen spielen weiter.
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/stichfest_test.tscn` (Regeln, Punkte, ganzer
+  Ablauf, ungültige Eingaben, Abgänge, Zeitablauf, Bild mit 12 Spielern), über das Netz
+  `tools/stichfest_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Einstellungen
 
@@ -1878,12 +1913,12 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft schiebt er in
   Richtung der Nase), **E** Ballkamera an/aus, **Mausrad gedrückt** nach hinten schauen.
 - **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 42 + 2,5 m je Spieler, Länge 62 + 3,5 m,
-  Torbreite 11 + 0,3 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 6 m hoch und 5,5 m
+  Torbreite 16 + 0,4 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 8,5 m hoch und 6,5 m
   tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
   (+100, 10 s) und 6 kleine (+25, 4 s). Startplätze: je Team eine Reihe in der eigenen Hälfte.
 - **Autos:** das Kart aus dem Kartrennen (also mit dem Auto aus der Kosmetik), lackiert in Teamfarbe,
   dazu eine leuchtende Antennenkugel in Teamfarbe. Fahrphysik ohne Physik-Engine (`car_physics.gd`):
-  16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 4/s).
+  16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 2,9/s).
 - **Ball** (`ball_physics.gd`): Radius 1,9 m, Schwerkraft 13 m/s², Abprall 0,62, höchstens 42 m/s.
   Ein Auto ist für den Ball eine Kapsel; der Stoß hängt von der Annäherung und dem Tempo des Autos ab
   (flacher als die Berührung, sonst flöge der große Ball fast nur nach oben).
@@ -1915,10 +1950,6 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
   verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
   gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
-- Mutation **„Zwei Bälle“** (20 %, `TWO_BALLS`): zwei Bälle zugleich, beim Anstoß je 7 m links und rechts
-  der Mitte. Sie prallen voneinander ab (`BallPhysics.collide_pair`, Server und Vorhersage gleich). Jeder
-  Ball hat eigenen Stoß-Abgleich (`_rpc_touch`/`_rpc_ball` mit Ballnummer); ein Tor mit einem von beiden
-  zählt, danach Anstoß mit beiden. Ballkamera und Bots nehmen den nächsten Ball.
 - **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N),
   Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
 - **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
