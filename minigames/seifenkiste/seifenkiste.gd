@@ -148,6 +148,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 func start() -> void:
 	_running = true
 	_show_message("Anschieben!", PUSH_TIME)
+	RaceMusic.play(self)
 
 
 func on_player_left(id: int) -> void:
