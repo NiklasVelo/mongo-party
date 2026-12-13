@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“, „Zombie-Seuche“ und „Flugzeuge abschießen“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“, „Zombie-Seuche“, „Flugzeuge abschießen“ und „Piratenschiffe“.
 
 ## Ordnerstruktur
 
@@ -412,6 +412,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
 | Kaiju-Alarm | meister Schaden eines Soldaten am Monster | Besetzung |
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
+| Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
 
 Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden: zehn Plätze, jeder Name einmal.
 Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
@@ -1305,7 +1306,7 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Zombie-Seuche, Kartrennen, Seifenkistenrennen, Rocket Mongos |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Zombie-Seuche, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
 | aus (bisheriger Puffer) | alle anderen |
 
@@ -1719,6 +1720,58 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Verlassen, Bot-Schüsse über die Bande, 12 Spieler solo und in Teams) und über das Netz
   `tools/mongo_panzer_lauf.sh AUSGABEORDNER [PORT [BOTS [solo|team]]]` (Server und Bots: dieselben
   Ausgeschiedenen je Durchgang, gleich viele Schüsse, Minen, Explosionen und Kisten, derselbe Endstand).
+
+## Piratenschiffe
+
+- Team-Spiel für 2 bis 12 Spieler (`minigames/piratenschiffe/`, `supports_solo = false`, bis 4 Teams
+  „Die Rotbärte“, „Die Seeteufel“, „Die Krakenbande“, „Die Möwenschrecks“, `uneven_teams = true`: bei
+  5, 7, 11 Spielern lost das Framework Teams aus, die sich um einen Spieler unterscheiden). Jede
+  Mannschaft segelt ein Schiff in Teamfarbe um eine Schatzinsel. Kleinere Mannschaften bekommen je
+  fehlendem Mann 20 % mehr Rumpf. **Ohne Teams** (2 oder 3 Spieler) segelt jeder allein in seiner
+  Spielerfarbe (`schiff_rules.gd`, `make_crews`; gäbe es mehr Spieler ohne Teams, teilt sie das Spiel
+  selbst nach Spieler-ID in zwei bzw. drei Schiffe, auf allen Rechnern gleich).
+- **Rollen:** Der Erste der Mannschaft ist **Steuermann** (W/S Segel setzen bzw. reffen, A/D Ruder,
+  Maus umschauen; Standardbelegung). Alle anderen sind **Kanoniere** an einer
+  eigenen Kanone: Maus zielt (seitlich bis 40° um die Breitseite, hoch/runter = Reichweite bis ca. 70 m,
+  ein Ring auf dem Wasser und Punkte zeigen die Flugbahn), Linksklick dreimal laden (Pulver, Kugel,
+  Stopfen), dann Linksklick Feuer. Wer zur anderen Seite schaut, wechselt an die Kanone dort. Allein
+  ist man Kapitän und macht beides. Geht der Steuermann, übernimmt der Nächste das Ruder.
+- **Entern:** Liegt ein Gegner längsseits (Bordwände höchstens 5 m auseinander), schwingt ein Kanonier
+  mit E hinüber. An Bord plündert er mit Linksklick je 1 Gold aus der Truhe des Gegners (0,4 s
+  Pause), mit E schwingt er zurück, solange das eigene Schiff nah genug ist. Die Mannschaft
+  wehrt sich mit E (Säbelhieb, 0,45 s Pause): nach 3 Hieben geht der Enterer über Bord und
+  schwimmt in 4 s zurück; nach 15 s an Bord springt er von selbst. Sinkt das geenterte Schiff, müssen
+  alle Enterer schwimmen. Der Steuermann entert nicht.
+- **Gold** (mehr Gold = besserer Platz): Schatzbucht (Ring mit Bojen, 24 m um die Insel) 2 Gold je
+  Sekunde, aber nur, wenn **ein** Schiff allein drin liegt (sonst „umkämpft“; der Ring leuchtet in der
+  Farbe des Halters). In den letzten 30 s **Goldrausch**: doppelt. Je Treffer 1 Gold (12 Schaden von
+  100). Versenken: 10 Gold plus ein Viertel vom Gold des Versenkten als Beute. Alle 14 s treibt eine
+  Schatztruhe (höchstens zwei) irgendwo im Meer: 8 Gold für das erste Schiff, das sie berührt.
+  Versenkte Schiffe sinken 5 s und starten dann am Startplatz neu (3 s geschützt, blinkt).
+- **Ablauf:** eine Partie von 2:30 Minuten, danach 3,5 s „Feuer einstellen!“. Rangliste: Team-Modus
+  `make_team_ranking`, sonst jeder Spieler mit dem Gold seines Schiffs (eine Mannschaft teilt den Platz).
+- **Netzwerk:** Der Server ist autoritativ und rechnet Schiffe (`Rules.step`, Kollision mit Insel,
+  Felsenrand und anderen Schiffen über je zwei Kreise), Kugeln, Treffer, Entern und Gold. Clients
+  schicken nur Eingaben: Ruder/Segel und Zielrichtung (unzuverlässig, 10- bzw. 12-mal je Sekunde),
+  Laden, Feuer, Entern und Säbel (zuverlässig, der Server prüft Rolle, Pausen, Ladezustand und
+  Schwenkbereich). 20-mal je Sekunde schickt der Server alle Schiffe, Ziele und Gold; die Schiffe laufen
+  beim Client über den Netz-Sync (`RemoteMotion`, Standard Extrapolation, im Menü „Netz-Sync“ als
+  „Piratenschiffe“). Kugeln fliegen auf allen Rechnern gleich (`Rules.ball_step`), Wasser und Insel
+  rechnet jeder selbst, Rumpftreffer meldet der Server. Knall und Rauch des eigenen Schusses kommen
+  sofort, die Kugel mit der Antwort des Servers.
+- **Bots** (`--bot`) spielen jede Rolle: Steuermann fährt in die Bucht und kreist dort um die Insel,
+  dreht Gegnern in 32 m die Breitseite zu (Abstand 14 bis 24 m), holt Truhen in der Nähe, meidet
+  Felsen und Insel. Kanoniere laden, zielen mit Vorhalt (Flugzeit, Kurs und Tempo des Ziels) und
+  feuern nur im Schwenkbereich, Zielfehler und Pausen nach `--bot-staerke`. Liegt ein Gegner
+  längsseits, entern sie (alle 2 s mit 45 %, allein 15 %), plündern an Bord und wehren eigene
+  Enterer ab.
+- Tests: `godot --headless --path . res://tools/piratenschiffe_test.tscn` (Mannschaften für 2 bis 12,
+  Startplätze, Fahrphysik und Zusammenstoß, Rumpf, Flugbahn und Zielhilfe, Laden und Feuern nur für
+  Kanoniere, Treffer, Versenken mit Beute, Neustart und Schutz, Bucht mit Goldrausch, Entern mit
+  Plündern, Abwehr, Rückweg und Zeitlimit, Truhen, Verlassen, Bots, ein Bot-Gefecht, 12 Spieler in
+  allen Aufteilungen) und über das Netz `tools/piratenschiffe_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
+  (Server und Bots: dieselben Mannschaften und Rollen, gleich viele Schüsse, Treffer, versenkte
+  Schiffe, Enterungen und Truhen, derselbe Endstand; es muss geschossen, getroffen und geentert werden).
 
 ## Liga der Mongos
 
