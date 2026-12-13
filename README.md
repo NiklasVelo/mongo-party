@@ -842,7 +842,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   rot-weiße Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das
   Start/Ziel-Tor, 4 leuchtende Boost-Felder und 110 Bäume (feste Saat).
 - Kart (`kart.gd`): Go-Kart in Spielerfarbe mit sitzender Figur, drehenden und lenkenden
-  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor,
+  Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor, Rennpferd,
   Hai …) sind Kosmetik, reine Optik (`docs/kosmetik.md`, „Autos fürs Kartrennen“).
 - Fahren ist client-autoritativ wie im Flieger: Jeder rechnet sein Kart selbst (Arcade-Physik
   ohne Physik-Engine: Tempo, Lenkung, Haftung) und schickt 30-mal pro Sekunde seinen Zustand
