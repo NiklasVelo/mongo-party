@@ -1,3 +1,6 @@
 intro.mp3: Klavierklang "Salamander Grand Piano V3" von Alexander Holm,
 https://archive.org/details/SalamanderGrandPianoV3, Lizenz CC BY 3.0
 (https://creativecommons.org/licenses/by/3.0/). Daraus gerendert und als MP3 gespeichert.
+
+rennen_musik_goofy.mp3: vom Nutzer geliefert (song.wav, eigene Aufnahme aus goofy.mid), als MP3
+(160 kbit/s) gespeichert. Läuft in Kartrennen und Seifenkistenrennen (minigames/shared/race_music.gd).
