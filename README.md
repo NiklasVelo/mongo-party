@@ -575,7 +575,7 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 ## Kosmetik
 
 Hüte, Haare, Masken, Bärte und Schuhe für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
-(fünf Plätze: Haare/Hut, Gesicht, Bart, Schuhe und das Auto fürs Kartrennen; High Heels kürzen die Beine um den Absatz). Die meisten schaltet man durch Erfolge frei, z. B. ein
+(sechs Plätze: Haare/Hut, Gesicht, Bart, Schuhe, das Auto fürs Kartrennen und das Flugzeug für Flieger; High Heels kürzen die Beine um den Absatz). Die meisten schaltet man durch Erfolge frei, z. B. ein
 bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
 Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
 grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
@@ -589,7 +589,8 @@ das funktioniert: [`docs/kosmetik.md`](docs/kosmetik.md#spieler-id-und-fortschri
 Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
 Programmieren: [`docs/kosmetik.md`](docs/kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,
 Tests: `godot --headless --path . --script tools/kosmetik_test.gd`, für die Autos auch
-`tools/kart_test.tscn` und `tools/kart_abgleich_lauf.sh` (Server und zwei Clients).
+`tools/kart_test.tscn` und `tools/kart_abgleich_lauf.sh` (Server und zwei Clients), für die Flugzeuge
+`tools/flieger_kosmetik_test.tscn` und `tools/flieger_abgleich_lauf.sh`.
 
 ## Emotes
 
@@ -712,6 +713,11 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Treffer erkennt der Schütze auf seinem Bildschirm; der Server prüft Rate, Entfernung
   und Team und rechnet den Schaden.
 - Für Tests: `--chase-cam` zeigt das eigene Flugzeug von außen.
+- Flugzeug-Kosmetik (Platz `plane`, `assets/kosmetik/flieger_*.json`, Anleitung in
+  [`docs/kosmetik.md`](docs/kosmetik.md#flugzeuge-für-flieger)): Statt des Doppeldeckers fliegt man
+  z. B. einen Eindecker, Dreidecker, ein Wasserflugzeug, einen Düsen-Look, einen Papierflieger oder eine Bastelkiste, in der eigenen bzw.
+  Teamfarbe. Nur Optik: Trefferzonen, MGs, Pilot und Cockpit bleiben gleich (`biplane.gd`,
+  `set_cosmetics`). Tests: `tools/flieger_kosmetik_test.tscn`, `tools/flieger_abgleich_lauf.sh`.
 - Neu im Framework: `MinigameInfo.max_teams`, `team_names`, `team_colors`
   (z. B. „Team Rot“/„Team Blau“ nur für dieses Minispiel).
 - Cockpit: Instrumentenbrett mit Holzmaserung, Messingringe und Glasscheiben vor den

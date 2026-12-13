@@ -5,9 +5,16 @@ extends Node3D
 ##
 ## Trefferzonen (StaticBody3D auf HITBOX_LAYER) tragen die Metadaten
 ## "plane_id" und "part" (engine, pilot, body, wing, tail).
+##
+## Welches Flugzeug man sieht, bestimmt die Kosmetik des Spielers am Platz "plane"
+## (docs/kosmetik.md, „Flugzeuge für Flieger“). Nur Optik: Trefferzonen, MGs, Pilot, Rauch und
+## Cockpit sind bei allen Modellen gleich, nur der Aufbau (_frame) und der Propeller wechseln.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const PropellerShader := preload("res://minigames/flieger/propeller.gdshader")
+const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
+const CosmeticMesh := preload("res://core/cosmetics/cosmetic_mesh.gd")
+const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 
 const HITBOX_LAYER := 4
 ## Augenhöhe des Piloten (für die Ego-Kamera)
@@ -19,9 +26,20 @@ const WOOD := Color(0.36, 0.25, 0.16)
 const METAL := Color(0.35, 0.35, 0.38)
 const DARK := Color(0.1, 0.1, 0.11)
 const BRASS := Color(0.78, 0.6, 0.3)
+## Propellerscheibe des Standard-Doppeldeckers; Flugzeug-Kosmetiks dürfen sie verschieben
+## ("propeller": {"pos", "size"}), aber nur in diesem Rahmen
+const PROP_POS := Vector3(0, 0, -2.66)
+const PROP_SIZE := 2.7
+const PROP_SIZE_RANGE := Vector2(1.4, 3.2)
+const PROP_BOX := AABB(Vector3(-0.6, -0.6, -3.1), Vector3(1.2, 1.2, 1.0))
 
 var plane_id := 0
 var character: Character
+## Kennung des gezeigten Flugzeugs ("" = Standard-Doppeldecker)
+var model := ""
+var _color := Color.WHITE
+var _frame: Node3D # Aufbau aus der Kosmetik oder der Standard-Doppeldecker
+var _prop: MeshInstance3D
 var _prop_mat: ShaderMaterial
 var _prop_phase := 0.0
 var _smoke: CPUParticles3D
@@ -34,49 +52,24 @@ var _alt_label: Label3D
 var _engine: AudioStreamPlayer3D
 
 
-## Modell bauen. color = Lackfarbe, peer_id = Spieler (für Figur und Name).
+## Modell bauen. color = Lackfarbe, peer_id = Spieler (für Figur, Name und sein Flugzeug;
+## 0 = ohne Spieler, z. B. im Hauptmenü und in der Vorschau).
 func build(peer_id: int, color: Color) -> void:
 	plane_id = peer_id
-	var paint := color
-	var light := color.lightened(0.25)
-	# Rumpf (vorn dick, hinten schmal) und Motorhaube
-	_box(Vector3(0.95, 0.95, 2.6), Vector3(0, 0, -0.55), paint)
-	_box(Vector3(0.62, 0.62, 2.6), Vector3(0, 0.08, 1.95), paint)
-	_cylinder(0.52, 0.48, 0.7, Vector3(0, 0, -2.15), METAL)
-	_cylinder(0.12, 0.08, 0.25, Vector3(0, 0, -2.6), DARK) # Nabe
-	_box(Vector3(0.62, 0.06, 0.9), Vector3(0, 0.48, 0.3), DARK) # Cockpit-Öffnung
-	# Tragflächen, Streben
-	_box(Vector3(8.0, 0.1, 1.3), Vector3(0, -0.45, -0.85), light)
-	# Obere Fläche hoch und weit vorn, damit sie im Cockpit wenig verdeckt
-	_box(Vector3(8.6, 0.1, 1.1), Vector3(0, 1.65, -1.6), light)
-	for x in [-2.9, 2.9]:
-		for z in [-1.6, -0.8]:
-			_box(Vector3(0.07, 2.1, 0.07), Vector3(x, 0.6, z - 0.2), WOOD)
-	for x in [-0.32, 0.32]:
-		_box(Vector3(0.035, 1.18, 0.035), Vector3(x, 1.06, -1.7), WOOD)
-	# Leitwerk
-	_box(Vector3(2.6, 0.08, 0.85), Vector3(0, 0.1, 2.95), light)
-	_box(Vector3(0.08, 1.05, 0.85), Vector3(0, 0.6, 3.0), paint)
-	# Fahrwerk
-	for x in [-0.55, 0.55]:
-		_box(Vector3(0.06, 0.7, 0.06), Vector3(x, -0.75, -1.3), WOOD)
-		var wheel := _cylinder(0.33, 0.33, 0.12, Vector3(x, -1.1, -1.3), DARK)
-		wheel.rotation = Vector3(0, 0, PI / 2.0)
-	# Zwei MGs auf dem Rumpf
+	_color = color
+	# Zwei MGs auf dem Rumpf (bei allen Modellen gleich: dort kommen die Kugeln heraus)
 	for m in MUZZLES:
 		_box(Vector3(0.12, 0.14, 0.85), Vector3(m.x, 0.53, -0.95), DARK)
 		_cylinder(0.035, 0.035, 0.25, m + Vector3(0, 0, 0.1), DARK)
 	# Propeller (Scheibe mit Shader)
-	var prop := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(2.7, 2.7)
-	prop.mesh = quad
-	prop.position = Vector3(0, 0, -2.66)
-	prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_prop = MeshInstance3D.new()
+	_prop.mesh = QuadMesh.new()
+	_prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_prop_mat = ShaderMaterial.new()
 	_prop_mat.shader = PropellerShader
-	prop.material_override = _prop_mat
-	add_child(prop)
+	_prop.material_override = _prop_mat
+	add_child(_prop)
+	set_cosmetics(NetworkManager.get_player_cosmetics(peer_id) if peer_id > 0 else {})
 	# Pilot
 	character = CharacterScene.instantiate()
 	character.scale = Vector3.ONE * 0.6
@@ -85,8 +78,74 @@ func build(peer_id: int, color: Color) -> void:
 	add_child(character)
 	if peer_id > 0:
 		character.setup_for_player(peer_id)
+		NetworkManager.players_changed.connect(_on_players_changed)
 	_build_smoke()
 	_build_hitboxes()
+
+
+func _on_players_changed() -> void:
+	if NetworkManager.players.has(plane_id):
+		set_cosmetics(NetworkManager.get_player_cosmetics(plane_id))
+
+
+## Flugzeug aus der Kosmetik { Platz: Kennung } zeigen. Ohne Flugzeug, bei einer unbekannten
+## Kennung (andere Version) oder Unsinn bleibt es beim Standard-Doppeldecker.
+func set_cosmetics(ids: Dictionary) -> void:
+	var id: String = CosmeticRegistry.sanitize(ids).get(Cosmetic.PLANE_SLOT, "")
+	if _frame and id == model:
+		return
+	model = id
+	if _frame:
+		remove_child(_frame)
+		_frame.queue_free()
+	_frame = Node3D.new()
+	_frame.name = "Frame"
+	add_child(_frame)
+	var prop_pos := PROP_POS
+	var prop_size := PROP_SIZE
+	if id == "":
+		_build_standard()
+	else:
+		var cosmetic := CosmeticRegistry.get_cosmetic(id)
+		_frame.add_child(CosmeticMesh.make_node({ Cosmetic.PLANE_SLOT: id }, _color))
+		var raw_pos: Variant = cosmetic.propeller.get("pos")
+		if raw_pos is Array and raw_pos.size() == 3 and (raw_pos as Array).all(func(v: Variant) -> bool: return v is float or v is int):
+			prop_pos = Vector3(float(raw_pos[0]), float(raw_pos[1]), float(raw_pos[2])) \
+					.clamp(PROP_BOX.position, PROP_BOX.end)
+		var raw_size: Variant = cosmetic.propeller.get("size")
+		if raw_size is float or raw_size is int:
+			prop_size = clampf(float(raw_size), PROP_SIZE_RANGE.x, PROP_SIZE_RANGE.y)
+	(_prop.mesh as QuadMesh).size = Vector2.ONE * prop_size
+	_prop.position = prop_pos
+
+
+## Der Standard-Doppeldecker in der Lackfarbe.
+func _build_standard() -> void:
+	var paint := _color
+	var light := _color.lightened(0.25)
+	# Rumpf (vorn dick, hinten schmal) und Motorhaube
+	_box(Vector3(0.95, 0.95, 2.6), Vector3(0, 0, -0.55), paint, _frame)
+	_box(Vector3(0.62, 0.62, 2.6), Vector3(0, 0.08, 1.95), paint, _frame)
+	_cylinder(0.52, 0.48, 0.7, Vector3(0, 0, -2.15), METAL, _frame)
+	_cylinder(0.12, 0.08, 0.25, Vector3(0, 0, -2.6), DARK, _frame) # Nabe
+	_box(Vector3(0.62, 0.06, 0.9), Vector3(0, 0.48, 0.3), DARK, _frame) # Cockpit-Öffnung
+	# Tragflächen, Streben
+	_box(Vector3(8.0, 0.1, 1.3), Vector3(0, -0.45, -0.85), light, _frame)
+	# Obere Fläche hoch und weit vorn, damit sie im Cockpit wenig verdeckt
+	_box(Vector3(8.6, 0.1, 1.1), Vector3(0, 1.65, -1.6), light, _frame)
+	for x in [-2.9, 2.9]:
+		for z in [-1.6, -0.8]:
+			_box(Vector3(0.07, 2.1, 0.07), Vector3(x, 0.6, z - 0.2), WOOD, _frame)
+	for x in [-0.32, 0.32]:
+		_box(Vector3(0.035, 1.18, 0.035), Vector3(x, 1.06, -1.7), WOOD, _frame)
+	# Leitwerk
+	_box(Vector3(2.6, 0.08, 0.85), Vector3(0, 0.1, 2.95), light, _frame)
+	_box(Vector3(0.08, 1.05, 0.85), Vector3(0, 0.6, 3.0), paint, _frame)
+	# Fahrwerk
+	for x in [-0.55, 0.55]:
+		_box(Vector3(0.06, 0.7, 0.06), Vector3(x, -0.75, -1.3), WOOD, _frame)
+		var wheel := _cylinder(0.33, 0.33, 0.12, Vector3(x, -1.1, -1.3), DARK, _frame)
+		wheel.rotation = Vector3(0, 0, PI / 2.0)
 
 
 ## Propeller drehen lassen (throttle 0..1).
@@ -290,30 +349,30 @@ func _hitbox(part: String, size: Vector3, pos: Vector3) -> void:
 	add_child(body)
 
 
-func _box(size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
+func _box(size: Vector3, pos: Vector3, color: Color, parent: Node3D = null) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	return _mesh(mesh, pos, color)
+	return _mesh(mesh, pos, color, parent)
 
 
-func _cylinder(top: float, bottom: float, length: float, pos: Vector3, color: Color) -> MeshInstance3D:
+func _cylinder(top: float, bottom: float, length: float, pos: Vector3, color: Color, parent: Node3D = null) -> MeshInstance3D:
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = top
 	mesh.bottom_radius = bottom
 	mesh.height = length
 	mesh.radial_segments = 10
 	mesh.rings = 1
-	var instance := _mesh(mesh, pos, color)
+	var instance := _mesh(mesh, pos, color, parent)
 	instance.rotation.x = PI / 2.0 # entlang Z
 	return instance
 
 
-func _mesh(mesh: Mesh, pos: Vector3, color: Color) -> MeshInstance3D:
+func _mesh(mesh: Mesh, pos: Vector3, color: Color, parent: Node3D = null) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.position = pos
 	instance.material_override = _material(color)
-	add_child(instance)
+	(parent if parent else self).add_child(instance)
 	return instance
 
 
