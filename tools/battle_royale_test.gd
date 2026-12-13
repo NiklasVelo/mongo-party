@@ -947,7 +947,12 @@ func _test_team_sizes() -> void:
 		for n in range(1, 9):
 			var sizes := {}
 			for count in range(2, other.max_teams + 1):
-				if other.supports_teams and n % count == 0 and n / count >= 2 and (other.team_size == 0 or n / count == other.team_size):
+				if other.supports_teams and other.uneven_teams and n / count >= 2:
+					# Ungleiche Teams: Größen unterscheiden sich höchstens um einen Spieler
+					sizes[n / count] = true
+					if n % count > 0:
+						sizes[n / count + 1] = true
+				elif other.supports_teams and n % count == 0 and n / count >= 2 and (other.team_size == 0 or n / count == other.team_size):
 					sizes[n / count] = true
 			if other.supports_solo or sizes.is_empty():
 				sizes[1] = true
