@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“ und „Wer war's?“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“ und „Zombie-Seuche“.
 
 ## Ordnerstruktur
 
@@ -1300,7 +1300,7 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Kartrennen, Seifenkistenrennen, Rocket Mongos |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Zombie-Seuche, Kartrennen, Seifenkistenrennen, Rocket Mongos |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
 | aus (bisheriger Puffer) | alle anderen |
 
@@ -1845,6 +1845,45 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   Tor, Verlängerung, Unentschieden, Weggang, Rempler im Kartrennen) und über das Netz
   `tools/rocket_mongos_lauf.sh AUSGABE [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]` (Spielzeit zum Testen
   kürzer mit `--rocket-time S`).
+
+## Zombie-Seuche
+
+- Nur solo, ab 3 Spielern (`minigames/zombie_seuche/`; bis 12, die Karte wächst mit). Ein zufälliger
+  Spieler ist **Patient null** und steht die ersten 3 s still. Wen ein Zombie berührt (waagerecht
+  1,2 m, höchstens 1,6 m Höhenunterschied), der wird selbst zum Zombie und jagt mit. Frisch
+  Angesteckte verwandeln sich 1,2 s lang (stehen still, stecken niemanden an). Zombies sind grünlich
+  eingefärbt, leuchten schwach und strecken die Arme vor.
+- **Zeit:** 60 s bei 2 Spielern, je weiterem Spieler 5 s mehr (`time_limit`, 12 Spieler = 110 s).
+  Sind alle angesteckt, endet die Runde sofort. **Wertung:** Wer länger gesund bleibt, ist besser;
+  wer bei Zeitablauf noch gesund ist, teilt sich Platz 1. Bei gleicher Zeit zählen die eigenen
+  Ansteckungen. Patient null ist damit meist Letzter. Gehen alle Zombies, haben die Gesunden überlebt.
+- **Zombies werden schneller** (Stufen nach Anteil der Zeit, `STAGE_AT`/`STAGE_SPEED`): 100 %, ab 35 %
+  108 %, ab 60 % 117 %, ab 80 % 128 % des normalen Lauftempos; jede Stufe wird angesagt.
+- **Baseballschläger** (ab 40 % der Zeit, alle 7 s einer, höchstens 1 + Spieler/4 gleichzeitig): liegen
+  an freien Stellen mit leuchtendem Ring und Lichtstrahl. Gesunde heben sie im Vorbeilaufen auf (1,3 m,
+  einer pro Person). `primary` (Linksklick) schlägt in Kamerarichtung (Kegel ±70°, 2,7 m, 0,7 s
+  Abklingzeit). Ein Treffer stößt den Zombie weg und **betäubt ihn 1,8 s** (kann nicht laufen und
+  niemanden anstecken), **keine Heilung**. Nach 3 Schwüngen mit Treffer zerbricht der Schläger; wer
+  angesteckt wird, verliert ihn.
+- **Karte** (`zombie_map.gd`): verlassene Kreuzung bei Nacht mit Brunnen in der Mitte, zwei Straßen mit
+  liegengebliebenen Autos, Häusern in den Ecken, Kisten, Fässern, Bäumen und vier Laternen. Aufbau aus
+  fester Saat und Spielerzahl (auf allen Rechnern gleich). Niedrige Mauer rundherum, darüber eine
+  unsichtbare 40 m hohe Wand. Startplätze im Kreis um den Brunnen.
+- **Server entscheidet:** Ansteckungen prüft er an den Figuren, die er kennt (wie die Heiße Kartoffel);
+  Schläger würfelt, vergibt und prüft er (`_rpc_swing`: Absender gesund, hat Schläger, Abklingzeit,
+  Reichweite, Kegel). Ereignisse gehen per RPC an alle. Den Stoß eines getroffenen Zombies führt
+  dessen eigener Rechner aus; der Server sperrt ihn so lange für Ansteckungen. Fremde Figuren werden
+  vorausgerechnet (Netz-Sync, Standard Extrapolation).
+- Bots: Gesunde fliehen vor nahen Zombies (je näher, desto stärker), meiden die Mauer, holen Schläger,
+  wenn kein Zombie nah ist, und schlagen aus der Nähe zu. Zombies laufen dem nächsten Gesunden
+  entgegen. Beide weichen Hindernissen seitlich aus.
+- Töne: vorhandene (`verwandeln`, `tung_wurf`, `tung_schlag`, `item_da`, `item`, `broeckeln`,
+  `lampe_stufe`, `gong`).
+- Tests: `godot --headless --path . res://tools/zombie_seuche_test.tscn` (Regeln mit bis zu 12 Spielern:
+  Karte, Start, Schonzeit, Berührung, Verwandlung, Stufen, Schläger, Treffer, Betäubung, Zerbrechen,
+  Ende, Wertung, Weggehen, Bots) und über das Netz `tools/zombie_seuche_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
+  (Server und Bots: derselbe Patient null, dieselben Ansteckungen, gleich viele Schläger, Schwünge,
+  Treffer und Stufen auf jedem Rechner, dasselbe Ende).
 
 ## Ein neues Minispiel hinzufügen
 
