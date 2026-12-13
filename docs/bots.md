@@ -40,6 +40,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Showdown | Reaktion nach „ZIEH!“ und Nachladepause ×Reaktion, Zielfehler nach Stärke. |
 | Scharfschützen | Zielt nur auf Gegner mit freier Sichtlinie (Raycast gegen das Level); sieht er niemanden, schaut er nach 0,5 s neu. Zielfehler und Schussabstand nach Stärke. |
 | Lasertag | Zielwahl nur unter sichtbaren Gegnern (Raycast). Ohne Sicht läuft der Bot zur letzten bekannten Position, danach zu zufälligen Startpunkten (Wegpunkte der Karte). Reaktionszeit und Zielwackeln nach Stärke. |
+| Mongo-Panzer | Direkter Schuss bei freier Linie, sonst Suche über 240 Winkel mit bis zu zwei Abprallern (nie, wenn er sich selbst oder einen Teamkameraden zuerst träfe). Weicht Geschossen seitlich aus, meidet Minen, fährt per Breitensuche zum nächsten Gegner, legt in dessen Nähe ab und zu eine Mine. Schussabstand ×Reaktion, Zielfehler nach Stärke. |
 | Tung Tung Tung Sahur | Jäger läuft zum nächsten sichtbaren Gejagten (Raycast gegen Säulen/Wände), sonst zur letzten gesehenen Stelle, danach zu zufälligen Punkten der Bahn. Reaktionszeit nach dem Sichten und Schlagfehler nach Stärke. Gejagte holen Kisten auf dem Bahnsteig, werfen/legen Fallen und zünden bei Nähe den Boost. |
 
 Alle anderen Minispiele haben Bots wie bisher, ohne Stärke.
