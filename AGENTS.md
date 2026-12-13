@@ -96,10 +96,11 @@ automatisch ein Release** an alle Spieler.
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
-| Kosmetik (Hüte, Haare, Masken, Bärte, Autos) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
+| Kosmetik (Hüte, Haare, Masken, Bärte, Schuhe, Autos) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
 | Emotes (Winken, Tanzen …) | `assets/emotes/<id>.json`, Code in `core/emotes/`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
+| Rammphysik für Fahrzeuge (Rocket Mongos, Kartrennen) | `minigames/shared/ram_physics.gd` (README, „Rocket Mongos“) |
 | MOBA-Steuerung (Klick-Bewegung, Fähigkeiten, Champions) | `minigames/liga_der_mongos/moba/` (zieht später nach `core/moba/`), README „Liga der Mongos“, Plan `docs/plan-liga-der-mongos.md` |
 
 Wichtige Muster:
@@ -142,6 +143,10 @@ Wichtige Muster:
 ## Aufgabenliste
 
 Ideen für neue Modi stehen in `TODO.md`. **Erst umsetzen, wenn der Nutzer es ausdrücklich sagt.**
+
+Plan für bezahlte Kosmetik (Konten, Repo privat, Lizenz, Zahlungsanbieter):
+[`docs/monetizing-plan.md`](docs/monetizing-plan.md). **Nicht starten, auch keine Vorarbeiten,
+außer der Nutzer verlangt es ausdrücklich.** Die Ausarbeitung steht noch aus.
 
 Erledigt (Auswahl): alle Minispiele aus der README, Grafik-Runde (Forward+, VisualStyle,
 Outline, Lava, Oberflächen-Shader, Wind, Wolkenhimmel, Staub/Kamerastoß, Leuchten),
