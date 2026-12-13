@@ -1,0 +1,327 @@
+extends RefCounted
+## Flugzeuge abschießen: Regeln ohne Szene. Aufstellung, Flugplan, Flugbahnen, Ballistik und
+## Treffer hängen nur von Saat und Spielzeit ab: Server und Clients rechnen dasselbe, über das
+## Netz gehen nur Richtungen, Schüsse und Abschüsse.
+##
+## Koordinaten: Die Teams stehen nebeneinander entlang X, jedes in seiner Zone. Zwischen zwei Zonen
+## steht eine Mauer mit Wald. Die Flugzeuge kreuzen alle Zonen (meist entlang X), y = Höhe.
+
+enum Role { FLAK, LIGHT }
+enum Kind { BOMBER, FIGHTER }
+
+const ROUND_TIME := 150.0
+## Abstand der Zonenmitten; die Mauer steht genau dazwischen
+const ZONE_SPACING := 210.0
+const WALL_LENGTH := 900.0
+const WALL_HEIGHT := 24.0
+const WALL_THICK := 5.0
+const FOREST_WIDTH := 34.0
+
+# --- 2-cm-Flak 38 ---
+## Kadenz 450 Schuss/min (die echte Flak 38 schoss 420–480)
+const FIRE_INTERVAL := 60.0 / 450.0
+const MAGAZINE := 20
+const RELOAD_TIME := 3.0
+## Mündungsgeschwindigkeit (echt rund 900 m/s; langsamer, damit Vorhalt zählt)
+const SHELL_SPEED := 560.0
+## Danach zerlegt sich die Granate selbst (Leuchtspur brennt aus)
+const SHELL_LIFE := 2.6
+const GRAVITY := 9.81
+## Höhe der Schildzapfen (Drehpunkt des Rohrs) über dem Boden (Modell 1,25 m, vergrößert, siehe
+## Flak38.SCALE)
+const GUN_PIVOT_HEIGHT := 1.25 * 1.35
+## Abstand Drehpunkt -> Mündung
+const MUZZLE := 1.75 * 1.35
+const FLAK_PITCH_MIN := -0.09
+const FLAK_PITCH_MAX := 1.53
+
+# --- Flakscheinwerfer 34 (150 cm) ---
+const LIGHT_PIVOT_HEIGHT := 2.05
+const BEAM_RANGE := 1700.0
+## Halber Öffnungswinkel des Lichtkegels (echt etwa 1°, breiter, damit Suchen Spaß macht)
+const BEAM_HALF_ANGLE := 0.028
+const BEAM_START_RADIUS := 0.8
+const LIGHT_PITCH_MIN := -0.05
+const LIGHT_PITCH_MAX := 1.5
+
+## hp: Treffer bis zum Absturz. half: halbe Ausmaße der Trefferbox (Spannweite, Höhe, Länge).
+const KINDS := {
+	Kind.BOMBER: { "name": "Bomber", "hp": 10, "points": 3, "speed": Vector2(42, 52),
+			"half": Vector3(12.5, 2.0, 9.0), "radius": 15.5 },
+	Kind.FIGHTER: { "name": "Jäger", "hp": 4, "points": 2, "speed": Vector2(64, 76),
+			"half": Vector3(6.5, 1.6, 5.5), "radius": 8.6 },
+}
+const CRASH_GRAVITY := 11.0
+
+## [{ "id", "team", "role", "slot", "pos" }], gleiche Reihenfolge auf allen Rechnern
+var stations: Array = []
+## Flugplan, siehe make_schedule()
+var planes: Array = []
+var team_count := 1
+
+
+# --- Aufstellung ------------------------------------------------------------------------
+
+## So viele Flakgeschütze hat jedes Team: halb so viele wie das kleinste Team Spieler hat,
+## mindestens eins. Der Rest bedient Scheinwerfer (ungleiche Teams: einer mehr).
+static func flak_per_team(teams: Array) -> int:
+	var smallest := 99
+	for team: Array in teams:
+		smallest = mini(smallest, team.size())
+	return maxi(1, smallest / 2)
+
+
+static func zone_center(team: int, count: int) -> float:
+	return (team - (count - 1) / 2.0) * ZONE_SPACING
+
+
+## Mauern zwischen den Zonen (x)
+static func wall_xs(count: int) -> Array[float]:
+	var result: Array[float] = []
+	for i in count - 1:
+		result.append((zone_center(i, count) + zone_center(i + 1, count)) / 2.0)
+	return result
+
+
+## Rollen zufällig, aber auf allen Rechnern gleich (Saat der Runde). Ohne Teams spielt einer allein
+## ein Team (nur beim Testen mit zu wenigen Spielern).
+func build_stations(players: Array[int], teams: Array, seed_value: int) -> void:
+	var groups: Array = teams.duplicate(true) if not teams.is_empty() else [players.duplicate()]
+	team_count = groups.size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var flak := flak_per_team(groups)
+	stations.clear()
+	for team in groups.size():
+		var ids: Array = groups[team].duplicate()
+		ids.sort()
+		for i in range(ids.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var tmp: int = ids[i]
+			ids[i] = ids[j]
+			ids[j] = tmp
+		var cx := zone_center(team, team_count)
+		var lights := ids.size() - flak
+		for k in ids.size():
+			var is_flak := k < flak
+			var slot := k if is_flak else k - flak
+			var count := flak if is_flak else lights
+			var pos := Vector3(cx + (slot - (count - 1) / 2.0) * (20.0 if is_flak else 26.0), 0.0,
+					12.0 if is_flak else -28.0)
+			# Versetzt, damit es nicht wie auf dem Exerzierplatz aussieht
+			pos.z += (4.0 if slot % 2 == 1 else 0.0) * (1.0 if is_flak else -1.0)
+			stations.append({ "id": ids[k], "team": team, "role": Role.FLAK if is_flak else Role.LIGHT,
+					"slot": slot, "pos": pos })
+
+
+func station_of(id: int) -> int:
+	for i in stations.size():
+		if stations[i]["id"] == id:
+			return i
+	return -1
+
+
+# --- Flugplan ---------------------------------------------------------------------------
+
+## Wellen: meist Bomberverbände im Keil, jede dritte Welle schnelle Jäger. Abwechselnd aus Ost
+## und West, leicht schräg. Mehr Teams -> etwas größere Verbände.
+func make_schedule(seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 7 + 13
+	planes.clear()
+	var half_width := team_count * ZONE_SPACING / 2.0
+	var reach := half_width + 650.0
+	var t := 5.0
+	var wave := 0
+	while t < ROUND_TIME - 16.0:
+		var east := 1.0 if (wave + rng.randi_range(0, 1)) % 2 == 0 else -1.0
+		var heading := rng.randf_range(-0.38, 0.38)
+		var dir := Vector3(cos(heading) * east, 0.0, sin(heading))
+		var side := Vector3(-dir.z, 0.0, dir.x)
+		var center := Vector3(rng.randf_range(-half_width * 0.55, half_width * 0.55), 0.0, rng.randf_range(-80.0, 80.0))
+		var fighters := wave % 3 == 2
+		var kind := Kind.FIGHTER if fighters else Kind.BOMBER
+		var data: Dictionary = KINDS[kind]
+		var count := rng.randi_range(1, 2) + (1 if team_count > 2 else 0) if fighters \
+				else rng.randi_range(3, 4) + (1 if team_count > 2 else 0)
+		var speed := rng.randf_range(data["speed"].x, data["speed"].y)
+		var alt := rng.randf_range(115.0, 200.0) if fighters else rng.randf_range(150.0, 250.0)
+		for k in count:
+			# Keil: Führer vorn, dann abwechselnd links und rechts nach hinten versetzt
+			var rank := (k + 1) / 2
+			var lateral := (rank * 30.0) * (1.0 if k % 2 == 1 else -1.0) if k > 0 else 0.0
+			var back := rank * 26.0
+			if fighters:
+				lateral = rng.randf_range(-60.0, 60.0)
+				back = k * rng.randf_range(40.0, 90.0)
+			var origin := center - dir * (reach + back) + side * lateral
+			origin.y = alt + rng.randf_range(-6.0, 6.0) + (rng.randf_range(-30.0, 30.0) if fighters else 0.0)
+			planes.append({
+				"kind": kind, "t0": t, "t1": t + (2.0 * reach + back) / speed,
+				"origin": origin, "dir": dir, "speed": speed,
+				"weave": rng.randf_range(18.0, 34.0) if fighters else rng.randf_range(0.0, 5.0),
+				"freq": rng.randf_range(0.28, 0.45) if fighters else rng.randf_range(0.08, 0.15),
+				"phase": rng.randf_range(0.0, TAU),
+				"hp": data["hp"], "down_t": -1.0, "down_pos": Vector3.ZERO, "down_vel": Vector3.ZERO,
+			})
+		t += rng.randf_range(11.0, 15.5)
+		wave += 1
+
+
+static func points(kind: int) -> int:
+	return KINDS[kind]["points"]
+
+
+# --- Flugbahnen -------------------------------------------------------------------------
+
+## Fliegt das Flugzeug zur Zeit t (und ist nicht abgeschossen)?
+func is_flying(i: int, t: float) -> bool:
+	var p: Dictionary = planes[i]
+	return p["down_t"] < 0.0 and t >= p["t0"] and t <= p["t1"]
+
+
+func position(i: int, t: float) -> Vector3:
+	var p: Dictionary = planes[i]
+	var s: float = t - p["t0"]
+	var dir: Vector3 = p["dir"]
+	var side := Vector3(-dir.z, 0.0, dir.x)
+	var w: float = p["freq"] * s + p["phase"]
+	return p["origin"] + dir * (p["speed"] * s) + side * (p["weave"] * sin(w)) + Vector3.UP * (2.5 * sin(0.37 * s + p["phase"]))
+
+
+func velocity(i: int, t: float) -> Vector3:
+	var p: Dictionary = planes[i]
+	var s: float = t - p["t0"]
+	var dir: Vector3 = p["dir"]
+	var side := Vector3(-dir.z, 0.0, dir.x)
+	var w: float = p["freq"] * s + p["phase"]
+	return dir * p["speed"] + side * (p["weave"] * p["freq"] * cos(w)) + Vector3.UP * (2.5 * 0.37 * cos(0.37 * s + p["phase"]))
+
+
+## Lage im Flug: Nase in Flugrichtung (-Z), in Kurven hängt es in der Kurve.
+func basis(i: int, t: float) -> Basis:
+	var p: Dictionary = planes[i]
+	var s: float = t - p["t0"]
+	var forward := velocity(i, t).normalized()
+	var side_accel: float = -p["weave"] * p["freq"] * p["freq"] * sin(p["freq"] * s + p["phase"])
+	var roll := atan2(side_accel, GRAVITY) * 1.4
+	return Basis.looking_at(forward, Vector3.UP).rotated(forward, -roll)
+
+
+## Abgeschossen: fällt mit dem letzten Schwung, immer steiler.
+func crash_position(i: int, t: float) -> Vector3:
+	var p: Dictionary = planes[i]
+	var s := maxf(0.0, t - p["down_t"])
+	return p["down_pos"] + p["down_vel"] * (s * 0.85) + Vector3.DOWN * (0.5 * CRASH_GRAVITY * s * s)
+
+
+## Zeitpunkt des Aufschlags am Boden (y = 0)
+func crash_ground_time(i: int) -> float:
+	var p: Dictionary = planes[i]
+	var vy: float = p["down_vel"].y * 0.85
+	var y0: float = p["down_pos"].y
+	var a := 0.5 * CRASH_GRAVITY
+	return p["down_t"] + (vy + sqrt(vy * vy + 4.0 * a * y0)) / (2.0 * a)
+
+
+func crash_basis(i: int, t: float) -> Basis:
+	var p: Dictionary = planes[i]
+	var s := maxf(0.0, t - p["down_t"])
+	var vel: Vector3 = p["down_vel"] * 0.85 + Vector3.DOWN * (CRASH_GRAVITY * s)
+	var forward := vel.normalized()
+	var up := Vector3.UP if absf(forward.y) < 0.98 else Vector3.FORWARD
+	return Basis.looking_at(forward, up).rotated(forward, s * (1.6 if i % 2 == 0 else -1.6))
+
+
+## Abschuss festhalten (Server und Clients gleich)
+func shoot_down(i: int, t: float) -> void:
+	var p: Dictionary = planes[i]
+	p["down_pos"] = position(i, t)
+	p["down_vel"] = velocity(i, t)
+	p["down_t"] = t
+	p["hp"] = 0
+
+
+# --- Richten, Ballistik, Treffer ------------------------------------------------------------
+
+## Richtung aus Seite (yaw, 0 = -Z) und Höhe (pitch)
+static func aim_dir(yaw: float, pitch: float) -> Vector3:
+	return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+
+
+static func yaw_pitch(dir: Vector3) -> Vector2:
+	return Vector2(atan2(-dir.x, -dir.z), asin(clampf(dir.y, -1.0, 1.0)))
+
+
+func muzzle(station: int, dir: Vector3) -> Vector3:
+	return stations[station]["pos"] + Vector3.UP * GUN_PIVOT_HEIGHT + dir * MUZZLE
+
+
+func light_origin(station: int) -> Vector3:
+	return stations[station]["pos"] + Vector3.UP * LIGHT_PIVOT_HEIGHT
+
+
+static func shell_position(origin: Vector3, dir: Vector3, s: float) -> Vector3:
+	return origin + dir * (SHELL_SPEED * s) + Vector3.DOWN * (0.5 * GRAVITY * s * s)
+
+
+## Welches fliegende Flugzeug trifft die Strecke a->b zur Zeit t? -1 = keins.
+func hit_test(a: Vector3, b: Vector3, t: float) -> int:
+	var best := -1
+	var best_along := INF
+	for i in planes.size():
+		if not is_flying(i, t):
+			continue
+		var data: Dictionary = KINDS[planes[i]["kind"]]
+		var c := position(i, t)
+		var closest := Geometry3D.get_closest_point_to_segment(c, a, b)
+		if closest.distance_to(c) > data["radius"]:
+			continue
+		var inv := basis(i, t).inverse()
+		var along := _segment_box(inv * (a - c), inv * (b - c), data["half"])
+		if along >= 0.0 and along < best_along:
+			best_along = along
+			best = i
+	return best
+
+
+## Schnitt einer Strecke mit einem Quader um den Ursprung: Anteil der Strecke bis zum Eintritt
+## (0..1) oder -1.
+static func _segment_box(a: Vector3, b: Vector3, half: Vector3) -> float:
+	var t0 := 0.0
+	var t1 := 1.0
+	var d := b - a
+	for axis in 3:
+		if absf(d[axis]) < 0.000001:
+			if absf(a[axis]) > half[axis]:
+				return -1.0
+			continue
+		var u := (-half[axis] - a[axis]) / d[axis]
+		var v := (half[axis] - a[axis]) / d[axis]
+		t0 = maxf(t0, minf(u, v))
+		t1 = minf(t1, maxf(u, v))
+		if t0 > t1:
+			return -1.0
+	return t0
+
+
+## Wie hell steht ein Punkt (Flugzeug mit Radius radius) im Lichtkegel? 0..1
+static func lit_amount(origin: Vector3, dir: Vector3, point: Vector3, radius: float) -> float:
+	var v := point - origin
+	var along := v.dot(dir)
+	if along <= 0.0 or along > BEAM_RANGE:
+		return 0.0
+	var off := (v - dir * along).length()
+	var beam := BEAM_START_RADIUS + along * tan(BEAM_HALF_ANGLE)
+	return clampf((beam + radius * 0.45 - off) / (radius * 0.5), 0.0, 1.0)
+
+
+## Vorhalt für Bots: Richtung, in die man schießen muss, um i zur Zeit t zu treffen.
+func lead_dir(from: Vector3, i: int, t: float) -> Vector3:
+	var flight := 0.0
+	var target := position(i, t)
+	for k in 4:
+		target = position(i, t + flight)
+		flight = from.distance_to(target) / SHELL_SPEED
+	target.y += 0.5 * GRAVITY * flight * flight
+	return (target - from).normalized()

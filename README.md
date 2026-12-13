@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“ und „Mongo-Mechs“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Wer war's?“, „Zombie-Seuche“, „Flugzeuge abschießen“ und „Mongo-Mechs“.
 
 ## Ordnerstruktur
 
@@ -367,6 +367,10 @@ Damit kein Team im Nachteil ist, gibt es Teams nur, wenn alle **exakt gleich gro
 | 10 | 2 × 5 |
 | 12 | 2 × 6, 3 × 4 oder 4 × 3 |
 | 1–3, 5, 7, 11 | nur solo |
+
+Ausnahme: Ein Minispiel mit `uneven_teams = true` in der `info.tres` gleicht selbst aus und bekommt
+auch Teams, die sich um einen Spieler unterscheiden (z. B. 5 Spieler: 3 gegen 2, 11 Spieler: 4/4/3;
+jedes Team mindestens 2, `Teams.team_counts`). Bisher nur „Flugzeuge abschießen“.
 
 Kann ein Minispiel beides, lost der Server vor der Runde aus: erst Solo oder Team (50:50),
 dann eine der möglichen Aufteilungen. Die Spieler werden zufällig verteilt. Die Auslosung
@@ -937,7 +941,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Der Gegner wandert dadurch bis zu 15° im Blickfeld hin und her, für beide gleich. Die Kamera
   schwenkt mit dem Pferd, die Maus dreht relativ dazu. Schießzeit 10 s; trifft niemand, reiten sie in
   der Wiederholung langsamer. Treffer aufs Pferd zählen nicht.
-  - `ride.gd` ist die Bahn als Funktion der Serverzeit, `server_clock.gd` schätzt diese auf den
+  - `ride.gd` ist die Bahn als Funktion der Serverzeit, `minigames/shared/server_clock.gd` schätzt diese auf den
     Clients. Ein Schuss nennt die Serverzeit, die der Schütze gerade sah; der Server prüft die
     Körperbox zu genau diesem Zeitpunkt (höchstens 0,6 s zurück). Der Ping ändert also nichts am
     Zielen. Wer zuerst trifft, entscheidet wie zu Fuß die Ankunft beim Server.
@@ -1157,7 +1161,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 - **Turnier:** Wer weiter kommt, ist besser; Verlierer derselben Runde teilen sich den Platz.
 - **Netzwerk:** Bahn und Zeiger sind Funktionen der Serverzeit (`ritter_rules.gd`); der Server
   schickt je Ritt nur Startzeit, Phasen und Tempo, die Uhr gleichen die Clients wie beim Showdown
-  ab (`minigames/showdown/server_clock.gd`, ebenso das Pferd `horse.gd`). Beim Senken schickt der
+  ab (`minigames/shared/server_clock.gd`, ebenso das Pferd `horse.gd`). Beim Senken schickt der
   Client die Serverzeit, die er gerade sah; der Server rechnet den Zeiger zu dieser Zeit (höchstens
   0,5 s zurück, nie vor dem Start, nie nach dem Zusammenstoß). Keine Figuren-Synchronisation,
   daher auch kein Eintrag in `core/remote_motion.gd`.
@@ -1300,7 +1304,7 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Kartrennen, Seifenkistenrennen, Rocket Mongos |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Zombie-Seuche, Kartrennen, Seifenkistenrennen, Rocket Mongos |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs |
 | aus (bisheriger Puffer) | alle anderen |
 
@@ -1846,6 +1850,95 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   `tools/rocket_mongos_lauf.sh AUSGABE [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]` (Spielzeit zum Testen
   kürzer mit `--rocket-time S`).
 
+## Zombie-Seuche
+
+- Nur solo, ab 3 Spielern (`minigames/zombie_seuche/`; bis 12, die Karte wächst mit). Ein zufälliger
+  Spieler ist **Patient null** und steht die ersten 3 s still. Wen ein Zombie berührt (waagerecht
+  1,2 m, höchstens 1,6 m Höhenunterschied), der wird selbst zum Zombie und jagt mit. Frisch
+  Angesteckte verwandeln sich 1,2 s lang (stehen still, stecken niemanden an). Zombies sind grünlich
+  eingefärbt, tragen ein giftgrünes Stirnband (der Name wird grün), leuchten schwach und strecken die
+  Arme vor.
+- **Zeit:** 60 s bei 2 Spielern, je weiterem Spieler 5 s mehr (`time_limit`, 12 Spieler = 110 s).
+  Sind alle angesteckt, endet die Runde sofort. **Wertung:** Wer länger gesund bleibt, ist besser;
+  wer bei Zeitablauf noch gesund ist, teilt sich Platz 1. Bei gleicher Zeit zählen die eigenen
+  Ansteckungen. Patient null ist damit meist Letzter. Gehen alle Zombies, haben die Gesunden überlebt.
+- **Zombies werden schneller** (Stufen nach Anteil der Zeit, `STAGE_AT`/`STAGE_SPEED`): 100 %, ab 35 %
+  108 %, ab 60 % 117 %, ab 80 % 128 % des normalen Lauftempos; jede Stufe wird angesagt.
+- **Baseballschläger** (ab 40 % der Zeit, alle 7 s einer, höchstens 1 + Spieler/4 gleichzeitig): liegen
+  an freien Stellen mit leuchtendem Ring und Lichtstrahl. Gesunde heben sie im Vorbeilaufen auf (1,3 m,
+  einer pro Person). `primary` (Linksklick) schlägt in Kamerarichtung (Kegel ±70°, 2,7 m, 0,7 s
+  Abklingzeit). Ein Treffer stößt den Zombie weg und **betäubt ihn 1,8 s** (kann nicht laufen und
+  niemanden anstecken), **keine Heilung**. Nach 3 Schwüngen mit Treffer zerbricht der Schläger; wer
+  angesteckt wird, verliert ihn.
+- **Karte** (`zombie_map.gd`): verlassene Kreuzung bei Nacht mit Brunnen in der Mitte, zwei Straßen mit
+  liegengebliebenen Autos, Häusern in den Ecken, Kisten, Fässern, Bäumen und vier Laternen. Aufbau aus
+  fester Saat und Spielerzahl (auf allen Rechnern gleich). Niedrige Mauer rundherum, darüber eine
+  unsichtbare 40 m hohe Wand. Startplätze im Kreis um den Brunnen.
+- **Server entscheidet:** Ansteckungen prüft er an den Figuren, die er kennt (wie die Heiße Kartoffel);
+  Schläger würfelt, vergibt und prüft er (`_rpc_swing`: Absender gesund, hat Schläger, Abklingzeit,
+  Reichweite, Kegel). Ereignisse gehen per RPC an alle. Den Stoß eines getroffenen Zombies führt
+  dessen eigener Rechner aus; der Server sperrt ihn so lange für Ansteckungen. Fremde Figuren werden
+  vorausgerechnet (Netz-Sync, Standard Extrapolation).
+- Bots: Gesunde fliehen vor nahen Zombies (je näher, desto stärker), meiden die Mauer, holen Schläger,
+  wenn kein Zombie nah ist, und schlagen aus der Nähe zu. Zombies laufen dem nächsten Gesunden
+  entgegen. Beide weichen Hindernissen seitlich aus.
+- Töne: vorhandene (`verwandeln`, `tung_wurf`, `tung_schlag`, `item_da`, `item`, `broeckeln`,
+  `lampe_stufe`, `gong`).
+- Tests: `godot --headless --path . res://tools/zombie_seuche_test.tscn` (Regeln mit bis zu 12 Spielern:
+  Karte, Start, Schonzeit, Berührung, Verwandlung, Stufen, Schläger, Treffer, Betäubung, Zerbrechen,
+  Ende, Wertung, Weggehen, Bots) und über das Netz `tools/zombie_seuche_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
+  (Server und Bots: derselbe Patient null, dieselben Ansteckungen, gleich viele Schläger, Schwünge,
+  Treffer und Stufen auf jedem Rechner, dasselbe Ende).
+- Menübild `assets/modi/zombie_seuche.webp`: echtes Spielbild (Software-Grafik, 8 Spieler, 3 Zombies).
+
+## Flugzeuge abschießen
+
+Nachtgefecht gegen Bomber (Kennung `flugabwehr`, `minigames/flugabwehr/`): Feindliche Verbände
+überfliegen die Stellungen, jedes Team holt mit 2-cm-Flak und Flakscheinwerfern so viele herunter wie
+möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
+
+- **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
+  es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
+- **Rollen** (ausgelost mit der Saat der Runde, auf allen Rechnern gleich, `rules.gd`): Jedes Team hat
+  gleich viele Flakgeschütze, halb so viele wie das kleinste Team Spieler hat (mindestens eins). Alle
+  übrigen bedienen Scheinwerfer, ein größeres Team hat also einen Scheinwerfer mehr.
+- **Gelände** (`field.gd`): Die Zonen der Teams liegen nebeneinander (210 m Abstand), dazwischen eine
+  24 m hohe Bruchsteinmauer mit Nadelwald auf beiden Seiten. Die Flugzeuge kreuzen alle Zonen, alle
+  schießen auf dieselben. Bäume und Sandsäcke sind MultiMeshes.
+- **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s, abwechselnd
+  aus Ost und West, leicht schräg. Bomber (zweimotorig, 10 Treffer, 3 Punkte) fliegen im Keil auf
+  150–250 m, jede dritte Welle sind es Jäger (4 Treffer, 2 Punkte, schneller, schlingern). Bahnen
+  sind Funktionen der Spielzeit; ohne Licht sind sie nur dunkle Schattenrisse vor Mond und Wolken
+  mit glimmenden Auspuffflammen und zu hören (3D-Motorbrummen). Im Lichtkegel leuchtet die Haut
+  silbrig auf (für **alle** Teams, Licht hilft also auch dem Gegner). Abgeschossene stürzen brennend
+  ab und explodieren am Boden.
+- **2-cm-Flak 38** (`flak38.gd`): Dreibein mit Stellspindeln, Oberlafette mit Schild (links niedriger
+  für das Visier), Sitz, Handräder, Stangenmagazin, Mündungsfeuerdämpfer. Ego-Sicht durch das
+  Schwebekreisvisier, kein Fadenkreuz: Der innere Ring ist der Vorhalt für Bomber, der äußere für
+  Jäger. Kadenz 450 Schuss/min, Magazin 20 Schuss, Wechsel 3 s (automatisch, wenn leer, oder
+  **R**). Granate 560 m/s mit Fallkurve, Leuchtspur, nach 2,6 s Selbstzerlegung (kleiner Blitz).
+- **Flakscheinwerfer 34, 150 cm** (`searchlight.gd`): Trommel mit Kühlrippen, Streifenglas,
+  Lüfterhaube, Gabel, Handräder, Maschinensatz mit Kabel. Kamera hinter und neben der Lampe.
+  Der Kegel (`beam.gdshader`) rechnet für jeden Bildpunkt, wie weit der Blick durch das Licht
+  läuft (Sehne durch den Kegel): weicher Rand, längs gesehen hell, Vorwärtsstreuung (gegen die
+  Lampe heller), Dunst schluckt mit der Entfernung, ziehende Schwaden, weich an Flugzeugen und
+  Boden. Dazu ein echtes `SpotLight3D` und ein Blendfleck, wenn man in die Lampe schaut.
+- **Richten:** Maus (mit `Settings.mouse("first_person")`), **rechte Maustaste** fein. Das Gerät
+  folgt mit begrenzter Geschwindigkeit und Trägheit (Flak flott, Scheinwerfer träge); die Handräder
+  drehen sich mit, dazu Kurbelgeräusch.
+- **Wertung:** Den Abschuss bekommt das Team mit dem letzten Treffer. Der Feed nennt Schützen und
+  wer das Flugzeug gerade im Licht hatte.
+- **Netz:** Alle rechnen Flugplan und Bahnen aus der Saat und der Spielzeit; Clients schätzen dazu
+  die Serveruhr (`minigames/shared/server_clock.gd`). Richtungen gehen 15-mal pro Sekunde zum
+  Server und von dort an alle. Jeder Schuss nennt die Spielzeit, zu der er fiel; der Server rechnet
+  die Granate ab da nach (höchstens 0,4 s zurück), prüft Kadenz und Magazin und meldet Treffer und
+  Abschüsse. Leuchtspuren und Lichtkegel zeichnet jeder Client selbst.
+- **Bots:** Flak sucht das nächste (am liebsten angestrahlte) Flugzeug, hält mit Vorhalt drauf und
+  schießt, wenn das Rohr passt. Scheinwerfer folgen dem nächsten Flugzeug oder suchen den Himmel ab.
+- **Sounds** (`tools/sounds_erzeugen.py`): `flak_schuss`, `flak_nachladen`, `flak_leer`,
+  `flak_detonation`, `flak_treffer`, `kurbel`, `scheinwerfer_an`, `scheinwerfer` (Bogenlampe),
+  `bomber`, `jaeger`, `sirene` (Fliegeralarm zum Start), `absturz`.
+
 ## Mongo-Mechs
 
 - Solo und Team, 2 bis 12 Spieler (`minigames/mongo_mechs/`). Erst bauen sich alle in 25 s einen
@@ -1950,6 +2043,7 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    `supports_solo`, `supports_teams`, `min_players`, `max_players` und
    `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2),
    `team_sizes` (mehrere erlaubte Größen, z. B. 2 und 3; geht keine auf, wird solo gespielt),
+   `uneven_teams` (Teams dürfen sich um einen Spieler unterscheiden, das Spiel gleicht selbst aus),
    `emotes_while_playing` (siehe „Emotes“) und `off_by_default` (anfangs ausgeschaltet, kommt
    erst dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet).
    In der Regel gilt `max_players = 12` (so viele lässt der Server zu); mit 2 bis 12 Spielern prüft es

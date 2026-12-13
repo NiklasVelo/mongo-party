@@ -194,10 +194,10 @@ func _test_minigame(info: MinigameInfo) -> void:
 		for mutation in info.mutations:
 			if count >= mutation.min_players:
 				await _play(info, count, 0, mutation.id)
-		for team_count in Teams.valid_team_counts(count):
+		for team_count in Teams.team_counts(count, info.uneven_teams):
 			var size := count / team_count
-			if info.supports_teams and team_count <= info.max_teams and (info.team_size <= 0 or info.team_size == size) \
-					and (info.team_sizes.is_empty() or info.team_sizes.has(size)):
+			if info.supports_teams and team_count <= info.max_teams and (info.uneven_teams or (info.team_size <= 0 or info.team_size == size) \
+					and (info.team_sizes.is_empty() or info.team_sizes.has(size))):
 				await _play(info, count, team_count, "")
 	print("%-18s %.1f s" % [info.id, (Time.get_ticks_msec() - begin) / 1000.0])
 

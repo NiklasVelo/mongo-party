@@ -7,7 +7,7 @@ extends Node
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/showdown/showdown.tscn")
 const Ride := preload("res://minigames/showdown/ride.gd")
-const ServerClock := preload("res://minigames/showdown/server_clock.gd")
+const ServerClock := preload("res://minigames/shared/server_clock.gd")
 
 var _failed := 0
 var _checks := 0

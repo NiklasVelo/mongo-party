@@ -25,6 +25,9 @@ enum Record { NONE, HIGHEST, FASTEST }
 @export_range(0, 4) var team_size := 0
 ## Mehrere erlaubte Teamgrößen (z. B. 2 und 3); geht keine auf, wird solo gespielt. Leer = egal.
 @export var team_sizes: PackedInt32Array = []
+## Teams dürfen sich um einen Spieler unterscheiden (z. B. 5 Spieler: 3 gegen 2). Nur, wenn das
+## Minispiel das selbst ausgleicht; team_size/team_sizes gelten dann nicht.
+@export var uneven_teams := false
 ## Eigene Team-Namen und -Farben für dieses Minispiel (leer = Standard aus Teams).
 @export var team_names: PackedStringArray = []
 @export var team_colors: PackedColorArray = []
