@@ -41,6 +41,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Scharfschützen | Zielt nur auf Gegner mit freier Sichtlinie (Raycast gegen das Level); sieht er niemanden, schaut er nach 0,5 s neu. Zielfehler und Schussabstand nach Stärke. |
 | Lasertag | Zielwahl nur unter sichtbaren Gegnern (Raycast). Ohne Sicht läuft der Bot zur letzten bekannten Position, danach zu zufälligen Startpunkten (Wegpunkte der Karte). Reaktionszeit und Zielwackeln nach Stärke. |
 | Tung Tung Tung Sahur | Jäger läuft zum nächsten sichtbaren Gejagten (Raycast gegen Säulen/Wände), sonst zur letzten gesehenen Stelle, danach zu zufälligen Punkten der Bahn. Reaktionszeit nach dem Sichten und Schlagfehler nach Stärke. Gejagte holen Kisten auf dem Bahnsteig, werfen/legen Fallen und zünden bei Nähe den Boost. |
+| Kaiju-Alarm | Monster: läuft zum nächsten großen Haus und haut darauf, stampft bei Armee in der Nähe, Strahl auf Fahrzeuge oder eine Häuserreihe; Wartezeit ×Reaktion, Zielfehler nach Stärke. Armee: startet zuerst den Mecha, steigt in freie Panzer und Jets, sucht sonst einen Platz mit freier Sicht im Ring um das Monster (Wegpunkte über die Straßenkreuzungen) und schießt nach einer Reaktionszeit; Zielfehler nach Stärke. |
 
 Alle anderen Minispiele haben Bots wie bisher, ohne Stärke.
 
