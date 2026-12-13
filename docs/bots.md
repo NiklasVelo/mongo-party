@@ -48,6 +48,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Tung Tung Tung Sahur | Jäger läuft zum nächsten sichtbaren Gejagten (Raycast gegen Säulen/Wände), sonst zur letzten gesehenen Stelle, danach zu zufälligen Punkten der Bahn. Reaktionszeit nach dem Sichten und Schlagfehler nach Stärke. Gejagte holen Kisten auf dem Bahnsteig, werfen/legen Fallen und zünden bei Nähe den Boost. |
 | Kaiju-Alarm | Monster: läuft zum nächsten großen Haus und haut darauf, stampft bei Armee in der Nähe, Strahl auf Fahrzeuge oder eine Häuserreihe; Wartezeit ×Reaktion, Zielfehler nach Stärke. Armee: startet zuerst den Mecha, steigt in freie Panzer und Jets, sucht sonst einen Platz mit freier Sicht im Ring um das Monster (Wegpunkte über die Straßenkreuzungen) und schießt nach einer Reaktionszeit; Zielfehler nach Stärke. |
 
+| Leck im U-Boot | Bedenkzeit nach dem Alarm (0,5–3 s) ×Reaktion. Danach ein zufälliger Raum (30 % bleiben, wenn sie schon in einem stehen), Weg über die Mittellinie durch die Gänge. |
 Alle anderen Minispiele haben Bots wie bisher, ohne Stärke.
 
 ## Testen

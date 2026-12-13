@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“ und „Mongo-Börse“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“ und „Leck im U-Boot“.
 
 ## Ordnerstruktur
 
@@ -1249,6 +1249,34 @@ für Mongo Party angepasst.
   Ablauf, ungültige Eingaben, Abgänge, Zeitablauf, Bild mit 12 Spielern), über das Netz
   `tools/stichfest_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
+## Leck im U-Boot
+
+- Idee eines Mitspielers aus der Discord-Runde. Alle stecken in einem sinkenden U-Boot mit vier Räumen
+  hintereinander, vom Bug zum Heck: Torpedoraum, Mannschaftsquartier, Kommandozentrale,
+  Maschinenraum (je 9 x 8 m, Möbel nur an den Wänden). Zwischen zwei Räumen liegt ein kurzer Gang
+  (2,4 m) mit je einer Luke an beiden Enden. Schilder an den Stirnwänden und eine Leiste unten
+  zeigen, welcher Raum wo ist und wie viele Spieler gerade drinstehen.
+- Jede Runde: Sirene, rot flackerndes Licht und ein Countdown (1. Runde 20 s, dann 15 s, ab Runde 6
+  12 s, ab Runde 9 10 s). Bei null fahren alle Luken zu und zufällig läuft ein Raum voll, jede
+  zweite Runde zwei (nie alle vier); die Gänge laufen immer voll. Raus ist, wer in einem
+  gefluteten Raum oder in keinem Raum steht. Danach pumpen die Lenzpumpen ab, die Luken gehen auf,
+  die nächste Runde beginnt. Schubsen gibt es nicht.
+- Sieg: Der Letzte gewinnt. Erwischt es alle Übrigen zugleich, gewinnen alle, die vor dieser
+  Runde noch dabei waren (wie Woolblock). Wer in derselben Runde ausscheidet, teilt den Platz. Nur
+  solo, 2 bis 12 Spieler; Zeitlimit 300 s, danach gewinnen alle Übrigen gemeinsam.
+- Regeln ohne Szene in `uboot_rules.gd` (Grundriss, wer wo steht, Countdown, Auslosung, Siegregel),
+  Aussehen in `uboot_look.gd` (alles aus Code; das Wasser ist immer sichtbar und liegt trocken unter
+  dem Boden, damit sein Shader schon beim Laden kompiliert).
+- **Netzwerk:** Der Server sagt die Runde an, liest beim Schließen der Luken die zuletzt gemeldeten
+  Positionen (`AvatarSync.get_raw_position`), lost die Räume aus und schickt geflutete Räume und
+  Ausgeschiedene an alle. Die Bewegung ist wie überall client-autoritativ (AvatarSync).
+- Test: `godot --headless --path . res://tools/uboot_flut_test.tscn` (Regeln, Level, eine ganze
+  Partie, alle zugleich raus, Verlassen, Zeitablauf, Bot). Über das echte Netz mit Bots:
+  `tools/uboot_flut_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle Rechner sehen dieselben Räume und
+  dasselbe Ende).
+- Bots wählen nach einer kurzen Bedenkzeit einen zufälligen Raum (oder bleiben manchmal, wo sie
+  sind), laufen über die Mittellinie durch die Gänge hin und bleiben im freien Mittelstreifen stehen.
+- Das Menübild ist gezeichnet (Schnitt durch das Boot), kein Bildschirmfoto.
 ## Mongo-Börse
 
 Kurzes, chaotisches Börsenspiel (Kennung `mongo_boerse`, `minigames/mongo_boerse/`). Spielspaß vor
