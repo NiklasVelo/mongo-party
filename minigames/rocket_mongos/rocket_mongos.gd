@@ -239,7 +239,7 @@ func _physics_process(delta: float) -> void:
 	elif _phase == Phase.PLAY:
 		_ball.step(delta, _arena)
 	_ball_offset = _ball_offset.lerp(Vector3.ZERO, 1.0 - exp(-10.0 * delta))
-	if not is_server() and _phase != Phase.OVER:
+	if not is_server() and _phase != Phase.OVER and _phase != Phase.WAIT:
 		_ping_timer -= delta
 		if _ping_timer <= 0.0:
 			_ping_timer = 1.0
@@ -540,7 +540,8 @@ func _server_tick(delta: float) -> void:
 	if _phase == Phase.PLAY or _phase == Phase.GOAL:
 		_server_rams(delta)
 	_broadcast_timer -= delta
-	if _broadcast_timer <= 0.0:
+	# Erst ab dem Anstoß senden: Im Intro haben langsame Clients das Minispiel noch nicht geladen
+	if _broadcast_timer <= 0.0 and _phase != Phase.WAIT:
 		_broadcast_timer = SEND_INTERVAL
 		var states := {}
 		for id: int in _net:
@@ -1061,8 +1062,8 @@ func _build_hud() -> void:
 	_hud.add_child(_center_label)
 	_hint_label = _label(20, Color(1, 1, 1, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.position = Vector2(-650, -40)
-	_hint_label.custom_minimum_size = Vector2(1300, 0)
+	_hint_label.position = Vector2(-560, -76)
+	_hint_label.custom_minimum_size = Vector2(960, 0)
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_hint_label)
 	_board = RichTextLabel.new()
