@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“ und „Stichfest“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“ und „Stichfest“.
 
 ## Ordnerstruktur
 
@@ -1313,11 +1313,11 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 | Standard | Minispiele |
 |---|---|
 | Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Zombie-Seuche, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
-| Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
+| Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs |
 | aus (bisheriger Puffer) | alle anderen |
 
 - **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Was der Server
-  prüft, bleibt unverändert. Sumo-Ring, Mongo-Panzer, Lasertag, Mongo Royale, Liga der Mongos und Scharfschützen binden die
+  prüft, bleibt unverändert. Sumo-Ring, Mongo-Panzer, Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen und Mongo-Mechs binden die
   Vorhersage mit `AvatarSync.use_remote_motion(id)` an, und zwar nur auf Clients: Auf dem Server
   (auch im Host-Modus) behalten die Figuren den alten Puffer, weil dort Treffer an ihnen geprüft
   werden. Der Flieger rechnet auf dem Server weiter mit den gemeldeten Zuständen (`_net`); die
@@ -1908,12 +1908,12 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft schiebt er in
   Richtung der Nase), **E** Ballkamera an/aus, **Mausrad gedrückt** nach hinten schauen.
 - **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 42 + 2,5 m je Spieler, Länge 62 + 3,5 m,
-  Torbreite 11 + 0,3 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 6 m hoch und 5,5 m
+  Torbreite 16 + 0,4 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 8,5 m hoch und 6,5 m
   tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
   (+100, 10 s) und 6 kleine (+25, 4 s). Startplätze: je Team eine Reihe in der eigenen Hälfte.
 - **Autos:** das Kart aus dem Kartrennen (also mit dem Auto aus der Kosmetik), lackiert in Teamfarbe,
   dazu eine leuchtende Antennenkugel in Teamfarbe. Fahrphysik ohne Physik-Engine (`car_physics.gd`):
-  16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 4/s).
+  16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 2,9/s).
 - **Ball** (`ball_physics.gd`): Radius 1,9 m, Schwerkraft 13 m/s², Abprall 0,62, höchstens 42 m/s.
   Ein Auto ist für den Ball eine Kapsel; der Stoß hängt von der Annäherung und dem Tempo des Autos ab
   (flacher als die Berührung, sonst flöge der große Ball fast nur nach oben).
@@ -1945,10 +1945,6 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
   verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
   gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
-- Mutation **„Zwei Bälle“** (20 %, `TWO_BALLS`): zwei Bälle zugleich, beim Anstoß je 7 m links und rechts
-  der Mitte. Sie prallen voneinander ab (`BallPhysics.collide_pair`, Server und Vorhersage gleich). Jeder
-  Ball hat eigenen Stoß-Abgleich (`_rpc_touch`/`_rpc_ball` mit Ballnummer); ein Tor mit einem von beiden
-  zählt, danach Anstoß mit beiden. Ballkamera und Bots nehmen den nächsten Ball.
 - **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N),
   Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
 - **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
@@ -2064,6 +2060,71 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   und `sirene` (echter Fliegeralarm, gemeinfrei, siehe `assets/sounds/QUELLEN.md`); erzeugt mit
   `tools/sounds_erzeugen.py`: `flak_nachladen`, `flak_leer`, `flak_detonation`, `flak_treffer`,
   `kurbel`, `scheinwerfer_an`, `scheinwerfer` (Bogenlampe), `bomber`, `jaeger`.
+
+## Mongo-Mechs
+
+- Solo und Team, 2 bis 12 Spieler (`minigames/mongo_mechs/`). Erst bauen sich alle in 25 s einen
+  Riesenroboter aus drei Teilen, dann 90 s Arena, jeder gegen jeden (oder Team gegen Team). Die
+  eigene Figur sitzt oben im offenen Cockpit, die Kamera ist Third-Person hinter dem Mech.
+- **Bauen:** Je Platz (Beine, Arm, Waffe) lost der Server für die Partie drei von fünf Teilen aus
+  (`MechParts.pick_options`, immer mindestens eine Fernwaffe); jeder klickt eines je Zeile an und
+  drückt „Fertig!“. Sind alle fertig, geht es nach 2 s los. Jeder startet mit einem zufälligen Mech
+  aus der Auswahl. Alle sehen die Mechs der anderen live mitwachsen.
+- **Teile** (`mech_parts.gd`, Werte dort; Grundwert 100 LP):
+
+  | Beine | Tempo | Sprung | LP |
+  |---|---|---|---|
+  | Läuferbeine | 105 % | 100 % | +15 |
+  | Spinnenbeine | 120 % | 120 % | −10 |
+  | Kettenlaufwerk | 80 % | nein | +45 |
+  | Räder | 138 % | 60 % | −20 |
+  | Stampfer | 70 % | 55 % | +70 |
+
+  | Arm | Wirkung |
+  |---|---|
+  | Schildarm | fängt 30 % jedes Treffers ab, Tempo 94 % |
+  | Boxarm | Rechtsklick: Schlag (18, 3,4 m, Rückstoß, alle 1,6 s), +10 LP |
+  | Düsenarm | Rechtsklick: Sprint in Laufrichtung (alle 3,5 s) |
+  | Reparaturarm | +6 LP/s, wenn man 2,5 s nicht getroffen wurde |
+  | Ladearm | Waffe feuert 35 % schneller |
+
+  | Waffe | Schaden | Reichweite | Takt | Eigenheit |
+  |---|---|---|---|---|
+  | Maschinenkanone | 4 | 24 m | 0,13 s | Dauerfeuer (Taste halten), leichte Streuung |
+  | Raketenwerfer | 26 | 34 m | 1,35 s | langsam (19 m/s), Explosion 3,2 m |
+  | Schrotkanone | 6 × 6 | 13 m | 0,95 s | Fächer |
+  | Plasmawerfer | 17 | 30 m | 0,7 s | – |
+  | Riesenhammer | 32 | 4,2 m | 1,05 s | Nahkampf mit Rückstoß |
+
+- **Aussehen** (`mech_look.gd`): jedes Teil aus Quadern und Zylindern, deutlich verschieden (Knie nach
+  hinten, vier Spinnenbeine, Ketten mit Laufrollen, Räder, Säulenbeine; Schild, Boxhandschuh, Düse
+  mit Flamme, Schraubenschlüssel, Munitionskiste; drehende MG-Läufe, Raketenkasten auf der Schulter …),
+  Rumpf in Spielerfarbe, 1,3-mal so groß wie der Bauplan. Zerstörte Mechs bleiben als dunkles Wrack stehen.
+- **Kampf:** Geschosse fliegen waagerecht in Höhe der Mündung (rechts am Mech), das Fadenkreuz zeigt,
+  wohin. Container, Säulen und der Block in der Mitte halten sie auf. Bei 0 LP ist man raus und schaut zu.
+  Teamkameraden treffen sich nie (auch nicht mit Raketen). Der Kampf endet nach 90 s oder 1,5 s,
+  nachdem nur noch eine Gruppe steht.
+- **Wertung:** Punkte = verursachter Schaden + 30 je Abschuss + 1 je überlebter Sekunde (wer bis zum
+  Schluss steht, bekommt die vollen 90). Die Punkte stehen oben rechts; daraus macht das Framework die
+  Plätze (im Team die Summe).
+- **Arena:** Betonplatz mit Mauern, 15 m + 0,9 m je Spieler halbe Kantenlänge, auf allen Rechnern gleich.
+  Startplätze auf einem Kreis, Teams nebeneinander.
+- **Netzwerk** (Hybrid wie Lasertag): Laufen ist client-autoritativ (`AvatarSync`, fremde Mechs
+  per Netz-Sync vorhergesagt). Schüsse, Treffer und Nahkampf gehören dem Server: Er prüft jeden Schuss
+  (Abklingzeit, Abschussort), rechnet Flugbahn und Treffer mit den neuesten gemeldeten Positionen und
+  schickt Schuss, Treffer, Lebenspunkte und Abschuss an alle. Wo ein Geschoss an der Wand endet, rechnet
+  jeder selbst (`MechParts.flight_time`); der eigene Schuss erscheint sofort und wird mit der Kennung
+  des Servers übernommen. Reparierte LP schickt der Server viermal je Sekunde.
+- **Bots** (`--bot`): wählen nach ein paar Sekunden zufällig und melden sich fertig, laufen auf den
+  nächsten Gegner zu, halten Abstand passend zur Waffe, laufen seitlich, umgehen Deckungen, schießen nur
+  mit freier Bahn (zielen aus der Mündung), schlagen oder sprinten mit dem Arm.
+- Tests: `godot --headless --path . res://tools/mongo_mechs_test.tscn` (Teile und Werte, Auswahl je
+  Partie, Geometrie, alle 125 Kombinationen bauen und bewegen, Bauphase und „Fertig“, Schüsse,
+  Abklingzeit, Abschussort, Deckung, Teams, Raketen-Fläche, Hammer, Boxarm, Schild, Düse, Reparatur,
+  Abschuss und Wrack, Bots, Wertung, Verlassen, 12 Spieler solo und in Teams), über das Netz
+  `tools/mongo_mechs_lauf.sh AUSGABEORDNER [PORT [BOTS [solo|team]]]` (überall dieselben Mechs,
+  Geschosse auf derselben Bahn, dieselben Abschüsse, Lebenspunkte und Endstand) und mit zwölf Bots
+  `tools/zwoelf_lauf.sh AUSGABEORDNER PORT mongo_mechs`.
 
 ## Ein neues Minispiel hinzufügen
 
