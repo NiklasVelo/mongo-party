@@ -9,8 +9,8 @@ extends RefCounted
 const WALL_HEIGHT := 9.0
 const CEILING := 22.0
 const CHAMFER := 9.0
-const GOAL_HEIGHT := 6.0
-const GOAL_DEPTH := 5.5
+const GOAL_HEIGHT := 8.5
+const GOAL_DEPTH := 6.5
 const POST_RADIUS := 0.35
 const PAD_RADIUS := 1.6
 const BIG_PAD_BOOST := 100.0
@@ -20,7 +20,7 @@ const SMALL_PAD_COOLDOWN := 4.0
 
 var width := 50.0
 var length := 72.0
-var goal_width := 12.0
+var goal_width := 17.0
 ## Boostfelder: [{ "pos": Vector3, "big": bool }]
 var pads: Array[Dictionary] = []
 ## Leuchtende Kugeln der Felder (nur mit Optik), Index wie pads
@@ -32,7 +32,7 @@ func setup(player_count: int) -> void:
 	var n := clampi(player_count, 2, 12)
 	width = 42.0 + 2.5 * n
 	length = 62.0 + 3.5 * n
-	goal_width = 11.0 + 0.3 * n
+	goal_width = 16.0 + 0.4 * n
 	pads.clear()
 	var hx := width * 0.5 - 4.5
 	for sx in [-1.0, 1.0]:

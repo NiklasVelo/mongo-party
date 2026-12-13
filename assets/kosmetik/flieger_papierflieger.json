@@ -2,7 +2,7 @@
 	"name": "Papierflieger",
 	"description": "Im Matheunterricht gefaltet, jetzt mit Maschinengewehr.",
 	"slot": "plane",
-	"unlock": {"type": "matches", "count": 2},
+	"unlock": {"type": "win_minigame", "minigame": "flieger", "count": 10},
 	"propeller": {"pos": [0, 0.15, -2.92], "size": 1.4},
 	"parts": [
 		{"shape": "box", "color": "spieler_hell", "pos": [0, 0.15, 0.3], "rot": [-90, 0, 0], "size": [7.0, 6.2, 0.06], "taper": 0.0},
