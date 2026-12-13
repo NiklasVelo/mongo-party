@@ -31,6 +31,8 @@ var _next_id := 1
 var _next_drop := FIRST_DROP
 var _drop_times: Array[float] = [] # nur Server
 var _contents: Dictionary = {}   # nur Server: Kiste -> Array von Gegenständen
+var _locks: Dictionary = {}      # nur Server: Gegenstand -> [Spieler, Sperre bis Uhrzeit]; der Ablegende hebt ihn nicht gleich wieder auf
+var _own_locks: Dictionary = {}  # eigener Rechner: Gegenstand -> Sperre bis (Sekunden), nur für die Anzeige
 var _snapshot_sent: Dictionary = {} # nur Server: wer den Anfangsstand schon hat
 var _hum: AudioStreamPlayer3D
 
@@ -254,9 +256,11 @@ func _drop_spot(circle: Array) -> Vector3:
 
 
 ## Gegenstand nehmen. Liefert ihn (und entfernt ihn von der Karte) oder {}.
-func server_take(id: int, from: Vector3) -> Dictionary:
+func server_take(id: int, from: Vector3, taker := -1) -> Dictionary:
 	var entry: Dictionary = items.get(id, {})
 	if entry.is_empty() or not can_reach(from, entry["pos"], Rules.SERVER_REACH):
+		return {}
+	if _locks.has(id) and _locks[id][0] == taker and _game.clock() < _locks[id][1]:
 		return {}
 	server_remove(id)
 	return entry["item"]
@@ -268,7 +272,7 @@ func server_remove(id: int) -> void:
 
 
 ## Gegenstände rund um pos auf den Boden legen (Blickwinkel in x/z-Ebene).
-func spill(list: Array, pos: Vector3, angle: float) -> void:
+func spill(list: Array, pos: Vector3, angle: float, owner := -1) -> void:
 	if list.is_empty():
 		return
 	var ids: Array = []
@@ -278,6 +282,31 @@ func spill(list: Array, pos: Vector3, angle: float) -> void:
 		ids.append(_next_id)
 		_next_id += 1
 	_broadcast(&"_rpc_added", _pack_items(ids))
+	if owner >= 0:
+		_lock_for(owner, ids)
+
+
+## Der Spieler hat das selbst abgelegt: er hebt es PICKUP_LOCK Sekunden lang nicht auf (der Server
+## prüft, der Rechner des Spielers bietet es in der Zeit nicht an).
+func _lock_for(owner: int, ids: Array) -> void:
+	for id: int in ids:
+		_locks[id] = [owner, _game.clock() + Rules.PICKUP_LOCK]
+	if not NetworkManager.is_dedicated_server() and owner == NetworkManager.local_id():
+		_rpc_lock(PackedInt32Array(ids))
+	elif NetworkManager.is_peer_connected(owner):
+		_rpc_lock.rpc_id(owner, PackedInt32Array(ids))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_lock(ids: PackedInt32Array) -> void:
+	var until := Time.get_ticks_msec() / 1000.0 + Rules.PICKUP_LOCK
+	for id in ids:
+		_own_locks[id] = until
+
+
+## Bietet dieser Rechner den Gegenstand gerade nicht an (selbst abgelegt)?
+func is_locked_here(id: int) -> bool:
+	return _own_locks.has(id) and Time.get_ticks_msec() / 1000.0 < _own_locks[id]
 
 
 ## Punkt auf dem Boden neben pos, nicht hinter einer Wand.
@@ -370,6 +399,8 @@ func _add_item(id: int, item: Dictionary, pos: Vector3, animate := false) -> voi
 
 
 func _remove_item(id: int) -> void:
+	_locks.erase(id)
+	_own_locks.erase(id)
 	if items.has(id):
 		if items[id]["node"]:
 			items[id]["node"].queue_free()
@@ -389,6 +420,8 @@ func nearest(pos: Vector3) -> Dictionary:
 			best = { "chest": true, "id": index, "text": "Lootdrop öffnen" if is_drop(index) else "Kiste öffnen", "color": Rules.RARITY_COLORS[Rules.Rarity.GOLD], "pos": chest["pos"] }
 	for id: int in items:
 		var entry: Dictionary = items[id]
+		if is_locked_here(id):
+			continue
 		if _near(pos, entry["pos"]) < best_distance and can_reach(pos, entry["pos"], Rules.REACH):
 			best_distance = _near(pos, entry["pos"])
 			best = { "chest": false, "id": id, "text": Rules.label(entry["item"]), "color": Rules.color(entry["item"]), "pos": entry["pos"] }
