@@ -144,6 +144,10 @@ Wichtige Muster:
 
 Ideen für neue Modi stehen in `TODO.md`. **Erst umsetzen, wenn der Nutzer es ausdrücklich sagt.**
 
+Plan für bezahlte Kosmetik (Konten, Repo privat, Lizenz, Zahlungsanbieter):
+[`docs/monetizing-plan.md`](docs/monetizing-plan.md). **Nicht starten, auch keine Vorarbeiten,
+außer der Nutzer verlangt es ausdrücklich.** Die Ausarbeitung steht noch aus.
+
 Erledigt (Auswahl): alle Minispiele aus der README, Grafik-Runde (Forward+, VisualStyle,
 Outline, Lava, Oberflächen-Shader, Wind, Wolkenhimmel, Staub/Kamerastoß, Leuchten),
 Flieger-Cockpit, größerer Verstecken-Hof.
