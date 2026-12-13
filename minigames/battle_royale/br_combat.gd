@@ -256,13 +256,13 @@ func server_interact(id: int, is_chest: bool, number: int) -> bool:
 	var pos: Vector3 = _avatars.position_of(id)
 	if is_chest:
 		return _loot.server_open(number, pos)
-	var item := _loot.server_take(number, pos)
+	var item := _loot.server_take(number, pos, id)
 	if item.is_empty():
 		return false
 	stats["taken"] += 1
 	var left: Dictionary = fighters[id].take_in(item)
 	if not left.is_empty():
-		_loot.spill([left], pos, _facing_angle(id))
+		_loot.spill([left], pos, _facing_angle(id), id)
 	return true
 
 
@@ -279,7 +279,7 @@ func server_drop(id: int) -> void:
 		return
 	var item: Dictionary = fighters[id].drop_selected()
 	if not item.is_empty():
-		_loot.spill([item], _avatars.position_of(id), _facing_angle(id))
+		_loot.spill([item], _avatars.position_of(id), _facing_angle(id), id)
 
 
 ## Ausgeschieden oder gegangen: das ganze Inventar liegt da, wo der Spieler war.
