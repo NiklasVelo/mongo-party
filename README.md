@@ -1004,6 +1004,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Kleinschreibung zählt („Hund“ richtig, „hund“ falsch; Idee aus dem Discord), ebenso Umlaute
   und ß; nur ein großes ẞ gilt als ß. Die Ansage sagt das, und wer nur an Groß/klein scheitert,
   bekommt das als Hinweis. Was bei Zeitablauf dasteht, gilt auch ohne Enter.
+- Kurze Wörter: Wird vorgelesen (Sprachdatei da, nicht Schwäbisch/Zeichensalat), zieht `WordList.pick(level, MIN_SPOKEN_LENGTH)`
+  nur Wörter mit mindestens 4 Buchstaben (die Stimme spricht kürzere schlecht aus). Die Liste bleibt unverändert;
+  nur Stufe 1 hat 37 kurze Wörter, jede Stufe behält >200. Wäre eine Stufe leer, zählen wieder alle.
 - Sprachausgabe: Alle Wörter liegen als Ogg-Clips in **einer** Datei, `assets/woerter/spelling_bee.bin`
   (zlib-gepackt, rund 8 MB, Stimme „thorsten“ von Piper, CC0; Aufbau und Laden in
   `minigames/spelling_bee/word_audio.gd`). Jeder Rechner spielt die Clips selbst ab, so hören auch
