@@ -49,7 +49,9 @@ for bot in bots:
     for k in seen.keys() & server.keys():
         different += seen[k][0] != server[k][0]
         worst = max(worst, abs(seen[k][1] - server[k][1]))
-check(f"{len(server)} Bälle auf allen {len(bots) + 1} Rechnern ({missing} fehlen)", len(server) > 10 and missing == 0)
+# Wie viele Bälle fallen, hängt von der Länge der Runde ab (Bots schubsen sich zufällig früh hinaus);
+# der Test wirft selbst gezielte dazu, deshalb genügt eine Handvoll.
+check(f"{len(server)} Bälle auf allen {len(bots) + 1} Rechnern ({missing} fehlen)", len(server) >= 4 and missing == 0)
 check("überall an derselben Stelle und gleich groß", different == 0)
 check(f"überall zur selben Zeit (größter Abstand {worst * 1000:.0f} ms)", worst < 0.15)
 pushes = [(w[1], float(w[2])) for bot in bots for w in lines(bot, "STOSS")]

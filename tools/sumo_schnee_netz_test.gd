@@ -5,10 +5,16 @@ extends Node
 
 const MainScene := preload("res://core/main.tscn")
 
+## So viele gezielte Bälle wirft der Test, im Abstand von AIMED_GAP Sekunden Kampfzeit.
+const AIMED_BALLS := 6
+const AIMED_GAP := 1.0
+
 var _game: Node
 var _hits: Dictionary = {}
 var _knock := 0.0
 var _state := -1
+var _aimed := 0 # Wie viele Bälle der Test selbst gezielt geworfen hat
+var _aim_at := 0.0 # Kampfzeit des nächsten gezielten Balls
 
 
 func _ready() -> void:
@@ -23,8 +29,11 @@ func _process(_delta: float) -> void:
 		return
 	if game != _game:
 		_game = game
+		_aimed = 0
+		_aim_at = 0.0
 		game._snowballs.landed.connect(func(id: int, pos: Vector3, radius: float) -> void:
 			print("BALL %d %d %.3f,%.3f,%.3f,%.2f %.3f" % [game._round, id, pos.x, pos.y, pos.z, radius, _now()]))
+	_throw_aimed(game)
 	# Server: anerkannte Treffer
 	for id: int in game._last_snow:
 		if _hits.get(id, -1.0) != game._last_snow[id]:
@@ -48,3 +57,19 @@ func _physics_process(_delta: float) -> void:
 
 func _now() -> float:
 	return fmod(Time.get_unix_time_from_system(), 100000.0)
+
+
+## Nur Server: Die zufälligen Bälle der Mutation treffen in einer kurzen Runde mit zufälligen Bots
+## oft keinen einzigen (dann wäre „Treffer stoßen weg“ ohne Befund rot). Damit die Prüfung immer etwas
+## zu prüfen hat, wirft der Server einige Bälle zusätzlich genau auf einen Lebenden, mit dem
+## normalen Wurf des Spiels (_throw_snowball): Sie zählen und werden geprüft wie alle anderen.
+func _throw_aimed(game: Node) -> void:
+	if not game.is_server() or game._state != game.State.FIGHT or _aimed >= AIMED_BALLS \
+			or game._fight_time < _aim_at or game._alive.is_empty():
+		return
+	_aim_at = game._fight_time + AIMED_GAP
+	var avatar: PlayerAvatar = game._avatars.get_avatar(game._alive.pick_random())
+	if avatar == null:
+		return
+	_aimed += 1
+	game._throw_snowball(Vector3(avatar.global_position.x, 0.0, avatar.global_position.z), game.SNOW_RADIUS_BIG, Vector3.ZERO)
