@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Ritterturnier“ und „Liga der Mongos“ (das letzte anfangs ausgeschaltet).
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo-Panzer“, „Ritterturnier“ und „Liga der Mongos“ (das letzte anfangs ausgeschaltet).
 
 ## Ordnerstruktur
 
@@ -405,6 +405,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Malerei-Arena | meiste Felder | Besetzung (z. B. 4 Spieler, 2 Teams zu 3) |
 | Lasertag | meiste Punkte | Besetzung |
 | Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
+| Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
 
 Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden: zehn Plätze, jeder Name einmal.
 Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
@@ -1210,12 +1211,12 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Kartrennen, Seifenkistenrennen |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kartrennen, Seifenkistenrennen |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen |
 | aus (bisheriger Puffer) | alle anderen |
 
 - **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Was der Server
-  prüft, bleibt unverändert. Sumo-Ring, Lasertag, Mongo Royale, Liga der Mongos und Scharfschützen binden die
+  prüft, bleibt unverändert. Sumo-Ring, Mongo-Panzer, Lasertag, Mongo Royale, Liga der Mongos und Scharfschützen binden die
   Vorhersage mit `AvatarSync.use_remote_motion(id)` an, und zwar nur auf Clients: Auf dem Server
   (auch im Host-Modus) behalten die Figuren den alten Puffer, weil dort Treffer an ihnen geprüft
   werden. Der Flieger rechnet auf dem Server weiter mit den gemeldeten Zuständen (`_net`); die
@@ -1524,6 +1525,47 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Fangnetz, Bärenfalle, Betäubung und Schonzeit, Boost) und über das Netz
   `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
   dieselben Flüge, Trommeln und Würfe sowie gleich viele Kisten, Netze, Fallen, Festsetzungen und Boosts auf jedem Rechner, dasselbe Ende).
+
+## Mongo-Panzer
+
+- Solo und Team, 2 bis 12 Spieler (`minigames/mongo_panzer/`). Jeder fährt einen kleinen Panzer in
+  Spielerfarbe, die eigene Figur schaut oben aus der Luke und dreht sich mit dem Turm. Die Kamera
+  steht fest schräg über der ganzen Arena (Draufsicht), gezielt wird mit der Maus.
+- **Ein Treffer reicht:** Wer getroffen wird, ist für den Durchgang raus (sein Panzer bleibt als
+  rauchendes Wrack stehen). Geschosse prallen **zweimal** von Mauern und Kisten ab, beim dritten
+  Wandkontakt sind sie weg. Auch der eigene Abpraller trifft (nicht gleich beim Abfeuern, erst nach
+  0,25 s); Teamkameraden treffen sich nie, weder mit Geschossen noch mit Minen. Zwei Geschosse, die
+  sich treffen, löschen sich aus. Höchstens 5 eigene Geschosse zugleich, 0,3 s zwischen zwei Schüssen,
+  kein Schuss, wenn das Rohr in der Mauer steckt.
+- **Minen** (Rechtsklick oder Leertaste, höchstens 2 zugleich): nach 1,5 s scharf, dann löst ein
+  Gegner in 1,4 m Nähe sie aus (0,5 s schnelles Blinken), nach 10 s gehen sie von selbst hoch, ein
+  Geschoss zündet sie sofort. Die Explosion (2,2 m) trifft alle Panzer außer Teamkameraden des
+  Legers, auch ihn selbst, sprengt Holzkisten, löscht Geschosse und zündet andere Minen (Kette).
+- **Karte** (`panzer_rules.gd`): Raster aus 1,6-m-Zellen, 17×11 bis 4 Spieler, 21×13 bis 8, sonst 25×15.
+  Mauerstücke, Kistenreihen und ein Riegel in der Mitte, punktsymmetrisch; Startplätze auf einer
+  Ellipse um die Mitte, je mit freiem 3×3-Feld, alle ohne Kisten verbunden, Teams nebeneinander.
+  Jeder Durchgang hat eine neue Karte (Saat vom Server, auf allen Rechnern gleich gebaut).
+- **Ablauf und Punkte:** 3 Durchgänge à höchstens 60 s. Je Durchgang Punkte nach Platz wie beim
+  Sumo-Ring (Überlebende teilen den besten Platz, dann umgekehrte Ausscheide-Reihenfolge), dazu
+  1 Punkt je Abschuss (nicht für Selbst- und Teamtreffer). Am Ende wertet das Framework die Summe.
+- **Netzwerk:** Fahren ist client-autoritativ (`AvatarSync`, fremde Panzer standardmäßig mit
+  Extrapolation wie beim Sumo-Ring). Geschosse und Minen gehören dem Server: Er prüft jeden Schuss
+  (Abklingzeit, Anzahl, Position, Rohr frei), rechnet Flugbahn und Treffer mit den neuesten gemeldeten
+  Positionen und schickt Schuss, Ende, Mine, Explosion und Ausscheiden an alle. Die Flugbahn rechnet
+  jeder Rechner selbst (`Rules.trace`, exakt an den Zellkanten), der eigene Schuss erscheint sofort
+  und wird mit der Kennung des Servers übernommen. Turmrichtungen gehen 15-mal je Sekunde zum Server
+  und gebündelt 10-mal je Sekunde an alle.
+- **Bots** (`--bot`): schießen direkt, wenn frei, sonst probieren sie 240 Winkel mit bis zu zwei
+  Abprallern durch und schießen nur, wenn der Schuss einen Gegner vor ihnen selbst oder einem
+  Teamkameraden trifft. Sie weichen Geschossen seitlich aus, meiden Minen, fahren über das Raster
+  (Breitensuche) zum nächsten Gegner, halten Abstand und legen ab und zu eine Mine. Reaktion und
+  Zielfehler nach `--bot-staerke`.
+- Tests: `godot --headless --path . res://tools/mongo_panzer_test.tscn` (Karten für 2 bis 12 Spieler,
+  Abprallen genau zweimal und an Ecken, Treffer = raus, eigener Schuss, Teams, Zusammenstoß,
+  Schussgrenzen, Minen mit Scharfwerden, Kisten, Kette und Selbstzündung, Mine per Schuss, Punkte,
+  Verlassen, Bot-Schüsse über die Bande, 12 Spieler solo und in Teams) und über das Netz
+  `tools/mongo_panzer_lauf.sh AUSGABEORDNER [PORT [BOTS [solo|team]]]` (Server und Bots: dieselben
+  Ausgeschiedenen je Durchgang, gleich viele Schüsse, Minen, Explosionen und Kisten, derselbe Endstand).
 
 ## Liga der Mongos
 
