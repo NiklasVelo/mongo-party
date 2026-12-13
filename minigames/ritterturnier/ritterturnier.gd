@@ -43,6 +43,8 @@ var _seats: Array[Vector3] = []
 var _start := 0.0 # Serverzeit, zu der der laufende Ritt losgeht
 var _phases := [0.0, 0.0]
 var _rate := Rules.BASE_RATE
+var _zone_scale := 1.0 # Breite der Treffer-Zonen im laufenden Ritt
+var _zone_rects: Array[ColorRect] = [] # Zonen des Zeigers, von außen nach innen
 var _pass := 0
 var _totals := [0, 0]
 var _fallen := -1 # vom Pferd geworfen (Peer-ID)
@@ -217,7 +219,7 @@ func _start_pass(note: String) -> void:
 	if _pass == 0:
 		wait = CROWD_INTRO_TIME if _is_crowd() else INTRO_TIME
 	var data := { "a": _duel[0], "b": _duel[1], "pass": _pass, "start": _server_time() + wait,
-			"phases": [randf(), randf()], "rate": Rules.rate(_pass), "totals": _totals.duplicate(),
+			"phases": [randf(), randf()], "rate": Rules.rate(_pass), "zone": Rules.zone_scale(_tour_round, _pass), "totals": _totals.duplicate(),
 			"note": note, "round": _tour_round, "bracket": _bracket_text() }
 	_on_pass(data)
 	rpc_clients(&"_rpc_pass", data)
@@ -249,7 +251,7 @@ func _impact() -> void:
 	for i in 2:
 		locked[i] = _locks.has(i)
 		values[i] = _locks.get(i, Rules.NO_LANCE)
-		pts[i] = Rules.points(values[i]) if locked[i] else 0
+		pts[i] = Rules.points(values[i], _zone_scale) if locked[i] else 0
 		_totals[i] += pts[i]
 		_misses[i] += absf(values[i]) if locked[i] else Rules.NO_LANCE
 	_pass += 1
@@ -375,6 +377,8 @@ func _on_pass(data: Dictionary) -> void:
 	_start = data["start"]
 	_phases = data["phases"]
 	_rate = data["rate"]
+	_zone_scale = data["zone"]
+	_layout_zones()
 	_totals = data["totals"]
 	_fallen = -1
 	_broken.clear()
@@ -436,7 +440,7 @@ func _on_impact(data: Dictionary) -> void:
 	var locked: Array = data["locked"]
 	# Auf jedem Rechner dieselbe Zeile (der Netztest vergleicht sie)
 	NetworkManager.log_info("Ritterturnier: Ritt %d, %s %d (%s), %s %d (%s)" % [data["pass"], get_player_name(_duel[0]), pts[0],
-			Rules.points_text(values[0], locked[0]), get_player_name(_duel[1]), pts[1], Rules.points_text(values[1], locked[1])])
+			Rules.points_text(values[0], locked[0], _zone_scale), get_player_name(_duel[1]), pts[1], Rules.points_text(values[1], locked[1], _zone_scale)])
 	for i in 2:
 		if not locked[i]:
 			continue
@@ -450,7 +454,7 @@ func _on_impact(data: Dictionary) -> void:
 		return
 	var lines: Array[String] = []
 	for i in 2:
-		lines.append("%s: %s (%d)" % [get_player_name(_duel[i]), Rules.points_text(values[i], locked[i]), pts[i]])
+		lines.append("%s: %s (%d)" % [get_player_name(_duel[i]), Rules.points_text(values[i], locked[i], _zone_scale), pts[i]])
 	_center_label.text = "\n".join(lines)
 	_center_label.modulate = Color(1, 0.85, 0.3) if pts.max() > 0 else Color.WHITE
 	_sub_label.text = ""
@@ -884,19 +888,28 @@ func _build_hud() -> void:
 	_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_meter)
 	for zone: Array in [[1.0, Color(0.6, 0.15, 0.12)], [Rules.GRAZE, Color(0.85, 0.65, 0.15)],
-			[Rules.GOOD, Color(0.3, 0.65, 0.25)], [Rules.FULL, Color(1.0, 0.85, 0.3)]]:
+			[Rules.GOOD, Color(0.3, 0.65, 0.25)], [Rules.FULL, Color(0.55, 0.85, 1.0)]]:
 		var rect := ColorRect.new()
 		rect.color = zone[1]
 		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rect.size = Vector2(_meter.size.x * zone[0], _meter.size.y)
-		rect.position = Vector2((_meter.size.x - rect.size.x) / 2.0, 0)
 		_meter.add_child(rect)
+		_zone_rects.append(rect)
+	_layout_zones()
 	_needle = ColorRect.new()
 	_needle.size = Vector2(8, 52)
 	_needle.position = Vector2(0, -9)
 	_needle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_meter.add_child(_needle)
 	_meter.visible = false
+
+
+## Zonen des Zeigers in der aktuellen Breite (sie werden mit jedem Ritt schmaler).
+func _layout_zones() -> void:
+	var widths := [1.0, Rules.GRAZE * _zone_scale, Rules.GOOD * _zone_scale, Rules.FULL * _zone_scale]
+	for i in _zone_rects.size():
+		var rect := _zone_rects[i]
+		rect.size = Vector2(_meter.size.x * widths[i], _meter.size.y)
+		rect.position = Vector2((_meter.size.x - rect.size.x) / 2.0, 0)
 
 
 func _label(size: int) -> Label:

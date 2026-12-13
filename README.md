@@ -1170,7 +1170,10 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
   das Schild des Gegners (Dreieckswelle, überall gleich schnell, für jeden Ritter mit eigener
   Phase). Mit `primary` oder `jump` senkt man die Lanze: Damit steht der Wert fest.
 - **Wertung eines Ritts:** Mitte (|Zeiger| ≤ 0,12) Volltreffer 3, ≤ 0,35 Treffer 2, ≤ 0,6
-  Streifschuss 1, sonst daneben 0; wer die Lanze nicht senkt, bekommt 0. Ein Volltreffer wirft den
+  Streifschuss 1, sonst daneben 0 (auf der Leiste: Volltreffer hellblau, Treffer grün, Streifschuss
+  gelb, daneben rot); wer die Lanze nicht senkt, bekommt 0. Die drei Treffer-Zonen werden mit jedem
+  Ritt des Turniers um 8 % der Grundbreite schmaler (`Rules.zone_scale`, höchstens auf die Hälfte);
+  der Server schickt die Breite mit jedem Ritt mit. Ein Volltreffer wirft den
   Gegner vom Pferd und gewinnt sofort, außer der trifft ebenfalls voll. Sonst gewinnt nach drei
   Ritten die höhere Summe. Bei Gleichstand folgen bis zu drei Stechen; danach entscheidet die
   Genauigkeit (Summe der Abweichungen), bei völligem Gleichstand das Los. Jeder Ritt macht den
