@@ -211,7 +211,8 @@ und Kamera sind für alle gleich.
   Wolken), `color` die Rauchfarbe. Der Rauch steigt auf und bleibt als Fahne hinter dem Auto; beim
   Boost qualmt es schneller, der eigene Rauch ist dünner. Das Prüfbild zeigt ihn nicht, nur das Spiel
   (`minigames/kartrennen/kart.gd`, `_build_exhaust`). Beispiel: `auto_tiger.json`.
-- `groups` gehen auch (z. B. eine wippende Flosse), dieselben Formen und Bedingungen wie oben.
+- `groups` gehen auch (z. B. eine wippende Flosse), dieselben Formen und Bedingungen wie oben. Beine, die beim Fahren
+  abwechselnd vor und zurück schwingen (positives und negatives `swing` je Bein), zeigt `auto_pferd.json`.
 - Keine Nachbauten aus anderen Spielen. Echte Automodelle nur auf ausdrücklichen Wunsch des Nutzers (privates Spiel), z. B. `auto_porsche_gt3rs`.
 
 ### Flugzeuge für Flieger

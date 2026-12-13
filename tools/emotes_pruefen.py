@@ -18,7 +18,7 @@ from kosmetik_pruefen import ROOT, add, numbers, part_triangles, render, rotatio
 
 FOLDER = ROOT / "assets/emotes"
 JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1}
-EFFECTS = ("", "tears", "confetti")
+EFFECTS = ("", "tears", "confetti", "pee")
 FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose"}
 MAX_HEIGHT = 2.0
 FRAMES = 8
@@ -53,7 +53,7 @@ def check(path):
     if "order" in data and not numbers([data["order"]]):
         errors.append("order muss eine Zahl sein")
     if data.get("effect", "") not in EFFECTS:
-        errors.append("effect muss tears oder confetti sein (oder fehlen)")
+        errors.append("effect muss tears, confetti oder pee sein (oder fehlen)")
     pose = data.get("pose")
     if not isinstance(pose, dict) or not pose:
         return data, errors + ["pose fehlt"]

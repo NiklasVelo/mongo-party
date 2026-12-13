@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "stichfest"
+title = "Stichfest"
+description = "Kartenspiel an Deck: Sag an, wie viele Stiche du machst, und triff deine Ansage genau. Kapitäne, Meuterei und Pulverfass mischen mit."
+controls = "Maus: Ansage und Karte anklicken"
+scene_path = "res://minigames/stichfest/stichfest.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 2
+max_players = 12
+max_duration = 420.0
