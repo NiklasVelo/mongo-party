@@ -12,12 +12,15 @@ extends RefCounted
 ## step(..., false) nur die Bewegung voraus und bekommen das Verglühen vom Server.
 ## Einbinden per: const Space := preload("res://minigames/schwerkraft_billard/billard_space.gd")
 
-## Arena: Bande (Innenradius), Abprall.
-const ARENA_RADIUS := 18.0
+## Arena: Bande (Innenradius), Abprall. Maße mit „static var“ hängen von der Spielerzahl ab
+## (configure); die Werte hier gelten ab 5 Spielern.
+const BASE_ARENA_RADIUS := 18.0
+static var ARENA_RADIUS := BASE_ARENA_RADIUS
 const WALL_BOUNCE := 0.8
 ## Sonne: Radius, Stärke (Beschleunigung = SUN_PULL / r²).
 const SUN_RADIUS := 2.2
-const SUN_PULL := 110.0
+const BASE_SUN_PULL := 110.0
+static var SUN_PULL := BASE_SUN_PULL
 ## Mond: Radius, Höchsttempo eines Schusses, Bremsen (fest + mit dem Tempo), ab wann er liegt.
 const MOON_RADIUS := 0.7
 const MAX_SPEED := 16.0
@@ -30,15 +33,50 @@ const SUBSTEPS := 4
 ## Sog: innerhalb dieses Abstands zieht die Sonne stärker als der Staub bremst (kein Liegenbleiben).
 static var PULL_RADIUS := sqrt(SUN_PULL / DUST_DECEL)
 ## Startring der Monde und Abstand der Rückkehrplätze.
-const START_RADIUS := 12.5
-const RESPAWN_RADII: Array[float] = [12.5, 16.0, 14.2]
+static var START_RADIUS := 12.5
+static var RESPAWN_RADII: Array[float] = [12.5, 16.0, 14.2]
 
 ## Planeten: Bahnradius, Radius, Stärke, Umlaufzeit in s (negativ = andersherum), Startwinkel, Farbe.
-const PLANETS: Array[Dictionary] = [
+const BASE_PLANETS: Array[Dictionary] = [
 	{ "orbit": 5.0, "radius": 0.75, "pull": 6.0, "period": 16.0, "phase": 0.6, "color": Color(0.75, 0.62, 0.5) },
 	{ "orbit": 10.4, "radius": 1.15, "pull": 14.0, "period": 44.0, "phase": 2.4, "color": Color(0.3, 0.55, 0.95) },
 	{ "orbit": 15.2, "radius": 1.3, "pull": 16.0, "period": -60.0, "phase": 4.4, "color": Color(0.85, 0.45, 0.3) },
 ]
+## Die Planeten dieser Runde (BASE_PLANETS, für kleine Runden verkleinert).
+static var PLANETS: Array[Dictionary] = BASE_PLANETS.duplicate(true)
+
+## Kleine Runden: Mit wenigen Monden in der großen Arena treffen sie sich zu selten (2 Spieler:
+## ca. 2 Abschüsse pro Runde). Deshalb schrumpft das Sonnensystem: Spielerzahl -> [Maßstab,
+## Sonnenstärke]. Mond, Sonnenkugel und Schusstempo bleiben gleich groß, also liegen die Monde
+## dichter beieinander und der Sonne näher. Die Sonne zieht etwas schwächer, aber der Sog nimmt einen
+## etwas größeren Teil der Arena ein als mit vielen Spielern (2 Spieler: Abschüsse je Runde in der
+## Bot-Simulation 2,3 -> 3,7). Ab 5 Spielern alles wie bisher.
+const SMALL_ROUNDS := { 2: [0.75, 0.72], 3: [0.78, 0.74], 4: [0.85, 0.8] }
+
+
+## Werte für eine Runde mit count Spielern einstellen (vor dem Aufbau, auf allen Rechnern gleich).
+static func configure(count: int) -> void:
+	var small: Array = SMALL_ROUNDS.get(count, [1.0, 1.0])
+	apply_scale(small[0], small[1])
+
+
+## Sonnensystem um den Faktor k verkleinern (1 = groß), Sonnenstärke mal pull.
+## Mond- und Sonnengröße und Schusstempo bleiben; die Bahn zwischen äußerstem Planeten und Bande
+## bleibt so breit wie im großen System (sonst klemmt ein Mond dort fest).
+static func apply_scale(k: float, pull: float) -> void:
+	PLANETS = BASE_PLANETS.duplicate(true)
+	for p: Dictionary in PLANETS:
+		p["orbit"] *= k
+		p["radius"] *= k
+		p["pull"] *= k * k
+	var outer: Dictionary = BASE_PLANETS[BASE_PLANETS.size() - 1]
+	ARENA_RADIUS = (outer["orbit"] + outer["radius"]) * k + 1.5
+	SUN_PULL = BASE_SUN_PULL * pull
+	PULL_RADIUS = sqrt(SUN_PULL / DUST_DECEL)
+	# Startring mittig zwischen den Bahnen der beiden äußeren Planeten (etwas Luft zum Mond)
+	START_RADIUS = 12.5 * k + 0.8 * (1.0 - k)
+	RESPAWN_RADII = [START_RADIUS, ARENA_RADIUS - 2.0, 14.2 * k]
+
 
 enum State { FLY, DEAD, GONE }
 

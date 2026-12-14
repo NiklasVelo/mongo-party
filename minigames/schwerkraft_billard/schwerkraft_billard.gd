@@ -89,6 +89,8 @@ var _message_left := 0.0
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_bot_rng.randomize()
+	# Kleine Runden spielen in einem kleineren Sonnensystem (gleiche Werte auf allen Rechnern)
+	Space.configure(p_players.size())
 	_look.build($World)
 	var spots := Space.start_spots(p_players.size())
 	for i in p_players.size():
@@ -120,9 +122,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	if not NetworkManager.is_dedicated_server():
 		_camera = Camera3D.new()
 		_camera.fov = 52.0
-		_camera.position = Vector3(0.0, 33.0, 21.0)
+		# Kamera rückt bei kleinerem Sonnensystem näher heran (Bild bleibt gleich gefüllt)
+		var zoom := Space.ARENA_RADIUS / Space.BASE_ARENA_RADIUS
+		_camera.position = Vector3(0.0, 33.0, 21.0) * zoom
 		add_child(_camera)
-		_camera.look_at(Vector3(0.0, 0.0, 1.2))
+		_camera.look_at(Vector3(0.0, 0.0, 1.2) * zoom)
 		_camera.current = true
 		var dot_mat := Look.glow(Color(1.0, 0.92, 0.45), 1.5)
 		for k in PREVIEW_DOTS:
