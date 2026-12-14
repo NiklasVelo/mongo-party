@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tools/schwerkraft_billard_test.gd" id="1_billard"]
+
+[node name="SchwerkraftBillardTest" type="Node"]
+script = ExtResource("1_billard")
