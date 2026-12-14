@@ -1,5 +1,8 @@
 # AGENTS.md – Arbeitsanweisungen für KI-Agenten
 
+> **⚠️ STOPP FÜR NEUE MINISPIELE (Stand 2026-12-14): Keine neuen Minispiele mehr integrieren!
+> Erst die vorhandenen Minispiele reviewen, patchen, balancen und prüfen. Danach ein neues Release machen.**
+
 Diese Datei ist der Einstiegspunkt für jede KI, die an **Mongo Party** arbeitet. Wer seinen
 Kontext verloren hat, liest zuerst diese Datei, dann die `README.md` (Überblick, Verweise auf `docs/`: Minispiele in
 `docs/minigames.md`, Framework in `docs/framework.md`) und dann `git log --oneline | head -30`.

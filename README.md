@@ -1,5 +1,8 @@
 # Mongo Party
 
+> **⚠️ STOPP FÜR NEUE MINISPIELE (Stand 2026-12-14): Keine neuen Minispiele mehr integrieren!
+> Erst die vorhandenen Minispiele reviewen, patchen, balancen und prüfen. Danach ein neues Release machen.**
+
 Ein 3D-Low-Poly-Partyspiel für **1 bis 12 Spieler** über das Netz. Eine Partie besteht aus
 mehreren Runden; jede Runde ist ein zufälliges Minispiel, mal jeder gegen jeden, mal im Team.
 Es gibt über 45 Minispiele: Kartrennen, Seeschlachten, Lava, Quiz, Duelle, Kartenspiele,
