@@ -3,7 +3,8 @@ extends Node
 ##   godot --headless --path . res://tools/pointen_battle_test.tscn
 ## Prüft Texte und Regeln (Duelle, Säubern, Punkte), zwei ganze Runden im Host-Modus (Pointen per
 ## Eingabefeld, Stimmen per Klick, ungültige Eingaben, Ersatzpointen, gleiche Pointen, doppelte
-## Punkte, Wertung), einen Abgang, die Mutation und mit 12 Spielern, ob alles ins Bild passt.
+## Punkte, Wertung), einen Abgang, die Mutation und mit 12 Spielern, ob alles ins Bild passt und
+## alle Figuren zum Publikum schauen.
 ## Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/pointen_battle/pointen_battle.tscn")
@@ -289,6 +290,7 @@ func _test_layout() -> void:
 	for i in 12:
 		ids.append(i + 1)
 	await _start_game(ids)
+	_check_facing("in der Reihe")
 	var screen := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
 	var long := "Ein sehr langer Lückentext mit vielen Wörtern, der fast die ganze erlaubte Länge braucht: ___"
 	var hud: Control = _game._hud
@@ -301,6 +303,7 @@ func _test_layout() -> void:
 		_check(hud._cards[i].get_global_rect().size.y < 150.0, "Pointe sprengt die Karte")
 	_game._on_reveal(0, [11, 12, 6, 4, 600, 400, -1, false, false, true], _game._points)
 	var lowest := await _check_screen(screen, "Auflösung")
+	_check_facing("am Mikrofon")
 	var camera: Camera3D = _game.get_node("Camera")
 	for id: int in _game._characters:
 		var figure: Node3D = _game._characters[id]
@@ -310,6 +313,18 @@ func _test_layout() -> void:
 		_check(feet.y < screen.size.y - 10.0, "Figur %d unten abgeschnitten: Füße bei %s" % [id, feet])
 	var gap: float = _game._characters[11].position.distance_to(_game._characters[12].position)
 	_check(gap > 3.0, "Autoren stehen zu eng: %.1f" % gap)
+
+
+## Alle Figuren schauen zur Kamera (Publikum), nicht mit dem Rücken zu ihr. Eine Figur blickt
+## entlang −Z ihrer Drehung; die Ränder der Reihe sehen die Kamera schräg (bis gut 30°).
+func _check_facing(where: String) -> void:
+	var camera: Camera3D = _game.get_node("Camera")
+	for id: int in _game._characters:
+		var figure: Node3D = _game._characters[id]
+		var look := -figure.global_basis.z
+		var to_camera := camera.global_position - figure.global_position
+		to_camera.y = 0.0
+		_check(look.dot(to_camera.normalized()) > 0.7, "Figur %d %s schaut nicht zur Kamera (Blick %s)" % [id, where, look])
 
 
 ## Prüft, dass alles im Bild ist, und gibt die Unterkante der Anzeigen zurück.
