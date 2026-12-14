@@ -4,10 +4,13 @@
 # Aufruf (im Projektordner): tools/kart_abgleich_lauf.sh AUSGABEORDNER [PORT]
 # Testlauf: standard (kurzer echter Netztest im Standardlauf)
 set -u
+. "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 GODOT=${GODOT:-godot}
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-7991}
-run() { exec "$GODOT" --headless --path . res://tools/kart_abgleich_test.tscn -- --port "$PORT" "${@:2}" > "$O/$1.log" 2>&1; }
+# Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
+LAUF_GODOT=(timeout -k 10 120 "${GODOT:-godot}")
+run() { exec "${LAUF_GODOT[@]}" --headless --path . res://tools/kart_abgleich_test.tscn -- --port "$PORT" "${@:2}" > "$O/$1.log" 2>&1; }
 # --unlock-all: Die Bots sind Gäste, ohne den Schalter ließe der Server die gesperrten Autos nicht
 # durch (das prüft tools/spieler_test.gd)
 run server --server --unlock-all & server=$!
