@@ -49,6 +49,10 @@ automatisch ein Release** an alle Spieler.
 **Testen**
 - Wenige, gebündelte Testläufe. Pro Änderung höchstens: ein Botlauf + bei Optischem ein
   Screenshot-Kontaktbogen. Für kosmetische Kleinigkeiten nicht erneut laufen lassen.
+- **Test-Suite:** `tools/tests.sh` (Standardlauf, wenige Minuten, vor jedem Commit reicht der),
+  `tools/tests.sh --lang` zusätzlich mit allen Netztests (optional, gut zehn Minuten). Einzelne Tests:
+  `tools/tests.sh WORT`. Neue Tests landen von selbst darin, Langsames/Netz mit `## Testlauf: lang`
+  markieren ([`docs/tests.md`](docs/tests.md)).
 - Testclients **immer mit `--no-intro`** starten.
 - Standardweg: `tools/test_run.sh OUT PORT MINISPIEL BOTS SEKUNDEN` (siehe Skriptkopf).
   Mehrere Läufe parallel mit verschiedenen Ports. Screenshots mit ImageMagick

@@ -22,6 +22,7 @@ assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
 assets/kosmetik/ Hüte, Haare, Masken, Bärte, Schuhe und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
 assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
+docs/tests.md   Test-Suite: Standardlauf und langer Lauf (`tools/tests.sh`)
 docs/bots.md    Testbots: Stärke (`--bot-staerke`), Verhalten je Minispiel, offene Punkte
 tools/       Hilfsskripte (z. B. Fragen prüfen)
 lobby/       Lobby-Screen
@@ -253,6 +254,13 @@ journalctl -u mongo-party -f                  # Log ansehen
   `godot --headless --path /pfad/zum/repo -- --server` als `ExecStart` verwenden.
 
 Die Spieler tragen im Hauptmenü die IP oder den Hostnamen des Servers und den Port ein.
+
+## Tests
+
+`tools/tests.sh` startet alle Tests parallel, der Standardlauf dauert wenige Minuten (jedes Minispiel
+mit bis zu 12 Spielern, Kernlogik, Kosmetik, Speicherstände, Patchnotes). `tools/tests.sh --lang`
+nimmt die Netztests über das echte Netz und alle Spielerzahlen dazu. Neue Tests landen von selbst im
+Standardlauf; Einzelheiten und Markierung als „lang“: [`docs/tests.md`](docs/tests.md).
 
 ## Lokal mit mehreren Instanzen testen
 

@@ -5,6 +5,7 @@
 # Aufruf (im Projektordner): [TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS [GEHT]
 # GEHT=boden: Es verlässt das Spiel, wer als Erster am Boden liegt (nur im Team).
 # TEAM=2 oder TEAM=3 erzwingt Teams dieser Größe, sonst wird solo gespielt.
+# Testlauf-Argumente: 4
 set -u
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:?Port fehlt}; BOTS=${3:?Anzahl Bots fehlt}; LEAVE=${4:-0}; MAX=450; fails=0
