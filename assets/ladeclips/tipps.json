@@ -39,7 +39,7 @@
 		"piratenschiffe": "*Die Schiffe kämpfen um Gold.* Kanonen: 3× {primary} laden, dann {primary} feuern.",
 		"stichfest": "*Sag an, wie viele Stiche du machst, und triff es genau!*",
 		"uboot_flut": "*Lauf rechtzeitig in einen der vier Räume.* ~Ein Raum läuft voll – wer dort oder im Gang steht, ist raus.~",
-		"mongo_boerse": "*Kauf, was steigt, verkauf vor dem Absturz!* Am Ende zählt Bargeld + Aktien.",
+		"mongo_boerse": "*Kauf tief, verkauf hoch!* Grünes Gerücht: *kaufen*, rotes: ~verkaufen~ – alles mit einem Knopf.",
 		"brueckenbauer": "*Bau eine Brücke, die deinen Laster trägt* ({primary}), und ~säg heimlich die anderen an~.",
 		"pointen_battle": "*Füll die Lücke mit der lustigsten Pointe*, dann stimmen alle ab, welche besser ist.",
 		"mongo_imbiss": "*Verdien mit deiner Imbissbude das meiste Geld!* Preis setzen, Zutaten nachkaufen, Werbung machen.",
