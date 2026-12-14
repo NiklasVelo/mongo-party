@@ -1473,14 +1473,14 @@ Kleines Tycoon-Spiel auf dem Marktplatz (Kennung `mongo_imbiss`, `minigames/mong
   Gericht (Mongo-Burger, Lava-Pommes, Donner-Döner …), die Figur steht hinter dem Tresen. Die Buden
   stehen im Bogen um den Platz, die Kamera ist fest. Bedienung nur mit der Maus (`imbiss_hud.gd`):
   unten die eigene Bude, rechts die Rangliste mit einem Rattenknopf je Konkurrent.
-- **Ablauf:** 3 Minuten Markt. Start mit 100 Talern und 10 Portionen. Kunden kommen laufend
-  (0,5 + 0,4 je Bude pro Sekunde), bei 50–70 s und 130–150 s ist Mittagsansturm (×2,2).
+- **Ablauf:** 2 Minuten 15 Sekunden Markt. Start mit 100 Talern und 10 Portionen. Kunden kommen laufend
+  (0,5 + 0,4 je Bude pro Sekunde), bei 40–55 s und 100–115 s ist Mittagsansturm (×2,2).
 - **Kundenwahl** (`imbiss_rules.gd`): Logit-Wahl über alle Buden mit Vorrat nach Preis, Ruf,
   Werbung und Ratten, dazu immer die Möglichkeit, nichts zu kaufen (so viel wert wie ein Preis von
   7,5 T). Wer zu teuer ist, verkauft also kaum, und wenn alle teuer sind, gehen Kunden heim.
 - **Aktionen:** Preis 1–12 T; Zutaten in Paketen (+10 Portionen für 15 T, höchstens 60 im Lager,
   Rest ist am Ende nichts wert); Werbung (30 T, 20 s, bis 40 s im Voraus); Ratten an einen
-  Konkurrenten (40 T, danach 12 s Wartezeit): 20 s lang meiden ihn fast alle Kunden, die Ratten
+  Konkurrenten (35 T, danach 12 s Wartezeit): 20 s lang meiden ihn fast alle Kunden, die Ratten
   fressen alle 3 s eine Portion, und wer trotzdem kauft, ruiniert den Ruf. Der Kammerjäger (25 T)
   vertreibt sie sofort und macht die Küche 15 s rattensicher.
 - **Ruf:** steigt bei Preisen bis 5 T, sinkt bei Wucher, leerem Vorrat und Ratten; wirkt auf die

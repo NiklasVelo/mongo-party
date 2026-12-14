@@ -27,7 +27,7 @@ const AD_TIME := 20.0
 const AD_MAX := 40.0
 const AD_BONUS := 1.2
 
-const RAT_COST := 40.0
+const RAT_COST := 35.0
 const PLAGUE_RAT_COST := 15.0
 const RAT_TIME := 20.0
 const RAT_MALUS := 3.0
@@ -50,7 +50,7 @@ const OUTSIDE_PRICE := 7.5
 const CUSTOMERS_BASE := 0.5
 const CUSTOMERS_PER_STAND := 0.4
 const RUSH_FACTOR := 2.2
-const RUSHES: Array[Vector2] = [Vector2(50.0, 70.0), Vector2(130.0, 150.0)]
+const RUSHES: Array[Vector2] = [Vector2(40.0, 55.0), Vector2(100.0, 115.0)]
 
 ## Spalten von books(): Peer-ID -> PackedFloat32Array
 enum Col { CASH, STOCK, PRICE, REP, AD, RATS, GUARD, SOLD, COOLDOWN, DISH }

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Mongo-Imbiss über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine ganze
-# Runde (3 Minuten Markt). Jeder Bot muss etwas tun und etwas verkaufen, und es müssen Ratten fliegen.
+# Runde (2:15 Minuten Markt). Jeder Bot muss etwas tun und etwas verkaufen, und es müssen Ratten fliegen.
 # Aufruf (im Projektordner): tools/mongo_imbiss_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 set -u
 mkdir -p "${1:?Ausgabeordner fehlt}"
@@ -27,7 +27,7 @@ echo "Runde nach $took s"
 grep -o "Mongo-Imbiss: Endstand.*" "$O/server.log"
 check "Runde startet" 'grep -q "Mongo-Imbiss" "$O/server.log"'
 check "Runde endet regulär" 'grep -q "Rundenergebnis" "$O/server.log" && ! grep -q "Zeitlimit des Frameworks" "$O/server.log"'
-check "Runde dauert 3 bis 4 Minuten" '[ $took -ge 180 ] && [ $took -le 240 ]'
+check "Runde dauert 2:15 bis 3:15 Minuten" '[ $took -ge 135 ] && [ $took -le 195 ]'
 check "Endstand gemeldet" 'grep -q "Mongo-Imbiss: Endstand" "$O/server.log"'
 check "mindestens einmal Ratten" 'grep -q "Mongo-Imbiss: Ratten von" "$O/server.log"'
 check "jede Bude hat verkauft" '! grep -o "Mongo-Imbiss: Endstand.*" "$O/server.log" | grep -q "(0 verkauft"'

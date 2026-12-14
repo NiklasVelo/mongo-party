@@ -112,7 +112,7 @@ func _test_rules() -> void:
 	var total := 0
 	for id: int in sold:
 		total += sold[id]
-	var expected := 120.0 * (Rules.CUSTOMERS_BASE + 4 * Rules.CUSTOMERS_PER_STAND) * (1.0 + (Rules.RUSH_FACTOR - 1.0) * 20.0 / 120.0)
+	var expected := 120.0 * (Rules.CUSTOMERS_BASE + 4 * Rules.CUSTOMERS_PER_STAND) * (1.0 + (Rules.RUSH_FACTOR - 1.0) * 30.0 / 120.0)
 	_check(total > expected * 0.6 and total <= expected + 1.0, "Kundenzahl %d, erwartet bis %.0f" % [total, expected])
 	# Alle viel zu teuer: die Kunden gehen heim
 	var w := Rules.new([1, 2], 12)
