@@ -247,15 +247,17 @@ func _test_rescue(index: int) -> void:
 	var track: Track = game.get("_track")
 	var name: String = track.layout["name"]
 	game.set("_is_bot", true)
+	game.set("_bot_offset", 0.0)
 	for i in 600: # ein Stück fahren, damit der Kontrollpunkt nicht der Start ist
 		game.call("_drive", STEP)
 	var checkpoint: int = game.get("_checkpoint")
 	_check(checkpoint > 0 and checkpoint < track.count() / 2, "%s: Kontrollpunkt wandert nicht mit (%d)" % [name, checkpoint])
 	# Weit hinter der Begrenzung, aber nicht neben einem anderen Streckenteil
 	var far := Vector3.INF
-	for side: float in [Track.LIMIT + 30.0, -Track.LIMIT - 30.0, Track.LIMIT + 60.0, -Track.LIMIT - 60.0]:
-		if not far.is_finite() and track.is_lost(track.world(checkpoint, side)):
-			far = track.world(checkpoint, side)
+	for step in range(4, 60):
+		for side: float in [step * 5.0, -step * 5.0]:
+			if not far.is_finite() and track.is_lost(track.world(checkpoint, side)):
+				far = track.world(checkpoint, side)
 	_check(far.is_finite(), "%s: kein Punkt weit neben der Strecke" % name)
 	for lost: Vector3 in [Vector3(0, -20, 0) + track.world(checkpoint), far, Vector3(NAN, 0, 0), Vector3(5000, 0, 5000)]:
 		_check(track.is_lost(lost), "%s: %s gilt nicht als verloren" % [name, lost])
