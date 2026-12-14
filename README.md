@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“ und „Mongo-Küche“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Mongo-Küche“, „Schleuder-Mongos“, „Mongo-Taktik“ und „Chaos-Minigolf“.
 
 ## Ordnerstruktur
 
@@ -1516,6 +1516,128 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   ungleiche Teams, solo, Verlassen, Bot-Entscheidungen, ein Bot kocht wirklich, 12 Spieler), über
   das Netz `tools/mongo_kueche_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dasselbe Ergebnis,
   es wird serviert).
+
+## Mongo-Taktik
+
+Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_taktik`,
+`minigames/mongo_taktik/`). Man kauft Helden, stellt sie auf und schaut zu, wie sie von selbst kämpfen.
+
+- **Spieler:** 2 bis 12, nur solo. Feste Kamera auf ein Brett aus 7 × 6 Feldern: unten die eigene
+  Hälfte (3 Reihen) und die Bank (7 Plätze), oben die Hälfte des Gegners, dahinter stehen alle
+  Spieler (ihre Figuren) auf einer Tribüne und jubeln oder ducken sich nach jedem Kampf.
+- **Ablauf:** 3 Runden, jede mit **Einkaufen** (30/25/25 s, vorbei, sobald alle „Bereit“ gedrückt
+  haben) und einem **Kampf** (höchstens 25 s, meist 8–15 s), danach 4 s Ergebnis. Die Paarungen lost
+  der Server so, dass sich möglichst keine wiederholt; bei ungerader Zahl kämpft einer gegen die
+  „Wilden Mongos“ (Computer-Mannschaft).
+- **Laden:** Gold 10/9/11 je Runde (Rest bleibt), 5 Karten, „Neu würfeln“ kostet 1. Helden: Rekrut
+  (1 Gold, ein grauer Mongo mit Kopfnuss), Säbel und Pflaster (2), Brocken, Schleuder und Zunder (3).
+  Aufs Brett dürfen 3/4/5 Helden; vor dem Kampf füllt der Server freie Plätze von der Bank auf
+  (Nahkämpfer vorn). **Drei gleiche** Helden mit gleich vielen Sternen werden einer mit einem
+  Stern mehr (★★ ×1,8, ★★★ ×3,2 auf Leben und Schaden); bei voller Bank geht ein Kauf nur, wenn
+  er so verschmilzt. Verkaufen bringt den vollen Preis zurück (★★ dreifach).
+- **Kampf** (`taktik_battle.gd`, nur Server, in Schritten von 0,1 s, ohne Zufall): Jeder Held läuft
+  zum nächsten Gegner, greift in Reichweite an und sammelt Mana (Angriff +10, Treffer +5). Bei 100
+  wirkt er statt des Angriffs die **R-Fähigkeit seines Liga-Champions** (Werte aus
+  `minigames/liga_der_mongos/moba/champions/`, nur gelesen und auf das Brett umgerechnet: Leben und
+  Fähigkeiten ×0,6, Reichweiten und Radien kleiner). Wer nach 25 s noch steht, gewinnt nach
+  anteilig übrigem Leben.
+- **Punkte:** Ein Sieg bringt in Runde 1/2/3 2/3/4 Siegpunkte, unentschieden die Hälfte (mit leerem
+  Brett nichts). Bei gleichen Siegpunkten entscheidet der ausgeteilte Schaden.
+- **Bedienung:** Karte anklicken = kaufen. Helden mit der Maus von der Bank aufs Brett (oder
+  zurück) ziehen; auf einen besetzten Platz ziehen tauscht. Anklicken wählt aus (zeigt Rolle und
+  Fähigkeit) und schaltet „Verkaufen“ frei; danach ein Feld anklicken setzt den Helden dorthin.
+  Rechte Maustaste („Zielen“) hebt die Auswahl auf.
+- **Netz:** Regeln (`taktik_rules.gd`) und Kämpfe führt nur der Server. Clients schicken Klicks
+  (`_rpc_buy`, `_rpc_reroll`, `_rpc_move`, `_rpc_sell`, `_rpc_ready`) und bekommen ihren Stand privat
+  (`_rpc_own`), den Ablauf (`_rpc_stage`), die Paarungen samt Aufstellung (`_rpc_battles`) und im Kampf
+  alle 0,1 s die Einheiten aller Kämpfe (`_rpc_tick`, unzuverlässig). Jeder sieht seinen eigenen
+  Kampf, die eigene Seite unten; Zuschauer den ersten. Abgänge werden nicht mehr gewertet (letzter Platz).
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/mongo_taktik_test.tscn` (Laden, Verschmelzen, Brett,
+  Kampf, eine ganze Partie mit drei Spielern, Abgang, Bild und Klicks mit 12 Spielern), über das
+  Netz `tools/mongo_taktik_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+
+## Schleuder-Mongos
+
+Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mongos`,
+`minigames/schleuder_mongos/`). Idee von Niklas („man schießt seinen Charakter“).
+
+- **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Holzschleuder und Fähnchen in
+  Spielerfarbe; alle Bahnen bekommen dasselbe Bauwerk (aus `GameManager.round_seed`, also fair):
+  2–3 Türme mit 2–3 Stockwerken aus Holz, Stein oder Eis, manchmal ein Steinsockel, oben Pokal oder
+  Giebel, mindestens drei goldene Pokale. Die Kamera schaut seitlich auf die eigene Bahn (Bahnen davor
+  werden ausgeblendet), folgt der fliegenden Figur und wechselt mit Q/E (`spectate_prev`/`spectate_next`)
+  zu den anderen.
+- **Schießen:** Die eigene Figur sitzt klein in der Schleuder. `primary` halten, nach hinten ziehen
+  (höchstens 2,4 m, das Band dehnt sich mit), weiße Punkte zeigen die Flugbahn; loslassen schießt,
+  `aim` bricht ab. Drei Schüsse, 75 s Zeit. Ein Schuss ist vorbei, wenn die Figur 0,6 s fast ruht,
+  nach 6 s oder wenn sie davonfliegt; dann sitzt sie wieder in der Schleuder (ohne Schüsse steht sie
+  daneben und jubelt, wenn alle Pokale liegen).
+- **Punkte:** Ein Teil zählt als umgeworfen, sobald es 0,5 m verrutscht oder sich um 0,4 rad dreht
+  (Pokale schon bei 0,35 m bzw. 0,5 rad): Eis 5, Holz 10, Stein 20, Pokal 50. Liegen alle Pokale,
+  gibt es 40 je übrigem Schuss, und man ist fertig. Auch spätes Nachrutschen zählt noch, bis alle fertig
+  sind (danach 2 s Nachwackeln, 3 s Auswertung). Meiste Punkte gewinnen; im Team werden sie summiert.
+  Solo und Team, 2 bis 12 Spieler. Rekord: meiste Punkte in einer Runde.
+- **Mutation „Mondschwerkraft“ (20 %):** Schwerkraft × 0,4 für Figuren und Bauteile (die Zielhilfe
+  rechnet mit).
+- **Netzwerk:** Nur der Server rechnet Physik (Jolt; `RigidBody3D` mit gesperrtem z und nur Drehung um
+  z, je Bahn eine Ebene). Clients schicken nur Winkel und Kraft (`_rpc_fire`, der Server prüft Bereich,
+  Schusszahl, Zeit). Der Server schickt 20-mal pro Sekunde die Lage (x, y, Drehung) aller Teile, die
+  sich bewegt haben, und der fliegenden Figuren (`_rpc_states`, unzuverlässig), alle 1,5 s und vor der
+  Auswertung alles zuverlässig (`_rpc_states_full`); Clients ziehen die Teile weich nach. Umgeworfene
+  Teile, Punkte und Bonus kommen zuverlässig (`_rpc_knocked`).
+- **Bots:** zielen auf einen zufälligen stehenden Pokal: Winkel zufällig, Kraft aus der Wurfparabel,
+  Fehler nach `--bot-staerke` (siehe `docs/bots.md`).
+- Aussehen in `schleuder_look.gd`, Regeln (Bauwerke, Punkte, Flugbahn, Bot-Rechnung) in
+  `schleuder_rules.gd`.
+- Tests: `godot --headless --path . res://tools/schleuder_mongos_test.tscn` (Bauwerke für 60 Saaten,
+  Zielhilfe, Bauwerke stehen von selbst, Schussgrenzen, Treffer und Punkte, Bonus, Client-Abgleich,
+  ganze Partie mit Bots, Mondschwerkraft, Verlassen, Zeitablauf, 12 Spieler). Über das echte Netz:
+  `tools/schleuder_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]` (alle Rechner sehen denselben
+  Punktestand und dieselbe Lage der Teile).
+
+## Chaos-Minigolf
+
+Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegenseitig weg (Kennung
+`chaos_minigolf`, `minigames/chaos_minigolf/`). Idee 19 aus der Ideenliste vom 13.12.2026.
+
+- **Spieler:** 2 bis 12, solo und im Team (die Schläge eines Teams zählen zusammen). Jeder hat einen
+  Ball in seiner Farbe; die eigene Figur steht mit Schläger daneben, läuft dem Ball nach und jubelt
+  am Rand, wenn er drin ist. Third-Person-Kamera hinter dem eigenen Ball.
+- **Steuerung:** Maus zielt (Kamera), `primary` halten lädt die Kraft (die Anzeige pendelt in 2,2 s
+  hoch und wieder runter), loslassen schlägt, `aim` bricht ab. Schlagen darf nur, wessen Ball still
+  liegt. Wer eingelocht hat, schaut mit Q/E (`spectate_prev`/`spectate_next`) den anderen zu.
+- **Drei Bahnen nacheinander** (liegen nebeneinander, `golf_course.gd`), je höchstens 50 s und
+  10 Schläge:
+  1. **Windmühle:** Der einzige Weg führt durch den Durchgang unter der Mühle; steht ein Flügel unten
+     (etwa ein Drittel der Zeit), prallt der Ball ab und wird zurückgehauen. Dahinter Pfosten.
+  2. **Looping:** Eine Wand mit schmalem Kanal, im Kanal der Looping. Ab 6 m/s am Einstieg kommt der
+     Ball herum (danach mit 75 % des Tempos), sonst rollt er zurück.
+  3. **Lava:** Zwei schmale Brücken über ein Lavabecken, vor dem Loch ein Drehbalken. Ein Ball in der
+     Lava schmilzt: zurück zum Ort des letzten Schlags und ein Strafschlag.
+- **Wertung:** je Bahn die Schläge, nicht eingelocht (Zeit um oder 10 Schläge verbraucht) zählt 12.
+  Eine Bahn endet, wenn alle drin sind oder keiner mehr schlagen kann, sonst nach 50 s; dazwischen
+  4,5 s Zwischenstand. Wenigste Schläge insgesamt gewinnt, Gleichstand teilt den Platz.
+- **Physik** (`golf_course.gd`, ohne Autoloads): alles flach in der XZ-Ebene, 4 Unterschritte je
+  Physik-Tick, Banden (Abprall 0,75), Pfosten (1,05), Bälle untereinander (gleiche Masse, 0,92),
+  Rollwiderstand fest + mit dem Tempo. Langsame Bälle zieht das Loch im Umkreis von 0,9 m an, über
+  8 m/s springen sie drüber. Windmühle und Drehbalken hängen nur von der Bahnzeit ab.
+- **Netz:** Der Server rechnet alle Bälle mit Regeln (Loch, Lava, Looping) und schickt alle 50 ms den
+  Zustand (`_rpc_snapshot`: Bahn, Bahnzeit, Restzeit, Lage und Tempo, Zustand und Schläge je Ball).
+  Ein Schlag geht per `_rpc_shot` an den Server (prüft: liegt still, Schläge übrig, Werte endlich,
+  Kraft begrenzt) und an alle (`_rpc_shot_done`). Clients rechnen dazwischen mit derselben Physik
+  ohne Regeln voraus und gleichen sanft an; Ereignisse (`_rpc_holed`, `_rpc_lava`, `_rpc_loop`,
+  `_rpc_hole_end`, `_rpc_hole_start`) kommen zuverlässig. Ältere Zustände über einem neueren
+  Schlag (weniger Schläge), einem Einlochen oder einem laufenden Looping werden verworfen.
+- **Aussehen** (`golf_look.gd`): Kunstrasen auf Sockel, Holzbanden mit weißer Kante, Mühle mit
+  Ziegeldach und drehenden Flügeln, roter Looping, Lava mit dem Lava-Shader, gelber Drehbalken,
+  Loch mit Fahne, Schild hinter dem Loch, Bäume (feste Saat). Alle Materialien beim Laden.
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/chaos_minigolf_test.tscn` (Ausrollen, Banden,
+  Pfosten, Bälle stoßen sich, Loch, Lava, Looping mit und ohne Schwung, Windmühle, Drehbalken,
+  Abschläge für 2 bis 12, Kraftanzeige, Schlagprüfung, alte Zustände, ganze Partien mit 2 und 12
+  Spielern, Teams, Verlassen, Zeitablauf), über das Netz
+  `tools/chaos_minigolf_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dieselben Schläge).
 
 ## Einstellungen
 
