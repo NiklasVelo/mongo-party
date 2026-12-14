@@ -66,7 +66,7 @@ Nicht für normale Partien: Spielt nur mit genau diesem Build zusammen (Version
 Spieler-ID, Rekorde beim Hosten) liegen in einem eigenen Ordner "Mongo Party Experimental".
 Der Launcher kennt diesen Build nicht und installiert ihn nie.
 
-Entwickler-Argumente (Tabelle im README, Abschnitt "Lokal mit mehreren Instanzen testen"),
+Entwickler-Argumente (Tabelle in docs/entwicklung.md, Abschnitt "Lokal mit mehreren Instanzen testen"),
 z. B.:  --host --minigame ID --mutation ID --mode team --quick --unlock-all --bot
 Windows: MongoParty.console.exe startet mit Konsolenfenster (Fehler und Log sichtbar).
 """

@@ -668,7 +668,7 @@ func _build_standings() -> Array:
 	return list
 
 
-# --- Server: ewige Rekorde (siehe README, „Rekorde“) --------------------------------
+# --- Server: ewige Rekorde (siehe docs/framework.md, „Rekorde“) --------------------------------
 
 func _get_highscores() -> Highscores:
 	if _highscores == null:

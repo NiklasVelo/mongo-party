@@ -83,7 +83,7 @@ jobs:
             echo "Debug-Export mit Entwicklerwerkzeugen, nicht für normale Partien: spielt nur mit"
             echo "genau diesem Build zusammen, eigener Datenordner, nicht signiert. Der Launcher"
             echo "installiert ihn nie. Wird bei jedem Push auf dev ersetzt."
-            echo "Details: README, Abschnitt \"Experimenteller Build\"."
+            echo "Details: docs/release.md, Abschnitt \"Experimenteller Build\"."
           } > "$RUNNER_TEMP/notes.txt"
           gh release create "$TAG" "$RUNNER_TEMP"/out/*.zip --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease --latest=false \

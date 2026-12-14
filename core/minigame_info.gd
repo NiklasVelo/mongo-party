@@ -39,7 +39,7 @@ enum Record { NONE, HIGHEST, FASTEST }
 @export var off_by_default := false
 @export_group("Rekord")
 ## Ewiger Rekord auf dem Server: keiner, höchster Wert (Punkte) oder kürzeste Zeit (Sekunden).
-## Siehe README, „Rekorde“.
+## Siehe docs/framework.md, „Rekorde“.
 @export var record: Record = Record.NONE
 ## Einheit hinter Punkten, z. B. "Anschläge".
 @export var record_unit := ""
@@ -58,7 +58,7 @@ enum Record { NONE, HIGHEST, FASTEST }
 ## und die Tasten T und 1 bis 8 frei sind. In Lobby und Ergebnis gehen sie immer.
 @export var emotes_while_playing := false
 
-## Mutationen: seltene Abwandlungen (README, „Mutationen“). Höchstens eine pro Runde.
+## Mutationen: seltene Abwandlungen (docs/framework.md, „Mutationen“). Höchstens eine pro Runde.
 @export var mutations: Array[MutationInfo] = []
 
 
@@ -70,7 +70,7 @@ func get_mutation(mutation_id: String) -> MutationInfo:
 
 
 ## Bild für das Menü des Spielleiters: assets/modi/<id>.webp, für eine Mutation
-## assets/modi/<id>-<Kennung>.webp (README, „Bilder im Menü“). Gibt es keins: null.
+## assets/modi/<id>-<Kennung>.webp (docs/framework.md, „Bilder im Menü“). Gibt es keins: null.
 func get_preview(mutation_id := "") -> Texture2D:
 	var path := "res://assets/modi/%s.webp" % (id if mutation_id == "" else id + "-" + mutation_id)
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null

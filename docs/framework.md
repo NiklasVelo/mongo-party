@@ -1,0 +1,455 @@
+# Framework
+
+Lobby, Rundenablauf, Rekorde, Mutationen, Grafik, Spielfigur, Einstellungen, Netz-Sync und alles, was alle Minispiele gemeinsam nutzen. Die Minispiele selbst: [minigames.md](minigames.md).
+
+## Lobby-Regeln
+
+- Der zuerst verbundene Spieler ist **Spielleiter**. Wenn er geht, übernimmt der Nächste.
+- Nur der Spielleiter stellt die Rundenzahl ein (Standard 10) und startet das Spiel.
+  Starten geht erst, wenn **alle** bereit sind. Ein einzelner Spieler reicht.
+- Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
+  und aus und stellt ein, wie oft eine Mutation kommt (oben „Alle Chancen“ setzt alle Mutationen
+  auf einmal auf einen Wert, „–“ = unterschiedlich); die anderen können zusehen. Mindestens
+  ein Modus bleibt an. Mongo Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
+  die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
+  Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
+- Jeder bekommt zufällig eine freie Farbe und kann eine andere freie Farbe wählen.
+- Doppelte Namen bekommen automatisch eine Nummer angehängt („Anna 2“).
+- Maximal 12 Spieler (`MAX_PLAYERS` in `core/network_manager.gd`; mehr gibt die Farbpalette nicht her).
+  Wer danach kommt, wird mit einer Meldung abgewiesen.
+- Wer während einer Partie beitritt, schaut zu und spielt ab der nächsten Runde mit.
+- Verlässt jemand die Partie, bleiben seine Punkte im Endstand (als „getrennt“).
+  Verbindet er sich mit **demselben Namen** neu, spielt er mit seinen alten Punkten weiter.
+
+## Runden-Framework
+
+Eine Partie besteht aus N Runden. Jede Runde ist ein Minispiel, das der Server zufällig aus
+der Registry wählt. Er nimmt nur Minispiele, die zur Spielerzahl passen. Innerhalb einer
+Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederholt, und das
+letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
+
+```
+[Auslosung] -> [Mutation] -> Intro (5–7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (4 s) -> Zwischenstand (5 s)
+```
+
+Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
+(`ui/party_background.gd`, eigener SubViewport): Figuren jubeln, hüpfen und laufen, ein
+Doppeldecker fliegt eine Acht, Ballons schwanken, Konfetti rieselt, die Plattformen wogen,
+die Kamera schwebt und die Bühnenlichter wechseln die Farbe. Unsichtbar wird nicht gerendert.
+
+Nach der letzten Runde entfällt der Zwischenstand: Auf das Ergebnis folgt direkt die
+Siegerehrung, von dort öffnet der Leiter eine neue Lobby.
+
+**Solo oder Team:** Jedes Minispiel legt in seiner `info.tres` fest, ob es solo
+(`supports_solo`) und/oder im Team (`supports_teams`) spielbar ist.
+Damit kein Team im Nachteil ist, gibt es Teams nur, wenn alle **exakt gleich groß** sind
+(2 bis 4 Teams mit je mindestens 2 Spielern):
+
+| Spieler | mögliche Teams |
+|---|---|
+| 4 | 2 × 2 |
+| 6 | 2 × 3 oder 3 × 2 |
+| 8 | 2 × 4 oder 4 × 2 |
+| 9 | 3 × 3 |
+| 10 | 2 × 5 |
+| 12 | 2 × 6, 3 × 4 oder 4 × 3 |
+| 1–3, 5, 7, 11 | nur solo |
+
+Ausnahme: Ein Minispiel mit `uneven_teams = true` in der `info.tres` gleicht selbst aus und bekommt
+auch Teams, die sich um einen Spieler unterscheiden (z. B. 5 Spieler: 3 gegen 2, 11 Spieler: 4/4/3;
+jedes Team mindestens 2, `Teams.team_counts`). Bisher nur „Flugzeuge abschießen“.
+
+Kann ein Minispiel beides, lost der Server vor der Runde aus: erst Solo oder Team (50:50),
+dann eine der möglichen Aufteilungen. Die Spieler werden zufällig verteilt. Die Auslosung
+ist animiert: Ein Schriftzug springt zwischen SOLO und TEAMS hin und her und bleibt
+stehen. Bei Teams erscheinen danach die Namen nacheinander in den Team-Spalten.
+Die Teams heißen „Team Gold“, „Team Türkis“, „Team Violett“ und „Team Limette“
+(`core/teams.gd`). Im Spiel tragen die Figuren ein Stirnband in Teamfarbe, und ihr Name
+ist in der Teamfarbe eingefärbt.
+Die Zeiten stehen in `PHASE_DURATIONS` in `core/game_manager.gd`.
+
+**Punkte** vergibt das Framework zentral (`PLACE_POINTS` in `core/game_manager.gd`):
+1. Platz 10, 2. Platz 7, 3. Platz 5, dann 3, 2, 1, danach 0.
+Ab 9 Teilnehmern bekommen zehn Plätze Punkte (`CROWD_PLACE_POINTS`): 15, 12, 10, 8, 6, 5, 4, 3, 2, 1.
+Bei Gleichstand bekommen alle Beteiligten denselben Platz, der nächste Platz folgt direkt
+(1., 2., 2., 3.). Im Team-Modus bekommt jedes Teammitglied die Punkte seines Teams.
+Wer während einer Runde die Verbindung verliert, wird in dieser Runde nicht gewertet.
+
+**Netzwerk:** Der Server ist die einzige Instanz, die den Spielzustand ändert. Er schickt bei
+jeder Änderung den kompletten Zustand an alle. Jede Instanz lädt das aktuelle Minispiel
+unter `Main/World/Minigame`, also unter demselben Pfad auf allen Rechnern. Dadurch
+funktionieren RPCs innerhalb der Minispiel-Szene. Auch der dedizierte Server lädt das
+Minispiel, ohne Bild, und simuliert es.
+
+## Rekorde
+
+Der Server merkt sich je Minispiel den besten Wert aller Zeiten mit Name und Datum. Der
+Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen wurde.
+
+| Minispiel | Rekord | getrennt nach |
+|---|---|---|
+| Jump and Run | kürzeste Zeit | Strecke |
+| Kartrennen | kürzeste Zeit | – |
+| Seifenkistenrennen | kürzeste Zeit | Strecke (die Heuwiese ohne Zusatz, wie vor den neuen Strecken) |
+| Showdown | schnellster Treffer nach „ZIEH!“ | – |
+| Tasten-Duell | meiste Anschläge | – |
+| Fast Typers | schnellster Text in Anschlägen pro Minute, nur wer fertig wird | – |
+| Lampenfieber | längste richtig geklickte Reihenfolge | – |
+| Malerei-Arena | meiste Felder | Besetzung (z. B. 4 Spieler, 2 Teams zu 3) |
+| Lasertag | meiste Punkte | Besetzung |
+| Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
+| Kaiju-Alarm | meister Schaden eines Soldaten am Monster | Besetzung |
+| Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
+| Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
+| Brückenbauer | meistes übriges Holz eines Lasters, der drüben ankommt | – |
+| Mongo-Imbiss | meiste Taler in der Kasse eines Spielers | – |
+| Mongo-Küche | meiste servierte Gerichte einer Küche (Team bzw. Spieler) | Besetzung |
+
+Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden (je Strecke): zehn Plätze, jeder Name einmal.
+Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
+
+- Datei: `user://rekorde.json` auf dem Server, mit `tools/server_update.sh` eingerichtet also
+  `/var/lib/mongo-party/.local/share/godot/app_userdata/Mongo Party/rekorde.json` (der Pfad
+  steht auch im Server-Log). Sie übersteht Neustart und Update. Fehlt sie oder ist sie kaputt
+  (dann bleibt sie als `rekorde.json.kaputt` liegen), fängt der Server neu an.
+- Spelling Bee hat keinen Rekord: Wer alle Runden übersteht, hat das Höchstmaß schon erreicht.
+- Kein Rekord: Gleichstand, vom Framework abgebrochene Runden, wer vor dem Ergebnis geht,
+  und unmögliche Werte (`record_min`, `record_max`).
+- Ändert sich eine Strecke oder Regel so, dass alte Werte nicht mehr vergleichbar sind, den
+  Eintrag bei gestopptem Server aus der Datei löschen.
+- Code: `core/highscores.gd`. Tests: `godot --headless --path . res://tools/highscore_test.tscn`
+  und `tools/highscore_lauf.sh AUSGABEORDNER` (Server und zwei Bots).
+
+**Ein Minispiel anmelden:** in der `info.tres`
+
+```
+record = 1                  # 1 = höchster Wert, 2 = kürzeste Zeit in Sekunden
+record_unit = "Treffer"     # nur bei 1
+```
+
+und im Skript, auf dem Server vor `finish()`:
+
+```gdscript
+report_record([id], wert)   # oder ein ganzes Team: report_record(teams[i], wert)
+```
+
+Eine Bestenliste geht genauso, mit oder ohne Rekord: in der `info.tres`
+
+```
+board = 2                           # wie record: 1 = höchster Wert, 2 = kürzeste Zeit
+board_title = "Schnellste Runde"
+board_limit = 18.0                  # bessere Werte sind unmöglich
+```
+
+und im Skript `report_board(id, wert)`, auch mehrmals je Spieler: Der beste Wert zählt.
+
+Runden mit Mutation haben von selbst einen eigenen Rekord.
+
+Nur bei Werten, die sonst nicht vergleichbar sind: `record_variant()` überschreiben, z. B. den
+Namen der Strecke oder `lineup()` (Besetzung) zurückgeben. Der Wert muss vom Server kommen,
+nie ungeprüft aus einem Client-RPC.
+
+## Mutationen
+
+Eine Mutation ist eine seltene Abwandlung eines Minispiels. Vor jeder Runde würfelt der Server,
+ob eine kommt (höchstens eine). Dann sehen alle zuerst die Ansage „MUTATION“ mit Name und
+Erklärung (4,5 s, `ui/mutation_splash.gd`, Sound `mutation`), danach Intro und Countdown wie
+immer. Menü, Würfeln, Ansage und Übertragung macht das Framework.
+
+Einem Minispiel eine Mutation geben:
+
+1. **In seiner `info.tres` anmelden** (Beispiel: `minigames/tasten_duell/info.tres`):
+
+   ```
+   [ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+   [sub_resource type="Resource" id="ZuPferd"]
+   script = ExtResource("2_mutation")
+   id = "zu_pferd"
+   title = "Zu Pferd"
+   description = "Was anders ist, in 1 bis 2 Sätzen."
+   chance = 20
+
+   [resource]
+   ...
+   mutations = Array[ExtResource("2_mutation")]([SubResource("ZuPferd")])
+   ```
+
+   `chance` ist die Wahrscheinlichkeit in Prozent, die der Spielleiter ändern kann. Optional:
+   `controls` (andere Steuerung im Ladescreen), `replaces_description = true` (die Beschreibung
+   des Minispiels gilt gar nicht mehr) und `min_players`. Mehrere Mutationen: mehrere
+   `sub_resource` in der Liste, mit Komma getrennt. `load_steps` oben darf fehlen.
+2. **Im Skript des Minispiels abfragen**, ab `setup()` und auf allen Rechnern gleich:
+
+   ```gdscript
+   if has_mutation("zu_pferd"):
+   ```
+3. **Testen:** Server mit `--minigame showdown --mutation zu_pferd` starten.
+
+**Bilder im Menü:** `assets/modi/<id>.webp`, für eine Mutation `assets/modi/<id>-<Kennung>.webp`
+(16:9, 640×360, um die 30 KB). Das Menü findet sie über die Kennung, einzutragen ist nichts; ohne
+Bild zeigt die Karte eine bunte Kachel mit den Anfangsbuchstaben. Der Text daneben ist die
+`description` aus der `info.tres`. So entsteht ein neues Bild:
+
+1. `tools/modus_bild.sh /tmp/bild 8300 mein_spiel 5 120` spielt den Modus mit fünf Bots und
+   speichert zwölfmal Rohbilder: `hud_*.png` (wie im Spiel), `frei_*.png` (ohne
+   Anzeigen). Als sechste Angabe geht eine eigene Kamera, siehe Kopf des Skripts.
+2. Ansehen und eines nehmen, an dem man den Modus sofort erkennt, dann verkleinern:
+   `magick frei_003.png -resize 640x360 -quality 90 assets/modi/mein_spiel.webp`
+3. `godot --headless --path . --import`, danach Bild **und** `.import`-Datei committen (darin
+   `compress/mode=1`, sonst liegt das Bild unkomprimiert groß im Spiel).
+
+Auf einem Rechner ohne Grafikkarte und Bildschirm (Debian 12) vorher
+`tools/software_grafik.sh /tmp/grafik` aufrufen und `GL=/tmp/grafik/gl.sh` vor Schritt 1 setzen.
+
+Test: `godot --headless --path . res://tools/mutation_test.tscn`. Die Regeln des Menüs stehen in
+`core/mode_settings.gd`, das Menü selbst in `ui/mode_menu.gd`.
+
+Die Karten ordnet `ui/card_grid.gd` an: Ein Modus mit Mutationen bekommt genau die doppelte Höhe
+(zwei normale Karten plus Abstand), daneben stehen zwei normale untereinander. Das ergibt sich aus
+der `info.tres`; braucht eine Karte mehr Platz, werden alle Felder höher.
+
+**Tasten-Duell „Zufallstasten“ (30 %):** Statt der Leertaste gilt immer die angezeigte Taste
+(W, A, S, D oder Leertaste), für alle dieselbe Folge. Wer sich verdrückt, ist 1,5 s gesperrt und
+bekommt danach die nächste Taste. Der Server prüft Taste und Sperre.
+
+**Tasten-Duell „Jede Taste“ (15 %):** Jeder neue Tastendruck zählt, egal welche Taste (nicht
+Esc, kein Echo beim Gedrückthalten). Der Weg zum Server ist derselbe wie im Normalfall
+(`_rpc_press`, höchstens `MAX_PRESS_RATE` pro Sekunde); die Säule wächst wie sonst. Bots drücken
+wie im Normalfall. Eigener Rekord wie bei jeder Mutation.
+
+**Tasten-Duell „Marathon“ (20 %):** Die Runde dauert 90 s statt 20 s (`MARATHON_DURATION`).
+Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist ohnehin eigen.
+
+## Grafik
+
+- Renderer: **Forward+** (Vulkan/D3D12). Ohne passende Grafikkarte fällt Godot automatisch
+  auf OpenGL (Compatibility) zurück, dann fehlen nur einige Effekte. Der dedizierte Server
+  läuft headless und braucht keine Grafik.
+- `core/visual_style.gd` gibt jedem WorldEnvironment automatisch dieselbe Bildstimmung:
+  Filmic-Tonemapping, mehr Sättigung und Kontrast, Umgebungsverdeckung (SSAO), Leuchten
+  für sehr helle Flächen und halb so dichten Nebel. Abschalten pro Szene mit der Meta
+  `keep_style` am WorldEnvironment.
+- Die Figuren haben ein Randlicht und eine dünne dunkle Umrisslinie
+  (`core/character/outline.gdshader`), außer im Geister-Modus.
+- Gemeinsame Shader in `core/shaders/`: `lava.gdshader` (treibende Krustenschollen,
+  glühende Risse, pulsierend, ohne Texturen) für die Lavafestung und später Bodenlava.
+- `surface.gdshader` + `core/surface_material.gd` (`SurfaceMaterial.make(Farbe, Art)`):
+  Gras, Erde, Stein, Holz, Putz und Laub mit Farbvariation, selbst erzeugter Normal Map aus
+  3D-Rauschen (keine UVs nötig) und Fake-AO knapp über dem Boden. Genutzt in Verstecken,
+  Scharfschützen und im Flieger-Gelände.
+  Laub (Baumkronen, Hecken, Schilf) wiegt sich im Wind (Vertex-Shader, `wind`).
+- `sky.gdshader`: Himmel mit ziehenden Comic-Wolken und Sonnenscheibe. VisualStyle ersetzt
+  jeden ProceduralSky automatisch und übernimmt dessen Farben; bei dunklen Himmeln (Lava)
+  werden die Wolken rauchig.
+- Juice: Staubwölkchen beim Rennen und Landen (`PlayerAvatar._update_dust`), Kamerawackeln
+  und Sichtfeld-Stoß bei Rückstoß (`ThirdPersonCamera.kick`, `ThirdPersonCamera.current`).
+- Leuchten: Leuchtspuren (Scharfschützen, Flieger) und Mündungsblitz mit kurzem Licht sind
+  heller als 1 und glühen dadurch im Glow; erreichte Checkpoint-Fahnen leuchten grün.
+- Shader-Vorwärmung (`core/shader_warmup.gd`): Beim Start werden winzige Meshes mit allen
+  Effekt-Material-Varianten angelegt, damit Godot die Shader beim Laden kompiliert und nicht
+  mitten im Spiel (unter Windows/Direct3D 12 sonst sichtbares Einfrieren). Leuchten von
+  Figuren (`Character.set_glow`) und Checkpoint-Fahnen ändern nur Werte, keine Features.
+
+## Die Spielfigur
+
+Jeder Spieler hat eine Figur aus Quadern mit Kugelaugen, in seiner Farbe und mit seinem
+Namen darüber. **Jedes Minispiel benutzt diese Figur**, egal ob sie läuft, auf einem Turm
+sitzt oder nur jubelt. Bausteine in `core/character/`:
+
+| Baustein            | Wofür                                                                  |
+|---------------------|------------------------------------------------------------------------|
+| `Character`         | Nur die Optik: `setup_for_player(id)` setzt Farbe, Namen und im Team-Modus Stirnband und Namensfarbe, `anim` wählt die Animation (`idle`, `run`, `jump`, `fall`, `sit`, `cheer`). Die Animationen sind prozedural, ohne Animationsdateien. |
+| `PlayerAvatar`      | Figur mit Physik zum Laufen und Springen (WASD, Leertaste). Die eigene Figur rechnet selbst, fremde Figuren gleiten zur empfangenen Position. |
+| `AvatarSync`        | Erzeugt alle `PlayerAvatar`s und überträgt die Bewegungen (20×/s). In die Szene hängen und `spawn(players, positionen, blickrichtungen)` aufrufen. |
+| `ThirdPersonCamera` | Folgt einer Figur, Drehung mit der Maus, Klick fängt die Maus.         |
+
+Beispiele: In Plattform-Fallen laufen die Figuren mit `AvatarSync` herum. In der
+Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair.tscn`,
+`Armchair.SIT_OFFSET` sagt, wo die Figur hin muss), im Tasten-Duell auf ihren Säulen.
+
+## Kosmetik
+
+Hüte, Haare, Masken, Bärte und Schuhe für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
+(sechs Plätze: Haare/Hut, Gesicht, Bart, Schuhe, das Auto fürs Kartrennen und das Flugzeug für Flieger; High Heels kürzen die Beine um den Absatz). Die meisten schaltet man durch Erfolge frei, z. B. ein
+bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
+Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
+grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
+ihrer Kosmetik links und rechts auf der Bühne.
+Test des Fensters: `godot --headless --path . res://tools/kosmetik_menue_test.tscn`.
+
+Erfolge und Freischaltungen führt der **Server** je Spieler (`user://spieler.json`). Er erkennt ihn
+an einer festen Spieler-ID, die an den Rechner gebunden ist. Neuer PC, Freischalten von Hand und wie
+das funktioniert: [`docs/kosmetik.md`](kosmetik.md#spieler-id-und-fortschritt-auf-dem-server).
+
+Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
+Programmieren: [`docs/kosmetik.md`](kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,
+Tests: `godot --headless --path . --script tools/kosmetik_test.gd`, für die Autos auch
+`tools/kart_test.tscn` und `tools/kart_abgleich_lauf.sh` (Server und zwei Clients), für die Flugzeuge
+`tools/flieger_kosmetik_test.tscn` und `tools/flieger_abgleich_lauf.sh`.
+
+## Emotes
+
+**T** halten öffnet das Emote-Rad (mit der Maus zeigen, T loslassen), **1 bis 8** lösen ein Emote direkt aus (Winken, Tanzen, Jubeln, Lachen,
+Weinen, Helikopter, Umfallen, Kopfstand; Six Seven auf der zweiten Seite des Rads). Alle sehen es an der Figur: in der Lobby, beim
+Rundenergebnis, in der Siegerehrung und in Minispielen mit `emotes_while_playing` in der `info.tres`.
+
+Ein neues Emote ist eine JSON-Datei in `assets/emotes/`. Anleitung, auch für Ideen ohne
+Programmieren: [`docs/emotes.md`](emotes.md). Prüfen: `tools/emotes_pruefen.py`,
+Tests: `godot --headless --path . --script tools/emote_test.gd`.
+
+## Einstellungen
+
+- Knopf „Einstellungen“ im Hauptmenü, in der Lobby (auch ESC) und im Spiel im Pausenmenü (ESC).
+- Grafik: Vollbild (auch F11), VSync, Qualität Hoch / Mittel (ohne SSAO) / Niedrig (ohne
+  SSAO und Leuchten, 3D-Auflösung 75 %). Audio: Gesamtlautstärke (Bus „Master“; das Spiel
+  hat bisher keine Sounds). Gespeichert in den Abschnitten `graphics` und `audio`,
+  angewendet beim Start (`Settings.apply_all`). `--open-settings` öffnet das Fenster sofort
+  (nur zum Testen).
+- Mausempfindlichkeit getrennt
+  für Lauf-Spiele (Third-Person), Ego-Sicht (Scharfschützen), Flugspiel und Autospiel
+  (Umschauen), je Faktor 0,2–3,0. Gespeichert in `user://settings.cfg`, Abschnitt `mouse`.
+- Code: `core/settings.gd` (`Settings.mouse("flight")` usw.), Fenster `ui/settings_panel.gd`.
+  Neue Minispiele mit Maussteuerung multiplizieren ihre Empfindlichkeit mit dem passenden Faktor.
+
+### Tastenbelegung
+
+- Im Einstellungsfenster „Tastenbelegung …“: je Aktion zwei Belegungen (Taste oder Maustaste,
+  nicht das Mausrad drehen). Klick auf eine Belegung, dann neue Taste drücken; Esc bricht ab,
+  Entf löscht. „Auf Standard zurücksetzen“ stellt alles wie in `project.godot` her.
+- Doppelbelegung: Hat eine andere Aktion die Taste schon, tauschen beide (die andere bekommt
+  die bisherige Taste, sonst ist sie dort frei); das Fenster sagt es. Nicht belegte Aktionen
+  stehen rot da. Die beiden Zuschauen-Tasten dürfen sich Tasten mit dem Spiel teilen (man
+  spielt ja nicht mehr mit), aber nicht miteinander.
+- Fest und nicht belegbar: Esc, F11, Tab, 1 bis 8. Ebenfalls fest: die Tasten von Klavier-Hero,
+  Fast Typers und Spelling Bee (Tippspiele) und Klicks auf Knöpfe, Lampen oder die Zeichenfläche.
+- Aktionen (InputMap): `move_forward/back/left/right`, `jump`, `crouch`, `dash` (Shift: Sprint,
+  Dash, Rempeln), `primary` (Linksklick: schießen, werfen, antippen), `aim` (Rechtsklick),
+  `interact` (E), `reload` (R), `drop` (G), `whistle` (F), `look_back` (Mausrad drücken),
+  `emote_menu`, `spectate_prev/next`.
+- Gespeichert in einer eigenen Datei `user://tastenbelegung.cfg` (nur Abweichungen vom
+  Standard), geladen beim Start (`Keybinds.load_saved()` in `main.gd`).
+- Code: `core/keybinds.gd` (`Keybinds`), Fenster `ui/keybind_panel.gd`.
+  Test: `godot --headless --path . res://tools/tastenbelegung_test.tscn`.
+- **Für neue Minispiele:** Tasten nie fest abfragen (`KEY_E`, `MOUSE_BUTTON_LEFT` …), sondern
+  über die Aktion (`event.is_action_pressed("interact")`, `Input.is_action_pressed("aim")`).
+  Neue Aktionen in `project.godot` und in `Keybinds.ACTIONS` eintragen. Tastenhinweise
+  (HUD und `controls` in `info.tres`) mit Platzhaltern schreiben: `{jump}` wird zur Belegung
+  („Leertaste“), `{move}` zu „WASD“, `{move_forward.1}` nur zur ersten Belegung. Im HUD per
+  `Keybinds.fill("{reload}: nachladen")`, `controls` füllt der Ladescreen selbst.
+
+## Zuschauen
+
+- Wer ausgeschieden ist und jemandem folgt, sieht oben „Du schaust zu: <Name>“ in dessen
+  Farbe. Minispiele rufen dazu in jedem Frame `Minigame.show_spectating(id)` auf
+  (`core/spectate_banner.gd`, blendet sich ohne Auffrischung selbst aus). Eingebaut in
+  Bodenlava, Flieger, Heiße Kartoffel, Plattform-Fallen, Scharfschützen, Sumo-Ring,
+  Tung Tung Tung Sahur, Mongo Fighters (dem Kämpfer mit mehr Leben in der gezeigten Arena) und
+  Kartrennen (dort folgt man dem Führenden).
+
+## Figuren-Synchronisation (AvatarSync)
+
+- Jeder Zustand (Position, Blickrichtung, Animation) trägt die Simulationszeit des Absenders.
+  Der Server leitet alle Zwischenstände weiter (nicht nur den letzten), die Empfänger puffern
+  sie und spielen fremde Figuren leicht verzögert (mind. 0,1 s, mehr bei unregelmäßigen
+  Paketen) zwischen zwei Zuständen ab (`PlayerAvatar._play_snapshots`).
+- Grund: Ist das Fenster eines Spielers im Hintergrund, bremst Windows es aus, und seine
+  Pakete kommen in Schüben. Ohne Puffer ruckelte seine Figur bei allen anderen.
+- Fahrzeuge (Kart, Seifenkiste) nutzen dafür `StateBuffer` (`core/state_buffer.gd`): Zustand
+  mit Absender-Uhr, geschätzter Uhrversatz, Abspielen 0,12 s verzögert, kurz extrapolieren.
+- In den Minispielen mit Netz-Sync (nächster Abschnitt) ersetzt standardmäßig `RemoteMotion`
+  diesen Puffer beim Abspielen; „Aus“ im Menü des Spielleiters ist der Weg zurück.
+
+### Netz-Sync: Vorhersage fremder Spieler (Tickets 1997 und 2099)
+
+In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/remote_motion.gd`,
+`RemoteMotion`). Standard je Minispiel (`RemoteMotion.DEFAULT_MODES`, mit Niklas und Josh getestet):
+
+| Standard | Minispiele |
+|---|---|
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
+| Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs, Mongo Fighters |
+| aus (bisheriger Puffer) | alle anderen |
+
+- **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Was der Server
+  prüft, bleibt unverändert. Sumo-Ring, Mongo-Panzer, Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen und Mongo-Mechs binden die
+  Vorhersage mit `AvatarSync.use_remote_motion(id)` an (Mongo Fighters nutzt `RemoteMotion` direkt), und zwar nur auf Clients: Auf dem Server
+  (auch im Host-Modus) behalten die Figuren den alten Puffer, weil dort Treffer an ihnen geprüft
+  werden. Der Flieger rechnet auf dem Server weiter mit den gemeldeten Zuständen (`_net`); die
+  Zustände tragen dafür die Uhr des Piloten. Die Heiße Kartoffel verhält sich wie im Testbau
+  (ihr Server misst an der gezeigten Figur, „Rohwerte“ siehe unten).
+- **Schalter:** Der Spielleiter drückt im Spiel ESC → **„Netz-Sync“** (nur für ihn sichtbar). Je
+  Minispiel: Vorhersage an/aus, Modus, Verzögerung, Horizont, Glättung, „Messwerte und Geister“,
+  bei der Heißen Kartoffel zusätzlich „Server misst: Rohwerte“. Das Fenster zeigt den Standard des
+  Minispiels, „Standard“ stellt ihn wieder her, ohne „An“ ist es wie früher ohne Vorhersage. Jede
+  Änderung geht über den Server an alle (`GameManager.request_set_net_sync`), gilt sofort, auch
+  mitten in der Runde, und steht im Zustand für Nachzügler. Neue Lobby = wieder Standard.
+- **Modi:**
+  - *Interpolation*: um „Verzögerung“ (Vorschlag 120 ms) zwischen zwei Zuständen, rät nie.
+  - *Extrapolation*: immer vom neuesten Zustand mit Tempo und Drehrate vorausrechnen (bis
+    „Horizont“); Verzögerung unter 0 rechnet zusätzlich in die Zukunft.
+  - *Hybrid*: kleiner Puffer (50 ms), reicht er nicht, wird bis „Horizont“ vorausgerechnet.
+  - Versetzt ein neues Paket das Gezeigte, wird der Ruck mit „Glättung“ (1/s) abgebaut statt
+    gesprungen; ab 6–10 m (Respawn, beim Flieger 40 m) wird gesprungen.
+- **Seifenkiste an Schanzen:** Geradeaus vorausgerechnet schoss die Kiste über ihre Flugbahn hinaus
+  und sackte hinter der Kante ab (bis ~0,4 m, sichtbares Ruckeln). Beim Vorausrechnen rechnet sie
+  ihre Höhe deshalb selbst (`_remote_height`): am Boden auf der Fahrbahn, über die Kante mit
+  Absprung, in der Luft als Bogen (Zustand trägt Steigtempo und „in der Luft“). Im Test an einer
+  echten Schanze: höchstens 0,08 m Abweichung (aus: 0,12 m).
+- **Messwerte** (Schalter „Messwerte und Geister“, `core/remote_motion_debug.gd`): oben links je
+  fremdem Spieler *Alter* (Snapshot Age: wie alt der neueste Zustand ist, ohne die kleinste
+  Laufzeit), *Rückstand* (wie weit das Gezeigte hinter „jetzt“ liegt) und *Fehler* (Prediction
+  Error: wie weit neue Pakete das Gezeigte versetzt haben, Ø und max). Ein gelber Pfosten zeigt
+  den neuesten empfangenen Zustand. Alle 5 s stehen die Werte auch im Log („Netz-Sync …“).
+  Bei der Heißen Kartoffel beziehen sich die Werte im Modus „Aus“ auf einen Vergleichspuffer
+  (0,12 s), nicht auf den eigenen Puffer der Spielfigur.
+- **Heiße Kartoffel, „Server misst: Rohwerte“:** Der Server prüft Berührungen mit der neuesten
+  gemeldeten Position (`AvatarSync.get_raw_position`) statt mit der bei ihm angezeigten Figur.
+- Server-Argumente: `--net-sync aus|interpolation|extrapolation|hybrid|standard` (alle Minispiele
+  mit Vorhersage), `--net-sync-debug`, `--potato-raw`. Für Bots: `--net-sync-cycle` lässt den
+  Bot-Spielleiter während der Runde alle 6 s den Modus weiterschalten.
+- Neues Minispiel mit Vorhersage: in `DEFAULT_MODES`, `GAMES` und `GAME_NAMES` eintragen und die
+  fremden Spieler über `RemoteMotion` abspielen (Lauf-Spiele: `use_remote_motion` nach `spawn()`).
+- Tests: `godot --headless --path . res://tools/net_sync_test.tscn` (Standards, Regeln, „Aus“ =
+  alter Puffer, Wirkung der Modi an einem simulierten Paketstrom, Schanze, Flieger, Verteilung,
+  Menü, Spielfigur, nur auf Clients) und über das Netz
+  `tools/net_sync_lauf.sh AUSGABE PORT MINISPIEL BOTS SEKUNDEN MODUS`.
+
+## Ladescreen zwischen den Minispielen
+
+- Die Intro-Phase ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
+  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut. Sie dauert 5 s;
+  wer dann noch lädt, auf den wartet der Server höchstens bis 7 s (`INTRO_MAX`). Jeder Client
+  meldet per `_rpc_loaded`, dass sein Minispiel steht. Wer auch nach 7 s nicht fertig ist,
+  steigt verspätet ein.
+- Clients laden die Szene im Hintergrund-Thread (`ResourceLoader.load_threaded_request`,
+  bei der Team-Auslosung schon vorab). Solange sie laden, ist `multiplayer_poll` aus:
+  Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
+  danach in der richtigen Reihenfolge verarbeitet. Der Server lädt sofort.
+
+## Sound
+
+Effekte spielt `core/sfx.gd` ab (`Sfx.play`, `Sfx.play_at`, `Sfx.attach_loop`), die Dateien und
+ihre Quellen liegen in `assets/sounds/`. Es gibt die Kanäle „Musik“ und „Effekte“
+(`default_bus_layout.tres`) mit Reglern in den Einstellungen. Zum Anhören im Spiel:
+`tools/sound_test.sh MINISPIEL_ID [ANZAHL_BOTS]`.
+
+Gewinnt jemand ein Minispiel, hören alle beim Rundenergebnis `sieg` (`ui/round_overlay.gd`, gilt
+von selbst für jedes Minispiel). Bei völligem Gleichstand oder ohne Wertung bleibt es still. Die
+Siegerehrung am Ende der Partie hat ihren eigenen Klang (`jubel`, in `ui/victory_screen.gd`).
+
+## Einleitung und Siegerehrung
+
+- Beim Start läuft eine Einleitung: 4 s Logo mit „Claude + Josh präsentieren“, danach
+  Kamerafahrt über die Scharfschützen-Karte mit herumlaufenden Figuren. Nach 4 s erscheint
+  der Titel „Mongo Party“ (Schrift: Luckiest Guy, Apache-Lizenz, `assets/fonts/`).
+  Dazu läuft sofort die Musik `assets/musik/intro.mp3`; genau bei 14,5 s, ihrem Höhepunkt,
+  erscheint das Hauptmenü (`MENU_AT` in `ui/splash_screen.gd`). Die Musik gibt den Takt vor.
+  Vorher blendet die Kamerafahrt ohne Schwarzbild in den Menü-Hintergrund über.
+  Sie lässt sich nicht überspringen; nur `--no-intro` lässt sie für Tests weg.
+- Am Ende einer Partie sitzt der Sieger mit Krone auf einem Thron, sein Name steht darüber.
+  Bei Gleichstand gibt es mehrere Throne. Die anderen stehen jubelnd links und rechts daneben, gestaffelt (jede
+  Reihe weiter außen und weiter hinten), damit alle zu sehen sind. Sie erscheinen
+  unten mit Platz und Punkten.
+- Nach 5 s kann der Spielleiter „Neue Lobby öffnen“ drücken. Alle kommen zurück in die
+  Lobby und sind wieder „nicht bereit“. Mit `--quick` geht es nach 7 s automatisch zurück.

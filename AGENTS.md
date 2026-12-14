@@ -1,8 +1,8 @@
 # AGENTS.md – Arbeitsanweisungen für KI-Agenten
 
 Diese Datei ist der Einstiegspunkt für jede KI, die an **Mongo Party** arbeitet. Wer seinen
-Kontext verloren hat, liest zuerst diese Datei, dann die `README.md` (technische Details
-zu jedem Minispiel und zum Framework) und dann `git log --oneline | head -30`.
+Kontext verloren hat, liest zuerst diese Datei, dann die `README.md` (Überblick, Verweise auf `docs/`: Minispiele in
+`docs/minigames.md`, Framework in `docs/framework.md`) und dann `git log --oneline | head -30`.
 
 ## Projekt in einem Satz
 
@@ -18,7 +18,7 @@ automatisch ein Release** an alle Spieler.
 **Sprache und Kommunikation**
 - Der Nutzer schreibt Deutsch. Antworten auf **Deutsch**, knapp.
 - Bezeichner im Code (Variablen, Funktionen, Klassen, Dateien): **Englisch**.
-  Kommentare, README, Commit-Messages und alle Texte im Spiel: **Deutsch**.
+  Kommentare, README/Doku, Commit-Messages und alle Texte im Spiel: **Deutsch**.
 
 **Git**
 - **Aktive Entwicklung findet immer nur auf dem Branch `dev` statt.** Vor der Arbeit prüfen
@@ -30,8 +30,8 @@ automatisch ein Release** an alle Spieler.
 - Nach dem Push auf `main` prüfen, dass der Workflow „Spiel-Release“ durchgelaufen ist und das
   neue Release mit allen drei Dateien bei GitHub steht. Erst dann ist es fertig. (Reine
   `*.md`-Änderungen lösen kein Release aus.)
-- **Versionsnummer vor jedem Release passend wählen** (Vorgabe des Nutzers, Regeln in der README,
-  „Branches, Version und Release“). Dazu `git log v<letztes Release>..dev` durchsehen; die größte
+- **Versionsnummer vor jedem Release passend wählen** (Vorgabe des Nutzers, Regeln in
+  `docs/release.md`, „Branches, Version und Release“). Dazu `git log v<letztes Release>..dev` durchsehen; die größte
   Änderung entscheidet:
   - **Major** (2.0.0): inkompatibler Bruch (z. B. Spielstände/Rekorde oder Launcher) oder Komplettumbau.
   - **Minor** (1.1.0): neues Minispiel, neuer Modus oder andere größere neue Funktion.
@@ -95,11 +95,11 @@ automatisch ein Release** an alle Spieler.
 | Rundenablauf, Punkte, Phasen | `core/game_manager.gd` (Autoload `GameManager`) |
 | Minispiel-Basisklasse | `core/minigame.gd` (`Minigame`) |
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
-| Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (README, „Rekorde“) |
+| Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (`docs/framework.md`, „Rekorde“) |
 | Spieler-ID, Erfolge und Freischaltungen (Server) | `core/player_identity.gd`, `core/player_profiles.gd` (Autoload `PlayerProfiles`), `core/player_store.gd` ([`docs/kosmetik.md`](docs/kosmetik.md), „Spieler-ID“) |
-| Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (README, „Mutationen“) |
-| Kommandozeile | `core/cmdline.gd`, Tabelle in der README |
-| Tastenbelegung (InputMap, Fenster, Platzhalter `{jump}` in Hinweisen) | `core/keybinds.gd`, `ui/keybind_panel.gd` (README, „Tastenbelegung“) |
+| Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (`docs/framework.md`, „Mutationen“) |
+| Kommandozeile | `core/cmdline.gd`, Tabelle in `docs/entwicklung.md` |
+| Tastenbelegung (InputMap, Fenster, Platzhalter `{jump}` in Hinweisen) | `core/keybinds.gd`, `ui/keybind_panel.gd` (`docs/framework.md`, „Tastenbelegung“) |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
@@ -108,8 +108,8 @@ automatisch ein Release** an alle Spieler.
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
 | Helden für Mongo Fighters (eine Datei je Held) | `minigames/mongo_fighters/heroes/<id>.tres`, **Anleitung: [`docs/mongo_fighters.md`](docs/mongo_fighters.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
-| Rammphysik für Fahrzeuge (Rocket Mongos, Kartrennen) | `minigames/shared/ram_physics.gd` (README, „Rocket Mongos“) |
-| MOBA-Steuerung (Klick-Bewegung, Fähigkeiten, Champions) | `minigames/liga_der_mongos/moba/` (zieht später nach `core/moba/`), README „Liga der Mongos“, Plan `docs/plan-liga-der-mongos.md` |
+| Rammphysik für Fahrzeuge (Rocket Mongos, Kartrennen) | `minigames/shared/ram_physics.gd` (`docs/minigames.md`, „Rocket Mongos“) |
+| MOBA-Steuerung (Klick-Bewegung, Fähigkeiten, Champions) | `minigames/liga_der_mongos/moba/` (zieht später nach `core/moba/`), `docs/minigames.md` „Liga der Mongos“, Plan `docs/plan-liga-der-mongos.md` |
 
 Wichtige Muster:
 - Der **Server ist autoritativ**. Clients schicken Eingaben per `rpc_server`, der Server
@@ -128,7 +128,7 @@ Wichtige Muster:
   multiplizieren (Spieler stellt sie im Einstellungsfenster ein).
 - Tasten nie fest abfragen (`KEY_E`, `MOUSE_BUTTON_LEFT`), sondern über InputMap-Aktionen
   (`interact`, `primary` …), sonst wirkt die Tastenbelegung der Spieler nicht. Tastenhinweise
-  mit Platzhaltern über `Keybinds.fill("{reload}: nachladen")` (README, „Tastenbelegung“).
+  mit Platzhaltern über `Keybinds.fill("{reload}: nachladen")` (`docs/framework.md`, „Tastenbelegung“).
 - Materialien: `SurfaceMaterial.make(farbe, SurfaceMaterial.Kind.X)` statt flacher Farben.
   Leuchten: Farben/Emission > 1 glühen über das Glow aus `VisualStyle`.
 - Neue Kosmetik (auch aus einem kurzen Wunsch-Prompt von Freunden): eine JSON-Datei nach
@@ -137,13 +137,13 @@ Wichtige Muster:
   `tools/emotes_pruefen.py --bild …` und das Bild ansehen. Die Tasten T und 1 bis 8 gehören den Emotes.
 - Neue Figuren immer mit `setup_for_player()` einrichten, dann tragen sie auch ihre Kosmetik und
   machen Emotes mit.
-- Neues Minispiel: Anleitung „Ein neues Minispiel hinzufügen“ in der README. Danach
-  README-Abschnitt für das Spiel schreiben und es in der „Stand“-Zeile oben ergänzen.
+- Neues Minispiel: Anleitung „Ein neues Minispiel hinzufügen“ in `docs/entwicklung.md`. Danach
+  Abschnitt für das Spiel in `docs/minigames.md` schreiben und ins Inhaltsverzeichnis dort aufnehmen.
 
 ## Arbeitsablauf
 
 1. Offene Aufgabe aus der Liste unten nehmen (Reihenfolge einhalten).
-2. Umsetzen, kurz mit Bots testen, README aktualisieren.
+2. Umsetzen, kurz mit Bots testen, Doku (`docs/`) aktualisieren.
 3. Committen, auf `dev` pushen, Aufgabe hier abhaken (`[x]`), Annahmen notieren.
 4. Kurz auf Deutsch berichten. Bei Designfragen, die der Nutzer nicht entschieden hat:
    sinnvoll entscheiden und die Annahme im Bericht nennen.
@@ -156,7 +156,7 @@ Plan für bezahlte Kosmetik (Konten, Repo privat, Lizenz, Zahlungsanbieter):
 [`docs/monetizing-plan.md`](docs/monetizing-plan.md). **Nicht starten, auch keine Vorarbeiten,
 außer der Nutzer verlangt es ausdrücklich.** Die Ausarbeitung steht noch aus.
 
-Erledigt (Auswahl): alle Minispiele aus der README, Grafik-Runde (Forward+, VisualStyle,
+Erledigt (Auswahl): alle Minispiele aus `docs/minigames.md`, Grafik-Runde (Forward+, VisualStyle,
 Outline, Lava, Oberflächen-Shader, Wind, Wolkenhimmel, Staub/Kamerastoß, Leuchten),
 Flieger-Cockpit, größerer Verstecken-Hof.
 

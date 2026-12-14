@@ -1,0 +1,207 @@
+# Entwicklung
+
+Starten, lokal testen, Kommandozeile und ein neues Minispiel anlegen. Framework (Runden, Rekorde, Mutationen …): [framework.md](framework.md); Bauen und Release: [release.md](release.md).
+
+## Ordnerstruktur
+
+```
+core/        Autoloads (NetworkManager, GameManager), Hauptszene, Minispiel-Basisklasse,
+             Registry und Hilfsskripte
+core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
+             Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
+core/props/  wiederverwendbare Modelle (z. B. Sessel)
+assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
+assets/kosmetik/ Hüte, Haare, Masken, Bärte, Schuhe und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
+assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
+assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
+docs/tests.md   Test-Suite: Standardlauf und langer Lauf (`tools/tests.sh`)
+docs/bots.md    Testbots: Stärke (`--bot-staerke`), Verhalten je Minispiel, offene Punkte
+tools/       Hilfsskripte (z. B. Fragen prüfen)
+lobby/       Lobby-Screen
+ui/          Hauptmenü und Runden-Overlay (Intro, Countdown, Ergebnisse, Endstand)
+minigames/   ein Unterordner pro Minispiel
+```
+
+## Starten
+
+Godot muss im `PATH` liegen (Befehl `godot`). Alle Befehle werden im Projektordner ausgeführt.
+Nach dem ersten Auschecken einmal importieren, d. h. das Projekt im Editor öffnen oder
+`godot --headless --import` ausführen.
+
+Argumente für das Spiel stehen **nach `--`**. So kommen sie nicht mit Godots eigenen
+Argumenten in Konflikt.
+
+### Dedizierter Server (der Normalfall)
+
+```bash
+godot --headless --path . -- --server              # Port 7777
+godot --headless --path . -- --server --port 9000  # anderer Port
+```
+
+Der Server hat kein Fenster und gibt nur Log-Zeilen aus. Beenden mit `Strg+C`.
+
+Wie man den Server auf einem eigenen Rechner dauerhaft betreibt, steht unter
+[Bauen und Release](release.md).
+
+### Client
+
+```bash
+godot --path .
+```
+
+Im Hauptmenü Name, Server-IP und Port eintragen und auf **Beitreten** klicken.
+Name, IP und Port werden für das nächste Mal gespeichert.
+
+### Host (Spieler ist gleichzeitig Server – zum lokalen Testen)
+
+Im Hauptmenü auf **Hosten** klicken. Andere treten mit deiner IP bei.
+Verlässt der Host das Spiel, landen alle anderen mit einer Meldung im Hauptmenü.
+
+## Tests
+
+`tools/tests.sh` startet alle Tests parallel, der Standardlauf dauert wenige Minuten (jedes Minispiel
+mit bis zu 12 Spielern, Kernlogik, Kosmetik, Speicherstände, Patchnotes). `tools/tests.sh --lang`
+nimmt die Netztests über das echte Netz und alle Spielerzahlen dazu. Neue Tests landen von selbst im
+Standardlauf; Einzelheiten und Markierung als „lang“: [`docs/tests.md`](tests.md).
+
+## Lokal mit mehreren Instanzen testen
+
+Einfach mehrere Godot-Prozesse auf einem PC starten. Alle verbinden sich mit `127.0.0.1`.
+Für schnelleres Testen gibt es Entwickler-Argumente:
+
+| Argument            | Wirkung                                                        |
+|---------------------|----------------------------------------------------------------|
+| `--name NAME`       | Name vorausfüllen                                              |
+| `--join [IP]`       | sofort beitreten (ohne IP: 127.0.0.1)                          |
+| `--host`            | sofort hosten                                                  |
+| `--address HOST`    | Serveradresse vorausfüllen, ohne beizutreten (nutzt der Launcher) |
+| `--port N`          | Port (Server, Host und Client)                                 |
+| `--auto-ready`      | in der Lobby automatisch „Bereit“ drücken                      |
+| `--auto-start [N]`  | als Spielleiter automatisch starten, sobald alle bereit sind (und mindestens N Spieler da sind) |
+| `--autoquit SEK`    | Instanz nach SEK Sekunden beenden (für automatische Tests)     |
+| `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen), als Gast ohne Spieler-ID |
+| `--with-uid`        | zu `--bot`: doch mit Spieler-ID, sammelt also Fortschritt       |
+| `--bot-staerke S`   | zu `--bot`: `leicht`, `mittel` (Standard) oder `schwer`; Reaktion, Treffer-/Fehlerquote, Zielfehler, Tempo (siehe docs/bots.md) |
+| `--open-wardrobe`   | Kosmetik-Fenster im Hauptmenü gleich öffnen                    |
+| `--unlock-all`      | alle Kosmetiks frei (nur Editor/Debug-Build, z. B. experimenteller Build; zum Tragen auch beim Server angeben) |
+| `--auto-emote [ID]` | alle 2 s ein (zufälliges) Emote machen und empfangene ins Log schreiben |
+| `--screenshots DIR` | jede Sekunde einen Screenshot nach DIR speichern               |
+
+Nur für den Server (bzw. Host):
+
+| Argument            | Wirkung                                                        |
+|---------------------|----------------------------------------------------------------|
+| `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
+| `--records DATEI`   | Rekorde in dieser Datei führen (voller Pfad), z. B. für Testläufe |
+| `--profiles DATEI`  | Spieler und Freischaltungen in dieser Datei führen (voller Pfad) |
+| `--admin BEFEHL`    | Spieler verwalten statt einen Server zu starten (`tools/server_spieler.sh`) |
+| `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
+| `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen; Seifenkistenrennen: 0 bis 3 |
+| `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
+| `--map ID`          | Verstecken: diese Karte erzwingen, `hof`, `wald` oder `stadt` (Server und alle Clients) |
+| `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
+| `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
+| `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
+| `--mutation ID`     | diese Mutation erzwingen, z. B. `--minigame tasten_duell --mutation zufallstasten`; `--mutation aus` = nie eine |
+| `--modes ID,ID`     | nur diese Minispiele sind eingeschaltet (wie im Menü „Modi & Mutationen“) |
+| `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
+| `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
+| `--team-size N`     | nur Teams dieser Größe, z. B. `--mode team --team-size 3`       |
+| `--net-sync MODUS`  | Netz-Sync: alle Minispiele mit Vorhersage in diesem Modus (`aus`, `interpolation`, `extrapolation`, `hybrid`; `standard` = Standard je Minispiel) |
+| `--net-sync-debug`  | Netz-Sync: Messwerte und Geister an (auch im Log der Clients) |
+| `--potato-raw`      | Heiße Kartoffel: Server prüft Berührungen mit Rohwerten |
+
+Beispiel: 1 Server, 1 Fenster für dich und 2 Bots ohne Fenster:
+
+```bash
+godot --headless --path . -- --server &
+godot --headless --path . -- --join --name Bot1 --auto-ready --bot &
+godot --headless --path . -- --join --name Bot2 --auto-ready --bot &
+godot --path . -- --join --name Josh
+```
+
+Alle Hintergrundprozesse beenden: `pkill -f "godot --headless"`.
+
+Im Editor geht das auch: Menü *Debug → Customize Run Instances…*. Dort mehrere Instanzen
+aktivieren, z. B. 3. Beim Starten (F5) öffnen sich dann 3 Fenster: in einem hosten, in den
+anderen beitreten. Pro Instanz lassen sich dort auch Argumente wie `--join --name Bot1` eintragen.
+
+## Ein neues Minispiel hinzufügen
+
+Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`.
+
+1. **Ordner anlegen:** `minigames/mein_spiel/`
+2. **Skript** `mein_spiel.gd` anlegen, das von `Minigame` erbt:
+
+   ```gdscript
+   extends Minigame
+
+   func setup(players: Array[int], teams: Array) -> void:
+       # Level und Spielfiguren aufbauen (läuft während des Intros auf allen Rechnern).
+       pass
+
+   func start() -> void:
+       # Countdown ist vorbei, das Spiel läuft.
+       pass
+
+   func on_player_left(id: int) -> void:
+       # Nur Server: Spieler hat die Verbindung verloren -> z. B. ausscheiden lassen.
+       pass
+
+   # Irgendwann auf dem Server: Rangliste übergeben, das Framework vergibt die Punkte.
+   #   finish([[sieger_id], [zweiter_id], [dritter_a, dritter_b]])
+   # oder aus Punktzahlen (funktioniert auch im Team-Modus automatisch):
+   #   finish(make_ranking({ id_a: 12, id_b: 7 }))
+   ```
+
+3. **Szene** `mein_spiel.tscn` anlegen. Der Wurzelknoten ist ein `Node3D` mit dem Skript.
+   **Die Spielfiguren gehören immer dazu** (siehe „Die Spielfigur“): entweder
+   `AvatarSync` für Lauf-Spiele oder einzelne `Character`-Instanzen.
+   Die Szene bringt alles selbst mit: Kamera, Licht, `WorldEnvironment` und ein HUD als
+   `CanvasLayer`. Dadurch kann jedes Minispiel seine eigene Kamera haben
+   (Third-Person, First-Person, fest, …).
+4. **Info-Ressource** `info.tres` anlegen (im Editor: Rechtsklick → Neu → Ressource →
+   `MinigameInfo`) und ausfüllen: `id`, `title`, `description`, `controls`, `scene_path`,
+   `supports_solo`, `supports_teams`, `min_players`, `max_players` und
+   `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2),
+   `team_sizes` (mehrere erlaubte Größen, z. B. 2 und 3; geht keine auf, wird solo gespielt),
+   `uneven_teams` (Teams dürfen sich um einen Spieler unterscheiden, das Spiel gleicht selbst aus),
+   `emotes_while_playing` (siehe „Emotes“) und `off_by_default` (anfangs ausgeschaltet, kommt
+   erst dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet).
+   In der Regel gilt `max_players = 12` (so viele lässt der Server zu); mit 2 bis 12 Spielern prüft es
+   `godot --headless --path . res://tools/zwoelf_test.tscn`, über das echte Netz `tools/zwoelf_lauf.sh`.
+   `max_duration` ist eine Absicherung: Danach beendet das Framework das
+   Minispiel zwangsweise.
+5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in
+   `core/minigame_registry.gd` eintragen.
+6. **Bild fürs Menü** nach `assets/modi/<id>.webp` legen (siehe „Bilder im Menü“). Fertig.
+
+**Netzwerk-Hilfen in `Minigame`:**
+
+| Funktion                        | Zweck                                                      |
+|---------------------------------|------------------------------------------------------------|
+| `is_server()`                   | Läuft dieser Code auf dem Server?                          |
+| `is_participant(id)`            | Spielt der Spieler (Standard: man selbst) diese Runde mit? |
+| `rpc_server(&"methode", ...)`   | Client → Server (z. B. Eingaben); klappt auch als Host     |
+| `get_sender_id()`               | Absender in einer per `rpc_server` aufgerufenen Methode    |
+| `rpc_clients(&"methode", ...)`  | Server → alle Clients, die die Runde sehen                 |
+| `make_ranking(werte)`           | Rangliste aus Punktzahlen pro Spieler (im Team-Modus summiert) |
+| `make_team_ranking([a, b])`     | Rangliste aus einem Wert pro Team                          |
+| `is_team_mode()`                | Wird diese Runde im Team gespielt?                         |
+| `report_record([id], wert)`     | Wert für den ewigen Rekord melden (siehe „Rekorde“)        |
+| `report_board(id, wert)`        | Wert für die Bestenliste melden (siehe „Rekorde“)          |
+| `get_team_of(id)`               | Team-Index eines Spielers (-1 = kein Team)                 |
+| `can_capture_mouse()`           | Darf die Maus gefangen werden (Spiel läuft, kein Menü)?    |
+
+Methoden, die per RPC aufgerufen werden, brauchen eine Annotation, z. B.
+`@rpc("any_peer", "call_remote", "reliable")` für Client → Server und
+`@rpc("authority", "call_remote", "reliable")` für Server → Clients.
+Für häufige Positionsupdates nimmst du `"unreliable"`.
+
+**Wichtig:** Der Server ändert seinen eigenen Zustand direkt und benachrichtigt mit
+`rpc_clients` nur die anderen. Im Host-Modus ist der Server gleichzeitig ein Spieler und
+sieht die Änderung damit sofort.
+
+**Zuschauer:** Spieler, die nicht in `players` stehen, schauen zu. Das sind Spieler, die
+während des Intros beigetreten sind. Wer später kommt, sieht bis zur nächsten Runde
+einen Wartebildschirm.

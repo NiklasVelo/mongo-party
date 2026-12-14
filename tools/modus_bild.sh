@@ -4,7 +4,7 @@
 # Aufruf (im Projektordner): tools/modus_bild.sh AUSGABEORDNER PORT MINISPIEL BOTS HÖCHSTDAUER [KAMERA]
 #   KAMERA (freiwillig): x,y,z,zx,zy,zz[,fov] – Standort und Blickziel, mehrere mit „/“.
 #   EXTRA: weitere Argumente für den Host, z. B. EXTRA="--folge 0" (Kamera ab der 1. Figur).
-#   GL: Datei mit den Umgebungsvariablen für Software-Grafik (README, „Bilder im Menü“).
+#   GL: Datei mit den Umgebungsvariablen für Software-Grafik (docs/framework.md, „Bilder im Menü“).
 # Ergebnis: hud_*.png (wie im Spiel), frei_*.png (ohne Anzeigen), kamera*_*.png
 O=$(realpath -m "$1"); P="--port $2"; M=$3; N=$4; T=$5; K=${6:+--kamera=$6}
 mkdir -p "$O"

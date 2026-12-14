@@ -74,7 +74,7 @@ func _ready() -> void:
 	if splash:
 		_ui.move_child(splash, -1)
 		await _blend_into_menu(splash)
-	# Entwickler-Abkürzungen (--host / --join), siehe README.
+	# Entwickler-Abkürzungen (--host / --join), siehe docs/entwicklung.md.
 	if _screen_node.has_method("apply_cmdline"):
 		_screen_node.apply_cmdline()
 

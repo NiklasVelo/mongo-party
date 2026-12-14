@@ -6,15 +6,15 @@ Stand: 11.12.2026, Ticket #2088 (nur Plan, noch kein Code). Grundlage ist `upstr
 **Umsetzung Etappe 3 (Ticket #2088, 12.12.2026):** die vier weiteren Champions (Brocken, Säbel, Schleuder,
 Pflaster) mit allen Fähigkeiten, Statuseffekte (Betäubung, Festhalten, Schild, Tempo, Heilung über Zeit, Rückstoß),
 neue Zielarten (`SELF`, `DASH`, `UNIT`), Zufallsverteilung wie im ARAM, Ausrüstungsteile, Bots für alle Zielarten.
-Siehe README.
+Siehe docs/minigames.md, „Liga der Mongos“.
 
-**Umsetzung Etappe 2 (Ticket #2088, 12.12.2026):** Bahn mit Turm und Kern, Vasallenwellen (`StateBuffer`), Heilpakete, Stufen, Bewegungsprüfung (`check`); Sieg durch den Kern, Zeitlimit nach Kern-Leben. Siehe README.
+**Umsetzung Etappe 2 (Ticket #2088, 12.12.2026):** Bahn mit Turm und Kern, Vasallenwellen (`StateBuffer`), Heilpakete, Stufen, Bewegungsprüfung (`check`); Sieg durch den Kern, Zeitlimit nach Kern-Leben. Siehe docs/minigames.md, „Liga der Mongos“.
 
 **Umsetzung Etappe 1 (Ticket #2088, 12.12.2026):** Gebaut ist die Variante **ohne Kernumbau**: alles
 in `minigames/liga_der_mongos/` (die Steuerung getrennt unter `moba/`, später nach `core/moba/`
 verschiebbar), Klick-Bewegung nach Variante A (`bot_brain`), Tasten per Code, `off_by_default`, bei
 ungerader Spielerzahl Variante 2 aus 5.1 (eigene Teilung, kleineres Team +20 % Leben). Es gibt einen
-Champion (Zunder) und eine Testkarte. Siehe README, „Liga der Mongos“.
+Champion (Zunder) und eine Testkarte. Siehe docs/minigames.md, „Liga der Mongos“.
 
 Wunsch von Niklas, kurz: ein kurzes MOBA-Minispiel wie ein kleines ARAM, erst einmal mit
 5 Champions (später mehr). Die MOBA-Steuerung soll **zentral** gebaut werden, damit spätere

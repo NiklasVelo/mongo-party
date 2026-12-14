@@ -347,7 +347,7 @@ curl -fsSLO https://raw.githubusercontent.com/devjosh8/mongo-party/dev/tools/ser
 sudo bash server_spieler.sh liste
 ```
 
-- Die Datei ist `user://spieler.json`, neben `rekorde.json` (README, „Rekorde“). **Ab und zu
+- Die Datei ist `user://spieler.json`, neben `rekorde.json` (`docs/framework.md`, „Rekorde“). **Ab und zu
   sichern.** Sie übersteht Neustart und Update. Ist sie kaputt, bleibt sie als
   `spieler.json.kaputt` liegen und der Server fängt neu an.
 - **Einmalige Übernahme:** Verbindet sich eine UID zum ersten Mal, übernimmt der Server den alten

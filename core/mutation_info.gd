@@ -1,7 +1,7 @@
 class_name MutationInfo
 extends Resource
 ## Beschreibung einer Mutation: eine seltene Abwandlung eines Minispiels. Sie steht in der
-## info.tres des Minispiels unter "mutations" (README, „Mutationen“).
+## info.tres des Minispiels unter "mutations" (docs/framework.md, „Mutationen“).
 
 ## Kennung, im selben Minispiel eindeutig, z. B. "zufallstasten".
 @export var id := ""
