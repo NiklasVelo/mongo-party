@@ -247,6 +247,14 @@ func _test_bonus() -> void:
 			"Bonus für übrige Schüsse (%d)" % game._score[1])
 	game._place_figures(0.0)
 	_check(game._characters[1].anim == "cheer", "Figur jubelt")
+	var hidden_ok := true
+	for i in game._fort.size():
+		var is_target: bool = game._fort[i]["mat"] == Rules.Mat.TARGET
+		if is_target and (game._visuals[1][i] as Node3D).visible:
+			hidden_ok = false
+		if is_target and not (game._visuals[2][i] as Node3D).visible:
+			hidden_ok = false # Pokale der anderen Bahn bleiben stehen
+	_check(hidden_ok, "geholte Pokale verschwinden, die der anderen Bahn bleiben")
 	await _stop(game)
 	_done.append("bonus")
 

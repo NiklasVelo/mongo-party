@@ -541,6 +541,7 @@ func _on_knocked(id: int, hit: PackedInt32Array, score: int, shots: int, bonus: 
 			_down[id][i] = true
 			if _fort[i]["mat"] == Rules.Mat.TARGET:
 				targets += 1
+				_hide_target(id, i)
 	var gained: int = score - _score[id]
 	_score[id] = score
 	_shots[id] = shots
@@ -558,6 +559,18 @@ func _on_knocked(id: int, hit: PackedInt32Array, score: int, shots: int, bonus: 
 	elif gained > 0:
 		_add_feed(("+%d  Pokal!" % gained) if targets > 0 else "+%d" % gained,
 				Color(1.0, 0.85, 0.3) if targets > 0 else Color(0.9, 0.95, 1.0))
+
+
+## Ein geholter Pokal verschwindet (nur auf der Bahn des Schützen), so sieht man, welche noch stehen.
+## Auf dem Server wird sein Körper eingefroren und ohne Kollision, damit nichts Unsichtbares im Weg liegt.
+func _hide_target(id: int, i: int) -> void:
+	if _visuals.has(id) and i < _visuals[id].size():
+		(_visuals[id][i] as Node3D).visible = false
+	if _bodies.has(id) and i < _bodies[id].size():
+		var body: RigidBody3D = _bodies[id][i]
+		body.freeze = true
+		body.collision_layer = 0
+		body.collision_mask = 0
 
 
 func _on_over(ids: Array, scores: Array) -> void:
