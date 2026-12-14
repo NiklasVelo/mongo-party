@@ -6,8 +6,8 @@
 script = ExtResource("1_info")
 id = "mongo_boerse"
 title = "Mongo-Börse"
-description = "Kaufen, verkaufen, Gerüchten glauben und einmal einen Crash auslösen. Wer nach 90 Sekunden am reichsten ist, gewinnt."
-controls = "Maus: kaufen, verkaufen, Crash auslösen"
+description = "Eine Aktie, ein Knopf: Grünes Gerücht? Kaufen! Rotes? Verkaufen! Wer nach 90 Sekunden das meiste Geld hat, gewinnt."
+controls = "Maus: ein Knopf, kaufen (all in) oder alles verkaufen"
 scene_path = "res://minigames/mongo_boerse/mongo_boerse.tscn"
 supports_solo = true
 supports_teams = false
