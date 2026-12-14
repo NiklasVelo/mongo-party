@@ -436,7 +436,7 @@ ihre Quellen liegen in `assets/sounds/`. Es gibt die Kanäle „Musik“ und „
 
 Hintergrundmusik für ein Minispiel: `MinigameMusic.play(self, MinigameMusic.RACE)` in `start()`
 (`minigames/shared/minigame_music.gd`, Bus „Musik“). `RACE` läuft in Kartrennen und
-Seifenkistenrennen (Schleife), `JUMP` in Jump and Run und Bodenlava (ohne Schleife). Neue Songs nach
+Seifenkistenrennen (Schleife), `JUMP` in Jump and Run und Bodenlava (ohne Schleife), `SUBMARINE` in Leck im U-Boot (Schleife, `-4.5` dB leiser, weil lauter abgemischt). Neue Songs nach
 `assets/musik/`, Herkunft in `assets/musik/QUELLE.txt`; ob ein Song wiederholt wird, steht im `.import` (`loop`).
 
 Gewinnt jemand ein Minispiel, hören alle beim Rundenergebnis `sieg` (`ui/round_overlay.gd`, gilt
