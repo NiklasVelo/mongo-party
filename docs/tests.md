@@ -78,3 +78,13 @@ davor), z. B. `## Testlauf: lang`:
 
 Lauf-Skripte bekommen einen eigenen Port und einen eigenen Ausgabeordner, mehrere laufen also
 gleichzeitig.
+
+Zwei Fallen, die schon wackelige Tests gemacht haben:
+
+- **Zufall immer mit fester Saat** (`rng.seed = …`), auch für Bot-Zielfehler. Ohne Saat traf in
+  `schleuder_mongos_test` ab und zu nur 8 von 12 Bots, und der Test war rot.
+- **Rundenablauf im Test schneller schalten als im Spiel** (`GameManager._advance()` mehrmals im selben
+  Frame): Auslosung und Ansage laden die Szene im Hintergrund vor (`load_threaded_request`). Das bleibt in
+  Godot 4.7.2 ab und zu für immer hängen, wenn die Skripte noch nicht im Cache liegen, und das `load()` im
+  Intro wartet ewig mit. Darum die Szene vorher im Hauptthread laden und das Vorladen abwarten
+  (`tools/zwoelf_test.gd`, `_test_minigame` und `_await_preload`).
