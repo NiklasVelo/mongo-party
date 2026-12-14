@@ -803,35 +803,41 @@ für Mongo Party angepasst.
 
 ## Mongo-Börse
 
-Kurzes, chaotisches Börsenspiel (Kennung `mongo_boerse`, `minigames/mongo_boerse/`). Spielspaß vor
-Realismus.
+Kurzes Börsenspiel nach dem Prinzip „ein Knopf, ein Graph, Farben statt Zahlen“ (Kennung
+`mongo_boerse`, `minigames/mongo_boerse/`). Bis Dezember 2026 gab es fünf Aktien, Eilmeldungen und
+einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale Vereinfachung.
 
-- **Hilfen im Spiel:** Startmeldung „Kauf, was steigt, verkauf vor dem Absturz!“, beim ersten Mal Handeln, Gerüchte/Eilmeldungen und Crash als Karte, in den ersten 20 s eine Zeile zu den Knöpfen. Jeder eigene Handel wird an der Aktienzeile bestätigt („+10 TUNG −312 T“). Erklärt werden das erste Gerücht, der erste Crash-Alarm und die wilde Schlussphase; wer nach 30 s noch nicht gecrasht hat, sieht die Crash-Knöpfe kurz aufleuchten.
+- **Hilfen im Spiel:** Startmeldung „Kauf tief, verkauf hoch!“, beim ersten Mal drei Schritte
+  (Farben, Knopf, Ziel), in den ersten 20 s die Zeile „Grünes Gerücht? Kaufen! Rotes? Verkaufen!“,
+  beim ersten Gerücht jeder Farbe eine Erklärung. Jeder eigene Handel steht kurz unter dem eigenen
+  Geld („gekauft bei 112 T“, „verkauft bei 140 T“).
 - **Spieler:** 2 bis 12, nur solo. Alle stehen als Händler hinter einem langen Tresen, die Kamera
-  ist fest; darüber liegt der Handelsbildschirm (`boerse_hud.gd`): eigenes Depot, Kursverlauf aller
-  Aktien, Rangliste, Handelstisch, Gerüchte und Eilmeldungen. Bedienung nur mit der Maus.
-- **Ablauf:** 90 s Handel, jeder startet mit 1.000 Talern. Fünf Aktien (Tung-Tung-AG,
-  Agnes-Tachyon-Labs, Kartoffel-Kraftwerke, Lava-Immobilien, Kissen & Söhne) schwanken live mit
-  Zufall und wechselndem Trend; in den letzten 20 s stärker. Knöpfe je Aktie: +1, +10, Max, −1, Alle.
-- **Kurswirkung:** Jeder Handel bewegt den Kurs vor der Abrechnung (4 % je 1.000 Taler). Wer kauft,
-  zahlt also schon mehr, wer verkauft, bekommt weniger; schnelles Hin und Her lohnt nie, gemeinsames
-  Kaufen treibt aber den Kurs.
-- **Eilmeldungen und Gerüchte:** Alle 6–9 s kommt eine Eilmeldung (+20 bis +50 % oder −20 bis −40 %,
-  teure Aktien fallen eher). 5–7 s vorher bekommt jeder mit 75 % heimlich ein Gerücht dazu („Oma
-  Gertrud: ‚Lava-Immobilien geht gleich baden!‘“); es stimmt in 65 % der Fälle, sonst nennt es die
-  falsche Richtung oder die falsche Aktie.
-- **Crash:** Jeder darf einmal pro Runde bei einer Aktie „Crash“ drücken. 5 s später fällt sie auf
-  45 %; die anderen sehen die Warnung erst 3 s vorher, danach verrät die Eilmeldung, wer es war.
-- **Wertung:** Vermögen (Bargeld + Aktien zum Schlusskurs), das meiste gewinnt. Rekord: höchstes
+  ist fest; darüber liegt der Bildschirm (`boerse_hud.gd`): links ein großer Kursgraph über die ganze
+  Runde, rechts die Gerüchte, darunter **ein** Knopf und das eigene Geld (grün im Plus, rot im
+  Minus). Bedienung nur mit der Maus.
+- **Ablauf:** 90 s, jeder startet mit 1.000 Talern. Es gibt **eine** Aktie (Mongo AG) mit **einem**
+  Kurs, der kräftig schwankt (Start 100 T, Grenzen 10 bis 1.000 T, Grundschwankung 7 % je
+  Wurzel-Sekunde, doppelt so viel wie früher, dazu die Gerüchte).
+- **Ein Knopf, all in:** „KAUFEN (all in)“ steckt das ganze Geld in die Aktie, danach heißt der
+  Knopf „VERKAUFEN (alles)“ und macht alle Aktien wieder zu Geld. Gekauft und verkauft wird zum
+  selben Kurs, ohne Kurswirkung. Im Graphen zeigt eine gestrichelte Linie den eigenen Kaufkurs, die
+  Kurslinie ist dann grün (darüber) oder rot (darunter).
+- **Gerüchte:** Alle 4,5–6,5 s eines für alle, farbig: **grün** (Kurs steigt gleich um etwa 25–50 %),
+  **rot** (fällt entsprechend), **gelb** (unklar: zieht 10–30 % in zufällige Richtung und lässt den
+  Kurs stärker zappeln). Die Wirkung beginnt 1–2 s nach dem Gerücht und dauert 2,5–4 s. Grüne und
+  rote stimmen in 85 % der Fälle, sonst passiert wenig (leicht das Gegenteil). Ein Punkt in
+  Gerüchtefarbe markiert im Graphen, wann es kam. Steht der Kurs weit über oder unter 100, kommen eher
+  rote bzw. grüne Gerüchte.
+- **Wertung:** Geld (Bargeld + Aktien zum Schlusskurs), das meiste gewinnt. Rekord: höchstes
   Vermögen in Talern.
-- **Netz:** Den Markt führt nur der Server (`market.gd`). Clients schicken Aufträge (`_rpc_trade`,
-  höchstens 8 pro Sekunde) und den Crash (`_rpc_crash`), der Server schickt alle 0,25 s Kurse und
-  Kontostände (`_rpc_state`), Gerüchte nur an den jeweiligen Spieler. Die Startkurse folgen aus der
+- **Netz:** Den Markt führt nur der Server (`market.gd`). Clients schicken nur den Klick
+  (`_rpc_trade(kaufen)`, höchstens 3 pro Sekunde), der Server schickt alle 0,25 s Kurs und
+  Kontostände (`_rpc_state`) und die Gerüchte an alle (`_rpc_rumor`). Der Kursverlauf folgt aus der
   Saat der Runde. Abgänge werden nicht mehr gewertet.
 - **Bots:** siehe `docs/bots.md`.
-- Tests: `godot --headless --path . res://tools/mongo_boerse_test.tscn` (Marktregeln, Runde mit
-  Handel, Gerücht, Crash, Abgang und Wertung, Bild mit 12 Spielern), über das Netz
-  `tools/mongo_boerse_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+- Tests: `godot --headless --path . res://tools/mongo_boerse_test.tscn` (Marktregeln, Wirkung der
+  Gerüchte je Farbe über 900 Märkte, Runde mit Knopf, Gerücht, Abgang und Wertung, Bild mit 12
+  Spielern), über das Netz `tools/mongo_boerse_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Brückenbauer
 

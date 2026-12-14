@@ -1,8 +1,9 @@
 extends Node
 ## Test der Mongo-Börse ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/mongo_boerse_test.tscn
-## Prüft die Marktregeln, eine Runde im Host-Modus (Handel per Klick, Gerüchte, Crash, Abgang,
-## Wertung) und mit 12 Spielern, ob alles ins Bild passt. Endet mit 0 (alles gut) oder 1.
+## Prüft die Marktregeln (eine Aktie, ein Kurs, all in), dass Gerüchte den Kurs spürbar in ihre
+## Richtung bewegen, eine Runde im Host-Modus (ein Knopf, Gerüchte in Farbe, Abgang, Wertung) und mit
+## 12 Spielern, ob alles ins Bild passt. Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/mongo_boerse/mongo_boerse.tscn")
 const Market := preload("res://minigames/mongo_boerse/market.gd")
@@ -18,6 +19,7 @@ var _checks := 0
 
 func _ready() -> void:
 	_test_market()
+	_test_rumors()
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 1.0e9
@@ -41,36 +43,79 @@ func _test_market() -> void:
 	_check(Info.min_players == 2 and Info.max_players == 12, "Spielerzahl nicht 2 bis 12")
 	var a := Market.new([1, 2], 7)
 	var b := Market.new([2, 1], 7)
-	_check(a.prices == b.prices, "Startkurse hängen nicht nur von der Saat ab")
-	# Kaufen und sofort verkaufen kostet immer etwas
-	var bought := a.buy(1, 0, 5)
-	_check(bought == 5 and a.shares[1][0] == 5, "Kauf von 5 Stück")
-	_check(a.sell(1, 0, 99) == 5 and a.shares[1][0] == 0, "Verkauf von mehr als man hat")
-	_check(a.cash[1] < Market.START_CASH, "Hin und her bringt Geld: %.2f" % a.cash[1])
-	# Alles kaufen überzieht nie
-	var n := a.buy(2, 3, -1)
-	_check(n > 0 and a.cash[2] >= 0.0 and a.cash[2] < a.prices[3] * 1.1, "Max-Kauf: %d Stück, Rest %.2f" % [n, a.cash[2]])
-	_check(a.buy(2, 3, 1) == 0, "Kauf ohne Geld")
-	_check(a.buy(2, 9, 1) == 0 and a.sell(2, -1, 1) == 0 and a.buy(99, 0, 1) == 0, "ungültiger Handel angenommen")
-	var worth := a.worth(2)
-	a.apply_factor(3, Market.CRASH_FACTOR)
-	_check(a.worth(2) < worth * 0.6, "Crash trifft das Depot nicht")
-	# Kurse bleiben in Grenzen, Gerüchte stimmen meistens
+	for i in 200:
+		a.step(0.25)
+		b.step(0.25)
+	_check(is_equal_approx(a.price, b.price), "Kursverlauf hängt nicht nur von der Saat ab")
+	# All in: alles Geld in Aktien, zum selben Kurs wieder raus (kein Kauf- und Verkaufskurs)
+	var price := a.price
+	_check(a.buy(1) and a.cash[1] == 0.0 and is_equal_approx(a.shares[1], Market.START_CASH / price), "All-in-Kauf")
+	_check(a.is_invested(1) and not a.is_invested(2), "Wer Aktien hat")
+	_check(not a.buy(1), "zweiter Kauf ohne Geld angenommen")
+	_check(is_equal_approx(a.worth(1), Market.START_CASH), "Vermögen direkt nach dem Kauf: %.2f" % a.worth(1))
+	_check(a.sell(1) and is_equal_approx(a.cash[1], Market.START_CASH) and a.shares[1] == 0.0,
+			"Kaufen und sofort verkaufen kostet oder bringt etwas: %.2f" % a.cash[1])
+	_check(not a.sell(1), "Verkauf ohne Aktien angenommen")
+	_check(not a.buy(99) and not a.sell(99), "Handel eines Unbekannten angenommen")
+	# Tief kaufen, hoch verkaufen bringt Geld, umgekehrt kostet es
+	a.buy(1)
+	a.buy(2)
+	a.price *= 1.5
+	a.sell(1)
+	_check(is_equal_approx(a.worth(1), Market.START_CASH * 1.5), "Kursgewinn kommt nicht an: %.2f" % a.worth(1))
+	a.price /= 3.0
+	_check(is_equal_approx(a.worth(2), Market.START_CASH * 0.5), "Kursverlust kommt nicht an: %.2f" % a.worth(2))
+	_check(a.books()[1].size() == 2, "Kontostand hat nicht genau Bargeld und Stück")
+	# Kurs bleibt in Grenzen und schwankt deutlich (im Schnitt über 4 % je Sekunde)
+	var c := Market.new([1], 3)
+	var moved := 0.0
 	for i in 4000:
-		a.step(0.25, 1.8)
-	for p in a.prices:
-		_check(p >= Market.MIN_PRICE and p <= Market.MAX_PRICE, "Kurs außerhalb der Grenzen: %f" % p)
-	var right := 0
-	for i in 2000:
-		var event := a.make_event()
-		_check(event["factor"] >= 0.6 and event["factor"] <= 1.5 and event["text"] != "", "Eilmeldung kaputt: %s" % event)
-		var rumor := a.make_rumor(event)
-		var correct: bool = rumor["stock"] == event["stock"] and rumor["up"] == (event["factor"] > 1.0)
-		if rumor["true"]:
-			_check(correct, "wahres Gerücht ist falsch")
-		right += int(correct)
-	_check(right > 1150 and right < 1500, "Gerüchte stimmen %d von 2000 Mal" % right)
-	_check(a.make_rumor({ "stock": 0, "factor": 1.3 })["text"].contains("„"), "Gerücht ohne Text")
+		var before := c.price
+		c.step(1.0)
+		moved += absf(log(c.price / before))
+		_check(c.price >= Market.MIN_PRICE and c.price <= Market.MAX_PRICE, "Kurs außerhalb der Grenzen: %f" % c.price)
+	_check(moved / 4000.0 > 0.04, "Kurs schwankt zu wenig: %.3f je Sekunde" % (moved / 4000.0))
+
+
+## Jede Farbe kommt vor, und der Kurs folgt ihr spürbar: grün steigt, rot fällt, gelb bewegt viel.
+func _test_rumors() -> void:
+	var counts := [0, 0, 0]
+	var sums := [0.0, 0.0, 0.0]
+	var right := [0, 0]
+	var quiet := 0.0
+	var quiet_runs := 0
+	for run in 900:
+		var m := Market.new([1], 1000 + run)
+		for i in 20:
+			m.step(0.25)
+		var before := m.price
+		var rumor := m.make_rumor()
+		_check(rumor["text"].contains("„") and rumor["text"].length() < 120, "Gerücht kaputt: %s" % rumor)
+		for i in int((Market.DELAY.y + Market.DURATION.y) / 0.25) + 1:
+			m.step(0.25)
+		var change := log(m.price / before)
+		var mood: int = rumor["mood"]
+		counts[mood] += 1
+		sums[mood] += change if mood != Market.Mood.MIXED else absf(change)
+		if mood != Market.Mood.MIXED and rumor["true"]:
+			right[mood] += int((change > 0.0) == (mood == Market.Mood.GOOD))
+		# Zum Vergleich: dieselbe Zeit ohne Gerücht
+		var calm := Market.new([1], 5000 + run)
+		var start := calm.price
+		for i in int((Market.DELAY.y + Market.DURATION.y) / 0.25) + 1:
+			calm.step(0.25)
+		quiet += absf(log(calm.price / start))
+		quiet_runs += 1
+	for mood in 3:
+		_check(counts[mood] > 150, "Farbe %d kommt zu selten: %d von 900" % [mood, counts[mood]])
+	var good: float = sums[0] / counts[0]
+	var bad: float = sums[1] / counts[1]
+	var mixed: float = sums[2] / counts[2]
+	_check(good > 0.15, "grüne Gerüchte heben den Kurs kaum: %+.3f" % good)
+	_check(bad < -0.15, "rote Gerüchte senken den Kurs kaum: %+.3f" % bad)
+	_check(mixed > quiet / quiet_runs * 1.2, "gelbe Gerüchte bewegen nicht mehr als Ruhe: %.3f gegen %.3f" % [mixed, quiet / quiet_runs])
+	_check(right[0] > counts[0] * 0.65 and right[1] > counts[1] * 0.65,
+			"Kurs folgt wahren Gerüchten zu selten: %s von %s" % [right, counts])
 
 
 func _start_game(ids: Array[int]) -> void:
@@ -101,45 +146,49 @@ func _test_round() -> void:
 	await _start_game([1, 2, 3] as Array[int])
 	var hud: Control = _game._hud
 	_check(hud.visible, "Oberfläche nach dem Start unsichtbar")
-	# Klick auf einen Kaufknopf bei der ersten Aktie
-	var price: float = _game._market.prices[0]
-	hud.trade_pressed.emit(0, 3)
-	_check(_game._market.shares[ME][0] == 3, "Klick-Kauf kommt nicht an")
-	_check(_game._market.prices[0] > price, "Kauf bewegt den Kurs nicht")
+	var buttons := hud.find_children("*", "Button", true, false)
+	_check(buttons.size() == 1, "nicht genau ein Knopf: %d" % buttons.size())
+	_check(not hud.button.disabled and hud.button.text.contains("KAUFEN"), "Knopf am Start: %s" % hud.button.text)
+	# Klick: all in zum aktuellen Kurs
+	var price: float = _game._market.price
+	hud.button.pressed.emit()
+	_check(_game._market.cash[ME] == 0.0 and _game._market.is_invested(ME), "Klick-Kauf kommt nicht an")
+	_check(is_equal_approx(_game._market.price, price), "Kauf bewegt den Kurs")
+	_check(is_equal_approx(hud.chart.buy_price, price), "Kaufkurs fehlt im Graphen")
+	_check(hud.feedback_text().begins_with("gekauft"), "keine Rückmeldung zum Kauf: " + hud.feedback_text())
+	_check(hud.button.text.contains("VERKAUFEN") and hud.is_sell_button(), "Knopf wird nicht zu Verkaufen: %s" % hud.button.text)
 	_tick(1.0)
-	_check(_game._books[ME][1] == 3.0, "Kontostand nicht verteilt")
+	_check(_game._books[ME][1] > 0.0, "Kontostand nicht verteilt")
 	_check(_game._history.size() == 2, "Kursverlauf wächst nicht")
-	# Mehr als TRADES_PER_SECOND Aufträge auf einmal gehen nicht durch
-	for i in 40:
-		_game._rpc_trade(1, 1)
-	_check(_game._market.shares[ME][1] < 10, "Auftragsbremse wirkt nicht: %d" % _game._market.shares[ME][1])
-	# Gerüchte: bis zur dritten Eilmeldung bekommt fast jeder eins
-	for step in range(5, 100):
+	hud.button.pressed.emit()
+	_check(not _game._market.is_invested(ME) and hud.button.text.contains("KAUFEN"), "Klick-Verkauf kommt nicht an")
+	_check(is_equal_approx(_game._market.cash[ME], Market.START_CASH * _game._market.price / price),
+			"Verkauf nicht zum selben Kurs: %.2f" % _game._market.cash[ME])
+	_check(hud.chart.buy_price == 0.0, "Kauflinie bleibt nach dem Verkauf")
+	# Klickbremse: höchstens TRADES_PER_SECOND auf einmal
+	var count: int = _game._trade_count[ME]
+	for i in 20:
+		_game._rpc_trade(i % 2 == 0)
+	_check(_game._trade_count[ME] - count <= int(_game.TRADES_PER_SECOND), "Klickbremse wirkt nicht")
+	# Gerüchte kommen für alle in ihrer Farbe und markieren den Graphen
+	for step in range(5, 60):
 		_tick(1.0 + step * 0.25)
-	_check(hud._rumor_lines[0].text != "", "kein Gerücht angekommen")
-	_check(hud._news_lines[0].text.contains("%"), "keine Eilmeldung: " + hud._news_lines[0].text)
-	# Crash per Klick, nur einmal
-	hud.crash_pressed.emit(2)
-	_check(not _game._crash_ready and _game._crash_used.has(ME), "Crash nicht angenommen")
-	_game._rpc_crash(3)
-	_check(_game._crashes.size() == 1, "zweiter Crash angenommen")
-	var at: float = _game._crashes[0]["at"]
-	_tick(at - _game.CRASH_WARN + 0.01)
-	_check(hud._warning.visible, "keine Crash-Warnung")
-	_game._events.clear()
-	var before: float = _game._market.prices[2]
-	_tick(at + 0.01)
-	_check(_game._market.prices[2] < before * 0.6, "Crash wirkt nicht: %.1f -> %.1f" % [before, _game._market.prices[2]])
-	_check(hud._news_lines[0].text.contains("CRASH"), "Crash nicht gemeldet")
+	var line: Label = hud.newest_rumor()
+	_check(line.text.contains("„"), "kein Gerücht angekommen: " + line.text)
+	_check(not hud.chart.marks.is_empty(), "Gerücht nicht im Graphen markiert")
+	var mood: int = hud.chart.marks[-1][1]
+	_check(line.get_theme_color("font_color") == Market.MOOD_COLORS[mood], "Gerücht nicht in seiner Farbe")
 	# Abgang: wird nicht mehr gewertet, Rest läuft weiter
 	_game.on_player_left(3)
 	_check(not _game._market.has_player(3), "Abgang bleibt im Markt")
+	_game._rpc_trade(true)
 	_tick(_game.TRADE_TIME)
 	_check(not _ranking.is_empty() and _ranking.back().has(3), "Wertung fehlt oder Abgang vorn: %s" % [_ranking])
 	var worths: Dictionary = _game._market.worths()
 	var first: int = _ranking[0][0]
 	_check(worths[first] >= worths[2 if first == 1 else 1], "Reichster nicht vorn")
-	_check(hud._rows[0]["buttons"][0].disabled, "nach Schluss noch Handel möglich")
+	_check(hud.button.disabled, "nach Schluss noch Handel möglich")
+	_check(_game._history.size() <= hud.chart.span, "Graph läuft über: %d" % _game._history.size())
 
 
 func _test_layout() -> void:
@@ -150,8 +199,9 @@ func _test_layout() -> void:
 	await _start_game(ids)
 	for i in 8:
 		_tick(1.0 + i)
-	_game._hud.add_rumor("Ein Mann im Trenchcoat: „Agnes-Tachyon-Labs geht gleich durch die Decke!“")
-	_game._hud.show_warning("CRASH-ALARM: Kartoffel-Kraftwerke stürzt gleich ab!", 3.0)
+	for mood in 3:
+		_game._on_rumor("Ein Mann im Trenchcoat: „Ein Wal wurde vor der Zentrale der Mongo AG gesichtet“", mood)
+	_game._hud.button.pressed.emit()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var screen := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)

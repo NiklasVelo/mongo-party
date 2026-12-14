@@ -1,6 +1,6 @@
 #!/bin/bash
 # Mongo-Börse über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine ganze
-# Runde (90 Sekunden Handel). Jeder Bot muss handeln, und es muss mindestens ein Crash fallen.
+# Runde (90 Sekunden Handel). Jeder Bot muss handeln, und es müssen Gerüchte kommen.
 # Aufruf (im Projektordner): tools/mongo_boerse_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
@@ -31,7 +31,7 @@ check "Runde startet" 'grep -q "Mongo-Börse" "$O/server.log"'
 check "Runde endet regulär" 'grep -q "Rundenergebnis" "$O/server.log" && ! grep -q "Zeitlimit des Frameworks" "$O/server.log"'
 check "Runde dauert 1,5 bis 2,5 Minuten" '[ $took -ge 90 ] && [ $took -le 150 ]'
 check "Endstand gemeldet" 'grep -q "Mongo-Börse: Endstand" "$O/server.log"'
-check "mindestens ein Crash" 'grep -q "Mongo-Börse: Crash auf" "$O/server.log"'
+check "mindestens zehn Gerüchte" '[ "$(grep -c "Mongo-Börse: Gerücht" "$O/server.log")" -ge 10 ]'
 for i in $(seq 1 "$BOTS"); do
 	check "Bot$i hat mindestens 5-mal gehandelt" '[ "$(grep -c "Mongo-Börse: Handel" "$O/bot$i.log")" -ge 5 ]'
 done
