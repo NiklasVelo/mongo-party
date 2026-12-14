@@ -32,6 +32,11 @@ const TRIBUNE_Z := -7.6
 const TRIBUNE_WIDTH := 15.0
 const OWN_TEAM := Color(0.35, 0.75, 1.0)
 const ENEMY_TEAM := Color(1.0, 0.35, 0.3)
+## Tiefe (z) der Stücke eines Lebensbalkens: dunkler Hintergrund hinten, Leben/Mana davor,
+## Schild ganz vorn. Die Stücke sind 0,04 dick und überlappen sich so in keiner Fläche.
+const BAR_DEPTH_BACK := -0.05
+const BAR_DEPTH_FILL := 0.0
+const BAR_DEPTH_SHIELD := 0.05
 
 @onready var _hud_layer: CanvasLayer = $HUD
 @onready var _camera: Camera3D = $Camera
@@ -696,24 +701,26 @@ func _build_battle_figures() -> void:
 		var bar := Node3D.new()
 		character.add_child(bar)
 		bar.position = Vector3(0.0, 2.55, 0.0)
-		var back := _bar_piece(bar, 0, Vector3(1.0, 0.16, 0.04), 0.0)
+		# Jedes Stück in einer eigenen Tiefe (z, Kamera bei +z): Lagen sie in derselben Ebene wie
+		# der dunkle Hintergrund, flackerten die Balken ständig (Z-Fighting).
+		var back := _bar_piece(bar, 0, Vector3(1.0, 0.16, 0.04), 0.0, BAR_DEPTH_BACK)
 		back.scale = Vector3(1.06, 1.3, 1.0)
-		var hp := _bar_piece(bar, 1 if entry[1] == _view_side else 2, Vector3(1.0, 0.16, 0.04), 0.0)
-		var mana := _bar_piece(bar, 3, Vector3(1.0, 0.05, 0.04), -0.11)
-		var shield := _bar_piece(bar, 4, Vector3(1.0, 0.05, 0.04), 0.1)
+		var hp := _bar_piece(bar, 1 if entry[1] == _view_side else 2, Vector3(1.0, 0.16, 0.04), 0.0, BAR_DEPTH_FILL)
+		var mana := _bar_piece(bar, 3, Vector3(1.0, 0.05, 0.04), -0.11, BAR_DEPTH_FILL)
+		var shield := _bar_piece(bar, 4, Vector3(1.0, 0.05, 0.04), 0.1, BAR_DEPTH_SHIELD)
 		_battle_figures[entry[0]] = { "node": character, "bar": bar, "hp_bar": hp, "mana_bar": mana, "shield_bar": shield,
 				"to": Vector3.INF, "hp": 1.0, "mana": 0.0, "shield": 0.0, "state": Battle.State.ALIVE, "attacks": 0 }
 	_refresh_shop_figures()
 
 
-func _bar_piece(parent: Node3D, mat: int, size: Vector3, y: float) -> MeshInstance3D:
+func _bar_piece(parent: Node3D, mat: int, size: Vector3, y: float, z: float) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	piece.mesh = mesh
 	piece.material_override = _bar_mats[mat]
 	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	piece.position.y = y
+	piece.position = Vector3(0.0, y, z)
 	parent.add_child(piece)
 	return piece
 
