@@ -2,6 +2,11 @@
 
 Stand: 14.12.2026, Grundlage: `dev` mit Commit 86d2d72b7. Dies ist nur ein Konzept, es ändert keinen Spielcode.
 
+**Umsetzung:** Niklas hat Variante A gewählt (zuerst Küche, Stichfest, Piratenschiffe, Imbiss, Börse,
+dazu das Ritterturnier). Die Bausteine stehen in `minigames/shared/game_help.gd`, beschrieben in
+`docs/framework.md`, „Hilfen im Spiel“; was jeder dieser sechs Modi zeigt, steht in `docs/minigames.md`.
+Die übrigen Modi aus Abschnitt 5 folgen später.
+
 Anlass ist Niklas' Rückmeldung (Handy, 14.12.):
 
 > „ein paar der neuen mongo party modi sind sehr unübersichtlich auf dem erste blick ohne direkten
