@@ -26,6 +26,7 @@ var _warning: Label
 var _warning_left := 0.0
 var _can_trade := false
 var _crash_ready := true
+var _crash_pulse := 0.0 # > 0: Crash-Knöpfe blinken (Hilfe: „den gibt es auch“)
 
 
 func _ready() -> void:
@@ -138,6 +139,11 @@ func _process(delta: float) -> void:
 		_warning_left -= delta
 		_warning.visible = _warning_left > 0.0
 		_warning.modulate.a = 0.55 + 0.45 * absf(sin(_warning_left * 6.0))
+	if _crash_pulse > 0.0:
+		_crash_pulse -= delta
+		var glow := 1.0 + 0.6 * absf(sin(_crash_pulse * 5.0)) if _crash_pulse > 0.0 else 1.0
+		for row: Dictionary in _rows:
+			(row["crash"] as Button).modulate = Color(glow, glow, glow)
 
 
 # --- Von außen -------------------------------------------------------------------------
@@ -209,6 +215,31 @@ func add_rumor(text: String) -> void:
 
 func add_news(text: String, color: Color) -> void:
 	_push(_news_lines, text, color.lightened(0.3))
+
+
+## Crash-Knöpfe ein paar Sekunden aufleuchten lassen.
+func pulse_crash(seconds: float) -> void:
+	_crash_pulse = seconds
+
+
+## Bestätigung eines eigenen Handels kurz neben der Aktienzeile, z. B. „+10 TUNG  −312 T“.
+func show_trade(stock: int, text: String, color: Color) -> void:
+	if stock < 0 or stock >= _rows.size():
+		return
+	var anchor: Control = _rows[stock]["owned"]
+	var label := _label(17)
+	label.text = text
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 6)
+	label.z_index = 5
+	add_child(label)
+	label.reset_size()
+	var rect := anchor.get_global_rect()
+	label.global_position = Vector2(rect.position.x - label.size.x - 6.0, rect.position.y - 14.0)
+	var tween := label.create_tween()
+	tween.tween_property(label, "global_position:y", label.global_position.y - 16.0, 1.4)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, 1.4).set_ease(Tween.EASE_IN)
+	tween.tween_callback(label.queue_free)
 
 
 func show_warning(text: String, seconds: float) -> void:

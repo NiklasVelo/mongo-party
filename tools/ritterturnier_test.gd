@@ -2,13 +2,15 @@ extends Node
 ## Test des Ritterturniers ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/ritterturnier_test.tscn
 ## Prüft Regeln (Zeiger, Wertung, Bahn), die Lanzen-Prüfung des Servers, Abwurf, Punkte nach
-## drei Ritten, Stechen, Abgang eines Spielers, den Bot und ein ganzes Turnier.
+## drei Ritten, Stechen, Abgang eines Spielers, den Bot, ein ganzes Turnier und den Probe-Ritt
+## für Neulinge (Hilfen im Spiel).
 ## Endet mit 0 (alles gut) oder 1.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/ritterturnier/ritterturnier.tscn")
 const Rules := preload("res://minigames/ritterturnier/ritter_rules.gd")
 const ServerClock := preload("res://minigames/shared/server_clock.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
 
 var _failed := 0
 var _checks := 0
@@ -20,6 +22,9 @@ func _ready() -> void:
 	for id in range(1, 7):
 		NetworkManager.players[id] = { "name": "Ritter %d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
 	await _frames(2)
+	# Der Spieler hier kennt das Turnier schon (sonst gäbe es vorher einen Probe-Ritt, siehe _test_practice)
+	GameHelp.forget_all()
+	GameHelp.mark_seen("ritterturnier")
 	_test_info()
 	_test_aim()
 	_test_lane()
@@ -31,6 +36,7 @@ func _ready() -> void:
 	await _test_left()
 	await _test_bot()
 	await _test_tournament()
+	await _test_practice()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -338,3 +344,48 @@ func _test_tournament() -> void:
 	game.force_finish()
 	_check(stopped.size() == 1 and stopped[0].size() > 0, "Zeitlimit beendet die Runde nicht")
 	game.free()
+
+
+## Neuling: Vor dem ersten Duell üben alle, das zählt nicht; danach beginnt das Turnier wie sonst.
+func _test_practice() -> void:
+	GameHelp.forget_all()
+	var game := _start(4)
+	await _frames(2)
+	_check(game._state == game.State.PRACTICE and game._duel.is_empty(), "kein Probe-Ritt für einen Neuling")
+	_check(game._meter.visible and game._center_label.text.begins_with("Probe-Ritt"), "Probe-Ritt nicht zu sehen")
+	_check(game._help.is_card_open(), "keine Erklärung beim ersten Mal")
+	_check(not GameHelp.is_new("ritterturnier"), "Erklärung nicht gemerkt")
+	# Probe-Stoß: Ergebnis wird gezeigt, nichts zählt
+	game._practice_time = 0.0
+	game._practice_phase = 0.25 # Zeiger steht genau in der Mitte
+	var value := Rules.aim(game._practice_phase, Rules.BASE_RATE, game._practice_time)
+	game._practice_lock()
+	_check(game._sub_label.text.begins_with(Rules.points_text(value, true, game._zone_scale)), "Probe-Stoß ohne Ergebnis: %s" % game._sub_label.text)
+	_check(game._locks.is_empty() and game._score.values().all(func(v: int) -> bool: return v == 0), "Probe zählt")
+	# Nach der Probe: erstes Duell wie gewohnt
+	game._timer = 0.0
+	await _frames(2)
+	_check(game._state == game.State.INTRO and game._duel.size() == 2 and game._tour_round == 1, "nach der Probe kein Duell")
+	_check(game._meter.visible == game._duel.has(1), "Zeiger nach der Probe falsch")
+	game.free()
+	# Kennt es jeder: sofort das erste Duell
+	game = _start(4)
+	await _frames(2)
+	_check(game._state == game.State.INTRO and game._duel.size() == 2, "Probe-Ritt, obwohl alle das Turnier kennen")
+	_check(not game._help.is_card_open() and game._help.is_goal_open(), "Startmeldung fehlt")
+	game.free()
+	# Meldung eines fremden Rechners: zählt nur vor dem Start und nur für Teilnehmer
+	game = GameScene.instantiate()
+	game.info = MinigameRegistry.get_info("ritterturnier")
+	game.players.assign([1, 2])
+	add_child(game)
+	game.setup(game.players, [])
+	game._rpc_newcomer(true)
+	_check(game._newcomers.has(1), "Neuling nicht vermerkt")
+	game.start()
+	_check(game._state == game.State.PRACTICE, "Meldung führt nicht zum Probe-Ritt")
+	game._newcomers.clear()
+	game._rpc_newcomer(true)
+	_check(game._newcomers.is_empty(), "Meldung nach dem Start zählt noch")
+	game.free()
+	GameHelp.mark_seen("ritterturnier")

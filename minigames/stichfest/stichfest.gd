@@ -10,12 +10,19 @@ extends Minigame
 ## Der Server ist autoritativ: Er mischt (Saat der Runde), schickt jedem nur seine eigene Hand
 ## (_rpc_hand), prüft Ansagen und Karten und wertet die Stiche aus. Clients schicken nur die
 ## Ansage und die Kennung der Karte. Den übrigen Zustand bekommen alle per _rpc_state.
+##
+## Hilfen (minigames/shared/game_help.gd): Startmeldung, beim ersten Mal die Wertung als Karte,
+## die Wertung in der Ansage-Phase unten, eine Legende über der Punktliste und Töne für „du bist
+## dran“, „Stich gewonnen“ und das Rundenende.
 
 const CardDeck := preload("res://minigames/stichfest/card_deck.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const ArmchairScene := preload("res://core/props/armchair.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+## Wertung in einer Zeile (wie CardDeck.calculate_score)
+const SCORING_TEXT := "Genau getroffen: 10 + 5 je Stich  ·  daneben: −5 je Stich  ·  Ansage 0: ±10 je Karte"
 
 ## Karten je Runde, je nach Spielerzahl (mehr Spieler: kürzere Runden).
 const ROUND_PLANS := { 4: [2, 4, 6], 8: [2, 3, 4], 12: [1, 2, 3] }
@@ -73,6 +80,9 @@ var _hint_label: Label
 var _bid_box: HBoxContainer
 var _card_box: HBoxContainer
 var _hand_key := ""
+var _help: CanvasLayer
+var _seen_turn := false # war der lokale Spieler im letzten Stand dran?
+var _seen_phase := -1
 @onready var _camera: Camera3D = $Camera
 
 
@@ -103,12 +113,21 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	if not NetworkManager.is_dedicated_server():
 		_build_hud()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_help = GameHelp.make(self, "stichfest")
+	_help.step_bottom = 290.0 # über Ansage-Knöpfen und Handkarten
+	_help.intro_center = 0.36
 	_apply_state(_state_data())
 
 
 func start() -> void:
 	if is_server():
 		_start_round(1)
+	var steps: Array = [
+		"Ansage: Klick an, wie viele Stiche du in dieser Runde machst. Die anderen sehen es erst, wenn alle angesagt haben.",
+		"Spielen: Bedienen ist Pflicht, Schwarz ist Trumpf. Karte mit der Maus berühren: Regel der Karte.",
+		"Genau getroffen: 10 + 5 je Stich. Daneben: −5 je Stich Abstand. Ansage 0: +10 oder −10 je Karte.",
+	] if is_participant() else []
+	_help.intro("Sag an, wie viele Stiche du machst, und triff es genau!", "", Color.WHITE, steps)
 
 
 func on_player_left(id: int) -> void:
@@ -454,6 +473,8 @@ func _rpc_state(data: Dictionary) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_cheer(winner: int) -> void:
+	if winner == local_id() and not NetworkManager.is_dedicated_server():
+		Sfx.play("richtig", -8.0, 0.0, self)
 	for id: int in _characters:
 		_characters[id].anim = "cheer" if id == winner else "sit"
 	get_tree().create_timer(TRICK_PAUSE).timeout.connect(func() -> void:
@@ -493,6 +514,30 @@ func _apply_state(data: Dictionary) -> void:
 	_state = data
 	_refresh_hud()
 	_update_table_cards()
+	_help_feedback()
+
+
+## Töne und Hinweise zum neuen Stand (nur Anzeige).
+func _help_feedback() -> void:
+	if _help == null or NetworkManager.is_dedicated_server():
+		return
+	var phase: int = _state.get("phase", Phase.DONE)
+	var playing: bool = is_participant() and _state.get("active", []).has(local_id())
+	var my_turn: bool = playing and phase == Phase.PLAYING and _state.get("current", -1) == local_id()
+	if my_turn and not _seen_turn:
+		Sfx.play("pieps", -8.0, 0.0, self)
+		_help.explain_once("dran", "Du bist dran: Klick eine helle Karte an. Graue darfst du gerade nicht spielen.")
+	_seen_turn = my_turn
+	if phase != _seen_phase:
+		if phase == Phase.ROUND_END and _seen_phase != -1:
+			Sfx.play("gong", -10.0, 0.0, self)
+			if playing:
+				_help.explain_once("abrechnung", "Abgerechnet: Plus gibt es nur für eine genau getroffene Ansage.")
+		_seen_phase = phase
+	var bidding: bool = playing and phase == Phase.BIDDING
+	_help.step(SCORING_TEXT if bidding else "")
+	if phase == Phase.DONE:
+		_help.clear()
 
 
 # --- Welt ----------------------------------------------------------------------------
@@ -659,9 +704,17 @@ func _build_hud() -> void:
 	style.set_content_margin_all(8)
 	panel.add_theme_stylebox_override("panel", style)
 	root.add_child(panel)
+	var score_column := VBoxContainer.new()
+	score_column.add_theme_constant_override("separation", 2)
+	score_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(score_column)
+	var legend := _make_label(13)
+	legend.text = "Punkte · Name · (Stiche/Ansage)"
+	legend.modulate = Color(1, 1, 1, 0.7)
+	score_column.add_child(legend)
 	_score_box = VBoxContainer.new()
 	_score_box.add_theme_constant_override("separation", 0)
-	panel.add_child(_score_box)
+	score_column.add_child(_score_box)
 
 	var bottom := VBoxContainer.new()
 	bottom.anchor_left = 0.5
@@ -766,7 +819,13 @@ func _update_scores() -> void:
 			line += " (weg)"
 		label.text = line
 		var color := NetworkManager.get_player_color(id).lightened(0.35)
-		label.add_theme_color_override("font_color", Color.WHITE if id == local_id() else color)
+		if id == local_id():
+			# Eigene Zeile: grün = Ansage genau erreicht, rot = schon zu viele Stiche
+			color = Color.WHITE
+			if bids.has(id):
+				var made := int(tricks.get(id, 0))
+				color = Color(0.5, 1, 0.5) if made == int(bids[id]) else (Color(1, 0.5, 0.45) if made > int(bids[id]) else Color.WHITE)
+		label.add_theme_color_override("font_color", color)
 
 
 func _update_bid_buttons(enabled: bool) -> void:
