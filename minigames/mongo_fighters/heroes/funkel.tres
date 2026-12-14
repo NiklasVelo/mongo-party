@@ -1,0 +1,131 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://minigames/mongo_fighters/fighter_hero.gd" id="1_hero"]
+[ext_resource type="Script" path="res://minigames/mongo_fighters/fighter_move.gd" id="2_move"]
+[ext_resource type="Script" path="res://minigames/mongo_fighters/fighter_part.gd" id="3_part"]
+
+[sub_resource type="Resource" id="Light"]
+script = ExtResource("2_move")
+title = "Funkenschlag"
+damage = 6.0
+startup = 0.1
+active = 0.08
+recovery = 0.2
+hit_offset = Vector2(0.85, 1.25)
+hit_size = Vector2(0.8, 0.4)
+knockback = Vector2(2.5, 0)
+hitstun = 0.28
+pose = "jab"
+
+[sub_resource type="Resource" id="Heavy"]
+script = ExtResource("2_move")
+title = "Flammenstoß"
+damage = 13.0
+startup = 0.3
+active = 0.15
+recovery = 0.35
+hit_offset = Vector2(1.2, 1.2)
+hit_size = Vector2(1.4, 0.8)
+knockback = Vector2(6, 2)
+hitstun = 0.45
+pose = "cast"
+sound = "zischen"
+
+[sub_resource type="Resource" id="Special"]
+script = ExtResource("2_move")
+title = "Feuerball"
+kind = 2
+damage = 10.0
+startup = 0.3
+active = 0.05
+recovery = 0.35
+knockback = Vector2(4, 2)
+hitstun = 0.4
+cooldown = 2.5
+projectile_speed = 9.0
+projectile_height = 1.45
+projectile_size = 0.45
+projectile_range = 12.0
+projectile_color = Color(1, 0.45, 0.1, 1)
+pose = "cast"
+
+[sub_resource type="Resource" id="Hut"]
+script = ExtResource("3_part")
+shape = 3
+attach = "head"
+size = Vector3(0.6, 0.75, 0.6)
+offset = Vector3(0, 0.6, 0.05)
+rotation_deg = Vector3(-12, 0, 0)
+player_color = true
+tint = -0.45
+
+[sub_resource type="Resource" id="Krempe"]
+script = ExtResource("3_part")
+shape = 2
+attach = "head"
+size = Vector3(0.95, 0.05, 0.95)
+offset = Vector3(0, 0.26, 0)
+player_color = true
+tint = -0.45
+
+[sub_resource type="Resource" id="Stern"]
+script = ExtResource("3_part")
+attach = "head"
+size = Vector3(0.14, 0.14, 0.03)
+offset = Vector3(0, 0.5, -0.2)
+rotation_deg = Vector3(-12, 0, 45)
+color = Color(1, 0.9, 0.3, 1)
+glow = 1.5
+
+[sub_resource type="Resource" id="Robe"]
+script = ExtResource("3_part")
+shape = 2
+attach = "root"
+size = Vector3(0.9, 0.6, 0.62)
+offset = Vector3(0, 0.42, 0)
+player_color = true
+tint = -0.3
+
+[sub_resource type="Resource" id="KugelL"]
+script = ExtResource("3_part")
+shape = 1
+attach = "arm_l"
+size = Vector3(0.2, 0.2, 0.2)
+offset = Vector3(0, -0.66, 0)
+color = Color(1, 0.5, 0.15, 1)
+glow = 2.5
+
+[sub_resource type="Resource" id="KugelR"]
+script = ExtResource("3_part")
+shape = 1
+attach = "arm_r"
+size = Vector3(0.2, 0.2, 0.2)
+offset = Vector3(0, -0.66, 0)
+color = Color(1, 0.5, 0.15, 1)
+glow = 2.5
+
+[sub_resource type="Resource" id="Bart"]
+script = ExtResource("3_part")
+shape = 3
+attach = "head"
+size = Vector3(0.36, 0.34, 0.36)
+offset = Vector3(0, -0.32, -0.14)
+rotation_deg = Vector3(180, 0, 0)
+color = Color(0.92, 0.92, 0.95, 1)
+
+[resource]
+script = ExtResource("1_hero")
+id = "funkel"
+title = "Funkel"
+role = "Fernkampf mit Feuer"
+description = "Der Feuermagier hält Gegner auf Abstand. Sein Feuerball fliegt quer durch die Arena; wer klein genug ist, duckt sich darunter weg."
+order = 4
+accent = Color(1, 0.45, 0.15, 1)
+max_hp = 95.0
+walk_speed = 4.2
+jump_speed = 9.5
+hides_hat = true
+light = SubResource("Light")
+heavy = SubResource("Heavy")
+special = SubResource("Special")
+parts = Array[ExtResource("3_part")]([SubResource("Hut"), SubResource("Krempe"), SubResource("Stern"), SubResource("Robe"), SubResource("KugelL"), SubResource("KugelR"), SubResource("Bart")])

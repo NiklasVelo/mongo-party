@@ -1,0 +1,1298 @@
+extends Minigame
+## Mongo Fighters: Prügelspiel von der Seite (2D-Bewegung in 3D-Arenen), immer 1 gegen 1, im
+## K.-o.-Turnier. Alle Kämpfe einer Turnierrunde laufen gleichzeitig in eigenen Arenen; jeder
+## Kampf hat ein Zeitlimit (fight_rules.gd), danach gewinnt, wer mehr Leben übrig hat.
+## Verlierer sitzen auf der Bank und schauen zu, bei ungerader Zahl gibt es ein Freilos.
+##
+## Ablauf: Heldenauswahl -> [Ansage -> Kampf -> Ergebnis] je Turnierrunde -> Sieger.
+##
+## Netz (wie die anderen Kampfspiele): Jeder rechnet seinen eigenen Kämpfer selbst
+## (fighter_sim.gd) und schickt den Zustand an den Server, der alle bündelt und weiterschickt.
+## Fremde Kämpfer zeigen Clients mit Vorhersage (RemoteMotion, Standard Hybrid); der Server, auch
+## im Host-Modus, spielt sie mit dem bisherigen Puffer ab (StateBuffer), weil er dort Treffer
+## prüft. Angriffe meldet der Client mit Ort und Tempo beim Ausholen; der Server prüft sie
+## (Abklingzeit, Benommenheit, Ort), rechnet die Trefferbox selbst und entscheidet über Treffer,
+## Lebenspunkte, Rückstoß und Sieg. Den Rückstoß führt der Getroffene dann bei sich aus.
+
+const CmdLine := preload("res://core/cmdline.gd")
+const RemoteMotion := preload("res://core/remote_motion.gd")
+const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
+const FighterHero := preload("res://minigames/mongo_fighters/fighter_hero.gd")
+const FighterMove := preload("res://minigames/mongo_fighters/fighter_move.gd")
+const FighterSim := preload("res://minigames/mongo_fighters/fighter_sim.gd")
+const FighterView := preload("res://minigames/mongo_fighters/fighter_view.gd")
+const FighterHud := preload("res://minigames/mongo_fighters/fighter_hud.gd")
+const FighterBot := preload("res://minigames/mongo_fighters/fighter_bot.gd")
+const FightRules := preload("res://minigames/mongo_fighters/fight_rules.gd")
+const HeroRegistry := preload("res://minigames/mongo_fighters/hero_registry.gd")
+const Arena := preload("res://minigames/mongo_fighters/arena.gd")
+
+const GAME_ID := "mongo_fighters"
+const SELECT_TIME := 12.0
+const INTRO_TIME := 3.0
+const RESULT_TIME := 4.0
+## Startabstand von der Mitte
+const START_X := 3.0
+const SEND_INTERVAL := 1.0 / 30.0
+## So weit darf der gemeldete Ort eines Angriffs vom zuletzt gemeldeten Zustand abweichen (m).
+const MAX_CLAIM_ERROR := 1.5
+## So viel früher nimmt der Server nach Benommenheit oder Abklingzeit wieder Angriffe an (Paketlaufzeit).
+const TOLERANCE := 0.12
+const JOY_DEADZONE := 0.35
+const MOVE_KEYS: Array[String] = ["light", "heavy", "special"]
+
+enum Phase { WAIT, SELECT, INTRO, FIGHT, RESULT, DONE }
+
+var _phase := Phase.WAIT
+## Spieler-ID -> Kennung des Helden (auf allen Rechnern gleich, der Server verteilt sie)
+var _heroes: Dictionary = {}
+var _locked: Dictionary = {}
+var _views: Dictionary = {} # Spieler-ID -> FighterView
+var _arenas: Array[Node3D] = []
+## Kämpfe der laufenden Turnierrunde, Index = Arena:
+## { "a", "b", "hp": {id: Leben}, "max": {id: Leben}, "dealt": {id: Schaden}, "last": id, "over", "winner" }
+var _fights: Array = []
+var _bye := -1
+var _round_no := 0
+var _round_title := ""
+var _fight_time := 0.0
+var _fight_left := 0.0
+var _arena_of: Dictionary = {} # Spieler-ID -> Arena der laufenden Runde (-1 = Bank)
+var _out: Array[int] = [] # ausgeschieden
+var _champion := -1 # Turniersieger (nach dem Ende, alle Rechner)
+
+# Eigener Kämpfer
+var _sim: FighterSim
+var _send_timer := 0.0
+var _clock := 0.0 # Zeitstempel der eigenen Zustände (Summe der Physikschritte)
+var _joy_prev: Dictionary = {}
+var _is_bot := false
+var _bot: FighterBot
+var _bot_pick_at := -1.0
+var _select_index := 0
+
+# Fremde Kämpfer
+## Spieler-ID -> StateBuffer (Server) bzw. RemoteMotion (Clients), Positionen in Weltkoordinaten
+var _remote: Dictionary = {}
+var _sync_debug: RemoteMotionDebug # Messwerte und Geister (Menü „Netz-Sync“), nur Clients
+var _anim: Dictionary = {} # Spieler-ID -> [serial, Angriff, Zeit seit Beginn]
+var _remote_flags: Dictionary = {}
+
+# Geschosse (alle Rechner zeigen sie, der Server prüft Treffer)
+var _shots: Dictionary = {} # Nummer -> { "arena", "owner", "pos": Vector2, "dir", "move", "hero", "flown", "node" }
+var _shot_seq := 0
+
+# Anzeige
+var _camera: Camera3D
+var _hud: FighterHud
+var _watch := 0 # gezeigte Arena (Zuschauer)
+var _cam_pos := Vector3.ZERO
+var _cam_target := Vector3.ZERO
+var _shake := 0.0
+var _select_shown := []
+
+# Nur Server
+var _alive: Array[int] = []
+var _next: Array[int] = []
+var _byes: Dictionary = {}
+var _score: Dictionary = {}
+var _timer := 0.0
+var _moves: Dictionary = {} # Spieler-ID -> laufender Angriff (siehe _server_attack)
+var _stun_until: Dictionary = {}
+var _ready_at: Dictionary = {} # Spieler-ID -> { Angriff: Zeit }
+var _latest: Dictionary = {} # Spieler-ID -> [Zeit, Position, Tempo, flags]
+var _pending: Dictionary = {}
+var _broadcast_timer := 0.0
+var _rng := RandomNumberGenerator.new()
+
+## Zählt Ereignisse für die Netztests (tools/mongo_fighters_netz_test.gd)
+var event_counts := { "treffer": 0, "geblockt": 0, "ko": 0, "zeit": 0, "geschoss": 0 }
+
+
+func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
+	_rng.randomize()
+	var ids := HeroRegistry.ids()
+	var arena_count := maxi(1, ceili(p_players.size() / 2.0))
+	for i in arena_count:
+		var arena := Arena.new()
+		add_child(arena)
+		arena.build(i)
+		_arenas.append(arena)
+	for i in p_players.size():
+		var id := p_players[i]
+		_heroes[id] = ids[i % ids.size()]
+		_locked[id] = false
+		_score[id] = 0
+		var view := FighterView.new()
+		add_child(view)
+		view.setup(id, _hero_of(id))
+		_views[id] = view
+		# Heldenauswahl: je zwei in einer Arena
+		var side := i % 2
+		view.show_at(Arena.origin_of(i / 2), Vector2(-START_X if side == 0 else START_X, 0.0), 1 if side == 0 else -1,
+				FighterSim.FLAG_GROUND)
+		_arena_of[id] = i / 2
+	if is_participant():
+		_sim = FighterSim.new(_hero_of(local_id()))
+		var index := p_players.find(local_id())
+		_sim.reset(-START_X if index % 2 == 0 else START_X, 1 if index % 2 == 0 else -1)
+		_select_index = maxi(0, ids.find(_heroes[local_id()]))
+		if _is_bot:
+			_bot = FighterBot.new()
+	_watch = int(_arena_of.get(local_id(), 0))
+	if NetworkManager.is_dedicated_server():
+		return
+	if not is_server():
+		_sync_debug = RemoteMotionDebug.new(GAME_ID, self)
+		add_child(_sync_debug)
+	_camera = Camera3D.new()
+	_camera.fov = 42.0
+	_camera.far = 300.0
+	add_child(_camera)
+	_camera.make_current()
+	_hud = FighterHud.new()
+	add_child(_hud)
+	_hud.build_cards(HeroRegistry.all())
+	_hud.hero_clicked.connect(_on_card_clicked)
+	_hud.set_round("Mongo Fighters")
+	_hud.message("Mongo Fighters", "Gleich geht es los …", 0.0)
+	_snap_camera()
+
+
+func start() -> void:
+	_phase = Phase.SELECT
+	if _hud:
+		_hud.message("")
+		_refresh_select(true)
+	if _is_bot and is_participant():
+		_bot_pick_at = randf_range(1.0, 3.0)
+	if not is_server():
+		return
+	_alive.assign(players)
+	_timer = SELECT_TIME
+
+
+func on_player_left(id: int) -> void:
+	if not is_server():
+		return
+	_alive.erase(id)
+	_next.erase(id)
+	var index := _fight_index_of(id)
+	if index >= 0 and not _fights[index]["over"] and _phase in [Phase.INTRO, Phase.FIGHT]:
+		var fight: Dictionary = _fights[index]
+		var other: int = fight["b"] if fight["a"] == id else fight["a"]
+		_end_fight(index, other, id, "%s ist weg." % get_player_name(id))
+	rpc_clients(&"_rpc_player_left", id)
+	_on_player_left(id)
+	if _phase == Phase.SELECT and _all_locked():
+		_timer = minf(_timer, 0.5)
+
+
+func force_finish() -> void:
+	_finish_tournament()
+
+
+# --- Ablauf (Server) ---------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if is_server():
+		_server_process(delta)
+	if _phase == Phase.FIGHT:
+		_fight_left = maxf(0.0, _fight_left - delta)
+	if _is_bot and _bot_pick_at > 0.0 and _phase == Phase.SELECT:
+		_bot_pick_at -= delta
+		if _bot_pick_at <= 0.0:
+			_pick(randi() % HeroRegistry.all().size(), true)
+	_update_remote_views(delta)
+	_update_local_view()
+	_update_shots_visual(delta)
+	if _camera:
+		_local_input_menu()
+		_update_camera(delta)
+		_update_hud()
+
+
+func _server_process(delta: float) -> void:
+	if _phase == Phase.DONE or _phase == Phase.WAIT:
+		return
+	_timer -= delta
+	match _phase:
+		Phase.SELECT:
+			if _timer <= 0.0 or _all_locked():
+				_begin_round()
+		Phase.INTRO:
+			if _timer <= 0.0:
+				_phase = Phase.FIGHT
+				_timer = _fight_time
+				_on_go(_fight_time)
+				rpc_clients(&"_rpc_go", _fight_time)
+		Phase.FIGHT:
+			if _timer <= 0.0:
+				_time_up()
+		Phase.RESULT:
+			if _timer <= 0.0:
+				if _next.size() <= 1:
+					_finish_tournament()
+				else:
+					_alive.assign(_next)
+					_begin_round()
+
+
+func _all_locked() -> bool:
+	return players.all(func(id: int) -> bool:
+		return not NetworkManager.players.has(id) or _locked.get(id, false))
+
+
+func _begin_round() -> void:
+	_alive.assign(_alive.filter(func(id: int) -> bool: return NetworkManager.players.has(id)))
+	if _alive.size() <= 1:
+		_next.assign(_alive)
+		_finish_tournament()
+		return
+	_round_no += 1
+	var pairing := FightRules.pair_up(_alive, _byes, _rng)
+	var bye: int = pairing["bye"]
+	if bye >= 0:
+		_byes[bye] = int(_byes.get(bye, 0)) + 1
+		_score[bye] = _round_no
+	_next.clear()
+	if bye >= 0:
+		_next.append(bye)
+	_moves.clear()
+	_stun_until.clear()
+	_ready_at.clear()
+	_latest.clear()
+	_pending.clear()
+	var data := {
+		"round": _round_no,
+		"title": FightRules.round_name(_alive.size(), _round_no),
+		"time": FightRules.fight_time(_alive.size(), players.size()),
+		"fights": pairing["pairs"],
+		"bye": bye,
+		"heroes": _heroes,
+		"out": _out,
+	}
+	_phase = Phase.INTRO
+	_timer = INTRO_TIME
+	_on_round(data)
+	rpc_clients(&"_rpc_round", data)
+
+
+func _time_up() -> void:
+	for i in _fights.size():
+		var fight: Dictionary = _fights[i]
+		if fight["over"]:
+			continue
+		var a: int = fight["a"]
+		var b: int = fight["b"]
+		var result := FightRules.timeout_winner(
+				{ "id": a, "hp": fight["hp"][a], "max_hp": fight["max"][a], "dealt": fight["dealt"][a] },
+				{ "id": b, "hp": fight["hp"][b], "max_hp": fight["max"][b], "dealt": fight["dealt"][b] },
+				fight["last"], _rng.randf() < 0.5)
+		var winner: int = result[0]
+		_end_fight(i, winner, b if winner == a else a, "Zeit! " + String(result[1]))
+
+
+func _end_fight(index: int, winner: int, loser: int, reason: String) -> void:
+	var fight: Dictionary = _fights[index]
+	if fight["over"]:
+		return
+	_score[winner] = _round_no
+	_score[loser] = _round_no - 1
+	if NetworkManager.players.has(winner):
+		_next.append(winner)
+	NetworkManager.log_info("Mongo Fighters: %s besiegt %s (%s, Leben %d:%d)" % [get_player_name(winner), get_player_name(loser),
+			reason, ceili(float(fight["hp"].get(winner, 0.0))), ceili(float(fight["hp"].get(loser, 0.0)))])
+	_on_fight_over(index, winner, loser, reason)
+	rpc_clients(&"_rpc_fight_over", index, winner, loser, reason)
+	if _fights.all(func(f: Dictionary) -> bool: return f["over"]):
+		_phase = Phase.RESULT
+		_timer = RESULT_TIME
+		var names: Array = _next.map(get_player_name)
+		var text := "Weiter: " + ", ".join(names) if _next.size() > 1 else ""
+		_on_round_over(text)
+		rpc_clients(&"_rpc_round_over", text)
+
+
+func _finish_tournament() -> void:
+	if _phase == Phase.DONE or not is_server():
+		return
+	_phase = Phase.DONE
+	var champion := _next[0] if _next.size() == 1 else -1
+	if champion >= 0:
+		_score[champion] = 1000
+	_on_game_over(champion)
+	rpc_clients(&"_rpc_game_over", champion)
+	finish(make_ranking(_score))
+
+
+# --- Angriffe und Treffer (Server) ---------------------------------------------------
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_attack(key: String, p0: Vector2, v0: Vector2, face: int, crouched: bool) -> void:
+	if is_server():
+		_server_attack(get_sender_id(), key, p0, v0, face, crouched)
+
+
+func _server_attack(id: int, key: String, p0: Vector2, v0: Vector2, face: int, crouched: bool) -> void:
+	if _phase != Phase.FIGHT or not MOVE_KEYS.has(key) or not p0.is_finite() or not v0.is_finite():
+		return
+	var index := _fight_index_of(id)
+	if index < 0 or _fights[index]["over"]:
+		return
+	var hero := _hero_of(id)
+	var move := hero.move(key)
+	var now := _now()
+	if float(_stun_until.get(id, 0.0)) > now + TOLERANCE:
+		return
+	var current: Dictionary = _moves.get(id, {})
+	if not current.is_empty() and not current["canceled"] and now - float(current["t0"]) < (current["move"] as FighterMove).total() - TOLERANCE:
+		return
+	var ready: Dictionary = _ready_at.get(id, {})
+	if float(ready.get(key, 0.0)) > now + TOLERANCE:
+		return
+	# Ort prüfen: nicht weit weg vom zuletzt gemeldeten Zustand
+	if _latest.has(id):
+		var known: Vector2 = _latest[id][1]
+		if p0.distance_to(known) > MAX_CLAIM_ERROR:
+			p0 = known
+			v0 = _latest[id][2]
+	elif id != local_id():
+		p0 = _server_view(id)[0]
+		v0 = Vector2.ZERO
+	if not move.air_ok and p0.y > 0.05:
+		return
+	var limit := FighterSim.HALF_WIDTH
+	p0 = Vector2(clampf(p0.x, -limit, limit), clampf(p0.y, 0.0, 12.0))
+	v0 = v0.limit_length(20.0)
+	ready[key] = now + maxf(move.cooldown, move.total())
+	_ready_at[id] = ready
+	_moves[id] = { "key": key, "move": move, "hero": hero, "t0": now, "p0": p0, "v0": v0,
+			"face": 1 if face >= 0 else -1, "crouched": crouched, "hit": false, "canceled": false, "spawned": false }
+
+
+func _physics_process(delta: float) -> void:
+	_local_physics(delta)
+	if is_server():
+		_server_physics(delta)
+
+
+func _server_physics(delta: float) -> void:
+	var now := _now()
+	if _phase == Phase.FIGHT:
+		for id: int in _moves.keys():
+			var m: Dictionary = _moves[id]
+			var move: FighterMove = m["move"]
+			var t := now - float(m["t0"])
+			if t > move.total():
+				_moves.erase(id)
+				continue
+			if m["canceled"] or m["hit"]:
+				continue
+			var index := _fight_index_of(id)
+			if index < 0 or _fights[index]["over"]:
+				continue
+			var hero: FighterHero = m["hero"]
+			var origin := FighterSim.move_origin(move, m["p0"], m["v0"], m["face"], t, FighterSim.BODY_HALF * hero.body_scale.x)
+			if move.kind == FighterMove.Kind.PROJECTILE:
+				if t >= move.startup:
+					m["hit"] = true # Geschoss ist unterwegs, der Angriff selbst trifft nicht mehr
+					_server_spawn_shot(index, id, origin, m["face"], m["key"])
+				continue
+			if move.kind == FighterMove.Kind.SHOCKWAVE and not m["spawned"] and t >= move.startup:
+				m["spawned"] = true
+				_on_effect("welle", index, origin, hero.id)
+				rpc_clients(&"_rpc_effect", "welle", index, origin, hero.id)
+			if not move.is_active_at(t):
+				continue
+			var box := FighterSim.hitbox(hero, move, origin, m["face"], m["crouched"])
+			var defender := _opponent_of(id)
+			var view := _server_view(defender)
+			var hurt := FighterSim.hurtbox(_hero_of(defender), view[0], view[1] & FighterSim.FLAG_CROUCH != 0)
+			if box.intersects(hurt) and view[1] & FighterSim.FLAG_KO == 0:
+				m["hit"] = true
+				_server_hit(id, defender, move, origin, box.intersection(hurt).get_center())
+		# Geschosse
+		for number: int in _shots.keys():
+			var shot: Dictionary = _shots[number]
+			var move: FighterMove = shot["move"]
+			var defender := _opponent_of(shot["owner"])
+			if defender < 0 or _fights[shot["arena"]]["over"]:
+				_server_end_shot(number)
+				continue
+			var view := _server_view(defender)
+			var hurt := FighterSim.hurtbox(_hero_of(defender), view[0], view[1] & FighterSim.FLAG_CROUCH != 0)
+			var half := move.projectile_size / 2.0
+			var box := Rect2(shot["pos"] - Vector2(half, half), Vector2(half, half) * 2.0)
+			if box.intersects(hurt) and view[1] & FighterSim.FLAG_KO == 0:
+				_server_end_shot(number)
+				_server_hit(shot["owner"], defender, move, shot["pos"] - Vector2(shot["dir"], 0.0), box.get_center())
+			elif float(shot["flown"]) >= move.projectile_range or absf(float(shot["pos"].x)) > FighterSim.HALF_WIDTH + 0.5:
+				_server_end_shot(number)
+	# Zustände gebündelt verteilen
+	_broadcast_timer -= delta
+	if _broadcast_timer <= 0.0:
+		_broadcast_timer = SEND_INTERVAL
+		if not _pending.is_empty():
+			rpc_clients(&"_rpc_states", _pending)
+			_pending = {}
+
+
+func _server_hit(attacker: int, defender: int, move: FighterMove, from: Vector2, at: Vector2) -> void:
+	var index := _fight_index_of(attacker)
+	if index < 0 or _fights[index]["over"] or _fight_index_of(defender) != index:
+		return
+	var fight: Dictionary = _fights[index]
+	var view := _server_view(defender)
+	var pos: Vector2 = view[0]
+	var flags: int = view[1]
+	var dir := 1 if pos.x >= from.x else -1
+	# Geblockt nur, wenn der Verteidiger zum Angreifer schaut
+	var faces_attacker := (flags & FighterSim.FLAG_RIGHT != 0) == (dir < 0)
+	# Wer laut Server gerade selbst angreift, blockt nicht (egal, was sein Zustand behauptet)
+	var attacking := false
+	if _moves.has(defender) and not _moves[defender]["canceled"]:
+		attacking = _now() - float(_moves[defender]["t0"]) < (_moves[defender]["move"] as FighterMove).total()
+	var blocked := flags & FighterSim.FLAG_BLOCK != 0 and faces_attacker and not attacking
+	var damage := move.damage * (move.chip if blocked else 1.0)
+	var hp := maxf(0.0, float(fight["hp"][defender]) - damage)
+	fight["hp"][defender] = hp
+	fight["dealt"][attacker] = float(fight["dealt"][attacker]) + damage
+	fight["last"] = attacker
+	var stun := move.hitstun * (0.6 if blocked else 1.0)
+	var knockback := Vector2(dir * move.knockback.x * (0.5 if blocked else 1.0), 0.0 if blocked else move.knockback.y)
+	_stun_until[defender] = _now() + stun
+	if not blocked and _moves.has(defender):
+		_moves[defender]["canceled"] = true
+	var data := { "arena": index, "a": attacker, "v": defender, "d": damage, "hp": hp, "kb": knockback,
+			"s": stun, "b": blocked, "at": at, "heavy": move.damage >= 12.0 }
+	_on_hit(data)
+	rpc_clients(&"_rpc_hit", data)
+	if hp <= 0.0:
+		_end_fight(index, attacker, defender, "K.O.!")
+
+
+func _server_spawn_shot(index: int, owner: int, origin: Vector2, face: int, key: String) -> void:
+	_shot_seq += 1
+	var hero := _hero_of(owner)
+	var move := hero.move(key)
+	var pos := Vector2(origin.x + face * 0.6 * hero.body_scale.x, origin.y + move.projectile_height)
+	_on_shot(_shot_seq, index, owner, pos, face, key)
+	rpc_clients(&"_rpc_shot", _shot_seq, index, owner, pos, face, key)
+
+
+func _server_end_shot(number: int) -> void:
+	_on_shot_end(number)
+	rpc_clients(&"_rpc_shot_end", number)
+
+
+## Was der Server von einem Kämpfer sieht: [Füße, flags].
+func _server_view(id: int) -> Array:
+	if id == local_id() and _sim:
+		return [_sim.pos, _sim.flags()]
+	var buffer: Variant = _remote.get(id)
+	if buffer is StateBuffer and not buffer.is_empty() and _arena_of.get(id, -1) >= 0:
+		var s: Array = buffer.sample()
+		var local: Vector3 = s[0] - Arena.origin_of(_arena_of[id])
+		return [Vector2(local.x, local.y), int(s[2][0])]
+	var view: FighterView = _views.get(id)
+	if view:
+		return [view.feet, view.flags]
+	return [Vector2.ZERO, FighterSim.FLAG_GROUND]
+
+
+# --- Zustände übers Netz -------------------------------------------------------------
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_state(time: float, pos: Vector2, vel: Vector2, flags: int, move_index: int, serial: int) -> void:
+	if is_server():
+		_store_state(get_sender_id(), time, pos, vel, flags, move_index, serial)
+
+
+func _store_state(id: int, time: float, pos: Vector2, vel: Vector2, flags: int, move_index: int, serial: int) -> void:
+	if not is_finite(time) or not pos.is_finite() or not vel.is_finite() or pos.length() > 100.0 \
+			or move_index < -1 or move_index >= MOVE_KEYS.size():
+		return
+	if _arena_of.get(id, -1) < 0:
+		return
+	_latest[id] = [time, pos, vel, flags]
+	if id != local_id():
+		_push_remote(id, time, pos, flags, move_index, serial)
+	if not _pending.has(id):
+		_pending[id] = []
+	_pending[id].append([time, pos, flags, move_index, serial])
+	if _pending[id].size() > 20:
+		_pending[id].pop_front()
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_states(states: Dictionary) -> void:
+	for id: int in states:
+		if id == local_id():
+			continue
+		for s: Array in states[id]:
+			_push_remote(id, s[0], s[1], s[2], s[3], s[4])
+
+
+func _push_remote(id: int, time: float, pos: Vector2, flags: int, move_index: int, serial: int) -> void:
+	var index: int = _arena_of.get(id, -1)
+	if index < 0:
+		return
+	if not _remote.has(id):
+		if is_server():
+			_remote[id] = StateBuffer.new()
+		else:
+			_remote[id] = RemoteMotion.new(GAME_ID, 6.0)
+			if _sync_debug:
+				_sync_debug.track(id, _remote[id])
+	_remote[id].push(time, Arena.origin_of(index) + Vector3(pos.x, pos.y, 0.0), 0.0, [flags, move_index, serial])
+
+
+func _local_physics(delta: float) -> void:
+	if _sim == null or not _arena_of.has(local_id()) or _arena_of[local_id()] < 0:
+		return
+	if _phase not in [Phase.INTRO, Phase.FIGHT, Phase.RESULT]:
+		return
+	_clock += delta
+	var other: Variant = null
+	var opponent := _opponent_of(local_id())
+	if opponent >= 0 and _views.has(opponent):
+		other = (_views[opponent] as FighterView).feet
+	var input := _read_input(delta)
+	var p0 := _sim.pos
+	var v0 := _sim.vel
+	var crouched := _sim.crouching
+	var started := _sim.tick(delta, input, other)
+	if started != "":
+		var move := _sim.current_move()
+		if move.sound != "":
+			Sfx.play_on(move.sound, _views[local_id()], -4.0)
+		rpc_server(&"_rpc_attack", started, p0, v0, _sim.facing, crouched)
+	_send_timer -= delta
+	if _send_timer <= 0.0:
+		_send_timer = SEND_INTERVAL
+		var move_index := MOVE_KEYS.find(_sim.move_key)
+		if is_server():
+			_store_state(local_id(), _clock, _sim.pos, _sim.vel, _sim.flags(), move_index, _sim.move_serial)
+		else:
+			_rpc_state.rpc_id(1, _clock, _sim.pos, _sim.vel, _sim.flags(), move_index, _sim.move_serial)
+
+
+# --- Eingabe ---------------------------------------------------------------------------
+
+## Eingabe dieses Schritts: Tastatur (über die Tastenbelegung), Gamepad (fest) oder Bot.
+func _read_input(delta: float) -> Dictionary:
+	var input := { "x": 0.0, "jump": false, "crouch": false, "block": false, "attack": "" }
+	if _phase != Phase.FIGHT or _sim.frozen:
+		return input
+	if _bot:
+		return _bot.think(delta, _sim, _bot_view_of_opponent(), _bot_shots())
+	if GameManager.local_menu_open or _camera == null:
+		return input
+	var x := Input.get_axis(&"move_left", &"move_right")
+	var joy := _joy_state()
+	if absf(joy["x"]) > absf(x):
+		x = joy["x"]
+	input["x"] = x
+	input["jump"] = Input.is_action_just_pressed(&"jump") or Input.is_action_just_pressed(&"move_forward") or joy["jump"]
+	input["crouch"] = Input.is_action_pressed(&"crouch") or Input.is_action_pressed(&"move_back") or joy["crouch"]
+	input["block"] = Input.is_action_pressed(&"dash") or joy["block"]
+	if Input.is_action_just_pressed(&"primary") or joy["light"]:
+		input["attack"] = "light"
+	elif Input.is_action_just_pressed(&"aim") or joy["heavy"]:
+		input["attack"] = "heavy"
+	elif Input.is_action_just_pressed(&"interact") or joy["special"]:
+		input["attack"] = "special"
+	return input
+
+
+## Gamepad (das erste angeschlossene), feste Belegung: Stick/Steuerkreuz laufen, nach oben oder A
+## springen, nach unten ducken, LB/RB blocken, X leicht, Y schwer, B Spezial.
+## Gedrückt-Werte (jump, light …) nur im ersten Schritt nach dem Drücken.
+func _joy_state() -> Dictionary:
+	var state := { "x": 0.0, "jump": false, "crouch": false, "block": false, "light": false, "heavy": false,
+			"special": false, "left": false, "right": false }
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		return state
+	var pad: int = pads[0]
+	var ax := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
+	var ay := Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y)
+	var left := Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT) or ax < -JOY_DEADZONE
+	var right := Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT) or ax > JOY_DEADZONE
+	state["x"] = ax if absf(ax) > JOY_DEADZONE else (-1.0 if left else (1.0 if right else 0.0))
+	state["crouch"] = Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN) or ay > 0.6
+	state["block"] = Input.is_joy_button_pressed(pad, JOY_BUTTON_LEFT_SHOULDER) \
+			or Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > 0.5
+	var held := {
+		"jump": Input.is_joy_button_pressed(pad, JOY_BUTTON_A) or Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_UP) or ay < -0.7,
+		"light": Input.is_joy_button_pressed(pad, JOY_BUTTON_X),
+		"heavy": Input.is_joy_button_pressed(pad, JOY_BUTTON_Y),
+		"special": Input.is_joy_button_pressed(pad, JOY_BUTTON_B),
+		"left": left,
+		"right": right,
+	}
+	for key: String in held:
+		state[key] = held[key] and not _joy_prev.get(key, false)
+	_joy_prev = held
+	return state
+
+
+## Eingaben außerhalb des Kampfes: Heldenauswahl und Zuschauen.
+func _local_input_menu() -> void:
+	if GameManager.local_menu_open:
+		return
+	if _phase == Phase.SELECT and is_participant() and not _bot and not _locked.get(local_id(), false):
+		var count := HeroRegistry.all().size()
+		var joy := _joy_state()
+		if Input.is_action_just_pressed(&"move_left") or joy["left"]:
+			_pick(posmod(_select_index - 1, count), false)
+		elif Input.is_action_just_pressed(&"move_right") or joy["right"]:
+			_pick(posmod(_select_index + 1, count), false)
+		elif Input.is_action_just_pressed(&"jump") or joy["jump"] or joy["light"]:
+			_pick(_select_index, true)
+	if _watching_others():
+		var running := _running_arenas()
+		if not running.is_empty():
+			var at := running.find(_watch)
+			if Input.is_action_just_pressed(&"spectate_next"):
+				_watch = running[posmod(at + 1, running.size())]
+			elif Input.is_action_just_pressed(&"spectate_prev"):
+				_watch = running[posmod(at - 1, running.size())]
+
+
+func _on_card_clicked(index: int) -> void:
+	if _phase == Phase.SELECT and is_participant() and not _locked.get(local_id(), false):
+		_pick(index, true)
+
+
+func _pick(index: int, lock: bool) -> void:
+	var heroes := HeroRegistry.all()
+	if heroes.is_empty():
+		return
+	_select_index = clampi(index, 0, heroes.size() - 1)
+	var hero_id: String = (heroes[_select_index] as FighterHero).id
+	rpc_server(&"_rpc_pick", hero_id, lock)
+	# Sofort zeigen, der Server bestätigt
+	_heroes[local_id()] = hero_id
+	_locked[local_id()] = lock
+	_apply_hero(local_id())
+	_refresh_select(true)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_pick(hero_id: String, lock: bool) -> void:
+	if not is_server() or _phase != Phase.SELECT:
+		return
+	var id := get_sender_id()
+	if not players.has(id) or not HeroRegistry.has(hero_id) or _locked.get(id, false):
+		return
+	_heroes[id] = hero_id
+	_locked[id] = lock
+	_on_picks(_heroes, _locked)
+	rpc_clients(&"_rpc_picks", _heroes, _locked)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_picks(heroes: Dictionary, locked: Dictionary) -> void:
+	_on_picks(heroes, locked)
+
+
+func _on_picks(heroes: Dictionary, locked: Dictionary) -> void:
+	for id: int in heroes:
+		if HeroRegistry.has(heroes[id]) and _views.has(id):
+			# Die eigene Auswahl zeigt der Client schon selbst (sonst springt sie bei schnellem Blättern)
+			if id == local_id() and not is_server() and not locked.get(id, false):
+				continue
+			_heroes[id] = heroes[id]
+			_locked[id] = locked.get(id, false)
+			_apply_hero(id)
+	_refresh_select(true)
+
+
+func _apply_hero(id: int) -> void:
+	var hero := _hero_of(id)
+	if _views.has(id):
+		(_views[id] as FighterView).set_hero(hero)
+	if id == local_id() and _sim:
+		_sim.hero = hero
+
+
+# --- Ereignisse (Server direkt, Clients per RPC) ---------------------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_round(data: Dictionary) -> void:
+	_on_round(data)
+
+
+func _on_round(data: Dictionary) -> void:
+	_phase = Phase.INTRO
+	_round_no = data["round"]
+	_round_title = data["title"]
+	_fight_time = data["time"]
+	_fight_left = _fight_time
+	_bye = data["bye"]
+	_out.assign(data["out"])
+	for id: int in data["heroes"]:
+		if HeroRegistry.has(data["heroes"][id]):
+			_heroes[id] = data["heroes"][id]
+			_apply_hero(id)
+	_fights.clear()
+	_arena_of.clear()
+	if _sync_debug:
+		for id: int in _remote:
+			_sync_debug.untrack(id)
+	_remote.clear()
+	_anim.clear()
+	for number: int in _shots.keys():
+		_on_shot_end(number)
+	for i in (data["fights"] as Array).size():
+		var pair: Array = data["fights"][i]
+		var a: int = pair[0]
+		var b: int = pair[1]
+		var hp := {}
+		var dealt := {}
+		for id in [a, b]:
+			hp[id] = _hero_of(id).max_hp
+			dealt[id] = 0.0
+			_arena_of[id] = i
+		_fights.append({ "a": a, "b": b, "hp": hp, "max": hp.duplicate(), "dealt": dealt, "last": -1,
+				"over": false, "winner": -1 })
+		_place_fighter(a, i, -START_X, 1)
+		_place_fighter(b, i, START_X, -1)
+	# Alle anderen sitzen auf den Bänken, verteilt auf die Arenen
+	var seat := 0
+	for id: int in players:
+		if _arena_of.has(id) or not _views.has(id):
+			continue
+		_arena_of[id] = -1
+		var arena := seat % maxi(1, _fights.size())
+		(_views[id] as FighterView).sit_at(Arena.origin_of(arena) + Arena.seat(seat / maxi(1, _fights.size())))
+		(_views[id] as FighterView).cheering = false
+		seat += 1
+	var mine := _fight_index_of(local_id())
+	if mine >= 0:
+		_watch = mine
+	elif not _fights.is_empty():
+		_watch = clampi(_watch, 0, _fights.size() - 1)
+	if _sim and mine >= 0:
+		var fight: Dictionary = _fights[mine]
+		var left: bool = fight["a"] == local_id()
+		_sim.hero = _hero_of(local_id())
+		_sim.reset(-START_X if left else START_X, 1 if left else -1)
+		_sim.frozen = true
+	if _hud:
+		_hud.hide_select()
+		_hud.reset_bars()
+		var sub := ""
+		if mine >= 0:
+			sub = "%s  gegen  %s" % [get_player_name(_fights[mine]["a"]), get_player_name(_fights[mine]["b"])]
+		elif _bye == local_id():
+			sub = "Freilos! Du bist kampflos weiter."
+		elif _out.has(local_id()):
+			sub = "Du schaust zu."
+		_hud.message(_round_title, sub, INTRO_TIME)
+		_snap_camera()
+
+
+func _place_fighter(id: int, arena: int, x: float, facing: int) -> void:
+	var view: FighterView = _views.get(id)
+	if view == null:
+		return
+	view.cheering = false
+	view.move_key = ""
+	view.show_at(Arena.origin_of(arena), Vector2(x, 0.0), facing, FighterSim.FLAG_GROUND)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_go(time: float) -> void:
+	_on_go(time)
+
+
+func _on_go(time: float) -> void:
+	_phase = Phase.FIGHT
+	_fight_left = time
+	if _sim and _fight_index_of(local_id()) >= 0:
+		_sim.frozen = false
+	if _hud:
+		var mine := _fight_index_of(local_id())
+		_hud.message("KÄMPFT!" if mine >= 0 else "Los!", "", 1.2)
+		Sfx.play("gong", -6.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_hit(data: Dictionary) -> void:
+	_on_hit(data)
+
+
+func _on_hit(data: Dictionary) -> void:
+	var index: int = data["arena"]
+	if index < 0 or index >= _fights.size():
+		return
+	var fight: Dictionary = _fights[index]
+	var victim: int = data["v"]
+	var attacker: int = data["a"]
+	if not fight["hp"].has(victim):
+		return
+	fight["hp"][victim] = data["hp"]
+	fight["dealt"][attacker] = float(fight["dealt"].get(attacker, 0.0)) + float(data["d"])
+	fight["last"] = attacker
+	var blocked: bool = data["b"]
+	event_counts["geblockt" if blocked else "treffer"] += 1
+	if victim == local_id() and _sim:
+		_sim.apply_hit(data["kb"], data["s"], blocked)
+	if _camera == null:
+		return
+	var at: Vector2 = data["at"]
+	var world := Arena.origin_of(index) + Vector3(at.x, at.y, 0.3)
+	_spark(world, Color(0.5, 0.8, 1.0) if blocked else Color(1.0, 0.85, 0.3), 0.6 if blocked else (1.4 if data["heavy"] else 1.0))
+	_damage_number(world, float(data["d"]), blocked)
+	if index == _watch:
+		_shake = maxf(_shake, 0.06 if blocked else (0.22 if data["heavy"] else 0.12))
+		Sfx.play("druck" if blocked else ("tung_schlag" if data["heavy"] else "rempler"), -4.0 if index == _fight_index_of(local_id()) else -10.0, 0.15)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_fight_over(index: int, winner: int, loser: int, reason: String) -> void:
+	_on_fight_over(index, winner, loser, reason)
+
+
+func _on_fight_over(index: int, winner: int, loser: int, reason: String) -> void:
+	if index < 0 or index >= _fights.size():
+		return
+	var fight: Dictionary = _fights[index]
+	fight["over"] = true
+	fight["winner"] = winner
+	if reason == "K.O.!":
+		event_counts["ko"] += 1
+	elif reason.begins_with("Zeit!"):
+		event_counts["zeit"] += 1
+	if not _out.has(loser):
+		_out.append(loser)
+	if _sim:
+		if loser == local_id():
+			_sim.knock_out(1 if _sim.pos.x >= 0.0 else -1)
+			_sim.frozen = true
+		elif winner == local_id():
+			_sim.frozen = true
+	if _views.has(winner):
+		(_views[winner] as FighterView).cheering = true
+	if _hud == null:
+		return
+	if winner == local_id():
+		_hud.message("SIEG!", reason, 3.0)
+		Sfx.play("jubel", -6.0)
+	elif loser == local_id():
+		_hud.message("K.O." if reason == "K.O.!" else "VERLOREN", reason, 3.0)
+	elif index == _watch:
+		_hud.message("%s gewinnt" % get_player_name(winner), reason, 2.5)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_round_over(text: String) -> void:
+	_on_round_over(text)
+
+
+func _on_round_over(text: String) -> void:
+	_phase = Phase.RESULT
+	if _hud and text != "":
+		_hud.message("Runde vorbei", text, RESULT_TIME - 0.5)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_game_over(champion: int) -> void:
+	_on_game_over(champion)
+
+
+func _on_game_over(champion: int) -> void:
+	_phase = Phase.DONE
+	_champion = champion
+	if _sim:
+		_sim.frozen = true
+	if champion >= 0 and _views.has(champion):
+		(_views[champion] as FighterView).cheering = true
+		var arena := _fight_index_of(champion)
+		if arena >= 0:
+			_watch = arena
+	if _hud:
+		_hud.message("%s gewinnt das Turnier!" % get_player_name(champion) if champion >= 0 else "Turnier vorbei", "", 0.0)
+		if champion >= 0:
+			Sfx.play("sieg", -6.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_on_player_left(id)
+
+
+func _on_player_left(id: int) -> void:
+	if _views.has(id):
+		(_views[id] as FighterView).visible = false
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_effect(kind: String, index: int, at: Vector2, hero_id: String) -> void:
+	_on_effect(kind, index, at, hero_id)
+
+
+func _on_effect(kind: String, index: int, at: Vector2, hero_id: String) -> void:
+	if _camera == null or index < 0 or index >= _arenas.size():
+		return
+	var hero := HeroRegistry.get_hero(hero_id)
+	var color := hero.accent if hero else Color(1, 0.8, 0.3)
+	var ring := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 1.0
+	cylinder.bottom_radius = 1.0
+	cylinder.height = 0.08
+	ring.mesh = cylinder
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(color.lightened(0.3), 0.7)
+	ring.material_override = mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	ring.position = Arena.origin_of(index) + Vector3(at.x, 0.05, 0.0)
+	ring.scale = Vector3(0.3, 1.0, 0.3)
+	var tween := ring.create_tween()
+	tween.set_parallel()
+	tween.tween_property(ring, "scale", Vector3(3.6, 1.0, 1.6), 0.35)
+	tween.tween_property(mat, "albedo_color:a", 0.0, 0.4)
+	tween.chain().tween_callback(ring.queue_free)
+	if index == _watch:
+		_shake = maxf(_shake, 0.18)
+		Sfx.play("broeckeln", -6.0)
+
+
+# --- Geschosse ------------------------------------------------------------------------
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_shot(number: int, index: int, owner: int, pos: Vector2, dir: int, key: String) -> void:
+	_on_shot(number, index, owner, pos, dir, key)
+
+
+func _on_shot(number: int, index: int, owner: int, pos: Vector2, dir: int, key: String) -> void:
+	var hero := _hero_of(owner)
+	var move := hero.move(key)
+	if move == null:
+		return
+	event_counts["geschoss"] += 1
+	var shot := { "arena": index, "owner": owner, "pos": pos, "dir": dir, "move": move, "hero": hero, "flown": 0.0, "node": null }
+	if _camera:
+		var ball := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = move.projectile_size / 2.0
+		sphere.height = move.projectile_size
+		ball.mesh = sphere
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = move.projectile_color * 2.2 # heller als 1: glüht
+		ball.material_override = mat
+		ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ball)
+		ball.position = Arena.origin_of(index) + Vector3(pos.x, pos.y, 0.0)
+		shot["node"] = ball
+		if index == _watch:
+			Sfx.play("zischen", -8.0, 0.2)
+	_shots[number] = shot
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_shot_end(number: int) -> void:
+	_on_shot_end(number)
+
+
+func _on_shot_end(number: int) -> void:
+	var shot: Dictionary = _shots.get(number, {})
+	if shot.is_empty():
+		return
+	if shot["node"]:
+		var node: Node3D = shot["node"]
+		if _camera:
+			_spark(node.global_position, (shot["move"] as FighterMove).projectile_color, 0.7)
+		node.queue_free()
+	_shots.erase(number)
+
+
+## Geschosse fliegen auf allen Rechnern gleich schnell; der Server beendet sie.
+func _update_shots_visual(delta: float) -> void:
+	for number: int in _shots:
+		var shot: Dictionary = _shots[number]
+		var move: FighterMove = shot["move"]
+		var step := move.projectile_speed * delta
+		shot["pos"] += Vector2(shot["dir"] * step, 0.0)
+		shot["flown"] = float(shot["flown"]) + step
+		if shot["node"]:
+			var node: Node3D = shot["node"]
+			node.position = Arena.origin_of(shot["arena"]) + Vector3(shot["pos"].x, shot["pos"].y, 0.0)
+			node.rotation.z += delta * 12.0
+		# Clients räumen selbst auf, falls das Ende verloren ging
+		if not is_server() and float(shot["flown"]) > move.projectile_range + 3.0:
+			_on_shot_end.call_deferred(number)
+
+
+# --- Darstellung ----------------------------------------------------------------------
+
+func _update_local_view() -> void:
+	if _sim == null or not _views.has(local_id()):
+		return
+	var index: int = _arena_of.get(local_id(), -1)
+	if index < 0 or _phase == Phase.SELECT:
+		return
+	var view: FighterView = _views[local_id()]
+	view.show_at(Arena.origin_of(index), _sim.pos, _sim.facing, _sim.flags())
+	view.move_key = _sim.move_key
+	view.move_time = _sim.move_time
+
+
+func _update_remote_views(delta: float) -> void:
+	for id: int in _remote:
+		if id == local_id() or not _views.has(id):
+			continue
+		var index: int = _arena_of.get(id, -1)
+		if index < 0:
+			continue
+		var buffer: Variant = _remote[id]
+		if buffer.is_empty():
+			continue
+		var s: Array = buffer.sample() if buffer is StateBuffer else buffer.sample(delta)
+		if s.is_empty():
+			continue
+		var data: Array = s[2]
+		var flags: int = data[0]
+		var view: FighterView = _views[id]
+		var local: Vector3 = s[0] - Arena.origin_of(index)
+		view.show_at(Arena.origin_of(index), Vector2(local.x, local.y), 1 if flags & FighterSim.FLAG_RIGHT else -1, flags)
+		# Angriffe: Ein neuer Zähler heißt, der Angriff beginnt jetzt
+		var anim: Array = _anim.get(id, [-1, "", 0.0])
+		if int(data[2]) != int(anim[0]):
+			anim = [int(data[2]), MOVE_KEYS[data[1]] if int(data[1]) >= 0 else "", 0.0]
+		else:
+			anim[2] = float(anim[2]) + delta
+		_anim[id] = anim
+		view.move_key = anim[1]
+		view.move_time = anim[2]
+
+
+func _spark(pos: Vector3, color: Color, size: float) -> void:
+	var particles := CPUParticles3D.new()
+	particles.one_shot = true
+	particles.emitting = false
+	particles.amount = 14
+	particles.lifetime = 0.35
+	particles.explosiveness = 1.0
+	particles.direction = Vector3(0, 1, 0)
+	particles.spread = 180.0
+	particles.initial_velocity_min = 3.0 * size
+	particles.initial_velocity_max = 7.0 * size
+	particles.gravity = Vector3(0, -6, 0)
+	particles.scale_amount_min = 0.6
+	particles.scale_amount_max = 1.2
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.14, 0.14) * size
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	quad.material = mat
+	particles.mesh = quad
+	particles.color = color
+	add_child(particles)
+	particles.global_position = pos
+	particles.emitting = true
+	get_tree().create_timer(1.0).timeout.connect(particles.queue_free)
+
+
+func _damage_number(pos: Vector3, damage: float, blocked: bool) -> void:
+	var view: FighterView = _views.values()[0]
+	var tag: Label3D = view.character.get_node("Model/NameTag").duplicate()
+	tag.text = ("%d" % roundi(damage)) if damage >= 1.0 else ""
+	tag.modulate = Color(0.6, 0.85, 1.0) if blocked else Color(1.0, 0.9, 0.3)
+	tag.font_size = 64
+	add_child(tag)
+	tag.global_position = pos + Vector3(0, 0.4, 0)
+	var tween := tag.create_tween()
+	tween.tween_property(tag, "global_position", pos + Vector3(0, 1.4, 0), 0.7)
+	tween.parallel().tween_property(tag, "modulate:a", 0.0, 0.7)
+	tween.tween_callback(tag.queue_free)
+
+
+func _snap_camera() -> void:
+	_update_camera(-1.0)
+
+
+func _update_camera(delta: float) -> void:
+	var origin := Arena.origin_of(_watch)
+	var target := origin + Vector3(0, 1.3, 0)
+	var dist := 11.0
+	if _phase == Phase.SELECT and _views.has(local_id()):
+		# Heldenauswahl: nah an die eigene Figur
+		var own: Vector3 = (_views[local_id()] as FighterView).position
+		target = own + Vector3(0, 0.7, 0)
+		dist = 5.5
+	elif _watch < _fights.size():
+		var fight: Dictionary = _fights[_watch]
+		var xs: Array[float] = []
+		for id: int in [fight["a"], fight["b"]]:
+			if _views.has(id):
+				xs.append((_views[id] as FighterView).position.x)
+		if xs.size() == 2:
+			var mid := (xs[0] + xs[1]) / 2.0
+			target = Vector3(mid, 1.4, 0)
+			dist = clampf(6.5 + absf(xs[0] - xs[1]) * 0.55, 7.5, 12.5)
+	var pos := target + Vector3(0, 0.9, dist)
+	if delta < 0.0:
+		_cam_pos = pos
+		_cam_target = target
+	else:
+		var k := 1.0 - exp(-6.0 * delta)
+		_cam_pos = _cam_pos.lerp(pos, k)
+		_cam_target = _cam_target.lerp(target, k)
+		_shake = maxf(0.0, _shake - delta * 0.8)
+	var jitter := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.5
+	_camera.global_position = _cam_pos + jitter
+	_camera.look_at(_cam_target + jitter, Vector3.UP)
+	if _watching_others() and _watch < _fights.size():
+		var fight: Dictionary = _fights[_watch]
+		var lead: int = fight["a"] if float(fight["hp"][fight["a"]]) >= float(fight["hp"][fight["b"]]) else fight["b"]
+		show_spectating(lead)
+
+
+func _update_hud() -> void:
+	if _hud == null:
+		return
+	if _phase == Phase.SELECT:
+		_hud.set_timer("")
+		_hud.set_fighter(0, "", Color.WHITE, "", 0, 1)
+		_hud.set_fighter(1, "", Color.WHITE, "", 0, 1)
+		_hud.set_special("")
+		_hud.set_bracket("")
+		_hud.set_round("")
+		_hud.set_hint(Keybinds.fill("{move_left}/{move_right} Held wählen · {jump} bestätigen (Gamepad: Stick, A)"))
+		_refresh_select(false)
+		return
+	if _watch < _fights.size():
+		var fight: Dictionary = _fights[_watch]
+		for side in 2:
+			var id: int = fight["a"] if side == 0 else fight["b"]
+			var hero := _hero_of(id)
+			_hud.set_fighter(side, get_player_name(id), NetworkManager.get_player_color(id) if NetworkManager.players.has(id) else Color.GRAY,
+					hero.title + " · " + hero.role, float(fight["hp"][id]), float(fight["max"][id]))
+	var shown_time := _fight_left if _phase == Phase.FIGHT else (_fight_time if _phase == Phase.INTRO else 0.0)
+	_hud.set_timer("%d" % ceili(shown_time) if _phase in [Phase.INTRO, Phase.FIGHT] else "")
+	_hud.set_round("%s · Arena %d" % [_round_title, _watch + 1] if _round_title != "" else "")
+	_hud.set_bracket(_bracket_text())
+	_hud.set_spectating(_watching_others())
+	var mine := _fight_index_of(local_id())
+	if mine >= 0 and not _fights[mine]["over"] and _sim:
+		_hud.set_hint(Keybinds.fill("{move_left}/{move_right} laufen · {jump} springen · {move_back} ducken · {dash} blocken · "
+				+ "{primary} leicht · {aim} schwer · {interact} Spezial") + "\nGamepad: Stick laufen · A springen · ↓ ducken · LB/RB blocken · X leicht · Y schwer · B Spezial")
+		var left := _sim.cooldown_left("special")
+		_hud.set_special("%s: %s" % [_sim.hero.special.title, "bereit" if left <= 0.0 else "%.0f s" % ceilf(left)])
+	elif _watching_others():
+		_hud.set_hint(Keybinds.fill("{spectate_prev}/{spectate_next}: andere Arena"))
+		_hud.set_special("")
+	else:
+		_hud.set_hint("")
+		_hud.set_special("")
+
+
+func _refresh_select(force: bool) -> void:
+	if _hud == null or _phase != Phase.SELECT:
+		return
+	var locked: bool = _locked.get(local_id(), false)
+	var ready := 0
+	for id in players:
+		if _locked.get(id, false):
+			ready += 1
+	var info := "%d von %d bereit" % [ready, players.size()]
+	var title := "Wähle deinen Kämpfer!" if is_participant() else "Die Kämpfer wählen …"
+	var key := [_select_index, locked, info, title]
+	if not force and key == _select_shown:
+		return
+	_select_shown = key
+	_hud.show_select(HeroRegistry.all(), _select_index if is_participant() else -1, locked, title, info)
+
+
+func _bracket_text() -> String:
+	var lines: Array[String] = ["%s (Runde %d)" % [_round_title, _round_no]]
+	for i in _fights.size():
+		var fight: Dictionary = _fights[i]
+		var a := get_player_name(fight["a"])
+		var b := get_player_name(fight["b"])
+		if fight["over"]:
+			if fight["winner"] == fight["a"]:
+				a = "✔ " + a
+			elif fight["winner"] == fight["b"]:
+				b = b + " ✔"
+		lines.append("%d: %s  vs  %s" % [i + 1, a, b])
+	if _bye >= 0:
+		lines.append("Freilos: %s" % get_player_name(_bye))
+	return "\n".join(lines)
+
+
+# --- Hilfen ---------------------------------------------------------------------------
+
+func _hero_of(id: int) -> FighterHero:
+	var hero := HeroRegistry.get_hero(_heroes.get(id, ""))
+	return hero if hero else HeroRegistry.all()[0]
+
+
+func _fight_index_of(id: int) -> int:
+	for i in _fights.size():
+		if _fights[i]["a"] == id or _fights[i]["b"] == id:
+			return i
+	return -1
+
+
+func _opponent_of(id: int) -> int:
+	var index := _fight_index_of(id)
+	if index < 0:
+		return -1
+	return _fights[index]["b"] if _fights[index]["a"] == id else _fights[index]["a"]
+
+
+func _now() -> float:
+	return Time.get_ticks_usec() / 1000000.0
+
+
+## Schaut der lokale Spieler gerade anderen zu (ausgeschieden, Freilos, Kampf vorbei, Zuschauer)?
+func _watching_others() -> bool:
+	if _phase == Phase.SELECT:
+		return false
+	var mine := _fight_index_of(local_id())
+	return mine < 0 or _fights[mine]["over"]
+
+
+func _running_arenas() -> Array[int]:
+	var result: Array[int] = []
+	for i in _fights.size():
+		if not _fights[i]["over"]:
+			result.append(i)
+	if result.is_empty():
+		for i in _fights.size():
+			result.append(i)
+	return result
+
+
+func _bot_view_of_opponent() -> Dictionary:
+	var opponent := _opponent_of(local_id())
+	if opponent < 0 or not _views.has(opponent):
+		return {}
+	var view: FighterView = _views[opponent]
+	var anim: Array = _anim.get(opponent, [-1, "", 0.0])
+	return { "pos": view.feet, "flags": view.flags, "hero": _hero_of(opponent), "move": anim[1], "serial": anim[0] }
+
+
+func _bot_shots() -> Array:
+	var result: Array = []
+	var mine := _fight_index_of(local_id())
+	for shot: Dictionary in _shots.values():
+		if shot["arena"] == mine:
+			var move: FighterMove = shot["move"]
+			result.append({ "pos": shot["pos"], "dir": shot["dir"], "owner_is_me": shot["owner"] == local_id(),
+					"bottom": float(shot["pos"].y) - move.projectile_size / 2.0 })
+	return result

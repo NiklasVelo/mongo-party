@@ -1,0 +1,132 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://minigames/mongo_fighters/fighter_hero.gd" id="1_hero"]
+[ext_resource type="Script" path="res://minigames/mongo_fighters/fighter_move.gd" id="2_move"]
+[ext_resource type="Script" path="res://minigames/mongo_fighters/fighter_part.gd" id="3_part"]
+
+[sub_resource type="Resource" id="Light"]
+script = ExtResource("2_move")
+title = "Schwertstich"
+damage = 7.0
+startup = 0.1
+active = 0.08
+recovery = 0.18
+hit_offset = Vector2(1.05, 1.3)
+hit_size = Vector2(0.9, 0.35)
+knockback = Vector2(2.5, 0)
+hitstun = 0.28
+pose = "jab"
+
+[sub_resource type="Resource" id="Heavy"]
+script = ExtResource("2_move")
+title = "Schwerthieb"
+damage = 14.0
+startup = 0.28
+active = 0.1
+recovery = 0.35
+hit_offset = Vector2(1.05, 1.1)
+hit_size = Vector2(1.2, 1.0)
+knockback = Vector2(6, 2.5)
+hitstun = 0.45
+pose = "slash"
+sound = "sprint"
+
+[sub_resource type="Resource" id="Special"]
+script = ExtResource("2_move")
+title = "Wirbelklinge"
+damage = 12.0
+startup = 0.2
+active = 0.3
+recovery = 0.3
+hit_offset = Vector2(0, 1.1)
+hit_size = Vector2(2.8, 1.2)
+knockback = Vector2(5, 3)
+hitstun = 0.4
+cooldown = 4.0
+air_ok = false
+pose = "spin"
+sound = "sprint"
+
+[sub_resource type="Resource" id="Helm"]
+script = ExtResource("3_part")
+attach = "head"
+size = Vector3(0.58, 0.32, 0.54)
+offset = Vector3(0, 0.14, 0)
+color = Color(0.72, 0.75, 0.8, 1)
+
+[sub_resource type="Resource" id="Visier"]
+script = ExtResource("3_part")
+attach = "head"
+size = Vector3(0.5, 0.06, 0.04)
+offset = Vector3(0, 0.08, -0.28)
+color = Color(0.12, 0.12, 0.15, 1)
+
+[sub_resource type="Resource" id="Busch"]
+script = ExtResource("3_part")
+attach = "head"
+size = Vector3(0.1, 0.22, 0.5)
+offset = Vector3(0, 0.38, 0.04)
+color = Color(0.85, 0.15, 0.15, 1)
+
+[sub_resource type="Resource" id="Brustpanzer"]
+script = ExtResource("3_part")
+attach = "torso"
+size = Vector3(0.66, 0.5, 0.44)
+offset = Vector3(0, 0.06, 0)
+color = Color(0.72, 0.75, 0.8, 1)
+
+[sub_resource type="Resource" id="Wappen"]
+script = ExtResource("3_part")
+attach = "torso"
+size = Vector3(0.24, 0.24, 0.03)
+offset = Vector3(0, 0.08, -0.23)
+rotation_deg = Vector3(0, 0, 45)
+player_color = true
+
+[sub_resource type="Resource" id="Klinge"]
+script = ExtResource("3_part")
+attach = "arm_r"
+size = Vector3(0.07, 0.95, 0.14)
+offset = Vector3(0, -1.1, 0)
+color = Color(0.88, 0.9, 0.95, 1)
+glow = 0.3
+
+[sub_resource type="Resource" id="Parierstange"]
+script = ExtResource("3_part")
+attach = "arm_r"
+size = Vector3(0.08, 0.07, 0.36)
+offset = Vector3(0, -0.62, 0)
+color = Color(0.75, 0.6, 0.2, 1)
+
+[sub_resource type="Resource" id="Schild"]
+script = ExtResource("3_part")
+attach = "arm_l"
+size = Vector3(0.08, 0.6, 0.5)
+offset = Vector3(-0.13, -0.35, 0)
+player_color = true
+tint = -0.2
+
+[sub_resource type="Resource" id="Schildbuckel"]
+script = ExtResource("3_part")
+shape = 1
+attach = "arm_l"
+size = Vector3(0.16, 0.16, 0.16)
+offset = Vector3(-0.18, -0.35, 0)
+color = Color(0.75, 0.6, 0.2, 1)
+
+[resource]
+script = ExtResource("1_hero")
+id = "ruediger"
+title = "Ritter Rüdiger"
+role = "ausgewogen, große Reichweite"
+description = "Schwert und Schild: trifft von weiter weg als die anderen. Seine Wirbelklinge erwischt auch, wer hinter ihm steht."
+order = 1
+accent = Color(0.6, 0.75, 1, 1)
+max_hp = 105.0
+walk_speed = 4.6
+jump_speed = 9.8
+hides_hat = true
+light = SubResource("Light")
+heavy = SubResource("Heavy")
+special = SubResource("Special")
+parts = Array[ExtResource("3_part")]([SubResource("Helm"), SubResource("Visier"), SubResource("Busch"), SubResource("Brustpanzer"), SubResource("Wappen"), SubResource("Klinge"), SubResource("Parierstange"), SubResource("Schild"), SubResource("Schildbuckel")])

@@ -28,9 +28,14 @@ class OpenField extends "res://minigames/kartrennen/track.gd":
 	func lateral(_pos: Vector2, _i: int) -> float:
 		return 0.0
 
+	func is_lost(_pos: Vector3) -> bool:
+		return false
+
 
 func _ready() -> void:
 	NetworkManager.mode = NetworkManager.Mode.HOST
+	# Alle Messwerte gelten für die erste Strecke (die anderen prüft tools/kart_strecken_test.tscn)
+	CmdLine.get_args()["course"] = "0"
 	_test_drift()
 	_test_lap_timer()
 	_test_cars()
