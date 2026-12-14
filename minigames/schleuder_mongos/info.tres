@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="Mond"]
+script = ExtResource("2_mutation")
+id = "mondschwerkraft"
+title = "Mondschwerkraft"
+description = "Alles ist federleicht: Figuren fliegen weiter, und Bauteile segeln langsam zu Boden."
+chance = 20
+
+[resource]
+script = ExtResource("1_info")
+id = "schleuder_mongos"
+title = "Schleuder-Mongos"
+description = "Schieß dich mit der Schleuder in wackelige Bauwerke! Drei Schüsse: Wer am meisten umwirft und die goldenen Pokale erwischt, gewinnt."
+controls = "{primary} halten und nach hinten ziehen, loslassen: Abschuss · {aim} abbrechen · {spectate_prev}/{spectate_next} Bahn wechseln"
+scene_path = "res://minigames/schleuder_mongos/schleuder_mongos.tscn"
+supports_solo = true
+supports_teams = true
+min_players = 2
+max_players = 12
+max_duration = 110.0
+emotes_while_playing = true
+record = 1
+record_unit = "Punkte"
+record_min = 0.0
+record_max = 3000.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Mond")])

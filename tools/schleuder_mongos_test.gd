@@ -1,0 +1,357 @@
+extends Node
+## Test des Minispiels „Schleuder-Mongos“ ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
+##   godot --headless --path . res://tools/schleuder_mongos_test.tscn
+## Endet mit 0 (alles gut) oder 1. Über das echte Netz: tools/schleuder_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS]]
+## Geprüft: Anmeldung, Bauwerke (gleich bei gleicher Saat, Pokale, nichts überlappt), Zielhilfe und
+## Bot-Rechnung, Bauwerke stehen von selbst (Physik), Schüsse und ihre Grenzen, Treffer und Punkte,
+## Bonus, Abgleich beim Client, eine ganze Partie mit Bots bis zur Rangliste, Mondschwerkraft,
+## Verlassen, Zeitablauf und 12 Spieler.
+
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const GameScene := preload("res://minigames/schleuder_mongos/schleuder_mongos.tscn")
+const Game := preload("res://minigames/schleuder_mongos/schleuder_mongos.gd")
+const Rules := preload("res://minigames/schleuder_mongos/schleuder_rules.gd")
+
+var _failed := 0
+var _checks := 0
+var _done: Array[String] = []
+var _ranking: Array = []
+var _finished_count := 0
+
+
+func _ready() -> void:
+	# Host ohne Netzwerk: Spieler 1 ist man selbst.
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	get_window().size = Vector2i(1280, 720)
+	for id in range(1, 13):
+		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id - 1, "ready": true, "order": id, "cosmetics": {} }
+	GameManager.phase = GameManager.Phase.PLAYING
+	GameManager._phase_time_left = 10000.0
+	GameManager.round_seed = 2128
+	Engine.time_scale = 3.0 # Physik schneller vorspulen (Schritte bleiben gleich lang)
+	await _frames(2)
+	_test_info()
+	_test_forts()
+	_test_aim()
+	await _test_standing()
+	await _test_shots()
+	await _test_bonus()
+	_test_client_states()
+	await _test_full_game()
+	await _test_moon()
+	await _test_leaving()
+	await _test_timeout()
+	await _test_twelve()
+	Engine.time_scale = 1.0
+	_check(_done.size() == 12, "nicht bis zum Ende gekommen: %s" % [_done])
+	print("schleuder_mongos_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		printerr("FEHLER: ", what)
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+func _physics(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
+func _start(count: int, mutation := "") -> Game:
+	_ranking = []
+	_finished_count = 0
+	var game: Game = GameScene.instantiate()
+	for id in range(1, count + 1):
+		game.players.append(id)
+	game.info = MinigameRegistry.get_info("schleuder_mongos")
+	game.mutation = mutation
+	add_child(game)
+	game.finished.connect(func(ranking: Array) -> void:
+		_ranking = ranking
+		_finished_count += 1)
+	game.setup(game.players, [])
+	await _physics(30) # wie im Intro: alles setzt sich
+	game.start()
+	return game
+
+
+func _stop(game: Game) -> void:
+	game.queue_free()
+	await _frames(2)
+
+
+## Wartet, bis keine Figur mehr fliegt (höchstens max Physikschritte).
+func _wait_landed(game: Game, max_steps := 900) -> void:
+	for i in max_steps:
+		if not game._flying.values().has(true):
+			return
+		await get_tree().physics_frame
+
+
+func _knocked_count(game: Game, id: int) -> int:
+	return game._down[id].count(true)
+
+
+# --- Regeln --------------------------------------------------------------------------
+
+func _test_info() -> void:
+	var info := MinigameRegistry.get_info("schleuder_mongos")
+	_check(info != null, "nicht angemeldet")
+	if info:
+		_check(info.supports_solo and info.supports_teams, "solo und Team")
+		_check(info.min_players == 2 and info.max_players == 12, "2 bis 12 Spieler")
+		_check(info.get_preview() != null, "Menübild fehlt (assets/modi/schleuder_mongos.webp)")
+		_check(info.description.length() < 200, "Beschreibung zu lang")
+		_check(info.get_mutation("mondschwerkraft") != null, "Mutation Mondschwerkraft fehlt")
+		_check(info.max_duration > Rules.PLAY_TIME + Rules.FLIGHT_MAX + Game.SETTLE_TIME + Game.END_DELAY + 5.0, "Zeitlimit zu knapp")
+		_check(info.record == MinigameInfo.Record.HIGHEST, "Rekord: Punkte")
+	_done.append("info")
+
+
+func _test_forts() -> void:
+	_check(Rules.build_fort(7) == Rules.build_fort(7), "gleiche Saat, gleiches Bauwerk")
+	var different := 0
+	for seed_value in 60:
+		var fort := Rules.build_fort(seed_value)
+		if fort != Rules.build_fort(seed_value + 1000):
+			different += 1
+		_check(Rules.count_targets(fort) >= 3, "Saat %d: nur %d Pokale" % [seed_value, Rules.count_targets(fort)])
+		_check(fort.size() < Game.BALL_KEY, "Saat %d: zu viele Teile" % seed_value)
+		for i in fort.size():
+			var a: Dictionary = fort[i]
+			var rect_a := Rect2(a["pos"] - a["size"] / 2.0, a["size"])
+			_check(rect_a.position.y >= -0.001, "Saat %d: Teil %d steckt im Boden" % [seed_value, i])
+			_check(rect_a.position.x > Rules.FORT_X - 2.0 and rect_a.end.x < Rules.OUT_X - 20.0, "Saat %d: Teil %d außerhalb" % [seed_value, i])
+			for j in i:
+				var b: Dictionary = fort[j]
+				var rect_b := Rect2(b["pos"] - b["size"] / 2.0, b["size"]).grow(-0.01)
+				_check(not rect_a.grow(-0.01).intersects(rect_b), "Saat %d: Teile %d und %d überlappen" % [seed_value, j, i])
+	_check(different > 50, "Bauwerke wechseln mit der Saat (%d von 60)" % different)
+	_done.append("forts")
+
+
+func _test_aim() -> void:
+	var shot := Rules.shot_from_pull(Vector2(-1.2, -1.2))
+	_check(shot.size() == 2 and absf(shot[0] - PI / 4.0) < 0.001 and absf(shot[1] - 1.2 * sqrt(2.0) / Rules.MAX_PULL) < 0.001,
+			"Zug nach hinten unten: 45° nach vorn oben")
+	_check(Rules.shot_from_pull(Vector2(1.0, 0.0)).is_empty(), "Zug nach vorn: kein Schuss")
+	_check(Rules.shot_from_pull(Vector2(-9.0, 0.0))[1] == 1.0, "Kraft höchstens 1")
+	_check(Rules.valid_shot(0.5, 0.5) and not Rules.valid_shot(2.0, 0.5) and not Rules.valid_shot(0.5, 1.5) \
+			and not Rules.valid_shot(0.5, 0.05) and not Rules.valid_shot(NAN, 0.5), "Schussgrenzen")
+	# Die Bot-Rechnung trifft (ohne Hindernisse) den Punkt
+	var g := Rules.gravity(false)
+	var target := Vector2(20.0, 3.0)
+	for angle: float in [0.35, 0.6, 0.9]:
+		var power := Rules.power_for(angle, target, g)
+		_check(power > 0.0, "Winkel %.2f: Kraft gefunden" % angle)
+		var v := Rules.launch_velocity(angle, power)
+		var t := (target.x - Rules.POUCH.x) / v.x
+		var y := Rules.POUCH.y + v.y * t - 0.5 * g * t * t
+		_check(absf(y - target.y) < 0.01, "Winkel %.2f: trifft (%.3f statt %.3f)" % [angle, y, target.y])
+	_check(Rules.power_for(0.0, Vector2(20.0, 8.0), g) < 0.0, "flach nach oben geht nicht")
+	var dots := Rules.trajectory(0.5, 0.8, g, 10, 0.1)
+	_check(dots.size() == 10 and dots[0].x > Rules.POUCH.x and dots[9].x > dots[0].x, "Zielhilfe")
+	_check(Rules.knocked(Rules.Mat.WOOD, Vector3(1, 1, 0), Vector3(1.6, 1, 0)) \
+			and not Rules.knocked(Rules.Mat.WOOD, Vector3(1, 1, 0), Vector3(1.2, 1, 0.1)) \
+			and Rules.knocked(Rules.Mat.TARGET, Vector3(1, 1, 0), Vector3(1, 1, 0.6)), "umgeworfen")
+	_done.append("aim")
+
+
+## Alle Bauwerke (mehrere Saaten) stehen ohne Schuss von selbst.
+func _test_standing() -> void:
+	for seed_value: int in [2128, 1, 2, 3, 4]:
+		GameManager.round_seed = seed_value
+		var game := await _start(2)
+		await _physics(150)
+		_check(_knocked_count(game, 1) == 0 and game._score[1] == 0, "Saat %d: Bauwerk fällt von selbst um (%d Teile)" % [
+				seed_value, _knocked_count(game, 1)])
+		await _stop(game)
+	GameManager.round_seed = 2128
+	_done.append("standing")
+
+
+func _test_shots() -> void:
+	var game := await _start(3)
+	game._server_fire(1, 3.0, 0.5)
+	game._server_fire(1, 0.5, 0.01)
+	_check(game._shots[1] == Rules.SHOTS and not game._flying[1], "ungültige Schüsse abgelehnt")
+	game._server_fire(1, 0.5, 0.9)
+	_check(game._shots[1] == Rules.SHOTS - 1 and game._flying[1] and game._balls.has(1), "Schuss fliegt")
+	game._server_fire(1, 0.5, 0.9)
+	_check(game._shots[1] == Rules.SHOTS - 1, "nicht zweimal gleichzeitig")
+	game._server_fire(99, 0.5, 0.9)
+	_check(not game._balls.has(99), "Fremde schießen nicht")
+	# Gezielter Schuss auf einen Pokal: es fällt etwas, Punkte kommen
+	var shot := game.bot_aim(2, RandomNumberGenerator.new())
+	game._server_fire(2, shot[0], shot[1])
+	await _wait_landed(game)
+	await _physics(60)
+	_check(not game._flying[1] and not game._flying[2] and not game._balls.has(2), "Schüsse sind vorbei")
+	_check(_knocked_count(game, 2) > 0 and game._score[2] > 0, "Treffer bringt Punkte (%d)" % game._score[2])
+	var expect := 0
+	for i in game._fort.size():
+		if game._down[2][i]:
+			expect += Rules.points_for(game._fort[i]["mat"])
+	if game._shots[2] == 0: # alle Pokale mit einem Schuss: Bonus für die zwei übrigen
+		expect += (Rules.SHOTS - 1) * Rules.BONUS_PER_SHOT
+	_check(game._score[2] == expect, "Punkte passen zu den umgeworfenen Teilen (%d / %d)" % [game._score[2], expect])
+	_check(game._score[3] == 0 and _knocked_count(game, 3) == 0, "andere Bahn bleibt stehen")
+	# Wer noch Schüsse hat, sitzt (wieder) in der Schleuder
+	game._place_figures(0.0)
+	var with_shots := 1 if game._shots[1] > 0 else 3
+	_check(game._carriers[with_shots].position.distance_to(Vector3(Rules.POUCH.x, Rules.POUCH.y, 0.0)) < 0.01,
+			"Figur zurück in der Schleuder")
+	await _stop(game)
+	_done.append("shots")
+
+
+func _test_bonus() -> void:
+	var game := await _start(2)
+	for i in game._fort.size():
+		if game._fort[i]["mat"] == Rules.Mat.TARGET:
+			var body: RigidBody3D = game._bodies[1][i]
+			body.rotation.z = 1.2
+	await _physics(3)
+	var targets := Rules.count_targets(game._fort)
+	_check(game._shots[1] == 0, "alle Pokale: keine Schüsse mehr")
+	_check(game._score[1] >= targets * Rules.POINTS[Rules.Mat.TARGET] + Rules.SHOTS * Rules.BONUS_PER_SHOT,
+			"Bonus für übrige Schüsse (%d)" % game._score[1])
+	game._place_figures(0.0)
+	_check(game._characters[1].anim == "cheer", "Figur jubelt")
+	await _stop(game)
+	_done.append("bonus")
+
+
+func _test_client_states() -> void:
+	var game: Game = GameScene.instantiate()
+	game.players.assign([1, 2])
+	game.info = MinigameRegistry.get_info("schleuder_mongos")
+	add_child(game)
+	game.setup(game.players, [])
+	game._apply_states(PackedInt32Array([256 + 3, 256 + Game.BALL_KEY, 9 * 256]), PackedFloat32Array([5, 6, 0.5, 7, 8, 1, 1, 1, 1]))
+	_check(game._goal[2][3] == Vector3(5, 6, 0.5), "Client übernimmt Teil")
+	_check(game._ball_goal[2] == Vector3(7, 8, 1), "Client übernimmt Figur")
+	game._apply_states(PackedInt32Array([3]), PackedFloat32Array([1, 2]))
+	_check(game._goal[1][3] != Vector3(1, 2, 0), "kaputte Daten ignoriert")
+	game.queue_free()
+	_done.append("client_states")
+
+
+## Drei Spieler schießen wie Bots alle Schüsse; dann Auswertung und Rangliste.
+func _test_full_game() -> void:
+	var game := await _start(3)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for round_index in Rules.SHOTS:
+		for id in [1, 2, 3]:
+			if game._shots[id] > 0:
+				var shot := game.bot_aim(id, rng)
+				game._server_fire(id, shot[0], shot[1])
+		await _wait_landed(game)
+	_check([1, 2, 3].all(func(id: int) -> bool: return game._shots[id] == 0), "alle Schüsse verbraucht")
+	for i in 400:
+		if game._phase == Game.Phase.OVER:
+			break
+		await get_tree().physics_frame
+	_check(game._phase == Game.Phase.OVER and game._result_label.visible, "Auswertung zu sehen")
+	_check(_finished_count == 0, "zu früh beendet")
+	game._end_timer = 0.0
+	await _physics(2)
+	_check(_finished_count == 1, "Partie nicht beendet")
+	_check(_ranking == game.make_ranking(game._final_scores()), "Rangliste nach Punkten: %s" % [_ranking])
+	for id in [1, 2, 3]:
+		_check(game._score[id] > 0, "Spieler %d hat getroffen" % id)
+	_check(game._record_entries.size() == 3, "Rekordwerte gemeldet")
+	print("  Partie: %s" % [game._score])
+	await _physics(3)
+	_check(_finished_count == 1, "doppelt beendet")
+	await _stop(game)
+	_done.append("full_game")
+
+
+func _test_moon() -> void:
+	var game := await _start(2, "mondschwerkraft")
+	_check(is_equal_approx(game._bodies[1][0].gravity_scale, Rules.MOON_GRAVITY), "Mondschwerkraft für Bauteile")
+	game._server_fire(1, 0.5, 0.5)
+	_check(is_equal_approx(game._balls[1].gravity_scale, Rules.MOON_GRAVITY), "Mondschwerkraft für die Figur")
+	await _stop(game)
+	game = await _start(2)
+	_check(game._bodies[1][0].gravity_scale == 1.0, "ohne Mutation normale Schwerkraft")
+	await _stop(game)
+	_done.append("moon")
+
+
+func _test_leaving() -> void:
+	var game := await _start(3)
+	game._server_fire(2, 0.5, 0.8)
+	game.on_player_left(2)
+	_check(not game._balls.has(2) and not game._flying[2], "Figur des Gegangenen weg")
+	game._server_fire(2, 0.5, 0.8)
+	_check(not game._balls.has(2), "Gegangene schießen nicht")
+	game._shots[1] = 0
+	game._shots[3] = 0
+	for i in 400:
+		if game._phase == Game.Phase.OVER:
+			break
+		await get_tree().physics_frame
+	game._end_timer = 0.0
+	await _physics(2)
+	_check(_finished_count == 1 and _ranking[-1] == [2], "Gegangener zuletzt: %s" % [_ranking])
+	await _stop(game)
+	game = await _start(2)
+	game.on_player_left(1)
+	game.on_player_left(2)
+	_check(_finished_count == 1, "alle weg: Ende")
+	await _stop(game)
+	_done.append("leaving")
+
+
+func _test_timeout() -> void:
+	var game := await _start(3)
+	game._score[3] = 70
+	game._time_left = 0.0
+	game._server_fire(1, 0.5, 0.8)
+	_check(not game._flying[1], "nach der Zeit kein Schuss")
+	for i in 400:
+		if game._phase == Game.Phase.OVER:
+			break
+		await get_tree().physics_frame
+	_check(game._phase == Game.Phase.OVER, "Zeit um: Auswertung")
+	game.force_finish()
+	_check(_finished_count == 1 and _ranking[0] == [3], "Zeitablauf wertet den Stand: %s" % [_ranking])
+	game.force_finish()
+	_check(_finished_count == 1, "Zeitablauf doppelt")
+	await _stop(game)
+	_done.append("timeout")
+
+
+func _test_twelve() -> void:
+	var game := await _start(12)
+	_check(game._characters.size() == 12, "12 Figuren")
+	var rng := RandomNumberGenerator.new()
+	for id in range(1, 13):
+		var shot := game.bot_aim(id, rng)
+		game._server_fire(id, shot[0], shot[1])
+	_check(game._balls.size() == 12, "12 fliegen gleichzeitig")
+	await _wait_landed(game)
+	await _physics(30)
+	var hits := 0
+	for id in range(1, 13):
+		if game._score[id] > 0:
+			hits += 1
+	_check(hits >= 9, "mit 12 Spielern treffen die meisten (%d)" % hits)
+	# Nur die eigene Bahn und dahinter sichtbar; Anzeigen auf dem Bildschirm
+	game._view = 5
+	game._place_camera(true)
+	_check(game._lanes[6][0].visible and game._lanes[7][0].visible and not game._lanes[5][0].visible, "Bahnen davor ausblenden")
+	_check(game._board_label.text.count("\n") == 11, "Punkteliste mit 12 Zeilen")
+	await _stop(game)
+	_done.append("twelve")
