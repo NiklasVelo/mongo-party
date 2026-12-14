@@ -11,6 +11,11 @@ extends Minigame
 ##
 ## Mutation „rattenplage“: Ratten kosten nur ein Drittel, und alle PLAGUE_EVERY Sekunden läuft
 ## von selbst eine in eine zufällige ungeschützte Küche.
+##
+## Hilfen (minigames/shared/game_help.gd): Startmeldung mit Bude bzw. Team, beim ersten Mal die drei
+## Hebel (Preisgrenzen, Vorrat, Werbung/Ratten; mit Rattenplage deren Regeln), die Preisgrenzen in
+## den ersten Sekunden und bei zu hohem Preis unten, „+X T“ über der eigenen Bude bei jedem Verkauf,
+## Erklärungen bei leerem Vorrat, Ansturm und kurz vor Schluss (Restvorrat zählt nicht).
 
 const Rules := preload("res://minigames/mongo_imbiss/imbiss_rules.gd")
 const ImbissHud := preload("res://minigames/mongo_imbiss/imbiss_hud.gd")
@@ -19,6 +24,12 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const SurfaceMaterial := preload("res://core/surface_material.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const Teams := preload("res://core/teams.gd")
+## Preisgrenzen (aus imbiss_rules.gd: Ruf steigt bis FAIR_PRICE, OUTSIDE_PRICE ist „lieber nichts kaufen“)
+const PRICE_HINT := "Bis 5 T steigt dein Ruf, ab 6 T sinkt er  ·  über 7 T gehen viele Kunden lieber heim"
+const HELP_STEP_TIME := 30.0
+const HELP_LAST_SECONDS := 20.0
 
 const Action := ImbissHud.Action
 
@@ -45,6 +56,7 @@ var _stands: Dictionary = {} # Peer-ID -> Stand
 var _characters: Dictionary = {} # Peer-ID -> Character
 var _customers: Array = [] # [{ "node", "target", "phase", "wait", "home" }]
 var _customer_rng := RandomNumberGenerator.new()
+var _help: CanvasLayer
 
 # Nur Server
 var _tick_timer := 0.0
@@ -80,6 +92,9 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_hud.action_pressed.connect(_request_action)
 	_hud.visible = false # erst nach dem Countdown, sonst liegt es über dem Intro
 	_bot_rat_at = randf_range(25.0, 70.0)
+	_help = GameHelp.make(self, "mongo_imbiss")
+	_help.step_bottom = 240.0 # über der eigenen Bude und der Ratten-Warnung
+	_help.intro_center = 0.4
 	_refresh()
 
 
@@ -93,6 +108,7 @@ func start() -> void:
 		_hud.add_news("Rattenplage: Ratten kosten nur %d T und laufen auch von selbst herum." % Rules.PLAGUE_RAT_COST,
 				Color(1, 0.7, 0.5))
 	_refresh()
+	_start_help()
 
 
 func on_player_left(id: int) -> void:
@@ -234,6 +250,7 @@ func _apply_state(elapsed: float, books: Dictionary) -> void:
 				_spawn_customer(id)
 			if new_sales > 0 and id == local_id():
 				Sfx.play("antwort", -18.0, 0.2, self)
+				_help.float_text(_stands[id], "+%d T" % roundi(new_sales * row[Rules.Col.PRICE]), Color(1, 0.9, 0.4), 3.2)
 	_books = books
 	_refresh()
 
@@ -263,6 +280,7 @@ func _rpc_game_over(money: Dictionary) -> void:
 
 func _on_game_over(money: Dictionary) -> void:
 	_running = false
+	_help.clear()
 	_elapsed = MARKET_TIME
 	Sfx.play("gong", -8.0, 0.0, self)
 	var best := -INF
@@ -310,6 +328,54 @@ func _refresh() -> void:
 					row[Rules.Col.RATS])
 			if _running and _characters.has(id):
 				_characters[id].anim = "crouch" if row[Rules.Col.RATS] > 0.0 else "idle"
+	_update_help(mine)
+
+
+# --- Hilfen ------------------------------------------------------------------------------------
+
+func _start_help() -> void:
+	var mine := _own_row()
+	if mine.is_empty():
+		_help.intro("Jeder führt eine Imbissbude. Wer am Ende am meisten Geld hat, gewinnt.")
+		return
+	var team := "Deine Bude: %s" % Rules.dish_name(int(mine[Rules.Col.DISH]))
+	var color := NetworkManager.get_player_color(local_id())
+	if is_team_mode():
+		var t := get_team_of(local_id())
+		team = "Du spielst für %s (in der Rangliste T%d): Euer Geld zählt zusammen." % [Teams.team_name(t), t + 1]
+		color = Teams.team_color(t)
+	var third := "Werbung lockt Kunden. Ratten schickst du über die Rangliste rechts zur Konkurrenz, der Kammerjäger vertreibt sie."
+	if _plague:
+		third = "Rattenplage: Ratten kosten nur %d T und laufen alle %d s von selbst in ungeschützte Küchen. Halte den Kammerjäger bereit!" % [
+				int(Rules.PLAGUE_RAT_COST), int(Rules.PLAGUE_EVERY)]
+	_help.intro("Verdien mit deiner Imbissbude das meiste Geld!", team, color, [
+		"Preis setzen: Bis 5 T steigt dein Ruf, über 7 T gehen viele Kunden lieber heim.",
+		"Zutaten nachkaufen, bevor der Vorrat leer ist. Am Ende zählt nur die Kasse, Restvorrat ist nichts wert.",
+		third,
+	])
+	if _stands.has(local_id()):
+		_help.add_marker(_stands[local_id()], "Deine Bude ▼", Color(1, 0.95, 0.5), 4.6, false)
+
+
+## Preisgrenzen unten, Erklärungen, wenn eine Regel zum ersten Mal zählt.
+func _update_help(mine: PackedFloat32Array) -> void:
+	if _help == null or not _running or mine.is_empty():
+		if _help:
+			_help.step("")
+		return
+	var price := int(mine[Rules.Col.PRICE])
+	var too_high := float(price) > Rules.OUTSIDE_PRICE - 0.6
+	_help.step(PRICE_HINT if _help.elapsed < HELP_STEP_TIME or too_high else "")
+	if _help.elapsed > 15.0 and _stands.has(local_id()):
+		_help.remove_marker(_stands[local_id()])
+	if too_high:
+		_help.explain_once("teuer", "%d T ist vielen zu teuer: Sie kaufen lieber gar nichts." % price)
+	if int(mine[Rules.Col.STOCK]) <= 0:
+		_help.explain_once("leer", "Vorrat leer! Ohne Zutaten verkaufst du nichts, und dein Ruf sinkt. Nachkaufen!")
+	if _rules.is_rush(_elapsed):
+		_help.explain_once("ansturm", "Mittagsansturm: doppelt so viele Kunden. Genug Vorrat da?")
+	if MARKET_TIME - _elapsed < HELP_LAST_SECONDS:
+		_help.explain_once("schluss", "Gleich Feierabend: Restvorrat ist dann nichts wert, nur die Kasse zählt!")
 
 
 ## Platz in der Mitte, Buden im Bogen, Häuser dahinter.

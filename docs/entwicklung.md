@@ -176,6 +176,13 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    `core/minigame_registry.gd` eintragen.
 6. **Bild fürs Menü** nach `assets/modi/<id>.webp` legen (siehe „Bilder im Menü“). Fertig.
 
+**Prüfliste: in 10 Sekunden verstanden** (Maßstab U-Boot im Dunkeln, `docs/konzept-verstaendlichkeit.md`):
+ein Ziel und eine sichtbare Zahl, höchstens drei Tasten in der Hinweiszeile, eine neue Idee statt fünf,
+was man in den ersten Sekunden braucht, steht **im Spiel** (nicht nur im Ladescreen), jede Regel wird
+in dem Moment erklärt, in dem sie zum ersten Mal zuschlägt, und Fehler kosten wenig Zeit. Für mehr als
+eine Handvoll Regeln die Bausteine aus `minigames/shared/game_help.gd` nehmen (`docs/framework.md`,
+„Hilfen im Spiel“).
+
 **Netzwerk-Hilfen in `Minigame`:**
 
 | Funktion                        | Zweck                                                      |

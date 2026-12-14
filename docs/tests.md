@@ -56,6 +56,10 @@ Standardlauf (Netztests im langen Lauf).
 | `tools/x_pruefen.py`, `tools/x_test.py` | Python | `python3 tools/x.py` |
 | `tools/x_lauf.sh` | Netztest (lang) | `tools/x_lauf.sh AUSGABE PORT [ARGUMENTE]` |
 
+Alle Lauf-Skripte (`*_lauf.sh`, `test_run.sh`) binden `tools/lauf_lib.sh` ein: Godot startet dort immer als
+`"${LAUF_GODOT[@]}"` (`timeout -k 10 <Laufzeit + 30 s> godot`), und ein `trap` beendet bei EXIT, INT und TERM
+alle Kinder. Neue Lauf-Skripte machen es genauso, sonst bleiben bei einem Abbruch Godot-Prozesse zurück.
+
 `tools/*_netz_test.tscn` sind nur einzelne Rechner eines Lauf-Skripts und zählen nicht als eigener
 Test, ebenso Szenen, die sich über `netz_selbstlauf.gd` selbst ihr Lauf-Skript starten.
 

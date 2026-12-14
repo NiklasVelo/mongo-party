@@ -3,18 +3,21 @@
 # Runde (drei Kartenrunden). Jeder Bot muss jede Runde ansagen, Karten spielen und das Ergebnis sehen.
 # Aufruf (im Projektordner): tools/stichfest_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 set -u
+. "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-7995}; BOTS=${3:-4}; MAX=300; fails=0
 rm -f "${O:?}"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
-godot --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame stichfest \
+# Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
+LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
+"${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame stichfest \
 	--records "$O/rekorde.json" --autoquit $MAX > "$O/server.log" 2>&1 &
 server=$!
 sleep 3
 pids=()
 for i in $(seq 1 "$BOTS"); do
 	# Wer zuerst da ist, leitet die Partie; jeder Bot darf sie also starten.
-	godot --headless --path . -- --no-intro --join --port "$PORT" --name "Bot$i" --bot --auto-ready --auto-start "$BOTS" \
+	"${LAUF_GODOT[@]}" --headless --path . -- --no-intro --join --port "$PORT" --name "Bot$i" --bot --auto-ready --auto-start "$BOTS" \
 		--autoquit $((MAX - 5)) > "$O/bot$i.log" 2>&1 &
 	pids+=($!)
 done

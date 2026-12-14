@@ -6,17 +6,20 @@
 #   MUTATION: z. B. termiten; Standard „aus“ (keine), damit das Ergebnis vergleichbar bleibt
 #   GODOT: Pfad zum Programm (Standard: godot)
 set -u
+. "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-7996}; BOTS=${3:-4}; MUTATION=${4:-aus}; MAX=200; fails=0
 GODOT=${GODOT:-godot}
 rm -f "${O:?}"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 pids=()
-$GODOT --headless --audio-driver Dummy --max-fps 60 --path . -- --server --port "$PORT" --rounds 1 --quick \
+# Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
+LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
+"${LAUF_GODOT[@]}" --headless --audio-driver Dummy --max-fps 60 --path . -- --server --port "$PORT" --rounds 1 --quick \
 	--minigame brueckenbauer --mutation "$MUTATION" --records "$O/rekorde.json" --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
 sleep 3
 for i in $(seq 1 "$BOTS"); do
-	$GODOT --headless --audio-driver Dummy --max-fps 60 --path . -- --no-intro --join --port "$PORT" --name "Bot$i" \
+	"${LAUF_GODOT[@]}" --headless --audio-driver Dummy --max-fps 60 --path . -- --no-intro --join --port "$PORT" --name "Bot$i" \
 		--bot --auto-ready --auto-start "$BOTS" --autoquit $MAX > "$O/bot$i.log" 2>&1 & pids+=($!)
 	sleep 0.3
 done

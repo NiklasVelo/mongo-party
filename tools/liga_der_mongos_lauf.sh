@@ -5,16 +5,19 @@
 # Aufruf (im Projektordner): tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]
 # Zusätzliche Argumente für den Server über EXTRA, z. B. EXTRA="--mode team".
 set -u
+. "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-7994}; BOTS=${3:-4}; MAX=${4:-200}; fails=0
 rm -f "${O:?}"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 pids=()
-godot --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame liga_der_mongos --moba-struct 0.25 --moba-time 90 \
+# Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
+LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
+"${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame liga_der_mongos --moba-struct 0.25 --moba-time 90 \
 	${EXTRA:-} --records "$O/rekorde.json" --autoquit "$MAX" > "$O/server.log" 2>&1 & pids+=($!)
 sleep 4
 for i in $(seq 1 "$BOTS"); do
-	godot --headless --max-fps 30 --path . -- --no-intro --join --port "$PORT" --name "Bot$i" --bot --auto-ready \
+	"${LAUF_GODOT[@]}" --headless --max-fps 30 --path . -- --no-intro --join --port "$PORT" --name "Bot$i" --bot --auto-ready \
 		--auto-start "$BOTS" --autoquit "$MAX" > "$O/bot$i.log" 2>&1 & pids+=($!)
 	sleep 0.4
 done

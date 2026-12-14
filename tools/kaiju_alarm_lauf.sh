@@ -5,17 +5,20 @@
 # Aufruf (im Projektordner): tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]
 #   STÄRKE: leicht, mittel (Standard) oder schwer (--bot-staerke)
 set -u
+. "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-7996}; BOTS=${3:-6}; LEVEL=${4:-mittel}; MAX=300; fails=0
 GODOT=${GODOT:-godot}
 rm -f "${O:?}"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 pids=()
-$GODOT --headless --audio-driver Dummy --max-fps 60 --path . res://tools/kaiju_alarm_netz_test.tscn -- --server --port "$PORT" \
+# Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
+LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
+"${LAUF_GODOT[@]}" --headless --audio-driver Dummy --max-fps 60 --path . res://tools/kaiju_alarm_netz_test.tscn -- --server --port "$PORT" \
 	--rounds 1 --quick --minigame kaiju_alarm --records "$O/rekorde.json" --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
 sleep 4
 for i in $(seq 1 "$BOTS"); do
-	$GODOT --headless --audio-driver Dummy --max-fps 60 --path . res://tools/kaiju_alarm_netz_test.tscn -- --no-intro --join \
+	"${LAUF_GODOT[@]}" --headless --audio-driver Dummy --max-fps 60 --path . res://tools/kaiju_alarm_netz_test.tscn -- --no-intro --join \
 		--port "$PORT" --name "Bot$i" --bot --bot-staerke "$LEVEL" --auto-ready --auto-start "$BOTS" --autoquit $MAX \
 		> "$O/bot$i.log" 2>&1 & pids+=($!)
 	sleep 0.4
