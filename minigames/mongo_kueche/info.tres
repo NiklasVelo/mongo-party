@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "mongo_kueche"
+title = "Mongo-Küche"
+description = "Zwei Küchen kochen um die Wette dieselben Bestellungen, während die Küche fährt, treibt oder Besuch bekommt. Schneiden, braten, anrichten und ab zur Ausgabe!"
+controls = "{move} laufen · {interact} nehmen/ablegen · {primary} halten: schneiden · {jump} springen"
+scene_path = "res://minigames/mongo_kueche/mongo_kueche.tscn"
+supports_solo = false
+supports_teams = true
+max_teams = 2
+uneven_teams = true
+min_players = 2
+max_players = 12
+max_duration = 200.0
+emotes_while_playing = true
+record = 1
+record_unit = "Gerichte"
+record_max = 80.0

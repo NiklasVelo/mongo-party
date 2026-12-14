@@ -46,6 +46,7 @@ const MINIGAMES: Array[String] = [
 	"res://minigames/mongo_boerse/info.tres",
 	"res://minigames/brueckenbauer/info.tres",
 	"res://minigames/pointen_battle/info.tres",
+	"res://minigames/mongo_kueche/info.tres",
 	"res://minigames/mongo_taktik/info.tres",
 	"res://minigames/schleuder_mongos/info.tres",
 	"res://minigames/chaos_minigolf/info.tres",

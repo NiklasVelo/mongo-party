@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Schleuder-Mongos“, „Mongo-Taktik“ und „Chaos-Minigolf“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Mongo-Küche“, „Schleuder-Mongos“, „Mongo-Taktik“ und „Chaos-Minigolf“.
 
 ## Ordnerstruktur
 
@@ -424,6 +424,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
 | Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
 | Brückenbauer | meistes übriges Holz eines Lasters, der drüben ankommt | – |
+| Mongo-Küche | meiste servierte Gerichte einer Küche (Team bzw. Spieler) | Besetzung |
 
 Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden (je Strecke): zehn Plätze, jeder Name einmal.
 Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
@@ -1461,6 +1462,60 @@ Passt gut zu Mongo Date: albern, nie anzüglich.
 - Tests: `godot --headless --path . res://tools/pointen_battle_test.tscn` (Texte, Duell-Auslosung,
   Säubern, Punkte, zwei ganze Runden mit ungültigen Eingaben, Ersatz- und gleichen Pointen, Abgang,
   Mutation, Bild mit 12 Spielern), über das Netz `tools/pointen_battle_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+
+## Mongo-Küche
+
+Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
+`minigames/mongo_kueche/`), Idee 20 der Ideenliste vom 13.12.2026.
+
+- **Spieler:** 2 bis 12. Ab 4 Spielern immer zwei Teams, also zwei Küchen (`max_teams = 2`,
+  `uneven_teams`: bei 5, 7, 9, 11 Spielern ist eine Küche einen Koch kleiner). Mit 2 oder 3 Spielern
+  hat jeder seine eigene Küche (`supports_solo = false`, das Framework spielt dann trotzdem solo).
+- **Küche:** 14 × 10 m, hinten Kisten (Tomate, Salat, Brötchen, Käse, Fleisch), drei Herde, Ablagen
+  und Müll, vorne drei Schneidebretter, zwei Tellerstapel, Müll und zwei Ausgaben, in der Mitte eine
+  Insel mit Ablagen. Feste Kamera schräg von vorn (W läuft in die Küche hinein), sie folgt der Figur
+  ein Stück zur Seite. Die gelb leuchtende Platte zeigt die Station vor der Figur.
+- **Steuerung:** `interact` (E) nimmt, legt ab, legt auf einen Teller oder nimmt mit dem Teller auf;
+  `primary` (Linksklick) gedrückt halten schneidet auf dem Brett (2,4 s). Fleisch gart auf dem Herd
+  von selbst (7 s) und brennt 10 s danach an (roter, zum Ende blinkender Balken). Eine fertige Zutat
+  am Tellerstapel ergibt gleich einen Teller damit, das Brötchen kann man mit dem Teller in der Hand
+  direkt aus der Kiste nehmen. Auf einen Teller passt nur, woraus noch ein Rezept werden kann.
+  Der Müll leert auch Teller.
+- **Rezepte** (`RECIPES` in `kueche_rules.gd`): Salat (Salat + Tomate, 20), Käsebrötchen (Brötchen +
+  Käse, 20), Burger (Brötchen + Fleisch, 30), Käseburger (+ Käse, 40), Mongo-Burger (Brötchen,
+  Fleisch, Salat, Tomate, 60). Dazu bis zu 10 Punkte Trinkgeld, je schneller desto mehr; eine
+  verfallene Bestellung kostet 10. Links stehen die offenen Bestellungen mit Geduldsbalken.
+- **Bestellungen:** Ein Plan aus der Saat der Runde, für alle Küchen gleich: zwei leichte zum Start,
+  dann alle 11–26 s eine (je mehr Köche in der größten Küche, desto schneller), höchstens 3 + Köche/3
+  gleichzeitig offen. Die Geduld ist 45 s + 15 s je Zutat. 150 s Spielzeit.
+- **Die Küche bewegt sich** (eine von drei, die Saat der Runde entscheidet, alle Küchen gleich):
+  - **Imbisslaster:** Die Küche ist die Ladefläche eines Lasters, die Straße zieht vorbei. Alle
+    8–13 s eine Linkskurve, Rechtskurve oder Vollbremsung (1,5 s vorher angesagt), die jede Figur
+    zur Seite schubst.
+  - **Eisschollen:** Die Küche ist in der Mitte geteilt, links Kisten, rechts Herde und Ausgabe.
+    Ab 12 s reißt alle 22 s ein Spalt bis 2,2 m auf (7 s offen). Wer ins Wasser fällt, verliert,
+    was er trägt, und taucht nach gut einer Sekunde wieder auf.
+  - **Sahur-Besuch:** Ab 8 s rennt Sahur (Holzklotz wie im Sahur-Minispiel) 11 s lang Runden um die
+    Insel, abwechselnd andersherum, dann wartet er 9 s vor der Tür. Wen er erwischt, der fliegt
+    weg und lässt alles fallen.
+- **Wertung:** Punkte der Küche; ist eine Küche kleiner, zählen ihre Punkte × √(größte/eigene Größe)
+  (3 gegen 2: × 1,22, 6 gegen 5: × 1,1, steht in der Anzeige). Nicht ganz im Verhältnis, weil ein
+  Koch mehr nicht entsprechend mehr schafft (im Netzlauf mit 3 gegen 2 Bots servierten beide Küchen
+  gleich viel). Mehr Punkte gewinnen, Gleichstand teilt den Platz.
+- **Netz:** Der Server führt Stationen, Hände, Bestellungen und Punkte und schickt sie bei jeder
+  Änderung an alle (`_rpc_state`, höchstens 10×/s, sonst 2×/s, mit seiner Uhr). Clients schicken
+  nur `_rpc_use(station)` und `_rpc_work(station)`; der Server prüft Küche, Reichweite (gemeldete
+  Position) und Regeln. Schollen, Laster-Ereignisse, Sahurs Weg und der Bestellplan sind reine
+  Rechnung aus Saat und Uhr, auf allen Rechnern gleich. Kurven schubst jeder Rechner selbst bei
+  seiner Figur, Sahurs Treffer prüft der Server.
+- **Bots:** siehe `docs/bots.md`.
+- Aussehen in `kueche_look.gd` (Stationen, Zutaten, Teller, Laster, Straße; alles aus Code, alle
+  Materialien beim Laden). Regeln ohne Autoloads in `kueche_rules.gd`.
+- Tests: `godot --headless --path . res://tools/mongo_kueche_test.tscn` (Zutaten, Stationen, Rezepte,
+  Bestellplan, Schollen/Laster/Sahur, ganze Gerichte über den Server, Reichweite, Verfallen,
+  ungleiche Teams, solo, Verlassen, Bot-Entscheidungen, ein Bot kocht wirklich, 12 Spieler), über
+  das Netz `tools/mongo_kueche_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dasselbe Ergebnis,
+  es wird serviert).
 
 ## Mongo-Taktik
 
