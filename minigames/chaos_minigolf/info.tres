@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "chaos_minigolf"
+title = "Chaos-Minigolf"
+description = "Alle putten gleichzeitig auf derselben Bahn, und die Bälle schubsen sich gegenseitig weg. Drei Bahnen mit Windmühle, Looping und Lava – wenigste Schläge gewinnt!"
+controls = "Maus: zielen · {primary} halten: Kraft, loslassen: schlagen · {aim}: abbrechen · {spectate_prev}/{spectate_next}: zuschauen"
+scene_path = "res://minigames/chaos_minigolf/chaos_minigolf.tscn"
+supports_solo = true
+supports_teams = true
+min_players = 2
+max_players = 12
+max_duration = 190.0
+emotes_while_playing = true
