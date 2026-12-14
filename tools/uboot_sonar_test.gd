@@ -152,6 +152,12 @@ func _test_motion() -> void:
 	for i in 120:
 		Rules.step(sub, 1.0, 0.0, 1.0 / 60.0)
 	_check(is_equal_approx(float(sub["speed"]), Rules.MAX_SPEED) and (sub["pos"] as Vector3).z < -5.0, "fährt nicht nach vorn: %s" % [sub])
+	# rückwärts: gleiche Richtung wie hinten, aber nur mit REVERSE_SHARE des Höchsttempos
+	var back := { "pos": Vector3.ZERO, "yaw": 0.0, "speed": 0.0 }
+	for i in 120:
+		Rules.step(back, -1.0, 0.0, 1.0 / 60.0)
+	_check(is_equal_approx(float(back["speed"]), -Rules.MAX_SPEED * Rules.REVERSE_SHARE) and (back["pos"] as Vector3).z > 4.0, "fährt nicht rückwärts: %s" % [back])
+	_check(is_equal_approx(Rules.PING_COOLDOWN, 4.5), "Sonar-Abklingzeit nicht 4,5 s")
 	Rules.step(sub, 1.0, 1.0, 0.1)
 	_check(float(sub["yaw"]) < 0.0, "Ruder rechts dreht nicht nach rechts")
 	# Fels und Rand schieben hinaus, Boote einander
