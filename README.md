@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“ und „Schleuder-Mongos“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Schleuder-Mongos“ und „Mongo-Taktik“.
 
 ## Ordnerstruktur
 
@@ -1461,6 +1461,46 @@ Passt gut zu Mongo Date: albern, nie anzüglich.
 - Tests: `godot --headless --path . res://tools/pointen_battle_test.tscn` (Texte, Duell-Auslosung,
   Säubern, Punkte, zwei ganze Runden mit ungültigen Eingaben, Ersatz- und gleichen Pointen, Abgang,
   Mutation, Bild mit 12 Spielern), über das Netz `tools/pointen_battle_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+
+## Mongo-Taktik
+
+Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_taktik`,
+`minigames/mongo_taktik/`). Man kauft Helden, stellt sie auf und schaut zu, wie sie von selbst kämpfen.
+
+- **Spieler:** 2 bis 12, nur solo. Feste Kamera auf ein Brett aus 7 × 6 Feldern: unten die eigene
+  Hälfte (3 Reihen) und die Bank (7 Plätze), oben die Hälfte des Gegners, dahinter stehen alle
+  Spieler (ihre Figuren) auf einer Tribüne und jubeln oder ducken sich nach jedem Kampf.
+- **Ablauf:** 3 Runden, jede mit **Einkaufen** (30/25/25 s, vorbei, sobald alle „Bereit“ gedrückt
+  haben) und einem **Kampf** (höchstens 25 s, meist 8–15 s), danach 4 s Ergebnis. Die Paarungen lost
+  der Server so, dass sich möglichst keine wiederholt; bei ungerader Zahl kämpft einer gegen die
+  „Wilden Mongos“ (Computer-Mannschaft).
+- **Laden:** Gold 10/9/11 je Runde (Rest bleibt), 5 Karten, „Neu würfeln“ kostet 1. Helden: Rekrut
+  (1 Gold, ein grauer Mongo mit Kopfnuss), Säbel und Pflaster (2), Brocken, Schleuder und Zunder (3).
+  Aufs Brett dürfen 3/4/5 Helden; vor dem Kampf füllt der Server freie Plätze von der Bank auf
+  (Nahkämpfer vorn). **Drei gleiche** Helden mit gleich vielen Sternen werden einer mit einem
+  Stern mehr (★★ ×1,8, ★★★ ×3,2 auf Leben und Schaden); bei voller Bank geht ein Kauf nur, wenn
+  er so verschmilzt. Verkaufen bringt den vollen Preis zurück (★★ dreifach).
+- **Kampf** (`taktik_battle.gd`, nur Server, in Schritten von 0,1 s, ohne Zufall): Jeder Held läuft
+  zum nächsten Gegner, greift in Reichweite an und sammelt Mana (Angriff +10, Treffer +5). Bei 100
+  wirkt er statt des Angriffs die **R-Fähigkeit seines Liga-Champions** (Werte aus
+  `minigames/liga_der_mongos/moba/champions/`, nur gelesen und auf das Brett umgerechnet: Leben und
+  Fähigkeiten ×0,6, Reichweiten und Radien kleiner). Wer nach 25 s noch steht, gewinnt nach
+  anteilig übrigem Leben.
+- **Punkte:** Ein Sieg bringt in Runde 1/2/3 2/3/4 Siegpunkte, unentschieden die Hälfte (mit leerem
+  Brett nichts). Bei gleichen Siegpunkten entscheidet der ausgeteilte Schaden.
+- **Bedienung:** Karte anklicken = kaufen. Helden mit der Maus von der Bank aufs Brett (oder
+  zurück) ziehen; auf einen besetzten Platz ziehen tauscht. Anklicken wählt aus (zeigt Rolle und
+  Fähigkeit) und schaltet „Verkaufen“ frei; danach ein Feld anklicken setzt den Helden dorthin.
+  Rechte Maustaste („Zielen“) hebt die Auswahl auf.
+- **Netz:** Regeln (`taktik_rules.gd`) und Kämpfe führt nur der Server. Clients schicken Klicks
+  (`_rpc_buy`, `_rpc_reroll`, `_rpc_move`, `_rpc_sell`, `_rpc_ready`) und bekommen ihren Stand privat
+  (`_rpc_own`), den Ablauf (`_rpc_stage`), die Paarungen samt Aufstellung (`_rpc_battles`) und im Kampf
+  alle 0,1 s die Einheiten aller Kämpfe (`_rpc_tick`, unzuverlässig). Jeder sieht seinen eigenen
+  Kampf, die eigene Seite unten; Zuschauer den ersten. Abgänge werden nicht mehr gewertet (letzter Platz).
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/mongo_taktik_test.tscn` (Laden, Verschmelzen, Brett,
+  Kampf, eine ganze Partie mit drei Spielern, Abgang, Bild und Klicks mit 12 Spielern), über das
+  Netz `tools/mongo_taktik_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Schleuder-Mongos
 
