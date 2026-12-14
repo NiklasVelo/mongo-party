@@ -1,0 +1,36 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://minigames/uboot_sonar/uboot_sonar.gd" id="1_sonar"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.0, 0.015, 0.03, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.1, 0.22, 0.3, 1)
+ambient_light_energy = 0.12
+fog_enabled = true
+fog_light_color = Color(0.0, 0.03, 0.05, 1)
+fog_density = 0.05
+fog_sky_affect = 0.0
+
+[node name="UbootSonar" type="Node3D"]
+script = ExtResource("1_sonar")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="World" type="Node3D" parent="."]
+
+[node name="Effects" type="Node3D" parent="."]
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+
+[node name="Hud" type="Control" parent="HudLayer"]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
