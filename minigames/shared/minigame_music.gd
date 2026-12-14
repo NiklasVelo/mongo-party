@@ -1,0 +1,20 @@
+class_name MinigameMusic
+## Hintergrundmusik einzelner Minispiele. Läuft in Schleife über den Bus „Musik“ (Lautstärke im
+## Einstellungsfenster) und endet mit dem Minispiel, an dem sie hängt.
+
+## Rennspiele (Kartrennen, Seifenkistenrennen).
+const RACE := preload("res://assets/musik/rennen_musik_goofy.mp3")
+## Spring- und Kletterspiele (Jump and Run, Bodenlava).
+const JUMP := preload("res://assets/musik/spring_musik.mp3")
+const VOLUME_DB := -1.9 # 60 % lauter als vorher (-6 dB), Motoren und Hupen bleiben hörbar
+
+
+static func play(parent: Node, song: AudioStream) -> void:
+	if NetworkManager.is_dedicated_server():
+		return
+	var player := AudioStreamPlayer.new()
+	player.stream = song
+	player.bus = &"Musik"
+	player.volume_db = VOLUME_DB
+	parent.add_child(player)
+	player.play()

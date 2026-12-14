@@ -110,6 +110,7 @@ func _free_start(angle: float) -> Vector3:
 
 func start() -> void:
 	_running = true
+	MinigameMusic.play(self, MinigameMusic.JUMP)
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
 		if can_capture_mouse():

@@ -244,7 +244,7 @@ func record_variant() -> String:
 func start() -> void:
 	_running = true
 	_show_message("Los!", 1.2)
-	RaceMusic.play(self)
+	MinigameMusic.play(self, MinigameMusic.RACE)
 
 
 func on_player_left(id: int) -> void:

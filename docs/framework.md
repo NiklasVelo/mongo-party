@@ -434,6 +434,11 @@ ihre Quellen liegen in `assets/sounds/`. Es gibt die Kanäle „Musik“ und „
 (`default_bus_layout.tres`) mit Reglern in den Einstellungen. Zum Anhören im Spiel:
 `tools/sound_test.sh MINISPIEL_ID [ANZAHL_BOTS]`.
 
+Hintergrundmusik für ein Minispiel: `MinigameMusic.play(self, MinigameMusic.RACE)` in `start()`
+(`minigames/shared/minigame_music.gd`, Schleife über den Bus „Musik“). `RACE` läuft in Kartrennen und
+Seifenkistenrennen, `JUMP` in Jump and Run und Bodenlava. Neue Songs nach `assets/musik/`, Herkunft in
+`assets/musik/QUELLE.txt`, im `.import` `loop=true`.
+
 Gewinnt jemand ein Minispiel, hören alle beim Rundenergebnis `sieg` (`ui/round_overlay.gd`, gilt
 von selbst für jedes Minispiel). Bei völligem Gleichstand oder ohne Wertung bleibt es still. Die
 Siegerehrung am Ende der Partie hat ihren eigenen Klang (`jubel`, in `ui/victory_screen.gd`).

@@ -156,7 +156,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 func start() -> void:
 	_running = true
 	_show_message("%s – Anschieben!" % _track.layout_name, PUSH_TIME)
-	RaceMusic.play(self)
+	MinigameMusic.play(self, MinigameMusic.RACE)
 
 
 func on_player_left(id: int) -> void:

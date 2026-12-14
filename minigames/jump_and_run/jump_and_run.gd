@@ -117,6 +117,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 func start() -> void:
 	_running = true
 	_hud_layer.visible = true
+	MinigameMusic.play(self, MinigameMusic.JUMP)
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
 		if can_capture_mouse():
