@@ -13,6 +13,7 @@ const VictoryScreen := preload("res://ui/victory_screen.gd")
 const Highscores := preload("res://core/highscores.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
 const NetSyncPanel := preload("res://ui/net_sync_panel.gd")
+const LoadingClip := preload("res://ui/loading_clip.gd")
 
 @onready var _round_label: Label = %RoundLabel
 @onready var _panel: PanelContainer = %Panel
@@ -34,6 +35,7 @@ var _background: PartyBackground # im Ladescreen (Intro) und im Zwischenstand si
 var _rows: Control # wohin _add_row schreibt
 var _load_bar: ProgressBar
 var _load_label: Label
+var _loading_clip: Control = null # Clip und Kurztext im Ladescreen
 var _team_draw: Control = null
 var _mutation_splash: Control = null
 var _victory: Control = null
@@ -110,6 +112,7 @@ func _process(_delta: float) -> void:
 
 
 func _refresh() -> void:
+	_loading_clip = null
 	var info := GameManager.get_current_info()
 	_round_label.text = "Runde %d / %d" % [GameManager.round_index, GameManager.rounds_total] \
 			if GameManager.round_index > 0 else ""
@@ -184,15 +187,16 @@ func _show_intro(info: MinigameInfo) -> void:
 	var mode := Teams.versus_text(GameManager.teams) if not GameManager.teams.is_empty() else "Jeder gegen jeden"
 	_set_header(info.title, "Runde %d von %d · %s" % [GameManager.round_index, GameManager.rounds_total, mode])
 	var mutation := GameManager.get_current_mutation()
-	if mutation == null or not mutation.replaces_description:
-		_add_text(info.description)
-	if mutation:
-		_add_text("MUTATION „%s“: %s" % [mutation.title, mutation.description], MutationSplash.GREEN)
+	var notes: Array[String] = []
 	var controls := mutation.controls if mutation and mutation.controls != "" else info.controls
 	if controls != "":
-		_add_text("Steuerung: " + Keybinds.fill(controls), Color(0.8, 0.9, 1.0))
+		notes.append("Steuerung: " + Keybinds.fill(controls))
 	if info.emotes_while_playing:
-		_add_text(Keybinds.fill("Emotes: {emote_menu} halten oder 1 bis 8"), Color(0.8, 0.9, 1.0))
+		notes.append(Keybinds.fill("Emotes: {emote_menu} halten oder 1 bis 8"))
+	# Clip aus einer echten Runde, daneben Kurztext mit markierten Kernpunkten (auch zur Mutation)
+	# und die Steuerung
+	_loading_clip = LoadingClip.create(info, mutation, notes)
+	_body.add_child(_loading_clip)
 	for i in GameManager.teams.size():
 		var names: Array = GameManager.teams[i].map(func(id: int) -> String: return NetworkManager.get_player_name(id))
 		_add_text("%s: %s" % [Teams.team_name(i), ", ".join(names)], Teams.team_color(i))
@@ -223,6 +227,18 @@ func _show_intro(info: MinigameInfo) -> void:
 	box.add_child(_load_label)
 	_body.add_child(box)
 	_update_loading()
+	_fit_intro.call_deferred()
+
+
+## Mit vielen Teams, Rekord und Bestenliste wird der Ladescreen hoch: dann Clip und Text verkleinern.
+func _fit_intro() -> void:
+	if _loading_clip == null or not is_instance_valid(_loading_clip) or not _panel.is_inside_tree():
+		return
+	var room := get_viewport_rect().size.y - 16.0
+	var height := _panel.get_combined_minimum_size().y
+	if height > room:
+		var clip_height := LoadingClip.CLIP_SIZE.y
+		_loading_clip.compact(clampf((clip_height - (height - room)) / clip_height, 0.5, 1.0))
 
 
 func _update_loading() -> void:

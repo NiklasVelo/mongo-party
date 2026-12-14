@@ -448,8 +448,8 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 ## Ladescreen zwischen den Minispielen
 
-- Die Intro-Phase ist zugleich der Ladescreen: Partyhintergrund, Titel, Beschreibung,
-  Steuerung, Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut. Sie dauert 5 s;
+- Die Intro-Phase ist zugleich der Ladescreen: Partyhintergrund, Titel, ein Clip aus einer echten
+  Runde mit Kurztext und Steuerung daneben (siehe „Lade-Clips“), Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut. Sie dauert 5 s;
   wer dann noch lädt, auf den wartet der Server höchstens bis 7 s (`INTRO_MAX`). Jeder Client
   meldet per `_rpc_loaded`, dass sein Minispiel steht. Wer auch nach 7 s nicht fertig ist,
   steigt verspätet ein.
@@ -457,6 +457,48 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
   bei der Team-Auslosung schon vorab). Solange sie laden, ist `multiplayer_poll` aus:
   Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
   danach in der richtigen Reihenfolge verarbeitet. Der Server lädt sofort.
+
+### Lade-Clips
+
+Im Ladescreen läuft links ein kurzer Clip aus einer echten Bot-Runde in Schleife (ohne Ton), rechts
+stehen ein, zwei sehr kurze Sätze mit farbig markierten Kernpunkten und darunter klein die Steuerung.
+Code: `ui/loading_clip.gd` (von `ui/round_overlay.gd` im Intro eingebaut), nur Oberfläche, nichts am
+Netz oder Rundenablauf.
+
+| Was | Wo |
+|---|---|
+| Clips | `assets/ladeclips/<id>.ogv`, mit Mutation `<id>-<Kennung>.ogv` (Theora, 480×270, 12 Bilder/s, 4 s, je ~20–90 KB) |
+| Kurztexte | `assets/ladeclips/tipps.json`: `modi` je Minispiel-ID, `mutationen` je `id/Kennung` |
+| Aufnehmen | `tools/lade_clips.sh` (Liste mit Bots und Startzeit je Clip steht im Skript) |
+| Test | `tools/ladeclips_test.tscn` (läuft im Standardlauf von `tools/tests.sh`) |
+
+- **Auszeichnung** in den Kurztexten: `*Ziel*` gold, `~Gefahr~` rot, `{aktion}` setzt wie
+  `Keybinds.fill` die Taste ein (hellblau), also gilt die Tastenbelegung des Spielers. Höchstens zwei
+  Sätze, 140 Zeichen, mindestens ein `*…*`. Fehlt ein Text, steht dort die `description` aus `info.tres`.
+- **Mutation:** Gibt es `<id>-<Kennung>.ogv`, läuft dieser Clip, sonst der des Minispiels. Dazu immer ein
+  grüner Satz „Mutation „Titel“: …“ aus `tipps.json` (sonst deren `description`). Ersetzt die Mutation die
+  Regeln (`replaces_description`), steht nur ihr Satz da.
+- **Fallback:** Ohne Clip zeigt der Ladescreen das Menübild (`assets/modi/…webp`, „Bilder im Menü“).
+- Passt der Ladescreen (viele Teams, Rekord, Bestenliste) nicht auf 720 Pixel Höhe, werden Text und Clip (bis
+  auf die Hälfte) kleiner; lange Steuerungstexte bekommen eine breitere Spalte.
+- Mit der **Hilfe im Spiel** (Startmeldung, „Hilfen im Spiel“) abgestimmt: Wo ein Modus eine Startmeldung
+  hat, steht ihr Ziel wörtlich im Kurztext (prüft der Test). Der Ladescreen sagt das Ziel vorab, die
+  Startmeldung wiederholt es im Spiel, die Karte beim ersten Mal erklärt die Schritte.
+
+**Neu aufnehmen** (z. B. nach einer großen Änderung am Aussehen eines Modus):
+
+```bash
+tools/software_grafik.sh /tmp/sg 49          # nur ohne Grafikkarte (Server), einmal
+GL=/tmp/sg/gl.sh tools/lade_clips.sh sumo_ring flieger/flak   # ohne Angabe: alle (~1,5 min je Clip)
+```
+
+Ablauf: `tools/lade_clip.tscn` startet das echte Spiel als Host mit Bot (Fenster 480×270, Renderer
+„mobile“, in Software-Grafik etwa dreimal so schnell wie Forward+) und dazu Bots ohne Fenster. Ab
+START Sekunden nach „Los!“ speichert der Host jedes Bild mit Zeitpunkt; vorher zeichnet er nichts, damit
+die Runde in Echtzeit läuft. Danach macht `tools/lade_clip_film.tscn` in einem Wegwerf-Projekt im
+Movie-Maker-Modus (`--write-movie x.ogv --fixed-fps 12`) daraus einen Film mit gleichmäßiger Zeit;
+Qualität (`QUALITAET`, Standard 0.15) und Länge (`DAUER`) stehen in dessen `project.godot`, weil der
+Movie-Maker sie vor dem ersten Skript liest. Ein Clip größer als 200 KB lässt den Test scheitern.
 
 ## Sound
 
