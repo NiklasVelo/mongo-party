@@ -32,6 +32,15 @@ const COUNTDOWN_START := 8.0
 const COUNTDOWN_STEP := 0.8
 const COUNTDOWN_MIN := 2.5
 
+## Endphase: Ab der ersten Runde, deren Countdown nicht mehr kürzer ist als der davor (mit den
+## Werten oben Runde 9), bleiben von der angesagten Farbe je Runde nur noch so viele Blöcke stehen.
+## Der letzte Eintrag muss 1 sein: Wer diese Runde übersteht, gewinnt gemeinsam mit den anderen.
+## Mit 7,7 s je Runde (2,5 s Countdown, 3,2 s Fallen, 2 s Pause) endet das Spiel nach gut 2 Minuten.
+const ENDGAME_TILES: Array[int] = [12, 8, 5, 3, 2, 1]
+## Welche Blöcke stehen bleiben: die zur Mitte nächsten, mit so viel Zufall (in Blöcken) beim
+## Abstand, dass es nicht immer dieselben sind. Zur Mitte, damit man sie von überall erreichen kann.
+const ENDGAME_JITTER := 3.0
+
 ## Wertung für alle, die am Ende gewonnen haben (über jeder Rundenzahl).
 const WIN_SCORE := 1000.0
 
@@ -41,6 +50,27 @@ const WIN_SCORE := 1000.0
 ## Sekunden Countdown in Runde round_number (1, 2, 3 ...): anfangs lang, dann immer kürzer.
 static func countdown_for(round_number: int) -> float:
 	return maxf(COUNTDOWN_MIN, COUNTDOWN_START - COUNTDOWN_STEP * (round_number - 1))
+
+
+## Erste Runde der Endphase: die erste, deren Countdown nicht mehr kürzer wird.
+static func endgame_start_round() -> int:
+	var r := 2
+	while countdown_for(r) < countdown_for(r - 1):
+		r += 1
+	return r
+
+
+## Wie viele Blöcke der angesagten Farbe in Runde round_number stehen bleiben (-1 = alle).
+static func tiles_for(round_number: int) -> int:
+	var step := round_number - endgame_start_round()
+	if step < 0:
+		return -1
+	return ENDGAME_TILES[mini(step, ENDGAME_TILES.size() - 1)]
+
+
+## Die letzte Runde: nur noch ein Block; wer sie übersteht, gewinnt.
+static func is_final_round(round_number: int) -> bool:
+	return tiles_for(round_number) == 1
 
 
 # --- Arena ------------------------------------------------------------------------
@@ -148,6 +178,39 @@ static func pick_color(layout: PackedInt32Array, previous: int, alive_count: int
 				best = c
 		return best
 	return options[rng.randi_range(0, options.size() - 1)]
+
+
+## Endphase: Lässt von der Farbe color nur keep Blöcke stehen (die zur Mitte nächsten, mit etwas
+## Zufall aus seed_value), alle anderen Blöcke dieser Farbe bekommen die Farbe eines andersfarbigen
+## Nachbarn (sonst die nächste Farbe). keep < 0 oder keep >= vorhandene Blöcke: unverändert.
+## Dieselben Eingaben ergeben auf allen Rechnern dasselbe.
+static func thin_out(layout: PackedInt32Array, n: int, color: int, keep: int, seed_value: int) -> PackedInt32Array:
+	var result := layout.duplicate()
+	var cells: Array[int] = []
+	for cell in layout.size():
+		if layout[cell] == color:
+			cells.append(cell)
+	if keep < 0 or cells.size() <= keep:
+		return result
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var half := (n - 1) / 2.0
+	var cost := {}
+	for cell in cells:
+		cost[cell] = Vector2(cell % n - half, cell / n - half).length() + rng.randf_range(0.0, ENDGAME_JITTER)
+	cells.sort_custom(func(a: int, b: int) -> bool: return cost[a] < cost[b] or (cost[a] == cost[b] and a < b))
+	for i in range(maxi(keep, 0), cells.size()):
+		var cell := cells[i]
+		var x := cell % n
+		var z := cell / n
+		var other := (color + 1) % COLORS.size()
+		for neighbor in [cell - 1 if x > 0 else -1, cell + 1 if x < n - 1 else -1,
+				cell - n if z > 0 else -1, cell + n if z < n - 1 else -1]:
+			if neighbor >= 0 and layout[neighbor] != color:
+				other = layout[neighbor]
+				break
+		result[cell] = other
+	return result
 
 
 ## Zufällige Verteilung: Startpunkte mit unterschiedlichem Gewicht, jeder Block gehört zum
@@ -310,10 +373,13 @@ static func _region_quadrants(region: PackedInt32Array, n: int, patch_count: int
 ## Rückgabe: { "over": Spiel zu Ende?, "winners": Sieger (nur wenn over) }
 ##   - bleibt genau einer übrig, gewinnt er,
 ##   - fallen alle runter, gewinnen alle, die vor dieser Runde noch dabei waren,
+##   - war es die letzte Runde (final, nur noch ein Block), gewinnen alle, die noch stehen,
 ##   - sonst geht es weiter.
-static func resolve_round(alive_before: Array, survivors: Array) -> Dictionary:
+static func resolve_round(alive_before: Array, survivors: Array, final := false) -> Dictionary:
 	if survivors.is_empty():
 		return { "over": true, "winners": alive_before.duplicate() }
+	if final:
+		return { "over": true, "winners": survivors.duplicate() }
 	if survivors.size() == 1 and alive_before.size() > 1:
 		return { "over": true, "winners": survivors.duplicate() }
 	if alive_before.size() == 1 and survivors.size() == 1:
