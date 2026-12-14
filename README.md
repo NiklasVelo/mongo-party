@@ -1599,8 +1599,8 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
 
 - **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Holzschleuder und Fähnchen in
   Spielerfarbe; alle Bahnen bekommen dasselbe Bauwerk (aus `GameManager.round_seed`, also fair):
-  2–3 Türme mit 2–3 Stockwerken aus Holz, Stein oder Eis, manchmal ein Steinsockel, oben Pokal oder
-  Giebel, mindestens drei goldene Pokale. Die Kamera schaut seitlich auf die eigene Bahn (Bahnen davor
+  2–3 Türme mit 2–3 Stockwerken aus Holz, Stein oder Eis (Pfeiler 0,45 m breit), manchmal ein
+  Steinsockel, oben Pokal oder Giebel, mindestens drei goldene Pokale. Die Kamera schaut seitlich auf die eigene Bahn (Bahnen davor
   werden ausgeblendet), folgt der fliegenden Figur und wechselt mit Q/E (`spectate_prev`/`spectate_next`)
   zu den anderen.
 - **Schießen:** Die eigene Figur sitzt klein in der Schleuder. `primary` halten, nach hinten ziehen
@@ -1609,10 +1609,17 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   nach 6 s oder wenn sie davonfliegt; dann sitzt sie wieder in der Schleuder (ohne Schüsse steht sie
   daneben und jubelt, wenn alle Pokale liegen).
 - **Punkte:** Ein Teil zählt als umgeworfen, sobald es 0,5 m verrutscht oder sich um 0,4 rad dreht
-  (Pokale schon bei 0,35 m bzw. 0,5 rad): Eis 5, Holz 10, Stein 20, Pokal 50. Liegen alle Pokale,
+  (Pokale bei 0,5 m bzw. 0,7 rad): Eis 5, Holz 10, Stein 20, Pokal 50. Liegen alle Pokale,
   gibt es 40 je übrigem Schuss, und man ist fertig. Auch spätes Nachrutschen zählt noch, bis alle fertig
-  sind (danach 2 s Nachwackeln, 3 s Auswertung). Meiste Punkte gewinnen; im Team werden sie summiert.
+  sind (danach 2 s Nachwackeln, 6 s Auswertung). Meiste Punkte gewinnen; im Team werden sie summiert.
   Solo und Team, 2 bis 12 Spieler. Rekord: meiste Punkte in einer Runde.
+- **Stabilität:** Figur 5 (Bauteile wiegen um 1–1,5), Reibung 1,0. Abgestimmt mit Bots (gezielt, Stärke
+  mittel, 144 Bahnen aus 12 Saaten): alle Pokale nach 1/2/3 Schüssen auf 32/58/77 % der Bahnen (vorher
+  49/86/94 %); ganz daneben (0 Punkte) gehen gut 10 % der ersten Schüsse.
+- **Auswertung mit Überblick:** Am Ende schaut die Kamera schräg von vorn oben auf alle Bahnen
+  nebeneinander (Abstand je nach Bahnzahl, damit Schleuder und Bauwerk jeder Bahn im Bild sind), die
+  Ergebnisliste mit Punkten und Pokalen steht oben rechts statt der Punkteliste. Q/E schalten wie im
+  Brückenbauer zwischen den einzelnen Bahnen und dem Überblick um.
 - **Mutation „Mondschwerkraft“ (20 %):** Schwerkraft × 0,4 für Figuren und Bauteile (die Zielhilfe
   rechnet mit).
 - **Netzwerk:** Nur der Server rechnet Physik (Jolt; `RigidBody3D` mit gesperrtem z und nur Drehung um
@@ -1627,7 +1634,8 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   `schleuder_rules.gd`.
 - Tests: `godot --headless --path . res://tools/schleuder_mongos_test.tscn` (Bauwerke für 60 Saaten,
   Zielhilfe, Bauwerke stehen von selbst, Schussgrenzen, Treffer und Punkte, Bonus, Client-Abgleich,
-  ganze Partie mit Bots, Mondschwerkraft, Verlassen, Zeitablauf, 12 Spieler). Über das echte Netz:
+  ganze Partie mit Bots, Mondschwerkraft, Verlassen, Zeitablauf, 12 Spieler, Überblick mit 3 und 12
+  Bahnen ganz im Bild). Über das echte Netz:
   `tools/schleuder_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]` (alle Rechner sehen denselben
   Punktestand und dieselbe Lage der Teile).
 

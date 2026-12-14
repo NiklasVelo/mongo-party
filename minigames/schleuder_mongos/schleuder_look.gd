@@ -64,9 +64,9 @@ static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material)
 
 ## Wiese, Hügel im Hintergrund, ein paar Bäume. lanes: Anzahl der Bahnen.
 func build(world: Node3D, lanes: int) -> void:
-	var depth := maxf(lanes, 1) * Rules.LANE_GAP + 60.0
+	var depth := maxf(lanes, 1) * Rules.LANE_GAP + 100.0
 	var center_z := Rules.lane_z(lanes - 1) / 2.0
-	box(world, Vector3(140.0, 1.0, depth), Vector3(25.0, -0.5, center_z), grass)
+	box(world, Vector3(220.0, 1.0, depth), Vector3(25.0, -0.5, center_z), grass) # breit genug für den Überblick
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2128
 	var foliage := SurfaceMaterial.make(Color(0.25, 0.5, 0.22), SurfaceMaterial.Kind.FOLIAGE)
