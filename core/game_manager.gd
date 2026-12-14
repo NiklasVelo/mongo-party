@@ -42,7 +42,8 @@ const CROWD_PLACE_POINTS: Array[int] = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1]
 ## Dauer der automatischen Phasen in Sekunden.
 const PHASE_DURATIONS := {
 	Phase.MUTATION: 4.5,
-	Phase.INTRO: 5.0,
+	## Ladescreen mit Clip und Kurztext: lang genug zum Lesen. Der Server schaltet für alle gleichzeitig weiter.
+	Phase.INTRO: 7.0,
 	Phase.COUNTDOWN: 3.0,
 	Phase.ROUND_RESULTS: 4.0,
 	Phase.STANDINGS: 5.0,
@@ -51,7 +52,7 @@ const PHASE_DURATIONS := {
 }
 ## So lange wartet das Intro (Ladescreen) höchstens auf Spieler, die nach PHASE_DURATIONS[INTRO]
 ## noch laden. Wer dann noch nicht fertig ist, steigt verspätet ein.
-const INTRO_MAX := 7.0
+const INTRO_MAX := 9.0
 ## Frühestens nach dieser Zeit darf der Spielleiter eine neue Lobby öffnen.
 const FINAL_MIN_TIME := 5.0
 

@@ -13,8 +13,14 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Teams := preload("res://core/teams.gd")
 
 ## Größte erlaubte Länge eines Clips (Bytes) und eines Kurztexts (Zeichen ohne Auszeichnung).
-const MAX_CLIP_BYTES := 200 * 1024
+const MAX_CLIP_BYTES := 600 * 1024
 const MAX_TIP_CHARS := 140
+## Mindestbreite eines Clips in Pixeln: Der Ladescreen zeigt ihn bei 1080p rund 600 Pixel breit, kleiner
+## aufgenommen wirkt er verpixelt.
+const MIN_CLIP_WIDTH := 960
+## Clips, die noch in der alten Auflösung (480×270) vorliegen, weil ihr Modus gerade umgebaut wird. Nach dem
+## Umbau neu aufnehmen (tools/lade_clips.sh ID) und hier streichen.
+const LOW_RES_CLIPS := ["mongo_taktik", "woolblock"]
 ## Modi mit Startmeldung der Hilfen im Spiel (minigames/shared/game_help.gd): Deren Ziel steht wörtlich
 ## im Kurztext, damit Ladescreen und Startmeldung dasselbe sagen.
 const HELP_GOALS := ["stichfest", "mongo_boerse", "mongo_kueche", "ritterturnier", "mongo_imbiss"]
@@ -109,7 +115,26 @@ func _test_files() -> void:
 		_check(FileAccess.get_file_as_bytes(path).size() <= MAX_CLIP_BYTES, "Clip zu groß: " + file)
 		var stream := load(path) as VideoStream
 		_check(stream != null, "Clip lädt nicht: " + file)
+		var clip_size := theora_size(path)
+		_check(clip_size.x >= MIN_CLIP_WIDTH or file.get_basename() in LOW_RES_CLIPS,
+				"Clip zu klein aufgenommen (%d×%d): %s" % [clip_size.x, clip_size.y, file])
 	_check(clips >= 20, "Nur %d Clips gefunden" % clips)
+
+
+## Bildgröße eines Theora-Films aus seinem Kopf (PICW/PICH, je 24 Bit), (0, 0), wenn keiner da ist.
+static func theora_size(path: String) -> Vector2i:
+	var bytes := FileAccess.get_file_as_bytes(path)
+	var head := PackedByteArray([0x80]) + "theora".to_ascii_buffer()
+	var at := -1
+	for i in mini(bytes.size(), 4096) - 23:
+		if bytes.slice(i, i + 7) == head:
+			at = i
+			break
+	if at < 0:
+		return Vector2i.ZERO
+	var w := (bytes[at + 14] << 16) | (bytes[at + 15] << 8) | bytes[at + 16]
+	var h := (bytes[at + 17] << 16) | (bytes[at + 18] << 8) | bytes[at + 19]
+	return Vector2i(w, h)
 
 
 ## Die Startmeldung der Hilfen (erstes Argument von _help.intro, für Mitspieler) steht wörtlich im

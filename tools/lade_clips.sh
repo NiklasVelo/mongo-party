@@ -1,7 +1,7 @@
 #!/bin/bash
 # Nimmt die Lade-Clips auf: kurze, kleine Filme aus echten Bot-Runden, die der Ladescreen neben dem
 # Kurztext zeigt (docs/framework.md, „Lade-Clips“). Ergebnis: assets/ladeclips/<id>.ogv, mit Mutation
-# assets/ladeclips/<id>-<Kennung>.ogv (Theora, 480×270, 12 Bilder/s, etwa 4 s, rund 80 KB).
+# assets/ladeclips/<id>-<Kennung>.ogv (Theora, 960×540, 12 Bilder/s, etwa 4 s, rund 300 KB).
 #
 # Aufruf (im Projektordner, Godot im PATH):
 #   GL=ORDNER/gl.sh tools/lade_clips.sh [MINISPIEL[/MUTATION] …]     ohne Angabe: alle aus der Liste unten
@@ -15,7 +15,9 @@
 #     einen Film mit gleichmäßiger Zeit. Die Einstellungen des Films stehen in dessen project.godot.
 # Klappt eine Aufnahme nicht (Bot kommt nicht herein, Runde startet nicht), wird sie einmal wiederholt.
 #
-# Umgebung: PORT (Standard 47400), QUALITAET (0–1, Standard 0.15), DAUER (Sekunden, Standard 4),
+# Umgebung: PORT (Standard 47400), QUALITAET (0–1, Standard 0.3), DAUER (Sekunden, Standard 4),
+#           AUFLOESUNG (Standard 960x540; ein Bild im Ladescreen ist bei 1080p etwa 600×340 groß),
+#           FPS (Bilder je Sekunde im Film, Standard 12; Software-Grafik nimmt bei 960×540 rund 8 auf),
 #           ROH (Ordner für Rohbilder, Standard: Temp-Ordner), NUR_ROH=1 (keinen Film machen).
 
 cd "$(dirname "$0")/.." || exit 1
@@ -83,8 +85,10 @@ X
 )
 
 PORT=${PORT:-47400}
-QUALITAET=${QUALITAET:-0.15}
+QUALITAET=${QUALITAET:-0.3}
 DAUER=${DAUER:-4}
+AUFLOESUNG=${AUFLOESUNG:-960x540}
+FPS=${FPS:-12}
 TMPBASE=${TMPDIR:-/tmp}
 ROH=$(realpath -m "${ROH:-$(mktemp -d "$TMPBASE/ladeclips.XXXXXX")}")
 ZIEL=$(realpath -m assets/ladeclips)
@@ -101,8 +105,8 @@ config_version=5
 run/main_scene="res://tools/lade_clip_film.tscn"
 
 [display]
-window/size/viewport_width=480
-window/size/viewport_height=270
+window/size/viewport_width=${AUFLOESUNG%x*}
+window/size/viewport_height=${AUFLOESUNG#*x}
 
 [editor]
 movie_writer/video_quality=$QUALITAET
@@ -123,7 +127,7 @@ aufnehmen() {
 	shift 5
 	rm -rf "$out"
 	mkdir -p "$out"
-	timeout -k 5 240 godot --path . --audio-driver Dummy --rendering-method mobile --resolution 480x270 \
+	timeout -k 5 240 godot --path . --audio-driver Dummy --rendering-method mobile --resolution "$AUFLOESUNG" \
 		res://tools/lade_clip.tscn -- --no-intro --host --port "$PORT" --name Alex --bot --auto-ready \
 		--auto-start $((bots + 1)) --rounds 1 --quick --minigame "$game" ${mutation:+--mutation "$mutation"} \
 		--records "$out/rekorde.json" --clip "$out" --clip-start "$start" --clip-dauer "$DAUER" "$@" \
@@ -153,7 +157,7 @@ aufnehmen() {
 film() {
 	# Schutz: Ein Clip ist klein; was größer wird, ist ein Fehler (Grenze 200 MB, auch für den Shader-Cache)
 	(ulimit -f 204800
-		timeout -k 5 120 godot --path "$FILM" --audio-driver Dummy --write-movie "$2" --fixed-fps 12 \
+		timeout -k 5 120 godot --path "$FILM" --audio-driver Dummy --write-movie "$2" --fixed-fps "$FPS" \
 			-- --rohbilder "$1" --dauer "$DAUER" > "$1/film.log" 2>&1)
 }
 

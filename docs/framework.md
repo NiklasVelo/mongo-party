@@ -29,7 +29,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> [Mutation] -> Intro (5–7 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (4 s) -> Zwischenstand (5 s)
+[Auslosung] -> [Mutation] -> Intro (7–9 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (4 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
@@ -449,9 +449,9 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 ## Ladescreen zwischen den Minispielen
 
 - Die Intro-Phase ist zugleich der Ladescreen: Partyhintergrund, Titel, ein Clip aus einer echten
-  Runde mit Kurztext und Steuerung daneben (siehe „Lade-Clips“), Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut. Sie dauert 5 s;
-  wer dann noch lädt, auf den wartet der Server höchstens bis 7 s (`INTRO_MAX`). Jeder Client
-  meldet per `_rpc_loaded`, dass sein Minispiel steht. Wer auch nach 7 s nicht fertig ist,
+  Runde mit Kurztext und Steuerung daneben (siehe „Lade-Clips“), Teams und ein Ladebalken. Dahinter wird das Minispiel aufgebaut. Sie dauert 7 s, damit Clip und Text
+  zu lesen sind; wer dann noch lädt, auf den wartet der Server höchstens bis 9 s (`INTRO_MAX`). Jeder Client
+  meldet per `_rpc_loaded`, dass sein Minispiel steht. Wer auch nach 9 s nicht fertig ist,
   steigt verspätet ein.
 - Clients laden die Szene im Hintergrund-Thread (`ResourceLoader.load_threaded_request`,
   bei der Team-Auslosung schon vorab). Solange sie laden, ist `multiplayer_poll` aus:
@@ -467,7 +467,7 @@ Netz oder Rundenablauf.
 
 | Was | Wo |
 |---|---|
-| Clips | `assets/ladeclips/<id>.ogv`, mit Mutation `<id>-<Kennung>.ogv` (Theora, 480×270, 12 Bilder/s, 4 s, je ~20–90 KB) |
+| Clips | `assets/ladeclips/<id>.ogv`, mit Mutation `<id>-<Kennung>.ogv` (Theora, 960×540, 12 Bilder/s, 4 s, je ~100–400 KB) |
 | Kurztexte | `assets/ladeclips/tipps.json`: `modi` je Minispiel-ID, `mutationen` je `id/Kennung` |
 | Aufnehmen | `tools/lade_clips.sh` (Liste mit Bots und Startzeit je Clip steht im Skript) |
 | Test | `tools/ladeclips_test.tscn` (läuft im Standardlauf von `tools/tests.sh`) |
@@ -492,13 +492,13 @@ tools/software_grafik.sh /tmp/sg 49          # nur ohne Grafikkarte (Server), ei
 GL=/tmp/sg/gl.sh tools/lade_clips.sh sumo_ring flieger/flak   # ohne Angabe: alle (~1,5 min je Clip)
 ```
 
-Ablauf: `tools/lade_clip.tscn` startet das echte Spiel als Host mit Bot (Fenster 480×270, Renderer
-„mobile“, in Software-Grafik etwa dreimal so schnell wie Forward+) und dazu Bots ohne Fenster. Ab
+Ablauf: `tools/lade_clip.tscn` startet das echte Spiel als Host mit Bot (Fenster 960×540, `AUFLOESUNG`;
+Renderer „mobile“, in Software-Grafik etwa dreimal so schnell wie Forward+, dort rund 8 Bilder/s) und dazu Bots ohne Fenster. Ab
 START Sekunden nach „Los!“ speichert der Host jedes Bild mit Zeitpunkt; vorher zeichnet er nichts, damit
 die Runde in Echtzeit läuft. Danach macht `tools/lade_clip_film.tscn` in einem Wegwerf-Projekt im
 Movie-Maker-Modus (`--write-movie x.ogv --fixed-fps 12`) daraus einen Film mit gleichmäßiger Zeit;
-Qualität (`QUALITAET`, Standard 0.15) und Länge (`DAUER`) stehen in dessen `project.godot`, weil der
-Movie-Maker sie vor dem ersten Skript liest. Ein Clip größer als 200 KB lässt den Test scheitern.
+Qualität (`QUALITAET`, Standard 0.3) und Länge (`DAUER`) stehen in dessen `project.godot`, weil der
+Movie-Maker sie vor dem ersten Skript liest. Ein Clip größer als 600 KB lässt den Test scheitern.
 
 ## Sound
 
