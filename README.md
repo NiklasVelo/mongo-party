@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Mongo-Küche“, „Schleuder-Mongos“, „Mongo-Taktik“, „Chaos-Minigolf“ und „U-Boot im Dunkeln“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Mongo-Imbiss“, „Mongo-Küche“, „Schleuder-Mongos“, „Mongo-Taktik“, „Chaos-Minigolf“ und „U-Boot im Dunkeln“.
 
 ## Ordnerstruktur
 
@@ -424,6 +424,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
 | Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
 | Brückenbauer | meistes übriges Holz eines Lasters, der drüben ankommt | – |
+| Mongo-Imbiss | meiste Taler in der Kasse eines Spielers | – |
 | Mongo-Küche | meiste servierte Gerichte einer Küche (Team bzw. Spieler) | Besetzung |
 
 Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden (je Strecke): zehn Plätze, jeder Name einmal.
@@ -1462,6 +1463,40 @@ Passt gut zu Mongo Date: albern, nie anzüglich.
 - Tests: `godot --headless --path . res://tools/pointen_battle_test.tscn` (Texte, Duell-Auslosung,
   Säubern, Punkte, zwei ganze Runden mit ungültigen Eingaben, Ersatz- und gleichen Pointen, Abgang,
   Mutation, Bild mit 12 Spielern), über das Netz `tools/pointen_battle_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+
+## Mongo-Imbiss
+
+Kleines Tycoon-Spiel auf dem Marktplatz (Kennung `mongo_imbiss`, `minigames/mongo_imbiss/`).
+
+- **Spieler:** 2 bis 12, solo oder in Teams (Teams zählen ihre Kassen zusammen, Ratten nur an
+  Gegner). Jeder hat eine eigene Bude mit gestreiftem Vordach in seiner Farbe und einem zufälligen
+  Gericht (Mongo-Burger, Lava-Pommes, Donner-Döner …), die Figur steht hinter dem Tresen. Die Buden
+  stehen im Bogen um den Platz, die Kamera ist fest. Bedienung nur mit der Maus (`imbiss_hud.gd`):
+  unten die eigene Bude, rechts die Rangliste mit einem Rattenknopf je Konkurrent.
+- **Ablauf:** 3 Minuten Markt. Start mit 100 Talern und 10 Portionen. Kunden kommen laufend
+  (0,5 + 0,4 je Bude pro Sekunde), bei 50–70 s und 130–150 s ist Mittagsansturm (×2,2).
+- **Kundenwahl** (`imbiss_rules.gd`): Logit-Wahl über alle Buden mit Vorrat nach Preis, Ruf,
+  Werbung und Ratten, dazu immer die Möglichkeit, nichts zu kaufen (so viel wert wie ein Preis von
+  7,5 T). Wer zu teuer ist, verkauft also kaum, und wenn alle teuer sind, gehen Kunden heim.
+- **Aktionen:** Preis 1–12 T; Zutaten in Paketen (+10 Portionen für 15 T, höchstens 60 im Lager,
+  Rest ist am Ende nichts wert); Werbung (30 T, 20 s, bis 40 s im Voraus); Ratten an einen
+  Konkurrenten (40 T, danach 12 s Wartezeit): 20 s lang meiden ihn fast alle Kunden, die Ratten
+  fressen alle 3 s eine Portion, und wer trotzdem kauft, ruiniert den Ruf. Der Kammerjäger (25 T)
+  vertreibt sie sofort und macht die Küche 15 s rattensicher.
+- **Ruf:** steigt bei Preisen bis 5 T, sinkt bei Wucher, leerem Vorrat und Ratten; wirkt auf die
+  Kundenwahl.
+- **Mutation „Rattenplage“** (20 %): Ratten kosten 15 T, und alle 15 s läuft von selbst eine in eine
+  zufällige ungeschützte Küche.
+- **Wertung:** Geld in der Kasse, das meiste gewinnt. Rekord: meiste Taler eines Spielers.
+- **Netz:** Den Markt führt nur der Server (`imbiss_rules.gd`). Clients schicken Klicks
+  (`_rpc_action`, höchstens 6 pro Sekunde), der Server schickt alle 0,25 s den Stand aller Buden
+  (`_rpc_state`) und Meldungen (`_rpc_news`). Gerichte folgen aus der Saat der Runde. Kunden sind
+  nur Bild: Jeder Rechner lässt für jeden neuen Verkauf einen Kunden zur Bude laufen. Abgänge
+  werden nicht mehr gewertet.
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/mongo_imbiss_test.tscn` (Regeln, Runde mit Klicks,
+  Mutation, Teams, Abgang und Wertung, Bild mit 12 Spielern), über das Netz
+  `tools/mongo_imbiss_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Mongo-Küche
 
