@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Mongo-Imbiss“, „Mongo-Küche“, „Schleuder-Mongos“, „Mongo-Taktik“, „Chaos-Minigolf“ und „U-Boot im Dunkeln“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Mongo-Imbiss“, „Mongo-Küche“, „Schleuder-Mongos“, „Mongo-Taktik“, „Chaos-Minigolf“, „U-Boot im Dunkeln“ und „Schwerkraft-Billard“.
 
 ## Ordnerstruktur
 
@@ -1721,6 +1721,51 @@ fährt jeder sein eigenes.
   Fels fängt Torpedos, Rundenende und Platzierung, Verlassen, Klänge, Bot). Über das echte Netz mit
   Bots: `tools/uboot_sonar_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle Rechner sehen gleich viele
   Pings, Torpedos und Treffer und denselben Endstand).
+
+## Schwerkraft-Billard
+
+Billard im Weltall: Jeder reitet auf seinem Mond um eine glühende Sonne und versucht, die anderen
+hineinzustoßen (Kennung `schwerkraft_billard`, `minigames/schwerkraft_billard/`). Idee 28 aus der
+Ideenliste vom 13.12.2026.
+
+- **Spieler:** 2 bis 12, solo und im Team (Punkte eines Teams zählen zusammen; Teamkollegen tragen
+  einen Ring in Teamfarbe um den Mond). Die eigene Figur steht verkleinert auf dem Mond in
+  Spielerfarbe. Feste Kamera schräg von oben auf die ganze Arena.
+- **Steuerung:** Die Maus zielt (Richtung vom eigenen Mond zum Mauszeiger), `primary` halten lädt die
+  Kraft (pendelt in 1,6 s hoch und wieder runter), loslassen schießt, `aim` bricht ab. Gelbe Punkte
+  zeigen die Flugbahn der nächsten 1,4 s samt Schwerkraft (ohne andere Monde). Nach jedem Schuss
+  2,5 s Nachladen; geschossen werden darf auch im Flug (das Tempo wird ersetzt), etwa um sich aus dem
+  Sog zu retten.
+- **Arena** (`billard_space.gd`, ohne Autoloads): Sonne in der Mitte (Radius 2,2), Bande als Ring
+  (Radius 18, Abprall 0,8), drei Planeten auf festen Kreisbahnen (Radius 5, 10,4 und 15,2; der
+  äußere andersherum), die mit der Spielzeit wandern, Monde abprallen lassen (auch liegende anschubsen)
+  und selbst etwas anziehen.
+- **Physik:** alles flach in der XZ-Ebene, 4 Unterschritte je Physik-Tick. Anziehung der Sonne 110/r²,
+  der Planeten schwächer. Sternenstaub bremst (1,4 m/s² fest + 0,45 × Tempo), ein Schuss (3–16 m/s)
+  rollt ohne Schwerkraft rund 23 m. Ein langsamer Mond bleibt liegen, aber nur außerhalb des **Sogs**
+  (Radius √(110/1,4) ≈ 8,9 m, orange Linie): Dort zieht die Sonne stärker, als der Staub bremst, und der
+  Mond fällt hinein, wenn er nicht herausgeschossen wird. Monde stoßen sich (gleiche Masse, 0,95).
+- **Wertung:** Verglüht ein Mond, bekommt einen Punkt, wer ihn zuletzt angestoßen hat (höchstens 8 s
+  her; angestoßen hat, wer schneller auf den anderen zuflog). Ohne fremde Hilfe hineingefallen: −1 für
+  den Besitzer, einen Teamkollegen hineingestoßen: −1 für den Schützen. Nach 3 s kommt der Mond an
+  einem freien Platz außerhalb des Sogs zurück (weit weg von Monden und Planeten). 90 s Spielzeit,
+  dann 3 s „Zeit um!“; meiste Punkte gewinnen, Gleichstand teilt den Platz.
+- **Netz:** Der Server rechnet alle Monde mit Regeln und schickt alle 50 ms den Zustand
+  (`_rpc_snapshot`: Spielzeit, Restzeit, Lage und Tempo, Zustand und Version je Mond). Ein Schuss geht
+  per `_rpc_shot` an den Server (prüft: Spiel läuft, Mond da, nachgeladen, Werte endlich, Kraft
+  begrenzt) und an alle (`_rpc_shot_done`). Clients rechnen dazwischen mit derselben Physik ohne Regeln
+  voraus und gleichen sanft an; Verglühen (`_rpc_sun`, mit Punkteänderung), Rückkehr (`_rpc_respawn`)
+  und Ende (`_rpc_game_over`, mit allen Punkten) kommen zuverlässig. Jeder Schuss und jede Rückkehr
+  erhöht die Version des Monds; ältere Zustände werden verworfen.
+- **Aussehen** (`billard_look.gd`): Sonne mit dem Lava-Shader und Licht aus der Mitte, Korona,
+  pulsierender Sog-Ring, Planeten mit Ring bzw. Begleiter, Bahnlinien, leuchtende Bande, 700 Sterne
+  (MultiMesh, feste Saat) und Nebel tief unten. Alle Materialien beim Laden.
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/schwerkraft_billard_test.tscn` (Liegenbleiben nur
+  außerhalb des Sogs, Sonne, Bande, Planeten, Stöße mit Schuld, Krümmung durch die Sonne, Start- und
+  Rückkehrplätze für 2 bis 12, Kraftanzeige, Bot-Wertung, Schüsse am Server, Punkte, Rückkehr, alte
+  Zustände, ganze Partien mit 2 und 12 Spielern, Teams, Verlassen, Zeitablauf), über das Netz
+  `tools/schwerkraft_billard_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen denselben Punktestand).
 
 ## Einstellungen
 
