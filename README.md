@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“ und „Pointen-Battle“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“ und „Pointen-Battle“.
 
 ## Ordnerstruktur
 
@@ -415,6 +415,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Kaiju-Alarm | meister Schaden eines Soldaten am Monster | Besetzung |
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
 | Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
+| Brückenbauer | meistes übriges Holz eines Lasters, der drüben ankommt | – |
 
 Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden (je Strecke): zehn Plätze, jeder Name einmal.
 Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
@@ -1362,6 +1363,46 @@ Realismus.
   Handel, Gerücht, Crash, Abgang und Wertung, Bild mit 12 Spielern), über das Netz
   `tools/mongo_boerse_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
+## Brückenbauer
+
+- Jeder baut seine eigene Brücke über dieselbe Schlucht (Kennung `brueckenbauer`,
+  `minigames/brueckenbauer/`). 60 s Bauzeit, 20 Holz. Die Brücke ist ein Raster aus 8 Feldern
+  (je 1,5 m) über 3 Reihen (je 1,4 m); die Kamera steht seitlich in der Schlucht, gebaut wird mit
+  der Maus. Die eigene Figur steht an der Felskante und hämmert bei jedem Bauteil.
+  - Fahrbahn (oberste Reihe): Brett (1 Holz), ein zweiter Klick macht einen Balken daraus (+1).
+  - Darunter nur Balken (2 Holz). Unter der Fahrbahn ist ein Balken eine **Strebe**, sind alle
+    Reihen einer Spalte bis zum Grund belegt, ist es ein **Pfeiler**.
+  - Rechtsklick (`aim`) reißt ab und gibt das Holz zurück (angesägte Teile: nichts).
+- Statik (`bruecken_rules.gd`): Ein Feld ist die Fahrbahn zwischen zwei Stützen (Felskante oder
+  Pfeiler). Belastung = Länge / (schwächstes Fahrbahnteil × 2 + Streben × 1,5), Brett 1, Balken 2,
+  angesägt × 0,4. Über 1 bricht das Feld, sobald der Laster drauffährt. Beim Bauen färbt sich das
+  Holz: gelb hält gerade so, rot bricht. Tragfähig sind z. B. zwei Pfeiler mit Brettern (16 Holz),
+  Bretter mit vier Streben (16) oder ein Pfeiler mit Balken als Fahrbahn (20).
+- **Sabotage:** Mit Q/E (`spectate_prev`/`spectate_next`) schaut man sich die anderen Brücken an
+  und sägt dort mit Linksklick ein Teil an, drei Sägen pro Spieler. Wer angesägt wurde, bekommt
+  eine Meldung; Reparieren kostet 1 Holz. Ein angesägter Pfeiler- oder Strebenbalken zählt gar
+  nicht mehr. In den letzten 8 s ist Sägen gesperrt, damit man noch reparieren kann.
+- Danach steigen alle Figuren in ihren Laster (Spielerfarbe) und fahren gleichzeitig los; die
+  Kamera zeigt alle Brücken von oben, Q/E schaltet auf eine einzelne. Fehlt ein Brett, fällt der
+  Laster durchs Loch, hält ein Feld nicht, stürzt es mit dem Laster in den Fluss. Wer drüben
+  ankommt, steigt aus und jubelt.
+- Wertung: erst wie weit der Laster kam (Felder), bei Gleichstand gewinnt, wer mehr Holz übrig
+  hat. Gleich weit und gleich sparsam teilt den Platz. Nur solo, 2 bis 12 Spieler. Rekord: am
+  meisten Holz übrig bei einer Ankunft.
+- **Mutation „Termiten“ (20 %):** Alle 15 s nagen Termiten an jeder Brücke ein heiles Teil an
+  (wie eine Säge, nicht in den letzten 8 s), dafür gibt es 26 statt 20 Holz.
+- **Netzwerk:** Jeder Klick geht per `rpc_server` an den Server, der Holz, Sägen und Zeit prüft
+  und das Feld an alle schickt. Nach der Bauzeit schickt er alle Raster noch einmal; die Fahrt
+  ergibt sich daraus auf jedem Rechner gleich (reine Rechnung, keine Physik).
+- Aussehen in `bruecken_look.gd` (Schlucht, Fluss, Bäume, Bauteile, Laster; alles aus Code, alle
+  Materialien beim Laden).
+- Bots bauen eine der drei tragfähigen Bauweisen, reparieren danach Angesägtes und sägen ab 15 s
+  Spielzeit ab und zu bei einem zufälligen Gegner.
+- Test: `godot --headless --path . res://tools/brueckenbauer_test.tscn` (Kosten, Statik, Bauweisen,
+  Mausfeld, Holz- und Sägegrenzen, ganze Partie mit Rangliste, Termiten, Verlassen, Zeitablauf,
+  Bot, 12 Spieler). Über das echte Netz mit Bots:
+  `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]` (alle Rechner sehen
+  dieselben Brücken und dasselbe Ende).
 ## Pointen-Battle
 
 Lückentexte mit der lustigsten Pointe füllen (Kennung `pointen_battle`, `minigames/pointen_battle/`).

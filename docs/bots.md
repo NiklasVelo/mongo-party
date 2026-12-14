@@ -51,6 +51,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Kaiju-Alarm | Monster: läuft zum nächsten großen Haus und haut darauf, stampft bei Armee in der Nähe, Strahl auf Fahrzeuge oder eine Häuserreihe; Wartezeit ×Reaktion, Zielfehler nach Stärke. Armee: startet zuerst den Mecha, steigt in freie Panzer und Jets, sucht sonst einen Platz mit freier Sicht im Ring um das Monster (Wegpunkte über die Straßenkreuzungen) und schießt nach einer Reaktionszeit; Zielfehler nach Stärke. |
 
 | Leck im U-Boot | Bedenkzeit nach dem Alarm (0,5–3 s) ×Reaktion. Danach ein zufälliger Raum (30 % bleiben, wenn sie schon in einem stehen), Weg über die Mittellinie durch die Gänge. |
+| Brückenbauer | Alle 0,6–1,5 s ×Reaktion ein Klick: erst eine von drei tragfähigen Bauweisen fertig bauen, dann Angesägtes reparieren, danach mit 30 % ein zufälliges heiles Teil eines Gegners ansägen (nicht in den ersten 15 s und nicht in den letzten 9 s). |
 Alle anderen Minispiele haben Bots wie bisher, ohne Stärke.
 
 ## Testen
