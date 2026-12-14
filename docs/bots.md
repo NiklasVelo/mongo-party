@@ -52,6 +52,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 
 | Leck im U-Boot | Bedenkzeit nach dem Alarm (0,5–3 s) ×Reaktion. Danach ein zufälliger Raum (30 % bleiben, wenn sie schon in einem stehen), Weg über die Mittellinie durch die Gänge. |
 | Brückenbauer | Alle 0,6–1,5 s ×Reaktion ein Klick: erst eine von drei tragfähigen Bauweisen fertig bauen, dann Angesägtes reparieren, danach mit 30 % ein zufälliges heiles Teil eines Gegners ansägen (nicht in den ersten 15 s und nicht in den letzten 9 s). |
+| Mongo-Küche | Entscheidet alle 0,25 s ×Reaktion neu, Abstand zwischen zwei Griffen 0,45 s ×Reaktion. Jeder Bot baut auf seiner eigenen Ablage eine Bestellung (die n-te nach Ablaufzeit, n = sein Platz in der Küche): Teller holen, fehlende Zutat aus der Kiste, schneiden bzw. auf den Herd, aufs eigene Teller, fertig zur Ausgabe; nimmt Fertiges von anderen Stationen mit, wirft Verbranntes und Unbrauchbares weg. Weicht der Insel über die Durchgänge aus und wartet bei den Eisschollen am offenen Spalt. |
 Alle anderen Minispiele haben Bots wie bisher, ohne Stärke.
 
 ## Testen

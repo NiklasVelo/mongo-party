@@ -1,0 +1,1264 @@
+extends Minigame
+## Mongo-Küche: Zwei Küchen (Teams) kochen gleichzeitig dieselben Bestellungen. Zutaten aus den
+## Kisten holen, schneiden oder braten, auf einen Teller legen und an der Ausgabe abgeben, bevor
+## der Gast die Geduld verliert. Dabei bewegt sich die Küche: Sie fährt auf einem Laster mit
+## (Kurven und Bremsungen schubsen alle), treibt auf zwei Eisschollen (der Spalt reißt immer
+## wieder auf) oder Sahur rennt durch (wen er erwischt, lässt alles fallen). Welche Küche dran ist,
+## entscheidet die Saat der Runde.
+##
+## Mit 4 und mehr Spielern immer zwei Teams (ungleich große gleicht der Punkteausgleich aus);
+## mit 2 oder 3 Spielern hat jeder seine eigene Küche.
+##
+## Netz: Der Server führt alle Stationen, Hände, Bestellungen und Punkte und schickt sie bei
+## jeder Änderung (höchstens 10× pro Sekunde, sonst 2× pro Sekunde) an alle. Clients schicken nur
+## „Station benutzen“ und „schneiden“; der Server prüft Abstand (gemeldete Position) und Regeln.
+## Bewegung der Küche, Bestellplan, Laster-Ereignisse und Sahurs Weg folgen aus Saat und Uhr und
+## werden überall gleich gerechnet.
+
+const R := preload("res://minigames/mongo_kueche/kueche_rules.gd")
+const Look := preload("res://minigames/mongo_kueche/kueche_look.gd")
+const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
+const CharacterScene := preload("res://core/character/character.tscn")
+const BotLevel := preload("res://core/bot_level.gd")
+const Teams := preload("res://core/teams.gd")
+
+const SYNC_MIN := 0.1
+const SYNC_MAX := 0.5
+const FALL_Y := -2.0
+const BONK_COOLDOWN := 1.5
+
+## R.Kitchen: Laster, Eisschollen oder Sahur
+var variant: int = R.Kitchen.TRUCK
+## Je Küche die Spieler-IDs
+var members: Array = []
+## Spieler-ID -> Küche
+var kitchen_of: Dictionary = {}
+var sizes: Array[int] = []
+var biggest := 1
+var stations: Array[Dictionary] = []
+## Je Küche: Gegenstand je Station (Array[String]) und Fortschritt (Array[float])
+var items: Array = []
+var progress: Array = []
+var held: Dictionary = {}
+## Je Küche offene Bestellungen [Rezept, Ablaufzeit, Geduld]
+var orders: Array = []
+var raw_scores: Array[int] = []
+var served: Array[int] = []
+var clock := 0.0
+
+var _running := false
+var _game_over := false
+var _plan: Array = []
+var _plan_index := 0
+var _truck_events: Array = []
+var _truck_index := 0
+var _last_push := -10.0
+var _seed := 0
+# Nur Server
+var _workers: Dictionary = {} # id -> [Station, gültig bis]
+var _bonked_at: Dictionary = {}
+var _dirty := true
+var _sync_timer := 0.0
+
+# Optik
+var _kitchens: Array = [] # je Küche { "root", "bodies": {Seite: Körper}, "stations": [Node3D], "bars": [Node3D] }
+var _shown: Array = [] # je Küche, je Station der gezeigte Gegenstand
+var _held_nodes: Dictionary = {}
+var _held_shown: Dictionary = {}
+var _sahurs: Array[Character] = []
+var _road_scrolls: Array[Node3D] = []
+var _trucks: Array[Node3D] = []
+var _camera: Camera3D
+var _cam_kitchen := 0
+var _spectate_index := 0
+var _highlight: MeshInstance3D
+var _target := -1
+var _work_timer := 0.0
+var _respawn_wait := 0.0
+
+# HUD
+var _time_label: Label
+var _score_label: Label
+var _center_label: Label
+var _hand_label: Label
+var _hint_label: Label
+var _orders_box: VBoxContainer
+var _feed: VBoxContainer
+var _message_time := 0.0
+var _orders_shown := ""
+
+# Bot
+var _bot_timer := 0.0
+var _bot_goal := -1
+var _bot_action := ""
+var _bot_use_wait := 0.0
+var _bot_asm := -1
+var _bot_last_pos := Vector3.ZERO
+var _bot_stuck := 0.0
+var _bot_side_step := 0.0
+var _bot_side_dir := Vector2.ZERO
+
+@onready var _world: Node3D = $World
+@onready var _avatars: AvatarSync = $Avatars
+@onready var _hud: Control = %Hud
+
+
+# --- Lebenszyklus ---------------------------------------------------------------------------
+
+func setup(p_players: Array[int], p_teams: Array) -> void:
+	_seed = GameManager.round_seed
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed
+	variant = rng.randi_range(0, 2)
+	if is_team_mode():
+		for team: Array in p_teams:
+			members.append(team.duplicate())
+	else:
+		for id in p_players:
+			members.append([id])
+	for k in members.size():
+		sizes.append(members[k].size())
+		for id: int in members[k]:
+			kitchen_of[id] = k
+	biggest = sizes.max()
+	stations = R.layout()
+	for k in members.size():
+		var row: Array[String] = []
+		var prog: Array[float] = []
+		row.resize(stations.size())
+		row.fill("")
+		prog.resize(stations.size())
+		prog.fill(0.0)
+		items.append(row)
+		progress.append(prog)
+		orders.append([])
+		raw_scores.append(0)
+		served.append(0)
+	for id in p_players:
+		held[id] = ""
+	_plan = R.order_plan(_seed + 17, biggest)
+	_truck_events = R.truck_events(_seed + 31)
+	_build_world()
+	# Figuren: jeder in seiner Küche
+	var positions: Array[Vector3] = []
+	var facings: Array[float] = []
+	var spots := R.spawn_spots()
+	for id in p_players:
+		var k: int = kitchen_of[id]
+		var slot: int = members[k].find(id)
+		positions.append(R.kitchen_origin(k, members.size()) + spots[slot % spots.size()])
+		facings.append(0.0)
+	_avatars.spawn(p_players, positions, facings)
+	for id in p_players:
+		var avatar := _avatars.get_avatar(id)
+		if avatar:
+			var k: int = kitchen_of[id]
+			if is_team_mode():
+				avatar.character.set_team_color(Teams.team_color(k))
+			var hold := Node3D.new()
+			hold.position = Vector3(0, 1.0, -0.55)
+			avatar.character.add_child(hold)
+			_held_nodes[id] = hold
+			_held_shown[id] = ""
+	var own := _avatars.local_avatar
+	if own:
+		_cam_kitchen = kitchen_of.get(own.player_id, 0)
+		if own.bot:
+			own.bot_brain = _bot_brain
+			_bot_asm = _pick_assembly(own.player_id)
+	if not NetworkManager.is_dedicated_server():
+		_camera = Camera3D.new()
+		_camera.fov = 55.0
+		add_child(_camera)
+		_camera.current = true
+		_update_camera(1.0)
+		_build_hud()
+		_show_message("%s\n%s" % [R.KITCHEN_NAMES[variant], R.KITCHEN_HINTS[variant]], 6.0)
+
+
+func start() -> void:
+	_running = true
+	clock = 0.0
+	if _avatars.local_avatar:
+		_avatars.local_avatar.controls_enabled = true
+	if is_server():
+		_spawn_orders()
+		_send_state()
+
+
+func on_player_left(id: int) -> void:
+	_remove_player(id)
+	rpc_clients(&"_rpc_player_left", id)
+	_dirty = true
+
+
+func force_finish() -> void:
+	_end_game()
+
+
+func record_variant() -> String:
+	return lineup()
+
+
+func _physics_process(delta: float) -> void:
+	if not _running or _game_over:
+		return
+	clock += delta
+	if is_server():
+		_server_tick(delta)
+	_move_kitchens()
+
+
+func _process(delta: float) -> void:
+	_update_items()
+	_update_sahurs(delta)
+	if _game_over or not _running:
+		if _camera:
+			_update_camera(delta)
+			_update_hud(delta)
+		return
+	_apply_truck_events()
+	_check_fall(delta)
+	var own := _avatars.local_avatar
+	if own and own.bot:
+		_bot_tick(delta)
+	elif own and _camera:
+		_local_input(delta)
+	if _camera:
+		_update_camera(delta)
+		_update_hud(delta)
+
+
+# --- Server ---------------------------------------------------------------------------------
+
+func _server_tick(delta: float) -> void:
+	# Schneiden
+	for id: int in _workers.keys():
+		var work: Array = _workers[id]
+		if float(work[1]) < clock or not kitchen_of.has(id):
+			_workers.erase(id)
+			continue
+		var k: int = kitchen_of[id]
+		var s: int = work[0]
+		if R.chopped(items[k][s]) == "" or not _in_reach(id, k, s):
+			_workers.erase(id)
+			continue
+		progress[k][s] += delta / R.CHOP_TIME
+		if progress[k][s] >= 1.0:
+			items[k][s] = R.chopped(items[k][s])
+			progress[k][s] = 0.0
+			_dirty = true
+	# Herde
+	for k in members.size():
+		for s in stations.size():
+			if stations[s]["type"] != R.Station.STOVE:
+				continue
+			var item: String = items[k][s]
+			if R.COOK.has(R.ingredient_of(item)) and R.state_of(item) != "v":
+				progress[k][s] += delta
+				var next := R.cooked(item, progress[k][s])
+				if next != item:
+					items[k][s] = next
+					_dirty = true
+	# Bestellungen
+	_spawn_orders()
+	for k in members.size():
+		for order: Array in orders[k].duplicate():
+			if float(order[1]) <= clock:
+				orders[k].erase(order)
+				raw_scores[k] -= R.EXPIRED_PENALTY
+				_dirty = true
+				_on_event("expired", k, order[0], -R.EXPIRED_PENALTY, -1)
+				rpc_clients(&"_rpc_event", "expired", k, order[0], -R.EXPIRED_PENALTY, -1)
+	# Ins Wasser gefallen: was man trägt, ist weg
+	for id: int in kitchen_of:
+		if held.get(id, "") != "" and _avatars.get_raw_position(id).y < FALL_Y + 0.5:
+			held[id] = ""
+			_dirty = true
+	if variant == R.Kitchen.SAHUR:
+		_sahur_hits()
+	_sync_timer -= delta
+	if (_dirty and _sync_timer <= SYNC_MAX - SYNC_MIN) or _sync_timer <= 0.0:
+		_send_state()
+	if clock >= R.ROUND_TIME:
+		_end_game()
+
+
+func _spawn_orders() -> void:
+	while _plan_index < _plan.size() and float(_plan[_plan_index][0]) <= clock:
+		var recipe: int = _plan[_plan_index][1]
+		_plan_index += 1
+		for k in members.size():
+			if orders[k].size() < R.max_open(biggest):
+				orders[k].append([recipe, clock + R.patience(recipe), R.patience(recipe)])
+		_dirty = true
+
+
+func _sahur_hits() -> void:
+	var state := R.sahur_state(clock)
+	if not state[1]:
+		return
+	for id: int in kitchen_of:
+		var k: int = kitchen_of[id]
+		var sahur: Vector3 = R.kitchen_origin(k, members.size()) + state[0]
+		var pos := _avatars.get_raw_position(id)
+		var flat := Vector2(pos.x - sahur.x, pos.z - sahur.z)
+		if flat.length() > R.SAHUR_HIT or absf(pos.y) > 1.5:
+			continue
+		if clock - float(_bonked_at.get(id, -10.0)) < BONK_COOLDOWN:
+			continue
+		_bonked_at[id] = clock
+		held[id] = ""
+		_dirty = true
+		var dir := Vector3(flat.x, 0, flat.y).normalized() if flat.length() > 0.05 else Vector3(0, 0, 1)
+		_on_bonk(id, dir)
+		rpc_clients(&"_rpc_bonk", id, dir)
+
+
+func _in_reach(id: int, k: int, s: int) -> bool:
+	var pos := _avatars.get_raw_position(id)
+	var st := station_world(k, s)
+	return Vector2(pos.x - st.x, pos.z - st.z).length() <= R.REACH + 0.4
+
+
+## Weltposition einer Station (Mitte am Boden), mit Schollen-Versatz.
+func station_world(k: int, s: int) -> Vector3:
+	var pos: Vector3 = R.kitchen_origin(k, members.size()) + stations[s]["pos"]
+	if variant == R.Kitchen.FLOES:
+		pos.x += R.floe_offset(stations[s]["side"], clock)
+	return pos
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_use(s: int) -> void:
+	if not is_server() or not _running or _game_over:
+		return
+	var id := get_sender_id()
+	if not kitchen_of.has(id) or s < 0 or s >= stations.size():
+		return
+	var k: int = kitchen_of[id]
+	if not _in_reach(id, k, s):
+		return
+	var type: int = stations[s]["type"]
+	var hand: String = held.get(id, "")
+	if type == R.Station.SERVE:
+		_serve(id, k, hand)
+		return
+	var result := R.use(type, items[k][s], hand, stations[s]["extra"])
+	if result[0] == items[k][s] and result[1] == hand:
+		return
+	if result[0] != items[k][s]:
+		progress[k][s] = 0.0
+	items[k][s] = result[0]
+	held[id] = result[1]
+	_dirty = true
+
+
+func _serve(id: int, k: int, hand: String) -> void:
+	var recipe := R.recipe_of(hand)
+	if recipe < 0:
+		if R.is_plate(hand) and not R.plate_parts(hand).is_empty():
+			rpc_event_to(id, "wrong", k, -1, 0)
+		return
+	var best: Array = []
+	for order: Array in orders[k]:
+		if order[0] == recipe and (best.is_empty() or float(order[1]) < float(best[1])):
+			best = order
+	if best.is_empty():
+		rpc_event_to(id, "wrong", k, recipe, 0)
+		return
+	orders[k].erase(best)
+	var points := R.dish_points(recipe, (float(best[1]) - clock) / float(best[2]))
+	raw_scores[k] += points
+	served[k] += 1
+	held[id] = ""
+	_dirty = true
+	_on_event("served", k, recipe, points, id)
+	rpc_clients(&"_rpc_event", "served", k, recipe, points, id)
+
+
+## Ereignis nur für einen Spieler (bzw. im Host-Modus direkt).
+func rpc_event_to(id: int, kind: String, k: int, recipe: int, points: int) -> void:
+	if id == local_id():
+		_on_event(kind, k, recipe, points, id)
+	elif NetworkManager.is_peer_connected(id):
+		_rpc_event.rpc_id(id, kind, k, recipe, points, id)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_work(s: int) -> void:
+	if not is_server() or not _running or _game_over:
+		return
+	var id := get_sender_id()
+	if not kitchen_of.has(id) or s < 0 or s >= stations.size() or stations[s]["type"] != R.Station.BOARD:
+		return
+	_workers[id] = [s, clock + 0.35]
+
+
+func _send_state() -> void:
+	_dirty = false
+	_sync_timer = SYNC_MAX
+	var flat_items := PackedStringArray()
+	var flat_progress := PackedFloat32Array()
+	for k in members.size():
+		flat_items.append_array(items[k])
+		flat_progress.append_array(progress[k])
+	rpc_clients(&"_rpc_state", clock, flat_items, flat_progress, held, orders,
+			PackedInt32Array(raw_scores), PackedInt32Array(served))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_state(server_clock: float, flat_items: PackedStringArray, flat_progress: PackedFloat32Array,
+		new_held: Dictionary, new_orders: Array, scores: PackedInt32Array, new_served: PackedInt32Array) -> void:
+	var count := stations.size()
+	for k in members.size():
+		for s in count:
+			if k * count + s < flat_items.size():
+				items[k][s] = flat_items[k * count + s]
+				progress[k][s] = flat_progress[k * count + s]
+	held = new_held
+	orders = new_orders
+	for k in mini(scores.size(), raw_scores.size()):
+		raw_scores[k] = scores[k]
+		served[k] = new_served[k]
+	# Uhr nachziehen: kleine Abweichungen weich, große sofort
+	if absf(server_clock - clock) > 0.5:
+		clock = server_clock
+	else:
+		clock = lerpf(clock, server_clock, 0.2)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_event(kind: String, k: int, recipe: int, points: int, id: int) -> void:
+	_on_event(kind, k, recipe, points, id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_bonk(id: int, dir: Vector3) -> void:
+	_on_bonk(id, dir)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_remove_player(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_game_over(fair: Array) -> void:
+	_on_game_over(fair)
+
+
+func _remove_player(id: int) -> void:
+	held.erase(id)
+	_workers.erase(id)
+	if kitchen_of.has(id):
+		members[kitchen_of[id]].erase(id)
+		kitchen_of.erase(id)
+	_held_nodes.erase(id)
+	_avatars.remove(id)
+
+
+## Punkte je Küche mit Ausgleich für ungleich große Küchen (Größe beim Start).
+func fair_scores() -> Array[int]:
+	var result: Array[int] = []
+	for k in members.size():
+		result.append(R.fair_score(raw_scores[k], sizes[k], biggest))
+	return result
+
+
+func _end_game() -> void:
+	if _game_over or not is_server():
+		return
+	var fair := fair_scores()
+	for k in members.size():
+		if not members[k].is_empty():
+			report_record(members[k], served[k])
+	_send_state() # letzter Stand vor dem Ende, damit alle dasselbe Ergebnis sehen
+	_on_game_over(fair)
+	rpc_clients(&"_rpc_game_over", fair)
+	if is_team_mode():
+		finish(make_team_ranking(fair))
+	else:
+		var by_player := {}
+		for k in members.size():
+			for id: int in members[k]:
+				by_player[id] = fair[k]
+		finish(make_ranking(by_player))
+
+
+# --- Ereignisse auf allen Rechnern ---------------------------------------------------------
+
+func _on_event(kind: String, k: int, recipe: int, points: int, id: int) -> void:
+	var mine := k == _cam_kitchen
+	var dish: String = R.RECIPES[recipe]["name"] if recipe >= 0 else "Das"
+	match kind:
+		"served":
+			if mine:
+				_add_feed("%s serviert: +%d" % [dish, points], Color(0.6, 1.0, 0.6))
+				Sfx.play("richtig", -4.0)
+			else:
+				_add_feed("%s: %s (+%d)" % [_kitchen_name(k), dish, points], Color(0.85, 0.85, 0.85))
+		"expired":
+			if mine:
+				_add_feed("%s ist verfallen: %d" % [dish, points], Color(1.0, 0.5, 0.4))
+				Sfx.play("falsch", -6.0)
+		"wrong":
+			if id == local_id():
+				_show_message("%s hat niemand bestellt!" % dish if recipe >= 0 else "Das ist kein fertiges Gericht!", 1.6)
+				Sfx.play("daneben", -4.0)
+
+
+func _on_bonk(id: int, dir: Vector3) -> void:
+	var avatar := _avatars.get_avatar(id)
+	if avatar == null:
+		return
+	if _camera:
+		Sfx.play_at("tung_schlag", avatar.global_position, -2.0)
+	if avatar.is_local:
+		avatar.knockback(dir * 9.0 + Vector3.UP * 4.0)
+		_show_message("Sahur hat dich erwischt!", 1.4)
+	if kitchen_of.get(id, -1) == _cam_kitchen:
+		_add_feed("Sahur erwischt %s!" % get_player_name(id), Color(1.0, 0.75, 0.4))
+
+
+func _on_game_over(fair: Array) -> void:
+	_running = false
+	_game_over = true
+	NetworkManager.log_info("Küchen-Ende (%s): Punkte %s, Gerichte %s" % [R.KITCHEN_NAMES[variant], fair, served])
+	for avatar: PlayerAvatar in _avatars.avatars.values():
+		avatar.controls_enabled = false
+	var best: int = fair.max() if not fair.is_empty() else 0
+	for k in members.size():
+		if k < fair.size() and fair[k] == best:
+			for id: int in members[k]:
+				var avatar := _avatars.get_avatar(id)
+				if avatar:
+					avatar.forced_anim = "cheer"
+	if _center_label:
+		var winners: Array[String] = []
+		for k in members.size():
+			if k < fair.size() and fair[k] == best:
+				winners.append(_kitchen_name(k))
+		_center_label.text = "Feierabend!\n%s %s" % [" & ".join(winners), "gewinnt" if winners.size() == 1 else "gewinnen"]
+		_message_time = 99.0
+
+
+func _kitchen_name(k: int) -> String:
+	if is_team_mode():
+		return Teams.team_name(k)
+	if k < members.size() and not members[k].is_empty():
+		return get_player_name(members[k][0])
+	return "Küche %d" % (k + 1)
+
+
+# --- Bewegung der Küche ---------------------------------------------------------------------
+
+func _move_kitchens() -> void:
+	if variant == R.Kitchen.FLOES:
+		for kitchen: Dictionary in _kitchens:
+			for side: int in kitchen["bodies"]:
+				var body: Node3D = kitchen["bodies"][side]
+				body.position.x = R.floe_offset(side, clock)
+
+
+## Laster: Kurven und Bremsungen schubsen die eigene Figur (jeder Rechner für seine).
+func _apply_truck_events() -> void:
+	if variant != R.Kitchen.TRUCK:
+		return
+	while _truck_index < _truck_events.size() and float(_truck_events[_truck_index][0]) <= clock:
+		var event: Array = _truck_events[_truck_index]
+		_truck_index += 1
+		if clock - float(event[0]) > 1.0:
+			continue # verpasst (Uhr gesprungen)
+		_last_push = float(event[0])
+		var own := _avatars.local_avatar
+		if own and own.controls_enabled:
+			var dir: Vector3 = event[1]
+			own.knockback(dir * 7.5 + Vector3.UP * 2.5)
+		if _camera:
+			Sfx.play("reifen", -6.0)
+
+
+func _check_fall(delta: float) -> void:
+	var own := _avatars.local_avatar
+	if own == null or not kitchen_of.has(own.player_id):
+		return
+	if own.global_position.y > FALL_Y:
+		_respawn_wait = 0.0
+		return
+	if _respawn_wait == 0.0:
+		Sfx.play("platsch", -2.0)
+		_show_message("Platsch! Was du getragen hast, ist weg.", 1.6)
+	_respawn_wait += delta
+	if _respawn_wait < 1.2:
+		return
+	_respawn_wait = 0.0
+	var k: int = kitchen_of[own.player_id]
+	var spots := R.spawn_spots()
+	var spot: Vector3 = spots[members[k].find(own.player_id) % spots.size()]
+	if variant == R.Kitchen.FLOES:
+		spot.x += R.floe_offset(-1 if spot.x < 0.0 else 1, clock)
+	own.teleport(R.kitchen_origin(k, members.size()) + spot + Vector3(0, 0.5, 0), 0.0)
+
+
+# --- Eingabe ----------------------------------------------------------------------------------
+
+func _local_input(delta: float) -> void:
+	var own := _avatars.local_avatar
+	own.camera_yaw = 0.0
+	_target = _find_target(own)
+	_update_highlight()
+	if not own.controls_enabled or GameManager.local_menu_open:
+		return
+	if _target >= 0 and Input.is_action_just_pressed("interact"):
+		rpc_server(&"_rpc_use", _target)
+	_work_timer -= delta
+	if _target >= 0 and Input.is_action_pressed("primary") and stations[_target]["type"] == R.Station.BOARD \
+			and _work_timer <= 0.0:
+		_work_timer = 0.12
+		rpc_server(&"_rpc_work", _target)
+
+
+## Station vor der eigenen Figur (oder -1).
+func _find_target(own: PlayerAvatar) -> int:
+	var k: int = kitchen_of.get(own.player_id, -1)
+	if k < 0:
+		return -1
+	var forward := Vector3(-sin(own.facing), 0, -cos(own.facing))
+	var probe := own.global_position + forward * 0.85
+	var best := -1
+	var best_d := 1.25
+	for s in stations.size():
+		var pos := station_world(k, s)
+		var flat_own := Vector2(pos.x - own.global_position.x, pos.z - own.global_position.z).length()
+		if flat_own > R.REACH:
+			continue
+		var d := Vector2(pos.x - probe.x, pos.z - probe.z).length()
+		if d < best_d:
+			best_d = d
+			best = s
+	return best
+
+
+func _update_highlight() -> void:
+	if _highlight == null:
+		return
+	var k := _cam_kitchen
+	_highlight.visible = _target >= 0 and _running
+	if _highlight.visible:
+		_highlight.global_position = station_world(k, _target) + Vector3(0, 1.12, 0)
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 6.0)
+		(_highlight.material_override as StandardMaterial3D).emission_energy_multiplier = 0.6 + pulse
+
+
+# --- Bot --------------------------------------------------------------------------------------
+
+## Ablage, auf der dieser Bot seine Teller baut (je Spieler in der Küche eine andere).
+func _pick_assembly(id: int) -> int:
+	var k: int = kitchen_of.get(id, 0)
+	var counters: Array[int] = []
+	# Erst die Insel und vorne rechts (nah an Ausgabe und Herd), dann der Rest
+	for s in stations.size():
+		if stations[s]["type"] == R.Station.COUNTER:
+			counters.append(s)
+	counters.sort_custom(func(a: int, b: int) -> bool:
+		var pa: Vector3 = stations[a]["pos"]
+		var pb: Vector3 = stations[b]["pos"]
+		return absf(pa.z) + pa.x * -0.2 < absf(pb.z) + pb.x * -0.2)
+	var slot: int = maxi(0, members[k].find(id))
+	return counters[slot % counters.size()]
+
+
+func _bot_tick(delta: float) -> void:
+	var own := _avatars.local_avatar
+	if not own.controls_enabled:
+		return
+	_bot_use_wait -= delta
+	_bot_timer -= delta
+	if _bot_timer <= 0.0:
+		_bot_timer = BotLevel.reaction(0.25)
+		var plan := _bot_decide(own.player_id)
+		_bot_goal = plan[0]
+		_bot_action = plan[1]
+	if _bot_goal < 0:
+		return
+	var k: int = kitchen_of[own.player_id]
+	var st := station_world(k, _bot_goal)
+	var dist := Vector2(st.x - own.global_position.x, st.z - own.global_position.z).length()
+	if dist > R.REACH - 0.35:
+		return
+	if _bot_action == "use" and _bot_use_wait <= 0.0:
+		_bot_use_wait = BotLevel.reaction(0.45)
+		rpc_server(&"_rpc_use", _bot_goal)
+		_bot_timer = minf(_bot_timer, 0.15)
+	elif _bot_action == "work":
+		_work_timer -= delta
+		if _work_timer <= 0.0:
+			_work_timer = 0.12
+			rpc_server(&"_rpc_work", _bot_goal)
+
+
+## [Station, "use" | "work" | "wait"] für den Bot (-1 = nichts zu tun).
+func _bot_decide(id: int) -> Array:
+	var k: int = kitchen_of[id]
+	var hand: String = held.get(id, "")
+	var row: Array = items[k]
+	var open: Array = orders[k].duplicate()
+	open.sort_custom(func(a: Array, b: Array) -> bool: return float(a[1]) < float(b[1]))
+	var slot: int = maxi(0, members[k].find(id))
+	var recipe: int = open[slot % open.size()][0] if not open.is_empty() else -1
+	var wanted: Array = R.RECIPES[recipe]["parts"] if recipe >= 0 else []
+	var ordered := open.map(func(o: Array) -> int: return o[0])
+	var asm := _bot_asm
+	if R.is_plate(hand):
+		var done := R.recipe_of(hand)
+		if done >= 0 and ordered.has(done):
+			return [_nearest(id, R.Station.SERVE, func(_s: int) -> bool: return true), "use"]
+		var useful := R.plate_parts(hand).all(func(p: String) -> bool: return wanted.has(p))
+		if not useful:
+			return [_nearest(id, R.Station.TRASH, func(_s: int) -> bool: return true), "use"]
+		if row[asm] == "":
+			return [asm, "use"]
+		return [_nearest(id, R.Station.COUNTER, func(s: int) -> bool: return row[s] == ""), "use"]
+	if hand != "":
+		if R.chopped(hand) != "":
+			var board := _nearest(id, R.Station.BOARD, func(s: int) -> bool: return row[s] == "")
+			return [board, "use"] if board >= 0 else [_nearest(id, R.Station.TRASH, func(_s: int) -> bool: return true), "use"]
+		if hand == "fleisch:r":
+			var stove := _nearest(id, R.Station.STOVE, func(s: int) -> bool: return row[s] == "")
+			return [stove, "use"] if stove >= 0 else [_nearest(id, R.Station.TRASH, func(_s: int) -> bool: return true), "use"]
+		if R.READY.has(hand):
+			if R.is_plate(row[asm]) and R.can_add(row[asm], hand) and wanted.has(hand):
+				return [asm, "use"]
+			if row[asm] == "" and wanted.has(hand):
+				return [_nearest(id, R.Station.PLATES, func(_s: int) -> bool: return true), "use"]
+		return [_nearest(id, R.Station.TRASH, func(_s: int) -> bool: return true), "use"]
+	# Hände frei
+	var burnt := _nearest(id, R.Station.STOVE, func(s: int) -> bool: return row[s] == "fleisch:v")
+	if burnt >= 0:
+		return [burnt, "use"]
+	if recipe < 0:
+		return [-1, "wait"]
+	var plate: String = row[asm]
+	if plate == "":
+		return [_nearest(id, R.Station.PLATES, func(_s: int) -> bool: return true), "use"]
+	if not R.is_plate(plate):
+		return [asm, "use"]
+	var done := R.recipe_of(plate)
+	if done >= 0 and ordered.has(done):
+		return [asm, "use"]
+	var parts := R.plate_parts(plate)
+	if not parts.all(func(p: String) -> bool: return wanted.has(p)):
+		return [asm, "use"] # falscher Teller: aufnehmen und leeren
+	var missing := ""
+	for part: String in wanted:
+		if not parts.has(part):
+			missing = part
+			break
+	if missing == "":
+		return [asm, "use"]
+	# Liegt das Fehlende schon fertig irgendwo?
+	var ready := -1
+	var ready_d := INF
+	for s in stations.size():
+		if s != asm and row[s] == missing:
+			var d := _distance_to(id, k, s)
+			if d < ready_d:
+				ready_d = d
+				ready = s
+	if ready >= 0:
+		return [ready, "use"]
+	var ing := R.ingredient_of(missing)
+	if R.CHOP.has(ing):
+		var board := _nearest(id, R.Station.BOARD, func(s: int) -> bool: return row[s] == ing + ":r")
+		if board >= 0:
+			return [board, "work"]
+	if R.COOK.has(ing):
+		var stove := _nearest(id, R.Station.STOVE, func(s: int) -> bool: return row[s] == ing + ":r")
+		if stove >= 0:
+			return [stove, "wait"]
+	return [_nearest(id, R.Station.CRATE, func(s: int) -> bool: return stations[s]["extra"] == ing), "use"]
+
+
+func _nearest(id: int, type: int, ok: Callable) -> int:
+	var k: int = kitchen_of[id]
+	var best := -1
+	var best_d := INF
+	for s in stations.size():
+		if stations[s]["type"] == type and ok.call(s):
+			var d := _distance_to(id, k, s)
+			if d < best_d:
+				best_d = d
+				best = s
+	return best
+
+
+func _distance_to(id: int, k: int, s: int) -> float:
+	var avatar := _avatars.get_avatar(id)
+	var pos := avatar.global_position if avatar else Vector3.ZERO
+	var st := station_world(k, s)
+	var d := Vector2(st.x - pos.x, st.z - pos.z).length()
+	# Andere Scholle: Umweg über den Spalt
+	if variant == R.Kitchen.FLOES:
+		var origin := R.kitchen_origin(k, members.size())
+		if signf(pos.x - origin.x) != float(stations[s]["side"]):
+			d += 4.0
+	return d
+
+
+## Wohin der Bot läuft (Weltrichtung x/z). Weicht der Insel aus und wartet am Schollenspalt.
+func _bot_brain(pos: Vector3) -> Vector2:
+	if _bot_goal < 0:
+		return Vector2.ZERO
+	var own := _avatars.local_avatar
+	var k: int = kitchen_of.get(own.player_id, 0)
+	var origin := R.kitchen_origin(k, members.size())
+	var p := pos - origin
+	var st: Dictionary = stations[_bot_goal]
+	var target: Vector3 = st["pos"]
+	if variant == R.Kitchen.FLOES:
+		target.x += R.floe_offset(st["side"], clock)
+	# Wo man davor steht
+	if target.z < -3.0:
+		target.z = -3.35
+	elif target.z > 3.0:
+		target.z = 3.35
+	else:
+		target.z = 1.15 if p.z >= 0.0 else -1.15
+	var goal := target
+	# Schollen: auf die andere Seite nur, wenn der Spalt zu ist
+	if variant == R.Kitchen.FLOES:
+		var gap := R.floe_gap(clock)
+		var my_side := -1 if p.x < 0.0 else 1
+		if my_side != int(st["side"]):
+			var edge := Vector3(my_side * (gap / 2.0 + 0.7), 0, clampf(target.z, -3.3, 3.3))
+			if Vector2(p.x - edge.x, p.z - edge.z).length() > 0.5:
+				goal = edge
+			elif gap > 0.35:
+				return Vector2.ZERO
+	# Insel im Weg: über einen Durchgang
+	if p.z * goal.z < 0.0 and absf(p.z) > 0.7 and absf(goal.z) > 0.7:
+		var cross_x := lerpf(p.x, goal.x, absf(p.z) / (absf(p.z) + absf(goal.z)))
+		if absf(cross_x) > 1.6 and absf(cross_x) < 5.6:
+			var best := Vector3.ZERO
+			var best_cost := INF
+			for x: float in [-6.3, -0.9, 0.9, 6.3]:
+				if variant == R.Kitchen.FLOES and signf(x) != signf(p.x):
+					continue
+				var wp := Vector3(x, 0, 0)
+				var cost := Vector2(wp.x - p.x, wp.z - p.z).length() + Vector2(goal.x - wp.x, goal.z - wp.z).length()
+				if cost < best_cost:
+					best_cost = cost
+					best = wp
+			goal = best
+	var dir := Vector2(goal.x - p.x, goal.z - p.z)
+	if dir.length() < 0.25:
+		return Vector2.ZERO
+	# Festgefahren? Kurz seitlich ausweichen
+	var dt := get_process_delta_time()
+	if _bot_side_step > 0.0:
+		_bot_side_step -= dt
+		return _bot_side_dir
+	if pos.distance_to(_bot_last_pos) < 0.02:
+		_bot_stuck += dt
+	else:
+		_bot_stuck = 0.0
+	_bot_last_pos = pos
+	if _bot_stuck > 0.8:
+		_bot_stuck = 0.0
+		_bot_side_step = 0.5
+		_bot_side_dir = dir.normalized().rotated(PI / 2.0 * (1.0 if randf() < 0.5 else -1.0))
+		return _bot_side_dir
+	return dir.normalized() * minf(1.0, dir.length() + 0.3)
+
+
+# --- Optik ------------------------------------------------------------------------------------
+
+func _build_world() -> void:
+	var count := members.size()
+	# Umgebung
+	match variant:
+		R.Kitchen.FLOES:
+			var water := StandardMaterial3D.new()
+			water.albedo_color = Color(0.12, 0.35, 0.55)
+			water.roughness = 0.1
+			water.metallic = 0.2
+			Look.box(_world, Vector3(0, -0.45, 0), Vector3(240, 0.1, 60 + count * R.KITCHEN_SPACING), water)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 5
+			for i in 40:
+				var p := Vector3(rng.randf_range(-60, 60), -0.35, rng.randf_range(-30, 30) * (1.0 + count * 0.4))
+				if absf(p.x) < 14.0:
+					p.x += 16.0 * signf(p.x + 0.01)
+				var ice := Look.box(_world, p, Vector3(rng.randf_range(1, 4), 0.3, rng.randf_range(1, 3)),
+						Look.mat(Color(0.9, 0.95, 1.0), 0.3))
+				ice.rotation.y = rng.randf() * TAU
+		R.Kitchen.TRUCK:
+			Look.box(_world, Vector3(0, -2.0, 0), Vector3(400, 0.2, 80 + count * R.KITCHEN_SPACING),
+					SurfaceMaterial.make(Color(0.5, 0.66, 0.32), SurfaceMaterial.Kind.GRASS))
+		_:
+			Look.box(_world, Vector3(0, -0.6, 0), Vector3(120, 0.2, 60 + count * R.KITCHEN_SPACING),
+					SurfaceMaterial.make(Color(0.5, 0.66, 0.32), SurfaceMaterial.Kind.GRASS))
+	for k in count:
+		_build_kitchen(k, count)
+	# Markierung der Station vor einem
+	if not NetworkManager.is_dedicated_server():
+		_highlight = MeshInstance3D.new()
+		var plane := BoxMesh.new()
+		plane.size = Vector3(1.04, 0.02, 1.04)
+		_highlight.mesh = plane
+		_highlight.material_override = Look.glow_mat(Color(1.0, 0.95, 0.4), 1.0)
+		_highlight.visible = false
+		_world.add_child(_highlight)
+
+
+func _build_kitchen(k: int, count: int) -> void:
+	var root := Node3D.new()
+	root.name = "Kitchen%d" % k
+	root.position = R.kitchen_origin(k, count)
+	_world.add_child(root)
+	var color := Teams.team_color(k) if is_team_mode() else NetworkManager.get_player_color(members[k][0])
+	var floor_mat := Look.floor_material(variant)
+	var bodies := {}
+	if variant == R.Kitchen.FLOES:
+		for side in [-1, 1]:
+			var body := AnimatableBody3D.new()
+			body.sync_to_physics = true
+			root.add_child(body)
+			Look.build_kitchen_body(body, side, floor_mat, true)
+			bodies[side] = body
+	else:
+		var body := StaticBody3D.new()
+		root.add_child(body)
+		Look.build_kitchen_body(body, 0, floor_mat, false)
+		bodies[-1] = body
+		bodies[1] = body
+		if variant == R.Kitchen.TRUCK:
+			var truck := Node3D.new()
+			root.add_child(truck)
+			Look.build_truck(truck, color)
+			_trucks.append(truck)
+			_road_scrolls.append(Look.build_road(root))
+		else:
+			_build_room(root, color)
+	var nodes: Array[Node3D] = []
+	var bars: Array[Node3D] = []
+	for s in stations.size():
+		var side: int = stations[s]["side"]
+		var body: Node3D = bodies[side]
+		var node := Look.build_station(body, body, stations[s])
+		nodes.append(node.get_node("Slot"))
+		bars.append(Look.make_bar(node, Vector3(0, 1.75, 0)))
+	_kitchens.append({ "root": root, "bodies": bodies if variant == R.Kitchen.FLOES else {}, "stations": nodes,
+			"bars": bars, "hobs": stations.map(func(st: Dictionary) -> Node: return null) })
+	var hobs: Array = _kitchens[k]["hobs"]
+	for s in stations.size():
+		if stations[s]["type"] == R.Station.STOVE:
+			hobs[s] = (nodes[s].get_parent() as Node3D).get_node("Hob")
+	var shown: Array[String] = []
+	shown.resize(stations.size())
+	shown.fill("")
+	_shown.append(shown)
+	# Name der Küche groß über der Rückwand
+	Look.label(root, Vector3(0, 3.4, -R.HALF_D - 0.6), _kitchen_name(k), 120, color.lightened(0.3))
+	if variant == R.Kitchen.SAHUR:
+		var sahur: Character = CharacterScene.instantiate()
+		root.add_child(sahur)
+		TungLook.apply(sahur)
+		sahur.set_display_name("Sahur")
+		sahur.position = R.SAHUR_WAIT
+		_sahurs.append(sahur)
+
+
+## Normale Küche: Rückwand mit Fliesen, Dunstabzug, Tür links (Sahurs Eingang).
+func _build_room(root: Node3D, color: Color) -> void:
+	var tiles := Look.mat(Color(0.8, 0.88, 0.9), 0.4)
+	var w := R.HALF_W + 0.4
+	Look.box(root, Vector3(0, 1.4, -R.HALF_D - 0.55), Vector3(w * 2.0, 2.8, 0.2), tiles)
+	Look.box(root, Vector3(2.5, 2.4, -R.HALF_D + 0.1), Vector3(3.2, 0.5, 1.0), Look.mat(Color(0.7, 0.72, 0.75), 0.3))
+	Look.box(root, Vector3(-w - 0.1, 1.4, -2.8), Vector3(0.2, 2.8, 4.8), tiles)
+	Look.box(root, Vector3(-w - 0.1, 1.4, 2.8), Vector3(0.2, 2.8, 4.8), tiles)
+	Look.box(root, Vector3(-w - 0.1, 2.6, 0), Vector3(0.2, 0.4, 1.0), Look.mat(color, 0.5))
+	Look.box(root, Vector3(w + 0.1, 1.4, 0), Vector3(0.2, 2.8, R.HALF_D * 2.0 + 0.8), tiles)
+
+
+func _update_items() -> void:
+	if _kitchens.is_empty() or NetworkManager.is_dedicated_server():
+		return
+	for k in _kitchens.size():
+		var kitchen: Dictionary = _kitchens[k]
+		for s in stations.size():
+			var item: String = items[k][s]
+			if _shown[k][s] != item:
+				_shown[k][s] = item
+				var slot: Node3D = kitchen["stations"][s]
+				for child in slot.get_children():
+					child.queue_free()
+				slot.add_child(Look.make_item(item))
+			var bar: Node3D = kitchen["bars"][s]
+			var type: int = stations[s]["type"]
+			if type == R.Station.BOARD:
+				Look.set_bar(bar, progress[k][s] if R.chopped(item) != "" else 0.0)
+			elif type == R.Station.STOVE:
+				var p: float = progress[k][s]
+				var cooking := R.COOK.has(R.ingredient_of(item)) and R.state_of(item) != "v"
+				if not cooking:
+					Look.set_bar(bar, 0.0)
+				elif R.state_of(item) == "r":
+					Look.set_bar(bar, p / R.COOK_TIME)
+				else:
+					# Gar: roter Balken läuft bis zum Anbrennen, blinkt zum Ende
+					var left := (p - R.COOK_TIME) / R.BURN_TIME
+					Look.set_bar(bar, left, true)
+					bar.visible = left < 0.5 or fmod(Time.get_ticks_msec() / 1000.0, 0.4) < 0.25
+				var hob: MeshInstance3D = kitchen["hobs"][s]
+				if hob:
+					(hob.material_override as StandardMaterial3D).emission_energy_multiplier = 1.6 if item != "" else 0.0
+			else:
+				bar.visible = false
+	for id: int in _held_nodes:
+		var hand: String = held.get(id, "")
+		if _held_shown.get(id, "") != hand:
+			_held_shown[id] = hand
+			var node: Node3D = _held_nodes[id]
+			for child in node.get_children():
+				child.queue_free()
+			node.add_child(Look.make_item(hand))
+			var avatar := _avatars.get_avatar(id)
+			if avatar:
+				avatar.character.holds_item = hand != ""
+
+
+func _update_sahurs(_delta: float) -> void:
+	if variant != R.Kitchen.SAHUR or _sahurs.is_empty():
+		return
+	var state := R.sahur_state(clock)
+	var ahead := R.sahur_state(clock + 0.1)
+	for sahur in _sahurs:
+		var before := sahur.position
+		sahur.position = state[0]
+		var move: Vector3 = ahead[0] - state[0]
+		if state[1] and move.length() > 0.01:
+			sahur.rotation.y = atan2(-move.x, -move.z)
+			sahur.anim = "run"
+			sahur.move_speed = 1.3
+		else:
+			sahur.rotation.y = -PI / 2.0
+			sahur.anim = "idle"
+		if before.distance_to(sahur.position) > 3.0 and _camera:
+			Sfx.play("tung_trommel", -8.0)
+
+
+func _update_camera(delta: float) -> void:
+	var own := _avatars.local_avatar
+	if own == null or not kitchen_of.has(own.player_id):
+		# Zuschauer: Küchen durchschalten
+		if Input.is_action_just_pressed("spectate_next"):
+			_spectate_index += 1
+		elif Input.is_action_just_pressed("spectate_prev"):
+			_spectate_index -= 1
+		_cam_kitchen = posmod(_spectate_index, maxi(1, members.size()))
+	var origin := R.kitchen_origin(_cam_kitchen, members.size())
+	var follow := 0.0
+	if own and kitchen_of.has(own.player_id):
+		follow = clampf((own.global_position.x - origin.x) * 0.3, -2.0, 2.0)
+	var shake := Vector3.ZERO
+	if variant == R.Kitchen.TRUCK and clock - _last_push < 0.4:
+		shake = Vector3(randf_range(-0.1, 0.1), randf_range(-0.08, 0.08), 0)
+	var wanted := origin + Vector3(follow, 11.5, 9.6) + shake
+	_camera.global_position = _camera.global_position.lerp(wanted, 1.0 - exp(-6.0 * delta))
+	_camera.look_at(_camera.global_position + Vector3(0, -11.5, -10.2), Vector3.UP)
+	# Laster: Straße fährt vorbei, die Ladefläche wackelt
+	for scroll in _road_scrolls:
+		scroll.position.x = fposmod(clock * 14.0, 10.0)
+	for truck in _trucks:
+		var lean := 0.0
+		if clock - _last_push < 0.8:
+			lean = sin((clock - _last_push) * 18.0) * 0.03 * (1.0 - (clock - _last_push) / 0.8)
+		truck.rotation.x = lean + sin(clock * 9.0) * 0.003
+
+
+# --- HUD --------------------------------------------------------------------------------------
+
+func _build_hud() -> void:
+	_time_label = _label(30, Color.WHITE)
+	_time_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_time_label.position = Vector2(-200, 10)
+	_time_label.custom_minimum_size = Vector2(400, 0)
+	_hud.add_child(_time_label)
+	_score_label = _label(24, Color(1, 0.92, 0.6))
+	_score_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_score_label.position = Vector2(-360, 50)
+	_score_label.custom_minimum_size = Vector2(720, 0)
+	_score_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud.add_child(_score_label)
+	_center_label = _label(36, Color(1, 0.85, 0.4))
+	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_center_label.position = Vector2(-370, -230)
+	_center_label.custom_minimum_size = Vector2(740, 0)
+	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud.add_child(_center_label)
+	_hand_label = _label(24, Color(0.9, 1.0, 0.9))
+	_hand_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hand_label.position = Vector2(-400, -80)
+	_hand_label.custom_minimum_size = Vector2(800, 0)
+	_hud.add_child(_hand_label)
+	_hint_label = _label(18, Color(1, 1, 1, 0.9))
+	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint_label.position = Vector2(-600, -40)
+	_hint_label.custom_minimum_size = Vector2(1200, 0)
+	_hint_label.text = Keybinds.fill("{move} laufen · {interact} nehmen/ablegen · {primary} halten: schneiden · {jump} springen")
+	_hud.add_child(_hint_label)
+	_orders_box = VBoxContainer.new()
+	_orders_box.position = Vector2(14, 14)
+	_orders_box.custom_minimum_size = Vector2(246, 0)
+	_orders_box.size = Vector2(246, 0)
+	_orders_box.add_theme_constant_override("separation", 6)
+	_orders_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_orders_box)
+	_feed = VBoxContainer.new()
+	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_feed.position = Vector2(-380, 100)
+	_feed.custom_minimum_size = Vector2(360, 0)
+	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_feed)
+
+
+func _update_hud(delta: float) -> void:
+	_message_time -= delta
+	if _message_time <= 0.0:
+		_center_label.text = ""
+		if variant == R.Kitchen.TRUCK and _running:
+			for event: Array in _truck_events:
+				var until := float(event[0]) - clock
+				if until > 0.0 and until < R.TRUCK_WARN:
+					_center_label.text = event[2]
+					break
+		elif variant == R.Kitchen.FLOES and _running and R.floe_gap(clock) > 0.2:
+			_center_label.text = "Der Spalt ist offen!"
+	var left := maxf(0.0, R.ROUND_TIME - clock) if _running or _game_over else R.ROUND_TIME
+	_time_label.text = "%d:%02d" % [int(left) / 60, int(left) % 60]
+	var fair := fair_scores()
+	var parts: Array[String] = []
+	for k in members.size():
+		var text := "%s %d" % [_kitchen_name(k), fair[k]]
+		if sizes[k] < biggest:
+			text += " (×%.1f)" % (float(biggest) / sizes[k])
+		parts.append(text)
+	_score_label.text = "  ·  ".join(parts)
+	var own := _avatars.local_avatar
+	var hand: String = held.get(own.player_id, "") if own else ""
+	var target_text := ""
+	if _target >= 0 and own and kitchen_of.has(own.player_id):
+		target_text = _station_text(_target)
+	_hand_label.text = ("In der Hand: %s" % R.describe(hand) if hand != "" else "Hände frei") \
+			+ ("   →   " + target_text if target_text != "" else "")
+	if own == null:
+		_hand_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: andere Küche")
+		show_spectating(members[_cam_kitchen][0] if not members[_cam_kitchen].is_empty() else -1)
+	_update_orders()
+
+
+func _station_text(s: int) -> String:
+	var item: String = items[_cam_kitchen][s]
+	match stations[s]["type"]:
+		R.Station.CRATE:
+			return "Kiste: " + R.INGREDIENT_NAMES[stations[s]["extra"]]
+		R.Station.PLATES:
+			return "Teller"
+		R.Station.SERVE:
+			return "Ausgabe"
+		R.Station.TRASH:
+			return "Müll"
+		R.Station.BOARD:
+			return "Brett" + (": " + R.describe(item) if item != "" else "")
+		R.Station.STOVE:
+			return "Herd" + (": " + R.describe(item) if item != "" else "")
+	return R.describe(item) if item != "" else "Ablage"
+
+
+func _update_orders() -> void:
+	var list: Array = orders[_cam_kitchen] if _cam_kitchen < orders.size() else []
+	var key := str(list.map(func(o: Array) -> String: return "%d/%.1f" % [o[0], o[1]]))
+	if key != _orders_shown:
+		_orders_shown = key
+		for child in _orders_box.get_children():
+			child.free()
+		for order: Array in list:
+			_orders_box.add_child(_order_card(order[0]))
+	for i in mini(list.size(), _orders_box.get_child_count()):
+		var bar: ProgressBar = _orders_box.get_child(i).get_meta("bar")
+		var rest := (float(list[i][1]) - clock) / float(list[i][2])
+		bar.value = clampf(rest, 0.0, 1.0) * 100.0
+		var fill: StyleBoxFlat = bar.get_theme_stylebox("fill")
+		fill.bg_color = Color(0.35, 0.85, 0.35).lerp(Color(1.0, 0.3, 0.2), clampf(1.0 - rest * 2.0, 0.0, 1.0))
+
+
+func _order_card(recipe: int) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.1, 0.08, 0.06, 0.78)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(8)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	panel.add_child(box)
+	var title := _label(20, Color(1, 0.9, 0.6))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.text = "%s  (%d)" % [R.RECIPES[recipe]["name"], R.RECIPES[recipe]["points"]]
+	box.add_child(title)
+	var parts := _label(15, Color(0.9, 0.9, 0.9))
+	parts.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	parts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parts.custom_minimum_size = Vector2(230, 0)
+	parts.text = " · ".join(R.RECIPES[recipe]["parts"].map(func(p: String) -> String: return R.describe(p)))
+	box.add_child(parts)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(230, 8)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.35, 0.85, 0.35)
+	fill.set_corner_radius_all(4)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0, 0, 0, 0.5)
+	back.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_stylebox_override("background", back)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(bar)
+	panel.set_meta("bar", bar)
+	return panel
+
+
+func _show_message(text: String, seconds: float) -> void:
+	if _center_label:
+		_center_label.text = text
+		_message_time = seconds
+
+
+func _add_feed(text: String, color: Color) -> void:
+	if _feed == null:
+		return
+	var label := _label(20, color)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.text = text
+	_feed.add_child(label)
+	while _feed.get_child_count() > 5:
+		_feed.get_child(0).free()
+	var tween := label.create_tween()
+	tween.tween_interval(4.0)
+	tween.tween_property(label, "modulate:a", 0.0, 1.0)
+	tween.tween_callback(label.queue_free)
+
+
+func _label(font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 7)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
