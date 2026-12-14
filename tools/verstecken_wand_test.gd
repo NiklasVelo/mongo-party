@@ -1,11 +1,12 @@
 extends Node
-## Test der unsichtbaren Wand rund um den Hof im Verstecken ohne Fenster (als Szene, weil das
+## Test der unsichtbaren Wand rund um jede Karte im Verstecken (Hof, Wald, Stadt) ohne Fenster (als Szene, weil das
 ## Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/verstecken_wand_test.tscn
 ## Prüft: Wand ohne Mesh, rundum geschlossen, höher als jeder Sprung, und Strahlen von innen nach
 ## außen (über dem Zaun, in der Ecke, hoch oben) treffen sie. Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/verstecken/verstecken.tscn")
+const Maps := preload("res://minigames/verstecken/maps.gd")
 
 var _failed := 0
 var _checks := 0
@@ -19,16 +20,23 @@ func _check(ok: bool, what: String) -> void:
 
 
 func _ready() -> void:
-	var game := GameScene.instantiate()
-	add_child(game)
-	game._build_farm()
-	for i in 3:
-		await get_tree().physics_frame
-	var half: float = game.HALF_SIZE
+	for index in Maps.IDS.size():
+		var game := GameScene.instantiate()
+		add_child(game)
+		game._build_map(index)
+		for i in 3:
+			await get_tree().physics_frame
+		_check_map(game, Maps.IDS[index])
+		game.free()
+	print("verstecken_wand_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _check_map(game: Node, map_id: String) -> void:
+	var half: float = Maps.HALF_SIZE
 	var boundary := game.get_node("World/Boundary") as Node3D
 	_check(boundary != null, "Knoten Boundary fehlt")
 	if boundary == null:
-		get_tree().quit(1)
 		return
 	_check(boundary.get_child_count() == 4, "vier Wände erwartet")
 	var min_x := INF
@@ -67,9 +75,7 @@ func _ready() -> void:
 			var is_wall: bool = not hit.is_empty() and (hit["collider"] as Node).get_parent() == boundary
 			# Auf niedriger Höhe kann zuerst ein Haus oder der Zaun im Weg sein; dann zählt der Rest nicht.
 			if not is_wall and h >= 15.0:
-				_check(false, "Strahl bei %s Höhe %s trifft die Wand nicht" % [s, h])
+				_check(false, "%s: Strahl bei %s Höhe %s trifft die Wand nicht" % [map_id, s, h])
 	# Ein Strahl senkrecht über dem Zaun darf nicht frei durchgehen
 	var diag := PhysicsRayQueryParameters3D.create(Vector3(half - 1, 20, half - 1), Vector3(half + 6, 20, half + 6), 1)
-	_check(not space.intersect_ray(diag).is_empty(), "Ecke ist offen")
-	print("verstecken_wand_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
-	get_tree().quit(1 if _failed > 0 else 0)
+	_check(not space.intersect_ray(diag).is_empty(), "%s: Ecke ist offen" % map_id)

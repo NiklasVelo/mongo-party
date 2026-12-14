@@ -29,9 +29,11 @@ func _ready() -> void:
 	NetworkManager.request_set_cosmetics({ "hair": "partyhut", "plane": me })
 	var my_id := NetworkManager.local_id()
 	var other: int = NetworkManager.players.keys().filter(func(id: int) -> bool: return id != my_id)[0]
+	# Nur das Flugzeug prüfen: Der schnellere Client ist schon bei der nächsten Stufe und hat dem
+	# anderen sein Auto dazugegeben, der ganze Eintrag wäre dann nie gleich { Hut, Flugzeug }.
 	await _wait_for("Flugzeug des anderen kommt an", func() -> bool:
-		return NetworkManager.get_player_cosmetics(other) == { "hair": "partyhut", "plane": expected } \
-				and NetworkManager.get_player_cosmetics(my_id) == { "hair": "partyhut", "plane": me })
+		return NetworkManager.get_player_cosmetics(other).get("plane") == expected \
+				and NetworkManager.get_player_cosmetics(my_id).get("plane") == me)
 	var planes := {}
 	for id: int in [my_id, other]:
 		planes[id] = Biplane.new()

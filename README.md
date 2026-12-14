@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Zombie-Seuche“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“ und „Leck im U-Boot“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“ und „Leck im U-Boot“.
 
 ## Ordnerstruktur
 
@@ -288,6 +288,7 @@ Nur für den Server (bzw. Host):
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
+| `--map ID`          | Verstecken: diese Karte erzwingen, `hof`, `wald` oder `stadt` (Server und alle Clients) |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
@@ -798,14 +799,31 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Verstecken
 
-- Prop Hunt auf einem eingezäunten Bauernhof von 64 x 64 m (`minigames/verstecken/`): zwei
-  Scheunen, Wohnhaus, Schuppen, Stall, Hühnerstall, Geräteschuppen, Werkstatt, Silo, 14 Bäume
-  und 220 Objekte aus 14 Arten (Kiste, Fass, Heuballen, Kürbis, Sack, Eimer, Busch,
-  Milchkanne, Holzstapel, Gießkanne, Reifen, Rundballen, Kohlkopf, Hundehütte; `props.gd`).
-  Das Layout entsteht aus einer festen Saat und ist auf allen Rechnern gleich.
-- Rund um den Hof steht knapp außerhalb des Zauns eine unsichtbare Wand (`_build_boundary`, vier
-  `StaticBody3D` ohne Mesh, 40 m hoch, Ecken überlappen), damit niemand über den Zaun springt.
-  Test: `godot --headless --path . res://tools/verstecken_wand_test.tscn`.
+- Prop Hunt auf einer von drei Karten, je 64 x 64 m (`minigames/verstecken/`, Karten in `maps.gd`).
+  Welche drankommt, entscheidet pro Runde der Zufall: `Maps.pick(GameManager.round_seed)`, den
+  Zufallswert lost der Server beim Rundenstart aus und schickt ihn an alle Clients (auch an später
+  Verbundene). Jeder Rechner baut daraus dieselbe Karte mit fester Saat, die Layouts sind überall
+  gleich. Erzwingen: `--map hof|wald|stadt` (Server und alle Clients). Die Karte steht in der
+  ersten Ansage und im Log.
+  - **Bauernhof** (`hof`, Zaun 1,2 m): zwei Scheunen, Wohnhaus, Schuppen, Stall, Hühnerstall,
+    Geräteschuppen, Werkstatt, Silo, 14 Bäume und 220 Objekte aus 14 Arten (Kiste, Fass,
+    Heuballen, Kürbis, Sack, Eimer, Busch, Milchkanne, Holzstapel, Gießkanne, Reifen, Rundballen,
+    Kohlkopf, Hundehütte; `props.gd`).
+  - **Wald** (`wald`, Wildzaun 1,4 m): Lichtung in der Mitte, Waldwege, 52 Laub- und Nadelbäume
+    (Tanne mit Krone als Hüllbox), Försterhütte, Holzschuppen, Hochsitz, Teich, Felsbrocken,
+    umgestürzte Stämme und 190 Objekte (Baumstumpf, Felsen, Pilz, Farn, Laubhaufen, Busch,
+    Holzstapel). Etwas dichterer, grünlicher Nebel.
+  - **Stadt** (`stadt`, Backsteinmauer 2,5 m): Kreuzung mit Zebrastreifen in der Mitte, elf
+    Häuser mit Fensterreihen (Hochhaus 16 m, Kiosk), Park mit Brunnen und Bäumen, parkende Autos,
+    Parkplatz, Baustelle und 180 Objekte (Mülltonne, Hydrant, Briefkasten, Parkbank,
+    Verkehrshütchen, Litfaßsäule, Blumenkübel, Müllcontainer, Kiste, Fass, Sack, Busch, Reifen).
+    Auch in die Autos kann man sich verwandeln.
+- Rund um jede Karte steht knapp außerhalb von Zaun bzw. Mauer eine unsichtbare Wand
+  (`Maps.build_boundary`, vier `StaticBody3D` ohne Mesh, 40 m hoch, Ecken überlappen), damit
+  niemand über den Rand springt oder fliegt; nichts auf den Karten ist höher als 25 m.
+  Tests: `godot --headless --path . res://tools/verstecken_wand_test.tscn` (Wand je Karte) und
+  `res://tools/verstecken_karten_test.tscn` (Startplätze für 12, Objekte innerhalb, Figuren am Rand
+  laufen/springen/fallen/fliegen nach außen und bleiben drin, zufällige Auswahl und gleiches Layout).
 - Ab 4 Spielern, nur solo. Pro Durchgang sucht genau 1 Spieler, der Sucher wechselt
   reihum (3 Durchgänge, niemand sucht doppelt).
 - Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.
@@ -1392,7 +1410,7 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 
 | Standard | Minispiele |
 |---|---|
-| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Zombie-Seuche, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
+| Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs, Mongo Fighters |
 | aus (bisheriger Puffer) | alle anderen |
 
@@ -2032,47 +2050,6 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   Tor, Verlängerung, Unentschieden, Weggang, Rempler im Kartrennen) und über das Netz
   `tools/rocket_mongos_lauf.sh AUSGABE [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]` (Spielzeit zum Testen
   kürzer mit `--rocket-time S`).
-
-## Zombie-Seuche
-
-- Nur solo, ab 3 Spielern (`minigames/zombie_seuche/`; bis 12, die Karte wächst mit). Ein zufälliger
-  Spieler ist **Patient null** und steht die ersten 3 s still. Wen ein Zombie berührt (waagerecht
-  1,2 m, höchstens 1,6 m Höhenunterschied), der wird selbst zum Zombie und jagt mit. Frisch
-  Angesteckte verwandeln sich 1,2 s lang (stehen still, stecken niemanden an). Zombies sind grünlich
-  eingefärbt, tragen ein giftgrünes Stirnband (der Name wird grün), leuchten schwach und strecken die
-  Arme vor.
-- **Zeit:** 60 s bei 2 Spielern, je weiterem Spieler 5 s mehr (`time_limit`, 12 Spieler = 110 s).
-  Sind alle angesteckt, endet die Runde sofort. **Wertung:** Wer länger gesund bleibt, ist besser;
-  wer bei Zeitablauf noch gesund ist, teilt sich Platz 1. Bei gleicher Zeit zählen die eigenen
-  Ansteckungen. Patient null ist damit meist Letzter. Gehen alle Zombies, haben die Gesunden überlebt.
-- **Zombies werden schneller** (Stufen nach Anteil der Zeit, `STAGE_AT`/`STAGE_SPEED`): 100 %, ab 35 %
-  108 %, ab 60 % 117 %, ab 80 % 128 % des normalen Lauftempos; jede Stufe wird angesagt.
-- **Baseballschläger** (ab 40 % der Zeit, alle 7 s einer, höchstens 1 + Spieler/4 gleichzeitig): liegen
-  an freien Stellen mit leuchtendem Ring und Lichtstrahl. Gesunde heben sie im Vorbeilaufen auf (1,3 m,
-  einer pro Person). `primary` (Linksklick) schlägt in Kamerarichtung (Kegel ±70°, 2,7 m, 0,7 s
-  Abklingzeit). Ein Treffer stößt den Zombie weg und **betäubt ihn 1,8 s** (kann nicht laufen und
-  niemanden anstecken), **keine Heilung**. Nach 3 Schwüngen mit Treffer zerbricht der Schläger; wer
-  angesteckt wird, verliert ihn.
-- **Karte** (`zombie_map.gd`): verlassene Kreuzung bei Nacht mit Brunnen in der Mitte, zwei Straßen mit
-  liegengebliebenen Autos, Häusern in den Ecken, Kisten, Fässern, Bäumen und vier Laternen. Aufbau aus
-  fester Saat und Spielerzahl (auf allen Rechnern gleich). Niedrige Mauer rundherum, darüber eine
-  unsichtbare 40 m hohe Wand. Startplätze im Kreis um den Brunnen.
-- **Server entscheidet:** Ansteckungen prüft er an den Figuren, die er kennt (wie die Heiße Kartoffel);
-  Schläger würfelt, vergibt und prüft er (`_rpc_swing`: Absender gesund, hat Schläger, Abklingzeit,
-  Reichweite, Kegel). Ereignisse gehen per RPC an alle. Den Stoß eines getroffenen Zombies führt
-  dessen eigener Rechner aus; der Server sperrt ihn so lange für Ansteckungen. Fremde Figuren werden
-  vorausgerechnet (Netz-Sync, Standard Extrapolation).
-- Bots: Gesunde fliehen vor nahen Zombies (je näher, desto stärker), meiden die Mauer, holen Schläger,
-  wenn kein Zombie nah ist, und schlagen aus der Nähe zu. Zombies laufen dem nächsten Gesunden
-  entgegen. Beide weichen Hindernissen seitlich aus.
-- Töne: vorhandene (`verwandeln`, `tung_wurf`, `tung_schlag`, `item_da`, `item`, `broeckeln`,
-  `lampe_stufe`, `gong`).
-- Tests: `godot --headless --path . res://tools/zombie_seuche_test.tscn` (Regeln mit bis zu 12 Spielern:
-  Karte, Start, Schonzeit, Berührung, Verwandlung, Stufen, Schläger, Treffer, Betäubung, Zerbrechen,
-  Ende, Wertung, Weggehen, Bots) und über das Netz `tools/zombie_seuche_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
-  (Server und Bots: derselbe Patient null, dieselben Ansteckungen, gleich viele Schläger, Schwünge,
-  Treffer und Stufen auf jedem Rechner, dasselbe Ende).
-- Menübild `assets/modi/zombie_seuche.webp`: echtes Spielbild (Software-Grafik, 8 Spieler, 3 Zombies).
 
 ## Flugzeuge abschießen
 
