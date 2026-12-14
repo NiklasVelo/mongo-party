@@ -5,7 +5,8 @@ extends Node
 ## Geprüft: Anmeldung, Physik (Liegenbleiben nur außerhalb des Sogs, Sonne, Bande, Planeten, Stöße
 ## mit Schuld), Startplätze für 2 bis 12, Rückkehrplätze, Kraftanzeige, Vorschau, Bot-Wertung,
 ## Schüsse am Server (Nachladen, verglüht, unsinnige Werte), Punkte (Abschuss, selbst, Teamkollege),
-## Rückkehr, Zustände vom Server (alte werden verworfen), ganze Partien mit 2 und 12 Spielern
+## Rückkehr, Zustände vom Server (alte werden verworfen), kleineres Sonnensystem für 2 bis 4 Spieler,
+## ganze Partien mit 2 und 12 Spielern
 ## (Bot-Schüsse) bis zur Rangliste, Teams, Verlassen, Zeitablauf.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -200,6 +201,13 @@ func _far_from_planets(r: float) -> Vector2:
 
 func _test_spots() -> void:
 	for n in range(2, 13):
+		Space.configure(n)
+		_check(Space.PULL_RADIUS > Space.SUN_RADIUS + 3.0 and Space.PULL_RADIUS < Space.START_RADIUS - 2.0, "%d Spieler: Sog unpassend groß" % n)
+		for k in Space.PLANETS.size():
+			var p: Dictionary = Space.PLANETS[k]
+			# Startring liegt zwischen den Planetenbahnen, außen bleibt Platz für einen Mond
+			_check(absf(Space.START_RADIUS - p["orbit"]) > p["radius"] + Space.MOON_RADIUS + 0.1, "%d Spieler: Startring auf Bahn %d" % [n, k])
+			_check(Space.ARENA_RADIUS - p["orbit"] - p["radius"] >= Space.MOON_RADIUS * 2.0 + 0.05, "%d Spieler: Planet %d an der Bande" % [n, k])
 		var spots := Space.start_spots(n)
 		_check(spots.size() == n, "%d Startplätze" % n)
 		for i in spots.size():
@@ -209,19 +217,29 @@ func _test_spots() -> void:
 						"%d Spieler: Startplatz %d im Planeten %d" % [n, i, k])
 			for j in i:
 				_check(spots[i].distance_to(spots[j]) > Space.MOON_RADIUS * 2.0 + 1.0, "%d Spieler: Startplätze zu nah" % n)
-	# Rückkehr: frei, außerhalb des Sogs, auch wenn alle anderen auf dem Startring liegen
-	var moons: Array = []
-	for p in Space.start_spots(12):
-		moons.append(_moon(p))
-	moons[3].state = Space.State.DEAD
-	for t in [0.0, 17.0, 40.0]:
-		var spot := Space.respawn_spot(moons, 3, t)
-		_check(Space.can_rest(spot) and spot.length() < Space.ARENA_RADIUS - Space.MOON_RADIUS, "Rückkehrplatz %s" % spot)
-		for j in moons.size():
-			if j != 3:
-				_check(spot.distance_to(moons[j].pos) > Space.MOON_RADIUS * 2.0 + 0.5, "Rückkehr auf Mond %d" % j)
-		for k in Space.PLANETS.size():
-			_check(spot.distance_to(Space.planet_pos(k, t)) > Space.PLANETS[k]["radius"] + Space.MOON_RADIUS, "Rückkehr in Planet %d" % k)
+		# Rückkehr: frei, außerhalb des Sogs, auch wenn alle anderen auf dem Startring liegen
+		var moons: Array = []
+		for p in spots:
+			moons.append(_moon(p))
+		var dead := n - 1
+		moons[dead].state = Space.State.DEAD
+		for t in [0.0, 17.0, 40.0]:
+			var spot := Space.respawn_spot(moons, dead, t)
+			_check(Space.can_rest(spot) and spot.length() < Space.ARENA_RADIUS - Space.MOON_RADIUS, "%d Spieler: Rückkehrplatz %s" % [n, spot])
+			for j in moons.size():
+				if j != dead:
+					_check(spot.distance_to(moons[j].pos) > Space.MOON_RADIUS * 2.0 + 0.5, "%d Spieler: Rückkehr auf Mond %d" % [n, j])
+			for k in Space.PLANETS.size():
+				_check(spot.distance_to(Space.planet_pos(k, t)) > Space.PLANETS[k]["radius"] + Space.MOON_RADIUS, "%d Spieler: Rückkehr in Planet %d" % [n, k])
+	# Kleine Runden: kleineres Sonnensystem, je weniger Spieler, desto kleiner; ab 5 wie bisher
+	var arenas: Array[float] = []
+	for n in [2, 3, 4, 5, 12]:
+		Space.configure(n)
+		arenas.append(Space.ARENA_RADIUS)
+	_check(arenas[0] < arenas[1] and arenas[1] < arenas[2] and arenas[2] < arenas[3], "kleine Runden nicht kleiner: %s" % [arenas])
+	_check(arenas[3] == Space.BASE_ARENA_RADIUS and arenas[4] == Space.BASE_ARENA_RADIUS, "ab 5 Spielern nicht wie bisher: %s" % [arenas])
+	_check(Space.SUN_PULL == Space.BASE_SUN_PULL and Space.START_RADIUS == 12.5 and Space.PLANETS == Space.BASE_PLANETS
+			and Space.RESPAWN_RADII == [12.5, 16.0, 14.2], "großes Sonnensystem verändert")
 	_done.append("spots")
 
 
@@ -354,6 +372,9 @@ func _test_snapshot() -> void:
 func _test_full_game(count: int) -> void:
 	var game := _start(count)
 	await _frames(1)
+	var small := count <= 4
+	_check((Space.ARENA_RADIUS < Space.BASE_ARENA_RADIUS) == small, "%d Spieler: Arena %.1f" % [count, Space.ARENA_RADIUS])
+	_check((game._camera.position.length() < Vector3(0.0, 33.0, 21.0).length() - 1.0) == small, "%d Spieler: Kamera %s" % [count, game._camera.position])
 	await _play_out(game, Game.GAME_TIME + Game.OVER_TIME + 5.0)
 	_check(_finished_count == 1, "%d Spieler: Partie endet nicht" % count)
 	var all: Array = []

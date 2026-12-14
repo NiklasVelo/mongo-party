@@ -1740,6 +1740,13 @@ Ideenliste vom 13.12.2026.
   (Radius 18, Abprall 0,8), drei Planeten auf festen Kreisbahnen (Radius 5, 10,4 und 15,2; der
   äußere andersherum), die mit der Spielzeit wandern, Monde abprallen lassen (auch liegende anschubsen)
   und selbst etwas anziehen.
+- **Kleine Runden** (`SMALL_ROUNDS`, `Space.configure(Spielerzahl)` in `setup`): Mit 2 bis 4 Spielern
+  schrumpft das Sonnensystem, sonst treffen sich die wenigen Monde zu selten. Maßstab 0,75/0,78/0,85
+  für Planetenbahnen und -größen und den Startring, Bande entsprechend (2 Spieler: Radius 13,9), Sonne
+  0,72/0,74/0,8-mal so stark (der Sog-Ring nimmt trotzdem etwas mehr der Arena ein). Mond, Sonnengröße und
+  Schusstempo bleiben, die Kamera rückt mit. Ab 5 Spielern unverändert. Bot-Simulation (90 s, ohne Netz)
+  vorher/nachher, Abschüsse je Runde: 2 Spieler 2,3 → 3,7, 3 Spieler 4,5 → 6,6, 4 Spieler 7,7 → 9,7
+  (5 Spieler: 10,9).
 - **Physik:** alles flach in der XZ-Ebene, 4 Unterschritte je Physik-Tick. Anziehung der Sonne 110/r²,
   der Planeten schwächer. Sternenstaub bremst (1,4 m/s² fest + 0,45 × Tempo), ein Schuss (3–16 m/s)
   rollt ohne Schwerkraft rund 23 m. Ein langsamer Mond bleibt liegen, aber nur außerhalb des **Sogs**
@@ -1763,9 +1770,10 @@ Ideenliste vom 13.12.2026.
 - **Bots:** siehe `docs/bots.md`.
 - Tests: `godot --headless --path . res://tools/schwerkraft_billard_test.tscn` (Liegenbleiben nur
   außerhalb des Sogs, Sonne, Bande, Planeten, Stöße mit Schuld, Krümmung durch die Sonne, Start- und
-  Rückkehrplätze für 2 bis 12, Kraftanzeige, Bot-Wertung, Schüsse am Server, Punkte, Rückkehr, alte
-  Zustände, ganze Partien mit 2 und 12 Spielern, Teams, Verlassen, Zeitablauf), über das Netz
-  `tools/schwerkraft_billard_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen denselben Punktestand).
+  Rückkehrplätze für 2 bis 12, kleineres Sonnensystem für 2 bis 4 Spieler, Kraftanzeige, Bot-Wertung,
+  Schüsse am Server, Punkte, Rückkehr, alte Zustände, ganze Partien mit 2 und 12 Spielern, Teams,
+  Verlassen, Zeitablauf), über das Netz `tools/schwerkraft_billard_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
+  (alle sehen denselben Punktestand).
 
 ## Einstellungen
 
