@@ -108,7 +108,13 @@ var _wind_sound: AudioStreamPlayer # Fahrtwind der eigenen Kiste
 # --- Lebenszyklus ----------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	# Strecke aus der gemeinsamen Rundensaat (Server würfelt, alle bekommen dieselbe Saat)
+	var layout := Track.pick(GameManager.round_seed)
+	if CmdLine.has_flag("course"): # nur zum Testen: --course 0/1/2/3
+		layout = clampi(CmdLine.get_value("course").to_int(), 0, Track.LAYOUTS.size() - 1)
+	_track = Track.new(layout)
 	_track.build(_world)
+	_apply_theme()
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	_bot_offset = randf_range(-2.0, 2.0)
 	for i in p_players.size():
@@ -142,12 +148,14 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_cam_pos = target.position + target.global_basis.z * 7.0 + Vector3.UP * 3.0
 		_update_camera(1.0)
 		_wind_sound = Sfx.loop("wind", self)
+		if _track.theme == "winter":
+			_camera.add_child(_make_snowfall())
 		_build_hud()
 
 
 func start() -> void:
 	_running = true
-	_show_message("Anschieben!", PUSH_TIME)
+	_show_message("%s – Anschieben!" % _track.layout_name, PUSH_TIME)
 	RaceMusic.play(self)
 
 
@@ -159,6 +167,65 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_game()
+
+
+## Rekorde je Strecke; die erste Strecke behält den alten Eintrag ohne Zusatz.
+func record_variant() -> String:
+	return "" if _track.layout_index == 0 else _track.layout_name
+
+
+## Schneefall um die Kamera (Schneehang). Gleiche Materialeinstellungen wie der Staub der
+## Kisten (soapbox.gd), also keine neue Shader-Variante.
+func _make_snowfall() -> CPUParticles3D:
+	var snow := CPUParticles3D.new()
+	snow.amount = 500
+	snow.lifetime = 2.5
+	snow.preprocess = 2.5
+	snow.local_coords = true
+	snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	snow.emission_box_extents = Vector3(22, 1, 22)
+	snow.position = Vector3(0, 9, -10)
+	snow.direction = Vector3.DOWN
+	snow.spread = 15.0
+	snow.initial_velocity_min = 3.0
+	snow.initial_velocity_max = 5.0
+	snow.gravity = Vector3(0.6, -2.0, 0)
+	snow.color = Color(1, 1, 1, 0.9)
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.05
+	mesh.height = 0.1
+	mesh.radial_segments = 4
+	mesh.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mesh.material = mat
+	snow.mesh = mesh
+	return snow
+
+
+## Himmel, Nebel und Wetter passend zur Strecke (die Heuwiese bleibt wie in der Szene).
+## Das Environment wird kopiert, die Szenen-Ressource bleibt für die nächste Runde unverändert.
+func _apply_theme() -> void:
+	var theme: Dictionary = Track.THEMES[_track.theme]
+	if not theme.has("sky_top"):
+		return
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we and we.environment:
+		var env := we.environment.duplicate(true) as Environment
+		env.fog_light_color = theme["sky_horizon"]
+		env.fog_density *= float(theme["fog"])
+		if env.sky:
+			var sky_mat := env.sky.sky_material
+			if sky_mat is ProceduralSkyMaterial:
+				sky_mat.sky_top_color = theme["sky_top"]
+				sky_mat.sky_horizon_color = theme["sky_horizon"]
+				sky_mat.ground_horizon_color = theme["sky_horizon"]
+			elif sky_mat is ShaderMaterial:
+				sky_mat.set_shader_parameter("top_color", theme["sky_top"])
+				sky_mat.set_shader_parameter("horizon_color", theme["sky_horizon"])
+		we.environment = env
 
 
 ## Startaufstellung: zwei Spalten auf der Startrampe, ab 9 Spielern drei (hinter der vierten
@@ -232,6 +299,8 @@ func _drive(delta: float) -> void:
 	_crash_cooldown = maxf(0.0, _crash_cooldown - delta)
 	_wall_cooldown = maxf(0.0, _wall_cooldown - delta)
 	_boost_cooldown = maxf(0.0, _boost_cooldown - delta)
+	if not (_pos.is_finite() and _vel.is_finite() and is_finite(_speed) and is_finite(_vy)):
+		_reset_to_track() # kaputte Rechnung: zurück auf die Strecke
 	var pos2 := Vector2(_pos.x, _pos.z)
 	_hint = _track.nearest(pos2, _hint)
 	var s := _track.s_at(pos2, _hint)
@@ -287,7 +356,7 @@ func _drive(delta: float) -> void:
 				_kick(0.0, 0.6)
 				Sfx.play("stroh", -5.0, 0.1, self)
 				if not _is_bot:
-					_show_message("Rumms! Strohballen" if _track.hay_kind[k] == 0 else "Rumms! Reifen", 1.0)
+					_show_message("Rumms! " + _track.obstacle_name(_track.hay_kind[k]), 1.0)
 	# Andere Kisten wegschieben
 	for id: int in _boxes:
 		if id == local_id():
@@ -298,13 +367,15 @@ func _drive(delta: float) -> void:
 		if d < BOX_RADIUS * 2.0 and d > 0.01 and absf(other.y - _pos.y) < 1.2:
 			pos2 += off / d * (BOX_RADIUS * 2.0 - d)
 			_speed *= 0.98
-	# Begrenzung (Strohballen am Rand)
-	_hint = _track.nearest(pos2, _hint)
-	lat = _track.lateral(pos2, _hint)
-	var limit := Track.LIMIT - BOX_RADIUS * 0.6
-	if absf(lat) > limit:
-		var n := _track.normal(_hint) * signf(lat)
-		pos2 -= n * (absf(lat) - limit)
+	# Begrenzung: Bande am Rand und Querbanden an Anfang und Ende (niemand fällt heraus)
+	var clamped := _track.clamp_to_track(pos2, _hint, Track.LIMIT - BOX_RADIUS * 0.6)
+	if pos2.distance_to(clamped[0]) > 4.0:
+		_airborne = false # weit daneben gewesen: auf die Fahrbahn setzen statt fallen lassen
+		_vel = Vector2.ZERO
+	pos2 = clamped[0]
+	_hint = clamped[2]
+	var n: Vector2 = clamped[1]
+	if n != Vector2.ZERO:
 		var into := _vel.dot(n)
 		if into > 0.0:
 			# Seitliches Tempo weg und Kiste entlang der Bande drehen: so schleift man,
@@ -359,6 +430,16 @@ func _drive(delta: float) -> void:
 			_net[local_id()] = state
 		else:
 			rpc_server(&"_rpc_state", state)
+
+
+func _reset_to_track() -> void:
+	_hint = clampi(_hint, 0, _track.count() - 1)
+	_pos = _track.world(_hint)
+	_vel = Vector2.ZERO
+	_speed = MIN_SPEED
+	_vy = 0.0
+	_airborne = false
+	_heading = _track.heading(_hint)
 
 
 ## Höhe einer fremden Kiste beim Vorausrechnen (Netz-Sync), für die gezeigte Stelle p2 (Streckenposition
