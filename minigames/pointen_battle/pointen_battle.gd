@@ -26,6 +26,9 @@ const NO_VOTERS_TIME := 2.0
 const ROW_WIDTH := 11.0
 ## Hier stehen die beiden Autoren bei der Auflösung.
 const MIC_SPOTS: Array[Vector3] = [Vector3(-2.4, 0, 2.2), Vector3(2.4, 0, 2.2)]
+## Drehung der Figuren zum Publikum: Eine Figur blickt bei 0 nach −Z (zum Vorhang), die Kamera
+## steht aber vorn bei +Z.
+const FACE_AUDIENCE := PI
 
 @onready var _hud_layer: CanvasLayer = $HUD
 @onready var _figures: Node3D = $Figures
@@ -505,6 +508,7 @@ func _build_figures(ids: Array[int]) -> void:
 		character.setup_for_player(ids[i])
 		var home := Vector3((i - (ids.size() - 1) / 2.0) * spacing, 0, 0)
 		character.position = home
+		character.rotation.y = FACE_AUDIENCE
 		_homes[ids[i]] = home
 		_characters[ids[i]] = character
 
@@ -516,7 +520,7 @@ func _step_forward(id: int, side: int, won: bool, lost: bool) -> void:
 		return
 	var character: Character = _characters[id]
 	character.position = MIC_SPOTS[side] + Vector3(0, 0, -0.45)
-	character.rotation.y = 0.0
+	character.rotation.y = FACE_AUDIENCE
 	character.anim = "cheer" if won else ("crouch" if lost else "idle")
 
 
