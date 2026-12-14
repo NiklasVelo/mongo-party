@@ -3,12 +3,13 @@
 # mit eigenem Datenordner. Anmeldung, Betrugsversuche, Übernahme, Zählen, Neustart, Umstellen.
 # Dauert gut zwei Minuten. Aufruf (im Projektordner): tools/spieler_lauf.sh AUSGABEORDNER [PORT]
 set -u
+. "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-7980}; FILE="$O/spieler.json"; fails=0
 rm -rf "$O/daten" "$FILE" "$FILE".* "$O"/*.log "$O"/trick.*
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 as() { # NAME, dann Godot-Argumente: eigener Datenordner, also eigener Rechner
-	XDG_DATA_HOME="$O/daten/$1" timeout 120 godot --headless --path . "${@:2}"
+	XDG_DATA_HOME="$O/daten/$1" timeout -k 10 150 godot --headless --path . "${@:2}"
 }
 folder() { echo "$O/daten/$1/godot/app_userdata/Mongo Party"; }
 server() { # LAUF SEKUNDEN
