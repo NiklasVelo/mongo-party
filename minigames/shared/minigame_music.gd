@@ -1,10 +1,10 @@
 class_name MinigameMusic
-## Hintergrundmusik einzelner Minispiele. Läuft in Schleife über den Bus „Musik“ (Lautstärke im
+## Hintergrundmusik einzelner Minispiele. Läuft über den Bus „Musik“ (Lautstärke im
 ## Einstellungsfenster) und endet mit dem Minispiel, an dem sie hängt.
 
-## Rennspiele (Kartrennen, Seifenkistenrennen).
+## Rennspiele (Kartrennen, Seifenkistenrennen). In Schleife.
 const RACE := preload("res://assets/musik/rennen_musik_goofy.mp3")
-## Spring- und Kletterspiele (Jump and Run, Bodenlava).
+## Spring- und Kletterspiele (Jump and Run, Bodenlava). Ohne Schleife: endet nach 2:18.
 const JUMP := preload("res://assets/musik/spring_musik.mp3")
 const VOLUME_DB := -1.9 # 60 % lauter als vorher (-6 dB), Motoren und Hupen bleiben hörbar
 

@@ -12,7 +12,7 @@ dest_files=["res://.godot/imported/spring_musik.mp3-ba62379cc9617260e05e8e17b861
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0
 bpm=0
 beat_count=0
