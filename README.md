@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Schleuder-Mongos“ und „Mongo-Taktik“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Schleuder-Mongos“, „Mongo-Taktik“ und „Chaos-Minigolf“.
 
 ## Ordnerstruktur
 
@@ -1540,6 +1540,49 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   ganze Partie mit Bots, Mondschwerkraft, Verlassen, Zeitablauf, 12 Spieler). Über das echte Netz:
   `tools/schleuder_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]` (alle Rechner sehen denselben
   Punktestand und dieselbe Lage der Teile).
+
+## Chaos-Minigolf
+
+Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegenseitig weg (Kennung
+`chaos_minigolf`, `minigames/chaos_minigolf/`). Idee 19 aus der Ideenliste vom 13.12.2026.
+
+- **Spieler:** 2 bis 12, solo und im Team (die Schläge eines Teams zählen zusammen). Jeder hat einen
+  Ball in seiner Farbe; die eigene Figur steht mit Schläger daneben, läuft dem Ball nach und jubelt
+  am Rand, wenn er drin ist. Third-Person-Kamera hinter dem eigenen Ball.
+- **Steuerung:** Maus zielt (Kamera), `primary` halten lädt die Kraft (die Anzeige pendelt in 2,2 s
+  hoch und wieder runter), loslassen schlägt, `aim` bricht ab. Schlagen darf nur, wessen Ball still
+  liegt. Wer eingelocht hat, schaut mit Q/E (`spectate_prev`/`spectate_next`) den anderen zu.
+- **Drei Bahnen nacheinander** (liegen nebeneinander, `golf_course.gd`), je höchstens 50 s und
+  10 Schläge:
+  1. **Windmühle:** Der einzige Weg führt durch den Durchgang unter der Mühle; steht ein Flügel unten
+     (etwa ein Drittel der Zeit), prallt der Ball ab und wird zurückgehauen. Dahinter Pfosten.
+  2. **Looping:** Eine Wand mit schmalem Kanal, im Kanal der Looping. Ab 6 m/s am Einstieg kommt der
+     Ball herum (danach mit 75 % des Tempos), sonst rollt er zurück.
+  3. **Lava:** Zwei schmale Brücken über ein Lavabecken, vor dem Loch ein Drehbalken. Ein Ball in der
+     Lava schmilzt: zurück zum Ort des letzten Schlags und ein Strafschlag.
+- **Wertung:** je Bahn die Schläge, nicht eingelocht (Zeit um oder 10 Schläge verbraucht) zählt 12.
+  Eine Bahn endet, wenn alle drin sind oder keiner mehr schlagen kann, sonst nach 50 s; dazwischen
+  4,5 s Zwischenstand. Wenigste Schläge insgesamt gewinnt, Gleichstand teilt den Platz.
+- **Physik** (`golf_course.gd`, ohne Autoloads): alles flach in der XZ-Ebene, 4 Unterschritte je
+  Physik-Tick, Banden (Abprall 0,75), Pfosten (1,05), Bälle untereinander (gleiche Masse, 0,92),
+  Rollwiderstand fest + mit dem Tempo. Langsame Bälle zieht das Loch im Umkreis von 0,9 m an, über
+  8 m/s springen sie drüber. Windmühle und Drehbalken hängen nur von der Bahnzeit ab.
+- **Netz:** Der Server rechnet alle Bälle mit Regeln (Loch, Lava, Looping) und schickt alle 50 ms den
+  Zustand (`_rpc_snapshot`: Bahn, Bahnzeit, Restzeit, Lage und Tempo, Zustand und Schläge je Ball).
+  Ein Schlag geht per `_rpc_shot` an den Server (prüft: liegt still, Schläge übrig, Werte endlich,
+  Kraft begrenzt) und an alle (`_rpc_shot_done`). Clients rechnen dazwischen mit derselben Physik
+  ohne Regeln voraus und gleichen sanft an; Ereignisse (`_rpc_holed`, `_rpc_lava`, `_rpc_loop`,
+  `_rpc_hole_end`, `_rpc_hole_start`) kommen zuverlässig. Ältere Zustände über einem neueren
+  Schlag (weniger Schläge), einem Einlochen oder einem laufenden Looping werden verworfen.
+- **Aussehen** (`golf_look.gd`): Kunstrasen auf Sockel, Holzbanden mit weißer Kante, Mühle mit
+  Ziegeldach und drehenden Flügeln, roter Looping, Lava mit dem Lava-Shader, gelber Drehbalken,
+  Loch mit Fahne, Schild hinter dem Loch, Bäume (feste Saat). Alle Materialien beim Laden.
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/chaos_minigolf_test.tscn` (Ausrollen, Banden,
+  Pfosten, Bälle stoßen sich, Loch, Lava, Looping mit und ohne Schwung, Windmühle, Drehbalken,
+  Abschläge für 2 bis 12, Kraftanzeige, Schlagprüfung, alte Zustände, ganze Partien mit 2 und 12
+  Spielern, Teams, Verlassen, Zeitablauf), über das Netz
+  `tools/chaos_minigolf_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dieselben Schläge).
 
 ## Einstellungen
 
