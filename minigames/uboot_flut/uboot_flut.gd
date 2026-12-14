@@ -109,7 +109,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 func start() -> void:
 	_running = true
-	MinigameMusic.play(self, MinigameMusic.SUBMARINE, -4.5) # Song ist lauter abgemischt
+	MinigameMusic.play(self, MinigameMusic.SUBMARINE, -8.9) # lauter abgemischt (-4,5 dB), dazu 40 % leiser (-4,4 dB)
 	_timer = START_DELAY
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
