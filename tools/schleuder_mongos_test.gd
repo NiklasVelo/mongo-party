@@ -5,7 +5,7 @@ extends Node
 ## Geprüft: Anmeldung, Bauwerke (gleich bei gleicher Saat, Pokale, nichts überlappt), Zielhilfe und
 ## Bot-Rechnung, Bauwerke stehen von selbst (Physik), Schüsse und ihre Grenzen, Treffer und Punkte,
 ## Bonus, Abgleich beim Client, eine ganze Partie mit Bots bis zur Rangliste, Mondschwerkraft,
-## Verlassen, Zeitablauf und 12 Spieler.
+## Verlassen, Zeitablauf, 12 Spieler und der Überblick über alle Bahnen in der Auswertung.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/schleuder_mongos/schleuder_mongos.tscn")
@@ -100,6 +100,24 @@ func _knocked_count(game: Game, id: int) -> int:
 	return game._down[id].count(true)
 
 
+## In der Auswertung zeigt die Kamera alle Bahnen (Überblick): Schleuder und Bauwerk jeder Bahn im Bild.
+func _check_overview(game: Game) -> void:
+	game._update_hud()
+	_check(game._view == -1 and game._view_label.text == "Alle Bahnen", "Auswertung beginnt mit dem Überblick")
+	game._place_camera(true)
+	var size := Vector2(game.get_viewport().get_visible_rect().size)
+	var outside: Array = []
+	for id: int in game.players:
+		_check(game._lanes[id][0].visible, "Überblick: Bahn %d sichtbar" % id)
+		var z := Rules.lane_z(game._lane_of[id])
+		for point: Vector3 in [Vector3(-1.5, 0.0, z), Vector3(Rules.FORT_X + 10.0, 0.0, z), Vector3(Rules.FORT_X, 6.0, z)]:
+			var screen := game._camera.unproject_position(point)
+			if game._camera.is_position_behind(point) or not Rect2(Vector2.ZERO, size).has_point(screen):
+				outside.append([id, point])
+	_check(outside.is_empty(), "Überblick (%d Bahnen): alles im Bild, außerhalb: %s" % [game.players.size(), outside])
+	_check(not game._board_label.visible and game._result_label.visible, "Ergebnis statt Punkteliste")
+
+
 # --- Regeln --------------------------------------------------------------------------
 
 func _test_info() -> void:
@@ -161,7 +179,8 @@ func _test_aim() -> void:
 	_check(dots.size() == 10 and dots[0].x > Rules.POUCH.x and dots[9].x > dots[0].x, "Zielhilfe")
 	_check(Rules.knocked(Rules.Mat.WOOD, Vector3(1, 1, 0), Vector3(1.6, 1, 0)) \
 			and not Rules.knocked(Rules.Mat.WOOD, Vector3(1, 1, 0), Vector3(1.2, 1, 0.1)) \
-			and Rules.knocked(Rules.Mat.TARGET, Vector3(1, 1, 0), Vector3(1, 1, 0.6)), "umgeworfen")
+			and Rules.knocked(Rules.Mat.TARGET, Vector3(1, 1, 0), Vector3(1, 1, 0.8)) \
+			and not Rules.knocked(Rules.Mat.TARGET, Vector3(1, 1, 0), Vector3(1.4, 1, 0.6)), "umgeworfen")
 	_done.append("aim")
 
 
@@ -190,7 +209,9 @@ func _test_shots() -> void:
 	game._server_fire(99, 0.5, 0.9)
 	_check(not game._balls.has(99), "Fremde schießen nicht")
 	# Gezielter Schuss auf einen Pokal: es fällt etwas, Punkte kommen
-	var shot := game.bot_aim(2, RandomNumberGenerator.new())
+	var aim_rng := RandomNumberGenerator.new()
+	aim_rng.seed = 1 # ein Schuss, der trifft (nicht jeder gezielte Schuss wirft etwas um)
+	var shot := game.bot_aim(2, aim_rng)
 	game._server_fire(2, shot[0], shot[1])
 	await _wait_landed(game)
 	await _physics(60)
@@ -262,6 +283,7 @@ func _test_full_game() -> void:
 			break
 		await get_tree().physics_frame
 	_check(game._phase == Game.Phase.OVER and game._result_label.visible, "Auswertung zu sehen")
+	_check_overview(game)
 	_check(_finished_count == 0, "zu früh beendet")
 	game._end_timer = 0.0
 	await _physics(2)
@@ -353,5 +375,8 @@ func _test_twelve() -> void:
 	game._place_camera(true)
 	_check(game._lanes[6][0].visible and game._lanes[7][0].visible and not game._lanes[5][0].visible, "Bahnen davor ausblenden")
 	_check(game._board_label.text.count("\n") == 11, "Punkteliste mit 12 Zeilen")
+	# Auswertung: Überblick über alle 12 Bahnen
+	game._on_over(game.players.duplicate(), game.players.map(func(id: int) -> int: return game._score[id]))
+	_check_overview(game)
 	await _stop(game)
 	_done.append("twelve")

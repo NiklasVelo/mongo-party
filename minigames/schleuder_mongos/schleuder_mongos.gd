@@ -23,10 +23,15 @@ const SYNC_INTERVAL := 0.05
 const FULL_INTERVAL := 1.5
 ## Wenn alle fertig sind: so lange noch nachwackeln lassen, dann die Auswertung so lange zeigen.
 const SETTLE_TIME := 2.0
-const END_DELAY := 3.0
+const END_DELAY := 6.0
 ## Figur in der Schleuder bzw. im Flug kleiner (passt in die Schleuder).
 const BALL_SCALE := 0.5
 const STAND_POS := Vector2(-1.5, 0.25)
+## Überblick: Länge einer Bahn (Schleuder bis Ende des Bauwerks), Drehung der Kamera aus der Sicht
+## einer Bahn zur Schleuder hin und Neigung nach unten (Bogenmaß).
+const OVERVIEW_LENGTH := 28.0
+const OVERVIEW_YAW := 0.95
+const OVERVIEW_PITCH := 0.7
 
 var _look := Look.new()
 var _camera: Camera3D
@@ -47,7 +52,7 @@ var _ball_shown: Dictionary = {}
 var _characters: Dictionary = {}
 var _carriers: Dictionary = {} # Spieler -> Node3D (trägt die Figur)
 var _gone: Dictionary = {}
-var _view := 0
+var _view := 0 # gezeigte Bahn (Index in players), in der Auswertung -1 = Überblick über alle Bahnen
 var _pulling := false
 var _pull := Vector2.ZERO
 var _cam_pos := Vector3.ZERO
@@ -90,7 +95,7 @@ var _feed: VBoxContainer
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_hud = $HUD
 	_bot_rng.randomize()
-	_phys_material.friction = 0.8
+	_phys_material.friction = 1.0
 	_phys_material.bounce = 0.05
 	_fort = Rules.build_fort(GameManager.round_seed)
 	var visual := not NetworkManager.is_dedicated_server()
@@ -202,7 +207,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if NetworkManager.is_dedicated_server() or not can_capture_mouse():
 		return
 	if event.is_action_pressed("spectate_next") or event.is_action_pressed("spectate_prev"):
-		_view = posmod(_view + (1 if event.is_action_pressed("spectate_next") else -1), players.size())
+		var step := 1 if event.is_action_pressed("spectate_next") else -1
+		if _phase == Phase.OVER: # in der Auswertung gibt es dazu den Überblick (-1)
+			_view = posmod(_view + 1 + step, players.size() + 1) - 1
+		else:
+			_view = posmod(_view + step, players.size())
 		_pulling = false
 		return
 	var me := local_id()
@@ -554,6 +563,7 @@ func _on_knocked(id: int, hit: PackedInt32Array, score: int, shots: int, bonus: 
 func _on_over(ids: Array, scores: Array) -> void:
 	_phase = Phase.OVER
 	_pulling = false
+	_view = -1 # Überblick über alle Bahnen
 	for i in ids.size():
 		if _score.has(ids[i]):
 			_score[ids[i]] = scores[i]
@@ -701,14 +711,33 @@ func _update_pull() -> void:
 func _place_camera(snap: bool) -> void:
 	if _camera == null:
 		return
-	var view := clampi(_view, 0, players.size() - 1)
-	var z := Rules.lane_z(view)
-	var center_x := 12.0
-	var id: int = players[view]
-	if _flying.get(id, false):
-		center_x = clampf(_ball_shown[id].x - 6.0, 12.0, 40.0)
-	var target_pos := Vector3(center_x, 4.2, z + 16.5)
-	var target_look := Vector3(center_x, 3.6, z)
+	var target_pos: Vector3
+	var target_look: Vector3
+	var z := INF # Überblick: alle Bahnen sichtbar
+	if _view >= 0:
+		var view := mini(_view, players.size() - 1)
+		z = Rules.lane_z(view)
+		var center_x := 12.0
+		var id: int = players[view]
+		if _flying.get(id, false):
+			center_x = clampf(_ball_shown[id].x - 6.0, 12.0, 40.0)
+		target_pos = Vector3(center_x, 4.2, z + 16.5)
+		target_look = Vector3(center_x, 3.6, z)
+		if id != local_id():
+			show_spectating(id)
+	else:
+		# Schräg von vorn links oben: die Bahnen staffeln sich nach hinten. Blickpunkt zwischen allen
+		# Bahnen, so weit weg, dass alle (Schleuder bis Bauwerk) in Breite und Höhe ins Bild passen.
+		var depth := -Rules.lane_z(players.size() - 1)
+		# Vordere Bahnen wirken größer: Blickpunkt etwas vor die Mitte
+		target_look = Vector3(OVERVIEW_LENGTH / 2.0, 1.0, -depth * 0.3)
+		var across := OVERVIEW_LENGTH * cos(OVERVIEW_YAW) + depth * sin(OVERVIEW_YAW) + 6.0
+		var along := OVERVIEW_LENGTH * sin(OVERVIEW_YAW) + depth * cos(OVERVIEW_YAW)
+		var tilt := tan(deg_to_rad(_camera.fov / 2.0))
+		var aspect := get_viewport().get_visible_rect().size.aspect()
+		var distance := 0.7 * maxf(across / (tilt * aspect), (along * sin(OVERVIEW_PITCH) + 8.0) / tilt)
+		target_pos = target_look + Vector3(-sin(OVERVIEW_YAW) * cos(OVERVIEW_PITCH), sin(OVERVIEW_PITCH),
+				cos(OVERVIEW_YAW) * cos(OVERVIEW_PITCH)) * distance
 	var weight := 1.0 if snap else 0.08
 	_cam_pos = _cam_pos.lerp(target_pos, weight)
 	_cam_look = _cam_look.lerp(target_look, weight)
@@ -717,8 +746,6 @@ func _place_camera(snap: bool) -> void:
 	# Bahnen vor der gezeigten (zur Kamera hin) verdecken sie: ausblenden
 	for other: int in _lanes:
 		_lanes[other][0].visible = _lanes[other][0].position.z <= z + 0.1
-	if id != local_id():
-		show_spectating(id)
 
 
 func _empty_lane(z: float) -> Node3D:
@@ -749,16 +776,17 @@ func _build_hud() -> void:
 	_hint_label = _label(19, Color(0.92, 0.92, 0.92))
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_hint_label, 0.5, 1.0, -620, -72, 620, -14)
-	_result_label = _label(22, Color.WHITE)
+	_result_label = _label(19, Color.WHITE)
 	var backing := StyleBoxFlat.new()
 	backing.bg_color = Color(0.05, 0.06, 0.08, 0.7)
 	backing.set_corner_radius_all(10)
 	backing.set_content_margin_all(14)
 	_result_label.add_theme_stylebox_override("normal", backing)
+	_result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_result_label.visible = false
-	_place(_result_label, 0.5, 0.5, 0, 0, 0, 0)
-	_result_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_result_label.grow_vertical = Control.GROW_DIRECTION_BOTH
+	# Oben rechts statt der Punkteliste, damit der Überblick über die Bahnen frei bleibt
+	_place(_result_label, 1.0, 0.0, -20, 14, -20, 14)
+	_result_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_feed = VBoxContainer.new()
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(_feed, 0.0, 0.0, 20, 90, 460, 330)
@@ -805,12 +833,15 @@ func _update_hud() -> void:
 	for id: int in order:
 		lines.append("%s  %d" % [get_player_name(id), _score[id]])
 	_board_label.text = "\n".join(lines)
-	var view := clampi(_view, 0, players.size() - 1)
-	var owner: int = players[view]
-	_view_label.text = "Deine Bahn" if owner == me else "Bahn von %s" % get_player_name(owner)
+	_board_label.visible = _phase != Phase.OVER
+	if _view < 0:
+		_view_label.text = "Alle Bahnen"
+	else:
+		var owner: int = players[mini(_view, players.size() - 1)]
+		_view_label.text = "Deine Bahn" if owner == me else "Bahn von %s" % get_player_name(owner)
 	if _phase == Phase.OVER:
-		_hint_label.text = ""
-	elif playing and owner == me and _can_shoot(me):
+		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln")
+	elif playing and _view >= 0 and players[mini(_view, players.size() - 1)] == me and _can_shoot(me):
 		_hint_label.text = Keybinds.fill("{primary} gedrückt halten und nach hinten ziehen, loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen")
 	else:
 		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln")

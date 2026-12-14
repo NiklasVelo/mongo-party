@@ -21,7 +21,7 @@ const MIN_ANGLE := -0.35
 const MAX_ANGLE := 1.45
 ## Die Figur als Geschoss: Kugel, Masse (Bauteile wiegen um 1).
 const BALL_RADIUS := 0.45
-const BALL_MASS := 6.0
+const BALL_MASS := 5.0
 ## Ein Schuss ist vorbei, wenn die Figur so lange (fast) ruht oder nach FLIGHT_MAX.
 const REST_SPEED := 0.5
 const REST_TIME := 0.6
@@ -31,16 +31,18 @@ const OUT_X := 62.0
 ## Wo die Bauwerke anfangen (x) und wie breit ein Turm ist.
 const FORT_X := 16.0
 const TOWER_GAP := 3.6
+## Breite der Pfeiler (breiter = kippen schwerer).
+const PILLAR_WIDTH := 0.45
 ## Ab dieser Verschiebung (m) oder Drehung (rad) zählt ein Teil als umgeworfen.
 const MOVE_LIMIT := 0.5
 const TURN_LIMIT := 0.4
-const TARGET_MOVE_LIMIT := 0.35
-const TARGET_TURN_LIMIT := 0.5
+const TARGET_MOVE_LIMIT := 0.5
+const TARGET_TURN_LIMIT := 0.7
 ## Punkte je Teil und Bonus je übrigem Schuss, wenn alle Pokale einer Bahn gefallen sind.
 const POINTS := { Mat.WOOD: 10, Mat.STONE: 20, Mat.ICE: 5, Mat.TARGET: 50 }
 const BONUS_PER_SHOT := 40
 ## Dichte (Masse je m² Vorderfläche).
-const DENSITY := { Mat.WOOD: 1.0, Mat.STONE: 2.6, Mat.ICE: 0.6, Mat.TARGET: 0.8 }
+const DENSITY := { Mat.WOOD: 1.4, Mat.STONE: 2.6, Mat.ICE: 0.8, Mat.TARGET: 1.0 }
 ## Mutation „Mondschwerkraft“: so viel der normalen Schwerkraft.
 const MOON_GRAVITY := 0.4
 ## Größe eines Pokals (Kollisionskasten).
@@ -75,8 +77,8 @@ static func build_fort(seed_value: int) -> Array:
 			var mat := _floor_material(rng, f)
 			var height := rng.randf_range(1.3, 1.7)
 			# Zwei Pfeiler, oben ein Brett; dazwischen ein Pokal (oder ein Klotz)
-			_add(pieces, mat, Vector2(x - 0.95, base + height / 2.0), Vector2(0.35, height))
-			_add(pieces, mat, Vector2(x + 0.95, base + height / 2.0), Vector2(0.35, height))
+			_add(pieces, mat, Vector2(x - 0.95, base + height / 2.0), Vector2(PILLAR_WIDTH, height))
+			_add(pieces, mat, Vector2(x + 0.95, base + height / 2.0), Vector2(PILLAR_WIDTH, height))
 			if f == 0 or rng.randf() < 0.6:
 				_add(pieces, Mat.TARGET, Vector2(x, base + TARGET_SIZE.y / 2.0), TARGET_SIZE)
 			elif rng.randf() < 0.7:
