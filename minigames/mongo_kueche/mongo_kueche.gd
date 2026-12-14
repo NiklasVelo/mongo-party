@@ -14,6 +14,10 @@ extends Minigame
 ## „Station benutzen“ und „schneiden“; der Server prüft Abstand (gemeldete Position) und Regeln.
 ## Bewegung der Küche, Bestellplan, Laster-Ereignisse und Sahurs Weg folgen aus Saat und Uhr und
 ## werden überall gleich gerechnet.
+##
+## Hilfen (minigames/shared/game_help.gd): Startmeldung mit Team, beim ersten Mal die Kette
+## „Zutat → schneiden/braten → Teller → Ausgabe“, darunter der nächste Schritt passend zur Hand,
+## Warnung, bevor Fleisch verbrennt, und ein Schild über der Ausgabe, sobald ein Gericht fertig ist.
 
 const R := preload("res://minigames/mongo_kueche/kueche_rules.gd")
 const Look := preload("res://minigames/mongo_kueche/kueche_look.gd")
@@ -21,6 +25,9 @@ const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const BotLevel := preload("res://core/bot_level.gd")
 const Teams := preload("res://core/teams.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+## So lange steht der nächste Schritt für alle unten; wer gerade etwas Halbfertiges trägt, sieht ihn länger.
+const HELP_STEP_TIME := 40.0
 
 const SYNC_MIN := 0.1
 const SYNC_MAX := 0.5
@@ -86,6 +93,9 @@ var _orders_box: VBoxContainer
 var _feed: VBoxContainer
 var _message_time := 0.0
 var _orders_shown := ""
+var _help: CanvasLayer
+var _serve_marked := false
+var _kitchen_hint_after_card := false # Küchen-Ansage kommt nach der Karte (sonst liegt sie darunter)
 
 # Bot
 var _bot_timer := 0.0
@@ -173,12 +183,16 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		_camera.current = true
 		_update_camera(1.0)
 		_build_hud()
-		_show_message("%s\n%s" % [R.KITCHEN_NAMES[variant], R.KITCHEN_HINTS[variant]], 6.0)
+	_help = GameHelp.make(self, "mongo_kueche")
+	_help.intro_center = 0.56 # unter der Küchen-Ansage (oben in der Mitte)
 
 
 func start() -> void:
 	_running = true
 	clock = 0.0
+	# Erst jetzt: in setup() lief die Ansage hinter dem Ladescreen ab
+	_show_message("%s\n%s" % [R.KITCHEN_NAMES[variant], R.KITCHEN_HINTS[variant]], 6.0)
+	_start_help()
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
 	if is_server():
@@ -496,12 +510,14 @@ func _on_event(kind: String, k: int, recipe: int, points: int, id: int) -> void:
 			if mine:
 				_add_feed("%s serviert: +%d" % [dish, points], Color(0.6, 1.0, 0.6))
 				Sfx.play("richtig", -4.0)
+				_help.explain_once("serviert", "Serviert! Je schneller, desto mehr Trinkgeld.")
 			else:
 				_add_feed("%s: %s (+%d)" % [_kitchen_name(k), dish, points], Color(0.85, 0.85, 0.85))
 		"expired":
 			if mine:
 				_add_feed("%s ist verfallen: %d" % [dish, points], Color(1.0, 0.5, 0.4))
 				Sfx.play("falsch", -6.0)
+				_help.explain_once("verfallen", "Bestellung verfallen: %d Punkte! Der Balken links zeigt, wie lange ein Gast wartet." % points)
 		"wrong":
 			if id == local_id():
 				_show_message("%s hat niemand bestellt!" % dish if recipe >= 0 else "Das ist kein fertiges Gericht!", 1.6)
@@ -524,6 +540,9 @@ func _on_bonk(id: int, dir: Vector3) -> void:
 func _on_game_over(fair: Array) -> void:
 	_running = false
 	_game_over = true
+	_help.clear()
+	if _center_label:
+		_center_label.visible = true
 	NetworkManager.log_info("Küchen-Ende (%s): Punkte %s, Gerichte %s" % [R.KITCHEN_NAMES[variant], fair, served])
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
@@ -1157,6 +1176,90 @@ func _update_hud(delta: float) -> void:
 		_hand_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: andere Küche")
 		show_spectating(members[_cam_kitchen][0] if not members[_cam_kitchen].is_empty() else -1)
 	_update_orders()
+	_update_help(hand if own else "")
+
+
+# --- Hilfen ------------------------------------------------------------------------------------
+
+func _start_help() -> void:
+	var own := _avatars.local_avatar
+	var team := ""
+	var color := Color.WHITE
+	if own and kitchen_of.has(own.player_id):
+		var k: int = kitchen_of[own.player_id]
+		if is_team_mode():
+			team = "Du kochst für %s." % Teams.team_name(k)
+			color = Teams.team_color(k)
+		else:
+			team = "Du hast deine eigene Küche."
+			color = NetworkManager.get_player_color(own.player_id)
+		team += " Heute: %s." % R.KITCHEN_NAMES[variant]
+	var steps: Array = [
+		"Zutat aus der Kiste holen ({interact}). Tomate, Salat und Käse aufs Brett, {primary} halten: schneiden.",
+		"Fleisch auf den Herd: Es brät von selbst. Rechtzeitig runter, sonst verbrennt es!",
+		"Fertiges auf einen Teller legen und den Teller zur Ausgabe bringen. Die Bestellungen stehen links.",
+	] if own else []
+	_kitchen_hint_after_card = _help.intro("Kocht die Bestellungen links und bringt sie zur Ausgabe!", team, color, steps)
+
+
+## Nächster Schritt passend zur Hand, Warnung vor verbranntem Fleisch, Schild über der Ausgabe.
+func _update_help(hand: String) -> void:
+	if not _running or _game_over:
+		return
+	_center_label.visible = not _help.is_card_open()
+	if _kitchen_hint_after_card and not _help.is_card_open():
+		_kitchen_hint_after_card = false
+		_show_message("%s\n%s" % [R.KITCHEN_NAMES[variant], R.KITCHEN_HINTS[variant]], 5.0)
+	var text := _next_step(hand)
+	var early: bool = _help.elapsed < HELP_STEP_TIME
+	var urgent := hand.ends_with(":v") or R.recipe_of(hand) >= 0
+	_help.step(text if early or urgent else "")
+	# Fleisch auf dem Herd der eigenen Küche
+	var row: Array = items[_cam_kitchen] if _cam_kitchen < items.size() else []
+	for s in row.size():
+		if stations[s]["type"] != R.Station.STOVE:
+			continue
+		var item: String = row[s]
+		if R.state_of(item) == "b":
+			_help.explain_once("fleisch_fertig", "Fleisch ist gar! Schnell vom Herd ({interact}), sonst verbrennt es.")
+		elif R.state_of(item) == "v":
+			_help.explain_once("fleisch_verbrannt", "Verbrannt! Verbranntes Fleisch gehört in den Müll.")
+	# Gericht fertig: Schild über der Ausgabe (eins für beide Ausgabe-Felder, sie liegen nebeneinander)
+	var ready := R.recipe_of(hand) >= 0
+	if ready != _serve_marked and _cam_kitchen < _kitchens.size():
+		_serve_marked = ready
+		var nodes: Array = _kitchens[_cam_kitchen]["stations"]
+		for s in stations.size():
+			if stations[s]["type"] != R.Station.SERVE:
+				continue
+			var station: Node3D = (nodes[s] as Node3D).get_parent()
+			if ready:
+				_help.add_marker(station, "Ausgabe ▼", Color(0.6, 1.0, 0.6), 2.2, false)
+			else:
+				_help.remove_marker(station)
+			break
+
+
+## Was mit dem, was man trägt, als Nächstes zu tun ist.
+func _next_step(hand: String) -> String:
+	if hand == "":
+		return "Hol eine Zutat aus einer Kiste ({interact}) oder einen Teller vom Stapel."
+	if R.is_plate(hand):
+		if R.recipe_of(hand) >= 0:
+			return "%s ist fertig: ab zur Ausgabe ({interact})!" % R.describe(hand)
+		if R.plate_parts(hand).is_empty():
+			return "Leerer Teller: Geh zu einer fertigen Zutat und leg sie drauf ({interact})."
+		return "Noch nicht fertig: Leg die fehlenden Zutaten aus der Bestellung drauf."
+	var ingredient := R.ingredient_of(hand)
+	match R.state_of(hand):
+		"v":
+			return "Verbrannt! Ab in den Müll ({interact})."
+		"r":
+			if R.CHOP.has(ingredient):
+				return "Aufs Brett legen ({interact}), dann {primary} halten: schneiden."
+			if R.COOK.has(ingredient):
+				return "Auf den Herd legen ({interact}). Rechtzeitig wieder runter, sonst verbrennt es!"
+	return "Fertig zum Anrichten: Leg es auf einen Teller ({interact})."
 
 
 func _station_text(s: int) -> String:

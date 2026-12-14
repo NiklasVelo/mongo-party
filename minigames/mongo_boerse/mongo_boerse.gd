@@ -8,12 +8,21 @@ extends Minigame
 ## Netz: Den Markt führt allein der Server (market.gd). Clients schicken nur Klicks
 ## (_rpc_trade, _rpc_crash) und bekommen alle TICK Sekunden Kurse und Kontostände (_rpc_state),
 ## Gerüchte nur der jeweilige Spieler selbst. Die Startkurse folgen aus der Saat der Runde.
+##
+## Hilfen (minigames/shared/game_help.gd): Startmeldung, beim ersten Mal die drei Bausteine
+## (Handeln, Gerüchte/Eilmeldungen, Crash), Bestätigung jedes eigenen Handels an der Aktienzeile,
+## Erklärung beim ersten Gerücht, ersten Crash-Alarm und in der wilden Schlussphase, ein Hinweis
+## auf den Crash-Knopf, falls ihn jemand nach einer Weile noch nicht benutzt hat.
 
 const Market := preload("res://minigames/mongo_boerse/market.gd")
 const BoerseHud := preload("res://minigames/mongo_boerse/boerse_hud.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const HELP_STEP_TIME := 20.0
+## Wer bis dahin nicht gecrasht hat, bekommt den Knopf gezeigt.
+const HELP_CRASH_AT := 30.0
 
 const TRADE_TIME := 90.0
 const TICK := 0.25
@@ -62,6 +71,7 @@ var _bot_crash_at := 0.0
 var _bot_rumor: Dictionary = {}
 var _bot_alarm := -1
 var _bot_trades := 0
+var _help: CanvasLayer
 
 
 # --- Lebenszyklus ----------------------------------------------------------------------
@@ -82,6 +92,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_hud.crash_pressed.connect(_request_crash)
 	_hud.visible = false # erst nach dem Countdown, sonst liegt es über dem Intro
 	_bot_crash_at = randf_range(20.0, 60.0)
+	_help = GameHelp.make(self, "mongo_boerse")
+	_help.intro_center = 0.52
+	# Unter dem Handelsbildschirm ist Platz (dort stehen nur die Händler)
+	_help.step_bottom = 48.0
+	_help.note_top = 0.8
 	_refresh_hud()
 
 
@@ -92,6 +107,14 @@ func start() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_hud.add_news("Die Börse ist offen! Kaufen, verkaufen, Gerüchten glauben … oder nicht.", Color.WHITE)
 	_refresh_hud()
+	var steps: Array = [
+		"Grüne Knöpfe kaufen, rote verkaufen. Die Tabelle zeigt Kurs und deine Stückzahl.",
+		"Eilmeldungen lassen Kurse springen. Gerüchte (nur für dich) kommen vorher, stimmen aber nicht immer.",
+		"Einmal pro Runde: Crash auf eine Aktie. Sie stürzt %d s später ab, die anderen sehen erst %d s vorher eine Warnung." % [
+				int(CRASH_DELAY), int(CRASH_WARN)],
+	] if is_participant() else []
+	_help.intro("Kauf, was steigt, verkauf vor dem Absturz!", "Am Ende zählt dein Vermögen: Bargeld + Aktien.",
+			Color(0.6, 0.85, 1), steps)
 
 
 func on_player_left(id: int) -> void:
@@ -113,6 +136,7 @@ func _process(delta: float) -> void:
 			Sfx.countdown(before, TRADE_TIME - _elapsed, self)
 		_bot_tick(delta)
 	_hud.set_time(TRADE_TIME - _elapsed, _running)
+	_update_help()
 	if is_server() and _running and GameManager.phase == GameManager.Phase.PLAYING:
 		for id: int in _trade_budget:
 			_trade_budget[id] = minf(TRADES_PER_SECOND, _trade_budget[id] + delta * TRADES_PER_SECOND)
@@ -262,12 +286,20 @@ func _apply_state(elapsed: float, prices: PackedFloat32Array, books: Dictionary)
 @rpc("authority", "call_remote", "reliable")
 func _rpc_rumor(text: String, stock: int, up: bool) -> void:
 	_hud.add_rumor(text)
+	_help.explain_once("geruecht", "Ein Gerücht nur für dich (rechts): Es kündigt die nächste Eilmeldung an, stimmt aber nicht immer.")
 	Sfx.play("pieps", -12.0, 0.0, self)
 	_bot_rumor = { "stock": stock, "up": up, "time": _elapsed }
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_traded(stock: int, amount: int) -> void:
+	if _hud and stock >= 0 and stock < _prices.size() and amount != 0:
+		var cost := absf(amount) * _prices[stock]
+		var short: String = Market.STOCKS[stock]["short"]
+		if amount > 0:
+			_hud.show_trade(stock, "+%d %s   −%s" % [amount, short, BoerseHud.money(cost)], Color(0.55, 1, 0.6))
+		else:
+			_hud.show_trade(stock, "−%d %s   +%s" % [-amount, short, BoerseHud.money(cost)], Color(1, 0.75, 0.5))
 	if CmdLine.has_flag("bot"):
 		_bot_trades += 1
 		NetworkManager.log_info("Mongo-Börse: Handel %s %+d" % [Market.STOCKS[stock]["short"], amount])
@@ -287,6 +319,7 @@ func _rpc_warning(stock: int, seconds: float) -> void:
 
 func _on_warning(stock: int, seconds: float) -> void:
 	_hud.show_warning("CRASH-ALARM: %s stürzt gleich ab!" % Market.stock_name(stock), seconds)
+	_help.explain_once("alarm", "Crash-Alarm: Wer diese Aktie hat, sollte sie jetzt schnell verkaufen!")
 	Sfx.play("sirene", -10.0, 0.0, self)
 	_bot_alarm = stock
 
@@ -294,6 +327,22 @@ func _on_warning(stock: int, seconds: float) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _rpc_news(text: String, stock: int, crash: bool) -> void:
 	_on_news(text, stock, crash)
+
+
+## Hinweiszeile in den ersten Sekunden, Crash-Knopf zeigen, Schlussphase ansagen.
+func _update_help() -> void:
+	if _help == null:
+		return
+	var trading := _running and is_participant()
+	_help.step("Grün kauft (+1, +10, Max), rot verkauft (−1, Alle). Der lila Knopf ist dein Crash." \
+			if trading and _help.elapsed < HELP_STEP_TIME else "")
+	if not trading:
+		return
+	if _crash_ready and _elapsed >= HELP_CRASH_AT and _elapsed + CRASH_DELAY < TRADE_TIME - 1.0 \
+			and _help.explain_once("crash", "Tipp: Der lila Knopf „Crash“ lässt einmal pro Runde eine Aktie abstürzen."):
+		_hud.pulse_crash(3.0)
+	if TRADE_TIME - _elapsed <= FINAL_TIME:
+		_help.explain_once("schluss", "Letzte %d Sekunden: Die Kurse schwanken jetzt stärker!" % int(FINAL_TIME))
 
 
 func _on_news(text: String, stock: int, crash: bool) -> void:
@@ -310,6 +359,7 @@ func _rpc_game_over(worths: Dictionary) -> void:
 
 func _on_game_over(worths: Dictionary) -> void:
 	_running = false
+	_help.clear()
 	_elapsed = TRADE_TIME
 	Sfx.play("gong", -8.0, 0.0, self)
 	var best := -INF

@@ -13,6 +13,10 @@ extends Minigame
 ## nur Eingaben (Ruder, Zielrichtung, Laden, Feuer, Entern, Säbel) und zeigen den Zustand, den der
 ## Server 20-mal pro Sekunde schickt; die Schiffe laufen dabei über den Netz-Sync (RemoteMotion,
 ## Standard Extrapolation wie bei den Fahrzeugen). Kugeln fliegen auf allen Rechnern gleich.
+##
+## Hilfen (minigames/shared/game_help.gd): Rolle und Schiff groß zum Start, beim ersten Mal die drei
+## Goldquellen, in den ersten Sekunden der nächste Schritt der eigenen Rolle, Erklärung der
+## Schatzbucht („nur allein“), wenn sie zum ersten Mal zählt, und Wegweiser zu Bucht und Truhen.
 
 const Rules := preload("res://minigames/piratenschiffe/schiff_rules.gd")
 const Look := preload("res://minigames/piratenschiffe/schiff_look.gd")
@@ -22,6 +26,10 @@ const RemoteMotion := preload("res://core/remote_motion.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const Explosion := preload("res://core/explosion.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+## So lange zeigt die Hinweiszeile den nächsten Schritt der eigenen Rolle bzw. der Wegweiser die Bucht.
+const HELP_STEP_TIME := 25.0
+const HELP_BAY_TIME := 40.0
 
 ## Schiffsnamen und -farben (wie die Teams in info.tres, auch wenn das Spiel selbst einteilt)
 const SHIP_NAMES: Array[String] = ["Die Rotbärte", "Die Seeteufel", "Die Krakenbande", "Die Möwenschrecks"]
@@ -131,6 +139,8 @@ var _role_label: Label
 var _load_label: Label
 var _feed: VBoxContainer
 var _wave_time := 0.0
+var _help: CanvasLayer
+var _bay_marker: Node3D
 
 # Nur Testbots
 var _bot := false
@@ -191,6 +201,8 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_update_visuals(0.0)
 	_place_camera(0.0, true)
 	_build_hud()
+	_help = GameHelp.make(self, "piratenschiffe")
+	_help.step_bottom = 140.0 # über Rolle, Kanone und Tastenzeile
 
 
 func start() -> void:
@@ -200,6 +212,7 @@ func start() -> void:
 		_timer = ROUND_TIME
 		_on_fight()
 		rpc_clients(&"_rpc_fight")
+	_start_help()
 
 
 func on_player_left(id: int) -> void:
@@ -1013,6 +1026,9 @@ func _on_chest(chest_id: int, pos: Vector3) -> void:
 	chest["node"] = node
 	_add_feed("Eine Schatztruhe treibt im Meer!")
 	Sfx.play("item_da", -8.0)
+	if _help:
+		_help.add_marker(node, "Truhe ▼", Look.GOLD, 3.2)
+		_help.explain_once("truhe", "Eine Truhe treibt im Meer: Hinsegeln und einsammeln, +%d Gold!" % int(CHEST_GOLD))
 
 
 func _on_chest_taken(chest_id: int, ship_index: int) -> void:
@@ -1023,6 +1039,8 @@ func _on_chest_taken(chest_id: int, ship_index: int) -> void:
 	_chests.erase(chest_id)
 	var node: Node3D = chest.get("node")
 	if node and is_instance_valid(node):
+		if _help:
+			_help.remove_marker(node)
 		Look.burst(_effects, node.global_position + Vector3(0, 0.8, 0), Look.GOLD, 20, 5.0, 0.16, 0.8)
 		Sfx.play_at("fund", node.global_position, 0.0, 30.0)
 		node.queue_free()
@@ -1035,6 +1053,8 @@ func _on_end(gold: Array) -> void:
 	final_gold = gold.duplicate()
 	for i in mini(gold.size(), _ships.size()):
 		_ships[i]["gold"] = float(gold[i])
+	if _help:
+		_help.clear()
 	if _center_label:
 		_center_label.text = "Feuer einstellen!"
 		Sfx.play("gong", -4.0)
@@ -1753,6 +1773,62 @@ func _build_hud() -> void:
 	_update_hud()
 
 
+## Rolle und Schiff groß zum Start (auf jedem Rechner selbst, nichts geht übers Netz).
+func _start_help() -> void:
+	if _help == null:
+		return
+	var person := _local_person()
+	if person.is_empty():
+		_help.intro("Die Schiffe kämpfen um Gold. Wer am Ende am meisten hat, gewinnt.")
+		return
+	var ship: Dictionary = _ships[person["ship"]]
+	var goal: String = {
+		"helm": "Du bist STEUERMANN: Segel in die Schatzbucht und dreh die Kanonen zum Gegner!",
+		"gunner": "Du bist KANONIER: 3× {primary} laden, dann {primary}: Feuer!",
+		"solo": "Du bist KAPITÄN: {move} segeln, 3× {primary} laden, dann Feuer!",
+	}.get(person["role"], "Sammelt mehr Gold als die anderen Schiffe!")
+	_help.intro(goal, "Dein Schiff: %s" % ship["name"], ship["color"], [
+		"Gold gewinnt: Die Schatzbucht (Bojenring um die Insel) zahlt, aber nur, solange ihr allein drin seid.",
+		"Kanonen: 3× {primary} laden, dann {primary} feuern. Treffer und versenkte Schiffe geben auch Gold.",
+		"Gegner direkt daneben: {interact} entert, drüben plündert {primary} seine Truhe. Treibende Truhen einsammeln!",
+	])
+	if person["role"] != "gunner":
+		_bay_marker = Node3D.new()
+		_effects.add_child(_bay_marker)
+		_bay_marker.position = Vector3(0, 2.0, 0)
+		_help.add_marker(_bay_marker, "Schatzbucht ▼", Color(1, 0.85, 0.35), 4.0)
+
+
+## Nächster Schritt der eigenen Rolle (erste Sekunden), Bucht-Regel und Entern erklären.
+func _update_help(person: Dictionary) -> void:
+	if _help == null:
+		return
+	if _state != State.FIGHT or person.is_empty():
+		_help.step("")
+		return
+	var ship_index: int = person["ship"]
+	if _zone_owner == ship_index:
+		_help.explain_once("bucht", "Ihr haltet die Schatzbucht: +%d Gold pro Sekunde, solange ihr allein drin seid!" % int(ZONE_GOLD * (2.0 if _rush else 1.0)))
+	elif _zone_owner == -2:
+		_help.explain_once("umkaempft", "Schatzbucht umkämpft: Sie zahlt nur, wenn ein Schiff allein drin liegt. Vertreibt die anderen!")
+	if _bay_marker and (_help.elapsed > HELP_BAY_TIME or _zone_owner == ship_index):
+		_help.remove_marker(_bay_marker)
+		_bay_marker.queue_free()
+		_bay_marker = null
+	if int(person["mode"]) == Mode.DECK and person["role"] != "helm" and _board_target(ship_index) >= 0:
+		_help.explain_once("entern", "Gegner direkt neben euch: {interact} zum Entern, drüben {primary}: Gold plündern!")
+	var text := ""
+	if _help.elapsed < HELP_STEP_TIME and int(person["mode"]) == Mode.DECK:
+		match person["role"]:
+			"helm":
+				text = "{move_forward} Segel setzen, {move_left} / {move_right} lenken: ab in den Bojenring um die Insel!"
+			_:
+				var steps := int(person["load"])
+				text = "Geladen! Ziel mit der Maus auf ein Schiff, {primary}: Feuer!" if steps >= LOAD_STEPS \
+						else "{primary} drücken: Kanone laden (%d/%d)" % [steps, LOAD_STEPS]
+	_help.step(text)
+
+
 func _update_hud() -> void:
 	if _status_label == null:
 		return
@@ -1765,6 +1841,7 @@ func _update_hud() -> void:
 	_status_label.text = "%d:%02d   ·   %s%s" % [seconds / 60, seconds % 60, zone, "   ·   GOLDRAUSCH" if _rush else ""]
 	_update_scores()
 	var person := _local_person()
+	_update_help(person)
 	if person.is_empty():
 		_role_label.text = ""
 		_load_label.text = ""

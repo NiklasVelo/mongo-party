@@ -338,6 +338,37 @@ Tests: `godot --headless --path . --script tools/emote_test.gd`.
   („Leertaste“), `{move}` zu „WASD“, `{move_forward.1}` nur zur ersten Belegung. Im HUD per
   `Keybinds.fill("{reload}: nachladen")`, `controls` füllt der Ladescreen selbst.
 
+## Hilfen im Spiel
+
+Damit man einen Modus beim ersten Spielen sofort versteht (Konzept: `docs/konzept-verstaendlichkeit.md`,
+Variante A), gibt es eine eigene Schicht `minigames/shared/game_help.gd`. Sie liegt über dem HUD eines
+Minispiels, ändert keine Regeln, schickt nichts übers Netz und gehört nicht zum Kern. Eingebaut in
+Mongo-Küche, Stichfest, Piratenschiffe, Mongo-Imbiss, Mongo-Börse und Ritterturnier.
+
+```gdscript
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+_help = GameHelp.make(self, "mein_spiel")          # in setup()
+_help.intro("Ziel in einem Satz", "Team Gold", farbe, ["Schritt 1", "Schritt 2", "Schritt 3"])  # in start()
+```
+
+| Baustein | Aufruf | Was man sieht |
+|---|---|---|
+| Startmeldung | `intro(ziel, team, farbe, schritte)` | Ziel groß in der Mitte, darunter Team bzw. Rolle in deren Farbe, 4,5 s. **In `start()` aufrufen**, in `setup()` läuft sie hinter dem Ladescreen ab. |
+| Erklärung beim ersten Mal | (in `intro`) | Hat der Spieler den Modus auf diesem Rechner noch nie gespielt, wird daraus eine Karte „So geht's“ mit bis zu drei Schritten (12 s, Klick oder Taste schließt). Gemerkt in `user://hilfen.cfg`. Ohne Schritte (z. B. für Zuschauer) nie. |
+| Hinweiszeile | `step(text)` | Eine kurze Zeile unten (`step_bottom`), der nächste Schritt passend zur Lage; `""` blendet sie aus. Wartet, solange die Karte offen ist. |
+| Erklären, wenn es zuschlägt | `explain_once(key, text)` | Mitteilung oben in der Mitte, einmal pro Runde je `key`, weitere warten. |
+| Wegweiser | `add_marker(ziel, text, farbe)` | Schild über einem `Node3D` (durch Wände sichtbar, in jeder Entfernung gleich groß; dieselbe Material-Variante wie die Namen über den Figuren), am Bildschirmrand ein Pfeil, wenn das Ziel außer Sicht ist. Verschwindet mit dem Ziel. |
+| Rückmeldung | `float_text(knoten, "+5 T", farbe)` | Text steigt über dem Knoten auf und verblasst. |
+
+- Alle Texte gehen durch `Keybinds.fill`, also mit Platzhaltern schreiben (`{primary}`).
+- `elapsed` zählt die Sekunden seit `intro()`; damit zeigen die Spiele Hinweise nur in den ersten
+  Sekunden. `clear()` räumt am Spielende alles weg.
+- Mutationen: Texte, die eine Mutation betrifft, fragen sie selbst ab (Imbiss: Rattenplage).
+- Auf dem dedizierten Server baut die Schicht nichts auf, alle Aufrufe sind folgenlos. Ohne Bildschirm
+  (Tests, `--headless`) merkt sie sich Gesehenes nur im Speicher, damit ein Testlauf auf dem eigenen
+  Rechner keine Erklärungen „verbraucht“; Testbots (`--bot`) kennen jeden Modus.
+- Test: `godot --headless --path . res://tools/hilfen_test.tscn`.
+
 ## Zuschauen
 
 - Wer ausgeschieden ist und jemandem folgt, sieht oben „Du schaust zu: <Name>“ in dessen

@@ -670,6 +670,7 @@ Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (nur s
 Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos; der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
+- **Hilfen im Spiel** (`minigames/shared/game_help.gd`, siehe `docs/framework.md`, „Hilfen im Spiel“): Startmeldung „Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!“ samt Hinweis aufs K.-o. Kennt ein Teilnehmer das Turnier noch nicht (sein Rechner meldet das in `setup()`), gibt es vor dem ersten Duell einen **Probe-Ritt** für alle (`PRACTICE_TIME` = 10 s): Jeder sieht den eigenen Zeiger, {primary}/{jump} zeigt „Volltreffer“, „Treffer“ … Das zählt nicht, die Turnierregeln bleiben gleich. Dazu Erklärungen beim eigenen ersten Duell, beim ersten Abwurf und beim Ausscheiden.
 - **Ablauf:** Zwei Ritter reiten auf einer Sandbahn mit Planke in der Mitte aufeinander zu (links an
   links vorbei), alle anderen sitzen auf der Tribüne. Ansage 3 s (ab 9 Spielern 2 s), dann trabt
   das Pferd an und ist nach 2,5 s in der Mitte. Während des Anritts pendelt unten ein Zeiger über
@@ -729,6 +730,7 @@ Kartenspiel mit Stichansage an einem runden Tisch auf einem Schiffsdeck (Kennung
 `minigames/stichfest/`). **Idee und erste Fassung von Nico** (GitHub: nicolasbecker2605-lab),
 für Mongo Party angepasst.
 
+- **Hilfen im Spiel:** Startmeldung, beim ersten Mal eine Karte mit Ansage, Spielregeln und Wertung; in der Ansage-Phase steht die Wertung unten („Genau getroffen: 10 + 5 je Stich · daneben: −5 je Stich · Ansage 0: ±10 je Karte“). Über der Punktliste eine Legende, die eigene Zeile wird grün bei genau erreichter Ansage, rot bei zu vielen Stichen. Töne: „du bist dran“ (pieps), eigener Stich (richtig), Rundenende (gong).
 - **Spieler:** 2 bis 12, nur solo. Alle sitzen in Sesseln um den Tisch (Sitzordnung nach ID, auf
   allen Rechnern gleich); die Kamera schaut von hinter dem eigenen Platz steil auf den Tisch,
   Zuschauer vom Platz des ersten Spielers.
@@ -804,6 +806,7 @@ für Mongo Party angepasst.
 Kurzes, chaotisches Börsenspiel (Kennung `mongo_boerse`, `minigames/mongo_boerse/`). Spielspaß vor
 Realismus.
 
+- **Hilfen im Spiel:** Startmeldung „Kauf, was steigt, verkauf vor dem Absturz!“, beim ersten Mal Handeln, Gerüchte/Eilmeldungen und Crash als Karte, in den ersten 20 s eine Zeile zu den Knöpfen. Jeder eigene Handel wird an der Aktienzeile bestätigt („+10 TUNG −312 T“). Erklärt werden das erste Gerücht, der erste Crash-Alarm und die wilde Schlussphase; wer nach 30 s noch nicht gecrasht hat, sieht die Crash-Knöpfe kurz aufleuchten.
 - **Spieler:** 2 bis 12, nur solo. Alle stehen als Händler hinter einem langen Tresen, die Kamera
   ist fest; darüber liegt der Handelsbildschirm (`boerse_hud.gd`): eigenes Depot, Kursverlauf aller
   Aktien, Rangliste, Handelstisch, Gerüchte und Eilmeldungen. Bedienung nur mit der Maus.
@@ -909,6 +912,7 @@ Passt gut zu Mongo Date: albern, nie anzüglich.
 
 Kleines Tycoon-Spiel auf dem Marktplatz (Kennung `mongo_imbiss`, `minigames/mongo_imbiss/`).
 
+- **Hilfen im Spiel:** Startmeldung mit eigener Bude bzw. Team, Schild „Deine Bude“ in den ersten Sekunden, beim ersten Mal Preisgrenzen, Vorrat und Werbung/Ratten (mit **Rattenplage** stattdessen deren Regeln: billige Ratten, laufen von selbst). Die Preisgrenzen („bis 5 T steigt der Ruf, ab 6 T sinkt er, über 7 T gehen viele heim“) stehen die ersten 30 s unten und wieder, wenn der Preis zu hoch ist. Bei jedem eigenen Verkauf „+X T“ über der Bude; Erklärungen bei leerem Vorrat, beim Ansturm und 20 s vor Schluss (Restvorrat zählt nicht).
 - **Spieler:** 2 bis 12, solo oder in Teams (Teams zählen ihre Kassen zusammen, Ratten nur an
   Gegner). Jeder hat eine eigene Bude mit gestreiftem Vordach in seiner Farbe und einem zufälligen
   Gericht (Mongo-Burger, Lava-Pommes, Donner-Döner …), die Figur steht hinter dem Tresen. Die Buden
@@ -944,6 +948,7 @@ Kleines Tycoon-Spiel auf dem Marktplatz (Kennung `mongo_imbiss`, `minigames/mong
 Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
 `minigames/mongo_kueche/`), Idee 20 der Ideenliste vom 13.12.2026.
 
+- **Hilfen im Spiel:** Die Ansage der Küche (Laster, Eisschollen, Sahur) kommt jetzt erst beim Start und nicht mehr hinter dem Ladescreen. Startmeldung mit Team, beim ersten Mal die Kette „Zutat → schneiden/braten → Teller → Ausgabe“ als Karte, in den ersten 40 s darunter der nächste Schritt passend zur Hand (bei verbranntem Fleisch und fertigem Gericht immer). Warnung, sobald Fleisch gar ist (bevor es verbrennt), Erklärung beim ersten Servieren und Verfallen, Schild „Ausgabe ▼“, solange man ein fertiges Gericht trägt.
 - **Spieler:** 2 bis 12. Ab 4 Spielern immer zwei Teams, also zwei Küchen (`max_teams = 2`,
   `uneven_teams`: bei 5, 7, 9, 11 Spielern ist eine Küche einen Koch kleiner). Mit 2 oder 3 Spielern
   hat jeder seine eigene Küche (`supports_solo = false`, das Framework spielt dann trotzdem solo).
@@ -1554,6 +1559,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 
 ## Piratenschiffe
 
+- **Hilfen im Spiel:** Die eigene Rolle groß zum Start („Du bist KANONIER: 3× {primary} laden, dann Feuer!“, Steuermann, Kapitän) mit Schiffsname in Schiffsfarbe, beim ersten Mal die drei Goldquellen als Karte, in den ersten 25 s der nächste Schritt der Rolle unten. Erklärt wird die Schatzbucht beim ersten Halten bzw. wenn sie umkämpft ist („zahlt nur, wenn ein Schiff allein drin liegt“), das Entern, sobald ein Gegner daneben liegt. Wegweiser „Schatzbucht ▼“ (Steuermann/Kapitän, bis man drin ist, höchstens 40 s) und „Truhe ▼“ über treibenden Truhen, am Bildschirmrand ein Pfeil, wenn sie außer Sicht sind.
 - Team-Spiel für 2 bis 12 Spieler (`minigames/piratenschiffe/`, `supports_solo = false`, bis 4 Teams
   „Die Rotbärte“, „Die Seeteufel“, „Die Krakenbande“, „Die Möwenschrecks“, `uneven_teams = true`: bei
   5, 7, 11 Spielern lost das Framework Teams aus, die sich um einen Spieler unterscheiden). Jede

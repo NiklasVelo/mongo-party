@@ -11,6 +11,12 @@ extends Minigame
 ## Spieler gesehen hat (ritter_rules.gd). Clients: Pferde und Reiter als Funktion der
 ## Serverzeit (Uhrabgleich wie beim Showdown), Verfolgerkamera für die beiden Ritter,
 ## Tribünen-Kamera für alle anderen.
+##
+## Hilfen (minigames/shared/game_help.gd): Kennt ein Teilnehmer das Turnier noch nicht (lokal
+## gemerkt, meldet sein Rechner in setup()), gibt es vor dem ersten Duell einen Probe-Ritt für alle:
+## PRACTICE_TIME Sekunden lang pendelt bei jedem der eigene Zeiger, Drücken zeigt, was es gewesen
+## wäre. Das zählt nicht und ändert die Turnierregeln nicht; so fliegt niemand raus, bevor er den
+## Zeiger einmal ausprobiert hat.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -18,6 +24,7 @@ const BotLevel := preload("res://core/bot_level.gd")
 const Horse := preload("res://minigames/showdown/horse.gd")
 const ServerClock := preload("res://minigames/shared/server_clock.gd")
 const Rules := preload("ritter_rules.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
 
 const INTRO_TIME := 3.0 # Ansage vor dem ersten Ritt eines Duells
 const PASS_INTRO_TIME := 1.6 # vor jedem weiteren Ritt
@@ -31,8 +38,12 @@ const MAX_REWIND := 0.5
 const LANCE_UP := 1.15 # Neigung der erhobenen Lanze (rad)
 const LANCE_DOWN := 0.06
 const LANCE_INWARD := 0.33 # gesenkt zeigt die Lanze so weit über die Planke
+## Probe-Ritt vor dem ersten Duell (nur, wenn jemand das Turnier noch nicht kennt)
+const PRACTICE_TIME := 10.0
+## Nach einem Probe-Stoß so lange das Ergebnis zeigen, dann pendelt der Zeiger wieder
+const PRACTICE_SHOW := 1.0
 
-enum State { WAITING, INTRO, CHARGE, PASS_RESULT, RESULT, DONE }
+enum State { WAITING, INTRO, CHARGE, PASS_RESULT, RESULT, DONE, PRACTICE }
 
 var _state := State.WAITING
 var _timer := 0.0
@@ -57,6 +68,7 @@ var _tour_round := 0
 var _score: Dictionary = {} # Peer-ID -> erreichte Turnierrunde
 var _locks: Dictionary = {} # Index im Duell -> Zeigerwert
 var _misses := [0.0, 0.0]
+var _newcomers: Dictionary = {} # Peer-ID -> true: kennt das Turnier noch nicht
 
 # Lokal
 var _clock := ServerClock.new()
@@ -71,6 +83,11 @@ var _bot_offset := 0.0
 var _bot_last := 0.0
 var _broken: Dictionary = {} # Peer-ID -> Lanze in diesem Ritt zersplittert
 var _falls: Dictionary = {} # Peer-ID -> Tween des Sturzes (wird beim Hinsetzen abgebrochen)
+var _help: CanvasLayer
+var _practice_left := 0.0
+var _practice_time := 0.0 # Zeit des pendelnden Zeigers im Probe-Ritt
+var _practice_phase := 0.0
+var _practice_shown := 0.0 # > 0: Ergebnis des letzten Probe-Stoßes wird gezeigt
 
 var _hud: CanvasLayer
 var _center_label: Label
@@ -97,8 +114,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_add_gear(id, character)
 		_score[id] = 0
 		_seat(id)
+	_help = GameHelp.make(self, "ritterturnier")
 	if NetworkManager.is_dedicated_server():
 		return
+	if is_participant() and not _is_bot:
+		rpc_server(&"_rpc_newcomer", GameHelp.is_new("ritterturnier"))
 	_build_horses()
 	_camera = Camera3D.new()
 	_camera.far = 400.0
@@ -111,15 +131,35 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 
 func start() -> void:
-	if not is_server():
-		return
-	var order := players.duplicate()
-	order.shuffle()
-	_bracket.assign(order)
-	_tour_round = 1
-	_pair_index = 0
-	_next_round.clear()
-	_next_duel()
+	if is_server():
+		var order := players.duplicate()
+		order.shuffle()
+		_bracket.assign(order)
+		_tour_round = 1
+		_pair_index = 0
+		_next_round.clear()
+		var practice: bool = _newcomers.keys().any(func(id: int) -> bool: return NetworkManager.players.has(id))
+		if practice:
+			_state = State.PRACTICE
+			_timer = PRACTICE_TIME
+			rpc_clients(&"_rpc_practice", PRACTICE_TIME)
+			_on_practice(PRACTICE_TIME)
+		else:
+			_next_duel()
+	_help.intro("Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!",
+			"K.-o.-Turnier: Wer sein Duell verliert, schaut ab da zu.", Color(1, 0.6, 0.5), [
+				"Immer zwei Ritter reiten gegeneinander, alle anderen sitzen auf der Tribüne.",
+				"Unten pendelt ein Zeiger: {primary} oder {jump} drücken, wenn er in der blauen Mitte steht. Nur einmal pro Ritt!",
+				"Volltreffer wirft vom Pferd, sonst zählen die Punkte aus drei Ritten.",
+			])
+
+
+## Client meldet, ob sein Spieler das Turnier schon kennt (aus setup(), vor dem Start).
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_newcomer(is_new: bool) -> void:
+	var id := get_sender_id()
+	if is_server() and is_new and players.has(id) and _state == State.WAITING:
+		_newcomers[id] = true
 
 
 func on_player_left(id: int) -> void:
@@ -158,6 +198,10 @@ func _process(delta: float) -> void:
 
 func _server_tick(delta: float) -> void:
 	match _state:
+		State.PRACTICE:
+			_timer -= delta
+			if _timer <= 0.0:
+				_next_duel()
 		State.INTRO:
 			if _now >= _start:
 				_state = State.CHARGE
@@ -334,6 +378,11 @@ func _rpc_time(sent: float, server_time: float) -> void:
 # --- Ereignisse (Server direkt, Clients per RPC) -----------------------------------------
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_practice(seconds: float) -> void:
+	_on_practice(seconds)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_pass(data: Dictionary) -> void:
 	_on_pass(data)
 
@@ -426,6 +475,59 @@ func _on_pass(data: Dictionary) -> void:
 	_update_score()
 	_meter.visible = me >= 0
 	_needle.color = Color.WHITE
+	if me >= 0 and _pass == 0:
+		_help.explain_once("eigenes_duell", "Dein Duell! Zeiger in die blaue Mitte, dann {primary} oder {jump}.")
+
+
+## Probe-Ritt: Jeder Teilnehmer übt mit dem eigenen Zeiger, nichts zählt.
+func _on_practice(seconds: float) -> void:
+	_state = State.PRACTICE
+	if _camera == null:
+		return
+	_practice_left = seconds
+	_practice_time = 0.0
+	_practice_shown = 0.0
+	_practice_phase = randf()
+	_zone_scale = Rules.zone_scale(1, 0)
+	_layout_zones()
+	_tribune_camera()
+	_center_label.text = "Probe-Ritt"
+	_center_label.modulate = Color(0.55, 0.85, 1.0)
+	_sub_label.text = "Alle üben gleichzeitig. Das zählt noch nicht!"
+	_meter.visible = is_participant()
+	_needle.color = Color.WHITE
+
+
+## Lokal: Zeiger im Probe-Ritt bewegen, Restzeit anzeigen.
+func _practice_tick(delta: float) -> void:
+	_practice_left = maxf(0.0, _practice_left - delta)
+	_center_label.text = "Probe-Ritt  ·  %d" % ceili(_practice_left)
+	if _practice_shown > 0.0:
+		_practice_shown -= delta
+		if _practice_shown <= 0.0:
+			_practice_time = 0.0
+			_practice_phase = randf()
+			_needle.color = Color.WHITE
+		return
+	_practice_time += delta
+	_set_needle(Rules.aim(_practice_phase, Rules.BASE_RATE, _practice_time))
+
+
+func _practice_lock() -> void:
+	if _practice_shown > 0.0 or _practice_left <= 0.0:
+		return
+	var value := Rules.aim(_practice_phase, Rules.BASE_RATE, _practice_time)
+	var pts := Rules.points(value, _zone_scale)
+	_set_needle(value)
+	_needle.color = Color(1, 0.85, 0.3)
+	_practice_shown = PRACTICE_SHOW
+	_sub_label.text = "%s! %s" % [Rules.points_text(value, true, _zone_scale),
+			"So wirfst du ihn vom Pferd." if pts == 3 else "Ziel: die blaue Mitte."]
+	Sfx.play("richtig" if pts >= 2 else "daneben", -8.0)
+
+
+func _set_needle(value: float) -> void:
+	_needle.position.x = (value + 1.0) / 2.0 * _meter.size.x - _needle.size.x / 2.0
 
 
 func _on_locked(id: int) -> void:
@@ -452,6 +554,8 @@ func _on_impact(data: Dictionary) -> void:
 		_unhorse(_duel[down], down)
 	if _camera == null:
 		return
+	if down >= 0:
+		_help.explain_once("abwurf", "Volltreffer wirft vom Pferd: Das Duell ist sofort entschieden!")
 	var lines: Array[String] = []
 	for i in 2:
 		lines.append("%s: %s (%d)" % [get_player_name(_duel[i]), Rules.points_text(values[i], locked[i], _zone_scale), pts[i]])
@@ -479,6 +583,8 @@ func _on_result(winner: int, loser: int, text: String) -> void:
 	_center_label.text = "%s gewinnt!" % get_player_name(winner)
 	_center_label.modulate = Color(1, 0.85, 0.3)
 	_sub_label.text = text
+	if loser == local_id():
+		_help.explain_once("raus", "Ausgeschieden. Von der Tribüne siehst du, wie die anderen es machen.")
 
 
 func _on_message(text: String) -> void:
@@ -510,6 +616,7 @@ func _on_game_over(text: String, champion: int) -> void:
 		_set_lance(champion, false)
 	if _camera == null:
 		return
+	_help.clear()
 	_meter.visible = false
 	_tribune_camera()
 	_center_label.text = text
@@ -571,7 +678,13 @@ func _unhorse(id: int, index: int) -> void:
 # --- Lokal: Eingabe, Zeiger, Kamera, Bots ---------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _camera == null or not _duel.has(local_id()) or _is_bot:
+	if _camera == null or _is_bot:
+		return
+	if _state == State.PRACTICE and is_participant():
+		if event.is_action_pressed("primary") or event.is_action_pressed("jump"):
+			_practice_lock()
+		return
+	if not _duel.has(local_id()):
 		return
 	if event.is_action_pressed("primary") or event.is_action_pressed("jump"):
 		_try_lock()
@@ -591,7 +704,11 @@ func _try_lock() -> void:
 	rpc_server(&"_rpc_lock", _now)
 
 
-func _local_tick(_delta: float) -> void:
+func _local_tick(delta: float) -> void:
+	if _state == State.PRACTICE:
+		_practice_tick(delta)
+		_update_hint(-1)
+		return
 	var me := _duel.find(local_id())
 	if not is_server() and _state == State.INTRO and _elapsed() >= 0.0:
 		_state = State.CHARGE
@@ -605,6 +722,10 @@ func _local_tick(_delta: float) -> void:
 
 
 func _update_hint(me: int) -> void:
+	if _state == State.PRACTICE:
+		_hint_label.text = Keybinds.fill("Probe, zählt nicht: {primary} oder {jump} drücken, wenn der Zeiger in der blauen Mitte ist") \
+				if is_participant() else "Die Ritter üben, gleich beginnt das Turnier."
+		return
 	if me < 0:
 		_hint_label.text = "Du schaust von der Tribüne zu." if _state != State.DONE else ""
 		return
