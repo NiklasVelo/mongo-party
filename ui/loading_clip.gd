@@ -10,7 +10,7 @@ extends HBoxContainer
 
 const TIPS_PATH := "res://assets/ladeclips/tipps.json"
 const CLIP_DIR := "res://assets/ladeclips/"
-## Größe des Clips im Ladescreen (Aufnahme 480×270).
+## Größe des Clips im Ladescreen (Aufnahme 960×540, wird verkleinert und bleibt so auch auf großen Bildschirmen scharf).
 const CLIP_SIZE := Vector2(400, 225)
 const TEXT_WIDTH := 460.0
 const WIDE_TEXT_WIDTH := 640.0
