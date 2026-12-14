@@ -2,6 +2,7 @@
 # Autos (Kosmetik) über das echte Netz prüfen: 1 Server und 2 Clients ohne Fenster sehen das Auto
 # des anderen, eine unbekannte Kennung wird zum Standard-Kart. Dauert etwa zehn Sekunden.
 # Aufruf (im Projektordner): tools/kart_abgleich_lauf.sh AUSGABEORDNER [PORT]
+# Testlauf: standard (kurzer echter Netztest im Standardlauf)
 set -u
 GODOT=${GODOT:-godot}
 mkdir -p "${1:?Ausgabeordner fehlt}"

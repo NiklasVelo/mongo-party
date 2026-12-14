@@ -1,0 +1,80 @@
+# Tests
+
+Alle Tests startet ein Skript, `tools/tests.sh`. Es sucht die Tests in `tools/` selbst, lässt sie
+parallel laufen und meldet am Ende „ALLE GRÜN“ (Ergebnis 0) oder die roten Tests (Ergebnis 1).
+Godot muss als `godot` im `PATH` liegen (oder `GODOT=/pfad/zu/godot`).
+
+```bash
+tools/tests.sh                # Standardlauf, wenige Minuten
+tools/tests.sh --lang         # Standardlauf und langer Lauf (gut zehn Minuten)
+tools/tests.sh --nur-lang     # nur der lange Lauf
+tools/tests.sh kart spieler   # nur Tests, deren Name „kart“ oder „spieler“ enthält
+tools/tests.sh --liste        # zeigt nur, was laufen würde
+tools/tests.sh -j 4           # höchstens 4 Tests gleichzeitig (Standard: halbe Kernzahl, höchstens 8)
+```
+
+Logs: `$TMPDIR/mongo_party_tests/logs/<test>.log` (anderer Ordner mit `--aus ORDNER`), Ergebnis je Test
+in `ergebnis.txt`. Das Skript merkt sich die Dauer jedes Tests (`zeiten.txt`) und startet beim nächsten
+Mal die langsamsten zuerst.
+
+## Standardlauf
+
+Für jeden Tag und vor einem Merge (auf einem Rechner mit 16 Kernen gut eine Minute). Prüft:
+
+- jedes Minispiel lädt und läuft durch den Rundenablauf, solo, in jeder Team-Zahl und mit jeder
+  Mutation, mit bis zu 12 Spielern (`zwoelf_test.tscn -- --schnell`, in vier Teilen parallel),
+- Regeln und Kernlogik der einzelnen Minispiele (`tools/*_test.tscn`, `tools/*_test.gd`),
+- Kosmetik, Emotes, Fragen, Klavierstücke, Spelling-Bee-Wörter, Patchnotes ohne Spoiler
+  (`tools/*_pruefen.py`, `tools/patchnotes_test.py`), Speicherstände und Rekorde
+  (`spieler_test.tscn`, `highscore_test.tscn`).
+- ein kurzer Test über das echte Netz (`kart_abgleich_lauf.sh`, Server und zwei Clients, gut 10 s).
+
+Rot ist ein Test bei Ergebnis ≠ 0, bei Zeitüberschreitung und bei `SCRIPT ERROR` im Log (eine Szene
+endet sonst auch mit einem Parse-Fehler im geprüften Skript mit 0).
+
+## Langer Lauf (optional)
+
+Vor einem größeren Release oder wenn am Netzcode gearbeitet wurde. Zusätzlich zum Standardlauf:
+
+- alle übrigen Netztests `tools/*_lauf.sh`: Server und Bots spielen über das echte Netz (je bis zu 13
+  Godot-Prozesse; höchstens `NETZ_JOBS` gleichzeitig, Standard 3, nach allen anderen Tests),
+- der Zwölf-Test vollständig: jede Spielerzahl von 2 bis 12 (`szene_zwoelf_test_voll_*`).
+
+Einige Netztests sind auf einem belasteten Rechner wacklig (z. B. Flugzeug-Abgleich, Kissenschlacht,
+Sumo mit Schneebällen, Inventar im Battle Royale). Ist einer rot, einzeln wiederholen:
+`tools/tests.sh --nur-lang flieger_abgleich`.
+
+## Neue Tests
+
+Ein neuer Test braucht keinen Eintrag irgendwo: Eine Datei nach diesem Muster landet von selbst im
+Standardlauf (Netztests im langen Lauf).
+
+| Datei | Art | Aufruf |
+|---|---|---|
+| `tools/x_test.tscn` (+ `x_test.gd`) | Szenen-Test | `godot --headless --path . res://tools/x_test.tscn` |
+| `tools/x_test.gd` ohne `.tscn` | Skript-Test (ohne Autoloads) | `godot --headless --path . --script tools/x_test.gd` |
+| `tools/x_pruefen.py`, `tools/x_test.py` | Python | `python3 tools/x.py` |
+| `tools/x_lauf.sh` | Netztest (lang) | `tools/x_lauf.sh AUSGABE PORT [ARGUMENTE]` |
+
+`tools/*_netz_test.tscn` sind nur einzelne Rechner eines Lauf-Skripts und zählen nicht als eigener
+Test, ebenso Szenen, die sich über `netz_selbstlauf.gd` selbst ihr Lauf-Skript starten.
+
+Ein Test sollte nicht in Echtzeit warten (`create_timer` mit Sekunden), sondern Zeit vorspulen oder
+Methoden direkt aufrufen. Dauert er trotzdem länger als etwa eine Minute oder braucht er das Netz,
+gehört er in den langen Lauf.
+
+Steuerzeilen in den ersten 40 Zeilen der Testdatei (`.gd`, `.py` oder `.sh`, mit `#` oder `##`
+davor), z. B. `## Testlauf: lang`:
+
+| Zeile | Wirkung |
+|---|---|
+| `Testlauf: lang` | nur im langen Lauf |
+| `Testlauf: standard` | (bei `*_lauf.sh`) schon im Standardlauf |
+| `Testlauf: nie` | kein eigener Test; dahinter darf eine Begründung stehen |
+| `Testlauf-Zeit: 600` | Zeitlimit in Sekunden (Standard 300, Lauf-Skripte 330) |
+| `Testlauf-Argumente: 4` | zusätzliche Argumente (Szenen nach `--`, Lauf-Skripte nach PORT) |
+| `Testlauf-Standard: --schnell` | Argumente nur im Standardlauf; der lange Lauf startet den Test zusätzlich ohne sie |
+| `Testlauf-Teile: 4` | die Szene läuft in 4 Teilen parallel und bekommt `-- --teil K/4` |
+
+Lauf-Skripte bekommen einen eigenen Port und einen eigenen Ausgabeordner, mehrere laufen also
+gleichzeitig.

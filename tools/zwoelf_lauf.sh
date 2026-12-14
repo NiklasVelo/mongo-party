@@ -3,6 +3,8 @@
 # Prüft, dass alle hereinkommen, die Runde mit allen im Ergebnis endet und nichts abstürzt.
 # Aufruf (im Projektordner): tools/zwoelf_lauf.sh AUSGABEORDNER PORT MINISPIEL [BOTS [SEKUNDEN]]
 # Zusätzliche Argumente für den Server über EXTRA, z. B. EXTRA="--mutation gleichzeitig".
+# Testlauf-Argumente: mongo_fighters 12 400
+# Testlauf-Zeit: 450
 set -u
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:?Port fehlt}; GAME=${3:?Minispiel fehlt}; BOTS=${4:-12}; MAX=${5:-420}; fails=0

@@ -8,6 +8,7 @@
 # Minispiele ohne Vorhersage (nicht in RemoteMotion.GAMES) haben nichts zu messen: Das Skript meldet
 # „nicht anwendbar“ und endet mit 0, ohne zu starten. Ein Minispiel MIT Schalter ohne Messwerte bleibt rot.
 # Ergebnis: AUSGABEORDNER/{server,bot1..}.log; Endet mit 1 bei SCRIPT ERROR oder fehlenden Messwerten.
+# Testlauf-Argumente: piratenschiffe 3 40 extrapolation
 set -u
 O=${1:?Ausgabeordner fehlt}; PORT=${2:?Port fehlt}; M=${3:?Minispiel fehlt}; N=${4:-3}; T=${5:-40}; MODE=${6:-hybrid}
 # Minispiele mit Vorhersage: die Liste GAMES in core/remote_motion.gd (einzige Quelle)

@@ -3,6 +3,13 @@ extends Node
 ## Autoloads braucht):
 ##   godot --headless --path . res://tools/zwoelf_test.tscn
 ## Einzelne Minispiele: … res://tools/zwoelf_test.tscn -- --nur sumo_ring,malerei
+## Schnell (Standardlauf von tools/tests.sh): … -- --schnell spielt jede Aufstellung (solo, jede
+## Team-Zahl, jede Mutation) nur einmal, mit möglichst vielen Spielern, solo dazu mit den wenigsten.
+## In Teilen parallel: … -- --teil 2/4 nimmt jedes vierte Minispiel ab dem zweiten (Regeln, Punkte
+## und Bildschirme nur im ersten Teil).
+## Testlauf-Standard: --schnell
+## Testlauf-Teile: 4
+## Testlauf-Zeit: 900
 ## Jedes Minispiel läuft mit 2 bis 12 Spielern (solo, in jeder Team-Aufteilung und mit jeder
 ## Mutation) einmal durch den Rundenablauf: Alle Figuren da, Startplätze verschieden, frei und mit
 ## Boden darunter, Anzeigen auf dem Bildschirm, alle in der Ergebnisliste. Dazu Lobby,
@@ -55,13 +62,24 @@ func _ready() -> void:
 	get_tree().root.add_child.call_deferred(main)
 	await _frames(2)
 	GameManager.set_process(false) # die Phasen schaltet der Test weiter
-	_test_rules()
-	_test_points()
-	for info in MinigameRegistry.all_infos():
+	var part := 0
+	var parts := 1
+	if CmdLine.has_flag("teil"):
+		var split := CmdLine.get_value("teil").split("/")
+		part = int(split[0]) - 1
+		parts = maxi(1, int(split[1]))
+	if part == 0:
+		_test_rules()
+		_test_points()
+	var infos := MinigameRegistry.all_infos()
+	for i in infos.size():
+		var info: MinigameInfo = infos[i]
 		if CmdLine.has_flag("nur") and not CmdLine.get_value("nur").split(",").has(info.id):
 			continue
+		if i % parts != part:
+			continue
 		await _test_minigame(info)
-	if not CmdLine.has_flag("nur"):
+	if not CmdLine.has_flag("nur") and part == 0:
 		await _test_screens()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -186,21 +204,30 @@ func _lab(color: Color) -> Vector3:
 
 func _test_minigame(info: MinigameInfo) -> void:
 	var begin := Time.get_ticks_msec()
-	for count in range(2, MAX + 1):
+	# Schnell: von 12 abwärts, jede Aufstellung nur beim ersten Mal (solo auch mit den wenigsten)
+	var quick := CmdLine.has_flag("schnell")
+	var fewest := maxi(2, info.min_players)
+	var played := {}
+	var counts := range(MAX, 1, -1) if quick else range(2, MAX + 1)
+	for count: int in counts:
 		if count < info.min_players:
 			continue
 		_players(count)
 		_check(not MinigameRegistry._fitting(count, false, []).filter(func(i: MinigameInfo) -> bool:
 			return i.id == info.id).is_empty(), "%s kommt mit %d Spielern nicht dran" % [info.id, count])
-		if info.supports_solo:
+		if info.supports_solo and (not quick or not played.has("solo") or count == fewest):
+			played["solo"] = true
 			await _play(info, count, 0, "")
 		for mutation in info.mutations:
-			if count >= mutation.min_players:
+			if count >= mutation.min_players and (not quick or not played.has("m:" + mutation.id)):
+				played["m:" + mutation.id] = true
 				await _play(info, count, 0, mutation.id)
 		for team_count in Teams.team_counts(count, info.uneven_teams):
 			var size := count / team_count
 			if info.supports_teams and team_count <= info.max_teams and (info.uneven_teams or (info.team_size <= 0 or info.team_size == size) \
-					and (info.team_sizes.is_empty() or info.team_sizes.has(size))):
+					and (info.team_sizes.is_empty() or info.team_sizes.has(size))) \
+					and (not quick or not played.has("t:%d" % team_count)):
+				played["t:%d" % team_count] = true
 				await _play(info, count, team_count, "")
 	print("%-18s %.1f s" % [info.id, (Time.get_ticks_msec() - begin) / 1000.0])
 

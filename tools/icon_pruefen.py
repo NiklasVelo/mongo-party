@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Testlauf: nie (braucht eine gebaute Windows-Exe, läuft bei jedem Release)
 """Prüft, ob eine Windows-Exe wirklich die Bilder einer ICO-Datei als Icon trägt.
 
     python3 tools/icon_pruefen.py build/windows/MongoParty.exe icon.ico
