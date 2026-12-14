@@ -7,7 +7,7 @@ script = ExtResource("1_info")
 id = "uboot_sonar"
 title = "U-Boot im Dunkeln"
 description = "Stockdunkel unter Wasser: Ein Sonar-Ping zeigt dir kurz Felsen und Gegner, verrät aber auch dich. Lausche, ziele, versenke die anderen mit Torpedos."
-controls = "{move} steuern · {jump} Sonar-Ping · {primary} Torpedo · {spectate_prev}/{spectate_next} zuschauen"
+controls = "{move} steuern (hinten = rückwärts) · {jump} Sonar-Ping · {primary} Torpedo · {spectate_prev}/{spectate_next} zuschauen"
 scene_path = "res://minigames/uboot_sonar/uboot_sonar.tscn"
 supports_solo = true
 supports_teams = false

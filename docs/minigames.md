@@ -1139,7 +1139,7 @@ fährt jeder sein eigenes.
 - **Boot:** kleines U-Boot in Spielerfarbe mit Glaskuppel, darin sitzt die eigene Figur (mit Kosmetik).
   `move_*` steuern (vor/zurück, drehen), Höchsttempo 7 m/s, rückwärts langsamer. Kamera schräg
   hinter und über dem Boot.
-- **Sonar-Ping** (`jump`, Abklingzeit 3,5 s): Eine Welle läuft mit 30 m/s bis 46 m hinaus. Was sie
+- **Sonar-Ping** (`jump`, Abklingzeit 4,5 s): Eine Welle läuft mit 30 m/s bis 46 m hinaus. Was sie
   erreicht, leuchtet 2,6 s grün auf (Felsen) bzw. erscheint als grünes Echo an der Stelle, an der das
   fremde Boot in diesem Moment war, und piept aus dessen Richtung. Hinter einem Fels liegt ein
   Sonar-Schatten. Dafür sehen alle anderen die Welle (in der Farbe des Pingers) und 2 s lang das

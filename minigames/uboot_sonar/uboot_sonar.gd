@@ -975,7 +975,7 @@ func _update_hud(delta: float) -> void:
 	elif not sub["alive"]:
 		_hint_label.text = "Versenkt … gleich tauchst du wieder auf."
 	else:
-		_hint_label.text = Keybinds.fill("{move} steuern  ·  {jump} Sonar-Ping (verrät dich!)  ·  {primary} Torpedo")
+		_hint_label.text = Keybinds.fill("{move} steuern (hinten = rückwärts)  ·  {jump} Sonar-Ping (verrät dich!)  ·  {primary} Torpedo")
 
 
 func _show_center(text: String, seconds: float) -> void:

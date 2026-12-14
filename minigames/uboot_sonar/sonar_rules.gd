@@ -39,7 +39,7 @@ const TORPEDO_OFFSET := 3.0
 ## Die Welle läuft so schnell (m/s) und so weit (m).
 const PING_SPEED := 30.0
 const PING_RANGE := 46.0
-const PING_COOLDOWN := 3.5
+const PING_COOLDOWN := 4.5
 ## So lange bleibt ein Echo (Fels, fremdes Boot) zu sehen.
 const ECHO_TIME := 2.6
 ## So lange sehen alle anderen, wo jemand gepingt hat.
