@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "uboot_sonar"
+title = "U-Boot im Dunkeln"
+description = "Stockdunkel unter Wasser: Ein Sonar-Ping zeigt dir kurz Felsen und Gegner, verrät aber auch dich. Lausche, ziele, versenke die anderen mit Torpedos."
+controls = "{move} steuern · {jump} Sonar-Ping · {primary} Torpedo · {spectate_prev}/{spectate_next} zuschauen"
+scene_path = "res://minigames/uboot_sonar/uboot_sonar.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 2
+max_players = 12
+record = 1
+record_unit = "Versenkte"
+record_max = 100.0
+max_duration = 180.0

@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Mongo-Imbiss“, „Mongo-Küche“, „Schleuder-Mongos“, „Mongo-Taktik“ und „Chaos-Minigolf“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Mongo-Imbiss“, „Mongo-Küche“, „Schleuder-Mongos“, „Mongo-Taktik“, „Chaos-Minigolf“ und „U-Boot im Dunkeln“.
 
 ## Ordnerstruktur
 
@@ -1673,6 +1673,54 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
   Abschläge für 2 bis 12, Kraftanzeige, Schlagprüfung, alte Zustände, ganze Partien mit 2 und 12
   Spielern, Teams, Verlassen, Zeitablauf), über das Netz
   `tools/chaos_minigolf_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dieselben Schläge).
+
+## U-Boot im Dunkeln
+
+Torpedo-Duell in einem stockdunklen Unterwasser-Becken, das man vor allem mit den Ohren spielt
+(Kennung `uboot_sonar`, `minigames/uboot_sonar/`). Idee von Niklas: „Man sieht fast nichts und hört nur
+Sonar-Pings. Jeder Ping zeigt einem kurz die Karte, verrät aber auch die eigene Position.“ Hat mit
+„Leck im U-Boot“ nur das Wort U-Boot gemein: dort läuft man zu Fuß durch ein sinkendes Boot, hier
+fährt jeder sein eigenes.
+
+- **Becken:** rund, Radius 34 m + 3 m je Spieler, mit 6 + Spielerzahl Felssäulen (aus einer Saat der
+  Spieler-IDs, auf allen Rechnern gleich; nie auf Start- oder Wiederauftauch-Plätzen). Der Rand ist
+  ein schwach rot glimmender Bojen-Ring. Umgebung fast schwarz, dichter Nebel; nur das eigene Boot hat
+  einen Scheinwerfer (ca. 16 m) und ein schwaches Licht rundum. Schwebeteilchen („Meeresschnee“)
+  zeigen die eigene Bewegung.
+- **Boot:** kleines U-Boot in Spielerfarbe mit Glaskuppel, darin sitzt die eigene Figur (mit Kosmetik).
+  `move_*` steuern (vor/zurück, drehen), Höchsttempo 7 m/s, rückwärts langsamer. Kamera schräg
+  hinter und über dem Boot.
+- **Sonar-Ping** (`jump`, Abklingzeit 3,5 s): Eine Welle läuft mit 30 m/s bis 46 m hinaus. Was sie
+  erreicht, leuchtet 2,6 s grün auf (Felsen) bzw. erscheint als grünes Echo an der Stelle, an der das
+  fremde Boot in diesem Moment war, und piept aus dessen Richtung. Hinter einem Fels liegt ein
+  Sonar-Schatten. Dafür sehen alle anderen die Welle (in der Farbe des Pingers) und 2 s lang das
+  Boot, von dem sie ausgeht, und hören den Ping aus seiner Richtung.
+- **Ohren:** Jedes Boot brummt je nach Tempo (nur in der Nähe zu hören), Torpedos surren, Pings und
+  Echos kommen räumlich aus ihrer Richtung. Alle Klänge entstehen im Code (`sonar_sounds.gd`), es
+  gibt keine Tondateien.
+- **Torpedo** (`primary`, Abklingzeit 2,2 s): läuft geradeaus mit 16 m/s, 3,5 s weit, explodiert an
+  Felsen, am Rand und an Booten; der Abschuss verrät das Boot 0,8 s. Zwei Treffer versenken ein Boot;
+  es taucht 3 s später am Startplatz wieder auf, der am weitesten von allen anderen liegt, und ist
+  dann 2 s geschützt (blinkt). Ganz nah (9 m) sieht man fremde Boote auch ohne Sonar.
+- **Wertung:** nach 150 s: wer die meisten versenkt hat, gewinnt; bei Gleichstand, wer seltener
+  versenkt wurde (sonst geteilter Platz). Nur solo, 2 bis 12 Spieler. Rekord: meiste Versenkte in einer
+  Runde.
+- **Netzwerk:** Der Server rechnet Boote, Torpedos, Treffer und Wertung. Clients schicken Fahrt und
+  Ruder (`_rpc_helm`, unzuverlässig) sowie Ping- und Torpedo-Wunsch (`_rpc_want_ping`,
+  `_rpc_want_fire`; der Server prüft die Abklingzeit). Der Server schickt 20-mal pro Sekunde die Lage
+  aller Boote (`_rpc_state`), Clients rechnen mit dem Tempo voraus und gleiten weich hin. Pings,
+  Abschüsse, Treffer und Wiederauftauchen kommen zuverlässig; Torpedos laufen auf allen Rechnern gleich.
+  Was eine Welle aufdeckt, rechnet jeder Rechner selbst (nur Anzeige).
+- **Bots:** pingen, wenn sie keinen frischen Kontakt haben, merken sich Echos, fremde Pings,
+  Abschüsse und Treffer, drehen zum Kontakt und schießen, wenn der Bug zeigt und kein Fels im Weg
+  ist; Felsen und dem Rand weichen sie aus.
+- Regeln in `sonar_rules.gd` (Becken, Felsen, Fahrphysik, Sonar, Torpedo, Wertung), Aussehen in
+  `sonar_look.gd`.
+- Tests: `godot --headless --path . res://tools/uboot_sonar_test.tscn` (Becken für 1–12, Fahrphysik,
+  Sonar-Regeln, Ping deckt auf und verrät den Pinger, Torpedo-Treffer, Versenken und Wiederauftauchen,
+  Fels fängt Torpedos, Rundenende und Platzierung, Verlassen, Klänge, Bot). Über das echte Netz mit
+  Bots: `tools/uboot_sonar_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle Rechner sehen gleich viele
+  Pings, Torpedos und Treffer und denselben Endstand).
 
 ## Einstellungen
 

@@ -1,0 +1,370 @@
+extends Node
+## Test des Minispiels „U-Boot im Dunkeln“ ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
+##   godot --headless --path . res://tools/uboot_sonar_test.tscn
+## Endet mit 0 (alles gut) oder 1. Geprüft: Anmeldung, Becken und Felsen (gleich je Saat, nie auf
+## Start- und Wiederauftauch-Plätzen), Startplätze für 1–12, Fahrphysik und Kollision, Sonar (Welle
+## deckt erst auf, wenn sie ankommt; nicht hinter Felsen, nicht über die Reichweite), Ping im Spiel
+## (Echo beim Pinger, Abklingzeit, Ping verrät den Pinger bei den anderen), Torpedo (Treffer,
+## Versenken, Wiederauftauchen mit Schutz, Fels fängt ihn ab), Rundenende und Platzierung,
+## Verlassen, Zeitablauf, Klänge aus Code und der Bot (schießt auf einen Kontakt vor dem Bug).
+
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const GameScene := preload("res://minigames/uboot_sonar/uboot_sonar.tscn")
+const Game := preload("res://minigames/uboot_sonar/uboot_sonar.gd")
+const Rules := preload("res://minigames/uboot_sonar/sonar_rules.gd")
+const Sounds := preload("res://minigames/uboot_sonar/sonar_sounds.gd")
+
+var _failed := 0
+var _checks := 0
+var _done: Array[String] = []
+var _ranking: Array = []
+
+
+func _ready() -> void:
+	# Host ohne Netzwerk: Spieler 1 ist man selbst.
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	for id in range(1, 13):
+		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id - 1, "ready": true, "order": id, "cosmetics": {} }
+	GameManager.phase = GameManager.Phase.PLAYING
+	GameManager._phase_time_left = 10000.0
+	await _frames(2)
+	_test_info()
+	_test_arena()
+	_test_motion()
+	_test_sonar_rules()
+	_test_torpedo_rules()
+	_test_sounds()
+	await _test_ping()
+	await _test_torpedo()
+	await _test_rock_blocks_torpedo()
+	await _test_round_end()
+	await _test_leaving()
+	await _test_bot()
+	_check(_done.size() == 12, "nicht bis zum Ende gekommen: %s" % [_done])
+	print("uboot_sonar_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		printerr("FEHLER: ", what)
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+func _physics(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
+func _start(count: int) -> Game:
+	_ranking = []
+	var game: Game = GameScene.instantiate()
+	for id in range(1, count + 1):
+		game.players.append(id)
+	game.info = MinigameRegistry.get_info("uboot_sonar")
+	add_child(game)
+	game.finished.connect(func(ranking: Array) -> void: _ranking = ranking)
+	game.setup(game.players, [])
+	game.start()
+	return game
+
+
+func _stop(game: Game) -> void:
+	game.queue_free()
+	await _frames(2)
+
+
+## Boot an eine Stelle setzen (Server rechnet direkt mit pos), still und mit Blickrichtung.
+func _put(game: Game, id: int, pos: Vector3, yaw := 0.0) -> void:
+	var sub: Dictionary = game._subs[id]
+	sub["pos"] = pos
+	sub["yaw"] = yaw
+	sub["speed"] = 0.0
+	sub["throttle"] = 0.0
+	sub["rudder"] = 0.0
+	sub["shown_pos"] = pos
+	sub["shown_yaw"] = yaw
+
+
+## Eine Stelle ohne Felsen in der Nähe (für Tests, die freies Wasser brauchen).
+func _free_spot(game: Game, near: float) -> Vector3:
+	for ring in 12:
+		for k in 24:
+			var angle := TAU * k / 24.0
+			var pos := Vector3(sin(angle), 0, cos(angle)) * (4.0 + ring * 3.0)
+			var ok := true
+			for rock: Array in game._rocks:
+				if Rules.flat(pos).distance_to(Rules.flat(rock[0])) < float(rock[1]) + near:
+					ok = false
+					break
+			if ok:
+				return pos
+	return Vector3.INF
+
+
+# --- Regeln --------------------------------------------------------------------------
+
+func _test_info() -> void:
+	var info := MinigameRegistry.get_info("uboot_sonar")
+	_check(info != null, "nicht angemeldet")
+	if info:
+		_check(info.supports_solo and not info.supports_teams, "nur solo")
+		_check(info.min_players == 2 and info.max_players == 12, "2 bis 12 Spieler")
+		_check(info.description.length() < 200, "Beschreibung zu lang")
+		_check(info.get_preview() != null, "Menübild fehlt (assets/modi/uboot_sonar.webp)")
+		_check(info.title == "U-Boot im Dunkeln", "Titel: " + info.title)
+		_check(info.max_duration > Game.ROUND_TIME + Game.END_TIME, "Zeitlimit des Frameworks zu kurz")
+	_done.append("info")
+
+
+func _test_arena() -> void:
+	for count in range(1, 13):
+		var arena := Rules.arena_radius(count)
+		var spawns := Rules.spawn_points(count, arena)
+		_check(spawns.size() == count, "%d Startplätze" % count)
+		var rocks := Rules.make_rocks(4242 + count, count, arena)
+		_check(rocks.size() >= Rules.ROCK_BASE, "%d Spieler: nur %d Felsen" % [count, rocks.size()])
+		_check(Rules.make_rocks(4242 + count, count, arena) == rocks, "Felsen hängen nicht nur an der Saat")
+		var places: Array = spawns + Rules.spawn_points(maxi(count, 6), arena)
+		for i in spawns.size():
+			var pos: Vector3 = spawns[i][0]
+			_check(Rules.flat(pos).length() < arena - 3.0, "Startplatz %d außerhalb" % i)
+			# Bug zeigt zur Mitte
+			_check(absf(Rules.turn_to(pos, spawns[i][1], Vector3.ZERO)) < 0.01, "Startplatz %d schaut nicht zur Mitte" % i)
+			for j in i:
+				_check(pos.distance_to(spawns[j][0]) > 8.0, "Startplätze %d und %d zu nah (%d Spieler)" % [j, i, count])
+		for place: Array in places:
+			for rock: Array in rocks:
+				_check((place[0] as Vector3).distance_to(rock[0]) > float(rock[1]) + 3.0, "Fels auf einem Startplatz (%d Spieler)" % count)
+		for rock: Array in rocks:
+			_check(Rules.flat(rock[0]).length() + float(rock[1]) < arena - 2.0, "Fels ragt aus dem Becken")
+	_done.append("arena")
+
+
+func _test_motion() -> void:
+	var sub := { "pos": Vector3.ZERO, "yaw": 0.0, "speed": 0.0 }
+	for i in 120:
+		Rules.step(sub, 1.0, 0.0, 1.0 / 60.0)
+	_check(is_equal_approx(float(sub["speed"]), Rules.MAX_SPEED) and (sub["pos"] as Vector3).z < -5.0, "fährt nicht nach vorn: %s" % [sub])
+	Rules.step(sub, 1.0, 1.0, 0.1)
+	_check(float(sub["yaw"]) < 0.0, "Ruder rechts dreht nicht nach rechts")
+	# Fels und Rand schieben hinaus, Boote einander
+	var rock := [Vector3(10, 0, 0), 2.0]
+	var a := { "pos": Vector3(10.5, 0, 0), "yaw": 0.0, "speed": 5.0 }
+	var b := { "pos": Vector3(0, 0, 49.5), "yaw": 0.0, "speed": 5.0 }
+	var c := { "pos": Vector3(-10, 0, 0), "yaw": 0.0, "speed": 0.0 }
+	var d := { "pos": Vector3(-10.5, 0, 0), "yaw": 0.0, "speed": 0.0 }
+	Rules.resolve([a, b, c, d], [rock], 40.0)
+	_check((a["pos"] as Vector3).distance_to(rock[0]) >= 2.0 + Rules.HULL_RADIUS, "steckt im Fels")
+	_check(Rules.flat(b["pos"]).length() < 40.0, "außerhalb des Beckens")
+	_check((c["pos"] as Vector3).distance_to(d["pos"]) > 2.0, "Boote stecken ineinander")
+	_done.append("motion")
+
+
+func _test_sonar_rules() -> void:
+	var origin := Vector3.ZERO
+	var target := Vector3(0, 0, -15)
+	var arrive := 15.0 / Rules.PING_SPEED
+	_check(not Rules.ping_reveals(origin, target, arrive - 0.05, []), "Welle deckt auf, bevor sie ankommt")
+	_check(Rules.ping_reveals(origin, target, arrive + 0.01, []), "Welle deckt nicht auf")
+	var far := Vector3(0, 0, -(Rules.PING_RANGE + 2.0))
+	_check(not Rules.ping_reveals(origin, far, 10.0, []), "über die Reichweite hinaus aufgedeckt")
+	var rock := [Vector3(0, 0, -7), 2.0]
+	_check(not Rules.ping_reveals(origin, target, 10.0, [rock]), "durch einen Fels hindurch aufgedeckt")
+	_check(Rules.ping_reveals(origin, Vector3(8, 0, -15), 10.0, [rock]), "Fels verdeckt auch daneben")
+	_check(Rules.ping_reveals_rock(origin, rock, 5.0 / Rules.PING_SPEED + 0.01), "Fels zeigt sich nicht")
+	_check(not Rules.ping_reveals_rock(origin, rock, 4.0 / Rules.PING_SPEED), "Fels zeigt sich zu früh")
+	_done.append("sonar_rules")
+
+
+func _test_torpedo_rules() -> void:
+	_check(Rules.hits_sub(Vector3.ZERO, 0.0, Vector3(0, 0, -2.0)), "Bug wird nicht getroffen")
+	_check(Rules.hits_sub(Vector3.ZERO, 0.0, Vector3(1.0, 0, 0)), "Flanke wird nicht getroffen")
+	_check(not Rules.hits_sub(Vector3.ZERO, 0.0, Vector3(1.6, 0, 0)), "Treffer daneben")
+	_check(Rules.hits_sub(Vector3.ZERO, PI / 2.0, Vector3(-2.0, 0, 0)), "gedrehtes Boot nicht getroffen")
+	var torpedo := { "pos": Rules.torpedo_start(Vector3.ZERO, 0.0), "yaw": 0.0, "age": 0.0 }
+	_check(not Rules.hits_sub(Vector3.ZERO, 0.0, torpedo["pos"]), "eigener Torpedo trifft beim Abschuss")
+	Rules.torpedo_step(torpedo, 0.5)
+	_check(is_equal_approx((torpedo["pos"] as Vector3).z, -Rules.TORPEDO_OFFSET - Rules.TORPEDO_SPEED * 0.5), "Torpedo fliegt falsch")
+	_check(Rules.hits_rock(Vector3(10, 0, 1.5), [[Vector3(10, 0, 0), 1.4]]), "Fels fängt nicht")
+	var s := Rules.score(2, 5)
+	_check(s > Rules.score(1, 0) and Rules.score(1, 0) > Rules.score(1, 1), "Wertung: Versenkte, dann weniger versenkt worden")
+	_done.append("torpedo_rules")
+
+
+func _test_sounds() -> void:
+	var sounds := Sounds.new()
+	for stream: AudioStreamWAV in [sounds.ping(), sounds.echo(), sounds.hum(), sounds.whirr()]:
+		_check(stream.get_length() > 0.1, "Klang zu kurz")
+		var peak := Sounds.peak(stream)
+		_check(peak > 0.3 and peak <= 1.0, "Klang stumm oder übersteuert (%.2f)" % peak)
+	_check(sounds.ping().get_length() > 1.0, "Ping ohne Nachhall")
+	_check(sounds.hum().loop_mode == AudioStreamWAV.LOOP_FORWARD and sounds.ping().loop_mode == AudioStreamWAV.LOOP_DISABLED, "Schleifen falsch")
+	_check(sounds.ping() == sounds.ping(), "Ping wird jedes Mal neu gerechnet")
+	_done.append("sounds")
+
+
+# --- Ablauf -----------------------------------------------------------------------------
+
+## Ping: Die Welle findet das Boot erst, wenn sie ankommt (versenkte nicht); Abklingzeit; fremder Ping
+## verrät den Pinger.
+func _test_ping() -> void:
+	var game := _start(3)
+	await _physics(2)
+	var spot := _free_spot(game, 16.0)
+	_check(spot.is_finite(), "kein freies Wasser gefunden")
+	_put(game, 1, spot)
+	_put(game, 2, spot + Vector3(0, 0, -12)) # 12 m voraus, kein Fels dazwischen
+	# Versenkte Boote antworten nicht
+	game._subs[3]["alive"] = false
+	game._subs[3]["respawn"] = 999.0
+	game._update_visuals(0.0)
+	var root2: Node3D = game._subs[2]["look"]["root"]
+	_check(not root2.visible, "fremdes Boot ohne Ping sichtbar")
+	_check(game._server_ping(1), "Ping wird nicht angenommen")
+	_check(not game._server_ping(1), "Ping ohne Abklingzeit")
+	_check(game._waves.size() == 1, "keine Welle")
+	_check(game._echoes.is_empty(), "Echo sofort da")
+	await get_tree().create_timer(12.0 / Rules.PING_SPEED + 0.25).timeout
+	var found: Array = game._echoes.map(func(e: Dictionary) -> int: return e["id"])
+	_check(found == [2], "Echos nach dem Ping: %s" % [found])
+	if not game._echoes.is_empty():
+		_check((game._echoes[0]["pos"] as Vector3).distance_to(spot + Vector3(0, 0, -12)) < 0.5, "Echo an falscher Stelle")
+	_check(not game._seen.has(1), "eigener Ping verrät einen sich selbst")
+	# Ein anderer pingt: Er ist für mich zu sehen
+	_check(game._server_ping(2), "Ping von Spieler 2")
+	game._update_visuals(0.0)
+	_check(game._seen.has(2) and root2.visible, "Ping verrät den Pinger nicht")
+	# Nach der Abklingzeit geht es wieder
+	game._sim_time += Rules.PING_COOLDOWN
+	_check(game._server_ping(1), "Ping nach der Abklingzeit")
+	_check(game.event_counts["ping"] == 3, "Ping-Zähler: %d" % game.event_counts["ping"])
+	await _stop(game)
+	_done.append("ping")
+
+
+## Torpedo: zwei Treffer versenken, der Schütze bekommt den Punkt, das Boot taucht wieder auf.
+func _test_torpedo() -> void:
+	var game := _start(2)
+	await _physics(2)
+	var spot := _free_spot(game, 14.0)
+	_put(game, 1, spot, 0.0)
+	_put(game, 2, spot + Vector3(0, 0, -9), PI / 2.0)
+	_check(game._server_fire(1), "Torpedo nicht abgefeuert")
+	_check(not game._server_fire(1), "Torpedo ohne Abklingzeit")
+	_check(game._torpedoes.size() == 1, "kein Torpedo unterwegs")
+	await _physics(40)
+	_check(game._torpedoes.is_empty(), "Torpedo fliegt durch")
+	_check(int(game._subs[2]["hp"]) == Rules.MAX_HP - 1, "Treffer zieht nichts ab: %s" % game._subs[2]["hp"])
+	_check(game._seen.has(2), "Treffer zeigt das Ziel nicht")
+	game._sim_time += Rules.TORPEDO_COOLDOWN
+	_put(game, 1, spot, 0.0)
+	_put(game, 2, spot + Vector3(0, 0, -9), PI / 2.0)
+	_check(game._server_fire(1), "zweiter Torpedo")
+	await _physics(40)
+	var sub2: Dictionary = game._subs[2]
+	_check(not sub2["alive"] and int(sub2["deaths"]) == 1, "nicht versenkt: %s" % [sub2])
+	_check(int(game._subs[1]["kills"]) == 1, "Schütze bekommt den Punkt nicht")
+	_check(not game._server_fire(2) and not game._server_ping(2), "Versenkter kann noch schießen/pingen")
+	await get_tree().create_timer(Rules.RESPAWN_TIME + 0.3).timeout
+	_check(sub2["alive"] and int(sub2["hp"]) == Rules.MAX_HP and float(sub2["shield"]) > 0.0, "taucht nicht wieder auf: %s" % [sub2])
+	_check((sub2["pos"] as Vector3).distance_to(game._subs[1]["pos"]) > 15.0, "taucht direkt neben dem Gegner auf")
+	# Schutz nach dem Auftauchen: Torpedo läuft durch
+	game._sim_time += Rules.TORPEDO_COOLDOWN
+	_put(game, 1, spot, 0.0)
+	_put(game, 2, spot + Vector3(0, 0, -9), PI / 2.0)
+	sub2["shield"] = 5.0
+	game._server_fire(1)
+	await _physics(30)
+	_check(int(sub2["hp"]) == Rules.MAX_HP, "Schutz wirkt nicht")
+	await _stop(game)
+	_done.append("torpedo")
+
+
+func _test_rock_blocks_torpedo() -> void:
+	var game := _start(2)
+	await _physics(2)
+	var rock: Array = game._rocks[0]
+	var center: Vector3 = rock[0]
+	var radius: float = rock[1]
+	# Schütze vor dem Fels, Ziel dahinter
+	_put(game, 1, center + Vector3(0, 0, radius + 5.0), 0.0)
+	_put(game, 2, center + Vector3(0, 0, -radius - 4.0), 0.0)
+	game._server_fire(1)
+	await _physics(60)
+	_check(game._torpedoes.is_empty(), "Torpedo im Fels nicht weg")
+	_check(int(game._subs[2]["hp"]) == Rules.MAX_HP, "Torpedo durch den Fels hindurch")
+	await _stop(game)
+	_done.append("rock")
+
+
+## Rundenende: Wer am meisten versenkt hat, gewinnt; Gleichstand entscheidet, wer seltener sank.
+func _test_round_end() -> void:
+	var game := _start(4)
+	await _physics(2)
+	game._subs[1]["kills"] = 3
+	game._subs[2]["kills"] = 1
+	game._subs[2]["deaths"] = 1
+	game._subs[3]["kills"] = 1
+	game._subs[3]["deaths"] = 2
+	game._subs[4]["deaths"] = 2
+	game._timer = 0.0
+	await _frames(2)
+	_check(game._state == Game.State.END, "Zeit um, aber kein Ende")
+	await get_tree().create_timer(Game.END_TIME + 0.3).timeout
+	_check(_ranking == [[1], [2], [3], [4]], "Rangliste: %s" % [_ranking])
+	_check(game._state == Game.State.DONE, "nicht fertig")
+	await _stop(game)
+	# Gleicher Stand: gemeinsamer Platz
+	game = _start(3)
+	game._subs[1]["kills"] = 1
+	game._subs[2]["kills"] = 1
+	game.force_finish()
+	_check(_ranking.size() == 2 and _ranking[0].size() == 2 and _ranking[1] == [3], "Gleichstand: %s" % [_ranking])
+	await _stop(game)
+	_done.append("round_end")
+
+
+func _test_leaving() -> void:
+	var game := _start(3)
+	game.on_player_left(2)
+	_check(game._state == Game.State.FIGHT and game._subs[2]["left"], "Verlassen eines von dreien")
+	_check(not game._server_fire(2), "wer weg ist, schießt")
+	game.on_player_left(3)
+	_check(game._state == Game.State.DONE and not _ranking.is_empty(), "nur noch einer da, Spiel endet nicht")
+	await _stop(game)
+	_done.append("leaving")
+
+
+## Der Bot dreht zum Kontakt und schießt, wenn der Bug zeigt; ohne Kontakt pingt er.
+func _test_bot() -> void:
+	var game := _start(2)
+	await _physics(2)
+	game._bot = true
+	var spot := _free_spot(game, 16.0)
+	_put(game, 1, spot, 0.0)
+	_put(game, 2, spot + Vector3(0, 0, -14), 0.0)
+	game._bot_think = 0.0
+	game._bot_tick(0.016)
+	_check(game.event_counts["ping"] == 1, "Bot pingt nicht, obwohl er nichts weiß")
+	game._bot_note(2, spot + Vector3(0, 0, -14))
+	game._bot_think = 0.0
+	var helm: Vector2 = game._bot_tick(0.016)
+	_check(game.event_counts["torpedo"] == 1, "Bot schießt nicht auf den Kontakt vor dem Bug")
+	_check(absf(helm.y) < 0.2, "Bot dreht weg vom Ziel: %s" % helm)
+	# Kontakt rechts: Ruder nach rechts
+	game._bot_note(2, spot + Vector3(14, 0, 0))
+	helm = game._bot_tick(0.016)
+	_check(helm.y > 0.5, "Bot dreht nicht nach rechts zum Kontakt: %s" % helm)
+	# Fels direkt voraus: Bot weicht aus
+	var rock: Array = game._rocks[0]
+	_put(game, 1, (rock[0] as Vector3) + Vector3(0, 0, float(rock[1]) + 4.0), 0.0)
+	_check(game._bot_avoid(game._subs[1]["pos"], 0.0) != 0.0, "Bot fährt auf den Fels")
+	await _stop(game)
+	_done.append("bot")
