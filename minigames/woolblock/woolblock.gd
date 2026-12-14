@@ -3,8 +3,10 @@ extends Minigame
 ## Farbe, ein Countdown läuft. Ist er abgelaufen, verschwinden alle andersfarbigen Blöcke
 ## gleichzeitig; wer nicht auf der Farbe steht, fällt und ist raus. Dann kommt die Plattform
 ## neu verteilt zurück, die nächste Farbe wird angesagt, und der Countdown ist kürzer.
+## Ist der Countdown am kürzesten, beginnt die Endphase: Jede Runde bleiben weniger Blöcke der
+## Farbe stehen, zuletzt nur einer; wer diese Runde übersteht, gewinnt gemeinsam.
 ## Der Letzte gewinnt. Fallen in einer Runde alle runter, gewinnen alle, die vor dieser
-## Runde noch dabei waren. Die Regeln (Verteilung, Countdown, Sieg) stehen in woolblock_rules.gd.
+## Runde noch dabei waren. Die Regeln (Verteilung, Countdown, Endphase, Sieg) stehen in woolblock_rules.gd.
 ##
 ## Server: sagt die Farbe an, löst das Verschwinden aus, erkennt Stürze und beendet das Spiel.
 ## Clients: steuern ihre Figur und bauen dieselbe Plattform aus der Saat des Servers.
@@ -175,9 +177,9 @@ func _begin_round() -> void:
 
 ## Die Blöcke sind weg und die Stürze gezählt: weiter oder Spielende.
 func _finish_round() -> void:
-	var result := Rules.resolve_round(_alive_before, _alive)
-	NetworkManager.log_info("Woolblock: Runde %d (%s): %d von %d Spielern übrig" % [
-			_round, Rules.COLORS[_target]["name"], _alive.size(), _alive_before.size()])
+	var result := Rules.resolve_round(_alive_before, _alive, Rules.is_final_round(_round))
+	NetworkManager.log_info("Woolblock: Runde %d (%s, %d Blöcke): %d von %d Spielern übrig" % [
+			_round, Rules.COLORS[_target]["name"], Rules.cells_per_color(_layout)[_target], _alive.size(), _alive_before.size()])
 	if result["over"]:
 		_end_game(result["winners"])
 		return
@@ -265,9 +267,13 @@ func _on_round(round_number: int, seed_value: int, color: int, seconds: float) -
 	_countdown = seconds
 	_countdown_total = seconds
 	_phase = Phase.COUNTDOWN
-	_layout = Rules.make_layout(_n, seed_value)
+	_layout = round_layout(round_number, seed_value, color)
 	_apply_layout(round_number > 1)
 	_center_label.text = ""
+	if round_number == Rules.endgame_start_round():
+		_add_feed("Endphase: Jede Runde bleiben weniger Blöcke stehen, nahe der Mitte!")
+	elif Rules.is_final_round(round_number):
+		_add_feed("Letzte Runde: nur noch ein Block!")
 	Sfx.play("gong", -14.0, 0.0, self)
 
 
@@ -303,6 +309,11 @@ func _on_game_over(winners: Array[int]) -> void:
 
 
 # --- Blöcke ------------------------------------------------------------------------
+
+## Verteilung einer Runde, in der Endphase mit weniger Blöcken der angesagten Farbe.
+func round_layout(round_number: int, seed_value: int, color: int) -> PackedInt32Array:
+	return Rules.thin_out(Rules.make_layout(_n, seed_value), _n, color, Rules.tiles_for(round_number), seed_value)
+
 
 func _start_seed(p_players: Array[int]) -> int:
 	var value := 17
@@ -442,6 +453,9 @@ func _update_hud() -> void:
 		_color_label.add_theme_color_override("font_color", entry["color"])
 	_countdown_label.text = str(ceili(_countdown)) if _phase == Phase.COUNTDOWN else ""
 	_status_label.text = "Runde %d   ·   %d von %d übrig" % [maxi(_round, 1), _alive.size(), players.size()]
+	if Rules.tiles_for(_round) > 0 and _target >= 0 and _phase != Phase.OVER:
+		var tiles := Rules.cells_per_color(_layout)[_target]
+		_status_label.text += "   ·   %s" % ("letzter Block!" if tiles == 1 else "nur noch %d Blöcke" % tiles)
 	var own := _avatars.local_avatar
 	var spectating := own == null or not _alive.has(own.player_id)
 	if _phase == Phase.OVER:
@@ -475,7 +489,7 @@ func _add_feed(text: String) -> void:
 # --- Testbots (--bot) --------------------------------------------------------------
 
 ## Läuft während des Countdowns zum nächsten Block der angesagten Farbe (bevorzugt einer
-## mitten in einer Fläche) und bleibt dort stehen.
+## mitten in einer Fläche, in der Endphase einer, auf dem noch niemand steht) und bleibt dort stehen.
 func _bot_brain(pos: Vector3) -> Vector2:
 	if _phase != Phase.COUNTDOWN or _target < 0:
 		return Vector2.ZERO
@@ -489,6 +503,8 @@ func _bot_brain(pos: Vector3) -> Vector2:
 			continue
 		var center := _cell_center(cell)
 		var cost := Vector2(center.x - pos.x, center.z - pos.z).length() + (0.0 if _is_interior(cell) else 4.0)
+		if Rules.tiles_for(_round) > 0 and _occupied_by_other(cell, pos):
+			cost += 8.0
 		if cost < best_cost:
 			best_cost = cost
 			best = cell
@@ -498,6 +514,17 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	if to_target.length() < 0.5:
 		return Vector2.ZERO
 	return to_target.normalized()
+
+
+## Steht schon eine andere lebende Figur auf dem Block? (Bots verteilen sich in der Endphase)
+func _occupied_by_other(cell: int, own_pos: Vector3) -> bool:
+	for id in _alive:
+		var avatar := _avatars.get_avatar(id)
+		if avatar == null or avatar.global_position.distance_to(own_pos) < 0.3:
+			continue
+		if _cell_at(avatar.global_position) == cell:
+			return true
+	return false
 
 
 ## Haben alle vier Nachbarn des Blocks dieselbe Farbe? (dann ist man weit weg vom Rand)

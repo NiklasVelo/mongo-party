@@ -238,6 +238,7 @@ func _test_round() -> void:
 			"Bank wird vor dem Kampf nicht aufs Brett gestellt")
 	_check(_game._view >= 0 and not _game._battle_figures.is_empty() or _game._arenas[_game._view][2].is_empty(),
 			"eigener Kampf wird nicht gezeigt")
+	_check_bars_readable(camera)
 	for i in int(Battle.TIME_LIMIT / 0.05) + 20:
 		if _game._stage != _game.Stage.BATTLE:
 			break
@@ -264,6 +265,44 @@ func _test_round() -> void:
 		all.append_array(place)
 	all.sort()
 	_check(all == [1, 2, 3], "Wertung unvollständig: %s" % [_ranking])
+
+
+## Lebensbalken flackerten dauernd: Hintergrund und Füllung lagen in derselben Ebene (Z-Fighting).
+## Jetzt hat jedes Stück eine eigene Tiefe; zur Kamera hin liegen Füllung und Schild vor dem
+## Hintergrund, und keine zwei Stücke überlappen sich in der Tiefe.
+func _check_bars_readable(camera: Camera3D) -> void:
+	# Eigenes Brett ist hier leer: einen Kampf mit Figuren ansehen (beide Seiten der Arena)
+	var view: int = _game._view
+	var view_side: int = _game._view_side
+	var checked := 0
+	for i in _game._arenas.size():
+		for side in 2:
+			_game._view = i
+			_game._view_side = side
+			_game._build_battle_figures()
+			_game._update_battle_figures(0.016)
+			for fig: Dictionary in _game._battle_figures.values():
+				_check_bar(fig, camera)
+				checked += 1
+	_check(checked > 0, "keine Lebensbalken zum Prüfen")
+	_game._view = view
+	_game._view_side = view_side
+	_game._build_battle_figures()
+
+
+func _check_bar(fig: Dictionary, camera: Camera3D) -> void:
+	var bar: Node3D = fig["bar"]
+	var back: MeshInstance3D = bar.get_child(0)
+	# Vorn (+z des Balkens) zeigt zur Kamera
+	_check(bar.global_basis.z.dot(camera.global_position - bar.global_position) > 0.0, "Balken zeigt nicht zur Kamera")
+	var ranges := {}
+	for key: String in ["back", "hp_bar", "mana_bar", "shield_bar"]:
+		var piece: MeshInstance3D = back if key == "back" else fig[key]
+		var box := piece.get_aabb()
+		ranges[key] = Vector2(piece.position.z + box.position.z, piece.position.z + box.end.z)
+	for key: String in ["hp_bar", "mana_bar", "shield_bar"]:
+		_check(ranges[key].x > ranges["back"].y + 0.001, "Balken %s liegt nicht vor dem Hintergrund: %s" % [key, ranges])
+	_check(ranges["shield_bar"].x > ranges["hp_bar"].y + 0.001, "Schild liegt nicht vor dem Lebensbalken: %s" % [ranges])
 
 
 func SHOP_TIME_PLUS() -> float:

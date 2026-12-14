@@ -627,9 +627,17 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Farbe wird angesagt (nie zweimal dieselbe).
 - Countdown: 8 s in der ersten Runde, jede Runde 0,8 s kürzer, mindestens 2,5 s. In der letzten
   Sekunde zittern die Blöcke, die gleich verschwinden.
-- Sieg: Der Letzte gewinnt. Fallen in einer Runde alle runter, gewinnen alle, die vor dieser
-  Runde noch dabei waren. Wer in derselben Runde ausscheidet, teilt den Platz. Nur solo,
-  1 bis 12 Spieler (so viele erlaubt der Server); allein spielt man, bis man fällt.
+- Endphase (`ENDGAME_TILES`, `ENDGAME_JITTER` in `woolblock_rules.gd`): Ab der ersten Runde, deren
+  Countdown nicht mehr kürzer wird (Runde 9), bleiben von der angesagten Farbe nur noch 12, 8, 5, 3,
+  2 und zuletzt 1 Block stehen (Runde 9 bis 14), die übrigen Blöcke der Farbe bekommen die Farbe
+  eines Nachbarn. Stehen bleiben die zur Mitte nächsten (mit etwas Zufall aus der Saat), damit man
+  sie von überall erreicht. Oben steht „nur noch N Blöcke“, im Verlauf eine Meldung zu Beginn der
+  Endphase und der letzten Runde. Ein Spiel dauert so höchstens gut 2 Minuten (Zeitlimit 240 s).
+- Sieg: Der Letzte gewinnt. Wer die letzte Runde (1 Block) übersteht, gewinnt gemeinsam mit den
+  anderen, die sie überstanden haben. Fallen in einer Runde alle runter, gewinnen alle, die vor
+  dieser Runde noch dabei waren. Wer in derselben Runde ausscheidet, teilt den Platz. Nur solo,
+  1 bis 12 Spieler (so viele erlaubt der Server); allein spielt man, bis man fällt oder die letzte
+  Runde übersteht.
 - Verteilung (`woolblock_rules.gd`): Die Plattform besteht aus zusammenhängenden Farbflächen
   unterschiedlicher Größe. Jede der 6 Farben kommt in mindestens 2 getrennten Flächen von je
   mindestens 4 Blöcken (6 x 6 m) vor, nie als Einzelblock, und liegt in mindestens 3 der 4
@@ -639,8 +647,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - **Netzwerk:** Der Server sagt Runde, Farbe, Saat und Countdown an, löst das Verschwinden aus
   und zählt Stürze (Figur tiefer als 9 m unter der Plattform). Die Bewegung ist wie überall
   client-autoritativ (AvatarSync).
-- Test (Verteilung, Countdown, Siegregel): `godot --headless --path . --script tools/woolblock_test.gd`.
-- Bots laufen nach der Ansage zum nächsten Block der Farbe, bevorzugt mitten in einer Fläche.
+- Test (Verteilung, Countdown, Endphase, Siegregel, Partien nur mit den Regeln für 1 bis 12 Spieler):
+  `godot --headless --path . --script tools/woolblock_test.gd`.
+- Bots laufen nach der Ansage zum nächsten Block der Farbe, bevorzugt mitten in einer Fläche, in
+  der Endphase bevorzugt auf einen, auf dem noch niemand steht.
 
 ## Pferderennen
 
@@ -1028,6 +1038,9 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_takt
   `minigames/liga_der_mongos/moba/champions/`, nur gelesen und auf das Brett umgerechnet: Leben und
   Fähigkeiten ×0,6, Reichweiten und Radien kleiner). Wer nach 25 s noch steht, gewinnt nach
   anteilig übrigem Leben.
+- **Lebensbalken** über jedem Helden (Leben grün/rot, darunter Mana, darüber Schild): Hintergrund,
+  Füllung und Schild liegen in getrennten Tiefen (`BAR_DEPTH_*`), sonst flackern sie durch Z-Fighting
+  (war so bis Dezember 2026; der Test prüft die Tiefen).
 - **Punkte:** Ein Sieg bringt in Runde 1/2/3 2/3/4 Siegpunkte, unentschieden die Hälfte (mit leerem
   Brett nichts). Bei gleichen Siegpunkten entscheidet der ausgeteilte Schaden.
 - **Bedienung:** Karte anklicken = kaufen. Helden mit der Maus von der Bank aufs Brett (oder
