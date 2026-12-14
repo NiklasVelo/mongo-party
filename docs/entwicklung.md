@@ -174,7 +174,11 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    Minispiel zwangsweise.
 5. **Registrieren:** den Pfad der `info.tres` in `MINIGAMES` in
    `core/minigame_registry.gd` eintragen.
-6. **Bild fürs Menü** nach `assets/modi/<id>.webp` legen (siehe „Bilder im Menü“). Fertig.
+6. **Bild fürs Menü** nach `assets/modi/<id>.webp` legen (siehe „Bilder im Menü“).
+7. **Ladescreen:** Kurztext (ein, zwei Sätze, Ziel mit `*…*` markiert) in `assets/ladeclips/tipps.json`
+   eintragen, auch je Mutation, und den Clip aufnehmen: Zeile in der Liste von `tools/lade_clips.sh`,
+   dann `tools/lade_clips.sh <id>` (`docs/framework.md`, „Lade-Clips“). Ohne Text ist
+   `tools/ladeclips_test.tscn` rot; ohne Clip zeigt der Ladescreen das Menübild. Fertig.
 
 **Prüfliste: in 10 Sekunden verstanden** (Maßstab U-Boot im Dunkeln, `docs/konzept-verstaendlichkeit.md`):
 ein Ziel und eine sichtbare Zahl, höchstens drei Tasten in der Hinweiszeile, eine neue Idee statt fünf,

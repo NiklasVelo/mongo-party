@@ -101,6 +101,7 @@ automatisch ein Release** an alle Spieler.
 | Kommandozeile | `core/cmdline.gd`, Tabelle in `docs/entwicklung.md` |
 | Tastenbelegung (InputMap, Fenster, Platzhalter `{jump}` in Hinweisen) | `core/keybinds.gd`, `ui/keybind_panel.gd` (`docs/framework.md`, „Tastenbelegung“) |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
+| Ladescreen: Clip und Kurztext je Modus | `ui/loading_clip.gd`, `assets/ladeclips/` (`tipps.json`, `<id>.ogv`), aufnehmen mit `tools/lade_clips.sh` (`docs/framework.md`, „Lade-Clips“) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
 | Kosmetik (Hüte, Haare, Masken, Bärte, Schuhe, Autos, Flugzeuge) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
