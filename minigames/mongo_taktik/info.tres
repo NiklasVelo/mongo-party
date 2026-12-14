@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "mongo_taktik"
+title = "Mongo-Taktik"
+description = "Helden aus der Liga kaufen, aufs Brett stellen und zusehen, wie sie von selbst kämpfen. Drei gleiche verschmelzen zu einem stärkeren."
+controls = "Maus: Helden kaufen, von der Bank aufs Brett ziehen, anklicken und verkaufen"
+scene_path = "res://minigames/mongo_taktik/mongo_taktik.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 2
+max_players = 12
+max_duration = 240.0
