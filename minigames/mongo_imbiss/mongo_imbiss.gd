@@ -1,5 +1,5 @@
 extends Minigame
-## Mongo-Imbiss: Jeder hat eine Bude auf demselben Markt. 3 Minuten lang kommen Kunden und
+## Mongo-Imbiss: Jeder hat eine Bude auf demselben Markt. 2:15 Minuten lang kommen Kunden und
 ## wählen eine Bude nach Preis, Ruf und Werbung. Man setzt den Preis, kauft Zutaten nach, macht
 ## Werbung und schickt Konkurrenten Ratten in die Küche (die vertreiben Kunden und fressen Vorrat,
 ## bis der Kammerjäger kommt). Wer am Ende am meisten Geld in der Kasse hat, gewinnt.
@@ -22,7 +22,7 @@ const BotLevel := preload("res://core/bot_level.gd")
 
 const Action := ImbissHud.Action
 
-const MARKET_TIME := 180.0
+const MARKET_TIME := 135.0
 const TICK := 0.25
 ## Höchstens so viele Klicks pro Sekunde und Spieler.
 const ACTIONS_PER_SECOND := 6.0
