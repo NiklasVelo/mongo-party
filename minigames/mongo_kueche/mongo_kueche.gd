@@ -1143,7 +1143,7 @@ func _update_hud(delta: float) -> void:
 	for k in members.size():
 		var text := "%s %d" % [_kitchen_name(k), fair[k]]
 		if sizes[k] < biggest:
-			text += " (×%.1f)" % (float(biggest) / sizes[k])
+			text += " (×%s)" % String.num(R.fair_factor(sizes[k], biggest), 2).replace(".", ",")
 		parts.append(text)
 	_score_label.text = "  ·  ".join(parts)
 	var own := _avatars.local_avatar

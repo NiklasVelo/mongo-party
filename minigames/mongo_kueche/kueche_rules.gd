@@ -365,8 +365,11 @@ static func dish_points(recipe: int, rest: float) -> int:
 	return int(RECIPES[recipe]["points"]) + roundi(MAX_TIP * clampf(rest, 0.0, 1.0))
 
 
-## Ausgleich bei ungleich großen Küchen: Punkte × größte Küche / eigene.
+## Ausgleich bei ungleich großen Küchen: Punkte × √(größte Küche / eigene). Nicht ganz im
+## Verhältnis, weil ein Koch mehr nicht entsprechend mehr schafft (3 gegen 2: × 1,22).
+static func fair_factor(size: int, biggest: int) -> float:
+	return sqrt(float(biggest) / size) if size > 0 else 1.0
+
+
 static func fair_score(raw: int, size: int, biggest: int) -> int:
-	if size <= 0:
-		return raw
-	return roundi(raw * float(biggest) / size)
+	return roundi(raw * fair_factor(size, biggest))

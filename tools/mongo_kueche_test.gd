@@ -187,7 +187,8 @@ func _test_items() -> void:
 			plate = R.add_to_plate(plate, p)
 		_check(R.recipe_of(plate) == recipe, "%s lässt sich bauen" % R.RECIPES[recipe]["name"])
 	_check(R.dish_points(2, 1.0) == 40 and R.dish_points(2, 0.0) == 30, "Trinkgeld")
-	_check(R.fair_score(100, 2, 3) == 150 and R.fair_score(100, 3, 3) == 100, "Ausgleich ungleicher Küchen")
+	_check(R.fair_score(100, 2, 3) == 122 and R.fair_score(100, 3, 3) == 100 and R.fair_score(100, 5, 6) == 110,
+			"Ausgleich ungleicher Küchen")
 	_done.append("items")
 
 
@@ -453,9 +454,9 @@ func _test_uneven() -> void:
 	var game := _start(5, 2, R.Kitchen.SAHUR)
 	await _frames(2)
 	_check(game.sizes == [3, 2] and game.biggest == 3, "3 gegen 2")
-	game.raw_scores[0] = 90
-	game.raw_scores[1] = 60
-	_check(game.fair_scores() == [90, 90], "Ausgleich: 60 × 3/2 = 90")
+	game.raw_scores[0] = 122
+	game.raw_scores[1] = 100
+	_check(game.fair_scores() == [122, 122], "Ausgleich: 100 × √1,5 = 122")
 	game.force_finish()
 	_check(_ranking.size() == 1 and _ranking[0].size() == 5, "Gleichstand nach Ausgleich: alle vorn")
 	await _stop(game)

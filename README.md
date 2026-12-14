@@ -1498,8 +1498,10 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   - **Sahur-Besuch:** Ab 8 s rennt Sahur (Holzklotz wie im Sahur-Minispiel) 11 s lang Runden um die
     Insel, abwechselnd andersherum, dann wartet er 9 s vor der Tür. Wen er erwischt, der fliegt
     weg und lässt alles fallen.
-- **Wertung:** Punkte der Küche; ist eine Küche kleiner, zählen ihre Punkte × größte/eigene Größe
-  (3 gegen 2: × 1,5, steht in der Anzeige). Mehr Punkte gewinnen, Gleichstand teilt den Platz.
+- **Wertung:** Punkte der Küche; ist eine Küche kleiner, zählen ihre Punkte × √(größte/eigene Größe)
+  (3 gegen 2: × 1,22, 6 gegen 5: × 1,1, steht in der Anzeige). Nicht ganz im Verhältnis, weil ein
+  Koch mehr nicht entsprechend mehr schafft (im Netzlauf mit 3 gegen 2 Bots servierten beide Küchen
+  gleich viel). Mehr Punkte gewinnen, Gleichstand teilt den Platz.
 - **Netz:** Der Server führt Stationen, Hände, Bestellungen und Punkte und schickt sie bei jeder
   Änderung an alle (`_rpc_state`, höchstens 10×/s, sonst 2×/s, mit seiner Uhr). Clients schicken
   nur `_rpc_use(station)` und `_rpc_work(station)`; der Server prüft Küche, Reichweite (gemeldete
