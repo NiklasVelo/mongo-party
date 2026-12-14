@@ -52,6 +52,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 
 | Leck im U-Boot | Bedenkzeit nach dem Alarm (0,5–3 s) ×Reaktion. Danach ein zufälliger Raum (30 % bleiben, wenn sie schon in einem stehen), Weg über die Mittellinie durch die Gänge. |
 | Brückenbauer | Alle 0,6–1,5 s ×Reaktion ein Klick: erst eine von drei tragfähigen Bauweisen fertig bauen, dann Angesägtes reparieren, danach mit 30 % ein zufälliges heiles Teil eines Gegners ansägen (nicht in den ersten 15 s und nicht in den letzten 9 s). |
+| Mongo-Imbiss | Alle 0,6–1,4 s ×Reaktion ein Klick: Kammerjäger bei Ratten (80 %), Zutaten nachkaufen unter 6 Portionen (90 %, nicht kurz vor Schluss). Alle 5–8 s Preis anpassen (nicht während Werbung oder Ratten): verkauft er mehr als 110 % seines gerechten Anteils, 1 T teurer (bis 9), unter 60 % 1 T billiger (ab 3). Werbung im Mittagsansturm oder ab 150 T (50 %). Ab 25–70 s alle 25–50 s Ratten an den reichsten Gegner ohne Ratten und Schutz, wenn der mehr hat als er selbst. |
 Alle anderen Minispiele haben Bots wie bisher, ohne Stärke.
 
 ## Testen
