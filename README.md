@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“ und „Leck im U-Boot“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“ und „Leck im U-Boot“.
 
 ## Ordnerstruktur
 
@@ -1387,7 +1387,8 @@ Realismus.
   Farbe. Minispiele rufen dazu in jedem Frame `Minigame.show_spectating(id)` auf
   (`core/spectate_banner.gd`, blendet sich ohne Auffrischung selbst aus). Eingebaut in
   Bodenlava, Flieger, Heiße Kartoffel, Plattform-Fallen, Scharfschützen, Sumo-Ring,
-  Tung Tung Tung Sahur und Kartrennen (dort folgt man dem Führenden).
+  Tung Tung Tung Sahur, Mongo Fighters (dem Kämpfer mit mehr Leben in der gezeigten Arena) und
+  Kartrennen (dort folgt man dem Führenden).
 
 ## Figuren-Synchronisation (AvatarSync)
 
@@ -1410,12 +1411,12 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 | Standard | Minispiele |
 |---|---|
 | Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
-| Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs |
+| Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs, Mongo Fighters |
 | aus (bisheriger Puffer) | alle anderen |
 
 - **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Was der Server
   prüft, bleibt unverändert. Sumo-Ring, Mongo-Panzer, Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen und Mongo-Mechs binden die
-  Vorhersage mit `AvatarSync.use_remote_motion(id)` an, und zwar nur auf Clients: Auf dem Server
+  Vorhersage mit `AvatarSync.use_remote_motion(id)` an (Mongo Fighters nutzt `RemoteMotion` direkt), und zwar nur auf Clients: Auf dem Server
   (auch im Host-Modus) behalten die Figuren den alten Puffer, weil dort Treffer an ihnen geprüft
   werden. Der Flieger rechnet auf dem Server weiter mit den gemeldeten Zuständen (`_net`); die
   Zustände tragen dafür die Uhr des Piloten. Die Heiße Kartoffel verhält sich wie im Testbau
@@ -2116,6 +2117,62 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   und `sirene` (echter Fliegeralarm, gemeinfrei, siehe `assets/sounds/QUELLEN.md`); erzeugt mit
   `tools/sounds_erzeugen.py`: `flak_nachladen`, `flak_leer`, `flak_detonation`, `flak_treffer`,
   `kurbel`, `scheinwerfer_an`, `scheinwerfer` (Bogenlampe), `bomber`, `jaeger`.
+
+## Mongo Fighters
+
+Prügelspiel von der Seite (Kennung `mongo_fighters`, `minigames/mongo_fighters/`), nur solo, 2–12 Spieler,
+immer **1 gegen 1 im K.-o.-Turnier**.
+
+- **Ablauf:** Heldenauswahl (12 s, endet früher, wenn alle bestätigt haben; wer nicht bestätigt, kämpft
+  mit dem zuletzt markierten Helden), dann je Turnierrunde
+  Ansage (3 s), Kampf, Ergebnis (4 s). **Alle Kämpfe einer Runde laufen gleichzeitig** in eigenen
+  Arenen nebeneinander (Arena 1 bis 6, je 40 m auseinander). Die Verlierer sind raus und sitzen auf der
+  Zuschauerbank einer Arena, die Sieger kommen in die nächste Runde. Bei ungerader Zahl bekommt einer
+  ein **Freilos**: jemand, der bisher am wenigsten Freilose hatte (zufällig unter diesen).
+  Rundennamen: Runde N, Viertelfinale (5–8), Halbfinale (3–4), Finale.
+- **Zeitlimit** je Kampf (`fight_rules.gd`): 45 s, ab 9 Spielern 40 s, im Finale 60 s. Ist die Zeit um,
+  gewinnt, wer **mehr Leben übrig** hat, gemessen als Anteil am eigenen Höchstwert (die Helden haben
+  verschieden viel). **Gleichstand** (weniger als 0,5 % Unterschied): wer mehr Schaden ausgeteilt hat,
+  sonst wer den letzten Treffer gelandet hat, sonst Münzwurf des Servers.
+- **Wertung:** nach der Runde des Ausscheidens; wer in derselben Runde verliert, teilt sich den Platz.
+  Der Turniersieger ist Erster, der Finalverlierer Zweiter. Wer mitten im Kampf geht, verliert ihn.
+- **Steuerung** (über die Tastenbelegung): `move_left`/`move_right` laufen, `jump` oder `move_forward`
+  springen, `crouch` oder `move_back` ducken, `dash` (Shift) blocken, `primary` leichter, `aim` schwerer,
+  `interact` Spezialangriff. **Gamepad** (das erste angeschlossene, feste Belegung, weil die
+  Tastenbelegung keine Gamepad-Tasten kennt): Stick/Steuerkreuz laufen, A oder hoch springen, runter ducken,
+  LB/RB/RT blocken, X leicht, Y schwer, B Spezial; in der Auswahl Stick und A. Zuschauer schalten mit
+  `spectate_prev`/`spectate_next` zwischen den laufenden Arenen.
+- **Kampf:** Ducken senkt die Trefferzone (Feuerball fliegt drüber, außer beim großen Brummbär),
+  Blocken hält nur nach vorn und lässt 20 % (Erdbeben 30 %) durch. Getroffene sind kurz benommen und
+  fliegen zurück, ihr eigener Angriff bricht ab. Kämpfer schieben sich weg, Wände an beiden Seiten.
+- **Vier Helden** (je eine Datei in `heroes/`), sichtbar verschieden durch Größe und Zierteile auf der
+  Spielfigur in Spielerfarbe:
+
+  | Held | Spielstil | Spezialangriff |
+  |---|---|---|
+  | Ritter Rüdiger | ausgewogen, große Reichweite (Schwert, Schild, Helm) | Wirbelklinge: trifft vorn und hinten |
+  | Brummbär | groß, 130 Leben, langsam, steckt wenig Rückstoß ein (Ringergürtel, Boxhandschuhe) | Erdbeben: Bodenwelle rundum, Springen hilft |
+  | Wiesel | klein, schnell, Doppelsprung, 85 Leben (Ninja-Maske, Stirnband) | Blitzschritt: Vorstoß quer durch die Arena |
+  | Funkel | Fernkampf (Zauberhut, glühende Hände) | Feuerball: Geschoss, man kann sich ducken |
+
+  **Neuen Helden hinzufügen:** eine Datei in `minigames/mongo_fighters/heroes/` anlegen, fertig.
+  Anleitung mit allen Feldern: [`docs/mongo_fighters.md`](docs/mongo_fighters.md).
+- **Netz** (wie Lasertag und Scharfschützen): Jeder rechnet seinen Kämpfer selbst (`fighter_sim.gd`)
+  und schickt den Zustand 30×/s; der Server bündelt und verteilt. Fremde Kämpfer zeigen Clients mit
+  `RemoteMotion` (Standard Hybrid, im Menü „Netz-Sync“ umschaltbar), der Server (auch als Host) mit dem
+  bisherigen Puffer. Angriffe meldet der Client mit Ort und Tempo beim Ausholen; der Server prüft
+  Kampfphase, Benommenheit, Abklingzeit und Ort (höchstens 1,5 m neben dem letzten Zustand), rechnet die
+  Trefferbox selbst (auch Vorstoß und Sprungbahn) gegen die Trefferzone, die er vom Gegner sieht, und
+  entscheidet Treffer, Block, Leben, Rückstoß und Sieg. Geschosse fliegen auf dem Server, Clients zeigen sie.
+- **Bots** (`--bot`) wählen zufällig einen Helden, laufen zum Gegner, schlagen in Reichweite zu, blocken
+  manchmal, springen über Bodenwellen, ducken sich unter Geschossen und nutzen den Spezialangriff passend.
+- Dateien: `mongo_fighters.gd` (Ablauf, Netz, Server-Treffer), `fighter_sim.gd` (Bewegung, Trefferboxen),
+  `fighter_view.gd` (Figur, Zierteile, Haltungen), `fighter_hud.gd`, `fighter_bot.gd`, `fight_rules.gd`
+  (Paarungen, Zeitlimit, Gleichstand), `arena.gd`, `hero_registry.gd`.
+- **Tests:** `godot --headless --path . res://tools/mongo_fighters_test.tscn` (Helden, Bewegung,
+  Trefferboxen, Regeln, ganze Turniere mit 2–12 Spielern im Host-Modus, Block, abgelehnte Angriffe, Abgang
+  im Kampf) und über das Netz `tools/mongo_fighters_lauf.sh AUSGABE [PORT [BOTS]]` (Server und Bots:
+  dieselben Paarungen, Freilose, Helden, Kampfausgänge und Treffer auf allen Rechnern, Platzierung).
 
 ## Mongo-Mechs
 
