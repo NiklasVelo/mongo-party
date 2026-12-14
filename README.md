@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“ und „Mongo-Taktik“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“, „Pointen-Battle“, „Schleuder-Mongos“ und „Mongo-Taktik“.
 
 ## Ordnerstruktur
 
@@ -1501,6 +1501,45 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_takt
 - Tests: `godot --headless --path . res://tools/mongo_taktik_test.tscn` (Laden, Verschmelzen, Brett,
   Kampf, eine ganze Partie mit drei Spielern, Abgang, Bild und Klicks mit 12 Spielern), über das
   Netz `tools/mongo_taktik_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+
+## Schleuder-Mongos
+
+Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mongos`,
+`minigames/schleuder_mongos/`). Idee von Niklas („man schießt seinen Charakter“).
+
+- **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Holzschleuder und Fähnchen in
+  Spielerfarbe; alle Bahnen bekommen dasselbe Bauwerk (aus `GameManager.round_seed`, also fair):
+  2–3 Türme mit 2–3 Stockwerken aus Holz, Stein oder Eis, manchmal ein Steinsockel, oben Pokal oder
+  Giebel, mindestens drei goldene Pokale. Die Kamera schaut seitlich auf die eigene Bahn (Bahnen davor
+  werden ausgeblendet), folgt der fliegenden Figur und wechselt mit Q/E (`spectate_prev`/`spectate_next`)
+  zu den anderen.
+- **Schießen:** Die eigene Figur sitzt klein in der Schleuder. `primary` halten, nach hinten ziehen
+  (höchstens 2,4 m, das Band dehnt sich mit), weiße Punkte zeigen die Flugbahn; loslassen schießt,
+  `aim` bricht ab. Drei Schüsse, 75 s Zeit. Ein Schuss ist vorbei, wenn die Figur 0,6 s fast ruht,
+  nach 6 s oder wenn sie davonfliegt; dann sitzt sie wieder in der Schleuder (ohne Schüsse steht sie
+  daneben und jubelt, wenn alle Pokale liegen).
+- **Punkte:** Ein Teil zählt als umgeworfen, sobald es 0,5 m verrutscht oder sich um 0,4 rad dreht
+  (Pokale schon bei 0,35 m bzw. 0,5 rad): Eis 5, Holz 10, Stein 20, Pokal 50. Liegen alle Pokale,
+  gibt es 40 je übrigem Schuss, und man ist fertig. Auch spätes Nachrutschen zählt noch, bis alle fertig
+  sind (danach 2 s Nachwackeln, 3 s Auswertung). Meiste Punkte gewinnen; im Team werden sie summiert.
+  Solo und Team, 2 bis 12 Spieler. Rekord: meiste Punkte in einer Runde.
+- **Mutation „Mondschwerkraft“ (20 %):** Schwerkraft × 0,4 für Figuren und Bauteile (die Zielhilfe
+  rechnet mit).
+- **Netzwerk:** Nur der Server rechnet Physik (Jolt; `RigidBody3D` mit gesperrtem z und nur Drehung um
+  z, je Bahn eine Ebene). Clients schicken nur Winkel und Kraft (`_rpc_fire`, der Server prüft Bereich,
+  Schusszahl, Zeit). Der Server schickt 20-mal pro Sekunde die Lage (x, y, Drehung) aller Teile, die
+  sich bewegt haben, und der fliegenden Figuren (`_rpc_states`, unzuverlässig), alle 1,5 s und vor der
+  Auswertung alles zuverlässig (`_rpc_states_full`); Clients ziehen die Teile weich nach. Umgeworfene
+  Teile, Punkte und Bonus kommen zuverlässig (`_rpc_knocked`).
+- **Bots:** zielen auf einen zufälligen stehenden Pokal: Winkel zufällig, Kraft aus der Wurfparabel,
+  Fehler nach `--bot-staerke` (siehe `docs/bots.md`).
+- Aussehen in `schleuder_look.gd`, Regeln (Bauwerke, Punkte, Flugbahn, Bot-Rechnung) in
+  `schleuder_rules.gd`.
+- Tests: `godot --headless --path . res://tools/schleuder_mongos_test.tscn` (Bauwerke für 60 Saaten,
+  Zielhilfe, Bauwerke stehen von selbst, Schussgrenzen, Treffer und Punkte, Bonus, Client-Abgleich,
+  ganze Partie mit Bots, Mondschwerkraft, Verlassen, Zeitablauf, 12 Spieler). Über das echte Netz:
+  `tools/schleuder_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]` (alle Rechner sehen denselben
+  Punktestand und dieselbe Lage der Teile).
 
 ## Einstellungen
 

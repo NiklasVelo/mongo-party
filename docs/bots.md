@@ -53,6 +53,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 
 | Leck im U-Boot | Bedenkzeit nach dem Alarm (0,5–3 s) ×Reaktion. Danach ein zufälliger Raum (30 % bleiben, wenn sie schon in einem stehen), Weg über die Mittellinie durch die Gänge. |
 | Brückenbauer | Alle 0,6–1,5 s ×Reaktion ein Klick: erst eine von drei tragfähigen Bauweisen fertig bauen, dann Angesägtes reparieren, danach mit 30 % ein zufälliges heiles Teil eines Gegners ansägen (nicht in den ersten 15 s und nicht in den letzten 9 s). |
+| Schleuder-Mongos | Wartet 1–2,5 s ×Reaktion, zielt auf einen zufälligen stehenden Pokal: zufälliger Winkel (0,2–1,0), Kraft aus der Wurfparabel (ohne Hindernisse), Winkel ±0,025 rad und Kraft ±2,5 %, beides ×Zielfehler. |
 Alle anderen Minispiele haben Bots wie bisher, ohne Stärke.
 
 ## Testen
