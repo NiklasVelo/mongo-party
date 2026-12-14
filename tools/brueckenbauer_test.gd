@@ -1,0 +1,456 @@
+extends Node
+## Test des Minispiels „Brückenbauer“ ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
+##   godot --headless --path . res://tools/brueckenbauer_test.tscn
+## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS]]
+## Geprüft: Anmeldung, Kosten und Bauschritte, Statik (Pfeiler, Streben, Felder, Löcher, Angesägtes),
+## die Bauweisen der Bots, Raster und Mausfeld, Bauen mit Holzgrenze, Sägen (Grenzen, Sperre kurz
+## vor Schluss), Reparieren, eine ganze Partie bis zur Rangliste, Termiten, Verlassen, Zeitablauf,
+## der Bot und 12 Spieler.
+
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const GameScene := preload("res://minigames/brueckenbauer/brueckenbauer.tscn")
+const Game := preload("res://minigames/brueckenbauer/brueckenbauer.gd")
+const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
+
+const PLANK := Rules.Part.PLANK
+const BEAM := Rules.Part.BEAM
+
+var _failed := 0
+var _checks := 0
+var _done: Array[String] = []
+var _ranking: Array = []
+var _finished_count := 0
+
+
+func _ready() -> void:
+	# Host ohne Netzwerk: Spieler 1 ist man selbst.
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	get_window().size = Vector2i(1280, 720)
+	for id in range(1, 13):
+		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id - 1, "ready": true, "order": id, "cosmetics": {} }
+	GameManager.phase = GameManager.Phase.PLAYING
+	GameManager._phase_time_left = 10000.0
+	await _frames(2)
+	_test_info()
+	_test_costs()
+	_test_statics()
+	_test_plans()
+	_test_geometry()
+	await _test_build()
+	await _test_saw()
+	await _test_full_game()
+	await _test_termites()
+	await _test_leaving()
+	await _test_timeout()
+	await _test_bot()
+	await _test_twelve()
+	_check(_done.size() == 13, "nicht bis zum Ende gekommen: %s" % [_done])
+	print("brueckenbauer_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		printerr("FEHLER: ", what)
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+func _physics(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
+func _start(count: int, mutation := "") -> Game:
+	_ranking = []
+	_finished_count = 0
+	var game: Game = GameScene.instantiate()
+	for id in range(1, count + 1):
+		game.players.append(id)
+	game.info = MinigameRegistry.get_info("brueckenbauer")
+	game.mutation = mutation
+	add_child(game)
+	game.finished.connect(func(ranking: Array) -> void:
+		_ranking = ranking
+		_finished_count += 1)
+	game.setup(game.players, [])
+	game.start()
+	return game
+
+
+func _stop(game: Game) -> void:
+	game.queue_free()
+	await _frames(2)
+
+
+## Baut einen Plan auf der Brücke von id über den Server (wie Klicks).
+func _build_plan(game: Game, id: int, plan: Array) -> void:
+	for step: Array in plan:
+		for i in 2:
+			if Rules.part_at(game._grids[id], step[0], step[1]) != step[2]:
+				game._server_build(id, step[0], step[1])
+
+
+func _place_of(id: int) -> int:
+	for i in _ranking.size():
+		if _ranking[i].has(id):
+			return i
+	return -1
+
+
+# --- Regeln --------------------------------------------------------------------------
+
+func _test_info() -> void:
+	var info := MinigameRegistry.get_info("brueckenbauer")
+	_check(info != null, "nicht angemeldet")
+	if info:
+		_check(info.supports_solo and not info.supports_teams, "nur solo")
+		_check(info.min_players == 2 and info.max_players == 12, "2 bis 12 Spieler")
+		_check(info.get_preview() != null, "Menübild fehlt (assets/modi/brueckenbauer.webp)")
+		_check(info.description.length() < 200, "Beschreibung zu lang")
+		_check(info.get_mutation("termiten") != null, "Mutation Termiten fehlt")
+		_check(info.max_duration > Rules.BUILD_TIME + Game.DRIVE_TIME + Game.END_DELAY + 5.0, "Zeitlimit zu knapp")
+		_check(info.record == MinigameInfo.Record.HIGHEST and info.record_max == Rules.start_wood(true), "Rekord: Holz übrig")
+	_done.append("info")
+
+
+func _test_costs() -> void:
+	var grid := Rules.empty_grid()
+	_check(Rules.build_step(grid, 0, 0) == [PLANK, 1], "leere Fahrbahn: Brett für 1")
+	_check(Rules.build_step(grid, 1, 0) == [BEAM, 2], "unten: Balken für 2")
+	Rules.set_cell(grid, 0, 0, PLANK, false)
+	_check(Rules.build_step(grid, 0, 0) == [BEAM, 1], "Brett zum Balken für 1")
+	Rules.set_cell(grid, 0, 0, BEAM, false)
+	_check(Rules.build_step(grid, 0, 0).is_empty(), "Balken lässt sich nicht weiter ausbauen")
+	_check(Rules.refund(grid, 0, 0) == 2, "Balken gibt 2 zurück")
+	Rules.set_cell(grid, 0, 0, BEAM, true)
+	_check(Rules.is_sawn(grid, 0, 0) and Rules.part_at(grid, 0, 0) == BEAM, "angesägt gemerkt")
+	_check(Rules.build_step(grid, 0, 0) == [BEAM, Rules.REPAIR_COST], "Angesägtes reparieren")
+	_check(Rules.refund(grid, 0, 0) == 0, "Angesägtes gibt nichts zurück")
+	_check(not Rules.valid_cell(Rules.ROWS, 0) and not Rules.valid_cell(0, Rules.COLS) and not Rules.valid_cell(-1, 0), "Rand")
+	_check(Rules.build_step(grid, 0, Rules.COLS).is_empty(), "außerhalb nichts")
+	Rules.set_cell(grid, 1, 1, Rules.Part.EMPTY, true)
+	_check(not Rules.is_sawn(grid, 1, 1), "leeres Feld ist nie angesägt")
+	_done.append("costs")
+
+
+func _test_statics() -> void:
+	var grid := Rules.empty_grid()
+	var result := Rules.drive(grid)
+	_check(result["reached"] == 0 and result["hole"], "ohne Brücke: Loch am Anfang")
+	# Nur Bretter: das ganze Feld bricht sofort
+	for col in Rules.COLS:
+		Rules.set_cell(grid, 0, col, PLANK, false)
+	result = Rules.drive(grid)
+	_check(result["reached"] == 0 and not result["hole"] and result["collapse"].size() == Rules.COLS, "nur Bretter brechen ein")
+	_check(not Rules.holds(Rules.stress_at(grid, 3)), "Bretter allein: rot")
+	# Zwei Pfeiler (Spalte 2 und 5): drei kurze Felder halten
+	for col in [2, 5]:
+		for row in range(1, Rules.ROWS):
+			Rules.set_cell(grid, row, col, BEAM, false)
+	_check(Rules.is_pillar(grid, 2) and Rules.is_pillar(grid, 5) and not Rules.is_pillar(grid, 3), "Pfeiler erkannt")
+	_check(Rules.span_of(grid, 3) == Vector2i(3, 4) and Rules.span_of(grid, 0) == Vector2i(0, 1), "Felder zwischen Stützen")
+	_check(Rules.stress_at(grid, 2) == 0.0, "Pfeiler trägt ganz")
+	result = Rules.drive(grid)
+	_check(Rules.arrived(result), "zwei Pfeiler mit Brettern tragen")
+	# Ansägen: das Feld bricht, genau dieses Feld fällt
+	Rules.set_cell(grid, 0, 4, PLANK, true)
+	result = Rules.drive(grid)
+	_check(result["reached"] == 3 and result["collapse"] == [3, 4], "angesägtes Brett: Einsturz bei 3–4 (%s)" % [result])
+	Rules.set_cell(grid, 0, 4, PLANK, false)
+	# Pfeiler angesägt: zählt nicht mehr, zwei Felder werden eins
+	Rules.set_cell(grid, 2, 5, BEAM, true)
+	_check(not Rules.is_pillar(grid, 5), "angesägter Pfeiler trägt nicht")
+	result = Rules.drive(grid)
+	_check(not Rules.arrived(result) and result["reached"] == 3, "angesägter Pfeiler: Einsturz (%s)" % [result])
+	Rules.set_cell(grid, 2, 5, BEAM, false)
+	# Loch in der Mitte
+	Rules.set_cell(grid, 0, 6, Rules.Part.EMPTY, false)
+	result = Rules.drive(grid)
+	_check(result["reached"] == 6 and result["hole"], "Loch bei 6")
+	# Streben: Bretter mit vier Streben halten genau
+	var braces := Rules.empty_grid()
+	for col in Rules.COLS:
+		Rules.set_cell(braces, 0, col, PLANK, false)
+	for col in [1, 3, 4]:
+		Rules.set_cell(braces, 1, col, BEAM, false)
+	_check(not Rules.arrived(Rules.drive(braces)), "drei Streben reichen nicht")
+	Rules.set_cell(braces, 1, 6, BEAM, false)
+	_check(Rules.is_brace(braces, 6) and Rules.arrived(Rules.drive(braces)), "vier Streben reichen")
+	_check(Rules.stress_at(braces, 0) > Rules.WARN, "knapp: gelb")
+	# Schwerere Last bricht dieselbe Brücke
+	_check(not Rules.arrived(Rules.drive(braces, 1.5)), "Schwerlast")
+	# Wertung: weiter schlägt sparsamer, bei gleicher Strecke gewinnt mehr Holz
+	_check(Rules.score(Rules.COLS, 0) > Rules.score(Rules.COLS - 1, Rules.WOOD), "Strecke zählt zuerst")
+	_check(Rules.score(3, 5) > Rules.score(3, 4), "dann Holz")
+	_done.append("statics")
+
+
+func _test_plans() -> void:
+	var plans := Rules.bot_plans()
+	_check(plans.size() >= 3, "mehrere Bauweisen")
+	for i in plans.size():
+		_check(Rules.plan_cost(plans[i]) <= Rules.WOOD, "Bauweise %d zu teuer: %d" % [i, Rules.plan_cost(plans[i])])
+		_check(Rules.arrived(Rules.drive(Rules.plan_grid(plans[i]))), "Bauweise %d trägt nicht" % i)
+		# Ein angesägtes Fahrbahnteil bringt jede Bauweise zum Einsturz (Sabotage wirkt)
+		var grid := Rules.plan_grid(plans[i])
+		Rules.set_cell(grid, 0, 0, Rules.part_at(grid, 0, 0), true)
+		_check(not Rules.arrived(Rules.drive(grid)), "Bauweise %d übersteht eine Säge" % i)
+	# Alles aus Balken mit Streben geht nicht mit dem Holz
+	var all := 0
+	for col in Rules.COLS:
+		all += Rules.cost(BEAM) * 2
+	_check(all > Rules.WOOD, "Holz begrenzt")
+	_done.append("plans")
+
+
+func _test_geometry() -> void:
+	for row in Rules.ROWS:
+		for col in Rules.COLS:
+			var center := Rules.cell_center(row, col)
+			_check(Rules.cell_at(center.x, center.y) == Vector2i(col, row), "Feld %d/%d" % [row, col])
+	_check(Rules.cell_at(-0.1, -0.5) == Vector2i(-1, -1), "links neben der Schlucht")
+	_check(Rules.cell_at(1.0, 0.1) == Vector2i(-1, -1), "über der Fahrbahn")
+	_check(Rules.cell_at(1.0, -Rules.ROWS * Rules.CELL_H - 0.1) == Vector2i(-1, -1), "unter dem Grund")
+	for count in range(2, 13):
+		_check(absf(Rules.lane_z(0, count) + Rules.lane_z(count - 1, count)) < 0.01, "Brücken mittig (%d)" % count)
+		_check(Rules.lane_z(1, count) - Rules.lane_z(0, count) >= Rules.ROAD_WIDTH + 1.0, "Brücken zu eng")
+	_done.append("geometry")
+
+
+# --- Partie --------------------------------------------------------------------------
+
+func _test_build() -> void:
+	var game := _start(3)
+	await _physics(2)
+	_check(game._phase == Game.Phase.BUILD, "Bauzeit läuft")
+	_check(game._characters.size() == 3 and game._trucks.size() == 3, "Figuren und Laster")
+	game._server_build(2, 0, 0)
+	_check(Rules.part_at(game._grids[2], 0, 0) == PLANK and game._wood[2] == Rules.WOOD - 1, "Brett gebaut")
+	await _physics(1)
+	_check(game._pieces[2].size() == 1, "Brett zu sehen")
+	game._server_build(2, 0, 0)
+	_check(Rules.part_at(game._grids[2], 0, 0) == BEAM and game._wood[2] == Rules.WOOD - 2, "zum Balken")
+	game._server_remove(2, 0, 0)
+	_check(Rules.part_at(game._grids[2], 0, 0) == Rules.Part.EMPTY and game._wood[2] == Rules.WOOD, "abgerissen, Holz zurück")
+	game._server_build(2, 5, 5)
+	game._server_build(2, 0, Rules.COLS)
+	_check(game._wood[2] == Rules.WOOD, "außerhalb nicht gebaut")
+	# Holz geht aus: 10 Balken unten kosten 20, der 11. geht nicht
+	for col in Rules.COLS:
+		game._server_build(2, 1, col)
+	game._server_build(2, 2, 0)
+	game._server_build(2, 2, 1)
+	game._server_build(2, 2, 2)
+	_check(game._wood[2] == 0, "Holz aufgebraucht (%d)" % game._wood[2])
+	_check(Rules.part_at(game._grids[2], 2, 2) == Rules.Part.EMPTY, "ohne Holz kein Bau")
+	_check(Rules.is_pillar(game._grids[2], 0) and Rules.is_pillar(game._grids[2], 1), "Pfeiler gebaut")
+	await _physics(1)
+	var piece: Node3D = game._pieces[2][Rules.index(1, 4)]
+	_check(piece != null and piece.get_child_count() > 0, "Strebe zu sehen")
+	# Gezeigte Brücke und Mausfeld
+	_check(game._view == 0, "man sieht zuerst die eigene Brücke")
+	await _physics(3)
+	var z := Rules.lane_z(0, 3)
+	var center := Rules.cell_center(1, 3)
+	var screen := game._camera.unproject_position(Vector3(center.x, center.y, z + Rules.ROAD_WIDTH / 2.0))
+	_check(game._cell_from_screen(screen, z) == Vector2i(3, 1), "Mausfeld (%s)" % game._cell_from_screen(screen, z))
+	center = Rules.cell_center(0, Rules.COLS - 1)
+	screen = game._camera.unproject_position(Vector3(center.x, center.y, z + Rules.ROAD_WIDTH / 2.0))
+	_check(game._cell_from_screen(screen, z) == Vector2i(Rules.COLS - 1, 0), "Mausfeld am rechten Rand")
+	for corner in [Vector3(0, 0.5, z), Vector3(Rules.COLS * Rules.CELL, -Rules.ROWS * Rules.CELL_H, z)]:
+		var pos := game._camera.unproject_position(corner)
+		_check(Rect2(0, 0, 1280, 720).has_point(pos) and not game._camera.is_position_behind(corner),
+				"Brücke nicht ganz im Bild: %s" % pos)
+	# Nach Abgabe: nichts mehr bauen
+	game._time_left = 0.0
+	await _physics(2)
+	_check(game._phase == Game.Phase.DRIVE, "Fahrt beginnt")
+	game._server_build(3, 0, 0)
+	_check(Rules.part_at(game._grids[3], 0, 0) == Rules.Part.EMPTY, "nach der Bauzeit kein Bau")
+	await _stop(game)
+	_done.append("build")
+
+
+func _test_saw() -> void:
+	var game := _start(3)
+	_build_plan(game, 1, Rules.bot_plans()[0])
+	_build_plan(game, 3, Rules.bot_plans()[0])
+	var wood: int = game._wood[1]
+	game._server_saw(2, 1, 0, 0)
+	_check(Rules.is_sawn(game._grids[1], 0, 0) and game._saws[2] == Rules.SAWS - 1, "gesägt")
+	game._server_saw(2, 1, 0, 0)
+	_check(game._saws[2] == Rules.SAWS - 1, "dasselbe Teil nicht zweimal")
+	game._server_saw(2, 2, 0, 0)
+	game._server_saw(1, 1, 0, 1)
+	_check(game._saws[1] == Rules.SAWS and game._saws[2] == Rules.SAWS - 1, "eigene Brücke nicht ansägen")
+	game._server_saw(2, 1, 0, 7)
+	game._server_saw(2, 1, 0, 6)
+	game._server_saw(2, 1, 0, 5)
+	_check(game._saws[2] == 0 and not Rules.is_sawn(game._grids[1], 0, 5), "nur drei Sägen")
+	game._server_saw(2, 1, 1, 6) # leeres Feld
+	_check(game._saws[2] == 0, "leeres Feld")
+	await _physics(1)
+	var tinted: MeshInstance3D = game._pieces[1][Rules.index(0, 0)].get_child(0)
+	_check(tinted.material_override == game._look.wood_bad, "Angesägtes ist rot")
+	# Reparieren kostet 1 Holz
+	game._server_build(1, 0, 0)
+	_check(not Rules.is_sawn(game._grids[1], 0, 0) and game._wood[1] == wood - Rules.REPAIR_COST, "repariert")
+	# Kurz vor Schluss ist Sägen gesperrt, Reparieren nicht
+	game._time_left = Rules.SAW_LOCK - 1.0
+	game._server_saw(3, 1, 0, 3)
+	_check(not Rules.is_sawn(game._grids[1], 0, 3), "Sägen kurz vor Schluss gesperrt")
+	game._server_build(1, 0, 6)
+	_check(not Rules.is_sawn(game._grids[1], 0, 6), "Reparieren kurz vor Schluss geht")
+	await _stop(game)
+	_done.append("saw")
+
+
+func _test_full_game() -> void:
+	var game := _start(4)
+	var plans := Rules.bot_plans()
+	_build_plan(game, 1, plans[0]) # 16 Holz, kommt an, 4 übrig
+	_build_plan(game, 2, plans[2]) # 20 Holz, kommt an, 0 übrig
+	_build_plan(game, 3, plans[1]) # wird angesägt und bricht ein
+	game._server_saw(4, 3, 0, 2)
+	_build_plan(game, 4, plans[0])
+	game._server_remove(4, 0, 3) # Spieler 4 lässt ein Loch bei 3
+	game._time_left = 0.0
+	await _physics(2)
+	_check(game._phase == Game.Phase.DRIVE and game._results.size() == 4, "alle gewertet")
+	_check(Rules.arrived(game._results[1]) and Rules.arrived(game._results[2]), "zwei kommen an")
+	_check(game._results[3]["reached"] == 0 and not game._results[3]["hole"], "Spieler 3: Einsturz")
+	_check(game._results[4]["reached"] == 3 and game._results[4]["hole"], "Spieler 4: Loch")
+	_check(game._characters[1].get_parent() == game._trucks[1][1], "Figur sitzt im Laster")
+	game._drive_time = Game.DRIVE_TIME - 0.45
+	await _physics(3)
+	_check(game._phase == Game.Phase.OVER and game._result_label.text.contains("Spieler 3"), "Ergebnis zu sehen")
+	_check(game._trucks[3][0].position.y < -1.0, "Laster 3 liegt im Fluss")
+	_check(game._trucks[1][0].position.x > Rules.COLS * Rules.CELL, "Laster 1 ist drüben")
+	_check(game._characters[1].anim == "cheer", "Fahrer jubelt")
+	_check(_finished_count == 0, "zu früh beendet")
+	game._drive_time = Game.DRIVE_TIME + Game.END_DELAY
+	await _physics(2)
+	_check(_finished_count == 1, "Partie nicht beendet")
+	_check(_ranking == [[1], [2], [4], [3]], "Rangliste: %s" % [_ranking])
+	_check(game._record_entries.size() == 2, "Rekordwerte nur für Angekommene")
+	await _physics(3)
+	_check(_finished_count == 1, "doppelt beendet")
+	await _stop(game)
+	_done.append("full_game")
+
+
+func _test_termites() -> void:
+	var game := _start(3, "termiten")
+	for id in range(1, 4):
+		_build_plan(game, id, Rules.bot_plans()[0])
+	game._termite_timer = 0.01
+	await _physics(3)
+	for id in range(1, 4):
+		var sawn := Rules.pieces(game._grids[id]).filter(func(c: Array) -> bool:
+			return Rules.is_sawn(game._grids[id], c[0], c[1]))
+		_check(sawn.size() == 1, "Termiten: Brücke %d hat %d angenagte Teile" % [id, sawn.size()])
+	_check(game._saws[1] == Rules.SAWS, "Termiten verbrauchen keine Sägen")
+	_check(Rules.start_wood(true) > Rules.WOOD and game._wood[1] == Rules.start_wood(true) - Rules.plan_cost(Rules.bot_plans()[0]),
+			"mit Termiten mehr Holz")
+	# Ohne Mutation keine Termiten
+	await _stop(game)
+	game = _start(2)
+	_build_plan(game, 1, Rules.bot_plans()[0])
+	game._termite_timer = 0.01
+	await _physics(3)
+	_check(Rules.pieces(game._grids[1], true).size() == Rules.pieces(game._grids[1]).size(), "ohne Mutation keine Termiten")
+	await _stop(game)
+	_done.append("termites")
+
+
+func _test_leaving() -> void:
+	var game := _start(3)
+	_build_plan(game, 2, Rules.bot_plans()[0])
+	game.on_player_left(2)
+	game._server_build(2, 1, 0)
+	_check(Rules.part_at(game._grids[2], 1, 0) == Rules.Part.EMPTY, "Gegangene bauen nicht")
+	game._server_saw(2, 1, 0, 0)
+	_check(game._saws[2] == Rules.SAWS, "Gegangene sägen nicht")
+	game._time_left = 0.0
+	await _physics(2)
+	game._drive_time = Game.DRIVE_TIME + Game.END_DELAY
+	await _physics(2)
+	_check(_finished_count == 1 and _place_of(2) == _ranking.size() - 1 and _ranking[-1] == [2], "Gegangener zuletzt: %s" % [_ranking])
+	await _stop(game)
+	# Alle weg: sofort Schluss
+	game = _start(2)
+	game.on_player_left(1)
+	game.on_player_left(2)
+	_check(_finished_count == 1, "alle weg: Ende")
+	await _stop(game)
+	_done.append("leaving")
+
+
+func _test_timeout() -> void:
+	var game := _start(3)
+	_build_plan(game, 3, Rules.bot_plans()[0])
+	game.force_finish()
+	_check(_finished_count == 1 and _ranking.size() == 2 and _ranking[0] == [3], "Zeitablauf wertet den Stand: %s" % [_ranking])
+	game.force_finish()
+	_check(_finished_count == 1, "Zeitablauf doppelt")
+	await _stop(game)
+	_done.append("timeout")
+
+
+func _test_bot() -> void:
+	for plan in Rules.bot_plans().size():
+		var game := _start(2)
+		game._bot_plan = Rules.bot_plans()[plan]
+		game._time_left = Rules.BUILD_TIME # nicht sägen
+		for i in 40:
+			game._bot_act()
+		_check(Rules.arrived(Rules.drive(game._grids[1])), "Bot baut Bauweise %d nicht fertig" % plan)
+		# Angesägtes repariert er zuerst (wenn noch Holz da ist)
+		game._server_saw(2, 1, 0, 0)
+		var wood: int = game._wood[1]
+		game._bot_act()
+		_check(Rules.is_sawn(game._grids[1], 0, 0) == (wood < Rules.REPAIR_COST), "Bot repariert nicht (Holz %d)" % wood)
+		# Und er sägt bei anderen, wenn er fertig ist und Zeit ist
+		_build_plan(game, 2, Rules.bot_plans()[0])
+		game._time_left = 30.0
+		for i in 60:
+			game._bot_act()
+		_check(game._saws[1] < Rules.SAWS, "Bot sägt nie")
+		await _stop(game)
+	_done.append("bot")
+
+
+func _test_twelve() -> void:
+	var game := _start(12)
+	await _physics(2)
+	var spots: Array[Vector3] = []
+	for id in range(1, 13):
+		spots.append(game._characters[id].global_position)
+	for i in spots.size():
+		for j in i:
+			_check(spots[i].distance_to(spots[j]) > 2.0, "Figuren %d und %d zu nah" % [i, j])
+	for id in range(1, 13):
+		_build_plan(game, id, Rules.bot_plans()[id % 3])
+	game._time_left = 0.0
+	await _physics(2)
+	game._drive_time = Game.DRIVE_TIME
+	await _physics(2)
+	_check(game._result_label.text.split("\n").size() == 12, "12 Zeilen im Ergebnis")
+	var rect := game._result_label.get_global_rect()
+	_check(Rect2(0, 0, 1280, 720).encloses(rect), "Ergebnis passt nicht ins Bild: %s" % rect)
+	game._drive_time = Game.DRIVE_TIME + Game.END_DELAY
+	await _physics(2)
+	var all: Array = []
+	for place: Array in _ranking:
+		all.append_array(place)
+	all.sort()
+	_check(all == range(1, 13), "alle 12 in der Rangliste")
+	_check(_ranking[0].size() == 8 and _ranking[1].size() == 4, "die sparsamen Bauweisen gewinnen geteilt: %s" % [_ranking])
+	await _stop(game)
+	_done.append("twelve")

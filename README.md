@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“ und „Leck im U-Boot“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“, „Leck im U-Boot“, „Brückenbauer“ und „Pointen-Battle“.
 
 ## Ordnerstruktur
 
@@ -415,8 +415,9 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Kaiju-Alarm | meister Schaden eines Soldaten am Monster | Besetzung |
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
 | Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
+| Brückenbauer | meistes übriges Holz eines Lasters, der drüben ankommt | – |
 
-Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden: zehn Plätze, jeder Name einmal.
+Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden (je Strecke): zehn Plätze, jeder Name einmal.
 Ladescreen und Ergebnis zeigen die ersten fünf (im Ergebnis ab fünf Spielern drei).
 
 - Datei: `user://rekorde.json` auf dem Server, mit `tools/server_update.sh` eingerichtet also
@@ -860,11 +861,31 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Kartrennen
 
-- Rundkurs (`minigames/kartrennen/track.gd`): geschlossene Catmull-Rom-Kurve aus 23
-  Kontrollpunkten (ca. 760 m) mit engen Kehren (Radius ab ca. 10 m) und Schikanen, damit sich
-  Driften lohnt. Getrennte Streckenteile liegen mindestens 31 m auseinander. Flach, alle 2 m ein Stützpunkt (Mittellinie). Daraus entstehen Asphalt,
-  rot-weiße Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das
-  Start/Ziel-Tor, 4 leuchtende Boost-Felder und 110 Bäume (feste Saat).
+- Drei Rundkurse (`minigames/kartrennen/track.gd`, `LAYOUTS`), jede Runde zufällig einer: Der
+  Index ist `Track.pick(GameManager.round_seed)`, die Rundensaat kennen Server und alle Clients,
+  also fahren alle dieselbe Strecke. Zum Testen erzwingt `--course 0/1/2` eine (auf Server und
+  Clients angeben). Der Name steht zu Beginn groß im Bild und bei Zuschauern oben.
+  - **Wiesenring** (0): 23 Kontrollpunkte, ca. 760 m, enge Kehren und Schikanen, Wiese, 110 Bäume.
+  - **Wüstencanyon** (1): 22 Kontrollpunkte, ca. 855 m, lange Gerade, weite Bögen; Sand, Dünen,
+    Kakteen, Felsbrocken, Tafelberge am Horizont, Sandstein-Begrenzung, orange Randsteine.
+  - **Schneepass** (2): 18 Kontrollpunkte, ca. 735 m, fließende Kurven mit Haarnadel; Schnee,
+    verschneite Tannen, Schneemänner, Berge mit Schneekappe, Schneewall, blaue Randsteine.
+- Jede Strecke ist eine geschlossene Catmull-Rom-Kurve, flach, alle 2 m ein Stützpunkt
+  (Mittellinie). Getrennte Streckenteile liegen mindestens 31 m auseinander (2 · Begrenzung + 6 m),
+  sonst fände die Suche nach dem nächsten Stützpunkt den falschen Teil. Daraus entstehen Asphalt,
+  Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das Start/Ziel-Tor,
+  4 leuchtende Boost-Felder und die Deko (feste Saat je Strecke, nie innerhalb der Begrenzung).
+  Himmel und Dunst passen sich an (die Umgebung der Szene wird dafür kopiert).
+- Niemand fällt hinaus: Die Begrenzung ist durchgehend und unsichtbar fest (jedes Kart wird
+  innerhalb von `Track.LIMIT` gehalten), Hüpfer nach Remplern sind gedeckelt (`HOP_MAX`, ca. 1,8 m).
+  **Sicherheitsnetz:** Ist ein Kart trotzdem verloren (`Track.is_lost`: weiter als `LOST_DISTANCE`
+  von der Mittellinie, unter `LOST_DEPTH` oder ungültige Position), setzt es sich still an den
+  letzten Kontrollpunkt zurück (letzter Stützpunkt, an dem es auf der Fahrbahn war; Anzeige
+  „Zurück auf die Strecke“). Der Server prüft die gemeldeten Positionen ebenso und schickt dem
+  Fahrer dann den Befehl dazu (höchstens einmal pro Sekunde, Log „Kartrennen: … zurückgesetzt“).
+- Rekord und Bestenliste gelten je Strecke; der Wiesenring behält die bisherigen (ohne Zusatz).
+- Test der Strecken (Form, Auswahl, Startaufstellung für 12, Bot-Runden, wildes Fahren gegen die
+  Wände, Sicherheitsnetz): `godot --headless --path . res://tools/kart_strecken_test.tscn`.
 - Kart (`kart.gd`): Go-Kart in Spielerfarbe mit sitzender Figur, drehenden und lenkenden
   Rädern, Driftfunken (gelb, blau = Boost bereit) und Boost-Flamme. Andere Autos (Badewanne, Traktor, Rennpferd,
   Hai …) sind Kosmetik, reine Optik (`docs/kosmetik.md`, „Autos fürs Kartrennen“).
@@ -1358,6 +1379,80 @@ Realismus.
 - Tests: `godot --headless --path . res://tools/mongo_boerse_test.tscn` (Marktregeln, Runde mit
   Handel, Gerücht, Crash, Abgang und Wertung, Bild mit 12 Spielern), über das Netz
   `tools/mongo_boerse_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+
+## Brückenbauer
+
+- Jeder baut seine eigene Brücke über dieselbe Schlucht (Kennung `brueckenbauer`,
+  `minigames/brueckenbauer/`). 60 s Bauzeit, 20 Holz. Die Brücke ist ein Raster aus 8 Feldern
+  (je 1,5 m) über 3 Reihen (je 1,4 m); die Kamera steht seitlich in der Schlucht, gebaut wird mit
+  der Maus. Die eigene Figur steht an der Felskante und hämmert bei jedem Bauteil.
+  - Fahrbahn (oberste Reihe): Brett (1 Holz), ein zweiter Klick macht einen Balken daraus (+1).
+  - Darunter nur Balken (2 Holz). Unter der Fahrbahn ist ein Balken eine **Strebe**, sind alle
+    Reihen einer Spalte bis zum Grund belegt, ist es ein **Pfeiler**.
+  - Rechtsklick (`aim`) reißt ab und gibt das Holz zurück (angesägte Teile: nichts).
+- Statik (`bruecken_rules.gd`): Ein Feld ist die Fahrbahn zwischen zwei Stützen (Felskante oder
+  Pfeiler). Belastung = Länge / (schwächstes Fahrbahnteil × 2 + Streben × 1,5), Brett 1, Balken 2,
+  angesägt × 0,4. Über 1 bricht das Feld, sobald der Laster drauffährt. Beim Bauen färbt sich das
+  Holz: gelb hält gerade so, rot bricht. Tragfähig sind z. B. zwei Pfeiler mit Brettern (16 Holz),
+  Bretter mit vier Streben (16) oder ein Pfeiler mit Balken als Fahrbahn (20).
+- **Sabotage:** Mit Q/E (`spectate_prev`/`spectate_next`) schaut man sich die anderen Brücken an
+  und sägt dort mit Linksklick ein Teil an, drei Sägen pro Spieler. Wer angesägt wurde, bekommt
+  eine Meldung; Reparieren kostet 1 Holz. Ein angesägter Pfeiler- oder Strebenbalken zählt gar
+  nicht mehr. In den letzten 8 s ist Sägen gesperrt, damit man noch reparieren kann.
+- Danach steigen alle Figuren in ihren Laster (Spielerfarbe) und fahren gleichzeitig los; die
+  Kamera zeigt alle Brücken von oben, Q/E schaltet auf eine einzelne. Fehlt ein Brett, fällt der
+  Laster durchs Loch, hält ein Feld nicht, stürzt es mit dem Laster in den Fluss. Wer drüben
+  ankommt, steigt aus und jubelt.
+- Wertung: erst wie weit der Laster kam (Felder), bei Gleichstand gewinnt, wer mehr Holz übrig
+  hat. Gleich weit und gleich sparsam teilt den Platz. Nur solo, 2 bis 12 Spieler. Rekord: am
+  meisten Holz übrig bei einer Ankunft.
+- **Mutation „Termiten“ (20 %):** Alle 15 s nagen Termiten an jeder Brücke ein heiles Teil an
+  (wie eine Säge, nicht in den letzten 8 s), dafür gibt es 26 statt 20 Holz.
+- **Netzwerk:** Jeder Klick geht per `rpc_server` an den Server, der Holz, Sägen und Zeit prüft
+  und das Feld an alle schickt. Nach der Bauzeit schickt er alle Raster noch einmal; die Fahrt
+  ergibt sich daraus auf jedem Rechner gleich (reine Rechnung, keine Physik).
+- Aussehen in `bruecken_look.gd` (Schlucht, Fluss, Bäume, Bauteile, Laster; alles aus Code, alle
+  Materialien beim Laden).
+- Bots bauen eine der drei tragfähigen Bauweisen, reparieren danach Angesägtes und sägen ab 15 s
+  Spielzeit ab und zu bei einem zufälligen Gegner.
+- Test: `godot --headless --path . res://tools/brueckenbauer_test.tscn` (Kosten, Statik, Bauweisen,
+  Mausfeld, Holz- und Sägegrenzen, ganze Partie mit Rangliste, Termiten, Verlassen, Zeitablauf,
+  Bot, 12 Spieler). Über das echte Netz mit Bots:
+  `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]` (alle Rechner sehen
+  dieselben Brücken und dasselbe Ende).
+## Pointen-Battle
+
+Lückentexte mit der lustigsten Pointe füllen (Kennung `pointen_battle`, `minigames/pointen_battle/`).
+Passt gut zu Mongo Date: albern, nie anzüglich.
+
+- **Spieler:** 3 bis 12, nur solo. Alle stehen auf einer Bühne vor einem roten Vorhang, die Kamera ist
+  fest; darüber liegt die Anzeige (`pointen_hud.gd`) mit Lückentext, Eingabefeld bzw. den beiden
+  Pointen und rechts dem Punktestand.
+- **Ablauf:** Bis 6 Spieler zwei Runden, darüber eine (sonst dauert es zu lange). Jede Runde bekommt
+  jeder zwei Lückentexte („Das Schlimmste, was man beim ersten Date sagen kann: ___“) und hat 70 s
+  für beide Pointen (tippen + Enter, höchstens 60 Zeichen). Jeder Lückentext geht an genau zwei
+  Spieler (Ring über die gemischte Reihenfolge, also zwei verschiedene Gegner). Danach treten die
+  Pointen Duell für Duell **anonym** gegeneinander an; alle anderen stimmen per Klick ab (12 s,
+  vorbei, sobald alle abgestimmt haben). Erst bei der Auflösung treten die beiden Autoren ans
+  Mikrofon, und man sieht, von wem was war.
+- **Punkte:** 100 je Stimme, Abräumer (alle Stimmen) +100; die zweite Runde zählt doppelt. Wer
+  nichts schreibt, bekommt eine Ersatzpointe vom Spiel („Ähm … Kartoffel?“), die nie Punkte bringt.
+  Schreiben beide dasselbe (ohne Groß/klein und Satzzeichen am Ende), gibt es für keinen etwas. Die
+  meisten Punkte gewinnen, Gleichstand teilt den Platz.
+- **Mutation „Kurz und knapp“ (20 %):** Jede Pointe hat höchstens drei Wörter, der Rest wird
+  abgeschnitten (auch vom Server).
+- **Lückentexte:** `PROMPTS` in `rules.gd` (über 70; innerhalb eines Spiels kommt keiner
+  doppelt). Neue einfach ergänzen: genau eine Lücke `___`, höchstens 110 Zeichen, jugendfrei; der
+  Test prüft das.
+- **Netz:** Den Ablauf führt nur der Server. Er lost die Duelle mit der Saat der Runde aus, schickt
+  jedem nur seine eigenen Lückentexte (`_rpc_prompts`), prüft Pointen (`_rpc_answer`: eigenes Duell,
+  nur einmal, gesäubert) und Stimmen (`_rpc_vote`: kein Autor, nur einmal), schickt das Duell ohne
+  Namen (`_rpc_duel`, je Empfänger mit „darfst abstimmen“) und dann die Auflösung mit Punkten
+  (`_rpc_reveal`). Abgänge: Ihre Pointen bleiben im Duell, sie selbst werden nicht mehr gewertet.
+- **Bots:** siehe `docs/bots.md`.
+- Tests: `godot --headless --path . res://tools/pointen_battle_test.tscn` (Texte, Duell-Auslosung,
+  Säubern, Punkte, zwei ganze Runden mit ungültigen Eingaben, Ersatz- und gleichen Pointen, Abgang,
+  Mutation, Bild mit 12 Spielern), über das Netz `tools/pointen_battle_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Einstellungen
 

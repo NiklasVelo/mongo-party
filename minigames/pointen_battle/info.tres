@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="MinigameInfo" format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="KurzUndKnapp"]
+script = ExtResource("2_mutation")
+id = "kurz_und_knapp"
+title = "Kurz und knapp"
+description = "Jede Pointe darf höchstens drei Wörter haben. Was länger ist, wird abgeschnitten."
+chance = 20
+
+[resource]
+script = ExtResource("1_info")
+id = "pointen_battle"
+title = "Pointen-Battle"
+description = "Füll Lückentexte mit der lustigsten Pointe. Je zwei Pointen treten anonym gegeneinander an, und alle anderen stimmen ab."
+controls = "Tastatur: Pointe tippen + Enter · Maus: lustigere Pointe anklicken"
+scene_path = "res://minigames/pointen_battle/pointen_battle.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 3
+max_players = 12
+max_duration = 420.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("KurzUndKnapp")])

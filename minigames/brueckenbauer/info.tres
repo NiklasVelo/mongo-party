@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="Termiten"]
+script = ExtResource("2_mutation")
+id = "termiten"
+title = "Termiten"
+description = "Termiten nagen alle 15 Sekunden an jeder Brücke ein Teil an. Dafür gibt es mehr Holz – halte es zum Reparieren bereit!"
+chance = 20
+
+[resource]
+script = ExtResource("1_info")
+id = "brueckenbauer"
+title = "Brückenbauer"
+description = "Bau in 60 Sekunden mit wenig Holz eine Brücke, die deinen Laster trägt, und säg heimlich die der anderen an. Dann rollen alle Laster gleichzeitig los!"
+controls = "Maus: Feld wählen · {primary} bauen, reparieren oder ansägen · {aim} abreißen · {spectate_prev}/{spectate_next} Brücke wechseln"
+scene_path = "res://minigames/brueckenbauer/brueckenbauer.tscn"
+supports_solo = true
+supports_teams = false
+min_players = 2
+max_players = 12
+max_duration = 110.0
+emotes_while_playing = true
+record = 1
+record_unit = "Holz übrig"
+record_min = 0.0
+record_max = 26.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Termiten")])
