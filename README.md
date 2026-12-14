@@ -286,7 +286,7 @@ Nur für den Server (bzw. Host):
 | `--profiles DATEI`  | Spieler und Freischaltungen in dieser Datei führen (voller Pfad) |
 | `--admin BEFEHL`    | Spieler verwalten statt einen Server zu starten (`tools/server_spieler.sh`) |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
-| `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen                     |
+| `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen; Seifenkistenrennen: 0 bis 3 |
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
@@ -402,7 +402,8 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Minispiel | Rekord | getrennt nach |
 |---|---|---|
 | Jump and Run | kürzeste Zeit | Strecke |
-| Kartrennen, Seifenkistenrennen | kürzeste Zeit | – |
+| Kartrennen | kürzeste Zeit | – |
+| Seifenkistenrennen | kürzeste Zeit | Strecke (die Heuwiese ohne Zusatz, wie vor den neuen Strecken) |
 | Showdown | schnellster Treffer nach „ZIEH!“ | – |
 | Tasten-Duell | meiste Anschläge | – |
 | Fast Typers | schnellster Text in Anschlägen pro Minute, nur wer fertig wird | – |
@@ -963,13 +964,30 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 ## Seifenkistenrennen
 
 - Bergab-Rennen ohne Motor (`minigames/seifenkiste/`), solo oder Team, 1–12 Spieler.
-  Strecke (`track.gd`): offene Catmull-Rom-Kurve, ca. 1,1 km, Gefälle um 12 % (Start steil,
-  am Ende Auslauf bergauf), liegt in einem Tal (Gelände-Höhenfeld aus Code), Strohballen
-  als Begrenzung, 6 Sprungschanzen über die volle Breite. Feste Daten, also überall gleich.
-- Hindernisse (`_place_obstacles`, feste Saat, alle 26–40 m, nicht nahe Start, Ziel und
-  Schanzen): einzelne Strohballen, Zweiergruppen mit Lücke in der Mitte, Strohballen-Wand
+  Strecken (`track.gd`, `LAYOUTS`): offene Catmull-Rom-Kurven, je ca. 1,1 km, Gefälle um 12–13 %
+  (Start steil, am Ende Auslauf bergauf), in einem Tal (Gelände-Höhenfeld aus Code), 5–7
+  Sprungschanzen über die volle Breite. Feste Daten, also überall gleich.
+  - **Heuwiese** (die erste Strecke): Gras, Strohballen als Bande, Nadelbäume.
+  - **Schneehang**: Schnee, Schneeblöcke als Bande, Schneemänner und Eisblöcke als Hindernisse,
+    verschneite Tannen, Schneefall um die Kamera, kühler Himmel.
+  - **Waldweg**: dichter Mischwald bis an die Strecke, Baumstämme als Bande, Baumstümpfe und
+    Felsbrocken.
+  - **Wüstencanyon**: Sand, Sandsteinquader als Bande, Kakteen und Felsbrocken, hohe Canyonhänge
+    und Tafelberge.
+  Welche drankommt, folgt aus `GameManager.round_seed` (`Track.pick`): Der Server würfelt die
+  Saat und schickt sie mit dem Rundenzustand an alle, also fährt jeder dieselbe Strecke.
+  Zum Testen: `--course 0..3`. Optik je Thema in `THEMES` (Farben, Hindernisnamen, Himmel,
+  Nebel, Hanghöhe); Neue Strecke = Eintrag in `LAYOUTS` (Stützpunkte, die ersten ~70 m gerade).
+- **Niemand fällt heraus:** `Track.clamp_to_track` hält jede Kiste seitlich in der Bande und
+  längs zwischen den Querbanden an Anfang und Ende (auch rückwärts, in der Luft, bei jedem
+  Tempo); eine Kiste weit neben der Strecke oder mit kaputten Werten (NaN) kommt sofort an die
+  nächste Stelle der Strecke zurück. Test: `godot --headless --path . res://tools/seifenkiste_strecken_test.tscn`
+  (Geometrie aller Strecken, Auswahl aus der Saat, wilde Fahrten, Bot bis ans Ende, Versatz).
+- Hindernisse (`_place_obstacles`, feste Saat je Strecke, alle 26–40 m, nicht nahe Start, Ziel
+  und Schanzen): einzelne Strohballen, Zweiergruppen mit Lücke in der Mitte, Strohballen-Wand
   mit einer Lücke, Reifen-Schikanen, Schlammpfützen (bremsen stark, rutschig) und
-  Boost-Pfeile (+7 m/s).
+  Boost-Pfeile (+7 m/s). Auf den anderen Strecken sehen sie passend aus (Schneemann, Baumstumpf,
+  Kaktus …), wirken aber gleich.
 - Start: 3 s anschieben – jeder Druck auf die Leertaste gibt mehr Starttempo.
 - Fahren (client-autoritativ wie im Kartrennen): Tempo aus Hangabtrieb minus Luft- und
   Rollwiderstand. W duckt (35 % weniger Luftwiderstand, Lenkung träger), S bremst, neben der
