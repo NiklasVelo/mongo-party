@@ -8,7 +8,7 @@ Das Spiel läuft auf einem **zentralen Server**, mit dem sich alle Spieler verbi
 > „Scharfschützen“, „Jump and Run“, „Flieger“, „Sumo-Ring“, „Verstecken“,
 > „Malerei-Arena“, „Kartrennen“, „Bodenlava“, „Heiße Kartoffel“, „Kritzel-Raten“, „Spelling Bee“,
 > „Showdown“, „Seifenkistenrennen“, „Lasertag“, „Klavier-Hero“, „Fast Typers“, „Sniper vs Runner“,
-> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“ und „Leck im U-Boot“.
+> „Tasten-Duell“, „Mongo Date“, „Pferderennen“, „Mongo Royale“, „Tung Tung Tung Sahur“, „Woolblock“, „Mongo Fighters“, „Kaiju-Alarm“, „Kissenschlacht“, „Mongo-Panzer“, „Ritterturnier“, „Liga der Mongos“ (anfangs ausgeschaltet), „Rocket Mongos“, „Flugzeuge abschießen“, „Piratenschiffe“, „Mongo-Mechs“, „Stichfest“, „Mongo-Börse“ und „Leck im U-Boot“.
 
 ## Ordnerstruktur
 
@@ -288,6 +288,7 @@ Nur für den Server (bzw. Host):
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run bzw. Kartrennen: Strecke 0, 1 oder 2 erzwingen (Server und alle Clients) |
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
+| `--map ID`          | Verstecken: diese Karte erzwingen, `hof`, `wald` oder `stadt` (Server und alle Clients) |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
@@ -799,14 +800,31 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Verstecken
 
-- Prop Hunt auf einem eingezäunten Bauernhof von 64 x 64 m (`minigames/verstecken/`): zwei
-  Scheunen, Wohnhaus, Schuppen, Stall, Hühnerstall, Geräteschuppen, Werkstatt, Silo, 14 Bäume
-  und 220 Objekte aus 14 Arten (Kiste, Fass, Heuballen, Kürbis, Sack, Eimer, Busch,
-  Milchkanne, Holzstapel, Gießkanne, Reifen, Rundballen, Kohlkopf, Hundehütte; `props.gd`).
-  Das Layout entsteht aus einer festen Saat und ist auf allen Rechnern gleich.
-- Rund um den Hof steht knapp außerhalb des Zauns eine unsichtbare Wand (`_build_boundary`, vier
-  `StaticBody3D` ohne Mesh, 40 m hoch, Ecken überlappen), damit niemand über den Zaun springt.
-  Test: `godot --headless --path . res://tools/verstecken_wand_test.tscn`.
+- Prop Hunt auf einer von drei Karten, je 64 x 64 m (`minigames/verstecken/`, Karten in `maps.gd`).
+  Welche drankommt, entscheidet pro Runde der Zufall: `Maps.pick(GameManager.round_seed)`, den
+  Zufallswert lost der Server beim Rundenstart aus und schickt ihn an alle Clients (auch an später
+  Verbundene). Jeder Rechner baut daraus dieselbe Karte mit fester Saat, die Layouts sind überall
+  gleich. Erzwingen: `--map hof|wald|stadt` (Server und alle Clients). Die Karte steht in der
+  ersten Ansage und im Log.
+  - **Bauernhof** (`hof`, Zaun 1,2 m): zwei Scheunen, Wohnhaus, Schuppen, Stall, Hühnerstall,
+    Geräteschuppen, Werkstatt, Silo, 14 Bäume und 220 Objekte aus 14 Arten (Kiste, Fass,
+    Heuballen, Kürbis, Sack, Eimer, Busch, Milchkanne, Holzstapel, Gießkanne, Reifen, Rundballen,
+    Kohlkopf, Hundehütte; `props.gd`).
+  - **Wald** (`wald`, Wildzaun 1,4 m): Lichtung in der Mitte, Waldwege, 52 Laub- und Nadelbäume
+    (Tanne mit Krone als Hüllbox), Försterhütte, Holzschuppen, Hochsitz, Teich, Felsbrocken,
+    umgestürzte Stämme und 190 Objekte (Baumstumpf, Felsen, Pilz, Farn, Laubhaufen, Busch,
+    Holzstapel). Etwas dichterer, grünlicher Nebel.
+  - **Stadt** (`stadt`, Backsteinmauer 2,5 m): Kreuzung mit Zebrastreifen in der Mitte, elf
+    Häuser mit Fensterreihen (Hochhaus 16 m, Kiosk), Park mit Brunnen und Bäumen, parkende Autos,
+    Parkplatz, Baustelle und 180 Objekte (Mülltonne, Hydrant, Briefkasten, Parkbank,
+    Verkehrshütchen, Litfaßsäule, Blumenkübel, Müllcontainer, Kiste, Fass, Sack, Busch, Reifen).
+    Auch in die Autos kann man sich verwandeln.
+- Rund um jede Karte steht knapp außerhalb von Zaun bzw. Mauer eine unsichtbare Wand
+  (`Maps.build_boundary`, vier `StaticBody3D` ohne Mesh, 40 m hoch, Ecken überlappen), damit
+  niemand über den Rand springt oder fliegt; nichts auf den Karten ist höher als 25 m.
+  Tests: `godot --headless --path . res://tools/verstecken_wand_test.tscn` (Wand je Karte) und
+  `res://tools/verstecken_karten_test.tscn` (Startplätze für 12, Objekte innerhalb, Figuren am Rand
+  laufen/springen/fallen/fliegen nach außen und bleiben drin, zufällige Auswahl und gleiches Layout).
 - Ab 4 Spielern, nur solo. Pro Durchgang sucht genau 1 Spieler, der Sucher wechselt
   reihum (3 Durchgänge, niemand sucht doppelt).
 - Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.
@@ -1390,7 +1408,8 @@ Realismus.
   Farbe. Minispiele rufen dazu in jedem Frame `Minigame.show_spectating(id)` auf
   (`core/spectate_banner.gd`, blendet sich ohne Auffrischung selbst aus). Eingebaut in
   Bodenlava, Flieger, Heiße Kartoffel, Plattform-Fallen, Scharfschützen, Sumo-Ring,
-  Tung Tung Tung Sahur und Kartrennen (dort folgt man dem Führenden).
+  Tung Tung Tung Sahur, Mongo Fighters (dem Kämpfer mit mehr Leben in der gezeigten Arena) und
+  Kartrennen (dort folgt man dem Führenden).
 
 ## Figuren-Synchronisation (AvatarSync)
 
@@ -1413,12 +1432,12 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 | Standard | Minispiele |
 |---|---|
 | Extrapolation (Vorausrechnen) | Heiße Kartoffel, Flieger, Sumo-Ring, Mongo-Panzer, Kissenschlacht, Kartrennen, Seifenkistenrennen, Rocket Mongos, Piratenschiffe |
-| Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs |
+| Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs, Mongo Fighters |
 | aus (bisheriger Puffer) | alle anderen |
 
 - **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Was der Server
   prüft, bleibt unverändert. Sumo-Ring, Mongo-Panzer, Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen und Mongo-Mechs binden die
-  Vorhersage mit `AvatarSync.use_remote_motion(id)` an, und zwar nur auf Clients: Auf dem Server
+  Vorhersage mit `AvatarSync.use_remote_motion(id)` an (Mongo Fighters nutzt `RemoteMotion` direkt), und zwar nur auf Clients: Auf dem Server
   (auch im Host-Modus) behalten die Figuren den alten Puffer, weil dort Treffer an ihnen geprüft
   werden. Der Flieger rechnet auf dem Server weiter mit den gemeldeten Zuständen (`_net`); die
   Zustände tragen dafür die Uhr des Piloten. Die Heiße Kartoffel verhält sich wie im Testbau
@@ -2119,6 +2138,62 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   und `sirene` (echter Fliegeralarm, gemeinfrei, siehe `assets/sounds/QUELLEN.md`); erzeugt mit
   `tools/sounds_erzeugen.py`: `flak_nachladen`, `flak_leer`, `flak_detonation`, `flak_treffer`,
   `kurbel`, `scheinwerfer_an`, `scheinwerfer` (Bogenlampe), `bomber`, `jaeger`.
+
+## Mongo Fighters
+
+Prügelspiel von der Seite (Kennung `mongo_fighters`, `minigames/mongo_fighters/`), nur solo, 2–12 Spieler,
+immer **1 gegen 1 im K.-o.-Turnier**.
+
+- **Ablauf:** Heldenauswahl (12 s, endet früher, wenn alle bestätigt haben; wer nicht bestätigt, kämpft
+  mit dem zuletzt markierten Helden), dann je Turnierrunde
+  Ansage (3 s), Kampf, Ergebnis (4 s). **Alle Kämpfe einer Runde laufen gleichzeitig** in eigenen
+  Arenen nebeneinander (Arena 1 bis 6, je 40 m auseinander). Die Verlierer sind raus und sitzen auf der
+  Zuschauerbank einer Arena, die Sieger kommen in die nächste Runde. Bei ungerader Zahl bekommt einer
+  ein **Freilos**: jemand, der bisher am wenigsten Freilose hatte (zufällig unter diesen).
+  Rundennamen: Runde N, Viertelfinale (5–8), Halbfinale (3–4), Finale.
+- **Zeitlimit** je Kampf (`fight_rules.gd`): 45 s, ab 9 Spielern 40 s, im Finale 60 s. Ist die Zeit um,
+  gewinnt, wer **mehr Leben übrig** hat, gemessen als Anteil am eigenen Höchstwert (die Helden haben
+  verschieden viel). **Gleichstand** (weniger als 0,5 % Unterschied): wer mehr Schaden ausgeteilt hat,
+  sonst wer den letzten Treffer gelandet hat, sonst Münzwurf des Servers.
+- **Wertung:** nach der Runde des Ausscheidens; wer in derselben Runde verliert, teilt sich den Platz.
+  Der Turniersieger ist Erster, der Finalverlierer Zweiter. Wer mitten im Kampf geht, verliert ihn.
+- **Steuerung** (über die Tastenbelegung): `move_left`/`move_right` laufen, `jump` oder `move_forward`
+  springen, `crouch` oder `move_back` ducken, `dash` (Shift) blocken, `primary` leichter, `aim` schwerer,
+  `interact` Spezialangriff. **Gamepad** (das erste angeschlossene, feste Belegung, weil die
+  Tastenbelegung keine Gamepad-Tasten kennt): Stick/Steuerkreuz laufen, A oder hoch springen, runter ducken,
+  LB/RB/RT blocken, X leicht, Y schwer, B Spezial; in der Auswahl Stick und A. Zuschauer schalten mit
+  `spectate_prev`/`spectate_next` zwischen den laufenden Arenen.
+- **Kampf:** Ducken senkt die Trefferzone (Feuerball fliegt drüber, außer beim großen Brummbär),
+  Blocken hält nur nach vorn und lässt 20 % (Erdbeben 30 %) durch. Getroffene sind kurz benommen und
+  fliegen zurück, ihr eigener Angriff bricht ab. Kämpfer schieben sich weg, Wände an beiden Seiten.
+- **Vier Helden** (je eine Datei in `heroes/`), sichtbar verschieden durch Größe und Zierteile auf der
+  Spielfigur in Spielerfarbe:
+
+  | Held | Spielstil | Spezialangriff |
+  |---|---|---|
+  | Ritter Rüdiger | ausgewogen, große Reichweite (Schwert, Schild, Helm) | Wirbelklinge: trifft vorn und hinten |
+  | Brummbär | groß, 130 Leben, langsam, steckt wenig Rückstoß ein (Ringergürtel, Boxhandschuhe) | Erdbeben: Bodenwelle rundum, Springen hilft |
+  | Wiesel | klein, schnell, Doppelsprung, 85 Leben (Ninja-Maske, Stirnband) | Blitzschritt: Vorstoß quer durch die Arena |
+  | Funkel | Fernkampf (Zauberhut, glühende Hände) | Feuerball: Geschoss, man kann sich ducken |
+
+  **Neuen Helden hinzufügen:** eine Datei in `minigames/mongo_fighters/heroes/` anlegen, fertig.
+  Anleitung mit allen Feldern: [`docs/mongo_fighters.md`](docs/mongo_fighters.md).
+- **Netz** (wie Lasertag und Scharfschützen): Jeder rechnet seinen Kämpfer selbst (`fighter_sim.gd`)
+  und schickt den Zustand 30×/s; der Server bündelt und verteilt. Fremde Kämpfer zeigen Clients mit
+  `RemoteMotion` (Standard Hybrid, im Menü „Netz-Sync“ umschaltbar), der Server (auch als Host) mit dem
+  bisherigen Puffer. Angriffe meldet der Client mit Ort und Tempo beim Ausholen; der Server prüft
+  Kampfphase, Benommenheit, Abklingzeit und Ort (höchstens 1,5 m neben dem letzten Zustand), rechnet die
+  Trefferbox selbst (auch Vorstoß und Sprungbahn) gegen die Trefferzone, die er vom Gegner sieht, und
+  entscheidet Treffer, Block, Leben, Rückstoß und Sieg. Geschosse fliegen auf dem Server, Clients zeigen sie.
+- **Bots** (`--bot`) wählen zufällig einen Helden, laufen zum Gegner, schlagen in Reichweite zu, blocken
+  manchmal, springen über Bodenwellen, ducken sich unter Geschossen und nutzen den Spezialangriff passend.
+- Dateien: `mongo_fighters.gd` (Ablauf, Netz, Server-Treffer), `fighter_sim.gd` (Bewegung, Trefferboxen),
+  `fighter_view.gd` (Figur, Zierteile, Haltungen), `fighter_hud.gd`, `fighter_bot.gd`, `fight_rules.gd`
+  (Paarungen, Zeitlimit, Gleichstand), `arena.gd`, `hero_registry.gd`.
+- **Tests:** `godot --headless --path . res://tools/mongo_fighters_test.tscn` (Helden, Bewegung,
+  Trefferboxen, Regeln, ganze Turniere mit 2–12 Spielern im Host-Modus, Block, abgelehnte Angriffe, Abgang
+  im Kampf) und über das Netz `tools/mongo_fighters_lauf.sh AUSGABE [PORT [BOTS]]` (Server und Bots:
+  dieselben Paarungen, Freilose, Helden, Kampfausgänge und Treffer auf allen Rechnern, Platzierung).
 
 ## Mongo-Mechs
 
