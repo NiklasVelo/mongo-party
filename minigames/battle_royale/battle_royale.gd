@@ -41,7 +41,7 @@ const ROUTE_EDGE := 112.0
 const FALL_SPEED := 21.0 # freier Fall, 25 % langsamer als früher (28)
 const FALL_STEER := 12.0
 const CHUTE_HEIGHT := 30.0
-const CHUTE_SPEED := 1.4 # am Schirm, 75 % langsamer als früher (5,5): rund 21 s Gleiten
+const CHUTE_SPEED := 2.45 # am Schirm: 75 % schneller als zuvor (1,4), rund 12 s Gleiten
 const CHUTE_STEER := 8.0
 ## Wer so lange nach dem Absprung nicht gelandet ist, wird auf den Boden gesetzt.
 const MAX_AIR_TIME := 40.0

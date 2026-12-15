@@ -241,7 +241,7 @@ func server_primary(id: int, point: Vector3, aiming: bool) -> bool:
 		if not fighter.try_throw(now):
 			return false
 		_count_use("grenade")
-		_launch("grenade", origin, dir * Rules.GRENADE_SPEED + Vector3.UP * 3.0, Rules.GRENADE_FUSE, id, -1)
+		_launch("grenade", origin, dir * Rules.GRENADE_SPEED + Vector3.UP * Rules.GRENADE_LIFT, Rules.GRENADE_FUSE, id, -1)
 		return true
 	return fighter.start_use(now, _game.health_of(id), _game.shield_of(id))
 

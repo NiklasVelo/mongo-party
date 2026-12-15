@@ -96,7 +96,10 @@ const BLAST_RADIUS := 5.0
 const BLAST_FULL := 1.0
 const GRENADE_DAMAGE := 80.0
 const GRENADE_FUSE := 2.5
-const GRENADE_SPEED := 15.0
+## Wurf: Tempo in Blickrichtung plus etwas Auftrieb. Beides mal Wurzel aus 1,5 (vorher 15 und 3),
+## damit die Granate 1,5-mal so weit fliegt.
+const GRENADE_SPEED := 18.4
+const GRENADE_LIFT := 3.7
 const GRENADE_COOLDOWN := 0.8
 const ROCKET_SPEED := 40.0
 

@@ -1,6 +1,6 @@
 extends Minigame
 ## Flugzeuge abschießen: Nachts fliegen feindliche Verbände über die Stellungen. Jedes Team hat
-## 2-cm-Flak 38 und Flakscheinwerfer (so viele Geräte wie Spieler, Flak je Team gleich viele). Die
+## 2-cm-Flak 38 und Flakscheinwerfer (so viele Geräte wie Spieler, je Team genau ein Scheinwerfer). Die
 ## Scheinwerfer suchen den Himmel ab, die Flak schießt mit Kreisvisier und Vorhalt. Alle schießen
 ## auf dieselben Flugzeuge; den Abschuss bekommt das Team mit dem letzten Treffer.
 ## Bomber 3 Punkte, Jäger 2. Nach 2:30 gewinnt das Team mit den meisten Punkten.
@@ -621,6 +621,8 @@ func _seat(id: int, station: int) -> void:
 		return
 	_own = station
 	_camera.make_current()
+	for model: PlaneModel in _plane_models:
+		model.set_flak_view(flak)
 	for mark: Label3D in _free_marks.values():
 		mark.visible = false
 	_role_label.text = "Du bist an der 2-cm-Flak 38" if flak else "Du bedienst einen Flakscheinwerfer"

@@ -5,6 +5,7 @@ extends Node3D
 ## Nachtanstrich: fast schwarz und matt, damit man sie ohne Licht kaum sieht. Im Scheinwerferlicht leuchtet die Haut silbrig auf
 ## (Emission, beim Bau schon eingeschaltet, später ändert sich nur die Stärke).
 ## Auspuffflammen glimmen nur ganz schwach (ohne Glow), bei Schaden zieht es Rauch, beim Absturz brennt es.
+## Wer an der Flak sitzt, sieht sie ohne Licht noch schlechter (set_flak_view).
 
 const Rules := preload("rules.gd")
 
@@ -13,6 +14,8 @@ var _skin: StandardMaterial3D
 var _belly: StandardMaterial3D
 var _glass: StandardMaterial3D
 var _props: Array[Node3D] = []
+var _exhausts: Array[MeshInstance3D] = []
+var _flak_view := false
 var _smoke: CPUParticles3D
 var _fire: CPUParticles3D
 var _lit := 0.0
@@ -130,6 +133,21 @@ func get_lit() -> float:
 	return _lit
 
 
+## Sicht von der Flak: ohne Licht noch dunkler, ohne Glanz und ohne Auspuffglimmen, also kaum mehr
+## als ein schwarzer Fleck vor dem Himmel. Nur Werte ändern, die Material-Features bleiben gleich.
+func set_flak_view(value: bool) -> void:
+	if value == _flak_view:
+		return
+	_flak_view = value
+	_skin.albedo_color = Color(0.012, 0.013, 0.015) if value else Color(0.045, 0.048, 0.052)
+	_belly.albedo_color = Color(0.006, 0.006, 0.008) if value else Color(0.015, 0.015, 0.018)
+	_glass.albedo_color = Color(0.008, 0.01, 0.014) if value else Color(0.02, 0.025, 0.035)
+	for m: StandardMaterial3D in [_skin, _belly, _glass]:
+		m.metallic_specular = 0.05 if value else 0.5
+	for e in _exhausts:
+		e.visible = not value
+
+
 func set_damage(hp: int, max_hp: int) -> void:
 	_smoke.emitting = hp <= max_hp / 2
 
@@ -190,6 +208,7 @@ func _exhaust(pos: Vector3) -> void:
 	mi.position = pos
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	_exhausts.append(mi)
 
 
 func _particles(material: Material, amount: int, lifetime: float, size: Vector2) -> CPUParticles3D:

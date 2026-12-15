@@ -1405,7 +1405,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 - **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
   sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
   Fall ist lenkbar (21 m/s), 30 m über dem Boden (oder Dach) öffnet der Fallschirm von selbst und
-  gleitet langsam (1,4 m/s, rund 21 s) mit Partikelspur an den Schirmkanten. Kein Fallschaden.
+  gleitet (2,45 m/s, rund 12 s) mit Partikelspur an den Schirmkanten. Kein Fallschaden.
 - **Emotes im Flugzeug:** Vor dem Absprung gehen das Emote-Rad (T) und 1–8 wie sonst im Spiel
   (`docs/emotes.md`, gleiche Logik und Netzwerkwege). Dafür `emotes_while_playing = true` in der
   `info.tres` und `emotes_allowed_now()` im Minispiel: nur in `Phase.PLANE`. Nach dem Absprung sind
@@ -1461,7 +1461,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Heilen laufen weiter. Beim Umfallen, Ausscheiden, Aufhelfen und Rundenende geht es von selbst zu.
 - **Vorschaubilder** (`br_icons.gd`): entstehen beim Laden einmal aus den Modellen in `br_models.gd`,
   für jede Art in `Rules.KINDS` und jede Stufe. Ein neuer Gegenstand braucht also kein eigenes Bild.
-- **Gegenstände:** Granate (2,5 s Zünder), Verband, Verbandskasten, Schildtrank (mit 40 % der häufigste Fund); beim Heilen ist man
+- **Gegenstände:** Granate (2,5 s Zünder, Wurf mit 18,4 m/s plus 3,7 m/s nach oben), Verband, Verbandskasten, Schildtrank (mit 40 % der häufigste Fund); beim Heilen ist man
   langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
   stehen fest, den Inhalt würfelt der Server jede Runde neu; übers Netz gehen nur Änderungen.
@@ -1930,9 +1930,8 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 
 - **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
   es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
-- **Geräte** (`rules.gd`): Jedes Team hat so viele Geräte wie Spieler, davon gleich viele
-  Flakgeschütze, halb so viele wie das kleinste Team Spieler hat (mindestens eins). Der Rest sind
-  Scheinwerfer, ein größeres Team hat also einen Scheinwerfer mehr. Wer welches Gerät bedient,
+- **Geräte** (`rules.gd`, `lights_per_team`): Jedes Team hat so viele Geräte wie Spieler, davon
+  genau einen Scheinwerfer, der Rest sind Flakgeschütze. Ein größeres Team hat also eine Flak mehr. Wer welches Gerät bedient,
   wählen die Spieler selbst (siehe Ablauf); die Auslosung mit der Saat ist nur der Vorschlag für
   Bots und Nachzügler.
 - **Gelände** (`field.gd`): Die Zonen der Teams liegen nebeneinander (210 m Abstand), dazwischen eine
@@ -1945,12 +1944,14 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   150–250 m, jede dritte Welle sind es Jäger (4 Treffer, 2 Punkte, schneller, schlingern). Bahnen
   sind Funktionen der Spielzeit; ohne Licht sind sie fast schwarz und matt, kaum mehr als ein
   Schattenriss vor Mond und Wolken mit ganz schwach glimmenden Auspuffflammen, aber zu hören (3D-Motorbrummen). Im Lichtkegel leuchtet die Haut
-  silbrig auf (für **alle** Teams, Licht hilft also auch dem Gegner). Abgeschossene stürzen brennend
+  silbrig auf (für **alle** Teams, Licht hilft also auch dem Gegner). Wer an der Flak sitzt, sieht
+  sie ohne Licht noch schlechter (`PlaneModel.set_flak_view`: noch dunkler, kein Glanz, kein
+  Auspuffglimmen); die Flak ist also auf den Scheinwerfer angewiesen. Abgeschossene stürzen brennend
   ab und explodieren am Boden.
 - **2-cm-Flak 38** (`flak38.gd`): Dreibein mit Stellspindeln, Oberlafette mit Schild (links niedriger
   für das Visier), Sitz, Handräder, Stangenmagazin, Mündungsfeuerdämpfer. Ego-Sicht durch das
   Schwebekreisvisier, kein Fadenkreuz: Der innere Ring ist der Vorhalt für Bomber, der äußere für
-  Jäger. Kadenz 450 Schuss/min, Magazin 20 Schuss, Wechsel 3 s (automatisch, wenn leer, oder
+  Jäger. Kadenz 450 Schuss/min, Magazin 25 Schuss, Wechsel 3 s (automatisch, wenn leer, oder
   **R**). Granate 560 m/s mit Fallkurve, Leuchtspur, nach 2,6 s Selbstzerlegung (kleiner Blitz).
 - **Flakscheinwerfer 34, 150 cm** (`searchlight.gd`): Trommel mit Kühlrippen, Streifenglas,
   Lüfterhaube, Gabel, Handräder, Maschinensatz mit Kabel. Kamera hinter und neben der Lampe.

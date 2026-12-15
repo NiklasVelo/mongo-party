@@ -24,7 +24,7 @@ const FOREST_WIDTH := 34.0
 # --- 2-cm-Flak 38 ---
 ## Kadenz 450 Schuss/min (die echte Flak 38 schoss 420–480)
 const FIRE_INTERVAL := 60.0 / 450.0
-const MAGAZINE := 20
+const MAGAZINE := 25
 const RELOAD_TIME := 3.0
 ## Mündungsgeschwindigkeit (echt rund 900 m/s; langsamer, damit Vorhalt zählt)
 const SHELL_SPEED := 560.0
@@ -71,13 +71,11 @@ var team_count := 1
 
 # --- Aufstellung ------------------------------------------------------------------------
 
-## So viele Flakgeschütze hat jedes Team: halb so viele wie das kleinste Team Spieler hat,
-## mindestens eins. Der Rest bedient Scheinwerfer (ungleiche Teams: einer mehr).
-static func flak_per_team(teams: Array) -> int:
-	var smallest := 99
-	for team: Array in teams:
-		smallest = mini(smallest, team.size())
-	return maxi(1, smallest / 2)
+## So viele Scheinwerfer hat ein Team mit size Spielern: genau einen, der Rest sind Flakgeschütze
+## (ungleiche Teams: das größere hat eine Flak mehr). Wer allein spielt (nur beim Testen), bekommt
+## nur eine Flak.
+static func lights_per_team(size: int) -> int:
+	return 1 if size >= 2 else 0
 
 
 static func zone_center(team: int, count: int) -> float:
@@ -100,7 +98,6 @@ func build_stations(players: Array[int], teams: Array, seed_value: int) -> void:
 	team_count = groups.size()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var flak := flak_per_team(groups)
 	stations.clear()
 	team_of.clear()
 	for team in groups.size():
@@ -114,7 +111,8 @@ func build_stations(players: Array[int], teams: Array, seed_value: int) -> void:
 			ids[i] = ids[j]
 			ids[j] = tmp
 		var cx := zone_center(team, team_count)
-		var lights := ids.size() - flak
+		var lights := lights_per_team(ids.size())
+		var flak := ids.size() - lights
 		for k in ids.size():
 			var is_flak := k < flak
 			var slot := k if is_flak else k - flak
