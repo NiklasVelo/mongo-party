@@ -1,7 +1,7 @@
 extends Node
 ## Ein Rechner im Netztest von „Piratenschiffe“, gestartet von tools/piratenschiffe_lauf.sh: spielt ganz
-## normal mit und schreibt auf, wie viele Schüsse, Treffer, versenkte Schiffe, Enterungen und
-## aufgefischte Truhen er sieht und wie die Partie endet. Das Skript vergleicht danach alle Rechner.
+## normal mit und schreibt auf, wie viele Schüsse, Treffer, versenkte Schiffe und besetzte Stationen
+## er sieht und wie die Partie endet. Das Skript vergleicht danach alle Rechner.
 
 const NetzSelbstlauf := preload("res://tools/netz_selbstlauf.gd")
 const MainScene := preload("res://core/main.tscn")
@@ -29,11 +29,11 @@ func _process(_delta: float) -> void:
 		_game = game
 		_over = false
 		_roles = false
-		_events = { "schuss": 0, "treffer": 0, "versenkt": 0, "entern": 0, "kiste": 0 }
+		_events = { "schuss": 0, "treffer": 0, "versenkt": 0, "station": 0 }
 	if not _roles:
 		_roles = true
 		var crews: Array = game._ships.map(func(s: Dictionary) -> String:
-			return ",".join((s["crew"] as Array).map(func(id: int) -> String: return "%d:%s" % [id, game._people[id]["role"]])))
+			return ",".join((s["crew"] as Array).map(func(id: int) -> String: return str(id))))
 		print("SCHIFFE %d %s" % [game._ships.size(), " ".join(crews)])
 	for key: String in _events:
 		while _events[key] < game.event_counts[key]:
@@ -41,4 +41,4 @@ func _process(_delta: float) -> void:
 			print("%s %d" % [key.to_upper(), _events[key]])
 	if game._state == game.State.DONE and not _over:
 		_over = true
-		print("ENDE %s" % " ".join((game.final_gold as Array).map(func(g: int) -> String: return str(g))))
+		print("ENDE %s" % " ".join((game.final_values as Array).map(func(v: float) -> String: return "%.1f" % v)))

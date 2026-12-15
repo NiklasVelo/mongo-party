@@ -1666,56 +1666,68 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 
 ## Piratenschiffe
 
-- **Hilfen im Spiel:** Die eigene Rolle groß zum Start („Du bist KANONIER: 3× {primary} laden, dann Feuer!“, Steuermann, Kapitän) mit Schiffsname in Schiffsfarbe, beim ersten Mal die drei Goldquellen als Karte, in den ersten 25 s der nächste Schritt der Rolle unten. Erklärt wird die Schatzbucht beim ersten Halten bzw. wenn sie umkämpft ist („zahlt nur, wenn ein Schiff allein drin liegt“), das Entern, sobald ein Gegner daneben liegt. Wegweiser „Schatzbucht ▼“ (Steuermann/Kapitän, bis man drin ist, höchstens 40 s) und „Truhe ▼“ über treibenden Truhen, am Bildschirmrand ein Pfeil, wenn sie außer Sicht sind.
-- Team-Spiel für 2 bis 12 Spieler (`minigames/piratenschiffe/`, `supports_solo = false`, bis 4 Teams
-  „Die Rotbärte“, „Die Seeteufel“, „Die Krakenbande“, „Die Möwenschrecks“, `uneven_teams = true`: bei
-  5, 7, 11 Spielern lost das Framework Teams aus, die sich um einen Spieler unterscheiden). Jede
-  Mannschaft segelt ein Schiff in Teamfarbe um eine Schatzinsel. Kleinere Mannschaften bekommen je
-  fehlendem Mann 20 % mehr Rumpf. **Ohne Teams** (2 oder 3 Spieler) segelt jeder allein in seiner
-  Spielerfarbe (`schiff_rules.gd`, `make_crews`; gäbe es mehr Spieler ohne Teams, teilt sie das Spiel
-  selbst nach Spieler-ID in zwei bzw. drei Schiffe, auf allen Rechnern gleich).
-- **Rollen:** Der Erste der Mannschaft ist **Steuermann** (W/S Segel setzen bzw. reffen, A/D Ruder,
-  Maus umschauen; Standardbelegung). Alle anderen sind **Kanoniere** an einer
-  eigenen Kanone: Maus zielt (seitlich bis 40° um die Breitseite, hoch/runter = Reichweite bis ca. 70 m,
-  ein Ring auf dem Wasser und Punkte zeigen die Flugbahn), Linksklick dreimal laden (Pulver, Kugel,
-  Stopfen), dann Linksklick Feuer. Wer zur anderen Seite schaut, wechselt an die Kanone dort. Allein
-  ist man Kapitän und macht beides. Geht der Steuermann, übernimmt der Nächste das Ruder.
-- **Entern:** Liegt ein Gegner längsseits (Bordwände höchstens 5 m auseinander), schwingt ein Kanonier
-  mit E hinüber. An Bord plündert er mit Linksklick je 1 Gold aus der Truhe des Gegners (0,4 s
-  Pause), mit E schwingt er zurück, solange das eigene Schiff nah genug ist. Die Mannschaft
-  wehrt sich mit E (Säbelhieb, 0,45 s Pause): nach 3 Hieben geht der Enterer über Bord und
-  schwimmt in 4 s zurück; nach 15 s an Bord springt er von selbst. Sinkt das geenterte Schiff, müssen
-  alle Enterer schwimmen. Der Steuermann entert nicht.
-- **Gold** (mehr Gold = besserer Platz): Schatzbucht (Ring mit Bojen, 24 m um die Insel) 2 Gold je
-  Sekunde, aber nur, wenn **ein** Schiff allein drin liegt (sonst „umkämpft“; der Ring leuchtet in der
-  Farbe des Halters). In den letzten 30 s **Goldrausch**: doppelt. Je Treffer 1 Gold (12 Schaden von
-  100). Versenken: 10 Gold plus ein Viertel vom Gold des Versenkten als Beute. Alle 14 s treibt eine
-  Schatztruhe (höchstens zwei) irgendwo im Meer: 8 Gold für das erste Schiff, das sie berührt.
-  Versenkte Schiffe sinken 5 s und starten dann am Startplatz neu (3 s geschützt, blinkt).
-- **Ablauf:** eine Partie von 2:30 Minuten, danach 3,5 s „Feuer einstellen!“. Rangliste: Team-Modus
-  `make_team_ranking`, sonst jeder Spieler mit dem Gold seines Schiffs (eine Mannschaft teilt den Platz).
-- **Netzwerk:** Der Server ist autoritativ und rechnet Schiffe (`Rules.step`, Kollision mit Insel,
-  Felsenrand und anderen Schiffen über je zwei Kreise), Kugeln, Treffer, Entern und Gold. Clients
-  schicken nur Eingaben: Ruder/Segel und Zielrichtung (unzuverlässig, 10- bzw. 12-mal je Sekunde),
-  Laden, Feuer, Entern und Säbel (zuverlässig, der Server prüft Rolle, Pausen, Ladezustand und
-  Schwenkbereich). 20-mal je Sekunde schickt der Server alle Schiffe, Ziele und Gold; die Schiffe laufen
-  beim Client über den Netz-Sync (`RemoteMotion`, Standard Extrapolation, im Menü „Netz-Sync“ als
-  „Piratenschiffe“). Kugeln fliegen auf allen Rechnern gleich (`Rules.ball_step`), Wasser und Insel
-  rechnet jeder selbst, Rumpftreffer meldet der Server. Knall und Rauch des eigenen Schusses kommen
-  sofort, die Kugel mit der Antwort des Servers.
-- **Bots** (`--bot`) spielen jede Rolle: Steuermann fährt in die Bucht und kreist dort um die Insel,
-  dreht Gegnern in 32 m die Breitseite zu (Abstand 14 bis 24 m), holt Truhen in der Nähe, meidet
-  Felsen und Insel. Kanoniere laden, zielen mit Vorhalt (Flugzeit, Kurs und Tempo des Ziels) und
-  feuern nur im Schwenkbereich, Zielfehler und Pausen nach `--bot-staerke`. Liegt ein Gegner
-  längsseits, entern sie (alle 2 s mit 45 %, allein 15 %), plündern an Bord und wehren eigene
-  Enterer ab.
+Seeschlacht mit **großen Schiffen**, auf denen die Figuren frei herumlaufen (Umbau Task 2258, vorher
+kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern).
+
+- **Mannschaften:** 2 bis 12 Spieler (`minigames/piratenschiffe/`, `supports_solo = false`, bis 4 Teams
+  „Die Rotbärte“, „Die Seeteufel“, „Die Krakenbande“, „Die Möwenschrecks“, `uneven_teams = true`). Jede
+  Mannschaft hat ein Schiff in Teamfarbe; **ohne Teams** (2 oder 3 Spieler) segelt jeder allein in seiner
+  Spielerfarbe (`schiff_rules.gd`, `make_crews`; mehr Spieler ohne Teams, etwa mit `--mode solo`, teilt
+  das Spiel selbst auf drei bzw. vier Schiffe auf). Bei 12 Spielern also z. B. 2 Schiffe zu 6 oder 4 zu 3.
+- **Karte:** Seegebiet mit 150 m + 15 m je Schiff Radius (2 Schiffe: 180 m), Felsen am Rand, große Insel
+  mit Leuchtturm in der Mitte und bis zu sieben kleinere Inseln (feste Saat, nie an einem Startplatz).
+  Inseln sind Hindernisse und Deckung (Kugeln schlagen ein). **Nebel:** An Deck erkennt man Gegner nur bis
+  95 m (Schild mit Name und Rumpf), aus dem Ausguck bis 260 m.
+- **Schiff:** 22 m lang, ein begehbares Deck (Reling, schmaler Bug, Mast in der Mitte). Man läuft mit
+  {move} relativ zur Kamera (Maus dreht die Kamera um die Figur). Die Figuren hängen am Schiff und
+  fahren mit. Leben: 50 + 12 je Mann der größten Mannschaft, kleinere Mannschaften je fehlendem Mann
+  20 % mehr (allein muss man zwischen Steuer und Kanonen hin- und herlaufen).
+- **Stationen** (an einer freien in Reichweite: Leuchtring am Boden, Schild „E: Steuer übernehmen“ und
+  Hinweis unten; {interact} übernimmt sie, nochmal {interact} lässt los; je Station nur einer):
+  - **Steuer** hinten: {move_forward}/{move_back} Segel setzen bzw. reffen, {move_left}/{move_right} Ruder,
+    Maus schaut ums Schiff. Ohne Steuermann fährt das Schiff mit dem gesetzten Segel weiter, das Ruder
+    geht in die Mitte.
+  - **Mast:** hochklettern (gut 1 s) in den Ausguck: Blick aus dem Mastkorb, kaum Nebel. Gegner bis 260 m
+    sieht dann die **ganze Mannschaft** mit Namen und Rumpf (sonst nur bis 95 m); unten rechts „Gesichtet: N“.
+  - **Kanonen:** drei an jeder Bordwand. Die Kamera schaut über das Rohr, die Maus zielt (seitlich bis 34°
+    um die Breitseite, hoch/runter = Reichweite bis ca. 115 m; ein Ring auf dem Wasser und Punkte zeigen
+    die Flugbahn), {primary} feuert. Danach lädt die Kanone 3 s nach (Anzeige unten rechts).
+- **Schaden:** Kugel 6, Rammen ab 3 m/s Annäherung 1,2 je m/s darüber (frontal mit voller Fahrt etwa 19) (beide Schiffe, höchstens alle
+  1,2 s je Paar). **Sinkt ein Schiff, ist die Mannschaft raus** (Figuren sinken mit, danach Zuschauen mit
+  {spectate_prev}/{spectate_next}).
+- **Ablauf und Wertung:** 3 Minuten (`max_duration` 190 s). Schwimmt nur noch ein Schiff, ist sofort
+  Schluss. Rangliste (`Rules.rank_value`): Schwimmende vor Versenkten, untereinander nach Restleben in
+  Prozent; Versenkte nach der Reihenfolge des Sinkens (zuletzt gesunken = besser). Team-Modus
+  `make_team_ranking`, sonst teilt eine Mannschaft den Platz. Rekord: meiste Kanonentreffer eines Spielers.
+- **Hilfen im Spiel:** Startmeldung „Versenkt die anderen Schiffe! Wer sinkt, ist raus.“ mit Schiffsname
+  und Mannschaftsgröße (allein: „du bist allein an Bord“), beim ersten Mal drei Schritte (Laufen und
+  Stationen, Steuer und Mast, Kanonen und Wertung). In den ersten 30 s steht der nächste Schritt der
+  aktuellen Station unten. Erklärt werden der erste eigene Treffer, der Ausguck beim ersten Hochklettern
+  und das Alleinsegeln. Freie Stationen des eigenen Schiffs leuchten schwach, die in Reichweite hell,
+  beim Übernehmen blitzt sie kurz auf.
+- **Netzwerk:** Der Server ist autoritativ für Schiffe (`Rules.step`, Kollision mit Inseln, Felsenrand
+  und anderen Schiffen über je vier Kreise), Kugeln, Treffer, Sinken und wer an welcher Station steht
+  (`_rpc_use`, zuverlässig; er prüft Abstand, Belegung und ob das Schiff noch schwimmt). Die Figuren
+  laufen in **Schiffskoordinaten**: Jeder bewegt seine eigene Figur und schickt die Deckposition
+  (`_rpc_walk`, unzuverlässig, 15-mal je Sekunde; der Server hält sie auf dem Deck), fremde Figuren
+  gleiten zur gemeldeten Stelle. Weil die Figuren am Schiff hängen, ruckeln sie nicht, egal wie das
+  Schiff übers Netz kommt. Steuer (10-mal je Sekunde) und Zielrichtung (12-mal) unzuverlässig, Feuer
+  zuverlässig (Server prüft Station, Nachladen, Schwenkbereich). 20-mal je Sekunde schickt der Server
+  Schiffe, Deckpositionen und Ziele; die Schiffe laufen beim Client über den Netz-Sync (`RemoteMotion`,
+  Standard Extrapolation, im Menü „Netz-Sync“ als „Piratenschiffe“). Kugeln fliegen auf allen Rechnern
+  gleich (`Rules.ball_step`), Wasser und Inseln rechnet jeder selbst, Rumpftreffer meldet der Server.
+- **Bots** (`--bot`): Der Erste einer Mannschaft steuert (auf den nächsten Gegner zu, ab 110 m breitseits
+  drehen und 28 bis 55 m Abstand halten, Inseln und Rand umfahren), ab vier Mann sitzt der Dritte im
+  Ausguck, alle anderen laufen zu einer Kanone auf der Seite des nächsten Gegners (wechseln die Seite,
+  wenn er auf die andere zieht), zielen mit Vorhalt und feuern. Allein: am Steuer, bis ein Gegner
+  breitseits in Reichweite liegt, dann zur Kanone, ein Schuss, zurück ans Steuer.
 - Tests: `godot --headless --path . res://tools/piratenschiffe_test.tscn` (Mannschaften für 2 bis 12,
-  Startplätze, Fahrphysik und Zusammenstoß, Rumpf, Flugbahn und Zielhilfe, Laden und Feuern nur für
-  Kanoniere, Treffer, Versenken mit Beute, Neustart und Schutz, Bucht mit Goldrausch, Entern mit
-  Plündern, Abwehr, Rückweg und Zeitlimit, Truhen, Verlassen, Bots, ein Bot-Gefecht, 12 Spieler in
-  allen Aufteilungen) und über das Netz `tools/piratenschiffe_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
-  (Server und Bots: dieselben Mannschaften und Rollen, gleich viele Schüsse, Treffer, versenkte
-  Schiffe, Enterungen und Truhen, derselbe Endstand; es muss geschossen, getroffen und geentert werden).
+  Karte, Fahrphysik, Inseln, Rammen, Deck und Stationen mit Leuchten und Hinweisen, Steuer nur am Steuer,
+  Mast und Sicht, Kanonen mit Nachladen, Treffer, Sinken = raus, Ende beim letzten Schiff und nach Zeit,
+  Verlassen, Bots, ein Allein-Bot spielt selbst, 12 Spieler in allen Aufteilungen) und über das Netz
+  `tools/piratenschiffe_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: dieselben Mannschaften,
+  gleich viele besetzte Stationen, Schüsse, Treffer und versenkte Schiffe, derselbe Endstand; es muss
+  gelaufen, geschossen und getroffen werden).
 
 ## Liga der Mongos
 

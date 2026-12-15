@@ -6,8 +6,8 @@
 script = ExtResource("1_info")
 id = "piratenschiffe"
 title = "Piratenschiffe"
-description = "Einer steuert, die anderen laden die Kanonen und feuern Breitseiten. Haltet die Schatzbucht, versenkt die Gegner oder entert sie und plündert ihr Gold!"
-controls = "Steuermann: {move} segeln · Kanoniere: Maus zielen, {primary} laden und feuern · {interact} entern bzw. Säbel"
+description = "Lauft über euer großes Schiff: Steuer, Ausguck im Mast, Kanonen an beiden Seiten. Wessen Schiff sinkt, ist raus!"
+controls = "{move} laufen · {interact} Station nehmen/lassen · Steuer: {move} segeln · Kanone: Maus zielen, {primary} Feuer"
 scene_path = "res://minigames/piratenschiffe/piratenschiffe.tscn"
 supports_solo = false
 supports_teams = true
@@ -20,4 +20,4 @@ max_players = 12
 record = 1
 record_unit = "Treffer"
 record_max = 200.0
-max_duration = 180.0
+max_duration = 190.0

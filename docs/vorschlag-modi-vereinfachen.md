@@ -41,9 +41,8 @@ Leck im U-Boot), fehlen in der Liste.
 
 - **Kissenschlacht:** „Zerzaust %“ als Farbe der Figur bzw. eines Rings unter ihr (grün → gelb →
   rot = fliegt gleich weit) statt einer Prozentzahl.
-- **Piratenschiffe:** Jede Rolle hat genau einen Knopf mit großer Anzeige (Kanonier: ein Ladebalken,
-  der grün wird = Feuer; Steuermann: ein Pfeil zur Schatzbucht). Entern und Goldrausch höchstens als
-  Ereignis mit farbiger Ansage.
+- **Piratenschiffe:** *(erledigt durch den Umbau in Task 2258: keine festen Rollen, Gold, Bucht und
+  Entern mehr, sondern Stationen auf einem begehbaren Schiff; Kanone mit einem Knopf und Ladeanzeige.)*
 - **Flugzeuge abschießen** *(Modus von Josh, vorher fragen)*: Das Kreisvisier leuchtet grün, wenn
   der Vorhalt stimmt, statt der Textzeile über innere und äußere Ringe.
 - **Flieger** *(überwiegend Josh)*: Gegner-Markierung grün = im Visier, gelb = Vorhalt fast richtig;

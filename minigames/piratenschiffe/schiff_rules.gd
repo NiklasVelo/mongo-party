@@ -1,61 +1,103 @@
 extends RefCounted
 ## Piratenschiffe: Regeln und Rechnungen ohne Szene (auf allen Rechnern gleich, gut testbar).
-## Mannschaften, Startplätze, Fahrphysik der Schiffe, Flugbahn der Kanonenkugeln, Rumpftreffer.
+## Mannschaften, Seekarte (Inseln, Startplätze), Fahrphysik der großen Schiffe, das begehbare Deck mit
+## seinen Stationen (Steuer, Mast, Kanonen), Flugbahn der Kanonenkugeln, Rumpftreffer und Wertung.
 ##
 ## Richtungen wie in Godot: Gier (yaw) 0 = Bug zeigt nach -Z, positive Gier dreht nach links.
+## Schiffskoordinaten: x nach Steuerbord (rechts), z nach achtern (hinten), y nach oben.
 ## Relative Gier einer Kanone: -PI/2 = Steuerbord (rechts, lokal +X), +PI/2 = Backbord (links).
 
-# Seegebiet
-const ISLAND_RADIUS := 9.0
-## Schatzbucht: Wer allein in diesem Ring um die Insel liegt, holt Gold.
-const ZONE_RADIUS := 24.0
+# Seekarte
 ## Rand des Seegebiets (Felsen) je nach Schiffszahl
-const ARENA_BASE := 58.0
-const ARENA_PER_SHIP := 5.0
+const ARENA_BASE := 150.0
+const ARENA_PER_SHIP := 15.0
 ## Startplätze liegen auf diesem Anteil des Randradius
-const SPAWN_SHARE := 0.74
+const SPAWN_SHARE := 0.7
+## Große Insel in der Mitte und kleinere drumherum (Deckung, Hindernisse)
+const CENTER_ISLAND := 20.0
+const SMALL_ISLANDS := 7
+const ISLAND_HEIGHT := 7.0
+const ISLAND_SEED := 5813
 
 # Schiff
-const HALF_LENGTH := 4.8
-const HALF_WIDTH := 1.8
-## Kollision: zwei Kreise auf der Längsachse
-const CIRCLE_OFFSET := 2.4
-const CIRCLE_RADIUS := 2.0
-const MAX_SPEED := 6.5
-const REVERSE_SHARE := 0.25
-const ACCELERATION := 1.6
+const HALF_LENGTH := 11.0
+const HALF_WIDTH := 3.6
+## Kollision: Kreise auf der Längsachse
+const CIRCLE_OFFSETS: Array[float] = [-7.2, -2.4, 2.4, 7.2]
+const CIRCLE_RADIUS := 3.3
+const MAX_SPEED := 9.0
+const REVERSE_SHARE := 0.2
+const ACCELERATION := 1.5
 ## Wie schnell das Segel (0..1) gesetzt bzw. gerefft wird, pro Sekunde
-const SAIL_RATE := 0.7
-const TURN_RATE := 0.62
-const DECK_Y := 1.0
+const SAIL_RATE := 0.5
+const TURN_RATE := 0.34
+## So schnell geht das Ruder von selbst in die Mitte, wenn niemand am Steuer steht (pro Sekunde)
+const RUDDER_RETURN := 0.8
+const DECK_Y := 2.0
 ## Höhe der Kanonenmündung über dem Wasser und Abstand von der Mittellinie
-const MUZZLE_Y := 1.55
-const MUZZLE_SIDE := 2.05
-const MAX_HP := 100.0
+const MUZZLE_Y := 2.6
+const MUZZLE_SIDE := 4.2
+
+# Leben
+## Grundleben plus Leben je Mann der größten Mannschaft; kleinere Mannschaften bekommen je fehlendem
+## Mann 20 % mehr (ein Alleinsegler muss zwischen Steuer und Kanonen laufen).
+const HP_BASE := 50.0
+const HP_PER_CREW := 12.0
+const BALL_DAMAGE := 6.0
+## Rammen: ab dieser Annäherung (m/s) gibt es Schaden, je m/s darüber so viel
+const RAM_SPEED := 3.0
+const RAM_DAMAGE := 1.2
 
 # Kanonen
-const BALL_SPEED := 30.0
+const BALL_SPEED := 42.0
 const GRAVITY := 9.8
-const MIN_PITCH := 0.02
-const MAX_PITCH := 0.48
+const MIN_PITCH := 0.0
+const MAX_PITCH := 0.32
 ## So weit (rad) darf eine Kanone von der Breitseite abweichen
-const ARC := 0.7
-const BALL_DAMAGE := 14.0
+const ARC := 0.6
+const RELOAD_TIME := 3.0
 ## Rumpfprüfung: so viel Spielraum um den Rumpf, bis zu dieser Höhe
-const HIT_MARGIN := 0.35
-const HIT_HEIGHT := 3.4
+const HIT_MARGIN := 0.4
+const HIT_HEIGHT := 4.6
 
-## Plätze auf dem Deck (lokal): Steuerrad hinten mittig, Kanoniere je eine eigene Längsposition,
-## Enterer mittig. So stehen nie zwei Figuren auf einem Fleck.
-const HELM_SPOT := Vector3(0, DECK_Y, 3.5)
-const GUNNER_Z: Array[float] = [-2.6, -1.4, -0.2, 1.0, 2.2]
-const GUNNER_X := 1.2
-const BOARDER_Z: Array[float] = [-3.8, -2.8, -1.8, -0.8, 0.2, 1.2]
+# Deck und Stationen
+const WALK_SPEED := 5.0
+## So nah muss man an einer Station stehen, um sie zu benutzen
+const USE_RANGE := 1.9
+## Vorne wird das Deck schmal (Bug), hinten endet es vor dem Heck
+const DECK_FRONT := -10.0
+const DECK_BACK := 9.6
+const DECK_TAPER_FROM := -4.5
+const DECK_EDGE := 0.45
+const MAST_Z := -1.0
+const MAST_RADIUS := 0.5
+## Höhe des Ausgucks über dem Wasser
+const NEST_Y := 17.0
+## Wer im Ausguck sitzt, sieht Gegner bis zu dieser Entfernung (und markiert sie für die Mannschaft)
+const LOOKOUT_RANGE := 260.0
+## Vom Deck aus erkennt man Gegner nur bis hierher (Nebel)
+const DECK_SIGHT := 95.0
+
+enum Kind { HELM, MAST, CANNON }
+## Stationen auf jedem Schiff: Steuer hinten, Mast mittig, je drei Kanonen an jeder Bordwand.
+## side: -1 Steuerbord (rechts, +X), +1 Backbord (links, -X); pos: wo man steht (lokal, Deckhöhe).
+const STATIONS: Array[Dictionary] = [
+	{ "kind": Kind.HELM, "pos": Vector3(0, DECK_Y, 7.6), "side": 0, "name": "Steuer" },
+	{ "kind": Kind.MAST, "pos": Vector3(0, DECK_Y, MAST_Z + 1.1), "side": 0, "name": "Mast" },
+	{ "kind": Kind.CANNON, "pos": Vector3(2.3, DECK_Y, -4.6), "side": -1, "name": "Kanone" },
+	{ "kind": Kind.CANNON, "pos": Vector3(2.5, DECK_Y, 0.6), "side": -1, "name": "Kanone" },
+	{ "kind": Kind.CANNON, "pos": Vector3(2.5, DECK_Y, 4.4), "side": -1, "name": "Kanone" },
+	{ "kind": Kind.CANNON, "pos": Vector3(-2.3, DECK_Y, -4.6), "side": 1, "name": "Kanone" },
+	{ "kind": Kind.CANNON, "pos": Vector3(-2.5, DECK_Y, 0.6), "side": 1, "name": "Kanone" },
+	{ "kind": Kind.CANNON, "pos": Vector3(-2.5, DECK_Y, 4.4), "side": 1, "name": "Kanone" },
+]
+const HELM := 0
+const MAST := 1
 
 
-## Mannschaften: Array von Arrays mit Spieler-IDs, das erste Mitglied steuert.
-## Teams vom Framework werden übernommen. Sonst (ungerade Zahl oder zu wenige) gilt: bis 3 Spieler
-## je ein eigenes Schiff, 5 und 7 Spieler zwei Schiffe, 11 drei. Gleich auf allen Rechnern.
+## Mannschaften: Array von Arrays mit Spieler-IDs. Teams vom Framework werden übernommen. Sonst
+## (das Framework gibt bei 2 und 3 Spielern keine Teams) segelt jeder allein; mehr Spieler ohne Teams
+## (nur in Tests oder mit --mode solo) teilen sich drei bis vier Schiffe. Gleich auf allen Rechnern.
 static func make_crews(players: Array, teams: Array) -> Array:
 	var crews: Array = []
 	if not teams.is_empty():
@@ -64,11 +106,11 @@ static func make_crews(players: Array, teams: Array) -> Array:
 		return crews
 	var ids: Array = players.duplicate()
 	ids.sort()
-	if ids.size() <= 3:
+	if ids.size() <= 4:
 		for id: int in ids:
 			crews.append([id])
 		return crews
-	var count := 3 if ids.size() >= 10 else 2
+	var count := 3 if ids.size() <= 9 else 4
 	for i in count:
 		crews.append([])
 	for i in ids.size():
@@ -80,19 +122,48 @@ static func arena_radius(ship_count: int) -> float:
 	return ARENA_BASE + ARENA_PER_SHIP * ship_count
 
 
-## Startplatz eines Schiffs: [Position, Gier]. Gleichmäßig verteilt, Bug zeigt an der Insel vorbei.
+## Startplatz eines Schiffs: [Position, Gier]. Gleichmäßig verteilt, Bug zeigt an der Mittelinsel vorbei.
 static func spawn(index: int, ship_count: int) -> Array:
 	var angle := TAU * index / maxi(1, ship_count) + PI / 4.0
 	var r := arena_radius(ship_count) * SPAWN_SHARE
 	var pos := Vector3(sin(angle) * r, 0, cos(angle) * r)
-	# Zur Mitte zeigen, dann 20° abdrehen, damit niemand frontal auf die Insel hält
-	var yaw := atan2(pos.x, pos.z) + 0.35
+	var yaw := atan2(pos.x, pos.z) + 0.3
 	return [pos, wrapf(yaw, -PI, PI)]
 
 
-## Schiffs-HP: Kleinere Mannschaften bekommen für jeden fehlenden Mann 20 % mehr.
+## Inseln: Array von [Mittelpunkt (Vector2 x/z), Radius]. Die erste liegt in der Mitte; die anderen
+## zufällig (feste Saat), nie auf einem Startplatz und nicht zu nah aneinander.
+static func islands(ship_count: int) -> Array:
+	var arena := arena_radius(ship_count)
+	var result: Array = [[Vector2.ZERO, CENTER_ISLAND]]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ISLAND_SEED + ship_count
+	var spawns: Array[Vector2] = []
+	for i in ship_count:
+		var s: Vector3 = spawn(i, ship_count)[0]
+		spawns.append(Vector2(s.x, s.z))
+	var tries := 0
+	while result.size() < SMALL_ISLANDS + 1 and tries < 400:
+		tries += 1
+		var angle := rng.randf() * TAU
+		var r := rng.randf_range(CENTER_ISLAND + 40.0, arena - 30.0)
+		var radius := rng.randf_range(6.0, 12.0)
+		var c := Vector2(sin(angle), cos(angle)) * r
+		var ok := true
+		for s in spawns:
+			if c.distance_to(s) < radius + 40.0:
+				ok = false
+		for island: Array in result:
+			if c.distance_to(island[0]) < radius + float(island[1]) + 30.0:
+				ok = false
+		if ok:
+			result.append([c, radius])
+	return result
+
+
+## Leben eines Schiffs.
 static func max_hp(crew_size: int, biggest_crew: int) -> float:
-	return MAX_HP * (1.0 + 0.2 * maxi(0, biggest_crew - crew_size))
+	return (HP_BASE + HP_PER_CREW * biggest_crew) * (1.0 + 0.2 * maxi(0, biggest_crew - crew_size))
 
 
 static func forward(yaw: float) -> Vector3:
@@ -108,47 +179,54 @@ static func to_local(pos: Vector3, yaw: float, world: Vector3) -> Vector3:
 	return (world - pos).rotated(Vector3.UP, -yaw)
 
 
-## Ein Schritt der Fahrphysik. ship: { "pos", "yaw", "speed", "sail" }, throttle -1..1 (Segel),
-## rudder -1 (links) .. 1 (rechts). Kollisionen macht resolve().
-static func step(ship: Dictionary, throttle: float, rudder: float, delta: float) -> void:
+## Ein Schritt der Fahrphysik. ship: { "pos", "yaw", "speed", "sail", "rudder" }, throttle -1..1
+## (Segel setzen/reffen). Das Ruder steht in ship["rudder"]. Kollisionen macht resolve().
+static func step(ship: Dictionary, throttle: float, delta: float) -> void:
 	var sail := clampf(float(ship["sail"]) + clampf(throttle, -1.0, 1.0) * SAIL_RATE * delta, -REVERSE_SHARE, 1.0)
 	ship["sail"] = sail
-	var target := sail * MAX_SPEED
-	ship["speed"] = move_toward(float(ship["speed"]), target, ACCELERATION * delta)
+	ship["speed"] = move_toward(float(ship["speed"]), sail * MAX_SPEED, ACCELERATION * delta)
 	var speed: float = ship["speed"]
 	# Langsam dreht ein Schiff schlechter, im Stand aber noch ein wenig
-	var grip := clampf(0.35 + absf(speed) / MAX_SPEED, 0.0, 1.0)
-	var turn := -clampf(rudder, -1.0, 1.0) * TURN_RATE * grip * (1.0 if speed >= -0.05 else -1.0)
+	var grip := clampf(0.3 + absf(speed) / MAX_SPEED, 0.0, 1.0)
+	var turn := -clampf(float(ship["rudder"]), -1.0, 1.0) * TURN_RATE * grip * (1.0 if speed >= -0.05 else -1.0)
 	ship["yaw"] = wrapf(float(ship["yaw"]) + turn * delta, -PI, PI)
 	ship["pos"] = (ship["pos"] as Vector3) + forward(ship["yaw"]) * speed * delta
 
 
-## Mittelpunkte der beiden Kollisionskreise.
+## Mittelpunkte der Kollisionskreise.
 static func circles(pos: Vector3, yaw: float) -> Array[Vector3]:
-	var f := forward(yaw) * CIRCLE_OFFSET
-	return [pos + f, pos - f]
+	var result: Array[Vector3] = []
+	var f := forward(yaw)
+	for offset in CIRCLE_OFFSETS:
+		result.append(pos - f * offset)
+	return result
 
 
-## Schiffe aus Insel, Rand und einander herausschieben. Liefert die Paare [a, b], die sich berührt haben.
-static func resolve(ships: Array, arena: float) -> Array:
+## Schiffe aus Inseln, Rand und einander herausschieben. Liefert die Zusammenstöße zweier Schiffe als
+## [a, b, Annäherung in m/s] (Indizes in ships).
+static func resolve(ships: Array, arena: float, island_list: Array) -> Array:
 	var bumps: Array = []
 	for ship: Dictionary in ships:
 		for c in circles(ship["pos"], ship["yaw"]):
 			var flat := Vector2(c.x, c.z)
-			var d := flat.length()
 			var push := Vector2.ZERO
-			if d < ISLAND_RADIUS + CIRCLE_RADIUS:
-				push = (flat / maxf(d, 0.01)) * (ISLAND_RADIUS + CIRCLE_RADIUS - d)
-			elif d > arena - CIRCLE_RADIUS:
-				push = -(flat / d) * (d - arena + CIRCLE_RADIUS)
+			for island: Array in island_list:
+				var off: Vector2 = flat - island[0]
+				var d := off.length()
+				var reach: float = float(island[1]) + CIRCLE_RADIUS
+				if d < reach:
+					push += (off / maxf(d, 0.01)) * (reach - d)
+			var r := flat.length()
+			if r > arena - CIRCLE_RADIUS:
+				push -= (flat / r) * (r - arena + CIRCLE_RADIUS)
 			if push != Vector2.ZERO:
 				ship["pos"] = (ship["pos"] as Vector3) + Vector3(push.x, 0, push.y)
-				ship["speed"] = float(ship["speed"]) * 0.6
+				ship["speed"] = float(ship["speed"]) * 0.7
 	for i in ships.size():
 		for j in range(i + 1, ships.size()):
 			var a: Dictionary = ships[i]
 			var b: Dictionary = ships[j]
-			# Nur das tiefste Kreispaar zählt, sonst schieben parallele Schiffe doppelt
+			# Nur das tiefste Kreispaar zählt, sonst schieben parallele Schiffe mehrfach
 			var depth := 0.0
 			var normal := Vector2.RIGHT
 			for ca in circles(a["pos"], a["yaw"]):
@@ -159,51 +237,155 @@ static func resolve(ships: Array, arena: float) -> Array:
 						depth = CIRCLE_RADIUS * 2.0 - d
 						normal = off / d if d > 0.01 else Vector2.RIGHT
 			if depth > 0.0:
+				var va := forward(a["yaw"]) * float(a["speed"])
+				var vb := forward(b["yaw"]) * float(b["speed"])
+				var closing := maxf(0.0, -Vector2(va.x - vb.x, va.z - vb.z).dot(normal))
 				var push := normal * depth * 0.5
 				a["pos"] = (a["pos"] as Vector3) + Vector3(push.x, 0, push.y)
 				b["pos"] = (b["pos"] as Vector3) - Vector3(push.x, 0, push.y)
 				a["speed"] = float(a["speed"]) * 0.8
 				b["speed"] = float(b["speed"]) * 0.8
-				bumps.append([i, j])
+				bumps.append([i, j, closing])
 	return bumps
+
+
+## Schaden durch Rammen bei dieser Annäherung (m/s).
+static func ram_damage(closing: float) -> float:
+	return maxf(0.0, closing - RAM_SPEED) * RAM_DAMAGE
 
 
 ## Liegt dieser Punkt (Welt) im Rumpf des Schiffs?
 static func hits_hull(pos: Vector3, yaw: float, point: Vector3) -> bool:
-	if point.y < -0.6 or point.y > HIT_HEIGHT:
+	if point.y < -0.8 or point.y > HIT_HEIGHT:
 		return false
 	var local := to_local(pos, yaw, point)
-	# Rumpf als Raute mit abgeschrägtem Bug: vorn schmaler
 	var half_w := HALF_WIDTH + HIT_MARGIN
-	if local.z < -HALF_LENGTH * 0.4:
-		half_w *= clampf(1.0 - (-local.z - HALF_LENGTH * 0.4) / (HALF_LENGTH * 0.75), 0.25, 1.0)
+	# Vorn wird der Rumpf schmaler (Bug)
+	if local.z < -HALF_LENGTH * 0.45:
+		half_w *= clampf(1.0 - (-local.z - HALF_LENGTH * 0.45) / (HALF_LENGTH * 0.7), 0.2, 1.0)
 	return absf(local.x) < half_w and absf(local.z) < HALF_LENGTH + HIT_MARGIN
 
+
+## Trifft ein Punkt (Welt) eine Insel?
+static func hits_island(point: Vector3, island_list: Array) -> bool:
+	if point.y > ISLAND_HEIGHT + 1.0:
+		return false
+	var flat := Vector2(point.x, point.z)
+	for island: Array in island_list:
+		# Die Inseln sind Hügel: am Rand flacher
+		var d := flat.distance_to(island[0])
+		var r: float = island[1]
+		if d < r and point.y < ISLAND_HEIGHT * (1.0 - d / r) + 1.0:
+			return true
+	return false
+
+
+## Liegt eine Insel zwischen zwei Punkten (für Bots: freie Schusslinie)?
+static func island_between(a: Vector3, b: Vector3, island_list: Array) -> bool:
+	var p := Vector2(a.x, a.z)
+	var q := Vector2(b.x, b.z)
+	var seg := q - p
+	for island: Array in island_list:
+		var c: Vector2 = island[0]
+		var t := clampf((c - p).dot(seg) / maxf(seg.length_squared(), 0.001), 0.0, 1.0)
+		if (p + seg * t).distance_to(c) < float(island[1]) * 0.8:
+			return true
+	return false
+
+
+# --- Deck ---------------------------------------------------------------------------------
+
+## Halbe begehbare Breite des Decks an der Längsposition z.
+static func deck_half_width(z: float) -> float:
+	var full := HALF_WIDTH - DECK_EDGE
+	if z >= DECK_TAPER_FROM:
+		return full
+	return lerpf(full, 0.9, clampf((DECK_TAPER_FROM - z) / (DECK_TAPER_FROM - DECK_FRONT), 0.0, 1.0))
+
+
+## Punkt (lokal x/z) aufs begehbare Deck holen: innerhalb der Reling, nicht im Mast.
+static func clamp_deck(p: Vector2) -> Vector2:
+	if not p.is_finite():
+		return deck_start(0)
+	var z := clampf(p.y, DECK_FRONT, DECK_BACK)
+	var hw := deck_half_width(z)
+	var result := Vector2(clampf(p.x, -hw, hw), z)
+	var off := result - Vector2(0, MAST_Z)
+	if off.length() < MAST_RADIUS + 0.3:
+		var dir := off / off.length() if off.length() > 0.01 else Vector2.RIGHT
+		result = Vector2(0, MAST_Z) + dir * (MAST_RADIUS + 0.3)
+	return result
+
+
+## Startplätze der Figuren auf dem Deck (lokal x/z), je Mannschaftsmitglied ein anderer.
+static func deck_start(index: int) -> Vector2:
+	var spots: Array[Vector2] = [Vector2(0, 6.0), Vector2(1.4, 2.2), Vector2(-1.4, 2.2), Vector2(1.4, -3.4),
+			Vector2(-1.4, -3.4), Vector2(0, 4.0), Vector2(1.6, 6.2), Vector2(-1.6, 6.2), Vector2(0, -6.0)]
+	return spots[index % spots.size()]
+
+
+## Nächste Station in Reichweite von Deckpunkt p (lokal x/z) oder -1. taken: belegte Stationen.
+static func station_near(p: Vector2, taken: Array = []) -> int:
+	var best := -1
+	var best_d := USE_RANGE
+	for i in STATIONS.size():
+		if taken.has(i):
+			continue
+		var s: Vector3 = STATIONS[i]["pos"]
+		var d := p.distance_to(Vector2(s.x, s.z))
+		if d <= best_d:
+			best_d = d
+			best = i
+	return best
+
+
+static func station_kind(index: int) -> int:
+	return int(STATIONS[index]["kind"]) if index >= 0 and index < STATIONS.size() else -1
+
+
+static func station_side(index: int) -> int:
+	return int(STATIONS[index]["side"]) if index >= 0 and index < STATIONS.size() else 0
+
+
+static func station_spot(index: int) -> Vector2:
+	var s: Vector3 = STATIONS[index]["pos"]
+	return Vector2(s.x, s.z)
+
+
+## Kanonen-Stationen einer Seite (-1 Steuerbord, +1 Backbord).
+static func cannons_on(side: int) -> Array[int]:
+	var result: Array[int] = []
+	for i in STATIONS.size():
+		if STATIONS[i]["kind"] == Kind.CANNON and int(STATIONS[i]["side"]) == side:
+			result.append(i)
+	return result
+
+
+# --- Kanonen ------------------------------------------------------------------------------
 
 ## Breitseite einer relativen Gier: -1 Steuerbord (rechts), +1 Backbord (links).
 static func side_of(rel_yaw: float) -> int:
 	return 1 if wrapf(rel_yaw, -PI, PI) > 0.0 else -1
 
 
-## Relative Gier in den Schwenkbereich der passenden Breitseite holen.
-static func clamp_aim(rel_yaw: float) -> float:
-	var side := side_of(rel_yaw)
+## Relative Gier in den Schwenkbereich einer Kanone der Seite side holen.
+static func clamp_aim(rel_yaw: float, side: int) -> float:
 	var broadside := side * PI / 2.0
 	return broadside + clampf(wrapf(rel_yaw - broadside, -PI, PI), -ARC, ARC)
 
 
-static func aim_allowed(rel_yaw: float, pitch: float) -> bool:
-	if not is_finite(rel_yaw) or not is_finite(pitch):
+static func aim_allowed(rel_yaw: float, pitch: float, side: int) -> bool:
+	if not is_finite(rel_yaw) or not is_finite(pitch) or side == 0:
 		return false
-	var side := side_of(rel_yaw)
 	return absf(wrapf(rel_yaw - side * PI / 2.0, -PI, PI)) <= ARC + 0.01 \
 			and pitch >= MIN_PITCH - 0.001 and pitch <= MAX_PITCH + 0.001
 
 
-## Mündung (Welt) eines Kanoniers am Längsplatz z (Schiffskoordinaten) für diese Zielrichtung.
-static func muzzle(pos: Vector3, yaw: float, rel_yaw: float, z: float) -> Vector3:
-	var side := side_of(rel_yaw)
-	return to_world(pos, yaw, Vector3(-side * MUZZLE_SIDE, MUZZLE_Y, z))
+## Mündung (Welt) der Kanone an Station station.
+static func muzzle(pos: Vector3, yaw: float, station: int) -> Vector3:
+	var s: Vector3 = STATIONS[station]["pos"]
+	var side: int = STATIONS[station]["side"]
+	return to_world(pos, yaw, Vector3(-side * MUZZLE_SIDE, MUZZLE_Y, s.z))
 
 
 ## Anfangsgeschwindigkeit einer Kugel.
@@ -222,7 +404,6 @@ static func ball_step(ball: Dictionary, delta: float) -> void:
 
 ## Wo landet eine Kugel (Wasserhöhe 0)? Für die Zielanzeige.
 static func landing(start: Vector3, vel: Vector3) -> Vector3:
-	# y(t) = y0 + vy t - g/2 t² = 0
 	var a := -GRAVITY / 2.0
 	var b := vel.y
 	var c := start.y
@@ -236,19 +417,17 @@ static func flight_time(start_y: float, pitch: float) -> float:
 	return (vy + sqrt(vy * vy + 2.0 * GRAVITY * start_y)) / GRAVITY
 
 
-## Flacher Abschusswinkel für diese Entfernung (Höhe der Mündung eingerechnet, Ziel auf 1 m Höhe).
-## NAN, wenn zu weit.
+## Flacher Abschusswinkel für diese Entfernung (Ziel auf 1,5 m Höhe). NAN, wenn zu weit.
 static func pitch_for(distance: float) -> float:
-	# Höhe über dem Ziel wächst im flachen Bereich mit dem Winkel: abtasten, dann halbieren
 	var low := MIN_PITCH
-	if _height_at(low, distance) >= 1.0:
+	if _height_at(low, distance) >= 1.5:
 		return low
 	for i in range(1, 41):
 		var high := lerpf(MIN_PITCH, MAX_PITCH, i / 40.0)
-		if _height_at(high, distance) >= 1.0:
+		if _height_at(high, distance) >= 1.5:
 			for k in 16:
 				var mid := (low + high) / 2.0
-				if _height_at(mid, distance) >= 1.0:
+				if _height_at(mid, distance) >= 1.5:
 					high = mid
 				else:
 					low = mid
@@ -262,25 +441,17 @@ static func _height_at(pitch: float, distance: float) -> float:
 	return MUZZLE_Y + sin(pitch) * BALL_SPEED * t - GRAVITY * t * t / 2.0
 
 
-## Reichweite bei höchstem Winkel (für Bots: lohnt sich ein Schuss?)
+## Reichweite bei höchstem Winkel.
 static func max_range() -> float:
-	var vx := cos(MAX_PITCH) * BALL_SPEED
-	return vx * flight_time(MUZZLE_Y, MAX_PITCH)
+	return cos(MAX_PITCH) * BALL_SPEED * flight_time(MUZZLE_Y, MAX_PITCH)
 
 
-## Abstand zweier Schiffe zum Entern: kleinster Abstand der Kollisionskreise.
-static func ship_gap(a_pos: Vector3, a_yaw: float, b_pos: Vector3, b_yaw: float) -> float:
-	var best := INF
-	for ca in circles(a_pos, a_yaw):
-		for cb in circles(b_pos, b_yaw):
-			best = minf(best, Vector2(ca.x - cb.x, ca.z - cb.z).length())
-	return best - CIRCLE_RADIUS * 2.0
+# --- Wertung ------------------------------------------------------------------------------
 
-
-## Platz eines Kanoniers (Index unter den Kanonieren) für eine Breitseite.
-static func gunner_spot(index: int, side: int) -> Vector3:
-	return Vector3(-side * GUNNER_X, DECK_Y, GUNNER_Z[index % GUNNER_Z.size()])
-
-
-static func boarder_spot(index: int) -> Vector3:
-	return Vector3(0, DECK_Y, BOARDER_Z[index % BOARDER_Z.size()])
+## Wert eines Schiffs für die Rangliste (höher = besser): Wer schwimmt, liegt vor allen
+## Versenkten und untereinander nach Restleben (in Prozent, auf eine Stelle); Versenkte nach der
+## Reihenfolge des Sinkens (zuletzt gesunken = besser). sunk_order: -1 schwimmt, sonst 0, 1, 2 …
+static func rank_value(hp: float, max_hp_value: float, sunk_order: int) -> float:
+	if sunk_order >= 0:
+		return float(sunk_order + 1)
+	return 1000.0 + roundf(clampf(hp / maxf(max_hp_value, 1.0), 0.0, 1.0) * 1000.0) / 10.0
