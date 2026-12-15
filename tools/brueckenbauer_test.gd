@@ -7,12 +7,15 @@ extends Node
 ## vor Schluss), Reparieren, eine ganze Partie bis zur Rangliste, Termiten, Verlassen, Zeitablauf,
 ## der Bot und 12 Spieler. Dazu die Bauteile (Brett, Balken, Strebe, Pfeiler) mit Preis, Tausch und
 ## Reparatur, Abreißen per Bauteil, Färbung schon beim Bau, Geisterbild, Holzstücke mit Kostenvorschau,
-## Auswahl per Mausrad und Karte, Vorhersage und die kurze Hinweiszeile.
+## Auswahl per Mausrad und Karte, Vorhersage und die kurze Hinweiszeile. Außerdem, dass die Bauteile
+## sichtbar zusammenhängen (bis an die Rasterlinien, Fachwerk bis unter die Fahrbahn, Knotenbleche,
+## Anschluss an Widerlager und Fels).
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/brueckenbauer/brueckenbauer.tscn")
 const Game := preload("res://minigames/brueckenbauer/brueckenbauer.gd")
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
+const Look := preload("res://minigames/brueckenbauer/bruecken_look.gd")
 
 const PLANK := Rules.Part.PLANK
 const BEAM := Rules.Part.BEAM
@@ -38,6 +41,7 @@ func _ready() -> void:
 	_test_statics()
 	_test_plans()
 	_test_geometry()
+	_test_joints()
 	_test_tools()
 	await _test_build()
 	await _test_tool_game()
@@ -48,7 +52,7 @@ func _ready() -> void:
 	await _test_timeout()
 	await _test_bot()
 	await _test_twelve()
-	_check(_done.size() == 15, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 16, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("brueckenbauer_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -225,6 +229,66 @@ func _test_geometry() -> void:
 		_check(absf(Rules.lane_z(0, count) + Rules.lane_z(count - 1, count)) < 0.01, "Brücken mittig (%d)" % count)
 		_check(Rules.lane_z(1, count) - Rules.lane_z(0, count) >= Rules.ROAD_WIDTH + 1.0, "Brücken zu eng")
 	_done.append("geometry")
+
+
+## Bauteile hängen sichtbar zusammen: Holz reicht bis an die Rasterlinien bzw. in die Nachbarn,
+## das Fachwerk unter der Fahrbahn reicht bis in die Bretter, jedes Teil hat Bleche, die beim
+## Färben Metall bleiben, und am Ufer reicht das Metall bis aufs Widerlager bzw. an den Fels.
+func _test_joints() -> void:
+	var look := Look.new()
+	var top := Rules.cell_center(0, 0).y + Rules.CELL_H / 2.0 # Oberkante Fahrbahn
+	for col in Rules.COLS:
+		for part: int in [PLANK, BEAM]:
+			var deck := look.make_piece(0, col, part, false)
+			var wood := _piece_box(deck, false)
+			_check(wood.position.x <= col * Rules.CELL + 0.001 and wood.end.x >= (col + 1) * Rules.CELL - 0.001,
+					"Fahrbahn %d reicht bis an beide Nachbarn" % col)
+			var metal := _piece_box(deck, true)
+			_check(metal.size.x > 0.0, "Fahrbahn %d hat Laschen" % col)
+			if col == 0:
+				_check(metal.position.x < -0.3, "Lasche links bis aufs Widerlager (%.2f)" % metal.position.x)
+			if col == Rules.COLS - 1:
+				_check(metal.end.x > Rules.COLS * Rules.CELL + 0.3, "Lasche rechts bis aufs Widerlager")
+			deck.free()
+	var plank_bottom := top - 0.2
+	for col in Rules.COLS:
+		var below: Array[AABB] = []
+		for row in range(1, Rules.ROWS):
+			var piece := look.make_piece(row, col, BEAM, false)
+			var wood := _piece_box(piece, false)
+			_check(wood.position.x < col * Rules.CELL and wood.end.x > (col + 1) * Rules.CELL,
+					"Fachwerk %d/%d: Pfosten auf den Rasterlinien" % [row, col])
+			_check(_piece_box(piece, true).size.x > 0.0, "Fachwerk %d/%d hat Knotenbleche" % [row, col])
+			if row == 1:
+				_check(wood.end.y > plank_bottom, "Strebe %d reicht bis in die Fahrbahn (%.2f)" % [col, wood.end.y])
+			if col == 0:
+				_check(_piece_box(piece, true).position.x <= 0.0, "Felsanker links")
+			below.append(wood)
+			# Färben lässt das Metall Metall
+			look.tint_piece(piece, 0.5)
+			for child in piece.get_children():
+				if child.has_meta("metal"):
+					_check((child as MeshInstance3D).material_override == look.metal_material, "Bleche bleiben Metall")
+			piece.free()
+		for i in range(1, below.size()):
+			_check(absf(below[i - 1].position.y - below[i].end.y) < 0.001, "Pfeiler %d ohne Lücke" % col)
+		_check(absf(below[-1].position.y + Rules.ROWS * Rules.CELL_H) < 0.001, "Pfeiler %d steht auf dem Grund" % col)
+	_done.append("joints")
+
+
+## Umriss der Holz- (metal = false) oder Metallteile eines Bauteils in Brückenkoordinaten
+## (ohne die gedrehten Diagonalen, deren Ecken im Knoten verschwinden).
+func _piece_box(piece: Node3D, metal: bool) -> AABB:
+	var box := AABB()
+	var first := true
+	for child in piece.get_children():
+		var mesh := child as MeshInstance3D
+		if mesh == null or mesh.has_meta("metal") != metal or mesh.rotation != Vector3.ZERO:
+			continue
+		var part := Transform3D(Basis.IDENTITY, piece.position) * mesh.transform * mesh.mesh.get_aabb()
+		box = part if first else box.merge(part)
+		first = false
+	return box
 
 
 func _test_tools() -> void:

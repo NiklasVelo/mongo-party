@@ -900,12 +900,19 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
   ganz oder gar nicht) und jedes geänderte Feld an alle schickt. Nach der Bauzeit schickt er alle Raster noch einmal; die Fahrt
   ergibt sich daraus auf jedem Rechner gleich (reine Rechnung, keine Physik).
 - Aussehen in `bruecken_look.gd` (Schlucht, Fluss, Bäume, Bauteile, Laster; alles aus Code, alle
-  Materialien beim Laden).
+  Materialien beim Laden). Die Bauteile hängen sichtbar zusammen: Bretter und Balken stoßen
+  lückenlos aneinander, Pfosten stehen mittig auf den Rasterlinien, das Fachwerk direkt unter der
+  Fahrbahn reicht bis in die Bretter hinauf, Pfeiler stehen mit Fußplatten auf dem Grund. Jedes Teil
+  trägt an seinen Ecken die eigene Hälfte bzw. das eigene Viertel eines Knotenblechs mit Bolzen
+  (Nachbarn ergänzen sich zum ganzen Blech), am Ufer Laschen bis aufs Widerlager bzw. Ankerplatten
+  am Fels. Das Metall eines Teils ist ein einziges Mesh (`_MetalParts`), hängt am Teil (fällt also
+  mit ihm) und bleibt beim Färben nach Belastung grau. Rein optisch: Raster, Statik und Netz sind
+  unverändert.
 - Bots bauen eine der drei tragfähigen Bauweisen, reparieren danach Angesägtes und sägen ab 15 s
   Spielzeit ab und zu bei einem zufälligen Gegner.
 - Test: `godot --headless --path . res://tools/brueckenbauer_test.tscn` (Kosten, Statik, Bauweisen,
-  Mausfeld, Holz- und Sägegrenzen, Bauteile mit Preis, Tausch, Reparatur und Abreißen, Färbung beim
-  Bau, Geisterbild, Holzanzeige, Auswahl per Mausrad und Karte, Lage der Anzeigen, ganze Partie mit
+  Mausfeld, Holz- und Sägegrenzen, Bauteile mit Preis, Tausch, Reparatur und Abreißen, zusammenhängende
+  Bauteile mit Knotenblechen, Färbung beim Bau, Geisterbild, Holzanzeige, Auswahl per Mausrad und Karte, Lage der Anzeigen, ganze Partie mit
   Rangliste, Termiten, Verlassen, Zeitablauf, Bot, 12 Spieler). Über das echte Netz mit Bots:
   `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]` (alle Rechner sehen
   dieselben Brücken und dasselbe Ende).
