@@ -62,6 +62,7 @@
 		"showdown/zu_pferd": "Die Duellanten *reiten im Kreis* – ~der Gegner galoppiert dir aus dem Visier~.",
 		"tasten_duell/zufallstasten": "*Drück immer die angezeigte Taste!* ~Falsche Taste: 1,5 s gesperrt.~",
 		"tasten_duell/jede_taste": "*Jede Taste zählt* – hau auf die ganze Tastatur!",
+		"tasten_duell/linksklick": "*Nur {primary} zählt* – ~die Leertaste diesmal nicht~!",
 		"tasten_duell/marathon": "*90 Sekunden statt 20* – teil dir deine Kraft ein.",
 		"battle_royale/turbo": "*Alle laufen doppelt so schnell!*",
 		"brueckenbauer/termiten": "~Termiten nagen alle 15 s an jeder Brücke~ – dafür gibt es *mehr Holz zum Reparieren*.",

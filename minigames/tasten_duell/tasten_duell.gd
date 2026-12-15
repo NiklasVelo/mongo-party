@@ -7,6 +7,9 @@ extends Minigame
 ## oder Leertaste), für alle dieselbe Folge. Ein falscher Druck sperrt STUN_TIME lang, danach
 ## kommt die nächste Taste. Der Client zeigt die nächste Taste sofort (sonst würde ein hoher
 ## Ping bremsen), der Server führt für jeden Spieler Schritt und Sperre selbst.
+##
+## Mutation „Linksklick“: Die ganze Runde zählt nur die Aktion `primary` (Linksklick) statt der
+## Leertaste. Netz, Zählung und Ratengrenze bleiben dieselben wie ohne Mutation.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -25,6 +28,7 @@ const MAX_PRESS_RATE := 25.0
 
 const RANDOM_KEYS := "zufallstasten"
 const ANY_KEY := "jede_taste"
+const LEFT_CLICK := "linksklick"
 const KEY_ACTIONS: Array[StringName] = [&"move_forward", &"move_left", &"move_back", &"move_right", &"jump"]
 ## So lange ist man nach einem falschen Druck gesperrt (Sekunden).
 const STUN_TIME := 1.5
@@ -53,6 +57,8 @@ var _bot_timer := 0.0
 var _random_keys := false
 # Mutation „Jede Taste“
 var _any_key := false
+# Mutation „Linksklick“
+var _left_click := false
 var _sequence: PackedInt32Array = [] # Index in KEY_ACTIONS, auf allen Rechnern gleich
 ## Nur Server: id -> Nummer der Taste, die dran ist
 var _steps: Dictionary = {}
@@ -70,6 +76,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_time_left = _duration
 	_random_keys = has_mutation(RANDOM_KEYS)
 	_any_key = has_mutation(ANY_KEY)
+	_left_click = has_mutation(LEFT_CLICK)
 	if _random_keys:
 		_build_sequence()
 		_build_key_display()
@@ -160,6 +167,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 	elif _any_key:
 		if _counts_as_any_key(event) and not GameManager.local_menu_open:
+			_press()
+	elif _left_click:
+		if event.is_action_pressed(&"primary") and not GameManager.local_menu_open:
 			_press()
 	elif event.is_action_pressed("jump"):
 		_press()
@@ -366,10 +376,15 @@ func _update_hud() -> void:
 	elif not _running and _time_left > 0.0:
 		_hud_label.text = "Gleich geht's los: drück immer die Taste, die unten erscheint!" if _random_keys \
 				else "Gleich geht's los: hau dann auf jede Taste, so schnell du kannst!" if _any_key \
+				else "Gleich geht's los: %s statt %s, so oft du kannst!" % [Keybinds.label(&"primary").to_upper(),
+						Keybinds.label(&"jump").to_upper()] if _left_click \
 				else "Gleich geht's los: drück dann %s so oft du kannst!" % Keybinds.label(&"jump").to_upper()
 	elif _random_keys:
 		_hud_label.text = "%d richtig   –   noch %.1f s" % [_my_count, _time_left]
 	elif _any_key:
 		_hud_label.text = "JEDE TASTE! %d×   –   noch %.1f s" % [_my_count, _time_left]
+	elif _left_click:
+		_hud_label.text = "%s! (nicht %s) %d×   –   noch %.1f s" % [Keybinds.label(&"primary").to_upper(),
+				Keybinds.label(&"jump"), _my_count, _time_left]
 	else:
 		_hud_label.text = "%s drücken! %d×   –   noch %.1f s" % [Keybinds.label(&"jump").to_upper(), _my_count, _time_left]

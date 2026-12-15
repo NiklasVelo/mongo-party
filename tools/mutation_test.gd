@@ -15,6 +15,7 @@ const KEY := "tasten_duell/zufallstasten"
 const KEY2 := "tasten_duell/jede_taste"
 ## Zweite Mutation des Tasten-Duells; in den Würfeltests aus, damit nur KEY würfelt.
 const OTHER := "tasten_duell/marathon"
+const LEFT_CLICK := "tasten_duell/linksklick"
 const IDS: Array[int] = [1, 2, 3, 4]
 
 var _failed := 0
@@ -48,6 +49,7 @@ func _ready() -> void:
 	await _test_splash()
 	await _test_random_keys()
 	await _test_any_key()
+	await _test_left_click()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -94,6 +96,9 @@ func _test_infos() -> void:
 	_check(mutation != null and mutation.chance == 30, "Zufallstasten kommen nicht zu 30 %")
 	mutation = _duell().get_mutation("jede_taste")
 	_check(mutation != null and mutation.chance == 15, "Jede Taste kommt nicht zu 15 %")
+	mutation = _duell().get_mutation("linksklick")
+	_check(mutation != null and mutation.chance == 10 and mutation.replaces_description
+			and Keybinds.fill(mutation.controls) == "Linksklick", "Linksklick falsch eingetragen")
 
 
 func _test_sanitize() -> void:
@@ -121,6 +126,7 @@ func _test_roll() -> void:
 	var info := _duell()
 	var settings := ModeSettings.defaults()
 	settings["chances"][OTHER] = 0
+	settings["chances"][LEFT_CLICK] = 0
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.29) != null, "29 % ist keine Mutation")
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.31) != null, "31 % ist keine Mutation (Jede Taste)")
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.31).id == "jede_taste", "31 % ist nicht Jede Taste")
@@ -436,7 +442,7 @@ func _test_lobby() -> void:
 
 ## Mit Mutation kommt vor dem Intro die Ansage, ohne nicht.
 func _test_phases() -> void:
-	GameManager.mode_settings = { "off": _all_but("tasten_duell"), "chances": { KEY: 100, KEY2: 0, OTHER: 0 } }
+	GameManager.mode_settings = { "off": _all_but("tasten_duell"), "chances": { KEY: 100, KEY2: 0, OTHER: 0, LEFT_CLICK: 0 } }
 	GameManager._start_round()
 	GameManager._set_phase(GameManager.Phase.TEAM_DRAW)
 	GameManager._advance()
@@ -449,11 +455,11 @@ func _test_phases() -> void:
 	_check(GameManager._record_key() == "tasten_duell/Mutation Zufallstasten", "kein eigener Rekord mit Mutation")
 	GameManager._server_return_to_lobby()
 	_check(GameManager.mutation_id == "", "Mutation bleibt in der Lobby stehen")
-	GameManager.mode_settings["chances"] = { KEY: 0, KEY2: 0, OTHER: 0 }
+	GameManager.mode_settings["chances"] = { KEY: 0, KEY2: 0, OTHER: 0, LEFT_CLICK: 0 }
 	GameManager._start_round()
 	_check(GameManager.phase == GameManager.Phase.INTRO and GameManager.mutation_id == "", "Ansage ohne Mutation")
 	# Wer während der Ansage geht, hält die anderen im Spiel nicht auf
-	GameManager.mode_settings["chances"] = { KEY: 100, KEY2: 0, OTHER: 0 }
+	GameManager.mode_settings["chances"] = { KEY: 100, KEY2: 0, OTHER: 0, LEFT_CLICK: 0 }
 	GameManager._start_round()
 	_check(GameManager.phase == GameManager.Phase.MUTATION, "keine Ansage vor dem Weggehen")
 	var gone: Dictionary = NetworkManager.players[4]
@@ -588,6 +594,57 @@ func _test_any_key() -> void:
 	await _press_physical(KEY_Q)
 	_check(game._counts[1] == 0 and not game._any_key, "Zufallstasten: Q zählt")
 	game.free()
+
+
+# --- Tasten-Duell mit Linksklick ---------------------------------------------------
+
+func _test_left_click() -> void:
+	var game := _start_duell("linksklick", [])
+	_check(game._left_click and not game._any_key and not game._random_keys and game._key_panel == null,
+			"Linksklick nicht eingerichtet")
+	# Jeder Linksklick zählt genau einmal (Loslassen nicht, Doppelklick als ein Druck)
+	for i in 3:
+		await _click(MOUSE_BUTTON_LEFT, false)
+	await _click(MOUSE_BUTTON_LEFT, true)
+	_check(game._counts[1] == 4 and game._my_count == 4, "Linksklick zählt nicht genau einmal: %d" % game._counts[1])
+	# Leertaste, andere Tasten und andere Maustasten zählen nicht
+	for physical: Key in [KEY_SPACE, KEY_Q, KEY_ENTER]:
+		await _press_physical(physical)
+	await _click(MOUSE_BUTTON_RIGHT, false)
+	_check(game._counts[1] == 4, "Leertaste oder anderes zählt bei Linksklick: %d" % game._counts[1])
+	_check(game._hud_label.text.begins_with("LINKSKLICK!"), "Hinweis nennt den Linksklick nicht: " + game._hud_label.text)
+	# Im offenen Menü zählt der Klick nicht
+	GameManager.local_menu_open = true
+	await _click(MOUSE_BUTTON_LEFT, false)
+	GameManager.local_menu_open = false
+	_check(game._counts[1] == 4, "Klick im Menü zählt")
+	# Server: dasselbe Paket wie sonst, mit derselben Ratengrenze
+	game._rpc_press()
+	_check(game._counts[1] == 5, "Paket zählt nicht genau einmal")
+	game._rpc_press_key(0, 0)
+	_check(game._counts[1] == 5, "Zufallstasten-Paket zählt bei Linksklick")
+	for i in 100:
+		game._rpc_press()
+	_check(game._counts[1] < 20, "Ratengrenze greift bei Linksklick nicht: %d" % game._counts[1])
+	game.free()
+
+	# Ohne Mutation zählt der Linksklick nicht
+	game = _start_duell("", [])
+	await _click(MOUSE_BUTTON_LEFT, false)
+	_check(game._counts[1] == 0 and not game._left_click, "Normalmodus: Linksklick zählt")
+	game.free()
+
+
+func _click(button: MouseButton, double: bool) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.pressed = pressed
+		event.double_click = double and pressed
+		event.position = Vector2(640, 360)
+		event.global_position = event.position
+		Input.parse_input_event(event)
+	await _frames(2)
 
 
 func _press_physical(physical: Key) -> void:

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MinigameInfo" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
 [ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
@@ -28,6 +28,15 @@ title = "Marathon"
 description = "Die Runde dauert 90 Sekunden statt 20. Teil dir deine Kraft ein!"
 chance = 20
 
+[sub_resource type="Resource" id="Linksklick"]
+script = ExtResource("2_mutation")
+id = "linksklick"
+title = "Linksklick"
+description = "Die Leertaste zählt diesmal nicht: Klick die ganze Runde mit der linken Maustaste, so schnell du kannst!"
+chance = 10
+controls = "{primary}"
+replaces_description = true
+
 [resource]
 script = ExtResource("1_info")
 id = "tasten_duell"
@@ -43,4 +52,4 @@ max_duration = 110.0
 record = 1
 record_unit = "Anschläge"
 record_max = 1800.0
-mutations = Array[ExtResource("2_mutation")]([SubResource("Zufallstasten"), SubResource("JedeTaste"), SubResource("Marathon")])
+mutations = Array[ExtResource("2_mutation")]([SubResource("Zufallstasten"), SubResource("JedeTaste"), SubResource("Marathon"), SubResource("Linksklick")])
