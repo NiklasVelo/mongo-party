@@ -3,6 +3,8 @@ extends Minigame
 ## Bauwerk aus Holz, Stein und Eis, darin goldene Pokale. Man legt sich selbst in die Schleuder,
 ## zieht mit der Maus zurück und schießt die eigene Figur hinein. Drei Schüsse; Punkte für jedes
 ## umgeworfene Teil, viele für Pokale, und ein Bonus je übrigem Schuss, wenn alle Pokale liegen.
+## Zwei Durchgänge auf zwei verschiedenen Karten (je drei Schüsse), die Punkte zählen zusammen.
+## Mit A/D (move_left/move_right) schiebt man die Kamera seitlich.
 ## Regeln: schleuder_rules.gd, Aussehen: schleuder_look.gd.
 ##
 ## Server: rechnet die ganze Physik (Jolt, jede Bahn in ihrer eigenen Ebene), prüft Schüsse, zählt
@@ -32,12 +34,24 @@ const STAND_POS := Vector2(-1.5, 0.25)
 const OVERVIEW_LENGTH := 28.0
 const OVERVIEW_YAW := 0.95
 const OVERVIEW_PITCH := 0.7
+## Kamera seitlich schieben (A/D): Tempo (m/s), wie weit höchstens und Grenzen der Bahnansicht (x).
+const PAN_SPEED := 14.0
+const PAN_LIMIT := 30.0
+const CAMERA_MIN_X := -4.0
+const CAMERA_MAX_X := 44.0
 
 var _look := Look.new()
 var _camera: Camera3D
 var _phase := Phase.WAITING
 var _time_left := Rules.PLAY_TIME
 var _fort: Array = [] # Bauteile (siehe Rules.build_fort)
+var _maps: Array = [] # Karten der Runde (Rules.Map), je Durchgang eine
+var _stage := 0
+var _pause_left := 0.0 # Pause vor dem nächsten Durchgang
+var _sceneries: Array = [] # Gelände je Karte (nur mit Bild)
+var _trophies: Dictionary = {} # Spieler -> Pokale aus früheren Durchgängen
+var _trophy_total := 0 # Pokale aller früheren Durchgänge
+var _cam_pan := 0.0
 var _lane_of: Dictionary = {} # Spieler -> Bahn (Index)
 var _lanes: Dictionary = {} # Spieler -> Teile aus Look.build_lane
 var _visuals: Dictionary = {} # Spieler -> Array[Node3D]
@@ -97,10 +111,14 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_bot_rng.randomize()
 	_phys_material.friction = 1.0
 	_phys_material.bounce = 0.05
-	_fort = Rules.build_fort(GameManager.round_seed)
+	_maps = Rules.round_maps(GameManager.round_seed)
+	_fort = Rules.build_fort(Rules.stage_seed(GameManager.round_seed, 0), _maps[0])
 	var visual := not NetworkManager.is_dedicated_server()
 	if visual:
-		_look.build($World, p_players.size())
+		# Alle Karten schon beim Laden bauen, beim Wechsel nur umschalten
+		for map: int in _maps:
+			_sceneries.append(_look.build($World, p_players.size(), map))
+		_show_scenery()
 	if is_server():
 		_phys = Node3D.new()
 		_phys.name = "Physik"
@@ -110,31 +128,13 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		var id := p_players[i]
 		_lane_of[id] = i
 		_score[id] = 0
+		_trophies[id] = 0
 		_shots[id] = Rules.SHOTS
 		_flying[id] = false
-		var states: Array = []
-		var downs: Array = []
-		for piece: Dictionary in _fort:
-			states.append(Vector3(piece["pos"].x, piece["pos"].y, 0.0))
-			downs.append(false)
-		_goal[id] = states
-		_shown[id] = states.duplicate()
-		_down[id] = downs
-		_ball_goal[id] = Vector3(Rules.POUCH.x, Rules.POUCH.y, 0.0)
-		_ball_shown[id] = _ball_goal[id]
-		if is_server():
-			_build_bodies(id, Rules.lane_z(i))
 		var parts := _look.build_lane($World, Rules.lane_z(i), NetworkManager.get_player_color(id)) if visual \
 				else [_empty_lane(Rules.lane_z(i))]
 		_lanes[id] = parts
-		var nodes: Array = []
-		if visual:
-			for piece: Dictionary in _fort:
-				var node := _look.make_piece(piece)
-				parts[0].add_child(node)
-				node.position = Vector3(piece["pos"].x, piece["pos"].y, 0.0)
-				nodes.append(node)
-		_visuals[id] = nodes
+		_build_fort_for(id)
 		var carrier := Node3D.new()
 		parts[0].add_child(carrier)
 		_carriers[id] = carrier
@@ -154,6 +154,35 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_place_camera(true)
 	_place_figures(0.0)
 	_update_hud()
+
+
+## Bauwerk des Durchgangs auf der Bahn von id: Zustand, auf dem Server die Körper, mit Bild die Teile.
+func _build_fort_for(id: int) -> void:
+	var states: Array = []
+	var downs: Array = []
+	for piece: Dictionary in _fort:
+		states.append(Vector3(piece["pos"].x, piece["pos"].y, 0.0))
+		downs.append(false)
+	_goal[id] = states
+	_shown[id] = states.duplicate()
+	_down[id] = downs
+	_ball_goal[id] = Vector3(Rules.POUCH.x, Rules.POUCH.y, 0.0)
+	_ball_shown[id] = _ball_goal[id]
+	if is_server():
+		_build_bodies(id, Rules.lane_z(_lane_of[id]))
+	var nodes: Array = []
+	if not NetworkManager.is_dedicated_server():
+		for piece: Dictionary in _fort:
+			var node := _look.make_piece(piece)
+			_lanes[id][0].add_child(node)
+			node.position = Vector3(piece["pos"].x, piece["pos"].y, 0.0)
+			nodes.append(node)
+	_visuals[id] = nodes
+
+
+func _show_scenery() -> void:
+	for i in _sceneries.size():
+		(_sceneries[i] as Node3D).visible = i == _stage
 
 
 func start() -> void:
@@ -183,6 +212,10 @@ func force_finish() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _pause_left > 0.0:
+		_pause_left -= delta
+		if _pause_left <= 0.0:
+			_begin_stage()
 	if _phase == Phase.PLAYING:
 		var before := _time_left
 		_time_left = maxf(0.0, _time_left - delta)
@@ -196,6 +229,8 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if NetworkManager.is_dedicated_server():
 		return
+	if can_capture_mouse() and not GameManager.local_menu_open:
+		_cam_pan = clampf(_cam_pan + Input.get_axis("move_left", "move_right") * PAN_SPEED * delta, -PAN_LIMIT, PAN_LIMIT)
 	_update_pull()
 	_place_pieces(delta)
 	_place_figures(delta)
@@ -217,6 +252,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var me := local_id()
 	if event.is_action_pressed("primary") and _can_shoot(me):
 		_view = players.find(me) # zielen geht nur auf der eigenen Bahn
+		_cam_pan = 0.0 # die Schleuder muss im Bild sein
 		_pulling = true
 		_update_pull()
 	elif event.is_action_released("primary") and _pulling:
@@ -331,6 +367,12 @@ func _server_tick(delta: float) -> void:
 	if _settle <= 0.0:
 		for id: int in _bodies:
 			_server_check_lane(id)
+		if _stage + 1 < _maps.size():
+			# Nächste Karte
+			_settle = -1.0
+			_on_stage(_stage + 1)
+			rpc_clients(&"_rpc_stage", _stage)
+			return
 		_send_states(true) # letzter vollständiger Stand vor der Auswertung (zuverlässig, kommt vorher an)
 		var ids: Array = []
 		var scores: Array = []
@@ -448,9 +490,9 @@ func _send_states(full: bool) -> void:
 		return
 	if full:
 		_apply_states(keys, values) # auch der Server merkt sich den geschickten Stand (für die Prüfsumme)
-		rpc_clients(&"_rpc_states_full", keys, values)
+		rpc_clients(&"_rpc_states_full", _stage, keys, values)
 	else:
-		rpc_clients(&"_rpc_states", keys, values)
+		rpc_clients(&"_rpc_states", _stage, keys, values)
 
 
 static func _same(a: Vector3, b: Vector3) -> bool:
@@ -459,14 +501,22 @@ static func _same(a: Vector3, b: Vector3) -> bool:
 
 # --- Ereignisse (Server ruft sie direkt auf, Clients per RPC) ------------------------
 
+## stage: Durchgang, aus dem der Stand stammt (verspätete Pakete der vorigen Karte fallen weg).
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _rpc_states(keys: PackedInt32Array, values: PackedFloat32Array) -> void:
-	_apply_states(keys, values)
+func _rpc_states(stage: int, keys: PackedInt32Array, values: PackedFloat32Array) -> void:
+	if stage == _stage:
+		_apply_states(keys, values)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_states_full(keys: PackedInt32Array, values: PackedFloat32Array) -> void:
-	_apply_states(keys, values)
+func _rpc_states_full(stage: int, keys: PackedInt32Array, values: PackedFloat32Array) -> void:
+	if stage == _stage:
+		_apply_states(keys, values)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_stage(stage: int) -> void:
+	_on_stage(stage)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -510,6 +560,53 @@ func _apply_states(keys: PackedInt32Array, values: PackedFloat32Array) -> void:
 			_goal[id][index] = state
 
 
+## Nächste Karte: neues Bauwerk auf allen Bahnen, wieder volle Schüsse, kurze Pause mit dem Namen der
+## Karte; danach geht es weiter (_begin_stage). Punkte bleiben.
+func _on_stage(stage: int) -> void:
+	if stage <= _stage or stage >= _maps.size():
+		return
+	for id in players:
+		_trophies[id] += Rules.count_targets(_fort) - _targets_left(id)
+	_trophy_total += Rules.count_targets(_fort)
+	_stage = stage
+	_fort = Rules.build_fort(Rules.stage_seed(GameManager.round_seed, stage), _maps[stage])
+	for id in players:
+		for node: Node3D in _visuals[id]:
+			node.queue_free()
+		if _bodies.has(id):
+			for body: RigidBody3D in _bodies[id]:
+				_phys.remove_child(body) # sofort weg, sonst stößt es mit dem neuen Bauwerk zusammen
+				body.queue_free()
+		if _balls.has(id):
+			_phys.remove_child(_balls[id])
+			_balls[id].queue_free()
+			_balls.erase(id)
+		_shots[id] = 0 if _gone.has(id) else Rules.SHOTS
+		_flying[id] = false
+		_build_fort_for(id)
+	_phase = Phase.WAITING
+	_pause_left = Rules.STAGE_PAUSE
+	_time_left = Rules.PLAY_TIME
+	_pulling = false
+	_cam_pan = 0.0
+	_show_scenery()
+	if not NetworkManager.is_dedicated_server():
+		_add_feed("Karte %d: %s" % [stage + 1, Rules.MAP_NAMES[_maps[stage]]], Color(1.0, 0.85, 0.4))
+		Sfx.play("jubel", -12.0, 0.0, self)
+		_place_camera(true)
+
+
+## Pause vorbei: Ab hier zählt jede Bewegung (das neue Bauwerk durfte sich setzen).
+func _begin_stage() -> void:
+	_pause_left = 0.0
+	if _phase != Phase.WAITING:
+		return
+	_phase = Phase.PLAYING
+	if is_server():
+		for id: int in _bodies:
+			_start_state[id] = _read_states(id)
+
+
 func _on_shot(id: int, shots: int) -> void:
 	if not _shots.has(id):
 		return
@@ -519,6 +616,7 @@ func _on_shot(id: int, shots: int) -> void:
 	_ball_shown[id] = _ball_goal[id]
 	if id == local_id():
 		_pulling = false
+		_cam_pan = 0.0
 	if _shows(id):
 		Sfx.play("zoom", -8.0 if id == local_id() else -16.0, 0.1, self, 0.8)
 		Sfx.play("wind", -14.0, 0.1, self, 1.3)
@@ -734,6 +832,7 @@ func _place_camera(snap: bool) -> void:
 		var id: int = players[view]
 		if _flying.get(id, false):
 			center_x = clampf(_ball_shown[id].x - 6.0, 12.0, 40.0)
+		center_x = clampf(center_x + _cam_pan, CAMERA_MIN_X, CAMERA_MAX_X)
 		target_pos = Vector3(center_x, 4.2, z + 16.5)
 		target_look = Vector3(center_x, 3.6, z)
 		if id != local_id():
@@ -751,6 +850,8 @@ func _place_camera(snap: bool) -> void:
 		var distance := 0.7 * maxf(across / (tilt * aspect), (along * sin(OVERVIEW_PITCH) + 8.0) / tilt)
 		target_pos = target_look + Vector3(-sin(OVERVIEW_YAW) * cos(OVERVIEW_PITCH), sin(OVERVIEW_PITCH),
 				cos(OVERVIEW_YAW) * cos(OVERVIEW_PITCH)) * distance
+		target_look.x += _cam_pan
+		target_pos.x += _cam_pan
 	var weight := 1.0 if snap else 0.08
 	_cam_pos = _cam_pos.lerp(target_pos, weight)
 	_cam_look = _cam_look.lerp(target_look, weight)
@@ -834,7 +935,13 @@ func _update_hud() -> void:
 		return
 	var me := local_id()
 	var playing := is_participant() and _shots.has(me) and not _gone.has(me)
-	_title_label.text = "Ab in die Schleuder!" if _phase != Phase.OVER else ""
+	var map_name: String = Rules.MAP_NAMES[_maps[_stage]]
+	if _phase == Phase.OVER:
+		_title_label.text = ""
+	elif _pause_left > 0.0:
+		_title_label.text = "Nächste Karte: %s" % map_name
+	else:
+		_title_label.text = "Karte %d/%d: %s" % [_stage + 1, _maps.size(), map_name]
 	_time_label.text = str(ceili(_time_left)) if _phase != Phase.OVER else ""
 	if playing:
 		_status_label.text = "Punkte: %d\nSchüsse: %s" % [_score[me], "●".repeat(_shots[me]) + "○".repeat(Rules.SHOTS - _shots[me])]
@@ -853,11 +960,11 @@ func _update_hud() -> void:
 		var owner: int = players[mini(_view, players.size() - 1)]
 		_view_label.text = "Deine Bahn" if owner == me else "Bahn von %s" % get_player_name(owner)
 	if _phase == Phase.OVER:
-		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln")
+		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera")
 	elif playing and _view >= 0 and players[mini(_view, players.size() - 1)] == me and _can_shoot(me):
-		_hint_label.text = Keybinds.fill("{primary} gedrückt halten und nach hinten ziehen, loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen")
+		_hint_label.text = Keybinds.fill("{primary} gedrückt halten und nach hinten ziehen, loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen · {move_left} / {move_right}: Kamera")
 	else:
-		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln")
+		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera")
 
 
 func _show_results() -> void:
@@ -867,8 +974,9 @@ func _show_results() -> void:
 	order.sort_custom(func(a: int, b: int) -> bool: return _score[a] > _score[b])
 	var lines: Array[String] = []
 	for id: int in order:
-		var total := Rules.count_targets(_fort)
-		lines.append("%s: %d Punkte (%d von %d Pokalen)" % [get_player_name(id), _score[id], total - _targets_left(id), total])
+		var now := Rules.count_targets(_fort)
+		var got: int = _trophies[id] + now - _targets_left(id)
+		lines.append("%s: %d Punkte (%d von %d Pokalen)" % [get_player_name(id), _score[id], got, _trophy_total + now])
 	_result_label.text = "\n".join(lines)
 	_result_label.visible = true
 

@@ -1,6 +1,6 @@
 extends RefCounted
-## Aussehen von „Schleuder-Mongos“, alles aus Code: Wiese mit Hügeln, je Bahn eine Holzschleuder
-## mit Gummiband, Bauteile aus Holz, Stein und Eis und goldene Pokale als Ziele.
+## Aussehen von „Schleuder-Mongos“, alles aus Code: Gelände je Karte (Wiese, Burg, Gletscher, Wüste),
+## je Bahn eine Holzschleuder mit Gummiband, Bauteile aus Holz, Stein und Eis und goldene Pokale als Ziele.
 ## Alle Materialien entstehen beim Laden; später werden nur Positionen geändert.
 
 const Rules := preload("res://minigames/schleuder_mongos/schleuder_rules.gd")
@@ -19,6 +19,8 @@ var gold: Material
 var dot: Material
 var grass: Material
 var dirt: Material
+## Je Karte: Boden, Hügel, Stamm/Sockel, Krone/Spitze (Rules.Map -> Array[Material])
+var scenery: Dictionary = {}
 
 
 func _init() -> void:
@@ -49,6 +51,17 @@ func _init() -> void:
 	dot = dot_material
 	grass = SurfaceMaterial.make(Color(0.4, 0.62, 0.28), SurfaceMaterial.Kind.GRASS)
 	dirt = SurfaceMaterial.make(Color(0.45, 0.36, 0.25), SurfaceMaterial.Kind.DIRT)
+	var snow := SurfaceMaterial.make(Color(0.9, 0.93, 0.97), SurfaceMaterial.Kind.PLASTER)
+	var sand := SurfaceMaterial.make(Color(0.86, 0.72, 0.47), SurfaceMaterial.Kind.DIRT)
+	var rock := SurfaceMaterial.make(Color(0.5, 0.5, 0.52), SurfaceMaterial.Kind.STONE)
+	scenery[Rules.Map.MEADOW] = [grass, SurfaceMaterial.make(Color(0.34, 0.55, 0.26), SurfaceMaterial.Kind.GRASS),
+			wood, SurfaceMaterial.make(Color(0.25, 0.5, 0.22), SurfaceMaterial.Kind.FOLIAGE)]
+	scenery[Rules.Map.CASTLE] = [SurfaceMaterial.make(Color(0.33, 0.5, 0.25), SurfaceMaterial.Kind.GRASS), rock,
+			rock, SurfaceMaterial.make(Color(0.6, 0.15, 0.12), SurfaceMaterial.Kind.PLASTER)]
+	scenery[Rules.Map.GLACIER] = [snow, SurfaceMaterial.make(Color(0.78, 0.86, 0.95), SurfaceMaterial.Kind.PLASTER),
+			wood, SurfaceMaterial.make(Color(0.16, 0.34, 0.24), SurfaceMaterial.Kind.FOLIAGE)]
+	scenery[Rules.Map.DESERT] = [sand, SurfaceMaterial.make(Color(0.8, 0.64, 0.4), SurfaceMaterial.Kind.DIRT),
+			SurfaceMaterial.make(Color(0.3, 0.55, 0.28), SurfaceMaterial.Kind.FOLIAGE), sand]
 
 
 static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> MeshInstance3D:
@@ -62,43 +75,76 @@ static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material)
 	return node
 
 
-## Wiese, Hügel im Hintergrund, ein paar Bäume. lanes: Anzahl der Bahnen.
-func build(world: Node3D, lanes: int) -> void:
+## Gelände einer Karte: Boden, Hügel im Hintergrund und Bäume (Wiese), Felsen mit Fahnen (Burg),
+## Tannen (Gletscher) oder Kakteen (Wüste). lanes: Anzahl der Bahnen. Gibt den Knoten zurück, damit
+## das Spiel beim Kartenwechsel umschalten kann (alle Karten entstehen schon beim Laden).
+func build(world: Node3D, lanes: int, map := Rules.Map.MEADOW) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Gelaende%d" % map
+	world.add_child(root)
+	var mats: Array = scenery[map]
 	var depth := maxf(lanes, 1) * Rules.LANE_GAP + 100.0
 	var center_z := Rules.lane_z(lanes - 1) / 2.0
-	box(world, Vector3(220.0, 1.0, depth), Vector3(25.0, -0.5, center_z), grass) # breit genug für den Überblick
+	box(root, Vector3(220.0, 1.0, depth), Vector3(25.0, -0.5, center_z), mats[0]) # breit genug für den Überblick
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 2128
-	var foliage := SurfaceMaterial.make(Color(0.25, 0.5, 0.22), SurfaceMaterial.Kind.FOLIAGE)
-	var hill := SurfaceMaterial.make(Color(0.34, 0.55, 0.26), SurfaceMaterial.Kind.GRASS)
+	rng.seed = 2128 + map
 	var back_z := Rules.lane_z(lanes - 1) - 18.0
 	for i in 9:
 		var mesh := SphereMesh.new()
 		var r := rng.randf_range(10.0, 18.0)
 		mesh.radius = r
-		mesh.height = r * 1.2
+		mesh.height = r * (0.7 if map == Rules.Map.DESERT else 1.6 if map == Rules.Map.GLACIER else 1.2)
 		mesh.radial_segments = 10
 		mesh.rings = 5
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
-		node.material_override = hill
+		node.material_override = mats[1]
 		node.position = Vector3(-20.0 + i * 11.0 + rng.randf_range(-3.0, 3.0), -r * 0.25, back_z - rng.randf_range(0.0, 12.0))
-		world.add_child(node)
+		root.add_child(node)
 	for i in 14:
-		var tree := Node3D.new()
-		tree.position = Vector3(rng.randf_range(-15.0, 65.0), 0.0, back_z + rng.randf_range(2.0, 9.0))
-		world.add_child(tree)
-		box(tree, Vector3(0.4, 2.0, 0.4), Vector3(0.0, 1.0, 0.0), wood)
-		var crown := SphereMesh.new()
-		crown.radius = rng.randf_range(1.1, 1.7)
-		crown.height = crown.radius * 2.2
-		crown.radial_segments = 8
-		crown.rings = 4
-		var leaves := MeshInstance3D.new()
-		leaves.mesh = crown
-		leaves.material_override = foliage
-		leaves.position = Vector3(0.0, 2.6 + crown.radius * 0.6, 0.0)
-		tree.add_child(leaves)
+		var spot := Node3D.new()
+		spot.position = Vector3(rng.randf_range(-15.0, 65.0), 0.0, back_z + rng.randf_range(2.0, 9.0))
+		root.add_child(spot)
+		match map:
+			Rules.Map.CASTLE: # Fels, manchmal mit Fahne
+				var size := rng.randf_range(1.0, 2.4)
+				box(spot, Vector3(size * 1.3, size, size), Vector3(0.0, size / 2.0, 0.0), mats[2]).rotation.y = rng.randf_range(0.0, PI)
+				if i % 3 == 0:
+					box(spot, Vector3(0.08, 3.0, 0.08), Vector3(0.0, size + 1.5, 0.0), wood)
+					box(spot, Vector3(0.9, 0.55, 0.04), Vector3(0.45, size + 2.7, 0.0), mats[3])
+			Rules.Map.GLACIER: # Tanne: Stamm und drei Kegel
+				box(spot, Vector3(0.3, 1.2, 0.3), Vector3(0.0, 0.6, 0.0), mats[2])
+				for k in 3:
+					var cone := CylinderMesh.new()
+					cone.top_radius = 0.0
+					cone.bottom_radius = 1.5 - k * 0.4
+					cone.height = 1.6
+					cone.radial_segments = 8
+					var layer := MeshInstance3D.new()
+					layer.mesh = cone
+					layer.material_override = mats[3]
+					layer.position = Vector3(0.0, 1.6 + k * 0.9, 0.0)
+					spot.add_child(layer)
+			Rules.Map.DESERT: # Kaktus mit zwei Armen
+				var height := rng.randf_range(1.6, 3.2)
+				box(spot, Vector3(0.45, height, 0.45), Vector3(0.0, height / 2.0, 0.0), mats[2])
+				for side: float in [-1.0, 1.0]:
+					var arm_y := height * rng.randf_range(0.4, 0.7)
+					box(spot, Vector3(0.6, 0.3, 0.3), Vector3(side * 0.5, arm_y, 0.0), mats[2])
+					box(spot, Vector3(0.3, 0.9, 0.3), Vector3(side * 0.7, arm_y + 0.45, 0.0), mats[2])
+			_: # Laubbaum
+				box(spot, Vector3(0.4, 2.0, 0.4), Vector3(0.0, 1.0, 0.0), mats[2])
+				var crown := SphereMesh.new()
+				crown.radius = rng.randf_range(1.1, 1.7)
+				crown.height = crown.radius * 2.2
+				crown.radial_segments = 8
+				crown.rings = 4
+				var leaves := MeshInstance3D.new()
+				leaves.mesh = crown
+				leaves.material_override = mats[3]
+				leaves.position = Vector3(0.0, 2.6 + crown.radius * 0.6, 0.0)
+				spot.add_child(leaves)
+	return root
 
 
 ## Eine Bahn: Schleuder und Erdhügel, auf dem sie steht. Gibt [Bahn, Band links, Band rechts, Zielpunkte] zurück.

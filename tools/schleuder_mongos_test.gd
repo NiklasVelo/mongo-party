@@ -129,7 +129,8 @@ func _test_info() -> void:
 		_check(info.get_preview() != null, "Menübild fehlt (assets/modi/schleuder_mongos.webp)")
 		_check(info.description.length() < 200, "Beschreibung zu lang")
 		_check(info.get_mutation("mondschwerkraft") != null, "Mutation Mondschwerkraft fehlt")
-		_check(info.max_duration > Rules.PLAY_TIME + Rules.FLIGHT_MAX + Game.SETTLE_TIME + Game.END_DELAY + 5.0, "Zeitlimit zu knapp")
+		_check(info.max_duration > Rules.STAGES * (Rules.PLAY_TIME + Rules.FLIGHT_MAX + Game.SETTLE_TIME) \
+				+ (Rules.STAGES - 1) * Rules.STAGE_PAUSE + Game.END_DELAY + 5.0, "Zeitlimit zu knapp")
 		_check(info.record == MinigameInfo.Record.HIGHEST, "Rekord: Punkte")
 	_done.append("info")
 

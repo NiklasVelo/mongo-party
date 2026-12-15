@@ -1125,23 +1125,36 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_takt
 Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mongos`,
 `minigames/schleuder_mongos/`). Idee von Niklas („man schießt seinen Charakter“).
 
+- **Karten:** Jede Runde hat zwei Durchgänge auf zwei verschiedenen Karten (`Rules.round_maps` aus
+  `GameManager.round_seed`), je drei Schüsse und 60 s; die Punkte zählen zusammen. Dazwischen 3 s Pause
+  (`STAGE_PAUSE`) mit dem Namen der nächsten Karte, in der sich das neue Bauwerk setzt (`_rpc_stage`).
+  Jede Karte hat ihr eigenes Gelände (`Look.build`, alle schon beim Laden gebaut, nur umgeschaltet) und
+  ihr eigenes Bauwerk (`Rules.build_fort(saat, karte)`):
+  - **Wiese:** 2–3 Türme mit 2–3 Stockwerken aus Holz, Stein oder Eis, manchmal ein Steinsockel, oben
+    Pokal oder Giebel. Bäume und grüne Hügel.
+  - **Burg:** zwei Steintürme mit Zinnen und Pokal obenauf, dazwischen eine Mauer aus Steinquadern mit
+    Pokal. Felsen mit roten Fahnen.
+  - **Gletscher:** drei schmale, hohe Türme meist aus Eis (leicht, wackelig). Schnee, Tannen.
+  - **Wüste:** Stufenpyramide aus Stein- und Holzblöcken mit Pokalen auf Stufen und Spitze, dahinter
+    eine Holzhütte. Sand, Dünen, Kakteen.
+  Jede Karte hat mindestens drei Pokale.
 - **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Holzschleuder und Fähnchen in
-  Spielerfarbe; alle Bahnen bekommen dasselbe Bauwerk (aus `GameManager.round_seed`, also fair):
-  2–3 Türme mit 2–3 Stockwerken aus Holz, Stein oder Eis (Pfeiler 0,45 m breit), manchmal ein
-  Steinsockel, oben Pokal oder Giebel, mindestens drei goldene Pokale. Die Kamera schaut seitlich auf die eigene Bahn (Bahnen davor
-  werden ausgeblendet), folgt der fliegenden Figur und wechselt mit Q/E (`spectate_prev`/`spectate_next`)
-  zu den anderen.
+  Spielerfarbe; alle Bahnen bekommen dasselbe Bauwerk (fair). Die Kamera schaut seitlich auf die eigene
+  Bahn (Bahnen davor werden ausgeblendet), folgt der fliegenden Figur und wechselt mit Q/E
+  (`spectate_prev`/`spectate_next`) zu den anderen. Mit A/D (`move_left`/`move_right`) schiebt man sie
+  seitlich (höchstens 30 m, `PAN_LIMIT`), z. B. um sich das Bauwerk anzusehen; beim Zielen und Schießen
+  springt sie zurück zur Schleuder.
 - **Schießen:** Die eigene Figur sitzt klein in der Schleuder. `primary` halten, nach hinten ziehen
   (höchstens 2,4 m, das Band dehnt sich mit), weiße Punkte zeigen die Flugbahn; loslassen schießt,
-  `aim` bricht ab. Drei Schüsse, 75 s Zeit. Ein Schuss ist vorbei, wenn die Figur 0,6 s fast ruht,
+  `aim` bricht ab. Drei Schüsse und 60 s je Karte. Ein Schuss ist vorbei, wenn die Figur 0,6 s fast ruht,
   nach 6 s oder wenn sie davonfliegt; dann sitzt sie wieder in der Schleuder (ohne Schüsse steht sie
   daneben und jubelt, wenn alle Pokale liegen).
 - **Punkte:** Ein Teil zählt als umgeworfen, sobald es 0,5 m verrutscht oder sich um 0,4 rad dreht
   (Pokale bei 0,5 m bzw. 0,7 rad): Eis 5, Holz 10, Stein 20, Pokal 50. Liegen alle Pokale,
   gibt es 40 je übrigem Schuss, und man ist fertig. Auch spätes Nachrutschen zählt noch, bis alle fertig
   sind (danach 2 s Nachwackeln, 6 s Auswertung). Meiste Punkte gewinnen; im Team werden sie summiert.
-  Solo und Team, 2 bis 12 Spieler. Rekord: meiste Punkte in einer Runde.
-- **Stabilität:** Figur 5 (Bauteile wiegen um 1–1,5), Reibung 1,0. Abgestimmt mit Bots (gezielt, Stärke
+  Solo und Team, 2 bis 12 Spieler. Rekord: meiste Punkte in einer Runde (beide Karten zusammen).
+- **Stabilität:** Figur 5 (Bauteile wiegen um 1–1,5), Reibung 1,0. Für die Wiese abgestimmt (Burg, Gletscher, Wüste noch nicht) mit Bots (gezielt, Stärke
   mittel, 144 Bahnen aus 12 Saaten): alle Pokale nach 1/2/3 Schüssen auf 32/58/77 % der Bahnen (vorher
   49/86/94 %); ganz daneben (0 Punkte) gehen gut 10 % der ersten Schüsse.
 - **Auswertung mit Überblick:** Am Ende schaut die Kamera schräg von vorn oben auf alle Bahnen
@@ -1154,7 +1167,8 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   z, je Bahn eine Ebene). Clients schicken nur Winkel und Kraft (`_rpc_fire`, der Server prüft Bereich,
   Schusszahl, Zeit). Der Server schickt 20-mal pro Sekunde die Lage (x, y, Drehung) aller Teile, die
   sich bewegt haben, und der fliegenden Figuren (`_rpc_states`, unzuverlässig), alle 1,5 s und vor der
-  Auswertung alles zuverlässig (`_rpc_states_full`); Clients ziehen die Teile weich nach. Umgeworfene
+  Auswertung alles zuverlässig (`_rpc_states_full`); Clients ziehen die Teile weich nach. Jeder Stand trägt die Nummer des Durchgangs; verspätete Pakete
+  der vorigen Karte fallen weg. Umgeworfene
   Teile, Punkte und Bonus kommen zuverlässig (`_rpc_knocked`).
 - **Bots:** zielen auf einen zufälligen stehenden Pokal: Winkel zufällig, Kraft aus der Wurfparabel,
   Fehler nach `--bot-staerke` (siehe `docs/bots.md`).
