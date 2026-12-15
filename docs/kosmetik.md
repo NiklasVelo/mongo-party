@@ -250,17 +250,20 @@ Flugverhalten, Zusammenstöße und MGs sind für alle gleich, egal wie groß das
 - **Kein Vorteil durch das Modell:** `tools/flieger_kosmetik_test.tscn` prüft für jedes Flugzeug, dass die
   Trefferform dieselbe ist wie beim Standard-Doppeldecker, dass es von außen (vorn, hinten, Seite, oben,
   unten, schräg) mindestens 45 % so viel sichtbare Fläche hat und höchstens 45 % davon neben den
-  Trefferzonen liegt, und dass es aus dem Cockpit mindestens 75 % so viel vom Blickfeld verdeckt (ganz und
-  in der Mitte). Flache oder durchsichtige Modelle (z. B. nur ein Blatt Papier) fallen da durch: Rumpf,
-  Flügel oben und unten und Leitwerk ungefähr dort bauen, wo die Trefferzonen sind. Rennflieger und
-  Düsenflieger sind beim Cockpit vorerst ausgenommen (Eindecker ohne obere Fläche, offen).
+  Trefferzonen liegt, und dass es aus dem Cockpit mindestens 75 % so viel vom Blickfeld verdeckt (ganz, obere
+  Hälfte und Mitte; der Doppeldecker verdeckt oben rund 41 %). Flache oder durchsichtige Modelle (z. B. nur
+  ein Blatt Papier) fallen da durch: Rumpf, Flügel oben und unten und Leitwerk ungefähr dort bauen, wo die
+  Trefferzonen sind. Ein Eindecker braucht über dem Kopf einen Kanzelrahmen (Bügel und Holme als `tube`, siehe
+  Rennflieger und Düsenflieger, beide oben rund 38 %). Messwerte aller Flugzeuge:
+  `FLIEGER_MESSWERTE=1 godot --headless --path . res://tools/flieger_kosmetik_test.tscn`.
 - **Das Spiel baut selbst:** den Piloten (sitzt bei z 0.35, Kopf bei y 0.75), zwei MGs auf dem Rumpf
   (x ±0.18, y 0.53, z -0.5 bis -1.6), die Propellerscheibe, Rauch, Trefferzonen und in der Ego-Sicht das
   Instrumentenbrett (z -0.22).
 - **Frei bleiben muss** (`kosmetik_pruefen.py` meldet „kein Platz für“): Pilot (x ±0.24, y 0.52 bis
   1.25, z 0.1 bis 0.6), Sicht nach vorn (x ±0.2, y 0.7 bis 1.45, z bis 0.1), MGs (x ±0.26, y 0.5 bis 0.64,
   z -1.6 bis -0.5) und Instrumente (x ±0.27, y 0.5 bis 0.86, z -0.26 bis 0.1). Der Rumpf endet oben
-  also bei y ≈ 0.48, das Cockpit bleibt offen; Flügel und Streben über dem Kopf gehen (wie beim Doppeldecker).
+  also bei y ≈ 0.48, das Cockpit bleibt offen; Flügel, Streben und Kanzelrahmen über dem Kopf gehen (wie beim
+  Doppeldecker bzw. Rennflieger).
 - **`propeller`** (optional): `pos` (Mitte der Scheibe, x und y ±0.6, z -3.1 bis -2.1, Vorgabe
   `[0, 0, -2.66]`) und `size` (Durchmesser 1.4 bis 3.2, Vorgabe 2.7). Die Nase des Modells endet
   knapp hinter der Scheibe.

@@ -152,11 +152,9 @@ const LOOK_DIRS: Array[Vector3] = [Vector3(0, 0, -1), Vector3(0, 0, 1), Vector3(
 ## und höchstens so viel davon darf neben den Trefferzonen liegen (dort ginge ein gezielter Schuss vorbei)
 const MIN_SILHOUETTE := 0.45
 const MAX_SILHOUETTE_MISS := 0.45
-## Cockpit: das Modell verdeckt vom Blickfeld (ganz und in der Mitte) mindestens so viel wie der Standard
+## Cockpit: das Modell verdeckt vom Blickfeld (ganz, obere Hälfte und Mitte) mindestens so viel wie der
+## Standard. Eindecker brauchen dafür etwas über dem Kopf (Rennflieger, Düsenflieger: Kanzelrahmen).
 const MIN_COCKPIT := 0.75
-## Eindecker ohne obere Fläche, die im Cockpit freier sehen. Bekannt und offen (Task 2312: Entscheidung,
-## ob sie angeglichen werden, liegt beim Nutzer). Neue Flugzeuge kommen hier nicht hinein.
-const OPEN_COCKPIT_KNOWN := ["flieger_rennflieger", "flieger_duesenflieger"]
 
 
 ## Kein Modell ist schwerer zu sehen, zu treffen oder sieht aus dem Cockpit mehr (Task 2312, Papierflieger).
@@ -174,15 +172,25 @@ func _test_fair_looks() -> void:
 					"%s ist aus Richtung %s schwerer zu sehen (%.1f statt %.1f m²)" % [cosmetic.id, LOOK_DIRS[i], area, reference["areas"][i]])
 			_check(looks["misses"][i] <= MAX_SILHOUETTE_MISS * area,
 					"%s: aus Richtung %s liegt zu viel Sichtbares neben den Trefferzonen (%.1f von %.1f m²)" % [cosmetic.id, LOOK_DIRS[i], looks["misses"][i], area])
-		if not OPEN_COCKPIT_KNOWN.has(cosmetic.id):
-			for key: String in ["cockpit", "cockpit_center"]:
-				_check(looks[key] >= MIN_COCKPIT * reference[key],
-						"%s: aus dem Cockpit freiere Sicht (%s %.0f %% statt %.0f %% verdeckt)" % [cosmetic.id, key, looks[key] * 100, reference[key] * 100])
+		for key: String in ["cockpit", "cockpit_top", "cockpit_center"]:
+			_check(looks[key] >= MIN_COCKPIT * reference[key],
+					"%s: aus dem Cockpit freiere Sicht (%s %.0f %% statt %.0f %% verdeckt)" % [cosmetic.id, key, looks[key] * 100, reference[key] * 100])
+		if not OS.get_environment("FLIEGER_MESSWERTE").is_empty():
+			_print_looks(cosmetic.id, looks)
+	if not OS.get_environment("FLIEGER_MESSWERTE").is_empty():
+		_print_looks("Standard-Doppeldecker", reference)
 	plane.free()
 
 
+## Messwerte zum Abstimmen neuer Modelle: FLIEGER_MESSWERTE=1 godot --headless --path . res://tools/flieger_kosmetik_test.tscn
+func _print_looks(id: String, looks: Dictionary) -> void:
+	print("%-24s Cockpit verdeckt: ganz %4.1f %%, oben %4.1f %%, unten %4.1f %%, Mitte %4.1f %%" % [id, looks["cockpit"] * 100,
+			looks["cockpit_top"] * 100, looks["cockpit_bottom"] * 100, looks["cockpit_center"] * 100])
+
+
 ## Misst das sichtbare Modell (_frame) gegen die Trefferzonen per Strahlen: Sichtfläche je Richtung,
-## Sichtfläche ohne Trefferzone dahinter, Anteil des Cockpit-Blickfelds (75°, 16:9), den das Modell verdeckt.
+## Sichtfläche ohne Trefferzone dahinter, Anteil des Cockpit-Blickfelds (75°, 16:9), den das Modell verdeckt
+## (ganz, obere und untere Hälfte, Mitte).
 func _measure_looks(plane: Biplane) -> Dictionary:
 	var faces := PackedVector3Array()
 	for mesh: MeshInstance3D in plane._frame.find_children("*", "MeshInstance3D", true, false):
@@ -223,6 +231,8 @@ func _measure_looks(plane: Biplane) -> Dictionary:
 		result["misses"].append(miss)
 	var all := 0
 	var blocked := 0
+	var top := 0
+	var top_blocked := 0
 	var center := 0
 	var center_blocked := 0
 	var half := tan(deg_to_rad(75.0) / 2.0)
@@ -232,10 +242,16 @@ func _measure_looks(plane: Biplane) -> Dictionary:
 			var hit := _ray(space, plane.global_transform * Biplane.EYE, plane.global_transform * (Biplane.EYE + dir * 12.0), LOOK_LAYER)
 			all += 1
 			blocked += int(hit)
+			if j >= 0:
+				top += 1
+				top_blocked += int(hit)
 			if absi(i) <= 16 and absi(j) <= 14:
 				center += 1
 				center_blocked += int(hit)
 	result["cockpit"] = float(blocked) / all
+	# Obere Hälfte (über dem Horizont): dort verdeckt beim Doppeldecker die obere Fläche
+	result["cockpit_top"] = float(top_blocked) / top
+	result["cockpit_bottom"] = float(blocked - top_blocked) / (all - top)
 	result["cockpit_center"] = float(center_blocked) / center
 	body.free()
 	return result
