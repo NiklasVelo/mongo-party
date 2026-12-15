@@ -23,7 +23,7 @@ const MIN_CLIP_WIDTH := 960
 const LOW_RES_CLIPS := ["woolblock"]
 ## Modi mit Startmeldung der Hilfen im Spiel (minigames/shared/game_help.gd): Deren Ziel steht wörtlich
 ## im Kurztext, damit Ladescreen und Startmeldung dasselbe sagen.
-const HELP_GOALS := ["stichfest", "mongo_boerse", "mongo_kueche", "ritterturnier", "mongo_imbiss"]
+const HELP_GOALS := ["stichfest", "mongo_boerse", "mongo_kueche", "ritterturnier", "mongo_imbiss", "brueckenbauer"]
 
 var _failed := 0
 var _checks := 0

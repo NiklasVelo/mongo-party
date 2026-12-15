@@ -12,12 +12,21 @@ const GROUND_Y := -Rules.ROWS * Rules.CELL_H
 const TRUCK_LENGTH := 3.6
 
 var wood_ok: Material
+var wood_good: Material
 var wood_warn: Material
 var wood_bad: Material
 var cut_material: Material
 var grid_material: Material
 var hover_material: Material
 var hover_bad_material: Material
+## Geisterbild beim Bauen: hält / wackelt / bricht / zu wenig Holz; Loch in der Fahrbahn.
+var ghost_good: Material
+var ghost_warn: Material
+var ghost_bad: Material
+var ghost_poor: Material
+var hole_material: Material
+var ghost_node: Node3D
+var hole_marks: Array[MeshInstance3D] = []
 var stone: Material
 var grid_node: Node3D
 var hover: MeshInstance3D
@@ -27,13 +36,19 @@ var width_z := 0.0
 
 func _init() -> void:
 	wood_ok = SurfaceMaterial.make(Color(0.62, 0.43, 0.24), SurfaceMaterial.Kind.WOOD)
-	wood_warn = SurfaceMaterial.make(Color(0.86, 0.7, 0.2), SurfaceMaterial.Kind.WOOD)
+	wood_good = SurfaceMaterial.make(Color(0.36, 0.72, 0.3), SurfaceMaterial.Kind.WOOD)
+	wood_warn = SurfaceMaterial.make(Color(0.92, 0.76, 0.18), SurfaceMaterial.Kind.WOOD)
 	wood_bad = SurfaceMaterial.make(Color(0.85, 0.25, 0.16), SurfaceMaterial.Kind.WOOD)
 	cut_material = _flat(Color(0.12, 0.04, 0.03))
 	stone = SurfaceMaterial.make(Color(0.5, 0.46, 0.42), SurfaceMaterial.Kind.STONE)
 	grid_material = _clear(Color(1.0, 1.0, 1.0, 0.35))
 	hover_material = _clear(Color(1.0, 0.9, 0.2, 0.35))
 	hover_bad_material = _clear(Color(1.0, 0.2, 0.1, 0.35))
+	ghost_good = _clear(Color(0.4, 1.0, 0.4, 0.5))
+	ghost_warn = _clear(Color(1.0, 0.85, 0.2, 0.55))
+	ghost_bad = _clear(Color(1.0, 0.25, 0.15, 0.55))
+	ghost_poor = _clear(Color(0.6, 0.6, 0.6, 0.35))
+	hole_material = _clear(Color(1.0, 0.15, 0.1, 0.3))
 
 
 static func _flat(color: Color) -> StandardMaterial3D:
@@ -126,8 +141,16 @@ func build(world: Node3D, lanes: int) -> void:
 				-Rules.ROWS * Rules.CELL_H / 2.0, front), grid_material)
 	for row in Rules.ROWS + 1:
 		box(grid_node, Vector3(span, 0.03, 0.03), Vector3(span / 2.0, -row * Rules.CELL_H, front), grid_material)
+	# Löcher in der Fahrbahn: rote Platte, solange dort kein Brett liegt
+	for col in Rules.COLS:
+		var mark := box(grid_node, Vector3(Rules.CELL - 0.1, 0.06, Rules.ROAD_WIDTH), Vector3((col + 0.5) * Rules.CELL,
+				-0.03, 0.0), hole_material)
+		mark.visible = false
+		hole_marks.append(mark)
 	hover = box(world, Vector3(Rules.CELL, Rules.CELL_H, Rules.ROAD_WIDTH + 0.1), Vector3.ZERO, hover_material)
 	hover.visible = false
+	ghost_node = Node3D.new()
+	world.add_child(ghost_node)
 
 
 ## Steht ein Baum hier auf einer Straße (oder neben ihr, wo die Laster fahren)?
@@ -188,16 +211,48 @@ func make_piece(row: int, col: int, part: int, sawn: bool) -> Node3D:
 	return node
 
 
-## Färbt die Holzteile eines Bauteils nach Belastung (0..1 grün/hell, bis 1 gelb, darüber rot).
-func tint_piece(node: Node3D, stress: float) -> void:
-	var material := wood_ok
+## Material für eine Belastung: bis WARN grün, bis 1 gelb, darüber rot; unter 0 naturfarben.
+func stress_material(stress: float) -> Material:
+	if stress < 0.0:
+		return wood_ok
 	if not Rules.holds(stress):
-		material = wood_bad
-	elif stress > Rules.WARN:
-		material = wood_warn
+		return wood_bad
+	return wood_warn if stress > Rules.WARN else wood_good
+
+
+## Färbt die Holzteile eines Bauteils nach Belastung (siehe stress_material).
+func tint_piece(node: Node3D, stress: float) -> void:
+	_paint(node, stress_material(stress))
+
+
+func _paint(node: Node3D, material: Material) -> void:
 	for child in node.get_children():
 		if child is MeshInstance3D and child.material_override != cut_material:
 			child.material_override = material
+
+
+## Geisterbild: steps aus Rules.place_steps an der Brücke bei z, gefärbt nach der Belastung danach
+## (stresses: je Schritt) oder grau, wenn das Holz nicht reicht. steps leer = keins.
+func show_ghost(z: float, steps: Array, stresses: Array, affordable: bool) -> void:
+	for child in ghost_node.get_children():
+		child.queue_free()
+	ghost_node.position.z = z
+	for i in steps.size():
+		var step: Array = steps[i]
+		var piece := make_piece(step[0], step[1], step[2], false)
+		piece.scale = Vector3(1.04, 1.04, 1.04)
+		var material := ghost_poor
+		if affordable:
+			var stress: float = stresses[i]
+			material = ghost_bad if not Rules.holds(stress) else (ghost_warn if stress > Rules.WARN else ghost_good)
+		_paint(piece, material)
+		ghost_node.add_child(piece)
+
+
+## Rote Platten über den Löchern der gezeigten Fahrbahn (holes: je Spalte true/false).
+func show_holes(holes: Array) -> void:
+	for col in Rules.COLS:
+		hole_marks[col].visible = col < holes.size() and holes[col]
 
 
 ## Raster und Markierung an eine Brücke schieben.

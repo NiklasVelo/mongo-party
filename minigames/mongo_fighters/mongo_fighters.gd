@@ -1161,6 +1161,12 @@ func _update_camera(delta: float) -> void:
 		show_spectating(lead)
 
 
+# Hinweiszeile im Kampf: für Neulinge nur zwei Tasten (Schlag, Spezial). Springen, Ducken,
+# Blocken und schwerer Schlag funktionieren unverändert weiter, stehen nur nicht mehr dort.
+static func fight_hint() -> String:
+	return Keybinds.fill("[{primary}] Schlag        [{interact}] Spezial")
+
+
 func _update_hud() -> void:
 	if _hud == null:
 		return
@@ -1188,8 +1194,7 @@ func _update_hud() -> void:
 	_hud.set_spectating(_watching_others())
 	var mine := _fight_index_of(local_id())
 	if mine >= 0 and not _fights[mine]["over"] and _sim:
-		_hud.set_hint(Keybinds.fill("{move_left}/{move_right} laufen · {jump} springen · {move_back} ducken · {dash} blocken · "
-				+ "{primary} leicht · {aim} schwer · {interact} Spezial") + "\nGamepad: Stick laufen · A springen · ↓ ducken · LB/RB blocken · X leicht · Y schwer · B Spezial")
+		_hud.set_hint(fight_hint(), true)
 		var left := _sim.cooldown_left("special")
 		_hud.set_special("%s: %s" % [_sim.hero.special.title, "bereit" if left <= 0.0 else "%.0f s" % ceilf(left)])
 	elif _watching_others():

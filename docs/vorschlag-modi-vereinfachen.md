@@ -31,7 +31,9 @@ Leck im U-Boot), fehlen in der Liste.
 4. **Mongo-Taktik:** Nur ein Knopf „Kaufen“ (kauft den passendsten Helden) und automatisches
    Aufstellen; das Brett zeigt die Stärke jeder Seite als grün/roten Balken statt Werten. Das
    Verschmelzen passiert ohnehin von selbst und braucht keine Anzeige.
-5. **Brückenbauer:** Während des Baus die eigene Brücke schon live einfärben (grün hält, gelb
+5. **Brückenbauer** *(umgesetzt in Ticket #2256, auf Niklas' Wunsch dazu mit einer Holzanzeige als
+   Holzstücke samt Kostenvorschau und vier wählbaren Bauteilen (Brett, Balken, Strebe, Pfeiler) mit
+   Geisterbild; die Statik ist unverändert. Siehe [`minigames.md`](minigames.md#brückenbauer))*: Während des Baus die eigene Brücke schon live einfärben (grün hält, gelb
    wackelt, rot bricht) statt erst beim Überfahren, und die lange Hinweiszeile auf „Klick: Balken
    setzen“ kürzen. Holz als Balken statt als Zahl.
 

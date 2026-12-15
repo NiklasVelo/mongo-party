@@ -46,7 +46,7 @@ func _ready() -> void:
 	await _test_bots()
 	await _test_twelve()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 16, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 17, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -243,6 +243,32 @@ func _test_trace() -> void:
 	_check(rules.destroy_crate(Vector2i(8, 5)) and not rules.destroy_crate(Vector2i(8, 5))
 			and not rules.destroy_crate(Vector2i(0, 0)), "Kiste sprengen")
 	_done.append("abprall-regel")
+	_test_preview(rules)
+
+
+## Flugbahn-Vorschau: gleiche Bahn wie trace(), Abpraller, rot (hits_self) bei Eigentreffer
+func _test_preview(rules: Rules) -> void:
+	var y := Rules.BULLET_Y
+	var start := Vector3(1.0, y, 0)
+	var far := Vector3(0, 0, 5)
+	var pre := rules.preview(start, Vector3(1, 0, 0), 100.0, far, 0.62, 2.0)
+	var real := rules.trace(start, Vector3(1, 0, 0), 100.0, Rules.MAX_BOUNCES)
+	_check(pre["points"] == real["points"], "Vorschau weicht vom echten Geschoss ab")
+	_check((pre["points"] as Array).size() == 4, "Vorschau ohne beide Abpraller: %s" % [pre["points"]])
+	_check(not pre["hits_self"], "Vorschau rot, obwohl der Schuss daneben geht")
+	# Panzer auf der Bahn nach dem ersten Abprall (x = -6): trifft sich selbst
+	var onpath := rules.preview(start, Vector3(1, 0, 0), 100.0, Vector3(-6, 0, 0), 0.62, 2.0)
+	_check(onpath["hits_self"], "Eigentreffer nach Abprall nicht erkannt")
+	# Aus dem Rohr heraus (Anfangsstrecke) zählt nicht; ohne diese Schonstrecke wäre es rot
+	var slant := Vector3(1, 0, 0.3)
+	var at_muzzle := Vector3(0.5, 0, 0)
+	_check(rules.preview(start, slant, 100.0, at_muzzle, 0.62, 0.0)["hits_self"], "Eigentreffer am Rohr ohne Schonstrecke")
+	_check(not rules.preview(start, slant, 100.0, at_muzzle, 0.62, 2.0)["hits_self"],
+			"eigener Panzer am Rohr zählt fälschlich als Treffer")
+	# Gerade Bahn ohne Abprall in die Wand: kein Eigentreffer
+	var wall := rules.preview(start, Vector3(0, 0, 1), 100.0, Vector3(0, 0, 0), 0.62, 2.0)
+	_check(not wall["hits_self"], "Vorschau rot ohne Treffer")
+	_done.append("flugbahn-vorschau")
 
 
 func _test_start() -> void:

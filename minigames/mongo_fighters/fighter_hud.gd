@@ -185,8 +185,10 @@ func set_bracket(text: String) -> void:
 	_bracket.text = text
 
 
-func set_hint(text: String) -> void:
+func set_hint(text: String, big: bool = false) -> void:
 	_hint.text = text
+	_hint.add_theme_font_size_override("font_size", 30 if big else 16)
+	_hint.modulate = Color(1, 1, 1, 1.0 if big else 0.8)
 
 
 func set_special(text: String) -> void:
