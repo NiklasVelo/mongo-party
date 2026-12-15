@@ -3,7 +3,13 @@ extends RefCounted
 ## Jede Art hat eine Hüllbox (size, Unterkante bei y = 0) und Bauteile für die Optik.
 ## Bauteil: [Form ("box" / "cyl" / "ball"), Größe, Mittelpunkt, Farbe]
 ## Optional dahinter: Art der Oberfläche (SurfaceMaterial.Kind), sonst schlichte Farbe.
-## Bei "cyl" ist Größe = (Radius, Höhe, -), bei "ball" = (Radius, Höhe, -).
+## Bei "cyl" ist Größe = (Radius, Höhe, -), bei "ball" = (Radius, Höhe, -),
+## bei "cone" = (Radius unten, Höhe, Radius oben).
+## Optional "boxes": Liste [Mitte, Größe] als Kollision statt der Hüllbox (große Hindernisse).
+##
+## Große Hindernisse (Gebäude, Silo, Felsbrocken …) baut die Karte selbst und meldet sie beim
+## Bauen mit add_extra als weitere Arten an (Nummern ab KINDS.size()). Jeder Rechner baut
+## dieselbe Karte, die Nummern sind also überall gleich. Zugriff immer über info() und count().
 
 const KINDS: Array[Dictionary] = [
 	{ "name": "Kiste", "size": Vector3(1.0, 1.0, 1.0), "parts": [
@@ -192,13 +198,34 @@ const COLUMN := 29
 const PLANTER := 30
 
 static var _materials: Dictionary = {}
+## Von der aktuellen Karte angemeldete große Hindernisse (Nummer = KINDS.size() + Index)
+static var _extra: Array[Dictionary] = []
+
+
+static func info(kind: int) -> Dictionary:
+	return KINDS[kind] if kind < KINDS.size() else _extra[kind - KINDS.size()]
+
+
+static func count() -> int:
+	return KINDS.size() + _extra.size()
+
+
+## Vor dem Bau einer Karte: Hindernisse der vorigen Karte vergessen.
+static func clear_extra() -> void:
+	_extra.clear()
+
+
+## Meldet ein großes Hindernis als Objektart an, Ergebnis ist seine Nummer.
+static func add_extra(def: Dictionary) -> int:
+	_extra.append(def)
+	return count() - 1
 
 
 ## Optik einer Objektart (ohne Kollision).
 static func build_visual(kind: int) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Visual"
-	for part: Array in KINDS[kind]["parts"]:
+	for part: Array in info(kind)["parts"]:
 		var mi := MeshInstance3D.new()
 		var size: Vector3 = part[1]
 		match part[0]:
@@ -212,6 +239,14 @@ static func build_visual(kind: int) -> Node3D:
 				mesh.bottom_radius = size.x
 				mesh.height = size.y
 				mesh.radial_segments = 12
+				mesh.rings = 0
+				mi.mesh = mesh
+			"cone":
+				var mesh := CylinderMesh.new()
+				mesh.bottom_radius = size.x
+				mesh.top_radius = size.z
+				mesh.height = size.y
+				mesh.radial_segments = 16
 				mesh.rings = 0
 				mi.mesh = mesh
 			"ball":

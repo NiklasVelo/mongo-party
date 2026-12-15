@@ -261,7 +261,7 @@ func _drop_player(id: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_disguise_request(kind: int) -> void:
 	var id := get_sender_id()
-	if not is_server() or not _hiders.has(id) or kind < 0 or kind >= Props.KINDS.size() \
+	if not is_server() or not _hiders.has(id) or kind < 0 or kind >= Props.count() \
 			or _state not in [State.HIDE, State.SEEK] or not NetworkManager.allow_request(id, "disguise", 100):
 		return
 	_on_disguise(id, kind)
@@ -450,7 +450,7 @@ func _on_disguise(id: int, kind: int) -> void:
 		if not _seekers.has(local_id()): # Sucher dürfen es nicht hören
 			Sfx.play_at("verwandeln", avatar.global_position, -10.0, 6.0)
 	if avatar and avatar.is_local and _center_label:
-		_center_label.text = "Du bist jetzt: %s" % Props.KINDS[kind]["name"]
+		_center_label.text = "Du bist jetzt: %s" % Props.info(kind)["name"]
 		_after(1.2, func() -> void:
 			if _center_label.text.begins_with("Du bist jetzt"):
 				_center_label.text = "")
@@ -465,8 +465,8 @@ func _set_disguise_visual(id: int, kind: int) -> void:
 		old.free()
 	avatar.hide_model = kind >= 0
 	if avatar.is_local and _camera: # als Haus weiter weg, sonst steckt die Kamera in der Wand
-		var s: Vector3 = Props.KINDS[kind]["size"] if kind >= 0 else Vector3.ONE
-		_camera.distance = 4.5 + maxf(0.0, maxf(s.x, s.z) - 1.5) * 1.5
+		var s: Vector3 = Props.info(kind)["size"] if kind >= 0 else Vector3.ONE
+		_camera.distance = minf(4.5 + maxf(0.0, maxf(s.x, s.z) - 1.5) * 1.5, 20.0)
 	if kind >= 0:
 		var visual := Props.build_visual(kind)
 		visual.name = "Disguise"
@@ -613,8 +613,8 @@ func _tap_from_camera(own: PlayerAvatar) -> void:
 			continue
 		var t := _ray_box(origin, dir, _hitbox(id, avatar))
 		var kind: int = _disguise.get(id, -1)
-		if kind >= 0 and Props.KINDS[kind].has("top"): # Baumkrone, wie beim echten Baum
-			var top: Array = Props.KINDS[kind]["top"]
+		if kind >= 0 and Props.info(kind).has("top"): # Baumkrone, wie beim echten Baum
+			var top: Array = Props.info(kind)["top"]
 			var size: Vector3 = top[1]
 			t = minf(t, _ray_box(origin, dir, AABB(avatar.global_position + top[0] - size / 2.0, size)))
 		if t < best_t:
@@ -640,7 +640,7 @@ func _hitbox(id: int, avatar: PlayerAvatar) -> AABB:
 	var kind: int = _disguise.get(id, -1)
 	var size := Vector3(0.8, 1.85, 0.8)
 	if kind >= 0:
-		var s: Vector3 = Props.KINDS[kind]["size"]
+		var s: Vector3 = Props.info(kind)["size"]
 		var w := maxf(s.x, s.z) + 0.1
 		size = Vector3(w, s.y + 0.05, w)
 	var pos := avatar.global_position
@@ -690,7 +690,7 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		if _disguise.has(own.player_id) or _state == State.SEEK:
 			if not _disguise.has(own.player_id) and _bot_wait <= 0.0:
 				_bot_wait = 2.0
-				rpc_server(&"_rpc_disguise_request", randi() % Props.KINDS.size())
+				rpc_server(&"_rpc_disguise_request", randi() % Props.count())
 			elif _state == State.SEEK and _whistle_left <= 0.0:
 				_whistle_left = randf_range(10.0, 25.0)
 				rpc_server(&"_rpc_whistle_request")
@@ -699,7 +699,7 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		if to.length() < 1.6:
 			if _bot_wait <= 0.0:
 				_bot_wait = 2.0
-				rpc_server(&"_rpc_disguise_request", randi() % Props.KINDS.size())
+				rpc_server(&"_rpc_disguise_request", randi() % Props.count())
 			return Vector2.ZERO
 		return to.normalized()
 	if not _seekers.has(own.player_id) or _state != State.SEEK:
@@ -878,9 +878,9 @@ func _update_hud() -> void:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _hiders.has(own) and _state in [State.PREP, State.HIDE, State.SEEK]:
 		if _aim_kind >= 0:
-			_hint_label.text = Keybinds.fill("{interact}: verwandeln in %s") % Props.KINDS[_aim_kind]["name"]
+			_hint_label.text = Keybinds.fill("{interact}: verwandeln in %s") % Props.info(_aim_kind)["name"]
 		elif _disguise.has(own):
-			_hint_label.text = Keybinds.fill("Du bist: %s  ·  Objekt anschauen + {interact}: anderes Objekt") % Props.KINDS[_disguise[own]]["name"]
+			_hint_label.text = Keybinds.fill("Du bist: %s  ·  Objekt anschauen + {interact}: anderes Objekt") % Props.info(_disguise[own])["name"]
 		else:
 			_hint_label.text = "Schau ein Objekt an und drück E, um dich zu verwandeln"
 		if _state == State.SEEK:

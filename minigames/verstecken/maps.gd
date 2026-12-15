@@ -9,6 +9,9 @@ extends RefCounted
 ## Jede Karte ist ein Quadrat mit Kantenlänge 2 * half, Startplätze in der Mitte (8 x 8 m frei),
 ## und ringsum eine unsichtbare, 40 m hohe Wand ohne Mesh (build_boundary), damit niemand von
 ## der Karte springt. Test: tools/verstecken_karten_test.tscn, tools/verstecken_wand_test.tscn.
+##
+## Große Hindernisse (Gebäude, Silo, Hochsitz, Felsbrocken, Stämme, Brunnen) entstehen mit big()
+## als Objekte, in die man sich auch verwandeln kann (props.gd, add_extra).
 
 const Props := preload("res://minigames/verstecken/props.gd")
 
@@ -41,6 +44,7 @@ static func pick(random: int, forced := "") -> int:
 ## (prop_spots = verteilte Objekte, Ziele für die Testbots).
 func build(index: int) -> Dictionary:
 	var spots: Array[Vector3] = []
+	Props.clear_extra()
 	match index:
 		1: spots = _build_forest()
 		2: spots = _build_city()
@@ -90,17 +94,17 @@ func _build_farm() -> Array[Vector3]:
 	_edge(1.2, 0.3, Color(0.72, 0.55, 0.36), G.WOOD) # Zaun ringsum
 	# Gebäude als Sichtschutz: [Mitte, Größe, Wand, Dach]
 	var buildings := [
-		[Vector3(-20, 0, -21), Vector3(12, 6, 9), Color(0.72, 0.22, 0.18), Color(0.4, 0.3, 0.28)], # Scheune
-		[Vector3(21, 0, 19), Vector3(8, 4, 7), Color(0.92, 0.88, 0.78), Color(0.5, 0.25, 0.2)], # Wohnhaus
-		[Vector3(20, 0, -21), Vector3(6, 3, 5), Color(0.55, 0.42, 0.3), Color(0.35, 0.3, 0.28)], # Schuppen
-		[Vector3(-21, 0, 19), Vector3(5, 2.5, 8), Color(0.6, 0.5, 0.36), Color(0.38, 0.32, 0.26)], # Stall
-		[Vector3(-27, 0, 0), Vector3(4, 3, 6), Color(0.5, 0.45, 0.4), Color(0.32, 0.3, 0.3)], # Geräteschuppen
-		[Vector3(27, 0, 1), Vector3(6, 4, 9), Color(0.7, 0.3, 0.2), Color(0.38, 0.3, 0.28)], # zweite Scheune
-		[Vector3(-9, 0, 25), Vector3(5, 2.5, 4), Color(0.8, 0.8, 0.75), Color(0.45, 0.45, 0.5)], # Werkstatt
+		[Vector3(-20, 0, -21), Vector3(12, 6, 9), Color(0.72, 0.22, 0.18), Color(0.4, 0.3, 0.28), "Scheune"],
+		[Vector3(21, 0, 19), Vector3(8, 4, 7), Color(0.92, 0.88, 0.78), Color(0.5, 0.25, 0.2), "Wohnhaus"],
+		[Vector3(20, 0, -21), Vector3(6, 3, 5), Color(0.55, 0.42, 0.3), Color(0.35, 0.3, 0.28), "Schuppen"],
+		[Vector3(-21, 0, 19), Vector3(5, 2.5, 8), Color(0.6, 0.5, 0.36), Color(0.38, 0.32, 0.26), "Stall"],
+		[Vector3(-27, 0, 0), Vector3(4, 3, 6), Color(0.5, 0.45, 0.4), Color(0.32, 0.3, 0.3), "Geräteschuppen"],
+		[Vector3(27, 0, 1), Vector3(6, 4, 9), Color(0.7, 0.3, 0.2), Color(0.38, 0.3, 0.28), "Scheune"],
+		[Vector3(-9, 0, 25), Vector3(5, 2.5, 4), Color(0.8, 0.8, 0.75), Color(0.45, 0.45, 0.5), "Werkstatt"],
 	]
 	var blocked: Array[Rect2] = [START_AREA]
 	for b: Array in buildings:
-		building(b[0], b[1], b[2], b[3])
+		building(b[0], b[1], b[2], b[3], b[4])
 		blocked.append(Rect2(b[0].x - b[1].x / 2.0, b[0].z - b[1].z / 2.0, b[1].x, b[1].z))
 	# Hühnerstall: kleinstes Haus, als Objekt gebaut, damit man sich in ihn verwandeln kann
 	prop(Props.HUT, Vector3(9, 0, 26), 0.0)
@@ -123,36 +127,10 @@ func _build_farm() -> Array[Vector3]:
 
 
 func _silo(center: Vector3) -> void:
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 0
-	body.position = center + Vector3(0, 4.5, 0)
-	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 2.3
-	mesh.bottom_radius = 2.3
-	mesh.height = 9.0
-	mesh.radial_segments = 16
-	mi.mesh = mesh
-	mi.material_override = SurfaceMaterial.make(Color(0.75, 0.75, 0.78), SurfaceMaterial.Kind.PLASTER, 0.0)
-	body.add_child(mi)
-	var roof := MeshInstance3D.new()
-	var roof_mesh := CylinderMesh.new()
-	roof_mesh.top_radius = 0.2
-	roof_mesh.bottom_radius = 2.5
-	roof_mesh.height = 1.6
-	roof_mesh.radial_segments = 16
-	roof.mesh = roof_mesh
-	roof.position.y = 5.3
-	roof.material_override = Props.material(Color(0.45, 0.48, 0.52))
-	body.add_child(roof)
-	var shape := CylinderShape3D.new()
-	shape.radius = 2.3
-	shape.height = 9.0
-	var col := CollisionShape3D.new()
-	col.shape = shape
-	body.add_child(col)
-	world.add_child(body)
+	big("Silo", center, [
+		["cyl", Vector3(2.3, 9.0, 0), Vector3(0, 4.5, 0), Color(0.75, 0.75, 0.78), SurfaceMaterial.Kind.PLASTER],
+		["cone", Vector3(2.5, 1.6, 0.2), Vector3(0, 9.8, 0), Color(0.45, 0.48, 0.52)],
+	], [[Vector3(0, 4.5, 0), Vector3(4.6, 9.0, 4.6)]])
 
 
 # --- Wald ---------------------------------------------------------------------------
@@ -174,9 +152,9 @@ func _build_forest() -> Array[Vector3]:
 	deco(Vector3(0, 0.013, 0), Vector3(9, 0.02, 9), Color(0.42, 0.58, 0.28), G.GRASS) # Lichtung
 	var blocked: Array[Rect2] = [START_AREA.grow(1.0)]
 	# Försterhütte und Holzschuppen
-	building(Vector3(-19, 0, -19), Vector3(8, 3.5, 6), Color(0.52, 0.36, 0.22), Color(0.3, 0.24, 0.2))
+	building(Vector3(-19, 0, -19), Vector3(8, 3.5, 6), Color(0.52, 0.36, 0.22), Color(0.3, 0.24, 0.2), "Försterhütte")
 	blocked.append(Rect2(-23, -22, 8, 6))
-	building(Vector3(-25, 0, -8), Vector3(4, 2.5, 5), Color(0.46, 0.32, 0.2), Color(0.28, 0.22, 0.18))
+	building(Vector3(-25, 0, -8), Vector3(4, 2.5, 5), Color(0.46, 0.32, 0.2), Color(0.28, 0.22, 0.18), "Holzschuppen")
 	blocked.append(Rect2(-27, -10.5, 4, 5))
 	# Hochsitz
 	_stand(Vector3(21, 0, -18))
@@ -189,13 +167,18 @@ func _build_forest() -> Array[Vector3]:
 	for r: Array in [[Vector3(-6, 0, -24), Vector3(4, 2.2, 3)], [Vector3(26, 0, 4), Vector3(3, 2.6, 4)],
 			[Vector3(-27, 0, 12), Vector3(3.5, 2.0, 3)], [Vector3(6, 0, 27), Vector3(4, 1.8, 2.5)],
 			[Vector3(-12, 0, -4), Vector3(2.5, 1.6, 2.5)]]:
-		block(r[0] + Vector3(0, r[1].y / 2.0, 0), r[1], Color(0.5, 0.5, 0.48), G.STONE)
-		block(r[0] + Vector3(r[1].x * 0.3, r[1].y + 0.3, 0), Vector3(r[1].x * 0.5, 0.6, r[1].z * 0.6),
-				Color(0.56, 0.56, 0.54), G.STONE)
+		var size: Vector3 = r[1]
+		var cap := Vector3(size.x * 0.5, 0.6, size.z * 0.6)
+		var cap_center := Vector3(size.x * 0.3, size.y + 0.3, 0)
+		big("Felsbrocken", r[0], [
+			["box", size, Vector3(0, size.y / 2.0, 0), Color(0.5, 0.5, 0.48), G.STONE],
+			["box", cap, cap_center, Color(0.56, 0.56, 0.54), G.STONE],
+		], [[Vector3(0, size.y / 2.0, 0), size], [cap_center, cap]])
 		blocked.append(Rect2(r[0].x - r[1].x / 2.0, r[0].z - r[1].z / 2.0, r[1].x, r[1].z))
 	for l: Array in [[Vector3(14, 0, -6), Vector3(7, 0.9, 0.9)], [Vector3(-16, 0, 6), Vector3(0.9, 0.9, 8)],
 			[Vector3(-4, 0, 20), Vector3(6, 0.8, 0.8)], [Vector3(8, 0, -27), Vector3(0.8, 0.8, 5)]]:
-		block(l[0] + Vector3(0, l[1].y / 2.0, 0), l[1], Color(0.42, 0.3, 0.2), G.WOOD)
+		big("Baumstamm", l[0], [["box", l[1], Vector3(0, l[1].y / 2.0, 0), Color(0.42, 0.3, 0.2), G.WOOD]],
+				[[Vector3(0, l[1].y / 2.0, 0), l[1]]])
 		blocked.append(Rect2(l[0].x - l[1].x / 2.0, l[0].z - l[1].z / 2.0, l[1].x, l[1].z))
 	# Bäume an festen (gesäten) Plätzen, je verschieden gedreht
 	var rng := RandomNumberGenerator.new()
@@ -226,12 +209,18 @@ func _build_forest() -> Array[Vector3]:
 ## Hochsitz: vier Pfosten, Plattform und Dach (oben kommt niemand hin, nur Sichtschutz).
 func _stand(center: Vector3) -> void:
 	var wood := Color(0.45, 0.32, 0.2)
+	var parts: Array = []
+	var boxes: Array = []
 	for dx in [-1.2, 1.2]:
 		for dz in [-1.2, 1.2]:
-			block(center + Vector3(dx, 2.0, dz), Vector3(0.25, 4.0, 0.25), wood, SurfaceMaterial.Kind.WOOD)
-	block(center + Vector3(0, 3.0, 0), Vector3(2.9, 0.2, 2.9), wood, SurfaceMaterial.Kind.WOOD)
-	block(center + Vector3(0, 3.5, 1.4), Vector3(2.9, 0.9, 0.1), wood, SurfaceMaterial.Kind.WOOD)
-	deco(center + Vector3(0, 4.6, 0), Vector3(3.3, 0.2, 3.3), Color(0.3, 0.24, 0.2))
+			parts.append(["box", Vector3(0.25, 4.0, 0.25), Vector3(dx, 2.0, dz), wood, SurfaceMaterial.Kind.WOOD])
+			boxes.append([Vector3(dx, 2.0, dz), Vector3(0.25, 4.0, 0.25)])
+	parts.append(["box", Vector3(2.9, 0.2, 2.9), Vector3(0, 3.0, 0), wood, SurfaceMaterial.Kind.WOOD])
+	boxes.append([Vector3(0, 3.0, 0), Vector3(2.9, 0.2, 2.9)])
+	parts.append(["box", Vector3(2.9, 0.9, 0.1), Vector3(0, 3.5, 1.4), wood, SurfaceMaterial.Kind.WOOD])
+	boxes.append([Vector3(0, 3.5, 1.4), Vector3(2.9, 0.9, 0.1)])
+	parts.append(["box", Vector3(3.3, 0.2, 3.3), Vector3(0, 4.6, 0), Color(0.3, 0.24, 0.2)])
+	big("Hochsitz", center, parts, boxes)
 
 
 # --- Stadt --------------------------------------------------------------------------
@@ -262,26 +251,28 @@ func _build_city() -> Array[Vector3]:
 	var blocked: Array[Rect2] = [START_AREA]
 	# Häuser: [Mitte, Größe, Farbe]
 	var houses := [
-		[Vector3(12, 0, 26), Vector3(12, 9, 8), Color(0.86, 0.78, 0.62)],
-		[Vector3(26, 0, 24), Vector3(8, 6, 12), Color(0.7, 0.45, 0.38)],
-		[Vector3(25, 0, 10), Vector3(10, 12, 8), Color(0.78, 0.8, 0.84)],
-		[Vector3(10, 0, 13), Vector3(4, 3, 3), Color(0.95, 0.7, 0.3)], # Kiosk
-		[Vector3(-26, 0, 27), Vector3(8, 7, 6), Color(0.82, 0.62, 0.5)],
-		[Vector3(10, 0, -25), Vector3(10, 16, 10), Color(0.55, 0.62, 0.7)], # Hochhaus
-		[Vector3(25, 0, -26), Vector3(8, 5, 8), Color(0.9, 0.86, 0.7)],
-		[Vector3(24, 0, -10), Vector3(10, 7, 6), Color(0.66, 0.72, 0.58)],
-		[Vector3(-12, 0, -25), Vector3(14, 8, 8), Color(0.78, 0.55, 0.45)],
-		[Vector3(-27, 0, -12), Vector3(6, 6, 14), Color(0.88, 0.84, 0.78)],
-		[Vector3(-27, 0, 9), Vector3(6, 5, 6), Color(0.72, 0.7, 0.82)],
+		[Vector3(12, 0, 26), Vector3(12, 9, 8), Color(0.86, 0.78, 0.62), "Wohnblock"],
+		[Vector3(26, 0, 24), Vector3(8, 6, 12), Color(0.7, 0.45, 0.38), "Stadthaus"],
+		[Vector3(25, 0, 10), Vector3(10, 12, 8), Color(0.78, 0.8, 0.84), "Bürohaus"],
+		[Vector3(10, 0, 13), Vector3(4, 3, 3), Color(0.95, 0.7, 0.3), "Kiosk"],
+		[Vector3(-26, 0, 27), Vector3(8, 7, 6), Color(0.82, 0.62, 0.5), "Stadthaus"],
+		[Vector3(10, 0, -25), Vector3(10, 16, 10), Color(0.55, 0.62, 0.7), "Hochhaus"],
+		[Vector3(25, 0, -26), Vector3(8, 5, 8), Color(0.9, 0.86, 0.7), "Stadthaus"],
+		[Vector3(24, 0, -10), Vector3(10, 7, 6), Color(0.66, 0.72, 0.58), "Stadthaus"],
+		[Vector3(-12, 0, -25), Vector3(14, 8, 8), Color(0.78, 0.55, 0.45), "Wohnblock"],
+		[Vector3(-27, 0, -12), Vector3(6, 6, 14), Color(0.88, 0.84, 0.78), "Wohnblock"],
+		[Vector3(-27, 0, 9), Vector3(6, 5, 6), Color(0.72, 0.7, 0.82), "Stadthaus"],
 	]
 	for h: Array in houses:
-		_house(h[0], h[1], h[2])
+		_house(h[0], h[1], h[2], h[3])
 		blocked.append(Rect2(h[0].x - h[1].x / 2.0, h[0].z - h[1].z / 2.0, h[1].x, h[1].z))
 	# Park mit Brunnen (Viertel links vorn)
 	deco(Vector3(-15, 0.014, 16), Vector3(18, 0.02, 16), Color(0.4, 0.62, 0.3), G.GRASS)
-	block(Vector3(-15, 0.35, 15), Vector3(4, 0.7, 4), Color(0.7, 0.7, 0.68), G.STONE)
-	deco(Vector3(-15, 0.72, 15), Vector3(3.4, 0.02, 3.4), Color(0.3, 0.55, 0.75))
-	block(Vector3(-15, 1.2, 15), Vector3(0.6, 1.0, 0.6), Color(0.7, 0.7, 0.68), G.STONE)
+	big("Brunnen", Vector3(-15, 0, 15), [
+		["box", Vector3(4, 0.7, 4), Vector3(0, 0.35, 0), Color(0.7, 0.7, 0.68), G.STONE],
+		["box", Vector3(3.4, 0.02, 3.4), Vector3(0, 0.72, 0), Color(0.3, 0.55, 0.75)],
+		["box", Vector3(0.6, 1.0, 0.6), Vector3(0, 1.2, 0), Color(0.7, 0.7, 0.68), G.STONE],
+	], [[Vector3(0, 0.35, 0), Vector3(4, 0.7, 4)], [Vector3(0, 1.2, 0), Vector3(0.6, 1.0, 0.6)]])
 	blocked.append(Rect2(-17, 13, 4, 4))
 	for p in [Vector3(-22, 0, 12), Vector3(-9, 0, 20), Vector3(-20, 0, 21), Vector3(-10, 0, 10),
 			Vector3(-23, 0, 18), Vector3(-6, 0, 15)]:
@@ -319,14 +310,16 @@ func _build_city() -> Array[Vector3]:
 
 
 ## Stadthaus: Block mit Flachdach, Fensterreihen pro Stockwerk vorn und hinten, Tür vorn.
-func _house(center: Vector3, size: Vector3, wall: Color) -> void:
-	block(center + Vector3(0, size.y / 2.0, 0), size, wall, SurfaceMaterial.Kind.PLASTER)
-	deco(center + Vector3(0, size.y + 0.15, 0), Vector3(size.x + 0.3, 0.3, size.z + 0.3), wall.darkened(0.35))
+func _house(center: Vector3, size: Vector3, wall: Color, label: String) -> void:
+	var parts: Array = [
+		["box", size, Vector3(0, size.y / 2.0, 0), wall, SurfaceMaterial.Kind.PLASTER],
+		["box", Vector3(size.x + 0.3, 0.3, size.z + 0.3), Vector3(0, size.y + 0.15, 0), wall.darkened(0.35)],
+	]
 	var glass := Color(0.5, 0.68, 0.82)
 	for side: float in [-1.0, 1.0]:
 		var z := side * (size.z / 2.0 + 0.02)
 		if side > 0.0:
-			deco(center + Vector3(0, 1.1, z), Vector3(1.3, 2.2, 0.05), Color(0.3, 0.22, 0.16))
+			parts.append(["box", Vector3(1.3, 2.2, 0.05), Vector3(0, 1.1, z), Color(0.3, 0.22, 0.16)])
 		var floors := int(size.y / 3.0)
 		var cols := maxi(1, int(size.x / 2.6))
 		for f in floors:
@@ -334,7 +327,8 @@ func _house(center: Vector3, size: Vector3, wall: Color) -> void:
 				var x := (c - (cols - 1) / 2.0) * 2.4
 				if f == 0 and absf(x) < 1.2 and side > 0.0:
 					continue # Tür
-				deco(center + Vector3(x, 1.7 + f * 3.0, z), Vector3(1.1, 1.2, 0.05), glass)
+				parts.append(["box", Vector3(1.1, 1.2, 0.05), Vector3(x, 1.7 + f * 3.0, z), glass])
+	big(label, center, parts, [[Vector3(0, size.y / 2.0, 0), size]])
 
 
 # --- Bausteine ----------------------------------------------------------------------
@@ -395,15 +389,26 @@ func prop(kind: int, pos: Vector3, yaw: float) -> void:
 	body.position = pos
 	body.rotation.y = yaw
 	body.add_child(Props.build_visual(kind))
-	var size: Vector3 = Props.KINDS[kind]["size"]
+	var def := Props.info(kind)
+	if def.has("boxes"):
+		for b: Array in def["boxes"]:
+			var part_shape := BoxShape3D.new()
+			part_shape.size = b[1]
+			var part_col := CollisionShape3D.new()
+			part_col.shape = part_shape
+			part_col.position = b[0]
+			body.add_child(part_col)
+		world.add_child(body)
+		return
+	var size: Vector3 = def["size"]
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	col.position.y = size.y / 2.0
 	body.add_child(col)
-	if Props.KINDS[kind].has("top"):
-		var top: Array = Props.KINDS[kind]["top"]
+	if def.has("top"):
+		var top: Array = def["top"]
 		var top_shape := BoxShape3D.new()
 		top_shape.size = top[1]
 		var top_col := CollisionShape3D.new()
@@ -413,15 +418,34 @@ func prop(kind: int, pos: Vector3, yaw: float) -> void:
 	world.add_child(body)
 
 
-func building(center: Vector3, size: Vector3, wall: Color, roof: Color) -> void:
-	block(center + Vector3(0, size.y / 2.0, 0), size, wall,
-			SurfaceMaterial.Kind.WOOD if wall.r > wall.g * 1.3 else SurfaceMaterial.Kind.PLASTER)
-	deco(center + Vector3(0, size.y + 0.25, 0), Vector3(size.x + 0.6, 0.5, size.z + 0.6), roof)
-	deco(center + Vector3(0, size.y + 0.75, 0), Vector3(size.x * 0.7, 0.5, size.z * 0.5), roof)
-	# Tür und Fenster
-	deco(center + Vector3(0, 1.0, size.z / 2.0 + 0.02), Vector3(1.2, 2.0, 0.05), Color(0.3, 0.2, 0.14))
+func building(center: Vector3, size: Vector3, wall: Color, roof: Color, label: String) -> void:
+	var parts: Array = [
+		["box", size, Vector3(0, size.y / 2.0, 0), wall,
+				SurfaceMaterial.Kind.WOOD if wall.r > wall.g * 1.3 else SurfaceMaterial.Kind.PLASTER],
+		["box", Vector3(size.x + 0.6, 0.5, size.z + 0.6), Vector3(0, size.y + 0.25, 0), roof],
+		["box", Vector3(size.x * 0.7, 0.5, size.z * 0.5), Vector3(0, size.y + 0.75, 0), roof],
+		# Tür und Fenster
+		["box", Vector3(1.2, 2.0, 0.05), Vector3(0, 1.0, size.z / 2.0 + 0.02), Color(0.3, 0.2, 0.14)],
+	]
 	for x in [-size.x / 3.0, size.x / 3.0]:
-		deco(center + Vector3(x, size.y * 0.6, size.z / 2.0 + 0.02), Vector3(0.9, 0.8, 0.05), Color(0.55, 0.75, 0.9))
+		parts.append(["box", Vector3(0.9, 0.8, 0.05), Vector3(x, size.y * 0.6, size.z / 2.0 + 0.02), Color(0.55, 0.75, 0.9)])
+	big(label, center, parts, [[Vector3(0, size.y / 2.0, 0), size]])
+
+
+## Großes Hindernis als Objekt zum Verwandeln: Bauteile wie in props.gd (relativ zu `center`,
+## Unterkante y = 0), `boxes` = Kollision [Mitte, Größe]. Die Hüllbox (Trefferfläche des
+## Verwandelten, Kameraabstand) ergibt sich aus den Kollisionsboxen.
+func big(label: String, center: Vector3, parts: Array, boxes: Array) -> void:
+	var reach := Vector3.ZERO
+	for b: Array in boxes:
+		var c: Vector3 = b[0]
+		var s: Vector3 = b[1]
+		reach.x = maxf(reach.x, absf(c.x) + s.x / 2.0)
+		reach.y = maxf(reach.y, c.y + s.y / 2.0)
+		reach.z = maxf(reach.z, absf(c.z) + s.z / 2.0)
+	var kind := Props.add_extra({ "name": label, "size": Vector3(reach.x * 2.0, reach.y, reach.z * 2.0),
+			"parts": parts, "boxes": boxes })
+	prop(kind, center, 0.0)
 
 
 func block(center: Vector3, size: Vector3, color: Color, kind := -1) -> void:

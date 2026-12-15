@@ -280,7 +280,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.
 - Versteckte schauen ein Objekt an und drücken E: Sie verwandeln sich in diese Objektart
   (beliebig oft). Auch in einen der Bäume (Stamm und Krone sind fest) oder in den Hühnerstall, das
-  kleinste Haus (`Props.HUT`, steht als Objekt auf dem Hof; als Haus rückt die Kamera weiter weg).
+  kleinste Haus (`Props.HUT`, steht als Objekt auf dem Hof; als Haus rückt die Kamera weiter weg,
+  höchstens 20 m). Auch alle großen Hindernisse gehen: Gebäude, Häuser, Silo, Hochsitz,
+  Felsbrocken, Baumstämme und Brunnen. Die Karte baut sie mit `big()` (`maps.gd`) und meldet sie
+  als weitere Arten an (`Props.add_extra`, Nummern ab `KINDS.size()`, Zugriff über `Props.info`).
   Verwandelt laufen sie etwas langsamer.
 - Sucher (rotes Stirnband) tippen mit Linksklick aus der Nähe (3,2 m) an. Treffer auf einen
   Versteckten = gefunden, er sucht ab dann mit. Ein echtes Objekt antippen = 2 s Pause.
