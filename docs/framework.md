@@ -343,7 +343,7 @@ Tests: `godot --headless --path . --script tools/emote_test.gd`.
 Damit man einen Modus beim ersten Spielen sofort versteht (Konzept: `docs/konzept-verstaendlichkeit.md`,
 Variante A), gibt es eine eigene Schicht `minigames/shared/game_help.gd`. Sie liegt über dem HUD eines
 Minispiels, ändert keine Regeln, schickt nichts übers Netz und gehört nicht zum Kern. Eingebaut in
-Mongo-Küche, Stichfest, Piratenschiffe, Mongo-Imbiss, Mongo-Börse und Ritterturnier.
+Mongo-Küche, Stichfest, Piratenschiffe, Mongo-Imbiss, Mongo-Börse, Ritterturnier und Brückenbauer.
 
 ```gdscript
 const GameHelp := preload("res://minigames/shared/game_help.gd")

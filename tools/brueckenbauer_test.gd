@@ -5,7 +5,9 @@ extends Node
 ## Geprüft: Anmeldung, Kosten und Bauschritte, Statik (Pfeiler, Streben, Felder, Löcher, Angesägtes),
 ## die Bauweisen der Bots, Raster und Mausfeld, Bauen mit Holzgrenze, Sägen (Grenzen, Sperre kurz
 ## vor Schluss), Reparieren, eine ganze Partie bis zur Rangliste, Termiten, Verlassen, Zeitablauf,
-## der Bot und 12 Spieler.
+## der Bot und 12 Spieler. Dazu die Bauteile (Brett, Balken, Strebe, Pfeiler) mit Preis, Tausch und
+## Reparatur, Abreißen per Bauteil, Färbung schon beim Bau, Geisterbild, Holzstücke mit Kostenvorschau,
+## Auswahl per Mausrad und Karte, Vorhersage und die kurze Hinweiszeile.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/brueckenbauer/brueckenbauer.tscn")
@@ -36,7 +38,9 @@ func _ready() -> void:
 	_test_statics()
 	_test_plans()
 	_test_geometry()
+	_test_tools()
 	await _test_build()
+	await _test_tool_game()
 	await _test_saw()
 	await _test_full_game()
 	await _test_termites()
@@ -44,7 +48,7 @@ func _ready() -> void:
 	await _test_timeout()
 	await _test_bot()
 	await _test_twelve()
-	_check(_done.size() == 13, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 15, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("brueckenbauer_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -223,6 +227,58 @@ func _test_geometry() -> void:
 	_done.append("geometry")
 
 
+func _test_tools() -> void:
+	var grid := Rules.empty_grid()
+	_check(Rules.tool_cost(Rules.Tool.PLANK) == 1 and Rules.tool_cost(Rules.Tool.DECK_BEAM) == 2, "Fahrbahn kostet 1 bzw. 2")
+	_check(Rules.tool_cost(Rules.Tool.BRACE) == 2 and Rules.tool_cost(Rules.Tool.PILLAR) == 2 * (Rules.ROWS - 1), "Strebe 2, Pfeiler 4")
+	_check(Rules.TOOLS.size() == 4 and Rules.TOOL_NAMES.size() == 4 and Rules.TOOL_INFO.size() == 4, "vier Bauteile mit Namen")
+	# Jedes Bauteil setzt sich in seine Reihe, egal wo in der Spalte die Maus ist
+	for row in Rules.ROWS:
+		_check(Rules.place_steps(grid, Rules.Tool.PLANK, row, 3) == [[0, 3, PLANK, 1]], "Brett geht auf die Fahrbahn (Reihe %d)" % row)
+		_check(Rules.place_steps(grid, Rules.Tool.BRACE, row, 3) == [[1, 3, BEAM, 2]], "Strebe unter die Fahrbahn (Reihe %d)" % row)
+	var pillar := Rules.place_steps(grid, Rules.Tool.PILLAR, 0, 4)
+	_check(pillar.size() == Rules.ROWS - 1 and Rules.steps_cost(pillar) == 4, "Pfeiler: alle Reihen darunter für 4")
+	_check(Rules.is_pillar(Rules.apply_steps(grid, pillar), 4), "Pfeiler steht bis zum Grund")
+	_check(Rules.place_steps(grid, 99, 0, 0).is_empty() and Rules.place_steps(grid, Rules.Tool.PLANK, 0, Rules.COLS).is_empty(), "ungültig")
+	# Tauschen: Brett -> Balken kostet 1, Balken -> Brett gibt 1 zurück, Gleiches nichts
+	Rules.set_cell(grid, 0, 0, PLANK, false)
+	_check(Rules.place_steps(grid, Rules.Tool.DECK_BEAM, 0, 0) == [[0, 0, BEAM, 1]], "Brett zum Balken für 1")
+	_check(Rules.place_steps(grid, Rules.Tool.PLANK, 0, 0).is_empty(), "Brett auf Brett: nichts")
+	Rules.set_cell(grid, 0, 0, BEAM, false)
+	_check(Rules.place_steps(grid, Rules.Tool.PLANK, 0, 0) == [[0, 0, PLANK, -1]], "Balken zum Brett gibt 1 zurück")
+	# Aus einer Strebe wird mit dem Pfeiler ein Pfeiler für 2
+	Rules.set_cell(grid, 1, 1, BEAM, false)
+	_check(Rules.steps_cost(Rules.place_steps(grid, Rules.Tool.PILLAR, 2, 1)) == 2, "Strebe zum Pfeiler für 2")
+	# Angesägtes unter der Maus wird repariert, mit jedem Bauteil
+	Rules.set_cell(grid, 0, 2, PLANK, true)
+	for tool: int in Rules.TOOLS:
+		_check(Rules.place_steps(grid, tool, 0, 2) == [[0, 2, PLANK, Rules.REPAIR_COST]], "Reparieren mit Bauteil %d" % tool)
+	Rules.set_cell(grid, 1, 5, BEAM, true)
+	var fix := Rules.place_steps(grid, Rules.Tool.PILLAR, 0, 5)
+	_check(fix.size() == 2 and Rules.steps_cost(fix) == Rules.REPAIR_COST + 2, "Pfeiler über angesägter Strebe: reparieren und ergänzen")
+	# Abreißen trifft, was das Bauteil belegt
+	_check(Rules.take_cells(grid, Rules.Tool.PILLAR, 1) == [[1, 1]], "Abreißen: nur Belegtes")
+	_check(Rules.take_cells(grid, Rules.Tool.PLANK, 0) == [[0, 0]], "Abreißen: Fahrbahn auch als Balken")
+	_check(Rules.take_cells(grid, Rules.Tool.BRACE, 7).is_empty(), "Abreißen: leer")
+	# Färbung: Pfeiler grün (0), Balken unten ohne Wirkung naturfarben (-1), Fahrbahn nach Feld
+	var plan := Rules.plan_grid(Rules.bot_plans()[0])
+	_check(Rules.piece_stress(plan, 1, 2) == 0.0 and Rules.piece_stress(plan, 2, 5) == 0.0, "Pfeiler ohne Last")
+	_check(Rules.holds(Rules.piece_stress(plan, 0, 0)), "Fahrbahn hält")
+	var lone := Rules.empty_grid()
+	Rules.set_cell(lone, 2, 3, BEAM, false)
+	_check(Rules.piece_stress(lone, 2, 3) < 0.0, "Balken unten allein trägt nichts")
+	# Vorhersage
+	_check(Rules.forecast(Rules.empty_grid())[1] == 2, "ohne Brücke rot")
+	_check(Rules.forecast(plan)[1] < 2 and Rules.forecast(plan)[0].contains("kommt"), "Bauweise kommt an")
+	var planks := Rules.empty_grid()
+	for col in Rules.COLS:
+		Rules.set_cell(planks, 0, col, PLANK, false)
+	_check(Rules.forecast(planks)[1] == 2 and Rules.forecast(planks)[0].contains("Feld 1"), "nur Bretter: bricht (%s)" % [Rules.forecast(planks)])
+	Rules.set_cell(plan, 0, 6, Rules.Part.EMPTY, false)
+	_check(Rules.forecast(plan)[0].contains("Loch") and Rules.forecast(plan)[0].contains("7"), "Loch bei Feld 7")
+	_done.append("tools")
+
+
 # --- Partie --------------------------------------------------------------------------
 
 func _test_build() -> void:
@@ -275,6 +331,128 @@ func _test_build() -> void:
 	_check(Rules.part_at(game._grids[3], 0, 0) == Rules.Part.EMPTY, "nach der Bauzeit kein Bau")
 	await _stop(game)
 	_done.append("build")
+
+
+## Bauen mit Bauteilen wie ein Spieler: Auswahl, Klick, Vorschau, Anzeigen.
+func _test_tool_game() -> void:
+	var game := _start(3)
+	game._help.clear()
+	await _physics(3)
+	_check(game._tool == Rules.Tool.PLANK and game._tool_bar.selected == Rules.Tool.PLANK, "zuerst das Brett")
+	_check(game._tool_bar.visible and game._wood_bar.visible and game._forecast_label.visible, "Bauteile, Holz und Vorhersage zu sehen")
+	# Mausrad und Karte wählen
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	game._unhandled_input(wheel)
+	_check(game._tool == Rules.Tool.DECK_BEAM, "Mausrad runter: nächstes Bauteil")
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	game._unhandled_input(wheel)
+	game._unhandled_input(wheel)
+	_check(game._tool == Rules.Tool.PILLAR, "Mausrad hoch: rundherum")
+	game._tool_bar.picked.emit(Rules.Tool.BRACE)
+	_check(game._tool == Rules.Tool.BRACE and game._tool_bar.selected == Rules.Tool.BRACE, "Karte anklicken wählt")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = game._tool_bar.card_rect(3).get_center()
+	game._tool_bar._gui_input(click)
+	_check(game._tool == Rules.Tool.PILLAR, "Klick auf die Pfeiler-Karte")
+	# Karten passen ins Bild, über die Hinweiszeile, und verdecken die Brücke nicht
+	var bar := game._tool_bar.get_global_rect()
+	_check(Rect2(0, 0, 1280, 720).encloses(bar), "Bauteile passen nicht ins Bild: %s" % bar)
+	_check(bar.end.y <= game._view_label.get_global_rect().position.y + 1.0, "Bauteile über der Hinweiszeile")
+	var z := Rules.lane_z(0, 3)
+	var bottom := game._camera.unproject_position(Vector3(0.0, -Rules.ROWS * Rules.CELL_H, z + Rules.ROAD_WIDTH / 2.0))
+	_check(bottom.y < bar.position.y, "Brücke endet über den Bauteilen (%s / %s)" % [bottom, bar])
+	_check(Rect2(0, 0, 1280, 720).encloses(game._wood_bar.get_global_rect()), "Holzanzeige im Bild")
+	# Pfeiler über den Server setzen: beide Balken auf einmal, 4 Holz
+	game._server_place(1, Rules.Tool.PILLAR, 0, 3)
+	_check(Rules.is_pillar(game._grids[1], 3) and game._wood[1] == Rules.WOOD - 4, "Pfeiler gesetzt (%d Holz)" % game._wood[1])
+	game._server_place(1, Rules.Tool.PILLAR, 0, 3)
+	_check(game._wood[1] == Rules.WOOD - 4, "doppelt setzen kostet nichts")
+	game._server_place(1, Rules.Tool.PLANK, 2, 3)
+	_check(Rules.part_at(game._grids[1], 0, 3) == PLANK and game._wood[1] == Rules.WOOD - 5, "Brett aus jeder Reihe der Spalte")
+	game._server_place(1, 42, 0, 0)
+	_check(game._wood[1] == Rules.WOOD - 5, "unbekanntes Bauteil")
+	# Zu wenig Holz: alles oder nichts
+	game._wood[1] = 3
+	game._server_place(1, Rules.Tool.PILLAR, 0, 6)
+	_check(Rules.part_at(game._grids[1], 1, 6) == Rules.Part.EMPTY and game._wood[1] == 3, "Pfeiler ohne genug Holz: gar nichts")
+	game._wood[1] = Rules.WOOD - 5
+	# Abreißen mit dem Pfeiler nimmt den ganzen Pfeiler, Holz zurück
+	game._server_take(1, Rules.Tool.PILLAR, 3)
+	_check(not Rules.is_pillar(game._grids[1], 3) and Rules.part_at(game._grids[1], 0, 3) == PLANK and game._wood[1] == Rules.WOOD - 1,
+			"Pfeiler abgerissen, Brett bleibt")
+	game._server_take(2, Rules.Tool.PLANK, 3)
+	_check(Rules.part_at(game._grids[1], 0, 3) == PLANK, "fremde Brücke nicht abreißen")
+	# Über die echten RPC-Namen (Host ruft direkt auf)
+	game.rpc_server(&"_rpc_place", Rules.Tool.BRACE, 1, 4)
+	_check(Rules.is_brace(game._grids[1], 4), "RPC setzt Strebe")
+	game.rpc_server(&"_rpc_take", Rules.Tool.BRACE, 4)
+	_check(Rules.part_at(game._grids[1], 1, 4) == Rules.Part.EMPTY, "RPC reißt ab")
+	await _physics(1)
+	# Färbung schon beim Bau: nur Bretter -> rot, Pfeiler grün; Loch rot markiert
+	for col in Rules.COLS:
+		game._server_place(1, Rules.Tool.PLANK, 0, col)
+	await _physics(1)
+	var deck: MeshInstance3D = game._pieces[1][Rules.index(0, 0)].get_child(0)
+	_check(deck.material_override == game._look.wood_bad, "Bretter allein: rot beim Bau")
+	game._server_place(1, Rules.Tool.PILLAR, 0, 2)
+	game._server_place(1, Rules.Tool.PILLAR, 0, 5)
+	await _physics(1)
+	deck = game._pieces[1][Rules.index(0, 0)].get_child(0)
+	var post: MeshInstance3D = game._pieces[1][Rules.index(2, 2)].get_child(0)
+	_check(deck.material_override == game._look.wood_warn and post.material_override == game._look.wood_good, "zwei Pfeiler: Fahrbahn gelb (knapp), Pfeiler grün")
+	game._server_place(1, Rules.Tool.DECK_BEAM, 0, 0)
+	game._server_place(1, Rules.Tool.DECK_BEAM, 0, 1)
+	await _physics(1)
+	deck = game._pieces[1][Rules.index(0, 0)].get_child(0)
+	_check(deck.material_override == game._look.wood_good, "mit Balken als Fahrbahn: grün")
+	_check(game._forecast_label.text.contains("kommt"), "Vorhersage: kommt an (%s)" % game._forecast_label.text)
+	game._server_take(1, Rules.Tool.PLANK, 6)
+	await _physics(2)
+	_check(game._look.hole_marks[6].visible and not game._look.hole_marks[5].visible, "Loch rot markiert")
+	_check(game._forecast_label.text.contains("Loch"), "Vorhersage: Loch (%s)" % game._forecast_label.text)
+	# Maus über Spalte 6 mit dem Brett: Geisterbild, Kosten blinken in der Holzanzeige, Text am Zeiger
+	game._select_tool(Rules.Tool.PLANK)
+	var center := Rules.cell_center(2, 6)
+	var screen := game._camera.unproject_position(Vector3(center.x, center.y, z + Rules.ROAD_WIDTH / 2.0))
+	Input.warp_mouse(screen)
+	get_viewport().warp_mouse(screen)
+	await _physics(2)
+	if game._hover.x == 6:
+		_check(game._preview == [[0, 6, PLANK, 1]], "Vorschau: Brett (%s)" % [game._preview])
+		_check(game._look.ghost_node.get_child_count() == 1, "Geisterbild zu sehen")
+		_check(game._wood_bar.preview == 1 and game._wood_bar.spend_count() == 1, "Holzanzeige zeigt die Kosten")
+		_check(game._cursor_label.visible and game._cursor_label.text.contains("1 Holz"), "Zeiger: %s" % game._cursor_label.text)
+		game._wood[1] = 0
+		await _physics(2)
+		_check(game._wood_bar.missing_count() == 1 and game._cursor_label.text.contains("zu wenig"), "zu wenig Holz gezeigt")
+		var ghost: MeshInstance3D = game._look.ghost_node.get_child(game._look.ghost_node.get_child_count() - 1).get_child(0)
+		_check(ghost.material_override == game._look.ghost_poor, "Geisterbild grau ohne Holz")
+		game._wood[1] = 10
+	else:
+		print("Hinweis: Maus lässt sich ohne Fenster nicht setzen, Vorschau über _hover geprüft")
+		game._hover = Vector2i(6, 2)
+	# Vorschau ohne Maus: direkt gesetztes Feld
+	game._preview = Rules.place_steps(game._grids[1], Rules.Tool.PLANK, 2, 6)
+	game._show_ghost(z, 1)
+	_check(game._look.ghost_node.get_child_count() >= 1, "Geisterbild (direkt)")
+	# Kurze Hinweiszeile, Karten bleiben bei fremden Brücken weg
+	_check(game._hint_label.text.length() <= 90, "Hinweiszeile zu lang: %s" % game._hint_label.text)
+	game._view = 1
+	await _physics(2)
+	_check(not game._tool_bar.visible and game._wood_bar.visible, "bei fremden Brücken keine Bauteile")
+	_check(game._hint_label.text.contains("ansägen"), "Hinweis zum Ansägen")
+	game._time_left = 0.0
+	await _physics(3)
+	_check(not game._tool_bar.visible and not game._wood_bar.visible and game._look.ghost_node.get_child_count() == 0 \
+			or game._look.ghost_node.get_children().all(func(n: Node) -> bool: return n.is_queued_for_deletion()), "Fahrt: Bauanzeigen weg")
+	deck = game._pieces[1][Rules.index(0, 0)].get_child(0)
+	_check(deck.material_override == game._look.wood_ok, "in der Fahrt naturfarben")
+	await _stop(game)
+	_done.append("tool_game")
 
 
 func _test_saw() -> void:
