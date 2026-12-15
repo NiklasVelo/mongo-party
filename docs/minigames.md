@@ -741,6 +741,7 @@ Kartenspiel mit Stichansage an einem runden Tisch auf einem Schiffsdeck (Kennung
 für Mongo Party angepasst.
 
 - **Hilfen im Spiel:** Startmeldung, beim ersten Mal eine Karte mit Ansage, Spielregeln und Wertung; in der Ansage-Phase steht die Wertung unten („Genau getroffen: 10 + 5 je Stich · daneben: −5 je Stich · Ansage 0: ±10 je Karte“). Über der Punktliste eine Legende, die eigene Zeile wird grün bei genau erreichter Ansage, rot bei zu vielen Stichen. Töne: „du bist dran“ (pieps), eigener Stich (richtig), Rundenende (gong).
+- **Anzeige-Hilfen (ändern keine Regel):** Über den Ansage-Knöpfen steht „Wie viele Stiche glaubst du in dieser Runde zu gewinnen?“ mit einem Satz, was ein Stich ist. Mit der Maus über einer Karte (Hand oder Tisch) erscheint sofort ihre Regel (`CardDeck.card_hint`); beim Papagei auf dem Tisch auch, als was er zählt. Die Karte, die den Stich gerade gewinnt, liegt auf einem leuchtenden Rahmen; in der eigenen Hand leuchten die erlaubten Karten, die ihn nach dem aktuellen Stand gewinnen würden („gewinnt“). Beides rechnen `CardDeck.winning_index`/`would_win` mit `evaluate`, also genau wie die Wertung des Servers; hinfällige Stiche (Kraken, Wal ohne Zahl) leuchten nicht.
 - **Spieler:** 2 bis 12, nur solo. Alle sitzen in Sesseln um den Tisch (Sitzordnung nach ID, auf
   allen Rechnern gleich); die Kamera schaut von hinter dem eigenen Platz steil auf den Tisch,
   Zuschauer vom Platz des ersten Spielers.
@@ -779,7 +780,8 @@ für Mongo Party angepasst.
   Gegangene behält seine Punkte, die übrigen spielen weiter.
 - **Bots:** siehe `docs/bots.md`.
 - Tests: `godot --headless --path . res://tools/stichfest_test.tscn` (Regeln, Punkte, ganzer
-  Ablauf, ungültige Eingaben, Abgänge, Zeitablauf, Bild mit 12 Spielern), über das Netz
+  Ablauf, ungültige Eingaben, Abgänge, Zeitablauf, Bild mit 12 Spielern, Leuchten gegen die
+  Stichwertung an 3000 zufälligen Stichen, Tooltips in Hand und Tisch), über das Netz
   `tools/stichfest_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Leck im U-Boot
