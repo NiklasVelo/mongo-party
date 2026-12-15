@@ -808,6 +808,7 @@ func _static_box(center: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
 func _burst(pos: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.explosiveness = 1.0
 	p.amount = 30
 	p.lifetime = 0.9

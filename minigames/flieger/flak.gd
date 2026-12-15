@@ -168,6 +168,7 @@ func _particles(pos: Vector3, amount: int, lifetime: float, mat: Material, speed
 		speed_max: float, scale_min: float, scale_max: float) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.amount = amount
 	p.lifetime = lifetime
 	p.explosiveness = 0.95

@@ -1242,6 +1242,7 @@ func _build_wind_particles() -> void:
 func _spawn_feathers(pos: Vector3, amount: int) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.explosiveness = 0.95
 	p.amount = amount
 	p.lifetime = 1.4

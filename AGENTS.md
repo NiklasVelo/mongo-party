@@ -130,6 +130,9 @@ Wichtige Muster:
   Kompilierung friert unter Windows (Direct3D 12) das Bild ein (war der Checkpoint-Hänger im
   Jump and Run). Features beim Laden setzen und später nur Werte ändern; Effekt-Varianten
   stehen in `core/shader_warmup.gd` (dort ergänzen, falls eine neue dazukommt).
+- **Einmal-Partikel** (`one_shot`) vor `add_child` auf `emitting = false` setzen (oder vorher an den
+  Platz stellen), erst nach dem Versetzen `emitting = true`: `CPUParticles3D.new()` steht auf
+  `emitting = true` und pufft sonst am Ursprung (Kartenmitte). Prüft `tools/partikel_pruefen.py`.
 - Mausempfindlichkeit immer mit `Settings.mouse("third_person"|"first_person"|"flight"|"kart")`
   multiplizieren (Spieler stellt sie im Einstellungsfenster ein).
 - Tasten nie fest abfragen (`KEY_E`, `MOUSE_BUTTON_LEFT`), sondern über InputMap-Aktionen
