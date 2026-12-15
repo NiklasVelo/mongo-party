@@ -69,7 +69,7 @@ func _test_info() -> void:
 	if info == null:
 		return
 	_check(info.mutations.is_empty(), "Rocket Mongos hat keine Mutation mehr")
-	_check(Arena.GOAL_HEIGHT >= 8.0 and Arena.GOAL_DEPTH >= 6.0, "Tore zu klein")
+	_check(Arena.GOAL_HEIGHT >= 11.0 and Arena.GOAL_DEPTH >= 6.0, "Tore zu klein")
 	_check(CarPhysics.BOOST_REGEN < 3.2 and CarPhysics.BOOST_REGEN > 2.5, "Boost-Nachfüllen nicht 25–30 %% langsamer")
 	_check(Arena.BIG_PAD_BOOST == 100.0 and Arena.SMALL_PAD_BOOST == 25.0, "Boostfelder verändert")
 	_check(not info.supports_solo and info.supports_teams and info.max_teams == 2, "nur zwei Teams")
@@ -133,6 +133,34 @@ func _test_arena() -> void:
 			_check(absf(p.x) < arena.width * 0.5 - 2.0 and absf(p.z) < arena.length * 0.5 - 2.0
 					and absf(p.x) + absf(p.z) < arena.width * 0.5 + arena.length * 0.5 - Arena.CHAMFER - 2.0,
 					"%d Spieler: Boostfeld %s außerhalb" % [count, p])
+	# Große Tore: Rahmen, Ecken und Wände passen zusammen, beide Tore gleich
+	for count in range(2, 13):
+		var arena := Arena.new()
+		arena.setup(count)
+		var r := BallPhysics.RADIUS
+		var gw := arena.goal_width * 0.5
+		var hl := arena.length * 0.5
+		_check(arena.goal_width >= 22.0, "%d Spieler: Tor nur %.1f m breit" % [count, arena.goal_width])
+		_check(Arena.WALL_HEIGHT > Arena.GOAL_HEIGHT, "Glaswand niedriger als die Torlatte")
+		# Die Ecke schneidet nicht in die Tormündung, neben dem Tor bleibt Stirnwand
+		_check(arena.width * 0.5 - Arena.CHAMFER - gw > r + 0.3, "%d Spieler: Tor reicht in die Ecke" % count)
+		for sz in [-1.0, 1.0]:
+			# Sichtbar ganz im Tor (oben in der Ecke) zählt, für das richtige Tor
+			var inside := Vector3(gw - r - 0.1, Arena.GOAL_HEIGHT - r - 0.1, sz * (hl + r + 0.2))
+			_check(arena.goal_side(inside, r) == int(sz), "%d Spieler: Ball oben im Eck zählt nicht (%d)" % [count, sz])
+			var free: Array = arena.collide(inside, Vector3.ZERO, r, 0.6)
+			_check((free[0] as Vector3).distance_to(inside) < 0.01, "%d Spieler: Ball im Tor eckt an" % count)
+			# Von vorn auf Pfosten und Latte: prallt dort ab, wo sie stehen
+			var hit: Array = arena.collide(Vector3(gw, 5, sz * (hl - r)), Vector3(0, 0, sz * 10), r, 0.6)
+			_check(hit[1].z * sz < 0.0, "%d Spieler: Pfosten fehlt (%d)" % [count, sz])
+			hit = arena.collide(Vector3(0, Arena.GOAL_HEIGHT, sz * (hl - r)), Vector3(0, 0, sz * 10), r, 0.6)
+			_check(hit[1].z * sz < 0.0, "%d Spieler: Latte fehlt (%d)" % [count, sz])
+			# Knapp unter der Latte und neben dem Pfosten ist frei
+			hit = arena.collide(Vector3(gw - r - 0.5, Arena.GOAL_HEIGHT - r - 0.5, sz * (hl - 1.0)), Vector3(0, 0, sz * 10), r, 0.6)
+			_check(hit[1].z * sz > 9.0, "%d Spieler: Torecke zu (%d)" % [count, sz])
+			# Über der Latte ist Wand
+			hit = arena.collide(Vector3(0, Arena.GOAL_HEIGHT + r + 0.5, sz * (hl - 1.0)), Vector3(0, 0, sz * 10), r, 0.6)
+			_check(hit[1].z * sz < 0.0, "%d Spieler: über dem Tor keine Wand (%d)" % [count, sz])
 	var arena := Arena.new()
 	arena.setup(6)
 	var r := BallPhysics.RADIUS
