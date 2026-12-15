@@ -41,6 +41,9 @@ func _ready() -> void:
 	for def in Champions.all():
 		row.add_child(_make_card(def))
 	_team_line = _label("", 18, Color(1, 1, 1, 0.9))
+	# Lange Namen (bis zu sechs je Team) brechen um, statt das Fenster zu verbreitern
+	_team_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_team_line.custom_minimum_size = Vector2(Champions.all().size() * (CARD_WIDTH + 12.0) - 12.0, 0.0)
 	column.add_child(_team_line)
 	refresh()
 
