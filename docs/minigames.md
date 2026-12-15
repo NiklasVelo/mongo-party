@@ -1966,7 +1966,7 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 - **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten
   beiden mit je einem Flugzeug weniger), abwechselnd
   aus Ost und West, leicht schräg. Bomber (zweimotorig, 10 Treffer, 3 Punkte) fliegen im Keil auf
-  150–250 m, jede dritte Welle sind es Jäger (4 Treffer, 2 Punkte, schneller, schlingern). Bahnen
+  150–250 m, jede dritte Welle sind es Jäger (4 Treffer, 4 Punkte, schneller, schlingern). Bahnen
   sind Funktionen der Spielzeit; ohne Licht sind sie fast schwarz und matt, kaum mehr als ein
   Schattenriss vor Mond und Wolken mit ganz schwach glimmenden Auspuffflammen, aber zu hören (3D-Motorbrummen). Im Lichtkegel leuchtet die Haut
   silbrig auf (für **alle** Teams, Licht hilft also auch dem Gegner). Wer an der Flak sitzt, sieht
@@ -1986,9 +1986,11 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   Stützstellen): weicher Rand, längs gesehen hell, Vorwärtsstreuung (gegen die Lampe heller), Dunst
   schluckt mit der Entfernung, ziehende Schwaden. So ist der Kegel von jeder Seite rund, auch am
   Glas und an der Spitze. Dazu ein echtes `SpotLight3D` und ein Blendfleck, wenn man in die Lampe schaut.
+- **Licht-Bonus:** War das Flugzeug beim Abschuss im Licht eines Teamkameraden (nicht des
+  Schützen selbst), gibt es `Rules.LIGHT_BONUS` = 2 Punkte extra (Bomber 5, Jäger 6).
 - **Richten:** mit den Bewegungstasten wie an den Handrädern: **A/D** schwenken, **W/S** heben und
   senken, **rechte Maustaste** gedrückt fein. Das Gerät läuft mit Trägheit an und aus (Flak flott,
-  Scheinwerfer träge); die Handräder drehen sich mit, dazu Kurbelgeräusch. Bots richten weiter auf
+  Scheinwerfer träger, 1,12/0,8 rad/s); die Handräder drehen sich mit, dazu Kurbelgeräusch. Bots richten weiter auf
   ein Ziel.
 - **Schein-Flak:** Alle paar Sekunden schießt jenseits der Wälder eine unsichtbare Batterie einen
   Feuerstoß (Leuchtspuren, ferner Knall) auf einen Verband oder ins Blaue. Jeder Rechner würfelt
