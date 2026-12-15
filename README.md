@@ -69,3 +69,4 @@ Für KI-Agenten gilt zusätzlich [AGENTS.md](AGENTS.md).
 | [docs/release.md](docs/release.md) | Bauen, Version, Release, experimenteller Build, Server betreiben |
 | [docs/kosmetik.md](docs/kosmetik.md), [docs/emotes.md](docs/emotes.md), [docs/klavier.md](docs/klavier.md) | Kosmetik, Emotes, Klavierstücke anlegen |
 | [docs/tests.md](docs/tests.md), [docs/bots.md](docs/bots.md) | Test-Suite, Testbots |
+| [docs/panzer.md](docs/panzer.md) | Panzer-Vorlage (Modell, Fahrmodell, Lackierungen) für Panzermodi |

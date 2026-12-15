@@ -6,8 +6,8 @@
 script = ExtResource("1_info")
 id = "kaiju_alarm"
 title = "Kaiju-Alarm"
-description = "Einer ist ein riesiges Monster und zertrampelt die Stadt, alle anderen sind die Armee mit Panzern, Jets und einem Mecha. Fällt die Stadt oder das Monster?"
-controls = "{move} laufen · Maus zielen · Monster: {primary} Prankenhieb, {aim} Atomstrahl, {jump} Stampfen · Armee: {primary} schießen, {interact} in Panzer/Jet steigen, Mecha: zu dritt auf die Plattform"
+description = "Einer ist ein riesiges Monster und zertrampelt die Stadt, alle anderen sind die Armee mit Panzern, Flugzeugen und einem Mecha. Fällt die Stadt oder das Monster?"
+controls = "{move} laufen · Maus zielen · Monster: {primary} Prankenhieb, {aim} Atomstrahl, {jump} Stampfen · Armee: {primary} schießen, {interact} in Panzer, Flugzeug oder Mecha steigen · Panzer: {move} fahren, Maus dreht den Turm · Flugzeug: Maus zeigt den Kurs"
 scene_path = "res://minigames/kaiju_alarm/kaiju_alarm.tscn"
 supports_solo = true
 supports_teams = false

@@ -1,20 +1,30 @@
 extends Minigame
 ## Kaiju-Alarm: Ein Spieler ist ein riesiges Monster und zertrampelt eine Stadt, alle anderen sind
-## die Armee: Soldaten zu Fuß, dazu Panzer und Jets zum Einsteigen und ein Mecha, der nur startet,
-## wenn bis zu drei Soldaten zugleich auf seiner Plattform stehen. Das Monster gewinnt, wenn genug
-## von der Stadt kaputt ist, die Armee, wenn es fällt. Bei Zeitablauf gewinnt, wer näher dran ist.
-## Nur solo (einer gegen alle).
+## die Armee: Soldaten zu Fuß, dazu Panzer, Flugzeuge und ein Mecha zum Einsteigen (je einer allein).
+## Das Monster gewinnt, wenn genug von der Stadt kaputt ist, die Armee, wenn es fällt. Bei
+## Zeitablauf gewinnt, wer näher dran ist. Nur solo (einer gegen alle).
 ##
-## Netz: Laufen ist client-autoritativ (AvatarSync), Jets fliegt der eigene Rechner selbst. Alles
-## andere entscheidet der Server: Er prüft jeden Schuss und jeden Angriff (Abklingzeit, Einheit,
-## Reichweite, Häuser im Weg) mit den zuletzt gemeldeten Positionen, rechnet Schaden an Monster,
-## Häusern und Einheiten und schickt Schüsse, Angriffe, Häuser (gebündelt), Einheiten und Fahrzeuge
-## an alle. Die Stadt baut jeder Rechner aus der Rundensaat selbst (kaiju_rules.gd).
+## Fahrzeuge: Panzer sind die Panzer-Vorlage (minigames/shared/tank/, docs/panzer.md: Fahren mit
+## Schwung, Turm zielt mit der Maus, Lackierungen), Flugzeuge fliegen wie im Minispiel „Flieger“
+## (minigames/shared/plane_flight.gd) und zeigen beim Einsteigen das Flugzeug aus der Kosmetik des
+## Spielers (Biplane). Freie Fahrzeuge in Reichweite leuchten grün.
+##
+## Netz: Laufen, Fahren und Fliegen sind client-autoritativ (AvatarSync: Position und Richtung),
+## dazu meldet der Fahrer 10-mal je Sekunde Turm und Rohr bzw. Lage des Flugzeugs (_rpc_pose, nur
+## Optik). Alles andere entscheidet der Server: Er prüft jeden Schuss und jeden Angriff (Abklingzeit,
+## Einheit, Reichweite, Häuser im Weg) mit den zuletzt gemeldeten Positionen, rechnet Schaden an
+## Monster, Häusern und Einheiten und schickt Schüsse, Angriffe, Häuser (gebündelt), Einheiten und
+## Fahrzeuge an alle. Die Stadt baut jeder Rechner aus der Rundensaat selbst (kaiju_rules.gd).
 
 const BotLevel := preload("res://core/bot_level.gd")
 const Explosion := preload("res://core/explosion.gd")
 const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
 const Look := preload("res://minigames/kaiju_alarm/kaiju_look.gd")
+const TankScene := preload("res://minigames/shared/tank/tank_vehicle.tscn")
+const TankVehicle := preload("res://minigames/shared/tank/tank_vehicle.gd")
+const TankDrive := preload("res://minigames/shared/tank/tank_drive.gd")
+const TankSkins := preload("res://minigames/shared/tank/tank_skins.gd")
+const PlaneFlight := preload("res://minigames/shared/plane_flight.gd")
 
 const FOOT := Rules.Unit.FOOT
 const TANK := Rules.Unit.TANK
@@ -27,8 +37,20 @@ const BUILDING_SYNC := 0.1
 const PROTECT_TIME := 2.0
 ## Kleine Nachsicht bei Abklingzeiten (Paketlaufzeit schwankt)
 const COOLDOWN_SLACK := 0.12
-## Wo die Figur im Fahrzeug sitzt (vor der Drehung)
-const SEAT := { TANK: Vector3(0, 1.75, 0.3), JET: Vector3(0, 1.25, -1.6), MECHA: Vector3(0, 7.2, -0.9) }
+## Wo die Figur im Mecha sitzt (vor der Drehung); im Panzer sitzt sie in der Luke (TankVehicle),
+## im Flugzeug sitzt Biplane.character
+const MECHA_SEAT := Vector3(0, 7.2, -0.9)
+## So oft meldet der Fahrer Turm/Rohr bzw. die Lage des Flugzeugs (s)
+const POSE_SYNC := 0.1
+## Farbe der geparkten Fahrzeuge, ihrer Schilder (grün: hier einsteigen)
+const PARKED_COLOR := Color(0.85, 0.8, 0.2)
+const LABEL_COLOR := Color(1, 0.95, 0.6)
+const LABEL_BOARD := Color(0.45, 1.0, 0.5)
+## Lebensbalken des Monsters: Farbe und Lage (oben in der Mitte)
+const HP_COLOR := Color(0.85, 0.15, 0.12)
+const HP_BAR_Y := 56.0
+## Ein geparktes Flugzeug steht so hoch (Räder am Boden)
+const PLANE_GROUND_Y := 1.45
 
 ## Nur zum Testen: dieser Spieler wird Monster (sonst entscheidet die Rundensaat)
 var forced_monster := -1
@@ -49,6 +71,8 @@ var _unit_hp := {}
 var _damage := {} # Spieler-ID -> Schaden am Monster
 var _tanks: Array[Dictionary] = [] # { pos, yaw, driver, ready }
 var _jets: Array[Dictionary] = [] # { spot, driver, ready }
+var _tank_skin := {} # Spieler-ID -> Lackierung (tank_skins.gd), sonst TankSkins.default_for
+var _pose := {} # Spieler-ID -> Vector2: Panzer (Turm relativ, Rohr), Flugzeug (Nase, Rollen)
 var _mecha := { "driver": -1, "ready": true }
 var _running := false
 var _game_over := false
@@ -67,8 +91,6 @@ var _respawn_at := {}
 var _protect_until := {}
 var _fuel := {}
 var _vehicle_wait := {} # "tank0", "jet1", "mecha" -> _elapsed, ab wann wieder bereit
-var _pad_time := 0.0
-var _pad_since := {} # Spieler-ID -> _elapsed, seit wann auf der Plattform
 
 # Alle Rechner: Anzeige
 var _world: Node3D
@@ -77,6 +99,8 @@ var _building_nodes: Array[Node3D] = []
 var _tank_nodes: Array[Node3D] = []
 var _jet_nodes: Array[Node3D] = []
 var _mecha_node: Node3D
+var _parked_labels := {} # "tank0", "jet1", "mecha" -> Label3D
+var _board_key := "" # Fahrzeug, in das man gerade einsteigen könnte (leuchtet)
 var _vehicle_nodes := {} # Spieler-ID -> Node3D an der Figur
 var _tracers: Array[MeshInstance3D] = []
 var _tracer_next := 0
@@ -88,14 +112,25 @@ var _camera: ThirdPersonCamera
 var _camera_mode := -2
 var _local_cd := [0.0, 0.0, 0.0] # Monster: Hieb, Strahl, Stampfen
 var _local_fire_cd := 0.0
-var _jet_heading := 0.0
+var _flight: PlaneFlight # eigenes Flugzeug
+var _flight_time := 0.0
+var _autopilot := false
+var _pose_timer := 0.0
+## Zuletzt gewählte Lackierung des eigenen Panzers (bleibt für die nächsten Runden)
+static var _my_tank_skin := ""
 var _status_label: Label
 var _center_label: Label
 var _perk_label: Label
 var _hint_label: Label
 var _cross: Label
 var _hp_fill: ColorRect
+var _hp_trail: ColorRect
+var _hp_back: ColorRect
 var _hp_label: Label
+var _hp_flash := 0.0
+var _hp_trail_frac := 1.0
+var _hp_offsets := Vector4.ZERO # Ränder des Balkens (links, rechts, oben, unten) ohne Wackeln
+var _aim_mark: Control
 var _city_fill: ColorRect
 var _city_label: Label
 var _feed: VBoxContainer
@@ -107,8 +142,7 @@ var _bot_think := 0.0
 var _bot_fire_wait := 0.0
 var _bot_target := -1 # Monster: Haus, auf das es zuläuft
 var _bot_target_since := 0.0
-var _bot_pad_since := -1.0
-var _bot_pad_skip_until := 0.0
+var _bot_break_until := 0.0
 var _bot_wp := Vector3.ZERO
 var _bot_wp_goal := Vector3.INF
 var _bot_wp_time := 0.0
@@ -233,18 +267,19 @@ func _process(delta: float) -> void:
 		for i in 3:
 			_local_cd[i] = maxf(0.0, _local_cd[i] - delta)
 	_update_local(delta)
-	_update_vehicle_looks()
+	_update_vehicle_looks(delta)
+	_update_boarding()
 	if _camera:
 		_update_camera()
 		_update_hud(delta)
 
 
 func _physics_process(delta: float) -> void:
+	_physics_local(delta)
 	if not (is_server() and _running and not _game_over):
 		return
 	_tick_trample(delta)
 	_tick_units(delta)
-	_tick_mecha_pad(delta)
 	_sync_timer -= delta
 	if _sync_timer <= 0.0:
 		_sync_timer = BUILDING_SYNC
@@ -430,37 +465,150 @@ func _rpc_interact() -> void:
 	_server_interact(get_sender_id())
 
 
-## Einsteigen (Panzer, Jet) oder aussteigen.
+## Einsteigen (Panzer, Flugzeug, Mecha; jeweils allein) oder aussteigen.
 func _server_interact(id: int) -> void:
 	if not is_server() or not _running or _game_over or not _army.has(id):
 		return
 	var pos := _unit_pos(id)
 	match _unit[id]:
 		FOOT:
-			for i in _tanks.size():
-				var tank: Dictionary = _tanks[i]
-				if tank["ready"] and tank["driver"] < 0 and _flat_dist(pos, tank["pos"]) <= Rules.BOARD_RANGE:
-					tank["driver"] = id
-					_send_vehicles()
-					_set_unit_all(id, TANK, Rules.UNIT_HP[TANK], true, tank["pos"])
-					return
-			for i in _jets.size():
-				var jet: Dictionary = _jets[i]
-				if jet["ready"] and jet["driver"] < 0 and _flat_dist(pos, jet["spot"]) <= Rules.BOARD_RANGE + 1.5:
-					jet["driver"] = id
-					_fuel[id] = Rules.JET_FUEL
-					_send_vehicles()
-					_set_unit_all(id, JET, Rules.UNIT_HP[JET], true, jet["spot"])
-					return
+			var key := _boardable_near(pos)
+			if key == "mecha":
+				_mecha["driver"] = id
+				_send_vehicles()
+				_set_unit_all(id, MECHA, Rules.UNIT_HP[MECHA], true, Rules.MECHA_PAD)
+			elif key.begins_with("tank"):
+				var tank: Dictionary = _tanks[int(key.substr(4))]
+				tank["driver"] = id
+				_send_vehicles()
+				_set_unit_all(id, TANK, Rules.UNIT_HP[TANK], true, tank["pos"])
+			elif key.begins_with("jet"):
+				var jet: Dictionary = _jets[int(key.substr(3))]
+				jet["driver"] = id
+				_fuel[id] = Rules.JET_FUEL
+				_send_vehicles()
+				_set_unit_all(id, JET, Rules.UNIT_HP[JET], true, jet["spot"])
 		TANK:
 			for tank: Dictionary in _tanks:
 				if tank["driver"] == id:
 					tank["driver"] = -1
 					tank["pos"] = Vector3(pos.x, 0, pos.z)
+					tank["yaw"] = _avatars.get_avatar(id).facing if _avatars.get_avatar(id) else 0.0
 			_send_vehicles()
-			_set_unit_all(id, FOOT, Rules.UNIT_HP[FOOT], false, Vector3.ZERO)
+			# Neben dem Panzer aussteigen, nicht in ihm stehen bleiben
+			var avatar := _avatars.get_avatar(id)
+			var side := Vector3.RIGHT.rotated(Vector3.UP, avatar.facing if avatar else 0.0) * 2.8
+			_set_unit_all(id, FOOT, Rules.UNIT_HP[FOOT], true, _free_spot(Vector3(pos.x, 0, pos.z) + side))
 		JET:
 			_land_jet(id)
+		MECHA:
+			_mecha["driver"] = -1
+			_mecha["ready"] = false
+			_vehicle_wait["mecha"] = _elapsed + Rules.MECHA_RETURN
+			_send_vehicles()
+			_set_unit_all(id, FOOT, Rules.UNIT_HP[FOOT], true, _free_spot(Vector3(pos.x, 0, pos.z) + Vector3(0, 0, 3.5)))
+
+
+## Stelle zum Aussteigen: p selbst oder die nächste Stelle ringsum, die in keinem Haus und auf der
+## Karte liegt (der Mecha läuft durch Häuser, ein Panzer steht vielleicht an einer Wand).
+func _free_spot(p: Vector3) -> Vector3:
+	for ring in 8:
+		for k in 12:
+			var spot := p + Vector3(cos(TAU * k / 12.0), 0, sin(TAU * k / 12.0)) * (ring * 2.5)
+			spot.x = clampf(spot.x, -Rules.WORLD_HALF + 2.0, Rules.WORLD_HALF - 2.0)
+			spot.z = clampf(spot.z, -Rules.WORLD_HALF + 2.0, Rules.WORLD_HALF - 2.0)
+			if not Rules.inside_building(_city, _srv_hp if is_server() else _hp, spot, 0.8):
+				return spot
+			if ring == 0:
+				break
+	return p
+
+
+## Freies Fahrzeug, in das man an pos einsteigen kann ("tank0", "jet1", "mecha" oder ""), das
+## nächste zuerst. Gilt auf dem Server (Einsteigen) und lokal (Leuchten, Hinweis).
+func _boardable_near(pos: Vector3) -> String:
+	var best := ""
+	var best_d := INF
+	for i in _tanks.size():
+		var tank: Dictionary = _tanks[i]
+		var d := _flat_dist(pos, tank["pos"])
+		if tank["ready"] and tank["driver"] < 0 and d <= Rules.BOARD_RANGE and d < best_d:
+			best = "tank%d" % i
+			best_d = d
+	for i in _jets.size():
+		var jet: Dictionary = _jets[i]
+		var d := _flat_dist(pos, jet["spot"])
+		if jet["ready"] and jet["driver"] < 0 and d <= Rules.JET_BOARD_RANGE and d < best_d:
+			best = "jet%d" % i
+			best_d = d
+	var d := _flat_dist(pos, Rules.MECHA_PAD)
+	if _mecha["ready"] and _mecha["driver"] < 0 and d <= Rules.MECHA_BOARD_RANGE and d < best_d:
+		best = "mecha"
+	return best
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_crash() -> void:
+	_server_crash(get_sender_id())
+
+
+## Der Pilot meldet: Flugzeug ist abgestürzt (Boden, Haus, Monster). Schadet nur ihm selbst.
+func _server_crash(id: int) -> void:
+	if not is_server() or not _running or _game_over or not _army.has(id) or _unit[id] != JET:
+		return
+	_protect_until.erase(id)
+	_hurt_unit(id, 1000.0)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_pose(a: float, b: float) -> void:
+	var id := get_sender_id()
+	if not is_server() or not _army.has(id) or not is_finite(a) or not is_finite(b):
+		return
+	_store_pose(id, a, b)
+	for peer in GameManager.get_viewers():
+		if peer != id and NetworkManager.is_peer_connected(peer):
+			_rpc_pose_of.rpc_id(peer, id, a, b)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_pose_of(id: int, a: float, b: float) -> void:
+	if is_finite(a) and is_finite(b):
+		_store_pose(id, a, b)
+
+
+func _store_pose(id: int, a: float, b: float) -> void:
+	_pose[id] = Vector2(wrapf(a, -PI, PI), clampf(b, -PI, PI))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_tank_skin(skin: String) -> void:
+	_server_tank_skin(get_sender_id(), skin)
+
+
+## Lackierung des eigenen Panzers wählen (an alle).
+func _server_tank_skin(id: int, skin: String) -> void:
+	if not is_server() or not _army.has(id) or skin.length() > 16:
+		return
+	skin = TankSkins.sanitize(skin)
+	rpc_clients(&"_rpc_skin", id, skin)
+	_apply_skin(id, skin)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_skin(id: int, skin: String) -> void:
+	_apply_skin(id, TankSkins.sanitize(skin))
+
+
+func _apply_skin(id: int, skin: String) -> void:
+	_tank_skin[id] = skin
+	var node: Node3D = _vehicle_nodes.get(id)
+	if is_instance_valid(node) and node is TankVehicle:
+		(node as TankVehicle).set_skin(skin)
+
+
+func _skin_of(id: int) -> String:
+	return _tank_skin.get(id, TankSkins.default_for(id))
 
 
 ## Jet landet wieder auf seinem Platz, der Pilot steigt aus.
@@ -471,7 +619,7 @@ func _land_jet(id: int) -> void:
 			_jets[i]["ready"] = false
 			_vehicle_wait["jet%d" % i] = _elapsed + 3.0
 			_send_vehicles()
-			_set_unit_all(id, FOOT, Rules.UNIT_HP[FOOT], true, (_jets[i]["spot"] as Vector3) + Vector3(4, 0, 0))
+			_set_unit_all(id, FOOT, Rules.UNIT_HP[FOOT], true, (_jets[i]["spot"] as Vector3) + Vector3(0, 0, 6))
 			return
 
 
@@ -484,6 +632,7 @@ func _free_vehicle_of(id: int, destroyed := false) -> void:
 			if destroyed:
 				_tanks[i]["ready"] = false
 				_tanks[i]["pos"] = Rules.TANK_SPOTS[i]
+				_tanks[i]["yaw"] = 0.0
 				_vehicle_wait["tank%d" % i] = _elapsed + Rules.TANK_RESPAWN
 			changed = true
 	for i in _jets.size():
@@ -529,33 +678,6 @@ func _tick_units(delta: float) -> void:
 		_send_vehicles()
 
 
-## Mecha: Stehen genug Soldaten zu Fuß lange genug zugleich auf der Plattform, startet er. Pilot ist,
-## wer am längsten draufsteht.
-func _tick_mecha_pad(delta: float) -> void:
-	var on_pad: Array[int] = []
-	for id in _army:
-		if _unit[id] == FOOT and _flat_dist(_unit_pos(id), Rules.MECHA_PAD) <= Rules.MECHA_PAD_RADIUS:
-			on_pad.append(id)
-			if not _pad_since.has(id):
-				_pad_since[id] = _elapsed
-	for id: int in _pad_since.keys():
-		if not on_pad.has(id):
-			_pad_since.erase(id)
-	if not _mecha["ready"] or _mecha["driver"] >= 0 or on_pad.size() < Rules.mecha_crew(_army.size()):
-		_pad_time = 0.0
-		return
-	_pad_time += delta
-	if _pad_time < Rules.MECHA_START_TIME:
-		return
-	_pad_time = 0.0
-	on_pad.sort_custom(func(a: int, b: int) -> bool: return float(_pad_since[a]) < float(_pad_since[b]) or \
-			float(_pad_since[a]) == float(_pad_since[b]) and a < b)
-	var pilot := on_pad[0]
-	_mecha["driver"] = pilot
-	_send_vehicles()
-	_set_unit_all(pilot, MECHA, Rules.UNIT_HP[MECHA], true, Rules.MECHA_PAD)
-
-
 func _flat_dist(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
@@ -567,7 +689,7 @@ func _send_vehicles() -> void:
 
 
 func _vehicle_state() -> Array:
-	var tanks := _tanks.map(func(t: Dictionary) -> Array: return [t["pos"], t["driver"], t["ready"]])
+	var tanks := _tanks.map(func(t: Dictionary) -> Array: return [t["pos"], t["driver"], t["ready"], t["yaw"]])
 	var jets := _jets.map(func(j: Dictionary) -> Array: return [j["driver"], j["ready"]])
 	return [tanks, jets, [_mecha["driver"], _mecha["ready"]]]
 
@@ -658,9 +780,14 @@ func _shot(id: int, u: int, from: Vector3, to: Vector3, hit: bool, new_hp: float
 	if hit:
 		event_counts["treffer"] += 1
 		_damage[id] = float(_damage.get(id, 0.0)) + _monster_hp - new_hp
+		_hp_flash = 1.0
 	_monster_hp = new_hp
 	if NetworkManager.is_dedicated_server():
 		return
+	var vehicle: Node3D = _vehicle_nodes.get(id)
+	if u == TANK and is_instance_valid(vehicle) and vehicle is TankVehicle:
+		(vehicle as TankVehicle).fire_fx()
+		from = (vehicle as TankVehicle).muzzle_position()
 	var colors := { FOOT: Color(3.0, 2.6, 1.2), TANK: Color(3.0, 1.6, 0.4), JET: Color(3.0, 1.2, 0.5), MECHA: Color(1.5, 2.2, 3.0) }
 	if u != MECHA:
 		_tracer(from, to, colors.get(u, Color.WHITE), 0.35 if u == FOOT else 0.7)
@@ -724,18 +851,44 @@ func _set_unit(id: int, u: int, hp: float, teleport: bool, pos: Vector3) -> void
 			if id == local_id():
 				_show_message("Du steuerst den Mecha!\nHau das Monster!", 3.0)
 		elif u == JET and id == local_id():
-			_jet_heading = -PI / 2.0 # das Flugfeld liegt im Westen: Start nach Osten
-			_show_message("Jet gestartet! Lenken mit der Maus.", 2.5)
+			_show_message("Abheben! Die Maus zeigt, wohin du fliegst.", 2.5)
+		elif u == TANK and id == local_id():
+			_show_message("Panzer! %s" % Keybinds.fill("{move} fahren, die Maus dreht den Turm"), 2.5)
+	var facing := avatar.facing
+	if u == TANK:
+		for tank: Dictionary in _tanks:
+			if tank["driver"] == id:
+				facing = float(tank["yaw"])
+	elif u == JET:
+		facing = -PI / 2.0 # das Flugfeld liegt im Westen: Start nach Osten
 	if avatar.is_local:
 		if teleport:
-			avatar.teleport(pos, avatar.facing)
-		avatar.set_physics_process(u != JET)
+			avatar.teleport(pos, facing)
+		avatar.set_physics_process(u != JET and u != TANK)
 		avatar.collision_mask = 1 if u == MECHA else 1 | Look.HOUSE_LAYER
 		avatar.speed_factor = float(Rules.UNIT_SPEED.get(u, 1.0))
 		avatar.face_camera = u == FOOT and not avatar.bot
+		var hull := avatar.get_node_or_null(^"TankHull")
+		if hull and u != TANK:
+			avatar.remove_child(hull)
+			hull.queue_free()
+		elif hull == null and u == TANK:
+			avatar.add_child(TankVehicle.make_collision_shape())
+		if u == TANK:
+			var tank := _vehicle_nodes.get(id) as TankVehicle
+			if tank:
+				tank.drive.hull_yaw = facing
+				tank.drive.speed = 0.0
+				tank.drive.turret_yaw = 0.0
+			if _my_tank_skin != "" and _my_tank_skin != _skin_of(id):
+				rpc_server(&"_rpc_tank_skin", _my_tank_skin)
+		elif u == JET:
+			_start_flight(avatar)
+		if u != JET:
+			avatar.character.rotation = Vector3(0, avatar.facing, 0)
 		_set_local_controls()
 	elif teleport and is_server():
-		avatar.apply_remote(pos, avatar.facing, "idle")
+		avatar.apply_remote(pos, facing, "idle")
 
 
 func _apply_vehicles(state: Array) -> void:
@@ -744,6 +897,7 @@ func _apply_vehicles(state: Array) -> void:
 		_tanks[i]["pos"] = tanks[i][0]
 		_tanks[i]["driver"] = tanks[i][1]
 		_tanks[i]["ready"] = tanks[i][2]
+		_tanks[i]["yaw"] = float(tanks[i][3]) if tanks[i].size() > 3 else 0.0
 	var jets: Array = state[1]
 	for i in mini(jets.size(), _jets.size()):
 		_jets[i]["driver"] = jets[i][0]
@@ -784,22 +938,26 @@ func _build_world() -> void:
 		_world.add_child(node)
 		_building_nodes.append(node)
 	for i in _tanks.size():
-		var tank := Look.make_tank(Color(0.85, 0.8, 0.2))
+		var tank: TankVehicle = TankScene.instantiate()
+		tank.build(PARKED_COLOR, "standard")
 		_world.add_child(tank)
 		_tank_nodes.append(tank)
-		tank.add_child(_vehicle_label("Panzer"))
+		_parked_labels["tank%d" % i] = _vehicle_label("Panzer", tank, 4.2)
 	for i in _jets.size():
-		var jet := Look.make_jet(Color(0.85, 0.2, 0.2))
+		# Geparkt der Standard-Doppeldecker; wer einsteigt, fliegt sein eigenes Flugzeug (Kosmetik)
+		var jet := Biplane.new()
 		_world.add_child(jet)
-		jet.position = _jets[i]["spot"]
+		jet.build(0, Color(0.85, 0.2, 0.2))
+		jet.set_hitboxes(false)
+		jet.character.visible = false
+		jet.position = (_jets[i]["spot"] as Vector3) + Vector3(0, PLANE_GROUND_Y, 0)
+		jet.rotation.y = -PI / 2.0
 		_jet_nodes.append(jet)
-		jet.add_child(_vehicle_label("Jet"))
-	_mecha_node = Look.make_mecha(Color(0.85, 0.8, 0.2))
+		_parked_labels["jet%d" % i] = _vehicle_label("Flugzeug", jet, 3.4)
+	_mecha_node = Look.make_mecha(PARKED_COLOR)
 	_world.add_child(_mecha_node)
 	_mecha_node.position = Rules.MECHA_PAD
-	var pad_label := _vehicle_label("Mecha: %d zugleich auf die Plattform" % Rules.mecha_crew(_army.size()))
-	pad_label.position.y = 14.0
-	_mecha_node.add_child(pad_label)
+	_parked_labels["mecha"] = _vehicle_label("Mecha", _mecha_node, 14.0)
 	if NetworkManager.is_dedicated_server():
 		return
 	# Effekte einmal beim Laden anlegen (keine neuen Material-Varianten im Spiel)
@@ -838,17 +996,20 @@ func _build_world() -> void:
 		_dust.append(dust)
 
 
-func _vehicle_label(text: String) -> Label3D:
+## Schild über einem geparkten Fahrzeug (wird grün mit Tastenhinweis, wenn man einsteigen kann).
+func _vehicle_label(text: String, parent: Node3D, height: float) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
+	label.set_meta(&"title", text)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.fixed_size = true
 	label.pixel_size = 0.0006
 	label.font_size = 40
 	label.outline_size = 10
 	label.no_depth_test = true
-	label.position = Vector3(0, 4.0, 0)
-	label.modulate = Color(1, 0.95, 0.6)
+	label.position = Vector3(0, height, 0)
+	label.modulate = LABEL_COLOR
+	parent.add_child(label)
 	return label
 
 
@@ -961,44 +1122,79 @@ func _show_ring(pos: Vector3) -> void:
 	dust.restart()
 
 
-## Fahrzeug (oder nichts) an die Figur hängen; Figur sitzt dann darin.
+## Fahrzeug (oder nichts) an die Figur hängen; Figur sitzt dann darin. Panzer: Panzer-Vorlage in der
+## Lackierung des Spielers; Flugzeug: Biplane mit der Flugzeug-Kosmetik des Spielers (sein Skin), der
+## Pilot darin ist dann die Figur (die eigentliche wird versteckt).
 func _attach_vehicle(id: int, avatar: PlayerAvatar, u: int) -> void:
 	var old: Node3D = _vehicle_nodes.get(id)
 	if old and is_instance_valid(old):
 		old.queue_free()
 	_vehicle_nodes.erase(id)
-	avatar.hide_model = u == DOWN
+	_pose.erase(id)
+	avatar.hide_model = u == DOWN or u == JET
+	avatar.character.visible = not avatar.hide_model
 	avatar.forced_anim = "sit" if u == TANK or u == JET or u == MECHA else ""
 	avatar.character.position = Vector3.ZERO
+	avatar.character.rotation = Vector3(0, avatar.facing, 0)
 	if u == DOWN or u == FOOT:
 		return
 	var color := NetworkManager.get_player_color(id)
 	var node: Node3D
 	match u:
-		TANK: node = Look.make_tank(color)
-		JET: node = Look.make_jet(color)
-		MECHA: node = Look.make_mecha(color)
+		TANK:
+			var tank: TankVehicle = TankScene.instantiate()
+			tank.build(color, _skin_of(id))
+			tank.drive.max_forward = Rules.TANK_MAX_SPEED
+			tank.drive.max_reverse = Rules.TANK_REVERSE_SPEED
+			node = tank
+		JET:
+			var plane := Biplane.new()
+			node = plane
+		MECHA:
+			node = Look.make_mecha(color)
 	node.name = Look.NODE_VEHICLE
 	avatar.add_child(node)
+	if node is Biplane:
+		var plane := node as Biplane
+		plane.build(id, color)
+		plane.set_hitboxes(false) # dieselbe Ebene wie die Häuser
+		if not NetworkManager.is_dedicated_server():
+			plane.add_engine_sound()
+			Sfx.play_at("verwandeln", avatar.global_position, -4.0, 40.0)
+	elif node is TankVehicle:
+		(node as TankVehicle).add_engine_sound()
 	_vehicle_nodes[id] = node
 
 
-## Fahrzeuge drehen sich mit der Figur, die Figur sitzt darin; Panzertürme zielen aufs Monster.
-func _update_vehicle_looks() -> void:
-	var monster := _avatars.get_avatar(_monster)
+## Fahrzeuge drehen sich mit der Figur, die Figur sitzt darin. Panzer: Turm und Rohr (eigener aus dem
+## Fahrmodell, fremde aus _pose), Ketten aus der Bewegung. Flugzeuge: Lage (eigenes aus dem
+## Flugmodell, fremde aus _pose), Propeller.
+func _update_vehicle_looks(delta: float) -> void:
 	for id: int in _vehicle_nodes:
 		var node: Node3D = _vehicle_nodes[id]
 		var avatar := _avatars.get_avatar(id)
 		if avatar == null or not is_instance_valid(node):
 			continue
 		var u: int = _unit.get(id, FOOT)
-		node.rotation.y = avatar.facing
-		avatar.character.position = (SEAT.get(u, Vector3.ZERO) as Vector3).rotated(Vector3.UP, avatar.facing)
-		if u == TANK and monster:
-			var turret: Node3D = node.get_node("Turret")
-			var to := monster.global_position - avatar.global_position
-			turret.rotation.y = atan2(-to.x, -to.z) - avatar.facing
+		var pose: Vector2 = _pose.get(id, Vector2.ZERO)
+		if u == TANK and node is TankVehicle:
+			var tank := node as TankVehicle
+			node.rotation.y = avatar.facing
+			if not avatar.is_local:
+				tank.set_aim(pose.x, pose.y)
+			tank.animate(delta)
+			avatar.character.position = tank.seat_position().rotated(Vector3.UP, avatar.facing)
+			avatar.character.rotation.y = avatar.facing + tank.drive.turret_yaw
+		elif u == JET and node is Biplane:
+			var plane := node as Biplane
+			if avatar.is_local and _flight:
+				node.global_basis = _flight.basis
+			else:
+				node.basis = Basis.from_euler(Vector3(pose.x, avatar.facing, pose.y))
+			plane.spin_propeller(delta, _flight.throttle if avatar.is_local and _flight else 0.8)
 		elif u == MECHA:
+			node.rotation.y = avatar.facing
+			avatar.character.position = MECHA_SEAT.rotated(Vector3.UP, avatar.facing)
 			var swing := sin(_elapsed * 5.0) * 0.4 if avatar.anim == "run" or avatar.velocity.length() > 0.5 else 0.0
 			(node.get_node("LegL") as Node3D).rotation.x = swing
 			(node.get_node("LegR") as Node3D).rotation.x = -swing
@@ -1009,10 +1205,47 @@ func _show_vehicles() -> void:
 	for i in mini(_tank_nodes.size(), _tanks.size()):
 		_tank_nodes[i].visible = _tanks[i]["ready"] and _tanks[i]["driver"] < 0
 		_tank_nodes[i].position = _tanks[i]["pos"]
+		_tank_nodes[i].rotation.y = float(_tanks[i]["yaw"])
 	for i in mini(_jet_nodes.size(), _jets.size()):
 		_jet_nodes[i].visible = _jets[i]["ready"] and _jets[i]["driver"] < 0
 	if _mecha_node:
 		_mecha_node.visible = _mecha["ready"] and _mecha["driver"] < 0
+
+
+## Freies Fahrzeug in Reichweite des eigenen Soldaten leuchtet grün, sein Schild zeigt die Taste.
+func _update_boarding() -> void:
+	if NetworkManager.is_dedicated_server():
+		return
+	var own := _avatars.local_avatar
+	var key := ""
+	if own and _running and not _game_over and own.player_id != _monster and _unit.get(own.player_id, FOOT) == FOOT:
+		key = _boardable_near(own.global_position)
+	if key != "":
+		TankVehicle.pulse_glow(_elapsed)
+	if key == _board_key:
+		return
+	for old_key in [_board_key, key]:
+		var node := _parked_node(old_key)
+		var lit: bool = old_key == key and key != ""
+		if node:
+			TankVehicle.highlight(node, lit)
+		var label: Label3D = _parked_labels.get(old_key)
+		if label:
+			label.modulate = LABEL_BOARD if lit else LABEL_COLOR
+			label.text = Keybinds.fill("{interact}: einsteigen") if lit else str(label.get_meta(&"title"))
+	_board_key = key
+	if key != "":
+		Sfx.play("pieps", -12.0)
+
+
+func _parked_node(key: String) -> Node3D:
+	if key == "mecha":
+		return _mecha_node
+	if key.begins_with("tank") and int(key.substr(4)) < _tank_nodes.size():
+		return _tank_nodes[int(key.substr(4))]
+	if key.begins_with("jet") and int(key.substr(3)) < _jet_nodes.size():
+		return _jet_nodes[int(key.substr(3))]
+	return null
 
 
 # --- Lokal: Eingabe, Figur, Jets, Kamera ------------------------------------------------------
@@ -1034,6 +1267,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_try_attack(Rules.Attack.STOMP, _camera.yaw, 0.0)
 	elif event.is_action_pressed(&"interact") and not event.is_echo():
 		rpc_server(&"_rpc_interact")
+	elif event.is_action_pressed(&"reload") and not event.is_echo() and _unit.get(own.player_id, FOOT) == TANK:
+		# Panzer umlackieren (die Wahl bleibt für die nächsten Runden)
+		_my_tank_skin = TankSkins.next(_skin_of(own.player_id))
+		rpc_server(&"_rpc_tank_skin", _my_tank_skin)
+		_show_message("Lackierung: %s" % TankSkins.display_name(_my_tank_skin), 1.2)
 
 
 func _try_attack(kind: int, yaw: float, pitch: float) -> void:
@@ -1061,7 +1299,7 @@ func _set_local_controls() -> void:
 	own.controls_enabled = _running and not _game_over and _unit.get(own.player_id, FOOT) != DOWN
 
 
-func _update_local(delta: float) -> void:
+func _update_local(_delta: float) -> void:
 	var own := _avatars.local_avatar
 	if own == null:
 		return
@@ -1071,57 +1309,163 @@ func _update_local(delta: float) -> void:
 		return
 	var id := own.player_id
 	var u: int = _unit.get(id, FOOT)
-	if u == JET:
-		_fly_jet(own, delta)
 	if own.bot:
 		if id == _monster:
-			_bot_monster(own, delta)
+			_bot_monster(own, _delta)
 		else:
-			_bot_army(own, delta)
+			_bot_army(own, _delta)
 	elif id != _monster and u != DOWN and _camera and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and not GameManager.local_menu_open and Input.is_action_pressed(&"primary"):
 		var angles := _aim_angles(own)
 		_try_fire(angles.x, angles.y)
 
 
-## Eigener Jet: fliegt immer vorwärts in fester Höhe und dreht zur Blickrichtung (Bots: zum Ziel).
-func _fly_jet(own: PlayerAvatar, delta: float) -> void:
-	var want := _camera.yaw if _camera and not own.bot else _jet_heading
+## Eigene Fahrzeuge im Physiktakt: Panzer fahren, Flugzeug fliegen, Lage melden.
+func _physics_local(delta: float) -> void:
+	var own := _avatars.local_avatar
+	if own == null or not _running or _game_over:
+		return
+	var u: int = _unit.get(own.player_id, FOOT)
+	if u == TANK:
+		_drive_tank(own, delta)
+	elif u == JET:
+		_fly_plane(own, delta)
+	else:
+		return
+	_pose_timer -= delta
+	if _pose_timer <= 0.0:
+		_pose_timer = POSE_SYNC
+		var pose := _local_pose(own, u)
+		rpc_server(&"_rpc_pose", pose.x, pose.y)
+
+
+## Was der Fahrer an Lage meldet: Panzer (Turm relativ, Rohr), Flugzeug (Nase, Rollen).
+func _local_pose(own: PlayerAvatar, u: int) -> Vector2:
+	if u == TANK:
+		var tank := _vehicle_nodes.get(own.player_id) as TankVehicle
+		return Vector2(tank.drive.turret_yaw, tank.drive.barrel_pitch) if tank else Vector2.ZERO
+	if _flight:
+		var euler := _flight.basis.get_euler()
+		return Vector2(euler.x, euler.z)
+	return Vector2.ZERO
+
+
+## Eigener Panzer (Panzer-Vorlage): W/S Gas, A/D lenken, der Turm folgt der Maus.
+func _drive_tank(own: PlayerAvatar, delta: float) -> void:
+	var tank := _vehicle_nodes.get(own.player_id) as TankVehicle
+	if tank == null:
+		return
+	var input := Vector2.ZERO
+	var aim := Vector2(tank.drive.turret_world_yaw(), tank.drive.barrel_pitch)
 	if own.bot:
+		var dir: Vector2 = _bot_brain(own.global_position)
+		input = TankDrive.input_towards(tank.drive.hull_yaw, dir)
 		var monster := _avatars.get_avatar(_monster)
 		if monster:
-			var to := monster.global_position - own.global_position
-			want = atan2(-to.x, -to.z)
-	var pos := own.global_position
-	if absf(pos.x) > Rules.WORLD_HALF - 8.0 or absf(pos.z) > Rules.WORLD_HALF - 8.0:
-		want = atan2(pos.x, pos.z) # zurück zur Mitte
-	var diff := wrapf(want - _jet_heading, -PI, PI)
-	_jet_heading += clampf(diff, -Rules.JET_TURN * delta, Rules.JET_TURN * delta)
-	pos += Vector3(-sin(_jet_heading), 0, -cos(_jet_heading)) * Rules.JET_SPEED * delta
-	pos.y = move_toward(pos.y, Rules.JET_Y, 10.0 * delta)
-	own.global_position = pos
-	own.velocity = Vector3.ZERO
-	own.facing = _jet_heading
+			aim = Rules.aim_angles(tank.muzzle_position(), monster.global_position + Vector3(0, Rules.MONSTER_HEIGHT * 0.45, 0))
+	elif own.controls_enabled and not GameManager.local_menu_open:
+		input = Vector2(Input.get_axis(&"move_back", &"move_forward"), Input.get_axis(&"move_left", &"move_right"))
+		if _camera:
+			aim = Rules.aim_angles(tank.muzzle_position(), _camera_point(250.0))
+	elif not own.controls_enabled:
+		input = Vector2.ZERO
+	tank.drive.hull_yaw = own.facing
+	tank.drive_body(own, delta, input.x, input.y, aim.x, aim.y)
+	own.facing = tank.drive.hull_yaw
 	own.anim = "sit"
 	own.character.anim = "sit"
-	own.character.rotation.y = _jet_heading
 
 
-## Zielwinkel vom Lauf aus zu dem Punkt, auf den die Kamera zeigt (Monster, sonst weit weg).
-func _aim_angles(own: PlayerAvatar) -> Vector2:
-	var u: int = _unit.get(own.player_id, FOOT)
-	var from := own.global_position + Vector3(0, _muzzle_height(u), 0)
-	if u == JET or u == MECHA:
-		return Vector2(own.facing if u == JET else _camera.yaw, 0.0)
+## Punkt, auf den die Kamera zeigt: das Monster, wenn der Blick es trifft, sonst weit weg.
+func _camera_point(far: float) -> Vector3:
 	var cam := _camera.camera.global_transform
 	var dir := -cam.basis.z
+	var point := cam.origin + dir * far
 	var monster := _avatars.get_avatar(_monster)
-	var point := cam.origin + dir * 150.0
 	if monster:
-		var t := Rules.ray_monster(cam.origin, dir, 250.0, monster.global_position)
+		var t := Rules.ray_monster(cam.origin, dir, far, monster.global_position)
 		if t >= 0.0:
 			point = cam.origin + dir * t
-	return Rules.aim_angles(from, point)
+	return point
+
+
+## Abheben: Flugmodell aus „Flieger“ mit dem Tempo dieser kleinen Karte, Nase leicht hoch.
+func _start_flight(own: PlayerAvatar) -> void:
+	_flight = PlaneFlight.new()
+	_flight.min_speed = Rules.PLANE_MIN_SPEED
+	_flight.max_speed = Rules.PLANE_MAX_SPEED
+	_flight.climb_drag = 10.0
+	_flight.speed = Rules.PLANE_MIN_SPEED + 4.0
+	_flight.throttle = 0.75
+	_flight.basis = Basis(Vector3.UP, -PI / 2.0) * Basis(Vector3.RIGHT, 0.32)
+	_flight_time = 0.0
+	_autopilot = false
+	own.global_position.y = maxf(own.global_position.y, PLANE_GROUND_Y + 0.6)
+	own.velocity = Vector3.ZERO
+	if _camera and not own.bot:
+		_camera.yaw = -PI / 2.0
+		_camera.pitch = 0.05
+
+
+## Eigenes Flugzeug: Maus zeigt das Ziel (Kamerablick), W/S Gas, A/D rollen. Absturz an Boden,
+## Häusern und am Monster meldet der Pilot selbst. Außerhalb der Karte fliegt der Autopilot zurück.
+func _fly_plane(own: PlayerAvatar, delta: float) -> void:
+	if _flight == null:
+		_start_flight(own)
+	_flight_time += delta
+	var pos := own.global_position
+	var aim := -_flight.basis.z
+	var throttle_axis := 0.0
+	var roll_axis := 0.0
+	if own.bot:
+		aim = _bot_plane_aim(pos)
+	elif _camera and own.controls_enabled and not GameManager.local_menu_open:
+		aim = _camera_point(220.0) - pos
+		throttle_axis = Input.get_axis(&"move_back", &"move_forward")
+		roll_axis = Input.get_axis(&"move_left", &"move_right")
+	var outside := absf(pos.x) > Rules.WORLD_HALF - 6.0 or absf(pos.z) > Rules.WORLD_HALF - 6.0 \
+			or pos.y > Rules.PLANE_CEILING
+	if outside:
+		_autopilot = true
+	elif _autopilot and Vector2(pos.x, pos.z).length() < Rules.WORLD_HALF - 40.0 and pos.y < Rules.PLANE_CEILING - 15.0:
+		_autopilot = false
+	if _autopilot:
+		aim = Vector3(0, Rules.JET_Y, 0) - pos
+		roll_axis = 0.0
+	if _flight_time < Rules.TAKEOFF_GRACE:
+		aim.y = maxf(aim.y, aim.length() * 0.3) # erst einmal steigen
+	pos += _flight.step(delta, aim, throttle_axis, roll_axis)
+	if _flight_time < Rules.TAKEOFF_GRACE:
+		pos.y = maxf(pos.y, PLANE_GROUND_Y + 0.6)
+	own.global_position = pos
+	own.velocity = Vector3.ZERO
+	own.facing = _flight.heading()
+	own.anim = "sit"
+	own.character.anim = "sit"
+	var monster := _avatars.get_avatar(_monster)
+	var mpos := monster.global_position if monster else Vector3(0, -1000, 0)
+	if _flight_time >= Rules.TAKEOFF_GRACE and Rules.plane_crashes(_city, _hp, pos, mpos):
+		_flight_time = -1000.0 # nur einmal melden
+		rpc_server(&"_rpc_crash")
+
+
+## Zielwinkel des eigenen Schusses: Soldat vom Lauf zum Kamerapunkt, Panzer wohin das Rohr zeigt,
+## Flugzeug wohin die Nase zeigt, Mecha in Kamerarichtung.
+func _aim_angles(own: PlayerAvatar) -> Vector2:
+	var u: int = _unit.get(own.player_id, FOOT)
+	match u:
+		TANK:
+			var tank := _vehicle_nodes.get(own.player_id) as TankVehicle
+			if tank:
+				return Vector2(tank.drive.turret_world_yaw(), tank.drive.barrel_pitch)
+		JET:
+			if _flight:
+				return Vector2(_flight.heading(), _flight.nose_pitch())
+			return Vector2(own.facing, 0.0)
+		MECHA:
+			return Vector2(_camera.yaw, 0.0)
+	var from := own.global_position + Vector3(0, _muzzle_height(u), 0)
+	return Rules.aim_angles(from, _camera_point(150.0))
 
 
 func _update_camera_mode() -> void:
@@ -1142,14 +1486,15 @@ func _update_camera_mode() -> void:
 			_camera.pitch_max = 0.9
 			_camera.arm_offset = Vector3(0.9, 0, 0)
 		TANK:
-			_camera.distance = 10.0
-			_camera.height = 3.5
-			_camera.pitch_max = 0.8
+			_camera.distance = 11.0
+			_camera.height = 3.6
+			_camera.pitch_max = 0.7
 			_camera.arm_offset = Vector3.ZERO
 		JET:
-			_camera.distance = 16.0
-			_camera.height = 3.0
-			_camera.pitch_max = 0.4
+			# Maus-Zielen: Die Kamera zeigt, wohin das Flugzeug will, auch steil nach oben
+			_camera.distance = 15.0
+			_camera.height = 2.5
+			_camera.pitch_max = 1.2
 			_camera.arm_offset = Vector3.ZERO
 		MECHA:
 			_camera.distance = 22.0
@@ -1305,13 +1650,22 @@ func _bot_army(own: PlayerAvatar, delta: float) -> void:
 		return
 	if u == JET:
 		var to := (chest - from)
-		if Rules.aim_dir(_jet_heading, 0.0).dot(Vector3(to.x, 0, to.z).normalized()) > Rules.JET_LOCK_COS + 0.02 and to.length() < reach:
-			_try_fire(_jet_heading, 0.0)
+		var heading := _flight.heading() if _flight else own.facing
+		if Rules.aim_dir(heading, 0.0).dot(Vector3(to.x, 0, to.z).normalized()) > Rules.JET_LOCK_COS + 0.02 and to.length() < reach:
+			_try_fire(heading, 0.0)
 		return
 	if from.distance_to(chest) > reach - 3.0 or Rules.blocked(_city, _hp, from, chest):
 		_bot_fire_wait = BotLevel.reaction(0.3)
 		return
 	if _bot_fire_wait > 0.0:
+		return
+	if u == TANK:
+		# Erst schießen, wenn der Turm herumgeschwenkt ist
+		var tank := _vehicle_nodes.get(id) as TankVehicle
+		if tank:
+			var want := Rules.aim_angles(tank.muzzle_position(), chest)
+			if tank.drive.aimed_at(want.x, want.y, 0.08):
+				_try_fire(tank.drive.turret_world_yaw(), tank.drive.barrel_pitch)
 		return
 	var angles := Rules.aim_angles(from, chest)
 	var err := BotLevel.aim_error(0.035)
@@ -1334,18 +1688,13 @@ func _bot_plan(own: PlayerAvatar, u: int, pos: Vector3, mpos: Vector3) -> void:
 		_bot_goal = pos + away * 20.0
 		return
 	if u == FOOT:
-		# Mecha starten, wenn er bereit ist und das Monster nicht daneben steht
+		# Mecha (allein) entern, wenn er frei ist, nah genug und das Monster nicht daneben steht
 		if _mecha["ready"] and _mecha["driver"] < 0 and _flat_dist(mpos, Rules.MECHA_PAD) > 30.0 \
-				and _elapsed > _bot_pad_skip_until:
-			if _flat_dist(pos, Rules.MECHA_PAD) < Rules.MECHA_PAD_RADIUS - 1.0:
-				if _bot_pad_since < 0.0:
-					_bot_pad_since = _elapsed
-				elif _elapsed - _bot_pad_since > 15.0: # niemand kommt dazu: erst einmal kämpfen
-					_bot_pad_skip_until = _elapsed + 25.0
-					_bot_pad_since = -1.0
-			_bot_goal = Rules.MECHA_PAD + Vector3(float(own.player_id % 3) - 1.0, 0, float(own.player_id % 2) - 0.5)
+				and _flat_dist(pos, Rules.MECHA_PAD) < 50.0:
+			_bot_goal = Rules.MECHA_PAD
+			if _flat_dist(pos, Rules.MECHA_PAD) < Rules.MECHA_BOARD_RANGE - 1.0:
+				rpc_server(&"_rpc_interact")
 			return
-		_bot_pad_since = -1.0
 		# Freies Fahrzeug in der Nähe: einsteigen
 		for tank: Dictionary in _tanks:
 			if tank["ready"] and tank["driver"] < 0 and _flat_dist(pos, tank["pos"]) < 40.0:
@@ -1356,7 +1705,7 @@ func _bot_plan(own: PlayerAvatar, u: int, pos: Vector3, mpos: Vector3) -> void:
 		for jet: Dictionary in _jets:
 			if jet["ready"] and jet["driver"] < 0 and _flat_dist(pos, jet["spot"]) < 90.0 and _flat_dist(mpos, jet["spot"]) > 30.0:
 				_bot_goal = jet["spot"]
-				if _flat_dist(pos, jet["spot"]) < Rules.BOARD_RANGE:
+				if _flat_dist(pos, jet["spot"]) < Rules.JET_BOARD_RANGE - 1.0:
 					rpc_server(&"_rpc_interact")
 				return
 	var radius := 40.0 if u == TANK else 30.0
@@ -1391,6 +1740,26 @@ func _bot_plan(own: PlayerAvatar, u: int, pos: Vector3, mpos: Vector3) -> void:
 	_bot_goal = best if best != Vector3.INF else mpos
 
 
+## Flugzeug-Bot: fliegt in Reisehöhe auf das Monster zu (Raketen suchen es selbst), dreht kurz vor
+## ihm ab und setzt zum nächsten Anflug an. Nie tiefer als die Häuser.
+func _bot_plane_aim(pos: Vector3) -> Vector3:
+	var monster := _avatars.get_avatar(_monster)
+	if monster == null:
+		return Vector3(0, Rules.JET_Y, 0) - pos
+	var mpos := monster.global_position
+	var flat := Vector2(mpos.x - pos.x, mpos.z - pos.z)
+	if _elapsed >= _bot_break_until and flat.length() < 26.0:
+		_bot_break_until = _elapsed + 3.0 # abdrehen
+	var goal := Vector3(mpos.x, Rules.JET_Y, mpos.z)
+	if _elapsed < _bot_break_until:
+		var away := Vector3(-flat.x, 0, -flat.y).normalized()
+		goal = Vector3(pos.x, Rules.JET_Y + 6.0, pos.z) + away.rotated(Vector3.UP, 0.6) * 60.0
+	var aim := goal - pos
+	if pos.y < Rules.JET_Y - 6.0:
+		aim.y = maxf(aim.y, Vector2(aim.x, aim.z).length() * 0.5)
+	return aim
+
+
 # --- Anzeige ---------------------------------------------------------------------------------
 
 func _show_message(text: String, seconds: float) -> void:
@@ -1410,7 +1779,19 @@ func _update_hud(delta: float) -> void:
 		_center_label.text = ""
 	var destroyed := Rules.destruction(_city, _hp)
 	_status_label.text = _fmt_time(_time_left)
-	_hp_fill.size.x = 480.0 * clampf(_monster_hp / maxf(_monster_max, 1.0), 0.0, 1.0)
+	# Lebensbalken des Monsters: blitzt bei Treffern auf, ein heller Rest zeigt den letzten Schaden
+	var frac := clampf(_monster_hp / maxf(_monster_max, 1.0), 0.0, 1.0)
+	_hp_trail_frac = frac if _hp_trail_frac < frac else move_toward(_hp_trail_frac, frac, delta * (0.04 if _hp_flash > 0.3 else 0.25))
+	_hp_flash = maxf(0.0, _hp_flash - delta * 3.0)
+	_hp_fill.size.x = 480.0 * frac
+	_hp_trail.size.x = 480.0 * _hp_trail_frac
+	_hp_fill.color = HP_COLOR.lerp(Color(1.6, 1.5, 1.3), _hp_flash)
+	_hp_back.color = Color(0, 0, 0, 0.55).lerp(Color(1.0, 0.85, 0.3, 0.8), _hp_flash * 0.8)
+	var shake := Vector2(sin(_elapsed * 61.0), cos(_elapsed * 47.0)) * _hp_flash * _hp_flash * 4.0
+	_hp_back.offset_left = _hp_offsets.x + shake.x
+	_hp_back.offset_right = _hp_offsets.y + shake.x
+	_hp_back.offset_top = _hp_offsets.z + shake.y
+	_hp_back.offset_bottom = _hp_offsets.w + shake.y
 	_hp_label.text = "Monster: %d / %d" % [ceili(_monster_hp), roundi(_monster_max)]
 	_city_fill.size.x = 480.0 * clampf(destroyed / Rules.DESTROY_GOAL, 0.0, 1.0)
 	_city_label.text = "Stadt zerstört: %d %% von %d %%" % [floori(destroyed * 100.0), roundi(Rules.DESTROY_GOAL * 100.0)]
@@ -1427,38 +1808,55 @@ func _update_hud(delta: float) -> void:
 		_hint_label.text = "Lauf durch die Häuser und hau sie um! Die Armee will dich aufhalten." if _elapsed < 12.0 else ""
 		return
 	var u: int = _unit.get(id, FOOT)
-	_cross.visible = u == FOOT or u == TANK
+	_cross.visible = u == FOOT or u == TANK or u == JET
+	_update_aim_mark(own, u)
 	match u:
 		DOWN:
 			_perk_label.text = "Erwischt – gleich geht es in der Basis weiter"
 			_hint_label.text = ""
 		FOOT:
-			_perk_label.text = Keybinds.fill("{primary}: schießen   ·   {interact}: in Panzer oder Jet steigen")
-			_hint_label.text = _foot_hint(own)
+			_perk_label.text = Keybinds.fill("{primary}: schießen   ·   {interact}: in Panzer, Flugzeug oder Mecha steigen")
+			_hint_label.text = _foot_hint()
 		TANK:
-			_perk_label.text = Keybinds.fill("Panzer %d/%d   ·   {primary}: Kanone %s   ·   {interact}: aussteigen") % [
-					ceili(_unit_hp[id]), roundi(Rules.UNIT_HP[TANK]), _cd_text(_local_fire_cd)]
-			_hint_label.text = ""
+			_perk_label.text = Keybinds.fill("Panzer %d/%d   ·   {move}: fahren   ·   {primary}: Kanone %s   ·   {reload}: Lack (%s)   ·   {interact}: aussteigen") % [
+					ceili(_unit_hp[id]), roundi(Rules.UNIT_HP[TANK]), _cd_text(_local_fire_cd), TankSkins.display_name(_skin_of(id))]
+			_hint_label.text = "Der Turm dreht sich zur Maus, der Kreis zeigt, wohin das Rohr gerade zielt." if _elapsed < 25.0 else ""
 		JET:
-			_perk_label.text = Keybinds.fill("Jet: Maus lenkt   ·   {primary}: Raketen (zielen selbst, wenn das Monster vorn ist)   ·   {interact}: landen")
-			_hint_label.text = ""
+			_perk_label.text = Keybinds.fill("Flugzeug: Maus zeigt den Kurs   ·   {move}: Gas und Rollen   ·   {primary}: Raketen   ·   {interact}: landen")
+			_hint_label.text = "Treibstoff: %d s   ·   Raketen finden das Monster, wenn es vor dir ist" % ceili(maxf(0.0, Rules.JET_FUEL - _flight_time)) \
+					if _flight_time >= 0.0 else ""
 		MECHA:
-			_perk_label.text = Keybinds.fill("Mecha %d/%d   ·   {primary}: Faustschlag (aus der Nähe)") % [
+			_perk_label.text = Keybinds.fill("Mecha %d/%d   ·   {primary}: Faustschlag (aus der Nähe)   ·   {interact}: aussteigen") % [
 					ceili(_unit_hp[id]), roundi(Rules.UNIT_HP[MECHA])]
 			_hint_label.text = "Lauf zum Monster und hau zu!"
 
 
-func _foot_hint(own: PlayerAvatar) -> String:
-	if _mecha["ready"] and _mecha["driver"] < 0 and _flat_dist(own.global_position, Rules.MECHA_PAD) < 12.0:
-		var on_pad := 0
-		for id in _army:
-			var avatar := _avatars.get_avatar(id)
-			if avatar and _unit.get(id, FOOT) == FOOT and _flat_dist(avatar.global_position, Rules.MECHA_PAD) <= Rules.MECHA_PAD_RADIUS:
-				on_pad += 1
-		return "Mecha-Plattform: %d von %d Soldaten da" % [on_pad, Rules.mecha_crew(_army.size())]
+func _foot_hint() -> String:
+	if _board_key != "":
+		var names := { "tank": "den Panzer", "jet": "das Flugzeug", "mecha": "den Mecha" }
+		var kind := "mecha" if _board_key == "mecha" else ("tank" if _board_key.begins_with("tank") else "jet")
+		return Keybinds.fill("{interact}: in %s einsteigen") % names[kind]
 	if _elapsed < 15.0:
-		return "Panzer stehen in der Basis, Jets auf dem Flugfeld im Westen, der Mecha startet zu dritt auf der Plattform."
+		return "Panzer stehen in der Basis, Flugzeuge auf dem Flugfeld im Westen, der Mecha auf seiner Plattform. Jeder kann allein einsteigen."
 	return ""
+
+
+## Zweites Zielzeichen: wohin Rohr (Panzer) bzw. Nase (Flugzeug) gerade wirklich zeigen.
+func _update_aim_mark(own: PlayerAvatar, u: int) -> void:
+	var dir := Vector3.ZERO
+	var from := own.global_position
+	if u == TANK:
+		var tank := _vehicle_nodes.get(own.player_id) as TankVehicle
+		if tank:
+			dir = tank.drive.barrel_direction()
+			from = tank.muzzle_position()
+	elif u == JET and _flight:
+		dir = -_flight.basis.z
+	var cam := _camera.camera
+	var point := from + dir * 60.0
+	_aim_mark.visible = dir != Vector3.ZERO and not cam.is_position_behind(point)
+	if _aim_mark.visible:
+		_aim_mark.position = cam.unproject_position(point) - _aim_mark.size * 0.5
 
 
 func _cd_text(cd: float) -> String:
@@ -1471,7 +1869,7 @@ func _build_hud() -> void:
 	_status_label.position = Vector2(-150, 10)
 	_status_label.custom_minimum_size = Vector2(300, 0)
 	_hud.add_child(_status_label)
-	var bars := [[Color(0.85, 0.15, 0.12), 56.0], [Color(0.95, 0.6, 0.15), 92.0]]
+	var bars := [[HP_COLOR, HP_BAR_Y], [Color(0.95, 0.6, 0.15), 92.0]]
 	for k in 2:
 		var back := ColorRect.new()
 		back.color = Color(0, 0, 0, 0.55)
@@ -1480,6 +1878,15 @@ func _build_hud() -> void:
 		back.size = Vector2(488, 26)
 		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_hud.add_child(back)
+		if k == 0:
+			_hp_back = back
+			_hp_offsets = Vector4(back.offset_left, back.offset_right, back.offset_top, back.offset_bottom)
+			_hp_trail = ColorRect.new()
+			_hp_trail.color = Color(1.0, 0.92, 0.75, 0.85)
+			_hp_trail.position = Vector2(4, 4)
+			_hp_trail.size = Vector2(480, 18)
+			_hp_trail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			back.add_child(_hp_trail)
 		var fill := ColorRect.new()
 		fill.color = bars[k][0]
 		fill.position = Vector2(4, 4)
@@ -1520,6 +1927,14 @@ func _build_hud() -> void:
 	_cross.custom_minimum_size = Vector2(40, 0)
 	_cross.visible = false
 	_hud.add_child(_cross)
+	_aim_mark = Control.new()
+	_aim_mark.size = Vector2(36, 36)
+	_aim_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_aim_mark.visible = false
+	_aim_mark.draw.connect(func() -> void:
+		_aim_mark.draw_arc(Vector2(18, 18), 14.0, 0.0, TAU, 28, Color(0, 0, 0, 0.6), 5.0, true)
+		_aim_mark.draw_arc(Vector2(18, 18), 14.0, 0.0, TAU, 28, Color(0.6, 1.0, 0.65, 0.95), 2.5, true))
+	_hud.add_child(_aim_mark)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_feed.position = Vector2(-430, 130)

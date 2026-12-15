@@ -113,6 +113,8 @@ automatisch ein Release** an alle Spieler.
 | Helden für Mongo Fighters (eine Datei je Held) | `minigames/mongo_fighters/heroes/<id>.tres`, **Anleitung: [`docs/mongo_fighters.md`](docs/mongo_fighters.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |
 | Rammphysik für Fahrzeuge (Rocket Mongos, Kartrennen) | `minigames/shared/ram_physics.gd` (`docs/minigames.md`, „Rocket Mongos“) |
+| Panzer-Vorlage (Modell, Fahren, Turm, Lackierungen, Leuchten „einsteigen“) | `minigames/shared/tank/`, **Anleitung: [`docs/panzer.md`](docs/panzer.md)** |
+| Flugmodell aus Flieger zum Wiederverwenden (Maus-Zielen) | `minigames/shared/plane_flight.gd` (Kaiju-Alarm) |
 | MOBA-Steuerung (Klick-Bewegung, Fähigkeiten, Champions) | `minigames/liga_der_mongos/moba/` (zieht später nach `core/moba/`), `docs/minigames.md` „Liga der Mongos“, Plan `docs/plan-liga-der-mongos.md` |
 
 Wichtige Muster:

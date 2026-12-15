@@ -18,9 +18,10 @@ const LOT := 8.0
 const BUILDING_FOOT := 6.4
 ## Straßenkreuzungen (x und z): Wegpunkte der Bots
 const STREETS: Array[float] = [-60.0, -36.0, -12.0, 12.0, 36.0, 60.0]
-## Rand der Karte (unsichtbare Wand), Höhe der Jets
+## Rand der Karte (unsichtbare Wand), Reisehöhe der Flugzeuge (Bots), Decke für Flugzeuge
 const WORLD_HALF := 92.0
-const JET_Y := 30.0
+const JET_Y := 34.0
+const PLANE_CEILING := 75.0
 ## Wo was steht
 const MONSTER_SPAWN := Vector3(0, 0, -76)
 const BASE_Z := 78.0
@@ -65,29 +66,35 @@ const TRAMPLE_REACH := 3.0
 # --- Armee -----------------------------------------------------------------------------
 ## Je Einheit: Lebenspunkte, Tempo, Schaden je Schuss, Abklingzeit, Reichweite
 const UNIT_HP := { Unit.FOOT: 1.0, Unit.TANK: 80.0, Unit.JET: 1.0, Unit.MECHA: 220.0 }
-const UNIT_SPEED := { Unit.FOOT: 1.0, Unit.TANK: 0.85, Unit.JET: 1.0, Unit.MECHA: 1.1 }
+## Tempo als Faktor der Laufgeschwindigkeit (Panzer und Flugzeuge haben eigene Fahrwerte, s. u.)
+const UNIT_SPEED := { Unit.FOOT: 1.0, Unit.TANK: 1.0, Unit.JET: 1.0, Unit.MECHA: 1.1 }
 const UNIT_DAMAGE := { Unit.FOOT: 4.0, Unit.TANK: 20.0, Unit.JET: 12.0, Unit.MECHA: 35.0 }
 const UNIT_COOLDOWN := { Unit.FOOT: 0.4, Unit.TANK: 1.6, Unit.JET: 0.6, Unit.MECHA: 0.9 }
 const UNIT_RANGE := { Unit.FOOT: 70.0, Unit.TANK: 90.0, Unit.JET: 80.0, Unit.MECHA: 15.0 }
-const UNIT_NAMES := { Unit.FOOT: "Soldat", Unit.TANK: "Panzer", Unit.JET: "Jet", Unit.MECHA: "Mecha",
+const UNIT_NAMES := { Unit.FOOT: "Soldat", Unit.TANK: "Panzer", Unit.JET: "Flugzeug", Unit.MECHA: "Mecha",
 		Unit.DOWN: "erwischt" }
 ## So lange wartet ein Erwischter auf die Rückkehr in der Basis
 const RESPAWN_TIME := 5.0
-## Jets: Tempo, Wendigkeit (rad/s), Treibstoff (s), Zielkegel der Raketen (Kosinus von 30°)
-const JET_SPEED := 26.0
-const JET_TURN := 1.6
-const JET_FUEL := 22.0
+## Panzer (Vorlage minigames/shared/tank/): Höchsttempo vor und zurück (m/s)
+const TANK_MAX_SPEED := 12.0
+const TANK_REVERSE_SPEED := 6.0
+## Flugzeuge (Flugmodell aus „Flieger“, minigames/shared/plane_flight.gd): Tempo (m/s), Treibstoff (s),
+## Zielkegel der Raketen (Kosinus von 30°), nach dem Start so lange kein Absturz am Boden (s)
+const PLANE_MIN_SPEED := 15.0
+const PLANE_MAX_SPEED := 32.0
+const JET_FUEL := 30.0
 const JET_LOCK_COS := 0.866
-## Einsteigen: so nah muss man am Fahrzeug stehen
+const TAKEOFF_GRACE := 1.5
+## Einsteigen: so nah muss man am Fahrzeug stehen (Flugzeuge und Mecha sind größer)
 const BOARD_RANGE := 4.5
+const JET_BOARD_RANGE := 6.0
+const MECHA_BOARD_RANGE := 7.0
 ## Fahrzeuge kommen so lange nach dem Verlust wieder
 const TANK_RESPAWN := 20.0
 const JET_RESPAWN := 15.0
 const MECHA_RESPAWN := 35.0
-## Mecha: so lange müssen alle Nötigen zugleich auf der Plattform stehen; bis zu 3 Soldaten
-const MECHA_START_TIME := 2.5
-const MECHA_CREW := 3
-const MECHA_SCALE := 4.0
+## Mecha: nach dem Aussteigen so lange, bis er wieder auf der Plattform bereitsteht (s)
+const MECHA_RETURN := 5.0
 ## Schusshöhe eines Soldaten (Augen) und eines Panzers (Rohr)
 const EYE_Y := 1.5
 
@@ -106,11 +113,6 @@ static func time_limit(count: int) -> float:
 ## Lebenspunkte des Monsters gegen so viele Soldaten.
 static func monster_hp(soldiers: int) -> float:
 	return MONSTER_HP_BASE + MONSTER_HP_PER_SOLDIER * maxi(1, soldiers)
-
-
-## Wie viele Soldaten den Mecha zugleich starten müssen (höchstens 3, nie mehr, als es gibt).
-static func mecha_crew(soldiers: int) -> int:
-	return clampi(soldiers, 1, MECHA_CREW)
 
 
 ## Wie viele Panzer bereitstehen.
@@ -318,3 +320,15 @@ static func _path_free(city: Array[Dictionary], alive: Array[float], from: Vecto
 		if alive[i] > 0.0 and building_box(city[i], 0.9).intersects_segment(from, to) != null:
 			return false
 	return true
+
+
+## Stürzt ein Flugzeug an dieser Stelle ab? (Boden, ein stehendes Haus oder das Monster)
+static func plane_crashes(city: Array[Dictionary], alive: Array[float], p: Vector3, monster: Vector3) -> bool:
+	if p.y < 0.8:
+		return true
+	if Vector2(p.x - monster.x, p.z - monster.z).length() < MONSTER_RADIUS and p.y < MONSTER_HEIGHT:
+		return true
+	for i in city.size():
+		if alive[i] > 0.0 and building_box(city[i], 0.6).has_point(p):
+			return true
+	return false
