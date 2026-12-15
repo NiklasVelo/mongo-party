@@ -6,10 +6,13 @@ extends RefCounted
 ## Mitte der Arena ist der Ursprung, der Boden liegt bei y = 0. Die Tore stehen an den Stirnseiten
 ## (z = ±length/2): Team 0 verteidigt das Tor bei +z und spielt nach -z, Team 1 umgekehrt.
 
-const WALL_HEIGHT := 9.0
+## Sichtbare Höhe der Glaswände (nur Optik; für Ball und Autos reichen die Wände bis zur Decke).
+## Etwas über der Torlatte, damit die Stirnwand das Tor einrahmt.
+const WALL_HEIGHT := 12.5
 const CEILING := 22.0
 const CHAMFER := 9.0
-const GOAL_HEIGHT := 8.5
+## Tore groß: 11,5 m hoch, 21,6 + 0,54 m je Spieler breit (bis Dez. 2026: 8,5 m, 16 + 0,4 m)
+const GOAL_HEIGHT := 11.5
 const GOAL_DEPTH := 6.5
 const POST_RADIUS := 0.35
 const PAD_RADIUS := 1.6
@@ -20,7 +23,7 @@ const SMALL_PAD_COOLDOWN := 4.0
 
 var width := 50.0
 var length := 72.0
-var goal_width := 17.0
+var goal_width := 23.0
 ## Boostfelder: [{ "pos": Vector3, "big": bool }]
 var pads: Array[Dictionary] = []
 ## Leuchtende Kugeln der Felder (nur mit Optik), Index wie pads
@@ -32,7 +35,7 @@ func setup(player_count: int) -> void:
 	var n := clampi(player_count, 2, 12)
 	width = 42.0 + 2.5 * n
 	length = 62.0 + 3.5 * n
-	goal_width = 16.0 + 0.4 * n
+	goal_width = 21.6 + 0.54 * n
 	pads.clear()
 	var hx := width * 0.5 - 4.5
 	for sx in [-1.0, 1.0]:

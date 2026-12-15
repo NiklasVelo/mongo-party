@@ -1869,8 +1869,8 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft schiebt er in
   Richtung der Nase), **E** Ballkamera an/aus, **Mausrad gedrückt** nach hinten schauen.
 - **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 42 + 2,5 m je Spieler, Länge 62 + 3,5 m,
-  Torbreite 16 + 0,4 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 8,5 m hoch und 6,5 m
-  tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
+  Torbreite 21,6 + 0,54 m, also 22,7 bis 28,1 m), Glaswände (12,5 m hoch) mit abgeschrägten Ecken,
+  Decke bei 22 m, Tore 11,5 m hoch und 6,5 m tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
   (+100, 10 s) und 6 kleine (+25, 4 s). Startplätze: je Team eine Reihe in der eigenen Hälfte.
 - **Autos:** das Kart aus dem Kartrennen (also mit dem Auto aus der Kosmetik), lackiert in Teamfarbe,
   dazu eine leuchtende Antennenkugel in Teamfarbe. Fahrphysik ohne Physik-Engine (`car_physics.gd`):
