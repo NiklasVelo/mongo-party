@@ -82,3 +82,9 @@ Arme 0,6 lang (Schulter 1,3 m), Beine 0,65 lang (Hüfte 0,65 m).
 Reichen die Haltungen nicht, kommt eine neue in `fighter_view.gd`, `attack_pose()`: je eine Pose
 fürs Ausholen (`wind`) und fürs Zuschlagen (`hit`) mit Armen (vor, seitlich), Beinen, Neigung
 (`lean`, + = zurück), Drehung (`twist`) und Höhe (`y`).
+
+## Hinweiszeile im Kampf
+
+Für Neulinge zeigt die Zeile unten nur zwei Tasten in großer Schrift: Schlag (`primary`) und Spezial
+(`interact`), gebaut in `MongoFighters.fight_hint()`. Springen, Ducken, Blocken und der schwere
+Schlag (`aim`) gelten unverändert, stehen aber nicht mehr dort (Regeln und Balance unberührt).

@@ -45,6 +45,7 @@ func _ready() -> void:
 		await _test_tournament(count)
 	await _test_server_checks()
 	await _test_player_leaves()
+	_test_fight_hint()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -419,3 +420,12 @@ func _test_player_leaves() -> void:
 	game.force_finish()
 	GameManager._server_return_to_lobby()
 	await _frames(2)
+
+
+## Die Hinweiszeile im Kampf zeigt für Neulinge nur Schlag und Spezial.
+func _test_fight_hint() -> void:
+	var hint: String = load("res://minigames/mongo_fighters/mongo_fighters.gd").fight_hint()
+	_check(hint.contains("Schlag") and hint.contains("Spezial"), "Hinweiszeile nennt Schlag und Spezial")
+	for word in ["springen", "ducken", "blocken", "schwer", "leicht"]:
+		_check(not hint.contains(word), "Hinweiszeile nennt nicht mehr: " + word)
+	_check(not hint.contains("{"), "Hinweiszeile: Platzhalter ersetzt")
