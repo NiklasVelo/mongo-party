@@ -185,6 +185,29 @@ func trace(start: Vector3, dir: Vector3, distance: float, bounces_left: int) -> 
 	return result
 
 
+## Vorschau der Flugbahn beim Zielen: dieselbe trace()-Rechnung wie beim echten Geschoss (also mit
+## allen erlaubten Abprallern), dazu die Frage, ob der Weg den eigenen Panzer an own_pos trifft.
+## Die ersten grace_distance Meter zählen nicht (wie OWN_GRACE beim Server: aus dem Rohr heraus
+## trifft sich der Panzer nicht). Ergebnis: { "points" (Start, Abprallpunkte, Ende), "hits_self" }
+func preview(start: Vector3, dir: Vector3, distance: float, own_pos: Vector3, hit_radius: float,
+		grace_distance: float) -> Dictionary:
+	var res := trace(start, dir, distance, MAX_BOUNCES)
+	var points: Array = res["points"]
+	var hits_self := false
+	var travelled := 0.0
+	for k in points.size() - 1:
+		var a: Vector3 = points[k]
+		var b: Vector3 = points[k + 1]
+		var length := Vector2(b.x - a.x, b.z - a.z).length()
+		if travelled + length > grace_distance and length > 0.0:
+			var skip := clampf((grace_distance - travelled) / length, 0.0, 1.0)
+			if segment_distance(a.lerp(b, skip), b, own_pos) < hit_radius:
+				hits_self = true
+				break
+		travelled += length
+	return { "points": points, "hits_self": hits_self }
+
+
 ## Freie Schusslinie zwischen zwei Punkten (ohne Abprallen)?
 func line_of_sight(a: Vector3, b: Vector3) -> bool:
 	var flat := Vector3(b.x - a.x, 0, b.z - a.z)
