@@ -45,8 +45,8 @@ const HP_BASE := 50.0
 const HP_PER_CREW := 12.0
 const BALL_DAMAGE := 6.0
 ## Rammen: ab dieser Annäherung (m/s) gibt es Schaden, je m/s darüber so viel
-const RAM_SPEED := 2.5
-const RAM_DAMAGE := 3.0
+const RAM_SPEED := 3.0
+const RAM_DAMAGE := 1.2
 
 # Kanonen
 const BALL_SPEED := 42.0

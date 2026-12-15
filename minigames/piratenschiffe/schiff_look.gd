@@ -192,7 +192,7 @@ static func build_ship(color: Color, title: String) -> Dictionary:
 	var stripe := SurfaceMaterial.make(color, SurfaceMaterial.Kind.PLASTER)
 	for k in 2:
 		var bottom := dy + 3.4 + k * 6.0
-		var width := 11.0 - k * 2.5
+		var width := 8.4 - k * 2.0
 		_box(body, Vector3(width + 0.6, 0.22, 0.22), Vector3(0, bottom + 5.2, Rules.MAST_Z - 0.35), dark)
 		var sail := Node3D.new()
 		sail.position = Vector3(0, bottom + 5.1, Rules.MAST_Z - 0.45)

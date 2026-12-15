@@ -1669,7 +1669,7 @@ kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern).
   - **Kanonen:** drei an jeder Bordwand. Die Kamera schaut über das Rohr, die Maus zielt (seitlich bis 34°
     um die Breitseite, hoch/runter = Reichweite bis ca. 115 m; ein Ring auf dem Wasser und Punkte zeigen
     die Flugbahn), {primary} feuert. Danach lädt die Kanone 3 s nach (Anzeige unten rechts).
-- **Schaden:** Kugel 6, Rammen ab 2,5 m/s Annäherung 3 je m/s darüber (beide Schiffe, höchstens alle
+- **Schaden:** Kugel 6, Rammen ab 3 m/s Annäherung 1,2 je m/s darüber (frontal mit voller Fahrt etwa 19) (beide Schiffe, höchstens alle
   1,2 s je Paar). **Sinkt ein Schiff, ist die Mannschaft raus** (Figuren sinken mit, danach Zuschauen mit
   {spectate_prev}/{spectate_next}).
 - **Ablauf und Wertung:** 3 Minuten (`max_duration` 190 s). Schwimmt nur noch ein Schiff, ist sofort
@@ -1693,7 +1693,7 @@ kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern).
   Schiffe, Deckpositionen und Ziele; die Schiffe laufen beim Client über den Netz-Sync (`RemoteMotion`,
   Standard Extrapolation, im Menü „Netz-Sync“ als „Piratenschiffe“). Kugeln fliegen auf allen Rechnern
   gleich (`Rules.ball_step`), Wasser und Inseln rechnet jeder selbst, Rumpftreffer meldet der Server.
-- **Bots** (`--bot`): Der Erste einer Mannschaft steuert (auf den nächsten Gegner zu, ab 75 m breitseits
+- **Bots** (`--bot`): Der Erste einer Mannschaft steuert (auf den nächsten Gegner zu, ab 110 m breitseits
   drehen und 28 bis 55 m Abstand halten, Inseln und Rand umfahren), ab vier Mann sitzt der Dritte im
   Ausguck, alle anderen laufen zu einer Kanone auf der Seite des nächsten Gegners (wechseln die Seite,
   wenn er auf die andere zieht), zielen mit Vorhalt und feuern. Allein: am Steuer, bis ein Gegner

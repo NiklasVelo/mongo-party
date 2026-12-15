@@ -1249,8 +1249,8 @@ func _place_camera(delta: float, snap: bool) -> void:
 		var dir := Rules.forward(yaw)
 		var muzzle := Rules.muzzle(ship_pos, ship_yaw, station)
 		var reach := remap(_pitch, Rules.MIN_PITCH, Rules.MAX_PITCH, 0.0, 1.0)
-		# Knapp hinter und über dem Rohr, damit Mast und Figur nicht im Weg stehen
-		target = muzzle - dir * 3.6 + Vector3.UP * (2.6 + reach * 2.0)
+		# Knapp hinter und über dem Rohr, unter den Segeln: Mast, Segel und Figur sind nicht im Weg
+		target = muzzle - dir * 3.6 + Vector3.UP * (1.7 + reach * 1.5)
 		look_at_point = muzzle + dir * (30.0 + reach * 70.0)
 		smooth = 14.0
 	elif Rules.station_kind(station) == Rules.Kind.HELM:
@@ -1462,7 +1462,7 @@ func _bot_solution(station: int) -> Array:
 	return best
 
 
-## Steuermann: auf den nächsten Gegner zu, in Schussweite breitseits drehen und Abstand halten.
+## Steuermann: auf den nächsten Gegner zu, vor der Schussweite breitseits drehen und Abstand halten.
 ## Inseln und Rand werden umfahren. Ergebnis: (Segel, Ruder).
 func _bot_helm() -> Vector2:
 	var index := _own_ship()
@@ -1479,7 +1479,7 @@ func _bot_helm() -> Vector2:
 		var to: Vector3 = (_ships[enemy]["pos"] as Vector3) - pos
 		var d := to.length()
 		var bearing := atan2(-to.x, -to.z)
-		if d > 75.0:
+		if d > 110.0:
 			# Anfahren, je Schiff leicht versetzt, damit sich niemand frontal festfährt
 			desired = bearing + (0.35 if index % 2 == 0 else -0.35)
 		else:
