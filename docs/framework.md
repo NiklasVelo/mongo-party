@@ -100,7 +100,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Klavier-Hero | meiste Punkte eines Spielers (auch im Team, nie der Durchschnitt) | Stück |
 | Kaiju-Alarm | meister Schaden eines Soldaten am Monster | Besetzung |
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
-| Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
+| Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte; seit dem Umbau 2258 größere Schiffe, 3 Minuten) | Besetzung bzw. Schiffszahl |
 | Brückenbauer | meistes übriges Holz eines Lasters, der drüben ankommt | – |
 | Mongo-Imbiss | meiste Taler in der Kasse eines Spielers | „1 Minute“ (seit dem Umbau) |
 | Mongo-Küche | meiste servierte Gerichte einer Küche (Team bzw. Spieler) | Besetzung |

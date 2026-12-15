@@ -36,7 +36,7 @@
 		"rocket_mongos": "*Schieb den Ball ins gegnerische Tor!* Boost mit {dash}, springen mit {jump}.",
 		"flugabwehr": "*Setz dich an ein Gerät* ({interact}) und *hol die Bomber herunter* – mit Vorhalt zielen!",
 		"mongo_mechs": "Erst *Roboter aus Teilen bauen*, dann *Arena*: {primary} schießen, {aim} Arm benutzen.",
-		"piratenschiffe": "*Die Schiffe kämpfen um Gold.* Kanonen: 3× {primary} laden, dann {primary} feuern.",
+		"piratenschiffe": "*Lauf über dein Schiff* und nimm mit {interact} Steuer, Mast oder Kanone. ~Wessen Schiff sinkt, ist raus.~",
 		"stichfest": "*Sag an, wie viele Stiche du machst, und triff es genau!*",
 		"uboot_flut": "*Lauf rechtzeitig in einen der vier Räume.* ~Ein Raum läuft voll – wer dort oder im Gang steht, ist raus.~",
 		"mongo_boerse": "*Kauf tief, verkauf hoch!* Grünes Gerücht: *kaufen*, rotes: ~verkaufen~ – alles mit einem Knopf.",

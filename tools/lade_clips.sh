@@ -67,7 +67,7 @@ kissenschlacht 3 6
 rocket_mongos 3 8
 # flugabwehr 3 25   Nacht mit Scheinwerfern: in Software-Grafik nur 2 Bilder/s, deshalb vorerst das Menübild
 mongo_mechs 3 8
-piratenschiffe 3 12
+piratenschiffe 3 32
 stichfest 3 10
 uboot_flut 3 6
 mongo_boerse 3 15

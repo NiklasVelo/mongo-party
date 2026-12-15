@@ -2,10 +2,11 @@ extends Node
 ## Test des Minispiels „Piratenschiffe“ ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/piratenschiffe_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/piratenschiffe_lauf.sh AUSGABEORDNER [PORT [BOTS]]
-## Geprüft: Anmeldung und Netz-Sync, Mannschaften für 2 bis 12 Spieler (auch selbst eingeteilt),
-## Fahrphysik und Kollisionen, Flugbahn und Zielhilfe, Laden und Feuern (nur Kanoniere, nur geladen),
-## Treffer, Versenken mit Beute und Neustart, Schatzbucht (allein, umkämpft, Goldrausch), Entern
-## (Reichweite, Plündern, Abwehren, über Bord, zurück), treibende Truhen, Verlassen, Bots, Endstand.
+## Geprüft: Anmeldung und Netz-Sync, Mannschaften für 2 bis 12 Spieler, Seekarte (Inseln, Startplätze),
+## Fahrphysik, Kollisionen und Rammen, Deck (Laufen, Grenzen, Mast) und Stationen (nur in Reichweite,
+## nur einer je Station, loslassen), Steuer nur am Steuer, Flugbahn und Zielhilfe, Kanonen (nur an der
+## Kanone, Nachladen, Schwenkbereich), Treffer, Sinken = raus, Ende bei einem Schiff, Wertung (Sinkreihenfolge,
+## Restleben), Hinweise und Leuchten, Verlassen, Bots (Steuer, Kanone, Alleinsegler), zwölf Spieler.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
@@ -13,6 +14,7 @@ const GameScene := preload("res://minigames/piratenschiffe/piratenschiffe.tscn")
 const Game := preload("res://minigames/piratenschiffe/piratenschiffe.gd")
 const Rules := preload("res://minigames/piratenschiffe/schiff_rules.gd")
 const PLAYERS := 12
+const STEPS := 15
 
 var _failed := 0
 var _checks := 0
@@ -23,6 +25,7 @@ var _ranking: Array = []
 func _ready() -> void:
 	# Host ohne Netzwerk: Meldungen landen direkt beim „Server“. Spieler 1 ist man selbst.
 	NetworkManager.mode = NetworkManager.Mode.HOST
+	get_window().size = Vector2i(1280, 720)
 	for id in range(1, PLAYERS + 1):
 		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
 	GameManager.phase = GameManager.Phase.PLAYING
@@ -30,21 +33,21 @@ func _ready() -> void:
 	await _frames(2)
 	_test_info()
 	_test_crews()
+	_test_map()
 	_test_physics()
+	_test_deck()
 	_test_ballistics()
 	await _test_start()
-	await _test_loading()
-	await _test_hit_and_sink()
-	await _test_zone()
-	await _test_boarding()
-	await _test_chests()
+	await _test_stations()
+	await _test_cannons()
+	await _test_sinking()
+	await _test_timeout()
 	await _test_leaving()
-	await _test_small()
 	await _test_bots()
 	await _test_bot_battle()
 	await _test_twelve()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 15, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == STEPS, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -59,11 +62,6 @@ func _check(ok: bool, what: String) -> void:
 func _frames(count: int) -> void:
 	for i in count:
 		await get_tree().process_frame
-
-
-func _physics(count: int) -> void:
-	for i in count:
-		await get_tree().physics_frame
 
 
 ## Neue Runde (Spieler 1 = lokal), gleich im Kampf.
@@ -91,7 +89,6 @@ func _put(game: Game, index: int, pos: Vector3, yaw: float) -> void:
 	ship["sail"] = 0.0
 	ship["throttle"] = 0.0
 	ship["rudder"] = 0.0
-	ship["shield"] = 0.0
 
 
 ## Server einige Zeit rechnen lassen (Kugeln und Schiffe), ohne auf Bilder zu warten.
@@ -99,15 +96,17 @@ func _run(game: Game, seconds: float, step := 1.0 / 60.0) -> void:
 	var t := 0.0
 	while t < seconds:
 		game._advance_balls(step)
-		game._server_tick(step)
+		if game._state == Game.State.FIGHT:
+			game._server_tick(step)
 		t += step
 
 
-func _load_full(game: Game, id: int) -> void:
-	for i in Game.LOAD_STEPS:
-		game._last_load.erase(id)
-		game._last_fire.erase(id)
-		game._server_load(id)
+## Spieler an eine Station stellen (auf dem Deck hingehen, dann nehmen).
+func _man(game: Game, id: int, station: int) -> bool:
+	if int(game._people[id]["station"]) >= 0:
+		game._server_use(id, -1)
+	game._people[id]["deck"] = Rules.station_spot(station)
+	return game._server_use(id, station)
 
 
 func _test_info() -> void:
@@ -115,8 +114,10 @@ func _test_info() -> void:
 	_check(info != null and info.supports_teams and not info.supports_solo, "info.tres fehlt oder Modus falsch")
 	_check(info.min_players == 2 and info.max_players == 12 and info.max_teams == 4, "Spielerzahl falsch")
 	_check(info.team_names.size() == 4 and info.team_colors.size() == 4, "Mannschaftsnamen fehlen")
-	_check(info.uneven_teams, "ungleiche Teams nicht erlaubt (das Spiel gleicht selbst aus)")
+	_check(info.uneven_teams, "ungleiche Teams nicht erlaubt")
 	_check(info.description.length() < 200, "Beschreibung zu lang")
+	_check(info.max_duration >= Game.ROUND_TIME + Game.END_TIME + 2.0, "Framework bricht vor Ende der 3 Minuten ab")
+	_check(is_equal_approx(Game.ROUND_TIME, 180.0), "Zeitlimit nicht 3 Minuten")
 	_check(RemoteMotion.GAMES.has("piratenschiffe") and RemoteMotion.GAMES.size() == RemoteMotion.GAME_NAMES.size(),
 			"Netz-Sync: Schalter fehlt")
 	_check(RemoteMotion.DEFAULT_MODES.get("piratenschiffe") == RemoteMotion.Mode.EXTRAPOLATION, "Netz-Sync: Standard nicht Extrapolation")
@@ -136,77 +137,128 @@ func _test_crews() -> void:
 		_check(all == ids, "%d Spieler: nicht jeder genau einmal an Bord" % count)
 		_check(sizes.max() - sizes.min() <= 1, "%d Spieler: Mannschaften ungleich %s" % [count, sizes])
 		_check(crews.size() <= 4, "%d Spieler: zu viele Schiffe" % count)
-		if count <= 3:
+		_check(sizes.max() <= Rules.STATIONS.size(), "%d Spieler: mehr Mann als Stationen" % count)
+		if count <= 4:
 			_check(crews.size() == count, "%d Spieler: nicht jeder allein" % count)
-		else:
-			_check(sizes.min() >= 2, "%d Spieler: Mannschaft zu klein %s" % [count, sizes])
 	_check(Rules.make_crews([1, 2, 3, 4], [[4, 1], [2, 3]]) == [[4, 1], [2, 3]], "Teams nicht übernommen")
 	_check(Rules.max_hp(2, 3) > Rules.max_hp(3, 3), "kleinere Mannschaft ohne Ausgleich")
-	# Startplätze: im Wasser, weit auseinander, außerhalb der Bucht
-	for ships in range(2, 5):
-		for i in ships:
-			var a: Vector3 = Rules.spawn(i, ships)[0]
-			_check(Vector2(a.x, a.z).length() > Rules.ZONE_RADIUS + 5.0, "Startplatz in der Bucht")
-			_check(Vector2(a.x, a.z).length() < Rules.arena_radius(ships) - 6.0, "Startplatz am Rand")
-			for j in i:
-				_check(a.distance_to(Rules.spawn(j, ships)[0]) > 30.0, "Startplätze zu nah")
+	_check(Rules.max_hp(6, 6) > Rules.max_hp(1, 1), "große Schiffe nicht stärker als Einmannschiffe")
 	_done.append("crews")
 
 
+func _test_map() -> void:
+	for ships in range(2, 5):
+		var arena := Rules.arena_radius(ships)
+		_check(arena >= 170.0, "%d Schiffe: Karte zu klein (%.0f m)" % [ships, arena])
+		var islands := Rules.islands(ships)
+		_check(islands.size() >= 5, "%d Schiffe: nur %d Inseln" % [ships, islands.size()])
+		_check(islands == Rules.islands(ships), "Inseln nicht auf allen Rechnern gleich")
+		for i in ships:
+			var a: Vector3 = Rules.spawn(i, ships)[0]
+			_check(Vector2(a.x, a.z).length() < arena - 25.0, "Startplatz am Rand")
+			for island: Array in islands:
+				_check(Vector2(a.x, a.z).distance_to(island[0]) > float(island[1]) + 25.0, "Startplatz an einer Insel")
+			for j in i:
+				_check(a.distance_to(Rules.spawn(j, ships)[0]) > 120.0, "Startplätze zu nah")
+		for island: Array in islands:
+			_check((island[0] as Vector2).length() + float(island[1]) < arena - 15.0, "Insel im Rand")
+	_done.append("map")
+
+
 func _test_physics() -> void:
-	var ship := { "pos": Vector3.ZERO + Vector3(0, 0, 40), "yaw": 0.0, "speed": 0.0, "sail": 0.0 }
-	for i in 300:
-		Rules.step(ship, 1.0, 0.0, 1.0 / 60.0)
-	_check(float(ship["sail"]) > 0.99 and float(ship["speed"]) > 4.0, "Schiff nimmt keine Fahrt auf: %s" % ship["speed"])
-	_check((ship["pos"] as Vector3).z < 30.0 and absf((ship["pos"] as Vector3).x) < 0.01, "Schiff fährt nicht nach vorn (-Z)")
+	var ship := { "pos": Vector3(0, 0, 100), "yaw": 0.0, "speed": 0.0, "sail": 0.0, "rudder": 0.0 }
+	for i in 600:
+		Rules.step(ship, 1.0, 1.0 / 60.0)
+	_check(float(ship["sail"]) > 0.99 and float(ship["speed"]) > 5.0, "Schiff nimmt keine Fahrt auf: %s" % ship["speed"])
+	_check((ship["pos"] as Vector3).z < 80.0 and absf((ship["pos"] as Vector3).x) < 0.01, "Schiff fährt nicht nach vorn (-Z)")
+	# Das Segel bleibt stehen, wenn niemand Gas gibt
+	Rules.step(ship, 0.0, 1.0)
+	_check(float(ship["sail"]) > 0.99, "Segel fällt von selbst")
 	var yaw: float = ship["yaw"]
-	for i in 60:
-		Rules.step(ship, 0.0, -1.0, 1.0 / 60.0)
+	ship["rudder"] = -1.0
+	for i in 120:
+		Rules.step(ship, 0.0, 1.0 / 60.0)
 	_check(float(ship["yaw"]) > yaw + 0.3, "Ruder links dreht nicht nach links")
-	# Insel und Rand schieben hinaus
-	var a := { "pos": Vector3(0, 0, 3), "yaw": 0.0, "speed": 5.0, "sail": 1.0 }
-	Rules.resolve([a], 70.0)
+	# Inseln und Rand schieben hinaus
+	var islands: Array = [[Vector2.ZERO, 20.0]]
+	var a := { "pos": Vector3(0, 0, 5), "yaw": 0.0, "speed": 5.0, "sail": 1.0 }
+	for i in 10:
+		Rules.resolve([a], 180.0, islands)
 	for c in Rules.circles(a["pos"], a["yaw"]):
-		_check(Vector2(c.x, c.z).length() >= Rules.ISLAND_RADIUS + Rules.CIRCLE_RADIUS - 0.01, "Schiff steckt in der Insel")
-	var b := { "pos": Vector3(80, 0, 0), "yaw": 0.0, "speed": 5.0, "sail": 1.0 }
-	Rules.resolve([b], 70.0)
-	_check((b["pos"] as Vector3).x < 70.0 - Rules.CIRCLE_RADIUS + 0.01, "Schiff fährt aus dem Seegebiet")
-	# Zwei Schiffe übereinander werden getrennt
-	var c := { "pos": Vector3(30, 0, 0), "yaw": 0.0, "speed": 3.0, "sail": 1.0 }
-	var d := { "pos": Vector3(31, 0, 0), "yaw": 0.0, "speed": 3.0, "sail": 1.0 }
-	for i in 20:
-		Rules.resolve([c, d], 70.0)
-	_check(Rules.ship_gap(c["pos"], c["yaw"], d["pos"], d["yaw"]) > -0.05, "Schiffe stecken ineinander")
-	_check(Rules.ship_gap(c["pos"], c["yaw"], d["pos"], d["yaw"]) < 1.0, "Schiffe zu weit weggeschoben")
+		_check(Vector2(c.x, c.z).length() >= 20.0 + Rules.CIRCLE_RADIUS - 0.05, "Schiff steckt in der Insel")
+	var b := { "pos": Vector3(190, 0, 0), "yaw": 0.0, "speed": 5.0, "sail": 1.0 }
+	Rules.resolve([b], 180.0, [])
+	_check((b["pos"] as Vector3).x < 180.0 - Rules.CIRCLE_RADIUS + 0.01, "Schiff fährt aus dem Seegebiet")
+	# Rammen: zwei Schiffe frontal ineinander geben Schaden, nebeneinander schrammen nicht
+	var c := { "pos": Vector3(60, 0, 0), "yaw": 0.0, "speed": 8.0, "sail": 1.0 }
+	var d := { "pos": Vector3(60, 0, -20), "yaw": PI, "speed": 8.0, "sail": 1.0 }
+	var bumps := Rules.resolve([c, d], 180.0, [])
+	_check(bumps.size() == 1 and Rules.ram_damage(bumps[0][2]) > 10.0, "Frontalrammen ohne Schaden: %s" % [bumps])
+	var e := { "pos": Vector3(80, 0, 0), "yaw": 0.0, "speed": 3.0, "sail": 1.0 }
+	var f := { "pos": Vector3(86, 0, 0), "yaw": 0.0, "speed": 3.0, "sail": 1.0 }
+	bumps = Rules.resolve([e, f], 180.0, [])
+	_check(bumps.size() == 1 and Rules.ram_damage(bumps[0][2]) == 0.0, "Längsseits schrammen macht Schaden")
 	# Rumpf
-	_check(Rules.hits_hull(Vector3.ZERO, 0.0, Vector3(1.5, 1.0, 2.0)), "Bordwand nicht getroffen")
-	_check(not Rules.hits_hull(Vector3.ZERO, 0.0, Vector3(3.0, 1.0, 0.0)), "Treffer neben dem Rumpf")
-	_check(not Rules.hits_hull(Vector3.ZERO, 0.0, Vector3(0.0, 5.0, 0.0)), "Treffer über dem Rumpf")
-	_check(Rules.hits_hull(Vector3.ZERO, PI / 2.0, Vector3(4.0, 1.0, 0.0)), "gedrehter Rumpf falsch")
+	_check(Rules.hits_hull(Vector3.ZERO, 0.0, Vector3(3.5, 1.5, 3.0)), "Bordwand nicht getroffen")
+	_check(not Rules.hits_hull(Vector3.ZERO, 0.0, Vector3(5.0, 1.0, 0.0)), "Treffer neben dem Rumpf")
+	_check(not Rules.hits_hull(Vector3.ZERO, 0.0, Vector3(0.0, 7.0, 0.0)), "Treffer über dem Rumpf")
+	_check(Rules.hits_hull(Vector3.ZERO, PI / 2.0, Vector3(9.0, 1.0, 0.0)), "gedrehter Rumpf falsch")
+	_check(Rules.hits_island(Vector3(0, 2.0, 0), islands) and not Rules.hits_island(Vector3(30, 1.0, 0), islands), "Inselprüfung falsch")
 	_done.append("physics")
 
 
+func _test_deck() -> void:
+	# Deck: man bleibt innerhalb der Reling, vorne wird es schmal, der Mast ist im Weg
+	_check(Rules.clamp_deck(Vector2(10.0, 0.0)).x <= Rules.HALF_WIDTH - Rules.DECK_EDGE + 0.001, "über die Reling gelaufen")
+	_check(Rules.clamp_deck(Vector2(0.0, 30.0)).y <= Rules.DECK_BACK + 0.001, "hinten vom Schiff gelaufen")
+	_check(absf(Rules.clamp_deck(Vector2(3.0, -9.5)).x) < 1.5, "am Bug zu breit")
+	_check(Rules.clamp_deck(Vector2(0.0, Rules.MAST_Z)).distance_to(Vector2(0, Rules.MAST_Z)) >= Rules.MAST_RADIUS, "durch den Mast gelaufen")
+	_check(Rules.clamp_deck(Vector2(NAN, 0.0)).is_finite(), "kaputte Deckposition angenommen")
+	# Jede Station liegt auf dem Deck und ist von dort erreichbar
+	var kinds := {}
+	for i in Rules.STATIONS.size():
+		var spot := Rules.station_spot(i)
+		_check(Rules.clamp_deck(spot).distance_to(spot) < 0.5, "Station %d nicht auf dem Deck" % i)
+		_check(Rules.station_near(spot) == i, "Station %d: daneben findet man eine andere" % i)
+		kinds[Rules.station_kind(i)] = int(kinds.get(Rules.station_kind(i), 0)) + 1
+		for j in i:
+			_check(spot.distance_to(Rules.station_spot(j)) > 1.2, "Stationen %d und %d zu nah" % [j, i])
+	_check(kinds.get(Rules.Kind.HELM) == 1 and kinds.get(Rules.Kind.MAST) == 1 and kinds.get(Rules.Kind.CANNON) == 6, "Stationen fehlen: %s" % kinds)
+	_check(Rules.cannons_on(-1).size() == 3 and Rules.cannons_on(1).size() == 3, "nicht drei Kanonen je Seite")
+	_check(Rules.station_near(Vector2(0, 2.5)) == -1, "Station aus der Ferne erreichbar")
+	# Startplätze an Deck: verschieden und auf dem Deck
+	for i in 6:
+		var p := Rules.deck_start(i)
+		_check(Rules.clamp_deck(p).distance_to(p) < 0.01, "Startplatz %d nicht auf dem Deck" % i)
+		for j in i:
+			_check(p.distance_to(Rules.deck_start(j)) > 0.9, "Startplätze an Deck zu nah")
+	_done.append("deck")
+
+
 func _test_ballistics() -> void:
-	_check(Rules.max_range() > 60.0, "Kanonen reichen nicht weit genug: %.1f" % Rules.max_range())
-	for distance: float in [12.0, 25.0, 45.0, 60.0]:
+	_check(Rules.max_range() > Rules.DECK_SIGHT, "Kanonen reichen nicht bis zur Sichtweite: %.1f" % Rules.max_range())
+	for distance: float in [15.0, 40.0, 70.0, 100.0]:
 		var pitch := Rules.pitch_for(distance)
 		_check(not is_nan(pitch), "kein Winkel für %d m" % distance)
 		if is_nan(pitch):
 			continue
-		var start := Vector3(0, Rules.MUZZLE_Y, 0)
-		var vel := Rules.ball_velocity(0.0, 0.0, pitch)
-		# So fliegt sie wirklich (Schritte wie im Spiel)
-		var ball := { "pos": start, "vel": vel }
-		while (ball["pos"] as Vector3).y > 1.0 or (ball["vel"] as Vector3).y > 0.0:
+		var ball := { "pos": Vector3(0, Rules.MUZZLE_Y, 0), "vel": Rules.ball_velocity(0.0, 0.0, pitch) }
+		while -(ball["pos"] as Vector3).z < distance and (ball["pos"] as Vector3).y > -1.0:
 			Rules.ball_step(ball, 1.0 / 60.0)
-		_check(absf(-(ball["pos"] as Vector3).z - distance) < 1.5, "Winkel für %d m landet bei %.1f m" % [distance, -(ball["pos"] as Vector3).z])
-	_check(is_nan(Rules.pitch_for(200.0)), "200 m sollte zu weit sein")
-	_check(is_equal_approx(Rules.clamp_aim(0.1), PI / 2.0 - Rules.ARC), "Bug ist kein Ziel")
-	_check(is_equal_approx(Rules.clamp_aim(-PI / 2.0), -PI / 2.0), "Breitseite verschoben")
-	_check(Rules.aim_allowed(-PI / 2.0, 0.2) and not Rules.aim_allowed(0.0, 0.2), "Schwenkbereich falsch")
-	_check(not Rules.aim_allowed(PI / 2.0, 1.2) and not Rules.aim_allowed(NAN, 0.2), "unmögliches Ziel erlaubt")
-	var right := Rules.muzzle(Vector3.ZERO, 0.0, -PI / 2.0, 0.0)
-	_check(right.x > 1.5 and Rules.ball_velocity(0.0, -PI / 2.0, 0.1).x > 20.0, "Steuerbord ist nicht rechts")
+		var y := (ball["pos"] as Vector3).y
+		_check(y > 0.0 and y < Rules.HIT_HEIGHT, "Winkel für %d m kommt in %.1f m Höhe an" % [distance, y])
+	_check(is_nan(Rules.pitch_for(300.0)), "300 m sollte zu weit sein")
+	_check(is_equal_approx(Rules.clamp_aim(0.1, 1), PI / 2.0 - Rules.ARC), "Bug ist kein Ziel")
+	_check(is_equal_approx(Rules.clamp_aim(PI / 2.0 - 0.1, -1), -PI / 2.0 + Rules.ARC), "Steuerbordkanone schießt nach Backbord")
+	_check(Rules.aim_allowed(-PI / 2.0, 0.2, -1) and not Rules.aim_allowed(-PI / 2.0, 0.2, 1), "Schwenkbereich falsch")
+	_check(not Rules.aim_allowed(PI / 2.0, 1.2, 1) and not Rules.aim_allowed(NAN, 0.2, 1), "unmögliches Ziel erlaubt")
+	var right := Rules.muzzle(Vector3.ZERO, 0.0, Rules.cannons_on(-1)[0])
+	_check(right.x > 3.0 and Rules.ball_velocity(0.0, -PI / 2.0, 0.1).x > 30.0, "Steuerbord ist nicht rechts")
+	# Wertung: Schwimmende vor Versenkten, später gesunken vor früher gesunken, mehr Leben vor weniger
+	_check(Rules.rank_value(1.0, 100.0, -1) > Rules.rank_value(100.0, 100.0, 3), "Versenkte vor Schwimmenden")
+	_check(Rules.rank_value(0.0, 100.0, 1) > Rules.rank_value(0.0, 100.0, 0), "früher gesunken liegt vorn")
+	_check(Rules.rank_value(80.0, 100.0, -1) > Rules.rank_value(40.0, 100.0, -1), "Restleben zählt nicht")
+	_check(Rules.rank_value(50.0, 100.0, -1) == Rules.rank_value(100.0, 200.0, -1), "Restleben nicht anteilig")
 	_done.append("ballistics")
 
 
@@ -214,332 +266,265 @@ func _test_start() -> void:
 	var game := _start(4, [[2, 1], [3, 4]])
 	await _frames(2)
 	_check(game._ships.size() == 2, "2 Teams, aber %d Schiffe" % game._ships.size())
-	_check(game._people[2]["role"] == "helm" and game._people[1]["role"] == "gunner", "Rollen falsch")
 	_check(game._ships[0]["name"] == "Die Rotbärte", "Teamname fehlt: %s" % game._ships[0]["name"])
 	var characters := game.find_children("*", "Character", true, false)
 	_check(characters.size() == 4, "%d Figuren" % characters.size())
 	_check(game._camera != null and game._camera.current, "keine Kamera")
 	_check(game._state == Game.State.FIGHT, "Spiel läuft nicht")
-	# Steuern: der Steuermann setzt Segel, der Kanonier nicht
-	game._server_helm(1, 1.0, 0.0)
-	_check(float(game._ships[0]["throttle"]) == 0.0, "Kanonier steuert")
-	game._server_helm(2, 1.0, 0.5)
-	var start: Vector3 = game._ships[0]["pos"]
-	_run(game, 3.0)
-	_check((game._ships[0]["pos"] as Vector3).distance_to(start) > 4.0, "Schiff fährt nicht")
+	_check(game._people[1]["station"] == -1 and game._people[1]["alive"], "Start nicht frei an Deck")
+	_check(game._hint_label.text.contains("laufen"), "Hinweiszeile erklärt das Laufen nicht: %s" % game._hint_label.text)
+	_check(game._help != null and game._help.step_text().contains("Station"), "kein nächster Schritt: %s" % game._help.step_text())
+	# Laufen: die eigene Figur bewegt sich auf dem Deck, nicht über die Reling
+	var before: Vector2 = game._people[1]["deck"]
+	for i in 60:
+		game._walk(game._people[1], Vector2(1, 0), 1.0 / 30.0)
+	var after: Vector2 = game._people[1]["deck"]
+	_check(after.distance_to(before) > 1.0, "Figur läuft nicht")
+	_check(absf(after.x) <= Rules.HALF_WIDTH - Rules.DECK_EDGE + 0.01, "Figur läuft über die Reling")
+	# Fremde Meldungen: auf dem Deck gehalten, kaputte Werte ignoriert
+	game._server_walk(3, 50.0, 0.0, 0.0)
+	_check(absf((game._people[3]["deck"] as Vector2).x) < Rules.HALF_WIDTH, "Server lässt Figur vom Deck")
+	game._server_walk(3, NAN, 0.0, 0.0)
+	_check((game._people[3]["deck"] as Vector2).is_finite(), "Server nimmt kaputte Position an")
 	game.free()
 	_done.append("start")
 
 
-func _test_loading() -> void:
+func _test_stations() -> void:
 	var game := _start(4, [[2, 1], [3, 4]])
-	_put(game, 0, Vector3(0, 0, 40), PI / 2.0)
-	_put(game, 1, Vector3(0, 0, -40), 0.0)
-	# Ungeladen geht kein Schuss
-	game._server_fire(1, -PI / 2.0, 0.2)
-	_check(game.event_counts["schuss"] == 0, "Schuss ohne Laden")
-	# Steuermann kann nicht laden
-	_load_full(game, 2)
-	_check(int(game._people[2]["load"]) == 0, "Steuermann lädt")
-	# Zu schnell laden zählt nicht
-	game._server_load(1)
-	game._server_load(1)
-	_check(int(game._people[1]["load"]) == 1, "Laden ohne Pause: %d" % game._people[1]["load"])
-	_load_full(game, 1)
-	_check(int(game._people[1]["load"]) == Game.LOAD_STEPS, "nicht geladen")
-	game._server_fire(1, 0.0, 0.2)
-	_check(game.event_counts["schuss"] == 0, "Schuss nach vorn erlaubt")
-	game._server_fire(1, -PI / 2.0, 0.2)
-	_check(game.event_counts["schuss"] == 1 and int(game._people[1]["load"]) == 0, "Schuss nicht abgegeben")
-	# Lokal über die Eingabe: dreimal laden, dann feuern
-	for i in Game.LOAD_STEPS:
-		game._load_cooldown = 0.0
-		game._fire_cooldown = 0.0
-		game._last_load.erase(1)
-		game._last_fire.erase(1)
-		_check(game._try_primary(), "Ladeschritt %d geht nicht" % (i + 1))
-	game._load_cooldown = 0.0
-	game._rel = -PI / 2.0
-	_check(game._try_primary() and game.event_counts["schuss"] == 2, "Feuern über die Eingabe geht nicht")
-	await _physics(3)
-	_check(game._marker["root"].visible, "Zielanzeige fehlt")
-	game.free()
-	_done.append("loading")
-
-
-func _test_hit_and_sink() -> void:
-	var game := _start(4, [[2, 1], [3, 4]])
-	# Schiff 0 liegt quer, Schiff 1 steuerbord in 25 m Entfernung
-	_put(game, 0, Vector3(0, 0, 40), 0.0)
-	_put(game, 1, Vector3(25, 0, 40), 0.0)
-	var person: Dictionary = game._people[1]
-	var shot: Array = game._bot_solution(person)
-	_check(not shot.is_empty(), "keine Schusslösung auf ein Schiff an der Breitseite")
-	if shot.is_empty():
-		game.free()
-		_done.append("hit")
-		return
-	_load_full(game, 1)
-	game._server_fire(1, shot[0], shot[1])
-	_run(game, 2.5)
-	_check(game.event_counts["treffer"] == 1, "kein Treffer (%d)" % game.event_counts["treffer"])
-	_check(is_equal_approx(float(game._ships[1]["hp"]), float(game._ships[1]["max_hp"]) - Rules.BALL_DAMAGE), "Schaden falsch")
-	_check(int(game._ships[0]["gold"]) == int(Game.HIT_GOLD), "Treffer bringt kein Gold")
-	_check(game._balls.is_empty(), "Kugel fliegt nach dem Treffer weiter")
-	# Versenken: Beute und Bonus
-	game._ships[1]["hp"] = Rules.BALL_DAMAGE
-	game._ships[1]["gold"] = 20.0
-	var before := float(game._ships[0]["gold"])
-	_load_full(game, 1)
-	game._server_fire(1, shot[0], shot[1])
-	_run(game, 2.5)
-	_check(game.event_counts["versenkt"] == 1 and float(game._ships[1]["sinking"]) >= 0.0, "Schiff sinkt nicht")
-	_check(is_equal_approx(float(game._ships[1]["gold"]), 15.0), "Beute nicht abgezogen: %s" % game._ships[1]["gold"])
-	_check(is_equal_approx(float(game._ships[0]["gold"]) - before, Game.HIT_GOLD + 5.0 + Game.SINK_GOLD), "Beute nicht gutgeschrieben")
-	# Ein sinkendes Schiff schießt nicht und wird nicht getroffen
-	_load_full(game, 4)
-	_check(int(game._people[4]["load"]) == 0, "Mannschaft eines sinkenden Schiffs lädt")
-	_run(game, Game.SINK_TIME + 0.2)
-	_check(float(game._ships[1]["sinking"]) < 0.0 and is_equal_approx(float(game._ships[1]["hp"]), float(game._ships[1]["max_hp"])),
-			"Schiff kommt nicht wieder")
-	_check((game._ships[1]["pos"] as Vector3).distance_to(game._ships[1]["spawn"][0]) < 1.0, "Neustart nicht am Startplatz")
-	# Schutz nach dem Neustart
-	_put(game, 1, Vector3(25, 0, 40), 0.0)
-	game._ships[1]["shield"] = 2.0
-	var hp := float(game._ships[1]["hp"])
-	_load_full(game, 1)
-	game._server_fire(1, shot[0], shot[1])
-	_run(game, 2.5)
-	_check(is_equal_approx(float(game._ships[1]["hp"]), hp), "Treffer trotz Schutz")
-	# Kanonier trifft nie das eigene Schiff
-	_put(game, 1, Vector3(-60, 0, -10), 0.0)
-	_load_full(game, 4)
-	game._server_fire(4, -PI / 2.0, Rules.MIN_PITCH)
+	await _frames(1)
+	# Zu weit weg: nichts
+	game._people[1]["deck"] = Vector2(0, -8.0)
+	_check(not game._server_use(1, Rules.HELM), "Steuer aus der Ferne übernommen")
+	# Hingehen: die Station in Reichweite leuchtet und zeigt die Taste
+	game._people[1]["deck"] = Rules.station_spot(Rules.HELM) + Vector2(0.6, 0)
+	game._local_tick(0.016)
+	game._update_visuals(0.016)
+	_check(game._near_station == Rules.HELM, "Steuer in Reichweite nicht erkannt")
+	var look: Dictionary = game._ships[0]["look"]
+	var glow: StandardMaterial3D = look["glow"][Rules.HELM]
+	_check(glow.albedo_color.a > 0.5, "Station in Reichweite leuchtet nicht")
+	_check((look["prompt"] as Label3D).visible and (look["prompt"] as Label3D).text.contains("Steuer"), "kein Tasten-Schild an der Station")
+	_check((game._ships[1]["look"]["glow"][Rules.HELM] as StandardMaterial3D).albedo_color.a < 0.05, "fremdes Schiff leuchtet")
+	game._update_hud(0.016)
+	_check(game._hint_label.text.contains("Steuer übernehmen"), "Hinweis nennt die Station nicht: %s" % game._hint_label.text)
+	_check(game._try_interact(), "Taste übernimmt die Station nicht")
+	_check(game._people[1]["station"] == Rules.HELM, "nicht am Steuer")
+	_check(game.event_counts["station"] == 1, "Station nicht gezählt")
+	# Ein zweiter darf nicht an dieselbe Station
+	game._people[2]["deck"] = Rules.station_spot(Rules.HELM)
+	_check(not game._server_use(2, Rules.HELM), "zwei am Steuer")
+	# Nur am Steuer wird gesteuert; ohne Steuermann geht das Ruder in die Mitte, das Segel bleibt
+	game._server_helm(2, 1.0, 1.0)
+	_check(float(game._ships[0]["throttle"]) == 0.0, "Steuern ohne Steuer")
+	game._server_helm(1, 1.0, 0.6)
+	var start: Vector3 = game._ships[0]["pos"]
+	_run(game, 3.0)
+	_check((game._ships[0]["pos"] as Vector3).distance_to(start) > 3.0, "Schiff fährt nicht")
+	var sail: float = game._ships[0]["sail"]
+	game._use_cooldown = 0.0
+	NetworkManager._last_requests.clear()
+	_check(game._try_interact() and game._people[1]["station"] == -1, "Steuer loslassen geht nicht")
 	_run(game, 2.0)
-	_check(is_equal_approx(float(game._ships[1]["hp"]), float(game._ships[1]["max_hp"])), "eigenes Schiff getroffen")
-	game.free()
-	_done.append("hit")
-
-
-func _test_zone() -> void:
-	var game := _start(4, [[2, 1], [3, 4]])
-	_put(game, 0, Vector3(0, 0, 15), PI / 2.0)
-	_put(game, 1, Vector3(0, 0, -50), 0.0)
-	_run(game, 2.0)
-	_check(game._zone_owner == 0 and absf(float(game._ships[0]["gold"]) - 2.0 * Game.ZONE_GOLD) < 0.1,
-			"Bucht bringt kein Gold: %s" % game._ships[0]["gold"])
-	_put(game, 1, Vector3(0, 0, -15), PI / 2.0)
-	var gold := float(game._ships[0]["gold"])
-	_run(game, 2.0)
-	_check(game._zone_owner == -2 and is_equal_approx(float(game._ships[0]["gold"]), gold), "umkämpfte Bucht bringt Gold")
-	_put(game, 1, Vector3(0, 0, -50), 0.0)
-	game._timer = Game.RUSH_TIME - 1.0
-	await _frames(2)
-	_check(game._rush, "kein Goldrausch")
-	gold = float(game._ships[0]["gold"])
-	_run(game, 1.0)
-	_check(absf(float(game._ships[0]["gold"]) - gold - 2.0 * Game.ZONE_GOLD) < 0.1, "Goldrausch zählt nicht doppelt")
-	game.free()
-	_done.append("zone")
-
-
-func _test_boarding() -> void:
-	var game := _start(6, [[2, 1, 5], [3, 4, 6]])
-	_put(game, 0, Vector3(0, 0, 40), 0.0)
-	_put(game, 1, Vector3(30, 0, 40), 0.0)
-	game._server_board(1)
-	_check(game._people[1]["mode"] == Game.Mode.DECK, "Entern über 30 m")
-	_put(game, 1, Vector3(4.4, 0, 40), 0.0)
-	_check(game._board_target(0) == 1, "Gegner längsseits nicht in Reichweite")
-	game._server_board(2)
-	_check(game._people[2]["mode"] == Game.Mode.DECK, "Steuermann entert")
-	_check(game._try_interact(), "Entern über die Eingabe geht nicht")
-	_check(game._people[1]["mode"] == Game.Mode.SWING, "schwingt nicht hinüber")
-	_run(game, Game.SWING_TIME + 0.1)
-	_check(game._people[1]["mode"] == Game.Mode.ABOARD and game._people[1]["target"] == 1, "nicht an Bord")
-	_check(game.event_counts["entern"] == 1, "Entern nicht gezählt")
-	await _frames(2)
+	_check(absf(float(game._ships[0]["rudder"])) < 0.01, "Ruder bleibt ohne Steuermann stehen")
+	_check(is_equal_approx(float(game._ships[0]["sail"]), sail), "Segel ändert sich ohne Steuermann")
+	game._server_helm(1, 1.0, 1.0)
+	_check(is_equal_approx(float(game._ships[0]["rudder"]), 0.0), "Steuern nach dem Loslassen")
+	# Mast: hochklettern, Sicht weiter, Gegner gesichtet für die ganze Mannschaft
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(0, 0, -100), 0.0)
+	_check(not game._spotted(1), "Gegner in 200 m ohne Ausguck sichtbar")
+	_check(_man(game, 2, Rules.MAST), "Mast nicht erreichbar")
+	_check(game._spotted(1), "Ausguck markiert den Gegner nicht für die Mannschaft")
+	game._people[1]["deck"] = Rules.station_spot(Rules.MAST)
+	game._local_tick(0.016)
+	_check(game._near_station != Rules.MAST, "besetzte Station wird angeboten")
+	game._server_use(2, -1)
+	_check(_man(game, 1, Rules.MAST), "Mast nach dem Herunterklettern nicht frei")
+	for i in 80:
+		game._place_character(1, 1.0 / 60.0)
+	_check(float(game._people[1]["climb"]) >= 1.0, "nicht hochgeklettert")
+	game._update_visuals(0.016)
+	_check(game._env.fog_density < Game.FOG_DECK, "im Ausguck nicht weiter Sicht")
 	var character: Character = game._people[1]["character"]
-	_check(character.get_parent() == game._ships[1]["look"]["body"], "Figur steht nicht auf dem Gegner")
-	# Plündern
-	game._ships[1]["gold"] = 5.0
-	game._server_strike(1)
-	_check(is_equal_approx(float(game._ships[1]["gold"]), 4.0) and is_equal_approx(float(game._ships[0]["gold"]), 1.0), "Plündern geht nicht")
-	game._server_strike(1)
-	_check(is_equal_approx(float(game._ships[1]["gold"]), 4.0), "Plündern ohne Pause")
-	# Abwehren: drei Hiebe, dann über Bord
-	for i in Game.BOARDER_HP:
-		game._last_strike.clear()
-		game._server_strike(3 + (i % 2))
-	_check(game._people[1]["mode"] == Game.Mode.SWIM, "Enterer bleibt nach %d Hieben an Bord" % Game.BOARDER_HP)
-	game._last_strike.clear()
-	game._server_strike(3)
-	_run(game, Game.SWIM_TIME + 0.1)
-	_check(game._people[1]["mode"] == Game.Mode.DECK, "schwimmt nicht zurück aufs Schiff")
-	# Zurückschwingen und Zeitlimit
-	game._server_board(5)
-	_run(game, Game.SWING_TIME + 0.1)
-	game._server_board(5)
-	_run(game, Game.SWING_TIME + 0.1)
-	_check(game._people[5]["mode"] == Game.Mode.DECK, "Rückweg aufs eigene Schiff geht nicht")
-	game._server_board(5)
-	_run(game, Game.SWING_TIME + Game.ABOARD_MAX + 0.2)
-	_check(game._people[5]["mode"] == Game.Mode.SWIM, "Enterer bleibt ewig an Bord")
-	# Sinkt das geenterte Schiff, müssen die Enterer schwimmen
-	_run(game, Game.SWIM_TIME + 0.2)
-	game._server_board(5)
-	_run(game, Game.SWING_TIME + 0.1)
-	game._ships[1]["hp"] = 1.0
-	game._ships[1]["shield"] = 0.0
-	var ball_id: int = game._next_id
-	game._next_id += 1
-	game._balls[ball_id] = { "owner": 1, "ship": 0, "pos": Vector3.ZERO, "last": Vector3.ZERO, "vel": Vector3.ZERO, "age": 0.0, "node": null }
-	game._server_hit(ball_id, 1, Vector3(4.4, 1, 40))
-	_check(game._people[5]["mode"] == Game.Mode.SWIM, "Enterer bleibt auf dem sinkenden Schiff")
+	_check(character.position.y > Rules.NEST_Y - 2.0, "Figur nicht oben im Ausguck")
+	game._update_hud(0.016)
+	_check(game._load_label.text.contains("Gesichtet: 1"), "Ausguck zählt Gegner nicht: %s" % game._load_label.text)
 	game.free()
-	_done.append("boarding")
+	_done.append("stations")
 
 
-func _test_chests() -> void:
+func _test_cannons() -> void:
 	var game := _start(4, [[2, 1], [3, 4]])
-	_put(game, 0, Vector3(0, 0, 40), 0.0)
-	_put(game, 1, Vector3(0, 0, -50), 0.0)
-	game._on_chest(900, Vector3(0, 0, 37))
-	game._on_chest(901, Vector3(40, 0, 0))
-	_run(game, 0.1)
-	_check(game.event_counts["kiste"] == 1 and is_equal_approx(float(game._ships[0]["gold"]), Game.CHEST_GOLD), "Truhe nicht aufgefischt")
-	_check(game._chests.has(901) and not game._chests.has(900), "falsche Truhe weg")
-	# Der Server lässt von selbst welche treiben, höchstens zwei
-	game._chest_timer = 0.0
-	_run(game, Game.CHEST_INTERVAL * 3.0, 0.25)
-	_check(game._chests.size() == Game.MAX_CHESTS, "%d Truhen treiben" % game._chests.size())
-	for chest: Dictionary in game._chests.values():
-		var r := Vector2((chest["pos"] as Vector3).x, (chest["pos"] as Vector3).z).length()
-		_check(r > Rules.ZONE_RADIUS and r < game._arena - 5.0, "Truhe außerhalb des Meeres: %.1f" % r)
+	await _frames(1)
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(-40, 0, 100), 0.0) # Backbord (links)
+	var port: int = Rules.cannons_on(1)[1]
+	# Nur die große Insel in der Mitte (die kleinen liegen je nach Saat irgendwo)
+	game._islands = [game._islands[0]]
+	# Ohne Kanone kein Schuss
+	_check(not game._server_fire(1, PI / 2.0, 0.05), "Schuss ohne Kanone")
+	_check(_man(game, 1, port), "Kanone nicht erreichbar")
+	_check(not game._server_fire(1, -PI / 2.0, 0.05), "Backbordkanone schießt nach Steuerbord")
+	var muzzle := Rules.muzzle(game._ships[0]["pos"], 0.0, port)
+	var pitch := Rules.pitch_for(Vector2(-40 - muzzle.x, 100 - muzzle.z).length())
+	var aim := atan2(-(-40 - muzzle.x), -(100 - muzzle.z))
+	_check(game._server_fire(1, aim, pitch), "Schuss geht nicht")
+	_check(game.event_counts["schuss"] == 1, "Schuss nicht gezählt")
+	_check(not game._server_fire(1, aim, pitch), "Kanone ohne Nachladen")
+	_check(game._ships[0]["reload"].has(port), "Kanone lädt nicht nach")
+	var hp: float = game._ships[1]["hp"]
+	_run(game, 2.0)
+	_check(game.event_counts["treffer"] == 1, "Kugel trifft nicht")
+	_check(float(game._ships[1]["hp"]) < hp, "Treffer ohne Schaden")
+	_check(int(game._hits.get(1, 0)) == 1, "Treffer nicht für den Rekord gezählt")
+	_run(game, Rules.RELOAD_TIME)
+	_check(game._server_fire(1, aim, pitch), "Kanone lädt nicht wieder")
+	# Kugeln in die Insel: weg, kein Treffer
+	_put(game, 0, Vector3(40, 0, 0), 0.0)
+	_put(game, 1, Vector3(-40, 0, 0), 0.0)
+	_run(game, Rules.RELOAD_TIME + 0.2)
+	var hits: int = game.event_counts["treffer"]
+	game._server_fire(1, PI / 2.0, Rules.pitch_for(78.0))
+	_run(game, 3.0)
+	_check(game.event_counts["treffer"] == hits and game._balls.is_empty(), "Kugel fliegt durch die Insel")
+	# Zielanzeige und Ladeanzeige an der Kanone
+	game._rel = PI / 2.0
+	game._update_visuals(0.016)
+	_check((game._marker["root"] as Node3D).visible, "keine Zielanzeige an der Kanone")
+	game._update_hud(0.016)
+	_check(game._load_label.text.begins_with("Kanone"), "keine Ladeanzeige: %s" % game._load_label.text)
 	game.free()
-	_done.append("chests")
+	_done.append("cannons")
+
+
+func _test_sinking() -> void:
+	var game := _start(6, [[1, 2], [3, 4], [5, 6]])
+	await _frames(1)
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(-40, 0, 100), 0.0)
+	_put(game, 2, Vector3(100, 0, -100), 0.0)
+	_check(_man(game, 3, Rules.HELM), "Steuer nicht erreichbar")
+	game._ships[1]["hp"] = Rules.BALL_DAMAGE * 0.5
+	game._server_damage(1, Rules.BALL_DAMAGE, 0, 1, Vector3(-40, 1, 100), 99)
+	_check(int(game._ships[1]["sunk"]) == 0, "Schiff sinkt nicht")
+	_check(not game._people[3]["alive"] and not game._people[4]["alive"], "Mannschaft nicht raus")
+	_check(game._people[3]["station"] == -1, "Versenkter steht noch am Steuer")
+	_check(game._state == Game.State.FIGHT, "Spiel endet, obwohl noch zwei Schiffe schwimmen")
+	game._people[3]["deck"] = Rules.station_spot(Rules.HELM)
+	_check(not game._server_use(3, Rules.HELM), "Versenkter übernimmt eine Station")
+	# Treffer auf ein versenktes Schiff zählen nicht
+	game._server_damage(1, Rules.BALL_DAMAGE, 0, 1, Vector3.ZERO, 98)
+	_check(int(game._ships[1]["sunk"]) == 0 and game._sunk_count == 1, "Versenktes Schiff sinkt doppelt")
+	game._ships[2]["hp"] = 1.0
+	game._server_damage(2, Rules.BALL_DAMAGE, 0, 1, Vector3(100, 1, -100), 97)
+	_check(game._state == Game.State.END, "Spiel endet nicht beim letzten Schiff")
+	game._timer = 0.0
+	game._finish_game()
+	_check(_ranking.size() == 3 and _ranking[0] == [1, 2] and _ranking[1] == [5, 6] and _ranking[2] == [3, 4],
+			"Rangliste nicht nach Sinkreihenfolge: %s" % [_ranking])
+	_check(game._center_label.text.contains("letztes Schiff"), "Siegtext falsch: %s" % game._center_label.text)
+	game.free()
+	_done.append("sinking")
+
+
+func _test_timeout() -> void:
+	# Nach drei Minuten zählt das Restleben (anteilig)
+	var game := _start(3)
+	await _frames(1)
+	_check(game._ships.size() == 3 and game._ships[0]["crew"] == [1], "3 Spieler segeln nicht allein")
+	_check(game._ships[0]["name"] == "Spieler 1", "Einzelschiff trägt nicht den Spielernamen")
+	game._ships[0]["hp"] = float(game._ships[0]["max_hp"]) * 0.3
+	game._ships[1]["hp"] = float(game._ships[1]["max_hp"]) * 0.9
+	game._ships[2]["hp"] = 1.0
+	game._server_damage(2, Rules.BALL_DAMAGE, 0, 1, Vector3.ZERO, 5)
+	game._timer = 0.01
+	game._process(0.02)
+	_check(game._state == Game.State.END, "Zeit läuft nicht ab")
+	game._timer = 0.0
+	game._process(0.02)
+	_check(_ranking == [[2], [1], [3]], "Rangliste nach Zeit falsch: %s" % [_ranking])
+	_check(game._center_label.text.begins_with("Zeit um"), "Siegtext nach Zeit falsch: %s" % game._center_label.text)
+	game.free()
+	_done.append("timeout")
 
 
 func _test_leaving() -> void:
 	var game := _start(4, [[2, 1], [3, 4]])
+	await _frames(1)
+	_check(_man(game, 2, Rules.HELM), "Steuer nicht erreichbar")
 	game.on_player_left(2)
 	await _frames(1)
-	_check(game._people[1]["role"] == "solo" and game._ships[0]["crew"] == [1], "Kanonier übernimmt das Ruder nicht")
+	_check(game._ships[0]["crew"] == [1] and game.occupant(0, Rules.HELM) == -1, "Steuer bleibt besetzt")
 	_check(game.find_children("*", "Character", true, false).size() == 3, "Figur bleibt")
-	game._server_helm(1, 1.0, 0.0)
-	_check(float(game._ships[0]["throttle"]) == 1.0, "Alleinsegler kann nicht steuern")
-	game.on_player_left(1)
-	_run(game, 1.0)
+	_check(_man(game, 1, Rules.HELM), "Steuer nach dem Verlassen nicht frei")
+	game._ships[1]["hp"] = 10.0
 	game.force_finish()
-	var all: Array = []
-	for place: Array in _ranking:
-		all.append_array(place)
-	_check(all.size() == 4, "Rangliste unvollständig")
+	_check(_ranking.size() == 2 and _ranking[0].has(1), "Ende nach dem Verlassen ohne Rangliste: %s" % [_ranking])
 	game.free()
 	_done.append("leaving")
 
 
-## 2, 3, 5, 7 und 11 Spieler: Das Spiel teilt selbst ein, kleine Runden segeln allein.
-func _test_small() -> void:
-	for count: int in [2, 3, 5, 7, 11]:
-		var game := _start(count)
-		await _frames(1)
-		var crews: Array = game._ships.map(func(s: Dictionary) -> int: return (s["crew"] as Array).size())
-		_check(game.find_children("*", "Character", true, false).size() == count, "%d Spieler: Figuren fehlen" % count)
-		if count <= 3:
-			_check(game._people[1]["role"] == "solo", "%d Spieler: nicht allein an Bord" % count)
-			_check(game._ships[0]["name"] == "Spieler 1", "%d Spieler: Schiff heißt nicht nach dem Spieler" % count)
-			# Allein: steuern und schießen
-			game._server_helm(1, 1.0, 0.0)
-			_load_full(game, 1)
-			game._server_fire(1, -PI / 2.0, 0.2)
-			_check(float(game._ships[0]["throttle"]) == 1.0 and game.event_counts["schuss"] == 1, "%d Spieler: Alleinsegler kann nicht alles" % count)
-		else:
-			_check(crews.max() - crews.min() == 1, "%d Spieler: Mannschaften %s" % [count, crews])
-			_check(game._ships[0]["name"] == Game.SHIP_NAMES[0], "Schiffsname fehlt")
-			var small := crews.find(crews.min())
-			_check(float(game._ships[small]["max_hp"]) > Rules.MAX_HP, "kleine Mannschaft ohne Ausgleich")
-		game._ships[0]["gold"] = 30.0
-		game.force_finish()
-		await _frames(1)
-		_check(not _ranking.is_empty() and (_ranking[0] as Array).has(1), "%d Spieler: Sieger falsch %s" % [count, _ranking])
-		_check((_ranking[0] as Array).size() == crews[0], "%d Spieler: Mannschaft nicht gemeinsam vorn" % count)
-		game.free()
-	# Ungleiche Teams vom Framework (5 Spieler: 3 gegen 2): die kleinere Mannschaft hält mehr aus
-	var uneven := _start(5, [[1, 3, 5], [2, 4]])
-	_check(uneven._ships.size() == 2 and float(uneven._ships[1]["max_hp"]) > float(uneven._ships[0]["max_hp"]),
-			"ungleiche Teams ohne Ausgleich")
-	uneven._ships[1]["gold"] = 5.0
-	uneven.force_finish()
-	_check(not _ranking.is_empty() and _ranking[0] == [2, 4], "ungleiche Teams: Rangliste falsch %s" % [_ranking])
-	uneven.free()
-	_done.append("small")
-
-
 func _test_bots() -> void:
-	var game := _start(4, [[2, 1], [3, 4]])
-	# Steuermann-Bot: fährt in Richtung Bucht
-	_put(game, 0, Vector3(0, 0, 50), PI) # Heck zur Insel
-	game._people.erase(2) # Spieler 1 übernimmt das Ruder für den Test
-	game._ships[0]["crew"] = [1]
-	game._assign_roles(0)
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	game._bot = true
+	# Steuermann: fährt auf den Gegner zu, dreht nah die Breitseite hin, meidet Inseln und Rand
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(100, 0, 100), 0.0)
 	var steer: Vector2 = game._bot_helm()
-	_check(absf(steer.y) > 0.5, "Steuermann-Bot dreht nicht zur Insel um")
-	_put(game, 0, Vector3(0, 0, 50), 0.0) # Bug zur Insel
-	_put(game, 1, Vector3(0, 0, -60), 0.0)
-	steer = game._bot_helm()
-	_check(absf(steer.y) < 0.8 and steer.x > 0.0, "Steuermann-Bot fährt nicht los: %s" % steer)
-	# Gegner nah: Breitseite zeigen
-	_put(game, 1, Vector3(0, 0, 25), 0.0)
+	_check(steer.y > 0.5 and steer.x > 0.0, "Steuermann-Bot fährt nicht zum Gegner (rechts): %s" % steer)
+	_put(game, 1, Vector3(0, 0, 60), 0.0)
 	steer = game._bot_helm()
 	_check(absf(steer.y) > 0.5, "Steuermann-Bot dreht nicht die Breitseite zum Gegner")
-	# Am Rand: zurück
-	_put(game, 0, Vector3(game._arena - 8.0, 0, 0), -PI / 2.0)
-	_put(game, 1, Vector3(0, 0, -60), 0.0)
+	_put(game, 0, Vector3(game._arena - 20.0, 0, 0), -PI / 2.0)
+	_put(game, 1, Vector3(0, 0, 150), 0.0)
 	steer = game._bot_helm()
 	_check(absf(steer.y) > 0.5, "Steuermann-Bot fährt in die Felsen")
-	# Kanonier-Bot: Gegner vorn = kein Schuss, an der Seite = Lösung
-	_put(game, 0, Vector3(0, 0, 40), 0.0)
-	_put(game, 1, Vector3(0, 0, 10), 0.0)
-	_check(game._bot_solution(game._people[1]).is_empty(), "Bot schießt nach vorn")
-	_put(game, 1, Vector3(-40, 0, 40), 0.0)
-	var shot: Array = game._bot_solution(game._people[1])
+	var desired: float = game._bot_avoid(Vector2(0, 45), 0.0)
+	_check(absf(desired) > 0.3, "Steuermann-Bot fährt in die Insel")
+	# Stationen: der Erste steuert, der Zweite nimmt eine Kanone auf der Seite des Gegners
+	_put(game, 0, Vector3(0, 0, 150), 0.0)
+	_put(game, 1, Vector3(-60, 0, 150), 0.0)
+	_check(game._bot_station(game._people[1]) == Rules.HELM, "erster Bot nicht am Steuer")
+	game._ships[0]["crew"] = [2, 1]
+	var want: int = game._bot_station(game._people[1])
+	_check(Rules.station_kind(want) == Rules.Kind.CANNON and Rules.station_side(want) == 1, "Kanonier-Bot nicht an der Seite des Gegners: %d" % want)
+	game._ships[0]["crew"] = [1, 2]
+	# Kanonen-Lösung: Gegner vorn = kein Schuss, an der Seite = Lösung mit Vorhalt
+	var port: int = Rules.cannons_on(1)[1]
+	_put(game, 1, Vector3(0, 0, 80), 0.0)
+	_check(game._bot_solution(port).is_empty(), "Bot schießt nach vorn")
+	_put(game, 1, Vector3(-60, 0, 150), 0.0)
+	var shot: Array = game._bot_solution(port)
 	_check(not shot.is_empty() and Rules.side_of(shot[0]) == 1, "Bot findet keinen Schuss nach Backbord")
-	# Ziel fährt: Vorhalt
-	_put(game, 1, Vector3(-40, 0, 40), 0.0)
-	game._ships[1]["speed"] = 6.0
-	var lead: Array = game._bot_solution(game._people[1])
+	game._ships[1]["speed"] = 8.0
+	var lead: Array = game._bot_solution(port)
 	_check(not lead.is_empty() and absf(wrapf(lead[0] - shot[0], -PI, PI)) > 0.05, "Bot hält nicht vor")
 	game.free()
 	_done.append("bots")
 
 
-## Ein Bot-Kanonier gegen ein stillstehendes Schiff: lädt, zielt und trifft von selbst.
+## Ein Bot allein an Bord spielt selbst: läuft zwischen Steuer und Kanone, schießt und trifft.
 func _test_bot_battle() -> void:
-	seed(2124)
-	var game := _start(4, [[2, 1], [3, 4]])
+	seed(2258)
+	var game := _start(2)
+	await _frames(1)
 	game._bot = true
-	_put(game, 0, Vector3(0, 0, 45), 0.0)
-	_put(game, 1, Vector3(-30, 0, 45), 0.0)
 	game._ships[1]["max_hp"] = 1000.0
 	game._ships[1]["hp"] = 1000.0
-	for i in 600:
-		_put(game, 0, Vector3(0, 0, 45), 0.0)
-		_put(game, 1, Vector3(-30, 0, 45), 0.0)
+	var stations := {}
+	for i in 1500:
+		_put(game, 0, Vector3(0, 0, 150), 0.0)
+		_put(game, 1, Vector3(-55, 0, 150), 0.0)
 		await get_tree().physics_frame
-		if game.event_counts["treffer"] >= 2:
+		stations[int(game._people[1]["station"])] = true
+		if game.event_counts["treffer"] >= 2 and stations.has(Rules.HELM):
 			break
-	_check(game.event_counts["schuss"] >= 2, "Bot schießt nicht (%d)" % game.event_counts["schuss"])
-	_check(game.event_counts["treffer"] >= 1, "Bot trifft nicht (%d Schüsse)" % game.event_counts["schuss"])
-	# Liegt der Gegner längsseits, entert der Bot irgendwann
-	_put(game, 1, Vector3(-4.4, 0, 45), 0.0)
-	for i in 900:
-		_put(game, 0, Vector3(0, 0, 45), 0.0)
-		_put(game, 1, Vector3(-4.4, 0, 45), 0.0)
-		await get_tree().physics_frame
-		if game._people[1]["mode"] != Game.Mode.DECK:
-			break
-	_check(game._people[1]["mode"] != Game.Mode.DECK, "Bot entert nicht")
+	_check(stations.has(Rules.HELM), "Allein-Bot geht nicht ans Steuer")
+	_check(stations.keys().any(func(s: int) -> bool: return Rules.station_kind(s) == Rules.Kind.CANNON), "Allein-Bot geht nicht an eine Kanone")
+	_check(game.event_counts["schuss"] >= 1, "Allein-Bot schießt nicht (%d)" % game.event_counts["schuss"])
+	_check(game.event_counts["treffer"] >= 1, "Allein-Bot trifft nicht (%d Schüsse)" % game.event_counts["schuss"])
 	game.free()
 	_done.append("bot_battle")
 
@@ -556,13 +541,22 @@ func _test_twelve() -> void:
 			for j in i:
 				var gap := (characters[i] as Node3D).global_position.distance_to((characters[j] as Node3D).global_position)
 				_check(gap > 0.75, "12 Spieler: Figuren %d und %d stehen aufeinander" % [i, j])
+		# Jeder findet eine eigene Station
+		for id in range(1, PLAYERS + 1):
+			var person: Dictionary = game._people[id]
+			var free := -1
+			for s in Rules.STATIONS.size():
+				if game.occupant(person["ship"], s) < 0:
+					free = s
+					break
+			_check(free >= 0 and _man(game, id, free), "12 Spieler: Spieler %d findet keine Station" % id)
 		for i in game._ships.size():
-			game._ships[i]["gold"] = float(10 * i)
+			game._ships[i]["hp"] = float(game._ships[i]["max_hp"]) * (0.2 + 0.2 * i)
 		game.force_finish()
 		var all: Array = []
 		for place: Array in _ranking:
 			all.append_array(place)
 		_check(all.size() == PLAYERS, "12 Spieler: nicht alle in der Rangliste")
-		_check(_ranking[0] == p_teams[-1], "12 Spieler: reichstes Team nicht vorn")
+		_check(_ranking[0] == p_teams[-1], "12 Spieler: heilstes Schiff nicht vorn")
 		game.free()
 	_done.append("zwoelf")
