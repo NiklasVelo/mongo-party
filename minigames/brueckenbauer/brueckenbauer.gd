@@ -1,7 +1,9 @@
 extends Minigame
 ## Brückenbauer: Jeder hat eine eigene Brücke über dieselbe Schlucht und 60 Sekunden lang
-## begrenztes Holz. Bretter und Balken für die Fahrbahn, Balken darunter als Streben oder Pfeiler
-## bis zum Grund. Mit drei Sägen darf man die Brücken der anderen ansägen; angesägte Teile tragen
+## begrenztes Holz. Man wählt ein Bauteil (Brett, Balken, Strebe, Pfeiler; Mausrad oder Klick auf
+## die Karte unten) und klickt damit auf eine Spalte der eigenen Brücke; ein Geisterbild zeigt
+## vorher, was entsteht und ob es hält, die Holzstücke oben links, was es kostet. Mit drei Sägen
+## darf man die Brücken der anderen ansägen; angesägte Teile tragen
 ## kaum noch und kosten Holz zum Reparieren. Danach fahren alle Laster gleichzeitig los, mit der
 ## eigenen Figur am Steuer. Wer am weitesten kommt, gewinnt; bei Gleichstand, wer mehr Holz übrig
 ## hat. Regeln: bruecken_rules.gd, Aussehen: bruecken_look.gd.
@@ -9,9 +11,13 @@ extends Minigame
 ## Server: prüft und übernimmt jeden Bauschritt und jede Säge, nagt bei der Mutation „Termiten“
 ## an allen Brücken, beendet die Bauzeit und schickt alle Raster; die Fahrt ergibt sich daraus
 ## auf jedem Rechner gleich. Clients: bauen per Maus, zeigen Raster, Belastung und die Fahrt.
+## Schon beim Bau ist die eigene Brücke nach Belastung gefärbt (grün hält, gelb wackelt, rot bricht),
+## Löcher in der Fahrbahn sind rot, und oben links steht, ob der Laster drüberkäme.
 
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
 const Look := preload("res://minigames/brueckenbauer/bruecken_look.gd")
+const Hud := preload("res://minigames/brueckenbauer/bruecken_hud.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -46,6 +52,10 @@ var _results: Dictionary = {} # Spieler -> Ergebnis von Rules.drive (dazu "wood"
 var _falling: Array = [] # [Knoten, Startzeit, Drehung]
 var _view := 0 # gezeigte Brücke (Index in players), in der Fahrt -1 = Überblick
 var _hover := Vector2i(-1, -1)
+## Gewähltes Bauteil (Rules.Tool) und was ein Klick damit gerade täte (Rules.place_steps).
+var _tool: int = Rules.Tool.PLANK
+var _preview: Array = []
+var _ghost_key := ""
 var _cam_pos := Vector3.ZERO
 var _cam_look := Vector3.ZERO
 
@@ -64,11 +74,16 @@ var _bot_timer := 1.0
 var _hud: CanvasLayer
 var _title_label: Label
 var _time_label: Label
-var _status_label: Label
 var _view_label: Label
 var _hint_label: Label
 var _result_label: Label
 var _feed: VBoxContainer
+var _wood_bar: Hud.WoodBar
+var _tool_bar: Hud.ToolBar
+var _tool_hint: Label
+var _forecast_label: Label
+var _cursor_label: Label
+var _help: CanvasLayer
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
@@ -101,6 +116,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_view = maxi(own, 0)
 	_bot_plan = Rules.bot_plans()[_bot_rng.randi_range(0, Rules.bot_plans().size() - 1)]
 	_build_hud()
+	_help = GameHelp.make(self, "brueckenbauer")
 	if not NetworkManager.is_dedicated_server():
 		_camera = Camera3D.new()
 		_camera.fov = 60.0
@@ -115,6 +131,14 @@ func start() -> void:
 	_time_left = Rules.BUILD_TIME
 	if not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var steps: Array = []
+	if is_participant():
+		steps = [
+			"Unten ein Bauteil wählen (Mausrad oder Klick), dann auf deine Brücke klicken. Oben links siehst du dein Holz.",
+			"Bretter allein brechen ein: Pfeiler bis zum Grund oder Streben darunter. Grün hält, Gelb wackelt, Rot bricht.",
+			"{spectate_prev} / {spectate_next}: zu den anderen Brücken. Ein Klick sägt dort ein Teil an.",
+		]
+	_help.intro("Bau eine Brücke, die deinen Laster trägt!", "", Color.WHITE, steps)
 
 
 func on_player_left(id: int) -> void:
@@ -170,16 +194,40 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _phase != Phase.BUILD or not is_participant() or _gone.has(local_id()):
 		return
-	if _hover.x < 0 or _view < 0:
+	# Bauteil wechseln: Mausrad oder Nachladen-Taste (Karten unten lassen sich auch anklicken)
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_cycle_tool(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+		return
+	if event.is_action_pressed("reload"):
+		_cycle_tool(1)
+		return
+	if _hover.x < 0 or _view < 0 or (_help and _help.is_card_open()):
 		return
 	var owner := players[_view]
 	if event.is_action_pressed("primary"):
 		if owner == local_id():
-			rpc_server(&"_rpc_build", _hover.y, _hover.x)
+			rpc_server(&"_rpc_place", _tool, _hover.y, _hover.x)
 		else:
 			rpc_server(&"_rpc_saw", owner, _hover.y, _hover.x)
 	elif event.is_action_pressed("aim") and owner == local_id():
-		rpc_server(&"_rpc_remove", _hover.y, _hover.x)
+		rpc_server(&"_rpc_take", _tool, _hover.x)
+
+
+func _cycle_tool(step: int) -> void:
+	var index := Rules.TOOLS.find(_tool)
+	_select_tool(Rules.TOOLS[posmod(index + step, Rules.TOOLS.size())])
+
+
+func _select_tool(tool: int) -> void:
+	if not Rules.valid_tool(tool):
+		return
+	if tool != _tool:
+		Sfx.play("lampe_klick", -14.0, 0.05, self)
+	_tool = tool
+	if _tool_bar:
+		_tool_bar.selected = tool
+		_tool_bar.queue_redraw()
 
 
 # --- Server: Eingaben prüfen ------------------------------------------------------------
@@ -189,13 +237,13 @@ func _may_act(id: int) -> bool:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_build(row: int, col: int) -> void:
-	_server_build(get_sender_id(), row, col)
+func _rpc_place(tool: int, row: int, col: int) -> void:
+	_server_place(get_sender_id(), tool, row, col)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_remove(row: int, col: int) -> void:
-	_server_remove(get_sender_id(), row, col)
+func _rpc_take(tool: int, col: int) -> void:
+	_server_take(get_sender_id(), tool, col)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -203,7 +251,7 @@ func _rpc_saw(target: int, row: int, col: int) -> void:
 	_server_saw(get_sender_id(), target, row, col)
 
 
-## Bauen, Aufwerten oder Reparieren (ein Klick auf die eigene Brücke).
+## Bauen, Aufwerten oder Reparieren eines einzelnen Feldes (alter Klickweg, für Tests).
 func _server_build(id: int, row: int, col: int) -> void:
 	if not _may_act(id) or not Rules.valid_cell(row, col):
 		return
@@ -213,6 +261,27 @@ func _server_build(id: int, row: int, col: int) -> void:
 		return
 	var repair := Rules.is_sawn(grid, row, col)
 	_server_set(id, row, col, step[0], false, _wood[id] - step[1], Kind.REPAIR if repair else Kind.BUILD, id)
+
+
+## Ein Bauteil setzen (Rules.place_steps): alle Felder auf einmal oder gar nicht.
+func _server_place(id: int, tool: int, row: int, col: int) -> void:
+	if not _may_act(id):
+		return
+	var grid: PackedInt32Array = _grids[id]
+	var steps := Rules.place_steps(grid, tool, row, col)
+	if steps.is_empty() or _wood[id] < Rules.steps_cost(steps):
+		return
+	for step: Array in steps:
+		var repair := Rules.is_sawn(_grids[id], step[0], step[1])
+		_server_set(id, step[0], step[1], step[2], false, _wood[id] - step[3], Kind.REPAIR if repair else Kind.BUILD, id)
+
+
+## Abreißen, was das gewählte Bauteil in dieser Spalte belegt.
+func _server_take(id: int, tool: int, col: int) -> void:
+	if not _may_act(id):
+		return
+	for cell: Array in Rules.take_cells(_grids[id], tool, col):
+		_server_remove(id, cell[0], cell[1])
 
 
 func _server_remove(id: int, row: int, col: int) -> void:
@@ -404,14 +473,10 @@ func _refresh_bridge(id: int) -> void:
 				node.set_meta("key", key)
 				_lanes[id].add_child(node)
 				nodes[index] = node
-	# Belastung: Fahrbahn und Streben nach ihrem Feld, Pfeiler sind immer gut
+	# Belastung schon beim Bau: grün hält, gelb wackelt, rot bricht; in der Fahrt naturfarben
 	for index: int in nodes:
-		var col := index % Rules.COLS
-		var row := index / Rules.COLS
-		var stress := 0.0 if row > 0 and Rules.is_pillar(grid, col) else Rules.stress_at(grid, col)
-		if row > 0 and not Rules.is_pillar(grid, col) and not Rules.is_brace(grid, col):
-			stress = 0.0 # hängt nur da (angesägt oder ohne Strebe darüber)
-		_look.tint_piece(nodes[index], stress if _phase == Phase.BUILD else 0.0)
+		var stress := Rules.piece_stress(grid, index / Rules.COLS, index % Rules.COLS)
+		_look.tint_piece(nodes[index], stress if _phase == Phase.BUILD else -1.0)
 
 
 ## Laster fahren, stürzen ab oder kommen an (nur aus der Zeit berechnet, überall gleich).
@@ -491,7 +556,7 @@ func _place_camera(snap: bool) -> void:
 		var z := Rules.lane_z(_view, players.size())
 		var back := 11.0 if _phase == Phase.BUILD else 15.0
 		target_pos = Vector3(span / 2.0, 1.2 if _phase == Phase.BUILD else 1.5, z + back)
-		target_look = Vector3(span / 2.0, -1.9 if _phase == Phase.BUILD else -1.0, z)
+		target_look = Vector3(span / 2.0, -2.3 if _phase == Phase.BUILD else -1.0, z)
 	else:
 		var depth := players.size() * Rules.LANE_GAP
 		var last := Rules.lane_z(players.size() - 1, players.size())
@@ -513,29 +578,61 @@ func _update_hover() -> void:
 	if _camera == null:
 		return
 	_hover = Vector2i(-1, -1)
+	_preview = []
 	var showing := _phase == Phase.BUILD and _view >= 0 and _view < players.size()
 	if showing:
 		var z := Rules.lane_z(_view, players.size())
-		_look.show_grid(z, true)
-		if is_participant() and not _gone.has(local_id()):
-			_hover = _cell_from_screen(get_viewport().get_mouse_position(), z)
 		var owner := players[_view]
-		var bad := owner != local_id()
-		if _hover.x >= 0 and bad and Rules.part_at(_grids[owner], _hover.y, _hover.x) == Rules.Part.EMPTY:
+		var own := owner == local_id()
+		_look.show_grid(z, true)
+		var holes: Array = []
+		for col in Rules.COLS:
+			holes.append(Rules.part_at(_grids[owner], 0, col) == Rules.Part.EMPTY)
+		_look.show_holes(holes)
+		var mouse := get_viewport().get_mouse_position()
+		var on_cards := _tool_bar.visible and _tool_bar.get_global_rect().grow(8.0).has_point(mouse)
+		if is_participant() and not _gone.has(local_id()) and not _help.is_card_open() and not on_cards:
+			_hover = _cell_from_screen(mouse, z, own)
+		if _hover.x >= 0 and not own and Rules.part_at(_grids[owner], _hover.y, _hover.x) == Rules.Part.EMPTY:
 			_hover = Vector2i(-1, -1)
-		_look.show_hover(z, _hover.y, _hover.x, bad)
+		if own and _hover.x >= 0:
+			_preview = Rules.place_steps(_grids[owner], _tool, _hover.y, _hover.x)
+		# Eigene Brücke: Geisterbild des Bauteils; sonst (oder schon gebaut) die Markierung
+		var mark := _hover if _preview.is_empty() else Vector2i(-1, -1)
+		_look.show_hover(z, mark.y, mark.x, not own)
+		_show_ghost(z, owner)
 	else:
 		_look.show_grid(0.0, false)
 		_look.show_hover(0.0, -1, -1, false)
+		_show_ghost(0.0, -1)
+
+
+## Geisterbild nur neu bauen, wenn sich etwas geändert hat.
+func _show_ghost(z: float, owner: int) -> void:
+	var affordable: bool = owner >= 0 and _wood.get(local_id(), 0) >= Rules.steps_cost(_preview)
+	var key := "%s|%s|%s|%s" % [z, _preview, affordable, _grids[owner] if owner >= 0 else []]
+	if key == _ghost_key:
+		return
+	_ghost_key = key
+	var stresses: Array = []
+	if not _preview.is_empty():
+		var after := Rules.apply_steps(_grids[owner], _preview)
+		for step: Array in _preview:
+			stresses.append(maxf(Rules.piece_stress(after, step[0], step[1]), 0.0))
+	_look.show_ghost(z, _preview, stresses, affordable)
 
 
 ## Feld der Brücke bei z unter einem Bildschirmpunkt (Schnitt mit ihrer Vorderseite).
-func _cell_from_screen(screen: Vector2, z: float) -> Vector2i:
+## loose: auch knapp über der Fahrbahn und unter dem Grund noch die Spalte treffen (beim Bauen
+## zählt ohnehin die Spalte).
+func _cell_from_screen(screen: Vector2, z: float, loose := false) -> Vector2i:
 	var origin := _camera.project_ray_origin(screen)
 	var dir := _camera.project_ray_normal(screen)
 	if absf(dir.z) < 0.001:
 		return Vector2i(-1, -1)
 	var point := origin + dir * ((z + Rules.ROAD_WIDTH / 2.0 - origin.z) / dir.z)
+	if loose and point.y < 1.6 and point.y > -Rules.ROWS * Rules.CELL_H - 0.8:
+		point.y = clampf(point.y, -Rules.ROWS * Rules.CELL_H + 0.01, -0.01)
 	return Rules.cell_at(point.x, point.y)
 
 
@@ -546,14 +643,29 @@ func _build_hud() -> void:
 	_place(_title_label, 0.5, 0.0, -400, 12, 400, 52)
 	_time_label = _label(60, Color.WHITE)
 	_place(_time_label, 0.5, 0.0, -120, 50, 120, 128)
-	_status_label = _label(24, Color.WHITE)
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_place(_status_label, 0.0, 0.0, 20, 14, 460, 84)
+	_wood_bar = Hud.WoodBar.new()
+	_wood_bar.total = Rules.start_wood(has_mutation("termiten"))
+	_wood_bar.max_saws = Rules.SAWS
+	_place(_wood_bar, 0.0, 0.0, 16, 12, 466, 158)
+	_forecast_label = _label(22, Color.WHITE)
+	_forecast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_place(_forecast_label, 0.0, 0.0, 30, 118, 460, 152)
+	_tool_bar = Hud.ToolBar.new()
+	_tool_bar.selected = _tool
+	_tool_bar.picked.connect(_select_tool)
+	var bar_w := _tool_bar.size.x
+	_place(_tool_bar, 0.5, 1.0, -bar_w / 2.0, -180, bar_w / 2.0, -180 + Hud.ToolBar.CARD.y)
+	_tool_hint = _label(17, Color(0.9, 0.9, 0.9))
+	_tool_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_place(_tool_hint, 0.5, 1.0, bar_w / 2.0 + 14, -170, bar_w / 2.0 + 200, -106)
+	_cursor_label = _label(19, Color.WHITE)
+	_cursor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_place(_cursor_label, 0.0, 0.0, 0, 0, 320, 26)
 	_view_label = _label(26, Color.WHITE)
-	_place(_view_label, 0.5, 1.0, -560, -112, 560, -76)
+	_place(_view_label, 0.5, 1.0, -560, -90, 560, -58)
 	_hint_label = _label(19, Color(0.92, 0.92, 0.92))
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_place(_hint_label, 0.5, 1.0, -620, -72, 620, -14)
+	_place(_hint_label, 0.5, 1.0, -620, -56, 620, -10)
 	_result_label = _label(22, Color.WHITE)
 	var backing := StyleBoxFlat.new()
 	backing.bg_color = Color(0.05, 0.06, 0.08, 0.7)
@@ -595,7 +707,7 @@ func _place(node: Control, ax: float, ay: float, left: float, top: float, right:
 
 
 func _update_hud() -> void:
-	if _status_label == null:
+	if _wood_bar == null:
 		return
 	var me := local_id()
 	var playing := is_participant() and _grids.has(me) and not _gone.has(me)
@@ -609,9 +721,25 @@ func _update_hud() -> void:
 		Phase.OVER:
 			_title_label.text = ""
 			_time_label.text = ""
-	_status_label.text = ("Holz: %d von %d\nSägen: %d" % [_wood[me], Rules.start_wood(has_mutation("termiten")), _saws[me]]) \
-			if playing else ""
 	var owner := players[_view] if _view >= 0 and _view < players.size() else -1
+	var building := _phase != Phase.DRIVE and _phase != Phase.OVER
+	_wood_bar.visible = playing and building
+	_forecast_label.visible = playing and building
+	_tool_bar.visible = playing and building and owner == me
+	_tool_hint.visible = _tool_bar.visible
+	_update_cursor(playing and _phase == Phase.BUILD, owner)
+	if playing:
+		_wood_bar.wood = _wood[me]
+		_wood_bar.saws = _saws[me]
+		_wood_bar.preview = Rules.steps_cost(_preview) if owner == me else 0
+		if _tool_bar.wood != _wood[me]:
+			_tool_bar.wood = _wood[me]
+			_tool_bar.queue_redraw()
+		var forecast := Rules.forecast(_grids[me])
+		_forecast_label.text = forecast[0]
+		_forecast_label.add_theme_color_override("font_color",
+				[Color(0.5, 1.0, 0.45), Color(1.0, 0.85, 0.3), Color(1.0, 0.45, 0.35)][forecast[1]])
+		_tool_hint.text = Keybinds.fill("Wechseln:\nMausrad / {reload}")
 	if _phase != Phase.BUILD:
 		_view_label.text = "Brücke von %s" % get_player_name(owner) if owner >= 0 else ""
 		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Brücke wechseln") if not _results.is_empty() else ""
@@ -619,7 +747,7 @@ func _update_hud() -> void:
 	if owner == me:
 		_view_label.text = "Deine Brücke"
 		_view_label.add_theme_color_override("font_color", Color.WHITE)
-		_hint_label.text = Keybinds.fill("{primary}: Brett, Balken oder reparieren · {aim}: abreißen · Pfeiler bis zum Grund tragen, Gelb hält gerade so, Rot bricht · {spectate_prev} / {spectate_next}: fremde Brücken")
+		_hint_label.text = Keybinds.fill("{primary}: setzen · {aim}: abreißen · {spectate_prev} / {spectate_next}: andere Brücken ansägen")
 	elif owner >= 0:
 		_view_label.text = "Brücke von %s" % get_player_name(owner)
 		_view_label.add_theme_color_override("font_color", Color(1.0, 0.75, 0.6))
@@ -629,6 +757,46 @@ func _update_hud() -> void:
 			_hint_label.text = Keybinds.fill("Sägen geht nicht mehr, jetzt wird repariert! {spectate_prev} / {spectate_next}: Brücke wechseln")
 		else:
 			_hint_label.text = Keybinds.fill("{primary} auf ein Teil: ansägen (noch %d) · {spectate_prev} / {spectate_next}: Brücke wechseln" % _saws[me])
+
+
+## Am Mauszeiger: was der Klick täte und was er kostet.
+func _update_cursor(active: bool, owner: int) -> void:
+	var text := ""
+	var color := Color.WHITE
+	if active and _hover.x >= 0 and owner >= 0:
+		var me := local_id()
+		if owner != me:
+			if _time_left < Rules.SAW_LOCK:
+				text = "Sägen geht nicht mehr"
+				color = Color(0.8, 0.8, 0.8)
+			elif _saws[me] <= 0:
+				text = "Keine Säge mehr"
+				color = Color(0.8, 0.8, 0.8)
+			elif not Rules.is_sawn(_grids[owner], _hover.y, _hover.x):
+				text = "Ansägen (noch %d)" % _saws[me]
+				color = Color(1.0, 0.6, 0.45)
+		elif _preview.is_empty():
+			text = "Schon gebaut" + (" – %s: abreißen" % Keybinds.fill("{aim}") if not Rules.take_cells(_grids[me], _tool, _hover.x).is_empty() else "")
+			color = Color(0.8, 0.8, 0.8)
+		else:
+			var cost := Rules.steps_cost(_preview)
+			var repair := _preview.size() == 1 and Rules.is_sawn(_grids[me], _preview[0][0], _preview[0][1])
+			var what: String = "Reparieren" if repair else Rules.TOOL_NAMES[_tool]
+			if cost > _wood[me]:
+				text = "%s: zu wenig Holz (%d)" % [what, cost]
+				color = Color(1.0, 0.45, 0.35)
+			elif cost < 0:
+				text = "%s: %d Holz zurück" % [what, -cost]
+				color = Color(0.55, 1.0, 0.5)
+			else:
+				text = "%s: %d Holz" % [what, cost]
+				color = Color(1.0, 0.92, 0.6)
+	_cursor_label.text = text
+	_cursor_label.visible = text != ""
+	if text != "":
+		var mouse := get_viewport().get_mouse_position()
+		_cursor_label.position = mouse + Vector2(20, 14)
+		_cursor_label.add_theme_color_override("font_color", color)
 
 
 func _show_results() -> void:
@@ -673,6 +841,14 @@ func _bot_tick(delta: float) -> void:
 	_bot_act()
 
 
+## Bauteil für einen Schritt der Bauweise [Reihe, Spalte, Teil]: Fahrbahn als Brett oder Balken,
+## Reihe 1 als Strebe, darunter macht der Pfeiler die Spalte fertig.
+static func _bot_tool(step: Array) -> int:
+	if step[0] == 0:
+		return Rules.Tool.PLANK if step[2] == Rules.Part.PLANK else Rules.Tool.DECK_BEAM
+	return Rules.Tool.BRACE if step[0] == 1 else Rules.Tool.PILLAR
+
+
 ## Ein Schritt des Bots: reparieren, sonst weiterbauen, sonst vielleicht sägen.
 func _bot_act() -> void:
 	var me := local_id()
@@ -681,13 +857,14 @@ func _bot_act() -> void:
 	for step: Array in _bot_plan:
 		var part := Rules.part_at(grid, step[0], step[1])
 		if part != step[2] and not Rules.is_sawn(grid, step[0], step[1]):
-			var next := Rules.build_step(grid, step[0], step[1])
-			if not next.is_empty() and _wood[me] >= next[1]:
-				rpc_server(&"_rpc_build", step[0], step[1])
+			var tool := _bot_tool(step)
+			var next := Rules.place_steps(grid, tool, step[0], step[1])
+			if not next.is_empty() and _wood[me] >= Rules.steps_cost(next):
+				rpc_server(&"_rpc_place", tool, step[0], step[1])
 				return
 	for cell: Array in Rules.pieces(grid):
 		if Rules.is_sawn(grid, cell[0], cell[1]) and _wood[me] >= Rules.REPAIR_COST:
-			rpc_server(&"_rpc_build", cell[0], cell[1])
+			rpc_server(&"_rpc_place", _tool, cell[0], cell[1])
 			return
 	if _saws[me] > 0 and _time_left > Rules.SAW_LOCK + 1.0 and _time_left < Rules.BUILD_TIME - 15.0 \
 			and _bot_rng.randf() < 0.3:

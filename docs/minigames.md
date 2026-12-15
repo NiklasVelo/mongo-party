@@ -857,14 +857,29 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
   `minigames/brueckenbauer/`). 60 s Bauzeit, 20 Holz. Die Brücke ist ein Raster aus 8 Feldern
   (je 1,5 m) über 3 Reihen (je 1,4 m); die Kamera steht seitlich in der Schlucht, gebaut wird mit
   der Maus. Die eigene Figur steht an der Felskante und hämmert bei jedem Bauteil.
-  - Fahrbahn (oberste Reihe): Brett (1 Holz), ein zweiter Klick macht einen Balken daraus (+1).
-  - Darunter nur Balken (2 Holz). Unter der Fahrbahn ist ein Balken eine **Strebe**, sind alle
-    Reihen einer Spalte bis zum Grund belegt, ist es ein **Pfeiler**.
-  - Rechtsklick (`aim`) reißt ab und gibt das Holz zurück (angesägte Teile: nichts).
+  - **Bauteile** (Karten unten in der Mitte, wählen mit dem Mausrad, `reload` oder Klick auf die
+    Karte; `Rules.Tool`): **Brett** (Fahrbahn, 1 Holz), **Balken** (Fahrbahn, doppelt stark, 2),
+    **Strebe** (Balken direkt unter der Fahrbahn, versteift das Feld, 2) und **Pfeiler** (Balken in
+    allen Reihen bis zum Grund, trägt die Fahrbahn darüber ganz, 4). Jede Karte zeigt ein Bildchen,
+    den Preis als Holzstücke und den Zweck in drei Wörtern.
+  - Ein Linksklick setzt das gewählte Bauteil in die Spalte unter der Maus, egal auf welcher Höhe;
+    vorher zeigt ein **Geisterbild**, was entsteht, gefärbt nach der Belastung danach (grün, gelb,
+    rot; grau = zu wenig Holz), und am Mauszeiger steht „Pfeiler: 4 Holz“. Schon Vorhandenes wird
+    getauscht (Brett → Balken kostet 1, Balken → Brett gibt 1 zurück, Strebe → Pfeiler kostet 2).
+    Zeigt die Maus auf ein angesägtes Teil, wird es repariert (`Rules.place_steps`).
+  - Rechtsklick (`aim`) reißt ab, was das gewählte Bauteil in der Spalte belegt, und gibt das Holz
+    zurück (angesägte Teile: nichts).
+  - **Holz** oben links als Reihe von Holzstücken (je Stück 1 Holz, `bruecken_hud.gd`): beim Zielen
+    blinken die Stücke, die der Klick kostet, fehlende sind rot umrandet, zurückkommende grün.
+    Darunter die Sägen als Sägeblätter und die **Vorhersage** („Laster kommt drüber!“, „Bricht ein
+    bei Feld 4“, „Loch bei Feld 7“, `Rules.forecast`).
+  - Beim ersten Mal erklärt eine Karte „So geht's“ (`game_help.gd`) die drei Schritte.
 - Statik (`bruecken_rules.gd`): Ein Feld ist die Fahrbahn zwischen zwei Stützen (Felskante oder
   Pfeiler). Belastung = Länge / (schwächstes Fahrbahnteil × 2 + Streben × 1,5), Brett 1, Balken 2,
-  angesägt × 0,4. Über 1 bricht das Feld, sobald der Laster drauffährt. Beim Bauen färbt sich das
-  Holz: gelb hält gerade so, rot bricht. Tragfähig sind z. B. zwei Pfeiler mit Brettern (16 Holz),
+  angesägt × 0,4. Über 1 bricht das Feld, sobald der Laster drauffährt. Schon beim Bauen ist das
+  Holz gefärbt (`Rules.piece_stress`): grün hält, gelb hält gerade so (über 0,75), rot bricht;
+  Pfeiler sind immer grün, Balken unten ohne Wirkung naturfarben, Löcher in der Fahrbahn rot
+  markiert. In der Fahrt ist alles wieder naturfarben. Tragfähig sind z. B. zwei Pfeiler mit Brettern (16 Holz),
   Bretter mit vier Streben (16) oder ein Pfeiler mit Balken als Fahrbahn (20).
 - **Sabotage:** Mit Q/E (`spectate_prev`/`spectate_next`) schaut man sich die anderen Brücken an
   und sägt dort mit Linksklick ein Teil an, drei Sägen pro Spieler. Wer angesägt wurde, bekommt
@@ -879,16 +894,18 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
   meisten Holz übrig bei einer Ankunft.
 - **Mutation „Termiten“ (20 %):** Alle 15 s nagen Termiten an jeder Brücke ein heiles Teil an
   (wie eine Säge, nicht in den letzten 8 s), dafür gibt es 26 statt 20 Holz.
-- **Netzwerk:** Jeder Klick geht per `rpc_server` an den Server, der Holz, Sägen und Zeit prüft
-  und das Feld an alle schickt. Nach der Bauzeit schickt er alle Raster noch einmal; die Fahrt
+- **Netzwerk:** Jeder Klick geht per `rpc_server` an den Server (`_rpc_place(Bauteil, Reihe,
+  Spalte)`, `_rpc_take(Bauteil, Spalte)`, `_rpc_saw`), der Holz, Sägen und Zeit prüft (ein Pfeiler
+  ganz oder gar nicht) und jedes geänderte Feld an alle schickt. Nach der Bauzeit schickt er alle Raster noch einmal; die Fahrt
   ergibt sich daraus auf jedem Rechner gleich (reine Rechnung, keine Physik).
 - Aussehen in `bruecken_look.gd` (Schlucht, Fluss, Bäume, Bauteile, Laster; alles aus Code, alle
   Materialien beim Laden).
 - Bots bauen eine der drei tragfähigen Bauweisen, reparieren danach Angesägtes und sägen ab 15 s
   Spielzeit ab und zu bei einem zufälligen Gegner.
 - Test: `godot --headless --path . res://tools/brueckenbauer_test.tscn` (Kosten, Statik, Bauweisen,
-  Mausfeld, Holz- und Sägegrenzen, ganze Partie mit Rangliste, Termiten, Verlassen, Zeitablauf,
-  Bot, 12 Spieler). Über das echte Netz mit Bots:
+  Mausfeld, Holz- und Sägegrenzen, Bauteile mit Preis, Tausch, Reparatur und Abreißen, Färbung beim
+  Bau, Geisterbild, Holzanzeige, Auswahl per Mausrad und Karte, Lage der Anzeigen, ganze Partie mit
+  Rangliste, Termiten, Verlassen, Zeitablauf, Bot, 12 Spieler). Über das echte Netz mit Bots:
   `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]` (alle Rechner sehen
   dieselben Brücken und dasselbe Ende).
 

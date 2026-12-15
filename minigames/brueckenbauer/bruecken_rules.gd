@@ -44,6 +44,19 @@ const WARN := 0.75
 
 const PART_NAMES := { Part.PLANK: "Brett", Part.BEAM: "Balken" }
 
+## Bauteile zum Auswählen (Mausrad): Jedes setzt sich in seine Reihe(n) der Spalte unter der Maus.
+##   Brett: leichte Fahrbahn. Balken: starke Fahrbahn (zählt doppelt). Strebe: Balken direkt unter
+##   der Fahrbahn, versteift das Feld. Pfeiler: Balken bis zum Grund, trägt die Fahrbahn darüber ganz.
+enum Tool { PLANK, DECK_BEAM, BRACE, PILLAR }
+const TOOLS := [Tool.PLANK, Tool.DECK_BEAM, Tool.BRACE, Tool.PILLAR]
+const TOOL_NAMES := { Tool.PLANK: "Brett", Tool.DECK_BEAM: "Balken", Tool.BRACE: "Strebe", Tool.PILLAR: "Pfeiler" }
+const TOOL_INFO := {
+	Tool.PLANK: "leichte Fahrbahn",
+	Tool.DECK_BEAM: "starke Fahrbahn",
+	Tool.BRACE: "versteift von unten",
+	Tool.PILLAR: "trägt bis zum Grund",
+}
+
 
 static func cost(part: int) -> int:
 	return 2 if part == Part.BEAM else (1 if part == Part.PLANK else 0)
@@ -89,6 +102,109 @@ static func build_step(grid: PackedInt32Array, row: int, col: int) -> Array:
 	if part == Part.PLANK:
 		return [Part.BEAM, cost(Part.BEAM) - cost(Part.PLANK)]
 	return []
+
+
+## Felder, die ein Bauteil in einer Spalte belegt: [[Reihe, Teil], ...].
+static func tool_cells(tool: int, col: int) -> Array:
+	match tool:
+		Tool.PLANK:
+			return [[0, Part.PLANK]]
+		Tool.DECK_BEAM:
+			return [[0, Part.BEAM]]
+		Tool.BRACE:
+			return [[1, Part.BEAM]]
+		Tool.PILLAR:
+			var cells: Array = []
+			for row in range(1, ROWS):
+				cells.append([row, Part.BEAM])
+			return cells
+	return []
+
+
+## Voller Preis eines Bauteils (auf leerem Feld).
+static func tool_cost(tool: int) -> int:
+	var total := 0
+	for cell: Array in tool_cells(tool, 0):
+		total += cost(cell[1])
+	return total
+
+
+static func valid_tool(tool: int) -> bool:
+	return tool in TOOLS
+
+
+## Was ein Klick mit diesem Bauteil auf Feld (row, col) macht: [[Reihe, Spalte, Teil, Kosten], ...]
+## ([] = nichts zu tun). Zeigt die Maus auf ein angesägtes Teil, wird genau das repariert
+## (gleiches Teil, REPAIR_COST). Sonst setzt das Bauteil seine Felder der Spalte; schon gleiche
+## bleiben, andere werden getauscht (Kosten = Preis neu - Preis alt, Balken -> Brett gibt 1 zurück).
+static func place_steps(grid: PackedInt32Array, tool: int, row: int, col: int) -> Array:
+	if not valid_cell(row, col) or not valid_tool(tool):
+		return []
+	if part_at(grid, row, col) != Part.EMPTY and is_sawn(grid, row, col):
+		return [[row, col, part_at(grid, row, col), REPAIR_COST]]
+	var steps: Array = []
+	for cell: Array in tool_cells(tool, col):
+		var old := part_at(grid, cell[0], col)
+		if old != Part.EMPTY and is_sawn(grid, cell[0], col): # angesägtes Teil darunter: reparieren
+			steps.append([cell[0], col, old, REPAIR_COST])
+			continue
+		if old == cell[1]:
+			continue
+		steps.append([cell[0], col, cell[1], cost(cell[1]) - cost(old)])
+	return steps
+
+
+static func steps_cost(steps: Array) -> int:
+	var total := 0
+	for step: Array in steps:
+		total += step[3]
+	return total
+
+
+## Raster nach den Schritten (für die Vorschau).
+static func apply_steps(grid: PackedInt32Array, steps: Array) -> PackedInt32Array:
+	var result := grid.duplicate()
+	for step: Array in steps:
+		set_cell(result, step[0], step[1], step[2], false)
+	return result
+
+
+## Was Abreißen mit diesem Bauteil in der Spalte trifft: [[Reihe, Spalte], ...] (nur belegte Felder).
+static func take_cells(grid: PackedInt32Array, tool: int, col: int) -> Array:
+	var cells: Array = []
+	if col < 0 or col >= COLS or not valid_tool(tool):
+		return cells
+	for cell: Array in tool_cells(tool, col):
+		if part_at(grid, cell[0], col) != Part.EMPTY:
+			cells.append([cell[0], col])
+	return cells
+
+
+## Belastung, mit der ein Teil gefärbt wird: Pfeiler 0, Fahrbahn und Streben nach ihrem Feld,
+## -1 für Teile, die nichts tragen (angesägter Pfeilerrest, Balken unten ohne Strebe darüber).
+static func piece_stress(grid: PackedInt32Array, row: int, col: int) -> float:
+	if row == 0:
+		return stress_at(grid, col)
+	if is_pillar(grid, col):
+		return 0.0
+	if row == 1 and is_brace(grid, col):
+		return stress_at(grid, col)
+	return -1.0
+
+
+## Kurze Vorhersage für die Anzeige: [Text, Ampel 0 grün / 1 gelb / 2 rot].
+static func forecast(grid: PackedInt32Array, load := LOAD) -> Array:
+	var result := drive(grid, load)
+	if arrived(result):
+		var worst := 0.0
+		for col in COLS:
+			worst = maxf(worst, stress_at(grid, col, load))
+		return ["Laster kommt drüber" + (", aber knapp!" if worst > WARN else "!"), 1 if worst > WARN else 0]
+	if result["hole"]:
+		if pieces(grid).is_empty():
+			return ["Noch keine Fahrbahn", 2]
+		return ["Loch bei Feld %d" % (result["reached"] + 1), 2]
+	return ["Bricht ein bei Feld %d" % (result["reached"] + 1), 2]
 
 
 ## Abreißen gibt das Holz zurück, außer bei angesägten Teilen.
