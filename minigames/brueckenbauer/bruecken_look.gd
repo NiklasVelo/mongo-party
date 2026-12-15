@@ -10,12 +10,22 @@ const WATER_Y := -3.9
 const GROUND_Y := -Rules.ROWS * Rules.CELL_H
 ## Laster: Länge, Mitte der Ladefläche hinter der Fahrerkabine.
 const TRUCK_LENGTH := 3.6
+## Bauteile: Fachwerk vorn/hinten so weit von der Mitte, Pfostenstärke, Größe der Knotenbleche
+## (je Teil die Hälfte), Oberkante des Fachwerks direkt unter der Fahrbahn (reicht ins Brett).
+const TRUSS_Z := Rules.ROAD_WIDTH / 2.0 - 0.15
+const POST := 0.2
+const JOINT := 0.26
+const DECK_JOIN_Y := -0.15
+## Widerlager am Ufer stehen so weit seitlich über die Fahrbahn hinaus.
+const ABUTMENT_OVERHANG := 0.2
 
 var wood_ok: Material
 var wood_good: Material
 var wood_warn: Material
 var wood_bad: Material
 var cut_material: Material
+var metal_material: Material
+var _metal_meshes: Dictionary = {} # Grundformen der Bleche und Bolzen (_MetalParts)
 var grid_material: Material
 var hover_material: Material
 var hover_bad_material: Material
@@ -40,6 +50,10 @@ func _init() -> void:
 	wood_warn = SurfaceMaterial.make(Color(0.92, 0.76, 0.18), SurfaceMaterial.Kind.WOOD)
 	wood_bad = SurfaceMaterial.make(Color(0.85, 0.25, 0.16), SurfaceMaterial.Kind.WOOD)
 	cut_material = _flat(Color(0.12, 0.04, 0.03))
+	var steel := _flat(Color(0.3, 0.31, 0.34))
+	steel.metallic = 0.6
+	steel.roughness = 0.45
+	metal_material = steel
 	stone = SurfaceMaterial.make(Color(0.5, 0.46, 0.42), SurfaceMaterial.Kind.STONE)
 	grid_material = _clear(Color(1.0, 1.0, 1.0, 0.35))
 	hover_material = _clear(Color(1.0, 0.9, 0.2, 0.35))
@@ -172,7 +186,7 @@ func build_lane(world: Node3D, z: float, color: Color) -> Node3D:
 	for side: float in [-1.0, 1.0]:
 		var x := span / 2.0 + side * (span / 2.0 + 7.0)
 		box(lane, Vector3(14.0, 0.06, Rules.ROAD_WIDTH), Vector3(x, 0.03, 0.0), asphalt)
-		box(lane, Vector3(0.5, 0.5, Rules.ROAD_WIDTH + 0.4), Vector3(span / 2.0 + side * (span / 2.0 + 0.25),
+		box(lane, Vector3(0.5, 0.5, Rules.ROAD_WIDTH + ABUTMENT_OVERHANG * 2.0), Vector3(span / 2.0 + side * (span / 2.0 + 0.25),
 				-0.25, 0.0), stone)
 	var post_material := _flat(color)
 	for side: float in [-1.0, 1.0]:
@@ -180,35 +194,140 @@ func build_lane(world: Node3D, z: float, color: Color) -> Node3D:
 	return lane
 
 
-## Ein Bauteil als Knoten (Mitte des Feldes ist der Ursprung).
+## Ein Bauteil als Knoten (Mitte des Feldes ist der Ursprung). Damit die Brücke wie ein Stück
+## aussieht, reicht jedes Teil genau bis an die Rasterlinien: Bretter und Balken stoßen
+## aneinander, Pfosten stehen mittig auf der Linie, das Fachwerk direkt unter der Fahrbahn reicht
+## hinauf bis unter die Bretter. Jedes Teil trägt an seinen Ecken die eigene Hälfte (bzw. das
+## eigene Viertel) eines Knotenblechs mit Bolzen; liegen Nachbarn an, ergeben die Stücke ein
+## ganzes Blech. Am Ufer sitzen Laschen bzw. Felsanker, unten Fußplatten. Alles Metall hängt am
+## Teil selbst, fällt also mit ihm.
 func make_piece(row: int, col: int, part: int, sawn: bool) -> Node3D:
 	var node := Node3D.new()
 	var center := Rules.cell_center(row, col)
 	node.position = Vector3(center.x, center.y, 0.0)
-	var w := Rules.CELL - 0.04
+	var half := Rules.CELL / 2.0
 	var h := Rules.CELL_H
+	var metal := _MetalParts.new(_metal_meshes)
+	var road := Rules.ROAD_WIDTH / 2.0
 	if row == 0:
 		var thick := 0.42 if part == Rules.Part.BEAM else 0.2
 		var top := h / 2.0
-		box(node, Vector3(w, thick, Rules.ROAD_WIDTH), Vector3(0, top - thick / 2.0, 0), wood_ok)
-		# Leitplanken-Pfosten an der Seite, damit man Bretter und Balken unterscheidet
+		box(node, Vector3(Rules.CELL, thick, Rules.ROAD_WIDTH), Vector3(0, top - thick / 2.0, 0), wood_ok)
+		# Leitplanke an der Seite, damit man Bretter und Balken unterscheidet; Pfosten tragen sie
 		if part == Rules.Part.BEAM:
 			for side: float in [-1.0, 1.0]:
-				box(node, Vector3(w, 0.12, 0.1), Vector3(0, top + 0.25, side * (Rules.ROAD_WIDTH / 2.0 - 0.05)), wood_ok)
+				var rail_z := side * (road - 0.05)
+				box(node, Vector3(Rules.CELL, 0.12, 0.1), Vector3(0, top + 0.25, rail_z), wood_ok)
+				for end: float in [-1.0, 1.0]:
+					box(node, Vector3(0.1, 0.3, 0.08), Vector3(end * (half - 0.12), top + 0.13, rail_z), wood_ok)
 		if sawn:
 			box(node, Vector3(0.12, thick + 0.04, Rules.ROAD_WIDTH + 0.04), Vector3(0.1, top - thick / 2.0, 0), cut_material)
+		# Stoßlaschen an beiden Enden, außen an der Fahrbahn; am Ufer eine Lasche bis aufs Widerlager
+		var plate_top := top + 0.02
+		var plate_bottom := top - thick - 0.06
+		var plate_y := (plate_top + plate_bottom) / 2.0
+		for end: float in [-1.0, 1.0]:
+			var shore := (end < 0.0 and col == 0) or (end > 0.0 and col == Rules.COLS - 1)
+			for side: float in [-1.0, 1.0]:
+				if shore:
+					# Lasche umfasst das Fahrbahnende und ist außen am Widerlager festgeschraubt
+					var depth := ABUTMENT_OVERHANG + 0.05
+					var face := road + ABUTMENT_OVERHANG + 0.03
+					metal.add(Vector3(0.75, plate_top - plate_bottom, depth),
+							Vector3(end * (half + 0.075), plate_y, side * (face - depth / 2.0)))
+					for bx: float in [half - 0.14, half + 0.25]:
+						metal.bolt(Vector3(end * bx, plate_y, side * face), side)
+				else:
+					var face := road + 0.03
+					metal.add(Vector3(JOINT, plate_top - plate_bottom, 0.03),
+							Vector3(end * (half - JOINT / 2.0), plate_y, side * (face - 0.015)))
+					metal.bolt(Vector3(end * (half - JOINT / 2.0), plate_y, side * face), side)
 	else:
-		# Fachwerk: zwei Pfosten und eine Diagonale, vorn und hinten
+		# Fachwerk: Pfosten mittig auf beiden Rasterlinien, Gurte oben und unten, eine Diagonale;
+		# vorn und hinten. Direkt unter der Fahrbahn reicht es bis unter die Bretter hinauf.
+		var top := (DECK_JOIN_Y if row == 1 else -row * h) - center.y
+		var bottom := -(row + 1) * h - center.y
+		var height := top - bottom
+		var mid := (top + bottom) / 2.0
 		for side: float in [-1.0, 1.0]:
-			var z := side * (Rules.ROAD_WIDTH / 2.0 - 0.15)
-			box(node, Vector3(0.2, h, 0.2), Vector3(-w / 2.0 + 0.1, 0, z), wood_ok)
-			box(node, Vector3(0.2, h, 0.2), Vector3(w / 2.0 - 0.1, 0, z), wood_ok)
-			var diagonal := box(node, Vector3(0.18, sqrt(w * w + h * h) - 0.2, 0.16), Vector3(0, 0, z), wood_ok)
-			diagonal.rotation.z = atan2(w, h) * side
-		box(node, Vector3(w, 0.16, Rules.ROAD_WIDTH - 0.3), Vector3(0, h / 2.0 - 0.08, 0), wood_ok)
+			var z := side * TRUSS_Z
+			# Rechter Pfosten etwas tiefer, damit er sich nicht mit dem linken des Nachbarn deckt
+			box(node, Vector3(POST, height, POST), Vector3(-half, mid, z), wood_ok)
+			box(node, Vector3(POST, height, POST + 0.02), Vector3(half, mid, z), wood_ok)
+			var diagonal := box(node, Vector3(0.18, sqrt(Rules.CELL * Rules.CELL + height * height) - 0.12, 0.16),
+					Vector3(0, mid, z), wood_ok)
+			diagonal.rotation.z = atan2(Rules.CELL, height) * side
+		box(node, Vector3(Rules.CELL, 0.16, Rules.ROAD_WIDTH - 0.3), Vector3(0, top - 0.08, 0), wood_ok)
+		box(node, Vector3(Rules.CELL, 0.14, Rules.ROAD_WIDTH - 0.34), Vector3(0, bottom + 0.07, 0), wood_ok)
 		if sawn:
-			box(node, Vector3(w + 0.06, 0.14, Rules.ROAD_WIDTH + 0.06), Vector3(0, 0.05, 0), cut_material)
+			box(node, Vector3(Rules.CELL + 0.06, 0.14, Rules.ROAD_WIDTH + 0.06), Vector3(0, 0.05, 0), cut_material)
+		# Knotenbleche: je Ecke das eigene Viertel (außen auf dem Fachwerk) mit Bolzen
+		var face := TRUSS_Z + POST / 2.0 + 0.04
+		for end: float in [-1.0, 1.0]:
+			for edge: float in [top, bottom]:
+				var inward := -1.0 if edge == top else 1.0
+				for side: float in [-1.0, 1.0]:
+					metal.add(Vector3(JOINT, JOINT, 0.03),
+							Vector3(end * (half - JOINT / 2.0), edge + inward * JOINT / 2.0, side * (face - 0.015)))
+					metal.bolt(Vector3(end * (half - 0.11), edge + inward * 0.11, side * face), side)
+		# Am Ufer: Ankerplatten am Fels, wo der Pfosten an der Felswand steht
+		for end: float in [-1.0, 1.0]:
+			if (end < 0.0 and col == 0) or (end > 0.0 and col == Rules.COLS - 1):
+				for edge: float in [top - 0.25, bottom + 0.25]:
+					for side: float in [-1.0, 1.0]:
+						metal.add(Vector3(0.08, 0.42, POST + 0.3), Vector3(end * (half - 0.04), edge, side * TRUSS_Z))
+		# Ganz unten: Fußplatten auf dem Grund
+		if row == Rules.ROWS - 1:
+			for end: float in [-1.0, 1.0]:
+				for side: float in [-1.0, 1.0]:
+					metal.add(Vector3(0.22, 0.06, 0.44), Vector3(end * (half - 0.11), bottom + 0.03, side * TRUSS_Z))
+	metal.commit(node, metal_material)
 	return node
+
+
+## Sammelt die Metallteile eines Bauteils (Bleche, Bolzen) zu einem einzigen Mesh, damit die vielen
+## kleinen Stücke nicht je einen eigenen Knoten brauchen.
+## meshes: Ablage für die Grundformen (gehört dem Look, nicht statisch: sonst bleiben sie beim
+## Beenden hängen).
+class _MetalParts:
+	var _meshes: Dictionary
+	var _tool := SurfaceTool.new()
+	var _empty := true
+
+	func _init(meshes: Dictionary) -> void:
+		_meshes = meshes
+		_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	func add(size: Vector3, pos: Vector3) -> void:
+		var key := "%.3f|%.3f|%.3f" % [size.x, size.y, size.z]
+		if not _meshes.has(key):
+			var mesh := BoxMesh.new()
+			mesh.size = size
+			_meshes[key] = mesh
+		_tool.append_from(_meshes[key], 0, Transform3D(Basis.IDENTITY, pos))
+		_empty = false
+
+	## Bolzenkopf auf einer Fläche, die nach side (±1) in z zeigt.
+	func bolt(pos: Vector3, side: float) -> void:
+		if not _meshes.has("bolt"):
+			var mesh := CylinderMesh.new()
+			mesh.top_radius = 0.045
+			mesh.bottom_radius = 0.045
+			mesh.height = 0.05
+			mesh.radial_segments = 6
+			mesh.rings = 0
+			_meshes["bolt"] = mesh
+		_tool.append_from(_meshes["bolt"], 0, Transform3D(Basis(Vector3.RIGHT, PI / 2.0), pos + Vector3(0, 0, side * 0.02)))
+		_empty = false
+
+	func commit(parent: Node3D, material: Material) -> void:
+		if _empty:
+			return
+		var node := MeshInstance3D.new()
+		node.mesh = _tool.commit()
+		node.material_override = material
+		node.set_meta("metal", true)
+		parent.add_child(node)
 
 
 ## Material für eine Belastung: bis WARN grün, bis 1 gelb, darüber rot; unter 0 naturfarben.
@@ -221,13 +340,15 @@ func stress_material(stress: float) -> Material:
 
 
 ## Färbt die Holzteile eines Bauteils nach Belastung (siehe stress_material).
+## Bleche und Bolzen bleiben Metall.
 func tint_piece(node: Node3D, stress: float) -> void:
-	_paint(node, stress_material(stress))
+	_paint(node, stress_material(stress), true)
 
 
-func _paint(node: Node3D, material: Material) -> void:
+func _paint(node: Node3D, material: Material, keep_metal := false) -> void:
 	for child in node.get_children():
-		if child is MeshInstance3D and child.material_override != cut_material:
+		if child is MeshInstance3D and child.material_override != cut_material \
+				and not (keep_metal and child.has_meta("metal")):
 			child.material_override = material
 
 
