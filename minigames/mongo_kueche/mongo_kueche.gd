@@ -18,6 +18,10 @@ extends Minigame
 ## Hilfen (minigames/shared/game_help.gd): Startmeldung mit Team, beim ersten Mal die Kette
 ## „Zutat → schneiden/braten → Teller → Ausgabe“, darunter der nächste Schritt passend zur Hand,
 ## Warnung, bevor Fleisch verbrennt, und ein Schild über der Ausgabe, sobald ein Gericht fertig ist.
+## Dazu (nur Darstellung, aus dem ohnehin übertragenen Stand): Schild über jeder Figur mit dem, was
+## sie trägt, Tasten-Hinweis über der Station vor einem („E: aufs Brett legen“), blaue Rahmen um
+## Stationen, die zu dem passen, was man trägt, Pfanne grün (gar) bzw. rot (brennt gleich an) und
+## Bestellungen mit Rand in Ampelfarbe.
 
 const R := preload("res://minigames/mongo_kueche/kueche_rules.gd")
 const Look := preload("res://minigames/mongo_kueche/kueche_look.gd")
@@ -72,6 +76,10 @@ var _kitchens: Array = [] # je Küche { "root", "bodies": {Seite: Körper}, "sta
 var _shown: Array = [] # je Küche, je Station der gezeigte Gegenstand
 var _held_nodes: Dictionary = {}
 var _held_shown: Dictionary = {}
+var _held_tags: Dictionary = {} # id -> Label3D über dem Kopf: was die Figur trägt
+var _prompt: Label3D # Tasten-Hinweis über der Station vor einem
+var _suggest_mat: StandardMaterial3D
+var _suggest_key := "" # Hand und Stand, für die die Rahmen zuletzt gesetzt wurden
 var _sahurs: Array[Character] = []
 var _road_scrolls: Array[Node3D] = []
 var _trucks: Array[Node3D] = []
@@ -166,10 +174,16 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 			if is_team_mode():
 				avatar.character.set_team_color(Teams.team_color(k))
 			var hold := Node3D.new()
-			hold.position = Vector3(0, 1.0, -0.55)
+			hold.position = Vector3(0, 1.05, -0.55)
+			hold.scale = Vector3.ONE * 1.35 # gut erkennbar aus der hohen Kamera
 			avatar.character.add_child(hold)
 			_held_nodes[id] = hold
 			_held_shown[id] = ""
+			if not NetworkManager.is_dedicated_server():
+				var held_tag := Look.tag(avatar.character, Vector3(0, 2.2, 0), 44, 0.0008)
+				held_tag.offset = Vector2(0, 62) # über dem Namen
+				held_tag.visible = false
+				_held_tags[id] = held_tag
 	var own := _avatars.local_avatar
 	if own:
 		_cam_kitchen = kitchen_of.get(own.player_id, 0)
@@ -469,6 +483,7 @@ func _remove_player(id: int) -> void:
 		members[kitchen_of[id]].erase(id)
 		kitchen_of.erase(id)
 	_held_nodes.erase(id)
+	_held_tags.erase(id)
 	_avatars.remove(id)
 
 
@@ -541,6 +556,14 @@ func _on_game_over(fair: Array) -> void:
 	_running = false
 	_game_over = true
 	_help.clear()
+	for held_tag: Variant in _held_tags.values():
+		if is_instance_valid(held_tag):
+			(held_tag as Label3D).visible = false
+	if _prompt:
+		_prompt.visible = false
+	if _highlight:
+		_highlight.visible = false
+	_update_guidance("")
 	if _center_label:
 		_center_label.visible = true
 	NetworkManager.log_info("Küchen-Ende (%s): Punkte %s, Gerichte %s" % [R.KITCHEN_NAMES[variant], fair, served])
@@ -627,6 +650,7 @@ func _local_input(delta: float) -> void:
 	own.camera_yaw = 0.0
 	_target = _find_target(own)
 	_update_highlight()
+	_update_guidance(held.get(own.player_id, ""))
 	if not own.controls_enabled or GameManager.local_menu_open:
 		return
 	if _target >= 0 and Input.is_action_just_pressed("interact"):
@@ -664,10 +688,65 @@ func _update_highlight() -> void:
 		return
 	var k := _cam_kitchen
 	_highlight.visible = _target >= 0 and _running
+	_prompt.visible = _highlight.visible
 	if _highlight.visible:
 		_highlight.global_position = station_world(k, _target) + Vector3(0, 1.12, 0)
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 6.0)
-		(_highlight.material_override as StandardMaterial3D).emission_energy_multiplier = 0.6 + pulse
+		var own := _avatars.local_avatar
+		var hand: String = held.get(own.player_id, "") if own else ""
+		var lines := _prompt_lines(_target, hand)
+		# Gelb: hier passiert etwas, grau: hier geht gerade nichts
+		var m := _highlight.material_override as StandardMaterial3D
+		var color := Color(1.0, 0.95, 0.4) if lines[1] else Color(0.55, 0.55, 0.6)
+		m.albedo_color = color
+		m.emission = color
+		m.emission_energy_multiplier = (0.6 + pulse) if lines[1] else 0.3
+		# Steht man hinter der Station (von der Kamera aus), knapp über der Arbeitsplatte, also unter
+		# den Schildern über der eigenen Figur; steht man davor, liegen Platte und Kopf im Bild auf
+		# gleicher Höhe, dann über den Schildern (Name, Hand).
+		var st := station_world(k, _target)
+		var in_front := own != null and own.global_position.z > st.z + 0.3
+		_prompt.global_position = st + Vector3(0, 2.2 if in_front else 1.3, 0)
+		_prompt.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM if in_front else VERTICAL_ALIGNMENT_TOP
+		_prompt.offset = Vector2(0, 30 if in_front else 0)
+		_prompt.text = lines[0]
+		_prompt.modulate = Color(1.0, 0.95, 0.55) if lines[1] else Color(0.8, 0.8, 0.82)
+
+
+## Hinweis für Station s mit dieser Hand: [Text, geht hier etwas?]. Die Tasten („E: Tomate
+## nehmen“, „Linksklick halten: schneiden“); geht nichts, der Name der Station und der Grund.
+func _prompt_lines(s: int, hand: String) -> Array:
+	var item: String = items[_cam_kitchen][s]
+	var type: int = stations[s]["type"]
+	var lines: Array[String] = []
+	var action := R.action_text(type, item, hand, stations[s]["extra"])
+	var work := R.work_text(type, item)
+	if action != "":
+		lines.append(Keybinds.fill("{interact}: ") + action)
+	if work != "":
+		lines.append(Keybinds.fill("{primary} ") + work)
+	var possible := not lines.is_empty()
+	if not possible:
+		lines.append(_station_text(s))
+		var why := R.blocked_text(type, item, hand)
+		if why != "":
+			lines.append(why)
+	return ["\n".join(lines), possible]
+
+
+## Blaue Rahmen um die Stationen der eigenen Küche, die zu dem passen, was man trägt.
+func _update_guidance(hand: String) -> void:
+	if _suggest_mat == null or _cam_kitchen >= _kitchens.size():
+		return
+	var row: Array = items[_cam_kitchen]
+	var key := "%s|%s" % [hand, ",".join(row)] if _running else ""
+	if key != _suggest_key:
+		_suggest_key = key
+		var frames: Array = _kitchens[_cam_kitchen]["frames"]
+		for s in mini(frames.size(), stations.size()):
+			var on := _running and R.suggested(stations[s]["type"], row[s], hand, stations[s]["extra"])
+			(frames[s] as Node3D).visible = on
+	_suggest_mat.emission_energy_multiplier = 0.9 + 0.7 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 4.0))
 
 
 # --- Bot --------------------------------------------------------------------------------------
@@ -918,6 +997,8 @@ func _build_world() -> void:
 		_:
 			Look.box(_world, Vector3(0, -0.6, 0), Vector3(120, 0.2, 60 + count * R.KITCHEN_SPACING),
 					SurfaceMaterial.make(Color(0.5, 0.66, 0.32), SurfaceMaterial.Kind.GRASS))
+	if not NetworkManager.is_dedicated_server():
+		_suggest_mat = Look.glow_mat(Look.SUGGEST_COLOR, 1.2)
 	for k in count:
 		_build_kitchen(k, count)
 	# Markierung der Station vor einem
@@ -929,6 +1010,8 @@ func _build_world() -> void:
 		_highlight.material_override = Look.glow_mat(Color(1.0, 0.95, 0.4), 1.0)
 		_highlight.visible = false
 		_world.add_child(_highlight)
+		_prompt = Look.tag(_world, Vector3.ZERO, 40, 0.0009)
+		_prompt.visible = false
 
 
 func _build_kitchen(k: int, count: int) -> void:
@@ -962,14 +1045,17 @@ func _build_kitchen(k: int, count: int) -> void:
 			_build_room(root, color)
 	var nodes: Array[Node3D] = []
 	var bars: Array[Node3D] = []
+	var frames: Array[Node3D] = []
 	for s in stations.size():
 		var side: int = stations[s]["side"]
 		var body: Node3D = bodies[side]
 		var node := Look.build_station(body, body, stations[s])
 		nodes.append(node.get_node("Slot"))
 		bars.append(Look.make_bar(node, Vector3(0, 1.75, 0)))
+		if _suggest_mat:
+			frames.append(Look.make_frame(node, _suggest_mat))
 	_kitchens.append({ "root": root, "bodies": bodies if variant == R.Kitchen.FLOES else {}, "stations": nodes,
-			"bars": bars, "hobs": stations.map(func(st: Dictionary) -> Node: return null) })
+			"bars": bars, "frames": frames, "hobs": stations.map(func(st: Dictionary) -> Node: return null) })
 	var hobs: Array = _kitchens[k]["hobs"]
 	for s in stations.size():
 		if stations[s]["type"] == R.Station.STOVE:
@@ -1032,7 +1118,7 @@ func _update_items() -> void:
 					bar.visible = left < 0.5 or fmod(Time.get_ticks_msec() / 1000.0, 0.4) < 0.25
 				var hob: MeshInstance3D = kitchen["hobs"][s]
 				if hob:
-					(hob.material_override as StandardMaterial3D).emission_energy_multiplier = 1.6 if item != "" else 0.0
+					_set_hob(hob.material_override as StandardMaterial3D, item, p)
 			else:
 				bar.visible = false
 	for id: int in _held_nodes:
@@ -1046,6 +1132,37 @@ func _update_items() -> void:
 			var avatar := _avatars.get_avatar(id)
 			if avatar:
 				avatar.character.holds_item = hand != ""
+			var held_tag: Variant = _held_tags.get(id)
+			if is_instance_valid(held_tag):
+				held_tag.text = R.hand_text(hand)
+				held_tag.modulate = Look.hand_color(hand)
+				held_tag.visible = hand != "" and not _game_over
+
+
+## Herdplatte und Pfannenrand: aus, brät (orange), gar (grün), brennt gleich an (rot, blinkt),
+## verbrannt (dunkelrot). Nur Werte ändern, die Emission ist von Anfang an an.
+func _set_hob(m: StandardMaterial3D, item: String, seconds: float) -> void:
+	var color := Color(0.3, 0.1, 0.05)
+	var energy := 0.0
+	var state := R.state_of(item) if R.COOK.has(R.ingredient_of(item)) else ""
+	match state:
+		"r":
+			color = Look.HOB_COOKING
+			energy = 1.6
+		"b":
+			var left := 1.0 - (seconds - R.COOK_TIME) / R.BURN_TIME
+			if left > 0.5:
+				color = Look.HOB_DONE
+				energy = 2.0
+			else:
+				color = Look.HOB_BURNING
+				energy = 2.4 if fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.3 else 0.8
+		"v":
+			color = Color(0.45, 0.05, 0.03)
+			energy = 0.4
+	m.albedo_color = color
+	m.emission = color
+	m.emission_energy_multiplier = energy
 
 
 func _update_sahurs(_delta: float) -> void:
@@ -1119,8 +1236,16 @@ func _build_hud() -> void:
 	_hud.add_child(_center_label)
 	_hand_label = _label(24, Color(0.9, 1.0, 0.9))
 	_hand_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hand_label.position = Vector2(-400, -80)
+	_hand_label.position = Vector2(-400, -86)
 	_hand_label.custom_minimum_size = Vector2(800, 0)
+	var hand_back := StyleBoxFlat.new()
+	hand_back.bg_color = Color(0.08, 0.07, 0.06, 0.7)
+	hand_back.set_corner_radius_all(8)
+	hand_back.set_content_margin_all(4)
+	hand_back.border_color = Color(1, 1, 1, 0.0)
+	hand_back.set_border_width_all(0)
+	hand_back.border_width_left = 10 # Farbstreifen: was man trägt
+	_hand_label.add_theme_stylebox_override("normal", hand_back)
 	_hud.add_child(_hand_label)
 	_hint_label = _label(18, Color(1, 1, 1, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -1169,9 +1294,14 @@ func _update_hud(delta: float) -> void:
 	var hand: String = held.get(own.player_id, "") if own else ""
 	var target_text := ""
 	if _target >= 0 and own and kitchen_of.has(own.player_id):
-		target_text = _station_text(_target)
-	_hand_label.text = ("In der Hand: %s" % R.describe(hand) if hand != "" else "Hände frei") \
+		var lines: Array = _prompt_lines(_target, hand)
+		target_text = str(lines[0]).replace("\n", "  ·  ") if lines[1] else _station_text(_target)
+	_hand_label.text = ("In der Hand: %s" % R.hand_text(hand) if hand != "" else "Hände frei") \
 			+ ("   →   " + target_text if target_text != "" else "")
+	var hand_back := _hand_label.get_theme_stylebox("normal") as StyleBoxFlat
+	if hand_back:
+		hand_back.border_color = Look.hand_color(hand) if hand != "" else Color(1, 1, 1, 0.0)
+	_hand_label.add_theme_color_override("font_color", Look.hand_color(hand) if hand != "" else Color(0.9, 1.0, 0.9))
 	if own == null:
 		_hand_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: andere Küche")
 		show_spectating(members[_cam_kitchen][0] if not members[_cam_kitchen].is_empty() else -1)
@@ -1194,10 +1324,11 @@ func _start_help() -> void:
 			team = "Du hast deine eigene Küche."
 			color = NetworkManager.get_player_color(own.player_id)
 		team += " Heute: %s." % R.KITCHEN_NAMES[variant]
+	# Höchstens drei Schritte; was gerade passt, zeigen die blauen Rahmen in der Küche
 	var steps: Array = [
-		"Zutat aus der Kiste holen ({interact}). Tomate, Salat und Käse aufs Brett, {primary} halten: schneiden.",
-		"Fleisch auf den Herd: Es brät von selbst. Rechtzeitig runter, sonst verbrennt es!",
-		"Fertiges auf einen Teller legen und den Teller zur Ausgabe bringen. Die Bestellungen stehen links.",
+		"Zutat aus der Kiste ({interact}), dann aufs Brett ({primary} halten) oder Fleisch auf den Herd.",
+		"Alles auf einen Teller ({interact}). Blauer Rahmen = da passt, was du trägst.",
+		"Fertiges Gericht zur Ausgabe, bevor die Bestellung links rot wird.",
 	] if own else []
 	_kitchen_hint_after_card = _help.intro("Kocht die Bestellungen links und bringt sie zur Ausgabe!", team, color, steps)
 
@@ -1290,11 +1421,27 @@ func _update_orders() -> void:
 		for order: Array in list:
 			_orders_box.add_child(_order_card(order[0]))
 	for i in mini(list.size(), _orders_box.get_child_count()):
-		var bar: ProgressBar = _orders_box.get_child(i).get_meta("bar")
+		var card: Control = _orders_box.get_child(i)
+		var bar: ProgressBar = card.get_meta("bar")
 		var rest := (float(list[i][1]) - clock) / float(list[i][2])
 		bar.value = clampf(rest, 0.0, 1.0) * 100.0
+		var color := order_color(rest)
 		var fill: StyleBoxFlat = bar.get_theme_stylebox("fill")
-		fill.bg_color = Color(0.35, 0.85, 0.35).lerp(Color(1.0, 0.3, 0.2), clampf(1.0 - rest * 2.0, 0.0, 1.0))
+		fill.bg_color = color
+		var style: StyleBoxFlat = card.get_meta("style")
+		style.border_color = color
+		# Kurz vor dem Verfallen blinkt der Rand
+		if rest < 0.15 and fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.2:
+			style.border_color = Color(1, 1, 1)
+
+
+## Ampelfarbe einer Bestellung nach verbliebener Geduld (0..1): grün frisch, gelb eilt, rot verfällt.
+static func order_color(rest: float) -> Color:
+	if rest > 0.5:
+		return Color(0.35, 0.88, 0.35)
+	if rest > 0.25:
+		return Color(1.0, 0.82, 0.2)
+	return Color(1.0, 0.28, 0.2)
 
 
 func _order_card(recipe: int) -> PanelContainer:
@@ -1303,7 +1450,10 @@ func _order_card(recipe: int) -> PanelContainer:
 	style.bg_color = Color(0.1, 0.08, 0.06, 0.78)
 	style.set_corner_radius_all(8)
 	style.set_content_margin_all(8)
+	style.set_border_width_all(3)
+	style.border_color = order_color(1.0)
 	panel.add_theme_stylebox_override("panel", style)
+	panel.set_meta("style", style)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)

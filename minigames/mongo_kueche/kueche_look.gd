@@ -205,6 +205,61 @@ static func set_bar(bar: Node3D, value: float, warn := false) -> void:
 	m.emission = c
 
 
+# --- Hinweise --------------------------------------------------------------------------------
+
+## Farben der Herdplatte: brät, gar (runter damit!), brennt gleich an.
+const HOB_COOKING := Color(1.0, 0.45, 0.1)
+const HOB_DONE := Color(0.25, 1.0, 0.3)
+const HOB_BURNING := Color(1.0, 0.12, 0.08)
+## Rahmen um Stationen, die zu dem passen, was man trägt
+const SUGGEST_COLOR := Color(0.35, 0.95, 1.0)
+
+
+## Schild im Stil der Namen über den Figuren (gleiche Shader-Variante, gleich groß in jeder
+## Entfernung, durch Wände sichtbar).
+static func tag(parent: Node3D, pos: Vector3, size := 40, pixel := 0.0009) -> Label3D:
+	var l := Label3D.new()
+	l.font_size = size
+	l.pixel_size = pixel
+	l.outline_size = 12
+	l.outline_modulate = Color(0, 0, 0, 0.9)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.render_priority = 10
+	l.outline_render_priority = 9
+	l.position = pos
+	parent.add_child(l)
+	return l
+
+
+## Leuchtender Rahmen um die Arbeitsplatte einer Station (vier Leisten), anfangs unsichtbar.
+static func make_frame(parent: Node3D, material: Material) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Suggest"
+	root.position = Vector3(0, 1.0, 0)
+	parent.add_child(root)
+	var half := 0.56
+	for z in [-half, half]:
+		box(root, Vector3(0, 0, z), Vector3(half * 2.0 + 0.08, 0.07, 0.08), material)
+	for x in [-half, half]:
+		box(root, Vector3(x, 0, 0), Vector3(0.08, 0.07, half * 2.0), material)
+	root.visible = false
+	return root
+
+
+## Farbe für das Schild über der Figur: die Zutat, fertige Gerichte grün, Verbranntes grau.
+static func hand_color(item: String) -> Color:
+	if R.recipe_of(item) >= 0:
+		return Color(0.55, 1.0, 0.55)
+	if R.is_plate(item):
+		return Color(0.95, 0.95, 0.92)
+	if R.state_of(item) == "v":
+		return Color(0.6, 0.6, 0.6)
+	var c: Color = COLORS.get(R.ingredient_of(item), Color.WHITE)
+	return c.lightened(0.25)
+
+
 # --- Stationen ------------------------------------------------------------------------------
 
 ## Baut eine Station (Möbel mit Kollision) unter parent. Liefert den Knoten, auf dem der
@@ -232,11 +287,13 @@ static func build_station(parent: Node3D, body: Node3D, station: Dictionary) -> 
 		R.Station.STOVE:
 			box(root, Vector3(0, 0.47, 0), Vector3(0.98, 0.94, 0.98), mat(Color(0.25, 0.27, 0.3), 0.4))
 			box(root, Vector3(0, 0.96, 0), Vector3(0.98, 0.04, 0.98), mat(Color(0.08, 0.08, 0.09), 0.3))
-			var ring := cylinder(root, Vector3(0, 0.985, 0), 0.32, 0.01, glow_mat(Color(1.0, 0.35, 0.1), 0.0), 20)
+			var ring := cylinder(root, Vector3(0, 0.985, 0), 0.4, 0.01, glow_mat(HOB_COOKING, 0.0), 20)
 			ring.name = "Hob"
 			box(root, Vector3(0, 0.5, 0.495), Vector3(0.6, 0.35, 0.02), mat(Color(0.1, 0.1, 0.12), 0.2))
 			# Pfanne
 			cylinder(root, Vector3(0, 1.02, 0), 0.28, 0.05, mat(Color(0.15, 0.15, 0.16), 0.35), 16)
+			# Leuchtender Pfannenrand (gleiches Material wie die Platte): grün = fertig, rot = brennt an
+			cylinder(root, Vector3(0, 1.044, 0), 0.3, 0.008, ring.material_override, 20)
 			box(root, Vector3(0.45, 1.03, 0), Vector3(0.3, 0.03, 0.05), mat(Color(0.15, 0.15, 0.16)))
 			top_y = 1.05
 		R.Station.TRASH:
