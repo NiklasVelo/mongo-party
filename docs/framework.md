@@ -102,7 +102,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
 | Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung bzw. Schiffszahl |
 | Brückenbauer | meistes übriges Holz eines Lasters, der drüben ankommt | – |
-| Mongo-Imbiss | meiste Taler in der Kasse eines Spielers | – |
+| Mongo-Imbiss | meiste Taler in der Kasse eines Spielers | „1 Minute“ (seit dem Umbau) |
 | Mongo-Küche | meiste servierte Gerichte einer Küche (Team bzw. Spieler) | Besetzung |
 
 Kartrennen hat dazu eine **Bestenliste** der schnellsten Runden (je Strecke): zehn Plätze, jeder Name einmal.

@@ -251,10 +251,13 @@ func _test_mode_texts() -> void:
 	_check(CardDeck.calculate_score(2, 4, 4) == -5 * 2, "Stichfest: „−5 je Stich“ stimmt nicht")
 	_check(CardDeck.calculate_score(0, 0, 3) == 30 and CardDeck.calculate_score(0, 1, 3) == -30, "Stichfest: „Ansage 0: ±10 je Karte“ stimmt nicht")
 	_check(StichfestScript.SCORING_TEXT.contains("10 + 5 je Stich"), "Stichfest: Wertung fehlt")
-	# Imbiss: Preisgrenzen (Ruf steigt bis 5 T, sinkt ab 6 T; über 7 T ist „lieber nichts“ attraktiv)
-	_check(ImbissRules.FAIR_PRICE > 5.0 and ImbissRules.FAIR_PRICE < 6.0, "Imbiss: Ruf-Grenze 5/6 T stimmt nicht mehr")
-	_check(ImbissRules.OUTSIDE_PRICE > 7.0 and ImbissRules.OUTSIDE_PRICE <= 8.0, "Imbiss: „über 7 T gehen viele heim“ stimmt nicht mehr")
-	_check(ImbissScript.PRICE_HINT.contains("5 T") and ImbissScript.PRICE_HINT.contains("7 T"), "Imbiss: Preisgrenzen fehlen")
+	# Imbiss: Gerichte, Trinkgeld und Rattenpreis in der Startmeldung stimmen mit den Regeln
+	var imbiss_steps := " ".join(ImbissScript.HELP_STEPS)
+	for item_name: String in ImbissRules.ITEM_NAMES:
+		_check(imbiss_steps.contains(item_name), "Imbiss: %s fehlt in der Anleitung" % item_name)
+	_check(imbiss_steps.contains("%d T Trinkgeld" % int(ImbissRules.TIP_GREEN)), "Imbiss: Trinkgeld stimmt nicht")
+	_check(imbiss_steps.contains("Ratten (%d T" % int(ImbissRules.RAT_COST)), "Imbiss: Rattenpreis stimmt nicht")
+	_check(ImbissScript.SERVE_HINT.contains("grün") and ImbissRules.tip_for(1.0) == ImbissRules.TIP_GREEN, "Imbiss: Hinweis „grün = Trinkgeld“")
 	# Küche: nächster Schritt passend zur Hand
 	var kueche: Node = KuecheScene.instantiate()
 	var cases := {

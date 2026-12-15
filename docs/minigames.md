@@ -928,38 +928,53 @@ Passt gut zu Mongo Date: albern, nie anzüglich.
 
 ## Mongo-Imbiss
 
-Kleines Tycoon-Spiel auf dem Marktplatz (Kennung `mongo_imbiss`, `minigames/mongo_imbiss/`).
+Schnelles Imbiss-Spiel auf dem Marktplatz (Kennung `mongo_imbiss`, `minigames/mongo_imbiss/`), seit Dezember 2026
+(Ticket #2252, Plan in [`plan-mongo-imbiss-neu.md`](plan-mongo-imbiss-neu.md)) ohne Preis, Zutaten und Werbung:
+Man bedient Kunden, statt einen Preis einzustellen und zu warten.
 
-- **Hilfen im Spiel:** Startmeldung mit eigener Bude bzw. Team, Schild „Deine Bude“ in den ersten Sekunden, beim ersten Mal Preisgrenzen, Vorrat und Werbung/Ratten (mit **Rattenplage** stattdessen deren Regeln: billige Ratten, laufen von selbst). Die Preisgrenzen („bis 5 T steigt der Ruf, ab 6 T sinkt er, über 7 T gehen viele heim“) stehen die ersten 30 s unten und wieder, wenn der Preis zu hoch ist. Bei jedem eigenen Verkauf „+X T“ über der Bude; Erklärungen bei leerem Vorrat, beim Ansturm und 20 s vor Schluss (Restvorrat zählt nicht).
-- **Spieler:** 2 bis 12, solo oder in Teams (Teams zählen ihre Kassen zusammen, Ratten nur an
-  Gegner). Jeder hat eine eigene Bude mit gestreiftem Vordach in seiner Farbe und einem zufälligen
-  Gericht (Mongo-Burger, Lava-Pommes, Donner-Döner …), die Figur steht hinter dem Tresen. Die Buden
-  stehen im Bogen um den Platz, die Kamera ist fest. Bedienung nur mit der Maus (`imbiss_hud.gd`):
-  unten die eigene Bude, rechts die Rangliste mit einem Rattenknopf je Konkurrent.
-- **Ablauf:** 2 Minuten 15 Sekunden Markt. Start mit 100 Talern und 10 Portionen. Kunden kommen laufend
-  (0,5 + 0,4 je Bude pro Sekunde), bei 40–55 s und 100–115 s ist Mittagsansturm (×2,2).
-- **Kundenwahl** (`imbiss_rules.gd`): Logit-Wahl über alle Buden mit Vorrat nach Preis, Ruf,
-  Werbung und Ratten, dazu immer die Möglichkeit, nichts zu kaufen (so viel wert wie ein Preis von
-  7,5 T). Wer zu teuer ist, verkauft also kaum, und wenn alle teuer sind, gehen Kunden heim.
-- **Aktionen:** Preis 1–12 T; Zutaten in Paketen (+10 Portionen für 15 T, höchstens 60 im Lager,
-  Rest ist am Ende nichts wert); Werbung (30 T, 20 s, bis 40 s im Voraus); Ratten an einen
-  Konkurrenten (35 T, danach 12 s Wartezeit): 20 s lang meiden ihn fast alle Kunden, die Ratten
-  fressen alle 3 s eine Portion, und wer trotzdem kauft, ruiniert den Ruf. Der Kammerjäger (25 T)
-  vertreibt sie sofort und macht die Küche 15 s rattensicher.
-- **Ruf:** steigt bei Preisen bis 5 T, sinkt bei Wucher, leerem Vorrat und Ratten; wirkt auf die
-  Kundenwahl.
-- **Mutation „Rattenplage“** (20 %): Ratten kosten 15 T, und alle 15 s läuft von selbst eine in eine
-  zufällige ungeschützte Küche.
-- **Wertung:** Geld in der Kasse, das meiste gewinnt. Rekord: meiste Taler eines Spielers.
-- **Netz:** Den Markt führt nur der Server (`imbiss_rules.gd`). Clients schicken Klicks
-  (`_rpc_action`, höchstens 6 pro Sekunde), der Server schickt alle 0,25 s den Stand aller Buden
-  (`_rpc_state`) und Meldungen (`_rpc_news`). Gerichte folgen aus der Saat der Runde. Kunden sind
-  nur Bild: Jeder Rechner lässt für jeden neuen Verkauf einen Kunden zur Bude laufen. Abgänge
-  werden nicht mehr gewertet.
+- **Spieler:** 2 bis 12, solo oder in Teams (Teams zählen ihre Kassen zusammen, Ratten nur an Gegner).
+  Jeder hat eine Bude mit gestreiftem Vordach in seiner Farbe, Budenschild (Mongo-Grill, Pommes-Palast …),
+  Grill mit Rauch und Menütafel; die Figur steht hinter dem Tresen, davor eine **echte Schlange** (bis zu
+  4 Kunden). Platz mit Brunnen, Wimpelketten, Häusern und Bäumen; die Kamera ist fest und rückt mit wenigen
+  Buden näher heran. Bedienung nur mit der Maus (`imbiss_hud.gd`).
+- **Ablauf:** 1 Minute. Der vorderste Kunde zeigt in einer Sprechblase, was er will (Wurst rot, Pommes gelb,
+  Limo blau); unten steht dieselbe Bestellung als große Kacheln mit Haken und darunter **drei Knöpfe**.
+  Jedes Gericht 2 T, Trinkgeld +3 T, solange die Geduld noch grün ist (+1 T bei gelb). Falsch geklickt: Der
+  Kunde geht sauer. Geduld 8 s für den vordersten, die übrigen werden halb so schnell ungeduldig. Neue
+  Kunden laufen erst 1,6 s zur Bude (so lange „Der Kunde kommt gleich …“: nicht bedienbar, keine Geduld),
+  geflohene 1 s zur neuen Bude.
+  Bestellungen wachsen: in den ersten 12 s ein Gericht, dann 1–2, im **Ansturm** (Sekunde 32–46, 1,6-mal so
+  viele Kunden) 2–3, danach 1–3.
+- **Kundenwahl** (`imbiss_rules.gd`): Neue Kunden (0,3 + 0,75 je Bude pro Sekunde) stellen sich zufällig an,
+  Gewicht = freie Plätze der Schlange, nie bei Ratten; ist überall voll, gehen sie heim. Wer schneller
+  bedient, hat also die kürzere Schlange und bekommt mehr Kunden.
+- **Ratten:** Ein Knopf rechts unter der Rangliste schickt für 5 T ein Rudel an den **reichsten Gegner**
+  (ohne Ratten, nicht geschützt), danach 10 s Wartezeit. Die Ratten rennen sichtbar 1,5 s über den Platz.
+  Bei der Ankunft flieht die ganze Schlange zu anderen Buden, die Theke ist gesperrt (statt der drei Knöpfe
+  ein roter „Ratten verjagen“), und jede Ratte klaut alle 0,4 s 1 T aus der Kasse für den Absender
+  (höchstens 20 T je Rudel, dann ziehen sie ab). Jeder Klick vertreibt eine der drei Ratten, danach ist die
+  Bude 6 s rattensicher. Warum klauen: In der Simulation (`_test_balance`) lohnte es sich nicht, dem
+  Gegner nur die Kunden wegzunehmen, weil die eigene Schlange dann länger wird und weniger neue kommen.
+- **Hilfen im Spiel:** Startmeldung mit Budenname bzw. Team und drei Schritten (Gerichte anklicken,
+  Trinkgeld und kurze Schlange, Ratten; mit **Rattenplage** stattdessen deren Regel), Schild „Deine Bude“ in
+  den ersten Sekunden, Hinweiszeile die ersten 15 s. Erklärungen beim ersten falschen Gericht, beim ersten
+  Kunden, der geht, bei den ersten Ratten, sobald man sich Ratten leisten kann, beim Ansturm und 10 s vor
+  Schluss. Rückmeldung unter der Kasse („+7 T  Trinkgeld!“, „Falsch!“, „+6 T geklaut“) und „+X T“ über der
+  eigenen Bude.
+- **Mutation „Rattenplage“** (20 %): Ratten kosten 3 T, und alle 8 s rennt von selbst ein Rudel zur Bude mit
+  der längsten Schlange (was es klaut, ist weg).
+- **Wertung:** Geld in der Kasse, das meiste gewinnt. Rekord: meiste Taler eines Spielers, eigene Variante
+  „1 Minute“ (die alten Rekorde der 2:15-Fassung bleiben getrennt).
+- **Netz:** Den Markt führt nur der Server (`imbiss_rules.gd`). Clients schicken Klicks (`_rpc_action`,
+  höchstens 10 pro Sekunde, beim Bedienen mit der Kennung des Kunden, den sie gesehen haben, sonst zählt der
+  Klick nicht). Der Server schickt alle 0,1 s den Stand aller Buden samt Schlangen (`_rpc_state`) und
+  zuverlässig die Ereignisse (`_rpc_events`: bedient, sauer, gegangen, Ratten, geklaut). Die Kunden in der
+  Welt folgen den Schlangen (`imbiss_customer.gd`, nur Bild); den Haken für das eigene Bedienen zeigt der
+  Client sofort (Vorhersage bis zur Antwort). Abgänge werden nicht mehr gewertet.
 - **Bots:** siehe `docs/bots.md`.
-- Tests: `godot --headless --path . res://tools/mongo_imbiss_test.tscn` (Regeln, Runde mit Klicks,
-  Mutation, Teams, Abgang und Wertung, Bild mit 12 Spielern), über das Netz
-  `tools/mongo_imbiss_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+- Tests: `godot --headless --path . res://tools/mongo_imbiss_test.tscn` (Regeln, Bilanz „schnell schlägt
+  langsam, Ratten lohnen sich“, Runde mit Klicks, Mutation, Teams, Abgang und Wertung, Bild mit 12 Spielern),
+  über das Netz `tools/mongo_imbiss_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Mongo-Küche
 

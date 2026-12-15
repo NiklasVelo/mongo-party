@@ -13,7 +13,8 @@ Leck im U-Boot), fehlen in der Liste.
 
 ## Lohnt sich am meisten
 
-1. **Mongo-Imbiss:** Statt Preis, Zutaten, Werbung und Ratten nur ein Preisregler mit Farbe (grün =
+1. **Mongo-Imbiss** *(abgelehnt: Niklas will kein Warten; stattdessen voller Umbau mit Bedienen und Ratten,
+   siehe [`plan-mongo-imbiss-neu.md`](plan-mongo-imbiss-neu.md))*: Statt Preis, Zutaten, Werbung und Ratten nur ein Preisregler mit Farbe (grün =
    Kunden kommen, gelb = knapp, rot = zu teuer) und ein Knopf „Nachkaufen“, der von selbst rot
    blinkt, wenn der Vorrat ausgeht. Ratten und Werbung als eigene Knöpfe streichen oder in eine
    Mutation verschieben.
