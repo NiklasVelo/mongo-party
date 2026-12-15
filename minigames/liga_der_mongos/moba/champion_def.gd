@@ -4,6 +4,10 @@ extends RefCounted
 
 const AbilityDef := preload("res://minigames/liga_der_mongos/moba/ability_def.gd")
 
+## Alle Champions laufen um diesen Faktor langsamer als eine normale Spielfigur: Auf der kleinen
+## Karte wirkte volles Tempo hektisch, und Angriffe und Fähigkeiten waren kaum zu verfolgen.
+const SPEED_SCALE := 0.7
+
 var id := ""
 var display_name := ""
 var role := ""
@@ -12,13 +16,18 @@ var color := Color.WHITE
 var max_health := 500.0
 ## Schaden wird mit 100 / (100 + Rüstung) verrechnet.
 var armor := 0.0
-## Laufgeschwindigkeit als Faktor auf PlayerAvatar.SPEED.
+## Laufgeschwindigkeit als Faktor auf PlayerAvatar.SPEED (gilt noch mal SPEED_SCALE, siehe speed()).
 var move_speed := 1.0
 var attack_damage := 30.0
 var attack_range := 6.0
 var attack_interval := 0.9
 ## Genau vier Fähigkeiten (Q, W, E, R).
 var abilities: Array[AbilityDef] = []
+
+
+## Tatsächlicher Tempo-Faktor auf PlayerAvatar.SPEED (ohne Verlangsamung und Tempo-Schub).
+func speed() -> float:
+	return move_speed * SPEED_SCALE
 
 
 ## Meldet Fehler in der Beschreibung (leere Liste = in Ordnung).

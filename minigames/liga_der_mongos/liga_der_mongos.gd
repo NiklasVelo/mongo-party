@@ -1,6 +1,7 @@
 extends Minigame
 ## Liga der Mongos (Etappe 2): kleines MOBA für zwei Teams auf einer Bahn. Rechtsklick läuft und
-## greift an, Q W E R sind Fähigkeiten. Jeder bekommt zufällig einen Champion (Brocken, Säbel, Zunder, Schleuder, Pflaster).
+## greift an, Q W E R sind Fähigkeiten. Vor der Runde wählt jeder
+## in 15 s einen Champion (Brocken, Säbel, Zunder, Schleuder, Pflaster), sonst bekommt er einen zufälligen.
 ## Vasallenwellen laufen die Bahn entlang, je Team gibt es einen Turm und einen Kern. Gewonnen hat
 ## das Team, das den gegnerischen Kern zerstört; nach Ablauf der Zeit zählt das Kern-Leben, dann das
 ## Turm-Leben, dann die Besiegten.
@@ -107,6 +108,11 @@ func force_finish() -> void:
 func _physics_process(delta: float) -> void:
 	if not _playing or _finished:
 		return
+	if _arena.picking:
+		if _arena.hud:
+			# Wer wählt, sieht die Zeit im Auswahlfenster; Zuschauer hier oben
+			_arena.hud.top_text = "" if _arena.pick_panel else "Champion-Wahl: noch %d s" % ceili(_arena.pick_left)
+		return # die Spielzeit läuft erst nach der Wahl
 	_time_left = maxf(0.0, _time_left - delta)
 	if _arena.hud:
 		_arena.hud.top_text = "%s Kern %d %%  ·  %d:%02d  ·  Kern %d %% %s" % [TEAM_NAMES[0], _core_percent(0),

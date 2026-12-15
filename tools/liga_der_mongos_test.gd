@@ -5,7 +5,8 @@ extends Node
 ## bei gerader und ungerader Spielerzahl, Fähigkeiten (Abklingzeit, Reichweite, Treffer, kein
 ## Eigenbeschuss), Angriff, Tod und Wiederbelebung, Bauwerke (Kern erst nach dem Turm), Vasallen-
 ## wellen, Turmziele, Heilpakete, Basisheilung, Stufen, Bewegungsprüfung des Servers sowie Sieg
-## (Kern), Zeitlimit (Kern-Leben, Turm-Leben, Besiegte) und Weggang.
+## (Kern), Zeitlimit (Kern-Leben, Turm-Leben, Besiegte), Weggang, Champion-Wahl, Lauftempo und die
+## Anzeige normaler Angriffe (Ausholen, Hiebspur, Geschoss, Trefferblitz).
 ## Endet mit 0 (alles gut) oder 1.
 
 const Champions := preload("res://minigames/liga_der_mongos/moba/champions.gd")
@@ -133,6 +134,10 @@ func _test_info() -> void:
 func _test_champions() -> void:
 	var ids: Array = Champions.all().map(func(def) -> String: return def.id)
 	_check(ids == ["brocken", "saebel", "zunder", "schleuder", "pflaster"], "Champions: %s" % [ids])
+	for def in Champions.all():
+		# gut 30 % langsamer als eine normale Figur (vorher wirkte alles zu schnell)
+		var meters: float = def.speed() * PlayerAvatar.SPEED
+		_check(meters >= 3.5 and meters <= 4.8, "%s läuft %.1f m/s (soll 3,5 bis 4,8)" % [def.id, meters])
 	var roles := {}
 	for def in Champions.all():
 		_check(def.problems().is_empty(), "Champion unvollständig: %s" % [def.problems()])
@@ -790,10 +795,10 @@ func _test_pflaster() -> void:
 	_place(game, 2, Vector3(-3, 0, -2))
 	_place(game, 3, Vector3(-3, 0, -4))
 	arena.units[2].hp = 300.0
-	var base: float = arena.units[2].def.move_speed
+	var base: float = arena.units[2].def.speed()
 	arena._server_cast(1, 3, Vector3.ZERO)
 	_close(arena.max_speed_factor(2), base * 1.3, "Hymne: Tempo")
-	_check(arena.max_speed_factor(3) == arena.units[3].def.move_speed, "Hymne beschleunigt Gegner")
+	_check(arena.max_speed_factor(3) == arena.units[3].def.speed(), "Hymne beschleunigt Gegner")
 	_tick(game, 1.1)
 	_close(_hp(game, 2), 330.0, "Hymne: erste Heilung")
 	_tick(game, 3.0)
@@ -835,13 +840,15 @@ func _test_status_rules() -> void:
 
 
 func _test_assignment() -> void:
-	# zufällig (ARAM): im Team nie doppelt, über viele Läufe nicht immer dasselbe
+	# Ohne Wahl zufällig: im Team nie doppelt, über viele Läufe nicht immer dasselbe
 	var game := _start(4, [[1, 2], [3, 4]], false, "")
 	await _frames(1)
 	var arena = game._arena
 	var seen := {}
 	for run in 25:
 		arena.begin()
+		_tick(game, arena.PICK_TIME + 0.1)
+		_check(not arena.picking and arena.running, "Wahl endet nicht nach der Zeit")
 		for team in [[1, 2], [3, 4]]:
 			_check(arena.units[team[0]].def.id != arena.units[team[1]].def.id, "Team mit doppeltem Champion: %s" % arena.units[team[0]].def.id)
 		seen[arena.units[1].def.id] = true
@@ -849,20 +856,87 @@ func _test_assignment() -> void:
 			_check(arena.units[id].hp == arena.units[id].max_hp and arena.units[id].alive, "Spieler %d nach der Verteilung nicht bereit" % id)
 	_check(seen.size() >= 3, "Verteilung nicht zufällig: %s" % [seen.keys()])
 	await _finish_game(game)
-	# erzwungen (Tests, Botläufe)
+	# erzwungen (Tests, Botläufe): keine Wahl
 	game = _start(4, [[1, 2], [3, 4]], false, "pflaster")
 	await _frames(1)
+	_check(not game._arena.picking and game._arena.pick_panel == null, "mit --moba-champion trotzdem eine Wahl")
 	_check(game._arena.units.values().filter(func(u: MobaUnit) -> bool: return u.kind == MobaUnit.Kind.CHAMPION).all(
 			func(u: MobaUnit) -> bool: return u.def.id == "pflaster"), "erzwungener Champion nicht übernommen")
 	await _finish_game(game)
 	# 12 Spieler: sechs je Team, fünf Champions: alle kommen vor, einer doppelt
 	game = _start(12, [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]], false, "")
 	await _frames(1)
+	arena = game._arena
+	_check(arena.can_pick(1, "zunder") and arena.can_pick(2, "zunder"), "12 Spieler: zwei gleiche im Team erlaubt")
+	arena._server_pick(1, "zunder")
+	arena._server_pick(2, "zunder")
+	_check(not arena.can_pick(3, "zunder"), "12 Spieler: drei gleiche im Team")
+	arena._server_pick(3, "zunder")
+	_check(not arena.picks.has(3), "12 Spieler: dritte gleiche Wahl angenommen")
+	_tick(game, arena.PICK_TIME + 0.1)
 	for team in [range(1, 7), range(7, 13)]:
 		var ids := {}
 		for id in team:
-			ids[game._arena.units[id].def.id] = true
-		_check(ids.size() == 5, "12 Spieler: Team ohne alle fünf Champions (%s)" % [ids.keys()])
+			ids[arena.units[id].def.id] = true
+		_check(ids.size() == 5, "12 Spieler: Team ohne genug verschiedene Champions (%s)" % [ids.keys()])
+	_check(arena.units[1].def.id == "zunder" and arena.units[2].def.id == "zunder", "12 Spieler: Wahl nicht übernommen")
+	await _finish_game(game)
+	await _test_pick()
+
+
+## Champion-Wahl: Wahl, Sperre im Team, Gegner dürfen dasselbe, Zeit, Fenster, früheres Ende.
+func _test_pick() -> void:
+	var game := _start(4, [[1, 2], [3, 4]], false, "")
+	await _frames(1)
+	var arena = game._arena
+	_check(arena.picking and not arena.running, "keine Wahl vor der Runde")
+	_check(arena.units[1].def == null, "Champion schon vor der Wahl vergeben")
+	_check(arena.pick_panel != null, "kein Auswahlfenster für den Spieler")
+	# die Spielzeit steht während der Wahl
+	var before: float = game._time_left
+	game._physics_process(3.0)
+	_check(game._time_left == before, "Spielzeit läuft während der Wahl")
+	_check(arena.hud.top_text == "", "Kopfzeile doppelt zum Auswahlfenster")
+	arena._server_pick(1, "saebel")
+	_check(arena.picks.get(1) == "saebel", "Wahl nicht angenommen")
+	_check(not arena.can_pick(2, "saebel"), "Mitspieler darf denselben Champion")
+	arena._server_pick(2, "saebel")
+	_check(not arena.picks.has(2), "doppelte Wahl im Team angenommen")
+	_check(arena.can_pick(3, "saebel"), "Gegner darf denselben Champion nicht")
+	arena._server_pick(3, "saebel")
+	arena._server_pick(1, "zunder") # umentscheiden
+	_check(arena.picks.get(1) == "zunder" and arena.can_pick(2, "saebel"), "Umentscheiden gibt den alten Champion nicht frei")
+	arena._server_pick(2, "nichts")
+	_check(not arena.picks.has(2), "unbekannter Champion angenommen")
+	arena._server_pick(2, "zunder")
+	_check(not arena.picks.has(2), "Mitspieler bekommt den gewählten Champion")
+	var panel = arena.pick_panel
+	panel.refresh()
+	_check(panel._buttons["zunder"].disabled and not panel._buttons["saebel"].disabled, "Fenster: Knöpfe falsch gesperrt")
+	arena._server_pick(2, "pflaster")
+	_check(arena._server_pick_left > arena.PICK_ALL_DONE, "endet, obwohl noch jemand wählt")
+	arena._server_pick(4, "brocken")
+	_check(arena._server_pick_left <= arena.PICK_ALL_DONE, "alle haben gewählt, die Wahl läuft trotzdem weiter")
+	_tick(game, arena.PICK_ALL_DONE + 0.1)
+	_check(arena.running and not arena.picking, "Runde beginnt nach der Wahl nicht")
+	var got: Array = range(1, 5).map(func(id: int) -> String: return arena.units[id].def.id)
+	_check(got == ["zunder", "pflaster", "saebel", "brocken"], "Wahl nicht übernommen: %s" % [got])
+	_check(not is_instance_valid(panel) or panel.is_queued_for_deletion(), "Auswahlfenster bleibt offen")
+	arena._server_pick(1, "brocken")
+	_check(arena.units[1].def.id == "zunder", "Wahl nach dem Start angenommen")
+	# Angriffe sichtbar: Nahkampf holt aus und zieht eine Hiebspur, Fernkampf schießt ein Geschoss
+	_place(game, 1, Vector3(0, 0, 0))
+	_place(game, 3, Vector3(2, 0, 0))
+	arena._rpc_attack_done(3, 1) # Säbel (Nahkampf) schlägt Spieler 1
+	_check(arena.slashes.size() == 1, "Nahkampf ohne Hiebspur")
+	_check(game._avatars.get_avatar(3).character.is_striking(), "Nahkampf ohne Ausholbewegung")
+	arena._rpc_attack_done(1, 3) # Zunder (Fernkampf)
+	_check(arena.shot_trails().size() == 1, "Fernkampf ohne Geschoss")
+	_check(game._avatars.get_avatar(1).character.is_striking(), "Fernkampf ohne Ausholbewegung")
+	arena._update_effects(0.2)
+	_check(arena.shot_trails().is_empty() and arena.impacts.size() >= 2, "kein Trefferblitz am Ziel (%d)" % arena.impacts.size())
+	arena._update_effects(1.0)
+	_check(arena.slashes.is_empty() and arena.impacts.is_empty(), "Angriffsanzeige verschwindet nicht")
 	await _finish_game(game)
 
 
