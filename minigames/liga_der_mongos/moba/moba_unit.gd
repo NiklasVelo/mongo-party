@@ -177,7 +177,7 @@ func tick_client(delta: float) -> void:
 func speed_factor() -> float:
 	if def == null:
 		return 1.0
-	return def.move_speed * (slow_factor if slow_left > 0.0 else 1.0) * (haste_factor if haste_left > 0.0 else 1.0)
+	return def.speed() * (slow_factor if slow_left > 0.0 else 1.0) * (haste_factor if haste_left > 0.0 else 1.0)
 
 
 func is_stunned() -> bool:

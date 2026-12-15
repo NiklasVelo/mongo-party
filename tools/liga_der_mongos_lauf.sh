@@ -1,7 +1,7 @@
 #!/bin/bash
 # Liga der Mongos über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine
 # Runde. Alle müssen dieselben Niederlagen sehen wie der Server, es muss Kampf geben (Tode, zerstörte Bauwerke oder Schaden an Turm/Kern),
-# und die Runde muss mit allen im Ergebnis enden. Mit --moba-struct 0.25 dauert es gut eine Minute.
+# jeder Bot wählt seinen Champion selbst, und die Runde muss mit allen im Ergebnis enden. Mit --moba-struct 0.25 dauert es gut eine Minute.
 # Aufruf (im Projektordner): tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]
 # Zusätzliche Argumente für den Server über EXTRA, z. B. EXTRA="--mode team".
 set -u
@@ -32,6 +32,8 @@ check "Runde mit $BOTS Spielern gespielt (nach ${t} s)" '[ "$(grep Rundenergebni
 damage() { grep "Liga der Mongos: .*Kern [0-9]* % : [0-9]* %" "$1" | grep -oE "(Kern|Turm) [0-9]+ % : [0-9]+ %" | grep -vcE "^[A-Za-z]+ 100 % : 100 %$"; }
 check "es wurde gekämpft (Niederlagen: $(deaths "$O/server.log"), zerstörte Bauwerke: $(grep -c "zerstört (von" "$O/server.log"), Schadensmeldungen an Turm/Kern: $(damage "$O/server.log"))" \
 	'[ "$(deaths "$O/server.log")" -ge 1 ] || grep -q "zerstört (von" "$O/server.log" || [ "$(damage "$O/server.log")" -ge 1 ]'
+check "die Bots haben ihren Champion selbst gewählt ($(grep -o "Champion-Wahl beendet.*" "$O/server.log" | head -1))" \
+	'grep -q "Champion-Wahl beendet, $BOTS selbst gewählt, 0 zufällig" "$O/server.log"'
 check "Vasallen sind gelaufen" 'grep -qE "Vasallen [1-9]" "$O/server.log"'
 check "die Bots haben Fähigkeiten eingesetzt ($(grep -oE "Zauber [0-9]+" "$O/server.log" | tail -1))" 'grep -oE "Zauber [0-9]+" "$O/server.log" | tail -1 | grep -qE "Zauber [1-9]"'
 check "Runde hat einen Sieger oder ein Zeitende gemeldet" 'grep -qE "Liga der Mongos: (Sieger|Zeitende)" "$O/server.log"'

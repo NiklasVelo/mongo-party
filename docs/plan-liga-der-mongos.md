@@ -434,6 +434,9 @@ späteres Ticket. **Frage an Niklas:** Fehlt davon etwas, das für das „MOBA-G
 ### 5.7 Champion-Vergabe
 Zufall (ARAM) vs. Wahlphase. **Frage an Niklas:** Zufall reicht, oder kurze Wahl
 (z. B. 10 s, erst im Spiel, kostet Spielzeit) bzw. ein „Neu würfeln“ pro Spieler?
+**Entschieden (Niklas, 15.12.):** Man soll seinen Champion vorher wählen können. Umgesetzt: 15 s
+Wahl vor der Runde, die Spielzeit läuft erst danach, wer nicht wählt, bekommt einen zufälligen
+(siehe `docs/minigames.md`, „Liga der Mongos“).
 
 ### 5.8 Steuerung für Gelegenheitsspieler
 MOBA-Steuerung ist für Party-Mitspieler ohne Vorwissen ungewohnt. Gegenmittel: Schnellzauber

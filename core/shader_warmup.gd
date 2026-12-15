@@ -39,6 +39,14 @@ func _ready() -> void:
 		if textured:
 			mat.albedo_texture = GradientTexture2D.new()
 		variants.append(mat)
+	# Symbole als Billboard mit Textur (Einheiten in Mongo-Taktik)
+	var icon := StandardMaterial3D.new()
+	icon.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	icon.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	icon.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	icon.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	icon.albedo_texture = GradientTexture2D.new()
+	variants.append(icon)
 	# Durchsichtige Wände ohne Rückseiten-Culling (Zone im Scharfschützen-Spiel)
 	var wall := StandardMaterial3D.new()
 	wall.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
