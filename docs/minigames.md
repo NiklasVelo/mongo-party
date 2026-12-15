@@ -229,8 +229,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Damit Leute sicher hinausfliegen:
   - **Zerzaust (Prozent wie in Prügelspielen):** Jeder Hieb +12 %, jedes Kissen +8 %. Der Stoß wächst
     mit den Prozenten (weiter und höher): aus der Dachmitte bei 0 % rund 2,5 m, bei 60 % fast bis
-    zum Rand, ab gut 100 % vom Dach. Danach rutscht man kurz (wenig Halt). Die Prozente stehen über
-    dem Kopf (weiß, gelb, rot) und unten links für die eigene Figur; neu in jedem Durchgang.
+    zum Rand, ab gut 100 % vom Dach. Danach rutscht man kurz (wenig Halt). Wie zerzaust man ist, zeigt ein
+    Ring unter jeder Figur (stufenlos grün, gelb, rot; ganz rot ab 150 %, dann fliegt man beim nächsten
+    Treffer weit), auch unter der eigenen; neu in jedem Durchgang.
   - **Windböen:** ab 18 s im Durchgang, angekündigt (1,5 s, Pfeil oben in Blickrichtung der Kamera),
     dann 2,2 s Schub aus einer zufälligen Richtung. Später häufiger (alle 11 s bis alle 6 s) und
     stärker (2,4 bis 4,2 m/s, rund 4 m Versatz, wenn man nicht dagegenläuft).
