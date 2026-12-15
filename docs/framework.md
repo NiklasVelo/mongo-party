@@ -218,6 +218,12 @@ Esc, kein Echo beim Gedrückthalten). Der Weg zum Server ist derselbe wie im Nor
 (`_rpc_press`, höchstens `MAX_PRESS_RATE` pro Sekunde); die Säule wächst wie sonst. Bots drücken
 wie im Normalfall. Eigener Rekord wie bei jeder Mutation.
 
+**Tasten-Duell „Linksklick“ (10 %):** Die ganze Runde zählt nur die Aktion `primary`
+(Linksklick) statt der Leertaste; die Leertaste und andere Tasten zählen nicht. Abgefragt in
+`_unhandled_input` (Bedienfelder des Spiels lassen die Maus durch, im offenen Menü zählt nichts),
+ein Doppelklick ist ein Druck. Der Weg zum Server, die Ratengrenze und die Bots sind dieselben wie im
+Normalfall. Idee von bscjannis (Discord).
+
 **Tasten-Duell „Marathon“ (20 %):** Die Runde dauert 90 s statt 20 s (`MARATHON_DURATION`).
 Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist ohnehin eigen.
 
