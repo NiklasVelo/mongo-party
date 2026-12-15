@@ -1048,15 +1048,30 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
 Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_taktik`,
 `minigames/mongo_taktik/`). Man kauft Helden, stellt sie auf und schaut zu, wie sie von selbst kämpfen.
 
-- **Spieler:** 2 bis 12, nur solo. Feste Kamera auf ein Brett aus 7 × 6 Feldern: unten die eigene
-  Hälfte (3 Reihen) und die Bank (7 Plätze), oben die Hälfte des Gegners, dahinter stehen alle
-  Spieler (ihre Figuren) auf einer Tribüne und jubeln oder ducken sich nach jedem Kampf.
+- **Spieler:** 2 bis 12, nur solo. Feste Kamera auf das **eigene Brett** aus 7 × 6 Feldern: unten die
+  eigene Hälfte (3 Reihen) und die Bank (7 Plätze), oben die Hälfte des Gegners. Jeder Spieler hat
+  ein eigenes Brett und steht links daneben auf einem Fleck in seiner Farbe (`HOME_SPOT`); bei jedem
+  liegt das eigene Brett in der Mitte, die Bretter der anderen samt ihren Figuren links und rechts
+  daneben (`BOARD_GAP`, am Bildrand angeschnitten). Als Zuschauer sieht man das Brett des ersten
+  Spielers. Nach jedem Kampf jubeln oder ducken sich die Figuren.
+- **Gegner im Kampf:** Der Gegner des gezeigten Kampfs tritt auf die andere Seite des eigenen Bretts
+  (`RIVAL_SPOT`, hinter seine Helden, Blick zur Kamera, mit Namen und einem Fleck in seiner Farbe);
+  gegen die Wilden Mongos steht dort ein grauer Mongo. Dazu „Kampf gegen NAME!“ als Meldung und im
+  Titel. Beim nächsten Einkaufen gehen alle zurück an ihr Brett. Nur Anzeige: Jeder Rechner stellt
+  die Figuren für seinen eigenen Kampf so auf, der Server schickt dafür nichts Neues.
+- **Symbole** (`taktik_icons.gd`): Jede Einheit hat eine runde Plakette in ihrer Farbe mit einer
+  eigenen weißen Form (Rekrut Helm, Säbel Schwert, Pflaster Kreuz, Brocken Schild, Schleuder
+  Y-Schleuder, Zunder Flamme), aus Code gezeichnet (Abstandsfunktionen). Groß auf jeder Ladenkarte
+  (Kartenhintergrund in der Farbe der Einheit) und über jeder Figur auf Bank und Brett, im Kampf über
+  dem Lebensbalken, auch bei den Gegnern. Das Material (Billboard, durchsichtig) entsteht beim Laden
+  und ist in `core/shader_warmup.gd` vorgewärmt. Der Test prüft, dass sich Formen und Farben
+  deutlich unterscheiden.
 - **Ablauf:** 3 Runden, jede mit **Einkaufen** (30/25/25 s, vorbei, sobald alle „Bereit“ gedrückt
   haben) und einem **Kampf** (höchstens 25 s, meist 8–15 s), danach 4 s Ergebnis. Die Paarungen lost
   der Server so, dass sich möglichst keine wiederholt; bei ungerader Zahl kämpft einer gegen die
   „Wilden Mongos“ (Computer-Mannschaft).
 - **Laden:** Gold 10/9/11 je Runde (Rest bleibt), 5 Karten, „Neu würfeln“ kostet 1. Helden: Rekrut
-  (1 Gold, ein grauer Mongo mit Kopfnuss), Säbel und Pflaster (2), Brocken, Schleuder und Zunder (3).
+  (1 Gold, ein khakifarbener Mongo mit Kopfnuss), Säbel und Pflaster (2), Brocken, Schleuder und Zunder (3).
   Aufs Brett dürfen 3/4/5 Helden; vor dem Kampf füllt der Server freie Plätze von der Bank auf
   (Nahkämpfer vorn). **Drei gleiche** Helden mit gleich vielen Sternen werden einer mit einem
   Stern mehr (★★ ×1,8, ★★★ ×3,2 auf Leben und Schaden); bei voller Bank geht ein Kauf nur, wenn
@@ -1083,7 +1098,8 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_takt
   Kampf, die eigene Seite unten; Zuschauer den ersten. Abgänge werden nicht mehr gewertet (letzter Platz).
 - **Bots:** siehe `docs/bots.md`.
 - Tests: `godot --headless --path . res://tools/mongo_taktik_test.tscn` (Laden, Verschmelzen, Brett,
-  Kampf, eine ganze Partie mit drei Spielern, Abgang, Bild und Klicks mit 12 Spielern), über das
+  Kampf, eine ganze Partie mit drei Spielern, Abgang, Bild und Klicks mit 12 Spielern, Symbole,
+  eigene Bretter und Gegner gegenüber im Bild und nicht unter den Anzeigen), über das
   Netz `tools/mongo_taktik_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Schleuder-Mongos

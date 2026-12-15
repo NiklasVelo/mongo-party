@@ -4,13 +4,16 @@ extends Node
 ## Prüft Laden, Bank, Brett und Verschmelzen, den automatischen Kampf (stärker gewinnt, Fähigkeiten
 ## wirken, Ende nach Zeitlimit), eine ganze Partie im Host-Modus mit drei Spielern (Klicks, Kampf
 ## gegen die Wilden Mongos, Wertung) und mit 12 Spielern, ob Brett, Bank und Anzeigen ins Bild
-## passen und Klicks den richtigen Platz treffen. Endet mit 0 (alles gut) oder 1.
+## passen und Klicks den richtigen Platz treffen. Dazu die Symbole der Einheiten (verschieden, im
+## Laden und über den Figuren) und die Bretter: jeder steht an seinem eigenen, im Kampf steht der
+## Gegner auf der anderen Seite des eigenen Bretts, gut sichtbar. Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/mongo_taktik/mongo_taktik.tscn")
 const Rules := preload("res://minigames/mongo_taktik/taktik_rules.gd")
 const Battle := preload("res://minigames/mongo_taktik/taktik_battle.gd")
 const Info: MinigameInfo = preload("res://minigames/mongo_taktik/info.tres")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const Icons := preload("res://minigames/mongo_taktik/taktik_icons.gd")
 const ME := 1
 
 var _game: Node3D
@@ -22,6 +25,7 @@ var _checks := 0
 func _ready() -> void:
 	_test_rules()
 	_test_battle()
+	_test_icons()
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 1.0e9
@@ -154,6 +158,43 @@ func _test_battle() -> void:
 	_check(heal.units[1].hp > 50.0, "Hymne heilt nicht: %.0f" % heal.units[1].hp)
 
 
+## Jede Einheit hat ein eigenes Symbol: Farbe und Form unterscheiden sich deutlich.
+func _test_icons() -> void:
+	var images := {}
+	for type in Rules.UNIT_TYPES:
+		var image := Icons.make_image(type)
+		images[type] = image
+		_check(image.get_size() == Vector2i(Icons.SIZE, Icons.SIZE), "Symbol %s: Größe" % type)
+		_check(image.get_pixel(0, 0).a < 0.01 and image.get_pixel(Icons.SIZE / 2, Icons.SIZE / 2).a > 0.99,
+				"Symbol %s: nicht rund (Ecke durchsichtig, Mitte voll)" % type)
+		var white := _glyph_mask(image).count(true)
+		_check(white > Icons.SIZE * Icons.SIZE / 25, "Symbol %s: kaum Form zu sehen (%d Pixel)" % [type, white])
+	for i in Rules.UNIT_TYPES.size():
+		for j in i:
+			var a: String = Rules.UNIT_TYPES[i]
+			var b: String = Rules.UNIT_TYPES[j]
+			var mask_a := _glyph_mask(images[a])
+			var mask_b := _glyph_mask(images[b])
+			var differ := 0
+			for k in mask_a.size():
+				differ += int(mask_a[k] != mask_b[k])
+			# Formen: mindestens ein Fünftel der weißen Fläche anders
+			_check(differ > mini(mask_a.count(true), mask_b.count(true)) / 5, "Symbole %s und %s: gleiche Form (%d)" % [a, b, differ])
+			var ca := Rules.def_of(a).color
+			var cb := Rules.def_of(b).color
+			_check(Vector3(ca.r - cb.r, ca.g - cb.g, ca.b - cb.b).length() > 0.15, "Symbole %s und %s: gleiche Farbe" % [a, b])
+
+
+## Welche Pixel zur weißen Form gehören.
+func _glyph_mask(image: Image) -> Array[bool]:
+	var mask: Array[bool] = []
+	for y in image.get_height():
+		for x in image.get_width():
+			var c := image.get_pixel(x, y)
+			mask.append(c.a > 0.5 and c.r > 0.97 and c.g > 0.97 and c.b > 0.97)
+	return mask
+
+
 func _start_game(ids: Array[int]) -> void:
 	if _game:
 		_game.free()
@@ -239,6 +280,7 @@ func _test_round() -> void:
 	_check(_game._view >= 0 and not _game._battle_figures.is_empty() or _game._arenas[_game._view][2].is_empty(),
 			"eigener Kampf wird nicht gezeigt")
 	_check_bars_readable(camera)
+	_check_rival(camera)
 	for i in int(Battle.TIME_LIMIT / 0.05) + 20:
 		if _game._stage != _game.Stage.BATTLE:
 			break
@@ -249,6 +291,9 @@ func _test_round() -> void:
 	_check(wins[ME] == 0 and wins[3] == 0, "leeres Brett bekommt Punkte: %s" % [wins])
 	_run(_game.RESULT_TIME + 0.2)
 	_check(_game._stage == _game.Stage.SHOP and _game._round == 1, "zweite Runde beginnt nicht")
+	_check(_game._rival == _game.NO_RIVAL and (_game._cpu_commander == null or not _game._cpu_commander.visible), "Gegner bleibt nach dem Kampf stehen")
+	for id: int in _game._commanders:
+		_check(_game._commanders[id].position.is_equal_approx(_game._homes[id] + _game.HOME_SPOT), "Spieler %d nicht zurück an seinem Brett" % id)
 	_check(rules.players[2].gold > 0 and _game._my["limit"] == Rules.BOARD_LIMIT[1], "zweite Runde: Gold/Grenze")
 	# Abgang mitten in der Partie
 	_game.on_player_left(3)
@@ -288,6 +333,35 @@ func _check_bars_readable(camera: Camera3D) -> void:
 	_game._view = view
 	_game._view_side = view_side
 	_game._build_battle_figures()
+
+
+## Im Kampf steht der Gegner (Spieler oder Wilde Mongos) gegenüber auf dem eigenen Brett, mit Namen
+## über dem Kopf und im Titel; man selbst steht neben dem eigenen Brett.
+func _check_rival(camera: Camera3D) -> void:
+	var arena: Array = _game._arenas[_game._view]
+	var rival: int = arena[1 - _game._view_side]
+	_check(arena[_game._view_side] == ME, "gezeigter Kampf ist nicht der eigene")
+	_check(_game._rival == rival, "falscher Gegner gegenüber: %d statt %d" % [_game._rival, rival])
+	for id in [rival, _game.CPU]: # der echte Gegner und (zur Probe) die Wilden Mongos
+		_game._show_rival(id)
+		var figure: Character = _game._cpu_commander if id == _game.CPU else _game._commanders[id]
+		_check(figure.visible and figure.position.is_equal_approx(_game.RIVAL_SPOT), "Gegner %d steht nicht gegenüber: %s" % [id, figure.position])
+		var tag: Label3D = figure.get_node("Model/NameTag")
+		_check(tag.text == _game._name_or_cpu(id), "Gegner %d ohne Namen: %s" % [id, tag.text])
+		_check(_game._battle_text() == "Kampf gegen " + _game._name_or_cpu(id), "Titel nennt den Gegner nicht: %s" % _game._battle_text())
+		# Blick zur Kamera, über die eigene Seite hinweg
+		var facing := -figure.global_basis.z
+		_check(facing.dot((camera.global_position - figure.global_position).normalized()) > 0.4, "Gegner %d dreht der Kamera den Rücken zu" % id)
+	_game._show_rival(rival)
+	_check(_game._cpu_commander.visible == (rival == _game.CPU), "Wilde Mongos stehen auch bei einem echten Gegner da")
+	var me: Character = _game._commanders[ME]
+	_check(me.position.is_equal_approx(_game.HOME_SPOT), "eigene Figur nicht am eigenen Brett: %s" % me.position)
+	# Symbol über jeder Figur, über dem Lebensbalken
+	for fig: Dictionary in _game._battle_figures.values():
+		var node: Character = fig["node"]
+		var icon: MeshInstance3D = node.get_node_or_null("Icon")
+		_check(icon != null and icon.global_position.y > (fig["bar"] as Node3D).global_position.y + 0.3,
+				"Figur im Kampf ohne Symbol über dem Balken")
 
 
 func _check_bar(fig: Dictionary, camera: Camera3D) -> void:
@@ -348,14 +422,53 @@ func _test_layout() -> void:
 		var point := camera.unproject_position(_game._slot_position(slot))
 		_check(screen.has_point(point) and point.y < minf(shop_top, info_top) - 10.0, "Platz %d verdeckt: %s" % [slot, point])
 		_check(_game._slot_at(point) == slot, "Klick auf Platz %d trifft %d" % [slot, _game._slot_at(point)])
-	# Gegnerische Hälfte und Tribüne im Bild, Figuren nicht unter der Anzeige oben
+	# Gegnerische Hälfte im Bild
 	for col in Rules.COLS:
 		var far := Battle.cell_position(col, Rules.ROWS - 1, 1)
 		var point := camera.unproject_position(Vector3(far.x, 0.0, far.y))
 		_check(screen.has_point(point), "gegnerisches Feld %d außerhalb: %s" % [col, point])
-	for id: int in _game._commanders:
-		var figure: Node3D = _game._commanders[id]
-		var head := camera.unproject_position(figure.global_position + Vector3.UP * 2.0)
-		_check(screen.has_point(head) and head.y > 50.0, "Figur %d auf der Tribüne nicht im Bild: %s" % [id, head])
+	var panels: Array[Rect2] = []
+	for node: Control in _game._hud.find_children("*", "PanelContainer", true, false):
+		if node.is_visible_in_tree():
+			panels.append(node.get_global_rect())
+	# Jeder an seinem eigenen Brett, keine zwei Bretter am selben Ort; man selbst gut im Bild
+	var homes: Array = _game._homes.values()
+	_check(homes.size() == 12, "nicht jeder hat ein Brett: %d" % homes.size())
+	for i in homes.size():
+		for j in i:
+			_check(absf(homes[i].x - homes[j].x) >= Rules.COLS * Battle.CELL + 2.0, "Bretter %d und %d überlappen" % [j, i])
+	_check(_game._homes[ME] == Vector3.ZERO, "eigenes Brett nicht in der Mitte")
+	_check_visible(camera, _game._commanders[ME], panels, "eigene Figur")
+	# Symbole: über jeder Figur auf der Bank das passende, im Laden auf jeder Karte
+	for uid: int in _game._shop_figures:
+		var figure: Character = _game._shop_figures[uid]
+		var icon: MeshInstance3D = figure.get_node_or_null("Icon")
+		var type: String = _game._my["units"][uid][0]
+		_check(icon != null and (icon.material_override as StandardMaterial3D).albedo_texture == _game._icons[type],
+				"Figur %s ohne ihr Symbol" % type)
+		if icon:
+			var point := camera.unproject_position(icon.global_position)
+			_check(point.y > 0.0 and point.y < shop_top, "Symbol %s nicht im Bild: %s" % [type, point])
+	var shop: Array = _game._my["shop"]
+	for i in shop.size():
+		var card: Button = _game._hud._cards[i]
+		_check(shop[i] == "" or card.icon == _game._icons[shop[i]], "Karte %d ohne Symbol" % i)
 	var figures: Array = _game.find_children("*", "Character", true, false)
 	_check(figures.size() == 12 + Rules.BENCH, "Figuren: %d" % figures.size())
+	# Kampf: der Gegner steht gegenüber, im Bild und nicht unter einer Anzeige
+	_game._server_begin_battle()
+	await get_tree().process_frame
+	_check(_game._rival != _game.NO_RIVAL and _game._rival != _game.CPU, "12 Spieler: kein Gegner gegenüber")
+	if _game._commanders.has(_game._rival):
+		_check_visible(camera, _game._commanders[_game._rival], panels, "Gegner")
+	_check_visible(camera, _game._commanders[ME], panels, "eigene Figur im Kampf")
+
+
+## Figur mit Namen ganz im Bild, nicht unter einer Anzeige, nicht unter dem Titel.
+func _check_visible(camera: Camera3D, figure: Node3D, panels: Array[Rect2], what: String) -> void:
+	var screen := get_viewport().get_visible_rect()
+	for height in [0.0, 1.2, 2.5]:
+		var point := camera.unproject_position(figure.global_position + Vector3.UP * height)
+		_check(screen.grow(-10.0).has_point(point) and point.y > 50.0, "%s nicht im Bild: %s" % [what, point])
+		for rect in panels:
+			_check(not rect.grow(6.0).has_point(point), "%s unter einer Anzeige: %s in %s" % [what, point, rect])

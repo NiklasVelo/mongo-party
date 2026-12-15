@@ -9,10 +9,17 @@ extends Minigame
 ## schicken Klicks (_rpc_buy, _rpc_move …) und bekommen ihren eigenen Stand privat (_rpc_own),
 ## den Ablauf (_rpc_stage), die Paarungen (_rpc_battles) und im Kampf alle TICK Sekunden die
 ## Einheiten aller Kämpfe (_rpc_tick). Gezeigt wird immer der eigene Kampf, eigene Seite unten.
+##
+## Anzeige: Jeder Spieler hat ein eigenes Brett und steht links neben seiner Bank. Das eigene Brett
+## liegt bei jedem in der Mitte (Ursprung), die Bretter der anderen links und rechts daneben
+## (BOARD_GAP), jeweils mit ihrer Figur. Im Kampf tritt der Gegner auf die andere Seite des eigenen
+## Bretts (RIVAL_SPOT), hinter seine Helden; gegen die Wilden Mongos steht dort ein grauer Mongo.
+## Jede Einheit trägt ihr Symbol (taktik_icons.gd) über dem Kopf, dasselbe wie im Laden.
 
 const Rules := preload("res://minigames/mongo_taktik/taktik_rules.gd")
 const Battle := preload("res://minigames/mongo_taktik/taktik_battle.gd")
 const TaktikHud := preload("res://minigames/mongo_taktik/taktik_hud.gd")
+const Icons := preload("res://minigames/mongo_taktik/taktik_icons.gd")
 const MobaGear := preload("res://minigames/liga_der_mongos/moba/moba_gear.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -28,8 +35,22 @@ const CPU := 0
 const CPU_NAME := "Wilde Mongos"
 const CELL := Battle.CELL
 const BENCH_Z := 6.3
-const TRIBUNE_Z := -7.6
-const TRIBUNE_WIDTH := 15.0
+## Abstand der Bretter nebeneinander (eigenes in der Mitte, die der anderen links und rechts davon).
+const BOARD_GAP := 17.0
+## Platz der eigenen Figur neben dem Brett (links neben der eigenen Hälfte, Blick zur Kamera, leicht
+## zum Brett gedreht) und des Gegners im Kampf (gegenüber, hinter seiner Hälfte, Blick zur Kamera).
+const HOME_SPOT := Vector3(-6.9, 0.0, 3.4)
+const HOME_FACING := -2.5
+const RIVAL_SPOT := Vector3(0.0, 0.0, -6.4)
+const RIVAL_FACING := PI
+const NO_RIVAL := -1
+const CPU_COLOR := Color(0.5, 0.5, 0.48)
+const PAD_IDLE := Color(0.4, 0.4, 0.44)
+## Symbol über jeder Einheit: Größe (m) und Höhe über den Füßen (über dem Lebensbalken).
+const ICON_SIZE := 0.75
+const ICON_HEIGHT := 3.0
+const CAMERA_POS := Vector3(0.0, 15.5, 13.4)
+const CAMERA_TARGET := Vector3(0.0, 0.0, 1.5)
 const OWN_TEAM := Color(0.35, 0.75, 1.0)
 const ENEMY_TEAM := Color(1.0, 0.35, 0.3)
 ## Tiefe (z) der Stücke eines Lebensbalkens: dunkler Hintergrund hinten, Leben/Mana davor,
@@ -44,7 +65,8 @@ const BAR_DEPTH_SHIELD := 0.05
 ## Einheiten und Effekte im Kampf; um 180° gedreht, wenn man auf Seite 1 steht (eigene Seite unten).
 @onready var _arena: Node3D = $Arena
 @onready var _bench: Node3D = $Bench
-@onready var _tribune: Node3D = $Tribune
+## Figuren der Spieler und die Bretter der anderen
+@onready var _players_node: Node3D = $Players
 
 var _hud: TaktikHud
 var _stage := Stage.WAIT
@@ -56,7 +78,17 @@ var _my: Dictionary = {}
 var _wins: Dictionary = {}
 var _damage: Dictionary = {}
 var _ready_ids: Array = []
-var _commanders: Dictionary = {} # Spieler-ID -> Character auf der Tribüne
+var _commanders: Dictionary = {} # Spieler-ID -> Character neben seinem Brett
+var _homes: Dictionary = {} # Spieler-ID -> Mitte seines Bretts (eigenes: Ursprung)
+## Wessen Brett in der Mitte liegt: man selbst, als Zuschauer der erste Spieler
+var _owner := 0
+## Wer gerade gegenüber steht (Spieler-ID, CPU oder NO_RIVAL)
+var _rival := NO_RIVAL
+var _cpu_commander: Character
+var _rival_pad: StandardMaterial3D
+var _icons: Dictionary = {} # Typ -> ImageTexture
+var _icon_mats: Dictionary = {} # Typ -> Material des Symbols über den Figuren
+var _icon_mesh: QuadMesh
 
 # Nur Server
 var _rules: Rules
@@ -89,16 +121,20 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	for id in p_players:
 		_wins[id] = 0
 		_damage[id] = 0
+	_owner = local_id() if p_players.has(local_id()) else (p_players[0] if not p_players.is_empty() else 0)
+	if not NetworkManager.is_dedicated_server():
+		_build_icons()
 	_build_board()
-	_build_tribune(p_players)
+	_build_players(p_players)
 	_hud = TaktikHud.new()
+	_hud.icons = _icons
 	_hud_layer.add_child(_hud)
 	_hud.buy_pressed.connect(func(index: int) -> void: _request(&"_rpc_buy", index))
 	_hud.reroll_pressed.connect(func() -> void: _request(&"_rpc_reroll"))
 	_hud.sell_pressed.connect(_request_sell)
 	_hud.ready_pressed.connect(func() -> void: _request(&"_rpc_ready"))
 	_hud.visible = false # erst nach dem Countdown, sonst liegt es über dem Intro
-	_camera.look_at_from_position(Vector3(0.0, 17.5, 15.0), Vector3(0.0, 0.0, 2.0))
+	_camera.look_at_from_position(CAMERA_POS, CAMERA_TARGET)
 	_refresh_hud()
 
 
@@ -370,8 +406,7 @@ func _rpc_stage(stage: int, index: int, time_left: float) -> void:
 		_clear_battle()
 		_hud.show_banner("Runde %d: Helden kaufen und aufstellen!" % (index + 1), Color.WHITE, 2.5)
 		Sfx.play("frage", -8.0, 0.0, self)
-		for character: Character in _commanders.values():
-			character.anim = "idle"
+		_place_commanders()
 	elif _stage == Stage.BATTLE:
 		_cancel_drag()
 		_selected = 0
@@ -403,10 +438,15 @@ func _rpc_battles(arenas: Array) -> void:
 	_view = 0 if not arenas.is_empty() else -1
 	_view_side = 0
 	for i in arenas.size():
-		if arenas[i][0] == local_id() or arenas[i][1] == local_id():
+		if arenas[i][0] == _owner or arenas[i][1] == _owner:
 			_view = i
-			_view_side = 0 if arenas[i][0] == local_id() else 1
+			_view_side = 0 if arenas[i][0] == _owner else 1
 	_build_battle_figures()
+	_place_commanders()
+	if _view >= 0:
+		_show_rival(arenas[_view][1 - _view_side])
+		if is_participant():
+			_hud.show_banner("Kampf gegen %s!" % _name_or_cpu(_rival), Color(1.0, 0.85, 0.5), 2.0)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -441,8 +481,9 @@ func _rpc_results(results: Array, wins: Dictionary, damage: Dictionary) -> void:
 	for result: Array in results:
 		for side in 2:
 			var id: int = result[side]
-			if _commanders.has(id):
-				_commanders[id].anim = "cheer" if result[2] == side else ("idle" if result[2] == 2 else "crouch")
+			var commander: Character = _cpu_commander if id == CPU else _commanders.get(id)
+			if commander:
+				commander.anim = "cheer" if result[2] == side else ("idle" if result[2] == 2 else "crouch")
 		if result[0] == local_id() or result[1] == local_id():
 			var mine := 0 if result[0] == local_id() else 1
 			var other: int = result[1 - mine]
@@ -565,11 +606,11 @@ func _ground_at(point: Vector2) -> Vector3:
 	return hit
 
 
-# --- Anzeige: Brett, Tribüne, Einheiten -----------------------------------------------
+# --- Anzeige: Bretter, Spielerfiguren, Einheiten ------------------------------------
 
 func _build_board() -> void:
 	var floor_mesh := BoxMesh.new()
-	floor_mesh.size = Vector3(40.0, 0.2, 30.0)
+	floor_mesh.size = Vector3(BOARD_GAP * 14.0, 0.2, 60.0)
 	_add_box(self, floor_mesh, Vector3(0.0, -0.12, 0.0), Color(0.24, 0.32, 0.22), SurfaceMaterial.Kind.GRASS)
 	var tile := BoxMesh.new()
 	tile.size = Vector3(CELL - 0.08, 0.1, CELL - 0.08)
@@ -587,9 +628,6 @@ func _build_board() -> void:
 	bench_tile.size = Vector3(CELL - 0.12, 0.16, CELL - 0.3)
 	for col in Rules.BENCH:
 		_add_box(_bench, bench_tile, Vector3(_bench_x(col), 0.0, BENCH_Z), Color(0.5, 0.34, 0.2), SurfaceMaterial.Kind.WOOD)
-	var stand := BoxMesh.new()
-	stand.size = Vector3(TRIBUNE_WIDTH + 1.4, 0.5, 1.6)
-	_add_box(_tribune, stand, Vector3(0.0, 0.25, TRIBUNE_Z), Color(0.45, 0.42, 0.5), SurfaceMaterial.Kind.STONE)
 	# Markierung unter der Maus beim Ziehen
 	_cursor = MeshInstance3D.new()
 	var plane := BoxMesh.new()
@@ -602,17 +640,99 @@ func _build_board() -> void:
 		_bar_mats.append(_unshaded(color))
 
 
-func _build_tribune(ids: Array[int]) -> void:
-	var spacing := minf(2.4, TRIBUNE_WIDTH / maxf(1.0, ids.size() - 1.0))
-	for i in ids.size():
+## Bretter der anderen (schlicht: zwei Hälften, Bank, Rand) und alle Spielerfiguren daneben.
+func _build_players(ids: Array[int]) -> void:
+	var others: Array[int] = []
+	for id in ids:
+		if id != _owner:
+			others.append(id)
+	_homes[_owner] = Vector3.ZERO
+	for i in others.size():
+		# abwechselnd rechts und links, immer weiter nach außen
+		_homes[others[i]] = Vector3((i / 2 + 1) * BOARD_GAP * (1.0 if i % 2 == 0 else -1.0), 0.0, 0.0)
+		_build_side_board(_homes[others[i]])
+	for id in ids:
 		var character: Character = CharacterScene.instantiate()
-		_tribune.add_child(character)
-		character.setup_for_player(ids[i])
-		character.position = Vector3((i - (ids.size() - 1) / 2.0) * spacing, 0.5, TRIBUNE_Z)
-		character.rotation.y = PI # Blick aufs Brett
-		var tag: Label3D = character.get_node("Model/NameTag")
-		tag.pixel_size *= 0.6 # bei zwölf Spielern stehen sie eng
-		_commanders[ids[i]] = character
+		_players_node.add_child(character)
+		character.setup_for_player(id)
+		_commanders[id] = character
+		_add_pad(_homes.get(id, Vector3.ZERO) + HOME_SPOT, NetworkManager.get_player_color(id))
+	_rival_pad = _add_pad(RIVAL_SPOT, PAD_IDLE)
+	_place_commanders()
+
+
+func _build_side_board(origin: Vector3) -> void:
+	var width := Rules.COLS * CELL
+	var depth := Rules.ROWS * CELL
+	var half := BoxMesh.new()
+	half.size = Vector3(width - 0.08, 0.1, depth - 0.08)
+	_add_box(_players_node, half, origin + Vector3(0.0, 0.0, depth * 0.5), Color(0.5, 0.58, 0.7), SurfaceMaterial.Kind.STONE)
+	_add_box(_players_node, half, origin + Vector3(0.0, 0.0, -depth * 0.5), Color(0.6, 0.47, 0.45), SurfaceMaterial.Kind.STONE)
+	var edge := BoxMesh.new()
+	edge.size = Vector3(width + 0.4, 0.14, 0.12)
+	_add_box(_players_node, edge, origin, Color(0.9, 0.85, 0.6), SurfaceMaterial.Kind.PLASTER)
+	var bench := BoxMesh.new()
+	bench.size = Vector3(Rules.BENCH * CELL - 0.12, 0.16, CELL - 0.3)
+	_add_box(_players_node, bench, origin + Vector3(0.0, 0.0, BENCH_Z), Color(0.5, 0.34, 0.2), SurfaceMaterial.Kind.WOOD)
+
+
+## Runder Fleck am Boden, auf dem eine Spielerfigur steht (in ihrer Farbe).
+func _add_pad(pos: Vector3, color: Color) -> StandardMaterial3D:
+	var pad := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.7
+	mesh.bottom_radius = 0.7
+	mesh.height = 0.08
+	mesh.radial_segments = 24
+	pad.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.8
+	pad.material_override = mat
+	pad.position = pos + Vector3.UP * 0.02
+	_players_node.add_child(pad)
+	return mat
+
+
+## Alle Figuren zurück an ihr eigenes Brett; gegenüber steht niemand.
+func _place_commanders() -> void:
+	for id: int in _commanders:
+		var character: Character = _commanders[id]
+		character.position = _homes.get(id, Vector3.ZERO) + HOME_SPOT
+		character.rotation.y = HOME_FACING
+		character.anim = "idle"
+	if _cpu_commander:
+		_cpu_commander.visible = false
+	_rival = NO_RIVAL
+	if _rival_pad:
+		_rival_pad.albedo_color = PAD_IDLE
+
+
+## Der Gegner im gezeigten Kampf tritt auf die andere Seite des mittleren Bretts.
+func _show_rival(id: int) -> void:
+	var character: Character
+	if id == CPU:
+		if _cpu_commander == null:
+			_cpu_commander = CharacterScene.instantiate()
+			_players_node.add_child(_cpu_commander)
+			_cpu_commander.set_color(CPU_COLOR)
+			_cpu_commander.set_display_name(CPU_NAME)
+		character = _cpu_commander
+	else:
+		character = _commanders.get(id)
+	if character == null:
+		return
+	if _rival != NO_RIVAL and _rival != id and _commanders.has(_rival): # vorheriger zurück ans eigene Brett
+		_commanders[_rival].position = _homes.get(_rival, Vector3.ZERO) + HOME_SPOT
+		_commanders[_rival].rotation.y = HOME_FACING
+	if _cpu_commander and id != CPU:
+		_cpu_commander.visible = false
+	_rival = id
+	character.visible = true
+	character.position = RIVAL_SPOT
+	character.rotation.y = RIVAL_FACING
+	character.anim = "idle"
+	_rival_pad.albedo_color = CPU_COLOR if id == CPU else NetworkManager.get_player_color(id)
 
 
 func _bench_x(col: int) -> float:
@@ -637,7 +757,31 @@ func _make_figure(parent: Node3D, type: String, star: int) -> Character:
 	character.set_display_name(Rules.stars(star))
 	character.scale = Vector3.ONE * (0.8 + 0.1 * star)
 	MobaGear.attach(character, type)
+	if _icon_mats.has(type):
+		var icon := MeshInstance3D.new()
+		icon.name = "Icon"
+		icon.mesh = _icon_mesh
+		icon.material_override = _icon_mats[type]
+		icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		icon.position = Vector3.UP * ICON_HEIGHT / character.scale.y # gleiche Höhe für alle Sterne
+		character.add_child(icon)
 	return character
+
+
+## Symbole und ihre Materialien (Billboard, durchsichtig) gleich beim Laden: neue Material-Varianten
+## mitten im Spiel lassen unter Windows das Bild stocken (siehe core/shader_warmup.gd).
+func _build_icons() -> void:
+	_icons = Icons.make_all()
+	_icon_mesh = QuadMesh.new()
+	_icon_mesh.size = Vector2.ONE * ICON_SIZE
+	for type: String in _icons:
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		mat.albedo_texture = _icons[type]
+		_icon_mats[type] = mat
 
 
 ## Eigene Einheiten auf Bank und Brett (beim Kampf nur die Bank; das Brett zeigt den Kampf).
@@ -802,11 +946,20 @@ func _update_title() -> void:
 	var what := ""
 	match _stage:
 		Stage.SHOP: what = "Einkaufen und aufstellen · %d s" % ceili(_time_left)
-		Stage.BATTLE: what = "Kampf! · %d s" % ceili(_time_left)
+		Stage.BATTLE: what = "%s · %d s" % [_battle_text(), ceili(_time_left)]
 		Stage.RESULT: what = "Ergebnis"
 		Stage.OVER: what = "Ende"
 		_: what = "Gleich geht's los"
 	_hud.set_title("Runde %d/%d · %s" % [_round + 1, Rules.ROUNDS, what])
+
+
+## Wer gegen wen im gezeigten Kampf.
+func _battle_text() -> String:
+	if _rival == NO_RIVAL:
+		return "Kampf!"
+	if is_participant():
+		return "Kampf gegen %s" % _name_or_cpu(_rival)
+	return "%s gegen %s" % [_name_or_cpu(_owner), _name_or_cpu(_rival)]
 
 
 func _refresh_hud() -> void:
