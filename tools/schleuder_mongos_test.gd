@@ -28,7 +28,10 @@ func _ready() -> void:
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 10000.0
 	GameManager.round_seed = 2128
-	Engine.time_scale = 3.0 # Physik schneller vorspulen (Schritte bleiben gleich lang)
+	# Physik dreimal so schnell vorspulen. Die Schritte bleiben 1/60 s lang wie im Spiel: time_scale allein
+	# verlängert jeden Schritt (3/60 s), dann stürzen die leichten Eistürme des Gletschers von selbst ein.
+	Engine.time_scale = 3.0
+	Engine.physics_ticks_per_second = 180
 	await _frames(2)
 	_test_info()
 	_test_forts()
@@ -43,6 +46,7 @@ func _ready() -> void:
 	await _test_timeout()
 	await _test_twelve()
 	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
 	_check(_done.size() == 12, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("schleuder_mongos_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -86,6 +90,25 @@ func _start(count: int, mutation := "") -> Game:
 func _stop(game: Game) -> void:
 	game.queue_free()
 	await _frames(2)
+
+
+## Lässt die Partie bis zur Auswertung laufen (über alle Karten und die Pausen dazwischen);
+## each_stage läuft in jedem Schritt, in dem gespielt wird (z. B. Schüsse oder Zeit auf 0 setzen).
+func _run_to_over(game: Game, each_step: Callable, max_steps := 2400) -> void:
+	for i in max_steps:
+		if game._phase == Game.Phase.OVER:
+			return
+		if game._phase == Game.Phase.PLAYING:
+			each_step.call()
+		await get_tree().physics_frame
+
+
+## Wartet, bis die Karte stage gespielt wird (nach der Pause beim Kartenwechsel).
+func _wait_stage(game: Game, stage: int, max_steps := 1200) -> void:
+	for i in max_steps:
+		if game._stage == stage and game._phase == Game.Phase.PLAYING:
+			return
+		await get_tree().physics_frame
 
 
 ## Wartet, bis keine Figur mehr fliegt (höchstens max Physikschritte).
@@ -185,15 +208,18 @@ func _test_aim() -> void:
 	_done.append("aim")
 
 
-## Alle Bauwerke (mehrere Saaten) stehen ohne Schuss von selbst.
+## Alle Bauwerke (mehrere Saaten, jede Karte als erste) stehen ohne Schuss von selbst.
 func _test_standing() -> void:
-	for seed_value: int in [2128, 1, 2, 3, 4]:
+	var first_maps := {}
+	for seed_value: int in [2128, 1, 3, 6, 4]:
+		first_maps[Rules.round_maps(seed_value)[0]] = true
 		GameManager.round_seed = seed_value
 		var game := await _start(2)
 		await _physics(150)
 		_check(_knocked_count(game, 1) == 0 and game._score[1] == 0, "Saat %d: Bauwerk fällt von selbst um (%d Teile)" % [
 				seed_value, _knocked_count(game, 1)])
 		await _stop(game)
+	_check(first_maps.size() == Rules.MAP_NAMES.size(), "Bauwerke jeder Karte geprüft: %s" % [first_maps.keys()])
 	GameManager.round_seed = 2128
 	_done.append("standing")
 
@@ -275,22 +301,23 @@ func _test_client_states() -> void:
 	_done.append("client_states")
 
 
-## Drei Spieler schießen wie Bots alle Schüsse; dann Auswertung und Rangliste.
+## Drei Spieler schießen wie Bots auf jeder Karte alle Schüsse; dann Auswertung und Rangliste.
 func _test_full_game() -> void:
 	var game := await _start(3)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
-	for round_index in Rules.SHOTS:
-		for id in [1, 2, 3]:
-			if game._shots[id] > 0:
-				var shot := game.bot_aim(id, rng)
-				game._server_fire(id, shot[0], shot[1])
-		await _wait_landed(game)
-	_check([1, 2, 3].all(func(id: int) -> bool: return game._shots[id] == 0), "alle Schüsse verbraucht")
-	for i in 400:
-		if game._phase == Game.Phase.OVER:
-			break
-		await get_tree().physics_frame
+	for stage in Rules.STAGES:
+		await _wait_stage(game, stage)
+		_check(game._stage == stage and game._phase == Game.Phase.PLAYING, "Karte %d wird gespielt" % (stage + 1))
+		_check([1, 2, 3].all(func(id: int) -> bool: return game._shots[id] == Rules.SHOTS), "Karte %d: volle Schüsse" % (stage + 1))
+		for round_index in Rules.SHOTS:
+			for id in [1, 2, 3]:
+				if game._shots[id] > 0:
+					var shot := game.bot_aim(id, rng)
+					game._server_fire(id, shot[0], shot[1])
+			await _wait_landed(game)
+		_check([1, 2, 3].all(func(id: int) -> bool: return game._shots[id] == 0), "Karte %d: alle Schüsse verbraucht" % (stage + 1))
+	await _run_to_over(game, func() -> void: pass)
 	_check(game._phase == Game.Phase.OVER and game._result_label.visible, "Auswertung zu sehen")
 	_check_overview(game)
 	_check(_finished_count == 0, "zu früh beendet")
@@ -327,12 +354,9 @@ func _test_leaving() -> void:
 	_check(not game._balls.has(2) and not game._flying[2], "Figur des Gegangenen weg")
 	game._server_fire(2, 0.5, 0.8)
 	_check(not game._balls.has(2), "Gegangene schießen nicht")
-	game._shots[1] = 0
-	game._shots[3] = 0
-	for i in 400:
-		if game._phase == Game.Phase.OVER:
-			break
-		await get_tree().physics_frame
+	await _run_to_over(game, func() -> void:
+		game._shots[1] = 0
+		game._shots[3] = 0)
 	game._end_timer = 0.0
 	await _physics(2)
 	_check(_finished_count == 1 and _ranking[-1] == [2], "Gegangener zuletzt: %s" % [_ranking])
@@ -351,10 +375,7 @@ func _test_timeout() -> void:
 	game._time_left = 0.0
 	game._server_fire(1, 0.5, 0.8)
 	_check(not game._flying[1], "nach der Zeit kein Schuss")
-	for i in 400:
-		if game._phase == Game.Phase.OVER:
-			break
-		await get_tree().physics_frame
+	await _run_to_over(game, func() -> void: game._time_left = 0.0)
 	_check(game._phase == Game.Phase.OVER, "Zeit um: Auswertung")
 	game.force_finish()
 	_check(_finished_count == 1 and _ranking[0] == [3], "Zeitablauf wertet den Stand: %s" % [_ranking])

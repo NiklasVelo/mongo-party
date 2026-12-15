@@ -3,6 +3,9 @@ extends Node
 ##   godot --headless --path . res://tools/flieger_kosmetik_test.tscn
 ## Jedes Modell ist nur Optik: Trefferzonen, MGs, Pilot und Propellerrahmen bleiben gleich,
 ## Unbekanntes wird zum Standard-Doppeldecker, das Kosmetik-Fenster zeigt und probiert Flugzeuge.
+## Kein Modell gibt einen Vorteil: alle haben dieselbe Trefferform, sind von außen ähnlich gut zu
+## sehen wie der Standard-Doppeldecker (und das Sichtbare ist auch zu treffen) und verdecken im
+## Cockpit ähnlich viel.
 ## Endet mit 0 (alles gut) oder 1.
 
 const Biplane := preload("res://minigames/flieger/biplane.gd")
@@ -21,6 +24,8 @@ func _ready() -> void:
 	_test_registry()
 	_test_models()
 	_test_player()
+	_test_same_hit_shape()
+	await _test_fair_looks()
 	await _test_wardrobe()
 	_test_thumbs()
 	NetworkManager.mode = NetworkManager.Mode.OFFLINE
@@ -114,6 +119,132 @@ func _has_color(root: Node, color: Color) -> bool:
 		if colors is PackedColorArray and (colors as PackedColorArray).has(wanted):
 			return true
 	return false
+
+
+## Alle Flieger-Skins haben dieselbe Trefferform: frisch für einen Spieler gebaut, Zone für Zone
+## gleich wie beim Standard-Doppeldecker, und das Modell selbst hat keine Kollision.
+func _test_same_hit_shape() -> void:
+	var standard := Biplane.new()
+	add_child(standard)
+	standard.build(0, Color.RED)
+	var reference := _hitboxes(standard)
+	standard.free()
+	for cosmetic: Cosmetic in _planes():
+		NetworkManager.players[8] = { "name": "S8", "color": 2, "ready": true, "order": 8, "cosmetics": { "plane": cosmetic.id } }
+		var plane := Biplane.new()
+		add_child(plane)
+		plane.build(8, Color.BLUE)
+		_check(plane.model == cosmetic.id, cosmetic.id + " wird beim Spieler nicht gezeigt")
+		var shape := _hitboxes(plane).map(func(h: Array) -> Array: return [h[0], h[2], h[3], h[4]])
+		_check(shape == reference.map(func(h: Array) -> Array: return [h[0], h[2], h[3], h[4]]),
+				cosmetic.id + " hat eine andere Trefferform als der Standard-Doppeldecker")
+		_check(plane._frame.find_children("*", "CollisionObject3D", true, false).is_empty(), cosmetic.id + " leitet Treffer aus dem Modell ab")
+		plane.free()
+	NetworkManager.players.erase(8)
+
+
+## Ebene für die Strahlen gegen das sichtbare Modell (nur in diesem Test)
+const LOOK_LAYER := 1 << 12
+## Blickrichtungen von außen: von hinten, von vorn, Seite, oben, unten und schräg
+const LOOK_DIRS: Array[Vector3] = [Vector3(0, 0, -1), Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, -1, 0), Vector3(0, 1, 0),
+		Vector3(0.667, -0.333, 0.667), Vector3(-0.64, 0.42, -0.64)]
+## Von außen: Sichtfläche mindestens so viel wie beim Standard-Doppeldecker aus derselben Richtung,
+## und höchstens so viel davon darf neben den Trefferzonen liegen (dort ginge ein gezielter Schuss vorbei)
+const MIN_SILHOUETTE := 0.45
+const MAX_SILHOUETTE_MISS := 0.45
+## Cockpit: das Modell verdeckt vom Blickfeld (ganz und in der Mitte) mindestens so viel wie der Standard
+const MIN_COCKPIT := 0.75
+## Eindecker ohne obere Fläche, die im Cockpit freier sehen. Bekannt und offen (Task 2312: Entscheidung,
+## ob sie angeglichen werden, liegt beim Nutzer). Neue Flugzeuge kommen hier nicht hinein.
+const OPEN_COCKPIT_KNOWN := ["flieger_rennflieger", "flieger_duesenflieger"]
+
+
+## Kein Modell ist schwerer zu sehen, zu treffen oder sieht aus dem Cockpit mehr (Task 2312, Papierflieger).
+func _test_fair_looks() -> void:
+	var plane := Biplane.new()
+	add_child(plane)
+	plane.build(0, Color.RED)
+	var reference := await _measure_looks(plane)
+	for cosmetic: Cosmetic in _planes():
+		plane.set_cosmetics({ "plane": cosmetic.id })
+		var looks := await _measure_looks(plane)
+		for i in LOOK_DIRS.size():
+			var area: float = looks["areas"][i]
+			_check(area >= MIN_SILHOUETTE * reference["areas"][i],
+					"%s ist aus Richtung %s schwerer zu sehen (%.1f statt %.1f m²)" % [cosmetic.id, LOOK_DIRS[i], area, reference["areas"][i]])
+			_check(looks["misses"][i] <= MAX_SILHOUETTE_MISS * area,
+					"%s: aus Richtung %s liegt zu viel Sichtbares neben den Trefferzonen (%.1f von %.1f m²)" % [cosmetic.id, LOOK_DIRS[i], looks["misses"][i], area])
+		if not OPEN_COCKPIT_KNOWN.has(cosmetic.id):
+			for key: String in ["cockpit", "cockpit_center"]:
+				_check(looks[key] >= MIN_COCKPIT * reference[key],
+						"%s: aus dem Cockpit freiere Sicht (%s %.0f %% statt %.0f %% verdeckt)" % [cosmetic.id, key, looks[key] * 100, reference[key] * 100])
+	plane.free()
+
+
+## Misst das sichtbare Modell (_frame) gegen die Trefferzonen per Strahlen: Sichtfläche je Richtung,
+## Sichtfläche ohne Trefferzone dahinter, Anteil des Cockpit-Blickfelds (75°, 16:9), den das Modell verdeckt.
+func _measure_looks(plane: Biplane) -> Dictionary:
+	var faces := PackedVector3Array()
+	for mesh: MeshInstance3D in plane._frame.find_children("*", "MeshInstance3D", true, false):
+		var to_plane := plane.global_transform.affine_inverse() * mesh.global_transform
+		for v in mesh.mesh.get_faces():
+			faces.append(to_plane * v)
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	var body := StaticBody3D.new()
+	body.collision_layer = LOOK_LAYER
+	body.collision_mask = 0
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	plane.add_child(body)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := plane.get_world_3d().direct_space_state
+	var result := { "areas": [], "misses": [] }
+	var step := 0.1
+	for dir: Vector3 in LOOK_DIRS:
+		dir = dir.normalized()
+		var u := dir.cross(Vector3.UP if absf(dir.y) < 0.9 else Vector3.FORWARD).normalized()
+		var v := dir.cross(u).normalized()
+		var area := 0.0
+		var miss := 0.0
+		for i in range(-50, 51):
+			for j in range(-30, 31):
+				var p := plane.global_transform * (u * i * step + v * j * step)
+				var from := p - plane.global_basis * dir * 10.0
+				var to := p + plane.global_basis * dir * 10.0
+				if _ray(space, from, to, LOOK_LAYER):
+					area += step * step
+					if not _ray(space, from, to, Biplane.HITBOX_LAYER):
+						miss += step * step
+		result["areas"].append(area)
+		result["misses"].append(miss)
+	var all := 0
+	var blocked := 0
+	var center := 0
+	var center_blocked := 0
+	var half := tan(deg_to_rad(75.0) / 2.0)
+	for i in range(-48, 49):
+		for j in range(-27, 28):
+			var dir := Vector3(half * 16.0 / 9.0 * i / 48.0, half * j / 27.0, -1.0).normalized()
+			var hit := _ray(space, plane.global_transform * Biplane.EYE, plane.global_transform * (Biplane.EYE + dir * 12.0), LOOK_LAYER)
+			all += 1
+			blocked += int(hit)
+			if absi(i) <= 16 and absi(j) <= 14:
+				center += 1
+				center_blocked += int(hit)
+	result["cockpit"] = float(blocked) / all
+	result["cockpit_center"] = float(center_blocked) / center
+	body.free()
+	return result
+
+
+func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, mask: int) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, to, mask)
+	query.hit_back_faces = true
+	return not space.intersect_ray(query).is_empty()
 
 
 ## Das Flugzeug eines Spielers, auch wenn es sich ändert.
