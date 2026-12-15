@@ -1393,6 +1393,7 @@ func _bot_tick(delta: float) -> void:
 func _spawn_sparks(pos: Vector3, color: Color, amount: int) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.explosiveness = 0.95
 	p.amount = amount
 	p.lifetime = 0.45

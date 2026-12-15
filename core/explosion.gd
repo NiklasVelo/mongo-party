@@ -7,6 +7,7 @@ static func spawn(parent: Node3D, pos: Vector3, size := 1.0, reach := 25.0) -> v
 	Sfx.play_at("explosion", pos, 0.0, reach)
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.explosiveness = 1.0
 	p.amount = 50
 	p.lifetime = 1.0

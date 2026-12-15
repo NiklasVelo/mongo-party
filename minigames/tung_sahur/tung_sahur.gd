@@ -1173,6 +1173,7 @@ func _update_flights(delta: float) -> void:
 func _make_dust() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.explosiveness = 1.0
 	p.amount = 20
 	p.lifetime = 0.8

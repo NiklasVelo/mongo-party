@@ -868,6 +868,7 @@ func _splinter(shooter: int, target: int, pts: int) -> void:
 	var spot: Vector3 = t.global_position + Vector3.UP * 1.1 if t else Vector3(0, 1.5, 0)
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.amount = 10 + pts * 8
 	p.lifetime = 1.1
 	p.explosiveness = 0.95

@@ -939,6 +939,7 @@ func _build_viewmodel() -> void:
 func _smoke_puff(pos: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.amount = 14
 	p.lifetime = 0.9
 	p.explosiveness = 0.9

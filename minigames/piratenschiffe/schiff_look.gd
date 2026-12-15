@@ -494,6 +494,7 @@ static func splash(parent: Node3D, pos: Vector3, size := 1.0) -> void:
 static func muzzle_smoke(parent: Node3D, pos: Vector3, dir: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.explosiveness = 0.9
 	p.amount = 20
 	p.lifetime = 1.8
@@ -546,6 +547,7 @@ static func burst(parent: Node3D, pos: Vector3, color: Color, amount: int, speed
 		lifetime := 0.5) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.explosiveness = 1.0
 	p.amount = amount
 	p.lifetime = lifetime

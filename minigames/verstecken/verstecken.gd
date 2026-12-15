@@ -767,6 +767,7 @@ func _apply_mood() -> void:
 func _burst(pos: Vector3, amount: int, color: Color, size: float, lifetime := 0.7) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.explosiveness = 0.9
 	p.amount = amount
 	p.lifetime = lifetime

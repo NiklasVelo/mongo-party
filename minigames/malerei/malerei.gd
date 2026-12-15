@@ -653,6 +653,7 @@ func _box(center: Vector3, size: Vector3, color: Color, solid: bool) -> void:
 func _burst(pos: Vector3, amount: int, color: Color) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.explosiveness = 1.0
 	p.amount = amount
 	p.lifetime = 0.8
