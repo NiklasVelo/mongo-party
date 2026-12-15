@@ -247,6 +247,13 @@ Flugverhalten, Zusammenstöße und MGs sind für alle gleich, egal wie groß das
   Erlaubt: x ±4.6, y -1.7 bis 2.2, z -3.2 bis 3.65. Zum Vergleich der Standard-Doppeldecker: Rumpf
   0,95 m breit von z -1.85 bis 3.25, Flügel 8 m (unten, y -0.45) und 8,6 m (oben, y 1.65), Leitwerk bei
   z 3, Räder bis y -1.43. Ähnlich groß bauen, dann passen die Treffer zum Bild.
+- **Kein Vorteil durch das Modell:** `tools/flieger_kosmetik_test.tscn` prüft für jedes Flugzeug, dass die
+  Trefferform dieselbe ist wie beim Standard-Doppeldecker, dass es von außen (vorn, hinten, Seite, oben,
+  unten, schräg) mindestens 45 % so viel sichtbare Fläche hat und höchstens 45 % davon neben den
+  Trefferzonen liegt, und dass es aus dem Cockpit mindestens 75 % so viel vom Blickfeld verdeckt (ganz und
+  in der Mitte). Flache oder durchsichtige Modelle (z. B. nur ein Blatt Papier) fallen da durch: Rumpf,
+  Flügel oben und unten und Leitwerk ungefähr dort bauen, wo die Trefferzonen sind. Rennflieger und
+  Düsenflieger sind beim Cockpit vorerst ausgenommen (Eindecker ohne obere Fläche, offen).
 - **Das Spiel baut selbst:** den Piloten (sitzt bei z 0.35, Kopf bei y 0.75), zwei MGs auf dem Rumpf
   (x ±0.18, y 0.53, z -0.5 bis -1.6), die Propellerscheibe, Rauch, Trefferzonen und in der Ego-Sicht das
   Instrumentenbrett (z -0.22).
