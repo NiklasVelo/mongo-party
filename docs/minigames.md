@@ -181,10 +181,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Mutation **„Flak“** (20 %, `minigames/flieger/flak.gd`): drei 8,8-cm-Flakgeschütze am Boden
   (Kreuzlafette, Schild, langes Rohr, Sandsackring) schießen alle 3 bis 4,5 s auf ein zufälliges
   Flugzeug in 650 m Umkreis, ab 6 s nach dem Start. Der Server zielt mit Vorhalt auf den aktuellen
-  Kurs und stellt den Zünder auf die Flugzeit (Granate 300 m/s): Die Granate platzt dort, wo das
+  Kurs und stellt den Zünder auf die Flugzeit (Granate 210 m/s): Die Granate platzt dort, wo das
   Flugzeug geradeaus wäre, gestreut um 7 m + 0,3 × Tempo und in der Höhe (kann auch darunter
   platzen). Wer langsam und geradeaus fliegt, wird erwischt; Kurven und Tempo helfen. Schaden
-  höchstens 14 direkt an der Wolke, bis 24 m weniger (Störfeuer), für alle Teams. Alle sehen das
+  höchstens 21 direkt an der Wolke, bis 24 m weniger (Störfeuer), für alle Teams. Alle sehen das
   Rohr schwenken, Mündungsfeuer, Rückstoß, und die Sprengwolke: Blitz, dann schwarze Wolke, die
   im Wind zerfasert. Wer daran stirbt oder kurz danach abstürzt, steht im Verlauf als „Von der
   Flak abgeschossen“. Test: Server mit `--minigame flieger --mutation flak`.

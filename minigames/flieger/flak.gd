@@ -17,15 +17,15 @@ const FIRE_MAX := 4.5
 ## In den ersten Sekunden des Durchgangs schweigen die Geschütze
 const QUIET_START := 6.0
 const RANGE := 650.0
-## Granate in m/s (langsamer als echt, damit Ausweichen geht)
-const SHELL_SPEED := 300.0
+## Granate in m/s (langsamer als echt, damit Ausweichen geht; 30 % langsamer als früher 300)
+const SHELL_SPEED := 210.0
 ## Streuung des Sprengpunkts: Grundwert plus Anteil des Flugtempos (m)
 const SPREAD_BASE := 7.0
 const SPREAD_PER_SPEED := 0.3
 ## Zünder-Fehler in der Höhe (m): platzt auch mal deutlich darunter oder darüber
 const FUSE_ERROR := 16.0
 ## Schaden: höchstens DAMAGE direkt an der Wolke, linear weniger bis RADIUS
-const DAMAGE := 14
+const DAMAGE := 21 # 50 % mehr als früher 14
 const RADIUS := 24.0
 ## Feldgrau und dunkles Metall
 const GRAY := Color(0.36, 0.38, 0.34)
