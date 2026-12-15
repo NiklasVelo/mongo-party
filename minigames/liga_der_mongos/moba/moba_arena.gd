@@ -24,9 +24,18 @@ const MobaLevels := preload("res://minigames/liga_der_mongos/moba/moba_levels.gd
 const MobaMover := preload("res://minigames/liga_der_mongos/moba/moba_mover.gd")
 const MobaPathing := preload("res://minigames/liga_der_mongos/moba/moba_pathing.gd")
 const MobaGear := preload("res://minigames/liga_der_mongos/moba/moba_gear.gd")
+const MobaPick := preload("res://minigames/liga_der_mongos/moba/moba_pick.gd")
 const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
 
 const RESPAWN_TIME := 5.0
+## So lange (s) dürfen alle vor der Runde ihren Champion wählen; wer nicht wählt, bekommt einen zufälligen.
+const PICK_TIME := 15.0
+## Haben alle gewählt, geht es nach höchstens so vielen Sekunden los (Zeit zum Umentscheiden).
+const PICK_ALL_DONE := 2.0
+## Anzeige der Angriffe: Flugtempo der Geschosse (m/s) und Dauer von Hiebspur und Trefferblitz.
+const SHOT_SPEED := 24.0
+const SLASH_TIME := 0.24
+const IMPACT_TIME := 0.28
 const HP_SYNC_INTERVAL := 0.5
 ## Der Server lässt Angriffe etwas weiter als die Reichweite zu (Verzögerung der Positionen).
 const ATTACK_SLACK := 1.2
@@ -69,6 +78,15 @@ var respawn_left := 0.0
 var spectate_index := 0
 ## Zum Testen und für Botläufe: alle Champions sind dieser (--moba-champion ID); leer = Zufall.
 var forced_champion := ""
+## Champion-Wahl vor der Runde: läuft sie, wie lange noch (Anzeige), wer hat was gewählt (ID -> Champion-ID).
+var picking := false
+var pick_left := 0.0
+var picks: Dictionary = {}
+var pick_panel: Control
+## Anzeige der Angriffe für das HUD: Hiebspuren [{pos, dir, reach, age, color}] und
+## Trefferblitze [{pos, age, color, size}] (age < 0: erscheint erst später).
+var slashes: Array = []
+var impacts: Array = []
 
 # Nur Server
 var _time := 0.0
@@ -78,6 +96,7 @@ var _next_id := 1
 var _projectiles: Array = []
 var _areas: Array = []
 var _sync_timer := 0.0
+var _server_pick_left := 0.0
 
 # Lokal
 var mover: MobaMover
@@ -90,6 +109,7 @@ var _move_repeat := 0.0
 var _visual_projectiles: Dictionary = {}
 var _fx: Array = []
 var _fx_root: Node3D
+var _bot_pick_in := -1.0
 
 
 ## lane_points: Weg der Vasallen (leer = keine Vasallen), pack_points: Heilpakete,
@@ -154,23 +174,90 @@ func set_team_colors(colors: Array[Color]) -> void:
 		lane_view.setup(self, colors, lane.pack_points())
 
 
-## Start der Runde: Der Server verteilt die Champions (zufällig, je Team ohne Doppelte).
+## Start der Runde: Der Server öffnet die Champion-Wahl (PICK_TIME Sekunden). Mit --moba-champion
+## (Tests, Botläufe) gibt es keine Wahl, alle bekommen sofort diesen Champion.
 func begin() -> void:
 	if not NetworkManager.is_server():
 		return
+	picks.clear()
+	if forced_champion != "" and Champions.get_def(forced_champion):
+		server_finish_pick()
+		return
+	picking = true
+	_server_pick_left = PICK_TIME
+	_bcast(&"_rpc_pick_start", [PICK_TIME])
+
+
+## Nur Server: Wahl beenden und verteilen. Wer gewählt hat, behält seine Wahl, die anderen bekommen
+## zufällig einen Champion, den im Team noch niemand hat (erst wenn alle vergeben sind, doppelt).
+func server_finish_pick() -> void:
+	picking = false
 	var assignment := {}
 	for team in spawns.keys():
+		var members: Array = champions().filter(func(u: MobaUnit) -> bool: return u.team == team)
+		members.sort_custom(func(a: MobaUnit, b: MobaUnit) -> bool: return a.id < b.id)
+		var taken := {}
+		for unit: MobaUnit in members:
+			if picks.has(unit.id) and forced_champion == "":
+				assignment[unit.id] = picks[unit.id]
+				taken[picks[unit.id]] = taken.get(picks[unit.id], 0) + 1
 		var pool := Champions.all()
 		pool.shuffle()
 		if forced_champion != "" and Champions.get_def(forced_champion):
 			pool = [Champions.get_def(forced_champion)]
-		var members: Array = champions().filter(func(u: MobaUnit) -> bool: return u.team == team)
-		members.sort_custom(func(a: MobaUnit, b: MobaUnit) -> bool: return a.id < b.id)
-		for i in members.size():
-			assignment[members[i].id] = pool[i % pool.size()].id
+		for unit: MobaUnit in members:
+			if assignment.has(unit.id):
+				continue
+			var best = pool[0]
+			for def in pool:
+				if taken.get(def.id, 0) < taken.get(best.id, 0):
+					best = def
+			assignment[unit.id] = best.id
+			taken[best.id] = taken.get(best.id, 0) + 1
+	if forced_champion == "":
+		NetworkManager.log_info("Liga: Champion-Wahl beendet, %d selbst gewählt, %d zufällig" % [picks.size(), assignment.size() - picks.size()])
 	_time = 0.0
 	_apply_assignment(assignment)
 	_bcast(&"_rpc_assign", [assignment])
+
+
+## Darf `id` jetzt `champion_id` wählen? Im Team höchstens so oft, wie es gleichmäßig verteilt nötig ist
+## (bis fünf Spieler je Team also jeder Champion nur einmal).
+func can_pick(id: int, champion_id: String) -> bool:
+	var unit: MobaUnit = units.get(id)
+	if unit == null or unit.kind != MobaUnit.Kind.CHAMPION or unit.left or Champions.get_def(champion_id) == null:
+		return false
+	var team: Array = champions().filter(func(u: MobaUnit) -> bool: return u.team == unit.team and not u.left)
+	var allowed := ceili(float(team.size()) / Champions.all().size())
+	var used := 0
+	for mate: MobaUnit in team:
+		if mate.id != id and picks.get(mate.id, "") == champion_id:
+			used += 1
+	return used < allowed
+
+
+## Wer hat `champion_id` im Team von `id` schon gewählt (ohne ihn selbst)? 0 = niemand.
+func picked_by_mate(id: int, champion_id: String) -> int:
+	for mate_id: int in picks:
+		if mate_id != id and picks[mate_id] == champion_id and team_of(mate_id) == team_of(id):
+			return mate_id
+	return 0
+
+
+## Eigene Wahl (Klick im Auswahlfenster, Bots von selbst).
+func local_pick(champion_id: String) -> void:
+	if picking:
+		_to_server(&"_rpc_pick", [champion_id])
+
+
+func _server_pick(id: int, champion_id: String) -> void:
+	if not picking or not can_pick(id, champion_id) or picks.get(id, "") == champion_id:
+		return
+	picks[id] = champion_id
+	var waiting := champions().filter(func(u: MobaUnit) -> bool: return not u.left and not picks.has(u.id))
+	if waiting.is_empty():
+		_server_pick_left = minf(_server_pick_left, PICK_ALL_DONE)
+	_bcast(&"_rpc_picks", [picks.duplicate(), _server_pick_left])
 
 
 func remove_unit(id: int) -> void:
@@ -210,7 +297,7 @@ func max_speed_factor(id: int) -> float:
 	var unit: MobaUnit = units.get(id)
 	if unit == null or unit.def == null:
 		return 1.0
-	return unit.def.move_speed * (unit.haste_factor if unit.haste_until > _time else 1.0)
+	return unit.def.speed() * (unit.haste_factor if unit.haste_until > _time else 1.0)
 
 
 func local_unit() -> MobaUnit:
@@ -333,6 +420,13 @@ func _rpc_cast(slot: int, ground: Vector3) -> void:
 	if not NetworkManager.is_server() or not ground.is_finite() or ground.length() > 1000.0:
 		return
 	_server_cast(_sender(), slot, ground)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_pick(champion_id: String) -> void:
+	if not NetworkManager.is_server():
+		return
+	_server_pick(_sender(), champion_id)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -602,6 +696,11 @@ func _physics_process(delta: float) -> void:
 
 
 func _server_tick(delta: float) -> void:
+	if picking:
+		_server_pick_left -= delta
+		if _server_pick_left <= 0.0:
+			server_finish_pick()
+		return
 	if not running:
 		return
 	_time += delta
@@ -689,7 +788,51 @@ func _rpc_assign(assignment: Dictionary) -> void:
 	_apply_assignment(assignment)
 
 
+@rpc("authority", "call_remote", "reliable")
+func _rpc_pick_start(duration: float) -> void:
+	picking = true
+	pick_left = duration
+	picks.clear()
+	if _bot and local_unit():
+		_bot_pick_in = randf_range(0.5, 2.5)
+	if NetworkManager.is_dedicated_server() or local_unit() == null or avatars.local_avatar == null or pick_panel or hud == null:
+		return
+	pick_panel = MobaPick.new()
+	pick_panel.name = "PickPanel"
+	pick_panel.arena = self
+	hud.get_parent().add_child(pick_panel)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_picks(new_picks: Dictionary, time_left: float) -> void:
+	picks = new_picks
+	pick_left = minf(pick_left, time_left)
+	if pick_panel:
+		pick_panel.refresh()
+
+
+## Bot: wählt nach kurzem Zögern einen Champion, den im Team noch niemand hat.
+func _bot_pick(delta: float) -> void:
+	if _bot_pick_in < 0.0:
+		return
+	_bot_pick_in -= delta
+	if _bot_pick_in > 0.0:
+		return
+	_bot_pick_in = -1.0
+	var options: Array = Champions.all().filter(func(def) -> bool: return can_pick(NetworkManager.local_id(), def.id) \
+			and picked_by_mate(NetworkManager.local_id(), def.id) == 0)
+	if options.is_empty():
+		options = Champions.all().filter(func(def) -> bool: return can_pick(NetworkManager.local_id(), def.id))
+	if not options.is_empty():
+		local_pick(options.pick_random().id)
+
+
 func _apply_assignment(assignment: Dictionary) -> void:
+	picking = false
+	pick_left = 0.0
+	if pick_panel:
+		pick_panel.queue_free()
+		pick_panel = null
 	for id: int in assignment:
 		var unit: MobaUnit = units.get(id)
 		var def = Champions.get_def(assignment[id])
@@ -775,17 +918,29 @@ func _rpc_attack_done(id: int, target_id: int) -> void:
 		attacker.hit_flash = 0.18
 	if NetworkManager.is_dedicated_server() or attacker == null or not units.has(target_id):
 		return
-	var from := _visual_pos(id) + Vector3.UP * (1.3 if attacker.kind == MobaUnit.Kind.CHAMPION else (4.3 if attacker.kind == MobaUnit.Kind.TOWER else 0.8))
-	var to := _visual_pos(target_id) + Vector3.UP * 1.1
-	var color: Color = attacker.def.color if attacker.def else team_colors[attacker.team % team_colors.size()]
 	if attacker.kind == MobaUnit.Kind.MINION:
 		return # Nahkampf: der Stoß der Figur genügt
+	var from := _visual_pos(id) + Vector3.UP * (1.3 if attacker.kind == MobaUnit.Kind.CHAMPION else 4.3)
+	var to := _visual_pos(target_id) + Vector3.UP * 1.1
+	var color: Color = attacker.def.color if attacker.def else team_colors[attacker.team % team_colors.size()]
+	var local := NetworkManager.local_id()
+	var involved := id == local or target_id == local
+	if attacker.kind == MobaUnit.Kind.CHAMPION:
+		var avatar := avatars.get_avatar(id)
+		if avatar and avatar.character:
+			avatar.character.strike() # Ausholbewegung mit dem rechten Arm (Waffe schwingt mit)
 	if attacker.def and attacker.def.attack_range < 4.0:
-		_spawn_burst(to, 0.7, color, 0.15) # Nahkämpfer schießen nicht: kurzer Schlagblitz
-		Sfx.play_at("laser", from, -18.0, 30.0, 0.1)
+		# Nahkampf: Hiebspur vor dem Angreifer, wenn der Arm durchzieht, dazu ein Trefferblitz am Ziel
+		var delay := Character.STRIKE_TIME * 0.3
+		var dir := Vector3(to.x - from.x, 0.0, to.z - from.z)
+		slashes.append({ "pos": from + Vector3.DOWN * 0.3, "dir": dir.normalized() if dir.length() > 0.05 else Vector3.RIGHT,
+				"reach": clampf(dir.length(), 1.4, attacker.def.attack_range), "age": -delay, "color": color.lightened(0.35) })
+		impacts.append({ "pos": to, "age": -delay, "color": color.lightened(0.5), "size": 1.0 })
+		Sfx.play_at("rempler", from, -6.0 if involved else -12.0, 30.0, 0.15)
 		return
-	_spawn_bolt(from, to, color)
-	Sfx.play_at("laser", from, -16.0 if attacker.kind == MobaUnit.Kind.CHAMPION else -10.0, 30.0, 0.1)
+	# Fernkampf und Turm: sichtbares Geschoss, das zum Ziel fliegt; dort blitzt es auf
+	_spawn_shot(from, target_id, color, 0.38 if attacker.kind == MobaUnit.Kind.TOWER else 0.26, involved)
+	Sfx.play_at("laser", from, (-10.0 if involved else -16.0) if attacker.kind == MobaUnit.Kind.CHAMPION else -10.0, 30.0, 0.1)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -981,6 +1136,9 @@ func _process(delta: float) -> void:
 	for unit: MobaUnit in units.values():
 		unit.tick_client(delta)
 	respawn_left = maxf(0.0, respawn_left - delta)
+	if picking:
+		pick_left = maxf(0.0, pick_left - delta)
+		_bot_pick(delta)
 	_cast_lock = maxf(0.0, _cast_lock - delta)
 	_update_effects(delta)
 	if NetworkManager.is_dedicated_server():
@@ -1131,6 +1289,18 @@ func mouse_ground() -> Vector3:
 	return origin + normal * (-origin.y / normal.y)
 
 
+## Das Ziel, das die eigene Figur gerade angreift (NO_TARGET = keins), für die Markierung im HUD.
+func attack_target() -> int:
+	return _attack_target
+
+
+## Gegner, den ein Rechtsklick jetzt angreifen würde (für die Markierung im HUD), sonst null.
+func hovered_enemy() -> MobaUnit:
+	if _bot or not _can_act():
+		return null
+	return unit_at_mouse()
+
+
 ## Gegner unter der Maus (nach Bildschirmabstand), sonst null.
 func unit_at_mouse() -> MobaUnit:
 	var me := local_unit()
@@ -1264,14 +1434,66 @@ func _spawn_bolt(from: Vector3, to: Vector3, color: Color) -> void:
 	_fx.append({ "node": node, "age": 0.0, "life": 0.14, "from": from, "to": to })
 
 
+## Geschoss eines normalen Angriffs: leuchtende Kugel, die dem Ziel folgt (Flugzeit nach Abstand),
+## das HUD zeichnet einen Schweif dahinter; beim Ankommen ein Trefferblitz.
+func _spawn_shot(from: Vector3, target_id: int, color: Color, size: float, loud: bool) -> void:
+	if _fx_root == null:
+		return
+	var to := _visual_pos(target_id) + Vector3.UP * 1.1
+	var node := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = size
+	mesh.height = size * 2.0
+	mesh.radial_segments = 10
+	mesh.rings = 5
+	var mat := StandardMaterial3D.new() # wie _spawn_bolt: keine neue Shader-Variante
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 3.0
+	mesh.material = mat
+	node.mesh = mesh
+	_fx_root.add_child(node)
+	node.global_position = from
+	var life := clampf(from.distance_to(to) / SHOT_SPEED, 0.12, 0.45)
+	_fx.append({ "node": node, "age": 0.0, "life": life, "from": from, "to": to, "target": target_id, "color": color,
+			"shot": true, "loud": loud })
+
+
+## Schweife der fliegenden Angriffsgeschosse für das HUD: [[Kopf, Ende, Farbe], …]
+func shot_trails() -> Array:
+	var result: Array = []
+	for fx: Dictionary in _fx:
+		if fx.has("shot"):
+			var head: Vector3 = (fx["node"] as Node3D).global_position
+			var back := (fx["from"] as Vector3) - head
+			result.append([head, head + back.limit_length(1.6), fx["color"]])
+	return result
+
+
 func _update_effects(delta: float) -> void:
+	for i in range(slashes.size() - 1, -1, -1):
+		slashes[i]["age"] += delta
+		if slashes[i]["age"] > SLASH_TIME:
+			slashes.remove_at(i)
+	for i in range(impacts.size() - 1, -1, -1):
+		impacts[i]["age"] += delta
+		if impacts[i]["age"] > IMPACT_TIME:
+			impacts.remove_at(i)
 	for i in range(_fx.size() - 1, -1, -1):
 		var fx: Dictionary = _fx[i]
 		fx["age"] += delta
 		var t: float = clampf(fx["age"] / fx["life"], 0.0, 1.0)
 		var node: Node3D = fx["node"]
+		if fx.has("shot") and units.has(fx["target"]):
+			fx["to"] = _visual_pos(fx["target"]) + Vector3.UP * 1.1 # folgt dem Ziel
 		if fx.has("from"):
 			node.global_position = (fx["from"] as Vector3).lerp(fx["to"], t)
+			if fx.has("shot") and t >= 1.0:
+				impacts.append({ "pos": fx["to"], "age": 0.0, "color": (fx["color"] as Color).lightened(0.5), "size": 0.8 })
+				_spawn_burst(fx["to"], 0.8, fx["color"], 0.2)
+				if fx["loud"]:
+					Sfx.play_at("laser_treffer", fx["to"], -14.0, 30.0, 0.1)
 		else:
 			node.scale = Vector3.ONE * lerpf(0.2, fx["radius"], sqrt(t))
 			var color: Color = fx["color"]

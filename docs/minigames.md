@@ -1717,8 +1717,20 @@ Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung (Plan: `d
 - **Karte** (`liga_map.gd`, 56 × 26 m, spiegelsymmetrisch): eine Bahn von links (Team Sonne) nach rechts.
   Je Team von hinten nach vorn: **Kern** (x = ±25), Startplätze/Basis (±21), **Turm** (±13). Zwei
   Steinwände begrenzen die Bahn, in der Mitte liegen zwei neutrale **Heilpakete** (z = ±11,4).
-- **Regeln:** Jeder bekommt zufällig einen Champion (je Team ohne Doppelte, solange es genug gibt).
-  Wer stirbt, kommt nach 5 s in der eigenen Basis wieder. Gewonnen hat das Team, das den **gegnerischen
+- **Champion-Wahl** (`moba_pick.gd`): Vor der Runde hat jeder 15 s, um im Auswahlfenster einen Champion
+  zu wählen (Karte je Champion mit Rolle, Nah-/Fernkampf, Beschreibung und den vier Fähigkeiten; Umentscheiden
+  geht). Was ein Mitspieler schon hat, ist gesperrt (mit 6 je Team darf jeder Champion zweimal vorkommen),
+  die Gegner dürfen dasselbe wählen. Wer nicht wählt, bekommt zufällig einen, den im Team noch niemand
+  hat. Haben alle gewählt, geht es nach 2 s los. Die Spielzeit läuft erst danach. Bots (`--bot`) wählen
+  nach 0,5 bis 2,5 s selbst; mit `--moba-champion ID` gibt es keine Wahl. Der Server prüft jede Wahl.
+- **Tempo:** Champions laufen 30 % langsamer als eine normale Spielfigur (`ChampionDef.SPEED_SCALE` = 0,7,
+  also etwa 4 bis 4,5 m/s), damit Angriffe und Fähigkeiten zu verfolgen sind.
+- **Angriffe sichtbar:** Jeder normale Angriff eines Champions holt mit dem rechten Arm aus (`Character.strike()`).
+  Nahkämpfer ziehen eine Hiebspur vor sich, Fernkämpfer und Türme schießen eine leuchtende Kugel mit Schweif,
+  die dem Ziel folgt (24 m/s); am Ziel blitzt ein Stern auf, dazu ein Ton (lauter, wenn man selbst beteiligt
+  ist). Das eigene Angriffsziel hat einen pulsierenden roten Ring, der Gegner unter der Maus einen dünnen
+  (dann ist auch die eigene Angriffsreichweite zu sehen). Hiebspur, Schweif und Ringe zeichnet das HUD.
+- **Regeln:** Wer stirbt, kommt nach 5 s in der eigenen Basis wieder. Gewonnen hat das Team, das den **gegnerischen
   Kern zerstört**. Der Kern ist erst angreifbar, wenn der eigene Turm davor gefallen ist (HUD: „geschützt“).
   Nach 180 s zählt: mehr **Kern-Leben** (Anteil), dann mehr **Turm-Leben**, dann mehr **Besiegte**;
   ganz gleich = alle teilen Platz 1. Geht ein ganzes Team, gewinnt das andere sofort.
@@ -1734,15 +1746,14 @@ Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung (Plan: `d
 - **Stufen** (`moba_levels.gd`): Erfahrung für besiegte Vasallen (14), Champions (45) in 13 m Nähe und
   Türme (80, ganzes Team). Stufe 1 bis 6 (40, 60, 80 … Erfahrung): je Stufe +8 % Leben (die Differenz wird
   geheilt) und +7 % Schaden. Anzeige: Stufe neben dem Lebensbalken.
-- **Champions** (zufällig verteilt wie im ARAM, je Team ohne Doppelte; mit 6 je Team gibt es einen
-  doppelt; Namen und Aussehen sind eigene Erfindungen, das Ausrüstungsteil baut `moba_gear.gd`). Werte
+- **Champions** (gewählt, siehe oben; Namen und Aussehen sind eigene Erfindungen, das Ausrüstungsteil baut `moba_gear.gd`). Werte
   sind Startwerte zum Ausbalancieren. Schaden = Wert × 100 / (100 + Rüstung), mal Stufenbonus. Alle
   Fähigkeiten treffen auch Vasallen und Bauwerke (Kontrolleffekte nur Champions). Die große Fähigkeit (R)
   hat bei allen mindestens 30 s Abklingzeit.
 
   | Champion | Rolle, Leben, Rüstung, Angriff | Q | W | E | R |
   |---|---|---|---|---|---|
-  | **Brocken** | Tank, Nahkampf; 940, 40, 40 Schaden, 2,4 m, langsam (×0,88) | Schildwurf: Geschoss, 70 Schaden, 40 % langsamer 1,5 s (7 s) | Steinhaut: Schild 15 % des Lebens, 3 s (12 s) | Stampfer: 3 m um sich, 50 Schaden, 0,75 s betäubt (11 s) | Lawine: Sprung bis 8 m, 3,5 m Umkreis, 120 Schaden, 3 m Rückstoß (40 s) |
+  | **Brocken** | Tank, Nahkampf; 940, 40, 40 Schaden, 2,4 m, langsam (×0,88 × 0,7) | Schildwurf: Geschoss, 70 Schaden, 40 % langsamer 1,5 s (7 s) | Steinhaut: Schild 15 % des Lebens, 3 s (12 s) | Stampfer: 3 m um sich, 50 Schaden, 0,75 s betäubt (11 s) | Lawine: Sprung bis 8 m, 3,5 m Umkreis, 120 Schaden, 3 m Rückstoß (40 s) |
   | **Säbel** | Kämpfer, Nahkampf; 720, 25, 48 Schaden, 2,4 m | Wirbel: 2,5 m um sich, 75 Schaden (6 s) | Blutdurst: Angriffe heilen 50 % des Schadens, 4 s (14 s) | Satz: Sprung bis 6 m, 60 Schaden am Landeplatz (10 s) | Richtspruch: Gegner nahe der Maus bis 4,5 m, 150 Schaden, +50 % unter 40 % Leben (38 s) |
   | **Zunder** | Magier, Fernkampf; 560, 15, 38 Schaden, 7,5 m | Feuerball: Geschoss, 85 Schaden (4 s) | Glutfeld: Boden, 3 m, 0,8 s Warnung, 60 Schaden, 40 % langsamer (9 s) | Funkensprung: Teleport bis 6 m (12 s) | Meteor: Boden, 4 m, 1,2 s Warnung, 230 Schaden (40 s) |
   | **Schleuder** | Schütze, Fernkampf; 480, 10, 55 Schaden, 9 m, Angriff alle 0,75 s | Durchschlag: Geschoss durch alle in der Linie, 80 Schaden (7 s) | Dauerfeuer: 60 % schnellere Angriffe, 4 s (13 s) | Hechtrolle: Sprung bis 4 m (9 s) | Riesenkiesel: Geschoss 30 m, 140 Schaden, 1 s betäubt (40 s) |

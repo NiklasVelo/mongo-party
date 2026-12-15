@@ -1,6 +1,7 @@
 extends Control
 ## Anzeige der MOBA-Steuerung: Lebensbalken und Teamringe über den Einheiten, Warnkreise am
-## Boden, Reichweite beim Halten einer Fähigkeitstaste, Fähigkeitsleiste mit Abklingzeiten.
+## Boden, Reichweite beim Halten einer Fähigkeitstaste, Fähigkeitsleiste mit Abklingzeiten,
+## normale Angriffe (Hiebspur, Geschoss-Schweif, Trefferblitz) und das Angriffsziel (roter Ring).
 ## Alles wird gezeichnet (kein Material nötig, keine neuen Shader-Varianten).
 
 const AbilityDef := preload("res://minigames/liga_der_mongos/moba/ability_def.gd")
@@ -10,6 +11,7 @@ const SLOT_SIZE := 78.0
 const SLOT_GAP := 8.0
 const BAR_SIZE := Vector2(64.0, 8.0)
 const RING_POINTS := 40
+const TARGET_COLOR := Color(1.0, 0.25, 0.2)
 
 var arena: Node3D
 ## Mitteilung groß in der Mitte (z. B. „Du bist Zunder“) und wie lange noch.
@@ -45,8 +47,10 @@ func _draw() -> void:
 		return
 	_draw_warnings(camera)
 	_draw_indicator(camera)
+	_draw_target_marks(camera)
 	for unit in arena.units.values():
 		_draw_unit(camera, unit)
+	_draw_attacks(camera)
 	for floater: Dictionary in arena.floaters:
 		var pos: Vector3 = floater["pos"] + Vector3.UP * floater["age"] * 1.5
 		if not camera.is_position_behind(pos):
@@ -117,6 +121,85 @@ func _draw_shield(bar: Rect2, unit) -> void:
 	if width > 0.0:
 		draw_rect(Rect2(bar.position + Vector2(start, 0.0), Vector2(width, bar.size.y)), Color(0.55, 0.85, 1.0))
 	draw_rect(bar, Color(0.55, 0.85, 1.0), false, 1.5)
+
+
+## Rot am Boden: das Ziel, das man gerade angreift (pulsierend, dick), und der Gegner unter der Maus
+## (dünn, dazu die eigene Angriffsreichweite), damit klar ist, was ein Rechtsklick tut.
+func _draw_target_marks(camera: Camera3D) -> void:
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 10.0)
+	var target_id: int = arena.attack_target()
+	if target_id != arena.NO_TARGET and arena.units.has(target_id):
+		var target = arena.units[target_id]
+		_ring(camera, _ground_of(target), target.radius + 0.45 + pulse * 0.15, TARGET_COLOR, 4.0)
+	var hovered = arena.hovered_enemy()
+	if hovered and hovered.id != target_id:
+		_ring(camera, _ground_of(hovered), hovered.radius + 0.45, Color(TARGET_COLOR, 0.8), 2.0)
+	var me = arena.local_unit()
+	var avatar: Node3D = arena.avatars.local_avatar
+	if (hovered or target_id != arena.NO_TARGET) and me and me.def and avatar:
+		_ring(camera, avatar.global_position + Vector3.UP * 0.06, me.def.attack_range, Color(1, 1, 1, 0.22), 1.5)
+
+
+func _ground_of(unit) -> Vector3:
+	var base: Vector3 = arena._visual_pos(unit.id)
+	return Vector3(base.x, 0.06, base.z)
+
+
+## Normale Angriffe: Hiebspur (Bogen vor dem Angreifer, der sich in Schlagrichtung aufbaut),
+## Schweif hinter den Geschossen und ein Stern am getroffenen Ziel.
+func _draw_attacks(camera: Camera3D) -> void:
+	for slash: Dictionary in arena.slashes:
+		var age: float = slash["age"]
+		if age < 0.0:
+			continue
+		var t := clampf(age / arena.SLASH_TIME, 0.0, 1.0)
+		var color: Color = slash["color"]
+		var dir: Vector3 = slash["dir"]
+		var side := dir.cross(Vector3.UP)
+		var reach: float = slash["reach"]
+		# Bogen von rechts vorn nach links vorn (wie der Arm durchzieht), vorne breiter
+		var sweep := clampf(t * 2.5, 0.0, 1.0)
+		var points := PackedVector2Array()
+		var steps := 14
+		for i in steps + 1:
+			var a := lerpf(-1.1, 1.1, sweep * i / steps)
+			var point: Vector3 = slash["pos"] + (dir * cos(a) - side * sin(a)) * reach + Vector3.UP * (0.5 - 0.5 * i / steps)
+			if camera.is_position_behind(point):
+				points.clear()
+				break
+			points.append(camera.unproject_position(point))
+		if points.size() < 2:
+			continue
+		var fade := 1.0 - smoothstep(0.45, 1.0, t)
+		for i in points.size() - 1:
+			var f := float(i + 1) / (points.size() - 1)
+			draw_line(points[i], points[i + 1], Color(1, 1, 1, 0.85 * fade), 4.0 + 12.0 * f, true)
+			draw_line(points[i], points[i + 1], Color(color, 0.95 * fade), 2.0 + 7.0 * f, true)
+	for trail: Array in arena.shot_trails():
+		var head: Vector3 = trail[0]
+		var tail: Vector3 = trail[1]
+		if camera.is_position_behind(head) or camera.is_position_behind(tail):
+			continue
+		var a := camera.unproject_position(head)
+		var b := camera.unproject_position(tail)
+		var color: Color = trail[2]
+		draw_line(b, a, Color(color, 0.35), 10.0, true)
+		draw_line(b, a, Color(color.lightened(0.5), 0.9), 4.0, true)
+	for impact: Dictionary in arena.impacts:
+		var age: float = impact["age"]
+		if age < 0.0 or camera.is_position_behind(impact["pos"]):
+			continue
+		var t := clampf(age / arena.IMPACT_TIME, 0.0, 1.0)
+		var center := camera.unproject_position(impact["pos"])
+		var size: float = impact["size"] * (20.0 + 32.0 * sqrt(t))
+		var color: Color = impact["color"]
+		var alpha := 1.0 - t
+		draw_circle(center, size * 0.45 * (1.0 - t * 0.6), Color(1, 1, 1, 0.7 * alpha))
+		for i in 8:
+			var angle := TAU * i / 8.0 + 0.4
+			var inner := center + Vector2(cos(angle), sin(angle)) * size * 0.35
+			var outer := center + Vector2(cos(angle), sin(angle)) * size * (1.0 if i % 2 == 0 else 0.7)
+			draw_line(inner, outer, Color(color, alpha), 3.0, true)
 
 
 func _draw_warnings(camera: Camera3D) -> void:
