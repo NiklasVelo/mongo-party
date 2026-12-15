@@ -6,12 +6,14 @@ extends Node
 ## Bewegung der Küche (Schollen, Laster, Sahur), ein ganzes Gericht über den Server (Kiste, Brett,
 ## Herd, Teller, Ausgabe), Reichweite, verfallene Bestellungen, Sahurs Treffer, Wasser, Punkte-
 ## ausgleich bei ungleichen Teams, Rangliste solo und im Team, Verlassen, Zeitablauf, die
-## Entscheidungen des Bots, ein Bot kocht wirklich und 12 Spieler.
+## Entscheidungen des Bots, ein Bot kocht wirklich, 12 Spieler und die Hinweise (Tasten-Hinweis an
+## der Station, passende Stationen, Schild über der Figur, Pfanne in Ampelfarbe, Bestell-Ampel).
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/mongo_kueche/mongo_kueche.tscn")
 const Game := preload("res://minigames/mongo_kueche/mongo_kueche.gd")
 const R := preload("res://minigames/mongo_kueche/kueche_rules.gd")
+const KuecheLook := preload("res://minigames/mongo_kueche/kueche_look.gd")
 const Teams := preload("res://core/teams.gd")
 
 var _failed := 0
@@ -43,7 +45,9 @@ func _ready() -> void:
 	_test_use()
 	_test_motion()
 	_test_plan()
+	_test_hints()
 	await _test_dish()
+	await _test_guidance()
 	await _test_reach_and_expiry()
 	await _test_floes()
 	await _test_truck()
@@ -54,7 +58,7 @@ func _ready() -> void:
 	await _test_bot_decisions()
 	await _test_bot_cooks()
 	await _test_twelve()
-	_check(_done.size() == 16, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 18, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("mongo_kueche_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -230,6 +234,129 @@ func _test_use() -> void:
 		for j in i:
 			_check(spots[i].distance_to(spots[j]) > 1.0, "Startplätze %d und %d zu nah" % [j, i])
 	_done.append("use")
+
+
+## Hinweise aus den Regeln: was E an einer Station tut, warum nichts geht, wohin mit der Hand.
+func _test_hints() -> void:
+	var S := R.Station
+	_check(R.action_text(S.CRATE, "", "", "tomate") == "Tomate nehmen", "Kiste: nehmen")
+	_check(R.action_text(S.CRATE, "", "teller:", "brot") == "Brötchen auf den Teller", "Kiste: Brötchen auf den Teller")
+	_check(R.action_text(S.CRATE, "", "salat:r", "tomate") == "", "Kiste mit voller Hand: nichts")
+	_check(R.blocked_text(S.CRATE, "", "salat:r") != "", "Kiste mit voller Hand: Grund")
+	_check(R.action_text(S.BOARD, "", "tomate:r") == "aufs Brett legen", "Brett: ablegen")
+	_check(R.work_text(S.BOARD, "tomate:r") != "" and R.work_text(S.BOARD, "tomate:g") == "", "Brett: schneiden nur roh")
+	_check(R.action_text(S.STOVE, "", "fleisch:r") == "auf den Herd legen", "Herd: Fleisch drauf")
+	_check(R.action_text(S.STOVE, "", "tomate:r") == "" and R.blocked_text(S.STOVE, "", "tomate:r").contains("Fleisch"),
+			"Herd: nur Fleisch")
+	_check(R.action_text(S.STOVE, "fleisch:b", "teller:brot:r") == "Fleisch auf den Teller", "Herd: Fleisch auf den Teller")
+	_check(R.action_text(S.PLATES, "", "") == "Teller nehmen", "Teller nehmen")
+	_check(R.action_text(S.PLATES, "", "kaese:g") == "auf einen Teller legen", "Zutat auf neuen Teller")
+	_check(R.action_text(S.COUNTER, "teller:", "salat:g") == "auf den Teller legen", "auf Teller auf der Ablage")
+	_check(R.action_text(S.COUNTER, "", "salat:g") == "ablegen", "Ablage: ablegen")
+	_check(R.action_text(S.COUNTER, "salat:g", "") == "Salat nehmen", "Ablage: nehmen")
+	_check(R.action_text(S.TRASH, "", "fleisch:v") == "Fleisch wegwerfen", "Müll")
+	_check(R.action_text(S.TRASH, "", "teller:salat:g") == "Teller leeren", "Müll: Teller leeren")
+	_check(R.action_text(S.TRASH, "", "") == "", "Müll mit leeren Händen: nichts")
+	_check(R.action_text(S.SERVE, "", "teller:salat:g+tomate:g") == "servieren", "Ausgabe: servieren")
+	_check(R.action_text(S.SERVE, "", "teller:salat:g") == "" and R.blocked_text(S.SERVE, "", "teller:salat:g") == "noch nicht fertig",
+			"Ausgabe: halbes Gericht")
+	# Jede Aktion im Hinweis ändert wirklich etwas (und umgekehrt)
+	var hands := ["", "tomate:r", "tomate:g", "fleisch:r", "fleisch:b", "fleisch:v", "brot:r", "teller:", "teller:brot:r",
+			"teller:salat:g+tomate:g"]
+	for type in [S.COUNTER, S.CRATE, S.BOARD, S.STOVE, S.PLATES]:
+		for on in ["", "salat:r", "kaese:g", "fleisch:b", "teller:", "teller:brot:r"]:
+			if type == S.CRATE or type == S.PLATES:
+				if on != "":
+					continue
+			for hand: String in hands:
+				var result := R.use(type, on, hand, "brot")
+				var changes: bool = result[0] != on or result[1] != hand
+				_check((R.action_text(type, on, hand, "brot") != "") == changes,
+						"Hinweis passt nicht zur Regel: Station %d, „%s“, Hand „%s“" % [type, on, hand])
+	# Passende Stationen
+	_check(R.suggested(S.BOARD, "", "tomate:r") and not R.suggested(S.BOARD, "salat:r", "tomate:r"), "rohe Tomate: freies Brett")
+	_check(R.suggested(S.STOVE, "", "fleisch:r") and not R.suggested(S.BOARD, "", "fleisch:r"), "rohes Fleisch: Herd")
+	_check(R.suggested(S.PLATES, "", "salat:g") and R.suggested(S.COUNTER, "teller:tomate:g", "salat:g"), "fertige Zutat: Teller")
+	_check(not R.suggested(S.COUNTER, "teller:salat:g", "kaese:g"), "Käse passt nicht zum Salat")
+	_check(R.suggested(S.SERVE, "", "teller:salat:g+tomate:g") and not R.suggested(S.TRASH, "", "teller:salat:g+tomate:g"),
+			"fertiges Gericht: Ausgabe")
+	_check(R.suggested(S.TRASH, "", "fleisch:v") and not R.suggested(S.SERVE, "", "fleisch:v"), "Verbranntes: Müll")
+	_check(R.suggested(S.CRATE, "", "teller:", "brot") and not R.suggested(S.CRATE, "", "teller:", "tomate"), "leerer Teller: Brötchen-Kiste")
+	_check(R.suggested(S.STOVE, "fleisch:b", "teller:brot:r"), "Teller mit Brötchen: Fleisch vom Herd")
+	_check(R.suggested(S.STOVE, "fleisch:b", "") and R.suggested(S.BOARD, "kaese:r", "") and not R.suggested(S.COUNTER, "", ""),
+			"leere Hände: was gerade zu tun ist")
+	_check(R.hand_text("teller:brot:r+fleisch:b") == "Burger fertig!" and R.hand_text("tomate:r") == "Tomate (roh)", "Schild-Text")
+	# Bestell-Ampel
+	_check(Game.order_color(0.9) != Game.order_color(0.4) and Game.order_color(0.4) != Game.order_color(0.1), "drei Ampelfarben")
+	_check(Game.order_color(0.9).g > Game.order_color(0.9).r and Game.order_color(0.1).r > Game.order_color(0.1).g, "grün frisch, rot alt")
+	_done.append("hints")
+
+
+## Darstellung der Hinweise im laufenden Spiel (Host, Spieler 1 ist man selbst).
+func _test_guidance() -> void:
+	var game := _start(4, 2, R.Kitchen.SAHUR)
+	await _frames(2)
+	var k: int = game.kitchen_of[1]
+	var board := _station(game, R.Station.BOARD)
+	var stove := _station(game, R.Station.STOVE)
+	_stand_at(game, 1, board)
+	game.held[1] = "tomate:r"
+	await _frames(2)
+	var tag: Label3D = game._held_tags[1]
+	_check(tag.visible and tag.text == "Tomate (roh)", "Schild über der Figur zeigt die Hand („%s“)" % tag.text)
+	_check(game._held_tags[2].visible == false, "leere Hände: kein Schild")
+	var frames: Array = game._kitchens[k]["frames"]
+	var lit: Array[int] = []
+	for s in frames.size():
+		if frames[s].visible:
+			lit.append(s)
+	_check(not lit.is_empty() and lit.all(func(s: int) -> bool: return game.stations[s]["type"] == R.Station.BOARD),
+			"rohe Tomate: nur Bretter leuchten (%s)" % [lit])
+	var lines: Array = game._prompt_lines(board, "tomate:r")
+	_check(lines[1] and str(lines[0]).contains("aufs Brett legen") and str(lines[0]).contains(Keybinds.label(&"interact")),
+			"Tasten-Hinweis am Brett („%s“)" % lines[0])
+	lines = game._prompt_lines(stove, "tomate:r")
+	_check(not lines[1] and str(lines[0]).contains("nur Fleisch"), "Herd erklärt, warum nichts geht („%s“)" % lines[0])
+	_check(game._hand_label.text.contains("Tomate (roh)"), "HUD nennt die Hand („%s“)" % game._hand_label.text)
+	# Fertiges Gericht: nur die Ausgabe leuchtet
+	game.held[1] = "teller:salat:g+tomate:g"
+	await _frames(2)
+	lit.clear()
+	for s in frames.size():
+		if frames[s].visible:
+			lit.append(s)
+	_check(not lit.is_empty() and lit.all(func(s: int) -> bool: return game.stations[s]["type"] == R.Station.SERVE),
+			"fertiges Gericht: Ausgabe leuchtet (%s)" % [lit])
+	_check(tag.text == "Salat fertig!", "Schild: Gericht fertig („%s“)" % tag.text)
+	# Pfanne: gar = grün, kurz vor dem Anbrennen rot
+	var hob: MeshInstance3D = game._kitchens[k]["hobs"][stove]
+	var m := hob.material_override as StandardMaterial3D
+	game.items[k][stove] = "fleisch:r"
+	game.progress[k][stove] = 1.0
+	await _frames(1)
+	_check(m.albedo_color == KuecheLook.HOB_COOKING and m.emission_energy_multiplier > 0.0, "Pfanne brät (orange)")
+	game.items[k][stove] = "fleisch:b"
+	game.progress[k][stove] = R.COOK_TIME + 1.0
+	await _frames(1)
+	_check(m.albedo_color == KuecheLook.HOB_DONE, "Pfanne gar (grün)")
+	game.progress[k][stove] = R.COOK_TIME + R.BURN_TIME * 0.8
+	await _frames(1)
+	_check(m.albedo_color == KuecheLook.HOB_BURNING, "Pfanne brennt gleich an (rot)")
+	# Bestellkarten mit Rand in Ampelfarbe
+	var card: Control = game._orders_box.get_child(0)
+	var style: StyleBoxFlat = card.get_meta("style")
+	_check(style.border_width_left >= 2 and style.border_color == Game.order_color(1.0), "Bestellung frisch: grüner Rand")
+	game.orders[k][0][1] = game.clock + float(game.orders[k][0][2]) * 0.35
+	await _frames(1)
+	style = (game._orders_box.get_child(0) as Control).get_meta("style") # Karte neu gebaut (andere Ablaufzeit)
+	_check(style.border_color == Game.order_color(0.35), "Bestellung eilt: gelber Rand")
+	# Am Ende ist alles weg
+	_advance(game, R.ROUND_TIME)
+	await _frames(1)
+	_check(not tag.visible and not game._prompt.visible and frames.all(func(f: Node3D) -> bool: return not f.visible),
+			"nach dem Ende keine Hinweise mehr")
+	await _stop(game)
+	_done.append("guidance")
 
 
 func _test_motion() -> void:

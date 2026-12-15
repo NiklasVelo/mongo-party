@@ -18,7 +18,10 @@ Leck im U-Boot), fehlen in der Liste.
    Kunden kommen, gelb = knapp, rot = zu teuer) und ein Knopf „Nachkaufen“, der von selbst rot
    blinkt, wenn der Vorrat ausgeht. Ratten und Werbung als eigene Knöpfe streichen oder in eine
    Mutation verschieben.
-2. **Mongo-Küche:** Jede Bestellung als Kärtchen, dessen Rand die Farbe wechselt (grün frisch, gelb
+2. **Mongo-Küche** *(umgesetzt in Ticket #2253, auf Niklas' Wunsch mit Schwerpunkt „was hält man in der Hand,
+   womit tut man was“: Schild über jeder Figur, Tasten-Hinweis an der Station, passende Stationen leuchten;
+   Ampel-Kärtchen und Pfanne wie unten. Die Teller bleiben, die Kette ist nur in der Anleitung auf drei
+   Schritte gekürzt, die Regeln sind unverändert. Siehe [`minigames.md`](minigames.md#mongo-küche))*: Jede Bestellung als Kärtchen, dessen Rand die Farbe wechselt (grün frisch, gelb
    eilt, rot gleich verfallen), und eine Pfanne, die grün (fertig) und rot (verbrennt) leuchtet; die
    Kette „holen → schneiden → braten → Teller → Ausgabe“ auf höchstens drei Schritte kürzen (etwa ohne
    Teller).

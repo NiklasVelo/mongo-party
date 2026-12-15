@@ -214,6 +214,106 @@ static func use(type: int, on_station: String, held: String, extra := "") -> Arr
 	return [on_station, held]
 
 
+# --- Hinweise: was eine Station gerade tut ------------------------------------------------------
+
+## Was „nehmen/ablegen“ an dieser Station mit dieser Hand tut, als kurzer Text („Tomate nehmen“,
+## „aufs Brett legen“, „servieren“ …), oder "", wenn nichts passiert. Folgt aus use(), damit
+## Hinweis und Regel nie auseinanderlaufen.
+static func action_text(type: int, on_station: String, held: String, extra := "") -> String:
+	if type == Station.SERVE:
+		return "servieren" if recipe_of(held) >= 0 else ""
+	if type == Station.TRASH:
+		if held == "" or held == PLATE:
+			return ""
+		return "Teller leeren" if is_plate(held) else "%s wegwerfen" % _short(held)
+	var result := use(type, on_station, held, extra)
+	if result[0] == on_station and result[1] == held:
+		return ""
+	match type:
+		Station.CRATE:
+			var name: String = INGREDIENT_NAMES.get(extra, "?")
+			return "%s nehmen" % name if held == "" else "%s auf den Teller" % name
+		Station.PLATES:
+			return "Teller nehmen" if held == "" else "auf einen Teller legen"
+	if held == "":
+		return "%s nehmen" % _short(on_station)
+	if on_station == "":
+		match type:
+			Station.BOARD:
+				return "aufs Brett legen"
+			Station.STOVE:
+				return "auf den Herd legen"
+		return "ablegen"
+	if result[0] == "":
+		return "%s auf den Teller" % _short(on_station)
+	return "auf den Teller legen"
+
+
+## Warum an dieser Station gerade nichts geht (für den Hinweis), sonst "".
+static func blocked_text(type: int, on_station: String, held: String) -> String:
+	match type:
+		Station.SERVE:
+			if is_plate(held) and not plate_parts(held).is_empty():
+				return "noch nicht fertig"
+			return "fertige Gerichte hier abgeben"
+		Station.STOVE:
+			if held != "" and on_station == "" and not COOK.has(ingredient_of(held)):
+				return "nur Fleisch kommt auf den Herd"
+		Station.CRATE:
+			if held != "":
+				return "erst die Hände frei machen"
+	if held != "" and on_station != "":
+		return "passt nicht zusammen"
+	return ""
+
+
+## Hinweis, dass man hier gerade schneiden kann ("" = nicht).
+static func work_text(type: int, on_station: String) -> String:
+	return "halten: schneiden" if type == Station.BOARD and chopped(on_station) != "" else ""
+
+
+## Ist diese Station der nächste sinnvolle Ort für das, was man trägt (mit leeren Händen: wo
+## gerade etwas zu tun ist)? Ablegen auf freie Ablagen zählt nicht, sonst leuchtet alles.
+static func suggested(type: int, on_station: String, held: String, extra := "") -> bool:
+	if held == "":
+		match type:
+			Station.STOVE:
+				return state_of(on_station) == "b" or state_of(on_station) == "v"
+			Station.BOARD:
+				return chopped(on_station) != ""
+		return false
+	if recipe_of(held) >= 0:
+		return type == Station.SERVE
+	if state_of(held) == "v":
+		return type == Station.TRASH
+	if chopped(held) != "":
+		return type == Station.BOARD and on_station == ""
+	if state_of(held) == "r" and COOK.has(ingredient_of(held)):
+		return type == Station.STOVE and on_station == ""
+	if READY.has(held):
+		return type == Station.PLATES or (is_plate(on_station) and can_add(on_station, held))
+	if is_plate(held):
+		if type == Station.CRATE:
+			return can_add(held, extra + ":r")
+		return on_station != "" and can_add(held, on_station)
+	return false
+
+
+## Text für das Schild über der Figur („Tomate (roh)“, „Burger fertig!“, „leerer Teller“).
+static func hand_text(item: String) -> String:
+	var recipe := recipe_of(item)
+	if recipe >= 0:
+		return "%s fertig!" % RECIPES[recipe]["name"]
+	return describe(item)
+
+
+static func _short(item: String) -> String:
+	if is_plate(item):
+		var recipe := recipe_of(item)
+		return str(RECIPES[recipe]["name"]) if recipe >= 0 else "Teller"
+	return INGREDIENT_NAMES.get(ingredient_of(item), "?")
+
+
 # --- Aufbau einer Küche ---------------------------------------------------------------------
 
 ## Stationen einer Küche: [{ "type", "pos" (lokal, Mitte der Arbeitsplatte am Boden), "extra",

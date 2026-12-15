@@ -981,7 +981,18 @@ Man bedient Kunden, statt einen Preis einzustellen und zu warten.
 Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
 `minigames/mongo_kueche/`), Idee 20 der Ideenliste vom 13.12.2026.
 
-- **Hilfen im Spiel:** Die Ansage der Küche (Laster, Eisschollen, Sahur) kommt jetzt erst beim Start und nicht mehr hinter dem Ladescreen. Startmeldung mit Team, beim ersten Mal die Kette „Zutat → schneiden/braten → Teller → Ausgabe“ als Karte, in den ersten 40 s darunter der nächste Schritt passend zur Hand (bei verbranntem Fleisch und fertigem Gericht immer). Warnung, sobald Fleisch gar ist (bevor es verbrennt), Erklärung beim ersten Servieren und Verfallen, Schild „Ausgabe ▼“, solange man ein fertiges Gericht trägt.
+- **Hilfen im Spiel:** Die Ansage der Küche (Laster, Eisschollen, Sahur) kommt jetzt erst beim Start und nicht mehr hinter dem Ladescreen. Startmeldung mit Team, beim ersten Mal die Kette „Zutat → schneiden/braten → Teller → Ausgabe“ als Karte, in den ersten 40 s darunter der nächste Schritt passend zur Hand (bei verbranntem Fleisch und fertigem Gericht immer). Warnung, sobald Fleisch gar ist (bevor es verbrennt), Erklärung beim ersten Servieren und Verfallen, Schild „Ausgabe ▼“, solange man ein fertiges Gericht trägt. Die Karte hat höchstens drei kurze Schritte.
+- **Was man trägt und womit man was tut** (nur Darstellung, aus dem ohnehin übertragenen Stand, `kueche_rules.gd`
+  `action_text`/`blocked_text`/`work_text`/`suggested`/`hand_text`): Über jeder Figur steht in Zutatfarbe, was sie trägt
+  („Tomate (roh)“, „Burger fertig!“), der Gegenstand selbst ist größer. Über der Station vor einem steht die Taste mit
+  dem, was sie dort tut („E: aufs Brett legen“, „Linksklick halten: schneiden“); geht dort nichts, ist die Markierung
+  grau und der Grund steht da („nur Fleisch kommt auf den Herd“). Stationen der eigenen Küche, die zu dem passen, was man
+  trägt, haben einen blau pulsierenden Rahmen (rohe Tomate → freie Bretter, fertiges Gericht → Ausgabe, Verbranntes →
+  Müll, mit leeren Händen gares Fleisch und Ungeschnittenes). Unten im HUD dieselbe Zeile mit Farbstreifen.
+- **Pfanne in Ampelfarbe:** Platte und Pfannenrand leuchten orange (brät), grün (gar, runter damit) und rot blinkend
+  (brennt gleich an, letzte Hälfte der Anbrennzeit).
+- **Bestellungen** als Kärtchen mit Rand in Ampelfarbe: grün (mehr als die Hälfte der Geduld übrig), gelb (eilt), rot
+  (verfällt bald, blinkt im letzten Siebtel).
 - **Spieler:** 2 bis 12. Ab 4 Spielern immer zwei Teams, also zwei Küchen (`max_teams = 2`,
   `uneven_teams`: bei 5, 7, 9, 11 Spielern ist eine Küche einen Koch kleiner). Mit 2 oder 3 Spielern
   hat jeder seine eigene Küche (`supports_solo = false`, das Framework spielt dann trotzdem solo).
@@ -998,7 +1009,7 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
 - **Rezepte** (`RECIPES` in `kueche_rules.gd`): Salat (Salat + Tomate, 20), Käsebrötchen (Brötchen +
   Käse, 20), Burger (Brötchen + Fleisch, 30), Käseburger (+ Käse, 40), Mongo-Burger (Brötchen,
   Fleisch, Salat, Tomate, 60). Dazu bis zu 10 Punkte Trinkgeld, je schneller desto mehr; eine
-  verfallene Bestellung kostet 10. Links stehen die offenen Bestellungen mit Geduldsbalken.
+  verfallene Bestellung kostet 10. Links stehen die offenen Bestellungen mit Geduldsbalken und Ampel-Rand.
 - **Bestellungen:** Ein Plan aus der Saat der Runde, für alle Küchen gleich: zwei leichte zum Start,
   dann alle 11–26 s eine (je mehr Köche in der größten Küche, desto schneller), höchstens 3 + Köche/3
   gleichzeitig offen. Die Geduld ist 45 s + 15 s je Zutat. 150 s Spielzeit.
@@ -1027,7 +1038,8 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   Materialien beim Laden). Regeln ohne Autoloads in `kueche_rules.gd`.
 - Tests: `godot --headless --path . res://tools/mongo_kueche_test.tscn` (Zutaten, Stationen, Rezepte,
   Bestellplan, Schollen/Laster/Sahur, ganze Gerichte über den Server, Reichweite, Verfallen,
-  ungleiche Teams, solo, Verlassen, Bot-Entscheidungen, ein Bot kocht wirklich, 12 Spieler), über
+  ungleiche Teams, solo, Verlassen, Bot-Entscheidungen, ein Bot kocht wirklich, 12 Spieler, Hinweise: Tasten-Text
+  passt zu jeder Regel, passende Stationen, Schild über der Figur, Pfanne, Bestell-Ampel), über
   das Netz `tools/mongo_kueche_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dasselbe Ergebnis,
   es wird serviert).
 
