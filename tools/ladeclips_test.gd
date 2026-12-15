@@ -20,7 +20,7 @@ const MAX_TIP_CHARS := 140
 const MIN_CLIP_WIDTH := 960
 ## Clips, die noch in der alten Auflösung (480×270) vorliegen, weil ihr Modus gerade umgebaut wird. Nach dem
 ## Umbau neu aufnehmen (tools/lade_clips.sh ID) und hier streichen.
-const LOW_RES_CLIPS := ["mongo_taktik", "woolblock"]
+const LOW_RES_CLIPS := ["woolblock"]
 ## Modi mit Startmeldung der Hilfen im Spiel (minigames/shared/game_help.gd): Deren Ziel steht wörtlich
 ## im Kurztext, damit Ladescreen und Startmeldung dasselbe sagen.
 const HELP_GOALS := ["stichfest", "mongo_boerse", "mongo_kueche", "ritterturnier", "mongo_imbiss", "brueckenbauer"]

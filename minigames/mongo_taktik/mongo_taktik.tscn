@@ -31,6 +31,6 @@ fov = 50.0
 
 [node name="Bench" type="Node3D" parent="."]
 
-[node name="Tribune" type="Node3D" parent="."]
+[node name="Players" type="Node3D" parent="."]
 
 [node name="HUD" type="CanvasLayer" parent="."]

@@ -7,7 +7,7 @@ extends RefCounted
 ## Reihe 0 ist die vorderste (zur Mitte hin), Spalte 0 die linke.
 ##
 ## Die Einheiten sind die Champions aus der Liga der Mongos (Werte und Fähigkeiten werden nur
-## gelesen) und ein einfacher Mongo-Rekrut in Grau.
+## gelesen) und ein einfacher Mongo-Rekrut in Khaki.
 
 const Champions := preload("res://minigames/liga_der_mongos/moba/champions.gd")
 const ChampionDef := preload("res://minigames/liga_der_mongos/moba/champion_def.gd")
@@ -100,7 +100,7 @@ static func _make_rekrut() -> ChampionDef:
 	c.display_name = "Rekrut"
 	c.role = "Mongo"
 	c.description = "Ein ganz normaler Mongo mit viel Mut und wenig Plan."
-	c.color = Color(0.62, 0.62, 0.6)
+	c.color = Color(0.72, 0.62, 0.4) # khaki: deutlich anders als Brocken (graublau)
 	c.max_health = 560.0
 	c.armor = 15.0
 	c.move_speed = 1.0
