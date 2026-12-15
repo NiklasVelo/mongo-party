@@ -4,6 +4,8 @@ extends Node
 ## Prüft Deck und Regeln (Bedienpflicht, Trumpf, Pirat, Fahne, Meuterei, Papagei, Pulverfass,
 ## Punkte), einen ganzen Ablauf im Host-Modus mit Wertung durch den Server, ungültige Eingaben,
 ## geheime Ansagen, Abgänge, Zeitablauf und ob die Anzeige mit 12 Spielern ins Bild passt.
+## Dazu die Anzeige-Hilfen: Leuchten (gewinnende Tischkarte, Handkarten, die gewinnen würden) gegen
+## die echte Stichwertung, Tooltips in Hand und Tisch und die Frage bei der Ansage.
 ## Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/stichfest/stichfest.tscn")
@@ -27,6 +29,7 @@ func _ready() -> void:
 	_test_times()
 	_test_scores()
 	_test_plans()
+	_test_glow_logic()
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 1.0e9 # das Zeitlimit des Frameworks greift hier nicht
@@ -35,6 +38,7 @@ func _ready() -> void:
 	await _test_leaving()
 	await _test_timeouts()
 	await _test_layout()
+	await _test_glow_display()
 	if _game:
 		_game.free()
 	GameManager.phase = GameManager.Phase.LOBBY
@@ -82,7 +86,7 @@ func _test_deck() -> void:
 		CardDeck.shuffle(shuffled, shuffle_rng)
 		for card in shuffled.slice(0, 12):
 			seen_types[card["type"]] = true
-	_check(seen_types.size() == want.size(), "nicht jede Kartenart wird je ausgeteilt: %s" % seen_types.keys())
+	_check(seen_types.size() == want.size(), "nicht jede Kartenart wird je ausgeteilt: %s" % [seen_types.keys()])
 	# Mischen ist mit gleicher Saat gleich, mit anderer anders, und verliert nichts
 	var a := CardDeck.create_deck()
 	var b := CardDeck.create_deck()
@@ -241,6 +245,58 @@ func _test_plans() -> void:
 		var seconds := 3 * GameScript.BID_TIME / 2.0 + tricks * (count * 3.0 + GameScript.TRICK_PAUSE) \
 				+ 3 * GameScript.ROUND_RESULT_TIME
 		_check(seconds < Info.max_duration, "%d Spieler: zügige Runde dauert %d s" % [count, seconds])
+
+
+## Leucht-Logik (Anzeige) gegen die Stichwertung (Regel): viele zufällige Stiche aus dem echten Deck.
+func _test_glow_logic() -> void:
+	var rng := RandomNumberGenerator.new()
+	var mismatches := 0
+	var glowing := 0
+	var cases := 0
+	for seed_value in 3000:
+		rng.seed = seed_value
+		var deck := CardDeck.create_deck()
+		CardDeck.shuffle(deck, rng)
+		var players := rng.randi_range(2, 8)
+		var played := rng.randi_range(0, players - 1)
+		var trick := _trick(deck.slice(0, played))
+		# Gewinnende Tischkarte: genau die, die evaluate als Gewinner nennt (außer der Stich ist hinfällig)
+		var expected_index := -1
+		if not trick.is_empty():
+			var current := CardDeck.evaluate(trick)
+			if not current["void"]:
+				expected_index = int(current["winner"]) - 1
+		if CardDeck.winning_index(trick) != expected_index:
+			mismatches += 1
+		# Jede mögliche nächste Karte: leuchtet genau dann, wenn sie den Stich jetzt gewönne
+		var me := played + 1
+		for card: Dictionary in deck.slice(played, played + 6):
+			cases += 1
+			var full := _trick(deck.slice(0, played) + [card])
+			var result := CardDeck.evaluate(full)
+			var wins: bool = not trick.is_empty() and not result["void"] and int(result["winner"]) == me
+			if CardDeck.would_win(trick, card, me) != wins:
+				mismatches += 1
+			if wins:
+				glowing += 1
+	_check(mismatches == 0, "Leuchten weicht in %d Fällen von der Stichwertung ab" % mismatches)
+	_check(glowing > cases / 10 and glowing < cases, "Leuchten zu selten/oft: %d von %d" % [glowing, cases])
+	# Ein paar Fälle von Hand
+	var pirate := _s(CardDeck.PIRATE)
+	var lead := _trick([_n("yellow", 12)])
+	_check(CardDeck.winning_index(lead) == 0, "einzige Karte gewinnt nicht")
+	_check(CardDeck.would_win(lead, pirate, 2), "Pirat schlägt Gelb 12 nicht (Leuchten)")
+	_check(CardDeck.would_win(lead, _n("yellow", 13), 2), "Gelb 13 schlägt Gelb 12 nicht (Leuchten)")
+	_check(not CardDeck.would_win(lead, _n("yellow", 3), 2), "Gelb 3 leuchtet gegen Gelb 12")
+	_check(CardDeck.would_win(lead, _n("black", 1), 2), "Trumpf leuchtet nicht")
+	_check(not CardDeck.would_win(lead, _n("green", 14), 2), "Abwurf leuchtet")
+	_check(not CardDeck.would_win(lead, _s(CardDeck.KRAKEN), 2), "Kraken leuchtet (Stich zählt für niemanden)")
+	_check(not CardDeck.would_win(lead, _s(CardDeck.PARROT), 2), "Papagei als Kopie leuchtet (erste Karte gewinnt)")
+	_check(CardDeck.would_win(_trick([_n("yellow", 12)]), _s(CardDeck.MUTINY), 2) == false, "Meuterei selbst leuchtet")
+	_check(not CardDeck.would_win([] as Array[Dictionary], pirate, 1), "Anspielen leuchtet")
+	_check(CardDeck.winning_index(_trick([_n("green", 3), _s(CardDeck.KRAKEN)])) == -1, "Kraken-Stich hat einen Gewinner")
+	_check(CardDeck.winning_index(_trick([_n("yellow", 12), _n("yellow", 2), _s(CardDeck.MUTINY)])) == 1,
+			"Meuterei: Gelb 2 leuchtet nicht")
 
 
 # --- Mit Szene -------------------------------------------------------------------------
@@ -431,4 +487,70 @@ func _test_layout() -> void:
 	_check(not camera.is_position_behind(Vector3(0, GameScript.TABLE_TOP, 0)), "Kamera sieht den Tisch nicht")
 	var center := camera.unproject_position(Vector3(0, GameScript.TABLE_TOP, 0))
 	_check(center.y > 100 and center.y < cards.position.y, "Tischmitte von den Handkarten verdeckt: %s" % center)
+	_game.force_finish()
+
+
+## Anzeige im Spiel: Leuchten in Hand und Tisch, Tooltips, Frage bei der Ansage.
+func _test_glow_display() -> void:
+	get_window().size = Vector2i(1280, 720)
+	var ids: Array[int] = [1, 2, 3]
+	await _start_game(ids)
+	_check(_game._hint_label.text.begins_with(GameScript.BID_QUESTION) and _game._hint_label.visible,
+			"Frage bei der Ansage fehlt: %s" % _game._hint_label.text)
+	_check(String(_game._last_result).contains("glaubst du zu gewinnen"), "Rundenstart fragt nicht")
+	for id in ids:
+		_game._bids[id] = 1
+	_game._finish_bidding()
+	# Feste Lage: Spieler 3 hat Gelb 12 gelegt, Spieler 1 (ich) ist dran
+	_game._hands[1] = [_n("yellow", 3), _n("yellow", 13), _s(CardDeck.PIRATE), _s(CardDeck.KRAKEN), _n("black", 2)] as Array[Dictionary]
+	_game._hands[2] = [_n("green", 4), _n("green", 5)] as Array[Dictionary]
+	_game._hands[3] = [_n("yellow", 12), _n("purple", 1)] as Array[Dictionary]
+	_game._send_hand(1)
+	_game._starter = 3
+	_game._trick.clear()
+	_game._current = 3
+	_game._play_card(3, _n("yellow", 12))
+	_check(_game._current == 1, "falscher Spieler dran: %d" % _game._current)
+	await get_tree().process_frame
+	# Hand: Gelb 13 und Pirat gewinnen; Gelb 3 nicht, Kraken nicht, Schwarz 2 nicht erlaubt (Bedienpflicht)
+	var want := [false, true, true, false, false]
+	var got := []
+	for i in _game._card_box.get_child_count():
+		got.append(_game._card_box.get_child(i).get_node("Glow").visible)
+	_check(got == want, "leuchtende Handkarten %s statt %s" % [got, want])
+	_check(_game._hint_label.text.contains("Leuchtende Karten"), "Hinweis aufs Leuchten fehlt")
+	# Tisch: die einzige Karte gewinnt gerade und hat den Leuchtrahmen
+	_check(_game._table_winner == 0 and _game._glow_frame.visible, "Leuchtrahmen auf dem Tisch fehlt")
+	# Ich spiele den Piraten: jetzt leuchtet er auf dem Tisch, meine Hand nicht mehr
+	_game._rpc_play_checked(1, "pirate_0")
+	await get_tree().process_frame
+	var trick: Array[Dictionary] = []
+	trick.assign(_game._state["trick"])
+	_check(_game._table_winner == CardDeck.winning_index(trick) and _game._table_winner == 1, "falsche Karte leuchtet: %d" % _game._table_winner)
+	var frame: Vector3 = _game._glow_frame.global_position
+	var winner_root: Node3D = _game._table_cards.get_child(_game._table_winner)
+	var under := winner_root.global_position
+	_check(Vector2(frame.x, frame.z).distance_to(Vector2(under.x, under.z)) < 0.01 and frame.y < under.y,
+			"Leuchtrahmen liegt nicht unter der gewinnenden Karte")
+	for button: Control in _game._card_box.get_children():
+		_check(not button.get_node("Glow").visible, "Hand leuchtet, obwohl schon gespielt")
+	# Tooltip auf dem Tisch: Maus über der Karte des Piraten
+	var camera: Camera3D = _game._camera
+	var spot := camera.unproject_position(winner_root.global_position)
+	var tip: String = _game._hovered_hint(spot)
+	_check(tip.begins_with("Pirat") and tip.contains(CardDeck.card_hint(_s(CardDeck.PIRATE))) and tip.contains("Gewinnt den Stich gerade"),
+			"Tooltip auf dem Tisch: %s" % tip)
+	_check(_game._hovered_hint(Vector2(2, 2)) == "", "Tooltip ohne Karte unter der Maus")
+	# Tooltip in der Hand: Maus über der ersten Handkarte
+	var hand_button: Control = _game._card_box.get_child(0)
+	var hand_card: Dictionary = _game._my_hand[0]
+	var hand_tip: String = _game._hovered_hint(hand_button.get_global_rect().get_center())
+	_check(hand_tip == "%s: %s" % [CardDeck.card_name(hand_card), CardDeck.card_hint(hand_card)], "Tooltip in der Hand: %s" % hand_tip)
+	_game._update_tooltip()
+	_check(_game._tooltip != null, "Tooltip-Fenster fehlt")
+	# Papagei auf dem Tisch sagt, als was er zählt
+	_game._play_card(2, _n("green", 4))
+	await get_tree().process_frame
+	_game._table_entries = _trick([_n("green", 3), _s(CardDeck.PARROT)])
+	_check(_game._table_hint(1).contains("Zählt hier als Grün 3"), "Papagei-Tooltip: %s" % _game._table_hint(1))
 	_game.force_finish()

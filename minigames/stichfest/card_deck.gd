@@ -142,6 +142,33 @@ static func evaluate(trick: Array[Dictionary]) -> Dictionary:
 	return result
 
 
+## Nur Anzeige: Index der Karte, die den (auch halb gespielten) Stich gerade gewinnt, -1 = keine
+## (leerer Stich oder Kraken/Wal ohne Zahl: Der Stich zählt dann für niemanden). Nutzt evaluate(),
+## damit Anzeige und Wertung nie auseinanderlaufen.
+static func winning_index(trick: Array[Dictionary]) -> int:
+	if trick.is_empty():
+		return -1
+	var result := evaluate(trick)
+	if result["void"]:
+		return -1
+	for i in trick.size():
+		if int(trick[i]["id"]) == int(result["winner"]):
+			return i
+	return -1
+
+
+## Nur Anzeige: Gewänne der Spieler mit dieser Karte den Stich, wenn er sie jetzt legt (nach dem
+## aktuellen Stand, also ohne die Karten der Späteren)? Baut den Stich wie der Server (Papagei)
+## und wertet ihn mit evaluate(). Vor der ersten Karte gibt es noch nichts zu schlagen: false.
+static func would_win(trick: Array[Dictionary], card: Dictionary, player_id: int) -> bool:
+	if trick.is_empty():
+		return false
+	var test: Array[Dictionary] = trick.duplicate()
+	test.append({ "id": player_id, "card": card, "effective": effective_card(card, trick[-1]["effective"]) })
+	var index := winning_index(test)
+	return index == test.size() - 1
+
+
 ## Bonuspunkte des Stichs für den Gewinner. Die Duelle zählen nur, wenn wirklich der Sieger
 ## geschlagen hat (nicht bei Meuterei oder Wal, die die Rangfolge aufheben). Zahlen 14 gelten
 ## immer: Gelb, Violett, Grün +10, Schwarz +20.
@@ -211,17 +238,17 @@ static func card_hint(card: Dictionary) -> String:
 		SKULL_KING:
 			return "Schlägt Piraten (+30 je Pirat) und Zahlen, verliert nur gegen die Meerjungfrau."
 		WHALE:
-			return "Sonderkarten zählen wie Fahnen: Die höchste Zahl gewinnt, egal welche Farbe."
+			return "Sonderkarten zählen wie Fahnen: Die höchste Zahl gewinnt, egal welche Farbe. Ohne Zahl zählt der Stich für niemanden."
 		KRAKEN:
 			return "Der Stich zählt für niemanden. Wer ihn gewonnen hätte, spielt als Nächster an."
 		FLAG:
-			return "Verliert immer."
+			return "Verliert immer (nur bei Meuterei gewinnt sie). Gut, wenn du keinen Stich willst."
 		MUTINY:
-			return "Dreht den Stich um: Das Schwächste gewinnt."
+			return "Dreht den Stich um: Die schwächste Karte gewinnt. Die Meuterei selbst gewinnt nie."
 		PARROT:
-			return "Wiederholt die Karte davor. Als erste Karte: Weiße Fahne."
+			return "Wird zu einer Kopie der Karte davor. Als erste Karte: Weiße Fahne."
 		POWDER_KEG:
-			return "Der Stich zählt doppelt, außer ein Pirat liegt darin."
+			return "Der Stich zählt doppelt (2 Stiche), außer ein Pirat liegt darin. Gewinnt selbst nie."
 	return ""
 
 

@@ -14,6 +14,11 @@ extends Minigame
 ## Hilfen (minigames/shared/game_help.gd): Startmeldung, beim ersten Mal die Wertung als Karte,
 ## die Wertung in der Ansage-Phase unten, eine Legende über der Punktliste und Töne für „du bist
 ## dran“, „Stich gewonnen“ und das Rundenende.
+##
+## Nur Anzeige (ändert keine Regel): Die Karte, die den Stich gerade gewinnt, leuchtet auf dem
+## Tisch; in der eigenen Hand leuchten die erlaubten Karten, die ihn nach dem aktuellen Stand
+## gewinnen würden. Beides rechnet CardDeck.winning_index/would_win mit derselben Auswertung wie
+## der Server (CardDeck.evaluate). Mit der Maus über einer Karte (Hand oder Tisch) steht ihre Regel.
 
 const CardDeck := preload("res://minigames/stichfest/card_deck.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -21,6 +26,11 @@ const ArmchairScene := preload("res://core/props/armchair.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
+## Frage über den Ansage-Knöpfen, mit kurzer Erklärung, was ein Stich ist
+const BID_QUESTION := "Wie viele Stiche glaubst du in dieser Runde zu gewinnen?"
+const BID_EXPLANATION := "Ein Stich: Jeder legt eine Karte, die stärkste gewinnt ihn. Klick deine Zahl an."
+## Farbe des Leuchtens (Karte gewinnt gerade / würde gewinnen)
+const GLOW_COLOR := Color(1.0, 0.82, 0.25)
 ## Wertung in einer Zeile (wie CardDeck.calculate_score)
 const SCORING_TEXT := "Genau getroffen: 10 + 5 je Stich  ·  daneben: −5 je Stich  ·  Ansage 0: ±10 je Karte"
 
@@ -72,6 +82,13 @@ var _bot_key := ""
 
 var _table_cards: Node3D
 var _table_key := ""
+var _table_entries: Array[Dictionary] = [] # Stich, wie er auf dem Tisch liegt (für die Tooltips)
+var _table_winner := -1 # Index der gerade gewinnenden Karte auf dem Tisch, -1 = keine
+var _glow_material: StandardMaterial3D # Leuchtrahmen; Emission beim Bauen an (Shader-Variante)
+var _glow_frame: MeshInstance3D
+var _glow_time := 0.0
+var _tooltip: PanelContainer
+var _tooltip_label: Label
 var _hud: CanvasLayer
 var _status_label: Label
 var _result_label: Label
@@ -123,8 +140,8 @@ func start() -> void:
 	if is_server():
 		_start_round(1)
 	var steps: Array = [
-		"Ansage: Klick an, wie viele Stiche du in dieser Runde machst. Die anderen sehen es erst, wenn alle angesagt haben.",
-		"Spielen: Bedienen ist Pflicht, Schwarz ist Trumpf. Karte mit der Maus berühren: Regel der Karte.",
+		"Ansage: Wie viele Stiche glaubst du in dieser Runde zu gewinnen? Die anderen sehen es erst, wenn alle angesagt haben.",
+		"Spielen: Bedienen ist Pflicht, Schwarz ist Trumpf. Maus auf eine Karte: ihre Regel. Leuchtende Karten gewinnen gerade.",
 		"Genau getroffen: 10 + 5 je Stich. Daneben: −5 je Stich Abstand. Ansage 0: +10 oder −10 je Karte.",
 	] if is_participant() else []
 	_help.intro("Sag an, wie viele Stiche du machst, und triff es genau!", "", Color.WHITE, steps)
@@ -162,6 +179,8 @@ func _process(delta: float) -> void:
 		_bot_tick(delta)
 	if _hud != null:
 		_update_timer_text(delta)
+		_update_glow(delta)
+		_update_tooltip()
 
 
 # --- Server ------------------------------------------------------------------------
@@ -207,7 +226,7 @@ func _start_round(number: int) -> void:
 	_round_points.clear()
 	_bonus.clear()
 	_current = -1
-	_last_result = "Runde %d: Wie viele Stiche machst du?" % number
+	_last_result = "Runde %d: Wie viele Stiche glaubst du zu gewinnen?" % number
 	var deck := CardDeck.create_deck()
 	CardDeck.shuffle(deck, _rng)
 	var offset := 0
@@ -589,6 +608,21 @@ func _build_ship() -> void:
 	_table_cards = Node3D.new()
 	_table_cards.position.y = TABLE_TOP + 0.01
 	add_child(_table_cards)
+	# Leuchtender Rahmen unter der Karte, die den Stich gerade gewinnt (Material nur einmal bauen)
+	_glow_material = StandardMaterial3D.new()
+	_glow_material.albedo_color = GLOW_COLOR
+	_glow_material.emission_enabled = true
+	_glow_material.emission = GLOW_COLOR
+	_glow_material.emission_energy_multiplier = 2.0
+	_glow_frame = MeshInstance3D.new()
+	var frame_mesh := BoxMesh.new()
+	frame_mesh.size = Vector3(0.76, 0.012, 1.0)
+	_glow_frame.mesh = frame_mesh
+	_glow_frame.material_override = _glow_material
+	_glow_frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_glow_frame.visible = false
+	_glow_frame.position.y = _table_cards.position.y
+	add_child(_glow_frame)
 
 
 func _add_cylinder(top: float, bottom: float, height: float, pos: Vector3, mat: Material, segments: int) -> void:
@@ -636,11 +670,14 @@ func _position_camera() -> void:
 func _update_table_cards() -> void:
 	if _table_cards == null:
 		return
-	var trick: Array = _state.get("trick", [])
+	var trick: Array[Dictionary] = []
+	trick.assign(_state.get("trick", []))
 	var key := str(trick.map(func(entry: Dictionary) -> String: return "%d:%s" % [entry["id"], entry["card"]["id"]]))
 	if key == _table_key:
 		return
 	_table_key = key
+	_table_entries = trick
+	_table_winner = CardDeck.winning_index(trick)
 	for child in _table_cards.get_children():
 		_table_cards.remove_child(child)
 		child.queue_free()
@@ -667,6 +704,12 @@ func _update_table_cards() -> void:
 		label.rotation.x = -PI / 2.0
 		root.add_child(label)
 		_table_cards.add_child(root)
+		if i == _table_winner:
+			# Die gewinnende Karte liegt etwas höher auf ihrem Leuchtrahmen
+			root.position.y += 0.03
+			_glow_frame.position = _table_cards.position + root.position - Vector3.UP * 0.012
+			_glow_frame.rotation = root.rotation
+	_glow_frame.visible = _table_winner >= 0
 
 
 # --- Anzeige -------------------------------------------------------------------------
@@ -739,6 +782,23 @@ func _build_hud() -> void:
 	_card_box.add_theme_constant_override("separation", 8)
 	bottom.add_child(_card_box)
 
+	# Eigener Tooltip für Karten in der Hand und auf dem Tisch (sofort, gleiches Aussehen)
+	_tooltip = PanelContainer.new()
+	_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip.visible = false
+	var tip_style := StyleBoxFlat.new()
+	tip_style.bg_color = Color(0.06, 0.05, 0.04, 0.92)
+	tip_style.border_color = GLOW_COLOR
+	tip_style.set_border_width_all(2)
+	tip_style.set_corner_radius_all(6)
+	tip_style.set_content_margin_all(8)
+	_tooltip.add_theme_stylebox_override("panel", tip_style)
+	root.add_child(_tooltip)
+	_tooltip_label = _make_label(16)
+	_tooltip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tooltip_label.custom_minimum_size.x = 300
+	_tooltip.add_child(_tooltip_label)
+
 
 func _make_label(font_size: int) -> Label:
 	var label := Label.new()
@@ -789,11 +849,13 @@ func _refresh_hud() -> void:
 	if not playing:
 		_hint_label.text = ""
 	elif bid_open:
-		_hint_label.text = "Wie viele Stiche machst du? Klick deine Ansage an."
+		_hint_label.text = "%s\n%s" % [BID_QUESTION, BID_EXPLANATION]
 	elif phase == Phase.BIDDING:
 		_hint_label.text = "Warte auf die anderen Ansagen …"
 	elif my_turn:
 		_hint_label.text = "Klick eine Karte an. Bedienen ist Pflicht, Schwarz ist Trumpf. Karte mit der Maus berühren: Regel."
+		if _winning_cards().has(true):
+			_hint_label.text += "\nLeuchtende Karten würden den Stich gerade gewinnen."
 	else:
 		_hint_label.text = ""
 	_hint_label.visible = _hint_label.text != ""
@@ -856,18 +918,19 @@ func _update_card_buttons(my_turn: bool) -> void:
 	var trick: Array[Dictionary] = []
 	trick.assign(_state.get("trick", []))
 	var led := CardDeck.led_color(trick)
+	var winning := _winning_cards()
 	for i in _card_box.get_child_count():
 		var button: Button = _card_box.get_child(i)
 		var playable := my_turn and CardDeck.can_play(_my_hand[i], _my_hand, led)
 		button.disabled = not playable
 		button.modulate = Color.WHITE if playable or not my_turn else Color(0.55, 0.55, 0.55)
+		button.get_node("Glow").visible = winning[i]
 	_card_box.visible = not _my_hand.is_empty() and is_participant()
 
 
 func _make_card_button(card: Dictionary) -> Button:
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(96, 136)
-	button.tooltip_text = "%s: %s" % [CardDeck.card_name(card), CardDeck.card_hint(card)]
 	button.focus_mode = Control.FOCUS_NONE
 	var background := CardDeck.card_color(card)
 	var border := Color(0.95, 0.85, 0.5) if card.get("color", "") == CardDeck.TRUMP else Color.WHITE
@@ -888,6 +951,28 @@ func _make_card_button(card: Dictionary) -> Button:
 	name_label.size = Vector2(88, 44)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.add_child(name_label)
+	# Leuchtrahmen: Diese Karte würde den Stich nach dem aktuellen Stand gewinnen
+	var glow := Panel.new()
+	glow.name = "Glow"
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var glow_style := StyleBoxFlat.new()
+	glow_style.draw_center = false
+	glow_style.border_color = GLOW_COLOR
+	glow_style.set_border_width_all(4)
+	glow_style.set_corner_radius_all(11)
+	glow_style.set_expand_margin_all(3)
+	glow_style.shadow_color = Color(GLOW_COLOR, 0.75)
+	glow_style.shadow_size = 14
+	glow.add_theme_stylebox_override("panel", glow_style)
+	var tag := _card_label("gewinnt", 12, GLOW_COLOR)
+	tag.position = Vector2(4, 3)
+	tag.size = Vector2(88, 18)
+	tag.add_theme_color_override("font_outline_color", Color.BLACK)
+	tag.add_theme_constant_override("outline_size", 4)
+	glow.add_child(tag)
+	glow.visible = false
+	button.add_child(glow)
 	button.pressed.connect(func() -> void: _send_card(card))
 	return button
 
@@ -926,3 +1011,83 @@ func _card_label(text: String, font_size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_color", color)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Für jede Handkarte: Würde sie den laufenden Stich nach dem aktuellen Stand gewinnen? Nur erlaubte
+## Karten, nur solange man im Stich noch nicht gespielt hat; dieselbe Auswertung wie beim Server.
+func _winning_cards() -> Array[bool]:
+	var result: Array[bool] = []
+	result.resize(_my_hand.size())
+	result.fill(false)
+	if _state.get("phase", Phase.DONE) != Phase.PLAYING or not is_participant():
+		return result
+	var trick: Array[Dictionary] = []
+	trick.assign(_state.get("trick", []))
+	var me := local_id()
+	if trick.any(func(entry: Dictionary) -> bool: return int(entry["id"]) == me):
+		return result
+	var led := CardDeck.led_color(trick)
+	for i in _my_hand.size():
+		var card := _my_hand[i]
+		result[i] = CardDeck.can_play(card, _my_hand, led) and CardDeck.would_win(trick, card, me)
+	return result
+
+
+## Rahmen der gewinnenden Tischkarte pulsiert leicht (nur Werte ändern, keine Material-Features).
+func _update_glow(delta: float) -> void:
+	if _glow_frame == null or not _glow_frame.visible:
+		return
+	_glow_time += delta
+	_glow_material.emission_energy_multiplier = 1.6 + 0.8 * sin(_glow_time * 4.0)
+
+
+## Text für den Tooltip einer Karte auf dem Tisch (Papagei: als was er zählt).
+func _table_hint(index: int) -> String:
+	var entry: Dictionary = _table_entries[index]
+	var card: Dictionary = entry["card"]
+	var effective: Dictionary = entry["effective"]
+	var text := "%s (%s): %s" % [CardDeck.card_name(card), get_player_name(int(entry["id"])), CardDeck.card_hint(card)]
+	if card.get("type", "") == CardDeck.PARROT:
+		text += "\nZählt hier als %s: %s" % [CardDeck.card_name(effective), CardDeck.card_hint(effective)]
+	if index == _table_winner:
+		text += "\nGewinnt den Stich gerade."
+	return text
+
+
+## Karte unter der Maus: zuerst die Hand, dann der Tisch (Strahl von der Kamera auf die Tischplatte).
+func _hovered_hint(mouse: Vector2) -> String:
+	if _card_box.is_visible_in_tree():
+		for i in mini(_card_box.get_child_count(), _my_hand.size()):
+			var button: Control = _card_box.get_child(i)
+			if button.get_global_rect().has_point(mouse):
+				var card := _my_hand[i]
+				return "%s: %s" % [CardDeck.card_name(card), CardDeck.card_hint(card)]
+	if _table_entries.is_empty() or _camera == null:
+		return ""
+	var origin := _camera.project_ray_origin(mouse)
+	var normal := _camera.project_ray_normal(mouse)
+	var hit: Variant = Plane(Vector3.UP, TABLE_TOP + 0.02).intersects_ray(origin, normal)
+	if hit == null:
+		return ""
+	# Oberste Karte zuerst (später gespielte liegen höher)
+	for i in range(mini(_table_cards.get_child_count(), _table_entries.size()) - 1, -1, -1):
+		var root: Node3D = _table_cards.get_child(i)
+		var local: Vector3 = root.to_local(hit)
+		if absf(local.x) <= 0.31 and absf(local.z) <= 0.43:
+			return _table_hint(i)
+	return ""
+
+
+func _update_tooltip() -> void:
+	var mouse := _hud.get_viewport().get_mouse_position()
+	var text := _hovered_hint(mouse)
+	_tooltip.visible = text != ""
+	if text == "":
+		return
+	_tooltip_label.text = text
+	_tooltip.reset_size()
+	var screen := _hud.get_viewport().get_visible_rect().size
+	var pos := mouse + Vector2(18, -_tooltip.size.y - 12)
+	pos.x = clampf(pos.x, 4.0, screen.x - _tooltip.size.x - 4.0)
+	pos.y = clampf(pos.y, 4.0, screen.y - _tooltip.size.y - 4.0)
+	_tooltip.position = pos
