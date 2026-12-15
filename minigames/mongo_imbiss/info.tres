@@ -7,23 +7,23 @@
 script = ExtResource("2_mutation")
 id = "rattenplage"
 title = "Rattenplage"
-description = "Ratten kosten nur 15 Taler, und alle 15 Sekunden läuft von selbst eine in eine ungeschützte Küche. Halte den Kammerjäger bereit!"
+description = "Ratten kosten nur 3 Taler, und alle 8 Sekunden rennt von selbst ein Rudel zur längsten Schlange. Schnell wegklicken!"
 chance = 20
 
 [resource]
 script = ExtResource("1_info")
 id = "mongo_imbiss"
 title = "Mongo-Imbiss"
-description = "Führe deine eigene Imbissbude: Preis setzen, Zutaten kaufen, Werbung machen und der Konkurrenz Ratten in die Küche schicken. Wer nach 2 Minuten 15 Sekunden am meisten Geld hat, gewinnt."
-controls = "Maus: Preis, Zutaten, Werbung, Kammerjäger und Ratten schicken"
+description = "Bediene deine Kunden schneller als die Konkurrenz: Klick, was sie wollen, und hetz den anderen Ratten auf den Hals. Wer nach einer Minute am meisten Geld hat, gewinnt."
+controls = "Maus: Wurst, Pommes oder Limo ausgeben, Ratten schicken und verjagen"
 scene_path = "res://minigames/mongo_imbiss/mongo_imbiss.tscn"
 supports_solo = true
 supports_teams = true
 min_players = 2
 max_players = 12
-max_duration = 175.0
+max_duration = 95.0
 record = 1
 record_unit = "Taler"
 record_min = 0.0
-record_max = 100000.0
+record_max = 5000.0
 mutations = Array[ExtResource("2_mutation")]([SubResource("Rattenplage")])

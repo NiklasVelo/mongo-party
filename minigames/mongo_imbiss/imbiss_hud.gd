@@ -1,36 +1,52 @@
 extends Control
-## Bildschirm des Mongo-Imbiss: eigene Bude (Kasse, Vorrat, Ruf, Preis und Knöpfe), Rangliste mit
-## einem Rattenknopf je Konkurrent und Meldungen. Zeigt nur an und meldet Klicks per Signal; was
-## gilt, entscheidet der Server (mongo_imbiss.gd).
+## Bildschirm des Mongo-Imbiss nach dem Börsen-Prinzip: unten in der Mitte eine große Anzeige mit der
+## Bestellung des vordersten Kunden (farbige Kacheln, Geduld als Ampelbalken) und genau drei Knöpfen
+## (Wurst rot, Pommes gelb, Limo blau). Mit Ratten in der Bude ersetzt ein roter Knopf „Ratten
+## verjagen“ die drei. Rechts die Rangliste (Kasse und Schlange) und darunter ein Rattenknopf; die
+## Ratten gehen an den reichsten Gegner. Zeigt nur an und meldet Klicks per Signal; was gilt, entscheidet der Server
+## (mongo_imbiss.gd).
 
 const Rules := preload("res://minigames/mongo_imbiss/imbiss_rules.gd")
 
-enum Action { PRICE, STOCK, AD, RATS, GUARD }
+enum Action { SERVE, CHASE, RATS }
 
-## kind: Action, arg: neuer Preis (PRICE) oder Ziel (RATS), sonst 0.
+## kind: Action, arg: Gericht (SERVE) oder Ziel (RATS), sonst 0.
 signal action_pressed(kind: int, arg: int)
 
 const ROWS := 12
-const KEEP_LINES := 4
-const RIGHT_W := 268.0
-const BOTTOM_H := 150.0
+const KEEP_LINES := 3
+const RIGHT_W := 250.0
+const ORDER_W := 700.0
+const ORDER_H := 196.0
+const TILE := 64.0
+const RAT_BUTTON_COLOR := Color(0.5, 0.3, 0.2)
+const CHASE_COLOR := Color(0.78, 0.16, 0.12)
 
+var serve_buttons: Array[Button] = []
+var chase_button: Button
+var rat_button: Button
 var _title: Label
 var _rush: Label
-var _own: Array[Label] = []
-var _price_label: Label
-var _price_buttons: Array[Button] = []
-var _stock_button: Button
-var _ad_button: Button
-var _guard_button: Button
+var _cash: Label
+var _cash_caption: Label
+var _feedback: Label
+var _feedback_left := 0.0
+var _order_title: Label
+var _tiles: Array[ItemIcon] = []
+var _patience: ProgressBar
+var _patience_style: StyleBoxFlat
+var _next_label: Label
+var _next_icons: Array[QueueDots] = []
 var _rank_names: Array[Label] = []
 var _rank_values: Array[Label] = []
-var _rank_rats: Array[Button] = []
-var _rank_ids: Array[int] = []
+var _rank_dots: Array[QueueDots] = []
+var _rank_rows: Array[HBoxContainer] = []
+var _rat_hint: Label
+var _rat_target := 0
 var _news_lines: Array[Label] = []
 var _warning: Label
-var _price := Rules.START_PRICE
 var _rush_on := false
+var _chase_pulse := 0.0
 
 
 func _ready() -> void:
@@ -47,7 +63,7 @@ func _ready() -> void:
 
 	_rush = _label(24, HORIZONTAL_ALIGNMENT_CENTER)
 	_rush.add_theme_color_override("font_color", Color(1, 0.8, 0.3))
-	_rush.text = "MITTAGSANSTURM! Doppelt so viele Kunden"
+	_rush.text = "ANSTURM!  Mehr Kunden, größere Bestellungen"
 	_rush.visible = false
 	add_child(_rush)
 	_rush.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -56,131 +72,193 @@ func _ready() -> void:
 	_rush.offset_top = 40
 	_rush.offset_bottom = 72
 
-	# Rangliste rechts
+	# Meldungen oben links, ohne Kasten
+	for i in KEEP_LINES:
+		var line := _label(15)
+		line.clip_text = true
+		add_child(line)
+		line.position = Vector2(12, 10 + i * 22)
+		line.size = Vector2(380, 22)
+		_news_lines.append(line)
+
+	_build_ranking()
+	_build_order()
+
+	_warning = _label(30, HORIZONTAL_ALIGNMENT_CENTER)
+	_warning.add_theme_color_override("font_color", Color(1, 0.35, 0.25))
+	_warning.add_theme_constant_override("outline_size", 10)
+	_warning.visible = false
+	add_child(_warning)
+	_warning.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_warning.offset_left = -ORDER_W / 2.0 - RIGHT_W / 2.0
+	_warning.offset_right = ORDER_W / 2.0 - RIGHT_W / 2.0
+	_warning.offset_top = -ORDER_H - 56
+	_warning.offset_bottom = -ORDER_H - 18
+
+
+func _build_ranking() -> void:
 	var rank := _panel(self)
 	rank.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	rank.offset_left = -RIGHT_W - 8
 	rank.offset_right = -8
 	rank.offset_top = 50
 	rank.offset_bottom = 50 # wächst mit dem Inhalt nach unten
-	var rank_box := VBoxContainer.new()
-	rank_box.add_theme_constant_override("separation", 1)
-	rank.add_child(rank_box)
-	var rank_title := _label(15)
-	rank_title.text = "Kasse   ·   Ratten schicken"
-	rank_title.modulate = Color(1, 0.85, 0.4)
-	rank_box.add_child(rank_title)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1)
+	rank.add_child(box)
+	var title := _label(15)
+	title.text = "Kasse   ·   Schlange"
+	title.modulate = Color(1, 0.85, 0.4)
+	box.add_child(title)
 	for i in ROWS:
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 3)
-		rank_box.add_child(row)
+		row.add_theme_constant_override("separation", 4)
+		box.add_child(row)
 		var name_label := _label(13)
 		name_label.clip_text = true
-		name_label.custom_minimum_size.x = 136
+		name_label.custom_minimum_size.x = 110
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_label)
 		var value_label := _label(13, HORIZONTAL_ALIGNMENT_RIGHT)
-		value_label.custom_minimum_size.x = 54
+		value_label.custom_minimum_size.x = 48
 		row.add_child(value_label)
-		var rat := _button("Ratte", 54, 24, Color(0.45, 0.32, 0.25), 12)
-		var index := i
-		rat.pressed.connect(func() -> void:
-			if index < _rank_ids.size():
-				action_pressed.emit(Action.RATS, _rank_ids[index]))
-		row.add_child(rat)
+		var dots := QueueDots.new()
+		dots.custom_minimum_size = Vector2(52, 16)
+		dots.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(dots)
 		_rank_names.append(name_label)
 		_rank_values.append(value_label)
-		_rank_rats.append(rat)
-
-	# Eigene Bude unten
-	var own := _panel(self)
-	own.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	own.offset_left = 8
-	own.offset_right = -8
-	own.offset_top = -BOTTOM_H - 8
-	own.offset_bottom = -8
-	var own_row := HBoxContainer.new()
-	own_row.add_theme_constant_override("separation", 14)
-	own.add_child(own_row)
-
-	var stats := VBoxContainer.new()
-	stats.add_theme_constant_override("separation", 0)
-	stats.custom_minimum_size.x = 310
-	own_row.add_child(stats)
-	for i in 5:
-		var label := _label(18 if i == 0 else 16)
-		label.clip_text = true
-		label.custom_minimum_size.x = 310
-		stats.add_child(label)
-		_own.append(label)
-
-	var price_box := VBoxContainer.new()
-	price_box.add_theme_constant_override("separation", 4)
-	own_row.add_child(price_box)
-	var price_title := _label(15, HORIZONTAL_ALIGNMENT_CENTER)
-	price_title.text = "Preis pro Portion"
-	price_box.add_child(price_title)
-	_price_label = _label(30, HORIZONTAL_ALIGNMENT_CENTER)
-	_price_label.custom_minimum_size = Vector2(180, 40)
-	price_box.add_child(_price_label)
-	var price_row := HBoxContainer.new()
-	price_row.add_theme_constant_override("separation", 4)
-	price_box.add_child(price_row)
-	for pair: Array in [["−1", -1], ["+1", 1]]:
-		var button := _button(pair[0], 88, 34, Color(0.3, 0.35, 0.5))
-		var step: int = pair[1]
-		button.pressed.connect(func() -> void:
-			action_pressed.emit(Action.PRICE, clampi(_price + step, Rules.PRICE_MIN, Rules.PRICE_MAX)))
-		price_row.add_child(button)
-		_price_buttons.append(button)
-
-	var actions := VBoxContainer.new()
-	actions.add_theme_constant_override("separation", 5)
-	own_row.add_child(actions)
-	_stock_button = _button("Zutaten: +%d Portionen (%d T)" % [Rules.PACK, Rules.PACK_COST], 250, 38, Color(0.2, 0.5, 0.25))
-	_stock_button.pressed.connect(func() -> void: action_pressed.emit(Action.STOCK, 0))
-	actions.add_child(_stock_button)
-	_ad_button = _button("Werbung: %d s (%d T)" % [Rules.AD_TIME, Rules.AD_COST], 250, 38, Color(0.55, 0.35, 0.1))
-	_ad_button.pressed.connect(func() -> void: action_pressed.emit(Action.AD, 0))
-	actions.add_child(_ad_button)
-	_guard_button = _button("Kammerjäger (%d T)" % Rules.GUARD_COST, 250, 38, Color(0.55, 0.2, 0.2))
-	_guard_button.pressed.connect(func() -> void: action_pressed.emit(Action.GUARD, 0))
-	actions.add_child(_guard_button)
-
-	var news_box := VBoxContainer.new()
-	news_box.add_theme_constant_override("separation", 1)
-	news_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	own_row.add_child(news_box)
-	var news_title := _label(15)
-	news_title.text = "Marktgeflüster"
-	news_title.modulate = Color(0.6, 0.85, 1)
-	news_box.add_child(news_title)
-	for i in KEEP_LINES:
-		var line := _label(14)
-		line.clip_text = true
-		line.custom_minimum_size.x = 200
-		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		news_box.add_child(line)
-		_news_lines.append(line)
-
-	_warning = _label(30, HORIZONTAL_ALIGNMENT_CENTER)
-	_warning.add_theme_color_override("font_color", Color(1, 0.35, 0.25))
-	_warning.add_theme_constant_override("outline_size", 10)
-	_warning.text = "RATTEN IN DEINER KÜCHE! Ruf den Kammerjäger!"
-	_warning.visible = false
-	add_child(_warning)
-	_warning.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_warning.offset_left = -500
-	_warning.offset_right = 360
-	_warning.offset_top = -BOTTOM_H - 60
-	_warning.offset_bottom = -BOTTOM_H - 20
+		_rank_dots.append(dots)
+		_rank_rows.append(row)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 6
+	box.add_child(gap)
+	rat_button = _button("", RIGHT_W - 16, 54, RAT_BUTTON_COLOR, 17)
+	rat_button.pressed.connect(func() -> void:
+		if _rat_target != 0:
+			action_pressed.emit(Action.RATS, _rat_target))
+	box.add_child(rat_button)
+	_rat_hint = _label(12, HORIZONTAL_ALIGNMENT_CENTER)
+	_rat_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rat_hint.custom_minimum_size.x = RIGHT_W - 16
+	_rat_hint.text = "Sie klauen beim Reichsten für dich und verscheuchen seine Kunden."
+	box.add_child(_rat_hint)
 
 
-func _process(_delta: float) -> void:
+func _build_order() -> void:
+	var panel := _panel(self)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	# etwas nach links, damit rechts Platz für die Rangliste bleibt
+	panel.offset_left = -ORDER_W / 2.0 - RIGHT_W / 2.0
+	panel.offset_right = ORDER_W / 2.0 - RIGHT_W / 2.0
+	panel.offset_top = -ORDER_H - 8
+	panel.offset_bottom = -8
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	panel.add_child(column)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	top.custom_minimum_size.y = 96
+	column.add_child(top)
+
+	var money_box := VBoxContainer.new()
+	money_box.custom_minimum_size.x = 140
+	money_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_child(money_box)
+	_cash_caption = _label(15, HORIZONTAL_ALIGNMENT_CENTER)
+	_cash_caption.text = "Deine Kasse"
+	money_box.add_child(_cash_caption)
+	_cash = _label(34, HORIZONTAL_ALIGNMENT_CENTER)
+	_cash.add_theme_color_override("font_color", Color(1, 0.9, 0.4))
+	money_box.add_child(_cash)
+	_feedback = _label(17, HORIZONTAL_ALIGNMENT_CENTER)
+	_feedback.custom_minimum_size.y = 22
+	money_box.add_child(_feedback)
+
+	var order_box := VBoxContainer.new()
+	order_box.add_theme_constant_override("separation", 4)
+	order_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(order_box)
+	_order_title = _label(15, HORIZONTAL_ALIGNMENT_CENTER)
+	order_box.add_child(_order_title)
+	var tiles := HBoxContainer.new()
+	tiles.alignment = BoxContainer.ALIGNMENT_CENTER
+	tiles.add_theme_constant_override("separation", 8)
+	order_box.add_child(tiles)
+	for i in Rules.MAX_PER_ITEM:
+		var tile := ItemIcon.new()
+		tile.custom_minimum_size = Vector2(TILE, TILE)
+		tile.tile = true
+		tiles.add_child(tile)
+		_tiles.append(tile)
+	_patience = ProgressBar.new()
+	_patience.show_percentage = false
+	_patience.custom_minimum_size = Vector2(260, 10)
+	_patience.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_patience.max_value = 1.0
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.2, 0.2, 0.22)
+	back.set_corner_radius_all(4)
+	_patience.add_theme_stylebox_override("background", back)
+	_patience_style = StyleBoxFlat.new()
+	_patience_style.set_corner_radius_all(4)
+	_patience_style.bg_color = Rules.PATIENCE_COLORS[0]
+	_patience.add_theme_stylebox_override("fill", _patience_style)
+	order_box.add_child(_patience)
+
+	var next_box := VBoxContainer.new()
+	next_box.custom_minimum_size.x = 120
+	next_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_child(next_box)
+	_next_label = _label(14, HORIZONTAL_ALIGNMENT_CENTER)
+	_next_label.text = "Schlange"
+	next_box.add_child(_next_label)
+	var dots := QueueDots.new()
+	dots.custom_minimum_size = Vector2(104, 26)
+	dots.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	next_box.add_child(dots)
+	_next_icons.append(dots)
+
+	# Drei große Knöpfe, mit Ratten stattdessen einer
+	var buttons := Control.new()
+	buttons.custom_minimum_size = Vector2(ORDER_W - 16, 74)
+	column.add_child(buttons)
+	var width := (ORDER_W - 16 - 2 * 10) / 3.0
+	for item in 3:
+		var button := _button(Rules.ITEM_NAMES[item].to_upper(), width, 74, Rules.ITEM_COLORS[item].darkened(0.25), 24)
+		button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		button.position = Vector2(item * (width + 10), 0)
+		button.size = Vector2(width, 74)
+		var icon := ItemIcon.new()
+		icon.item = item
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.position = Vector2(10, 5)
+		icon.size = Vector2(64, 64)
+		button.add_child(icon)
+		var index := item
+		button.pressed.connect(func() -> void: action_pressed.emit(Action.SERVE, index))
+		buttons.add_child(button)
+		serve_buttons.append(button)
+	chase_button = _button("", ORDER_W - 16, 74, CHASE_COLOR, 28)
+	chase_button.position = Vector2.ZERO
+	chase_button.size = Vector2(ORDER_W - 16, 74)
+	chase_button.visible = false
+	chase_button.pressed.connect(func() -> void: action_pressed.emit(Action.CHASE, 0))
+	buttons.add_child(chase_button)
+
+
+func _process(delta: float) -> void:
 	if _warning.visible:
 		_warning.modulate.a = 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() / 160.0))
 	if _rush.visible:
 		_rush.modulate.a = 0.7 + 0.3 * absf(sin(Time.get_ticks_msec() / 250.0))
+	if chase_button.visible:
+		_chase_pulse += delta
+		chase_button.scale = Vector2.ONE * (1.0 + 0.015 * sin(_chase_pulse * 14.0))
+		chase_button.pivot_offset = chase_button.size / 2.0
+	if _feedback_left > 0.0:
+		_feedback_left -= delta
+		_feedback.modulate.a = clampf(_feedback_left / 0.4, 0.0, 1.0)
 
 
 # --- Von außen -------------------------------------------------------------------------
@@ -191,69 +269,100 @@ func set_time(seconds: float, open: bool, rush: bool) -> void:
 	_rush.visible = _rush_on
 
 
-## row: Spalten wie Rules.Col oder leer (Zuschauer). can_act: Teilnehmer und der Markt ist offen.
-func set_stand(row: PackedFloat32Array, can_act: bool, rat_cost: float) -> void:
-	if row.is_empty():
-		_own[0].text = "Du schaust zu"
-		for i in range(1, _own.size()):
-			_own[i].text = ""
-		_price_label.text = "–"
-		for button in _price_buttons + [_stock_button, _ad_button, _guard_button]:
-			button.disabled = true
-		_warning.visible = false
-		return
-	var cash := row[Rules.Col.CASH]
-	var stock := int(row[Rules.Col.STOCK])
-	var rats := row[Rules.Col.RATS]
-	_price = int(row[Rules.Col.PRICE])
-	_own[0].text = "Deine Bude: %s" % Rules.dish_name(int(row[Rules.Col.DISH]))
-	_own[1].text = "Kasse: %s" % money(cash)
-	_own[2].text = "Vorrat: %d Portionen%s" % [stock, "  – LEER!" if stock <= 0 else ""]
-	_own[2].add_theme_color_override("font_color", Color(1, 0.45, 0.4) if stock < 4 else Color.WHITE)
-	_own[3].text = "Ruf: %s" % rep_text(row[Rules.Col.REP])
-	_own[3].add_theme_color_override("font_color", Color(0.45, 1, 0.5) if row[Rules.Col.REP] >= 0.0 else Color(1, 0.45, 0.4))
-	var cooldown := row[Rules.Col.COOLDOWN]
-	_own[4].text = "Verkauft: %d  ·  Ratten: %s" % [int(row[Rules.Col.SOLD]),
-			("in %d s" % ceili(cooldown)) if cooldown > 0.0 else ("bereit (%d T)" % rat_cost)]
-	_price_label.text = "%d T" % _price
-	_price_buttons[0].disabled = not can_act or _price <= Rules.PRICE_MIN
-	_price_buttons[1].disabled = not can_act or _price >= Rules.PRICE_MAX
-	_stock_button.disabled = not can_act or cash < Rules.PACK_COST or stock + Rules.PACK > Rules.MAX_STOCK
-	var ad := row[Rules.Col.AD]
-	_ad_button.text = ("Werbung läuft: %d s (+%d s für %d T)" % [ceili(ad), Rules.AD_TIME, Rules.AD_COST]) if ad > 0.0 \
-			else "Werbung: %d s (%d T)" % [Rules.AD_TIME, Rules.AD_COST]
-	_ad_button.disabled = not can_act or cash < Rules.AD_COST or ad + Rules.AD_TIME > Rules.AD_MAX + 0.01
-	var guard := row[Rules.Col.GUARD]
-	_guard_button.text = ("Rattensicher: %d s" % ceili(guard)) if guard > 0.0 else "Kammerjäger (%d T)" % Rules.GUARD_COST
-	_guard_button.disabled = not can_act or rats <= 0.0 or cash < Rules.GUARD_COST
-	_warning.visible = can_act and rats > 0.0
+## Eigene Bude. line: Schlange wie Rules.line_of (die vorderste Bestellung schon mit eigener Vorhersage),
+## can_act: Teilnehmer und der Markt ist offen. spectator: zuschauen.
+func set_stand(cash: float, line: Array, rats: int, incoming: float, safe: float, can_act: bool,
+		spectator := false) -> void:
+	_cash.text = "–" if spectator else money(cash)
+	_cash_caption.text = "Du schaust zu" if spectator else "Deine Kasse"
+	_next_icons[0].count = maxi(0, line.size() - 1)
+	_next_label.text = "Dahinter: %d" % maxi(0, line.size() - 1)
+	var front: Dictionary = line[0] if not line.is_empty() else {}
+	var items: Array = [] # [Gericht, erledigt]
+	if not front.is_empty():
+		var order: PackedInt32Array = front["order"]
+		var done: PackedInt32Array = front["done"]
+		for item in 3:
+			for n in order[item]:
+				items.append([item, n < done[item]])
+	for i in _tiles.size():
+		_tiles[i].visible = i < items.size()
+		if i < items.size():
+			_tiles[i].item = items[i][0]
+			_tiles[i].done = items[i][1]
+			_tiles[i].queue_redraw()
+	if spectator:
+		_order_title.text = ""
+	elif rats > 0:
+		_order_title.text = "Mit Ratten kauft keiner!"
+	elif front.is_empty():
+		_order_title.text = "Noch kein Kunde da …"
+	elif front.get("walk", 0.0) > 0.0:
+		_order_title.text = "Der Kunde kommt gleich …"
+	else:
+		_order_title.text = "Der Kunde will:"
+	_patience.visible = not front.is_empty()
+	if not front.is_empty():
+		_patience.value = front["patience"]
+		_patience_style.bg_color = Rules.PATIENCE_COLORS[Rules.patience_level(front["patience"])]
+	var ratted := rats > 0 and not spectator
+	chase_button.visible = ratted
+	chase_button.disabled = not can_act
+	chase_button.text = "RATTEN VERJAGEN!  (noch %d)" % rats
+	for button in serve_buttons:
+		button.visible = not ratted
+		button.disabled = not can_act or front.is_empty() or front.get("walk", 0.0) > 0.0
+	if ratted:
+		_warning.text = "RATTEN! Klick sie weg!"
+	elif incoming > 0.0 and not spectator:
+		_warning.text = "Ratten kommen zu dir!"
+	_warning.visible = can_act and (ratted or incoming > 0.0)
+	_rat_hint.visible = not spectator
 
 
-## entries: [[Name, Kasse, Farbe, ist man selbst, Peer-ID, Ratten möglich, hat Ratten], …], sortiert.
+## Rattenknopf: Ziel (0: keins), dessen Name, Kosten, eigene Wartezeit und ob man es sich leisten kann.
+func set_rats(target: int, target_name: String, cost: float, cooldown: float, affordable: bool, can_act: bool) -> void:
+	_rat_target = target
+	if cooldown > 0.0:
+		rat_button.text = "Ratten: noch %d s" % ceili(cooldown)
+	elif target == 0:
+		rat_button.text = "Ratten: kein Ziel"
+	else:
+		rat_button.text = "Ratten zu %s\n(%d T)" % [target_name, roundi(cost)]
+	rat_button.disabled = not can_act or target == 0 or cooldown > 0.0 or not affordable
+
+
+## entries: [[Name, Kasse, Farbe, ist man selbst, Schlange, hat Ratten], …], sortiert.
 func set_ranking(entries: Array) -> void:
-	_rank_ids.clear()
 	for i in ROWS:
 		var on := i < entries.size()
-		_rank_rats[i].visible = on
+		_rank_rows[i].visible = on
 		if not on:
 			_rank_names[i].text = ""
 			_rank_values[i].text = ""
 			continue
 		var entry: Array = entries[i]
-		_rank_ids.append(entry[4])
-		_rank_names[i].text = "%d. %s%s" % [i + 1, entry[0], "  (Ratten!)" if entry[6] else ""]
+		_rank_names[i].text = "%d. %s%s" % [i + 1, entry[0], "  (Ratten!)" if entry[5] else ""]
 		_rank_values[i].text = money(entry[1])
 		var color: Color = entry[2]
 		_rank_names[i].add_theme_color_override("font_color", color.lightened(0.35) if not entry[3] else Color(1, 0.95, 0.5))
-		_rank_rats[i].disabled = not entry[5]
-		_rank_rats[i].modulate.a = 0.0 if entry[3] else 1.0 # bei sich selbst unsichtbar, Zeile bleibt gleich hoch
+		_rank_dots[i].count = entry[4]
+		_rank_dots[i].rats = entry[5]
+
+
+## Kurze Rückmeldung unter der Kasse („+7 T“, „Falsch!“).
+func feedback(text: String, color: Color) -> void:
+	_feedback.text = text
+	_feedback.add_theme_color_override("font_color", color)
+	_feedback_left = 1.6
+	_feedback.modulate.a = 1.0
 
 
 func add_news(text: String, color: Color = Color.WHITE) -> void:
 	for i in range(_news_lines.size() - 1, 0, -1):
 		_news_lines[i].text = _news_lines[i - 1].text
 		_news_lines[i].add_theme_color_override("font_color", _news_lines[i - 1].get_theme_color("font_color"))
-		_news_lines[i].modulate.a = 1.0 - 0.2 * i
+		_news_lines[i].modulate.a = 1.0 - 0.25 * i
 	_news_lines[0].text = text
 	_news_lines[0].add_theme_color_override("font_color", color)
 
@@ -268,18 +377,6 @@ static func money(value: float) -> String:
 	return ("-" if value < -0.5 else "") + whole + out + " T"
 
 
-static func rep_text(value: float) -> String:
-	if value > 0.5:
-		return "Kult-Imbiss"
-	if value > 0.15:
-		return "beliebt"
-	if value > -0.15:
-		return "unbekannt"
-	if value > -0.5:
-		return "zweifelhaft"
-	return "Gammelbude"
-
-
 # --- Aufbau --------------------------------------------------------------------------
 
 func _button(text: String, width: float, height: float, color: Color, font_size := 15) -> Button:
@@ -290,14 +387,20 @@ func _button(text: String, width: float, height: float, color: Color, font_size 
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.clip_text = true
 	button.add_theme_font_size_override("font_size", font_size)
+	button.add_theme_color_override("font_outline_color", Color.BLACK)
+	button.add_theme_constant_override("outline_size", 5)
 	for state: String in ["normal", "hover", "pressed", "disabled"]:
 		var style := StyleBoxFlat.new()
-		style.set_corner_radius_all(6)
+		style.set_corner_radius_all(10)
+		style.set_content_margin_all(8)
+		style.content_margin_right = 18
 		match state:
 			"normal": style.bg_color = color
-			"hover": style.bg_color = color.lightened(0.25)
+			"hover": style.bg_color = color.lightened(0.2)
 			"pressed": style.bg_color = color.darkened(0.3)
 			"disabled": style.bg_color = Color(0.25, 0.25, 0.28, 0.7)
+		style.border_color = color.lightened(0.4) if state != "disabled" else Color(0.35, 0.35, 0.38, 0.7)
+		style.set_border_width_all(2)
 		button.add_theme_stylebox_override(state, style)
 	return button
 
@@ -316,12 +419,82 @@ func _label(font_size: int, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 func _panel(parent: Control) -> PanelContainer:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.06, 0.04, 0.86)
-	style.border_color = Color(0.65, 0.45, 0.25, 0.8)
+	style.bg_color = Color(0.08, 0.06, 0.04, 0.88)
+	style.border_color = Color(0.85, 0.6, 0.3, 0.85)
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(10)
 	style.set_content_margin_all(8)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.clip_contents = true
 	parent.add_child(panel)
 	return panel
+
+
+## Ein Gericht als gezeichnetes Symbol (Wurst im Brötchen, Pommestüte, Limobecher); als Kachel mit
+## farbigem Grund und Haken, wenn erledigt.
+class ItemIcon extends Control:
+	var item := 0
+	var tile := false
+	var done := false
+
+	func _draw() -> void:
+		var s := size
+		if tile:
+			var back := StyleBoxFlat.new()
+			back.set_corner_radius_all(10)
+			back.bg_color = Rules.ITEM_COLORS[item].darkened(0.55) if not done else Color(0.18, 0.3, 0.18)
+			back.border_color = Rules.ITEM_COLORS[item] if not done else Rules.PATIENCE_COLORS[0]
+			back.set_border_width_all(3)
+			draw_style_box(back, Rect2(Vector2.ZERO, s))
+		var u := minf(s.x, s.y) / 64.0
+		var c := s / 2.0
+		var alpha := 0.35 if done else 1.0
+		match item:
+			Rules.Item.WURST:
+				_round(Rect2(c + Vector2(-24, -2) * u, Vector2(48, 18) * u), 9 * u, Color(0.93, 0.72, 0.42, alpha))
+				_round(Rect2(c + Vector2(-28, -12) * u, Vector2(56, 14) * u), 7 * u, Color(Rules.ITEM_COLORS[0], alpha))
+				draw_polyline(PackedVector2Array([c + Vector2(-18, -6) * u, c + Vector2(-10, -9) * u, c + Vector2(-2, -4) * u,
+						c + Vector2(6, -9) * u, c + Vector2(14, -4) * u, c + Vector2(20, -7) * u]), Color(1, 0.9, 0.1, alpha), 2.5 * u)
+			Rules.Item.POMMES:
+				for i in 6:
+					var x := -15 + i * 6
+					draw_rect(Rect2(c + Vector2(x, -24 + (i % 2) * 5) * u, Vector2(4, 24) * u), Color(Rules.ITEM_COLORS[1], alpha))
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-20, -6) * u, c + Vector2(20, -6) * u,
+						c + Vector2(15, 22) * u, c + Vector2(-15, 22) * u]), Color(0.85, 0.15, 0.15, alpha))
+			_:
+				draw_line(c + Vector2(4, -14) * u, c + Vector2(12, -28) * u, Color(1, 0.35, 0.45, alpha), 3.5 * u)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-15, -12) * u, c + Vector2(15, -12) * u,
+						c + Vector2(11, 24) * u, c + Vector2(-11, 24) * u]), Color(Rules.ITEM_COLORS[2], alpha))
+				_round(Rect2(c + Vector2(-17, -16) * u, Vector2(34, 6) * u), 3 * u, Color(0.95, 0.95, 0.95, alpha))
+		if done:
+			draw_polyline(PackedVector2Array([c + Vector2(-16, 0) * u, c + Vector2(-4, 12) * u, c + Vector2(18, -14) * u]),
+					Rules.PATIENCE_COLORS[0], 6 * u)
+
+	func _round(rect: Rect2, radius: float, color: Color) -> void:
+		var box := StyleBoxFlat.new()
+		box.bg_color = color
+		box.set_corner_radius_all(int(radius))
+		draw_style_box(box, rect)
+
+
+## Die Länge einer Schlange als Kästchen (gefüllt = wartet), rot mit Ratten.
+class QueueDots extends Control:
+	var count := 0:
+		set(value):
+			if value != count:
+				count = value
+				queue_redraw()
+	var rats := false:
+		set(value):
+			if value != rats:
+				rats = value
+				queue_redraw()
+
+	func _draw() -> void:
+		var gap := 3.0
+		var w := (size.x - gap * (Rules.MAX_QUEUE - 1)) / Rules.MAX_QUEUE
+		for i in Rules.MAX_QUEUE:
+			var rect := Rect2(Vector2(i * (w + gap), 0), Vector2(w, size.y))
+			var on := i < count
+			var color := Color(1, 0.38, 0.32) if rats and on else (Color(1, 0.9, 0.5) if on else Color(0.3, 0.3, 0.32))
+			draw_rect(rect, color)

@@ -42,7 +42,7 @@
 		"mongo_boerse": "*Kauf tief, verkauf hoch!* Grünes Gerücht: *kaufen*, rotes: ~verkaufen~ – alles mit einem Knopf.",
 		"brueckenbauer": "*Bau eine Brücke, die deinen Laster trägt* ({primary}), und ~säg heimlich die anderen an~.",
 		"pointen_battle": "*Füll die Lücke mit der lustigsten Pointe*, dann stimmen alle ab, welche besser ist.",
-		"mongo_imbiss": "*Verdien mit deiner Imbissbude das meiste Geld!* Preis setzen, Zutaten nachkaufen, Werbung machen.",
+		"mongo_imbiss": "*Bediene deine Kunden schneller als die Konkurrenz!* Klick, was der Kunde will, und klick ~Ratten~ schnell weg.",
 		"mongo_kueche": "*Kocht die Bestellungen links und bringt sie zur Ausgabe!* {interact} nehmen/ablegen, {primary} halten: schneiden.",
 		"mongo_taktik": "*Kauf Helden und stell sie aufs Brett*, sie kämpfen von selbst. *Drei gleiche verschmelzen.*",
 		"schleuder_mongos": "{primary} halten, *nach hinten ziehen und loslassen*: Wer am meisten umwirft, gewinnt.",
@@ -66,7 +66,7 @@
 		"battle_royale/turbo": "*Alle laufen doppelt so schnell!*",
 		"brueckenbauer/termiten": "~Termiten nagen alle 15 s an jeder Brücke~ – dafür gibt es *mehr Holz zum Reparieren*.",
 		"pointen_battle/kurz_und_knapp": "*Höchstens drei Wörter* je Pointe, ~der Rest wird abgeschnitten~.",
-		"mongo_imbiss/rattenplage": "~Ratten sind billig und laufen von selbst los~ – *halte den Kammerjäger bereit*.",
+		"mongo_imbiss/rattenplage": "~Ratten sind billig und rennen von selbst los~ – *schnell wegklicken*.",
 		"schleuder_mongos/mondschwerkraft": "*Alles ist federleicht*: Figuren fliegen weiter, Bauteile segeln langsam."
 	}
 }

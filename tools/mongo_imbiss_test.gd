@@ -1,9 +1,11 @@
 extends Node
 ## Test des Mongo-Imbiss ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/mongo_imbiss_test.tscn
-## Prüft die Marktregeln (Kundenwahl, Preis, Zutaten, Werbung, Ratten, Kammerjäger, Teams,
-## Rattenplage), eine Runde im Host-Modus (Klicks, Abgang, Wertung, Rekord) und mit 12 Spielern,
-## ob alles ins Bild passt. Endet mit 0 (alles gut) oder 1.
+## Prüft die Marktregeln (Bedienen, falsches Gericht, Geduld und Trinkgeld, Schlangen und Kundenwahl,
+## Ratten mit Flucht der Kunden, Verjagen und Schutz, Teams, Rattenplage, Zustand für die Clients, dass
+## Schnelle klar mehr verdienen als Langsame), eine Runde im Host-Modus (Klicks auf die Knöpfe,
+## Vorhersage, Klickbremse, Kunden im Bild, Abgang, Wertung, Rekord) und mit 12 Spielern, ob alles ins
+## Bild passt. Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/mongo_imbiss/mongo_imbiss.tscn")
 const Rules := preload("res://minigames/mongo_imbiss/imbiss_rules.gd")
@@ -20,6 +22,7 @@ var _checks := 0
 
 func _ready() -> void:
 	_test_rules()
+	_test_balance()
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 1.0e9
@@ -39,16 +42,12 @@ func _check(ok: bool, what: String) -> void:
 		printerr("FEHLER: ", what)
 
 
-## Spielt eine Runde Markt nur mit den Regeln durch und liefert die verkauften Portionen.
-func _simulate(rules: Rules, seconds: float) -> Dictionary:
-	var t := 0.0
-	while t < seconds:
-		rules.step(0.25, t)
-		for id: int in rules.cash:
-			if rules.stock[id] < 5:
-				rules.buy_stock(id)
-		t += 0.25
-	return rules.sold.duplicate()
+func _customer(cid: int, order: Array, patience := Rules.PATIENCE) -> Dictionary:
+	return { "cid": cid, "order": PackedInt32Array(order), "done": PackedInt32Array([0, 0, 0]), "patience": patience }
+
+
+func _events_of(rules: Rules, type: String) -> Array:
+	return rules.take_events().filter(func(e: Dictionary) -> bool: return e["type"] == type)
 
 
 func _test_rules() -> void:
@@ -57,90 +56,231 @@ func _test_rules() -> void:
 	_check(Info.mutations.size() == 1 and Info.mutations[0].id == "rattenplage", "Mutation fehlt")
 	var a := Rules.new([1, 2, 3], 7)
 	var b := Rules.new([1, 2, 3], 7)
-	_check(a.dish == b.dish, "Gerichte hängen nicht nur von der Saat ab")
-	_check(a.dish[1] != a.dish[2] and a.dish[2] != a.dish[3], "zwei Buden mit demselben Gericht")
-	# Preis
-	_check(a.set_price(1, 8) and a.price[1] == 8, "Preis setzen")
-	_check(not a.set_price(1, 0) and not a.set_price(1, Rules.PRICE_MAX + 1) and not a.set_price(9, 5), "ungültiger Preis angenommen")
-	a.set_price(1, Rules.START_PRICE)
-	# Zutaten
-	_check(a.buy_stock(1) and a.stock[1] == Rules.START_STOCK + Rules.PACK and a.cash[1] == Rules.START_CASH - Rules.PACK_COST,
-			"Zutaten kaufen")
-	while a.buy_stock(1):
-		pass
-	_check(a.stock[1] <= Rules.MAX_STOCK and a.cash[1] >= 0.0, "Vorrat über das Maximum oder Kasse im Minus")
-	# Werbung: höchstens AD_MAX Sekunden im Voraus
-	var c := Rules.new([1, 2, 3], 8)
-	_check(c.advertise(1) and c.ad_left[1] == Rules.AD_TIME and c.cash[1] == Rules.START_CASH - Rules.AD_COST, "Werbung")
-	_check(c.advertise(1) and not c.advertise(1), "Werbung über AD_MAX hinaus")
-	_check(c.appeal(1) > c.appeal(2), "Werbung macht die Bude nicht attraktiver")
-	# Ratten
-	var r := Rules.new([1, 2, 3], 9)
+	_check(a.shop == b.shop, "Budennamen hängen nicht nur von der Saat ab")
+	_check(a.shop[1] != a.shop[2] and a.shop[2] != a.shop[3], "zwei Buden mit demselben Namen")
+	# Bedienen: richtiger Kunde, Haken, bezahlt mit Trinkgeld
+	var s := Rules.new([1, 2], 8)
+	s.queue[1].append(_customer(50, [1, 1, 0]))
+	_check(s.serve(1, 49, Rules.Item.WURST) == "", "Klick auf einen anderen Kunden zählt")
+	_check(s.serve(1, 50, Rules.Item.WURST) == "ok" and s.queue[1][0]["done"][0] == 1, "Haken fehlt")
+	_check(s.serve(1, 50, Rules.Item.POMMES) == "done" and s.queue[1].is_empty(), "Kunde nach der ganzen Bestellung noch da")
+	_check(is_equal_approx(s.cash[1], 2 * Rules.ITEM_PRICE + Rules.TIP_GREEN) and s.served[1] == 1,
+			"falsch bezahlt: %s" % s.cash[1])
+	_check(_events_of(s, "served").size() == 1, "Verkauf nicht gemeldet")
+	# Falsches Gericht: Kunde geht sauer, kein Geld
+	s.queue[1].append(_customer(51, [0, 0, 1]))
+	_check(s.serve(1, 51, Rules.Item.WURST) == "wrong" and s.queue[1].is_empty() and s.lost[1] == 1, "falsches Gericht angenommen")
+	_check(is_equal_approx(s.cash[1], 2 * Rules.ITEM_PRICE + Rules.TIP_GREEN), "Geld für falsches Gericht")
+	# Doppelt dasselbe, wenn nur eins bestellt ist: auch falsch
+	s.queue[1].append(_customer(52, [2, 0, 0]))
+	s.serve(1, 52, Rules.Item.WURST)
+	_check(s.serve(1, 52, Rules.Item.WURST) == "done", "zwei Würste nicht als eine Bestellung")
+	# Neue Kunden laufen erst zur Bude: so lange nicht bedienbar und ohne Geduldsverlust
+	var walker := s._new_customer(1.0)
+	s.queue[2].append(walker)
+	_check(s.serve(2, walker["cid"], Rules.Item.WURST) == "" and s.serve(2, walker["cid"], Rules.Item.LIMO) == ""
+			and s.serve(2, walker["cid"], Rules.Item.POMMES) == "", "Kunde bedient, bevor er da ist")
+	_step_quiet(s, Rules.WALK_IN + 0.05)
+	_check(walker["walk"] == 0.0 and walker["patience"] > Rules.PATIENCE - 0.1, "Geduld läuft schon beim Herlaufen")
+	var wanted := 0
+	for item in 3:
+		if walker["order"][item] > 0:
+			wanted = item
+	_check(s.serve(2, walker["cid"], wanted) == "done", "angekommener Kunde nicht bedienbar")
+	# Trinkgeld nach Geduld
+	_check(Rules.tip_for(0.9) == Rules.TIP_GREEN and Rules.tip_for(0.4) == Rules.TIP_YELLOW and Rules.tip_for(0.1) == 0.0,
+			"Trinkgeld folgt nicht der Geduld")
+	_check(Rules.patience_level(0.9) == 0 and Rules.patience_level(0.4) == 1 and Rules.patience_level(0.1) == 2, "Geduldsfarben")
+	# Geduld: der vorderste geht nach PATIENCE s, die anderen warten länger
+	var p := Rules.new([1, 2], 9)
+	p.queue[1].append(_customer(60, [1, 0, 0]))
+	p.queue[1].append(_customer(61, [1, 0, 0]))
+	_step_quiet(p, Rules.PATIENCE + 0.2)
+	_check(p.queue[1].size() == 1 and p.queue[1][0]["cid"] == 61 and p.lost[1] == 1, "Geduld: %s" % [p.queue[1]])
+	# Schlangen: nie länger als MAX_QUEUE, volle Buden bekommen keine Kunden
+	var q := Rules.new([1, 2, 3], 10)
+	for i in Rules.MAX_QUEUE:
+		q.queue[1].append(_customer(100 + i, [1, 0, 0], 1.0e6))
+	var before: int = q.queue[1].size()
+	for i in 20:
+		q.step(0.1, 20.0)
+	_check(q.queue[1].size() == before, "Kunde an volle Schlange")
+	_check(q.queue[2].size() + q.queue[3].size() > 0, "keine Kunden bei leeren Buden")
+	for id: int in q.queue:
+		_check(q.queue[id].size() <= Rules.MAX_QUEUE, "Schlange zu lang")
+	# Bestellungen wachsen
+	_check(q.wanted_items(1.0) == 1, "Anfangs mehr als ein Gericht")
+	var rush_sizes := 0
+	for i in 20:
+		rush_sizes += q.wanted_items(Rules.RUSH.x + 1.0)
+	_check(rush_sizes >= 40, "Ansturm ohne große Bestellungen")
+	_check(q.customers_per_second(Rules.RUSH.x + 1.0) > q.customers_per_second(10.0) * 1.4, "Ansturm ohne mehr Kunden")
+	# Ratten: kosten, laufen, Kunden fliehen zum Absender, Theke gesperrt, wegklicken, Schutz
+	var r := Rules.new([1, 2, 3], 11)
+	r.cash[1] = 20.0
 	_check(not r.send_rats(1, 1), "Ratten an sich selbst")
-	_check(r.send_rats(1, 2) and r.rats_left[2] == Rules.RAT_TIME and r.cash[1] == Rules.START_CASH - Rules.RAT_COST,
-			"Ratten schicken")
+	r.queue[2].append(_customer(70, [1, 0, 0], 1.0e6))
+	r.queue[2].append(_customer(71, [1, 0, 0], 1.0e6))
+	r.queue[2].append(_customer(72, [0, 1, 0], 1.0e6))
+	_check(r.send_rats(1, 2) and r.cash[1] == 20.0 - Rules.RAT_COST and r.incoming.has(2), "Ratten schicken")
 	_check(not r.send_rats(1, 3), "Ratten trotz Wartezeit")
-	_check(not r.send_rats(3, 2), "zweite Rattenladung in dieselbe Küche")
-	_check(r.appeal(2) < r.appeal(3) - 2.0, "Ratten vertreiben keine Kunden")
-	var stock_before: int = r.stock[2]
-	for i in 13:
-		r.step(0.25, 0.0)
-	_check(stock_before - r.stock[2] - r.sold[2] == 1, "Ratten fressen nicht eine Portion in 3 s")
-	_check(r.call_guard(2) and r.rats_left[2] == 0.0 and r.guard_left[2] == Rules.GUARD_TIME, "Kammerjäger")
-	_check(not r.call_guard(2), "Kammerjäger ohne Ratten")
-	for i in 40: # 10 s: Wartezeit vorbei, Schutz noch 5 s
-		r.step(0.25, 0.0)
-	_check(r.cooldown[1] == 0.0 and r.guard_left[2] > 0.0 and not r.send_rats(1, 2), "Ratten trotz Kammerjäger-Schutz")
-	_check(r.send_rats(1, 3), "Ratten nach der Wartezeit")
-	# Ratten verschwinden von selbst
-	for i in int(Rules.RAT_TIME / 0.25) + 2:
-		r.step(0.25, 0.0)
-	_check(r.rats_left[3] == 0.0, "Ratten bleiben ewig")
+	r.cash[3] = 50.0
+	_check(not r.send_rats(3, 2), "zweites Rudel zur selben Bude")
+	r.take_events()
+	r.step(Rules.RAT_TRAVEL + 0.05, 1.0)
+	_check(r.rats[2] == Rules.RAT_COUNT, "Ratten kommen nicht an")
+	_check(r.queue[2].is_empty(), "Kunden bleiben trotz Ratten")
+	var moved: Array = (r.queue[1] + r.queue[3]).map(func(c: Dictionary) -> int: return c["cid"])
+	_check(70 in moved and 71 in moved and 72 in moved, "Geflohene Kunden nicht woanders angestellt: %s" % [moved])
+	r.queue[2].append(_customer(73, [1, 0, 0], 1.0e6))
+	_check(r.serve(2, 73, Rules.Item.WURST) == "", "Bedienen trotz Ratten")
+	# Ratten klauen für den Absender
+	r.cash[2] = 30.0
+	var sender_before: float = r.cash[1]
+	_step_quiet(r, Rules.RAT_STEAL_EVERY * 2.0 + 0.01) # sofort, nach 0,4 s und nach 0,8 s
+	var stolen: float = 30.0 - r.cash[2]
+	_check(is_equal_approx(stolen, 3.0 * Rules.RAT_COUNT * Rules.RAT_STEAL) and is_equal_approx(r.cash[1], sender_before + stolen),
+			"Ratten klauen nicht für den Absender: %s weg, Absender %s" % [stolen, r.cash[1] - sender_before])
+	_check(r._weight(2, 0) == 0, "Neue Kunden trotz Ratten")
+	for i in Rules.RAT_COUNT:
+		_check(r.chase(2), "Ratte %d nicht weg" % (i + 1))
+	_check(r.rats[2] == 0 and not r.chase(2) and r.safe_left[2] == Rules.SAFE_TIME, "Verjagen")
+	_check(r.serve(2, 73, Rules.Item.WURST) == "done", "Nach dem Verjagen nicht bedienbar")
+	r.cooldown[3] = 0.0
+	_check(not r.send_rats(3, 2), "Ratten trotz Schutz")
+	_step_quiet(r, Rules.SAFE_TIME + 0.1)
+	_check(r.send_rats(3, 2), "Ratten nach dem Schutz")
+	# Ratten eines Abgängers kommen trotzdem an (wie wilde), klauen höchstens RAT_LOOT und ziehen dann ab
+	r.remove_player(3)
+	r.cash[2] = 100.0
+	r.step(Rules.RAT_TRAVEL + 0.05, 1.0)
+	_check(r.rats[2] == Rules.RAT_COUNT, "Ratten eines Abgängers verschwinden")
+	_step_quiet(r, 20.0)
+	_check(r.rats[2] == 0 and is_equal_approx(r.cash[2], 100.0 - Rules.RAT_LOOT), "Beute nicht begrenzt: %s" % r.cash[2])
 	# Teams: keine Ratten an Teamkameraden
-	var t := Rules.new([1, 2, 3, 4], 10, { 1: 0, 2: 0, 3: 1, 4: 1 })
+	var t := Rules.new([1, 2, 3, 4], 12, { 1: 0, 2: 0, 3: 1, 4: 1 })
+	t.cash[1] = 50.0
 	_check(not t.send_rats(1, 2) and t.send_rats(1, 3), "Ratten im Team")
-	# Kunden: billig verkauft mehr, Wucher verkauft fast nichts
-	var m := Rules.new([1, 2, 3, 4], 11)
-	m.set_price(1, 3)
-	m.set_price(2, 5)
-	m.set_price(3, 5)
-	m.set_price(4, 12)
-	var sold := _simulate(m, 120.0)
-	_check(sold[1] > sold[2] and sold[1] > sold[3], "Billigbude verkauft nicht am meisten: %s" % [sold])
-	_check(sold[4] * 5 < sold[2], "Wucherbude verkauft zu viel: %s" % [sold])
-	_check(m.rep[1] > 0.0 and m.rep[4] <= 0.0, "Ruf folgt den Preisen nicht: %s" % [m.rep])
-	var total := 0
-	for id: int in sold:
-		total += sold[id]
-	var expected := 120.0 * (Rules.CUSTOMERS_BASE + 4 * Rules.CUSTOMERS_PER_STAND) * (1.0 + (Rules.RUSH_FACTOR - 1.0) * 30.0 / 120.0)
-	_check(total > expected * 0.6 and total <= expected + 1.0, "Kundenzahl %d, erwartet bis %.0f" % [total, expected])
-	# Alle viel zu teuer: die Kunden gehen heim
-	var w := Rules.new([1, 2], 12)
-	w.set_price(1, 12)
-	w.set_price(2, 12)
-	var greedy := _simulate(w, 60.0)
-	_check(greedy[1] + greedy[2] < 60.0 * (Rules.CUSTOMERS_BASE + 2 * Rules.CUSTOMERS_PER_STAND) * 0.5,
-			"Kunden kaufen trotz Wucher überall: %s" % [greedy])
-	# Leerer Vorrat: niemand kauft dort
-	var e := Rules.new([1, 2], 13)
-	e.stock[1] = 0
-	for i in 40:
-		e.step(0.25, 0.0)
-	_check(e.sold[1] == 0 and e.sold[2] > 0, "Verkauf ohne Vorrat")
-	# Rattenplage
-	var p := Rules.new([1, 2, 3], 14, {}, true)
-	_check(p.rat_cost() == Rules.PLAGUE_RAT_COST, "Rattenplage: Ratten nicht billiger")
-	var plagued := 0
-	for i in int(Rules.PLAGUE_EVERY / 0.25) + 1:
-		for event: Dictionary in p.step(0.25, 0.0):
-			plagued += int(event["type"] == "plague")
-	_check(plagued == 1, "Rattenplage: %d wilde Ratten in %d s" % [plagued, Rules.PLAGUE_EVERY])
+	# Rattenplage: billiger und alle PLAGUE_EVERY s ein wildes Rudel zur längsten Schlange
+	var w := Rules.new([1, 2, 3], 13, {}, true)
+	_check(w.rat_cost() == Rules.PLAGUE_RAT_COST, "Rattenplage: Ratten nicht billiger")
+	w.queue[3].append(_customer(80, [1, 0, 0], 1.0e6))
+	w.queue[3].append(_customer(81, [1, 0, 0], 1.0e6))
+	var wild: Array = []
+	var time := 0.0
+	while time < Rules.PLAGUE_EVERY + 0.05:
+		w.step(0.05, 0.0)
+		time += 0.05
+		wild.append_array(_events_of(w, "rats_sent"))
+	_check(wild.size() == 1 and wild[0]["id"] == 3 and wild[0]["from"] == 0, "Rattenplage: %s" % [wild])
+	# Zustand für die Clients
+	var e := Rules.new([1, 2], 14)
+	e.queue[1].append(_customer(90, [2, 0, 1]))
+	e.queue[1][0]["done"] = PackedInt32Array([1, 0, 0])
+	e.queue[1].append(_customer(91, [0, 3, 0], Rules.PATIENCE / 2.0))
+	var line := Rules.line_of(e.books()[1])
+	_check(line.size() == 2 and line[0]["cid"] == 90 and line[0]["order"] == PackedInt32Array([2, 0, 1])
+			and line[0]["done"] == PackedInt32Array([1, 0, 0]) and is_equal_approx(line[1]["patience"], 0.5),
+			"Schlange kommt nicht heil an: %s" % [line])
+	_check(Rules.line_of(e.books()[2]).is_empty() and Rules.line_of(PackedFloat32Array()).is_empty(), "leere Schlange")
+	# Rattenziel: der Reichste, nie Teamkamerad, nie schon verseucht
+	var books := {
+		1: _row(10, 0, 1), 2: _row(30, 0, 2), 3: _row(50, 0, 3), 4: _row(99, 1, 4),
+	}
+	_check(Rules.best_rat_target(1, books, {}) == 3, "Rattenziel nicht der Reichste")
+	_check(Rules.best_rat_target(3, books, {}) == 2, "Rattenziel des Reichsten nicht der Zweite")
+	_check(Rules.best_rat_target(1, books, { 1: 0, 3: 0 }) == 2, "Rattenziel im eigenen Team")
+	_check(Rules.best_rat_target(3, { 3: _row(1, 0, 0) }, {}) == 0, "Rattenziel ohne Gegner")
 	# Abgang
-	p.remove_player(2)
-	_check(not p.has_player(2) and not p.books().has(2), "Abgang bleibt im Markt")
-	for i in 200:
-		p.step(0.25, 0.0) # darf nicht abstürzen
+	e.remove_player(2)
+	_check(not e.has_player(2) and not e.books().has(2), "Abgang bleibt im Markt")
+	for i in 100:
+		e.step(0.25, 30.0) # darf nicht abstürzen
 	_check(Hud.money(1234.4) == "1.234 T", "Geldanzeige: " + Hud.money(1234.4))
+
+
+## Zeile wie books() mit Kasse, Ratten und Schlangenlänge.
+func _row(cash: float, rats: int, length: int) -> PackedFloat32Array:
+	var row := PackedFloat32Array()
+	row.resize(Rules.Col.SLOTS)
+	row[Rules.Col.CASH] = cash
+	row[Rules.Col.RATS] = rats
+	row[Rules.Col.QUEUE] = length
+	return row
+
+
+## Nur Zeit vergehen lassen, ohne neue Kunden.
+func _step_quiet(rules: Rules, seconds: float) -> void:
+	var t := 0.0
+	while t < seconds:
+		rules._spawn = -1000.0
+		rules.step(0.05, 0.0)
+		t += 0.05
+	rules._spawn = 0.0
+
+
+## Spielt eine Minute nur mit den Regeln: Spieler bedienen alle delay[id] Sekunden ein Gericht
+## (0: tut nichts). Liefert die Kassen.
+func _play(delays: Dictionary, seed_value: int, rats_by: int = 0) -> Dictionary:
+	var rules := Rules.new(delays.keys(), seed_value)
+	var timers := {}
+	for id: int in delays:
+		timers[id] = delays[id]
+	var t := 0.0
+	var rat_timer := 5.0
+	while t < 60.0:
+		rules.step(0.05, t)
+		for id: int in delays:
+			if delays[id] <= 0.0:
+				continue
+			timers[id] -= 0.05
+			if timers[id] > 0.0:
+				continue
+			timers[id] += delays[id]
+			if rules.rats[id] > 0:
+				rules.chase(id)
+				continue
+			var line: Array = rules.queue[id]
+			if line.is_empty():
+				continue
+			var order: PackedInt32Array = line[0]["order"]
+			var done: PackedInt32Array = line[0]["done"]
+			for item in 3:
+				if done[item] < order[item]:
+					rules.serve(id, line[0]["cid"], item)
+					break
+		if rats_by != 0:
+			rat_timer -= 0.05
+			if rat_timer <= 0.0:
+				rat_timer = 4.0
+				var target := Rules.best_rat_target(rats_by, rules.books(), {})
+				if target != 0:
+					rules.send_rats(rats_by, target)
+		rules.take_events()
+		t += 0.05
+	return rules.moneys()
+
+
+func _test_balance() -> void:
+	var fast_total := 0.0
+	var slow_total := 0.0
+	var idle_total := 0.0
+	for seed_value in 5:
+		var money := _play({ 1: 0.35, 2: 1.2, 3: 0.0 }, 100 + seed_value)
+		fast_total += money[1]
+		slow_total += money[2]
+		idle_total += money[3]
+	_check(fast_total > slow_total * 1.5, "Schnelle verdienen nicht klar mehr: %d gegen %d" % [fast_total, slow_total])
+	_check(idle_total == 0.0, "Nichtstun bringt Geld: %d" % idle_total)
+	# Gleich schnelle: wer Ratten schickt, verdient mehr
+	var rat_total := 0.0
+	var plain_total := 0.0
+	for seed_value in 5:
+		var money := _play({ 1: 0.5, 2: 0.5, 3: 0.5 }, 200 + seed_value, 1)
+		rat_total += money[1]
+		plain_total += (money[2] + money[3]) / 2.0
+	_check(rat_total > plain_total * 1.05, "Ratten lohnen sich nicht: %d gegen %d" % [rat_total, plain_total])
+	print("Bilanz: schnell %d, langsam %d, mit Ratten %d, ohne %d (je 5 Minuten)" % [fast_total, slow_total, rat_total, plain_total])
 
 
 func _start_game(ids: Array[int], teams: Array = [], mutation := "") -> void:
@@ -178,90 +318,134 @@ func _test_round() -> void:
 	_check(hud.visible, "Oberfläche nach dem Start unsichtbar")
 	_check(rules.plague, "Mutation kommt nicht im Markt an")
 	_check(_game._stands.size() == 3 and _game._characters.size() == 3, "Buden oder Figuren fehlen")
-	# Klicks: Preis, Zutaten, Werbung
-	hud._price_buttons[1].pressed.emit()
-	_check(rules.price[ME] == Rules.START_PRICE + 1, "Preisklick kommt nicht an")
-	hud._stock_button.pressed.emit()
-	_check(rules.stock[ME] == Rules.START_STOCK + Rules.PACK, "Zutatenklick kommt nicht an")
-	hud._ad_button.pressed.emit()
-	_check(rules.ad_left[ME] > 0.0, "Werbeklick kommt nicht an")
-	_check(hud._news_lines[0].text.contains("Werbung"), "Werbung nicht gemeldet")
+	_check(_game.record_variant() == "1 Minute", "eigener Rekord für die neue Fassung fehlt")
+	# Bedienen per Knopf, mit Vorhersage
+	rules.queue[ME].clear()
+	rules.queue[ME].append(_customer(9001, [1, 0, 1], 1.0e6))
 	_tick(1.0)
-	_check(_game._books[ME][Rules.Col.PRICE] == Rules.START_PRICE + 1, "Stand nicht verteilt")
-	_check(hud._price_label.text == "%d T" % (Rules.START_PRICE + 1), "Preis nicht angezeigt")
-	# Ratten per Klick auf die Rangliste
-	var row := -1
-	for i in hud._rank_ids.size():
-		if hud._rank_ids[i] == 2:
-			row = i
-	_check(row >= 0 and not hud._rank_rats[row].disabled, "Rattenknopf für Spieler 2 fehlt oder ist aus")
-	if row >= 0:
-		hud._rank_rats[row].pressed.emit()
-	_check(rules.rats_left[2] > 0.0, "Rattenklick kommt nicht an")
+	_check(hud._tiles[0].visible and hud._tiles[1].visible and not hud._tiles[2].visible, "Bestellung nicht als Kacheln")
+	_check(_game._customers.has(9001), "Kunde nicht im Bild")
+	var saved_rpc: bool = rules.queue[ME][0]["done"][0] == 0
+	hud.serve_buttons[Rules.Item.WURST].pressed.emit()
+	_check(saved_rpc and rules.queue[ME][0]["done"][0] == 1, "Klick kommt nicht an")
+	_check(hud._tiles[0].done, "Haken nicht sofort zu sehen")
+	hud.serve_buttons[Rules.Item.LIMO].pressed.emit()
+	_check(rules.queue[ME].is_empty() and rules.cash[ME] >= 2 * Rules.ITEM_PRICE, "Bestellung nicht bezahlt")
+	_check(_game._customers.get(9001) == null and _game._departed.has(9001), "bedienter Kunde bleibt stehen")
+	# Falsches Gericht
+	rules.queue[ME].append(_customer(9002, [0, 1, 0], 1.0e6))
+	_tick(1.1)
+	var lost_before: int = rules.lost[ME]
+	hud.serve_buttons[Rules.Item.WURST].pressed.emit()
+	_check(rules.lost[ME] == lost_before + 1 and rules.queue[ME].is_empty(), "falsches Gericht per Knopf angenommen")
+	# Ratten per Knopf an den Reichsten
+	rules.cash[ME] = 50.0
+	rules.cooldown[ME] = 0.0
+	for id: int in [2, 3]:
+		rules.rats[id] = 0
+		rules.safe_left[id] = 0.0
+		rules.incoming.erase(id)
+		rules.raid.erase(id)
+		rules.queue[id].clear()
+	rules.cash[2] = 10.0
+	rules.cash[3] = 40.0
+	rules.queue[3].append(_customer(9003, [1, 0, 0], 1.0e6))
+	rules.queue[3].append(_customer(9004, [1, 0, 0], 1.0e6))
+	_tick(1.2)
+	_check(not hud.rat_button.disabled and hud._rat_target == 3 and hud.rat_button.text.contains("Name3"),
+			"Rattenknopf: %s / %s" % [hud.rat_button.text, hud._rat_target])
+	hud.rat_button.pressed.emit()
+	_check(rules.incoming.has(3) and rules.incoming[3]["from"] == ME, "Rattenklick kommt nicht an")
+	_check(not _game._runners.is_empty(), "Ratten laufen nicht sichtbar über den Platz")
 	_check(hud._news_lines[0].text.contains("Ratten"), "Ratten nicht gemeldet")
-	_tick(1.25)
-	_check(_game._stands[2]._rats[0].visible, "Ratten an der Bude unsichtbar")
+	var time := 1.3
+	while rules.incoming.has(3):
+		_tick(time)
+		time += 0.1
+	_check(rules.rats[3] == Rules.RAT_COUNT and _game._stands[3]._rats[0].visible, "Ratten an der Bude unsichtbar")
+	_check(not rules.queue[3].any(func(c: Dictionary) -> bool: return c["cid"] == 9004), "Kunde trotz Ratten geblieben")
+	var cash_before: float = rules.cash[ME]
+	for i in 5:
+		time += 0.1
+		_tick(time)
+	_check(rules.cash[ME] > cash_before and _game._hud._feedback.text.contains("geklaut"), "Klauen nicht zu sehen: %s" % _game._hud._feedback.text)
+	# Eigene Ratten: Warnung, ein roter Knopf statt drei, wegklicken
+	rules.rats[ME] = Rules.RAT_COUNT
+	_tick(time)
+	_check(hud._warning.visible and hud.chase_button.visible and not hud.serve_buttons[0].visible, "Rattenanzeige fehlt")
+	for i in Rules.RAT_COUNT:
+		hud.chase_button.pressed.emit()
+	_check(rules.rats[ME] == 0, "Verjagen per Knopf kommt nicht an")
+	_tick(time + 0.1)
+	_check(not hud.chase_button.visible and hud.serve_buttons[0].visible, "Knöpfe nach dem Verjagen nicht zurück")
 	# Klickbremse
-	var actions_before: int = _game._actions[ME]
+	rules.rats[ME] = 30
 	_game._budget[ME] = _game.ACTIONS_PER_SECOND
 	for i in 30:
-		_game._rpc_action(Hud.Action.PRICE, 1 + i % 12)
-	var done: int = _game._actions[ME] - actions_before
-	_check(done == int(_game.ACTIONS_PER_SECOND), "Klickbremse: %d von 30 Klicks angenommen" % done)
-	rules.set_price(ME, 4)
-	# Eigene Ratten: Warnung und Kammerjäger
-	rules.rats_left[ME] = 5.0
-	rules.guard_left[ME] = 0.0
-	_tick(1.5)
-	_check(hud._warning.visible and not hud._guard_button.disabled, "keine Rattenwarnung oder Kammerjäger aus")
-	hud._guard_button.pressed.emit()
-	_check(rules.rats_left[ME] == 0.0, "Kammerjäger-Klick kommt nicht an")
+		_game._rpc_action(Hud.Action.CHASE, 0, 0)
+	_check(rules.rats[ME] == 30 - int(_game.ACTIONS_PER_SECOND), "Klickbremse: %d Ratten übrig" % rules.rats[ME])
+	rules.rats[ME] = 0
 	# Kunden laufen (nur Bild)
-	var t := 2.0
-	while t < 30.0:
+	var t := 3.0
+	while t < 20.0:
 		_tick(t)
-		t += 0.25
+		t += 0.1
 	_check(not _game._customers.is_empty(), "keine Kunden zu sehen")
-	_check(rules.sold[ME] > 0, "nichts verkauft")
+	var spots := 0
+	for id: int in _game._books:
+		for entry: Dictionary in Rules.line_of(_game._books[id]):
+			spots += int(_game._customers.has(entry["cid"]) or _game._departed.has(entry["cid"]))
+	var waiting := 0
+	for id: int in rules.queue:
+		waiting += rules.queue[id].size()
+	_check(spots == waiting, "Kunden im Bild passen nicht zu den Schlangen: %d/%d" % [spots, waiting])
 	# Abgang: wird nicht mehr gewertet, Rest läuft weiter
 	_game.on_player_left(3)
 	_check(not rules.has_player(3), "Abgang bleibt im Markt")
-	_game._move_customers(0.5)
 	_tick(_game.MARKET_TIME)
 	_check(not _ranking.is_empty() and _ranking.back().has(3), "Wertung fehlt oder Abgang vorn: %s" % [_ranking])
 	var money: Dictionary = rules.moneys()
 	var first: int = _ranking[0][0]
 	_check(money[first] >= money[2 if first == 1 else 1], "Reichster nicht vorn")
 	_check(_game.get_record_entries().size() == 2, "Rekorde nicht gemeldet: %s" % [_game.get_record_entries()])
-	_check(hud._stock_button.disabled and hud._rank_rats[0].disabled, "nach Schluss noch Klicks möglich")
+	_check(hud.serve_buttons[0].disabled and hud.rat_button.disabled, "nach Schluss noch Klicks möglich")
 
 
 func _test_teams() -> void:
 	var ids: Array[int] = [1, 2, 3, 4]
 	await _start_game(ids, [[1, 3], [2, 4]])
-	var hud: Control = _game._hud
-	for i in hud._rank_ids.size():
-		if hud._rank_ids[i] == 3:
-			_check(hud._rank_rats[i].disabled, "Rattenknopf beim Teamkameraden aktiv")
-		if hud._rank_ids[i] == 2:
-			_check(not hud._rank_rats[i].disabled, "Rattenknopf beim Gegner aus")
-	_game._rpc_action(Hud.Action.RATS, 3)
-	_check(_game._rules.rats_left[3] == 0.0, "Ratten an Teamkameraden angenommen")
-	_game._rules.cash[1] = 500.0
+	var rules: Rules = _game._rules
+	rules.cash[1] = 50.0
+	rules.queue[3].append(_customer(9100, [1, 0, 0], 1.0e6))
+	rules.queue[3].append(_customer(9101, [1, 0, 0], 1.0e6))
+	_tick(1.0)
+	_check(_game._hud._rat_target != 3, "Rattenknopf zielt auf den Teamkameraden")
+	_game._rpc_action(Hud.Action.RATS, 3, 0)
+	_check(not rules.incoming.has(3), "Ratten an Teamkameraden angenommen")
+	rules.cash[1] = 500.0
 	_tick(_game.MARKET_TIME)
 	_check(_ranking.size() == 2 and _ranking[0].has(1) and _ranking[0].has(3), "Team mit mehr Geld nicht vorn: %s" % [_ranking])
 
 
 func _test_layout() -> void:
+	for count in [12, 6, 2]:
+		await _layout(count)
+
+
+## Mit count Spielern passt alles ins Bild (die Kamera rückt mit wenigen Buden näher).
+func _layout(count: int) -> void:
 	get_window().size = Vector2i(1280, 720)
 	var ids: Array[int] = []
-	for i in 12:
+	for i in count:
 		ids.append(i + 1)
 	await _start_game(ids)
-	for i in 8:
-		_tick(1.0 + i)
-	_game._hud.add_news("Spieler mit Name12 schickt Spieler mit Name11 Ratten in die Küche!")
-	_game._rules.rats_left[ME] = 5.0
+	var rules: Rules = _game._rules
+	for id: int in rules.queue:
+		rules.queue[id].clear()
+		for k in Rules.MAX_QUEUE:
+			rules.queue[id].append(_customer(id * 100 + k, [1, 1, 1], 1.0e6))
+	_game._hud.add_news("Spieler mit Name12 hetzt Spieler mit Name11 Ratten auf den Hals!")
+	rules.incoming[ME] = { "left": 1.0, "from": 2 }
 	_tick(9.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -274,15 +458,18 @@ func _test_layout() -> void:
 			_check(screen.grow(1.0).encloses(node.get_global_rect()), "ragt hinaus: %s %s" % [node.name, node.get_global_rect()])
 		if node is PanelContainer:
 			panels.append(node.get_global_rect())
-	_check(panels.size() == 2, "Anzeigen fehlen: %d" % panels.size())
+	_check(panels.size() == 2, "%d Spieler: Anzeigen fehlen: %d" % [count, panels.size()])
 	_check(not panels[0].intersects(panels[1]), "Anzeigen überlappen")
+	for button: Button in _game._hud.serve_buttons:
+		_check(button.size.x >= 180 and button.size.y >= 60, "Knopf zu klein: %s" % button.size)
 	var camera: Camera3D = _game.get_node("Camera")
 	for id: int in _game._characters:
 		var figure: Node3D = _game._characters[id]
 		var stand: Node3D = _game._stands[id]
 		for point: Vector3 in [figure.global_position + Vector3.UP * 1.7, stand.to_global(Vector3(0, 0, 0.7)),
-				stand.to_global(Vector3(0, 3.3, 0.25))]:
+				stand.to_global(Vector3(0, 3.3, 0.25)), stand.queue_spot(0) + Vector3.UP * 2.0,
+				stand.queue_spot(Rules.MAX_QUEUE - 1) + Vector3.UP * 1.0]:
 			var p := camera.unproject_position(point)
-			_check(screen.has_point(p) and not camera.is_position_behind(point), "Bude %d nicht im Bild: %s" % [id, p])
+			_check(screen.has_point(p) and not camera.is_position_behind(point), "%d Spieler: Bude %d nicht im Bild: %s" % [count, id, p])
 			for rect in panels:
-				_check(not rect.has_point(p), "Bude %d hinter der Anzeige: %s" % [id, p])
+				_check(not rect.has_point(p), "%d Spieler: Bude %d hinter der Anzeige: %s %s" % [count, id, p, point])
