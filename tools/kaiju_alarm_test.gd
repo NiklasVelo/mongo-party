@@ -3,9 +3,11 @@ extends Node
 ##   godot --headless --path . res://tools/kaiju_alarm_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]
 ## Geprüft: Anmeldung, Stadt (Saat, Straßen frei, Startplätze), Trefferzylinder, Schüsse (Treffer,
-## Abklingzeit, Häuser im Weg), Prankenhieb, Atomstrahl, Stampfen, Zertrampeln, Rückkehr, Panzer,
-## Jet (Treibstoff, Zielhilfe), Mecha (zu dritt, mit weniger Soldaten weniger), Sieg und Niederlage,
-## Zeitablauf, Verlassen, Bots (Soldat schießt, Monster reißt Häuser ein), 12 Spieler.
+## Abklingzeit, Häuser im Weg), Prankenhieb, Atomstrahl, Stampfen, Zertrampeln, Rückkehr, Panzer
+## (Leuchten und Hinweis, Einsteigen, Fahren mit der Panzer-Vorlage, Lackierung, Aussteigen in der
+## alten Richtung, Lebensbalken blitzt), Flugzeug (Skin des Spielers, Abheben, Zielhilfe, Treibstoff,
+## Absturz), Mecha (allein entern, aussteigen), Sieg und Niederlage, Zeitablauf, Verlassen, Bots
+## (Soldat schießt, Panzer- und Flugzeug-Bot treffen, Monster reißt Häuser ein), 12 Spieler.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/kaiju_alarm/kaiju_alarm.tscn")
@@ -13,6 +15,9 @@ const Kaiju := preload("res://minigames/kaiju_alarm/kaiju_alarm.gd")
 const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
 const PLAYERS := 12
 const SEED := 12345
+const TankVehicle := preload("res://minigames/shared/tank/tank_vehicle.gd")
+## Ein Flugzeug aus der Kosmetik (assets/kosmetik/), das Spieler 1 im Test trägt
+const PLANE_SKIN := "flieger_dreidecker"
 
 var _failed := 0
 var _checks := 0
@@ -44,9 +49,10 @@ func _ready() -> void:
 	await _test_leaving()
 	await _test_bot_soldier()
 	await _test_bot_monster()
+	await _test_bot_vehicles()
 	await _test_twelve()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 17, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 18, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -160,7 +166,7 @@ func _test_city() -> void:
 		_check(seen.size() == count, "%d Spieler: Startplätze doppelt" % count)
 		_check(spots[count - 1] == Rules.MONSTER_SPAWN, "Monster nicht am Monsterplatz")
 	_check(Rules.monster_hp(11) > Rules.monster_hp(1) * 4.0, "Lebenspunkte wachsen nicht mit der Armee")
-	_check(Rules.mecha_crew(1) == 1 and Rules.mecha_crew(2) == 2 and Rules.mecha_crew(11) == 3, "Mecha-Mannschaft")
+	_check(Rules.MECHA_BOARD_RANGE > Rules.MECHA_PAD_RADIUS and Rules.JET_BOARD_RANGE >= Rules.BOARD_RANGE, "Reichweite zum Einsteigen")
 	_check(Rules.destruction(city, alive) == 0.0, "heile Stadt nicht bei 0 %")
 	# Bot-Wegpunkt: um ein Haus herum über eine Kreuzung
 	var house := Rules.building_box(city[0])
@@ -362,26 +368,77 @@ func _test_tank() -> void:
 	var game := _start(4, 2)
 	_park(game, [1, 2, 3])
 	_put(game, 2, Vector3(0, 0, -76))
+	var own := game._avatars.local_avatar
+	# Freier Panzer in Reichweite leuchtet grün, das Schild zeigt die Taste
+	_put(game, 1, Rules.TANK_SPOTS[0] + Vector3(2, 0, 0))
+	await _frames(2)
+	var parked: Node3D = game._tank_nodes[0]
+	var mesh: MeshInstance3D = parked.find_children("*", "MeshInstance3D", true, false)[0]
+	_check(game._board_key == "tank0", "Panzer in Reichweite nicht erkannt (%s)" % game._board_key)
+	_check(mesh.material_overlay == TankVehicle.glow_material(), "Panzer leuchtet nicht")
+	_check("einsteigen" in (game._parked_labels["tank0"] as Label3D).text, "Schild ohne Hinweis")
+	_check("einsteigen" in game._hint_label.text, "kein Hinweis unten")
+	_put(game, 1, Rules.TANK_SPOTS[0] + Vector3(0, 0, -12))
+	await _frames(2)
+	_check(game._board_key == "" and mesh.material_overlay == null, "Leuchten geht nicht aus")
 	_put(game, 1, Rules.TANK_SPOTS[0] + Vector3(2, 0, 0))
 	game._server_interact(1)
 	_check(game._unit[1] == Rules.Unit.TANK and game._tanks[0]["driver"] == 1, "kein Einsteigen")
-	_check(game._vehicle_nodes.has(1) and not game._tank_nodes[0].visible, "Panzer nicht an der Figur")
-	_check(game._avatars.local_avatar.speed_factor == Rules.UNIT_SPEED[Rules.Unit.TANK], "Panzertempo")
+	_check(game._vehicle_nodes.get(1) is TankVehicle and not game._tank_nodes[0].visible, "Panzer nicht an der Figur")
+	_check(not own.is_physics_processing() and own.get_node_or_null(^"TankHull") != null, "Panzer fährt nicht selbst")
 	_put(game, 3, Rules.TANK_SPOTS[0])
 	game._server_interact(3)
 	_check(game._unit[3] == Rules.Unit.FOOT, "zwei in einem Panzer")
+	# Fahren: Gas gibt Schwung nach vorn, lenken dreht die Wanne, der Turm folgt dem Ziel für sich
+	var tank: TankVehicle = game._vehicle_nodes[1]
+	_put(game, 1, Vector3(-60, 0, 86))
+	own.facing = -PI / 2.0 # nach Osten
+	own.controls_enabled = true
+	Input.action_press(&"move_forward")
+	await _physics(90)
+	_check(own.global_position.x > -60.0 + 4.0 and absf(own.global_position.z - 86.0) < 0.5,
+			"Panzer fährt nicht geradeaus (%s)" % own.global_position.snappedf(0.1))
+	_check(tank.drive.speed > 5.0, "Panzer nimmt keinen Schwung auf (%.1f)" % tank.drive.speed)
+	Input.action_release(&"move_forward")
+	Input.action_press(&"move_left")
+	await _physics(30)
+	Input.action_release(&"move_left")
+	_check(own.facing > -PI / 2.0 + 0.3, "Panzer lenkt nicht (%.2f)" % own.facing)
+	_check(absf(wrapf(tank.rotation.y - own.facing, -PI, PI)) < 0.01, "Modell dreht nicht mit")
+	# Turm und Lage gehen an die anderen (für fremde Panzer)
+	_check(game._local_pose(own, Rules.Unit.TANK) == Vector2(tank.drive.turret_yaw, tank.drive.barrel_pitch), "Lage des Turms")
+	game._rpc_pose_of(3, 0.7, 0.2)
+	_check(game._pose[3].is_equal_approx(Vector2(0.7, 0.2)), "fremde Turmlage nicht übernommen")
+	# Lackierung: wählbar, Unsinn wird Standard, bleibt beim Neubau mit Turmlage
+	tank.drive.turret_yaw = 0.4
+	game._server_tank_skin(1, "wald")
+	_check(game._skin_of(1) == "wald" and tank.skin == "wald", "Lackierung nicht gewechselt")
+	_check(absf(tank.get_node("Body/Turret").rotation.y - 0.4) < 0.01, "Turm nach dem Umlackieren verdreht")
+	game._server_tank_skin(1, "gibtsnicht")
+	_check(game._skin_of(1) == "standard", "unbekannte Lackierung angenommen")
 	# Panzer trifft stärker
 	_put(game, 1, Vector3(0, 0, -30))
 	var hp := game._monster_hp
 	var aim := Rules.aim_angles(Vector3(0, 2.0, -30), Vector3(0, 8, -76))
 	game._server_fire(1, aim.x, aim.y)
 	_check(is_equal_approx(game._monster_hp, hp - Rules.UNIT_DAMAGE[Rules.Unit.TANK]), "Kanone trifft nicht")
-	# Aussteigen: Panzer bleibt stehen
+	_check(game._hp_flash > 0.9, "Lebensbalken blitzt nicht auf")
+	var color := game._hp_fill.color
+	game._update_hud(0.05)
+	_check(game._hp_fill.color != Kaiju.HP_COLOR and game._hp_fill.color.r > color.r * 0.5, "Lebensbalken ändert die Farbe nicht")
+	_check(game._hp_trail.size.x > game._hp_fill.size.x, "kein heller Rest für den Schaden")
+	# Aussteigen: Panzer bleibt in seiner Richtung stehen, man steht daneben
+	own.facing = 1.0
 	game._server_interact(1)
 	_check(game._unit[1] == Rules.Unit.FOOT and game._tanks[0]["driver"] < 0, "kein Aussteigen")
 	_check(game._tanks[0]["pos"].distance_to(Vector3(0, 0, -30)) < 0.5 and game._tank_nodes[0].visible, "Panzer nicht abgestellt")
+	_check(is_equal_approx(game._tanks[0]["yaw"], 1.0) and is_equal_approx(game._tank_nodes[0].rotation.y, 1.0), "Panzer verliert seine Richtung")
+	_check(own.global_position.distance_to(Vector3(0, 0, -30)) > 2.0, "beim Aussteigen im Panzer stehen geblieben")
+	_check(own.is_physics_processing() and own.get_node_or_null(^"TankHull") == null, "nach dem Aussteigen noch Panzer")
 	# Zerstört: kommt später in der Basis wieder
+	_put(game, 1, Vector3(0, 0, -30))
 	game._server_interact(1)
+	_check(game._unit[1] == Rules.Unit.TANK and is_equal_approx(own.facing, 1.0), "Einsteigen in alter Richtung")
 	game._protect_until.clear()
 	_put(game, 2, Vector3(0, 0, -36))
 	for k in 4:
@@ -396,55 +453,84 @@ func _test_tank() -> void:
 
 
 func _test_jet() -> void:
+	# Wer einsteigt, fliegt sein eigenes Flugzeug aus der Kosmetik
+	NetworkManager.players[1]["cosmetics"] = { "plane": PLANE_SKIN }
 	var game := _start(3, 2)
 	_park(game, [1, 2])
-	_put(game, 2, Vector3(-40, 0, 0))
+	_put(game, 2, Vector3(0, 0, 0)) # auf dem Platz in der Mitte
+	_check((game._jet_nodes[0] as Biplane).model == "", "geparktes Flugzeug nicht Standard")
 	_put(game, 1, Rules.JET_SPOTS[0] + Vector3(2, 0, 0))
+	await _frames(2)
+	_check(game._board_key == "jet0", "Flugzeug in Reichweite leuchtet nicht")
 	game._server_interact(1)
-	_check(game._unit[1] == Rules.Unit.JET and game._jets[0]["driver"] == 1, "kein Jet")
+	_check(game._unit[1] == Rules.Unit.JET and game._jets[0]["driver"] == 1, "kein Flugzeug")
+	var plane := game._vehicle_nodes.get(1) as Biplane
+	_check(plane != null and plane.model == PLANE_SKIN, "Flugzeug ohne Skin des Spielers")
 	var own := game._avatars.local_avatar
-	_check(not own.is_physics_processing(), "Jet fällt herunter")
-	own.global_position = Vector3(-75, Rules.JET_Y, 0)
-	game._jet_heading = -PI / 2.0
-	await _physics(10)
-	_check(own.global_position.x > -75.0 and own.global_position.y > 20.0, "Jet fliegt nicht")
+	own.controls_enabled = false # ohne Maus: geradeaus
+	_check(not own.is_physics_processing() and own.hide_model, "Figur nicht im Flugzeug")
+	_check(plane and plane.get_children().filter(func(c: Node) -> bool: return c is StaticBody3D and c.collision_layer != 0).is_empty(),
+			"Trefferzonen stören die Häuser")
+	var start := own.global_position
+	await _physics(40)
+	_check(own.global_position.x > start.x + 10.0 and own.global_position.y > start.y + 2.0,
+			"Flugzeug hebt nicht ab (%s)" % own.global_position.snappedf(0.1))
+	_check(game._unit[1] == Rules.Unit.JET, "beim Start abgestürzt")
 	# Raketen suchen das Monster, wenn es vorn ist, sonst nicht
-	_put(game, 1, Vector3(-75, Rules.JET_Y, 0))
+	_put(game, 1, Vector3(0, Rules.JET_Y, 45))
 	var hp := game._monster_hp
-	game._server_fire(1, -PI / 2.0, 0.0)
-	_check(game._monster_hp < hp, "Jet-Rakete trifft nicht")
+	game._server_fire(1, 0.0, 0.0)
+	_check(game._monster_hp < hp, "Rakete trifft nicht")
 	game._elapsed += 1.0
 	hp = game._monster_hp
-	game._server_fire(1, PI / 2.0, 0.0)
-	_check(game._monster_hp == hp, "Jet trifft nach hinten")
+	game._server_fire(1, PI, 0.0)
+	_check(game._monster_hp == hp, "Flugzeug trifft nach hinten")
+	# Lage geht an die anderen
+	var pose := game._local_pose(own, Rules.Unit.JET)
+	var euler := game._flight.basis.get_euler()
+	_check(pose.is_equal_approx(Vector2(euler.x, euler.z)), "Lage des Flugzeugs")
 	# Treibstoff alle: landen, aussteigen
 	game._fuel[1] = 0.05
 	game._tick_units(0.1)
-	_check(game._unit[1] == Rules.Unit.FOOT and own.is_physics_processing(), "Jet landet nicht")
-	_check(not game._jets[0]["ready"], "Jet sofort wieder bereit")
+	_check(game._unit[1] == Rules.Unit.FOOT and own.is_physics_processing() and not own.hide_model, "Flugzeug landet nicht")
+	_check(not game._jets[0]["ready"], "Flugzeug sofort wieder bereit")
 	game._elapsed += 4.0
 	game._tick_units(0.1)
-	_check(game._jets[0]["ready"], "Jet kommt nicht wieder")
+	_check(game._jets[0]["ready"], "Flugzeug kommt nicht wieder")
+	# Absturz in ein Haus: Flugzeug kaputt, Pilot erwischt
+	_put(game, 1, Rules.JET_SPOTS[0])
+	game._server_interact(1)
+	own.controls_enabled = false
+	var house := _house(game, Vector3.ZERO)
+	var box := Rules.building_box(game._city[house])
+	own.global_position = box.get_center() + Vector3(0, 0, box.size.z * 0.5 + 8.0)
+	game._flight_time = 10.0
+	game._protect_until.clear()
+	game._flight.basis = Basis() # nach -Z, auf das Haus zu
+	await _physics(30)
+	_check(game._unit[1] == Rules.Unit.DOWN and not game._jets[0]["ready"], "Flugzeug fliegt durch Häuser")
+	_check(Rules.plane_crashes(game._city, game._srv_hp, Vector3(-80, 0.3, 0), Vector3(40, 0, 0)), "Boden zählt nicht")
+	_check(Rules.plane_crashes(game._city, game._srv_hp, Vector3(40, 10, 1), Vector3(40, 0, 0)), "Monster zählt nicht")
+	_check(not Rules.plane_crashes(game._city, game._srv_hp, Vector3(-80, 30, 0), Vector3(40, 0, 0)), "Absturz in der Luft")
 	await _stop(game)
+	NetworkManager.players[1]["cosmetics"] = {}
 	_done.append("jet")
 
 
 func _test_mecha() -> void:
 	var game := _start(6, 2)
-	_park(game, [1, 2, 3, 4])
+	_park(game, [1, 2])
 	_put(game, 2, Vector3(0, 0, -76))
-	_put(game, 1, Rules.MECHA_PAD + Vector3(1, 0, 0))
-	_put(game, 3, Rules.MECHA_PAD + Vector3(-1, 0, 0))
-	for k in 40:
-		game._tick_mecha_pad(0.1)
-	_check(game._mecha["driver"] < 0, "Mecha startet mit zwei von drei")
-	game._elapsed += 1.0
-	_put(game, 4, Rules.MECHA_PAD + Vector3(0, 0, 1))
-	for k in 30:
-		game._elapsed += 0.1
-		game._tick_mecha_pad(0.1)
-	_check(game._mecha["driver"] == 1 and game._unit[1] == Rules.Unit.MECHA, "Mecha startet nicht (Pilot %d)" % game._mecha["driver"])
+	# Allein einsteigen
+	_put(game, 1, Rules.MECHA_PAD + Vector3(3, 0, 0))
+	await _frames(2)
+	_check(game._board_key == "mecha", "Mecha in Reichweite leuchtet nicht")
+	game._server_interact(1)
+	_check(game._mecha["driver"] == 1 and game._unit[1] == Rules.Unit.MECHA, "Mecha lässt sich nicht allein entern")
 	_check(game._avatars.local_avatar.collision_mask & 4 == 0, "Mecha bleibt an Häusern hängen")
+	_put(game, 3, Rules.MECHA_PAD)
+	game._server_interact(3)
+	_check(game._unit[3] == Rules.Unit.FOOT, "zwei im Mecha")
 	# Faustschlag nur aus der Nähe
 	_put(game, 1, Vector3(0, 0, -50))
 	var hp := game._monster_hp
@@ -454,19 +540,32 @@ func _test_mecha() -> void:
 	game._elapsed += 2.0
 	game._server_fire(1, PI, 0.0)
 	_check(is_equal_approx(game._monster_hp, hp - Rules.UNIT_DAMAGE[Rules.Unit.MECHA]), "Faust trifft nicht")
+	# Aussteigen: Mecha geht zurück auf die Plattform
+	game._server_interact(1)
+	_check(game._unit[1] == Rules.Unit.FOOT and game._mecha["driver"] < 0 and not game._mecha["ready"], "kein Aussteigen aus dem Mecha")
+	game._elapsed += Rules.MECHA_RETURN + 0.5
+	game._tick_units(0.1)
+	_check(game._mecha["ready"] and game._mecha_node.visible, "Mecha kommt nicht zurück")
+	# Im Haus aussteigen: man landet daneben auf der Straße
+	_put(game, 1, Rules.MECHA_PAD + Vector3(0, 0, 2))
+	game._server_interact(1)
+	_check(game._unit[1] == Rules.Unit.MECHA, "Mecha nach der Rückkehr nicht frei")
+	var house := _house(game, Vector3.ZERO)
+	var inside: Vector3 = game._city[house]["pos"]
+	_put(game, 1, inside)
+	game._server_interact(1)
+	var out := game._avatars.local_avatar.global_position
+	_check(game._unit[1] == Rules.Unit.FOOT and not Rules.inside_building(game._city, game._srv_hp, out, 0.5),
+			"im Haus ausgestiegen (%s)" % out.snappedf(0.1))
+	game._elapsed += Rules.MECHA_RETURN + 0.5
+	game._tick_units(0.1)
 	# Kaputt: Pilot raus, Mecha kommt später wieder
-	game._hurt_unit(1, 10000.0)
-	_check(game._unit[1] == Rules.Unit.DOWN and not game._mecha["ready"], "Mecha nicht kaputt")
-	await _stop(game)
-	# Mit nur zwei Soldaten reichen zwei
-	game = _start(3, 2)
-	_put(game, 2, Vector3(0, 0, -76))
-	_put(game, 1, Rules.MECHA_PAD + Vector3(1, 0, 0))
-	_put(game, 3, Rules.MECHA_PAD + Vector3(-1, 0, 0))
-	for k in 30:
-		game._elapsed += 0.1
-		game._tick_mecha_pad(0.1)
-	_check(game._mecha["driver"] > 0, "zwei Soldaten starten den Mecha nicht")
+	_put(game, 3, Rules.MECHA_PAD)
+	game._server_interact(3)
+	_check(game._unit[3] == Rules.Unit.MECHA, "zweiter Pilot kommt nicht rein")
+	game._protect_until.clear()
+	game._hurt_unit(3, 10000.0)
+	_check(game._unit[3] == Rules.Unit.DOWN and not game._mecha["ready"], "Mecha nicht kaputt")
 	await _stop(game)
 	_done.append("mecha")
 
@@ -574,6 +673,35 @@ func _test_bot_monster() -> void:
 	_check(game.event_counts["haus"] >= 2, "Monster-Bot reißt keine Häuser ein")
 	await _stop(game)
 	_done.append("bot_monster")
+
+
+## Bots im Panzer und im Flugzeug: fahren bzw. fliegen das Monster an und treffen.
+func _test_bot_vehicles() -> void:
+	for u in [Rules.Unit.TANK, Rules.Unit.JET]:
+		var game := _start(3, 2)
+		var own := game._avatars.local_avatar
+		own.bot = true
+		own.bot_brain = game._bot_brain
+		own.face_camera = false
+		_put(game, 3, Vector3(60, 0, 88))
+		_put(game, 2, Vector3(0, 0, -20))
+		if u == Rules.Unit.TANK:
+			_put(game, 1, Rules.TANK_SPOTS[0])
+		else:
+			_put(game, 1, Rules.JET_SPOTS[0])
+		game._server_interact(1)
+		_check(game._unit[1] == u, "Bot steigt nicht ein (%d)" % u)
+		var start := own.global_position
+		Engine.time_scale = 4.0
+		for k in 100:
+			await get_tree().create_timer(0.25, true, false, false).timeout
+			if game._damage[1] > 0.0 or game._unit[1] != u:
+				break
+		Engine.time_scale = 1.0
+		print("%s-Bot: von %s nach %s, Schaden %.0f" % [Rules.UNIT_NAMES[u], start.snappedf(0.1), own.global_position.snappedf(0.1), game._damage[1]])
+		_check(game._damage[1] > 0.0, "%s-Bot trifft nicht (bei %s, Einheit %d)" % [Rules.UNIT_NAMES[u], own.global_position.snappedf(0.1), game._unit[1]])
+		await _stop(game)
+	_done.append("bot_fahrzeuge")
 
 
 func _test_twelve() -> void:

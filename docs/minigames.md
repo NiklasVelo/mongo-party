@@ -1566,35 +1566,58 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   durch alles bis zum Boden, 12 s), Leertaste Stampfen (Fußsoldaten bis 10 m, Fahrzeuge und Häuser bis
   16 m, 6 s). Durchs Haus laufen zerstört es langsam (12 je Sekunde). Lebenspunkte 400 + 300 je Soldat.
 - **Armee:** Soldaten schießen mit dem Gewehr (4 Schaden, 0,4 s, 70 m; Häuser halten Schüsse auf).
-  E (Benutzen) steigt in einen **Panzer** (Basis im Süden, 2, ab 6 Soldaten 3; 80 Lebenspunkte,
-  Kanone 20 Schaden alle 1,6 s) oder einen **Jet** (Flugfeld im Südwesten, 2; fliegt in 30 m Höhe immer
-  vorwärts, die Maus lenkt, Raketen 12 Schaden suchen sich das Monster, wenn es vorn liegt; 22 s
-  Treibstoff, dann landet er von selbst). Der **Mecha** auf der Plattform im Südosten startet, wenn
-  bis zu drei Soldaten zu Fuß (bei weniger Soldaten alle) 2,5 s zugleich draufstehen; Pilot ist, wer
-  am längsten draufsteht. Er hat 220 Lebenspunkte, läuft durch Häuser und schlägt aus 15 m für 35 zu.
-  Fußsoldaten und Jets fallen beim ersten Treffer, Panzer und Mecha nach ihren Lebenspunkten. Wer
+  Jedes Fahrzeug entert man **allein** mit E (Benutzen); ein freies Fahrzeug in Reichweite leuchtet
+  grün (`TankVehicle.highlight`), sein Schild und die Hinweiszeile zeigen „E: einsteigen“
+  (`_boardable_near`, dieselbe Regel auf Server und Client). E steigt auch wieder aus.
+  - **Panzer** (Basis im Süden, 2, ab 6 Soldaten 3; 80 Lebenspunkte, Kanone 20 Schaden alle 1,6 s): die
+    Panzer-Vorlage ([`docs/panzer.md`](panzer.md)). W/S Gas mit Schwung (bis 12 m/s, rückwärts 6),
+    A/D drehen die Wanne (auch im Stand), der Turm dreht mit begrenztem Tempo zur Maus, das Rohr hebt
+    sich mit. Geschossen wird, wohin das Rohr gerade zeigt (grüner Kreis), nicht wohin die Kamera
+    schaut. R (Nachladen) wechselt die Lackierung (Oliv, Wald, Wüste, Winter, Nacht, Tiger,
+    Spielerfarbe); ohne Wahl hat jeder Spieler eine feste. Die gewählte bleibt für die nächsten
+    Runden (nur im Speicher). Abgestellte Panzer behalten Platz und Richtung, man steigt daneben aus.
+  - **Flugzeug** (Flugfeld im Südwesten, 2): fliegt wie im Minispiel „Flieger“
+    (`minigames/shared/plane_flight.gd`, Drehraten aus `flieger.gd`, Tempo 15–32 m/s für die kleine
+    Karte): Die Maus zeigt den Kurs (Kamerablick), das Flugzeug nickt, giert und rollt selbst dorthin,
+    W/S Gas, A/D rollen. Geparkt steht der Standard-Doppeldecker; wer einsteigt, fliegt **sein
+    Flugzeug aus der Kosmetik** (`Biplane`, Platz „plane“, wie im Flieger, mit seiner Figur im Cockpit).
+    Raketen 12 Schaden suchen sich das Monster, wenn es vorn liegt; 30 s Treibstoff, dann landet es von
+    selbst. Boden, Häuser und das Monster selbst bringen es zum Absturz (meldet der Pilot, 1,5 s nach dem
+    Start nicht). Außerhalb der Karte oder über 75 m fliegt der Autopilot zurück.
+  - **Mecha** (Plattform im Südosten): 220 Lebenspunkte, läuft durch Häuser, schlägt aus 15 m für 35 zu.
+    Nach dem Aussteigen steht er 5 s später wieder auf der Plattform.
+  Fußsoldaten und Flugzeuge fallen beim ersten Treffer, Panzer und Mecha nach ihren Lebenspunkten. Wer
   fällt, ist 5 s später zu Fuß zurück in der Basis (danach 2 s unverwundbar). Kaputte Fahrzeuge
-  kommen wieder (Panzer 20 s, Jet 15 s, Mecha 35 s).
+  kommen wieder (Panzer 20 s, Flugzeug 15 s, Mecha 35 s).
+- **Lebensbalken des Monsters:** blitzt bei jedem Treffer hell auf und wackelt kurz, ein heller Rest
+  zeigt den gerade verlorenen Teil und läuft langsam nach.
 - **Sieg:** Ist die Hälfte der Stadt (nach Lebenspunkten) kaputt, gewinnt das Monster; fällt es,
   gewinnt die Armee gemeinsam (alle teilen den ersten Platz, das Monster ist Letzter). Gewinnt das
   Monster, kommt die Armee nach Schaden am Monster dahinter. Zeitlimit 150 s + 5 s je Spieler über
   zwei; läuft es ab, gewinnt, wer seinem Ziel näher ist (Anteil zerstörter Stadt am Ziel gegen
   Anteil verlorener Lebenspunkte). Rekord: meister Schaden eines Soldaten (je Besetzung).
-- **Netzwerk:** Laufen ist client-autoritativ (`AvatarSync`, ohne Vorhersage), Jets fliegt der eigene
-  Rechner selbst (Physik der Figur aus). Der Server prüft jeden Schuss und jeden Angriff (Abklingzeit,
+- **Netzwerk:** Laufen, Fahren und Fliegen sind client-autoritativ (`AvatarSync`: Position und
+  Richtung, ohne Vorhersage; im Panzer und im Flugzeug ist die Physik der Figur aus, das Spiel bewegt
+  sie selbst). Dazu meldet der Fahrer 10-mal je Sekunde unzuverlässig Turm und Rohr bzw. Nase und
+  Rollen des Flugzeugs (`_rpc_pose`, nur Optik, der Server reicht es weiter). Die Lackierung geht
+  zuverlässig über den Server an alle (`_rpc_tank_skin`). Der Server prüft jeden Schuss und jeden Angriff (Abklingzeit,
   Einheit, Reichweite, Häuser im Weg) mit den zuletzt gemeldeten Positionen und rechnet allen Schaden.
   Häuser gehen gebündelt 10-mal je Sekunde als ganze Lebenspunkte an alle, dazu Schüsse, Angriffe,
   Einheitswechsel (mit Sprung an eine Stelle beim Einsteigen und bei der Rückkehr) und der Zustand
   der Fahrzeuge.
 - **Bots** (`--bot`): Das Monster läuft zum nächsten großen Haus und haut darauf, stampft, wenn Armee
-  nah ist, und brennt mit dem Strahl Jets, Panzer und den Mecha oder eine Häuserreihe weg. Soldaten
-  starten zuerst den Mecha, steigen in freie Panzer und Jets und suchen sich sonst einen Platz im
-  Ring um das Monster mit freier Sicht (nicht bei den anderen), laufen über die Straßenkreuzungen
-  dorthin und schießen. Zu nah am Monster laufen sie weg. Reaktion und Zielfehler nach `--bot-staerke`.
+  nah ist, und brennt mit dem Strahl Flugzeuge, Panzer und den Mecha oder eine Häuserreihe weg.
+  Soldaten entern zuerst den freien Mecha, steigen in freie Panzer und Flugzeuge und suchen sich sonst
+  einen Platz im Ring um das Monster mit freier Sicht (nicht bei den anderen), laufen bzw. fahren über
+  die Straßenkreuzungen dorthin und schießen (im Panzer erst, wenn der Turm herumgeschwenkt ist).
+  Flugzeug-Bots fliegen in 34 m Höhe an, drehen kurz vor dem Monster ab und setzen neu an. Zu nah am
+  Monster laufen sie weg. Reaktion und Zielfehler nach `--bot-staerke`.
 - Tests: `godot --headless --path . res://tools/kaiju_alarm_test.tscn` (Anmeldung, Stadt und Straßen,
-  Trefferzylinder, Schüsse und Häuser im Weg, Hieb, Strahl, Stampfen, Zertrampeln, Rückkehr, Panzer,
-  Jet, Mecha zu dritt und mit weniger Soldaten, Sieg, Niederlage, Zeitablauf, Verlassen, beide Bots,
-  12 Spieler) und über das Netz `tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]`
+  Trefferzylinder, Schüsse und Häuser im Weg, Hieb, Strahl, Stampfen, Zertrampeln, Rückkehr, Panzer
+  mit Leuchten, Fahren, Lackierung und Aussteigen, Lebensbalken, Flugzeug mit Skin des Spielers,
+  Abheben, Absturz und Treibstoff, Mecha allein, Sieg, Niederlage, Zeitablauf, Verlassen, Bots zu Fuß,
+  im Panzer, im Flugzeug und als Monster, 12 Spieler), die Panzer-Vorlage selbst in
+  `tools/panzer_vorlage_test.tscn` und über das Netz `tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]`
   (Server und Bots: dasselbe Monster und dieselbe Stadt, gleich viele Schüsse, Treffer, Angriffe,
   eingestürzte Häuser und Einheitswechsel, derselbe Ausgang).
 

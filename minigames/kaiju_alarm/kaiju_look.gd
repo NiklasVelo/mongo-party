@@ -1,7 +1,7 @@
 extends RefCounted
-## Optik von „Kaiju-Alarm“: Stadt, Basis, Flugfeld, Panzer, Jets, Mecha und die Verkleidung des
-## Monsters. Alles aus einfachen Formen im Code (keine Dateien). Die Häuser bekommen einen
-## Kollisionskasten auf Ebene HOUSE_LAYER: Soldaten laufen dagegen, Monster und Mecha hindurch.
+## Optik von „Kaiju-Alarm“: Stadt, Basis, Flugfeld, Mecha und die Verkleidung des Monsters (Panzer:
+## Panzer-Vorlage minigames/shared/tank/, Flugzeuge: Biplane aus „Flieger“). Alles aus einfachen
+## Formen im Code (keine Dateien). Die Häuser bekommen einen Kollisionskasten auf Ebene HOUSE_LAYER: Soldaten laufen dagegen, Monster und Mecha hindurch.
 
 const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
 
@@ -9,7 +9,6 @@ const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
 const HOUSE_LAYER := 4
 const HOUSE_COLORS: Array[Color] = [Color(0.86, 0.8, 0.68), Color(0.72, 0.78, 0.84), Color(0.9, 0.7, 0.6),
 		Color(0.78, 0.84, 0.7), Color(0.95, 0.88, 0.62), Color(0.7, 0.68, 0.74)]
-const OLIVE := Color(0.36, 0.42, 0.24)
 const STEEL := Color(0.55, 0.58, 0.62)
 const DARK := Color(0.16, 0.17, 0.19)
 ## Name der angehängten Fahrzeug-Knoten an der Figur
@@ -185,50 +184,6 @@ static func make_rubble(building: Dictionary) -> Node3D:
 		var chunk := box(root, Vector3(rng.randf_range(1.2, 2.6), rng.randf_range(0.5, 1.4), rng.randf_range(1.2, 2.6)),
 				Vector3(rng.randf_range(-2.2, 2.2), 0.3, rng.randf_range(-2.2, 2.2)), mat)
 		chunk.rotation = Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3))
-	return root
-
-
-## Panzer (Wanne, Ketten, Turm, Rohr); Blickrichtung -Z. Der Turm heißt „Turret“.
-static func make_tank(color: Color) -> Node3D:
-	var root := Node3D.new()
-	var hull := SurfaceMaterial.make(OLIVE, SurfaceMaterial.Kind.STONE)
-	box(root, Vector3(2.6, 0.9, 3.8), Vector3(0, 0.75, 0), hull)
-	var tracks := flat(DARK)
-	box(root, Vector3(0.6, 0.8, 4.0), Vector3(-1.45, 0.45, 0), tracks)
-	box(root, Vector3(0.6, 0.8, 4.0), Vector3(1.45, 0.45, 0), tracks)
-	var turret := Node3D.new()
-	turret.name = "Turret"
-	turret.position = Vector3(0, 1.45, 0.3)
-	root.add_child(turret)
-	box(turret, Vector3(1.8, 0.6, 1.9), Vector3.ZERO, hull)
-	var barrel := cylinder(turret, 0.13, 2.6, Vector3(0, 0.05, -2.1), flat(DARK), 8)
-	barrel.rotation.x = PI / 2.0
-	box(turret, Vector3(1.82, 0.14, 0.5), Vector3(0, 0.25, 0.6), flat(color)) # Streifen in Spielerfarbe
-	return root
-
-
-## Jet (Rumpf, Flügel, Leitwerk); Blickrichtung -Z.
-static func make_jet(color: Color) -> Node3D:
-	var root := Node3D.new()
-	var skin := SurfaceMaterial.make(STEEL, SurfaceMaterial.Kind.STONE)
-	var body := cylinder(root, 0.6, 7.0, Vector3(0, 1.2, 0), skin, 10)
-	body.rotation.x = PI / 2.0
-	var nose := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 0.6
-	cone.height = 1.6
-	cone.radial_segments = 10
-	nose.mesh = cone
-	nose.rotation.x = -PI / 2.0
-	nose.position = Vector3(0, 1.2, -4.3)
-	nose.material_override = skin
-	root.add_child(nose)
-	box(root, Vector3(7.0, 0.15, 2.2), Vector3(0, 1.1, 0.6), skin)
-	box(root, Vector3(2.8, 0.12, 1.2), Vector3(0, 1.3, 3.1), skin)
-	box(root, Vector3(0.14, 1.6, 1.4), Vector3(0, 2.0, 3.0), flat(color))
-	box(root, Vector3(0.9, 0.5, 1.6), Vector3(0, 1.75, -1.6), flat(Color(0.3, 0.45, 0.6))) # Kanzel
-	box(root, Vector3(7.02, 0.16, 0.4), Vector3(0, 1.1, 1.5), flat(color))
 	return root
 
 
