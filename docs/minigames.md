@@ -1599,6 +1599,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Teamkameraden trifft. Sie weichen Geschossen seitlich aus, meiden Minen, fahren über das Raster
   (Breitensuche) zum nächsten Gegner, halten Abstand und legen ab und zu eine Mine. Reaktion und
   Zielfehler nach `--bot-staerke`.
+- Zielhilfe: Eine Linie zeigt die Flugbahn samt Abprallern (`Rules.preview()`, rechnet mit derselben `trace()`
+  wie das echte Geschoss); sie wird rot, wenn der Schuss den eigenen Panzer träfe. Nur lokal, kein Netzverkehr.
 - Tests: `godot --headless --path . res://tools/mongo_panzer_test.tscn` (Karten für 2 bis 12 Spieler,
   Abprallen genau zweimal und an Ecken, Treffer = raus, eigener Schuss, Teams, Zusammenstoß,
   Schussgrenzen, Minen mit Scharfwerden, Kisten, Kette und Selbstzündung, Mine per Schuss, Punkte,

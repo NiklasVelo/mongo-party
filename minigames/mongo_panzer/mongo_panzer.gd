@@ -39,6 +39,9 @@ const MAX_BULLETS := 5
 const FIRE_COOLDOWN := 0.3
 ## So lange trifft das eigene Geschoss den Schützen noch nicht (es verlässt gerade das Rohr)
 const OWN_GRACE := 0.25
+## Farben der Flugbahn-Vorschau (normal, und wenn der Schuss den eigenen Panzer träfe)
+const PREVIEW_COLOR := Color(1.0, 1.0, 1.0, 0.45)
+const PREVIEW_COLOR_SELF := Color(1.0, 0.15, 0.1, 0.85)
 const BULLET_LIFE := 12.0
 ## Zwei Geschosse, die sich so nahe kommen, löschen sich aus
 const BULLET_CLASH := 0.3
@@ -109,6 +112,10 @@ var _ended_shots: Dictionary = {}
 var _status_label: Label
 var _center_label: Label
 var _hint_label: Label
+## Vorschau der eigenen Flugbahn (nur lokal, kein Netzverkehr)
+var _preview_mesh: ImmediateMesh
+var _preview_node: MeshInstance3D
+var _preview_mat: StandardMaterial3D
 var _score_label: Label
 var _ammo_label: Label
 var _feed: VBoxContainer
@@ -222,6 +229,7 @@ func _physics_process(delta: float) -> void:
 			_aim_broadcast = 0.1
 			rpc_clients(&"_rpc_aims", _aims)
 	_local_tick(delta)
+	_update_preview()
 
 
 # --- Gruppen (Spieler solo, Teams im Team-Modus) -----------------------------------
@@ -1044,6 +1052,44 @@ func _try_fire() -> bool:
 		_spawn_bullet(-_shot_seq, own.player_id, pos, Rules.dir_of(_aim))
 	rpc_server(&"_rpc_fire", pos, _aim, _shot_seq)
 	return true
+
+
+## Zielhilfe: Linie der Flugbahn samt Abprallern; rot, wenn der Schuss den eigenen Panzer träfe.
+func _update_preview() -> void:
+	var own := _avatars.local_avatar if _avatars else null
+	var show := own != null and not own.bot and _state == State.FIGHT and _own_alive() \
+			and _camera != null and not GameManager.local_menu_open
+	var start := Vector3.ZERO
+	if show:
+		start = _muzzle(_aim)
+		show = _rules.line_of_sight(own.global_position, start)
+	if not show:
+		if _preview_node:
+			_preview_node.visible = false
+		return
+	if _preview_node == null:
+		_preview_mesh = ImmediateMesh.new()
+		_preview_mat = StandardMaterial3D.new()
+		_preview_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_preview_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_preview_mat.no_depth_test = true
+		_preview_mat.albedo_color = PREVIEW_COLOR
+		_preview_node = MeshInstance3D.new()
+		_preview_node.mesh = _preview_mesh
+		_preview_node.material_override = _preview_mat
+		_preview_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_preview_node.top_level = true
+		_effects.add_child(_preview_node)
+	var res := _rules.preview(start, Rules.dir_of(_aim), BULLET_SPEED * BULLET_LIFE,
+			own.global_position, HIT_RADIUS, OWN_GRACE * BULLET_SPEED)
+	_preview_mat.albedo_color = PREVIEW_COLOR_SELF if res["hits_self"] else PREVIEW_COLOR
+	_preview_mesh.clear_surfaces()
+	_preview_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+	for point: Vector3 in res["points"]:
+		_preview_mesh.surface_add_vertex(point)
+	_preview_mesh.surface_end()
+	_preview_node.global_transform = Transform3D.IDENTITY
+	_preview_node.visible = true
 
 
 func _try_mine() -> bool:
