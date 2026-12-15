@@ -293,7 +293,7 @@ func _drive(delta: float) -> void:
 		input = {
 			"throttle": Input.get_action_strength("move_forward") - Input.get_action_strength("move_back"),
 			"steer": Input.get_action_strength("move_left") - Input.get_action_strength("move_right"),
-			"jump": Input.is_action_just_pressed("jump"),
+			"jump": Input.is_action_just_pressed("aim"), # rechte Maustaste; die Leertaste schaltet die Ballkamera
 			"boost": Input.is_action_pressed("dash") or Input.is_action_pressed("primary"),
 		}
 	var events := _car.step(input, delta, _arena)
@@ -1002,7 +1002,7 @@ func _play_ball_hit(pos: Vector3, approach: float) -> void:
 # --- Kamera und HUD --------------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("interact") and _own:
+	if event.is_action_pressed("jump") and _own:
 		_ball_cam = not _ball_cam
 		_show_message("Ballkamera an" if _ball_cam else "Ballkamera aus", 0.8)
 
@@ -1102,7 +1102,7 @@ func _update_hud(delta: float) -> void:
 			var goals: int = _goals.get(id, 0)
 			lines.append("[color=#%s]%s%s%s[/color]" % [color, mark, get_player_name(id), "  ⚽ %d" % goals if goals > 0 else ""])
 	_board.text = "[right]%s[/right]" % "\n".join(lines)
-	_hint_label.text = Keybinds.fill("{move_forward.1}/{move_back.1} Gas/Bremse (in der Luft: kippen) · {move_left.1}/{move_right.1} lenken · {jump} springen, zweimal: Salto · {dash} Boost · {interact} Ballkamera") \
+	_hint_label.text = Keybinds.fill("{move_forward.1}/{move_back.1} Gas/Bremse (in der Luft: kippen) · {move_left.1}/{move_right.1} lenken · {aim} springen, zweimal: Salto · {dash} Boost · {jump} Ballkamera") \
 			if _own and (_phase == Phase.KICKOFF and _kickoff_serial <= 1 or _game_time - _time_left < 8.0) else ""
 
 

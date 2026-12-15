@@ -1879,9 +1879,10 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   sagt „Unterzahl: mehr Boost, schwerer“.
 - **Steuerung** (Standardtasten, alles über die InputMap, also mit der Tastenbelegung der Spieler):
   **W/S** Gas und Bremse/rückwärts (in der Luft: Nase kippen), **A/D** lenken (in der Luft: drehen),
-  **Leertaste** springen, ein zweites Mal in der Luft mit Richtung = Salto in diese Richtung (Schub),
-  ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft schiebt er in
-  Richtung der Nase), **E** Ballkamera an/aus, **Mausrad gedrückt** nach hinten schauen.
+  **rechte Maustaste** (`aim`) springen, ein zweites Mal in der Luft mit Richtung = Salto in diese
+  Richtung (Schub), ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft
+  schiebt er in Richtung der Nase), **Leertaste** (`jump`) zwischen Ball- und Autokamera umschalten,
+  **Mausrad gedrückt** nach hinten schauen.
 - **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 42 + 2,5 m je Spieler, Länge 62 + 3,5 m,
   Torbreite 16 + 0,4 m), Glaswände mit abgeschrägten Ecken, Decke bei 22 m, Tore 8,5 m hoch und 6,5 m
   tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
