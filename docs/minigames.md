@@ -181,10 +181,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Mutation **„Flak“** (20 %, `minigames/flieger/flak.gd`): drei 8,8-cm-Flakgeschütze am Boden
   (Kreuzlafette, Schild, langes Rohr, Sandsackring) schießen alle 3 bis 4,5 s auf ein zufälliges
   Flugzeug in 650 m Umkreis, ab 6 s nach dem Start. Der Server zielt mit Vorhalt auf den aktuellen
-  Kurs und stellt den Zünder auf die Flugzeit (Granate 300 m/s): Die Granate platzt dort, wo das
+  Kurs und stellt den Zünder auf die Flugzeit (Granate 210 m/s): Die Granate platzt dort, wo das
   Flugzeug geradeaus wäre, gestreut um 7 m + 0,3 × Tempo und in der Höhe (kann auch darunter
   platzen). Wer langsam und geradeaus fliegt, wird erwischt; Kurven und Tempo helfen. Schaden
-  höchstens 14 direkt an der Wolke, bis 24 m weniger (Störfeuer), für alle Teams. Alle sehen das
+  höchstens 21 direkt an der Wolke, bis 24 m weniger (Störfeuer), für alle Teams. Alle sehen das
   Rohr schwenken, Mündungsfeuer, Rückstoß, und die Sprengwolke: Blitz, dann schwarze Wolke, die
   im Wind zerfasert. Wer daran stirbt oder kurz danach abstürzt, steht im Verlauf als „Von der
   Flak abgeschossen“. Test: Server mit `--minigame flieger --mutation flak`.
@@ -1297,7 +1297,7 @@ Ideenliste vom 13.12.2026.
   2,5 s Nachladen; geschossen werden darf auch im Flug (das Tempo wird ersetzt), etwa um sich aus dem
   Sog zu retten.
 - **Arena** (`billard_space.gd`, ohne Autoloads): Sonne in der Mitte (Radius 2,2), Bande als Ring
-  (Radius 18, Abprall 0,8), drei Planeten auf festen Kreisbahnen (Radius 5, 10,4 und 15,2; der
+  (Radius 18), die kräftig zurückfedert (senkrecht 115 % des Tempos, mindestens 3, nie über das Höchsttempo 16), drei Planeten auf festen Kreisbahnen (Radius 5, 10,4 und 15,2; der
   äußere andersherum), die mit der Spielzeit wandern, Monde abprallen lassen (auch liegende anschubsen)
   und selbst etwas anziehen.
 - **Kleine Runden** (`SMALL_ROUNDS`, `Space.configure(Spielerzahl)` in `setup`): Mit 2 bis 4 Spielern
@@ -1966,7 +1966,7 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 - **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten
   beiden mit je einem Flugzeug weniger), abwechselnd
   aus Ost und West, leicht schräg. Bomber (zweimotorig, 10 Treffer, 3 Punkte) fliegen im Keil auf
-  150–250 m, jede dritte Welle sind es Jäger (4 Treffer, 2 Punkte, schneller, schlingern). Bahnen
+  150–250 m, jede dritte Welle sind es Jäger (4 Treffer, 4 Punkte, schneller, schlingern). Bahnen
   sind Funktionen der Spielzeit; ohne Licht sind sie fast schwarz und matt, kaum mehr als ein
   Schattenriss vor Mond und Wolken mit ganz schwach glimmenden Auspuffflammen, aber zu hören (3D-Motorbrummen). Im Lichtkegel leuchtet die Haut
   silbrig auf (für **alle** Teams, Licht hilft also auch dem Gegner). Wer an der Flak sitzt, sieht
@@ -1986,9 +1986,11 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   Stützstellen): weicher Rand, längs gesehen hell, Vorwärtsstreuung (gegen die Lampe heller), Dunst
   schluckt mit der Entfernung, ziehende Schwaden. So ist der Kegel von jeder Seite rund, auch am
   Glas und an der Spitze. Dazu ein echtes `SpotLight3D` und ein Blendfleck, wenn man in die Lampe schaut.
+- **Licht-Bonus:** War das Flugzeug beim Abschuss im Licht eines Teamkameraden (nicht des
+  Schützen selbst), gibt es `Rules.LIGHT_BONUS` = 2 Punkte extra (Bomber 5, Jäger 6).
 - **Richten:** mit den Bewegungstasten wie an den Handrädern: **A/D** schwenken, **W/S** heben und
   senken, **rechte Maustaste** gedrückt fein. Das Gerät läuft mit Trägheit an und aus (Flak flott,
-  Scheinwerfer träge); die Handräder drehen sich mit, dazu Kurbelgeräusch. Bots richten weiter auf
+  Scheinwerfer träger, 1,12/0,8 rad/s); die Handräder drehen sich mit, dazu Kurbelgeräusch. Bots richten weiter auf
   ein Ziel.
 - **Schein-Flak:** Alle paar Sekunden schießt jenseits der Wälder eine unsichtbare Batterie einen
   Feuerstoß (Leuchtspuren, ferner Knall) auf einen Verband oder ins Blaue. Jeder Rechner würfelt

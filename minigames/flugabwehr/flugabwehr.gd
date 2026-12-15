@@ -32,11 +32,11 @@ const MAX_REWIND := 0.4
 ## Feinrichten (rechte Maustaste): so viel langsamer
 const FINE := 0.3
 ## Richtgeschwindigkeit (rad/s) und Beschleunigung (rad/s²): Die Flak dreht flott, der schwere
-## Scheinwerfer träge.
+## Scheinwerfer träge (aber 60 % flotter als früher: 0,7/0,5 rad/s, 2,2 rad/s²).
 const FLAK_SPEED := Vector2(1.35, 1.0)
 const FLAK_ACCEL := 7.0
-const LIGHT_SPEED := Vector2(0.7, 0.5)
-const LIGHT_ACCEL := 2.2
+const LIGHT_SPEED := Vector2(1.12, 0.8)
+const LIGHT_ACCEL := 3.52
 const MAX_TRACERS := 512
 const MOON_DIR := Vector3(0.42, 0.38, -0.82)
 
@@ -776,17 +776,23 @@ func _server_hit(plane: int, t: float, station: int) -> void:
 	_rules.shoot_down(plane, t)
 	var shooter: int = _rules.stations[station]["id"]
 	_kills[shooter] = _kills.get(shooter, 0) + 1
-	_team_score[team] += Rules.points(p["kind"])
-	# Wer hatte das Flugzeug im Licht?
+	# Wer hatte das Flugzeug im Licht? Licht eines Teamkameraden bringt Zusatzpunkte.
 	var spotters: Array[int] = []
+	var gain := Rules.points(p["kind"])
+	var bonus := false
 	var pos: Vector3 = p["down_pos"]
 	for i in _rules.stations.size():
 		if _rules.stations[i]["role"] == Rules.Role.LIGHT:
 			var dir := Rules.aim_dir(_aim_target[i].x, _aim_target[i].y)
 			if _rules.stations[i]["id"] >= 0 and Rules.lit_amount(_rules.light_origin(i), dir, pos, Rules.KINDS[p["kind"]]["radius"]) > 0.0:
 				spotters.append(_rules.stations[i]["id"])
-	rpc_clients(&"_rpc_down", plane, t, team, shooter, spotters, _team_score)
-	_on_down(plane, t, team, shooter, spotters)
+				if _rules.stations[i]["team"] == team and _rules.stations[i]["id"] != shooter:
+					bonus = true
+	if bonus:
+		gain += Rules.LIGHT_BONUS
+	_team_score[team] += gain
+	rpc_clients(&"_rpc_down", plane, t, team, shooter, spotters, _team_score, gain)
+	_on_down(plane, t, team, shooter, spotters, gain)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -804,12 +810,12 @@ func _rpc_hit(plane: int, hp: int, t: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_down(plane: int, t: float, team: int, shooter: int, spotters: Array, scores: Array) -> void:
+func _rpc_down(plane: int, t: float, team: int, shooter: int, spotters: Array, scores: Array, gain: int) -> void:
 	if plane < 0 or plane >= _rules.planes.size():
 		return
 	_rules.shoot_down(plane, t)
 	_team_score.assign(scores)
-	_on_down(plane, t, team, shooter, spotters)
+	_on_down(plane, t, team, shooter, spotters, gain)
 
 
 func _on_hit(plane: int, hp: int, t: float) -> void:
@@ -821,7 +827,7 @@ func _on_hit(plane: int, hp: int, t: float) -> void:
 	_plane_models[plane].set_damage(hp, Rules.KINDS[_rules.planes[plane]["kind"]]["hp"])
 
 
-func _on_down(plane: int, t: float, team: int, shooter: int, spotters: Array) -> void:
+func _on_down(plane: int, t: float, team: int, shooter: int, spotters: Array, gain: int) -> void:
 	if _plane_models.is_empty():
 		return
 	var kind: int = _rules.planes[plane]["kind"]
@@ -830,7 +836,7 @@ func _on_down(plane: int, t: float, team: int, shooter: int, spotters: Array) ->
 	_burst(pos, 9.0)
 	Sfx.play_at("flak_treffer", pos, 6.0, 220.0, 0.1, 0.8)
 	_update_scores()
-	var text := "%s holt einen %s runter (+%d)" % [get_player_name(shooter), Rules.KINDS[kind]["name"], Rules.points(kind)]
+	var text := "%s holt einen %s runter (+%d)" % [get_player_name(shooter), Rules.KINDS[kind]["name"], gain]
 	if not spotters.is_empty():
 		text += ", im Licht von " + ", ".join(spotters.map(get_player_name))
 	_add_feed(text, Teams.team_color(team) if is_team_mode() else Color.WHITE)

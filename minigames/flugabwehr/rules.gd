@@ -52,7 +52,7 @@ const LIGHT_PITCH_MAX := 1.5
 const KINDS := {
 	Kind.BOMBER: { "name": "Bomber", "hp": 10, "points": 3, "speed": Vector2(42, 52),
 			"half": Vector3(12.5, 2.0, 9.0), "radius": 15.5 },
-	Kind.FIGHTER: { "name": "Jäger", "hp": 4, "points": 2, "speed": Vector2(64, 76),
+	Kind.FIGHTER: { "name": "Jäger", "hp": 4, "points": 4, "speed": Vector2(64, 76),
 			"half": Vector3(6.5, 1.6, 5.5), "radius": 8.6 },
 }
 const CRASH_GRAVITY := 11.0
@@ -225,6 +225,10 @@ func make_schedule(seed_value: int) -> void:
 
 static func points(kind: int) -> int:
 	return KINDS[kind]["points"]
+
+
+## Zusatzpunkte, wenn das Flugzeug beim Abschuss im Licht eines Teamkameraden war
+const LIGHT_BONUS := 2
 
 
 # --- Flugbahnen -------------------------------------------------------------------------

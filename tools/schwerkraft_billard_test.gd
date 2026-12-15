@@ -152,8 +152,22 @@ func _test_physics() -> void:
 		Space.step([m], t, DT, true)
 		max_r = maxf(max_r, m.pos.length())
 	_check(max_r <= Space.ARENA_RADIUS - Space.MOON_RADIUS + 0.01, "Mond verlässt die Arena: %.2f" % max_r)
+	# Die Bande federt: senkrecht zurück mit 115 %, mindestens WALL_KICK, nie über MAX_SPEED
+	var out_dir := far.normalized()
+	var beyond := out_dir * (Space.ARENA_RADIUS - Space.MOON_RADIUS + 0.05)
+	m = _moon(beyond, out_dir * 8.0 + out_dir.orthogonal() * 2.0)
+	Space._bounce_wall(m)
+	_check(absf(m.vel.dot(-out_dir) - 8.0 * Space.WALL_BOUNCE) < 0.01 and absf(m.vel.dot(out_dir.orthogonal()) - 2.0) < 0.01,
+		"Bande federt nicht: %s" % m.vel)
+	_check(m.pos.length() <= Space.ARENA_RADIUS - Space.MOON_RADIUS + 0.001, "Mond steckt in der Bande")
+	m = _moon(beyond, out_dir * 0.5)
+	Space._bounce_wall(m)
+	_check(m.vel.dot(-out_dir) >= Space.WALL_KICK - 0.01, "Bande stößt langsamen Mond nicht weg: %s" % m.vel)
+	m = _moon(beyond, out_dir * Space.MAX_SPEED)
+	Space._bounce_wall(m)
+	_check(m.vel.length() <= Space.MAX_SPEED + 0.01 and m.vel.dot(out_dir) < 0.0, "Bande beschleunigt über Höchsttempo: %s" % m.vel)
 	# Ein mittlerer Schuss nach außen prallt ab und bleibt außerhalb des Sogs liegen
-	m = _moon(far, far.normalized() * 9.0)
+	m = _moon(far, far.normalized() * 7.0)
 	_run([m], 10.0)
 	_check(m.state == Space.State.FLY and m.resting() and Space.can_rest(m.pos), "Mond kommt nicht zur Ruhe: %s %s" % [m.pos, m.vel])
 	# Ausrollen ohne Schwerkraft entspricht der Formel (grob, die Schwerkraft ist außen schwach)

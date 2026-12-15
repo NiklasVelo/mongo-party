@@ -16,7 +16,11 @@ extends RefCounted
 ## (configure); die Werte hier gelten ab 5 Spielern.
 const BASE_ARENA_RADIUS := 18.0
 static var ARENA_RADIUS := BASE_ARENA_RADIUS
-const WALL_BOUNCE := 0.8
+## Die Bande federt: Sie wirft einen Mond mit 115 % seines Tempos senkrecht zur Bande zurück und
+## immer mindestens mit WALL_KICK. Schneller als MAX_SPEED (bzw. als er vorher war) wird er dabei
+## nie, also schaukelt sich nichts auf; der Sternenstaub bremst ihn danach wie sonst.
+const WALL_BOUNCE := 1.15
+const WALL_KICK := 3.0
 ## Sonne: Radius, Stärke (Beschleunigung = SUN_PULL / r²).
 const SUN_RADIUS := 2.2
 const BASE_SUN_PULL := 110.0
@@ -222,8 +226,15 @@ static func _bounce_wall(m: Moon) -> void:
 	var n := m.pos / r
 	m.pos = n * limit
 	var into := m.vel.dot(n)
-	if into > 0.0:
-		m.vel -= n * into * (1.0 + WALL_BOUNCE)
+	if into <= 0.0:
+		return
+	var before := m.vel.length()
+	var tangent := m.vel - n * into
+	var back := maxf(into * WALL_BOUNCE, WALL_KICK)
+	m.vel = tangent - n * back
+	var cap := maxf(before, MAX_SPEED)
+	if m.vel.length() > cap:
+		m.vel = m.vel.normalized() * cap
 
 
 static func _bounce_planets(m: Moon, t: float) -> void:
