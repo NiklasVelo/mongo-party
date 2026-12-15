@@ -110,7 +110,8 @@ func _test_info() -> void:
 	_check(high.x > low.x * 2.0 and high.y > low.y and absf(high.z) < 0.001, "Stoß wächst nicht (%s, %s)" % [low, high])
 	_check(Game.knock_impulse(Vector3.RIGHT, 50.0, Game.THROW_KNOCK, Game.THROW_KNOCK_GROW).x
 			< Game.knock_impulse(Vector3.RIGHT, 50.0, Game.SWING_KNOCK, Game.SWING_KNOCK_GROW).x, "Wurf stößt stärker als der Hieb")
-	_check(Game.fluff_color(0.0) == Color.WHITE and Game.fluff_color(200.0).g < 0.4, "Farbe der Prozentanzeige")
+	_check(Game.fluff_color(0.0).g > Game.fluff_color(0.0).r and Game.fluff_color(200.0).r > Game.fluff_color(200.0).g * 3.0, "Ringfarbe grün bis rot")
+	_check(Game.fluff_color(75.0).r > 0.9 and Game.fluff_color(75.0).g > 0.8, "Ringfarbe mittendrin nicht gelb")
 	_done.append("info")
 
 

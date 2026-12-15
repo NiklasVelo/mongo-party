@@ -6,7 +6,7 @@ extends Minigame
 ##
 ## Damit Leute sicher herunterfliegen, gibt es zwei Mechaniken:
 ## - Zerzaust (Prozent wie in Prügelspielen): Jeder Treffer zerzaust mehr, und je zerzauster einer
-##   ist, desto weiter fliegt er beim nächsten Treffer. Steht über dem Kopf; neu in jedem Durchgang.
+##   ist, desto weiter fliegt er beim nächsten Treffer. Ein Ring unter der Figur zeigt es (stufenlos grün, gelb, rot); neu in jedem Durchgang.
 ## - Windböen: Ab WIND_START kommt in Abständen eine Böe aus einer zufälligen Richtung (vorher
 ##   angekündigt) und schiebt alle ein Stück; im Lauf des Durchgangs werden sie stärker und häufiger.
 ##
@@ -54,6 +54,8 @@ const THROW_LATE := 1.0
 const KNOCK_UP := 4.0
 const KNOCK_UP_GROW := 0.045
 const MAX_FLUFF := 300.0
+## Ab so viel Zerzaust ist der Ring ganz rot
+const FLUFF_RED := 150.0
 ## Nach einem Treffer rutscht man kurz (wenig Halt am Boden).
 const TUMBLE_TIME := 0.45
 const TUMBLE_TIME_GROW := 0.004
@@ -111,14 +113,13 @@ var _gust_time := 99.0 # Zeit seit Beginn der Böe (negativ = angekündigt)
 var _spectate_index := 0
 var _held: Dictionary = {} # Spieler -> Kissen in der Hand
 var _held_back: Dictionary = {} # Spieler -> ab dann (ms) wieder ein Kissen in der Hand
-var _fluff_tags: Dictionary = {} # Spieler -> Label3D über dem Kopf
+var _fluff_tags: Dictionary = {} # Spieler -> Ring unter der Figur
 var _wind_particles: CPUParticles3D
 var _status_label: Label
 var _center_label: Label
 var _hint_label: Label
 var _score_label: Label
 var _cooldown_label: Label
-var _fluff_label: Label
 var _wind_label: Label
 var _feed: VBoxContainer
 
@@ -1142,7 +1143,7 @@ func _flat_lit(color: Color) -> StandardMaterial3D:
 	return mat
 
 
-# --- Figuren: Kissen in der Hand, Zerzaust über dem Kopf -----------------------------
+# --- Figuren: Kissen in der Hand, Zerzaust-Ring unter den Füßen -----------------------------
 
 func _add_held_pillow(id: int) -> void:
 	var avatar := _avatars.get_avatar(id)
@@ -1171,37 +1172,37 @@ func _add_fluff_tag(id: int) -> void:
 	var avatar := _avatars.get_avatar(id)
 	if avatar == null:
 		return
-	# Wie das Namensschild (immer gleich groß), nur ein Stück darüber
-	var tag := Label3D.new()
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = true
-	tag.fixed_size = true
-	tag.pixel_size = 0.0007
-	tag.font_size = 44
-	tag.outline_size = 12
-	tag.outline_modulate = Color.BLACK
-	tag.render_priority = 10
-	tag.outline_render_priority = 9
-	tag.position = Vector3(0, 2.2, 0)
-	tag.offset = Vector2(0, 52)
-	tag.text = "0 %"
-	avatar.add_child(tag)
-	_fluff_tags[id] = tag
+	# Ring flach unter den Füßen; unbeleuchtet, damit die Farbe überall gleich gut zu sehen ist.
+	# Das Material wird hier einmal fertig eingestellt, später ändert sich nur die Farbe.
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = 0.62
+	mesh.outer_radius = 0.95
+	mesh.rings = 24
+	mesh.ring_segments = 6
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = fluff_color(0.0)
+	var ring := MeshInstance3D.new()
+	ring.mesh = mesh
+	ring.material_override = mat
+	ring.scale = Vector3(1.0, 0.25, 1.0)
+	ring.position = Vector3(0, 0.06, 0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	avatar.add_child(ring)
+	_fluff_tags[id] = ring
 
 
 func _update_fluff_tags() -> void:
 	for id: int in _fluff_tags:
-		var tag: Label3D = _fluff_tags[id]
-		var fluff := float(_fluff.get(id, 0.0))
-		tag.text = "%d %%" % roundi(fluff)
-		tag.modulate = fluff_color(fluff)
-		tag.visible = _alive.has(id) and id != local_id()
+		var ring: MeshInstance3D = _fluff_tags[id]
+		(ring.material_override as StandardMaterial3D).albedo_color = fluff_color(float(_fluff.get(id, 0.0)))
+		ring.visible = _alive.has(id)
 
 
-## Weiß bei 0 %, über Gelb zu Rot bei 150 %.
+## Ringfarbe stufenlos: Grün bei 0 %, über Gelb zu Rot bei FLUFF_RED (fliegt beim nächsten Treffer weit).
 static func fluff_color(fluff: float) -> Color:
-	var f := clampf(fluff / 150.0, 0.0, 1.0)
-	return Color.WHITE.lerp(Color(1.0, 0.85, 0.2), minf(1.0, f * 2.0)).lerp(Color(1.0, 0.25, 0.2), maxf(0.0, f * 2.0 - 1.0))
+	var f := clampf(fluff / FLUFF_RED, 0.0, 1.0)
+	return Color(0.2, 0.9, 0.25).lerp(Color(1.0, 0.85, 0.15), minf(1.0, f * 2.0)).lerp(Color(1.0, 0.2, 0.15), maxf(0.0, f * 2.0 - 1.0))
 
 
 ## Nach einem Wurf ist die Hand kurz leer, dann hat man ein neues Kissen (zum Hauen reicht es
@@ -1304,13 +1305,6 @@ func _build_hud() -> void:
 	_cooldown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hud.add_child(_cooldown_label)
 
-	_fluff_label = _make_label(44, Color.WHITE)
-	_fluff_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_fluff_label.position = Vector2(24, -100)
-	_fluff_label.custom_minimum_size = Vector2(320, 0)
-	_fluff_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_hud.add_child(_fluff_label)
-
 	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint_label.position = Vector2(-450, -40)
@@ -1338,7 +1332,6 @@ func _update_hud() -> void:
 	_wind_label.text = _wind_text()
 	if not _own_alive():
 		_cooldown_label.text = ""
-		_fluff_label.text = ""
 		if _avatars.local_avatar and _state == State.FIGHT:
 			_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
 		elif _avatars.local_avatar == null:
@@ -1346,9 +1339,6 @@ func _update_hud() -> void:
 		else:
 			_hint_label.text = ""
 		return
-	var fluff := float(_fluff.get(local_id(), 0.0))
-	_fluff_label.text = "Zerzaust %d %%" % roundi(fluff)
-	_fluff_label.add_theme_color_override("font_color", fluff_color(fluff))
 	var lines: Array[String] = []
 	lines.append("Hieb bereit" if _swing_cooldown <= 0.0 else "Hieb …")
 	if _throw_cooldown > 0.0:
