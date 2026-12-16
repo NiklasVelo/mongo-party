@@ -673,9 +673,13 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
   fertig, geht es früher weiter. Dann läuft das Rennen rund 15 Sekunden mit Führungswechseln und
   knappem Zieleinlauf (Kamera fährt mit, rechts der Zwischenstand). Danach löst eine Tafel auf, wer
   auf welches Pferd gesetzt hat.
-- **Wertung:** Ein zufälliges Pferd gewinnt. Alle, die auf es getippt haben, teilen sich Platz 1
-  (10 Punkte, mehrere Sieger möglich), alle anderen sind dahinter. Wer nicht tippt, hat kein Pferd
-  und verliert. Hat niemand oder haben alle richtig getippt, teilen sich alle Platz 1.
+- **Wertung:** Ein zufälliges Pferd gewinnt, die übrigen kommen in zufälliger Reihenfolge knapp
+  dahinter ins Ziel. Gewertet wird nach dem Platz des eigenen Pferds im Zieleinlauf: Wer auf das
+  erste Pferd gesetzt hat, steht vorn, dann wer auf das zweite gesetzt hat und so weiter (übliche
+  Punkte nach Platz). Wer auf dasselbe Pferd setzt, teilt sich den Platz; Pferde ohne Tipp zählen
+  nicht, die Plätze rücken auf (wie bei jedem Minispiel). Wer nicht tippt, hat kein Pferd und ist
+  Letzter. Endet die Runde vor dem Rennen (Zeitlimit), teilen sich alle Platz 1. Die Tafel nennt je
+  Spieler den Zielplatz seines Pferds.
 - **Pferde:** Rice Shower, Grasswonder, Agnes Tachyon, Special Week, Oguri Cap
   (`race_course.gd`, `HORSES`).
 - **Netzwerk:** Der Server sammelt die Tipps und verrät sie erst bei der Auflösung (vorher sehen alle
@@ -683,7 +687,7 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
   nur diese zwei Zahlen; `race_course.gd` baut daraus auf jedem Rechner denselben Lauf. Wer zu spät
   tippt, wird abgewiesen.
 - **Tests:** `godot --headless --path . res://tools/pferderennen_test.tscn` (Verlauf, Wahl, mehrere
-  Sieger, Dauer, Auflösung) und über das Netz `tools/pferderennen_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+  Sieger, Wertung nach Zieleinlauf, Dauer, Auflösung) und über das Netz `tools/pferderennen_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
   Bots tippen nach einer kleinen Weile zufällig.
 
 ## Ritterturnier

@@ -1,8 +1,8 @@
 extends Minigame
 ## Pferderennen: Glücksspiel für alle gegen alle. Jeder tippt heimlich auf eines von fünf Pferden
 ## (mehrere dürfen dasselbe wählen), dann schaut man gemeinsam einem Rennen von rund 15 Sekunden zu.
-## Ein zufälliges Pferd gewinnt; wer auf es gesetzt hat, gewinnt die Runde (mehrere Sieger möglich).
-## Wer nichts wählt, hat kein Pferd und verliert. Danach wird aufgelöst, wer auf welches gesetzt hat.
+## Ein zufälliges Pferd gewinnt; gewertet wird nach dem Platz des eigenen Pferds im Ziel (wer auf
+## dasselbe Pferd setzt, teilt sich den Platz). Wer nichts wählt, hat kein Pferd und ist Letzter. Danach wird aufgelöst, wer auf welches gesetzt hat.
 ##
 ## Der Server entscheidet alles: Er sammelt die Tipps (und verrät sie niemandem, bis das Rennen
 ## vorbei ist), würfelt Sieger und Saat des Rennens und schickt nur diese beiden Zahlen. Jeder Rechner
@@ -99,24 +99,27 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	# Zeitlimit des Frameworks: mit dem Stand aufhören, den es gibt
-	finish(_ranking() if _winner >= 0 else [players.duplicate()])
+	finish(_ranking())
 
 
 # --- Server --------------------------------------------------------------------------
 
-## Rangliste: alle, die auf den Sieger getippt haben, gemeinsam auf Platz 1, alle anderen dahinter.
-## Hat keiner richtig getippt (oder alle), teilen sich alle den ersten Platz.
+## Rangliste nach dem Zieleinlauf: Wer auf das erste Pferd getippt hat, steht vorn, dann wer auf das
+## zweite getippt hat und so weiter. Wer auf dasselbe Pferd gesetzt hat, teilt sich den Platz; Pferde,
+## auf die keiner gesetzt hat, zählen nicht (die Plätze rücken auf, wie bei jedem Minispiel). Wer
+## nicht tippt, hat kein Pferd und ist Letzter. Vor dem Rennen (Zeitlimit) teilen sich alle Platz 1.
 func _ranking() -> Array:
-	var winners: Array = []
-	var losers: Array = []
-	for id in players:
-		if _picks.get(id, -1) == _winner:
-			winners.append(id)
-		else:
-			losers.append(id)
-	if winners.is_empty() or losers.is_empty():
+	if _course == null:
 		return [players.duplicate()]
-	return [winners, losers]
+	var ranking: Array = []
+	for horse: int in _course.finish_order():
+		var group: Array = players.filter(func(id: int) -> bool: return _picks.get(id, -1) == horse)
+		if not group.is_empty():
+			ranking.append(group)
+	var no_horse: Array = players.filter(func(id: int) -> bool: return not _picks.has(id))
+	if not no_horse.is_empty():
+		ranking.append(no_horse)
+	return ranking
 
 
 func _server_process(delta: float) -> void:
@@ -559,7 +562,7 @@ func _fill_reveal() -> void:
 	for id in players:
 		var pick: int = _revealed.get(id, -1)
 		var row := Label.new()
-		var result := "gewonnen" if pick == _winner else "verloren"
+		var result := "%d. im Ziel" % (_course.finish_order().find(pick) + 1) if pick >= 0 else "letzter Platz"
 		row.text = "%s  –  %s  –  %s" % [get_player_name(id), RaceCourse.HORSES[pick] if pick >= 0 else "kein Pferd", result]
 		row.add_theme_font_size_override("font_size", size)
 		row.add_theme_color_override("font_color", NetworkManager.get_player_color(id).lightened(0.45) if pick == _winner \
