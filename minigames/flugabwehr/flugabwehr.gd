@@ -6,7 +6,8 @@ extends Minigame
 ## Bomber 3 Punkte, Jäger 2. Nach 2:30 gewinnt das Team mit den meisten Punkten.
 ## Zu Beginn steht jedes Team in der Mitte seiner Geräte; jeder sucht sich ein freies aus und setzt
 ## sich mit E daran. Wer nach Rules.PREP_TIME = 20 s noch steht, wird an ein freies gesetzt, dann
-## kommen die ersten Flugzeuge.
+## kommen die ersten Flugzeuge. Mit E steht man auch wieder auf (neben dem Gerät) und kann sich ein
+## anderes freies aussuchen (Idee von bscjannis); wer schon einmal saß, wird nicht mehr hingesetzt.
 ## Gerichtet wird mit W/A/S/D (Handräder), nicht mit der Maus. Ab und zu schießt in der Ferne
 ## Schein-Flak (nur Leuchtspuren und Knall, ohne Wirkung), damit es nach mehr Batterien aussieht.
 ##
@@ -39,6 +40,10 @@ const LIGHT_SPEED := Vector2(1.12, 0.8)
 const LIGHT_ACCEL := 3.52
 const MAX_TRACERS := 512
 const MOON_DIR := Vector3(0.42, 0.38, -0.82)
+## Sperre nach Hinsetzen/Aufstehen (s), damit ein Doppeltipp auf E nicht gleich wieder umschaltet
+const SEAT_LOCK := 0.6
+## Wo man nach dem Aufstehen steht: neben dem Gerät (zur Mitte des Teams hin, innerhalb SIT_RANGE)
+const LEAVE_OFFSET := Vector3(0.0, 0.0, 2.3)
 
 # Gemeinsam
 var _rules := Rules.new()
@@ -53,6 +58,7 @@ var _running := false
 var _over := false
 var _avatars: AvatarSync
 var _seated: Dictionary = {} # Spieler-ID -> sitzt am Gerät
+var _ever_seated: Dictionary = {} # Spieler-ID -> saß schon einmal (wird nach PREP_TIME nicht mehr hingesetzt)
 var _players: Array[int] = []
 
 # Server
@@ -64,6 +70,7 @@ var _server_reload: Dictionary = {} # Station -> Spielzeit, ab der wieder voll
 var _last_hit_team: Dictionary = {} # Flugzeug -> Team
 var _kills: Dictionary = {} # Spieler-ID -> Abschüsse
 var _aims_send := 0.0
+var _seat_changed: Dictionary = {} # Spieler-ID -> Spielzeit des letzten Hinsetzens/Aufstehens
 
 # Client
 var _clock := ServerClock.new()
@@ -77,6 +84,7 @@ var _mag := Rules.MAGAZINE
 var _reload_left := 0.0
 var _fire_cd := 0.0
 var _aim_send_left := 0.0
+var _seat_lock_left := 0.0 # eigene Sperre nach Hinsetzen/Aufstehen
 var _own_speed := Vector2.ZERO
 var _tracers: Array = [] # { "origin", "dir", "t0", "station" (-1 = Schein-Flak) }
 var _tracer_mm: MultiMeshInstance3D
@@ -412,11 +420,11 @@ func _process(delta: float) -> void:
 func _server_tick(delta: float, t: float) -> void:
 	if not _running:
 		return
-	# Wer nach der Vorbereitung noch nicht sitzt, wird an ein freies Gerät gesetzt: an sein
-	# vorgeschlagenes, sonst an das nächste
+	# Wer nach der Vorbereitung noch nie saß, wird an ein freies Gerät gesetzt: an sein
+	# vorgeschlagenes, sonst an das nächste. Wer selbst aufgestanden ist, bleibt stehen.
 	if t >= Rules.PREP_TIME:
 		for id in _players:
-			if _is_seated(id) or not _rules.team_of.has(id):
+			if _is_seated(id) or _ever_seated.has(id) or not _rules.team_of.has(id):
 				continue
 			var station := _rules.home_of(id)
 			if station < 0 or _rules.stations[station]["id"] >= 0:
@@ -485,9 +493,10 @@ func _update_stations(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _team < 0 or _is_bot or GameManager.local_menu_open:
 		return
+	if event.is_action_pressed("interact") and _running and not _over and _seat_lock_left <= 0.0:
+		rpc_server(&"_rpc_leave" if _is_seated(local_id()) else &"_rpc_sit")
+		return
 	if not _is_seated(local_id()):
-		if event.is_action_pressed("interact") and _running:
-			rpc_server(&"_rpc_sit")
 		return
 	if event.is_action_pressed("reload"):
 		_start_reload()
@@ -502,6 +511,7 @@ func _is_seated(id: int) -> bool:
 func _local_tick(delta: float, t: float) -> void:
 	if _team < 0:
 		return
+	_seat_lock_left = maxf(0.0, _seat_lock_left - delta)
 	var own_avatar := _avatars.local_avatar
 	if own_avatar and _tpc:
 		own_avatar.camera_yaw = _tpc.yaw
@@ -573,29 +583,46 @@ func _rpc_sit() -> void:
 	if not is_server() or not _running:
 		return
 	var id := get_sender_id()
-	if _is_seated(id) or not _rules.team_of.has(id):
+	if _is_seated(id) or not _rules.team_of.has(id) or _seat_locked(id):
 		return
 	var station := _rules.nearest_free(_rules.team_of[id], _avatars.get_raw_position(id), Rules.SIT_RANGE)
 	if station >= 0:
 		_seat_everywhere(id, station)
 
 
+## Server: Hat id gerade erst die Sitzposition gewechselt (Doppeltipp)?
+func _seat_locked(id: int) -> bool:
+	return _game_time() < float(_seat_changed.get(id, -INF)) + SEAT_LOCK
+
+
+## Server: Magazin des Geräts mitschicken, damit der Neue an einer halb leer geschossenen Flak
+## nicht mit vollem Magazin rechnet. Rückgabe [Schuss, Restzeit des Wechsels].
+func _station_magazine(station: int) -> Array:
+	if _rules.stations[station]["role"] != Rules.Role.FLAK or _server_mag[station] > 0:
+		return [_server_mag.get(station, Rules.MAGAZINE), 0.0]
+	var left := float(_server_reload[station]) - _game_time()
+	return [0, left] if left > 0.0 else [Rules.MAGAZINE, 0.0]
+
+
 func _seat_everywhere(id: int, station: int) -> void:
-	rpc_clients(&"_rpc_seated", id, station)
-	_seat(id, station)
+	_seat_changed[id] = _game_time()
+	var mag := _station_magazine(station)
+	rpc_clients(&"_rpc_seated", id, station, mag[0], mag[1])
+	_seat(id, station, mag[0], mag[1])
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_seated(id: int, station: int) -> void:
+func _rpc_seated(id: int, station: int, mag: int, reload_left: float) -> void:
 	if station >= 0 and station < _rules.stations.size():
-		_seat(id, station)
+		_seat(id, station, mag, reload_left)
 
 
 ## Spieler sitzt jetzt am Gerät: Laufende Figur weg, sitzende/stehende Figur am Gerät zeigen
-func _seat(id: int, station: int) -> void:
+func _seat(id: int, station: int, mag := Rules.MAGAZINE, reload_left := 0.0) -> void:
 	if _is_seated(id) or _rules.stations[station]["id"] >= 0:
 		return
 	_seated[id] = true
+	_ever_seated[id] = true
 	var st: Dictionary = _rules.stations[station]
 	st["id"] = id
 	var avatar := _avatars.get_avatar(id)
@@ -620,17 +647,93 @@ func _seat(id: int, station: int) -> void:
 	if id != local_id() or _camera == null:
 		return
 	_own = station
+	_seat_lock_left = SEAT_LOCK
+	_own_speed = Vector2.ZERO
+	_aim_target[station] = _aim[station]
+	_mag = clampi(mag, 0, Rules.MAGAZINE)
+	# Läuft noch ein Wechsel, wartet der Client etwas länger als der Server (der rechnet mit 80 %)
+	_reload_left = minf(Rules.RELOAD_TIME, reload_left / 0.8) if _mag == 0 and reload_left > 0.0 else 0.0
+	if _mag == 0 and _reload_left <= 0.0:
+		_mag = Rules.MAGAZINE
+	if flak:
+		(_models[station] as Flak38).set_magazine_visible(_reload_left <= 0.0)
+	_fire_cd = 0.0
 	_camera.make_current()
 	for model: PlaneModel in _plane_models:
 		model.set_flak_view(flak)
 	for mark: Label3D in _free_marks.values():
 		mark.visible = false
-	_role_label.text = "Du bist an der 2-cm-Flak 38" if flak else "Du bedienst einen Flakscheinwerfer"
+	_role_label.text = Keybinds.fill(("Du bist an der 2-cm-Flak 38" if flak else "Du bedienst einen Flakscheinwerfer") \
+			+ "   ·   {interact}: verlassen")
 	_gear_sound = Sfx.loop("kurbel", self)
 	if not flak:
 		_hum_sound = Sfx.loop("scheinwerfer", self)
 	Sfx.play_at("flak_leer" if flak else "scheinwerfer_an", _models[station].global_position, -4.0, 10.0)
 	_show_center("Bereit!" if _game_time() < Rules.PREP_TIME else "Feuer frei!" if flak else "Licht an!", 1.5)
+
+
+## Client drückt am Gerät E: Der Server lässt ihn aufstehen, das Gerät ist danach wieder frei.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_leave() -> void:
+	if not is_server() or not _running or _over:
+		return
+	var id := get_sender_id()
+	if not _is_seated(id) or _seat_locked(id) or _rules.station_of(id) < 0:
+		return
+	_seat_changed[id] = _game_time()
+	rpc_clients(&"_rpc_left", id)
+	_unseat(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_left(id: int) -> void:
+	_unseat(id)
+
+
+## Spieler steht vom Gerät auf: Figur am Gerät weg, laufende Figur steht daneben, das Gerät ist
+## für alle (auch ihn selbst) wieder frei.
+func _unseat(id: int) -> void:
+	var station := _rules.station_of(id)
+	if not _is_seated(id) or station < 0:
+		return
+	_seated.erase(id)
+	var st: Dictionary = _rules.stations[station]
+	st["id"] = -1
+	if _characters.has(id):
+		(_characters[id] as Node).queue_free()
+		_characters.erase(id)
+	var spot: Vector3 = st["pos"] + LEAVE_OFFSET
+	var avatar := _avatars.get_avatar(id)
+	if avatar:
+		avatar.visible = true
+		avatar.teleport(spot, 0.0)
+		avatar.controls_enabled = avatar == _avatars.local_avatar
+	if id != local_id() or _camera == null:
+		if _free_marks.has(station) and _own < 0:
+			_free_marks[station].visible = true
+		return
+	var flak: bool = st["role"] == Rules.Role.FLAK
+	if flak:
+		(_models[station] as Flak38).set_magazine_visible(true)
+	_own = -1
+	_seat_lock_left = SEAT_LOCK
+	_own_speed = Vector2.ZERO
+	_reload_left = 0.0
+	for sound: AudioStreamPlayer in [_gear_sound, _hum_sound]:
+		if sound:
+			sound.queue_free()
+	_gear_sound = null
+	_hum_sound = null
+	for model: PlaneModel in _plane_models:
+		model.set_flak_view(false)
+	for i: int in _free_marks:
+		_free_marks[i].visible = _rules.stations[i]["id"] < 0
+	if _tpc:
+		_tpc.yaw = 0.0
+		_tpc.snap_to_target()
+		_tpc.camera.make_current()
+	_role_label.text = "Such dir ein freies Gerät aus: Flak schießt, Scheinwerfer leuchtet"
+	Sfx.play_at("flak_leer" if flak else "scheinwerfer_an", st["pos"], -8.0, 10.0)
 
 
 ## Bot läuft zu seinem vorgeschlagenen Gerät oder, wenn das schon besetzt ist, zum nächsten freien
@@ -721,7 +824,8 @@ func _rpc_fire(t: float, dir: Vector3) -> void:
 		_server_reload[station] = t + Rules.RELOAD_TIME * 0.8
 	_last_shot[station] = t
 	dir = dir.normalized()
-	_shells.append({ "origin": _rules.muzzle(station, dir), "dir": dir, "t0": t, "t": t, "station": station })
+	_shells.append({ "origin": _rules.muzzle(station, dir), "dir": dir, "t0": t, "t": t, "station": station,
+			"shooter": get_sender_id() })
 	rpc_clients(&"_rpc_shot", station, t, dir)
 	if not NetworkManager.is_dedicated_server() and station != _own:
 		_add_tracer(station, t, dir)
@@ -759,12 +863,13 @@ func _advance_shells(now: float) -> void:
 				break
 		if hit >= 0:
 			_shells.remove_at(k)
-			_server_hit(hit, hit_t, shell["station"])
+			_server_hit(hit, hit_t, shell["station"], shell["shooter"])
 		elif shell["t"] >= shell["t0"] + Rules.SHELL_LIFE - 0.0001:
 			_shells.remove_at(k)
 
 
-func _server_hit(plane: int, t: float, station: int) -> void:
+## shooter: wer den Schuss abgab (kann inzwischen aufgestanden sein)
+func _server_hit(plane: int, t: float, station: int, shooter: int) -> void:
 	var p: Dictionary = _rules.planes[plane]
 	var team: int = _rules.stations[station]["team"]
 	p["hp"] -= 1
@@ -774,7 +879,6 @@ func _server_hit(plane: int, t: float, station: int) -> void:
 		_on_hit(plane, p["hp"], t)
 		return
 	_rules.shoot_down(plane, t)
-	var shooter: int = _rules.stations[station]["id"]
 	_kills[shooter] = _kills.get(shooter, 0) + 1
 	# Wer hatte das Flugzeug im Licht? Licht eines Teamkameraden bringt Zusatzpunkte.
 	var spotters: Array[int] = []

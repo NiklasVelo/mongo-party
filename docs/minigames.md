@@ -1982,6 +1982,14 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   (`Rules.PREP_TIME`) kommen die ersten Flugzeuge; wer dann noch steht, wird an ein freies Gerät
   gesetzt (zuerst an seinen ausgelosten Vorschlag `home`). Vorher nimmt der Server weder Richtungen
   noch Schüsse an.
+- **Verlassen** (Idee von bscjannis): Am Gerät steht man mit **E** wieder auf (Hinweis unten
+  „E: verlassen“). Der Server gibt das Gerät frei (`_rpc_leave` → `_rpc_left`), die Figur steht 2,3 m
+  daneben (`LEAVE_OFFSET`, zur Teammitte hin) und kann sich an dieses oder ein anderes freies Gerät
+  setzen. `SEAT_LOCK` = 0,6 s nach Hinsetzen/Aufstehen sperrt Client und Server gegen einen
+  Doppeltipp. Wer einmal saß, wird nach der Vorbereitung nicht mehr zwangsweise hingesetzt. Das
+  Magazin bleibt beim Gerät (der Nächste bekommt den Stand des Servers), und eine Granate zählt für
+  den, der sie abgefeuert hat, auch wenn er inzwischen aufgestanden ist. Bots stehen nie auf.
+  Test: `tools/flugabwehr_test.tscn`.
 
 - **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
   es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
