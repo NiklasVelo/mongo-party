@@ -501,11 +501,7 @@ func _choose_mutation(info: MinigameInfo, player_count: int) -> String:
 ## eine der möglichen Team-Anzahlen.
 ## Zum Testen: --mode solo / --mode team erzwingt einen Modus, --team-size N die Teamgröße.
 func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
-	var counts: Array[int] = []
-	if info.supports_teams:
-		counts.assign(Teams.team_counts(player_count, info.uneven_teams).filter(func(c: int) -> bool:
-			return c <= info.max_teams and (info.team_size <= 0 or c * info.team_size == player_count) \
-					and (info.team_sizes.is_empty() or info.team_sizes.has(player_count / c))))
+	var counts := info.team_counts_for(player_count)
 	var size := CmdLine.get_value("team-size", "").to_int()
 	if size > 0:
 		counts = counts.filter(func(c: int) -> bool: return c * size == player_count)

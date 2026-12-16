@@ -73,10 +73,16 @@ static func get_info(id: String) -> MinigameInfo:
 ## dran waren, wiederholt sich eines. Das zuletzt gespielte kommt nie direkt noch einmal,
 ## sofern es eine Alternative gibt.
 ## off: vom Spielleiter ausgeschaltete IDs, sie kommen nie dran. Passt dann keines zur
-## Spielerzahl, ist das Ergebnis null (der GameManager fragt vorher any_playable).
+## Reine Team-Minispiele kommen nur dran, wenn sich die Spielerzahl gleichmäßig auf ihre Teams
+## aufteilen lässt (MinigameInfo.is_team_blocked); bleibt sonst nichts übrig, gilt die Sperre nicht.
+## Passt dann keines zur Spielerzahl, ist das Ergebnis null (der GameManager fragt vorher any_playable).
 static func pick(player_count: int, played: Array[String], include_test: bool, off: Array = []) -> MinigameInfo:
 	_load_all()
-	var candidates := _fitting(player_count, include_test, off)
+	var candidates := _fitting(player_count, include_test, off, true)
+	if candidates.is_empty():
+		# Nur Team-Minispiele ohne passende Teams übrig: lieber eines davon (wird solo gespielt)
+		# als gar keines.
+		candidates = _fitting(player_count, include_test, off)
 	if candidates.is_empty():
 		return null
 	if candidates.size() > 1 and not played.is_empty():
@@ -111,11 +117,12 @@ static func _paths(include_test: bool) -> Array[String]:
 	return paths
 
 
-static func _fitting(player_count: int, include_test: bool, off: Array) -> Array[MinigameInfo]:
+static func _fitting(player_count: int, include_test: bool, off: Array, skip_blocked := false) -> Array[MinigameInfo]:
 	var result: Array[MinigameInfo] = []
 	for path in _paths(include_test):
 		var info: MinigameInfo = load(path)
-		if player_count >= info.min_players and player_count <= info.max_players and not off.has(info.id):
+		if player_count >= info.min_players and player_count <= info.max_players and not off.has(info.id) \
+				and not (skip_blocked and info.is_team_blocked(player_count)):
 			result.append(info)
 	return result
 

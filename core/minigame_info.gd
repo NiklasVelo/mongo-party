@@ -2,6 +2,8 @@ class_name MinigameInfo
 extends Resource
 ## Beschreibung eines Minispiels für die Registry (eine info.tres pro Minispiel).
 
+const Teams := preload("res://core/teams.gd")
+
 enum Record { NONE, HIGHEST, FASTEST }
 
 ## Eindeutige ID, z. B. "plattform_fallen".
@@ -74,3 +76,20 @@ func get_mutation(mutation_id: String) -> MutationInfo:
 func get_preview(mutation_id := "") -> Texture2D:
 	var path := "res://assets/modi/%s.webp" % (id if mutation_id == "" else id + "-" + mutation_id)
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+
+
+## Mögliche Team-Anzahlen für so viele Spieler (leer = keine Teams möglich): nur gleich große
+## Teams (außer bei uneven_teams), höchstens max_teams, passend zu team_size/team_sizes.
+func team_counts_for(player_count: int) -> Array[int]:
+	var counts: Array[int] = []
+	if supports_teams:
+		counts.assign(Teams.team_counts(player_count, uneven_teams).filter(func(c: int) -> bool:
+			return c <= max_teams and (team_size <= 0 or c * team_size == player_count) \
+					and (team_sizes.is_empty() or team_sizes.has(player_count / c))))
+	return counts
+
+
+## Reines Team-Minispiel (nicht solo spielbar), dessen Teams sich mit dieser Spielerzahl nicht
+## gleichmäßig füllen lassen. Solche Minispiele werden bei der Auswahl übersprungen.
+func is_team_blocked(player_count: int) -> bool:
+	return not supports_solo and team_counts_for(player_count).is_empty()
