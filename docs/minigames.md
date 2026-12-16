@@ -1139,16 +1139,25 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   nacheinander (`Rules.round_plan` aus `GameManager.round_seed`), je fünf Schüsse und 70 s; die Punkte
   zählen zusammen. Dazwischen 3 s Pause (`STAGE_PAUSE`) mit dem Namen des nächsten Levels, in der sich das
   neue Bauwerk setzt (`_rpc_stage`). Jede Karte hat ihr eigenes Gelände und ihre Stimmung (Himmel, Licht,
-  Nebel: `Look.apply_mood`). Bauwerke in `Rules.build_level(karte, level)`, jedes Level hat 4 bis 5 Pokale,
-  über mindestens 6 m verteilt (oft braucht es mehrere Schüsse):
+  Nebel: `Look.apply_mood`). Bauwerke in `Rules.build_level(karte, level)`, jedes Level hat 3 bis 6 Pokale,
+  über mindestens 6 m verteilt (oft braucht es mehrere Schüsse); TNT steht auf Brücke, Hüttendorf,
+  Eiswall, Eistor, Pyramide, Tempel und Kistenberg:
   - **Wiese** (Holz, etwas Stein; Bäume, grüne Hügel): Zwei Türme, Brücke, Hochstand, Hüttendorf, Doppelhaus.
   - **Gletscher** (leichtes Eis auf Steinfüßen; Schnee, Tannen, Felsen, mehr Nebel): Eistürme, Eiswall,
     Eistor, Eistreppe, Eisschollen.
   - **Wüste** (schwerer Stein, Holzaufbauten; Sand, Kakteen, Felsbrocken, warmes Licht): Pyramide, Tempel,
     Obelisk, Wehrturm, Kistenberg.
+- **TNT** (rote Kiste mit Banderolen und Zündschnur, 30 Punkte): Der Server zündet sie, wenn die Summe der
+  Kontaktimpulse in einem Physikschritt `TNT_IMPULSE` (1,6) erreicht (Treffer der Figur, ein Teil fällt
+  darauf; ruhende Last bleibt darunter), wenn sie schneller als 4 m/s fliegt oder umgeworfen wird
+  (`_server_check_tnt`). Dann verschwindet sie, und alles in 3,5 m wird nach außen und etwas nach oben
+  gestoßen (bis 10 m/s, nach außen weniger, unabhängig vom Gewicht, `_explode`); anderes TNT darin fliegt
+  schnell genug, um selbst zu zünden (Kettenreaktion). Clients sehen einen Feuerball (`Look.explode`)
+  und hören die Explosion über das normale `_rpc_knocked`. Nur während gespielt wird, nicht in Intro
+  und Pause.
   Zum Testen: `--map wiese|gletscher|wueste` und `--level 1..5` (erstes Level), auf allen Rechnern gleich.
   Schwierigkeit mit Bots angeglichen (8 Bahnen je Level, gezielt): alle Pokale nach 5 Schüssen auf etwa
-  3 bis 8 von 8 Bahnen, meist 5 bis 7.
+  3 bis 8 von 8 Bahnen, meist 4 bis 7.
 - **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Holzschleuder und Fähnchen in
   Spielerfarbe; alle Bahnen bekommen dasselbe Bauwerk (fair). Die Kamera schaut seitlich auf die eigene
   Bahn (Bahnen davor werden ausgeblendet), folgt der fliegenden Figur und wechselt mit Q/E
@@ -1164,7 +1173,7 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   nach 6 s oder wenn sie davonfliegt; dann sitzt sie wieder in der Schleuder (ohne Schüsse steht sie
   daneben und jubelt, wenn alle Pokale liegen).
 - **Punkte:** Ein Teil zählt als umgeworfen, sobald es 0,5 m verrutscht oder sich um 0,4 rad dreht
-  (Pokale bei 0,5 m bzw. 0,7 rad): Eis 5, Holz 10, Stein 20, Pokal 50. Liegen alle Pokale,
+  (Pokale bei 0,5 m bzw. 0,7 rad): Eis 5, Holz 10, Stein 20, TNT 30, Pokal 50. Liegen alle Pokale,
   gibt es 40 je übrigem Schuss, und man ist fertig. Auch spätes Nachrutschen zählt noch, bis alle fertig
   sind (danach 2 s Nachwackeln, 6 s Auswertung). Meiste Punkte gewinnen; im Team werden sie summiert.
   Solo und Team, 2 bis 12 Spieler. Rekord: meiste Punkte in einer Runde (alle drei Level zusammen).
@@ -1186,7 +1195,7 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   Fehler nach `--bot-staerke` (siehe `docs/bots.md`).
 - Aussehen in `schleuder_look.gd`, Regeln (Bauwerke, Punkte, Flugbahn, Bot-Rechnung) in
   `schleuder_rules.gd`.
-- Tests: `godot --headless --path . res://tools/schleuder_mongos_test.tscn` (alle 15 Level: Pokale, Abstand,
+- Tests: `godot --headless --path . res://tools/schleuder_mongos_test.tscn` (alle 15 Level: Pokale, Abstand, TNT-Schuss mit Explosion,
   nichts überlappt, jedes anders; Rundenplan; Zielhilfe, alle Level stehen von selbst, Schussgrenzen, Treffer und Punkte, Bonus, Client-Abgleich,
   ganze Partie mit Bots, Mondschwerkraft, Verlassen, Zeitablauf, 12 Spieler, eigene Bahn vorn und
   ganz herausgezoomt alles im Bild, Überblick mit 3 und 12 Bahnen ganz im Bild). Über das echte Netz:

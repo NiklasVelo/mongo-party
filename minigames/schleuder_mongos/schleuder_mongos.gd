@@ -2,7 +2,8 @@ extends Minigame
 ## Schleuder-Mongos: Jeder hat eine eigene Bahn mit einer Holzschleuder und demselben wackeligen
 ## Bauwerk aus Holz, Stein und Eis, darin goldene Pokale. Man legt sich selbst in die Schleuder,
 ## zieht mit der Maus zurück und schießt die eigene Figur hinein. Punkte für jedes umgeworfene Teil,
-## viele für Pokale, und ein Bonus je übrigem Schuss, wenn alle Pokale liegen.
+## viele für Pokale, und ein Bonus je übrigem Schuss, wenn alle Pokale liegen. TNT explodiert bei
+## einem harten Stoß und schleudert alles im Umkreis weg (_server_check_tnt).
 ## Eine Karte pro Runde, darauf drei von fünf Leveln nacheinander (je fünf Schüsse), die Punkte
 ## zählen zusammen. Zum Testen: --map wiese|gletscher|wueste und --level 1..5 (erstes Level).
 ## Mit A/D (move_left/move_right) schiebt man die Kamera seitlich, mit dem Mausrad zoomt man heraus.
@@ -65,6 +66,7 @@ var _visuals: Dictionary = {} # Spieler -> Array[Node3D]
 var _goal: Dictionary = {} # Spieler -> Array[Vector3] (x, y, Drehung) vom Server
 var _shown: Dictionary = {} # Spieler -> Array[Vector3] gerade gezeigt
 var _down: Dictionary = {} # Spieler -> Array[bool] umgeworfen
+var _blown: Dictionary = {} # Spieler -> { Index: true } explodiertes TNT (nur Server)
 var _score: Dictionary = {}
 var _shots: Dictionary = {} # übrige Schüsse
 var _flying: Dictionary = {} # Spieler -> fliegt gerade
@@ -174,6 +176,7 @@ func _build_fort_for(id: int) -> void:
 	_goal[id] = states
 	_shown[id] = states.duplicate()
 	_down[id] = downs
+	_blown[id] = {}
 	_ball_goal[id] = Vector3(Rules.POUCH.x, Rules.POUCH.y, 0.0)
 	_ball_shown[id] = _ball_goal[id]
 	if is_server():
@@ -299,6 +302,9 @@ func _build_bodies(id: int, z: float) -> void:
 		var size: Vector2 = piece["size"]
 		var body := _make_body(Vector3(size.x, size.y, 1.0), Rules.mass_of(piece))
 		body.position = Vector3(piece["pos"].x, piece["pos"].y, z)
+		if piece["mat"] == Rules.Mat.TNT: # Stöße messen (Kontaktimpulse)
+			body.contact_monitor = true
+			body.max_contacts_reported = 8
 		_phys.add_child(body)
 		bodies.append(body)
 	_bodies[id] = bodies
@@ -342,6 +348,7 @@ static func _body_state(body: RigidBody3D) -> Vector3:
 func _server_tick(delta: float) -> void:
 	if _phase == Phase.PLAYING:
 		for id: int in _bodies:
+			_server_check_tnt(id)
 			_server_check_lane(id)
 	if _phase != Phase.WAITING:
 		for id: int in _balls.keys():
@@ -403,7 +410,7 @@ func _server_check_lane(id: int) -> void:
 	for i in bodies.size():
 		if downs[i]:
 			continue
-		if Rules.knocked(_fort[i]["mat"], start[i], _body_state(bodies[i])):
+		if _blown[id].has(i) or Rules.knocked(_fort[i]["mat"], start[i], _body_state(bodies[i])):
 			hit.append(i)
 	var bonus := 0
 	if _phase == Phase.PLAYING and not _flying[id] and _shots[id] > 0 and _targets_left(id, hit) == 0:
@@ -416,6 +423,52 @@ func _server_check_lane(id: int) -> void:
 	var shots: int = 0 if bonus > 0 else _shots[id]
 	_on_knocked(id, hit, score, shots, bonus)
 	rpc_clients(&"_rpc_knocked", id, hit, score, shots, bonus)
+
+
+## TNT zündet bei einem harten Stoß (Summe der Kontaktimpulse in einem Physikschritt), wenn es schnell
+## fliegt oder umgeworfen wird. Nur während gespielt wird (im Intro und in der Pause setzt sich alles).
+func _server_check_tnt(id: int) -> void:
+	if _gone.has(id) or not _start_state.has(id):
+		return
+	var bodies: Array = _bodies[id]
+	for i in _fort.size():
+		if _fort[i]["mat"] != Rules.Mat.TNT or _blown[id].has(i) or _down[id][i]:
+			continue
+		var body: RigidBody3D = bodies[i]
+		var push := 0.0
+		var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+		if state:
+			for c in state.get_contact_count():
+				push += state.get_contact_impulse(c).length()
+		if push >= Rules.TNT_IMPULSE or body.linear_velocity.length() >= Rules.TNT_SPEED \
+				or Rules.knocked(Rules.Mat.TNT, _start_state[id][i], _body_state(body)):
+			_explode(id, i)
+
+
+## TNT explodiert: verschwindet und stößt alles im Umkreis weg (näher = stärker, unabhängig vom
+## Gewicht). Anderes TNT fliegt dabei schnell genug, um im nächsten Schritt selbst zu zünden.
+func _explode(id: int, index: int) -> void:
+	_blown[id][index] = true
+	var bodies: Array = _bodies[id]
+	var center: RigidBody3D = bodies[index]
+	var origin := center.position
+	center.freeze = true
+	center.collision_layer = 0
+	center.collision_mask = 0
+	var others: Array = bodies.duplicate()
+	if _balls.has(id):
+		others.append(_balls[id])
+	for body: RigidBody3D in others:
+		if body == center or body.freeze:
+			continue
+		var offset := body.position - origin
+		offset.z = 0.0
+		var distance := offset.length()
+		if distance >= Rules.TNT_RADIUS:
+			continue
+		var dir := (offset / distance if distance > 0.01 else Vector3.UP) + Vector3.UP * 0.4
+		body.apply_central_impulse(dir.normalized() * Rules.TNT_PUSH * (1.0 - distance / Rules.TNT_RADIUS) * body.mass)
+	NetworkManager.log_info("Schleuder-TNT: Bahn von %s" % get_player_name(id))
 
 
 func _targets_left(id: int, extra := PackedInt32Array()) -> int:
@@ -641,17 +694,26 @@ func _on_knocked(id: int, hit: PackedInt32Array, score: int, shots: int, bonus: 
 	if not _down.has(id):
 		return
 	var targets := 0
+	var booms := 0
 	for i in hit:
 		if i >= 0 and i < _fort.size():
 			_down[id][i] = true
 			if _fort[i]["mat"] == Rules.Mat.TARGET:
 				targets += 1
 				_hide_target(id, i)
+			elif _fort[i]["mat"] == Rules.Mat.TNT:
+				booms += 1
+				if _visuals.has(id) and i < _visuals[id].size() and _lanes[id].size() > 1:
+					var shown: Vector3 = _shown[id][i]
+					_look.explode(_lanes[id][0], Vector3(shown.x, shown.y, 0.0))
+				_hide_target(id, i)
 	var gained: int = score - _score[id]
 	_score[id] = score
 	_shots[id] = shots
 	if id != local_id() and not _shows(id):
 		return
+	if booms > 0:
+		Sfx.play("explosion", -4.0 if id == local_id() else -12.0, 0.1, self)
 	if targets > 0:
 		Sfx.play("ziel", -6.0 if id == local_id() else -14.0, 0.1, self)
 	elif not hit.is_empty():
@@ -666,7 +728,8 @@ func _on_knocked(id: int, hit: PackedInt32Array, score: int, shots: int, bonus: 
 				Color(1.0, 0.85, 0.3) if targets > 0 else Color(0.9, 0.95, 1.0))
 
 
-## Ein geholter Pokal verschwindet (nur auf der Bahn des Schützen), so sieht man, welche noch stehen.
+## Ein geholter Pokal (oder explodiertes TNT) verschwindet (nur auf der Bahn des Schützen), so sieht
+## man, welche noch stehen.
 ## Auf dem Server wird sein Körper eingefroren und ohne Kollision, damit nichts Unsichtbares im Weg liegt.
 func _hide_target(id: int, i: int) -> void:
 	if _visuals.has(id) and i < _visuals[id].size():

@@ -4,7 +4,7 @@ extends Node
 ## Endet mit 0 (alles gut) oder 1. Über das echte Netz: tools/schleuder_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 ## Geprüft: Anmeldung, Bauwerke (gleich bei gleicher Saat, Pokale, nichts überlappt), Zielhilfe und
 ## Bot-Rechnung, Bauwerke stehen von selbst (Physik), Schüsse und ihre Grenzen, Treffer und Punkte,
-## Bonus, Abgleich beim Client, alle 15 Level und der Rundenplan, eine ganze Partie mit Bots bis zur Rangliste, Mondschwerkraft,
+## Bonus, TNT, Abgleich beim Client, alle 15 Level und der Rundenplan, eine ganze Partie mit Bots bis zur Rangliste, Mondschwerkraft,
 ## Verlassen, Zeitablauf, 12 Spieler und der Überblick über alle Bahnen in der Auswertung.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -39,6 +39,7 @@ func _ready() -> void:
 	await _test_standing()
 	await _test_shots()
 	await _test_bonus()
+	await _test_tnt()
 	_test_client_states()
 	await _test_full_game()
 	await _test_moon()
@@ -47,7 +48,7 @@ func _ready() -> void:
 	await _test_twelve()
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
-	_check(_done.size() == 12, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 13, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("schleuder_mongos_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -171,7 +172,7 @@ func _test_forts() -> void:
 			_check(not seen.has(fort), "%s: gleicht einem anderen Level" % name)
 			seen[fort] = true
 			var targets := Rules.count_targets(fort)
-			_check(targets >= 4 and targets <= 5, "%s: %d Pokale" % [name, targets])
+			_check(targets >= 3 and targets <= 6, "%s: %d Pokale" % [name, targets])
 			_check(fort.size() < Game.BALL_KEY, "%s: zu viele Teile" % name)
 			var xs: Array[float] = []
 			for i in fort.size():
@@ -195,6 +196,12 @@ func _test_forts() -> void:
 				"Saat %d: drei verschiedene Level %s" % [seed_value, levels])
 		_check(plan == Rules.round_plan(seed_value), "Saat %d: Plan immer gleich" % seed_value)
 	_check(maps.size() == Rules.MAP_NAMES.size(), "alle Karten kommen vor")
+	var tnt_levels := 0
+	for map: int in Rules.MAP_NAMES:
+		for level in Rules.LEVELS:
+			if Rules.build_level(map, level).any(func(p: Dictionary) -> bool: return p["mat"] == Rules.Mat.TNT):
+				tnt_levels += 1
+	_check(tnt_levels >= 5, "TNT in mehreren Leveln (%d)" % tnt_levels)
 	var forced := Rules.round_plan(7, Rules.Map.DESERT, 3)
 	_check(forced[0] == Rules.Map.DESERT and forced[1][0] == 3 and forced[1].size() == Rules.STAGES, "Karte und Level erzwingen")
 	_done.append("forts")
@@ -312,6 +319,41 @@ func _test_bonus() -> void:
 	_check(hidden_ok, "geholte Pokale verschwinden, die der anderen Bahn bleiben")
 	await _stop(game)
 	_done.append("bonus")
+
+
+## Ein Schuss gegen das TNT der Brücke (Wiese, Level 2): es explodiert, zählt und wirft anderes um;
+## die anderen Bahnen bleiben stehen.
+func _test_tnt() -> void:
+	for candidate in 5000:
+		var plan := Rules.round_plan(candidate)
+		if plan[0] == Rules.Map.MEADOW and plan[1][0] == 1:
+			GameManager.round_seed = candidate
+			break
+	var game := await _start(2)
+	var tnt := -1
+	for i in game._fort.size():
+		if game._fort[i]["mat"] == Rules.Mat.TNT:
+			tnt = i
+	_check(tnt >= 0, "Brücke hat TNT")
+	await _physics(30)
+	_check(game._blown[1].is_empty(), "TNT zündet nicht von selbst")
+	# Figur direkt vor das TNT setzen und hineinschießen
+	game._server_fire(1, 0.3, 0.8)
+	var ball: RigidBody3D = game._balls[1]
+	var pos: Vector2 = game._fort[tnt]["pos"]
+	ball.position = Vector3(pos.x - 1.2, pos.y, Rules.lane_z(0))
+	ball.linear_velocity = Vector3(12.0, 0.0, 0.0)
+	await _physics(20)
+	_check(game._blown[1].has(tnt) and game._down[1][tnt], "TNT explodiert beim Treffer")
+	_check(not game._visuals[1][tnt].visible, "explodiertes TNT verschwindet")
+	await _wait_landed(game)
+	await _physics(60)
+	_check(_knocked_count(game, 1) >= 5, "Explosion wirft vieles um (%d Teile)" % _knocked_count(game, 1))
+	_check(game._score[1] >= Rules.POINTS[Rules.Mat.TNT], "TNT bringt Punkte (%d)" % game._score[1])
+	_check(game._blown[2].is_empty() and _knocked_count(game, 2) == 0, "andere Bahn unberührt")
+	await _stop(game)
+	GameManager.round_seed = 2128
+	_done.append("tnt")
 
 
 func _test_client_states() -> void:

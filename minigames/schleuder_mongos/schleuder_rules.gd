@@ -4,11 +4,12 @@ extends RefCounted
 ##
 ## Eine Runde spielt auf einer Karte (Wiese, Gletscher oder Wüste, je mit eigenem Gelände in
 ## schleuder_look.gd). Jede Karte hat fünf feste Level (build_level), drei davon kommen zufällig dran
-## (round_plan). Alle Level haben 4 bis 5 Pokale, verteilt über die Bahn, und sind etwa gleich schwer.
+## (round_plan). Die Level haben 3 bis 6 Pokale, verteilt über die Bahn, manche auch TNT, und sind
+## etwa gleich schwer.
 ##
 ## Jede Bahn liegt in der Ebene z = lane_z(i); alles darin hat nur x, y und eine Drehung um z.
 
-enum Mat { WOOD, STONE, ICE, TARGET }
+enum Mat { WOOD, STONE, ICE, TARGET, TNT }
 enum Map { MEADOW, GLACIER, DESERT }
 
 ## Name und Kennung (Kommandozeile --map) je Karte.
@@ -58,10 +59,18 @@ const TURN_LIMIT := 0.4
 const TARGET_MOVE_LIMIT := 0.5
 const TARGET_TURN_LIMIT := 0.7
 ## Punkte je Teil und Bonus je übrigem Schuss, wenn alle Pokale einer Bahn gefallen sind.
-const POINTS := { Mat.WOOD: 10, Mat.STONE: 20, Mat.ICE: 5, Mat.TARGET: 50 }
+const POINTS := { Mat.WOOD: 10, Mat.STONE: 20, Mat.ICE: 5, Mat.TARGET: 50, Mat.TNT: 30 }
 const BONUS_PER_SHOT := 40
 ## Dichte (Masse je m² Vorderfläche).
-const DENSITY := { Mat.WOOD: 1.4, Mat.STONE: 2.6, Mat.ICE: 0.8, Mat.TARGET: 1.0 }
+const DENSITY := { Mat.WOOD: 1.4, Mat.STONE: 2.6, Mat.ICE: 0.8, Mat.TARGET: 1.0, Mat.TNT: 1.2 }
+## TNT: zündet ab dieser Summe der Kontaktimpulse in einem Physikschritt (ruhende Last bleibt weit
+## darunter), ab diesem Tempo (m/s) oder wenn es umgeworfen wird. Die Druckwelle stößt alles im Umkreis
+## (m) mit bis zu TNT_PUSH m/s weg, nach außen weniger; anderes TNT darin geht mit hoch.
+const TNT_SIZE := Vector2(0.8, 0.8)
+const TNT_IMPULSE := 1.6
+const TNT_SPEED := 4.0
+const TNT_RADIUS := 3.5
+const TNT_PUSH := 10.0
 ## Mutation „Mondschwerkraft“: so viel der normalen Schwerkraft.
 const MOON_GRAVITY := 0.4
 ## Größe eines Pokals (Kollisionskasten).
@@ -121,20 +130,21 @@ static func _meadow(pieces: Array, level: int) -> void:
 	var W := Mat.WOOD
 	var S := Mat.STONE
 	match level:
-		0: # Zwei Türme: zwei Stockwerke je Turm, weit auseinander
+		0: # Zwei Türme: zwei Stockwerke je Turm, weit auseinander (4 Pokale)
 			var top := _floor(pieces, W, 18.0, 0.0, 1.5)
 			_floor(pieces, W, 18.0, top, 1.5)
 			top = _floor(pieces, S, 26.0, 0.0, 1.5, true, W)
 			top = _floor(pieces, W, 26.0, top, 1.5)
 			_put(pieces, S, 26.0, top, Vector2(0.7, 0.7))
-		1: # Brücke: zwei Hütten, oben ein langes Brett mit zwei Pokalen; hinten noch eine Hütte
+		1: # Brücke: zwei Hütten, oben ein langes Brett mit zwei Pokalen, darunter TNT; hinten eine Hütte (5)
 			var top := _floor(pieces, W, 18.0, 0.0, 1.5)
 			_floor(pieces, W, 24.0, 0.0, 1.5)
 			var deck := _put(pieces, W, 21.0, top, Vector2(6.4, 0.3))
 			_goal(pieces, 20.0, deck)
 			_goal(pieces, 22.0, deck)
+			_tnt(pieces, 21.0, 0.0)
 			_floor(pieces, W, 30.0, 0.0, 1.4)
-		2: # Hochstand: hoher Turm, Pokale unten, Mitte und oben; hinten ein Kistenstapel und ein Pokal hinter einem Stein
+		2: # Hochstand: hoher Turm, Pokale unten, Mitte und oben; hinten Kistenstapel und ein Pokal hinter Stein (5)
 			var top := _floor(pieces, S, 19.5, 0.0, 1.4, true, W)
 			top = _floor(pieces, W, 19.5, top, 1.4)
 			top = _floor(pieces, W, 19.5, top, 1.4, false)
@@ -144,15 +154,17 @@ static func _meadow(pieces: Array, level: int) -> void:
 			_goal(pieces, 28.0, crate)
 			_put(pieces, S, 30.8, 0.0, Vector2(0.6, 1.2))
 			_goal(pieces, 31.6, 0.0)
-		3: # Hüttendorf: Steinmauer vorn, drei Hütten, auf der mittleren noch ein Pokal
+		3: # Hüttendorf: Steinmauer vorn, drei Hütten mit Giebeln, TNT in der Gasse, Pokale überall (6)
 			_put(pieces, S, 16.2, 0.0, Vector2(0.6, 1.2))
 			var top := _floor(pieces, W, 18.2, 0.0, 1.4)
 			_gable(pieces, 18.2, top)
+			_tnt(pieces, 20.65, 0.0)
 			top = _floor(pieces, W, 23.0, 0.0, 1.4)
 			_goal(pieces, 23.0, top)
+			_goal(pieces, 25.45, 0.0)
 			top = _floor(pieces, W, 27.8, 0.0, 1.4)
-			_gable(pieces, 27.8, top)
-		_: # Doppelhaus: zwei Zimmer nebeneinander, zwei Stockwerke; hinten ein Schuppen mit Pokal darin und darauf
+			_goal(pieces, 27.8, _gable(pieces, 27.8, top))
+		_: # Doppelhaus: zwei Zimmer nebeneinander, zwei Stockwerke; hinten ein Schuppen mit Pokal darin und darauf (5)
 			var base := 0.0
 			for f in 2:
 				for x: float in [17.5, 20.0, 22.5]:
@@ -176,7 +188,7 @@ static func _glacier(pieces: Array, level: int) -> void:
 	var I := Mat.ICE
 	var S := Mat.STONE
 	match level:
-		0: # Eistürme: drei schmale Türme mit Steinfuß, oben auf dem mittleren ein Pokal
+		0: # Eistürme: drei schmale Türme mit Steinfuß, oben auf dem mittleren ein Pokal (4)
 			for x: float in [18.0, 23.0, 28.0]:
 				var top := _thin_floor(pieces, S, x, 0.0, true)
 				top = _thin_floor(pieces, I, x, top, false)
@@ -185,30 +197,38 @@ static func _glacier(pieces: Array, level: int) -> void:
 					_goal(pieces, x, top)
 				else:
 					_put(pieces, I, x, top, Vector2(0.7, 0.7))
-		1: # Eiswall: Mauer aus Eisblöcken mit zwei Pokalen obenauf; weit dahinter ein Unterstand
+		1: # Eiswall: Mauer aus Eis mit TNT unten in der Mitte und drei Pokalen obenauf; dahinter ein Unterstand (5)
 			for k in 5:
-				_put(pieces, I, 17.6 + k * 0.8, 0.0, Vector2(0.8, 0.8))
+				if k == 2:
+					_tnt(pieces, 17.6 + k * 0.8, 0.0)
+				else:
+					_put(pieces, I, 17.6 + k * 0.8, 0.0, Vector2(0.8, 0.8))
 			for k in 4:
 				_put(pieces, I, 18.0 + k * 0.8, 0.8, Vector2(0.8, 0.8))
-			_goal(pieces, 18.4, 1.6)
-			_goal(pieces, 20.0, 1.6)
+			for x: float in [18.2, 19.2, 20.2]:
+				_goal(pieces, x, 1.6)
 			_put(pieces, S, 24.9, 0.0, Vector2(0.36, 1.2))
 			_put(pieces, S, 27.7, 0.0, Vector2(0.36, 1.2))
 			_put(pieces, I, 26.3, 1.2, Vector2(3.2, 0.25))
 			_goal(pieces, 25.6, 0.0)
 			_goal(pieces, 27.0, 0.0)
-		2: # Eistor: hohe Steinsäulen, Eisbalken mit zwei Pokalen, einer darunter; hinten einer auf einem Felsen
+		2: # Eistor: hohe Steinsäulen, Eisbalken mit zwei Pokalen, darunter TNT; hinten einer auf einem Felsen
+			# und einer hinter einem Stein (4)
 			_put(pieces, S, 19.0, 0.0, Vector2(0.6, 3.0))
 			_put(pieces, S, 23.0, 0.0, Vector2(0.6, 3.0))
 			var beam := _put(pieces, I, 21.0, 3.0, Vector2(4.8, 0.3))
 			_goal(pieces, 20.2, beam)
 			_goal(pieces, 21.8, beam)
-			_goal(pieces, 21.0, 0.0)
-			_put(pieces, I, 20.2, 0.0, Vector2(0.6, 0.6))
-			_put(pieces, I, 21.8, 0.0, Vector2(0.6, 0.6))
+			_tnt(pieces, 21.0, 0.0)
+			_put(pieces, I, 20.1, 0.0, Vector2(0.6, 0.6))
+			_put(pieces, I, 21.9, 0.0, Vector2(0.6, 0.6))
 			var rock := _put(pieces, S, 28.0, 0.0, Vector2(1.0, 1.0))
+			rock = _put(pieces, I, 28.0, rock, Vector2(0.6, 0.6))
 			_goal(pieces, 28.0, rock)
-		3: # Eistreppe: vier Stufen aus Eis auf Stein, Pokale auf drei Stufen; weit dahinter einer am Boden
+			_put(pieces, S, 30.6, 0.0, Vector2(0.6, 1.2))
+			_goal(pieces, 31.4, 0.0)
+		3: # Eistreppe: vier Stufen aus Eis auf Stein, Pokale auf drei Stufen; dahinter ein schmaler Eisturm
+			# mit Pokal oben und weit hinten einer am Boden (5)
 			for k in 4:
 				var x := 18.0 + k
 				var top := _put(pieces, S, x, 0.0, Vector2(1.0, 0.6))
@@ -216,16 +236,20 @@ static func _glacier(pieces: Array, level: int) -> void:
 					top = _put(pieces, I, x, top, Vector2(1.0, 0.6))
 				if k != 1:
 					_goal(pieces, x, top)
-			_put(pieces, I, 26.4, 0.0, Vector2(0.4, 1.0))
-			_goal(pieces, 27.2, 0.0)
-		_: # Eisschollen: drei Steinschollen mit kleinem Eisdach und Pokal darunter, auf der letzten noch einer
+			var top := _thin_floor(pieces, S, 24.5, 0.0, false)
+			top = _thin_floor(pieces, I, 24.5, top, false)
+			_goal(pieces, 24.5, top)
+			_put(pieces, I, 28.4, 0.0, Vector2(0.4, 1.0))
+			_goal(pieces, 29.2, 0.0)
+		_: # Eisschollen: drei Steinschollen mit Steinpfeilern, Eisdach und Pokal darunter; auf den hinteren
+			# beiden Dächern noch je einer (5)
 			for x: float in [17.5, 23.0, 28.5]:
 				var floe := _put(pieces, S, x, 0.0, Vector2(1.6, 0.6))
-				_put(pieces, I, x - 0.55, floe, Vector2(0.3, 1.0))
-				_put(pieces, I, x + 0.55, floe, Vector2(0.3, 1.0))
+				_put(pieces, S, x - 0.55, floe, Vector2(0.3, 1.0))
+				_put(pieces, S, x + 0.55, floe, Vector2(0.3, 1.0))
 				_goal(pieces, x, floe)
 				var roof := _put(pieces, I, x, floe + 1.0, Vector2(1.5, 0.2))
-				if x == 28.5:
+				if x > 20.0:
 					_goal(pieces, x, roof)
 
 
@@ -235,7 +259,8 @@ static func _desert(pieces: Array, level: int) -> void:
 	var W := Mat.WOOD
 	var S := Mat.STONE
 	match level:
-		0: # Pyramide: Stufen aus Stein (unten) und Holz, Pokale auf zwei Stufen und der Spitze; dahinter eine Hütte
+		0: # Pyramide: Stufen aus Stein (unten) und Holz, Pokale auf zwei Stufen und der Spitze;
+			# dahinter TNT und eine Hütte (4)
 			var center := 20.0
 			for row in 4:
 				var count := 5 - row
@@ -245,22 +270,25 @@ static func _desert(pieces: Array, level: int) -> void:
 			_goal(pieces, center - 2.7, DESERT_BLOCK.y)
 			_goal(pieces, center + 1.5, 3.0 * DESERT_BLOCK.y)
 			_goal(pieces, center, 4.0 * DESERT_BLOCK.y)
+			_tnt(pieces, 23.8, 0.0)
 			_floor(pieces, W, 27.5, 0.0, 1.4)
-		1: # Tempel: vier Steinsäulen mit Holzbalken, zwei Pokale darunter, einer oben; hinten einer auf einem Sockel
+		1: # Tempel: vier Steinsäulen mit Holzbalken, links oben TNT, zwei Pokale darunter, einer oben;
+			# hinten einer auf einem Sockel (4)
 			var xs: Array[float] = [17.5, 19.5, 21.5, 23.5]
 			for x in xs:
 				_put(pieces, S, x, 0.0, Vector2(0.5, 2.0))
 			var left := xs[0] - 0.25
 			var right := xs[3] + 0.25
-			_put(pieces, W, (left + xs[1]) / 2.0, 2.0, Vector2(xs[1] - left, 0.3))
+			var lintel := _put(pieces, W, (left + xs[1]) / 2.0, 2.0, Vector2(xs[1] - left, 0.3))
 			var top := _put(pieces, W, (xs[1] + xs[2]) / 2.0, 2.0, Vector2(xs[2] - xs[1], 0.3))
 			_put(pieces, W, (xs[2] + right) / 2.0, 2.0, Vector2(right - xs[2], 0.3))
+			_tnt(pieces, 18.4, lintel)
 			_goal(pieces, 18.5, 0.0)
 			_goal(pieces, 22.5, 0.0)
 			_goal(pieces, 20.5, top)
 			var base := _put(pieces, S, 28.5, 0.0, Vector2(0.6, 1.0))
 			_goal(pieces, 28.5, base)
-		2: # Obelisk: Steinsäule mit Pokal obenauf, eine Hütte mit zwei Pokalen, hinten einer hinter einem Stein
+		2: # Obelisk: Steinsäule mit Pokal obenauf, eine Hütte mit zwei Pokalen, hinten einer hinter einem Stein (4)
 			var top := 0.0
 			for k in 4:
 				top = _put(pieces, S, 18.5, top, Vector2(0.8, 0.8))
@@ -269,21 +297,28 @@ static func _desert(pieces: Array, level: int) -> void:
 			_goal(pieces, 23.0, top)
 			_put(pieces, S, 27.8, 0.0, Vector2(0.6, 1.0))
 			_goal(pieces, 28.6, 0.0)
-		3: # Wehrturm: Steinmauer vorn mit Pokal, dahinter ein Turm mit zwei Stockwerken und Pokal oben, hinten einer hinter einem Stein
+		3: # Wehrturm: Steinmauer vorn mit Pokal, dahinter ein Turm mit drei Stockwerken und Pokal oben,
+			# hinten einer hinter einem Stein (5)
 			for k in 3:
 				_put(pieces, S, 16.4 + k * 0.8, 0.0, Vector2(0.8, 0.8))
 			for k in 2:
 				_put(pieces, S, 16.8 + k * 0.8, 0.8, Vector2(0.8, 0.8))
 			_goal(pieces, 17.2, 1.6)
 			var top := _floor(pieces, S, 24.0, 0.0, 1.5, true, W)
-			top = _floor(pieces, W, 24.0, top, 1.5)
+			top = _floor(pieces, W, 24.0, top, 1.5, false)
+			top = _floor(pieces, W, 24.0, top, 1.3)
 			_goal(pieces, 24.0, top)
 			_put(pieces, S, 28.4, 0.0, Vector2(0.6, 1.0))
 			_goal(pieces, 29.2, 0.0)
-		_: # Kistenberg: Kistenpyramide mit Pokal oben, zwei Steinsockel mit Pokalen, dazwischen einer am Boden
+		_: # Kistenberg: Kistenpyramide mit TNT-Kiste unten in der Mitte und Pokal oben, zwei Steinsockel
+			# mit Pokalen, dazwischen einer am Boden (4)
 			for row in 3:
 				for k in 3 - row:
-					_put(pieces, W, 18.0 + row * 0.5 + k, row * 1.0, Vector2(1.0, 1.0))
+					var x := 18.0 + row * 0.5 + k
+					if row == 0 and k == 1:
+						_tnt(pieces, x, 0.0, Vector2(1.0, 1.0))
+					else:
+						_put(pieces, W, x, row * 1.0, Vector2(1.0, 1.0))
 			_goal(pieces, 19.0, 3.0)
 			var base := _put(pieces, S, 25.0, 0.0, Vector2(0.6, 1.4))
 			_goal(pieces, 25.0, base)
@@ -302,6 +337,10 @@ static func _put(pieces: Array, mat: int, x: float, bottom: float, size: Vector2
 
 static func _goal(pieces: Array, x: float, bottom: float) -> void:
 	_put(pieces, Mat.TARGET, x, bottom, TARGET_SIZE)
+
+
+static func _tnt(pieces: Array, x: float, bottom: float, size := TNT_SIZE) -> void:
+	_put(pieces, Mat.TNT, x, bottom, size)
 
 
 ## Stockwerk: zwei Pfeiler, darauf ein Brett (plank_mat, sonst wie die Pfeiler), dazwischen ein
@@ -324,11 +363,11 @@ static func _thin_floor(pieces: Array, mat: int, x: float, bottom: float, target
 	return _put(pieces, Mat.ICE, x, bottom + 1.2, Vector2(1.8, 0.25))
 
 
-## Kleiner Giebel aus zwei Latten und einem Eisbrett.
-static func _gable(pieces: Array, x: float, bottom: float) -> void:
+## Kleiner Giebel aus zwei Latten und einem Eisbrett. Gibt die Oberkante zurück.
+static func _gable(pieces: Array, x: float, bottom: float) -> float:
 	_put(pieces, Mat.WOOD, x - 0.6, bottom, Vector2(0.3, 1.0))
 	_put(pieces, Mat.WOOD, x + 0.6, bottom, Vector2(0.3, 1.0))
-	_put(pieces, Mat.ICE, x, bottom + 1.0, Vector2(1.8, 0.3))
+	return _put(pieces, Mat.ICE, x, bottom + 1.0, Vector2(1.8, 0.3))
 
 
 static func _add(pieces: Array, mat: int, pos: Vector2, size: Vector2) -> void:

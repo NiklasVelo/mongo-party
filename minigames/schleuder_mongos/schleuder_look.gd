@@ -1,6 +1,7 @@
 extends RefCounted
 ## Aussehen von „Schleuder-Mongos“, alles aus Code: Gelände und Stimmung je Karte (Wiese, Gletscher, Wüste),
-## je Bahn eine Holzschleuder mit Gummiband, Bauteile aus Holz, Stein und Eis und goldene Pokale als Ziele.
+## je Bahn eine Holzschleuder mit Gummiband, Bauteile aus Holz, Stein und Eis, rote TNT-Kisten (mit
+## Feuerball beim Explodieren) und goldene Pokale als Ziele.
 ## Alle Materialien entstehen beim Laden; später werden nur Positionen geändert.
 
 const Rules := preload("res://minigames/schleuder_mongos/schleuder_rules.gd")
@@ -17,6 +18,8 @@ var wood: Material
 var band: Material
 var gold: Material
 var dot: Material
+var tnt_band: Material
+var fire: Material
 var grass: Material
 var dirt: Material
 var rock: Material
@@ -56,6 +59,19 @@ func _init() -> void:
 	dot_material.albedo_color = Color(1.0, 1.0, 1.0)
 	dot_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dot = dot_material
+	var tnt := StandardMaterial3D.new()
+	tnt.albedo_color = Color(0.82, 0.12, 0.08)
+	tnt.roughness = 0.7
+	materials[Rules.Mat.TNT] = tnt
+	var tnt_band_material := StandardMaterial3D.new()
+	tnt_band_material.albedo_color = Color(0.95, 0.85, 0.55)
+	tnt_band_material.roughness = 0.8
+	tnt_band = tnt_band_material
+	# Feuerball: wie die Zielpunkte ohne Licht (gleiche Shader-Variante), nur andere Farbe
+	var fire_material := StandardMaterial3D.new()
+	fire_material.albedo_color = Color(1.0, 0.55, 0.1)
+	fire_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fire = fire_material
 	grass = SurfaceMaterial.make(Color(0.4, 0.62, 0.28), SurfaceMaterial.Kind.GRASS)
 	dirt = SurfaceMaterial.make(Color(0.45, 0.36, 0.25), SurfaceMaterial.Kind.DIRT)
 	var snow := SurfaceMaterial.make(Color(0.9, 0.93, 0.97), SurfaceMaterial.Kind.PLASTER)
@@ -227,10 +243,35 @@ func show_aim(parts: Array, points: PackedVector2Array) -> void:
 			node.scale = Vector3.ONE * (1.0 - 0.04 * i)
 
 
+## Feuerball einer Explosion an pos (in parent): bläht sich auf und fällt wieder zusammen.
+func explode(parent: Node3D, pos: Vector3) -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	var ball := MeshInstance3D.new()
+	ball.mesh = mesh
+	ball.material_override = fire
+	ball.position = pos
+	ball.scale = Vector3.ONE * 0.2
+	parent.add_child(ball)
+	var tween := ball.create_tween()
+	tween.tween_property(ball, "scale", Vector3.ONE * Rules.TNT_RADIUS * 0.7, 0.12).set_ease(Tween.EASE_OUT)
+	tween.tween_property(ball, "scale", Vector3.ONE * 0.05, 0.35).set_ease(Tween.EASE_IN)
+	tween.tween_callback(ball.queue_free)
+
+
 ## Ein Bauteil als Bild (Mitte im Ursprung). Pokale bekommen Fuß, Kelch und Henkel.
 func make_piece(piece: Dictionary) -> Node3D:
 	var size: Vector2 = piece["size"]
 	var node := Node3D.new()
+	if piece["mat"] == Rules.Mat.TNT: # rote Kiste mit hellen Banderolen und Zündschnur
+		box(node, Vector3(size.x, size.y, 1.0), Vector3.ZERO, materials[Rules.Mat.TNT])
+		for y: float in [-size.y * 0.28, size.y * 0.28]:
+			box(node, Vector3(size.x + 0.02, size.y * 0.12, 1.02), Vector3(0.0, y, 0.0), tnt_band)
+		box(node, Vector3(0.05, 0.25, 0.05), Vector3(0.1, size.y / 2.0 + 0.12, 0.0), band)
+		return node
 	if piece["mat"] != Rules.Mat.TARGET:
 		box(node, Vector3(size.x, size.y, 1.0), Vector3.ZERO, materials[piece["mat"]])
 		return node
