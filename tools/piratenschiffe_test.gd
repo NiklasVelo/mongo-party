@@ -6,7 +6,9 @@ extends Node
 ## Fahrphysik, Kollisionen und Rammen, Deck (Laufen, Grenzen, Mast) und Stationen (nur in Reichweite,
 ## nur einer je Station, loslassen), Steuer nur am Steuer, Flugbahn und Zielhilfe, Kanonen (nur an der
 ## Kanone, Nachladen, Schwenkbereich), Treffer, Sinken = raus, Ende bei einem Schiff, Wertung (Sinkreihenfolge,
-## Restleben), Hinweise und Leuchten, Verlassen, Bots (Steuer, Kanone, Alleinsegler), zwölf Spieler.
+## Restleben), Hinweise und Leuchten, Verlassen, Bots (Steuer, Kanone, Alleinsegler), zwölf Spieler,
+## Entern (Haken und Fenster, Reichweite an der Reling, Haften am fremden Deck, fremde Stationen, Schubsen,
+## Zurückspringen, Sinken mit Enterern).
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
@@ -14,7 +16,7 @@ const GameScene := preload("res://minigames/piratenschiffe/piratenschiffe.tscn")
 const Game := preload("res://minigames/piratenschiffe/piratenschiffe.gd")
 const Rules := preload("res://minigames/piratenschiffe/schiff_rules.gd")
 const PLAYERS := 12
-const STEPS := 15
+const STEPS := 17
 
 var _failed := 0
 var _checks := 0
@@ -43,6 +45,8 @@ func _ready() -> void:
 	await _test_sinking()
 	await _test_timeout()
 	await _test_leaving()
+	await _test_boarding()
+	await _test_boarding_sinking()
 	await _test_bots()
 	await _test_bot_battle()
 	await _test_twelve()
@@ -463,6 +467,184 @@ func _test_leaving() -> void:
 	_check(_ranking.size() == 2 and _ranking[0].has(1), "Ende nach dem Verlassen ohne Rangliste: %s" % [_ranking])
 	game.free()
 	_done.append("leaving")
+
+
+## Entern: Haken beim Berühren, Fenster, Reichweite an der Reling, Haften am fremden Deck, fremde
+## Stationen, Schubsen, Zurückspringen, Bots springen zurück.
+func _test_boarding() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	game._islands = [game._islands[0]]
+	# Rechnung: Spalt zwischen den Rümpfen, Landepunkt nur aus der Nähe der Reling
+	var gap: Array = Rules.hull_gap(Vector3.ZERO, 0.0, Vector3(10, 0, 0), 0.0)
+	_check(is_equal_approx(float(gap[0]), 10.0 - Rules.CIRCLE_RADIUS * 2.0) and (gap[1] as Vector2).x < -0.9, "Rumpfspalt falsch: %s" % [gap])
+	_check(not Rules.board_spot(Vector3.ZERO, 0.0, Vector2(-3.0, 0), Vector3(7, 0, 0), 0.0).is_finite(), "Sprung von der falschen Seite")
+	var landing := Rules.board_spot(Vector3.ZERO, 0.0, Vector2(3.0, 0), Vector3(7, 0, 0), 0.0)
+	_check(landing.is_finite() and landing.x < 0.0 and Rules.clamp_deck(landing) == landing, "Landepunkt nicht auf dem fremden Deck: %s" % landing)
+	# Weit auseinander: kein Fenster
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(30, 0, 100), 0.0)
+	game._people[1]["deck"] = Vector2(3.0, 0)
+	_run(game, 0.1)
+	_check(not game.can_board(0, 1) and not game._server_board(1, 1), "Entern über 30 m")
+	game._local_tick(0.016)
+	_check(game._board_target == -1, "Entern angeboten, obwohl die Schiffe weit weg sind")
+	# Längsseits gehen: Rümpfe berühren sich, Haken greifen
+	_put(game, 1, Vector3(6.4, 0, 100), 0.0)
+	_run(game, 0.1)
+	_check(game._hooks.size() == 1 and game.event_counts["haken"] == 1, "Schiffe verhaken sich nicht")
+	_check(game.can_board(0, 1), "verhakt, aber kein Entern möglich")
+	game._ships[0]["speed"] = 8.0
+	game._ships[0]["sail"] = 1.0
+	_run(game, 0.5)
+	_check(absf(float(game._ships[0]["speed"])) <= Rules.HOOK_SPEED + 0.05, "verhaktes Schiff fährt davon: %.1f" % float(game._ships[0]["speed"]))
+	game._ships[0]["sail"] = 0.0
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(9.0, 0, 100), 0.0)
+	var before := float(Rules.hull_gap(game._ships[0]["pos"], 0.0, game._ships[1]["pos"], 0.0)[0])
+	_run(game, 0.5)
+	var after := float(Rules.hull_gap(game._ships[0]["pos"], 0.0, game._ships[1]["pos"], 0.0)[0])
+	_check(after < before - 0.3, "Haken ziehen die Schiffe nicht zusammen (%.2f -> %.2f)" % [before, after])
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(7.0, 0, 100), 0.0)
+	# Anzeige: Leinen, Schild und Hinweis an der Reling; mitten an Deck nur der Hinweis auf die Haken
+	game._people[1]["deck"] = Vector2(0, 3.0)
+	game._local_tick(0.016)
+	game._update_hud(0.016)
+	_check(game._board_target == -1, "Entern mitten vom Deck aus")
+	_check(game._hint_label.text.contains("Enterhaken"), "kein Hinweis auf die Haken: %s" % game._hint_label.text)
+	game._people[1]["deck"] = Vector2(3.0, 0)
+	game._local_tick(0.016)
+	game._update_visuals(0.016)
+	game._update_hud(0.016)
+	_check(game._board_target == 1, "Entern an der Reling nicht angeboten")
+	_check(game._hint_label.text.contains("Entern"), "Hinweis nennt das Entern nicht: %s" % game._hint_label.text)
+	var prompt: Label3D = game._ships[0]["look"]["prompt"]
+	_check(prompt.visible and prompt.text.contains("Entern"), "kein Schild „Entern“: %s" % prompt.text)
+	_check(game._ropes.size() == 1 and (game._ropes.values()[0] as Array).size() == 2, "keine Enterleinen zu sehen")
+	# Hinüberspringen (über die Taste): Figur hängt jetzt am fremden Schiff
+	NetworkManager._last_requests.clear()
+	game._use_cooldown = 0.0
+	_check(game._try_board(), "Taste springt nicht")
+	var me: Dictionary = game._people[1]
+	_check(int(me["ship"]) == 1 and int(me["home"]) == 0, "nicht auf dem fremden Schiff")
+	_check(game.event_counts["entern"] == 1, "Entern nicht gezählt")
+	var character: Character = me["character"]
+	_check(character.get_parent() == game._ships[1]["look"]["body"], "Figur hängt nicht am fremden Schiff")
+	_check(Rules.clamp_deck(me["deck"]) == me["deck"], "Landepunkt nicht auf dem Deck")
+	for i in 40:
+		game._place_character(1, 1.0 / 60.0)
+	_put(game, 1, Vector3(40, 0, 60), 1.0)
+	game._update_visuals(0.016)
+	var deck: Vector2 = me["deck"]
+	var expected := Rules.to_world(Vector3(40, 0, 60), 1.0, Vector3(deck.x, Rules.DECK_Y, deck.y))
+	_check(character.global_position.distance_to(expected) < 0.8, "Figur fährt nicht mit dem fremden Schiff mit")
+	game._update_hud(0.016)
+	_check(game._role_label.text.contains("geentert") and game._role_label.text.begins_with("Die Rotbärte"),
+			"Anzeige zeigt das Entern nicht: %s" % game._role_label.text)
+	# Drüben laufen: auf dem fremden Deck gehalten
+	for i in 60:
+		game._walk(me, Vector2(1, 0), 1.0 / 30.0)
+	_check(Rules.clamp_deck(me["deck"]) == me["deck"], "Figur verlässt das fremde Deck")
+	# Fremdes Steuer: der Steuermann wird weggeschubst und kann kurz nicht zurück, dann steuert der Enterer
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(7.0, 0, 100), 0.0)
+	_check(_man(game, 3, Rules.HELM), "Steuer nicht erreichbar")
+	me["deck"] = Rules.station_spot(Rules.HELM) + Vector2(1.0, 0)
+	_check(game.shove_target(1) == 3, "Steuermann nicht in Schubsweite")
+	_check(game._server_shove(1), "Schubsen geht nicht")
+	_check(int(game._people[3]["station"]) == -1 and int(game._people[3]["ship"]) == 1, "Steuermann bleibt am Steuer")
+	_check(game.event_counts["schubser"] == 1, "Schubser nicht gezählt")
+	_check(not game._server_shove(1), "Schubsen ohne Abklingzeit")
+	game._people[3]["deck"] = Rules.station_spot(Rules.HELM)
+	_check(not game._server_use(3, Rules.HELM), "Geschubster nimmt sofort wieder das Steuer")
+	_check(_man(game, 1, Rules.HELM), "Enterer kann das fremde Steuer nicht übernehmen")
+	game._server_helm(1, 1.0, -1.0)
+	_check(float(game._ships[1]["throttle"]) == 1.0 and float(game._ships[0]["throttle"]) == 0.0, "Enterer steuert das falsche Schiff")
+	# Mannschaftskameraden schubst man nicht
+	game._people[4]["deck"] = Rules.station_spot(Rules.HELM) + Vector2(-1.0, 0)
+	game._people[3]["deck"] = Rules.station_spot(Rules.HELM) + Vector2(-1.5, 0)
+	_check(game.shove_target(4) == 1, "Verteidiger findet den Enterer nicht")
+	# Verteidiger schubst den Enterer: solange die Schiffe nah sind, fliegt er zurück aufs eigene Schiff
+	_check(game._server_shove(4), "Verteidiger kann nicht schubsen")
+	_check(int(me["ship"]) == 0 and int(me["station"]) == -1, "Enterer fliegt nicht zurück")
+	_check(character.get_parent() == game._ships[0]["look"]["body"], "Figur hängt nach dem Zurückfliegen nicht am eigenen Schiff")
+	_check(float(game._ships[1]["throttle"]) == 1.0, "Segel des Enterers nicht übernommen")
+	# Noch einmal rüber, dann reißen die Leinen: drüben festsitzen, bis die Schiffe wieder nah sind
+	game._stun.clear()
+	me["deck"] = Vector2(3.0, 0)
+	_check(game._server_board(1, 1), "zweites Entern geht nicht")
+	_put(game, 1, Vector3(30, 0, 100), 0.0)
+	_run(game, 0.1)
+	_check(game._hooks.is_empty() and not game.can_board(1, 0), "Leinen reißen nicht")
+	me["deck"] = Vector2(-3.0, 0)
+	_check(not game._server_board(1, 0), "Zurückspringen über 20 m")
+	_put(game, 1, Vector3(7.5, 0, 100), 0.0)
+	_check(game._hooks.is_empty() and game.can_board(1, 0), "ganz nah ohne Haken kein Zurück")
+	_check(game._server_board(1, 0) and int(me["ship"]) == 0, "Zurückspringen geht nicht")
+	# Ohne neue Berührung lösen sich die Haken nach HOOK_TIME
+	_put(game, 1, Vector3(6.4, 0, 100), 0.0)
+	_run(game, 0.05)
+	_put(game, 1, Vector3(7.2, 0, 100), 0.0)
+	_check(game._hooks.size() == 1, "kein neuer Haken")
+	_run(game, 1.5)
+	var alongside := float(Rules.hull_gap(game._ships[0]["pos"], game._ships[0]["yaw"], game._ships[1]["pos"], game._ships[1]["yaw"])[0])
+	_check(absf(alongside - Rules.HOOK_GAP) < 0.15, "verhakte Schiffe liegen nicht längsseits (Spalt %.2f)" % alongside)
+	_run(game, Rules.HOOK_TIME)
+	_check(game._hooks.is_empty(), "Haken lösen sich nicht")
+	# Bots entern nicht selbst, springen aber zurück, wenn sie drüben stehen
+	game._bot = true
+	game._people[1]["deck"] = Vector2(3.0, 0)
+	game._on_board(1, 1, -2.4, 0.0)
+	NetworkManager._last_requests.clear()
+	game._use_cooldown = 0.0
+	game._bot_think = 0.0
+	game._local_tick(0.016)
+	_check(int(me["ship"]) == 0, "Bot springt nicht zurück")
+	game.free()
+	_done.append("entern")
+
+
+## Sinken mit Enterern: Wer auf einem sinkenden Schiff steht, sinkt mit; wessen Schiff sinkt, ist raus,
+## auch wenn er gerade drüben ist (und springt über Bord).
+func _test_boarding_sinking() -> void:
+	var game := _start(6, [[1, 2], [3, 4], [5, 6]])
+	await _frames(1)
+	game._islands = [game._islands[0]]
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(7.0, 0, 100), 0.0) # Steuerbord
+	_put(game, 2, Vector3(-7.0, 0, 100), 0.0) # Backbord
+	game._people[1]["deck"] = Vector2(3.0, 0)
+	_check(game._server_board(1, 1), "Spieler 1 entert nicht")
+	game._people[5]["deck"] = Vector2(3.0, 0)
+	_check(game._server_board(5, 0), "Spieler 5 entert nicht")
+	_check(_man(game, 5, Rules.cannons_on(-1)[0]), "Enterer nimmt keine fremde Kanone")
+	game._ships[1]["hp"] = 1.0
+	game._server_damage(1, Rules.BALL_DAMAGE, 0, 2, Vector3(7, 1, 100), 90)
+	_check(not game._people[1]["alive"], "Enterer sinkt nicht mit dem fremden Schiff")
+	_check(not game._people[3]["alive"] and not game._people[4]["alive"], "Mannschaft des versenkten Schiffs nicht raus")
+	_check(game._people[2]["alive"] and game._people[5]["alive"], "Unbeteiligte raus")
+	_check(game._state == Game.State.FIGHT, "Spiel endet, obwohl noch zwei Schiffe schwimmen")
+	for i in 30:
+		game._place_character(1, 1.0 / 60.0)
+	_check((game._people[1]["character"] as Character).visible, "mitgesunkene Figur sofort weg")
+	_check(game._spectate == 0, "nach dem Mitsinken nicht beim eigenen Schiff zugeschaut")
+	# Das eigene Schiff von Spieler 5 sinkt, während er drüben an der Kanone steht: raus, springt über Bord
+	game._ships[2]["hp"] = 1.0
+	game._server_damage(2, Rules.BALL_DAMAGE, 0, 2, Vector3(-7, 1, 100), 91)
+	var five: Dictionary = game._people[5]
+	_check(not five["alive"] and int(five["station"]) == -1, "Enterer bleibt drin, obwohl sein Schiff gesunken ist")
+	_check(game.occupant(0, Rules.cannons_on(-1)[0]) == -1, "fremde Kanone bleibt besetzt")
+	game._place_character(5, 1.0 / 60.0)
+	_check(not (five["character"] as Character).visible, "Schiffbrüchiger steht weiter auf dem fremden Deck")
+	_check(game._people[2]["alive"], "Mannschaft des letzten Schiffs raus")
+	_check(game._hooks.is_empty(), "Haken an versenkten Schiffen bleiben")
+	_check(game._state == Game.State.END, "Spiel endet nicht beim letzten Schiff")
+	game._timer = 0.0
+	game._finish_game()
+	_check(_ranking.size() == 3 and _ranking[0] == [1, 2], "Wertung nicht je Schiff: %s" % [_ranking])
+	game.free()
+	_done.append("entern_sinken")
 
 
 func _test_bots() -> void:

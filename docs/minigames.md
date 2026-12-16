@@ -1760,6 +1760,28 @@ kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern).
 - **Schaden:** Kugel 6, Rammen ab 3 m/s Annäherung 1,2 je m/s darüber (frontal mit voller Fahrt etwa 19) (beide Schiffe, höchstens alle
   1,2 s je Paar). **Sinkt ein Schiff, ist die Mannschaft raus** (Figuren sinken mit, danach Zuschauen mit
   {spectate_prev}/{spectate_next}).
+- **Entern** (Task 2439, Wunsch Niklas):
+  - **Enterhaken:** Berühren sich zwei Rümpfe (Rammen oder Längsseitsgehen), hängen die Schiffe 8 s
+    aneinander (`Rules.HOOK_TIME`, jede neue Berührung frischt auf): beide höchstens 2 m/s, sie werden bis
+    auf 0,4 m Spalt zusammengezogen, zwei Leinen spannen sich von Reling zu Reling, Meldung „Enterhaken!“
+    (beim ersten Mal mit Erklärung). Werden sie über 6 m auseinandergerissen, reißen die Leinen.
+  - **Hinüberspringen:** Solange die Schiffe verhakt sind oder die Rümpfe weniger als 2 m auseinander liegen,
+    springt man von der Reling (höchstens 2,6 m vom fremden Deck) mit {jump} hinüber (Schild „Leertaste:
+    Entern!“ über der Figur, auch zusammen mit einem Kanonen-Schild; mitten an Deck steht unten „Enterhaken!
+    An die Reling …“). Genauso geht es zurück („zurück an Bord“). Ohne Haken und mit Abstand sitzt man drüben
+    fest, bis die Schiffe wieder nah sind.
+  - **Drüben:** Man läuft auf dem fremden Deck wie auf dem eigenen (die Figur hängt am fremden Schiff) und
+    nimmt dort **freie Stationen**: das Steuer (das fremde Schiff lenken, Segel reffen), Kanonen, auch den Mast.
+    Belegt blockiert man sie zugleich.
+  - **Schubsen:** Frei an Deck schubst {primary} den nächsten Gegner auf demselben Deck (bis 1,9 m, nicht im
+    Ausguck, keine Kameraden): Er verliert seine Station, rutscht 2,2 m weg und kann 1,2 s keine Station nehmen
+    und nicht springen; Abklingzeit 0,9 s. Ein geschubster **Enterer fliegt zurück auf sein Schiff**, wenn es
+    noch nah ist. So vertreibt die Mannschaft Enterer, und Enterer holen den Steuermann vom Steuer.
+  - **Sinken:** Wer auf einem Schiff steht, wenn es sinkt, sinkt mit und ist raus (auch Enterer). Sinkt das
+    **eigene** Schiff, während man drüben ist, ist man **ebenfalls raus** (springt über Bord): Gewertet wird
+    je Schiff, ein Schiffbrüchiger hätte nichts mehr zu gewinnen und könnte nur noch Königsmacher spielen.
+    Das schwimmende Schiff eines mitgesunkenen Enterers kämpft ohne ihn weiter.
+  - Kanonentreffer aufs eigene Schiff (Enterer an fremder Kanone) zählen nicht für den Rekord.
 - **Ablauf und Wertung:** 3 Minuten (`max_duration` 190 s). Schwimmt nur noch ein Schiff, ist sofort
   Schluss. Rangliste (`Rules.rank_value`): Schwimmende vor Versenkten, untereinander nach Restleben in
   Prozent; Versenkte nach der Reihenfolge des Sinkens (zuletzt gesunken = besser). Team-Modus
@@ -1789,10 +1811,17 @@ kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern).
 - Tests: `godot --headless --path . res://tools/piratenschiffe_test.tscn` (Mannschaften für 2 bis 12,
   Karte, Fahrphysik, Inseln, Rammen, Deck und Stationen mit Leuchten und Hinweisen, Steuer nur am Steuer,
   Mast und Sicht, Kanonen mit Nachladen, Treffer, Sinken = raus, Ende beim letzten Schiff und nach Zeit,
-  Verlassen, Bots, ein Allein-Bot spielt selbst, 12 Spieler in allen Aufteilungen) und über das Netz
+  Verlassen, Bots, ein Allein-Bot spielt selbst, 12 Spieler in allen Aufteilungen, Entern: Haken und
+  Fenster, Reichweite an der Reling, Haften am fremden Deck, fremdes Steuer, Schubsen, Zurück, Sinken mit Enterern) und über das Netz
   `tools/piratenschiffe_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: dieselben Mannschaften,
   gleich viele besetzte Stationen, Schüsse, Treffer und versenkte Schiffe, derselbe Endstand; es muss
   gelaufen, geschossen und getroffen werden).
+- **Entern im Netz:** Jeder Spieler hat `home` (Mannschaft, Wertung) und `ship` (Deck, auf dem er steht). Der
+  Server verhakt (`_rpc_hook`, zuverlässig), prüft Sprung (`_rpc_board`: Fenster, Abstand zur Reling, frei an
+  Deck) und Schubser (`_rpc_shove`) und meldet `_rpc_boarded` / `_rpc_shoved` an alle; die Figur hängt dann
+  am anderen Schiffskörper. `_rpc_walk` und der Zustand tragen das Schiff mit, damit eine verspätete
+  Deckposition vom alten Schiff nicht aufs neue übertragen wird. Bots entern nicht selbst, schubsen Enterer
+  von ihrem Deck, wenn sie gerade frei an Deck stehen, und springen zurück, falls sie doch drüben landen.
 
 ## Liga der Mongos
 
