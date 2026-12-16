@@ -4,7 +4,7 @@ extends Node
 ## Endet mit 0 (alles gut) oder 1. Über das echte Netz: tools/schleuder_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 ## Geprüft: Anmeldung, Bauwerke (gleich bei gleicher Saat, Pokale, nichts überlappt), Zielhilfe und
 ## Bot-Rechnung, Bauwerke stehen von selbst (Physik), Schüsse und ihre Grenzen, Treffer und Punkte,
-## Bonus, Abgleich beim Client, eine ganze Partie mit Bots bis zur Rangliste, Mondschwerkraft,
+## Bonus, Abgleich beim Client, alle 15 Level und der Rundenplan, eine ganze Partie mit Bots bis zur Rangliste, Mondschwerkraft,
 ## Verlassen, Zeitablauf, 12 Spieler und der Überblick über alle Bahnen in der Auswertung.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -132,7 +132,7 @@ func _check_overview(game: Game) -> void:
 	var outside: Array = []
 	for id: int in game.players:
 		_check(game._lanes[id][0].visible, "Überblick: Bahn %d sichtbar" % id)
-		var z := Rules.lane_z(game._lane_of[id])
+		var z := game._display_z(id)
 		for point: Vector3 in [Vector3(-1.5, 0.0, z), Vector3(Rules.FORT_X + 10.0, 0.0, z), Vector3(Rules.FORT_X, 6.0, z)]:
 			var screen := game._camera.unproject_position(point)
 			if game._camera.is_position_behind(point) or not Rect2(Vector2.ZERO, size).has_point(screen):
@@ -158,25 +158,45 @@ func _test_info() -> void:
 	_done.append("info")
 
 
+## Alle 15 Level: 4 bis 5 Pokale, weit genug verteilt, nichts überlappt, alles auf der Bahn; jedes
+## Level anders. Dazu der Rundenplan (eine Karte, drei verschiedene Level, alle Karten kommen vor).
 func _test_forts() -> void:
-	_check(Rules.build_fort(7) == Rules.build_fort(7), "gleiche Saat, gleiches Bauwerk")
-	var different := 0
+	var seen := {}
+	for map: int in Rules.MAP_NAMES:
+		_check(Rules.LEVEL_NAMES[map].size() == Rules.LEVELS, "Karte %d: Levelnamen" % map)
+		for level in Rules.LEVELS:
+			var name := "%s %d" % [Rules.MAP_NAMES[map], level + 1]
+			var fort := Rules.build_level(map, level)
+			_check(fort == Rules.build_level(map, level), "%s: immer gleich" % name)
+			_check(not seen.has(fort), "%s: gleicht einem anderen Level" % name)
+			seen[fort] = true
+			var targets := Rules.count_targets(fort)
+			_check(targets >= 4 and targets <= 5, "%s: %d Pokale" % [name, targets])
+			_check(fort.size() < Game.BALL_KEY, "%s: zu viele Teile" % name)
+			var xs: Array[float] = []
+			for i in fort.size():
+				var a: Dictionary = fort[i]
+				if a["mat"] == Rules.Mat.TARGET:
+					xs.append(a["pos"].x)
+				var rect_a := Rect2(a["pos"] - a["size"] / 2.0, a["size"])
+				_check(rect_a.position.y >= -0.001, "%s: Teil %d steckt im Boden" % [name, i])
+				_check(rect_a.position.x > Rules.FORT_X - 2.0 and rect_a.end.x < Rules.OUT_X - 30.0, "%s: Teil %d außerhalb" % [name, i])
+				for j in i:
+					var b: Dictionary = fort[j]
+					var rect_b := Rect2(b["pos"] - b["size"] / 2.0, b["size"]).grow(-0.01)
+					_check(not rect_a.grow(-0.01).intersects(rect_b), "%s: Teile %d und %d überlappen" % [name, j, i])
+			_check(xs.max() - xs.min() >= 6.0, "%s: Pokale zu eng beieinander (%.1f m)" % [name, xs.max() - xs.min()])
+	var maps := {}
 	for seed_value in 60:
-		var fort := Rules.build_fort(seed_value)
-		if fort != Rules.build_fort(seed_value + 1000):
-			different += 1
-		_check(Rules.count_targets(fort) >= 3, "Saat %d: nur %d Pokale" % [seed_value, Rules.count_targets(fort)])
-		_check(fort.size() < Game.BALL_KEY, "Saat %d: zu viele Teile" % seed_value)
-		for i in fort.size():
-			var a: Dictionary = fort[i]
-			var rect_a := Rect2(a["pos"] - a["size"] / 2.0, a["size"])
-			_check(rect_a.position.y >= -0.001, "Saat %d: Teil %d steckt im Boden" % [seed_value, i])
-			_check(rect_a.position.x > Rules.FORT_X - 2.0 and rect_a.end.x < Rules.OUT_X - 20.0, "Saat %d: Teil %d außerhalb" % [seed_value, i])
-			for j in i:
-				var b: Dictionary = fort[j]
-				var rect_b := Rect2(b["pos"] - b["size"] / 2.0, b["size"]).grow(-0.01)
-				_check(not rect_a.grow(-0.01).intersects(rect_b), "Saat %d: Teile %d und %d überlappen" % [seed_value, j, i])
-	_check(different > 50, "Bauwerke wechseln mit der Saat (%d von 60)" % different)
+		var plan := Rules.round_plan(seed_value)
+		maps[plan[0]] = true
+		var levels: Array = plan[1]
+		_check(levels.size() == Rules.STAGES and levels[0] != levels[1] and levels[1] != levels[2] and levels[0] != levels[2],
+				"Saat %d: drei verschiedene Level %s" % [seed_value, levels])
+		_check(plan == Rules.round_plan(seed_value), "Saat %d: Plan immer gleich" % seed_value)
+	_check(maps.size() == Rules.MAP_NAMES.size(), "alle Karten kommen vor")
+	var forced := Rules.round_plan(7, Rules.Map.DESERT, 3)
+	_check(forced[0] == Rules.Map.DESERT and forced[1][0] == 3 and forced[1].size() == Rules.STAGES, "Karte und Level erzwingen")
 	_done.append("forts")
 
 
@@ -208,18 +228,26 @@ func _test_aim() -> void:
 	_done.append("aim")
 
 
-## Alle Bauwerke (mehrere Saaten, jede Karte als erste) stehen ohne Schuss von selbst.
+## Alle 15 Level stehen ohne Schuss von selbst (je eine Saat, bei der das Level als erstes drankommt).
 func _test_standing() -> void:
-	var first_maps := {}
-	for seed_value: int in [2128, 1, 3, 6, 4]:
-		first_maps[Rules.round_maps(seed_value)[0]] = true
-		GameManager.round_seed = seed_value
-		var game := await _start(2)
-		await _physics(150)
-		_check(_knocked_count(game, 1) == 0 and game._score[1] == 0, "Saat %d: Bauwerk fällt von selbst um (%d Teile)" % [
-				seed_value, _knocked_count(game, 1)])
-		await _stop(game)
-	_check(first_maps.size() == Rules.MAP_NAMES.size(), "Bauwerke jeder Karte geprüft: %s" % [first_maps.keys()])
+	for map: int in Rules.MAP_NAMES:
+		for level in Rules.LEVELS:
+			var seed_value := -1
+			for candidate in 5000:
+				var plan := Rules.round_plan(candidate)
+				if plan[0] == map and plan[1][0] == level:
+					seed_value = candidate
+					break
+			_check(seed_value >= 0, "keine Saat für %s %d" % [Rules.MAP_NAMES[map], level + 1])
+			if seed_value < 0:
+				continue
+			GameManager.round_seed = seed_value
+			var game := await _start(2)
+			_check(game._map == map and game._levels[0] == level, "Saat %d: richtiges Level" % seed_value)
+			await _physics(150)
+			_check(_knocked_count(game, 1) == 0 and game._score[1] == 0, "%s %d: Bauwerk fällt von selbst um (%d Teile)" % [
+					Rules.MAP_NAMES[map], level + 1, _knocked_count(game, 1)])
+			await _stop(game)
 	GameManager.round_seed = 2128
 	_done.append("standing")
 
@@ -388,6 +416,7 @@ func _test_timeout() -> void:
 func _test_twelve() -> void:
 	var game := await _start(12)
 	_check(game._characters.size() == 12, "12 Figuren")
+	_check(game._display_z(1) == 0.0 and game._display_z(2) == Rules.lane_z(1), "eigene Bahn ganz vorn")
 	var rng := RandomNumberGenerator.new()
 	# Feste Saat: Die Zielfehler der Bots sind Zufall, ohne Saat trafen ab und zu nur 8
 	# (Saaten 0 bis 29: 8 bis 12 Treffer). Mit Saat 5 treffen alle zwölf, jedes Mal gleich.
@@ -408,6 +437,17 @@ func _test_twelve() -> void:
 	game._place_camera(true)
 	_check(game._lanes[6][0].visible and game._lanes[7][0].visible and not game._lanes[5][0].visible, "Bahnen davor ausblenden")
 	_check(game._board_label.text.count("\n") == 11, "Punkteliste mit 12 Zeilen")
+	# Ganz herausgezoomt auf der eigenen Bahn: Schleuder und Bauwerk im Bild, alle Bahnen zu sehen
+	game._view = 0
+	game._zoom = Game.ZOOM_MAX
+	game._place_camera(true)
+	var size := Vector2(game.get_viewport().get_visible_rect().size)
+	for point: Vector3 in [Vector3(-1.5, 0.0, 0.0), Vector3(32.0, 0.0, 0.0), Vector3(20.0, 6.0, 0.0)]:
+		var screen := game._camera.unproject_position(point)
+		_check(not game._camera.is_position_behind(point) and Rect2(Vector2.ZERO, size).has_point(screen),
+				"Zoom: %s im Bild (%s)" % [point, screen])
+	_check(game._lanes.values().all(func(parts: Array) -> bool: return parts[0].visible), "Zoom: alle Bahnen sichtbar")
+	game._zoom = 1.0
 	# Auswertung: Überblick über alle 12 Bahnen
 	game._on_over(game.players.duplicate(), game.players.map(func(id: int) -> int: return game._score[id]))
 	_check_overview(game)

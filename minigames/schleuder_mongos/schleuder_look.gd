@@ -1,5 +1,5 @@
 extends RefCounted
-## Aussehen von „Schleuder-Mongos“, alles aus Code: Gelände je Karte (Wiese, Burg, Gletscher, Wüste),
+## Aussehen von „Schleuder-Mongos“, alles aus Code: Gelände und Stimmung je Karte (Wiese, Gletscher, Wüste),
 ## je Bahn eine Holzschleuder mit Gummiband, Bauteile aus Holz, Stein und Eis und goldene Pokale als Ziele.
 ## Alle Materialien entstehen beim Laden; später werden nur Positionen geändert.
 
@@ -19,8 +19,15 @@ var gold: Material
 var dot: Material
 var grass: Material
 var dirt: Material
+var rock: Material
 ## Je Karte: Boden, Hügel, Stamm/Sockel, Krone/Spitze (Rules.Map -> Array[Material])
 var scenery: Dictionary = {}
+## Stimmung je Karte: Himmel oben, Horizont, Umgebungslicht, Sonnenfarbe, Sonnenstärke, Nebeldichte.
+const MOODS := {
+	Rules.Map.MEADOW: [Color(0.36, 0.6, 0.9), Color(0.78, 0.86, 0.92), Color(0.55, 0.57, 0.62), Color(1.0, 0.97, 0.9), 0.9, 0.005],
+	Rules.Map.GLACIER: [Color(0.5, 0.68, 0.9), Color(0.88, 0.93, 0.98), Color(0.62, 0.68, 0.78), Color(0.85, 0.92, 1.0), 0.8, 0.012],
+	Rules.Map.DESERT: [Color(0.3, 0.52, 0.85), Color(0.96, 0.82, 0.6), Color(0.66, 0.58, 0.5), Color(1.0, 0.86, 0.66), 1.1, 0.004],
+}
 
 
 func _init() -> void:
@@ -53,11 +60,9 @@ func _init() -> void:
 	dirt = SurfaceMaterial.make(Color(0.45, 0.36, 0.25), SurfaceMaterial.Kind.DIRT)
 	var snow := SurfaceMaterial.make(Color(0.9, 0.93, 0.97), SurfaceMaterial.Kind.PLASTER)
 	var sand := SurfaceMaterial.make(Color(0.86, 0.72, 0.47), SurfaceMaterial.Kind.DIRT)
-	var rock := SurfaceMaterial.make(Color(0.5, 0.5, 0.52), SurfaceMaterial.Kind.STONE)
+	rock = SurfaceMaterial.make(Color(0.5, 0.5, 0.52), SurfaceMaterial.Kind.STONE)
 	scenery[Rules.Map.MEADOW] = [grass, SurfaceMaterial.make(Color(0.34, 0.55, 0.26), SurfaceMaterial.Kind.GRASS),
 			wood, SurfaceMaterial.make(Color(0.25, 0.5, 0.22), SurfaceMaterial.Kind.FOLIAGE)]
-	scenery[Rules.Map.CASTLE] = [SurfaceMaterial.make(Color(0.33, 0.5, 0.25), SurfaceMaterial.Kind.GRASS), rock,
-			rock, SurfaceMaterial.make(Color(0.6, 0.15, 0.12), SurfaceMaterial.Kind.PLASTER)]
 	scenery[Rules.Map.GLACIER] = [snow, SurfaceMaterial.make(Color(0.78, 0.86, 0.95), SurfaceMaterial.Kind.PLASTER),
 			wood, SurfaceMaterial.make(Color(0.16, 0.34, 0.24), SurfaceMaterial.Kind.FOLIAGE)]
 	scenery[Rules.Map.DESERT] = [sand, SurfaceMaterial.make(Color(0.8, 0.64, 0.4), SurfaceMaterial.Kind.DIRT),
@@ -75,9 +80,23 @@ static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material)
 	return node
 
 
-## Gelände einer Karte: Boden, Hügel im Hintergrund und Bäume (Wiese), Felsen mit Fahnen (Burg),
-## Tannen (Gletscher) oder Kakteen (Wüste). lanes: Anzahl der Bahnen. Gibt den Knoten zurück, damit
-## das Spiel beim Kartenwechsel umschalten kann (alle Karten entstehen schon beim Laden).
+## Himmel, Licht und Nebel passend zur Karte (nur Werte, keine neuen Material-Features).
+static func apply_mood(env: Environment, sun: DirectionalLight3D, map: int) -> void:
+	var mood: Array = MOODS[map]
+	var sky := env.sky.sky_material as ProceduralSkyMaterial
+	if sky:
+		sky.sky_top_color = mood[0]
+		sky.sky_horizon_color = mood[1]
+		sky.ground_horizon_color = mood[1]
+	env.ambient_light_color = mood[2]
+	env.fog_light_color = mood[1]
+	env.fog_density = mood[5]
+	sun.light_color = mood[3]
+	sun.light_energy = mood[4]
+
+
+## Gelände einer Karte: Boden, Hügel im Hintergrund und Bäume (Wiese), Tannen und Felsen (Gletscher)
+## oder Kakteen und Felsen (Wüste). lanes: Anzahl der Bahnen.
 func build(world: Node3D, lanes: int, map := Rules.Map.MEADOW) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Gelaende%d" % map
@@ -106,12 +125,13 @@ func build(world: Node3D, lanes: int, map := Rules.Map.MEADOW) -> Node3D:
 		spot.position = Vector3(rng.randf_range(-15.0, 65.0), 0.0, back_z + rng.randf_range(2.0, 9.0))
 		root.add_child(spot)
 		match map:
-			Rules.Map.CASTLE: # Fels, manchmal mit Fahne
-				var size := rng.randf_range(1.0, 2.4)
-				box(spot, Vector3(size * 1.3, size, size), Vector3(0.0, size / 2.0, 0.0), mats[2]).rotation.y = rng.randf_range(0.0, PI)
-				if i % 3 == 0:
-					box(spot, Vector3(0.08, 3.0, 0.08), Vector3(0.0, size + 1.5, 0.0), wood)
-					box(spot, Vector3(0.9, 0.55, 0.04), Vector3(0.45, size + 2.7, 0.0), mats[3])
+			Rules.Map.GLACIER when i % 4 == 3: # Fels mit Schneehaube
+				var size := rng.randf_range(1.0, 2.2)
+				box(spot, Vector3(size * 1.3, size, size), Vector3(0.0, size / 2.0, 0.0), rock).rotation.y = rng.randf_range(0.0, PI)
+				box(spot, Vector3(size * 1.1, 0.25, size * 0.9), Vector3(0.0, size + 0.1, 0.0), mats[0])
+			Rules.Map.DESERT when i % 3 == 0: # Felsbrocken
+				var size := rng.randf_range(0.8, 2.0)
+				box(spot, Vector3(size * 1.5, size * 0.8, size), Vector3(0.0, size * 0.4, 0.0), rock).rotation.y = rng.randf_range(0.0, PI)
 			Rules.Map.GLACIER: # Tanne: Stamm und drei Kegel
 				box(spot, Vector3(0.3, 1.2, 0.3), Vector3(0.0, 0.6, 0.0), mats[2])
 				for k in 3:

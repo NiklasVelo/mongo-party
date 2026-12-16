@@ -1,14 +1,14 @@
 #!/bin/bash
 # „Schleuder-Mongos“ über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine Partie.
 # Die Bots zielen auf die Pokale ihrer Bahn und schießen alle Schüsse; der Server rechnet die Physik.
-# Alle Rechner müssen am Ende denselben Punktestand sehen, im Ergebnis stehen alle Bots. Dauert gut eine Minute.
+# Alle Rechner müssen am Ende denselben Punktestand sehen, im Ergebnis stehen alle Bots. Dauert ein paar Minuten (drei Level).
 # Aufruf (im Projektordner): tools/schleuder_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]
 #   MUTATION: z. B. mondschwerkraft; Standard „aus“ (keine)
 #   GODOT: Pfad zum Programm (Standard: godot)
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
-O=$(realpath "$1"); PORT=${2:-7997}; BOTS=${3:-4}; MUTATION=${4:-aus}; MAX=200; fails=0
+O=$(realpath "$1"); PORT=${2:-7997}; BOTS=${3:-4}; MUTATION=${4:-aus}; MAX=330; fails=0
 GODOT=${GODOT:-godot}
 rm -f "${O:?}"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }

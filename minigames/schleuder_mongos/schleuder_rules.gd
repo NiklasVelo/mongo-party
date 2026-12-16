@@ -1,24 +1,33 @@
 extends RefCounted
 ## Regeln von „Schleuder-Mongos“ ohne Knoten (auch im Test ohne Autoloads nutzbar): Bahnen,
-## Karten, Bauwerke aus der Saat der Runde, Punkte, Flugbahn und die Zielhilfe der Bots.
+## Karten und Level, Punkte, Flugbahn und die Zielhilfe der Bots.
 ##
-## Eine Runde hat zwei Durchgänge auf zwei verschiedenen Karten (round_maps); jede Karte baut ihr
-## eigenes Bauwerk (build_fort) und hat ihr eigenes Gelände (schleuder_look.gd).
+## Eine Runde spielt auf einer Karte (Wiese, Gletscher oder Wüste, je mit eigenem Gelände in
+## schleuder_look.gd). Jede Karte hat fünf feste Level (build_level), drei davon kommen zufällig dran
+## (round_plan). Alle Level haben 4 bis 5 Pokale, verteilt über die Bahn, und sind etwa gleich schwer.
 ##
 ## Jede Bahn liegt in der Ebene z = lane_z(i); alles darin hat nur x, y und eine Drehung um z.
 
 enum Mat { WOOD, STONE, ICE, TARGET }
-enum Map { MEADOW, CASTLE, GLACIER, DESERT }
+enum Map { MEADOW, GLACIER, DESERT }
 
-## Name je Karte (Anzeige beim Wechsel).
-const MAP_NAMES := { Map.MEADOW: "Wiese", Map.CASTLE: "Burg", Map.GLACIER: "Gletscher", Map.DESERT: "Wüste" }
-## Durchgänge (Karten) pro Runde.
-const STAGES := 2
+## Name und Kennung (Kommandozeile --map) je Karte.
+const MAP_NAMES := { Map.MEADOW: "Wiese", Map.GLACIER: "Gletscher", Map.DESERT: "Wüste" }
+const MAP_IDS := { Map.MEADOW: "wiese", Map.GLACIER: "gletscher", Map.DESERT: "wueste" }
+## Namen der fünf Level je Karte (Reihenfolge wie in build_level).
+const LEVEL_NAMES := {
+	Map.MEADOW: ["Zwei Türme", "Brücke", "Hochstand", "Hüttendorf", "Doppelhaus"],
+	Map.GLACIER: ["Eistürme", "Eiswall", "Eistor", "Eistreppe", "Eisschollen"],
+	Map.DESERT: ["Pyramide", "Tempel", "Obelisk", "Wehrturm", "Kistenberg"],
+}
+const LEVELS := 5
+## Level pro Runde.
+const STAGES := 3
 
-## Schüsse pro Spieler und Spielzeit (Sekunden), beides je Karte.
-const SHOTS := 3
-const PLAY_TIME := 60.0
-## Pause zwischen den Karten: Name einblenden, Bauwerk setzt sich.
+## Schüsse pro Spieler und Spielzeit (Sekunden), beides je Level.
+const SHOTS := 5
+const PLAY_TIME := 70.0
+## Pause zwischen den Leveln: Name einblenden, Bauwerk setzt sich.
 const STAGE_PAUSE := 3.0
 ## Abstand der Bahnen (z).
 const LANE_GAP := 9.0
@@ -39,9 +48,8 @@ const REST_TIME := 0.6
 const FLIGHT_MAX := 6.0
 ## Weiter als hier gilt die Figur als davongeflogen.
 const OUT_X := 62.0
-## Wo die Bauwerke anfangen (x) und wie breit ein Turm ist.
+## Wo die Bauwerke anfangen (x).
 const FORT_X := 16.0
-const TOWER_GAP := 3.6
 ## Breite der Pfeiler (breiter = kippen schwerer).
 const PILLAR_WIDTH := 0.45
 ## Ab dieser Verschiebung (m) oder Drehung (rad) zählt ein Teil als umgeworfen.
@@ -60,6 +68,8 @@ const MOON_GRAVITY := 0.4
 const TARGET_SIZE := Vector2(0.6, 0.9)
 ## Block der Stufenpyramide (Wüste).
 const DESERT_BLOCK := Vector2(1.2, 0.7)
+## Brett auf einem Stockwerk.
+const PLANK := Vector2(2.6, 0.3)
 
 
 static func lane_z(index: int) -> float:
@@ -71,163 +81,254 @@ static func gravity(moon: bool) -> float:
 	return g * (MOON_GRAVITY if moon else 1.0)
 
 
-## Die zwei Karten der Runde (verschieden, aus der Saat der Runde).
-static func round_maps(seed_value: int) -> Array:
+## Karte und Level der Runde aus der Saat: [Karte, [drei verschiedene Level]].
+## forced_map / forced_level (≥ 0, zum Testen) legen die Karte bzw. das erste Level fest.
+static func round_plan(seed_value: int, forced_map := -1, forced_level := -1) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value * 31 + 5
-	var maps: Array = MAP_NAMES.keys()
-	for i in range(maps.size() - 1, 0, -1):
+	var map := rng.randi_range(0, MAP_NAMES.size() - 1)
+	if forced_map >= 0 and forced_map < MAP_NAMES.size():
+		map = forced_map
+	var levels: Array = range(LEVELS)
+	for i in range(levels.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
-		var tmp: int = maps[i]
-		maps[i] = maps[j]
-		maps[j] = tmp
-	return maps.slice(0, STAGES)
+		var tmp: int = levels[i]
+		levels[i] = levels[j]
+		levels[j] = tmp
+	if forced_level >= 0 and forced_level < LEVELS:
+		levels.erase(forced_level)
+		levels.push_front(forced_level)
+	return [map, levels.slice(0, STAGES)]
 
 
-## Saat des Bauwerks im Durchgang stage.
-static func stage_seed(seed_value: int, stage: int) -> int:
-	return seed_value + stage * 7919
-
-
-## Das Bauwerk einer Karte (für alle Bahnen gleich, damit es fair bleibt).
+## Das Bauwerk eines Levels (für alle Bahnen gleich, damit es fair bleibt).
 ## Ein Teil: { "mat", "pos" (Mitte, Vector2), "size" (Vector2) }.
-static func build_fort(seed_value: int, map := Map.MEADOW) -> Array:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
+static func build_level(map: int, level: int) -> Array:
 	var pieces: Array = []
-	var x := FORT_X + rng.randf_range(0.0, 2.0)
 	match map:
-		Map.CASTLE:
-			x = _build_castle(pieces, rng, x)
 		Map.GLACIER:
-			x = _build_glacier(pieces, rng, x)
+			_glacier(pieces, level)
 		Map.DESERT:
-			x = _build_desert(pieces, rng, x)
+			_desert(pieces, level)
 		_:
-			x = _build_meadow(pieces, rng, x)
-	# Mindestens drei Pokale: sonst einen vor das Bauwerk stellen
-	while count_targets(pieces) < 3:
-		_add(pieces, Mat.TARGET, Vector2(x - TOWER_GAP / 2.0 + 0.4 * count_targets(pieces), TARGET_SIZE.y / 2.0), TARGET_SIZE)
+			_meadow(pieces, level)
 	return pieces
 
 
-## Wiese: 2–3 Türme mit 2–3 Stockwerken aus Holz, Stein oder Eis. Gibt das x hinter dem Bauwerk zurück.
-static func _build_meadow(pieces: Array, rng: RandomNumberGenerator, x: float) -> float:
-	var towers := rng.randi_range(2, 3)
-	for t in towers:
-		var floors := rng.randi_range(2, 3)
-		var base := 0.0
-		# Manchmal ein Sockel aus Stein unter dem Turm
-		if rng.randf() < 0.4:
-			_add(pieces, Mat.STONE, Vector2(x, 0.3), Vector2(2.8, 0.6))
-			base = 0.6
-		for f in floors:
-			var mat := _floor_material(rng, f)
-			var height := rng.randf_range(1.3, 1.7)
-			# Zwei Pfeiler, oben ein Brett; dazwischen ein Pokal (oder ein Klotz)
-			_add(pieces, mat, Vector2(x - 0.95, base + height / 2.0), Vector2(PILLAR_WIDTH, height))
-			_add(pieces, mat, Vector2(x + 0.95, base + height / 2.0), Vector2(PILLAR_WIDTH, height))
-			if f == 0 or rng.randf() < 0.6:
-				_add(pieces, Mat.TARGET, Vector2(x, base + TARGET_SIZE.y / 2.0), TARGET_SIZE)
-			elif rng.randf() < 0.7:
-				_add(pieces, Mat.STONE, Vector2(x, base + 0.35), Vector2(0.7, 0.7))
-			_add(pieces, mat, Vector2(x, base + height + 0.15), Vector2(2.6, 0.3))
-			base += height + 0.3
-		# Oben drauf: ein Pokal oder ein kleiner Giebel
-		if rng.randf() < 0.55:
-			_add(pieces, Mat.TARGET, Vector2(x, base + TARGET_SIZE.y / 2.0), TARGET_SIZE)
-		else:
-			_add(pieces, Mat.WOOD, Vector2(x - 0.6, base + 0.5), Vector2(0.3, 1.0))
-			_add(pieces, Mat.WOOD, Vector2(x + 0.6, base + 0.5), Vector2(0.3, 1.0))
-			_add(pieces, Mat.ICE, Vector2(x, base + 1.15), Vector2(1.8, 0.3))
-		x += TOWER_GAP + rng.randf_range(0.0, 0.8)
-	return x
+# --- Wiese: Holz, ein bisschen Stein ---------------------------------------------------
+
+static func _meadow(pieces: Array, level: int) -> void:
+	var W := Mat.WOOD
+	var S := Mat.STONE
+	match level:
+		0: # Zwei Türme: zwei Stockwerke je Turm, weit auseinander
+			var top := _floor(pieces, W, 18.0, 0.0, 1.5)
+			_floor(pieces, W, 18.0, top, 1.5)
+			top = _floor(pieces, S, 26.0, 0.0, 1.5, true, W)
+			top = _floor(pieces, W, 26.0, top, 1.5)
+			_put(pieces, S, 26.0, top, Vector2(0.7, 0.7))
+		1: # Brücke: zwei Hütten, oben ein langes Brett mit zwei Pokalen; hinten noch eine Hütte
+			var top := _floor(pieces, W, 18.0, 0.0, 1.5)
+			_floor(pieces, W, 24.0, 0.0, 1.5)
+			var deck := _put(pieces, W, 21.0, top, Vector2(6.4, 0.3))
+			_goal(pieces, 20.0, deck)
+			_goal(pieces, 22.0, deck)
+			_floor(pieces, W, 30.0, 0.0, 1.4)
+		2: # Hochstand: hoher Turm, Pokale unten, Mitte und oben; hinten ein Kistenstapel und ein Pokal hinter einem Stein
+			var top := _floor(pieces, S, 19.5, 0.0, 1.4, true, W)
+			top = _floor(pieces, W, 19.5, top, 1.4)
+			top = _floor(pieces, W, 19.5, top, 1.4, false)
+			_goal(pieces, 19.5, top)
+			var crate := _put(pieces, W, 28.0, 0.0, Vector2(1.0, 1.0))
+			crate = _put(pieces, W, 28.0, crate, Vector2(1.0, 1.0))
+			_goal(pieces, 28.0, crate)
+			_put(pieces, S, 30.8, 0.0, Vector2(0.6, 1.2))
+			_goal(pieces, 31.6, 0.0)
+		3: # Hüttendorf: Steinmauer vorn, drei Hütten, auf der mittleren noch ein Pokal
+			_put(pieces, S, 16.2, 0.0, Vector2(0.6, 1.2))
+			var top := _floor(pieces, W, 18.2, 0.0, 1.4)
+			_gable(pieces, 18.2, top)
+			top = _floor(pieces, W, 23.0, 0.0, 1.4)
+			_goal(pieces, 23.0, top)
+			top = _floor(pieces, W, 27.8, 0.0, 1.4)
+			_gable(pieces, 27.8, top)
+		_: # Doppelhaus: zwei Zimmer nebeneinander, zwei Stockwerke; hinten ein Schuppen mit Pokal darin und darauf
+			var base := 0.0
+			for f in 2:
+				for x: float in [17.5, 20.0, 22.5]:
+					_put(pieces, W, x, base, Vector2(PILLAR_WIDTH, 1.5))
+				_goal(pieces, 18.75, base)
+				if f == 1:
+					_goal(pieces, 21.25, base)
+				# Bretter reichen über die äußeren Pfeiler, innen stoßen sie auf dem mittleren zusammen
+				var half := 2.5 + PILLAR_WIDTH / 2.0 # vom mittleren Pfeiler bis zur Außenkante
+				_put(pieces, W, 20.0 - half / 2.0, base + 1.5, Vector2(half, 0.3))
+				_put(pieces, W, 20.0 + half / 2.0, base + 1.5, Vector2(half, 0.3))
+				base += 1.8
+			_put(pieces, S, 20.0, base, Vector2(0.7, 0.7))
+			var shed := _floor(pieces, W, 28.5, 0.0, 1.4)
+			_goal(pieces, 28.5, shed)
 
 
-## Burg: zwei Steintürme mit Zinnen, dazwischen eine Mauer aus Steinquadern mit Pokal obenauf.
-static func _build_castle(pieces: Array, rng: RandomNumberGenerator, x: float) -> float:
-	for t in 2:
-		var tower_x := x + t * (2.0 * 1.6 + 2.4)
-		var base := 0.0
-		var floors := rng.randi_range(2, 3)
-		for f in floors:
-			var mat := Mat.STONE if f == 0 or rng.randf() < 0.5 else Mat.WOOD
-			var height := rng.randf_range(1.3, 1.6)
-			_add(pieces, mat, Vector2(tower_x - 0.95, base + height / 2.0), Vector2(PILLAR_WIDTH, height))
-			_add(pieces, mat, Vector2(tower_x + 0.95, base + height / 2.0), Vector2(PILLAR_WIDTH, height))
-			if f == 0 or rng.randf() < 0.5:
-				_add(pieces, Mat.TARGET, Vector2(tower_x, base + TARGET_SIZE.y / 2.0), TARGET_SIZE)
-			_add(pieces, Mat.WOOD, Vector2(tower_x, base + height + 0.15), Vector2(2.6, 0.3))
-			base += height + 0.3
-		# Zinnen: zwei Steinwürfel an den Rändern, dazwischen ein Pokal
-		_add(pieces, Mat.STONE, Vector2(tower_x - 1.0, base + 0.25), Vector2(0.5, 0.5))
-		_add(pieces, Mat.STONE, Vector2(tower_x + 1.0, base + 0.25), Vector2(0.5, 0.5))
-		_add(pieces, Mat.TARGET, Vector2(tower_x, base + TARGET_SIZE.y / 2.0), TARGET_SIZE)
-	# Mauer: drei Quader breit, zwei hoch, oben Zinnen und in der Mitte ein Pokal
-	var wall_x := x + 1.6 + 0.4
-	for row in 2:
-		for k in 3:
-			_add(pieces, Mat.STONE, Vector2(wall_x + k * 0.8, 0.4 + row * 0.8), Vector2(0.8, 0.8))
-	_add(pieces, Mat.WOOD, Vector2(wall_x, 1.8), Vector2(0.4, 0.4))
-	_add(pieces, Mat.TARGET, Vector2(wall_x + 0.8, 1.6 + TARGET_SIZE.y / 2.0), TARGET_SIZE)
-	_add(pieces, Mat.WOOD, Vector2(wall_x + 1.6, 1.8), Vector2(0.4, 0.4))
-	return x + 2.0 * 1.6 + 2.4 + TOWER_GAP
+# --- Gletscher: leichtes Eis auf Steinfüßen --------------------------------------------
+
+static func _glacier(pieces: Array, level: int) -> void:
+	var I := Mat.ICE
+	var S := Mat.STONE
+	match level:
+		0: # Eistürme: drei schmale Türme mit Steinfuß, oben auf dem mittleren ein Pokal
+			for x: float in [18.0, 23.0, 28.0]:
+				var top := _thin_floor(pieces, S, x, 0.0, true)
+				top = _thin_floor(pieces, I, x, top, false)
+				top = _thin_floor(pieces, I, x, top, false)
+				if x == 23.0:
+					_goal(pieces, x, top)
+				else:
+					_put(pieces, I, x, top, Vector2(0.7, 0.7))
+		1: # Eiswall: Mauer aus Eisblöcken mit zwei Pokalen obenauf; weit dahinter ein Unterstand
+			for k in 5:
+				_put(pieces, I, 17.6 + k * 0.8, 0.0, Vector2(0.8, 0.8))
+			for k in 4:
+				_put(pieces, I, 18.0 + k * 0.8, 0.8, Vector2(0.8, 0.8))
+			_goal(pieces, 18.4, 1.6)
+			_goal(pieces, 20.0, 1.6)
+			_put(pieces, S, 24.9, 0.0, Vector2(0.36, 1.2))
+			_put(pieces, S, 27.7, 0.0, Vector2(0.36, 1.2))
+			_put(pieces, I, 26.3, 1.2, Vector2(3.2, 0.25))
+			_goal(pieces, 25.6, 0.0)
+			_goal(pieces, 27.0, 0.0)
+		2: # Eistor: hohe Steinsäulen, Eisbalken mit zwei Pokalen, einer darunter; hinten einer auf einem Felsen
+			_put(pieces, S, 19.0, 0.0, Vector2(0.6, 3.0))
+			_put(pieces, S, 23.0, 0.0, Vector2(0.6, 3.0))
+			var beam := _put(pieces, I, 21.0, 3.0, Vector2(4.8, 0.3))
+			_goal(pieces, 20.2, beam)
+			_goal(pieces, 21.8, beam)
+			_goal(pieces, 21.0, 0.0)
+			_put(pieces, I, 20.2, 0.0, Vector2(0.6, 0.6))
+			_put(pieces, I, 21.8, 0.0, Vector2(0.6, 0.6))
+			var rock := _put(pieces, S, 28.0, 0.0, Vector2(1.0, 1.0))
+			_goal(pieces, 28.0, rock)
+		3: # Eistreppe: vier Stufen aus Eis auf Stein, Pokale auf drei Stufen; weit dahinter einer am Boden
+			for k in 4:
+				var x := 18.0 + k
+				var top := _put(pieces, S, x, 0.0, Vector2(1.0, 0.6))
+				for step in k:
+					top = _put(pieces, I, x, top, Vector2(1.0, 0.6))
+				if k != 1:
+					_goal(pieces, x, top)
+			_put(pieces, I, 26.4, 0.0, Vector2(0.4, 1.0))
+			_goal(pieces, 27.2, 0.0)
+		_: # Eisschollen: drei Steinschollen mit kleinem Eisdach und Pokal darunter, auf der letzten noch einer
+			for x: float in [17.5, 23.0, 28.5]:
+				var floe := _put(pieces, S, x, 0.0, Vector2(1.6, 0.6))
+				_put(pieces, I, x - 0.55, floe, Vector2(0.3, 1.0))
+				_put(pieces, I, x + 0.55, floe, Vector2(0.3, 1.0))
+				_goal(pieces, x, floe)
+				var roof := _put(pieces, I, x, floe + 1.0, Vector2(1.5, 0.2))
+				if x == 28.5:
+					_goal(pieces, x, roof)
 
 
-## Gletscher: 3 schmale, hohe Eistürme (leicht, wackelig), Pokale zwischen den Säulen.
-static func _build_glacier(pieces: Array, rng: RandomNumberGenerator, x: float) -> float:
-	for t in 3:
-		var floors := rng.randi_range(3, 4)
-		var base := 0.0
-		for f in floors:
-			var mat := Mat.STONE if f == 0 and rng.randf() < 0.3 else Mat.ICE if rng.randf() < 0.75 else Mat.WOOD
-			var height := rng.randf_range(1.1, 1.35)
-			_add(pieces, mat, Vector2(x - 0.6, base + height / 2.0), Vector2(PILLAR_WIDTH * 0.8, height))
-			_add(pieces, mat, Vector2(x + 0.6, base + height / 2.0), Vector2(PILLAR_WIDTH * 0.8, height))
-			if f % 2 == 0 or rng.randf() < 0.3:
-				_add(pieces, Mat.TARGET, Vector2(x, base + TARGET_SIZE.y / 2.0), TARGET_SIZE)
-			_add(pieces, Mat.ICE, Vector2(x, base + height + 0.125), Vector2(1.8, 0.25))
-			base += height + 0.25
-		_add(pieces, Mat.ICE, Vector2(x, base + 0.35), Vector2(0.7, 0.7))
-		x += TOWER_GAP * 0.8 + rng.randf_range(0.0, 0.6)
-	return x
+# --- Wüste: schwerer Stein, Holzaufbauten -----------------------------------------------
+
+static func _desert(pieces: Array, level: int) -> void:
+	var W := Mat.WOOD
+	var S := Mat.STONE
+	match level:
+		0: # Pyramide: Stufen aus Stein (unten) und Holz, Pokale auf zwei Stufen und der Spitze; dahinter eine Hütte
+			var center := 20.0
+			for row in 4:
+				var count := 5 - row
+				for k in count:
+					_put(pieces, S if row == 0 else W, center + (k - (count - 1) / 2.0) * DESERT_BLOCK.x,
+							row * DESERT_BLOCK.y, DESERT_BLOCK)
+			_goal(pieces, center - 2.7, DESERT_BLOCK.y)
+			_goal(pieces, center + 1.5, 3.0 * DESERT_BLOCK.y)
+			_goal(pieces, center, 4.0 * DESERT_BLOCK.y)
+			_floor(pieces, W, 27.5, 0.0, 1.4)
+		1: # Tempel: vier Steinsäulen mit Holzbalken, zwei Pokale darunter, einer oben; hinten einer auf einem Sockel
+			var xs: Array[float] = [17.5, 19.5, 21.5, 23.5]
+			for x in xs:
+				_put(pieces, S, x, 0.0, Vector2(0.5, 2.0))
+			var left := xs[0] - 0.25
+			var right := xs[3] + 0.25
+			_put(pieces, W, (left + xs[1]) / 2.0, 2.0, Vector2(xs[1] - left, 0.3))
+			var top := _put(pieces, W, (xs[1] + xs[2]) / 2.0, 2.0, Vector2(xs[2] - xs[1], 0.3))
+			_put(pieces, W, (xs[2] + right) / 2.0, 2.0, Vector2(right - xs[2], 0.3))
+			_goal(pieces, 18.5, 0.0)
+			_goal(pieces, 22.5, 0.0)
+			_goal(pieces, 20.5, top)
+			var base := _put(pieces, S, 28.5, 0.0, Vector2(0.6, 1.0))
+			_goal(pieces, 28.5, base)
+		2: # Obelisk: Steinsäule mit Pokal obenauf, eine Hütte mit zwei Pokalen, hinten einer hinter einem Stein
+			var top := 0.0
+			for k in 4:
+				top = _put(pieces, S, 18.5, top, Vector2(0.8, 0.8))
+			_goal(pieces, 18.5, top)
+			top = _floor(pieces, W, 23.0, 0.0, 1.5)
+			_goal(pieces, 23.0, top)
+			_put(pieces, S, 27.8, 0.0, Vector2(0.6, 1.0))
+			_goal(pieces, 28.6, 0.0)
+		3: # Wehrturm: Steinmauer vorn mit Pokal, dahinter ein Turm mit zwei Stockwerken und Pokal oben, hinten einer hinter einem Stein
+			for k in 3:
+				_put(pieces, S, 16.4 + k * 0.8, 0.0, Vector2(0.8, 0.8))
+			for k in 2:
+				_put(pieces, S, 16.8 + k * 0.8, 0.8, Vector2(0.8, 0.8))
+			_goal(pieces, 17.2, 1.6)
+			var top := _floor(pieces, S, 24.0, 0.0, 1.5, true, W)
+			top = _floor(pieces, W, 24.0, top, 1.5)
+			_goal(pieces, 24.0, top)
+			_put(pieces, S, 28.4, 0.0, Vector2(0.6, 1.0))
+			_goal(pieces, 29.2, 0.0)
+		_: # Kistenberg: Kistenpyramide mit Pokal oben, zwei Steinsockel mit Pokalen, dazwischen einer am Boden
+			for row in 3:
+				for k in 3 - row:
+					_put(pieces, W, 18.0 + row * 0.5 + k, row * 1.0, Vector2(1.0, 1.0))
+			_goal(pieces, 19.0, 3.0)
+			var base := _put(pieces, S, 25.0, 0.0, Vector2(0.6, 1.4))
+			_goal(pieces, 25.0, base)
+			base = _put(pieces, S, 29.5, 0.0, Vector2(0.6, 1.4))
+			_goal(pieces, 29.5, base)
+			_goal(pieces, 27.25, 0.0)
 
 
-## Wüste: Stufenpyramide aus Stein- und Holzblöcken, Pokale auf den Stufen und auf der Spitze,
-## dahinter eine Holzhütte.
-static func _build_desert(pieces: Array, rng: RandomNumberGenerator, x: float) -> float:
-	var levels := rng.randi_range(3, 4)
-	var center := x + (levels + 1) * DESERT_BLOCK.x / 2.0
-	for level in levels:
-		var count := levels + 1 - level
-		var mat := Mat.STONE if level == 0 or rng.randf() < 0.4 else Mat.WOOD
-		var y := DESERT_BLOCK.y / 2.0 + level * DESERT_BLOCK.y
-		for k in count:
-			_add(pieces, mat, Vector2(center + (k - (count - 1) / 2.0) * DESERT_BLOCK.x, y), DESERT_BLOCK)
-		# Pokal auf der frei liegenden Stufe (vorn oder hinten)
-		if level < levels - 1 and rng.randf() < 0.6:
-			var side := 1.0 if rng.randf() < 0.5 else -1.0
-			# Frei liegt je Seite ein halber Block: genau dort steht der Pokal
-			_add(pieces, Mat.TARGET, Vector2(center + side * (count - 0.5) / 2.0 * DESERT_BLOCK.x,
-					(level + 1) * DESERT_BLOCK.y + TARGET_SIZE.y / 2.0), TARGET_SIZE)
-	_add(pieces, Mat.TARGET, Vector2(center, levels * DESERT_BLOCK.y + TARGET_SIZE.y / 2.0), TARGET_SIZE)
-	# Hütte hinter der Pyramide
-	var hut := center + (levels + 1) * DESERT_BLOCK.x / 2.0 + 2.0
-	var height := rng.randf_range(1.3, 1.6)
-	_add(pieces, Mat.WOOD, Vector2(hut - 0.95, height / 2.0), Vector2(PILLAR_WIDTH, height))
-	_add(pieces, Mat.WOOD, Vector2(hut + 0.95, height / 2.0), Vector2(PILLAR_WIDTH, height))
-	_add(pieces, Mat.TARGET, Vector2(hut, TARGET_SIZE.y / 2.0), TARGET_SIZE)
-	_add(pieces, Mat.WOOD, Vector2(hut, height + 0.15), Vector2(2.6, 0.3))
-	return hut + TOWER_GAP
+# --- Bausteine -------------------------------------------------------------------------
+
+## Teil mit Unterkante bottom; gibt die Oberkante zurück.
+static func _put(pieces: Array, mat: int, x: float, bottom: float, size: Vector2) -> float:
+	_add(pieces, mat, Vector2(x, bottom + size.y / 2.0), size)
+	return bottom + size.y
 
 
-static func _floor_material(rng: RandomNumberGenerator, floor_index: int) -> int:
-	var roll := rng.randf()
-	if floor_index == 0 and roll < 0.3:
-		return Mat.STONE
-	if roll < 0.25:
-		return Mat.ICE
-	return Mat.WOOD
+static func _goal(pieces: Array, x: float, bottom: float) -> void:
+	_put(pieces, Mat.TARGET, x, bottom, TARGET_SIZE)
+
+
+## Stockwerk: zwei Pfeiler, darauf ein Brett (plank_mat, sonst wie die Pfeiler), dazwischen ein
+## Pokal. Gibt die Oberkante zurück.
+static func _floor(pieces: Array, mat: int, x: float, bottom: float, height: float, target := true,
+		plank_mat := -1) -> float:
+	_put(pieces, mat, x - 0.95, bottom, Vector2(PILLAR_WIDTH, height))
+	_put(pieces, mat, x + 0.95, bottom, Vector2(PILLAR_WIDTH, height))
+	if target:
+		_goal(pieces, x, bottom)
+	return _put(pieces, mat if plank_mat < 0 else plank_mat, x, bottom + height, PLANK)
+
+
+## Schmales Stockwerk (Gletscher): dünne Pfeiler, Eisbrett.
+static func _thin_floor(pieces: Array, mat: int, x: float, bottom: float, target: bool) -> float:
+	_put(pieces, mat, x - 0.6, bottom, Vector2(PILLAR_WIDTH * 0.8, 1.2))
+	_put(pieces, mat, x + 0.6, bottom, Vector2(PILLAR_WIDTH * 0.8, 1.2))
+	if target:
+		_goal(pieces, x, bottom)
+	return _put(pieces, Mat.ICE, x, bottom + 1.2, Vector2(1.8, 0.25))
+
+
+## Kleiner Giebel aus zwei Latten und einem Eisbrett.
+static func _gable(pieces: Array, x: float, bottom: float) -> void:
+	_put(pieces, Mat.WOOD, x - 0.6, bottom, Vector2(0.3, 1.0))
+	_put(pieces, Mat.WOOD, x + 0.6, bottom, Vector2(0.3, 1.0))
+	_put(pieces, Mat.ICE, x, bottom + 1.0, Vector2(1.8, 0.3))
 
 
 static func _add(pieces: Array, mat: int, pos: Vector2, size: Vector2) -> void:

@@ -1135,38 +1135,40 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_takt
 Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mongos`,
 `minigames/schleuder_mongos/`). Idee von Niklas („man schießt seinen Charakter“).
 
-- **Karten:** Jede Runde hat zwei Durchgänge auf zwei verschiedenen Karten (`Rules.round_maps` aus
-  `GameManager.round_seed`), je drei Schüsse und 60 s; die Punkte zählen zusammen. Dazwischen 3 s Pause
-  (`STAGE_PAUSE`) mit dem Namen der nächsten Karte, in der sich das neue Bauwerk setzt (`_rpc_stage`).
-  Jede Karte hat ihr eigenes Gelände (`Look.build`, alle schon beim Laden gebaut, nur umgeschaltet) und
-  ihr eigenes Bauwerk (`Rules.build_fort(saat, karte)`):
-  - **Wiese:** 2–3 Türme mit 2–3 Stockwerken aus Holz, Stein oder Eis, manchmal ein Steinsockel, oben
-    Pokal oder Giebel. Bäume und grüne Hügel.
-  - **Burg:** zwei Steintürme mit Zinnen und Pokal obenauf, dazwischen eine Mauer aus Steinquadern mit
-    Pokal. Felsen mit roten Fahnen.
-  - **Gletscher:** drei schmale, hohe Türme meist aus Eis (leicht, wackelig). Schnee, Tannen.
-  - **Wüste:** Stufenpyramide aus Stein- und Holzblöcken mit Pokalen auf Stufen und Spitze, dahinter
-    eine Holzhütte. Sand, Dünen, Kakteen.
-  Jede Karte hat mindestens drei Pokale.
+- **Karten und Level:** Eine Runde spielt auf einer Karte, darauf drei von fünf festen Leveln
+  nacheinander (`Rules.round_plan` aus `GameManager.round_seed`), je fünf Schüsse und 70 s; die Punkte
+  zählen zusammen. Dazwischen 3 s Pause (`STAGE_PAUSE`) mit dem Namen des nächsten Levels, in der sich das
+  neue Bauwerk setzt (`_rpc_stage`). Jede Karte hat ihr eigenes Gelände und ihre Stimmung (Himmel, Licht,
+  Nebel: `Look.apply_mood`). Bauwerke in `Rules.build_level(karte, level)`, jedes Level hat 4 bis 5 Pokale,
+  über mindestens 6 m verteilt (oft braucht es mehrere Schüsse):
+  - **Wiese** (Holz, etwas Stein; Bäume, grüne Hügel): Zwei Türme, Brücke, Hochstand, Hüttendorf, Doppelhaus.
+  - **Gletscher** (leichtes Eis auf Steinfüßen; Schnee, Tannen, Felsen, mehr Nebel): Eistürme, Eiswall,
+    Eistor, Eistreppe, Eisschollen.
+  - **Wüste** (schwerer Stein, Holzaufbauten; Sand, Kakteen, Felsbrocken, warmes Licht): Pyramide, Tempel,
+    Obelisk, Wehrturm, Kistenberg.
+  Zum Testen: `--map wiese|gletscher|wueste` und `--level 1..5` (erstes Level), auf allen Rechnern gleich.
+  Schwierigkeit mit Bots angeglichen (8 Bahnen je Level, gezielt): alle Pokale nach 5 Schüssen auf etwa
+  3 bis 8 von 8 Bahnen, meist 5 bis 7.
 - **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Holzschleuder und Fähnchen in
   Spielerfarbe; alle Bahnen bekommen dasselbe Bauwerk (fair). Die Kamera schaut seitlich auf die eigene
   Bahn (Bahnen davor werden ausgeblendet), folgt der fliegenden Figur und wechselt mit Q/E
   (`spectate_prev`/`spectate_next`) zu den anderen. Mit A/D (`move_left`/`move_right`) schiebt man sie
   seitlich (höchstens 30 m, `PAN_LIMIT`), z. B. um sich das Bauwerk anzusehen; beim Zielen und Schießen
-  springt sie zurück zur Schleuder.
+  springt sie zurück zur Schleuder. Mit dem Mausrad zoomt man heraus (bis 2,6-fach, `ZOOM_MAX`).
+  Jeder Rechner stellt die eigene Bahn ganz nach vorn (`_display_z`), die anderen in ihrer Reihenfolge
+  dahinter: Herausgezoomt verdeckt so keine fremde Bahn die eigene, und man sieht die anderen dahinter.
+  Die Physik auf dem Server nutzt die echten Bahnen (Zustände sind in Bahn-Koordinaten).
 - **Schießen:** Die eigene Figur sitzt klein in der Schleuder. `primary` halten, nach hinten ziehen
   (höchstens 2,4 m, das Band dehnt sich mit), weiße Punkte zeigen die Flugbahn; loslassen schießt,
-  `aim` bricht ab. Drei Schüsse und 60 s je Karte. Ein Schuss ist vorbei, wenn die Figur 0,6 s fast ruht,
+  `aim` bricht ab. Fünf Schüsse und 70 s je Level. Ein Schuss ist vorbei, wenn die Figur 0,6 s fast ruht,
   nach 6 s oder wenn sie davonfliegt; dann sitzt sie wieder in der Schleuder (ohne Schüsse steht sie
   daneben und jubelt, wenn alle Pokale liegen).
 - **Punkte:** Ein Teil zählt als umgeworfen, sobald es 0,5 m verrutscht oder sich um 0,4 rad dreht
   (Pokale bei 0,5 m bzw. 0,7 rad): Eis 5, Holz 10, Stein 20, Pokal 50. Liegen alle Pokale,
   gibt es 40 je übrigem Schuss, und man ist fertig. Auch spätes Nachrutschen zählt noch, bis alle fertig
   sind (danach 2 s Nachwackeln, 6 s Auswertung). Meiste Punkte gewinnen; im Team werden sie summiert.
-  Solo und Team, 2 bis 12 Spieler. Rekord: meiste Punkte in einer Runde (beide Karten zusammen).
-- **Stabilität:** Figur 5 (Bauteile wiegen um 1–1,5), Reibung 1,0. Für die Wiese abgestimmt (Burg, Gletscher, Wüste noch nicht) mit Bots (gezielt, Stärke
-  mittel, 144 Bahnen aus 12 Saaten): alle Pokale nach 1/2/3 Schüssen auf 32/58/77 % der Bahnen (vorher
-  49/86/94 %); ganz daneben (0 Punkte) gehen gut 10 % der ersten Schüsse.
+  Solo und Team, 2 bis 12 Spieler. Rekord: meiste Punkte in einer Runde (alle drei Level zusammen).
+- **Stabilität:** Figur 5 (Bauteile wiegen um 1–1,5), Reibung 1,0. Alle 15 Level stehen von selbst (Test).
 - **Auswertung mit Überblick:** Am Ende schaut die Kamera schräg von vorn oben auf alle Bahnen
   nebeneinander (Abstand je nach Bahnzahl, damit Schleuder und Bauwerk jeder Bahn im Bild sind), die
   Ergebnisliste mit Punkten und Pokalen steht oben rechts statt der Punkteliste. Q/E schalten wie im
@@ -1178,16 +1180,16 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   Schusszahl, Zeit). Der Server schickt 20-mal pro Sekunde die Lage (x, y, Drehung) aller Teile, die
   sich bewegt haben, und der fliegenden Figuren (`_rpc_states`, unzuverlässig), alle 1,5 s und vor der
   Auswertung alles zuverlässig (`_rpc_states_full`); Clients ziehen die Teile weich nach. Jeder Stand trägt die Nummer des Durchgangs; verspätete Pakete
-  der vorigen Karte fallen weg. Umgeworfene
+  des vorigen Levels fallen weg. Umgeworfene
   Teile, Punkte und Bonus kommen zuverlässig (`_rpc_knocked`).
 - **Bots:** zielen auf einen zufälligen stehenden Pokal: Winkel zufällig, Kraft aus der Wurfparabel,
   Fehler nach `--bot-staerke` (siehe `docs/bots.md`).
 - Aussehen in `schleuder_look.gd`, Regeln (Bauwerke, Punkte, Flugbahn, Bot-Rechnung) in
   `schleuder_rules.gd`.
-- Tests: `godot --headless --path . res://tools/schleuder_mongos_test.tscn` (Bauwerke für 60 Saaten,
-  Zielhilfe, Bauwerke stehen von selbst, Schussgrenzen, Treffer und Punkte, Bonus, Client-Abgleich,
-  ganze Partie mit Bots, Mondschwerkraft, Verlassen, Zeitablauf, 12 Spieler, Überblick mit 3 und 12
-  Bahnen ganz im Bild). Über das echte Netz:
+- Tests: `godot --headless --path . res://tools/schleuder_mongos_test.tscn` (alle 15 Level: Pokale, Abstand,
+  nichts überlappt, jedes anders; Rundenplan; Zielhilfe, alle Level stehen von selbst, Schussgrenzen, Treffer und Punkte, Bonus, Client-Abgleich,
+  ganze Partie mit Bots, Mondschwerkraft, Verlassen, Zeitablauf, 12 Spieler, eigene Bahn vorn und
+  ganz herausgezoomt alles im Bild, Überblick mit 3 und 12 Bahnen ganz im Bild). Über das echte Netz:
   `tools/schleuder_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]` (alle Rechner sehen denselben
   Punktestand und dieselbe Lage der Teile).
 
