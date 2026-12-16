@@ -136,8 +136,7 @@ static func loop(sound: String, parent: Node) -> AudioStreamPlayer:
 	if NetworkManager.is_dedicated_server():
 		return null
 	var player := AudioStreamPlayer.new()
-	player.stream = _pick(sound)
-	(player.stream as AudioStreamOggVorbis).loop = true
+	player.stream = _looped(sound)
 	player.bus = BUS
 	player.volume_db = -80.0
 	player.autoplay = true
@@ -176,7 +175,7 @@ static func attach_loop(sound: String, node: Node3D, volume_db := 0.0, reach := 
 	if NetworkManager.is_dedicated_server():
 		return null
 	var player := _make_3d(sound, volume_db, reach)
-	(player.stream as AudioStreamOggVorbis).loop = true
+	player.stream = _looped(sound)
 	# Nicht über stream_paused: Das wirkt nur auf bereits laufende Wiedergaben.
 	var refresh := func() -> void:
 		var wanted := player.is_inside_tree() and player.is_visible_in_tree()
@@ -202,6 +201,15 @@ static func _make_3d(sound: String, volume_db: float, reach: float) -> AudioStre
 
 static func _pick(sound: String) -> AudioStream:
 	return (SOUNDS[sound] as Array).pick_random()
+
+
+## Eigene Kopie mit Schleife. Nie loop am geladenen Stream aus SOUNDS setzen: Der ist für alle
+## gleich, sonst läuft danach auch jedes Sfx.play() mit diesem Namen endlos (so lief der
+## Reifen-Sound aus dem Kartrennen in der Küche bei jeder Bremsung weiter und stapelte sich).
+static func _looped(sound: String) -> AudioStream:
+	var stream := _pick(sound).duplicate() as AudioStream
+	stream.set("loop", true)
+	return stream
 
 
 static func _random_pitch(spread: float) -> float:
