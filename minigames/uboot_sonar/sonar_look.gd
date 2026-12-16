@@ -47,7 +47,8 @@ static func build_world(parent: Node3D, arena: float, rocks: Array, seed_value: 
 			var part := MeshInstance3D.new()
 			part.mesh = mesh
 			part.material_override = stone
-			part.position = Vector3(rng.randf_range(-0.15, 0.15) * radius, heights[k], rng.randf_range(-0.15, 0.15) * radius)
+			# Nur wenig versetzt: der feste Kern (Rules.ROCK_SOLID_SHARE) muss überall im Sichtbaren liegen
+			part.position = Vector3(rng.randf_range(-0.06, 0.06) * radius, heights[k], rng.randf_range(-0.06, 0.06) * radius)
 			part.rotation.y = rng.randf() * TAU
 			body.add_child(part)
 		# Echo-Hülle: liegt über dem Fels und leuchtet, wenn eine Welle ihn trifft

@@ -1277,6 +1277,11 @@ fährt jeder sein eigenes.
 - **Boot:** kleines U-Boot in Spielerfarbe mit Glaskuppel, darin sitzt die eigene Figur (mit Kosmetik).
   `move_*` steuern (vor/zurück, drehen), Höchsttempo 7 m/s, rückwärts langsamer. Kamera schräg
   hinter und über dem Boot.
+- **Kollision:** Der Rumpf zählt als Kapsel (ganze Länge, auch der Bug). Felsen haben einen festen Kern
+  von 0,6 × ihrem Radius (`Rules.ROCK_SOLID_SHARE`), der in Tauchtiefe ganz im sichtbaren Fels liegt
+  (sichtbar im Mittel ca. 0,78 r); Torpedos zerschellen am selben Kern. Wer einen Fels oder den Rand
+  streift, gleitet daran entlang; gebremst wird nur der Anteil der Fahrt in die Wand hinein. Prüfung in
+  `tools/uboot_sonar_test.gd` (`_test_rock_hitbox`, misst den Schnitt der Fels-Meshes in Tauchtiefe).
 - **Sonar-Ping** (`jump`, Abklingzeit 4,5 s): Eine Welle läuft mit 30 m/s bis 46 m hinaus. Was sie
   erreicht, leuchtet 2,6 s grün auf (Felsen) bzw. erscheint als grünes Echo an der Stelle, an der das
   fremde Boot in diesem Moment war, und piept aus dessen Richtung. Hinter einem Fels liegt ein
