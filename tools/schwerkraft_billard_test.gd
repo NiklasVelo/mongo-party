@@ -2,8 +2,8 @@ extends Node
 ## Test des Minispiels „Schwerkraft-Billard“ ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/schwerkraft_billard_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Über das echte Netz: tools/schwerkraft_billard_lauf.sh AUSGABEORDNER [PORT [BOTS]]
-## Geprüft: Anmeldung, Physik (Liegenbleiben nur außerhalb des Sogs, Sonne, Bande, Planeten, Stöße
-## mit Schuld), Startplätze für 2 bis 12, Rückkehrplätze, Kraftanzeige, Vorschau, Bot-Wertung,
+## Geprüft: Anmeldung, Physik (Sonne zieht überall: außerhalb des Sogs langsame Drift, nah stärker
+## als fern, mit Obergrenze; Sonne, Bande, Planeten, Stöße mit Schuld), Startplätze für 2 bis 12, Rückkehrplätze, Kraftanzeige, Vorschau, Bot-Wertung,
 ## Schüsse am Server (Nachladen, verglüht, unsinnige Werte), Punkte (Abschuss, selbst, Teamkollege),
 ## Rückkehr, Zustände vom Server (alte werden verworfen), kleineres Sonnensystem für 2 bis 4 Spieler,
 ## ganze Partien mit 2 und 12 Spielern
@@ -34,6 +34,7 @@ func _ready() -> void:
 	await _frames(2)
 	_test_info()
 	_test_physics()
+	_test_sun_everywhere()
 	_test_spots()
 	_test_helpers()
 	await _test_shots()
@@ -44,7 +45,7 @@ func _ready() -> void:
 	await _test_teams()
 	await _test_leaving()
 	await _test_timeout()
-	_check(_done.size() == 12, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 13, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("schwerkraft_billard_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -133,11 +134,13 @@ func _test_info() -> void:
 
 
 func _test_physics() -> void:
-	# Ein liegender Mond außerhalb des Sogs bleibt liegen (Planeten weit weg)
+	# Ein liegender Mond außerhalb des Sogs driftet nur langsam zur Sonne (Planeten weit weg)
 	var far := _far_from_planets(13.0)
 	var m := _moon(far)
 	_run([m], 2.0)
-	_check(m.resting() and m.pos.distance_to(far) < 0.01, "liegender Mond bewegt sich: %s" % m.pos)
+	var drift := far.length() - m.pos.length()
+	_check(Space.creeping(m) and drift > 0.1 and drift < 0.5 and absf(m.pos.angle_to(far)) < 0.01,
+			"liegender Mond driftet nicht langsam zur Sonne: %s (%.2f m)" % [m.pos, drift])
 	# Im Sog: wird angezogen und verglüht
 	m = _moon(_far_from_planets(Space.PULL_RADIUS - 1.0))
 	var events := _run([m], 12.0)
@@ -169,7 +172,7 @@ func _test_physics() -> void:
 	# Ein mittlerer Schuss nach außen prallt ab und bleibt außerhalb des Sogs liegen
 	m = _moon(far, far.normalized() * 7.0)
 	_run([m], 10.0)
-	_check(m.state == Space.State.FLY and m.resting() and Space.can_rest(m.pos), "Mond kommt nicht zur Ruhe: %s %s" % [m.pos, m.vel])
+	_check(Space.creeping(m) and m.pos.length() > Space.PULL_RADIUS + 2.0, "Mond kommt nicht zur Ruhe: %s %s" % [m.pos, m.vel])
 	# Ausrollen ohne Schwerkraft entspricht der Formel (grob, die Schwerkraft ist außen schwach)
 	_check(absf(Space.roll_distance(Space.MAX_SPEED) - 23.0) < 2.0, "Rollweg: %.1f" % Space.roll_distance(Space.MAX_SPEED))
 	# Stoß: der Schütze gibt sein Tempo ab, der andere merkt sich, wer es war
@@ -195,6 +198,61 @@ func _test_physics() -> void:
 	var shot := Space.preview(Vector2(-6.0, 4.0), Vector2(14.0, 0.0), 0.0, 0.8, 16)
 	_check(shot.size() > 5 and shot[shot.size() - 1].y < 3.0, "Sonne lenkt nicht (%s)" % [shot[shot.size() - 1]])
 	_done.append("physics")
+
+
+## Die Sonne wirkt auf der ganzen Karte, nah stärker als fern, mit Obergrenze (Wunsch von Niklas).
+func _test_sun_everywhere() -> void:
+	for n in [2, 5, 12]:
+		Space.configure(n)
+		var last_creep := 0.0
+		var last_pull := 0.0
+		var r := Space.ARENA_RADIUS
+		while r > 0.05:
+			var pos := Vector2.from_angle(r) * r
+			# Anziehung der Sonne allein (ohne Planeten), wie in Space.gravity
+			var pull := Space.SUN_PULL / maxf(r * r, Space.SUN_RADIUS * Space.SUN_RADIUS)
+			var creep := Space.sun_creep(pos)
+			_check(creep.length() > 0.0 and creep.dot(-pos) > 0.0, "%d Spieler: keine Drift zur Sonne bei %.1f m" % [n, r])
+			_check(creep.length() <= Space.SUN_CREEP_MAX + 0.0001, "%d Spieler: Obergrenze überschritten bei %.1f m: %.3f" % [n, r, creep.length()])
+			_check(creep.length() >= last_creep - 0.0001 and pull >= last_pull, "%d Spieler: nah schwächer als fern bei %.1f m" % [n, r])
+			last_creep = creep.length()
+			last_pull = pull
+			r -= 0.25
+		# fern kaum spürbar, am Sog-Rand deutlich (mehr als das Vierfache)
+		var edge := Space.sun_creep(Vector2(Space.ARENA_RADIUS, 0.0)).length()
+		var rim := Space.sun_creep(Vector2(Space.PULL_RADIUS, 0.0)).length()
+		_check(edge > 0.03 and edge < 0.12, "%d Spieler: Drift an der Bande %.3f" % [n, edge])
+		_check(rim > edge * 3.0 and rim < Space.STOP_SPEED, "%d Spieler: Drift am Sog %.3f" % [n, rim])
+		# Obergrenze greift wirklich (nah an der Sonne wäre die Formel weit darüber)
+		_check(Space.SUN_CREEP * Space.SUN_PULL / pow(Space.SUN_RADIUS, 2.0) > Space.SUN_CREEP_MAX * 2.0
+				and is_equal_approx(Space.sun_creep(Vector2(0.0, Space.SUN_RADIUS)).length(), Space.SUN_CREEP_MAX), "%d Spieler: Obergrenze greift nicht" % n)
+		# Ein Mond an der Bande kommt der Sonne von selbst näher
+		var m := _moon(_far_from_planets(Space.ARENA_RADIUS - 1.0))
+		var start := m.pos.length()
+		_run([m], 5.0)
+		_check(m.state == Space.State.FLY and m.pos.length() < start - 0.2, "%d Spieler: Mond an der Bande driftet nicht (%.2f -> %.2f)" % [n, start, m.pos.length()])
+		# Startring bis Sog: weder sofort noch nie (spielbar)
+		var spot := _far_from_planets(Space.START_RADIUS)
+		var secs := 0.0
+		var p := spot.length()
+		while p > Space.PULL_RADIUS and secs < 120.0:
+			p -= Space.sun_creep(Vector2(p, 0.0)).length() * 0.05
+			secs += 0.05
+		_check(secs > 8.0 and secs < 40.0, "%d Spieler: vom Startring in den Sog in %.0f s" % [n, secs])
+		# Zwei driftende Monde, die sich berühren: kein Stoß, keine Schuld
+		var a := _moon(spot, Vector2.ZERO, 0)
+		var b := _moon(spot + spot.orthogonal().normalized() * Space.MOON_RADIUS * 1.9, Vector2.ZERO, 1)
+		var hit := false
+		for i in 60:
+			for ev: Array in Space.step([a, b], i * DT, DT, true):
+				hit = hit or ev[0] == "hit"
+		_check(not hit and a.touched_by == -1 and b.touched_by == -1, "%d Spieler: Drift zählt als Stoß" % n)
+		_check(a.pos.distance_to(b.pos) >= Space.MOON_RADIUS * 2.0 - 0.01, "%d Spieler: driftende Monde stecken ineinander" % n)
+	# Ein Schuss im Flug spürt die Sonne auch weit draußen: Bahn krümmt sich zur Sonne
+	Space.configure(12)
+	var shot := Space.preview(Vector2(-10.0, 16.0), Vector2(12.0, 0.0), 0.0, 1.0, 20)
+	_check(shot.size() > 10 and shot[shot.size() - 1].y < 15.8, "Sonne lenkt außen nicht (%s)" % [shot[shot.size() - 1]])
+	_done.append("sun_everywhere")
 
 
 ## Punkt auf Radius r, möglichst weit weg von allen Planeten zur Zeit 0 bis 3 s.
