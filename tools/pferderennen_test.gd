@@ -2,7 +2,8 @@ extends Node
 ## Test des Pferderennens ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/pferderennen_test.tscn
 ## Prüft Anmeldung, die fünf Namen, den Rennverlauf (Sieger, Dauer, Führungswechsel, Fotofinish),
-## die Wahl (geheim, einmal, nicht nach Schluss), mehrere Sieger, Verlierer ohne Wahl und die Auflösung.
+## die Wahl (geheim, einmal, nicht nach Schluss), mehrere Sieger, die Wertung nach dem Zieleinlauf der
+## Pferde, Letzte ohne Wahl und die Auflösung.
 ## Endet mit 0 (alles gut) oder 1.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -23,6 +24,7 @@ func _ready() -> void:
 	_test_info()
 	_test_names()
 	_test_course()
+	await _test_placement()
 	await _test_flow()
 	await _test_secret_and_late()
 	await _test_no_pick()
@@ -153,17 +155,10 @@ func _test_flow() -> void:
 		_until(game, func() -> bool: return not _rankings.is_empty())
 		_check(_rankings.size() == 1, "Runde nicht beendet")
 		var ranking: Array = _rankings[0]
-		var expected_winners: Array = [1, 2, 3, 4].filter(func(id: int) -> bool: return game._picks.get(id, -1) == winner)
-		if expected_winners.is_empty() or expected_winners.size() == 4:
-			_check(ranking.size() == 1 and ranking[0].size() == 4, "ohne Sieger/Verlierer teilen alle Platz 1: %s" % [ranking])
-		else:
-			_check(ranking.size() == 2, "Rangliste: %s" % [ranking])
-			var got: Array = ranking[0].duplicate()
-			got.sort()
-			_check(got == expected_winners, "falsche Sieger: %s statt %s" % [got, expected_winners])
-			var losers: Array = ranking[1].duplicate()
-			losers.sort()
-			_check(losers.size() + got.size() == 4, "jemand fehlt in der Rangliste")
+		_check(ranking == _expected(game, 4), "Rangliste nicht nach Zieleinlauf: %s statt %s" % [ranking, _expected(game, 4)])
+		var got: Array = ranking[0].duplicate()
+		got.sort()
+		if game._picks.values().has(winner):
 			several_winners += 1 if got.size() > 1 else 0
 		game.queue_free()
 		await _frames(1)
@@ -202,7 +197,7 @@ func _test_secret_and_late() -> void:
 	await _frames(1)
 
 
-## Wer nicht tippt, hat kein Pferd und verliert – auch wenn alle anderen gewinnen.
+## Wer nicht tippt, hat kein Pferd und ist Letzter – auch wenn alle anderen gewinnen.
 func _test_no_pick() -> void:
 	for i in 8:
 		var game := _start()
@@ -213,10 +208,8 @@ func _test_no_pick() -> void:
 		# Spieler 4 tippt nie
 		_until(game, func() -> bool: return not _rankings.is_empty())
 		_check(_rankings.size() == 1, "Runde nicht beendet")
-		if game._winner == 0:
-			_check(_rankings[0].size() == 2 and _rankings[0][1] == [4], "Wer nicht tippt, muss verlieren: %s" % [_rankings[0]])
-		else:
-			_check(_rankings[0].size() == 1 and _rankings[0][0].size() == 4, "Niemand richtig: alle gleich: %s" % [_rankings[0]])
+		_check(_rankings[0].size() == 2 and _rankings[0][0] == [1, 2, 3] and _rankings[0][1] == [4],
+				"Wer nicht tippt, muss Letzter sein: %s" % [_rankings[0]])
 		game.queue_free()
 		await _frames(1)
 
@@ -245,9 +238,58 @@ func _test_twelve() -> void:
 	for place: Array in ranking:
 		total += place.size()
 	_check(total == 12, "Rangliste mit %d statt 12 Spielern" % total)
-	for id in range(1, 13):
-		var wins: bool = game._picks.get(id, -1) == game._winner
-		var in_first: bool = ranking[0].has(id)
-		_check(in_first == wins or ranking.size() == 1, "Spieler %d falsch gewertet" % id)
+	_check(ranking == _expected(game, 12), "zwölf Spieler falsch gewertet: %s" % [ranking])
+	_check(ranking.size() == 5, "fünf Pferde mit Tipps, aber %d Plätze" % ranking.size())
+	game.queue_free()
+	await _frames(1)
+
+
+## Erwartete Rangliste: Gruppen in der Reihenfolge des Zieleinlaufs, Pferde ohne Tipp fallen weg,
+## wer kein Pferd hat, kommt zuletzt.
+func _expected(game: Minigame, count: int) -> Array:
+	var result: Array = []
+	for horse: int in game._course.finish_order():
+		var group: Array = []
+		for id in range(1, count + 1):
+			if game._picks.get(id, -1) == horse:
+				group.append(id)
+		if not group.is_empty():
+			result.append(group)
+	var none: Array = []
+	for id in range(1, count + 1):
+		if not game._picks.has(id):
+			none.append(id)
+	if not none.is_empty():
+		result.append(none)
+	return result
+
+
+## Wertung nach dem Platz des Pferds: feste Saat, bekannter Zieleinlauf, abgestufte Plätze und Punkte.
+func _test_placement() -> void:
+	var game := _start(6)
+	await _frames(1)
+	# Vor dem Rennen (Zeitlimit des Frameworks) teilen sich alle Platz 1
+	_check(game._ranking() == [[1, 2, 3, 4, 5, 6]], "vor dem Rennen nicht alle gleich: %s" % [game._ranking()])
+	game._winner = 2
+	game._course = RaceCourse.create(4711, 2)
+	var order: Array = game._course.finish_order()
+	_check(order[0] == 2 and order.size() == 5, "Zieleinlauf: %s" % [order])
+	# Spieler 1 und 4 auf das zweite Pferd, 2 auf das vierte, 3 auf das fünfte, 5 auf das erste, 6 tippt nicht.
+	# Das dritte Pferd hat keinen Tipp: Die Plätze rücken auf.
+	game._picks = { 1: order[1], 4: order[1], 2: order[3], 3: order[4], 5: order[0] }
+	var ranking: Array = game._ranking()
+	_check(ranking == [[5], [1, 4], [2], [3], [6]], "Rangliste nach Zieleinlauf falsch: %s" % [ranking])
+	# Punkte je Platz über den gemeinsamen Mechanismus (Spieler 1 und 4 bekommen beide die 7)
+	var points: Array = []
+	for place in ranking.size():
+		points.append(GameManager.points_for_place(place + 1, 6))
+	_check(points == [10, 7, 5, 3, 2], "Punkte je Platz: %s" % [points])
+	# Niemand auf dem Sieger: Wer das beste Pferd hat, ist trotzdem vorn
+	game._picks = { 1: order[4], 2: order[2], 3: order[2], 4: order[1], 5: order[3], 6: order[4] }
+	ranking = game._ranking()
+	_check(ranking == [[4], [2, 3], [5], [1, 6]], "ohne Tipp auf den Sieger falsch: %s" % [ranking])
+	# Alle auf dasselbe Pferd: alle gleich
+	game._picks = { 1: order[3], 2: order[3], 3: order[3], 4: order[3], 5: order[3], 6: order[3] }
+	_check(game._ranking() == [[1, 2, 3, 4, 5, 6]], "alle auf einem Pferd: %s" % [game._ranking()])
 	game.queue_free()
 	await _frames(1)
