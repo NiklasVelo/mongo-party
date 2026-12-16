@@ -1341,9 +1341,15 @@ Ideenliste vom 13.12.2026.
   (5 Spieler: 10,9).
 - **Physik:** alles flach in der XZ-Ebene, 4 Unterschritte je Physik-Tick. Anziehung der Sonne 110/r²,
   der Planeten schwächer. Sternenstaub bremst (1,4 m/s² fest + 0,45 × Tempo), ein Schuss (3–16 m/s)
-  rollt ohne Schwerkraft rund 23 m. Ein langsamer Mond bleibt liegen, aber nur außerhalb des **Sogs**
-  (Radius √(110/1,4) ≈ 8,9 m, orange Linie): Dort zieht die Sonne stärker, als der Staub bremst, und der
-  Mond fällt hinein, wenn er nicht herausgeschossen wird. Monde stoßen sich (gleiche Masse, 0,95).
+  rollt ohne Schwerkraft rund 23 m. Innerhalb des **Sogs** (Radius √(110/1,4) ≈ 8,9 m, orange Linie)
+  zieht die Sonne stärker, als der Staub bremst, und der Mond fällt hinein, wenn er nicht herausgeschossen
+  wird. **Die Sonne wirkt auf der ganzen Karte:** Außerhalb des Sogs fängt der Staub einen langsamen Mond
+  ab, er driftet aber langsam weiter zur Sonne (`sun_creep`), mit `SUN_CREEP` (0,2) × ihrer Anziehung
+  (1/r², Mindestabstand Sonnenradius), höchstens `SUN_CREEP_MAX` (0,29 m/s): an der Bande 0,07 m/s, auf dem
+  Startring 0,14 m/s, am Sog-Rand 0,28 m/s. Vom Startring bis in den Sog rund 19 s (2 Spieler: 10 s), wer
+  nie schießt, muss also ab und zu nach außen. Zwei driftende Monde schieben sich nur auseinander (kein
+  Stoß, keine Schuld). Fliegende Monde spüren die volle Anziehung ohnehin überall, auch in der
+  Bahnvorschau. Monde stoßen sich (gleiche Masse, 0,95).
 - **Wertung:** Verglüht ein Mond, bekommt einen Punkt, wer ihn zuletzt angestoßen hat (höchstens 8 s
   her; angestoßen hat, wer schneller auf den anderen zuflog). Ohne fremde Hilfe hineingefallen: −1 für
   den Besitzer, einen Teamkollegen hineingestoßen: −1 für den Schützen. Nach 3 s kommt der Mond an

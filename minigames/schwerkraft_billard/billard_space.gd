@@ -4,9 +4,11 @@ extends RefCounted
 ## drumherum kreisen drei Planeten, außen ein Ring als Bande. Jeder Spieler hat einen Mond.
 ##
 ## Schwerkraft: Sonne und Planeten ziehen jeden fliegenden Mond an (wie echte Schwerkraft, 1/r²).
-## Dazu bremst der „Sternenstaub“ (fest + mit dem Tempo). Ein langsamer Mond bleibt liegen, aber
-## nur außerhalb des Sogs (dort zieht die Sonne stärker, als der Staub bremst): Im Sog wird er immer
-## schneller und verglüht in der Sonne, wenn sein Besitzer ihn nicht rechtzeitig herausschießt.
+## Dazu bremst der „Sternenstaub“ (fest + mit dem Tempo). Außerhalb des Sogs fängt der Staub einen
+## langsamen Mond ab, ganz still liegt er aber nicht: Er driftet langsam zur Sonne (sun_creep), und
+## zwar umso schneller, je näher er ihr ist. Im Sog (dort zieht die Sonne stärker, als der Staub
+## bremst) wird er immer schneller und verglüht in der Sonne, wenn sein Besitzer ihn nicht
+## rechtzeitig herausschießt. So wirkt die Sonne auf der ganzen Karte.
 ##
 ## Der Server rechnet mit step(..., true) auch die Regeln (Sonne); die Clients rechnen mit
 ## step(..., false) nur die Bewegung voraus und bekommen das Verglühen vom Server.
@@ -36,6 +38,13 @@ const MOON_BOUNCE := 0.95
 const SUBSTEPS := 4
 ## Sog: innerhalb dieses Abstands zieht die Sonne stärker als der Staub bremst (kein Liegenbleiben).
 static var PULL_RADIUS := sqrt(SUN_PULL / DUST_DECEL)
+## Drift außerhalb des Sogs: Ein Mond, den der Staub abgefangen hat, kriecht mit
+## SUN_CREEP × Anziehung der Sonne (also SUN_CREEP × SUN_PULL / r², Mindestabstand SUN_RADIUS) auf
+## sie zu, höchstens mit SUN_CREEP_MAX. Mit SUN_PULL 110: an der Bande (18 m) 0,07 m/s, auf dem
+## Startring (12,5 m) 0,14 m/s, am Sog-Rand immer 0,2 × 1,4 = 0,28 m/s; vom Startring bis zum Sog
+## rund 19 s, von der Bande rund 75 s. Langsamer als STOP_SPEED, also nie ein „richtiger“ Flug.
+const SUN_CREEP := 0.2
+const SUN_CREEP_MAX := 0.29
 ## Startring der Monde und Abstand der Rückkehrplätze.
 static var START_RADIUS := 12.5
 static var RESPAWN_RADII: Array[float] = [12.5, 16.0, 14.2]
@@ -134,9 +143,24 @@ static func gravity(pos: Vector2, t: float) -> Vector2:
 	return acc
 
 
-## Darf hier ein Mond liegen bleiben? (außerhalb des Sogs)
+## Darf hier ein Mond liegen bleiben? (außerhalb des Sogs; dort driftet er nur noch langsam, sun_creep)
 static func can_rest(pos: Vector2) -> bool:
 	return pos.length() >= PULL_RADIUS
+
+
+## Drift-Tempo eines abgefangenen Monds an der Stelle pos: zur Sonne hin, SUN_CREEP × ihre
+## Anziehung (1/r², Mindestabstand SUN_RADIUS), höchstens SUN_CREEP_MAX. Wirkt in jeder Entfernung.
+static func sun_creep(pos: Vector2) -> Vector2:
+	var r := pos.length()
+	if r < 0.01:
+		return Vector2.ZERO
+	var speed := minf(SUN_CREEP * SUN_PULL / maxf(r * r, SUN_RADIUS * SUN_RADIUS), SUN_CREEP_MAX)
+	return -pos / r * speed
+
+
+## Driftet der Mond nur (vom Staub abgefangen, außerhalb des Sogs)? Dann zählt er nicht als Stoß.
+static func creeping(m: Moon) -> bool:
+	return m.state == State.FLY and can_rest(m.pos) and m.vel.length() <= SUN_CREEP_MAX + 0.001
 
 
 ## Tempo eines Schusses: Richtung (Winkel in der XZ-Ebene, wie Vector2.from_angle) und Kraft 0..1.
@@ -188,14 +212,17 @@ static func step(moons: Array, t: float, delta: float, rules: bool, substeps := 
 			var m: Moon = moons[i]
 			if m.state != State.FLY:
 				continue
-			if m.resting() and can_rest(m.pos):
+			if creeping(m):
+				# Vom Staub abgefangen: driftet langsam zur Sonne (bis in den Sog)
+				m.vel = sun_creep(m.pos)
+				m.pos += m.vel * h
 				_bounce_planets(m, now) # ein Planet kann ihn wegschubsen
 				continue
 			m.vel += gravity(m.pos, now) * h
 			var speed := m.vel.length()
 			var slow := (DUST_DECEL + DUST_DRAG * speed) * h
 			if speed <= slow or speed < STOP_SPEED and can_rest(m.pos):
-				m.vel = Vector2.ZERO
+				m.vel = sun_creep(m.pos) if can_rest(m.pos) else Vector2.ZERO
 			else:
 				m.vel -= m.vel / speed * slow
 			m.pos += m.vel * h
@@ -270,6 +297,8 @@ static func _collide(a: Moon, b: Moon, t: float) -> float:
 	var push := (limit - dist) * 0.5
 	a.pos -= n * push
 	b.pos += n * push
+	if creeping(a) and creeping(b):
+		return 0.0 # zwei driftende Monde schieben sich nur auseinander, kein Stoß, keine Schuld
 	var rel := (a.vel - b.vel).dot(n)
 	if rel <= 0.0:
 		return 0.0
