@@ -85,6 +85,8 @@ var _bot_has_goal := false
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	# Arena passend zur Spielerzahl (alle Rechner kennen dieselbe Liste, bauen also dieselbe)
+	_map = LaserMap.new(p_players.size())
 	_map.build(_map_root, not NetworkManager.is_dedicated_server())
 	for group: int in _groups():
 		_points[group] = 0
