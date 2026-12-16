@@ -1,7 +1,7 @@
 extends RefCounted
 ## Kartendeck und Regeln für Stichfest (Stiche ansagen, Bedienpflicht, Sonderkarten).
-## Ursprünglich von Nico (GitHub: nicolasbecker2605-lab) geschrieben; Aufbau und Meuterei,
-## Papagei und Pulverfass stammen von ihm.
+## Ursprünglich von Nico (GitHub: nicolasbecker2605-lab) geschrieben; Aufbau, Meuterei und
+## Papagei stammen von ihm.
 ##
 ## Eine Karte ist ein Dictionary { "id", "type", "color", "value" }. Ein Stich ist ein Array von
 ## { "id": Spieler-ID, "card": Karte, "effective": Karte nach dem Papagei }.
@@ -30,13 +30,11 @@ const FLAG := "flag"
 const MUTINY := "mutiny"
 ## Papagei: wiederholt die Karte davor (als erste Karte: Weiße Fahne).
 const PARROT := "parrot"
-## Pulverfass: der Stich zählt doppelt, außer ein Pirat liegt darin. Gewinnt selbst nie.
-const POWDER_KEG := "powder_keg"
 
-## Wie oft jede Sonderkarte im Deck liegt (zusammen mit 4 × 14 Zahlen 76 Karten).
+## Wie oft jede Sonderkarte im Deck liegt (zusammen mit 4 × 14 Zahlen 74 Karten).
 const COUNTS := {
 	PIRATE: 5, MERMAID: 2, SKULL_KING: 1, WHALE: 1, KRAKEN: 1,
-	FLAG: 4, MUTINY: 2, PARROT: 2, POWDER_KEG: 2,
+	FLAG: 4, MUTINY: 2, PARROT: 2,
 }
 ## Bonus für eine erbeutete 14 (Schwarz mehr) und für gewonnene Duelle der Sonderkarten.
 const BONUS_14 := 10
@@ -108,12 +106,12 @@ static func led_color(trick: Array[Dictionary]) -> String:
 
 
 ## Wertet einen vollständigen Stich aus:
-## { "winner": Spieler-ID, "double": bool, "void": bool, "bonus": int }.
+## { "winner": Spieler-ID, "void": bool, "bonus": int }.
 ## Es gibt immer einen Gewinner (bei Gleichstand, z. B. lauter Fahnen, die zuerst gespielte Karte).
 ## "void": Der Stich zählt für niemanden (Kraken, Wal ohne Zahl); "winner" spielt dann nur den
 ## nächsten an. "bonus": Bonuspunkte für den Gewinner, die er nur bei getroffener Ansage behält.
 static func evaluate(trick: Array[Dictionary]) -> Dictionary:
-	var result := { "winner": -1, "double": false, "void": false, "bonus": 0 }
+	var result := { "winner": -1, "void": false, "bonus": 0 }
 	if trick.is_empty():
 		return result
 	var effect := _last_of(trick, [WHALE, KRAKEN])
@@ -137,7 +135,6 @@ static func evaluate(trick: Array[Dictionary]) -> Dictionary:
 	if effect == KRAKEN or (whale and not _has_number(trick)):
 		result["void"] = true
 		return result
-	result["double"] = _has_type(trick, POWDER_KEG) and not _has_type(trick, PIRATE) and not whale
 	result["bonus"] = _bonus(trick, trick[best_index]["effective"].get("type", ""), mutiny or whale)
 	return result
 
@@ -221,8 +218,6 @@ static func card_name(card: Dictionary) -> String:
 			return "Meuterei"
 		PARROT:
 			return "Papagei"
-		POWDER_KEG:
-			return "Pulverfass"
 	return "Karte"
 
 
@@ -247,8 +242,6 @@ static func card_hint(card: Dictionary) -> String:
 			return "Dreht den Stich um: Die schwächste Karte gewinnt. Die Meuterei selbst gewinnt nie."
 		PARROT:
 			return "Wird zu einer Kopie der Karte davor. Als erste Karte: Weiße Fahne."
-		POWDER_KEG:
-			return "Der Stich zählt doppelt (2 Stiche), außer ein Pirat liegt darin. Gewinnt selbst nie."
 	return ""
 
 
@@ -279,8 +272,6 @@ static func card_color(card: Dictionary) -> Color:
 			return Color(0.60, 0.25, 0.10)
 		PARROT:
 			return Color(0.15, 0.55, 0.30)
-		POWDER_KEG:
-			return Color(0.30, 0.22, 0.14)
 	return Color(0.82, 0.69, 0.48)
 
 
@@ -312,8 +303,6 @@ static func strength(card: Dictionary) -> float:
 			return 15.0
 		PARROT:
 			return 12.0
-		POWDER_KEG:
-			return 1.0
 		WHALE, KRAKEN:
 			return 0.5 # nimmt dem Stich die Wirkung: gut zum Loswerden, wenn man keinen will
 	return 0.0
@@ -326,12 +315,12 @@ static func _card(type: String, color: String, value: int, index: int) -> Dictio
 
 ## Rang einer Karte im Stich (höher gewinnt). Fahne 0, Zahlen 1–3,14, Meerjungfrau 4, Pirat 5,
 ## Skull King 6. Bei Meuterei kehrt sich alles um (Fahne vorn, Skull King hinten). Beim Wal zählen
-## nur Zahlen, nach Wert ohne Farbe. Meuterei und Pulverfass selbst gewinnen nie (nur, wenn sonst
-## nichts im Stich liegt), der Kraken zählt wie eine Fahne.
+## nur Zahlen, nach Wert ohne Farbe. Die Meuterei selbst gewinnt nie (nur, wenn sonst nichts
+## im Stich liegt), der Kraken zählt wie eine Fahne.
 static func _rank(card: Dictionary, led: String, mutiny: bool, whale := false) -> float:
 	var rank := 0.0
 	match card.get("type", ""):
-		MUTINY, POWDER_KEG:
+		MUTINY:
 			return -1.0
 		SKULL_KING:
 			rank = 6.0

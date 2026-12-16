@@ -324,7 +324,7 @@ func _play_card(id: int, card: Dictionary) -> void:
 func _resolve_trick() -> void:
 	var result := CardDeck.evaluate(_trick)
 	var winner: int = result["winner"]
-	var gained := 2 if result["double"] else 1
+	var gained := 1
 	if result["void"]:
 		gained = 0
 		_last_result = "Der Stich zählt für niemanden. %s spielt als Nächster an." % get_player_name(winner)
@@ -332,8 +332,6 @@ func _resolve_trick() -> void:
 		_tricks[winner] = int(_tricks.get(winner, 0)) + gained
 		_bonus[winner] = int(_bonus.get(winner, 0)) + int(result["bonus"])
 		_last_result = "%s gewinnt den Stich!" % get_player_name(winner)
-		if result["double"]:
-			_last_result += " Das Pulverfass zählt doppelt."
 		if int(result["bonus"]) > 0:
 			_last_result += " Bonus: +%d (nur bei getroffener Ansage)." % int(result["bonus"])
 	NetworkManager.log_info("Stichfest: Stich an %s (%d)" % [get_player_name(winner), gained])
@@ -997,8 +995,6 @@ func _card_symbol(card: Dictionary) -> String:
 			return "M"
 		CardDeck.PARROT:
 			return "Pa"
-		CardDeck.POWDER_KEG:
-			return "X2"
 	return "?"
 
 
