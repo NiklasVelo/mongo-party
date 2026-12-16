@@ -18,7 +18,11 @@
 # Umgebung: PORT (Standard 47400), QUALITAET (0–1, Standard 0.3), DAUER (Sekunden, Standard 4),
 #           AUFLOESUNG (Standard 960x540; ein Bild im Ladescreen ist bei 1080p etwa 600×340 groß),
 #           FPS (Bilder je Sekunde im Film, Standard 12; Software-Grafik nimmt bei 960×540 rund 8 auf),
-#           ROH (Ordner für Rohbilder, Standard: Temp-Ordner), NUR_ROH=1 (keinen Film machen).
+#           ROH (Ordner für Rohbilder, Standard: Temp-Ordner), NUR_ROH=1 (keinen Film machen),
+#           ZIEL (Ordner für die Filme, Standard assets/ladeclips),
+#           ZEITLUPE (Standard 1): Alle Spiele-Prozesse laufen so viel langsamer (Uhr per libfaketime,
+#           Pfad in FAKETIME_LIB). Software-Grafik schafft echt nur ~8 Bilder/s; mit ZEITLUPE=10 sind es
+#           in Spielzeit ~70, genug für Filme mit 60 Bildern/s (tools/render_preview.sh nutzt das).
 
 cd "$(dirname "$0")/.." || exit 1
 . tools/lauf_lib.sh
@@ -91,7 +95,17 @@ AUFLOESUNG=${AUFLOESUNG:-960x540}
 FPS=${FPS:-12}
 TMPBASE=${TMPDIR:-/tmp}
 ROH=$(realpath -m "${ROH:-$(mktemp -d "$TMPBASE/ladeclips.XXXXXX")}")
-ZIEL=$(realpath -m assets/ladeclips)
+ZIEL=$(realpath -m "${ZIEL:-assets/ladeclips}")
+ZEITLUPE=${ZEITLUPE:-1}
+# Zeitlupe: Godot und ENet lesen die Uhr über libc, libfaketime lässt sie langsamer laufen. Alle
+# Prozesse laufen gleich schnell, die Abstände zwischen ihnen stimmen also weiter.
+LANGSAM=()
+if [ "$ZEITLUPE" != 1 ]; then
+	[ -f "$FAKETIME_LIB" ] || { echo "ZEITLUPE braucht FAKETIME_LIB (libfaketimeMT.so.1)"; exit 1; }
+	LANGSAM=(env LD_PRELOAD="$FAKETIME_LIB" FAKETIME="+0 x$(awk "BEGIN { print 1 / $ZEITLUPE }")")
+fi
+# Echte Sekunden für S Sekunden Spielzeit
+echt() { awk "BEGIN { print $1 * $ZEITLUPE }"; }
 mkdir -p "$ROH" "$ZIEL"
 
 # Wegwerf-Projekt für den Film: der Movie-Maker liest Qualität und Ton aus dessen project.godot
@@ -127,7 +141,7 @@ aufnehmen() {
 	shift 5
 	rm -rf "$out"
 	mkdir -p "$out"
-	timeout -k 5 240 godot --path . --audio-driver Dummy --rendering-method mobile --resolution "$AUFLOESUNG" \
+	timeout -k 5 "$(echt 240)" "${LANGSAM[@]}" godot --path . --audio-driver Dummy --rendering-method mobile --resolution "$AUFLOESUNG" \
 		res://tools/lade_clip.tscn -- --no-intro --host --port "$PORT" --name Alex --bot --auto-ready \
 		--auto-start $((bots + 1)) --rounds 1 --quick --minigame "$game" ${mutation:+--mutation "$mutation"} \
 		--records "$out/rekorde.json" --clip "$out" --clip-start "$start" --clip-dauer "$DAUER" "$@" \
@@ -137,13 +151,13 @@ aufnehmen() {
 	until grep -q "Stand vom Server\|ERROR" "$out/host.log" 2> /dev/null || ! kill -0 $host 2> /dev/null; do
 		sleep 0.5
 	done
-	sleep 3
+	sleep "$(echt 3)"
 	for i in $(seq 1 "$bots"); do
-		XDG_DATA_HOME="$out/bot$i" timeout -k 5 240 godot --headless --path . --max-fps 30 res://tools/lade_clip.tscn \
+		XDG_DATA_HOME="$out/bot$i" timeout -k 5 "$(echt 240)" "${LANGSAM[@]}" godot --headless --path . --max-fps 30 res://tools/lade_clip.tscn \
 			-- --no-intro --join 127.0.0.1 --port "$PORT" --name "${NAMES[i - 1]}" --bot --auto-ready \
 			> "$out/bot$i.log" 2>&1 &
 		pids="$pids $!"
-		sleep 0.3
+		sleep "$(echt 0.3)"
 	done
 	wait $host
 	# shellcheck disable=SC2086
@@ -155,9 +169,10 @@ aufnehmen() {
 
 # film ROHORDNER ZIELDATEI
 film() {
-	# Schutz: Ein Clip ist klein; was größer wird, ist ein Fehler (Grenze 200 MB, auch für den Shader-Cache)
+	# Schutz: Ein Clip ist klein; was größer wird, ist ein Fehler (Grenze 200 MB, auch für den Shader-Cache).
+	# 720p mit 60 Bildern/s rechnet die Software-Grafik einige Minuten.
 	(ulimit -f 204800
-		timeout -k 5 120 godot --path "$FILM" --audio-driver Dummy --write-movie "$2" --fixed-fps "$FPS" \
+		timeout -k 5 900 godot --path "$FILM" --audio-driver Dummy --write-movie "$2" --fixed-fps "$FPS" \
 			-- --rohbilder "$1" --dauer "$DAUER" > "$1/film.log" 2>&1)
 }
 
@@ -183,7 +198,7 @@ while read -r spec bots start extra; do
 	grep "Clip:" "$out/host.log"
 	[ -n "$NUR_ROH" ] && continue
 	if film "$out" "$ZIEL/$name.ogv"; then
-		echo "   assets/ladeclips/$name.ogv: $(($(stat -c %s "$ZIEL/$name.ogv") / 1024)) KB"
+		echo "   $ZIEL/$name.ogv: $(($(stat -c %s "$ZIEL/$name.ogv") / 1024)) KB"
 	else
 		FEHLT+=("$spec")
 	fi

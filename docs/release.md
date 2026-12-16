@@ -191,3 +191,70 @@ journalctl -u mongo-party -f                  # Log ansehen
   `godot --headless --path /pfad/zum/repo -- --server` als `ExecStart` verwenden.
 
 Die Spieler tragen im Hauptmenü die IP oder den Hostnamen des Servers und den Port ein.
+
+### Vorschauvideos vom Server
+
+Die Videos im Ladescreen gibt es in zwei Fassungen: klein im Spiel (`assets/ladeclips/`, 960×540, 12 Bilder/s,
+zusammen ~8,5 MB) und groß auf dem Server (1280×720, 60 Bilder/s, ~3 MB je Video). Die großen machen das
+Release nicht größer: Sie liegen im **Pre-Release `vorschauvideos`** auf GitHub (der Launcher lädt nur
+`releases/latest`, nie ein Pre-Release), `tools/server_update.sh` holt sie alle 5 Minuten nach
+`/opt/mongo-party/vorschau/`, und der Dienst `mongo-party-vorschau` gibt sie per HTTP auf **TCP-Port 7777**
+heraus (das Spiel selbst nutzt UDP 7777). Das Spiel lädt sie beim Beitritt im Hintergrund in seinen Cache
+(`docs/framework.md`, „Vorschauvideos vom Server“).
+
+Sicherheit:
+
+- Das Manifest `vorschau.json` (Name, Datei, Größe, SHA-256 je Video) ist mit dem Release-Schlüssel signiert.
+  Server und Spiel prüfen Signatur, Form und Hash; ohne gültige Signatur wird nichts geändert bzw. benutzt.
+- Der Dienst (ein kleines Python-Skript, steht in `server_update.sh` und wird nach
+  `/usr/local/lib/mongo-party/vorschau_server.py` geschrieben) gibt nur `/vorschau/vorschau.json` und die darin
+  genannten `/vorschau/<name>.ogv` heraus: nur GET/HEAD, keine Verzeichnisliste, keine Pfade, höchstens 32
+  Verbindungen gleichzeitig. Er läuft als systemd-`DynamicUser` ohne Schreibrechte (`ProtectSystem=strict`,
+  `NoNewPrivileges`, keine Capabilities, 256 MB Speicher).
+- Ein Fehler bei den Videos stört das Spiel-Update nicht; es gilt dann der alte Stand.
+
+**Einrichten (Josh, einmal, in dieser Reihenfolge):**
+
+1. Den Branch mit dieser Funktion nach `dev` und mit dem nächsten Release nach `main` bringen. Bis dahin ändert
+   sich für niemanden etwas: Spieler ohne Video im Cache sehen wie bisher die Clips im Spiel.
+2. Auf dem Server die neue Fassung des Update-Skripts installieren (richtet den Dienst ein, das alte bleibt
+   sonst unverändert):
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/devjosh8/mongo-party/dev/tools/server_update.sh
+   sudo bash server_update.sh --install
+   sudo ufw allow 7777/tcp          # bzw. Portweiterleitung TCP 7777 zusätzlich zu UDP 7777
+   systemctl status mongo-party-vorschau
+   ```
+3. Videos rendern (`tools/render_preview.sh`, siehe unten) oder fertige bekommen und veröffentlichen, auf dem
+   eigenen Rechner mit dem Release-Schlüssel und `gh` (angemeldet):
+   ```bash
+   tools/vorschau_veroeffentlichen.sh build/vorschau     # neue/geänderte hochladen, Manifest signieren
+   ```
+4. Auf dem Server sofort holen und prüfen (sonst von selbst innerhalb von 5 Minuten):
+   ```bash
+   sudo mongo-party-update
+   ls -l /opt/mongo-party/vorschau/
+   curl -sI http://<server>:7777/vorschau/vorschau.json    # von außen: 200
+   ```
+5. Erst wenn das klappt, die kleinen Clips aus dem Release nehmen (spart ~8,5 MB), committen, Release:
+   ```bash
+   tools/vorschau_im_release.sh aus
+   ```
+   Wer dann noch kein Video im Cache hat (erster Start, Server nicht erreichbar), sieht bis zum ersten
+   Beitritt das Menübild statt eines Clips. Zurück: `tools/vorschau_im_release.sh an`.
+
+**Ein Video herausnehmen:** `tools/vorschau_veroeffentlichen.sh --entfernen sumo_ring`.
+
+**Rendern** (`tools/render_preview.sh`, Ausgabe `build/vorschau/`): wie die Lade-Clips (Liste mit Bots und
+Startzeit in `tools/lade_clips.sh`), aber 1280×720 mit 60 Bildern/s und 6 s. Ohne Grafikkarte zeichnet die
+Software-Grafik nur ~7 Bilder/s; deshalb laufen dort alle Spiel-Prozesse unter libfaketime 10-mal langsamer
+(`ZEITLUPE`), so kommen in Spielzeit gut 60 Bilder/s zusammen. Ein Video dauert so etwa 3 Minuten.
+
+```bash
+tools/software_grafik.sh /tmp/sg 49                              # nur ohne Grafikkarte, einmal
+GL=/tmp/sg/gl.sh tools/render_preview.sh sumo_ring flieger/flak   # einzelne
+GL=/tmp/sg/gl.sh tools/render_preview.sh                          # alle
+```
+
+Einstellbar: `DAUER`, `QUALITAET` (Theora, Standard 0.3 ≈ 4,4 MBit/s; Godot regelt danach die Datenrate, 0.5
+≈ 8,8 MBit/s), `FPS`, `AUFLOESUNG`, `ZEITLUPE`, `ZIEL`.
