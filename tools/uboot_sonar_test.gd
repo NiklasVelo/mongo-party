@@ -13,6 +13,7 @@ const GameScene := preload("res://minigames/uboot_sonar/uboot_sonar.tscn")
 const Game := preload("res://minigames/uboot_sonar/uboot_sonar.gd")
 const Rules := preload("res://minigames/uboot_sonar/sonar_rules.gd")
 const Sounds := preload("res://minigames/uboot_sonar/sonar_sounds.gd")
+const Look := preload("res://minigames/uboot_sonar/sonar_look.gd")
 
 var _failed := 0
 var _checks := 0
@@ -31,6 +32,7 @@ func _ready() -> void:
 	_test_info()
 	_test_arena()
 	_test_motion()
+	_test_rock_hitbox()
 	_test_sonar_rules()
 	_test_torpedo_rules()
 	_test_sounds()
@@ -40,7 +42,7 @@ func _ready() -> void:
 	await _test_round_end()
 	await _test_leaving()
 	await _test_bot()
-	_check(_done.size() == 12, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 13, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("uboot_sonar_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -167,7 +169,7 @@ func _test_motion() -> void:
 	var c := { "pos": Vector3(-10, 0, 0), "yaw": 0.0, "speed": 0.0 }
 	var d := { "pos": Vector3(-10.5, 0, 0), "yaw": 0.0, "speed": 0.0 }
 	Rules.resolve([a, b, c, d], [rock], 40.0)
-	_check((a["pos"] as Vector3).distance_to(rock[0]) >= 2.0 + Rules.HULL_RADIUS, "steckt im Fels")
+	_check(Rules.hull_distance(a["pos"], a["yaw"], rock[0]) >= Rules.rock_radius(rock) + Rules.HULL_RADIUS - 0.001, "steckt im Fels")
 	_check(Rules.flat(b["pos"]).length() < 40.0, "außerhalb des Beckens")
 	_check((c["pos"] as Vector3).distance_to(d["pos"]) > 2.0, "Boote stecken ineinander")
 	_done.append("motion")
@@ -198,7 +200,8 @@ func _test_torpedo_rules() -> void:
 	_check(not Rules.hits_sub(Vector3.ZERO, 0.0, torpedo["pos"]), "eigener Torpedo trifft beim Abschuss")
 	Rules.torpedo_step(torpedo, 0.5)
 	_check(is_equal_approx((torpedo["pos"] as Vector3).z, -Rules.TORPEDO_OFFSET - Rules.TORPEDO_SPEED * 0.5), "Torpedo fliegt falsch")
-	_check(Rules.hits_rock(Vector3(10, 0, 1.5), [[Vector3(10, 0, 0), 1.4]]), "Fels fängt nicht")
+	_check(Rules.hits_rock(Vector3(10, 0, 0.8), [[Vector3(10, 0, 0), 1.4]]), "Fels fängt nicht")
+	_check(not Rules.hits_rock(Vector3(10, 0, 1.5), [[Vector3(10, 0, 0), 1.4]]), "Fels fängt neben dem Sichtbaren")
 	var s := Rules.score(2, 5)
 	_check(s > Rules.score(1, 0) and Rules.score(1, 0) > Rules.score(1, 1), "Wertung: Versenkte, dann weniger versenkt worden")
 	_done.append("torpedo_rules")
@@ -308,6 +311,92 @@ func _test_rock_blocks_torpedo() -> void:
 	_check(int(game._subs[2]["hp"]) == Rules.MAX_HP, "Torpedo durch den Fels hindurch")
 	await _stop(game)
 	_done.append("rock")
+
+
+## Felsen (Meldung Niklas: man bleibt hängen, ohne den Stein zu berühren): Der feste Kern liegt
+## in Tauchtiefe überall innerhalb des sichtbaren Felsens, wächst mit dem Radius, der ganze Rumpf
+## (auch der Bug) prallt ab, und streifend gleitet man am Fels entlang statt kleben zu bleiben.
+func _test_rock_hitbox() -> void:
+	var worst := INF
+	var mean_visible := 0.0
+	for seed_value: int in [777, 4243, 90210]:
+		var arena := Rules.arena_radius(12)
+		var rocks := Rules.make_rocks(seed_value, 12, arena)
+		var margin := _rock_margins(rocks, arena, seed_value)
+		worst = minf(worst, margin[0])
+		mean_visible = maxf(mean_visible, margin[1])
+	print("uboot_sonar_test: Fels-Kern schmalste Stelle %.2f m innerhalb, im Mittel bis %.2f r sichtbar" % [worst, mean_visible])
+	_check(worst >= 0.0, "Fels-Kern ragt aus dem sichtbaren Fels")
+	# nicht zu nachsichtig: im Mittel deckt der Kern den Großteil des Felsens ab
+	_check(mean_visible - Rules.ROCK_SOLID_SHARE < 0.25, "Fels-Kern viel kleiner als sichtbar")
+	_check(is_equal_approx(Rules.rock_radius([Vector3.ZERO, 3.0]), 2.0 * Rules.rock_radius([Vector3.ZERO, 1.5])), "Kern wächst nicht mit dem Fels")
+	var rock := [Vector3(0, 0, -6), 2.0]
+	# Frontal: Bug stößt an, kommt aber nicht in den Fels
+	var head := { "pos": Vector3.ZERO, "yaw": 0.0, "speed": 0.0 }
+	for k in 180:
+		Rules.step(head, 1.0, 0.0, 1.0 / 60.0)
+		Rules.resolve([head], [rock], 40.0)
+	_check(Rules.hull_distance(head["pos"], head["yaw"], rock[0]) >= Rules.rock_radius(rock) + Rules.HULL_RADIUS - 0.01, "Bug steckt im Fels")
+	_check(absf(float(head["speed"])) < 0.5, "frontal am Fels nicht gestoppt: %s" % [head])
+	# Streifend (Kurs knapp am Fels vorbei): gleitet daran vorbei, ohne stecken zu bleiben
+	var graze := { "pos": Vector3(1.5, 0, 0), "yaw": 0.0, "speed": Rules.MAX_SPEED }
+	var touched := false
+	for k in 180:
+		Rules.step(graze, 1.0, 0.0, 1.0 / 60.0)
+		var before: Vector3 = graze["pos"]
+		Rules.resolve([graze], [rock], 40.0)
+		touched = touched or not (graze["pos"] as Vector3).is_equal_approx(before)
+	_check(touched, "streifendes Boot berührt den Fels gar nicht")
+	_check((graze["pos"] as Vector3).z < -14.0, "bleibt am Fels hängen: %s" % [graze])
+	_done.append("rock_hitbox")
+
+
+## Felsen bauen wie im Spiel und je Fels in Tauchtiefe messen. Ergebnis: [kleinster Abstand Kern zum
+## sichtbaren Rand (m, negativ = Kern ragt heraus), mittlere sichtbare Breite als Anteil des Radius].
+func _rock_margins(rocks: Array, arena: float, seed_value: int) -> Array:
+	var root := Node3D.new()
+	add_child(root)
+	Look.build_world(root, arena, rocks, seed_value)
+	var bodies: Array = []
+	for child in root.get_children():
+		if child.get_child_count() > 0 and child.get_child(0) is MeshInstance3D and (child.get_child(0) as MeshInstance3D).mesh is CylinderMesh:
+			bodies.append(child)
+	_check(bodies.size() == rocks.size(), "Felsen nicht gefunden: %d statt %d" % [bodies.size(), rocks.size()])
+	var worst := INF
+	var mean_sum := 0.0
+	for i in mini(bodies.size(), rocks.size()):
+		var rock: Array = rocks[i]
+		var points := _cut_at_depth(bodies[i], 0.0)
+		# Sichtbare Breite je Richtung (Stützfunktion des Schnitts in Tauchtiefe)
+		var narrowest := INF
+		for step in 72:
+			var dir := Vector2.from_angle(TAU * step / 72.0)
+			var reach := -INF
+			for p: Vector2 in points:
+				reach = maxf(reach, (p - Rules.flat(rock[0])).dot(dir))
+			narrowest = minf(narrowest, reach)
+			mean_sum += reach / float(rock[1]) / 72.0
+		worst = minf(worst, narrowest - Rules.rock_radius(rock))
+		_check(Rules.rock_radius(rock) <= narrowest, "Fels %d: Kern %.2f größer als sichtbar (%.2f)" % [i, Rules.rock_radius(rock), narrowest])
+	root.free()
+	return [worst, mean_sum / maxf(1.0, rocks.size())]
+
+
+## Punkte, an denen die Brocken eines Felsens die Höhe y schneiden (Kanten der Dreiecke, flach).
+func _cut_at_depth(body: Node3D, y: float) -> Array:
+	var points: Array = []
+	for part in body.get_children():
+		if not part is MeshInstance3D:
+			continue
+		var xf := body.transform * (part as MeshInstance3D).transform
+		var faces := (part as MeshInstance3D).mesh.get_faces()
+		for t in range(0, faces.size(), 3):
+			for e in 3:
+				var a: Vector3 = xf * faces[t + e]
+				var b: Vector3 = xf * faces[t + (e + 1) % 3]
+				if (a.y - y) * (b.y - y) <= 0.0 and absf(a.y - b.y) > 0.0001:
+					points.append(Rules.flat(a.lerp(b, (y - a.y) / (b.y - a.y))))
+	return points
 
 
 ## Rundenende: Wer am meisten versenkt hat, gewinnt; Gleichstand entscheidet, wer seltener sank.

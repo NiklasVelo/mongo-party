@@ -17,6 +17,11 @@ const ROCK_MAX := 3.4
 ## So viel Platz lassen Felsen um Startplätze und untereinander
 const ROCK_SPAWN_GAP := 6.0
 const ROCK_GAP := 2.5
+## Fester Kern eines Felsens für Boote und Torpedos, als Anteil seines Radius. Der sichtbare Fels ist in
+## Tauchtiefe im Mittel nur rund 0,78 r breit, an der schmalsten Stelle gut 0,6 r (Brocken verjüngen sich
+## nach oben, siehe Look.build_world); der Kern liegt ganz darin, damit niemand an unsichtbaren Rändern
+## hängen bleibt (geprüft in tools/uboot_sonar_test.gd).
+const ROCK_SOLID_SHARE := 0.6
 
 # U-Boot (Kollision und Treffer: Kapsel entlang der Längsachse)
 const HALF_LENGTH := 1.5
@@ -115,21 +120,33 @@ static func step(sub: Dictionary, throttle: float, rudder: float, delta: float) 
 	sub["pos"] = (sub["pos"] as Vector3) + forward(sub["yaw"]) * float(sub["speed"]) * delta
 
 
-## Boote aus Felsen, Beckenrand und einander herausschieben.
+## Fester Radius eines Felsens (Kollision mit Booten und Torpedos), skaliert mit seiner Größe.
+static func rock_radius(rock: Array) -> float:
+	return float(rock[1]) * ROCK_SOLID_SHARE
+
+
+## Boote aus Felsen, Beckenrand und einander herausschieben. Gegen Felsen zählt der ganze Rumpf
+## (Kapsel), geschoben wird nur quer zur Wand: Streift man einen Fels, gleitet man an ihm entlang.
 static func resolve(subs: Array, rocks: Array, arena: float) -> void:
 	for sub: Dictionary in subs:
 		var pos: Vector3 = sub["pos"]
 		for rock: Array in rocks:
-			var off := pos - (rock[0] as Vector3)
-			off.y = 0.0
-			var reach := float(rock[1]) + HULL_RADIUS + 0.4
+			var center := flat(rock[0])
+			var axis := closest_on_axis(pos, float(sub["yaw"]), rock[0])
+			var off := axis - center
+			var reach := rock_radius(rock) + HULL_RADIUS
 			if off.length() < reach:
-				pos = (rock[0] as Vector3) + (off.normalized() if off.length() > 0.01 else Vector3.RIGHT) * reach
-				sub["speed"] = float(sub["speed"]) * 0.5
+				var normal := off.normalized() if off.length() > 0.01 else flat(pos) - center
+				if normal.length() < 0.01:
+					normal = Vector2.RIGHT
+				normal = normal.normalized()
+				var push := normal * (reach - off.length())
+				pos += Vector3(push.x, 0.0, push.y)
+				_brake(sub, normal)
 		var limit := arena - HULL_RADIUS - 0.6
 		if flat(pos).length() > limit:
 			pos = pos.normalized() * limit
-			sub["speed"] = float(sub["speed"]) * 0.5
+			_brake(sub, -flat(pos).normalized())
 		pos.y = 0.0
 		sub["pos"] = pos
 	for i in subs.size():
@@ -144,15 +161,28 @@ static func resolve(subs: Array, rocks: Array, arena: float) -> void:
 				b["pos"] = (b["pos"] as Vector3) - push
 
 
-## Abstand eines Punkts zur Längsachse des Boots.
-static func hull_distance(pos: Vector3, yaw: float, point: Vector3) -> float:
+## Bremsen an einer Wand (normal zeigt von ihr weg): Nur der Anteil der Fahrt in die Wand hinein
+## geht verloren. Frontal steht man, streifend fährt man fast ungebremst weiter.
+static func _brake(sub: Dictionary, normal: Vector2) -> void:
+	var speed := float(sub["speed"])
+	var heading := Vector2(-sin(float(sub["yaw"])), -cos(float(sub["yaw"]))) * signf(speed)
+	var into := maxf(0.0, -heading.dot(normal))
+	sub["speed"] = signf(speed) * minf(absf(speed), MAX_SPEED * (1.0 - into))
+
+
+## Nächster Punkt (flach) der Längsachse des Boots zu point.
+static func closest_on_axis(pos: Vector3, yaw: float, point: Vector3) -> Vector2:
 	var f := forward(yaw) * HALF_LENGTH
 	var a := flat(pos + f)
 	var b := flat(pos - f)
-	var p := flat(point)
 	var ab := b - a
-	var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
-	return p.distance_to(a + ab * t)
+	var t := clampf((flat(point) - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+	return a + ab * t
+
+
+## Abstand eines Punkts zur Längsachse des Boots.
+static func hull_distance(pos: Vector3, yaw: float, point: Vector3) -> float:
+	return flat(point).distance_to(closest_on_axis(pos, yaw, point))
 
 
 ## Trifft ein Torpedo an dieser Stelle das Boot?
@@ -162,7 +192,7 @@ static func hits_sub(pos: Vector3, yaw: float, point: Vector3) -> bool:
 
 static func hits_rock(point: Vector3, rocks: Array) -> bool:
 	for rock: Array in rocks:
-		if flat(point).distance_to(flat(rock[0])) < float(rock[1]) + TORPEDO_RADIUS:
+		if flat(point).distance_to(flat(rock[0])) < rock_radius(rock) + TORPEDO_RADIUS:
 			return true
 	return false
 
