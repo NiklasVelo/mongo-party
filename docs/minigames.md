@@ -361,6 +361,14 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   `kartrennen.gd`; was sie bewirken, misst `godot --headless --path . res://tools/kart_test.tscn`.
 - Windschatten: bis 14 m hinter einem anderen Kart (schmaler Kegel in Fahrtrichtung) steigt
   das Höchsttempo um 12 %; nach 1,2 s im Windschatten gibt es 0,9 s Boost.
+- Aufholbonus (Gummiband): Wer hinter dem Führenden liegt, bekommt mehr Höchsttempo und
+  Beschleunigung, je nach Rückstand in Metern Fahrstrecke: unter 20 m nichts, dann sanft steigend
+  bis +15 % ab 200 m (ca. 8 s). Der Führende wird nie gebremst, wer im Ziel ist, bekommt nichts.
+  Der Rückstand kommt aus dem Fortschritt, den der Server an alle schickt; jeder rechnet damit sein
+  eigenes Kart (`comeback_bonus` in `kartrennen.gd`, Werte `COMEBACK_…` oben, abschalten mit
+  `COMEBACK_ENABLED`). Unten rechts steht „Aufholbonus +N %“. Der Server rechnet ebenso mit: Ab
+  2 % Bonus zählt die laufende Runde nicht für „Schnellste Runde“ und das Rennen nicht für den
+  Rekord (sonst ließe sich der Rekord mit Bonus holen). Test: `tools/kart_test.tscn`.
 - Der Server bestimmt Fortschritt und Runden aus den gemeldeten Positionen (nächster
   Stützpunkt, nur in der Nähe des letzten gesucht). 3 Runden; nach dem ersten Zieleinlauf
   haben die anderen noch 30 s (Anzeige oben), insgesamt höchstens 210 s. Danach zählt kein
