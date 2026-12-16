@@ -178,8 +178,9 @@ func _test_slot(slot: String) -> void:
 	await _click(tab.get_global_rect().get_center())
 	await _frames(3)
 	_check(_menu._slot == slot and _scroll.scroll_vertical == 0, slot + ": Kategorie beginnt nicht oben")
-	_check(_bottom() > 40, slot + ": Liste ist zu kurz zum Rollen")
 	var pieces := _of_slot(slot)
+	# Plätze mit wenigen Stücken (z. B. Kleidung) passen ganz ins Fenster, die übrigen müssen rollen
+	_check(_bottom() > 40 or pieces.size() < 6, slot + ": Liste ist zu kurz zum Rollen")
 	for place: float in [0.4, 1.0]:
 		# Mit der Maus: ein Stück, das bei dieser Lage ganz oder halb zu sehen ist
 		for cosmetic: Cosmetic in pieces:

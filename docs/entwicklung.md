@@ -11,7 +11,7 @@ core/character/  Spielfigur (Character), steuerbare Figur (PlayerAvatar),
              Bewegungs-Sync (AvatarSync) und Third-Person-Kamera
 core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
-assets/kosmetik/ Hüte, Haare, Masken, Bärte, Schuhe und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
+assets/kosmetik/ Hüte, Haare, Masken, Bärte, Kleidung, Schuhe und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
 assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
 docs/tests.md   Test-Suite: Standardlauf und langer Lauf (`tools/tests.sh`)

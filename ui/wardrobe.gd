@@ -279,6 +279,9 @@ func _refresh() -> void:
 	if _slot == Cosmetic.FEET_SLOT: # Schuhe: tiefer und näher, Blick schräg auf die Füße
 		_camera.position = Vector3(0, 0.95, -2.6)
 		_camera.rotation = Vector3(-0.3, PI, 0)
+	elif _slot == Cosmetic.BODY_SLOT: # Kleidung: näher an den Rumpf, damit man Aufdrucke lesen kann
+		_camera.position = Vector3(0, 1.45, -2.4)
+		_camera.rotation = Vector3(-0.12, PI, 0)
 
 
 ## Fortschritt einer gesperrten Kosmetik, 0 bis 1.

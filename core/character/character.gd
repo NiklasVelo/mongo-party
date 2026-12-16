@@ -109,7 +109,7 @@ func _on_players_changed() -> void:
 		set_cosmetics(NetworkManager.get_player_cosmetics(_peer_id))
 
 
-## Hüte, Masken, Bärte und Schuhe anziehen: { Platz: Kennung } (siehe docs/kosmetik.md). Unbekanntes
+## Hüte, Masken, Bärte, Kleidung und Schuhe anziehen: { Platz: Kennung } (siehe docs/kosmetik.md). Unbekanntes
 ## wird übergangen. Nur Optik: keine Kollision, und wo die Figur unsichtbar ist (Ego-Sicht,
 ## Verstecken), ist es die Kosmetik auch. under_crown: Siegerehrung, Hüte weichen der Krone.
 func set_cosmetics(ids: Dictionary, under_crown := false) -> void:
@@ -117,19 +117,24 @@ func set_cosmetics(ids: Dictionary, under_crown := false) -> void:
 	for vehicle: String in Cosmetic.VEHICLE_SLOTS:
 		clean.erase(vehicle) # Auto und Flugzeug gehören nicht auf den Kopf (kart.gd, biplane.gd)
 	var shoes: String = clean.get(Cosmetic.FEET_SLOT, "")
+	var clothes: String = clean.get(Cosmetic.BODY_SLOT, "")
 	var face := CosmeticRegistry.get_cosmetic(clean.get("face", ""))
 	if face and face.full_head:
 		clean = { "face": face.id }
 		if shoes != "":
 			clean[Cosmetic.FEET_SLOT] = shoes
+		if clothes != "":
+			clean[Cosmetic.BODY_SLOT] = clothes
 	if under_crown and clean.has("hair") and not CosmeticRegistry.get_cosmetic(clean["hair"]).with_crown:
 		clean.erase("hair")
 	if clean == _cosmetics or DisplayServer.get_name() == "headless":
 		return
 	var shoes_changed: bool = shoes != _cosmetics.get(Cosmetic.FEET_SLOT, "")
+	var clothes_changed: bool = clothes != _cosmetics.get(Cosmetic.BODY_SLOT, "")
 	_cosmetics = clean
 	var on_head := clean.duplicate()
 	on_head.erase(Cosmetic.FEET_SLOT)
+	on_head.erase(Cosmetic.BODY_SLOT)
 	var head: Node3D = $Model/Head
 	var old := head.get_node_or_null("Cosmetics")
 	if old:
@@ -139,6 +144,8 @@ func set_cosmetics(ids: Dictionary, under_crown := false) -> void:
 		head.add_child(CosmeticMesh.make_node(on_head))
 	if shoes_changed:
 		_put_on_shoes(CosmeticRegistry.get_cosmetic(shoes))
+	if clothes_changed:
+		_put_on_clothes(clothes)
 	_fit_headband()
 	if _alpha < 1.0:
 		set_ghost(_alpha)
@@ -173,6 +180,19 @@ func _put_on_shoes(shoes: Cosmetic) -> void:
 			# Ursprung der Schuhe ist der Boden unter dem Bein
 			node.position = Vector3(0.0, -length / 2.0 - lift, 0.0)
 			leg.add_child(node)
+
+
+## Kleidung an den Rumpf ("" = keine). Ursprung ist die Rumpfmitte; sie fliegt bei burst() mit dem Rumpf mit.
+func _put_on_clothes(id: String) -> void:
+	var torso: Node3D = $Model/Torso
+	var old := torso.get_node_or_null("Clothes")
+	if old:
+		torso.remove_child(old)
+		old.queue_free()
+	if id != "":
+		var node := CosmeticMesh.make_node({ Cosmetic.BODY_SLOT: id })
+		node.name = "Clothes"
+		torso.add_child(node)
 
 
 ## Das Team-Stirnband liegt über den Haaren, damit man das Team immer erkennt.

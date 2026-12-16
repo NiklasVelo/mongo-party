@@ -1,6 +1,6 @@
 extends Node
 ## Vorschaubilder der Kosmetiks für das Kosmetik-Fenster: je Stück ein Kopf, der es trägt, in
-## Farbe und in Grau (gesperrt); bei Schuhen beide Füße; bei Autos das Auto ohne Fahrer, bei
+## Farbe und in Grau (gesperrt); bei Kleidung ein Rumpf, der sie trägt; bei Schuhen beide Füße; bei Autos das Auto ohne Fahrer, bei
 ## Flugzeugen das Flugzeug ohne Pilot. Jedes Bild wird nur einmal je Programmlauf gezeichnet,
 ## eines pro Frame, damit das Öffnen nicht hakt. Ohne Grafik (headless) gibt es keine Bilder.
 
@@ -14,6 +14,8 @@ const HEAD := AABB(Vector3(-0.26, -0.25, -0.34), Vector3(0.52, 0.5, 0.58))
 ## Schuhe: beide Füße samt Beinstumpf (Boden = 0)
 const FEET := AABB(Vector3(-0.42, 0.0, -0.4), Vector3(0.84, 0.36, 0.75))
 const FEET_STUMP := 0.3
+## Kleidung: Rumpf wie in character.tscn (Ursprung = Rumpfmitte)
+const TORSO := AABB(Vector3(-0.31, -0.35, -0.2), Vector3(0.62, 0.7, 0.4))
 const KART_BOX := AABB(Vector3(-1.0, 0.0, -1.7), Vector3(2.0, 1.45, 3.4))
 const PLANE_BOX := AABB(Vector3(-4.4, -1.4, -3.0), Vector3(8.8, 3.3, 6.6))
 ## Vorsilbe der Standard-Modelle (Standard-Kart, Standard-Doppeldecker): kann keine Kennung sein
@@ -74,9 +76,11 @@ func _render(cosmetic: Cosmetic, slot: String) -> void:
 	var model: Node3D
 	if cosmetic:
 		slot = cosmetic.slot
-	_head.visible = not slot in [Cosmetic.FEET_SLOT] + Cosmetic.VEHICLE_SLOTS
+	_head.visible = not slot in [Cosmetic.FEET_SLOT, Cosmetic.BODY_SLOT] + Cosmetic.VEHICLE_SLOTS
 	if _head.visible:
 		model = _pose_head(cosmetic)
+	elif slot == Cosmetic.BODY_SLOT:
+		model = _pose_body(cosmetic)
 	elif slot == Cosmetic.FEET_SLOT:
 		model = _pose_feet(cosmetic)
 	elif slot == Cosmetic.PLANE_SLOT:
@@ -145,6 +149,32 @@ func _pose_feet(cosmetic: Cosmetic) -> Node3D:
 	_camera.size = maxf(box.size.y, box.size.x * PIXELS.y / PIXELS.x) * 1.1
 	var center := box.get_center()
 	_camera.look_at_from_position(center + Vector3(-1.2, 1.1, -3.0), center)
+	return model
+
+
+## Kleidung an einem Rumpf, schräg von vorn.
+func _pose_body(cosmetic: Cosmetic) -> Node3D:
+	var model := Node3D.new()
+	model.process_mode = Node.PROCESS_MODE_DISABLED
+	var torso := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = TORSO.size
+	torso.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.2, 0.45, 0.95)
+	torso.material_override = mat
+	model.add_child(torso)
+	var clothes := CosmeticMesh.make_node({ cosmetic.slot: cosmetic.id })
+	model.add_child(clothes)
+	_stage.add_child(model)
+	var frame := TORSO
+	for mesh: MeshInstance3D in clothes.find_children("*", "MeshInstance3D", true, false):
+		var part := mesh.mesh.get_aabb()
+		part.position += (mesh.get_parent() as Node3D).position
+		frame = frame.merge(part)
+	_camera.size = maxf(frame.size.y, frame.size.x * PIXELS.y / PIXELS.x) * 1.1
+	var center := frame.get_center()
+	_camera.look_at_from_position(center + Vector3(-0.9, 0.45, -3.0), center)
 	return model
 
 

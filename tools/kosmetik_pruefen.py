@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüft die Kosmetik-Dateien in assets/kosmetik und malt auf Wunsch Vorschaubilder.
 Autos (slot "kart") werden samt Rädern, Sitz und Fahrer gemalt, Flugzeuge (slot "plane") samt MGs,
-Propeller und Pilot, Schuhe (slot "feet") an beiden Beinen.
+Propeller und Pilot, Kleidung (slot "body") am Rumpf, Schuhe (slot "feet") an beiden Beinen.
 
   tools/kosmetik_pruefen.py                       alle Dateien prüfen
   tools/kosmetik_pruefen.py --bild blatt.png      zusätzlich alle als Bild (vorn, schräg, hinten)
@@ -15,7 +15,7 @@ import json, math, pathlib, re, struct, sys, zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / "assets/kosmetik"
-SLOTS = ("hair", "face", "beard", "feet", "kart", "plane")
+SLOTS = ("hair", "face", "beard", "body", "feet", "kart", "plane")
 COUNT_TYPES = ("rounds", "wins", "matches", "match_wins", "last_places", "win_streak",
                "different_wins", "team_wins", "points", "tung_hits")
 SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill")
@@ -36,6 +36,10 @@ KART_BOUNDS = ((-1.02, 1.02), (0.05, 1.8), (-1.75, 1.7))
 # Innen nicht über x -0.15 hinaus, sonst stoßen die Schuhe aneinander (Beine 0,32 m auseinander).
 FEET_BOUNDS = ((-0.15, 0.3), (-0.01, 0.7), (-0.42, 0.35))
 MAX_LIFT, LEG, HIP_TO_HEAD = 0.15, 0.65, 1.62
+# Kleidung: Rumpfmitte = 0,0,0 (Rumpf x ±0.31, y ±0.35, z ±0.2, Kopfmitte 0,62 m darüber). Seitlich nicht
+# in die Arme (ab x ±0.32), unten nicht weit über die Hüfte (y -0.35), sonst stecken die Beine darin.
+BODY_BOUNDS = ((-0.32, 0.32), (-0.5, 0.45), (-0.4, 0.4))
+TORSO_IN_HEAD = (0, -0.62, 0)
 KART_FREE = (("Fahrer", (-0.37, 0.37), (0.67, 1.5), (0.1, 0.62)), ("Lenkrad", (-0.2, 0.2), (0.66, 0.96), (-0.45, -0.25)))
 # Flugzeuge (minigames/flieger/biplane.gd): erlaubte Maße, Propellerscheibe und was frei bleiben muss
 # (Pilot, Blick aus dem Cockpit nach vorn, die zwei MGs, das Instrumentenbrett der Ego-Sicht)
@@ -418,6 +422,7 @@ def check(path, minigames):
     kart = data.get("slot") == "kart"
     plane = data.get("slot") == "plane"
     feet = data.get("slot") == "feet"
+    body = data.get("slot") == "body"
     if "lift" in data and (not feet or not numbers([data["lift"]]) or not 0 <= data["lift"] <= MAX_LIFT):
         errors.append(f"lift gibt es nur bei Schuhen (slot 'feet'), Zahl von 0 bis {MAX_LIFT}")
     check_wheels(data, kart, errors)
@@ -462,7 +467,8 @@ def check(path, minigames):
     if len(tris) > MAX_TRIANGLES:
         errors.append(f"{len(tris)} Dreiecke, höchstens {MAX_TRIANGLES}")
     pts = [q for t in tris for q in t[0]]
-    for axis, (lo, hi) in enumerate(KART_BOUNDS if kart else PLANE_BOUNDS if plane else FEET_BOUNDS if feet else HEAD_BOUNDS):
+    for axis, (lo, hi) in enumerate(KART_BOUNDS if kart else PLANE_BOUNDS if plane else FEET_BOUNDS if feet
+                                    else BODY_BOUNDS if body else HEAD_BOUNDS):
         a, b = min(q[axis] for q in pts), max(q[axis] for q in pts)
         if a < lo or b > hi:
             errors.append(f"zu groß: {'xyz'[axis]} reicht von {a:.2f} bis {b:.2f}, erlaubt {lo} bis {hi}")
@@ -473,7 +479,7 @@ def check(path, minigames):
         errors.append("Schuh steht nicht auf dem Boden (kein Teil unter y = 0.03)")
     if feet and data.get("lift", 0) > 0 and not any(abs(q[0]) < 0.1 and abs(q[2]) < 0.1 and q[1] > data["lift"] - 0.01 for q in pts):
         errors.append("lift: unter dem gekürzten Bein ist nichts (Bein endet bei y = lift)")
-    if data["slot"] not in ("face", "feet") + VEHICLES and any(abs(q[0]) < 0.2 and -0.03 < q[1] < 0.12 and q[2] < -0.2 for q in pts):
+    if data["slot"] not in ("face", "feet", "body") + VEHICLES and any(abs(q[0]) < 0.2 and -0.03 < q[1] < 0.12 and q[2] < -0.2 for q in pts):
         errors.append("verdeckt die Augen (das darf nur slot 'face')")
     return data, errors
 
@@ -495,6 +501,12 @@ def body_triangles(lift=0):
             size, pos = (0.24, LEG - lift, 0.26), (pos[0], -HIP_TO_HEAD + lift + (LEG - lift) / 2, 0)
         out += part_triangles({"shape": s, "size": size, "pos": pos, "color": c, "outline": s == "box"})
     return out
+
+
+def on_torso(tris):
+    """Kleidung an den Rumpf der Figur (Kopfmitte = 0,0,0)."""
+    move = lambda l: l and [add(q, TORSO_IN_HEAD) for q in l]
+    return [(move(pts), normals, cols, move(rim)) for pts, normals, cols, rim in tris]
 
 
 def on_feet(tris):
@@ -618,7 +630,7 @@ def save_png(path, w, h, buf):
 
 
 def sheet(path, figures, game_camera, per_row=2):
-    """Eine Figur (Dreiecke samt Körper, Art "kopf", "schuhe", "auto", "flugzeug" oder "ganz") je Zelle mit drei Ansichten
+    """Eine Figur (Dreiecke samt Körper, Art "kopf", "rumpf", "schuhe", "auto", "flugzeug" oder "ganz") je Zelle mit drei Ansichten
     nebeneinander, per_row Figuren pro Zeile."""
     w, h = 250, 300
     views = [((-1.15, 0.35, -3.1), (0, -0.22, 0), 41), ((2.9, 0.45, -1.0), (0, -0.22, 0), 41),
@@ -638,7 +650,11 @@ def sheet(path, figures, game_camera, per_row=2):
     whole_views = [((-1.5, 0.0, -4.2), whole, 41), ((4.0, -0.2, -1.3), whole, 41), ((1.0, 0.1, 4.3), whole, 41)]
     if game_camera:
         feet_views = whole_views = views
-    choose = {"auto": kart_views, "flugzeug": plane_views, "schuhe": feet_views, "ganz": whole_views, "kopf": views}
+    torso = (0, -0.55, 0)
+    torso_views = [((-1.0, -0.1, -3.2), torso, 36), ((3.1, -0.2, -1.0), torso, 36), ((0.7, -0.1, 3.3), torso, 36)]
+    if game_camera:
+        torso_views = views
+    choose = {"rumpf": torso_views, "auto": kart_views, "flugzeug": plane_views, "schuhe": feet_views, "ganz": whole_views, "kopf": views}
     rows = -(-len(figures) // per_row)
     width, height = w * len(views) * per_row, h * rows
     out = [(0, 0, 0)] * (width * height)
@@ -690,6 +706,7 @@ def main():
         cars = [i for i in ids if good[i]["slot"] == "kart"]
         shoes = [i for i in ids if good[i]["slot"] == "feet"]
         planes = [i for i in ids if good[i]["slot"] == "plane"]
+        clothes = [i for i in ids if good[i]["slot"] == "body"]
 
         def figure(i):
             if i in cars:
@@ -698,11 +715,14 @@ def main():
                 return cosmetic_triangles(good[i]) + plane_body(good[i].get("propeller", {}), "--kamera" not in flags), "flugzeug"
             if i in shoes:
                 return body_triangles(good[i].get("lift", 0)) + on_feet(cosmetic_triangles(good[i])), "schuhe"
+            if i in clothes:
+                return body_triangles() + on_torso(cosmetic_triangles(good[i])), "rumpf"
             return cosmetic_triangles(good[i]) + body_triangles(), "kopf"
         figures = [figure(i) for i in ids]
         if "--zusammen" in flags:
             # Mit einem Auto dabei sitzen die Kopfsachen auf dem Fahrer (ohne Schuhe, die Beine stecken im Kart)
-            worn = [t for i in ids if i not in cars + shoes + planes for t in cosmetic_triangles(good[i])]
+            worn = [t for i in ids if i not in cars + shoes + planes + clothes for t in cosmetic_triangles(good[i])]
+            worn += [t for i in clothes for t in on_torso(cosmetic_triangles(good[i]))]
             if planes:
                 figures = [(cosmetic_triangles(good[c]) + plane_body(good[c].get("propeller", {})) + on_pilot(worn), "flugzeug")
                            for c in planes]

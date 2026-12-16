@@ -276,7 +276,7 @@ Wissensabfrage sitzen sie als reine `Character` in Sesseln (`core/props/armchair
 
 ## Kosmetik
 
-Hüte, Haare, Masken, Bärte und Schuhe für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
+Hüte, Haare, Masken, Bärte, Kleidung und Schuhe für die Spielfigur, auszusuchen im Hauptmenü und in der Lobby
 (sechs Plätze: Haare/Hut, Gesicht, Bart, Schuhe, das Auto fürs Kartrennen und das Flugzeug für Flieger; High Heels kürzen die Beine um den Absatz). Die meisten schaltet man durch Erfolge frei, z. B. ein
 bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
 Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
