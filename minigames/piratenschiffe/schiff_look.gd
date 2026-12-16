@@ -400,6 +400,38 @@ static func _rope(parent: Node3D, a: Vector3, b: Vector3, mat: Material) -> void
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+## Enterleine zwischen zwei verhakten Schiffen (einmal bauen, mit place_rope jedes Bild spannen).
+static func make_rope() -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.08
+	mesh.bottom_radius = 0.08
+	mesh.height = 1.0
+	mesh.radial_segments = 6
+	mesh.rings = 1
+	node.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.4, 0.22)
+	mat.roughness = 1.0
+	node.material_override = mat
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+## Leine von a nach b (Welt) spannen.
+static func place_rope(node: Node3D, a: Vector3, b: Vector3) -> void:
+	var dir := b - a
+	var length := dir.length()
+	if length < 0.01:
+		node.visible = false
+		return
+	node.visible = true
+	var y := dir / length
+	var x := y.cross(Vector3.UP if absf(y.y) < 0.99 else Vector3.RIGHT).normalized()
+	var z := x.cross(y)
+	node.global_transform = Transform3D(Basis(x, y * length, z), (a + b) / 2.0)
+
+
 # --- Kugeln, Truhe, Effekte --------------------------------------------------------------
 
 static func make_ball() -> Node3D:

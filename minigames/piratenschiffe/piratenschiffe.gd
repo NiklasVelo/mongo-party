@@ -9,6 +9,15 @@ extends Minigame
 ## Wessen Schiff sinkt, ist raus. Nach drei Minuten (oder wenn nur noch ein Schiff schwimmt) zählt:
 ## Schwimmende vor Versenkten, untereinander nach Restleben; Versenkte nach der Reihenfolge des Sinkens.
 ##
+## Entern: Berühren sich zwei Rümpfe (Rammen, Längsseitsgehen), hängen Enterhaken sie für einige Sekunden
+## aneinander (langsam, zusammengezogen, Leinen sichtbar). Solange sie verhakt oder ganz nah sind, springt
+## man an der Reling mit {jump} hinüber und wieder zurück. Drüben läuft man auf dem fremden Deck wie auf
+## dem eigenen, nimmt freie Stationen (Steuer, Kanonen) und schubst mit {primary} Gegner von ihren
+## Stationen; ein geschubster Enterer fliegt zurück auf sein Schiff, wenn es noch nah ist. Sinkt das
+## Schiff, auf dem man steht, sinkt man mit (raus). Sinkt das eigene, während man drüben ist, ist man
+## ebenfalls raus: Gewertet wird je Schiff, ein Schiffbrüchiger hätte nichts mehr zu gewinnen.
+## Spieler haben dazu "home" (ihr Schiff, Mannschaft und Wertung) und "ship" (das Deck, auf dem sie stehen).
+##
 ## Mannschaften: Teams des Frameworks; ohne Teams (2 und 3 Spieler) segelt jeder allein und muss
 ## zwischen Steuer und Kanonen hin- und herlaufen (schiff_rules.gd, make_crews).
 ##
@@ -48,6 +57,8 @@ const BALL_LIFE := 7.0
 const CLIMB_TIME := 1.1
 ## Zwei Schiffe rammen sich höchstens so oft (Sekunden), sonst zählt ein Zusammenstoß mehrfach
 const RAM_COOLDOWN := 1.2
+## So lange dauert der Sprung aufs andere Deck (nur Bild)
+const HOP_TIME := 0.45
 ## Nebel (Dichte) an Deck, im Ausguck und beim Zuschauen
 const FOG_DECK := 0.003
 const FOG_NEST := 0.001
@@ -68,13 +79,18 @@ var _islands: Array = []
 ##   "hp", "max_hp", "sunk" (-1 schwimmt, sonst Reihenfolge des Sinkens), "sink_age", "reload"
 ##   (Station -> Sekunden bis geladen), "look" (nur mit Bild), "motion" (nur Clients) }
 var _ships: Array = []
-## Spieler -> { "ship", "deck" (Vector2 lokal x/z), "facing" (lokal), "station" (-1 keine), "rel", "pitch",
-##   "alive", "moving", "climb" (0 Deck … 1 Ausguck), "shown" (gezeigte Deckposition), "character" }
+## Spieler -> { "home" (eigenes Schiff), "ship" (Schiff, auf dem man steht; anders nach dem Entern),
+##   "deck" (Vector2 lokal x/z), "facing" (lokal), "station" (-1 keine), "rel", "pitch",
+##   "alive", "moving", "climb" (0 Deck … 1 Ausguck), "shown" (gezeigte Deckposition), "character",
+##   "hop" (Sekunden Sprung übrig), "hop_from" (Startpunkt des Sprungs, lokal im neuen Schiff) }
 var _people: Dictionary = {}
 ## Kugeln: Kennung -> { "owner", "ship", "pos", "last", "vel", "age", "node" }
 var _balls: Dictionary = {}
 ## Zähler der Ereignisse, die alle Rechner gleich sehen müssen (Netztest tools/piratenschiffe_lauf.sh)
-var event_counts := { "schuss": 0, "treffer": 0, "versenkt": 0, "station": 0 }
+var event_counts := { "schuss": 0, "treffer": 0, "versenkt": 0, "station": 0, "haken": 0, "entern": 0, "schubser": 0 }
+## Verhakte Schiffe: "a:b" (a < b) -> Sekunden bis die Haken losgehen (Server rechnet, Clients zählen nur
+## zur Anzeige mit und löschen erst, wenn der Server es meldet)
+var _hooks: Dictionary = {}
 ## Wertung je Schiff (Rules.rank_value), wie vom Server verkündet
 var final_values: Array = []
 
@@ -86,6 +102,8 @@ var _sim_time := 0.0
 var _sunk_count := 0
 var _hits: Dictionary = {} # Spieler -> Treffer (Rekord)
 var _ram_cool: Dictionary = {} # "a:b" -> Sekunden
+var _stun: Dictionary = {} # Spieler -> Sekunden, die er nach einem Schubser keine Station nimmt
+var _shove_cool: Dictionary = {} # Spieler -> Sekunden bis zum nächsten Schubser
 
 # Lokal
 var _camera: Camera3D
@@ -102,6 +120,9 @@ var _fire_cooldown := 0.0
 var _use_cooldown := 0.0
 var _spectate := 0
 var _near_station := -1
+var _board_target := -1 # Schiff, auf das man gerade springen könnte
+var _shove_send := 0.0
+var _ropes: Dictionary = {} # "a:b" -> [Leine, Leine]
 var _marker: Dictionary = {}
 var _sync_debug: RemoteMotionDebug
 var _status_label: Label
@@ -142,11 +163,11 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 				"hp": hp, "max_hp": hp, "sunk": -1, "sink_age": 0.0, "reload": {} })
 		for k in crew.size():
 			var deck := Rules.deck_start(k)
-			_people[crew[k]] = { "ship": i, "deck": deck, "shown": deck, "facing": 0.0, "station": -1, "rel": -PI / 2.0,
+			_people[crew[k]] = { "home": i, "ship": i, "deck": deck, "hop": 0.0, "hop_from": Vector3.ZERO, "shown": deck, "facing": 0.0, "station": -1, "rel": -PI / 2.0,
 					"pitch": 0.08, "alive": true, "moving": false, "climb": 0.0, "character": null }
 	var own: Dictionary = _people.get(local_id(), {})
 	if not own.is_empty():
-		_spectate = int(own["ship"])
+		_spectate = int(own["home"])
 	_cam_yaw = float(_ships[_spectate]["yaw"]) if not _ships.is_empty() else 0.0
 	if NetworkManager.is_dedicated_server():
 		return
@@ -227,6 +248,8 @@ func _process(delta: float) -> void:
 		# Ladezeiten zählt jeder Rechner selbst (Anzeige); der Server prüft mit seinen eigenen
 		for ship: Dictionary in _ships:
 			_tick_reload(ship, delta)
+		for key: String in _hooks:
+			_hooks[key] = maxf(0.0, float(_hooks[key]) - delta)
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING:
 		match _state:
 			State.FIGHT:
@@ -283,7 +306,8 @@ func _server_tick(delta: float) -> void:
 		_ram_cool[key] = float(_ram_cool[key]) - delta
 		if float(_ram_cool[key]) <= 0.0:
 			_ram_cool.erase(key)
-	for bump: Array in Rules.resolve(afloat, _arena, _islands):
+	var bumps := Rules.resolve(afloat, _arena, _islands)
+	for bump: Array in bumps:
 		var a: int = afloat_index[bump[0]]
 		var b: int = afloat_index[bump[1]]
 		var damage := Rules.ram_damage(bump[2])
@@ -294,10 +318,104 @@ func _server_tick(delta: float) -> void:
 		var where := ((_ships[a]["pos"] as Vector3) + (_ships[b]["pos"] as Vector3)) / 2.0 + Vector3(0, 1.5, 0)
 		_server_damage(a, damage, b, -1, where, -1)
 		_server_damage(b, damage, a, -1, where, -1)
+	_server_hooks(bumps, afloat_index, delta)
+	for timers: Dictionary in [_stun, _shove_cool]:
+		for id: int in timers.keys():
+			timers[id] = float(timers[id]) - delta
+			if float(timers[id]) <= 0.0:
+				timers.erase(id)
 	_state_send -= delta
 	if _state_send <= 0.0:
 		_state_send = STATE_INTERVAL
 		_broadcast_state()
+
+
+## Enterhaken: Rümpfe, die sich berühren, verhaken sich (oder frischen die Zeit auf). Verhakte Schiffe
+## fahren langsam und werden zusammengezogen; nach HOOK_TIME ohne Berührung, beim Auseinanderreißen
+## oder Sinken gehen die Haken los.
+func _server_hooks(bumps: Array, afloat_index: Array, delta: float) -> void:
+	var touched := {}
+	for bump: Array in bumps:
+		touched[_hook_key(afloat_index[bump[0]], afloat_index[bump[1]])] = true
+	for key: String in touched:
+		var pair := _hook_pair(key)
+		# Neu verhakt (oder schon eine Weile her): allen melden; sonst still auffrischen
+		if float(_hooks.get(key, 0.0)) < Rules.HOOK_TIME - 1.0:
+			_on_hook(pair[0], pair[1], Rules.HOOK_TIME)
+			rpc_clients(&"_rpc_hook", pair[0], pair[1], Rules.HOOK_TIME)
+		else:
+			_hooks[key] = Rules.HOOK_TIME
+	for key: String in _hooks.keys():
+		var pair := _hook_pair(key)
+		var a: Dictionary = _ships[pair[0]]
+		var b: Dictionary = _ships[pair[1]]
+		if not touched.has(key):
+			_hooks[key] = float(_hooks[key]) - delta
+		var gap := Rules.hull_gap(a["pos"], a["yaw"], b["pos"], b["yaw"])
+		if float(_hooks[key]) <= 0.0 or float(gap[0]) > Rules.HOOK_BREAK or int(a["sunk"]) >= 0 or int(b["sunk"]) >= 0:
+			_on_hook(pair[0], pair[1], 0.0)
+			rpc_clients(&"_rpc_hook", pair[0], pair[1], 0.0)
+			continue
+		for ship: Dictionary in [a, b]:
+			ship["speed"] = clampf(float(ship["speed"]), -Rules.HOOK_SPEED, Rules.HOOK_SPEED)
+		if absf(float(gap[0]) - Rules.HOOK_GAP) > 0.05:
+			# Zusammenziehen (oder nach dem Rammen etwas auseinander, damit sie längsseits liegen)
+			var pull := clampf(float(gap[0]) - Rules.HOOK_GAP, -Rules.HOOK_PULL * delta, Rules.HOOK_PULL * delta) / 2.0
+			var normal: Vector2 = gap[1]
+			a["pos"] = (a["pos"] as Vector3) - Vector3(normal.x, 0, normal.y) * pull
+			b["pos"] = (b["pos"] as Vector3) + Vector3(normal.x, 0, normal.y) * pull
+
+
+static func _hook_key(a: int, b: int) -> String:
+	return "%d:%d" % [mini(a, b), maxi(a, b)]
+
+
+static func _hook_pair(key: String) -> Array:
+	var parts := key.split(":")
+	return [int(parts[0]), int(parts[1])]
+
+
+## Kann man zwischen diesen Schiffen hin und her springen (verhakt oder Rümpfe ganz nah, beide schwimmen)?
+func can_board(from: int, to: int) -> bool:
+	if from == to or from < 0 or to < 0 or from >= _ships.size() or to >= _ships.size():
+		return false
+	if int(_ships[from]["sunk"]) >= 0 or int(_ships[to]["sunk"]) >= 0:
+		return false
+	if _hooks.has(_hook_key(from, to)):
+		return true
+	var gap := Rules.hull_gap(_ships[from]["pos"], _ships[from]["yaw"], _ships[to]["pos"], _ships[to]["yaw"])
+	return float(gap[0]) < Rules.NEAR_GAP
+
+
+## Landepunkt (Deck von to), wenn dieser Spieler von seinem Platz aus auf Schiff to springen kann, sonst
+## Vector2.INF. extra: Spielraum für den Server (die Deckposition kommt etwas verspätet an).
+func board_spot(id: int, to: int, extra := 0.0) -> Vector2:
+	var person: Dictionary = _people.get(id, {})
+	if person.is_empty() or not can_board(person["ship"], to):
+		return Vector2.INF
+	var from: Dictionary = _ships[person["ship"]]
+	var target: Dictionary = _ships[to]
+	return Rules.board_spot(from["pos"], from["yaw"], person["deck"], target["pos"], target["yaw"], Rules.BOARD_REACH + extra)
+
+
+## Wen würde dieser Spieler schubsen? Den nächsten Gegner auf demselben Deck in Reichweite (nicht oben
+## im Ausguck), sonst -1. Mannschaftskameraden schubst man nicht.
+func shove_target(id: int) -> int:
+	var person: Dictionary = _people.get(id, {})
+	if person.is_empty():
+		return -1
+	var best := -1
+	var best_d := Rules.SHOVE_RANGE
+	for other: int in _people:
+		var victim: Dictionary = _people[other]
+		if other == id or not victim["alive"] or int(victim["ship"]) != int(person["ship"]) \
+				or int(victim["home"]) == int(person["home"]) or int(victim["station"]) == Rules.MAST:
+			continue
+		var d := (victim["deck"] as Vector2).distance_to(person["deck"])
+		if d <= best_d:
+			best_d = d
+			best = other
+	return best
 
 
 ## Wer steht auf Schiff ship_index an dieser Station? Spieler-ID oder -1.
@@ -318,7 +436,7 @@ func _broadcast_state() -> void:
 	for id: int in _people:
 		var person: Dictionary = _people[id]
 		var deck: Vector2 = person["deck"]
-		people[id] = [deck.x, deck.y, person["facing"], person["station"], person["rel"], person["pitch"]]
+		people[id] = [deck.x, deck.y, person["facing"], person["station"], person["rel"], person["pitch"], person["ship"]]
 	rpc_clients(&"_rpc_state", _sim_time, ships, people, _timer)
 
 
@@ -328,7 +446,8 @@ func _server_damage(ship_index: int, damage: float, by_ship: int, by_player: int
 	if int(ship["sunk"]) >= 0 or _state != State.FIGHT:
 		return
 	ship["hp"] = maxf(0.0, float(ship["hp"]) - damage)
-	if ball_id >= 0 and players.has(by_player):
+	# Treffer für den Rekord; ein Enterer an fremder Kanone zählt sein eigenes Schiff nicht
+	if ball_id >= 0 and players.has(by_player) and int(_people.get(by_player, {}).get("home", -1)) != ship_index:
 		_hits[by_player] = int(_hits.get(by_player, 0)) + 1
 	_on_hit(ball_id, ship_index, by_ship, pos, damage)
 	rpc_clients(&"_rpc_hit", ball_id, ship_index, by_ship, pos, damage)
@@ -406,10 +525,11 @@ func _finish_game() -> void:
 
 # --- Server: Eingaben ----------------------------------------------------------------
 
-## Eigene Figur auf dem Deck (lokale Koordinaten des Schiffs) und Blickrichtung.
+## Eigene Figur auf dem Deck (lokale Koordinaten des Schiffs ship) und Blickrichtung. Meldungen für
+## ein anderes Schiff als das, auf dem der Server einen sieht (kurz nach dem Entern), zählen nicht.
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _rpc_walk(x: float, z: float, facing: float) -> void:
-	if is_server():
+func _rpc_walk(ship: int, x: float, z: float, facing: float) -> void:
+	if is_server() and int(_people.get(get_sender_id(), {}).get("ship", -1)) == ship:
 		_server_walk(get_sender_id(), x, z, facing)
 
 
@@ -434,6 +554,8 @@ func _server_use(id: int, station: int) -> bool:
 	if person.is_empty() or not person["alive"] or _state != State.FIGHT:
 		return false
 	var ship_index: int = person["ship"]
+	if station >= 0 and _stun.has(id):
+		return false
 	if station < 0:
 		if int(person["station"]) < 0:
 			return false
@@ -456,6 +578,61 @@ func _set_station(id: int, station: int) -> void:
 		deck = Rules.station_spot(int(person["station"]))
 	_on_station(id, station, deck.x, deck.y)
 	rpc_clients(&"_rpc_station", id, station, deck.x, deck.y)
+
+
+## Entern: auf das Schiff target springen (oder zurück aufs eigene).
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_board(target: int) -> void:
+	if is_server() and NetworkManager.allow_request(get_sender_id(), "board", 250):
+		_server_board(get_sender_id(), target)
+
+
+func _server_board(id: int, target: int) -> bool:
+	var person: Dictionary = _people.get(id, {})
+	if person.is_empty() or not person["alive"] or _state != State.FIGHT or int(person["station"]) >= 0 or _stun.has(id):
+		return false
+	var spot := board_spot(id, target, 0.8)
+	if not spot.is_finite():
+		return false
+	_on_board(id, target, spot.x, spot.y)
+	rpc_clients(&"_rpc_boarded", id, target, spot.x, spot.y)
+	return true
+
+
+## Schubsen ({primary} frei an Deck): der nächste Gegner in Reichweite verliert seine Station.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_shove() -> void:
+	if is_server():
+		_server_shove(get_sender_id())
+
+
+func _server_shove(id: int) -> bool:
+	var person: Dictionary = _people.get(id, {})
+	if person.is_empty() or not person["alive"] or _state != State.FIGHT or int(person["station"]) >= 0 \
+			or _stun.has(id) or _shove_cool.has(id):
+		return false
+	var victim_id := shove_target(id)
+	if victim_id < 0:
+		return false
+	_shove_cool[id] = Rules.SHOVE_COOLDOWN
+	_stun[victim_id] = Rules.SHOVE_STUN
+	var victim: Dictionary = _people[victim_id]
+	var off: Vector2 = (victim["deck"] as Vector2) - (person["deck"] as Vector2)
+	var dir := off.normalized() if off.length() > 0.05 else Vector2(signf(float((victim["deck"] as Vector2).x) + 0.01), 0)
+	var ship_index: int = victim["ship"]
+	var home: int = victim["home"]
+	var spot := Rules.clamp_deck((victim["deck"] as Vector2) + dir * Rules.SHOVE_PUSH)
+	if ship_index != home and can_board(ship_index, home):
+		# Ein Enterer fliegt über die Reling zurück auf sein eigenes Schiff
+		var from: Dictionary = _ships[ship_index]
+		var to: Dictionary = _ships[home]
+		var back := Rules.board_spot(from["pos"], from["yaw"], victim["deck"], to["pos"], to["yaw"], 1000.0)
+		if back.is_finite():
+			ship_index = home
+			spot = back
+	_on_shove(id, victim_id, ship_index, spot.x, spot.y)
+	rpc_clients(&"_rpc_shoved", id, victim_id, ship_index, spot.x, spot.y)
+	return true
 
 
 ## Segel und Ruder vom Steuermann.
@@ -571,6 +748,8 @@ func _rpc_state(time: float, ships: Array, people: Dictionary, time_left: float)
 		if person.is_empty() or id == local_id():
 			continue
 		var p: Array = people[id]
+		if p.size() > 6 and int(p[6]) != int(person["ship"]):
+			continue # Sprung aufs andere Schiff ist hier noch nicht angekommen (oder schon weiter)
 		person["deck"] = Vector2(p[0], p[1])
 		person["facing"] = p[2]
 		person["rel"] = p[4]
@@ -585,6 +764,21 @@ func _rpc_fight() -> void:
 @rpc("authority", "call_remote", "reliable")
 func _rpc_station(id: int, station: int, x: float, z: float) -> void:
 	_on_station(id, station, x, z)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_hook(a: int, b: int, time: float) -> void:
+	_on_hook(a, b, time)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_boarded(id: int, ship_index: int, x: float, z: float) -> void:
+	_on_board(id, ship_index, x, z)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_shoved(by: int, victim: int, ship_index: int, x: float, z: float) -> void:
+	_on_shove(by, victim, ship_index, x, z)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -658,6 +852,98 @@ func _on_station(id: int, station: int, x: float, z: float) -> void:
 		Sfx.play_at("druck", character.global_position, -10.0, 14.0, 0.1)
 
 
+## Haken zwischen a und b: time > 0 verhakt (bzw. aufgefrischt), 0 losgelassen.
+func _on_hook(a: int, b: int, time: float) -> void:
+	var key := _hook_key(a, b)
+	if time <= 0.0:
+		_hooks.erase(key)
+		return
+	var fresh := not _hooks.has(key)
+	_hooks[key] = time
+	if not fresh:
+		return
+	event_counts["haken"] += 1
+	if _camera == null:
+		return
+	var mid := ((_ships[a]["pos"] as Vector3) + (_ships[b]["pos"] as Vector3)) / 2.0 + Vector3(0, 2.5, 0)
+	Sfx.play_at("kurbel", mid, -2.0, 40.0, 0.1)
+	var person := _local_person()
+	if person.is_empty() or not person["alive"]:
+		return
+	var mine := [int(person["ship"]), int(person["home"])]
+	if mine.has(a) or mine.has(b):
+		_show_center("Enterhaken! Die Schiffe hängen aneinander.", 2.0)
+		if _help:
+			_help.explain_once("entern", "Enterhaken! An die Reling zum anderen Schiff laufen und {jump} drücken: rüberspringen. "
+					+ "Drüben Stationen übernehmen, {primary} schubst Gegner weg. {jump} bringt dich zurück, solange die Schiffe nah sind.")
+
+
+## Spieler id springt auf Schiff ship_index (Deckpunkt x/z dort).
+func _on_board(id: int, ship_index: int, x: float, z: float) -> void:
+	var person: Dictionary = _people.get(id, {})
+	if person.is_empty():
+		return
+	var from: int = person["ship"]
+	event_counts["entern"] += 1
+	person["ship"] = ship_index
+	person["station"] = -1
+	person["deck"] = Vector2(x, z)
+	person["shown"] = Vector2(x, z)
+	person["climb"] = 0.0
+	if id == local_id():
+		_last_walk = Vector3(INF, INF, INF)
+		_walk_send = 0.0
+		_use_cooldown = 0.3
+		_board_target = -1
+	if _camera == null:
+		return
+	var look: Dictionary = _ships[ship_index].get("look", {})
+	var character: Character = person.get("character")
+	if character and is_instance_valid(character) and not look.is_empty():
+		var body: Node3D = look["body"]
+		var start := character.global_position
+		character.reparent(body, false)
+		person["hop_from"] = body.global_transform.affine_inverse() * start
+		person["hop"] = HOP_TIME
+		Sfx.play_at("sprint", start, -6.0, 20.0, 0.1)
+	var home: int = person["home"]
+	var who := get_player_name(id)
+	if id == local_id():
+		_show_center("Zurück an Bord!" if ship_index == home else "Geentert: %s!" % _ships[ship_index]["name"], 1.5)
+	elif ship_index == _own_ship() and home != _own_ship():
+		_add_feed("%s entert unser Schiff!" % who)
+	elif from == _own_ship() and home != _own_ship():
+		_add_feed("%s ist wieder drüben." % who)
+	elif home == _own_ship() and ship_index != home:
+		_add_feed("%s entert %s!" % [who, _ships[ship_index]["name"]])
+
+
+## Schubser: victim verliert seine Station und landet auf ship_index an x/z (Enterer: zurück auf dem eigenen Schiff).
+func _on_shove(by: int, victim: int, ship_index: int, x: float, z: float) -> void:
+	var person: Dictionary = _people.get(victim, {})
+	if person.is_empty():
+		return
+	event_counts["schubser"] += 1
+	if ship_index != int(person["ship"]):
+		_on_board(victim, ship_index, x, z)
+		if victim == local_id():
+			_show_center("%s wirft dich über die Reling zurück!" % get_player_name(by), 1.5)
+		return
+	var before: Vector2 = person["shown"]
+	if int(person["station"]) >= 0:
+		_on_station(victim, -1, x, z)
+	person["deck"] = Vector2(x, z)
+	if _camera == null:
+		return
+	var character: Character = person.get("character")
+	if character and is_instance_valid(character):
+		person["hop_from"] = Vector3(before.x, Rules.DECK_Y, before.y) if victim != local_id() else character.position
+		person["hop"] = HOP_TIME * 0.6
+		Sfx.play_at("rempler", character.global_position, -2.0, 25.0, 0.1)
+	if victim == local_id():
+		_show_center("%s schubst dich!" % get_player_name(by), 1.2)
+
+
 func _on_shot(ball_id: int, owner: int, ship_index: int, station: int, pos: Vector3, vel: Vector3) -> void:
 	if _state != State.FIGHT:
 		return
@@ -710,13 +996,29 @@ func _on_sunk(ship_index: int, order: int, by_ship: int) -> void:
 	ship["hp"] = 0.0
 	ship["speed"] = 0.0
 	ship["sink_age"] = 0.0
-	for id: int in ship["crew"]:
-		var person: Dictionary = _people.get(id, {})
-		if not person.is_empty():
-			person["alive"] = false
-			person["station"] = -1
+	for key: String in _hooks.keys():
+		if _hook_pair(key).has(ship_index):
+			_hooks.erase(key)
+	# Raus ist, wer auf dem Schiff steht (auch Enterer: sie sinken mit), und die Mannschaft, auch wenn
+	# sie gerade drüben auf einem anderen Schiff ist (gewertet wird je Schiff)
+	var aboard_lost := false
+	var overboard: Array = []
+	for id: int in _people:
+		var person: Dictionary = _people[id]
+		if int(person["home"]) != ship_index and int(person["ship"]) != ship_index:
+			continue
+		if person["alive"] and int(person["ship"]) != ship_index:
+			overboard.append(id)
+		if id == local_id() and person["alive"] and int(person["home"]) != ship_index:
+			aboard_lost = true
+		person["alive"] = false
+		person["station"] = -1
 	if _camera == null:
 		return
+	for id: int in overboard:
+		var character: Character = _people[id].get("character")
+		if character and is_instance_valid(character):
+			Look.splash(_effects, character.global_position, 1.0)
 	var pos: Vector3 = ship["pos"]
 	Explosion.spawn(_effects, pos + Vector3(0, 2.5, 0), 2.2, 120.0)
 	Sfx.play_at("versinken", pos, 2.0, 90.0)
@@ -724,7 +1026,10 @@ func _on_sunk(ship_index: int, order: int, by_ship: int) -> void:
 	if not look.is_empty():
 		(look["smoke"] as CPUParticles3D).emitting = true
 	_add_feed("%s versenkt %s!" % [_ships[by_ship]["name"], ship["name"]] if by_ship != ship_index else "%s ist gesunken!" % ship["name"])
-	if _own_ship() == ship_index:
+	if aboard_lost:
+		_spectate = _next_afloat(ship_index, 1) if int(_ships[_own_ship()]["sunk"]) >= 0 else _own_ship()
+		_show_center("Du gehst mit %s unter! Du bist raus." % ship["name"], 3.0)
+	elif _own_ship() == ship_index:
 		_spectate = _next_afloat(ship_index, 1)
 		_show_center("Wir sinken! Ihr seid raus.", 3.0)
 	elif _own_ship() == by_ship:
@@ -752,7 +1057,9 @@ func _on_player_left(id: int) -> void:
 	var character: Character = person.get("character")
 	if character and is_instance_valid(character):
 		character.queue_free()
-	(_ships[person["ship"]]["crew"] as Array).erase(id)
+	(_ships[person["home"]]["crew"] as Array).erase(id)
+	_stun.erase(id)
+	_shove_cool.erase(id)
 
 
 func _on_game_over(text: String, winners: Array, values: Array) -> void:
@@ -762,7 +1069,7 @@ func _on_game_over(text: String, winners: Array, values: Array) -> void:
 	for id: int in _people:
 		var character: Character = _people[id].get("character")
 		if character and _people[id]["alive"]:
-			character.anim = "cheer" if winners.has(int(_people[id]["ship"])) else "idle"
+			character.anim = "cheer" if winners.has(int(_people[id]["home"])) else "idle"
 	if _center_label:
 		_center_label.text = text
 		_update_scores()
@@ -838,7 +1145,7 @@ func _build_character(id: int) -> void:
 	(look["body"] as Node3D).add_child(character)
 	character.setup_for_player(id)
 	if is_team_mode():
-		character.set_team_color(_ships[person["ship"]]["color"])
+		character.set_team_color(_ships[person["home"]]["color"])
 	person["character"] = character
 	_place_character(id, 0.0)
 
@@ -899,10 +1206,11 @@ func _update_visuals(delta: float) -> void:
 				rel = _rel if who == local_id() else float(_people[who]["rel"])
 				pitch = _pitch if who == local_id() else float(_people[who]["pitch"])
 			Look.aim_cannon(look, station, Rules.clamp_aim(rel, side), pitch)
-		_update_glow(i, look, i == watch and i == own, delta)
+		_update_glow(i, look, i == watch and _alive_here(), delta)
 	for id: int in _people:
 		_place_character(id, delta)
 	_update_marker()
+	_update_ropes()
 	if _env:
 		var fog := FOG_WATCH
 		var person := _local_person()
@@ -911,7 +1219,48 @@ func _update_visuals(delta: float) -> void:
 		_env.fog_density = fog
 
 
-## Leuchtringe und Tasten-Schild der Stationen auf dem eigenen Schiff.
+func _alive_here() -> bool:
+	var person := _local_person()
+	return not person.is_empty() and person["alive"]
+
+
+## Enterleinen zwischen verhakten Schiffen: über Kreuz von der Reling des einen hoch in die Wanten des
+## anderen (wie geworfene Enterhaken), damit man sie auch bei schmalem Spalt sieht.
+func _update_ropes() -> void:
+	for key: String in _ropes.keys():
+		if not _hooks.has(key):
+			for rope: Node3D in _ropes[key]:
+				rope.queue_free()
+			_ropes.erase(key)
+	for key: String in _hooks:
+		var pair := _hook_pair(key)
+		if not _ropes.has(key):
+			var made: Array = []
+			for k in 2:
+				var rope := Look.make_rope()
+				_effects.add_child(rope)
+				made.append(rope)
+			_ropes[key] = made
+		var ropes: Array = _ropes[key]
+		for k in 2:
+			var from: int = pair[k]
+			var to: int = pair[1 - k]
+			var along := 1.0 if k == 0 else 4.0 # hinter dem Mast, nicht unter der Rah
+			Look.place_rope(ropes[k], _rail_point(from, to, along, 0.9, 0.3), _rail_point(to, from, along, 4.2, 0.9))
+
+
+## Punkt (Welt) an der Bordwand von Schiff index, die zum Schiff other zeigt: along Meter neben der Stelle
+## gegenüber von other, height über Deck, inset Meter innen von der Bordwand.
+func _rail_point(index: int, other: int, along: float, height: float, inset: float) -> Vector3:
+	var a := _shown(index, 0.0)
+	var b := _shown(other, 0.0)
+	var there := Rules.to_local(a[0], a[1], b[0])
+	var side := signf(there.x) if absf(there.x) > 0.01 else 1.0
+	var z := clampf(clampf(there.z, -6.0, 6.0) + along, -8.0, 8.0)
+	return _deck_point(index, Vector3(side * (Rules.HALF_WIDTH - inset), Rules.DECK_Y + height, z))
+
+
+## Leuchtringe und Tasten-Schild der Stationen auf dem Schiff, auf dem man steht.
 func _update_glow(index: int, look: Dictionary, mine: bool, delta: float) -> void:
 	var prompt: Label3D = look["prompt"]
 	prompt.visible = false
@@ -932,10 +1281,24 @@ func _update_glow(index: int, look: Dictionary, mine: bool, delta: float) -> voi
 				if float(_flash[station]) <= 0.0:
 					_flash.erase(station)
 		Look.set_glow(look, station, level)
-	if mine and _near_station >= 0 and _state == State.FIGHT:
-		prompt.visible = true
+	if not mine or _state != State.FIGHT:
+		return
+	# An der Reling liegt oft auch eine Kanone in Reichweite: dann beides untereinander
+	var lines: Array[String] = []
+	if _board_target >= 0:
+		var deck: Vector2 = _local_person()["deck"]
+		prompt.position = Vector3(deck.x, Rules.DECK_Y + 3.5, deck.y) # über dem Namen
+		lines.append("{jump}: %s" % _board_action())
+	if _near_station >= 0:
 		prompt.position = (Rules.STATIONS[_near_station]["pos"] as Vector3) + Vector3(0, 2.3, 0)
-		prompt.text = Keybinds.fill("{interact}: %s" % _station_action(_near_station))
+		lines.append("{interact}: %s" % _station_action(_near_station))
+	if not lines.is_empty():
+		prompt.visible = true
+		prompt.text = Keybinds.fill("\n".join(lines))
+
+
+func _board_action() -> String:
+	return "zurück an Bord" if _board_target == int(_local_person().get("home", -1)) else "Entern!"
 
 
 func _station_action(station: int) -> String:
@@ -973,7 +1336,8 @@ func _place_character(id: int, delta: float) -> void:
 	character.holds_item = false
 	if not person["alive"]:
 		var ship: Dictionary = _ships[person["ship"]]
-		character.visible = float(ship["sink_age"]) < SINK_TIME
+		# Wer drüben war, als sein Schiff sank, ist über Bord gesprungen; sonst sinkt die Figur mit
+		character.visible = float(ship["sink_age"]) < SINK_TIME and int(ship["sunk"]) >= 0
 		character.anim = "fall"
 		return
 	character.visible = not (mine and climb > 0.95 and _camera != null)
@@ -1002,6 +1366,15 @@ func _place_character(id: int, delta: float) -> void:
 		_:
 			# Frei an Deck: die eigene Figur sofort, fremde gleiten zur gemeldeten Stelle
 			var target: Vector2 = person["deck"]
+			if float(person["hop"]) > 0.0 and delta > 0.0:
+				# Sprung aufs andere Deck (oder Schubser): im Bogen vom Startpunkt zur Landestelle
+				person["hop"] = maxf(0.0, float(person["hop"]) - delta)
+				var t := 1.0 - float(person["hop"]) / HOP_TIME
+				var from: Vector3 = person["hop_from"]
+				character.position = from.lerp(Vector3(target.x, Rules.DECK_Y, target.y), t) + Vector3.UP * sin(t * PI) * 1.2
+				character.anim = "jump"
+				person["shown"] = target
+				return
 			var shown: Vector2 = person["shown"]
 			if mine or delta <= 0.0:
 				shown = target
@@ -1043,7 +1416,7 @@ func _update_marker() -> void:
 
 func _own_ship() -> int:
 	var person: Dictionary = _people.get(local_id(), {})
-	return -1 if person.is_empty() else int(person["ship"])
+	return -1 if person.is_empty() else int(person["home"])
 
 
 func _local_person() -> Dictionary:
@@ -1077,9 +1450,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("primary"):
-		_try_fire()
+		if not _try_fire():
+			_try_shove()
 	elif event.is_action_pressed("interact"):
 		_try_interact()
+	elif event.is_action_pressed("jump"):
+		_try_board()
 
 
 ## {interact}: Station in Reichweite übernehmen bzw. die eigene verlassen.
@@ -1095,6 +1471,27 @@ func _try_interact() -> bool:
 		return false
 	_use_cooldown = 0.4
 	rpc_server(&"_rpc_use", _near_station)
+	return true
+
+
+## {jump}: an der Reling aufs verhakte Schiff springen (oder zurück).
+func _try_board() -> bool:
+	var person := _local_person()
+	if person.is_empty() or not person["alive"] or _state != State.FIGHT or _use_cooldown > 0.0 or _board_target < 0:
+		return false
+	_use_cooldown = 0.4
+	rpc_server(&"_rpc_board", _board_target)
+	return true
+
+
+## {primary} frei an Deck: einen Gegner in Reichweite schubsen.
+func _try_shove() -> bool:
+	var person := _local_person()
+	if person.is_empty() or not person["alive"] or _state != State.FIGHT or _shove_send > 0.0 \
+			or int(person["station"]) >= 0 or float(person["climb"]) > 0.0 or shove_target(local_id()) < 0:
+		return false
+	_shove_send = Rules.SHOVE_COOLDOWN
+	rpc_server(&"_rpc_shove")
 	return true
 
 
@@ -1123,7 +1520,9 @@ func _try_fire() -> bool:
 func _local_tick(delta: float) -> void:
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
 	_use_cooldown = maxf(0.0, _use_cooldown - delta)
+	_shove_send = maxf(0.0, _shove_send - delta)
 	var person := _local_person()
+	_board_target = -1
 	if person.is_empty() or not person["alive"]:
 		_near_station = -1
 		if Input.is_action_just_pressed("spectate_next") and not _bot:
@@ -1143,6 +1542,8 @@ func _local_tick(delta: float) -> void:
 	_near_station = -1
 	if station < 0 and float(person["climb"]) <= 0.0:
 		_near_station = Rules.station_near(person["deck"], taken)
+		if _state == State.FIGHT:
+			_board_target = _find_board_target(person)
 	if _state != State.FIGHT:
 		person["moving"] = false
 		return
@@ -1184,6 +1585,17 @@ func _local_tick(delta: float) -> void:
 			_walk(person, move, delta)
 
 
+## Auf welches Schiff könnte man jetzt springen? Zurück aufs eigene geht vor. -1: keins.
+func _find_board_target(person: Dictionary) -> int:
+	var home: int = person["home"]
+	if int(person["ship"]) != home and board_spot(local_id(), home).is_finite():
+		return home
+	for i in _ships.size():
+		if i != int(person["ship"]) and board_spot(local_id(), i).is_finite():
+			return i
+	return -1
+
+
 ## Eigene Figur auf dem Deck bewegen (Richtung relativ zur Kamera) und dem Server melden.
 func _walk(person: Dictionary, move: Vector2, delta: float) -> void:
 	var climbing := float(person["climb"]) > 0.0
@@ -1205,7 +1617,7 @@ func _walk(person: Dictionary, move: Vector2, delta: float) -> void:
 	if _walk_send <= 0.0 and now != _last_walk and not is_server():
 		_walk_send = WALK_INTERVAL
 		_last_walk = now
-		rpc_server(&"_rpc_walk", deck.x, deck.y, person["facing"])
+		rpc_server(&"_rpc_walk", int(person["ship"]), deck.x, deck.y, person["facing"])
 
 
 ## Nächstes Schiff in Richtung dir, das noch schwimmt (sonst das bisherige).
@@ -1300,6 +1712,19 @@ func _bot_tick(delta: float) -> Array:
 	var station: int = person["station"]
 	_bot_think -= delta
 	_bot_commit -= delta
+	if ship_index != int(person["home"]):
+		# Bots entern nicht selbst; landet einer doch drüben, springt er zurück, sobald es geht
+		if station >= 0 and _bot_think <= 0.0:
+			_bot_think = BotLevel.reaction(0.4)
+			_try_interact()
+		elif _board_target == int(person["home"]) and _bot_think <= 0.0:
+			_bot_think = BotLevel.reaction(0.4)
+			_try_board()
+		return [Vector2.ZERO, Vector2.ZERO]
+	if station < 0 and _bot_think <= 0.0 and shove_target(local_id()) >= 0:
+		# Enterer an Deck wegschubsen
+		_bot_think = BotLevel.reaction(0.4)
+		_try_shove()
 	var want := _bot_station(person)
 	var steer := Vector2.ZERO
 	var move := Vector2.ZERO
@@ -1587,7 +2012,7 @@ func _start_help() -> void:
 	if person.is_empty():
 		_help.intro("Die Schiffe kämpfen, bis nur eins übrig ist. Wer sinkt, ist raus.")
 		return
-	var ship: Dictionary = _ships[person["ship"]]
+	var ship: Dictionary = _ships[person["home"]]
 	var crew: Array = ship["crew"]
 	var goal := "Versenkt die anderen Schiffe! Wer sinkt, ist raus."
 	var team := "Dein Schiff: %s" % ship["name"]
@@ -1610,7 +2035,7 @@ func _update_help(person: Dictionary) -> void:
 		_help.step("")
 		return
 	var station: int = person["station"]
-	var crew: Array = _ships[person["ship"]]["crew"]
+	var crew: Array = _ships[person["home"]]["crew"]
 	if Rules.station_kind(station) == Rules.Kind.MAST and float(person["climb"]) >= 1.0:
 		_help.explain_once("ausguck", "Ausguck: Du siehst weit über den Nebel. Gegner, die du siehst, sieht deine Mannschaft mit Namen und Rumpf.")
 	if crew.size() == 1 and station < 0:
@@ -1646,12 +2071,15 @@ func _update_hud(_delta: float) -> void:
 				"Dein Schiff ist gesunken. Du schaust zu" if own >= 0 else "Du schaust zu"))
 		return
 	var ship: Dictionary = _ships[person["ship"]]
-	var share := float(ship["hp"]) / float(ship["max_hp"])
+	var home: Dictionary = _ships[person["home"]]
+	var share := float(home["hp"]) / float(home["max_hp"])
 	var hp_bar := ceili(share * 10.0)
 	var station: int = person["station"]
 	var where: String = "an Deck" if station < 0 else ({ Rules.Kind.HELM: "am Steuer", Rules.Kind.MAST: "im Ausguck",
 			Rules.Kind.CANNON: "an der Kanone" } as Dictionary)[Rules.station_kind(station)]
-	_role_label.text = "%s · %s\nRumpf %s %d %%" % [ship["name"], where, "■".repeat(hp_bar) + "□".repeat(10 - hp_bar), roundi(share * 100.0)]
+	if int(person["ship"]) != int(person["home"]):
+		where += " · geentert: %s" % ship["name"]
+	_role_label.text = "%s · %s\nRumpf %s %d %%" % [home["name"], where, "■".repeat(hp_bar) + "□".repeat(10 - hp_bar), roundi(share * 100.0)]
 	_load_label.text = ""
 	var hint := ""
 	match Rules.station_kind(station):
@@ -1665,17 +2093,31 @@ func _update_hud(_delta: float) -> void:
 		Rules.Kind.MAST:
 			var seen := 0
 			for i in _ships.size():
-				if i != int(person["ship"]) and int(_ships[i]["sunk"]) < 0 and _spotted(i):
+				if i != int(person["home"]) and int(_ships[i]["sunk"]) < 0 and _spotted(i):
 					seen += 1
 			_load_label.text = "Gesichtet: %d %s" % [seen, "Schiff" if seen == 1 else "Schiffe"]
 			hint = "Ausguck: Maus umschauen  ·  {interact}: herunterklettern"
 		_:
 			hint = "{move} laufen  ·  Maus umschauen"
+			if shove_target(local_id()) >= 0:
+				hint = "{primary}: schubsen  ·  " + hint
+			if _board_target >= 0:
+				hint = "{jump}: %s  ·  " % _board_action() + hint
+			elif _hooked_to(int(person["ship"])):
+				hint = "Enterhaken! An die Reling zum anderen Schiff, dann {jump}  ·  " + hint
 			if _near_station >= 0:
 				hint = "{interact}: %s  ·  " % _station_action(_near_station) + hint
 	if _state != State.FIGHT:
 		hint = ""
 	_hint_label.text = Keybinds.fill(hint)
+
+
+## Hängt dieses Schiff gerade an einem anderen?
+func _hooked_to(ship_index: int) -> bool:
+	for key: String in _hooks:
+		if _hook_pair(key).has(ship_index):
+			return true
+	return false
 
 
 func _update_scores() -> void:

@@ -78,6 +78,29 @@ const LOOKOUT_RANGE := 260.0
 ## Vom Deck aus erkennt man Gegner nur bis hierher (Nebel)
 const DECK_SIGHT := 95.0
 
+# Entern
+## Berühren sich zwei Rümpfe, hängen Enterhaken die Schiffe so lange aneinander (s); jede neue
+## Berührung frischt das auf.
+const HOOK_TIME := 8.0
+## Verhakte Schiffe fahren höchstens so schnell (m/s) und werden mit höchstens HOOK_PULL m/s auf diesen
+## Spalt zwischen den Kollisionskreisen gebracht (m; der Rumpf ist etwas breiter, so liegen sie gut einen
+## halben Meter auseinander längsseits).
+const HOOK_SPEED := 2.0
+const HOOK_GAP := 1.2
+const HOOK_PULL := 1.5
+## Werden die Rümpfe weiter als das (m) auseinandergerissen, reißen die Leinen.
+const HOOK_BREAK := 6.0
+## Ohne Haken springt man noch hinüber, solange die Rümpfe so nah sind (m Spalt).
+const NEAR_GAP := 2.0
+## So weit (m) darf man vom fremden Deck entfernt stehen, um hinüberzuspringen (an der Reling).
+const BOARD_REACH := 2.6
+## Schubsen: Reichweite (m), Stoßweite (m), so lange (s) nimmt der Geschubste keine Station und
+## springt nicht, und so oft (s) darf man schubsen.
+const SHOVE_RANGE := 1.9
+const SHOVE_PUSH := 2.2
+const SHOVE_STUN := 1.2
+const SHOVE_COOLDOWN := 0.9
+
 enum Kind { HELM, MAST, CANNON }
 ## Stationen auf jedem Schiff: Steuer hinten, Mast mittig, je drei Kanonen an jeder Bordwand.
 ## side: -1 Steuerbord (rechts, +X), +1 Backbord (links, -X); pos: wo man steht (lokal, Deckhöhe).
@@ -247,6 +270,39 @@ static func resolve(ships: Array, arena: float, island_list: Array) -> Array:
 				b["speed"] = float(b["speed"]) * 0.8
 				bumps.append([i, j, closing])
 	return bumps
+
+
+## Spalt zwischen zwei Rümpfen (m, negativ = sie überlappen) und Richtung von b nach a (Vector2 x/z),
+## gemessen am nächsten Paar der Kollisionskreise: [Spalt, Richtung].
+static func hull_gap(a_pos: Vector3, a_yaw: float, b_pos: Vector3, b_yaw: float) -> Array:
+	var best := INF
+	var normal := Vector2.RIGHT
+	for ca in circles(a_pos, a_yaw):
+		for cb in circles(b_pos, b_yaw):
+			var off := Vector2(ca.x - cb.x, ca.z - cb.z)
+			var d := off.length()
+			if d < best:
+				best = d
+				normal = off / d if d > 0.01 else Vector2.RIGHT
+	return [best - CIRCLE_RADIUS * 2.0, normal]
+
+
+## Entern: Wohin landet, wer auf dem Schiff (from_pos, from_yaw) an Deckpunkt deck steht und auf
+## das Schiff (to_pos, to_yaw) springt? Deckpunkt dort (lokal x/z), ein Stück hinter der Reling, oder
+## Vector2.INF, wenn das fremde Deck weiter als reach entfernt ist.
+static func board_spot(from_pos: Vector3, from_yaw: float, deck: Vector2, to_pos: Vector3, to_yaw: float,
+		reach := BOARD_REACH) -> Vector2:
+	var world := to_world(from_pos, from_yaw, Vector3(deck.x, DECK_Y, deck.y))
+	var local := to_local(to_pos, to_yaw, world)
+	var p := Vector2(local.x, local.z)
+	var edge := clamp_deck(p)
+	if p.distance_to(edge) > reach:
+		return Vector2.INF
+	# Nicht genau auf der Reling landen, sondern ein Stück weiter innen
+	var inward := Vector2(0, edge.y) - edge
+	if inward.length() > 1.0:
+		edge += inward.normalized() * 0.8
+	return clamp_deck(edge)
 
 
 ## Schaden durch Rammen bei dieser Annäherung (m/s).
