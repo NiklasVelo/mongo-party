@@ -1402,8 +1402,11 @@ eines Teams bekommen deshalb dieselben Punkte.
   Trefferzone). Den Platz wählt der Server (`_choose_spawn`): der Startpunkt, dessen nächster
   anderer Spieler am weitesten weg ist und auf den niemand freie Sicht hat (Strahlen von
   Augenhöhe, Blickrichtung egal). Gilt auch für den Start der Runde.
-- Arena (`minigames/lasertag/laser_map.gd`): 72 × 72 m, 12 × 12 Zellen, punktsymmetrisch, aus
-  fester Saat (`SEED`). Zwischen je zwei Zellen steht eine Wand, Wand mit Fenstern, Wand mit
+- Arena (`minigames/lasertag/laser_map.gd`): Zellen von 6 m, punktsymmetrisch, aus fester Saat
+  (`SEED`). Die Größe passt zur Spielerzahl (`LaserMap.cells_for`): bis 4 Spieler 8 × 8 Zellen
+  (48 m), bis 8 Spieler 10 × 10 (60 m), ab 9 Spielern 12 × 12 (72 m). Die Spielerliste kennen alle
+  Rechner gleich, deshalb bauen alle ohne eigene Nachricht dieselbe Arena; Startplätze gibt es nur
+  darin. Test: `tools/lasertag_karte_test.gd`. Zwischen je zwei Zellen steht eine Wand, Wand mit Fenstern, Wand mit
   Tür, halbe oder niedrige Wand oder nichts (Anteile in `_random_edge`). Jede Zelle hat
   mindestens zwei Ausgänge, alle sind erreichbar. In der Mitte ein Podest mit zwei Rampen.
 

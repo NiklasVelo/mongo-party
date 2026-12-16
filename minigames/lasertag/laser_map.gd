@@ -1,5 +1,7 @@
 extends RefCounted
-## Lasertag-Arena: 72 x 72 m, 12 x 12 Zellen von 6 m, punktsymmetrisch zur Mitte.
+## Lasertag-Arena aus Zellen von 6 m, punktsymmetrisch zur Mitte. Die Größe richtet sich nach
+## der Spielerzahl (cells_for): 8 x 8 Zellen (48 m) bis 4 Spieler, 10 x 10 (60 m) bis 8, sonst
+## 12 x 12 (72 m).
 ## Zwischen je zwei Zellen steht ein Wandstück (siehe Edge): massiv, mit Fenstern, mit Tür,
 ## halb, niedrig oder gar keins. Alles entsteht aus einer festen Saat, also auf jedem Rechner
 ## gleich. Jede Zelle hat mindestens zwei begehbare Seiten, und alle sind verbunden.
@@ -7,9 +9,10 @@ extends RefCounted
 
 enum Edge { OPEN, HALF, DOOR, WINDOW, SOLID, LOW }
 
-const CELLS := 12
 const CELL := 6.0
-const HALF_SIZE := CELLS * CELL / 2.0
+## Zellen je Seite nach Spielerzahl: [höchstens so viele Spieler, Zellen]
+const SIZES := [[4, 8], [8, 10]]
+const MAX_CELLS := 12
 const SEED := 4711
 const WALL_HEIGHT := 3.2
 const WALL_THICK := 0.3
@@ -31,6 +34,9 @@ const NEON: Array[Color] = [
 	Color(0.1, 0.9, 1.0), Color(1.0, 0.2, 0.75), Color(0.45, 1.0, 0.25), Color(1.0, 0.55, 0.1),
 ]
 
+## Zellen je Seite (gerade Zahl, die Mitte liegt auf einer Zellgrenze) und halbe Kantenlänge
+var cells := MAX_CELLS
+var half_size := MAX_CELLS * CELL / 2.0
 ## Startplätze (Mitten freier Zellen)
 var spawn_points: Array[Vector3] = []
 
@@ -46,6 +52,20 @@ var _tools: Dictionary = {} # Materialschlüssel -> SurfaceTool
 var _materials: Dictionary = {}
 var _visual := true
 var _astar := AStar2D.new()
+
+
+## Zellen je Seite für eine Spielerzahl. Hängt nur von der Spielerliste ab, die alle Rechner
+## gleich kennen, also bauen alle dieselbe Arena.
+static func cells_for(player_count: int) -> int:
+	for size: Array in SIZES:
+		if player_count <= int(size[0]):
+			return int(size[1])
+	return MAX_CELLS
+
+
+func _init(player_count := 12) -> void:
+	cells = cells_for(player_count)
+	half_size = cells * CELL / 2.0
 
 
 func build(parent: Node3D, visual: bool) -> void:
@@ -76,20 +96,22 @@ func build(parent: Node3D, visual: bool) -> void:
 # --- Grundriss würfeln -----------------------------------------------------------------
 
 func _generate() -> void:
-	for x in CELLS - 1:
-		for z in CELLS:
+	for x in cells - 1:
+		for z in cells:
 			_set_edge(false, Vector2i(x, z), _random_edge(), 1 if _rng.randf() < 0.5 else -1)
-	for x in CELLS:
-		for z in CELLS - 1:
+	for x in cells:
+		for z in cells - 1:
 			_set_edge(true, Vector2i(x, z), _random_edge(), 1 if _rng.randf() < 0.5 else -1)
 	# Mitte frei (Podest), auch vor den Rampen
-	for cell: Vector2i in [Vector2i(5, 5), Vector2i(5, 6)]:
+	var a := cells / 2 - 1
+	var b := cells / 2
+	for cell: Vector2i in [Vector2i(a, a), Vector2i(a, b)]:
 		_set_edge(false, cell, Edge.OPEN, 1)
-	for cell: Vector2i in [Vector2i(5, 5), Vector2i(6, 5), Vector2i(5, 4), Vector2i(6, 4)]:
+	for cell: Vector2i in [Vector2i(a, a), Vector2i(b, a), Vector2i(a, a - 1), Vector2i(b, a - 1)]:
 		_set_edge(true, cell, Edge.OPEN, 1)
 	# Keine Sackgassen: mindestens zwei begehbare Seiten je Zelle
-	for x in CELLS:
-		for z in CELLS:
+	for x in cells:
+		for z in cells:
 			var edges := _edges_of(Vector2i(x, z))
 			var closed := edges.filter(func(e: Array) -> bool: return not _walkable(e))
 			while edges.size() - closed.size() < 2 and not closed.is_empty():
@@ -98,7 +120,7 @@ func _generate() -> void:
 	# Alles verbinden: Solange eine Zelle unerreichbar ist, eine Tür zu ihr öffnen
 	while true:
 		var reached := _reachable()
-		if reached.size() == CELLS * CELLS:
+		if reached.size() == cells * cells:
 			break
 		var opened := false
 		for cell: Vector2i in reached:
@@ -107,8 +129,8 @@ func _generate() -> void:
 					_set_edge(e[0], e[1], Edge.DOOR, 1)
 					opened = true
 	# Hindernisse in den Zellen
-	for x in CELLS:
-		for z in CELLS:
+	for x in cells:
+		for z in cells:
 			var cell := Vector2i(x, z)
 			if _is_center(cell) or _props.has(cell):
 				continue
@@ -116,9 +138,9 @@ func _generate() -> void:
 				var kind := _rng.randi_range(0, 3)
 				var turn := _rng.randf_range(0.0, PI)
 				_props[cell] = [kind, turn]
-				_props[Vector2i(CELLS - 1 - x, CELLS - 1 - z)] = [kind, turn + PI]
-	for x in CELLS:
-		for z in CELLS:
+				_props[Vector2i(cells - 1 - x, cells - 1 - z)] = [kind, turn + PI]
+	for x in cells:
+		for z in cells:
 			var cell := Vector2i(x, z)
 			if not _props.has(cell) and not _is_center(cell):
 				spawn_points.append(cell_center(cell) + Vector3(0, 0.05, 0))
@@ -141,8 +163,8 @@ func _random_edge() -> Edge:
 
 ## Kante samt Spiegelbild setzen.
 func _set_edge(horizontal: bool, at: Vector2i, kind: Edge, side: int) -> void:
-	var mirror := Vector2i(CELLS - 1 - at.x, CELLS - 2 - at.y) if horizontal \
-			else Vector2i(CELLS - 2 - at.x, CELLS - 1 - at.y)
+	var mirror := Vector2i(cells - 1 - at.x, cells - 2 - at.y) if horizontal \
+			else Vector2i(cells - 2 - at.x, cells - 1 - at.y)
 	var list := _h if horizontal else _v
 	list[mirror] = kind
 	list[at] = kind
@@ -182,38 +204,38 @@ func _reachable() -> Dictionary:
 	return seen
 
 
-static func _is_center(cell: Vector2i) -> bool:
-	return cell.x in [5, 6] and cell.y in [5, 6]
+func _is_center(cell: Vector2i) -> bool:
+	return cell.x in [cells / 2 - 1, cells / 2] and cell.y in [cells / 2 - 1, cells / 2]
 
 
-static func cell_center(cell: Vector2i) -> Vector3:
-	return Vector3((cell.x + 0.5) * CELL - HALF_SIZE, 0, (cell.y + 0.5) * CELL - HALF_SIZE)
+func cell_center(cell: Vector2i) -> Vector3:
+	return Vector3((cell.x + 0.5) * CELL - half_size, 0, (cell.y + 0.5) * CELL - half_size)
 
 
-static func cell_of(pos: Vector3) -> Vector2i:
-	return Vector2i(clampi(floori((pos.x + HALF_SIZE) / CELL), 0, CELLS - 1),
-			clampi(floori((pos.z + HALF_SIZE) / CELL), 0, CELLS - 1))
+func cell_of(pos: Vector3) -> Vector2i:
+	return Vector2i(clampi(floori((pos.x + half_size) / CELL), 0, cells - 1),
+			clampi(floori((pos.z + half_size) / CELL), 0, cells - 1))
 
 
 ## Mitte der Kante am Boden.
-static func _edge_center(horizontal: bool, at: Vector2i) -> Vector3:
+func _edge_center(horizontal: bool, at: Vector2i) -> Vector3:
 	return cell_center(at) + (Vector3(0, 0, CELL / 2.0) if horizontal else Vector3(CELL / 2.0, 0, 0))
 
 
 # --- Wegenetz (für Testbots) --------------------------------------------------------------
 
 func _build_graph() -> void:
-	for x in CELLS:
-		for z in CELLS:
+	for x in cells:
+		for z in cells:
 			var c := cell_center(Vector2i(x, z))
-			_astar.add_point(z * CELLS + x, Vector2(c.x, c.z))
-	var next_id := CELLS * CELLS
+			_astar.add_point(z * cells + x, Vector2(c.x, c.z))
+	var next_id := cells * cells
 	for horizontal: bool in [false, true]:
 		var list := _h if horizontal else _v
 		for at: Vector2i in list:
 			if not _walkable([horizontal, at]):
 				continue
-			if not horizontal and at in [Vector2i(5, 5), Vector2i(5, 6)]:
+			if not horizontal and at in [Vector2i(cells / 2 - 1, cells / 2 - 1), Vector2i(cells / 2 - 1, cells / 2)]:
 				continue # hier steht eine Rampe
 			var p := _edge_center(horizontal, at)
 			if list[at] == Edge.HALF:
@@ -221,8 +243,8 @@ func _build_graph() -> void:
 				p += Vector3(along, 0, 0) if horizontal else Vector3(0, 0, along)
 			_astar.add_point(next_id, Vector2(p.x, p.z))
 			var b := at + (Vector2i(0, 1) if horizontal else Vector2i(1, 0))
-			_astar.connect_points(next_id, at.y * CELLS + at.x)
-			_astar.connect_points(next_id, b.y * CELLS + b.x)
+			_astar.connect_points(next_id, at.y * cells + at.x)
+			_astar.connect_points(next_id, b.y * cells + b.x)
 			next_id += 1
 
 
@@ -230,7 +252,7 @@ func _build_graph() -> void:
 func next_waypoint(from: Vector3, to: Vector3) -> Vector3:
 	var a := cell_of(from)
 	var b := cell_of(to)
-	var path := _astar.get_point_path(a.y * CELLS + a.x, b.y * CELLS + b.x)
+	var path := _astar.get_point_path(a.y * cells + a.x, b.y * cells + b.x)
 	for i in range(1, path.size()):
 		if path[i].distance_to(Vector2(from.x, from.z)) > 0.5:
 			return Vector3(path[i].x, 0, path[i].y)
@@ -240,25 +262,25 @@ func next_waypoint(from: Vector3, to: Vector3) -> Vector3:
 # --- Bauen ------------------------------------------------------------------------------
 
 func _build_floor() -> void:
-	var size := HALF_SIZE * 2.0 + 2.0
+	var size := half_size * 2.0 + 2.0
 	_block(Vector3(0, -0.25, 0), Vector3(size, 0.5, size), "floor")
 	# Leuchtendes Raster auf dem Boden (nur Optik)
-	for i in range(1, CELLS):
-		var p := i * CELL - HALF_SIZE
-		_deco(Vector3(p, 0.01, 0), Vector3(0.05, 0.02, HALF_SIZE * 2.0), "grid")
-		_deco(Vector3(0, 0.01, p), Vector3(HALF_SIZE * 2.0, 0.02, 0.05), "grid")
+	for i in range(1, cells):
+		var p := i * CELL - half_size
+		_deco(Vector3(p, 0.01, 0), Vector3(0.05, 0.02, half_size * 2.0), "grid")
+		_deco(Vector3(0, 0.01, p), Vector3(half_size * 2.0, 0.02, 0.05), "grid")
 
 
 func _build_outer() -> void:
 	for s: float in [-1.0, 1.0]:
-		var p := s * (HALF_SIZE + 0.25)
-		_block(Vector3(p, OUTER_HEIGHT / 2.0, 0), Vector3(0.5, OUTER_HEIGHT, HALF_SIZE * 2.0 + 1.0), "outer")
-		_block(Vector3(0, OUTER_HEIGHT / 2.0, p), Vector3(HALF_SIZE * 2.0 + 1.0, OUTER_HEIGHT, 0.5), "outer")
+		var p := s * (half_size + 0.25)
+		_block(Vector3(p, OUTER_HEIGHT / 2.0, 0), Vector3(0.5, OUTER_HEIGHT, half_size * 2.0 + 1.0), "outer")
+		_block(Vector3(0, OUTER_HEIGHT / 2.0, p), Vector3(half_size * 2.0 + 1.0, OUTER_HEIGHT, 0.5), "outer")
 		for half: float in [-1.0, 1.0]:
-			var c := half * HALF_SIZE / 2.0
+			var c := half * half_size / 2.0
 			for y: float in [0.4, 4.2]:
-				_deco(Vector3(s * HALF_SIZE, y, c), Vector3(0.06, 0.08, HALF_SIZE), _neon_key(Vector3(s, 0, half)))
-				_deco(Vector3(c, y, s * HALF_SIZE), Vector3(HALF_SIZE, 0.08, 0.06), _neon_key(Vector3(half, 0, s)))
+				_deco(Vector3(s * half_size, y, c), Vector3(0.06, 0.08, half_size), _neon_key(Vector3(s, 0, half)))
+				_deco(Vector3(c, y, s * half_size), Vector3(half_size, 0.08, 0.06), _neon_key(Vector3(half, 0, s)))
 
 
 func _build_edges() -> void:
@@ -277,7 +299,7 @@ func _build_edges() -> void:
 				posts[Vector2i(roundi(end.x), roundi(end.z))] = true
 	# Pfosten an den Wandenden, mit Leuchtkappe
 	for p: Vector2i in posts:
-		if maxi(absi(p.x), absi(p.y)) >= int(HALF_SIZE):
+		if maxi(absi(p.x), absi(p.y)) >= int(half_size):
 			continue
 		var pos := Vector3(p.x, 0, p.y)
 		_block(pos + Vector3(0, WALL_HEIGHT / 2.0 + 0.1, 0), Vector3(0.5, WALL_HEIGHT + 0.2, 0.5), "outer")
@@ -381,10 +403,11 @@ func _build_podium() -> void:
 
 
 func _build_lights(parent: Node3D) -> void:
+	var spacing := half_size * 2.0 / 3.0
 	for x in range(-1, 2):
 		for z in range(-1, 2):
 			var light := OmniLight3D.new()
-			light.position = Vector3(x * 24.0, 4.5, z * 24.0)
+			light.position = Vector3(x * spacing, 4.5, z * spacing)
 			light.light_color = NEON[int(_neon_key(light.position).right(1))].lerp(Color.WHITE, 0.2)
 			light.light_energy = 2.2
 			light.omni_range = 20.0
