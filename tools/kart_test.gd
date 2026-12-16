@@ -15,6 +15,7 @@ const OverlayScene := preload("res://ui/round_overlay.tscn")
 const PATH := "user://kart_test_rekorde.json"
 const Track := preload("res://minigames/kartrennen/track.gd")
 const STEP := 1.0 / 60.0
+const KartGame := preload("res://minigames/kartrennen/kartrennen.gd")
 
 var _failed := 0
 var _checks := 0
@@ -37,6 +38,7 @@ func _ready() -> void:
 	# Alle Messwerte gelten für die erste Strecke (die anderen prüft tools/kart_strecken_test.tscn)
 	CmdLine.get_args()["course"] = "0"
 	_test_drift()
+	_test_comeback()
 	_test_lap_timer()
 	_test_cars()
 	await _test_wardrobe()
@@ -75,6 +77,50 @@ func _test_drift() -> void:
 	print("Runde auf der Strecke: ohne Drift %.2f s, mit Drift %.2f s" % [plain_lap, drift_lap])
 	_check(drift_lap < plain_lap, "Driften lohnt sich nicht")
 	_check(drift_lap > plain_lap * 0.8, "Driften ist zu stark")
+
+
+# --- Aufholbonus ----------------------------------------------------------------------------
+
+func _test_comeback() -> void:
+	var start := KartGame.COMEBACK_GAP_START
+	var full := KartGame.COMEBACK_GAP_FULL
+	var top := KartGame.COMEBACK_MAX
+	_check(top > 0.0 and top <= 0.2, "Aufholbonus ungewöhnlich stark: %s" % top)
+	_check(start > 15.0 and start < full, "Aufholbonus: Schwellen unsinnig")
+	for gap: float in [-50.0, 0.0, start, NAN, INF]:
+		_check(KartGame.comeback_bonus(gap) == 0.0, "Aufholbonus bei %s m Rückstand: %s" % [gap, KartGame.comeback_bonus(gap)])
+	_check(is_equal_approx(KartGame.comeback_bonus(full), top) and is_equal_approx(KartGame.comeback_bonus(5000.0), top),
+			"Aufholbonus nicht gedeckelt")
+	var last := 0.0
+	var smooth := true
+	for i in 101:
+		var bonus := KartGame.comeback_bonus(lerpf(start, full, i / 100.0))
+		smooth = smooth and bonus >= last and bonus - last < top * 0.03
+		last = bonus
+	_check(smooth, "Aufholbonus steigt nicht sanft")
+	# Im Kart: Ein Konkurrent 400 m voraus -> schneller; der Führende wird nie gebremst
+	var leader := _top_speed({})
+	var behind := _top_speed({ 77: 400.0 })
+	print("Höchsttempo vorn %.2f m/s, 400 m zurück %.2f m/s" % [leader, behind])
+	_check(is_equal_approx(snappedf(leader, 0.01), KartGame.MAX_SPEED), "Führender nicht bei Höchsttempo: %.2f" % leader)
+	_check(absf(behind - KartGame.MAX_SPEED * (1.0 + top)) < 0.05, "Aufholbonus wirkt nicht: %.2f" % behind)
+
+
+## Höchsttempo nach 6 s Vollgas geradeaus; others: Fortschritt anderer Karts (eigener ist 0)
+func _top_speed(others: Dictionary) -> float:
+	var game := _new_game()
+	var field := OpenField.new()
+	field.boost_spots.clear()
+	game.set("_track", field)
+	var progress: Dictionary = game.get("_progress")
+	progress.merge(others)
+	_press(true, 0.0, false)
+	for i in 360:
+		game.call("_drive", STEP)
+	_press(false, 0.0, false)
+	var speed: float = game.get("_speed")
+	game.free()
+	return speed
 
 
 func _new_game() -> Node:
@@ -351,9 +397,12 @@ func _test_race() -> void:
 		ended_at = game.get("_time")
 	_check(is_equal_approx(snappedf(ended_at - first_at, 0.1), 30.0), "Rennen endet %.2f s nach dem Ersten" % (ended_at - first_at))
 	_check((game.get("_finish_order") as Array) == [2], "Zieleinlauf: %s" % [game.get("_finish_order")])
+	# S3 liegt weit zurück und fährt mit Aufholbonus: Seine Runden zählen nicht für die Bestenliste
 	var entries: Array = Highscores.new(PATH).get_board("kartrennen")
-	_check(entries.size() == 2 and entries[0]["name"] == "S2" and absf(entries[0]["value"] - 26.0) < 0.1
-			and entries[1]["name"] == "S3" and entries[1]["value"] > 50.0, "Bestenliste: %s" % [entries])
+	_check(entries.size() == 1 and entries[0]["name"] == "S2" and absf(entries[0]["value"] - 26.0) < 0.1,
+			"Bestenliste: %s" % [entries])
+	_check((game.get("_sv_comeback_race") as Dictionary).keys() == [3], "Aufholbonus falsch vermerkt: %s"
+			% [game.get("_sv_comeback_race")])
 	_check(Highscores.new(PATH).get_record("kartrennen")["name"] == "Alt", "alter Rekord verloren")
 	# So kommt es beim Client an
 	var sent: Dictionary = bytes_to_var(var_to_bytes(GameManager._get_state()))
@@ -373,7 +422,7 @@ func _test_race() -> void:
 	GameManager._set_phase(GameManager.Phase.STANDINGS)
 	GameManager._start_round()
 	await get_tree().process_frame
-	_check(GameManager.board["entries"].size() == 2 and not GameManager.board["entries"][0].has("new"), "Liste fehlt beim Laden")
+	_check(GameManager.board["entries"].size() == 1 and not GameManager.board["entries"][0].has("new"), "Liste fehlt beim Laden")
 	game = GameManager.minigame
 	_check(game.call("_lap_record").get("name") == "S2", "Rundenrekord im Rennen fehlt")
 	game.report_board(2, 5.0)
@@ -388,7 +437,7 @@ func _test_race() -> void:
 	GameManager._set_phase(GameManager.Phase.PLAYING)
 	game.call("force_finish")
 	entries = Highscores.new(PATH).get_board("kartrennen")
-	_check(entries.size() == 2 and entries[0] == { "value": 25.5, "name": "S2", "date": entries[0]["date"] }, "nach dem zweiten Rennen: %s" % [entries])
+	_check(entries.size() == 1 and entries[0] == { "value": 25.5, "name": "S2", "date": entries[0]["date"] }, "nach dem zweiten Rennen: %s" % [entries])
 	# Mutation „Verdrehte Steuerung“: eine Runde, keine Rekorde
 	CmdLine.get_args()["mutation"] = "verdreht"
 	GameManager._set_phase(GameManager.Phase.STANDINGS)

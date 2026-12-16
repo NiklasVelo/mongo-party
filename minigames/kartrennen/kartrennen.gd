@@ -7,6 +7,7 @@ extends Minigame
 ## Rempler: Der Server rechnet mit der Rammphysik (minigames/shared/ram_physics.gd), wer wen rammt,
 ## und schickt jedem Fahrer seine Tempoänderung (Schub nach vorn/hinten aufs Tempo, zur Seite als
 ## Rutschen, nach oben als Hüpfer).
+## Aufholbonus (Gummiband): Wer weit hinter dem Führenden liegt, fährt etwas schneller (COMEBACK_…).
 
 const Track := preload("res://minigames/kartrennen/track.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
@@ -70,6 +71,19 @@ const DRAFT_CHARGE := 1.2
 const DRAFT_TOP := 1.12
 const DRAFT_BOOST := 0.9
 const KART_RADIUS := 0.95
+## Aufholbonus (Gummiband): Wer hinter dem Führenden liegt, bekommt mehr Höchsttempo und
+## Beschleunigung, je nach Rückstand in Metern Fahrstrecke (sanft ansteigend, gedeckelt). Der
+## Führende wird nie gebremst. Der Rückstand kommt aus dem Fortschritt, den der Server an alle
+## schickt; jeder rechnet damit sein eigenes Kart (comeback_bonus).
+const COMEBACK_ENABLED := true
+## Unter diesem Rückstand (m) gibt es nichts (enges Duell, Startaufstellung mit 12 ca. 15 m)
+const COMEBACK_GAP_START := 20.0
+## Ab diesem Rückstand (m, ca. 8 s bei vollem Tempo) gibt es den vollen Bonus
+const COMEBACK_GAP_FULL := 200.0
+## Voller Bonus: so viel mehr Höchsttempo und Beschleunigung (0.15 = +15 %)
+const COMEBACK_MAX := 0.15
+## Ab so viel Bonus zählt eine Runde nicht für „Schnellste Runde“ und das Rennen nicht für den Rekord
+const COMEBACK_RECORD_LIMIT := 0.02
 ## Rempler: So schnell (1/s) baut sich das Rutschen zur Seite ab, so schwer zieht es den Hüpfer zurück
 const KNOCK_DECAY := 2.4
 const HOP_GRAVITY := 22.0
@@ -107,6 +121,7 @@ var _knock := Vector2.ZERO # Rutschen nach einem Rempler (m/s, Welt)
 var _hop := 0.0 # Höhe über der Fahrbahn nach einem Rempler
 var _hop_vel := 0.0
 var _draft := 0.0 # 0..1 Windschatten-Ladung
+var _comeback := 0.0 # aktueller Aufholbonus des eigenen Karts (0..COMEBACK_MAX)
 var _hint := -1
 var _send_timer := 0.0
 var _horns: Dictionary = {} # id -> AudioStreamPlayer3D der letzten Hupe
@@ -136,6 +151,8 @@ var _broadcast_timer := 0.0
 var _rams := RamPhysics.new()
 var _bump_count := 0
 var _sv_rescue_at: Dictionary = {} # id -> Uhrzeit des letzten Zurücksetzens
+var _sv_comeback_race: Dictionary = {} # id -> true: hatte im Rennen Aufholbonus (kein Rekord)
+var _sv_comeback_lap: Dictionary = {} # id -> true: hatte in der laufenden Runde Aufholbonus
 # Alle: Fortschritt/Platz aus Server-Broadcast
 var _progress: Dictionary = {}
 var _laps: Dictionary = {}
@@ -152,6 +169,7 @@ var _status_label: Label
 var _lap_label: Label
 var _place_label: Label
 var _speed_label: Label
+var _comeback_label: Label
 var _center_label: Label
 var _hint_label: Label
 var _board: RichTextLabel
@@ -333,15 +351,18 @@ func _drive(delta: float) -> void:
 	else:
 		_draft = maxf(0.0, _draft - delta * 0.8)
 	# Gas, Bremse, Rollen
+	_comeback = comeback_bonus(_comeback_gap(local_id())) if can_drive else 0.0
 	var top := MAX_SPEED * (OFFROAD_FACTOR if offroad and _boost <= 0.0 else 1.0) * (BOOST_FACTOR if _boost > 0.0 else 1.0)
+	top *= 1.0 + _comeback
+	var accel := ACCEL * (1.0 + _comeback)
 	if in_draft:
 		top *= DRAFT_TOP
 	if _drifting:
 		top *= DRIFT_SPEED
 	if _boost > 0.0:
-		_speed = move_toward(_speed, top, ACCEL * 2.5 * delta)
+		_speed = move_toward(_speed, top, accel * 2.5 * delta)
 	elif throttle > 0.0:
-		_speed = move_toward(_speed, top * throttle, ACCEL * delta) if _speed < top * throttle else _speed
+		_speed = move_toward(_speed, top * throttle, accel * delta) if _speed < top * throttle else _speed
 	elif throttle < 0.0:
 		_speed = move_toward(_speed, -REVERSE_MAX, (BRAKE if _speed > 0.0 else ACCEL * 0.6) * delta)
 	else:
@@ -434,6 +455,25 @@ func _drive(delta: float) -> void:
 			_store_state(local_id(), state)
 		else:
 			rpc_server(&"_rpc_state", state)
+
+
+## Aufholbonus für einen Rückstand in Metern: 0 bis COMEBACK_GAP_START, dann sanft steigend
+## bis COMEBACK_MAX ab COMEBACK_GAP_FULL. Reine Funktion (tools/kart_test.tscn prüft sie).
+static func comeback_bonus(gap: float) -> float:
+	if not COMEBACK_ENABLED or not is_finite(gap):
+		return 0.0
+	return COMEBACK_MAX * smoothstep(COMEBACK_GAP_START, COMEBACK_GAP_FULL, gap)
+
+
+## Rückstand (m Fahrstrecke) eines Karts auf den Führenden, aus dem Fortschritt vom Server.
+## Wer im Ziel ist, hat keinen Rückstand mehr.
+func _comeback_gap(id: int) -> float:
+	if _finish_order.has(id) or not _progress.has(id):
+		return 0.0
+	var best := -INF
+	for other: int in _progress:
+		best = maxf(best, _progress[other])
+	return maxf(0.0, best - float(_progress[id]))
 
 
 ## Bot: zielt auf einen Punkt ein Stück voraus. Rückgabe: (Gas, Lenkung).
@@ -568,7 +608,8 @@ func _server_tick(delta: float) -> void:
 		_server_rescue(id, p)
 		var old: int = _sv_hint[id]
 		var idx := _track.nearest(Vector2(p.x, p.z), old)
-		if old > n * 0.75 and idx < n * 0.25:
+		var crossed := old > n * 0.75 and idx < n * 0.25 # über die Ziellinie
+		if crossed:
 			_sv_lap[id] += 1
 		elif old < n * 0.25 and idx > n * 0.75:
 			_sv_lap[id] -= 1
@@ -578,9 +619,12 @@ func _server_tick(delta: float) -> void:
 			if lap_time > 0.0:
 				_on_lap(id, lap_time)
 				rpc_clients(&"_rpc_lap", id, lap_time)
+		if crossed:
+			_sv_comeback_lap.erase(id) # neue Runde, neue Chance auf „Schnellste Runde“
 		# Genauer als der Stützpunkt, sonst wären dicht beieinander Fahrende gleichauf
 		_sv_progress[id] = _sv_lap[id] * _track.length + _track.cum[idx] \
 				+ (Vector2(p.x, p.z) - _track.points[idx]).dot(_track.tangents[idx])
+		_sv_mark_comeback(id)
 		if _running and _sv_lap[id] >= _lap_count and not _is_closed():
 			_finish_order.append(id)
 			_finish_times[id] = _time
@@ -601,6 +645,19 @@ func _server_tick(delta: float) -> void:
 	if _running:
 		_server_rams(delta)
 		_check_end()
+
+
+## Server: Wer gerade spürbar Aufholbonus hat (gleiche Rechnung wie beim Fahrer, aus dem
+## Fortschritt des Servers), dessen Runde und Rennen zählen nicht für die ewigen Rekorde.
+func _sv_mark_comeback(id: int) -> void:
+	if not _running or _finish_order.has(id):
+		return
+	var best := -INF
+	for other: int in _sv_progress:
+		best = maxf(best, _sv_progress[other])
+	if comeback_bonus(best - float(_sv_progress[id])) >= COMEBACK_RECORD_LIMIT:
+		_sv_comeback_race[id] = true
+		_sv_comeback_lap[id] = true
 
 
 ## Rempler aus den gemeldeten Zuständen (nur Server); wer schon im Ziel ist, fährt außer Konkurrenz.
@@ -736,7 +793,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 func _on_finished(id: int, place: int, time: float) -> void:
-	if not _mixed_up:
+	if not _mixed_up and not _sv_comeback_race.has(id):
 		report_record([id], time) # tut nur auf dem Server etwas
 	_finish_times[id] = time
 	if not _finish_order.has(id):
@@ -754,7 +811,7 @@ func _on_finished(id: int, place: int, time: float) -> void:
 
 ## Jemand hat eine gültige Runde fertig gefahren.
 func _on_lap(id: int, time: float) -> void:
-	if not _mixed_up:
+	if not _mixed_up and not _sv_comeback_lap.has(id):
 		report_board(id, time) # tut nur auf dem Server etwas
 	var record_before := _lap_record()
 	if time < _race_best_lap["value"]:
@@ -905,6 +962,8 @@ func _update_hud(delta: float) -> void:
 	_lap_label.text = _lap_text()
 	_place_label.text = ("%d." % _place_of(local_id())) if own else ""
 	_speed_label.text = ("%d km/h" % roundi(absf(_speed) * 3.6)) if own else ""
+	# Ganz kleine Boni nicht anzeigen, sonst flackert die Zeile an der Schwelle
+	_comeback_label.text = ("Aufholbonus +%d %%" % roundi(_comeback * 100.0)) if own and _comeback >= 0.01 else ""
 	# Rangliste
 	var ids: Array = _karts.keys()
 	ids.sort_custom(func(a: int, b: int) -> bool: return _place_of(a) < _place_of(b))
@@ -955,6 +1014,12 @@ func _build_hud() -> void:
 	_speed_label.custom_minimum_size = Vector2(230, 0)
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hud.add_child(_speed_label)
+	_comeback_label = _label(20, Color(0.55, 1.0, 0.6))
+	_comeback_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_comeback_label.position = Vector2(-260, -100)
+	_comeback_label.custom_minimum_size = Vector2(230, 0)
+	_comeback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hud.add_child(_comeback_label)
 	_center_label = _label(54, Color(1, 0.9, 0.4))
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-500, -170)
