@@ -94,17 +94,21 @@ func _put(game: Game, id: int, pos: Vector3, yaw := 0.0) -> void:
 	sub["shown_yaw"] = yaw
 
 
-## Eine Stelle ohne Felsen in der Nähe (für Tests, die freies Wasser brauchen).
+## Eine Stelle für Tests, die freies Wasser brauchen: Die Strecken von dort near Meter nach vorn (-Z)
+## und nach rechts (+X) halten Abstand zu allen Felsen und zum Rand (auch im kleinen Becken).
 func _free_spot(game: Game, near: float) -> Vector3:
-	for ring in 12:
+	for ring in 14:
 		for k in 24:
 			var angle := TAU * k / 24.0
-			var pos := Vector3(sin(angle), 0, cos(angle)) * (4.0 + ring * 3.0)
+			var pos := Vector3(sin(angle), 0, cos(angle)) * (ring * 2.5)
 			var ok := true
-			for rock: Array in game._rocks:
-				if Rules.flat(pos).distance_to(Rules.flat(rock[0])) < float(rock[1]) + near:
-					ok = false
-					break
+			for step in int(near) + 1:
+				for point: Vector3 in [pos + Vector3(0, 0, -step), pos + Vector3(step, 0, 0)]:
+					if Rules.flat(point).length() > game._arena - 5.0:
+						ok = false
+					for rock: Array in game._rocks:
+						if ok and Rules.flat(point).distance_to(Rules.flat(rock[0])) < float(rock[1]) + 4.0:
+							ok = false
 			if ok:
 				return pos
 	return Vector3.INF
@@ -126,13 +130,34 @@ func _test_info() -> void:
 
 
 func _test_arena() -> void:
+	var last_arena := 0.0
+	var last_rocks := 0
 	for count in range(1, 13):
 		var arena := Rules.arena_radius(count)
+		# Becken wächst mit der Spielerzahl, die Fläche je Spieler bleibt ähnlich
+		_check(arena >= last_arena and (count < 3 or arena > last_arena), "Becken wächst nicht (%d Spieler)" % count)
+		last_arena = arena
+		var per_player := PI * arena * arena / maxi(2, count)
+		_check(per_player > 900.0 and per_player < 1600.0, "%d Spieler: %d m² je Spieler" % [count, int(per_player)])
 		var spawns := Rules.spawn_points(count, arena)
 		_check(spawns.size() == count, "%d Startplätze" % count)
+		if count == 2:
+			# Zu zweit erreicht ein Ping vom Startplatz das andere Boot
+			_check((spawns[0][0] as Vector3).distance_to(spawns[1][0]) < Rules.PING_RANGE, "Zu zweit zu weit auseinander")
 		var rocks := Rules.make_rocks(4242 + count, count, arena)
-		_check(rocks.size() >= Rules.ROCK_BASE, "%d Spieler: nur %d Felsen" % [count, rocks.size()])
+		_check(rocks.size() == Rules.rock_count(arena), "%d Spieler: nur %d von %d Felsen" % [count, rocks.size(), Rules.rock_count(arena)])
+		_check(rocks.size() >= last_rocks, "Weniger Felsen bei mehr Spielern (%d)" % count)
+		last_rocks = rocks.size()
 		_check(Rules.make_rocks(4242 + count, count, arena) == rocks, "Felsen hängen nicht nur an der Saat")
+		_check(Rules.make_rocks(4243 + count, count, arena) != rocks, "Andere Saat, gleiche Felsen")
+		# Mit vielen Saaten: alle Felsen gesetzt, keiner auf einem Start- oder Wiederauftauch-Platz
+		for seed_value in range(100, 140):
+			var some := Rules.make_rocks(seed_value * 7919, count, arena)
+			_check(some.size() == Rules.rock_count(arena), "Saat %d, %d Spieler: nur %d Felsen" % [seed_value, count, some.size()])
+			for place: Array in spawns + Rules.spawn_points(maxi(count, 6), arena):
+				for rock: Array in some:
+					_check((place[0] as Vector3).distance_to(rock[0]) > Rules.rock_radius(rock) + Rules.HALF_LENGTH + Rules.HULL_RADIUS + 2.0,
+						"Saat %d: Fels zu nah an einem Startplatz (%d Spieler)" % [seed_value, count])
 		var places: Array = spawns + Rules.spawn_points(maxi(count, 6), arena)
 		for i in spawns.size():
 			var pos: Vector3 = spawns[i][0]
@@ -263,6 +288,7 @@ func _test_torpedo() -> void:
 	var game := _start(2)
 	await _physics(2)
 	var spot := _free_spot(game, 14.0)
+	_check(spot.is_finite(), "kein freies Wasser gefunden")
 	_put(game, 1, spot, 0.0)
 	_put(game, 2, spot + Vector3(0, 0, -9), PI / 2.0)
 	_check(game._server_fire(1), "Torpedo nicht abgefeuert")
@@ -443,6 +469,7 @@ func _test_bot() -> void:
 	await _physics(2)
 	game._bot = true
 	var spot := _free_spot(game, 16.0)
+	_check(spot.is_finite(), "kein freies Wasser gefunden")
 	_put(game, 1, spot, 0.0)
 	_put(game, 2, spot + Vector3(0, 0, -14), 0.0)
 	game._bot_think = 0.0

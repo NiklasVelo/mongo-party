@@ -1269,8 +1269,14 @@ Sonar-Pings. Jeder Ping zeigt einem kurz die Karte, verrät aber auch die eigene
 „Leck im U-Boot“ nur das Wort U-Boot gemein: dort läuft man zu Fuß durch ein sinkendes Boot, hier
 fährt jeder sein eigenes.
 
-- **Becken:** rund, Radius 34 m + 3 m je Spieler, mit 6 + Spielerzahl Felssäulen (aus einer Saat der
-  Spieler-IDs, auf allen Rechnern gleich; nie auf Start- oder Wiederauftauch-Plätzen). Der Rand ist
+- **Becken:** rund, Radius 20 m + 4,5 m je Spieler (29 m zu zweit, 47 m bei 6, 74 m bei 12), also
+  etwa 1200 m² je Spieler: Kleine Runden sind eng, zu zweit liegen die Startplätze näher als die
+  Ping-Reichweite; große Runden haben Platz. Felssäulen: 4 + eine je 900 m² (7 zu zweit, 23 bei 12),
+  aus einer Saat der Spieler-IDs. Die Größe hängt nur an der Spielerzahl, die alle Rechner kennen,
+  also baut jeder dasselbe Becken. Startplätze liegen gleichmäßig auf einem Ring (72 % des Radius),
+  Felsen halten Abstand zu allen Start- und Wiederauftauch-Plätzen (`Rules.arena_radius`,
+  `Rules.rock_count`, `Rules.make_rocks`; Test `_test_arena` mit 1–12 Spielern und vielen Saaten).
+  Idee zur Größe: bscjannis. Der Rand ist
   ein schwach rot glimmender Bojen-Ring. Umgebung fast schwarz, dichter Nebel; nur das eigene Boot hat
   einen Scheinwerfer (ca. 16 m) und ein schwaches Licht rundum. Schwebeteilchen („Meeresschnee“)
   zeigen die eigene Bewegung.

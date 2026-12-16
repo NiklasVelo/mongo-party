@@ -5,13 +5,17 @@ extends RefCounted
 ##
 ## Richtungen wie in Godot: Gier (yaw) 0 = Bug zeigt nach -Z, positive Gier dreht nach links.
 
-# Becken
-const ARENA_BASE := 34.0
-const ARENA_PER_PLAYER := 3.0
+# Becken: wächst mit der Spielerzahl, die Fläche je Spieler bleibt etwa gleich (rund 1200 m²).
+# Zu zweit (29 m) liegen sich die Startplätze näher gegenüber als die Ping-Reichweite, man findet
+# sich also schnell; mit 12 Spielern (74 m) ist Platz zum Ausweichen.
+const ARENA_BASE := 20.0
+const ARENA_PER_PLAYER := 4.5
 ## Startplätze liegen auf diesem Anteil des Beckenradius
 const SPAWN_SHARE := 0.72
-## Felsen: so viele plus einer je Spieler, Radius zufällig dazwischen
-const ROCK_BASE := 6
+## Felsen: so viele plus einer je ROCK_AREA m² Beckenfläche (gleich dicht in jeder Größe),
+## Radius zufällig dazwischen
+const ROCK_BASE := 4
+const ROCK_AREA := 900.0
 const ROCK_MIN := 1.6
 const ROCK_MAX := 3.4
 ## So viel Platz lassen Felsen um Startplätze und untereinander
@@ -59,8 +63,14 @@ const RESPAWN_TIME := 3.0
 const SHIELD_TIME := 2.0
 
 
+## Beckenradius für so viele Spieler. Hängt nur an der Spielerzahl, die alle Rechner gleich kennen.
 static func arena_radius(player_count: int) -> float:
 	return ARENA_BASE + ARENA_PER_PLAYER * maxi(2, player_count)
+
+
+## So viele Felsen will make_rocks in einem Becken dieser Größe setzen.
+static func rock_count(arena: float) -> int:
+	return ROCK_BASE + roundi(PI * arena * arena / ROCK_AREA)
 
 
 static func forward(yaw: float) -> Vector3:
@@ -88,9 +98,9 @@ static func make_rocks(seed_value: int, player_count: int, arena: float) -> Arra
 	rng.seed = seed_value
 	var spawns := spawn_points(player_count, arena) + spawn_points(maxi(player_count, 6), arena)
 	var rocks: Array = []
-	var wanted := ROCK_BASE + player_count
+	var wanted := rock_count(arena)
 	var tries := 0
-	while rocks.size() < wanted and tries < 600:
+	while rocks.size() < wanted and tries < 2000:
 		tries += 1
 		var r := rng.randf_range(ROCK_MIN, ROCK_MAX)
 		var angle := rng.randf() * TAU
