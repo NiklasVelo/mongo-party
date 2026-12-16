@@ -766,7 +766,7 @@ für Mongo Party angepasst.
   (12 s; die Ansagen der anderen sind erst sichtbar, wenn alle angesagt haben). Dann wird reihum
   gespielt, 15 s pro Zug; wer den Stich gewinnt, spielt den nächsten an. Die erste Runde beginnt der
   erste Platz, jede weitere der nächste.
-- **Karten** (`card_deck.gd`, 76 Stück, `COUNTS`): Gelb, Violett, Grün und Schwarz je 1–14,
+- **Karten** (`card_deck.gd`, 74 Stück, `COUNTS`): Gelb, Violett, Grün und Schwarz je 1–14,
   Schwarz ist Trumpf. Bedienpflicht für Zahlen; Sonderkarten gehen immer. Sonderkarten:
   Pirat (5×) schlägt jede Zahl und die Meerjungfrau, der erste gewinnt. Meerjungfrau (2×)
   schlägt jede Zahl und den Skull King, verliert gegen den Piraten (liegen alle drei im Stich,
@@ -776,8 +776,7 @@ für Mongo Party angepasst.
   Kraken: Die zuletzt gespielte der beiden gilt. Weiße Fahne (4×) verliert immer. Meuterei (2×)
   dreht den Stich um: Fahnen vorn, kleine Zahlen und Abwürfe schlagen große, Skull King und Piraten
   hinten; sie selbst gewinnt nie. Papagei (2×) wiederholt die Karte davor (als erste Karte:
-  Fahne). Pulverfass (2×) lässt den Stich doppelt zählen, außer ein Pirat liegt darin; es gewinnt
-  selbst nie. Bei Gleichstand gewinnt die zuerst gespielte Karte.
+  Fahne). Bei Gleichstand gewinnt die zuerst gespielte Karte.
   Früher fehlten Meerjungfrau, Skull King, Wal und Kraken im Deck ganz; es gab nur „Kapitäne“
   (jetzt Pirat, intern `PIRATE`).
 - **Punkte je Runde:** Ansage getroffen 10 + 5 je Stich, daneben −5 je Stich Abweichung. Wer

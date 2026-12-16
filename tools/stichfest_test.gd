@@ -1,9 +1,9 @@
 extends Node
 ## Test von Stichfest ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/stichfest_test.tscn
-## Prüft Deck und Regeln (Bedienpflicht, Trumpf, Pirat, Fahne, Meuterei, Papagei, Pulverfass,
-## Punkte), einen ganzen Ablauf im Host-Modus mit Wertung durch den Server, ungültige Eingaben,
-## geheime Ansagen, Abgänge, Zeitablauf und ob die Anzeige mit 12 Spielern ins Bild passt.
+## Prüft Deck und Regeln (Bedienpflicht, Trumpf, Pirat, Fahne, Meuterei, Papagei, Punkte,
+## kein Pulverfass mehr), einen ganzen Ablauf im Host-Modus mit Wertung durch den Server,
+## ungültige Eingaben, geheime Ansagen, Abgänge, Zeitablauf und ob die Anzeige mit 12 Spielern ins Bild passt.
 ## Dazu die Anzeige-Hilfen: Leuchten (gewinnende Tischkarte, Handkarten, die gewinnen würden) gegen
 ## die echte Stichwertung, Tooltips in Hand und Tisch und die Frage bei der Ansage.
 ## Endet mit 0 (alles gut) oder 1.
@@ -70,12 +70,12 @@ func _test_deck() -> void:
 		_check(not ids.has(card["id"]), "Karte doppelt: " + card["id"])
 		ids[card["id"]] = true
 		_check(CardDeck.card_name(card) != "Karte" and CardDeck.card_hint(card) != "", "Karte ohne Namen: %s" % card)
-	_check(deck.size() == 4 * 14 + 20 and CardDeck.MAX_VALUE == 14, "Deck hat %d Karten" % deck.size())
+	_check(deck.size() == 4 * 14 + 18 and CardDeck.MAX_VALUE == 14, "Deck hat %d Karten" % deck.size())
 	var counts := {}
 	for card in deck:
 		counts[card["type"]] = int(counts.get(card["type"], 0)) + 1
 	var want := { "number": 56, "pirate": 5, "mermaid": 2, "skull_king": 1, "whale": 1, "kraken": 1,
-			"flag": 4, "mutiny": 2, "parrot": 2, "powder_keg": 2 }
+			"flag": 4, "mutiny": 2, "parrot": 2 }
 	_check(counts == want, "Zusammensetzung falsch: %s" % counts)
 	# Jede Sonderkarte kommt beim Mischen vor (über viele Runden aus der Saat der Runde)
 	var seen_types := {}
@@ -135,7 +135,7 @@ func _test_rules() -> void:
 	_check(_winner([_n("yellow", 5), _n("black", 1), _n("yellow", 13)]) == 2, "Trumpf sticht nicht")
 	_check(_winner([_n("black", 13), _s(CardDeck.PIRATE, 0), _s(CardDeck.PIRATE, 1)]) == 2, "erster Pirat gewinnt nicht")
 	_check(_winner([_s(CardDeck.FLAG), _n("purple", 2)]) == 2, "Fahne gewinnt")
-	_check(_winner([_s(CardDeck.FLAG, 0), _s(CardDeck.FLAG, 1), _s(CardDeck.POWDER_KEG)]) == 1,
+	_check(_winner([_s(CardDeck.FLAG, 0), _s(CardDeck.FLAG, 1), _s(CardDeck.FLAG, 2)]) == 1,
 			"lauter Fahnen: Anspieler gewinnt nicht")
 	_check(CardDeck.led_color(_trick([_s(CardDeck.FLAG), _n("green", 4), _n("yellow", 9)])) == "green",
 			"Farbe nach Fahne falsch")
@@ -155,11 +155,15 @@ func _test_rules() -> void:
 			"Papagei übernimmt die Karte nicht")
 	_check(_trick([_s(CardDeck.PARROT)])[0]["effective"]["type"] == CardDeck.FLAG, "Papagei als erste Karte keine Fahne")
 	_check(_winner([_n("green", 3), _n("green", 11), _s(CardDeck.PARROT)]) == 2, "Papagei auf Zahl schlägt Original")
-	# Pulverfass
-	_check(CardDeck.evaluate(_trick([_n("green", 3), _s(CardDeck.POWDER_KEG)]))["double"], "Pulverfass zählt nicht doppelt")
-	_check(not CardDeck.evaluate(_trick([_s(CardDeck.POWDER_KEG), _s(CardDeck.PIRATE)]))["double"],
-			"Pulverfass trotz Pirat doppelt")
-	_check(_winner([_s(CardDeck.POWDER_KEG), _n("green", 1)]) == 2, "Pulverfass gewinnt")
+	# Das Pulverfass (Stich zählt doppelt) ist ganz entfernt (Wunsch Niklas): weder im Deck noch in
+	# der Wertung, jeder gewonnene Stich zählt genau einmal.
+	for card in CardDeck.create_deck():
+		_check(not String(card["type"]).contains("powder") and not String(card["id"]).contains("powder"),
+				"Pulverfass noch im Deck: %s" % card)
+	var deck_script: GDScript = CardDeck
+	_check(not deck_script.get_script_constant_map().has("POWDER_KEG"), "Konstante POWDER_KEG gibt es noch")
+	_check(not CardDeck.evaluate(_trick([_n("green", 3), _n("green", 9)])).has("double"),
+			"Wertung kennt noch doppelte Stiche")
 
 
 func _bonus(cards: Array) -> int:
@@ -198,7 +202,7 @@ func _test_new_cards() -> void:
 	_check(_bonus([_n("black", 14), _n("green", 1), _s(CardDeck.MUTINY)]) == 20, "14-Bonus bei Meuterei fehlt")
 	# Kraken: Stich zählt für niemanden, wer ihn gewonnen hätte, spielt an
 	var voided := CardDeck.evaluate(_trick([_n("green", 3), kraken, _n("green", 9)]))
-	_check(voided["void"] and voided["winner"] == 3 and voided["bonus"] == 0 and not voided["double"], "Kraken: %s" % voided)
+	_check(voided["void"] and voided["winner"] == 3 and voided["bonus"] == 0, "Kraken: %s" % voided)
 	_check(CardDeck.evaluate(_trick([_n("green", 14), kraken]))["bonus"] == 0, "Bonus im Kraken-Stich")
 	# Wal: Sonderkarten sind Fahnen, die höchste Zahl gewinnt, egal welche Farbe
 	var whale_trick := CardDeck.evaluate(_trick([_n("green", 12), king, whale, _n("yellow", 13), _n("black", 2)]))
@@ -374,7 +378,7 @@ func _test_full_game() -> void:
 			_check(_game._trick_pause > 0.0, "Stich wird nicht ausgewertet")
 			var result := CardDeck.evaluate(_game._trick)
 			if not result["void"]:
-				tricks[result["winner"]] += 2 if result["double"] else 1
+				tricks[result["winner"]] += 1
 				bonus[result["winner"]] += result["bonus"]
 			_check(_game._starter == result["winner"], "Gewinner spielt nicht an")
 			_check(_game._table_cards.get_child_count() == 3, "Karten liegen nicht auf dem Tisch")
