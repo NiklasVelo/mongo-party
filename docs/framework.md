@@ -508,7 +508,7 @@ Movie-Maker sie vor dem ersten Skript liest. Ein Clip größer als 600 KB lässt
 
 ### Vorschauvideos vom Server
 
-Besser aufgelöste Videos (1280×720, 60 Bilder/s, ~3 MB je 6 s) stecken nicht im Release, sondern liegen auf
+Besser aufgelöste Videos (1280×720, 30 Bilder/s, ~2 MB je 6 s) stecken nicht im Release, sondern liegen auf
 dem Spielserver. Der Ladescreen nimmt sie, sobald sie im Cache sind; vorher, offline oder bei einem Server
 ohne Videos läuft alles wie oben (Clip aus dem Spiel, sonst Menübild). Server-Seite, Veröffentlichen und
 Rendern: [`docs/release.md`](release.md#vorschauvideos-vom-server).

@@ -1,24 +1,25 @@
 #!/bin/bash
-# Rendert Vorschauvideos für den Server: 1280×720, 60 Bilder/s, Ogg Theora (docs/release.md,
+# Rendert Vorschauvideos für den Server: 1280×720, 30 Bilder/s, Ogg Theora (docs/release.md,
 # „Vorschauvideos vom Server“). Ablauf wie die Lade-Clips (tools/lade_clips.sh): Bots spielen eine echte
 # Runde, ab einer festen Startzeit wird eine feste Länge aufgenommen; die Liste mit Bots und Startzeit je
 # Minispiel steht in tools/lade_clips.sh.
 #
 # Aufruf (im Projektordner, Godot 4.7.2 als „godot“ im PATH):
 #   tools/render_preview.sh sumo_ring flieger/flak     einzelne Minispiele (MINISPIEL[/MUTATION])
-#   tools/render_preview.sh                            alle aus der Liste (mit Software-Grafik ~3 min je Video)
+#   tools/render_preview.sh                            alle aus der Liste (mit Software-Grafik ~2 min je Video)
 # Ergebnis: build/vorschau/<id>.ogv bzw. <id>-<Mutation>.ogv, veröffentlichen mit
 #   tools/vorschau_veroeffentlichen.sh build/vorschau
 #
 # Ohne Grafikkarte (Server): vorher tools/software_grafik.sh ORDNER, dann GL=ORDNER/gl.sh setzen.
-# Software-Grafik zeichnet nur rund 7 Bilder/s. Damit der Film trotzdem 60 echte Bilder je Sekunde hat,
+# Software-Grafik zeichnet nur rund 7 Bilder/s. Damit der Film trotzdem 30 echte Bilder je Sekunde hat,
 # läuft das Spiel in Zeitlupe: libfaketime lässt die Uhr aller Spiel-Prozesse ZEITLUPE-mal langsamer
 # laufen (das Netz merkt davon nichts, alle laufen gleich langsam). libfaketime holt das Skript ohne root
 # aus Debian, wenn FAKETIME_LIB nicht gesetzt ist.
 #
 # Umgebung: ZIEL (Standard build/vorschau), DAUER (Sekunden, Standard 6), QUALITAET (Theora 0–1, Standard
-#           0.3), ZEITLUPE (Standard 10 mit GL, sonst 1 = Echtzeit mit Grafikkarte), PORT, FAKETIME_LIB,
-#           AUFLOESUNG und FPS (Standard 1280x720 und 60).
+#           0.3), ZEITLUPE (Standard 6 mit GL, sonst 1 = Echtzeit mit Grafikkarte), PORT, FAKETIME_LIB,
+#           AUFLOESUNG und FPS (Standard 1280x720 und 30; Niklas: 30 reicht im kleinen
+#           Feld, Videos ~35 % kleiner und auf schwachen PCs halb so teuer abzuspielen).
 
 cd "$(dirname "$0")/.." || exit 1
 
@@ -26,10 +27,10 @@ export ZIEL=${ZIEL:-build/vorschau}
 export DAUER=${DAUER:-6}
 export QUALITAET=${QUALITAET:-0.3}
 export AUFLOESUNG=${AUFLOESUNG:-1280x720}
-export FPS=${FPS:-60}
+export FPS=${FPS:-30}
 export PORT=${PORT:-47500}
 if [ -n "$GL" ]; then
-	export ZEITLUPE=${ZEITLUPE:-10}
+	export ZEITLUPE=${ZEITLUPE:-6}
 else
 	export ZEITLUPE=${ZEITLUPE:-1}
 fi
