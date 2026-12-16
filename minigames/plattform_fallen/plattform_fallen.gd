@@ -92,18 +92,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_build_tiles()
 	_alive = p_players.duplicate()
 
-	# Startpositionen: Kreis um die Mitte, Blick zur Mitte
-	var positions: Array[Vector3] = []
+	var positions := _spawn_positions(p_players.size())
 	var facings: Array[float] = []
 	for i in p_players.size():
-		var pos := Vector3.ZERO
-		if p_players.size() > 1:
-			var angle := TAU * i / p_players.size()
-			var radius := TILE_SPACING * (_grid_size / 2.0 - 1.5)
-			pos = _tile_center(_nearest_tile(Vector3(cos(angle), 0, sin(angle)) * radius))
-		pos.y = 0.05
-		positions.append(pos)
-		var to_center := -pos
+		var to_center := -positions[i]
 		facings.append(atan2(-to_center.x, -to_center.z) if to_center.length() > 0.1 else 0.0)
 		_spawn[p_players[i]] = [positions[i], facings[i]]
 	_avatars.spawn(p_players, positions, facings)
@@ -195,10 +187,7 @@ func _server_tick(delta: float) -> void:
 	if _elapsed >= RANDOM_FALL_START:
 		_random_timer -= delta
 		if _random_timer <= 0.0:
-			var progress := clampf((_elapsed - RANDOM_FALL_START) / (TIME_LIMIT - RANDOM_FALL_START), 0.0, 1.0)
-			_random_timer = lerpf(RANDOM_FALL_INTERVAL_START, RANDOM_FALL_INTERVAL_END, progress)
-			if _grid_size > 12: # größeres Feld: entsprechend öfter
-				_random_timer *= 144.0 / (_grid_size * _grid_size)
+			_random_timer = random_fall_interval(_elapsed, _grid_size)
 			var intact: Array[int] = []
 			for i in _tile_states.size():
 				if _tile_states[i] == TileState.INTACT:
@@ -451,11 +440,38 @@ func _build_tiles() -> void:
 
 
 ## Kantenlänge des Rasters: 6x6 bei 1-2 Spielern, dann +1 je Spieler bis 12x12 bei 8. Darüber
-## bleibt die Fläche je Spieler gleich (15x15 bei 12).
-func _grid_size_for(player_count: int) -> int:
+## bleibt die Fläche je Spieler gleich (15x15 bei 12). Hängt nur von der Spielerliste ab, die alle
+## Rechner gleich kennen, also bauen alle dasselbe Feld.
+static func _grid_size_for(player_count: int) -> int:
 	if player_count > 8:
 		return roundi(sqrt(18.0 * player_count))
 	return clampi(4 + player_count, MIN_GRID_SIZE + 1, 12)
+
+
+## Abstand der zufälligen Abstürze (nach RANDOM_FALL_START). Die Werte gelten für 12x12; auf
+## kleineren Feldern fallen entsprechend seltener, auf größeren öfter Plattformen, sodass in
+## jeder Größe derselbe Anteil des Felds zufällig wegfällt.
+static func random_fall_interval(elapsed: float, grid_size: int) -> float:
+	var progress := clampf((elapsed - RANDOM_FALL_START) / (TIME_LIMIT - RANDOM_FALL_START), 0.0, 1.0)
+	return lerpf(RANDOM_FALL_INTERVAL_START, RANDOM_FALL_INTERVAL_END, progress) \
+			* 144.0 / (grid_size * grid_size)
+
+
+## Startpositionen: Kreis um die Mitte auf Plattformen der obersten Schicht, ein einzelner
+## Spieler steht in der Mitte (bei gerader Kantenlänge auf einer der vier mittleren Plattformen,
+## nicht im Spalt). Der Radius wächst mit dem Feld, bleibt aber eine Reihe vom Rand weg.
+func _spawn_positions(count: int) -> Array[Vector3]:
+	var positions: Array[Vector3] = []
+	for i in count:
+		var spot := Vector3.ZERO
+		if count > 1:
+			var angle := TAU * i / count
+			var radius := TILE_SPACING * (_grid_size / 2.0 - 1.5)
+			spot = Vector3(cos(angle), 0, sin(angle)) * radius
+		var pos := _tile_center(_nearest_tile(spot))
+		pos.y = 0.05
+		positions.append(pos)
+	return positions
 
 
 ## Höhe der Oberseite einer Schicht.
