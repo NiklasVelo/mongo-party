@@ -195,7 +195,7 @@ Die Spieler tragen im Hauptmenü die IP oder den Hostnamen des Servers und den P
 ### Vorschauvideos vom Server
 
 Die Videos im Ladescreen gibt es in zwei Fassungen: klein im Spiel (`assets/ladeclips/`, 960×540, 12 Bilder/s,
-zusammen ~8,5 MB) und groß auf dem Server (1280×720, 60 Bilder/s, ~3 MB je Video). Die großen machen das
+zusammen ~8,5 MB) und groß auf dem Server (1280×720, 30 Bilder/s, ~2 MB je Video). Die großen machen das
 Release nicht größer: Sie liegen im **Pre-Release `vorschauvideos`** auf GitHub (der Launcher lädt nur
 `releases/latest`, nie ein Pre-Release), `tools/server_update.sh` holt sie alle 5 Minuten nach
 `/opt/mongo-party/vorschau/`, und der Dienst `mongo-party-vorschau` gibt sie per HTTP auf **TCP-Port 7777**
@@ -246,9 +246,10 @@ Sicherheit:
 **Ein Video herausnehmen:** `tools/vorschau_veroeffentlichen.sh --entfernen sumo_ring`.
 
 **Rendern** (`tools/render_preview.sh`, Ausgabe `build/vorschau/`): wie die Lade-Clips (Liste mit Bots und
-Startzeit in `tools/lade_clips.sh`), aber 1280×720 mit 60 Bildern/s und 6 s. Ohne Grafikkarte zeichnet die
-Software-Grafik nur ~7 Bilder/s; deshalb laufen dort alle Spiel-Prozesse unter libfaketime 10-mal langsamer
-(`ZEITLUPE`), so kommen in Spielzeit gut 60 Bilder/s zusammen. Ein Video dauert so etwa 3 Minuten.
+Startzeit in `tools/lade_clips.sh`), aber 1280×720 mit 30 Bildern/s und 6 s (Niklas: 30 reicht im kleinen Feld, ~35 % kleiner
+und auf schwachen PCs halb so teuer abzuspielen wie 60). Ohne Grafikkarte zeichnet die
+Software-Grafik nur ~7 Bilder/s; deshalb laufen dort alle Spiel-Prozesse unter libfaketime 6-mal langsamer
+(`ZEITLUPE`), so kommen in Spielzeit gut 30 Bilder/s zusammen. Ein Video dauert so etwa 2 Minuten.
 
 ```bash
 tools/software_grafik.sh /tmp/sg 49                              # nur ohne Grafikkarte, einmal
