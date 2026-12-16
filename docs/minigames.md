@@ -64,8 +64,13 @@ Mutationen: [framework.md](framework.md#mutationen).
   Wer durch ein Loch fällt, landet auf der nächsten Schicht.
 - Die Größe jeder Schicht wächst mit der Spielerzahl: 6×6 bei 1–2 Spielern, dann eine
   Reihe mehr je Spieler bis 12×12 bei 8 Spielern, danach 18 Felder je Spieler (15×15 bei 12).
+  Die Größe folgt aus der Spielerliste, die alle Rechner gleich kennen. Startplätze liegen im
+  Kreis eine Reihe vom Rand entfernt, ein einzelner Spieler auf einer der mittleren Plattformen
+  (Test `tools/plattform_fallen_feld_test.tscn`).
 - Betretene Plattformen werden orange, wackeln 1 s und fallen dann.
-- Ab 45 s fallen zusätzlich zufällige Plattformen, anfangs alle 1,5 s, am Ende alle 0,4 s.
+- Ab 45 s fallen zusätzlich zufällige Plattformen, auf 12×12 anfangs alle 1,5 s, am Ende alle
+  0,4 s; auf kleineren Feldern seltener, auf größeren öfter (nach Fläche), sodass in jeder Größe
+  derselbe Anteil wegfällt.
 - Wer unter die unterste Schicht fällt, ist raus und schaut zu: Er folgt einem anderen
   Spieler, Q/E wechselt.
 - Der Letzte gewinnt. Nach 90 s teilen sich alle Überlebenden Platz 1.
