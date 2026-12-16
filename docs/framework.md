@@ -506,6 +506,34 @@ Movie-Maker-Modus (`--write-movie x.ogv --fixed-fps 12`) daraus einen Film mit g
 Qualität (`QUALITAET`, Standard 0.3) und Länge (`DAUER`) stehen in dessen `project.godot`, weil der
 Movie-Maker sie vor dem ersten Skript liest. Ein Clip größer als 600 KB lässt den Test scheitern.
 
+### Vorschauvideos vom Server
+
+Besser aufgelöste Videos (1280×720, 60 Bilder/s, ~3 MB je 6 s) stecken nicht im Release, sondern liegen auf
+dem Spielserver. Der Ladescreen nimmt sie, sobald sie im Cache sind; vorher, offline oder bei einem Server
+ohne Videos läuft alles wie oben (Clip aus dem Spiel, sonst Menübild). Server-Seite, Veröffentlichen und
+Rendern: [`docs/release.md`](release.md#vorschauvideos-vom-server).
+
+| Was | Wo |
+|---|---|
+| Laden, prüfen, Cache | `core/preview_videos.gd` (Autoload `PreviewVideos`), Cache `user://vorschau/` |
+| Reihenfolge im Ladescreen | `LoadingClip.clip_path`: Video der Mutation vom Server, Clip der Mutation im Spiel, Video des Minispiels vom Server, Clip im Spiel, Menübild |
+| Test | `tools/vorschau_test.tscn` (Spiel), `tools/vorschau_server_test.py` (Dienst, Veröffentlichen, Umschalter) |
+
+- **Wann:** Tritt man einem Server bei (`NetworkManager.joined`, nur als Client mit Bild, nicht headless und
+  nicht als Host), fragt `PreviewVideos` `http://<Serveradresse>:<Spielport>/vorschau/vorschau.json` ab
+  (TCP auf derselben Nummer wie das Spiel über UDP). Keine feste Adresse im Spiel.
+- **Prüfung:** Das Manifest ist mit dem Release-Schlüssel signiert (derselbe wie für Spiel-Releases,
+  öffentlicher Teil in `preview_videos.gd` und `tools/server_update.sh`), erlaubt nur Namen wie `sumo_ring`
+  oder `flieger-flak`, Größen bis 64 MB und SHA-256 in Hex. Jedes Video wird nach `<Name>.<Hash>.ogv.part`
+  geladen, Größe und SHA-256 geprüft und erst dann umbenannt; Falsches wird gelöscht. Über reines HTTP kann
+  so niemand unterwegs etwas unterschieben.
+- **Nicht blockierend:** Downloads in eigenen Threads (`HTTPRequest.use_threads`), Hash stückweise (1 MB je
+  Bild), und während einer laufenden Runde (`Phase.PLAYING`) beginnt kein neuer Download. Der Ladescreen
+  fragt nur `path_for(name)`: Was nicht fertig ist, gibt es nicht.
+- **Cache:** Das letzte gültige Manifest liegt mit im Cache; beim Start gilt jedes Video daraus, dessen Datei
+  mit richtiger Größe da ist. Der Hash steckt im Dateinamen, damit eine neue Fassung nie eine Datei
+  überschreibt, die gerade läuft. Nach einem Abgleich wird alles gelöscht, was das Manifest nicht nennt.
+
 ## Sound
 
 Effekte spielt `core/sfx.gd` ab (`Sfx.play`, `Sfx.play_at`, `Sfx.attach_loop`), die Dateien und

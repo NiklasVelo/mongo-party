@@ -109,6 +109,7 @@ automatisch ein Release** an alle Spieler.
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
 | Kosmetik (Hüte, Haare, Masken, Bärte, Kleidung, Schuhe, Autos, Flugzeuge) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
 | Emotes (Winken, Tanzen …) | `assets/emotes/<id>.json`, Code in `core/emotes/`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
+| Vorschauvideos vom Server (Cache, Download, Dienst, Rendern) | `core/preview_videos.gd` (Autoload `PreviewVideos`), `tools/render_preview.sh`, `tools/vorschau_veroeffentlichen.sh`, **Anleitung: [`docs/release.md`](docs/release.md#vorschauvideos-vom-server)** |
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
 | Helden für Mongo Fighters (eine Datei je Held) | `minigames/mongo_fighters/heroes/<id>.tres`, **Anleitung: [`docs/mongo_fighters.md`](docs/mongo_fighters.md)** |
 | Ein Minispiel | `minigames/<id>/`: `<id>.gd`, `<id>.tscn`, `info.tres` |

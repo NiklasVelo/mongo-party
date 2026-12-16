@@ -13,7 +13,9 @@ const CmdLine := preload("res://core/cmdline.gd")
 const MainScene := preload("res://core/main.tscn")
 
 var _dir := ""
-var _frames: Array[Image] = []
+## Rohbilder werden sofort in Hintergrund-Threads gespeichert (720p mit 60 Bildern/s wären im Speicher
+## über 1 GB); hier stehen die offenen Aufgaben.
+var _tasks: Array[int] = []
 var _times: PackedInt64Array = []
 var _playing_since := -1
 
@@ -45,7 +47,7 @@ func _ready() -> void:
 		if RenderingServer.render_loop_enabled:
 			await RenderingServer.frame_post_draw
 		if GameManager.phase != GameManager.Phase.PLAYING or GameManager.minigame == null:
-			if _playing_since >= 0 and not _frames.is_empty():
+			if _playing_since >= 0 and not _times.is_empty():
 				break # Runde vorbei: was da ist, reicht
 			continue
 		var now := Time.get_ticks_msec()
@@ -55,12 +57,12 @@ func _ready() -> void:
 		RenderingServer.render_loop_enabled = now - _playing_since >= (start - WARMUP) * 1000.0
 		if now - _playing_since < start * 1000.0:
 			continue
-		if _frames.is_empty():
+		if _times.is_empty():
 			_hide_overlay()
 			if CmdLine.has_flag("clip-leicht"):
 				_lighten()
 		var image := get_viewport().get_texture().get_image()
-		_frames.append(image)
+		_tasks.append(WorkerThreadPool.add_task(_save_frame.bind(image, _times.size())))
 		_times.append(now)
 		if now - _times[0] >= duration * 1000.0:
 			break
@@ -84,14 +86,19 @@ func _lighten() -> void:
 			node.environment.ssao_enabled = false
 
 
+func _save_frame(image: Image, index: int) -> void:
+	image.save_png("%s/bild_%04d.png" % [_dir, index])
+
+
 func _save() -> void:
+	for task in _tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
 	var lines: PackedStringArray = []
-	for i in _frames.size():
-		_frames[i].save_png("%s/bild_%04d.png" % [_dir, i])
+	for i in _times.size():
 		lines.append(str(_times[i] - _times[0]))
 	var file := FileAccess.open(_dir + "/zeiten.txt", FileAccess.WRITE)
 	file.store_string("\n".join(lines) + "\n")
-	print("Clip: %d Bilder in %.1f s" % [_frames.size(), (_times[-1] - _times[0]) / 1000.0 if _times.size() > 1 else 0.0])
+	print("Clip: %d Bilder in %.1f s" % [_times.size(), (_times[-1] - _times[0]) / 1000.0 if _times.size() > 1 else 0.0])
 
 
 func _keep_connections() -> void:

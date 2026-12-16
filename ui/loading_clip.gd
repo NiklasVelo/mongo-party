@@ -3,8 +3,9 @@ extends HBoxContainer
 ## Sätze mit farbig markierten Kernpunkten (docs/framework.md, „Lade-Clips“). Mit Mutation zeigt er
 ## deren eigenen Clip, falls es einen gibt, und immer einen grün markierten Satz zur Mutation.
 ##
-## Clips: assets/ladeclips/<id>.ogv bzw. <id>-<Mutation>.ogv (aufnehmen: tools/lade_clips.sh). Fehlt ein
-## Clip, steht dort das Bild aus dem Menü „Modi & Mutationen“. Texte: assets/ladeclips/tipps.json;
+## Clips: zuerst das Vorschauvideo vom Server (Autoload PreviewVideos, Cache unter user://vorschau/), sonst
+## assets/ladeclips/<id>.ogv bzw. <id>-<Mutation>.ogv aus dem Spiel (aufnehmen: tools/lade_clips.sh). Fehlt
+## beides, steht dort das Bild aus dem Menü „Modi & Mutationen“. Texte: assets/ladeclips/tipps.json;
 ## fehlt ein Text, steht dort die Beschreibung aus info.tres.
 ## Auszeichnung in den Texten: *Ziel* gold, {aktion} Taste hellblau (wie Keybinds.fill), ~Gefahr~ rot.
 
@@ -61,7 +62,7 @@ func _build(info: MinigameInfo, mutation: MutationInfo, notes: Array[String]) ->
 	var path := clip_path(info, mutation)
 	if path != "":
 		player = VideoStreamPlayer.new()
-		player.stream = load(path)
+		player.stream = load_stream(path)
 		player.expand = true
 		player.loop = true
 		player.volume_db = -80.0 # Ton hat der Clip keinen, und der Ladescreen hat Musik
@@ -107,14 +108,30 @@ func _build(info: MinigameInfo, mutation: MutationInfo, notes: Array[String]) ->
 	add_child(text)
 
 
-## Pfad des Clips: mit Mutation deren eigener, sonst der des Minispiels, ohne Clip "".
+## Pfad des Clips: mit Mutation deren eigener, sonst der des Minispiels, ohne Clip "". Jeweils zuerst
+## das Vorschauvideo vom Server (user://…), dann der Clip im Spiel (res://…).
 static func clip_path(info: MinigameInfo, mutation: MutationInfo) -> String:
+	var names: Array[String] = [info.id]
 	if mutation:
-		var own := "%s%s-%s.ogv" % [CLIP_DIR, info.id, mutation.id]
-		if ResourceLoader.exists(own):
-			return own
-	var path := "%s%s.ogv" % [CLIP_DIR, info.id]
-	return path if ResourceLoader.exists(path) else ""
+		names.push_front("%s-%s" % [info.id, mutation.id])
+	var previews: Node = Engine.get_main_loop().root.get_node_or_null("PreviewVideos") if Engine.get_main_loop() is SceneTree else null
+	for video_name in names:
+		var cached: String = previews.path_for(video_name) if previews else ""
+		if cached != "":
+			return cached
+		var bundled := "%s%s.ogv" % [CLIP_DIR, video_name]
+		if ResourceLoader.exists(bundled):
+			return bundled
+	return ""
+
+
+## Clip laden: aus dem Spiel als Ressource, aus dem Cache (user://) direkt als Theora-Datei.
+static func load_stream(path: String) -> VideoStream:
+	if path.begins_with("res://"):
+		return load(path)
+	var stream := VideoStreamTheora.new()
+	stream.file = path
+	return stream
 
 
 ## Der Text neben dem Clip als BBCode (Tasten schon eingesetzt).
