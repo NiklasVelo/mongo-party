@@ -1,10 +1,11 @@
-# Kosmetik: Hüte, Haare, Masken, Bärte, Schuhe, Autos und Flugzeuge
+# Kosmetik: Hüte, Haare, Masken, Bärte, Kleidung, Schuhe, Autos und Flugzeuge
 
-Alles, was man auf dem Kopf tragen kann, Schuhe, die Autos fürs Kartrennen und die Flugzeuge fürs
+Alles, was man auf dem Kopf tragen kann, Kleidung am Rumpf (z. B. eine Schürze), Schuhe, die Autos fürs Kartrennen und die Flugzeuge fürs
 Minispiel Flieger. Jedes Stück ist **eine einzige Datei**.
 
 - [Ich habe eine Idee (ohne Programmieren)](#ich-habe-eine-idee-ohne-programmieren)
 - [Für die KI, die es baut](#für-die-ki-die-es-baut)
+- [Kleidung](#kleidung)
 - [Schuhe](#schuhe)
 - [Autos fürs Kartrennen](#autos-fürs-kartrennen)
 - [Flugzeuge für Flieger](#flugzeuge-für-flieger)
@@ -23,7 +24,7 @@ Niklas. Eine KI baut daraus das Stück.
 Neue Kosmetik für Mongo Party (bitte nach docs/kosmetik.md bauen):
 
 Name:
-Platz: Haare/Hut, Gesicht, Bart, Schuhe, Auto oder Flugzeug
+Platz: Haare/Hut, Gesicht, Bart, Kleidung, Schuhe, Auto oder Flugzeug
 So sieht es aus (Form, Farben, 1 bis 3 Sätze):
 Lustiger Spruch dazu:
 Freischalten durch:
@@ -61,9 +62,10 @@ Freischalten durch: Sumo-Ring gewinnen
 Bewegt sich etwas? Die Tentakel wippen beim Laufen.
 ```
 
-**Gut zu wissen:** Nur Sachen am Kopf, Schuhe, Autos und Flugzeuge, keine ganze Kleidung. Grobe Formen und kräftige Farben
-wirken am besten, denn man sieht die Figur meist klein und **von hinten**. Schrift und feine
-Muster gehen nicht. Vorteile im Spiel gibt es dadurch nie.
+**Gut zu wissen:** Sachen am Kopf, Kleidung vorn am Rumpf (Schürze, Latz, Weste), Schuhe, Autos und
+Flugzeuge, keine ganzen Anzüge (Arme und Beine bleiben frei). Grobe Formen und kräftige Farben
+wirken am besten, denn man sieht die Figur meist klein und **von hinten**. Feine Muster gehen nicht,
+kurze Schrift nur als grobe Klötzchen-Buchstaben (wie auf der GIG-Gastro-Schürze). Vorteile im Spiel gibt es dadurch nie.
 
 ---
 
@@ -106,7 +108,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 |---|---|
 | Dateiname | Kennung: `a-z`, `0-9`, `_`, höchstens 32 Zeichen. Später **nie ändern** (steht in Speicherständen). |
 | `name`, `description` | Deutsch, höchstens 28 bzw. 120 Zeichen |
-| `slot` | `hair` (Haare/Hut), `face` (Gesicht), `beard` (Bart), `feet` (Schuhe, [siehe unten](#schuhe)), `kart` (Auto, [siehe unten](#autos-fürs-kartrennen)) oder `plane` (Flugzeug, [siehe unten](#flugzeuge-für-flieger)). Je Platz trägt man ein Stück. |
+| `slot` | `hair` (Haare/Hut), `face` (Gesicht), `beard` (Bart), `body` (Kleidung, [siehe unten](#kleidung)), `feet` (Schuhe, [siehe unten](#schuhe)), `kart` (Auto, [siehe unten](#autos-fürs-kartrennen)) oder `plane` (Flugzeug, [siehe unten](#flugzeuge-für-flieger)). Je Platz trägt man ein Stück. |
 | `unlock` | Bedingung, siehe unten |
 | `with_crown` | `true`: bleibt auf dem Siegerthron unter der Krone sichtbar (nur für Haare) |
 | `full_head` | `true`: Maske über den ganzen Kopf (nur für `face`). Haare, Hüte und Bärte sind darunter nicht zu sehen. |
@@ -149,6 +151,24 @@ Figur) +X.
 - Hüte beginnen bei y ≈ 0.25. Nur `face` darf die Augen verdecken.
 - Das Team-Stirnband (y 0.12 bis 0.22) soll sichtbar bleiben: Haare dort höchstens x ±0.32, z ±0.31.
 - Masken bei z ≈ -0.36 und nicht höher als y = 0.13, dann passen Bärte (z -0.25 bis -0.34) dahinter.
+
+### Kleidung
+
+Kleidung ist eine Datei mit `"slot": "body"` und hängt am **Rumpf** der Figur, bewegt sich also mit ihm
+(auch bei Emotes) und ist unsichtbar, wo der Rumpf es ist. Beispiel: `gig_schuerze.json` (Schürze mit
+Bändern über die Schultern, Schleife hinten und Schrift vorn).
+
+- **Koordinaten:** Meter ab der **Rumpfmitte**. Vorn ist -Z, oben +Y, rechts (aus Sicht der Figur) +X.
+  Der Rumpf ist ein Quader x ±0.31, y ±0.35, z ±0.2; die Hüfte (Ansatz der Beine) liegt bei y -0.35,
+  die Kopfunterseite bei y 0.37. Etwas vorn auf dem Rumpf liegt also bei z ≈ -0.21.
+- Erlaubt: x ±0.32 (dahinter schwingen die Arme), y -0.5 bis 0.45, z ±0.4. Unter die Hüfte höchstens
+  gut 10 cm, sonst stecken laufende oder sitzende Beine darin.
+- **Schrift** gibt es nicht als eigene Form: Buchstaben aus flachen `box`-Teilen (Pixelschrift, je
+  Buchstabe 5 × 7 Kästchen, gleiche Kästchen zu Balken zusammengefasst, `"outline": false`), knapp vor
+  der Fläche. Die Figur schaut nach -Z: Für den Betrachter läuft die Schrift von **+X nach -X**.
+  Gut lesbar ab etwa 1,6 cm je Kästchen.
+- `tools/kosmetik_pruefen.py --bild /tmp/a.png KENNUNG` zeigt die ganze Figur mit dem Stück;
+  `--zusammen KENNUNG zylinder` mit Hut.
 
 ### Schuhe
 
@@ -299,7 +319,7 @@ aufgesetzte Details).
 | Spieler-ID | `core/player_identity.gd`, Anmeldung in `NetworkManager` |
 | Autos im Kartrennen (Räder, Sitz, Standard-Kart) | `minigames/kartrennen/kart.gd` |
 | Flugzeuge im Flieger (Propeller, MGs, Pilot, Standard-Doppeldecker) | `minigames/flieger/biplane.gd` |
-| Auf die Figur setzen | `Character.set_cosmetics()`, in Minispielen automatisch über `setup_for_player()` |
+| Auf die Figur setzen (Kleidung: `_put_on_clothes()`, unter `Model/Torso`) | `Character.set_cosmetics()`, in Minispielen automatisch über `setup_for_player()` |
 | Netzwerk | `NetworkManager`, Abschnitt „Kosmetik“ |
 | Auswahlfenster, Vorschaubilder, Meldung | `ui/wardrobe.gd`, `ui/cosmetic_thumbs.gd`, `ui/unlock_toast.gd` |
 

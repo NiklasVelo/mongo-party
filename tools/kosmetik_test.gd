@@ -61,6 +61,10 @@ func _test_network_values() -> void:
 	_check(Registry.sanitize(both) == both, "Auto und Hut zusammen abgelehnt")
 	_check(Registry.sanitize({ "hair": "partyhut", "kart": "auto_gibtsnicht" }) == { "hair": "partyhut" }, "unbekanntes Auto angenommen")
 	_check(Registry.sanitize({ "kart": "partyhut", "hair": "auto_badewanne" }).is_empty(), "Auto auf dem Kopf oder Hut als Auto angenommen")
+	# Kleidung am Rumpf trägt man zusätzlich zu den Kopfsachen
+	var dressed := { "hair": "gig_cap", "body": "gig_schuerze" }
+	_check(Registry.sanitize(dressed) == dressed, "Schürze und Cap zusammen abgelehnt")
+	_check(Registry.sanitize({ "hair": "gig_schuerze", "body": "gig_cap" }).is_empty(), "Schürze auf dem Kopf oder Cap am Rumpf angenommen")
 	_check(Registry.sanitize("partyhut").is_empty() and Registry.sanitize(null).is_empty(), "kein Dictionary angenommen")
 	_check(Registry.sanitize({ "hair": "partyhut", "rucksack": "x" }) == { "hair": "partyhut" }, "fremder Platz angenommen")
 	var many := {}

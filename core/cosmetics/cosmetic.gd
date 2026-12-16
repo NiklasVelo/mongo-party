@@ -1,20 +1,23 @@
 extends RefCounted
-## Eine Kosmetik (Hut, Haare, Maske, Bart, Schuhe, Auto, Flugzeug), gelesen aus assets/kosmetik/<id>.json.
+## Eine Kosmetik (Hut, Haare, Maske, Bart, Kleidung, Schuhe, Auto, Flugzeug), gelesen aus assets/kosmetik/<id>.json.
 ## Anleitung und Dateiformat: docs/kosmetik.md
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 
-## Plätze, je Platz trägt man höchstens ein Stück. Am Kopf, dazu FEET_SLOT (ein Paar Schuhe an
-## den Beinen) und KART_SLOT, das Auto im Kartrennen (gezeigt von minigames/kartrennen/kart.gd;
+## Plätze, je Platz trägt man höchstens ein Stück. Am Kopf, dazu BODY_SLOT (Kleidung am Rumpf, z. B.
+## eine Schürze), FEET_SLOT (ein Paar Schuhe an den Beinen) und KART_SLOT, das Auto im Kartrennen (gezeigt von minigames/kartrennen/kart.gd;
 ## leer = Standard-Kart) und PLANE_SLOT, das Flugzeug im Minispiel Flieger (gezeigt von
 ## minigames/flieger/biplane.gd; leer = Standard-Doppeldecker).
-const SLOTS: Array[String] = ["hair", "face", "beard", FEET_SLOT, KART_SLOT, PLANE_SLOT]
-const SLOT_NAMES := { "hair": "Haare & Hüte", "face": "Gesicht", "beard": "Bärte", FEET_SLOT: "Schuhe", KART_SLOT: "Autos", PLANE_SLOT: "Flieger" }
+const SLOTS: Array[String] = ["hair", "face", "beard", BODY_SLOT, FEET_SLOT, KART_SLOT, PLANE_SLOT]
+const SLOT_NAMES := { "hair": "Haare & Hüte", "face": "Gesicht", "beard": "Bärte", BODY_SLOT: "Kleidung", FEET_SLOT: "Schuhe",
+	KART_SLOT: "Autos", PLANE_SLOT: "Flieger" }
 const KART_SLOT := "kart"
 const PLANE_SLOT := "plane"
 ## Fahrzeuge: nicht am Körper, sondern als eigenes Modell; Teile dürfen die Spielerfarbe haben.
 const VEHICLE_SLOTS: Array[String] = [KART_SLOT, PLANE_SLOT]
 const FEET_SLOT := "feet"
+## Kleidung: hängt am Rumpf (Model/Torso), Ursprung ist die Rumpfmitte.
+const BODY_SLOT := "body"
 ## Höchste Absatzhöhe (m), siehe lift
 const MAX_LIFT := 0.15
 const MAX_ID_LENGTH := 32
