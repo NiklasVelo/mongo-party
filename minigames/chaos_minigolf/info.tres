@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "chaos_minigolf"
 title = "Chaos-Minigolf"
-description = "Alle putten gleichzeitig auf derselben Bahn, und die Bälle schubsen sich gegenseitig weg. Drei Bahnen mit Windmühle, Looping und Lava – wenigste Schläge gewinnt!"
+description = "Alle putten gleichzeitig auf derselben Bahn, und die Bälle schubsen sich gegenseitig weg. Drei Bahnen auf der Wiese oder am Reichstag – wenigste Schläge gewinnt!"
 controls = "Maus: zielen · {primary} halten: Kraft, loslassen: schlagen · {aim}: abbrechen · {spectate_prev}/{spectate_next}: zuschauen"
 scene_path = "res://minigames/chaos_minigolf/chaos_minigolf.tscn"
 supports_solo = true

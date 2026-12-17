@@ -7,9 +7,23 @@ extends RefCounted
 ## mit step(..., false) nur die Bewegung voraus und bekommen die Regeln vom Server.
 ## Einbinden per: const Course := preload("res://minigames/chaos_minigolf/golf_course.gd")
 
+## Bahnen je Runde (jede Karte hat mindestens so viele).
 const HOLE_COUNT := 3
 const HOLE_SPACING := 26.0
-const NAMES: Array[String] = ["Windmühle", "Looping", "Lava"]
+
+## Karten: Kennung (Kommandozeile --map) und Name. Die Runde wählt eine Karte per round_seed.
+enum Map { MEADOW, REICHSTAG }
+const MAP_IDS: Array[String] = ["wiese", "reichstag"]
+const MAP_NAMES: Array[String] = ["Wiese", "Reichstag"]
+## Namen der Bahnen je Karte (Nummer der Bahn auf der Karte).
+const HOLE_NAMES := [
+	["Windmühle", "Looping", "Lava"],
+	["Dachfirst", "Kuppel", "Lichtschacht", "Portal", "Wandelhalle", "Plenarsaal"],
+]
+## Reichstag: Bahnen 0–2 liegen auf dem Dach, 3–5 drinnen (Räume weit weg, x ab INSIDE_X).
+const ROOF_HOLES := 3
+const INSIDE_X := 1000.0
+const INSIDE_SPACING := 34.0
 
 ## Ball: Radius, Höchsttempo eines Schlags, Bremsen (fest + mit dem Tempo), ab wann er liegt.
 const RADIUS := 0.18
@@ -65,27 +79,104 @@ class Ball:
 		return state == State.ROLL
 
 
+static var _map := Map.MEADOW
+static var _plan: Array = [0, 1, 2] # Nummern der Bahnen der Karte, die die Runde spielt
 static var _holes: Array = []
+static var _built: Dictionary = {} # "Karte:Nummer" -> Bahn
 
 
-## Beschreibung der Bahn index (in Weltkoordinaten):
+## Karte und Bahnen einer Runde, auf allen Rechnern gleich: [Karte, [Nummer, ...]].
+## Wiese: immer ihre drei Bahnen. Reichstag: 1–2 Bahnen auf dem Dach, dann 1–2 drinnen.
+static func round_plan(seed_value: int, forced_map := "") -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 23 + 11
+	var map := rng.randi_range(0, MAP_IDS.size() - 1)
+	if MAP_IDS.has(forced_map):
+		map = MAP_IDS.find(forced_map)
+	if map != Map.REICHSTAG:
+		return [map, [0, 1, 2]]
+	var roof: Array = range(ROOF_HOLES)
+	var inside: Array = range(ROOF_HOLES, HOLE_NAMES[Map.REICHSTAG].size())
+	_shuffle(roof, rng)
+	_shuffle(inside, rng)
+	var on_roof := rng.randi_range(1, HOLE_COUNT - 1)
+	var top: Array = roof.slice(0, on_roof)
+	var below: Array = inside.slice(0, HOLE_COUNT - on_roof)
+	top.sort()
+	below.sort()
+	return [map, top + below]
+
+
+static func _shuffle(list: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(list.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp: Variant = list[i]
+		list[i] = list[j]
+		list[j] = tmp
+
+
+## Stellt Karte und Bahnen der Runde ein (aus round_plan). Danach liefert hole(i) Bahn i der Runde.
+static func use_plan(map: int, numbers: Array) -> void:
+	_map = clampi(map, 0, MAP_IDS.size() - 1)
+	_plan = numbers.slice(0, HOLE_COUNT)
+	_holes.clear()
+
+
+static func current_map() -> int:
+	return _map
+
+
+## Nummer der Bahn i der Runde auf ihrer Karte.
+static func hole_number(index: int) -> int:
+	return _plan[clampi(index, 0, HOLE_COUNT - 1)]
+
+
+static func hole_name(index: int) -> String:
+	return HOLE_NAMES[_map][hole_number(index)]
+
+
+## Beschreibung der Bahn index der Runde (in Weltkoordinaten):
 ##   floors: Rect2 (Rasen), walls: [a, b], posts: [Mitte, Radius], lava: Rect2, cup: Vector2,
 ##   mill: { "x", "z", "half" } oder leer, loop: { "x", "z", "half" } oder leer,
-##   sweeper: { "c", "half", "speed" } oder leer, paths: Wege der Bots (Listen von [Punkt, voll])
+##   sweeper: { "c", "half", "speed" } oder leer, paths: Wege der Bots (Listen von [Punkt, voll]),
+##   x0: Mitte der Bahn in x, hazard: "lava" oder "drop" (Lichtschacht, Regel wie Lava),
+##   inside: Bahn liegt in einem Raum (Reichstag), blocks: [Rect2, Rednerpult?] (nur fürs Aussehen,
+##   die Banden darum stehen in walls)
 static func hole(index: int) -> Dictionary:
 	if _holes.is_empty():
 		for i in HOLE_COUNT:
-			_holes.append(_shift(_make_hole(i), i * HOLE_SPACING))
+			_holes.append(map_hole(_map, _plan[i]))
 	return _holes[clampi(index, 0, HOLE_COUNT - 1)]
 
 
+## Bahn number der Karte map (unabhängig von der Runde).
+static func map_hole(map: int, number: int) -> Dictionary:
+	var key := "%d:%d" % [map, number]
+	if not _built.has(key):
+		var h := _make_hole(number) if map == Map.MEADOW else _make_reichstag_hole(number)
+		_built[key] = _shift(h, map_origin(map, number))
+	return _built[key]
+
+
+## Wo die Bahn number der Karte map liegt (Mitte in x).
+static func map_origin(map: int, number: int) -> float:
+	if map == Map.REICHSTAG and number >= ROOF_HOLES:
+		return INSIDE_X + (number - ROOF_HOLES) * INSIDE_SPACING
+	return number * HOLE_SPACING
+
+
 static func origin_x(index: int) -> float:
-	return index * HOLE_SPACING
+	return hole(index)["x0"]
+
+
+static func _new_hole() -> Dictionary:
+	return { "floors": [], "walls": [], "posts": [], "lava": [], "cup": Vector2.ZERO,
+			"mill": {}, "loop": {}, "sweeper": {}, "paths": [], "bounds": Rect2(), "x0": 0.0,
+			"hazard": "lava", "inside": false, "blocks": [] }
 
 
 static func _make_hole(index: int) -> Dictionary:
-	var h := { "floors": [], "walls": [], "posts": [], "lava": [], "cup": Vector2.ZERO,
-			"mill": {}, "loop": {}, "sweeper": {}, "paths": [], "bounds": Rect2() }
+	var h := _new_hole()
 	match index:
 		0: # Windmühle: Der einzige Weg führt unter den Flügeln durch.
 			var lane := Rect2(-4.0, 0.0, 8.0, 30.0)
@@ -133,6 +224,101 @@ static func _make_hole(index: int) -> Dictionary:
 	return h
 
 
+## Reichstag: 0–2 auf dem Dach (Schornsteine, Lichtschächte, Kuppelbogen), 3–5 drinnen (Portal mit
+## Drehtür, Wandelhalle mit Drehkreuz, Plenarsaal mit Abgeordnetenbänken). Lichtschächte wirken wie
+## Lava (zurück zum Schlagort, ein Strafschlag); Säulen und Schornsteine sind Pfosten.
+static func _make_reichstag_hole(number: int) -> Dictionary:
+	var h := _new_hole()
+	h["inside"] = number >= ROOF_HOLES
+	match number:
+		0: # Dachfirst: zwei Querfirste mit Durchlass erst rechts, dann links, Schornsteine dazwischen.
+			var lane := Rect2(-4.0, 0.0, 8.0, 30.0)
+			h["bounds"] = lane
+			h["floors"] = [lane]
+			_add_box(h, lane)
+			_wall(h, Vector2(-4.0, 11.0), Vector2(1.4, 11.0))
+			_wall(h, Vector2(-1.4, 19.0), Vector2(4.0, 19.0))
+			h["posts"] = [[Vector2(-2.6, 6.5), 0.45], [Vector2(2.6, 15.0), 0.45], [Vector2(-2.6, 23.5), 0.45]]
+			h["cup"] = Vector2(0.0, 26.5)
+			h["paths"] = [[[Vector2(2.7, 9.5), false], [Vector2(2.7, 12.5), false], [Vector2(-2.7, 17.5), false],
+					[Vector2(-2.7, 20.5), false]]]
+		1: # Kuppel: Durch den Kuppelbogen (Looping) geht es weiter, danach zwischen zwei Lichtschächten durch.
+			var lane := Rect2(-3.5, 0.0, 7.0, 34.0)
+			h["bounds"] = lane
+			h["hazard"] = "drop"
+			h["floors"] = [Rect2(-3.5, 0.0, 7.0, 19.0), Rect2(-1.8, 19.0, 3.6, 5.0), Rect2(-3.5, 24.0, 7.0, 10.0)]
+			_add_box(h, lane)
+			_wall(h, Vector2(-3.5, 13.0), Vector2(-1.0, 13.0))
+			_wall(h, Vector2(1.0, 13.0), Vector2(3.5, 13.0))
+			_wall(h, Vector2(-1.0, 13.0), Vector2(-1.0, 16.0))
+			_wall(h, Vector2(1.0, 13.0), Vector2(1.0, 16.0))
+			_wall(h, Vector2(-3.5, 16.0), Vector2(-1.0, 16.0))
+			_wall(h, Vector2(1.0, 16.0), Vector2(3.5, 16.0))
+			h["loop"] = { "x": 0.0, "z": 14.5, "half": 1.0 }
+			h["lava"] = [Rect2(-3.5, 19.0, 1.7, 5.0), Rect2(1.8, 19.0, 1.7, 5.0)]
+			h["posts"] = [[Vector2(-1.3, 27.5), 0.3], [Vector2(1.3, 27.5), 0.3]]
+			h["cup"] = Vector2(0.0, 29.5)
+			h["paths"] = [[[Vector2(0.0, 11.0), false], [Vector2(0.0, 17.0), true], [Vector2(0.0, 25.0), false]]]
+		2: # Lichtschacht: erst über einen schmalen Steg zwischen zwei Schächten, dann um einen herum.
+			var lane := Rect2(-4.5, 0.0, 9.0, 32.0)
+			h["bounds"] = lane
+			h["hazard"] = "drop"
+			h["floors"] = [Rect2(-4.5, 0.0, 9.0, 9.0), Rect2(-1.0, 9.0, 2.0, 3.0), Rect2(-4.5, 12.0, 9.0, 4.0),
+					Rect2(-4.5, 16.0, 2.9, 4.0), Rect2(1.6, 16.0, 2.9, 4.0), Rect2(-4.5, 20.0, 9.0, 12.0)]
+			_add_box(h, lane)
+			h["lava"] = [Rect2(-4.5, 9.0, 3.5, 3.0), Rect2(1.0, 9.0, 3.5, 3.0), Rect2(-1.6, 16.0, 3.2, 4.0)]
+			h["posts"] = [[Vector2(-2.6, 25.5), 0.4], [Vector2(2.6, 25.5), 0.4]]
+			h["cup"] = Vector2(0.0, 28.0)
+			for side in [-1.0, 1.0]:
+				h["paths"].append([[Vector2(0.0, 7.5), false], [Vector2(0.0, 13.5), false],
+						[Vector2(3.0 * side, 15.0), false], [Vector2(3.0 * side, 21.0), false]])
+		3: # Portal: durch die Drehtür, dahinter eine Säule mitten im Weg.
+			var lane := Rect2(-4.0, 0.0, 8.0, 30.0)
+			h["bounds"] = lane
+			h["floors"] = [lane]
+			_add_box(h, lane)
+			_wall(h, Vector2(-4.0, 12.0), Vector2(-1.0, 12.0))
+			_wall(h, Vector2(1.0, 12.0), Vector2(4.0, 12.0))
+			_wall(h, Vector2(-1.0, 12.0), Vector2(-1.0, 14.0))
+			_wall(h, Vector2(1.0, 12.0), Vector2(1.0, 14.0))
+			_wall(h, Vector2(-4.0, 14.0), Vector2(-1.0, 14.0))
+			_wall(h, Vector2(1.0, 14.0), Vector2(4.0, 14.0))
+			h["mill"] = { "x": 0.0, "z": 12.0, "half": 1.0 }
+			h["posts"] = [[Vector2(0.0, 18.5), 0.45], [Vector2(-2.6, 19.0), 0.35], [Vector2(2.6, 19.0), 0.35],
+					[Vector2(-2.6, 24.0), 0.35], [Vector2(2.6, 24.0), 0.35]]
+			h["cup"] = Vector2(0.0, 26.5)
+			for side in [-1.0, 1.0]:
+				h["paths"].append([[Vector2(0.0, 10.6), false], [Vector2(0.0, 15.5), false],
+						[Vector2(1.3 * side, 18.5), false]])
+		4: # Wandelhalle: ein Drehkreuz versperrt die Mitte, davor und dahinter Säulen am Rand.
+			var lane := Rect2(-4.0, 0.0, 8.0, 34.0)
+			h["bounds"] = lane
+			h["floors"] = [lane]
+			_add_box(h, lane)
+			_block(h, Rect2(-1.0, 23.0, 2.0, 0.6), false) # Sitzbank
+			h["sweeper"] = { "c": Vector2(0.0, 16.0), "half": 2.2, "speed": 1.2 }
+			h["posts"] = [[Vector2(0.0, 16.0), 0.3], [Vector2(-3.3, 7.0), 0.4], [Vector2(3.3, 7.0), 0.4],
+					[Vector2(-3.3, 26.5), 0.4], [Vector2(3.3, 26.5), 0.4]]
+			h["cup"] = Vector2(0.0, 29.5)
+			for side in [-1.0, 1.0]:
+				h["paths"].append([[Vector2(3.2 * side, 12.0), false], [Vector2(3.2 * side, 20.0), false]])
+		5: # Plenarsaal: drei Reihen Abgeordnetenbänke, Gang erst in der Mitte, dann außen, dann wieder Mitte.
+			var lane := Rect2(-5.0, 0.0, 10.0, 34.0)
+			h["bounds"] = lane
+			h["floors"] = [lane]
+			_add_box(h, lane)
+			for bench: Rect2 in [Rect2(-5.0, 9.0, 4.1, 0.8), Rect2(0.9, 9.0, 4.1, 0.8), Rect2(-3.2, 15.0, 6.4, 0.8),
+					Rect2(-5.0, 21.0, 4.1, 0.8), Rect2(0.9, 21.0, 4.1, 0.8)]:
+				_block(h, bench, false)
+			_block(h, Rect2(-1.0, 31.0, 2.0, 1.0), true) # Rednerpult
+			h["cup"] = Vector2(0.0, 28.5)
+			for side in [-1.0, 1.0]:
+				h["paths"].append([[Vector2(0.0, 7.8), false], [Vector2(0.0, 11.2), false],
+						[Vector2(4.1 * side, 13.6), false], [Vector2(4.1 * side, 17.0), false],
+						[Vector2(0.0, 19.5), false], [Vector2(0.0, 23.2), false]])
+	return h
+
+
 static func _wall(h: Dictionary, a: Vector2, b: Vector2) -> void:
 	h["walls"].append([a, b])
 
@@ -143,14 +329,22 @@ static func _add_box(h: Dictionary, r: Rect2) -> void:
 		_wall(h, p[i], p[(i + 1) % 4])
 
 
+## Ein Hindernis als Kasten mit Banden ringsum (Bank, Pult).
+static func _block(h: Dictionary, r: Rect2, lectern: bool) -> void:
+	_add_box(h, r)
+	h["blocks"].append([r, lectern])
+
+
 ## Verschiebt alles in x (Bahn nebeneinander).
 static func _shift(h: Dictionary, dx: float) -> Dictionary:
 	var off := Vector2(dx, 0.0)
+	h["x0"] += dx
 	h["bounds"] = Rect2(h["bounds"].position + off, h["bounds"].size)
 	h["floors"] = h["floors"].map(func(r: Rect2) -> Rect2: return Rect2(r.position + off, r.size))
 	h["lava"] = h["lava"].map(func(r: Rect2) -> Rect2: return Rect2(r.position + off, r.size))
 	h["walls"] = h["walls"].map(func(w: Array) -> Array: return [w[0] + off, w[1] + off])
 	h["posts"] = h["posts"].map(func(p: Array) -> Array: return [p[0] + off, p[1]])
+	h["blocks"] = h["blocks"].map(func(k: Array) -> Array: return [Rect2(k[0].position + off, k[0].size), k[1]])
 	h["cup"] += off
 	for key in ["mill", "loop"]:
 		if not h[key].is_empty():

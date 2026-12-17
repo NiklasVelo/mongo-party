@@ -1229,14 +1229,27 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
 - **Steuerung:** Maus zielt (Kamera), `primary` halten lädt die Kraft (die Anzeige pendelt in 2,2 s
   hoch und wieder runter), loslassen schlägt, `aim` bricht ab. Schlagen darf nur, wessen Ball still
   liegt. Wer eingelocht hat, schaut mit Q/E (`spectate_prev`/`spectate_next`) den anderen zu.
-- **Drei Bahnen nacheinander** (liegen nebeneinander, `golf_course.gd`), je höchstens 50 s und
-  10 Schläge:
+- **Zwei Karten**, je Runde per `round_seed` gewählt (zum Testen `--map wiese|reichstag`), immer
+  **drei Bahnen nacheinander** (`golf_course.gd`), je höchstens 50 s und 10 Schläge.
+- **Karte Wiese** (Bahnen nebeneinander):
   1. **Windmühle:** Der einzige Weg führt durch den Durchgang unter der Mühle; steht ein Flügel unten
      (etwa ein Drittel der Zeit), prallt der Ball ab und wird zurückgehauen. Dahinter Pfosten.
   2. **Looping:** Eine Wand mit schmalem Kanal, im Kanal der Looping. Ab 6 m/s am Einstieg kommt der
      Ball herum (danach mit 75 % des Tempos), sonst rollt er zurück.
   3. **Lava:** Zwei schmale Brücken über ein Lavabecken, vor dem Loch ein Drehbalken. Ein Ball in der
      Lava schmilzt: zurück zum Ort des letzten Schlags und ein Strafschlag.
+- **Karte Reichstag** (Wunsch eines Mitspielers): das Gebäude um 1925 mit der alten Glas-Stahl-Kuppel
+  von 1894. Sechs Bahnen, eine Runde spielt drei davon: 1–2 auf dem Dach, danach 1–2 drinnen (feste
+  Reihenfolge Dach → drinnen, `round_plan`). Gleiche Physik und Regeln wie auf der Wiese; ein
+  **Lichtschacht** wirkt wie Lava (zurück zum Schlagort, ein Strafschlag, Meldung „Durch den
+  Lichtschacht gefallen!“). Die Innenbahnen liegen in eigenen Räumen weit abseits (x ab 1000).
+  1. **Dachfirst:** zwei Querfirste, Durchlass erst rechts, dann links, Schornsteine dazwischen.
+  2. **Kuppel:** Kuppelbogen aus Stahl (Looping), dahinter zwei Lichtschächte, gerade durch die Mitte.
+  3. **Lichtschacht:** schmaler Steg zwischen zwei Schächten, dann links oder rechts um einen dritten.
+  4. **Portal:** Drehtür (Regel der Windmühle: steht ein Flügel im Eingang, prallt der Ball ab),
+     dahinter eine Säule mitten im Weg.
+  5. **Wandelhalle:** Drehkreuz aus Messing (Drehbalken) in der Mitte, Säulen am Rand, Bank vor dem Loch.
+  6. **Plenarsaal:** drei Reihen Abgeordnetenbänke (Gang Mitte, außen, Mitte), Loch vor dem Rednerpult.
 - **Wertung:** je Bahn die Schläge, nicht eingelocht (Zeit um oder 10 Schläge verbraucht) zählt 12.
   Eine Bahn endet, wenn alle drin sind oder keiner mehr schlagen kann, sonst nach 50 s; dazwischen
   4,5 s Zwischenstand. Wenigste Schläge insgesamt gewinnt, Gleichstand teilt den Platz.
@@ -1254,11 +1267,19 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
 - **Aussehen** (`golf_look.gd`): Kunstrasen auf Sockel, Holzbanden mit weißer Kante, Mühle mit
   Ziegeldach und drehenden Flügeln, roter Looping, Lava mit dem Lava-Shader, gelber Drehbalken,
   Loch mit Fahne, Schild hinter dem Loch, Bäume (feste Saat). Alle Materialien beim Laden.
+  Reichstag (`reichstag_look.gd`): Sandsteinbau mit Ecktürmen, Portikus und Fensterreihen über dem
+  Platz, viereckige Glaskuppel mit Stahlrippen und Laterne, Fahnen in Schwarz-Rot-Gold (Farben der
+  Weimarer Republik; keine andere Symbolik). Banden auf dem Dach aus Stein mit Kupferkante,
+  Schornsteine als Pfosten. Drinnen Teppichbahnen auf Parkett, Holzvertäfelung, Stuckdecke mit
+  Balken, hohe Fenster, Kronleuchter (warmes Licht), Säulen bis zur Decke; im Portal Windfang mit
+  Drehtür, in der Wandelhalle Gemälde, Bänke und Palmen, im Plenarsaal ansteigende Bankreihen,
+  Präsidium, Rednerpult, Tribünen und ein Oberlicht.
 - **Bots:** siehe `docs/bots.md`.
 - Tests: `godot --headless --path . res://tools/chaos_minigolf_test.tscn` (Ausrollen, Banden,
   Pfosten, Bälle stoßen sich, Loch, Lava, Looping mit und ohne Schwung, Windmühle, Drehbalken,
   Abschläge für 2 bis 12, Kraftanzeige, Schlagprüfung, alte Zustände, ganze Partien mit 2 und 12
-  Spielern, Teams, Verlassen, Zeitablauf), über das Netz
+  Spielern, Teams, Verlassen, Zeitablauf; Kartenwahl, alle Reichstag-Bahnen von Bots lösbar ohne
+  Ausbrecher, Böden ohne Lücken, Lichtschacht, Reichstag-Partien mit 4 und 12), über das Netz
   `tools/chaos_minigolf_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dieselben Schläge).
 
 ## U-Boot im Dunkeln
