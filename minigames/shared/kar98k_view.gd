@@ -91,15 +91,15 @@ func _on_event(event: StringName, ground_y: float) -> void:
 	match event:
 		&"shot":
 			# Knall hier und nicht erst mit der Antwort des Servers: gleiches Bild wie der Rückstoß
-			Sfx.play("gewehr", 0.0, 0.05)
+			Sfx.play("kar98k_schuss", 0.0, 0.05)
 			_recoil = 1.0
 			_kicked = true
 			camera_kick = 0.045
 			camera_roll = randf_range(-0.012, 0.012)
 		&"lift":
-			Sfx.play("kammer_auf", -7.0, 0.04)
+			Sfx.play("kammer_auf", -3.0, 0.04)
 		&"push":
-			Sfx.play("kammer_zu", -7.0, 0.04)
+			Sfx.play("kammer_zu", -3.0, 0.04)
 		&"eject_case":
 			_eject(true, ground_y)
 		&"eject_round":

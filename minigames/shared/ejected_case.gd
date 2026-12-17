@@ -33,7 +33,7 @@ func _process(delta: float) -> void:
 	if position.y <= ground_y + 0.006 and velocity.y < 0.0:
 		position.y = ground_y + 0.006
 		if _bounces == 0:
-			Sfx.play_at("huelse", global_position, -4.0, 9.0, 0.08)
+			Sfx.play_at("huelse", global_position, -12.0, 9.0, 0.08)
 		_bounces += 1
 		velocity = Vector3(velocity.x * 0.35, -velocity.y * 0.3, velocity.z * 0.35)
 		spin *= 0.3

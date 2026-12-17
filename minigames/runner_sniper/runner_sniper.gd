@@ -863,7 +863,7 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3) -> void:
 	if _rifles.has(shooter) and is_instance_valid(_rifles[shooter]):
 		(_rifles[shooter] as Kar98k).play_cycle() # die anderen sieht man repetieren
 	_spawn_tracer(origin, end)
-	Sfx.play_at("gewehr", origin, 0.0, 25.0)
+	Sfx.play_at("kar98k_schuss", origin, 0.0, 25.0)
 
 
 func _show_own_tracer(end: Vector3) -> void:
