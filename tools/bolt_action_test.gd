@@ -5,6 +5,7 @@ extends SceneTree
 
 const BoltAction := preload("res://minigames/shared/bolt_action.gd")
 const Phase := BoltAction.Phase
+const Kar98k := preload("res://minigames/shared/kar98k.gd")
 
 var _failed := 0
 var _checks := 0
@@ -16,6 +17,7 @@ func _init() -> void:
 	_test_reload_single_rounds()
 	_test_interrupt()
 	_test_queued_reload()
+	_test_model_closed()
 	_test_ready_in()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -154,6 +156,40 @@ func _test_queued_reload() -> void:
 	_check(bolt.start_reload(), "Nachladen nach dem Schuss geht nicht")
 	_run(bolt, BoltAction.DURATION[Phase.RECOIL] + BoltAction.DURATION[Phase.LIFT] + BoltAction.DURATION[Phase.PULL])
 	_check(bolt.phase == Phase.LOAD, "Kammer schließt vor dem Laden (%s)" % Phase.keys()[bolt.phase])
+
+
+## Schaft und Handschutz sind rundum zu und zeigen nach außen (sonst sieht man hinein): Jede
+## Kante gehört zu zwei gegenläufigen Dreiecken, und der Rauminhalt hat das Vorzeichen eines Quaders.
+func _test_model_closed() -> void:
+	var gun := Kar98k.new(true)
+	var found := 0
+	var box := signf(_volume(BoxMesh.new().get_faces()))
+	for part: MeshInstance3D in gun.find_children("*", "MeshInstance3D", true, false):
+		if not part.mesh is ArrayMesh:
+			continue
+		found += 1
+		var faces := part.mesh.get_faces()
+		_check(signf(_volume(faces)) == box, "Flächen zeigen nach innen")
+		var edges := {}
+		for i in range(0, faces.size(), 3):
+			for k in 3:
+				var a := Vector3i((faces[i + k] * 100000.0).round())
+				var b := Vector3i((faces[i + (k + 1) % 3] * 100000.0).round())
+				edges[[a, b]] = edges.get([a, b], 0) + 1
+		var open := 0
+		for edge: Array in edges:
+			if edges.get([edge[1], edge[0]], 0) != edges[edge]:
+				open += 1
+		_check(open == 0, "%d offene Kanten am Modell" % open)
+	_check(found == 2, "Schaft und Handschutz erwartet, gefunden: %d" % found)
+	gun.free()
+
+
+func _volume(faces: PackedVector3Array) -> float:
+	var sum := 0.0
+	for i in range(0, faces.size(), 3):
+		sum += faces[i].dot(faces[i + 1].cross(faces[i + 2])) / 6.0
+	return sum
 
 
 ## ready_in sagt die Zeit bis zum nächsten Schuss richtig voraus (Server prüft damit).

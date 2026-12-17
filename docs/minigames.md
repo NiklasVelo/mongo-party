@@ -1511,13 +1511,19 @@ an den Karabiner 98k mit vierfachem Zielfernrohr. Alles in `minigames/shared/`:
   Reinigungsstock, polierte Kammer mit abgebogenem Kammerstängel und Sicherungsflügel, Abzugsbügel,
   Zielfernrohr mit Höhentrommel auf zwei Montagen, Patronen 7,92 × 57. Die Figuren der anderen
   halten dasselbe Modell ohne Kleinteile und repetieren nach ihren Schüssen (`play_cycle`).
-- `kar98k_view.gd`: die Ego-Ansicht mit Händen in Spielerfarbe. Die rechte Hand greift beim
+- `kar98k_view.gd`: die Ego-Ansicht mit Händen (Finger, Daumen, Ärmel) in Spielerfarbe. Die rechte Hand greift beim
   Repetieren den Kammerstängel, beim Laden wird das Gewehr gekantet und jede Patrone von oben ins
   Magazin gedrückt. Rückstoß: Gewehr in die Schulter, Mündung hoch, Kamera-Kick (ein Teil bleibt,
   man muss neu anvisieren). Zum Zielen hebt sich das Gewehr in 0,2 s ans Auge, dann übernimmt das
   Zielfernrohr-Bild (`scope_overlay.gd` mit `post_reticle`: deutsches Absehen 1, Stachel mit Spitze
   als Haltepunkt, weicher Rand; es ruckt beim Rückstoß und beim Repetieren mit).
 - `ejected_case.gd`: ausgeworfene Hülsen und Patronen fliegen nach rechts und klimpern am Boden.
+- **Eigener Schuss ohne Verzögerung:** Knall und Rückstoß löst `kar98k_view.gd` im selben Bild aus,
+  Blitz und Leuchtspur zeigt der Client beim Abdrücken selbst; die Antwort des Servers zählt nur noch
+  für Treffer und für die Schüsse der anderen. Schussklänge dürfen vorn keine Stille haben.
+- Bildprobe (Modell von allen Seiten, Ego-Ansicht in allen Griffen):
+  `godot --path . res://tools/kar98k_bild.tscn -- --bilder ORDNER`. `tools/bolt_action_test.gd` prüft,
+  dass der Schaft rundum geschlossen ist.
 - Klänge (`Sfx`): `gewehr` (Schuss), `kammer_auf`, `kammer_zu`, `patrone`, `huelse`, geschnitten
   aus einer echten CC0-Aufnahme mit `tools/kar98k_sounds.gd` (Quellen in `assets/sounds/QUELLEN.md`).
 

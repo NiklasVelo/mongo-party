@@ -5,7 +5,7 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 
 | Datei | Quelle |
 |---|---|
-| `gewehr_1`, `gewehr_2`, `revolver_1`, `revolver_2`, `mg_schuss` | The Free Firearm Sound Library (Tikka T3, Mosin Nagant, Smith & Wesson 642, PPSh), CC0, https://opengameart.org/content/the-free-firearm-sound-library |
+| `gewehr_1`, `gewehr_2`, `revolver_1`, `revolver_2`, `mg_schuss` | The Free Firearm Sound Library (Tikka T3, Mosin Nagant, Smith & Wesson 642, PPSh), CC0, https://opengameart.org/content/the-free-firearm-sound-library (bei `gewehr_*` die Stille vor dem Knall abgeschnitten) |
 | `lampe_*`, `kritzel_*` und alle weiteren, die in `tools/sounds_erzeugen.py` stehen | selbst erzeugt mit `tools/sounds_erzeugen.py` |
 | `sieg` | von Josh für Mongo Party komponiert (MP3, unverändert) |
 | `zoom` | selbst erzeugt (per Code) |

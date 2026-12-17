@@ -31,23 +31,23 @@ var _recoil := 0.0
 var _bob_time := 0.0
 var _load_blend := 0.0
 var _bolt_blend := 0.0
-var _hand_r: MeshInstance3D
-var _hand_l: MeshInstance3D
-var _arm_r: MeshInstance3D
-var _arm_l: MeshInstance3D
+var _kicked := false # Schuss in diesem Bild: Gewehr springt sofort zurück
+var _hand_r: Node3D
+var _hand_l: Node3D
+var _arm_r: Node3D
+var _arm_l: Node3D
 
 
 func setup(color: Color, effects: Node3D) -> void:
 	_effects = effects
 	model = Kar98k.new(true)
 	add_child(model)
-	var skin := StandardMaterial3D.new()
-	skin.albedo_color = color
-	skin.roughness = 0.85
-	_hand_r = _block(Vector3(0.045, 0.05, 0.065), skin, model)
-	_hand_l = _block(Vector3(0.055, 0.05, 0.08), skin, model)
-	_arm_r = _block(Vector3(0.045, 0.045, 1.0), skin, self)
-	_arm_l = _block(Vector3(0.045, 0.045, 1.0), skin, self)
+	var skin := _cloth(color)
+	var sleeve := _cloth(color.darkened(0.45))
+	_hand_r = _build_hand_r(skin)
+	_hand_l = _build_hand_l(skin)
+	_arm_r = _build_arm(skin, sleeve)
+	_arm_l = _build_arm(skin, sleeve)
 	position = HIP
 
 
@@ -90,7 +90,10 @@ func update(delta: float, bolt: BoltAction, aiming: bool, speed: float, ground_y
 func _on_event(event: StringName, ground_y: float) -> void:
 	match event:
 		&"shot":
+			# Knall hier und nicht erst mit der Antwort des Servers: gleiches Bild wie der Rückstoß
+			Sfx.play("gewehr", 0.0, 0.05)
 			_recoil = 1.0
+			_kicked = true
 			camera_kick = 0.045
 			camera_roll = randf_range(-0.012, 0.012)
 		&"lift":
@@ -122,34 +125,133 @@ func _place(delta: float, speed: float) -> void:
 	pos += Vector3(-0.1, 0.02, 0.04) * _load_blend
 	rot += Vector3(0.12, 0.12, 0.95) * _load_blend
 	var k := 1.0 - exp(-22.0 * delta) if delta > 0.0 else 1.0
+	if _kicked:
+		_kicked = false
+		k = maxf(k, 0.85)
 	position = position.lerp(pos, k)
 	rotation = rotation.lerp(rot, k)
 
 
 ## Rechte Hand am Griff bzw. am Kammerstängel / an der Patrone, linke am Vorderschaft.
 func _place_hands(bolt: BoltAction, pose: Vector3) -> void:
-	var grip := Vector3(0.0, -0.06, 0.2)
+	var grip := Vector3(0.036, -0.045, 0.2)
 	var target := grip
 	if bolt.phase == BoltAction.Phase.LOAD:
-		target = model.loading_round.position + Vector3(0.045, 0.02, 0.045)
+		target = model.loading_round.position + Vector3(0.03, -0.005, 0.045)
 	else:
 		target = model.to_local(model.knob.global_position) + Vector3(0.018, -0.01, 0.012)
 	_hand_r.position = grip.lerp(target, _bolt_blend)
-	_hand_r.rotation = Vector3(-0.3 * _bolt_blend, 0, -0.5 * pose.x * _bolt_blend)
-	_hand_l.position = Vector3(0.0, -0.048, -0.2)
+	# Am Griff zeigen die Finger nach unten und greifen um den Kolbenhals
+	_hand_r.rotation = Vector3(-1.4, 0, 0).lerp(Vector3(-0.3, 0, -0.5 * pose.x), _bolt_blend)
+	_hand_l.position = Vector3(0.0, -0.032, -0.2)
 	# Schultern liegen fest unter der Kamera (nicht mit dem Gewehr gekantet)
 	var camera := get_parent() as Node3D
 	var shoulder_r := to_local(camera.to_global(Vector3(0.3, -0.5, 0.2))) if camera else Vector3(0.3, -0.5, 0.2)
 	var shoulder_l := to_local(camera.to_global(Vector3(-0.15, -0.55, 0.0))) if camera else Vector3(-0.15, -0.55, 0.0)
-	_stretch(_arm_r, to_local(_hand_r.global_position), shoulder_r)
-	_stretch(_arm_l, to_local(_hand_l.global_position), shoulder_l)
+	_stretch(_arm_r, to_local(_hand_r.to_global(Vector3(0.014, -0.004, 0.034))), shoulder_r)
+	_stretch(_arm_l, to_local(_hand_l.to_global(Vector3(-0.008, -0.02, 0.034))), shoulder_l)
 
 
-## Unterarm als Quader von der Hand nach hinten unten (aus dem Bild heraus).
-func _stretch(arm: MeshInstance3D, from: Vector3, to: Vector3) -> void:
-	var length := from.distance_to(to)
-	arm.position = (from + to) / 2.0
-	arm.basis = Basis.looking_at(to - from, Vector3.UP) * Basis.from_scale(Vector3(1, 1, length))
+# --- Hände -------------------------------------------------------------------------
+
+## Linke Hand von unten um den Vorderschaft: Ursprung = Unterkante des Schafts. Handfläche
+## darunter, vier Finger rechts hoch, Daumen links am Holz entlang nach vorn.
+func _build_hand_l(skin: Material) -> Node3D:
+	var hand := Node3D.new()
+	model.add_child(hand)
+	_limb(hand, Vector3(-0.014, -0.014, -0.022), Vector3(-0.012, -0.016, 0.024), 0.0165, skin)
+	_limb(hand, Vector3(0.01, -0.014, -0.024), Vector3(0.006, -0.016, 0.022), 0.0165, skin)
+	for i in 4:
+		var z := -0.033 + i * 0.0195
+		var radius: float = [0.0092, 0.0098, 0.0095, 0.0082][i]
+		_limb(hand, Vector3(0.01, -0.013, z), Vector3(0.031, -0.003, z), radius, skin)
+		_limb(hand, Vector3(0.031, -0.003, z), Vector3(0.0315, 0.019, z - 0.002), radius * 0.95, skin)
+		_limb(hand, Vector3(0.0315, 0.019, z - 0.002), Vector3(0.0255, 0.032, z - 0.003), radius * 0.85, skin)
+	# Daumen: Ballen, Grundglied, Endglied
+	_limb(hand, Vector3(-0.016, -0.014, 0.02), Vector3(-0.03, -0.002, 0.004), 0.0135, skin)
+	_limb(hand, Vector3(-0.03, -0.002, 0.004), Vector3(-0.0335, 0.014, -0.015), 0.0112, skin)
+	_limb(hand, Vector3(-0.0335, 0.014, -0.015), Vector3(-0.031, 0.021, -0.036), 0.0098, skin)
+	return hand
+
+
+## Rechte Hand, halb geschlossen: Finger nach vorn (-Z) und nach links gekrümmt, Daumen oben.
+## In die Mulde passen Kugel des Kammerstängels, Patrone und Kolbenhals.
+func _build_hand_r(skin: Material) -> Node3D:
+	var hand := Node3D.new()
+	model.add_child(hand)
+	_limb(hand, Vector3(0.016, 0.018, -0.016), Vector3(0.014, 0.012, 0.026), 0.0165, skin)
+	_limb(hand, Vector3(0.016, -0.014, -0.014), Vector3(0.014, -0.01, 0.026), 0.0165, skin)
+	for i in 4:
+		var y := 0.028 - i * 0.0182
+		var radius: float = [0.0092, 0.0098, 0.0095, 0.0082][i]
+		_limb(hand, Vector3(0.018, y, -0.014), Vector3(0.015, y, -0.032), radius, skin)
+		_limb(hand, Vector3(0.015, y, -0.032), Vector3(-0.006, y, -0.039), radius * 0.95, skin)
+		_limb(hand, Vector3(-0.006, y, -0.039), Vector3(-0.02, y, -0.027), radius * 0.85, skin)
+	_limb(hand, Vector3(0.012, 0.018, 0.02), Vector3(-0.004, 0.026, 0.014), 0.0135, skin)
+	_limb(hand, Vector3(-0.004, 0.026, 0.014), Vector3(-0.018, 0.024, 0.005), 0.0112, skin)
+	_limb(hand, Vector3(-0.018, 0.024, 0.005), Vector3(-0.027, 0.018, -0.007), 0.0098, skin)
+	return hand
+
+
+## Unterarm: Handgelenk, Bündchen und Ärmel, der zum Ellenbogen breiter wird. Zeigt nach -Z;
+## _stretch richtet ihn aus und stellt die Länge des Ärmels ein (letztes Kind).
+func _build_arm(skin: Material, sleeve: Material) -> Node3D:
+	var arm := Node3D.new()
+	add_child(arm)
+	_limb(arm, Vector3(0, 0, 0.012), Vector3(0, 0, -0.05), 0.0205, skin)
+	_tube(arm, 0.0285, 0.0285, 0.016, sleeve).position.z = -0.038
+	_tube(arm, 0.04, 0.0255, 1.0, sleeve)
+	return arm
+
+
+func _stretch(arm: Node3D, from: Vector3, to: Vector3) -> void:
+	var length := maxf(0.05, from.distance_to(to))
+	arm.position = from
+	arm.basis = Basis.looking_at(to - from, Vector3.UP)
+	var sleeve := arm.get_child(-1) as Node3D
+	sleeve.position.z = -0.035 - length / 2.0
+	sleeve.scale.y = length
+
+
+## Fingerglied: Kapsel von a nach b.
+func _limb(parent: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material) -> void:
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = a.distance_to(b) + radius * 2.0
+	mesh.radial_segments = 12
+	mesh.rings = 4
+	var part := _mesh(parent, mesh, mat)
+	part.position = (a + b) / 2.0
+	part.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
+
+
+## Röhre entlang -Z; top ist der Radius am vorderen Ende (-Z).
+func _tube(parent: Node3D, top: float, bottom: float, height: float, mat: Material) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top
+	mesh.bottom_radius = bottom
+	mesh.height = height
+	mesh.radial_segments = 16
+	mesh.rings = 1
+	var part := _mesh(parent, mesh, mat)
+	part.rotation.x = -PI / 2.0
+	return part
+
+
+func _cloth(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.85
+	return mat
+
+
+func _mesh(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.material_override = mat
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(part)
+	return part
 
 
 func _eject(spent: bool, ground_y: float) -> void:
@@ -162,17 +264,6 @@ func _eject(spent: bool, ground_y: float) -> void:
 	_effects.add_child(case)
 	case.global_position = model.to_global(Kar98k.EJECTION_PORT)
 	case.global_basis = model.global_basis.orthonormalized()
-
-
-func _block(size: Vector3, mat: Material, parent: Node3D) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var part := MeshInstance3D.new()
-	part.mesh = mesh
-	part.material_override = mat
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(part)
-	return part
 
 
 func _approach(value: float, target: float, delta: float, time: float) -> float:

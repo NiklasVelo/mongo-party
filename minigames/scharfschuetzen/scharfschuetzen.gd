@@ -445,6 +445,14 @@ func _rpc_shoot(origin: Vector3, dir: Vector3) -> void:
 		_pending_shots.append([get_sender_id(), origin, dir])
 
 
+## Was ein Schuss von id trifft (leer: nichts), ohne die eigene Trefferzone.
+func _shot_ray(id: int, origin: Vector3, dir: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * SHOT_RANGE, 1 | HITBOX_LAYER)
+	if _hitboxes.has(id):
+		query.exclude = [(_hitboxes[id] as StaticBody3D).get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
 func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 	if _state != State.FIGHT or not _alive.has(id):
 		return
@@ -459,10 +467,7 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 	if origin.distance_to(eye) > 3.0:
 		origin = eye # unplausibler Startpunkt
 	dir = dir.normalized()
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * SHOT_RANGE, 1 | HITBOX_LAYER)
-	if _hitboxes.has(id):
-		query.exclude = [(_hitboxes[id] as StaticBody3D).get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var hit := _shot_ray(id, origin, dir)
 	var end := origin + dir * SHOT_RANGE
 	var victim := -1
 	if not hit.is_empty():
@@ -631,18 +636,22 @@ func _on_fight() -> void:
 
 
 func _on_shot(shooter: int, origin: Vector3, end: Vector3, _victim: int) -> void:
-	if _camera == null:
-		return
-	var from := origin
-	if shooter == local_id():
-		# Eigener Schuss: Leuchtspur an der Gewehrmündung starten
-		from = _camera.global_transform * Vector3(0.2, -0.17, -0.95)
-	_spawn_tracer(from, end)
-	_spawn_muzzle_flash(from)
-	Sfx.play_at("gewehr", from, 0.0, 25.0)
+	if _camera == null or shooter == local_id():
+		return # den eigenen Schuss zeigt _show_own_shot schon beim Abdrücken
+	_spawn_tracer(origin, end)
+	_spawn_muzzle_flash(origin)
+	Sfx.play_at("gewehr", origin, 0.0, 25.0)
 	# Die anderen sieht man nach dem Schuss repetieren (das eigene Gewehr macht BoltAction)
 	if _held_rifles.has(shooter) and is_instance_valid(_held_rifles[shooter]):
 		(_held_rifles[shooter] as Kar98k).play_cycle()
+
+
+## Eigener Schuss: Blitz und Leuchtspur an der Mündung sofort, ohne auf den Server zu warten.
+## Knall und Rückstoß macht Kar98kView im selben Bild.
+func _show_own_shot(origin: Vector3, dir: Vector3) -> void:
+	var muzzle := _camera.global_transform * Vector3(0.2, -0.17, -0.95)
+	_spawn_tracer(muzzle, _shot_ray(local_id(), origin, dir).get("position", origin + dir * SHOT_RANGE))
+	_spawn_muzzle_flash(muzzle)
 
 
 ## Kurzer Mündungsblitz: helle Kugel und ein Licht, das sofort wieder ausgeht.
@@ -838,6 +847,7 @@ func _try_shoot() -> void:
 	var steady := _scoped and (_viewmodel.scoped_view() or _avatars.local_avatar.bot)
 	if not steady:
 		dir = (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf() * HIP_SPREAD).normalized()
+	_show_own_shot(_camera.global_position, dir)
 	rpc_server(&"_rpc_shoot", _camera.global_position, dir)
 	_pitch = clampf(_pitch + 0.035, -1.45, 1.45) # Rückstoß, bleibt (neu anvisieren)
 

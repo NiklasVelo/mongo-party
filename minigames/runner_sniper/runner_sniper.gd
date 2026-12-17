@@ -568,6 +568,19 @@ func _send_gun(id: int) -> void:
 	rpc_clients(&"_rpc_gun", id, gun["ammo"], gun["reload"], gun["cooldown"])
 
 
+## Was ein Schuss von id trifft (leer: nichts).
+func _shot_ray(id: int, origin: Vector3, dir: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * Rules.SHOT_RANGE, 1 | HITBOX_LAYER)
+	# Eigene Seite hält keine Schüsse auf
+	var side := _snipers if _snipers.has(id) else _runners
+	var excluded: Array[RID] = []
+	for mate in side:
+		if _hitboxes.has(mate):
+			excluded.append((_hitboxes[mate] as StaticBody3D).get_rid())
+	query.exclude = excluded
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
 func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 	if not _guns.has(id):
 		return
@@ -593,15 +606,7 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 	var eye := _trusted(id) + Vector3.UP * (EYE_HEIGHT_CROUCH if crouched else EYE_HEIGHT)
 	if origin.distance_to(eye) > 0.8:
 		origin = eye # unplausibler Startpunkt
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * Rules.SHOT_RANGE, 1 | HITBOX_LAYER)
-	# Eigene Seite hält keine Schüsse auf
-	var side := _snipers if _snipers.has(id) else _runners
-	var excluded: Array[RID] = []
-	for mate in side:
-		if _hitboxes.has(mate):
-			excluded.append((_hitboxes[mate] as StaticBody3D).get_rid())
-	query.exclude = excluded
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var hit := _shot_ray(id, origin, dir)
 	var end := origin + dir * Rules.SHOT_RANGE
 	var victim := -1
 	if not hit.is_empty():
@@ -836,13 +841,18 @@ func _on_fight() -> void:
 func _on_shot(shooter: int, origin: Vector3, end: Vector3) -> void:
 	if _fp_camera == null:
 		return
-	var from := origin
 	if shooter == local_id():
-		from = _fp_camera.global_transform * Vector3(0.2, -0.17, -0.95)
-	elif _rifles.has(shooter) and is_instance_valid(_rifles[shooter]):
+		if is_server(): # Clients haben ihn schon beim Abdrücken gesehen (_try_shoot)
+			_show_own_tracer(end)
+		return
+	if _rifles.has(shooter) and is_instance_valid(_rifles[shooter]):
 		(_rifles[shooter] as Kar98k).play_cycle() # die anderen sieht man repetieren
-	_spawn_tracer(from, end)
+	_spawn_tracer(origin, end)
 	Sfx.play_at("gewehr", origin, 0.0, 25.0)
+
+
+func _show_own_tracer(end: Vector3) -> void:
+	_spawn_tracer(_fp_camera.global_transform * Vector3(0.2, -0.17, -0.95), end)
 
 
 func _on_killed(victim: int, killer: int, points: Dictionary) -> void:
@@ -1051,7 +1061,11 @@ func _try_shoot() -> void:
 			or gun["aim_time"] < Rules.aim_min(gun) or not (gun["bolt"] as BoltAction).can_fire():
 		return
 	if not is_server():
-		(gun["bolt"] as BoltAction).fire() # der Server bestätigt gleich
+		# Sofort zeigen, der Server bestätigt gleich (Knall und Rückstoß: Kar98kView)
+		(gun["bolt"] as BoltAction).fire()
+		var origin := _fp_camera.global_position
+		var dir := _aim_dir(_yaw, _pitch)
+		_show_own_tracer(_shot_ray(local_id(), origin, dir).get("position", origin + dir * Rules.SHOT_RANGE))
 	rpc_server(&"_rpc_shoot", _fp_camera.global_position, _aim_dir(_yaw, _pitch))
 	_pitch = clampf(_pitch + 0.03, -1.45, 1.45) # Rückstoß, bleibt (neu anvisieren)
 

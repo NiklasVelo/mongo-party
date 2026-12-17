@@ -185,14 +185,23 @@ func _build_stock() -> void:
 		Vector2(-0.462, -0.026),
 	])
 	var stock := MeshInstance3D.new()
-	stock.mesh = _extrude(profile, 0.046)
+	stock.mesh = _extrude(profile, 0.046, 0.006)
 	stock.material_override = material(WOOD)
 	_finish(stock)
 	add_child(stock)
 	# Handschutz oben auf dem Lauf
-	_box(Vector3(0.026, 0.014, 0.26), Vector3(0, 0.009, -0.25), WOOD)
+	var guard := MeshInstance3D.new()
+	guard.mesh = _extrude(PackedVector2Array([
+		Vector2(-0.0205, -0.012), Vector2(-0.0205, 0.002), Vector2(-0.016, 0.011), Vector2(-0.008, 0.0165),
+		Vector2(0.008, 0.0165), Vector2(0.016, 0.011), Vector2(0.0205, 0.002), Vector2(0.0205, -0.012),
+	]), 0.31, 0.002)
+	guard.position = Vector3(0, 0, -0.28)
+	guard.rotation.y = PI / 2.0
+	guard.material_override = material(WOOD)
+	_finish(guard)
+	add_child(guard)
 	# Schaftkappe (Stahl) und Kolbenscheibe zum Zerlegen der Kammer
-	_box(Vector3(0.048, 0.118, 0.006), Vector3(0, -0.113, 0.464), METAL, Vector3(-0.07, 0, 0))
+	_box(Vector3(0.047, 0.124, 0.008), Vector3(0, -0.112, 0.464), METAL)
 	if detail:
 		_cylinder(0.011, 0.011, 0.003, Vector3(0.0235, -0.085, 0.36), METAL, Vector3(0, 0, PI / 2.0))
 		_cylinder(0.004, 0.004, 0.004, Vector3(0.025, -0.085, 0.36), DARK, Vector3(0, 0, PI / 2.0))
@@ -233,9 +242,9 @@ func _build_receiver() -> void:
 	_box(Vector3(0.03, 0.022, 0.085), Vector3(0, -0.048, 0.0), METAL)
 	_box(Vector3(0.034, 0.004, 0.09), Vector3(0, -0.06, 0.0), BRIGHT)
 	_box(Vector3(0.008, 0.005, 0.08), Vector3(0, -0.085, 0.09), METAL)
-	_box(Vector3(0.008, 0.03, 0.005), Vector3(0, -0.071, 0.13), METAL)
-	_box(Vector3(0.008, 0.03, 0.005), Vector3(0, -0.071, 0.05), METAL)
-	_box(Vector3(0.004, 0.026, 0.006), Vector3(0, -0.066, 0.092), BRIGHT, Vector3(-0.3, 0, 0))
+	_box(Vector3(0.008, 0.044, 0.005), Vector3(0, -0.0655, 0.13), METAL)
+	_box(Vector3(0.008, 0.044, 0.005), Vector3(0, -0.0655, 0.05), METAL)
+	_box(Vector3(0.004, 0.034, 0.006), Vector3(0, -0.062, 0.092), BRIGHT, Vector3(-0.3, 0, 0))
 	if detail:
 		# Schrauben und Auswerfer
 		_cylinder(0.004, 0.004, 0.048, Vector3(0, -0.04, -0.06), BRIGHT, Vector3(0, 0, PI / 2.0))
@@ -345,34 +354,60 @@ func _finish(part: MeshInstance3D) -> void:
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Seitenprofil (x = z-Koordinate, y = Höhe) mit Breite width entlang x extrudieren.
-static func _extrude(profile: PackedVector2Array, width: float) -> ArrayMesh:
+## Seitenprofil (x = z-Koordinate, y = Höhe) mit Breite width entlang x extrudieren, Kanten um
+## bevel gebrochen. Jede Fläche wird einzeln nach außen gedreht (_face), sonst sieht man hinein.
+static func _extrude(profile: PackedVector2Array, width: float, bevel: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1) # kantige Flächen
 	var half := width / 2.0
-	var tris := Geometry2D.triangulate_polygon(profile)
-	var clockwise := Geometry2D.is_polygon_clockwise(profile)
-	# Seitenflächen links und rechts
-	for side: float in [-1.0, 1.0]:
-		for i in range(0, tris.size(), 3):
-			var order := [0, 1, 2]
-			# Richtung so, dass die Fläche nach außen zeigt
-			if (side > 0.0) == clockwise:
-				order = [0, 2, 1]
-			for k: int in order:
-				var p := profile[tris[i + k]]
-				st.add_vertex(Vector3(side * half, p.y, p.x))
-	# Mantel rundherum
 	var n := profile.size()
+	var turn := 1.0 if Geometry2D.is_polygon_clockwise(profile) else -1.0
+	# Normale jeder Kante nach außen, daraus das eingerückte Profil der Seitenflächen
+	var normals := PackedVector2Array()
+	for i in n:
+		var edge := (profile[(i + 1) % n] - profile[i]).normalized()
+		normals.append(Vector2(-edge.y, edge.x) * turn)
+	if not Geometry2D.is_point_in_polygon((profile[0] + profile[1]) / 2.0 - normals[0] * 0.0005, profile):
+		for i in n:
+			normals[i] = -normals[i]
+	var inner := PackedVector2Array()
+	for i in n:
+		var miter := (normals[i] + normals[posmod(i - 1, n)]).normalized()
+		inner.append(profile[i] - miter * bevel / maxf(0.5, miter.dot(normals[i])))
+	var tris := Geometry2D.triangulate_polygon(inner)
+	for side: float in [-1.0, 1.0]:
+		var out := Vector3(side, 0, 0)
+		for i in range(0, tris.size(), 3):
+			var p: Array[Vector3] = []
+			for k in 3:
+				var v := inner[tris[i + k]]
+				p.append(Vector3(side * half, v.y, v.x))
+			_face(st, p[0], p[1], p[2], out)
+		# gebrochene Kante zwischen Seitenfläche und Mantel
+		for i in n:
+			var j := (i + 1) % n
+			var a := Vector3(side * half, inner[i].y, inner[i].x)
+			var b := Vector3(side * half, inner[j].y, inner[j].x)
+			var c := Vector3(side * (half - bevel), profile[j].y, profile[j].x)
+			var d := Vector3(side * (half - bevel), profile[i].y, profile[i].x)
+			var slope := out + Vector3(0, normals[i].y, normals[i].x)
+			_face(st, a, b, c, slope)
+			_face(st, a, c, d, slope)
+	# Mantel rundherum
+	var flat := half - bevel
 	for i in n:
 		var a := profile[i]
 		var b := profile[(i + 1) % n]
-		var a_l := Vector3(-half, a.y, a.x)
-		var a_r := Vector3(half, a.y, a.x)
-		var b_l := Vector3(-half, b.y, b.x)
-		var b_r := Vector3(half, b.y, b.x)
-		var quad := [a_l, b_l, b_r, a_l, b_r, a_r] if clockwise else [a_l, b_r, b_l, a_l, a_r, b_r]
-		for v: Vector3 in quad:
-			st.add_vertex(v)
+		var out := Vector3(0, normals[i].y, normals[i].x)
+		_face(st, Vector3(-flat, a.y, a.x), Vector3(flat, a.y, a.x), Vector3(flat, b.y, b.x), out)
+		_face(st, Vector3(-flat, a.y, a.x), Vector3(flat, b.y, b.x), Vector3(-flat, b.y, b.x), out)
 	st.generate_normals()
 	return st.commit()
+
+
+## Dreieck, dessen Vorderseite nach out zeigt (Godot: Vorderseite im Uhrzeigersinn).
+static func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, out: Vector3) -> void:
+	var front := (c - a).cross(b - a).dot(out) > 0.0
+	for v: Vector3 in ([a, b, c] if front else [a, c, b]):
+		st.add_vertex(v)
