@@ -96,6 +96,7 @@ const SOUNDS := {
 	"bomber": [preload("res://assets/sounds/bomber.ogg")],
 	"jaeger": [preload("res://assets/sounds/jaeger.ogg")],
 	"sirene": [preload("res://assets/sounds/sirene.ogg")],
+	"todesklang": [preload("res://assets/sounds/todesklang.wav")],
 	"schritt": [
 		preload("res://assets/sounds/schritt_L1.ogg"), preload("res://assets/sounds/schritt_R1.ogg"),
 		preload("res://assets/sounds/schritt_L2.ogg"), preload("res://assets/sounds/schritt_R2.ogg"),

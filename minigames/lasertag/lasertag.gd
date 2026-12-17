@@ -487,6 +487,10 @@ func _on_hit(victim: int, shooter: int, points: Dictionary) -> void:
 		avatar.controls_enabled = false
 		avatar.forced_anim = "fall"
 		avatar.character.set_glow(Color.BLACK, 0.0)
+		var shooter_avatar: PlayerAvatar = _avatars.get_avatar(shooter)
+		if DeathAnimation.play_avatar(avatar, true,
+				shooter_avatar.global_position if shooter_avatar else Vector3.INF):
+			avatar.visible = false # die Leiche liegt an seiner Stelle
 		if victim != local_id():
 			Sfx.play_at("laser_treffer", avatar.global_position + Vector3.UP, -6.0, 12.0)
 		_after(0.5, func() -> void:

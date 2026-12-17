@@ -44,6 +44,9 @@ var _color := Color.WHITE
 ## Teamfarbe (transparent = kein Team): färbt Namen und Stirnband.
 var _team_color := Color.TRANSPARENT
 var _alpha := 1.0
+## Rot-Anteil 0..1 (Treffer/Tod, set_red) und das Rot dazu
+var _red := 0.0
+const HURT_RED := Color(1.0, 0.08, 0.06)
 ## Getragene Kosmetik { Platz: Kennung } und ihr Spieler (0 = keiner).
 var _cosmetics: Dictionary = {}
 var _peer_id := 0
@@ -276,10 +279,19 @@ func set_name_visible(value: bool) -> void:
 	$Model/NameTag.visible = value
 
 
+## Rot färben (Treffer, Tod; siehe DeathAnimation.flash_red). 0 = normal, 1 = fast ganz rot.
+## Ändert nur Farbwerte, keine Material-Features.
+func set_red(amount: float) -> void:
+	_red = clampf(amount, 0.0, 1.0)
+	if is_node_ready():
+		_apply_color()
+
+
 func _apply_color() -> void:
-	_body_mat.albedo_color = Color(_color, _alpha)
-	_head_mat.albedo_color = Color(_color.lightened(0.25), _alpha)
-	_leg_mat.albedo_color = Color(_color.darkened(0.35), _alpha)
+	var red := HURT_RED
+	_body_mat.albedo_color = Color(_color.lerp(red, 0.75 * _red), _alpha)
+	_head_mat.albedo_color = Color(_color.lightened(0.25).lerp(red, 0.75 * _red), _alpha)
+	_leg_mat.albedo_color = Color(_color.darkened(0.35).lerp(red, 0.75 * _red), _alpha)
 	_name_tag.modulate = Color(_team_color if _team_color.a > 0.0 else _color.lightened(0.5), 0.4 + 0.6 * _alpha)
 
 

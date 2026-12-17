@@ -10,6 +10,7 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 | `sieg` | von Josh für Mongo Party komponiert (MP3, unverändert) |
 | `zoom` | selbst erzeugt (per Code) |
 | `tung_trommel`, `tung_schlag`, `tung_wurf` | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg) |
+| `todesklang` | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): kurzes, tiefer werdendes „Uff“ aus Stimmbandimpulsen und zwei Vokalformanten; eigene Synthese, keine fremde Aufnahme |
 | `repetieren` | Gun reload sounds, CC0, https://opengameart.org/content/gun-reload-sounds |
 | `kammer_auf`, `kammer_zu`, `patrone`, `huelse` (Kar98k der Sniper-Modi) | aus derselben echten Aufnahme wie `repetieren` (Gun reload sounds, CC0, https://opengameart.org/content/gun-reload-sounds), geschnitten mit `tools/kar98k_sounds.gd` (WAV): Kammer auf/zu sind die beiden Hälften, `patrone` ist der erste Klick etwas tiefer, `huelse` derselbe Klick gut eine Oktave höher mit zwei leiseren Nachsprüngen. Der Schuss bleibt `gewehr` (Tikka T3 und Mosin-Nagant, beides echte Repetierbüchsen) |
 | `explosion` | Chunky Explosion von Joth, CC0, https://opengameart.org/content/chunky-explosion |

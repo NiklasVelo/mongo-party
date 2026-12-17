@@ -827,6 +827,9 @@ func _on_out(id: int, cause: Cause, by: int) -> void:
 	if avatar:
 		avatar.controls_enabled = false
 		avatar.forced_anim = "fall"
+		var shooter: PlayerAvatar = _avatars.get_avatar(by) if by >= 0 and by != id else null
+		if DeathAnimation.play_avatar(avatar, false, shooter.global_position if shooter else Vector3.INF):
+			avatar.visible = false # die Leiche liegt an seiner Stelle
 		var tween := create_tween()
 		tween.tween_interval(0.8)
 		tween.tween_callback(func() -> void:

@@ -1057,6 +1057,9 @@ func _rpc_died(id: int, killer_id: int, respawn_in: float, killer_kills: int, vi
 		killer.kills = killer_kills
 	var avatar := avatars.get_avatar(id)
 	if avatar:
+		var killer_avatar: PlayerAvatar = avatars.get_avatar(killer_id)
+		DeathAnimation.play_avatar(avatar, true,
+				killer_avatar.global_position if killer_avatar else Vector3.INF)
 		avatar.hide_model = true
 		avatar.controls_enabled = false
 		if not NetworkManager.is_dedicated_server():

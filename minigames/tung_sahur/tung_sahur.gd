@@ -1121,6 +1121,7 @@ func _launch(victim: int, from: Vector3, dir: Vector3) -> void:
 	character.setup_for_player(victim)
 	character.anim = "fall"
 	_world.add_child(holder)
+	DeathAnimation.flash_red(character, true, 1.2)
 	holder.global_position = from + Vector3(0, BODY_CENTER, 0)
 	var trail := _make_trail()
 	_world.add_child(trail)

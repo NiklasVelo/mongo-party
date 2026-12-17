@@ -857,6 +857,9 @@ func _on_killed(victim: int, killer: int, points: Dictionary) -> void:
 	if avatar:
 		avatar.controls_enabled = false
 		avatar.forced_anim = "fall"
+		var shooter: PlayerAvatar = _avatars.get_avatar(killer)
+		if DeathAnimation.play_avatar(avatar, false, shooter.global_position if shooter else Vector3.INF):
+			avatar.visible = false # die Leiche liegt an seiner Stelle
 		_after(0.8, func() -> void:
 			if is_instance_valid(avatar) and _round == round_now and not _alive.has(victim):
 				avatar.visible = false)
