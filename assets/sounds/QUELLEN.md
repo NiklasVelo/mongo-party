@@ -11,6 +11,7 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 | `zoom` | selbst erzeugt (per Code) |
 | `tung_trommel`, `tung_schlag`, `tung_wurf` | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg) |
 | `repetieren` | Gun reload sounds, CC0, https://opengameart.org/content/gun-reload-sounds |
+| `kammer_auf`, `kammer_zu`, `patrone`, `huelse` (Kar98k der Sniper-Modi) | aus derselben echten Aufnahme wie `repetieren` (Gun reload sounds, CC0, https://opengameart.org/content/gun-reload-sounds), geschnitten mit `tools/kar98k_sounds.gd` (WAV): Kammer auf/zu sind die beiden Hälften, `patrone` ist der erste Klick etwas tiefer, `huelse` derselbe Klick gut eine Oktave höher mit zwei leiseren Nachsprüngen. Der Schuss bleibt `gewehr` (Tikka T3 und Mosin-Nagant, beides echte Repetierbüchsen) |
 | `explosion` | Chunky Explosion von Joth, CC0, https://opengameart.org/content/chunky-explosion |
 | `kart_leerlauf`, `kart_gas` | Jawa 350 motorbike exhaust sound von Viktor Khodyeyev, gemeinfrei, https://commons.wikimedia.org/wiki/File:Jawa350_motorbike_exhaust_sound.ogg |
 | `kart_crash` | Crash / Collision von qubodup, CC0, https://opengameart.org/content/crash-collision |

@@ -1427,10 +1427,11 @@ Ideenliste vom 13.12.2026.
 
 ## Scharfschützen
 
-- Ego-Perspektive mit Scharfschützengewehr: 5 Schuss, dann 2,5 s nachladen (automatisch
-  oder mit R). Etwa 1 s zwischen zwei Schüssen. Ein Treffer reicht.
-- Rechtsklick (halten): Zielfernrohr, starker Zoom, langsamer laufen, Maus feiner.
-  Ohne Zielfernrohr streut der Schuss.
+- Ego-Perspektive mit dem Kar98k (siehe unten „Das Kar98k der Sniper-Modi“): 5 Schuss, nach
+  jedem Schuss repetieren (knapp 0,9 s), Patronen einzeln nachladen (von selbst, wenn leer, oder
+  mit R; Linksklick oder Rechtsklick bricht ab). Ein Treffer reicht.
+- Rechtsklick (halten): Gewehr an die Wange, dann Zielfernrohr, starker Zoom, langsamer laufen,
+  Maus feiner. Ohne Zielfernrohr streut der Schuss.
 - Schutzzeit: In den ersten 5 s eines Durchgangs zählen Treffer nicht (Figuren leuchten blau).
 - Zone: Ab 45 s schrumpft ein Kreis (rote Wand, Mittelpunkt pro Durchgang zufällig vom
   Server) bis 80 s auf 8 m Radius. Außerhalb verliert man 14–30 Lebenspunkte pro Sekunde
@@ -1451,9 +1452,37 @@ Ideenliste vom 13.12.2026.
   Steinen und dem Wellen-Shader des Fliegers. Sie sind flach, man kann durchwaten.
 - Dazu kommen Container, ein Autowrack, ein Schuppen, Heuballen, Fässer und weitere Kisten,
   Hecken und Bäume.
-- In der Hand sieht man ein Scharfschützengewehr (mit Rückstoß, Wackeln beim Laufen und
-  Nachlade-Bewegung). Mit Zielfernrohr wird es ausgeblendet.
-- Der Server prüft jeden Schuss mit einem Strahl gegen Karte und Trefferzonen der Figuren.
+- Der Server prüft jeden Schuss mit einem Strahl gegen Karte und Trefferzonen der Figuren, dazu den
+  Abstand zum letzten Schuss (`SHOT_COOLDOWN`, etwas kürzer als das Repetieren). Das Magazin zählt
+  der Spieler selbst.
+
+### Das Kar98k der Sniper-Modi
+
+Scharfschützen und Sniper vs Runner (Sniper und Runner im Ziel) haben dasselbe Gewehr, angelehnt
+an den Karabiner 98k mit vierfachem Zielfernrohr. Alles in `minigames/shared/`:
+
+- `bolt_action.gd`: die Logik ohne Autoloads (Server und Spieler rechnen gleich). Kammer, Lauf und
+  Kastenmagazin für 5 Patronen. Nach jedem Schuss repetiert das Gewehr von selbst: Rückstoß
+  abfangen 0,28 s, Kammerstängel hoch 0,13 s, zurück 0,17 s (die Hülse fliegt heraus), vor 0,17 s
+  (die nächste Patrone in den Lauf), runter 0,13 s. Ist das Magazin leer, hält der Zubringer die
+  Kammer offen und es wird gleich nachgeladen. Nachladen: Kammer öffnen (eine Patrone im Lauf fliegt
+  heraus, wie echt), jede Patrone einzeln 0,42 s, Kammer schließen; voll von leer etwa 3 s.
+  Schießen oder Zielen bricht das Laden ab, sobald eine Patrone im Magazin ist. Test:
+  `godot --headless --path . --script tools/bolt_action_test.gd`.
+- `kar98k.gd`: das Modell aus Code in echten Maßen: Schaft als extrudiertes Seitenprofil mit
+  Halbpistolengriff und Kolbenscheibe, gestufter Lauf, Handschutz, Ringe, Kornschutz,
+  Reinigungsstock, polierte Kammer mit abgebogenem Kammerstängel und Sicherungsflügel, Abzugsbügel,
+  Zielfernrohr mit Höhentrommel auf zwei Montagen, Patronen 7,92 × 57. Die Figuren der anderen
+  halten dasselbe Modell ohne Kleinteile und repetieren nach ihren Schüssen (`play_cycle`).
+- `kar98k_view.gd`: die Ego-Ansicht mit Händen in Spielerfarbe. Die rechte Hand greift beim
+  Repetieren den Kammerstängel, beim Laden wird das Gewehr gekantet und jede Patrone von oben ins
+  Magazin gedrückt. Rückstoß: Gewehr in die Schulter, Mündung hoch, Kamera-Kick (ein Teil bleibt,
+  man muss neu anvisieren). Zum Zielen hebt sich das Gewehr in 0,2 s ans Auge, dann übernimmt das
+  Zielfernrohr-Bild (`scope_overlay.gd` mit `post_reticle`: deutsches Absehen 1, Stachel mit Spitze
+  als Haltepunkt, weicher Rand; es ruckt beim Rückstoß und beim Repetieren mit).
+- `ejected_case.gd`: ausgeworfene Hülsen und Patronen fliegen nach rechts und klimpern am Boden.
+- Klänge (`Sfx`): `gewehr` (Schuss), `kammer_auf`, `kammer_zu`, `patrone`, `huelse`, geschnitten
+  aus einer echten CC0-Aufnahme mit `tools/kar98k_sounds.gd` (Quellen in `assets/sounds/QUELLEN.md`).
 
 **Allgemein bei Team-Spielen:** Das Framework platziert immer ganze Teams. Alle Spieler
 eines Teams bekommen deshalb dieselben Punkte.
@@ -1490,13 +1519,16 @@ eines Teams bekommen deshalb dieselben Punkte.
   wechselt in die Ego-Sicht und kann die Sniper erschießen.
 - **Vorteil im Rohbau:** vorn nur drei schmale Schießscharten (1 m breit, 1,3 bis 1,85 m hoch,
   `Course.SLITS`); geduckt ist man hinter der Brüstung sicher. Eine Schutzwand verdeckt den vorderen
-  Eingang vom Turm aus. Das Gewehr der Runner ist stärker (`Rules.RUNNER_*`: 5 Schuss, Laser nach
-  0,25 s, alle 0,5 s ein Schuss, 2 s Nachladen). Solange ein Runner dort bewaffnet ist, leuchten
+  Eingang vom Turm aus. Die Runner haben dasselbe Gewehr wie der Sniper (Kar98k, siehe
+  Scharfschützen), ihr Laser ist aber schon nach 0,25 s bereit (`Rules.RUNNER_AIM_MIN`). Solange ein Runner dort bewaffnet ist, leuchten
   Scheinwerfer über den Scharten und blenden den Sniper, der durchs Zielfernrohr darauf schaut
   (je genauer, desto heller, höchstens 82 %; nur Optik, `_update_glare`).
 - **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
   schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
-  6 s am Stück kurz aus. 3 Schuss, dann 3 s Nachladen. Die Lampe über dem Sniper zeigt es den
+  6 s am Stück kurz aus. Kar98k: 5 Schuss, nach jedem Schuss repetieren, Patronen einzeln
+  nachladen (Linksklick oder Rechtsklick bricht ab). Kammer und Magazin rechnet der Server mit
+  derselben `BoltAction` (Spielraum `TIME_GRACE`, vorgezogenes Repetieren wird nachgeholt); der
+  Spieler rechnet sein Gewehr voraus, `_rpc_gun` korrigiert es. Die Lampe über dem Sniper zeigt es den
   Runnern: rot = zielt, grün = lädt nach. In den ersten 5 s darf er nicht schießen.
 - Zeitfenster für die Runner: Nachladen, Laser, Rauchwolken (Schüsse gehen hindurch) und der
   fahrende Container vor der Baustelle. Wer raus ist, schaut zu und wirft mit der Leertaste
@@ -1509,7 +1541,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Alle Werte stehen in `rules.gd`, Strecke und Deckungen in `course.gd`. Keine offene Stelle
   ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
-- Test (Dash): `godot --headless --path . res://tools/runner_sniper_test.tscn`.
+- Test (Dash, Repetieren und Nachladen am Server): `godot --headless --path . res://tools/runner_sniper_test.tscn`.
 
 ## Mongo Royale
 

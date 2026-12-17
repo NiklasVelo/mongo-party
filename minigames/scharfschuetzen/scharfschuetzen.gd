@@ -1,6 +1,7 @@
 extends Minigame
-## Scharfschützen: Ego-Perspektive, jeder hat ein Scharfschützengewehr (5 Schuss,
-## dann nachladen). Ein Treffer reicht. Es gibt DURCHGAENGE Durchgänge; jeder läuft,
+## Scharfschützen: Ego-Perspektive, jeder hat ein Repetiergewehr nach Art des Kar98k mit
+## Zielfernrohr (5 Schuss, nach jedem Schuss repetieren, Patronen einzeln nachladen; Logik in
+## minigames/shared/bolt_action.gd, Ansicht in kar98k_view.gd). Ein Treffer reicht. Es gibt DURCHGAENGE Durchgänge; jeder läuft,
 ## bis nur noch ein Spieler bzw. ein Team übrig ist (oder die Zeit um ist).
 ## Punkte pro Durchgang: bei N Spielern/Teams bekommt Platz 1 N Punkte, Platz 2 N-1 usw.
 ## Wer nach allen Durchgängen die meisten Punkte hat, gewinnt.
@@ -14,15 +15,18 @@ const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd"
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
+const BoltAction := preload("res://minigames/shared/bolt_action.gd")
+const Kar98k := preload("res://minigames/shared/kar98k.gd")
+const Kar98kView := preload("res://minigames/shared/kar98k_view.gd")
 
 const DURCHGAENGE := 3
 const ROUND_TIME := 90.0
 const PREP_TIME := 3.0
 const END_TIME := 4.0
-const MAG_SIZE := 5
-const RELOAD_TIME := 2.5
-## Zeit zwischen zwei Schüssen (Repetiergewehr).
-const SHOT_COOLDOWN := 1.0
+const MAG_SIZE := BoltAction.MAG_SIZE
+## Server: so viel Zeit muss mindestens zwischen zwei Schüssen liegen (Repetieren dauert
+## BoltAction.cycle_time(), etwas Spielraum für Netzschwankungen).
+const SHOT_COOLDOWN := 0.75
 const FOV_NORMAL := 75.0
 const FOV_SCOPE := 18.0
 ## Streuung ohne Zielfernrohr (Bogenmaß, ca. 3°).
@@ -79,14 +83,13 @@ var _yaw := 0.0
 var _pitch := 0.0
 var _scoped := false
 var _eye := EYE_HEIGHT
-var _ammo := MAG_SIZE
-var _reload_left := 0.0
-var _cooldown := 0.0
+## Eigenes Gewehr: Kammer, Lauf und Magazin
+var _bolt := BoltAction.new()
 var _spectate_index := 0
-## Gewehr vor der Kamera (nur die eigene Ansicht)
-var _viewmodel: Node3D
-var _kick := 0.0
-var _bob_time := 0.0
+## Gewehr mit Händen vor der Kamera (nur die eigene Ansicht)
+var _viewmodel: Kar98kView
+## Gewehre der anderen Figuren (Peer-ID -> Kar98k), repetieren nach ihren Schüssen
+var _held_rifles: Dictionary = {}
 var _scope: Control
 var _crosshair: Label
 var _status_label: Label
@@ -446,7 +449,7 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 	if _state != State.FIGHT or not _alive.has(id):
 		return
 	var now := Time.get_ticks_msec()
-	if now - int(_last_shot.get(id, -100000)) < int((SHOT_COOLDOWN - 0.2) * 1000.0):
+	if now - int(_last_shot.get(id, -100000)) < int(SHOT_COOLDOWN * 1000.0):
 		return # zu schnell
 	_last_shot[id] = now
 	var avatar := _avatars.get_avatar(id)
@@ -601,9 +604,7 @@ func _on_prepare(data: Dictionary) -> void:
 			avatar.velocity = Vector3.ZERO
 			_yaw = spawn[id][1]
 			_pitch = 0.0
-	_ammo = MAG_SIZE
-	_reload_left = 0.0
-	_cooldown = 0.0
+	_bolt.reset()
 	_scoped = false
 	_bot_timer = BotLevel.reaction(randf_range(2.0, 4.0))
 	_zone_center = data.get("zone", Vector3.ZERO)
@@ -639,8 +640,9 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3, _victim: int) -> void
 	_spawn_tracer(from, end)
 	_spawn_muzzle_flash(from)
 	Sfx.play_at("gewehr", from, 0.0, 25.0)
-	if shooter == local_id():
-		_after(0.45, func() -> void: Sfx.play("repetieren", -16.0))
+	# Die anderen sieht man nach dem Schuss repetieren (das eigene Gewehr macht BoltAction)
+	if _held_rifles.has(shooter) and is_instance_valid(_held_rifles[shooter]):
+		(_held_rifles[shooter] as Kar98k).play_cycle()
 
 
 ## Kurzer Mündungsblitz: helle Kugel und ein Licht, das sofort wieder ausgeht.
@@ -752,9 +754,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			return
 	if event.is_action_pressed("primary") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_try_shoot()
+		if _bolt.is_loading():
+			_bolt.stop_loading() # Laden abbrechen, Kammer schließen
+		else:
+			_try_shoot()
 	elif event.is_action_pressed("reload"):
 		_start_reload()
+	elif event.is_action_pressed("aim") and _bolt.is_loading():
+		_bolt.stop_loading()
 
 
 func _own_alive() -> bool:
@@ -763,12 +770,8 @@ func _own_alive() -> bool:
 
 
 func _local_tick(delta: float) -> void:
-	_cooldown = maxf(0.0, _cooldown - delta)
-	if _reload_left > 0.0:
-		_reload_left -= delta
-		if _reload_left <= 0.0:
-			_ammo = MAG_SIZE
-	var can_aim := _state == State.FIGHT and _own_alive() and _reload_left <= 0.0 \
+	_bolt.tick(delta)
+	var can_aim := _state == State.FIGHT and _own_alive() and not _bolt.is_loading() \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if not _avatars.local_avatar or not _avatars.local_avatar.bot:
 		var was_scoped := _scoped
@@ -817,33 +820,28 @@ func _update_camera(delta: float) -> void:
 			var back := Vector3(sin(target.facing), 0, cos(target.facing))
 			_camera.global_position = target.global_position + Vector3.UP * 2.6 + back * 3.0
 			_camera.rotation = Vector3(-0.25, target.facing, 0)
-	var target_fov := FOV_SCOPE if _scoped else FOV_NORMAL
+	var target_fov := FOV_SCOPE if _scoped_view() else FOV_NORMAL
 	_camera.fov = lerpf(_camera.fov, target_fov, 1.0 - exp(-20.0 * delta)) if delta > 0.0 else target_fov
 
 
+## Schießen, wenn eine Patrone im Lauf ist und die Kammer zu (sonst passiert nichts; ein leeres
+## Gewehr lädt von selbst nach). Ohne Zielfernrohr streut der Schuss.
 func _try_shoot() -> void:
-	if _state != State.FIGHT or not _own_alive() or _cooldown > 0.0 or _reload_left > 0.0:
+	if _state != State.FIGHT or not _own_alive():
 		return
-	if _ammo <= 0:
-		_start_reload()
-		return
-	_ammo -= 1
-	_cooldown = SHOT_COOLDOWN
 	var dir := -_camera.global_basis.z
-	if not _scoped:
+	if not _bolt.fire():
+		return
+	var steady := _scoped and (_viewmodel.scoped_view() or _avatars.local_avatar.bot)
+	if not steady:
 		dir = (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf() * HIP_SPREAD).normalized()
 	rpc_server(&"_rpc_shoot", _camera.global_position, dir)
-	_pitch = clampf(_pitch + 0.035, -1.45, 1.45) # Rückstoß
-	_kick = 1.0
-	if _ammo == 0:
-		_start_reload()
+	_pitch = clampf(_pitch + 0.035, -1.45, 1.45) # Rückstoß, bleibt (neu anvisieren)
 
 
 func _start_reload() -> void:
-	if _reload_left > 0.0 or _ammo >= MAG_SIZE or not _own_alive():
-		return
-	_reload_left = RELOAD_TIME
-	_scoped = false
+	if _own_alive() and _bolt.start_reload():
+		_scoped = false
 
 
 ## Nur Testbots (--bot): zielt ab und zu auf den nächsten Gegner mit freier Sichtlinie und schießt.
@@ -925,29 +923,15 @@ func _update_hitbox_heights() -> void:
 		collision.position.y = 0.75 if crouched else 0.95
 
 
-## Kleines Gewehr vor der Brust einer Figur (für die Ansicht der anderen).
+## Gewehr vor der Brust einer Figur (für die Ansicht der anderen), dasselbe Kar98k wie in
+## der eigenen Hand, ohne Kleinteile.
 func _add_held_rifle(avatar: PlayerAvatar) -> void:
 	avatar.character.holds_item = true
-	var rifle := Node3D.new()
-	rifle.position = Vector3(0.12, 1.18, -0.42)
-	var model: Node3D = avatar.character.get_node("Model")
-	model.add_child(rifle)
-	var metal := Color(0.16, 0.16, 0.18)
-	var wood := Color(0.42, 0.26, 0.14)
-	for part: Array in [
-		[Vector3(0.08, 0.13, 0.32), Vector3(0, -0.03, 0.2), wood],     # Kolben
-		[Vector3(0.07, 0.09, 0.34), Vector3(0, 0, -0.12), metal],      # Gehäuse
-		[Vector3(0.07, 0.08, 0.3), Vector3(0, -0.012, -0.4), wood],    # Vorderschaft
-		[Vector3(0.035, 0.035, 0.6), Vector3(0, 0.01, -0.7), metal],   # Lauf
-		[Vector3(0.06, 0.06, 0.3), Vector3(0, 0.1, -0.12), metal],     # Zielfernrohr
-	]:
-		var mesh := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = part[0]
-		box.material = _gun_material(part[2])
-		mesh.mesh = box
-		mesh.position = part[1]
-		rifle.add_child(mesh)
+	var rifle := Kar98k.new(false)
+	rifle.position = Vector3(0.12, 1.18, -0.55)
+	rifle.scale = Vector3.ONE * 1.15
+	avatar.character.get_node("Model").add_child(rifle)
+	_held_rifles[avatar.player_id] = rifle
 
 
 func _set_hitbox(id: int, active: bool) -> void:
@@ -955,154 +939,27 @@ func _set_hitbox(id: int, active: bool) -> void:
 		(_hitboxes[id] as StaticBody3D).collision_layer = HITBOX_LAYER if active else 0
 
 
-## Scharfschützengewehr aus Quadern und Zylindern, rechts unten vor der Kamera.
+## Kar98k mit Händen in Spielerfarbe vor der Kamera.
 func _build_viewmodel() -> void:
-	_viewmodel = Node3D.new()
-	_viewmodel.scale = Vector3.ONE * 0.8
+	_viewmodel = Kar98kView.new()
 	_camera.add_child(_viewmodel)
-	var metal := Color(0.16, 0.16, 0.18)
-	var wood := Color(0.42, 0.26, 0.14)
-	var dark := Color(0.07, 0.07, 0.08)
-	_gun_box(Vector3(0.07, 0.12, 0.3), Vector3(0, -0.035, 0.12), wood)      # Kolben
-	_gun_box(Vector3(0.06, 0.08, 0.32), Vector3(0, 0, -0.15), metal)        # Gehäuse
-	_gun_box(Vector3(0.065, 0.07, 0.3), Vector3(0, -0.012, -0.44), wood)    # Vorderschaft
-	_gun_box(Vector3(0.03, 0.08, 0.05), Vector3(0, -0.07, -0.08), metal)    # Abzugsbügel
-	_gun_box(Vector3(0.07, 0.016, 0.016), Vector3(0.05, 0.02, -0.04), metal) # Kammerstängel
-	_gun_box(Vector3(0.04, 0.06, 0.08), Vector3(0, -0.07, -0.2), dark)      # Magazin
-	_gun_cylinder(0.012, 0.5, Vector3(0, 0.012, -0.78), metal)               # Lauf
-	_gun_cylinder(0.018, 0.08, Vector3(0, 0.012, -1.02), dark)               # Mündung
-	_gun_cylinder(0.026, 0.3, Vector3(0, 0.075, -0.16), dark)                # Zielfernrohr
-	_gun_cylinder(0.034, 0.06, Vector3(0, 0.075, -0.33), dark)               # Objektiv
-	_gun_cylinder(0.03, 0.05, Vector3(0, 0.075, 0.0), dark)                  # Okular
-	_gun_box(Vector3(0.02, 0.04, 0.02), Vector3(0, 0.04, -0.09), metal)     # Halterung
-	_gun_box(Vector3(0.02, 0.04, 0.02), Vector3(0, 0.04, -0.23), metal)     # Halterung
-	# Details: Backenauflage, Schaftkappe, Mündungsbremse, Kammerknopf, Linsen
-	_gun_box(Vector3(0.072, 0.03, 0.16), Vector3(0, 0.04, 0.14), wood)      # Backenauflage
-	_gun_box(Vector3(0.075, 0.13, 0.02), Vector3(0, -0.035, 0.275), dark)   # Schaftkappe
-	_gun_cylinder(0.022, 0.05, Vector3(0, 0.012, -1.075), metal)             # Mündungsbremse
-	_gun_box(Vector3(0.05, 0.006, 0.03), Vector3(0, 0.012, -1.075), dark)   # Schlitz der Bremse
-	_gun_cylinder(0.028, 0.012, Vector3(0, 0.075, -0.265), metal)            # Ring am Fernrohr
-	_gun_cylinder(0.028, 0.012, Vector3(0, 0.075, -0.055), metal)            # Ring am Fernrohr
-	var knob := _gun_part_mesh(_sphere(0.016), Vector3(0.088, 0.02, -0.04), BRASS, false)
-	knob.material_override = _gun_material(BRASS)
-	var lens := _gun_part_mesh(_disc(0.03), Vector3(0, 0.075, -0.361), Color.WHITE, true)
-	lens.material_override = _lens_material()
-	var eyepiece := _gun_part_mesh(_disc(0.026), Vector3(0, 0.075, 0.026), Color.WHITE, true)
-	eyepiece.material_override = _lens_material()
-	# Riemen-Ösen
-	_gun_box(Vector3(0.012, 0.03, 0.012), Vector3(0, -0.06, -0.52), metal)
-	_gun_box(Vector3(0.012, 0.03, 0.012), Vector3(0, -0.11, 0.2), metal)
+	_viewmodel.setup(NetworkManager.get_player_color(local_id()), _effects)
 
 
-const BRASS := Color(0.8, 0.62, 0.3)
-const GunWoodShader := preload("res://minigames/scharfschuetzen/gun_wood.gdshader")
+## Zielfernrohr-Bild ganz oben (Gewehr am Auge)?
+func _scoped_view() -> bool:
+	return _own_alive() and _viewmodel != null and _viewmodel.scoped_view()
 
 
-func _sphere(radius: float) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 10
-	mesh.rings = 5
-	return mesh
-
-
-func _disc(radius: float) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = 0.002
-	mesh.radial_segments = 16
-	return mesh
-
-
-## Glas der Zielfernrohr-Linse: dunkelblau, spiegelnd, mit leichtem Schimmer am Rand.
-func _lens_material() -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.05, 0.1, 0.2)
-	mat.metallic = 0.9
-	mat.roughness = 0.05
-	mat.rim_enabled = true
-	mat.rim = 1.0
-	mat.rim_tint = 0.2
-	mat.emission_enabled = true
-	mat.emission = Color(0.2, 0.45, 0.8)
-	mat.emission_energy_multiplier = 0.35
-	return mat
-
-
-## Material je Farbe: Holz mit Maserung, Metall brüniert und leicht glänzend.
-func _gun_material(color: Color) -> Material:
-	if color == Color(0.42, 0.26, 0.14):
-		var wood := ShaderMaterial.new()
-		wood.shader = GunWoodShader
-		wood.set_shader_parameter("albedo", color)
-		return wood
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	if color == BRASS:
-		mat.metallic = 0.9
-		mat.roughness = 0.3
-	elif color.get_luminance() < 0.25:
-		mat.metallic = 0.75
-		mat.roughness = 0.38 if color.get_luminance() > 0.1 else 0.55
-	else:
-		mat.roughness = 0.6
-	return mat
-
-
-func _gun_box(size: Vector3, pos: Vector3, color: Color) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	_gun_part(mesh, pos, color, false)
-
-
-func _gun_cylinder(radius: float, length: float, pos: Vector3, color: Color) -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = length
-	mesh.radial_segments = 12
-	_gun_part(mesh, pos, color, true)
-
-
-func _gun_part(mesh: Mesh, pos: Vector3, color: Color, along_z: bool) -> void:
-	_gun_part_mesh(mesh, pos, color, along_z)
-
-
-func _gun_part_mesh(mesh: Mesh, pos: Vector3, color: Color, along_z: bool) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	part.mesh = mesh
-	part.position = pos
-	if along_z:
-		part.rotation.x = PI / 2.0
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	part.material_override = _gun_material(color)
-	_viewmodel.add_child(part)
-	return part
-
-
-## Gewehr bewegen: Rückstoß, Wackeln beim Laufen, Absenken beim Nachladen.
+## Gewehr bewegen: Repetieren, Laden, Rückstoß, Anschlag, Wackeln beim Laufen.
 func _update_viewmodel(delta: float) -> void:
 	var own := _avatars.local_avatar
-	_viewmodel.visible = _own_alive() and not _scoped
-	if not _viewmodel.visible or own == null:
+	_viewmodel.visible = _own_alive() and not _scoped_view()
+	if own == null:
 		return
-	_kick = move_toward(_kick, 0.0, delta * 4.0)
-	var speed := Vector2(own.velocity.x, own.velocity.z).length()
-	if speed > 0.5 and own.is_on_floor():
-		_bob_time += delta * speed * 1.6
-	var bob := Vector3(sin(_bob_time) * 0.012, -absf(cos(_bob_time)) * 0.012, 0)
-	var pos := Vector3(0.2, -0.18, -0.1) + bob + Vector3(0, 0, 0.08 * _kick)
-	var rot := Vector3(0.12 * _kick, 0.04, 0)
-	if _reload_left > 0.0:
-		# Nachladen: Gewehr nach unten kippen, in der Mitte am tiefsten
-		var t := sin(PI * (1.0 - _reload_left / RELOAD_TIME))
-		pos += Vector3(-0.04, -0.1, 0) * t
-		rot += Vector3(-0.5, 0.3, 0.4) * t
-	var k := 1.0 - exp(-18.0 * delta)
-	_viewmodel.position = _viewmodel.position.lerp(pos, k)
-	_viewmodel.rotation = _viewmodel.rotation.lerp(rot, k)
+	var speed := Vector2(own.velocity.x, own.velocity.z).length() if own.is_on_floor() else 0.0
+	_viewmodel.update(delta, _bolt, _scoped and _own_alive(), speed, own.global_position.y)
+	_camera.rotation += Vector3(_viewmodel.camera_kick, 0, _viewmodel.camera_roll)
 
 
 ## Leuchtspur eines Schusses, verblasst schnell.
@@ -1139,6 +996,7 @@ func _spawn_tracer(from: Vector3, to: Vector3) -> void:
 
 func _build_hud() -> void:
 	_scope = ScopeOverlay.new()
+	_scope.post_reticle = true
 	_scope.visible = false
 	_hud.add_child(_scope)
 
@@ -1191,8 +1049,9 @@ func _build_hud() -> void:
 
 
 func _update_hud() -> void:
-	var scoped_view := _scoped and _own_alive()
+	var scoped_view := _scoped_view()
 	_scope.visible = scoped_view
+	_scope.offset = _viewmodel.scope_offset(_scope.size.y)
 	_crosshair.visible = not scoped_view and _own_alive() and _state == State.FIGHT
 	_status_label.text = "Durchgang %d / %d   ·   %d s   ·   %d übrig" % [
 			maxi(1, _round), DURCHGAENGE, ceili(_time_left), _alive.size()]
@@ -1205,14 +1064,15 @@ func _update_hud() -> void:
 		else:
 			_hint_label.text = ""
 		return
-	var bullets := "▮".repeat(_ammo) + "▯".repeat(MAG_SIZE - _ammo)
-	_ammo_label.text = "Lädt nach …  " + bullets if _reload_left > 0.0 else bullets
+	var rounds := _bolt.rounds()
+	var bullets := "▮".repeat(rounds) + "▯".repeat(MAG_SIZE - rounds)
+	_ammo_label.text = "Lädt nach …  " + bullets if _bolt.is_loading() else bullets
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um zu spielen"
-	elif _ammo == 0 and _reload_left <= 0.0:
-		_hint_label.text = Keybinds.fill("{reload}: nachladen")
+	elif _bolt.is_loading() and _bolt.mag > 0:
+		_hint_label.text = Keybinds.fill("Patronen einzeln laden  ·  {primary} oder {aim}: abbrechen")
 	elif _state == State.PREP:
-		_hint_label.text = Keybinds.fill("{primary} schießen  ·  {aim} (halten) Zielfernrohr  ·  {reload} nachladen")
+		_hint_label.text = Keybinds.fill("{primary} schießen (danach repetieren)  ·  {aim} (halten) Zielfernrohr  ·  {reload} nachladen")
 	elif _state == State.FIGHT and _fight_time() < PROTECT_TIME:
 		_hint_label.text = "Schutzzeit: noch %d s – Treffer zählen nicht" % ceili(PROTECT_TIME - _fight_time())
 	elif _state == State.FIGHT and _fight_time() >= ZONE_START and _avatars.local_avatar \

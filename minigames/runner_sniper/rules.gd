@@ -17,9 +17,8 @@ const DUEL_TIME := 20.0
 const SNIPERS: Array[int] = [0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3]
 
 # --- Gewehr (Sniper und Runner im Ziel) ---
-const MAG_SIZE := 3
-const RELOAD_TIME := 3.0
-const SHOT_COOLDOWN := 1.0
+# Beide haben dasselbe Repetiergewehr (Kar98k): 5 Schuss, nach jedem Schuss repetieren,
+# Patronen einzeln nachladen. Magazin und Zeiten stehen in minigames/shared/bolt_action.gd.
 ## So lange muss der Laser an sein, bevor man schießen kann.
 const AIM_MIN := 0.6
 ## So lange kann man am Stück zielen, dann geht der Laser aus ...
@@ -27,27 +26,12 @@ const AIM_MAX := 6.0
 ## ... und bleibt so lange aus. Die Reserve lädt sich ohne Zielen doppelt so schnell auf.
 const AIM_REST := 1.5
 const SHOT_RANGE := 150.0
-## Gewehr der Runner im Rohbau: mehr Schuss, schneller nachladen und schießen, Laser fast sofort
-## bereit. Der Vorteil dafür, dass sie es bis ins Ziel geschafft haben.
-const RUNNER_MAG_SIZE := 5
-const RUNNER_RELOAD_TIME := 2.0
-const RUNNER_SHOT_COOLDOWN := 0.5
+## Runner im Rohbau: Laser fast sofort bereit. Der Vorteil dafür, dass sie es bis ins Ziel
+## geschafft haben (das Gewehr selbst ist dasselbe).
 const RUNNER_AIM_MIN := 0.25
 
 
 ## Werte je Gewehr (gun["runner"]: Gewehr eines Runners im Ziel).
-static func mag_size(gun: Dictionary) -> int:
-	return RUNNER_MAG_SIZE if gun.get("runner", false) else MAG_SIZE
-
-
-static func reload_time(gun: Dictionary) -> float:
-	return RUNNER_RELOAD_TIME if gun.get("runner", false) else RELOAD_TIME
-
-
-static func shot_cooldown(gun: Dictionary) -> float:
-	return RUNNER_SHOT_COOLDOWN if gun.get("runner", false) else SHOT_COOLDOWN
-
-
 static func aim_min(gun: Dictionary) -> float:
 	return RUNNER_AIM_MIN if gun.get("runner", false) else AIM_MIN
 
