@@ -4,8 +4,9 @@ extends Minigame
 ## Gewehr (Ego-Sicht) und kann die Sniper erschießen. Alle Zahlen stehen in rules.gd,
 ## die Strecke in course.gd.
 ##
-## Zeitfenster für die Runner: kleines Magazin mit Nachladen, sichtbarer Laser vor jedem
-## Schuss (nur begrenzt am Stück), Rauchwolken, fahrender Container, Dash.
+## Zeitfenster für die Runner: Repetieren nach jedem Schuss, Patronen einzeln nachladen,
+## sichtbarer Laser vor jedem Schuss (nur begrenzt am Stück), Rauchwolken, fahrender Container,
+## Dash. Sniper und Runner im Ziel haben dasselbe Gewehr (Kar98k, minigames/shared/).
 ## Ausgeschiedene Runner schauen zu und werfen Rauch.
 ##
 ## Server: Rollen, Schüsse, Munition, Treffer, Dash, Zieleinlauf, Punkte. Die Bewegung ist wie
@@ -14,7 +15,9 @@ extends Minigame
 
 const Rules := preload("res://minigames/runner_sniper/rules.gd")
 const Course := preload("res://minigames/runner_sniper/course.gd")
-const Rifle := preload("res://minigames/runner_sniper/rifle.gd")
+const BoltAction := preload("res://minigames/shared/bolt_action.gd")
+const Kar98k := preload("res://minigames/shared/kar98k.gd")
+const Kar98kView := preload("res://minigames/shared/kar98k_view.gd")
 const SmokeCloud := preload("res://minigames/runner_sniper/smoke_cloud.gd")
 const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd")
 
@@ -72,8 +75,7 @@ var _tp_camera: ThirdPersonCamera
 var _yaw := 0.0
 var _pitch := 0.0
 var _eye := EYE_HEIGHT
-var _viewmodel: Node3D
-var _kick := 0.0
+var _viewmodel: Kar98kView
 var _scoped := false
 var _aim_retry := 0.0
 var _aim_net := 0.0
@@ -147,10 +149,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_fp_camera = Camera3D.new()
 		_fp_camera.far = 300.0
 		add_child(_fp_camera)
-		_viewmodel = Rifle.new()
-		_viewmodel.scale = Vector3.ONE * 0.8
-		_viewmodel.position = Vector3(0.2, -0.18, -0.1)
+		_viewmodel = Kar98kView.new()
 		_fp_camera.add_child(_viewmodel)
+		_viewmodel.setup(NetworkManager.get_player_color(local_id()), _effects)
 		_tp_camera = ThirdPersonCamera.new()
 		_tp_camera.distance = 6.0
 		_tp_camera.pitch = -0.3
@@ -186,7 +187,7 @@ func _process(delta: float) -> void:
 		_ghost_smoke_in = maxf(0.0, _ghost_smoke_in - delta)
 	if _state == State.FIGHT or _state == State.PREP:
 		for id: int in _guns:
-			_tick_gun(_guns[id], delta)
+			_tick_gun(id, _guns[id], delta)
 	if _fp_camera:
 		_local_tick(delta)
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING \
@@ -213,21 +214,36 @@ func _physics_process(delta: float) -> void:
 
 # --- Gewehr (läuft überall gleich mit; der Server entscheidet) ------------------------
 
-## runner: Gewehr eines Runners im Ziel (stärker, siehe Rules.RUNNER_MAG_SIZE).
+## runner: Gewehr eines Runners im Ziel (gleiches Gewehr, nur der Laser ist schneller bereit).
+## bolt: Kammer und Magazin (BoltAction). Maßgeblich ist der Server; der Spieler rechnet sein
+## eigenes Gewehr voraus. ammo, reload (Sekunden bis fertig geladen) und cooldown (Sekunden bis
+## schussbereit) kommen aus bolt und gehen per _rpc_gun an alle.
 func _new_gun(runner := false) -> Dictionary:
-	return { "runner": runner, "ammo": Rules.RUNNER_MAG_SIZE if runner else Rules.MAG_SIZE, "reload": 0.0, "cooldown": 0.0, "aiming": false,
-			"aim_time": 0.0, "heat": 0.0, "locked": false,
+	var bolt := BoltAction.new()
+	bolt.collect_events = false
+	return { "runner": runner, "bolt": bolt, "ammo": BoltAction.MAG_SIZE, "reload": 0.0, "cooldown": 0.0,
+			"debt": 0.0, "aiming": false, "aim_time": 0.0, "heat": 0.0, "locked": false,
 			"yaw": 0.0, "pitch": 0.0, "view_yaw": 0.0, "view_pitch": 0.0 }
 
 
-func _tick_gun(gun: Dictionary, delta: float) -> void:
-	gun["cooldown"] = maxf(0.0, gun["cooldown"] - delta)
+func _tick_gun(id: int, gun: Dictionary, delta: float) -> void:
+	var bolt: BoltAction = gun["bolt"]
+	if is_server() or id == local_id():
+		# Ereignisse (Klang, Hülsen) nur für die eigene Ego-Ansicht
+		bolt.collect_events = id == local_id() and _fp_camera != null
+		var was_loading: bool = gun["reload"] > 0.0
+		# Per Spielraum vorgezogenes Repetieren wird nachgeholt (Server, siehe _server_shot)
+		var used := minf(gun["debt"], delta)
+		gun["debt"] -= used
+		bolt.tick(delta - used)
+		_read_bolt(gun)
+		if is_server() and was_loading != (gun["reload"] > 0.0):
+			_send_gun(id) # Laden begonnen oder fertig: alle sollen es sehen
+	else:
+		gun["cooldown"] = maxf(0.0, gun["cooldown"] - delta)
+		gun["reload"] = maxf(0.0, gun["reload"] - delta)
 	if gun["reload"] > 0.0:
-		gun["reload"] -= delta
 		gun["aiming"] = false
-		if gun["reload"] <= 0.0:
-			gun["reload"] = 0.0
-			gun["ammo"] = Rules.mag_size(gun)
 	if gun["aiming"]:
 		gun["aim_time"] += delta
 		gun["heat"] += delta
@@ -246,6 +262,13 @@ func _can_aim(id: int) -> bool:
 		return false
 	var gun: Dictionary = _guns[id]
 	return gun["reload"] <= 0.0 and not gun["locked"]
+
+
+func _read_bolt(gun: Dictionary) -> void:
+	var bolt: BoltAction = gun["bolt"]
+	gun["ammo"] = bolt.rounds()
+	gun["reload"] = bolt.reload_left()
+	gun["cooldown"] = bolt.ready_in()
 
 
 func _aim_dir(yaw: float, pitch: float) -> Vector3:
@@ -524,14 +547,24 @@ func _rpc_reload() -> void:
 	if not is_server():
 		return
 	var id := get_sender_id()
-	if _state == State.FIGHT and _alive.has(id) and _guns.has(id) and _guns[id]["reload"] <= 0.0 \
-			and _guns[id]["ammo"] < Rules.mag_size(_guns[id]):
-		_guns[id]["reload"] = Rules.reload_time(_guns[id])
+	if _state == State.FIGHT and _alive.has(id) and _guns.has(id) \
+			and (_guns[id]["bolt"] as BoltAction).start_reload():
+		_send_gun(id)
+
+
+## Laden abbrechen (Spieler schießt oder zielt): Kammer schließt, sobald eine Patrone im Magazin ist.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_reload_stop() -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if _guns.has(id) and (_guns[id]["bolt"] as BoltAction).stop_loading():
 		_send_gun(id)
 
 
 func _send_gun(id: int) -> void:
 	var gun: Dictionary = _guns[id]
+	_read_bolt(gun)
 	rpc_clients(&"_rpc_gun", id, gun["ammo"], gun["reload"], gun["cooldown"])
 
 
@@ -539,21 +572,23 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 	if not _guns.has(id):
 		return
 	var gun: Dictionary = _guns[id]
+	var bolt: BoltAction = gun["bolt"]
+	var wait := bolt.ready_in()
 	var ok: bool = _state == State.FIGHT and _alive.has(id) and _elapsed >= Rules.HEAD_START \
 			and gun["aiming"] and gun["aim_time"] >= Rules.aim_min(gun) - Rules.TIME_GRACE \
-			and gun["ammo"] > 0 and gun["reload"] <= 0.0 and gun["cooldown"] <= Rules.TIME_GRACE \
+			and not bolt.is_loading() and wait <= Rules.TIME_GRACE \
 			and origin.is_finite() and dir.is_finite() and dir.length() > 0.1
 	if ok:
 		dir = dir.normalized()
 		ok = dir.angle_to(_aim_dir(gun["yaw"], gun["pitch"])) <= Rules.AIM_TOLERANCE
+	if ok:
+		# Was per Spielraum zu früh kam, wird nachgeholt: im Schnitt bleibt es beim Repetieren
+		bolt.tick(wait)
+		gun["debt"] += wait
+		ok = bolt.fire()
 	if not ok:
 		_send_gun(id) # abgelehnt: Anzeige des Clients richtigstellen
 		return
-	gun["ammo"] -= 1
-	# Was per Spielraum zu früh kam, wird angehängt: im Schnitt bleibt es bei der Pause
-	gun["cooldown"] += Rules.shot_cooldown(gun)
-	if gun["ammo"] <= 0:
-		gun["reload"] = Rules.reload_time(gun)
 	var crouched := String(_reported(id)[2]).begins_with("crouch")
 	var eye := _trusted(id) + Vector3.UP * (EYE_HEIGHT_CROUCH if crouched else EYE_HEIGHT)
 	if origin.distance_to(eye) > 0.8:
@@ -667,10 +702,19 @@ func _rpc_aims(aims: Dictionary) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_gun(id: int, ammo: int, reload: float, cooldown: float) -> void:
-	if _guns.has(id):
-		_guns[id]["ammo"] = ammo
-		_guns[id]["reload"] = reload
-		_guns[id]["cooldown"] = cooldown
+	if not _guns.has(id):
+		return
+	if id == local_id():
+		# Eigenes Gewehr läuft voraus; nur korrigieren, was die Vorhersage nicht weiß
+		var bolt: BoltAction = _guns[id]["bolt"]
+		if reload > 0.0 and not bolt.is_loading():
+			bolt.start_reload()
+		elif not bolt.is_busy() and bolt.rounds() != ammo:
+			bolt.set_rounds(ammo)
+		return
+	_guns[id]["ammo"] = ammo
+	_guns[id]["reload"] = reload
+	_guns[id]["cooldown"] = cooldown
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -795,7 +839,8 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3) -> void:
 	var from := origin
 	if shooter == local_id():
 		from = _fp_camera.global_transform * Vector3(0.2, -0.17, -0.95)
-		_after(0.45, func() -> void: Sfx.play("repetieren", -16.0))
+	elif _rifles.has(shooter) and is_instance_valid(_rifles[shooter]):
+		(_rifles[shooter] as Kar98k).play_cycle() # die anderen sieht man repetieren
 	_spawn_tracer(from, end)
 	Sfx.play_at("gewehr", origin, 0.0, 25.0)
 
@@ -957,14 +1002,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		_yaw -= event.relative.x * sens
 		_pitch = clampf(_pitch - event.relative.y * sens, -1.45, 1.45)
 	elif event.is_action_pressed("primary") and captured:
-		_try_shoot()
+		if _own_loading():
+			_stop_reload()
+		else:
+			_try_shoot()
+	elif event.is_action_pressed("aim") and captured and _own_loading():
+		_stop_reload()
 	elif not GameManager.local_menu_open:
 		if event.is_action_pressed("dash"):
 			_try_dash()
 		elif event.is_action_pressed("reload") and not _own_gun().is_empty():
+			if not is_server():
+				(_own_gun()["bolt"] as BoltAction).start_reload() # Server bestätigt gleich
 			rpc_server(&"_rpc_reload")
 		elif event.is_action_pressed("jump"):
 			_try_smoke()
+
+
+func _own_loading() -> bool:
+	var gun := _own_gun()
+	return not gun.is_empty() and (gun["bolt"] as BoltAction).is_loading()
+
+
+func _stop_reload() -> void:
+	if not is_server():
+		(_own_gun()["bolt"] as BoltAction).stop_loading()
+	rpc_server(&"_rpc_reload_stop")
 
 
 func _try_dash() -> void:
@@ -982,13 +1045,12 @@ func _try_smoke() -> void:
 func _try_shoot() -> void:
 	var gun := _own_gun()
 	if gun.is_empty() or _state != State.FIGHT or _elapsed < Rules.HEAD_START or not gun["aiming"] \
-			or gun["aim_time"] < Rules.aim_min(gun) or gun["cooldown"] > 0.0 or gun["ammo"] <= 0:
+			or gun["aim_time"] < Rules.aim_min(gun) or not (gun["bolt"] as BoltAction).can_fire():
 		return
 	if not is_server():
-		gun["cooldown"] = Rules.shot_cooldown(gun) # der Server bestätigt gleich
+		(gun["bolt"] as BoltAction).fire() # der Server bestätigt gleich
 	rpc_server(&"_rpc_shoot", _fp_camera.global_position, _aim_dir(_yaw, _pitch))
-	_pitch = clampf(_pitch + 0.03, -1.45, 1.45) # Rückstoß
-	_kick = 1.0
+	_pitch = clampf(_pitch + 0.03, -1.45, 1.45) # Rückstoß, bleibt (neu anvisieren)
 
 
 func _local_tick(delta: float) -> void:
@@ -1029,18 +1091,17 @@ func _update_aim(gun: Dictionary, delta: float) -> void:
 
 
 func _update_cameras(first_person: bool, delta: float) -> void:
-	_kick = move_toward(_kick, 0.0, delta * 4.0)
-	_viewmodel.visible = first_person and not _scoped
+	_viewmodel.visible = first_person and not _viewmodel.scoped_view()
 	if first_person:
 		var own := _avatars.local_avatar
 		_eye = lerpf(_eye, EYE_HEIGHT_CROUCH if own.crouching else EYE_HEIGHT, 1.0 - exp(-14.0 * delta))
 		_fp_camera.global_position = own.global_position + Vector3.UP * _eye
 		_fp_camera.rotation = Vector3(_pitch, _yaw, 0)
-		_fp_camera.fov = lerpf(_fp_camera.fov, FOV_SCOPE if _scoped else FOV_NORMAL, 1.0 - exp(-20.0 * delta))
 		var gun := _own_gun()
-		var dip: float = sin(PI * (1.0 - gun["reload"] / Rules.reload_time(gun))) if gun["reload"] > 0.0 else 0.0
-		_viewmodel.position = Vector3(0.2, -0.18 - 0.12 * dip, -0.1 + 0.08 * _kick)
-		_viewmodel.rotation = Vector3(0.12 * _kick - 0.5 * dip, 0.04 + 0.3 * dip, 0)
+		var speed := Vector2(own.velocity.x, own.velocity.z).length() if own.is_on_floor() else 0.0
+		_viewmodel.update(delta, gun["bolt"], _scoped, speed, own.global_position.y)
+		_fp_camera.rotation += Vector3(_viewmodel.camera_kick, 0, _viewmodel.camera_roll)
+		_fp_camera.fov = lerpf(_fp_camera.fov, FOV_SCOPE if _viewmodel.scoped_view() else FOV_NORMAL, 1.0 - exp(-20.0 * delta))
 		_fp_camera.make_current()
 		return
 	_tp_camera.camera.make_current()
@@ -1176,8 +1237,9 @@ func _update_hitbox_heights() -> void:
 
 
 func _add_rifle(id: int, avatar: PlayerAvatar) -> void:
-	var rifle := Rifle.new()
-	rifle.position = Vector3(0.12, 1.18, -0.42)
+	var rifle := Kar98k.new(false)
+	rifle.position = Vector3(0.12, 1.18, -0.55)
+	rifle.scale = Vector3.ONE * 1.15
 	rifle.visible = false
 	avatar.character.get_node("Model").add_child(rifle)
 	_rifles[id] = rifle
@@ -1302,6 +1364,7 @@ func _spawn_tracer(from: Vector3, to: Vector3) -> void:
 
 func _build_hud() -> void:
 	_scope = ScopeOverlay.new()
+	_scope.post_reticle = true
 	_scope.visible = false
 	_hud.add_child(_scope)
 	_glare = ColorRect.new()
@@ -1364,7 +1427,8 @@ func _update_hud() -> void:
 	var running := _runners.filter(func(id: int) -> bool: return _alive.has(id)).size()
 	_status_label.text = "Durchgang %d / %d   ·   %d s   ·   %d Runner übrig" % [
 			maxi(1, _round), Rules.ROUNDS, ceili(_time_left), running]
-	_scope.visible = _scoped and not gun.is_empty()
+	_scope.visible = _viewmodel.scoped_view() and not gun.is_empty()
+	_scope.offset = _viewmodel.scope_offset(_scope.size.y)
 	_crosshair.visible = not _scoped and not gun.is_empty() and _state == State.FIGHT
 	_ammo_label.text = ""
 	_hint_label.text = ""
@@ -1395,7 +1459,7 @@ func _update_hud() -> void:
 
 
 func _hud_gun(gun: Dictionary) -> void:
-	var bullets := "▮".repeat(gun["ammo"]) + "▯".repeat(Rules.mag_size(gun) - gun["ammo"])
+	var bullets := "▮".repeat(gun["ammo"]) + "▯".repeat(BoltAction.MAG_SIZE - gun["ammo"])
 	_ammo_label.text = "Lädt nach …  " + bullets if gun["reload"] > 0.0 else bullets
 	_bar.visible = true
 	_bar.value = 1.0 - gun["heat"] / Rules.AIM_MAX
@@ -1403,8 +1467,10 @@ func _hud_gun(gun: Dictionary) -> void:
 		_hint_label.text = "Vorsprung der Runner: noch %d s" % ceili(Rules.HEAD_START - _elapsed)
 	elif gun["locked"]:
 		_hint_label.text = "Laser überhitzt – kurz warten"
+	elif gun["reload"] > 0.0 and (gun["bolt"] as BoltAction).mag > 0:
+		_hint_label.text = Keybinds.fill("Patronen einzeln laden  ·  {primary} oder {aim}: abbrechen")
 	elif _scoped:
-		_hint_label.text = "Laser lädt …" if gun["aim_time"] < Rules.aim_min(gun) else Keybinds.fill("{primary}: schießen")
+		_hint_label.text = "Laser lädt …" if gun["aim_time"] < Rules.aim_min(gun) else Keybinds.fill("{primary}: schießen (danach repetieren)")
 	else:
 		_hint_label.text = Keybinds.fill("{aim} (halten): zielen  ·  {reload}: nachladen")
 
