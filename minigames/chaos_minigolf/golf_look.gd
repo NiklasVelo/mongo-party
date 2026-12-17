@@ -2,11 +2,13 @@ extends RefCounted
 ## Aussehen von Chaos-Minigolf: Bahnen, Banden, Windmühle, Looping, Lava, Drehbalken, Loch mit
 ## Fahne, Bäume drumherum. Alles aus Code, alle Materialien beim Laden (nie zur Laufzeit Features
 ## einschalten). Die Lage kommt aus golf_course.gd. Auf der Karte „Reichstag“ kommen Gebäude, Räume
-## und die Reichstag-Teile der Bahnen aus reichstag_look.gd.
+## und die Reichstag-Teile der Bahnen aus reichstag_look.gd, auf „Bowsers Schloss“ Burg, Hallen,
+## Fallgitter, Feuerbalken und Stampfblöcke aus castle_look.gd.
 
 const Course := preload("res://minigames/chaos_minigolf/golf_course.gd")
 const LavaShader := preload("res://core/shaders/lava.gdshader")
 const ReichstagLook := preload("res://minigames/chaos_minigolf/reichstag_look.gd")
+const CastleLook := preload("res://minigames/chaos_minigolf/castle_look.gd")
 
 const WALL_HEIGHT := 0.3
 const WALL_THICK := 0.18
@@ -19,11 +21,15 @@ const TRACK_WIDTH := 0.7
 var mill_hubs: Dictionary = {} # Bahn -> Node3D
 var sweepers: Dictionary = {} # Bahn -> Node3D
 var doors: Dictionary = {} # Bahn -> Node3D (Drehtür im Reichstag, dreht um die Senkrechte)
+var gates: Dictionary = {} # Bahn -> Node3D (Fallgitter im Schloss, hebt und senkt sich)
+var firebars: Dictionary = {} # Bahn -> [Node3D] (Feuerbalken im Schloss)
+var stompers: Dictionary = {} # Bahn -> [Node3D] (Stampfblöcke im Schloss)
 
 var _wood: Material
 var _rail: StandardMaterial3D
 var _plastic: StandardMaterial3D
 var _reichstag: ReichstagLook # nur auf der Karte „Reichstag“
+var _castle: CastleLook # nur auf der Karte „Bowsers Schloss“
 
 
 static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> MeshInstance3D:
@@ -67,6 +73,12 @@ func build(world: Node3D) -> void:
 		for i in Course.HOLE_COUNT:
 			_build_hole(world, i)
 		return
+	if Course.current_map() == Course.Map.CASTLE:
+		_castle = CastleLook.new()
+		_castle.build(world)
+		for i in Course.HOLE_COUNT:
+			_build_hole(world, i)
+		return
 	var meadow := SurfaceMaterial.make(Color(0.3, 0.5, 0.22), SurfaceMaterial.Kind.GRASS)
 	var span := Course.HOLE_COUNT * Course.HOLE_SPACING
 	box(world, Vector3(span + 80.0, 0.4, 110.0), Vector3(Course.origin_x(Course.HOLE_COUNT - 1) * 0.5, -0.6, 16.0), meadow)
@@ -87,13 +99,19 @@ func _build_hole(world: Node3D, index: int) -> void:
 		tee_mat = lane[0]
 		wall_mat = lane[1]
 		rail_mat = lane[2]
+	elif _castle:
+		var lane: Array = _castle.lane_materials(h["inside"])
+		turf = lane[0]
+		tee_mat = lane[0]
+		wall_mat = lane[1]
+		rail_mat = lane[2]
 	# Rasen (Oberkante y = 0) und ein Sockel darunter
 	for r: Rect2 in h["floors"]:
 		var c := r.get_center()
 		box(world, Vector3(r.size.x, 0.4, r.size.y), Vector3(c.x, -0.2, c.y), turf)
 	var bounds: Rect2 = h["bounds"]
 	var ox := Course.origin_x(index)
-	if not _reichstag:
+	if not _reichstag and not _castle:
 		box(world, Vector3(bounds.size.x - 0.4, 0.02, 4.4), Vector3(ox, 0.01, 2.3), tee_mat)
 	else:
 		# Abschlag: Messingleiste quer über die Bahn
@@ -104,6 +122,9 @@ func _build_hole(world: Node3D, index: int) -> void:
 	for p: Array in h["posts"]:
 		if _reichstag:
 			_reichstag.post(world, p[0], p[1], h["inside"])
+			continue
+		if _castle:
+			_castle.post(world, p[0], p[1], h["inside"])
 			continue
 		cylinder(world, p[1], 0.5, Vector3(p[0].x, 0.25, p[0].y), _rail)
 		cylinder(world, p[1] * 0.75, 0.52, Vector3(p[0].x, 0.26, p[0].y), _plastic)
@@ -141,12 +162,18 @@ func _build_hole(world: Node3D, index: int) -> void:
 	if not h["mill"].is_empty():
 		if _reichstag:
 			doors[index] = _reichstag.door(world, h["mill"])
+		elif _castle:
+			gates[index] = _castle.portcullis(world, h["mill"])
 		else:
 			_build_mill(world, index, h["mill"])
 	if not h["loop"].is_empty():
 		_build_loop(world, h["loop"])
 	if not h["sweeper"].is_empty():
 		_build_sweeper(world, index, h["sweeper"])
+	if _castle:
+		firebars[index] = h["firebars"].map(func(f: Dictionary) -> Node3D: return _castle.firebar(world, f))
+		stompers[index] = h["stompers"].map(func(st: Dictionary) -> Node3D: return _castle.stomper(world, st, h))
+		_castle.decorate(world, Course.hole_number(index), h)
 	# Schild am Abschlag
 	var sign := Label3D.new()
 	sign.text = "Bahn %d · %s" % [index + 1, Course.hole_name(index)]
@@ -179,6 +206,9 @@ func _build_cup(world: Node3D, cup: Vector2) -> void:
 	cylinder(world, 0.03, 2.0, Vector3(cup.x, 1.0, cup.y), _rail)
 	if _reichstag:
 		_reichstag.cup_flag(world, cup)
+		return
+	if _castle:
+		_castle.cup_flag(world, cup)
 		return
 	var flag := box(world, Vector3(0.7, 0.45, 0.02), Vector3(cup.x + 0.35, 1.75, cup.y), flat(Color(1.0, 0.2, 0.25), 0.5))
 	flag.name = "Flag"
@@ -297,3 +327,13 @@ func animate(index: int, t: float) -> void:
 		doors[index].rotation.y = Course.mill_angle(t)
 	if sweepers.has(index):
 		sweepers[index].rotation.y = -Course.sweeper_angle(Course.hole(index), t)
+	if gates.has(index):
+		gates[index].position.y = CastleLook.portcullis_lift(t)
+	if firebars.has(index):
+		var bars: Array = Course.hole(index)["firebars"]
+		for k in bars.size():
+			firebars[index][k].rotation.y = -Course.firebar_angle(bars[k], t)
+	if stompers.has(index):
+		var blocks: Array = Course.hole(index)["stompers"]
+		for k in blocks.size():
+			stompers[index][k].position.y = Course.stomper_height(blocks[k], t)

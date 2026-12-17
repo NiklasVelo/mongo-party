@@ -1229,7 +1229,7 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
 - **Steuerung:** Maus zielt (Kamera), `primary` halten lädt die Kraft (die Anzeige pendelt in 2,2 s
   hoch und wieder runter), loslassen schlägt, `aim` bricht ab. Schlagen darf nur, wessen Ball still
   liegt. Wer eingelocht hat, schaut mit Q/E (`spectate_prev`/`spectate_next`) den anderen zu.
-- **Zwei Karten**, je Runde per `round_seed` gewählt (zum Testen `--map wiese|reichstag`), immer
+- **Drei Karten**, je Runde per `round_seed` gewählt, jede gleich oft (zum Testen `--map wiese|reichstag|schloss`), immer
   **drei Bahnen nacheinander** (`golf_course.gd`), je höchstens 50 s und 10 Schläge.
 - **Karte Wiese** (Bahnen nebeneinander):
   1. **Windmühle:** Der einzige Weg führt durch den Durchgang unter der Mühle; steht ein Flügel unten
@@ -1250,6 +1250,22 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
      dahinter eine Säule mitten im Weg.
   5. **Wandelhalle:** Drehkreuz aus Messing (Drehbalken) in der Mitte, Säulen am Rand, Bank vor dem Loch.
   6. **Plenarsaal:** drei Reihen Abgeordnetenbänke (Gang Mitte, außen, Mitte), Loch vor dem Rednerpult.
+- **Karte Bowsers Schloss** (Wunsch eines Mitspielers): eine finstere Lavaburg auf Felsen im Lavasee, bei
+  Nacht. Sechs Bahnen, eine Runde spielt drei: 1–2 draußen, danach 1–2 in den Hallen (wie im Reichstag,
+  `round_plan`). Lava wie auf der Wiese (zurück zum Schlagort, ein Strafschlag). Neu sind zwei bewegte
+  Hindernisse in `golf_course.gd`, beide nur auf dieser Karte:
+  **Feuerbalken** (`firebars`: einarmige Stange, dreht um einen Pfosten, stößt wie der Drehbalken) und
+  **Stampfblöcke** (`stompers`: heben und senken sich im Takt von 3 s, `stomper_height`; unten sind sie
+  ein Kasten, schlägt einer auf einen Ball, rutscht der zur näheren Seite nach vorn oder hinten heraus).
+  Beide halten Abstand zu den Banden, damit nichts einen Ball einklemmt oder aus der Bahn schießt.
+  Die Bahnen liegen ab x = 2000 (`CASTLE_X`).
+  1. **Zugbrücke:** schmale Bohlenbrücke über den Lavagraben, dahinter zwei Torpfeiler und eine Feuerschale.
+  2. **Fallgitter:** Torhaus in der Burgmauer, das Gitter fällt immer wieder (Regel der Windmühle);
+     dahinter ein Steg zwischen zwei Lavabecken.
+  3. **Lavafluss:** zwei Lavaarme quer durch den Hof, die Steinbrücke erst rechts, dann links.
+  4. **Feuerbalken:** zwei Feuerbalken drehen gegeneinander, außen am Rand bleibt ein schmaler Weg.
+  5. **Stampfblöcke:** ein Gang über der Lava, drei Blöcke stampfen nacheinander herunter.
+  6. **Thronsaal:** Lavagraben mit zwei Stegen, ein Feuerbalken, ein Stampfblock vor dem Loch, dahinter der Thron.
 - **Wertung:** je Bahn die Schläge, nicht eingelocht (Zeit um oder 10 Schläge verbraucht) zählt 12.
   Eine Bahn endet, wenn alle drin sind oder keiner mehr schlagen kann, sonst nach 50 s; dazwischen
   4,5 s Zwischenstand. Wenigste Schläge insgesamt gewinnt, Gleichstand teilt den Platz.
@@ -1274,12 +1290,21 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
   Balken, hohe Fenster, Kronleuchter (warmes Licht), Säulen bis zur Decke; im Portal Windfang mit
   Drehtür, in der Wandelhalle Gemälde, Bänke und Palmen, im Plenarsaal ansteigende Bankreihen,
   Präsidium, Rednerpult, Tribünen und ein Oberlicht.
+  Bowsers Schloss (`castle_look.gd`): dunkelroter Nachthimmel, rötlicher Dunst und schwaches Mondlicht
+  (das Environment wird für die Runde kopiert), Lavasee mit dem Lava-Shader, Hauptburg mit Türmen und
+  glühenden Fenstern in der Ferne. Draußen Mauern mit Zinnen, Ecktürme, Wandfackeln, Lavaarme bis an die
+  Mauer, Zugbrücke aus Bohlen mit Ketten, Torhaus mit Eisengitter; drinnen hohe Hallen ohne Decke,
+  Pfeiler, Fackeln, rote Banner mit Goldrand, Feuerbalken aus Eisen mit Feuerkugeln, Stampfblöcke mit
+  Eisenbändern an Ketten unter einem Balken, im Thronsaal Podest und Thron. Alles eigene Formen aus
+  Primitiven, keine fremden Modelle, Texturen, Klänge oder Zeichen.
 - **Bots:** siehe `docs/bots.md`.
 - Tests: `godot --headless --path . res://tools/chaos_minigolf_test.tscn` (Ausrollen, Banden,
   Pfosten, Bälle stoßen sich, Loch, Lava, Looping mit und ohne Schwung, Windmühle, Drehbalken,
   Abschläge für 2 bis 12, Kraftanzeige, Schlagprüfung, alte Zustände, ganze Partien mit 2 und 12
   Spielern, Teams, Verlassen, Zeitablauf; Kartenwahl, alle Reichstag-Bahnen von Bots lösbar ohne
-  Ausbrecher, Böden ohne Lücken, Lichtschacht, Reichstag-Partien mit 4 und 12), über das Netz
+  Ausbrecher, Böden ohne Lücken, Lichtschacht, Reichstag-Partien mit 4 und 12; dasselbe für Bowsers
+  Schloss, dazu Feuerbalken und Stampfblöcke: stoßen, halten auf, Dauerlauf ohne Einklemmen und
+  Ausbrecher), über das Netz
   `tools/chaos_minigolf_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dieselben Schläge).
 
 ## U-Boot im Dunkeln
