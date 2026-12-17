@@ -12,18 +12,22 @@ const HOLE_COUNT := 3
 const HOLE_SPACING := 26.0
 
 ## Karten: Kennung (Kommandozeile --map) und Name. Die Runde wählt eine Karte per round_seed.
-enum Map { MEADOW, REICHSTAG }
-const MAP_IDS: Array[String] = ["wiese", "reichstag"]
-const MAP_NAMES: Array[String] = ["Wiese", "Reichstag"]
+enum Map { MEADOW, REICHSTAG, CASTLE }
+const MAP_IDS: Array[String] = ["wiese", "reichstag", "schloss"]
+const MAP_NAMES: Array[String] = ["Wiese", "Reichstag", "Bowsers Schloss"]
 ## Namen der Bahnen je Karte (Nummer der Bahn auf der Karte).
 const HOLE_NAMES := [
 	["Windmühle", "Looping", "Lava"],
 	["Dachfirst", "Kuppel", "Lichtschacht", "Portal", "Wandelhalle", "Plenarsaal"],
+	["Zugbrücke", "Fallgitter", "Lavafluss", "Feuerbalken", "Stampfblöcke", "Thronsaal"],
 ]
 ## Reichstag: Bahnen 0–2 liegen auf dem Dach, 3–5 drinnen (Räume weit weg, x ab INSIDE_X).
 const ROOF_HOLES := 3
 const INSIDE_X := 1000.0
 const INSIDE_SPACING := 34.0
+## Bowsers Schloss: Bahnen 0–2 draußen (Burggraben, Tor, Hof), 3–5 in den Hallen, alle ab CASTLE_X.
+const CASTLE_X := 2000.0
+const CASTLE_SPACING := 30.0
 
 ## Ball: Radius, Höchsttempo eines Schlags, Bremsen (fest + mit dem Tempo), ab wann er liegt.
 const RADIUS := 0.18
@@ -56,6 +60,11 @@ const LOOP_MIN_SPEED := 6.0
 const LOOP_RADIUS := 1.4
 const LOOP_KEEP := 0.75
 const LOOP_FAIL_TIME := 0.9
+## Stampfblock (Bowsers Schloss): Takt, Höhe oben, ab welcher Höhe er den Ball trifft, Stoß beim Aufschlag.
+const STOMP_PERIOD := 3.0
+const STOMP_UP := 1.6
+const STOMP_HIT := 0.45
+const STOMP_KNOCK := 1.5
 
 enum State { ROLL, LOOP, HOLED, GONE }
 
@@ -86,17 +95,18 @@ static var _built: Dictionary = {} # "Karte:Nummer" -> Bahn
 
 
 ## Karte und Bahnen einer Runde, auf allen Rechnern gleich: [Karte, [Nummer, ...]].
-## Wiese: immer ihre drei Bahnen. Reichstag: 1–2 Bahnen auf dem Dach, dann 1–2 drinnen.
+## Wiese: immer ihre drei Bahnen. Reichstag und Schloss: 1–2 Bahnen draußen (Dach bzw. vor der Burg),
+## dann 1–2 drinnen. Alle Karten gleich oft.
 static func round_plan(seed_value: int, forced_map := "") -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value * 23 + 11
 	var map := rng.randi_range(0, MAP_IDS.size() - 1)
 	if MAP_IDS.has(forced_map):
 		map = MAP_IDS.find(forced_map)
-	if map != Map.REICHSTAG:
+	if map == Map.MEADOW:
 		return [map, [0, 1, 2]]
 	var roof: Array = range(ROOF_HOLES)
-	var inside: Array = range(ROOF_HOLES, HOLE_NAMES[Map.REICHSTAG].size())
+	var inside: Array = range(ROOF_HOLES, HOLE_NAMES[map].size())
 	_shuffle(roof, rng)
 	_shuffle(inside, rng)
 	var on_roof := rng.randi_range(1, HOLE_COUNT - 1)
@@ -140,8 +150,10 @@ static func hole_name(index: int) -> String:
 ##   mill: { "x", "z", "half" } oder leer, loop: { "x", "z", "half" } oder leer,
 ##   sweeper: { "c", "half", "speed" } oder leer, paths: Wege der Bots (Listen von [Punkt, voll]),
 ##   x0: Mitte der Bahn in x, hazard: "lava" oder "drop" (Lichtschacht, Regel wie Lava),
-##   inside: Bahn liegt in einem Raum (Reichstag), blocks: [Rect2, Rednerpult?] (nur fürs Aussehen,
-##   die Banden darum stehen in walls)
+##   inside: Bahn liegt in einem Raum (Reichstag, Schloss), blocks: [Rect2, Rednerpult?] (nur fürs
+##   Aussehen, die Banden darum stehen in walls),
+##   firebars: [{ "c", "len", "speed", "phase" }] Feuerbalken (einarmig, drehen um c, stoßen wie der
+##   Drehbalken), stompers: [{ "rect", "phase" }] Stampfblöcke (heben und senken sich, unten Hindernis)
 static func hole(index: int) -> Dictionary:
 	if _holes.is_empty():
 		for i in HOLE_COUNT:
@@ -153,7 +165,11 @@ static func hole(index: int) -> Dictionary:
 static func map_hole(map: int, number: int) -> Dictionary:
 	var key := "%d:%d" % [map, number]
 	if not _built.has(key):
-		var h := _make_hole(number) if map == Map.MEADOW else _make_reichstag_hole(number)
+		var h: Dictionary
+		match map:
+			Map.REICHSTAG: h = _make_reichstag_hole(number)
+			Map.CASTLE: h = _make_castle_hole(number)
+			_: h = _make_hole(number)
 		_built[key] = _shift(h, map_origin(map, number))
 	return _built[key]
 
@@ -162,6 +178,8 @@ static func map_hole(map: int, number: int) -> Dictionary:
 static func map_origin(map: int, number: int) -> float:
 	if map == Map.REICHSTAG and number >= ROOF_HOLES:
 		return INSIDE_X + (number - ROOF_HOLES) * INSIDE_SPACING
+	if map == Map.CASTLE:
+		return CASTLE_X + number * CASTLE_SPACING
 	return number * HOLE_SPACING
 
 
@@ -172,7 +190,7 @@ static func origin_x(index: int) -> float:
 static func _new_hole() -> Dictionary:
 	return { "floors": [], "walls": [], "posts": [], "lava": [], "cup": Vector2.ZERO,
 			"mill": {}, "loop": {}, "sweeper": {}, "paths": [], "bounds": Rect2(), "x0": 0.0,
-			"hazard": "lava", "inside": false, "blocks": [] }
+			"hazard": "lava", "inside": false, "blocks": [], "firebars": [], "stompers": [] }
 
 
 static func _make_hole(index: int) -> Dictionary:
@@ -319,6 +337,98 @@ static func _make_reichstag_hole(number: int) -> Dictionary:
 	return h
 
 
+## Bowsers Schloss (finstere Lavaburg): 0–2 draußen (Zugbrücke über den Burggraben, Tor mit Fallgitter,
+## Lavafluss im Hof), 3–5 in den Hallen (Feuerbalken, Stampfblöcke, Thronsaal). Lava wie auf der Wiese,
+## das Fallgitter mit der Regel der Windmühle (zeitweise zu, haut zurück). Feuerbalken und Stampfblöcke
+## halten Abstand zu den Banden, damit sie keinen Ball einklemmen.
+static func _make_castle_hole(number: int) -> Dictionary:
+	var h := _new_hole()
+	h["inside"] = number >= ROOF_HOLES
+	match number:
+		0: # Zugbrücke: schmale Brücke über den Lavagraben, dahinter Torpfeiler und eine Feuerschale.
+			var lane := Rect2(-4.5, 0.0, 9.0, 32.0)
+			h["bounds"] = lane
+			h["floors"] = [Rect2(-4.5, 0.0, 9.0, 10.0), Rect2(-1.2, 10.0, 2.4, 6.0), Rect2(-4.5, 16.0, 9.0, 16.0)]
+			_add_box(h, lane)
+			h["lava"] = [Rect2(-4.5, 10.0, 3.3, 6.0), Rect2(1.2, 10.0, 3.3, 6.0)]
+			h["posts"] = [[Vector2(-2.7, 20.5), 0.5], [Vector2(2.7, 20.5), 0.5], [Vector2(0.0, 24.5), 0.35]]
+			h["cup"] = Vector2(0.0, 28.0)
+			for side in [-1.0, 1.0]:
+				h["paths"].append([[Vector2(0.0, 8.6), false], [Vector2(0.0, 17.4), false],
+						[Vector2(1.3 * side, 24.5), false]])
+		1: # Fallgitter: Burgmauer mit Tor, das Gitter fällt immer wieder herunter; dahinter Lavabecken.
+			var lane := Rect2(-4.0, 0.0, 8.0, 30.0)
+			h["bounds"] = lane
+			h["floors"] = [Rect2(-4.0, 0.0, 8.0, 19.0), Rect2(-1.8, 19.0, 3.6, 4.0), Rect2(-4.0, 23.0, 8.0, 7.0)]
+			_add_box(h, lane)
+			_wall(h, Vector2(-4.0, 13.0), Vector2(-1.0, 13.0))
+			_wall(h, Vector2(1.0, 13.0), Vector2(4.0, 13.0))
+			_wall(h, Vector2(-1.0, 13.0), Vector2(-1.0, 15.0))
+			_wall(h, Vector2(1.0, 13.0), Vector2(1.0, 15.0))
+			_wall(h, Vector2(-4.0, 15.0), Vector2(-1.0, 15.0))
+			_wall(h, Vector2(1.0, 15.0), Vector2(4.0, 15.0))
+			h["mill"] = { "x": 0.0, "z": 13.0, "half": 1.0 }
+			h["lava"] = [Rect2(-4.0, 19.0, 2.2, 4.0), Rect2(1.8, 19.0, 2.2, 4.0)]
+			h["posts"] = [[Vector2(-2.6, 25.5), 0.35], [Vector2(2.6, 25.5), 0.35]]
+			h["cup"] = Vector2(0.0, 27.0)
+			h["paths"] = [[[Vector2(0.0, 11.6), false], [Vector2(0.0, 16.5), false]]]
+		2: # Lavafluss: zwei Lavaarme quer durch den Hof, die Steinbrücke erst rechts, dann links.
+			var lane := Rect2(-4.5, 0.0, 9.0, 32.0)
+			h["bounds"] = lane
+			h["floors"] = [Rect2(-4.5, 0.0, 9.0, 8.0), Rect2(1.2, 8.0, 2.4, 3.0), Rect2(-4.5, 11.0, 9.0, 7.0),
+					Rect2(-3.6, 18.0, 2.4, 3.0), Rect2(-4.5, 21.0, 9.0, 11.0)]
+			_add_box(h, lane)
+			h["lava"] = [Rect2(-4.5, 8.0, 5.7, 3.0), Rect2(3.6, 8.0, 0.9, 3.0), Rect2(-4.5, 18.0, 0.9, 3.0),
+					Rect2(-1.2, 18.0, 5.7, 3.0)]
+			h["posts"] = [[Vector2(2.2, 24.5), 0.35]]
+			h["cup"] = Vector2(0.0, 28.0)
+			h["paths"] = [[[Vector2(2.4, 6.8), false], [Vector2(2.4, 12.2), false], [Vector2(-2.4, 16.8), false],
+					[Vector2(-2.4, 22.2), false]]]
+		3: # Feuerbalken: zwei Feuerbalken drehen sich gegeneinander, außen am Rand ist ein schmaler Weg.
+			var lane := Rect2(-4.5, 0.0, 9.0, 34.0)
+			h["bounds"] = lane
+			h["floors"] = [lane]
+			_add_box(h, lane)
+			h["firebars"] = [{ "c": Vector2(0.0, 11.0), "len": 2.8, "speed": 1.1, "phase": 0.0 },
+					{ "c": Vector2(0.0, 22.0), "len": 2.8, "speed": -1.3, "phase": PI }]
+			h["posts"] = [[Vector2(0.0, 11.0), 0.35], [Vector2(0.0, 22.0), 0.35]]
+			h["cup"] = Vector2(0.0, 30.0)
+			for side in [-1.0, 1.0]:
+				h["paths"].append([[Vector2(3.7 * side, 7.5), false], [Vector2(3.7 * side, 25.5), false]])
+		4: # Stampfblöcke: ein Gang über der Lava, drei Steinblöcke stampfen nacheinander herunter.
+			var lane := Rect2(-4.0, 0.0, 8.0, 34.0)
+			h["bounds"] = lane
+			h["floors"] = [Rect2(-4.0, 0.0, 8.0, 10.0), Rect2(-1.5, 10.0, 3.0, 14.0), Rect2(-4.0, 24.0, 8.0, 10.0)]
+			_add_box(h, lane)
+			_wall(h, Vector2(-4.0, 10.0), Vector2(-1.5, 10.0))
+			_wall(h, Vector2(1.5, 10.0), Vector2(4.0, 10.0))
+			_wall(h, Vector2(-1.5, 10.0), Vector2(-1.5, 24.0))
+			_wall(h, Vector2(1.5, 10.0), Vector2(1.5, 24.0))
+			_wall(h, Vector2(-4.0, 24.0), Vector2(-1.5, 24.0))
+			_wall(h, Vector2(1.5, 24.0), Vector2(4.0, 24.0))
+			h["lava"] = [Rect2(-4.0, 10.0, 2.5, 14.0), Rect2(1.5, 10.0, 2.5, 14.0)]
+			for k in 3:
+				h["stompers"].append({ "rect": Rect2(-1.5, 12.2 + k * 4.0, 3.0, 1.6), "phase": k / 3.0 })
+			h["posts"] = [[Vector2(-2.8, 27.0), 0.3], [Vector2(2.8, 27.0), 0.3]]
+			h["cup"] = Vector2(0.0, 29.0)
+			h["paths"] = [[[Vector2(0.0, 8.5), false]]]
+		5: # Thronsaal: Lavagraben mit zwei Stegen, ein Feuerbalken, ein Stampfblock vor dem Thron.
+			var lane := Rect2(-5.0, 0.0, 10.0, 34.0)
+			h["bounds"] = lane
+			h["floors"] = [Rect2(-5.0, 0.0, 10.0, 9.0), Rect2(-3.4, 9.0, 1.6, 3.0), Rect2(1.8, 9.0, 1.6, 3.0),
+					Rect2(-5.0, 12.0, 10.0, 22.0)]
+			_add_box(h, lane)
+			h["lava"] = [Rect2(-5.0, 9.0, 1.6, 3.0), Rect2(-1.8, 9.0, 3.6, 3.0), Rect2(3.4, 9.0, 1.6, 3.0)]
+			h["firebars"] = [{ "c": Vector2(0.0, 19.0), "len": 3.0, "speed": 1.0, "phase": 0.5 }]
+			h["posts"] = [[Vector2(0.0, 19.0), 0.35]]
+			h["stompers"] = [{ "rect": Rect2(-1.2, 24.5, 2.4, 1.4), "phase": 0.5 }]
+			h["cup"] = Vector2(0.0, 29.0)
+			for side in [-1.0, 1.0]:
+				h["paths"].append([[Vector2(2.6 * side, 7.8), false], [Vector2(2.6 * side, 13.5), false],
+						[Vector2(3.9 * side, 19.0), false]])
+	return h
+
+
 static func _wall(h: Dictionary, a: Vector2, b: Vector2) -> void:
 	h["walls"].append([a, b])
 
@@ -345,6 +455,10 @@ static func _shift(h: Dictionary, dx: float) -> Dictionary:
 	h["walls"] = h["walls"].map(func(w: Array) -> Array: return [w[0] + off, w[1] + off])
 	h["posts"] = h["posts"].map(func(p: Array) -> Array: return [p[0] + off, p[1]])
 	h["blocks"] = h["blocks"].map(func(k: Array) -> Array: return [Rect2(k[0].position + off, k[0].size), k[1]])
+	for f: Dictionary in h["firebars"]:
+		f["c"] += off
+	for st: Dictionary in h["stompers"]:
+		st["rect"] = Rect2(st["rect"].position + off, st["rect"].size)
 	h["cup"] += off
 	for key in ["mill", "loop"]:
 		if not h[key].is_empty():
@@ -391,6 +505,29 @@ static func sweeper_ends(h: Dictionary, t: float) -> Array:
 	var s: Dictionary = h["sweeper"]
 	var d := Vector2.from_angle(sweeper_angle(h, t)) * float(s["half"])
 	return [s["c"] - d, s["c"] + d]
+
+
+static func firebar_angle(f: Dictionary, t: float) -> float:
+	return float(f["phase"]) + t * float(f["speed"])
+
+
+## Spitze eines Feuerbalkens zur Zeit t (er reicht von f["c"] bis hierher).
+static func firebar_tip(f: Dictionary, t: float) -> Vector2:
+	return f["c"] + Vector2.from_angle(firebar_angle(f, t)) * float(f["len"])
+
+
+## Höhe der Unterkante eines Stampfblocks zur Zeit t: oben warten, schnell fallen, unten liegen,
+## langsam hoch. Unter STOMP_HIT ist er ein Hindernis.
+static func stomper_height(st: Dictionary, t: float) -> float:
+	var f := fposmod(t / STOMP_PERIOD + float(st["phase"]), 1.0)
+	if f < 0.4:
+		return STOMP_UP
+	if f < 0.45:
+		var k := (f - 0.4) / 0.05
+		return STOMP_UP * (1.0 - k * k)
+	if f < 0.72:
+		return 0.0
+	return STOMP_UP * smoothstep(0.72, 1.0, f)
 
 
 # --- Physik -------------------------------------------------------------------------------
@@ -533,6 +670,31 @@ static func _collide_static(h: Dictionary, b: Ball, t: float) -> void:
 	if not h["sweeper"].is_empty():
 		var ends := sweeper_ends(h, t)
 		_collide_segment(b, ends[0], ends[1], WALL_BOUNCE, h["sweeper"]["c"], float(h["sweeper"]["speed"]))
+	for f: Dictionary in h["firebars"]:
+		_collide_segment(b, f["c"], firebar_tip(f, t), WALL_BOUNCE, f["c"], float(f["speed"]))
+	for st: Dictionary in h["stompers"]:
+		if stomper_height(st, t) < STOMP_HIT:
+			_collide_stomper(b, st["rect"])
+
+
+## Stampfblock unten: wie ein Kasten. Liegt der Ball darunter (er ist gerade aufgeschlagen), rutscht er
+## nach vorn oder hinten heraus (zur näheren Seite), nie zur Seite: Die Blöcke füllen ihren Gang aus.
+static func _collide_stomper(b: Ball, r: Rect2) -> void:
+	if r.has_point(b.pos):
+		var back := b.pos.y - r.position.y < r.end.y - b.pos.y
+		b.pos.y = r.position.y - RADIUS if back else r.end.y + RADIUS
+		b.vel = Vector2(b.vel.x * 0.3, -STOMP_KNOCK if back else STOMP_KNOCK)
+		return
+	var closest := Vector2(clampf(b.pos.x, r.position.x, r.end.x), clampf(b.pos.y, r.position.y, r.end.y))
+	var diff := b.pos - closest
+	var dist := diff.length()
+	if dist >= RADIUS or dist < 0.0001:
+		return
+	var n := diff / dist
+	b.pos = closest + n * RADIUS
+	var into := b.vel.dot(n)
+	if into < 0.0:
+		b.vel -= n * into * (1.0 + WALL_BOUNCE)
 
 
 ## Kreis gegen Strecke a-b. Dreht sich die Strecke (spin, um pivot), gibt sie ihr Tempo weiter.

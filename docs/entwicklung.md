@@ -98,7 +98,7 @@ Nur für den Server (bzw. Host):
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen; Seifenkistenrennen: 0 bis 3 |
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
-| `--map ID`          | Verstecken: diese Karte erzwingen, `hof`, `wald` oder `stadt`; Chaos-Minigolf: `wiese` oder `reichstag` (Server und alle Clients) |
+| `--map ID`          | Verstecken: diese Karte erzwingen, `hof`, `wald` oder `stadt`; Chaos-Minigolf: `wiese`, `reichstag` oder `schloss` (Server und alle Clients) |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |

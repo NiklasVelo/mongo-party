@@ -8,6 +8,8 @@ extends Node
 ## ganze Partien mit 2 und 12 Spielern (Bot-Schläge) bis zur Rangliste, Teams, Verlassen, Zeitablauf.
 ## Karten: Auswahl je Runde (Wiese/Reichstag), alle sechs Reichstag-Bahnen von Bots lösbar, ohne dass ein
 ## Ball die Bahn verlässt, Böden ohne Lücken, Lichtschacht wie Lava, ganze Reichstag-Partien (4 und 12).
+## Bowsers Schloss genauso (alle sechs Bahnen, Partien mit 4 und 12), dazu Feuerbalken und Stampfblöcke:
+## Sie stoßen, halten auf, klemmen keinen Ball ein und schießen keinen aus der Bahn.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/chaos_minigolf/chaos_minigolf.tscn")
@@ -35,7 +37,9 @@ func _ready() -> void:
 	await _frames(2)
 	_test_info()
 	_test_maps()
-	_test_reichstag_holes()
+	_test_map_holes(Course.Map.REICHSTAG)
+	_test_map_holes(Course.Map.CASTLE)
+	_test_castle_obstacles()
 	_test_physics()
 	_test_rules()
 	_test_obstacles()
@@ -48,9 +52,11 @@ func _ready() -> void:
 	await _test_teams()
 	await _test_leaving()
 	await _test_timeout()
-	await _test_reichstag_game(4)
-	await _test_reichstag_game(12)
-	_check(_done.size() == 17, "nicht bis zum Ende gekommen: %s" % [_done])
+	await _test_map_game(Course.Map.REICHSTAG, 4)
+	await _test_map_game(Course.Map.REICHSTAG, 12)
+	await _test_map_game(Course.Map.CASTLE, 4)
+	await _test_map_game(Course.Map.CASTLE, 12)
+	_check(_done.size() == 21, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("chaos_minigolf_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -295,30 +301,36 @@ func _test_maps() -> void:
 		seen[map] = seen.get(map, 0) + 1
 		_check(numbers.size() == Course.HOLE_COUNT, "Saat %d: %d Bahnen" % [seed_value, numbers.size()])
 		_check(Course.round_plan(seed_value) == plan, "Saat %d: Plan nicht fest" % seed_value)
-		if map == Course.Map.REICHSTAG:
+		if map != Course.Map.MEADOW:
+			var name: String = Course.MAP_NAMES[map]
 			var roof := numbers.filter(func(n: int) -> bool: return n < Course.ROOF_HOLES).size()
-			_check(roof >= 1 and roof <= 2, "Reichstag: %d Dachbahnen %s" % [roof, numbers])
+			_check(roof >= 1 and roof <= 2, "%s: %d Bahnen draußen %s" % [name, roof, numbers])
 			var sorted := numbers.duplicate()
 			sorted.sort()
-			_check(sorted == numbers, "Reichstag: erst Dach, dann drinnen %s" % [numbers])
+			_check(sorted == numbers, "%s: erst draußen, dann drinnen %s" % [name, numbers])
 			for k in numbers.size():
-				_check(numbers.find(numbers[k]) == k, "Reichstag: Bahn doppelt %s" % [numbers])
+				_check(numbers.find(numbers[k]) == k, "%s: Bahn doppelt %s" % [name, numbers])
 		else:
 			_check(numbers == [0, 1, 2], "Wiese: Bahnen %s" % [numbers])
-	_check(seen.get(Course.Map.MEADOW, 0) > 50 and seen.get(Course.Map.REICHSTAG, 0) > 50, "Karten ungleich verteilt: %s" % seen)
+	for map in Course.MAP_IDS.size():
+		_check(seen.get(map, 0) > 40, "Karten ungleich verteilt: %s" % seen)
+	_check(Course.round_plan(_seed_for(Course.Map.MEADOW), "schloss")[0] == Course.Map.CASTLE, "--map schloss wirkt nicht")
 	_check(Course.round_plan(_seed_for(Course.Map.MEADOW), "reichstag")[0] == Course.Map.REICHSTAG, "--map reichstag wirkt nicht")
 	_check(Course.round_plan(_seed_for(Course.Map.REICHSTAG), "wiese")[0] == Course.Map.MEADOW, "--map wiese wirkt nicht")
 	_check(Course.HOLE_NAMES[Course.Map.REICHSTAG].size() == 6, "Reichstag: sechs Bahnen")
+	_check(Course.HOLE_NAMES[Course.Map.CASTLE].size() == 6, "Schloss: sechs Bahnen")
+	_check(Course.HOLE_NAMES.size() == Course.MAP_IDS.size() and Course.MAP_NAMES.size() == Course.MAP_IDS.size(), "Kartenlisten ungleich lang")
 	_done.append("maps")
 
 
-## Alle sechs Reichstag-Bahnen: Abschläge, Böden, Lichtschacht, und Bots lochen ein, ohne dass ein Ball
-## die Bahn verlässt (ohne und mit Zielfehler).
-func _test_reichstag_holes() -> void:
+## Alle sechs Bahnen einer Karte (Reichstag, Schloss): Abschläge, Böden, Lava/Lichtschacht, und Bots
+## lochen ein, ohne dass ein Ball die Bahn verlässt (ohne und mit Zielfehler).
+func _test_map_holes(map: int) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 2489
-	for number in Course.HOLE_NAMES[Course.Map.REICHSTAG].size():
-		Course.use_plan(Course.Map.REICHSTAG, [number, number, number])
+	rng.seed = 2489 + map
+	var map_name: String = Course.MAP_NAMES[map]
+	for number in Course.HOLE_NAMES[map].size():
+		Course.use_plan(map, [number, number, number])
 		var h := Course.hole(0)
 		var name := Course.hole_name(0)
 		var bounds: Rect2 = h["bounds"]
@@ -326,7 +338,7 @@ func _test_reichstag_holes() -> void:
 		_check(bounds.has_point(h["cup"]), "%s: Loch außerhalb" % name)
 		# Keine Bahn liegt auf einer anderen
 		for other in number:
-			_check(not Course.map_hole(Course.Map.REICHSTAG, other)["bounds"].grow(6.0).intersects(bounds), "%s überlappt Bahn %d" % [name, other])
+			_check(not Course.map_hole(map, other)["bounds"].grow(6.0).intersects(bounds), "%s überlappt Bahn %d" % [name, other])
 		# Jeder Punkt der Bahn hat Boden oder ist Schacht
 		var gaps := 0
 		for gx in range(1, int(bounds.size.x * 4.0)):
@@ -341,10 +353,12 @@ func _test_reichstag_holes() -> void:
 			for spot in Course.tee_spots(0, count):
 				_check(bounds.grow(-0.6).has_point(spot), "%s: Abschlag außerhalb" % name)
 				_check(not h["lava"].any(func(r: Rect2) -> bool: return r.grow(0.5).has_point(spot)), "%s: Abschlag am Schacht" % name)
-		# Lichtschacht: zurück zum Schlagort, ein Strafschlag
+		# Lichtschacht/Lava: zurück zum Schlagort, ein Strafschlag (Lava hinter Banden ist nur Kulisse)
 		for r: Rect2 in h["lava"]:
 			var b := _ball(r.get_center() - Vector2(0.0, r.size.y * 0.5 + 0.5), Vector2(0.0, 5.0))
 			var start := b.pos
+			if _walled(h, start, r.get_center()):
+				continue
 			var events := _run(h, [b])
 			_check(events.has("lava") and b.pos == start and b.strokes == 1, "%s: Schacht bei %s setzt nicht zurück" % [name, r])
 		# Bots spielen: genau gezielt alle drin, mit Zielfehler fast alle; nie raus aus der Bahn
@@ -382,10 +396,99 @@ func _test_reichstag_holes() -> void:
 			_check(escaped == 0, "%s: %d Bälle haben die Bahn verlassen" % [name, escaped])
 			var needed := 4 * trials if err == 0.0 else 4 * trials * 3 / 4
 			_check(holed >= needed, "%s (Fehler %.0f): nur %d von %d eingelocht" % [name, err, holed, 4 * trials])
-			print("  Reichstag %s, Zielfehler %.0f: %d/%d drin, im Schnitt %.1f Schläge" % [name, err, holed, 4 * trials,
+			print("  %s %s, Zielfehler %.0f: %d/%d drin, im Schnitt %.1f Schläge" % [map_name, name, err, holed, 4 * trials,
 					float(strokes) / maxi(holed, 1)])
 	Course.use_plan(Course.Map.MEADOW, [0, 1, 2])
-	_done.append("reichstag_holes")
+	_done.append("holes_%s" % Course.MAP_IDS[map])
+
+
+## Liegt zwischen a und b eine Bande?
+func _walled(h: Dictionary, a: Vector2, b: Vector2) -> bool:
+	for w: Array in h["walls"]:
+		if Geometry2D.segment_intersects_segment(a, b, w[0], w[1]) != null:
+			return true
+	return false
+
+
+## Feuerbalken und Stampfblöcke im Schloss.
+func _test_castle_obstacles() -> void:
+	# Stampfblock: oben frei, unten Hindernis, schlägt er auf einen Ball, rutscht der nach vorn/hinten raus
+	Course.use_plan(Course.Map.CASTLE, [4, 4, 4])
+	var h := Course.hole(0)
+	var st: Dictionary = h["stompers"][0]
+	var r: Rect2 = st["rect"]
+	var up_t := -1.0
+	var down_t := -1.0
+	var down_frac := 0.0
+	for k in 300:
+		var t := k * 0.01
+		var y := Course.stomper_height(st, t)
+		_check(y >= 0.0 and y <= Course.STOMP_UP, "Stampfblock: Höhe %.2f" % y)
+		if y >= Course.STOMP_UP and up_t < 0.0:
+			up_t = t
+		if y < Course.STOMP_HIT:
+			down_frac += 1.0 / 300.0
+			if down_t < 0.0:
+				down_t = t
+	_check(up_t >= 0.0 and down_t >= 0.0 and down_frac > 0.2 and down_frac < 0.5, "Stampfblock: Takt (unten %.2f)" % down_frac)
+	var b := _ball(Vector2(r.get_center().x, r.position.y - 0.6), Vector2(0.0, 4.0))
+	for i in 20:
+		Course.step(h, [b], down_t, DT, true) # Zeit steht: Block bleibt unten
+	_check(b.pos.y < r.position.y and b.vel.y <= 0.0, "Stampfblock unten hält den Ball nicht auf")
+	b = _ball(Vector2(r.get_center().x, r.position.y - 0.6), Vector2(0.0, 5.0))
+	for i in 60:
+		Course.step(h, [b], up_t, DT, true)
+	_check(b.pos.y > r.end.y, "Stampfblock oben: Ball kommt nicht drunter durch")
+	for z: float in [r.position.y + 0.3, r.end.y - 0.3]:
+		b = _ball(Vector2(r.get_center().x + 0.4, z))
+		Course.step(h, [b], down_t, DT, true)
+		var out := b.pos.y < r.position.y or b.pos.y > r.end.y
+		var front := b.pos.y > r.end.y
+		_check(out and front == (z > r.get_center().y), "Stampfblock: Ball bei z %.1f nicht zur näheren Seite raus (%s)" % [z, b.pos])
+	# Feuerbalken: schiebt einen liegenden Ball an
+	Course.use_plan(Course.Map.CASTLE, [3, 3, 3])
+	h = Course.hole(0)
+	var f: Dictionary = h["firebars"][0]
+	var resting := _ball(Course.firebar_tip(f, 0.4) - (Course.firebar_tip(f, 0.4) - f["c"]) * 0.2)
+	var start := resting.pos
+	var t := 0.0
+	for i in 60:
+		t += DT
+		Course.step(h, [resting], t, DT, true)
+	_check(resting.pos.distance_to(start) > 0.2, "Feuerbalken schiebt nicht")
+	# Dauerlauf ohne Schläge: liegende Bälle überall auf den Bahnen mit Feuerbalken und Stampfblöcken.
+	# Keiner verlässt die Bahn, keiner steckt unter einem Block, der unten ist.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2493
+	for number in [3, 4, 5]:
+		Course.use_plan(Course.Map.CASTLE, [number, number, number])
+		h = Course.hole(0)
+		var bounds: Rect2 = h["bounds"]
+		var balls: Array = []
+		while balls.size() < 24:
+			var p := Vector2(rng.randf_range(bounds.position.x + 0.3, bounds.end.x - 0.3), rng.randf_range(5.0, bounds.end.y - 0.3))
+			if h["lava"].any(func(q: Rect2) -> bool: return q.grow(0.2).has_point(p)) or _walled(h, p, Vector2(h["x0"], 1.0)):
+				continue
+			balls.append(_ball(p))
+		var bad := 0
+		t = 0.0
+		while t < 30.0:
+			t += DT
+			Course.step(h, balls, t, DT, true)
+			for ball: Course.Ball in balls:
+				if ball.state != Course.State.ROLL:
+					continue
+				if not bounds.grow(0.01).has_point(ball.pos):
+					bad += 1
+					ball.state = Course.State.GONE
+				for s: Dictionary in h["stompers"]:
+					if Course.stomper_height(s, t) < Course.STOMP_HIT and s["rect"].grow(-0.02).has_point(ball.pos):
+						bad += 1
+				if ball.vel.length() > Course.MAX_SPEED:
+					bad += 1
+		_check(bad == 0, "%s: %d Mal Ball eingeklemmt, zu schnell oder aus der Bahn" % [Course.hole_name(0), bad])
+	Course.use_plan(Course.Map.MEADOW, [0, 1, 2])
+	_done.append("castle_obstacles")
 
 
 # --- Partie ------------------------------------------------------------------------------
@@ -501,26 +604,28 @@ func _test_timeout() -> void:
 	_done.append("timeout")
 
 
-func _test_reichstag_game(count: int) -> void:
+func _test_map_game(map: int, count: int) -> void:
+	var map_name: String = Course.MAP_NAMES[map]
 	var before := GameManager.round_seed
-	GameManager.round_seed = _seed_for(Course.Map.REICHSTAG) + (1 if count > 4 else 0)
-	while Course.round_plan(GameManager.round_seed)[0] != Course.Map.REICHSTAG:
+	GameManager.round_seed = _seed_for(map) + (1 if count > 4 else 0)
+	while Course.round_plan(GameManager.round_seed)[0] != map:
 		GameManager.round_seed += 1
 	var game := _start(count)
 	await _frames(2)
-	_check(Course.current_map() == Course.Map.REICHSTAG, "Reichstag-Partie spielt nicht im Reichstag")
-	_check(game._look._reichstag != null, "Reichstag-Aussehen nicht gebaut")
+	_check(Course.current_map() == map, "%s-Partie spielt auf Karte %d" % [map_name, Course.current_map()])
+	var look: Variant = game._look._reichstag if map == Course.Map.REICHSTAG else game._look._castle
+	_check(look != null, "%s-Aussehen nicht gebaut" % map_name)
 	await _play_out(game, 260.0)
-	_check(_finished_count == 1, "Reichstag, %d Spieler: Partie endet nicht (Bahn %d)" % [count, game._hole + 1])
+	_check(_finished_count == 1, "%s, %d Spieler: Partie endet nicht (Bahn %d)" % [map_name, count, game._hole + 1])
 	var holed := 0
 	for id in game.players:
-		_check(game._scores[id].size() == Course.HOLE_COUNT, "Reichstag: Spieler %d hat %d Bahnen" % [id, game._scores[id].size()])
+		_check(game._scores[id].size() == Course.HOLE_COUNT, "%s: Spieler %d hat %d Bahnen" % [map_name, id, game._scores[id].size()])
 		for v: int in game._scores[id]:
 			if v <= Course.MAX_STROKES:
 				holed += 1
-	_check(holed >= count * Course.HOLE_COUNT / 2, "Reichstag, %d Spieler: Bots lochen kaum ein (%d)" % [count, holed])
-	print("  Reichstag %s, %d Spieler: %s" % [[Course.hole_name(0), Course.hole_name(1), Course.hole_name(2)], count, game.result_line()])
+	_check(holed >= count * Course.HOLE_COUNT / 2, "%s, %d Spieler: Bots lochen kaum ein (%d)" % [map_name, count, holed])
+	print("  %s %s, %d Spieler: %s" % [map_name, [Course.hole_name(0), Course.hole_name(1), Course.hole_name(2)], count, game.result_line()])
 	await _stop(game)
 	GameManager.round_seed = before
 	Course.use_plan(Course.Map.MEADOW, [0, 1, 2])
-	_done.append("reichstag_%d" % count)
+	_done.append("%s_%d" % [Course.MAP_IDS[map], count])
