@@ -6,6 +6,8 @@ extends Node
 ## Looping (mit und ohne Schwung), Windmühle, Drehbalken, Abschlagplätze für 2 bis 12, Kraftanzeige,
 ## Schläge am Server (nur liegend, höchstens 7), Zustände vom Server (alte werden verworfen),
 ## ganze Partien mit 2 und 12 Spielern (Bot-Schläge) bis zur Rangliste, Teams, Verlassen, Zeitablauf.
+## Karten: Auswahl je Runde (Wiese/Reichstag), alle sechs Reichstag-Bahnen von Bots lösbar, ohne dass ein
+## Ball die Bahn verlässt, Böden ohne Lücken, Lichtschacht wie Lava, ganze Reichstag-Partien (4 und 12).
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/chaos_minigolf/chaos_minigolf.tscn")
@@ -29,8 +31,11 @@ func _ready() -> void:
 		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id - 1, "ready": true, "order": id, "cosmetics": {} }
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 10000.0
+	GameManager.round_seed = _seed_for(Course.Map.MEADOW)
 	await _frames(2)
 	_test_info()
+	_test_maps()
+	_test_reichstag_holes()
 	_test_physics()
 	_test_rules()
 	_test_obstacles()
@@ -43,7 +48,9 @@ func _ready() -> void:
 	await _test_teams()
 	await _test_leaving()
 	await _test_timeout()
-	_check(_done.size() == 13, "nicht bis zum Ende gekommen: %s" % [_done])
+	await _test_reichstag_game(4)
+	await _test_reichstag_game(12)
+	_check(_done.size() == 17, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("chaos_minigolf_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -114,6 +121,14 @@ func _play_out(game: Game, seconds: float) -> void:
 					var shot := Course.bot_shot(Course.hole(game._hole), game._balls[i].pos)
 					game.server_shot(id, shot[0], shot[1])
 		game._physics_process(DT)
+
+
+## Erste Saat, deren Runde auf Karte map spielt.
+func _seed_for(map: int) -> int:
+	for seed_value in 1000:
+		if Course.round_plan(seed_value)[0] == map:
+			return seed_value
+	return 0
 
 
 # --- Regeln und Physik -------------------------------------------------------------------
@@ -269,6 +284,110 @@ func _test_charge() -> void:
 	_done.append("charge")
 
 
+# --- Karten ------------------------------------------------------------------------------
+
+func _test_maps() -> void:
+	var seen := {}
+	for seed_value in 200:
+		var plan := Course.round_plan(seed_value)
+		var map: int = plan[0]
+		var numbers: Array = plan[1]
+		seen[map] = seen.get(map, 0) + 1
+		_check(numbers.size() == Course.HOLE_COUNT, "Saat %d: %d Bahnen" % [seed_value, numbers.size()])
+		_check(Course.round_plan(seed_value) == plan, "Saat %d: Plan nicht fest" % seed_value)
+		if map == Course.Map.REICHSTAG:
+			var roof := numbers.filter(func(n: int) -> bool: return n < Course.ROOF_HOLES).size()
+			_check(roof >= 1 and roof <= 2, "Reichstag: %d Dachbahnen %s" % [roof, numbers])
+			var sorted := numbers.duplicate()
+			sorted.sort()
+			_check(sorted == numbers, "Reichstag: erst Dach, dann drinnen %s" % [numbers])
+			for k in numbers.size():
+				_check(numbers.find(numbers[k]) == k, "Reichstag: Bahn doppelt %s" % [numbers])
+		else:
+			_check(numbers == [0, 1, 2], "Wiese: Bahnen %s" % [numbers])
+	_check(seen.get(Course.Map.MEADOW, 0) > 50 and seen.get(Course.Map.REICHSTAG, 0) > 50, "Karten ungleich verteilt: %s" % seen)
+	_check(Course.round_plan(_seed_for(Course.Map.MEADOW), "reichstag")[0] == Course.Map.REICHSTAG, "--map reichstag wirkt nicht")
+	_check(Course.round_plan(_seed_for(Course.Map.REICHSTAG), "wiese")[0] == Course.Map.MEADOW, "--map wiese wirkt nicht")
+	_check(Course.HOLE_NAMES[Course.Map.REICHSTAG].size() == 6, "Reichstag: sechs Bahnen")
+	_done.append("maps")
+
+
+## Alle sechs Reichstag-Bahnen: Abschläge, Böden, Lichtschacht, und Bots lochen ein, ohne dass ein Ball
+## die Bahn verlässt (ohne und mit Zielfehler).
+func _test_reichstag_holes() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2489
+	for number in Course.HOLE_NAMES[Course.Map.REICHSTAG].size():
+		Course.use_plan(Course.Map.REICHSTAG, [number, number, number])
+		var h := Course.hole(0)
+		var name := Course.hole_name(0)
+		var bounds: Rect2 = h["bounds"]
+		_check(h["inside"] == (number >= Course.ROOF_HOLES), "%s: drinnen/draußen" % name)
+		_check(bounds.has_point(h["cup"]), "%s: Loch außerhalb" % name)
+		# Keine Bahn liegt auf einer anderen
+		for other in number:
+			_check(not Course.map_hole(Course.Map.REICHSTAG, other)["bounds"].grow(6.0).intersects(bounds), "%s überlappt Bahn %d" % [name, other])
+		# Jeder Punkt der Bahn hat Boden oder ist Schacht
+		var gaps := 0
+		for gx in range(1, int(bounds.size.x * 4.0)):
+			for gz in range(1, int(bounds.size.y * 4.0)):
+				var p := bounds.position + Vector2(gx, gz) * 0.25
+				var covered: bool = h["floors"].any(func(r: Rect2) -> bool: return r.has_point(p)) \
+						or h["lava"].any(func(r: Rect2) -> bool: return r.has_point(p))
+				if not covered:
+					gaps += 1
+		_check(gaps == 0, "%s: %d Stellen ohne Boden" % [name, gaps])
+		for count in [2, 12]:
+			for spot in Course.tee_spots(0, count):
+				_check(bounds.grow(-0.6).has_point(spot), "%s: Abschlag außerhalb" % name)
+				_check(not h["lava"].any(func(r: Rect2) -> bool: return r.grow(0.5).has_point(spot)), "%s: Abschlag am Schacht" % name)
+		# Lichtschacht: zurück zum Schlagort, ein Strafschlag
+		for r: Rect2 in h["lava"]:
+			var b := _ball(r.get_center() - Vector2(0.0, r.size.y * 0.5 + 0.5), Vector2(0.0, 5.0))
+			var start := b.pos
+			var events := _run(h, [b])
+			_check(events.has("lava") and b.pos == start and b.strokes == 1, "%s: Schacht bei %s setzt nicht zurück" % [name, r])
+		# Bots spielen: genau gezielt alle drin, mit Zielfehler fast alle; nie raus aus der Bahn
+		for err: float in [0.0, 1.0]:
+			var holed := 0
+			var strokes := 0
+			var escaped := 0
+			var trials := 4 if err > 0.0 else 1
+			for trial in trials:
+				var balls: Array = []
+				for spot in Course.tee_spots(0, 4):
+					balls.append(_ball(spot))
+				var t := 0.0
+				var frame := 0
+				while t < Course.HOLE_TIME:
+					t += DT
+					frame += 1
+					if frame % 30 == 0:
+						for b: Course.Ball in balls:
+							if b.resting() and b.strokes < Course.MAX_STROKES:
+								var shot := Course.bot_shot(h, b.pos)
+								b.spot = b.pos
+								b.vel = Course.shot_velocity(shot[0] + rng.randf_range(-0.05, 0.05) * err,
+										shot[1] * (1.0 + rng.randf_range(-0.06, 0.06) * err))
+								b.strokes += 1
+					Course.step(h, balls, t, DT, true)
+					for b: Course.Ball in balls:
+						if b.state == Course.State.ROLL and not bounds.grow(0.01).has_point(b.pos):
+							escaped += 1
+							b.state = Course.State.GONE
+				for b: Course.Ball in balls:
+					if b.state == Course.State.HOLED:
+						holed += 1
+						strokes += b.strokes
+			_check(escaped == 0, "%s: %d Bälle haben die Bahn verlassen" % [name, escaped])
+			var needed := 4 * trials if err == 0.0 else 4 * trials * 3 / 4
+			_check(holed >= needed, "%s (Fehler %.0f): nur %d von %d eingelocht" % [name, err, holed, 4 * trials])
+			print("  Reichstag %s, Zielfehler %.0f: %d/%d drin, im Schnitt %.1f Schläge" % [name, err, holed, 4 * trials,
+					float(strokes) / maxi(holed, 1)])
+	Course.use_plan(Course.Map.MEADOW, [0, 1, 2])
+	_done.append("reichstag_holes")
+
+
 # --- Partie ------------------------------------------------------------------------------
 
 func _test_shots() -> void:
@@ -380,3 +499,28 @@ func _test_timeout() -> void:
 	_check(placed == 3, "Zeitablauf: Rangliste unvollständig")
 	await _stop(game)
 	_done.append("timeout")
+
+
+func _test_reichstag_game(count: int) -> void:
+	var before := GameManager.round_seed
+	GameManager.round_seed = _seed_for(Course.Map.REICHSTAG) + (1 if count > 4 else 0)
+	while Course.round_plan(GameManager.round_seed)[0] != Course.Map.REICHSTAG:
+		GameManager.round_seed += 1
+	var game := _start(count)
+	await _frames(2)
+	_check(Course.current_map() == Course.Map.REICHSTAG, "Reichstag-Partie spielt nicht im Reichstag")
+	_check(game._look._reichstag != null, "Reichstag-Aussehen nicht gebaut")
+	await _play_out(game, 260.0)
+	_check(_finished_count == 1, "Reichstag, %d Spieler: Partie endet nicht (Bahn %d)" % [count, game._hole + 1])
+	var holed := 0
+	for id in game.players:
+		_check(game._scores[id].size() == Course.HOLE_COUNT, "Reichstag: Spieler %d hat %d Bahnen" % [id, game._scores[id].size()])
+		for v: int in game._scores[id]:
+			if v <= Course.MAX_STROKES:
+				holed += 1
+	_check(holed >= count * Course.HOLE_COUNT / 2, "Reichstag, %d Spieler: Bots lochen kaum ein (%d)" % [count, holed])
+	print("  Reichstag %s, %d Spieler: %s" % [[Course.hole_name(0), Course.hole_name(1), Course.hole_name(2)], count, game.result_line()])
+	await _stop(game)
+	GameManager.round_seed = before
+	Course.use_plan(Course.Map.MEADOW, [0, 1, 2])
+	_done.append("reichstag_%d" % count)

@@ -1,6 +1,7 @@
 extends Minigame
-## Chaos-Minigolf: Alle spielen gleichzeitig dieselbe Bahn, drei Bahnen nacheinander (Windmühle,
-## Looping, Lava). Die Bälle stoßen sich gegenseitig weg. Wer einlocht, schaut zu; eine Bahn endet,
+## Chaos-Minigolf: Alle spielen gleichzeitig dieselbe Bahn, drei Bahnen nacheinander. Karte je Runde
+## per round_seed (oder --map): Wiese (Windmühle, Looping, Lava) oder Reichstag (drei von sechs Bahnen,
+## auf dem Dach und drinnen). Die Bälle stoßen sich gegenseitig weg. Wer einlocht, schaut zu; eine Bahn endet,
 ## wenn alle drin sind (oder keine Schläge mehr haben) oder die Zeit um ist. Wenigste Schläge gewinnt.
 ## Regeln und Physik: golf_course.gd, Aussehen: golf_look.gd.
 ##
@@ -80,6 +81,8 @@ var _message_left := 0.0
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_bot_rng.randomize()
+	var plan := Course.round_plan(GameManager.round_seed, CmdLine.get_value("map"))
+	Course.use_plan(plan[0], plan[1])
 	_look.build($World)
 	for i in p_players.size():
 		var id := p_players[i]
@@ -115,7 +118,7 @@ func start() -> void:
 	_phase = Phase.PLAY
 	if _camera and is_participant():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_show_message("Bahn 1: %s" % Course.NAMES[0], 2.0)
+	_show_message("%s · Bahn 1: %s" % [Course.MAP_NAMES[Course.current_map()], Course.hole_name(0)], 2.5)
 
 
 ## Emotes nur, wenn man gerade nicht am Schlag ist (eingelocht, Pause, Zuschauer).
@@ -457,9 +460,10 @@ func _on_lava(i: int, _at: Vector2, _strokes: int) -> void:
 		_ball_offsets[i] = Vector3.ZERO
 	if _camera == null:
 		return
-	Sfx.play_at("zischen", _ball_position(i), 0.0, 20.0)
+	var drop: bool = Course.hole(_hole)["hazard"] == "drop"
+	Sfx.play_at("faellt" if drop else "zischen", _ball_position(i), 0.0, 20.0)
 	if players[i] == local_id():
-		_show_message("In der Lava geschmolzen! +1 Schlag", 2.2)
+		_show_message("Durch den Lichtschacht gefallen! +1 Schlag" if drop else "In der Lava geschmolzen! +1 Schlag", 2.2)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -517,7 +521,7 @@ func _on_hole_start(index: int) -> void:
 	_begin_hole(index)
 	_phase = Phase.PLAY
 	if _camera:
-		_show_message("Bahn %d: %s" % [index + 1, Course.NAMES[index]], 2.0)
+		_show_message("Bahn %d: %s" % [index + 1, Course.hole_name(index)], 2.0)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -827,7 +831,7 @@ func _show_message(text: String, seconds: float) -> void:
 func _update_hud() -> void:
 	if _title_label == null:
 		return
-	_title_label.text = "Bahn %d/%d · %s" % [_hole + 1, Course.HOLE_COUNT, Course.NAMES[_hole]]
+	_title_label.text = "Bahn %d/%d · %s" % [_hole + 1, Course.HOLE_COUNT, Course.hole_name(_hole)]
 	_time_label.text = str(ceili(_hole_left)) if _phase == Phase.PLAY or _phase == Phase.WAIT else ""
 	var lines: Array[String] = ["Schläge (Bahn / gesamt)"]
 	for i in players.size():

@@ -1,10 +1,12 @@
 extends RefCounted
 ## Aussehen von Chaos-Minigolf: Bahnen, Banden, Windmühle, Looping, Lava, Drehbalken, Loch mit
 ## Fahne, Bäume drumherum. Alles aus Code, alle Materialien beim Laden (nie zur Laufzeit Features
-## einschalten). Die Lage kommt aus golf_course.gd.
+## einschalten). Die Lage kommt aus golf_course.gd. Auf der Karte „Reichstag“ kommen Gebäude, Räume
+## und die Reichstag-Teile der Bahnen aus reichstag_look.gd.
 
 const Course := preload("res://minigames/chaos_minigolf/golf_course.gd")
 const LavaShader := preload("res://core/shaders/lava.gdshader")
+const ReichstagLook := preload("res://minigames/chaos_minigolf/reichstag_look.gd")
 
 const WALL_HEIGHT := 0.3
 const WALL_THICK := 0.18
@@ -16,10 +18,12 @@ const TRACK_WIDTH := 0.7
 ## Drehende Teile je Bahn: Flügel der Windmühle, Drehbalken
 var mill_hubs: Dictionary = {} # Bahn -> Node3D
 var sweepers: Dictionary = {} # Bahn -> Node3D
+var doors: Dictionary = {} # Bahn -> Node3D (Drehtür im Reichstag, dreht um die Senkrechte)
 
 var _wood: Material
 var _rail: StandardMaterial3D
 var _plastic: StandardMaterial3D
+var _reichstag: ReichstagLook # nur auf der Karte „Reichstag“
 
 
 static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> MeshInstance3D:
@@ -57,6 +61,12 @@ func build(world: Node3D) -> void:
 	_wood = SurfaceMaterial.make(Color(0.55, 0.38, 0.22), SurfaceMaterial.Kind.WOOD)
 	_rail = flat(Color(0.95, 0.95, 0.92), 0.4)
 	_plastic = flat(Color(0.9, 0.25, 0.2), 0.35)
+	if Course.current_map() == Course.Map.REICHSTAG:
+		_reichstag = ReichstagLook.new()
+		_reichstag.build(world)
+		for i in Course.HOLE_COUNT:
+			_build_hole(world, i)
+		return
 	var meadow := SurfaceMaterial.make(Color(0.3, 0.5, 0.22), SurfaceMaterial.Kind.GRASS)
 	var span := Course.HOLE_COUNT * Course.HOLE_SPACING
 	box(world, Vector3(span + 80.0, 0.4, 110.0), Vector3(Course.origin_x(Course.HOLE_COUNT - 1) * 0.5, -0.6, 16.0), meadow)
@@ -69,21 +79,41 @@ func _build_hole(world: Node3D, index: int) -> void:
 	var h := Course.hole(index)
 	var turf := SurfaceMaterial.make(Color(0.25, 0.62, 0.3), SurfaceMaterial.Kind.GRASS)
 	var tee_mat := SurfaceMaterial.make(Color(0.2, 0.5, 0.25), SurfaceMaterial.Kind.GRASS)
+	var wall_mat: Material = _wood
+	var rail_mat: Material = _rail
+	if _reichstag:
+		var lane: Array = _reichstag.lane_materials(h["inside"])
+		turf = lane[0]
+		tee_mat = lane[0]
+		wall_mat = lane[1]
+		rail_mat = lane[2]
 	# Rasen (Oberkante y = 0) und ein Sockel darunter
 	for r: Rect2 in h["floors"]:
 		var c := r.get_center()
 		box(world, Vector3(r.size.x, 0.4, r.size.y), Vector3(c.x, -0.2, c.y), turf)
 	var bounds: Rect2 = h["bounds"]
 	var ox := Course.origin_x(index)
-	box(world, Vector3(bounds.size.x - 0.4, 0.02, 4.4), Vector3(ox, 0.01, 2.3), tee_mat)
+	if not _reichstag:
+		box(world, Vector3(bounds.size.x - 0.4, 0.02, 4.4), Vector3(ox, 0.01, 2.3), tee_mat)
+	else:
+		# Abschlag: Messingleiste quer über die Bahn
+		box(world, Vector3(bounds.size.x - 0.2, 0.02, 0.08), Vector3(ox, 0.01, 4.6), rail_mat)
 	# Banden
 	for w: Array in h["walls"]:
-		_wall(world, w[0], w[1])
+		_wall(world, w[0], w[1], wall_mat, rail_mat)
 	for p: Array in h["posts"]:
+		if _reichstag:
+			_reichstag.post(world, p[0], p[1], h["inside"])
+			continue
 		cylinder(world, p[1], 0.5, Vector3(p[0].x, 0.25, p[0].y), _rail)
 		cylinder(world, p[1] * 0.75, 0.52, Vector3(p[0].x, 0.26, p[0].y), _plastic)
-	# Lava unter dem Rasen, darüber glüht es
+	for k: Array in h["blocks"]:
+		_reichstag.block(world, k[0], k[1])
+	# Lava unter dem Rasen, darüber glüht es; auf dem Dach stattdessen Lichtschächte
 	for r: Rect2 in h["lava"]:
+		if h["hazard"] == "drop":
+			_reichstag.shaft(world, r)
+			continue
 		var c := r.get_center()
 		var lava := MeshInstance3D.new()
 		var plane := PlaneMesh.new()
@@ -100,7 +130,7 @@ func _build_hole(world: Node3D, index: int) -> void:
 		lava.position = Vector3(c.x, -0.18, c.y)
 		world.add_child(lava)
 		box(world, Vector3(r.size.x, 0.3, r.size.y), Vector3(c.x, -0.45, c.y), flat(Color(0.12, 0.06, 0.04)))
-	if not h["lava"].is_empty():
+	if not h["lava"].is_empty() and h["hazard"] == "lava":
 		var glow := OmniLight3D.new()
 		glow.light_color = Color(1.0, 0.45, 0.15)
 		glow.light_energy = 2.5
@@ -109,14 +139,17 @@ func _build_hole(world: Node3D, index: int) -> void:
 		world.add_child(glow)
 	_build_cup(world, h["cup"])
 	if not h["mill"].is_empty():
-		_build_mill(world, index, h["mill"])
+		if _reichstag:
+			doors[index] = _reichstag.door(world, h["mill"])
+		else:
+			_build_mill(world, index, h["mill"])
 	if not h["loop"].is_empty():
 		_build_loop(world, h["loop"])
 	if not h["sweeper"].is_empty():
 		_build_sweeper(world, index, h["sweeper"])
 	# Schild am Abschlag
 	var sign := Label3D.new()
-	sign.text = "Bahn %d · %s" % [index + 1, Course.NAMES[index]]
+	sign.text = "Bahn %d · %s" % [index + 1, Course.hole_name(index)]
 	sign.font_size = 96
 	sign.outline_size = 24
 	sign.pixel_size = 0.01
@@ -126,17 +159,17 @@ func _build_hole(world: Node3D, index: int) -> void:
 	var back := bounds.end.y + 1.5
 	sign.position = Vector3(ox, 3.75, back)
 	world.add_child(sign)
-	box(world, Vector3(0.15, 3.2, 0.15), Vector3(ox - 2.2, 1.6, back), _wood)
-	box(world, Vector3(0.15, 3.2, 0.15), Vector3(ox + 2.2, 1.6, back), _wood)
-	box(world, Vector3(4.8, 0.14, 0.14), Vector3(ox, 3.2, back), _wood)
+	box(world, Vector3(0.15, 3.2, 0.15), Vector3(ox - 2.2, 1.6, back), wall_mat)
+	box(world, Vector3(0.15, 3.2, 0.15), Vector3(ox + 2.2, 1.6, back), wall_mat)
+	box(world, Vector3(4.8, 0.14, 0.14), Vector3(ox, 3.2, back), wall_mat)
 
 
-func _wall(world: Node3D, a: Vector2, b: Vector2) -> void:
+func _wall(world: Node3D, a: Vector2, b: Vector2, material: Material, rail: Material) -> void:
 	var length := a.distance_to(b) + WALL_THICK
 	var mid := (a + b) * 0.5
-	var node := box(world, Vector3(length, WALL_HEIGHT, WALL_THICK), Vector3(mid.x, WALL_HEIGHT * 0.5, mid.y), _wood)
+	var node := box(world, Vector3(length, WALL_HEIGHT, WALL_THICK), Vector3(mid.x, WALL_HEIGHT * 0.5, mid.y), material)
 	node.rotation.y = -(b - a).angle()
-	var top := box(world, Vector3(length, 0.04, WALL_THICK + 0.04), Vector3(mid.x, WALL_HEIGHT + 0.02, mid.y), _rail)
+	var top := box(world, Vector3(length, 0.04, WALL_THICK + 0.04), Vector3(mid.x, WALL_HEIGHT + 0.02, mid.y), rail)
 	top.rotation.y = node.rotation.y
 
 
@@ -144,6 +177,9 @@ func _build_cup(world: Node3D, cup: Vector2) -> void:
 	cylinder(world, Course.CUP_RADIUS, 0.02, Vector3(cup.x, 0.005, cup.y), flat(Color(0.03, 0.03, 0.03), 1.0))
 	cylinder(world, Course.CUP_RADIUS + 0.06, 0.01, Vector3(cup.x, 0.003, cup.y), _rail)
 	cylinder(world, 0.03, 2.0, Vector3(cup.x, 1.0, cup.y), _rail)
+	if _reichstag:
+		_reichstag.cup_flag(world, cup)
+		return
 	var flag := box(world, Vector3(0.7, 0.45, 0.02), Vector3(cup.x + 0.35, 1.75, cup.y), flat(Color(1.0, 0.2, 0.25), 0.5))
 	flag.name = "Flag"
 
@@ -183,6 +219,8 @@ func _build_mill(world: Node3D, index: int, mill: Dictionary) -> void:
 
 
 func _build_loop(world: Node3D, lp: Dictionary) -> void:
+	# Reichstag: Kuppelbogen aus Stahl (die Bahn) mit Messinggeländer
+	var track: Material = _plastic if not _reichstag else flat(Color(0.25, 0.3, 0.3), 0.45)
 	var x: float = lp["x"]
 	var z0: float = lp["z"]
 	var r := Course.LOOP_RADIUS
@@ -194,7 +232,7 @@ func _build_loop(world: Node3D, lp: Dictionary) -> void:
 			continue # unten liegt der Rasen
 		# Bahn innen (Lauffläche) und zwei Geländer
 		var pos := Vector3(x, r - cos(a) * r, z0 + sin(a) * r)
-		var piece := box(world, Vector3(TRACK_WIDTH, 0.06, seg_len), pos, _plastic)
+		var piece := box(world, Vector3(TRACK_WIDTH, 0.06, seg_len), pos, track)
 		piece.rotation.x = -a
 		for side: float in [-1.0, 1.0]:
 			var rail := box(world, Vector3(0.05, 0.09, seg_len), pos + Vector3(side * TRACK_WIDTH * 0.5, 0.0, 0.0) \
@@ -209,11 +247,13 @@ func _build_sweeper(world: Node3D, index: int, sw: Dictionary) -> void:
 	var pivot := Node3D.new()
 	pivot.position = Vector3(sw["c"].x, 0.0, sw["c"].y)
 	world.add_child(pivot)
-	var stripes := flat(Color(1.0, 0.78, 0.1), 0.4)
+	# Reichstag: Drehkreuz aus Messing mit Holzgriffen
+	var stripes := flat(Color(1.0, 0.78, 0.1), 0.4) if not _reichstag else flat(Color(0.85, 0.66, 0.3), 0.3)
+	var marks := flat(Color(0.12, 0.12, 0.12)) if not _reichstag else flat(Color(0.27, 0.16, 0.09), 0.7)
 	box(pivot, Vector3(float(sw["half"]) * 2.0, 0.24, 0.16), Vector3(0.0, 0.16, 0.0), stripes)
 	for k in 5:
 		var f := (k - 2) / 2.0 * float(sw["half"]) * 0.8
-		box(pivot, Vector3(0.18, 0.25, 0.17), Vector3(f, 0.16, 0.0), flat(Color(0.12, 0.12, 0.12)))
+		box(pivot, Vector3(0.18, 0.25, 0.17), Vector3(f, 0.16, 0.0), marks)
 	sweepers[index] = pivot
 
 
@@ -253,5 +293,7 @@ static func _near_hole(x: float, z: float) -> bool:
 func animate(index: int, t: float) -> void:
 	if mill_hubs.has(index):
 		mill_hubs[index].rotation.z = Course.mill_angle(t)
+	if doors.has(index):
+		doors[index].rotation.y = Course.mill_angle(t)
 	if sweepers.has(index):
 		sweepers[index].rotation.y = -Course.sweeper_angle(Course.hole(index), t)
