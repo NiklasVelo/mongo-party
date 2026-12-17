@@ -1555,36 +1555,50 @@ eines Teams bekommen deshalb dieselben Punkte.
 
 ## Sniper vs Runner
 
-- Ab 3 Spielern, nur solo. 3 Durchgänge à max. 75 s; je Durchgang 1 Sniper (ab 5 Spielern 2, ab 11 drei),
+- Ab 3 Spielern, nur solo. 3 Durchgänge à max. 130 s; je Durchgang 1 Sniper (ab 5 Spielern 2, ab 11 drei),
   ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren.
-- **Runner** (Third Person, 1 Leben): vom Start über Markt und Baustelle in den Rohbau laufen,
+- **Runner** (Third Person, 1 Leben): vom Start über Markt, Güterbahnhof und Baustelle in den Rohbau laufen (gut 140 m),
   springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
   wechselt in die Ego-Sicht und kann die Sniper erschießen.
-- **Vorteil im Rohbau:** vorn nur drei schmale Schießscharten (1 m breit, 1,3 bis 1,85 m hoch,
-  `Course.SLITS`); geduckt ist man hinter der Brüstung sicher. Eine Schutzwand verdeckt den vorderen
-  Eingang vom Turm aus. Die Runner haben dasselbe Gewehr wie der Sniper (Kar98k, siehe
-  Scharfschützen), ihr Laser ist aber schon nach 0,25 s bereit (`Rules.RUNNER_AIM_MIN`). Solange ein Runner dort bewaffnet ist, leuchten
-  Scheinwerfer über den Scharten und blenden den Sniper, der durchs Zielfernrohr darauf schaut
-  (je genauer, desto heller, höchstens 82 %; nur Optik, `_update_glare`).
+- **Drei Wege** (`course.gd`): vorn (`FRONT`, breite Deckungen, größere Lücken), hinten im Zickzack
+  (`BACK`) und je Abschnitt eine **Sprungstrecke** (`JUMPS`) hinter einer hohen Wand. Dort ist man bis
+  auf zwei Lücken sicher, wer danebentritt, steckt aber im Schlamm (Tempo × 0,4, `MUD_SPEED`). Quer
+  über die anderen Wege liegen kniehohe Hürden zum Drüberspringen.
+- **Beweglich:** Erntewagen, Zug und Kranlast fahren vor der Strecke hin und her (`SHUTTLES`),
+  Hubwände kommen aus dem Boden (`LIFT_WALLS`), Werbetafeln drehen sich (`TURNING_BOARDS`), in jeder
+  Sprungstrecke schweben Plattformen; dazu Windmühle und Baukran als Kulisse. Alles ist nur eine
+  Funktion der Zeit (`Course.update`), also ohne Netzverkehr überall gleich.
+- Einzelteile (Marktstände, Heuwagen, Fässer, Container, Bagger, Rohre, Kleinkram …) baut
+  `course_props.gd`. Gleiche Form und Farbe landen in einem MultiMesh; jede Deckung hat eine
+  durchgehende Wand, damit kein Schuss zwischen den Kleinteilen durchgeht.
+- **Vorteil im Rohbau:** Er ist zum Turm gedreht, vorn vier schmale Schießscharten (0,8 m breit, 1,3 bis
+  1,85 m hoch, `Course.SLITS`); geduckt ist man hinter der Brüstung sicher, die Eingänge liegen seitlich
+  hinter einer Schutzwand. Jeder Runner bekommt dort eine **Schutzweste**, die den ersten Treffer
+  abfängt (`gun["vest"]`). Das Gewehr ist dasselbe wie beim Sniper (Kar98k, siehe Scharfschützen), der
+  Laser ist aber sofort bereit (`Rules.RUNNER_AIM_MIN`) und überhitzt nie. Solange ein Runner dort
+  bewaffnet ist, leuchten Scheinwerfer über den Scharten und blenden den Sniper, der durchs
+  Zielfernrohr darauf schaut (je genauer, desto heller, höchstens 90 %; nur Optik, `_update_glare`).
 - **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
   schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
   6 s am Stück kurz aus. Kar98k: 5 Schuss, nach jedem Schuss repetieren, Patronen einzeln
   nachladen (Linksklick oder Rechtsklick bricht ab). Kammer und Magazin rechnet der Server mit
   derselben `BoltAction` (Spielraum `TIME_GRACE`, vorgezogenes Repetieren wird nachgeholt); der
   Spieler rechnet sein Gewehr voraus, `_rpc_gun` korrigiert es. Die Lampe über dem Sniper zeigt es den
-  Runnern: rot = zielt, grün = lädt nach. In den ersten 5 s darf er nicht schießen.
-- Zeitfenster für die Runner: Nachladen, Laser, Rauchwolken (Schüsse gehen hindurch) und der
-  fahrende Container vor der Baustelle. Wer raus ist, schaut zu und wirft mit der Leertaste
+  Runnern: rot = zielt, grün = lädt nach. Er darf ab „Los!“ schießen, einen Vorsprung der Runner gibt es nicht (der
+  Start liegt hinter einer Mauer).
+- Zeitfenster für die Runner: Nachladen, Laser, Rauchwolken (Schüsse gehen hindurch) und die
+  bewegliche Deckung. Wer raus ist, schaut zu und wirft mit der Leertaste
   Rauch vor den beobachteten Runner (alle zusammen einmal in 10 s).
-- Sind alle Sniper raus, haben die Runner noch 12 s freie Bahn; sind alle übrigen Runner im
+- Sind alle Sniper raus, haben die Runner noch 25 s freie Bahn; sind alle übrigen Runner im
   Ziel, dauert das Duell höchstens 20 s.
-- Punkte je Durchgang: Runner je 1 für Markt, Baustelle und Ziel, dazu 2 für einen
-  erschossenen Sniper. Sniper 5 × Anteil der erwischten Runner (wer bei Zeitablauf nicht im
+- Punkte je Durchgang: Runner je 1 für Markt, Güterbahnhof, Baustelle und Ziel, dazu 2 für einen
+  erschossenen Sniper. Sniper 6 × Anteil der erwischten Runner (wer bei Zeitablauf nicht im
   Ziel ist, zählt halb). Am Ende entscheidet die Summe.
 - Alle Werte stehen in `rules.gd`, Strecke und Deckungen in `course.gd`. Keine offene Stelle
-  ist länger als etwa 1,5 s. Der Server entscheidet alles und prüft die gemeldete Bewegung auf
+  ist länger als 1,6 s (prüft der Test). Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
-- Test (Dash, Repetieren und Nachladen am Server): `godot --headless --path . res://tools/runner_sniper_test.tscn`.
+- Bildprobe der Strecke: `godot --path . res://tools/runner_sniper_bild.tscn -- --bilder ORDNER`.
+- Test (Dash, Gewehr, Weste; ein Bot läuft alle drei Wege ab, gemessen wird, wie lange man ihn vom Turm aus sieht): `godot --headless --path . res://tools/runner_sniper_test.tscn`.
 
 ## Mongo Royale
 

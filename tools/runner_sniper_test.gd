@@ -3,12 +3,19 @@ extends Node
 ##   godot --headless --path . res://tools/runner_sniper_test.tscn
 ## Prüft die Pause zwischen zwei Dashs beim Spieler, beim Server und in der Anzeige, und beim
 ## Gewehr (Kar98k) Repetieren, Nachladen Patrone für Patrone und Abbrechen auf dem Server.
+## Dann läuft ein Bot alle drei Wege wirklich ab (achtfaches Tempo): Er muss ohne Korrektur durch
+## den Server im Ziel ankommen, und nirgends darf er zu lange am Stück im Schussfeld stehen.
+## Zum Schluss die Schutzweste im Rohbau.
 ## Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/runner_sniper/runner_sniper.tscn")
 const Rules := preload("res://minigames/runner_sniper/rules.gd")
 const BoltAction := preload("res://minigames/shared/bolt_action.gd")
 const Info: MinigameInfo = preload("res://minigames/runner_sniper/info.tres")
+const Course := preload("res://minigames/runner_sniper/course.gd")
+## So lange darf ein Weg am Stück einsehbar sein (s, ohne Dash und Rauch). Der Sniper braucht 0,6 s
+## Laser vor jedem Schuss.
+const MAX_OPEN := 1.6
 const ME := 1 # eigene ID ohne Verbindung
 
 var _game: Node3D # ohne Typ Minigame, der Test greift auf Inneres des Spiels zu
@@ -20,10 +27,14 @@ var _finished := false
 func _ready() -> void:
 	# Host ohne Netzwerk: Eingaben landen direkt beim „Server“
 	NetworkManager.mode = NetworkManager.Mode.HOST
+	GameManager.set_process(false)
 	await _start_game()
 	_test_server()
 	_test_player()
 	_test_gun()
+	_test_vest()
+	for way in 3:
+		await _test_way(way)
 	_game.free()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
 	_check(_finished, "nicht bis zum Ende gekommen")
@@ -152,7 +163,94 @@ func _test_gun() -> void:
 	var before := bolt.rounds()
 	_game._try_shoot()
 	_check(bolt.rounds() == before, "Spieler schießt beim Repetieren")
-	_finished = true
+
+
+## Der erste Treffer auf einen Runner im Ziel macht nur die Weste kaputt, der zweite zählt.
+func _test_vest() -> void:
+	_game._state = _game.State.FIGHT
+	_game._guns[ME] = _game._new_gun(true)
+	_check(_game._guns[ME]["vest"] and not _game._guns[3]["vest"], "Weste: nur für Runner im Ziel")
+	_game._guns[ME]["aiming"] = true
+	_game._tick_gun(ME, _game._guns[ME], Rules.AIM_MAX * 3.0)
+	_check(_game._guns[ME]["aiming"], "Runner-Laser überhitzt")
+	var shooter: Dictionary = _game._guns[3]
+	_check((shooter["bolt"] as BoltAction).can_fire() and _game._can_aim(3), "Sniper darf nicht sofort schießen")
+	_game._on_vest_hit(ME, 3)
+	_check(_game._alive.has(ME) and not _game._guns[ME]["vest"], "Weste fängt den Treffer nicht ab")
+	_game._guns.erase(ME)
+
+
+## Bot läuft Weg way bis ins Ziel. Gemessen wird, wie lange ihn ein Sniper am Stück sieht.
+func _test_way(way: int) -> void:
+	var own: PlayerAvatar = _game._avatars.local_avatar
+	GameManager.phase = GameManager.Phase.PLAYING
+	var spawn := Course.runner_spawn(0)
+	_game._guns.erase(ME)
+	_game._progress[ME] = _game.Section.START
+	_game._state = _game.State.FIGHT
+	_game._elapsed = 0.0
+	_game._timer = 1000.0
+	_game._time_left = 1000.0
+	_game._smoke_timer = 1000.0
+	_game._move[ME] = { "pos": spawn, "budget": Rules.MOVE_BUDGET, "warned": 0.0 }
+	own.teleport(spawn, 0.0)
+	own.bot = true
+	own.bot_brain = _game._bot_brain
+	own.controls_enabled = true
+	_game._bot_route = Course.route(way)
+	_game._bot_step = 0
+	_game._bot_wait = 0.0
+	_game._dash_wait = 1000.0 # ohne Dash messen
+	_game._yaw = 0.0
+	Engine.physics_ticks_per_second = 480
+	Engine.max_physics_steps_per_frame = 64
+	Engine.time_scale = 8.0
+	_game.set_process(true)
+	_game.set_physics_process(true)
+	var open := 0.0
+	var total := 0.0
+	var worst := 0.0
+	var worst_at := Vector3.ZERO
+	var corrections := 0
+	var mud := 0.0
+	var time := 0.0
+	var stretches: Array[String] = []
+	while time < 110.0 and _game._progress[ME] != _game.Section.GOAL:
+		await get_tree().physics_frame
+		time += 1.0 / 60.0
+		if _game._move[ME]["warned"] > 0.39:
+			corrections += 1
+		mud += 1.0 / 60.0 if Course.in_mud(own.global_position) else 0.0
+		if _seen(own.global_position):
+			open += 1.0 / 60.0
+			total += 1.0 / 60.0
+			if open > worst:
+				worst = open
+				worst_at = own.global_position
+		else:
+			if open > 1.0:
+				stretches.append("%.1f s bis x %.0f z %.0f" % [open, own.global_position.x, own.global_position.z])
+			open = 0.0
+	_game.set_process(false)
+	_game.set_physics_process(false)
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
+	print("Weg %d: %.0f s, einsehbar %.0f s, am Stück höchstens %.1f s bei %s, Schlamm %.1f s, %d Korrekturen, lang: %s"
+			% [way, time, total, worst, worst_at.snappedf(0.1), mud, corrections, stretches])
+	_check(_game._progress[ME] == _game.Section.GOAL, "Weg %d: nur bis %s, Schritt %d" % [way, own.global_position, _game._bot_step])
+	_check(worst <= MAX_OPEN, "Weg %d: %.1f s am Stück einsehbar bei %s" % [way, worst, worst_at])
+	_check(corrections == 0, "Weg %d: %d Korrekturen durch den Server" % [way, corrections])
+	_finished = way == 2
+
+
+## Sieht ein Sniper Kopf, Brust oder Knie?
+func _seen(pos: Vector3) -> bool:
+	var eye: Vector3 = Course.TOWER + Vector3(0, 1.6, 0.6)
+	for y: float in [0.4, 1.1, 1.75]:
+		var query := PhysicsRayQueryParameters3D.create(eye, pos + Vector3.UP * y, 1)
+		if _game.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			return true
+	return false
 
 
 ## Uhr des Gewehrs weiterdrehen (läuft im Spiel in _process).

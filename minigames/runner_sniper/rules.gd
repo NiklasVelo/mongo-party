@@ -5,12 +5,10 @@ extends RefCounted
 # --- Ablauf ---
 const ROUNDS := 3
 const PREP_TIME := 4.0
-const ROUND_TIME := 75.0
+const ROUND_TIME := 130.0
 const END_TIME := 4.0
-## So lange darf der Sniper nach dem Start noch nicht schießen.
-const HEAD_START := 5.0
 ## Alle Sniper raus: so lange haben die übrigen Runner noch freie Bahn.
-const FREE_RUN_TIME := 12.0
+const FREE_RUN_TIME := 25.0
 ## Alle übrigen Runner sind im Ziel: so lange dauert das Duell mit dem Sniper höchstens.
 const DUEL_TIME := 20.0
 ## Sniper je Durchgang nach Spielerzahl (Index = Spielerzahl).
@@ -26,9 +24,10 @@ const AIM_MAX := 6.0
 ## ... und bleibt so lange aus. Die Reserve lädt sich ohne Zielen doppelt so schnell auf.
 const AIM_REST := 1.5
 const SHOT_RANGE := 150.0
-## Runner im Rohbau: Laser fast sofort bereit. Der Vorteil dafür, dass sie es bis ins Ziel
-## geschafft haben (das Gewehr selbst ist dasselbe).
-const RUNNER_AIM_MIN := 0.25
+## Runner im Rohbau: Vorteil dafür, dass sie es bis ins Ziel geschafft haben (das Gewehr selbst
+## ist dasselbe). Ihr Laser ist sofort bereit und geht nie aus, und jeder bekommt eine
+## Schutzweste, die den ersten Treffer abfängt (gun["vest"], siehe _server_shot).
+const RUNNER_AIM_MIN := 0.1
 
 
 ## Werte je Gewehr (gun["runner"]: Gewehr eines Runners im Ziel).
@@ -41,18 +40,18 @@ const DASH_TIME := 0.22
 const DASH_COOLDOWN := 5.0
 
 # --- Rauch ---
-const SMOKE_FIRST := 7.0
-const SMOKE_MIN_WAIT := 11.0
-const SMOKE_MAX_WAIT := 16.0
+const SMOKE_FIRST := 5.0
+const SMOKE_MIN_WAIT := 6.0
+const SMOKE_MAX_WAIT := 10.0
 const SMOKE_DURATION := 6.0
 const SMOKE_RADIUS := 4.0
 ## Ausgeschiedene Runner werfen Rauch; die Wartezeit teilen sich alle gemeinsam.
 const GHOST_SMOKE_COOLDOWN := 10.0
 
-# --- Punkte je Durchgang (beide Rollen höchstens 5) ---
-const POINTS_SECTION := 1 # Markt, Baustelle und Ziel
+# --- Punkte je Durchgang (beide Rollen höchstens 6) ---
+const POINTS_SECTION := 1 # Markt, Güterbahnhof, Baustelle und Ziel
 const POINTS_SNIPER_HIT := 2 # Runner erschießt einen Sniper (einmal je Durchgang)
-const POINTS_SNIPER_MAX := 5 # alle Runner erwischt
+const POINTS_SNIPER_MAX := 6 # alle Runner erwischt
 ## So viel zählt für den Sniper ein Runner, der bei Zeitablauf nicht im Ziel ist.
 const STALLED_VALUE := 0.5
 

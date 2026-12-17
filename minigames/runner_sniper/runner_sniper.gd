@@ -1,11 +1,11 @@
 extends Minigame
-## Sniper vs Runner: Die Runner laufen über Markt und Baustelle bis in den Rohbau, die
+## Sniper vs Runner: Die Runner laufen über Markt, Güterbahnhof und Baustelle bis in den Rohbau, die
 ## Sniper schießen vom Turm. Ein Treffer reicht. Im Rohbau bekommt ein Runner selbst ein
 ## Gewehr (Ego-Sicht) und kann die Sniper erschießen. Alle Zahlen stehen in rules.gd,
 ## die Strecke in course.gd.
 ##
 ## Zeitfenster für die Runner: Repetieren nach jedem Schuss, Patronen einzeln nachladen,
-## sichtbarer Laser vor jedem Schuss (nur begrenzt am Stück), Rauchwolken, fahrender Container,
+## sichtbarer Laser vor jedem Schuss (nur begrenzt am Stück), Rauchwolken, fahrende Deckung,
 ## Dash. Sniper und Runner im Ziel haben dasselbe Gewehr (Kar98k, minigames/shared/).
 ## Ausgeschiedene Runner schauen zu und werfen Rauch.
 ##
@@ -34,14 +34,14 @@ const NET_INTERVAL := 0.05
 ## Blendlicht: Leuchtstärke der Scheinwerfer, Winkel (rad) zur Rohbau-Mitte, ab dem es blendet,
 ## und größte Deckkraft (der Sniper sieht noch etwas, aber schlecht)
 const GLARE_LAMP := 8.0
-const GLARE_ANGLE := 0.16
-const GLARE_MAX := 0.82
+const GLARE_ANGLE := 0.2
+const GLARE_MAX := 0.9
 const LAMP_IDLE := Color(1.2, 1.1, 0.7)
 const LAMP_AIM := Color(4.0, 0.3, 0.2)
 const LAMP_RELOAD := Color(0.3, 3.0, 0.5)
 
 enum State { WAITING, PREP, FIGHT, END, DONE }
-enum Section { START, MARKET, SITE, GOAL }
+enum Section { START, MARKET, YARD, SITE, GOAL }
 
 @onready var _avatars: AvatarSync = $Avatars
 @onready var _map_root: Node3D = $Map
@@ -75,6 +75,7 @@ var _tp_camera: ThirdPersonCamera
 var _yaw := 0.0
 var _pitch := 0.0
 var _eye := EYE_HEIGHT
+var _fp_flinch := 0.0 # Ruck der Ego-Kamera, wenn die Weste einen Treffer abfängt
 var _viewmodel: Kar98kView
 var _scoped := false
 var _aim_retry := 0.0
@@ -196,7 +197,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_course.container.position.x = Course.container_x(_elapsed)
+	_course.update(_elapsed)
 	_update_hitbox_heights()
 	_apply_dash(delta)
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING:
@@ -214,14 +215,15 @@ func _physics_process(delta: float) -> void:
 
 # --- Gewehr (läuft überall gleich mit; der Server entscheidet) ------------------------
 
-## runner: Gewehr eines Runners im Ziel (gleiches Gewehr, nur der Laser ist schneller bereit).
+## runner: Gewehr eines Runners im Ziel (gleiches Gewehr, aber der Laser ist sofort bereit und
+## überhitzt nie). vest: Schutzweste noch heil, fängt einen Treffer ab.
 ## bolt: Kammer und Magazin (BoltAction). Maßgeblich ist der Server; der Spieler rechnet sein
 ## eigenes Gewehr voraus. ammo, reload (Sekunden bis fertig geladen) und cooldown (Sekunden bis
 ## schussbereit) kommen aus bolt und gehen per _rpc_gun an alle.
 func _new_gun(runner := false) -> Dictionary:
 	var bolt := BoltAction.new()
 	bolt.collect_events = false
-	return { "runner": runner, "bolt": bolt, "ammo": BoltAction.MAG_SIZE, "reload": 0.0, "cooldown": 0.0,
+	return { "runner": runner, "vest": runner, "bolt": bolt, "ammo": BoltAction.MAG_SIZE, "reload": 0.0, "cooldown": 0.0,
 			"debt": 0.0, "aiming": false, "aim_time": 0.0, "heat": 0.0, "locked": false,
 			"yaw": 0.0, "pitch": 0.0, "view_yaw": 0.0, "view_pitch": 0.0 }
 
@@ -246,7 +248,8 @@ func _tick_gun(id: int, gun: Dictionary, delta: float) -> void:
 		gun["aiming"] = false
 	if gun["aiming"]:
 		gun["aim_time"] += delta
-		gun["heat"] += delta
+		if not gun["runner"]:
+			gun["heat"] += delta
 		if gun["heat"] >= Rules.AIM_MAX:
 			gun["aiming"] = false
 			gun["locked"] = true
@@ -336,7 +339,7 @@ func _server_tick(delta: float) -> void:
 		_smoke_timer -= delta
 		if _smoke_timer <= 0.0:
 			_smoke_timer = randf_range(Rules.SMOKE_MIN_WAIT, Rules.SMOKE_MAX_WAIT)
-			_make_smoke(Vector3(randf_range(-32.0, 25.0), 0, [5.0, 13.0].pick_random()), false)
+			_make_smoke(Vector3(randf_range(-66.0, 58.0), 0, [5.0, 12.0].pick_random()), false)
 		_clock_timer -= delta
 		if _clock_timer <= 0.0:
 			_clock_timer = 0.5
@@ -475,11 +478,12 @@ func _check_movement(delta: float) -> void:
 func _allowed_place(id: int, pos: Vector3) -> bool:
 	if _snipers.has(id):
 		return Course.on_tower(pos)
-	return Course.FIELD.has_point(Vector2(pos.x, pos.z)) and pos.y > -1.0 and pos.y < 6.5
+	return Course.FIELD.has_point(Vector2(pos.x, pos.z)) and pos.y > -1.0 and pos.y < Course.MAX_HEIGHT
 
 
 func _free_way(from: Vector3, to: Vector3) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP, to + Vector3.UP, 1)
+	query.exclude = _course.mover_rids # stehen beim Spieler wegen der Laufzeit etwas anders
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
@@ -493,7 +497,9 @@ func _check_progress() -> void:
 		var reached := section
 		if section == Section.START and pos.x > Course.MARKET_END_X:
 			reached = Section.MARKET
-		elif section == Section.MARKET and pos.x > Course.SITE_END_X:
+		elif section == Section.MARKET and pos.x > Course.YARD_END_X:
+			reached = Section.YARD
+		elif section == Section.YARD and pos.x > Course.SITE_END_X:
 			reached = Section.SITE
 		elif section == Section.SITE and Course.in_goal(pos):
 			reached = Section.GOAL
@@ -587,7 +593,7 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 	var gun: Dictionary = _guns[id]
 	var bolt: BoltAction = gun["bolt"]
 	var wait := bolt.ready_in()
-	var ok: bool = _state == State.FIGHT and _alive.has(id) and _elapsed >= Rules.HEAD_START \
+	var ok: bool = _state == State.FIGHT and _alive.has(id) \
 			and gun["aiming"] and gun["aim_time"] >= Rules.aim_min(gun) - Rules.TIME_GRACE \
 			and not bolt.is_loading() and wait <= Rules.TIME_GRACE \
 			and origin.is_finite() and dir.is_finite() and dir.length() > 0.1
@@ -618,6 +624,10 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 	rpc_clients(&"_rpc_shot", id, origin, end)
 	_send_gun(id)
 	if victim < 0:
+		return
+	if _guns.has(victim) and _guns[victim]["vest"]:
+		_on_vest_hit(victim, id)
+		rpc_clients(&"_rpc_vest_hit", victim, id)
 		return
 	if _runners.has(victim):
 		_hits.append(victim)
@@ -659,7 +669,7 @@ func _rpc_throw_smoke(target: int) -> void:
 
 
 func _make_smoke(pos: Vector3, by_ghost: bool) -> void:
-	pos = Vector3(clampf(pos.x, Course.FIELD.position.x, 26.0), 0, clampf(pos.z, 2.0, 15.0))
+	pos = Vector3(clampf(pos.x, Course.FIELD.position.x, 62.0), 0, clampf(pos.z, 2.0, 19.0))
 	_on_smoke(pos, by_ghost)
 	rpc_clients(&"_rpc_smoke", pos, by_ghost)
 
@@ -730,6 +740,11 @@ func _rpc_shot(shooter: int, origin: Vector3, end: Vector3) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _rpc_killed(victim: int, killer: int, points: Dictionary) -> void:
 	_on_killed(victim, killer, points)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_vest_hit(victim: int, killer: int) -> void:
+	_on_vest_hit(victim, killer)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -814,7 +829,7 @@ func _on_prepare(data: Dictionary) -> void:
 			_pitch = -0.1 if sniper_view else 0.0
 			_tp_camera.yaw = spawn[id][1]
 			_tp_camera.pitch = -0.3
-			_bot_route = Course.route(randf() < 0.5)
+			_bot_route = Course.route(randi() % 3)
 			_bot_step = 0
 			_bot_wait = randf_range(0.0, 2.0)
 	if _center_label:
@@ -884,6 +899,23 @@ func _on_killed(victim: int, killer: int, points: Dictionary) -> void:
 		_flash("Treffer! %s ist raus." % get_player_name(victim), 1.5)
 
 
+## Die Schutzweste eines Runners im Ziel hat den Treffer abgefangen und ist jetzt hin.
+func _on_vest_hit(victim: int, shooter: int) -> void:
+	if _guns.has(victim):
+		_guns[victim]["vest"] = false
+	if _feed == null:
+		return
+	var avatar := _avatars.get_avatar(victim)
+	if avatar:
+		Sfx.play_at("rempler", avatar.global_position, 0.0, 30.0)
+	_add_feed("Weste von %s hat gehalten" % get_player_name(victim))
+	if victim == local_id():
+		_flash("Weste kaputt! Der nächste Treffer sitzt.", 2.0)
+		_fp_flinch = 1.0
+	elif shooter == local_id():
+		_flash("Weste getroffen – noch einmal!", 1.5)
+
+
 func _on_progress(id: int, section: int, points: Dictionary) -> void:
 	_progress[id] = section
 	_points = points
@@ -892,16 +924,16 @@ func _on_progress(id: int, section: int, points: Dictionary) -> void:
 		_set_armed(id, true)
 		if id == local_id():
 			_dash_left = 0.0
-			# Blick zu den Fenstern, in Richtung Turm
-			_yaw = atan2(Course.GOAL.get_center().x, -(Course.TOWER.z - Course.GOAL.position.y))
+			# Blick durch die Scharten zum Turm
+			_yaw = atan2(Course.GOAL.x - Course.TOWER.x, Course.GOAL.z - Course.TOWER.z)
 			_pitch = 0.05
 	if _feed == null:
 		return
 	_update_scores()
 	if id == local_id():
 		Sfx.play("ziel" if section == Section.GOAL else "checkpoint", -6.0)
-		_flash(["", "Markt geschafft! +1", "Baustelle geschafft! +1",
-				"Im Ziel! Hol dir den Sniper!"][section], 1.6)
+		_flash(["", "Markt geschafft! +1", "Güterbahnhof geschafft! +1", "Baustelle geschafft! +1",
+				"Im Ziel! Gewehr und Schutzweste: Hol dir den Sniper!"][section], 1.6)
 	elif section == Section.GOAL:
 		_add_feed("%s ist im Ziel und hat ein Gewehr" % get_player_name(id))
 
@@ -1057,7 +1089,7 @@ func _try_smoke() -> void:
 
 func _try_shoot() -> void:
 	var gun := _own_gun()
-	if gun.is_empty() or _state != State.FIGHT or _elapsed < Rules.HEAD_START or not gun["aiming"] \
+	if gun.is_empty() or _state != State.FIGHT or not gun["aiming"] \
 			or gun["aim_time"] < Rules.aim_min(gun) or not (gun["bolt"] as BoltAction).can_fire():
 		return
 	if not is_server():
@@ -1078,7 +1110,7 @@ func _local_tick(delta: float) -> void:
 		own.face_camera = first_person
 		own.hide_model = first_person and _state != State.DONE
 		own.camera_yaw = _yaw if first_person else _tp_camera.yaw
-		own.speed_factor = SCOPED_SPEED if _scoped else 1.0
+		own.speed_factor = SCOPED_SPEED if _scoped else (Course.MUD_SPEED if Course.in_mud(own.global_position) else 1.0)
 	_update_aim(gun, delta)
 	_update_cameras(first_person, delta)
 	_update_hud()
@@ -1117,7 +1149,8 @@ func _update_cameras(first_person: bool, delta: float) -> void:
 		var gun := _own_gun()
 		var speed := Vector2(own.velocity.x, own.velocity.z).length() if own.is_on_floor() else 0.0
 		_viewmodel.update(delta, gun["bolt"], _scoped, speed, own.global_position.y)
-		_fp_camera.rotation += Vector3(_viewmodel.camera_kick, 0, _viewmodel.camera_roll)
+		_fp_flinch = move_toward(_fp_flinch, 0.0, delta * 3.0)
+		_fp_camera.rotation += Vector3(_viewmodel.camera_kick + _fp_flinch * 0.05, 0, _viewmodel.camera_roll + _fp_flinch * 0.12)
 		_fp_camera.fov = lerpf(_fp_camera.fov, FOV_SCOPE if _viewmodel.scoped_view() else FOV_NORMAL, 1.0 - exp(-20.0 * delta))
 		_fp_camera.make_current()
 		return
@@ -1150,7 +1183,8 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	if _state != State.FIGHT or _snipers.has(local_id()):
 		return Vector2.ZERO
 	if not _own_gun().is_empty(): # im Ziel: an ein Fenster
-		var window := Vector2((30.2 if pos.z > 7.0 else 35.5) - pos.x, 3.2 - pos.z)
+		var slit := Course.goal_to_world(Vector3(Course.SLITS[local_id() % Course.SLITS.size()], 0, Course.GOAL_HALF.y - 0.75))
+		var window := Vector2(slit.x - pos.x, slit.z - pos.z)
 		return window.normalized() if window.length() > 0.5 else Vector2.ZERO
 	if _bot_step >= _bot_route.size():
 		return Vector2.ZERO
@@ -1159,11 +1193,20 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		return Vector2.ZERO
 	var target := _bot_route[_bot_step]
 	var to := Vector2(target.x - pos.x, target.z - pos.z)
-	if to.length() < 0.6:
+	var jumping := target.y > 0.3 # Plattform einer Sprungstrecke
+	if Course.in_mud(pos): # danebengetreten: hinten an den Plattformen vorbei durch den Schlamm
+		while _bot_step < _bot_route.size() - 1 and _bot_route[_bot_step].y > 0.3:
+			_bot_step += 1
+		return Vector2(0.6, clampf(20.7 - pos.z, -1.0, 1.0)).normalized()
+	if to.length() < 0.6 and pos.y > target.y - 0.6:
 		_bot_step += 1
-		_bot_wait = randf_range(0.0, 2.5) if _bot_step > 2 else 0.0
-		return Vector2.ZERO
-	if _dash_wait <= 0.0 and to.length() > 4.0 and randf() < 0.05:
+		_bot_wait = randf_range(0.0, 1.6) if is_equal_approx(target.y, 0.05) else 0.0
+		return to.normalized() if jumping else Vector2.ZERO
+	# Springen: zur nächsten Plattform oder über eine Hürde, an der man hängt
+	var own := _avatars.local_avatar
+	if own.is_on_wall() or (jumping and to.length() < 4.2):
+		own.bot_wants_jump = own.is_on_floor()
+	if _dash_wait <= 0.0 and not jumping and to.length() > 4.0 and randf() < 0.05:
 		_try_dash()
 	return to.normalized()
 
@@ -1196,7 +1239,7 @@ func _bot_sniper(delta: float) -> void:
 			_try_shoot()
 		return
 	# Niemand zu sehen: Laser auf die letzte Stelle halten
-	_bot_aim = _elapsed > 3.0 and gun["heat"] < Rules.AIM_MAX * 0.6
+	_bot_aim = gun["heat"] < Rules.AIM_MAX * 0.6
 
 
 func _in_smoke(pos: Vector3) -> bool:
@@ -1431,8 +1474,7 @@ func _update_glare() -> void:
 		_course.glare_material.emission_energy_multiplier = GLARE_LAMP if armed else 0.0
 	var strength := 0.0
 	if armed and _scoped and _snipers.has(local_id()) and _fp_camera:
-		var center := Vector3(Course.SLITS[1], (Course.SLIT_BOTTOM + Course.SLIT_TOP) / 2.0, 2.0)
-		var to := center - _fp_camera.global_position
+		var to := Course.slit_center() - _fp_camera.global_position
 		var angle := to.angle_to(_aim_dir(_yaw, _pitch))
 		strength = clampf(1.0 - angle / GLARE_ANGLE, 0.0, 1.0)
 	_glare.color.a = lerpf(_glare.color.a, strength * GLARE_MAX, 0.25)
@@ -1480,9 +1522,9 @@ func _hud_gun(gun: Dictionary) -> void:
 	_ammo_label.text = "Lädt nach …  " + bullets if gun["reload"] > 0.0 else bullets
 	_bar.visible = true
 	_bar.value = 1.0 - gun["heat"] / Rules.AIM_MAX
-	if _elapsed < Rules.HEAD_START and _snipers.has(local_id()):
-		_hint_label.text = "Vorsprung der Runner: noch %d s" % ceili(Rules.HEAD_START - _elapsed)
-	elif gun["locked"]:
+	if gun["vest"]:
+		_ammo_label.text = "Weste heil  ·  " + _ammo_label.text
+	if gun["locked"]:
 		_hint_label.text = "Laser überhitzt – kurz warten"
 	elif gun["reload"] > 0.0 and (gun["bolt"] as BoltAction).mag > 0:
 		_hint_label.text = Keybinds.fill("Patronen einzeln laden  ·  {primary} oder {aim}: abbrechen")
@@ -1504,8 +1546,6 @@ func _hud_sniper_alert() -> void:
 			reload_left = minf(reload_left, _guns[id]["reload"])
 	if count == 0:
 		_alert("Freie Bahn!", Color(0.4, 1.0, 0.5))
-	elif _elapsed < Rules.HEAD_START:
-		_alert("Vorsprung: noch %d s" % ceili(Rules.HEAD_START - _elapsed), Color(0.4, 1.0, 0.5))
 	elif reload_left > 0.0:
 		_alert("LAUF! Sniper lädt nach (%.1f s)" % reload_left, Color(0.4, 1.0, 0.5))
 	elif aiming:
