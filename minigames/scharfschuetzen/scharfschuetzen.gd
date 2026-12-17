@@ -640,7 +640,7 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3, _victim: int) -> void
 		return # den eigenen Schuss zeigt _show_own_shot schon beim Abdrücken
 	_spawn_tracer(origin, end)
 	_spawn_muzzle_flash(origin)
-	Sfx.play_at("gewehr", origin, 0.0, 25.0)
+	Sfx.play_at("kar98k_schuss", origin, 0.0, 25.0)
 	# Die anderen sieht man nach dem Schuss repetieren (das eigene Gewehr macht BoltAction)
 	if _held_rifles.has(shooter) and is_instance_valid(_held_rifles[shooter]):
 		(_held_rifles[shooter] as Kar98k).play_cycle()

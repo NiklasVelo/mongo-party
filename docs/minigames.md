@@ -1524,8 +1524,10 @@ an den Karabiner 98k mit vierfachem Zielfernrohr. Alles in `minigames/shared/`:
 - Bildprobe (Modell von allen Seiten, Ego-Ansicht in allen Griffen):
   `godot --path . res://tools/kar98k_bild.tscn -- --bilder ORDNER`. `tools/bolt_action_test.gd` prüft,
   dass der Schaft rundum geschlossen ist.
-- Klänge (`Sfx`): `gewehr` (Schuss), `kammer_auf`, `kammer_zu`, `patrone`, `huelse`, geschnitten
-  aus einer echten CC0-Aufnahme mit `tools/kar98k_sounds.gd` (Quellen in `assets/sounds/QUELLEN.md`).
+- Klänge (`Sfx`): `kar98k_schuss` (Schuss), `kammer_auf`, `kammer_zu`, `patrone`, `huelse`,
+  geschnitten aus echten CC0-Aufnahmen von freesound.org (Mauser 98k, 8-mm-Mauser, Messinghülse)
+  mit `tools/kar98k_sounds.gd` (Quellen in `assets/sounds/QUELLEN.md`). Der Schuss hat einen eigenen
+  Namen, damit die anderen Spiele ihren `gewehr`-Schuss behalten.
 
 **Allgemein bei Team-Spielen:** Das Framework platziert immer ganze Teams. Alle Spieler
 eines Teams bekommen deshalb dieselben Punkte.

@@ -1,19 +1,57 @@
 extends SceneTree
-## Schneidet die Geräusche des Kar98k aus der echten Aufnahme assets/sounds/repetieren.ogg
-## („Gun reload sounds“, CC0, Quelle in assets/sounds/QUELLEN.md) und speichert sie als WAV:
-##   kammer_auf  Kammerstängel hoch und Kammer zurück (Auswerfen)
-##   kammer_zu   Kammer vor und Kammerstängel runter (Verriegeln)
-##   patrone     erster Klick, etwas tiefer: Patrone wird ins Magazin gedrückt
-##   huelse      erster Klick, gut eine Oktave höher, mit zwei leiseren Nachsprüngen:
-##               Messinghülse fällt auf den Boden
-## Aufruf (im Projektordner): godot --headless --path . --script tools/kar98k_sounds.gd
+## Schneidet die Geräusche des Kar98k aus echten CC0-Aufnahmen von freesound.org (Quellen mit
+## URL und Urheber in assets/sounds/QUELLEN.md) und speichert sie als 16-Bit-Mono-WAV:
+##   kar98k_schuss  Mauser 98k, ein Schuss mit Nachhall (Sound 802675)
+##   kammer_auf     Mauser 98k: Kammerstängel hoch, Kammer zurück (Sound 802673, gekürzt)
+##   kammer_zu      Mauser 98k: Kammer vor, Kammerstängel runter (Sound 802673, gekürzt)
+##   patrone        eine 8-mm-Mauser-Patrone wird ins Magazin gedrückt (Sound 505201)
+##   huelse         Messinghülse fällt auf Beton und springt nach (Sound 210102)
+## Die Aufnahmen liegen nicht im Repo. Ihre HQ-Vorschauen (OGG, Dateinamen wie auf freesound:
+## <ID>_<Nutzer-ID>-hq.ogg, siehe Konstanten unten) in einen Ordner laden und aufrufen:
+##   godot --headless --path . --script tools/kar98k_sounds.gd -- ORDNER
+## Pegel: der Schuss wie gewehr_1 (lautestes 50-ms-Fenster etwa -18 dBFS), die kurzen
+## Geräusche wie bisher auf -1 dBFS Spitze.
 
-const SOURCE := "res://assets/sounds/repetieren.ogg"
 const RATE := 44100
+const SHOT := "802675_4835746-hq.ogg"
+const BOLT := "802673_4835746-hq.ogg"
+const LOADING := "505201_8644110-hq.ogg"
+const CASES := "210102_3278936-hq.ogg"
+## Lautestes 50-ms-Fenster des Schusses (dBFS), wie gewehr_1.ogg
+const SHOT_LOUDNESS := -18.0
+
+var _dir := ""
 
 
 func _init() -> void:
-	var stream := AudioStreamOggVorbis.load_from_file(SOURCE)
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty():
+		push_error("Ordner mit den Aufnahmen fehlt: ... --script tools/kar98k_sounds.gd -- ORDNER")
+		quit(1)
+		return
+	_dir = args[0]
+	var shot := _load(SHOT)
+	_save_loudness("kar98k_schuss", _fade(_cut(shot, 0.047, 1.75), 0.002, 0.7), SHOT_LOUDNESS)
+	# Der Verschluss in der Aufnahme ist langsamer als im Spiel (je 0,3 s für auf und zu):
+	# die Pausen zwischen den Teilgeräuschen fallen weg.
+	var bolt := _load(BOLT)
+	_save("kammer_auf", _join([_cut(bolt, 0.208, 0.305), _cut(bolt, 0.488, 0.668)]))
+	_save("kammer_zu", _join([_cut(bolt, 1.065, 1.268), _cut(bolt, 1.326, 1.372),
+			_cut(bolt, 1.472, 1.515)]))
+	var loading := _load(LOADING)
+	_save("patrone", _fade(_cut(loading, 12.325, 12.47), 0.002, 0.04))
+	var cases := _load(CASES)
+	_save("huelse", _fade(_cut(cases, 9.925, 10.76), 0.001, 0.12))
+	quit()
+
+
+func _load(file: String) -> PackedFloat32Array:
+	var path := _dir.path_join(file)
+	var stream := AudioStreamOggVorbis.load_from_file(path)
+	if stream == null:
+		push_error("Aufnahme fehlt: " + path)
+		quit(1)
+		return PackedFloat32Array()
 	var playback := stream.instantiate_playback()
 	playback.start(0.0)
 	var frames: PackedVector2Array = playback.mix_audio(1.0, int(stream.get_length() * RATE))
@@ -21,23 +59,30 @@ func _init() -> void:
 	mono.resize(frames.size())
 	for i in frames.size():
 		mono[i] = (frames[i].x + frames[i].y) * 0.5
-	_save("kammer_auf", _fade(_cut(mono, 0.043, 0.215), 0.004, 0.025))
-	_save("kammer_zu", _fade(_cut(mono, 0.212, 0.47), 0.003, 0.08))
-	var click := _fade(_cut(mono, 0.046, 0.1), 0.002, 0.02)
-	_save("patrone", _resample(click, 0.85))
-	var tink := _fade(_cut(mono, 0.046, 0.068), 0.001, 0.008)
-	tink = _resample(tink, 2.4)
-	var land := PackedFloat32Array()
-	land.resize(int(0.26 * RATE))
-	_mix(land, tink, 0.0, 1.0)
-	_mix(land, _resample(tink, 1.1), 0.085, 0.45)
-	_mix(land, _resample(tink, 1.2), 0.15, 0.2)
-	_save("huelse", land)
-	quit()
+	return mono
 
 
 func _cut(data: PackedFloat32Array, from: float, to: float) -> PackedFloat32Array:
 	return data.slice(int(from * RATE), int(to * RATE))
+
+
+## Teilstücke aneinanderhängen, an den Nähten 3 ms überblenden.
+func _join(parts: Array) -> PackedFloat32Array:
+	var xf := int(0.003 * RATE)
+	var out := PackedFloat32Array()
+	for part: PackedFloat32Array in parts:
+		var p := _fade(part.duplicate(), 0.003, 0.003)
+		if out.is_empty():
+			out = p
+			continue
+		var start := out.size() - xf
+		out.resize(start + p.size())
+		for i in p.size():
+			if i < xf:
+				out[start + i] += p[i]
+			else:
+				out[start + i] = p[i]
+	return out
 
 
 func _fade(data: PackedFloat32Array, fade_in: float, fade_out: float) -> PackedFloat32Array:
@@ -54,31 +99,29 @@ func _fade(data: PackedFloat32Array, fade_in: float, fade_out: float) -> PackedF
 	return data
 
 
-## Schneller abspielen (Faktor > 1 = höher und kürzer), lineare Interpolation.
-func _resample(data: PackedFloat32Array, factor: float) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	out.resize(int(data.size() / factor))
-	for i in out.size():
-		var pos := i * factor
-		var k := int(pos)
-		var t := pos - k
-		out[i] = lerpf(data[k], data[mini(k + 1, data.size() - 1)], t)
-	return out
-
-
-func _mix(into: PackedFloat32Array, data: PackedFloat32Array, at: float, gain: float) -> void:
-	var start := int(at * RATE)
-	for i in data.size():
-		if start + i < into.size():
-			into[start + i] += data[i] * gain
-
-
-## Auf -1 dBFS normieren und als 16-Bit-Mono-WAV speichern.
+## Auf -1 dBFS Spitze normieren und speichern.
 func _save(name: String, data: PackedFloat32Array) -> void:
 	var peak := 0.0001
 	for v in data:
 		peak = maxf(peak, absf(v))
-	var gain := 0.89 / peak
+	_write(name, data, 0.89 / peak)
+
+
+## So normieren, dass das lauteste 50-ms-Fenster `loudness` dBFS hat, und speichern.
+func _save_loudness(name: String, data: PackedFloat32Array, loudness: float) -> void:
+	var window := int(0.05 * RATE)
+	var best := 0.0001
+	var i := 0
+	while i + window <= data.size():
+		var sum := 0.0
+		for k in window:
+			sum += data[i + k] * data[i + k]
+		best = maxf(best, sqrt(sum / window))
+		i += window / 4
+	_write(name, data, db_to_linear(loudness) / best)
+
+
+func _write(name: String, data: PackedFloat32Array, gain: float) -> void:
 	var bytes := PackedByteArray()
 	bytes.resize(data.size() * 2)
 	for i in data.size():
