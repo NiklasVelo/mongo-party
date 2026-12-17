@@ -766,6 +766,47 @@ def jaeger():
     return seamless(engine_drone(2.25, (128.0,), 3.0, 0.9), 0.25)
 
 
+# --- Todesklang (geteilte Todesanimation, core/character/death_pose.gd) ---------------
+
+def todesklang():
+    """Kurzes, tiefer werdendes „Uff“: Stimmbandimpulse (Grundton 250 → 140 Hz) durch zwei
+    Vokalformanten von „u“ nach „o“, mit etwas Hauch am Anfang. Eigene Synthese."""
+    seconds = 0.34
+    buf = []
+    phase = 0.0
+    for i in range(int(R * seconds)):
+        t = i / R
+        p = t / seconds
+        f0 = 250.0 * (140.0 / 250.0) ** min(1.0, p * 1.3) * (1.0 + 0.012 * math.sin(2 * math.pi * 23 * t))
+        phase += 2 * math.pi * f0 / R
+        k = min(1.0, p * 2.0)
+        formants = ((380 + 140 * k, 90, 1.0), (820 + 120 * k, 120, 0.55), (2500, 200, 0.12))
+        x = 0.0
+        h = 1
+        while h * f0 < 5000:
+            gain = sum(a / (1.0 + ((h * f0 - fc) / bw) ** 2) for fc, bw, a in formants)
+            x += gain / h ** 0.7 * math.sin(h * phase)
+            h += 1
+        x += random.uniform(-1, 1) * 0.25 * math.exp(-t / 0.03)
+        env = min(1.0, t / 0.008)
+        if t > 0.09:
+            env *= math.exp(-(t - 0.09) / 0.07)
+        buf.append(x * env)
+    return lowpass(buf, 6000)
+
+
+SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
+          kritzel_stift, kritzel_radierer, kritzel_richtig,
+          gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
+          frage, einloggen, antwort, richtig, falsch, versinken, lava, zischen, wackeln,
+          eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
+          rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
+          flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang]
+LOOPS = [kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
+
+
 def write(make):
     random.seed(1)
     buf = make()

@@ -837,6 +837,8 @@ func _set_unit(id: int, u: int, hp: float, teleport: bool, pos: Vector3) -> void
 	if avatar == null:
 		return
 	if u != old:
+		if u == DOWN and old == FOOT:
+			DeathAnimation.play_avatar(avatar, true) # Wiedereinstieg in der Basis
 		_attach_vehicle(id, avatar, u)
 		if u == DOWN:
 			_add_feed("%s wurde erwischt!" % get_player_name(id) if old == FOOT else

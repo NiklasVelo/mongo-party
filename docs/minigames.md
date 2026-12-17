@@ -51,6 +51,43 @@ Alle Minispiele mit Regeln und technischen Details (Steuerung, Netz, Bots, Rekor
 - [Wissensabfrage](#wissensabfrage)
 - [Woolblock](#woolblock)
 
+Für alle Minispiele: [Todesanimation](#todesanimation)
+
+## Todesanimation
+
+Wer zu Fuß erschossen, getroffen oder erschlagen wird, färbt sich sofort rot, kippt zur Seite um
+(vom Schützen weg, falls bekannt) und bleibt ein paar Sekunden liegen: 2,5 s, wenn er wieder ins
+Spiel kommt, sonst 6 s. Danach versinkt die Leiche im Boden. Dazu ein kurzes „Uff“
+(`todesklang`), an der Stelle für alle hörbar (Sfx.play_at, Reichweite 14 m).
+
+Code: `core/character/death_animation.gd` (`DeathAnimation`). Das Minispiel ruft dort, wo es den
+Tod auf jedem Rechner schon anzeigt (dieselben RPCs wie bisher, kein neuer Netzverkehr),
+`DeathAnimation.play_avatar(avatar, respawns, schuetzen_position)` auf und blendet die echte Figur
+danach aus (`play_avatar` gibt bei Erfolg die Leiche zurück). Die Leiche ist eine Kopie des Modells
+ohne Namen, Skripte und Kollision; sie hängt im Minispiel, nicht an der Figur, und bleibt deshalb
+liegen, während die Figur schon zum Wiedereinstieg teleportiert wird. Rot wird nur über Farbwerte
+der kopierten Materialien (keine neuen Material-Features, keine neue Shader-Variante). Ist die
+Figur unsichtbar (eigene Figur in der Ego-Sicht, im Fahrzeug), gibt es nur den Ton. Fallen Figuren
+im Minispiel schon von selbst um, macht `DeathAnimation.flash_red(figur)` sie nur kurz rot, mit
+Ton (`Character.set_red`). Auf dem dedizierten Server passiert nichts. Test:
+`tools/todesanimation_test.tscn`.
+
+| Minispiel | Was |
+|---|---|
+| Mongo Royale | Leiche (raus), auch beim Tod in der Zone |
+| Lasertag | Leiche, kurz (Wiedereinstieg nach 1,5 s) |
+| Scharfschützen, Sniper vs Runner | Leiche (raus bis zur nächsten Runde) |
+| Kaiju-Alarm | Leiche nur zu Fuß erwischt (Wiedereinstieg in der Basis); Fahrzeuge wie bisher |
+| Liga der Mongos | Leiche des Champions (Wiedereinstieg) |
+| Showdown | Verlierer kippt wie bisher nach hinten, jetzt rot und mit Ton (`flash_red`) |
+| Tung Tung Tung Sahur | Weggeschleuderte Figur kurz rot und mit Ton (`flash_red`), Flug wie bisher |
+
+Bewusst ohne: Abstürze, Wasser und Lava (Plattform-Fallen, Woolblock, Sumo-Ring, Kissenschlacht,
+Bodenlava, Leck im U-Boot, Mongo-Küche), alle Fahrzeug-Modi (Flieger, Mongo-Panzer, Mongo-Mechs,
+Piratenschiffe, U-Boot im Dunkeln, Kart, Seifenkiste, Rocket Mongos, Schwerkraft-Billard, Ritterturnier),
+Heiße Kartoffel (die Figur zerplatzt in der Explosion), Mongo Fighters (eigenes K.-o. im
+Kampfspiel) und alle Spiele ohne Tod.
+
 ## Tasten-Duell
 
 Drück die Sprungtaste (Leertaste) so oft du kannst, die höchste Säule gewinnt (20 s). Die Figuren

@@ -490,6 +490,7 @@ func _on_result(winner: int, loser: int, text: String) -> void:
 		w.anim = "cheer"
 	if l:
 		l.anim = "fall"
+		DeathAnimation.flash_red(l)
 		var tween := l.create_tween()
 		tween.tween_property(l, "rotation:x", PI / 2.0, 0.5) \
 				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
