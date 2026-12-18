@@ -188,14 +188,12 @@ func _poop_sound() -> void:
 		EmoteHeap.play_sound(get_parent())
 
 
-## Hinter die Füße der Figur, die Blickrichtung ist -Z.
+## Hinter die Figur (EmoteHeap.SPOT), die Blickrichtung ist -Z.
 func _poop_drop() -> void:
 	var figure := get_parent() as Node3D
-	if not emitting or figure == null:
+	if not emitting or figure == null or not figure.is_inside_tree():
 		return
-	var yaw := figure.global_rotation.y
-	var feet := figure.global_position + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.18)
-	EmoteHeap.drop(figure, feet, yaw, figure.get_instance_id())
+	EmoteHeap.drop_behind(figure, figure.get_instance_id())
 
 
 ## Keine neuen Teilchen mehr; verschwindet, wenn die letzten weg sind.

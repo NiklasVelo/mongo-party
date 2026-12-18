@@ -54,7 +54,7 @@ func _ready() -> void:
 	var heap: Node3D = heaps[0]
 	var behind := c.global_basis.z.normalized()
 	var offset := heap.global_position - c.global_position
-	_check(offset.length() < 0.4 and offset.dot(behind) > 0.05, "Haufen liegt nicht hinter der Figur (%s)" % offset)
+	_check(offset.length() < 0.7 and offset.dot(behind) > 0.3, "Haufen liegt nicht hinter der Figur (%s)" % offset)
 	_check(absf(heap.global_position.y) < 0.01, "Haufen liegt nicht am Boden")
 	_check(heap.find_children("*", "CollisionObject3D", true, false).is_empty()
 			and heap.find_children("*", "CollisionShape3D", true, false).is_empty(), "Haufen hat Kollision")
