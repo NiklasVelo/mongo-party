@@ -842,6 +842,25 @@ def haufen():
     return buf
 
 
+# --- Emote „Rauchen“ (core/emotes/emote_cigarette.gd) -------------------------------------
+
+def feuerzeug():
+    """Emote „Rauchen“: Reibrad eines Feuerzeugs (kurzes, raues Kratzen mit Knacksern am
+    Feuerstein), dann fängt das Gas mit einem weichen „Wuff“ Feuer und rauscht leise, bis die
+    Flamme ausgeht. Eigene Synthese, keine Aufnahme. Im Spiel beginnt es mit dem Anzünden."""
+    buf = silence(1.0)
+    scratch = shape(bandpass(noise(0.09), 3200, 0.7), 0.004, 0.04)
+    mix(buf, 0.0, scratch, 0.9)
+    for _ in range(7):
+        mix(buf, random.uniform(0.005, 0.07), click(random.uniform(3500, 6000), 0.002, 0.02), random.uniform(0.3, 0.6))
+    whoosh = [x * min(1.0, i / R / 0.03) * math.exp(-i / R / 0.12) for i, x in enumerate(lowpass(noise(0.5), 900))]
+    mix(buf, 0.08, whoosh, 2.2)
+    hiss = bandpass(noise(0.8), 1800, 0.6)
+    hiss = [x * min(1.0, i / R / 0.08) * min(1.0, (0.8 - i / R) / 0.25) for i, x in enumerate(hiss)]
+    mix(buf, 0.12, hiss, 0.18)
+    return buf
+
+
 SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
@@ -849,8 +868,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 
