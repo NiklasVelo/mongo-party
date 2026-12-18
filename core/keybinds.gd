@@ -30,6 +30,7 @@ const ACTIONS: Array[Dictionary] = [
 	{ "section": "Aktionen", "id": &"reload", "name": "Nachladen" },
 	{ "section": "Aktionen", "id": &"drop", "name": "Ablegen" },
 	{ "section": "Aktionen", "id": &"whistle", "name": "Pfeifen" },
+	{ "section": "Aktionen", "id": &"melee", "name": "Messer (Mongo Royale)" },
 	{ "section": "Aktionen", "id": &"look_back", "name": "Nach hinten schauen" },
 	{ "section": "Sonstiges", "id": &"emote_menu", "name": "Emote-Rad" },
 	{ "section": "Sonstiges", "id": &"spectate_prev", "name": "Zuschauen: vorheriger" },
@@ -39,6 +40,10 @@ const ACTIONS: Array[Dictionary] = [
 ## Aktionen, die nur beim Zuschauen gelten: Sie dürfen sich Tasten mit dem Spiel teilen
 ## (Standard: E ist „Benutzen“ und „Zuschauen: nächster“), aber nicht untereinander.
 const SPECTATE_ACTIONS: Array[StringName] = [&"spectate_prev", &"spectate_next"]
+
+## Aktionen, die nie im selben Minispiel gelten und sich deshalb eine Taste teilen dürfen
+## (Standard: F ist „Pfeifen“ im Verstecken und „Messer“ in Mongo Royale).
+const NEVER_TOGETHER: Array[StringName] = [&"whistle", &"melee"]
 
 ## Fest vergebene Tasten, die sich nicht belegen lassen -> Grund
 const RESERVED_KEYS := {
@@ -164,6 +169,8 @@ static func assign(action: StringName, slot: int, event: InputEvent) -> Array[St
 ## Teilen sich die beiden Aktionen eine Taste, stört das? (Zuschauen gilt nur, wenn man
 ## nicht mehr mitspielt.)
 static func conflicts(a: StringName, b: StringName) -> bool:
+	if a in NEVER_TOGETHER and b in NEVER_TOGETHER:
+		return false
 	return (a in SPECTATE_ACTIONS) == (b in SPECTATE_ACTIONS)
 
 

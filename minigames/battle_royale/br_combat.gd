@@ -747,12 +747,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select(posmod(own_selected + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), Rules.SLOTS))
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
-		if key >= KEY_1 and key < KEY_1 + Rules.SLOTS:
+		# Tasten 1 bis 5: die Beuteplätze (Platz 0 ist das Messer, es hat seine Taste „melee“)
+		if key >= KEY_1 and key < KEY_1 + Rules.SLOTS - 1:
 			var over := _inventory.hovered()
 			if over >= 0 and not own_slots[over].is_empty():
-				_swap(over, key - KEY_1)
+				_swap(over, key - KEY_1 + 1)
 			else:
-				_select(key - KEY_1)
+				_select(key - KEY_1 + 1)
+	if event.is_action_pressed("melee") and not event.is_echo():
+		_select(Rules.KNIFE_SLOT)
 	if event.is_action_pressed("reload"):
 		_request(&"_rpc_reload", [])
 	if event.is_action_pressed("drop"):

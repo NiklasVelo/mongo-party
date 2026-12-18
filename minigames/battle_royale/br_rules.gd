@@ -51,12 +51,12 @@ const ITEMS := {
 }
 ## Neue Arten immer hinten anhängen: Der Index geht übers Netz (pack/unpack).
 const KINDS: Array[String] = ["pistol", "smg", "rifle", "shotgun", "sniper", "rocket", "grenade", "bandage", "medkit", "shield", "knife"]
-## Platz 1 (Index 0) gehört dem Messer, die übrigen fünf der Beute.
+## Der erste Platz (Index 0) gehört dem Messer (Taste F, Aktion melee), die übrigen fünf der Beute.
 const SLOTS := 6
 const KNIFE_SLOT := 0
 
 # --- Messer ---
-## Jeder hat es ab dem Absprung fest auf Platz 1: nicht ablegbar, nicht tauschbar, liegt nie in
+## Jeder hat es ab dem Absprung fest auf dem ersten Platz: nicht ablegbar, nicht tauschbar, liegt nie in
 ## Kisten oder am Boden. Grau, also schwach. range: Reichweite ab der Brust bis zur Trefferzone,
 ## cone: halber Öffnungswinkel vor der Figur (Grad).
 const KNIFE := { "name": "Messer", "damage": 20.0, "cooldown": 0.6, "range": 1.6, "cone": 60.0 }

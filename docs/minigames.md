@@ -1653,14 +1653,14 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   grau −10 % Schaden, grün −5 %, blau wie in der Tabelle, lila +5 %, gold +10 %. Pistole nur bis blau,
   Sniper nur lila und gold, Raketenwerfer immer gold. Erst wird die Waffe gewürfelt (`chance`), dann
   die Stufe (`RARITY_WEIGHTS`). Die Sniper (4 %) und der Raketenwerfer (2 % der Waffen) sind selten, die Sniper feuert höchstens alle 2,2 s. Die Farbe der Stufe leuchtet an der Waffe, am Boden und im Inventar.
-- **Inventar:** Platz 1 ist das Messer, dazu 5 Plätze für alles (Tasten 2–6). Munition ist unbegrenzt
+- **Inventar:** Platz 1 ist das Messer, dazu 5 Plätze für alles (Tasten 1–5; das Messer wählt die Aktion `melee`, Standard F). Munition ist unbegrenzt
   (Raketenwerfer: 5 Raketen). Ist es voll, tauscht Aufheben den gewählten Platz; mit dem Messer in der
   Hand bleibt der Gegenstand liegen. Hält man das Messer, kommt Aufgehobenes gleich in die Hand. Wer
   ausscheidet oder geht, lässt alles fallen, nur das Messer nicht. **Aufheben-Sperre:** Was jemand
   selbst ablegt (G oder beim Tauschen), hebt er `PICKUP_LOCK` (1,5 s) lang nicht wieder auf: der Server
   lehnt es ab (`_locks` in `br_loot.gd`), der Rechner des Spielers bietet es nicht an (`_rpc_lock`), so
   geht anderes in Reichweite vor. Alle anderen dürfen es sofort nehmen.
-- **Messer** (`Rules.KNIFE`, Art `knife`, immer grau): hat jeder ab dem Absprung fest auf Platz 1. Nicht
+- **Messer** (`Rules.KNIFE`, Art `knife`, immer grau): hat jeder ab dem Absprung fest auf dem ersten Platz (Taste `melee`, Standard F; die Beuteplätze heißen 1–5). Nicht
   ablegbar, nicht verschiebbar, nie in Kisten, am Boden oder in Lootdrops. Linksklick (gedrückt halten
   geht auch) sticht: 20 Schaden, alle 0,6 s. Der Server trifft den nächsten Gegner, dessen Trefferzone
   (dieselbe Kapsel wie für Schüsse) höchstens 1,6 m vor der Brust liegt, in einem Kegel von ±60° zur
@@ -1669,7 +1669,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   nehmen es ohne Schusswaffe oder wenn ein Gegner direkt vor ihnen steht.
 - **Umsortieren** (`br_inventory.gd`): Tab öffnet das Inventar, Tab, ESC oder ein Klick daneben schließt
   es (wer Tab hält, schließt mit dem Loslassen). Ziehen tauscht zwei Plätze, ein Klick nimmt den Platz in
-  die Hand, 2–6 über einem Gegenstand legt ihn auf diesen Platz (das Messer bleibt auf Platz 1). Laufen geht weiter, Schießen und Kamera
+  die Hand, 1–5 über einem Gegenstand legt ihn auf diesen Platz (das Messer bleibt auf seinem Platz, Taste F). Laufen geht weiter, Schießen und Kamera
   ruhen. Den Tausch prüft der Server (`server_swap`); was man hält, bleibt in der Hand, Nachladen und
   Heilen laufen weiter. Beim Umfallen, Ausscheiden, Aufhelfen und Rundenende geht es von selbst zu.
 - **Vorschaubilder** (`br_icons.gd`): entstehen beim Laden einmal aus den Modellen in `br_models.gd`,
