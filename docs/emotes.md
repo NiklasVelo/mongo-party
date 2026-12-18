@@ -98,7 +98,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (Mausrad im offenen Rad). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
 | `duration` | Dauer in Sekunden (1 bis 5) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
-| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze) oder `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten), darf fehlen |
+| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote) oder `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten), darf fehlen |
 | `pose` | die Bewegung, siehe unten |
 
 ### Die Bewegung (`pose`)

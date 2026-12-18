@@ -9,6 +9,7 @@ const HEAP_AT := 3.0
 
 static var _material: StandardMaterial3D
 
+var _sound: AudioStreamPlayer3D
 var _kind := ""
 
 
@@ -30,6 +31,11 @@ func _ready() -> void:
 	if _kind == "poop":
 		get_tree().create_timer(HEAP_AT - EmoteHeap.SOUND_LEAD).timeout.connect(_poop_sound)
 		get_tree().create_timer(HEAP_AT).timeout.connect(_poop_drop)
+	# Plätschern für alle in der Nähe (jeder Client spielt das Emote selbst ab)
+	# (Sfx per load: tools/emote_test.gd läuft ohne Autoloads und darf Sfx nicht mitkompilieren.)
+	# Am Elternknoten (der Figur), nicht an den Teilchen: Die Kinder hier sind nur Teilchen.
+	if _kind == "pee" and get_parent() is Node3D and get_tree().root.has_node("NetworkManager"):
+		_sound = (load("res://core/sfx.gd") as GDScript).attach_loop("pissen", get_parent(), -4.0, 6.0)
 	# Spritzer und Pfütze erst, wenn der Strahl unten ankommt
 	for child in get_children():
 		(child as CPUParticles3D).emitting = false
@@ -195,6 +201,10 @@ func _poop_drop() -> void:
 ## Keine neuen Teilchen mehr; verschwindet, wenn die letzten weg sind.
 func fade_out() -> void:
 	emitting = false
+	if _sound:
+		_sound.stop()
+		_sound.queue_free()
+		_sound = null
 	for child in get_children():
 		if child is CPUParticles3D:
 			child.emitting = false
