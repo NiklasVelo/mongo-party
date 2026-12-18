@@ -2,7 +2,8 @@ extends Minigame
 ## Schleuder-Mongos: Jeder hat eine eigene Bahn mit einer Holzschleuder und demselben wackeligen
 ## Bauwerk aus Holz, Stein und Eis, darin goldene Pokale. Man legt sich selbst in die Schleuder,
 ## zieht mit der Maus zurück und schießt die eigene Figur hinein. Punkte für jedes umgeworfene Teil,
-## viele für Pokale, und ein Bonus je übrigem Schuss, wenn alle Pokale liegen. TNT explodiert bei
+## viele für Pokale, und ein großer Bonus je übrigem Schuss, wenn alle Pokale liegen (mehr als jeder
+## weitere Schuss an Trümmern bringen kann, Rules.bonus_per_shot). TNT explodiert bei
 ## einem harten Stoß und schleudert alles im Umkreis weg (_server_check_tnt).
 ## Eine Karte pro Runde, darauf drei von fünf Leveln nacheinander (je fünf Schüsse), die Punkte
 ## zählen zusammen. Zum Testen: --map wiese|gletscher|wueste und --level 1..5 (erstes Level).
@@ -106,6 +107,7 @@ var _hud: CanvasLayer
 var _title_label: Label
 var _time_label: Label
 var _status_label: Label
+var _bonus_label: Label
 var _view_label: Label
 var _hint_label: Label
 var _board_label: Label
@@ -415,7 +417,7 @@ func _server_check_lane(id: int) -> void:
 			hit.append(i)
 	var bonus := 0
 	if _phase == Phase.PLAYING and not _flying[id] and _shots[id] > 0 and _targets_left(id, hit) == 0:
-		bonus = _shots[id] * Rules.BONUS_PER_SHOT
+		bonus = _shots[id] * Rules.bonus_per_shot(_fort)
 	if hit.is_empty() and bonus == 0:
 		return
 	var score: int = _score[id] + bonus
@@ -963,6 +965,9 @@ func _build_hud() -> void:
 	_status_label = _label(24, Color.WHITE)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_place(_status_label, 0.0, 0.0, 20, 40, 460, 110)
+	_bonus_label = _label(18, Color(1.0, 0.85, 0.4))
+	_bonus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_place(_bonus_label, 0.0, 0.0, 20, 108, 460, 134)
 	_board_label = _label(18, Color.WHITE)
 	_board_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_board_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -987,7 +992,7 @@ func _build_hud() -> void:
 	_result_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_feed = VBoxContainer.new()
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_feed, 0.0, 0.0, 20, 116, 460, 356)
+	_place(_feed, 0.0, 0.0, 20, 140, 460, 380)
 
 
 func _label(size: int, color: Color) -> Label:
@@ -1028,8 +1033,10 @@ func _update_hud() -> void:
 	_time_label.text = str(ceili(_time_left)) if _phase != Phase.OVER else ""
 	if playing:
 		_status_label.text = "Punkte: %d\nSchüsse: %s" % [_score[me], "●".repeat(_shots[me]) + "○".repeat(Rules.SHOTS - _shots[me])]
+		_bonus_label.text = "Alle Pokale: +%d je übrigem Schuss" % Rules.bonus_per_shot(_fort)
 	else:
 		_status_label.text = ""
+		_bonus_label.text = ""
 	var order := players.filter(func(id: int) -> bool: return not _gone.has(id))
 	order.sort_custom(func(a: int, b: int) -> bool: return _score[a] > _score[b])
 	var lines: Array[String] = []
