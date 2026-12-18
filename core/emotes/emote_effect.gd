@@ -4,6 +4,9 @@ extends CPUParticles3D
 
 static var _material: StandardMaterial3D
 
+var _sound: AudioStreamPlayer3D
+var _kind := ""
+
 
 static func make(kind: String) -> CPUParticles3D:
 	var p: CPUParticles3D = (load("res://core/emotes/emote_effect.gd") as GDScript).new()
@@ -11,6 +14,7 @@ static func make(kind: String) -> CPUParticles3D:
 		_material = StandardMaterial3D.new()
 		_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_material.vertex_color_use_as_albedo = true
+	p._kind = kind
 	p.mesh = p._build(kind)
 	p.mesh.surface_set_material(0, _material)
 	for child in p.get_children():
@@ -19,6 +23,11 @@ static func make(kind: String) -> CPUParticles3D:
 
 
 func _ready() -> void:
+	# Plätschern für alle in der Nähe (jeder Client spielt das Emote selbst ab)
+	# (Sfx per load: tools/emote_test.gd läuft ohne Autoloads und darf Sfx nicht mitkompilieren.)
+	# Am Elternknoten (der Figur), nicht an den Teilchen: Die Kinder hier sind nur Teilchen.
+	if _kind == "pee" and get_parent() is Node3D and get_tree().root.has_node("NetworkManager"):
+		_sound = (load("res://core/sfx.gd") as GDScript).attach_loop("pissen", get_parent(), -4.0, 6.0)
 	# Spritzer und Pfütze erst, wenn der Strahl unten ankommt
 	for child in get_children():
 		(child as CPUParticles3D).emitting = false
@@ -156,6 +165,10 @@ func _drop(radius: float) -> SphereMesh:
 ## Keine neuen Teilchen mehr; verschwindet, wenn die letzten weg sind.
 func fade_out() -> void:
 	emitting = false
+	if _sound:
+		_sound.stop()
+		_sound.queue_free()
+		_sound = null
 	for child in get_children():
 		if child is CPUParticles3D:
 			child.emitting = false

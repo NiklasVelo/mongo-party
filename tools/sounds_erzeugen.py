@@ -640,6 +640,23 @@ def tung_wurf():
     return buf
 
 
+def pissen():
+    """Plätschernder Strahl auf den Boden (Schleife): Rauschen mit Zischen, dazu viele kleine
+    Blasen und Tropfen, die hell aufploppen."""
+    seconds = 3.2
+    flow = bandpass(noise(seconds), 2400, 0.5)
+    level = 0.0
+    for i in range(len(flow)):
+        level += 0.002 * (random.uniform(-1, 1) - level)  # der Strahl schwankt leicht
+        flow[i] *= 0.7 + 5.0 * abs(level)
+    buf = [x * 0.5 for x in flow]
+    mix(buf, 0, bandpass(noise(seconds), 700, 0.7), 0.35)  # Pfütze, dumpfes Gluckern
+    for _ in range(70):
+        f = random.uniform(500, 1800)
+        mix(buf, random.uniform(0, seconds), sweep(f, f * 1.6, 0.05, 0.02, 0.0), random.uniform(0.15, 0.5))
+    return seamless(buf, 0.3)
+
+
 # --- Flugabwehr (2-cm-Flak, Flakscheinwerfer, Bomber) ------------------------------------
 
 def lowpass(samples, freq):
@@ -802,9 +819,9 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang]
-LOOPS = [kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen]
+LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 
 def write(make):
