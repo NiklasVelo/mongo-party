@@ -10,6 +10,14 @@ const FADE_TIME := 1.5
 const MAX_PER_OWNER := 3
 const MAX_TOTAL := 24
 const BROWN := Color(0.36, 0.22, 0.1)
+## Wo der Haufen landet, in Figur-Koordinaten (Blick -Z): hinter der Figur und zur Seite
+## versetzt, damit ihn Beine und Rumpf nicht verdecken, auch nicht von vorn (Lobby-Bühne: die
+## Figuren schauen dort zur Kamera, genau dahinter wäre er unsichtbar).
+const SPOT := Vector3(-0.55, 0, 0.3)
+## Größe des Haufens (1 = Grundmaß im Mesh: 26 cm hoch, 34 cm breit)
+const SIZE := 1.35
+## Näher als das an einem anderen Haufen: daneben legen statt hinein
+const SPACING := 0.5
 const SOUND := preload("res://assets/sounds/haufen.wav")
 ## So lange vor dem Liegen beginnt der Sound (das „Plopp“ darin fällt auf den Aufprall).
 const SOUND_LEAD := 0.75
@@ -23,16 +31,47 @@ var owner_id := 0
 var _age := 0.0
 
 
+## Legt einen Haufen an SPOT hinter die Figur figure (Füße = ihr Ursprung). Liegt dort schon
+## einer, rückt der neue in Schritten zur Seite.
+static func drop_behind(figure: Node3D, owner_key: int) -> Node3D:
+	var yaw := figure.global_rotation.y
+	var turn := Basis(Vector3.UP, yaw)
+	var feet := figure.global_position + turn * SPOT
+	var step := turn * Vector3(SPACING, 0, 0)
+	var spot := feet
+	var home := _home(figure)
+	for i in 6:
+		spot = feet + step * (ceili(i / 2.0) * (1 if i % 2 == 0 else -1))
+		if _free_at(home, spot):
+			break
+	return drop(figure, spot, yaw, owner_key)
+
+
+## Liegt in home (derselben Szene) kein Haufen näher als SPACING an spot?
+static func _free_at(home: Node, spot: Vector3) -> bool:
+	_prune()
+	for h in _heaps:
+		if h.get_parent() == home and h.is_inside_tree() and h.global_position.distance_to(spot) < SPACING * 0.9:
+			return false
+	return true
+
+
+## Der nächste Vorfahr von from, der sich nicht selbst bewegt (kein Körper, keine Figur)
+static func _home(from: Node) -> Node:
+	var parent := from.get_parent()
+	while parent != null and (parent is PhysicsBody3D or parent.has_method("play_emote")):
+		parent = parent.get_parent()
+	return parent
+
+
 ## Legt einen Haufen bei feet ab (Bodenpunkt, Blick yaw). Hängt ihn an den nächsten Vorfahren
 ## von from, der sich nicht selbst bewegt (also nicht an die laufende Spielfigur), damit er mit
 ## dem Minispiel oder der Lobby verschwindet und nicht mitläuft.
 static func drop(from: Node, feet: Vector3, yaw: float, owner_key: int) -> Node3D:
-	var parent := from.get_parent()
-	while parent != null and (parent is PhysicsBody3D or parent.has_method("play_emote")):
-		parent = parent.get_parent()
+	var parent := _home(from)
 	if parent == null:
 		return null
-	_heaps = _heaps.filter(func(h: Node3D) -> bool: return is_instance_valid(h) and not h.is_queued_for_deletion())
+	_prune()
 	var mine := _heaps.filter(func(h: Node3D) -> bool: return h.owner_id == owner_key)
 	if mine.size() >= MAX_PER_OWNER:
 		_remove(mine[0])
@@ -50,7 +89,19 @@ static func drop(from: Node, feet: Vector3, yaw: float, owner_key: int) -> Node3
 
 ## Wie viele Haufen gerade liegen (für Tests).
 static func count() -> int:
-	return _heaps.filter(func(h: Node3D) -> bool: return is_instance_valid(h) and not h.is_queued_for_deletion()).size()
+	_prune()
+	return _heaps.size()
+
+
+## Wirft Haufen aus der Liste, die es nicht mehr gibt (Szene samt Haufen freigegeben, z. B. Ende
+## des Minispiels). Der Parameter bleibt ohne Typ: Ein freigegebenes Objekt lässt sich nicht in
+## Node3D umwandeln, filter() bräche sonst ab und danach erschiene kein Haufen mehr.
+static func _prune() -> void:
+	var alive: Array[Node3D] = []
+	for h: Variant in _heaps:
+		if is_instance_valid(h) and not (h as Node3D).is_queued_for_deletion():
+			alive.append(h)
+	_heaps = alive
 
 
 static func _remove(heap: Node3D) -> void:
@@ -87,6 +138,11 @@ func _ready() -> void:
 	_add_stink()
 
 
+## Geht die Szene mitsamt Haufen weg (Minispiel vorbei), raus aus der Liste.
+func _exit_tree() -> void:
+	_heaps.erase(self)
+
+
 func _process(delta: float) -> void:
 	_age += delta
 	if _age < 0.3:
@@ -114,35 +170,35 @@ func _build_mesh() -> Mesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var layers := [[0.0, 0.17, 0.07], [0.075, 0.13, 0.065], [0.14, 0.085, 0.055], [0.19, 0.045, 0.05]]
 	for i in layers.size():
-		var y: float = layers[i][0]
-		var r: float = layers[i][1]
-		var h: float = layers[i][2]
+		var y: float = layers[i][0] * SIZE
+		var r: float = layers[i][1] * SIZE
+		var h: float = layers[i][2] * SIZE
 		var lump := SphereMesh.new()
 		lump.radius = r
 		lump.height = h * 2.0
 		lump.radial_segments = 10
 		lump.rings = 5
 		# Leicht versetzt, damit es gedreht aussieht
-		var offset := Vector3(cos(i * 2.1), 0, sin(i * 2.1)) * 0.012 * i
+		var offset := Vector3(cos(i * 2.1), 0, sin(i * 2.1)) * 0.012 * i * SIZE
 		st.append_from(lump, 0, Transform3D(Basis(), Vector3(0, y + h * 0.7, 0) + offset))
 	var tip := CylinderMesh.new()
 	tip.top_radius = 0.0
-	tip.bottom_radius = 0.035
-	tip.height = 0.07
+	tip.bottom_radius = 0.035 * SIZE
+	tip.height = 0.07 * SIZE
 	tip.radial_segments = 8
 	tip.rings = 1
-	st.append_from(tip, 0, Transform3D(Basis(Vector3.FORWARD, 0.35), Vector3(0.01, 0.26, 0)))
+	st.append_from(tip, 0, Transform3D(Basis(Vector3.FORWARD, 0.35), Vector3(0.01, 0.26, 0) * SIZE))
 	return st.commit()
 
 
 ## Ein paar Fliegen, die um den Haufen kreisen.
 func _add_flies() -> void:
-	var flies := _particles("Fliegen", Vector3(0, 0.32, 0), Color(0.05, 0.05, 0.05))
+	var flies := _particles("Fliegen", Vector3(0, 0.32 * SIZE, 0), Color(0.05, 0.05, 0.05))
 	flies.amount = 4
 	flies.lifetime = 1.6
 	flies.preprocess = 1.6
 	flies.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE_SURFACE
-	flies.emission_sphere_radius = 0.22
+	flies.emission_sphere_radius = 0.22 * SIZE
 	flies.direction = Vector3.UP
 	flies.spread = 180.0
 	flies.initial_velocity_min = 0.3
@@ -162,7 +218,7 @@ func _add_flies() -> void:
 
 ## Grünliche Wölkchen, die langsam aufsteigen und dabei wachsen.
 func _add_stink() -> void:
-	var stink := _particles("Gestank", Vector3(0, 0.2, 0), Color(0.62, 0.72, 0.3))
+	var stink := _particles("Gestank", Vector3(0, 0.2 * SIZE, 0), Color(0.62, 0.72, 0.3))
 	stink.amount = 3
 	stink.lifetime = 2.4
 	stink.preprocess = 2.4
