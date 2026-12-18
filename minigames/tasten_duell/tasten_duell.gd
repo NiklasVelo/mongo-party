@@ -10,10 +10,15 @@ extends Minigame
 ##
 ## Mutation „Linksklick“: Die ganze Runde zählt nur die Aktion `primary` (Linksklick) statt der
 ## Leertaste. Netz, Zählung und Ratengrenze bleiben dieselben wie ohne Mutation.
+##
+## Autoklicker: Der Server deckelt die Rate (gleitendes Fenster) und erkennt einen unmenschlich
+## gleichmäßigen Takt (`press_guard.gd`, dort stehen die Schwellen und ihre Begründung). Solche
+## Drücke zählen nicht, der Betroffene sieht kurz einen Hinweis.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
+const PressGuard := preload("res://minigames/tasten_duell/press_guard.gd")
 const DURATION := 20.0
 ## Mutation „Marathon“: so lange dauert die Runde stattdessen.
 const MARATHON := "marathon"
@@ -25,6 +30,11 @@ const CAMERA_OFFSET := Vector3(0, 3.5, 11)
 const SYNC_INTERVAL := 0.2
 ## Schneller drückt kein Mensch (pro Sekunde, im Schnitt); alles darüber zählt nicht.
 const MAX_PRESS_RATE := 25.0
+## Mutation „Jede Taste“: Mit beiden Händen über die Tastatur geht mehr als mit einer Taste.
+const ANY_KEY_GUARD_RATE := 25.0
+## So lange steht der Hinweis „Zu schnell“ (Sekunden), und so oft schickt ihn der Server höchstens.
+const HINT_TIME := 2.5
+const HINT_INTERVAL_MS := 1500
 
 const RANDOM_KEYS := "zufallstasten"
 const ANY_KEY := "jede_taste"
@@ -52,6 +62,13 @@ var _time_left := DURATION
 var _sync_timer := 0.0
 var _my_count := 0
 var _bot_timer := 0.0
+## Nur Server: Schutz gegen Autoklicker
+var _guard: PressGuard
+## Nur Server: id -> wann zuletzt der Hinweis ging (ms)
+var _hint_sent: Dictionary = {}
+## Hinweis für den eigenen Spieler: so lange noch sichtbar, und welcher Text
+var _hint_time := 0.0
+var _hint_text := ""
 
 # Mutation „Zufallstasten“
 var _random_keys := false
@@ -77,6 +94,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_random_keys = has_mutation(RANDOM_KEYS)
 	_any_key = has_mutation(ANY_KEY)
 	_left_click = has_mutation(LEFT_CLICK)
+	_guard = PressGuard.new(ANY_KEY_GUARD_RATE if _any_key else PressGuard.MAX_RATE)
 	if _random_keys:
 		_build_sequence()
 		_build_key_display()
@@ -125,6 +143,7 @@ func _process(delta: float) -> void:
 		return
 	_time_left = maxf(0.0, _time_left - delta)
 	_my_stun = maxf(0.0, _my_stun - delta)
+	_hint_time = maxf(0.0, _hint_time - delta)
 	Sfx.countdown(_time_left + delta, _time_left, self)
 	_update_hud()
 
@@ -186,14 +205,45 @@ func _press() -> void:
 	_my_count += 1
 	# Mit jedem Druck etwas höher
 	Sfx.play("druck", -12.0, 0.03, self, 0.8 + 0.9 * minf(_my_count / 150.0, 1.0))
-	rpc_server(&"_rpc_press")
+	# Eigene Uhrzeit und Bilddauer mitschicken: Daran erkennt der Server einen Maschinentakt.
+	rpc_server(&"_rpc_press", Time.get_ticks_usec(), get_process_delta_time() * 1000.0)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_press() -> void:
+func _rpc_press(client_us: int = -1, frame_ms: float = 0.0) -> void:
 	var id := get_sender_id()
-	if _running and not _random_keys and _counts.has(id) and _within_rate(id):
+	if not _running or _random_keys or not _counts.has(id):
+		return
+	var verdict := _guard.check(id, Time.get_ticks_msec(), client_us, frame_ms)
+	if verdict == PressGuard.Verdict.OK and not _within_rate(id):
+		verdict = PressGuard.Verdict.TOO_FAST
+	if verdict == PressGuard.Verdict.OK:
 		_counts[id] += 1
+	else:
+		_send_hint(id, verdict)
+
+
+## Sagt dem Spieler (höchstens alle HINT_INTERVAL_MS), dass Drücke nicht zählen, und
+## berichtigt dabei seinen Zähler.
+func _send_hint(id: int, verdict: int) -> void:
+	var now := Time.get_ticks_msec()
+	if _hint_sent.has(id) and now - int(_hint_sent[id]) < HINT_INTERVAL_MS:
+		return
+	_hint_sent[id] = now
+	if id == local_id():
+		_rpc_hint(verdict, _counts[id])
+	elif NetworkManager.is_peer_connected(id):
+		_rpc_hint.rpc_id(id, verdict, _counts[id])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_hint(verdict: int, count: int) -> void:
+	_my_count = count
+	_hint_time = HINT_TIME
+	_hint_text = "Zu gleichmäßig – Autoklicker? Diese Drücke zählen nicht." \
+			if verdict == PressGuard.Verdict.TOO_REGULAR \
+			else "Zu schnell – Autoklicker? Diese Drücke zählen nicht."
+	_update_hud()
 
 
 func _within_rate(id: int) -> bool:
@@ -353,6 +403,8 @@ func on_player_left(id: int) -> void:
 	# Säule bleibt stehen, Punkte zählen nicht mehr (Spieler wird nicht gewertet).
 	_counts.erase(id)
 	_steps.erase(id)
+	if _guard != null:
+		_guard.forget(id)
 
 
 ## Die Kamera bleibt immer auf Höhe der eigenen Figur (Zuschauer: der höchsten).
@@ -388,3 +440,5 @@ func _update_hud() -> void:
 				Keybinds.label(&"jump"), _my_count, _time_left]
 	else:
 		_hud_label.text = "%s drücken! %d×   –   noch %.1f s" % [Keybinds.label(&"jump").to_upper(), _my_count, _time_left]
+	if _hint_time > 0.0 and _running and is_participant():
+		_hud_label.text += "\n" + _hint_text

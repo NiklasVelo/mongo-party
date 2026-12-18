@@ -95,6 +95,21 @@ stehen auf ihren Säulen. Das einfachste Minispiel und deshalb die **Vorlage** f
 (`minigames/tasten_duell/`, siehe [entwicklung.md](entwicklung.md#ein-neues-minispiel-hinzufügen)).
 Mutationen: [framework.md](framework.md#mutationen).
 
+**Schutz gegen Autoklicker** (nur Server, `minigames/tasten_duell/press_guard.gd`, Test
+`tools/tasten_duell_autoklicker_test.gd`), gilt für Leertaste, „Linksklick“ und „Jede Taste“:
+
+- *Ratendeckel*: höchstens 16 gezählte Drücke pro Sekunde (bei „Jede Taste“ 25), als Eimer, der
+  1,5 s Drücke fasst und sich mit der Zeit füllt. Kurze Spurts und vom Netz gebündelt zugestellte
+  Drücke nach einem Lag zählen also, auf Dauer nicht mehr als die Grenze. Der alte Schnitt-Deckel
+  (`MAX_PRESS_RATE`) bleibt zusätzlich.
+- *Maschinentakt*: Der Client schickt mit jedem Druck seine Uhrzeit und Bilddauer. Liegen die
+  letzten 100 Drücke so genau auf einem festen Takt, dass sie nur um ein Bild plus 5 ms davon
+  abweichen, zählt der Druck nicht. Menschen schwanken weit mehr (Begründung und Simulation im
+  Kopf von `press_guard.gd`). Unter ~57 fps ist das Bildraster zu grob: dann nur der Ratendeckel.
+- Wer abgewiesen wird, sieht im HUD kurz „Zu schnell – Autoklicker?“ bzw. „Zu gleichmäßig –
+  Autoklicker?“; der Server schickt den Hinweis höchstens alle 1,5 s und berichtigt dabei den
+  eigenen Zähler. Bei „Zufallstasten“ hilft ein Klicker ohnehin nicht (falsche Taste sperrt).
+
 ## Plattform-Fallen
 
 - Drei Schichten aus Plattformen übereinander (blau, grün, lila) über einem Abgrund.

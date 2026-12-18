@@ -626,6 +626,15 @@ func _test_left_click() -> void:
 	for i in 100:
 		game._rpc_press()
 	_check(game._counts[1] < 20, "Ratengrenze greift bei Linksklick nicht: %d" % game._counts[1])
+	_check(game._hint_time > 0.0 and game._my_count == game._counts[1] and game._hud_label.text.contains("Autoklicker"),
+			"Kein Hinweis „Zu schnell“: " + game._hud_label.text)
+	# Paket mit Client-Zeit und Bilddauer (so schickt es der Client)
+	game._hint_time = 0.0
+	var before: int = game._counts[1]
+	game._time_left = game._duration - 30.0
+	game._guard.forget(1)
+	game._rpc_press(Time.get_ticks_usec(), 6.9)
+	_check(game._counts[1] == before + 1, "Paket mit Client-Zeit zählt nicht")
 	game.free()
 
 	# Ohne Mutation zählt der Linksklick nicht

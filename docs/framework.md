@@ -215,7 +215,7 @@ bekommt danach die nächste Taste. Der Server prüft Taste und Sperre.
 
 **Tasten-Duell „Jede Taste“ (15 %):** Jeder neue Tastendruck zählt, egal welche Taste (nicht
 Esc, kein Echo beim Gedrückthalten). Der Weg zum Server ist derselbe wie im Normalfall
-(`_rpc_press`, höchstens `MAX_PRESS_RATE` pro Sekunde); die Säule wächst wie sonst. Bots drücken
+(`_rpc_press`, mit dem Autoklicker-Schutz, hier bis 25 pro Sekunde, siehe [minigames.md](minigames.md#tasten-duell)); die Säule wächst wie sonst. Bots drücken
 wie im Normalfall. Eigener Rekord wie bei jeder Mutation.
 
 **Tasten-Duell „Linksklick“ (10 %):** Die ganze Runde zählt nur die Aktion `primary`
