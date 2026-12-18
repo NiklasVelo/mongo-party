@@ -156,7 +156,8 @@ Figur) +X.
 
 Kleidung ist eine Datei mit `"slot": "body"` und hängt am **Rumpf** der Figur, bewegt sich also mit ihm
 (auch bei Emotes) und ist unsichtbar, wo der Rumpf es ist. Beispiel: `gig_schuerze.json` (Schürze mit
-Bändern über die Schultern, Schleife hinten und Schrift vorn).
+Bändern über die Schultern, Schleife hinten und Schrift vorn) und `shirt_max_schwein.json` (T-Shirt mit
+Rundkragen, Aufdruck „MAX =“ und Schweinchengesicht vorn und hinten; Idee von bscjannis aus dem Discord).
 
 - **Koordinaten:** Meter ab der **Rumpfmitte**. Vorn ist -Z, oben +Y, rechts (aus Sicht der Figur) +X.
   Der Rumpf ist ein Quader x ±0.31, y ±0.35, z ±0.2; die Hüfte (Ansatz der Beine) liegt bei y -0.35,
