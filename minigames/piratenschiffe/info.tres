@@ -1,13 +1,22 @@
-[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="MinigameInfo" format=3]
 
 [ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="Ueberlaeufer"]
+script = ExtResource("2_mutation")
+id = "ueberlaeufer"
+title = "Überläufer"
+description = "Wer ein fremdes Schiff betritt, läuft sofort zu dessen Mannschaft über."
+chance = 15
+min_players = 4
 
 [resource]
 script = ExtResource("1_info")
 id = "piratenschiffe"
 title = "Piratenschiffe"
-description = "Lauft über euer großes Schiff: Steuer, Ausguck im Mast, Kanonen an beiden Seiten. Wessen Schiff sinkt, ist raus!"
-controls = "{move} laufen · {interact} Station nehmen/lassen · Steuer: {move} segeln · Kanone: Maus zielen, {primary} Feuer"
+description = "Segelt, schießt und entert: An Deck kämpft ihr mit dem Schwert. Die letzte Mannschaft am Leben gewinnt!"
+controls = "{move} laufen · {interact} Station · {primary} Schwert/Feuer · {aim} schubsen · {jump} an der Reling springen"
 scene_path = "res://minigames/piratenschiffe/piratenschiffe.tscn"
 supports_solo = false
 supports_teams = true
@@ -21,3 +30,4 @@ record = 1
 record_unit = "Treffer"
 record_max = 200.0
 max_duration = 190.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Ueberlaeufer")])

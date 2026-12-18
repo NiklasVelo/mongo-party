@@ -1880,7 +1880,9 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 ## Piratenschiffe
 
 Seeschlacht mit **großen Schiffen**, auf denen die Figuren frei herumlaufen (Umbau Task 2258, vorher
-kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern).
+kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern). Seit Task 2559 (Wunsch Niklas) mit
+Schwertkampf an Deck, Erobern, begehbaren Inseln, Sprung ins Wasser und tödlichen Volltreffern: **Gewertet
+wird je Mannschaft, nicht je Schiff.**
 
 - **Mannschaften:** 2 bis 12 Spieler (`minigames/piratenschiffe/`, `supports_solo = false`, bis 4 Teams
   „Die Rotbärte“, „Die Seeteufel“, „Die Krakenbande“, „Die Möwenschrecks“, `uneven_teams = true`). Jede
@@ -1906,8 +1908,32 @@ kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern).
     um die Breitseite, hoch/runter = Reichweite bis ca. 115 m; ein Ring auf dem Wasser und Punkte zeigen
     die Flugbahn), {primary} feuert. Danach lädt die Kanone 3 s nach (Anzeige unten rechts).
 - **Schaden:** Kugel 6, Rammen ab 3 m/s Annäherung 1,2 je m/s darüber (frontal mit voller Fahrt etwa 19) (beide Schiffe, höchstens alle
-  1,2 s je Paar). **Sinkt ein Schiff, ist die Mannschaft raus** (Figuren sinken mit, danach Zuschauen mit
-  {spectate_prev}/{spectate_next}).
+  1,2 s je Paar). **Sinkt ein Schiff, stirbt jeder, der darauf steht** (Figuren sinken mit); wer woanders
+  ist (drüben beim Entern, an Land), lebt weiter. Tote schauen zu ({spectate_prev}/{spectate_next}), es gibt
+  keinen Wiedereinstieg.
+- **Direkter Kanonentreffer:** Fliegt eine Kugel höchstens 1 m an der Körpermitte einer Figur vorbei
+  (`Rules.ball_hits_body`, `BALL_HIT_RADIUS`), ist die Figur sofort tot (zerplatzt), an Deck, im Ausguck und
+  an Land; die Kugel fliegt weiter (und trifft danach evtl. den Rumpf). Wer auf dem feuernden Schiff steht,
+  wird nicht getroffen. Gerechnet vom Server mit `body_point` (Deck ohne Schaukeln, Ausguck oben, Insel mit
+  Bodenhöhe).
+- **Schwertkampf:** Jeder trägt einen Säbel (Teil aus `moba_gear.gd`, nur frei an Deck oder an Land zu sehen).
+  {primary} frei an Deck oder an Land: Hieb auf den nächsten Gegner bis 2,2 m (`SWORD_RANGE`; wer im Ausguck
+  sitzt, wird am Fuß des Masts erwischt). Ein Hieb kostet ein Leben (`SWORD_HP` = 3, ♥ unten links), wirft
+  von der Station und sperrt 0,5 s Stationen und Sprünge (zurückschlagen geht); Abklingzeit 0,55 s. Beim dritten Hieb kippt die Figur um und
+  verschwindet nach 2,5 s. Mannschaftskameraden trifft man nicht. **Schubsen** liegt jetzt auf {aim}.
+- **Erobern:** Steht auf einem schwimmenden Schiff (lebend) nur noch **eine** Mannschaft und gehört es ihr
+  nicht, gehört es ihr ab sofort (`_server_captures`, `_rpc_captured`): Bordwand, Segelstreifen, Fahne und
+  Schild wechseln die Farbe (`Look.recolor`, Material wird getauscht, nicht geändert), Name wie die
+  Mannschaft. Eine Mannschaft kann so mehrere Schiffe haben; leere Schiffe behalten ihren Besitzer.
+- **Inseln und Wasser:** {jump} an der Reling (höchstens 0,35 m von der Deckkante, `Rules.at_rail`):
+  - liegt ein Schiff nah genug (siehe Entern), springt man hinüber (eigene Mannschaft geht vor);
+  - sonst, liegt der Inselrand höchstens 2,6 m weg (`ISLAND_REACH`), auf die Insel: Man landet ein Stück
+    hinter dem Strand und läuft dort frei (bis 95 % des Radius, nicht in den Leuchtturm; Bodenhöhe wie
+    gebaut, `Rules.island_ground`). Am Strand bringt {jump} einen zurück auf ein nahes Schiff
+    (`Rules.deck_spot_from`, Reichweite wie Entern, kein Haken nötig). An Land gibt es Schwert und Schubsen,
+    aber keine Stationen; gegen Volltreffer schützt die Insel nicht;
+  - sonst **ins Wasser**: Hechtsprung über die Reling, Platscher, tot (Hinweis unten „über Bord springen
+    (tot!)“, bewusst kein Schild über der Figur).
 - **Entern** (Task 2439, Wunsch Niklas):
   - **Enterhaken:** Berühren sich zwei Rümpfe (Rammen oder Längsseitsgehen), hängen die Schiffe 8 s
     aneinander (`Rules.HOOK_TIME`, jede neue Berührung frischt auf): beide höchstens 2 m/s, sie werden bis
@@ -1921,24 +1947,29 @@ kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern).
   - **Drüben:** Man läuft auf dem fremden Deck wie auf dem eigenen (die Figur hängt am fremden Schiff) und
     nimmt dort **freie Stationen**: das Steuer (das fremde Schiff lenken, Segel reffen), Kanonen, auch den Mast.
     Belegt blockiert man sie zugleich.
-  - **Schubsen:** Frei an Deck schubst {primary} den nächsten Gegner auf demselben Deck (bis 1,9 m, nicht im
+  - **Schubsen:** Frei an Deck (oder an Land) schubst {aim} den nächsten Gegner am selben Ort (bis 1,9 m, nicht im
     Ausguck, keine Kameraden): Er verliert seine Station, rutscht 2,2 m weg und kann 1,2 s keine Station nehmen
-    und nicht springen; Abklingzeit 0,9 s. Ein geschubster **Enterer fliegt zurück auf sein Schiff**, wenn es
+    und nicht springen; Abklingzeit 0,9 s. Ein geschubster **Enterer fliegt zurück auf ein Schiff seiner Mannschaft**, wenn eins
     noch nah ist. So vertreibt die Mannschaft Enterer, und Enterer holen den Steuermann vom Steuer.
-  - **Sinken:** Wer auf einem Schiff steht, wenn es sinkt, sinkt mit und ist raus (auch Enterer). Sinkt das
-    **eigene** Schiff, während man drüben ist, ist man **ebenfalls raus** (springt über Bord): Gewertet wird
-    je Schiff, ein Schiffbrüchiger hätte nichts mehr zu gewinnen und könnte nur noch Königsmacher spielen.
-    Das schwimmende Schiff eines mitgesunkenen Enterers kämpft ohne ihn weiter.
-  - Kanonentreffer aufs eigene Schiff (Enterer an fremder Kanone) zählen nicht für den Rekord.
-- **Ablauf und Wertung:** 3 Minuten (`max_duration` 190 s). Schwimmt nur noch ein Schiff, ist sofort
-  Schluss. Rangliste (`Rules.rank_value`): Schwimmende vor Versenkten, untereinander nach Restleben in
-  Prozent; Versenkte nach der Reihenfolge des Sinkens (zuletzt gesunken = besser). Team-Modus
+  - **Sinken:** Wer auf einem Schiff steht, wenn es sinkt, stirbt (auch Enterer). Sinkt das Schiff der
+    eigenen Mannschaft, während man drüben ist, lebt man weiter (seit Task 2559).
+  - Kanonentreffer auf Schiffe der eigenen Mannschaft (Enterer an fremder Kanone) zählen nicht für den Rekord.
+- **Mutation „Überläufer“** (15 %, ab 4 Spielern, `MUTATION_DEFECT`): Wer ein fremdes Schiff betritt
+  (Entern, vom Strand, zurückgeworfen), gehört sofort zu dessen Mannschaft (`_switch_crew`: Teamfarbe, neue
+  Kameraden, Meldung). Läuft der Letzte einer Mannschaft über, ist sie raus. Wertung: jeder zählt für die
+  Mannschaft, in der er am Ende ist (`make_ranking` je Spieler; im Team-Modus summiert das Framework je Team).
+- **Ablauf und Wertung:** 3 Minuten (`max_duration` 190 s). Eine Mannschaft ist raus, wenn keiner mehr lebt
+  (`_check_crews_out`, auf allen Rechnern aus denselben Ereignissen; wer im selben Ereignis ausscheidet, teilt
+  sich den Platz). Ist nur noch eine Mannschaft dabei, ist sofort Schluss. Rangliste (`Rules.rank_value` je
+  Mannschaft): Mannschaften mit Lebenden vor Ausgeschiedenen, untereinander nach dem Anteil Lebender, dann
+  nach dem heilsten eigenen Rumpf; Ausgeschiedene nach der Reihenfolge (zuletzt raus = besser). Team-Modus
   `make_team_ranking`, sonst teilt eine Mannschaft den Platz. Rekord: meiste Kanonentreffer eines Spielers.
-- **Hilfen im Spiel:** Startmeldung „Versenkt die anderen Schiffe! Wer sinkt, ist raus.“ mit Schiffsname
-  und Mannschaftsgröße (allein: „du bist allein an Bord“), beim ersten Mal drei Schritte (Laufen und
-  Stationen, Steuer und Mast, Kanonen und Wertung). In den ersten 30 s steht der nächste Schritt der
-  aktuellen Station unten. Erklärt werden der erste eigene Treffer, der Ausguck beim ersten Hochklettern
-  und das Alleinsegeln. Freie Stationen des eigenen Schiffs leuchten schwach, die in Reichweite hell,
+- **Hilfen im Spiel:** Startmeldung „Besiegt die anderen Mannschaften! Wer stirbt, ist raus.“ mit
+  Mannschaftsname und -größe (allein: „du bist allein an Bord“), beim ersten Mal drei Schritte (Laufen,
+  Stationen, Steuer und Mast; Kanonen, Sinken und Volltreffer; Schwert, Schubsen, Springen und Erobern). In
+  den ersten 30 s steht der nächste Schritt der aktuellen Station unten. Erklärt werden der erste eigene
+  Treffer, der Ausguck beim ersten Hochklettern, das Alleinsegeln, der erste Gegner an Bord (Schwert), die
+  Insel beim ersten Landgang und die Enterhaken (mit der Mutation: Überlaufen). Freie Stationen des eigenen Schiffs leuchten schwach, die in Reichweite hell,
   beim Übernehmen blitzt sie kurz auf.
 - **Netzwerk:** Der Server ist autoritativ für Schiffe (`Rules.step`, Kollision mit Inseln, Felsenrand
   und anderen Schiffen über je vier Kreise), Kugeln, Treffer, Sinken und wer an welcher Station steht
@@ -1951,7 +1982,11 @@ kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern).
   Schiffe, Deckpositionen und Ziele; die Schiffe laufen beim Client über den Netz-Sync (`RemoteMotion`,
   Standard Extrapolation, im Menü „Netz-Sync“ als „Piratenschiffe“). Kugeln fliegen auf allen Rechnern
   gleich (`Rules.ball_step`), Wasser und Inseln rechnet jeder selbst, Rumpftreffer meldet der Server.
-- **Bots** (`--bot`): Der Erste einer Mannschaft steuert (auf den nächsten Gegner zu, ab 110 m breitseits
+- **Bots** (`--bot`): Steht ein Gegner auf demselben Deck (oder derselben Insel), lassen sie ihre Station
+  los (der Steuermann erst, wenn er näher als 8 m ist), laufen hin und schlagen zu. Hängt das eigene Schiff
+  per Haken an einem fremden mit Leuten darauf, entern alle außer dem Ersten der Mannschaft an Bord. An
+  Land springen sie auf das nächste Schiff, sobald eins nah ist; ins Wasser springen sie nie. Auf Schiffe
+  mit eigenen Leuten darauf schießen sie nicht. Sonst: Der Erste einer Mannschaft steuert (auf den nächsten Gegner zu, ab 110 m breitseits
   drehen und 28 bis 55 m Abstand halten, Inseln und Rand umfahren), ab vier Mann sitzt der Dritte im
   Ausguck, alle anderen laufen zu einer Kanone auf der Seite des nächsten Gegners (wechseln die Seite,
   wenn er auf die andere zieht), zielen mit Vorhalt und feuern. Allein: am Steuer, bis ein Gegner
@@ -1960,16 +1995,20 @@ kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern).
   Karte, Fahrphysik, Inseln, Rammen, Deck und Stationen mit Leuchten und Hinweisen, Steuer nur am Steuer,
   Mast und Sicht, Kanonen mit Nachladen, Treffer, Sinken = raus, Ende beim letzten Schiff und nach Zeit,
   Verlassen, Bots, ein Allein-Bot spielt selbst, 12 Spieler in allen Aufteilungen, Entern: Haken und
-  Fenster, Reichweite an der Reling, Haften am fremden Deck, fremdes Steuer, Schubsen, Zurück, Sinken mit Enterern) und über das Netz
+  Fenster, Reichweite an der Reling, Haften am fremden Deck, fremdes Steuer, Schubsen, Zurück, Sinken mit
+  Enterern; Schwertkampf, Erobern, Inseln, Sprung ins Wasser, Volltreffer an Deck/im Ausguck/an Land,
+  „Überläufer“, Bots kämpfen und springen nie ins Wasser) und über das Netz
   `tools/piratenschiffe_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: dieselben Mannschaften,
-  gleich viele besetzte Stationen, Schüsse, Treffer und versenkte Schiffe, derselbe Endstand; es muss
+  gleich viele besetzte Stationen, Schüsse, Treffer, versenkte Schiffe, Tote und Eroberungen, derselbe Endstand; es muss
   gelaufen, geschossen und getroffen werden).
-- **Entern im Netz:** Jeder Spieler hat `home` (Mannschaft, Wertung) und `ship` (Deck, auf dem er steht). Der
-  Server verhakt (`_rpc_hook`, zuverlässig), prüft Sprung (`_rpc_board`: Fenster, Abstand zur Reling, frei an
-  Deck) und Schubser (`_rpc_shove`) und meldet `_rpc_boarded` / `_rpc_shoved` an alle; die Figur hängt dann
-  am anderen Schiffskörper. `_rpc_walk` und der Zustand tragen das Schiff mit, damit eine verspätete
-  Deckposition vom alten Schiff nicht aufs neue übertragen wird. Bots entern nicht selbst, schubsen Enterer
-  von ihrem Deck, wenn sie gerade frei an Deck stehen, und springen zurück, falls sie doch drüben landen.
+- **Entern, Kampf und Inseln im Netz:** Mannschaften stehen in `_crews` (`members`, `name`, `color`, `out`),
+  Schiffe haben `owner`. Jeder Spieler hat `home` (Mannschaft) und `ship` (Deck, auf dem er steht; -1 an
+  Land, dann `island`, und `deck` ist dort ein Weltpunkt x/z). Der Server verhakt (`_rpc_hook`), prüft
+  Sprünge (`_rpc_jump(Art, Index)`: Schiff, Insel oder Wasser, mit 0,8 m Spielraum), Schubser
+  (`_rpc_shove`) und Hiebe (`_rpc_strike`) und meldet `_rpc_boarded` / `_rpc_landed` / `_rpc_shoved` /
+  `_rpc_struck` / `_rpc_killed` / `_rpc_captured` an alle (zuverlässig); die Figur hängt am Schiffskörper bzw.
+  an der Welt. `_rpc_walk` und der Zustand tragen den Ort als eine Zahl mit (Schiff oder `ISLAND_PLACE` +
+  Insel), damit eine verspätete Position vom alten Ort nicht an den neuen übertragen wird.
 
 ## Liga der Mongos
 
