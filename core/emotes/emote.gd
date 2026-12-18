@@ -5,7 +5,7 @@ extends RefCounted
 const MAX_ID_LENGTH := 32
 ## Bewegliche Teile -> Anzahl der Werte (Winkel in Grad, height in Metern)
 const JOINTS := { "arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1 }
-const EFFECTS: Array[String] = ["", "tears", "confetti", "pee"]
+const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop"]
 const MAX_HAND_TEXT := 3
 const MIN_DURATION := 1.0
 const MAX_DURATION := 5.0
