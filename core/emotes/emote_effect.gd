@@ -1,9 +1,11 @@
 extends CPUParticles3D
-## Teilchen zu einem Emote: "tears" (Tränen), "confetti", "pee" (Strahl) oder "poop" (Schweißtropfen,
-## dann ein Haufen, siehe emote_heap.gd). Nur Optik.
+## Teilchen zu einem Emote: "tears" (Tränen), "confetti", "pee" (Strahl), "poop" (Schweißtropfen,
+## dann ein Haufen, siehe emote_heap.gd) oder "cigarette" (Rauch aus dem Mund; Zigarette, Feuerzeug
+## und Kippe in emote_cigarette.gd und emote_butt.gd). Nur Optik.
 ## Material wie in shader_warmup.gd (unshaded, Vertex-Farbe), also ohne Ruckler beim ersten Mal.
 
 const EmoteHeap := preload("res://core/emotes/emote_heap.gd")
+const EmoteCigarette := preload("res://core/emotes/emote_cigarette.gd")
 ## "poop": So lange nach dem Start des Emotes liegt der Haufen (Figur hockt da am tiefsten).
 const HEAP_AT := 3.0
 
@@ -11,6 +13,9 @@ static var _material: StandardMaterial3D
 
 var _sound: AudioStreamPlayer3D
 var _kind := ""
+## "cigarette": Zigarette, Feuerzeug, Kippe und Zeitplan
+var _cigarette: EmoteCigarette
+var _time := 0.0
 
 
 static func make(kind: String) -> CPUParticles3D:
@@ -31,6 +36,9 @@ func _ready() -> void:
 	if _kind == "poop":
 		get_tree().create_timer(HEAP_AT - EmoteHeap.SOUND_LEAD).timeout.connect(_poop_sound)
 		get_tree().create_timer(HEAP_AT).timeout.connect(_poop_drop)
+	if _kind == "cigarette" and get_parent() is Node3D:
+		_cigarette = EmoteCigarette.new()
+		_cigarette.setup(get_parent(), self, _material)
 	# Plätschern für alle in der Nähe (jeder Client spielt das Emote selbst ab)
 	# (Sfx per load: tools/emote_test.gd läuft ohne Autoloads und darf Sfx nicht mitkompilieren.)
 	# Am Elternknoten (der Figur), nicht an den Teilchen: Die Kinder hier sind nur Teilchen.
@@ -46,8 +54,16 @@ func _ready() -> void:
 				(child as CPUParticles3D).emitting = true
 
 
+func _process(delta: float) -> void:
+	if _cigarette:
+		_time += delta
+		_cigarette.update(_time)
+
+
 func _build(kind: String) -> Mesh:
 	local_coords = false
+	if kind == "cigarette":
+		return _build_exhale()
 	if kind == "tears":
 		# Zwei Fontänen aus den Augen
 		position = Vector3(0, 1.67, -0.32)
@@ -164,6 +180,34 @@ func _build_pee() -> Mesh:
 	return _drop(0.03)
 
 
+## Rauch aus dem Mund: graue Wölkchen nach vorn oben, die wachsen und vergehen. Ein- und
+## ausgeschaltet von emote_cigarette.gd (beim Ausatmen).
+func _build_exhale() -> Mesh:
+	emitting = false
+	position = EmoteCigarette.MOUTH
+	amount = 24
+	lifetime = 1.5
+	direction = Vector3(0, 0.3, -1)
+	spread = 14.0
+	initial_velocity_min = 0.7
+	initial_velocity_max = 1.1
+	damping_min = 0.6
+	damping_max = 0.9
+	gravity = Vector3(0, 0.35, 0)
+	emission_shape = EMISSION_SHAPE_SPHERE
+	emission_sphere_radius = 0.03
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(0.9, 0.9, 0.92), Color(0.62, 0.63, 0.66)])
+	color_ramp = ramp
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.3))
+	grow.add_point(Vector2(0.5, 1.0))
+	grow.add_point(Vector2(1.0, 0.0))
+	scale_amount_curve = grow
+	var puff := _drop(0.06)
+	return puff
+
+
 func _child_particles(pos: Vector3, tint: Color) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.local_coords = false
@@ -199,6 +243,9 @@ func _poop_drop() -> void:
 ## Keine neuen Teilchen mehr; verschwindet, wenn die letzten weg sind.
 func fade_out() -> void:
 	emitting = false
+	if _cigarette:
+		_cigarette.clear()
+		_cigarette = null
 	if _sound:
 		_sound.stop()
 		_sound.queue_free()

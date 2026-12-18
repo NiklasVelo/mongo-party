@@ -98,7 +98,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (Mausrad im offenen Rad). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
 | `duration` | Dauer in Sekunden (1 bis 5) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
-| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote) oder `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten), darf fehlen |
+| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten), darf fehlen |
 | `pose` | die Bewegung, siehe unten |
 
 ### Die Bewegung (`pose`)
@@ -130,6 +130,7 @@ Körperteile, die fehlen, bleiben ruhig.
 | Auf der Figur abspielen | `Character.play_emote()`, in Minispielen automatisch über `setup_for_player()` |
 | Tränen, Konfetti, Strahl, Schweiß | `core/emotes/emote_effect.gd` |
 | Haufen (Emote „Haufen“) | `core/emotes/emote_heap.gd`, Sound `assets/sounds/haufen.wav` aus `tools/sounds_erzeugen.py` |
+| Zigarette und Kippe (Emote „Rauchen“) | `core/emotes/emote_cigarette.gd`, `emote_butt.gd`, Sound `assets/sounds/feuerzeug.wav` aus `tools/sounds_erzeugen.py` |
 | Netzwerk | `NetworkManager`, Abschnitt „Emotes“ |
 | Wann erlaubt | `GameManager.emotes_allowed()` |
 | Auswahlrad, Tasten | `ui/emote_wheel.gd`, Aktion `emote_menu` in `project.godot` |
@@ -152,6 +153,17 @@ Körperteile, die fehlen, bleiben ruhig.
   (Hocke, Sound, Lebensdauer, Obergrenzen) und `tools/emote_haufen_sicht_test.tscn`
   (Sichtbarkeit per Strahlen von Lobby-, Third-Person- und Frontkamera, jeder Rechner legt
   seinen Haufen, Szenenwechsel, Abstand).
+- Rauchen (`cigarette`): Die Figur zündet sich mit einem Feuerzeug (Funken, kleine Flamme, Ton
+  `feuerzeug` an der Figur) eine Zigarette an, nimmt drei Züge (Glut glüht hell auf, dünner Rauchfaden
+  von der Glut) und bläst dazwischen dreimal Rauch aus, dann schnippt sie die Kippe nach vorn weg. Die
+  Kippe fliegt im Bogen, sprüht beim Aufprall ein paar Funken, liegt 6 s glimmend mit Rauchfaden am
+  Boden und schrumpft in 1 s weg. Der Zeitplan steht in `emote_cigarette.gd` (`PUFFS`, `EXHALES`,
+  `THROW_AT`) und passt zu den Haltepunkten in `rauchen.json`: **beide zusammen ändern**. Die Lage
+  der Zigarette in der Faust (`HOLD_AT`, `HOLD`) ist aus der Zug-Haltung ausgerechnet; der Test prüft,
+  dass der Filter dann an den Lippen liegt. Die Kippe hängt wie der Haufen in der Welt (kein Körper,
+  keine Kollision), die Bodenhöhe am Landepunkt kommt aus einem Strahl (ohne den Körper der Figur),
+  höchstens 3 je Figur und 24 insgesamt. Abbruch vor dem Wurf: Zigarette und Feuerzeug sind sofort
+  weg, keine Kippe. Test: `tools/emote_rauchen_test.tscn`.
 - Nur für einen Abschnitt erlauben: `Minigame.emotes_allowed_now(id)` überschreiben (Royale: nur im Flugzeug).
 - Neues Minispiel: In seiner `info.tres` schaltet `emotes_while_playing = true` Emotes während des
   Spiels frei. Nur, wo sie niemanden verraten (Verstecken) oder verdecken (Schießspiele) und T und
