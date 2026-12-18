@@ -101,6 +101,26 @@ const SHOVE_PUSH := 2.2
 const SHOVE_STUN := 1.2
 const SHOVE_COOLDOWN := 0.9
 
+# Schwertkampf, Inseln, Wasser
+## Leben einer Figur in Schwerthieben; ein Hieb wirft auch von der Station und sperrt kurz (s) Stationen
+## und Sprünge (zurückschlagen geht).
+const SWORD_HP := 3
+const SWORD_RANGE := 2.2
+const SWORD_COOLDOWN := 0.55
+const SWORD_STUN := 0.5
+## Direkter Kanonentreffer: so nah (m) muss die Kugel an der Körpermitte vorbeifliegen (tötet sofort).
+const BALL_HIT_RADIUS := 1.0
+## Höhe der Körpermitte über den Füßen
+const BODY_MID := 0.9
+## Von der Reling auf eine Insel springen: so weit (m) darf der Inselrand höchstens weg sein
+const ISLAND_REACH := 2.6
+## Begehbarer Anteil des Inselradius (außen ist der Strand schon unter Wasser) und Abstand zum
+## Leuchtturm in der Mitte der großen Insel
+const ISLAND_WALK := 0.95
+const LIGHTHOUSE_CLEAR := 2.8
+## Ins Wasser springen geht nur ganz an der Reling (so weit, m, von der Deckkante)
+const RAIL_ZONE := 0.35
+
 enum Kind { HELM, MAST, CANNON }
 ## Stationen auf jedem Schiff: Steuer hinten, Mast mittig, je drei Kanonen an jeder Bordwand.
 ## side: -1 Steuerbord (rechts, +X), +1 Backbord (links, -X); pos: wo man steht (lokal, Deckhöhe).
@@ -292,17 +312,7 @@ static func hull_gap(a_pos: Vector3, a_yaw: float, b_pos: Vector3, b_yaw: float)
 ## Vector2.INF, wenn das fremde Deck weiter als reach entfernt ist.
 static func board_spot(from_pos: Vector3, from_yaw: float, deck: Vector2, to_pos: Vector3, to_yaw: float,
 		reach := BOARD_REACH) -> Vector2:
-	var world := to_world(from_pos, from_yaw, Vector3(deck.x, DECK_Y, deck.y))
-	var local := to_local(to_pos, to_yaw, world)
-	var p := Vector2(local.x, local.z)
-	var edge := clamp_deck(p)
-	if p.distance_to(edge) > reach:
-		return Vector2.INF
-	# Nicht genau auf der Reling landen, sondern ein Stück weiter innen
-	var inward := Vector2(0, edge.y) - edge
-	if inward.length() > 1.0:
-		edge += inward.normalized() * 0.8
-	return clamp_deck(edge)
+	return deck_spot_from(to_world(from_pos, from_yaw, Vector3(deck.x, DECK_Y, deck.y)), to_pos, to_yaw, reach)
 
 
 ## Schaden durch Rammen bei dieser Annäherung (m/s).
@@ -502,12 +512,90 @@ static func max_range() -> float:
 	return cos(MAX_PITCH) * BALL_SPEED * flight_time(MUZZLE_Y, MAX_PITCH)
 
 
+# --- Inseln, Reling, Treffer auf Figuren -------------------------------------------------
+
+## Bodenhöhe einer Insel (Radius radius) im Abstand d von ihrer Mitte, wie schiff_look.gd sie baut:
+## Sandstrand (flach, außen abfallend), Wiese, Kuppe.
+static func island_ground(d: float, radius: float) -> float:
+	var h := ISLAND_HEIGHT
+	if d >= radius * 0.92:
+		return 0.7 - (d - radius * 0.92) / (radius * 0.08 + 1.2) * 2.2
+	if d >= radius * 0.88:
+		return 0.7
+	if d >= radius * 0.45:
+		return 0.7 + h * 0.6 * (radius * 0.88 - d) / (radius * 0.43)
+	if d >= radius * 0.12:
+		return 0.7 + h * 0.6 + h * 0.4 * (radius * 0.45 - d) / (radius * 0.33)
+	return 0.7 + h
+
+
+## Punkt (Welt x/z) auf den begehbaren Teil der Insel holen (nicht ins Wasser, nicht in den Leuchtturm).
+static func clamp_island(p: Vector2, island: Array) -> Vector2:
+	var c: Vector2 = island[0]
+	var r: float = island[1]
+	if not p.is_finite():
+		return c + Vector2(0, r * 0.7)
+	var off := p - c
+	var d := off.length()
+	var dir := off / d if d > 0.01 else Vector2.DOWN
+	var inner := LIGHTHOUSE_CLEAR if r >= CENTER_ISLAND else 0.0
+	return c + dir * clampf(d, inner, r * ISLAND_WALK)
+
+
+## Welt-Höhe der Füße auf der Insel.
+static func island_height(p: Vector2, island: Array) -> float:
+	return island_ground(p.distance_to(island[0]), island[1])
+
+
+## Steht man an Deckpunkt p (lokal) direkt an der Reling (oder am Bug/Heck)?
+static func at_rail(p: Vector2) -> bool:
+	var z := clampf(p.y, DECK_FRONT, DECK_BACK)
+	return absf(p.x) >= deck_half_width(z) - RAIL_ZONE or p.y <= DECK_FRONT + RAIL_ZONE or p.y >= DECK_BACK - RAIL_ZONE
+
+
+## Von der Reling auf eine Insel: Landepunkt (Welt x/z) auf der Insel, oder Vector2.INF, wenn keine
+## Insel nah genug ist. Liefert [Insel-Index, Landepunkt].
+static func island_spot(world: Vector3, island_list: Array, reach := ISLAND_REACH) -> Array:
+	var flat := Vector2(world.x, world.z)
+	for k in island_list.size():
+		var island: Array = island_list[k]
+		var c: Vector2 = island[0]
+		var r: float = island[1]
+		var d := flat.distance_to(c)
+		if d - r > reach:
+			continue
+		# Ein Stück hinter dem Strand landen
+		var dir := (flat - c) / maxf(d, 0.01)
+		return [k, clamp_island(c + dir * minf(d, r * ISLAND_WALK - 1.2), island)]
+	return [-1, Vector2.INF]
+
+
+## Von einem Weltpunkt (z. B. Strand) auf das Deck eines Schiffs: Deckpunkt dort oder Vector2.INF.
+static func deck_spot_from(world: Vector3, to_pos: Vector3, to_yaw: float, reach := BOARD_REACH) -> Vector2:
+	var local := to_local(to_pos, to_yaw, world)
+	var p := Vector2(local.x, local.z)
+	var edge := clamp_deck(p)
+	if p.distance_to(edge) > reach:
+		return Vector2.INF
+	var inward := Vector2(0, edge.y) - edge
+	if inward.length() > 1.0:
+		edge += inward.normalized() * 0.8
+	return clamp_deck(edge)
+
+
+## Fliegt eine Kugel auf dem Stück from → to direkt durch eine Figur, deren Körpermitte bei body liegt?
+static func ball_hits_body(from: Vector3, to: Vector3, body: Vector3) -> bool:
+	return Geometry3D.get_closest_point_to_segment(body, from, to).distance_to(body) <= BALL_HIT_RADIUS
+
+
 # --- Wertung ------------------------------------------------------------------------------
 
-## Wert eines Schiffs für die Rangliste (höher = besser): Wer schwimmt, liegt vor allen
-## Versenkten und untereinander nach Restleben (in Prozent, auf eine Stelle); Versenkte nach der
-## Reihenfolge des Sinkens (zuletzt gesunken = besser). sunk_order: -1 schwimmt, sonst 0, 1, 2 …
-static func rank_value(hp: float, max_hp_value: float, sunk_order: int) -> float:
-	if sunk_order >= 0:
-		return float(sunk_order + 1)
-	return 1000.0 + roundf(clampf(hp / maxf(max_hp_value, 1.0), 0.0, 1.0) * 1000.0) / 10.0
+## Wert einer Mannschaft für die Rangliste (höher = besser): Wer noch Leute hat, liegt vor allen
+## Ausgeschiedenen, untereinander nach dem Anteil Lebender (ganze Prozent), dann nach dem heilsten
+## eigenen Rumpf (Prozent, auf eine Stelle; 0 ohne Schiff). Ausgeschiedene nach der Reihenfolge
+## (zuletzt ausgeschieden = besser). out_order: -1 noch dabei, sonst 0, 1, 2 …
+static func rank_value(alive_share: float, hull_share: float, out_order: int) -> float:
+	if out_order >= 0:
+		return float(out_order + 1)
+	return 1000.0 + roundf(clampf(alive_share, 0.0, 1.0) * 100.0) * 1000.0 \
+			+ roundf(clampf(hull_share, 0.0, 1.0) * 1000.0) / 10.0

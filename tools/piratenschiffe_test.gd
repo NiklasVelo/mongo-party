@@ -8,7 +8,9 @@ extends Node
 ## Kanone, Nachladen, Schwenkbereich), Treffer, Sinken = raus, Ende bei einem Schiff, Wertung (Sinkreihenfolge,
 ## Restleben), Hinweise und Leuchten, Verlassen, Bots (Steuer, Kanone, Alleinsegler), zwölf Spieler,
 ## Entern (Haken und Fenster, Reichweite an der Reling, Haften am fremden Deck, fremde Stationen, Schubsen,
-## Zurückspringen, Sinken mit Enterern).
+## Zurückspringen, Sinken mit Enterern), Schwertkampf (Hiebe, Tod, kein Wiedereinstieg), Erobern, Mannschaft
+## raus erst ohne Lebende, Inseln (Sprung hin und zurück, Laufen an Land), Sprung ins Wasser, direkte
+## Kanonentreffer an Deck und an Land, Mutation „Überläufer“, Bots kämpfen an Deck und springen nie ins Wasser.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
@@ -16,7 +18,7 @@ const GameScene := preload("res://minigames/piratenschiffe/piratenschiffe.tscn")
 const Game := preload("res://minigames/piratenschiffe/piratenschiffe.gd")
 const Rules := preload("res://minigames/piratenschiffe/schiff_rules.gd")
 const PLAYERS := 12
-const STEPS := 17
+const STEPS := 23
 
 var _failed := 0
 var _checks := 0
@@ -47,6 +49,12 @@ func _ready() -> void:
 	await _test_leaving()
 	await _test_boarding()
 	await _test_boarding_sinking()
+	await _test_sword()
+	await _test_capture_and_islands()
+	await _test_water()
+	await _test_cannon_kills()
+	await _test_defector()
+	await _test_bot_sword()
 	await _test_bots()
 	await _test_bot_battle()
 	await _test_twelve()
@@ -69,9 +77,10 @@ func _frames(count: int) -> void:
 
 
 ## Neue Runde (Spieler 1 = lokal), gleich im Kampf.
-func _start(count: int, p_teams: Array = []) -> Game:
+func _start(count: int, p_teams: Array = [], mutation := "") -> Game:
 	_ranking = []
 	var game: Game = GameScene.instantiate()
+	game.mutation = mutation
 	for id in range(1, count + 1):
 		game.players.append(id)
 	game.teams = p_teams
@@ -258,11 +267,24 @@ func _test_ballistics() -> void:
 	_check(not Rules.aim_allowed(PI / 2.0, 1.2, 1) and not Rules.aim_allowed(NAN, 0.2, 1), "unmögliches Ziel erlaubt")
 	var right := Rules.muzzle(Vector3.ZERO, 0.0, Rules.cannons_on(-1)[0])
 	_check(right.x > 3.0 and Rules.ball_velocity(0.0, -PI / 2.0, 0.1).x > 30.0, "Steuerbord ist nicht rechts")
-	# Wertung: Schwimmende vor Versenkten, später gesunken vor früher gesunken, mehr Leben vor weniger
-	_check(Rules.rank_value(1.0, 100.0, -1) > Rules.rank_value(100.0, 100.0, 3), "Versenkte vor Schwimmenden")
-	_check(Rules.rank_value(0.0, 100.0, 1) > Rules.rank_value(0.0, 100.0, 0), "früher gesunken liegt vorn")
-	_check(Rules.rank_value(80.0, 100.0, -1) > Rules.rank_value(40.0, 100.0, -1), "Restleben zählt nicht")
-	_check(Rules.rank_value(50.0, 100.0, -1) == Rules.rank_value(100.0, 200.0, -1), "Restleben nicht anteilig")
+	# Wertung: wer noch Leute hat vor Ausgeschiedenen, später raus vor früher raus, mehr Lebende vor
+	# weniger, dann der heilere Rumpf
+	_check(Rules.rank_value(0.1, 0.0, -1) > Rules.rank_value(1.0, 1.0, 3), "Ausgeschiedene vor Mannschaften mit Leuten")
+	_check(Rules.rank_value(0.0, 0.0, 1) > Rules.rank_value(0.0, 0.0, 0), "früher raus liegt vorn")
+	_check(Rules.rank_value(1.0, 0.1, -1) > Rules.rank_value(0.5, 1.0, -1), "Lebende zählen nicht vor dem Rumpf")
+	_check(Rules.rank_value(1.0, 0.8, -1) > Rules.rank_value(1.0, 0.4, -1), "Restleben zählt nicht")
+	# Inseln: Boden wie gebaut, begehbar nur bis kurz vor dem Wasser, Leuchtturm frei
+	var isle: Array = [Vector2(10, 0), 12.0]
+	_check(Rules.island_ground(0.0, 12.0) > Rules.island_ground(6.0, 12.0) and Rules.island_ground(6.0, 12.0) > 0.6,
+			"Inselboden steigt nicht zur Mitte")
+	_check(Rules.island_height(Rules.clamp_island(Vector2(40, 0), isle), isle) > 0.0, "Inselrand unter Wasser")
+	_check(Rules.clamp_island(Vector2(40, 0), isle).distance_to(Vector2(10, 0)) <= 12.0 * Rules.ISLAND_WALK + 0.01, "Insel ohne Rand")
+	var big: Array = [Vector2.ZERO, Rules.CENTER_ISLAND]
+	_check(Rules.clamp_island(Vector2(0.5, 0), big).length() >= Rules.LIGHTHOUSE_CLEAR - 0.01, "Figur steht im Leuchtturm")
+	_check(Rules.at_rail(Vector2(3.0, 0)) and not Rules.at_rail(Vector2(0, 3.0)), "Reling falsch erkannt")
+	# Direkter Treffer: nur nah an der Körpermitte
+	_check(Rules.ball_hits_body(Vector3(-2, 1, 0), Vector3(2, 1, 0), Vector3(0, 1.3, 0)), "Kugel fliegt durch die Figur")
+	_check(not Rules.ball_hits_body(Vector3(-2, 1, 0), Vector3(2, 1, 0), Vector3(0, 1, 2.5)), "Kugel trifft auf 2,5 m")
 	_done.append("ballistics")
 
 
@@ -412,7 +434,8 @@ func _test_sinking() -> void:
 	game._ships[1]["hp"] = Rules.BALL_DAMAGE * 0.5
 	game._server_damage(1, Rules.BALL_DAMAGE, 0, 1, Vector3(-40, 1, 100), 99)
 	_check(int(game._ships[1]["sunk"]) == 0, "Schiff sinkt nicht")
-	_check(not game._people[3]["alive"] and not game._people[4]["alive"], "Mannschaft nicht raus")
+	_check(not game._people[3]["alive"] and not game._people[4]["alive"], "Mannschaft an Bord sinkt nicht mit")
+	_check(String(game._people[4]["death"]) == "sinken" and int(game._crews[1]["out"]) == 0, "Mannschaft nicht raus")
 	_check(game._people[3]["station"] == -1, "Versenkter steht noch am Steuer")
 	_check(game._state == Game.State.FIGHT, "Spiel endet, obwohl noch zwei Schiffe schwimmen")
 	game._people[3]["deck"] = Rules.station_spot(Rules.HELM)
@@ -427,7 +450,7 @@ func _test_sinking() -> void:
 	game._finish_game()
 	_check(_ranking.size() == 3 and _ranking[0] == [1, 2] and _ranking[1] == [5, 6] and _ranking[2] == [3, 4],
 			"Rangliste nicht nach Sinkreihenfolge: %s" % [_ranking])
-	_check(game._center_label.text.contains("letztes Schiff"), "Siegtext falsch: %s" % game._center_label.text)
+	_check(game._center_label.text.contains("letzte Mannschaft"), "Siegtext falsch: %s" % game._center_label.text)
 	game.free()
 	_done.append("sinking")
 
@@ -436,7 +459,7 @@ func _test_timeout() -> void:
 	# Nach drei Minuten zählt das Restleben (anteilig)
 	var game := _start(3)
 	await _frames(1)
-	_check(game._ships.size() == 3 and game._ships[0]["crew"] == [1], "3 Spieler segeln nicht allein")
+	_check(game._ships.size() == 3 and game._crews[0]["members"] == [1], "3 Spieler segeln nicht allein")
 	_check(game._ships[0]["name"] == "Spieler 1", "Einzelschiff trägt nicht den Spielernamen")
 	game._ships[0]["hp"] = float(game._ships[0]["max_hp"]) * 0.3
 	game._ships[1]["hp"] = float(game._ships[1]["max_hp"]) * 0.9
@@ -459,7 +482,7 @@ func _test_leaving() -> void:
 	_check(_man(game, 2, Rules.HELM), "Steuer nicht erreichbar")
 	game.on_player_left(2)
 	await _frames(1)
-	_check(game._ships[0]["crew"] == [1] and game.occupant(0, Rules.HELM) == -1, "Steuer bleibt besetzt")
+	_check(game._crews[0]["members"] == [1] and game.occupant(0, Rules.HELM) == -1, "Steuer bleibt besetzt")
 	_check(game.find_children("*", "Character", true, false).size() == 3, "Figur bleibt")
 	_check(_man(game, 1, Rules.HELM), "Steuer nach dem Verlassen nicht frei")
 	game._ships[1]["hp"] = 10.0
@@ -488,7 +511,7 @@ func _test_boarding() -> void:
 	_run(game, 0.1)
 	_check(not game.can_board(0, 1) and not game._server_board(1, 1), "Entern über 30 m")
 	game._local_tick(0.016)
-	_check(game._board_target == -1, "Entern angeboten, obwohl die Schiffe weit weg sind")
+	_check(game._jump.is_empty() or int(game._jump[0]) == Game.JUMP_WATER, "Entern angeboten, obwohl die Schiffe weit weg sind")
 	# Längsseits gehen: Rümpfe berühren sich, Haken greifen
 	_put(game, 1, Vector3(6.4, 0, 100), 0.0)
 	_run(game, 0.1)
@@ -511,13 +534,13 @@ func _test_boarding() -> void:
 	game._people[1]["deck"] = Vector2(0, 3.0)
 	game._local_tick(0.016)
 	game._update_hud(0.016)
-	_check(game._board_target == -1, "Entern mitten vom Deck aus")
+	_check(game._jump.is_empty(), "Entern mitten vom Deck aus")
 	_check(game._hint_label.text.contains("Enterhaken"), "kein Hinweis auf die Haken: %s" % game._hint_label.text)
 	game._people[1]["deck"] = Vector2(3.0, 0)
 	game._local_tick(0.016)
 	game._update_visuals(0.016)
 	game._update_hud(0.016)
-	_check(game._board_target == 1, "Entern an der Reling nicht angeboten")
+	_check(game._jump.size() == 3 and int(game._jump[0]) == Game.JUMP_SHIP and int(game._jump[1]) == 1, "Entern an der Reling nicht angeboten")
 	_check(game._hint_label.text.contains("Entern"), "Hinweis nennt das Entern nicht: %s" % game._hint_label.text)
 	var prompt: Label3D = game._ships[0]["look"]["prompt"]
 	_check(prompt.visible and prompt.text.contains("Entern"), "kein Schild „Entern“: %s" % prompt.text)
@@ -525,7 +548,7 @@ func _test_boarding() -> void:
 	# Hinüberspringen (über die Taste): Figur hängt jetzt am fremden Schiff
 	NetworkManager._last_requests.clear()
 	game._use_cooldown = 0.0
-	_check(game._try_board(), "Taste springt nicht")
+	_check(game._try_jump(), "Taste springt nicht")
 	var me: Dictionary = game._people[1]
 	_check(int(me["ship"]) == 1 and int(me["home"]) == 0, "nicht auf dem fremden Schiff")
 	_check(game.event_counts["entern"] == 1, "Entern nicht gezählt")
@@ -592,21 +615,24 @@ func _test_boarding() -> void:
 	_check(absf(alongside - Rules.HOOK_GAP) < 0.15, "verhakte Schiffe liegen nicht längsseits (Spalt %.2f)" % alongside)
 	_run(game, Rules.HOOK_TIME)
 	_check(game._hooks.is_empty(), "Haken lösen sich nicht")
-	# Bots entern nicht selbst, springen aber zurück, wenn sie drüben stehen
+	# Ein Bot, der drüben bei Gegnern landet, lässt alles stehen und kämpft
 	game._bot = true
 	game._people[1]["deck"] = Vector2(3.0, 0)
 	game._on_board(1, 1, -2.4, 0.0)
+	game._people[3]["deck"] = Vector2(-1.0, 0.0)
+	game._people[4]["deck"] = Vector2(0.0, 6.0)
 	NetworkManager._last_requests.clear()
+	game._sword_cool.clear()
 	game._use_cooldown = 0.0
 	game._bot_think = 0.0
 	game._local_tick(0.016)
-	_check(int(me["ship"]) == 0, "Bot springt nicht zurück")
+	_check(int(game._people[3]["hp"]) == Rules.SWORD_HP - 1, "Bot schlägt den Gegner neben sich nicht")
 	game.free()
 	_done.append("entern")
 
 
-## Sinken mit Enterern: Wer auf einem sinkenden Schiff steht, sinkt mit; wessen Schiff sinkt, ist raus,
-## auch wenn er gerade drüben ist (und springt über Bord).
+## Sinken mit Enterern: Wer auf einem sinkenden Schiff steht, stirbt; wer woanders ist, lebt weiter, auch
+## wenn das Schiff seiner Mannschaft sinkt. Raus ist eine Mannschaft erst ohne Lebende.
 func _test_boarding_sinking() -> void:
 	var game := _start(6, [[1, 2], [3, 4], [5, 6]])
 	await _frames(1)
@@ -622,29 +648,350 @@ func _test_boarding_sinking() -> void:
 	game._ships[1]["hp"] = 1.0
 	game._server_damage(1, Rules.BALL_DAMAGE, 0, 2, Vector3(7, 1, 100), 90)
 	_check(not game._people[1]["alive"], "Enterer sinkt nicht mit dem fremden Schiff")
-	_check(not game._people[3]["alive"] and not game._people[4]["alive"], "Mannschaft des versenkten Schiffs nicht raus")
+	_check(not game._people[3]["alive"] and not game._people[4]["alive"], "Mannschaft des versenkten Schiffs lebt")
+	_check(int(game._crews[1]["out"]) == 0 and int(game._crews[0]["out"]) == -1, "falsche Mannschaft raus")
 	_check(game._people[2]["alive"] and game._people[5]["alive"], "Unbeteiligte raus")
-	_check(game._state == Game.State.FIGHT, "Spiel endet, obwohl noch zwei Schiffe schwimmen")
+	_check(game._state == Game.State.FIGHT, "Spiel endet, obwohl noch zwei Mannschaften leben")
 	for i in 30:
 		game._place_character(1, 1.0 / 60.0)
 	_check((game._people[1]["character"] as Character).visible, "mitgesunkene Figur sofort weg")
-	_check(game._spectate == 0, "nach dem Mitsinken nicht beim eigenen Schiff zugeschaut")
-	# Das eigene Schiff von Spieler 5 sinkt, während er drüben an der Kanone steht: raus, springt über Bord
+	_check(game._spectate == 0 or game._spectate == 2, "nach dem Mitsinken nicht bei einem schwimmenden Schiff zugeschaut")
+	# Das Schiff von Spieler 5 sinkt, während er drüben an der Kanone steht: er lebt weiter
 	game._ships[2]["hp"] = 1.0
 	game._server_damage(2, Rules.BALL_DAMAGE, 0, 2, Vector3(-7, 1, 100), 91)
 	var five: Dictionary = game._people[5]
-	_check(not five["alive"] and int(five["station"]) == -1, "Enterer bleibt drin, obwohl sein Schiff gesunken ist")
-	_check(game.occupant(0, Rules.cannons_on(-1)[0]) == -1, "fremde Kanone bleibt besetzt")
-	game._place_character(5, 1.0 / 60.0)
-	_check(not (five["character"] as Character).visible, "Schiffbrüchiger steht weiter auf dem fremden Deck")
-	_check(game._people[2]["alive"], "Mannschaft des letzten Schiffs raus")
+	_check(five["alive"] and int(five["station"]) >= 0, "Enterer stirbt, obwohl er nicht auf dem gesunkenen Schiff stand")
+	_check(not game._people[6]["alive"] and int(game._crews[2]["out"]) == -1, "Mannschaft mit Lebendem raus")
 	_check(game._hooks.is_empty(), "Haken an versenkten Schiffen bleiben")
-	_check(game._state == Game.State.END, "Spiel endet nicht beim letzten Schiff")
+	_check(game._state == Game.State.FIGHT, "Spiel endet, obwohl noch zwei Mannschaften leben")
+	# Schwertkampf um das letzte Schiff: 5 gegen 2
+	game._server_use(5, -1)
+	game._people[2]["deck"] = (five["deck"] as Vector2) + Vector2(-1.0, 0)
+	for i in Rules.SWORD_HP:
+		game._sword_cool.clear()
+		game._stun.clear()
+		_check(game._server_strike(5), "Hieb %d trifft nicht" % (i + 1))
+	_check(not game._people[2]["alive"] and String(game._people[2]["death"]) == "schwert", "drei Hiebe töten nicht")
+	_check(game._state == Game.State.END, "Spiel endet nicht bei der letzten Mannschaft")
 	game._timer = 0.0
 	game._finish_game()
-	_check(_ranking.size() == 3 and _ranking[0] == [1, 2], "Wertung nicht je Schiff: %s" % [_ranking])
+	_check(_ranking.size() == 3 and _ranking[0] == [5, 6] and _ranking[1] == [1, 2] and _ranking[2] == [3, 4],
+			"Wertung nicht nach Mannschaften: %s" % [_ranking])
 	game.free()
 	_done.append("entern_sinken")
+
+
+## Schwertkampf: Reichweite, nur Gegner, Station weg, Abklingzeit, drei Hiebe, Tote machen nichts mehr.
+func _test_sword() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	game._islands = [game._islands[0]]
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(7.0, 0, 100), 0.0)
+	game._people[3]["deck"] = Vector2(-3.0, 0)
+	_check(game._server_board(3, 0), "Spieler 3 entert nicht")
+	_check(_man(game, 2, Rules.cannons_on(-1)[1]), "Kanone nicht erreichbar")
+	var three: Dictionary = game._people[3]
+	three["deck"] = Rules.station_spot(Rules.cannons_on(-1)[1]) + Vector2(-1.5, 0)
+	game._people[1]["deck"] = (three["deck"] as Vector2) + Vector2(0, 1.0)
+	_check(game.strike_target(1) == 3, "Gegner nicht im Visier")
+	game._people[1]["deck"] = Rules.station_spot(Rules.cannons_on(-1)[1]) + Vector2(0, 1.0)
+	three["deck"] = Vector2(-2.0, -6.0)
+	_check(game.strike_target(1) == -1, "Kamerad im Visier")
+	three["deck"] = Rules.station_spot(Rules.cannons_on(-1)[1]) + Vector2(-1.5, 0)
+	game._people[1]["deck"] = Vector2(-2.0, -6.0)
+	_check(game.strike_target(3) == 2, "Schwert findet den Kanonier nicht")
+	_check(not game._server_strike(2), "an der Kanone schlägt man zu")
+	_check(game._server_strike(3), "Hieb geht nicht")
+	_check(int(game._people[2]["hp"]) == Rules.SWORD_HP - 1 and int(game._people[2]["station"]) == -1, "Hieb wirft nicht von der Station")
+	_check(game.event_counts["hieb"] == 1, "Hieb nicht gezählt")
+	_check(not game._server_strike(3), "Hieb ohne Abklingzeit")
+	game._people[2]["deck"] = Rules.station_spot(Rules.cannons_on(-1)[1])
+	_check(not game._server_use(2, Rules.cannons_on(-1)[1]), "Getroffener nimmt sofort wieder die Kanone")
+	_check(game._server_strike(2), "Getroffener kann nicht zurückschlagen")
+	game._people[3]["hp"] = Rules.SWORD_HP
+	game._stun.clear()
+	game._sword_cool.clear()
+	# Hieb ins Leere zählt nicht als Treffer
+	game._people[2]["deck"] = Vector2(0, -8.0)
+	game._people[1]["deck"] = Vector2(0, 8.0)
+	var hits_before: int = game.event_counts["hieb"]
+	_check(not game._server_strike(3) and game.event_counts["hieb"] == hits_before, "Hieb ins Leere trifft")
+	# Im Ausguck: am Fuß des Masts erwischt, fällt herunter
+	_check(_man(game, 1, Rules.MAST), "Mast nicht erreichbar")
+	three["deck"] = Rules.station_spot(Rules.MAST) + Vector2(1.0, 0)
+	game._sword_cool.clear()
+	_check(game.strike_target(3) == 1 and game.shove_target(3) == -1, "Ausguck: Schwert erreicht nicht / Schubsen erreicht")
+	_check(game._server_strike(3) and int(game._people[1]["station"]) == -1, "Ausguck bleibt oben")
+	# Drei Hiebe: tot, Figur fällt, kein Wiedereinstieg
+	var one: Dictionary = game._people[1]
+	for i in Rules.SWORD_HP - 1:
+		game._sword_cool.clear()
+		game._stun.clear()
+		game._server_strike(3)
+	_check(not one["alive"] and String(one["death"]) == "schwert" and game.event_counts["tot"] == 1, "drei Hiebe töten nicht")
+	_check(int(game._crews[0]["out"]) == -1 and game._state == Game.State.FIGHT, "Mannschaft raus, obwohl einer lebt")
+	game._people[1]["deck"] = Rules.station_spot(Rules.HELM)
+	_check(not game._server_use(1, Rules.HELM) and not game._server_strike(1) and not game._server_shove(1), "Toter handelt noch")
+	game._server_walk(1, 0.0, 0.0, 0.0)
+	_check((game._people[1]["deck"] as Vector2) == Rules.station_spot(Rules.HELM), "Toter läuft noch")
+	var character: Character = one["character"]
+	for i in 20:
+		game._place_character(1, 1.0 / 60.0)
+	_check(character.visible and absf(character.rotation.x) > 1.0, "Gefallener liegt nicht")
+	for i in int(Game.DEAD_SHOW * 60.0) + 5:
+		game._place_character(1, 1.0 / 60.0)
+	_check(not character.visible, "Gefallener bleibt liegen")
+	# Schwert in der Hand nur frei an Deck
+	var gear: Node3D = game._people[3]["character"].get_node("Model/ArmR/" + Game.MobaGear.GEAR_NAME)
+	game._place_character(3, 1.0 / 60.0)
+	_check(gear.visible, "Schwert an Deck nicht zu sehen")
+	game._people[3]["deck"] = Rules.station_spot(Rules.HELM)
+	_check(game._server_use(3, Rules.HELM), "Steuer nicht erreichbar")
+	game._place_character(3, 1.0 / 60.0)
+	_check(not gear.visible, "Schwert am Steuer zu sehen")
+	# Hinweis und Leben in der Anzeige (lokal ist Spieler 1, tot: Zuschauen)
+	game._update_hud(0.016)
+	_check(game._hint_label.text.contains("raus"), "Toter sieht keinen Zuschauer-Hinweis: %s" % game._hint_label.text)
+	game.free()
+	_done.append("schwert")
+
+
+## Erobern (nur noch eine fremde Mannschaft an Bord) und Inseln (Sprung von der Reling, Laufen, zurück).
+func _test_capture_and_islands() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	game._islands = [game._islands[0]]
+	# Schiff 0 längsseits an der großen Insel (Steuerbord zeigt zur Mitte), Schiff 1 daneben
+	_put(game, 0, Vector3(0, 0, Rules.CENTER_ISLAND + Rules.CIRCLE_RADIUS + 0.2), PI / 2.0)
+	_put(game, 1, Vector3(0, 0, Rules.CENTER_ISLAND + Rules.CIRCLE_RADIUS + 0.2 + 7.0), PI / 2.0)
+	var two: Dictionary = game._people[2]
+	two["deck"] = Vector2(3.0, 0)
+	var target: Array = game.jump_target(2)
+	_check(target.size() == 3 and int(target[0]) == Game.JUMP_ISLAND and int(target[1]) == 0, "Insel nicht angeboten: %s" % [target])
+	_check(game._server_jump(2, Game.JUMP_ISLAND, 0), "Sprung auf die Insel geht nicht")
+	_check(int(two["ship"]) == -1 and int(two["island"]) == 0 and game.event_counts["insel"] == 1, "nicht auf der Insel")
+	var character: Character = two["character"]
+	_check(character.get_parent() == game._world_root, "Figur hängt nicht an der Welt")
+	for i in 40:
+		game._place_character(2, 1.0 / 60.0)
+	var deck: Vector2 = two["deck"]
+	_check(absf(character.global_position.y - Rules.island_height(deck, game._islands[0])) < 0.05, "Figur schwebt über der Insel")
+	_check(not game._server_use(2, Rules.HELM), "Station an Land")
+	# An Land laufen: auf der Insel gehalten
+	game._server_walk(2, 0.0, 300.0, 0.0)
+	_check((two["deck"] as Vector2).length() <= Rules.CENTER_ISLAND * Rules.ISLAND_WALK + 0.01, "Server lässt Figur ins Wasser laufen")
+	game._server_walk(2, 0.0, 8.0, 0.0)
+	_check(game.jump_target(2).is_empty(), "von mitten auf der Insel springen")
+	# Erobern: Spieler 3 entert Schiff 0 und schlägt Spieler 1 nieder; Spieler 2 lebt an Land weiter
+	game._people[3]["deck"] = Vector2(3.0, 0)
+	_check(game._server_board(3, 0), "Spieler 3 entert nicht")
+	_run(game, 0.05)
+	_check(game.ship_owner(0) == 0, "Schiff erobert, obwohl die Mannschaft noch an Bord ist")
+	game._people[1]["deck"] = (game._people[3]["deck"] as Vector2) + Vector2(0, 1.0)
+	for i in Rules.SWORD_HP:
+		game._sword_cool.clear()
+		game._stun.clear()
+		game._server_strike(3)
+	_check(not game._people[1]["alive"] and game._state == Game.State.FIGHT, "Kampf vorbei, obwohl Spieler 2 an Land lebt")
+	var paint_before: Material = game._ships[0]["look"]["paint"]
+	_run(game, 0.05)
+	_check(game.ship_owner(0) == 1 and game._ships[0]["name"] == "Die Seeteufel" and game.event_counts["erobert"] == 1, "Schiff nicht erobert")
+	_check(game._ships[0]["look"]["paint"] != paint_before, "erobertes Schiff behält die Farbe")
+	_check(game._values()[0] > 1000.0, "Mannschaft ohne Schiff ist schon raus")
+	# Von der Insel zurück an Bord: am Strand neben dem Schiff
+	game._server_walk(2, 0.0, Rules.CENTER_ISLAND * Rules.ISLAND_WALK, 0.0)
+	target = game.jump_target(2)
+	_check(target.size() == 3 and int(target[0]) == Game.JUMP_SHIP and int(target[1]) == 0, "vom Strand kein Schiff: %s" % [target])
+	_check(game._server_jump(2, Game.JUMP_SHIP, 0) and int(two["ship"]) == 0 and int(two["island"]) == -1, "zurück an Bord geht nicht")
+	_check(character.get_parent() == game._ships[0]["look"]["body"], "Figur hängt nach dem Zurückspringen nicht am Schiff")
+	# Jetzt stehen wieder zwei Mannschaften drauf: Besitz bleibt, bis eine allein ist
+	_run(game, 0.05)
+	_check(game.ship_owner(0) == 1, "Besitz wechselt, obwohl zwei Mannschaften an Bord sind")
+	game.free()
+	_done.append("erobern_inseln")
+
+
+## Sprung ins Wasser: nur an der Reling, nur ohne Schiff oder Insel daneben; tot mit Platscher.
+func _test_water() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	game._islands = [game._islands[0]]
+	_put(game, 0, Vector3(0, 0, 120), 0.0)
+	_put(game, 1, Vector3(40, 0, 120), 0.0)
+	var one: Dictionary = game._people[1]
+	one["deck"] = Vector2(0, 2.0)
+	_check(not game._server_jump(1, Game.JUMP_WATER, -1) and one["alive"], "Sprung ins Wasser mitten vom Deck")
+	one["deck"] = Vector2(-3.0, 2.0)
+	game._local_tick(0.016)
+	game._update_hud(0.016)
+	_check(game._jump.size() == 3 and int(game._jump[0]) == Game.JUMP_WATER, "an der Reling kein Sprung ins Wasser")
+	_check(game._hint_label.text.contains("über Bord"), "Hinweis nennt den Sprung ins Wasser nicht: %s" % game._hint_label.text)
+	var prompt: Label3D = game._ships[0]["look"]["prompt"]
+	game._update_visuals(0.016)
+	_check(not prompt.text.contains("über Bord") or not prompt.visible, "Schild lockt ins Wasser")
+	var character: Character = one["character"]
+	NetworkManager._last_requests.clear()
+	game._use_cooldown = 0.0
+	_check(game._try_jump() and not one["alive"] and String(one["death"]) == "wasser", "Sprung ins Wasser tötet nicht")
+	var visible_mid := false
+	for i in 70:
+		game._place_character(1, 1.0 / 60.0)
+		if i == 15:
+			visible_mid = character.visible
+	_check(visible_mid and not character.visible, "kein Sprung über die Reling oder Figur bleibt sichtbar")
+	# Mit einem Schiff daneben springt man hinüber, nicht ins Wasser
+	_put(game, 1, Vector3(-7.0, 0, 120), 0.0)
+	game._people[2]["deck"] = Vector2(-3.0, 0)
+	_check(not game._server_jump(2, Game.JUMP_WATER, -1) and game._people[2]["alive"], "ins Wasser statt aufs Schiff")
+	game.free()
+	_done.append("wasser")
+
+
+## Direkte Kanonentreffer töten sofort, an Deck (auch im Ausguck) und an Land; daneben nicht.
+func _test_cannon_kills() -> void:
+	var game := _start(6, [[1, 2], [3, 4], [5, 6]])
+	await _frames(1)
+	game._islands = [game._islands[0]]
+	_put(game, 0, Vector3(0, 0, 120), 0.0)
+	_put(game, 1, Vector3(60, 0, 120), 0.0)
+	_put(game, 2, Vector3(-60, 0, -120), 0.0)
+	game._people[3]["deck"] = Vector2(-1.0, 3.0)
+	var body: Vector3 = game.body_point(3)
+	_check(absf(body.y - Rules.DECK_Y - Rules.BODY_MID) < 0.01, "Körpermitte nicht an Deck")
+	# Kugel von Schiff 0 genau durch Spieler 3
+	game._balls[900] = { "owner": 1, "ship": 0, "pos": body + Vector3(0.5, 0, 0), "last": body - Vector3(0.5, 0, 0),
+			"vel": Vector3(40, 0, 0), "age": 0.1, "node": null }
+	game._server_ball_hit(900)
+	_check(not game._people[3]["alive"] and String(game._people[3]["death"]) == "kanone", "direkter Treffer tötet nicht")
+	_check(game._people[4]["alive"], "Kamerad stirbt mit")
+	# Daneben: nichts
+	game._people[4]["deck"] = Vector2(1.0, -3.0)
+	body = game.body_point(4)
+	game._balls[901] = { "owner": 1, "ship": 0, "pos": body + Vector3(0.5, 0, 2.5), "last": body - Vector3(0.5, 0, -2.5),
+			"vel": Vector3(40, 0, 0), "age": 0.1, "node": null }
+	game._server_ball_hit(901)
+	_check(game._people[4]["alive"], "Kugel 2,5 m daneben tötet")
+	# Im Ausguck
+	_check(_man(game, 4, Rules.MAST), "Mast nicht erreichbar")
+	body = game.body_point(4)
+	_check(body.y > Rules.NEST_Y - 1.0, "Ausguck nicht oben")
+	game._balls[902] = { "owner": 1, "ship": 0, "pos": body + Vector3(0.3, 0, 0), "last": body - Vector3(0.3, 0, 0),
+			"vel": Vector3(40, 0, 0), "age": 0.1, "node": null }
+	game._server_ball_hit(902)
+	_check(not game._people[4]["alive"] and int(game._crews[1]["out"]) == 0, "Ausguck überlebt den Treffer")
+	# An Land: Spieler 6 springt auf die Insel (Schiff 2 an den Strand gelegt)
+	_put(game, 2, Vector3(0, 0, -(Rules.CENTER_ISLAND + Rules.CIRCLE_RADIUS + 0.2)), PI / 2.0)
+	game._people[6]["deck"] = Vector2(-3.0, 0)
+	_check(game._server_jump(6, Game.JUMP_ISLAND, 0), "Sprung auf die Insel geht nicht")
+	body = game.body_point(6)
+	_check(body.y > 0.5, "Körpermitte an Land im Wasser")
+	game._balls[903] = { "owner": 1, "ship": 0, "pos": body + Vector3(0.4, 0.2, 0), "last": body - Vector3(0.4, -0.2, 0),
+			"vel": Vector3(40, 0, 0), "age": 0.1, "node": null }
+	game._server_ball_hit(903)
+	_check(not game._people[6]["alive"] and String(game._people[6]["death"]) == "kanone", "Treffer an Land tötet nicht")
+	_check(game.event_counts["tot"] == 3, "Tote nicht gezählt: %d" % game.event_counts["tot"])
+	# Wer auf dem feuernden Schiff steht, wird von der eigenen Kugel nicht getroffen
+	body = game.body_point(1)
+	game._balls[904] = { "owner": 2, "ship": 0, "pos": body + Vector3(0.3, 0, 0), "last": body - Vector3(0.3, 0, 0),
+			"vel": Vector3(40, 0, 0), "age": 0.1, "node": null }
+	game._server_ball_hit(904)
+	_check(game._people[1]["alive"], "eigene Kugel tötet an Bord")
+	game.free()
+	_done.append("kanone_tot")
+
+
+## Mutation „Überläufer“: Wer ein fremdes Schiff betritt, wechselt sofort die Mannschaft.
+func _test_defector() -> void:
+	var info := MinigameRegistry.get_info("piratenschiffe")
+	var mutation: MutationInfo = null
+	for m: MutationInfo in info.mutations:
+		if m.id == Game.MUTATION_DEFECT:
+			mutation = m
+	_check(mutation != null and mutation.title == "Überläufer" and mutation.description.length() < 200, "Mutation fehlt in info.tres")
+	var game := _start(6, [[1, 2], [3, 4], [5, 6]], Game.MUTATION_DEFECT)
+	await _frames(1)
+	game._islands = [game._islands[0]]
+	_put(game, 0, Vector3(0, 0, 100), 0.0)
+	_put(game, 1, Vector3(7.0, 0, 100), 0.0)
+	_put(game, 2, Vector3(-60, 0, -100), 0.0)
+	game._people[1]["deck"] = Vector2(3.0, 0)
+	_check(game._server_board(1, 1), "Spieler 1 entert nicht")
+	_check(int(game._people[1]["home"]) == 1 and game._crews[1]["members"].has(1) and not game._crews[0]["members"].has(1),
+			"Überläufer wechselt nicht die Mannschaft")
+	_check(game.event_counts["wechsel"] == 1 and game._friends(1, 3), "Überläufer nicht bei den neuen Kameraden")
+	_check(game.strike_target(3) == -1, "neue Kameraden schlagen den Überläufer")
+	_run(game, 0.05)
+	_check(game.ship_owner(1) == 1, "Schiff wechselt den Besitzer, obwohl nur eine Mannschaft an Bord ist")
+	# Auch zurück zum alten Schiff: wieder Wechsel
+	game._people[1]["deck"] = Vector2(-3.0, 0)
+	game._stun.clear()
+	NetworkManager._last_requests.clear()
+	_check(game._server_board(1, 0) and int(game._people[1]["home"]) == 0, "Rückweg wechselt nicht zurück")
+	# Läuft der Letzte einer Mannschaft über, ist sie raus
+	game._people[2]["deck"] = Vector2(3.0, 0)
+	game._people[1]["deck"] = Vector2(3.0, 1.0)
+	_check(game._server_board(2, 1) and game._server_board(1, 1), "Spieler 1 und 2 entern nicht")
+	_check(int(game._crews[0]["out"]) == 0 and game._state == Game.State.FIGHT, "leere Mannschaft nicht raus")
+	game._ships[2]["hp"] = 1.0
+	game._server_damage(2, Rules.BALL_DAMAGE, 1, 3, Vector3(-60, 1, -100), 95)
+	_check(game._state == Game.State.END, "Spiel endet nicht bei der letzten Mannschaft")
+	game._timer = 0.0
+	game._finish_game()
+	# Team-Modus: das Framework summiert je Team; Team [1, 2] lief komplett zum Sieger über
+	_check(not _ranking.is_empty() and (_ranking[0] as Array).has(1) and (_ranking[0] as Array).has(3), "Wertung der Überläufer falsch: %s" % [_ranking])
+	game.free()
+	_done.append("ueberlaeufer")
+
+
+## Bots an Deck: Gegner an Bord werden bekämpft (Station loslassen, hinlaufen, zuschlagen); an der Reling
+## ohne Ziel springt ein Bot nie ins Wasser; an Land springt er auf ein nahes Schiff.
+func _test_bot_sword() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(1)
+	game._islands = [game._islands[0]]
+	game._bot = true
+	_put(game, 0, Vector3(0, 0, 120), 0.0)
+	_put(game, 1, Vector3(7.0, 0, 120), 0.0)
+	_check(_man(game, 1, Rules.cannons_on(-1)[0]), "Kanone nicht erreichbar")
+	game._people[3]["deck"] = Vector2(-3.0, 0)
+	_check(game._server_board(3, 0), "Spieler 3 entert nicht")
+	game._people[3]["deck"] = Vector2(-1.5, 5.0)
+	var hits := 0
+	for i in 600:
+		NetworkManager._last_requests.clear()
+		game._local_tick(1.0 / 60.0)
+		game._sword_cool.clear()
+		game._stun.clear()
+		_run(game, 1.0 / 60.0)
+		hits = Rules.SWORD_HP - int(game._people[3]["hp"])
+		if not game._people[3]["alive"]:
+			break
+	_check(int(game._people[1]["station"]) == -1, "Bot bleibt an der Kanone, obwohl ein Gegner an Bord ist")
+	_check(not game._people[3]["alive"], "Bot besiegt den Enterer nicht (%d Treffer)" % hits)
+	# Ohne Gegner an der Reling: kein Sprung ins Wasser
+	_put(game, 1, Vector3(80, 0, 120), 0.0)
+	game._people[1]["deck"] = Vector2(3.0, 0)
+	game._people[1]["station"] = -1
+	for i in 120:
+		NetworkManager._last_requests.clear()
+		game._use_cooldown = 0.0
+		game._local_tick(1.0 / 60.0)
+		game._people[1]["deck"] = Vector2(3.0, 0)
+	_check(game._people[1]["alive"], "Bot springt ins Wasser")
+	# An Land: zurück aufs Schiff
+	_put(game, 0, Vector3(0, 0, Rules.CENTER_ISLAND + Rules.CIRCLE_RADIUS + 0.2), PI / 2.0)
+	game._people[1]["deck"] = Vector2(3.0, 0)
+	_check(game._server_jump(1, Game.JUMP_ISLAND, 0), "Bot kommt nicht auf die Insel")
+	for i in 120:
+		NetworkManager._last_requests.clear()
+		game._use_cooldown = 0.0
+		game._local_tick(1.0 / 60.0)
+		if int(game._people[1]["ship"]) >= 0:
+			break
+	_check(int(game._people[1]["ship"]) == 0, "Bot springt von der Insel nicht zurück aufs Schiff")
+	game.free()
+	_done.append("bot_schwert")
 
 
 func _test_bots() -> void:
@@ -669,10 +1016,10 @@ func _test_bots() -> void:
 	_put(game, 0, Vector3(0, 0, 150), 0.0)
 	_put(game, 1, Vector3(-60, 0, 150), 0.0)
 	_check(game._bot_station(game._people[1]) == Rules.HELM, "erster Bot nicht am Steuer")
-	game._ships[0]["crew"] = [2, 1]
+	game._crews[0]["members"] = [2, 1]
 	var want: int = game._bot_station(game._people[1])
 	_check(Rules.station_kind(want) == Rules.Kind.CANNON and Rules.station_side(want) == 1, "Kanonier-Bot nicht an der Seite des Gegners: %d" % want)
-	game._ships[0]["crew"] = [1, 2]
+	game._crews[0]["members"] = [1, 2]
 	# Kanonen-Lösung: Gegner vorn = kein Schuss, an der Seite = Lösung mit Vorhalt
 	var port: int = Rules.cannons_on(1)[1]
 	_put(game, 1, Vector3(0, 0, 80), 0.0)
