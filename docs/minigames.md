@@ -1193,13 +1193,16 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   zählen zusammen. Dazwischen 3 s Pause (`STAGE_PAUSE`) mit dem Namen des nächsten Levels, in der sich das
   neue Bauwerk setzt (`_rpc_stage`). Jede Karte hat ihr eigenes Gelände und ihre Stimmung (Himmel, Licht,
   Nebel: `Look.apply_mood`). Bauwerke in `Rules.build_level(karte, level)`, jedes Level hat 3 bis 6 Pokale,
-  über mindestens 6 m verteilt (oft braucht es mehrere Schüsse); TNT steht auf Brücke, Hüttendorf,
-  Eiswall, Eistor, Pyramide, Tempel und Kistenberg:
-  - **Wiese** (Holz, etwas Stein; Bäume, grüne Hügel): Zwei Türme, Brücke, Hochstand, Hüttendorf, Doppelhaus.
+  über mindestens 6 m und über verschiedene Höhen verteilt: in Stuben, auf Balkonen, Dächern und Brücken,
+  hinter Mauern (oft braucht es mehrere Schüsse). Gebaut wird aus Bausteinen: `_hall` (Halle aus mehreren
+  Feldern mit Pfeilern und Brettern, Pokal oder TNT in einzelnen Feldern), `_wall` (Mauer im Verband),
+  `_merlons` (Zinnen), `_beams`, `_thin_floor`, `_gable`. TNT steht auf Burg, Brücke, Hüttendorf, Eiswall,
+  Eistor, Pyramide, Tempel und Kistenberg:
+  - **Wiese** (Holz, etwas Stein; Bäume, grüne Hügel): Burg, Brücke, Hochstand, Hüttendorf, Fachwerkhaus.
   - **Gletscher** (leichtes Eis auf Steinfüßen; Schnee, Tannen, Felsen, mehr Nebel): Eistürme, Eiswall,
     Eistor, Eistreppe, Eisschollen.
-  - **Wüste** (schwerer Stein, Holzaufbauten; Sand, Kakteen, Felsbrocken, warmes Licht): Pyramide, Tempel,
-    Obelisk, Wehrturm, Kistenberg.
+  - **Wüste** (schwerer Stein, Holzaufbauten; Sand, Kakteen, Felsbrocken, warmes Licht): Pyramide (mit
+    Sprengkammer, die TNT an der Flanke mitzündet), Tempel, Obelisk, Wehrturm, Kistenberg.
 - **TNT** (rote Kiste mit Banderolen und Zündschnur, 30 Punkte): Der Server zündet sie, wenn die Summe der
   Kontaktimpulse in einem Physikschritt `TNT_IMPULSE` (1,6) erreicht (Treffer der Figur, ein Teil fällt
   darauf; ruhende Last bleibt darunter), wenn sie schneller als 4 m/s fliegt oder umgeworfen wird
@@ -1210,7 +1213,9 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   und Pause.
   Zum Testen: `--map wiese|gletscher|wueste` und `--level 1..5` (erstes Level), auf allen Rechnern gleich.
   Schwierigkeit mit Bots angeglichen (8 Bahnen je Level, gezielt): alle Pokale nach 5 Schüssen auf etwa
-  3 bis 8 von 8 Bahnen, meist 4 bis 7.
+  2 bis 8 von 8 Bahnen, meist 3 bis 7 (schwankt von Lauf zu Lauf um etwa 2). Messen:
+  `godot --headless --path . res://tools/schleuder_schwierigkeit.tscn [-- --map wiese --level 2]`
+  (zeigt auch, welche Pokale stehen bleiben und wie oft TNT zündet).
 - **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Holzschleuder und Fähnchen in
   Spielerfarbe; alle Bahnen bekommen dasselbe Bauwerk (fair). Die Kamera schaut seitlich auf die eigene
   Bahn (Bahnen davor werden ausgeblendet), folgt der fliegenden Figur und wechselt mit Q/E
@@ -1244,7 +1249,7 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   Auswertung alles zuverlässig (`_rpc_states_full`); Clients ziehen die Teile weich nach. Jeder Stand trägt die Nummer des Durchgangs; verspätete Pakete
   des vorigen Levels fallen weg. Umgeworfene
   Teile, Punkte und Bonus kommen zuverlässig (`_rpc_knocked`).
-- **Bots:** zielen auf einen zufälligen stehenden Pokal: Winkel zufällig, Kraft aus der Wurfparabel,
+- **Bots:** zielen auf einen zufälligen stehenden Pokal oder eine TNT-Kiste: Winkel zufällig, Kraft aus der Wurfparabel,
   Fehler nach `--bot-staerke` (siehe `docs/bots.md`).
 - Aussehen in `schleuder_look.gd`, Regeln (Bauwerke, Punkte, Flugbahn, Bot-Rechnung) in
   `schleuder_rules.gd`.

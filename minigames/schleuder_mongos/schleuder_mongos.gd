@@ -1099,11 +1099,13 @@ func _bot_tick(delta: float) -> void:
 	rpc_server(&"_rpc_fire", shot[0], shot[1])
 
 
-## Winkel und Kraft für einen Bot-Schuss auf der Bahn von id (auch für den Test).
+## Winkel und Kraft für einen Bot-Schuss auf der Bahn von id (auch für den Test): Ziel ist ein zufälliger
+## stehender Pokal oder eine TNT-Kiste.
 func bot_aim(id: int, rng: RandomNumberGenerator) -> Array:
 	var aims: Array[Vector2] = []
 	for i in _fort.size():
-		if _fort[i]["mat"] == Rules.Mat.TARGET and not _down[id][i]:
+		var mat: int = _fort[i]["mat"]
+		if (mat == Rules.Mat.TARGET or mat == Rules.Mat.TNT) and not _down[id][i] and not _blown[id].has(i):
 			var state: Vector3 = _body_state(_bodies[id][i]) if is_server() else _goal[id][i]
 			aims.append(Vector2(state.x, state.y))
 	if aims.is_empty():
