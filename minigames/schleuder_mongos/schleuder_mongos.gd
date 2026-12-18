@@ -198,6 +198,7 @@ func start() -> void:
 		# Ab hier zählt jede Bewegung (im Intro durfte sich alles setzen)
 		for id: int in _bodies:
 			_start_state[id] = _read_states(id)
+	MinigameMusic.play(self, MinigameMusic.SLINGSHOT, -5.0) # 5 dB lauter abgemischt als die Rennmusik
 	if not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

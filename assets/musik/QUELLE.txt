@@ -10,3 +10,6 @@ spring_musik.mp3: vom Nutzer geliefert (song.wav, eigene Aufnahme aus jump.mid),
 
 uboot_musik.mp3: vom Nutzer geliefert (uboot.mp3, trauriges Streichquartett), unverändert übernommen.
 Läuft in Leck im U-Boot in Schleife (minigames/shared/minigame_music.gd, SUBMARINE).
+
+schleuder_musik.mp3: vom Nutzer geliefert (schleuder.mp3), unverändert übernommen.
+Läuft in Schleuder Mongos in Schleife (minigames/shared/minigame_music.gd, SLINGSHOT).

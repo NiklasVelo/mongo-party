@@ -8,6 +8,8 @@ const RACE := preload("res://assets/musik/rennen_musik_goofy.mp3")
 const JUMP := preload("res://assets/musik/spring_musik.mp3")
 ## Leck im U-Boot: trauriges Streichquartett, in Schleife.
 const SUBMARINE := preload("res://assets/musik/uboot_musik.mp3")
+## Schleuder Mongos, in Schleife.
+const SLINGSHOT := preload("res://assets/musik/schleuder_musik.mp3")
 const VOLUME_DB := -1.9 # 60 % lauter als vorher (-6 dB), Motoren und Hupen bleiben hörbar
 
 
