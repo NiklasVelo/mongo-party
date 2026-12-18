@@ -1,7 +1,7 @@
 #!/bin/bash
 # „Piratenschiffe“ über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine Partie
 # (bis drei Minuten). Alle Rechner müssen dieselben Mannschaften, gleich viele besetzte Stationen,
-# Schüsse, Treffer und versenkte Schiffe und denselben Endstand sehen. Dazu müssen die Bots über das
+# Schüsse, Treffer, versenkte Schiffe, Tote und Eroberungen und denselben Endstand sehen. Dazu müssen die Bots über das
 # Deck an Stationen laufen, schießen und treffen. Dauert gut drei Minuten.
 # Aufruf (im Projektordner): tools/piratenschiffe_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 #   BOTS: 4 (Standard, zwei Mannschaften zu zweit), z. B. 5 (3 gegen 2) oder 2 (jeder allein an Bord)
@@ -46,9 +46,10 @@ check("überall dieselben Mannschaften und Rollen", all(len(s) == 1 for s in shi
 ends = {n: lines(n, "ENDE") for n in everyone}
 check("jeder Rechner sieht das Ende", all(len(e) == 1 for e in ends.values()))
 check("überall derselbe Endstand", len({tuple(e[0][1:]) for e in ends.values() if e}) == 1)
-check("Schaden am Ende", any(float(v) < 1100.0 for e in ends["server"] for v in e[1:]))
+# Wertung je Mannschaft (Rules.rank_value): unter 1000 = raus, sonst Rumpf in Prozent als Rest durch 1000
+check("Schaden am Ende", any(float(v) < 1000.0 or float(v) % 1000.0 < 99.95 for e in ends["server"] for v in e[1:]))
 for key, name, needed in (("STATION", "besetzte Stationen", True), ("SCHUSS", "Schüsse", True), ("TREFFER", "Treffer", True),
-        ("VERSENKT", "versenkte Schiffe", False)):
+        ("VERSENKT", "versenkte Schiffe", False), ("TOT", "Tote", False), ("EROBERT", "Eroberungen", False)):
     counts = {n: len(lines(n, key)) for n in everyone}
     check(f"{name} überall gleich oft ({sorted(set(counts.values()))})", len(set(counts.values())) == 1)
     if needed:

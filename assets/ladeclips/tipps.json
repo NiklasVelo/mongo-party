@@ -36,7 +36,7 @@
 		"rocket_mongos": "*Schieb den Ball ins gegnerische Tor!* Boost mit {dash}, springen mit {jump}.",
 		"flugabwehr": "*Setz dich an ein Gerät* ({interact}) und *hol die Bomber herunter* – mit Vorhalt zielen!",
 		"mongo_mechs": "Erst *Roboter aus Teilen bauen*, dann *Arena*: {primary} schießen, {aim} Arm benutzen.",
-		"piratenschiffe": "*Lauf über dein Schiff* und nimm mit {interact} Steuer, Mast oder Kanone. ~Wessen Schiff sinkt, ist raus.~",
+		"piratenschiffe": "*Lauf über dein Schiff* und nimm mit {interact} Steuer, Mast oder Kanone. An Deck zählt das *Schwert* ({primary}) – ~wer stirbt, ist raus~.",
 		"stichfest": "*Sag an, wie viele Stiche du machst, und triff es genau!*",
 		"uboot_flut": "*Lauf rechtzeitig in einen der vier Räume.* ~Ein Raum läuft voll – wer dort oder im Gang steht, ist raus.~",
 		"mongo_boerse": "*Kauf tief, verkauf hoch!* Grünes Gerücht: *kaufen*, rotes: ~verkaufen~ – alles mit einem Knopf.",
@@ -68,6 +68,7 @@
 		"brueckenbauer/termiten": "~Termiten nagen alle 15 s an jeder Brücke~ – dafür gibt es *mehr Holz zum Reparieren*.",
 		"pointen_battle/kurz_und_knapp": "*Höchstens drei Wörter* je Pointe, ~der Rest wird abgeschnitten~.",
 		"mongo_imbiss/rattenplage": "~Ratten sind billig und rennen von selbst los~ – *schnell wegklicken*.",
-		"schleuder_mongos/mondschwerkraft": "*Alles ist federleicht*: Figuren fliegen weiter, Bauteile segeln langsam."
+		"schleuder_mongos/mondschwerkraft": "*Alles ist federleicht*: Figuren fliegen weiter, Bauteile segeln langsam.",
+		"piratenschiffe/ueberlaeufer": "*Wer ein fremdes Schiff betritt, wechselt die Mannschaft* – ~auch zurück~."
 	}
 }

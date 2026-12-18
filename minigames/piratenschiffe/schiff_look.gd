@@ -294,7 +294,23 @@ static func build_ship(color: Color, title: String) -> Dictionary:
 	label.text = title
 	label.modulate = color.lightened(0.25)
 	return { "root": root, "body": body, "cannons": cannons, "wheel": wheel, "sails": sails, "label": label,
-			"glow": glow, "prompt": prompt }
+			"glow": glow, "prompt": prompt, "paint": paint, "stripe": stripe }
+
+
+## Eroberung: Bordwand, Segelstreifen, Fahne und Schild in die Farbe der neuen Mannschaft. Die
+## Materialien teilen sich Schiffe gleicher Farbe (Cache), deshalb werden sie getauscht, nicht geändert.
+static func recolor(ship: Dictionary, color: Color) -> void:
+	var paint := SurfaceMaterial.make(color.darkened(0.15), SurfaceMaterial.Kind.WOOD)
+	var stripe := SurfaceMaterial.make(color, SurfaceMaterial.Kind.PLASTER)
+	for node: Node in (ship["body"] as Node3D).find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.material_override == ship["paint"]:
+			mesh.material_override = paint
+		elif mesh.material_override == ship["stripe"]:
+			mesh.material_override = stripe
+	ship["paint"] = paint
+	ship["stripe"] = stripe
+	(ship["label"] as Label3D).modulate = color.lightened(0.25)
 
 
 ## Leuchtring einer Station: level 0 (aus) … 1 (hell). Ändert nur Werte.

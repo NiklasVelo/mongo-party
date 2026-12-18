@@ -140,11 +140,19 @@ Körperteile, die fehlen, bleiben ruhig.
 - Nur Optik: Position, Kollision und Steuerung ändern sich nicht.
 - Der Haufen (`poop`): Jeder Rechner legt ihn selbst ab, wenn er das Emote abspielt, also ohne
   eigene Nachricht. Er hängt am nächsten Vorfahren der Figur, der kein Körper (`PhysicsBody3D`)
-  ist, läuft also nicht mit und verschwindet mit dem Minispiel bzw. der Lobby. Keine Kollision,
-  60 s liegen, dann 1,5 s wegsinken (Größe statt Transparenz, keine neue Shader-Variante).
-  Höchstens 3 je Figur und 24 insgesamt, sonst fliegt der älteste. Darüber 4 Fliegen und 3
-  Stinkwölkchen (CPU-Teilchen). Wird das Emote vor 3 s abgebrochen, gibt es weder Sound noch
-  Haufen. Test: `tools/emote_haufen_test.tscn`.
+  ist, läuft also nicht mit und verschwindet mit dem Minispiel bzw. der Lobby. Er liegt hinter
+  der Figur und zur Seite versetzt (`EmoteHeap.SPOT`), sonst verdecken ihn die Beine, auf der
+  Lobby-Bühne (Figuren schauen zur Kamera) sogar ganz. Liegt dort schon einer, rückt der neue
+  daneben (`SPACING`). Keine Kollision, 60 s liegen, dann 1,5 s wegsinken (Größe statt
+  Transparenz, keine neue Shader-Variante). Höchstens 3 je Figur und 24 insgesamt, sonst fliegt
+  der älteste. Darüber 4 Fliegen und 3 Stinkwölkchen (CPU-Teilchen). Wird das Emote vor 3 s
+  abgebrochen, gibt es weder Sound noch Haufen. Die Liste der Haufen ist statisch: Haufen, die
+  mit ihrer Szene freigegeben werden, gehen in `_exit_tree` raus, und `_prune()` filtert ohne
+  Typ (ein freigegebenes Objekt in einem Lambda mit `h: Node3D` lässt `filter()` abbrechen,
+  danach erschien bis zum Neustart kein Haufen mehr). Tests: `tools/emote_haufen_test.tscn`
+  (Hocke, Sound, Lebensdauer, Obergrenzen) und `tools/emote_haufen_sicht_test.tscn`
+  (Sichtbarkeit per Strahlen von Lobby-, Third-Person- und Frontkamera, jeder Rechner legt
+  seinen Haufen, Szenenwechsel, Abstand).
 - Rauchen (`cigarette`): Die Figur zündet sich mit einem Feuerzeug (Funken, kleine Flamme, Ton
   `feuerzeug` an der Figur) eine Zigarette an, nimmt drei Züge (Glut glüht hell auf, dünner Rauchfaden
   von der Glut) und bläst dazwischen dreimal Rauch aus, dann schnippt sie die Kippe nach vorn weg. Die
