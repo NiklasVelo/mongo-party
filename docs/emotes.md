@@ -98,7 +98,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (Mausrad im offenen Rad). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
 | `duration` | Dauer in Sekunden (1 bis 5) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
-| `effect` | `tears` (Tränen), `confetti` oder `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), darf fehlen |
+| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote) oder `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten), darf fehlen |
 | `pose` | die Bewegung, siehe unten |
 
 ### Die Bewegung (`pose`)
@@ -114,10 +114,11 @@ Körperteile, die fehlen, bleiben ruhig.
 | `leg_l`, `leg_r` | nach vorn, zur Seite |
 | `head` | nicken (positiv = nach unten), nach links drehen, nach links neigen |
 | `body` | nach vorn lehnen, nach links drehen, nach links neigen |
-| `height` | Höhe über dem Boden (0 bis 2) |
+| `height` | Höhe über dem Boden (-0.5 bis 2; negativ nur, wenn die Beine nach vorn gehen, z. B. Hocke) |
 
 - „Links“ ist aus Sicht der Figur. Der Körper dreht sich um den Punkt zwischen den Füßen: Beim
   Liegen (`body` -88) braucht es `height` 0.22, beim Kopfstand (180) 1.87, sonst versinkt sie.
+- Hocke ohne Knie (`haufen.json`): Beine 78 nach vorn und 25 zur Seite, Körper 15 bis 20 vor, `height` -0.3.
 - Ganze Drehungen: über 360 hinausgehen (`[[0, 0, 0, 0], [1, 0, 720, 0]]` = zweimal herum).
 - Läuft, fällt oder sitzt die Figur, wirken nur `head`, `arm_l` und `arm_r`.
 
@@ -127,7 +128,8 @@ Körperteile, die fehlen, bleiben ruhig.
 |---|---|
 | Dateien lesen und prüfen, Haltung zu einem Zeitpunkt | `core/emotes/emote_registry.gd`, `emote.gd` (gleiche Rechnung in `tools/emotes_pruefen.py`: **immer beide ändern**) |
 | Auf der Figur abspielen | `Character.play_emote()`, in Minispielen automatisch über `setup_for_player()` |
-| Tränen, Konfetti, Strahl | `core/emotes/emote_effect.gd` |
+| Tränen, Konfetti, Strahl, Schweiß | `core/emotes/emote_effect.gd` |
+| Haufen (Emote „Haufen“) | `core/emotes/emote_heap.gd`, Sound `assets/sounds/haufen.wav` aus `tools/sounds_erzeugen.py` |
 | Netzwerk | `NetworkManager`, Abschnitt „Emotes“ |
 | Wann erlaubt | `GameManager.emotes_allowed()` |
 | Auswahlrad, Tasten | `ui/emote_wheel.gd`, Aktion `emote_menu` in `project.godot` |
@@ -135,6 +137,13 @@ Körperteile, die fehlen, bleiben ruhig.
 - Der Client schickt nur die Kennung. Der Server prüft Absender, Kennung, Spielphase und
   Abklingzeit (`EMOTE_COOLDOWN`) und verteilt sie an alle.
 - Nur Optik: Position, Kollision und Steuerung ändern sich nicht.
+- Der Haufen (`poop`): Jeder Rechner legt ihn selbst ab, wenn er das Emote abspielt, also ohne
+  eigene Nachricht. Er hängt am nächsten Vorfahren der Figur, der kein Körper (`PhysicsBody3D`)
+  ist, läuft also nicht mit und verschwindet mit dem Minispiel bzw. der Lobby. Keine Kollision,
+  60 s liegen, dann 1,5 s wegsinken (Größe statt Transparenz, keine neue Shader-Variante).
+  Höchstens 3 je Figur und 24 insgesamt, sonst fliegt der älteste. Darüber 4 Fliegen und 3
+  Stinkwölkchen (CPU-Teilchen). Wird das Emote vor 3 s abgebrochen, gibt es weder Sound noch
+  Haufen. Test: `tools/emote_haufen_test.tscn`.
 - Nur für einen Abschnitt erlauben: `Minigame.emotes_allowed_now(id)` überschreiben (Royale: nur im Flugzeug).
 - Neues Minispiel: In seiner `info.tres` schaltet `emotes_while_playing = true` Emotes während des
   Spiels frei. Nur, wo sie niemanden verraten (Verstecken) oder verdecken (Schießspiele) und T und

@@ -812,6 +812,36 @@ def todesklang():
     return lowpass(buf, 6000)
 
 
+# --- Emote „Haufen“ (core/emotes/emote_heap.gd) -------------------------------------------
+
+def haufen():
+    """Emote „Haufen“: ein knatterndes, zum Ende hin abflauendes Pupsen (rauer Impulszug um
+    75 Hz mit Zittern, durch einen breiten Tiefton-Filter), kurze Pause, dann ein weiches
+    „Plopp“ auf dem Boden mit einem kleinen nassen Blubb. Eigene Synthese, keine Aufnahme.
+    Im Spiel beginnt es 0,75 s, bevor der Haufen liegt (das Plopp sitzt dann genau darauf)."""
+    seconds = 0.62
+    raw = []
+    phase = 0.0
+    for i in range(int(R * seconds)):
+        t = i / R
+        p = t / seconds
+        f0 = 78.0 * (1.0 - 0.3 * p) * (1.0 + 0.18 * math.sin(2 * math.pi * 9 * t) + 0.06 * random.uniform(-1, 1))
+        phase += f0 / R
+        frac = phase % 1.0
+        pulse = 1.0 if frac < 0.22 + 0.1 * math.sin(2 * math.pi * 5 * t) else -0.28
+        x = pulse + 0.35 * random.uniform(-1, 1)
+        env = min(1.0, t / 0.015) * (1.0 - p) ** 0.6 * (0.75 + 0.25 * math.sin(2 * math.pi * 6.5 * t))
+        raw.append(x * env)
+    fart = [a + 0.6 * b for a, b in zip(bandpass(raw, 220, 0.9), bandpass(raw, 520, 1.4))]
+    buf = silence(1.25)
+    mix(buf, 0, lowpass(fart, 2500), 1.6)
+    plop = 0.75
+    mix(buf, plop, sweep(170, 70, 0.22, 0.06, 0.2), 0.9)
+    mix(buf, plop, shape(bandpass(noise(0.2), 650, 0.8), 0.002, 0.035), 0.7)
+    mix(buf, plop + 0.07, sweep(260, 520, 0.08, 0.04, 0.0), 0.25)
+    return buf
+
+
 SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
@@ -819,8 +849,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 

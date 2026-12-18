@@ -1,6 +1,11 @@
 extends CPUParticles3D
-## Teilchen zu einem Emote: "tears" (Tränen), "confetti" oder "pee" (Strahl). Nur Optik.
+## Teilchen zu einem Emote: "tears" (Tränen), "confetti", "pee" (Strahl) oder "poop" (Schweißtropfen,
+## dann ein Haufen, siehe emote_heap.gd). Nur Optik.
 ## Material wie in shader_warmup.gd (unshaded, Vertex-Farbe), also ohne Ruckler beim ersten Mal.
+
+const EmoteHeap := preload("res://core/emotes/emote_heap.gd")
+## "poop": So lange nach dem Start des Emotes liegt der Haufen (Figur hockt da am tiefsten).
+const HEAP_AT := 3.0
 
 static var _material: StandardMaterial3D
 
@@ -23,6 +28,9 @@ static func make(kind: String) -> CPUParticles3D:
 
 
 func _ready() -> void:
+	if _kind == "poop":
+		get_tree().create_timer(HEAP_AT - EmoteHeap.SOUND_LEAD).timeout.connect(_poop_sound)
+		get_tree().create_timer(HEAP_AT).timeout.connect(_poop_drop)
 	# Plätschern für alle in der Nähe (jeder Client spielt das Emote selbst ab)
 	# (Sfx per load: tools/emote_test.gd läuft ohne Autoloads und darf Sfx nicht mitkompilieren.)
 	# Am Elternknoten (der Figur), nicht an den Teilchen: Die Kinder hier sind nur Teilchen.
@@ -61,6 +69,18 @@ func _build(kind: String) -> Mesh:
 		return drop
 	if kind == "pee":
 		return _build_pee()
+	if kind == "poop":
+		# Schweißtropfen vom Kopf der hockenden Figur
+		position = Vector3(0, 1.3, -0.05)
+		amount = 6
+		lifetime = 0.6
+		direction = Vector3.UP
+		spread = 60.0
+		initial_velocity_min = 0.8
+		initial_velocity_max = 1.4
+		gravity = Vector3(0, -7, 0)
+		color = Color(0.55, 0.8, 1.0)
+		return _drop(0.025)
 	position = Vector3(0, 2.1, 0)
 	amount = 40
 	lifetime = 1.3
@@ -160,6 +180,22 @@ func _drop(radius: float) -> SphereMesh:
 	drop.radial_segments = 6
 	drop.rings = 3
 	return drop
+
+
+## Wird das Emote vorher abgebrochen (fade_out), gibt es weder Sound noch Haufen.
+func _poop_sound() -> void:
+	if emitting and get_parent() is Node3D:
+		EmoteHeap.play_sound(get_parent())
+
+
+## Hinter die Füße der Figur, die Blickrichtung ist -Z.
+func _poop_drop() -> void:
+	var figure := get_parent() as Node3D
+	if not emitting or figure == null:
+		return
+	var yaw := figure.global_rotation.y
+	var feet := figure.global_position + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.18)
+	EmoteHeap.drop(figure, feet, yaw, figure.get_instance_id())
 
 
 ## Keine neuen Teilchen mehr; verschwindet, wenn die letzten weg sind.

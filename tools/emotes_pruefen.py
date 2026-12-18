@@ -18,8 +18,9 @@ from kosmetik_pruefen import ROOT, add, numbers, part_triangles, render, rotatio
 
 FOLDER = ROOT / "assets/emotes"
 JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1}
-EFFECTS = ("", "tears", "confetti", "pee")
+EFFECTS = ("", "tears", "confetti", "pee", "poop")
 FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose"}
+MIN_HEIGHT = -0.5 # Hocke: Beine nach vorn, Hüfte tiefer
 MAX_HEIGHT = 2.0
 FRAMES = 8
 
@@ -53,7 +54,7 @@ def check(path):
     if "order" in data and not numbers([data["order"]]):
         errors.append("order muss eine Zahl sein")
     if data.get("effect", "") not in EFFECTS:
-        errors.append("effect muss tears, confetti oder pee sein (oder fehlen)")
+        errors.append("effect muss tears, confetti, pee oder poop sein (oder fehlen)")
     pose = data.get("pose")
     if not isinstance(pose, dict) or not pose:
         return data, errors + ["pose fehlt"]
@@ -68,8 +69,8 @@ def check(path):
         times = [k[0] for k in track]
         if any(b <= a for a, b in zip(times, times[1:])) or times[0] < 0 or times[-1] > 1:
             errors.append(f"{joint}: Zeitpunkte müssen von 0 bis 1 aufsteigen")
-        if joint == "height" and any(not 0 <= k[1] <= MAX_HEIGHT for k in track):
-            errors.append(f"height muss zwischen 0 und {MAX_HEIGHT} m liegen")
+        if joint == "height" and any(not MIN_HEIGHT <= k[1] <= MAX_HEIGHT for k in track):
+            errors.append(f"height muss zwischen {MIN_HEIGHT} und {MAX_HEIGHT} m liegen")
     return data, errors
 
 
