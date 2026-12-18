@@ -752,10 +752,21 @@ func _test_local() -> void:
 	_check(_avatars.get_avatar(1).character.holds_item and _combat._face_time > 0.0, "Figur dreht sich nicht zum Ziel")
 	# Platz 2 per Taste, dann per Server bestätigt
 	var key := InputEventKey.new()
-	key.physical_keycode = KEY_3
+	key.physical_keycode = KEY_2
 	key.pressed = true
 	_combat._unhandled_input(key)
-	_check(_combat.own_selected == 2 and _combat.fighters[1].selected == 2, "Taste 3 wählt nicht Platz 3")
+	_check(_combat.own_selected == 2 and _combat.fighters[1].selected == 2, "Taste 2 wählt nicht Platz 3")
+	# Messer auf eigener Taste (F), Zifferntasten beginnen bei den Beuteplätzen
+	var melee := InputEventKey.new()
+	melee.physical_keycode = KEY_F
+	melee.pressed = true
+	_combat._unhandled_input(melee)
+	_check(_combat.own_selected == Rules.KNIFE_SLOT and _combat.fighters[1].selected == Rules.KNIFE_SLOT, "F wählt nicht das Messer")
+	key.physical_keycode = KEY_1
+	_combat._unhandled_input(key)
+	_check(_combat.own_selected == 1, "Taste 1 wählt nicht den ersten Beuteplatz")
+	key.physical_keycode = KEY_2
+	_combat._unhandled_input(key)
 	key.physical_keycode = KEY_G
 	_combat._unhandled_input(key)
 	_check(_combat.fighters[1].item().is_empty(), "G legt nicht ab")
@@ -866,11 +877,11 @@ func _test_inventory() -> void:
 	_check(kinds.call() == ["knife", "", "grenade", "", "", "rifle"] and window.is_open(), "leerer Platz gezogen: %s" % [kinds.call()])
 	# Zifferntaste über einem Gegenstand
 	_mouse(at.call(5), false)
-	_press(KEY_4)
-	_check(kinds.call() == ["knife", "", "grenade", "rifle", "", ""] and _combat.own_selected == 2, "Taste 4 über Platz 6: %s" % [kinds.call()])
+	_press(KEY_3)
+	_check(kinds.call() == ["knife", "", "grenade", "rifle", "", ""] and _combat.own_selected == 2, "Taste 3 über Platz 6: %s" % [kinds.call()])
 	_mouse(at.call(1), false)
-	_press(KEY_4)
-	_check(_combat.fighters[1].selected == 3, "Taste 4 über einem leeren Platz wählt nicht")
+	_press(KEY_3)
+	_check(_combat.fighters[1].selected == 3, "Taste 3 über einem leeren Platz wählt nicht")
 	# ESC, Klick daneben und Tab schließen
 	_press(KEY_ESCAPE)
 	_check(not window.is_open() and not GameManager.local_menu_open, "ESC schließt das Inventar nicht")

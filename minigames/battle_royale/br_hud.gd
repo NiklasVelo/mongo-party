@@ -102,6 +102,11 @@ func _draw_inventory() -> void:
 	_text(Vector2(start.x, y - 28), "Abschüsse: %d" % kills, 18, Color.WHITE, width, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
+## Beschriftung eines Platzes: das Messer zeigt seine Taste, die Beuteplätze 1 bis 5.
+static func _slot_key(index: int) -> String:
+	return Keybinds.first_label(&"melee") if index == Rules.KNIFE_SLOT else str(index)
+
+
 ## Ein Platz mit Vorschaubild, Nummer, Farbe der Stufe und Munition oder Stückzahl. Große Felder
 ## (Inventarfenster) zeigen dazu den Namen; ohne Bild steht er auch in kleinen.
 static func draw_slot(on: Control, rect: Rect2, index: int, item: Dictionary, chosen: bool) -> void:
@@ -118,7 +123,7 @@ static func draw_slot(on: Control, rect: Rect2, index: int, item: Dictionary, ch
 		on.draw_texture_rect(icon, Rect2(rect.position + Vector2((rect.size.x - drawn.x) / 2.0, 2.0), drawn), false)
 	on.draw_rect(rect, Color.WHITE if chosen else color, false, 4.0 if chosen else 2.0)
 	on.draw_rect(Rect2(rect.position + Vector2(0, rect.size.y - 6.0), Vector2(rect.size.x, 6.0)), color)
-	text(on, rect.position + Vector2(5, 16), str(index + 1), 13, Color(1, 1, 1, 0.8))
+	text(on, rect.position + Vector2(5, 16), _slot_key(index), 13, Color(1, 1, 1, 0.8))
 	if item.is_empty():
 		return
 	if Rules.is_knife(item): # keine Munition, keine Anzahl
