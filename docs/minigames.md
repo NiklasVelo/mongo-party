@@ -1232,7 +1232,11 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   daneben und jubelt, wenn alle Pokale liegen).
 - **Punkte:** Ein Teil zählt als umgeworfen, sobald es 0,5 m verrutscht oder sich um 0,4 rad dreht
   (Pokale bei 0,5 m bzw. 0,7 rad): Eis 5, Holz 10, Stein 20, TNT 30, Pokal 50. Liegen alle Pokale,
-  gibt es 40 je übrigem Schuss, und man ist fertig. Auch spätes Nachrutschen zählt noch, bis alle fertig
+  gibt es einen Bonus je übrigem Schuss, und man ist fertig. Der Bonus hängt vom Level ab
+  (`Rules.bonus_per_shot`): alle Teile außer den Pokalen zusammen plus ein Pokal (50), auf volle 10
+  aufgerundet (Gletscher/Eistor 200 bis Wiese/Burg 650). Ein gesparter Schuss bringt so mehr als jeder
+  weitere Schuss an Trümmern: Bei gleich vielen Pokalen gewinnt immer, wer weniger Schüsse braucht
+  (vorher 40 je Schuss, da brachten mehr Schüsse mehr Punkte). Das HUD zeigt den Bonus unter den Schüssen. Auch spätes Nachrutschen zählt noch, bis alle fertig
   sind (danach 2 s Nachwackeln, 6 s Auswertung). Meiste Punkte gewinnen; im Team werden sie summiert.
   Solo und Team, 2 bis 12 Spieler. Rekord: meiste Punkte in einer Runde (alle drei Level zusammen).
 - **Stabilität:** Figur 5 (Bauteile wiegen um 1–1,5), Reibung 1,0. Alle 15 Level stehen von selbst (Test).

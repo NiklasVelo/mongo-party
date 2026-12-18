@@ -58,9 +58,8 @@ const MOVE_LIMIT := 0.5
 const TURN_LIMIT := 0.4
 const TARGET_MOVE_LIMIT := 0.5
 const TARGET_TURN_LIMIT := 0.7
-## Punkte je Teil und Bonus je übrigem Schuss, wenn alle Pokale einer Bahn gefallen sind.
+## Punkte je Teil. Liegen alle Pokale einer Bahn, gibt es je übrigem Schuss einen Bonus (bonus_per_shot).
 const POINTS := { Mat.WOOD: 10, Mat.STONE: 20, Mat.ICE: 5, Mat.TARGET: 50, Mat.TNT: 30 }
-const BONUS_PER_SHOT := 40
 ## Dichte (Masse je m² Vorderfläche).
 const DENSITY := { Mat.WOOD: 1.4, Mat.STONE: 2.6, Mat.ICE: 0.8, Mat.TARGET: 1.0, Mat.TNT: 1.2 }
 ## TNT: zündet ab dieser Summe der Kontaktimpulse in einem Physikschritt (ruhende Last bleibt weit
@@ -516,6 +515,18 @@ static func knocked(mat: int, start: Vector3, now: Vector3) -> bool:
 
 static func points_for(mat: int) -> int:
 	return POINTS[mat]
+
+
+## Bonus je übrigem Schuss, wenn alle Pokale liegen, je Level: alle Teile außer den Pokalen zusammen
+## (mehr kann kein Schuss an Trümmern holen) plus ein Pokal, auf volle 10 aufgerundet. So bringt ein
+## gesparter Schuss immer mehr als jeder weitere Schuss ins Bauwerk: Bei gleich vielen Pokalen gewinnt,
+## wer weniger Schüsse braucht (Wiese/Burg 650, Gletscher/Eistor 200 je Schuss).
+static func bonus_per_shot(pieces: Array) -> int:
+	var rubble := 0
+	for piece: Dictionary in pieces:
+		if piece["mat"] != Mat.TARGET:
+			rubble += POINTS[piece["mat"]]
+	return ceili((rubble + POINTS[Mat.TARGET]) / 10.0) * 10
 
 
 ## Abschuss aus Winkel und Kraft (beide schon geprüft): Geschwindigkeit in der Bahn.

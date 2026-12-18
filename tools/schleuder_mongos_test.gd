@@ -4,7 +4,7 @@ extends Node
 ## Endet mit 0 (alles gut) oder 1. Über das echte Netz: tools/schleuder_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 ## Geprüft: Anmeldung, Bauwerke (gleich bei gleicher Saat, Pokale, nichts überlappt), Zielhilfe und
 ## Bot-Rechnung, Bauwerke stehen von selbst (Physik), Schüsse und ihre Grenzen, Treffer und Punkte,
-## Bonus, TNT, Abgleich beim Client, alle 15 Level und der Rundenplan, eine ganze Partie mit Bots bis zur Rangliste, Mondschwerkraft,
+## Bonus (weniger Schüsse schlagen mehr Trümmer), TNT, Abgleich beim Client, alle 15 Level und der Rundenplan, eine ganze Partie mit Bots bis zur Rangliste, Mondschwerkraft,
 ## Verlassen, Zeitablauf, 12 Spieler und der Überblick über alle Bahnen in der Auswertung.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -36,6 +36,7 @@ func _ready() -> void:
 	_test_info()
 	_test_forts()
 	_test_aim()
+	_test_bonus_rules()
 	await _test_standing()
 	await _test_shots()
 	await _test_bonus()
@@ -48,7 +49,7 @@ func _ready() -> void:
 	await _test_twelve()
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
-	_check(_done.size() == 13, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 14, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("schleuder_mongos_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -284,7 +285,7 @@ func _test_shots() -> void:
 		if game._down[2][i]:
 			expect += Rules.points_for(game._fort[i]["mat"])
 	if game._shots[2] == 0: # alle Pokale mit einem Schuss: Bonus für die zwei übrigen
-		expect += (Rules.SHOTS - 1) * Rules.BONUS_PER_SHOT
+		expect += (Rules.SHOTS - 1) * Rules.bonus_per_shot(game._fort)
 	_check(game._score[2] == expect, "Punkte passen zu den umgeworfenen Teilen (%d / %d)" % [game._score[2], expect])
 	_check(game._score[3] == 0 and _knocked_count(game, 3) == 0, "andere Bahn bleibt stehen")
 	# Wer noch Schüsse hat, sitzt (wieder) in der Schleuder
@@ -296,6 +297,34 @@ func _test_shots() -> void:
 	_done.append("shots")
 
 
+## Wertung (Niklas: wer alle Pokale mit dem ersten Schuss holte, hatte die wenigsten Punkte): In jedem
+## der 15 Level bringt ein gesparter Schuss mehr als alle Teile außer den Pokalen zusammen. Bei gleich
+## vielen Pokalen gewinnt also immer, wer weniger Schüsse braucht, auch gegen einen, der alles abräumt.
+func _test_bonus_rules() -> void:
+	var all_ok := true
+	for map in Rules.MAP_NAMES.size():
+		for level in Rules.LEVELS:
+			var fort := Rules.build_level(map, level)
+			var rubble := 0
+			for piece: Dictionary in fort:
+				if piece["mat"] != Rules.Mat.TARGET:
+					rubble += Rules.points_for(piece["mat"])
+			var trophies := Rules.count_targets(fort) * Rules.POINTS[Rules.Mat.TARGET]
+			var bonus := Rules.bonus_per_shot(fort)
+			# a: alle Pokale mit Schuss k, sonst nichts; b: alle Pokale erst mit Schuss k + 1 und alle Trümmer
+			for k in range(1, Rules.SHOTS):
+				var fast := trophies + (Rules.SHOTS - k) * bonus
+				var slow := trophies + rubble + (Rules.SHOTS - k - 1) * bonus
+				if fast < slow + Rules.POINTS[Rules.Mat.TARGET]:
+					all_ok = false
+					printerr("  %s/%s: %d Schüsse %d, %d Schüsse %d" % [Rules.MAP_NAMES[map],
+							Rules.LEVEL_NAMES[map][level], k, fast, k + 1, slow])
+			if bonus % 10 != 0 or bonus <= rubble:
+				all_ok = false
+	_check(all_ok, "jeder gesparte Schuss bringt klar mehr als alle Trümmer (alle 15 Level)")
+	_done.append("bonus_rules")
+
+
 func _test_bonus() -> void:
 	var game := await _start(2)
 	for i in game._fort.size():
@@ -305,7 +334,7 @@ func _test_bonus() -> void:
 	await _physics(3)
 	var targets := Rules.count_targets(game._fort)
 	_check(game._shots[1] == 0, "alle Pokale: keine Schüsse mehr")
-	_check(game._score[1] >= targets * Rules.POINTS[Rules.Mat.TARGET] + Rules.SHOTS * Rules.BONUS_PER_SHOT,
+	_check(game._score[1] >= targets * Rules.POINTS[Rules.Mat.TARGET] + Rules.SHOTS * Rules.bonus_per_shot(game._fort),
 			"Bonus für übrige Schüsse (%d)" % game._score[1])
 	game._place_figures(0.0)
 	_check(game._characters[1].anim == "cheer", "Figur jubelt")

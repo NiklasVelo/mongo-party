@@ -45,7 +45,7 @@
 		"mongo_imbiss": "*Bediene deine Kunden schneller als die Konkurrenz!* Klick, was der Kunde will, und klick ~Ratten~ schnell weg.",
 		"mongo_kueche": "*Kocht die Bestellungen links und bringt sie zur Ausgabe!* {interact} nehmen/ablegen, {primary} halten: schneiden.",
 		"mongo_taktik": "*Kauf Helden und stell sie aufs Brett*, sie kämpfen von selbst. *Drei gleiche verschmelzen.*",
-		"schleuder_mongos": "{primary} halten, *nach hinten ziehen und loslassen*: Wer am meisten umwirft, gewinnt.",
+		"schleuder_mongos": "{primary} halten, *nach hinten ziehen und loslassen*: Alle Pokale mit möglichst wenigen Schüssen holen!",
 		"chaos_minigolf": "*Wenigste Schläge gewinnen!* {primary} halten für Kraft, loslassen schlägt.",
 		"uboot_sonar": "*Versenk die anderen mit Torpedos* ({primary}). {jump} pingt – ~verrät aber auch dich~.",
 		"schwerkraft_billard": "*Schieß die anderen in die Sonne!* {primary} halten für Kraft – ~die Schwerkraft lenkt auch dich~."
