@@ -60,6 +60,7 @@ const SOUNDS := {
 	"broeckeln": [preload("res://assets/sounds/broeckeln.ogg")],
 	"faellt": [preload("res://assets/sounds/faellt.ogg")],
 	"platsch": [preload("res://assets/sounds/platsch.ogg")],
+	"pissen": [preload("res://assets/sounds/pissen.wav")],
 	"druck": [preload("res://assets/sounds/druck.ogg")],
 	"frage": [preload("res://assets/sounds/frage.ogg")],
 	"einloggen": [preload("res://assets/sounds/einloggen.ogg")],
@@ -214,7 +215,13 @@ static func _pick(sound: String) -> AudioStream:
 ## Reifen-Sound aus dem Kartrennen in der Küche bei jeder Bremsung weiter und stapelte sich).
 static func _looped(sound: String) -> AudioStream:
 	var stream := _pick(sound).duplicate() as AudioStream
-	stream.set("loop", true)
+	if stream is AudioStreamWAV: # WAV hat keine „loop“-Eigenschaft, sondern Schleifenpunkte
+		var wav := stream as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = wav.data.size() / (2 if wav.format == AudioStreamWAV.FORMAT_16_BITS else 1) / (2 if wav.stereo else 1)
+	else:
+		stream.set("loop", true)
 	return stream
 
 
