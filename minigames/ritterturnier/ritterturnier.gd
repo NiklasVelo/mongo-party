@@ -18,6 +18,7 @@ extends Minigame
 ## wäre. Das zählt nicht und ändert die Turnierregeln nicht; so fliegt niemand raus, bevor er den
 ## Zeiger einmal ausprobiert hat.
 
+const TournamentBye := preload("res://minigames/shared/tournament_bye.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -66,6 +67,7 @@ var _pair_index := 0
 var _next_round: Array[int] = []
 var _tour_round := 0
 var _score: Dictionary = {} # Peer-ID -> erreichte Turnierrunde
+var _byes: Dictionary = {} # Peer-ID -> Freilose in diesem Minispiel
 var _locks: Dictionary = {} # Index im Duell -> Zeigerwert
 var _misses := [0.0, 0.0]
 var _newcomers: Dictionary = {} # Peer-ID -> true: kennt das Turnier noch nicht
@@ -231,12 +233,14 @@ func _next_duel() -> void:
 				return
 			_bracket.assign(_next_round)
 			_next_round.clear()
+			TournamentBye.arrange(_bracket, _byes)
 			_pair_index = 0
 			_tour_round += 1
 			continue
 		if a_index + 1 >= _bracket.size():
 			var lucky := _bracket[a_index]
 			_next_round.append(lucky)
+			_byes[lucky] = int(_byes.get(lucky, 0)) + 1
 			_score[lucky] = _tour_round
 			_pair_index += 1
 			rpc_clients(&"_rpc_message", "%s hat ein Freilos." % get_player_name(lucky))

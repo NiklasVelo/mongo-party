@@ -13,6 +13,7 @@ extends Minigame
 ## Mutation „Zu Pferd“: Die Duellanten reiten im Kreis (ride.gd). _ride ist nur dann gesetzt;
 ## wo jemand ist, sagen _body_position, _eye_position und _center_yaw für beide Varianten.
 
+const TournamentBye := preload("res://minigames/shared/tournament_bye.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -61,6 +62,7 @@ var _pair_index := 0
 var _next_round: Array[int] = []
 var _tour_round := 0
 var _score: Dictionary = {} # Peer-ID -> erreichte Turnierrunde
+var _byes: Dictionary = {} # Peer-ID -> Freilose in diesem Minispiel
 var _signal_msec := 0
 var _last_shot: Dictionary = {}
 var _drawn: Dictionary = {} # Peer-ID -> gezogen (Server)
@@ -200,6 +202,7 @@ func _next_duel() -> void:
 				return
 			_bracket.assign(_next_round)
 			_next_round.clear()
+			TournamentBye.arrange(_bracket, _byes)
 			_pair_index = 0
 			_tour_round += 1
 			continue
@@ -207,6 +210,7 @@ func _next_duel() -> void:
 			# Ungerade: Freilos
 			var lucky := _bracket[a_index]
 			_next_round.append(lucky)
+			_byes[lucky] = int(_byes.get(lucky, 0)) + 1
 			_score[lucky] = _tour_round
 			_pair_index += 1
 			rpc_clients(&"_rpc_message", "%s hat ein Freilos." % get_player_name(lucky))
