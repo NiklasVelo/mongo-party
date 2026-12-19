@@ -19,9 +19,16 @@ const Snowballs := preload("res://minigames/sumo_ring/snowballs.gd")
 
 ## Durchgänge: 3, ab 4 Spielern 2 (siehe setup)
 var _durchgaenge := 3
+var _music: AudioStreamPlayer
 const ROUND_TIME := 75.0
 const PREP_TIME := 3.0
 const END_TIME := 4.0
+
+## Stille zwischen zwei Wiederholungen der Musik.
+const MUSIC_PAUSE := 10.0
+## Übergang beim Durchgangswechsel: Ausblenden, dann Stille (zusammen kürzer als PREP_TIME).
+const MUSIC_FADE := 1.2
+const MUSIC_GAP := 0.8
 
 # Scholle
 ## Innerer Kern, der nie abbricht.
@@ -581,7 +588,23 @@ func _rpc_game_over(text: String, winners: Array) -> void:
 	_on_game_over(text, winners)
 
 
+## Musik von vorn, in jedem Durchgang neu. Läuft noch welche, blendet sie erst aus, dann
+## kurz Stille, dann der Neustart.
+func _restart_music() -> void:
+	if _music == null:
+		_start_music()
+		return
+	MinigameMusic.fade_out(_music, MUSIC_FADE)
+	_music = null
+	_after(MUSIC_FADE + MUSIC_GAP, _start_music)
+
+
+func _start_music() -> void:
+	_music = MinigameMusic.play(self, MinigameMusic.SUMO, 5.4, MUSIC_PAUSE) # 5,4 dB leiser abgemischt als die Rennmusik
+
+
 func _on_prepare(data: Dictionary) -> void:
+	_restart_music()
 	_state = State.PREP
 	_round = data["round"]
 	_reset_ice()

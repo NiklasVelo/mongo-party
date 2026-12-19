@@ -13,3 +13,7 @@ Läuft in Leck im U-Boot in Schleife (minigames/shared/minigame_music.gd, SUBMAR
 
 schleuder_musik.mp3: vom Nutzer geliefert (schleuder.mp3), unverändert übernommen.
 Läuft in Schleuder Mongos in Schleife (minigames/shared/minigame_music.gd, SLINGSHOT).
+
+sumo_musik.mp3: vom Nutzer geliefert (mongo_sumo.wav), Stille am Ende abgeschnitten, als MP3
+(160 kbit/s) gespeichert. Läuft im Sumo-Ring, in jedem Durchgang von vorn, Wiederholung nach 10 s
+Pause (minigames/shared/minigame_music.gd, SUMO).
