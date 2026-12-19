@@ -4,9 +4,9 @@ extends Node
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/mongo_kueche_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 ## Geprüft: Anmeldung, Zutaten und Teller, Stationen, Rezepte, Garen und Anbrennen, Bestellplan,
 ## Bewegung der Küche (Schollen, Laster, Sahur), ein ganzes Gericht über den Server (Kiste, Brett,
-## Herd, Teller, Ausgabe), Reichweite, verfallene Bestellungen, Sahurs Treffer, Wasser, Punkte-
-## ausgleich bei ungleichen Teams, Rangliste solo und im Team, Verlassen, Zeitablauf, die
-## Entscheidungen des Bots, ein Bot kocht wirklich, 12 Spieler und die Hinweise (Tasten-Hinweis an
+## Herd, Teller, Ausgabe), Reichweite, verfallene Bestellungen, Bestellungen gehen nie aus, Sahurs
+## Treffer, Wasser, Punkteausgleich bei ungleichen Teams, Rangliste solo und im Team, Verlassen,
+## Zeitablauf, die Entscheidungen des Bots, ein Bot kocht wirklich, 12 Spieler und die Hinweise (Tasten-Hinweis an
 ## der Station, passende Stationen, Schild über der Figur, Pfanne in Ampelfarbe, Bestell-Ampel).
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -49,6 +49,7 @@ func _ready() -> void:
 	await _test_dish()
 	await _test_guidance()
 	await _test_reach_and_expiry()
+	await _test_endless_orders()
 	await _test_floes()
 	await _test_truck()
 	await _test_sahur()
@@ -58,7 +59,7 @@ func _ready() -> void:
 	await _test_bot_decisions()
 	await _test_bot_cooks()
 	await _test_twelve()
-	_check(_done.size() == 18, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 19, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("mongo_kueche_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -499,6 +500,51 @@ func _test_reach_and_expiry() -> void:
 	_check(_finished_count == 1, "Zeitlimit beendet")
 	await _stop(game)
 	_done.append("reach")
+
+
+## Bestellungen gehen nie aus: Nach dem letzten Servieren oder Verfallen kommt sofort eine neue,
+## auch nach dem Ende des Bestellplans, für jede Küche dieselbe Folge.
+func _test_endless_orders() -> void:
+	_check(R.refill_recipe(5, 3) == R.refill_recipe(5, 3), "Nachschub aus der Saat")
+	var kinds := {}
+	for n in 60:
+		var recipe := R.refill_recipe(5, n)
+		_check(recipe >= 0 and recipe < R.RECIPES.size(), "Nachschub: bekanntes Rezept (%d)" % recipe)
+		kinds[recipe] = true
+	_check(kinds.size() >= 3, "Nachschub ist abwechslungsreich (%d Rezepte)" % kinds.size())
+	var game := _start(4, 2, R.Kitchen.TRUCK)
+	await _frames(2)
+	var k: int = game.kitchen_of[1]
+	# Letzte Bestellung serviert: sofort (ohne Tick) die nächste
+	game.orders[k] = [[1, game.clock + 60.0, 60.0]]
+	game.held[1] = "teller:brot:r+kaese:g"
+	_check(R.recipe_of(game.held[1]) == 1, "Käsebrötchen auf dem Teller")
+	_use(game, _station(game, R.Station.SERVE))
+	_check(game.served[k] == 1 and game.held[1] == "", "letzte Bestellung serviert")
+	_check(game.orders[k].size() == 1, "nach dem Servieren sofort eine neue Bestellung (%d)" % game.orders[k].size())
+	# Letzte Bestellung verfallen: im selben Tick eine neue
+	game.orders[k] = [[0, game.clock + 0.05, 60.0]]
+	_advance(game, 0.1)
+	_check(game.orders[k].size() == 1 and float(game.orders[k][0][1]) > game.clock, "nach dem Verfallen sofort eine neue")
+	# Auch nach dem Ende des Bestellplans (letzte 20 s) bleibt keine Küche leer, beide gleich
+	_advance(game, R.ROUND_TIME - 15.0 - game.clock)
+	_check(game._plan_index == game._plan.size(), "Bestellplan ist durch")
+	_check(not game._game_over, "Runde läuft noch")
+	var empty_ticks := 0
+	while not game._game_over:
+		game.orders[0] = []
+		game.orders[1] = []
+		game._refills[1] = game._refills[0]
+		_advance(game, 0.5)
+		if game._game_over:
+			break
+		if game.orders[0].is_empty() or game.orders[1].is_empty():
+			empty_ticks += 1
+		_check(game.orders[0].map(func(o: Array) -> int: return o[0]) == game.orders[1].map(func(o: Array) -> int: return o[0]), "beide Küchen bekommen denselben Nachschub")
+	_check(empty_ticks == 0, "keine Küche ohne Bestellung (%d)" % empty_ticks)
+	_check(_finished_count == 1, "Runde endet trotzdem nach der Zeit")
+	await _stop(game)
+	_done.append("endless")
 
 
 func _test_floes() -> void:

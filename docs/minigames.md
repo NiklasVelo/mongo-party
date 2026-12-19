@@ -492,8 +492,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 ## Showdown
 
 - Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), nur solo, 2–12 Spieler. Die
-  Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos. Der Turnierbaum steht
-  rechts oben.
+  Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos. Ein zweites bekommt nur, wer
+  keinen Mitspieler mit weniger Freilosen in der Runde hat (`minigames/shared/tournament_bye.gd`,
+  Test `tools/freilos_test.tscn`). Der Turnierbaum steht rechts oben.
 - Zwei stehen sich auf der Hauptstraße einer Westernstadt gegenüber (14 m), alle anderen
   sitzen auf der Holztribüne; ihre Kamera schaut von hinter der Tribüne auf das Duell.
 - Ablauf: Ansage (3 s), „Bereit …“ für zufällig 3–10 s, dann „ZIEH!“. Erst ziehen
@@ -750,7 +751,8 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
 ## Ritterturnier
 
 Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (nur solo, 2 bis 12
-Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos; der
+Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos (nie zweimal
+an denselben, solange ein anderer noch keins hatte); der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
 - **Hilfen im Spiel** (`minigames/shared/game_help.gd`, siehe `docs/framework.md`, „Hilfen im Spiel“): Startmeldung „Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!“ samt Hinweis aufs K.-o. Kennt ein Teilnehmer das Turnier noch nicht (sein Rechner meldet das in `setup()`), gibt es vor dem ersten Duell einen **Probe-Ritt** für alle (`PRACTICE_TIME` = 10 s): Jeder sieht den eigenen Zeiger, {primary}/{jump} zeigt „Volltreffer“, „Treffer“ … Das zählt nicht, die Turnierregeln bleiben gleich. Dazu Erklärungen beim eigenen ersten Duell, beim ersten Abwurf und beim Ausscheiden.
@@ -1108,7 +1110,9 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   verfallene Bestellung kostet 10. Links stehen die offenen Bestellungen mit Geduldsbalken und Ampel-Rand.
 - **Bestellungen:** Ein Plan aus der Saat der Runde, für alle Küchen gleich: zwei leichte zum Start,
   dann alle 11–26 s eine (je mehr Köche in der größten Küche, desto schneller), höchstens 3 + Köche/3
-  gleichzeitig offen. Die Geduld ist 45 s + 15 s je Zutat. 150 s Spielzeit.
+  gleichzeitig offen. Die Geduld ist 45 s + 15 s je Zutat. 150 s Spielzeit. Die Bestellungen gehen nie aus:
+  Hat eine Küche keine offene mehr (serviert oder verfallen, auch nach dem Ende des Plans), kommt sofort
+  eine neue (`refill_recipe`, aus der Saat, jede Küche bekommt dieselbe Folge).
 - **Die Küche bewegt sich** (eine von drei, die Saat der Runde entscheidet, alle Küchen gleich):
   - **Imbisslaster:** Die Küche ist die Ladefläche eines Lasters, die Straße zieht vorbei. Alle
     8–13 s eine Linkskurve, Rechtskurve oder Vollbremsung (1,5 s vorher angesagt), die jede Figur
