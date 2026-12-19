@@ -16,16 +16,19 @@ const SUMO := preload("res://assets/musik/sumo_musik.mp3")
 const SHOWDOWN := preload("res://assets/musik/showdown_musik.mp3")
 ## Lasertag, leise im Hintergrund. Ohne Schleife im Import, Wiederholung mit Pause.
 const LASERTAG := preload("res://assets/musik/lasertag_musik.mp3")
+## Abgeschaltete Songs: play() spielt sie nicht. Zum Einschalten hier herausnehmen.
+const DISABLED: Array[AudioStream] = [SUMO, SHOWDOWN]
 const VOLUME_DB := -1.9 # 60 % lauter als vorher (-6 dB), Motoren und Hupen bleiben hörbar
 
 
 ## volume_offset_db gleicht unterschiedlich laut abgemischte Songs aus.
 ## repeat_pause >= 0: Song endlos wiederholen, mit so vielen Sekunden Stille dazwischen (der Song
 ## selbst muss dafür ohne Schleife importiert sein). Zum Neustarten den zurückgegebenen Player
-## mit fade_out() beenden und play() erneut aufrufen. Auf dem dedizierten Server: null.
+## mit fade_out() beenden und play() erneut aufrufen. Auf dem dedizierten Server und bei
+## abgeschalteten Songs (DISABLED): null.
 static func play(parent: Node, song: AudioStream, volume_offset_db := 0.0,
 		repeat_pause := -1.0) -> AudioStreamPlayer:
-	if NetworkManager.is_dedicated_server():
+	if NetworkManager.is_dedicated_server() or song in DISABLED:
 		return null
 	var player := AudioStreamPlayer.new()
 	player.stream = song
