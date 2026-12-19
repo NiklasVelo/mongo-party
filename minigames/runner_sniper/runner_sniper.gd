@@ -206,7 +206,7 @@ func _physics_process(delta: float) -> void:
 			_check_progress()
 		# Schüsse im Physik-Schritt auswerten (nur dort darf der Raum abgefragt werden)
 		for shot: Array in _pending_shots:
-			_server_shot(shot[0], shot[1], shot[2])
+			_server_shot(shot[0], shot[1], shot[2], shot[3])
 		_pending_shots.clear()
 	if _fp_camera:
 		_bot_sniper(delta)
@@ -215,7 +215,7 @@ func _physics_process(delta: float) -> void:
 
 # --- Gewehr (läuft überall gleich mit; der Server entscheidet) ------------------------
 
-## runner: Gewehr eines Runners im Ziel (gleiches Gewehr, aber der Laser ist sofort bereit und
+## runner: Gewehr eines Runners im Ziel (gleiches Gewehr, aber der Laser
 ## überhitzt nie). vest: Schutzweste noch heil, fängt einen Treffer ab.
 ## bolt: Kammer und Magazin (BoltAction). Maßgeblich ist der Server; der Spieler rechnet sein
 ## eigenes Gewehr voraus. ammo, reload (Sekunden bis fertig geladen) und cooldown (Sekunden bis
@@ -529,7 +529,7 @@ func _rpc_aim(on: bool, yaw: float, pitch: float) -> void:
 	gun["aiming"] = allowed
 	gun["yaw"] = yaw
 	gun["pitch"] = pitch
-	rpc_clients(&"_rpc_aim_state", id, allowed)
+	rpc_clients(&"_rpc_aim_state", id, allowed, on and not allowed)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
@@ -545,7 +545,10 @@ func _rpc_aim_dir(yaw: float, pitch: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_shoot(origin: Vector3, dir: Vector3) -> void:
 	if is_server() and _pending_shots.size() < 32:
-		_pending_shots.append([get_sender_id(), origin, dir])
+		# Zielen jetzt merken: Beim Quickscope kommt das Loslassen oft noch vor der Auswertung an
+		var id := get_sender_id()
+		var aiming: bool = _guns.has(id) and _guns[id]["aiming"]
+		_pending_shots.append([id, origin, dir, aiming])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -587,15 +590,15 @@ func _shot_ray(id: int, origin: Vector3, dir: Vector3) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
-func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
+## aiming: hat der Schütze gezielt, als der Schuss beim Server ankam?
+func _server_shot(id: int, origin: Vector3, dir: Vector3, aiming: bool) -> void:
 	if not _guns.has(id):
 		return
 	var gun: Dictionary = _guns[id]
 	var bolt: BoltAction = gun["bolt"]
 	var wait := bolt.ready_in()
 	var ok: bool = _state == State.FIGHT and _alive.has(id) \
-			and gun["aiming"] and gun["aim_time"] >= Rules.aim_min(gun) - Rules.TIME_GRACE \
-			and not bolt.is_loading() and wait <= Rules.TIME_GRACE \
+			and aiming and not bolt.is_loading() and wait <= Rules.TIME_GRACE \
 			and origin.is_finite() and dir.is_finite() and dir.length() > 0.1
 	if ok:
 		dir = dir.normalized()
@@ -695,12 +698,13 @@ func _rpc_clock(elapsed: float, time_left: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_aim_state(id: int, on: bool) -> void:
+func _rpc_aim_state(id: int, on: bool, denied: bool) -> void:
 	if not _guns.has(id):
 		return
 	if id == local_id():
-		# Eigenes Zielen läuft lokal voraus; nur eine Ablehnung zählt
-		if not on and _guns[id]["aiming"]:
+		# Eigenes Zielen läuft lokal voraus; nur eine Ablehnung zählt (nicht die
+		# Antwort auf ein Loslassen, sonst bricht schnelles Neu-Anvisieren ab)
+		if denied and _guns[id]["aiming"]:
 			_guns[id]["aiming"] = false
 			_aim_retry = 0.2
 		return
@@ -1089,8 +1093,9 @@ func _try_smoke() -> void:
 
 func _try_shoot() -> void:
 	var gun := _own_gun()
+	_update_aim(gun, 0.0) # Zielen und Schießen im selben Bild gedrückt
 	if gun.is_empty() or _state != State.FIGHT or not gun["aiming"] \
-			or gun["aim_time"] < Rules.aim_min(gun) or not (gun["bolt"] as BoltAction).can_fire():
+			or not (gun["bolt"] as BoltAction).can_fire():
 		return
 	if not is_server():
 		# Sofort zeigen, der Server bestätigt gleich (Knall und Rückstoß: Kar98kView)
@@ -1234,7 +1239,8 @@ func _bot_sniper(delta: float) -> void:
 		_pitch = lerpf(_pitch, atan2(to.y, Vector2(to.x, to.z).length()), 1.0 - exp(-12.0 * delta))
 		_bot_aim = true
 		_bot_delay -= delta
-		if gun["aim_time"] >= Rules.aim_min(gun) and _bot_delay <= 0.0:
+		var aim_min := Rules.BOT_AIM_RUNNER if gun["runner"] else Rules.BOT_AIM_SNIPER
+		if gun["aim_time"] >= aim_min and _bot_delay <= 0.0:
 			_bot_delay = randf_range(0.1, 0.6)
 			_try_shoot()
 		return
@@ -1488,7 +1494,7 @@ func _update_hud() -> void:
 			maxi(1, _round), Rules.ROUNDS, ceili(_time_left), running]
 	_scope.visible = _viewmodel.scoped_view() and not gun.is_empty()
 	_scope.offset = _viewmodel.scope_offset(_scope.size.y)
-	_crosshair.visible = not _scoped and not gun.is_empty() and _state == State.FIGHT
+	_crosshair.visible = not _viewmodel.scoped_view() and not gun.is_empty() and _state == State.FIGHT
 	_ammo_label.text = ""
 	_hint_label.text = ""
 	_alert_label.text = ""
@@ -1529,7 +1535,7 @@ func _hud_gun(gun: Dictionary) -> void:
 	elif gun["reload"] > 0.0 and (gun["bolt"] as BoltAction).mag > 0:
 		_hint_label.text = Keybinds.fill("Patronen einzeln laden  ·  {primary} oder {aim}: abbrechen")
 	elif _scoped:
-		_hint_label.text = "Laser lädt …" if gun["aim_time"] < Rules.aim_min(gun) else Keybinds.fill("{primary}: schießen (danach repetieren)")
+		_hint_label.text = Keybinds.fill("{primary}: schießen (danach repetieren)")
 	else:
 		_hint_label.text = Keybinds.fill("{aim} (halten): zielen  ·  {reload}: nachladen")
 

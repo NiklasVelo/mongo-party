@@ -112,8 +112,10 @@ func _test_gun() -> void:
 	var gun: Dictionary = _game._guns[ME]
 	var bolt: BoltAction = gun["bolt"]
 	_check(gun["ammo"] == 5 and bolt.rounds() == 5, "Runner-Gewehr hat %d Schuss" % gun["ammo"])
-	_check(Rules.aim_min(gun) < Rules.AIM_MIN, "Runner-Laser nicht schneller bereit")
-	_check(_shoot(), "erster Schuss abgelehnt")
+	gun["aiming"] = false
+	_game._server_shot(ME, _game._trusted(ME) + Vector3.UP * 1.6, _game._aim_dir(0.0, 1.2), false)
+	_check(bolt.rounds() == 5, "Schuss ohne Zielen angenommen")
+	_check(_shoot(), "Quickscope (gerade erst gezielt) abgelehnt")
 	_check(gun["ammo"] == 4, "nach dem Schuss %d Patronen" % gun["ammo"])
 	_check(not _shoot(), "zweiter Schuss ohne Repetieren angenommen")
 	_tick(BoltAction.cycle_time() - 0.3)
@@ -269,10 +271,10 @@ func _tick(seconds: float) -> void:
 func _shoot() -> bool:
 	var gun: Dictionary = _game._guns[ME]
 	gun["aiming"] = true
-	gun["aim_time"] = 5.0
+	gun["aim_time"] = 0.0 # Quickscope: gerade erst gezielt
 	gun["yaw"] = 0.0
 	gun["pitch"] = 1.2
 	var before: int = (gun["bolt"] as BoltAction).rounds()
 	var eye: Vector3 = _game._trusted(ME) + Vector3.UP * 1.6
-	_game._server_shot(ME, eye, _game._aim_dir(0.0, 1.2))
+	_game._server_shot(ME, eye, _game._aim_dir(0.0, 1.2), true)
 	return (gun["bolt"] as BoltAction).rounds() < before

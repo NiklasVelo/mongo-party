@@ -1492,7 +1492,8 @@ Ideenliste vom 13.12.2026.
   jedem Schuss repetieren (knapp 0,9 s), Patronen einzeln nachladen (von selbst, wenn leer, oder
   mit R; Linksklick oder Rechtsklick bricht ab). Ein Treffer reicht.
 - Rechtsklick (halten): Gewehr an die Wange, dann Zielfernrohr, starker Zoom, langsamer laufen,
-  Maus feiner. Ohne Zielfernrohr streut der Schuss.
+  Maus feiner. Ohne Zielen streut der Schuss; mit Zielen ist er genau, auch schon während des
+  Reinzoomens (Quickscope).
 - Schutzzeit: In den ersten 5 s eines Durchgangs zählen Treffer nicht (Figuren leuchten blau).
 - Zone: Ab 45 s schrumpft ein Kreis (rote Wand, Mittelpunkt pro Durchgang zufällig vom
   Server) bis 80 s auf 8 m Radius. Außerhalb verliert man 14–30 Lebenspunkte pro Sekunde
@@ -1601,12 +1602,12 @@ eines Teams bekommen deshalb dieselben Punkte.
   1,85 m hoch, `Course.SLITS`); geduckt ist man hinter der Brüstung sicher, die Eingänge liegen seitlich
   hinter einer Schutzwand. Jeder Runner bekommt dort eine **Schutzweste**, die den ersten Treffer
   abfängt (`gun["vest"]`). Das Gewehr ist dasselbe wie beim Sniper (Kar98k, siehe Scharfschützen), der
-  Laser ist aber sofort bereit (`Rules.RUNNER_AIM_MIN`) und überhitzt nie. Solange ein Runner dort
+  Laser überhitzt aber nie. Solange ein Runner dort
   bewaffnet ist, leuchten Scheinwerfer über den Scharten und blenden den Sniper, der durchs
   Zielfernrohr darauf schaut (je genauer, desto heller, höchstens 90 %; nur Optik, `_update_glare`).
 - **Sniper** (Ego-Sicht auf dem Turm, 1 Leben): Rechtsklick halten = zielen, Linksklick =
-  schießen, R = nachladen. Der Laser muss 0,6 s an sein, bevor ein Schuss geht, und geht nach
-  6 s am Stück kurz aus. Kar98k: 5 Schuss, nach jedem Schuss repetieren, Patronen einzeln
+  schießen, R = nachladen. Schießen geht schon während des Reinzoomens (Quickscope), ohne Zielen
+  gar nicht. Der Laser geht nach 6 s am Stück kurz aus. Kar98k: 5 Schuss, nach jedem Schuss repetieren, Patronen einzeln
   nachladen (Linksklick oder Rechtsklick bricht ab). Kammer und Magazin rechnet der Server mit
   derselben `BoltAction` (Spielraum `TIME_GRACE`, vorgezogenes Repetieren wird nachgeholt); der
   Spieler rechnet sein Gewehr voraus, `_rpc_gun` korrigiert es. Die Lampe über dem Sniper zeigt es den

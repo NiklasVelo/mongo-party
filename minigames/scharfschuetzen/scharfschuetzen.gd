@@ -837,15 +837,15 @@ func _update_camera(delta: float) -> void:
 
 
 ## Schießen, wenn eine Patrone im Lauf ist und die Kammer zu (sonst passiert nichts; ein leeres
-## Gewehr lädt von selbst nach). Ohne Zielfernrohr streut der Schuss.
+## Gewehr lädt von selbst nach). Ohne Zielen streut der Schuss; wer zielt, trifft genau, auch
+## schon während sich das Gewehr noch ans Auge hebt (Quickscope).
 func _try_shoot() -> void:
 	if _state != State.FIGHT or not _own_alive():
 		return
 	var dir := -_camera.global_basis.z
 	if not _bolt.fire():
 		return
-	var steady := _scoped and (_viewmodel.scoped_view() or _avatars.local_avatar.bot)
-	if not steady:
+	if not _scoped:
 		dir = (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf() * HIP_SPREAD).normalized()
 	_show_own_shot(_camera.global_position, dir)
 	rpc_server(&"_rpc_shoot", _camera.global_position, dir)
