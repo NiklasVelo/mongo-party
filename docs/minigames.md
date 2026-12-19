@@ -1108,7 +1108,9 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   verfallene Bestellung kostet 10. Links stehen die offenen Bestellungen mit Geduldsbalken und Ampel-Rand.
 - **Bestellungen:** Ein Plan aus der Saat der Runde, für alle Küchen gleich: zwei leichte zum Start,
   dann alle 11–26 s eine (je mehr Köche in der größten Küche, desto schneller), höchstens 3 + Köche/3
-  gleichzeitig offen. Die Geduld ist 45 s + 15 s je Zutat. 150 s Spielzeit.
+  gleichzeitig offen. Die Geduld ist 45 s + 15 s je Zutat. 150 s Spielzeit. Die Bestellungen gehen nie aus:
+  Hat eine Küche keine offene mehr (serviert oder verfallen, auch nach dem Ende des Plans), kommt sofort
+  eine neue (`refill_recipe`, aus der Saat, jede Küche bekommt dieselbe Folge).
 - **Die Küche bewegt sich** (eine von drei, die Saat der Runde entscheidet, alle Küchen gleich):
   - **Imbisslaster:** Die Küche ist die Ladefläche eines Lasters, die Straße zieht vorbei. Alle
     8–13 s eine Linkskurve, Rechtskurve oder Vollbremsung (1,5 s vorher angesagt), die jede Figur

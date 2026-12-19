@@ -460,6 +460,18 @@ static func order_plan(seed_value: int, cooks: int) -> Array:
 	return plan
 
 
+## Nachschub, wenn eine Küche keine offene Bestellung mehr hat: n-tes Ersatzgericht dieser Küche.
+## Aus der Saat, also bekommt jede Küche dieselbe Folge (gerecht, egal wer zuerst leer ist).
+static func refill_recipe(seed_value: int, n: int) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 7919 * n
+	var pool: Array[int] = []
+	for i in RECIPES.size():
+		for k in RECIPE_WEIGHTS[i]:
+			pool.append(i)
+	return pool[rng.randi_range(0, pool.size() - 1)]
+
+
 ## Punkte für ein Gericht, rest = Anteil der verbliebenen Geduld (0..1).
 static func dish_points(recipe: int, rest: float) -> int:
 	return int(RECIPES[recipe]["points"]) + roundi(MAX_TIP * clampf(rest, 0.0, 1.0))

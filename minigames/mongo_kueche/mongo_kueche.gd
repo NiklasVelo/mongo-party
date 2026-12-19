@@ -61,6 +61,8 @@ var _running := false
 var _game_over := false
 var _plan: Array = []
 var _plan_index := 0
+## Je Küche: so viele Ersatzbestellungen gab es schon (Bestellungen gehen nie aus)
+var _refills: Array[int] = []
 var _truck_events: Array = []
 var _truck_index := 0
 var _last_push := -10.0
@@ -152,6 +154,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		orders.append([])
 		raw_scores.append(0)
 		served.append(0)
+		_refills.append(0)
 	for id in p_players:
 		held[id] = ""
 	_plan = R.order_plan(_seed + 17, biggest)
@@ -298,6 +301,7 @@ func _server_tick(delta: float) -> void:
 				_dirty = true
 				_on_event("expired", k, order[0], -R.EXPIRED_PENALTY, -1)
 				rpc_clients(&"_rpc_event", "expired", k, order[0], -R.EXPIRED_PENALTY, -1)
+	_refill_orders()
 	# Ins Wasser gefallen: was man trägt, ist weg
 	for id: int in kitchen_of:
 		if held.get(id, "") != "" and _avatars.get_raw_position(id).y < FALL_Y + 0.5:
@@ -320,6 +324,17 @@ func _spawn_orders() -> void:
 			if orders[k].size() < R.max_open(biggest):
 				orders[k].append([recipe, clock + R.patience(recipe), R.patience(recipe)])
 		_dirty = true
+	_refill_orders()
+
+
+## Bestellungen gehen nie aus: Ist eine Küche leer, kommt sofort die nächste (bis zum Rundenende).
+func _refill_orders() -> void:
+	for k in members.size():
+		if orders[k].is_empty() and clock < R.ROUND_TIME:
+			var recipe := R.refill_recipe(_seed + 53, _refills[k])
+			_refills[k] += 1
+			orders[k].append([recipe, clock + R.patience(recipe), R.patience(recipe)])
+			_dirty = true
 
 
 func _sahur_hits() -> void:
@@ -403,6 +418,7 @@ func _serve(id: int, k: int, hand: String) -> void:
 	_dirty = true
 	_on_event("served", k, recipe, points, id)
 	rpc_clients(&"_rpc_event", "served", k, recipe, points, id)
+	_refill_orders()
 
 
 ## Ereignis nur für einen Spieler (bzw. im Host-Modus direkt).
