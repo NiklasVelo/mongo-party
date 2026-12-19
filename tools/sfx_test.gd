@@ -4,7 +4,9 @@ extends Node
 ## Endet mit 0 (alles gut) oder 1. Geprüft: Dauergeräusche (Sfx.loop, Sfx.attach_loop) machen den
 ## gemeinsamen Stream aus Sfx.SOUNDS nicht zur Schleife, Sfx.play() bleibt einmalig und räumt
 ## sich nach dem Ende weg (Fehler war: Reifen aus dem Kartrennen liefen danach in der Küche bei
-## jeder Bremsung endlos weiter und stapelten sich).
+## jeder Bremsung endlos weiter und stapelten sich). Außerdem: Ein Client ohne Fenster (Bot,
+## Trainingslauf) spielt keine Einmal-Geräusche (Godot 4.7.2 stürzte daran im Mix-Thread ab, siehe
+## Sfx._silent_once), ein Host-Spiel ohne Fenster (Szenen-Tests) schon.
 
 var _failed := 0
 var _checks := 0
@@ -33,6 +35,22 @@ func _ready() -> void:
 		once.finished.emit()
 		await get_tree().process_frame
 		_check(not is_instance_valid(once), "Sfx.play bleibt nach dem Ende stehen")
+
+	# Headless-Client (Bot): keine Einmal-Geräusche, Dauergeräusche bleiben (wenige, für Tests)
+	NetworkManager.mode = NetworkManager.Mode.CLIENT
+	var before := get_tree().root.find_children("*", "AudioStreamPlayer*", true, false).size()
+	_check(Sfx.play("runter", -18.0, 0.05, self) == null, "Sfx.play spielt auf einem Client ohne Fenster")
+	_check(Sfx.play("jubel") == null, "Sfx.play (an der Wurzel) spielt auf einem Client ohne Fenster")
+	_check(Sfx.play_at("faellt", Vector3.ZERO) == null, "Sfx.play_at spielt auf einem Client ohne Fenster")
+	_check(Sfx.play_on("wackeln", holder) == null, "Sfx.play_on spielt auf einem Client ohne Fenster")
+	_check(get_tree().root.find_children("*", "AudioStreamPlayer*", true, false).size() == before,
+			"Client ohne Fenster legt Tonspieler an")
+	_check(Sfx.attach_loop("reifen", holder) != null, "attach_loop fehlt auf einem Client ohne Fenster")
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	var host_once := Sfx.play_at("faellt", Vector3.ZERO)
+	_check(host_once != null and host_once.playing, "Sfx.play_at spielt im Host-Modus nicht")
+	if host_once:
+		host_once.queue_free()
 	holder.queue_free()
 
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])

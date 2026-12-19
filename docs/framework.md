@@ -541,6 +541,13 @@ ihre Quellen liegen in `assets/sounds/`. Es gibt die Kanäle „Musik“ und „
 (`default_bus_layout.tres`) mit Reglern in den Einstellungen. Zum Anhören im Spiel:
 `tools/sound_test.sh MINISPIEL_ID [ANZAHL_BOTS]`.
 
+Auf dem dedizierten Server geben alle `Sfx`-Funktionen `null` zurück, auf Clients ohne Fenster
+(`--headless`: Bots, Trainings- und Testläufe) die Einmal-Geräusche (`play`, `play_at`, `play_on`):
+Dort hört sie niemand, und Godot 4.7.2 stürzt im Mix-Thread ab (Signal 11 oder 6, vorher
+„propagate_notification() on /root“), wenn sich bei vielen gleichzeitig laufenden Tönen die
+Lautstärken ändern (jeder `AudioStreamPlayer3D` in jedem Physik-Tick). Aufrufer prüfen das
+Ergebnis also immer auf `null`. Szenen-Tests laufen im Host-Modus und hören weiter alles.
+
 Hintergrundmusik für ein Minispiel: `MinigameMusic.play(self, MinigameMusic.RACE)` in `start()`
 (`minigames/shared/minigame_music.gd`, Bus „Musik“). `RACE` läuft in Kartrennen und
 Seifenkistenrennen (Schleife), `JUMP` in Jump and Run und Bodenlava (ohne Schleife), `SUBMARINE` in Leck im U-Boot (Schleife, `-8.9` dB: lauter abgemischt und auf Wunsch 40 % leiser). `SUMO` im Sumo-Ring

@@ -8,7 +8,8 @@ extends RefCounted
 ##
 ## Neuer Sound: OGG nach assets/sounds/ legen, unten in SOUNDS eintragen und die Quelle in
 ## assets/sounds/QUELLEN.md ergänzen. Mehrere Dateien pro Name = zufällige Auswahl.
-## Auf dem dedizierten Server passiert nichts (die Funktionen geben dann null zurück).
+## Auf dem dedizierten Server passiert nichts (die Funktionen geben dann null zurück), auf
+## Clients ohne Fenster (Bots, Testläufe) gibt es keine Einmal-Geräusche (siehe _silent_once).
 
 const BUS := &"Effekte"
 
@@ -117,7 +118,7 @@ const SOUNDS := {
 ## Sound, sobald dieser Knoten verschwindet.
 static func play(sound: String, volume_db := 0.0, pitch_spread := 0.0, parent: Node = null,
 		pitch := 1.0) -> AudioStreamPlayer:
-	if NetworkManager.is_dedicated_server():
+	if _silent_once():
 		return null
 	var player := AudioStreamPlayer.new()
 	player.stream = _pick(sound)
@@ -155,7 +156,7 @@ static func loop(sound: String, parent: Node) -> AudioStreamPlayer:
 ## Lautstärke, danach leiser.
 static func play_at(sound: String, pos: Vector3, volume_db := 0.0, reach := 12.0,
 		pitch_spread := 0.05, pitch := 1.0) -> AudioStreamPlayer3D:
-	if NetworkManager.is_dedicated_server():
+	if _silent_once():
 		return null
 	var player := _make_3d(sound, volume_db, reach)
 	player.pitch_scale = pitch * _random_pitch(pitch_spread)
@@ -168,7 +169,7 @@ static func play_at(sound: String, pos: Vector3, volume_db := 0.0, reach := 12.0
 
 ## Einmaliges Geräusch, das node folgt (z. B. einem fahrenden Kart).
 static func play_on(sound: String, node: Node3D, volume_db := 0.0, reach := 12.0) -> AudioStreamPlayer3D:
-	if NetworkManager.is_dedicated_server():
+	if _silent_once():
 		return null
 	var player := _make_3d(sound, volume_db, reach)
 	player.finished.connect(player.queue_free)
@@ -223,6 +224,18 @@ static func _looped(sound: String) -> AudioStream:
 	else:
 		stream.set("loop", true)
 	return stream
+
+
+## Einmal-Geräusche auslassen: auf dem dedizierten Server und auf Clients ohne Fenster (Bots,
+## Trainings- und Testläufe mit --headless), denn dort hört sie niemand. Grund: Godot 4.7.2
+## stürzt im Mix-Thread ab (Signal 11 oder 6, vorher „propagate_notification() on /root“), wenn
+## sich bei vielen gleichzeitig laufenden Tönen die Lautstärken ändern (jeder AudioStreamPlayer3D
+## tut das in jedem Physik-Tick). Mit mehreren Bots, vielen Schritten und Plattformen und schneller
+## Spielzeit traf das in Plattform-Fallen einen von etwa 13 Clients je Partie. Szenen-Tests laufen
+## im Host-Modus und hören weiter alles.
+static func _silent_once() -> bool:
+	return NetworkManager.is_dedicated_server() or (NetworkManager.mode == NetworkManager.Mode.CLIENT
+			and DisplayServer.get_name() == "headless")
 
 
 static func _random_pitch(spread: float) -> float:
