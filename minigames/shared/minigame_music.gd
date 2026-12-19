@@ -12,6 +12,8 @@ const SUBMARINE := preload("res://assets/musik/uboot_musik.mp3")
 const SLINGSHOT := preload("res://assets/musik/schleuder_musik.mp3")
 ## Sumo-Ring. Ohne Schleife im Import: wiederholt sich mit Pause (repeat_pause).
 const SUMO := preload("res://assets/musik/sumo_musik.mp3")
+## Showdown. Ebenfalls ohne Schleife im Import, Wiederholung mit Pause.
+const SHOWDOWN := preload("res://assets/musik/showdown_musik.mp3")
 const VOLUME_DB := -1.9 # 60 % lauter als vorher (-6 dB), Motoren und Hupen bleiben hörbar
 
 

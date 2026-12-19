@@ -130,6 +130,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 
 func start() -> void:
+	# Halb so laut wie die Rennmusik (-6 dB; der Song ist 7,3 dB leiser abgemischt). Endlos, 10 s Stille dazwischen
+	MinigameMusic.play(self, MinigameMusic.SHOWDOWN, 1.3, 10.0)
 	if not is_server():
 		return
 	var order := players.duplicate()

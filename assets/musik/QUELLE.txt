@@ -17,3 +17,7 @@ Läuft in Schleuder Mongos in Schleife (minigames/shared/minigame_music.gd, SLIN
 sumo_musik.mp3: vom Nutzer geliefert (mongo_sumo.wav), Stille am Ende abgeschnitten, als MP3
 (160 kbit/s) gespeichert. Läuft im Sumo-Ring, in jedem Durchgang von vorn, Wiederholung nach 10 s
 Pause (minigames/shared/minigame_music.gd, SUMO).
+
+showdown_musik.mp3: vom Nutzer geliefert (mongo_showdown.wav), Stille am Anfang abgeschnitten, als MP3
+(160 kbit/s) gespeichert. Läuft in Showdown durchgehend, Wiederholung nach 10 s Pause
+(minigames/shared/minigame_music.gd, SHOWDOWN).
