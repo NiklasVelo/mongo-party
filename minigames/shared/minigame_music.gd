@@ -14,6 +14,8 @@ const SLINGSHOT := preload("res://assets/musik/schleuder_musik.mp3")
 const SUMO := preload("res://assets/musik/sumo_musik.mp3")
 ## Showdown. Ebenfalls ohne Schleife im Import, Wiederholung mit Pause.
 const SHOWDOWN := preload("res://assets/musik/showdown_musik.mp3")
+## Lasertag, leise im Hintergrund. Ohne Schleife im Import, Wiederholung mit Pause.
+const LASERTAG := preload("res://assets/musik/lasertag_musik.mp3")
 const VOLUME_DB := -1.9 # 60 % lauter als vorher (-6 dB), Motoren und Hupen bleiben hörbar
 
 

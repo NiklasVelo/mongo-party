@@ -135,6 +135,8 @@ func start() -> void:
 	if not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Sfx.play("gong", -8.0)
+	# 12,4 dB leiser abgemischt als die Rennmusik; läuft im Hintergrund bewusst 10,4 dB leiser als diese
+	MinigameMusic.play(self, MinigameMusic.LASERTAG, 2.0, 10.0)
 	_spawn_all = is_server() # im nächsten Physik-Schritt (Sichtprüfung per Strahl)
 
 

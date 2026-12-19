@@ -21,3 +21,7 @@ Pause (minigames/shared/minigame_music.gd, SUMO).
 showdown_musik.mp3: vom Nutzer geliefert (mongo_showdown.wav), Stille am Anfang abgeschnitten, als MP3
 (160 kbit/s) gespeichert. Läuft in Showdown durchgehend, Wiederholung nach 10 s Pause
 (minigames/shared/minigame_music.gd, SHOWDOWN).
+
+lasertag_musik.mp3: vom Nutzer geliefert (mongo_lasertag.wav), Stille am Anfang abgeschnitten, als MP3
+(160 kbit/s) gespeichert. Läuft leise in Lasertag, Wiederholung nach 10 s Pause
+(minigames/shared/minigame_music.gd, LASERTAG).
