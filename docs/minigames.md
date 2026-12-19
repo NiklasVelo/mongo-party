@@ -787,7 +787,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 ## Mongo Date
 
 - Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
-  seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond, ein Leuchtturm, eine Forscherin mit Pferdeohren …). Nur solo,
+  seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond, ein Leuchtturm, eine Forscherin mit Pferdeohren, ein bärtiger Philosoph …). Nur solo,
   1 bis 12 Spieler, jede Figur kommt pro Runde höchstens einmal vor. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
 - Ablauf im Gleichtakt für alle: Begrüßung (6 s), dann 6 Fragen mit je 4 Antworten (15 s zum
   Anklicken, danach 6 s Reaktion der Figur), zum Schluss ein Abschiedssatz je nach Herzen (6 s).
@@ -795,7 +795,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 - Jede Antwort hat feste Herzen: 3 (beste), 2 (gute), 1 (mittlere), 0 (Troll-Antwort); keine
   Antwort 0. Die meisten Herzen gewinnen, Gleichstand teilt den Platz. Rechts oben stehen die
   Herzen aller.
-- Figuren und Texte: `minigames/mongo_date/dates.gd` (14 Figuren mit je 7 Fragen plus einer
+- Figuren und Texte: `minigames/mongo_date/dates.gd` (17 Figuren mit je 7 Fragen plus einer
   Abschiedsfrage; pro Runde kommen 5 zufällige und die Abschiedsfrage). Aufbau oben in der Datei.
   Die Figuren sind Platzhalter aus einfachen Formen (`date_figure.gd`), eine Liste von Bauteilen
   pro Figur. Neue Figur: Eintrag in `DATES` ergänzen, der Test prüft Vollständigkeit, Herzen
