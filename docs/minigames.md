@@ -492,8 +492,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 ## Showdown
 
 - Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), nur solo, 2–12 Spieler. Die
-  Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos. Der Turnierbaum steht
-  rechts oben.
+  Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos. Ein zweites bekommt nur, wer
+  keinen Mitspieler mit weniger Freilosen in der Runde hat (`minigames/shared/tournament_bye.gd`,
+  Test `tools/freilos_test.tscn`). Der Turnierbaum steht rechts oben.
 - Zwei stehen sich auf der Hauptstraße einer Westernstadt gegenüber (14 m), alle anderen
   sitzen auf der Holztribüne; ihre Kamera schaut von hinter der Tribüne auf das Duell.
 - Ablauf: Ansage (3 s), „Bereit …“ für zufällig 3–10 s, dann „ZIEH!“. Erst ziehen
@@ -750,7 +751,8 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
 ## Ritterturnier
 
 Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (nur solo, 2 bis 12
-Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos; der
+Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos (nie zweimal
+an denselben, solange ein anderer noch keins hatte); der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
 - **Hilfen im Spiel** (`minigames/shared/game_help.gd`, siehe `docs/framework.md`, „Hilfen im Spiel“): Startmeldung „Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!“ samt Hinweis aufs K.-o. Kennt ein Teilnehmer das Turnier noch nicht (sein Rechner meldet das in `setup()`), gibt es vor dem ersten Duell einen **Probe-Ritt** für alle (`PRACTICE_TIME` = 10 s): Jeder sieht den eigenen Zeiger, {primary}/{jump} zeigt „Volltreffer“, „Treffer“ … Das zählt nicht, die Turnierregeln bleiben gleich. Dazu Erklärungen beim eigenen ersten Duell, beim ersten Abwurf und beim Ausscheiden.
@@ -785,7 +787,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 ## Mongo Date
 
 - Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
-  seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond, ein Leuchtturm, eine Forscherin mit Pferdeohren …). Nur solo,
+  seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond, ein Leuchtturm, eine Forscherin mit Pferdeohren, ein bärtiger Philosoph …). Nur solo,
   1 bis 12 Spieler, jede Figur kommt pro Runde höchstens einmal vor. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
 - Ablauf im Gleichtakt für alle: Begrüßung (6 s), dann 6 Fragen mit je 4 Antworten (15 s zum
   Anklicken, danach 6 s Reaktion der Figur), zum Schluss ein Abschiedssatz je nach Herzen (6 s).
@@ -793,7 +795,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 - Jede Antwort hat feste Herzen: 3 (beste), 2 (gute), 1 (mittlere), 0 (Troll-Antwort); keine
   Antwort 0. Die meisten Herzen gewinnen, Gleichstand teilt den Platz. Rechts oben stehen die
   Herzen aller.
-- Figuren und Texte: `minigames/mongo_date/dates.gd` (14 Figuren mit je 7 Fragen plus einer
+- Figuren und Texte: `minigames/mongo_date/dates.gd` (17 Figuren mit je 7 Fragen plus einer
   Abschiedsfrage; pro Runde kommen 5 zufällige und die Abschiedsfrage). Aufbau oben in der Datei.
   Die Figuren sind Platzhalter aus einfachen Formen (`date_figure.gd`), eine Liste von Bauteilen
   pro Figur. Neue Figur: Eintrag in `DATES` ergänzen, der Test prüft Vollständigkeit, Herzen
