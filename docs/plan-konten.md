@@ -9,7 +9,8 @@
 Jeder Spieler braucht ein **Konto**: eine zufällige **16-stellige Kontonummer** (wird generiert) und ein
 **Passwort**. Konten und der gesamte Fortschritt liegen **zentral in einem Konto-Dienst** auf Joshs
 Server (halluzinator.de-Maschine), nicht mehr je Spielserver und nicht mehr auf dem PC. Spielserver
-und Hosts prüfen nur noch Tickets beim Dienst; **nur offizielle Server** dürfen Fortschritt schreiben.
+und Hosts prüfen nur noch Tickets beim Dienst; **nur offizielle Server** melden Rundenergebnisse, den
+Fortschritt daraus rechnet der Dienst.
 
 ## Entscheidungen (fest)
 
@@ -20,8 +21,8 @@ und Hosts prüfen nur noch Tickets beim Dienst; **nur offizielle Server** dürfe
 | Alter Fortschritt | **Alle fangen neu an.** Keine Übernahme aus `spieler.json`, `kosmetik.json` oder UIDs. |
 | Angemeldet bleiben | Sitzungs-Token auf dem PC, **90 Tage** (verlängert sich bei Nutzung). Passwort vergessen: **Reset nur durch den Admin**. |
 | Ohne Konto spielen | **Niemand**, außer Testbots (`--bot`). Auch der Host-Modus braucht Konto und Internet. |
-| Fortschritt | **Zentral im Konto-Dienst** (Kosmetik, Erfolge/Zähler, Battle Pass, Münzen, Getragenes). Server lesen beim Beitreten und schreiben nach Runden zurück. |
-| Wer schreibt Fortschritt | **Nur offizielle Server** mit Server-Schlüssel (vom Admin eingetragen). Runden im Host-Modus oder auf fremden Servern zählen **nicht**. |
+| Fortschritt | **Zentral im Konto-Dienst** (Kosmetik, Erfolge/Zähler, Battle Pass, Münzen, Getragenes). Server lesen beim Beitreten; offizielle Server melden Rundenergebnisse, der Dienst rechnet. |
+| Wer meldet Ergebnisse | **Nur offizielle Server** mit Server-Schlüssel (vom Admin eingetragen). Runden im Host-Modus oder auf fremden Servern zählen **nicht**. |
 | Anzeigename | Fest je Konto, frei wählbar, **eindeutig** (ohne Groß/Klein), änderbar **1× pro Woche**. Ersetzt das Namensfeld beim Beitreten. |
 | Technik Dienst | **Python FastAPI + SQLite + argon2id**, `systemd --user`, hinter dem vorhandenen System-Caddy (wie das Portal). |
 | Spam-Schutz | **Rate-Limit je IP: 3 Konten pro Tag**, Passwort mindestens 8 Zeichen. Dazu Login-Bremse (siehe Sicherheit). |
@@ -56,14 +57,43 @@ Menü und Runden auf dem Server.
 Die ENet-Verbindung bleibt **unverschlüsselt**. Darüber läuft nur das Ticket: einmal gültig, 60 s,
 wertlos nach dem Einlösen. Passwort und Sitzungs-Token gehen nie über ENet.
 
+## Repo-Aufbau (Monorepo)
+
+Alles bleibt in **einem Repo** (`devjosh8/mongo-party`). Das Godot-Projekt bleibt **im Wurzelordner**
+(kein Umzug nach `game/`): Sonst brechen offene Branches und Pull Requests von Mitwirkenden, alle
+`tools/*.sh`, die Workflows, `export_presets.cfg` und die Pfade in der Doku, ohne dass es etwas bringt.
+
+```
+mongo-party/
+├── project.godot, core/, ui/, minigames/, lobby/ …   Spiel wie bisher
+├── assets/kosmetik/*.json, assets/battle_pass.json    gemeinsame Daten: Spiel UND Dienst lesen sie
+├── account_service/                                   Konto-Dienst (Python)
+│   ├── .gdignore                                      Godot ignoriert den Ordner (kein Import, kein Export)
+│   ├── pyproject.toml, uv.lock
+│   ├── src/mongo_konten/  (app, db, auth, tickets, rules/, shop, records, admin)
+│   ├── migrations/
+│   ├── tests/
+│   └── deploy/ (systemd-Units, Caddy-Schnipsel, Sicherungs-Timer als Vorlagen)
+├── tools/                                             Spiel-Werkzeuge wie bisher
+└── docs/                                              inkl. dieses Plans
+```
+
+- `account_service/.gdignore` ist Pflicht, sonst scannt Godot `.venv/` und `__pycache__/` (langsam) und
+  nimmt Dateien in den Export mit. `.gitignore` um `account_service/.venv/` ergänzen.
+- **Workflows:** `release.yml` und `experimental.yml` bekommen `account_service/**` in `paths-ignore`
+  (sonst baut eine reine Dienst-Änderung auf `main` ein Spiel-Release). `pruefung.yml` bekommt einen Job
+  `uv run pytest` für `account_service/` (nur wenn sich `account_service/**` oder `assets/**` ändert).
+- **Ausrollen:** Der Dienst läuft auf dem Server aus einem eigenen Checkout des **Release-Tags**
+  (`~/mongo-konten/app`), nicht aus einem Arbeitsordner. `tools/server_update.sh` aktualisiert Spielserver
+  und Dienst zusammen, damit beide dieselben `assets/` kennen.
+
 ## Konto-Dienst
 
 ### Ort und Betrieb
 
-- Code im Spiel-Repo unter **`account_service/`** (eigenes `pyproject.toml`, `uv`), damit Agents Spiel und
-  Dienst zusammen finden. Keine Geheimnisse im Repo.
+- Code im Spiel-Repo unter **`account_service/`** (Monorepo, siehe „Repo-Aufbau“). Keine Geheimnisse im Repo.
 - Läuft auf Joshs Server als `systemd --user`-Dienst `mongo-konten.service`, lauscht nur auf `127.0.0.1:<port>`.
-- Öffentlich über Caddy: **`konten.halluzinator.de`** (Annahme, siehe offene Punkte), automatisches TLS.
+- Öffentlich über Caddy: **`konten.halluzinator.de`**, automatisches TLS.
   Vorher DNS-A-Eintrag prüfen (`dig +short A konten.halluzinator.de @1.1.1.1`).
 - Daten: `~/.local/share/mongo-konten/konten.db` (SQLite, WAL). **Tägliche Sicherung** (`sqlite3 .backup`,
   14 Stände) per `systemd --user`-Timer.
@@ -115,7 +145,8 @@ Client (mit `Authorization: Bearer <Sitzungs-Token>`, außer Register/Login):
 | GET | `/v1/shop` | Angebot: Stücke mit `source: shop` und Preis, „schon im Besitz“ markiert |
 | POST | `/v1/shop/buy` | `{item, price}` → neuer Münzstand; Preis muss zum Angebot passen (gegen veraltete Anzeige) |
 | GET | `/v1/records` | Rekorde (öffentlich lesbar) |
-| POST | `/v1/join-ticket` | `{server: "host:port"}` → `{ticket, expires_in: 60}` |
+| POST | `/v1/join-ticket` | `{server: "host:port"}` → `{ticket, expires_in: 60}`; abgelehnt, wenn eine andere Sitzung anwesend ist |
+| POST | `/v1/presence` | Herzschlag des Clients alle 30 s, solange er mit einem Server verbunden ist; `{server}` oder `null` beim Trennen |
 
 Spielserver:
 
@@ -125,7 +156,6 @@ Spielserver:
 | POST | `/v1/server/results` | nur `X-Server-Key` eines offiziellen Servers | Rundenergebnis (siehe unten) → je Spieler `fresh` (neu Freigeschaltetes, neue Pass-Stufen) |
 | POST | `/v1/server/events` | nur offizielle Server | Einzelzähler während der Runde, z. B. `tung_hits` |
 | POST | `/v1/server/records` | nur offizielle Server | Rekord-Meldungen (`report_record` / `report_board`) |
-| POST | `/v1/server/presence` | jeder Server/Host | Herzschlag: wer ist gerade verbunden (eine Verbindung je Konto) |
 | GET | `/v1/server/worn/{account_number}` | jeder Server/Host | aktuelles Getragenes (wenn jemand im Menü umzieht, während er verbunden ist) |
 
 **Rundenergebnis** (`/v1/server/results`):
@@ -267,6 +297,8 @@ und der offizielle Server seinen Schlüssel haben. Patchnotes ohne Minispiel-Nam
 
 ## Aufgaben (Reihenfolge)
 
+- [ ] 0. Repo vorbereiten: `account_service/` mit `.gdignore`, `.gitignore`, `paths-ignore` in den
+      Release-Workflows, pytest-Job in `pruefung.yml`, `tools/konten_dev.sh`.
 - [ ] 1. `account_service/`: Gerüst (FastAPI, SQLite-Schema mit Migrationen, Konfiguration per Umgebung),
       Register/Login/Logout/Passwort/`me`/Name, argon2id, Rate-Limit, Login-Bremse, pytest.
 - [ ] 2. Tickets (`join-ticket`, `redeem`), Server-Schlüssel, Anwesenheit, pytest.
@@ -304,14 +336,60 @@ und der offizielle Server seinen Schlüssel haben. Patchnotes ohne Minispiel-Nam
 - **Rekorde-API:** `POST /v1/server/records` (nur offizielle Server; Liste/Bestwert wie in
   `core/highscores.gd`), `GET /v1/records` (öffentlich lesbar). Einträge hängen an der Kontonummer, angezeigt
   wird der aktuelle Anzeigename. `core/highscores.gd` liest/schreibt dann über den Dienst, `rekorde.json` fällt weg.
-- **Eine Verbindung je Konto:** Der Dienst merkt sich je Konto die aktive Sitzung auf einem Server
-  (`presence`: account_id, server, peer, seit, letzter Herzschlag). `redeem` lehnt ab, wenn eine frische
-  Anwesenheit besteht. Server melden Herzschlag alle 30 s und Abmeldung beim Trennen; ohne Herzschlag
-  verfällt die Anwesenheit nach 90 s (Absturz).
-  Dafür prüfen **alle** Server (auch Host) beim Dienst an, nicht nur offizielle.
+- **Eine Verbindung je Konto:** Anwesenheit per **Client-Herzschlag** (siehe Bedenken Nr. 4): je Konto
+  Sitzung, Server, letzter Herzschlag. Ohne Herzschlag verfällt sie nach 90 s (Absturz).
 - **Konto löschen:** `DELETE /v1/me` mit `{password}`. Löscht Konto, Sitzungen, Fortschritt; Rekorde bleiben
   als „gelöschter Spieler“ stehen (Annahme). Kontonummer wird nie neu vergeben, der Name ist sofort wieder frei.
 - **Admin zurücksetzen:** `mongo-konten fortschritt-reset NUMMER` zusätzlich zu `passwort-reset`.
+
+## Bedenken und Gegenmaßnahmen
+
+Bei der Durchsicht gefunden. „Fest“ = direkt so umsetzen; „Josh fragen“ = Entscheidung nötig.
+
+1. **Ausfall = niemand spielt.** Ohne Dienst kein Login, kein Beitreten, auch kein Host-Modus. Dienst und
+   offizieller Server laufen auf derselben Maschine: fällt sie aus, ist alles weg. *Fest:* Health-Check im
+   Portal-Monitoring, Neustart per systemd (`Restart=always`), Dienst klein und ohne fremde Abhängigkeiten
+   zur Laufzeit. Sitzungen bleiben gültig, ein kurzer Ausfall wirft niemanden aus laufenden Runden.
+2. **Sicherung auf derselben Platte ist keine Sicherung.** *Fest:* tägliche Sicherung zusätzlich **weg von
+   der Maschine** kopieren (Ziel klären, *Josh fragen*: Heimserver, Cloud-Speicher …).
+3. **Ticket-Weiterleitung durch einen bösen Host.** Ein fremder Host bekommt das Ticket eines Spielers und
+   könnte es beim offiziellen Server einlösen. *Fest:* Das Ticket ist an die Adresse gebunden, die der
+   Spieler eingetippt hat; der offizielle Server kennt seine Namen (`--public-address`, z. B.
+   `halluzinator.de:7777`) und lehnt Tickets für andere Adressen ab. Inoffizielle Server dürfen
+   ohnehin nichts schreiben.
+4. **Anwesenheit per Server-Herzschlag ist angreifbar.** Ein böser Host könnte für ein Konto weiter
+   „ist bei mir“ melden und es so überall aussperren. *Fest:* Anwesenheit kommt vom **Client** (Herzschlag
+   mit Sitzungs-Token alle 30 s, solange er verbunden ist), nicht vom Server. `join-ticket` lehnt ab, wenn
+   eine **andere Sitzung** frisch anwesend ist. Gleiche Sitzung (Neuverbinden nach Abbruch) ist erlaubt.
+   `/v1/server/presence` entfällt.
+5. **Login-Bremse als Aussperr-Werkzeug.** Wer eine Kontonummer kennt, könnte durch Fehlversuche den
+   Besitzer aussperren. *Fest:* Bremse je **IP + Konto** (nicht je Konto allein) und global je IP; nie
+   ganz sperren, nur verlangsamen.
+6. **3 Konten pro IP und Tag vs. LAN-Party.** Fünf Freunde an einem Router teilen eine IP; der vierte kann
+   sich nicht registrieren. *Josh fragen:* Grenze höher (Vorschlag 10/Tag) oder Admin-Befehl
+   `mongo-konten registrierung-frei IP` für einen Tag.
+7. **Passwort-Reset über Discord ist Social Engineering.** Jeder kann behaupten, „Max“ zu sein.
+   *Josh fragen:* reicht Vertrauen unter Freunden, oder Nachweis (z. B. Kontonummer nennen und zuletzt
+   getragene Kosmetik)?
+8. **Regeln doppelt (Python + Anzeige in GDScript).** GDScript behält nur Anzeige-Texte und -Rechnung
+   (z. B. „noch 3 Runden“), Zählen nur im Dienst. Neue Bedingungsarten (`unlock.type`) müssen ab dann
+   **im Dienst** dazukommen; `docs/kosmetik.md` sagt das. Unbekannte `type` meldet `kosmetik_pruefen.py`.
+9. **Rekorde werden asynchron.** `core/highscores.gd` liefert heute sofort Ergebnis (`submit`,
+   `get_record` für Anzeigen im Spiel). *Fest:* Server lädt beim Start alle Rekorde in einen Cache,
+   `submit` rechnet lokal gegen den Cache (sofortige Anzeige „Neuer Rekord!“) und meldet asynchron; der
+   Dienst entscheidet endgültig. Inoffizielle Server zeigen Rekorde nur an.
+10. **Entwickeln und Testen brauchen den Dienst.** Jeder Start des Spiels braucht Login. *Fest:*
+    `tools/konten_dev.sh` startet den Dienst lokal im Testmodus mit festem Testkonto; `--accounts-url` und
+    `--test-account` in allen `tools/*_lauf.sh`. Experimentelle Builds (`experimental.yml`) sprechen mit dem
+    echten Dienst, dürfen aber nur lesen, wenn ihr Server nicht offiziell ist.
+11. **Gleiche Daten, verschiedene Stände.** Kennt der Dienst ein neues Stück noch nicht (Spiel schon
+    aktualisiert, Dienst nicht), ignoriert er es; deshalb Dienst **zuerst** ausrollen, dann Spiel-Release.
+    In `docs/release.md` als Schritt aufnehmen.
+12. **Datenschutz (wenn Fremde mitspielen).** Gespeichert werden IPs (Rate-Limit) und Login-Zeiten.
+    *Fest:* `register_log`/`login_fail` nach 7 Tagen löschen, keine IPs in `audit`. Datenschutzhinweis im
+    Anmeldefenster spätestens bei Echtgeld (`docs/monetizing-plan.md`).
+13. **Kontonummer vergessen.** Ohne Nummer kein Login; Admin findet das Konto über den Anzeigenamen.
+    Im Spiel bleibt die Nummer nach dem Login immer sichtbar (Einstellungen), plus „Kopieren“.
 
 ## Aufwand (Schätzung)
 
@@ -333,6 +411,7 @@ asynchrone HTTP-Aufrufe im Server-Ablauf, Botläufe brauchen künftig den Testdi
 
 ## Offene Punkte
 
+- Bedenken Nr. 2 (Ziel der Sicherung), Nr. 6 (Registrier-Grenze), Nr. 7 (Nachweis beim Reset).
 - Shop-Preise (Vorschlag oben) und ob der Shop **alle** Shop-Stücke zeigt oder ein wechselndes Angebot.
 
-Sonst keine. Kleinere Annahmen stehen im Text (Rekorde gelöschter Konten, 90-s-Herzschlag, Namenstechnik).
+Kleinere Annahmen stehen im Text (Rekorde gelöschter Konten, 90-s-Herzschlag, Namenstechnik).
