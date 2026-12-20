@@ -117,11 +117,11 @@ func _anna() -> void:
 	_key(KEY_G)
 	await _wait(1.0)
 	_check(_kinds() == ["knife", "", "", "grenade", "shield", "sniper"], "G legt ab, was man hält: %s" % [_kinds()])
-	_key(KEY_6)
+	_key(KEY_5)
 	await _wait(1.0)
 	_combat.primary(_combat._aim_point())
 	await _wait(1.0)
-	_check(_combat.own_selected == 5 and _combat.own_slots[5].get("ammo") == 4, "Taste 6 nimmt, was jetzt auf Platz 6 liegt")
+	_check(_combat.own_selected == 5 and _combat.own_slots[5].get("ammo") == 4, "Taste 5 nimmt, was jetzt auf Platz 6 (fünfter Beuteplatz) liegt")
 	_key(KEY_TAB)
 	_mouse(window.slot_rect(3).get_center(), true) # mitten im Ziehen
 	_check(window.is_open(), "Inventar offen beim Ausscheiden")
