@@ -6,6 +6,8 @@
   uv run mongo-konten name NUMMER NEUER_NAME
   uv run mongo-konten registrierung-frei IP [STUNDEN]     (Standard 24)
   uv run mongo-konten sichern ZIELORDNER [ANZAHL]         (Standard 14 Stände behalten)
+  uv run mongo-konten server-neu NAME ADRESSE...          (offizieller Server, z. B. halluzinator.de:7777)
+  uv run mongo-konten server-liste | server-entfernen NAME
 
 Datenbank: MONGO_KONTEN_DB oder ~/.local/share/mongo-konten/konten.db.
 """
@@ -16,7 +18,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import accounts, config, db, security
+import json
+
+from . import accounts, config, db, joining, security
 
 
 def _fmt_time(t: int | None) -> str:
@@ -103,6 +107,27 @@ def cmd_sichern(conn, args: list[str]) -> None:
     print(f"Gesichert: {file} ({file.stat().st_size // 1024} KB), {len(old)} alte Stände gelöscht.")
 
 
+def cmd_server_neu(conn, args: list[str]) -> None:
+    if len(args) < 2:
+        raise SystemExit("Aufruf: server-neu NAME ADRESSE...   (z. B. server-neu vps halluzinator.de:7777 45.81.234.133:7777)")
+    with db.Tx(conn):
+        key = joining.add_server(conn, args[0], args[1:])
+    print(f"Offizieller Server {args[0]} angelegt. Schlüssel (nur jetzt sichtbar, in eine Datei mit Rechten 600 legen):")
+    print(key)
+
+
+def cmd_server_liste(conn, args: list[str]) -> None:
+    for r in conn.execute("SELECT * FROM servers ORDER BY id"):
+        print(f"{r['name']:<16} {', '.join(json.loads(r['addresses']))}  zuletzt {_fmt_time(r['last_seen_at'])}")
+
+
+def cmd_server_entfernen(conn, args: list[str]) -> None:
+    with db.Tx(conn):
+        n = conn.execute("DELETE FROM servers WHERE name = ?", (" ".join(args),)).rowcount
+        db.audit(conn, "admin", "server_remove", " ".join(args))
+    print("Entfernt." if n else "Kein Server mit diesem Namen.")
+
+
 COMMANDS = {
     "liste": cmd_liste,
     "passwort-reset": cmd_passwort_reset,
@@ -111,6 +136,9 @@ COMMANDS = {
     "name": cmd_name,
     "registrierung-frei": cmd_registrierung_frei,
     "sichern": cmd_sichern,
+    "server-neu": cmd_server_neu,
+    "server-liste": cmd_server_liste,
+    "server-entfernen": cmd_server_entfernen,
 }
 
 

@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, limits, security
+from . import accounts, db, joining, limits, security
 from .errors import ApiError
 
 router = APIRouter(prefix="/v1")
@@ -153,3 +153,45 @@ def delete_me(body: DeleteIn, auth: AuthDep, conn: Conn) -> dict:
     with db.Tx(conn):
         accounts.delete(conn, auth.account)
     return {"ok": True}
+
+
+# --- Beitreten (Etappe 4) -------------------------------------------------------------------
+
+class TicketIn(BaseModel):
+    server: str = Field(max_length=100)
+    instance: str = Field(min_length=8, max_length=64)
+
+
+class PresenceIn(BaseModel):
+    server: str | None = Field(default=None, max_length=100)
+    instance: str = Field(min_length=8, max_length=64)
+
+
+class RedeemIn(BaseModel):
+    ticket: str = Field(max_length=100)
+
+
+@router.post("/join-ticket")
+def join_ticket(body: TicketIn, auth: AuthDep, conn: Conn) -> dict:
+    if auth.account["must_change_pw"]:
+        raise ApiError(403, "must_change_pw", "Bitte zuerst ein eigenes Passwort festlegen.")
+    with db.Tx(conn):
+        ticket = joining.new_ticket(conn, auth.account["id"], body.instance, body.server)
+    return {"ticket": ticket, "expires_in": joining.TICKET_SECONDS}
+
+
+@router.post("/presence")
+def presence(body: PresenceIn, auth: AuthDep, conn: Conn) -> dict:
+    with db.Tx(conn):
+        joining.beat(conn, auth.account["id"], body.instance, body.server)
+    return {"ok": True, "interval": 30}
+
+
+@router.post("/tickets/redeem")
+def redeem(body: RedeemIn, conn: Conn, x_server_key: Annotated[str | None, Header()] = None) -> dict:
+    """Jeder Server/Host darf einlösen; mit gültigem X-Server-Key gilt er als offizieller Server."""
+    with db.Tx(conn):
+        server = joining.server_by_key(conn, x_server_key)
+        if x_server_key and server is None:
+            raise ApiError(403, "bad_server_key", "Unbekannter Server-Schlüssel.")
+        return joining.redeem(conn, body.ticket, server)

@@ -54,6 +54,8 @@ var _challenges: Dictionary = {}
 ## Mitspieler sie nicht bekommen.
 var _uids: Dictionary = {}
 var _identity: PlayerIdentity = null
+## Nur Client mit Konto: Einmal-Ticket für den nächsten Beitritt (docs/plan-konten.md, Etappe 4).
+var _account_ticket := ""
 
 
 func _ready() -> void:
@@ -92,11 +94,17 @@ func host_game(player_name: String, port: int) -> Error:
 	server_port = port
 	_local_name = player_name
 	log_info("Host läuft auf Port %d" % port)
-	_server_register(1, player_name, get_identity().uid)
+	if Account.enabled() and Account.is_logged_in():
+		# Der Host ist selbst Server: Konto direkt übernehmen (inoffiziell, zählt also nichts).
+		_server_register(1, Account.display_name, "konto:" + Account.account_number)
+		Account.set_presence("host:%d" % port)
+	else:
+		_server_register(1, player_name, get_identity().uid)
 	return OK
 
 
-func join_game(player_name: String, address: String, port: int) -> Error:
+## ticket: Einmal-Ticket vom Konto-Dienst (Account.join_ticket), "" = ohne Konto (Bots, alte Anmeldung).
+func join_game(player_name: String, address: String, port: int, ticket := "") -> Error:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
 	if err != OK:
@@ -106,6 +114,7 @@ func join_game(player_name: String, address: String, port: int) -> Error:
 	server_address = address
 	server_port = port
 	_local_name = player_name
+	_account_ticket = ticket
 	_kick_reason = ""
 	# Eigene Zeitüberschreitung, damit man nicht ewig auf "Verbinde..." hängt.
 	_join_attempt += 1
@@ -154,6 +163,9 @@ func _end(reason: String) -> void:
 	players.clear()
 	_challenges.clear()
 	_uids.clear()
+	_account_ticket = ""
+	if Account.enabled():
+		Account.set_presence("")
 	_joined = false
 	_kick_reason = ""
 	players_changed.emit()
@@ -499,6 +511,8 @@ func _on_players_updated() -> void:
 	if not _joined and mode != Mode.OFFLINE and players.has(local_id()):
 		_joined = true
 		log_info("Beigetreten als '%s'" % players[local_id()]["name"])
+		if mode == Mode.CLIENT and Account.enabled() and Account.is_logged_in():
+			Account.set_presence("%s:%d" % [server_address, server_port])
 		joined.emit()
 	players_changed.emit()
 
@@ -551,6 +565,10 @@ func _end_attempt(reason: String, attempt: int) -> void:
 func _rpc_challenge(nonce: PackedByteArray) -> void:
 	if mode != Mode.CLIENT or _joined:
 		return
+	if _account_ticket != "":
+		_rpc_register_account.rpc_id(1, _account_ticket)
+		_account_ticket = ""
+		return
 	var identity := get_identity()
 	if identity.is_guest():
 		_rpc_register.rpc_id(1, _local_name, "", PackedByteArray())
@@ -569,6 +587,9 @@ func _server_login(id: int, player_name: String, public_key: String, signature: 
 		return # schon benutzt (oder nie verschickt)
 	var nonce: PackedByteArray = _challenges[id]
 	_challenges.erase(id)
+	if Account.enabled() and not CmdLine.has_flag("allow-bots"):
+		_kick(id, "Dieser Server verlangt ein Konto. Bitte melde dich im Hauptmenü an (aktuelle Spielversion nötig).")
+		return
 	var uid := ""
 	if public_key != "":
 		uid = PlayerIdentity.verify(public_key, nonce, signature)
@@ -576,6 +597,43 @@ func _server_login(id: int, player_name: String, public_key: String, signature: 
 			_kick(id, "Anmeldung fehlgeschlagen: Deine Spieler-ID ließ sich nicht prüfen.")
 			return
 	_server_register(id, player_name, uid)
+
+
+# --- Anmeldung mit Konto (docs/plan-konten.md, Etappe 4) ----------------------------------------
+# Statt der Unterschrift schickt der Client ein Einmal-Ticket vom Konto-Dienst. Der Server löst es
+# dort ein und bekommt Kontonummer und Anzeigenamen; der Name kommt also nie vom Client.
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_register_account(ticket: String) -> void:
+	if is_server():
+		_server_account_login(multiplayer.get_remote_sender_id(), ticket.left(100))
+
+
+func _server_account_login(id: int, ticket: String) -> void:
+	if not _challenges.has(id):
+		return # schon angemeldet oder nie aufgefordert
+	_challenges.erase(id)
+	if not Account.enabled():
+		_kick(id, "Dieser Server ist ohne Konten gestartet (--accounts-url fehlt).")
+		return
+	var r: Dictionary = await Account.redeem_ticket(ticket)
+	if not multiplayer.get_peers().has(id) or players.has(id):
+		return # inzwischen getrennt
+	if not r.ok:
+		_kick(id, "Anmeldung abgelehnt: " + String(r.message))
+		return
+	var number := String(r.data.get("account_number", ""))
+	for other: int in _uids:
+		if _uids[other] == "konto:" + number:
+			_kick(id, "Dieses Konto spielt schon auf diesem Server.")
+			return
+	_server_register(id, String(r.data.get("display_name", "")), "konto:" + number)
+
+
+## Nur Server: Kontonummer des Spielers ("" = Gast/Bot oder ohne Konten).
+func get_account(id: int) -> String:
+	var uid: String = _uids.get(id, "")
+	return uid.trim_prefix("konto:") if uid.begins_with("konto:") else ""
 
 
 # --- Signale der Multiplayer-API ---------------------------------------------

@@ -146,6 +146,8 @@ func import_open() -> bool:
 
 
 func wants_import(uid: String) -> bool:
+	if uid.begins_with("konto:"): # Konten fangen neu an (docs/plan-konten.md), keine Übernahme
+		return false
 	_load()
 	var entry: Dictionary = _players.get(_resolve(uid), {})
 	return import_open() and not entry.is_empty() and entry["imported"] == ""

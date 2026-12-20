@@ -17,6 +17,7 @@ signal logged_out
 signal account_changed
 
 const PATH := "user://konto.json"
+const PRESENCE_INTERVAL := 30.0
 const TIMEOUT := 12.0
 const MAX_BODY := 256 * 1024
 
@@ -27,15 +28,35 @@ var account_number_display := ""
 var display_name := ""
 var must_change_pw := false
 var expires_at := 0
+## Dieses Spielfenster (für „eine Verbindung je Konto“). Neu bei jedem Start.
+var instance := ""
+## Testläufe (--test-account NAME): Konto nur im Speicher, nicht in user://konto.json.
+var _persist := true
+## Nur Server: Schlüssel eines offiziellen Servers (--server-key-file).
+var _server_key := ""
+var _presence_server := ""
+var _presence_timer: Timer
 
 
 func _ready() -> void:
+	var bytes := Crypto.new().generate_random_bytes(12)
+	instance = bytes.hex_encode()
+	_persist = not CmdLine.has_flag("test-account")
 	base_url = CmdLine.get_value("accounts-url").strip_edges().trim_suffix("/")
+	# Testbots spielen ohne Konto (Gäste), außer sie bekommen eines (--test-account).
+	if CmdLine.has_flag("bot") and not CmdLine.has_flag("test-account"):
+		base_url = ""
 	if base_url != "" and not _allowed_url(base_url):
 		push_warning("Konto-Dienst: nur https:// (oder http://127.0.0.1 zum Testen) erlaubt: " + base_url)
 		base_url = ""
 	if enabled():
-		_load()
+		if _persist:
+			_load()
+		_read_server_key()
+		_presence_timer = Timer.new()
+		_presence_timer.wait_time = PRESENCE_INTERVAL
+		_presence_timer.timeout.connect(_send_presence)
+		add_child(_presence_timer)
 
 
 ## Läuft das Spiel mit Konten? (bis Etappe 8 nur mit --accounts-url)
@@ -109,13 +130,62 @@ func delete_account(password: String) -> Dictionary:
 	return r
 
 
+# --- Beitreten (Etappe 4) -----------------------------------------------------------------------
+
+## Einmal-Ticket für den Server unter addr ("host:port"). r.data.ticket
+func join_ticket(addr: String) -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, "/v1/join-ticket", {"server": addr, "instance": instance})
+
+
+## Ab jetzt alle 30 s melden, dass dieses Fenster auf addr spielt ("" = nicht mehr).
+func set_presence(addr: String) -> void:
+	if not enabled() or not is_logged_in():
+		return
+	_presence_server = addr
+	if addr == "":
+		_presence_timer.stop()
+		_request(HTTPClient.METHOD_POST, "/v1/presence", {"server": null, "instance": instance})
+	else:
+		_presence_timer.start()
+		_send_presence()
+
+
+func _send_presence() -> void:
+	if _presence_server != "" and is_logged_in():
+		_request(HTTPClient.METHOD_POST, "/v1/presence", {"server": _presence_server, "instance": instance})
+
+
+## Nur Server: Ticket eines Spielers einlösen. Offizielle Server schicken ihren Schlüssel mit.
+## r.data: account_number, display_name, official_server
+func redeem_ticket(ticket: String) -> Dictionary:
+	var extra := PackedStringArray()
+	if _server_key != "":
+		extra.append("X-Server-Key: " + _server_key)
+	return await _request(HTTPClient.METHOD_POST, "/v1/tickets/redeem", {"ticket": ticket}, false, extra)
+
+
+func is_official_server() -> bool:
+	return _server_key != ""
+
+
+func _read_server_key() -> void:
+	var path := CmdLine.get_value("server-key-file")
+	if path == "":
+		return
+	if not FileAccess.file_exists(path):
+		push_warning("Konto-Dienst: Server-Schlüssel nicht gefunden: " + path)
+		return
+	_server_key = FileAccess.get_file_as_string(path).strip_edges()
+
+
 # --- Intern -------------------------------------------------------------------------------------
 
 func _allowed_url(url: String) -> bool:
 	return url.begins_with("https://") or url.begins_with("http://127.0.0.1") or url.begins_with("http://localhost")
 
 
-func _request(method: int, path: String, body: Variant = null, with_auth := true) -> Dictionary:
+func _request(method: int, path: String, body: Variant = null, with_auth := true,
+		extra_headers := PackedStringArray()) -> Dictionary:
 	if not enabled():
 		return _fail(0, "disabled", "Konten sind nicht eingeschaltet.")
 	var http := HTTPRequest.new()
@@ -129,6 +199,7 @@ func _request(method: int, path: String, body: Variant = null, with_auth := true
 		payload = JSON.stringify(body)
 	if with_auth and token != "":
 		headers.append("Authorization: Bearer " + token)
+	headers.append_array(extra_headers)
 	var err := http.request(base_url + path, headers, method, payload)
 	if err != OK:
 		http.queue_free()
@@ -175,6 +246,10 @@ func _forget() -> void:
 	token = ""
 	expires_at = 0
 	must_change_pw = false
+	if not _persist:
+		if was_logged_in:
+			logged_out.emit()
+		return
 	var all := _read_file()
 	all.erase(base_url)
 	var file := FileAccess.open(PATH, FileAccess.WRITE)
@@ -186,6 +261,8 @@ func _forget() -> void:
 
 ## Gespeichert wird pro Dienst-Adresse, damit Test- und echter Dienst sich nicht vermischen.
 func _save() -> void:
+	if not _persist:
+		return
 	var all := _read_file()
 	all[base_url] = {
 		"token": token, "expires_at": expires_at, "account_number": account_number,

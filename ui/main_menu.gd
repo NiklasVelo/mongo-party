@@ -82,6 +82,8 @@ func _setup_account() -> void:
 	Account.logged_in.connect(_update_account_label)
 	Account.logged_out.connect(_show_account_panel)
 	_update_account_label()
+	if CmdLine.has_flag("test-account"):
+		return # apply_cmdline legt das Testkonto an
 	if Account.is_logged_in():
 		_refresh_account()
 	else:
@@ -155,6 +157,13 @@ func show_message(text: String, is_error: bool = false) -> void:
 ## Vom Launcher: --address HOST --port N (nur eintragen, nicht beitreten).
 ## Entwickler-Abkürzungen: --name X, --join [IP], --host
 func apply_cmdline() -> void:
+	if Account.enabled() and CmdLine.has_flag("test-account") and not Account.is_logged_in():
+		# Nur Testläufe: Konto im Testdienst anlegen (Name + Zufallszahl, zufälliges Passwort)
+		var test_name := "%s %d" % [CmdLine.get_value("test-account", "Test"), randi() % 1000]
+		var r: Dictionary = await Account.register(test_name, Crypto.new().generate_random_bytes(12).hex_encode())
+		if not r.ok:
+			show_message("Testkonto: " + String(r.message), true)
+			return
 	if CmdLine.has_flag("name"):
 		_name_edit.text = CmdLine.get_value("name")
 	if CmdLine.has_flag("address"):
@@ -177,7 +186,19 @@ func _on_join_pressed() -> void:
 		return
 	var port := int(_port_spin.value)
 	_save_settings()
-	var err := NetworkManager.join_game(_player_name(), ip, port)
+	var ticket := ""
+	if Account.enabled():
+		_set_busy(true)
+		show_message("Melde beim Konto-Dienst an …")
+		_set_busy(true)
+		var r: Dictionary = await Account.join_ticket("%s:%d" % [ip, port])
+		if not r.ok:
+			show_message(r.message, true)
+			if not Account.is_logged_in():
+				_show_account_panel()
+			return
+		ticket = String(r.data.get("ticket", ""))
+	var err := NetworkManager.join_game(_player_name(), ip, port, ticket)
 	if err != OK:
 		show_message("Verbindung konnte nicht aufgebaut werden: " + error_string(err), true)
 		return
@@ -201,6 +222,9 @@ func _on_cancel_pressed() -> void:
 
 
 func _check_name() -> bool:
+	if Account.enabled() and Account.is_logged_in() and Account.must_change_pw:
+		_show_account_panel()
+		return false
 	if Account.enabled() and not Account.is_logged_in():
 		_show_account_panel()
 		return false

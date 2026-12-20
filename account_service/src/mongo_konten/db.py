@@ -15,7 +15,9 @@ def now() -> int:
 
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=10, isolation_level=None)  # Transaktionen per BEGIN/COMMIT
+    # check_same_thread=False: FastAPI öffnet die Verbindung (Abhängigkeit) und benutzt sie im Endpunkt
+    # u. U. in verschiedenen Threads des Pools. Eine Verbindung gehört trotzdem nur einer Anfrage.
+    conn = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=False)  # BEGIN/COMMIT selbst
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 10000")

@@ -103,6 +103,9 @@ Nur für den Server (bzw. Host):
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--accounts-url URL` | Konten einschalten (Übergang bis Etappe 8, `docs/plan-konten.md`): Anmeldung beim Konto-Dienst statt Namensfeld. Lokal: `tools/konten_dev.sh`, dann `--accounts-url http://127.0.0.1:8790` (Testkonto `1000 0000 0000 0001` / `testtest`). Nur `https://` oder `http://127.0.0.1`. |
+| `--test-account NAME` | Nur Testläufe mit Konten: legt im Testdienst ein Konto „NAME <Zahl>“ an (nur im Speicher) und tritt damit bei; auch für `--bot`. |
+| `--allow-bots`      | Server mit Konten: Gäste ohne Konto (Testbots) zulassen. Nie auf dem echten Server. |
+| `--server-key-file PFAD` | Server mit Konten: Schlüssel eines offiziellen Servers (`mongo-konten server-neu NAME ADRESSE…`). Ohne ihn ist der Server inoffiziell. |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
 | `--mutation ID`     | diese Mutation erzwingen, z. B. `--minigame tasten_duell --mutation zufallstasten`; `--mutation aus` = nie eine |
 | `--modes ID,ID`     | nur diese Minispiele sind eingeschaltet (wie im Menü „Modi & Mutationen“) |

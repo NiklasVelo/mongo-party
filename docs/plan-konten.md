@@ -355,7 +355,7 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
   Läuft die Sitzung ab (z. B. Passwort woanders geändert, Admin-Reset), meldet das Spiel ab und zeigt das
   Anmeldefenster mit vorausgefüllter Kontonummer.
 
-### Etappe 4: Beitreten mit Konto
+### Etappe 4: Beitreten mit Konto ✅
 - `join-ticket` (an die Adresse gebunden), `redeem`, Server-Schlüssel (`server-neu`, `--server-key-file`,
   `--public-address`).
 - Client-Herzschlag (`/v1/presence`), zweiter Beitritt mit demselben Konto wird abgelehnt.
@@ -365,6 +365,14 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 - Testbots: `--allow-bots` am Server, `--test-account`; `tools/test_run.sh` startet den Testdienst mit.
 - **Fertig, wenn:** Botlauf mit Testdienst und 2 Konten-Clients läuft; Screenshots von Lobby mit
   Konto-Namen und der Meldung „Dieses Konto spielt schon“.
+- Umgesetzt: Dienst `joining.py` (Tickets 60 s, Anwesenheit je Spielfenster `instance`, offizielle Server
+  mit Adressliste statt `--public-address`: `mongo-konten server-neu vps halluzinator.de:7777 …`), Spiel
+  `_rpc_register_account(ticket)` in `core/network_manager.gd`, `get_account(id)`. Herzschlag kommt vom Client
+  (`Account.set_presence`). Zweites Fenster: Dienst lehnt das Ticket ab, Server prüft zusätzlich doppelte Konten.
+  Übergang: `spieler.json` führt Konten als UID `konto:<Nummer>` (keine Übernahme alter Stände).
+  `KONTEN=1 [KONTO_CLIENTS=n] tools/test_run.sh …` startet Testdienst, Server mit `--allow-bots`, Josh mit Testkonto.
+- **Offen (Josh fragen):** Im Spiel werden Namen nach 16 Zeichen gekürzt (`MAX_NAME_LENGTH`), Kontonamen
+  dürfen 32 haben.
 
 ### Etappe 5: Fortschritt im Dienst (Battle Pass, Kosmetik, Zähler)
 - `assets/battle_pass.json` aus `battle_pass.gd` herauslösen (Spiel liest sie für die Anzeige).
