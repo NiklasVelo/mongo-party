@@ -92,10 +92,12 @@ var minigame: Minigame = null
 ## Wird von der UI gesetzt, solange das Pausenmenü offen ist.
 var local_menu_open := false
 var _loaded_round := 0
-## Ladescreen: Fortschritt 0..1 (1 = Minispiel aufgebaut). Clients laden die Szene im
-## Hintergrund-Thread, damit der Ladescreen flüssig bleibt.
+## Ladescreen: Fortschritt 0..1 (1 = Minispiel aufgebaut). Clients laden die Szene im Hauptthread,
+## sobald der Ladescreen steht (siehe _begin_loading).
 var loading_progress := 0.0
 var _loading_path := ""
+## Clients: so viele Frames noch warten, bevor _poll_loading die Szene lädt
+var _loading_frames := 0
 var _minigame_started := false
 var _phase_end_msec := 0
 ## Nur Server: Spieler, die das Minispiel dieser Runde fertig geladen haben.
@@ -836,9 +838,6 @@ func _apply_state(state: Dictionary) -> void:
 			NetworkManager.log_info("Neuer Rekord: %s" % record["name"])
 
 	match phase:
-		Phase.TEAM_DRAW, Phase.MUTATION:
-			# Szene schon während Auslosung und Ansage im Hintergrund laden
-			_request_preload()
 		Phase.INTRO:
 			if _loaded_round != round_index and _loading_path == "":
 				_begin_loading()
@@ -859,14 +858,13 @@ func _apply_state(state: Dictionary) -> void:
 	state_changed.emit()
 
 
-func _request_preload() -> void:
-	var info := get_current_info()
-	if info and ResourceLoader.load_threaded_get_status(info.scene_path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-		ResourceLoader.load_threaded_request(info.scene_path, "", true)
-
-
-## Minispiel laden. Der Server lädt sofort (er muss vor dem Start bereit sein),
-## Clients im Hintergrund-Thread (siehe _poll_loading).
+## Minispiel laden, immer im Hauptthread. Der Server lädt sofort (er muss vor dem Start bereit sein),
+## Clients einen Frame später (siehe _poll_loading), damit der Ladescreen schon steht.
+## Nicht im Hintergrund-Thread (ResourceLoader.load_threaded_request): Das bleibt in Godot 4.7.2 ab
+## und zu für immer stehen, wenn es Skripte lädt, die noch nicht im Cache liegen (gemessen mit einer
+## Wegwerf-Szene unter Last: ~1 von 5 Ladevorgängen der Kaiju-Szene, mit und ohne Sub-Threads; im
+## Hauptthread 0 von 48). Der Client bleibt dann im Ladescreen hängen, bekommt keine Nachrichten mehr
+## und fliegt nach dem Zeitlimit von ENet aus der Runde; ein load() derselben Szene wartet ewig mit.
 func _begin_loading() -> void:
 	_unload_minigame()
 	loading_progress = 0.0
@@ -877,28 +875,22 @@ func _begin_loading() -> void:
 	if NetworkManager.is_server():
 		_load_minigame(load(info.scene_path))
 		return
-	_request_preload()
 	_loading_path = info.scene_path
+	_loading_frames = 2
 	# Netzwerkpakete anhalten, bis das Minispiel steht: Der Server schickt ihm evtl. schon
 	# Nachrichten. ENet puffert sie, danach werden sie in der richtigen Reihenfolge verarbeitet.
 	get_tree().multiplayer_poll = false
 
 
 func _poll_loading() -> void:
-	var progress := []
-	var status := ResourceLoader.load_threaded_get_status(_loading_path, progress)
-	if not progress.is_empty():
-		loading_progress = float(progress[0]) * 0.8
+	if _loading_frames > 0:
+		# Erst den Ladescreen zeichnen, dann (kurz stehend) laden
+		_loading_frames -= 1
+		loading_progress = 0.1
+		return
 	var path := _loading_path
-	match status:
-		ResourceLoader.THREAD_LOAD_LOADED:
-			_loading_path = ""
-			_load_minigame(ResourceLoader.load_threaded_get(path))
-		ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
-			_loading_path = ""
-			_load_minigame(load(path))
-		_:
-			return
+	_loading_path = ""
+	_load_minigame(load(path))
 	get_tree().multiplayer_poll = true
 	# Zu spät fertig geworden (sehr langsamer Rechner): direkt starten
 	if minigame and phase == Phase.PLAYING and not _minigame_started:

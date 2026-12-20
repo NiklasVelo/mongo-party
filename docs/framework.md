@@ -459,8 +459,11 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
   zu lesen sind; wer dann noch lädt, auf den wartet der Server höchstens bis 9 s (`INTRO_MAX`). Jeder Client
   meldet per `_rpc_loaded`, dass sein Minispiel steht. Wer auch nach 9 s nicht fertig ist,
   steigt verspätet ein.
-- Clients laden die Szene im Hintergrund-Thread (`ResourceLoader.load_threaded_request`,
-  bei der Team-Auslosung schon vorab). Solange sie laden, ist `multiplayer_poll` aus:
+- Clients laden die Szene im Hauptthread, zwei Frames nachdem der Ladescreen steht (das Bild steht dabei
+  kurz). **Nicht** `ResourceLoader.load_threaded_request`: Das bleibt in Godot 4.7.2 ab und zu für immer
+  stehen, wenn es Skripte lädt, die noch nicht im Cache liegen (unter Last etwa jeder fünfte Ladevorgang,
+  mit und ohne Sub-Threads), und ein `load()` derselben Szene wartet dann ewig mit. Der Client hing im
+  Ladescreen und flog aus der Runde (Task 2573). Solange er lädt, ist `multiplayer_poll` aus:
   Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
   danach in der richtigen Reihenfolge verarbeitet. Der Server lädt sofort.
 
