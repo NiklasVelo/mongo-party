@@ -327,13 +327,19 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
   neu vergeben wird. Einmal-Passwort beim Admin-Reset im Format `3f9a-0c1e-77d2`. Testkonto in
   `tools/konten_dev.sh`: `1000 0000 0000 0001` / `testtest`.
 
-### Etappe 2: Betrieb (braucht Joshs OK für Caddy/DNS)
+### Etappe 2: Betrieb (braucht Joshs OK für Caddy/DNS) – größtenteils ✅
 - `systemd --user`-Dienst (`Restart=always`), Caddy-Eintrag `konten.halluzinator.de`, DNS prüfen.
 - Tägliche Sicherung (14 Stände) **plus Kopie weg von der Maschine** (Ziel: Joshs Heimserver).
 - Health-Check im Portal-Monitoring; `docs/release.md`: „Dienst zuerst ausrollen“.
 - Ausrollen aus eigenem Checkout (`~/mongo-konten/app`), `tools/server_update.sh` um den Dienst erweitern.
 - **Fertig, wenn:** `curl https://konten.halluzinator.de/v1/health` von außen antwortet, eine Sicherung liegt
   auf dem Heimserver, ein Neustart der Maschine bringt den Dienst von selbst zurück.
+- Stand: HTTPS von außen ✅ (Let's Encrypt), Dienst + Sicherungs-Timer aktiv und für den Autostart
+  eingerichtet (Linger) ✅, lokale Sicherung ✅, Caddyfile-Kopie in `account_service/deploy/` ✅.
+  **Offen:** zweite Sicherungskopie (Heimserver vom VPS nicht erreichbar, Tailscale fehlt), Portal-Kachel
+  aktivieren (Portal-Neustart) und Absturz-Test nur mit Joshs OK.
+- Abweichung: Ausrollen über `account_service/deploy/deploy.sh` als normaler Benutzer statt über
+  `tools/server_update.sh` (läuft als root für den Spielserver). Automatische Updates erst mit dem Release.
 
 ### Etappe 3: Anmeldung im Spiel
 - Autoload `Account` (HTTP mit TLS, `user://konto.json`, `--accounts-url`).

@@ -192,6 +192,21 @@ journalctl -u mongo-party -f                  # Log ansehen
 
 Die Spieler tragen im Hauptmenü die IP oder den Hostnamen des Servers und den Port ein.
 
+### Konto-Dienst (konten.halluzinator.de)
+
+Der zentrale Konto-Dienst (`account_service/`, Plan: [`docs/plan-konten.md`](plan-konten.md)) läuft auf
+Joshs Server als `systemd --user`-Dienst `mongo-konten` auf `127.0.0.1:8791`, öffentlich über Caddy unter
+`https://konten.halluzinator.de`. Daten: `~/.local/share/mongo-konten/konten.db`, Sicherung täglich 03:30
+(`mongo-konten-backup.timer`, 14 Stände in `~/mongo-konten/sicherung/`, zweite Kopie über
+`MONGO_KONTEN_OFFSITE` in `~/.config/mongo-konten/env`).
+
+- Ausrollen/aktualisieren: `account_service/deploy/deploy.sh [REF]` (Standard `origin/dev`, ab dem
+  Konto-Release der Release-Tag). Eigener Checkout in `~/mongo-konten/app`.
+- **Reihenfolge bei jedem Release: erst den Dienst ausrollen, dann `main` mergen.** Kennt der Dienst ein
+  neues Stück noch nicht, ignoriert er es nur; umgekehrt bräche das Spiel.
+- Admin: `cd ~/mongo-konten/app/account_service && .venv/bin/mongo-konten` (ohne Angaben zeigt es alle Befehle).
+- Status: `systemctl --user status mongo-konten`, `journalctl --user -u mongo-konten`; Kachel „Mongo Konten“ im Portal.
+
 ### Vorschauvideos vom Server
 
 Die Videos im Ladescreen gibt es in zwei Fassungen: klein im Spiel (`assets/ladeclips/`, 960×540, 12 Bilder/s,
