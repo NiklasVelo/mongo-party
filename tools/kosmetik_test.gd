@@ -156,12 +156,15 @@ func _test_unlocks() -> void:
 					data["minigame_wins"]["m%d" % i] = 1
 			"win_streak":
 				data["counts"]["best_streak"] = cosmetic.unlock_count
+			"pass":
+				data["pass"]["tier"] = cosmetic.unlock_count
 			_:
 				data["counts"][cosmetic.unlock_type] = cosmetic.unlock_count
 		_check(not Stats.is_unlocked(cosmetic, Stats.normalize(null)), cosmetic.id + " ist ohne Erfolg frei")
 		_check(Stats.is_unlocked(cosmetic, data), cosmetic.id + " lässt sich nicht freischalten")
 		_check(Stats.collect_unlocks(data).has(cosmetic), cosmetic.id + " wird nicht gemeldet")
 		data["counts"] = Stats.normalize(null)["counts"]
+		data["pass"] = Stats.normalize(null)["pass"]
 		_check(Stats.is_unlocked(cosmetic, data), cosmetic.id + " ging wieder verloren")
 
 

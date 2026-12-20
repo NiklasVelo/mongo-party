@@ -42,16 +42,20 @@ func _ready() -> void:
 	var wardrobe_button := Button.new()
 	wardrobe_button.text = "Kosmetik: Hüte, Masken & Bärte"
 	wardrobe_button.pressed.connect(func() -> void: add_child(Wardrobe.new()))
-	_color_grid.add_sibling(wardrobe_button)
+	wardrobe_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Battle Pass in derselben Zeile, damit die Lobby mit vielen Spielern nicht höher wird
+	var wardrobe_row := HBoxContainer.new()
+	_color_grid.add_sibling(wardrobe_row)
+	wardrobe_row.add_child(wardrobe_button)
 	var pass_button := Button.new()
 	pass_button.text = "Battle Pass"
 	pass_button.pressed.connect(func() -> void: add_child(BattlePassPanel.new()))
-	wardrobe_button.add_sibling(pass_button)
+	wardrobe_row.add_child(pass_button)
 	var emote_button := Button.new()
 	emote_button.text = "Emotes (T)"
 	emote_button.focus_mode = Control.FOCUS_NONE
 	emote_button.pressed.connect(func() -> void: get_tree().call_group(EmoteWheel.GROUP, "toggle"))
-	pass_button.add_sibling(emote_button)
+	wardrobe_row.add_sibling(emote_button)
 	_build_bot_buttons(settings_button)
 	_ready_button.toggled.connect(NetworkManager.request_set_ready)
 	_start_button.pressed.connect(GameManager.request_start_game)
