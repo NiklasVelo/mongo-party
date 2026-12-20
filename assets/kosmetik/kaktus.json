@@ -3,6 +3,7 @@
 	"description": "Umarmungen nur auf eigene Gefahr.",
 	"slot": "hair",
 	"rarity": "epic",
+	"source": "earned",
 	"unlock": {"type": "last_places", "count": 6},
 	"parts": [
 		{"shape": "cylinder", "color": "#c4683a", "pos": [0, 0.34, 0], "radius": 0.15, "height": 0.19, "top_radius": 0.2, "sides": 16},

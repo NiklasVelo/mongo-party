@@ -3,6 +3,7 @@
 	"description": "Damit im Kopf endlich ein Rädchen ins andere greift.",
 	"slot": "hair",
 	"rarity": "common",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "seifenkiste", "count": 1},
 	"parts": [],
 	"groups": [

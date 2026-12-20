@@ -9,7 +9,7 @@ man mit den Münzen noch nichts.
 | Stufen, EP, Belohnungen (reine Daten, ohne Autoloads) | `core/battle_pass/battle_pass.gd` |
 | Gespeichert (Server, je Spieler-UID) | `user://spieler.json`, unter `cosmetics.pass` (`core/player_store.gd`) |
 | Zählen (Server) | `PlayerProfiles` (`core/player_profiles.gd`): Runde, Partie, Spielzeit der Runde |
-| Anzeige (Client) | `CosmeticProgress.get_pass()`, Fenster `ui/battle_pass_panel.gd` (Hauptmenü und Lobby, Knopf `ui/battle_pass_button.gd`), Effekte und Abholen `ui/battle_pass_reveal.gd`, Münzen oben rechts `ui/coin_display.gd`, Meldung `ui/unlock_toast.gd` |
+| Anzeige (Client) | `CosmeticProgress.get_pass()`, Fenster `ui/battle_pass_panel.gd` (Hauptmenü und Lobby, Knopf `ui/battle_pass_button.gd`), Effekte und Abholen `ui/battle_pass_reveal.gd`, Münzen oben rechts `ui/coin_display.gd`, Hinweis nach der Runde `ui/battle_pass_banner.gd` |
 | Test | `tools/battle_pass_test.tscn` |
 
 ## Erfahrung (EP)
@@ -36,18 +36,23 @@ sind 7900 EP, grob 400 bis 450 Runden.
 und Bärte oft, Kleidung selten, Autos zwei (Stufe 20 und 35), ein Flugzeug ganz am Ende
 (Stufe 40). Der Seltenheitsgrad steht beim Stück selbst ([`kosmetik.md`](kosmetik.md#seltenheitsgrade)).
 
-- Was im Pass steht, gibt es **nur** dort: `"unlock": {"type": "pass", "count": <Stufe>}`. Ein Stück hat
+- Was im Pass steht, gibt es **nur** dort: `"source": "pass"` und
+  `"unlock": {"type": "pass", "count": <Stufe>}` ([Quellen](kosmetik.md#quellen)). Ein Stück hat
   immer genau einen Weg, nie „Erfolg oder Pass“ (Vorgabe des Nutzers; im Zweifel der Pass).
 - Wer ein Stück noch aus der Zeit hat, als es dafür einen Erfolg gab, behält es und bekommt auf der
   Stufe stattdessen 50 Münzen.
 
-Neue Belohnung eintragen: Kennung in `REWARDS` setzen und im JSON `"type": "pass"` mit derselben
+Neue Belohnung eintragen: Kennung in `REWARDS` setzen und im JSON `"source": "pass"` und `"type": "pass"` mit derselben
 Stufe als `count`; `tools/battle_pass_test.tscn` prüft, dass beides zusammenpasst.
 
 ## Fenster
 
 Immer acht Stufen nebeneinander; „Zurück“ und „Weiter“ rollen weich zur nächsten der fünf Seiten. Offen
 ist zuerst die Seite mit der nächsten Stufe. Unter den Karten läuft die Leiste (`Track`) mit den EP.
+
+**Hinweis nach dem Spiel:** Nach jeder gezählten Runde und Partie fährt oben links ein Feld herein
+(`ui/battle_pass_banner.gd`): Die Leiste wächst um die gewonnenen EP, bei einer neuen Stufe leuchtet es auf
+und zeigt die Belohnung. Bis man sie abholt, pulsiert der Knopf „Battle Pass“ in Menü und Lobby.
 
 **Abholen:** Neue Stufen feiert das Fenster der Reihe nach: Leiste wächst langsam mit Funken bis zur
 Marke, die Karte leuchtet auf, die Belohnung schwebt groß in der Mitte, ein Klick holt sie ab (bei

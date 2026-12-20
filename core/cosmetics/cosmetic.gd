@@ -30,6 +30,14 @@ const RARITIES := {
 	"legendary": ["Legendär", Color(1.0, 0.7, 0.15)],
 }
 
+## Woher es ein Stück gibt, jedes genau eine Quelle ("source"), nie zwei:
+##   start   Grundausstattung, hat jeder
+##   pass    kann im Battle Pass vorkommen (unlock "pass")
+##   shop    kann im Shop vorkommen, nie im Battle Pass. Einen Shop gibt es noch nicht; bis dahin
+##           schaltet der Erfolg in "unlock" das Stück frei, sonst käme niemand daran.
+##   earned  nur durch Minispiele oder Erfolge, nie in Battle Pass oder Shop
+const SOURCES: Array[String] = ["start", "pass", "shop", "earned"]
+
 ## Freischalt-Bedingungen -> [Text bei 1, Text ab 2 (%d = Anzahl)].
 ## "start" (von Anfang an) und "win_minigame" haben eigene Texte in unlock_text().
 const UNLOCK_TEXTS := {
@@ -53,6 +61,8 @@ var description := ""
 var slot := ""
 ## Seltenheitsgrad, siehe RARITIES
 var rarity := "common"
+## Quelle, siehe SOURCES
+var source := "earned"
 var unlock_type := "start"
 var unlock_count := 1
 var unlock_minigame := ""
@@ -80,13 +90,15 @@ func read(new_id: String, data: Variant) -> String:
 		return "kein gültiges JSON"
 	if new_id == "" or new_id.length() > MAX_ID_LENGTH:
 		return "Dateiname leer oder zu lang"
-	for key: String in ["name", "description", "slot", "rarity"]:
+	for key: String in ["name", "description", "slot", "rarity", "source"]:
 		if not data.get(key) is String:
 			return "'%s' fehlt" % key
 	if not data["slot"] in SLOTS:
 		return "slot '%s' gibt es nicht" % data["slot"]
 	if not RARITIES.has(data["rarity"]):
 		return "rarity '%s' gibt es nicht" % data["rarity"]
+	if not data["source"] in SOURCES:
+		return "source '%s' gibt es nicht" % data["source"]
 	if not data.get("unlock") is Dictionary:
 		return "'unlock' fehlt"
 	if not data.get("parts", []) is Array or not data.get("groups", []) is Array:
@@ -102,6 +114,7 @@ func read(new_id: String, data: Variant) -> String:
 	description = data["description"]
 	slot = data["slot"]
 	rarity = data["rarity"]
+	source = data["source"]
 	with_crown = data.get("with_crown", false) == true
 	full_head = data.get("full_head", false) == true
 	parts = data.get("parts", [])
@@ -123,6 +136,9 @@ func read(new_id: String, data: Variant) -> String:
 			return "Minispiel '%s' gibt es nicht" % unlock_minigame
 	elif unlock_type != "start" and not UNLOCK_TEXTS.has(unlock_type):
 		return "Bedingung '%s' gibt es nicht" % unlock_type
+	for fixed: String in ["start", "pass"]:
+		if (source == fixed) != (unlock_type == fixed):
+			return "source '%s' passt nicht zur Bedingung '%s'" % [source, unlock_type]
 	return ""
 
 

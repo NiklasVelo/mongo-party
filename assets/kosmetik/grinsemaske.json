@@ -3,6 +3,7 @@
 	"description": "Aus Pappe gebastelt, mit viel Liebe und zu viel Kleber.",
 	"slot": "face",
 	"rarity": "epic",
+	"source": "pass",
 	"unlock": {"type": "pass", "count": 28},
 	"parts": [
 		{"shape": "box", "color": "#f0d9a8", "pos": [0, -0.06, -0.365], "size": [0.56, 0.37, 0.03]},

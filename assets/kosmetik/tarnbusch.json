@@ -3,6 +3,7 @@
 	"description": "Hier ist niemand. Bitte gehen Sie weiter.",
 	"slot": "hair",
 	"rarity": "rare",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "scharfschuetzen", "count": 1},
 	"parts": [
 		{"shape": "ball", "color": "#3f8f35", "pos": [0, 0.4, 0], "size": [0.66, 0.4, 0.62], "sides": 9},

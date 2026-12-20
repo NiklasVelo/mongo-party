@@ -3,6 +3,7 @@
 	"description": "Diese Stadt ist zu klein für uns acht.",
 	"slot": "hair",
 	"rarity": "common",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "showdown", "count": 1},
 	"parts": [
 		{"shape": "cylinder", "color": "#9a6232", "pos": [0, 0.265, 0], "radius": 0.4, "height": 0.04, "sides": 20, "scale": [0.9, 1, 1.15]},

@@ -3,6 +3,7 @@
 	"description": "Wächst eine Partie pro Zentimeter.",
 	"slot": "beard",
 	"rarity": "epic",
+	"source": "shop",
 	"unlock": {"type": "matches", "count": 10},
 	"parts": [
 		{"shape": "box", "color": "#ece9e2", "pos": [0.275, -0.1, -0.12], "size": [0.07, 0.26, 0.2], "mirror": true},

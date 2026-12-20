@@ -33,6 +33,7 @@ func _ready() -> void:
 	_test_store()
 	_test_no_cheating()
 	_test_server()
+	await _test_banner()
 	await _test_panel()
 	_clean()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
@@ -71,7 +72,7 @@ func _test_rewards() -> void:
 			_check(not seen.has(cosmetic.id), cosmetic.id + " doppelt im Pass")
 			seen[cosmetic.id] = tier
 			slots.get_or_add(cosmetic.slot, []).append(tier)
-			_check(cosmetic.unlock_type == "pass" and cosmetic.unlock_count == tier,
+			_check(cosmetic.source == "pass" and cosmetic.unlock_type == "pass" and cosmetic.unlock_count == tier,
 					cosmetic.id + " gibt es nicht nur im Pass (oder auf einer anderen Stufe)")
 			_check(BattlePass.tier_of(cosmetic.id) == tier, "tier_of(%s) falsch" % cosmetic.id)
 		else:
@@ -79,7 +80,8 @@ func _test_rewards() -> void:
 	_check(BattlePass.REWARDS.size() == BattlePass.TIERS, "Belohnungen außerhalb der 40 Stufen")
 	# Stücke nur für den Pass stehen genau auf ihrer Stufe
 	for cosmetic in Registry.all():
-		if cosmetic.unlock_type == "pass":
+		_check(cosmetic.source in Cosmetic.SOURCES, cosmetic.id + " ohne Quelle")
+		if cosmetic.source == "pass":
 			_check(seen.get(cosmetic.id, 0) == cosmetic.unlock_count,
 					"%s: Stufe in der Datei (%d) passt nicht zum Pass" % [cosmetic.id, cosmetic.unlock_count])
 	for id: String in ["wollmuetze_rot", "wollmuetze_blau", "wollmuetze_gruen", "wollmuetze_gelb"]:
@@ -247,7 +249,7 @@ func _test_server() -> void:
 	_check(played > 1 and played < 15, "Stufe 1 nach %d Runden" % played)
 	_check(CosmeticProgress.get_pass()["tier"] == 1, "Stufe kommt beim Client nicht an")
 	_check(CosmeticProgress.get_pass()["coins"] == 50, "Münzen kommen beim Client nicht an")
-	_check(CosmeticProgress._toast != null and CosmeticProgress._toast._box.get_child_count() > 0, "keine Meldung zur Stufe")
+	_check(CosmeticProgress._banner != null and CosmeticProgress._banner.playing, "kein Hinweis nach der Runde")
 	# Spielzeit: eine echte Runde zwischen PLAYING und ROUND_RESULTS wird gemessen
 	var before: int = store.get_progress(B)["pass"]["xp"]
 	GameManager.phase = GameManager.Phase.PLAYING
@@ -278,6 +280,29 @@ func _server_round(number: int, order: Array) -> void:
 		return _result(id, order.find(id) + 1, 10 - 3 * order.find(id)))
 	GameManager.phase = GameManager.Phase.ROUND_RESULTS
 	GameManager.state_changed.emit()
+
+
+## Hinweis nach der Runde: wächst, feiert die Stufe, nimmt Nachgereichtes mit und verschwindet.
+func _test_banner() -> void:
+	Engine.time_scale = 4.0
+	var banner := CosmeticProgress._banner
+	await _until(func() -> bool: return not banner.playing)
+	banner.last_tier = 0
+	var goal := BattlePass.xp_for_tier(4)
+	banner.show_gain(goal - 20, goal - 5)
+	banner.show_gain(goal - 5, goal + 12)
+	_check(banner.visible and banner.playing, "Hinweis nicht zu sehen")
+	await _until(func() -> bool: return banner.last_tier == 4)
+	_check(banner._title.text == "Stufe 4 erreicht!", "Text der Stufe: " + banner._title.text)
+	await _until(func() -> bool: return not banner.playing)
+	_check(int(banner._shown) == goal + 12 and not banner.visible, "Hinweis endet bei %f" % banner._shown)
+	banner.show_gain(50, 50)
+	_check(not banner.playing, "Hinweis ohne neue EP")
+	# Beim Beitreten (Lobby, keine neue Stufe) kein Hinweis
+	GameManager.phase = GameManager.Phase.LOBBY
+	CosmeticProgress._show_gain(0, 50, false)
+	_check(not banner.playing, "Hinweis beim Beitreten")
+	Engine.time_scale = 1.0
 
 
 ## Fenster: Seiten rollen weich, Leiste unter den Karten, passt in 1280x720; neue Stufen werden

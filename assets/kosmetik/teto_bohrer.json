@@ -3,6 +3,7 @@
 	"description": "Zwei kurze Bohrlocken. Im Baumarkt leider ausverkauft.",
 	"slot": "hair",
 	"rarity": "rare",
+	"source": "pass",
 	"unlock": {"type": "pass", "count": 12},
 	"with_crown": true,
 	"parts": [

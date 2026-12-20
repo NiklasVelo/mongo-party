@@ -3,6 +3,7 @@
 	"description": "Ein volles Tung-Tung-Tung-Sahur-Gesicht aus Holz. Sahur!",
 	"slot": "face",
 	"rarity": "legendary",
+	"source": "earned",
 	"unlock": {"type": "tung_hits", "count": 25},
 	"full_head": true,
 	"parts": [

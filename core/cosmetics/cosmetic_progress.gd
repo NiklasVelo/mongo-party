@@ -11,6 +11,7 @@ const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const UnlockToast := preload("res://ui/unlock_toast.gd")
+const BattlePassBanner := preload("res://ui/battle_pass_banner.gd")
 const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 
 ## Auswahl oder Fortschritt hat sich geändert.
@@ -38,6 +39,7 @@ var _pass_bar_xp := -1
 var _pass_owned: Array[int] = []
 var _send_timer: Timer
 var _toast: UnlockToast
+var _banner: BattlePassBanner
 ## Testbots und der dedizierte Server speichern nichts.
 var _persistent := true
 
@@ -200,6 +202,8 @@ func _on_state_changed() -> void:
 func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool, wants_import: bool) -> void:
 	var own: Dictionary = _data["equipped"]
 	var owned_before: Array = _data["unlocked"].duplicate()
+	var xp_before: int = _data["pass"]["xp"]
+	var known := _pass_claimed >= 0
 	_data = CosmeticStats.normalize(state)
 	if is_answer and _send_timer.is_stopped():
 		_equipped_changed = false
@@ -224,18 +228,20 @@ func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool, wants_
 			add_child(_toast)
 		_toast.show_unlock(cosmetic.title, cosmetic.unlock_text())
 	for tier in BattlePass.fresh_tiers(fresh):
-		_show_tier(tier)
+		NetworkManager.log_info("Battle Pass: Stufe %d erreicht" % tier)
+	if not is_answer and known:
+		_show_gain(xp_before, _data["pass"]["xp"], not BattlePass.fresh_tiers(fresh).is_empty())
 
 
-## Meldung „Battle Pass: Stufe 12!“ mit der Belohnung.
-func _show_tier(tier: int) -> void:
-	NetworkManager.log_info("Battle Pass: Stufe %d erreicht" % tier)
-	if _toast == null:
-		_toast = UnlockToast.new()
-		add_child(_toast)
-	var cosmetic := BattlePass.reward_cosmetic(tier)
-	var header := "Battle Pass: Bonusstufe!" if tier > BattlePass.TIERS else "Battle Pass: Stufe %d!" % tier
-	_toast.show_unlock(cosmetic.title if cosmetic else "Mongo-Münzen", "Im Battle Pass abholen!", header)
+## Nach Runde oder Partie: Hinweis mit wachsender Leiste. Nicht beim Beitreten, da kommt nur der
+## Stand von woanders nach.
+func _show_gain(before: int, after: int, new_tier: bool) -> void:
+	if after <= before or (GameManager.is_in_lobby() and not new_tier):
+		return
+	if _banner == null:
+		_banner = BattlePassBanner.new()
+		add_child(_banner)
+	_banner.show_gain(before, after)
 
 
 # --- Speichern ---------------------------------------------------------------------------

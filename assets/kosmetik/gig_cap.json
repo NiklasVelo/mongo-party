@@ -3,6 +3,7 @@
 	"description": "Passt zur Schürze. Schirm nach vorn, Trinkgeld in die Tasche.",
 	"slot": "hair",
 	"rarity": "rare",
+	"source": "earned",
 	"unlock": {
 		"type": "win_minigame",
 		"minigame": "mongo_imbiss",

@@ -3,6 +3,7 @@
 	"description": "Vom Opa geerbt, riecht noch nach Karamellbonbons.",
 	"slot": "body",
 	"rarity": "rare",
+	"source": "shop",
 	"unlock": {"type": "matches", "count": 4},
 	"parts": [
 		{"shape": "box", "color": "#6e4628", "pos": [0, -0.034, 0], "size": [0.636, 0.776, 0.43]},

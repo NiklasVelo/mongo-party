@@ -37,13 +37,13 @@ const MAX_XP := 100000000
 
 ## Stufe -> Kennung einer Kosmetik oder Anzahl Mongo-Münzen. Seltenes (Autos, vor allem
 ## Flugzeuge) kommt selten und spät, Kopfsachen oft. Was hier steht, gibt es nur im
-## Pass (im JSON "type": "pass" mit derselben Stufe), nie zusätzlich über einen Erfolg.
+## Pass (im JSON "source": "pass", "type": "pass" mit derselben Stufe), nie zusätzlich über einen Erfolg.
 const REWARDS := {
 	1: 50, 2: "wollmuetze_rot", 3: 50, 4: "spaghettibart", 5: 75,
 	6: "bienenbart", 7: 75, 8: "wollmuetze_blau", 9: 75, 10: "schnorchel",
 	11: 100, 12: "teto_bohrer", 13: 100, 14: "anzug_blau", 15: 100,
 	16: "wollmuetze_gruen", 17: 100, 18: "irokese", 19: 125, 20: "auto_haifisch",
-	21: 125, 22: "wikingerbart", 23: 125, 24: "zweifingerbart", 25: 150,
+	21: 125, 22: "wikingerbart", 23: 125, 24: "vokuhila", 25: 150,
 	26: "wollmuetze_gelb", 27: 150, 28: "grinsemaske", 29: 150, 30: "anzug_schwarz",
 	31: 175, 32: "generalsmuetze", 33: 175, 34: "ufo", 35: "auto_porsche_gt3rs",
 	36: 200, 37: "wikingerhelm", 38: 200, 39: 250, 40: "flieger_papierflieger",

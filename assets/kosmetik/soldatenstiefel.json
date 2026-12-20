@@ -3,6 +3,7 @@
 	"description": "Marschieren ist auch nur Laufen, aber ernster.",
 	"slot": "feet",
 	"rarity": "rare",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "scharfschuetzen", "count": 1},
 	"parts": [
 		{"shape": "box", "color": "#151515", "pos": [0, 0.025, -0.05], "size": [0.3, 0.05, 0.42]},

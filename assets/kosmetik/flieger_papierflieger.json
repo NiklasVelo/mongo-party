@@ -3,6 +3,7 @@
 	"description": "Im Matheunterricht gefaltet, jetzt mit Maschinengewehr.",
 	"slot": "plane",
 	"rarity": "legendary",
+	"source": "pass",
 	"unlock": {"type": "pass", "count": 40},
 	"propeller": {"pos": [0, 0, -2.92], "size": 2.0},
 	"parts": [

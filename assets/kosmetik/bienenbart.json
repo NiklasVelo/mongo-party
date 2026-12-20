@@ -3,6 +3,7 @@
 	"description": "Bitte ganz ruhig bleiben. Vor allem du.",
 	"slot": "beard",
 	"rarity": "rare",
+	"source": "pass",
 	"unlock": {"type": "pass", "count": 6},
 	"parts": [
 		{"shape": "box", "color": "#c98a14", "pos": [0.275, -0.1, -0.14], "size": [0.05, 0.2, 0.18], "mirror": true},

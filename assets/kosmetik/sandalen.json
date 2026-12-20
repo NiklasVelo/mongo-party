@@ -3,6 +3,7 @@
 	"description": "Socken dazu sind streng verboten.",
 	"slot": "feet",
 	"rarity": "common",
+	"source": "shop",
 	"unlock": {"type": "matches", "count": 2},
 	"parts": [
 		{"shape": "box", "color": "#8a5a2b", "pos": [0, 0.0175, -0.06], "size": [0.27, 0.035, 0.42]},

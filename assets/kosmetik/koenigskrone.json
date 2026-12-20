@@ -3,6 +3,7 @@
 	"description": "Wer sie trägt, darf das letzte Stück Pizza nehmen.",
 	"slot": "hair",
 	"rarity": "legendary",
+	"source": "earned",
 	"unlock": {"type": "match_wins", "count": 1},
 	"parts": [
 		{"shape": "cylinder", "color": "#f2bd2c", "pos": [0, 0.32, 0], "radius": 0.27, "height": 0.14, "top_radius": 0.29, "sides": 18},

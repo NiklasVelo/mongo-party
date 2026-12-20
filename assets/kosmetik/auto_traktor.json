@@ -3,6 +3,7 @@
 	"description": "Auf dem Acker ungeschlagen. Hier ist nur leider kein Acker.",
 	"slot": "kart",
 	"rarity": "rare",
+	"source": "shop",
 	"unlock": {"type": "rounds", "count": 10},
 	"wheels": {"front_radius": 0.3, "rear_radius": 0.58, "width": 0.36, "rim": "#f2c230"},
 	"parts": [

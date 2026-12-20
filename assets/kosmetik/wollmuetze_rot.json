@@ -3,6 +3,7 @@
 	"description": "Hält die Ohren warm und den Kopf rot. Wie nach jeder Niederlage.",
 	"slot": "hair",
 	"rarity": "common",
+	"source": "pass",
 	"unlock": {"type": "pass", "count": 2},
 	"parts": [
 		{"shape": "box", "color": "#8e1c1a", "pos": [0, 0.29, 0], "size": [0.58, 0.13, 0.54]},

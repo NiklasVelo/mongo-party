@@ -3,6 +3,7 @@
 	"description": "Riecht leicht nach Tannennadeln und Glühwein.",
 	"slot": "hair",
 	"rarity": "rare",
+	"source": "pass",
 	"unlock": {"type": "pass", "count": 16},
 	"parts": [
 		{"shape": "box", "color": "#1b5e2c", "pos": [0, 0.29, 0], "size": [0.58, 0.13, 0.54]},

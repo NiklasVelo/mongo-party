@@ -99,6 +99,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 	"description": "Enthält Spuren von Niederlage.",
 	"slot": "hair",
 	"rarity": "common",
+	"source": "earned",
 	"unlock": {"type": "last_places", "count": 2},
 	"parts": [
 		{"shape": "ring", "color": "#d9a05b", "pos": [0, 0.31, 0], "radius": 0.2, "thickness": 0.1},
@@ -114,6 +115,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 | `name`, `description` | Deutsch, höchstens 28 bzw. 120 Zeichen |
 | `slot` | `hair` (Haare/Hut), `face` (Gesicht), `beard` (Bart), `body` (Kleidung, [siehe unten](#kleidung)), `feet` (Schuhe, [siehe unten](#schuhe)), `kart` (Auto, [siehe unten](#autos-fürs-kartrennen)) oder `plane` (Flugzeug, [siehe unten](#flugzeuge-für-flieger)). Je Platz trägt man ein Stück. |
 | `rarity` | Seltenheitsgrad (Pflicht): `common`, `rare`, `epic` oder `legendary`, [siehe unten](#seltenheitsgrade) |
+| `source` | Quelle (Pflicht): `start`, `pass`, `shop` oder `earned`, [siehe unten](#quellen) |
 | `unlock` | Bedingung, siehe unten |
 | `with_crown` | `true`: bleibt auf dem Siegerthron unter der Krone sichtbar (nur für Haare) |
 | `full_head` | `true`: Maske über den ganzen Kopf (nur für `face`). Haare, Hüte und Bärte sind darunter nicht zu sehen. |
@@ -143,6 +145,21 @@ links noch einmal. Teile in Gruppen stehen ganz normal in Kopf-Koordinaten.
 | `{"type": "tung_hits", "count": 25}` | als Jäger im Schläger-Minispiel insgesamt so viele Spieler getroffen (Zähler `tung_hits`, siehe `PlayerProfiles.server_count`) |
 
 Runden allein zählen nicht, es müssen mindestens zwei Spieler gewertet werden.
+
+### Quellen
+
+Jedes Stück hat **genau eine** Quelle (`source`). Was im Shop vorkommen kann, kommt nie in den Battle
+Pass und umgekehrt; was man sich verdienen muss, gibt es in keinem von beiden.
+
+| `source` | Bedeutung | `unlock` dazu |
+|---|---|---|
+| `start` | Grundausstattung, hat jeder | `start` |
+| `pass` | kann im Battle Pass vorkommen | `pass` mit der Stufe |
+| `shop` | kann im Shop vorkommen | vorerst ein Erfolg: Einen Shop gibt es noch nicht, so kommt man trotzdem daran |
+| `earned` | nur durch Minispiele oder Erfolge | jede andere Bedingung |
+
+Ohne Vorgabe: passt es zu einem Minispiel oder ist es eine Auszeichnung, dann `earned`, sonst `shop`.
+Widersprüche melden `kosmetik_pruefen.py` und das Spiel selbst.
 
 ### Seltenheitsgrade
 
@@ -226,6 +243,7 @@ und Kamera sind für alle gleich.
 	"description": "Bergab unschlagbar.",
 	"slot": "kart",
 	"rarity": "common",
+	"source": "earned",
 	"unlock": {"type": "rounds", "count": 5},
 	"wheels": {"front_radius": 0.28, "rear_radius": 0.34, "width": 0.28, "rim": "#f2c230"},
 	"parts": [
@@ -276,6 +294,7 @@ Flugverhalten, Zusammenstöße und MGs sind für alle gleich, egal wie groß das
 	"description": "Drei Flügel übereinander.",
 	"slot": "plane",
 	"rarity": "common",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "flieger", "count": 2},
 	"propeller": {"pos": [0, 0, -2.66], "size": 2.7},
 	"parts": [

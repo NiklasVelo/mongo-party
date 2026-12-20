@@ -3,6 +3,7 @@
 	"description": "Gastro ist Geil. Steht ja schließlich drauf.",
 	"slot": "body",
 	"rarity": "rare",
+	"source": "earned",
 	"unlock": {
 		"type": "win_minigame",
 		"minigame": "mongo_kueche",

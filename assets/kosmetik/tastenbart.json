@@ -3,6 +3,7 @@
 	"description": "Klappert beim Reden. Und beim Kauen. Und immer.",
 	"slot": "beard",
 	"rarity": "common",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "tasten_duell", "count": 1},
 	"groups": [
 		{ "pivot": [0, -0.1, -0.26], "swing": 0.35, "parts": [

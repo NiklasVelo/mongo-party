@@ -3,6 +3,7 @@
 	"description": "Der Klassiker. Das Gummiband zwickt wie früher.",
 	"slot": "hair",
 	"rarity": "common",
+	"source": "start",
 	"unlock": {"type": "start"},
 	"parts": [
 		{"shape": "cylinder", "color": "#ff5fa2", "pos": [0.0, 0.46, 0], "rot": [0, 0, -6], "radius": 0.21, "height": 0.44, "top_radius": 0.0, "sides": 14},

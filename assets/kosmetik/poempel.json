@@ -3,6 +3,7 @@
 	"description": "Für alle, bei denen es heute einfach nicht läuft.",
 	"slot": "hair",
 	"rarity": "common",
+	"source": "earned",
 	"unlock": {"type": "last_places", "count": 3},
 	"parts": [
 		{"shape": "ball", "color": "#c43b2e", "pos": [0, 0.25, 0], "size": [0.46, 0.34, 0.46], "half": true},

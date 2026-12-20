@@ -3,6 +3,7 @@
 	"description": "Der Beipackzettel sagt: nicht in Innenräumen zünden.",
 	"slot": "kart",
 	"rarity": "epic",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "kartrennen", "count": 4},
 	"wheels": {"front_radius": 0.26, "rear_radius": 0.3, "width": 0.22, "tire": "#2a2a30", "rim": "#e8484f"},
 	"parts": [

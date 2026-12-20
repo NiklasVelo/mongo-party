@@ -3,6 +3,7 @@
 	"description": "Steht drauf, also stimmt es. Max weiß Bescheid.",
 	"slot": "body",
 	"rarity": "rare",
+	"source": "shop",
 	"unlock": {
 		"type": "rounds",
 		"count": 10

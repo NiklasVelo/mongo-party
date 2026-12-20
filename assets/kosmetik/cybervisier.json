@@ -3,6 +3,7 @@
 	"description": "Zeigt deine Trefferquote. Besser nicht hinsehen.",
 	"slot": "face",
 	"rarity": "rare",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "lasertag", "count": 1},
 	"parts": [
 		{"shape": "box", "color": "#1d2030", "pos": [0, 0.055, -0.33], "size": [0.58, 0.17, 0.08]},

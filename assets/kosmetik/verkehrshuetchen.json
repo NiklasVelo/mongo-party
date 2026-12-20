@@ -3,6 +3,7 @@
 	"description": "Vom Kartrennen „ausgeliehen“. Bitte nicht weitersagen.",
 	"slot": "hair",
 	"rarity": "common",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "kartrennen", "count": 1},
 	"parts": [
 		{"shape": "box", "color": "#ff7a1c", "pos": [0, 0.275, 0], "rot": [0, 0, 4], "size": [0.5, 0.05, 0.5]},

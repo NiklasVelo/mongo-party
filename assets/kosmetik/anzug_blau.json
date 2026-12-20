@@ -3,6 +3,7 @@
 	"description": "Sieht nach Chef aus, hat aber auch keinen Plan.",
 	"slot": "body",
 	"rarity": "rare",
+	"source": "pass",
 	"unlock": {"type": "pass", "count": 14},
 	"parts": [
 		{"shape": "box", "color": "#24478f", "pos": [0, -0.034, 0], "size": [0.636, 0.776, 0.43]},

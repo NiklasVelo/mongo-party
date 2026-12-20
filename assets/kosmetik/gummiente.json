@@ -3,6 +3,7 @@
 	"description": "Quietscht nur nach innen. Sie hat alles gesehen.",
 	"slot": "hair",
 	"rarity": "rare",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "plattform_fallen", "count": 1},
 	"parts": [
 		{"shape": "ball", "color": "#ffd42e", "pos": [0, 0.34, 0.04], "size": [0.36, 0.22, 0.42]},

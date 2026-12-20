@@ -3,6 +3,7 @@
 	"description": "Frisch vom Grill. Bitte nicht weiterreichen.",
 	"slot": "hair",
 	"rarity": "rare",
+	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "hot_potato", "count": 1},
 	"parts": [
 		{"shape": "ball", "color": "#d4dce5", "pos": [0, 0.4, 0], "rot": [180, 0, 0], "size": [0.6, 0.34, 0.54], "half": true},

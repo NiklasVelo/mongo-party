@@ -40,7 +40,7 @@ func _ready() -> void:
 	_thumbs.detail = 3
 	add_child(_thumbs)
 	_glow = Glow.new()
-	_glow.material = _additive()
+	_glow.material = additive()
 	_add_full(_glow, self)
 	_stage = Control.new()
 	_add_full(_stage, self)
@@ -49,7 +49,7 @@ func _ready() -> void:
 	dark.color = Color(0.02, 0.01, 0.05, 0.94)
 	_add_full(dark, _stage)
 	_rays = Rays.new()
-	_rays.material = _additive()
+	_rays.material = additive()
 	_add_full(_rays, _stage)
 	_texts = VBoxContainer.new()
 	_texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -70,7 +70,7 @@ func _ready() -> void:
 	_all.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_all.pressed.connect(_collect.bind(true))
 	_sparks = Sparks.new()
-	_sparks.material = _additive()
+	_sparks.material = additive()
 	_add_full(_sparks, self)
 
 
@@ -203,7 +203,7 @@ func _add_full(control: Control, parent: Node) -> void:
 	control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-static func _additive() -> CanvasItemMaterial:
+static func additive() -> CanvasItemMaterial:
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	return mat

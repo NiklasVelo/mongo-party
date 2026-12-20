@@ -3,6 +3,7 @@
 	"description": "Bequem schlägt schön. Meistens.",
 	"slot": "feet",
 	"rarity": "rare",
+	"source": "shop",
 	"unlock": {"type": "last_places", "count": 3},
 	"parts": [
 		{"shape": "box", "color": "#7fd13b", "pos": [0, 0.025, -0.06], "size": [0.3, 0.05, 0.43]},

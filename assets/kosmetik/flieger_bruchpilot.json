@@ -3,6 +3,7 @@
 	"description": "Aus Kisten, einer Tür und zwei Besenstielen. Hält erstaunlich lange.",
 	"slot": "plane",
 	"rarity": "epic",
+	"source": "earned",
 	"unlock": {"type": "last_places", "count": 5},
 	"parts": [
 		{"shape": "box", "color": "#a8743f", "pos": [0, 0, -0.95], "size": [1.0, 0.96, 2.2]},

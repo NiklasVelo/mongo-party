@@ -3,6 +3,7 @@
 	"description": "Heckmotor, Riesenflügel, null Kofferraum.",
 	"slot": "kart",
 	"rarity": "legendary",
+	"source": "pass",
 	"unlock": {"type": "pass", "count": 35},
 	"wheels": {"front_radius": 0.29, "rear_radius": 0.32, "width": 0.3, "tire": "#1e1e22", "rim": "#d4b24c"},
 	"parts": [

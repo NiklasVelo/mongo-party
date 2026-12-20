@@ -3,6 +3,7 @@
 	"description": "Beißt nur in den Kurven.",
 	"slot": "kart",
 	"rarity": "epic",
+	"source": "pass",
 	"unlock": {"type": "pass", "count": 20},
 	"wheels": {"front_radius": 0.28, "rear_radius": 0.32, "width": 0.28, "rim": "#4fc3d9"},
 	"parts": [
