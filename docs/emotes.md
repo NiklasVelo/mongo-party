@@ -60,7 +60,7 @@ Lege `assets/emotes/<kennung>.json` an. **Mehr ist nicht nötig**: Das Spiel fin
 selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen.
 
 1. Ähnliches Emote als Vorlage ansehen (Arme: `winken.json`, ganzer Körper: `tanzen.json`,
-   Drehung: `helikopter.json`, Liegen: `umfallen.json`).
+   Drehung: `helikopter.json`, Liegen: `umfallen.json`, Kriechen am Boden: `wurm.json`).
 2. Datei schreiben (Format unten).
 3. Prüfen und **das Bild wirklich ansehen** (nur Python nötig):
    ```bash
@@ -119,6 +119,9 @@ Körperteile, die fehlen, bleiben ruhig.
 - „Links“ ist aus Sicht der Figur. Der Körper dreht sich um den Punkt zwischen den Füßen: Beim
   Liegen (`body` -88) braucht es `height` 0.22, beim Kopfstand (180) 1.87, sonst versinkt sie.
 - Hocke ohne Knie (`haufen.json`): Beine 78 nach vorn und 25 zur Seite, Körper 15 bis 20 vor, `height` -0.3.
+- Bäuchlings liegen (`wurm.json`): `body` 85, `height` 0.2, Kopf -50 (schaut nach vorn). Buckel
+  wie eine Raupe: Körper über 90 (Kopf zum Boden), Beine nach vorn, Hüfte oben, z. B. `body` 112,
+  Beine 100, `height` 0.93 (dazwischen 100 / 48 / 0.62).
 - Ganze Drehungen: über 360 hinausgehen (`[[0, 0, 0, 0], [1, 0, 720, 0]]` = zweimal herum).
 - Läuft, fällt oder sitzt die Figur, wirken nur `head`, `arm_l` und `arm_r`.
 
