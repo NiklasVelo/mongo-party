@@ -179,8 +179,7 @@ setzt zurück, schickt das Einmal-Passwort → Spieler muss beim nächsten Login
   (asynchron; bis dahin ist der Spieler „wird angemeldet“). Fehlschlag → Verbindung mit Grund trennen.
 - `get_uid(peer_id)` wird zu `get_account(peer_id)` (Kontonummer). Im Spiel gilt weiter `peer_id`.
 - Der Anzeigename kommt **vom Dienst**, nicht vom Client.
-- **Eine Verbindung je Konto und Server:** ein zweiter Beitritt mit demselben Konto trennt die alte
-  Verbindung (Annahme; heute darf ein zweites Fenster mitspielen).
+- **Eine Verbindung je Konto:** ein zweiter Beitritt wird abgelehnt (siehe „Weitere Entscheidungen“).
 - `PlayerStore` (`spieler.json`) wird ersetzt durch `AccountProgress` (`core/account/account_progress.gd`):
   - beim Beitreten Fortschritt + `rev` aus dem Ticket übernehmen,
   - nach jeder gewerteten Runde wie heute zählen (`CosmeticStats`), dann `PUT /v1/server/progress`
@@ -189,7 +188,7 @@ setzt zurück, schickt das Einmal-Passwort → Spieler muss beim nächsten Login
   - Schreibfehler (Dienst weg): in einer Warteschlange halten und erneut versuchen; nie das Spiel blockieren.
 - **Host-Modus und nicht offizielle Server:** lesen Fortschritt (Getragenes wird angezeigt), zählen nichts.
   Hinweis in der Lobby: „Inoffizieller Server: Runden zählen nicht für Fortschritt.“
-- **Rekorde** (`core/highscores.gd`): siehe offene Punkte.
+- **Rekorde** (`core/highscores.gd`): zentral über den Dienst (siehe „Weitere Entscheidungen“).
 
 ### Testbots und Tests
 
@@ -218,7 +217,6 @@ und der offizielle Server seinen Schlüssel haben. Patchnotes ohne Minispiel-Nam
 
 ## Aufgaben (Reihenfolge)
 
-- [ ] 0. Offene Punkte unten mit Josh klären.
 - [ ] 1. `account_service/`: Gerüst (FastAPI, SQLite-Schema mit Migrationen, Konfiguration per Umgebung),
       Register/Login/Logout/Passwort/`me`/Name, argon2id, Rate-Limit, Login-Bremse, pytest.
 - [ ] 2. Tickets (`join-ticket`, `redeem`), Server-Schlüssel, Fortschritt lesen/schreiben mit `rev`, pytest.
@@ -230,19 +228,36 @@ und der offizielle Server seinen Schlüssel haben. Patchnotes ohne Minispiel-Nam
 - [ ] 6. Godot: Beitreten mit Ticket; Server löst ein; Anzeigename vom Dienst; eine Verbindung je Konto.
 - [ ] 7. Godot: `AccountProgress` statt `PlayerStore`; Schreiben nur als offizieller Server; Warteschlange
       bei Ausfall; Hinweis „inoffizieller Server“; Garderobe/Battle Pass im Menü über die API.
+- [ ] 7b. Rekorde zentral (API + `core/highscores.gd` umstellen), Anwesenheit/Herzschlag, Konto löschen im Spiel.
 - [ ] 8. Testbots/Testmodus (`--allow-bots`, `--test-account`, Testdienst in `tools/test_run.sh`).
 - [ ] 9. Altes System entfernen (Liste „Was wegfällt“), Doku anpassen.
 - [ ] 10. Version 3.0.0-dev, Patchnotes, Release nur auf ausdrücklichen Wunsch von Josh.
 
-## Offene Punkte (vor dem Bauen klären)
+## Weitere Entscheidungen (2026-12-20)
 
-1. **Rekorde** (`rekorde.json`): auch zentral im Dienst (nur offizielle Server melden) oder weiter je Server?
-   *Vorschlag:* zentral, im selben Schritt wie Aufgabe 7.
-2. **Subdomain:** `konten.halluzinator.de` oder eine eigene Domain fürs Spiel?
-3. **Zweites Fenster:** soll ein Konto weiter mit zwei Fenstern gleichzeitig auf einem Server spielen
-   dürfen (heute erlaubt) oder trennt der zweite Beitritt den ersten (Vorschlag)?
-4. **Anzeigenamen:** Länge (Vorschlag 3–16 Zeichen), erlaubte Zeichen (Buchstaben inkl. Umlaute, Ziffern,
-   `_`, `-`, Leerzeichen?), Sperrliste für Beleidigungen?
-5. **Konto löschen** (DSGVO-ähnlich): Selbst löschen im Spiel oder nur über den Admin?
-6. **Welche Server sind offiziell?** Nur der VPS-Server, oder auch ein Server hier auf dieser Maschine?
-   (Die Verbindung zum VPS ist laut `AGENTS.md` noch ungeklärt.)
+| Thema | Entscheidung |
+|---|---|
+| Rekorde | **Zentral im Konto-Dienst**, nur offizielle Server melden (Aufgabe 7b). |
+| Adresse | **`konten.halluzinator.de`** |
+| Zweites Fenster | Ein zweiter Beitritt mit demselben Konto (auf irgendeinem Server) wird **abgelehnt**: „Dieses Konto spielt schon.“ Die erste Verbindung bleibt. |
+| Anzeigename | **3–32 Zeichen, alles erlaubt, keine Sperrliste.** Technisch nur: Leerzeichen am Rand abschneiden, Steuerzeichen/Zeilenumbrüche entfernen (sonst kaputte Anzeige), eindeutig ohne Groß/Klein. |
+| Konto löschen | **Selbst im Spiel** (Einstellungen → „Konto löschen“, Passwort erneut eingeben, Bestätigung). Endgültig. **Zurücksetzen** (Fortschritt oder Passwort) **nur der Admin**. |
+| Offizieller Server | **Dieser Server** (Joshs VPS, auf dem auch der Konto-Dienst läuft). Der Spielserver spricht den Dienst über `http://127.0.0.1:<port>` an. |
+
+### Ergänzungen dazu
+
+- **Rekorde-API:** `POST /v1/server/records` (nur offizielle Server; Liste/Bestwert wie in
+  `core/highscores.gd`), `GET /v1/records` (öffentlich lesbar). Einträge hängen an der Kontonummer, angezeigt
+  wird der aktuelle Anzeigename. `core/highscores.gd` liest/schreibt dann über den Dienst, `rekorde.json` fällt weg.
+- **Eine Verbindung je Konto:** Der Dienst merkt sich je Konto die aktive Sitzung auf einem Server
+  (`presence`: account_id, server, peer, seit, letzter Herzschlag). `redeem` lehnt ab, wenn eine frische
+  Anwesenheit besteht. Server melden Herzschlag alle 30 s und Abmeldung beim Trennen; ohne Herzschlag
+  verfällt die Anwesenheit nach 90 s (Absturz).
+  Dafür prüfen **alle** Server (auch Host) beim Dienst an, nicht nur offizielle.
+- **Konto löschen:** `DELETE /v1/me` mit `{password}`. Löscht Konto, Sitzungen, Fortschritt; Rekorde bleiben
+  als „gelöschter Spieler“ stehen (Annahme). Kontonummer wird nie neu vergeben, der Name ist sofort wieder frei.
+- **Admin zurücksetzen:** `mongo-konten fortschritt-reset NUMMER` zusätzlich zu `passwort-reset`.
+
+## Offene Punkte
+
+Keine. Kleinere Annahmen stehen im Text (Rekorde gelöschter Konten, 90-s-Herzschlag, Namenstechnik).
