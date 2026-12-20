@@ -120,6 +120,10 @@ Mutationen: [framework.md](framework.md#mutationen).
   Kreis eine Reihe vom Rand entfernt, ein einzelner Spieler auf einer der mittleren Plattformen
   (Test `tools/plattform_fallen_feld_test.tscn`).
 - Betretene Plattformen werden orange, wackeln 1 s und fallen dann.
+  Auch Dauerspringen schützt nicht: Der Server wertet neben „steht/läuft“ den tiefsten Punkt
+  jedes Sprungs als Landung (die Animation kommt nur alle 0,05 s und zeigt dann fast immer
+  „Sprung“). Über eine Plattform hinwegspringen löst sie weiter nicht aus
+  (Test `tools/plattform_fallen_springen_test.tscn`).
 - Ab 45 s fallen zusätzlich zufällige Plattformen, auf 12×12 anfangs alle 1,5 s, am Ende alle
   0,4 s; auf kleineren Feldern seltener, auf größeren öfter (nach Fläche), sodass in jeder Größe
   derselbe Anteil wegfällt.
