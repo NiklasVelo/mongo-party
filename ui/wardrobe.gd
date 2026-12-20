@@ -427,6 +427,10 @@ func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 		number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		bar.add_child(number)
 		number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if cosmetic:
+		var grade := _label(cosmetic.rarity_name(), 12, cosmetic.rarity_color() if unlocked else cosmetic.rarity_color().darkened(0.25))
+		card.add_child(grade)
+		grade.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 8)
 	if worn or not unlocked:
 		var badge := Badge.new()
 		badge.locked = not unlocked

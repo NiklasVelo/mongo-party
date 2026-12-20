@@ -2,6 +2,7 @@
 	"name": "Monstertruck",
 	"description": "Parklücken sind etwas für kleine Autos.",
 	"slot": "kart",
+	"rarity": "epic",
 	"unlock": {"type": "win_minigame", "minigame": "kartrennen", "count": 2},
 	"wheels": {"front_radius": 0.5, "rear_radius": 0.52, "width": 0.42, "rim": "#d8dae0"},
 	"parts": [

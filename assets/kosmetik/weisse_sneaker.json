@@ -2,6 +2,7 @@
 	"name": "Weiße Sneaker",
 	"description": "Strahlend weiß. Noch.",
 	"slot": "feet",
+	"rarity": "common",
 	"unlock": {"type": "start"},
 	"parts": [
 		{"shape": "box", "color": "#d8d8d8", "pos": [0, 0.025, -0.06], "size": [0.29, 0.05, 0.42]},

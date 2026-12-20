@@ -2,6 +2,7 @@
 	"name": "Neon-Irokese",
 	"description": "Dreimal am Stück gewonnen, da stellen sich die Haare auf.",
 	"slot": "hair",
+	"rarity": "epic",
 	"unlock": {"type": "win_streak", "count": 3},
 	"parts": [
 		{"shape": "box", "color": "#5fe04a", "pos": [0, 0.265, 0], "size": [0.12, 0.04, 0.5]},

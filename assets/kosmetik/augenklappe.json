@@ -2,6 +2,7 @@
 	"name": "Augenklappe",
 	"description": "Das Auge ist noch da. Es sieht nur cooler aus.",
 	"slot": "face",
+	"rarity": "common",
 	"unlock": {"type": "rounds", "count": 8},
 	"parts": [
 		{"shape": "ball", "color": "#1b1a20", "pos": [-0.12, 0.05, -0.325], "size": [0.22, 0.21, 0.08]},

@@ -2,6 +2,7 @@
 	"name": "Propellermütze",
 	"description": "Hebt nicht ab. Wir haben es wirklich versucht.",
 	"slot": "hair",
+	"rarity": "common",
 	"unlock": {"type": "win_minigame", "minigame": "flieger", "count": 1},
 	"parts": [
 		{"shape": "ball", "color": "#e8423f", "pos": [0, 0.24, 0], "size": [0.6, 0.36, 0.58], "half": true},

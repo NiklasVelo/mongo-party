@@ -2,6 +2,7 @@
 	"name": "Blauer Anzug",
 	"description": "Sieht nach Chef aus, hat aber auch keinen Plan.",
 	"slot": "body",
+	"rarity": "rare",
 	"unlock": {"type": "wins", "count": 6},
 	"parts": [
 		{"shape": "box", "color": "#24478f", "pos": [0, -0.034, 0], "size": [0.636, 0.776, 0.43]},

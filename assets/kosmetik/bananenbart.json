@@ -2,6 +2,7 @@
 	"name": "Bananen-Schnauzer",
 	"description": "Aus dem Dschungel-Parcours. Krumm, gelb, würdevoll.",
 	"slot": "beard",
+	"rarity": "common",
 	"unlock": {"type": "win_minigame", "minigame": "jump_and_run", "count": 1},
 	"parts": [
 		{"shape": "tube", "color": "#ffd92e", "points": [[-0.27, -0.02, -0.27], [-0.18, -0.12, -0.3], [0, -0.16, -0.32], [0.18, -0.12, -0.3], [0.27, -0.02, -0.27]], "radii": [0.02, 0.055, 0.065, 0.055, 0.02], "sides": 6},

@@ -2,6 +2,7 @@
 	"name": "Pixel-Sonnenbrille",
 	"description": "Zu cool für Runde eins.",
 	"slot": "face",
+	"rarity": "common",
 	"unlock": {"type": "start"},
 	"parts": [
 		{"shape": "box", "color": "#17171c", "pos": [0, 0.12, -0.35], "size": [0.58, 0.045, 0.05]},

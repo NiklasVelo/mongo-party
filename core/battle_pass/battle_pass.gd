@@ -49,14 +49,6 @@ const REWARDS := {
 	36: 200, 37: "wikingerhelm", 38: 200, 39: 250, 40: "flieger_papierflieger",
 }
 
-## Seltenheit nach Platz: [Name, Farbe]
-const RARITIES := {
-	"common": ["Gewöhnlich", Color(0.75, 0.85, 1.0)],
-	"rare": ["Selten", Color(0.35, 0.75, 1.0)],
-	"epic": ["Episch", Color(0.8, 0.45, 1.0)],
-	"legendary": ["Legendär", Color(1.0, 0.7, 0.15)],
-}
-
 ## Vorsilbe in der Liste „fresh“, die der Server mit dem Stand schickt: „battle_pass:12“ = Stufe 12
 ## gerade erreicht. Ältere Spielstände kennen keine Kosmetik mit diesem Namen und überspringen es.
 const FRESH_PREFIX := "battle_pass:"
@@ -172,19 +164,6 @@ static func tier_of(cosmetic_id: String) -> int:
 		if REWARDS[tier] is String and REWARDS[tier] == cosmetic_id:
 			return tier
 	return 0
-
-
-static func rarity(cosmetic: Cosmetic) -> String:
-	if cosmetic == null:
-		return "common"
-	match cosmetic.slot:
-		Cosmetic.PLANE_SLOT:
-			return "legendary"
-		Cosmetic.KART_SLOT:
-			return "epic"
-		Cosmetic.BODY_SLOT, Cosmetic.FEET_SLOT:
-			return "rare"
-	return "common"
 
 
 ## Belohnung als kurzer Text, z. B. „Rote Wollmütze“ oder „75 Mongo-Münzen“.

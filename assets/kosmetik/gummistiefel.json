@@ -2,6 +2,7 @@
 	"name": "Gummistiefel",
 	"description": "Kein Matsch ist zu tief.",
 	"slot": "feet",
+	"rarity": "common",
 	"unlock": {"type": "win_minigame", "minigame": "malerei", "count": 1},
 	"parts": [
 		{"shape": "box", "color": "#2b2b2b", "pos": [0, 0.015, -0.06], "size": [0.3, 0.03, 0.42]},

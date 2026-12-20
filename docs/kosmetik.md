@@ -28,6 +28,7 @@ Platz: Haare/Hut, Gesicht, Bart, Kleidung, Schuhe, Auto oder Flugzeug
 So sieht es aus (Form, Farben, 1 bis 3 Sätze):
 Lustiger Spruch dazu:
 Freischalten durch:
+Seltenheit (gewöhnlich / selten / episch / legendär, oder leer lassen):
 Bewegt sich etwas? (nein / wippt / dreht sich)
 ```
 
@@ -97,6 +98,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 	"name": "Donut-Hut",
 	"description": "Enthält Spuren von Niederlage.",
 	"slot": "hair",
+	"rarity": "common",
 	"unlock": {"type": "last_places", "count": 2},
 	"parts": [
 		{"shape": "ring", "color": "#d9a05b", "pos": [0, 0.31, 0], "radius": 0.2, "thickness": 0.1},
@@ -111,6 +113,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 | Dateiname | Kennung: `a-z`, `0-9`, `_`, höchstens 32 Zeichen. Später **nie ändern** (steht in Speicherständen). |
 | `name`, `description` | Deutsch, höchstens 28 bzw. 120 Zeichen |
 | `slot` | `hair` (Haare/Hut), `face` (Gesicht), `beard` (Bart), `body` (Kleidung, [siehe unten](#kleidung)), `feet` (Schuhe, [siehe unten](#schuhe)), `kart` (Auto, [siehe unten](#autos-fürs-kartrennen)) oder `plane` (Flugzeug, [siehe unten](#flugzeuge-für-flieger)). Je Platz trägt man ein Stück. |
+| `rarity` | Seltenheitsgrad (Pflicht): `common`, `rare`, `epic` oder `legendary`, [siehe unten](#seltenheitsgrade) |
 | `unlock` | Bedingung, siehe unten |
 | `with_crown` | `true`: bleibt auf dem Siegerthron unter der Krone sichtbar (nur für Haare) |
 | `full_head` | `true`: Maske über den ganzen Kopf (nur für `face`). Haare, Hüte und Bärte sind darunter nicht zu sehen. |
@@ -140,6 +143,19 @@ links noch einmal. Teile in Gruppen stehen ganz normal in Kopf-Koordinaten.
 | `{"type": "tung_hits", "count": 25}` | als Jäger im Schläger-Minispiel insgesamt so viele Spieler getroffen (Zähler `tung_hits`, siehe `PlayerProfiles.server_count`) |
 
 Runden allein zählen nicht, es müssen mindestens zwei Spieler gewertet werden.
+
+### Seltenheitsgrade
+
+Jedes Stück hat einen Grad (`rarity`). Er ist nur Anzeige (Kosmetik-Fenster, Battle Pass, Meldung)
+und richtet sich danach, wie schwer man an das Stück kommt. Namen und Farben: `RARITIES` in
+`core/cosmetics/cosmetic.gd`.
+
+| `rarity` | Name | Richtwert |
+|---|---|---|
+| `common` | Gewöhnlich | von Anfang an, ein einzelner Sieg, wenige Runden |
+| `rare` | Selten | etwa 10 bis 15 Runden, 5 bis 8 Siege oder ein aufwendigeres Stück |
+| `epic` | Episch | ab 20 Runden, Siegesserien, Partiesiege, die meisten besonderen Autos |
+| `legendary` | Legendär | nur eine Handvoll: das Schwerste und Auffälligste |
 
 ### Koordinaten
 
@@ -209,6 +225,7 @@ und Kamera sind für alle gleich.
 	"name": "Seifenkistchen",
 	"description": "Bergab unschlagbar.",
 	"slot": "kart",
+	"rarity": "common",
 	"unlock": {"type": "rounds", "count": 5},
 	"wheels": {"front_radius": 0.28, "rear_radius": 0.34, "width": 0.28, "rim": "#f2c230"},
 	"parts": [
@@ -258,6 +275,7 @@ Flugverhalten, Zusammenstöße und MGs sind für alle gleich, egal wie groß das
 	"name": "Dreidecker",
 	"description": "Drei Flügel übereinander.",
 	"slot": "plane",
+	"rarity": "common",
 	"unlock": {"type": "win_minigame", "minigame": "flieger", "count": 2},
 	"propeller": {"pos": [0, 0, -2.66], "size": 2.7},
 	"parts": [

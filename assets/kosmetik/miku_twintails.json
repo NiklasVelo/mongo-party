@@ -2,6 +2,7 @@
 	"name": "Miku-Twintails",
 	"description": "Zwei türkise Zöpfe, länger als jede Wartezeit in der Lobby.",
 	"slot": "hair",
+	"rarity": "rare",
 	"unlock": {"type": "win_minigame", "minigame": "lampenfieber", "count": 1},
 	"with_crown": true,
 	"parts": [

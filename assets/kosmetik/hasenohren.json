@@ -2,6 +2,7 @@
 	"name": "Hasenohren",
 	"description": "Man hört damit nicht besser, sieht aber schneller aus.",
 	"slot": "hair",
+	"rarity": "common",
 	"unlock": {"type": "rounds", "count": 3},
 	"parts": [
 		{"shape": "box", "color": "#f4f1ec", "pos": [0, 0.27, 0], "size": [0.56, 0.06, 0.12]},

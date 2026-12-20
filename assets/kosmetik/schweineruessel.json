@@ -2,6 +2,7 @@
 	"name": "Schweinerüssel",
 	"description": "Zwei letzte Plätze und trotzdem Schwein gehabt.",
 	"slot": "face",
+	"rarity": "common",
 	"unlock": {"type": "last_places", "count": 2},
 	"parts": [
 		{"shape": "cylinder", "color": "#ff9fb8", "pos": [0, -0.065, -0.3], "rot": [90, 0, 0], "radius": 0.105, "height": 0.12, "top_radius": 0.095, "sides": 16},

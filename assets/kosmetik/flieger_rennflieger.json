@@ -2,6 +2,7 @@
 	"name": "Rennflieger",
 	"description": "Ein Flügel weniger, dafür doppelt so viel Angeberei.",
 	"slot": "plane",
+	"rarity": "common",
 	"unlock": {"type": "start"},
 	"propeller": {"pos": [0, 0, -2.62], "size": 2.4},
 	"parts": [

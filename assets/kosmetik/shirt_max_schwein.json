@@ -2,6 +2,7 @@
 	"name": "Max-Schwein-Shirt",
 	"description": "Steht drauf, also stimmt es. Max weiß Bescheid.",
 	"slot": "body",
+	"rarity": "rare",
 	"unlock": {
 		"type": "rounds",
 		"count": 10

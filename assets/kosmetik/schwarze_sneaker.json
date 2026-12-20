@@ -2,6 +2,7 @@
 	"name": "Schwarze Sneaker",
 	"description": "Passen zu allem, sogar zu Niederlagen.",
 	"slot": "feet",
+	"rarity": "common",
 	"unlock": {"type": "rounds", "count": 5},
 	"parts": [
 		{"shape": "box", "color": "#f2f2f2", "pos": [0, 0.025, -0.06], "size": [0.29, 0.05, 0.42]},

@@ -2,6 +2,7 @@
 	"name": "Kleines UFO",
 	"description": "Wollte nur kurz nach dem Weg fragen.",
 	"slot": "hair",
+	"rarity": "epic",
 	"unlock": {"type": "different_wins", "count": 8},
 	"parts": [
 		{"shape": "cylinder", "color": "#b8ffd0", "pos": [0, 0.35, 0], "radius": 0.23, "height": 0.22, "top_radius": 0.1, "sides": 16, "outline": false},

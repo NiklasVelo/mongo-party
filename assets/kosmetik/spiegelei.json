@@ -2,6 +2,7 @@
 	"name": "Spiegelei",
 	"description": "Frisch auf der Lava gebraten. Außen knusprig.",
 	"slot": "hair",
+	"rarity": "common",
 	"unlock": {"type": "win_minigame", "minigame": "bodenlava", "count": 1},
 	"parts": [
 		{"shape": "ball", "color": "#fbf8f0", "pos": [0, 0.27, -0.02], "size": [0.5, 0.08, 0.46]},

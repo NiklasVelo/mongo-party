@@ -2,6 +2,7 @@
 	"name": "Wasserflugzeug",
 	"description": "Landet auf jedem See. Hier wird allerdings nicht gelandet.",
 	"slot": "plane",
+	"rarity": "rare",
 	"unlock": {"type": "rounds", "count": 15},
 	"propeller": {"pos": [0, 0, -2.78], "size": 2.5},
 	"parts": [

@@ -2,6 +2,7 @@
 	"name": "Düsenflieger",
 	"description": "Sieht aus wie ein Düsenjet. Vorne dreht trotzdem ein kleiner Propeller.",
 	"slot": "plane",
+	"rarity": "epic",
 	"unlock": {"type": "win_minigame", "minigame": "flieger", "count": 5},
 	"propeller": {"pos": [0, 0, -2.98], "size": 1.6},
 	"parts": [

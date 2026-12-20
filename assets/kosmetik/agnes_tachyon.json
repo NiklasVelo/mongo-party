@@ -2,6 +2,7 @@
 	"name": "Agnes Tachyon",
 	"description": "Trink das hier. Nur ein kleines Experiment, du leuchtest höchstens drei Tage.",
 	"slot": "face",
+	"rarity": "epic",
 	"full_head": true,
 	"unlock": {"type": "win_minigame", "minigame": "wissensabfrage", "count": 3},
 	"parts": [

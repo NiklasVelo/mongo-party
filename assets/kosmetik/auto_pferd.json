@@ -2,6 +2,7 @@
 	"name": "Rennpferd",
 	"description": "Ein Pferd, das auf Rollschuhen galoppiert. Frag nicht.",
 	"slot": "kart",
+	"rarity": "epic",
 	"unlock": {"type": "match_wins", "count": 1},
 	"wheels": {"front_radius": 0.22, "rear_radius": 0.22, "width": 0.18, "tire": "#3a2a20", "rim": "#e9dfc8"},
 	"parts": [

@@ -2,6 +2,7 @@
 	"name": "Rollende Badewanne",
 	"description": "Einmal Vollgas mit Schaum, bitte.",
 	"slot": "kart",
+	"rarity": "common",
 	"unlock": {"type": "start"},
 	"wheels": {"front_radius": 0.28, "rear_radius": 0.32, "width": 0.26, "rim": "#e8b93c"},
 	"parts": [

@@ -2,6 +2,7 @@
 	"name": "Sumo-Dutt",
 	"description": "Sitzt fest, auch wenn der Rest vom Ring fliegt.",
 	"slot": "hair",
+	"rarity": "common",
 	"unlock": {"type": "win_minigame", "minigame": "sumo_ring", "count": 1},
 	"with_crown": true,
 	"parts": [

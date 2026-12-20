@@ -2,6 +2,7 @@
 	"name": "Quietscheente",
 	"description": "Quietscht auch ohne Reifen.",
 	"slot": "kart",
+	"rarity": "rare",
 	"unlock": {"type": "last_places", "count": 4},
 	"wheels": {"front_radius": 0.28, "rear_radius": 0.32, "width": 0.28, "rim": "#ff8a1f"},
 	"parts": [

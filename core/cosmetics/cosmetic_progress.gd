@@ -167,7 +167,7 @@ func _show_tier(tier: int, owned_before: Array) -> void:
 	var reason := "+%d Mongo-Münzen" % BattlePass.reward_coins(tier)
 	if cosmetic:
 		reason = ("Hattest du schon, dafür +%d Mongo-Münzen" % BattlePass.OWNED_COINS) \
-				if owned_before.has(cosmetic.id) else "Neue Kosmetik (%s)" % BattlePass.RARITIES[BattlePass.rarity(cosmetic)][0]
+				if owned_before.has(cosmetic.id) else "Neue Kosmetik (%s)" % cosmetic.rarity_name()
 	var header := "Battle Pass: Bonusstufe!" if tier > BattlePass.TIERS else "Battle Pass: Stufe %d!" % tier
 	_toast.show_unlock(cosmetic.title if cosmetic else "Mongo-Münzen", reason, header)
 

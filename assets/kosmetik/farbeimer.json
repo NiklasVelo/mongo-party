@@ -2,6 +2,7 @@
 	"name": "Farbeimer",
 	"description": "Frisch gestrichen. Nicht anlehnen!",
 	"slot": "hair",
+	"rarity": "rare",
 	"unlock": {"type": "win_minigame", "minigame": "malerei", "count": 1},
 	"parts": [
 		{"shape": "cylinder", "color": "#c9d0d8", "pos": [0, 0.44, 0], "radius": 0.31, "height": 0.38, "top_radius": 0.25, "sides": 20},

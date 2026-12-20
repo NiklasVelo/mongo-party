@@ -2,6 +2,7 @@
 	"name": "Porsche 911 GT3 RS",
 	"description": "Heckmotor, Riesenflügel, null Kofferraum.",
 	"slot": "kart",
+	"rarity": "legendary",
 	"unlock": {"type": "win_minigame", "minigame": "kartrennen", "count": 6},
 	"wheels": {"front_radius": 0.29, "rear_radius": 0.32, "width": 0.3, "tire": "#1e1e22", "rim": "#d4b24c"},
 	"parts": [

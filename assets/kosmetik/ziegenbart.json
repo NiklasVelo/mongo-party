@@ -2,6 +2,7 @@
 	"name": "Ziegenbart",
 	"description": "Määährheitlich als schick empfunden.",
 	"slot": "beard",
+	"rarity": "common",
 	"unlock": {"type": "wins", "count": 1},
 	"parts": [
 		{"shape": "tube", "color": "#5a3a22", "points": [[0, -0.105, -0.285], [0.1, -0.12, -0.285], [0.15, -0.17, -0.265]], "radii": [0.022, 0.034, 0.012], "mirror": true},

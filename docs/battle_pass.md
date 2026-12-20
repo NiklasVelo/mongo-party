@@ -34,8 +34,7 @@ sind 7900 EP, grob 400 bis 450 Runden.
 
 `REWARDS` in `battle_pass.gd`: Stufe → Kennung einer Kosmetik oder Anzahl Münzen. Kopfsachen
 und Bärte oft, Kleidung selten, Autos zwei (Stufe 20 und 35), ein Flugzeug ganz am Ende
-(Stufe 40). Seltenheit kommt aus dem Platz: Flugzeug legendär, Auto episch, Kleidung/Schuhe
-selten, sonst gewöhnlich.
+(Stufe 40). Der Seltenheitsgrad steht beim Stück selbst ([`kosmetik.md`](kosmetik.md#seltenheitsgrade)).
 
 - Die vier Wollmützen gibt es **nur** im Pass: `"unlock": {"type": "pass", "count": <Stufe>}`.
 - Die übrigen Stücke haben weiter ihren eigenen Erfolg; der Pass ist ein zweiter Weg zu ihnen.
@@ -45,6 +44,12 @@ selten, sonst gewöhnlich.
 Neue Belohnung eintragen: Kennung in `REWARDS` setzen. Soll es das Stück nur im Pass geben,
 im JSON `"type": "pass"` mit derselben Stufe als `count`; `tools/battle_pass_test.tscn` prüft,
 dass beides zusammenpasst.
+
+## Fenster
+
+Immer acht Stufen nebeneinander, mit „Zurück“ und „Weiter“ blättert man durch die fünf Seiten; offen
+ist zuerst die Seite mit der nächsten Stufe. Die Leiste unter den Karten (`Track`) wächst mit den EP.
+Erreicht sie die Marke unter einer Karte, ist diese Stufe frei.
 
 ## Gegen Schummeln
 

@@ -16,13 +16,14 @@ import json, math, pathlib, re, struct, sys, zlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / "assets/kosmetik"
 SLOTS = ("hair", "face", "beard", "body", "feet", "kart", "plane")
+RARITIES = ("common", "rare", "epic", "legendary")
 COUNT_TYPES = ("rounds", "wins", "matches", "match_wins", "last_places", "win_streak",
                "different_wins", "team_wins", "points", "tung_hits", "pass")
 SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
              "flat", "length", "tip_radius", "turns", "ridge"}
-FILE_KEYS = {"name", "description", "slot", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller"}
+FILE_KEYS = {"name", "description", "slot", "rarity", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller"}
 GROUP_KEYS = {"pivot", "swing", "spin", "mirror", "parts"}
 MAX_TRIANGLES = 4000
 # Autos: Farben des Spielers, Räder {Feld: (Vorgabe, kleinster, größter Wert)} wie in
@@ -415,6 +416,8 @@ def check(path, minigames):
             errors.append(f"{key} muss ein Text mit höchstens {limit} Zeichen sein")
     if data.get("slot") not in SLOTS:
         errors.append(f"slot muss eines von {', '.join(SLOTS)} sein")
+    if data.get("rarity") not in RARITIES:
+        errors.append(f"rarity muss eines von {', '.join(RARITIES)} sein")
     if "with_crown" in data and not isinstance(data["with_crown"], bool):
         errors.append("with_crown muss true oder false sein")
     if "full_head" in data and not isinstance(data["full_head"], bool):

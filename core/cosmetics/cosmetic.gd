@@ -22,6 +22,14 @@ const BODY_SLOT := "body"
 const MAX_LIFT := 0.15
 const MAX_ID_LENGTH := 32
 
+## Seltenheitsgrade, von häufig nach selten: Grad -> [Name, Farbe]. Jede Datei nennt ihren ("rarity").
+const RARITIES := {
+	"common": ["Gewöhnlich", Color(0.75, 0.85, 1.0)],
+	"rare": ["Selten", Color(0.35, 0.75, 1.0)],
+	"epic": ["Episch", Color(0.8, 0.45, 1.0)],
+	"legendary": ["Legendär", Color(1.0, 0.7, 0.15)],
+}
+
 ## Freischalt-Bedingungen -> [Text bei 1, Text ab 2 (%d = Anzahl)].
 ## "start" (von Anfang an) und "win_minigame" haben eigene Texte in unlock_text().
 const UNLOCK_TEXTS := {
@@ -43,6 +51,8 @@ var id := ""
 var title := ""
 var description := ""
 var slot := ""
+## Seltenheitsgrad, siehe RARITIES
+var rarity := "common"
 var unlock_type := "start"
 var unlock_count := 1
 var unlock_minigame := ""
@@ -70,11 +80,13 @@ func read(new_id: String, data: Variant) -> String:
 		return "kein gültiges JSON"
 	if new_id == "" or new_id.length() > MAX_ID_LENGTH:
 		return "Dateiname leer oder zu lang"
-	for key: String in ["name", "description", "slot"]:
+	for key: String in ["name", "description", "slot", "rarity"]:
 		if not data.get(key) is String:
 			return "'%s' fehlt" % key
 	if not data["slot"] in SLOTS:
 		return "slot '%s' gibt es nicht" % data["slot"]
+	if not RARITIES.has(data["rarity"]):
+		return "rarity '%s' gibt es nicht" % data["rarity"]
 	if not data.get("unlock") is Dictionary:
 		return "'unlock' fehlt"
 	if not data.get("parts", []) is Array or not data.get("groups", []) is Array:
@@ -89,6 +101,7 @@ func read(new_id: String, data: Variant) -> String:
 	title = data["name"]
 	description = data["description"]
 	slot = data["slot"]
+	rarity = data["rarity"]
 	with_crown = data.get("with_crown", false) == true
 	full_head = data.get("full_head", false) == true
 	parts = data.get("parts", [])
@@ -111,6 +124,15 @@ func read(new_id: String, data: Variant) -> String:
 	elif unlock_type != "start" and not UNLOCK_TEXTS.has(unlock_type):
 		return "Bedingung '%s' gibt es nicht" % unlock_type
 	return ""
+
+
+## Name des Seltenheitsgrads, z. B. „Episch“.
+func rarity_name() -> String:
+	return RARITIES[rarity][0]
+
+
+func rarity_color() -> Color:
+	return RARITIES[rarity][1]
 
 
 ## Bedingung als Satz, z. B. „Gewinne 5 Runden“.

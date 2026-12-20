@@ -2,6 +2,7 @@
 	"name": "GIG-Gastro-Cap",
 	"description": "Passt zur Schürze. Schirm nach vorn, Trinkgeld in die Tasche.",
 	"slot": "hair",
+	"rarity": "rare",
 	"unlock": {
 		"type": "win_minigame",
 		"minigame": "mongo_imbiss",

@@ -2,6 +2,7 @@
 	"name": "Dreidecker",
 	"description": "Drei Flügel übereinander. Falls einer abfällt, hat man noch zwei.",
 	"slot": "plane",
+	"rarity": "rare",
 	"unlock": {"type": "win_minigame", "minigame": "flieger", "count": 2},
 	"parts": [
 		{"shape": "box", "color": "spieler", "pos": [0, 0, -0.9], "size": [0.9, 0.95, 2.4]},

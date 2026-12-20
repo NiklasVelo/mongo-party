@@ -2,6 +2,7 @@
 	"name": "Wikingerzöpfe",
 	"description": "Zehn Siege lang geflochten.",
 	"slot": "beard",
+	"rarity": "epic",
 	"unlock": {"type": "wins", "count": 10},
 	"parts": [
 		{"shape": "box", "color": "#c0521e", "pos": [0.275, -0.1, -0.12], "size": [0.06, 0.26, 0.2], "mirror": true},

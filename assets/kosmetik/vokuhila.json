@@ -2,6 +2,7 @@
 	"name": "Vokuhila",
 	"description": "Vorne Besprechung, hinten Party.",
 	"slot": "hair",
+	"rarity": "rare",
 	"unlock": {"type": "matches", "count": 5},
 	"with_crown": true,
 	"parts": [

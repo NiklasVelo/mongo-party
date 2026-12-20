@@ -2,6 +2,7 @@
 	"name": "GIG-Gastro-Schürze",
 	"description": "Gastro ist Geil. Steht ja schließlich drauf.",
 	"slot": "body",
+	"rarity": "rare",
 	"unlock": {
 		"type": "win_minigame",
 		"minigame": "mongo_kueche",

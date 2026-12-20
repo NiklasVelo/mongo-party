@@ -2,6 +2,7 @@
 	"name": "Feiner Zylinder",
 	"description": "Für Gäste, die länger bleiben als der Gastgeber möchte.",
 	"slot": "hair",
+	"rarity": "common",
 	"unlock": {"type": "matches", "count": 3},
 	"parts": [
 		{"shape": "cylinder", "color": "#25232b", "pos": [0, 0.27, 0], "radius": 0.4, "height": 0.04, "sides": 20},

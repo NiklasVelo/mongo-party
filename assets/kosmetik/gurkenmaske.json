@@ -2,6 +2,7 @@
 	"name": "Gurkenmaske",
 	"description": "Wellness im Versteck. Keiner hat was gesehen, du auch nicht.",
 	"slot": "face",
+	"rarity": "common",
 	"unlock": {"type": "win_minigame", "minigame": "verstecken", "count": 1},
 	"parts": [
 		{"shape": "box", "color": "#b9e0a5", "pos": [0, -0.03, -0.25], "size": [0.54, 0.32, 0.05]},

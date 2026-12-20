@@ -2,6 +2,7 @@
 	"name": "High Heels",
 	"description": "Zehn Zentimeter mehr Selbstbewusstsein.",
 	"slot": "feet",
+	"rarity": "epic",
 	"unlock": {"type": "match_wins", "count": 1},
 	"lift": 0.12,
 	"parts": [

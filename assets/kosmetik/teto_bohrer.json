@@ -2,6 +2,7 @@
 	"name": "Teto-Bohrlocken",
 	"description": "Zwei kurze Bohrlocken. Im Baumarkt leider ausverkauft.",
 	"slot": "hair",
+	"rarity": "rare",
 	"unlock": {"type": "wins", "count": 5},
 	"with_crown": true,
 	"parts": [

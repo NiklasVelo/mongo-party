@@ -2,6 +2,7 @@
 	"name": "Disco-Afro",
 	"description": "Darin sind schon drei Minispiele verloren gegangen.",
 	"slot": "hair",
+	"rarity": "epic",
 	"unlock": {"type": "rounds", "count": 20},
 	"parts": [
 		{"shape": "ball", "color": "#4a2a17", "pos": [0, 0.47, 0.02], "size": [0.84, 0.6, 0.78], "sides": 16},

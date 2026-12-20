@@ -90,7 +90,7 @@ func _test_rewards() -> void:
 	_check(planes.size() == 1 and heads >= 4 * planes.size(), "Flugzeuge nicht selten genug")
 	_check(karts.size() <= 2 and karts.size() > planes.size(), "Autos nicht zwischen Flugzeug und Kopfsachen")
 	_check(planes.min() >= 35 and karts.min() >= 15, "Seltenes kommt zu früh")
-	_check(BattlePass.rarity(BattlePass.reward_cosmetic(planes[0])) == "legendary", "Flugzeug nicht legendär")
+	_check(BattlePass.reward_cosmetic(planes[0]).rarity == "legendary", "Flugzeug nicht legendär")
 	_check(BattlePass.reward_text(1) == "50 Mongo-Münzen", "Text der Münzen: " + BattlePass.reward_text(1))
 	_check(BattlePass.reward_coins(BattlePass.TIERS + 3) == BattlePass.BONUS_COINS, "Bonusstufe ohne Münzen")
 
@@ -279,7 +279,7 @@ func _server_round(number: int, order: Array) -> void:
 	GameManager.state_changed.emit()
 
 
-## Fenster: 40 Karten, Stufe und Münzen stehen da, passt in 1280x720, ESC schließt.
+## Fenster: acht Karten je Seite, Leiste, Blättern, Stufe und Münzen stehen da, passt in 1280x720, ESC schließt.
 func _test_panel() -> void:
 	get_window().size = Vector2i(1280, 720)
 	var data := Stats.normalize(null)
@@ -290,7 +290,21 @@ func _test_panel() -> void:
 	add_child(panel)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_check(panel._cards.size() == BattlePass.TIERS, "nicht 40 Karten")
+	_check(str(panel._cards.keys()) == str(range(9, 17)), "Seite mit Stufe 13 nicht offen: %s" % [panel._cards.keys()])
+	await get_tree().create_timer(1.0).timeout # Leiste ist gewachsen
+	var track: BattlePassPanel.Track = panel._track
+	_check(absf(track.value - (12 + 30.0 / BattlePass.tier_cost(13))) < 0.01, "Leiste steht bei %f" % track.value)
+	_check(track.fill_x() > track.mark_x(12) and track.fill_x() < track.mark_x(13), "Leiste nicht zwischen Stufe 12 und 13")
+	_check(absf(panel._cards[13].get_global_rect().get_center().x - track.global_position.x - track.mark_x(13)) < 1.0,
+			"Marke nicht unter der Karte")
+	panel._next.pressed.emit()
+	_check(panel._cards.has(17) and panel._cards.size() == 8 and track.fill_x() == 0.0, "Weiter zeigt nicht Stufe 17 bis 24 mit leerer Leiste")
+	for i in 10:
+		panel._next.pressed.emit()
+	_check(panel._cards.has(40) and panel._next.disabled and not panel._back.disabled, "letzte Seite falsch")
+	for i in 10:
+		panel._back.pressed.emit()
+	_check(panel._cards.has(1) and panel._back.disabled and track.fill_x() == track.mark_x(8), "erste Seite falsch")
 	_check(panel._tier_label.text == "Stufe 12 von 40", "Stufe falsch: " + panel._tier_label.text)
 	_check(panel._bar_label.text.begins_with("30 / %d EP bis Stufe 13" % BattlePass.tier_cost(13)), "Fortschritt: " + panel._bar_label.text)
 	_check(panel._coins_label.text == "%d Mongo-Münzen" % data["pass"]["coins"], "Münzen: " + panel._coins_label.text)
