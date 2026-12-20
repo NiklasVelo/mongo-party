@@ -11,6 +11,7 @@ const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const UnlockToast := preload("res://ui/unlock_toast.gd")
+const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 
 ## Auswahl oder Fortschritt hat sich geändert.
 signal changed
@@ -72,6 +73,11 @@ func unlocked_count() -> int:
 	return count
 
 
+## Battle Pass, wie ihn der Server führt: { xp, tier, coins, earned } (BattlePass.normalize)
+func get_pass() -> Dictionary:
+	return _data["pass"].duplicate()
+
+
 ## Getragene Stücke { Platz: Kennung }, nur bekannte und freigeschaltete.
 func get_equipped() -> Dictionary:
 	var ids := CosmeticRegistry.sanitize(_data["equipped"])
@@ -124,6 +130,7 @@ func _on_state_changed() -> void:
 ## wants_import: Der Server möchte den alten lokalen Fortschritt haben.
 func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool, wants_import: bool) -> void:
 	var own: Dictionary = _data["equipped"]
+	var owned_before: Array = _data["unlocked"].duplicate()
 	_data = CosmeticStats.normalize(state)
 	if is_answer and _send_timer.is_stopped():
 		_equipped_changed = false
@@ -146,6 +153,23 @@ func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool, wants_
 			_toast = UnlockToast.new()
 			add_child(_toast)
 		_toast.show_unlock(cosmetic.title, cosmetic.unlock_text())
+	for tier in BattlePass.fresh_tiers(fresh):
+		_show_tier(tier, owned_before)
+
+
+## Meldung „Battle Pass: Stufe 12!“ mit der Belohnung.
+func _show_tier(tier: int, owned_before: Array) -> void:
+	NetworkManager.log_info("Battle Pass: Stufe %d erreicht" % tier)
+	if _toast == null:
+		_toast = UnlockToast.new()
+		add_child(_toast)
+	var cosmetic := BattlePass.reward_cosmetic(tier)
+	var reason := "+%d Mongo-Münzen" % BattlePass.reward_coins(tier)
+	if cosmetic:
+		reason = ("Hattest du schon, dafür +%d Mongo-Münzen" % BattlePass.OWNED_COINS) \
+				if owned_before.has(cosmetic.id) else "Neue Kosmetik (%s)" % BattlePass.RARITIES[BattlePass.rarity(cosmetic)][0]
+	var header := "Battle Pass: Bonusstufe!" if tier > BattlePass.TIERS else "Battle Pass: Stufe %d!" % tier
+	_toast.show_unlock(cosmetic.title if cosmetic else "Mongo-Münzen", reason, header)
 
 
 # --- Speichern ---------------------------------------------------------------------------

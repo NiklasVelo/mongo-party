@@ -2,7 +2,7 @@
 	"name": "Gelbe Wollmütze",
 	"description": "Man sieht dich im Schnee. Und im Nebel. Und im Weltall.",
 	"slot": "hair",
-	"unlock": {"type": "rounds", "count": 60},
+	"unlock": {"type": "pass", "count": 26},
 	"parts": [
 		{"shape": "box", "color": "#a87c10", "pos": [0, 0.29, 0], "size": [0.58, 0.13, 0.54]},
 		{"shape": "box", "color": "#e8622a", "pos": [0, 0.29, 0], "size": [0.59, 0.04, 0.55], "outline": false},

@@ -112,5 +112,6 @@ func _show(uid: String) -> String:
 	var data := _store.get_progress(uid)
 	for key: String in data["counts"]:
 		lines.append("  %-12s %d" % [key, data["counts"][key]])
+	lines.append("  Battle Pass  Stufe %d, %d EP, %d Mongo-Münzen" % [data["pass"]["tier"], data["pass"]["xp"], data["pass"]["coins"]])
 	lines.append("  Freigeschaltet: " + ", ".join(data["unlocked"]))
 	return "\n".join(lines)

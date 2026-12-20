@@ -83,6 +83,7 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--with-uid`        | zu `--bot`: doch mit Spieler-ID, sammelt also Fortschritt       |
 | `--bot-staerke S`   | zu `--bot`: `leicht`, `mittel` (Standard) oder `schwer`; Reaktion, Treffer-/Fehlerquote, Zielfehler, Tempo (siehe docs/bots.md) |
 | `--open-wardrobe`   | Kosmetik-Fenster im Hauptmenü gleich öffnen                    |
+| `--open-battle-pass` | Battle-Pass-Fenster im Hauptmenü gleich öffnen                 |
 | `--unlock-all`      | alle Kosmetiks frei (nur Editor/Debug-Build, z. B. experimenteller Build; zum Tragen auch beim Server angeben) |
 | `--auto-emote [ID]` | alle 2 s ein (zufälliges) Emote machen und empfangene ins Log schreiben |
 | `--screenshots DIR` | jede Sekunde einen Screenshot nach DIR speichern               |

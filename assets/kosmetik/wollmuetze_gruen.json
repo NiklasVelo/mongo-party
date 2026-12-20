@@ -2,7 +2,7 @@
 	"name": "Grüne Wollmütze",
 	"description": "Riecht leicht nach Tannennadeln und Glühwein.",
 	"slot": "hair",
-	"unlock": {"type": "rounds", "count": 40},
+	"unlock": {"type": "pass", "count": 16},
 	"parts": [
 		{"shape": "box", "color": "#1b5e2c", "pos": [0, 0.29, 0], "size": [0.58, 0.13, 0.54]},
 		{"shape": "box", "color": "#f4f1ea", "pos": [0, 0.29, 0], "size": [0.59, 0.04, 0.55], "outline": false},

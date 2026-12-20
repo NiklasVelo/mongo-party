@@ -202,8 +202,8 @@ func _test_tung_hits() -> void:
 	_check(Stats.add_count(cap, "tung_hits", 5) and cap["counts"]["tung_hits"] == Stats.MAX_COUNT, "Zähler läuft über")
 
 
-## Wollmützen (Wunsch aus dem Discord): vier Farben, freigespielt über gespielte Runden in steigender
-## Reihenfolge. Ein späterer Battle Pass kann die Kennungen als Belohnung übernehmen.
+## Wollmützen (Wunsch aus dem Discord): vier Farben, nur im Battle Pass, in steigender Stufe.
+## Ausführlich prüft den Pass tools/battle_pass_test.gd.
 func _test_wool_hats() -> void:
 	var ids := ["wollmuetze_rot", "wollmuetze_blau", "wollmuetze_gruen", "wollmuetze_gelb"]
 	var last_count := 0
@@ -214,14 +214,15 @@ func _test_wool_hats() -> void:
 		if hat == null:
 			continue
 		_check(hat.slot == "hair", id + " ist keine Kopfbedeckung")
-		_check(hat.unlock_type == "rounds", id + " wird nicht über gespielte Runden frei")
+		_check(hat.unlock_type == "pass", id + " gibt es nicht im Battle Pass")
 		_check(hat.unlock_count > last_count, id + " kommt nicht nach der vorigen Mütze")
 		last_count = hat.unlock_count
 		var data := Stats.normalize(null)
-		data["counts"]["rounds"] = hat.unlock_count - 1
-		_check(not Stats.is_unlocked(hat, data), id + " ist eine Runde zu früh frei")
-		data["counts"]["rounds"] = hat.unlock_count
-		_check(Stats.collect_unlocks(data).has(hat), id + " wird bei genug Runden nicht frei")
+		data["counts"]["rounds"] = 1000
+		data["pass"]["tier"] = hat.unlock_count - 1
+		_check(not Stats.is_unlocked(hat, data), id + " ist eine Stufe zu früh frei")
+		data["pass"]["tier"] = hat.unlock_count
+		_check(Stats.collect_unlocks(data).has(hat), id + " wird auf seiner Stufe nicht frei")
 		for part: Dictionary in hat.parts:
 			if part["shape"] == "ball":
 				dome_colors[part["color"]] = true

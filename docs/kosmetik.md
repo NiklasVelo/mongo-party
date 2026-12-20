@@ -76,8 +76,8 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 
 1. Ähnliches Stück als Vorlage ansehen (Hut: `zylinder.json`, Haare: `miku_twintails.json`,
    Brille: `nerdbrille.json`, Bart: `rauschebart.json`, Mütze mit Bommel: `wollmuetze_rot.json`).
-   Die vier Wollmützen (rot, blau, grün, gelb nach 8/25/40/60 gespielten Runden) sind als Belohnungen
-   für einen späteren Battle Pass gedacht; bis dahin werden sie über gespielte Runden frei.
+   Die vier Wollmützen (rot, blau, grün, gelb) gibt es nur im Battle Pass (Stufe 2/8/16/26,
+   [`docs/battle_pass.md`](battle_pass.md)).
 2. Datei schreiben (Format unten).
 3. Prüfen und **das Bild wirklich ansehen** (nur Python nötig):
    ```bash
@@ -136,6 +136,7 @@ links noch einmal. Teile in Gruppen stehen ganz normal in Kopf-Koordinaten.
 | `{"type": "match_wins", "count": 1}` | ganze Partie gewonnen |
 | `{"type": "last_places", "count": 3}` | Letzter geworden |
 | `{"type": "points", "count": 200}` | Punkte gesammelt |
+| `{"type": "pass", "count": 12}` | nur über den Battle Pass: Stufe 12 (die Stufe muss in `REWARDS` von `core/battle_pass/battle_pass.gd` genau dieses Stück vergeben, prüft `tools/battle_pass_test.gd`) |
 | `{"type": "tung_hits", "count": 25}` | als Jäger im Schläger-Minispiel insgesamt so viele Spieler getroffen (Zähler `tung_hits`, siehe `PlayerProfiles.server_count`) |
 
 Runden allein zählen nicht, es müssen mindestens zwei Spieler gewertet werden.
