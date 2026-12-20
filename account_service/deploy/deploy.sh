@@ -14,7 +14,7 @@ if [ ! -d "$APP/.git" ]; then
 	git clone --filter=blob:none --no-checkout "$REPO" "$APP"
 	git -C "$APP" sparse-checkout set --no-cone /account_service/ /assets/kosmetik/ /assets/battle_pass.json
 fi
-git -C "$APP" fetch --quiet --tags origin
+git -C "$APP" fetch --quiet --force --tags origin  # --force: der Tag dev-experimental wandert
 git -C "$APP" checkout --quiet --detach "$REF"
 echo "Stand: $(git -C "$APP" log --oneline -1)"
 
