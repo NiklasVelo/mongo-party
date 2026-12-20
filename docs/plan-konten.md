@@ -1,7 +1,7 @@
 # Plan: Konten statt Spieler-ID (Umbau)
 
 > **Stand:** Architektur-Skizze, mit Josh abgestimmt (2026-12-20). **Noch nichts umgesetzt.**
-> Agents arbeiten die Aufgaben unten in Reihenfolge ab, haken sie ab (`[x]`) und notieren Annahmen.
+> Agents arbeiten die **Etappen** unten in Reihenfolge ab, haken sie ab (`[x]`) und notieren Annahmen.
 > Was hier nicht entschieden ist, steht unter „Offene Punkte“: erst nachfragen, dann bauen.
 
 ## Ziel in drei Sätzen
@@ -295,36 +295,103 @@ Vorher auf `dev` `config/version="3.0.0-dev"`. Der Konto-Dienst muss **vor** dem
 und der offizielle Server seinen Schlüssel haben. Patchnotes ohne Minispiel-Namen, mit Hinweis
 „Ab jetzt braucht jeder ein Konto. Bisheriger Fortschritt wird zurückgesetzt.“
 
-## Aufgaben (Reihenfolge)
+## Etappen
 
-- [ ] 0. Repo vorbereiten: `account_service/` mit `.gdignore`, `.gitignore`, `paths-ignore` in den
-      Release-Workflows, pytest-Job in `pruefung.yml`, `tools/konten_dev.sh`.
-- [ ] 1. `account_service/`: Gerüst (FastAPI, SQLite-Schema mit Migrationen, Konfiguration per Umgebung),
-      Register/Login/Logout/Passwort/`me`/Name, argon2id, Rate-Limit, Login-Bremse, pytest.
-- [ ] 2. Tickets (`join-ticket`, `redeem`), Server-Schlüssel, Anwesenheit, pytest.
-- [ ] 2b. Regeln nach Python: `assets/battle_pass.json` herauslösen, `rules/` (Zähler, Bedingungen, EP,
-      Stufen, Münzen), `/v1/server/results` + `events` mit Einmal-Anwendung, `/v1/me`, `/v1/pass`, pytest mit
-      den Fällen aus `kosmetik_test.gd`/`battle_pass_test.gd`.
-- [ ] 2c. Shop: `price` in Kosmetik-JSON + `kosmetik_pruefen.py`, `/v1/shop`, `/v1/shop/buy`, Münz-Buchungen, pytest.
-- [ ] 3. Admin-CLI (`mongo-konten …`), pytest für Reset/Sperren/Server anlegen.
-- [ ] 4. Betrieb: `systemd --user`-Dienst, Caddy-Eintrag `konten.halluzinator.de`, DNS prüfen,
-      Sicherungs-Timer. Erst nach OK von Josh (Caddy/DNS sind Systemänderungen).
-- [ ] 5. Godot: Autoload `Account` (HTTP, Token-Datei, `--accounts-url`), Anmelde-/Registrier-Fenster,
-      Kontonummer-Anzeige, Passwortwechsel-Pflicht. Screenshots aller Fenster.
-- [ ] 6. Godot: Beitreten mit Ticket; Server löst ein; Anzeigename vom Dienst; eine Verbindung je Konto.
-- [ ] 7. Godot: `AccountReporter` statt `PlayerStore`/Zählen; Melden nur als offizieller Server; Warteschlange
-      bei Ausfall; Hinweis „inoffizieller Server“; Garderobe und Battle Pass im Menü über die API.
-- [ ] 7a. Godot: Shop-Fenster im Hauptmenü (Karten, Preis, Anprobe, Kaufen, Münzstand). Screenshots.
-- [ ] 7b. Rekorde zentral (API + `core/highscores.gd` umstellen), Anwesenheit/Herzschlag, Konto löschen im Spiel.
-- [ ] 8. Testbots/Testmodus (`--allow-bots`, `--test-account`, Testdienst in `tools/test_run.sh`).
-- [ ] 9. Altes System entfernen (Liste „Was wegfällt“), Doku anpassen.
-- [ ] 10. Version 3.0.0-dev, Patchnotes, Release nur auf ausdrücklichen Wunsch von Josh.
+Jede Etappe endet mit einem **lauffähigen Stand auf `dev`**, wird committet und gepusht und mit Belegen
+abgenommen (pytest-Ausgabe, curl-Beispiele oder Screenshots; bei allem Sichtbaren immer Screenshots).
+Repo-Tests (`tools/tests.sh` …) nur, wenn Josh es sagt. **Kein Release auf `main` vor Etappe 9.**
+
+Bis Etappe 4 läuft das **alte System weiter** (Spieler-ID, `spieler.json`). So bleiben `dev` und die
+experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin nur mit
+`--accounts-url …` aktiv, ohne diese Option verhält sich das Spiel wie heute.
+
+### Etappe 0: Repo vorbereiten
+- `account_service/` (Gerüst, `pyproject.toml`, `uv`, `.gdignore`), `.gitignore` ergänzen.
+- `account_service/**` in `paths-ignore` von `release.yml` und `experimental.yml`; pytest-Job in `pruefung.yml`.
+- `tools/konten_dev.sh`: Dienst lokal im Testmodus (Temp-DB, Testkonto, Rate-Limits aus).
+- **Fertig, wenn:** `uv run pytest` läuft (leerer Test), Godot-Import zeigt den Ordner nicht, ein Push nur in
+  `account_service/` löst keinen Spiel-Build aus.
+
+### Etappe 1: Konto-Dienst Kern
+- SQLite-Schema mit Migrationen; Konten, Sitzungen (90 Tage, verlängernd), argon2id.
+- `register`, `login`, `logout`, `password`, `me` (ohne Fortschritt), `me/name` (3–32 Zeichen, eindeutig,
+  1×/Woche), `DELETE /v1/me`.
+- Schutz: 10 Registrierungen je IP und Tag, Login-Bremse je IP + Konto, nie ganz sperren.
+- Admin-CLI: `liste`, `passwort-reset`, `sperren`/`entsperren`, `name`, `registrierung-frei IP`.
+- **Fertig, wenn:** pytest grün (Register, Login, Bremse, Namen, Löschen, Reset); curl-Ablauf als Beleg.
+
+### Etappe 2: Betrieb (braucht Joshs OK für Caddy/DNS)
+- `systemd --user`-Dienst (`Restart=always`), Caddy-Eintrag `konten.halluzinator.de`, DNS prüfen.
+- Tägliche Sicherung (14 Stände) **plus Kopie weg von der Maschine** (Ziel: Joshs Heimserver).
+- Health-Check im Portal-Monitoring; `docs/release.md`: „Dienst zuerst ausrollen“.
+- Ausrollen aus eigenem Checkout (`~/mongo-konten/app`), `tools/server_update.sh` um den Dienst erweitern.
+- **Fertig, wenn:** `curl https://konten.halluzinator.de/v1/health` von außen antwortet, eine Sicherung liegt
+  auf dem Heimserver, ein Neustart der Maschine bringt den Dienst von selbst zurück.
+
+### Etappe 3: Anmeldung im Spiel
+- Autoload `Account` (HTTP mit TLS, `user://konto.json`, `--accounts-url`).
+- Fenster: Anmelden, Registrieren, Kontonummer nach Registrierung (Kopieren, „Notieren!“),
+  Pflicht-Passwortwechsel nach Admin-Reset.
+- Einstellungen: Kontonummer (immer sichtbar), Name ändern, Passwort ändern, Abmelden, Konto löschen.
+- Hauptmenü zeigt den Anzeigenamen statt des Namensfelds (nur mit `--accounts-url`).
+- **Fertig, wenn:** Screenshots aller Fenster inkl. Fehlermeldungen (falsches Passwort, Name vergeben,
+  Dienst nicht erreichbar); Neustart des Spiels bleibt angemeldet.
+
+### Etappe 4: Beitreten mit Konto
+- `join-ticket` (an die Adresse gebunden), `redeem`, Server-Schlüssel (`server-neu`, `--server-key-file`,
+  `--public-address`).
+- Client-Herzschlag (`/v1/presence`), zweiter Beitritt mit demselben Konto wird abgelehnt.
+- Server übernimmt Anzeigenamen vom Dienst; `get_account(peer_id)` ersetzt `get_uid`.
+- Übergang: `spieler.json` wird bis Etappe 5 **nach Kontonummer** statt UID geführt, damit Fortschritt
+  weiter funktioniert.
+- Testbots: `--allow-bots` am Server, `--test-account`; `tools/test_run.sh` startet den Testdienst mit.
+- **Fertig, wenn:** Botlauf mit Testdienst und 2 Konten-Clients läuft; Screenshots von Lobby mit
+  Konto-Namen und der Meldung „Dieses Konto spielt schon“.
+
+### Etappe 5: Fortschritt im Dienst (Battle Pass, Kosmetik, Zähler)
+- `assets/battle_pass.json` aus `battle_pass.gd` herauslösen (Spiel liest sie für die Anzeige).
+- Regeln nach Python (`rules/`), gleiche Testfälle wie `kosmetik_test.gd` / `battle_pass_test.gd`.
+- `/v1/server/results` und `/events` (genau einmal je `round_key`), `/v1/me` mit Fortschritt, `/v1/pass`,
+  `/v1/me/equipped`, `/v1/server/worn`.
+- Godot: `AccountReporter` (Warteschlange auf Platte), Meldung „Neu freigeschaltet“ aus `fresh`,
+  Garderobe und Battle-Pass-Fenster im Menü über die API, Hinweis „Inoffizieller Server“.
+- `PlayerStore` und Zählen in `PlayerProfiles` entfernen.
+- **Fertig, wenn:** pytest grün; Botlauf auf offiziellem Testserver zählt Runden/EP (Screenshot Battle Pass
+  vorher/nachher); im Host-Modus zählt nichts (Screenshot Hinweis); Garderobe funktioniert ohne Server.
+
+### Etappe 6: Rekorde zentral
+- `/v1/server/records`, `/v1/records`; `core/highscores.gd` mit Cache und asynchroner Meldung.
+- Gelöschte Konten erscheinen als „gelöschter Spieler“.
+- **Fertig, wenn:** pytest grün; Screenshot „Neuer Rekord!“ in einer Runde und Rekordanzeige nach Neustart
+  des Spielservers (kommt aus dem Dienst).
+
+### Etappe 7: Shop
+- Feld `price` (Pflicht bei `source: shop`; Richtwerte 150/300/600/1200 nach Seltenheit) in allen
+  Shop-Stücken, `kosmetik_pruefen.py` prüft es; Ersatz-`unlock` der Shop-Stücke entfällt.
+- `/v1/shop` (alle Shop-Stücke, Besitz markiert), `/v1/shop/buy` (eine Transaktion, Münzbuch).
+- Godot: Shop-Fenster im Hauptmenü (Karten, Preis, Anprobe, Kaufen, Münzstand).
+- Admin-CLI: `muenzen NUMMER +/-N`, `fortschritt-reset NUMMER`.
+- **Fertig, wenn:** pytest grün (Kauf, zu wenig Münzen, Doppelkauf, falscher Preis); Screenshots
+  Shop, Kauf, gekauftes Stück in der Garderobe.
+
+### Etappe 8: Altes System entfernen, Doku
+- Alles aus „Was wegfällt“ löschen; `--accounts-url` wird Standard (Release-Adresse fest eingebaut).
+- Doku: `docs/kosmetik.md` (Spieler-ID-Abschnitt neu), `docs/battle_pass.md`, `docs/framework.md`
+  (Rekorde), `docs/entwicklung.md` (Kommandozeilen), `docs/release.md`, `AGENTS.md`-Spickzettel.
+- **Fertig, wenn:** keine Verweise mehr auf UID/`spieler.json` (`grep`), Spiel startet ohne Zusatzoptionen
+  mit Anmeldefenster (Screenshot).
+
+### Etappe 9: Release 3.0.0 (nur auf Joshs ausdrücklichen Wunsch)
+- `config/version="3.0.0-dev"`, Patchnotes („Ab jetzt braucht jeder ein Konto. Bisheriger Fortschritt
+  wird zurückgesetzt.“), `tools/patchnotes_pruefen.py`.
+- Reihenfolge: Dienst ausrollen → offiziellen Server mit Schlüssel neu starten → `main` mergen →
+  Release-Workflow prüfen.
 
 ## Weitere Entscheidungen (2026-12-20)
 
 | Thema | Entscheidung |
 |---|---|
-| Rekorde | **Zentral im Konto-Dienst**, nur offizielle Server melden (Aufgabe 7b). |
+| Rekorde | **Zentral im Konto-Dienst**, nur offizielle Server melden (Etappe 6). |
 | Adresse | **`konten.halluzinator.de`** |
 | Zweites Fenster | Ein zweiter Beitritt mit demselben Konto (auf irgendeinem Server) wird **abgelehnt**: „Dieses Konto spielt schon.“ Die erste Verbindung bleibt. |
 | Anzeigename | **3–32 Zeichen, alles erlaubt, keine Sperrliste.** Technisch nur: Leerzeichen am Rand abschneiden, Steuerzeichen/Zeilenumbrüche entfernen (sonst kaputte Anzeige), eindeutig ohne Groß/Klein. |
@@ -405,13 +472,14 @@ Bei der Durchsicht gefunden. „Fest“ = direkt so umsetzen; „Josh fragen“ 
 | Testinfrastruktur (Testdienst in Botläufen) und Doku | mittel |
 
 Insgesamt grob **4.000–5.000 Zeilen** neu oder geändert. Als Agent-Arbeit etwa **8–10 Arbeitsblöcke**
-(je ein Aufgabenpunkt mit Screenshots), für einen Menschen eher **2–4 Wochen**. Größte Risiken: Regeln
+(grob eine Etappe je Block, Etappe 5 eher zwei), für einen Menschen eher **2–4 Wochen**. Größte Risiken: Regeln
 in Python und GDScript auseinanderlaufen lassen (deshalb gemeinsame Daten-JSONs und gleiche Testfälle),
 asynchrone HTTP-Aufrufe im Server-Ablauf, Botläufe brauchen künftig den Testdienst.
 
 ## Offene Punkte
 
-- Bedenken Nr. 2 (Ziel der Sicherung), Nr. 6 (Registrier-Grenze), Nr. 7 (Nachweis beim Reset).
-- Shop-Preise (Vorschlag oben) und ob der Shop **alle** Shop-Stücke zeigt oder ein wechselndes Angebot.
+Keine. Geklärt: Sicherung zusätzlich auf Joshs Heimserver; 10 Registrierungen je IP und Tag plus
+Admin-Freigabe; Passwort-Reset auf Vertrauen; Preise 150/300/600/1200; Shop zeigt alle Shop-Stücke (Annahme).
+
 
 Kleinere Annahmen stehen im Text (Rekorde gelöschter Konten, 90-s-Herzschlag, Namenstechnik).

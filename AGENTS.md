@@ -166,7 +166,7 @@ Wichtige Muster:
 Ideen für neue Modi stehen in `TODO.md`. **Erst umsetzen, wenn der Nutzer es ausdrücklich sagt.**
 
 Umbau auf Konten (Kontonummer + Passwort, zentraler Konto-Dienst): [`docs/plan-konten.md`](docs/plan-konten.md).
-Entscheidungen stehen fest; Aufgaben dort der Reihe nach abarbeiten, **erst wenn der Nutzer den Start sagt**.
+Entscheidungen stehen fest; Etappen dort der Reihe nach abarbeiten, **erst wenn der Nutzer den Start sagt**.
 
 Plan für bezahlte Kosmetik (Repo privat, Lizenz, Zahlungsanbieter; baut auf dem Konto-Plan auf):
 [`docs/monetizing-plan.md`](docs/monetizing-plan.md). **Nicht starten, auch keine Vorarbeiten,
