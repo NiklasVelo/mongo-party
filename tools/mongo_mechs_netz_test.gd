@@ -9,6 +9,8 @@ const MainScene := preload("res://core/main.tscn")
 
 var _game: Node
 var _seen: Dictionary = {}
+## Nur Server: Geschosse, die gerade fliegen (für „WEG“, wann eines verschwindet)
+var _flying: Dictionary = {}
 var _hp: Dictionary = {}
 var _out: Dictionary = {}
 var _state := -1
@@ -30,6 +32,7 @@ func _process(_delta: float) -> void:
 	if game != _game:
 		_game = game
 		_seen.clear()
+		_flying.clear()
 	# Geschosse: der Server kennt sie aus _server_shots, die Spieler zeigen sie (eigene erst mit Kennung des Servers)
 	var shots: Dictionary = game._server_shots if NetworkManager.is_dedicated_server() else game._shots
 	for key: int in shots:
@@ -39,6 +42,15 @@ func _process(_delta: float) -> void:
 			var o: Vector3 = s["origin"]
 			var v: Vector3 = s["vel"]
 			print("GESCHOSS %d %d %.2f,%.2f,%.2f,%.2f,%.2f %.3f" % [key, s["owner"], o.x, o.y, o.z, v.x, v.z, _now()])
+	# Server: wann ein Geschoss verschwindet. Trifft es sehr schnell, kann ein Spieler, der gerade hinterherhinkt,
+	# Abschuss und Treffer im selben Frame bekommen und es nie im Frame sehen (der Lauf entschuldigt das).
+	if NetworkManager.is_dedicated_server():
+		for key: int in shots:
+			_flying[key] = true
+		for key: int in _flying.keys():
+			if not shots.has(key):
+				_flying.erase(key)
+				print("WEG %d %.3f" % [key, _now()])
 	for id: int in game._hp:
 		var hp: float = game._hp[id]
 		if game._state == game.State.FIGHT and _hp.has(id) and hp < float(_hp[id]) - 0.01:

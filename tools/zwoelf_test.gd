@@ -204,11 +204,7 @@ func _lab(color: Color) -> Vector3:
 
 func _test_minigame(info: MinigameInfo) -> void:
 	var begin := Time.get_ticks_msec()
-	# Szene erst hier im Hauptthread laden. Sonst lädt sie GameManager._request_preload bei Auslosung
-	# oder Ansage zum ersten Mal im Hintergrund-Thread, und das bleibt in Godot 4.7.2 ab und zu für
-	# immer hängen (Skripte wie avatar_sync.gd, rund 1 von 12 Läufen beim Sumo-Ring); das load() im
-	# Intro wartet dann ewig mit. Im Spiel liegen die Skripte meist schon im Cache. Die Variable hält
-	# die Szene bis zum Ende im Cache.
+	# Die Variable hält die Szene bis zum Ende im Cache (jede Aufstellung lädt sie sonst neu).
 	var _scene := load(info.scene_path)
 	# Schnell: von 12 abwärts, jede Aufstellung nur beim ersten Mal (solo auch mit den wenigsten)
 	var quick := CmdLine.has_flag("schnell")
@@ -262,7 +258,6 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String) ->
 	if GameManager.phase == GameManager.Phase.TEAM_DRAW:
 		GameManager.teams = Teams.make_teams(_ids, team_count) if team_count > 0 else []
 	while GameManager.phase != GameManager.Phase.INTRO:
-		await _await_preload(info)
 		GameManager._advance()
 	var game: Minigame = GameManager.minigame
 	if game == null or game.info != info or game.players.size() != count or game.teams.size() != team_count \
@@ -305,17 +300,6 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String) ->
 	_check(GameManager.phase == GameManager.Phase.ROUND_RESULTS and found == _ids, "%s: Ergebnis unvollständig: %s" % [what, found])
 	GameManager._server_return_to_lobby()
 	await _frames(2)
-
-
-## Wie im Spiel: Auslosung und Ansage laufen erst zu Ende, wenn das Vorladen fertig ist (hier
-## dauert eine Phase keinen Frame), damit das load() im Intro nicht auf den Hintergrund-Thread wartet.
-func _await_preload(info: MinigameInfo) -> void:
-	var until := Time.get_ticks_msec() + 30000
-	while ResourceLoader.load_threaded_get_status(info.scene_path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		if Time.get_ticks_msec() > until:
-			_check(false, info.id + ": Vorladen der Szene endet nicht")
-			return
-		await get_tree().process_frame
 
 
 ## Stehen alle Figuren da, keine zwei am selben Fleck, nicht in einem Hindernis, mit Boden?

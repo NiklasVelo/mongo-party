@@ -459,8 +459,11 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
   zu lesen sind; wer dann noch lädt, auf den wartet der Server höchstens bis 9 s (`INTRO_MAX`). Jeder Client
   meldet per `_rpc_loaded`, dass sein Minispiel steht. Wer auch nach 9 s nicht fertig ist,
   steigt verspätet ein.
-- Clients laden die Szene im Hintergrund-Thread (`ResourceLoader.load_threaded_request`,
-  bei der Team-Auslosung schon vorab). Solange sie laden, ist `multiplayer_poll` aus:
+- Clients laden die Szene im Hauptthread, zwei Frames nachdem der Ladescreen steht (das Bild steht dabei
+  kurz). **Nicht** `ResourceLoader.load_threaded_request`: Das bleibt in Godot 4.7.2 ab und zu für immer
+  stehen, wenn es Skripte lädt, die noch nicht im Cache liegen (unter Last etwa jeder fünfte Ladevorgang,
+  mit und ohne Sub-Threads), und ein `load()` derselben Szene wartet dann ewig mit. Der Client hing im
+  Ladescreen und flog aus der Runde (Task 2573). Solange er lädt, ist `multiplayer_poll` aus:
   Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
   danach in der richtigen Reihenfolge verarbeitet. Der Server lädt sofort.
 
@@ -540,6 +543,13 @@ Effekte spielt `core/sfx.gd` ab (`Sfx.play`, `Sfx.play_at`, `Sfx.attach_loop`), 
 ihre Quellen liegen in `assets/sounds/`. Es gibt die Kanäle „Musik“ und „Effekte“
 (`default_bus_layout.tres`) mit Reglern in den Einstellungen. Zum Anhören im Spiel:
 `tools/sound_test.sh MINISPIEL_ID [ANZAHL_BOTS]`.
+
+Auf dem dedizierten Server geben alle `Sfx`-Funktionen `null` zurück, auf Clients ohne Fenster
+(`--headless`: Bots, Trainings- und Testläufe) die Einmal-Geräusche (`play`, `play_at`, `play_on`):
+Dort hört sie niemand, und Godot 4.7.2 stürzt im Mix-Thread ab (Signal 11 oder 6, vorher
+„propagate_notification() on /root“), wenn sich bei vielen gleichzeitig laufenden Tönen die
+Lautstärken ändern (jeder `AudioStreamPlayer3D` in jedem Physik-Tick). Aufrufer prüfen das
+Ergebnis also immer auf `null`. Szenen-Tests laufen im Host-Modus und hören weiter alles.
 
 Hintergrundmusik für ein Minispiel: `MinigameMusic.play(self, MinigameMusic.RACE)` in `start()`
 (`minigames/shared/minigame_music.gd`, Bus „Musik“). `RACE` läuft in Kartrennen und

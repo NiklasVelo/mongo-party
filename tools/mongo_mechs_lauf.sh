@@ -52,7 +52,10 @@ ok_parts = bool(parts) and all(b[1] in parts[0][1].split(",") and b[2] in parts[
 check("nur ausgeloste Teile verbaut", ok_parts)
 check(f"{len(set(b[1:4] for b in builds['server']))} verschiedene Mechs", len(set(b[1:4] for b in builds["server"])) >= 2)
 # Geschosse: jedes, das der Server anlegt, fliegt bei allen auf derselben Bahn (eigene dürfen fehlen, wenn
-# sie schon vor der Bestätigung an einer Wand gelandet sind)
+# sie schon vor der Bestätigung an einer Wand gelandet sind). Die Rechner sehen Geschosse nur einmal je Frame:
+# Hinkt ein Spieler unter Last hinterher, bekommt er Abschuss und Treffer eines sehr kurzen Geschosses im selben
+# Frame und sieht es nie. Das zählt nicht als fehlend, wenn das Geschoss beim Server kürzer lebte, als dieser
+# Spieler gerade hinterherhinkte (gemessen am nächsten Geschoss, das er sah), plus zwei Frames.
 ids = {}
 for l in open(f"{folder}/server.log", errors="replace"):
     if "Spieler beigetreten: " in l:
@@ -60,16 +63,26 @@ for l in open(f"{folder}/server.log", errors="replace"):
         ids[w[0]] = w[2].rstrip(")")
 server = {w[1]: (w[2], w[3], float(w[4])) for w in lines("server", "GESCHOSS")}
 last = max((t for _, _, t in server.values()), default=0)
+gone = {w[1]: float(w[2]) for w in lines("server", "WEG")}
+def unseeable(k, seen):
+    if k not in gone:
+        return False
+    t = server[k][2]
+    lags = [s[2] - server[j][2] for j, s in seen.items() if j in server and t <= server[j][2] <= t + 1.0]
+    return bool(lags) and gone[k] - t < min(lags) + 0.034
+excused = 0
 missing, different, worst = 0, 0, 0.0
 for bot in bots:
     seen = {w[1]: (w[2], w[3], float(w[4])) for w in lines(bot, "GESCHOSS")}
     mine = ids.get("Bot" + bot[3:])
-    missing += sum(1 for k, (who, _, t) in server.items() if k not in seen and who != mine and t < last - 0.5)
+    lost = [k for k, (who, _, t) in server.items() if k not in seen and who != mine and t < last - 0.5]
+    excused += sum(1 for k in lost if unseeable(k, seen))
+    missing += sum(1 for k in lost if not unseeable(k, seen))
     missing += sum(1 for k in seen if k not in server)
     for k in seen.keys() & server.keys():
         different += seen[k][:2] != server[k][:2]
         worst = max(worst, abs(seen[k][2] - server[k][2]))
-check(f"{len(server)} Geschosse auf allen Rechnern ({missing} fehlen)", len(server) >= 20 and missing <= len(server) // 100)
+check(f"{len(server)} Geschosse auf allen Rechnern ({missing} fehlen, {excused} zu kurz für einen Frame)", len(server) >= 20 and missing <= len(server) // 100)
 check("überall dieselbe Bahn", different == 0)
 check(f"überall zur selben Zeit (größter Abstand {worst * 1000:.0f} ms)", worst < 0.3)
 hits = lines("server", "TREFFER")
