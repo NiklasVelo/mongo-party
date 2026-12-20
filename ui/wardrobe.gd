@@ -10,6 +10,7 @@ const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
 const Biplane := preload("res://minigames/flieger/biplane.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
+const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 
 const COLUMNS := 3
 const CARD_SIZE := Vector2(206, 172)
@@ -257,7 +258,7 @@ func _refresh() -> void:
 	_try_label.visible = _try_on != null
 	if _try_on:
 		shown[_try_on.slot] = _try_on.id
-		_hint_label.text = "Anprobe, noch gesperrt: %s. %s" % [_try_on.unlock_text(), _try_on.description]
+		_hint_label.text = "Anprobe, noch gesperrt: %s. %s" % [_unlock_text(_try_on), _try_on.description]
 	elif current != "":
 		_hint_label.text = CosmeticRegistry.get_cosmetic(current).description
 	else:
@@ -409,7 +410,7 @@ func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 		lines.add_child(_label("Angezogen" if worn else ("Ganz ohne" if cosmetic == null and not standard else "Freigeschaltet"),
 				13, GREEN if worn else Color(0.78, 0.76, 0.95)))
 	else:
-		var condition := _label(cosmetic.unlock_text(), 13, AMBER if trying else Color(0.78, 0.78, 0.8))
+		var condition := _label(_unlock_text(cosmetic), 13, AMBER if trying else Color(0.78, 0.78, 0.8))
 		condition.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		condition.max_lines_visible = 2
 		lines.add_child(condition)
@@ -434,6 +435,14 @@ func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 		card.add_child(badge)
 		badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
 	return card
+
+
+## Bedingung, bei Stücken mit eigenem Erfolg, die es auch im Battle Pass gibt, mit „oder Stufe N“.
+func _unlock_text(cosmetic: Cosmetic) -> String:
+	var tier := BattlePass.tier_of(cosmetic.id)
+	if tier > 0 and cosmetic.unlock_type != "pass":
+		return "%s oder Battle Pass Stufe %d" % [cosmetic.unlock_text(), tier]
+	return cosmetic.unlock_text()
 
 
 func _card_style(back: Color, border: Color, width: int) -> StyleBoxFlat:

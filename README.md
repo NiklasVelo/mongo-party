@@ -68,5 +68,6 @@ Für KI-Agenten gilt zusätzlich [AGENTS.md](AGENTS.md).
 | [docs/framework.md](docs/framework.md) | Lobby, Runden, Rekorde, Mutationen, Grafik, Spielfigur, Einstellungen, Netz-Sync |
 | [docs/release.md](docs/release.md) | Bauen, Version, Release, experimenteller Build, Server betreiben |
 | [docs/kosmetik.md](docs/kosmetik.md), [docs/emotes.md](docs/emotes.md), [docs/klavier.md](docs/klavier.md) | Kosmetik, Emotes, Klavierstücke anlegen |
+| [docs/battle_pass.md](docs/battle_pass.md) | Battle Pass: Stufen, Erfahrung, Belohnungen, Mongo-Münzen |
 | [docs/tests.md](docs/tests.md), [docs/bots.md](docs/bots.md) | Test-Suite, Testbots |
 | [docs/panzer.md](docs/panzer.md) | Panzer-Vorlage (Modell, Fahrmodell, Lackierungen) für Panzermodi |

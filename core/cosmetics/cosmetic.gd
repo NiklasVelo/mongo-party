@@ -35,6 +35,8 @@ const UNLOCK_TEXTS := {
 	"team_wins": ["Gewinne eine Runde im Team", "Gewinne %d Runden im Team"],
 	"points": ["Sammle einen Punkt", "Sammle %d Punkte"],
 	"tung_hits": ["Erwische als Tung Tung Tung Sahur einen Spieler", "Erwische als Tung Tung Tung Sahur %d Spieler"],
+	# Nur über den Battle Pass (core/battle_pass/battle_pass.gd, Stufe = count)
+	"pass": ["Battle Pass: Stufe 1", "Battle Pass: Stufe %d"],
 }
 
 var id := ""

@@ -11,11 +11,14 @@ const PlayerStore := preload("res://core/player_store.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 
 var _store: PlayerStore = null
 var _last_phase := -1
 ## UID -> gezählte Runden der laufenden Partie. Ganz ohne zählt auch die Partie nicht.
 var _match_rounds: Dictionary = {}
+## Beginn der laufenden Runde (Time.get_ticks_msec), -1 = keine. Spielzeit für den Battle Pass.
+var _round_started := -1
 
 
 func _ready() -> void:
@@ -90,13 +93,18 @@ func _on_state_changed() -> void:
 	match GameManager.phase:
 		GameManager.Phase.LOBBY:
 			_match_rounds.clear()
+			_round_started = -1
+		GameManager.Phase.PLAYING:
+			_round_started = Time.get_ticks_msec()
 		GameManager.Phase.ROUND_RESULTS:
+			var seconds := (Time.get_ticks_msec() - _round_started) / 1000.0 if _round_started >= 0 else 0.0
+			_round_started = -1
 			_count(func(id: int, uid: String, rivals: Array[int]) -> Dictionary:
 				var key := "%d:%d:%s" % [GameManager.round_seed, GameManager.round_index, GameManager.minigame_id]
 				var results := GameManager.round_results.filter(
 						func(r: Dictionary) -> bool: return int(r["id"]) == id or not rivals.has(int(r["id"])))
 				var counted := get_store().add_round(uid, results, id, GameManager.minigame_id,
-						not GameManager.teams.is_empty(), key)
+						not GameManager.teams.is_empty(), key, seconds)
 				if not counted.is_empty():
 					_match_rounds[uid] = int(_match_rounds.get(uid, 0)) + 1
 				return counted)
@@ -123,7 +131,7 @@ func server_count(id: int, key: String, other := 0) -> void:
 		return
 	var counted := get_store().add_count(uid, key)
 	if not counted.is_empty():
-		_send_state(id, counted["fresh"].map(func(c: Cosmetic) -> String: return c.id))
+		_send_state(id, _fresh_ids(counted))
 
 
 ## Ruft action(id, uid, andere Verbindungen mit derselben UID) für jeden Spieler mit UID auf
@@ -148,8 +156,16 @@ func _count(action: Callable) -> void:
 				continue
 			for other in rivals:
 				_send_state(other)
-			_send_state(id, counted["fresh"].map(func(c: Cosmetic) -> String: return c.id))
+			_send_state(id, _fresh_ids(counted))
 			break
+
+
+## Was der Spieler gemeldet bekommt: neue Kosmetiks und erreichte Pass-Stufen („battle_pass:12“).
+func _fresh_ids(counted: Dictionary) -> Array:
+	var ids: Array = counted["fresh"].map(func(c: Cosmetic) -> String: return c.id)
+	for tier: int in counted.get("tiers", []):
+		ids.append(BattlePass.FRESH_PREFIX + str(tier))
+	return ids
 
 
 # --- Server -> Client: eigener Stand --------------------------------------------------------

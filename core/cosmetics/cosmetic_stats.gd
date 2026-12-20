@@ -11,9 +11,11 @@ extends RefCounted
 ##   unlocked       [Kennungen] – einmal frei, immer frei
 ##   equipped       { Platz: Kennung }
 ##   last_round / last_match   zuletzt gezählte Runde/Partie (gegen Doppelzählung)
+##   pass           Battle Pass { xp, tier, coins, earned } (core/battle_pass/battle_pass.gd)
 
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 
 const COUNTS: Array[String] = ["rounds", "wins", "matches", "match_wins", "last_places", "team_wins",
 	"points", "best_streak", "tung_hits"]
@@ -57,6 +59,7 @@ static func normalize(raw: Variant) -> Dictionary:
 		"equipped": equipped,
 		"last_round": source["last_round"] if source.get("last_round") is String else "",
 		"last_match": source["last_match"] if source.get("last_match") is String else "",
+		"pass": BattlePass.normalize(source.get("pass")),
 	}
 
 
@@ -136,6 +139,8 @@ static func progress(cosmetic: Cosmetic, data: Dictionary) -> Array[int]:
 				value += 1 if wins > 0 else 0
 		"win_streak":
 			value = data["counts"]["best_streak"]
+		"pass":
+			value = int(data.get("pass", {}).get("tier", 0))
 		_:
 			value = int(data["counts"].get(cosmetic.unlock_type, 0))
 	var result: Array[int] = [mini(value, cosmetic.unlock_count), cosmetic.unlock_count]

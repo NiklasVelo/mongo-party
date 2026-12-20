@@ -4,7 +4,8 @@ extends RefCounted
 ## core/player_admin.gd.
 ##
 ## Datei (JSON): { "version": 1, "import_until": Tag, "players": { UID: { "name", "first_seen",
-## "last_seen", "imported", "cosmetics" (Aufbau: CosmeticStats) } }, "aliases": { UID: alte UID } }
+## "last_seen", "imported", "cosmetics" (Aufbau: CosmeticStats, darin "pass": Battle Pass und
+## Mongo-Münzen) } }, "aliases": { UID: alte UID } }
 ##
 ## Vor jedem Zugriff wird die Datei neu gelesen, nach jeder Änderung gleich geschrieben. So darf
 ## das Werkzeug sie auch ändern, während der Server läuft. Fehlt sie, ist sie kaputt oder nicht
@@ -14,6 +15,7 @@ const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const PlayerIdentity := preload("res://core/player_identity.gd")
+const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 
 const PATH := "user://spieler.json"
 ## So lange nach dem Anlegen der Datei übernimmt der Server alten lokalen Fortschritt. Danach
@@ -89,13 +91,21 @@ func set_equipped(uid: String, ids: Dictionary) -> void:
 		_save()
 
 
-## Zählt eine Runde (siehe CosmeticStats.add_round). Liefert {} (zählt nicht) oder
-## { "fresh": [neu freigeschaltete Kosmetiks] }.
-func add_round(uid: String, results: Array, id: int, minigame_id: String, team_mode: bool, key: String) -> Dictionary:
+## Zählt eine Runde (siehe CosmeticStats.add_round) und gibt Battle-Pass-EP dafür. seconds:
+## Spielzeit der Runde, vom Server gemessen. Liefert {} (zählt nicht) oder
+## { "fresh": [neu freigeschaltete Kosmetiks], "tiers": [neu erreichte Pass-Stufen] }.
+func add_round(uid: String, results: Array, id: int, minigame_id: String, team_mode: bool, key: String,
+		seconds := 0.0) -> Dictionary:
 	_load()
 	var entry := _entry(uid)
-	if entry.is_empty() or not CosmeticStats.add_round(entry["cosmetics"], results, id, minigame_id, team_mode, key):
+	if entry.is_empty():
 		return {}
+	var data: Dictionary = entry["cosmetics"]
+	var before: Dictionary = data["counts"].duplicate()
+	if not CosmeticStats.add_round(data, results, id, minigame_id, team_mode, key):
+		return {}
+	BattlePass.add_xp(data, BattlePass.round_xp(data["counts"]["points"] - before["points"],
+			data["counts"]["wins"] > before["wins"], seconds))
 	return _counted(entry)
 
 
@@ -112,15 +122,21 @@ func add_count(uid: String, key: String, amount := 1) -> Dictionary:
 func add_match(uid: String, standings: Array, player_name: String, key: String) -> Dictionary:
 	_load()
 	var entry := _entry(uid)
-	if entry.is_empty() or not CosmeticStats.add_match(entry["cosmetics"], standings, player_name, key):
+	if entry.is_empty():
 		return {}
+	var data: Dictionary = entry["cosmetics"]
+	var match_wins: int = data["counts"]["match_wins"]
+	if not CosmeticStats.add_match(data, standings, player_name, key):
+		return {}
+	BattlePass.add_xp(data, BattlePass.match_xp(data["counts"]["match_wins"] > match_wins))
 	return _counted(entry)
 
 
 func _counted(entry: Dictionary) -> Dictionary:
+	var tiers := BattlePass.advance(entry["cosmetics"])
 	var fresh := CosmeticStats.collect_unlocks(entry["cosmetics"])
 	_save()
-	return { "fresh": fresh }
+	return { "fresh": fresh, "tiers": tiers }
 
 
 # --- Einmalige Übernahme des alten lokalen Fortschritts ---------------------------------------

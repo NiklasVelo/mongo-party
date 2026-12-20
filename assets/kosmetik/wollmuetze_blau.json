@@ -2,7 +2,7 @@
 	"name": "Blaue Wollmütze",
 	"description": "Gestrickt von Oma, getragen aus Pflichtgefühl.",
 	"slot": "hair",
-	"unlock": {"type": "rounds", "count": 25},
+	"unlock": {"type": "pass", "count": 8},
 	"parts": [
 		{"shape": "box", "color": "#1c3a80", "pos": [0, 0.29, 0], "size": [0.58, 0.13, 0.54]},
 		{"shape": "box", "color": "#8fd0ff", "pos": [0, 0.29, 0], "size": [0.59, 0.04, 0.55], "outline": false},

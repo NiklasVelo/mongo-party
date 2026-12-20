@@ -2,7 +2,7 @@
 	"name": "Rote Wollmütze",
 	"description": "Hält die Ohren warm und den Kopf rot. Wie nach jeder Niederlage.",
 	"slot": "hair",
-	"unlock": {"type": "rounds", "count": 8},
+	"unlock": {"type": "pass", "count": 2},
 	"parts": [
 		{"shape": "box", "color": "#8e1c1a", "pos": [0, 0.29, 0], "size": [0.58, 0.13, 0.54]},
 		{"shape": "box", "color": "#f4f1ea", "pos": [0, 0.29, 0], "size": [0.59, 0.04, 0.55], "outline": false},
