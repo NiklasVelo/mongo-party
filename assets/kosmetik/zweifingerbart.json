@@ -2,8 +2,8 @@
 	"name": "Zweifingerbart",
 	"description": "Wie im Stummfilm: sagt nichts, stolpert aber hervorragend.",
 	"slot": "beard",
-	"rarity": "rare",
-	"unlock": {"type": "team_wins", "count": 3},
+	"rarity": "legendary",
+	"unlock": {"type": "pass", "count": 24},
 	"parts": [
 		{"shape": "box", "color": "#6b4226", "pos": [0, -0.08, -0.265], "size": [0.13, 0.09, 0.06], "taper": 0.85}
 	]

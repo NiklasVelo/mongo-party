@@ -3,7 +3,7 @@
 	"description": "Verleiht sofort Befehlsgewalt. Gehorchen tut trotzdem keiner.",
 	"slot": "hair",
 	"rarity": "rare",
-	"unlock": {"type": "team_wins", "count": 5},
+	"unlock": {"type": "pass", "count": 32},
 	"parts": [
 		{"shape": "cylinder", "color": "#15161a", "pos": [0, 0.215, -0.27], "radius": 0.3, "height": 0.03, "sides": 24, "rot": [-14, 0, 0], "scale": [1.05, 1, 0.95]},
 		{"shape": "cylinder", "color": "#22252b", "pos": [0, 0.265, 0], "radius": 0.375, "height": 0.15, "sides": 24},

@@ -3,7 +3,7 @@
 	"description": "Für Siegerehrungen. Oder Beerdigungen der anderen.",
 	"slot": "body",
 	"rarity": "epic",
-	"unlock": {"type": "match_wins", "count": 2},
+	"unlock": {"type": "pass", "count": 30},
 	"parts": [
 		{"shape": "box", "color": "#1d1e24", "pos": [0, -0.034, 0], "size": [0.636, 0.776, 0.43]},
 		{"shape": "box", "color": "#f4f4f0", "pos": [0, 0.145, -0.217], "size": [0.3, 0.4, 0.008], "rot": [180, 0, 0], "taper": 0.04, "outline": false},

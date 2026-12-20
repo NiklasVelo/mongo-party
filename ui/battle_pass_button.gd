@@ -1,0 +1,27 @@
+extends Button
+## Knopf „Battle Pass“ für Hauptmenü und Lobby: öffnet das Fenster über dem Screen und zeigt, wie
+## viele Belohnungen dort zum Abholen liegen.
+
+const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
+
+## Darüber öffnet sich das Fenster.
+var screen: Control
+
+
+func _init(new_screen: Control) -> void:
+	screen = new_screen
+	pressed.connect(func() -> void: screen.add_child(BattlePassPanel.new()))
+
+
+func _ready() -> void:
+	CosmeticProgress.changed.connect(_refresh)
+	_refresh()
+
+
+func _refresh() -> void:
+	var waiting := CosmeticProgress.unclaimed_tiers().size()
+	text = "Battle Pass" if waiting == 0 else "Battle Pass (%d abholen!)" % waiting
+	if waiting > 0:
+		add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
+	else:
+		remove_theme_color_override("font_color")

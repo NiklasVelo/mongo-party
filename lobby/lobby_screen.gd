@@ -8,7 +8,8 @@ const SettingsPanel := preload("res://ui/settings_panel.gd")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
 const ModeMenu := preload("res://ui/mode_menu.gd")
 const Wardrobe := preload("res://ui/wardrobe.gd")
-const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
+const BattlePassButton := preload("res://ui/battle_pass_button.gd")
+const CoinDisplay := preload("res://ui/coin_display.gd")
 
 @onready var _info_label: Label = %InfoLabel
 @onready var _player_list: GridContainer = %PlayerList
@@ -47,10 +48,9 @@ func _ready() -> void:
 	var wardrobe_row := HBoxContainer.new()
 	_color_grid.add_sibling(wardrobe_row)
 	wardrobe_row.add_child(wardrobe_button)
-	var pass_button := Button.new()
-	pass_button.text = "Battle Pass"
-	pass_button.pressed.connect(func() -> void: add_child(BattlePassPanel.new()))
+	var pass_button := BattlePassButton.new(self)
 	wardrobe_row.add_child(pass_button)
+	add_child(CoinDisplay.new())
 	var emote_button := Button.new()
 	emote_button.text = "Emotes (T)"
 	emote_button.focus_mode = Control.FOCUS_NONE

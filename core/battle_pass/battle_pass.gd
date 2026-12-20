@@ -21,7 +21,7 @@ const TIERS := 40
 const FIRST_TIER_XP := 100
 const TIER_STEP := 5
 const BONUS_COINS := 50
-## Schon vorher (über einen Erfolg) freigeschaltetes Stück: stattdessen so viele Münzen.
+## Stück schon vorhanden (aus der Zeit, als es dafür noch einen Erfolg gab): stattdessen so viele Münzen.
 const OWNED_COINS := 50
 
 ## EP: jede gezählte Runde, dazu je Punkt aus der Runde, ein Rundensieg, je angefangene Minute
@@ -36,8 +36,8 @@ const XP_MATCH_WIN := 25
 const MAX_XP := 100000000
 
 ## Stufe -> Kennung einer Kosmetik oder Anzahl Mongo-Münzen. Seltenes (Autos, vor allem
-## Flugzeuge) kommt selten und spät, Kopfsachen oft. Stücke mit eigenem Erfolg bleiben auch
-## darüber frei; der Pass ist ein zweiter Weg zu ihnen.
+## Flugzeuge) kommt selten und spät, Kopfsachen oft. Was hier steht, gibt es nur im
+## Pass (im JSON "type": "pass" mit derselben Stufe), nie zusätzlich über einen Erfolg.
 const REWARDS := {
 	1: 50, 2: "wollmuetze_rot", 3: 50, 4: "spaghettibart", 5: 75,
 	6: "bienenbart", 7: 75, 8: "wollmuetze_blau", 9: 75, 10: "schnorchel",

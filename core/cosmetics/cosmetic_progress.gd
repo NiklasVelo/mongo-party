@@ -28,6 +28,14 @@ var _data: Dictionary = CosmeticStats.normalize(null)
 var _last_phase := -1
 ## Auswahl geändert, der Server weiß es noch nicht.
 var _equipped_changed := false
+## Battle Pass: bis zu dieser Stufe hat der Spieler die Belohnungen im Fenster abgeholt (-1: noch
+## nie einen Stand gesehen). Vergeben hat sie der Server schon; das Abholen ist nur die Feier dazu
+## und liegt deshalb auf diesem Rechner.
+var _pass_claimed := -1
+## EP, bis zu denen die Leiste im Fenster schon gewachsen ist (-1: noch nie gezeigt)
+var _pass_bar_xp := -1
+## Stufen, deren Stück man schon hatte (dafür gab es Münzen)
+var _pass_owned: Array[int] = []
 var _send_timer: Timer
 var _toast: UnlockToast
 ## Testbots und der dedizierte Server speichern nichts.
@@ -58,6 +66,8 @@ func is_unlocked(cosmetic: Cosmetic) -> bool:
 	# Zum Ansehen beim Entwickeln: --unlock-all (zum Tragen auch beim Server)
 	if PlayerProfiles.unlocks_everything():
 		return true
+	if is_unclaimed(cosmetic):
+		return false
 	return CosmeticStats.is_unlocked(cosmetic, _data)
 
 
@@ -76,6 +86,65 @@ func unlocked_count() -> int:
 ## Battle Pass, wie ihn der Server führt: { xp, tier, coins, earned } (BattlePass.normalize)
 func get_pass() -> Dictionary:
 	return _data["pass"].duplicate()
+
+
+## Erreichte Stufen, deren Belohnung noch im Battle-Pass-Fenster wartet.
+func unclaimed_tiers() -> Array[int]:
+	var tiers: Array[int] = []
+	if _pass_claimed >= 0:
+		tiers.assign(range(_pass_claimed + 1, int(_data["pass"]["tier"]) + 1))
+	return tiers
+
+
+## Liegt das Stück noch zum Abholen im Battle Pass? (Was man schon trägt oder hatte, nicht.)
+func is_unclaimed(cosmetic: Cosmetic) -> bool:
+	var tier := BattlePass.tier_of(cosmetic.id)
+	return tier > 0 and unclaimed_tiers().has(tier) and not _pass_owned.has(tier) \
+			and _data["equipped"].get(cosmetic.slot) != cosmetic.id
+
+
+## Münzen, die es auf dieser Stufe gab (auch der Ersatz für ein schon vorhandenes Stück).
+func tier_coins(tier: int) -> int:
+	return BattlePass.OWNED_COINS if _pass_owned.has(tier) else BattlePass.reward_coins(tier)
+
+
+## Mongo-Münzen ohne die noch nicht abgeholten.
+func get_claimed_coins() -> int:
+	var coins: int = _data["pass"]["coins"]
+	for tier in unclaimed_tiers():
+		coins -= tier_coins(tier)
+	return maxi(coins, 0)
+
+
+## Belohnungen bis zu dieser Stufe abgeholt.
+func claim_tier(tier: int) -> void:
+	_pass_claimed = maxi(_pass_claimed, mini(tier, _data["pass"]["tier"]))
+	_pass_owned.assign(_pass_owned.filter(func(t: int) -> bool: return t > _pass_claimed))
+	_save()
+	changed.emit()
+
+
+func get_pass_bar_xp() -> int:
+	return _pass_bar_xp
+
+
+func set_pass_bar_xp(xp: int) -> void:
+	if xp != _pass_bar_xp:
+		_pass_bar_xp = xp
+		_save()
+
+
+## Neuen Stand einordnen, bevor er angezeigt wird.
+func _note_tiers(new_tiers: Array[int], owned_before: Array) -> void:
+	var tier: int = _data["pass"]["tier"]
+	if _pass_claimed < 0:
+		_pass_claimed = maxi(tier - new_tiers.size(), 0) # neuer Rechner: Altes nicht noch einmal feiern
+	elif not new_tiers.is_empty():
+		_pass_claimed = mini(_pass_claimed, int(new_tiers.min()) - 1) # anderer Server mit kleinerem Stand
+	for new_tier in new_tiers:
+		var cosmetic := BattlePass.reward_cosmetic(new_tier)
+		if cosmetic and owned_before.has(cosmetic.id) and not _pass_owned.has(new_tier):
+			_pass_owned.append(new_tier)
 
 
 ## Getragene Stücke { Platz: Kennung }, nur bekannte und freigeschaltete.
@@ -136,6 +205,7 @@ func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool, wants_
 		_equipped_changed = false
 	if _equipped_changed:
 		_data["equipped"] = own # hat Vorrang, bis der Server geantwortet hat
+	_note_tiers(BattlePass.fresh_tiers(fresh), owned_before)
 	_save()
 	changed.emit()
 	if not is_answer:
@@ -154,22 +224,18 @@ func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool, wants_
 			add_child(_toast)
 		_toast.show_unlock(cosmetic.title, cosmetic.unlock_text())
 	for tier in BattlePass.fresh_tiers(fresh):
-		_show_tier(tier, owned_before)
+		_show_tier(tier)
 
 
 ## Meldung „Battle Pass: Stufe 12!“ mit der Belohnung.
-func _show_tier(tier: int, owned_before: Array) -> void:
+func _show_tier(tier: int) -> void:
 	NetworkManager.log_info("Battle Pass: Stufe %d erreicht" % tier)
 	if _toast == null:
 		_toast = UnlockToast.new()
 		add_child(_toast)
 	var cosmetic := BattlePass.reward_cosmetic(tier)
-	var reason := "+%d Mongo-Münzen" % BattlePass.reward_coins(tier)
-	if cosmetic:
-		reason = ("Hattest du schon, dafür +%d Mongo-Münzen" % BattlePass.OWNED_COINS) \
-				if owned_before.has(cosmetic.id) else "Neue Kosmetik (%s)" % cosmetic.rarity_name()
 	var header := "Battle Pass: Bonusstufe!" if tier > BattlePass.TIERS else "Battle Pass: Stufe %d!" % tier
-	_toast.show_unlock(cosmetic.title if cosmetic else "Mongo-Münzen", reason, header)
+	_toast.show_unlock(cosmetic.title if cosmetic else "Mongo-Münzen", "Im Battle Pass abholen!", header)
 
 
 # --- Speichern ---------------------------------------------------------------------------
@@ -180,6 +246,16 @@ func _load() -> void:
 		raw = _load_file(OLD_PATH) # noch nie mit einem Server verbunden, der selbst zählt
 	_equipped_changed = raw.get("equipped_changed", false) is bool and raw.get("equipped_changed", false)
 	_data = CosmeticStats.normalize(raw)
+	_pass_claimed = _stored_int(raw.get("pass_claimed"))
+	_pass_bar_xp = _stored_int(raw.get("pass_bar_xp"))
+	if raw.get("pass_owned") is Array:
+		for tier: Variant in raw["pass_owned"]:
+			_pass_owned.append(_stored_int(tier))
+
+
+func _stored_int(value: Variant) -> int:
+	return int(clampf(float(value), -1.0, BattlePass.MAX_XP)) \
+			if (value is float or value is int) and is_finite(float(value)) else -1
 
 
 ## {} wenn die Datei fehlt oder kaputt ist.
@@ -204,6 +280,9 @@ func _save() -> void:
 		return
 	var stored := _data.duplicate()
 	stored["equipped_changed"] = _equipped_changed
+	stored["pass_claimed"] = _pass_claimed
+	stored["pass_bar_xp"] = _pass_bar_xp
+	stored["pass_owned"] = _pass_owned
 	var ok := file.store_string(JSON.stringify(stored, "\t"))
 	file.close()
 	if ok:

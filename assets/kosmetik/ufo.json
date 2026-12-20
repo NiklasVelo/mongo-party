@@ -3,7 +3,7 @@
 	"description": "Wollte nur kurz nach dem Weg fragen.",
 	"slot": "hair",
 	"rarity": "epic",
-	"unlock": {"type": "different_wins", "count": 8},
+	"unlock": {"type": "pass", "count": 34},
 	"parts": [
 		{"shape": "cylinder", "color": "#b8ffd0", "pos": [0, 0.35, 0], "radius": 0.23, "height": 0.22, "top_radius": 0.1, "sides": 16, "outline": false},
 		{"shape": "ball", "color": "#9aa6b8", "pos": [0, 0.5, 0], "size": [0.74, 0.15, 0.74], "sides": 18},

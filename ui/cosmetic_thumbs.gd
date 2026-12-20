@@ -26,6 +26,8 @@ static var _cache: Dictionary = {}
 
 ## [Cosmetic oder null, TextureRect, gesperrt, Platz]
 var _queue: Array[Array] = []
+## Vielfaches der Bildgröße (für die große Ansicht im Battle Pass)
+var detail := 1
 var _viewport: SubViewport
 var _stage: Node3D
 var _camera: Camera3D
@@ -69,7 +71,8 @@ func _work() -> void:
 
 
 func _key(cosmetic: Cosmetic, slot: String) -> String:
-	return cosmetic.id if cosmetic else STANDARD + slot
+	var key := cosmetic.id if cosmetic else STANDARD + slot
+	return key if detail == 1 else "%dx/%s" % [detail, key]
 
 
 func _render(cosmetic: Cosmetic, slot: String) -> void:
@@ -198,7 +201,7 @@ func _build_stage() -> void:
 	if _viewport:
 		return
 	_viewport = SubViewport.new()
-	_viewport.size = PIXELS
+	_viewport.size = PIXELS * detail
 	_viewport.own_world_3d = true
 	_viewport.transparent_bg = true
 	_viewport.msaa_3d = Viewport.MSAA_4X

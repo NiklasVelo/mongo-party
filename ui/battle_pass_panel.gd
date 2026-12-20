@@ -1,13 +1,15 @@
 extends CenterContainer
-## Battle-Pass-Fenster (aus Hauptmenü und Lobby): oben Stufe und Mongo-Münzen, darunter immer acht
-## Stufen als Karten mit ihrer Belohnung (blättern mit „Zurück“ und „Weiter“) und unter den Karten
-## eine Leiste, die mit den EP wächst und beim Erreichen einer Marke die Stufe darüber freischaltet.
-## Erreichte Stufen grün mit Häkchen, die nächste mit gelbem Rahmen, der Rest gedämpft. Zeigt nur an, was der Server
-## führt (CosmeticProgress.get_pass()); anklicken oder kaufen kann man hier nichts.
+## Battle-Pass-Fenster (aus Hauptmenü und Lobby): immer acht Stufen als Karten, „Zurück“ und „Weiter“
+## rollen weich zur nächsten Seite. Darunter wächst eine Leiste mit den EP. Neu erreichte Stufen
+## werden hier abgeholt: Die Leiste wächst langsam bis zur Marke, Funken sprühen, die Karte leuchtet
+## auf und die Belohnung schwebt groß in der Mitte, bis man klickt (ui/battle_pass_reveal.gd).
+## Vergeben hat sie da schon der Server; was abgeholt ist, merkt sich CosmeticProgress.
 
 const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
+const CoinIcon := preload("res://ui/coin_icon.gd")
+const Reveal := preload("res://ui/battle_pass_reveal.gd")
 const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
 
 const PER_PAGE := 8
@@ -15,6 +17,12 @@ const PAGES := ceili(float(BattlePass.TIERS) / PER_PAGE)
 const CARD_SIZE := Vector2(140, 200)
 const GAP := 8
 const ROW_WIDTH := PER_PAGE * (CARD_SIZE.x + GAP) - GAP
+## Breite einer Seite beim Blättern
+const PAGE_STEP := PER_PAGE * (CARD_SIZE.x + GAP)
+const SCROLL_TIME := 0.5
+## So lange wächst die Leiste um eine ganze Stufe
+const GROW_TIME := 1.8
+const LIGHT_TIME := 0.6
 const GREEN := Color(0.4, 0.9, 0.5)
 const AMBER := Color(1.0, 0.75, 0.25)
 const GOLD := Color(1.0, 0.82, 0.2)
@@ -24,16 +32,21 @@ signal closed
 
 var _thumbs: CosmeticThumbs
 var _tier_label: Label
-var _coins_label: Label
 var _track: Track
 var _bar_label: Label
+## Alle 40 Karten samt Leiste; wird hinter dem Ausschnitt verschoben
+var _strip: Control
 var _row: HBoxContainer
+var _reveal: Reveal
+var _scroll_tween: Tween
+## Gerade wächst die Leiste oder wird etwas abgeholt
+var _playing := false
 var _back: Button
 var _next: Button
 var _page_label: Label
 ## Angezeigte Seite, ab 0
 var _page := 0
-## Stufe -> Karte der angezeigten Seite (zum Testen)
+## Stufe -> Karte
 var _cards: Dictionary = {}
 
 
@@ -64,12 +77,6 @@ func _ready() -> void:
 	title.add_theme_constant_override("outline_size", 8)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
-	top.add_child(CoinIcon.new())
-	_coins_label = _label("", 22, GOLD)
-	_coins_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_coins_label.tooltip_text = "Mongo-Münzen gibt es auf vielen Stufen. Kaufen kann man damit noch nichts."
-	_coins_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	top.add_child(_coins_label)
 
 	_tier_label = _label("", 22, Color.WHITE)
 	box.add_child(_tier_label)
@@ -81,11 +88,19 @@ func _ready() -> void:
 	how.custom_minimum_size.x = ROW_WIDTH
 	box.add_child(how)
 
+	var window := Control.new()
+	window.clip_contents = true
+	window.custom_minimum_size = Vector2(ROW_WIDTH, CARD_SIZE.y + 10.0 + Track.HEIGHT)
+	box.add_child(window)
+	_strip = Control.new()
+	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	window.add_child(_strip)
 	_row = HBoxContainer.new()
 	_row.add_theme_constant_override("separation", GAP)
-	box.add_child(_row)
+	_strip.add_child(_row)
 	_track = Track.new()
-	box.add_child(_track)
+	_track.position.y = CARD_SIZE.y + 10.0
+	_strip.add_child(_track)
 	_bar_label = _label("", 16, Color.WHITE)
 	_bar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_bar_label)
@@ -116,10 +131,18 @@ func _ready() -> void:
 	bottom.add_child(close)
 	close.grab_focus.call_deferred()
 	CosmeticProgress.changed.connect(_refresh)
-	# Gleich die Seite mit der nächsten Stufe zeigen, die Leiste wächst beim Öffnen bis zum Stand
-	var tier := BattlePass.tier_for_xp(CosmeticProgress.get_pass()["xp"])
-	_page = mini(tier, BattlePass.TIERS - 1) / PER_PAGE
-	_track.value = _page * PER_PAGE
+	_reveal = Reveal.new()
+	add_child(_reveal)
+	# Die Leiste steht erst dort, wo man sie zuletzt gesehen hat, und wächst dann bis zum Stand
+	var target := _bar_value(CosmeticProgress.get_pass()["xp"])
+	var last_seen := CosmeticProgress.get_pass_bar_xp()
+	var start := target if last_seen < 0 else minf(_bar_value(last_seen), target)
+	var waiting := CosmeticProgress.unclaimed_tiers()
+	if not waiting.is_empty():
+		start = minf(start if last_seen >= 0 else 0.0, waiting[0] - 0.02)
+		start = maxf(start, mini(waiting[0] - 1, BattlePass.TIERS))
+	_track.value = start
+	_jump_to(_page_of(mini(_claimed_tier() + 1, BattlePass.TIERS)))
 	_refresh()
 
 
@@ -127,53 +150,160 @@ func _page_button(text: String, step: int) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size.x = 150
-	button.pressed.connect(func() -> void: _show_page(_page + step))
+	button.pressed.connect(func() -> void: _scroll_to(_page + step))
 	return button
 
 
-func _show_page(page: int) -> void:
+func _page_of(tier: int) -> int:
+	return clampi((tier - 1) / PER_PAGE, 0, PAGES - 1)
+
+
+## Stand der Leiste in Stufen, z. B. 12,4
+func _bar_value(xp: int) -> float:
+	var state := BattlePass.progress(xp)
+	return minf(BattlePass.tier_for_xp(xp) + float(state[0]) / state[1], BattlePass.TIERS)
+
+
+## Bis zu dieser Stufe ist alles abgeholt.
+func _claimed_tier() -> int:
+	var waiting := CosmeticProgress.unclaimed_tiers()
+	return waiting[0] - 1 if not waiting.is_empty() else int(CosmeticProgress.get_pass()["tier"])
+
+
+func _jump_to(page: int) -> void:
+	_set_page(page)
+	_strip.position.x = -_page * PAGE_STEP
+
+
+## Weich zur Seite rollen.
+func _scroll_to(page: int) -> void:
+	_set_page(page)
+	if _scroll_tween:
+		_scroll_tween.kill()
+	_scroll_tween = create_tween()
+	_scroll_tween.tween_property(_strip, "position:x", -_page * PAGE_STEP, SCROLL_TIME) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+func _set_page(page: int) -> void:
 	_page = clampi(page, 0, PAGES - 1)
-	_show_cards()
+	_page_label.text = "Stufe %d bis %d (Seite %d von %d)" % [_page * PER_PAGE + 1,
+			mini((_page + 1) * PER_PAGE, BattlePass.TIERS), _page + 1, PAGES]
+	_update_buttons()
+
+
+func _update_buttons() -> void:
+	_back.disabled = _playing or _page == 0
+	_next.disabled = _playing or _page == PAGES - 1
 
 
 func _refresh() -> void:
-	var pass_data := CosmeticProgress.get_pass()
-	var xp: int = pass_data["xp"]
-	var tier := BattlePass.tier_for_xp(xp)
+	if _playing:
+		return # der Ablauf holt sich den neuen Stand selbst
+	_show_state()
+	_play()
+
+
+## Texte und Karten nach dem, was schon abgeholt ist.
+func _show_state() -> void:
+	var xp: int = CosmeticProgress.get_pass()["xp"]
+	var tier := _claimed_tier()
 	var state := BattlePass.progress(xp)
 	if tier >= BattlePass.TIERS:
 		_tier_label.text = "Stufe %d erreicht!" % BattlePass.TIERS
 		if tier > BattlePass.TIERS:
 			_tier_label.text += " +%d Bonus" % (tier - BattlePass.TIERS)
-		_bar_label.text = "%d / %d EP bis zur nächsten Bonusstufe (+%d Münzen)" % [state[0], state[1], BattlePass.BONUS_COINS]
 	else:
 		_tier_label.text = "Stufe %d von %d" % [tier, BattlePass.TIERS]
+	if not CosmeticProgress.unclaimed_tiers().is_empty():
+		_bar_label.text = "Bonusstufe wird freigeschaltet ..." if tier >= BattlePass.TIERS \
+				else "Stufe %d wird freigeschaltet ..." % (tier + 1)
+	elif tier >= BattlePass.TIERS:
+		_bar_label.text = "%d / %d EP bis zur nächsten Bonusstufe (+%d Münzen)" % [state[0], state[1], BattlePass.BONUS_COINS]
+	else:
 		_bar_label.text = "%d / %d EP bis Stufe %d: %s" % [state[0], state[1], tier + 1, BattlePass.reward_text(tier + 1)]
-	_coins_label.text = "%d Mongo-Münzen" % pass_data["coins"]
-	_track.grow_to(minf(tier + float(state[0]) / state[1], BattlePass.TIERS))
-	_show_cards()
-
-
-## Die acht Karten der Seite, dazu Leiste und Knöpfe passend.
-func _show_cards() -> void:
 	_thumbs.clear_queue()
 	for child in _row.get_children():
 		_row.remove_child(child)
 		child.queue_free()
 	_cards.clear()
-	var tier := BattlePass.tier_for_xp(CosmeticProgress.get_pass()["xp"])
-	var first := _page * PER_PAGE + 1
-	var last := mini(first + PER_PAGE - 1, BattlePass.TIERS)
-	for t in range(first, last + 1):
+	for t in range(1, BattlePass.TIERS + 1):
 		var card := _make_card(t, t <= tier, t == tier + 1)
 		_cards[t] = card
 		_row.add_child(card)
-	_track.first = first
-	_track.count = last - first + 1
-	_track.queue_redraw()
-	_page_label.text = "Stufe %d bis %d (Seite %d von %d)" % [first, last, _page + 1, PAGES]
-	_back.disabled = _page == 0
-	_next.disabled = _page == PAGES - 1
+
+
+## Holt alle wartenden Stufen der Reihe nach ab, danach wächst die Leiste bis zum Stand. Alle
+## Tweens und Timer hängen an diesem Fenster: Schließt man es mittendrin, hört der Ablauf einfach auf,
+## und beim nächsten Öffnen geht es mit derselben Stufe weiter.
+func _play() -> void:
+	_playing = true
+	_update_buttons()
+	await _wait(0.35) # erst das Fenster zeigen (und fertig anordnen)
+	var waiting := CosmeticProgress.unclaimed_tiers()
+	while not waiting.is_empty():
+		var tier := waiting[0]
+		var mark := mini(tier, BattlePass.TIERS)
+		if _page != _page_of(mark):
+			_scroll_to(_page_of(mark))
+			await _wait(SCROLL_TIME)
+		await _grow_to(mark)
+		var cosmetic := BattlePass.reward_cosmetic(tier)
+		var color := cosmetic.rarity_color() if cosmetic else GOLD
+		var card: Rect2 = _cards[mark].get_global_rect()
+		Sfx.play("fund", -6.0)
+		_reveal.burst(_tip(), GREEN, 60, 420.0)
+		_reveal.light_up(card, color, LIGHT_TIME)
+		await _wait(LIGHT_TIME)
+		_reveal.burst(card.get_center(), color, 70, 480.0)
+		_reveal.reveal("Bonusstufe!" if tier > BattlePass.TIERS else "Stufe %d freigeschaltet!" % tier,
+				cosmetic, CosmeticProgress.tier_coins(tier), waiting.size() > 1, card)
+		var all: bool = await _reveal.claimed
+		waiting = CosmeticProgress.unclaimed_tiers()
+		CosmeticProgress.claim_tier(waiting.back() if all and not waiting.is_empty() else tier)
+		CosmeticProgress.set_pass_bar_xp(BattlePass.xp_for_tier(_claimed_tier()))
+		_show_state()
+		waiting = CosmeticProgress.unclaimed_tiers()
+	# Nach dem letzten Abholen zur Seite mit der nächsten Stufe, falls die Leiste dort weiterwächst
+	var xp: int = CosmeticProgress.get_pass()["xp"]
+	var target := _bar_value(xp)
+	if not is_equal_approx(_track.value, target):
+		var page := _page_of(mini(ceili(target), BattlePass.TIERS))
+		if page != _page:
+			_scroll_to(page)
+			await _wait(SCROLL_TIME)
+		await _grow_to(target)
+	CosmeticProgress.set_pass_bar_xp(xp)
+	_playing = false
+	_update_buttons()
+	# Während des Wachsens kam ein neuer Stand
+	if CosmeticProgress.get_pass()["xp"] != xp or not CosmeticProgress.unclaimed_tiers().is_empty():
+		_refresh()
+
+
+func _wait(seconds: float) -> void:
+	var tween := create_tween()
+	tween.tween_interval(seconds)
+	await tween.finished
+
+
+func _grow_to(target: float) -> void:
+	var time := clampf(absf(target - _track.value) * GROW_TIME, 0.3, 3.0)
+	var tween := create_tween()
+	tween.tween_method(_grow_step, _track.value, target, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tween.finished
+
+
+## Leiste ein Stück weiter, mit Funken an der Spitze.
+func _grow_step(value: float) -> void:
+	_track.value = value
+	if randf() < 0.6:
+		_reveal.burst(_tip(), GREEN, 2, 170.0)
+
+
+## Spitze der Leiste auf dem Bildschirm
+func _tip() -> Vector2:
+	return _track.global_position + Vector2(_track.fill_x(), Track.HEIGHT / 2.0)
 
 
 func _make_card(tier: int, reached: bool, is_next: bool) -> PanelContainer:
@@ -255,27 +385,6 @@ func _close() -> void:
 	queue_free()
 
 
-## Mongo-Münze, gezeichnet (die Schrift des Spiels kennt kein Münzzeichen).
-class CoinIcon:
-	extends Control
-	var big := false
-
-	func _ready() -> void:
-		custom_minimum_size = Vector2(56, 56) if big else Vector2(30, 30)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var radius := minf(size.x, size.y) / 2.0 - 1.0
-		var center := size / 2.0
-		draw_circle(center, radius, Color(0.75, 0.5, 0.08))
-		draw_circle(center, radius * 0.82, Color(1.0, 0.8, 0.2))
-		var font := ThemeDB.fallback_font
-		var font_size := int(radius * 1.1)
-		var text_size := font.get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-		draw_string(font, center + Vector2(-text_size.x / 2.0, text_size.y * 0.32), "M",
-				HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.55, 0.33, 0.02))
-
-
 ## Häkchen für erreichte Stufen.
 class Check:
 	extends Control
@@ -286,51 +395,37 @@ class Check:
 				Color(0.04, 0.18, 0.08), 3.0, true)
 
 
-## Leiste unter den Karten: wächst mit den EP. Unter jeder Karte sitzt eine Marke; ist die Leiste
-## dort angekommen, ist die Stufe frei. Links beginnt sie bei der letzten Stufe der Seite davor.
+## Leiste unter allen 40 Karten. Unter jeder Karte sitzt eine Marke; ist die Leiste dort
+## angekommen, ist die Stufe frei.
 class Track:
 	extends Control
 	const THICK := 16.0
 	const MARK := 15.0
-	## Erste Stufe und Anzahl der Stufen auf der Seite
-	var first := 1
-	var count := PER_PAGE
-	## Angezeigter Stand in Stufen, z. B. 12,4 (läuft weich zum Ziel)
+	const HEIGHT := 2.0 * MARK + 4.0
+	## Angezeigter Stand in Stufen, z. B. 12,4
 	var value := 0.0:
 		set(new_value):
 			value = new_value
 			queue_redraw()
-	var _tween: Tween
 
 	func _ready() -> void:
-		custom_minimum_size = Vector2(ROW_WIDTH, 2.0 * MARK + 4.0)
+		size = Vector2(mark_x(BattlePass.TIERS) + CARD_SIZE.x / 2.0, HEIGHT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func grow_to(target: float) -> void:
-		if _tween:
-			_tween.kill()
-		_tween = create_tween()
-		_tween.tween_property(self, "value", target, 0.8).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	## Mitte der Karte dieser Stufe
 	func mark_x(tier: int) -> float:
-		return (tier - first) * (CARD_SIZE.x + GAP) + CARD_SIZE.x / 2.0
+		return (tier - 1) * (CARD_SIZE.x + GAP) + CARD_SIZE.x / 2.0
 
-	## Ende der Füllung auf dieser Seite
+	## Ende der Füllung
 	func fill_x() -> float:
-		var last := first + count - 1
-		if value >= last:
-			return mark_x(last)
-		if value < first:
-			return maxf(value - (first - 1), 0.0) * mark_x(first)
-		return mark_x(first) + (value - first) * (CARD_SIZE.x + GAP)
+		return value * mark_x(1) if value < 1.0 else mark_x(1) + (value - 1.0) * (CARD_SIZE.x + GAP)
 
 	func _draw() -> void:
-		var middle := size.y / 2.0
-		_bar(mark_x(first + count - 1), middle, Color(0.07, 0.07, 0.1))
+		var middle := HEIGHT / 2.0
+		_bar(mark_x(BattlePass.TIERS), middle, Color(0.07, 0.07, 0.1))
 		_bar(fill_x(), middle, GREEN.darkened(0.15))
 		var font := ThemeDB.fallback_font
-		for tier in range(first, first + count):
+		for tier in range(1, BattlePass.TIERS + 1):
 			var reached := value >= tier
 			var center := Vector2(mark_x(tier), middle)
 			draw_circle(center, MARK, GREEN if reached else Color(0.35, 0.35, 0.42))

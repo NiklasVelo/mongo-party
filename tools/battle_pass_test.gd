@@ -71,7 +71,8 @@ func _test_rewards() -> void:
 			_check(not seen.has(cosmetic.id), cosmetic.id + " doppelt im Pass")
 			seen[cosmetic.id] = tier
 			slots.get_or_add(cosmetic.slot, []).append(tier)
-			_check(cosmetic.unlock_type != "start", cosmetic.id + " ist sowieso frei")
+			_check(cosmetic.unlock_type == "pass" and cosmetic.unlock_count == tier,
+					cosmetic.id + " gibt es nicht nur im Pass (oder auf einer anderen Stufe)")
 			_check(BattlePass.tier_of(cosmetic.id) == tier, "tier_of(%s) falsch" % cosmetic.id)
 		else:
 			_check(reward is int and reward > 0, "Stufe %d: Münzen fehlen" % tier)
@@ -279,42 +280,73 @@ func _server_round(number: int, order: Array) -> void:
 	GameManager.state_changed.emit()
 
 
-## Fenster: acht Karten je Seite, Leiste, Blättern, Stufe und Münzen stehen da, passt in 1280x720, ESC schließt.
+## Fenster: Seiten rollen weich, Leiste unter den Karten, passt in 1280x720; neue Stufen werden
+## der Reihe nach per Klick abgeholt, erst dann zählen Stück und Münzen; ESC schließt.
 func _test_panel() -> void:
 	get_window().size = Vector2i(1280, 720)
+	Engine.time_scale = 4.0
 	var data := Stats.normalize(null)
 	BattlePass.add_xp(data, BattlePass.xp_for_tier(12) + 30)
 	BattlePass.advance(data)
 	CosmeticProgress._data = data
+	CosmeticProgress._pass_claimed = 12
+	CosmeticProgress._pass_owned.clear()
 	var panel := BattlePassPanel.new()
 	add_child(panel)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	_check(str(panel._cards.keys()) == str(range(9, 17)), "Seite mit Stufe 13 nicht offen: %s" % [panel._cards.keys()])
-	await get_tree().create_timer(1.0).timeout # Leiste ist gewachsen
-	var track: BattlePassPanel.Track = panel._track
-	_check(absf(track.value - (12 + 30.0 / BattlePass.tier_cost(13))) < 0.01, "Leiste steht bei %f" % track.value)
-	_check(track.fill_x() > track.mark_x(12) and track.fill_x() < track.mark_x(13), "Leiste nicht zwischen Stufe 12 und 13")
-	_check(absf(panel._cards[13].get_global_rect().get_center().x - track.global_position.x - track.mark_x(13)) < 1.0,
-			"Marke nicht unter der Karte")
-	panel._next.pressed.emit()
-	_check(panel._cards.has(17) and panel._cards.size() == 8 and track.fill_x() == 0.0, "Weiter zeigt nicht Stufe 17 bis 24 mit leerer Leiste")
-	for i in 10:
-		panel._next.pressed.emit()
-	_check(panel._cards.has(40) and panel._next.disabled and not panel._back.disabled, "letzte Seite falsch")
-	for i in 10:
-		panel._back.pressed.emit()
-	_check(panel._cards.has(1) and panel._back.disabled and track.fill_x() == track.mark_x(8), "erste Seite falsch")
+	await _until(func() -> bool: return not panel._playing)
+	_check(panel._cards.size() == BattlePass.TIERS and panel._page == 1, "Seite mit Stufe 13 nicht offen")
 	_check(panel._tier_label.text == "Stufe 12 von 40", "Stufe falsch: " + panel._tier_label.text)
 	_check(panel._bar_label.text.begins_with("30 / %d EP bis Stufe 13" % BattlePass.tier_cost(13)), "Fortschritt: " + panel._bar_label.text)
-	_check(panel._coins_label.text == "%d Mongo-Münzen" % data["pass"]["coins"], "Münzen: " + panel._coins_label.text)
+	var track: BattlePassPanel.Track = panel._track
+	_check(absf(track.value - (12 + 30.0 / BattlePass.tier_cost(13))) < 0.01, "Leiste steht bei %f" % track.value)
+	_check(absf(panel._cards[13].get_global_rect().get_center().x - track.global_position.x - track.mark_x(13)) < 1.0,
+			"Marke nicht unter der Karte")
 	var box: Control = panel.get_child(1)
 	_check(Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).encloses(box.get_global_rect()),
 			"Fenster passt nicht in 1280x720: %s" % box.get_global_rect())
-	# Stand ändert sich: Anzeige folgt
-	BattlePass.add_xp(data, BattlePass.xp_for_tier(BattlePass.TIERS + 1))
-	BattlePass.advance(data)
-	CosmeticProgress.changed.emit()
+	# Blättern: rollt, statt zu springen
+	var before: float = panel._strip.position.x
+	panel._next.pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(panel._strip.position.x > -2 * BattlePassPanel.PAGE_STEP and panel._page == 2, "Seite springt")
+	await _until(func() -> bool: return is_equal_approx(panel._strip.position.x, before - BattlePassPanel.PAGE_STEP))
+	for i in 10:
+		panel._next.pressed.emit()
+	_check(panel._page == BattlePassPanel.PAGES - 1 and panel._next.disabled and not panel._back.disabled, "letzte Seite falsch")
+	for i in 10:
+		panel._back.pressed.emit()
+	_check(panel._page == 0 and panel._back.disabled, "erste Seite falsch")
+	# Drei neue Stufen vom Server: 13 Münzen, 14 Anzug, 15 Münzen
+	var coins := CosmeticProgress.get_claimed_coins()
+	var suit := BattlePass.reward_cosmetic(14)
+	var state: Dictionary = data.duplicate(true)
+	BattlePass.add_xp(state, BattlePass.xp_for_tier(15) + 10 - state["pass"]["xp"])
+	var fresh := BattlePass.advance(state).map(func(t: int) -> String: return BattlePass.FRESH_PREFIX + str(t))
+	CosmeticProgress.apply_server_state(state, fresh, false, false)
+	_check(str(CosmeticProgress.unclaimed_tiers()) == str([13, 14, 15]), "wartende Stufen: %s" % [CosmeticProgress.unclaimed_tiers()])
+	_check(CosmeticProgress.get_claimed_coins() == coins, "Münzen zählen vor dem Abholen")
+	_check(not CosmeticProgress.is_unlocked(suit), "Stück vor dem Abholen frei")
+	await _until(func() -> bool: return panel._reveal.showing and not panel._reveal._click.disabled)
+	_check(track.value == 13.0 and panel._page == 1, "Leiste nicht an der Marke 13: %f" % track.value)
+	panel._reveal._click.pressed.emit()
+	await _until(func() -> bool: return CosmeticProgress.unclaimed_tiers().size() == 2)
+	_check(CosmeticProgress.get_claimed_coins() == coins + BattlePass.reward_coins(13), "Münzen nach dem Abholen falsch")
+	await _until(func() -> bool: return panel._reveal.showing and not panel._reveal._click.disabled)
+	panel._reveal._all.pressed.emit()
+	await _until(func() -> bool: return CosmeticProgress.unclaimed_tiers().is_empty())
+	_check(CosmeticProgress.is_unlocked(suit), "Stück nach dem Abholen nicht frei")
+	_check(CosmeticProgress.get_claimed_coins() == state["pass"]["coins"], "nicht alle Münzen abgeholt")
+	await _until(func() -> bool: return not panel._playing)
+	_check(panel._tier_label.text == "Stufe 15 von 40" and track.value > 15.0, "Ende des Abholens: " + panel._tier_label.text)
+	_check(CosmeticProgress.get_pass_bar_xp() == state["pass"]["xp"], "Stand der Leiste nicht gemerkt")
+	# Bonusstufen: kein Stück, Leiste bleibt voll. ESC mitten im Abholen: Rest wartet weiter
+	state = state.duplicate(true)
+	BattlePass.add_xp(state, BattlePass.xp_for_tier(BattlePass.TIERS + 1) - state["pass"]["xp"])
+	BattlePass.advance(state)
+	CosmeticProgress._pass_claimed = BattlePass.TIERS
+	CosmeticProgress.apply_server_state(state, [BattlePass.FRESH_PREFIX + "41"], false, false)
+	await _until(func() -> bool: return panel._reveal.showing)
 	_check(panel._tier_label.text.begins_with("Stufe 40 erreicht"), "Ende des Passes: " + panel._tier_label.text)
 	var esc := InputEventAction.new()
 	esc.action = "ui_cancel"
@@ -323,3 +355,19 @@ func _test_panel() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check(not is_instance_valid(panel) or panel.is_queued_for_deletion(), "ESC schließt nicht")
+	_check(str(CosmeticProgress.unclaimed_tiers()) == str([41]), "Abbrechen holt ab")
+	# Neuer Rechner: Altes wird nicht noch einmal gefeiert
+	CosmeticProgress._pass_claimed = -1
+	CosmeticProgress.apply_server_state(state, [], false, false)
+	_check(CosmeticProgress.unclaimed_tiers().is_empty(), "neuer Rechner feiert alte Stufen")
+	Engine.time_scale = 1.0
+
+
+## Wartet, bis die Bedingung stimmt (höchstens 20 s).
+func _until(done: Callable) -> void:
+	var end := Time.get_ticks_msec() + 20000
+	while not done.call():
+		if Time.get_ticks_msec() > end:
+			_check(false, "Zeit abgelaufen: " + str(get_stack()[1] if get_stack().size() > 1 else ""))
+			return
+		await get_tree().process_frame

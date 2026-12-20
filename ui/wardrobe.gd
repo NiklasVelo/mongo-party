@@ -10,7 +10,6 @@ const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
 const Biplane := preload("res://minigames/flieger/biplane.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
-const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 
 const COLUMNS := 3
 const CARD_SIZE := Vector2(206, 172)
@@ -441,12 +440,9 @@ func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 	return card
 
 
-## Bedingung, bei Stücken mit eigenem Erfolg, die es auch im Battle Pass gibt, mit „oder Stufe N“.
+## Bedingung; liegt das Stück schon im Battle Pass bereit, der Hinweis darauf.
 func _unlock_text(cosmetic: Cosmetic) -> String:
-	var tier := BattlePass.tier_of(cosmetic.id)
-	if tier > 0 and cosmetic.unlock_type != "pass":
-		return "%s oder Battle Pass Stufe %d" % [cosmetic.unlock_text(), tier]
-	return cosmetic.unlock_text()
+	return "Im Battle Pass abholen" if CosmeticProgress.is_unclaimed(cosmetic) else cosmetic.unlock_text()
 
 
 func _card_style(back: Color, border: Color, width: int) -> StyleBoxFlat:

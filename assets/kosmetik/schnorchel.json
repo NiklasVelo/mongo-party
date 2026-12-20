@@ -3,7 +3,7 @@
 	"description": "Für alle, denen das Wasser bis zum Hals steht.",
 	"slot": "face",
 	"rarity": "rare",
-	"unlock": {"type": "points", "count": 150},
+	"unlock": {"type": "pass", "count": 10},
 	"parts": [
 		{"shape": "box", "color": "#20242c", "pos": [0, 0.045, -0.315], "size": [0.5, 0.22, 0.09]},
 		{"shape": "box", "color": "#8fe3ff", "pos": [0, 0.05, -0.362], "size": [0.42, 0.15, 0.02], "outline": false},

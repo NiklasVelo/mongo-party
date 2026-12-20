@@ -5,6 +5,8 @@ const CmdLine := preload("res://core/cmdline.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 const SettingsPanel := preload("res://ui/settings_panel.gd")
 const Wardrobe := preload("res://ui/wardrobe.gd")
+const BattlePassButton := preload("res://ui/battle_pass_button.gd")
+const CoinDisplay := preload("res://ui/coin_display.gd")
 const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
 
 @onready var _name_edit: LineEdit = %NameEdit
@@ -16,6 +18,7 @@ const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
 @onready var _quit_button: Button = %QuitButton
 @onready var _status_label: Label = %StatusLabel
 var _version_label: Label
+var _coin_display: CoinDisplay
 
 
 func _ready() -> void:
@@ -36,10 +39,10 @@ func _ready() -> void:
 	wardrobe_button.text = "Kosmetik"
 	wardrobe_button.pressed.connect(func() -> void: add_child(Wardrobe.new()))
 	settings_button.add_sibling(wardrobe_button)
-	var pass_button := Button.new()
-	pass_button.text = "Battle Pass"
-	pass_button.pressed.connect(func() -> void: add_child(BattlePassPanel.new()))
+	var pass_button := BattlePassButton.new(self)
 	wardrobe_button.add_sibling(pass_button)
+	_coin_display = CoinDisplay.new()
+	add_child(_coin_display)
 	if CmdLine.has_flag("open-battle-pass"): # nur zum Testen
 		add_child(BattlePassPanel.new())
 	if CmdLine.has_flag("open-wardrobe"): # nur zum Testen
@@ -63,6 +66,7 @@ func _ready() -> void:
 func conceal() -> void:
 	$Center.modulate.a = 0.0
 	_version_label.modulate.a = 0.0
+	_coin_display.modulate.a = 0.0
 
 
 ## Menüfeld federnd einblenden.
@@ -74,6 +78,7 @@ func reveal() -> void:
 	tween.tween_property(center, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(center, "modulate:a", 1.0, 0.2)
 	tween.tween_property(_version_label, "modulate:a", 0.7, 0.4)
+	tween.tween_property(_coin_display, "modulate:a", 1.0, 0.4)
 	_name_edit.grab_focus()
 
 

@@ -3,7 +3,7 @@
 	"description": "Im Matheunterricht gefaltet, jetzt mit Maschinengewehr.",
 	"slot": "plane",
 	"rarity": "legendary",
-	"unlock": {"type": "win_minigame", "minigame": "flieger", "count": 10},
+	"unlock": {"type": "pass", "count": 40},
 	"propeller": {"pos": [0, 0, -2.92], "size": 2.0},
 	"parts": [
 		{"shape": "box", "color": "spieler_hell", "pos": [0, -0.42, -1.4], "rot": [-90, 0, 0], "size": [8.0, 2.4, 0.06], "taper": 0.0},

@@ -77,8 +77,8 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 
 1. Ähnliches Stück als Vorlage ansehen (Hut: `zylinder.json`, Haare: `miku_twintails.json`,
    Brille: `nerdbrille.json`, Bart: `rauschebart.json`, Mütze mit Bommel: `wollmuetze_rot.json`).
-   Die vier Wollmützen (rot, blau, grün, gelb) gibt es nur im Battle Pass (Stufe 2/8/16/26,
-   [`docs/battle_pass.md`](battle_pass.md)).
+   Ein Stück hat genau einen Weg zum Freischalten: entweder einen Erfolg oder den Battle Pass
+   ([`docs/battle_pass.md`](battle_pass.md)), nie beides.
 2. Datei schreiben (Format unten).
 3. Prüfen und **das Bild wirklich ansehen** (nur Python nötig):
    ```bash
