@@ -75,7 +75,9 @@ Lege `assets/kosmetik/<kennung>.json` an. **Mehr ist nicht nötig**: Das Spiel f
 selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts herunterladen.
 
 1. Ähnliches Stück als Vorlage ansehen (Hut: `zylinder.json`, Haare: `miku_twintails.json`,
-   Brille: `nerdbrille.json`, Bart: `rauschebart.json`).
+   Brille: `nerdbrille.json`, Bart: `rauschebart.json`, Mütze mit Bommel: `wollmuetze_rot.json`).
+   Die vier Wollmützen (rot, blau, grün, gelb nach 8/25/40/60 gespielten Runden) sind als Belohnungen
+   für einen späteren Battle Pass gedacht; bis dahin werden sie über gespielte Runden frei.
 2. Datei schreiben (Format unten).
 3. Prüfen und **das Bild wirklich ansehen** (nur Python nötig):
    ```bash

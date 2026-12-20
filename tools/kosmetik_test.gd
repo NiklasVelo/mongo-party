@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_test_counting()
 	_test_unlocks()
 	_test_tung_hits()
+	_test_wool_hats()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -199,3 +200,29 @@ func _test_tung_hits() -> void:
 	var cap := Stats.normalize(null)
 	cap["counts"]["tung_hits"] = Stats.MAX_COUNT
 	_check(Stats.add_count(cap, "tung_hits", 5) and cap["counts"]["tung_hits"] == Stats.MAX_COUNT, "Zähler läuft über")
+
+
+## Wollmützen (Wunsch aus dem Discord): vier Farben, freigespielt über gespielte Runden in steigender
+## Reihenfolge. Ein späterer Battle Pass kann die Kennungen als Belohnung übernehmen.
+func _test_wool_hats() -> void:
+	var ids := ["wollmuetze_rot", "wollmuetze_blau", "wollmuetze_gruen", "wollmuetze_gelb"]
+	var last_count := 0
+	var dome_colors := {}
+	for id: String in ids:
+		var hat := Registry.get_cosmetic(id)
+		_check(hat != null, id + " fehlt")
+		if hat == null:
+			continue
+		_check(hat.slot == "hair", id + " ist keine Kopfbedeckung")
+		_check(hat.unlock_type == "rounds", id + " wird nicht über gespielte Runden frei")
+		_check(hat.unlock_count > last_count, id + " kommt nicht nach der vorigen Mütze")
+		last_count = hat.unlock_count
+		var data := Stats.normalize(null)
+		data["counts"]["rounds"] = hat.unlock_count - 1
+		_check(not Stats.is_unlocked(hat, data), id + " ist eine Runde zu früh frei")
+		data["counts"]["rounds"] = hat.unlock_count
+		_check(Stats.collect_unlocks(data).has(hat), id + " wird bei genug Runden nicht frei")
+		for part: Dictionary in hat.parts:
+			if part["shape"] == "ball":
+				dome_colors[part["color"]] = true
+	_check(dome_colors.size() == ids.size(), "Wollmützen haben nicht lauter verschiedene Farben")
