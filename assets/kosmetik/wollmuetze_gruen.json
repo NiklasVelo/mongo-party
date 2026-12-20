@@ -1,0 +1,20 @@
+{
+	"name": "Grüne Wollmütze",
+	"description": "Riecht leicht nach Tannennadeln und Glühwein.",
+	"slot": "hair",
+	"unlock": {"type": "rounds", "count": 40},
+	"parts": [
+		{"shape": "box", "color": "#1b5e2c", "pos": [0, 0.29, 0], "size": [0.58, 0.13, 0.54]},
+		{"shape": "box", "color": "#f4f1ea", "pos": [0, 0.29, 0], "size": [0.59, 0.04, 0.55], "outline": false},
+		{"shape": "box", "color": "#2f9a4a", "pos": [0.07, 0.25, -0.272], "size": [0.025, 0.05, 0.01], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#2f9a4a", "pos": [0.21, 0.25, -0.272], "size": [0.025, 0.05, 0.01], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#2f9a4a", "pos": [0.07, 0.25, 0.272], "size": [0.025, 0.05, 0.01], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#2f9a4a", "pos": [0.21, 0.25, 0.272], "size": [0.025, 0.05, 0.01], "outline": false, "mirror": true},
+		{"shape": "ball", "color": "#2f9a4a", "pos": [0, 0.35, 0], "size": [0.6, 0.44, 0.56], "half": true}
+	],
+	"groups": [
+		{ "pivot": [0, 0.56, 0], "swing": 0.5, "parts": [
+			{"shape": "ball", "color": "#d0312d", "pos": [0, 0.62, 0], "size": [0.2, 0.18, 0.2]}
+		] }
+	]
+}
