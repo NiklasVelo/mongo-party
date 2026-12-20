@@ -78,6 +78,8 @@ var _random_timer := 0.0
 var _elimination_time: Dictionary = {} # Peer-ID -> Zeitpunkt des Ausscheidens
 var _totals: Dictionary = {} # Peer-ID -> Punkte aus allen Durchgängen
 var _pause_timer := -1.0
+## Peer-ID -> [letzte Position, war im Sinkflug] zum Erkennen von Landungen (Dauerspringer)
+var _landing: Dictionary = {}
 
 var _round := 1
 var _between := false # zwischen zwei Durchgängen
@@ -166,12 +168,13 @@ func _server_tick(delta: float) -> void:
 		if pos.y < ELIMINATION_Y:
 			fallen.append(id)
 		elif avatar.anim in ["idle", "run"]:
-			# Alle Plattformen unter dem Fußabdruck der Figur auslösen
-			# (sonst könnte man sich im Spalt zwischen zwei Plattformen verstecken).
-			for offset in FOOTPRINT:
-				var index := _tile_index_at(pos + offset)
-				if index >= 0 and _tile_states[index] == TileState.INTACT:
-					_trigger_tile(index)
+			_trigger_under(pos)
+		# Wer dauernd springt, steht nur ein Physikbild lang auf dem Boden; die Animation kommt
+		# nur alle 0,05 s vom Client und zeigt dann fast immer „jump“/„fall“. Deshalb zählt auch
+		# der tiefste Punkt jedes Sprungs als Landung.
+		var landed := _landing_point(id, pos)
+		if landed != Vector3.INF:
+			_trigger_under(landed)
 	if not fallen.is_empty():
 		_eliminate(fallen) # gleichzeitig gefallen = gleicher Platz
 
@@ -200,6 +203,33 @@ func _server_tick(delta: float) -> void:
 	var over := _alive.is_empty() if solo else _alive_groups() <= 1
 	if over or _elapsed >= TIME_LIMIT:
 		_end_round()
+
+
+## Alle Plattformen unter dem Fußabdruck der Figur auslösen
+## (sonst könnte man sich im Spalt zwischen zwei Plattformen verstecken).
+func _trigger_under(pos: Vector3) -> void:
+	for offset in FOOTPRINT:
+		var index := _tile_index_at(pos + offset)
+		if index >= 0 and _tile_states[index] == TileState.INTACT:
+			_trigger_tile(index)
+
+
+## Landung erkennen: Hat die Figur bis eben gesunken und sinkt jetzt nicht mehr, ist die
+## vorige Position der tiefste Punkt (Vector3.INF sonst). Ob dort eine Plattform ist,
+## entscheidet _tile_index_at (Höhe nahe einer Schicht); über Plattformen hinwegspringen
+## löst sie also weiter nicht aus.
+func _landing_point(id: int, pos: Vector3) -> Vector3:
+	var result := Vector3.INF
+	var descending := false
+	if _landing.has(id):
+		var last: Vector3 = _landing[id][0]
+		var dy := pos.y - last.y
+		if dy < -0.001:
+			descending = true
+		elif _landing[id][1]:
+			result = last
+	_landing[id] = [pos, descending]
+	return result
 
 
 ## Wie viele Spieler (bzw. Teams im Team-Modus) sind noch im Spiel?
@@ -349,6 +379,7 @@ func _on_new_round(round_number: int) -> void:
 	_elapsed = 0.0
 	_random_timer = 0.0
 	_shake_timers.clear()
+	_landing.clear()
 	_elimination_time.clear()
 	_bot_target = -1
 	_reset_tiles()
