@@ -1,0 +1,29 @@
+{
+	"name": "Skimaske",
+	"description": "Hält warm auf der Piste. Und beim Banküberfall.",
+	"slot": "face",
+	"rarity": "rare",
+	"source": "shop",
+	"full_head": true,
+	"unlock": {"type": "rounds", "count": 15},
+	"parts": [
+		{"shape": "box", "color": "#222228", "pos": [0, 0.27, 0], "size": [0.57, 0.06, 0.53]},
+		{"shape": "box", "color": "#222228", "pos": [0, 0.315, 0], "size": [0.5, 0.05, 0.46], "taper": 0.8},
+		{"shape": "box", "color": "#222228", "pos": [0, 0, 0.258], "size": [0.57, 0.56, 0.04]},
+		{"shape": "box", "color": "#222228", "pos": [0.278, 0, 0], "size": [0.04, 0.56, 0.55], "mirror": true},
+		{"shape": "box", "color": "#222228", "pos": [0, 0.19, -0.262], "size": [0.57, 0.12, 0.04]},
+		{"shape": "box", "color": "#222228", "pos": [0.245, 0.05, -0.262], "size": [0.08, 0.16, 0.04], "mirror": true},
+		{"shape": "box", "color": "#222228", "pos": [0, -0.06, -0.262], "size": [0.57, 0.06, 0.04]},
+		{"shape": "box", "color": "#222228", "pos": [0.17, -0.13, -0.262], "size": [0.22, 0.08, 0.04], "mirror": true},
+		{"shape": "box", "color": "#222228", "pos": [0, -0.235, -0.262], "size": [0.57, 0.13, 0.04]},
+		{"shape": "box", "color": "#3b3b44", "pos": [0, 0.134, -0.285], "size": [0.42, 0.016, 0.012], "outline": false},
+		{"shape": "box", "color": "#3b3b44", "pos": [0, -0.034, -0.285], "size": [0.42, 0.016, 0.012], "outline": false},
+		{"shape": "box", "color": "#3b3b44", "pos": [0, -0.094, -0.285], "size": [0.14, 0.014, 0.012], "outline": false},
+		{"shape": "box", "color": "#3b3b44", "pos": [0, -0.168, -0.285], "size": [0.14, 0.014, 0.012], "outline": false},
+		{"shape": "box", "color": "#2d2d34", "pos": [0.299, 0.22, 0], "size": [0.008, 0.02, 0.5], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#2d2d34", "pos": [0.299, -0.2, 0], "size": [0.008, 0.02, 0.5], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#2d2d34", "pos": [0, 0.22, 0.279], "size": [0.5, 0.02, 0.008], "outline": false},
+		{"shape": "box", "color": "#2d2d34", "pos": [0, -0.2, 0.279], "size": [0.5, 0.02, 0.008], "outline": false},
+		{"shape": "box", "color": "#e8e8ee", "pos": [0.299, 0.1, 0.05], "size": [0.006, 0.05, 0.1], "outline": false}
+	]
+}
