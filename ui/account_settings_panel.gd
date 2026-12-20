@@ -1,0 +1,254 @@
+extends CenterContainer
+## Einstellungen → Konto (docs/plan-konten.md, Etappe 3): Kontonummer (immer sichtbar, zum
+## Kopieren), Anzeigenamen ändern (1× pro Woche), Passwort ändern, Abmelden, Konto löschen.
+
+signal closed
+
+const ERROR_COLOR := Color(1.0, 0.5, 0.5)
+const OK_COLOR := Color(0.55, 1.0, 0.7)
+
+var _box: VBoxContainer
+var _status: Label
+var _busy := false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.7)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(dim)
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.13, 0.13, 0.17, 1.0)
+	style.set_corner_radius_all(10)
+	style.border_color = Color(1, 1, 1, 0.12)
+	style.set_border_width_all(1)
+	panel.add_theme_stylebox_override("panel", style)
+	add_child(panel)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 24)
+	panel.add_child(margin)
+	_box = VBoxContainer.new()
+	_box.add_theme_constant_override("separation", 10)
+	_box.custom_minimum_size = Vector2(520, 0)
+	margin.add_child(_box)
+	_build()
+
+
+func _build() -> void:
+	for child in _box.get_children():
+		child.queue_free()
+	var title := Label.new()
+	title.text = "Konto"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	_box.add_child(title)
+	# Kontonummer
+	_box.add_child(_section("Kontonummer"))
+	var number_row := HBoxContainer.new()
+	number_row.add_theme_constant_override("separation", 12)
+	_box.add_child(number_row)
+	var number := Label.new()
+	number.text = Account.account_number_display
+	number.add_theme_font_size_override("font_size", 22)
+	number.add_theme_color_override("font_color", OK_COLOR)
+	number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	number_row.add_child(number)
+	var copy := Button.new()
+	copy.text = "Kopieren"
+	copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(Account.account_number)
+		_ok("Kontonummer kopiert."))
+	number_row.add_child(copy)
+	var hint := Label.new()
+	hint.text = "Brauchst du zum Anmelden auf einem anderen PC. Niemandem geben, der dein Passwort nicht kennen soll."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.modulate = Color(1, 1, 1, 0.55)
+	hint.add_theme_font_size_override("font_size", 13)
+	_box.add_child(hint)
+	# Name
+	_box.add_child(_section("Anzeigename (1× pro Woche änderbar)"))
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	_box.add_child(name_row)
+	var name_edit := _edit("Name")
+	name_edit.text = Account.display_name
+	name_edit.max_length = 32
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_row.add_child(name_edit)
+	var rename := Button.new()
+	rename.text = "Ändern"
+	rename.pressed.connect(func() -> void: _do_rename(name_edit.text))
+	name_row.add_child(rename)
+	# Passwort
+	_box.add_child(_section("Passwort ändern"))
+	var old := _edit("Bisheriges Passwort", true)
+	_box.add_child(old)
+	var new_row := HBoxContainer.new()
+	new_row.add_theme_constant_override("separation", 8)
+	_box.add_child(new_row)
+	var pw := _edit("Neues Passwort", true)
+	pw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	new_row.add_child(pw)
+	var pw2 := _edit("Wiederholen", true)
+	pw2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	new_row.add_child(pw2)
+	var change := Button.new()
+	change.text = "Passwort ändern"
+	change.pressed.connect(func() -> void: _do_password(old.text, pw.text, pw2.text))
+	_box.add_child(change)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_box.add_child(_status)
+	# Unten: Abmelden, Löschen, Fertig
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_box.add_child(row)
+	var logout := Button.new()
+	logout.text = "Abmelden"
+	logout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	logout.pressed.connect(_do_logout)
+	row.add_child(logout)
+	var delete := Button.new()
+	delete.text = "Konto löschen …"
+	delete.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	delete.add_theme_color_override("font_color", ERROR_COLOR)
+	delete.pressed.connect(_build_delete)
+	row.add_child(delete)
+	var close := Button.new()
+	close.text = "Fertig"
+	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	close.pressed.connect(_close)
+	row.add_child(close)
+	close.grab_focus.call_deferred()
+
+
+## Bestätigung fürs Löschen: Passwort noch einmal eingeben.
+func _build_delete() -> void:
+	for child in _box.get_children():
+		child.queue_free()
+	var title := Label.new()
+	title.text = "Konto endgültig löschen?"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", ERROR_COLOR)
+	_box.add_child(title)
+	var text := Label.new()
+	text.text = ("Dein Konto %s (%s) wird gelöscht, mit allem Fortschritt, allen Freischaltungen und Münzen. "
+		+ "Das lässt sich nicht rückgängig machen. Dein Name wird wieder frei.") % [Account.display_name, Account.account_number_display]
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_box.add_child(text)
+	var password := _edit("Passwort zur Bestätigung", true)
+	_box.add_child(password)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_box.add_child(_status)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_box.add_child(row)
+	var back := Button.new()
+	back.text = "Zurück"
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back.pressed.connect(_build)
+	row.add_child(back)
+	var really := Button.new()
+	really.text = "Endgültig löschen"
+	really.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	really.add_theme_color_override("font_color", ERROR_COLOR)
+	really.pressed.connect(func() -> void: _do_delete(password.text))
+	row.add_child(really)
+	password.grab_focus.call_deferred()
+
+
+# --- Aktionen -----------------------------------------------------------------------------------
+
+func _do_rename(new_name: String) -> void:
+	if _busy or new_name.strip_edges() == Account.display_name:
+		return
+	_busy = true
+	var r: Dictionary = await Account.rename(new_name)
+	_busy = false
+	if r.ok:
+		_ok("Name geändert: %s" % Account.display_name)
+	else:
+		_error(r.message)
+
+
+func _do_password(old: String, password: String, repeat: String) -> void:
+	if _busy:
+		return
+	if password != repeat:
+		_error("Die neuen Passwörter sind nicht gleich.")
+		return
+	_busy = true
+	var r: Dictionary = await Account.change_password(old, password)
+	_busy = false
+	if r.ok:
+		_ok("Passwort geändert. Andere Geräte sind jetzt abgemeldet.")
+	else:
+		_error(r.message)
+
+
+func _do_logout() -> void:
+	if _busy:
+		return
+	_busy = true
+	await Account.logout()
+	_close()
+
+
+func _do_delete(password: String) -> void:
+	if _busy:
+		return
+	_busy = true
+	var r: Dictionary = await Account.delete_account(password)
+	_busy = false
+	if r.ok:
+		_close()
+	else:
+		_error(r.message)
+
+
+# --- Bausteine ----------------------------------------------------------------------------------
+
+func _ok(text: String) -> void:
+	_status.text = text
+	_status.modulate = OK_COLOR
+
+
+func _error(text: String) -> void:
+	_status.text = text
+	_status.modulate = ERROR_COLOR
+
+
+func _section(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 18)
+	label.modulate = Color(0.8, 0.85, 1.0)
+	return label
+
+
+func _edit(placeholder: String, secret := false) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.placeholder_text = placeholder
+	edit.secret = secret
+	edit.custom_minimum_size = Vector2(0, 36)
+	return edit
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close()
+
+
+func _close() -> void:
+	closed.emit()
+	queue_free()

@@ -8,6 +8,7 @@ const Wardrobe := preload("res://ui/wardrobe.gd")
 const BattlePassButton := preload("res://ui/battle_pass_button.gd")
 const CoinDisplay := preload("res://ui/coin_display.gd")
 const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
+const AccountPanel := preload("res://ui/account_panel.gd")
 
 @onready var _name_edit: LineEdit = %NameEdit
 @onready var _ip_edit: LineEdit = %IpEdit
@@ -19,6 +20,9 @@ const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
 @onready var _status_label: Label = %StatusLabel
 var _version_label: Label
 var _coin_display: CoinDisplay
+## Mit Konten (--accounts-url): Anzeigename statt Namensfeld.
+var _account_label: Label
+var _account_panel: Control
 
 
 func _ready() -> void:
@@ -51,7 +55,10 @@ func _ready() -> void:
 		add_child(SettingsPanel.new())
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
 	_load_settings()
-	_name_edit.grab_focus()
+	if Account.enabled():
+		_setup_account()
+	else:
+		_name_edit.grab_focus()
 	get_window().title = "Mongo Party (Experimental)" if GameVersion.is_experimental() else "Mongo Party"
 	_add_version_label()
 	var title: Label = $Center/Panel/Margin/VBox/Title
@@ -60,6 +67,48 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.05, 0.3))
 	title.add_theme_constant_override("outline_size", 14)
+
+
+## Konten: Namensfeld durch den Anzeigenamen ersetzen; ohne Anmeldung das Anmeldefenster zeigen.
+func _setup_account() -> void:
+	var name_label: Label = $Center/Panel/Margin/VBox/NameLabel
+	name_label.text = "Angemeldet als"
+	_name_edit.visible = false
+	_account_label = Label.new()
+	_account_label.add_theme_font_size_override("font_size", 22)
+	_account_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.7))
+	_name_edit.add_sibling(_account_label)
+	Account.account_changed.connect(_update_account_label)
+	Account.logged_in.connect(_update_account_label)
+	Account.logged_out.connect(_show_account_panel)
+	_update_account_label()
+	if Account.is_logged_in():
+		_refresh_account()
+	else:
+		_show_account_panel()
+
+
+func _refresh_account() -> void:
+	var r: Dictionary = await Account.refresh()
+	if not r.ok and r.error == "offline":
+		show_message(r.message, true)
+	elif Account.is_logged_in() and Account.must_change_pw:
+		_show_account_panel()
+
+
+func _update_account_label() -> void:
+	if _account_label:
+		_account_label.text = Account.display_name
+
+
+func _show_account_panel() -> void:
+	if is_instance_valid(_account_panel):
+		return
+	_account_panel = AccountPanel.new()
+	_account_panel.finished.connect(func() -> void:
+		_update_account_label()
+		show_message("Willkommen, %s!" % Account.display_name))
+	add_child(_account_panel)
 
 
 ## Nur den Hintergrund zeigen (Übergang aus der Einleitung), bis reveal() kommt.
@@ -79,7 +128,8 @@ func reveal() -> void:
 	tween.tween_property(center, "modulate:a", 1.0, 0.2)
 	tween.tween_property(_version_label, "modulate:a", 0.7, 0.4)
 	tween.tween_property(_coin_display, "modulate:a", 1.0, 0.4)
-	_name_edit.grab_focus()
+	if not Account.enabled():
+		_name_edit.grab_focus()
 
 
 ## Spielversion unten rechts
@@ -151,6 +201,9 @@ func _on_cancel_pressed() -> void:
 
 
 func _check_name() -> bool:
+	if Account.enabled() and not Account.is_logged_in():
+		_show_account_panel()
+		return false
 	if _player_name().is_empty():
 		show_message("Bitte gib einen Namen ein.", true)
 		_name_edit.grab_focus()
@@ -159,6 +212,8 @@ func _check_name() -> bool:
 
 
 func _player_name() -> String:
+	if Account.enabled():
+		return Account.display_name if Account.is_logged_in() else ""
 	return _name_edit.text.strip_edges()
 
 
@@ -179,7 +234,8 @@ func _load_settings() -> void:
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH) # andere Abschnitte (z. B. Maus) behalten
-	cfg.set_value("player", "name", _player_name())
+	if not Account.enabled():
+		cfg.set_value("player", "name", _player_name())
 	cfg.set_value("network", "ip", _ip_edit.text.strip_edges())
 	cfg.set_value("network", "port", int(_port_spin.value))
 	cfg.save(SETTINGS_PATH)

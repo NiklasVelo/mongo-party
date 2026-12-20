@@ -7,6 +7,7 @@ extends CenterContainer
 signal closed
 
 const KeybindPanel := preload("res://ui/keybind_panel.gd")
+const AccountSettingsPanel := preload("res://ui/account_settings_panel.gd")
 
 var _keys_button: Button
 
@@ -112,6 +113,12 @@ func _ready() -> void:
 	keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	keys.pressed.connect(_open_keybinds)
 	row.add_child(keys)
+	if Account.enabled() and Account.is_logged_in():
+		var account := Button.new()
+		account.text = "Konto …"
+		account.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		account.pressed.connect(_open_account.bind(account))
+		row.add_child(account)
 	var close := Button.new()
 	close.text = "Fertig"
 	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -127,6 +134,19 @@ func _open_keybinds() -> void:
 	panel.closed.connect(func() -> void:
 		visible = true
 		_keys_button.grab_focus())
+	add_sibling(panel)
+
+
+## Konto-Fenster statt dieses Fensters zeigen; nach Abmelden/Löschen schließt auch dieses.
+func _open_account(button: Button) -> void:
+	var panel := AccountSettingsPanel.new()
+	visible = false
+	panel.closed.connect(func() -> void:
+		if not Account.is_logged_in():
+			_close()
+			return
+		visible = true
+		button.grab_focus())
 	add_sibling(panel)
 
 

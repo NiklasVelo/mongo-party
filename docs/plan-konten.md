@@ -341,7 +341,7 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 - Abweichung: Ausrollen über `account_service/deploy/deploy.sh` als normaler Benutzer statt über
   `tools/server_update.sh` (läuft als root für den Spielserver). Automatische Updates erst mit dem Release.
 
-### Etappe 3: Anmeldung im Spiel
+### Etappe 3: Anmeldung im Spiel ✅
 - Autoload `Account` (HTTP mit TLS, `user://konto.json`, `--accounts-url`).
 - Fenster: Anmelden, Registrieren, Kontonummer nach Registrierung (Kopieren, „Notieren!“),
   Pflicht-Passwortwechsel nach Admin-Reset.
@@ -349,6 +349,11 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 - Hauptmenü zeigt den Anzeigenamen statt des Namensfelds (nur mit `--accounts-url`).
 - **Fertig, wenn:** Screenshots aller Fenster inkl. Fehlermeldungen (falsches Passwort, Name vergeben,
   Dienst nicht erreichbar); Neustart des Spiels bleibt angemeldet.
+- Umgesetzt: Autoload `Account` (`core/account/account_client.gd`), `ui/account_panel.gd` (Anmelden, Neues
+  Konto, Kontonummer, Pflicht-Passwort), `ui/account_settings_panel.gd` (Einstellungen → „Konto …“).
+  `user://konto.json` speichert je Dienst-Adresse (Test- und echter Dienst mischen sich nicht).
+  Läuft die Sitzung ab (z. B. Passwort woanders geändert, Admin-Reset), meldet das Spiel ab und zeigt das
+  Anmeldefenster mit vorausgefüllter Kontonummer.
 
 ### Etappe 4: Beitreten mit Konto
 - `join-ticket` (an die Adresse gebunden), `redeem`, Server-Schlüssel (`server-neu`, `--server-key-file`,
