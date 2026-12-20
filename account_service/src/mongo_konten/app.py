@@ -1,15 +1,38 @@
 """FastAPI-App des Konto-Dienstes. Start: uvicorn mongo_konten.app:create_app --factory"""
 from __future__ import annotations
 
+import os
+
 from fastapi import FastAPI
 
-from . import API_VERSION, config
+from . import API_VERSION, accounts, api, config, db, errors
+
+# Festes Testkonto für tools/konten_dev.sh (nur Testmodus mit MONGO_KONTEN_SEED=1).
+TEST_ACCOUNT_NUMBER = "1000000000000001"
+TEST_ACCOUNT_PASSWORD = "testtest"
+TEST_ACCOUNT_NAME = "Tester"
+
+
+def _seed_test_account(settings: config.Settings) -> None:
+    conn = db.connect(settings.db_path)
+    try:
+        with db.Tx(conn):
+            if accounts.by_number(conn, TEST_ACCOUNT_NUMBER) is None:
+                account = accounts.create(conn, TEST_ACCOUNT_NAME, TEST_ACCOUNT_PASSWORD)
+                conn.execute("UPDATE accounts SET number = ? WHERE id = ?", (TEST_ACCOUNT_NUMBER, account["id"]))
+    finally:
+        conn.close()
 
 
 def create_app(settings: config.Settings | None = None) -> FastAPI:
     settings = settings or config.load()
-    app = FastAPI(title="Mongo Party Konto-Dienst", version=API_VERSION, docs_url=None, redoc_url=None)
+    db.migrate(settings.db_path)
+    if settings.test_mode and os.environ.get("MONGO_KONTEN_SEED") == "1":
+        _seed_test_account(settings)
+    app = FastAPI(title="Mongo Party Konto-Dienst", version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
+    errors.install(app)
+    app.include_router(api.router)
 
     @app.get(f"/{API_VERSION}/health")
     def health() -> dict:

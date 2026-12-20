@@ -315,13 +315,17 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 - **Fertig, wenn:** `uv run pytest` läuft (leerer Test), Godot-Import zeigt den Ordner nicht, ein Push nur in
   `account_service/` löst keinen Spiel-Build aus.
 
-### Etappe 1: Konto-Dienst Kern
+### Etappe 1: Konto-Dienst Kern ✅
 - SQLite-Schema mit Migrationen; Konten, Sitzungen (90 Tage, verlängernd), argon2id.
 - `register`, `login`, `logout`, `password`, `me` (ohne Fortschritt), `me/name` (3–32 Zeichen, eindeutig,
   1×/Woche), `DELETE /v1/me`.
 - Schutz: 10 Registrierungen je IP und Tag, Login-Bremse je IP + Konto, nie ganz sperren.
 - Admin-CLI: `liste`, `passwort-reset`, `sperren`/`entsperren`, `name`, `registrierung-frei IP`.
 - **Fertig, wenn:** pytest grün (Register, Login, Bremse, Namen, Löschen, Reset); curl-Ablauf als Beleg.
+- Umgesetzt (Annahmen): Die Registrierung zählt nicht als Namensänderung (erste Änderung sofort möglich).
+  Gelöschte Konten bleiben als Grabstein (`status = deleted`, ohne Name und Passwort), damit die Nummer nie
+  neu vergeben wird. Einmal-Passwort beim Admin-Reset im Format `3f9a-0c1e-77d2`. Testkonto in
+  `tools/konten_dev.sh`: `1000 0000 0000 0001` / `testtest`.
 
 ### Etappe 2: Betrieb (braucht Joshs OK für Caddy/DNS)
 - `systemd --user`-Dienst (`Restart=always`), Caddy-Eintrag `konten.halluzinator.de`, DNS prüfen.

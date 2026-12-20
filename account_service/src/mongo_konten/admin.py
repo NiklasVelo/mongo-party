@@ -1,0 +1,113 @@
+"""Admin-Werkzeug (auf dem Server, direkt auf der Datenbank).
+
+  uv run mongo-konten liste [SUCHE]
+  uv run mongo-konten passwort-reset NUMMER
+  uv run mongo-konten sperren NUMMER | entsperren NUMMER
+  uv run mongo-konten name NUMMER NEUER_NAME
+  uv run mongo-konten registrierung-frei IP [STUNDEN]     (Standard 24)
+
+Datenbank: MONGO_KONTEN_DB oder ~/.local/share/mongo-konten/konten.db.
+"""
+from __future__ import annotations
+
+import sys
+from datetime import datetime
+
+from . import accounts, config, db, security
+
+
+def _fmt_time(t: int | None) -> str:
+    return datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M") if t else "–"
+
+
+def _account(conn, raw: str):
+    number = security.normalize_number(raw)
+    account = accounts.by_number(conn, number) if number else None
+    if account is None:
+        raise SystemExit(f"Kein Konto mit der Nummer {raw}.")
+    return account
+
+
+def cmd_liste(conn, args: list[str]) -> None:
+    search = " ".join(args).strip()
+    rows = conn.execute(
+        "SELECT * FROM accounts WHERE status != 'deleted' AND (? = '' OR name_key LIKE ? OR number LIKE ?) ORDER BY id",
+        (search, f"%{security.name_key(search)}%", f"%{search.replace(' ', '')}%"),
+    ).fetchall()
+    for r in rows:
+        flag = "" if r["status"] == "active" else f"  [{r['status']}]"
+        print(f"{security.format_number(r['number'])}  {r['display_name']:<32}  letzter Login {_fmt_time(r['last_login_at'])}{flag}")
+    print(f"{len(rows)} Konto/Konten")
+
+
+def cmd_passwort_reset(conn, args: list[str]) -> None:
+    with db.Tx(conn):
+        account = _account(conn, " ".join(args))
+        temp = accounts.admin_reset_password(conn, account)
+    print(f"Neues Einmal-Passwort für {account['display_name']}: {temp}")
+    print("Der Spieler muss beim nächsten Anmelden ein eigenes Passwort wählen. Alle Sitzungen sind beendet.")
+
+
+def _set_status(conn, args: list[str], status: str) -> None:
+    with db.Tx(conn):
+        account = _account(conn, " ".join(args))
+        if account["status"] == "deleted":
+            raise SystemExit("Das Konto ist gelöscht.")
+        conn.execute("UPDATE accounts SET status = ? WHERE id = ?", (status, account["id"]))
+        if status == "banned":
+            accounts.end_sessions(conn, account["id"])
+        db.audit(conn, "admin", status, account["number"])
+    print(f"{account['display_name']}: {'gesperrt' if status == 'banned' else 'entsperrt'}.")
+
+
+def cmd_name(conn, args: list[str]) -> None:
+    if len(args) < 2:
+        raise SystemExit("Aufruf: name NUMMER NEUER_NAME")
+    with db.Tx(conn):
+        account = _account(conn, args[0])
+        name = accounts.rename(conn, account, " ".join(args[1:]), by_admin=True)
+    print(f"Name geändert: {account['display_name']} → {name}")
+
+
+def cmd_registrierung_frei(conn, args: list[str]) -> None:
+    if not args:
+        raise SystemExit("Aufruf: registrierung-frei IP [STUNDEN]")
+    hours = int(args[1]) if len(args) > 1 else 24
+    until = db.now() + hours * 3600
+    with db.Tx(conn):
+        conn.execute("INSERT OR REPLACE INTO register_allow (ip, until_at) VALUES (?, ?)", (args[0], until))
+        db.audit(conn, "admin", "register_allow", f"{hours} h")
+    print(f"{args[0]} darf bis {_fmt_time(until)} beliebig viele Konten anlegen.")
+
+
+COMMANDS = {
+    "liste": cmd_liste,
+    "passwort-reset": cmd_passwort_reset,
+    "sperren": lambda c, a: _set_status(c, a, "banned"),
+    "entsperren": lambda c, a: _set_status(c, a, "active"),
+    "name": cmd_name,
+    "registrierung-frei": cmd_registrierung_frei,
+}
+
+
+def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] not in COMMANDS:
+        print(__doc__)
+        raise SystemExit(0 if not argv else 2)
+    settings = config.load()
+    db.migrate(settings.db_path)
+    conn = db.connect(settings.db_path)
+    try:
+        COMMANDS[argv[0]](conn, argv[1:])
+    except Exception as exc:  # ApiError & Co. als lesbare Meldung
+        message = getattr(exc, "message", None)
+        if message:
+            raise SystemExit(message)
+        raise
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    main()
