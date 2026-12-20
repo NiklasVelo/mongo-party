@@ -4,3 +4,8 @@
 
 # Exportierte Builds
 build/
+
+# Konto-Dienst (Python)
+account_service/.venv/
+account_service/**/__pycache__/
+account_service/.pytest_cache/

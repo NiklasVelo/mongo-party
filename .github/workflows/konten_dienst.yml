@@ -1,0 +1,28 @@
+# Tests des Konto-Dienstes (account_service/, docs/plan-konten.md). Läuft nur, wenn sich der Dienst
+# oder die gemeinsamen Daten (assets/) ändern. Baut und veröffentlicht nichts.
+name: Konto-Dienst
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths: ["account_service/**", "assets/**", ".github/workflows/konten_dienst.yml"]
+  push:
+    branches: [dev]
+    paths: ["account_service/**", "assets/**", ".github/workflows/konten_dienst.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: pytest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: account_service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Tests
+        run: uv run pytest -q

@@ -12,7 +12,7 @@ name: Experimenteller Build
 on:
   push:
     branches: [dev]
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "account_service/**", ".github/workflows/konten_dienst.yml"]
   workflow_dispatch:
 
 permissions:

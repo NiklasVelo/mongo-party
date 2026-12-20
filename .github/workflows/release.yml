@@ -9,7 +9,7 @@ name: Spiel-Release
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "account_service/**", ".github/workflows/konten_dienst.yml"]
 
 permissions:
   contents: write

@@ -305,10 +305,13 @@ Bis Etappe 4 läuft das **alte System weiter** (Spieler-ID, `spieler.json`). So 
 experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin nur mit
 `--accounts-url …` aktiv, ohne diese Option verhält sich das Spiel wie heute.
 
-### Etappe 0: Repo vorbereiten
+### Etappe 0: Repo vorbereiten ✅
 - `account_service/` (Gerüst, `pyproject.toml`, `uv`, `.gdignore`), `.gitignore` ergänzen.
 - `account_service/**` in `paths-ignore` von `release.yml` und `experimental.yml`; pytest-Job in `pruefung.yml`.
-- `tools/konten_dev.sh`: Dienst lokal im Testmodus (Temp-DB, Testkonto, Rate-Limits aus).
+- `tools/konten_dev.sh`: Dienst lokal im Testmodus (Temp-DB, Rate-Limits aus). Das feste Testkonto kommt in
+  Etappe 1 dazu (vorher gibt es keine Konten).
+- Erledigt: Tests in eigenem Workflow `konten_dienst.yml` (statt in `pruefung.yml`), weil er nur bei
+  Änderungen an `account_service/**` oder `assets/**` laufen soll.
 - **Fertig, wenn:** `uv run pytest` läuft (leerer Test), Godot-Import zeigt den Ordner nicht, ein Push nur in
   `account_service/` löst keinen Spiel-Build aus.
 
