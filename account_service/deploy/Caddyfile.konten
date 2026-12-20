@@ -1,0 +1,26 @@
+# Block in /etc/caddy/Caddyfile (Kopie zur Doku; aktiv ist die Datei auf dem Server).
+konten.halluzinator.de {
+	# Zugriffslog ohne Query-String, Cookies und Auth-Header (Tokens stehen nur im Header)
+	log {
+		output file /var/log/caddy/konten.halluzinator.de.access.log {
+			roll_size 20MiB
+			roll_keep 5
+			roll_keep_for 720h
+		}
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.*$ ""
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>X-Server-Key delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+	request_body {
+		max_size 256KB
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8791
+}

@@ -5,13 +5,16 @@
   uv run mongo-konten sperren NUMMER | entsperren NUMMER
   uv run mongo-konten name NUMMER NEUER_NAME
   uv run mongo-konten registrierung-frei IP [STUNDEN]     (Standard 24)
+  uv run mongo-konten sichern ZIELORDNER [ANZAHL]         (Standard 14 Stände behalten)
 
 Datenbank: MONGO_KONTEN_DB oder ~/.local/share/mongo-konten/konten.db.
 """
 from __future__ import annotations
 
+import sqlite3
 import sys
 from datetime import datetime
+from pathlib import Path
 
 from . import accounts, config, db, security
 
@@ -80,6 +83,26 @@ def cmd_registrierung_frei(conn, args: list[str]) -> None:
     print(f"{args[0]} darf bis {_fmt_time(until)} beliebig viele Konten anlegen.")
 
 
+def cmd_sichern(conn, args: list[str]) -> None:
+    """Konsistente Kopie per SQLite-Backup-API (auch während der Dienst läuft), alte Stände löschen."""
+    if not args:
+        raise SystemExit("Aufruf: sichern ZIELORDNER [ANZAHL]")
+    target = Path(args[0]).expanduser()
+    keep = int(args[1]) if len(args) > 1 else 14
+    target.mkdir(parents=True, exist_ok=True)
+    file = target / f"konten-{datetime.fromtimestamp(db.now()).strftime('%Y%m%d-%H%M%S')}.db"
+    out = sqlite3.connect(file)
+    try:
+        conn.backup(out)
+    finally:
+        out.close()
+    file.chmod(0o600)
+    old = sorted(target.glob("konten-*.db"))[:-keep]
+    for f in old:
+        f.unlink()
+    print(f"Gesichert: {file} ({file.stat().st_size // 1024} KB), {len(old)} alte Stände gelöscht.")
+
+
 COMMANDS = {
     "liste": cmd_liste,
     "passwort-reset": cmd_passwort_reset,
@@ -87,6 +110,7 @@ COMMANDS = {
     "entsperren": lambda c, a: _set_status(c, a, "active"),
     "name": cmd_name,
     "registrierung-frei": cmd_registrierung_frei,
+    "sichern": cmd_sichern,
 }
 
 

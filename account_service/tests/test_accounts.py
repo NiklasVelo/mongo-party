@@ -214,3 +214,16 @@ def test_errors_are_german_json(client):
     assert r.status_code == 401 and r.json() == {"error": "not_logged_in", "message": "Bitte neu anmelden."}
     r = client.post("/v1/login", json={"nope": 1})
     assert r.status_code == 422 and r.json()["error"] == "invalid"
+
+
+def test_admin_backup_keeps_n(client, register, tmp_path, monkeypatch, clock):
+    register()
+    monkeypatch.setenv("MONGO_KONTEN_DB", str(tmp_path / "konten.db"))
+    target = tmp_path / "sicherung"
+    for _ in range(4):
+        admin.main(["sichern", str(target), "3"])
+        clock.advance(86400)
+    files = sorted(target.glob("konten-*.db"))
+    assert len(files) == 3
+    copy = sqlite3.connect(files[-1])
+    assert copy.execute("SELECT COUNT(*) FROM accounts").fetchone()[0] == 1

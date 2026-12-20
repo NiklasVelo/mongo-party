@@ -1,0 +1,10 @@
+# Tägliche Sicherung der Konto-Datenbank (14 Stände), optional Kopie weg von der Maschine.
+[Unit]
+Description=Mongo Party Konto-Dienst: Sicherung
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/mongo-konten/app/account_service
+EnvironmentFile=-%h/.config/mongo-konten/env
+ExecStart=%h/mongo-konten/app/account_service/deploy/backup.sh
+Nice=10

@@ -1,0 +1,18 @@
+# Konto-Dienst (systemd --user). Installiert von deploy/deploy.sh nach ~/.config/systemd/user/.
+[Unit]
+Description=Mongo Party Konto-Dienst (konten.halluzinator.de)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/mongo-konten/app/account_service
+EnvironmentFile=-%h/.config/mongo-konten/env
+ExecStart=%h/mongo-konten/app/account_service/.venv/bin/uvicorn mongo_konten.app:create_app --factory --host 127.0.0.1 --port 8791 --no-server-header
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=%h/.local/share/mongo-konten %h/mongo-konten/sicherung
+
+[Install]
+WantedBy=default.target
