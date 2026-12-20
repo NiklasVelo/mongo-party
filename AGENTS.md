@@ -168,7 +168,7 @@ Ideen für neue Modi stehen in `TODO.md`. **Erst umsetzen, wenn der Nutzer es au
 Umbau auf Konten (Kontonummer + Passwort, zentraler Konto-Dienst): [`docs/plan-konten.md`](docs/plan-konten.md).
 Entscheidungen stehen fest; Aufgaben dort der Reihe nach abarbeiten, **erst wenn der Nutzer den Start sagt**.
 
-Plan für bezahlte Kosmetik (Konten, Repo privat, Lizenz, Zahlungsanbieter):
+Plan für bezahlte Kosmetik (Repo privat, Lizenz, Zahlungsanbieter; baut auf dem Konto-Plan auf):
 [`docs/monetizing-plan.md`](docs/monetizing-plan.md). **Nicht starten, auch keine Vorarbeiten,
 außer der Nutzer verlangt es ausdrücklich.** Die Ausarbeitung steht noch aus.
 

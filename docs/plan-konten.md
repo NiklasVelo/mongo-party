@@ -33,17 +33,25 @@ und Hosts prüfen nur noch Tickets beim Dienst; **nur offizielle Server** dürfe
  ───────────────────                 ───────────────────────────────          ─────────────────────────────
  1. Registrieren/Login  ──HTTPS──▶   /v1/register, /v1/login
                          ◀──────     Sitzungs-Token (90 Tage)
- 2. Hauptmenü: Profil,  ──HTTPS──▶   /v1/me, /v1/me/equipped
-    Garderobe, Pass
+ 2. Hauptmenü: Profil,  ──HTTPS──▶   /v1/me, /v1/me/equipped,
+    Garderobe, Pass,                 /v1/shop, /v1/shop/buy, /v1/pass
+    Shop (ohne Server!)
  3. Beitreten:          ──HTTPS──▶   /v1/join-ticket
                          ◀──────     Ticket (60 s, einmalig)
     ENet-Verbindung     ──────────────────────────────────────────────────▶  Versionsprüfung,
     + Ticket statt RSA-Unterschrift                                           dann Ticket einlösen:
                                      /v1/tickets/redeem  ◀──HTTPS──────────   (jeder Server/Host)
                                      Konto, Name, Fortschritt ──────────────▶
- 4. Nach jeder Runde                 /v1/server/progress ◀──HTTPS──────────   nur offizielle Server
-                                     (Server-Schlüssel)                       (Host: nichts schreiben)
+ 4. Nach jeder Runde                 /v1/server/results  ◀──HTTPS──────────   nur offizielle Server
+                                     Dienst rechnet EP, Zähler,               melden nur Ergebnisse
+                                     Freischaltungen, Münzen                  (Host: nichts melden)
 ```
+
+**Grundsatz: Der Konto-Dienst ist die einzige Autorität** über Konto, Besitz, Battle Pass, Münzen,
+Shop, Getragenes und Rekorde. Er funktioniert **ohne laufenden Spielserver** (Hauptmenü: Garderobe,
+Pass ansehen, im Shop kaufen). Spielserver rechnen **nichts** mehr am Fortschritt; offizielle Server
+melden nur, *was in der Runde passiert ist*. So gibt es keine Schreibkonflikte zwischen Shop-Käufen im
+Menü und Runden auf dem Server.
 
 Die ENet-Verbindung bleibt **unverschlüsselt**. Darüber läuft nur das Ticket: einmal gültig, 60 s,
 wertlos nach dem Einlösen. Passwort und Sitzungs-Token gehen nie über ENet.
@@ -73,8 +81,12 @@ sessions      id PK, account_id FK, token_hash TEXT UNIQUE (SHA-256), created_at
               last_used_at, device TEXT (kurzer Hinweis, z. B. "Windows")
 join_tickets  ticket_hash PK, account_id FK, expires_at, used_at, redeemed_by TEXT
 servers       id PK, name TEXT, key_hash TEXT UNIQUE, official INTEGER, created_at, last_seen_at
-progress      account_id PK FK, data TEXT (JSON, Aufbau wie heute CosmeticStats inkl. "pass"),
-              rev INTEGER (für Schreibkonflikte), updated_at
+progress      account_id PK FK, data TEXT (JSON, Aufbau wie heute CosmeticStats inkl. "pass"), updated_at
+results       id PK, server_id FK, round_key TEXT, account_id FK, payload TEXT, applied_at
+              UNIQUE(server_id, round_key, account_id)   (jede Runde zählt genau einmal)
+coin_ledger   id PK, account_id FK, delta INTEGER, reason ('pass'|'shop'|'admin'|'refund'), ref, at
+purchases     id PK, account_id FK, item TEXT, price INTEGER, currency ('coins'|später 'eur'), at, refunded_at
+records       board TEXT, account_id FK, value, meta TEXT, at   (Aufbau wie core/highscores.gd)
 register_log  ip TEXT, created_at                 (Rate-Limit Registrierung)
 login_fail    key TEXT (Konto bzw. IP), count, window_start   (Login-Bremse)
 audit         id, at, actor ('admin'|server-id|account-id), action, detail
@@ -99,22 +111,55 @@ Client (mit `Authorization: Bearer <Sitzungs-Token>`, außer Register/Login):
 | GET | `/v1/me` | Kontonummer, Name, Fortschritt (`progress.data`) fürs Hauptmenü |
 | PUT | `/v1/me/name` | Anzeigenamen ändern (eindeutig, 1× pro 7 Tage) |
 | PUT | `/v1/me/equipped` | Getragenes ändern; der Dienst nimmt nur Kennungen aus `unlocked` bzw. Startstücke |
+| GET | `/v1/pass` | Stufe, EP, Münzen, Belohnungen je Stufe (fürs Battle-Pass-Fenster) |
+| GET | `/v1/shop` | Angebot: Stücke mit `source: shop` und Preis, „schon im Besitz“ markiert |
+| POST | `/v1/shop/buy` | `{item, price}` → neuer Münzstand; Preis muss zum Angebot passen (gegen veraltete Anzeige) |
+| GET | `/v1/records` | Rekorde (öffentlich lesbar) |
 | POST | `/v1/join-ticket` | `{server: "host:port"}` → `{ticket, expires_in: 60}` |
 
 Spielserver:
 
 | Methode | Pfad | Wer | Zweck |
 |---|---|---|---|
-| POST | `/v1/tickets/redeem` | jeder Server/Host | `{ticket, server}` → `{account_number, display_name, progress, rev, official_server}`; Ticket danach verbraucht |
-| PUT | `/v1/server/progress/{account_number}` | nur `X-Server-Key` eines offiziellen Servers | `{data, rev}` → neues `rev`; bei falschem `rev` **409** (Server lädt neu und zählt erneut) |
-| GET | `/v1/server/progress/{account_number}` | nur offizielle Server | aktueller Stand (nach 409) |
+| POST | `/v1/tickets/redeem` | jeder Server/Host | `{ticket, server}` → `{account_number, display_name, equipped, unlocked, official_server}`; Ticket danach verbraucht |
+| POST | `/v1/server/results` | nur `X-Server-Key` eines offiziellen Servers | Rundenergebnis (siehe unten) → je Spieler `fresh` (neu Freigeschaltetes, neue Pass-Stufen) |
+| POST | `/v1/server/events` | nur offizielle Server | Einzelzähler während der Runde, z. B. `tung_hits` |
+| POST | `/v1/server/records` | nur offizielle Server | Rekord-Meldungen (`report_record` / `report_board`) |
+| POST | `/v1/server/presence` | jeder Server/Host | Herzschlag: wer ist gerade verbunden (eine Verbindung je Konto) |
+| GET | `/v1/server/worn/{account_number}` | jeder Server/Host | aktuelles Getragenes (wenn jemand im Menü umzieht, während er verbunden ist) |
+
+**Rundenergebnis** (`/v1/server/results`):
+`{round_key, minigame, team_round, seconds, match_end, players: [{account_number, place, points, won, last}]}`.
+`round_key` ist eindeutig je Runde (Server-Startzeit + Rundennummer). Der Dienst wendet es genau einmal an
+(Tabelle `results`); ein erneutes Senden nach Netzfehler schadet also nicht.
 
 Allgemein: `/v1/health`; Fehler als `{error: "<code>", message: "<deutscher Text fürs Spiel>"}`;
 Größenlimit der Fortschritts-JSON (z. B. 64 KB); strikte Schema-Prüfung mit Pydantic.
 
-**Wer rechnet Freischaltungen?** Wie heute der **Spielserver** mit dem vorhandenen GDScript
-(`CosmeticStats`, Battle Pass). Der Dienst speichert nur das geprüfte Dokument. So wird keine
-Spiellogik in Python doppelt gebaut. Der Dienst prüft nur Form, Größe und dass Zähler nicht sinken.
+**Wer rechnet Freischaltungen?** Der **Dienst**. Die Regeln aus `core/cosmetics/cosmetic_stats.gd`
+(~220 Zeilen) und `core/battle_pass/battle_pass.gd` (~180 Zeilen) werden nach Python portiert
+(`account_service/rules/`). Danach rechnet GDScript nichts mehr am Fortschritt, der Client zeigt nur an.
+Damit Python und Spiel dieselben Daten kennen:
+- Der Dienst liest **dieselben Dateien** aus dem Repo: `assets/kosmetik/*.json` (Bedingungen, Quelle,
+  Preis) und eine neue `assets/battle_pass.json` (Stufen, EP-Werte, Belohnungen; heute Konstanten in
+  `battle_pass.gd`, werden dorthin verschoben, GDScript liest sie für die Anzeige).
+- Der Dienst wird **mit jedem Release** aus demselben Commit aktualisiert (`tools/server_update.sh` um
+  den Dienst erweitern). Kennt er eine Kennung nicht, ignoriert er sie statt zu fehlen.
+- Gleiche Testfälle für beide Seiten: `account_service/tests/test_rules.py` übernimmt die Fälle aus
+  `tools/kosmetik_test.gd` und `tools/battle_pass_test.gd`.
+
+### Shop
+
+- Angebot = alle Stücke mit `"source": "shop"`. Neues Feld **`price`** (Mongo-Münzen) in der Kosmetik-JSON,
+  Pflicht für `shop`; `kosmetik_pruefen.py` prüft es. Richtwerte nach `rarity` (Vorschlag: gewöhnlich 150,
+  selten 300, episch 600, legendär 1200).
+- Kauf: Münzen abziehen (`coin_ledger`), Stück nach `unlocked`, in **einer** SQLite-Transaktion. Doppelter
+  Kauf wird abgelehnt.
+- Das bisherige Ersatz-`unlock` von Shop-Stücken (z. B. „15 Runden“) fällt dann weg: Shop-Stücke gibt es
+  nur noch im Shop.
+- Shop-Fenster im Hauptmenü (`ui/shop_panel.gd`), Aufbau wie die Garderobe (Karten mit Preis, Anprobe).
+- Später Echtgeld (`docs/monetizing-plan.md`): Münzpakete oder Stücke über einen Zahlungsanbieter,
+  Webhook an denselben Dienst, schreibt in `coin_ledger` / `purchases`.
 
 ### Sicherheit
 
@@ -180,12 +225,16 @@ setzt zurück, schickt das Einmal-Passwort → Spieler muss beim nächsten Login
 - `get_uid(peer_id)` wird zu `get_account(peer_id)` (Kontonummer). Im Spiel gilt weiter `peer_id`.
 - Der Anzeigename kommt **vom Dienst**, nicht vom Client.
 - **Eine Verbindung je Konto:** ein zweiter Beitritt wird abgelehnt (siehe „Weitere Entscheidungen“).
-- `PlayerStore` (`spieler.json`) wird ersetzt durch `AccountProgress` (`core/account/account_progress.gd`):
-  - beim Beitreten Fortschritt + `rev` aus dem Ticket übernehmen,
-  - nach jeder gewerteten Runde wie heute zählen (`CosmeticStats`), dann `PUT /v1/server/progress`
-    (nur wenn offizieller Server, also `--server-key-file` gesetzt und vom Dienst bestätigt),
-  - bei 409: Stand neu holen, Zählung der letzten Runde erneut anwenden (`last_round` verhindert Doppelzählung),
-  - Schreibfehler (Dienst weg): in einer Warteschlange halten und erneut versuchen; nie das Spiel blockieren.
+- `PlayerStore` (`spieler.json`) und das Zählen in `PlayerProfiles` werden ersetzt durch
+  `AccountReporter` (`core/account/account_reporter.gd`):
+  - beim Beitreten Getragenes/Freigeschaltetes aus dem Ticket übernehmen (nur zum Anzeigen und Prüfen),
+  - nach jeder gewerteten Runde das **Rundenergebnis** an `/v1/server/results` schicken (nur wenn offizieller
+    Server, also `--server-key-file` gesetzt und vom Dienst bestätigt); die Antwort `fresh` an die Spieler
+    weitergeben (Meldung „Neu freigeschaltet“ wie heute),
+  - Sendefehler (Dienst weg): in einer Warteschlange halten (auch auf Platte, `user://ausstehend.json`) und
+    erneut senden; `round_key` verhindert Doppelzählung; nie das Spiel blockieren.
+- Zieht ein Spieler im Hauptmenü um, während er verbunden ist: Client sagt dem Server „neu laden“, Server holt
+  `/v1/server/worn/…` und verteilt es an alle.
 - **Host-Modus und nicht offizielle Server:** lesen Fortschritt (Getragenes wird angezeigt), zählen nichts.
   Hinweis in der Lobby: „Inoffizieller Server: Runden zählen nicht für Fortschritt.“
 - **Rekorde** (`core/highscores.gd`): zentral über den Dienst (siehe „Weitere Entscheidungen“).
@@ -197,12 +246,13 @@ setzt zurück, schickt das Einmal-Passwort → Spieler muss beim nächsten Login
 - Für Netztests: `--accounts-url http://127.0.0.1:PORT` und ein Testmodus des Dienstes
   (`MONGO_KONTEN_TEST=1`: frische Temp-DB, Rate-Limits aus). `tools/test_run.sh` startet ihn mit.
 - `--with-uid` wird zu `--test-account` (legt im Testdienst ein Konto an).
-- Dienst: `pytest` in `account_service/tests/` (Register, Login, Bremse, Tickets, 409, Rechte).
+- Dienst: `pytest` in `account_service/tests/` (Register, Login, Bremse, Tickets, Regeln, Einmal-Anwendung, Shop, Rechte).
 
 ## Was wegfällt
 
 `core/player_identity.gd`, `spieler_schluessel.pem`, Challenge/Unterschrift in `network_manager.gd`,
-`core/player_store.gd` (`spieler.json`, Aliase, Übernahme-Fenster), `_rpc_import`/`send_import`,
+`core/player_store.gd` (`spieler.json`, Aliase, Übernahme-Fenster), Zähl-Logik in `CosmeticStats`/`BattlePass`
+(bleibt nur als Anzeige-Hilfe), `rekorde.json`, `_rpc_import`/`send_import`,
 `user://kosmetik.json`-Übernahme, `tools/server_spieler.sh`, `core/player_admin.gd`,
 `tools/spieler_test.tscn` und `tools/spieler_lauf.sh` (durch neue Tests ersetzt).
 Doku: Abschnitt „Spieler-ID und Fortschritt auf dem Server“ in `docs/kosmetik.md` neu schreiben,
@@ -219,15 +269,20 @@ und der offizielle Server seinen Schlüssel haben. Patchnotes ohne Minispiel-Nam
 
 - [ ] 1. `account_service/`: Gerüst (FastAPI, SQLite-Schema mit Migrationen, Konfiguration per Umgebung),
       Register/Login/Logout/Passwort/`me`/Name, argon2id, Rate-Limit, Login-Bremse, pytest.
-- [ ] 2. Tickets (`join-ticket`, `redeem`), Server-Schlüssel, Fortschritt lesen/schreiben mit `rev`, pytest.
+- [ ] 2. Tickets (`join-ticket`, `redeem`), Server-Schlüssel, Anwesenheit, pytest.
+- [ ] 2b. Regeln nach Python: `assets/battle_pass.json` herauslösen, `rules/` (Zähler, Bedingungen, EP,
+      Stufen, Münzen), `/v1/server/results` + `events` mit Einmal-Anwendung, `/v1/me`, `/v1/pass`, pytest mit
+      den Fällen aus `kosmetik_test.gd`/`battle_pass_test.gd`.
+- [ ] 2c. Shop: `price` in Kosmetik-JSON + `kosmetik_pruefen.py`, `/v1/shop`, `/v1/shop/buy`, Münz-Buchungen, pytest.
 - [ ] 3. Admin-CLI (`mongo-konten …`), pytest für Reset/Sperren/Server anlegen.
 - [ ] 4. Betrieb: `systemd --user`-Dienst, Caddy-Eintrag `konten.halluzinator.de`, DNS prüfen,
       Sicherungs-Timer. Erst nach OK von Josh (Caddy/DNS sind Systemänderungen).
 - [ ] 5. Godot: Autoload `Account` (HTTP, Token-Datei, `--accounts-url`), Anmelde-/Registrier-Fenster,
       Kontonummer-Anzeige, Passwortwechsel-Pflicht. Screenshots aller Fenster.
 - [ ] 6. Godot: Beitreten mit Ticket; Server löst ein; Anzeigename vom Dienst; eine Verbindung je Konto.
-- [ ] 7. Godot: `AccountProgress` statt `PlayerStore`; Schreiben nur als offizieller Server; Warteschlange
-      bei Ausfall; Hinweis „inoffizieller Server“; Garderobe/Battle Pass im Menü über die API.
+- [ ] 7. Godot: `AccountReporter` statt `PlayerStore`/Zählen; Melden nur als offizieller Server; Warteschlange
+      bei Ausfall; Hinweis „inoffizieller Server“; Garderobe und Battle Pass im Menü über die API.
+- [ ] 7a. Godot: Shop-Fenster im Hauptmenü (Karten, Preis, Anprobe, Kaufen, Münzstand). Screenshots.
 - [ ] 7b. Rekorde zentral (API + `core/highscores.gd` umstellen), Anwesenheit/Herzschlag, Konto löschen im Spiel.
 - [ ] 8. Testbots/Testmodus (`--allow-bots`, `--test-account`, Testdienst in `tools/test_run.sh`).
 - [ ] 9. Altes System entfernen (Liste „Was wegfällt“), Doku anpassen.
@@ -258,6 +313,26 @@ und der offizielle Server seinen Schlüssel haben. Patchnotes ohne Minispiel-Nam
   als „gelöschter Spieler“ stehen (Annahme). Kontonummer wird nie neu vergeben, der Name ist sofort wieder frei.
 - **Admin zurücksetzen:** `mongo-konten fortschritt-reset NUMMER` zusätzlich zu `passwort-reset`.
 
+## Aufwand (Schätzung)
+
+| Teil | Umfang |
+|---|---|
+| Dienst: Konten, Sitzungen, Tickets, Anwesenheit, Admin-CLI | ~900 Zeilen Python + ~500 Tests |
+| Dienst: Regeln portiert, Ergebnisse, Pass, Rekorde | ~700 Zeilen + ~400 Tests |
+| Dienst: Shop + Münzbuch | ~250 Zeilen + Tests |
+| Betrieb: systemd, Caddy, DNS, Sicherung, Update-Skript | klein, braucht Joshs OK |
+| Godot: Konto-Autoload, Anmelde-/Registrier-/Kontofenster | ~700 Zeilen |
+| Godot: Ticket-Join, Reporter, Garderobe/Pass über API, Rekorde | ~800 Zeilen geändert, ~1000 entfernt |
+| Godot: Shop-Fenster | ~400 Zeilen |
+| Testinfrastruktur (Testdienst in Botläufen) und Doku | mittel |
+
+Insgesamt grob **4.000–5.000 Zeilen** neu oder geändert. Als Agent-Arbeit etwa **8–10 Arbeitsblöcke**
+(je ein Aufgabenpunkt mit Screenshots), für einen Menschen eher **2–4 Wochen**. Größte Risiken: Regeln
+in Python und GDScript auseinanderlaufen lassen (deshalb gemeinsame Daten-JSONs und gleiche Testfälle),
+asynchrone HTTP-Aufrufe im Server-Ablauf, Botläufe brauchen künftig den Testdienst.
+
 ## Offene Punkte
 
-Keine. Kleinere Annahmen stehen im Text (Rekorde gelöschter Konten, 90-s-Herzschlag, Namenstechnik).
+- Shop-Preise (Vorschlag oben) und ob der Shop **alle** Shop-Stücke zeigt oder ein wechselndes Angebot.
+
+Sonst keine. Kleinere Annahmen stehen im Text (Rekorde gelöschter Konten, 90-s-Herzschlag, Namenstechnik).

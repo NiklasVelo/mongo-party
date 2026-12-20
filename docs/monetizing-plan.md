@@ -23,33 +23,29 @@ Grundsätze:
 
 ## 1. Konten
 
-Heute: feste Spieler-ID (UID) pro Rechner aus einem Schlüsselpaar (`core/player_identity.gd`),
-Fortschritt pro Server in `user://spieler.json` (`core/player_store.gd`, `docs/kosmetik.md`).
+**Steht fest und ist eigenständig geplant: [`docs/plan-konten.md`](plan-konten.md).** Der Bezahl-Plan baut
+darauf auf und baut keine eigenen Konten.
 
-Neu:
+Kurz: zentraler Konto-Dienst auf Joshs Server (`konten.halluzinator.de`, FastAPI + SQLite), Anmeldung mit
+16-stelliger Kontonummer und Passwort, keine Gäste (außer Testbots), der gesamte Fortschritt liegt im
+Dienst. Der Dienst ist die einzige Autorität über Besitz, Münzen und Shop; Spielserver melden nur
+Rundenergebnisse. Dort gibt es schon einen Shop mit **Mongo-Münzen** (`coin_ledger`, `purchases`).
 
-- Ein **zentraler Kontodienst** (kleines Backend, z. B. auf dem VPS, mit HTTPS und Datenbank).
-- Anmeldung per E-Mail mit Bestätigungscode oder Link (kein eigenes Passwort-System nötig),
-  wahlweise später auch per Discord.
-- Ein Konto kann **mehrere UIDs** (Rechner) haben. Neuer PC = einloggen und die neue UID
-  verknüpfen; das ersetzt das Umstellen per `server_spieler.sh`.
-- **Gäste** ohne Konto spielen weiter wie heute; sie können nur nichts kaufen.
-- Bestehender Fortschritt (Erfolge, Freischaltungen) wird beim ersten Einloggen übernommen.
-- Datenschutz: nur E-Mail, Anzeigename, verknüpfte UIDs und Käufe speichern.
-  Datenschutzerklärung und Löschmöglichkeit fürs Konto.
+Damit entfallen die früheren Ideen hier (E-Mail-Login, mehrere UIDs je Konto, Gäste, Übernahme alter
+Stände, „Erfolge pro Server“).
 
-Offen: Bleiben Erfolge pro Server, oder wandern sie auch ins Konto?
+Für Echtgeld ändert sich am Konto-Plan zusätzlich:
+- **Datenschutz:** Zahlungsanbieter brauchen meist eine E-Mail für Belege. Die liegt beim Anbieter, nicht im
+  Konto-Dienst; der Dienst speichert nur die Bestell-ID des Anbieters.
+- **Konto löschen** mit Käufen: Kaufbelege muss der Anbieter aufbewahren, der Dienst löscht das Konto trotzdem.
 
 ## 2. Besitz von Käufen
 
-- Der Kontodienst stellt **signierte Besitznachweise** aus: „Konto K besitzt Stück/Pass P“,
-  unterschrieben mit einem eigenen Schlüssel (wie die Release-Signatur des Launchers).
-- Der Spielserver prüft nur die Signatur und zeigt dann die Kosmetik allen anderen.
-- Ein umgebauter Client kann gekaufte Sachen höchstens bei sich selbst anzeigen, nicht bei
-  anderen. Das wird hingenommen.
-- Fremde Server (jeder kann einen betreiben) können Kosmetik selbst freischalten. Das lässt
-  sich nicht verhindern. Bezahlte Stücke werden aber nur **mit gültigem Nachweis** und am
-  besten nur auf dem **offiziellen Server** angezeigt.
+- Gekauftes steht im Konto-Dienst (`purchases`, Münzen im `coin_ledger`), wie Shop-Käufe mit Münzen.
+- Spielserver bekommen Besitz und Getragenes beim Ticket-Einlösen vom Dienst. **Signierte Besitznachweise
+  sind nicht mehr nötig**: Jeder Server (auch fremde und Hosts) fragt den Dienst, ein Client kann nichts
+  vortäuschen.
+- Ein umgebauter Client kann gekaufte Sachen höchstens bei sich selbst anzeigen, nicht bei anderen.
 
 ## 3. Bezahlung über einen externen Anbieter
 
@@ -57,9 +53,10 @@ Offen: Bleiben Erfolge pro Server, oder wandern sie auch ins Konto?
   Rechnungen, Erstattungen, Rückbuchungen). Alternative: Stripe direkt (günstiger, aber mehr
   Pflichten selbst).
 - Ablauf:
-  1. Im Spiel „Kaufen“ → Browser öffnet die Checkout-Seite des Anbieters mit der Konto-ID.
-  2. Anbieter meldet den Kauf per **Webhook** an den Kontodienst (Signatur des Webhooks prüfen).
-  3. Kontodienst trägt den Kauf ein, der Spieler sieht ihn nach Neuverbindung.
+  1. Im Spiel „Kaufen“ → Konto-Dienst legt eine Bestellung an → Browser öffnet die Checkout-Seite des
+     Anbieters mit der Bestell-ID (nie Sitzungs-Token oder Passwort in der URL).
+  2. Anbieter meldet den Kauf per **Webhook** an den Konto-Dienst (Signatur des Webhooks prüfen).
+  3. Konto-Dienst trägt den Kauf ein (`purchases` bzw. Münzen in `coin_ledger`); sichtbar sofort im Menü.
   4. Erstattung oder Rückbuchung per Webhook → Besitz wird wieder entzogen.
 - Im Spiel werden **keine Zahlungsdaten** verarbeitet oder gespeichert.
 - Rechtliches (vorher prüfen lassen): Gewerbe, Impressum, AGB, Widerrufsrecht bei digitalen
@@ -82,17 +79,15 @@ Offen: Bleiben Erfolge pro Server, oder wandern sie auch ins Konto?
 
 ## 5. Reihenfolge (Vorschlag)
 
+0. Voraussetzung: Konto-Umbau aus `docs/plan-konten.md` ist fertig und veröffentlicht (inkl. Münz-Shop).
 1. Lizenz klären und eintragen.
 2. Neuen Weg für Releases/Updates bauen, Launcher umstellen, dann Repo privat.
-3. Kontodienst mit Anmeldung und UID-Verknüpfung (noch ohne Bezahlung).
-4. Besitznachweise und Prüfung im Spielserver, Kosmetik-Fenster zeigt „gekauft“.
-5. Zahlungsanbieter im Testmodus anbinden, Webhooks, Erstattungen.
-6. Rechtstexte, dann erste bezahlte Inhalte (z. B. ein Saison-Pass).
+3. Zahlungsanbieter im Testmodus an den Konto-Dienst anbinden (Bestellungen, Webhooks, Erstattungen).
+4. Rechtstexte, dann erste bezahlte Inhalte (Münzpakete oder Stücke, z. B. ein Saison-Pass).
 
 ## Offene Fragen
 
-- Welcher Anbieter, welche Preise, Saison-Pass oder Einzelstücke (oder beides)?
+- Welcher Anbieter, welche Preise; Echtgeld für Münzpakete, Einzelstücke, Saison-Pass (oder mehreres)?
 - Hat der Pass Stufen, die man durchs Spielen freischaltet (dann ohne Zeitdruck/FOMO)?
-- Wo läuft der Kontodienst, wie wird er abgesichert, und wie laufen Backups?
 - Was passiert mit Inhalten, wenn ein Saison-Pass endet?
 - Wie viel davon dürfen Freunde, die selbst einen Server betreiben?
