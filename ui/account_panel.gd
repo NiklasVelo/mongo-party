@@ -121,9 +121,9 @@ func _build_login() -> void:
 
 
 func _build_register() -> void:
-	_box.add_child(_label("Anzeigename (3 bis 32 Zeichen, sehen alle)"))
+	_box.add_child(_label("Anzeigename (3 bis 16 Zeichen, sehen alle)"))
 	var player_name := _edit("Name")
-	player_name.max_length = 32
+	player_name.max_length = 16
 	_box.add_child(player_name)
 	_box.add_child(_label("Passwort (mindestens 8 Zeichen)"))
 	var password := _edit("Passwort", true)

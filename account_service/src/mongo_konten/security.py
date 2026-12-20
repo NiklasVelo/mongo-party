@@ -11,7 +11,7 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 PASSWORD_MIN = 8
 PASSWORD_MAX = 128
 NAME_MIN = 3
-NAME_MAX = 32
+NAME_MAX = 16  # wie MAX_NAME_LENGTH im Spiel (core/network_manager.gd)
 NUMBER_DIGITS = 16
 
 _hasher = PasswordHasher()  # argon2id mit Standardparametern

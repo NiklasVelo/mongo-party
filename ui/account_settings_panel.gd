@@ -77,7 +77,7 @@ func _build() -> void:
 	_box.add_child(name_row)
 	var name_edit := _edit("Name")
 	name_edit.text = Account.display_name
-	name_edit.max_length = 32
+	name_edit.max_length = 16
 	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_row.add_child(name_edit)
 	var rename := Button.new()

@@ -317,7 +317,7 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 
 ### Etappe 1: Konto-Dienst Kern ✅
 - SQLite-Schema mit Migrationen; Konten, Sitzungen (90 Tage, verlängernd), argon2id.
-- `register`, `login`, `logout`, `password`, `me` (ohne Fortschritt), `me/name` (3–32 Zeichen, eindeutig,
+- `register`, `login`, `logout`, `password`, `me` (ohne Fortschritt), `me/name` (3–16 Zeichen, eindeutig,
   1×/Woche), `DELETE /v1/me`.
 - Schutz: 10 Registrierungen je IP und Tag, Login-Bremse je IP + Konto, nie ganz sperren.
 - Admin-CLI: `liste`, `passwort-reset`, `sperren`/`entsperren`, `name`, `registrierung-frei IP`.
@@ -420,7 +420,7 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 | Rekorde | **Zentral im Konto-Dienst**, nur offizielle Server melden (Etappe 6). |
 | Adresse | **`konten.halluzinator.de`** |
 | Zweites Fenster | Ein zweiter Beitritt mit demselben Konto (auf irgendeinem Server) wird **abgelehnt**: „Dieses Konto spielt schon.“ Die erste Verbindung bleibt. |
-| Anzeigename | **3–32 Zeichen, alles erlaubt, keine Sperrliste.** Technisch nur: Leerzeichen am Rand abschneiden, Steuerzeichen/Zeilenumbrüche entfernen (sonst kaputte Anzeige), eindeutig ohne Groß/Klein. |
+| Anzeigename | **3–16 Zeichen (wie im Spiel; Josh: 16 statt 32), alles erlaubt, keine Sperrliste.** Technisch nur: Leerzeichen am Rand abschneiden, Steuerzeichen/Zeilenumbrüche entfernen (sonst kaputte Anzeige), eindeutig ohne Groß/Klein. |
 | Konto löschen | **Selbst im Spiel** (Einstellungen → „Konto löschen“, Passwort erneut eingeben, Bestätigung). Endgültig. **Zurücksetzen** (Fortschritt oder Passwort) **nur der Admin**. |
 | Offizieller Server | **Dieser Server** (Joshs VPS, auf dem auch der Konto-Dienst läuft). Der Spielserver spricht den Dienst über `http://127.0.0.1:<port>` an. |
 

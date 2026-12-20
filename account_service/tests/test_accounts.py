@@ -39,9 +39,9 @@ def test_name_rules(client, register):
     r = client.post("/v1/register", json={"display_name": "MAXMUSTERMANN", "password": "geheim123"})
     assert r.status_code == 409 and r.json()["error"] == "name_taken"
     assert client.post("/v1/register", json={"display_name": "ab", "password": "geheim123"}).json()["error"] == "bad_name"
-    assert client.post("/v1/register", json={"display_name": "x" * 33, "password": "geheim123"}).json()["error"] == "bad_name"
+    assert client.post("/v1/register", json={"display_name": "x" * 17, "password": "geheim123"}).json()["error"] == "bad_name"
     # alles erlaubt: Emojis, Umlaute, Sonderzeichen
-    assert register(name="Ölfürst 🦆 <script>")["display_name"] == "Ölfürst 🦆 <script>"
+    assert register(name="Ölfürst 🦆 <b>")["display_name"] == "Ölfürst 🦆 <b>"
 
 
 def test_register_limit_per_ip(client, register, tmp_path):
@@ -227,3 +227,7 @@ def test_admin_backup_keeps_n(client, register, tmp_path, monkeypatch, clock):
     assert len(files) == 3
     copy = sqlite3.connect(files[-1])
     assert copy.execute("SELECT COUNT(*) FROM accounts").fetchone()[0] == 1
+
+
+def test_name_max_16(client, register):
+    assert register(name="x" * 16)["display_name"] == "x" * 16
