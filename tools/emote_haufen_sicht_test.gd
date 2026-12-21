@@ -5,7 +5,9 @@ extends Node3D
 ##    Kamera zeigen; verdeckt ist eine Ecke, wenn ein Kasten der Figur (Rumpf, Beine, Arme, Kopf)
 ##    im Weg liegt. Geprüft auf der Lobby-Bühne (Figuren schauen zur Kamera, Kamerapose und
 ##    Figurenplätze wie in ui/party_background.gd), von hinten (Third-Person-Kamera) und von
-##    vorn auf Augenhöhe, jeweils in der Hocke und nach dem Emote.
+##    vorn auf Augenhöhe nach dem Emote (in der Hocke liegt er unter der Figur, dort nur gemessen).
+## 0. Der Haufen liegt direkt unter der hockenden Figur (unter der Hüfte), nicht seitlich versetzt,
+##    in jeder Blickrichtung und auch, wenn der Körper (wie PlayerAvatar) selbst gedreht ist.
 ## 2. Jeder Rechner legt ihn selbst ab: zwei Szenen (wie zwei Clients) mit einer Figur desselben
 ##    Spielers bekommen auf ein Emote übers Netz (NetworkManager.emote_played) beide genau einen
 ##    Haufen an derselben Stelle, die Figur eines anderen Spielers keinen.
@@ -30,8 +32,10 @@ const LOBBY_POSES := [
 ]
 ## So viel vom Haufen muss mindestens zu sehen sein (Anteil der Ecken)
 const MIN_SEEN := 0.5
-## In der Hocke (Figur sitzt noch halb davor, Läufer rennen danach weg) reicht weniger
-const MIN_SEEN_SQUAT := 0.2
+## So weit darf der Haufen (waagerecht) höchstens von der Stelle unter der Hüfte bzw. von den
+## Füßen der Figur weg liegen
+const MAX_FROM_HIP := 0.03
+const MAX_FROM_FEET := 0.3
 const PEER := 4711
 const OTHER_PEER := 4712
 
@@ -40,6 +44,7 @@ var _checks := 0
 
 
 func _ready() -> void:
+	_check_under_figure()
 	_check_after_scene_change()
 	await _check_visibility()
 	await _check_every_client()
@@ -62,8 +67,6 @@ func _check_visibility() -> void:
 		for view: String in views:
 			var squat := _seen(heap, c, views[view])
 			worst[view + " Hocke"] = minf(worst.get(view + " Hocke", 1.0), squat)
-			_check(squat >= MIN_SEEN_SQUAT, "Platz %d, %s, Hocke: nur %d %% des Haufens zu sehen"
-					% [i, view, roundi(squat * 100)])
 		_advance(c, emote.duration - EmoteEffect.HEAP_AT + 0.6)
 		_check(not c.is_emoting(), "Emote endet nicht")
 		for view: String in views:
@@ -112,14 +115,43 @@ func _check_every_client() -> void:
 	await get_tree().process_frame
 
 
+## Der Haufen liegt unter der Hüfte der hockenden Figur, in Figur-Koordinaten immer an derselben
+## Stelle, egal wie Figur und Körper gedreht sind.
+func _check_under_figure() -> void:
+	var emote := EmoteRegistry.get_emote("haufen")
+	var local_spots: Array[Vector3] = []
+	for turn: Array in [[0.0, 0.0], [0.0, 1.1], [0.0, PI], [0.0, -2.3], [1.2, 0.0], [-0.8, 2.6], [PI, 0.5]]:
+		var world := Node3D.new()
+		add_child(world)
+		var c := _figure(world, Vector3(3, 0.4, -2), turn[1])
+		(c.get_parent() as Node3D).rotation.y = turn[0]
+		c.hold_emote_pose(emote, EmoteEffect.HEAP_AT) # Hocke wie beim Ablegen, ohne Ton und Zeitgeber
+		var hip := ((c.get_node("Model/LegL") as Node3D).global_position
+				+ (c.get_node("Model/LegR") as Node3D).global_position) / 2.0
+		var heap := EmoteHeap.drop_under(c, 1)
+		var at := heap.global_position
+		var label := "Körper %.1f, Figur %.1f" % turn
+		_check(Vector2(at.x - hip.x, at.z - hip.z).length() < MAX_FROM_HIP,
+				"%s: Haufen nicht unter der Hüfte (%s, Hüfte %s)" % [label, at, hip])
+		_check(Vector2(at.x - c.global_position.x, at.z - c.global_position.z).length() < MAX_FROM_FEET,
+				"%s: Haufen seitlich neben der Figur (%s, Füße %s)" % [label, at, c.global_position])
+		_check(is_equal_approx(at.y, c.global_position.y), "%s: Haufen nicht am Boden" % label)
+		local_spots.append(c.global_transform.affine_inverse() * at)
+		world.free()
+	for spot in local_spots:
+		_check(spot.distance_to(local_spots[0]) < 0.01,
+				"Haufen liegt je nach Drehung anders zur Figur (%s statt %s)" % [spot, local_spots[0]])
+	print("Haufen in Figur-Koordinaten: ", local_spots[0])
+
+
 func _check_after_scene_change() -> void:
 	var old_scene := Node3D.new()
 	add_child(old_scene)
-	_check(EmoteHeap.drop_behind(_figure(old_scene, Vector3.ZERO, 0.0), 1) != null, "kein Haufen im Minispiel")
+	_check(EmoteHeap.drop_under(_figure(old_scene, Vector3.ZERO, 0.0), 1) != null, "kein Haufen im Minispiel")
 	old_scene.free()
 	var world := Node3D.new()
 	add_child(world)
-	var heap := EmoteHeap.drop_behind(_figure(world, Vector3.ZERO, 0.0), 1)
+	var heap := EmoteHeap.drop_under(_figure(world, Vector3.ZERO, 0.0), 1)
 	_check(heap != null and heap.is_inside_tree(), "nach dem Szenenwechsel erscheint kein Haufen mehr")
 	_check(EmoteHeap.count() == 1, "Liste der Haufen enthält Freigegebene (%d)" % EmoteHeap.count())
 	world.free()
@@ -129,8 +161,8 @@ func _check_spacing() -> void:
 	var world := Node3D.new()
 	add_child(world)
 	var c := _figure(world, Vector3.ZERO, 0.0)
-	var a := EmoteHeap.drop_behind(c, 1)
-	var b := EmoteHeap.drop_behind(c, 2)
+	var a := EmoteHeap.drop_under(c, 1)
+	var b := EmoteHeap.drop_under(c, 2)
 	_check(a != null and b != null and a.global_position.distance_to(b.global_position) >= EmoteHeap.SPACING * 0.9,
 			"zwei Haufen an derselben Stelle liegen ineinander")
 	world.queue_free()
@@ -156,7 +188,7 @@ func _advance(c: Character, seconds: float) -> void:
 
 ## Legt den Haufen gleich (statt nach dem Zeitgeber) und zieht ihn auf volle Größe
 func _drop_now(c: Character) -> Node3D:
-	var heap := EmoteHeap.drop_behind(c, c.get_instance_id())
+	var heap := EmoteHeap.drop_under(c, c.get_instance_id())
 	heap._process(0.5)
 	return heap
 
