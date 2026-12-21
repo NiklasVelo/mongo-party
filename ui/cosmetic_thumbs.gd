@@ -1,13 +1,16 @@
 extends Node
 ## Vorschaubilder der Kosmetiks für das Kosmetik-Fenster: je Stück ein Kopf, der es trägt, in
 ## Farbe und in Grau (gesperrt); bei Kleidung ein Rumpf, der sie trägt; bei Schuhen beide Füße; bei Autos das Auto ohne Fahrer, bei
-## Flugzeugen das Flugzeug ohne Pilot. Jedes Bild wird nur einmal je Programmlauf gezeichnet,
+## Flugzeugen das Flugzeug ohne Pilot; bei Emotes eine Figur mitten in der Bewegung (Emote.thumb).
+## Jedes Bild wird nur einmal je Programmlauf gezeichnet,
 ## eines pro Frame, damit das Öffnen nicht hakt. Ohne Grafik (headless) gibt es keine Bilder.
 
 const CosmeticMesh := preload("res://core/cosmetics/cosmetic_mesh.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
 const Biplane := preload("res://minigames/flieger/biplane.gd")
+const Unlockable := preload("res://core/unlockable.gd")
+const CharacterScene := preload("res://core/character/character.tscn")
 
 const PIXELS := Vector2i(288, 168)
 const HEAD := AABB(Vector3(-0.26, -0.25, -0.34), Vector3(0.52, 0.5, 0.58))
@@ -24,7 +27,7 @@ const STANDARD := "standard/"
 ## Kennung -> [farbig, grau]
 static var _cache: Dictionary = {}
 
-## [Cosmetic oder null, TextureRect, gesperrt, Platz]
+## [Cosmetic, Emote oder null, TextureRect, gesperrt, Platz]
 var _queue: Array[Array] = []
 ## Vielfaches der Bildgröße (für die große Ansicht im Battle Pass)
 var detail := 1
@@ -37,7 +40,7 @@ var _busy := false
 
 ## Trägt das Bild in target ein, sofort oder sobald es gezeichnet ist. cosmetic null = das
 ## Standard-Modell des Platzes slot (Standard-Kart oder Standard-Doppeldecker).
-func fill(target: TextureRect, cosmetic: Cosmetic, locked: bool, slot := Cosmetic.KART_SLOT) -> void:
+func fill(target: TextureRect, cosmetic: Unlockable, locked: bool, slot := Cosmetic.KART_SLOT) -> void:
 	var key := _key(cosmetic, slot)
 	if _cache.has(key):
 		target.texture = _cache[key][1 if locked else 0]
@@ -60,7 +63,7 @@ func _work() -> void:
 		var job: Array = _queue.pop_front()
 		if not is_instance_valid(job[1]):
 			continue
-		var cosmetic: Cosmetic = job[0]
+		var cosmetic: Unlockable = job[0]
 		var key := _key(cosmetic, job[3])
 		if not _cache.has(key):
 			await _render(cosmetic, job[3])
@@ -70,13 +73,18 @@ func _work() -> void:
 	_busy = false
 
 
-func _key(cosmetic: Cosmetic, slot: String) -> String:
+func _key(cosmetic: Unlockable, slot: String) -> String:
 	var key := cosmetic.id if cosmetic else STANDARD + slot
 	return key if detail == 1 else "%dx/%s" % [detail, key]
 
 
-func _render(cosmetic: Cosmetic, slot: String) -> void:
+func _render(cosmetic: Unlockable, slot: String) -> void:
 	var model: Node3D
+	if cosmetic and cosmetic.is_emote():
+		_head.visible = false
+		model = _pose_emote(cosmetic)
+		await _snap(cosmetic, slot, model)
+		return
 	if cosmetic:
 		slot = cosmetic.slot
 	_head.visible = not slot in [Cosmetic.FEET_SLOT, Cosmetic.BODY_SLOT] + Cosmetic.VEHICLE_SLOTS
@@ -90,6 +98,10 @@ func _render(cosmetic: Cosmetic, slot: String) -> void:
 		model = _pose_plane(cosmetic)
 	else:
 		model = _pose_kart(cosmetic)
+	await _snap(cosmetic, slot, model)
+
+
+func _snap(cosmetic: Unlockable, slot: String, model: Node3D) -> void:
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	var image := _viewport.get_texture().get_image()
@@ -99,6 +111,24 @@ func _render(cosmetic: Cosmetic, slot: String) -> void:
 	var gray := image.duplicate() as Image
 	gray.adjust_bcs(0.6, 0.9, 0.0)
 	_cache[_key(cosmetic, slot)] = [ImageTexture.create_from_image(image), ImageTexture.create_from_image(gray)]
+
+
+## Ganze Figur im Augenblick emote.thumb der Bewegung, schräg von vorn (ohne Effekte).
+func _pose_emote(emote: Unlockable) -> Node3D:
+	var figure: Character = CharacterScene.instantiate()
+	_stage.add_child(figure)
+	figure.set_name_visible(false)
+	figure.set_color(Color(0.2, 0.45, 0.95))
+	figure.hold_emote_pose(emote, emote.thumb * emote.duration)
+	figure.process_mode = Node.PROCESS_MODE_DISABLED
+	var box := AABB(Vector3(-0.5, 0.0, -0.3), Vector3(1.0, 1.9, 0.6))
+	for mesh: MeshInstance3D in figure.find_children("*", "MeshInstance3D", true, false):
+		if mesh.is_visible_in_tree() and mesh.mesh:
+			box = box.merge(mesh.global_transform * mesh.mesh.get_aabb())
+	_camera.size = maxf(box.size.y, box.size.x * PIXELS.y / PIXELS.x) * 1.08
+	var center := box.get_center()
+	_camera.look_at_from_position(center + Vector3(-1.4, 0.6, -3.6), center)
+	return figure
 
 
 ## Auto in der Farbe der Vorschaufigur, schräg von vorn.

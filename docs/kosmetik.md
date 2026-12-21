@@ -148,7 +148,8 @@ Runden allein zählen nicht, es müssen mindestens zwei Spieler gewertet werden.
 
 ### Quellen
 
-Jedes Stück hat **genau eine** Quelle (`source`). Was im Shop vorkommen kann, kommt nie in den Battle
+Jedes Stück hat **genau eine** Quelle (`source`). Dasselbe gilt für Emotes ([`docs/emotes.md`](emotes.md),
+„Freischalten und Emote-Rad belegen“; gemeinsamer Code in `core/unlockable.gd`), nur ohne Battle Pass. Was im Shop vorkommen kann, kommt nie in den Battle
 Pass und umgekehrt; was man sich verdienen muss, gibt es in keinem von beiden.
 
 | `source` | Bedeutung | `unlock` dazu |
@@ -390,7 +391,8 @@ aufgesetzte Details).
 ## Konto und Fortschritt
 
 Jeder Spieler hat ein **Konto** (16-stellige Kontonummer und Passwort, beim ersten Start anlegen).
-Erfolge, Freischaltungen, Battle Pass, Münzen und was man trägt liegen zentral im **Konto-Dienst**
+Erfolge, Freischaltungen (Kosmetik und Emotes), Battle Pass, Münzen, was man trägt und die Belegung des
+Emote-Rads liegen zentral im **Konto-Dienst**
 (`https://konten.halluzinator.de`, Code in `account_service/`, Plan: [`plan-konten.md`](plan-konten.md)).
 Auf jedem Rechner einfach anmelden, alles ist da. Kein Schlüssel, keine Datei zum Mitnehmen.
 

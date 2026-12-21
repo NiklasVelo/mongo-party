@@ -10,6 +10,7 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 | `sieg` | von Josh für Mongo Party komponiert (MP3, unverändert) |
 | `zoom` | selbst erzeugt (per Code) |
 | `tung_trommel`, `tung_schlag`, `tung_wurf` | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg) |
+| `demon_shot` (Emote „Demon Shot“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): Glas-Ping, zwei Schlucke, Glas weg, Stichflamme mit Knistern und tiefes Grollen; eigene Synthese, keine fremde Aufnahme |
 | `todesklang` | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): kurzes, tiefer werdendes „Uff“ aus Stimmbandimpulsen und zwei Vokalformanten; eigene Synthese, keine fremde Aufnahme |
 | `repetieren` | Gun reload sounds, CC0, https://opengameart.org/content/gun-reload-sounds |
 | `kar98k_schuss` (Schuss des Kar98k der Sniper-Modi) | „Mauser 98k Shooting“ von Walking.With.Microphones, CC0, https://freesound.org/people/Walking.With.Microphones/sounds/802675/ (Mauser 98k mit Platzpatronen); ab dem Knall 1,7 s, ausgeblendet, Pegel wie `gewehr_1`, WAV, geschnitten mit `tools/kar98k_sounds.gd` |

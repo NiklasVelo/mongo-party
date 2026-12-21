@@ -1,7 +1,9 @@
 extends CanvasLayer
 ## Emote-Rad: T gedrückt halten öffnet es in der Bildmitte, die Maus zeigt auf ein Emote, beim
-## Loslassen von T wird es ausgelöst (Maus in der Mitte = nichts). Mausrad blättert, wenn es
-## mehr als acht Emotes gibt. 1 bis 8 lösen auch ohne Rad direkt aus.
+## Loslassen von T wird es ausgelöst (Maus in der Mitte = nichts). Mausrad blättert, wenn auf der
+## zweiten Seite etwas liegt. 1 bis 8 lösen auch ohne Rad direkt aus (erste Seite).
+## Belegt wird das Rad im Spind (CosmeticProgress.get_emote_wheel): nur freigeschaltete Emotes, je Seite
+## acht Plätze; leere Plätze bleiben als blasse Felder stehen, damit die Tasten zu den Plätzen passen.
 ##
 ## Der Knopf in der Lobby öffnet das Rad zum Klicken: Klick wählt, ESC oder Klick in die Mitte
 ## schließt. Im Minispiel (nur wo info.emotes_while_playing) gibt das Rad die Maus frei, solange
@@ -22,7 +24,7 @@ var _wheel: Control
 var _hint: Label
 var _middle: Label
 var _buttons: Array[Button] = []
-var _styles: Array[StyleBoxFlat] = [] # [normal, markiert]
+var _styles: Array[StyleBoxFlat] = [] # [normal, markiert, leer]
 var _page := 0
 var _hovered := -1
 ## true = mit T geöffnet (Loslassen wählt), false = per Knopf (Klick wählt).
@@ -48,6 +50,11 @@ func _ready() -> void:
 		style.set_border_width_all(6 if state == 1 else 3)
 		style.set_corner_radius_all(int(BUTTON_SIZE / 2.0))
 		_styles.append(style)
+	var empty := _styles[0].duplicate() as StyleBoxFlat
+	empty.bg_color.a = 0.45
+	empty.border_color = Color(1, 1, 1, 0.25)
+	empty.set_border_width_all(2)
+	_styles.append(empty)
 	_hint = Label.new()
 	_hint.text = Keybinds.fill("{emote_menu} halten: Emotes")
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -85,7 +92,8 @@ func _process(_delta: float) -> void:
 	if hovered != _hovered:
 		_hovered = hovered
 		for i in _buttons.size():
-			_buttons[i].add_theme_stylebox_override("normal", _styles[1 if i == hovered else 0])
+			var used := _slot_id(i) != ""
+			_buttons[i].add_theme_stylebox_override("normal", _styles[(1 if i == hovered else 0) if used else 2])
 
 
 func _input(event: InputEvent) -> void:
@@ -171,8 +179,25 @@ func _open(held: bool) -> void:
 		get_viewport().warp_mouse(_mouse)
 
 
+## Seiten mit mindestens einem Emote (die erste immer).
+func _page_count() -> int:
+	var wheel := CosmeticProgress.get_emote_wheel()
+	var pages := 1
+	for i in wheel.size():
+		if wheel[i] != "":
+			pages = maxi(pages, i / PER_PAGE + 1)
+	return pages
+
+
+## Kennung auf Platz index der aktuellen Seite ("" = leer).
+func _slot_id(index: int) -> String:
+	var wheel := CosmeticProgress.get_emote_wheel()
+	var i := _page * PER_PAGE + index
+	return wheel[i] if i < wheel.size() else ""
+
+
 func _turn_page(step: int) -> void:
-	var pages := ceili(EmoteRegistry.all().size() / float(PER_PAGE))
+	var pages := _page_count()
 	if pages <= 1:
 		return
 	_page = posmod(_page + step, pages)
@@ -186,11 +211,10 @@ func _choose_hovered() -> void:
 
 ## Emote Nr. index der aktuellen Seite auslösen. false = diesen Platz gibt es nicht.
 func _choose(index: int) -> bool:
-	var emotes := EmoteRegistry.all()
-	var i := _page * PER_PAGE + index
-	if i >= emotes.size():
+	var id := _slot_id(index)
+	if id == "":
 		return false
-	NetworkManager.request_emote(emotes[i].id)
+	NetworkManager.request_emote(id)
 	close()
 	return true
 
@@ -216,17 +240,17 @@ func _build() -> void:
 		child.queue_free()
 	_buttons.clear()
 	_hovered = -1
-	var emotes := EmoteRegistry.all().slice(_page * PER_PAGE, (_page + 1) * PER_PAGE)
-	for i in emotes.size():
-		var button := _make_button(emotes[i], i)
-		var dir := Vector2.UP.rotated(TAU * i / emotes.size())
+	_page = mini(_page, _page_count() - 1)
+	for i in PER_PAGE:
+		var button := _make_button(EmoteRegistry.get_emote(_slot_id(i)), i)
+		var dir := Vector2.UP.rotated(TAU * i / PER_PAGE)
 		button.position = dir * RADIUS - button.size / 2.0
 		_wheel.add_child(button)
 		_buttons.append(button)
 	_middle = Label.new()
 	var lines := ["Emotes"]
-	if EmoteRegistry.all().size() > PER_PAGE:
-		lines.append("Mausrad: Seite %d/%d" % [_page + 1, ceili(EmoteRegistry.all().size() / float(PER_PAGE))])
+	if _page_count() > 1:
+		lines.append("Mausrad: Seite %d/%d" % [_page + 1, _page_count()])
 	_middle.text = "\n".join(lines)
 	_middle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_middle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -239,9 +263,10 @@ func _build() -> void:
 	_wheel.add_child(_middle)
 
 
+## emote null: leerer Platz (im Spind belegen).
 func _make_button(emote: Emote, index: int) -> Button:
 	var button := Button.new()
-	button.text = "%d\n%s" % [index + 1, emote.title]
+	button.text = ("%d\n%s" % [index + 1, emote.title]) if emote else "%d\n–" % [index + 1]
 	button.size = Vector2.ONE * BUTTON_SIZE
 	button.clip_text = true
 	button.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -249,7 +274,9 @@ func _make_button(emote: Emote, index: int) -> Button:
 	# Auswahl macht das Rad selbst (Richtung der Maus), die Knöpfe sind nur Anzeige.
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_theme_stylebox_override("normal", _styles[0])
+	button.add_theme_stylebox_override("normal", _styles[0 if emote else 2])
+	if emote == null:
+		button.add_theme_color_override("font_color", Color(1, 1, 1, 0.4))
 	return button
 
 
@@ -262,7 +289,8 @@ func _start_auto_emote() -> void:
 	timer.wait_time = 2.0
 	timer.autostart = true
 	timer.timeout.connect(func() -> void:
-		var emote: Emote = EmoteRegistry.all().pick_random()
-		if _is_allowed() and emote:
-			NetworkManager.request_emote(CmdLine.get_value("auto-emote", emote.id)))
+		# Nur, was auf dem Rad liegt (also freigeschaltet ist); eine Kennung nach --auto-emote hat Vorrang.
+		var own := CosmeticProgress.get_emote_wheel().filter(func(id: String) -> bool: return id != "")
+		if _is_allowed() and not own.is_empty():
+			NetworkManager.request_emote(CmdLine.get_value("auto-emote", own.pick_random())))
 	add_child(timer)

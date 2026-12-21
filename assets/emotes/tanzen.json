@@ -1,6 +1,10 @@
 {
 	"name": "Tanzen",
 	"order": 20,
+	"description": "Ein bisschen Hüftschwung für die Lobby.",
+	"rarity": "common",
+	"source": "start",
+	"unlock": {"type": "start"},
 	"text": "Abdancen!",
 	"duration": 4,
 	"cycle": 1,

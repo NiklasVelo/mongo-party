@@ -39,6 +39,9 @@ func _test_files() -> void:
 		_check(emote.order >= last, emote.id + " steht an falscher Stelle")
 		last = emote.order
 		_check(Registry.get_emote(emote.id) == emote, emote.id + " wird nicht gefunden")
+		_check(emote.is_emote() and emote.rarity_name() != "" and emote.unlock_text() != "", emote.id + " ohne Seltenheit/Bedingung")
+		_check(emote.source != "pass", emote.id + " im Battle Pass")
+		_check(not FileAccess.file_exists("res://assets/kosmetik/%s.json" % emote.id), emote.id + " heißt wie eine Kosmetik")
 		for joint: String in Emote.JOINTS:
 			for i in 101:
 				_check(emote.sample(joint, emote.duration * i / 100.0).is_finite(), emote.id + " liefert Unsinn")
@@ -55,21 +58,32 @@ func _test_ids() -> void:
 
 
 func _test_broken_files() -> void:
-	var good := { "name": "X", "duration": 2, "pose": { "head": [[0, 1, 2, 3]] } }
+	var good := { "name": "X", "duration": 2, "rarity": "common", "source": "start", "unlock": { "type": "start" },
+		"pose": { "head": [[0, 1, 2, 3]] } }
 	_check(Emote.new().read("x", good) == "", "gültige Datei abgelehnt")
 	for raw: Variant in [null, 5, "x", [], {}, { "name": "X" }, { "name": 5, "pose": { "head": [[0, 1, 2, 3]] } }]:
 		_check(Emote.new().read("x", raw) != "", "kaputte Datei angenommen: %s" % [raw])
 	for change: Dictionary in [{ "duration": "lang" }, { "cycle": NAN }, { "effect": "feuer" }, { "text": 5 },
 			{ "pose": {} }, { "pose": { "nase": [[0, 1]] } }, { "pose": { "head": [] } }, { "pose": { "head": [[0, 1]] } },
 			{ "pose": { "head": 5 } }, { "pose": { "height": [[0, "x"]] } }, { "pose": { "height": [[0, INF]] } },
-			{ "pose": { "height": [[0.5, 1], [0.2, 1]] } }, { "pose": { "height": [[0, 1], [2, 1]] } }]:
+			{ "pose": { "height": [[0.5, 1], [0.2, 1]] } }, { "pose": { "height": [[0, 1], [2, 1]] } },
+			# Seltenheit, Quelle und Bedingung wie bei der Kosmetik; Emotes nicht im Battle Pass
+			{ "rarity": "mythisch" }, { "rarity": 5 }, { "source": "pass", "unlock": { "type": "pass", "count": 3 } },
+			{ "source": "shop", "unlock": { "type": "shop" } }, { "source": "earned", "unlock": { "type": "start" } },
+			{ "source": "earned", "unlock": { "type": "zaubern" } }, { "unlock": 5 }, { "description": "x".repeat(200) }]:
 		_check(Emote.new().read("x", good.merged(change, true)) != "", "kaputte Datei angenommen: %s" % change)
 	_check(Emote.new().read("x".repeat(40), good) != "", "zu langer Dateiname angenommen")
+	_check(Emote.new().read("x", good.merged({ "source": "shop", "unlock": { "type": "shop" }, "price": 300 }, true)) == "",
+			"Shop-Emote mit Preis abgelehnt")
+	var missing := good.duplicate()
+	missing.erase("rarity")
+	_check(Emote.new().read("x", missing) != "", "Emote ohne Seltenheit angenommen")
 
 
 func _test_sampling() -> void:
 	var emote := Emote.new()
-	emote.read("x", { "name": "X", "duration": 99, "cycle": 2, "pose": { "height": [[0, 0], [0.5, 1], [1, 0]] } })
+	emote.read("x", { "name": "X", "duration": 99, "cycle": 2, "rarity": "rare", "source": "earned",
+		"unlock": { "type": "wins", "count": 5 }, "pose": { "height": [[0, 0], [0.5, 1], [1, 0]] } })
 	_check(emote.duration == Emote.MAX_DURATION, "Dauer nicht begrenzt")
 	_check(is_equal_approx(emote.sample("height", 1.0).x, 1.0), "Mitte falsch")
 	_check(is_equal_approx(emote.sample("height", 0.5).x, 0.5), "Zwischenwert falsch")

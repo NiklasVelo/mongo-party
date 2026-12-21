@@ -1,6 +1,11 @@
 {
 	"name": "Six Seven",
 	"order": 90,
+	"description": "Sechs, sieben. Mehr muss man nicht sagen.",
+	"rarity": "rare",
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 300,
 	"hand_l": "7",
 	"hand_r": "6",
 	"duration": 3,

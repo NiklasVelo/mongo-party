@@ -25,6 +25,7 @@ from pathlib import Path
 import json
 
 from . import accounts, config, db, joining, progress, security, shop
+from .rules import stats
 
 
 def _fmt_time(t: int | None) -> str:
@@ -157,6 +158,7 @@ def cmd_freischalten(conn, args: list[str]) -> None:
         data = progress.load(conn, account["id"], rules)
         new = [cid for cid in args[1:] if cid not in data["unlocked"]]
         data["unlocked"].extend(new)
+        stats.place_new_emotes(data, new, rules.catalog)
         progress.save(conn, account["id"], data)
         db.audit(conn, "admin", "unlock", f"{account['number']} {' '.join(new)}")
     print(f"{account['display_name']}: freigeschaltet {', '.join(new) or '(alles schon vorhanden)'}")

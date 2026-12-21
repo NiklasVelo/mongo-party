@@ -8,13 +8,19 @@ extends RefCounted
 ##                  tung_hits (als Jäger in Tung Tung Tung Sahur getroffene Spieler, insgesamt) }
 ##   minigame_wins  { Minispiel-ID: Siege }
 ##   streak         aktuelle Siegesserie
-##   unlocked       [Kennungen] – einmal frei, immer frei
+##   unlocked       [Kennungen von Kosmetik und Emotes] – einmal frei, immer frei
 ##   equipped       { Platz: Kennung }
+##   emote_wheel    [Kennung oder "" je Platz des Emote-Rads] (höchstens WHEEL_SLOTS); leer = von selbst
+##                  belegt (alle freigeschalteten Emotes nach order, siehe wheel())
 ##   last_round / last_match   zuletzt gezählte Runde/Partie (gegen Doppelzählung)
 ##   pass           Battle Pass { xp, tier, coins, earned } (core/battle_pass/battle_pass.gd)
+##   version        2 seit den freischaltbaren Emotes. Ein Stand mit version 1 stammt von vorher: Dort
+##                  waren alle Emotes frei, deshalb bekommt er LEGACY_EMOTES dazu (Migration).
 
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const Unlockable := preload("res://core/unlockable.gd")
+const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 
 const COUNTS: Array[String] = ["rounds", "wins", "matches", "match_wins", "last_places", "team_wins",
@@ -22,6 +28,14 @@ const COUNTS: Array[String] = ["rounds", "wins", "matches", "match_wins", "last_
 ## Zähler, die der Server direkt hochzählt (add_count) statt aus der Rundenwertung.
 const EVENT_COUNTS: Array[String] = ["tung_hits"]
 const MAX_COUNT := 1000000
+## Aufbau der Daten. 2: Emotes sind freischaltbar (vorher waren alle frei).
+const VERSION := 2
+## Alle Emotes, die es gab, bevor Emotes freischaltbar wurden. Ein alter Stand (version 1) behält sie.
+## Nie ändern (gleiche Liste in account_service/src/mongo_konten/rules/stats.py).
+const LEGACY_EMOTES: Array[String] = ["haufen", "helikopter", "jubeln", "kopfstand", "lachen", "pissen",
+	"rauchen", "salto", "six_seven", "tanzen", "umfallen", "weinen", "winken", "wurm"]
+## Plätze im Emote-Rad: zwei Seiten zu je acht (die erste auf den Tasten 1 bis 8).
+const WHEEL_SLOTS := 16
 
 
 ## Stand ohne Fortschritt: nur die Stücke, die jeder von Anfang an hat (Gäste, z. B. Testbots).
@@ -48,18 +62,25 @@ static func normalize(raw: Variant) -> Dictionary:
 		for id: Variant in source["unlocked"]:
 			if id is String and not unlocked.has(id):
 				unlocked.append(id)
+	# Stand von vor den freischaltbaren Emotes: Damals waren alle Emotes frei.
+	if source.get("version") is float or source.get("version") is int:
+		if int(source["version"]) == 1:
+			for id in LEGACY_EMOTES:
+				if not unlocked.has(id):
+					unlocked.append(id)
 	var equipped := {}
 	if source.get("equipped") is Dictionary:
 		for slot in Cosmetic.SLOTS:
 			if source["equipped"].get(slot) is String:
 				equipped[slot] = source["equipped"][slot]
 	return {
-		"version": 1,
+		"version": VERSION,
 		"counts": counts,
 		"minigame_wins": wins,
 		"streak": _count(source.get("streak")),
 		"unlocked": unlocked,
 		"equipped": equipped,
+		"emote_wheel": normalize_wheel(source.get("emote_wheel")),
 		"last_round": source["last_round"] if source.get("last_round") is String else "",
 		"last_match": source["last_match"] if source.get("last_match") is String else "",
 		"pass": BattlePass.normalize(source.get("pass")),
@@ -129,8 +150,8 @@ static func add_match(data: Dictionary, standings: Array, my_name: String, key: 
 	return true
 
 
-## Fortschritt [erreicht, nötig] für eine Kosmetik.
-static func progress(cosmetic: Cosmetic, data: Dictionary) -> Array[int]:
+## Fortschritt [erreicht, nötig] für eine Kosmetik oder ein Emote.
+static func progress(cosmetic: Unlockable, data: Dictionary) -> Array[int]:
 	var value := 0
 	match cosmetic.unlock_type:
 		"start":
@@ -152,21 +173,74 @@ static func progress(cosmetic: Cosmetic, data: Dictionary) -> Array[int]:
 	return result
 
 
-static func is_unlocked(cosmetic: Cosmetic, data: Dictionary) -> bool:
+static func is_unlocked(cosmetic: Unlockable, data: Dictionary) -> bool:
+	if cosmetic == null:
+		return false
 	if data["unlocked"].has(cosmetic.id):
 		return true
 	var state := progress(cosmetic, data)
 	return state[0] >= state[1]
 
 
-## Merkt sich alle neu erfüllten Kosmetiks als freigeschaltet und liefert sie.
-static func collect_unlocks(data: Dictionary) -> Array[Cosmetic]:
-	var fresh: Array[Cosmetic] = []
-	for cosmetic in CosmeticRegistry.all():
-		if not data["unlocked"].has(cosmetic.id) and is_unlocked(cosmetic, data):
-			data["unlocked"].append(cosmetic.id)
-			fresh.append(cosmetic)
+## Merkt sich alle neu erfüllten Kosmetiks und Emotes als freigeschaltet und liefert sie.
+static func collect_unlocks(data: Dictionary) -> Array[Unlockable]:
+	var fresh: Array[Unlockable] = []
+	for item in all_items():
+		if not data["unlocked"].has(item.id) and is_unlocked(item, data):
+			data["unlocked"].append(item.id)
+			fresh.append(item)
 	return fresh
+
+
+## Alles, was man freischalten kann: erst die Kosmetik, dann die Emotes.
+static func all_items() -> Array[Unlockable]:
+	var items: Array[Unlockable] = []
+	items.assign(CosmeticRegistry.all())
+	items.append_array(EmoteRegistry.all())
+	return items
+
+
+## Kosmetik oder Emote mit dieser Kennung (oder null).
+static func find_item(id: String) -> Unlockable:
+	var cosmetic := CosmeticRegistry.get_cosmetic(id)
+	return cosmetic if cosmetic else EmoteRegistry.get_emote(id)
+
+
+# --- Emote-Rad ---------------------------------------------------------------------------
+
+## Gespeicherte Belegung in Form bringen: WHEEL_SLOTS Einträge (Kennung oder ""), keine doppelt.
+## Ganz leer (oder Unsinn) = [] = von selbst belegt.
+static func normalize_wheel(raw: Variant) -> Array[String]:
+	var wheel: Array[String] = []
+	if not raw is Array:
+		return wheel
+	for entry: Variant in raw.slice(0, WHEEL_SLOTS):
+		var id := entry as String if entry is String and entry.length() <= Cosmetic.MAX_ID_LENGTH else ""
+		wheel.append("" if wheel.has(id) else id)
+	if wheel.all(func(id: String) -> bool: return id == ""):
+		wheel.clear()
+		return wheel
+	while wheel.size() < WHEEL_SLOTS:
+		wheel.append("")
+	return wheel
+
+
+## Das Rad, wie es gilt: WHEEL_SLOTS Plätze mit der Kennung eines freigeschalteten Emotes oder "".
+## Ohne eigene Belegung liegen alle freigeschalteten Emotes nach order auf den Plätzen.
+static func wheel(data: Dictionary, everything := false) -> Array[String]:
+	var result: Array[String] = []
+	var own: Array = data.get("emote_wheel", [])
+	if own.is_empty():
+		for emote in EmoteRegistry.all():
+			if result.size() < WHEEL_SLOTS and (everything or is_unlocked(emote, data)):
+				result.append(emote.id)
+	else:
+		for id: String in own:
+			var emote := EmoteRegistry.get_emote(id)
+			result.append(id if emote and (everything or is_unlocked(emote, data)) else "")
+	while result.size() < WHEEL_SLOTS:
+		result.append("")
+	return result
 
 
 static func _count(value: Variant) -> int:

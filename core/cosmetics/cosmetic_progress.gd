@@ -9,6 +9,8 @@ const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const Unlockable := preload("res://core/unlockable.gd")
+const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const UnlockToast := preload("res://ui/unlock_toast.gd")
 const BattlePassBanner := preload("res://ui/battle_pass_banner.gd")
 const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
@@ -23,6 +25,8 @@ var _data: Dictionary = CosmeticStats.normalize(null)
 var _last_phase := -1
 ## Auswahl geändert, der Server weiß es noch nicht.
 var _equipped_changed := false
+## Emote-Rad geändert, der Konto-Dienst weiß es noch nicht.
+var _wheel_changed := false
 ## Battle Pass: bis zu dieser Stufe hat der Spieler die Belohnungen im Fenster abgeholt (-1: noch
 ## nie einen Stand gesehen). Vergeben hat sie der Server schon; das Abholen ist nur die Feier dazu
 ## und liegt deshalb auf diesem Rechner.
@@ -76,6 +80,7 @@ func _on_account_switch() -> void:
 	_pass_bar_xp = -1
 	_pass_owned.clear()
 	_equipped_changed = false
+	_wheel_changed = false
 	if Account.account_number != "" and Account.is_logged_in():
 		_load()
 	CosmeticStats.collect_unlocks(_data)
@@ -90,7 +95,8 @@ func _on_account_progress(data: Dictionary) -> void:
 
 # --- Für die Oberfläche --------------------------------------------------------------
 
-func is_unlocked(cosmetic: Cosmetic) -> bool:
+## Für Kosmetik und Emotes.
+func is_unlocked(cosmetic: Unlockable) -> bool:
 	# Zum Ansehen beim Entwickeln: --unlock-all (zum Tragen auch beim Server)
 	if PlayerProfiles.unlocks_everything():
 		return true
@@ -100,7 +106,7 @@ func is_unlocked(cosmetic: Cosmetic) -> bool:
 
 
 ## Fortschritt [erreicht, nötig]
-func get_progress(cosmetic: Cosmetic) -> Array[int]:
+func get_progress(cosmetic: Unlockable) -> Array[int]:
 	return CosmeticStats.progress(cosmetic, _data)
 
 
@@ -125,7 +131,9 @@ func unclaimed_tiers() -> Array[int]:
 
 
 ## Liegt das Stück noch zum Abholen im Battle Pass? (Was man schon trägt oder hatte, nicht.)
-func is_unclaimed(cosmetic: Cosmetic) -> bool:
+func is_unclaimed(cosmetic: Unlockable) -> bool:
+	if cosmetic.is_emote():
+		return false # Emotes gibt es nicht im Battle Pass
 	var tier := BattlePass.tier_of(cosmetic.id)
 	return tier > 0 and unclaimed_tiers().has(tier) and not _pass_owned.has(tier) \
 			and _data["equipped"].get(cosmetic.slot) != cosmetic.id
@@ -200,6 +208,69 @@ func equip(slot: String, id: String) -> void:
 		_send_timer.start()
 
 
+# --- Emote-Rad ---------------------------------------------------------------------------
+# Die Belegung liegt im Konto (/v1/me/emotes). Ohne eigene Belegung liegen alle freigeschalteten
+# Emotes nach order auf dem Rad (CosmeticStats.wheel).
+
+## Das Rad: CosmeticStats.WHEEL_SLOTS Plätze, je die Kennung eines freigeschalteten Emotes oder "".
+func get_emote_wheel() -> Array[String]:
+	return CosmeticStats.wheel(_data, PlayerProfiles.unlocks_everything())
+
+
+## Hat der Spieler das Rad selbst belegt (sonst von selbst nach order)?
+func has_own_wheel() -> bool:
+	return not _data["emote_wheel"].is_empty()
+
+
+## Rad neu belegen (Kennung oder "" je Platz); [] = wieder von selbst. Gesperrtes fällt weg.
+func set_emote_wheel(wheel: Array) -> void:
+	var clean: Array[String] = []
+	for id: Variant in wheel.slice(0, CosmeticStats.WHEEL_SLOTS):
+		var emote := EmoteRegistry.get_emote(str(id)) if id is String else null
+		clean.append(id if emote and is_unlocked(emote) else "")
+	var normal := CosmeticStats.normalize_wheel(clean)
+	if normal == _data["emote_wheel"]:
+		return
+	_data["emote_wheel"] = normal
+	_wheel_changed = true
+	_save()
+	changed.emit()
+	_send_wheel()
+
+
+## Emote auf den ersten freien Platz legen (z. B. nach dem Kauf). false: Rad voll oder gesperrt.
+func add_to_wheel(id: String) -> bool:
+	var wheel := get_emote_wheel()
+	if wheel.has(id):
+		return true
+	var free := wheel.find("")
+	var emote := EmoteRegistry.get_emote(id)
+	if free < 0 or emote == null or not is_unlocked(emote):
+		return false
+	wheel[free] = id
+	set_emote_wheel(wheel)
+	return true
+
+
+## Mit Konto beim Dienst speichern, danach den Server nachfragen lassen (er prüft jedes Emote).
+func _send_wheel() -> void:
+	if not _persistent or not Account.is_logged_in():
+		_wheel_changed = false
+		return
+	var wanted: Array = _data["emote_wheel"].duplicate()
+	var r: Dictionary = await Account.set_emote_wheel(wanted)
+	if not r.ok:
+		NetworkManager.log_info("Emote-Rad nicht gespeichert: " + String(r.message))
+		return # bleibt markiert, nächster Versuch beim nächsten Stand vom Dienst
+	if _data["emote_wheel"] != wanted:
+		return # inzwischen schon wieder geändert, der nächste Aufruf läuft
+	_wheel_changed = false
+	_data["emote_wheel"] = CosmeticStats.normalize_wheel(r.data.get("emote_wheel", wanted))
+	_save()
+	changed.emit()
+	NetworkManager.request_unlock_refresh()
+
+
 # --- Server informieren ---------------------------------------------------------------
 
 func _send() -> void:
@@ -248,6 +319,7 @@ func _on_state_changed() -> void:
 ## fresh: gerade freigeschaltete Kennungen. is_answer: Antwort auf eine Auswahl (_send).
 func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool) -> void:
 	var own: Dictionary = _data["equipped"]
+	var own_wheel: Array[String] = _data["emote_wheel"]
 	var owned_before: Array = _data["unlocked"].duplicate()
 	var xp_before: int = _data["pass"]["xp"]
 	var known := _pass_claimed >= 0
@@ -256,6 +328,8 @@ func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool) -> voi
 		_equipped_changed = false
 	if _equipped_changed:
 		_data["equipped"] = own # hat Vorrang, bis der Server geantwortet hat
+	if _wheel_changed:
+		_data["emote_wheel"] = own_wheel # ebenso, bis der Dienst das Rad gespeichert hat
 	_note_tiers(BattlePass.fresh_tiers(fresh), owned_before)
 	_save()
 	changed.emit()
@@ -263,15 +337,17 @@ func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool) -> voi
 		NetworkManager.log_info("Stand vom Server: %d Stücke, %d Runden" % [unlocked_count(), _data["counts"]["rounds"]])
 	if _equipped_changed and not is_answer:
 		_send()
+	if _wheel_changed and not is_answer:
+		_send_wheel()
 	for id: Variant in fresh:
-		var cosmetic := CosmeticRegistry.get_cosmetic(str(id))
-		if cosmetic == null:
+		var item := CosmeticStats.find_item(str(id))
+		if item == null:
 			continue
-		NetworkManager.log_info("Kosmetik freigeschaltet: " + cosmetic.title)
+		NetworkManager.log_info(("Emote freigeschaltet: " if item.is_emote() else "Kosmetik freigeschaltet: ") + item.title)
 		if _toast == null:
 			_toast = UnlockToast.new()
 			add_child(_toast)
-		_toast.show_unlock(cosmetic.title, cosmetic.unlock_text())
+		_toast.show_unlock(("Emote: " + item.title) if item.is_emote() else item.title, item.unlock_text())
 	for tier in BattlePass.fresh_tiers(fresh):
 		NetworkManager.log_info("Battle Pass: Stufe %d erreicht" % tier)
 	if not is_answer and known:
@@ -299,6 +375,7 @@ func _path() -> String:
 func _load() -> void:
 	var raw := _load_file(_path())
 	_equipped_changed = raw.get("equipped_changed", false) is bool and raw.get("equipped_changed", false)
+	_wheel_changed = raw.get("wheel_changed", false) is bool and raw.get("wheel_changed", false)
 	_data = CosmeticStats.normalize(raw)
 	_pass_claimed = _stored_int(raw.get("pass_claimed"))
 	_pass_bar_xp = _stored_int(raw.get("pass_bar_xp"))
@@ -334,6 +411,7 @@ func _save() -> void:
 		return
 	var stored := _data.duplicate()
 	stored["equipped_changed"] = _equipped_changed
+	stored["wheel_changed"] = _wheel_changed
 	stored["pass_claimed"] = _pass_claimed
 	stored["pass_bar_xp"] = _pass_bar_xp
 	stored["pass_owned"] = _pass_owned

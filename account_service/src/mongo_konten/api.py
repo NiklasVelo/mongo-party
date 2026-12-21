@@ -160,6 +160,18 @@ def set_equipped(body: EquippedIn, auth: AuthDep, conn: Conn, rules: RulesDep) -
     return {"equipped": equipped}
 
 
+class EmoteWheelIn(BaseModel):
+    wheel: list[str] = Field(max_length=16)
+
+
+@router.put("/me/emotes")
+def set_emote_wheel(body: EmoteWheelIn, auth: AuthDep, conn: Conn, rules: RulesDep) -> dict:
+    """Belegung des Emote-Rads (Kennung oder "" je Platz, [] = von selbst); nur freigeschaltete Emotes bleiben."""
+    with db.Tx(conn):
+        wheel = progress.set_emote_wheel(conn, auth.account["id"], body.wheel, rules)
+    return {"emote_wheel": wheel}
+
+
 @router.get("/pass")
 def battle_pass_view(auth: AuthDep, conn: Conn, rules: RulesDep) -> dict:
     return progress.pass_view(progress.load(conn, auth.account["id"], rules), rules)

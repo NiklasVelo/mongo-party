@@ -1,6 +1,10 @@
 {
 	"name": "Umfallen",
 	"order": 70,
+	"description": "Einfach umkippen und liegen bleiben.",
+	"rarity": "common",
+	"source": "earned",
+	"unlock": {"type": "last_places", "count": 2},
 	"text": "Ich bin raus!",
 	"duration": 3.4,
 	"pose": {

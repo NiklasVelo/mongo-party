@@ -1,6 +1,10 @@
 {
 	"name": "Jubeln",
 	"order": 30,
+	"description": "Arme hoch, Konfetti raus.",
+	"rarity": "common",
+	"source": "start",
+	"unlock": {"type": "start"},
 	"text": "JUHUUU!",
 	"duration": 2.4,
 	"cycle": 0.6,

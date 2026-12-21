@@ -435,6 +435,7 @@ func _dress(id: int, ids: Dictionary) -> void:
 # Abklingzeit und verteilt sie; jede Figur des Spielers spielt sie ab (Character).
 
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
+const Emote := preload("res://core/emotes/emote.gd")
 ## Abstand zwischen zwei Emotes eines Spielers (ms)
 const EMOTE_COOLDOWN := 1500
 ## So viel früher nimmt der Server sie an, weil Pakete nicht gleichmäßig ankommen (ms).
@@ -464,7 +465,8 @@ func _rpc_request_emote(emote_id: String) -> void:
 func _server_play_emote(id: int, emote_id: String) -> void:
 	if not players.has(id) or not GameManager.emotes_allowed(id):
 		return
-	if EmoteRegistry.get_emote(emote_id) == null:
+	# Nur Freigeschaltetes (PlayerProfiles kennt den Stand vom Konto-Dienst)
+	if emote_id.length() > Emote.MAX_ID_LENGTH or not PlayerProfiles.server_may_emote(id, emote_id):
 		return
 	var now := Time.get_ticks_msec()
 	if now - int(_emote_times.get(id, -EMOTE_COOLDOWN)) < EMOTE_COOLDOWN - EMOTE_TOLERANCE:
@@ -473,6 +475,23 @@ func _server_play_emote(id: int, emote_id: String) -> void:
 	rpc_all(self, &"_rpc_play_emote", id, emote_id)
 	if not is_dedicated_server():
 		emote_played.emit(id, emote_id)
+
+
+## Etwas Neues freigeschaltet (Kauf im Shop) oder das Emote-Rad geändert: Der Server fragt beim Konto-Dienst
+## nach, was der Spieler jetzt hat (PlayerProfiles.server_refresh, gebremst).
+func request_unlock_refresh() -> void:
+	if not has_joined():
+		return
+	if is_server():
+		PlayerProfiles.server_refresh(local_id())
+	else:
+		_rpc_request_unlock_refresh.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_unlock_refresh() -> void:
+	if is_server() and players.has(multiplayer.get_remote_sender_id()):
+		PlayerProfiles.server_refresh(multiplayer.get_remote_sender_id())
 
 
 @rpc("authority", "call_remote", "reliable")
