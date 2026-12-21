@@ -1,0 +1,20 @@
+{
+	"name": "Heiligenschein",
+	"description": "Fünf Siege am Stück. Das kann nur ein Wunder sein.",
+	"slot": "hair",
+	"rarity": "legendary",
+	"source": "earned",
+	"unlock": {"type": "win_streak", "count": 5},
+	"with_crown": true,
+	"parts": [
+		{"shape": "box", "color": "#e9e9ee", "pos": [0, 0.262, 0.14], "size": [0.1, 0.025, 0.1]},
+		{"shape": "tube", "color": "#d9d9e0", "points": [[0, 0.27, 0.14], [0, 0.42, 0.17], [0, 0.56, 0.12], [0, 0.62, 0.05]], "radii": [0.014, 0.012, 0.011, 0.01]}
+	],
+	"groups": [
+		{ "pivot": [0, 0.64, 0], "swing": 0.3, "spin": 45, "parts": [
+			{"shape": "ring", "color": "#ffd93b", "pos": [0, 0.64, 0], "radius": 0.21, "thickness": 0.055},
+			{"shape": "ring", "color": "#fff3a8", "pos": [0, 0.665, 0], "radius": 0.21, "thickness": 0.02, "outline": false},
+			{"shape": "ball", "color": "#fffbe0", "pos": [0.21, 0.67, 0], "size": [0.04, 0.04, 0.04], "outline": false, "mirror": true}
+		] }
+	]
+}

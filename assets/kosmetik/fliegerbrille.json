@@ -1,0 +1,17 @@
+{
+	"name": "Fliegerbrille",
+	"description": "Hält Wind, Wolken und Kugeln ab. Zwei davon jedenfalls.",
+	"slot": "face",
+	"rarity": "rare",
+	"source": "earned",
+	"unlock": {"type": "win_minigame", "minigame": "flieger", "count": 3},
+	"parts": [
+		{"shape": "cylinder", "color": "#5a3a22", "pos": [0.125, 0.06, -0.3], "rot": [90, 0, 0], "radius": 0.085, "height": 0.09, "top_radius": 0.075, "sides": 14, "mirror": true},
+		{"shape": "ring", "color": "#b9b9c0", "pos": [0.125, 0.06, -0.347], "rot": [90, 0, 0], "radius": 0.075, "thickness": 0.018, "mirror": true},
+		{"shape": "cylinder", "color": "#8fd3ff", "pos": [0.125, 0.06, -0.348], "rot": [90, 0, 0], "radius": 0.068, "height": 0.006, "sides": 14, "outline": false, "mirror": true},
+		{"shape": "ball", "color": "#e8f7ff", "pos": [0.1, 0.09, -0.353], "size": [0.035, 0.02, 0.006], "rot": [0, 0, 30], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#5a3a22", "pos": [0, 0.07, -0.33], "size": [0.08, 0.035, 0.03]},
+		{"shape": "box", "color": "#4a3020", "pos": [0.272, 0.06, 0.0], "size": [0.03, 0.07, 0.5], "mirror": true},
+		{"shape": "box", "color": "#4a3020", "pos": [0, 0.06, 0.255], "size": [0.57, 0.07, 0.03]}
+	]
+}
