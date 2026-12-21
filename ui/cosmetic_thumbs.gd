@@ -138,6 +138,9 @@ func _pose_kart(cosmetic: Cosmetic) -> Node3D:
 	kart.set_cosmetics({ Cosmetic.KART_SLOT: cosmetic.id } if cosmetic else {})
 	kart.character.visible = false
 	kart.process_mode = Node.PROCESS_MODE_DISABLED
+	# Abgase laufen hier nicht: ungestartete Rauchteilchen wären schwarze Scheiben (kart.gd)
+	for smoke: CPUParticles3D in kart.find_children("*", "CPUParticles3D", true, false):
+		smoke.visible = false
 	_stage.add_child(kart)
 	_camera.size = 2.35
 	var center := KART_BOX.get_center()
