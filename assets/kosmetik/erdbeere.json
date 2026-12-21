@@ -1,0 +1,53 @@
+{
+	"name": "Erdbeermütze",
+	"description": "Mit echten Kernen. Riecht nach Sommer und ein bisschen nach Sahne.",
+	"slot": "hair",
+	"rarity": "rare",
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 300,
+	"parts": [
+		{"shape": "cylinder", "color": "#e2263a", "pos": [0, 0.42, 0], "radius": 0.25, "height": 0.34, "top_radius": 0.08, "sides": 14},
+		{"shape": "ball", "color": "#e2263a", "pos": [0, 0.59, 0], "size": [0.16, 0.08, 0.16]},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.224, 0.31, 0], "rot": [0, 0, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.172, 0.31, 0.144], "rot": [0, -40, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.039, 0.31, 0.221], "rot": [0, -80, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.112, 0.31, 0.194], "rot": [0, -120, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.21, 0.31, 0.077], "rot": [0, -160, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.21, 0.31, -0.077], "rot": [0, 160, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.112, 0.31, -0.194], "rot": [0, 120, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.039, 0.31, -0.221], "rot": [0, 80, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.172, 0.31, -0.144], "rot": [0, 40, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.168, 0.4, 0.061], "rot": [0, -20, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.076, 0.4, 0.162], "rot": [0, -65, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.061, 0.4, 0.168], "rot": [0, -110, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.162, 0.4, 0.076], "rot": [0, -155, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.168, 0.4, -0.061], "rot": [0, 160, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.076, 0.4, -0.162], "rot": [0, 115, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.061, 0.4, -0.168], "rot": [0, 70, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.162, 0.4, -0.076], "rot": [0, 25, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.132, 0.49, 0.023], "rot": [0, -10, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.046, 0.49, 0.126], "rot": [0, -70, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.086, 0.49, 0.103], "rot": [0, -130, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.132, 0.49, -0.023], "rot": [0, 170, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.046, 0.49, -0.126], "rot": [0, 110, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.086, 0.49, -0.103], "rot": [0, 50, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.07, 0.56, 0.07], "rot": [0, -45, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.07, 0.56, 0.07], "rot": [0, -135, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [-0.07, 0.56, -0.07], "rot": [0, 135, 0], "size": [0.012, 0.03, 0.022], "outline": false},
+		{"shape": "box", "color": "#ffe27a", "pos": [0.07, 0.56, -0.07], "rot": [0, 45, 0], "size": [0.012, 0.03, 0.022], "outline": false}
+	],
+	"groups": [
+		{ "pivot": [0, 0.28, 0], "swing": -0.25, "parts": [
+			{"shape": "tube", "color": "#3c9a34", "points": [[0.185, 0.28, 0.077], [0.249, 0.27, 0.103], [0.277, 0.23, 0.115]], "radii": [0.05, 0.035, 0.006], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#3c9a34", "points": [[0.077, 0.28, 0.185], [0.103, 0.27, 0.249], [0.115, 0.23, 0.277]], "radii": [0.05, 0.035, 0.006], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#3c9a34", "points": [[-0.077, 0.28, 0.185], [-0.103, 0.27, 0.249], [-0.115, 0.23, 0.277]], "radii": [0.05, 0.035, 0.006], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#3c9a34", "points": [[-0.185, 0.28, 0.077], [-0.249, 0.27, 0.103], [-0.277, 0.23, 0.115]], "radii": [0.05, 0.035, 0.006], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#3c9a34", "points": [[-0.185, 0.28, -0.077], [-0.249, 0.27, -0.103], [-0.277, 0.23, -0.115]], "radii": [0.05, 0.035, 0.006], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#3c9a34", "points": [[-0.077, 0.28, -0.185], [-0.103, 0.27, -0.249], [-0.115, 0.23, -0.277]], "radii": [0.05, 0.035, 0.006], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#3c9a34", "points": [[0.077, 0.28, -0.185], [0.103, 0.27, -0.249], [0.115, 0.23, -0.277]], "radii": [0.05, 0.035, 0.006], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#3c9a34", "points": [[0.185, 0.28, -0.077], [0.249, 0.27, -0.103], [0.277, 0.23, -0.115]], "radii": [0.05, 0.035, 0.006], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#3c7d2a", "points": [[0, 0.62, 0], [0.02, 0.68, 0], [0.06, 0.71, 0.01]], "radii": [0.022, 0.018, 0.014]}
+		] }
+	]
+}

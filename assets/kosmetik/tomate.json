@@ -1,0 +1,23 @@
+{
+	"name": "Tomate",
+	"description": "Wird nach jeder Niederlage noch ein bisschen röter. Obst oder Gemüse? Egal.",
+	"slot": "hair",
+	"rarity": "common",
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 150,
+	"parts": [
+		{"shape": "ball", "color": "#e0392b", "pos": [0, 0.39, 0], "size": [0.58, 0.36, 0.56]},
+		{"shape": "ball", "color": "#ff8a73", "pos": [-0.12, 0.51, -0.15], "size": [0.09, 0.04, 0.07], "outline": false},
+		{"shape": "cylinder", "color": "#3c7d2a", "pos": [0, 0.6, 0], "radius": 0.024, "height": 0.08, "top_radius": 0.018, "sides": 8}
+	],
+	"groups": [
+		{ "pivot": [0, 0.57, 0], "swing": -0.3, "parts": [
+			{"shape": "tube", "color": "#3c8d2c", "points": [[0, 0.57, 0], [0.086, 0.575, 0.028], [0.162, 0.535, 0.053]], "radii": [0.035, 0.03, 0.006], "flat": 0.4, "color2": "#5cb848"},
+			{"shape": "tube", "color": "#3c8d2c", "points": [[0, 0.57, 0], [0, 0.575, 0.09], [0, 0.535, 0.17]], "radii": [0.035, 0.03, 0.006], "flat": 0.4, "color2": "#5cb848"},
+			{"shape": "tube", "color": "#3c8d2c", "points": [[0, 0.57, 0], [-0.086, 0.575, 0.028], [-0.162, 0.535, 0.053]], "radii": [0.035, 0.03, 0.006], "flat": 0.4, "color2": "#5cb848"},
+			{"shape": "tube", "color": "#3c8d2c", "points": [[0, 0.57, 0], [-0.053, 0.575, -0.073], [-0.1, 0.535, -0.138]], "radii": [0.035, 0.03, 0.006], "flat": 0.4, "color2": "#5cb848"},
+			{"shape": "tube", "color": "#3c8d2c", "points": [[0, 0.57, 0], [0.053, 0.575, -0.073], [0.1, 0.535, -0.138]], "radii": [0.035, 0.03, 0.006], "flat": 0.4, "color2": "#5cb848"}
+		] }
+	]
+}

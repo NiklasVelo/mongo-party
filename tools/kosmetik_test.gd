@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_test_unlocks()
 	_test_tung_hits()
 	_test_wool_hats()
+	_test_fruit_hats()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -245,3 +246,23 @@ func _test_wool_hats() -> void:
 			if part["shape"] == "ball":
 				dome_colors[part["color"]] = true
 	_check(dome_colors.size() == ids.size(), "Wollmützen haben nicht lauter verschiedene Farben")
+
+
+## Hüte aus Obst und Gemüse: alle im Shop, je exotischer desto seltener, aber nie legendär.
+func _test_fruit_hats() -> void:
+	var rarity_of := {
+		"bananenkopf": "common", "karotte": "common", "tomate": "common",
+		"brokkoli": "rare", "aubergine": "rare", "erdbeere": "rare", "kuerbiskopf": "rare",
+		"melonenhelm": "epic", "drachenfrucht": "epic", "ananas": "epic",
+	}
+	var price_of := { "common": 150, "rare": 300, "epic": 600 }
+	for id: String in rarity_of:
+		var hat := Registry.get_cosmetic(id)
+		_check(hat != null, id + " fehlt")
+		if hat == null:
+			continue
+		_check(hat.slot == "hair", id + " ist keine Kopfbedeckung")
+		_check(hat.rarity == rarity_of[id], id + " hat die falsche Seltenheit")
+		_check(hat.rarity != "legendary", id + " ist legendär")
+		_check(hat.source == "shop" and hat.price == price_of[hat.rarity], id + " steht nicht zum passenden Preis im Shop")
+		_check(not Stats.is_unlocked(hat, Stats.normalize(null)), id + " ist ohne Kauf frei")

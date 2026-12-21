@@ -2,10 +2,10 @@
 	"name": "Ananas",
 	"description": "Außen stachelig, innen süß. Wie du nach einer Niederlage.",
 	"slot": "hair",
-	"rarity": "common",
+	"rarity": "epic",
 	"source": "shop",
 	"unlock": {"type": "shop"},
-	"price": 150,
+	"price": 600,
 	"parts": [
 		{"shape": "ball", "color": "#e0a02a", "pos": [0, 0.43, 0], "size": [0.46, 0.42, 0.46]},
 		{"shape": "ring", "color": "#a8681a", "pos": [0, 0.36, 0], "radius": 0.205, "thickness": 0.022, "outline": false},
