@@ -46,6 +46,9 @@ KART_FREE = (("Fahrer", (-0.37, 0.37), (0.67, 1.5), (0.1, 0.62)), ("Lenkrad", (-
 # Flugzeuge (minigames/flieger/biplane.gd): erlaubte Maße, Propellerscheibe und was frei bleiben muss
 # (Pilot, Blick aus dem Cockpit nach vorn, die zwei MGs, das Instrumentenbrett der Ego-Sicht)
 PLANE_BOUNDS = ((-4.6, 4.6), (-1.7, 2.2), (-3.2, 3.65))
+# Ausnahmen nach oben (Kennung: höchstes y). Der Zwölfdecker ist absichtlich ein Turm: Trefferzonen wie bei
+# allen, die oberen Decks liegen darüber (Wunsch aus dem Discord, Task 2623). Nur Optik, kein Vorteil.
+TALL_PLANES = {"flieger_zwoelfdecker": 8.2}
 PROP_POS, PROP_SIZE, PROP_SIZE_RANGE = (0, 0, -2.66), 2.7, (1.4, 3.2)
 PROP_BOX = ((-0.6, 0.6), (-0.6, 0.6), (-3.1, -2.1))
 PLANE_FREE = (("Pilot", (-0.24, 0.24), (0.52, 1.25), (0.1, 0.6)), ("Sicht nach vorn", (-0.2, 0.2), (0.7, 1.45), (-3.2, 0.1)),
@@ -484,6 +487,8 @@ def check(path, minigames):
     pts = [q for t in tris for q in t[0]]
     for axis, (lo, hi) in enumerate(KART_BOUNDS if kart else PLANE_BOUNDS if plane else FEET_BOUNDS if feet
                                     else BODY_BOUNDS if body else HEAD_BOUNDS):
+        if plane and axis == 1:
+            hi = TALL_PLANES.get(path.stem, hi)
         a, b = min(q[axis] for q in pts), max(q[axis] for q in pts)
         if a < lo or b > hi:
             errors.append(f"zu groß: {'xyz'[axis]} reicht von {a:.2f} bis {b:.2f}, erlaubt {lo} bis {hi}")
