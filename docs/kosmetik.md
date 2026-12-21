@@ -166,7 +166,9 @@ Widersprüche melden `kosmetik_pruefen.py` und das Spiel selbst.
 
 Jedes Stück hat einen Grad (`rarity`). Er ist nur Anzeige (Kosmetik-Fenster, Battle Pass, Meldung)
 und richtet sich danach, wie schwer man an das Stück kommt. Namen und Farben: `RARITIES` in
-`core/cosmetics/cosmetic.gd`.
+`core/unlockable.gd`. Im Spind haben die Karten Rahmen und Schildchen in der Farbe ihres Grads, und
+jede Liste (auch die Emotes) ist danach sortiert: Seltenstes oben, in einem Grad nach Name
+(`Unlockable.rarer_first`, geprüft in `tools/spind_lobby_test.gd`).
 
 | `rarity` | Name | Richtwert |
 |---|---|---|

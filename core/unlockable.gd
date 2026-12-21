@@ -98,6 +98,21 @@ func rarity_color() -> Color:
 	return RARITIES[rarity][1]
 
 
+## Stufe der Seltenheit: 0 = gewöhnlich, je seltener, desto höher (Reihenfolge in RARITIES).
+func rarity_rank() -> int:
+	return RARITIES.keys().find(rarity)
+
+
+## Sortierung für Listen (Spind): seltenste Stufe zuerst, in einer Stufe nach Name, zuletzt nach Kennung.
+static func rarer_first(a: Variant, b: Variant) -> bool: # zwei Unlockable (Kosmetik oder Emote)
+	var rank_a: int = a.rarity_rank()
+	var rank_b: int = b.rarity_rank()
+	if rank_a != rank_b:
+		return rank_a > rank_b
+	var by_title: int = a.title.naturalnocasecmp_to(b.title)
+	return by_title < 0 if by_title != 0 else a.id < b.id
+
+
 ## Bedingung als Satz, z. B. „Gewinne 5 Runden“.
 func unlock_text() -> String:
 	if unlock_type == "start":
