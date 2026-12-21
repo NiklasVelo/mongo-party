@@ -1,0 +1,25 @@
+{
+	"name": "Piratenhut",
+	"description": "Arrr. Mehr hat der Kapitän nicht gelernt.",
+	"slot": "hair",
+	"rarity": "common",
+	"source": "earned",
+	"unlock": {"type": "win_minigame", "minigame": "piratenschiffe", "count": 1},
+	"parts": [
+		{"shape": "ball", "color": "#24222a", "pos": [0, 0.25, 0], "size": [0.58, 0.32, 0.56], "half": true},
+		{"shape": "box", "color": "#2e2b35", "pos": [0, 0.37, 0.25], "rot": [18, 0, 0], "size": [0.78, 0.22, 0.04]},
+		{"shape": "box", "color": "#2e2b35", "pos": [0.2, 0.37, -0.08], "rot": [-18, -59, 0], "size": [0.78, 0.22, 0.04], "mirror": true},
+		{"shape": "box", "color": "#d9a640", "pos": [0, 0.478, 0.284], "rot": [18, 0, 0], "size": [0.78, 0.02, 0.045], "outline": false},
+		{"shape": "box", "color": "#d9a640", "pos": [0.2, 0.478, -0.115], "rot": [-18, -59, 0], "size": [0.78, 0.02, 0.045], "outline": false, "mirror": true},
+		{"shape": "ball", "color": "#f2efe6", "pos": [0, 0.39, 0.28], "rot": [18, 0, 0], "size": [0.11, 0.1, 0.03], "outline": false},
+		{"shape": "box", "color": "#f2efe6", "pos": [0, 0.335, 0.262], "rot": [18, 0, 0], "size": [0.06, 0.03, 0.02], "outline": false},
+		{"shape": "ball", "color": "#24222a", "pos": [0.025, 0.395, 0.296], "rot": [18, 0, 0], "size": [0.03, 0.03, 0.01], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#f2efe6", "pos": [0, 0.31, 0.258], "rot": [18, 0, 35], "size": [0.18, 0.025, 0.015], "outline": false},
+		{"shape": "box", "color": "#f2efe6", "pos": [0, 0.31, 0.258], "rot": [18, 0, -35], "size": [0.18, 0.025, 0.015], "outline": false}
+	],
+	"groups": [
+		{ "pivot": [0.3, 0.44, 0.1], "swing": 0.6, "parts": [
+			{"shape": "tube", "color": "#d6303a", "points": [[0.3, 0.44, 0.1], [0.38, 0.6, 0.18], [0.4, 0.68, 0.34]], "radii": [0.03, 0.06, 0.01], "flat": 0.4, "color2": "#ff8a3d"}
+		] }
+	]
+}

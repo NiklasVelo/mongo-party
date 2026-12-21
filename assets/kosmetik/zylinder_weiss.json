@@ -1,0 +1,16 @@
+{
+	"name": "Weißer Zylinder",
+	"description": "Kurs steigt, Hut auch. Für Gewinne, die nur auf dem Papier stehen.",
+	"slot": "hair",
+	"rarity": "rare",
+	"source": "earned",
+	"unlock": {"type": "win_minigame", "minigame": "mongo_boerse", "count": 2},
+	"parts": [
+		{"shape": "cylinder", "color": "#ecebe6", "pos": [0, 0.27, 0], "radius": 0.4, "height": 0.04, "sides": 20},
+		{"shape": "cylinder", "color": "#ecebe6", "pos": [0, 0.47, 0], "radius": 0.24, "height": 0.38, "top_radius": 0.27, "sides": 20},
+		{"shape": "cylinder", "color": "#25232b", "pos": [0, 0.335, 0], "radius": 0.255, "height": 0.09, "sides": 20},
+		{"shape": "box", "color": "#3fae5a", "pos": [-0.06, 0.4, 0.262], "rot": [0, 0, -30], "size": [0.1, 0.025, 0.02], "outline": false},
+		{"shape": "box", "color": "#3fae5a", "pos": [0.02, 0.42, 0.262], "rot": [0, 0, 20], "size": [0.08, 0.025, 0.02], "outline": false},
+		{"shape": "box", "color": "#3fae5a", "pos": [0.1, 0.47, 0.262], "rot": [0, 0, -55], "size": [0.12, 0.025, 0.02], "outline": false}
+	]
+}

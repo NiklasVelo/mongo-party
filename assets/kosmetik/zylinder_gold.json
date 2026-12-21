@@ -1,0 +1,19 @@
+{
+	"name": "Goldener Zylinder",
+	"description": "Kostet mehr als dein Auto. Steht dir aber auch besser.",
+	"slot": "hair",
+	"rarity": "legendary",
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 1200,
+	"parts": [
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [0, 0.27, 0], "radius": 0.4, "height": 0.04, "sides": 20},
+		{"shape": "cylinder", "color": "#f2bd2c", "pos": [0, 0.47, 0], "radius": 0.24, "height": 0.38, "top_radius": 0.27, "sides": 20},
+		{"shape": "cylinder", "color": "#1d1b22", "pos": [0, 0.335, 0], "radius": 0.255, "height": 0.09, "sides": 20},
+		{"shape": "ring", "color": "#fff1a8", "pos": [0, 0.66, 0], "radius": 0.265, "thickness": 0.025, "outline": false},
+		{"shape": "ring", "color": "#fff1a8", "pos": [0, 0.292, 0], "radius": 0.39, "thickness": 0.02, "outline": false},
+		{"shape": "ball", "color": "#4fd1ff", "pos": [0, 0.335, -0.262], "size": [0.08, 0.08, 0.04]},
+		{"shape": "ball", "color": "#ff3d6a", "pos": [0.262, 0.335, 0], "size": [0.04, 0.06, 0.06], "mirror": true},
+		{"shape": "ball", "color": "#4fd1ff", "pos": [0, 0.335, 0.262], "size": [0.08, 0.08, 0.04]}
+	]
+}

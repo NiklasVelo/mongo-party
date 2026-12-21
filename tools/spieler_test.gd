@@ -129,7 +129,8 @@ func _test_import() -> void:
 	_check(store.wants_import(A), "neuer Spieler wird nicht gefragt")
 	_check(store.import_progress(A, _old_save()), "Übernahme abgelehnt")
 	var data := store.get_progress(A)
-	_check(data["counts"]["rounds"] == 25 and data["unlocked"].has("zylinder") and data["unlocked"].has("afro"), "Fortschritt fehlt")
+	_check(data["counts"]["rounds"] == 25 and data["unlocked"].has("zylinder") and data["unlocked"].has("cowboyhut") \
+			and not data["unlocked"].has("afro"), "Fortschritt fehlt (oder Shop-Stück durch alte Siege frei)")
 	# Nur einmal, auch nach Neustart und auch mit mehr
 	var more := _old_save()
 	more["unlocked"].append("koenigskrone")
