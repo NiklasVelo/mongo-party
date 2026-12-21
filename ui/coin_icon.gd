@@ -1,6 +1,8 @@
 extends Control
 ## Mongo-Münze, gezeichnet (die Schrift des Spiels kennt kein Münzzeichen): geriffelter Rand,
 ## goldene Fläche mit Glanz, geprägtes „M“ in der Titelschrift. Ab und zu läuft ein Glitzern drüber.
+## Große Münzen (big, z. B. Battle Pass) zeichnen das Gold mit einem laufenden Shader
+## (core/shaders/coin_gold.gdshader); nur das geprägte M kommt von hier und fängt das Licht.
 
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 const RIM_DARK := Color(0.55, 0.32, 0.04)
@@ -11,24 +13,74 @@ const EMBOSS := Color(0.68, 0.42, 0.04)
 ## Sekunden zwischen zwei Glitzern; 0 = nie.
 const GLINT_EVERY := 4.0
 const GLINT_TIME := 0.5
+const GoldShader := preload("res://core/shaders/coin_gold.gdshader")
 
 var big := false
 var _time := 0.0
+var _gold: ColorRect # nur big: Fläche mit Shader
+var _material: ShaderMaterial
+var _emboss: Control # nur big: geprägtes M über dem Shader
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(56, 56) if big else Vector2(30, 30)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_time = randf() * GLINT_EVERY # nicht alle Münzen glitzern gleichzeitig
+	if big:
+		_time = randf() * 100.0
+		_material = ShaderMaterial.new()
+		_material.shader = GoldShader
+		_gold = ColorRect.new()
+		_gold.material = _material
+		_gold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_gold)
+		_emboss = Control.new()
+		_emboss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_emboss.draw.connect(_draw_emboss)
+		add_child(_emboss)
+		resized.connect(_fit_square)
+		_fit_square()
 
 
 func _process(delta: float) -> void:
+	if big:
+		_time += delta
+		_material.set_shader_parameter(&"time", _time)
+		_emboss.queue_redraw()
+		return
 	_time = fmod(_time + delta, GLINT_EVERY)
 	if _time < GLINT_TIME + delta:
 		queue_redraw()
 
 
+## Shader-Fläche und M als Quadrat mittig (die Münze bleibt rund, egal wie breit die Fläche ist)
+func _fit_square() -> void:
+	var side := minf(size.x, size.y)
+	var rect := Rect2((size - Vector2(side, side)) / 2.0, Vector2(side, side))
+	for child: Control in [_gold, _emboss]:
+		child.position = rect.position
+		child.size = rect.size
+
+
+## Geprägtes M auf der Shader-Münze: heller Rand zeigt zum wandernden Licht des Shaders
+func _draw_emboss() -> void:
+	var c := _emboss.size / 2.0
+	var r := c.x * 0.95
+	var font_size := int(r * 1.05)
+	var text_size := TitleFont.get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var pos := c + Vector2(-text_size.x / 2.0, font_size * 0.21)
+	var orbit := Vector2.from_angle(_time * 0.6) # wie „orbit“ im Shader
+	var depth := maxf(1.0, r * 0.05)
+	_emboss.draw_string(TitleFont, pos + orbit * depth, "M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
+			Color(FACE_LIGHT, 0.9))
+	_emboss.draw_string(TitleFont, pos - orbit * depth, "M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
+			Color(RIM_DARK, 0.8))
+	_emboss.draw_string(TitleFont, pos, "M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, EMBOSS)
+
+
 func _draw() -> void:
+	if big:
+		return
 	var r := minf(size.x, size.y) / 2.0 - 1.0
 	var c := size / 2.0
 	# Schatten, Rand mit Riffeln

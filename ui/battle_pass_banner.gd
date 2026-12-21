@@ -181,7 +181,9 @@ func _show_tier(tier: int) -> void:
 		_thumbs.fill(rect, cosmetic, false, cosmetic.slot)
 		picture = rect
 	else:
-		picture = CoinIcon.new()
+		var coin := CoinIcon.new()
+		coin.big = true # großes Bild: Gold mit laufendem Shader
+		picture = coin
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon.add_child(picture)
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 0 if cosmetic else 8)
