@@ -465,7 +465,7 @@ Annahmen (selbst entschieden):
 - **Fertig, wenn:** keine Verweise mehr auf UID/`spieler.json` (`grep`), Spiel startet ohne Zusatzoptionen
   mit Anmeldefenster (Screenshot).
 
-### Etappe 9: Release 3.0.0 (nur auf Joshs ausdrücklichen Wunsch)
+### Etappe 9: Release 3.0.0 ✅ (2026-12-21)
 - `config/version="3.0.0-dev"`, Patchnotes („Ab jetzt braucht jeder ein Konto. Bisheriger Fortschritt
   wird zurückgesetzt.“), `tools/patchnotes_pruefen.py`.
 - Reihenfolge: Dienst ausrollen → offiziellen Server mit Schlüssel neu starten → `main` mergen →
