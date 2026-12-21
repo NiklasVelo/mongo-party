@@ -2329,6 +2329,11 @@ immer **1 gegen 1 im K.-o.-Turnier**.
 - **Kampf:** Ducken senkt die Trefferzone (Feuerball fliegt drüber, außer beim großen Brummbär),
   Blocken hält nur nach vorn und lässt 20 % (Erdbeben 30 %) durch. Getroffene sind kurz benommen und
   fliegen zurück, ihr eigener Angriff bricht ab. Kämpfer schieben sich weg, Wände an beiden Seiten.
+  **Kombo-Grenze** (`fight_rules.gd`, für alle Helden): Ein Treffer zählt zur Kombo, wenn er den Gegner
+  noch benommen oder höchstens 0,15 s danach erwischt (geblockte Treffer beenden sie). Beim 4. Treffer in
+  Folge bricht der Getroffene aus: nur 0,15 s benommen, mindestens 6 m/s Rückstoß und 0,8 s unverwundbar
+  (endet früher, wenn er selbst angreift); Anzeige „Ausgebrochen!“. So gibt es keine Endloskombos
+  (Wiesels Handkante war schneller wiederholbar, als die Benommenheit dauerte).
 - **Vier Helden** (je eine Datei in `heroes/`), sichtbar verschieden durch Größe und Zierteile auf der
   Spielfigur in Spielerfarbe:
 
@@ -2352,9 +2357,9 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   manchmal, springen über Bodenwellen, ducken sich unter Geschossen und nutzen den Spezialangriff passend.
 - Dateien: `mongo_fighters.gd` (Ablauf, Netz, Server-Treffer), `fighter_sim.gd` (Bewegung, Trefferboxen),
   `fighter_view.gd` (Figur, Zierteile, Haltungen), `fighter_hud.gd`, `fighter_bot.gd`, `fight_rules.gd`
-  (Paarungen, Zeitlimit, Gleichstand), `arena.gd`, `hero_registry.gd`.
+  (Paarungen, Zeitlimit, Gleichstand, Kombo-Grenze), `arena.gd`, `hero_registry.gd`.
 - **Tests:** `godot --headless --path . res://tools/mongo_fighters_test.tscn` (Helden, Bewegung,
-  Trefferboxen, Regeln, ganze Turniere mit 2–12 Spielern im Host-Modus, Block, abgelehnte Angriffe, Abgang
+  Trefferboxen, Regeln, keine Endloskombo mit Dauerklick, ganze Turniere mit 2–12 Spielern im Host-Modus, Block, abgelehnte Angriffe, Abgang
   im Kampf) und über das Netz `tools/mongo_fighters_lauf.sh AUSGABE [PORT [BOTS]]` (Server und Bots:
   dieselben Paarungen, Freilose, Helden, Kampfausgänge und Treffer auf allen Rechnern, Platzierung).
 
