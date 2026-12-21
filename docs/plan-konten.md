@@ -422,6 +422,33 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
   Spiel: `ui/shop_panel.gd` (Knopf „Shop“ im Hauptmenü, nur mit Konto; `--open-shop`), „Anprobe“ öffnet die
   Garderobe mit dem Stück (`Wardrobe.try_on`). Der Münzstand liegt weiter in `pass.coins`.
 
+### Etappe 7b: Menü und Lobby im neuen Stil, tägliche Shop-Rotation (Josh, 2026-12-21)
+
+Entscheidungen von Josh:
+- **Ein Bildschirm für Hauptmenü und Lobby**, Reiterleiste oben: **Lobby · Spind · Shop · Battle Pass**.
+  Im Hauptmenü heißt der erste Reiter „Spielen“ (Server-Adresse, Beitreten, Hosten); nach dem Beitreten „Lobby“.
+- **Lobby-Reiter:** Alle Spieler stehen als große 3D-Figuren nebeneinander im Vordergrund, Name darüber,
+  Häkchen bei „bereit“, Krone beim Spielleiter. Keine Spielerliste. Bis 6 Spieler eine Reihe, ab 7 zwei
+  versetzte Reihen (hinten etwas höher und kleiner). Unten rechts großer Knopf „Bereit“ (Spielleiter:
+  „Starten“, sobald alle bereit). Einstellungen des Spielleiters (Runden, Modi & Mutationen, Bots) klein am
+  Rand. Oben rechts Symbole für Einstellungen und Verlassen.
+- **Spind** (statt „Kosmetik“): links die eigene Figur groß, mit der Maus drehbar; rechts die eigenen
+  Stücke nach Kategorie zum Anziehen. **Spielerfarbe wird im Spind gewählt** (nicht mehr in der Lobby).
+- **Shop:** großer Laden. Oben große Kacheln (Angebot des Tages), darunter das Raster. Anprobe direkt an der
+  großen Figur im Shop; anziehen nur, was man besitzt. **Tägliche Rotation:** nicht alles auf einmal.
+- **Battle Pass:** eigener Reiter (bestehendes Fenster eingebettet).
+
+Annahmen (selbst entschieden):
+- Rotation: jeden Tag um 0:00 Uhr (Europe/Berlin) neu, **6 Stücke**, davon **2 groß hervorgehoben** (die
+  seltensten des Tages). Auswahl per fester Saat aus dem Datum (alle sehen dasselbe), höchstens ein Auto/
+  Flugzeug in den großen Kacheln egal; Stücke von gestern kommen nicht direkt wieder, wenn genug andere da sind.
+  Kaufen geht nur, was heute angeboten wird (10 Minuten Kulanz nach Mitternacht für gestern). Anzeige
+  „Neues Angebot in hh:mm“. Rechnet der Dienst (`/v1/shop` liefert `rotation_day`, `next_rotation_at`, `featured`).
+- Bots, Server und alter Weg ohne Konten nutzen denselben Bildschirm (Shop-Reiter nur mit Konto).
+
+- **Fertig, wenn:** Screenshots Hauptmenü, Lobby mit 2, 6 und 12 Spielern, Spind (drehen, anziehen, Farbe),
+  Shop (Rotation, Anprobe, Kauf), Battle Pass als Reiter; pytest grün (Rotation).
+
 ### Etappe 8: Altes System entfernen, Doku
 - Alles aus „Was wegfällt“ löschen; `--accounts-url` wird Standard (Release-Adresse fest eingebaut).
 - Doku: `docs/kosmetik.md` (Spieler-ID-Abschnitt neu), `docs/battle_pass.md`, `docs/framework.md`
@@ -527,7 +554,7 @@ asynchrone HTTP-Aufrufe im Server-Ablauf, Botläufe brauchen künftig den Testdi
 ## Offene Punkte
 
 Keine. Geklärt: Sicherung zusätzlich auf Joshs Heimserver; 10 Registrierungen je IP und Tag plus
-Admin-Freigabe; Passwort-Reset auf Vertrauen; Preise 150/300/600/1200; Shop zeigt alle Shop-Stücke (Annahme).
+Admin-Freigabe; Passwort-Reset auf Vertrauen; Preise 150/300/600/1200; Shop rotiert täglich (Etappe 7b).
 
 
 Kleinere Annahmen stehen im Text (Rekorde gelöschter Konten, 90-s-Herzschlag, Namenstechnik).
