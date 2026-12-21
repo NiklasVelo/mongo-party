@@ -180,6 +180,10 @@ func _build_exhaust(data: Dictionary) -> void:
 		smoke.local_coords = false
 		smoke.amount = roundi(40.0 * strength) # im Rennen fährt man 20 bis 30 m/s: sonst reißt die Fahne
 		smoke.lifetime = 1.4 + 0.5 * strength
+		# Gleich eine volle Fahne: Noch nie ausgestoßene Teilchen zeichnet Godot bei
+		# BILLBOARD_PARTICLES als schwarze Scheibe in voller Quad-Größe an der Öffnung (beim Tiger
+		# die ersten ~3 s nach dem Aufbau zwei große schwarze Punkte am Auspuff)
+		smoke.preprocess = smoke.lifetime
 		smoke.direction = Vector3(0, 1, 0.25)
 		smoke.spread = 14.0
 		smoke.gravity = Vector3(0, 1.6, 0) # steigt schnell über die Kamera dahinter
