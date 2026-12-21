@@ -363,6 +363,7 @@ func _test_race() -> void:
 	await get_tree().process_frame
 	GameManager.set_process(false)
 	GameManager._highscores = Highscores.new(PATH)
+	GameManager.test_records_local = true # ohne offiziellen Server zählen Rekorde sonst nicht
 	CmdLine.get_args()["minigame"] = "kartrennen"
 	CmdLine.get_args()["mode"] = "solo"
 	# Die Mutation „Verdrehte Steuerung“ zählt keine Rekorde: Hier immer die normale Runde

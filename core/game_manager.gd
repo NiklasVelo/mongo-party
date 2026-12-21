@@ -117,6 +117,8 @@ var _highscores: Highscores = null
 ## Mit Konten: Cache der Rekorde vom Dienst geladen bzw. wird gerade geladen
 var _remote_records_loaded := false
 var _remote_records_loading := false
+## Nur Tests: Rekorde auch ohne offiziellen Server prüfen (nur im Speicher, nichts geht an den Dienst).
+var test_records_local := false
 signal remote_records_loaded
 var _round_aborted := false # vom Framework abgebrochen, kein Rekord
 ## Teilnehmer, die bei Auslosung oder Ansage gegangen sind, also bevor das Minispiel geladen war.
@@ -736,7 +738,7 @@ func _record_player(id: int) -> Dictionary:
 
 ## Rekorde zählen nur auf offiziellen Servern; andere zeigen sie nur an.
 func _records_count() -> bool:
-	return Account.is_official_server()
+	return Account.is_official_server() or test_records_local
 
 
 func _record_key() -> String:

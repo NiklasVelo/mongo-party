@@ -161,6 +161,7 @@ func _test_round() -> void:
 	await get_tree().process_frame
 	GameManager.set_process(false) # die Phasen schaltet der Test
 	GameManager._highscores = Highscores.new(PATH)
+	GameManager.test_records_local = true # ohne offiziellen Server zählen Rekorde sonst nicht
 	CmdLine.get_args()["minigame"] = "tasten_duell"
 	CmdLine.get_args()["mutation"] = "aus" # sonst käme zufällig eine mit eigenem Rekord
 	NetworkManager.mode = NetworkManager.Mode.SERVER
