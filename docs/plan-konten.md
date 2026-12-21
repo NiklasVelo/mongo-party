@@ -354,6 +354,10 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
   `user://konto.json` speichert je Dienst-Adresse (Test- und echter Dienst mischen sich nicht).
   Läuft die Sitzung ab (z. B. Passwort woanders geändert, Admin-Reset), meldet das Spiel ab und zeigt das
   Anmeldefenster mit vorausgefüllter Kontonummer.
+- Passwortmanager: Kontonummer = Benutzername. Fokus startet immer in der Kontonummer (markiert), feste
+  Tab-Reihenfolge, Enter meldet an; damit klappt Auto-Type `{USERNAME}{TAB}{PASSWORD}{ENTER}` (z. B.
+  KeePassXC) und Einfügen per Strg+V. Solange das Fenster offen ist, heißt das Spielfenster
+  „Mongo Party – Anmelden“ (zum Zuordnen des Eintrags).
 
 ### Etappe 4: Beitreten mit Konto ✅
 - `join-ticket` (an die Adresse gebunden), `redeem`, Server-Schlüssel (`server-neu`, `--server-key-file`,

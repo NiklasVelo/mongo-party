@@ -3,6 +3,10 @@ extends CenterContainer
 ## angemeldet ist; lässt sich nicht wegklicken (ohne Konto kein Spiel), nur „Beenden“.
 ## Seiten: Anmelden, Neues Konto, danach die Kontonummer zum Notieren, und nach einem
 ## Admin-Reset das Pflichtfenster „Neues Passwort“.
+## Passwortmanager: Kontonummer gilt als Benutzername. Auto-Type (KeePassXC u. a.) tippt
+## `{USERNAME}{TAB}{PASSWORD}{ENTER}`; dafür steht der Fokus immer zuerst in der Kontonummer
+## (vorausgefüllt und markiert, wird also überschrieben) und das Fenster heißt beim Anmelden
+## WINDOW_TITLE, damit sich ein Eintrag dem Fenster zuordnen lässt. Einfügen (Strg+V) geht überall.
 
 signal finished
 
@@ -10,6 +14,7 @@ enum Page { LOGIN, REGISTER, NUMBER, NEW_PASSWORD }
 
 const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
 const ERROR_COLOR := Color(1.0, 0.5, 0.5)
+const WINDOW_TITLE := "Mongo Party – Anmelden"
 
 var _box: VBoxContainer
 var _status: Label
@@ -17,10 +22,13 @@ var _page := Page.LOGIN
 var _busy := false
 ## Passwort aus dem Login, als „altes“ Passwort für den Pflichtwechsel nach einem Admin-Reset.
 var _login_password := ""
+var _old_title := ""
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_old_title = get_window().title
+	get_window().title = WINDOW_TITLE
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.02, 0.08, 0.82)
@@ -47,6 +55,10 @@ func _ready() -> void:
 		_show(Page.NEW_PASSWORD)
 	else:
 		_show(Page.LOGIN)
+
+
+func _exit_tree() -> void:
+	get_window().title = _old_title
 
 
 func _show(page: Page) -> void:
@@ -100,6 +112,8 @@ func _build_login() -> void:
 	_box.add_child(_label("Kontonummer"))
 	var number := _edit("1234 5678 9012 3456")
 	number.name = "Number"
+	number.max_length = 40
+	number.select_all_on_focus = true # Auto-Type überschreibt die vorausgefüllte Nummer
 	if Account.account_number_display != "":
 		number.text = Account.account_number_display # zuletzt benutzt
 	_box.add_child(number)
@@ -109,6 +123,7 @@ func _build_login() -> void:
 	_box.add_child(password)
 	var go := _primary("Anmelden")
 	_box.add_child(go)
+	_chain_focus([number, password, go])
 	var submit := func() -> void: _do_login(number.text, password.text)
 	go.pressed.connect(submit)
 	password.text_submitted.connect(func(_t: String) -> void: submit.call())
@@ -117,7 +132,12 @@ func _build_login() -> void:
 	hint.modulate = Color(1, 1, 1, 0.55)
 	hint.add_theme_font_size_override("font_size", 13)
 	_box.add_child(hint)
-	(password if number.text != "" else number).grab_focus.call_deferred()
+	var manager := _label("Passwortmanager: Kontonummer als Benutzername speichern. "
+		+ "Auto-Type und Einfügen (Strg+V) funktionieren, Fenstertitel „%s“." % WINDOW_TITLE)
+	manager.modulate = Color(1, 1, 1, 0.55)
+	manager.add_theme_font_size_override("font_size", 13)
+	_box.add_child(manager)
+	number.grab_focus.call_deferred()
 
 
 func _build_register() -> void:
@@ -132,6 +152,7 @@ func _build_register() -> void:
 	_box.add_child(repeat)
 	var go := _primary("Konto anlegen")
 	_box.add_child(go)
+	_chain_focus([player_name, password, repeat, go])
 	var submit := func() -> void: _do_register(player_name.text, password.text, repeat.text)
 	go.pressed.connect(submit)
 	repeat.text_submitted.connect(func(_t: String) -> void: submit.call())
@@ -157,6 +178,7 @@ func _build_number() -> void:
 		copy.text = "Kopiert ✓")
 	_box.add_child(copy)
 	var warn := _label("Notiere dir die Nummer! Ohne sie kommst du nicht mehr in dein Konto. "
+		+ "Im Passwortmanager gehört sie ins Feld Benutzername. "
 		+ "Du findest sie später auch unter Einstellungen → Konto.")
 	warn.add_theme_color_override("font_color", Color(1.0, 0.8, 0.35))
 	_box.add_child(warn)
@@ -183,6 +205,10 @@ func _build_new_password() -> void:
 	_box.add_child(old)
 	var go := _primary("Passwort speichern")
 	_box.add_child(go)
+	_chain_focus([password, repeat, old, go] if old.visible else [password, repeat, go])
+	repeat.text_submitted.connect(func(_t: String) -> void:
+		(old if old.visible else go).grab_focus())
+	old.text_submitted.connect(func(_t: String) -> void: go.pressed.emit())
 	go.pressed.connect(func() -> void: _do_new_password(old.text, password.text, repeat.text))
 	password.grab_focus.call_deferred()
 
@@ -273,6 +299,16 @@ func _edit(placeholder: String, secret := false) -> LineEdit:
 	edit.secret = secret
 	edit.custom_minimum_size = Vector2(400, 38)
 	return edit
+
+
+## Feste Tab-Reihenfolge (Tab vor, Umschalt+Tab zurück), unabhängig vom Aufbau des Fensters.
+func _chain_focus(controls: Array) -> void:
+	for i in controls.size():
+		var control: Control = controls[i]
+		var next: Control = controls[(i + 1) % controls.size()]
+		var prev: Control = controls[i - 1]
+		control.focus_next = control.get_path_to(next)
+		control.focus_previous = control.get_path_to(prev)
 
 
 func _primary(text: String) -> Button:
