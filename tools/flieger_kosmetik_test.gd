@@ -48,8 +48,17 @@ func _planes() -> Array:
 func _test_registry() -> void:
 	var ids := _planes().map(func(c: Cosmetic) -> String: return c.id)
 	for id: String in ["flieger_rennflieger", "flieger_dreidecker", "flieger_wasserflugzeug", "flieger_duesenflieger",
-			"flieger_papierflieger", "flieger_bruchpilot"]:
+			"flieger_papierflieger", "flieger_bruchpilot", "flieger_vierdecker", "flieger_zwoelfdecker"]:
 		_check(ids.has(id), "Flugzeug %s fehlt" % id)
+	# Vierdecker (episch) und Zwölfdecker (legendär) gibt es nur im Shop (Task 2623)
+	for want: Array in [["flieger_vierdecker", "epic"], ["flieger_zwoelfdecker", "legendary"]]:
+		var c: Cosmetic = CosmeticRegistry.get_cosmetic(want[0])
+		if c == null:
+			continue
+		_check(c.rarity == want[1], "%s ist nicht %s" % want)
+		_check(c.source == "shop" and c.unlock_type == "shop" and c.price > 0, want[0] + " gibt es nicht nur im Shop")
+	_check(_tower_height("flieger_zwoelfdecker") > 7.0 and _tower_height("flieger_vierdecker") < 2.2,
+			"Zwölfdecker nicht turmhoch oder Vierdecker zu hoch")
 	_check(_planes().any(func(c: Cosmetic) -> bool: return c.unlock_type == "start"), "kein Flugzeug von Anfang an")
 	_check(Cosmetic.SLOT_NAMES.has(Cosmetic.PLANE_SLOT) and Cosmetic.SLOTS.has(Cosmetic.PLANE_SLOT), "Platz der Flugzeuge fehlt")
 	var both := { "hair": "partyhut", "kart": "auto_badewanne", "plane": "flieger_dreidecker" }
@@ -61,6 +70,21 @@ func _test_registry() -> void:
 	# Alter Spielstand ohne Flugzeug: fliegt den Standard-Doppeldecker
 	var data := CosmeticStats.normalize({ "equipped": { "hair": "partyhut" } })
 	_check(not data["equipped"].has(Cosmetic.PLANE_SLOT), "alter Spielstand fliegt nicht den Doppeldecker")
+
+
+## Höchster Punkt eines Flugzeugmodells (y über der Rumpfmitte).
+func _tower_height(id: String) -> float:
+	var plane := Biplane.new()
+	add_child(plane)
+	plane.build(0, Color.RED)
+	plane.set_cosmetics({ "plane": id })
+	var top := -INF
+	for mesh: MeshInstance3D in plane._frame.find_children("*", "MeshInstance3D", true, false):
+		var to_plane := plane.global_transform.affine_inverse() * mesh.global_transform
+		for v in mesh.mesh.get_faces():
+			top = maxf(top, (to_plane * v).y)
+	plane.free()
+	return top
 
 
 ## Trefferzonen als Liste [Teil, Lage, Größe], unabhängig vom Modell.
@@ -155,6 +179,11 @@ const MAX_SILHOUETTE_MISS := 0.45
 ## Cockpit: das Modell verdeckt vom Blickfeld (ganz, obere Hälfte und Mitte) mindestens so viel wie der
 ## Standard. Eindecker brauchen dafür etwas über dem Kopf (Rennflieger, Düsenflieger: Kanzelrahmen).
 const MIN_COCKPIT := 0.75
+## Absichtlich turmhohe Flugzeuge (Zwölfdecker, Task 2623): Trefferzonen wie alle, die Decks über der
+## normalen Höchstgrenze (y 2.2, wie in kosmetik_pruefen.py) liegen gewollt außerhalb und zählen nicht als
+## „neben den Trefferzonen“. Alles darunter muss die Regel wie jedes andere Flugzeug erfüllen.
+const TALL_PLANES: Array[String] = ["flieger_zwoelfdecker"]
+const NORMAL_TOP := 2.2
 
 
 ## Kein Modell ist schwerer zu sehen, zu treffen oder sieht aus dem Cockpit mehr (Task 2312, Papierflieger).
@@ -165,7 +194,7 @@ func _test_fair_looks() -> void:
 	var reference := await _measure_looks(plane)
 	for cosmetic: Cosmetic in _planes():
 		plane.set_cosmetics({ "plane": cosmetic.id })
-		var looks := await _measure_looks(plane)
+		var looks := await _measure_looks(plane, NORMAL_TOP if TALL_PLANES.has(cosmetic.id) else INF)
 		for i in LOOK_DIRS.size():
 			var area: float = looks["areas"][i]
 			_check(area >= MIN_SILHOUETTE * reference["areas"][i],
@@ -191,7 +220,8 @@ func _print_looks(id: String, looks: Dictionary) -> void:
 ## Misst das sichtbare Modell (_frame) gegen die Trefferzonen per Strahlen: Sichtfläche je Richtung,
 ## Sichtfläche ohne Trefferzone dahinter, Anteil des Cockpit-Blickfelds (75°, 16:9), den das Modell verdeckt
 ## (ganz, obere und untere Hälfte, Mitte).
-func _measure_looks(plane: Biplane) -> Dictionary:
+## Sichtbares über miss_top (y in Flugzeugkoordinaten) zählt nicht als daneben (nur TALL_PLANES).
+func _measure_looks(plane: Biplane, miss_top := INF) -> Dictionary:
 	var faces := PackedVector3Array()
 	for mesh: MeshInstance3D in plane._frame.find_children("*", "MeshInstance3D", true, false):
 		var to_plane := plane.global_transform.affine_inverse() * mesh.global_transform
@@ -223,9 +253,11 @@ func _measure_looks(plane: Biplane) -> Dictionary:
 				var p := plane.global_transform * (u * i * step + v * j * step)
 				var from := p - plane.global_basis * dir * 10.0
 				var to := p + plane.global_basis * dir * 10.0
-				if _ray(space, from, to, LOOK_LAYER):
+				var seen := _ray_hit(space, from, to, LOOK_LAYER)
+				if not seen.is_empty():
 					area += step * step
-					if not _ray(space, from, to, Biplane.HITBOX_LAYER):
+					var high: bool = (plane.global_transform.affine_inverse() * (seen["position"] as Vector3)).y > miss_top
+					if not high and not _ray(space, from, to, Biplane.HITBOX_LAYER):
 						miss += step * step
 		result["areas"].append(area)
 		result["misses"].append(miss)
@@ -258,9 +290,13 @@ func _measure_looks(plane: Biplane) -> Dictionary:
 
 
 func _ray(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, mask: int) -> bool:
+	return not _ray_hit(space, from, to, mask).is_empty()
+
+
+func _ray_hit(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, mask: int) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from, to, mask)
 	query.hit_back_faces = true
-	return not space.intersect_ray(query).is_empty()
+	return space.intersect_ray(query)
 
 
 ## Das Flugzeug eines Spielers, auch wenn es sich ändert.
