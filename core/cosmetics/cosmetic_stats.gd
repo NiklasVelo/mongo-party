@@ -16,6 +16,7 @@ extends RefCounted
 ##   pass           Battle Pass { xp, tier, coins, earned } (core/battle_pass/battle_pass.gd)
 ##   version        2 seit den freischaltbaren Emotes. Ein Stand mit version 1 stammt von vorher: Dort
 ##                  waren alle Emotes frei, deshalb bekommt er LEGACY_EMOTES dazu (Migration).
+##                  3: Alle Emotes außer den vier Basis-Emotes (REVOKED_EMOTES) wurden entzogen.
 
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
@@ -29,11 +30,15 @@ const COUNTS: Array[String] = ["rounds", "wins", "matches", "match_wins", "last_
 const EVENT_COUNTS: Array[String] = ["tung_hits"]
 const MAX_COUNT := 1000000
 ## Aufbau der Daten. 2: Emotes sind freischaltbar (vorher waren alle frei).
-const VERSION := 2
+## 3: REVOKED_EMOTES wurden allen entzogen (alle außer den vier Basis-Emotes).
+const VERSION := 3
 ## Alle Emotes, die es gab, bevor Emotes freischaltbar wurden. Ein alter Stand (version 1) behält sie.
 ## Nie ändern (gleiche Liste in account_service/src/mongo_konten/rules/stats.py).
 const LEGACY_EMOTES: Array[String] = ["haufen", "helikopter", "jubeln", "kopfstand", "lachen", "pissen",
 	"rauchen", "salto", "six_seven", "tanzen", "umfallen", "weinen", "winken", "wurm"]
+## Emotes, die jeder Stand vor Version 3 verliert (gleiche Liste im Konto-Dienst, rules/stats.py).
+const REVOKED_EMOTES: Array[String] = ["demon_shot", "haufen", "helikopter", "kopfstand", "pissen", "rauchen",
+	"salto", "six_seven", "umfallen", "weinen", "wurm"]
 ## Plätze im Emote-Rad: zwei Seiten zu je acht (die erste auf den Tasten 1 bis 8).
 const WHEEL_SLOTS := 16
 
@@ -63,11 +68,19 @@ static func normalize(raw: Variant) -> Dictionary:
 			if id is String and not unlocked.has(id):
 				unlocked.append(id)
 	# Stand von vor den freischaltbaren Emotes: Damals waren alle Emotes frei.
+	var wheel := normalize_wheel(source.get("emote_wheel"))
 	if source.get("version") is float or source.get("version") is int:
 		if int(source["version"]) == 1:
 			for id in LEGACY_EMOTES:
 				if not unlocked.has(id):
 					unlocked.append(id)
+		# Vor Version 3: alle Emotes außer den Basis-Emotes werden entzogen
+		if int(source["version"]) < 3:
+			unlocked.assign(unlocked.filter(func(id: String) -> bool: return not REVOKED_EMOTES.has(id)))
+			var cleaned: Array = []
+			for id in wheel:
+				cleaned.append("" if REVOKED_EMOTES.has(id) else id)
+			wheel = normalize_wheel(cleaned)
 	var equipped := {}
 	if source.get("equipped") is Dictionary:
 		for slot in Cosmetic.SLOTS:
@@ -80,7 +93,7 @@ static func normalize(raw: Variant) -> Dictionary:
 		"streak": _count(source.get("streak")),
 		"unlocked": unlocked,
 		"equipped": equipped,
-		"emote_wheel": normalize_wheel(source.get("emote_wheel")),
+		"emote_wheel": wheel,
 		"last_round": source["last_round"] if source.get("last_round") is String else "",
 		"last_match": source["last_match"] if source.get("last_match") is String else "",
 		"pass": BattlePass.normalize(source.get("pass")),

@@ -9,9 +9,14 @@ from .catalog import SLOTS, Cosmetic
 
 # Aufbau der Daten. 2: Emotes sind freischaltbar. Ein Stand mit version 1 stammt von vorher, als alle
 # Emotes frei waren: Er behält sie (LEGACY_EMOTES). Gleiche Liste in core/cosmetics/cosmetic_stats.gd, nie ändern.
-VERSION = 2
+# 3: Alle Emotes außer den vier Basis-Emotes (REVOKED_EMOTES) wurden entzogen; jeder Stand vor Version 3
+# verliert sie (auch vom Emote-Rad). Erfolgs-Emotes kommen zurück, sobald die Bedingung erfüllt ist.
+# Käufe davon erstattet Migration 007.
+VERSION = 3
 LEGACY_EMOTES = ("haufen", "helikopter", "jubeln", "kopfstand", "lachen", "pissen", "rauchen", "salto",
                  "six_seven", "tanzen", "umfallen", "weinen", "winken", "wurm")
+REVOKED_EMOTES = ("demon_shot", "haufen", "helikopter", "kopfstand", "pissen", "rauchen", "salto", "six_seven",
+                  "umfallen", "weinen", "wurm")
 # Plätze im Emote-Rad (zwei Seiten zu je acht); [] = von selbst belegt (alle freigeschalteten nach order)
 WHEEL_SLOTS = 16
 MAX_ID_LENGTH = 32
@@ -37,8 +42,14 @@ def normalize(raw, cfg: battle_pass.Config) -> dict:
     for cid in source.get("unlocked") if isinstance(source.get("unlocked"), list) else []:
         if isinstance(cid, str) and cid not in unlocked:
             unlocked.append(cid)
-    if source.get("version") == 1 and not isinstance(source.get("version"), bool):
+    version = source.get("version")
+    old = isinstance(version, (int, float)) and not isinstance(version, bool) and version < 3
+    if version == 1 and old:
         unlocked += [e for e in LEGACY_EMOTES if e not in unlocked]
+    wheel = normalize_wheel(source.get("emote_wheel"))
+    if old:
+        unlocked = [e for e in unlocked if e not in REVOKED_EMOTES]
+        wheel = normalize_wheel(["" if e in REVOKED_EMOTES else e for e in wheel])
     equipped = {}
     if isinstance(source.get("equipped"), dict):
         equipped = {s: source["equipped"][s] for s in SLOTS if isinstance(source["equipped"].get(s), str)}
@@ -49,7 +60,7 @@ def normalize(raw, cfg: battle_pass.Config) -> dict:
         "streak": _count(source.get("streak")),
         "unlocked": unlocked,
         "equipped": equipped,
-        "emote_wheel": normalize_wheel(source.get("emote_wheel")),
+        "emote_wheel": wheel,
         "last_round": source["last_round"] if isinstance(source.get("last_round"), str) else "",
         "last_match": source["last_match"] if isinstance(source.get("last_match"), str) else "",
         "pass": battle_pass.normalize(source.get("pass"), cfg),

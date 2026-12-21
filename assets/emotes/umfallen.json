@@ -4,7 +4,7 @@
 	"description": "Einfach umkippen und liegen bleiben.",
 	"rarity": "common",
 	"source": "earned",
-	"unlock": {"type": "last_places", "count": 2},
+	"unlock": {"type": "last_places", "count": 3},
 	"text": "Ich bin raus!",
 	"duration": 3.4,
 	"pose": {
