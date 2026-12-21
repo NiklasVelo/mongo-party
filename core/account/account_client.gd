@@ -192,6 +192,11 @@ func report(path: String, body: Dictionary) -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, path, body, false, PackedStringArray(["X-Server-Key: " + _server_key]))
 
 
+## Alle Rekorde und Bestenlisten (öffentlich, jeder Server). r.data: { records: {…}, boards: {…} }
+func fetch_records() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "/v1/records", null, false)
+
+
 ## Nur Server: was das Konto gerade trägt (nachdem es im Menü umgezogen ist). r.data.equipped, r.data.unlocked
 func fetch_worn(number: String) -> Dictionary:
 	return await _request(HTTPClient.METHOD_GET, "/v1/server/worn/" + number.uri_encode(), null, false)

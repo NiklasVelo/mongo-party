@@ -394,11 +394,20 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 - Annahme: `PlayerStore` und das alte Zählen bleiben als Weg **ohne** `--accounts-url` bis Etappe 8 (sonst
   wäre `dev` ohne Konten nicht mehr spielbar, siehe oben). Mit Konten werden sie nicht benutzt.
 
-### Etappe 6: Rekorde zentral
+### Etappe 6: Rekorde zentral ✅
 - `/v1/server/records`, `/v1/records`; `core/highscores.gd` mit Cache und asynchroner Meldung.
 - Gelöschte Konten erscheinen als „gelöschter Spieler“.
 - **Fertig, wenn:** pytest grün; Screenshot „Neuer Rekord!“ in einer Runde und Rekordanzeige nach Neustart
   des Spielservers (kommt aus dem Dienst).
+- Umgesetzt: Dienst `records.py` + Migration `004_rekorde.sql` (Regeln wie `highscores.gd`: Hundertstel,
+  Gleichstand ist nicht besser, Gleichstand teilt den Rekord, Bestenliste 10 Plätze je Konto). Spiel:
+  `GameManager` lädt den Cache vom Dienst, `Highscores.new("")` ohne Datei, `_report_records()` meldet über
+  den `AccountReporter`, die Antwort gleicht den Cache an. `tools/test_run.sh` mit `OFFIZIELL=1` behält
+  Datenbank und Schlüssel bei einem zweiten Lauf in denselben Ordner (Neustart-Test).
+- Annahmen: Gäste (nur Testbots mit `--allow-bots`) stehen mit ihrem Namen in den Listen. Die Richtung
+  (kleiner/größer ist besser) legt der erste Eintrag je Schlüssel fest. Alte `rekorde.json` wird nicht
+  übernommen (Konten fangen neu an). Ist der Dienst beim Rundenende nicht erreichbar, zeigt der Server
+  ggf. kurz einen Rekord, den der Dienst später verwirft.
 
 ### Etappe 7: Shop
 - Feld `price` (Pflicht bei `source: shop`; Richtwerte 150/300/600/1200 nach Seltenheit) in allen

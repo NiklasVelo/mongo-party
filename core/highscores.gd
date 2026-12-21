@@ -25,9 +25,31 @@ var _boards: Dictionary = {}
 var _can_save := true
 
 
+## file_path "": ohne Datei (mit Konten liegen die Rekorde im Konto-Dienst, hier nur ein Cache).
 func _init(file_path: String = PATH) -> void:
 	path = file_path
-	_load()
+	if path != "":
+		_load()
+
+
+## Mit Konten: Stand vom Dienst übernehmen (GET /v1/records, gleicher Aufbau wie die Datei).
+func load_data(raw: Dictionary) -> void:
+	if raw.get("records") is Dictionary:
+		_records = normalize(raw["records"])
+	if raw.get("boards") is Dictionary:
+		_boards = normalize_boards(raw["boards"])
+
+
+## Mit Konten: Was der Dienst endgültig entschieden hat, in den Cache.
+func set_record(key: String, entry: Variant) -> void:
+	var normalized := _normalize_entry(entry)
+	if not normalized.is_empty():
+		_records[key] = normalized
+
+
+func set_board(key: String, entries: Variant) -> void:
+	if entries is Array:
+		_boards[key] = normalize_boards({key: entries})[key]
 
 
 static func make_key(minigame_id: String, variant: String) -> String:
@@ -208,7 +230,7 @@ func _load() -> void:
 
 ## Erst daneben schreiben, dann umbenennen: ein Absturz kann die Datei so nicht zerstören.
 func _save() -> void:
-	if not _can_save:
+	if not _can_save or path == "":
 		return
 	var temp := path + ".neu"
 	var file := FileAccess.open(temp, FileAccess.WRITE)

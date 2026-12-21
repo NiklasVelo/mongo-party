@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, joining, limits, progress, security
+from . import accounts, db, joining, limits, progress, records, security
 from .errors import ApiError
 
 router = APIRouter(prefix="/v1")
@@ -291,6 +291,53 @@ def server_events(body: EventIn, server: OfficialDep, conn: Conn, rules: RulesDe
     with db.Tx(conn):
         answer = progress.apply_event(conn, server["id"], body.model_dump(), rules)
     return {"players": answer}
+
+
+# --- Rekorde (Etappe 6) --------------------------------------------------------------------------
+
+class RecordPlayer(BaseModel):
+    account_number: str = Field(default="", max_length=20)   # "" = Gast (nur Testbots), dann zählt name
+    name: str = Field(default="", max_length=64)
+
+
+class RecordEntry(BaseModel):
+    players: list[RecordPlayer] = Field(min_length=1, max_length=16)
+    value: float
+
+
+class BoardEntry(RecordPlayer):
+    value: float
+
+
+class RecordsIn(BaseModel):
+    key: str = Field(min_length=1, max_length=160)
+    fastest: bool = False          # Rekord: kleiner ist besser (Zeiten)
+    board_fastest: bool | None = None  # Bestenliste, fehlt = wie fastest
+    date: str = Field(default="", max_length=10)
+    record: list[RecordEntry] = Field(default_factory=list, max_length=32)   # Rekord-Kandidaten der Runde
+    board: list[BoardEntry] = Field(default_factory=list, max_length=200)    # Werte für die Bestenliste
+
+
+@router.post("/server/records")
+def server_records(body: RecordsIn, server: OfficialDep, conn: Conn) -> dict:
+    """Rekord-Meldung einer Runde (report_record / report_board). Der Dienst entscheidet endgültig."""
+    with db.Tx(conn):
+        conn.execute("UPDATE servers SET last_seen_at = ? WHERE id = ?", (db.now(), server["id"]))
+        answer: dict = {"key": body.key}
+        if body.record:
+            answer["record"] = records.submit_record(conn, server["id"], body.key, body.fastest,
+                                                     [e.model_dump() for e in body.record], body.date)
+        if body.board:
+            board_fastest = body.fastest if body.board_fastest is None else body.board_fastest
+            answer["board"] = records.submit_board(conn, body.key, board_fastest,
+                                                   [e.model_dump() for e in body.board], body.date)
+    return answer
+
+
+@router.get("/records")
+def get_records(conn: Conn) -> dict:
+    """Alle Rekorde und Bestenlisten (öffentlich lesbar), Namen aktuell."""
+    return records.all_records(conn)
 
 
 @router.get("/server/worn/{account_number}")

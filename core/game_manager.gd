@@ -114,6 +114,10 @@ var _phase_time_left := 0.0
 var _played_ids: Array[String] = [] # Minispiele dieser Partie, in Reihenfolge
 var _final_started_msec := 0
 var _highscores: Highscores = null
+## Mit Konten: Cache der Rekorde vom Dienst geladen bzw. wird gerade geladen
+var _remote_records_loaded := false
+var _remote_records_loading := false
+signal remote_records_loaded
 var _round_aborted := false # vom Framework abgebrochen, kein Rekord
 ## Teilnehmer, die bei Auslosung oder Ansage gegangen sind, also bevor das Minispiel geladen war.
 var _left_early: Array[int] = []
@@ -580,6 +584,8 @@ func _on_minigame_finished(ranking: Array) -> void:
 	round_results = _score_round(ranking)
 	_update_record()
 	_update_board()
+	if Account.enabled() and Account.is_official_server() and not _round_aborted and minigame != null:
+		_report_records()
 	NetworkManager.log_info("Rundenergebnis: " + ", ".join(round_results.map(
 		func(r: Dictionary) -> String: return "%s %s +%d" % ["%d." % r["place"] if r["place"] > 0 else "-", r["name"], r["points"]])))
 	_set_phase(Phase.ROUND_RESULTS)
@@ -671,9 +677,70 @@ func _build_standings() -> Array:
 
 func _get_highscores() -> Highscores:
 	if _highscores == null:
-		_highscores = Highscores.new(CmdLine.get_value("records", Highscores.PATH))
-		NetworkManager.log_info("Rekorde: " + ProjectSettings.globalize_path(_highscores.path))
+		if Account.enabled():
+			# Mit Konten: Rekorde liegen im Konto-Dienst, hier nur ein Cache (docs/plan-konten.md, Etappe 6)
+			_highscores = Highscores.new("")
+			PlayerProfiles.service_replied.connect(_on_service_replied)
+			_load_remote_records()
+		else:
+			_highscores = Highscores.new(CmdLine.get_value("records", Highscores.PATH))
+			NetworkManager.log_info("Rekorde: " + ProjectSettings.globalize_path(_highscores.path))
 	return _highscores
+
+
+## Mit Konten: alle Rekorde vom Dienst in den Cache (beim ersten Bedarf; danach hält der Server ihn selbst
+## aktuell, die Antworten des Dienstes auf seine Meldungen gleichen ihn an).
+func _load_remote_records() -> void:
+	if _remote_records_loading:
+		return
+	_remote_records_loading = true
+	var r: Dictionary = await Account.fetch_records()
+	_remote_records_loading = false
+	if r.ok:
+		_highscores.load_data(r.data)
+		_remote_records_loaded = true
+		NetworkManager.log_info("Rekorde vom Konto-Dienst: %d Rekorde, %d Bestenlisten" % [
+				(r.data.get("records", {}) as Dictionary).size(), (r.data.get("boards", {}) as Dictionary).size()])
+	else:
+		NetworkManager.log_info("Rekorde vom Konto-Dienst nicht geladen: " + String(r.message))
+	remote_records_loaded.emit()
+
+
+## Antwort des Dienstes auf eine Rekord-Meldung: Er entscheidet endgültig, Cache angleichen.
+func _on_service_replied(path: String, data: Dictionary) -> void:
+	if path != "/v1/server/records" or _highscores == null:
+		return
+	var key := String(data.get("key", ""))
+	if data.get("record") is Dictionary and data["record"].get("record") is Dictionary:
+		_highscores.set_record(key, data["record"]["record"])
+	if data.get("board") is Dictionary:
+		_highscores.set_board(key, data["board"].get("board"))
+
+
+## Nur offizieller Server mit Konten: Werte der Runde an den Dienst (über die Warteschlange).
+func _report_records() -> void:
+	var body := { "key": _record_key(), "date": Time.get_date_string_from_system() }
+	if minigame.info.record != MinigameInfo.Record.NONE:
+		body["fastest"] = minigame.info.record == MinigameInfo.Record.FASTEST
+		body["record"] = minigame.get_record_entries().map(func(e: Dictionary) -> Dictionary:
+			return { "value": e["value"], "players": (e["ids"] as Array).map(_record_player) })
+	if minigame.info.board != MinigameInfo.Record.NONE:
+		body["board_fastest"] = minigame.info.board == MinigameInfo.Record.FASTEST
+		body["board"] = minigame.get_board_entries().map(func(e: Dictionary) -> Dictionary:
+			var player := _record_player(e["ids"][0])
+			player["value"] = e["value"]
+			return player)
+	if not (body.get("record", []) as Array).is_empty() or not (body.get("board", []) as Array).is_empty():
+		PlayerProfiles.report_to_service("/v1/server/records", body)
+
+
+func _record_player(id: int) -> Dictionary:
+	return { "account_number": NetworkManager.get_account(id), "name": NetworkManager.get_player_name(id) }
+
+
+## Mit Konten zählen Rekorde nur auf offiziellen Servern; andere zeigen sie nur an.
+func _records_count() -> bool:
+	return not Account.enabled() or Account.is_official_server()
 
 
 func _record_key() -> String:
@@ -693,6 +760,13 @@ func _record_variant() -> String:
 func _show_record() -> void:
 	if minigame == null:
 		return
+	if Account.enabled() and not _remote_records_loaded:
+		var shown := minigame
+		_get_highscores()
+		if _remote_records_loading:
+			await remote_records_loaded # erster Start: Stand vom Dienst abwarten
+		if minigame != shown:
+			return
 	if minigame.info.board != MinigameInfo.Record.NONE:
 		board = { "title": minigame.info.board_title, "entries": _get_highscores().get_board(_record_key()) }
 	if minigame.info.record != MinigameInfo.Record.NONE:
@@ -704,7 +778,8 @@ func _show_record() -> void:
 
 ## Rundenende: Hat jemand den Rekord gebrochen?
 func _update_record() -> void:
-	if _round_aborted or minigame == null or minigame.info.record == MinigameInfo.Record.NONE:
+	if _round_aborted or minigame == null or minigame.info.record == MinigameInfo.Record.NONE \
+			or not _records_count():
 		return
 	var fastest := minigame.info.record == MinigameInfo.Record.FASTEST
 	var best := Highscores.best_entry(minigame.get_record_entries(), fastest)
@@ -723,7 +798,8 @@ func _update_record() -> void:
 
 ## Rundenende: Kommt jemand in die Bestenliste?
 func _update_board() -> void:
-	if _round_aborted or minigame == null or minigame.info.board == MinigameInfo.Record.NONE:
+	if _round_aborted or minigame == null or minigame.info.board == MinigameInfo.Record.NONE \
+			or not _records_count():
 		return
 	var fastest := minigame.info.board == MinigameInfo.Record.FASTEST
 	var entries := _get_highscores().submit_board(_record_key(), minigame.get_board_entries(), fastest,

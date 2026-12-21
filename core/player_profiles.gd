@@ -18,6 +18,8 @@ const AccountReporter := preload("res://core/account/account_reporter.gd")
 ## Client: Der Server meldet, ob er offiziell ist (nur mit Konten). Inoffizielle Server (Host-Modus,
 ## fremde Server) zählen nichts; die Lobby zeigt dann einen Hinweis.
 signal server_info_changed
+## Nur offizieller Server: Antwort des Konto-Dienstes auf eine Meldung (z. B. Rekorde, GameManager)
+signal service_replied(path: String, data: Dictionary)
 
 var _store: PlayerStore = null
 var _last_phase := -1
@@ -47,6 +49,7 @@ func _ready() -> void:
 	_reporter = AccountReporter.new()
 	add_child(_reporter)
 	_reporter.answered.connect(_on_reported)
+	_reporter.replied.connect(func(path: String, data: Dictionary) -> void: service_replied.emit(path, data))
 	_resume_reporter.call_deferred() # Account ist ein späterer Autoload
 
 
@@ -139,6 +142,12 @@ func _report_match() -> void:
 	if not _match_rounds.is_empty():
 		_reporter.send("/v1/server/results", {"round_key": "%s:%d:match" % [_boot, GameManager.round_seed],
 				"kind": "match", "players": players})
+
+
+## Nur offizieller Server: weitere Meldung an den Dienst über die Warteschlange (Rekorde, Etappe 6).
+func report_to_service(path: String, body: Dictionary) -> void:
+	if Account.is_official_server():
+		_reporter.send(path, body)
 
 
 ## Antwort des Dienstes an die Spieler weitergeben (Meldung „Neu freigeschaltet“, Battle-Pass-Leiste).

@@ -9,6 +9,8 @@ extends Node
 
 ## Antwort des Dienstes: { Kontonummer: { fresh: [...], progress: {...} } }
 signal answered(players: Dictionary)
+## Jede erfolgreiche Antwort (z. B. Rekorde: path "/v1/server/records")
+signal replied(path: String, data: Dictionary)
 
 const PATH := "user://ausstehend.json"
 const RETRY_SECONDS := 10.0
@@ -61,6 +63,8 @@ func _next() -> void:
 		return
 	_queue.pop_front()
 	_save()
+	if r.ok:
+		replied.emit(String(item["path"]), r.data)
 	if r.ok and r.data.get("players") is Dictionary:
 		answered.emit(r.data["players"])
 	elif not r.ok:

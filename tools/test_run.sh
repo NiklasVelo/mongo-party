@@ -24,12 +24,13 @@ if [ "${KONTEN:-0}" = 1 ]; then
 	SERVER_EXTRA="--allow-bots"
 	JOSH_EXTRA="--test-account Josh"
 	# OFFIZIELL=1: Server bekommt einen Server-Schlüssel und meldet Ergebnisse (Fortschritt zählt)
-	if [ "${OFFIZIELL:-0}" = 1 ]; then
+	# Zweiter Lauf in denselben Ordner: Datenbank und Schlüssel bleiben (z. B. Rekorde nach Server-Neustart).
+	if [ "${OFFIZIELL:-0}" = 1 ] && [ ! -s "$O/server.key" ]; then
 		(cd "$(dirname "${BASH_SOURCE[0]}")/../account_service" && MONGO_KONTEN_DB="$KDB" \
 			uv run --quiet mongo-konten server-neu test 127.0.0.1:$2 localhost:$2) | tail -1 > "$O/server.key"
 		chmod 600 "$O/server.key"
-		SERVER_EXTRA="$SERVER_EXTRA --server-key-file $(realpath "$O")/server.key"
 	fi
+	[ "${OFFIZIELL:-0}" = 1 ] && SERVER_EXTRA="$SERVER_EXTRA --server-key-file $(realpath "$O")/server.key"
 fi
 "${LAUF_GODOT[@]}" --headless --path . -- --server $P --rounds 1 --quick --minigame $M --records "$(realpath "$O")/rekorde.json" $ALL_EXTRA $SERVER_EXTRA $EXTRA --autoquit $((T+8)) > "$O/server.log" 2>&1 & sleep 1.5
 total=$((N + 1 + ${KONTO_CLIENTS:-0}))

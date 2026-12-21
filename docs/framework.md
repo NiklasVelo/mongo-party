@@ -86,6 +86,12 @@ Minispiel, ohne Bild, und simuliert es.
 Der Server merkt sich je Minispiel den besten Wert aller Zeiten mit Name und Datum. Der
 Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen wurde.
 
+Mit Konten (`--accounts-url`, [`plan-konten.md`](plan-konten.md), Etappe 6) liegen Rekorde und Bestenlisten
+im Konto-Dienst statt in `rekorde.json`: Der Server lädt sie beim ersten Bedarf (`GET /v1/records`), rechnet
+für die sofortige Anzeige lokal und meldet als offizieller Server über die Warteschlange
+(`POST /v1/server/records`); der Dienst entscheidet endgültig. Einträge hängen an Kontonummern, angezeigt
+wird der aktuelle Name (gelöschte Konten: „gelöschter Spieler“). Inoffizielle Server zeigen Rekorde nur an.
+
 | Minispiel | Rekord | getrennt nach |
 |---|---|---|
 | Jump and Run | kürzeste Zeit | Strecke |
