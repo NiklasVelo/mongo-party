@@ -24,6 +24,10 @@ func _ready() -> void:
 	if NetzSelbstlauf.run_if_direct(get_tree(), "tools/royale_inventar_lauf.sh"):
 		set_process(false)
 		return
+	if not CmdLine.has_flag("server"):
+		# Anna und Ben bedienen das Fenster selbst, sind also keine Testbots (--bot). Ohne Konto zeigt das
+		# Hauptmenü sonst das Anmeldefenster und sie treten nie bei; wie Testbots spielen sie als Gäste.
+		Account.base_url = ""
 	get_tree().root.add_child.call_deferred(MainScene.instantiate()) # der GameManager sucht /root/Main
 	process_priority = 100
 	# Software-Grafik ist zu langsam zum Mitspielen: gezeichnet wird nur für die Bilder
