@@ -374,7 +374,7 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 - **Offen (Josh fragen):** Im Spiel werden Namen nach 16 Zeichen gekürzt (`MAX_NAME_LENGTH`), Kontonamen
   dürfen 32 haben.
 
-### Etappe 5: Fortschritt im Dienst (Battle Pass, Kosmetik, Zähler)
+### Etappe 5: Fortschritt im Dienst (Battle Pass, Kosmetik, Zähler) ✅
 - `assets/battle_pass.json` aus `battle_pass.gd` herauslösen (Spiel liest sie für die Anzeige).
 - Regeln nach Python (`rules/`), gleiche Testfälle wie `kosmetik_test.gd` / `battle_pass_test.gd`.
 - `/v1/server/results` und `/events` (genau einmal je `round_key`), `/v1/me` mit Fortschritt, `/v1/pass`,
@@ -384,6 +384,15 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 - `PlayerStore` und Zählen in `PlayerProfiles` entfernen.
 - **Fertig, wenn:** pytest grün; Botlauf auf offiziellem Testserver zählt Runden/EP (Screenshot Battle Pass
   vorher/nachher); im Host-Modus zählt nichts (Screenshot Hinweis); Garderobe funktioniert ohne Server.
+- Umgesetzt: Dienst `progress.py` + `rules/` (Battle Pass, Kosmetik-Regeln aus `assets/`), Migration
+  `003_fortschritt.sql`, Admin `fortschritt`, `freischalten`, `fortschritt-reset`. Spiel: `AccountReporter`
+  (`core/account/account_reporter.gd`, Warteschlange auf Platte, wiederholt bis der Dienst antwortet),
+  `PlayerProfiles` meldet Runden/Partien/Ereignisse nur als offizieller Server (`--server-key-file`),
+  `CosmeticProgress` liest `/v1/me` und speichert Getragenes über `/v1/me/equipped` (Cache je Konto),
+  der Server holt es über `/v1/server/worn`. Hinweis „Inoffizieller Server“ in Lobby und Battle Pass.
+  `OFFIZIELL=1 KONTEN=1 tools/test_run.sh …` gibt dem Testserver einen Schlüssel.
+- Annahme: `PlayerStore` und das alte Zählen bleiben als Weg **ohne** `--accounts-url` bis Etappe 8 (sonst
+  wäre `dev` ohne Konten nicht mehr spielbar, siehe oben). Mit Konten werden sie nicht benutzt.
 
 ### Etappe 6: Rekorde zentral
 - `/v1/server/records`, `/v1/records`; `core/highscores.gd` mit Cache und asynchroner Meldung.

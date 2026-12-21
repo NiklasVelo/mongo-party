@@ -13,17 +13,148 @@ const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 
+const AccountReporter := preload("res://core/account/account_reporter.gd")
+
+## Client: Der Server meldet, ob er offiziell ist (nur mit Konten). Inoffizielle Server (Host-Modus,
+## fremde Server) zählen nichts; die Lobby zeigt dann einen Hinweis.
+signal server_info_changed
+
 var _store: PlayerStore = null
 var _last_phase := -1
 ## UID -> gezählte Runden der laufenden Partie. Ganz ohne zählt auch die Partie nicht.
 var _match_rounds: Dictionary = {}
 ## Beginn der laufenden Runde (Time.get_ticks_msec), -1 = keine. Spielzeit für den Battle Pass.
 var _round_started := -1
+## Nur Server mit Konten: Peer-ID -> { unlocked } vom Dienst (Ticket bzw. /v1/server/worn)
+var _account_info: Dictionary = {}
+## Nur Server mit Konten: meldet an den Dienst (offizielle Server)
+var _reporter: AccountReporter
+## Eindeutiger Teil der round_key (Server-Start), damit Runden verschiedener Starts nie gleich heißen
+var _boot := ""
+var _event_counter := 0
+## Client: Ist der Server, mit dem wir verbunden sind, offiziell? (nur mit Konten bekannt)
+var server_official := false
+var server_info_known := false
 
 
 func _ready() -> void:
-	NetworkManager.player_registered.connect(func(id: int) -> void: _send_state(id))
+	NetworkManager.player_registered.connect(_on_player_registered)
+	NetworkManager.disconnected.connect(func(_reason: String) -> void:
+		server_info_known = false
+		server_info_changed.emit())
 	GameManager.state_changed.connect(_on_state_changed)
+	_boot = "%d-%d" % [Time.get_unix_time_from_system(), randi() % 100000]
+	_reporter = AccountReporter.new()
+	add_child(_reporter)
+	_reporter.answered.connect(_on_reported)
+	_resume_reporter.call_deferred() # Account ist ein späterer Autoload
+
+
+func _resume_reporter() -> void:
+	if Account.is_official_server():
+		_reporter.resume()
+
+
+func _on_player_registered(id: int) -> void:
+	if not _uses_account(id):
+		_send_state(id)
+	if Account.enabled():
+		_tell_server_info(id)
+
+
+# --- Konten (docs/plan-konten.md, Etappe 5) ---------------------------------------------------
+# Mit Konto führt der Konto-Dienst den Fortschritt. Der Server merkt sich nur, was jemand freigeschaltet
+# hat (zum Prüfen beim Anziehen), und meldet als offizieller Server die Ergebnisse (AccountReporter).
+# Der Client lädt seinen Stand selbst vom Dienst; nach jeder Runde schickt der Server die Antwort weiter.
+
+func _uses_account(id: int) -> bool:
+	return Account.enabled() and NetworkManager.get_account(id) != ""
+
+
+## Vom Dienst beim Einlösen des Tickets (bzw. beim Host aus dem eigenen Stand): unlocked, equipped.
+func set_account_info(id: int, info: Dictionary) -> void:
+	_account_info[id] = {
+		"unlocked": info.get("unlocked", []) if info.get("unlocked") is Array else [],
+		"equipped": info.get("equipped", {}) if info.get("equipped") is Dictionary else {},
+	}
+
+
+func _account_data(id: int) -> Dictionary:
+	var info: Dictionary = _account_info.get(id, {})
+	return CosmeticStats.normalize({"unlocked": info.get("unlocked", [])})
+
+
+func _tell_server_info(id: int) -> void:
+	var official := Account.is_official_server()
+	if id == NetworkManager.local_id():
+		_set_server_info(official)
+	elif NetworkManager.is_peer_connected(id):
+		_rpc_server_info.rpc_id(id, official)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_server_info(official: bool) -> void:
+	_set_server_info(official)
+
+
+func _set_server_info(official: bool) -> void:
+	server_official = official
+	server_info_known = true
+	server_info_changed.emit()
+
+
+## Jemand ist im Menü umgezogen (beim Dienst gespeichert): dort holen und anziehen.
+func _fetch_worn(id: int) -> void:
+	var number := NetworkManager.get_account(id)
+	var r: Dictionary = await Account.fetch_worn(number)
+	if not r.ok or NetworkManager.get_account(id) != number:
+		return
+	set_account_info(id, r.data)
+	NetworkManager.server_dress(id, _allowed(CosmeticRegistry.sanitize(r.data.get("equipped")), _account_data(id)))
+
+
+## Ergebnis einer Runde/Partie an den Dienst (nur offizielle Server).
+func _report_round(seconds: float) -> void:
+	var players: Array = []
+	for r: Dictionary in GameManager.round_results:
+		var number := NetworkManager.get_account(int(r["id"]))
+		players.append({"account_number": number, "place": int(r["place"]), "points": int(r["points"])})
+		if number != "" and int(r["place"]) > 0:
+			_match_rounds[number] = int(_match_rounds.get(number, 0)) + 1
+	_reporter.send("/v1/server/results", {
+		"round_key": "%s:%d:%d:%s" % [_boot, GameManager.round_seed, GameManager.round_index, GameManager.minigame_id],
+		"kind": "round", "minigame": GameManager.minigame_id, "team_round": not GameManager.teams.is_empty(),
+		"seconds": seconds, "players": players,
+	})
+
+
+func _report_match() -> void:
+	var by_name := {}
+	for id in NetworkManager.get_sorted_ids():
+		by_name[NetworkManager.get_player_name(id)] = NetworkManager.get_account(id)
+	var players: Array = []
+	for s: Dictionary in GameManager.standings:
+		var number: String = by_name.get(s["name"], "")
+		players.append({"account_number": number, "total": int(s["total"]), "played": _match_rounds.has(number)})
+	if not _match_rounds.is_empty():
+		_reporter.send("/v1/server/results", {"round_key": "%s:%d:match" % [_boot, GameManager.round_seed],
+				"kind": "match", "players": players})
+
+
+## Antwort des Dienstes an die Spieler weitergeben (Meldung „Neu freigeschaltet“, Battle-Pass-Leiste).
+func _on_reported(players: Dictionary) -> void:
+	for id in NetworkManager.get_sorted_ids():
+		var entry: Variant = players.get(NetworkManager.get_account(id))
+		if not entry is Dictionary or not entry.get("progress") is Dictionary:
+			continue
+		var data: Dictionary = entry["progress"]
+		var fresh: Array = entry.get("fresh", []) if entry.get("fresh") is Array else []
+		if _account_info.has(id):
+			_account_info[id]["unlocked"] = data.get("unlocked", [])
+		if id == NetworkManager.local_id():
+			CosmeticProgress.apply_server_state(data, fresh, false, false)
+		elif NetworkManager.is_peer_connected(id):
+			_rpc_state.rpc_id(id, data, fresh, false, false)
 
 
 func get_store() -> PlayerStore:
@@ -36,6 +167,9 @@ func get_store() -> PlayerStore:
 
 ## Ein Spieler wird aufgenommen: liefert, was er trägt.
 func server_join(id: int, player_name: String) -> Dictionary:
+	if _uses_account(id):
+		var info: Dictionary = _account_info.get(id, {})
+		return _allowed(CosmeticRegistry.sanitize(info.get("equipped", {})), _account_data(id))
 	var uid := NetworkManager.get_uid(id)
 	if uid == "":
 		return {}
@@ -49,6 +183,10 @@ func server_join(id: int, player_name: String) -> Dictionary:
 ## Ein Spieler möchte das tragen (schon geprüfte Kennungen). Liefert, was davon er darf, merkt
 ## es sich und antwortet ihm.
 func server_wear(id: int, wanted: Dictionary) -> Dictionary:
+	if _uses_account(id):
+		# Maßgeblich ist, was beim Dienst gespeichert ist (der Client hat es eben dort abgelegt).
+		_fetch_worn(id)
+		return NetworkManager.get_player_cosmetics(id)
 	var allowed := _allowed(wanted, _progress(id))
 	var uid := NetworkManager.get_uid(id)
 	if uid != "":
@@ -90,6 +228,9 @@ func _on_state_changed() -> void:
 	_last_phase = GameManager.phase
 	if not NetworkManager.is_server():
 		return
+	if Account.enabled():
+		_count_accounts()
+		return
 	match GameManager.phase:
 		GameManager.Phase.LOBBY:
 			_match_rounds.clear()
@@ -120,11 +261,37 @@ func _on_state_changed() -> void:
 						str(GameManager.round_seed)))
 
 
+## Server mit Konten: Nur offizielle Server melden, der Dienst rechnet. Host-Modus und fremde
+## Server zählen nichts.
+func _count_accounts() -> void:
+	match GameManager.phase:
+		GameManager.Phase.LOBBY:
+			_match_rounds.clear()
+			_round_started = -1
+		GameManager.Phase.PLAYING:
+			_round_started = Time.get_ticks_msec()
+		GameManager.Phase.ROUND_RESULTS:
+			var seconds := (Time.get_ticks_msec() - _round_started) / 1000.0 if _round_started >= 0 else 0.0
+			_round_started = -1
+			if Account.is_official_server():
+				_report_round(seconds)
+		GameManager.Phase.FINAL_RESULTS:
+			if Account.is_official_server():
+				_report_match()
+
+
 ## Ein Minispiel meldet ein Ereignis des Spielers id (z. B. "tung_hits": ein Treffer als Jäger),
 ## nur auf dem Server. other: wer dabei der Gegenspieler war (zählt nicht, wenn es dieselbe UID
 ## ist, also gegen sich selbst im zweiten Fenster). Gäste ohne UID zählen nicht.
 func server_count(id: int, key: String, other := 0) -> void:
 	if not NetworkManager.is_server():
+		return
+	if Account.enabled():
+		var number := NetworkManager.get_account(id)
+		if number != "" and number != NetworkManager.get_account(other) and Account.is_official_server():
+			_event_counter += 1
+			_reporter.send("/v1/server/events", {"event_key": "%s:%d" % [_boot, _event_counter],
+					"account_number": number, "key": key, "amount": 1})
 		return
 	var uid := NetworkManager.get_uid(id)
 	if uid == "" or (other != 0 and get_store().resolve(NetworkManager.get_uid(other)) == get_store().resolve(uid)):

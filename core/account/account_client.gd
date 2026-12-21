@@ -15,6 +15,8 @@ signal logged_in
 signal logged_out
 ## Name, Kontonummer oder must_change_pw haben sich geändert.
 signal account_changed
+## Neuer Fortschritt vom Dienst (/v1/me), Aufbau wie CosmeticStats.normalize.
+signal progress_changed(data: Dictionary)
 
 const PATH := "user://konto.json"
 const PRESENCE_INTERVAL := 30.0
@@ -28,6 +30,8 @@ var account_number_display := ""
 var display_name := ""
 var must_change_pw := false
 var expires_at := 0
+## Zuletzt vom Dienst geladener Fortschritt ({} = noch keiner)
+var progress: Dictionary = {}
 ## Dieses Spielfenster (für „eine Verbindung je Konto“). Neu bei jedem Start.
 var instance := ""
 ## Testläufe (--test-account NAME): Konto nur im Speicher, nicht in user://konto.json.
@@ -87,12 +91,24 @@ func login(number: String, password: String) -> Dictionary:
 
 
 ## Stand vom Dienst holen (beim Start im Hintergrund). Abgelaufene Sitzung -> abgemeldet.
+## Bringt auch den Fortschritt mit (Kosmetik, Zähler, Battle Pass): progress_changed.
 func refresh() -> Dictionary:
 	var r := await _request(HTTPClient.METHOD_GET, "/v1/me")
 	if r.ok:
 		_take_account(r.data)
 		expires_at = int(r.data.get("session_expires_at", expires_at))
 		_save()
+		if r.data.get("progress") is Dictionary:
+			progress = r.data["progress"]
+			progress_changed.emit(progress)
+	return r
+
+
+## Getragenes beim Dienst ändern (geht auch ohne Server). r.data.equipped: was der Dienst angenommen hat.
+func set_equipped(ids: Dictionary) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_PUT, "/v1/me/equipped", {"equipped": ids})
+	if r.ok and r.data.get("equipped") is Dictionary:
+		progress["equipped"] = r.data["equipped"]
 	return r
 
 
@@ -168,6 +184,19 @@ func is_official_server() -> bool:
 	return _server_key != ""
 
 
+## Nur offizieller Server: Rundenergebnis, Partie-Ende (path "/v1/server/results") oder Ereignis
+## ("/v1/server/events") melden. r.data.players: { Kontonummer: { fresh, progress } }
+func report(path: String, body: Dictionary) -> Dictionary:
+	if _server_key == "":
+		return _fail(0, "not_official", "Kein offizieller Server.")
+	return await _request(HTTPClient.METHOD_POST, path, body, false, PackedStringArray(["X-Server-Key: " + _server_key]))
+
+
+## Nur Server: was das Konto gerade trägt (nachdem es im Menü umgezogen ist). r.data.equipped, r.data.unlocked
+func fetch_worn(number: String) -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "/v1/server/worn/" + number.uri_encode(), null, false)
+
+
 func _read_server_key() -> void:
 	var path := CmdLine.get_value("server-key-file")
 	if path == "":
@@ -231,6 +260,7 @@ func _take_session(data: Dictionary) -> void:
 	_take_account(data)
 	_save()
 	logged_in.emit()
+	refresh() # Fortschritt im Hintergrund nachladen (progress_changed)
 
 
 func _take_account(data: Dictionary) -> void:
@@ -246,6 +276,7 @@ func _forget() -> void:
 	token = ""
 	expires_at = 0
 	must_change_pw = false
+	progress = {}
 	if not _persist:
 		if was_logged_in:
 			logged_out.emit()

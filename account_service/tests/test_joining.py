@@ -23,7 +23,9 @@ def test_ticket_redeem_once(client, register):
     t = r.json()["ticket"]
     got = client.post("/v1/tickets/redeem", json={"ticket": t})
     assert got.status_code == 200
-    assert got.json() == {"account_number": data["account_number"], "display_name": "Josh", "official_server": False}
+    answer = got.json()
+    assert {k: answer[k] for k in ("account_number", "display_name", "official_server")} == \
+        {"account_number": data["account_number"], "display_name": "Josh", "official_server": False}
     again = client.post("/v1/tickets/redeem", json={"ticket": t})
     assert again.status_code == 403 and again.json()["error"] == "bad_ticket"
 

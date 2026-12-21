@@ -128,6 +128,11 @@ func _ready() -> void:
 
 ## Eigene Spieler-ID mit Knopf zum Kopieren (für „neuer PC“, siehe docs/kosmetik.md).
 func _build_uid(row: HBoxContainer) -> void:
+	if Account.enabled():
+		# Mit Konto: Fortschritt liegt im Konto-Dienst, die Kontonummer steht in den Einstellungen.
+		row.add_child(_label("Gespeichert in deinem Konto (%s)" % Account.account_number_display
+				if Account.is_logged_in() else "Nicht angemeldet: nichts wird gespeichert", 13, GRAY))
+		return
 	var uid := NetworkManager.get_identity().uid
 	if uid == "":
 		row.add_child(_label("Gast: Fortschritt wird nicht gespeichert", 13, GRAY))

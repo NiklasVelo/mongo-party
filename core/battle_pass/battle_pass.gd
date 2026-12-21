@@ -16,42 +16,62 @@ extends RefCounted
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 
-const TIERS := 40
+## Zahlen und Belohnungen stehen in assets/battle_pass.json. Der Konto-Dienst liest dieselbe Datei
+## und rechnet damit (account_service/src/mongo_konten/rules/battle_pass.py); hier nur für die Anzeige
+## und für Server ohne Konten (Übergang bis Etappe 8 in docs/plan-konten.md).
+const DATA_PATH := "res://assets/battle_pass.json"
+static var _CFG: Dictionary = _read_config()
+
+static var TIERS: int = _CFG.get("tiers", 40)
 ## EP für Stufe 1, jede weitere Stufe kostet TIER_STEP mehr; Bonusstufen kosten wie Stufe 40.
-const FIRST_TIER_XP := 100
-const TIER_STEP := 5
-const BONUS_COINS := 50
+static var FIRST_TIER_XP: int = _CFG.get("first_tier_xp", 100)
+static var TIER_STEP: int = _CFG.get("tier_step", 5)
+static var BONUS_COINS: int = _CFG.get("bonus_coins", 50)
 ## Stück schon vorhanden (aus der Zeit, als es dafür noch einen Erfolg gab): stattdessen so viele Münzen.
-const OWNED_COINS := 50
+static var OWNED_COINS: int = _CFG.get("owned_coins", 50)
 
 ## EP: jede gezählte Runde, dazu je Punkt aus der Runde, ein Rundensieg, je angefangene Minute
 ## Spielzeit der Runde (höchstens MAX_MINUTES), jede zu Ende gespielte Partie und ein Partiesieg.
-const XP_ROUND := 10
-const XP_PER_POINT := 1
-const XP_WIN := 10
-const XP_PER_MINUTE := 2
-const MAX_MINUTES := 10
-const XP_MATCH := 25
-const XP_MATCH_WIN := 25
-const MAX_XP := 100000000
+static var XP_ROUND: int = _CFG.get("xp_round", 10)
+static var XP_PER_POINT: int = _CFG.get("xp_per_point", 1)
+static var XP_WIN: int = _CFG.get("xp_win", 10)
+static var XP_PER_MINUTE: int = _CFG.get("xp_per_minute", 2)
+static var MAX_MINUTES: int = _CFG.get("max_minutes", 10)
+static var XP_MATCH: int = _CFG.get("xp_match", 25)
+static var XP_MATCH_WIN: int = _CFG.get("xp_match_win", 25)
+static var MAX_XP: int = _CFG.get("max_xp", 100000000)
 
 ## Stufe -> Kennung einer Kosmetik oder Anzahl Mongo-Münzen. Seltenes (Autos, vor allem
 ## Flugzeuge) kommt selten und spät, Kopfsachen oft. Was hier steht, gibt es nur im
 ## Pass (im JSON "source": "pass", "type": "pass" mit derselben Stufe), nie zusätzlich über einen Erfolg.
-const REWARDS := {
-	1: 50, 2: "wollmuetze_rot", 3: 50, 4: "spaghettibart", 5: 75,
-	6: "bienenbart", 7: 75, 8: "wollmuetze_blau", 9: 75, 10: "schnorchel",
-	11: 100, 12: "teto_bohrer", 13: 100, 14: "anzug_blau", 15: 100,
-	16: "wollmuetze_gruen", 17: 100, 18: "irokese", 19: 125, 20: "auto_haifisch",
-	21: 125, 22: "wikingerbart", 23: 125, 24: "vokuhila", 25: 150,
-	26: "wollmuetze_gelb", 27: 150, 28: "grinsemaske", 29: 150, 30: "anzug_schwarz",
-	31: 175, 32: "generalsmuetze", 33: 175, 34: "ufo", 35: "auto_porsche_gt3rs",
-	36: 200, 37: "wikingerhelm", 38: 200, 39: 250, 40: "flieger_papierflieger",
-}
+static var REWARDS: Dictionary = _read_rewards(_CFG.get("rewards"))
 
 ## Vorsilbe in der Liste „fresh“, die der Server mit dem Stand schickt: „battle_pass:12“ = Stufe 12
 ## gerade erreicht. Ältere Spielstände kennen keine Kosmetik mit diesem Namen und überspringen es.
 const FRESH_PREFIX := "battle_pass:"
+
+
+## Zahlen aus der JSON als int (JSON kennt nur float).
+static func _read_config() -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	if not parsed is Dictionary:
+		push_error("Battle Pass: %s fehlt oder ist kaputt" % DATA_PATH)
+		return {}
+	var result := {}
+	for key: String in parsed:
+		var value: Variant = parsed[key]
+		result[key] = int(value) if value is float else value
+	return result
+
+
+static func _read_rewards(raw: Variant) -> Dictionary:
+	var rewards := {}
+	if raw is Dictionary:
+		for tier: String in raw:
+			var reward: Variant = raw[tier]
+			if tier.is_valid_int() and (reward is String or reward is float or reward is int):
+				rewards[tier.to_int()] = int(reward) if reward is float else reward
+	return rewards
 
 
 static func normalize(raw: Variant) -> Dictionary:

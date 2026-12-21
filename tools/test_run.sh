@@ -15,11 +15,21 @@ LAUF_GODOT=(timeout -k 10 $((T + 38)) "${GODOT:-godot}")
 SERVER_EXTRA=""; JOSH_EXTRA=""; ALL_EXTRA=""
 if [ "${KONTEN:-0}" = 1 ]; then
 	KPORT=$(($2 + 1000))
-	timeout -k 5 $((T + 45)) "$(dirname "${BASH_SOURCE[0]}")/konten_dev.sh" $KPORT > "$O/konten.log" 2>&1 &
+	# Datenbank im Ausgabeordner, damit man nach dem Lauf nachsehen kann (mongo-konten fortschritt …)
+	KDB="$(realpath "$O")/konten.db"
+	MONGO_KONTEN_DB="$KDB" timeout -k 5 $((T + 45)) \
+		"$(dirname "${BASH_SOURCE[0]}")/konten_dev.sh" $KPORT > "$O/konten.log" 2>&1 &
 	for _ in $(seq 1 40); do curl -fsS "http://127.0.0.1:$KPORT/v1/health" > /dev/null 2>&1 && break; sleep 0.25; done
 	ALL_EXTRA="--accounts-url http://127.0.0.1:$KPORT"
 	SERVER_EXTRA="--allow-bots"
 	JOSH_EXTRA="--test-account Josh"
+	# OFFIZIELL=1: Server bekommt einen Server-Schlüssel und meldet Ergebnisse (Fortschritt zählt)
+	if [ "${OFFIZIELL:-0}" = 1 ]; then
+		(cd "$(dirname "${BASH_SOURCE[0]}")/../account_service" && MONGO_KONTEN_DB="$KDB" \
+			uv run --quiet mongo-konten server-neu test 127.0.0.1:$2 localhost:$2) | tail -1 > "$O/server.key"
+		chmod 600 "$O/server.key"
+		SERVER_EXTRA="$SERVER_EXTRA --server-key-file $(realpath "$O")/server.key"
+	fi
 fi
 "${LAUF_GODOT[@]}" --headless --path . -- --server $P --rounds 1 --quick --minigame $M --records "$(realpath "$O")/rekorde.json" $ALL_EXTRA $SERVER_EXTRA $EXTRA --autoquit $((T+8)) > "$O/server.log" 2>&1 & sleep 1.5
 total=$((N + 1 + ${KONTO_CLIENTS:-0}))

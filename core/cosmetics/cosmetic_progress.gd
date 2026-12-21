@@ -60,6 +60,44 @@ func _ready() -> void:
 	_send_timer.timeout.connect(_send)
 	add_child(_send_timer)
 	GameManager.state_changed.connect(_on_state_changed)
+	_setup_account.call_deferred() # Account ist ein späterer Autoload
+
+
+# --- Konten (docs/plan-konten.md, Etappe 5) -----------------------------------------------
+# Mit Konto führt der Konto-Dienst den Fortschritt. Das Menü liest ihn über /v1/me (Account.refresh),
+# Anziehen geht über /v1/me/equipped, auch ohne Server. Ein verbundener Server holt sich danach das
+# Getragene selbst beim Dienst. Der Cache auf dem Rechner liegt je Konto.
+
+func _accounts() -> bool:
+	return Account.enabled() and _persistent
+
+
+func _setup_account() -> void:
+	if not _accounts():
+		return
+	Account.progress_changed.connect(_on_account_progress)
+	Account.logged_in.connect(_on_account_switch)
+	Account.logged_out.connect(_on_account_switch)
+	_on_account_switch()
+
+
+## Anderes Konto (oder keines): dessen Cache laden.
+func _on_account_switch() -> void:
+	_data = CosmeticStats.normalize(null)
+	_pass_claimed = -1
+	_pass_bar_xp = -1
+	_pass_owned.clear()
+	_equipped_changed = false
+	if Account.account_number != "" and Account.is_logged_in():
+		_load()
+	CosmeticStats.collect_unlocks(_data)
+	changed.emit()
+	if not Account.progress.is_empty():
+		_on_account_progress(Account.progress)
+
+
+func _on_account_progress(data: Dictionary) -> void:
+	apply_server_state(data, [], false, false)
 
 
 # --- Für die Oberfläche --------------------------------------------------------------
@@ -177,6 +215,9 @@ func equip(slot: String, id: String) -> void:
 # --- Server informieren ---------------------------------------------------------------
 
 func _send() -> void:
+	if _accounts():
+		_send_account()
+		return
 	if not NetworkManager.has_joined():
 		return
 	var wanted := get_equipped()
@@ -185,6 +226,25 @@ func _send() -> void:
 	else:
 		_equipped_changed = false
 		_save()
+
+
+## Mit Konto: erst beim Dienst speichern, dann den Server bitten, es von dort zu holen.
+func _send_account() -> void:
+	if not Account.is_logged_in():
+		return
+	var wanted := get_equipped()
+	var r: Dictionary = await Account.set_equipped(wanted)
+	if not r.ok:
+		NetworkManager.log_info("Kosmetik nicht gespeichert: " + String(r.message))
+		return # bleibt markiert, nächster Versuch beim nächsten Anziehen oder in der Lobby
+	if not _send_timer.is_stopped() or get_equipped() != wanted:
+		return # inzwischen schon wieder umgezogen, der nächste Aufruf kommt
+	_equipped_changed = false
+	_data["equipped"] = r.data.get("equipped", wanted)
+	_save()
+	changed.emit()
+	if NetworkManager.has_joined() and NetworkManager.get_player_cosmetics(NetworkManager.local_id()) != _data["equipped"]:
+		NetworkManager.request_set_cosmetics(_data["equipped"])
 
 
 func _on_state_changed() -> void:
@@ -246,9 +306,16 @@ func _show_gain(before: int, after: int, new_tier: bool) -> void:
 
 # --- Speichern ---------------------------------------------------------------------------
 
+## Mit Konto: Cache je Konto (alte Stände übernimmt niemand, Konten fangen neu an).
+func _path() -> String:
+	if _accounts() and Account.account_number != "":
+		return "user://kosmetik_konto_%s.json" % Account.account_number.validate_filename()
+	return PATH
+
+
 func _load() -> void:
-	var raw := _load_file(PATH)
-	if raw.is_empty():
+	var raw := _load_file(_path())
+	if raw.is_empty() and not Account.enabled():
 		raw = _load_file(OLD_PATH) # noch nie mit einem Server verbunden, der selbst zählt
 	_equipped_changed = raw.get("equipped_changed", false) is bool and raw.get("equipped_changed", false)
 	_data = CosmeticStats.normalize(raw)
@@ -277,9 +344,9 @@ func _load_file(path: String) -> Dictionary:
 
 ## Erst daneben schreiben, dann umbenennen: ein Absturz kann die Datei so nicht zerstören.
 func _save() -> void:
-	if not _persistent:
+	if not _persistent or (_accounts() and Account.account_number == ""):
 		return
-	var temp := PATH + ".neu"
+	var temp := _path() + ".neu"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null:
 		push_warning("Kosmetik-Fortschritt kann nicht gespeichert werden")
@@ -292,7 +359,7 @@ func _save() -> void:
 	var ok := file.store_string(JSON.stringify(stored, "\t"))
 	file.close()
 	if ok:
-		DirAccess.rename_absolute(temp, PATH)
+		DirAccess.rename_absolute(temp, _path())
 
 
 ## Testbots tragen zufällige Stücke von denen, die jeder hat (mit --unlock-all bei Bot und

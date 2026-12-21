@@ -8,6 +8,9 @@
   uv run mongo-konten sichern ZIELORDNER [ANZAHL]         (Standard 14 Stände behalten)
   uv run mongo-konten server-neu NAME ADRESSE...          (offizieller Server, z. B. halluzinator.de:7777)
   uv run mongo-konten server-liste | server-entfernen NAME
+  uv run mongo-konten fortschritt NUMMER                    (Pass, Zähler, Freigeschaltetes anzeigen)
+  uv run mongo-konten freischalten NUMMER KENNUNG...        (Kosmetik von Hand)
+  uv run mongo-konten fortschritt-reset NUMMER
 
 Datenbank: MONGO_KONTEN_DB oder ~/.local/share/mongo-konten/konten.db.
 """
@@ -20,7 +23,7 @@ from pathlib import Path
 
 import json
 
-from . import accounts, config, db, joining, security
+from . import accounts, config, db, joining, progress, security
 
 
 def _fmt_time(t: int | None) -> str:
@@ -128,7 +131,48 @@ def cmd_server_entfernen(conn, args: list[str]) -> None:
     print("Entfernt." if n else "Kein Server mit diesem Namen.")
 
 
+def _rules():
+    return progress.Rules(config.load().assets_dir)
+
+
+def cmd_fortschritt(conn, args: list[str]) -> None:
+    account = _account(conn, " ".join(args))
+    data = progress.load(conn, account["id"], _rules())
+    p = data["pass"]
+    print(f"{account['display_name']}: Pass-Stufe {p['tier']} ({p['xp']} EP), {p['coins']} Münzen")
+    print("Zähler: " + ", ".join(f"{k} {v}" for k, v in data["counts"].items()))
+    print(f"Freigeschaltet ({len(data['unlocked'])}): " + ", ".join(data["unlocked"]))
+
+
+def cmd_freischalten(conn, args: list[str]) -> None:
+    if len(args) < 2:
+        raise SystemExit("Aufruf: freischalten NUMMER KENNUNG...")
+    rules = _rules()
+    unknown = [cid for cid in args[1:] if cid not in rules.catalog]
+    if unknown:
+        raise SystemExit("Unbekannte Kennung: " + ", ".join(unknown))
+    with db.Tx(conn):
+        account = _account(conn, args[0])
+        data = progress.load(conn, account["id"], rules)
+        new = [cid for cid in args[1:] if cid not in data["unlocked"]]
+        data["unlocked"].extend(new)
+        progress.save(conn, account["id"], data)
+        db.audit(conn, "admin", "unlock", f"{account['number']} {' '.join(new)}")
+    print(f"{account['display_name']}: freigeschaltet {', '.join(new) or '(alles schon vorhanden)'}")
+
+
+def cmd_fortschritt_reset(conn, args: list[str]) -> None:
+    with db.Tx(conn):
+        account = _account(conn, " ".join(args))
+        conn.execute("DELETE FROM progress WHERE account_id = ?", (account["id"],))
+        db.audit(conn, "admin", "progress_reset", account["number"])
+    print(f"{account['display_name']}: Fortschritt zurückgesetzt (Zähler, Freischaltungen, Pass, Münzen).")
+
+
 COMMANDS = {
+    "fortschritt": cmd_fortschritt,
+    "freischalten": cmd_freischalten,
+    "fortschritt-reset": cmd_fortschritt_reset,
     "liste": cmd_liste,
     "passwort-reset": cmd_passwort_reset,
     "sperren": lambda c, a: _set_status(c, a, "banned"),

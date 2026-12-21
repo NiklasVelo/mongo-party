@@ -5,7 +5,7 @@ import os
 
 from fastapi import FastAPI
 
-from . import API_VERSION, accounts, api, config, db, errors
+from . import API_VERSION, accounts, api, config, db, errors, progress
 
 # Festes Testkonto für tools/konten_dev.sh (nur Testmodus mit MONGO_KONTEN_SEED=1).
 TEST_ACCOUNT_NUMBER = "1000000000000001"
@@ -31,6 +31,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         _seed_test_account(settings)
     app = FastAPI(title="Mongo Party Konto-Dienst", version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
+    app.state.rules = progress.Rules(settings.assets_dir)
     errors.install(app)
     app.include_router(api.router)
 

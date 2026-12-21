@@ -132,6 +132,7 @@ def delete(conn: sqlite3.Connection, account: sqlite3.Row) -> None:
         (account["id"],),
     )
     end_sessions(conn, account["id"])
+    conn.execute("DELETE FROM progress WHERE account_id = ?", (account["id"],))
     db.audit(conn, f"account:{account['id']}", "delete")
 
 

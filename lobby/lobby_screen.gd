@@ -26,6 +26,7 @@ var _background: PartyBackground
 var _modes_button: Button
 var _bot_add_button: Button
 var _bot_remove_button: Button
+var _unofficial_label: Label
 
 
 func _ready() -> void:
@@ -73,6 +74,14 @@ func _ready() -> void:
 	else:
 		_info_label.text = "Server %s:%d" % [NetworkManager.server_address, NetworkManager.server_port]
 	get_window().title = "Partyspiel – " + NetworkManager.get_player_name(NetworkManager.local_id())
+	# Konten: Auf inoffiziellen Servern (Host-Modus, fremde Server) zählt nichts für den Fortschritt.
+	_unofficial_label = Label.new()
+	_unofficial_label.text = "Inoffizieller Server: Runden zählen nicht für Fortschritt."
+	_unofficial_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.3))
+	_unofficial_label.horizontal_alignment = _info_label.horizontal_alignment
+	_info_label.add_sibling(_unofficial_label)
+	PlayerProfiles.server_info_changed.connect(_update_unofficial)
+	_update_unofficial()
 
 	_refresh()
 	if CmdLine.has_flag("auto-ready"):
@@ -81,6 +90,11 @@ func _ready() -> void:
 	if DevBots.available() and CmdLine.has_flag("add-bots"):
 		for i in CmdLine.get_value("add-bots", "1").to_int():
 			DevBots.get_instance(get_tree()).add_bot()
+
+
+func _update_unofficial() -> void:
+	_unofficial_label.visible = Account.enabled() and PlayerProfiles.server_info_known \
+			and not PlayerProfiles.server_official
 
 
 ## Nur Entwicklerbuilds (experimentell, Debug, Editor): Bots als eigene Prozesse hinzufügen/entfernen.

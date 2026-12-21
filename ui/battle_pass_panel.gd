@@ -13,7 +13,7 @@ const Reveal := preload("res://ui/battle_pass_reveal.gd")
 const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
 
 const PER_PAGE := 8
-const PAGES := ceili(float(BattlePass.TIERS) / PER_PAGE)
+static var PAGES := ceili(float(BattlePass.TIERS) / PER_PAGE)
 const CARD_SIZE := Vector2(140, 200)
 const GAP := 8
 const ROW_WIDTH := PER_PAGE * (CARD_SIZE.x + GAP) - GAP
@@ -41,6 +41,8 @@ var _reveal: Reveal
 var _scroll_tween: Tween
 ## Gerade wächst die Leiste oder wird etwas abgeholt
 var _playing := false
+## EP, nach denen Texte und Karten zuletzt gebaut wurden
+var _shown_xp := -1
 var _back: Button
 var _next: Button
 var _page_label: Label
@@ -120,7 +122,12 @@ func _ready() -> void:
 
 	var bottom := HBoxContainer.new()
 	box.add_child(bottom)
-	if NetworkManager.get_identity().uid == "":
+	if Account.enabled():
+		var unofficial := NetworkManager.has_joined() and PlayerProfiles.server_info_known \
+				and not PlayerProfiles.server_official
+		bottom.add_child(_label("Inoffizieller Server: Runden zählen hier nicht." if unofficial
+				else "Gespeichert in deinem Konto. Es zählen Runden auf offiziellen Servern.", 13, GRAY))
+	elif NetworkManager.get_identity().uid == "":
 		bottom.add_child(_label("Gast: Fortschritt wird nicht gespeichert", 13, GRAY))
 	elif not NetworkManager.has_joined():
 		bottom.add_child(_label("Stand vom letzten Server. Gezählt wird auf dem Server.", 13, GRAY))
@@ -207,6 +214,7 @@ func _refresh() -> void:
 ## Texte und Karten nach dem, was schon abgeholt ist.
 func _show_state() -> void:
 	var xp: int = CosmeticProgress.get_pass()["xp"]
+	_shown_xp = xp
 	var tier := _claimed_tier()
 	var state := BattlePass.progress(xp)
 	if tier >= BattlePass.TIERS:
@@ -279,6 +287,8 @@ func _play() -> void:
 	# Während des Wachsens kam ein neuer Stand
 	if CosmeticProgress.get_pass()["xp"] != xp or not CosmeticProgress.unclaimed_tiers().is_empty():
 		_refresh()
+	elif xp != _shown_xp:
+		_show_state() # Stand kam kurz nach dem Öffnen (z. B. vom Konto-Dienst): Texte nachziehen
 
 
 func _wait(seconds: float) -> void:

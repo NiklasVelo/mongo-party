@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, joining, limits, security
+from . import accounts, db, joining, limits, progress, security
 from .errors import ApiError
 
 router = APIRouter(prefix="/v1")
@@ -134,9 +134,35 @@ def password(body: PasswordIn, auth: AuthDep, conn: Conn) -> dict:
     return {"ok": True}
 
 
+def get_rules(request: Request) -> progress.Rules:
+    return request.app.state.rules
+
+
+RulesDep = Annotated[progress.Rules, Depends(get_rules)]
+
+
 @router.get("/me")
-def me(auth: AuthDep) -> dict:
-    return {**accounts.public(auth.account), "session_expires_at": auth.session["expires_at"]}
+def me(auth: AuthDep, conn: Conn, rules: RulesDep) -> dict:
+    data = progress.load(conn, auth.account["id"], rules)
+    return {**accounts.public(auth.account), "session_expires_at": auth.session["expires_at"],
+            "progress": progress.public(data)}
+
+
+class EquippedIn(BaseModel):
+    equipped: dict[str, str] = Field(max_length=20)
+
+
+@router.put("/me/equipped")
+def set_equipped(body: EquippedIn, auth: AuthDep, conn: Conn, rules: RulesDep) -> dict:
+    """Getragenes ändern; der Dienst nimmt nur freigeschaltete Stücke am richtigen Platz."""
+    with db.Tx(conn):
+        equipped = progress.set_equipped(conn, auth.account["id"], body.equipped, rules)
+    return {"equipped": equipped}
+
+
+@router.get("/pass")
+def battle_pass_view(auth: AuthDep, conn: Conn, rules: RulesDep) -> dict:
+    return progress.pass_view(progress.load(conn, auth.account["id"], rules), rules)
 
 
 @router.put("/me/name")
@@ -188,10 +214,90 @@ def presence(body: PresenceIn, auth: AuthDep, conn: Conn) -> dict:
 
 
 @router.post("/tickets/redeem")
-def redeem(body: RedeemIn, conn: Conn, x_server_key: Annotated[str | None, Header()] = None) -> dict:
-    """Jeder Server/Host darf einlösen; mit gültigem X-Server-Key gilt er als offizieller Server."""
+def redeem(body: RedeemIn, conn: Conn, rules: RulesDep, x_server_key: Annotated[str | None, Header()] = None) -> dict:
+    """Jeder Server/Host darf einlösen; mit gültigem X-Server-Key gilt er als offizieller Server.
+    Dazu Getragenes und Freigeschaltetes (zum Anzeigen und Prüfen beim Umziehen)."""
     with db.Tx(conn):
         server = joining.server_by_key(conn, x_server_key)
         if x_server_key and server is None:
             raise ApiError(403, "bad_server_key", "Unbekannter Server-Schlüssel.")
-        return joining.redeem(conn, body.ticket, server)
+        answer = joining.redeem(conn, body.ticket, server)
+    account = accounts.by_number(conn, answer["account_number"])
+    assert account is not None  # eben eingelöst
+    data = progress.load(conn, account["id"], rules)
+    return {**answer, "equipped": progress.worn(data, rules), "unlocked": data["unlocked"]}
+
+
+# --- Fortschritt von offiziellen Servern (Etappe 5) -------------------------------------------------
+
+def require_official(conn: Conn, x_server_key: Annotated[str | None, Header()] = None) -> sqlite3.Row:
+    server = joining.server_by_key(conn, x_server_key)
+    if server is None or not server["official"]:
+        raise ApiError(403, "not_official", "Nur offizielle Server dürfen Ergebnisse melden.")
+    return server
+
+
+OfficialDep = Annotated[sqlite3.Row, Depends(require_official)]
+
+
+class RoundPlayer(BaseModel):
+    account_number: str = Field(default="", max_length=20)   # "" = Gast (Bot), zählt nur für die Plätze
+    place: int = Field(ge=0, le=100)
+    points: int = Field(default=0, ge=-1000, le=1000)
+
+
+class MatchPlayer(BaseModel):
+    account_number: str = Field(default="", max_length=20)
+    total: int = Field(ge=-100000, le=100000)
+    played: bool = True
+
+
+class ResultsIn(BaseModel):
+    round_key: str = Field(min_length=1, max_length=100)
+    kind: str = Field(default="round", pattern="^(round|match)$")
+    minigame: str = Field(default="", max_length=64)
+    team_round: bool = False
+    seconds: float = Field(default=0.0, ge=0, le=36000)
+    players: list[dict] = Field(max_length=32)
+
+
+class EventIn(BaseModel):
+    event_key: str = Field(min_length=1, max_length=100)
+    account_number: str = Field(max_length=20)
+    key: str = Field(max_length=40)
+    amount: int = Field(default=1, ge=1, le=100)
+
+
+@router.post("/server/results")
+def server_results(body: ResultsIn, server: OfficialDep, conn: Conn, rules: RulesDep) -> dict:
+    """Rundenergebnis oder Partie-Ende. Liefert je Konto {fresh, progress}; zählt je round_key genau einmal."""
+    model = RoundPlayer if body.kind == "round" else MatchPlayer
+    try:
+        players = [model(**p).model_dump() for p in body.players]
+    except (TypeError, ValueError):
+        raise ApiError(422, "invalid", "Ungültige Anfrage.")
+    payload = {**body.model_dump(), "players": players}
+    with db.Tx(conn):
+        conn.execute("UPDATE servers SET last_seen_at = ? WHERE id = ?", (db.now(), server["id"]))
+        if body.kind == "round":
+            answer = progress.apply_round(conn, server["id"], payload, rules)
+        else:
+            answer = progress.apply_match(conn, server["id"], payload, rules)
+    return {"players": answer}
+
+
+@router.post("/server/events")
+def server_events(body: EventIn, server: OfficialDep, conn: Conn, rules: RulesDep) -> dict:
+    with db.Tx(conn):
+        answer = progress.apply_event(conn, server["id"], body.model_dump(), rules)
+    return {"players": answer}
+
+
+@router.get("/server/worn/{account_number}")
+def server_worn(account_number: str, conn: Conn, rules: RulesDep) -> dict:
+    """Aktuell Getragenes (jeder Server/Host), z. B. nachdem jemand im Menü umgezogen ist."""
+    account = accounts.by_number(conn, security.normalize_number(account_number) or "")
+    if account is None or account["status"] != "active":
+        raise ApiError(404, "unknown_account", "Konto unbekannt.")
+    data = progress.load(conn, account["id"], rules)
+    return {"equipped": progress.worn(data, rules), "unlocked": data["unlocked"]}

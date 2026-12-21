@@ -96,6 +96,8 @@ func host_game(player_name: String, port: int) -> Error:
 	log_info("Host läuft auf Port %d" % port)
 	if Account.enabled() and Account.is_logged_in():
 		# Der Host ist selbst Server: Konto direkt übernehmen (inoffiziell, zählt also nichts).
+		PlayerProfiles.set_account_info(1, {"unlocked": Account.progress.get("unlocked", []),
+				"equipped": CosmeticProgress.get_equipped()})
 		_server_register(1, Account.display_name, "konto:" + Account.account_number)
 		Account.set_presence("host:%d" % port)
 	else:
@@ -627,6 +629,7 @@ func _server_account_login(id: int, ticket: String) -> void:
 		if _uids[other] == "konto:" + number:
 			_kick(id, "Dieses Konto spielt schon auf diesem Server.")
 			return
+	PlayerProfiles.set_account_info(id, r.data) # Getragenes und Freigeschaltetes vom Dienst
 	_server_register(id, String(r.data.get("display_name", "")), "konto:" + number)
 
 
