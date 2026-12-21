@@ -12,11 +12,14 @@ from .catalog import SLOTS, Cosmetic
 # 3: Alle Emotes außer den vier Basis-Emotes (REVOKED_EMOTES) wurden entzogen; jeder Stand vor Version 3
 # verliert sie (auch vom Emote-Rad). Erfolgs-Emotes kommen zurück, sobald die Bedingung erfüllt ist.
 # Käufe davon erstattet Migration 007.
-VERSION = 3
+# 4: Kopfstand kam vom Erfolg (5 Siege) in den Shop. Ein Stand vor Version 4, der die Bedingung erfüllt,
+# behält ihn (FORMER_WIN_EMOTES, gleiche Tabelle in core/cosmetics/cosmetic_stats.gd).
+VERSION = 4
 LEGACY_EMOTES = ("haufen", "helikopter", "jubeln", "kopfstand", "lachen", "pissen", "rauchen", "salto",
                  "six_seven", "tanzen", "umfallen", "weinen", "winken", "wurm")
 REVOKED_EMOTES = ("demon_shot", "haufen", "helikopter", "kopfstand", "pissen", "rauchen", "salto", "six_seven",
                   "umfallen", "weinen", "wurm")
+FORMER_WIN_EMOTES = {"kopfstand": 5}
 # Plätze im Emote-Rad (zwei Seiten zu je acht); [] = von selbst belegt (alle freigeschalteten nach order)
 WHEEL_SLOTS = 16
 MAX_ID_LENGTH = 32
@@ -43,19 +46,23 @@ def normalize(raw, cfg: battle_pass.Config) -> dict:
         if isinstance(cid, str) and cid not in unlocked:
             unlocked.append(cid)
     version = source.get("version")
-    old = isinstance(version, (int, float)) and not isinstance(version, bool) and version < 3
+    numeric = isinstance(version, (int, float)) and not isinstance(version, bool)
+    old = numeric and version < 3
     if version == 1 and old:
         unlocked += [e for e in LEGACY_EMOTES if e not in unlocked]
     wheel = normalize_wheel(source.get("emote_wheel"))
     if old:
         unlocked = [e for e in unlocked if e not in REVOKED_EMOTES]
         wheel = normalize_wheel(["" if e in REVOKED_EMOTES else e for e in wheel])
+    counts = {k: _count(raw_counts.get(k)) for k in COUNTS}
+    if numeric and version < 4:
+        unlocked += [e for e, need in FORMER_WIN_EMOTES.items() if counts["wins"] >= need and e not in unlocked]
     equipped = {}
     if isinstance(source.get("equipped"), dict):
         equipped = {s: source["equipped"][s] for s in SLOTS if isinstance(source["equipped"].get(s), str)}
     return {
         "version": VERSION,
-        "counts": {k: _count(raw_counts.get(k)) for k in COUNTS},
+        "counts": counts,
         "minigame_wins": wins,
         "streak": _count(source.get("streak")),
         "unlocked": unlocked,
