@@ -94,7 +94,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 Mit Konten ([`plan-konten.md`](plan-konten.md), Etappe 6) liegen Rekorde und Bestenlisten
 im Konto-Dienst statt in `rekorde.json`: Der Server lädt sie beim ersten Bedarf (`GET /v1/records`), rechnet
 für die sofortige Anzeige lokal und meldet als offizieller Server über die Warteschlange
-(`POST /v1/server/records`); der Dienst entscheidet endgültig. Einträge hängen an Kontonummern, angezeigt
+(`POST /v1/server/records`); der Dienst entscheidet endgültig. Einträge hängen an der Spieler-ID des Kontos, angezeigt
 wird der aktuelle Name (gelöschte Konten: „gelöschter Spieler“). Inoffizielle Server zeigen Rekorde nur an.
 
 | Minispiel | Rekord | getrennt nach |

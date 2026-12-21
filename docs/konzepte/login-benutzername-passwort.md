@@ -363,3 +363,58 @@ und mit Tests je Endpunkt), und der Backfill auf der echten DB (vorher an einer 
 
 Nebenbei zu beachten: Der Konto-Dienst läuft auf Joshs VPS; das Dienst-Update (Phase A) und später Phase C
 brauchen dort wie bisher ein Deploy, und der Plan sollte mit Josh abgestimmt werden.
+
+## 12. Stand der Umsetzung (Aris-Auftrag #2644, Branch `aris/2644-login`)
+
+Entscheidungen 1a–5a umgesetzt (Phase A und alles für Phase B; Phase C fehlt noch).
+
+**Dienst (`account_service`):**
+- Migration `008_benutzername.sql` (Spalten und Indizes wie 7.1) und Python-Schritt `backfill.py`, den
+  `db.migrate` nach den SQL-Dateien bei jedem Start aufruft (idempotent, Blöcke zu 100): Spieler-ID für alle,
+  `recovery_hash = argon2id(Nummer)` + `recovery_lookup` für nicht gelöschte Konten, Namensschutz
+  (`username_reserved_key`) für Anzeigenamen, die schon gültige Benutzernamen sind.
+- Übergangsfrist über `MONGO_KONTEN_NUMMER_LOGIN_BIS=JJJJ-MM-TT` (ungesetzt = Phase A ohne Ende). Danach
+  (Phase B): Login mit Nummer → 401 `number_login_ended`, Registrieren ohne Benutzernamen → 422
+  `update_required`, Namensschutz aus, Server-Kennungen nur noch als Spieler-ID.
+- Pepper für `recovery_lookup`: Datei `konten.pepper` neben der DB (Rechte 600, beim ersten Start erzeugt)
+  oder `MONGO_KONTEN_PEPPER_FILE`. Geht sie verloren, klappt nur „Code allein“ (Konten ohne Benutzernamen)
+  nicht mehr; Admin-Reset bleibt.
+- Benutzernamen-Regeln wie Abschnitt 3, zusätzlich **nicht nur Ziffern** (damit „nur Ziffern“ im Login
+  eindeutig die alte Nummer ist). Reservierte Namen werden ohne `_ . -` verglichen (`ad_min` = `admin`).
+- Antworten an den Kontoinhaber (`/register`, `/login`, `/me`) enthalten `account_number` nur noch, solange
+  das Konto keinen Benutzernamen hat (3.0-Spiele brauchen sie, das neue Spiel zeigt sie im Pflichtfenster).
+- `/tickets/redeem` liefert `player_id` und dieselbe ID im Feld `account_number` (3.0-Server).
+  `/server/results`, `/server/events`, `/server/records` nehmen `player_id` oder `account_number` (beides als
+  Spieler-ID; in Phase A hilfsweise alte Nummer). `GET /server/worn/{player_id}`.
+- Admin-API und CLI nehmen Spieler-ID, Benutzername oder Nummer; neuer CLI-Befehl `benutzername KONTO NAME`
+  und `POST /admin/v1/accounts/{ident}/username`. Die Übersicht liefert weiter `number` (das Admin-Portal baut
+  damit seine URLs), dazu `player_id` und `username`. Audit-Einträge nennen die Spieler-ID statt der Nummer.
+- Bremse für `/v1/recover` wie Abschnitt 6 (3 je IP+Name, 10 je IP, bis 1 h, je Konto 20 in 24 h → 24 h Pause;
+  Passwort-Login bleibt). Ein zu kurzes neues Passwort kostet keinen Fehlversuch.
+- Gelöschte Konten: Benutzername 30 Tage belegt (`username_freed_at`), Code und Reservierung weg.
+- Tests: `tests/test_username.py` (Regeln, Registrieren/Anmelden, Wiederherstellung samt Bremse, Altkonten,
+  Migration einer 3.0-DB mit Backfill und Idempotenz, Phase B, Spieler-ID statt Nummer).
+
+**Spiel:**
+- `core/account/account_client.gd`: `username`, `player_id`, `needs_username`, `recovery_set_at`,
+  `last_recovery_code`; `login()` erkennt eine alte Nummer an „nur Ziffern“; neu `recover()`,
+  `set_username()`, `username_suggestion()`, `new_recovery_code()`, `account_key()`. `konto.json` speichert
+  die alte Nummer nur bis zur Wahl des Benutzernamens. Der Kosmetik-Cache zieht von
+  `kosmetik_konto_<nummer>.json` auf `kosmetik_konto_<player_id>.json` um.
+- `ui/account_panel.gd`: Seiten Anmelden (Benutzername oder alte Nummer, „Passwort vergessen?“),
+  Neues Konto (Benutzername + Anzeigename, vorbelegt), Code-Seite („Weiter“ sofort aktiv, Kopieren, Als Datei
+  speichern), Passwort vergessen, Pflichtfenster Benutzername wählen (Vorschlag vom Dienst, alte Nummer als
+  Code, „lieber neuen Code erzeugen“), neues Passwort nach Admin-Reset.
+- `ui/account_settings_panel.gd`: Benutzername (nur lesen), Code „erzeugt am …“ + „Neuen Code erzeugen“.
+- Spielserver: nimmt beim Einlösen `player_id` (Fallback `account_number`) und meldet sie wie bisher im Feld
+  `account_number`; sonst unverändert (die Kennung war dort schon undurchsichtig).
+- Test: `tools/konto_login_test.tscn` (offline im Standardlauf; mit `MONGO_KONTEN_URL=…` zusätzlich der
+  ganze Ablauf gegen einen laufenden Testdienst).
+
+**Reihenfolge beim Ausrollen (wichtig):** erst den Dienst (mit Josh), dann das Spiel. Ein neues Spiel gegen
+den alten Dienst kann sich nicht anmelden (der alte Dienst kennt `username` nicht).
+
+**Offen:** Phase C (Abschnitt 7.3: Spalte `number` entfernen, dazu `results.payload` alter Runden mit
+Nummern bereinigen, Phase-A-Pfade raus), Admin-Portal auf `player_id`-URLs umstellen, Caddy-Logs mit
+Nummern nach dem Update löschen (6.), Patchnotes, Probe-Migration einer Kopie der echten DB (Dauer messen),
+Passwortmanager-Auto-Type einmal unter Windows prüfen.
