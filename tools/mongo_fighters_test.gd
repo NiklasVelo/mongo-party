@@ -6,7 +6,8 @@ extends Node
 ## Erdbeben), die Turnierregeln (Paarungen, Freilos, Zeitlimit, Gleichstand) und spielt im
 ## Host-Modus ganze Turniere mit 2 bis 12 Spielern durch: Kämpfe per K.o. und per Zeitablauf,
 ## Freilos bei ungerader Zahl, Zuschauer auf der Bank, Platzierung nach Runde des Ausscheidens,
-## Blocken, Angriffe, die der Server ablehnt, und ein Spieler, der mitten im Kampf geht.
+## Blocken, Angriffe, die der Server ablehnt, ein Spieler, der mitten im Kampf geht, und dass
+## Dauerklicken auf den leichten Angriff keine Endloskombo ergibt (Kombo-Grenze).
 ## Endet mit 0 (alles gut) oder 1.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -30,6 +31,7 @@ func _ready() -> void:
 	_test_movement()
 	_test_hitboxes()
 	_test_rules()
+	_test_no_endless_combo()
 	# Host ohne Netzwerk: Anfragen und Eingaben landen direkt beim „Server“
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	NetworkManager._joined = true
@@ -242,6 +244,56 @@ func _test_rules() -> void:
 			"Zeit: Münzwurf")
 
 
+# --- Kombo-Grenze ---------------------------------------------------------------------
+
+## Dauerklick auf den leichten Angriff gegen einen Gegner, der nichts tut, im ungünstigsten Fall
+## (jeder Schlag trifft erst am Ende seines Trefferfensters): Nach höchstens COMBO_MAX Treffern
+## bricht der Getroffene aus und hat danach Zeit, wegzukommen, ohne getroffen zu werden.
+func _test_no_endless_combo() -> void:
+	for hero: FighterHero in HeroRegistry.all():
+		var light := hero.light
+		# Vorteil nach einem Treffer nicht größer als die Pause bis zum nächsten Schlag
+		_check(light.hitstun <= light.startup + light.recovery + 0.001,
+				"%s: Benommenheit (%.2f s) länger als die Pause bis zum nächsten leichten Schlag" % [hero.id, light.hitstun])
+		var state := {}
+		var start := 0.0
+		var in_row := 0
+		var longest := 0
+		var breaks := 0
+		var free_after_break := INF
+		var broke_at := -1.0
+		while start < 20.0:
+			var at := start + light.startup + light.active - 0.001
+			if FightRules.is_guarded(state, at):
+				start += light.total()
+				continue
+			var gap := at - float(state.get("stun_end", -INF))
+			in_row = in_row + 1 if gap <= FightRules.COMBO_GAP else 1
+			longest = maxi(longest, in_row)
+			if broke_at >= 0.0:
+				free_after_break = minf(free_after_break, gap)
+				broke_at = -1.0
+			var result := FightRules.combo_hit(state, at, light.hitstun, false)
+			if result["break"]:
+				breaks += 1
+				in_row = 0
+				broke_at = at
+			start += light.total()
+		_check(longest <= FightRules.COMBO_MAX, "%s: %d leichte Treffer in Folge" % [hero.id, longest])
+		# Wer verkettet, löst das Ausbrechen aus und lässt danach Zeit zum Entkommen
+		_check(longest < 2 or breaks >= 1, "%s: Dauerklick löst nie ein Ausbrechen aus" % hero.id)
+		_check(breaks == 0 or free_after_break >= 0.5, "%s: nach dem Ausbrechen nur %.2f s frei" % [hero.id, free_after_break])
+	# Kurze Folgen bleiben unverändert, geblockte Treffer beenden die Kombo
+	var seq := {}
+	for i in FightRules.COMBO_MAX - 1:
+		var result := FightRules.combo_hit(seq, i * 0.2, 0.3, false)
+		_check(result["stun"] == 0.3 and not result["break"], "Kombo-Grenze greift schon beim %d. Treffer" % (i + 1))
+	_check(not FightRules.combo_hit(seq, 0.65, 0.18, true)["break"], "geblockter Treffer löst Ausbrechen aus")
+	_check(FightRules.combo_hit(seq, 0.8, 0.3, false)["combo"] == 1, "Block beendet die Kombo nicht")
+	# Wer lange genug frei war, fängt bei 1 an
+	_check(FightRules.combo_hit(seq, 5.0, 0.3, false)["combo"] == 1, "Kombo zählt über eine Pause hinweg weiter")
+
+
 # --- Ganzes Turnier im Host-Modus -----------------------------------------------------
 
 func _players(count: int) -> void:
@@ -400,6 +452,41 @@ func _test_server_checks() -> void:
 	# Der eigene Kämpfer bekommt Rückstoß und ist benommen
 	game._server_hit(other, 1, heavy, from + Vector2(3.0, 0.0), Vector2.ZERO)
 	_check(game._sim.hitstun > 0.0 and game._sim.vel.length() > 0.5, "Treffer kommt beim eigenen Kämpfer nicht an")
+	# Kombo-Grenze auf dem Server: der COMBO_MAX-te Treffer in Folge lässt den Gegner ausbrechen
+	game._combo.clear()
+	other_view.flags = FighterSim.FLAG_GROUND
+	var jab: FighterMove = game._hero_of(1).light
+	var last := {}
+	for i in FightRules.COMBO_MAX:
+		_check(not game._is_guarded(other), "Gegner zu früh unverwundbar (%d. Treffer)" % (i + 1))
+		var hp_before := float(fight["hp"][other])
+		game._server_hit(1, other, jab, from, other_view.feet)
+		_check(float(fight["hp"][other]) < hp_before, "Kombo-Treffer %d zählt nicht" % (i + 1))
+		last = game._combo[other]
+	_check(game._is_guarded(other), "nach %d Treffern in Folge nicht ausgebrochen" % FightRules.COMBO_MAX)
+	_check(float(last["stun_end"]) - game._now() <= FightRules.BREAK_STUN + 0.01, "Ausbrechen: zu lange benommen")
+	_check(float(game._stun_until[other]) - game._now() <= FightRules.BREAK_STUN + 0.01, "Ausbrechen: Server hält Angriffe zu lange zurück")
+	# Ein Schlag, der den Ausgebrochenen genau trifft, zählt nicht
+	game._moves.clear()
+	game._moves[1] = { "key": "light", "move": jab, "hero": game._hero_of(1), "t0": game._now() - jab.startup - 0.01,
+			"p0": other_view.feet - Vector2(0.7, 0.0), "v0": Vector2.ZERO, "face": 1, "crouched": false,
+			"hit": false, "canceled": false, "spawned": false }
+	var guarded_hp := float(fight["hp"][other])
+	game._server_physics(0.0)
+	_check(float(fight["hp"][other]) == guarded_hp, "Ausgebrochener wird trotzdem getroffen")
+	# Greift er selbst an, ist er wieder verwundbar
+	game._moves.clear()
+	game._stun_until.clear()
+	game._ready_at.clear()
+	game._latest[other] = [0.0, other_view.feet, Vector2.ZERO, 0]
+	game._server_attack(other, "light", other_view.feet, Vector2.ZERO, -1, false)
+	_check(not game._is_guarded(other), "Unverwundbar trotz eigenem Angriff")
+	game._moves.erase(other)
+	game._moves[1] = { "key": "light", "move": jab, "hero": game._hero_of(1), "t0": game._now() - jab.startup - 0.01,
+			"p0": other_view.feet - Vector2(0.7, 0.0), "v0": Vector2.ZERO, "face": 1, "crouched": false,
+			"hit": false, "canceled": false, "spawned": false }
+	game._server_physics(0.0)
+	_check(float(fight["hp"][other]) < guarded_hp, "derselbe Schlag trifft ohne Schutz nicht (Prüfung oben wertlos)")
 	game.force_finish()
 	GameManager._server_return_to_lobby()
 	await _frames(2)

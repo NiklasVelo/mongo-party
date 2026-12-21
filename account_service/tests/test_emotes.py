@@ -56,6 +56,8 @@ def test_legacy_list_matches_game():
     block = game.split("const REVOKED_EMOTES: Array[String] = [", 1)[1].split("]", 1)[0]
     assert sorted(json.loads("[" + block + "]")) == sorted(stats.REVOKED_EMOTES)
     assert f"const VERSION := {stats.VERSION}" in game
+    assert "const FORMER_WIN_EMOTES := { %s }" % ", ".join(
+        f'"{k}": {v}' for k, v in stats.FORMER_WIN_EMOTES.items()) in game
 
 
 # --- Neue Konten und Migration ---------------------------------------------------------------------
@@ -111,6 +113,29 @@ def test_revoked_emotes_are_taken_from_everyone():
     # Danach (Version 3, z. B. neu gekauft) bleibt es
     again = stats.normalize({**data, "unlocked": data["unlocked"] + ["pissen"]}, CFG)
     assert "pissen" in again["unlocked"] and stats.normalize(again, CFG) == again
+    # Später dazugekommene Emotes (Bengalo) stehen in der Liste, ein Kauf ab Version 3 bleibt trotzdem
+    bought = stats.normalize({"version": 4, "unlocked": ["winken", "bengalo"], "emote_wheel": ["bengalo"]}, CFG)
+    assert "bengalo" in bought["unlocked"] and bought["emote_wheel"][:1] == ["bengalo"]
+
+
+def test_former_win_emotes_are_in_shop_and_kept():
+    """Version 4: Kopfstand gibt es im Shop (selten, wie Six Seven); wer vorher 5 Siege hatte, behält ihn."""
+    for cid in stats.FORMER_WIN_EMOTES:
+        c = EMOTES[cid]
+        assert c.source == "shop" and c.unlock_type == "shop" and c.price == EMOTES["six_seven"].price, cid
+        assert c.rarity == "rare", cid
+    assert EMOTES["salto"].source == "earned" and EMOTES["salto"].unlock_type == "different_wins"
+    for version in (1, 2, 3):
+        done = stats.normalize({"version": version, "counts": {"wins": 5}, "unlocked": ["winken"]}, CFG)
+        assert "kopfstand" in done["unlocked"] and done["version"] == stats.VERSION, version
+        assert "kopfstand" not in stats.normalize({"version": version, "counts": {"wins": 4}}, CFG)["unlocked"]
+        assert stats.normalize(done, CFG) == done
+    # Danach zählen Siege nicht mehr: nur noch kaufen
+    fresh = stats.normalize({"version": stats.VERSION, "counts": {"wins": 50}}, CFG)
+    assert "kopfstand" not in fresh["unlocked"] and not stats.is_unlocked(EMOTES["kopfstand"], fresh)
+    assert "kopfstand" not in stats.normalize({"counts": {"wins": 50}}, CFG)["unlocked"]
+    kept = stats.normalize({"version": 3, "unlocked": ["kopfstand"]}, CFG)
+    assert stats.is_unlocked(EMOTES["kopfstand"], kept)
 
 
 def test_revoked_purchases_are_refunded(client, register, tmp_path):
@@ -192,6 +217,18 @@ def test_bought_emote_lands_on_wheel(client, register, tmp_path, monkeypatch):
     assert item in p["unlocked"] and p["emote_wheel"][:2] == [START[0], item]
     offer = {i["id"]: i for i in client.get("/v1/shop", headers=auth(acc["session_token"])).json()["items"]}
     assert offer[item]["slot"] == "emote" and offer[item]["owned"] is True
+
+
+def test_bengalo_is_epic_shop_emote(client, register):
+    """Bengalo (Leuchtfackel) gibt es nur im Shop, episch, zum Preis der anderen epischen Shop-Emotes."""
+    flare = EMOTES["bengalo"]
+    assert (flare.rarity, flare.source, flare.unlock_type) == ("epic", "shop", "shop")
+    epic_prices = {c.price for c in EMOTES.values() if c.rarity == "epic" and c.source == "shop"}
+    assert epic_prices == {flare.price} == {600}
+    acc = register()
+    offer = {i["id"]: i for i in client.get("/v1/shop", headers=auth(acc["session_token"])).json()["items"]}
+    assert offer["bengalo"]["slot"] == "emote" and offer["bengalo"]["price"] == 600
+    assert offer["bengalo"]["owned"] is False
 
 
 def test_earned_emote_is_reported_and_placed(client, register, tmp_path, monkeypatch, capsys):

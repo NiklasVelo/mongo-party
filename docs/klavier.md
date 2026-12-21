@@ -88,12 +88,26 @@ MIDI-Dateien aus Notensatz schaden also nicht.
 
 ## Weg 4: Spielkarte neu setzen, Ton bleibt (Beethoven-Stücke)
 
-Die Noten der sechs Beethoven-Stücke aus Weg 3 (5. und 9. Sinfonie, Appassionata, beide Bagatellen) werden
-nicht mehr direkt von `klavier_aus_partitur.py` ausgedünnt, sondern von `tools/klavier_karten_neu.py`:
+Die Noten der Beethoven-Stücke (5. und 9. Sinfonie, Ode, Appassionata, beide Bagatellen) werden
+nicht direkt von `klavier_aus_partitur.py` oder `klavier_stuecke.py` ausgedünnt, sondern von `tools/klavier_karten_neu.py`:
 
 ```bash
 python3 tools/klavier_karten_neu.py [ID ...]     # schreibt nur noten.json, Ton und Zeiten bleiben
 ```
+
+**Ganze Melodie** (`FULL_PIECES`: Appassionata 1. und 3. Satz, 9. Sinfonie, Ode; für neue Stücke der bessere Weg):
+
+- Man tippt jeden Melodieton im Rhythmus der Partitur, von Anfang an. Nur wo Töne schneller als 0,16 s kommen
+  (Vorschläge, Sechzehntel im 3. Satz), bleiben die auf den schwereren Zählzeiten (`accents`); der Rest ist zu hören.
+- In `tools/klavier_melodien/<id>.json` steht je Note `[Sekunde, Beat, Tonhöhe, Dauer, Tasten]`. `Tasten` = 1 bis 3:
+  Akkorde und Orchesterschläge bekommen 2, die fettesten 3. Von Hand änderbar. Dort stehen auch Stellen der linken
+  Hand, die zur Melodie gehören (Klopfmotiv der Appassionata, Takt 10, 12, 13; Bass auf der Eins im 3. Satz).
+- Griffe wandern mit der Tonhöhe von DF (DFJ) nach JK (FJK). Reichen vier Tasten für einen Lauf nicht, springt er
+  einmal zurück und läuft weiter.
+- `neunte_sinfonie`: Nach `klavier_stuecke.py neunte_sinfonie` (Ton) immer `klavier_karten_neu.py neunte_sinfonie`
+  laufen lassen, sonst steht dort die ausgedünnte Karte. Dasselbe gilt für die Ode.
+
+**Ausgedünnt** (`PIECES`: 5. Sinfonie, beide Bagatellen):
 
 - Die ganze Melodie (Zeit, Beat, Tonhöhe, Dauer) steht in `tools/klavier_melodien/<id>.json`. Die Zeiten
   sind auf den Ton der Aufnahme abgeglichen, also passt jede Note auf die Millisekunde.
@@ -103,7 +117,7 @@ python3 tools/klavier_karten_neu.py [ID ...]     # schreibt nur noten.json, Ton 
 - Die Tasten folgen der Tonhöhe (hoch = rechts); ein Durchlauf über alle Töne sorgt dafür, dass die Richtung
   stimmt, gleiche Töne auf einer Taste liegen und Tonschritte Nachbartasten bleiben.
 - `full` in `PIECES` (klavier_karten_neu.py) nimmt für ein Kennmotiv jede Note, z. B. das Kopfmotiv der 5. Sinfonie.
-- Die Karten der älteren Stücke (`klavier_stuecke.py`) bleiben wie sie sind.
+- Die Karten der übrigen Stücke (`klavier_stuecke.py`) bleiben wie sie sind.
 
 ## Prüfen und ausprobieren
 
@@ -133,7 +147,7 @@ Im Zweifel weglassen.
 | `tuerkischer_marsch` | Türkischer Marsch (Sonate KV 331, gekürzt) | Wolfgang Amadeus Mozart, † 1791 | Komposition gemeinfrei, Noten und Ton CC0 |
 
 | `fuenfte_sinfonie` | 5. Sinfonie, 1. Satz, Takt 1–94 | Ludwig van Beethoven, † 1827 | Klavierauszug (Augener), Notensatz Mutopia Project, gemeinfrei; Ton CC0 |
-| `neunte_sinfonie` | 9. Sinfonie, 1. Satz, Takt 1–35 | Ludwig van Beethoven, † 1827 | Partitur CCARH-Ausgabe (musedata.org) abgelesen, von Hand gesetzt; Ton CC0 |
+| `neunte_sinfonie` | 9. Sinfonie, 1. Satz, Takt 1–35 | Ludwig van Beethoven, † 1827 | Partitur CCARH-Ausgabe (musedata.org) abgelesen, mit den Einzelstimmen des S3-Datensatzes (iis-mctl, MIT) abgeglichen, von Hand gesetzt; Ton CC0 |
 | `appassionata` | Appassionata (Sonate Nr. 23), 1. Satz, Takt 1–24 | Ludwig van Beethoven, † 1827 | Ausgabe Durand 1915 (gemeinfrei), kodiert von Craig Sapp (github.com/craigsapp/beethoven-piano-sonatas); Ton CC0 |
 | `bagatelle_h_moll` | Bagatelle h-Moll op. 126 Nr. 4 (Presto), Takt 0–51 mit Wiederholung von Teil A | Ludwig van Beethoven, † 1827 | Ausgabe Breitkopf & Härtel; MEI-Kodierung Werner Goebl, TROMPA-Projekt (github.com/trompamusic-encodings/Beethoven_Op126_BreitkopfHaertel), **CC BY 4.0**; Ton CC0 |
 | `bagatelle_g_dur` | Bagatelle G-Dur op. 126 Nr. 5 (Quasi allegretto), ganz, ohne Wiederholungen | Ludwig van Beethoven, † 1827 | wie Nr. 4, **CC BY 4.0**; Ton CC0 |

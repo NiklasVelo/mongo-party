@@ -4,7 +4,7 @@ extends Node
 ## Prüft Freischaltung (nur Grund-Emotes von Anfang an), Migration alter Stände (version 1 behält alle
 ## Emotes von vorher), die gespeicherte Belegung des Emote-Rads (Cache je Konto, Rad im Spiel, Tasten),
 ## die Prüfung auf dem Server (Gesperrtes wird nicht abgespielt), den Emote-Reiter im Spind und den
-## Demon Shot (Glas, Trinken, Stichflamme). Gleiche Fälle für den Konto-Dienst in
+## Demon Shot (Glas, Trinken, Stichflamme) und den Bengalo (Fackel, Zünden, Licht, Rauch, Schwenken). Gleiche Fälle für den Konto-Dienst in
 ## account_service/tests/test_emotes.py. Endet mit 0 (alles gut) oder 1.
 
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
@@ -13,6 +13,7 @@ const Emote := preload("res://core/emotes/emote.gd")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
 const Wardrobe := preload("res://ui/wardrobe.gd")
 const EmoteDemonShot := preload("res://core/emotes/emote_demon_shot.gd")
+const EmoteFlare := preload("res://core/emotes/emote_flare.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const ME := 1
 
@@ -38,6 +39,7 @@ func _ready() -> void:
 	await _test_wheel_ui()
 	await _test_wardrobe()
 	await _test_demon_shot()
+	await _test_flare()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -113,6 +115,9 @@ func _test_migration() -> void:
 			"Entzug falsch: %s %s" % [two["unlocked"], two["emote_wheel"].slice(0, 4)])
 	two["unlocked"].append("pissen")
 	_check(CosmeticStats.normalize(two)["unlocked"].has("pissen"), "neu gekauftes Emote erneut entzogen")
+	# Später dazugekommene Emotes (Bengalo) stehen in REVOKED_EMOTES, ein Kauf ab Version 3 bleibt trotzdem
+	var bought := CosmeticStats.normalize({ "version": 4, "unlocked": ["winken", "bengalo"], "emote_wheel": ["bengalo"] })
+	_check(bought["unlocked"].has("bengalo") and bought["emote_wheel"].slice(0, 1) == ["bengalo"], "gekaufter Bengalo entzogen")
 	for emote in EmoteRegistry.all():
 		_check(CosmeticStats.REVOKED_EMOTES.has(emote.id) != (emote.unlock_type == "start"),
 				emote.id + ": nur Basis-Emotes bleiben")
@@ -123,6 +128,21 @@ func _test_migration() -> void:
 		_check(not data["unlocked"].has(_locked_id()), "neuer Stand bekommt alte Emotes: %s" % [raw])
 	# Der Server prüft mit dem Stand vom Dienst ohne version: keine Migration dort
 	_check(not CosmeticStats.normalize({ "unlocked": ["winken"] })["unlocked"].has(_locked_id()), "Prüfstand migriert")
+	# Version 4: Kopfstand ist im Shop (selten, Preis wie Six Seven); wer vorher 5 Siege hatte, behält ihn
+	var head := EmoteRegistry.get_emote("kopfstand")
+	_check(head.source == "shop" and head.unlock_type == "shop" and head.rarity == "rare"
+			and head.price == EmoteRegistry.get_emote("six_seven").price, "Kopfstand nicht im Shop")
+	_check(EmoteRegistry.get_emote("salto").unlock_type == "different_wins", "Salto ist kein Erfolg mehr")
+	for version in [1, 2, 3]:
+		var done := CosmeticStats.normalize({ "version": version, "counts": { "wins": 5 } })
+		_check(done["unlocked"].has("kopfstand") and CosmeticStats.normalize(done) == done,
+				"Kopfstand bei Version %d verloren" % version)
+		_check(not CosmeticStats.normalize({ "version": version, "counts": { "wins": 4 } })["unlocked"].has("kopfstand"),
+				"Kopfstand ohne 5 Siege (Version %d)" % version)
+	var fresh := CosmeticStats.normalize({ "version": CosmeticStats.VERSION, "counts": { "wins": 50 } })
+	_check(not CosmeticStats.is_unlocked(head, fresh), "Kopfstand noch durch Siege frei")
+	_check(CosmeticStats.is_unlocked(head, CosmeticStats.normalize({ "version": 3, "unlocked": ["kopfstand"] })),
+			"freigeschalteter Kopfstand verloren")
 
 
 func _test_wheel_data() -> void:
@@ -331,6 +351,80 @@ func _test_demon_shot() -> void:
 	_check(absf(figure._arm_r.rotation.x - expected) < 0.05, "Vorschau-Haltung falsch")
 	_check(figure._emote_effect == null, "Vorschau mit Effekt")
 	figure.queue_free()
+
+
+## Bengalo: Fackel in der rechten Hand, zündet erst nach dem Abreißen, brennt über dem Kopf mit Licht,
+## Funken und Rauch an der Spitze, schwenkt hin und her, geht vor dem Ende aus; Abbruch räumt alles weg.
+func _test_flare() -> void:
+	var emote := EmoteRegistry.get_emote("bengalo")
+	_check(emote != null and emote.effect == "flare" and emote.rarity == "epic" and emote.source == "shop"
+			and emote.price == EmoteRegistry.get_emote("demon_shot").price, "Bengalo fehlt oder falsch eingestuft")
+	if emote == null:
+		return
+	_check(EmoteFlare.OUT_AT < emote.duration and EmoteFlare.IGNITE_AT < 1.5, "Zeitplan passt nicht zur Dauer")
+	_check(EmoteFlare.SOUND.get_length() >= EmoteFlare.OUT_AT and EmoteFlare.SOUND.get_length() <= emote.duration,
+			"Ton passt nicht zum Emote: %.2f s" % EmoteFlare.SOUND.get_length())
+	var figure: Character = CharacterScene.instantiate()
+	add_child(figure)
+	await _frames(1)
+	figure.rotation.y = -0.7
+	figure.play_emote(emote)
+	await _frames(1)
+	var smoke: Variant = figure._emote_effect
+	var flare: EmoteFlare = smoke._flare
+	_check(flare != null and is_instance_valid(flare.flare) and flare.flare.get_parent().name == "ArmR",
+			"keine Fackel in der rechten Hand")
+	if flare == null:
+		figure.queue_free()
+		return
+	_at_flare(figure, flare, EmoteFlare.IGNITE_AT - 0.2)
+	_check(not smoke.emitting and not flare.flame.visible and flare.light.light_energy == 0.0 and flare.cap.visible,
+			"Fackel brennt schon vor dem Zünden")
+	var tip := flare.flare.global_transform * EmoteFlare.TIP
+	var hand_l: Vector3 = figure._arm_l.global_transform * EmoteFlare.HAND
+	_check(hand_l.distance_to(tip) < 0.35, "linke Hand nicht an der Kappe: %.2f m" % hand_l.distance_to(tip))
+	_check((tip - figure.global_position).dot(-figure.global_basis.z) > 0.4, "Fackel beim Zünden nicht vor der Figur")
+	_at_flare(figure, flare, EmoteFlare.IGNITE_AT + 0.05)
+	_check(flare.burst.emitting, "kein Funkenstoß beim Zünden")
+	# Schwenken über dem Kopf: brennt, Spitze hoch oben, Rauch und Licht an der Spitze, wandert hin und her
+	var sides: Array[float] = []
+	for t: float in [1.88, 2.18, 2.48, 2.78]:
+		_at_flare(figure, flare, t)
+		tip = flare.flare.global_transform * EmoteFlare.TIP
+		_check(smoke.emitting and flare.sparks.emitting and flare.flame.visible and not flare.cap.visible,
+				"Fackel brennt nicht bei %.2f s" % t)
+		_check(flare.light.light_energy > 1.5, "kein rotes Licht bei %.2f s" % t)
+		_check(tip.y > 1.95, "Fackel nicht über dem Kopf bei %.2f s: %.2f" % [t, tip.y])
+		_check(smoke.global_position.distance_to(tip) < 0.01, "Rauch nicht an der Spitze bei %.2f s" % t)
+		sides.append((tip - figure.global_position).dot(figure.global_basis.x))
+	_check(absf(sides[0] - sides[1]) > 0.3 and absf(sides[1] - sides[2]) > 0.3 and signf(sides[0] - sides[1]) != signf(sides[1] - sides[2]),
+			"Fackel schwenkt nicht hin und her: %s" % str(sides))
+	_at_flare(figure, flare, EmoteFlare.OUT_AT + 0.05)
+	_check(not smoke.emitting and not flare.sparks.emitting and not flare.flame.visible and flare.light.light_energy == 0.0,
+			"Fackel geht nicht aus")
+	# Abbruch mitten im Schwenken: Fackel samt Licht sofort weg, Rauch hört auf
+	figure.play_emote(emote)
+	await _frames(1)
+	var fx: Variant = figure._emote_effect
+	var stick: Node3D = fx._flare.flare
+	figure.stop_emote()
+	await _frames(1)
+	_check(not is_instance_valid(stick), "Fackel bleibt nach Abbruch")
+	_check(not fx.emitting, "Rauch nach Abbruch")
+	# Vorschaubild: brennende Fackel ohne Teilchen und Licht
+	var thumb := EmoteFlare.build_flare(true)
+	_check(thumb.get_node("Flamme").visible and not thumb.get_node("Kappe").visible
+			and thumb.find_children("*", "CPUParticles3D", true, false).is_empty()
+			and thumb.find_children("*", "Light3D", true, false).is_empty(), "Vorschau-Fackel falsch")
+	thumb.free()
+	figure.queue_free()
+
+
+## Figur und Fackel in den Augenblick t des Emotes bringen.
+func _at_flare(figure: Character, flare: EmoteFlare, t: float) -> void:
+	figure._emote_time = t - 1.0
+	figure._process(1.0)
+	flare.update(t)
 
 
 ## Figur und Glas in den Augenblick t des Emotes bringen.

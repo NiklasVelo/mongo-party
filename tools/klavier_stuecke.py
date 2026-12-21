@@ -21,7 +21,8 @@ PAD = 0.5 # Stille vor dem ersten Ton
 
 
 def pitch(name):
-    return 12 * (int(name[-1]) + 1) + STEPS[name[0]] + name.count("#")
+    """"c4", "f#4" oder "bb4" (b nach dem Tonnamen erniedrigt)"""
+    return 12 * (int(name[-1]) + 1) + STEPS[name[0]] + name.count("#") - name[1:].count("b")
 
 
 def parse(text, start=0.0):
@@ -158,7 +159,8 @@ def bergkoenig():
 
 # --- 9. Sinfonie, 1. Satz (Beethoven), Takt 1 bis 35 ---------------------------------------------
 # Abgelesen aus der Partitur der CCARH-Ausgabe (musedata.org, Beethoven Sym. 9, 2009), 2/4-Takt.
-# Melodie: 1. Violine (in Takt 4/5, 8/9 und 12/13 die Einwürfe von Bratsche und Bass), Begleitung:
+# Melodie: 1. Violine (in Takt 4/5, 8/9, 12/13 und 14 die Einwürfe von Bratsche und Bass, in Takt 28 und 30 die
+# Holzbläser, eine Oktave tiefer), abgeglichen mit den Einzelstimmen des S3-Datensatzes (iis-mctl, MIT). Begleitung:
 # Tremolo der 2. Violinen und Celli auf der leeren Quinte A-E, ab Takt 17 die Bässe.
 
 def neunte(): # ein Beat = eine Viertel, ein Takt = 2
@@ -166,14 +168,14 @@ def neunte(): # ein Beat = eine Viertel, ein Takt = 2
         "r:2", "r:1.875 e5:.125", "a4:1 r:.875 a4:.125", "e4:1 r:.875 e4:.125", "a3:1 r:1",          # 1-5
         "r:1.875 a5:.125", "e5:1 r:.875 e5:.125", "a4:1 r:.875 a4:.125", "e4:1 r:1", "r:2",           # 6-10
         "r:.875 a5:.125 e5:.5 r:.375 e5:.125", "a4:.5 r:.375 a4:.125 e4:.5 r:.375 e4:.125",          # 11-12
-        "a3:.25 a5 a5 e5 r e5 e5 a4", "r:.25 a4 a4 e4 r:1",                                            # 13-14
+        "a3:.25 a5 a5 e5 r e5 e5 a4", "r:.25 a4 a4 e4 r e4 e4 a3",                                           # 13-14
         "r:.25 a5 a5 a4 a4 a3 a3 a4", "a4:.25 a5 a5 a4 a4 a5 a4 r:.125 d6",                           # 15-16
         "a5:1.875 f5:.125", "d5:.875 a4:.125 f4:.75 a4:.125 f4", "d4:1.25 f5:.25 e5 d5",               # 17-19
         "a5:.5 g5 e5 a5", "d5:.75 r:.25 c#4+e4+a4+e5:.75 r:.25", "d4+a4+f5:.75 r:1.25",               # 20-22
-        "d4+bb4+g5:.75 r:.25 c#4+e4+a5:.75 r:.25", "bb5:2", "bb5:1.5 a5:.5", "g5:.5 f5 eb5 d5",       # 23-26
-        "c#5:.5 r:1.5", "c#4:.5 r:1.5", "d4+a4+f5:.5 r:1.5", "f4:.5 r:1.5",                           # 27-30
-        "e4+c#5+g5:.5 r:.5 bb5:1", "bb5:1 d6:1", "d6:1 d4+a4+f5:.5 r:.5",                             # 31-33
-        "a5:1 a5:.125 bb5 a5 g5 f5 e5 d5 c#5", "c#5:.125 d5 c5 bb4 a4 g4 f4 e4 d4:.5 r:.5",           # 34-35
+        "d4+bb4+g5:.75 r:.25 f#4+a4+a5:.75 r:.25", "bb5:3.5 a5:.5", "g5:.5 f5 eb5 d5",       # 23-26
+        "c#5:.5 r:1.5", "g5:1 e5:.875 f5:.125", "d4+a4+f5:.5 r:1.5", "a5:1 f5:.875 g5:.125",                         # 27-30
+        "e4+c#5+g5:.5 r:.5 bb5:2 d6:2 d4+a4+f5:.5 r:.5",                           # 31-33
+        "a5:1.25 bb5:.125 a5 g5 f5 e5 d5", "c#5:.125 d5 c5 bb4 a4 g4 f4 e4 d4:.5 r:.5",           # 34-35
     ]
     tremolo = " ".join(["a2+e3+a3+e4:" + str(1 / 6)] * 6 * 2 * 16) # Takt 1-16, Sechstolen
     low = ("d3:.75 r:.25 a2:.75 r:.25 | d3:.75 r:1.25 | g2:.75 r:.25 a2:.75 r:.25 |"                   # 21-23
@@ -184,6 +186,9 @@ def neunte(): # ein Beat = eine Viertel, ein Takt = 2
     melody, end = parse(" | ".join(bars))
     assert end == 70, end
     backing = parse(tremolo)[0] + parse(low, 40)[0] + parse(upper, 46)[0]
+    # Volles Orchester: Akkorde unter den Schlägen (Takt 17, 18, 21-24, 29, 31, 33)
+    backing += parse("a3+a4:1.75 r:.25 d3+d4:.75 r:.25 f3+f4:.6 r:.4", 32)[0]
+    backing += parse("d4+f4+a4:.75 r:.25 c#4+e4+a4:.75 r:.25 d4+f4+a4:.75 r:1.25 d4+g4+bb4:.75 r:.25 d4+f#4+a4:.75 r:.25", 40)[0]
     # Fallende Einwürfe tiefer Streicher (Takt 4/5, 8/9, 12/13) eine Oktave tiefer verdoppelt
     backing += [(b, d, [p - 12 for p in ps]) for b, d, ps in melody if any(x - 0.2 < b < x + 0.3 for x in (8, 16, 24))]
     # Ab Takt 17 alles im Unisono: Melodie zwei Oktaven tiefer dazu

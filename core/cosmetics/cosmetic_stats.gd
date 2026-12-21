@@ -17,6 +17,8 @@ extends RefCounted
 ##   version        2 seit den freischaltbaren Emotes. Ein Stand mit version 1 stammt von vorher: Dort
 ##                  waren alle Emotes frei, deshalb bekommt er LEGACY_EMOTES dazu (Migration).
 ##                  3: Alle Emotes außer den vier Basis-Emotes (REVOKED_EMOTES) wurden entzogen.
+##                  4: Kopfstand kam vom Erfolg (5 Siege) in den Shop; wer die Bedingung vorher erfüllt
+##                  hatte, behält ihn (FORMER_WIN_EMOTES).
 
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
@@ -31,14 +33,20 @@ const EVENT_COUNTS: Array[String] = ["tung_hits"]
 const MAX_COUNT := 1000000
 ## Aufbau der Daten. 2: Emotes sind freischaltbar (vorher waren alle frei).
 ## 3: REVOKED_EMOTES wurden allen entzogen (alle außer den vier Basis-Emotes).
-const VERSION := 3
+## 4: Emotes aus FORMER_WIN_EMOTES sind jetzt im Shop; ältere Stände mit genug Siegen behalten sie.
+const VERSION := 4
 ## Alle Emotes, die es gab, bevor Emotes freischaltbar wurden. Ein alter Stand (version 1) behält sie.
 ## Nie ändern (gleiche Liste in account_service/src/mongo_konten/rules/stats.py).
 const LEGACY_EMOTES: Array[String] = ["haufen", "helikopter", "jubeln", "kopfstand", "lachen", "pissen",
 	"rauchen", "salto", "six_seven", "tanzen", "umfallen", "weinen", "winken", "wurm"]
-## Emotes, die jeder Stand vor Version 3 verliert (gleiche Liste im Konto-Dienst, rules/stats.py).
-const REVOKED_EMOTES: Array[String] = ["demon_shot", "haufen", "helikopter", "kopfstand", "pissen", "rauchen",
+## Emotes, die jeder Stand vor Version 3 verliert (gleiche Liste im Konto-Dienst, rules/stats.py). Jedes
+## Emote außer den Basis-Emotes gehört hinein, auch später dazugekommene: Sie wirken nur auf Stände vor
+## Version 3, und jeder Kauf wird mit der aktuellen Version gespeichert, also verliert niemand einen Kauf.
+const REVOKED_EMOTES: Array[String] = ["bengalo", "demon_shot", "haufen", "helikopter", "kopfstand", "pissen", "rauchen",
 	"salto", "six_seven", "umfallen", "weinen", "wurm"]
+## Emotes, die bis Version 3 Erfolge waren (Kennung: nötige Siege) und jetzt im Shop sind. Wer die
+## Bedingung vorher erfüllt hatte, behält sie (gleiche Liste im Konto-Dienst, rules/stats.py).
+const FORMER_WIN_EMOTES := { "kopfstand": 5 }
 ## Plätze im Emote-Rad: zwei Seiten zu je acht (die erste auf den Tasten 1 bis 8).
 const WHEEL_SLOTS := 16
 
@@ -81,6 +89,11 @@ static func normalize(raw: Variant) -> Dictionary:
 			for id in wheel:
 				cleaned.append("" if REVOKED_EMOTES.has(id) else id)
 			wheel = normalize_wheel(cleaned)
+		# Vor Version 4: wer ein Erfolgs-Emote schon verdient hatte, das jetzt im Shop liegt, behält es
+		if int(source["version"]) < 4:
+			for id: String in FORMER_WIN_EMOTES:
+				if counts["wins"] >= int(FORMER_WIN_EMOTES[id]) and not unlocked.has(id):
+					unlocked.append(id)
 	var equipped := {}
 	if source.get("equipped") is Dictionary:
 		for slot in Cosmetic.SLOTS:
