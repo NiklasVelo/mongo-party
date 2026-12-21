@@ -1,0 +1,16 @@
+{
+	"name": "Kochmütze",
+	"description": "Zu viele Köche verderben den Brei. Du bist trotzdem einer.",
+	"slot": "hair",
+	"rarity": "rare",
+	"source": "earned",
+	"unlock": {"type": "win_minigame", "minigame": "mongo_kueche", "count": 3},
+	"parts": [
+		{"shape": "cylinder", "color": "#f4f4f0", "pos": [0, 0.33, 0], "radius": 0.28, "height": 0.16, "top_radius": 0.3, "sides": 20},
+		{"shape": "cylinder", "color": "#d9dbe0", "pos": [0, 0.265, 0], "radius": 0.282, "height": 0.03, "sides": 20, "outline": false},
+		{"shape": "ball", "color": "#ffffff", "pos": [0, 0.52, 0], "size": [0.6, 0.4, 0.58]},
+		{"shape": "ball", "color": "#fbfbf8", "pos": [0.16, 0.5, 0.12], "size": [0.3, 0.3, 0.3], "mirror": true},
+		{"shape": "ball", "color": "#fbfbf8", "pos": [0.16, 0.5, -0.12], "size": [0.3, 0.3, 0.3], "mirror": true},
+		{"shape": "ball", "color": "#ffffff", "pos": [0, 0.64, 0], "size": [0.36, 0.22, 0.36]}
+	]
+}

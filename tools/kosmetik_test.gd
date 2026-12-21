@@ -105,9 +105,10 @@ func _test_old_save() -> void:
 	for id: String in ids:
 		_check(data["unlocked"].has(id) and Stats.is_unlocked(Registry.get_cosmetic(id), data), id + " ging verloren")
 	_check(data["equipped"] == worn, "Angezogenes ging verloren")
-	_check(fresh.has("cowboyhut") and fresh.has("afro"), "frühere Erfolge zählen nicht für neue Stücke")
+	_check(fresh.has("cowboyhut") and fresh.has("ziegenbart"), "frühere Erfolge zählen nicht für neue Stücke")
 	_check(not data["equipped"].has("kart"), "alter Spielstand fährt nicht das Standard-Kart")
-	_check(fresh.has("auto_badewanne") and fresh.has("auto_traktor"), "Autos für frühere Erfolge fehlen")
+	_check(fresh.has("auto_badewanne"), "Start-Auto fehlt im alten Spielstand")
+	_check(not fresh.has("auto_traktor") and not fresh.has("afro"), "Shop-Stück durch alte Erfolge frei")
 	_check(not fresh.has("wikingerbart"), "Stück ohne Erfolg freigeschaltet")
 
 
@@ -158,6 +159,9 @@ func _test_unlocks() -> void:
 				data["counts"]["best_streak"] = cosmetic.unlock_count
 			"pass":
 				data["pass"]["tier"] = cosmetic.unlock_count
+			"shop":
+				_check_shop_only(cosmetic)
+				continue
 			_:
 				data["counts"][cosmetic.unlock_type] = cosmetic.unlock_count
 		_check(not Stats.is_unlocked(cosmetic, Stats.normalize(null)), cosmetic.id + " ist ohne Erfolg frei")
@@ -166,6 +170,22 @@ func _test_unlocks() -> void:
 		data["counts"] = Stats.normalize(null)["counts"]
 		data["pass"] = Stats.normalize(null)["pass"]
 		_check(Stats.is_unlocked(cosmetic, data), cosmetic.id + " ging wieder verloren")
+
+
+## Shop-Stücke gibt es nur durch Kauf (dann in „unlocked“), nie durch Zähler, Siege oder den Battle Pass.
+func _check_shop_only(cosmetic: RefCounted) -> void:
+	_check(cosmetic.source == "shop" and cosmetic.price > 0, cosmetic.id + " im Shop ohne Quelle shop oder Preis")
+	var data := Stats.normalize(null)
+	for key: String in data["counts"]:
+		data["counts"][key] = Stats.MAX_COUNT
+	for other in Registry.all():
+		if other.unlock_minigame != "":
+			data["minigame_wins"][other.unlock_minigame] = 1000
+	data["pass"]["tier"] = 1000
+	_check(not Stats.is_unlocked(cosmetic, data), cosmetic.id + " (Shop) ohne Kauf frei")
+	_check(not Stats.collect_unlocks(data).has(cosmetic), cosmetic.id + " (Shop) ohne Kauf gemeldet")
+	data["unlocked"].append(cosmetic.id)
+	_check(Stats.is_unlocked(cosmetic, data), cosmetic.id + " (Shop) nach dem Kauf nicht frei")
 
 
 ## Zähler „Treffer als Tung Tung Tung Sahur“ und das Gesicht „Triple-T“ (25 Treffer insgesamt).

@@ -1,0 +1,23 @@
+{
+	"name": "Ritterhelm",
+	"description": "Scheppert bei jedem Schritt. Das gehört so.",
+	"slot": "hair",
+	"rarity": "rare",
+	"source": "earned",
+	"unlock": {"type": "win_minigame", "minigame": "ritterturnier", "count": 1},
+	"parts": [
+		{"shape": "ball", "color": "#9aa3ae", "pos": [0, 0.24, 0], "size": [0.6, 0.52, 0.58], "half": true, "sides": 18},
+		{"shape": "ring", "color": "#6f7884", "pos": [0, 0.25, 0], "radius": 0.29, "thickness": 0.035},
+		{"shape": "box", "color": "#9aa3ae", "pos": [0.285, 0.12, 0.02], "size": [0.035, 0.24, 0.42], "mirror": true},
+		{"shape": "box", "color": "#9aa3ae", "pos": [0, 0.08, 0.265], "size": [0.54, 0.34, 0.035]},
+		{"shape": "box", "color": "#6f7884", "pos": [0, 0.195, -0.265], "size": [0.045, 0.13, 0.035]},
+		{"shape": "box", "color": "#d9a640", "pos": [0, 0.39, 0], "size": [0.05, 0.05, 0.56], "outline": false},
+		{"shape": "cylinder", "color": "#6f7884", "pos": [0, 0.5, 0.02], "radius": 0.05, "height": 0.06}
+	],
+	"groups": [
+		{ "pivot": [0, 0.52, 0.02], "swing": 0.8, "parts": [
+			{"shape": "tube", "color": "#d6303a", "points": [[0, 0.52, -0.06], [0, 0.7, 0.0], [0, 0.73, 0.2], [0, 0.67, 0.42], [0, 0.5, 0.56]], "radii": [0.06, 0.11, 0.12, 0.1, 0.03], "flat": 0.4, "color2": "#a81f2c"},
+			{"shape": "tube", "color": "#ffd23f", "points": [[0.05, 0.52, 0.0], [0.08, 0.66, 0.1], [0.09, 0.68, 0.3], [0.07, 0.5, 0.48]], "radii": [0.03, 0.06, 0.06, 0.015], "flat": 0.4, "mirror": true}
+		] }
+	]
+}
