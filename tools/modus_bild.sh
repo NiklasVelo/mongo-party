@@ -9,7 +9,7 @@
 O=$(realpath -m "$1"); P="--port $2"; M=$3; N=$4; T=$5; K=${6:+--kamera=$6}
 mkdir -p "$O"
 ( [ -n "$GL" ] && . "$GL"
-  exec timeout -k 2 "$T" godot --path . --audio-driver Dummy --resolution 960x540 res://tools/modus_bild.tscn -- --no-intro --host $P --name Alex --bot --auto-ready --auto-start $((N+1)) --rounds 3 --quick --minigame "$M" --records "$O/rekorde.json" $EXTRA --bilder "$O" $K > "$O/host.log" 2>&1 ) &
+  exec timeout -k 2 "$T" godot --path . --audio-driver Dummy --resolution 960x540 res://tools/modus_bild.tscn -- --no-intro --host $P --name Alex --bot --auto-ready --auto-start $((N+1)) --rounds 3 --quick --minigame "$M" $EXTRA --bilder "$O" $K > "$O/host.log" 2>&1 ) &
 HOST=$!
 until grep -q "Phase\|Beigetreten\|ERROR" "$O/host.log" 2>/dev/null || ! kill -0 $HOST 2>/dev/null; do sleep 0.5; done
 NAMES=(Mika Lena Tim Nora Finn Paula Olli Emma Ben Ida Max)

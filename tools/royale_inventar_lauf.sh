@@ -14,7 +14,7 @@ pids=()
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
 LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
 "${LAUF_GODOT[@]}" --headless --max-fps 60 --path . $S -- --server --port "$PORT" --rounds 1 --quick --minigame battle_royale --mode solo \
-	--records "$O/rekorde.json" --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
+	--autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
 sleep 4
 client() { echo "--no-intro --join --port $PORT --name $1 --auto-ready --auto-start 2 --autoquit $MAX"; }
 if [ -n "${GL:-}" ]; then

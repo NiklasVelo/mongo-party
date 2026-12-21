@@ -9,7 +9,7 @@ Minispiel Flieger. Jedes Stück ist **eine einzige Datei**.
 - [Schuhe](#schuhe)
 - [Autos fürs Kartrennen](#autos-fürs-kartrennen)
 - [Flugzeuge für Flieger](#flugzeuge-für-flieger)
-- [Spieler-ID und Fortschritt auf dem Server](#spieler-id-und-fortschritt-auf-dem-server)
+- [Konto und Fortschritt](#konto-und-fortschritt)
 
 ---
 
@@ -362,14 +362,14 @@ aufgesetzte Details).
 | Modell bauen | `core/cosmetics/cosmetic_mesh.gd` (gleiche Formen in `tools/kosmetik_pruefen.py`: **immer beide ändern**) |
 | Wippen und Drehen | `core/cosmetics/cosmetic_motion.gd` |
 | Erfolge zählen, freischalten, alten Stand prüfen | `cosmetic_stats.gd` (reine Daten) |
-| Auf dem Server führen und speichern | `core/player_profiles.gd` (Autoload), `core/player_store.gd` (Datei) |
+| Auf dem Server führen, ans Konto melden | `core/player_profiles.gd` (Autoload), `core/account/account_reporter.gd`; gespeichert im Konto-Dienst |
 | Beim Spieler anzeigen | `cosmetic_progress.gd` (Autoload) |
-| Spieler-ID | `core/player_identity.gd`, Anmeldung in `NetworkManager` |
+| Konto, Anmeldung, Join-Ticket | `core/account/account_client.gd` (Autoload `Account`), `NetworkManager` |
 | Autos im Kartrennen (Räder, Sitz, Standard-Kart) | `minigames/kartrennen/kart.gd` |
 | Flugzeuge im Flieger (Propeller, MGs, Pilot, Standard-Doppeldecker) | `minigames/flieger/biplane.gd` |
 | Auf die Figur setzen (Kleidung: `_put_on_clothes()`, unter `Model/Torso`) | `Character.set_cosmetics()`, in Minispielen automatisch über `setup_for_player()` |
 | Netzwerk | `NetworkManager`, Abschnitt „Kosmetik“ |
-| Auswahlfenster, Vorschaubilder, Meldung | `ui/wardrobe.gd`, `ui/cosmetic_thumbs.gd`, `ui/unlock_toast.gd` |
+| Spind, Shop, Vorschaubilder, Meldung | `ui/wardrobe.gd`, `ui/shop_panel.gd`, `ui/cosmetic_thumbs.gd`, `ui/unlock_toast.gd` |
 
 - Übertragen werden nur Kennungen. Server und Clients übergehen Unbekanntes; ein unbekanntes Auto
   wird zum Standard-Kart, ein unbekanntes Flugzeug zum Standard-Doppeldecker.
@@ -387,69 +387,33 @@ aufgesetzte Details).
 
 ---
 
-## Spieler-ID und Fortschritt auf dem Server
+## Konto und Fortschritt
 
-Der **Server** merkt sich je Spieler Erfolge, Freischaltungen und was er trägt. Dafür hat jeder
-Rechner eine feste **Spieler-ID (UID)**, ohne Konto und ohne Passwort. Sie entsteht beim ersten
-Start von selbst und steht unten im Kosmetik-Fenster, mit Knopf zum Kopieren.
+Jeder Spieler hat ein **Konto** (16-stellige Kontonummer und Passwort, beim ersten Start anlegen).
+Erfolge, Freischaltungen, Battle Pass, Münzen und was man trägt liegen zentral im **Konto-Dienst**
+(`https://konten.halluzinator.de`, Code in `account_service/`, Plan: [`plan-konten.md`](plan-konten.md)).
+Auf jedem Rechner einfach anmelden, alles ist da. Kein Schlüssel, keine Datei zum Mitnehmen.
 
-### Neuer PC: so behält man seinen Fortschritt
+- **Zählen:** Nur offizielle Server melden Runden ans Konto (`core/account/account_reporter.gd`,
+  `/v1/server/results`). Auf eigenen Servern und beim Hosten trägt man seine Sachen, sammelt aber nichts.
+- **Beitreten:** Der Client holt beim Dienst ein Join-Ticket (60 s), der Spielserver löst es ein und
+  bekommt so Kontonummer, Name und Kosmetik. Ein Konto spielt immer nur in einem Fenster.
+- **Shop:** Stücke mit `{"type": "shop"}` und `price` gibt es nur gegen Mongo-Münzen; das Angebot
+  wechselt täglich um 0 Uhr (6 Stücke, die 2 seltensten groß; `account_service/.../rotation.py`).
+- **Testbots** (`--bot`) sind Gäste ohne Konto; ein Server lässt sie nur mit `--allow-bots` herein.
+  Testläufe mit Konten: `KONTEN=1 tools/test_run.sh …` (eigener Testdienst, `tools/konten_dev.sh`).
 
-**Entweder** die Schlüsseldatei mitnehmen: auf dem alten Rechner `spieler_schluessel.pem` in den
-gleichen Ordner auf dem neuen kopieren (Spiel vorher schließen). Fertig, es ist dieselbe UID.
-Die Datei ist wie ein Passwort, also niemandem sonst geben.
+### Für den Admin
 
-- Windows: `%APPDATA%\Godot\app_userdata\Mongo Party\`
-- Linux: `~/.local/share/godot/app_userdata/Mongo Party/`
-
-**Oder** der Server-Betreiber stellt um:
-
-1. Auf dem neuen PC einmal mit dem Server verbinden.
-2. Die neue Spieler-ID kopieren (Kosmetik-Fenster) und dem Server-Betreiber schicken.
-3. Er sucht die alte ID heraus und stellt um; der Server darf dabei laufen:
-   ```bash
-   sudo bash server_spieler.sh liste
-   sudo bash server_spieler.sh umstellen NEUE-UID ALTE-UID
-   ```
-4. Neu verbinden. Alles ist wieder da, Neues vom neuen PC bleibt auch freigeschaltet.
-
-Vertippt? `server_spieler.sh loesen NEUE-UID` macht es rückgängig. Einzelne Stücke von Hand:
-`server_spieler.sh freischalten SPIELER zylinder afro` (Kennungen: `server_spieler.sh stuecke`).
-
-### Für den Server-Betreiber
-
-Das Werkzeug einmal holen, alle Befehle zeigt es ohne Angaben:
+Auf dem Server mit dem Dienst (`~/mongo-konten/app/account_service/.venv/bin/mongo-konten`, ohne
+Angaben zeigt es alle Befehle):
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/devjosh8/mongo-party/dev/tools/server_spieler.sh
-sudo bash server_spieler.sh liste
+mongo-konten liste [SUCHE]                    # Konten finden
+mongo-konten passwort-reset NUMMER            # Passwort vergessen
+mongo-konten fortschritt NUMMER               # Pass, Zähler, Freigeschaltetes
+mongo-konten freischalten NUMMER zylinder afro
+mongo-konten muenzen NUMMER +500
 ```
 
-- Die Datei ist `user://spieler.json`, neben `rekorde.json` (`docs/framework.md`, „Rekorde“). **Ab und zu
-  sichern.** Sie übersteht Neustart und Update. Ist sie kaputt, bleibt sie als
-  `spieler.json.kaputt` liegen und der Server fängt neu an.
-- **Einmalige Übernahme:** Verbindet sich eine UID zum ersten Mal, übernimmt der Server den alten
-  Fortschritt aus `user://kosmetik.json` des Spielers, danach nie wieder. Das geht nur 30 Tage
-  lang, ab dem ersten Spieler. Sonst könnte sich jeder mit neuer UID und bearbeiteter Datei
-  alles geben. Früher schließen: `server_spieler.sh uebernahme 0`, wieder öffnen: `uebernahme 14`.
-- Eine Freischaltung oder Umstellung sieht der Spieler, sobald er neu verbindet.
-
-### Wie es funktioniert
-
-- Beim ersten Start entsteht ein Schlüsselpaar (RSA 2048) in `user://spieler_schluessel.pem`. Die
-  UID ist der Anfang des SHA-256 vom öffentlichen Schlüssel. Nach der Versionsprüfung schickt der
-  Server eine Zufallszahl, der Client unterschreibt sie. Der private Schlüssel bleibt auf dem Rechner.
-- Die UID kennt nur der Server. Im Spiel gilt überall weiter die `peer_id`.
-- **Zweites Fenster** auf demselben Rechner: darf mitspielen und trägt dasselbe. Je Runde zählt
-  nur eine Verbindung je UID, und gegen sich selbst spielen zählt nicht.
-- **Testbots** (`--bot`) sind Gäste ohne UID: Sie tragen nur, was jeder von Anfang an hat, und
-  werden nicht gespeichert. `--with-uid` gibt ihnen eine. Gast ist auch, wessen Schlüsseldatei
-  sich nicht lesen oder speichern lässt.
-- **Hosten:** Der Host führt seinen eigenen Speicher, getrennt vom Server. Ein neuer Server fängt
-  also mit dem alten lokalen Fortschritt an, nicht mit dem des anderen Servers.
-- **Beim Spieler** liegt in `user://kosmetik_server.json` nur der zuletzt gesehene Stand, für das
-  Fenster im Hauptmenü. Die alte `user://kosmetik.json` wird nur noch gelesen und nie verändert,
-  damit die Übernahme auch klappt, wenn man vorher woanders gespielt hat. Fehlt sie oder ist sie
-  kaputt, fängt man von vorn an.
-- Tests: `godot --headless --path . res://tools/spieler_test.tscn` und
-  `tools/spieler_lauf.sh AUSGABEORDNER` (Server und Clients über das echte Netz).
+Gelöschte Konten bleiben als leerer Eintrag stehen, damit eine Nummer nie neu vergeben wird.

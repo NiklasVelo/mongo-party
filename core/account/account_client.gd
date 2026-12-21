@@ -2,8 +2,9 @@ extends Node
 ## Konto beim zentralen Konto-Dienst (Autoload „Account“, docs/plan-konten.md).
 ## Hält Sitzungs-Token, Kontonummer und Anzeigenamen; spricht den Dienst per HTTPS an.
 ##
-## Übergang (bis Etappe 8): nur aktiv mit --accounts-url URL. Ohne die Option ist enabled() false
-## und das Spiel verhält sich wie bisher (Namensfeld, Spieler-ID).
+## Standard ist der echte Dienst (DEFAULT_URL); --accounts-url URL nimmt einen anderen (Testdienst
+## tools/konten_dev.sh). Nur Testbots ohne Konto (--bot ohne --test-account) spielen als Gäste,
+## für sie ist enabled() false (Namensfeld, kein Dienst).
 ##
 ## Alle Aufrufe sind asynchron und liefern ein Ergebnis-Dictionary:
 ##   { ok: bool, status: int, data: Dictionary, error: String, message: String (deutsch) }
@@ -19,6 +20,8 @@ signal account_changed
 signal progress_changed(data: Dictionary)
 
 const PATH := "user://konto.json"
+## Der echte Konto-Dienst (docs/plan-konten.md, „Ort und Betrieb“).
+const DEFAULT_URL := "https://konten.halluzinator.de"
 const PRESENCE_INTERVAL := 30.0
 const TIMEOUT := 12.0
 const MAX_BODY := 256 * 1024
@@ -46,7 +49,7 @@ func _ready() -> void:
 	var bytes := Crypto.new().generate_random_bytes(12)
 	instance = bytes.hex_encode()
 	_persist = not CmdLine.has_flag("test-account")
-	base_url = CmdLine.get_value("accounts-url").strip_edges().trim_suffix("/")
+	base_url = CmdLine.get_value("accounts-url", DEFAULT_URL).strip_edges().trim_suffix("/")
 	# Testbots spielen ohne Konto (Gäste), außer sie bekommen eines (--test-account).
 	if CmdLine.has_flag("bot") and not CmdLine.has_flag("test-account"):
 		base_url = ""
@@ -63,7 +66,7 @@ func _ready() -> void:
 		add_child(_presence_timer)
 
 
-## Läuft das Spiel mit Konten? (bis Etappe 8 nur mit --accounts-url)
+## Läuft das Spiel mit Konten? false nur für Testbots ohne Konto (Gäste).
 func enabled() -> bool:
 	return base_url != ""
 

@@ -11,7 +11,7 @@ O=$(realpath "$1"); PORT=${2:-7992}
 LAUF_GODOT=(timeout -k 10 120 "${GODOT:-godot}")
 run() { exec "${LAUF_GODOT[@]}" --headless --path . res://tools/flieger_abgleich_test.tscn -- --port "$PORT" "${@:2}" > "$O/$1.log" 2>&1; }
 # --unlock-all: Die Bots sind Gäste, ohne den Schalter ließe der Server die gesperrten Flugzeuge
-# nicht durch (das prüft tools/spieler_test.gd)
+# nicht durch (der Server prüft, was jemand tragen darf)
 run server --server --unlock-all & server=$!
 sleep 2
 # --bot: nichts wird gespeichert

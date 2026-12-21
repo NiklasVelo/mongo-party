@@ -101,7 +101,7 @@ automatisch ein Release** an alle Spieler.
 | Minispiel-Basisklasse | `core/minigame.gd` (`Minigame`) |
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
 | Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (`docs/framework.md`, „Rekorde“) |
-| Spieler-ID, Erfolge und Freischaltungen (Server) | `core/player_identity.gd`, `core/player_profiles.gd` (Autoload `PlayerProfiles`), `core/player_store.gd` ([`docs/kosmetik.md`](docs/kosmetik.md), „Spieler-ID“) |
+| Konten, Erfolge und Freischaltungen | Konto-Dienst `account_service/`, Client `core/account/` (Autoload `Account`), Zählen `core/player_profiles.gd` (Autoload `PlayerProfiles`) ([`docs/kosmetik.md`](docs/kosmetik.md), „Konto und Fortschritt“) |
 | Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (`docs/framework.md`, „Mutationen“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in `docs/entwicklung.md` |
 | Tastenbelegung (InputMap, Fenster, Platzhalter `{jump}` in Hinweisen) | `core/keybinds.gd`, `ui/keybind_panel.gd` (`docs/framework.md`, „Tastenbelegung“) |

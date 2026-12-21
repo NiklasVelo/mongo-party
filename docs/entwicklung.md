@@ -79,11 +79,11 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--auto-ready`      | in der Lobby automatisch „Bereit“ drücken                      |
 | `--auto-start [N]`  | als Spielleiter automatisch starten, sobald alle bereit sind (und mindestens N Spieler da sind) |
 | `--autoquit SEK`    | Instanz nach SEK Sekunden beenden (für automatische Tests)     |
-| `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen), als Gast ohne Spieler-ID |
-| `--with-uid`        | zu `--bot`: doch mit Spieler-ID, sammelt also Fortschritt       |
+| `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen), als Gast ohne Konto |
 | `--bot-staerke S`   | zu `--bot`: `leicht`, `mittel` (Standard) oder `schwer`; Reaktion, Treffer-/Fehlerquote, Zielfehler, Tempo (siehe docs/bots.md) |
-| `--open-wardrobe`   | Kosmetik-Fenster im Hauptmenü gleich öffnen                    |
-| `--open-battle-pass` | Battle-Pass-Fenster im Hauptmenü gleich öffnen                 |
+| `--open-wardrobe`   | Reiter „Spind“ im Hauptmenü gleich öffnen                      |
+| `--open-battle-pass` | Reiter „Battle Pass“ im Hauptmenü gleich öffnen                |
+| `--lobby-tab ID`    | in der Lobby gleich den Reiter `spind`, `shop` oder `pass` öffnen |
 | `--unlock-all`      | alle Kosmetiks frei (nur Editor/Debug-Build, z. B. experimenteller Build; zum Tragen auch beim Server angeben) |
 | `--auto-emote [ID]` | alle 2 s ein (zufälliges) Emote machen und empfangene ins Log schreiben |
 | `--screenshots DIR` | jede Sekunde einen Screenshot nach DIR speichern               |
@@ -94,17 +94,15 @@ Nur für den Server (bzw. Host):
 |---------------------|----------------------------------------------------------------|
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--records DATEI`   | Rekorde in dieser Datei führen (voller Pfad), z. B. für Testläufe |
-| `--profiles DATEI`  | Spieler und Freischaltungen in dieser Datei führen (voller Pfad) |
-| `--admin BEFEHL`    | Spieler verwalten statt einen Server zu starten (`tools/server_spieler.sh`) |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
 | `--course N`        | Jump and Run: Strecke 0, 1 oder 2 erzwingen; Seifenkistenrennen: 0 bis 3 |
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
 | `--map ID`          | Verstecken: diese Karte erzwingen, `hof`, `wald` oder `stadt`; Chaos-Minigolf: `wiese`, `reichstag` oder `schloss` (Server und alle Clients) |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
-| `--accounts-url URL` | Konten einschalten (Übergang bis Etappe 8, `docs/plan-konten.md`): Anmeldung beim Konto-Dienst statt Namensfeld. Lokal: `tools/konten_dev.sh`, dann `--accounts-url http://127.0.0.1:8790` (Testkonto `1000 0000 0000 0001` / `testtest`). Nur `https://` oder `http://127.0.0.1`. |
+| `--accounts-url URL` | anderen Konto-Dienst nehmen (Standard `https://konten.halluzinator.de`), z. B. den Testdienst aus `tools/konten_dev.sh` |
 | `--test-account NAME` | Nur Testläufe mit Konten: legt im Testdienst ein Konto „NAME <Zahl>“ an (nur im Speicher) und tritt damit bei; auch für `--bot`. |
-| `--open-shop`       | Shop-Fenster im Hauptmenü gleich öffnen (nur mit Konto) |
+| `--open-shop`       | Reiter „Shop“ im Hauptmenü gleich öffnen |
 | `--allow-bots`      | Server mit Konten: Gäste ohne Konto (Testbots) zulassen. Nie auf dem echten Server. |
 | `--server-key-file PFAD` | Server mit Konten: Schlüssel eines offiziellen Servers (`mongo-konten server-neu NAME ADRESSE…`). Ohne ihn ist der Server inoffiziell. |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |

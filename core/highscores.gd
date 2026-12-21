@@ -1,8 +1,10 @@
 extends RefCounted
-## Ewige Rekorde der Minispiele: laden, vergleichen, speichern. Ohne Autoloads. Benutzt wird es
-## nur vom GameManager auf dem Server, die Clients bekommen das Ergebnis mit dem Rundenzustand.
+## Ewige Rekorde der Minispiele: vergleichen, im Speicher halten. Ohne Autoloads. Benutzt wird es
+## nur vom GameManager auf dem Server als Cache des Konto-Dienstes (der entscheidet endgültig); die
+## Clients bekommen das Ergebnis mit dem Rundenzustand. Eine Datei gibt es nur in Tests
+## (tools/highscore_test.gd).
 ##
-## Datei (JSON): { "version": 1, "records": { SCHLÜSSEL: { "value", "name", "date" } },
+## Aufbau (wie GET /v1/records, JSON): { "version": 1, "records": { SCHLÜSSEL: { "value", "name", "date" } },
 ##                 "boards": { SCHLÜSSEL: [ { "value", "name", "date" }, … ] } }
 ## "boards" sind Bestenlisten (bester Eintrag zuerst, jeder Name nur einmal); ältere Dateien
 ## haben noch keine.
@@ -10,23 +12,21 @@ extends RefCounted
 ## Fehlt die Datei, ist sie kaputt oder nicht schreibbar, geht das Spiel trotzdem weiter: Die
 ## Rekorde leben dann nur, bis der Server endet.
 
-## Im Datenordner des Servers, nicht im Spielordner: übersteht Neustart und Update.
-const PATH := "user://rekorde.json"
 ## Zeiten und Punkte werden auf Hundertstel gerundet; was danach gleich ist, ist Gleichstand.
 const STEP := 0.01
 const MAX_NAME_LENGTH := 160 # acht Namen im Team
 ## So viele Plätze hat eine Bestenliste.
 const BOARD_SIZE := 10
 
-var path := PATH
+var path := ""
 var _records: Dictionary = {}
 var _boards: Dictionary = {}
 ## false: Die vorhandene Datei ist nicht lesbar, dann auch nicht überschreiben.
 var _can_save := true
 
 
-## file_path "": ohne Datei (mit Konten liegen die Rekorde im Konto-Dienst, hier nur ein Cache).
-func _init(file_path: String = PATH) -> void:
+## file_path "": ohne Datei (Normalfall: Cache des Konto-Dienstes). Mit Pfad nur in Tests.
+func _init(file_path: String = "") -> void:
 	path = file_path
 	if path != "":
 		_load()

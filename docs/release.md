@@ -122,7 +122,7 @@ Was drin ist:
   (`core/dev_bots.gd`). `--add-bots N` startet als Host gleich N Bots (zum Testen).
 - Version `<X.Y.Z>-experimental.<Commit>` (Hauptmenü unten rechts, orange): Er spielt **nur mit genau
   demselben Build** zusammen, nie mit dem veröffentlichten Server. Eigener Datenordner
-  „Mongo Party Experimental“ (Einstellungen, Spieler-ID, Rekorde), das installierte Spiel bleibt
+  „Mongo Party Experimental“ (Einstellungen, Anmeldung, Rekorde beim Hosten), das installierte Spiel bleibt
   unberührt.
 
 Der Build ist **nicht signiert** und hat kein `manifest.json`; der Launcher lädt nur
@@ -180,8 +180,10 @@ journalctl -u mongo-party -f                  # Log ansehen
 
 - `StateDirectory` und `HOME` geben dem Server einen Datenordner. Ohne ihn gehen die ewigen
   Rekorde (siehe „Rekorde“) und die Freischaltungen der Spieler bei jedem Neustart verloren.
-- Spieler verwalten (Stücke freischalten, neuer PC): `tools/server_spieler.sh`, siehe
-  [`docs/kosmetik.md`](kosmetik.md#spieler-id-und-fortschritt-auf-dem-server).
+- Spieler verwalten (Passwort, Stücke freischalten, Münzen): `mongo-konten` beim Konto-Dienst, siehe
+  [`docs/kosmetik.md`](kosmetik.md#konto-und-fortschritt). Fortschritt liegt nicht mehr beim Spielserver.
+- Offizieller Server: Schlüssel mit `mongo-konten server-neu NAME ADRESSE` holen und den Server mit
+  `--server-key-file PFAD` starten, sonst zählen seine Runden nicht.
 - Port **7777/UDP** in der Firewall öffnen (z. B. `sudo ufw allow 7777/udp`). Steht der
   Server zu Hause hinter einem Router, dort eine Portweiterleitung für UDP 7777 einrichten.
 - **Update:** neue Datei bauen, hochladen, `sudo systemctl restart mongo-party`. Die

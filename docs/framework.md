@@ -91,7 +91,7 @@ Minispiel, ohne Bild, und simuliert es.
 Der Server merkt sich je Minispiel den besten Wert aller Zeiten mit Name und Datum. Der
 Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen wurde.
 
-Mit Konten (`--accounts-url`, [`plan-konten.md`](plan-konten.md), Etappe 6) liegen Rekorde und Bestenlisten
+Mit Konten ([`plan-konten.md`](plan-konten.md), Etappe 6) liegen Rekorde und Bestenlisten
 im Konto-Dienst statt in `rekorde.json`: Der Server lädt sie beim ersten Bedarf (`GET /v1/records`), rechnet
 für die sofortige Anzeige lokal und meldet als offizieller Server über die Warteschlange
 (`POST /v1/server/records`); der Dienst entscheidet endgültig. Einträge hängen an Kontonummern, angezeigt
@@ -291,13 +291,13 @@ Hüte, Haare, Masken, Bärte, Kleidung und Schuhe für die Spielfigur, auszusuch
 (sechs Plätze: Haare/Hut, Gesicht, Bart, Schuhe, das Auto fürs Kartrennen und das Flugzeug für Flieger; High Heels kürzen die Beine um den Absatz). Die meisten schaltet man durch Erfolge frei, z. B. ein
 bestimmtes Minispiel gewinnen oder dreimal Letzter werden.
 Im Fenster steht oben farbig, was man hat (Angezogenes mit Rahmen und Häkchen), darunter
-grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen die Mitspieler mit
-ihrer Kosmetik links und rechts auf der Bühne.
+grau mit Schloss, Bedingung und Fortschritt, was noch fehlt. In der Lobby stehen alle Mitspieler mit
+ihrer Kosmetik groß nebeneinander auf der Bühne (`PartyBackground.show_lineup`).
 Test des Fensters: `godot --headless --path . res://tools/kosmetik_menue_test.tscn`.
 
-Erfolge und Freischaltungen führt der **Server** je Spieler (`user://spieler.json`). Er erkennt ihn
-an einer festen Spieler-ID, die an den Rechner gebunden ist. Neuer PC, Freischalten von Hand und wie
-das funktioniert: [`docs/kosmetik.md`](kosmetik.md#spieler-id-und-fortschritt-auf-dem-server).
+Erfolge, Freischaltungen und Battle Pass liegen im **Konto** jedes Spielers (zentraler Konto-Dienst,
+[`docs/plan-konten.md`](plan-konten.md)). Wie das funktioniert und wie der Admin hilft:
+[`docs/kosmetik.md`](kosmetik.md#konto-und-fortschritt).
 
 Ein neues Stück ist eine JSON-Datei in `assets/kosmetik/`. Anleitung, auch für Ideen ohne
 Programmieren: [`docs/kosmetik.md`](kosmetik.md). Prüfen: `tools/kosmetik_pruefen.py`,

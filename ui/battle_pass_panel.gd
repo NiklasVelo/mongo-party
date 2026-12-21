@@ -130,10 +130,8 @@ func _ready() -> void:
 				and not PlayerProfiles.server_official
 		bottom.add_child(_label("Inoffizieller Server: Runden zählen hier nicht." if unofficial
 				else "Gespeichert in deinem Konto. Es zählen Runden auf offiziellen Servern.", 13, GRAY))
-	elif NetworkManager.get_identity().uid == "":
+	else:
 		bottom.add_child(_label("Gast: Fortschritt wird nicht gespeichert", 13, GRAY))
-	elif not NetworkManager.has_joined():
-		bottom.add_child(_label("Stand vom letzten Server. Gezählt wird auf dem Server.", 13, GRAY))
 	if not embedded:
 		var close := Button.new()
 		close.text = "Fertig"

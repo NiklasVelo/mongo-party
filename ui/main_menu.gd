@@ -27,7 +27,7 @@ var _version_label: Label
 var _coin_display: Control
 var _bar: HubBar
 var _background: PartyBackground
-## Mit Konten (--accounts-url): Anzeigename statt Namensfeld.
+## Mit Konto: Anzeigename statt Namensfeld (das Namensfeld haben nur Testbots ohne Konto).
 var _account_label: Label
 var _account_panel: Control
 

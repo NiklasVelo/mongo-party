@@ -16,7 +16,7 @@ pids=()
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
 LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
 "${LAUF_GODOT[@]}" --headless --audio-driver Dummy --max-fps 60 --path . -- --server --port "$PORT" --rounds 1 --quick \
-	--minigame mongo_kueche --records "$O/rekorde.json" --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
+	--minigame mongo_kueche --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
 sleep 3
 for i in $(seq 1 "$BOTS"); do
 	"${LAUF_GODOT[@]}" --headless --audio-driver Dummy --max-fps 60 --path . -- --no-intro --join --port "$PORT" --name "Bot$i" \

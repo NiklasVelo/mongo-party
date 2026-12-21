@@ -8,10 +8,8 @@ const Wardrobe := preload("res://ui/wardrobe.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
-const PlayerStore := preload("res://core/player_store.gd")
-const ME := 1 # eigene ID ohne Verbindung
-## Spieler-ID des Hosts: Der „Server“ lässt nur Freigeschaltetes durch (PlayerProfiles).
-const UID := "0123456789abcdef0123456789abcdef"
+## Eigene ID ohne Verbindung (Host, Gast). Der „Server“ lässt nur Freigeschaltetes durch (PlayerProfiles).
+const ME := 1
 
 var _menu: Wardrobe
 var _scroll: ScrollContainer
@@ -27,13 +25,7 @@ func _ready() -> void:
 	# Den echten Spielstand nicht anfassen und nicht von ihm abhängen: leerer Fortschritt
 	CosmeticProgress._persistent = false
 	CosmeticProgress._data = CosmeticStats.normalize(null)
-	# Der „Server“ führt den Fortschritt: Speicher nur im Arbeitsspeicher, Freigeschaltetes
-	# spiegelt _mirror() aus dem Fortschritt des Tests hinein
-	var store := PlayerStore.new("user://kosmetik_menue_test_gibtsnicht.json")
-	store._can_save = false
-	PlayerProfiles._store = store
-	NetworkManager._uids[ME] = UID
-	_check(store.join(UID, "S1"), "Server nimmt die Spieler-ID nicht an")
+	# Der „Server“ prüft das Freigeschaltete: _mirror() gibt ihm denselben Stand wie dem Test
 	get_window().size = Vector2i(1280, 720)
 	_unlock_all()
 	_menu = Wardrobe.new()
@@ -82,9 +74,8 @@ func _lock_all() -> void:
 
 ## Gibt dem „Server“ dieselben Freischaltungen wie dem Fortschritt des Tests.
 func _mirror() -> void:
-	var entry: Dictionary = PlayerProfiles.get_store()._players[UID]
-	entry["cosmetics"]["unlocked"] = CosmeticProgress._data["unlocked"].duplicate()
-	entry["cosmetics"]["equipped"] = CosmeticProgress._data["equipped"].duplicate()
+	PlayerProfiles.set_account_info(ME, {"unlocked": CosmeticProgress._data["unlocked"].duplicate(),
+			"equipped": CosmeticProgress._data["equipped"].duplicate()})
 
 
 func _of_slot(slot: String) -> Array:

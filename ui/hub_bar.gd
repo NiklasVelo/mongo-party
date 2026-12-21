@@ -100,7 +100,9 @@ func panel_style(style: StyleBoxFlat) -> void:
 func select(id: String) -> void:
 	if not _tabs.has(id):
 		return
-	_tabs[id].set_pressed_no_signal(true)
+	# set_pressed_no_signal löst die ButtonGroup nicht aus: alle Reiter selbst setzen
+	for tab_id: String in _tabs:
+		_tabs[tab_id].set_pressed_no_signal(tab_id == id)
 	if id == current and (id == "home" or is_instance_valid(_page)):
 		return
 	current = id

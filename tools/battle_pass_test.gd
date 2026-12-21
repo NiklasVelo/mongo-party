@@ -1,22 +1,15 @@
 extends Node
 ## Test des Battle Passes ohne Fenster (als Szene, weil der Weg über den Server die Autoloads braucht):
 ##   godot --headless --path . res://tools/battle_pass_test.tscn
-## Prüft Stufen und Belohnungen, EP aus Runden und Partien, Aufstieg mit Vergabe, Speichern auf dem
-## Server (auch nach Neustart), dass der Client nichts dazuschummeln kann, und das Fenster.
-## Endet mit 0 (alles gut) oder 1.
+## Prüft Stufen und Belohnungen, EP aus Runden und Partien, Aufstieg mit Vergabe, den Hinweis nach
+## der Runde und das Fenster. Gezählt wird im Konto-Dienst (pytest in account_service/ prüft dieselben
+## Regeln). Endet mit 0 (alles gut) oder 1.
 
 const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
-const PlayerStore := preload("res://core/player_store.gd")
-const PlayerIdentity := preload("res://core/player_identity.gd")
 const Stats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const Registry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
-const FILE := "user://battle_pass_test.json"
-const A := "aaaa1111111111111111111111111111"
-const B := "bbbb1111111111111111111111111111"
-const ME := 1 # eigene ID ohne Verbindung (Host)
-const OTHER := 2
 
 var _failed := 0
 var _checks := 0
@@ -24,18 +17,13 @@ var _checks := 0
 
 func _ready() -> void:
 	await get_tree().process_frame # erst ganz im Baum (Meldungen spielen einen Ton)
-	_clean()
 	_test_rewards()
 	_test_tiers()
 	_test_normalize()
 	_test_xp()
 	_test_advance()
-	_test_store()
-	_test_no_cheating()
-	_test_server()
 	await _test_banner()
 	await _test_panel()
-	_clean()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -45,12 +33,6 @@ func _check(ok: bool, what: String) -> void:
 	if not ok:
 		_failed += 1
 		printerr("FEHLER: ", what)
-
-
-func _clean() -> void:
-	for ending: String in ["", ".neu", ".kaputt"]:
-		if FileAccess.file_exists(FILE + ending):
-			DirAccess.remove_absolute(FILE + ending)
 
 
 func _result(id: int, place: int, points: int) -> Dictionary:
@@ -169,123 +151,15 @@ func _test_advance() -> void:
 	_check(str(BattlePass.fresh_tiers(["zylinder", "battle_pass:12", "battle_pass:x", 5])) == str([12]), "fresh_tiers")
 
 
-## Speicher des Servers: Runde und Partie geben EP, Doppeltes nicht, alles bleibt nach Neustart.
-func _test_store() -> void:
-	_clean()
-	var store := PlayerStore.new(FILE)
-	_check(store.join(A, "Anna"), "Anmeldung")
-	var results := [_result(1, 1, 10), _result(2, 2, 7)]
-	var counted := store.add_round(A, results, 1, "flieger", false, "r1", 150.0)
-	var xp: int = store.get_progress(A)["pass"]["xp"]
-	_check(xp == BattlePass.round_xp(10, true, 150.0), "EP einer gewonnenen Runde: %d" % xp)
-	_check(store.add_round(A, results, 1, "flieger", false, "r1", 150.0).is_empty(), "dieselbe Runde zählt doppelt")
-	_check(store.get_progress(A)["pass"]["xp"] == xp, "doppelte Runde gibt EP")
-	_check(counted.has("tiers") and counted["tiers"].is_empty(), "Stufe nach einer Runde: %s" % [counted])
-	store.add_round(A, [_result(1, 2, 7), _result(2, 1, 10)], 1, "flieger", false, "r2", 0.0)
-	xp += BattlePass.round_xp(7, false, 0.0)
-	_check(store.get_progress(A)["pass"]["xp"] == xp, "EP einer verlorenen Runde")
-	var lonely := store.add_round(A, [_result(1, 1, 10)], 1, "flieger", false, "r3", 60.0)
-	_check(lonely.is_empty() and store.get_progress(A)["pass"]["xp"] == xp, "allein gespielte Runde gibt EP")
-	store.add_match(A, [{ "name": "Anna", "total": 17 }, { "name": "Bert", "total": 17 }], "Anna", "m1")
-	xp += BattlePass.match_xp(false)
-	_check(store.get_progress(A)["pass"]["xp"] == xp, "EP einer Partie (Gleichstand, kein Sieg)")
-	# Bis Stufe 2: Wollmütze kommt mit
-	var data := store.get_progress(A)
-	var rounds := 0
-	var reported: Array[int] = []
-	while BattlePass.tier_for_xp(store.get_progress(A)["pass"]["xp"]) < 2 and rounds < 50:
-		rounds += 1
-		reported.append_array(store.add_round(A, results, 1, "flieger", false, "s%d" % rounds, 0.0)["tiers"])
-	_check(str(reported) == str([1, 2]), "Stufen falsch gemeldet: %s" % [reported])
-	data = store.get_progress(A)
-	_check(data["pass"]["tier"] == 2 and data["unlocked"].has("wollmuetze_rot"), "Stufe 2 ohne Wollmütze")
-	# Neustart des Servers: alles noch da
-	var again := PlayerStore.new(FILE)
-	_check(again.get_progress(A)["pass"] == data["pass"], "Pass nach Neustart anders")
-	_check(again.get_progress(A)["unlocked"].has("wollmuetze_rot"), "Wollmütze nach Neustart weg")
-	_check(again.get_progress(B)["pass"]["xp"] == 0, "Unbekannter hat EP")
-	# Umstellung auf einen neuen Rechner: Pass des alten Standes gilt
-	again.join(B, "Anna neu")
-	_check(again.link(B, A) == "" and again.get_progress(B)["pass"] == data["pass"], "Pass nach Umstellung weg")
-
-
-## Alter lokaler Stand (Übernahme) bringt keine EP, keine Stufen und keine Münzen mit.
-func _test_no_cheating() -> void:
-	_clean()
-	var store := PlayerStore.new(FILE)
-	store.join(A, "Anna")
-	var raw := Stats.normalize(null)
-	raw["pass"] = { "xp": 999999, "tier": 40, "coins": 99999, "earned": 99999 }
-	raw["unlocked"].append("wollmuetze_gelb")
-	_check(store.import_progress(A, raw), "Übernahme abgelehnt")
-	var data := store.get_progress(A)
-	_check(data["pass"]["xp"] == 0 and data["pass"]["coins"] == 0, "Übernahme bringt Pass-Fortschritt mit")
-	# Bekannte Kennungen nimmt die Übernahme an (alter lokaler Stand): Das Stück, nicht die Stufe
-	_check(BattlePass.tier_for_xp(data["pass"]["xp"]) == 0, "Übernahme bringt Stufen")
-
-
-## Über den Server: Spielzeit gemessen, Stufe kommt beim Client an, Meldung erscheint.
-func _test_server() -> void:
-	_clean()
-	var store := PlayerStore.new(FILE)
-	PlayerProfiles._store = store
-	CosmeticProgress._persistent = false
-	CosmeticProgress._data = Stats.normalize(null)
-	NetworkManager._identity = PlayerIdentity.new("") # keinen Schlüssel anlegen
-	NetworkManager.mode = NetworkManager.Mode.HOST
-	NetworkManager.set("_joined", true)
-	NetworkManager.players.clear()
-	for id: int in [ME, OTHER]:
-		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id, "ready": false, "order": id, "cosmetics": {} }
-	NetworkManager._uids[ME] = A
-	NetworkManager._uids[OTHER] = B
-	store.join(A, "Spieler 1")
-	store.join(B, "Spieler 2")
-	GameManager.round_seed = 4242
-	var played := 0
-	while BattlePass.tier_for_xp(store.get_progress(A)["pass"]["xp"]) < 1 and played < 30:
-		played += 1
-		_server_round(played, [ME, OTHER])
-	_check(played > 1 and played < 15, "Stufe 1 nach %d Runden" % played)
-	_check(CosmeticProgress.get_pass()["tier"] == 1, "Stufe kommt beim Client nicht an")
-	_check(CosmeticProgress.get_pass()["coins"] == 50, "Münzen kommen beim Client nicht an")
-	_check(CosmeticProgress._banner != null and CosmeticProgress._banner.playing, "kein Hinweis nach der Runde")
-	# Spielzeit: eine echte Runde zwischen PLAYING und ROUND_RESULTS wird gemessen
-	var before: int = store.get_progress(B)["pass"]["xp"]
-	GameManager.phase = GameManager.Phase.PLAYING
-	GameManager.state_changed.emit()
-	# Runde läuft seit gut einer Sekunde: eine angefangene Minute (ohne zu warten, sonst schaltet der
-	# GameManager selbst weiter)
-	PlayerProfiles._round_started = maxi(Time.get_ticks_msec() - 1200, 0)
-	GameManager.round_index = 99
-	GameManager.round_results = [_result(OTHER, 1, 0), _result(ME, 2, 0)]
-	GameManager.phase = GameManager.Phase.ROUND_RESULTS
-	GameManager.state_changed.emit()
-	_check(store.get_progress(B)["pass"]["xp"] - before == BattlePass.round_xp(0, true, 1.2),
-			"Spielzeit nicht gezählt: %d" % (store.get_progress(B)["pass"]["xp"] - before))
-	# Gast ohne UID bekommt nichts und wird nicht gespeichert
-	NetworkManager._uids.erase(OTHER)
-	_server_round(100, [OTHER, ME])
-	_check(store.get_uids().size() == 2, "Gast gespeichert")
-	NetworkManager._uids.clear()
-	NetworkManager.players.clear()
-
-
-func _server_round(number: int, order: Array) -> void:
-	GameManager.phase = GameManager.Phase.PLAYING
-	GameManager.state_changed.emit()
-	GameManager.round_index = number
-	GameManager.minigame_id = "flieger"
-	GameManager.round_results = order.map(func(id: int) -> Dictionary:
-		return _result(id, order.find(id) + 1, 10 - 3 * order.find(id)))
-	GameManager.phase = GameManager.Phase.ROUND_RESULTS
-	GameManager.state_changed.emit()
-
-
 ## Hinweis nach der Runde: wächst, feiert die Stufe, nimmt Nachgereichtes mit und verschwindet.
 func _test_banner() -> void:
 	Engine.time_scale = 4.0
+	CosmeticProgress._persistent = false
+	CosmeticProgress._data = Stats.normalize(null)
+	GameManager.phase = GameManager.Phase.ROUND_RESULTS
+	CosmeticProgress._show_gain(0, 10, false) # legt den Hinweis an
 	var banner := CosmeticProgress._banner
+	_check(banner != null and banner.playing, "kein Hinweis nach der Runde")
 	await _until(func() -> bool: return not banner.playing)
 	banner.last_tier = 0
 	var goal := BattlePass.xp_for_tier(4)
@@ -348,7 +222,7 @@ func _test_panel() -> void:
 	var state: Dictionary = data.duplicate(true)
 	BattlePass.add_xp(state, BattlePass.xp_for_tier(15) + 10 - state["pass"]["xp"])
 	var fresh := BattlePass.advance(state).map(func(t: int) -> String: return BattlePass.FRESH_PREFIX + str(t))
-	CosmeticProgress.apply_server_state(state, fresh, false, false)
+	CosmeticProgress.apply_server_state(state, fresh, false)
 	_check(str(CosmeticProgress.unclaimed_tiers()) == str([13, 14, 15]), "wartende Stufen: %s" % [CosmeticProgress.unclaimed_tiers()])
 	_check(CosmeticProgress.get_claimed_coins() == coins, "Münzen zählen vor dem Abholen")
 	_check(not CosmeticProgress.is_unlocked(suit), "Stück vor dem Abholen frei")
@@ -370,7 +244,7 @@ func _test_panel() -> void:
 	BattlePass.add_xp(state, BattlePass.xp_for_tier(BattlePass.TIERS + 1) - state["pass"]["xp"])
 	BattlePass.advance(state)
 	CosmeticProgress._pass_claimed = BattlePass.TIERS
-	CosmeticProgress.apply_server_state(state, [BattlePass.FRESH_PREFIX + "41"], false, false)
+	CosmeticProgress.apply_server_state(state, [BattlePass.FRESH_PREFIX + "41"], false)
 	await _until(func() -> bool: return panel._reveal.showing)
 	_check(panel._tier_label.text.begins_with("Stufe 40 erreicht"), "Ende des Passes: " + panel._tier_label.text)
 	var esc := InputEventAction.new()
@@ -383,7 +257,7 @@ func _test_panel() -> void:
 	_check(str(CosmeticProgress.unclaimed_tiers()) == str([41]), "Abbrechen holt ab")
 	# Neuer Rechner: Altes wird nicht noch einmal gefeiert
 	CosmeticProgress._pass_claimed = -1
-	CosmeticProgress.apply_server_state(state, [], false, false)
+	CosmeticProgress.apply_server_state(state, [], false)
 	_check(CosmeticProgress.unclaimed_tiers().is_empty(), "neuer Rechner feiert alte Stufen")
 	Engine.time_scale = 1.0
 

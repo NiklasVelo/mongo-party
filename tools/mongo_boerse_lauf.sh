@@ -11,7 +11,7 @@ check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$(
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
 LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
 "${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame mongo_boerse \
-	--records "$O/rekorde.json" --autoquit $MAX > "$O/server.log" 2>&1 &
+	--autoquit $MAX > "$O/server.log" 2>&1 &
 server=$!
 sleep 3
 pids=()

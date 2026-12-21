@@ -8,7 +8,6 @@ extends Node
 
 const PlayerColors := preload("res://core/player_colors.gd")
 const CmdLine := preload("res://core/cmdline.gd")
-const PlayerIdentity := preload("res://core/player_identity.gd")
 
 ## Spielerliste hat sich geändert (auf allen Instanzen).
 signal players_changed
@@ -48,12 +47,12 @@ var _join_attempt := 0
 var _kicked: Dictionary = {}
 ## Nur Server: letzte Anfragen je Peer (id -> { Art: Zeitpunkt in ms }), siehe allow_request().
 var _last_requests: Dictionary = {}
-## Nur Server: offene Zufallszahlen der Anmeldung (id -> PackedByteArray), je Verbindung eine.
-var _challenges: Dictionary = {}
-## Nur Server: feste Spieler-IDs (id -> UID, "" = Gast). Steht nicht in players, weil die
+## Nur Server: Verbindungen, die zur Anmeldung aufgefordert wurden und sich noch nicht gemeldet
+## haben (id -> true). Jede darf sich genau einmal anmelden.
+var _pending_logins: Dictionary = {}
+## Nur Server: Kontonummer je Spieler (id -> Nummer, "" = Gast). Steht nicht in players, weil die
 ## Mitspieler sie nicht bekommen.
-var _uids: Dictionary = {}
-var _identity: PlayerIdentity = null
+var _accounts: Dictionary = {}
 ## Nur Client mit Konto: Einmal-Ticket für den nächsten Beitritt (docs/plan-konten.md, Etappe 4).
 var _account_ticket := ""
 
@@ -94,18 +93,18 @@ func host_game(player_name: String, port: int) -> Error:
 	server_port = port
 	_local_name = player_name
 	log_info("Host läuft auf Port %d" % port)
-	if Account.enabled() and Account.is_logged_in():
+	if Account.is_logged_in():
 		# Der Host ist selbst Server: Konto direkt übernehmen (inoffiziell, zählt also nichts).
 		PlayerProfiles.set_account_info(1, {"unlocked": Account.progress.get("unlocked", []),
 				"equipped": CosmeticProgress.get_equipped()})
-		_server_register(1, Account.display_name, "konto:" + Account.account_number)
+		_server_register(1, Account.display_name, Account.account_number)
 		Account.set_presence("host:%d" % port)
 	else:
-		_server_register(1, player_name, get_identity().uid)
+		_server_register(1, player_name, "") # Testbot als Host (Gast)
 	return OK
 
 
-## ticket: Einmal-Ticket vom Konto-Dienst (Account.join_ticket), "" = ohne Konto (Bots, alte Anmeldung).
+## ticket: Einmal-Ticket vom Konto-Dienst (Account.join_ticket), "" = Gast (nur Testbots).
 func join_game(player_name: String, address: String, port: int, ticket := "") -> Error:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
@@ -145,8 +144,8 @@ func _create_server(port: int) -> Error:
 	players.clear()
 	_kicked.clear()
 	_last_requests.clear()
-	_challenges.clear()
-	_uids.clear()
+	_pending_logins.clear()
+	_accounts.clear()
 	_next_order = 0
 	return OK
 
@@ -163,11 +162,10 @@ func _end(reason: String) -> void:
 	if peer:
 		peer.close()
 	players.clear()
-	_challenges.clear()
-	_uids.clear()
+	_pending_logins.clear()
+	_accounts.clear()
 	_account_ticket = ""
-	if Account.enabled():
-		Account.set_presence("")
+	Account.set_presence("")
 	_joined = false
 	_kick_reason = ""
 	players_changed.emit()
@@ -190,20 +188,6 @@ func local_id() -> int:
 
 func has_joined() -> bool:
 	return _joined
-
-
-## Nur Server: feste ID des Spielers ("" = Gast). In allem anderen gilt die Peer-ID.
-func get_uid(id: int) -> String:
-	return _uids.get(id, "")
-
-
-## Schlüssel und UID dieses Rechners (beim ersten Mal angelegt). Testbots sind Gäste, damit sie
-## keinen Fortschritt sammeln; mit --with-uid bekommen auch sie eine.
-func get_identity() -> PlayerIdentity:
-	if _identity == null:
-		var guest := CmdLine.has_flag("bot") and not CmdLine.has_flag("with-uid")
-		_identity = PlayerIdentity.new("" if guest else PlayerIdentity.PATH)
-	return _identity
 
 
 func get_player(id: int) -> Dictionary:
@@ -284,7 +268,8 @@ func _rpc_set_color(color: int) -> void:
 
 # --- Server-Logik --------------------------------------------------------------
 
-func _server_register(id: int, player_name: String, uid: String) -> void:
+## account: Kontonummer, "" = Gast.
+func _server_register(id: int, player_name: String, account: String) -> void:
 	if players.has(id) or _kicked.has(id):
 		return
 	if players.size() >= MAX_PLAYERS:
@@ -300,7 +285,7 @@ func _server_register(id: int, player_name: String, uid: String) -> void:
 		"cosmetics": {},
 	}
 	_next_order += 1
-	_uids[id] = uid
+	_accounts[id] = account
 	players[id]["cosmetics"] = PlayerProfiles.server_join(id, own_name)
 	log_info("Spieler beigetreten: %s (ID %d)" % [final_name, id])
 	_broadcast_players()
@@ -513,7 +498,7 @@ func _on_players_updated() -> void:
 	if not _joined and mode != Mode.OFFLINE and players.has(local_id()):
 		_joined = true
 		log_info("Beigetreten als '%s'" % players[local_id()]["name"])
-		if mode == Mode.CLIENT and Account.enabled() and Account.is_logged_in():
+		if mode == Mode.CLIENT and Account.is_logged_in():
 			Account.set_presence("%s:%d" % [server_address, server_port])
 		joined.emit()
 	players_changed.emit()
@@ -558,54 +543,39 @@ func _end_attempt(reason: String, attempt: int) -> void:
 		_end(reason)
 
 
-# --- Anmeldung mit fester Spieler-ID ----------------------------------------------
-# Nach der Versionsprüfung schickt der Server jeder Verbindung eine eigene Zufallszahl. Der
-# Client unterschreibt sie mit seinem Schlüssel (core/player_identity.gd) und meldet sich damit
-# an. Die Zufallszahl gilt genau einmal, eine mitgeschnittene Anmeldung ist also wertlos.
+# --- Anmeldung mit Konto (docs/plan-konten.md) -------------------------------------------------
+# Nach der Versionsprüfung fordert der Server jede Verbindung genau einmal zur Anmeldung auf. Der
+# Client schickt ein Einmal-Ticket vom Konto-Dienst; der Server löst es dort ein und bekommt
+# Kontonummer und Anzeigenamen (der Name kommt also nie vom Client).
+# Gäste ohne Konto (nur Testbots, --bot) melden sich mit Namen an. Ein offizieller Server nimmt sie nur
+# mit --allow-bots auf; inoffizielle Server (Host-Modus, eigene Server) zählen ohnehin nichts.
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_challenge(nonce: PackedByteArray) -> void:
+func _rpc_login_request() -> void:
 	if mode != Mode.CLIENT or _joined:
 		return
 	if _account_ticket != "":
 		_rpc_register_account.rpc_id(1, _account_ticket)
 		_account_ticket = ""
-		return
-	var identity := get_identity()
-	if identity.is_guest():
-		_rpc_register.rpc_id(1, _local_name, "", PackedByteArray())
 	else:
-		_rpc_register.rpc_id(1, _local_name, identity.public_key, identity.sign_challenge(nonce))
+		_rpc_register_guest.rpc_id(1, _local_name)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_register(player_name: String, public_key: String, signature: PackedByteArray) -> void:
+func _rpc_register_guest(player_name: String) -> void:
 	if is_server():
-		_server_login(multiplayer.get_remote_sender_id(), player_name, public_key, signature)
+		_server_guest_login(multiplayer.get_remote_sender_id(), player_name)
 
 
-func _server_login(id: int, player_name: String, public_key: String, signature: PackedByteArray) -> void:
-	if not _challenges.has(id):
-		return # schon benutzt (oder nie verschickt)
-	var nonce: PackedByteArray = _challenges[id]
-	_challenges.erase(id)
-	# Gäste ohne Konto: nur mit --allow-bots oder als Host in Entwicklerbuilds (Knopf „+ Bot“ der Lobby)
-	var guests_ok := CmdLine.has_flag("allow-bots") or (mode == Mode.HOST and DevBots.available())
-	if Account.enabled() and not guests_ok:
+func _server_guest_login(id: int, player_name: String) -> void:
+	if not _pending_logins.has(id):
+		return # schon angemeldet (oder nie aufgefordert)
+	_pending_logins.erase(id)
+	if Account.is_official_server() and not CmdLine.has_flag("allow-bots"):
 		_kick(id, "Dieser Server verlangt ein Konto. Bitte melde dich im Hauptmenü an (aktuelle Spielversion nötig).")
 		return
-	var uid := ""
-	if public_key != "":
-		uid = PlayerIdentity.verify(public_key, nonce, signature)
-		if uid == "":
-			_kick(id, "Anmeldung fehlgeschlagen: Deine Spieler-ID ließ sich nicht prüfen.")
-			return
-	_server_register(id, player_name, uid)
+	_server_register(id, player_name, "")
 
-
-# --- Anmeldung mit Konto (docs/plan-konten.md, Etappe 4) ----------------------------------------
-# Statt der Unterschrift schickt der Client ein Einmal-Ticket vom Konto-Dienst. Der Server löst es
-# dort ein und bekommt Kontonummer und Anzeigenamen; der Name kommt also nie vom Client.
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_register_account(ticket: String) -> void:
@@ -614,12 +584,9 @@ func _rpc_register_account(ticket: String) -> void:
 
 
 func _server_account_login(id: int, ticket: String) -> void:
-	if not _challenges.has(id):
+	if not _pending_logins.has(id):
 		return # schon angemeldet oder nie aufgefordert
-	_challenges.erase(id)
-	if not Account.enabled():
-		_kick(id, "Dieser Server ist ohne Konten gestartet (--accounts-url fehlt).")
-		return
+	_pending_logins.erase(id)
 	var r: Dictionary = await Account.redeem_ticket(ticket)
 	if not multiplayer.get_peers().has(id) or players.has(id):
 		return # inzwischen getrennt
@@ -627,24 +594,22 @@ func _server_account_login(id: int, ticket: String) -> void:
 		_kick(id, "Anmeldung abgelehnt: " + String(r.message))
 		return
 	var number := String(r.data.get("account_number", ""))
-	for other: int in _uids:
-		if _uids[other] == "konto:" + number:
-			_kick(id, "Dieses Konto spielt schon auf diesem Server.")
-			return
+	if number == "" or _accounts.values().has(number):
+		_kick(id, "Dieses Konto spielt schon auf diesem Server.")
+		return
 	PlayerProfiles.set_account_info(id, r.data) # Getragenes und Freigeschaltetes vom Dienst
-	_server_register(id, String(r.data.get("display_name", "")), "konto:" + number)
+	_server_register(id, String(r.data.get("display_name", "")), number)
 
 
-## Nur Server: Kontonummer des Spielers ("" = Gast/Bot oder ohne Konten).
+## Nur Server: Kontonummer des Spielers ("" = Gast/Testbot).
 func get_account(id: int) -> String:
-	var uid: String = _uids.get(id, "")
-	return uid.trim_prefix("konto:") if uid.begins_with("konto:") else ""
+	return _accounts.get(id, "")
 
 
 # --- Signale der Multiplayer-API ---------------------------------------------
 
 func _on_connected_to_server() -> void:
-	# Verbindung steht -> der Server schickt gleich die Zufallszahl zur Anmeldung (_rpc_challenge).
+	# Verbindung steht -> der Server fordert gleich zur Anmeldung auf (_rpc_login_request).
 	log_info("Verbunden, melde mich an")
 
 
@@ -657,11 +622,11 @@ func _on_server_disconnected() -> void:
 
 
 func _on_peer_connected(id: int) -> void:
-	# Spieler zählen erst nach der Anmeldung (_rpc_register). Wer sich nicht anmeldet,
+	# Spieler zählen erst nach der Anmeldung (_rpc_register_account). Wer sich nicht anmeldet,
 	# wird getrennt und gibt den Platz wieder frei.
 	if is_server():
-		_challenges[id] = PlayerIdentity.make_challenge()
-		_rpc_challenge.rpc_id(id, _challenges[id])
+		_pending_logins[id] = true
+		_rpc_login_request.rpc_id(id)
 	get_tree().create_timer(REGISTER_TIMEOUT_SEC).timeout.connect(func() -> void:
 		if is_server() and not players.has(id) and multiplayer.get_peers().has(id):
 			multiplayer.multiplayer_peer.disconnect_peer(id)
@@ -671,12 +636,12 @@ func _on_peer_connected(id: int) -> void:
 func _on_peer_disconnected(id: int) -> void:
 	_kicked.erase(id)
 	_last_requests.erase(id)
-	_challenges.erase(id)
+	_pending_logins.erase(id)
 	if not is_server() or not players.has(id):
 		return
 	var info: Dictionary = players[id]
 	players.erase(id)
-	_uids.erase(id)
+	_accounts.erase(id)
 	_emote_times.erase(id)
 	log_info("Spieler hat das Spiel verlassen: %s (ID %d)" % [info["name"], id])
 	_broadcast_players()

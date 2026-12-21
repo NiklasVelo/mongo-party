@@ -1776,8 +1776,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   (`assets/kosmetik/triple_t.json`) statt Kopf und Hut. Jeder Rechner baut es selbst aus der
   Jäger-Angabe, die schon über `_rpc_begin` kommt; ein dedizierter Server zeigt nichts. Beim
   Verlassen der Szene wird zurückverwandelt (`TungLook.revert`).
-- **Erfolg „Triple-T“:** Jeder Treffer des Jägers (Schlag oder Wurf) zählt der Spieler-ID als
-  `tung_hits` (`PlayerProfiles.server_count`, gespeichert wie die anderen Zähler in `user://spieler.json`).
+- **Erfolg „Triple-T“:** Jeder Treffer des Jägers (Schlag oder Wurf) zählt dem Konto als
+  `tung_hits` (`PlayerProfiles.server_count`, gespeichert wie die anderen Zähler im Konto-Dienst).
   Gäste und Treffer gegen das eigene zweite Fenster zählen nicht. Bei 25 Treffern insgesamt schaltet
   das Gesicht „Triple-T“ frei (`{"type": "tung_hits", "count": 25}`).
 - Bots: Gejagte laufen vom Jäger weg und weichen seitlich aus, der Jäger läuft zum Nächsten,

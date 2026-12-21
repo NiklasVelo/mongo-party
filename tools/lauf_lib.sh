@@ -7,7 +7,7 @@
 #  2. Bei EXIT, INT und TERM beendet das Skript alle noch laufenden Kinder (`jobs -p`) und wartet.
 #     `timeout` reicht das Signal an Godot weiter und schießt es nach 10 s notfalls ab.
 # Alle Nachkommen von PID (Kinder zuerst, dann PID selbst), damit auch `timeout` in einer
-# Hintergrund-Funktion (z. B. `as` in spieler_lauf.sh) samt Godot erwischt wird
+# Hintergrund-Funktion (z. B. eine Funktion mit `&`) samt Godot erwischt wird
 lauf_baum() {
 	local k
 	for k in $(pgrep -P "$1" 2> /dev/null); do lauf_baum "$k"; done

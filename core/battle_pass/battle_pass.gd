@@ -1,7 +1,7 @@
 extends RefCounted
 ## Battle Pass als reine Daten: Erfahrung (EP) sammeln, Stufen aufsteigen, Belohnungen vergeben.
-## Ohne Autoloads, damit tools/battle_pass_test.gd alles prüfen kann. Gezählt wird nur auf dem
-## Server (PlayerStore, je UID in user://spieler.json), der Client zeigt den Stand nur an.
+## Ohne Autoloads, damit tools/battle_pass_test.gd alles prüfen kann. Gezählt wird nur im
+## Konto-Dienst (account_service/, gleiche Regeln aus assets/battle_pass.json); das Spiel zeigt an.
 ## Anleitung: docs/battle_pass.md
 ##
 ## Der Pass bleibt dauerhaft (keine Saison). 40 Stufen mit Belohnungen, danach Bonusstufen, die

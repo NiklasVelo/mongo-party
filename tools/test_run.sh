@@ -32,7 +32,7 @@ if [ "${KONTEN:-0}" = 1 ]; then
 	fi
 	[ "${OFFIZIELL:-0}" = 1 ] && SERVER_EXTRA="$SERVER_EXTRA --server-key-file $(realpath "$O")/server.key"
 fi
-"${LAUF_GODOT[@]}" --headless --path . -- --server $P --rounds 1 --quick --minigame $M --records "$(realpath "$O")/rekorde.json" $ALL_EXTRA $SERVER_EXTRA $EXTRA --autoquit $((T+8)) > "$O/server.log" 2>&1 & sleep 1.5
+"${LAUF_GODOT[@]}" --headless --path . -- --server $P --rounds 1 --quick --minigame $M $ALL_EXTRA $SERVER_EXTRA $EXTRA --autoquit $((T+8)) > "$O/server.log" 2>&1 & sleep 1.5
 total=$((N + 1 + ${KONTO_CLIENTS:-0}))
 for i in $(seq 1 $N); do a=""; [ $i = 1 ] && a="--auto-start $total"; "${LAUF_GODOT[@]}" --headless --path . -- --no-intro --join $P --name Bot$i --bot --auto-ready $a $ALL_EXTRA $EXTRA --autoquit $((T+6)) > "$O/bot$i.log" 2>&1 & sleep 0.3; done
 for i in $(seq 1 ${KONTO_CLIENTS:-0}); do "${LAUF_GODOT[@]}" --headless --path . -- --no-intro --join $P --bot --auto-ready --test-account Konto$i $ALL_EXTRA $EXTRA --autoquit $((T+6)) > "$O/konto$i.log" 2>&1 & sleep 0.3; done

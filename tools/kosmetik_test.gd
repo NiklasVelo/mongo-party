@@ -213,13 +213,8 @@ func _test_tung_hits() -> void:
 	_check(loaded["counts"]["tung_hits"] == 25, "Zähler geht beim Speichern verloren")
 	Stats.add_round(loaded, [_result(1, 1), _result(2, 2)], 1, "tung_sahur", false, "x")
 	_check(loaded["counts"]["tung_hits"] == 25, "Runde verändert den Zähler")
-	# Alte Stände ohne den Zähler und gefälschte Stände
+	# Alte Stände ohne den Zähler
 	_check(Stats.normalize({ "counts": { "rounds": 3 } })["counts"]["tung_hits"] == 0, "alter Stand ohne Zähler")
-	var forged := Stats.plausible({ "counts": { "rounds": 500, "tung_hits": 9999 }, "unlocked": ["triple_t"] })
-	_check(forged["counts"]["tung_hits"] == 0, "Übernahme glaubt dem Zähler")
-	var merged := Stats.normalize(null)
-	Stats.merge(merged, data)
-	_check(merged["counts"]["tung_hits"] == 25, "Zusammenführen verliert den Zähler")
 	var cap := Stats.normalize(null)
 	cap["counts"]["tung_hits"] = Stats.MAX_COUNT
 	_check(Stats.add_count(cap, "tung_hits", 5) and cap["counts"]["tung_hits"] == Stats.MAX_COUNT, "Zähler läuft über")

@@ -11,8 +11,15 @@ const Tung := preload("res://minigames/tung_sahur/tung_sahur.gd")
 const Map := preload("res://minigames/tung_sahur/tung_map.gd")
 const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
-const PlayerStore := preload("res://core/player_store.gd")
 const PLAYERS := 12
+
+
+## Merkt sich Meldungen an den Konto-Dienst, statt sie zu senden.
+class FakeReporter extends "res://core/account/account_reporter.gd":
+	var sent: Array = []
+
+	func send(_path: String, body: Dictionary) -> void:
+		sent.append(body)
 
 var _failed := 0
 var _checks := 0
@@ -411,28 +418,25 @@ func _test_look() -> void:
 	TungLook.apply(hunter)
 	# Gesicht: dieselbe Datei wie die Kosmetik (im Test ohne Fenster nur die Datei prüfen)
 	_check(CosmeticRegistry.get_cosmetic(TungLook.FACE_ID) != null, "Gesichtsdatei fehlt")
-	# Zählen: ein Jäger mit UID bekommt je Treffer einen Punkt
-	var path := "user://tung_look_test.json"
-	for ending in ["", ".neu"]:
-		if FileAccess.file_exists(path + ending):
-			DirAccess.remove_absolute(path + ending)
-	var store := PlayerStore.new(path)
-	PlayerProfiles._store = store
-	var uid := "aaaa0000000000000000000000000000"
-	NetworkManager._uids[3] = uid
+	# Zählen: ein Jäger mit Konto meldet (als offizieller Server) je Treffer ein Ereignis an den Dienst
+	var real_reporter = PlayerProfiles._reporter
+	var fake := FakeReporter.new()
+	PlayerProfiles._reporter = fake
+	Account._server_key = "test"
+	NetworkManager._accounts[3] = "1000000000000003"
 	_park(game, [3, 4, 5])
 	_put(game, 3, Vector3(0, 0.05, 0))
 	_put(game, 4, Vector3(0, 0.05, -1.5))
 	_put(game, 5, Vector3(0.5, 0.05, -1.2))
 	game._server_swing(3, 0.0)
-	_check(store.get_progress(uid)["counts"]["tung_hits"] == 2, "Treffer nicht gezählt: %s" % store.get_progress(uid)["counts"]["tung_hits"])
+	var hits := fake.sent.filter(func(b: Dictionary) -> bool: return b.get("key") == "tung_hits")
+	_check(hits.size() == 2 and hits.all(func(b: Dictionary) -> bool: return b["account_number"] == "1000000000000003"),
+			"Treffer nicht gemeldet: %s" % [fake.sent])
 	game.free()
-	# Die Figur ist weg, aber Weggeschlagene und Gejagte haben nie etwas bekommen
-	NetworkManager._uids.erase(3)
-	PlayerProfiles._store = null
-	for ending in ["", ".neu"]:
-		if FileAccess.file_exists(path + ending):
-			DirAccess.remove_absolute(path + ending)
+	NetworkManager._accounts.erase(3)
+	Account._server_key = ""
+	PlayerProfiles._reporter = real_reporter
+	fake.free()
 	_done.append("aussehen")
 
 

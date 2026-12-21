@@ -1,10 +1,9 @@
 extends Node
 ## Kosmetik des lokalen Spielers (Autoload "CosmeticProgress"): zeigt den Stand an, den der
-## Server führt (PlayerProfiles), und meldet ihm die getragenen Stücke.
+## Konto-Dienst führt (Account), und speichert dort die getragenen Stücke.
 ##
-## Auf dem Rechner liegt nur der zuletzt gesehene Stand, damit das Kosmetik-Fenster auch im
-## Hauptmenü etwas zeigt. user://kosmetik.json ist der Fortschritt aus der Zeit davor: Er wird
-## nur noch gelesen, und jeder Server übernimmt ihn höchstens einmal.
+## Auf dem Rechner liegt je Konto nur der zuletzt gesehene Stand als Cache (schneller Start).
+## Testbots (Gäste) bekommen ihren Startstand vom Server (PlayerProfiles).
 
 const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -17,11 +16,6 @@ const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 ## Auswahl oder Fortschritt hat sich geändert.
 signal changed
 
-## Zuletzt gesehener Stand des Servers, dazu "equipped_changed".
-const PATH := "user://kosmetik_server.json"
-## Fortschritt aus der Zeit, als noch jeder Rechner selbst zählte. Nie ändern oder löschen:
-## Das ist die Vorlage für die Übernahme, auch auf einem zweiten Server.
-const OLD_PATH := "user://kosmetik.json"
 ## Erst nach dieser Pause geht eine Auswahl an den Server (Durchklicken im Menü).
 const SEND_DELAY := 0.3
 
@@ -48,9 +42,7 @@ func _ready() -> void:
 	if CmdLine.has_flag("server"):
 		return
 	_persistent = not CmdLine.has_flag("bot")
-	if _persistent:
-		_load()
-	else:
+	if not _persistent:
 		_dress_bot()
 	CosmeticStats.collect_unlocks(_data) # die Stücke von Anfang an
 	_last_phase = GameManager.phase
@@ -63,17 +55,13 @@ func _ready() -> void:
 	_setup_account.call_deferred() # Account ist ein späterer Autoload
 
 
-# --- Konten (docs/plan-konten.md, Etappe 5) -----------------------------------------------
-# Mit Konto führt der Konto-Dienst den Fortschritt. Das Menü liest ihn über /v1/me (Account.refresh),
+# --- Konto -------------------------------------------------------------------------------
+# Der Konto-Dienst führt den Fortschritt. Das Menü liest ihn über /v1/me (Account.refresh),
 # Anziehen geht über /v1/me/equipped, auch ohne Server. Ein verbundener Server holt sich danach das
 # Getragene selbst beim Dienst. Der Cache auf dem Rechner liegt je Konto.
 
-func _accounts() -> bool:
-	return Account.enabled() and _persistent
-
-
 func _setup_account() -> void:
-	if not _accounts():
+	if not _persistent:
 		return
 	Account.progress_changed.connect(_on_account_progress)
 	Account.logged_in.connect(_on_account_switch)
@@ -97,7 +85,7 @@ func _on_account_switch() -> void:
 
 
 func _on_account_progress(data: Dictionary) -> void:
-	apply_server_state(data, [], false, false)
+	apply_server_state(data, [], false)
 
 
 # --- Für die Oberfläche --------------------------------------------------------------
@@ -215,7 +203,7 @@ func equip(slot: String, id: String) -> void:
 # --- Server informieren ---------------------------------------------------------------
 
 func _send() -> void:
-	if _accounts():
+	if _persistent:
 		_send_account()
 		return
 	if not NetworkManager.has_joined():
@@ -258,8 +246,7 @@ func _on_state_changed() -> void:
 # --- Stand vom Server -------------------------------------------------------------------
 
 ## fresh: gerade freigeschaltete Kennungen. is_answer: Antwort auf eine Auswahl (_send).
-## wants_import: Der Server möchte den alten lokalen Fortschritt haben.
-func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool, wants_import: bool) -> void:
+func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool) -> void:
 	var own: Dictionary = _data["equipped"]
 	var owned_before: Array = _data["unlocked"].duplicate()
 	var xp_before: int = _data["pass"]["xp"]
@@ -274,9 +261,7 @@ func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool, wants_
 	changed.emit()
 	if not is_answer:
 		NetworkManager.log_info("Stand vom Server: %d Stücke, %d Runden" % [unlocked_count(), _data["counts"]["rounds"]])
-	if wants_import:
-		PlayerProfiles.send_import(_load_file(OLD_PATH) if _persistent else {})
-	elif _equipped_changed and not is_answer:
+	if _equipped_changed and not is_answer:
 		_send()
 	for id: Variant in fresh:
 		var cosmetic := CosmeticRegistry.get_cosmetic(str(id))
@@ -306,17 +291,13 @@ func _show_gain(before: int, after: int, new_tier: bool) -> void:
 
 # --- Speichern ---------------------------------------------------------------------------
 
-## Mit Konto: Cache je Konto (alte Stände übernimmt niemand, Konten fangen neu an).
+## Cache je Konto.
 func _path() -> String:
-	if _accounts() and Account.account_number != "":
-		return "user://kosmetik_konto_%s.json" % Account.account_number.validate_filename()
-	return PATH
+	return "user://kosmetik_konto_%s.json" % Account.account_number.validate_filename()
 
 
 func _load() -> void:
 	var raw := _load_file(_path())
-	if raw.is_empty() and not Account.enabled():
-		raw = _load_file(OLD_PATH) # noch nie mit einem Server verbunden, der selbst zählt
 	_equipped_changed = raw.get("equipped_changed", false) is bool and raw.get("equipped_changed", false)
 	_data = CosmeticStats.normalize(raw)
 	_pass_claimed = _stored_int(raw.get("pass_claimed"))
@@ -344,7 +325,7 @@ func _load_file(path: String) -> Dictionary:
 
 ## Erst daneben schreiben, dann umbenennen: ein Absturz kann die Datei so nicht zerstören.
 func _save() -> void:
-	if not _persistent or (_accounts() and Account.account_number == ""):
+	if not _persistent or Account.account_number == "":
 		return
 	var temp := _path() + ".neu"
 	var file := FileAccess.open(temp, FileAccess.WRITE)

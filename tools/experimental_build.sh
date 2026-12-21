@@ -63,7 +63,7 @@ Commit {commit} (Branch dev), Debug-Export mit Entwicklerwerkzeugen.
 
 Nicht für normale Partien: Spielt nur mit genau diesem Build zusammen (Version
 {version}), nicht mit dem veröffentlichten Spiel oder Server. Daten (Einstellungen,
-Spieler-ID, Rekorde beim Hosten) liegen in einem eigenen Ordner "Mongo Party Experimental".
+Anmeldung, Rekorde beim Hosten) liegen in einem eigenen Ordner "Mongo Party Experimental".
 Der Launcher kennt diesen Build nicht und installiert ihn nie.
 
 Entwickler-Argumente (Tabelle in docs/entwicklung.md, Abschnitt "Lokal mit mehreren Instanzen testen"),

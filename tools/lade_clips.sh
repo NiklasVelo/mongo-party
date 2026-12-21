@@ -144,7 +144,7 @@ aufnehmen() {
 	timeout -k 5 "$(echt 240)" "${LANGSAM[@]}" godot --path . --audio-driver Dummy --rendering-method mobile --resolution "$AUFLOESUNG" \
 		res://tools/lade_clip.tscn -- --no-intro --host --port "$PORT" --name Alex --bot --auto-ready \
 		--auto-start $((bots + 1)) --rounds 1 --quick --minigame "$game" ${mutation:+--mutation "$mutation"} \
-		--records "$out/rekorde.json" --clip "$out" --clip-start "$start" --clip-dauer "$DAUER" "$@" \
+		--clip "$out" --clip-start "$start" --clip-dauer "$DAUER" "$@" \
 		> "$out/host.log" 2>&1 &
 	host=$!
 	# Erst wenn der Host seine Lobby hat, sonst laufen die Bots in die Zeitüberschreitung

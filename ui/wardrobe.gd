@@ -150,26 +150,13 @@ func _ready() -> void:
 	_refresh()
 
 
-## Eigene Spieler-ID mit Knopf zum Kopieren (für „neuer PC“, siehe docs/kosmetik.md).
+## Wo der Fortschritt liegt: im Konto (Kontonummer steht in den Einstellungen).
 func _build_uid(row: HBoxContainer) -> void:
-	if Account.enabled():
-		# Mit Konto: Fortschritt liegt im Konto-Dienst, die Kontonummer steht in den Einstellungen.
-		row.add_child(_label("Gespeichert in deinem Konto (%s)" % Account.account_number_display
-				if Account.is_logged_in() else "Nicht angemeldet: nichts wird gespeichert", 13, GRAY))
-		return
-	var uid := NetworkManager.get_identity().uid
-	if uid == "":
+	if not Account.enabled():
 		row.add_child(_label("Gast: Fortschritt wird nicht gespeichert", 13, GRAY))
 		return
-	row.add_child(_label("Deine Spieler-ID: " + uid, 13, GRAY))
-	var copy := Button.new()
-	copy.text = "Kopieren"
-	copy.add_theme_font_size_override("font_size", 13)
-	copy.tooltip_text = "Für den Fall, dass du einen neuen Rechner bekommst: Schick die ID dem, der den Server betreibt."
-	copy.pressed.connect(func() -> void:
-		DisplayServer.clipboard_set(uid)
-		copy.text = "Kopiert!")
-	row.add_child(copy)
+	row.add_child(_label("Gespeichert in deinem Konto (%s)" % Account.account_number_display
+			if Account.is_logged_in() else "Nicht angemeldet: nichts wird gespeichert", 13, GRAY))
 
 
 ## Abdunkeln (gezeichnet statt als Kind, damit es jeder Fenstergröße folgt).

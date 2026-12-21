@@ -2,7 +2,7 @@
 
 Ein Bot ist ein eigener Client (`--bot`, meist `--headless`), der das Minispiel im Client-Code
 selbst spielt. Der Server merkt davon nichts: Er sieht einen ganz normalen Spieler.
-Bots sind Gäste ohne Spieler-ID (`--with-uid` ändert das).
+Bots sind Gäste ohne Konto; ein Server mit Konten lässt sie nur mit `--allow-bots` herein.
 
 ## Flags
 

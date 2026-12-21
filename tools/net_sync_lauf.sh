@@ -27,7 +27,7 @@ esac
 mkdir -p "$O"; O=$(realpath "$O")
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
 LAUF_GODOT=(timeout -k 10 $((T + 50)) "${GODOT:-godot}")
-"${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame "$M" --records "$O/rekorde.json" \
+"${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame "$M" \
 	--net-sync "$MODE" --net-sync-debug ${EXTRA:-} --autoquit $((T + 20)) > "$O/server.log" 2>&1 & pids=$!
 sleep 1.5
 for i in $(seq 1 "$N"); do

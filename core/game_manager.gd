@@ -584,7 +584,7 @@ func _on_minigame_finished(ranking: Array) -> void:
 	round_results = _score_round(ranking)
 	_update_record()
 	_update_board()
-	if Account.enabled() and Account.is_official_server() and not _round_aborted and minigame != null:
+	if Account.is_official_server() and not _round_aborted and minigame != null:
 		_report_records()
 	NetworkManager.log_info("Rundenergebnis: " + ", ".join(round_results.map(
 		func(r: Dictionary) -> String: return "%s %s +%d" % ["%d." % r["place"] if r["place"] > 0 else "-", r["name"], r["points"]])))
@@ -677,14 +677,10 @@ func _build_standings() -> Array:
 
 func _get_highscores() -> Highscores:
 	if _highscores == null:
-		if Account.enabled():
-			# Mit Konten: Rekorde liegen im Konto-Dienst, hier nur ein Cache (docs/plan-konten.md, Etappe 6)
-			_highscores = Highscores.new("")
-			PlayerProfiles.service_replied.connect(_on_service_replied)
-			_load_remote_records()
-		else:
-			_highscores = Highscores.new(CmdLine.get_value("records", Highscores.PATH))
-			NetworkManager.log_info("Rekorde: " + ProjectSettings.globalize_path(_highscores.path))
+		# Rekorde liegen im Konto-Dienst, hier nur ein Cache (docs/plan-konten.md, Etappe 6)
+		_highscores = Highscores.new()
+		PlayerProfiles.service_replied.connect(_on_service_replied)
+		_load_remote_records()
 	return _highscores
 
 
@@ -738,9 +734,9 @@ func _record_player(id: int) -> Dictionary:
 	return { "account_number": NetworkManager.get_account(id), "name": NetworkManager.get_player_name(id) }
 
 
-## Mit Konten zählen Rekorde nur auf offiziellen Servern; andere zeigen sie nur an.
+## Rekorde zählen nur auf offiziellen Servern; andere zeigen sie nur an.
 func _records_count() -> bool:
-	return not Account.enabled() or Account.is_official_server()
+	return Account.is_official_server()
 
 
 func _record_key() -> String:
@@ -760,7 +756,7 @@ func _record_variant() -> String:
 func _show_record() -> void:
 	if minigame == null:
 		return
-	if Account.enabled() and not _remote_records_loaded:
+	if not _remote_records_loaded:
 		var shown := minigame
 		_get_highscores()
 		if _remote_records_loading:

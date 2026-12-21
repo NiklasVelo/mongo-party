@@ -422,7 +422,7 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
   Spiel: `ui/shop_panel.gd` (Knopf „Shop“ im Hauptmenü, nur mit Konto; `--open-shop`), „Anprobe“ öffnet die
   Garderobe mit dem Stück (`Wardrobe.try_on`). Der Münzstand liegt weiter in `pass.coins`.
 
-### Etappe 7b: Menü und Lobby im neuen Stil, tägliche Shop-Rotation (Josh, 2026-12-21) ✅
+### Etappe 7b: Menü und Lobby im neuen Stil, tägliche Shop-Rotation (Josh, 2026-12-21) ✅ ✅
 
 Entscheidungen von Josh:
 - **Ein Bildschirm für Hauptmenü und Lobby**, Reiterleiste oben: **Lobby · Spind · Shop · Battle Pass**.
@@ -454,7 +454,7 @@ Annahmen (selbst entschieden):
   Battle Pass wird die Aufstellung versteckt. Annahme: Krone/Häkchen stehen direkt am Namen (eigene Zeilen
   überdecken sich bei zwei Reihen). pytest 96 grün.
 
-### Etappe 8: Altes System entfernen, Doku
+### Etappe 8: Altes System entfernen, Doku ✅
 - Alles aus „Was wegfällt“ löschen; `--accounts-url` wird Standard (Release-Adresse fest eingebaut).
 - Doku: `docs/kosmetik.md` (Spieler-ID-Abschnitt neu), `docs/battle_pass.md`, `docs/framework.md`
   (Rekorde), `docs/entwicklung.md` (Kommandozeilen), `docs/release.md`, `AGENTS.md`-Spickzettel.
