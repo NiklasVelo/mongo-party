@@ -115,6 +115,9 @@ func _test_migration() -> void:
 			"Entzug falsch: %s %s" % [two["unlocked"], two["emote_wheel"].slice(0, 4)])
 	two["unlocked"].append("pissen")
 	_check(CosmeticStats.normalize(two)["unlocked"].has("pissen"), "neu gekauftes Emote erneut entzogen")
+	# Später dazugekommene Emotes (Bengalo) stehen in REVOKED_EMOTES, ein Kauf ab Version 3 bleibt trotzdem
+	var bought := CosmeticStats.normalize({ "version": 4, "unlocked": ["winken", "bengalo"], "emote_wheel": ["bengalo"] })
+	_check(bought["unlocked"].has("bengalo") and bought["emote_wheel"].slice(0, 1) == ["bengalo"], "gekaufter Bengalo entzogen")
 	for emote in EmoteRegistry.all():
 		_check(CosmeticStats.REVOKED_EMOTES.has(emote.id) != (emote.unlock_type == "start"),
 				emote.id + ": nur Basis-Emotes bleiben")

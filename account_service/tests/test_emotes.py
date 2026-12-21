@@ -113,6 +113,9 @@ def test_revoked_emotes_are_taken_from_everyone():
     # Danach (Version 3, z. B. neu gekauft) bleibt es
     again = stats.normalize({**data, "unlocked": data["unlocked"] + ["pissen"]}, CFG)
     assert "pissen" in again["unlocked"] and stats.normalize(again, CFG) == again
+    # Später dazugekommene Emotes (Bengalo) stehen in der Liste, ein Kauf ab Version 3 bleibt trotzdem
+    bought = stats.normalize({"version": 4, "unlocked": ["winken", "bengalo"], "emote_wheel": ["bengalo"]}, CFG)
+    assert "bengalo" in bought["unlocked"] and bought["emote_wheel"][:1] == ["bengalo"]
 
 
 def test_former_win_emotes_are_in_shop_and_kept():

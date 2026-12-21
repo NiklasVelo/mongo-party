@@ -11,14 +11,15 @@ from .catalog import SLOTS, Cosmetic
 # Emotes frei waren: Er behält sie (LEGACY_EMOTES). Gleiche Liste in core/cosmetics/cosmetic_stats.gd, nie ändern.
 # 3: Alle Emotes außer den vier Basis-Emotes (REVOKED_EMOTES) wurden entzogen; jeder Stand vor Version 3
 # verliert sie (auch vom Emote-Rad). Erfolgs-Emotes kommen zurück, sobald die Bedingung erfüllt ist.
-# Käufe davon erstattet Migration 007.
+# Käufe davon erstattet Migration 007. Später dazugekommene Emotes (z. B. bengalo) stehen auch in der Liste;
+# sie wirken nur auf Stände vor Version 3, Käufe werden immer mit der aktuellen Version gespeichert.
 # 4: Kopfstand kam vom Erfolg (5 Siege) in den Shop. Ein Stand vor Version 4, der die Bedingung erfüllt,
 # behält ihn (FORMER_WIN_EMOTES, gleiche Tabelle in core/cosmetics/cosmetic_stats.gd).
 VERSION = 4
 LEGACY_EMOTES = ("haufen", "helikopter", "jubeln", "kopfstand", "lachen", "pissen", "rauchen", "salto",
                  "six_seven", "tanzen", "umfallen", "weinen", "winken", "wurm")
-REVOKED_EMOTES = ("demon_shot", "haufen", "helikopter", "kopfstand", "pissen", "rauchen", "salto", "six_seven",
-                  "umfallen", "weinen", "wurm")
+REVOKED_EMOTES = ("bengalo", "demon_shot", "haufen", "helikopter", "kopfstand", "pissen", "rauchen", "salto",
+                  "six_seven", "umfallen", "weinen", "wurm")
 FORMER_WIN_EMOTES = {"kopfstand": 5}
 # Plätze im Emote-Rad (zwei Seiten zu je acht); [] = von selbst belegt (alle freigeschalteten nach order)
 WHEEL_SLOTS = 16
