@@ -1,17 +1,20 @@
 """Admin-Werkzeug (auf dem Server, direkt auf der Datenbank).
 
+KONTO = Spieler-ID, Benutzername oder (alte) Kontonummer.
+
   uv run mongo-konten liste [SUCHE]
-  uv run mongo-konten passwort-reset NUMMER
-  uv run mongo-konten sperren NUMMER | entsperren NUMMER
-  uv run mongo-konten name NUMMER NEUER_NAME
+  uv run mongo-konten passwort-reset KONTO
+  uv run mongo-konten sperren KONTO | entsperren KONTO
+  uv run mongo-konten name KONTO NEUER_NAME
+  uv run mongo-konten benutzername KONTO BENUTZERNAME   (vergeben/ändern, auch reservierte Namen)
   uv run mongo-konten registrierung-frei IP [STUNDEN]     (Standard 24)
   uv run mongo-konten sichern ZIELORDNER [ANZAHL]         (Standard 14 Stände behalten)
   uv run mongo-konten server-neu NAME ADRESSE...          (offizieller Server, z. B. halluzinator.de:7777)
   uv run mongo-konten server-liste | server-entfernen NAME
-  uv run mongo-konten fortschritt NUMMER                    (Pass, Zähler, Freigeschaltetes anzeigen)
-  uv run mongo-konten freischalten NUMMER KENNUNG...        (Kosmetik von Hand)
-  uv run mongo-konten fortschritt-reset NUMMER
-  uv run mongo-konten muenzen NUMMER +N|-N                (Mongo-Münzen gutschreiben/abziehen)
+  uv run mongo-konten fortschritt KONTO                     (Pass, Zähler, Freigeschaltetes anzeigen)
+  uv run mongo-konten freischalten KONTO KENNUNG...         (Kosmetik von Hand)
+  uv run mongo-konten fortschritt-reset KONTO
+  uv run mongo-konten muenzen KONTO +N|-N                (Mongo-Münzen gutschreiben/abziehen)
 
 Datenbank: MONGO_KONTEN_DB oder ~/.local/share/mongo-konten/konten.db.
 """
@@ -33,22 +36,24 @@ def _fmt_time(t: int | None) -> str:
 
 
 def _account(conn, raw: str):
-    number = security.normalize_number(raw)
-    account = accounts.by_number(conn, number) if number else None
+    account = accounts.by_admin_ident(conn, raw)
     if account is None:
-        raise SystemExit(f"Kein Konto mit der Nummer {raw}.")
+        raise SystemExit(f"Kein Konto mit der Kennung {raw}.")
     return account
 
 
 def cmd_liste(conn, args: list[str]) -> None:
     search = " ".join(args).strip()
     rows = conn.execute(
-        "SELECT * FROM accounts WHERE status != 'deleted' AND (? = '' OR name_key LIKE ? OR number LIKE ?) ORDER BY id",
-        (search, f"%{security.name_key(search)}%", f"%{search.replace(' ', '')}%"),
+        "SELECT * FROM accounts WHERE status != 'deleted' AND (? = '' OR name_key LIKE ? OR username_key LIKE ? "
+        "OR number LIKE ? OR player_id LIKE ?) ORDER BY id",
+        (search, f"%{security.name_key(search)}%", f"%{search.lower()}%", f"%{search.replace(' ', '')}%",
+         f"%{search.lower()}%"),
     ).fetchall()
     for r in rows:
         flag = "" if r["status"] == "active" else f"  [{r['status']}]"
-        print(f"{security.format_number(r['number'])}  {r['display_name']:<32}  letzter Login {_fmt_time(r['last_login_at'])}{flag}")
+        user = r["username"] or "(kein Benutzername)"
+        print(f"{r['player_id']}  {user:<20}  {r['display_name']:<32}  letzter Login {_fmt_time(r['last_login_at'])}{flag}")
     print(f"{len(rows)} Konto/Konten")
 
 
@@ -68,17 +73,26 @@ def _set_status(conn, args: list[str], status: str) -> None:
         conn.execute("UPDATE accounts SET status = ? WHERE id = ?", (status, account["id"]))
         if status == "banned":
             accounts.end_sessions(conn, account["id"])
-        db.audit(conn, "admin", status, account["number"])
+        db.audit(conn, "admin", status, account["player_id"])
     print(f"{account['display_name']}: {'gesperrt' if status == 'banned' else 'entsperrt'}.")
 
 
 def cmd_name(conn, args: list[str]) -> None:
     if len(args) < 2:
-        raise SystemExit("Aufruf: name NUMMER NEUER_NAME")
+        raise SystemExit("Aufruf: name KONTO NEUER_NAME")
     with db.Tx(conn):
         account = _account(conn, args[0])
         name = accounts.rename(conn, account, " ".join(args[1:]), by_admin=True)
     print(f"Name geändert: {account['display_name']} → {name}")
+
+
+def cmd_benutzername(conn, args: list[str]) -> None:
+    if len(args) != 2:
+        raise SystemExit("Aufruf: benutzername KONTO BENUTZERNAME")
+    with db.Tx(conn):
+        account = _account(conn, args[0])
+        name = accounts.set_username(conn, account, args[1], by_admin=True)
+    print(f"Benutzername von {account['display_name']}: {name}")
 
 
 def cmd_registrierung_frei(conn, args: list[str]) -> None:
@@ -148,7 +162,7 @@ def cmd_fortschritt(conn, args: list[str]) -> None:
 
 def cmd_freischalten(conn, args: list[str]) -> None:
     if len(args) < 2:
-        raise SystemExit("Aufruf: freischalten NUMMER KENNUNG...")
+        raise SystemExit("Aufruf: freischalten KONTO KENNUNG...")
     rules = _rules()
     unknown = [cid for cid in args[1:] if cid not in rules.catalog]
     if unknown:
@@ -160,7 +174,7 @@ def cmd_freischalten(conn, args: list[str]) -> None:
         data["unlocked"].extend(new)
         stats.place_new_emotes(data, new, rules.catalog)
         progress.save(conn, account["id"], data)
-        db.audit(conn, "admin", "unlock", f"{account['number']} {' '.join(new)}")
+        db.audit(conn, "admin", "unlock", f"{account['player_id']} {' '.join(new)}")
     print(f"{account['display_name']}: freigeschaltet {', '.join(new) or '(alles schon vorhanden)'}")
 
 
@@ -168,13 +182,13 @@ def cmd_fortschritt_reset(conn, args: list[str]) -> None:
     with db.Tx(conn):
         account = _account(conn, " ".join(args))
         conn.execute("DELETE FROM progress WHERE account_id = ?", (account["id"],))
-        db.audit(conn, "admin", "progress_reset", account["number"])
+        db.audit(conn, "admin", "progress_reset", account["player_id"])
     print(f"{account['display_name']}: Fortschritt zurückgesetzt (Zähler, Freischaltungen, Pass, Münzen).")
 
 
 def cmd_muenzen(conn, args: list[str]) -> None:
     if len(args) < 2 or not args[-1].lstrip("+-").isdigit():
-        raise SystemExit("Aufruf: muenzen NUMMER +N|-N")
+        raise SystemExit("Aufruf: muenzen KONTO +N|-N")
     delta = int(args[-1])
     with db.Tx(conn):
         account = _account(conn, " ".join(args[:-1]))
@@ -192,6 +206,7 @@ COMMANDS = {
     "sperren": lambda c, a: _set_status(c, a, "banned"),
     "entsperren": lambda c, a: _set_status(c, a, "active"),
     "name": cmd_name,
+    "benutzername": cmd_benutzername,
     "registrierung-frei": cmd_registrierung_frei,
     "sichern": cmd_sichern,
     "server-neu": cmd_server_neu,

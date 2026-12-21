@@ -9,7 +9,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from . import db
+from . import accounts, db
 from .errors import ApiError
 from .rules import battle_pass, catalog, stats
 
@@ -97,25 +97,30 @@ def _finish(data: dict, rules: Rules) -> list[str]:
     return fresh + [f"{battle_pass.FRESH_PREFIX}{t}" for t in tiers]
 
 
-def _accounts(conn: sqlite3.Connection, numbers: list[str]) -> dict[str, int]:
-    """Kontonummer -> id, nur aktive Konten."""
+def _ident(p: dict) -> str:
+    """Kennung eines gemeldeten Spielers: player_id, sonst das Feld account_number (3.0-Server)."""
+    return p.get("player_id") or p.get("account_number") or ""
+
+
+def _accounts(conn: sqlite3.Connection, idents: list[str], allow_number: bool) -> dict[str, int]:
+    """Spieler-ID (Phase A auch alte Kontonummer) -> id, nur aktive Konten."""
     found = {}
-    for number in numbers:
-        row = conn.execute("SELECT id FROM accounts WHERE number = ? AND status = 'active'", (number,)).fetchone()
-        if row:
-            found[number] = row["id"]
+    for ident in idents:
+        row = accounts.by_ident(conn, ident, allow_number)
+        if row is not None and row["status"] == "active":
+            found[ident] = row["id"]
     return found
 
 
-def apply_round(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rules) -> dict:
+def apply_round(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rules, allow_number: bool = True) -> dict:
     """body: round_key, minigame, team_round, seconds, players [{account_number ("" = Gast), place, points}].
     Liefert je Konto {fresh, progress}."""
     players = body["players"]
-    ids = _accounts(conn, [p["account_number"] for p in players if p["account_number"]])
+    ids = _accounts(conn, [_ident(p) for p in players if _ident(p)], allow_number)
     results = [{"id": i + 1, "place": p["place"], "points": p["points"]} for i, p in enumerate(players)]
     answer = {}
     for i, p in enumerate(players):
-        account_id = ids.get(p["account_number"])
+        account_id = ids.get(_ident(p))
         if account_id is None:
             continue
         data = load(conn, account_id, rules)
@@ -129,19 +134,19 @@ def apply_round(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rul
                     body["seconds"], rules.cfg), rules.cfg)
                 fresh = _finish(data, rules)
                 save(conn, account_id, data)
-        answer[p["account_number"]] = {"fresh": fresh, "progress": public(data)}
+        answer[_ident(p)] = {"fresh": fresh, "progress": public(data)}
     return answer
 
 
-def apply_match(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rules) -> dict:
+def apply_match(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rules, allow_number: bool = True) -> dict:
     """body: round_key, players [{account_number, total, played}] (alle der Endwertung, Gäste mit "").
     Gezählt wird nur, wer in der Partie mindestens eine Runde gespielt hat (played)."""
     players = sorted(body["players"], key=lambda p: -p["total"])
     standings = [{"name": f"#{i}", "total": p["total"]} for i, p in enumerate(players)]
-    ids = _accounts(conn, [p["account_number"] for p in players if p["account_number"] and p["played"]])
+    ids = _accounts(conn, [_ident(p) for p in players if _ident(p) and p["played"]], allow_number)
     answer = {}
     for i, p in enumerate(players):
-        account_id = ids.get(p["account_number"])
+        account_id = ids.get(_ident(p))
         if account_id is None or not p["played"]:
             continue
         data = load(conn, account_id, rules)
@@ -154,14 +159,15 @@ def apply_match(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rul
                                    rules.cfg)
                 fresh = _finish(data, rules)
                 save(conn, account_id, data)
-        answer[p["account_number"]] = {"fresh": fresh, "progress": public(data)}
+        answer[_ident(p)] = {"fresh": fresh, "progress": public(data)}
     return answer
 
 
-def apply_event(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rules) -> dict:
-    """body: event_key (eindeutig), account_number, key (z. B. tung_hits), amount."""
-    ids = _accounts(conn, [body["account_number"]])
-    account_id = ids.get(body["account_number"])
+def apply_event(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rules, allow_number: bool = True) -> dict:
+    """body: event_key (eindeutig), player_id bzw. account_number, key (z. B. tung_hits), amount."""
+    ident = _ident(body)
+    ids = _accounts(conn, [ident], allow_number) if ident else {}
+    account_id = ids.get(ident)
     if account_id is None:
         raise ApiError(404, "unknown_account", "Konto unbekannt.")
     if body["key"] not in stats.EVENT_COUNTS:
@@ -172,4 +178,4 @@ def apply_event(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rul
         if stats.add_count(data, body["key"], body["amount"]):
             fresh = _finish(data, rules)
             save(conn, account_id, data)
-    return {body["account_number"]: {"fresh": fresh, "progress": public(data)}}
+    return {ident: {"fresh": fresh, "progress": public(data)}}

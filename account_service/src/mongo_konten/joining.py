@@ -68,8 +68,10 @@ def redeem(conn: sqlite3.Connection, ticket: str, server: sqlite3.Row | None) ->
     beat(conn, account["id"], row["instance"], row["server_addr"])
     if server is not None:
         conn.execute("UPDATE servers SET last_seen_at = ? WHERE id = ?", (t, server["id"]))
+    # account_number trägt für 3.0-Server ebenfalls die Spieler-ID: die alte Nummer verlässt den Dienst nicht mehr.
     return {
-        "account_number": account["number"],
+        "account_number": account["player_id"],
+        "player_id": account["player_id"],
         "display_name": account["display_name"],
         "official_server": bool(server is not None and server["official"]),
     }

@@ -33,11 +33,11 @@ def test_new_account_has_start_items(client, register):
 
 def test_round_counts_once(client, register, tmp_path, monkeypatch, capsys):
     server, anna, bert = setup(client, register, tmp_path, monkeypatch, capsys)
-    body = round_body("s1:1", (anna["account_number"], 1, 10), (bert["account_number"], 2, 7), ("", 3, 0))
+    body = round_body("s1:1", (anna["player_id"], 1, 10), (bert["player_id"], 2, 7), ("", 3, 0))
     r = client.post("/v1/server/results", json=body, headers=server)
     assert r.status_code == 200, r.text
     players = r.json()["players"]
-    assert set(players) == {anna["account_number"], bert["account_number"]}
+    assert set(players) == {anna["player_id"], bert["player_id"]}
     a = me(client, anna)
     assert a["counts"]["rounds"] == 1 and a["counts"]["wins"] == 1 and a["minigame_wins"] == {"flieger": 1}
     assert a["pass"]["xp"] == bp.round_xp(10, True, 150, CFG)
@@ -46,13 +46,13 @@ def test_round_counts_once(client, register, tmp_path, monkeypatch, capsys):
     assert b["pass"]["xp"] == bp.round_xp(7, False, 150, CFG)
     # Neusenden nach Netzfehler: zählt nicht noch einmal
     again = client.post("/v1/server/results", json=body, headers=server)
-    assert again.status_code == 200 and again.json()["players"][anna["account_number"]]["fresh"] == []
+    assert again.status_code == 200 and again.json()["players"][anna["player_id"]]["fresh"] == []
     assert me(client, anna)["pass"]["xp"] == a["pass"]["xp"] and me(client, anna)["counts"]["rounds"] == 1
 
 
 def test_only_official_servers_report(client, register):
     anna = register(name="Anna")
-    body = round_body("x", (anna["account_number"], 1, 10), ("", 2, 0))
+    body = round_body("x", (anna["player_id"], 1, 10), ("", 2, 0))
     assert client.post("/v1/server/results", json=body).status_code == 403
     r = client.post("/v1/server/results", json=body, headers={"X-Server-Key": "geraten"})
     assert r.status_code == 403 and r.json()["error"] == "not_official"
@@ -61,7 +61,7 @@ def test_only_official_servers_report(client, register):
 
 def test_lonely_round_and_unknown_accounts(client, register, tmp_path, monkeypatch, capsys):
     server, anna, _ = setup(client, register, tmp_path, monkeypatch, capsys)
-    r = client.post("/v1/server/results", json=round_body("k", (anna["account_number"], 1, 10)), headers=server)
+    r = client.post("/v1/server/results", json=round_body("k", (anna["player_id"], 1, 10)), headers=server)
     assert r.status_code == 200 and me(client, anna)["counts"]["rounds"] == 0
     r = client.post("/v1/server/results", json=round_body("k2", ("9999999999999999", 1, 10), ("", 2, 0)),
                     headers=server)
@@ -73,8 +73,8 @@ def test_tiers_and_fresh(client, register, tmp_path, monkeypatch, capsys):
     server, anna, bert = setup(client, register, tmp_path, monkeypatch, capsys)
     fresh = []
     for i in range(50):
-        body = round_body(f"r{i}", (anna["account_number"], 1, 10), (bert["account_number"], 2, 7), seconds=0)
-        fresh += client.post("/v1/server/results", json=body, headers=server).json()["players"][anna["account_number"]]["fresh"]
+        body = round_body(f"r{i}", (anna["player_id"], 1, 10), (bert["player_id"], 2, 7), seconds=0)
+        fresh += client.post("/v1/server/results", json=body, headers=server).json()["players"][anna["player_id"]]["fresh"]
         if me(client, anna)["pass"]["tier"] >= 2:
             break
     # Pass-Stücke kommen als Stufe (wie im Spiel: Feier im Battle-Pass-Fenster, keine eigene Meldung)
@@ -89,8 +89,8 @@ def test_tiers_and_fresh(client, register, tmp_path, monkeypatch, capsys):
 def test_match(client, register, tmp_path, monkeypatch, capsys):
     server, anna, bert = setup(client, register, tmp_path, monkeypatch, capsys)
     body = {"round_key": "s1:match", "kind": "match", "players": [
-        {"account_number": bert["account_number"], "total": 5, "played": True},
-        {"account_number": anna["account_number"], "total": 20, "played": True},
+        {"account_number": bert["player_id"], "total": 5, "played": True},
+        {"account_number": anna["player_id"], "total": 20, "played": True},
         {"account_number": "", "total": 1, "played": True}]}
     assert client.post("/v1/server/results", json=body, headers=server).status_code == 200
     assert client.post("/v1/server/results", json=body, headers=server).status_code == 200
@@ -101,8 +101,8 @@ def test_match(client, register, tmp_path, monkeypatch, capsys):
     # Wer gerade erst dazugekommen ist (keine Runde gespielt), bekommt keine Partie
     late = register(name="Carl")
     body = {"round_key": "s2:match", "kind": "match", "players": [
-        {"account_number": late["account_number"], "total": 0, "played": False},
-        {"account_number": anna["account_number"], "total": 3, "played": True}]}
+        {"account_number": late["player_id"], "total": 0, "played": False},
+        {"account_number": anna["player_id"], "total": 3, "played": True}]}
     client.post("/v1/server/results", json=body, headers=server)
     assert me(client, late)["counts"]["matches"] == 0
 
@@ -111,13 +111,13 @@ def test_events_tung_hits(client, register, tmp_path, monkeypatch, capsys):
     server, anna, _ = setup(client, register, tmp_path, monkeypatch, capsys)
     fresh = []
     for i in range(25):
-        body = {"event_key": f"e{i}", "account_number": anna["account_number"], "key": "tung_hits", "amount": 1}
+        body = {"event_key": f"e{i}", "account_number": anna["player_id"], "key": "tung_hits", "amount": 1}
         r = client.post("/v1/server/events", json=body, headers=server)
         assert r.status_code == 200
-        fresh += r.json()["players"][anna["account_number"]]["fresh"]
+        fresh += r.json()["players"][anna["player_id"]]["fresh"]
     client.post("/v1/server/events", json=body, headers=server)  # dieselbe Meldung noch einmal
     assert me(client, anna)["counts"]["tung_hits"] == 25 and fresh == ["triple_t"]
-    bad = {"event_key": "z", "account_number": anna["account_number"], "key": "rounds", "amount": 5}
+    bad = {"event_key": "z", "account_number": anna["player_id"], "key": "rounds", "amount": 5}
     assert client.post("/v1/server/events", json=bad, headers=server).status_code == 422
 
 
@@ -131,7 +131,7 @@ def test_equipped_and_worn(client, register):
     r = client.put("/v1/me/equipped", json={"equipped": {slot: start, "face": "triple_t", "hair": "gibtsnicht"}},
                    headers=auth(anna["session_token"]))
     assert r.status_code == 200 and r.json()["equipped"] == {slot: start}
-    w = client.get(f"/v1/server/worn/{anna['account_number']}")
+    w = client.get(f"/v1/server/worn/{anna['player_id']}")
     assert w.status_code == 200 and w.json()["equipped"] == {slot: start}
     assert client.get("/v1/server/worn/1234").status_code == 404
     assert client.put("/v1/me/equipped", json={"equipped": {}}).status_code == 401
@@ -147,23 +147,23 @@ def test_redeem_brings_progress(client, register):
 
 def test_admin_unlock_and_reset(client, register, tmp_path, monkeypatch, capsys):
     server, anna, bert = setup(client, register, tmp_path, monkeypatch, capsys)
-    admin.main(["freischalten", anna["account_number"], "triple_t"])
+    admin.main(["freischalten", anna["player_id"], "triple_t"])
     assert "triple_t" in me(client, anna)["unlocked"]
-    client.post("/v1/server/results", json=round_body("q", (anna["account_number"], 1, 10),
-                                                      (bert["account_number"], 2, 0)), headers=server)
-    admin.main(["fortschritt", anna["account_number"]])
+    client.post("/v1/server/results", json=round_body("q", (anna["player_id"], 1, 10),
+                                                      (bert["player_id"], 2, 0)), headers=server)
+    admin.main(["fortschritt", anna["player_id"]])
     assert "Pass-Stufe 0" in capsys.readouterr().out
-    admin.main(["fortschritt-reset", anna["account_number"]])
+    admin.main(["fortschritt-reset", anna["player_id"]])
     p = me(client, anna)
     assert p["counts"]["rounds"] == 0 and "triple_t" not in p["unlocked"]
 
 
 def test_delete_removes_progress(client, register, tmp_path, monkeypatch, capsys):
     server, anna, bert = setup(client, register, tmp_path, monkeypatch, capsys)
-    client.post("/v1/server/results", json=round_body("q", (anna["account_number"], 1, 10),
-                                                      (bert["account_number"], 2, 0)), headers=server)
+    client.post("/v1/server/results", json=round_body("q", (anna["player_id"], 1, 10),
+                                                      (bert["player_id"], 2, 0)), headers=server)
     r = client.request("DELETE", "/v1/me", json={"password": "geheim123"}, headers=auth(anna["session_token"]))
     assert r.status_code == 200
-    r = client.post("/v1/server/results", json=round_body("q2", (anna["account_number"], 1, 10),
-                                                          (bert["account_number"], 2, 0)), headers=server)
-    assert anna["account_number"] not in r.json()["players"]
+    r = client.post("/v1/server/results", json=round_body("q2", (anna["player_id"], 1, 10),
+                                                          (bert["player_id"], 2, 0)), headers=server)
+    assert anna["player_id"] not in r.json()["players"]

@@ -1,6 +1,7 @@
 # Konzept: Login mit Benutzername + Passwort, Kontonummer wird Wiederherstellungscode
 
-Stand 2026-12-21 (Aris-Auftrag #2642). **Nur Konzept, noch nichts umgesetzt.** Grundlage ist das Kontosystem
+Stand 2026-12-21 (Aris-Auftrag #2642). **Entschieden (Niklas, 21.12.): alle Empfehlungen 1a–5a.**
+Umsetzung: Aris-Auftrag #2644 (Stand der Umsetzung in Abschnitt 12). Grundlage ist das Kontosystem
 von 3.0 (`docs/plan-konten.md`, `account_service/`, `core/account/`, `ui/account_panel.gd`,
 `ui/account_settings_panel.gd`). Offene Entscheidungen stehen am Ende.
 
