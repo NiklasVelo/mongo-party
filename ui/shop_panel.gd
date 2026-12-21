@@ -173,8 +173,10 @@ func _make_card(cosmetic: Unlockable, price: int, owned: bool, big: bool) -> But
 	_thumbs.fill(picture, cosmetic, false, "" if cosmetic.is_emote() else cosmetic.slot)
 	col.add_child(picture)
 	var name_label := _text(cosmetic.title, 22 if big else 17, Color.WHITE)
-	name_label.clip_text = true
+	name_label.clip_text = true  # Mindestbreite 0, sonst drückt ein langer Name die Karte auf
 	col.add_child(name_label)
+	name_label.resized.connect(_fit_name.bind(name_label, 22 if big else 17))
+	card.tooltip_text = cosmetic.title
 	col.add_child(_text("%s · %s" % [cosmetic.rarity_name(), _kind(cosmetic)], 14, cosmetic.rarity_color()))
 	var action := Button.new()
 	action.custom_minimum_size.y = 36
@@ -284,6 +286,26 @@ func _tick() -> void:
 		_load()
 		return
 	_countdown.text = "Neues Angebot in %d:%02d:%02d" % [left / 3600, (left / 60) % 60, left % 60]
+
+
+## Lange Namen nicht abschneiden: Schrift verkleinern, bis der Name in eine Zeile passt,
+## sonst in kleinster Größe auf höchstens zwei Zeilen umbrechen.
+func _fit_name(label: Label, max_size: int) -> void:
+	var width := label.size.x
+	if width <= 1.0:
+		return
+	var font := label.get_theme_font("font")
+	var min_size := 12
+	var font_size := max_size
+	while font_size > min_size and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			font_size).x > width:
+		font_size -= 1
+	var fits := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width
+	label.add_theme_font_size_override("font_size", font_size)
+	var wrap := TextServer.AUTOWRAP_OFF if fits else TextServer.AUTOWRAP_WORD_SMART
+	if label.autowrap_mode != wrap:
+		label.autowrap_mode = wrap
+		label.max_lines_visible = -1 if fits else 2
 
 
 func _text(text: String, font_size: int, color: Color) -> Label:
