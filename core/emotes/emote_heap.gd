@@ -10,10 +10,11 @@ const FADE_TIME := 1.5
 const MAX_PER_OWNER := 3
 const MAX_TOTAL := 24
 const BROWN := Color(0.36, 0.22, 0.1)
-## Wo der Haufen landet, in Figur-Koordinaten (Blick -Z): hinter der Figur und zur Seite
-## versetzt, damit ihn Beine und Rumpf nicht verdecken, auch nicht von vorn (Lobby-Bühne: die
-## Figuren schauen dort zur Kamera, genau dahinter wäre er unsichtbar).
-const SPOT := Vector3(-0.55, 0, 0.3)
+## Wo der Haufen landet: senkrecht unter der Hüfte (Mitte zwischen den Beingelenken), also da,
+## wo die Figur in der Hocke sitzt. Die Stelle kommt aus der Figur selbst (ihr Modell samt Drehung,
+## Neigung und Elternknoten), nicht aus einem festen Versatz, und ist so in jeder Blickrichtung und
+## auf jedem Rechner dieselbe.
+const HIP_JOINTS: Array[NodePath] = [^"Model/LegL", ^"Model/LegR"]
 ## Größe des Haufens (1 = Grundmaß im Mesh: 26 cm hoch, 34 cm breit)
 const SIZE := 1.35
 ## Näher als das an einem anderen Haufen: daneben legen statt hinein
@@ -31,13 +32,12 @@ var owner_id := 0
 var _age := 0.0
 
 
-## Legt einen Haufen an SPOT hinter die Figur figure (Füße = ihr Ursprung). Liegt dort schon
-## einer, rückt der neue in Schritten zur Seite.
-static func drop_behind(figure: Node3D, owner_key: int) -> Node3D:
+## Legt einen Haufen unter die Figur figure (Füße = ihr Ursprung), dorthin, wo sie sich
+## hinhockt (spot_under). Liegt dort schon einer, rückt der neue in Schritten zur Seite.
+static func drop_under(figure: Node3D, owner_key: int) -> Node3D:
 	var yaw := figure.global_rotation.y
-	var turn := Basis(Vector3.UP, yaw)
-	var feet := figure.global_position + turn * SPOT
-	var step := turn * Vector3(SPACING, 0, 0)
+	var feet := spot_under(figure)
+	var step := Basis(Vector3.UP, yaw) * Vector3(SPACING, 0, 0)
 	var spot := feet
 	var home := _home(figure)
 	for i in 6:
@@ -45,6 +45,22 @@ static func drop_behind(figure: Node3D, owner_key: int) -> Node3D:
 		if _free_at(home, spot):
 			break
 	return drop(figure, spot, yaw, owner_key)
+
+
+## Bodenpunkt senkrecht unter der Hüfte von figure (Mitte der Beingelenke HIP_JOINTS, in Welt-
+## Koordinaten), auf Höhe ihrer Füße. Ohne Beine (keine Spielfigur): unter ihrem Ursprung.
+static func spot_under(figure: Node3D) -> Vector3:
+	var hip := Vector3.ZERO
+	var joints := 0
+	for path in HIP_JOINTS:
+		var joint := figure.get_node_or_null(path) as Node3D
+		if joint:
+			hip += joint.global_position
+			joints += 1
+	if joints == 0:
+		return figure.global_position
+	hip /= joints
+	return Vector3(hip.x, figure.global_position.y, hip.z)
 
 
 ## Liegt in home (derselben Szene) kein Haufen näher als SPACING an spot?
