@@ -5,7 +5,7 @@ import os
 
 from fastapi import FastAPI
 
-from . import API_VERSION, accounts, api, config, db, errors, progress
+from . import API_VERSION, accounts, api, config, db, errors, progress, admin_api
 
 # Festes Testkonto für tools/konten_dev.sh (nur Testmodus mit MONGO_KONTEN_SEED=1).
 TEST_ACCOUNT_NUMBER = "1000000000000001"
@@ -34,6 +34,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     app.state.rules = progress.Rules(settings.assets_dir)
     errors.install(app)
     app.include_router(api.router)
+    app.include_router(admin_api.router)
 
     @app.get(f"/{API_VERSION}/health")
     def health() -> dict:

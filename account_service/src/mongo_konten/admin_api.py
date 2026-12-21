@@ -1,0 +1,181 @@
+"""Admin-API für das Admin-Portal (halluzinator.de, Seite „Mongo Konten“).
+
+Nur von diesem Rechner erreichbar: Verbindung von 127.0.0.1/::1 OHNE X-Forwarded-For (also nicht über
+Caddy; Caddy sperrt /admin/ zusätzlich) und mit dem Admin-Token aus MONGO_KONTEN_ADMIN_TOKEN_FILE
+(Standard ~/.config/mongo-konten/admin.token, Rechte 600). Ohne Token-Datei ist die API aus.
+Jede Aktion steht im audit-Log (wer = "portal").
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import os
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Request
+from pydantic import BaseModel, Field
+
+from . import accounts, db, joining, progress, security, shop
+from .api import Conn
+from .errors import ApiError
+
+TOKEN_FILE = Path(os.environ.get("MONGO_KONTEN_ADMIN_TOKEN_FILE", Path.home() / ".config/mongo-konten/admin.token"))
+WHO = "portal"
+
+
+def _token() -> str:
+    try:
+        return TOKEN_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
+def require_admin(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
+    peer = request.client.host if request.client else ""
+    expected = _token()
+    given = (authorization or "").removeprefix("Bearer ").strip()
+    if (not expected or peer not in ("127.0.0.1", "::1", "testclient")
+            or request.headers.get("x-forwarded-for") or not hmac.compare_digest(given, expected)):
+        raise ApiError(404, "not_found", "Nicht gefunden.")
+
+
+router = APIRouter(prefix="/admin/v1", dependencies=[Depends(require_admin)])
+
+
+def _rules(request: Request) -> progress.Rules:
+    return request.app.state.rules
+
+
+def _account(conn, number: str):
+    n = security.normalize_number(number)
+    account = accounts.by_number(conn, n) if n else None
+    if account is None or account["status"] == "deleted":
+        raise ApiError(404, "no_account", "Kein Konto mit dieser Nummer.")
+    return account
+
+
+def _online(conn) -> dict[int, str]:
+    since = db.now() - joining.PRESENCE_TIMEOUT
+    return {r["account_id"]: r["server_addr"] for r in
+            conn.execute("SELECT account_id, server_addr FROM presence WHERE last_beat >= ?", (since,))}
+
+
+def _row(r, online: dict[int, str], data: dict | None = None) -> dict:
+    out = {
+        "number": r["number"], "number_display": security.format_number(r["number"]),
+        "name": r["display_name"], "status": r["status"], "must_change_pw": bool(r["must_change_pw"]),
+        "created_at": r["created_at"], "last_login_at": r["last_login_at"],
+        "online": r["id"] in online, "server": online.get(r["id"]) or None,
+    }
+    if data is not None:
+        p = data["pass"]
+        out.update(tier=p["tier"], xp=p["xp"], coins=p["coins"], unlocked=len(data["unlocked"]))
+    return out
+
+
+@router.get("/overview")
+def overview(request: Request, conn: Conn) -> dict:
+    rules = _rules(request)
+    online = _online(conn)
+    rows = conn.execute("SELECT * FROM accounts WHERE status != 'deleted' ORDER BY id DESC").fetchall()
+    items = [_row(r, online, progress.load(conn, r["id"], rules)) for r in rows]
+    servers = [{
+        "name": s["name"], "addresses": json.loads(s["addresses"]), "last_seen_at": s["last_seen_at"],
+        "online": [a["name"] for a in items if a["online"] and a["server"] in json.loads(s["addresses"])],
+    } for s in conn.execute("SELECT * FROM servers ORDER BY id")]
+    return {"accounts": items, "servers": servers, "catalog_size": len(rules.catalog),
+            "online_total": sum(a["online"] for a in items), "now": db.now()}
+
+
+@router.get("/accounts/{number}")
+def detail(number: str, request: Request, conn: Conn) -> dict:
+    account = _account(conn, number)
+    data = progress.load(conn, account["id"], _rules(request))
+    out = _row(account, _online(conn), data)
+    out.update(counts=data["counts"], unlocked_ids=sorted(data["unlocked"]), equipped=data.get("equipped", {}))
+    out["audit"] = [dict(r) for r in conn.execute(
+        "SELECT at, actor, action, detail FROM audit WHERE detail LIKE ? OR actor = ? ORDER BY id DESC LIMIT 20",
+        (f"%{account['number']}%", f"account:{account['id']}"))]
+    return out
+
+
+class NameIn(BaseModel):
+    name: str = Field(max_length=64)
+
+
+class CoinsIn(BaseModel):
+    delta: int = Field(ge=-1_000_000, le=1_000_000)
+
+
+@router.post("/accounts/{number}/password-reset")
+def password_reset(number: str, conn: Conn) -> dict:
+    with db.Tx(conn):
+        temp = accounts.admin_reset_password(conn, _account(conn, number))
+    return {"ok": True, "temp_password": temp}
+
+
+@router.post("/accounts/{number}/ban")
+def ban(number: str, conn: Conn) -> dict:
+    return _status(conn, number, "banned")
+
+
+@router.post("/accounts/{number}/unban")
+def unban(number: str, conn: Conn) -> dict:
+    return _status(conn, number, "active")
+
+
+def _status(conn, number: str, status: str) -> dict:
+    with db.Tx(conn):
+        account = _account(conn, number)
+        conn.execute("UPDATE accounts SET status = ? WHERE id = ?", (status, account["id"]))
+        if status == "banned":
+            accounts.end_sessions(conn, account["id"])
+        db.audit(conn, WHO, status, account["number"])
+    return {"ok": True}
+
+
+@router.post("/accounts/{number}/name")
+def rename(number: str, body: NameIn, conn: Conn) -> dict:
+    with db.Tx(conn):
+        name = accounts.rename(conn, _account(conn, number), body.name, by_admin=True)
+    return {"ok": True, "name": name}
+
+
+@router.post("/accounts/{number}/coins")
+def coins(number: str, body: CoinsIn, request: Request, conn: Conn) -> dict:
+    with db.Tx(conn):
+        balance = shop.admin_coins(conn, _account(conn, number)["id"], body.delta, _rules(request))
+    return {"ok": True, "coins": balance}
+
+
+@router.post("/accounts/{number}/unlock-all")
+def unlock_all(number: str, request: Request, conn: Conn) -> dict:
+    """Wirklich alles: Erfolge, Shop und Battle Pass (Joshs Vorgabe)."""
+    rules = _rules(request)
+    with db.Tx(conn):
+        account = _account(conn, number)
+        data = progress.load(conn, account["id"], rules)
+        new = [cid for cid in sorted(rules.catalog) if cid not in data["unlocked"]]
+        data["unlocked"].extend(new)
+        progress.save(conn, account["id"], data)
+        db.audit(conn, WHO, "unlock_all", f"{account['number']} +{len(new)}")
+    return {"ok": True, "added": len(new), "unlocked": len(data["unlocked"])}
+
+
+@router.post("/accounts/{number}/progress-reset")
+def progress_reset(number: str, conn: Conn) -> dict:
+    with db.Tx(conn):
+        account = _account(conn, number)
+        conn.execute("DELETE FROM progress WHERE account_id = ?", (account["id"],))
+        db.audit(conn, WHO, "progress_reset", account["number"])
+    return {"ok": True}
+
+
+@router.post("/accounts/{number}/delete")
+def delete(number: str, conn: Conn) -> dict:
+    with db.Tx(conn):
+        account = _account(conn, number)
+        accounts.delete(conn, account)
+        db.audit(conn, WHO, "admin_delete", account["number"])
+    return {"ok": True}
