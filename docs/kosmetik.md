@@ -311,6 +311,10 @@ Flugverhalten, Zusammenstöße und MGs sind für alle gleich, egal wie groß das
   Erlaubt: x ±4.6, y -1.7 bis 2.2, z -3.2 bis 3.65. Zum Vergleich der Standard-Doppeldecker: Rumpf
   0,95 m breit von z -1.85 bis 3.25, Flügel 8 m (unten, y -0.45) und 8,6 m (oben, y 1.65), Leitwerk bei
   z 3, Räder bis y -1.43. Ähnlich groß bauen, dann passen die Treffer zum Bild.
+  Einzige Ausnahme ist der **Zwölfdecker** (`flieger_zwoelfdecker`, ein Gag): Er darf bis y 8.2 hoch, seine
+  oberen Decks liegen gewollt außerhalb der Trefferzonen (`TALL_PLANES` in `tools/kosmetik_pruefen.py` und
+  `tools/flieger_kosmetik_test.gd`; dort zählt Sichtbares über y 2.2 nicht als „neben den Trefferzonen“).
+  Trefferform, Flugverhalten und alles unter y 2.2 prüfen die Tests wie bei jedem Flugzeug.
 - **Kein Vorteil durch das Modell:** `tools/flieger_kosmetik_test.tscn` prüft für jedes Flugzeug, dass die
   Trefferform dieselbe ist wie beim Standard-Doppeldecker, dass es von außen (vorn, hinten, Seite, oben,
   unten, schräg) mindestens 45 % so viel sichtbare Fläche hat und höchstens 45 % davon neben den
