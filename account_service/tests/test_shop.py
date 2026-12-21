@@ -5,6 +5,20 @@ from conftest import auth
 from mongo_konten import admin
 
 
+import pytest
+
+from mongo_konten import rotation
+
+
+@pytest.fixture(autouse=True)
+def everything_on_offer(monkeypatch):
+    """Diese Tests prüfen Kaufen, nicht die Rotation: alles ist im Angebot."""
+    monkeypatch.setattr(rotation, "DAILY", 1000)
+    rotation._selection.cache_clear()
+    yield
+    rotation._selection.cache_clear()
+
+
 def coins(tmp_path, monkeypatch, number, delta):
     monkeypatch.setenv("MONGO_KONTEN_DB", str(tmp_path / "konten.db"))
     admin.main(["muenzen", number, f"{delta:+d}"])

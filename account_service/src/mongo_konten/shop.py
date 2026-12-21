@@ -1,26 +1,33 @@
-"""Shop mit Mongo-Münzen (Etappe 7). Angebot = alle Stücke mit source "shop" und Preis aus der JSON.
+"""Shop mit Mongo-Münzen (Etappe 7). Angebot = die Stücke des Tages (rotation.py) aus allen mit source "shop".
 Kauf: Münzen abziehen, Stück freischalten, Münzbuch und Kauf eintragen – alles in einer Transaktion."""
 from __future__ import annotations
 
 import sqlite3
 
-from . import db, progress
+from . import db, progress, rotation
 from .errors import ApiError
 
 
+def shop_ids(rules: progress.Rules) -> list[str]:
+    return [c.id for c in rules.catalog.values() if c.source == "shop" and c.price > 0]
+
+
 def offer(data: dict, rules: progress.Rules) -> list[dict]:
+    """Angebot des Tages; hervorgehobene Stücke zuerst."""
+    ids = rotation.selection(rotation.today(), shop_ids(rules))
+    top = rotation.featured(ids, {i: rules.catalog[i].rarity for i in ids})
     items = []
-    for c in rules.catalog.values():
-        if c.source != "shop" or c.price <= 0:
-            continue
+    for cid in top + [i for i in ids if i not in top]:
+        c = rules.catalog[cid]
         items.append({"id": c.id, "name": c.name, "slot": c.slot, "rarity": c.rarity, "price": c.price,
-                      "owned": c.id in data["unlocked"]})
-    items.sort(key=lambda i: (i["owned"], i["price"], i["name"]))
+                      "owned": c.id in data["unlocked"], "featured": cid in top})
     return items
 
 
 def view(data: dict, rules: progress.Rules) -> dict:
-    return {"coins": data["pass"]["coins"], "items": offer(data, rules)}
+    return {"coins": data["pass"]["coins"], "items": offer(data, rules),
+            "rotation_day": rotation.today().isoformat(), "next_rotation_at": rotation.next_rotation_at(),
+            "server_time": db.now()}
 
 
 def ledger(conn: sqlite3.Connection, account_id: int, delta: int, reason: str, ref: str, balance: int) -> None:
@@ -33,6 +40,8 @@ def buy(conn: sqlite3.Connection, account_id: int, item: str, price: int, rules:
     c = rules.catalog.get(item)
     if c is None or c.source != "shop" or c.price <= 0:
         raise ApiError(404, "not_in_shop", "Dieses Stück gibt es nicht im Shop.")
+    if not rotation.buyable(item, shop_ids(rules)):
+        raise ApiError(409, "not_today", "Das gibt es heute nicht im Shop. Schau morgen wieder rein!")
     if price != c.price:
         raise ApiError(409, "price_changed", f"Der Preis hat sich geändert: jetzt {c.price} Münzen.")
     data = progress.load(conn, account_id, rules)
