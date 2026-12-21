@@ -7,6 +7,15 @@ import math
 from . import battle_pass
 from .catalog import SLOTS, Cosmetic
 
+# Aufbau der Daten. 2: Emotes sind freischaltbar. Ein Stand mit version 1 stammt von vorher, als alle
+# Emotes frei waren: Er behält sie (LEGACY_EMOTES). Gleiche Liste in core/cosmetics/cosmetic_stats.gd, nie ändern.
+VERSION = 2
+LEGACY_EMOTES = ("haufen", "helikopter", "jubeln", "kopfstand", "lachen", "pissen", "rauchen", "salto",
+                 "six_seven", "tanzen", "umfallen", "weinen", "winken", "wurm")
+# Plätze im Emote-Rad (zwei Seiten zu je acht); [] = von selbst belegt (alle freigeschalteten nach order)
+WHEEL_SLOTS = 16
+MAX_ID_LENGTH = 32
+
 COUNTS = ("rounds", "wins", "matches", "match_wins", "last_places", "team_wins", "points", "best_streak", "tung_hits")
 EVENT_COUNTS = ("tung_hits",)
 MAX_COUNT = 1_000_000
@@ -28,16 +37,19 @@ def normalize(raw, cfg: battle_pass.Config) -> dict:
     for cid in source.get("unlocked") if isinstance(source.get("unlocked"), list) else []:
         if isinstance(cid, str) and cid not in unlocked:
             unlocked.append(cid)
+    if source.get("version") == 1 and not isinstance(source.get("version"), bool):
+        unlocked += [e for e in LEGACY_EMOTES if e not in unlocked]
     equipped = {}
     if isinstance(source.get("equipped"), dict):
         equipped = {s: source["equipped"][s] for s in SLOTS if isinstance(source["equipped"].get(s), str)}
     return {
-        "version": 1,
+        "version": VERSION,
         "counts": {k: _count(raw_counts.get(k)) for k in COUNTS},
         "minigame_wins": wins,
         "streak": _count(source.get("streak")),
         "unlocked": unlocked,
         "equipped": equipped,
+        "emote_wheel": normalize_wheel(source.get("emote_wheel")),
         "last_round": source["last_round"] if isinstance(source.get("last_round"), str) else "",
         "last_match": source["last_match"] if isinstance(source.get("last_match"), str) else "",
         "pass": battle_pass.normalize(source.get("pass"), cfg),
@@ -145,3 +157,40 @@ def allowed_equipped(wanted: dict, data: dict, catalog: dict[str, Cosmetic]) -> 
         if slot in SLOTS and c is not None and c.slot == slot and is_unlocked(c, data):
             result[slot] = cid
     return result
+
+
+# --- Emote-Rad -------------------------------------------------------------------------------------
+
+def normalize_wheel(raw) -> list[str]:
+    """WHEEL_SLOTS Einträge (Kennung oder ""), keine doppelt; ganz leer oder Unsinn = [] (von selbst belegt)."""
+    if not isinstance(raw, list):
+        return []
+    wheel: list[str] = []
+    for entry in raw[:WHEEL_SLOTS]:
+        cid = entry if isinstance(entry, str) and len(entry) <= MAX_ID_LENGTH else ""
+        wheel.append("" if cid in wheel else cid)
+    if not any(wheel):
+        return []
+    return wheel + [""] * (WHEEL_SLOTS - len(wheel))
+
+
+def allowed_wheel(wanted, data: dict, catalog: dict[str, Cosmetic]) -> list[str]:
+    """Nur freigeschaltete Emotes bleiben auf ihrem Platz, alles andere wird "" (wie allowed_equipped)."""
+    result = []
+    for cid in normalize_wheel(wanted):
+        c = catalog.get(cid)
+        result.append(cid if c is not None and c.is_emote and is_unlocked(c, data) else "")
+    return normalize_wheel(result)
+
+
+def place_new_emotes(data: dict, fresh: list[str], catalog: dict[str, Cosmetic]) -> None:
+    """Neu freigeschaltete Emotes auf freie Plätze eines selbst belegten Rads legen (ein volles Rad bleibt,
+    wie es ist). Ein von selbst belegtes Rad nimmt sie ohnehin auf."""
+    wheel = data["emote_wheel"]
+    if not wheel:
+        return
+    for cid in fresh:
+        c = catalog.get(cid)
+        if c is None or not c.is_emote or cid in wheel or "" not in wheel:
+            continue
+        wheel[wheel.index("")] = cid

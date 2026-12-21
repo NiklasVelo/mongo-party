@@ -1,6 +1,10 @@
 {
 	"name": "Salto",
 	"order": 100,
+	"description": "Ein Rückwärtssalto aus dem Stand.",
+	"rarity": "rare",
+	"source": "earned",
+	"unlock": {"type": "different_wins", "count": 5},
 	"text": "Hepp!",
 	"duration": 2,
 	"pose": {

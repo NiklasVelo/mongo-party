@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 
 from . import db, progress, rotation
+from .rules import stats
 from .errors import ApiError
 
 
@@ -52,6 +53,7 @@ def buy(conn: sqlite3.Connection, account_id: int, item: str, price: int, rules:
         raise ApiError(402, "not_enough_coins", f"Dafür fehlen dir noch {c.price - coins} Münzen.")
     data["pass"]["coins"] = coins - c.price
     data["unlocked"].append(item)
+    stats.place_new_emotes(data, [item], rules.catalog)  # gekauftes Emote gleich aufs Rad, wenn Platz ist
     progress.save(conn, account_id, data)
     conn.execute("INSERT INTO purchases (account_id, item, price, at) VALUES (?, ?, ?, ?)",
                  (account_id, item, c.price, db.now()))

@@ -1,0 +1,169 @@
+"""Freischaltbare Emotes: Katalog, Migration alter Stände (Version 1), Belegung des Emote-Rads, Kauf, Erfolg.
+Gleiche Fälle wie tools/emote_freischalten_test.gd im Spiel."""
+import json
+import sqlite3
+
+import pytest
+from conftest import auth
+from test_progress import me, round_body, setup
+
+from mongo_konten import config, db, rotation
+from mongo_konten.rules import battle_pass as bp
+from mongo_konten.rules import catalog, stats
+
+ASSETS = config.REPO_ROOT / "assets"
+CFG = bp.load(ASSETS / "battle_pass.json")
+CAT = catalog.load(ASSETS)
+EMOTES = {cid: c for cid, c in CAT.items() if c.is_emote}
+START = sorted(cid for cid, c in EMOTES.items() if c.unlock_type == "start")
+
+
+@pytest.fixture(autouse=True)
+def everything_on_offer(monkeypatch):
+    monkeypatch.setattr(rotation, "DAILY", 1000)
+    rotation._selection.cache_clear()
+    yield
+    rotation._selection.cache_clear()
+
+
+def put_wheel(client, account, wheel):
+    return client.put("/v1/me/emotes", json={"wheel": wheel}, headers=auth(account["session_token"]))
+
+
+def emote_of(kind: str, source: str | None = None) -> str:
+    return sorted(cid for cid, c in EMOTES.items() if c.unlock_type == kind and (source is None or c.source == source))[0]
+
+
+# --- Katalog ---------------------------------------------------------------------------------
+
+def test_catalog_has_all_emotes_with_rarity():
+    files = list((ASSETS / "emotes").glob("*.json"))
+    assert len(EMOTES) == len(files) > 0
+    for c in EMOTES.values():
+        assert c.slot == catalog.EMOTE_SLOT and c.rarity in ("common", "rare", "epic", "legendary"), c.id
+        assert c.source in ("start", "shop", "earned"), f"{c.id}: Emotes gibt es nicht im Battle Pass"
+    cosmetic_ids = {f.stem for f in (ASSETS / "kosmetik").glob("*.json")}
+    assert not cosmetic_ids & {f.stem for f in files}, "Emote heißt wie eine Kosmetik"
+    assert 3 <= len(START) <= 8, "ein paar Grund-Emotes von Anfang an, damit das Rad nie leer ist"
+    assert set(stats.LEGACY_EMOTES) <= set(EMOTES), "alte Emote-Kennungen dürfen nie verschwinden"
+
+
+def test_legacy_list_matches_game():
+    game = (config.REPO_ROOT / "core" / "cosmetics" / "cosmetic_stats.gd").read_text(encoding="utf-8")
+    block = game.split("const LEGACY_EMOTES: Array[String] = [", 1)[1].split("]", 1)[0]
+    assert sorted(json.loads("[" + block.replace("\n", " ").replace("\t", "") + "]")) == sorted(stats.LEGACY_EMOTES)
+    assert f"const WHEEL_SLOTS := {stats.WHEEL_SLOTS}" in game
+
+
+# --- Neue Konten und Migration ---------------------------------------------------------------------
+
+def test_new_account_only_has_start_emotes(client, register):
+    p = me(client, register())
+    owned = [cid for cid in p["unlocked"] if cid in EMOTES]
+    assert sorted(owned) == START
+    assert p["version"] == stats.VERSION and p["emote_wheel"] == []
+
+
+def test_old_progress_keeps_all_emotes(client, register, tmp_path):
+    """Stand von vorher (version 1): Damals waren alle Emotes frei, also bleiben sie es."""
+    acc = register()
+    conn = sqlite3.connect(tmp_path / "konten.db")
+    account_id = conn.execute("SELECT id FROM accounts").fetchone()[0]
+    old = {"version": 1, "counts": {"rounds": 3}, "unlocked": ["partyhut"], "equipped": {"hair": "partyhut"}}
+    conn.execute("INSERT INTO progress (account_id, data, updated_at) VALUES (?, ?, 0)", (account_id, json.dumps(old)))
+    conn.commit()
+    p = me(client, acc)
+    assert set(stats.LEGACY_EMOTES) <= set(p["unlocked"]) and "partyhut" in p["unlocked"]
+    assert p["counts"]["rounds"] == 3 and p["equipped"] == {"hair": "partyhut"} and p["version"] == stats.VERSION
+    # Gespeichert als Version 2 bleibt alles da, auch nach erneutem Laden
+    assert put_wheel(client, acc, ["pissen"]).status_code == 200
+    stored = json.loads(conn.execute("SELECT data FROM progress").fetchone()[0])
+    assert stored["version"] == stats.VERSION and set(stats.LEGACY_EMOTES) <= set(stored["unlocked"])
+    assert me(client, acc)["emote_wheel"][0] == "pissen"
+
+
+def test_normalize_versions():
+    assert not set(stats.LEGACY_EMOTES) & set(stats.normalize(None, CFG)["unlocked"])
+    assert not set(stats.LEGACY_EMOTES) & set(stats.normalize({}, CFG)["unlocked"])
+    assert not set(stats.LEGACY_EMOTES) & set(stats.normalize({"version": 2}, CFG)["unlocked"])
+    assert not set(stats.LEGACY_EMOTES) & set(stats.normalize({"version": True}, CFG)["unlocked"])
+    assert set(stats.LEGACY_EMOTES) <= set(stats.normalize({"version": 1}, CFG)["unlocked"])
+
+
+def test_migration_gives_accounts_without_progress_the_old_emotes(client, register, tmp_path):
+    """006_emotes.sql: Konten ohne Fortschritt (vor dem Update angelegt, nie gespielt) gelten als alter Stand."""
+    old, fresh = register(name="Alt"), register(name="Neu")
+    path = tmp_path / "konten.db"
+    conn = sqlite3.connect(path)
+    conn.execute("DELETE FROM progress")
+    old_id = conn.execute("SELECT id FROM accounts WHERE display_name = 'Alt'").fetchone()[0]
+    conn.execute("PRAGMA user_version = 5")
+    conn.commit()
+    conn.close()
+    # Nur „Alt“ gab es vor dem Update: „Neu“ wird erst danach angelegt (hier: Zeile nach der Migration löschen)
+    assert db.migrate(path) >= 6
+    conn = sqlite3.connect(path)
+    conn.execute("DELETE FROM progress WHERE account_id != ?", (old_id,))
+    conn.commit()
+    assert set(stats.LEGACY_EMOTES) <= set(me(client, old)["unlocked"])
+    assert not set(stats.LEGACY_EMOTES) - set(START) & set(me(client, fresh)["unlocked"])
+
+
+# --- Emote-Rad --------------------------------------------------------------------------------
+
+def test_wheel_only_takes_unlocked_emotes(client, register):
+    acc = register()
+    locked = emote_of("shop", "shop")
+    r = put_wheel(client, acc, [START[1], locked, START[1], "partyhut", "gibtsnicht", START[0]])
+    assert r.status_code == 200, r.text
+    wheel = r.json()["emote_wheel"]
+    assert len(wheel) == stats.WHEEL_SLOTS
+    assert wheel[:6] == [START[1], "", "", "", "", START[0]] and not any(wheel[6:])
+    assert me(client, acc)["emote_wheel"] == wheel
+    # Leeres Rad = wieder von selbst belegen
+    assert put_wheel(client, acc, []).json()["emote_wheel"] == []
+    assert put_wheel(client, acc, [""] * 16).json()["emote_wheel"] == []
+    assert put_wheel(client, acc, ["x"] * 17).status_code == 422
+    assert put_wheel(client, acc, [START[0]]).status_code == 200
+    assert client.put("/v1/me/emotes", json={"wheel": []}).status_code == 401
+
+
+def test_bought_emote_lands_on_wheel(client, register, tmp_path, monkeypatch):
+    from test_shop import coins
+    acc = register()
+    item = emote_of("shop", "shop")
+    price = EMOTES[item].price
+    coins(tmp_path, monkeypatch, acc["account_number"], price)
+    put_wheel(client, acc, [START[0]])
+    r = client.post("/v1/shop/buy", json={"item": item, "price": price}, headers=auth(acc["session_token"]))
+    assert r.status_code == 200, r.text
+    p = me(client, acc)
+    assert item in p["unlocked"] and p["emote_wheel"][:2] == [START[0], item]
+    offer = {i["id"]: i for i in client.get("/v1/shop", headers=auth(acc["session_token"])).json()["items"]}
+    assert offer[item]["slot"] == "emote" and offer[item]["owned"] is True
+
+
+def test_earned_emote_is_reported_and_placed(client, register, tmp_path, monkeypatch, capsys):
+    server, anna, bert = setup(client, register, tmp_path, monkeypatch, capsys)
+    item = min((c for c in EMOTES.values() if c.unlock_type == "last_places"), key=lambda c: c.unlock_count).id
+    needed = EMOTES[item].unlock_count
+    put_wheel(client, bert, START)
+    fresh = []
+    for i in range(needed):
+        body = round_body(f"l{i}", (anna["account_number"], 1, 10), (bert["account_number"], 2, 7))
+        fresh += client.post("/v1/server/results", json=body, headers=server).json()["players"][bert["account_number"]]["fresh"]
+    assert item in fresh
+    p = me(client, bert)
+    assert item in p["unlocked"] and p["emote_wheel"][len(START)] == item
+    # Der Spielserver sieht es beim Nachfragen (Prüfung vor dem Abspielen)
+    worn = client.get(f"/v1/server/worn/{bert['account_number']}").json()
+    assert item in worn["unlocked"] and not set(EMOTES) - set(START) - {item} & set(worn["unlocked"])
+
+
+def test_auto_wheel_is_not_filled_in():
+    data = stats.normalize(None, CFG)
+    stats.collect_unlocks(data, CAT)
+    stats.place_new_emotes(data, [emote_of("shop", "shop")], CAT)
+    assert data["emote_wheel"] == []
+    full = stats.normalize({"emote_wheel": START * 4}, CFG)
+    assert full["emote_wheel"][:len(START)] == START and full["emote_wheel"].count("") == 16 - len(START)

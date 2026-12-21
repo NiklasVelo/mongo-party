@@ -3,6 +3,7 @@
 Kurze Bewegungen der Spielfigur, die alle Mitspieler sehen. Jedes Emote ist **eine einzige Datei**.
 
 - [So benutzt man sie](#so-benutzt-man-sie)
+- [Freischalten und Emote-Rad belegen](#freischalten-und-emote-rad-belegen)
 - [Ich habe eine Idee (ohne Programmieren)](#ich-habe-eine-idee-ohne-programmieren)
 - [Für die KI, die es baut](#für-die-ki-die-es-baut)
 
@@ -12,13 +13,37 @@ Kurze Bewegungen der Spielfigur, die alle Mitspieler sehen. Jedes Emote ist **ei
 
 - **T gedrückt halten** öffnet das Emote-Rad in der Bildmitte. Mit der Maus auf ein Emote zeigen und
   T loslassen löst es aus; bleibt die Maus in der Mitte, passiert nichts. Das Mausrad blättert zur
-  nächsten Seite (ab neun Emotes).
+  zweiten Seite, wenn dort etwas liegt.
 - In der Lobby öffnet auch ein Knopf das Rad; dann wählt ein Klick, ESC schließt.
-- **1 bis 8** lösen ein Emote direkt aus, ohne Rad.
+- **1 bis 8** lösen das Emote auf Platz 1 bis 8 der ersten Seite direkt aus, ohne Rad.
 - Es geht in der **Lobby**, beim **Rundenergebnis** und bei der **Siegerehrung**. Während des Spiels
   nur in Plattform-Fallen, Jump and Run, Bodenlava, Malerei-Arena, Sumo-Ring und Heiße Kartoffel sowie in Mongo Royale auf dem Flugzeug (vor dem Absprung).
 - Man kann sich dabei weiter bewegen: Wer läuft oder sitzt, macht das Emote mit Kopf und Armen.
 - Zwischen zwei Emotes vergehen mindestens 1,5 Sekunden. Vorteile im Spiel gibt es dadurch nie.
+
+## Freischalten und Emote-Rad belegen
+
+Emotes schaltet man frei wie Kosmetik ([`docs/kosmetik.md`](kosmetik.md), „Seltenheitsgrade“, „Quellen“,
+„Bedingungen“): Jedes hat einen Seltenheitsgrad (gewöhnlich, selten, episch, legendär) und genau einen Weg,
+von Anfang an (`start`), im Shop gegen Mongo-Münzen (`shop`) oder durch einen Erfolg (`earned`). Den
+Battle Pass gibt es für Emotes nicht.
+
+- **Von Anfang an** hat jeder die Grund-Emotes Winken, Tanzen, Jubeln, Lachen und Weinen: Das Rad ist nie leer.
+- **Alte Konten** (Daten-Version 1, also von vor diesem Update) behalten alle 14 Emotes, die es vorher gab
+  (`LEGACY_EMOTES` in `core/cosmetics/cosmetic_stats.gd` und `account_service/.../rules/stats.py`, Migration
+  `006_emotes.sql` für Konten ohne Fortschritt). Sie bekommen trotzdem ihre Seltenheit angezeigt.
+- **Emote-Rad belegen:** im **Spind**, Reiter „Emotes“. Oben das Rad mit 16 Plätzen (Seite 1 = Tasten 1 bis 8,
+  Seite 2 per Mausrad), darunter alle Emotes als Karten, Gesperrtes grau mit Schloss, Seltenheit und Bedingung.
+  Platz anklicken, dann ein Emote: Es landet dort (lag es schon woanders, tauschen die beiden). Jeder Klick
+  führt das Emote an der Figur vor, auch gesperrte. „Platz leeren“ und „Wie am Anfang“ (von selbst belegt).
+- Ohne eigene Belegung liegen alle freigeschalteten Emotes nach `order` auf dem Rad. Wer selbst belegt hat,
+  bekommt neu freigeschaltete oder gekaufte Emotes auf den ersten freien Platz (ein volles Rad bleibt).
+- Die Belegung liegt im **Konto** (`emote_wheel` im Fortschritt, `PUT /v1/me/emotes`), also auf jedem Rechner.
+- Der **Server** spielt nur freigeschaltete Emotes ab (`PlayerProfiles.server_may_emote`); nach einem Kauf oder
+  einer neuen Belegung fragt er beim Konto-Dienst nach (`NetworkManager.request_unlock_refresh`).
+- Kennungen von Emotes und Kosmetik stehen zusammen in der Liste `unlocked` und sind deshalb über beide Ordner
+  eindeutig (prüfen `tools/emotes_pruefen.py` und `tools/emote_test.gd`). Admin: `mongo-konten freischalten
+  NUMMER pissen` geht auch für Emotes.
 
 ## Ich habe eine Idee (ohne Programmieren)
 
@@ -35,6 +60,8 @@ So bewegt sich die Figur (1 bis 3 Sätze):
 Das ruft sie dabei (kurz, darf leer sein):
 Wie lange? (1 bis 5 Sekunden):
 Dazu: nichts / Tränen / Konfetti / Strahl
+Freischalten durch (von Anfang an / Shop / ein Erfolg wie bei der Kosmetik):
+Seltenheit (gewöhnlich / selten / episch / legendär, oder leer lassen):
 ```
 
 ### Beispiel
@@ -93,12 +120,16 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 |---|---|
 | Dateiname | Kennung: `a-z`, `0-9`, `_`, höchstens 32 Zeichen |
 | `name` | Text im Rad, höchstens 11 Zeichen |
+| `description` | kurze Beschreibung für Spind und Shop, höchstens 120 Zeichen (fehlt = `text`) |
+| `rarity` | Seltenheitsgrad (Pflicht): `common`, `rare`, `epic` oder `legendary` (wie Kosmetik) |
+| `source`, `unlock`, `price` | Quelle (Pflicht): `start` (`unlock` `{"type": "start"}`), `shop` (`{"type": "shop"}` und `price`, Richtwerte wie Kosmetik) oder `earned` (jede Bedingung aus `docs/kosmetik.md`); nie `pass` |
+| `thumb` | Augenblick fürs Vorschaubild in Spind und Shop, 0 bis 1 der Dauer (fehlt = 0.3) |
 | `text` | Ruf über dem Namen, höchstens 18 Zeichen (darf fehlen) |
 | `hand_l`, `hand_r` | kurzer Ruf (höchstens 3 Zeichen), der der linken bzw. rechten Hand folgt, z. B. eine Zahl über der Faust (darf fehlen) |
 | `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (Mausrad im offenen Rad). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
 | `duration` | Dauer in Sekunden (1 bis 5) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
-| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten), darf fehlen |
+| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten), darf fehlen |
 | `pose` | die Bewegung, siehe unten |
 
 ### Die Bewegung (`pose`)
@@ -133,6 +164,9 @@ Körperteile, die fehlen, bleiben ruhig.
 | Auf der Figur abspielen | `Character.play_emote()`, in Minispielen automatisch über `setup_for_player()` |
 | Tränen, Konfetti, Strahl, Schweiß | `core/emotes/emote_effect.gd` |
 | Haufen (Emote „Haufen“) | `core/emotes/emote_heap.gd`, Sound `assets/sounds/haufen.wav` aus `tools/sounds_erzeugen.py` |
+| Shotglas und Stichflamme (Emote „Demon Shot“) | `core/emotes/emote_demon_shot.gd`, Ton `assets/sounds/demon_shot.wav` aus `tools/sounds_erzeugen.py` |
+| Freischalten, Seltenheit, Quelle (gemeinsam mit Kosmetik) | `core/unlockable.gd`, `core/cosmetics/cosmetic_stats.gd` (auch das Rad: `wheel()`), Dienst `account_service/.../rules/stats.py` |
+| Rad belegen, Vorschaubilder | `ui/wardrobe.gd` (Reiter „Emotes“), `ui/cosmetic_thumbs.gd`, `CosmeticProgress.get_emote_wheel()` |
 | Zigarette und Kippe (Emote „Rauchen“) | `core/emotes/emote_cigarette.gd`, `emote_butt.gd`, Sound `assets/sounds/feuerzeug.wav` aus `tools/sounds_erzeugen.py` |
 | Netzwerk | `NetworkManager`, Abschnitt „Emotes“ |
 | Wann erlaubt | `GameManager.emotes_allowed()` |
@@ -167,10 +201,19 @@ Körperteile, die fehlen, bleiben ruhig.
   keine Kollision), die Bodenhöhe am Landepunkt kommt aus einem Strahl (ohne den Körper der Figur),
   höchstens 3 je Figur und 24 insgesamt. Abbruch vor dem Wurf: Zigarette und Feuerzeug sind sofort
   weg, keine Kippe. Test: `tools/emote_rauchen_test.tscn`.
+- Demon Shot (`demon_shot`, passend zur Kosmetik „Femme Soule“): Die Figur hebt ein Shotglas mit glühend rotem
+  Inhalt zum Anstoßen (Ping, rote Funken), kippt es in zwei Schlucken (das Glas neigt sich zum Mund, der Inhalt
+  sinkt), das Glas ist weg, dann spuckt sie eine rote Stichflamme, schüttelt den Kopf und jubelt. Das Glas steht
+  in der Welt aufrecht, egal wie der Arm steht. Zeitplan in `emote_demon_shot.gd` (`TOAST_AT`, `DRINK_FROM`,
+  `SLAM_AT`, `FIRE_FROM`), Haltepunkte in `demon_shot.json` und der Ton `demon_shot`: **alle drei zusammen
+  ändern**. Abbruch: Glas sofort weg. Test: `tools/emote_freischalten_test.tscn`.
 - Nur für einen Abschnitt erlauben: `Minigame.emotes_allowed_now(id)` überschreiben (Royale: nur im Flugzeug).
 - Neues Minispiel: In seiner `info.tres` schaltet `emotes_while_playing = true` Emotes während des
   Spiels frei. Nur, wo sie niemanden verraten (Verstecken) oder verdecken (Schießspiele) und T und
   1 bis 8 frei sind.
 - Neuer Effekt: `emote_effect.gd`, `EFFECTS` in `emote.gd` und in `tools/emotes_pruefen.py`.
-- Testen ohne Tastatur: `--auto-emote [KENNUNG]` löst alle 2 s eines aus und schreibt jedes
-  empfangene ins Log.
+- Testen ohne Tastatur: `--auto-emote [KENNUNG]` löst alle 2 s eines vom eigenen Rad aus (bzw. KENNUNG) und
+  schreibt jedes empfangene ins Log. Testbots sind Gäste und haben nur die Grund-Emotes; alle anderen spielt
+  der Server nur mit `--unlock-all` (bei Server und Bot) ab.
+- Tests: `tools/emote_test.gd` (Dateien), `tools/emote_freischalten_test.tscn` (Freischalten, Migration, Rad,
+  Server-Prüfung, Spind, Demon Shot) und im Dienst `account_service/tests/test_emotes.py`.

@@ -3,6 +3,7 @@ extends Control
 ## Angebot des Tages (rotiert täglich um 0 Uhr): oben zwei große Kacheln, darunter die übrigen.
 ## Klick auf eine Kachel probiert an; kaufen mit Mongo-Münzen; anziehen nur, was man besitzt.
 ## Angebot, Preise und Münzstand kommen vom Konto-Dienst (/v1/shop), gekauft wird dort.
+## Auch Emotes gibt es hier: Anprobe = die Figur führt es vor, gekauft liegt es auf dem Emote-Rad.
 
 signal closed
 
@@ -10,6 +11,8 @@ const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
+const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
+const Unlockable := preload("res://core/unlockable.gd")
 
 const BIG := Vector2(300, 300)
 const SMALL := Vector2(196, 230)
@@ -30,7 +33,7 @@ var _try_label: Label
 var _coins := 0
 var _next_rotation := 0
 var _clock_offset := 0
-var _try_on: Cosmetic = null
+var _try_on: Unlockable = null
 var _busy := false
 
 
@@ -132,7 +135,7 @@ func _show_offer(data: Dictionary) -> void:
 		for child in box.get_children():
 			child.queue_free()
 	for item: Dictionary in data.get("items", []):
-		var cosmetic := CosmeticRegistry.get_cosmetic(String(item.get("id", "")))
+		var cosmetic := CosmeticStats.find_item(String(item.get("id", "")))
 		if cosmetic == null:
 			continue
 		var big := bool(item.get("featured", false))
@@ -140,7 +143,7 @@ func _show_offer(data: Dictionary) -> void:
 				bool(item.get("owned", false)), big))
 
 
-func _make_card(cosmetic: Cosmetic, price: int, owned: bool, big: bool) -> Button:
+func _make_card(cosmetic: Unlockable, price: int, owned: bool, big: bool) -> Button:
 	var card := Button.new()
 	card.custom_minimum_size = BIG if big else SMALL
 	var style := StyleBoxFlat.new()
@@ -167,16 +170,20 @@ func _make_card(cosmetic: Cosmetic, price: int, owned: bool, big: bool) -> Butto
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_thumbs.fill(picture, cosmetic, false, cosmetic.slot)
+	_thumbs.fill(picture, cosmetic, false, "" if cosmetic.is_emote() else cosmetic.slot)
 	col.add_child(picture)
 	var name_label := _text(cosmetic.title, 22 if big else 17, Color.WHITE)
 	name_label.clip_text = true
 	col.add_child(name_label)
-	col.add_child(_text("%s · %s" % [cosmetic.rarity_name(), Cosmetic.SLOT_NAMES.get(cosmetic.slot, cosmetic.slot)],
-			14, cosmetic.rarity_color()))
+	col.add_child(_text("%s · %s" % [cosmetic.rarity_name(), _kind(cosmetic)], 14, cosmetic.rarity_color()))
 	var action := Button.new()
 	action.custom_minimum_size.y = 36
-	if owned:
+	if owned and cosmetic.is_emote():
+		var on_wheel := CosmeticProgress.get_emote_wheel().has(cosmetic.id)
+		action.text = "Auf dem Rad ✓" if on_wheel else "Aufs Emote-Rad"
+		action.disabled = on_wheel
+		action.pressed.connect(_put_on_wheel.bind(cosmetic))
+	elif owned:
 		var worn: bool = CosmeticProgress.get_equipped().get(cosmetic.slot, "") == cosmetic.id
 		action.text = "Angezogen ✓" if worn else "Anziehen"
 		action.disabled = worn
@@ -194,10 +201,17 @@ func _make_card(cosmetic: Cosmetic, price: int, owned: bool, big: bool) -> Butto
 	return card
 
 
-## Anprobieren: Stück an der großen Figur zeigen.
-func _select(cosmetic: Cosmetic) -> void:
+## Art des Stücks für die Karte, z. B. „Haare & Hüte“ oder „Emote“.
+func _kind(item: Unlockable) -> String:
+	return "Emote" if item.is_emote() else Cosmetic.SLOT_NAMES.get(item.slot, item.slot)
+
+
+## Anprobieren: Stück an der großen Figur zeigen, ein Emote vorführen.
+func _select(cosmetic: Unlockable) -> void:
 	_try_on = cosmetic
 	_update_preview()
+	if cosmetic.is_emote() and _preview.character:
+		_preview.character.play_emote(cosmetic)
 
 
 func _update_preview() -> void:
@@ -207,15 +221,26 @@ func _update_preview() -> void:
 	var slot := "hair"
 	_try_label.text = ""
 	if _try_on:
-		outfit[_try_on.slot] = _try_on.id
-		slot = _try_on.slot
+		if not _try_on.is_emote():
+			outfit[_try_on.slot] = _try_on.id
+			slot = _try_on.slot
 		var owned := CosmeticProgress.is_unlocked(_try_on)
 		_try_label.text = ("%s – %s" % [_try_on.title, _try_on.description]) if owned \
 				else "Anprobe: %s – %s" % [_try_on.title, _try_on.description]
 	_preview.show_outfit(outfit, slot)
 
 
-func _wear(cosmetic: Cosmetic) -> void:
+## Gekauftes Emote auf den ersten freien Platz des Rads legen (belegt wird es im Spind).
+func _put_on_wheel(emote: Unlockable) -> void:
+	if CosmeticProgress.add_to_wheel(emote.id):
+		_status.text = "%s liegt jetzt auf deinem Emote-Rad." % emote.title
+		_status.modulate = GREEN
+	else:
+		_error("Dein Emote-Rad ist voll. Mach im Spind unter „Emotes“ einen Platz frei.")
+	_load.call_deferred()
+
+
+func _wear(cosmetic: Unlockable) -> void:
 	CosmeticProgress.equip(cosmetic.slot, cosmetic.id)
 	_try_on = cosmetic
 	_status.text = "%s angezogen." % cosmetic.title
@@ -223,7 +248,7 @@ func _wear(cosmetic: Cosmetic) -> void:
 	_load.call_deferred()
 
 
-func _buy(cosmetic: Cosmetic, price: int) -> void:
+func _buy(cosmetic: Unlockable, price: int) -> void:
 	if _busy:
 		return
 	_select(cosmetic)
@@ -243,7 +268,9 @@ func _buy(cosmetic: Cosmetic, price: int) -> void:
 			_load()
 		return
 	_show_offer(r.data)
-	_status.text = "%s gehört jetzt dir! Mit „Anziehen“ trägst du es." % cosmetic.title
+	NetworkManager.request_unlock_refresh() # der Spielserver prüft Emotes: Neues gleich bekannt machen
+	_status.text = ("%s gehört jetzt dir! Ist auf deinem Emote-Rad Platz, liegt es schon darauf." if cosmetic.is_emote()
+			else "%s gehört jetzt dir! Mit „Anziehen“ trägst du es.") % cosmetic.title
 	_status.modulate = GREEN
 
 

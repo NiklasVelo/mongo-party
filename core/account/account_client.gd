@@ -115,6 +115,15 @@ func set_equipped(ids: Dictionary) -> Dictionary:
 	return r
 
 
+## Belegung des Emote-Rads speichern (Kennung oder "" je Platz, [] = von selbst). Der Dienst nimmt nur
+## freigeschaltete Emotes und antwortet mit der gültigen Belegung.
+func set_emote_wheel(wheel: Array) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_PUT, "/v1/me/emotes", {"wheel": wheel})
+	if r.ok and r.data.get("emote_wheel") is Array:
+		progress["emote_wheel"] = r.data["emote_wheel"]
+	return r
+
+
 ## Shop (Etappe 7): Angebot { coins, items: [{id, name, slot, rarity, price, owned}] }.
 func shop() -> Dictionary:
 	return await _request(HTTPClient.METHOD_GET, "/v1/shop")

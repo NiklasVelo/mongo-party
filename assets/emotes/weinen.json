@@ -1,6 +1,10 @@
 {
 	"name": "Weinen",
 	"order": 50,
+	"description": "Wenn es wieder nur der letzte Platz war.",
+	"rarity": "common",
+	"source": "start",
+	"unlock": {"type": "start"},
 	"text": "Buhuhuuu!",
 	"duration": 3,
 	"cycle": 0.5,

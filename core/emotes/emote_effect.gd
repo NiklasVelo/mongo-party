@@ -1,11 +1,13 @@
 extends CPUParticles3D
 ## Teilchen zu einem Emote: "tears" (Tränen), "confetti", "pee" (Strahl), "poop" (Schweißtropfen,
 ## dann ein Haufen, siehe emote_heap.gd) oder "cigarette" (Rauch aus dem Mund; Zigarette, Feuerzeug
-## und Kippe in emote_cigarette.gd und emote_butt.gd). Nur Optik.
+## und Kippe in emote_cigarette.gd und emote_butt.gd) oder "demon_shot" (Stichflamme aus dem Mund; Glas
+## und Zeitplan in emote_demon_shot.gd). Nur Optik.
 ## Material wie in shader_warmup.gd (unshaded, Vertex-Farbe), also ohne Ruckler beim ersten Mal.
 
 const EmoteHeap := preload("res://core/emotes/emote_heap.gd")
 const EmoteCigarette := preload("res://core/emotes/emote_cigarette.gd")
+const EmoteDemonShot := preload("res://core/emotes/emote_demon_shot.gd")
 ## "poop": So lange nach dem Start des Emotes liegt der Haufen (Figur hockt da am tiefsten).
 const HEAP_AT := 3.0
 
@@ -15,6 +17,8 @@ var _sound: AudioStreamPlayer3D
 var _kind := ""
 ## "cigarette": Zigarette, Feuerzeug, Kippe und Zeitplan
 var _cigarette: EmoteCigarette
+## "demon_shot": Glas und Zeitplan
+var _demon_shot: EmoteDemonShot
 var _time := 0.0
 
 
@@ -39,6 +43,9 @@ func _ready() -> void:
 	if _kind == "cigarette" and get_parent() is Node3D:
 		_cigarette = EmoteCigarette.new()
 		_cigarette.setup(get_parent(), self, _material)
+	if _kind == "demon_shot" and get_parent() is Node3D:
+		_demon_shot = EmoteDemonShot.new()
+		_demon_shot.setup(get_parent(), self, _material)
 	# Plätschern für alle in der Nähe (jeder Client spielt das Emote selbst ab)
 	# (Sfx per load: tools/emote_test.gd läuft ohne Autoloads und darf Sfx nicht mitkompilieren.)
 	# Am Elternknoten (der Figur), nicht an den Teilchen: Die Kinder hier sind nur Teilchen.
@@ -58,12 +65,17 @@ func _process(delta: float) -> void:
 	if _cigarette:
 		_time += delta
 		_cigarette.update(_time)
+	if _demon_shot:
+		_time += delta
+		_demon_shot.update(_time)
 
 
 func _build(kind: String) -> Mesh:
 	local_coords = false
 	if kind == "cigarette":
 		return _build_exhale()
+	if kind == "demon_shot":
+		return _build_fire()
 	if kind == "tears":
 		# Zwei Fontänen aus den Augen
 		position = Vector3(0, 1.67, -0.32)
@@ -122,6 +134,37 @@ func _build(kind: String) -> Mesh:
 
 ## Gelber Strahl im Bogen nach vorn. Die Tropfen leben genau bis zum Boden (Füße der Figur,
 ## flacher Boden angenommen); dort spritzt es und eine Pfütze wächst.
+## "demon_shot": rote Stichflamme aus dem Mund, schräg nach vorn oben; erst an, wenn
+## EmoteDemonShot.update es sagt (FIRE_FROM bis FIRE_TO).
+func _build_fire() -> Mesh:
+	emitting = false
+	position = EmoteDemonShot.MOUTH
+	amount = 48
+	lifetime = 0.55
+	direction = Vector3(0, 0.45, -1)
+	spread = 16.0
+	initial_velocity_min = 2.4
+	initial_velocity_max = 3.6
+	gravity = Vector3(0, 2.5, 0)
+	damping_min = 1.5
+	damping_max = 2.5
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([EmoteDemonShot.FIRE_HOT, EmoteDemonShot.FIRE_RED, Color(0.25, 0.02, 0.03)])
+	ramp.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	color_ramp = ramp
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.4))
+	grow.add_point(Vector2(0.4, 1.0))
+	grow.add_point(Vector2(1.0, 0.2))
+	scale_amount_curve = grow
+	var puff := SphereMesh.new()
+	puff.radius = 0.06
+	puff.height = 0.12
+	puff.radial_segments = 6
+	puff.rings = 3
+	return puff
+
+
 func _build_pee() -> Mesh:
 	const START := Vector3(0, 0.68, -0.2)
 	const SPEED := 2.6
@@ -246,6 +289,9 @@ func fade_out() -> void:
 	if _cigarette:
 		_cigarette.clear()
 		_cigarette = null
+	if _demon_shot:
+		_demon_shot.clear()
+		_demon_shot = null
 	if _sound:
 		_sound.stop()
 		_sound.queue_free()

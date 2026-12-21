@@ -430,6 +430,18 @@ func is_emoting() -> bool:
 	return _emote != null
 
 
+## Nur für Vorschaubilder (ui/cosmetic_thumbs.gd): Haltung des Emotes nach time Sekunden, sofort und ohne
+## Ruf und Effekte. Danach den Knoten anhalten (process_mode), sonst läuft das Emote weiter.
+func hold_emote_pose(emote: Emote, time: float) -> void:
+	stop_emote()
+	if emote == null:
+		return
+	_emote = emote
+	_emote_pose = true
+	_emote_time = clampf(time, 0.0, emote.duration - 0.01) - 1.0
+	_process(1.0) # zählt 1 s dazu, die Überblendung ist damit fertig
+
+
 ## Werte des Emotes für ein Körperteil: Arme und Beine [vor, seitlich nach außen].
 func _emote_limb(joint: String, side: float) -> Vector2:
 	var v := _emote.sample(joint, _emote_time)

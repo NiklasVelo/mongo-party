@@ -1,0 +1,31 @@
+{
+	"name": "Femme Soule",
+	"description": "Pinke Mähne, gebogene Hörner. Die Wirtin der Höllenbar schenkt immer nach, ob du willst oder nicht.",
+	"slot": "hair",
+	"rarity": "legendary",
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 1200,
+	"with_crown": true,
+	"parts": [
+		{"shape": "box", "color": "#ff5fae", "pos": [0, 0.275, 0.0], "size": [0.58, 0.13, 0.54]},
+		{"shape": "box", "color": "#ff5fae", "pos": [0, 0.365, 0.01], "size": [0.5, 0.06, 0.46], "taper": 0.85},
+		{"shape": "box", "color": "#ff5fae", "pos": [0.285, 0.08, 0.06], "size": [0.07, 0.4, 0.42], "mirror": true},
+		{"shape": "box", "color": "#ff5fae", "pos": [0, 0.22, -0.27], "rot": [180, 0, 0], "size": [0.2, 0.2, 0.07], "taper": 0.25},
+		{"shape": "box", "color": "#ff5fae", "pos": [0.16, 0.23, -0.27], "rot": [180, 0, -8], "size": [0.17, 0.17, 0.07], "taper": 0.25},
+		{"shape": "box", "color": "#ff5fae", "pos": [-0.16, 0.23, -0.27], "rot": [180, 0, 8], "size": [0.17, 0.17, 0.07], "taper": 0.25},
+		{"shape": "box", "color": "#ffa3d1", "pos": [0.05, 0.3, -0.25], "rot": [0, 0, -10], "size": [0.14, 0.03, 0.04], "outline": false},
+		{"shape": "tube", "color": "#ff5fae", "points": [[0.28, 0.25, -0.2], [0.31, 0.02, -0.24], [0.3, -0.3, -0.22], [0.27, -0.5, -0.19]], "radii": [0.05, 0.065, 0.055, 0.01], "color2": "#d23d8c", "mirror": true},
+		{"shape": "tube", "color": "#b3203a", "points": [[0.15, 0.3, -0.05], [0.22, 0.46, -0.04], [0.33, 0.56, 0.05], [0.43, 0.53, 0.18], [0.45, 0.42, 0.27]], "radii": [0.065, 0.058, 0.046, 0.03, 0.005], "color2": "#1d0d12", "mirror": true},
+		{"shape": "ring", "color": "#2a0f18", "pos": [0.19, 0.39, -0.045], "rot": [0, 0, -38], "radius": 0.052, "thickness": 0.016, "mirror": true, "outline": false},
+		{"shape": "ball", "color": "#ff2a3c", "pos": [0, 0.29, -0.295], "size": [0.05, 0.05, 0.03], "outline": false}
+	],
+	"groups": [
+		{ "pivot": [0, 0.2, 0.26], "swing": 0.5, "parts": [
+			{"shape": "box", "color": "#ff5fae", "pos": [0, -0.05, 0.26], "size": [0.6, 0.6, 0.1]},
+			{"shape": "box", "color": "#ff5fae", "pos": [0, -0.55, 0.28], "rot": [180, 0, 0], "size": [0.56, 0.42, 0.09], "taper": 0.55},
+			{"shape": "tube", "color": "#d23d8c", "points": [[0.18, 0.1, 0.315], [0.2, -0.3, 0.325], [0.15, -0.7, 0.32]], "radii": [0.025, 0.03, 0.005], "outline": false},
+			{"shape": "tube", "color": "#ffa3d1", "points": [[-0.12, 0.12, 0.315], [-0.15, -0.3, 0.325], [-0.1, -0.68, 0.32]], "radii": [0.02, 0.025, 0.004], "outline": false}
+		] }
+	]
+}

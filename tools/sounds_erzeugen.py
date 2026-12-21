@@ -861,6 +861,28 @@ def feuerzeug():
     return buf
 
 
+# --- Emote „Demon Shot“ (core/emotes/emote_demon_shot.gd) ------------------------------------
+
+def demon_shot():
+    """Emote „Demon Shot“: Anstoßen (helles Glas-Ping), zwei Schlucke (tiefes „Gluck“), das leere Glas
+    knallt weg, dann faucht eine Stichflamme mit Knistern und ein tiefes, dämonisches Grollen. Eigene
+    Synthese, keine Aufnahme. Zeiten passen zu DemonShot (TOAST_AT, GULPS, SLAM_AT) und demon_shot.json."""
+    buf = silence(3.1)
+    mix(buf, 0.9, bell(2350, 0.9, 0.25, ((1, 1.0), (2.76, 0.4), (5.4, 0.2))), 0.55)   # Ping
+    for at in (1.47, 1.66):                                                       # Schlucke
+        mix(buf, at, sweep(190, 120, 0.13, 0.06, 0.4), 0.7)
+        mix(buf, at, shape(bandpass(noise(0.1), 420, 2.5), 0.004, 0.03), 0.5)
+    mix(buf, 1.9, thud(160, 0.05, 0.3), 1.0)                                      # Glas weg
+    mix(buf, 1.9, click(3800, 0.01, 0.06), 0.5)
+    flame = whoosh(0.75, 500, 2400, 0.8)                                          # Stichflamme
+    mix(buf, 1.95, flame, 2.6)
+    for _ in range(16):
+        mix(buf, random.uniform(1.98, 2.6), click(random.uniform(1500, 4000), 0.004, 0.03), random.uniform(0.2, 0.5))
+    growl = sweep(110, 55, 0.9, 0.5, 0.6, vibrato=0.08)                            # Grollen
+    mix(buf, 2.0, lowpass(growl, 700), 0.9)
+    return buf
+
+
 SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
@@ -868,8 +890,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 

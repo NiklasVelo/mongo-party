@@ -111,7 +111,7 @@ automatisch ein Release** an alle Spieler.
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
 | Kosmetik (Hüte, Haare, Masken, Bärte, Kleidung, Schuhe, Autos, Flugzeuge) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
 | Battle Pass (40 Stufen, EP, Mongo-Münzen; gespeichert auf dem Server) | `core/battle_pass/battle_pass.gd`, Fenster `ui/battle_pass_panel.gd`, **Anleitung: [`docs/battle_pass.md`](docs/battle_pass.md)** |
-| Emotes (Winken, Tanzen …) | `assets/emotes/<id>.json`, Code in `core/emotes/`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
+| Emotes (Winken, Tanzen …), freischaltbar mit Seltenheit wie Kosmetik, Rad im Spind belegen | `assets/emotes/<id>.json`, Code in `core/emotes/`, gemeinsam mit Kosmetik `core/unlockable.gd`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
 | Vorschauvideos vom Server (Cache, Download, Dienst, Rendern) | `core/preview_videos.gd` (Autoload `PreviewVideos`), `tools/render_preview.sh`, `tools/vorschau_veroeffentlichen.sh`, **Anleitung: [`docs/release.md`](docs/release.md#vorschauvideos-vom-server)** |
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
 | Helden für Mongo Fighters (eine Datei je Held) | `minigames/mongo_fighters/heroes/<id>.tres`, **Anleitung: [`docs/mongo_fighters.md`](docs/mongo_fighters.md)** |
@@ -148,6 +148,7 @@ Wichtige Muster:
   `docs/kosmetik.md`, dann `tools/kosmetik_pruefen.py --bild …` und das Bild ansehen.
 - Neues Emote (auch aus einem Wunsch-Prompt): eine JSON-Datei nach `docs/emotes.md`, dann
   `tools/emotes_pruefen.py --bild …` und das Bild ansehen. Die Tasten T und 1 bis 8 gehören den Emotes.
+  Jedes Emote braucht `rarity`, `source` und `unlock` wie Kosmetik (nie Battle Pass); Kennungen nie umbenennen.
 - Neue Figuren immer mit `setup_for_player()` einrichten, dann tragen sie auch ihre Kosmetik und
   machen Emotes mit.
 - Neues Minispiel: Anleitung „Ein neues Minispiel hinzufügen“ in `docs/entwicklung.md`. Danach

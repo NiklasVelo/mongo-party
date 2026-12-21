@@ -1,6 +1,10 @@
 {
 	"name": "Winken",
 	"order": 10,
+	"description": "Hallo sagen geht immer.",
+	"rarity": "common",
+	"source": "start",
+	"unlock": {"type": "start"},
 	"text": "Huhu!",
 	"duration": 2.4,
 	"cycle": 0.6,

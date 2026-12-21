@@ -1,7 +1,8 @@
 #!/bin/bash
 # Konto-Dienst auf dem Server ausrollen oder aktualisieren (als normaler Benutzer, ohne sudo).
 #   account_service/deploy/deploy.sh [REF]      REF: Git-Stand, Standard origin/dev (ab Release 3.0.0: neuester Tag v*)
-# Eigener, schlanker Checkout in ~/mongo-konten/app (nur account_service/ und assets/kosmetik/),
+# Eigener, schlanker Checkout in ~/mongo-konten/app (nur account_service/, assets/kosmetik/, assets/emotes/
+# und assets/battle_pass.json),
 # getrennt vom Arbeitsordner. Reihenfolge beim Release: erst dieses Skript, dann das Spiel (docs/release.md).
 set -euo pipefail
 REF="${1:-origin/dev}"
@@ -12,8 +13,9 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
 if [ ! -d "$APP/.git" ]; then
 	git clone --filter=blob:none --no-checkout "$REPO" "$APP"
-	git -C "$APP" sparse-checkout set --no-cone /account_service/ /assets/kosmetik/ /assets/battle_pass.json
 fi
+# Bei jedem Lauf: Ältere Checkouts kannten assets/emotes/ noch nicht (Emotes sind seit Daten-Version 2 freischaltbar).
+git -C "$APP" sparse-checkout set --no-cone /account_service/ /assets/kosmetik/ /assets/emotes/ /assets/battle_pass.json
 git -C "$APP" fetch --quiet --force --tags origin  # --force: der Tag dev-experimental wandert
 git -C "$APP" checkout --quiet --detach "$REF"
 echo "Stand: $(git -C "$APP" log --oneline -1)"

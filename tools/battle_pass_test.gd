@@ -146,7 +146,7 @@ func _test_advance() -> void:
 	# Wollmütze nur über den Pass, nicht über Runden
 	var rounds_only := Stats.normalize(null)
 	rounds_only["counts"]["rounds"] = 1000
-	_check(not Stats.collect_unlocks(rounds_only).any(func(c: Cosmetic) -> bool: return c.id.begins_with("wollmuetze")),
+	_check(not Stats.collect_unlocks(rounds_only).any(func(c: RefCounted) -> bool: return c.id.begins_with("wollmuetze")),
 			"Wollmütze ohne Pass frei")
 	_check(str(BattlePass.fresh_tiers(["zylinder", "battle_pass:12", "battle_pass:x", 5])) == str([12]), "fresh_tiers")
 

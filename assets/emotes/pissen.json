@@ -1,6 +1,11 @@
 {
 	"name": "Pissen",
 	"order": 110,
+	"description": "Wenn man mal muss, muss man.",
+	"rarity": "epic",
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 600,
 	"text": "Ahhh ...",
 	"duration": 5,
 	"cycle": 2.5,

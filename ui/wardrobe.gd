@@ -3,6 +3,9 @@ extends CenterContainer
 ## im Kart, bei den Flugzeugen im Flieger), rechts die Stücke nach Platz als Karten. Oben alles, was man hat (farbig, Angezogenes mit
 ## Rahmen und Häkchen), darunter das Gesperrte (grau, mit Schloss, Bedingung und Fortschritt).
 ## Freies wird beim Klick angelegt, Gesperrtes nur anprobiert.
+## Reiter „Emotes“: oben das eigene Emote-Rad (16 Plätze, zwei Seiten), darunter die Emotes als Karten.
+## Ein Klick auf ein Emote führt es an der Figur vor und legt es (wenn freigeschaltet) auf den gewählten
+## Platz des Rads. Gespeichert wird im Konto (CosmeticProgress.set_emote_wheel).
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -11,6 +14,13 @@ const Kart := preload("res://minigames/kartrennen/kart.gd")
 const Biplane := preload("res://minigames/flieger/biplane.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 const PreviewFraming := preload("res://ui/preview_framing.gd")
+const Unlockable := preload("res://core/unlockable.gd")
+const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
+const Emote := preload("res://core/emotes/emote.gd")
+const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
+## Reiter der Emotes (kein Kosmetik-Platz)
+const EMOTE_TAB := "emote"
+const WHEEL_PER_ROW := 8
 
 const COLUMNS := 3
 const CARD_SIZE := Vector2(206, 172)
@@ -51,6 +61,11 @@ var _thumbs: CosmeticThumbs
 var _hint_label: Label
 var _time := 0.0
 var _turned := false # Spieler hat selbst gedreht: nicht mehr von allein schwenken
+## Emote-Reiter: das Rad zum Belegen, der gewählte Platz und das zuletzt vorgeführte Emote
+var _wheel_box: VBoxContainer
+var _wheel_buttons: Array[Button] = []
+var _wheel_slot := 0
+var _shown_emote: Emote = null
 
 
 func _ready() -> void:
@@ -96,7 +111,7 @@ func _ready() -> void:
 	tabs.add_theme_constant_override("separation", 8)
 	right.add_child(tabs)
 	var group := ButtonGroup.new()
-	for slot in Cosmetic.SLOTS:
+	for slot: String in Cosmetic.SLOTS + [EMOTE_TAB]:
 		var tab := Button.new()
 		_tabs[slot] = tab
 		tab.toggle_mode = true
@@ -104,10 +119,12 @@ func _ready() -> void:
 		tab.button_pressed = slot == _slot
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(_show_slot.bind(slot))
+		tab.add_theme_font_size_override("font_size", 14) # acht Reiter passen sonst nicht in 1280 px
 		tabs.add_child(tab)
-	_scroll = ScrollContainer.new()
 	# Platz für drei Karten, Abstände und die Bildlaufleiste
 	var list_width := COLUMNS * (CARD_SIZE.x + 8.0) + 16.0
+	_build_wheel_editor(right, list_width)
+	_scroll = ScrollContainer.new()
 	_scroll.custom_minimum_size = Vector2(list_width, 470 if embedded else 420)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right.add_child(_scroll)
@@ -316,6 +333,7 @@ func try_on(cosmetic: Cosmetic) -> void:
 func _show_slot(slot: String) -> void:
 	_slot = slot
 	_try_on = null
+	_shown_emote = null
 	_scroll.scroll_vertical = 0
 	_refresh()
 
@@ -325,6 +343,10 @@ func _refresh() -> void:
 	var owned: Array[Cosmetic] = []
 	var locked: Array[Cosmetic] = []
 	for slot: String in _tabs:
+		if slot == EMOTE_TAB:
+			var emotes := EmoteRegistry.all()
+			_tabs[slot].text = "Emotes  %d/%d" % [emotes.filter(CosmeticProgress.is_unlocked).size(), emotes.size()]
+			continue
 		var pieces := CosmeticRegistry.all().filter(func(c: Cosmetic) -> bool: return c.slot == slot)
 		var unlocked := pieces.filter(CosmeticProgress.is_unlocked)
 		_tabs[slot].text = "%s  %d/%d" % [Cosmetic.SLOT_NAMES[slot], unlocked.size(), pieces.size()]
@@ -340,6 +362,12 @@ func _refresh() -> void:
 	_count_bar.max_value = CosmeticRegistry.all().size()
 	_count_bar.value = CosmeticProgress.unlocked_count()
 	_thumbs.clear_queue()
+	_wheel_box.visible = _slot == EMOTE_TAB
+	if not embedded: # als Fenster: Das Rad nimmt der Liste Höhe weg, sonst passt es nicht in 720 px
+		_scroll.custom_minimum_size.y = 290 if _wheel_box.visible else 420
+	if _slot == EMOTE_TAB:
+		_refresh_emotes(equipped)
+		return
 	var current: String = equipped.get(_slot, "")
 	var have: Array[Button] = [_make_card(null, current == "", true)]
 	for cosmetic in owned:
@@ -385,8 +413,8 @@ func _frame_camera() -> void:
 		PreviewFraming.frame(_camera, PreviewFraming.FIGURE, -0.1, aspect)
 
 
-## Fortschritt einer gesperrten Kosmetik, 0 bis 1.
-func _share(cosmetic: Cosmetic) -> float:
+## Fortschritt einer gesperrten Kosmetik oder eines Emotes, 0 bis 1.
+func _share(cosmetic: Unlockable) -> float:
 	var state := CosmeticProgress.get_progress(cosmetic)
 	return float(state[0]) / state[1]
 
@@ -461,12 +489,12 @@ func _add_section(text: String, color: Color) -> GridContainer:
 
 ## Karte eines Stücks; null = „Nichts“ (bei den Autos das Standard-Kart, bei den Flugzeugen der
 ## Standard-Doppeldecker).
-func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
+func _make_card(cosmetic: Unlockable, worn: bool, unlocked: bool) -> Button:
 	var id := cosmetic.id if cosmetic else ""
 	var standard_kart := cosmetic == null and _slot == Cosmetic.KART_SLOT
 	var standard_plane := cosmetic == null and _slot == Cosmetic.PLANE_SLOT
 	var standard := standard_kart or standard_plane
-	var trying := cosmetic != null and cosmetic == _try_on
+	var trying := cosmetic != null and (cosmetic == _try_on or cosmetic == _shown_emote)
 	var card := Button.new()
 	card.set_meta(&"cosmetic_id", id)
 	card.custom_minimum_size = CARD_SIZE
@@ -502,13 +530,16 @@ func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 	lines.add_child(picture)
 	if cosmetic or standard:
 		_thumbs.fill(picture, cosmetic, not unlocked, _slot)
+	var place := _wheel_place(cosmetic)
 	var title := _label(cosmetic.title if cosmetic
 			else ("Standard-Kart" if standard_kart else "Doppeldecker" if standard_plane else "Nichts"), 16, Color.WHITE if unlocked else GRAY)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lines.add_child(title)
 	if unlocked:
-		lines.add_child(_label("Angezogen" if worn else ("Ganz ohne" if cosmetic == null and not standard else "Freigeschaltet"),
-				13, GREEN if worn else Color(0.78, 0.76, 0.95)))
+		var state_text := "Angezogen" if worn else ("Ganz ohne" if cosmetic == null and not standard else "Freigeschaltet")
+		if cosmetic and cosmetic.is_emote():
+			state_text = "Auf dem Rad: Platz %d" % (place + 1) if place >= 0 else "Nicht auf dem Rad"
+		lines.add_child(_label(state_text, 13, GREEN if worn or place >= 0 else Color(0.78, 0.76, 0.95)))
 	else:
 		var condition := _label(_unlock_text(cosmetic), 13, AMBER if trying else Color(0.78, 0.78, 0.8))
 		condition.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -542,7 +573,7 @@ func _make_card(cosmetic: Cosmetic, worn: bool, unlocked: bool) -> Button:
 
 
 ## Bedingung; liegt das Stück schon im Battle Pass bereit, der Hinweis darauf.
-func _unlock_text(cosmetic: Cosmetic) -> String:
+func _unlock_text(cosmetic: Unlockable) -> String:
 	return "Im Battle Pass abholen" if CosmeticProgress.is_unclaimed(cosmetic) else cosmetic.unlock_text()
 
 
@@ -583,6 +614,9 @@ class Badge:
 
 
 func _on_pressed(id: String) -> void:
+	if _slot == EMOTE_TAB:
+		_on_emote_pressed(id)
+		return
 	var cosmetic := CosmeticRegistry.get_cosmetic(id) if id != "" else null
 	if cosmetic and not CosmeticProgress.is_unlocked(cosmetic):
 		_try_on = cosmetic
@@ -602,3 +636,143 @@ func _unhandled_input(event: InputEvent) -> void:
 func _close() -> void:
 	closed.emit()
 	queue_free()
+
+
+# --- Emotes ------------------------------------------------------------------------------
+
+## Das Rad zum Belegen: zwei Reihen (Seiten) zu je acht Plätzen, dazu „Platz leeren“ und „Wie am Anfang“.
+func _build_wheel_editor(parent: Control, width: float) -> void:
+	_wheel_box = VBoxContainer.new()
+	_wheel_box.add_theme_constant_override("separation", 4)
+	_wheel_box.custom_minimum_size.x = width
+	_wheel_box.visible = false
+	parent.add_child(_wheel_box)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_wheel_box.add_child(head)
+	var title := _label("Dein Emote-Rad (Seite 1 auf den Tasten 1 bis 8, Seite 2 per Mausrad)", 14, Color(0.85, 0.85, 0.95))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.clip_text = true
+	head.add_child(title)
+	for action: Array in [["Platz leeren", _clear_wheel_slot], ["Wie am Anfang", _reset_wheel]]:
+		var button := Button.new()
+		button.text = action[0]
+		button.focus_mode = Control.FOCUS_NONE
+		button.add_theme_font_size_override("font_size", 13)
+		button.pressed.connect(action[1])
+		head.add_child(button)
+	for row in CosmeticStats.WHEEL_SLOTS / WHEEL_PER_ROW:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 4)
+		_wheel_box.add_child(line)
+		for i in WHEEL_PER_ROW:
+			var button := Button.new()
+			button.custom_minimum_size = Vector2((width - 4 * (WHEEL_PER_ROW - 1)) / WHEEL_PER_ROW, 46)
+			button.clip_text = true
+			button.focus_mode = Control.FOCUS_NONE
+			button.add_theme_font_size_override("font_size", 12)
+			button.pressed.connect(_pick_wheel_slot.bind(row * WHEEL_PER_ROW + i))
+			line.add_child(button)
+			_wheel_buttons.append(button)
+
+
+func _refresh_emotes(equipped: Dictionary) -> void:
+	var wheel := CosmeticProgress.get_emote_wheel()
+	for i in _wheel_buttons.size():
+		var emote := EmoteRegistry.get_emote(wheel[i])
+		var button := _wheel_buttons[i]
+		button.text = "%s\n%s" % [str(i + 1) if i < WHEEL_PER_ROW else "S2", emote.title if emote else "–"]
+		button.tooltip_text = "Platz %d: %s" % [i + 1, emote.title if emote else "leer"]
+		var back := Color(0.25, 0.22, 0.43) if emote else Color(0.1, 0.1, 0.13)
+		var border := AMBER if i == _wheel_slot else (Color(0.52, 0.46, 0.88) if emote else Color(0.3, 0.3, 0.34))
+		for state in ["normal", "hover", "pressed"]:
+			button.add_theme_stylebox_override(state, _card_style(back.lightened(0.0 if state == "normal" else 0.07),
+					border, 3 if i == _wheel_slot else 1))
+		button.add_theme_color_override("font_color", Color.WHITE if emote else GRAY)
+	var owned: Array[Unlockable] = []
+	var locked: Array[Unlockable] = []
+	for emote in EmoteRegistry.all():
+		(owned if CosmeticProgress.is_unlocked(emote) else locked).append(emote)
+	locked.sort_custom(func(a: Unlockable, b: Unlockable) -> bool:
+		var share_a := _share(a)
+		var share_b := _share(b)
+		return share_a > share_b if share_a != share_b else a.title.naturalnocasecmp_to(b.title) < 0)
+	var have: Array[Button] = []
+	for emote in owned:
+		have.append(_make_card(emote, false, true))
+	var missing: Array[Button] = []
+	for emote in locked:
+		missing.append(_make_card(emote, false, false))
+	_show_cards(have, missing)
+	_try_label.visible = _shown_emote != null and not CosmeticProgress.is_unlocked(_shown_emote)
+	if _shown_emote and not CosmeticProgress.is_unlocked(_shown_emote):
+		_hint_label.text = "Vorschau, noch gesperrt: %s. %s" % [_shown_emote.unlock_text(), _shown_emote.description]
+	elif _shown_emote:
+		_hint_label.text = "%s: %s" % [_shown_emote.title, _shown_emote.description]
+	else:
+		_hint_label.text = "Wähle oben einen Platz und klick dann auf ein Emote, um es dorthin zu legen. " \
+				+ "Gesperrte Emotes kannst du dir vorführen lassen."
+	_character.set_cosmetics(equipped)
+	_character.visible = true
+	_kart.visible = false
+	_plane.visible = false
+	_frame_camera() # ganze Figur samt Sockel
+
+
+## Platz des Emotes auf dem Rad, -1 = nicht darauf (oder keine Emote-Karte).
+func _wheel_place(item: Unlockable) -> int:
+	if item == null or not item.is_emote():
+		return -1
+	return CosmeticProgress.get_emote_wheel().find(item.id)
+
+
+func _pick_wheel_slot(index: int) -> void:
+	_wheel_slot = index
+	var emote := EmoteRegistry.get_emote(CosmeticProgress.get_emote_wheel()[index])
+	if emote:
+		_shown_emote = emote
+		_character.play_emote(emote)
+	_refresh()
+
+
+func _clear_wheel_slot() -> void:
+	var wheel := CosmeticProgress.get_emote_wheel()
+	wheel[_wheel_slot] = ""
+	CosmeticProgress.set_emote_wheel.call_deferred(wheel)
+	_refresh.call_deferred()
+
+
+func _reset_wheel() -> void:
+	CosmeticProgress.set_emote_wheel.call_deferred([])
+	_refresh.call_deferred()
+
+
+## Emote vorführen; freigeschaltet: auf den gewählten Platz legen (lag es schon woanders, tauschen die
+## beiden Plätze), danach ist der nächste Platz gewählt.
+func _on_emote_pressed(id: String) -> void:
+	var emote := EmoteRegistry.get_emote(id)
+	if emote == null:
+		return
+	_shown_emote = emote
+	_character.play_emote(emote)
+	if CosmeticProgress.is_unlocked(emote):
+		var wheel := CosmeticProgress.get_emote_wheel()
+		var before := wheel.find(id)
+		if before != _wheel_slot:
+			if before >= 0:
+				wheel[before] = wheel[_wheel_slot]
+			wheel[_wheel_slot] = id
+			_wheel_slot = (_wheel_slot + 1) % wheel.size()
+			# Aufgeschoben: _refresh ändert die Liste, in der dieser Knopf gerade steckt
+			CosmeticProgress.set_emote_wheel.call_deferred(wheel)
+	_refresh.call_deferred()
+
+
+## Von außen (Shop): Emote-Reiter öffnen und das Emote vorführen.
+func show_emote(emote: Emote) -> void:
+	for slot: String in _tabs:
+		_tabs[slot].button_pressed = slot == EMOTE_TAB
+	_show_slot(EMOTE_TAB)
+	_shown_emote = emote
+	_character.play_emote(emote)
+	_refresh()

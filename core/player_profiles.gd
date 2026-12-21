@@ -10,6 +10,9 @@ const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const AccountReporter := preload("res://core/account/account_reporter.gd")
+const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
+## Frühestens nach so vielen ms fragt der Server noch einmal beim Dienst nach, was jemand freigeschaltet hat.
+const REFRESH_PAUSE := 5000
 
 ## Client: Der Server meldet, ob er offiziell ist. Inoffizielle Server (Host-Modus, fremde Server)
 ## zählen nichts; die Lobby zeigt dann einen Hinweis.
@@ -24,6 +27,8 @@ var _match_rounds: Dictionary = {}
 var _round_started := -1
 ## Peer-ID -> { unlocked, equipped } vom Dienst (Ticket bzw. /v1/server/worn)
 var _account_info: Dictionary = {}
+## Peer-ID -> letzte Nachfrage beim Dienst (Time.get_ticks_msec), siehe server_refresh
+var _refreshed: Dictionary = {}
 ## Meldet an den Dienst (nur offizielle Server)
 var _reporter: AccountReporter
 ## Eindeutiger Teil der round_key (Server-Start), damit Runden verschiedener Starts nie gleich heißen
@@ -103,6 +108,36 @@ func _fetch_worn(id: int) -> void:
 		return
 	set_account_info(id, r.data)
 	NetworkManager.server_dress(id, _allowed(CosmeticRegistry.sanitize(r.data.get("equipped")), _account_data(id)))
+
+
+## Der Spieler hat etwas Neues (z. B. ein Emote gekauft oder sein Rad geändert): beim Dienst nachfragen,
+## was er freigeschaltet hat. Höchstens alle REFRESH_PAUSE ms je Spieler. Gäste haben nichts zu holen.
+func server_refresh(id: int) -> void:
+	if not _uses_account(id):
+		return
+	var now := Time.get_ticks_msec()
+	if _refreshed.has(id) and now - int(_refreshed[id]) < REFRESH_PAUSE:
+		return
+	for old: int in _refreshed.keys():
+		if not NetworkManager.players.has(old):
+			_refreshed.erase(old)
+	_refreshed[id] = now
+	_fetch_worn(id)
+
+
+## Darf der Spieler dieses Emote machen? Nur, was er freigeschaltet hat (Gäste: was jeder hat). Ist es
+## noch gesperrt, fragt der Server einmal beim Dienst nach (vielleicht gerade gekauft).
+func server_may_emote(id: int, emote_id: String) -> bool:
+	var emote := EmoteRegistry.get_emote(emote_id)
+	if emote == null:
+		return false
+	if unlocks_everything():
+		return true
+	var data := _account_data(id) if _uses_account(id) else _guest_progress(id)
+	if CosmeticStats.is_unlocked(emote, data):
+		return true
+	server_refresh(id)
+	return false
 
 
 ## Ergebnis einer Runde/Partie an den Dienst (nur offizielle Server).

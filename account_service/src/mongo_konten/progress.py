@@ -66,6 +66,14 @@ def set_equipped(conn: sqlite3.Connection, account_id: int, wanted: dict, rules:
     return data["equipped"]
 
 
+def set_emote_wheel(conn: sqlite3.Connection, account_id: int, wanted: list, rules: Rules) -> list[str]:
+    """Belegung des Emote-Rads speichern; nur freigeschaltete Emotes ([] = von selbst belegen)."""
+    data = load(conn, account_id, rules)
+    data["emote_wheel"] = stats.allowed_wheel(wanted, data, rules.catalog)
+    save(conn, account_id, data)
+    return data["emote_wheel"]
+
+
 def pass_view(data: dict, rules: Rules) -> dict:
     p = data["pass"]
     return {**p, "progress": battle_pass.progress(p["xp"], rules.cfg), **battle_pass.summary(rules.cfg)}
@@ -85,6 +93,7 @@ def _claim(conn: sqlite3.Connection, server_id: int, key: str, account_id: int, 
 def _finish(data: dict, rules: Rules) -> list[str]:
     tiers = battle_pass.advance(data, rules.cfg, rules.catalog)
     fresh = stats.collect_unlocks(data, rules.catalog)
+    stats.place_new_emotes(data, fresh, rules.catalog)
     return fresh + [f"{battle_pass.FRESH_PREFIX}{t}" for t in tiers]
 
 

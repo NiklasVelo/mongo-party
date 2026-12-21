@@ -14,12 +14,13 @@ import json, math, pathlib, re, sys
 
 sys.dont_write_bytecode = True # kein __pycache__ im Projekt
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from kosmetik_pruefen import ROOT, add, numbers, part_triangles, render, rotation, save_png
+from kosmetik_pruefen import COUNT_TYPES, RARITIES, ROOT, add, numbers, part_triangles, render, rotation, save_png
 
 FOLDER = ROOT / "assets/emotes"
 JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1}
-EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette")
-FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose"}
+EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot")
+FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose", "description", "rarity",
+             "source", "unlock", "price", "thumb"}
 MIN_HEIGHT = -0.5 # Hocke: Beine nach vorn, Hüfte tiefer
 MAX_HEIGHT = 2.0
 FRAMES = 8
@@ -54,7 +55,8 @@ def check(path):
     if "order" in data and not numbers([data["order"]]):
         errors.append("order muss eine Zahl sein")
     if data.get("effect", "") not in EFFECTS:
-        errors.append("effect muss tears, confetti, pee, poop oder cigarette sein (oder fehlen)")
+        errors.append("effect muss tears, confetti, pee, poop, cigarette oder demon_shot sein (oder fehlen)")
+    check_unlock(data, path.stem, errors)
     pose = data.get("pose")
     if not isinstance(pose, dict) or not pose:
         return data, errors + ["pose fehlt"]
@@ -72,6 +74,53 @@ def check(path):
         if joint == "height" and any(not MIN_HEIGHT <= k[1] <= MAX_HEIGHT for k in track):
             errors.append(f"height muss zwischen {MIN_HEIGHT} und {MAX_HEIGHT} m liegen")
     return data, errors
+
+
+def check_unlock(data, stem, errors):
+    """Seltenheit, Quelle und Bedingung wie bei der Kosmetik (core/unlockable.gd); Emotes gibt es nicht im
+    Battle Pass. Kennungen dürfen nicht wie eine Kosmetik heißen (gemeinsame Liste „unlocked“ im Konto)."""
+    if not isinstance(data.get("description", ""), str) or len(data.get("description", "")) > 120:
+        errors.append("description darf höchstens 120 Zeichen haben")
+    if "thumb" in data and (not numbers([data["thumb"]]) or not 0 <= data["thumb"] <= 1):
+        errors.append("thumb muss zwischen 0 und 1 liegen (Augenblick fürs Vorschaubild)")
+    if data.get("rarity") not in RARITIES:
+        errors.append(f"rarity muss eines von {', '.join(RARITIES)} sein")
+    if data.get("source") not in ("start", "shop", "earned"):
+        errors.append("source muss start, shop oder earned sein (Emotes gibt es nicht im Battle Pass)")
+    u = data.get("unlock")
+    if not isinstance(u, dict):
+        errors.append("unlock fehlt")
+    else:
+        kind, count = u.get("type"), u.get("count", 1)
+        if kind not in ("start", "win_minigame", "shop") + COUNT_TYPES or kind == "pass":
+            errors.append(f"unlock: type '{kind}' gibt es nicht")
+        if kind == "win_minigame" and u.get("minigame") not in minigame_ids():
+            errors.append(f"unlock: Minispiel '{u.get('minigame')}' gibt es nicht")
+        if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 1000:
+            errors.append("unlock: count muss eine ganze Zahl ab 1 sein")
+        for fixed in ("start", "shop"):
+            if (data.get("source") == fixed) != (kind == fixed):
+                errors.append(f"source '{data.get('source')}' passt nicht zu unlock type '{kind}'")
+        for key in set(u) - {"type", "count", "minigame"}:
+            errors.append(f"unlock: unbekanntes Feld '{key}'")
+    price = data.get("price")
+    if data.get("source") == "shop":
+        if not isinstance(price, int) or isinstance(price, bool) or not 1 <= price <= 100000:
+            errors.append("price (Mongo-Münzen, ganze Zahl ab 1) ist bei source 'shop' Pflicht")
+    elif "price" in data:
+        errors.append("price gibt es nur bei source 'shop'")
+    if (ROOT / "assets/kosmetik" / f"{stem}.json").exists():
+        errors.append("eine Kosmetik heißt schon so (Kennungen müssen über Kosmetik und Emotes eindeutig sein)")
+
+
+def minigame_ids():
+    """Kennungen der Minispiele wie in kosmetik_pruefen.py (id aus info.tres, ab [resource])."""
+    ids = set()
+    for info in ROOT.glob("minigames/*/info.tres"):
+        m = re.search(r'^id = "(.+)"', info.read_text(encoding="utf-8").split("\n[resource]", 1)[-1], re.M)
+        if m:
+            ids.add(m.group(1))
+    return ids
 
 
 def sample(data, joint, t):

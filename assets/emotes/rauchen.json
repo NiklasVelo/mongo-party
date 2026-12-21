@@ -1,6 +1,11 @@
 {
 	"name": "Rauchen",
 	"order": 130,
+	"description": "Feuerzeug, drei Züge, Kippe weg.",
+	"rarity": "epic",
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 600,
 	"text": "Erstmal eine ...",
 	"duration": 5,
 	"effect": "cigarette",

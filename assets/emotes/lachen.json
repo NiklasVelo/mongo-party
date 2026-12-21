@@ -1,6 +1,10 @@
 {
 	"name": "Lachen",
 	"order": 40,
+	"description": "Für alles, was gerade schiefging. Bei den anderen.",
+	"rarity": "common",
+	"source": "start",
+	"unlock": {"type": "start"},
 	"text": "HAHAHA!",
 	"duration": 2.8,
 	"cycle": 0.4,
