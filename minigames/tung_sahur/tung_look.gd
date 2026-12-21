@@ -31,6 +31,7 @@ static func apply(character: Character) -> void:
 	model.add_child(_make_body())
 	for path in ["ArmL/Mesh", "ArmR/Mesh"]:
 		(model.get_node(path) as Node3D).scale = Vector3(0.55, 1.0, 0.55)
+		_show_sleeves(model.get_node(path), false)
 	for path in ["LegL/Mesh", "LegR/Mesh"]:
 		(model.get_node(path) as Node3D).scale = Vector3(0.5, 1.0, 0.5)
 		_show_shoes(model.get_node(path), false)
@@ -57,6 +58,8 @@ static func revert(character: Character, original_color: Color) -> void:
 	_drop(model, NODE_BODY)
 	for path in ["ArmL/Mesh", "ArmR/Mesh", "LegL/Mesh", "LegR/Mesh"]:
 		(model.get_node(path) as Node3D).scale = Vector3.ONE
+	for path in ["ArmL/Mesh", "ArmR/Mesh"]:
+		_show_sleeves(model.get_node(path), true)
 	for path in ["LegL/Mesh", "LegR/Mesh"]:
 		_show_shoes(model.get_node(path), true)
 	var head: Node3D = model.get_node("Head")
@@ -73,6 +76,13 @@ static func _show_shoes(leg: Node, value: bool) -> void:
 	var shoes := leg.get_node_or_null("Shoes") as Node3D
 	if shoes:
 		shoes.visible = value
+
+
+## Ärmel der Kleidung (Kosmetik) am Arm zeigen oder verstecken: Der Holzklotz hat keine.
+static func _show_sleeves(arm: Node, value: bool) -> void:
+	var sleeves := arm.get_node_or_null("Sleeves") as Node3D
+	if sleeves:
+		sleeves.visible = value
 
 
 static func _drop(parent: Node, node_name: StringName) -> void:
