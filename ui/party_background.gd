@@ -39,17 +39,19 @@ var lineup_offset := Vector3.ZERO
 
 
 func _init() -> void:
+	super()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	modulate = Color(0.72, 0.72, 0.78)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Eigene Welt und MSAA setzen, bevor die SubViewport in den Baum kommt
+	viewport.own_world_3d = true
+	# In voller Auflösung reicht 2x-MSAA für den abgedunkelten Hintergrund (spart GPU-Last)
+	viewport.msaa_3d = Viewport.MSAA_2X
 
 
 func _ready() -> void:
 	super._ready()
 	_viewport = viewport
-	_viewport.own_world_3d = true
-	# In voller Auflösung reicht 2x-MSAA für den abgedunkelten Hintergrund (spart GPU-Last)
-	_viewport.msaa_3d = Viewport.MSAA_2X
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_rng.seed = 4242
 	var world := Node3D.new()
@@ -60,6 +62,7 @@ func _ready() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 55.0
 	world.add_child(_camera)
+	_camera.current = true
 	_camera.look_at_from_position(Vector3(0, 3.2, 15.5), Vector3(0, 3.4, 0))
 
 
