@@ -2,7 +2,7 @@ extends Node3D
 ## Test des Emotes „Haufen“ (als Szene, weil die Figur Autoloads nutzt):
 ##   godot --headless --path . res://tools/emote_haufen_test.tscn
 ## Die Figur hockt (Hüfte tiefer, Füße nicht im Boden), der Sound kommt an der Figur, der Haufen
-## liegt hinter ihr in der Welt (nicht an der laufenden Spielfigur), ohne Kollision, und
+## liegt direkt unter ihr in der Welt (nicht an der laufenden Spielfigur), ohne Kollision, und
 ## verschwindet nach gut einer Minute. Abbruch vorher = kein Haufen. Obergrenzen. Endet mit 0 oder 1.
 
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -52,9 +52,10 @@ func _ready() -> void:
 		_finish()
 		return
 	var heap: Node3D = heaps[0]
-	var behind := c.global_basis.z.normalized()
 	var offset := heap.global_position - c.global_position
-	_check(offset.length() < 0.7 and offset.dot(behind) > 0.3, "Haufen liegt nicht hinter der Figur (%s)" % offset)
+	var side := c.global_basis.x.normalized()
+	_check(Vector2(offset.x, offset.z).length() < 0.3 and absf(offset.dot(side)) < 0.05,
+			"Haufen liegt nicht direkt unter der Figur (%s)" % offset)
 	_check(absf(heap.global_position.y) < 0.01, "Haufen liegt nicht am Boden")
 	_check(heap.find_children("*", "CollisionObject3D", true, false).is_empty()
 			and heap.find_children("*", "CollisionShape3D", true, false).is_empty(), "Haufen hat Kollision")
