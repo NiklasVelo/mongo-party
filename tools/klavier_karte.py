@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """Baut aus einer Melodie die Noten eines Klavier-Hero-Stücks, mit gleitend steigender Schwierigkeit.
 
-Wird von tools/klavier_karten_neu.py benutzt (kein eigener Aufruf). Gegenüber make_chart() in
+Wird von tools/klavier_karten_neu.py benutzt (kein eigener Aufruf). Zwei Wege:
+
+make_full_chart(): die ganze Melodie. Jeder Ton ist zu tippen, im Rhythmus der Partitur; nur wo Töne
+schneller als FULL_GAP kommen, bleiben die auf den schwereren Zählzeiten. Keine Dichtekurve. Wie viele Tasten
+ein Akkord bekommt (1 bis 3), steht in der Melodie-Datei. Für neue Stücke der bessere Weg.
+
+make_chart(): ausgedünnt nach einer Dichtekurve (5. Sinfonie, Bagatellen). Gegenüber make_chart() in
 klavier_aus_midi.py gilt:
 
 - Die Dichte steigt gleichmäßig von einem ruhigen Anfang bis zu einem Höhepunkt kurz vor dem Ende
@@ -169,3 +175,85 @@ def make_chart(notes, level, quarter, clock_span, window_beats, double_step=1.0,
             partner = row[1] + (2 if row[1] <= 2 else -2)
             doubles.append([row[0], partner] + row[2:])
     return sorted(chart + doubles)
+
+
+# --- Ganze Melodie ------------------------------------------------------------------------
+
+## Schneller hintereinander (Sekunden) muss niemand tippen: Vorschläge und Läufe werden bis dahin ausgedünnt.
+FULL_GAP = 0.16
+FULL_HOLD = 0.6
+## So viel Platz (Sekunden) braucht ein Griff mit 2 oder 3 Tasten bis zum nächsten Griff (nicht zu einzelnen Tönen)
+CHORD_GAP = {2: 0.22, 3: 0.4}
+## Griffe von tief nach hoch: je höher der Melodieton, desto weiter rechts
+SHAPES = {1: [(1,), (2,), (3,), (4,)], 2: [(1, 2), (1, 3), (2, 4), (3, 4)],
+          3: [(1, 2, 3), (1, 2, 4), (1, 3, 4), (2, 3, 4)]}
+
+
+def thin_full(notes, accents):
+    """Behält jeden Ton, der mindestens FULL_GAP Abstand hat; bei Streit gewinnt die schwerere Zählzeit
+    (accents: Raster in Beats, schwerstes zuerst), dann der frühere Ton."""
+    def weight(note):
+        return next((i for i, step in enumerate(accents) if on_grid(note[1], step)), len(accents))
+    kept = []
+    for note in sorted(notes, key=lambda n: (weight(n), n[0])):
+        if all(abs(note[0] - other[0]) >= FULL_GAP - 0.002 for other in kept):
+            kept.append(note)
+    return sorted(kept)
+
+
+def contour_lanes(notes):
+    """Tonhöhe -> Platz 0..3 wie assign_lanes, aber für lange Läufe: Reichen die Tasten nicht, springt die
+    Hand einmal zurück und läuft weiter, statt auf einer Taste zu kleben oder rückwärts zu gehen."""
+    wish = []
+    for i, note in enumerate(notes):
+        around = sorted({n[2] for n in notes[max(0, i - 5):i + 6] if abs(n[0] - note[0]) < 3.0})
+        rank = around.index(note[2])
+        wish.append(rank * (LANES - 1) / (len(around) - 1) if len(around) >= LANES
+                    else (LANES - len(around)) / 2 + rank)
+
+    def move(interval, step):
+        if interval == 0:
+            return 0 if step == 0 else 9
+        if step == 0:
+            return 10
+        if step * interval < 0:
+            return 5 if abs(step) >= 2 else 12
+        reach = 1 if abs(interval) <= 2 else 2 if abs(interval) <= 7 else 3
+        return 2 * max(0, abs(step) - reach)
+
+    cost, back = [[(wish[0] - lane) ** 2 for lane in range(LANES)]], []
+    for i in range(1, len(notes)):
+        interval = notes[i][2] - notes[i - 1][2]
+        # Nach einer Pause oder beim Wechsel zwischen linker und rechter Hand darf man neu ansetzen.
+        loose = 0.3 if notes[i][0] - notes[i - 1][0] > 1.5 or abs(interval) >= 24 else 1.0
+        row, ptr = [], []
+        for lane in range(LANES):
+            best = min(range(LANES), key=lambda prev: cost[-1][prev] + loose * move(interval, lane - prev))
+            row.append(cost[-1][best] + loose * move(interval, lane - best) + (wish[i] - lane) ** 2)
+            ptr.append(best)
+        cost.append(row)
+        back.append(ptr)
+    lane = min(range(LANES), key=lambda k: cost[-1][k])
+    out = [lane]
+    for ptr in reversed(back):
+        lane = ptr[lane]
+        out.append(lane)
+    return out[::-1]
+
+
+def make_full_chart(notes, accents):
+    """notes: [(Sekunde, Beat, Tonhöhe, Dauer, Tasten 1..3)] -> [[Sekunde, Taste 1..4(, Haltedauer)]]"""
+    notes = thin_full(notes, accents)
+    lanes = contour_lanes(notes)
+    chart = []
+    last_chord = -9.0
+    for i, (time, _beat, _pitch, dur, keys) in enumerate(notes):
+        following = notes[i + 1][0] - time if i + 1 < len(notes) else dur
+        while keys > 1 and time - last_chord < CHORD_GAP[keys] - 0.002:
+            keys -= 1
+        if keys > 1:
+            last_chord = time
+        hold = min(dur, following)
+        for lane in SHAPES[keys][lanes[i]]:
+            chart.append([round(time, 3), lane] + ([round(hold - HOLD_CUT, 3)] if hold >= FULL_HOLD - 0.002 else []))
+    return sorted(chart)
