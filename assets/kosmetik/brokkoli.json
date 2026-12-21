@@ -2,10 +2,10 @@
 	"name": "Brokkoli",
 	"description": "Ein kleiner Wald auf dem Kopf. Kinder laufen schreiend davon.",
 	"slot": "hair",
-	"rarity": "rare",
+	"rarity": "common",
 	"source": "shop",
 	"unlock": {"type": "shop"},
-	"price": 300,
+	"price": 150,
 	"parts": [
 		{"shape": "cylinder", "color": "#9cc46a", "pos": [0, 0.33, 0], "radius": 0.12, "height": 0.16, "top_radius": 0.15, "sides": 12}
 	],

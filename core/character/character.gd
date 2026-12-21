@@ -186,6 +186,7 @@ func _put_on_shoes(shoes: Cosmetic) -> void:
 
 
 ## Kleidung an den Rumpf ("" = keine). Ursprung ist die Rumpfmitte; sie fliegt bei burst() mit dem Rumpf mit.
+## Ärmel (falls die Kleidung welche hat) hängen an den Arm-Meshes, Ursprung ist das Schultergelenk.
 func _put_on_clothes(id: String) -> void:
 	var torso: Node3D = $Model/Torso
 	var old := torso.get_node_or_null("Clothes")
@@ -196,6 +197,16 @@ func _put_on_clothes(id: String) -> void:
 		var node := CosmeticMesh.make_node({ Cosmetic.BODY_SLOT: id })
 		node.name = "Clothes"
 		torso.add_child(node)
+	for side: int in [-1, 1]:
+		var arm: MeshInstance3D = get_node("Model/ArmL/Mesh" if side < 0 else "Model/ArmR/Mesh")
+		var old_sleeve := arm.get_node_or_null("Sleeves")
+		if old_sleeve:
+			arm.remove_child(old_sleeve)
+			old_sleeve.queue_free()
+		var sleeve := CosmeticMesh.make_sleeve(id, side < 0) if id != "" else null
+		if sleeve:
+			sleeve.position = -arm.position
+			arm.add_child(sleeve)
 
 
 ## Das Team-Stirnband liegt über den Haaren, damit man das Team immer erkennt.

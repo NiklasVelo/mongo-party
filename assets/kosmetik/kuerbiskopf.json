@@ -2,10 +2,10 @@
 	"name": "Kürbiskopf",
 	"description": "Ausgehöhlt und frech geschnitzt. Innen leuchtet es, außen grinst es.",
 	"slot": "hair",
-	"rarity": "rare",
+	"rarity": "common",
 	"source": "shop",
 	"unlock": {"type": "shop"},
-	"price": 300,
+	"price": 150,
 	"parts": [
 		{"shape": "ball", "color": "#ef7d1a", "pos": [0, 0.46, 0], "size": [0.66, 0.45, 0.62]},
 		{"shape": "tube", "color": "#c45e0c", "points": [[0, 0.272, 0.181], [0, 0.363, 0.287], [0, 0.46, 0.316], [0, 0.557, 0.287], [0, 0.648, 0.181], [0, 0.686, 0.055]], "radii": [0.012, 0.012, 0.012, 0.012, 0.012, 0.006], "outline": false},

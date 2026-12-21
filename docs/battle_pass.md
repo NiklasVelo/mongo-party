@@ -33,7 +33,8 @@ sind 7900 EP, grob 400 bis 450 Runden.
 ## Belohnungen
 
 `REWARDS` in `battle_pass.gd`: Stufe → Kennung einer Kosmetik oder Anzahl Münzen. Kopfsachen
-und Bärte oft, Kleidung selten, Autos zwei (Stufe 20 und 35), ein Flugzeug ganz am Ende
+und Bärte oft, Kleidung seltener (Anzüge und je zwei T-Shirts, Muskelshirts und Pullover in mittleren
+Farben, [`kosmetik.md`](kosmetik.md#kleidung)), Autos zwei (Stufe 20 und 35), ein Flugzeug ganz am Ende
 (Stufe 40). Der Seltenheitsgrad steht beim Stück selbst ([`kosmetik.md`](kosmetik.md#seltenheitsgrade)).
 
 - Was im Pass steht, gibt es **nur** dort: `"source": "pass"` und
@@ -41,6 +42,8 @@ und Bärte oft, Kleidung selten, Autos zwei (Stufe 20 und 35), ein Flugzeug ganz
   immer genau einen Weg, nie „Erfolg oder Pass“ (Vorgabe des Nutzers; im Zweifel der Pass).
 - Wer ein Stück noch aus der Zeit hat, als es dafür einen Erfolg gab, behält es und bekommt auf der
   Stufe stattdessen 50 Münzen.
+- Wird eine Münz-Stufe später zu einem Stück (wie bei den Oberteilen), bekommen alle, die sie schon
+  erreicht haben, das Stück nachträglich (Freischalten über `pass` ≥ Stufe); ihre Münzen behalten sie.
 
 Neue Belohnung eintragen: Kennung in `REWARDS` setzen und im JSON `"source": "pass"` und `"type": "pass"` mit derselben
 Stufe als `count`; `tools/battle_pass_test.tscn` prüft, dass beides zusammenpasst.

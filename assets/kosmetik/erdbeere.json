@@ -2,10 +2,10 @@
 	"name": "Erdbeermütze",
 	"description": "Mit echten Kernen. Riecht nach Sommer und ein bisschen nach Sahne.",
 	"slot": "hair",
-	"rarity": "rare",
+	"rarity": "common",
 	"source": "shop",
 	"unlock": {"type": "shop"},
-	"price": 300,
+	"price": 150,
 	"parts": [
 		{"shape": "cylinder", "color": "#e2263a", "pos": [0, 0.42, 0], "radius": 0.25, "height": 0.34, "top_radius": 0.08, "sides": 14},
 		{"shape": "ball", "color": "#e2263a", "pos": [0, 0.59, 0], "size": [0.16, 0.08, 0.16]},

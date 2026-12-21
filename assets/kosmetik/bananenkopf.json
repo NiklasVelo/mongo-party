@@ -2,10 +2,10 @@
 	"name": "Bananenkopf",
 	"description": "Halb geschält, voll motiviert. Bitte nicht drauf ausrutschen.",
 	"slot": "hair",
-	"rarity": "common",
+	"rarity": "rare",
 	"source": "shop",
 	"unlock": {"type": "shop"},
-	"price": 150,
+	"price": 300,
 	"parts": [
 		{"shape": "cylinder", "color": "#f2d33a", "pos": [0, 0.335, 0], "radius": 0.13, "height": 0.17, "top_radius": 0.11, "sides": 12},
 		{"shape": "cylinder", "color": "#6b4a1e", "pos": [0, 0.255, 0], "radius": 0.07, "height": 0.02, "top_radius": 0.07, "sides": 10, "outline": false},
