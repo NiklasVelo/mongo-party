@@ -4,7 +4,7 @@
 	"description": "Arme raus und abheben. Fast.",
 	"rarity": "rare",
 	"source": "earned",
-	"unlock": {"type": "rounds", "count": 15},
+	"unlock": {"type": "rounds", "count": 30},
 	"text": "Schrapp schrapp!",
 	"duration": 3.6,
 	"pose": {

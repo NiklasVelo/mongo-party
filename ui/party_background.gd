@@ -151,6 +151,8 @@ func show_lineup(ids: Array[int]) -> void:
 			c.holds_item = false
 			c.set_meta(&"peer", id)
 		var info := NetworkManager.get_player(id)
+		# Farbe kann sich in der Lobby ändern (Spind); setup_for_player läuft nur bei neuem Spieler
+		c.set_color(NetworkManager.get_player_color(id))
 		var ready_now := bool(info.get("ready", false))
 		c.anim = "cheer" if ready_now else "idle"
 		# Krone und Häkchen direkt am Namen: eigene Zeilen darüber überdecken sich bei zwei Reihen

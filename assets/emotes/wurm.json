@@ -2,10 +2,10 @@
 	"name": "Wurm",
 	"order": 140,
 	"description": "Bäuchlings über den Boden robben.",
-	"rarity": "rare",
+	"rarity": "legendary",
 	"source": "shop",
 	"unlock": {"type": "shop"},
-	"price": 300,
+	"price": 1200,
 	"text": "Kriech, kriech ...",
 	"duration": 5,
 	"pose": {

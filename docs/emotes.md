@@ -28,10 +28,18 @@ Emotes schaltet man frei wie Kosmetik ([`docs/kosmetik.md`](kosmetik.md), „Sel
 von Anfang an (`start`), im Shop gegen Mongo-Münzen (`shop`) oder durch einen Erfolg (`earned`). Den
 Battle Pass gibt es für Emotes nicht.
 
-- **Von Anfang an** hat jeder die Grund-Emotes Winken, Tanzen, Jubeln, Lachen und Weinen: Das Rad ist nie leer.
+- **Von Anfang an** hat jeder die vier Basis-Emotes Winken, Tanzen, Jubeln und Lachen: Das Rad ist nie leer.
 - **Alte Konten** (Daten-Version 1, also von vor diesem Update) behalten alle 14 Emotes, die es vorher gab
   (`LEGACY_EMOTES` in `core/cosmetics/cosmetic_stats.gd` und `account_service/.../rules/stats.py`, Migration
   `006_emotes.sql` für Konten ohne Fortschritt). Sie bekommen trotzdem ihre Seltenheit angezeigt.
+- **Entzogen (Daten-Version 3):** Alle Emotes außer den vier Basis-Emotes wurden jedem entzogen, auch vom
+  Emote-Rad (`REVOKED_EMOTES`, gleiche Liste in Spiel und Dienst; jeder Stand vor Version 3 verliert sie beim
+  Laden). Erfolgs-Emotes kommen von selbst zurück, sobald die Bedingung erfüllt ist (die Zähler bleiben).
+  Wer ein Shop-Emote gekauft hatte, bekam die Münzen zurück (Migration `007_emotes_entziehen.sql`, Münzbuch
+  `refund`). Neue Basis-Emotes nie nachträglich in `REVOKED_EMOTES` aufnehmen, ohne die Version zu erhöhen.
+- **Einteilung:** Weinen (10 Runden), Umfallen (3× Letzter) gewöhnlich; Helikopter (30 Runden), Kopfstand
+  (5 Siege), Salto (5 verschiedene Minispiele gewonnen) selten; Six Seven selten im Shop; Pissen, Rauchen,
+  Demon Shot episch im Shop; Haufen und Wurm legendär im Shop.
 - **Emote-Rad belegen:** im **Spind**, Reiter „Emotes“. Oben das Rad mit 16 Plätzen (Seite 1 = Tasten 1 bis 8,
   Seite 2 per Mausrad), darunter alle Emotes als Karten, Gesperrtes grau mit Schloss, Seltenheit und Bedingung.
   Platz anklicken, dann ein Emote: Es landet dort (lag es schon woanders, tauschen die beiden). Jeder Klick

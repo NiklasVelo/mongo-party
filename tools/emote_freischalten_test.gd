@@ -96,14 +96,28 @@ func _test_stats() -> void:
 	_check(CosmeticStats.find_item("partyhut") != null and not CosmeticStats.find_item("partyhut").is_emote(), "Kosmetik als Emote")
 
 
-## Stände von vor den freischaltbaren Emotes (version 1) behalten alle damaligen Emotes.
+## Stände von vor den freischaltbaren Emotes (version 1) behalten die damaligen Emotes, außer REVOKED_EMOTES.
 func _test_migration() -> void:
 	for id in CosmeticStats.LEGACY_EMOTES:
 		_check(EmoteRegistry.get_emote(id) != null, "altes Emote fehlt: " + id)
 	var old := CosmeticStats.normalize({ "version": 1, "unlocked": ["partyhut"], "counts": { "rounds": 4 } })
 	for id in CosmeticStats.LEGACY_EMOTES:
-		_check(old["unlocked"].has(id) and CosmeticStats.is_unlocked(EmoteRegistry.get_emote(id), old), id + " ging verloren")
-	_check(old["unlocked"].has("partyhut") and old["counts"]["rounds"] == 4 and old["version"] == 2, "alter Stand verändert")
+		if CosmeticStats.REVOKED_EMOTES.has(id):
+			_check(not old["unlocked"].has(id), id + " wurde nicht entzogen")
+		else:
+			_check(old["unlocked"].has(id) and CosmeticStats.is_unlocked(EmoteRegistry.get_emote(id), old), id + " ging verloren")
+	_check(old["unlocked"].has("partyhut") and old["counts"]["rounds"] == 4 and old["version"] == CosmeticStats.VERSION,
+			"alter Stand verändert")
+	# Version 2: entzogene Emotes verschwinden auch vom Rad, danach bleiben neu gekaufte
+	var two := CosmeticStats.normalize({ "version": 2, "unlocked": ["winken", "pissen", "wurm"],
+			"emote_wheel": ["pissen", "winken", "haufen", "tanzen"] })
+	_check(two["unlocked"] == ["winken"] and two["emote_wheel"].slice(0, 4) == ["", "winken", "", "tanzen"],
+			"Entzug falsch: %s %s" % [two["unlocked"], two["emote_wheel"].slice(0, 4)])
+	two["unlocked"].append("pissen")
+	_check(CosmeticStats.normalize(two)["unlocked"].has("pissen"), "neu gekauftes Emote erneut entzogen")
+	for emote in EmoteRegistry.all():
+		_check(CosmeticStats.REVOKED_EMOTES.has(emote.id) != (emote.unlock_type == "start"),
+				emote.id + ": nur Basis-Emotes bleiben")
 	var json := JSON.new()
 	_check(json.parse(JSON.stringify(old)) == OK and CosmeticStats.normalize(json.data) == old, "Speichern verändert den Stand")
 	for raw: Variant in [null, {}, { "version": 2 }, { "version": "1" }, { "unlocked": [] }]:

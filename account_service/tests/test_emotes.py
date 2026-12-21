@@ -53,6 +53,9 @@ def test_legacy_list_matches_game():
     block = game.split("const LEGACY_EMOTES: Array[String] = [", 1)[1].split("]", 1)[0]
     assert sorted(json.loads("[" + block.replace("\n", " ").replace("\t", "") + "]")) == sorted(stats.LEGACY_EMOTES)
     assert f"const WHEEL_SLOTS := {stats.WHEEL_SLOTS}" in game
+    block = game.split("const REVOKED_EMOTES: Array[String] = [", 1)[1].split("]", 1)[0]
+    assert sorted(json.loads("[" + block + "]")) == sorted(stats.REVOKED_EMOTES)
+    assert f"const VERSION := {stats.VERSION}" in game
 
 
 # --- Neue Konten und Migration ---------------------------------------------------------------------
@@ -64,8 +67,11 @@ def test_new_account_only_has_start_emotes(client, register):
     assert p["version"] == stats.VERSION and p["emote_wheel"] == []
 
 
+KEPT = sorted(set(stats.LEGACY_EMOTES) - set(stats.REVOKED_EMOTES))
+
+
 def test_old_progress_keeps_all_emotes(client, register, tmp_path):
-    """Stand von vorher (version 1): Damals waren alle Emotes frei, also bleiben sie es."""
+    """Stand von vorher (version 1): Damals waren alle Emotes frei, also bleiben sie es (außer den entzogenen)."""
     acc = register()
     conn = sqlite3.connect(tmp_path / "konten.db")
     account_id = conn.execute("SELECT id FROM accounts").fetchone()[0]
@@ -73,13 +79,14 @@ def test_old_progress_keeps_all_emotes(client, register, tmp_path):
     conn.execute("INSERT INTO progress (account_id, data, updated_at) VALUES (?, ?, 0)", (account_id, json.dumps(old)))
     conn.commit()
     p = me(client, acc)
-    assert set(stats.LEGACY_EMOTES) <= set(p["unlocked"]) and "partyhut" in p["unlocked"]
+    assert set(KEPT) <= set(p["unlocked"]) and "partyhut" in p["unlocked"]
+    assert not set(stats.REVOKED_EMOTES) & set(p["unlocked"])
     assert p["counts"]["rounds"] == 3 and p["equipped"] == {"hair": "partyhut"} and p["version"] == stats.VERSION
-    # Gespeichert als Version 2 bleibt alles da, auch nach erneutem Laden
-    assert put_wheel(client, acc, ["pissen"]).status_code == 200
+    # Gespeichert als neue Version bleibt alles da, auch nach erneutem Laden
+    assert put_wheel(client, acc, ["tanzen"]).status_code == 200
     stored = json.loads(conn.execute("SELECT data FROM progress").fetchone()[0])
-    assert stored["version"] == stats.VERSION and set(stats.LEGACY_EMOTES) <= set(stored["unlocked"])
-    assert me(client, acc)["emote_wheel"][0] == "pissen"
+    assert stored["version"] == stats.VERSION and set(KEPT) <= set(stored["unlocked"])
+    assert me(client, acc)["emote_wheel"][0] == "tanzen"
 
 
 def test_normalize_versions():
@@ -87,7 +94,51 @@ def test_normalize_versions():
     assert not set(stats.LEGACY_EMOTES) & set(stats.normalize({}, CFG)["unlocked"])
     assert not set(stats.LEGACY_EMOTES) & set(stats.normalize({"version": 2}, CFG)["unlocked"])
     assert not set(stats.LEGACY_EMOTES) & set(stats.normalize({"version": True}, CFG)["unlocked"])
-    assert set(stats.LEGACY_EMOTES) <= set(stats.normalize({"version": 1}, CFG)["unlocked"])
+    assert sorted(stats.normalize({"version": 1}, CFG)["unlocked"]) == KEPT
+
+
+def test_revoked_emotes_are_taken_from_everyone():
+    """Version 3: alles außer den Basis-Emotes wird entzogen, auch vom Rad."""
+    for cid in stats.REVOKED_EMOTES:
+        assert EMOTES[cid].source in ("shop", "earned"), cid
+    assert sorted(set(EMOTES) - set(stats.REVOKED_EMOTES)) == START, "nur die Basis-Emotes bleiben"
+    old = {"version": 2, "unlocked": ["winken", "pissen", "wurm", "partyhut"],
+           "emote_wheel": ["pissen", "winken", "haufen", "tanzen"]}
+    data = stats.normalize(old, CFG)
+    assert data["unlocked"] == ["winken", "partyhut"]
+    assert data["emote_wheel"][:4] == ["", "winken", "", "tanzen"]
+    assert stats.normalize({"version": 2, "emote_wheel": ["rauchen"]}, CFG)["emote_wheel"] == []
+    # Danach (Version 3, z. B. neu gekauft) bleibt es
+    again = stats.normalize({**data, "unlocked": data["unlocked"] + ["pissen"]}, CFG)
+    assert "pissen" in again["unlocked"] and stats.normalize(again, CFG) == again
+
+
+def test_revoked_purchases_are_refunded(client, register, tmp_path):
+    """007_emotes_entziehen.sql: Käufe entzogener Emotes werden erstattet und gelöscht."""
+    buyer, other = register(name="Kaeufer"), register(name="Andere")
+    path = tmp_path / "konten.db"
+    conn = sqlite3.connect(path)
+    ids = dict(conn.execute("SELECT display_name, id FROM accounts").fetchall())
+    conn.execute("DELETE FROM progress")
+    for name, coins_left in (("Kaeufer", 50), ("Andere", 70)):
+        data = {"version": 2, "unlocked": ["winken", "wurm", "pissen", "six_seven"], "emote_wheel": ["wurm", "winken"],
+                "pass": {"xp": 0, "tier": 0, "coins": coins_left, "earned": 0}}
+        conn.execute("INSERT INTO progress (account_id, data, updated_at) VALUES (?, ?, 0)", (ids[name], json.dumps(data)))
+    for item, price in (("wurm", 300), ("pissen", 600), ("six_seven", 300)):
+        conn.execute("INSERT INTO purchases (account_id, item, price, at) VALUES (?, ?, ?, 0)", (ids["Kaeufer"], item, price))
+    conn.execute("PRAGMA user_version = 6")
+    conn.commit()
+    conn.close()
+    assert db.migrate(path) >= 7
+    conn = sqlite3.connect(path)
+    assert conn.execute("SELECT COUNT(*) FROM purchases").fetchone()[0] == 0
+    ledger = conn.execute("SELECT account_id, delta, reason, balance FROM coin_ledger").fetchall()
+    assert ledger == [(ids["Kaeufer"], 1200, "refund", 1250)]
+    p = me(client, buyer)
+    assert p["pass"]["coins"] == 1250 and "six_seven" not in p["unlocked"]
+    assert not set(stats.REVOKED_EMOTES) & set(p["unlocked"]) and p["emote_wheel"][:2] == ["", "winken"]
+    q = me(client, other)
+    assert q["pass"]["coins"] == 70 and not set(stats.REVOKED_EMOTES) & set(q["unlocked"])
 
 
 def test_migration_gives_accounts_without_progress_the_old_emotes(client, register, tmp_path):
@@ -105,7 +156,7 @@ def test_migration_gives_accounts_without_progress_the_old_emotes(client, regist
     conn = sqlite3.connect(path)
     conn.execute("DELETE FROM progress WHERE account_id != ?", (old_id,))
     conn.commit()
-    assert set(stats.LEGACY_EMOTES) <= set(me(client, old)["unlocked"])
+    assert set(KEPT) <= set(me(client, old)["unlocked"])
     assert not set(stats.LEGACY_EMOTES) - set(START) & set(me(client, fresh)["unlocked"])
 
 
