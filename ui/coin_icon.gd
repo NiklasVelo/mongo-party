@@ -48,7 +48,9 @@ func _draw() -> void:
 	# Geprägtes M: heller Rand unten rechts, dunkle Prägung darüber
 	var font_size := int(r * 1.05)
 	var text_size := TitleFont.get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	var pos := c + Vector2(-text_size.x / 2.0, font_size * 0.36)
+	# Grundlinie so, dass die Großbuchstabenhöhe mittig sitzt (gemessen; berücksichtigt
+	# baseline_offset der Titelschrift-Variante)
+	var pos := c + Vector2(-text_size.x / 2.0, font_size * 0.21)
 	draw_string(TitleFont, pos + Vector2(1, 1) * maxf(1.0, r * 0.05), "M", HORIZONTAL_ALIGNMENT_LEFT, -1,
 			font_size, FACE_LIGHT)
 	draw_string(TitleFont, pos, "M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, EMBOSS)

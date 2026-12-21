@@ -1,10 +1,11 @@
 class_name PartyBackground
-extends SubViewportContainer
+extends NativeViewport
 ## Lebendiger Hintergrund für Lobby, Ladescreen und Zwischenstand: eine kleine 3D-Bühne
 ## in eigenem SubViewport (eigene Welt). Figuren jubeln, hüpfen und laufen, ein Doppeldecker
 ## fliegt Kurven, Ballons schwanken, Konfetti rieselt, die Plattformen wogen, die Kamera
 ## schwebt langsam und die Bühnenlichter wechseln die Farbe. Leicht abgedunkelt, damit die
 ## Panels darauf lesbar bleiben. Ist der Hintergrund unsichtbar, wird nicht gerendert.
+## Rendert in echter Bildschirmauflösung (NativeViewport), sonst auf breiten Schirmen unscharf.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const PlayerColors := preload("res://core/player_colors.gd")
@@ -38,18 +39,18 @@ var lineup_offset := Vector3.ZERO
 
 
 func _init() -> void:
-	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	modulate = Color(0.72, 0.72, 0.78)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _ready() -> void:
-	_viewport = SubViewport.new()
+	super._ready()
+	_viewport = viewport
 	_viewport.own_world_3d = true
-	_viewport.msaa_3d = Viewport.MSAA_4X
+	# In voller Auflösung reicht 2x-MSAA für den abgedunkelten Hintergrund (spart GPU-Last)
+	_viewport.msaa_3d = Viewport.MSAA_2X
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(_viewport)
 	_rng.seed = 4242
 	var world := Node3D.new()
 	_viewport.add_child(world)
