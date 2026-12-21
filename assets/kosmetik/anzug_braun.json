@@ -1,11 +1,10 @@
 {
 	"name": "Brauner Anzug",
-	"description": "Vom Opa geerbt, riecht noch nach Karamellbonbons.",
+	"description": "Vom Opa geerbt, riecht nach Karamellbonbons. Opa hat jede Partie gewonnen, du musst es dir erst verdienen.",
 	"slot": "body",
-	"rarity": "rare",
-	"source": "shop",
-	"unlock": {"type": "shop"},
-	"price": 300,
+	"rarity": "legendary",
+	"source": "earned",
+	"unlock": {"type": "match_wins", "count": 5},
 	"parts": [
 		{"shape": "box", "color": "#6e4628", "pos": [0, -0.034, 0], "size": [0.636, 0.776, 0.43]},
 		{"shape": "box", "color": "#f4f4f0", "pos": [0, 0.145, -0.217], "size": [0.3, 0.4, 0.008], "rot": [180, 0, 0], "taper": 0.04, "outline": false},
@@ -23,7 +22,10 @@
 		{"shape": "box", "color": "#412817", "pos": [0, 0.02, 0.217], "size": [0.008, 0.55, 0.006], "outline": false},
 		{"shape": "box", "color": "#412817", "pos": [0, -0.34, 0.217], "size": [0.02, 0.164, 0.008], "outline": false},
 		{"shape": "box", "color": "#412817", "pos": [0, -0.06, 0.22], "size": [0.22, 0.036, 0.012], "outline": false},
-		{"shape": "cylinder", "color": "#412817", "pos": [0.028, -0.1, -0.222], "rot": [90, 0, 0], "radius": 0.016, "height": 0.014, "sides": 10, "outline": false},
-		{"shape": "cylinder", "color": "#412817", "pos": [0.028, -0.2, -0.222], "rot": [90, 0, 0], "radius": 0.016, "height": 0.014, "sides": 10, "outline": false}
+		{"shape": "cylinder", "color": "#e0b443", "pos": [0.028, -0.1, -0.222], "rot": [90, 0, 0], "radius": 0.016, "height": 0.014, "sides": 10, "outline": false},
+		{"shape": "cylinder", "color": "#e0b443", "pos": [0.028, -0.2, -0.222], "rot": [90, 0, 0], "radius": 0.016, "height": 0.014, "sides": 10, "outline": false},
+		{"shape": "tube", "color": "#f2cf5c", "points": [[0.028, -0.15, -0.226], [0.07, -0.175, -0.227], [0.12, -0.185, -0.227], [0.165, -0.19, -0.226]], "radii": [0.006, 0.006, 0.006, 0.006], "outline": false},
+		{"shape": "cylinder", "color": "#f2cf5c", "pos": [0.17, -0.176, -0.223], "rot": [90, 0, 0], "radius": 0.022, "height": 0.01, "sides": 12, "outline": false},
+		{"shape": "box", "color": "#f2cf5c", "pos": [0, 0.17, -0.231], "size": [0.07, 0.012, 0.006], "outline": false}
 	]
 }
