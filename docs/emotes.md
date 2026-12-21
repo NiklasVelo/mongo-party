@@ -37,9 +37,12 @@ Battle Pass gibt es für Emotes nicht.
   Laden). Erfolgs-Emotes kommen von selbst zurück, sobald die Bedingung erfüllt ist (die Zähler bleiben).
   Wer ein Shop-Emote gekauft hatte, bekam die Münzen zurück (Migration `007_emotes_entziehen.sql`, Münzbuch
   `refund`). Neue Basis-Emotes nie nachträglich in `REVOKED_EMOTES` aufnehmen, ohne die Version zu erhöhen.
-- **Einteilung:** Weinen (10 Runden), Umfallen (3× Letzter) gewöhnlich; Helikopter (30 Runden), Kopfstand
-  (5 Siege), Salto (5 verschiedene Minispiele gewonnen) selten; Six Seven selten im Shop; Pissen, Rauchen,
-  Demon Shot episch im Shop; Haufen und Wurm legendär im Shop.
+- **Einteilung:** Weinen (10 Runden), Umfallen (3× Letzter) gewöhnlich; Helikopter (30 Runden), Salto
+  (5 verschiedene Minispiele gewonnen) selten; Six Seven und Kopfstand selten im Shop (je 300 Münzen); Pissen,
+  Rauchen, Demon Shot episch im Shop; Haufen und Wurm legendär im Shop.
+- **Kopfstand im Shop (Daten-Version 4):** Kopfstand war ein Erfolg (5 Siege), fast dieselbe Bedingung wie
+  Salto, und liegt jetzt im Shop. Jeder Stand vor Version 4 mit mindestens 5 Siegen behält ihn
+  (`FORMER_WIN_EMOTES`, gleiche Tabelle in Spiel und Dienst); danach geht er nur noch per Kauf.
 - **Emote-Rad belegen:** im **Spind**, Reiter „Emotes“. Oben das Rad mit 16 Plätzen (Seite 1 = Tasten 1 bis 8,
   Seite 2 per Mausrad), darunter alle Emotes als Karten, Gesperrtes grau mit Schloss, Seltenheit und Bedingung.
   Platz anklicken, dann ein Emote: Es landet dort (lag es schon woanders, tauschen die beiden). Jeder Klick

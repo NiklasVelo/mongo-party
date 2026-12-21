@@ -3,8 +3,9 @@
 	"order": 80,
 	"description": "Die Welt einmal von unten ansehen.",
 	"rarity": "rare",
-	"source": "earned",
-	"unlock": {"type": "wins", "count": 5},
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 300,
 	"text": "Falschrum!",
 	"duration": 4,
 	"pose": {

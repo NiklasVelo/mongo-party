@@ -125,6 +125,21 @@ func _test_migration() -> void:
 		_check(not data["unlocked"].has(_locked_id()), "neuer Stand bekommt alte Emotes: %s" % [raw])
 	# Der Server prüft mit dem Stand vom Dienst ohne version: keine Migration dort
 	_check(not CosmeticStats.normalize({ "unlocked": ["winken"] })["unlocked"].has(_locked_id()), "Prüfstand migriert")
+	# Version 4: Kopfstand ist im Shop (selten, Preis wie Six Seven); wer vorher 5 Siege hatte, behält ihn
+	var head := EmoteRegistry.get_emote("kopfstand")
+	_check(head.source == "shop" and head.unlock_type == "shop" and head.rarity == "rare"
+			and head.price == EmoteRegistry.get_emote("six_seven").price, "Kopfstand nicht im Shop")
+	_check(EmoteRegistry.get_emote("salto").unlock_type == "different_wins", "Salto ist kein Erfolg mehr")
+	for version in [1, 2, 3]:
+		var done := CosmeticStats.normalize({ "version": version, "counts": { "wins": 5 } })
+		_check(done["unlocked"].has("kopfstand") and CosmeticStats.normalize(done) == done,
+				"Kopfstand bei Version %d verloren" % version)
+		_check(not CosmeticStats.normalize({ "version": version, "counts": { "wins": 4 } })["unlocked"].has("kopfstand"),
+				"Kopfstand ohne 5 Siege (Version %d)" % version)
+	var fresh := CosmeticStats.normalize({ "version": CosmeticStats.VERSION, "counts": { "wins": 50 } })
+	_check(not CosmeticStats.is_unlocked(head, fresh), "Kopfstand noch durch Siege frei")
+	_check(CosmeticStats.is_unlocked(head, CosmeticStats.normalize({ "version": 3, "unlocked": ["kopfstand"] })),
+			"freigeschalteter Kopfstand verloren")
 
 
 func _test_wheel_data() -> void:
