@@ -576,7 +576,7 @@ Siegerehrung am Ende der Partie hat ihren eigenen Klang (`jubel`, in `ui/victory
 
 - Beim Start läuft eine Einleitung: 4 s Logo mit „Claude + Josh präsentieren“, danach
   Kamerafahrt über die Scharfschützen-Karte mit herumlaufenden Figuren. Nach 4 s erscheint
-  der Titel „Mongo Party“ (Schrift: Luckiest Guy, Apache-Lizenz, `assets/fonts/`).
+  der Titel „Mongo Party“ (Schrift: Luckiest Guy, Apache-Lizenz, `assets/fonts/`; im Code immer `assets/fonts/title_font.tres` laden, die Variante setzt die Großbuchstaben senkrecht mittig).
   Dazu läuft sofort die Musik `assets/musik/intro.mp3`; genau bei 14,5 s, ihrem Höhepunkt,
   erscheint das Hauptmenü (`MENU_AT` in `ui/splash_screen.gd`). Die Musik gibt den Takt vor.
   Vorher blendet die Kamerafahrt ohne Schwarzbild in den Menü-Hintergrund über.

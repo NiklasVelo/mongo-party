@@ -7,7 +7,7 @@ const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 const CoinIcon := preload("res://ui/coin_icon.gd")
 const Reveal := preload("res://ui/battle_pass_reveal.gd")
-const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 const WIDTH := 430.0
 const MARGIN := 20.0

@@ -9,7 +9,7 @@ signal closed
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
-const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 const BIG := Vector2(300, 300)
 const SMALL := Vector2(196, 230)

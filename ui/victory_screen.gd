@@ -7,7 +7,7 @@ extends Control
 const PlayerColors := preload("res://core/player_colors.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const ArmchairScene := preload("res://core/props/armchair.tscn")
-const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 ## Erst nach dieser Zeit darf der Spielleiter die neue Lobby öffnen (wie auf dem Server).
 const LOBBY_DELAY := 5.0

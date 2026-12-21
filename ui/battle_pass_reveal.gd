@@ -5,7 +5,7 @@ extends CanvasLayer
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 const CoinIcon := preload("res://ui/coin_icon.gd")
-const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 const PICTURE := Vector2(576, 336)
 const FLY_TIME := 0.7

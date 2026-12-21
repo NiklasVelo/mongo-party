@@ -17,7 +17,7 @@ signal finished
 const CharacterScene := preload("res://core/character/character.tscn")
 const SniperMap := preload("res://minigames/scharfschuetzen/sniper_map.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
-const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 const MUSIC := preload("res://assets/musik/intro.mp3")
 

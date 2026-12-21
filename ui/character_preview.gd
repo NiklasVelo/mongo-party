@@ -8,6 +8,7 @@ const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
 const Biplane := preload("res://minigames/flieger/biplane.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
+const PreviewFraming := preload("res://ui/preview_framing.gd")
 const PLANE_SCALE := 0.42
 
 var character: Character
@@ -17,6 +18,7 @@ var _turntable: Node3D
 var _camera: Camera3D
 var _time := 0.0
 var _turned := false
+var _slot := "hair"
 
 
 func _init() -> void:
@@ -29,6 +31,7 @@ func _init() -> void:
 func _ready() -> void:
 	super()
 	gui_input.connect(_on_input)
+	resized.connect(_frame_camera)
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
 	var stage := Node3D.new()
@@ -95,15 +98,21 @@ func show_outfit(outfit: Dictionary, slot: String) -> void:
 	character.visible = not driving and not flying
 	_kart.visible = driving
 	_plane.visible = flying
-	if driving or flying:
-		_camera.position = Vector3(0, 2.6, -6.3)
-		_camera.rotation = Vector3(-0.3, PI, 0)
-	elif slot == Cosmetic.FEET_SLOT:
-		_camera.position = Vector3(0, 1.0, -2.9)
-		_camera.rotation = Vector3(-0.28, PI, 0)
+	_slot = slot
+	_frame_camera()
+
+
+## Kamera so weit weg, dass Figur (bzw. Kart/Flieger) samt Sockel ganz zu sehen ist.
+func _frame_camera() -> void:
+	if _camera == null:
+		return
+	var aspect := size.x / maxf(size.y, 1.0)
+	if _slot == Cosmetic.KART_SLOT or _slot == Cosmetic.PLANE_SLOT:
+		PreviewFraming.frame(_camera, PreviewFraming.VEHICLE, -0.3, aspect)
+	elif _slot == Cosmetic.FEET_SLOT:
+		PreviewFraming.frame(_camera, PreviewFraming.FEET, -0.28, aspect)
 	else:
-		_camera.position = Vector3(0, 1.4, -4.1)
-		_camera.rotation = Vector3(-0.06, PI, 0)
+		PreviewFraming.frame(_camera, PreviewFraming.FIGURE, -0.06, aspect)
 
 
 func _process(delta: float) -> void:

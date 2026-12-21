@@ -10,6 +10,7 @@ const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
 const Biplane := preload("res://minigames/flieger/biplane.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
+const PreviewFraming := preload("res://ui/preview_framing.gd")
 
 const COLUMNS := 3
 const CARD_SIZE := Vector2(206, 172)
@@ -36,6 +37,7 @@ var _kart: Kart # Vorschau der Autos
 var _plane: Biplane # Vorschau der Flugzeuge (verkleinert, damit es neben die Figur passt)
 var _turntable: Node3D
 var _camera: Camera3D
+var _preview_view: Control
 var _list: VBoxContainer
 var _scroll: ScrollContainer
 var _count_label: Label
@@ -150,12 +152,12 @@ func _ready() -> void:
 	_refresh()
 
 
-## Wo der Fortschritt liegt: im Konto (Kontonummer steht in den Einstellungen).
+## Wo der Fortschritt liegt: im Konto (Kontonummer nur in den Einstellungen, nie im Spielbild).
 func _build_uid(row: HBoxContainer) -> void:
 	if not Account.enabled():
 		row.add_child(_label("Gast: Fortschritt wird nicht gespeichert", 13, GRAY))
 		return
-	row.add_child(_label("Gespeichert in deinem Konto (%s)" % Account.account_number_display
+	row.add_child(_label("Gespeichert in deinem Konto"
 			if Account.is_logged_in() else "Nicht angemeldet: nichts wird gespeichert", 13, GRAY))
 
 
@@ -218,6 +220,8 @@ func _set_preview_color(color: Color) -> void:
 ## Kleine 3D-Bühne mit der eigenen Figur.
 func _build_preview() -> Control:
 	var view := NativeViewport.new()
+	_preview_view = view
+	view.resized.connect(_frame_camera)
 	view.custom_minimum_size = Vector2(440, 0) if embedded else Vector2(320, 400)
 	view.mouse_filter = Control.MOUSE_FILTER_STOP
 	view.mouse_default_cursor_shape = Control.CURSOR_DRAG
@@ -365,14 +369,20 @@ func _refresh() -> void:
 	_character.visible = not driving and not flying
 	_kart.visible = driving
 	_plane.visible = flying
-	_camera.position = Vector3(0, 2.6, -6.3) if driving or flying else Vector3(0, 1.75, -3.1)
-	_camera.rotation = Vector3(-0.3 if driving or flying else -0.1, PI, 0)
-	if _slot == Cosmetic.FEET_SLOT: # Schuhe: tiefer und näher, Blick schräg auf die Füße
-		_camera.position = Vector3(0, 0.95, -2.6)
-		_camera.rotation = Vector3(-0.3, PI, 0)
-	elif _slot == Cosmetic.BODY_SLOT: # Kleidung: näher an den Rumpf, damit man Aufdrucke lesen kann
-		_camera.position = Vector3(0, 1.45, -2.4)
-		_camera.rotation = Vector3(-0.12, PI, 0)
+	_frame_camera()
+
+
+## Kamera so weit weg, dass Figur (bzw. Kart/Flieger) samt Sockel ganz zu sehen ist.
+func _frame_camera() -> void:
+	if _camera == null or _preview_view == null:
+		return
+	var aspect := _preview_view.size.x / maxf(_preview_view.size.y, 1.0)
+	if _slot == Cosmetic.KART_SLOT or _slot == Cosmetic.PLANE_SLOT:
+		PreviewFraming.frame(_camera, PreviewFraming.VEHICLE, -0.3, aspect)
+	elif _slot == Cosmetic.FEET_SLOT: # Schuhe: Blick schräg auf die Füße
+		PreviewFraming.frame(_camera, PreviewFraming.FEET, -0.3, aspect)
+	else:
+		PreviewFraming.frame(_camera, PreviewFraming.FIGURE, -0.1, aspect)
 
 
 ## Fortschritt einer gesperrten Kosmetik, 0 bis 1.

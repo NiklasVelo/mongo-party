@@ -1,19 +1,66 @@
 extends Control
-## Mongo-Münze, gezeichnet (die Schrift des Spiels kennt kein Münzzeichen).
+## Mongo-Münze, gezeichnet (die Schrift des Spiels kennt kein Münzzeichen): geriffelter Rand,
+## goldene Fläche mit Glanz, geprägtes „M“ in der Titelschrift. Ab und zu läuft ein Glitzern drüber.
+
+const TitleFont := preload("res://assets/fonts/title_font.tres")
+const RIM_DARK := Color(0.55, 0.32, 0.04)
+const RIM := Color(0.86, 0.58, 0.1)
+const FACE := Color(1.0, 0.8, 0.22)
+const FACE_LIGHT := Color(1.0, 0.93, 0.55)
+const EMBOSS := Color(0.68, 0.42, 0.04)
+## Sekunden zwischen zwei Glitzern; 0 = nie.
+const GLINT_EVERY := 4.0
+const GLINT_TIME := 0.5
 
 var big := false
+var _time := 0.0
+
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(56, 56) if big else Vector2(30, 30)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_time = randf() * GLINT_EVERY # nicht alle Münzen glitzern gleichzeitig
+
+
+func _process(delta: float) -> void:
+	_time = fmod(_time + delta, GLINT_EVERY)
+	if _time < GLINT_TIME + delta:
+		queue_redraw()
+
 
 func _draw() -> void:
-	var radius := minf(size.x, size.y) / 2.0 - 1.0
-	var center := size / 2.0
-	draw_circle(center, radius, Color(0.75, 0.5, 0.08))
-	draw_circle(center, radius * 0.82, Color(1.0, 0.8, 0.2))
-	var font := ThemeDB.fallback_font
-	var font_size := int(radius * 1.1)
-	var text_size := font.get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	draw_string(font, center + Vector2(-text_size.x / 2.0, text_size.y * 0.32), "M",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.55, 0.33, 0.02))
+	var r := minf(size.x, size.y) / 2.0 - 1.0
+	var c := size / 2.0
+	# Schatten, Rand mit Riffeln
+	draw_circle(c + Vector2(0, r * 0.08), r, Color(0, 0, 0, 0.35))
+	draw_circle(c, r, RIM_DARK)
+	draw_circle(c, r * 0.93, RIM)
+	var ticks := 24 if big else 16
+	for i in ticks:
+		var a := TAU * i / ticks
+		var dir := Vector2.from_angle(a)
+		draw_line(c + dir * r * 0.8, c + dir * r * 0.92, RIM_DARK, maxf(1.0, r * 0.06), true)
+	# Fläche: dunkler Ring, dann helle Mitte mit Lichtfleck oben links
+	draw_circle(c, r * 0.78, RIM_DARK)
+	draw_circle(c, r * 0.74, FACE)
+	draw_circle(c + Vector2(-r, -r) * 0.16, r * 0.5, FACE.lerp(FACE_LIGHT, 0.5))
+	draw_circle(c + Vector2(-r, -r) * 0.26, r * 0.26, FACE_LIGHT)
+	# Geprägtes M: heller Rand unten rechts, dunkle Prägung darüber
+	var font_size := int(r * 1.05)
+	var text_size := TitleFont.get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var pos := c + Vector2(-text_size.x / 2.0, font_size * 0.36)
+	draw_string(TitleFont, pos + Vector2(1, 1) * maxf(1.0, r * 0.05), "M", HORIZONTAL_ALIGNMENT_LEFT, -1,
+			font_size, FACE_LIGHT)
+	draw_string(TitleFont, pos, "M", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, EMBOSS)
+	# Glanzbogen oben links
+	draw_arc(c, r * 0.62, PI * 1.08, PI * 1.42, 12, Color(1, 1, 1, 0.55), maxf(1.0, r * 0.09), true)
+	# Glitzern: Stern, der kurz aufblitzt
+	if _time < GLINT_TIME:
+		var t := _time / GLINT_TIME
+		var strength := sin(t * PI)
+		var spot := c + Vector2(r * 0.42, -r * 0.42)
+		var length := r * 0.55 * strength
+		var glint := Color(1, 1, 1, 0.9 * strength)
+		draw_line(spot - Vector2(length, 0), spot + Vector2(length, 0), glint, maxf(1.0, r * 0.08), true)
+		draw_line(spot - Vector2(0, length), spot + Vector2(0, length), glint, maxf(1.0, r * 0.08), true)
+		draw_circle(spot, r * 0.1 * strength, glint)

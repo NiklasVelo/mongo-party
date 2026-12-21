@@ -763,7 +763,8 @@ func _show_record() -> void:
 		_get_highscores()
 		if _remote_records_loading:
 			await remote_records_loaded # erster Start: Stand vom Dienst abwarten
-		if minigame != shown:
+		# Runde inzwischen vorbei: minigame ist null, und eine freigegebene alte Instanz gilt auch als null
+		if minigame == null or minigame != shown:
 			return
 	if minigame.info.board != MinigameInfo.Record.NONE:
 		board = { "title": minigame.info.board_title, "entries": _get_highscores().get_board(_record_key()) }

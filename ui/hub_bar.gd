@@ -12,7 +12,7 @@ const Wardrobe := preload("res://ui/wardrobe.gd")
 const ShopPanel := preload("res://ui/shop_panel.gd")
 const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
 const CoinDisplay := preload("res://ui/coin_display.gd")
-const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 const HEIGHT := 58.0
 const GOLD := Color(1.0, 0.82, 0.2)
@@ -55,6 +55,8 @@ func _ready() -> void:
 	logo.add_theme_color_override("font_outline_color", Color(0.16, 0.05, 0.3))
 	logo.add_theme_constant_override("outline_size", 6)
 	logo.custom_minimum_size.x = 190
+	logo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	logo.size_flags_vertical = Control.SIZE_FILL
 	row.add_child(logo)
 	var group := ButtonGroup.new()
 	var entries: Array = [["home", _home_title], ["spind", "Spind"]]
@@ -74,10 +76,13 @@ func _ready() -> void:
 	var coins := CoinDisplay.new()
 	coins.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(coins)
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 6
+	row.add_child(gap)
 	var settings := _small_button("Einstellungen")
 	settings.pressed.connect(settings_pressed.emit)
 	row.add_child(settings)
-	var exit := _small_button(_exit_text)
+	var exit := _small_button(_exit_text, Color(0.95, 0.35, 0.35))
 	exit.pressed.connect(exit_pressed.emit)
 	row.add_child(exit)
 	# Bereich für die Seiten unter der Leiste
@@ -145,31 +150,75 @@ func _refresh_pass_tab() -> void:
 		_pass_tab.self_modulate = Color.WHITE
 
 
+## Reiter: abgerundete Fläche, beim gewählten gold getönt mit Leiste unten. Alle Zustände haben
+## dieselben Ränder, damit der Text beim Umschalten nicht springt.
 func _tab_button(text: String, group: ButtonGroup) -> Button:
 	var tab := Button.new()
 	tab.text = text
 	tab.toggle_mode = true
 	tab.button_group = group
-	tab.flat = true
-	tab.custom_minimum_size = Vector2(120, HEIGHT - 10)
+	tab.focus_mode = Control.FOCUS_NONE
+	tab.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tab.custom_minimum_size = Vector2(124, 42)
 	tab.add_theme_font_override("font", TitleFont)
 	tab.add_theme_font_size_override("font_size", 20)
-	tab.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	tab.add_theme_color_override("font_color", Color(1, 1, 1, 0.72))
 	tab.add_theme_color_override("font_hover_color", Color.WHITE)
 	tab.add_theme_color_override("font_pressed_color", GOLD)
 	tab.add_theme_color_override("font_hover_pressed_color", GOLD)
-	var underline := StyleBoxFlat.new()
-	underline.bg_color = Color(1, 1, 1, 0.06)
-	underline.border_color = GOLD
-	underline.border_width_bottom = 4
-	tab.add_theme_stylebox_override("pressed", underline)
-	tab.add_theme_stylebox_override("hover_pressed", underline)
+	tab.add_theme_color_override("font_outline_color", Color(0.1, 0.03, 0.2, 0.8))
+	tab.add_theme_constant_override("outline_size", 4)
+	tab.add_theme_stylebox_override("normal", _tab_style(Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.0)))
+	tab.add_theme_stylebox_override("hover", _tab_style(Color(1, 1, 1, 0.13), Color(1, 1, 1, 0.25)))
+	var active := _tab_style(Color(GOLD, 0.16), GOLD)
+	tab.add_theme_stylebox_override("pressed", active)
+	tab.add_theme_stylebox_override("hover_pressed", active)
+	tab.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	return tab
 
 
-func _small_button(text: String) -> Button:
+func _tab_style(fill: Color, line: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.set_corner_radius_all(10)
+	style.border_color = line
+	style.border_width_bottom = 3
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	return style
+
+
+## Kleine Knöpfe rechts (Einstellungen, Beenden): dunkle Kapsel mit feinem Rand, accent beim Drüberfahren.
+func _small_button(text: String, accent := Color(1, 1, 1)) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size.y = 38
+	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_color_override("font_pressed_color", Color.WHITE)
+	for state: String in ["normal", "hover", "pressed"]:
+		var style := StyleBoxFlat.new()
+		style.set_corner_radius_all(19)
+		style.set_border_width_all(1)
+		style.content_margin_left = 16
+		style.content_margin_right = 16
+		style.content_margin_top = 4
+		style.content_margin_bottom = 4
+		match state:
+			"normal":
+				style.bg_color = Color(1, 1, 1, 0.07)
+				style.border_color = Color(1, 1, 1, 0.18)
+			"hover":
+				style.bg_color = Color(accent, 0.22)
+				style.border_color = Color(accent, 0.7)
+			"pressed":
+				style.bg_color = Color(accent, 0.35)
+				style.border_color = accent
+		button.add_theme_stylebox_override(state, style)
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	return button

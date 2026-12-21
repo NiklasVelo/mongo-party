@@ -9,7 +9,7 @@ const SettingsPanel := preload("res://ui/settings_panel.gd")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
 const ModeMenu := preload("res://ui/mode_menu.gd")
 const HubBar := preload("res://ui/hub_bar.gd")
-const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 const GOLD := Color(1.0, 0.82, 0.2)
 const GREEN := Color(0.4, 0.9, 0.5)
@@ -175,7 +175,7 @@ func _refresh() -> void:
 
 	var am_ready: bool = me.get("ready", false)
 	_ready_button.set_pressed_no_signal(am_ready)
-	_ready_button.text = "Bereit ✔" if am_ready else "Bereit?"
+	_ready_button.text = "Bereit!" if am_ready else "Bereit?"
 
 	_rounds_spin.set_value_no_signal(GameManager.rounds_total)
 	_rounds_spin.editable = is_leader

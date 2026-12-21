@@ -10,7 +10,7 @@ const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 const CoinIcon := preload("res://ui/coin_icon.gd")
 const Reveal := preload("res://ui/battle_pass_reveal.gd")
-const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 const PER_PAGE := 8
 static var PAGES := ceili(float(BattlePass.TIERS) / PER_PAGE)

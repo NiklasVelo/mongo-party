@@ -2,7 +2,7 @@ extends Control
 ## Ansage vor einem Minispiel mit Mutation: groß „MUTATION“, ihr Name und was sie ändert.
 ## Wie lange sie steht, bestimmt der Server (GameManager.PHASE_DURATIONS).
 
-const TITLE_FONT := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TITLE_FONT := preload("res://assets/fonts/title_font.tres")
 const GREEN := Color(0.55, 1.0, 0.35)
 const BACK := Color(0.1, 0.03, 0.17)
 const RAYS := 14

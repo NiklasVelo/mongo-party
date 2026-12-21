@@ -12,7 +12,7 @@ signal finished
 
 enum Page { LOGIN, REGISTER, NUMBER, NEW_PASSWORD }
 
-const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TitleFont := preload("res://assets/fonts/title_font.tres")
 const ERROR_COLOR := Color(1.0, 0.5, 0.5)
 const WINDOW_TITLE := "Mongo Party – Anmelden"
 

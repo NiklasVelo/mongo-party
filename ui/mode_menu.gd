@@ -432,7 +432,7 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 class Placeholder:
 	extends Control
 
-	const TITLE_FONT := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+	const TITLE_FONT := preload("res://assets/fonts/title_font.tres")
 	var text := ""
 
 	func _draw() -> void:

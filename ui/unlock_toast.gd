@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Den Battle Pass meldet ui/battle_pass_banner.gd.
 
 const SHOW_TIME := 6.0
-const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 var _box: VBoxContainer
 

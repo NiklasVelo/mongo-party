@@ -78,7 +78,7 @@ func _ready() -> void:
 	get_window().title = "Mongo Party (Experimental)" if GameVersion.is_experimental() else "Mongo Party"
 	_add_version_label()
 	var title: Label = $Center/Panel/Margin/VBox/Title
-	title.add_theme_font_override("font", preload("res://assets/fonts/LuckiestGuy-Regular.ttf"))
+	title.add_theme_font_override("font", preload("res://assets/fonts/title_font.tres"))
 	title.add_theme_font_size_override("font_size", 52)
 	title.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.05, 0.3))
