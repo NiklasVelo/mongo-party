@@ -699,6 +699,7 @@ func _build_market(ids: Array[int]) -> void:
 		stand.add_child(character)
 		character.setup_for_player(id)
 		character.position = Vector3(0, 0, -0.35)
+		character.rotation.y = PI # Figur blickt nach -Z, die Theke der Bude liegt bei +Z
 		_characters[id] = character
 	_place_camera(count)
 	# Wimpelketten zwischen den Buden
