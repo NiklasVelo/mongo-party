@@ -30,6 +30,9 @@ const GRAY := Color(0.62, 0.62, 0.66)
 
 signal closed
 
+## In der Reiterleiste statt als Fenster: kein Abdunkeln, kein „Fertig“. Vor add_child setzen.
+var embedded := false
+
 var _thumbs: CosmeticThumbs
 var _tier_label: Label
 var _track: Track
@@ -131,12 +134,13 @@ func _ready() -> void:
 		bottom.add_child(_label("Gast: Fortschritt wird nicht gespeichert", 13, GRAY))
 	elif not NetworkManager.has_joined():
 		bottom.add_child(_label("Stand vom letzten Server. Gezählt wird auf dem Server.", 13, GRAY))
-	var close := Button.new()
-	close.text = "Fertig"
-	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	close.pressed.connect(_close)
-	bottom.add_child(close)
-	close.grab_focus.call_deferred()
+	if not embedded:
+		var close := Button.new()
+		close.text = "Fertig"
+		close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		close.pressed.connect(_close)
+		bottom.add_child(close)
+		close.grab_focus.call_deferred()
 	CosmeticProgress.changed.connect(_refresh)
 	_reveal = Reveal.new()
 	add_child(_reveal)
@@ -381,11 +385,12 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 
 ## Abdunkeln (gezeichnet statt als Kind, damit es jeder Fenstergröße folgt).
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
+	if not embedded:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if not embedded and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close()
 

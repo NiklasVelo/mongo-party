@@ -1,5 +1,7 @@
 extends Control
 ## Hauptmenü: Name, IP und Port eingeben, dann beitreten oder hosten.
+## Etappe 7b (docs/plan-konten.md): gleicher Aufbau wie die Lobby. Oben die Reiterleiste
+## (Spielen · Spind · Shop · Battle Pass), links das Menüfeld, rechts die eigene Figur groß.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const SETTINGS_PATH := "user://settings.cfg"
@@ -10,6 +12,8 @@ const CoinDisplay := preload("res://ui/coin_display.gd")
 const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
 const AccountPanel := preload("res://ui/account_panel.gd")
 const ShopPanel := preload("res://ui/shop_panel.gd")
+const HubBar := preload("res://ui/hub_bar.gd")
+const PlayerColors := preload("res://core/player_colors.gd")
 
 @onready var _name_edit: LineEdit = %NameEdit
 @onready var _ip_edit: LineEdit = %IpEdit
@@ -20,7 +24,9 @@ const ShopPanel := preload("res://ui/shop_panel.gd")
 @onready var _quit_button: Button = %QuitButton
 @onready var _status_label: Label = %StatusLabel
 var _version_label: Label
-var _coin_display: CoinDisplay
+var _coin_display: Control
+var _bar: HubBar
+var _background: PartyBackground
 ## Mit Konten (--accounts-url): Anzeigename statt Namensfeld.
 var _account_label: Label
 var _account_panel: Control
@@ -29,39 +35,41 @@ var _account_panel: Control
 func _ready() -> void:
 	# Lebendige Partybühne als Hintergrund (wie Lobby und Ladescreen)
 	var background := PartyBackground.new()
+	_background = background
+	background.lineup_offset = Vector3(2.4, 0, 0) # Figur rechts, Menüfeld links
 	add_child(background)
 	move_child(background, 0)
 	_join_button.pressed.connect(_on_join_pressed)
 	_host_button.pressed.connect(_on_host_pressed)
 	_cancel_button.pressed.connect(_on_cancel_pressed)
 	_quit_button.pressed.connect(func() -> void: get_tree().quit())
-	var settings_button := Button.new()
-	settings_button.text = "Einstellungen"
-	settings_button.pressed.connect(func() -> void: add_child(SettingsPanel.new()))
-	_quit_button.add_sibling(settings_button)
-	settings_button.get_parent().move_child(settings_button, _quit_button.get_index())
-	var wardrobe_button := Button.new()
-	wardrobe_button.text = "Kosmetik"
-	wardrobe_button.pressed.connect(func() -> void: add_child(Wardrobe.new()))
-	settings_button.add_sibling(wardrobe_button)
-	var pass_button := BattlePassButton.new(self)
-	wardrobe_button.add_sibling(pass_button)
-	if Account.enabled(): # Shop gibt es nur mit Konto (docs/plan-konten.md, Etappe 7)
-		var shop_button := Button.new()
-		shop_button.text = "Shop"
-		shop_button.pressed.connect(_open_shop)
-		pass_button.add_sibling(shop_button)
-	_coin_display = CoinDisplay.new()
-	add_child(_coin_display)
+	# Reiterleiste statt Knöpfen (Einstellungen und Beenden sitzen rechts in der Leiste)
+	_quit_button.visible = false
+	var center: Control = $Center
+	center.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	center.offset_left = 40
+	center.offset_right = 40 + 470
+	center.offset_top = HubBar.HEIGHT
+	_bar = HubBar.new("Spielen", "Beenden")
+	_bar.home_nodes = [center]
+	_bar.settings_pressed.connect(func() -> void: add_child(SettingsPanel.new()))
+	_bar.exit_pressed.connect(func() -> void: get_tree().quit())
+	_bar.tab_changed.connect(_on_tab_changed)
+	add_child(_bar)
+	_coin_display = _bar
+	CosmeticProgress.changed.connect(_show_self)
+	Account.account_changed.connect(_show_self)
+	_show_self()
 	if CmdLine.has_flag("open-battle-pass"): # nur zum Testen
-		add_child(BattlePassPanel.new())
+		_bar.select.call_deferred("pass")
 	if CmdLine.has_flag("open-wardrobe"): # nur zum Testen
-		add_child(Wardrobe.new())
+		_bar.select.call_deferred("spind")
 	if CmdLine.has_flag("open-shop") and Account.enabled(): # nur zum Testen
 		_open_shop.call_deferred()
 	if CmdLine.has_flag("open-settings"): # nur zum Testen
 		add_child(SettingsPanel.new())
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
+	_name_edit.text_changed.connect(func(_t: String) -> void: _show_self())
 	_load_settings()
 	if Account.enabled():
 		_setup_account()
@@ -125,7 +133,23 @@ func _open_shop() -> void:
 	if not Account.is_logged_in():
 		_show_account_panel()
 		return
-	add_child(ShopPanel.new())
+	_bar.select("shop")
+
+
+## Shop nur angemeldet; zurück auf „Spielen“ zeigt die eigene Figur neu (Spind kann sie geändert haben).
+func _on_tab_changed(id: String) -> void:
+	_background.set_lineup_visible(id == "home")
+	if id == "shop" and Account.enabled() and not Account.is_logged_in():
+		_bar.select("home")
+		_show_account_panel()
+	elif id == "home":
+		_show_self()
+
+
+## Eigene Figur auf der Bühne: Wunschfarbe aus dem Spind, Getragenes, Name.
+func _show_self() -> void:
+	var shown_name := Account.display_name if Account.enabled() and Account.is_logged_in() else _name_edit.text.strip_edges()
+	_background.show_self(shown_name, PlayerColors.get_color(PreferredColor.current()), CosmeticProgress.get_equipped())
 
 
 ## Nur den Hintergrund zeigen (Übergang aus der Einleitung), bis reveal() kommt.

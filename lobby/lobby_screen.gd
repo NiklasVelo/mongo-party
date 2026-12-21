@@ -1,88 +1,51 @@
 extends Control
-## Lobby: zeigt alle Spieler (Name, Farbe, Bereit-Status), Farbwahl,
-## Rundenzahl und Start-Button für den Spielleiter.
+## Lobby (Etappe 7b, docs/plan-konten.md): Alle Spieler stehen groß nebeneinander auf der Bühne
+## (PartyBackground.show_lineup), Name darüber, Spielleiter und „bereit“ markiert. Oben die
+## Reiterleiste (Lobby · Spind · Shop · Battle Pass), unten rechts „Bereit“ bzw. „Spiel starten“,
+## links klein die Einstellungen des Spielleiters (Runden, Modi, Bots). Die Spielerfarbe gibt es im Spind.
 
 const CmdLine := preload("res://core/cmdline.gd")
-const PlayerColors := preload("res://core/player_colors.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
 const ModeMenu := preload("res://ui/mode_menu.gd")
-const Wardrobe := preload("res://ui/wardrobe.gd")
-const BattlePassButton := preload("res://ui/battle_pass_button.gd")
-const CoinDisplay := preload("res://ui/coin_display.gd")
+const HubBar := preload("res://ui/hub_bar.gd")
+const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
 
-@onready var _info_label: Label = %InfoLabel
-@onready var _player_list: GridContainer = %PlayerList
-@onready var _panel: PanelContainer = $Center/Panel
-@onready var _color_grid: GridContainer = %ColorGrid
-@onready var _rounds_spin: SpinBox = %RoundsSpin
-@onready var _hint_label: Label = %HintLabel
-@onready var _leave_button: Button = %LeaveButton
-@onready var _ready_button: Button = %ReadyButton
-@onready var _start_button: Button = %StartButton
+const GOLD := Color(1.0, 0.82, 0.2)
+const GREEN := Color(0.4, 0.9, 0.5)
 
-var _color_buttons: Array[Button] = []
 var _background: PartyBackground
+var _bar: HubBar
+var _info_label: Label
+var _unofficial_label: Label
+var _rounds_spin: SpinBox
 var _modes_button: Button
 var _bot_add_button: Button
 var _bot_remove_button: Button
-var _unofficial_label: Label
+var _hint_label: Label
+var _ready_button: Button
+var _start_button: Button
 
 
 func _ready() -> void:
 	_background = PartyBackground.new()
 	add_child(_background)
-	move_child(_background, 0)
 	NetworkManager.players_changed.connect(_refresh)
 	GameManager.state_changed.connect(_refresh)
-	_leave_button.pressed.connect(NetworkManager.leave)
-	# Einstellungen (auch mit ESC)
-	var settings_button := Button.new()
-	settings_button.text = "Einstellungen"
-	settings_button.pressed.connect(_open_settings)
-	_leave_button.add_sibling(settings_button)
-	var wardrobe_button := Button.new()
-	wardrobe_button.text = "Kosmetik: Hüte, Masken & Bärte"
-	wardrobe_button.pressed.connect(func() -> void: add_child(Wardrobe.new()))
-	wardrobe_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# Battle Pass in derselben Zeile, damit die Lobby mit vielen Spielern nicht höher wird
-	var wardrobe_row := HBoxContainer.new()
-	_color_grid.add_sibling(wardrobe_row)
-	wardrobe_row.add_child(wardrobe_button)
-	var pass_button := BattlePassButton.new(self)
-	wardrobe_row.add_child(pass_button)
-	add_child(CoinDisplay.new())
-	var emote_button := Button.new()
-	emote_button.text = "Emotes (T)"
-	emote_button.focus_mode = Control.FOCUS_NONE
-	emote_button.pressed.connect(func() -> void: get_tree().call_group(EmoteWheel.GROUP, "toggle"))
-	wardrobe_row.add_sibling(emote_button)
-	_build_bot_buttons(settings_button)
-	_ready_button.toggled.connect(NetworkManager.request_set_ready)
-	_start_button.pressed.connect(GameManager.request_start_game)
-	_rounds_spin.min_value = GameManager.MIN_ROUNDS
-	_rounds_spin.max_value = GameManager.MAX_ROUNDS
-	_rounds_spin.value_changed.connect(func(v: float) -> void: GameManager.request_set_rounds(int(v)))
-	# In derselben Zeile wie die Rundenzahl, damit die Lobby nicht höher wird
-	_modes_button = Button.new()
-	_modes_button.pressed.connect(func() -> void: add_child(ModeMenu.new()))
-	_rounds_spin.add_sibling(_modes_button)
-	_build_color_buttons()
 
-	if NetworkManager.mode == NetworkManager.Mode.HOST:
-		_info_label.text = "Du bist Host (Port %d)" % NetworkManager.server_port
-	else:
-		_info_label.text = "Server %s:%d" % [NetworkManager.server_address, NetworkManager.server_port]
+	var side := _build_side_panel()
+	var bottom := _build_bottom()
+	_bar = HubBar.new("Lobby", "Verlassen")
+	_bar.home_nodes = [side, bottom]
+	_bar.settings_pressed.connect(_open_settings)
+	_bar.exit_pressed.connect(NetworkManager.leave)
+	_bar.tab_changed.connect(func(id: String) -> void: _background.set_lineup_visible(id == "home"))
+	add_child(_bar)
+
 	get_window().title = "Partyspiel – " + NetworkManager.get_player_name(NetworkManager.local_id())
-	# Konten: Auf inoffiziellen Servern (Host-Modus, fremde Server) zählt nichts für den Fortschritt.
-	_unofficial_label = Label.new()
-	_unofficial_label.text = "Inoffizieller Server: Runden zählen nicht für Fortschritt."
-	_unofficial_label.add_theme_color_override("font_color", Color(1.0, 0.8, 0.3))
-	_unofficial_label.horizontal_alignment = _info_label.horizontal_alignment
-	_info_label.add_sibling(_unofficial_label)
 	PlayerProfiles.server_info_changed.connect(_update_unofficial)
 	_update_unofficial()
-
+	PreferredColor.request_on_join()
 	_refresh()
 	if CmdLine.has_flag("auto-ready"):
 		NetworkManager.request_set_ready(true)
@@ -90,6 +53,100 @@ func _ready() -> void:
 	if DevBots.available() and CmdLine.has_flag("add-bots"):
 		for i in CmdLine.get_value("add-bots", "1").to_int():
 			DevBots.get_instance(get_tree()).add_bot()
+	for tab in ["spind", "shop", "pass"]: # nur zum Testen: --lobby-tab spind
+		if CmdLine.get_value("lobby-tab") == tab:
+			_bar.select.call_deferred(tab)
+
+
+## Links oben, klein: Server, Runden, Modi & Mutationen, Bots.
+func _build_side_panel() -> Control:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.06, 0.14, 0.72)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(12)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.position = Vector2(14, HubBar.HEIGHT + 14)
+	panel.custom_minimum_size.x = 236
+	add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	panel.add_child(box)
+	_info_label = _label("", 14, Color(1, 1, 1, 0.7))
+	_info_label.text = ("Du bist Host (Port %d)" % NetworkManager.server_port) \
+			if NetworkManager.mode == NetworkManager.Mode.HOST \
+			else "Server %s:%d" % [NetworkManager.server_address, NetworkManager.server_port]
+	box.add_child(_info_label)
+	_unofficial_label = _label("Inoffizieller Server: Runden zählen nicht für Fortschritt.", 13,
+			Color(1.0, 0.8, 0.3))
+	_unofficial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_unofficial_label.custom_minimum_size.x = 212
+	box.add_child(_unofficial_label)
+	var rounds := HBoxContainer.new()
+	box.add_child(rounds)
+	var rounds_label := _label("Runden", 16, Color.WHITE)
+	rounds_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rounds.add_child(rounds_label)
+	_rounds_spin = SpinBox.new()
+	_rounds_spin.min_value = GameManager.MIN_ROUNDS
+	_rounds_spin.max_value = GameManager.MAX_ROUNDS
+	_rounds_spin.value_changed.connect(func(v: float) -> void: GameManager.request_set_rounds(int(v)))
+	rounds.add_child(_rounds_spin)
+	_modes_button = Button.new()
+	_modes_button.pressed.connect(func() -> void: add_child(ModeMenu.new()))
+	box.add_child(_modes_button)
+	if DevBots.available():
+		var bots := HBoxContainer.new()
+		box.add_child(bots)
+		_bot_add_button = Button.new()
+		_bot_add_button.text = "+ Bot"
+		_bot_add_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_bot_add_button.pressed.connect(func() -> void:
+			DevBots.get_instance(get_tree()).add_bot()
+			_refresh_bot_buttons.call_deferred(true))
+		bots.add_child(_bot_add_button)
+		_bot_remove_button = Button.new()
+		_bot_remove_button.text = "− Bot"
+		_bot_remove_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_bot_remove_button.pressed.connect(func() -> void:
+			DevBots.get_instance(get_tree()).remove_bot()
+			_refresh_bot_buttons.call_deferred(true))
+		bots.add_child(_bot_remove_button)
+	return panel
+
+
+## Unten: Emotes links, Hinweis in der Mitte, Bereit/Starten rechts.
+func _build_bottom() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	row.offset_left = 14
+	row.offset_right = -18
+	row.offset_top = -86
+	row.offset_bottom = -16
+	var emotes := Button.new()
+	emotes.text = "Emotes (T)"
+	emotes.focus_mode = Control.FOCUS_NONE
+	emotes.size_flags_vertical = Control.SIZE_SHRINK_END
+	emotes.pressed.connect(func() -> void: get_tree().call_group(EmoteWheel.GROUP, "toggle"))
+	row.add_child(emotes)
+	_hint_label = _label("", 17, Color.WHITE)
+	_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_hint_label.add_theme_constant_override("outline_size", 6)
+	row.add_child(_hint_label)
+	_start_button = _big_button("Spiel starten", GOLD)
+	_start_button.pressed.connect(GameManager.request_start_game)
+	row.add_child(_start_button)
+	_ready_button = _big_button("Bereit", GREEN)
+	_ready_button.toggle_mode = true
+	_ready_button.toggled.connect(NetworkManager.request_set_ready)
+	row.add_child(_ready_button)
+	return row
 
 
 func _update_unofficial() -> void:
@@ -97,43 +154,14 @@ func _update_unofficial() -> void:
 			and not PlayerProfiles.server_official
 
 
-## Nur Entwicklerbuilds (experimentell, Debug, Editor): Bots als eigene Prozesse hinzufügen/entfernen.
-func _build_bot_buttons(after: Control) -> void:
-	if not DevBots.available():
-		return
-	_bot_add_button = Button.new()
-	_bot_add_button.text = "Bot hinzufügen"
-	_bot_add_button.pressed.connect(func() -> void:
-		DevBots.get_instance(get_tree()).add_bot()
-		_refresh_bot_buttons.call_deferred(true))
-	after.add_sibling(_bot_add_button)
-	_bot_remove_button = Button.new()
-	_bot_remove_button.text = "Bot entfernen"
-	_bot_remove_button.pressed.connect(func() -> void:
-		DevBots.get_instance(get_tree()).remove_bot()
-		_refresh_bot_buttons.call_deferred(true))
-	_bot_add_button.add_sibling(_bot_remove_button)
-
-
 func _refresh_bot_buttons(is_leader: bool) -> void:
 	if _bot_add_button == null:
 		return
 	var bots := DevBots.get_instance(get_tree())
 	# Prozesse gibt es nur auf dem Host-Rechner; ein Client zeigt die Knöpfe nicht.
-	_bot_add_button.visible = NetworkManager.mode == NetworkManager.Mode.HOST and is_leader
-	_bot_remove_button.visible = _bot_add_button.visible
+	_bot_add_button.get_parent().visible = NetworkManager.mode == NetworkManager.Mode.HOST and is_leader
 	_bot_add_button.disabled = not bots.can_add()
 	_bot_remove_button.disabled = bots.bot_count() == 0
-
-
-func _build_color_buttons() -> void:
-	for i in PlayerColors.COLORS.size():
-		var button := Button.new()
-		button.custom_minimum_size = Vector2(36, 36)
-		button.tooltip_text = PlayerColors.NAMES[i]
-		button.pressed.connect(NetworkManager.request_set_color.bind(i))
-		_color_grid.add_child(button)
-		_color_buttons.append(button)
 
 
 func _refresh() -> void:
@@ -143,46 +171,20 @@ func _refresh() -> void:
 	var me := NetworkManager.get_player(my_id)
 	var leader_id := NetworkManager.get_leader_id()
 	var is_leader := leader_id == my_id
+	_background.show_lineup(NetworkManager.get_sorted_ids())
 
-	# Spielerliste neu aufbauen
-	for child in _player_list.get_children():
-		child.queue_free()
-	var ready_count := 0
-	# Ab neun Spielern zwei Spalten in einem breiteren Fenster, sonst wird die Lobby zu hoch
-	var crowd := NetworkManager.players.size() > 8
-	_player_list.columns = 2 if crowd else 1
-	_panel.custom_minimum_size.x = 820.0 if crowd else 560.0
-	for id in NetworkManager.get_sorted_ids():
-		var info: Dictionary = NetworkManager.players[id]
-		if info["ready"]:
-			ready_count += 1
-		_player_list.add_child(_make_player_row(id, info, id == leader_id, id == my_id))
-
-	_background.show_players(NetworkManager.get_sorted_ids())
-
-	# Farbbuttons: belegte Farben sind ausgegraut, die eigene ist umrandet
-	for i in _color_buttons.size():
-		var button := _color_buttons[i]
-		var taken := NetworkManager.is_color_taken(i, my_id)
-		var own: bool = me.get("color", -1) == i
-		_style_color_button(button, PlayerColors.COLORS[i], own)
-		button.disabled = taken or own
-		button.modulate.a = 0.25 if taken else 1.0
-
-	# Bereit-Button
 	var am_ready: bool = me.get("ready", false)
 	_ready_button.set_pressed_no_signal(am_ready)
 	_ready_button.text = "Bereit ✔" if am_ready else "Bereit?"
 
-	# Rundenzahl: nur der Spielleiter darf sie ändern
 	_rounds_spin.set_value_no_signal(GameManager.rounds_total)
 	_rounds_spin.editable = is_leader
-
 	_modes_button.text = ModeMenu.summary()
+	_modes_button.disabled = false # Nicht-Spielleiter sehen die Auswahl nur an (ModeMenu prüft selbst)
 	_refresh_bot_buttons(is_leader)
 
-	# Start-Button und Hinweis
 	var total := NetworkManager.players.size()
+	var ready_count := NetworkManager.players.values().filter(func(p: Dictionary) -> bool: return p["ready"]).size()
 	var everyone_ready := NetworkManager.all_ready()
 	_start_button.visible = is_leader
 	var playable := GameManager.has_playable_minigame()
@@ -204,38 +206,6 @@ func _refresh() -> void:
 		GameManager.request_start_game.call_deferred()
 
 
-func _make_player_row(id: int, info: Dictionary, is_leader: bool, is_me: bool) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var swatch := ColorRect.new()
-	swatch.custom_minimum_size = Vector2(24, 24)
-	swatch.color = PlayerColors.get_color(info["color"])
-	row.add_child(swatch)
-
-	var name_label := Label.new()
-	name_label.text = info["name"] + (" (du)" if is_me else "")
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(name_label)
-
-	if is_leader:
-		var leader_label := Label.new()
-		leader_label.text = "Spielleiter"
-		leader_label.modulate = Color(1, 0.85, 0.3)
-		row.add_child(leader_label)
-
-	var ready_label := Label.new()
-	ready_label.custom_minimum_size = Vector2(110, 0)
-	ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ready_label.text = "bereit" if info["ready"] else "nicht bereit"
-	ready_label.modulate = Color(0.4, 1, 0.4) if info["ready"] else Color(0.6, 0.6, 0.6)
-	row.add_child(ready_label)
-
-	row.name = "Player_%d" % id
-	return row
-
-
 func _open_settings() -> void:
 	if not find_children("*", "", false, false).any(func(n: Node) -> bool: return n.get_script() == SettingsPanel):
 		add_child(SettingsPanel.new())
@@ -247,12 +217,38 @@ func _unhandled_input(event: InputEvent) -> void:
 		_open_settings()
 
 
-func _style_color_button(button: Button, color: Color, selected: bool) -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(4)
-	if selected:
-		box.set_border_width_all(3)
-		box.border_color = Color.WHITE
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		button.add_theme_stylebox_override(state, box)
+func _label(text: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+
+func _big_button(text: String, color: Color) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(230, 64)
+	button.add_theme_font_override("font", TitleFont)
+	button.add_theme_font_size_override("font_size", 26)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = color.darkened(0.35)
+	normal.border_color = color
+	normal.set_border_width_all(3)
+	normal.set_corner_radius_all(12)
+	var hover := normal.duplicate()
+	hover.bg_color = color.darkened(0.15)
+	var pressed := normal.duplicate()
+	pressed.bg_color = color.darkened(0.05)
+	pressed.border_color = Color.WHITE
+	var disabled := normal.duplicate()
+	disabled.bg_color = Color(0.25, 0.25, 0.3, 0.8)
+	disabled.border_color = Color(1, 1, 1, 0.2)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("hover_pressed", pressed)
+	button.add_theme_stylebox_override("disabled", disabled)
+	button.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	button.add_theme_constant_override("outline_size", 6)
+	return button

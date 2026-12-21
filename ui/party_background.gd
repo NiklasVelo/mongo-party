@@ -26,6 +26,15 @@ var _cast: Array[Character] = []
 var _runners: Array = [] # [Character, Basis-Position, Phase]
 var _time := 0.0
 var _rng := RandomNumberGenerator.new()
+## Aufstellung (Etappe 7b): Spieler groß nebeneinander vorn, Statisten weg, Kamera ruhig.
+var _lineup_mode := false
+var _lineup: Array[Character] = []
+var _riser: MeshInstance3D
+const RISER_HEIGHT := 0.7
+var _world: Node3D
+var _lineup_root := Node3D.new()
+## Wohin die Aufstellung rückt (Hauptmenü: Figur rechts neben dem Menüfeld).
+var lineup_offset := Vector3.ZERO
 
 
 func _init() -> void:
@@ -44,6 +53,8 @@ func _ready() -> void:
 	_rng.seed = 4242
 	var world := Node3D.new()
 	_viewport.add_child(world)
+	_world = world
+	world.add_child(_lineup_root)
 	_build(world)
 	_camera = Camera3D.new()
 	_camera.fov = 55.0
@@ -60,9 +71,20 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	var t := _time
-	# Kamera schwebt
+	if _lineup_mode: # Kamera fast ruhig vor der Aufstellung
+		_camera.look_at_from_position(Vector3(lineup_offset.x * 0.35 + sin(t * 0.13) * 0.25, 2.5, 9.6),
+				Vector3(lineup_offset.x * 0.35, 2.05, 1.2))
+	else:
+		_camera_float(t)
+	_animate(t, delta)
+
+
+func _camera_float(t: float) -> void:
 	_camera.look_at_from_position(Vector3(sin(t * 0.13) * 1.4, 3.2 + sin(t * 0.21) * 0.35, 15.5 + sin(t * 0.09) * 0.6),
 			Vector3(sin(t * 0.11) * 0.6, 3.4, 0))
+
+
+func _animate(t: float, delta: float) -> void:
 	# Doppeldecker fliegt eine liegende Acht über die Bühne
 	var a := t * 0.22
 	var pos := Vector3(sin(a) * 15.0, 9.5 + sin(a * 2.0) * 1.2, -13.0 + sin(a * 2.0) * 4.0)
@@ -106,6 +128,94 @@ func _process(delta: float) -> void:
 	# Bühnenlichter wechseln die Farbe
 	for i in _lights.size():
 		_lights[i].light_color = Color.from_hsv(fmod(t * 0.05 + i * 0.5, 1.0), 0.55, 1.0)
+
+
+## Lobby (Etappe 7b): Spieler groß nebeneinander, Name darüber, Spielleiter und „bereit“ markiert.
+## Bis 6 eine Reihe, darüber zwei versetzte Reihen (hinten weiter weg). Bei jeder Änderung aufrufen.
+func show_lineup(ids: Array[int]) -> void:
+	_enter_lineup()
+	var leader := NetworkManager.get_leader_id()
+	for i in _lineup.size():
+		var c := _lineup[i]
+		c.visible = i < ids.size()
+		if i >= ids.size():
+			c.clear_player()
+			continue
+		var id := ids[i]
+		if c.get_meta(&"peer", 0) != id:
+			c.setup_for_player(id)
+			c.holds_item = false
+			c.set_meta(&"peer", id)
+		var info := NetworkManager.get_player(id)
+		var ready_now := bool(info.get("ready", false))
+		c.anim = "cheer" if ready_now else "idle"
+		# Krone und Häkchen direkt am Namen: eigene Zeilen darüber überdecken sich bei zwei Reihen
+		c.set_display_name(("♛ " if id == leader else "") + String(info.get("name", "")) + (" ✔" if ready_now else ""))
+	_place(ids.size())
+
+
+## Hauptmenü (Etappe 7b): nur die eigene Figur, mit Wunschfarbe und Getragenem.
+func show_self(display_name: String, color: Color, cosmetics: Dictionary) -> void:
+	_enter_lineup()
+	for i in _lineup.size():
+		_lineup[i].visible = i == 0
+	var c := _lineup[0]
+	c.clear_player()
+	c.remove_meta(&"peer")
+	c.set_color(color)
+	c.set_display_name(display_name)
+	c.set_name_visible(display_name != "")
+	c.set_cosmetics(cosmetics)
+	c.anim = "idle"
+	_place(1)
+
+
+func _enter_lineup() -> void:
+	if _lineup_mode:
+		return
+	_lineup_mode = true
+	modulate = Color.WHITE # nicht mehr abgedunkelt, die Figuren sind jetzt die Hauptsache
+	for c in _cast:
+		c.visible = false
+	_hoppers.clear()
+	_runners.clear()
+	for i in NetworkManager.MAX_PLAYERS:
+		var c: Character = CharacterScene.instantiate()
+		_lineup_root.add_child(c)
+		c.rotation.y = PI
+		c.visible = false
+		_lineup.append(c)
+	# Podest für die hintere Reihe (ab 7 Spielern)
+	_riser = MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(11.5, RISER_HEIGHT, 1.8)
+	_riser.mesh = box
+	_riser.material_override = SurfaceMaterial.make(Color(0.36, 0.24, 0.55), SurfaceMaterial.Kind.WOOD)
+	_riser.position = Vector3(0, RISER_HEIGHT / 2.0 + 0.05, 0.8)
+	_riser.visible = false
+	_lineup_root.add_child(_riser)
+
+
+func _place(count: int) -> void:
+	var back := count / 2 if count > 6 else 0
+	var front := count - back
+	var spacing := 1.75 if count <= 6 else 1.6
+	_riser.visible = back > 0
+	_riser.position.x = lineup_offset.x
+	for i in count:
+		var in_front := i < front
+		var k := i if in_front else i - front
+		var n := front if in_front else back
+		var x := (k - (n - 1) / 2.0) * spacing
+		if not in_front and (front - back) % 2 == 0:
+			x += spacing * 0.5 # gleich viele: um eine halbe Lücke versetzt (sonst genau dahinter)
+		var c := _lineup[i]
+		c.position = lineup_offset + (Vector3(x, 0.1, 3.2) if in_front else Vector3(x, RISER_HEIGHT + 0.1, 0.8))
+
+
+## Aufstellung zeigen/verstecken (hinter Spind, Shop und Battle Pass stört sie nur).
+func set_lineup_visible(on: bool) -> void:
+	_lineup_root.visible = on
 
 
 ## Lobby: Die Figuren sind die Mitspieler, mit Farbe, Name und Kosmetik. Übrige Figuren

@@ -589,7 +589,9 @@ func _server_login(id: int, player_name: String, public_key: String, signature: 
 		return # schon benutzt (oder nie verschickt)
 	var nonce: PackedByteArray = _challenges[id]
 	_challenges.erase(id)
-	if Account.enabled() and not CmdLine.has_flag("allow-bots"):
+	# Gäste ohne Konto: nur mit --allow-bots oder als Host in Entwicklerbuilds (Knopf „+ Bot“ der Lobby)
+	var guests_ok := CmdLine.has_flag("allow-bots") or (mode == Mode.HOST and DevBots.available())
+	if Account.enabled() and not guests_ok:
 		_kick(id, "Dieser Server verlangt ein Konto. Bitte melde dich im Hauptmenü an (aktuelle Spielversion nötig).")
 		return
 	var uid := ""

@@ -1,27 +1,36 @@
-extends CenterContainer
-## Shop (docs/plan-konten.md, Etappe 7): alle Stücke mit source "shop" für Mongo-Münzen. Angebot,
-## Preise und Münzstand kommen vom Konto-Dienst (/v1/shop), gekauft wird dort (/v1/shop/buy).
-## „Anprobieren“ öffnet die Garderobe mit dem Stück an der Figur.
+extends Control
+## Shop (docs/plan-konten.md, Etappe 7/7b): links die eigene Figur groß zum Anprobieren, rechts das
+## Angebot des Tages (rotiert täglich um 0 Uhr): oben zwei große Kacheln, darunter die übrigen.
+## Klick auf eine Kachel probiert an; kaufen mit Mongo-Münzen; anziehen nur, was man besitzt.
+## Angebot, Preise und Münzstand kommen vom Konto-Dienst (/v1/shop), gekauft wird dort.
 
 signal closed
 
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
-const Wardrobe := preload("res://ui/wardrobe.gd")
 const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
 
-const COLUMNS := 4
-const CARD_SIZE := Vector2(214, 236)
+const BIG := Vector2(300, 300)
+const SMALL := Vector2(196, 230)
 const GREEN := Color(0.4, 0.9, 0.5)
 const GOLD := Color(1.0, 0.82, 0.2)
+const AMBER := Color(1.0, 0.75, 0.25)
 const ERROR_COLOR := Color(1.0, 0.5, 0.5)
 
+## In der Reiterleiste (Standard seit 7b); als Fenster mit Abdunkeln und „Fertig“, wenn false.
+var embedded := false
 var _thumbs: CosmeticThumbs
-var _grid: GridContainer
+var _preview: CharacterPreview
+var _featured: HBoxContainer
+var _grid: HBoxContainer
 var _status: Label
+var _countdown: Label
+var _try_label: Label
 var _coins := 0
-var _items: Array = []
+var _next_rotation := 0
+var _clock_offset := 0
+var _try_on: Cosmetic = null
 var _busy := false
 
 
@@ -30,57 +39,74 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_thumbs = CosmeticThumbs.new()
 	add_child(_thumbs)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.7)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
-	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.13, 0.13, 0.17, 1.0)
-	style.set_corner_radius_all(10)
-	style.border_color = Color(1, 1, 1, 0.12)
-	style.set_border_width_all(1)
-	style.set_content_margin_all(18)
-	panel.add_theme_stylebox_override("panel", style)
-	add_child(panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	panel.add_child(box)
-	# Kopf: Titel links, Münzstand rechts
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 18)
+	add_child(margin)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 24)
+	margin.add_child(columns)
+	# Links: Figur
+	var left := VBoxContainer.new()
+	left.custom_minimum_size.x = 400
+	columns.add_child(left)
+	_preview = CharacterPreview.new()
+	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(_preview)
+	_try_label = Label.new()
+	_try_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_try_label.add_theme_font_size_override("font_size", 18)
+	_try_label.add_theme_color_override("font_color", AMBER)
+	_try_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_try_label.custom_minimum_size.y = 52
+	left.add_child(_try_label)
+	# Rechts: Angebot
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 12)
+	columns.add_child(right)
 	var head := HBoxContainer.new()
-	box.add_child(head)
+	right.add_child(head)
 	var title := Label.new()
-	title.text = "Shop"
+	title.text = "Angebot des Tages"
 	title.add_theme_font_override("font", TitleFont)
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", GOLD)
+	title.add_theme_color_override("font_outline_color", Color(0.16, 0.05, 0.3))
+	title.add_theme_constant_override("outline_size", 8)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	# Der Münzstand steht oben rechts (CoinDisplay im Hauptmenü), nicht noch einmal hier.
-	var hint := Label.new()
-	hint.text = "Mongo-Münzen gibt es im Battle Pass. Gekauftes gehört für immer zu deinem Konto."
-	hint.modulate = Color(1, 1, 1, 0.6)
-	box.add_child(hint)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(COLUMNS * (CARD_SIZE.x + 10), 2 * CARD_SIZE.y + 12)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	box.add_child(scroll)
-	_grid = GridContainer.new()
-	_grid.columns = COLUMNS
-	_grid.add_theme_constant_override("h_separation", 10)
-	_grid.add_theme_constant_override("v_separation", 10)
-	scroll.add_child(_grid)
+	_countdown = Label.new()
+	_countdown.add_theme_font_size_override("font_size", 17)
+	_countdown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_countdown)
+	_featured = HBoxContainer.new()
+	_featured.add_theme_constant_override("separation", 14)
+	right.add_child(_featured)
+	_grid = HBoxContainer.new()
+	_grid.add_theme_constant_override("separation", 10)
+	right.add_child(_grid)
 	_status = Label.new()
-	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_status)
-	var close := Button.new()
-	close.text = "Fertig"
-	close.custom_minimum_size = Vector2(0, 38)
-	close.pressed.connect(_close)
-	box.add_child(close)
-	close.grab_focus.call_deferred()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(_status)
+	if not embedded:
+		var close := Button.new()
+		close.text = "Fertig"
+		close.pressed.connect(_close)
+		right.add_child(close)
+	var timer := Timer.new()
+	timer.wait_time = 1.0
+	timer.autostart = true
+	timer.timeout.connect(_tick)
+	add_child(timer)
+	CosmeticProgress.changed.connect(_update_preview)
 	_load()
+
+
+func _draw() -> void:
+	if not embedded:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.8))
 
 
 func _load() -> void:
@@ -92,76 +118,115 @@ func _load() -> void:
 	if not r.ok:
 		_error(r.message)
 		return
-	_status.text = ""
+	_status.text = "Mongo-Münzen gibt es im Battle Pass. Klick auf ein Stück, um es anzuprobieren."
+	_status.modulate = Color(1, 1, 1, 0.6)
 	_show_offer(r.data)
 
 
 func _show_offer(data: Dictionary) -> void:
 	_coins = int(data.get("coins", 0))
-	_items = data.get("items", [])
-	for child in _grid.get_children():
-		child.queue_free()
-	for item: Dictionary in _items:
+	_next_rotation = int(data.get("next_rotation_at", 0))
+	_clock_offset = int(data.get("server_time", Time.get_unix_time_from_system())) - int(Time.get_unix_time_from_system())
+	_tick()
+	for box: Container in [_featured, _grid]:
+		for child in box.get_children():
+			child.queue_free()
+	for item: Dictionary in data.get("items", []):
 		var cosmetic := CosmeticRegistry.get_cosmetic(String(item.get("id", "")))
-		if cosmetic:
-			_grid.add_child(_make_card(cosmetic, int(item.get("price", 0)), bool(item.get("owned", false))))
+		if cosmetic == null:
+			continue
+		var big := bool(item.get("featured", false))
+		(_featured if big else _grid).add_child(_make_card(cosmetic, int(item.get("price", 0)),
+				bool(item.get("owned", false)), big))
 
 
-func _make_card(cosmetic: Cosmetic, price: int, owned: bool) -> PanelContainer:
-	var card := PanelContainer.new()
-	card.custom_minimum_size = CARD_SIZE
+func _make_card(cosmetic: Cosmetic, price: int, owned: bool, big: bool) -> Button:
+	var card := Button.new()
+	card.custom_minimum_size = BIG if big else SMALL
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.18, 0.18, 0.23)
-	style.set_corner_radius_all(8)
+	style.bg_color = cosmetic.rarity_color().darkened(0.72)
+	style.set_corner_radius_all(10)
 	style.border_color = GREEN if owned else cosmetic.rarity_color()
-	style.set_border_width_all(2)
-	style.set_content_margin_all(8)
-	card.add_theme_stylebox_override("panel", style)
+	style.set_border_width_all(3 if big else 2)
+	var hover := style.duplicate()
+	hover.bg_color = cosmetic.rarity_color().darkened(0.55)
+	card.add_theme_stylebox_override("normal", style)
+	card.add_theme_stylebox_override("hover", hover)
+	card.add_theme_stylebox_override("pressed", hover)
+	card.add_theme_stylebox_override("focus", hover)
+	card.pressed.connect(_select.bind(cosmetic))
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_KEEP_SIZE, 8)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 2)
 	card.add_child(col)
+	if big:
+		col.add_child(_text("TOP-ANGEBOT", 14, GOLD))
 	var picture := TextureRect.new()
-	picture.custom_minimum_size = Vector2(0, 104)
+	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_thumbs.fill(picture, cosmetic, false, cosmetic.slot)
 	col.add_child(picture)
-	var name_label := Label.new()
-	name_label.text = cosmetic.title
+	var name_label := _text(cosmetic.title, 22 if big else 17, Color.WHITE)
 	name_label.clip_text = true
 	col.add_child(name_label)
-	var rarity := Label.new()
-	rarity.text = "%s · %s" % [cosmetic.rarity_name(), Cosmetic.SLOT_NAMES.get(cosmetic.slot, cosmetic.slot)]
-	rarity.add_theme_font_size_override("font_size", 13)
-	rarity.add_theme_color_override("font_color", cosmetic.rarity_color())
-	col.add_child(rarity)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	col.add_child(row)
-	var buy := Button.new()
-	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(_text("%s · %s" % [cosmetic.rarity_name(), Cosmetic.SLOT_NAMES.get(cosmetic.slot, cosmetic.slot)],
+			14, cosmetic.rarity_color()))
+	var action := Button.new()
+	action.custom_minimum_size.y = 36
 	if owned:
-		buy.text = "Im Besitz ✓"
-		buy.disabled = true
+		var worn: bool = CosmeticProgress.get_equipped().get(cosmetic.slot, "") == cosmetic.id
+		action.text = "Angezogen ✓" if worn else "Anziehen"
+		action.disabled = worn
+		action.pressed.connect(_wear.bind(cosmetic))
 	else:
-		buy.text = "%d Münzen" % price
-		buy.icon = null
+		action.text = "%d Münzen" % price
 		if price > _coins:
-			buy.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
-			buy.tooltip_text = "Dafür fehlen dir noch %d Münzen." % (price - _coins)
-		buy.pressed.connect(_buy.bind(cosmetic, price))
-	row.add_child(buy)
-	var try := Button.new()
-	try.text = "Anprobe"
-	try.tooltip_text = "In der Garderobe an deiner Figur ansehen"
-	try.pressed.connect(_try_on.bind(cosmetic))
-	row.add_child(try)
+			action.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
+			action.tooltip_text = "Dafür fehlen dir noch %d Münzen." % (price - _coins)
+		else:
+			action.add_theme_color_override("font_color", GOLD)
+		action.pressed.connect(_buy.bind(cosmetic, price))
+	col.add_child(action)
+	card.set_meta(&"cosmetic_id", cosmetic.id)
 	return card
+
+
+## Anprobieren: Stück an der großen Figur zeigen.
+func _select(cosmetic: Cosmetic) -> void:
+	_try_on = cosmetic
+	_update_preview()
+
+
+func _update_preview() -> void:
+	if _preview.character == null:
+		return
+	var outfit := CosmeticProgress.get_equipped()
+	var slot := "hair"
+	_try_label.text = ""
+	if _try_on:
+		outfit[_try_on.slot] = _try_on.id
+		slot = _try_on.slot
+		var owned := CosmeticProgress.is_unlocked(_try_on)
+		_try_label.text = ("%s – %s" % [_try_on.title, _try_on.description]) if owned \
+				else "Anprobe: %s – %s" % [_try_on.title, _try_on.description]
+	_preview.show_outfit(outfit, slot)
+
+
+func _wear(cosmetic: Cosmetic) -> void:
+	CosmeticProgress.equip(cosmetic.slot, cosmetic.id)
+	_try_on = cosmetic
+	_status.text = "%s angezogen." % cosmetic.title
+	_status.modulate = GREEN
+	_load.call_deferred()
 
 
 func _buy(cosmetic: Cosmetic, price: int) -> void:
 	if _busy:
 		return
+	_select(cosmetic)
 	if price > _coins:
 		_error("Für %s fehlen dir noch %d Münzen." % [cosmetic.title, price - _coins])
 		return
@@ -174,20 +239,33 @@ func _buy(cosmetic: Cosmetic, price: int) -> void:
 		return
 	if not r.ok:
 		_error(r.message)
-		if r.error == "price_changed" or r.error == "already_owned":
+		if r.error in ["price_changed", "already_owned", "not_today"]:
 			_load()
 		return
 	_show_offer(r.data)
-	_status.text = "%s gehört jetzt dir! In der Garderobe anziehen." % cosmetic.title
+	_status.text = "%s gehört jetzt dir! Mit „Anziehen“ trägst du es." % cosmetic.title
 	_status.modulate = GREEN
 
 
-func _try_on(cosmetic: Cosmetic) -> void:
-	var wardrobe := Wardrobe.new()
-	visible = false
-	wardrobe.closed.connect(func() -> void: visible = true)
-	add_sibling(wardrobe)
-	wardrobe.try_on.call_deferred(cosmetic)
+func _tick() -> void:
+	if _next_rotation <= 0:
+		_countdown.text = ""
+		return
+	var left := _next_rotation - (int(Time.get_unix_time_from_system()) + _clock_offset)
+	if left <= 0:
+		_next_rotation = 0
+		_load()
+		return
+	_countdown.text = "Neues Angebot in %d:%02d:%02d" % [left / 3600, (left / 60) % 60, left % 60]
+
+
+func _text(text: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
 
 
 func _error(text: String) -> void:
@@ -196,7 +274,7 @@ func _error(text: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel"):
+	if not embedded and visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close()
 

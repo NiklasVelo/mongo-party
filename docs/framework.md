@@ -13,7 +13,12 @@ Lobby, Rundenablauf, Rekorde, Mutationen, Grafik, Spielfigur, Einstellungen, Net
   ein Modus bleibt an. Mongo Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
   die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
   Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
-- Jeder bekommt zufällig eine freie Farbe und kann eine andere freie Farbe wählen.
+- Hauptmenü und Lobby sind ein Bildschirm mit Reiterleiste (`ui/hub_bar.gd`): **Spielen/Lobby · Spind ·
+  Shop · Battle Pass** (Shop nur mit Konto). In der Lobby stehen alle Spieler als große Figuren vorn
+  (`PartyBackground.show_lineup`, bis 6 eine Reihe, ab 7 zwei versetzte Reihen), mit Krone (Spielleiter)
+  und Häkchen (bereit) am Namen.
+- Die Farbe wählt jeder im **Spind** (Wunschfarbe, `core/preferred_color.gd`, in `user://settings.cfg`).
+  Beim Beitreten bekommt man sie, wenn sie frei ist, sonst eine zufällige freie Farbe.
 - Doppelte Namen bekommen automatisch eine Nummer angehängt („Anna 2“).
 - Maximal 12 Spieler (`MAX_PLAYERS` in `core/network_manager.gd`; mehr gibt die Farbpalette nicht her).
   Wer danach kommt, wird mit einer Meldung abgewiesen.

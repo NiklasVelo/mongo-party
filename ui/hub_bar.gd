@@ -1,0 +1,173 @@
+extends PanelContainer
+## Reiterleiste oben in Hauptmenü und Lobby (docs/plan-konten.md, Etappe 7b): links die Reiter
+## (Spielen/Lobby · Spind · Shop · Battle Pass), rechts Münzen, Einstellungen und Beenden/Verlassen.
+## Der Bildschirm, der die Leiste benutzt, zeigt beim ersten Reiter seinen eigenen Inhalt
+## (home_nodes); für die anderen Reiter legt die Leiste die Seite in den Bereich darunter.
+
+signal tab_changed(id: String)
+signal settings_pressed
+signal exit_pressed
+
+const Wardrobe := preload("res://ui/wardrobe.gd")
+const ShopPanel := preload("res://ui/shop_panel.gd")
+const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
+const CoinDisplay := preload("res://ui/coin_display.gd")
+const TitleFont := preload("res://assets/fonts/LuckiestGuy-Regular.ttf")
+
+const HEIGHT := 58.0
+const GOLD := Color(1.0, 0.82, 0.2)
+
+## Wird beim ersten Reiter gezeigt, bei den anderen versteckt.
+var home_nodes: Array[Control] = []
+var current := "home"
+var _home_title := ""
+var _exit_text := ""
+var _tabs: Dictionary = {} # id -> Button
+var _page: Control
+var _area: Control
+var _pass_tab: Button
+var _pulse: Tween
+
+
+func _init(home_title: String, exit_text: String) -> void:
+	_home_title = home_title
+	_exit_text = exit_text
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	custom_minimum_size.y = HEIGHT
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.06, 0.14, 0.88)
+	style.border_color = Color(1, 1, 1, 0.08)
+	style.border_width_bottom = 2
+	style.content_margin_left = 16
+	style.content_margin_right = 12
+	panel_style(style)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	add_child(row)
+	var logo := Label.new()
+	logo.text = "Mongo Party"
+	logo.add_theme_font_override("font", TitleFont)
+	logo.add_theme_font_size_override("font_size", 24)
+	logo.add_theme_color_override("font_color", GOLD)
+	logo.add_theme_color_override("font_outline_color", Color(0.16, 0.05, 0.3))
+	logo.add_theme_constant_override("outline_size", 6)
+	logo.custom_minimum_size.x = 190
+	row.add_child(logo)
+	var group := ButtonGroup.new()
+	var entries: Array = [["home", _home_title], ["spind", "Spind"]]
+	if Account.enabled():
+		entries.append(["shop", "Shop"])
+	entries.append(["pass", "Battle Pass"])
+	for entry: Array in entries:
+		var tab := _tab_button(entry[1], group)
+		tab.button_pressed = entry[0] == "home"
+		tab.pressed.connect(select.bind(entry[0]))
+		row.add_child(tab)
+		_tabs[entry[0]] = tab
+	_pass_tab = _tabs["pass"]
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+	var coins := CoinDisplay.new()
+	coins.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(coins)
+	var settings := _small_button("Einstellungen")
+	settings.pressed.connect(settings_pressed.emit)
+	row.add_child(settings)
+	var exit := _small_button(_exit_text)
+	exit.pressed.connect(exit_pressed.emit)
+	row.add_child(exit)
+	# Bereich für die Seiten unter der Leiste
+	_area = Control.new()
+	_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	CosmeticProgress.changed.connect(_refresh_pass_tab)
+	_refresh_pass_tab()
+	(func() -> void:
+		get_parent().add_child(_area)
+		get_parent().move_child(_area, get_index())
+		_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_area.offset_top = HEIGHT).call_deferred()
+
+
+func panel_style(style: StyleBoxFlat) -> void:
+	add_theme_stylebox_override("panel", style)
+
+
+## Reiter wechseln (auch von außen, z. B. --open-shop).
+func select(id: String) -> void:
+	if not _tabs.has(id):
+		return
+	_tabs[id].set_pressed_no_signal(true)
+	if id == current and (id == "home" or is_instance_valid(_page)):
+		return
+	current = id
+	if is_instance_valid(_page):
+		_page.queue_free()
+		_page = null
+	for node in home_nodes:
+		if is_instance_valid(node):
+			node.visible = id == "home"
+	match id:
+		"spind":
+			_page = Wardrobe.new()
+		"shop":
+			_page = ShopPanel.new()
+		"pass":
+			_page = BattlePassPanel.new()
+	if _page:
+		_page.set("embedded", true)
+		_area.mouse_filter = Control.MOUSE_FILTER_STOP
+		_area.add_child(_page)
+	else:
+		_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tab_changed.emit(id)
+
+
+func page() -> Control:
+	return _page
+
+
+func _refresh_pass_tab() -> void:
+	var waiting := CosmeticProgress.unclaimed_tiers().size()
+	_pass_tab.text = "Battle Pass" if waiting == 0 else "Battle Pass (%d)" % waiting
+	if waiting > 0 and _pulse == null:
+		_pulse = create_tween().set_loops()
+		_pulse.tween_property(_pass_tab, "self_modulate", Color(1.7, 1.5, 0.9), 0.5).set_trans(Tween.TRANS_SINE)
+		_pulse.tween_property(_pass_tab, "self_modulate", Color.WHITE, 0.5).set_trans(Tween.TRANS_SINE)
+	elif waiting == 0 and _pulse != null:
+		_pulse.kill()
+		_pulse = null
+		_pass_tab.self_modulate = Color.WHITE
+
+
+func _tab_button(text: String, group: ButtonGroup) -> Button:
+	var tab := Button.new()
+	tab.text = text
+	tab.toggle_mode = true
+	tab.button_group = group
+	tab.flat = true
+	tab.custom_minimum_size = Vector2(120, HEIGHT - 10)
+	tab.add_theme_font_override("font", TitleFont)
+	tab.add_theme_font_size_override("font_size", 20)
+	tab.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	tab.add_theme_color_override("font_hover_color", Color.WHITE)
+	tab.add_theme_color_override("font_pressed_color", GOLD)
+	tab.add_theme_color_override("font_hover_pressed_color", GOLD)
+	var underline := StyleBoxFlat.new()
+	underline.bg_color = Color(1, 1, 1, 0.06)
+	underline.border_color = GOLD
+	underline.border_width_bottom = 4
+	tab.add_theme_stylebox_override("pressed", underline)
+	tab.add_theme_stylebox_override("hover_pressed", underline)
+	return tab
+
+
+func _small_button(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.focus_mode = Control.FOCUS_NONE
+	return button

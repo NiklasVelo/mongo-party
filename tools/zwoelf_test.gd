@@ -413,10 +413,10 @@ func _test_screens() -> void:
 		var lobby := LobbyScene.instantiate()
 		add_child(lobby)
 		await _frames(3)
-		_check(lobby._player_list.get_child_count() == count, "Lobby %s: Zeilen fehlen" % what)
 		_check_inside(lobby, "Lobby " + what)
-		var cast: Array = lobby._background._cast.filter(func(c: Character) -> bool: return c.visible)
-		_check(cast.size() == maxi(8, count), "Lobby %s: %d Figuren" % [what, cast.size()])
+		# Etappe 7b: Spieler stehen als Figuren auf der Bühne (keine Liste mehr)
+		var cast: Array = lobby._background._lineup.filter(func(c: Character) -> bool: return c.visible)
+		_check(cast.size() == count, "Lobby %s: %d Figuren" % [what, cast.size()])
 		# Menü: mit mehr als der Höchstzahl passt nichts, sonst nur, was zu wenige hat
 		var menu := ModeMenu.new()
 		lobby.add_child(menu)

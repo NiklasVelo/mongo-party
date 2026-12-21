@@ -21,6 +21,13 @@ const PLANE_SCALE := 0.42
 
 signal closed
 
+const PlayerColors := preload("res://core/player_colors.gd")
+
+## In der Reiterleiste (Spind) statt als Fenster: kein Abdunkeln, kein „Fertig“, große Figur,
+## dazu die Spielerfarbe. Vor add_child setzen.
+var embedded := false
+var _color_buttons: Array[Button] = []
+
 var _slot := "hair"
 ## Gesperrtes Stück, das gerade anprobiert wird.
 var _try_on: Cosmetic = null
@@ -64,7 +71,7 @@ func _ready() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 16)
 	box.add_child(top)
-	var title := _label("Kosmetik", 26, Color.WHITE)
+	var title := _label("Spind" if embedded else "Kosmetik", 26, Color.WHITE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	_count_label = _label("", 18, GREEN)
@@ -99,9 +106,19 @@ func _ready() -> void:
 	_scroll = ScrollContainer.new()
 	# Platz für drei Karten, Abstände und die Bildlaufleiste
 	var list_width := COLUMNS * (CARD_SIZE.x + 8.0) + 16.0
-	_scroll.custom_minimum_size = Vector2(list_width, 420)
+	_scroll.custom_minimum_size = Vector2(list_width, 470 if embedded else 420)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right.add_child(_scroll)
+	if embedded: # Seite füllt den Bereich unter der Reiterleiste, die Liste nimmt den Rest der Höhe
+		var fill := func() -> void: panel.custom_minimum_size = size - Vector2(28, 28)
+		resized.connect(fill)
+		fill.call_deferred()
+		columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_scroll.custom_minimum_size.y = 200
+		_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		for slot: String in _tabs:
+			_tabs[slot].add_theme_font_size_override("font_size", 14)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 8)
@@ -116,13 +133,20 @@ func _ready() -> void:
 	bottom.add_theme_constant_override("separation", 16)
 	box.add_child(bottom)
 	_build_uid(bottom)
-	var close := Button.new()
-	close.text = "Fertig"
-	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	close.pressed.connect(_close)
-	bottom.add_child(close)
-	close.grab_focus.call_deferred()
+	if embedded:
+		_build_colors(right)
+		style.bg_color.a = 0.6
+		style.border_color.a = 0.0
+	else:
+		var close := Button.new()
+		close.text = "Fertig"
+		close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		close.pressed.connect(_close)
+		bottom.add_child(close)
+		close.grab_focus.call_deferred()
 	CosmeticProgress.changed.connect(_refresh)
+	if embedded:
+		NetworkManager.players_changed.connect(_refresh_colors)
 	_refresh()
 
 
@@ -150,13 +174,64 @@ func _build_uid(row: HBoxContainer) -> void:
 
 ## Abdunkeln (gezeichnet statt als Kind, damit es jeder Fenstergröße folgt).
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
+	if not embedded:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
+
+
+## Spielerfarbe (Etappe 7b: im Spind statt in der Lobby). In der Lobby gleich beim Server, sonst
+## als Wunsch gespeichert und beim nächsten Beitreten angefragt (PreferredColor).
+func _build_colors(parent: Control) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	row.add_child(_label("Deine Farbe:", 16, Color.WHITE))
+	for i in PlayerColors.COLORS.size():
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(32, 32)
+		button.tooltip_text = PlayerColors.NAMES[i]
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(_pick_color.bind(i))
+		row.add_child(button)
+		_color_buttons.append(button)
+	_refresh_colors()
+
+
+func _pick_color(index: int) -> void:
+	PreferredColor.save(index)
+	if NetworkManager.has_joined():
+		NetworkManager.request_set_color(index)
+	_set_preview_color(PlayerColors.get_color(index))
+	_refresh_colors()
+
+
+func _refresh_colors() -> void:
+	var mine := PreferredColor.current()
+	for i in _color_buttons.size():
+		var taken := NetworkManager.has_joined() and NetworkManager.is_color_taken(i, NetworkManager.local_id())
+		var box := StyleBoxFlat.new()
+		box.bg_color = PlayerColors.COLORS[i]
+		box.set_corner_radius_all(16)
+		if i == mine:
+			box.set_border_width_all(3)
+			box.border_color = Color.WHITE
+		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+			_color_buttons[i].add_theme_stylebox_override(state, box)
+		_color_buttons[i].disabled = taken
+		_color_buttons[i].modulate.a = 0.25 if taken else 1.0
+	if NetworkManager.has_joined():
+		_set_preview_color(NetworkManager.get_player_color(NetworkManager.local_id()))
+
+
+func _set_preview_color(color: Color) -> void:
+	_character.set_color(color)
+	_kart.character.set_color(color)
+	_plane.character.set_color(color)
 
 
 ## Kleine 3D-Bühne mit der eigenen Figur.
 func _build_preview() -> Control:
 	var view := NativeViewport.new()
-	view.custom_minimum_size = Vector2(320, 400)
+	view.custom_minimum_size = Vector2(440, 0) if embedded else Vector2(320, 400)
 	view.mouse_filter = Control.MOUSE_FILTER_STOP
 	view.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	view.tooltip_text = "Ziehen zum Drehen"
@@ -167,6 +242,20 @@ func _build_preview() -> Control:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.2, 0.17, 0.28)
+	if embedded: # im Spind steht die Figur frei vor der Partybühne, auf einem Sockel
+		env.background_mode = Environment.BG_CLEAR_COLOR
+		view.viewport.transparent_bg = true
+		var base := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.9
+		disc.bottom_radius = 0.95
+		disc.height = 0.12
+		var base_mat := StandardMaterial3D.new()
+		base_mat.albedo_color = Color(0.32, 0.22, 0.5)
+		disc.material = base_mat
+		base.mesh = disc
+		base.position.y = -0.06
+		stage.add_child(base)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.6, 0.58, 0.66)
 	var world_env := WorldEnvironment.new()
@@ -176,7 +265,7 @@ func _build_preview() -> Control:
 	sun.rotation = Vector3(-0.8, PI - 0.5, 0) # von vorn oben (die Kamera steht bei -Z)
 	sun.light_energy = 1.1
 	stage.add_child(sun)
-	var color := Color(0.2, 0.45, 0.95)
+	var color := PlayerColors.get_color(PreferredColor.current())
 	if NetworkManager.has_joined():
 		color = NetworkManager.get_player_color(NetworkManager.local_id())
 	_turntable = Node3D.new()
@@ -199,7 +288,7 @@ func _build_preview() -> Control:
 	_plane.scale = Vector3.ONE * PLANE_SCALE
 	_plane.position.y = 1.2 * PLANE_SCALE # Räder bzw. Schwimmer stehen etwa auf dem Boden
 	_camera = Camera3D.new()
-	_camera.fov = 40.0
+	_camera.fov = 52.0 if embedded else 40.0 # Spind: höheres Bild, Figur ganz samt Sockel
 	_camera.current = true
 	stage.add_child(_camera)
 	_try_label = _label("Anprobe (noch gesperrt)", 18, AMBER)
@@ -508,7 +597,7 @@ func _on_pressed(id: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if not embedded and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close()
 
