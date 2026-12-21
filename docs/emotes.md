@@ -129,7 +129,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (Mausrad im offenen Rad). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
 | `duration` | Dauer in Sekunden (1 bis 5) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
-| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten), darf fehlen |
+| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten) oder `flare` (Bengalo: Leuchtfackel mit rotem Licht, Funken und Rauch; nur mit der Haltung aus `bengalo.json`, siehe unten), darf fehlen |
 | `pose` | die Bewegung, siehe unten |
 
 ### Die Bewegung (`pose`)
@@ -167,6 +167,7 @@ Körperteile, die fehlen, bleiben ruhig.
 | Shotglas und Stichflamme (Emote „Demon Shot“) | `core/emotes/emote_demon_shot.gd`, Ton `assets/sounds/demon_shot.wav` aus `tools/sounds_erzeugen.py` |
 | Freischalten, Seltenheit, Quelle (gemeinsam mit Kosmetik) | `core/unlockable.gd`, `core/cosmetics/cosmetic_stats.gd` (auch das Rad: `wheel()`), Dienst `account_service/.../rules/stats.py` |
 | Rad belegen, Vorschaubilder | `ui/wardrobe.gd` (Reiter „Emotes“), `ui/cosmetic_thumbs.gd`, `CosmeticProgress.get_emote_wheel()` |
+| Leuchtfackel, Licht, Funken, Rauch (Emote „Bengalo“) | `core/emotes/emote_flare.gd`, Rauch in `emote_effect.gd`, Ton `assets/sounds/bengalo.wav` aus `tools/sounds_erzeugen.py`, Fackel im Vorschaubild `ui/cosmetic_thumbs.gd` |
 | Zigarette und Kippe (Emote „Rauchen“) | `core/emotes/emote_cigarette.gd`, `emote_butt.gd`, Sound `assets/sounds/feuerzeug.wav` aus `tools/sounds_erzeugen.py` |
 | Netzwerk | `NetworkManager`, Abschnitt „Emotes“ |
 | Wann erlaubt | `GameManager.emotes_allowed()` |
@@ -207,6 +208,17 @@ Körperteile, die fehlen, bleiben ruhig.
   in der Welt aufrecht, egal wie der Arm steht. Zeitplan in `emote_demon_shot.gd` (`TOAST_AT`, `DRINK_FROM`,
   `SLAM_AT`, `FIRE_FROM`), Haltepunkte in `demon_shot.json` und der Ton `demon_shot`: **alle drei zusammen
   ändern**. Abbruch: Glas sofort weg. Test: `tools/emote_freischalten_test.tscn`.
+- Bengalo (`flare`, episch, nur im Shop): Die Figur hält eine Leuchtfackel in der rechten Faust (sie verlängert den
+  Arm, zeigt über dem Kopf also nach oben), die linke Hand reißt die Kappe ab, die Fackel zündet mit einem Funkenstoß
+  und brennt dann grell rot: ein rotes `OmniLight3D` an der Spitze (flackert über zwei Sinus, ohne Zufall, beim
+  Zünden ein heller Blitz), Funkenregen und dichter, nah an der Flamme rot angeleuchteter Rauch. Funken und Rauch
+  sind in Weltkoordinaten, beim Schwenken bleibt also eine Spur in der Luft. Die Figur reckt die Fackel hoch und
+  schwenkt sie wie ein Ultra in der Kurve hin und her, die linke Faust pumpt mit, sie wippt dabei. Kurz vor Schluss
+  geht die Fackel aus (`OUT_AT`). Zeitplan in `emote_flare.gd` (`IGNITE_AT`, `OUT_AT`), Haltepunkte in
+  `bengalo.json` und der Ton `bengalo` (Abreißen, Zünden, Zischen mit Knistern, Ausstottern): **alle drei zusammen
+  ändern**. Der Ton hängt an der Fackel, wandert mit der Hand und endet mit ihr. Abbruch: Fackel samt Licht sofort
+  weg, der Rauch verzieht sich. Im Vorschaubild (Spind, Shop) steckt die brennende Fackel ohne Teilchen und Licht in
+  der Hand (`EmoteFlare.build_flare(true)`), sonst sähe es nach Winken aus. Test: `tools/emote_freischalten_test.tscn`.
 - Nur für einen Abschnitt erlauben: `Minigame.emotes_allowed_now(id)` überschreiben (Royale: nur im Flugzeug).
 - Neues Minispiel: In seiner `info.tres` schaltet `emotes_while_playing = true` Emotes während des
   Spiels frei. Nur, wo sie niemanden verraten (Verstecken) oder verdecken (Schießspiele) und T und
@@ -216,4 +228,4 @@ Körperteile, die fehlen, bleiben ruhig.
   schreibt jedes empfangene ins Log. Testbots sind Gäste und haben nur die Grund-Emotes; alle anderen spielt
   der Server nur mit `--unlock-all` (bei Server und Bot) ab.
 - Tests: `tools/emote_test.gd` (Dateien), `tools/emote_freischalten_test.tscn` (Freischalten, Migration, Rad,
-  Server-Prüfung, Spind, Demon Shot) und im Dienst `account_service/tests/test_emotes.py`.
+  Server-Prüfung, Spind, Demon Shot, Bengalo) und im Dienst `account_service/tests/test_emotes.py`.

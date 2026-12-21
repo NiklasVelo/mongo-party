@@ -143,6 +143,18 @@ def test_bought_emote_lands_on_wheel(client, register, tmp_path, monkeypatch):
     assert offer[item]["slot"] == "emote" and offer[item]["owned"] is True
 
 
+def test_bengalo_is_epic_shop_emote(client, register):
+    """Bengalo (Leuchtfackel) gibt es nur im Shop, episch, zum Preis der anderen epischen Shop-Emotes."""
+    flare = EMOTES["bengalo"]
+    assert (flare.rarity, flare.source, flare.unlock_type) == ("epic", "shop", "shop")
+    epic_prices = {c.price for c in EMOTES.values() if c.rarity == "epic" and c.source == "shop"}
+    assert epic_prices == {flare.price} == {600}
+    acc = register()
+    offer = {i["id"]: i for i in client.get("/v1/shop", headers=auth(acc["session_token"])).json()["items"]}
+    assert offer["bengalo"]["slot"] == "emote" and offer["bengalo"]["price"] == 600
+    assert offer["bengalo"]["owned"] is False
+
+
 def test_earned_emote_is_reported_and_placed(client, register, tmp_path, monkeypatch, capsys):
     server, anna, bert = setup(client, register, tmp_path, monkeypatch, capsys)
     item = min((c for c in EMOTES.values() if c.unlock_type == "last_places"), key=lambda c: c.unlock_count).id
