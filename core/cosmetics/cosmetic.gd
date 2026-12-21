@@ -66,6 +66,8 @@ var source := "earned"
 var unlock_type := "start"
 var unlock_count := 1
 var unlock_minigame := ""
+## Preis im Shop in Mongo-Münzen (nur source "shop", unlock "shop").
+var price := 0
 ## Bleibt auch unter der Siegerkrone sichtbar (Haare ja, Hüte nein).
 var with_crown := false
 ## Maske über den ganzen Kopf: Haare, Hüte und Bärte sind darunter nicht zu sehen.
@@ -131,12 +133,15 @@ func read(new_id: String, data: Variant) -> String:
 	unlock_type = str(unlock.get("type", ""))
 	unlock_minigame = str(unlock.get("minigame", ""))
 	unlock_count = maxi(1, int(unlock.get("count", 1)))
+	price = maxi(0, int(data.get("price", 0)))
 	if unlock_type == "win_minigame":
 		if MinigameRegistry.get_info(unlock_minigame) == null:
 			return "Minispiel '%s' gibt es nicht" % unlock_minigame
-	elif unlock_type != "start" and not UNLOCK_TEXTS.has(unlock_type):
+	elif unlock_type != "start" and unlock_type != "shop" and not UNLOCK_TEXTS.has(unlock_type):
 		return "Bedingung '%s' gibt es nicht" % unlock_type
-	for fixed: String in ["start", "pass"]:
+	if source == "shop" and price <= 0:
+		return "Shop-Stück ohne price"
+	for fixed: String in ["start", "pass", "shop"]:
 		if (source == fixed) != (unlock_type == fixed):
 			return "source '%s' passt nicht zur Bedingung '%s'" % [source, unlock_type]
 	return ""
@@ -155,6 +160,8 @@ func rarity_color() -> Color:
 func unlock_text() -> String:
 	if unlock_type == "start":
 		return "Von Anfang an dabei"
+	if unlock_type == "shop":
+		return "Im Shop für %d Mongo-Münzen" % price
 	if unlock_type == "win_minigame":
 		var info := MinigameRegistry.get_info(unlock_minigame)
 		var text := "Gewinne „%s“" % (info.title if info else unlock_minigame)

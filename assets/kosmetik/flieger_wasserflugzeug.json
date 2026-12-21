@@ -4,7 +4,8 @@
 	"slot": "plane",
 	"rarity": "rare",
 	"source": "shop",
-	"unlock": {"type": "rounds", "count": 15},
+	"unlock": {"type": "shop"},
+	"price": 300,
 	"propeller": {"pos": [0, 0, -2.78], "size": 2.5},
 	"parts": [
 		{"shape": "box", "color": "spieler", "pos": [0, 0, -0.75], "size": [0.95, 0.95, 2.6]},

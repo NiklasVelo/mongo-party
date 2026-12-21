@@ -11,6 +11,7 @@
   uv run mongo-konten fortschritt NUMMER                    (Pass, Zähler, Freigeschaltetes anzeigen)
   uv run mongo-konten freischalten NUMMER KENNUNG...        (Kosmetik von Hand)
   uv run mongo-konten fortschritt-reset NUMMER
+  uv run mongo-konten muenzen NUMMER +N|-N                (Mongo-Münzen gutschreiben/abziehen)
 
 Datenbank: MONGO_KONTEN_DB oder ~/.local/share/mongo-konten/konten.db.
 """
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import json
 
-from . import accounts, config, db, joining, progress, security
+from . import accounts, config, db, joining, progress, security, shop
 
 
 def _fmt_time(t: int | None) -> str:
@@ -169,10 +170,21 @@ def cmd_fortschritt_reset(conn, args: list[str]) -> None:
     print(f"{account['display_name']}: Fortschritt zurückgesetzt (Zähler, Freischaltungen, Pass, Münzen).")
 
 
+def cmd_muenzen(conn, args: list[str]) -> None:
+    if len(args) < 2 or not args[-1].lstrip("+-").isdigit():
+        raise SystemExit("Aufruf: muenzen NUMMER +N|-N")
+    delta = int(args[-1])
+    with db.Tx(conn):
+        account = _account(conn, " ".join(args[:-1]))
+        balance = shop.admin_coins(conn, account["id"], delta, _rules())
+    print(f"{account['display_name']}: {delta:+d} Münzen, Stand jetzt {balance}.")
+
+
 COMMANDS = {
     "fortschritt": cmd_fortschritt,
     "freischalten": cmd_freischalten,
     "fortschritt-reset": cmd_fortschritt_reset,
+    "muenzen": cmd_muenzen,
     "liste": cmd_liste,
     "passwort-reset": cmd_passwort_reset,
     "sperren": lambda c, a: _set_status(c, a, "banned"),

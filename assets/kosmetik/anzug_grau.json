@@ -4,7 +4,8 @@
 	"slot": "body",
 	"rarity": "rare",
 	"source": "shop",
-	"unlock": {"type": "rounds", "count": 12},
+	"unlock": {"type": "shop"},
+	"price": 300,
 	"parts": [
 		{"shape": "box", "color": "#7b808a", "pos": [0, -0.034, 0], "size": [0.636, 0.776, 0.43]},
 		{"shape": "box", "color": "#f4f4f0", "pos": [0, 0.145, -0.217], "size": [0.3, 0.4, 0.008], "rot": [180, 0, 0], "taper": 0.04, "outline": false},

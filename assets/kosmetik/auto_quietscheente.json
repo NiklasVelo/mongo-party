@@ -4,7 +4,8 @@
 	"slot": "kart",
 	"rarity": "rare",
 	"source": "shop",
-	"unlock": {"type": "last_places", "count": 4},
+	"unlock": {"type": "shop"},
+	"price": 300,
 	"wheels": {"front_radius": 0.28, "rear_radius": 0.32, "width": 0.28, "rim": "#ff8a1f"},
 	"parts": [
 		{"shape": "cylinder", "sides": 8, "color": "#3a3a40", "pos": [0, 0.28, -0.85], "rot": [0, 0, 90], "radius": 0.06, "height": 1.4},

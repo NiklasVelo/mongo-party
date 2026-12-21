@@ -409,7 +409,7 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
   übernommen (Konten fangen neu an). Ist der Dienst beim Rundenende nicht erreichbar, zeigt der Server
   ggf. kurz einen Rekord, den der Dienst später verwirft.
 
-### Etappe 7: Shop
+### Etappe 7: Shop ✅
 - Feld `price` (Pflicht bei `source: shop`; Richtwerte 150/300/600/1200 nach Seltenheit) in allen
   Shop-Stücken, `kosmetik_pruefen.py` prüft es; Ersatz-`unlock` der Shop-Stücke entfällt.
 - `/v1/shop` (alle Shop-Stücke, Besitz markiert), `/v1/shop/buy` (eine Transaktion, Münzbuch).
@@ -417,6 +417,10 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 - Admin-CLI: `muenzen NUMMER +/-N`, `fortschritt-reset NUMMER`.
 - **Fertig, wenn:** pytest grün (Kauf, zu wenig Münzen, Doppelkauf, falscher Preis); Screenshots
   Shop, Kauf, gekauftes Stück in der Garderobe.
+- Umgesetzt: `shop.py`, Migration `005_shop.sql` (Münzbuch, Käufe), `/v1/shop`, `/v1/shop/buy`, Admin `muenzen`.
+  20 Shop-Stücke auf `{"type": "shop"}` + `price` umgestellt (Prüfung in `kosmetik_pruefen.py` und `cosmetic.gd`).
+  Spiel: `ui/shop_panel.gd` (Knopf „Shop“ im Hauptmenü, nur mit Konto; `--open-shop`), „Anprobe“ öffnet die
+  Garderobe mit dem Stück (`Wardrobe.try_on`). Der Münzstand liegt weiter in `pass.coins`.
 
 ### Etappe 8: Altes System entfernen, Doku
 - Alles aus „Was wegfällt“ löschen; `--accounts-url` wird Standard (Release-Adresse fest eingebaut).

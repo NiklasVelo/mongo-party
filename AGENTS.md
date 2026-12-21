@@ -88,7 +88,7 @@ automatisch ein Release** an alle Spieler.
 - Mongo Date (Dating-Sim): Texte in `minigames/mongo_date/dates.gd`, immer jugendfrei (albern,
   ein bisschen romantisch, nie anzüglich). Herzen je Frage genau 3/2/1/0.
 - Kosmetik hat genau eine Quelle (`source`): `start`, `pass` (Battle Pass), `shop` oder `earned` (nur Minispiele/Erfolge),
-  nie zwei davon, dazu einen Seltenheitsgrad (`docs/kosmetik.md`, „Quellen“). Den Shop selbst gibt es noch nicht.
+  nie zwei davon, dazu einen Seltenheitsgrad (`docs/kosmetik.md`, „Quellen“). Shop-Stücke: `"unlock": {"type": "shop"}` und `price` (Mongo-Münzen); gekauft wird im Konto-Dienst.
 - Assets: nichts herunterladen ohne Zustimmung. Grafik entsteht prozedural (Shader, Meshes
   aus Code). Keine Nachbauten existierender Spiele.
 

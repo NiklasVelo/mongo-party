@@ -141,6 +141,8 @@ static func progress(cosmetic: Cosmetic, data: Dictionary) -> Array[int]:
 			value = data["counts"]["best_streak"]
 		"pass":
 			value = int(data.get("pass", {}).get("tier", 0))
+		"shop":
+			value = 0 # nur durch Kauf (steht dann in "unlocked")
 		_:
 			value = int(data["counts"].get(cosmetic.unlock_type, 0))
 	var result: Array[int] = [mini(value, cosmetic.unlock_count), cosmetic.unlock_count]

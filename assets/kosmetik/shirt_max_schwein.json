@@ -4,10 +4,8 @@
 	"slot": "body",
 	"rarity": "rare",
 	"source": "shop",
-	"unlock": {
-		"type": "rounds",
-		"count": 10
-	},
+	"unlock": {"type": "shop"},
+	"price": 300,
 	"parts": [
 		{
 			"shape": "box",

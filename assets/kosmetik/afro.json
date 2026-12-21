@@ -4,7 +4,8 @@
 	"slot": "hair",
 	"rarity": "epic",
 	"source": "shop",
-	"unlock": {"type": "rounds", "count": 20},
+	"unlock": {"type": "shop"},
+	"price": 600,
 	"parts": [
 		{"shape": "ball", "color": "#4a2a17", "pos": [0, 0.47, 0.02], "size": [0.84, 0.6, 0.78], "sides": 16},
 		{"shape": "ball", "color": "#43250f", "pos": [0.267, 0.42, 0.097], "size": [0.36, 0.36, 0.34], "sides": 10},

@@ -4,7 +4,8 @@
 	"slot": "hair",
 	"rarity": "common",
 	"source": "shop",
-	"unlock": {"type": "matches", "count": 3},
+	"unlock": {"type": "shop"},
+	"price": 150,
 	"parts": [
 		{"shape": "cylinder", "color": "#25232b", "pos": [0, 0.27, 0], "radius": 0.4, "height": 0.04, "sides": 20},
 		{"shape": "cylinder", "color": "#25232b", "pos": [0, 0.47, 0], "radius": 0.24, "height": 0.38, "top_radius": 0.27, "sides": 20},

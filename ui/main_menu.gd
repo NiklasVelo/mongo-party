@@ -9,6 +9,7 @@ const BattlePassButton := preload("res://ui/battle_pass_button.gd")
 const CoinDisplay := preload("res://ui/coin_display.gd")
 const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
 const AccountPanel := preload("res://ui/account_panel.gd")
+const ShopPanel := preload("res://ui/shop_panel.gd")
 
 @onready var _name_edit: LineEdit = %NameEdit
 @onready var _ip_edit: LineEdit = %IpEdit
@@ -45,12 +46,19 @@ func _ready() -> void:
 	settings_button.add_sibling(wardrobe_button)
 	var pass_button := BattlePassButton.new(self)
 	wardrobe_button.add_sibling(pass_button)
+	if Account.enabled(): # Shop gibt es nur mit Konto (docs/plan-konten.md, Etappe 7)
+		var shop_button := Button.new()
+		shop_button.text = "Shop"
+		shop_button.pressed.connect(_open_shop)
+		pass_button.add_sibling(shop_button)
 	_coin_display = CoinDisplay.new()
 	add_child(_coin_display)
 	if CmdLine.has_flag("open-battle-pass"): # nur zum Testen
 		add_child(BattlePassPanel.new())
 	if CmdLine.has_flag("open-wardrobe"): # nur zum Testen
 		add_child(Wardrobe.new())
+	if CmdLine.has_flag("open-shop") and Account.enabled(): # nur zum Testen
+		_open_shop.call_deferred()
 	if CmdLine.has_flag("open-settings"): # nur zum Testen
 		add_child(SettingsPanel.new())
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
@@ -111,6 +119,13 @@ func _show_account_panel() -> void:
 		_update_account_label()
 		show_message("Willkommen, %s!" % Account.display_name))
 	add_child(_account_panel)
+
+
+func _open_shop() -> void:
+	if not Account.is_logged_in():
+		_show_account_panel()
+		return
+	add_child(ShopPanel.new())
 
 
 ## Nur den Hintergrund zeigen (Übergang aus der Einleitung), bis reveal() kommt.

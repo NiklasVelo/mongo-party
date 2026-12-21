@@ -4,7 +4,8 @@
 	"slot": "face",
 	"rarity": "epic",
 	"source": "shop",
-	"unlock": {"type": "rounds", "count": 25},
+	"unlock": {"type": "shop"},
+	"price": 600,
 	"parts": [
 		{"shape": "box", "color": "#1b1b22", "pos": [0, 0.118, -0.355], "size": [0.6, 0.03, 0.03]},
 		{"shape": "box", "color": "#1b1b22", "pos": [0, -0.022, -0.355], "size": [0.6, 0.03, 0.03]},

@@ -4,7 +4,8 @@
 	"slot": "face",
 	"rarity": "common",
 	"source": "shop",
-	"unlock": {"type": "team_wins", "count": 1},
+	"unlock": {"type": "shop"},
+	"price": 150,
 	"parts": [
 		{"shape": "cylinder", "color": "#ff3466", "pos": [0.17, 0.085, -0.345], "rot": [90, 0, 0], "radius": 0.068, "height": 0.04, "mirror": true},
 		{"shape": "cylinder", "color": "#ff3466", "pos": [0.08, 0.085, -0.345], "rot": [90, 0, 0], "radius": 0.068, "height": 0.04, "mirror": true},

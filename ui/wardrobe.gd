@@ -223,6 +223,16 @@ func _on_preview_input(event: InputEvent) -> void:
 		_turntable.rotation.y += event.relative.x * 0.012
 
 
+## Von außen (Shop): Platz des Stücks öffnen und es an der Figur anprobieren.
+func try_on(cosmetic: Cosmetic) -> void:
+	_show_slot(cosmetic.slot)
+	for slot: String in _tabs:
+		_tabs[slot].button_pressed = slot == cosmetic.slot
+	if not CosmeticProgress.is_unlocked(cosmetic):
+		_try_on = cosmetic
+		_refresh()
+
+
 func _show_slot(slot: String) -> void:
 	_slot = slot
 	_try_on = null

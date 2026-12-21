@@ -112,6 +112,19 @@ func set_equipped(ids: Dictionary) -> Dictionary:
 	return r
 
 
+## Shop (Etappe 7): Angebot { coins, items: [{id, name, slot, rarity, price, owned}] }.
+func shop() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "/v1/shop")
+
+
+## Kaufen; price = angezeigter Preis. Danach Stand neu holen (Münzen, Freischaltungen).
+func buy(item: String, price: int) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_POST, "/v1/shop/buy", {"item": item, "price": price})
+	if r.ok:
+		refresh()
+	return r
+
+
 func logout() -> Dictionary:
 	var r := await _request(HTTPClient.METHOD_POST, "/v1/logout")
 	_forget() # auch wenn der Dienst nicht erreichbar ist: lokal abmelden

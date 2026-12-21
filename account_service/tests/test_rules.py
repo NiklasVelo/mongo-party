@@ -154,6 +154,9 @@ def test_every_cosmetic_reachable():
     for c in CAT.values():
         if c.unlock_type == "start":
             continue
+        if c.unlock_type == "shop":  # nur durch Kauf (tests/test_shop.py)
+            assert c.price > 0 and not stats.is_unlocked(c, empty()), c.id
+            continue
         data = empty()
         if c.unlock_type == "win_minigame":
             data["minigame_wins"][c.unlock_minigame] = c.unlock_count

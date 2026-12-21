@@ -4,7 +4,8 @@
 	"slot": "feet",
 	"rarity": "common",
 	"source": "shop",
-	"unlock": {"type": "rounds", "count": 5},
+	"unlock": {"type": "shop"},
+	"price": 150,
 	"parts": [
 		{"shape": "box", "color": "#f2f2f2", "pos": [0, 0.025, -0.06], "size": [0.29, 0.05, 0.42]},
 		{"shape": "box", "color": "#232326", "pos": [0, 0.11, 0.0], "size": [0.27, 0.13, 0.3]},

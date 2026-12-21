@@ -110,6 +110,8 @@ def progress(c: Cosmetic, data: dict) -> tuple[int, int]:
         value = sum(1 for w in data["minigame_wins"].values() if w > 0)
     elif c.unlock_type == "win_streak":
         value = data["counts"]["best_streak"]
+    elif c.unlock_type == "shop":
+        value = 0  # nur durch Kauf (steht dann in "unlocked")
     elif c.unlock_type == "pass":
         value = int(data.get("pass", {}).get("tier", 0))
     else:

@@ -155,7 +155,7 @@ Pass und umgekehrt; was man sich verdienen muss, gibt es in keinem von beiden.
 |---|---|---|
 | `start` | Grundausstattung, hat jeder | `start` |
 | `pass` | kann im Battle Pass vorkommen | `pass` mit der Stufe |
-| `shop` | kann im Shop vorkommen | vorerst ein Erfolg: Einen Shop gibt es noch nicht, so kommt man trotzdem daran |
+| `shop` | nur im Shop gegen Mongo-Münzen | `{"type": "shop"}`, dazu Pflichtfeld `price` (Richtwert: gewöhnlich 150, selten 300, episch 600, legendär 1200) |
 | `earned` | nur durch Minispiele oder Erfolge | jede andere Bedingung |
 
 Ohne Vorgabe: passt es zu einem Minispiel oder ist es eine Auszeichnung, dann `earned`, sonst `shop`.

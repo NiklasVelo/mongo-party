@@ -4,7 +4,8 @@
 	"slot": "hair",
 	"rarity": "common",
 	"source": "shop",
-	"unlock": {"type": "rounds", "count": 3},
+	"unlock": {"type": "shop"},
+	"price": 150,
 	"parts": [
 		{"shape": "box", "color": "#f4f1ec", "pos": [0, 0.27, 0], "size": [0.56, 0.06, 0.12]},
 		{"shape": "box", "color": "#f4f1ec", "pos": [0.285, 0.13, 0], "size": [0.05, 0.3, 0.12], "mirror": true}

@@ -4,7 +4,8 @@
 	"slot": "feet",
 	"rarity": "epic",
 	"source": "shop",
-	"unlock": {"type": "match_wins", "count": 1},
+	"unlock": {"type": "shop"},
+	"price": 600,
 	"lift": 0.12,
 	"parts": [
 		{"shape": "cylinder", "color": "#151515", "pos": [0, 0.065, 0.09], "radius": 0.022, "top_radius": 0.035, "height": 0.13, "sides": 10},

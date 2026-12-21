@@ -4,7 +4,8 @@
 	"slot": "kart",
 	"rarity": "legendary",
 	"source": "shop",
-	"unlock": {"type": "rounds", "count": 40},
+	"unlock": {"type": "shop"},
+	"price": 1200,
 	"wheels": {"front_radius": 0.22, "rear_radius": 0.22, "width": 0.3, "tire": "#2c2a27", "rim": "#2c2a27"},
 	"exhaust": {"pos": [[0.3, 1.02, 1.53], [-0.3, 1.02, 1.53]], "strength": 3, "color": "#2b2a2a"},
 	"parts": [

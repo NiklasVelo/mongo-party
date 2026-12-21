@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, joining, limits, progress, records, security
+from . import accounts, db, joining, limits, progress, records, security, shop
 from .errors import ApiError
 
 router = APIRouter(prefix="/v1")
@@ -163,6 +163,22 @@ def set_equipped(body: EquippedIn, auth: AuthDep, conn: Conn, rules: RulesDep) -
 @router.get("/pass")
 def battle_pass_view(auth: AuthDep, conn: Conn, rules: RulesDep) -> dict:
     return progress.pass_view(progress.load(conn, auth.account["id"], rules), rules)
+
+
+class BuyIn(BaseModel):
+    item: str = Field(max_length=40)
+    price: int = Field(ge=0, le=1_000_000)
+
+
+@router.get("/shop")
+def shop_view(auth: AuthDep, conn: Conn, rules: RulesDep) -> dict:
+    return shop.view(progress.load(conn, auth.account["id"], rules), rules)
+
+
+@router.post("/shop/buy")
+def shop_buy(body: BuyIn, auth: AuthDep, conn: Conn, rules: RulesDep) -> dict:
+    with db.Tx(conn):
+        return shop.buy(conn, auth.account["id"], body.item, body.price, rules)
 
 
 @router.put("/me/name")

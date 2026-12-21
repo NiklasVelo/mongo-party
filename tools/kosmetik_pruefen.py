@@ -24,7 +24,7 @@ SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
              "flat", "length", "tip_radius", "turns", "ridge"}
-FILE_KEYS = {"name", "description", "slot", "rarity", "source", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller"}
+FILE_KEYS = {"name", "description", "slot", "rarity", "source", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller", "price"}
 GROUP_KEYS = {"pivot", "swing", "spin", "mirror", "parts"}
 MAX_TRIANGLES = 4000
 # Autos: Farben des Spielers, Räder {Feld: (Vorgabe, kleinster, größter Wert)} wie in
@@ -439,17 +439,23 @@ def check(path, minigames):
         errors.append("unlock fehlt")
     else:
         kind, count = u.get("type"), u.get("count", 1)
-        if kind not in ("start", "win_minigame") + COUNT_TYPES:
+        if kind not in ("start", "win_minigame", "shop") + COUNT_TYPES:
             errors.append(f"unlock: type '{kind}' gibt es nicht")
         if kind == "win_minigame" and u.get("minigame") not in minigames:
             errors.append(f"unlock: Minispiel '{u.get('minigame')}' gibt es nicht")
         if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 1000:
             errors.append("unlock: count muss eine ganze Zahl ab 1 sein")
-        for fixed in ("start", "pass"):
+        for fixed in ("start", "pass", "shop"):
             if (data.get("source") == fixed) != (kind == fixed):
                 errors.append(f"source '{data.get('source')}' passt nicht zu unlock type '{kind}'")
         for key in set(u) - {"type", "count", "minigame"}:
             errors.append(f"unlock: unbekanntes Feld '{key}'")
+    price = data.get("price")
+    if data.get("source") == "shop":
+        if not isinstance(price, int) or isinstance(price, bool) or not 1 <= price <= 100000:
+            errors.append("price (Mongo-Münzen, ganze Zahl ab 1) ist bei source 'shop' Pflicht")
+    elif "price" in data:
+        errors.append("price gibt es nur bei source 'shop'")
     parts, groups = data.get("parts", []), data.get("groups", [])
     if not isinstance(parts, list) or not isinstance(groups, list) or not (parts or groups):
         return data, errors + ["es fehlen Teile (parts oder groups)"]

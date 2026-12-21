@@ -11,7 +11,7 @@ var _tween: Tween
 
 func _ready() -> void:
 	z_index = 1 # auch über dem abgedunkelten Menü hinter dem Battle Pass lesbar
-	tooltip_text = "Mongo-Münzen aus dem Battle Pass. Kaufen kann man damit noch nichts."
+	tooltip_text = "Mongo-Münzen aus dem Battle Pass. Ausgeben im Shop (Hauptmenü)."
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.13, 0.13, 0.17, 0.92)
 	style.border_color = Color(1.0, 0.82, 0.2, 0.6)
