@@ -18,7 +18,7 @@ from kosmetik_pruefen import COUNT_TYPES, RARITIES, ROOT, add, numbers, part_tri
 
 FOLDER = ROOT / "assets/emotes"
 JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1}
-EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot")
+EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare")
 FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose", "description", "rarity",
              "source", "unlock", "price", "thumb"}
 MIN_HEIGHT = -0.5 # Hocke: Beine nach vorn, Hüfte tiefer
@@ -55,7 +55,7 @@ def check(path):
     if "order" in data and not numbers([data["order"]]):
         errors.append("order muss eine Zahl sein")
     if data.get("effect", "") not in EFFECTS:
-        errors.append("effect muss tears, confetti, pee, poop, cigarette oder demon_shot sein (oder fehlen)")
+        errors.append("effect muss tears, confetti, pee, poop, cigarette, demon_shot oder flare sein (oder fehlen)")
     check_unlock(data, path.stem, errors)
     pose = data.get("pose")
     if not isinstance(pose, dict) or not pose:

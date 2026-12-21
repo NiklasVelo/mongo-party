@@ -2,12 +2,14 @@ extends CPUParticles3D
 ## Teilchen zu einem Emote: "tears" (Tränen), "confetti", "pee" (Strahl), "poop" (Schweißtropfen,
 ## dann ein Haufen, siehe emote_heap.gd) oder "cigarette" (Rauch aus dem Mund; Zigarette, Feuerzeug
 ## und Kippe in emote_cigarette.gd und emote_butt.gd) oder "demon_shot" (Stichflamme aus dem Mund; Glas
-## und Zeitplan in emote_demon_shot.gd). Nur Optik.
+## und Zeitplan in emote_demon_shot.gd) oder "flare" (roter Rauch des Bengalos; Fackel, Licht, Funken und
+## Zeitplan in emote_flare.gd). Nur Optik.
 ## Material wie in shader_warmup.gd (unshaded, Vertex-Farbe), also ohne Ruckler beim ersten Mal.
 
 const EmoteHeap := preload("res://core/emotes/emote_heap.gd")
 const EmoteCigarette := preload("res://core/emotes/emote_cigarette.gd")
 const EmoteDemonShot := preload("res://core/emotes/emote_demon_shot.gd")
+const EmoteFlare := preload("res://core/emotes/emote_flare.gd")
 ## "poop": So lange nach dem Start des Emotes liegt der Haufen (Figur hockt da am tiefsten).
 const HEAP_AT := 3.0
 
@@ -19,6 +21,8 @@ var _kind := ""
 var _cigarette: EmoteCigarette
 ## "demon_shot": Glas und Zeitplan
 var _demon_shot: EmoteDemonShot
+## "flare": Fackel, Licht, Funken und Zeitplan
+var _flare: EmoteFlare
 var _time := 0.0
 
 
@@ -46,6 +50,9 @@ func _ready() -> void:
 	if _kind == "demon_shot" and get_parent() is Node3D:
 		_demon_shot = EmoteDemonShot.new()
 		_demon_shot.setup(get_parent(), self, _material)
+	if _kind == "flare" and get_parent() is Node3D:
+		_flare = EmoteFlare.new()
+		_flare.setup(get_parent(), self, _material)
 	# Plätschern für alle in der Nähe (jeder Client spielt das Emote selbst ab)
 	# (Sfx per load: tools/emote_test.gd läuft ohne Autoloads und darf Sfx nicht mitkompilieren.)
 	# Am Elternknoten (der Figur), nicht an den Teilchen: Die Kinder hier sind nur Teilchen.
@@ -68,6 +75,9 @@ func _process(delta: float) -> void:
 	if _demon_shot:
 		_time += delta
 		_demon_shot.update(_time)
+	if _flare:
+		_time += delta
+		_flare.update(_time)
 
 
 func _build(kind: String) -> Mesh:
@@ -76,6 +86,8 @@ func _build(kind: String) -> Mesh:
 		return _build_exhale()
 	if kind == "demon_shot":
 		return _build_fire()
+	if kind == "flare":
+		return _build_flare_smoke()
 	if kind == "tears":
 		# Zwei Fontänen aus den Augen
 		position = Vector3(0, 1.67, -0.32)
@@ -132,8 +144,6 @@ func _build(kind: String) -> Mesh:
 	return piece
 
 
-## Gelber Strahl im Bogen nach vorn. Die Tropfen leben genau bis zum Boden (Füße der Figur,
-## flacher Boden angenommen); dort spritzt es und eine Pfütze wächst.
 ## "demon_shot": rote Stichflamme aus dem Mund, schräg nach vorn oben; erst an, wenn
 ## EmoteDemonShot.update es sagt (FIRE_FROM bis FIRE_TO).
 func _build_fire() -> Mesh:
@@ -165,6 +175,8 @@ func _build_fire() -> Mesh:
 	return puff
 
 
+## Gelber Strahl im Bogen nach vorn. Die Tropfen leben genau bis zum Boden (Füße der Figur,
+## flacher Boden angenommen); dort spritzt es und eine Pfütze wächst.
 func _build_pee() -> Mesh:
 	const START := Vector3(0, 0.68, -0.2)
 	const SPEED := 2.6
@@ -221,6 +233,37 @@ func _build_pee() -> Mesh:
 	disc.rings = 1
 	puddle.mesh = disc
 	return _drop(0.03)
+
+
+## "flare": dichter Rauch aus der Spitze des Bengalos, nah an der Flamme rot angeleuchtet, dann grau.
+## Weltkoordinaten: Beim Schwenken bleibt eine Rauchfahne in der Luft hängen. Ort und An/Aus setzt
+## EmoteFlare.update (von IGNITE_AT bis OUT_AT, immer an der Spitze).
+func _build_flare_smoke() -> Mesh:
+	emitting = false
+	position = Vector3(0, 2.2, 0)
+	amount = 64
+	lifetime = 2.2
+	direction = Vector3.UP
+	spread = 30.0
+	initial_velocity_min = 0.3
+	initial_velocity_max = 0.7
+	damping_min = 0.3
+	damping_max = 0.6
+	gravity = Vector3(0, 0.7, 0)
+	scale_amount_min = 1.0
+	scale_amount_max = 1.6
+	emission_shape = EMISSION_SHAPE_SPHERE
+	emission_sphere_radius = 0.04
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(1.9, 0.3, 0.25), Color(0.95, 0.42, 0.42), Color(0.6, 0.55, 0.57)])
+	ramp.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+	color_ramp = ramp
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.25))
+	grow.add_point(Vector2(0.45, 1.0))
+	grow.add_point(Vector2(1.0, 0.0))
+	scale_amount_curve = grow
+	return _drop(0.09)
 
 
 ## Rauch aus dem Mund: graue Wölkchen nach vorn oben, die wachsen und vergehen. Ein- und
@@ -292,6 +335,9 @@ func fade_out() -> void:
 	if _demon_shot:
 		_demon_shot.clear()
 		_demon_shot = null
+	if _flare:
+		_flare.clear()
+		_flare = null
 	if _sound:
 		_sound.stop()
 		_sound.queue_free()

@@ -883,6 +883,35 @@ def demon_shot():
     return buf
 
 
+# --- Emote „Bengalo“ (core/emotes/emote_flare.gd) -------------------------------------------
+
+def bengalo():
+    """Emote „Bengalo“: Die Kappe wird abgerissen (kurzes, raues Ratschen), die Fackel zündet mit einem
+    dumpfen „Plopp“ und einem Fauchen, dann brennt sie grell: lautes, flatterndes Zischen mit dichtem
+    Knistern und einem tiefen Rauschen darunter, am Ende stottert sie aus. Eigene Synthese, keine
+    Aufnahme. Zeiten passen zu EmoteFlare (IGNITE_AT 0,9 s, OUT_AT 4,6 s) und bengalo.json."""
+    ignite, out = 0.9, 4.6
+    buf = silence(4.9)
+    mix(buf, ignite - 0.14, shape(friction(0.14, [(2600, 0.9, 1.0), (5200, 1.0, 0.5)], 90, 300), 0.005, 0.08), 0.3)
+    mix(buf, ignite, thud(120, 0.06, 0.3), 0.9)
+    mix(buf, ignite, whoosh(0.4, 700, 3500, 0.9), 2.2)
+    burn = out - ignite
+    n = int(R * burn)
+    hiss = friction(burn, [(2400, 0.7, 0.8), (4800, 0.9, 0.6), (900, 0.8, 0.3)], 18, 0)
+    roar = lowpass(noise(burn), 350)
+    for i in range(n):
+        t = i / R
+        env = min(1.0, t / 0.12) * min(1.0, (burn - t) / 0.25)
+        if burn - t < 0.35: # Stottern zum Schluss
+            env *= 0.55 + 0.45 * math.sin(2 * math.pi * 14 * t)
+        hiss[i] = (hiss[i] * 0.55 + roar[i] * 1.6) * env
+    mix(buf, ignite + 0.05, hiss, 1.0)
+    for _ in range(170):
+        at = random.uniform(ignite + 0.1, out - 0.1)
+        mix(buf, at, click(random.uniform(1800, 6000), 0.002, 0.015), random.uniform(0.15, 0.45))
+    return buf
+
+
 SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
@@ -890,8 +919,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 
