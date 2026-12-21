@@ -1035,8 +1035,11 @@ func _bot_tick(delta: float) -> void:
 			continue
 		if best < 0 or scratch.count_of(me, type, 1) > scratch.count_of(me, shop[best], 1) or randf() < 0.3:
 			best = i
-	if best >= 0 and BotLevel.hits(0.9):
-		_request(&"_rpc_buy", best)
+	if best >= 0:
+		# Ein Fehlgriff heißt nur „diesmal gezögert“: Sonst drückte der Bot gleich „Bereit“ und ging mit
+		# vollem Geldbeutel und leerem Brett in den Kampf (lauf_mongo_taktik, „jeder Bot stellt Helden auf“).
+		if BotLevel.hits(0.9):
+			_request(&"_rpc_buy", best)
 		return
 	if gold >= 3 and randf() < 0.5:
 		_request(&"_rpc_reroll")
