@@ -37,6 +37,9 @@ Battle Pass gibt es für Emotes nicht.
   Laden). Erfolgs-Emotes kommen von selbst zurück, sobald die Bedingung erfüllt ist (die Zähler bleiben).
   Wer ein Shop-Emote gekauft hatte, bekam die Münzen zurück (Migration `007_emotes_entziehen.sql`, Münzbuch
   `refund`). Neue Basis-Emotes nie nachträglich in `REVOKED_EMOTES` aufnehmen, ohne die Version zu erhöhen.
+  **Jedes neue Shop- oder Erfolgs-Emote dagegen gleich in `REVOKED_EMOTES` eintragen** (Spiel und Dienst, prüft
+  `tools/emote_freischalten_test.gd`): Die Liste wirkt nur auf Stände vor Version 3, jeder Kauf wird mit der
+  aktuellen Version gespeichert, also verliert niemand ein später gekauftes Emote. Migration 007 bleibt, wie sie ist.
 - **Einteilung:** Weinen (10 Runden), Umfallen (3× Letzter) gewöhnlich; Helikopter (30 Runden), Salto
   (5 verschiedene Minispiele gewonnen) selten; Six Seven und Kopfstand selten im Shop (je 300 Münzen); Pissen,
   Rauchen, Demon Shot episch im Shop; Haufen und Wurm legendär im Shop.

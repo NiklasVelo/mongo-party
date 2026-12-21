@@ -113,10 +113,8 @@ def check(folder):
     per_second = max(sum(t <= u < t + 2 for u, _, _ in clean) for t, _, _ in clean) / 2
     if per_second > 9:
         hints.append(f"bis zu {per_second:.0f} Noten pro Sekunde sind kaum zu schaffen")
-    for size in range(3, 5):
-        if any(sum(abs(t - u) < 0.02 for u, _, _ in clean) >= size for t, _, _ in clean):
-            hints.append("drei oder mehr Tasten gleichzeitig sind sehr schwer")
-            break
+    if any(sum(abs(t - u) < 0.02 for u, _, _ in clean) >= 4 for t, _, _ in clean):
+        hints.append("vier Tasten gleichzeitig sind zu schwer (drei nur für fette Akkorde)")
     text = f"{title} ({data['schwierigkeit']}): {len(clean)} Noten ({sum(h > 0 for _, _, h in clean)} gehalten, " \
         f"{len(clean) - len({t for t, _, _ in clean})} Doppelgriffe), {length:.0f} s, dichteste Stelle {per_second:.1f}/s"
     return errors, hints, text

@@ -1,0 +1,18 @@
+{
+	"name": "Mintgrünes Muskelshirt",
+	"description": "Erfrischend wie ein Kaugummi.",
+	"slot": "body",
+	"rarity": "rare",
+	"source": "pass",
+	"unlock": {"type": "pass", "count": 23},
+	"parts": [
+		{"shape": "box", "color": "#8fe3c0", "pos": [0, -0.18, 0], "size": [0.636, 0.48, 0.43]},
+		{"shape": "box", "color": "#8fe3c0", "pos": [0, 0.15, 0], "size": [0.42, 0.18, 0.43]},
+		{"shape": "box", "color": "#8fe3c0", "pos": [0.14, 0.3, 0], "size": [0.14, 0.12, 0.43], "mirror": true},
+		{"shape": "box", "color": "#72b69a", "pos": [0.263, 0.063, 0], "size": [0.11, 0.016, 0.436], "mirror": true, "outline": false},
+		{"shape": "box", "color": "#72b69a", "pos": [0.213, 0.18, 0], "size": [0.016, 0.24, 0.436], "mirror": true, "outline": false},
+		{"shape": "box", "color": "#72b69a", "pos": [0, 0.242, -0.217], "size": [0.14, 0.016, 0.006], "outline": false},
+		{"shape": "box", "color": "#72b69a", "pos": [0, 0.242, 0.217], "size": [0.14, 0.016, 0.006], "outline": false},
+		{"shape": "box", "color": "#72b69a", "pos": [0, -0.405, 0], "size": [0.64, 0.026, 0.436], "outline": false}
+	]
+}

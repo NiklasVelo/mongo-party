@@ -69,30 +69,51 @@ static func make_node(ids: Dictionary, paint := Color.WHITE, flip := false) -> N
 		var cosmetic := CosmeticRegistry.get_cosmetic(id)
 		if cosmetic == null:
 			continue
-		for piece: Dictionary in _pieces(cosmetic, paint, flip):
-			var holder: Node3D
-			if piece["swing"] != 0.0 or piece["spin"] != 0.0:
-				var motion := CosmeticMotion.new()
-				motion.swing = piece["swing"]
-				motion.spin = piece["spin"]
-				holder = motion
-			else:
-				holder = Node3D.new()
-			holder.position = piece["pivot"]
-			root.add_child(holder)
-			# Jede Figur braucht eigene Materialien: Character.set_ghost() ändert sie.
-			var mat := StandardMaterial3D.new()
-			mat.vertex_color_use_as_albedo = true
-			mat.roughness = 0.75
-			_add_mesh(holder, piece["mesh"], mat)
-			if piece["outline"] != null:
-				var dark := StandardMaterial3D.new()
-				dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				dark.albedo_color = OUTLINE_COLOR
-				var outline := _add_mesh(holder, piece["outline"], dark)
-				outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				outline.set_meta(OUTLINE_META, true)
+		_add_pieces(root, _pieces(cosmetic, paint, flip))
 	return root
+
+
+## Ärmel einer Kleidung für einen Arm (null: keine). Zum Einhängen unter das Arm-Mesh, Ursprung ist
+## das Schultergelenk; gebaut ist der rechte Arm, flip spiegelt ihn nach links.
+static func make_sleeve(id: String, flip := false) -> Node3D:
+	var cosmetic := CosmeticRegistry.get_cosmetic(id)
+	if cosmetic == null or cosmetic.sleeves.is_empty():
+		return null
+	var key := id + "#aermel" + ("#links" if flip else "")
+	if not _cache.has(key):
+		var pieces: Array = []
+		_add_piece(pieces, cosmetic.sleeves, Vector3.ZERO, 0.0, 0.0, flip, Color.WHITE)
+		_cache[key] = pieces
+	var root := Node3D.new()
+	root.name = "Sleeves"
+	_add_pieces(root, _cache[key])
+	return root
+
+
+static func _add_pieces(root: Node3D, pieces: Array) -> void:
+	for piece: Dictionary in pieces:
+		var holder: Node3D
+		if piece["swing"] != 0.0 or piece["spin"] != 0.0:
+			var motion := CosmeticMotion.new()
+			motion.swing = piece["swing"]
+			motion.spin = piece["spin"]
+			holder = motion
+		else:
+			holder = Node3D.new()
+		holder.position = piece["pivot"]
+		root.add_child(holder)
+		# Jede Figur braucht eigene Materialien: Character.set_ghost() ändert sie.
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 0.75
+		_add_mesh(holder, piece["mesh"], mat)
+		if piece["outline"] != null:
+			var dark := StandardMaterial3D.new()
+			dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			dark.albedo_color = OUTLINE_COLOR
+			var outline := _add_mesh(holder, piece["outline"], dark)
+			outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			outline.set_meta(OUTLINE_META, true)
 
 
 static func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:

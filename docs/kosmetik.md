@@ -63,8 +63,8 @@ Freischalten durch: Sumo-Ring gewinnen
 Bewegt sich etwas? Die Tentakel wippen beim Laufen.
 ```
 
-**Gut zu wissen:** Sachen am Kopf, Kleidung vorn am Rumpf (Schürze, Latz, Weste), Schuhe, Autos und
-Flugzeuge, keine ganzen Anzüge (Arme und Beine bleiben frei). Grobe Formen und kräftige Farben
+**Gut zu wissen:** Sachen am Kopf, Kleidung am Rumpf (Schürze, Weste, Shirt, Pullover, auch mit Ärmeln),
+Schuhe, Autos und Flugzeuge, keine Hosen (die Beine bleiben frei). Grobe Formen und kräftige Farben
 wirken am besten, denn man sieht die Figur meist klein und **von hinten**. Feine Muster gehen nicht,
 kurze Schrift nur als grobe Klötzchen-Buchstaben (wie auf der GIG-Gastro-Schürze). Vorteile im Spiel gibt es dadurch nie.
 
@@ -120,6 +120,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 | `with_crown` | `true`: bleibt auf dem Siegerthron unter der Krone sichtbar (nur für Haare) |
 | `full_head` | `true`: Maske über den ganzen Kopf (nur für `face`). Haare, Hüte und Bärte sind darunter nicht zu sehen. |
 | `parts` | feste Bauteile |
+| `sleeves` | nur Kleidung: Ärmel, Bauteile am rechten Arm ([siehe unten](#kleidung)), links gespiegelt |
 | `groups` | bewegliche Gruppen: `{"pivot": [x,y,z], "swing": 1.0, "mirror": true, "parts": [...]}` |
 
 Gruppen: `pivot` ist der Drehpunkt (Ansatz am Kopf). `swing` wippt (0.5 wenig, 1 normal, negativ
@@ -166,7 +167,9 @@ Widersprüche melden `kosmetik_pruefen.py` und das Spiel selbst.
 
 Jedes Stück hat einen Grad (`rarity`). Er ist nur Anzeige (Kosmetik-Fenster, Battle Pass, Meldung)
 und richtet sich danach, wie schwer man an das Stück kommt. Namen und Farben: `RARITIES` in
-`core/cosmetics/cosmetic.gd`.
+`core/unlockable.gd`. Im Spind haben die Karten Rahmen und Schildchen in der Farbe ihres Grads, und
+jede Liste (auch die Emotes) ist danach sortiert: Seltenstes oben, in einem Grad nach Name
+(`Unlockable.rarer_first`, geprüft in `tools/spind_lobby_test.gd`).
 
 | `rarity` | Name | Richtwert |
 |---|---|---|
@@ -208,7 +211,21 @@ Rückennaht); Muster wie Nadelstreifen oder Karo sind flache Streifen knapp vor 
   Buchstabe 5 × 7 Kästchen, gleiche Kästchen zu Balken zusammengefasst, `"outline": false`), knapp vor
   der Fläche. Die Figur schaut nach -Z: Für den Betrachter läuft die Schrift von **+X nach -X**.
   Gut lesbar ab etwa 1,6 cm je Kästchen.
-- `tools/kosmetik_pruefen.py --bild /tmp/a.png KENNUNG` zeigt die ganze Figur mit dem Stück;
+- **Ärmel** (`sleeves`, optional): Bauteile am **rechten Arm**, das Spiel spiegelt sie für den linken. Sie
+  hängen am Arm und schwingen mit. Ursprung ist das **Schultergelenk**; der Arm ist ein Quader x ±0.09,
+  y 0.03 bis -0.57, z ±0.09 (außen ist +X), die Hand ist das untere Ende. Erlaubt: x und z ±0.14,
+  y -0.6 bis 0.07. Kurzer Ärmel: `{"shape": "box", "pos": [0, -0.065, 0], "size": [0.19, 0.2, 0.2]}`.
+  Innen nicht breiter als ±0.1, sonst steckt der Ärmel beim Schwingen im Rumpf.
+- **Oberteile** (`tshirt_*`, `muskelshirt_*`, `pullover_*`): drei Schnitte in vielen Farben. T-Shirt mit
+  Rundkragen und kurzen Ärmeln, Muskelshirt ohne Ärmel mit großen Armlöchern und breiten Trägern (Schultern
+  und Hals bleiben in Spielerfarbe), Pullover mit dickem Kragen, Strickstreifen, Bündchen und langen Ärmeln
+  mit Bündchen. Bezug nach Farbe, für alle drei gleich: **einfache Farben** (Weiß, Schwarz, Grau, Rot,
+  Blau, Dunkelblau, Grün) durch allgemeine Erfolge (gewöhnlich, keine Minispiel-Siege), **mittlere Farben**
+  im Battle Pass (selten), **auffällige** (Neon, Gold, Regenbogen, Polarlicht) nur im Shop (selten oder
+  episch). Gemusterte Oberteile bestehen aus waagerechten Streifen statt eines Rumpf-Quaders. Neue
+  Farbe: eine Datei des gleichen Schnitts kopieren, Farben tauschen (Kanten etwa 80 % so hell);
+  `tools/kosmetik_test.gd` prüft Quellen, Ärmel und doppelte Farben.
+- `tools/kosmetik_pruefen.py --bild /tmp/a.png KENNUNG` zeigt die ganze Figur mit dem Stück (samt Ärmeln);
   `--zusammen KENNUNG zylinder` mit Hut.
 
 ### Schuhe
@@ -368,7 +385,7 @@ aufgesetzte Details).
 | Konto, Anmeldung, Join-Ticket | `core/account/account_client.gd` (Autoload `Account`), `NetworkManager` |
 | Autos im Kartrennen (Räder, Sitz, Standard-Kart) | `minigames/kartrennen/kart.gd` |
 | Flugzeuge im Flieger (Propeller, MGs, Pilot, Standard-Doppeldecker) | `minigames/flieger/biplane.gd` |
-| Auf die Figur setzen (Kleidung: `_put_on_clothes()`, unter `Model/Torso`) | `Character.set_cosmetics()`, in Minispielen automatisch über `setup_for_player()` |
+| Auf die Figur setzen (Kleidung: `_put_on_clothes()`, unter `Model/Torso`, Ärmel unter `Model/ArmL/Mesh` und `ArmR/Mesh`) | `Character.set_cosmetics()`, in Minispielen automatisch über `setup_for_player()` |
 | Netzwerk | `NetworkManager`, Abschnitt „Kosmetik“ |
 | Spind, Shop, Vorschaubilder, Meldung | `ui/wardrobe.gd`, `ui/shop_panel.gd`, `ui/cosmetic_thumbs.gd`, `ui/unlock_toast.gd` |
 
