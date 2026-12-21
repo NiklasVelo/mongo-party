@@ -9,6 +9,8 @@ extends TextureRect
 ##
 ## Benutzung: var view := NativeViewport.new(); add_child(view); view.viewport.add_child(scene)
 
+const MAX_SIZE := Vector2i(7680, 4320)
+
 var viewport := SubViewport.new()
 
 
@@ -31,4 +33,7 @@ func _update_size() -> void:
 	# Logische Größe -> echte Pixel (Stretch-Faktor des Fensters und der Canvas-Ebene)
 	var to_screen := get_viewport().get_final_transform() * get_global_transform_with_canvas()
 	var pixels := size * to_screen.get_scale()
-	viewport.size = Vector2i(maxi(1, roundi(pixels.x)), maxi(1, roundi(pixels.y)))
+	# Obergrenze (8K): eine falsche Skalierung darf nie riesige Bildpuffer anlegen
+	var target := Vector2i(clampi(roundi(pixels.x), 1, MAX_SIZE.x), clampi(roundi(pixels.y), 1, MAX_SIZE.y))
+	if viewport.size != target:
+		viewport.size = target
