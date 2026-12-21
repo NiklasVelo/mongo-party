@@ -58,7 +58,10 @@ x nach vorn.
 | `sound` | Geräusch beim Ausholen, Name aus `core/sfx.gd` (leer = keins) |
 
 Faustregeln: Der leichte Angriff ist schneller und schwächer als der schwere (der Test prüft das),
-kein Angriff dauert über 1,5 s, Schaden höchstens 25.
+kein Angriff dauert über 1,5 s, Schaden höchstens 25. Der leichte Angriff sollte nach dem Treffer
+nicht mehr Vorteil bringen, als die Benommenheit dauert (`hitstun` höchstens `startup + recovery`), sonst
+trifft Dauerklicken immer wieder; spätestens die Kombo-Grenze in `fight_rules.gd` (4 Treffer in Folge,
+dann bricht der Getroffene aus) beendet jede Folge.
 
 ## Zierteile (`fighter_part.gd`)
 

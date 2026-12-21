@@ -14,7 +14,7 @@ recovery = 0.12
 hit_offset = Vector2(0.8, 1.3)
 hit_size = Vector2(0.7, 0.35)
 knockback = Vector2(2, 0)
-hitstun = 0.25
+hitstun = 0.18
 pose = "jab"
 
 [sub_resource type="Resource" id="Heavy"]

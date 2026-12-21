@@ -99,6 +99,7 @@ var _score: Dictionary = {}
 var _timer := 0.0
 var _moves: Dictionary = {} # Spieler-ID -> laufender Angriff (siehe _server_attack)
 var _stun_until: Dictionary = {}
+var _combo: Dictionary = {} # Spieler-ID -> Kombo-Zustand (FightRules.combo_hit)
 var _ready_at: Dictionary = {} # Spieler-ID -> { Angriff: Zeit }
 var _latest: Dictionary = {} # Spieler-ID -> [Zeit, Position, Tempo, flags]
 var _pending: Dictionary = {}
@@ -261,6 +262,7 @@ func _begin_round() -> void:
 		_next.append(bye)
 	_moves.clear()
 	_stun_until.clear()
+	_combo.clear()
 	_ready_at.clear()
 	_latest.clear()
 	_pending.clear()
@@ -368,6 +370,9 @@ func _server_attack(id: int, key: String, p0: Vector2, v0: Vector2, face: int, c
 	v0 = v0.limit_length(20.0)
 	ready[key] = now + maxf(move.cooldown, move.total())
 	_ready_at[id] = ready
+	# Wer ausgebrochen ist und selbst angreift, ist nicht mehr unverwundbar
+	if _combo.has(id):
+		_combo[id].erase("guard_until")
 	_moves[id] = { "key": key, "move": move, "hero": hero, "t0": now, "p0": p0, "v0": v0,
 			"face": 1 if face >= 0 else -1, "crouched": crouched, "hit": false, "canceled": false, "spawned": false }
 
@@ -410,7 +415,7 @@ func _server_physics(delta: float) -> void:
 			var defender := _opponent_of(id)
 			var view := _server_view(defender)
 			var hurt := FighterSim.hurtbox(_hero_of(defender), view[0], view[1] & FighterSim.FLAG_CROUCH != 0)
-			if box.intersects(hurt) and view[1] & FighterSim.FLAG_KO == 0:
+			if box.intersects(hurt) and view[1] & FighterSim.FLAG_KO == 0 and not _is_guarded(defender):
 				m["hit"] = true
 				_server_hit(id, defender, move, origin, box.intersection(hurt).get_center())
 		# Geschosse
@@ -425,7 +430,7 @@ func _server_physics(delta: float) -> void:
 			var hurt := FighterSim.hurtbox(_hero_of(defender), view[0], view[1] & FighterSim.FLAG_CROUCH != 0)
 			var half := move.projectile_size / 2.0
 			var box := Rect2(shot["pos"] - Vector2(half, half), Vector2(half, half) * 2.0)
-			if box.intersects(hurt) and view[1] & FighterSim.FLAG_KO == 0:
+			if box.intersects(hurt) and view[1] & FighterSim.FLAG_KO == 0 and not _is_guarded(defender):
 				_server_end_shot(number)
 				_server_hit(shot["owner"], defender, move, shot["pos"] - Vector2(shot["dir"], 0.0), box.get_center())
 			elif float(shot["flown"]) >= move.projectile_range or absf(float(shot["pos"].x)) > FighterSim.HALF_WIDTH + 0.5:
@@ -460,13 +465,17 @@ func _server_hit(attacker: int, defender: int, move: FighterMove, from: Vector2,
 	fight["hp"][defender] = hp
 	fight["dealt"][attacker] = float(fight["dealt"][attacker]) + damage
 	fight["last"] = attacker
-	var stun := move.hitstun * (0.6 if blocked else 1.0)
+	# Kombo-Grenze: nach FightRules.COMBO_MAX Treffern in Folge bricht der Getroffene aus
+	var combo := FightRules.combo_hit(_combo.get_or_add(defender, {}), _now(), move.hitstun * (0.6 if blocked else 1.0), blocked)
+	var stun: float = combo["stun"]
 	var knockback := Vector2(dir * move.knockback.x * (0.5 if blocked else 1.0), 0.0 if blocked else move.knockback.y)
+	if combo["break"]:
+		knockback.x = dir * maxf(absf(knockback.x), FightRules.BREAK_PUSH)
 	_stun_until[defender] = _now() + stun
 	if not blocked and _moves.has(defender):
 		_moves[defender]["canceled"] = true
 	var data := { "arena": index, "a": attacker, "v": defender, "d": damage, "hp": hp, "kb": knockback,
-			"s": stun, "b": blocked, "at": at, "heavy": move.damage >= 12.0 }
+			"s": stun, "b": blocked, "at": at, "heavy": move.damage >= 12.0, "brk": combo["break"] }
 	_on_hit(data)
 	rpc_clients(&"_rpc_hit", data)
 	if hp <= 0.0:
@@ -485,6 +494,11 @@ func _server_spawn_shot(index: int, owner: int, origin: Vector2, face: int, key:
 func _server_end_shot(number: int) -> void:
 	_on_shot_end(number)
 	rpc_clients(&"_rpc_shot_end", number)
+
+
+## Nach dem Ausbrechen aus einer Kombo gerade unverwundbar? (nur Server)
+func _is_guarded(id: int) -> bool:
+	return FightRules.is_guarded(_combo.get(id, {}), _now())
 
 
 ## Was der Server von einem Kämpfer sieht: [Füße, flags].
@@ -848,6 +862,8 @@ func _on_hit(data: Dictionary) -> void:
 	var world := Arena.origin_of(index) + Vector3(at.x, at.y, 0.3)
 	_spark(world, Color(0.5, 0.8, 1.0) if blocked else Color(1.0, 0.85, 0.3), 0.6 if blocked else (1.4 if data["heavy"] else 1.0))
 	_damage_number(world, float(data["d"]), blocked)
+	if data.get("brk", false) and _hud and (victim == local_id() or attacker == local_id()):
+		_hud.message("Ausgebrochen!" if victim == local_id() else "Kombo gebrochen", "", 0.8)
 	if index == _watch:
 		_shake = maxf(_shake, 0.06 if blocked else (0.22 if data["heavy"] else 0.12))
 		Sfx.play("druck" if blocked else ("tung_schlag" if data["heavy"] else "rempler"), -4.0 if index == _fight_index_of(local_id()) else -10.0, 0.15)
