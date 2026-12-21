@@ -1,0 +1,26 @@
+{
+	"name": "Ananas",
+	"description": "Außen stachelig, innen süß. Wie du nach einer Niederlage.",
+	"slot": "hair",
+	"rarity": "common",
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 150,
+	"parts": [
+		{"shape": "ball", "color": "#e0a02a", "pos": [0, 0.43, 0], "size": [0.46, 0.42, 0.46]},
+		{"shape": "ring", "color": "#a8681a", "pos": [0, 0.36, 0], "radius": 0.205, "thickness": 0.022, "outline": false},
+		{"shape": "ring", "color": "#a8681a", "pos": [0, 0.45, 0], "radius": 0.225, "thickness": 0.022, "outline": false},
+		{"shape": "ring", "color": "#a8681a", "pos": [0, 0.54, 0], "radius": 0.18, "thickness": 0.022, "outline": false},
+		{"shape": "box", "color": "#a8681a", "pos": [0.16, 0.45, -0.16], "rot": [0, 45, 0], "size": [0.02, 0.2, 0.02], "outline": false, "mirror": true},
+		{"shape": "box", "color": "#a8681a", "pos": [0.16, 0.45, 0.16], "rot": [0, 45, 0], "size": [0.02, 0.2, 0.02], "outline": false, "mirror": true},
+		{"shape": "cylinder", "color": "#3e8a34", "pos": [0, 0.64, 0], "radius": 0.08, "height": 0.04, "top_radius": 0.05, "sides": 10}
+	],
+	"groups": [
+		{ "pivot": [0, 0.64, 0], "swing": -0.6, "parts": [
+			{"shape": "tube", "color": "#3e9a3a", "points": [[0, 0.63, 0], [0, 0.72, 0], [0.01, 0.795, 0.01]], "radii": [0.045, 0.035, 0.006], "flat": 0.5, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#3e9a3a", "points": [[0.02, 0.63, 0], [0.09, 0.71, 0], [0.17, 0.77, 0]], "radii": [0.04, 0.03, 0.006], "flat": 0.5, "color2": "#6fc85a", "mirror": true},
+			{"shape": "tube", "color": "#358a32", "points": [[0, 0.63, -0.02], [0.03, 0.71, -0.09], [0.05, 0.76, -0.16]], "radii": [0.04, 0.03, 0.006], "flat": 0.5, "color2": "#6fc85a", "mirror": true},
+			{"shape": "tube", "color": "#358a32", "points": [[0, 0.63, 0.02], [0.03, 0.71, 0.09], [0.05, 0.76, 0.16]], "radii": [0.04, 0.03, 0.006], "flat": 0.5, "color2": "#6fc85a", "mirror": true}
+		] }
+	]
+}

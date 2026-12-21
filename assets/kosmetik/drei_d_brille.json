@@ -1,0 +1,14 @@
+{
+	"name": "3D-Brille",
+	"description": "Ab jetzt in drei Dimensionen verlieren.",
+	"slot": "face",
+	"rarity": "common",
+	"source": "pass",
+	"unlock": {"type": "pass", "count": 9},
+	"parts": [
+		{"shape": "box", "color": "#f4f4f4", "pos": [0, 0.06, -0.345], "size": [0.54, 0.15, 0.025]},
+		{"shape": "box", "color": "#e3262f", "pos": [0.125, 0.06, -0.36], "size": [0.18, 0.1, 0.008], "outline": false},
+		{"shape": "box", "color": "#1fb5e8", "pos": [-0.125, 0.06, -0.36], "size": [0.18, 0.1, 0.008], "outline": false},
+		{"shape": "box", "color": "#f4f4f4", "pos": [0.275, 0.09, -0.17], "size": [0.03, 0.035, 0.36], "mirror": true}
+	]
+}

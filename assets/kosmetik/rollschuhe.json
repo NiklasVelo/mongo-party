@@ -1,0 +1,25 @@
+{
+	"name": "Rollschuhe",
+	"description": "Bremsen ist was für Leute ohne Selbstvertrauen.",
+	"slot": "feet",
+	"rarity": "epic",
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 600,
+	"lift": 0.08,
+	"parts": [
+		{"shape": "cylinder", "color": "#ff4fa3", "pos": [0.075, 0.04, -0.17], "rot": [0, 0, 90], "radius": 0.04, "height": 0.05, "sides": 12},
+		{"shape": "cylinder", "color": "#ff4fa3", "pos": [-0.075, 0.04, -0.17], "rot": [0, 0, 90], "radius": 0.04, "height": 0.05, "sides": 12},
+		{"shape": "cylinder", "color": "#ff4fa3", "pos": [0.075, 0.04, 0.11], "rot": [0, 0, 90], "radius": 0.04, "height": 0.05, "sides": 12},
+		{"shape": "cylinder", "color": "#ff4fa3", "pos": [-0.075, 0.04, 0.11], "rot": [0, 0, 90], "radius": 0.04, "height": 0.05, "sides": 12},
+		{"shape": "box", "color": "#b9b9c0", "pos": [0, 0.045, -0.03], "size": [0.1, 0.03, 0.34]},
+		{"shape": "box", "color": "#6a3fb5", "pos": [0, 0.08, -0.04], "size": [0.26, 0.03, 0.4]},
+		{"shape": "ball", "color": "#d4202c", "pos": [0, 0.055, -0.25], "size": [0.07, 0.07, 0.07]},
+		{"shape": "box", "color": "#f4f4f4", "pos": [0, 0.24, 0.0], "size": [0.27, 0.3, 0.29]},
+		{"shape": "box", "color": "#f4f4f4", "pos": [0, 0.15, -0.19], "size": [0.26, 0.12, 0.13], "taper": 0.8},
+		{"shape": "box", "color": "#ff4fa3", "pos": [0, 0.36, 0.0], "size": [0.28, 0.05, 0.3]},
+		{"shape": "box", "color": "#ff4fa3", "pos": [0, 0.22, -0.147], "size": [0.12, 0.015, 0.01], "outline": false},
+		{"shape": "box", "color": "#ff4fa3", "pos": [0, 0.27, -0.147], "size": [0.12, 0.015, 0.01], "outline": false},
+		{"shape": "box", "color": "#ff4fa3", "pos": [0, 0.32, -0.147], "size": [0.12, 0.015, 0.01], "outline": false}
+	]
+}

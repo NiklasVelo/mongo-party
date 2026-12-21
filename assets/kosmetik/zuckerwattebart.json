@@ -1,0 +1,21 @@
+{
+	"name": "Zuckerwattebart",
+	"description": "Klebt überall. Schmeckt nach Jahrmarkt.",
+	"slot": "beard",
+	"rarity": "rare",
+	"source": "pass",
+	"unlock": {"type": "pass", "count": 17},
+	"parts": [
+		{"shape": "ball", "color": "#ff9fcf", "pos": [0.255, -0.08, -0.13], "size": [0.09, 0.24, 0.2], "mirror": true},
+		{"shape": "ball", "color": "#ffb3d9", "pos": [0.15, -0.15, -0.27], "size": [0.2, 0.18, 0.14], "mirror": true}
+	],
+	"groups": [
+		{ "pivot": [0, -0.15, -0.27], "swing": 0.4, "parts": [
+			{"shape": "ball", "color": "#ff9fcf", "pos": [0, -0.21, -0.28], "size": [0.34, 0.22, 0.16]},
+			{"shape": "ball", "color": "#ffc4e2", "pos": [0.07, -0.29, -0.29], "size": [0.18, 0.16, 0.13]},
+			{"shape": "ball", "color": "#ff8fc6", "pos": [-0.06, -0.31, -0.29], "size": [0.17, 0.15, 0.13]},
+			{"shape": "ball", "color": "#ffb3d9", "pos": [0, -0.38, -0.3], "size": [0.16, 0.14, 0.12]},
+			{"shape": "cylinder", "color": "#e8d6a8", "pos": [0, -0.5, -0.3], "radius": 0.012, "height": 0.16, "sides": 8}
+		] }
+	]
+}

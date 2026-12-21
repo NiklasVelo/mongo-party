@@ -1,0 +1,18 @@
+{
+	"name": "Clownsschuhe",
+	"description": "Viermal Letzter? Dann wenigstens mit Stil stolpern.",
+	"slot": "feet",
+	"rarity": "rare",
+	"source": "earned",
+	"unlock": {"type": "last_places", "count": 4},
+	"parts": [
+		{"shape": "box", "color": "#f4f4f4", "pos": [0.03, 0.015, -0.12], "size": [0.3, 0.03, 0.56]},
+		{"shape": "box", "color": "#e0262f", "pos": [0, 0.1, 0.0], "size": [0.28, 0.15, 0.3]},
+		{"shape": "box", "color": "#e0262f", "pos": [0.03, 0.08, -0.2], "size": [0.29, 0.11, 0.2]},
+		{"shape": "ball", "color": "#e0262f", "pos": [0.05, 0.1, -0.3], "size": [0.32, 0.18, 0.22]},
+		{"shape": "ball", "color": "#ff7a80", "pos": [0.09, 0.16, -0.32], "size": [0.08, 0.04, 0.06], "outline": false},
+		{"shape": "box", "color": "#ffd23f", "pos": [0, 0.18, -0.15], "size": [0.2, 0.02, 0.04]},
+		{"shape": "ball", "color": "#ffd23f", "pos": [0.07, 0.2, -0.15], "size": [0.07, 0.05, 0.06]},
+		{"shape": "ball", "color": "#ffd23f", "pos": [-0.07, 0.2, -0.15], "size": [0.07, 0.05, 0.06]}
+	]
+}

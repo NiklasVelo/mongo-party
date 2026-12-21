@@ -1,0 +1,21 @@
+{
+	"name": "Moosbart",
+	"description": "Dreißig Runden still gesessen. Jetzt wächst da was.",
+	"slot": "beard",
+	"rarity": "epic",
+	"source": "earned",
+	"unlock": {"type": "rounds", "count": 30},
+	"parts": [
+		{"shape": "ball", "color": "#4f7a2b", "pos": [0.255, -0.07, -0.13], "size": [0.09, 0.26, 0.22], "mirror": true},
+		{"shape": "ball", "color": "#5f8c33", "pos": [0, -0.19, -0.27], "size": [0.44, 0.22, 0.15]},
+		{"shape": "ball", "color": "#6f9e3a", "pos": [0.13, -0.27, -0.28], "size": [0.2, 0.18, 0.13], "mirror": true},
+		{"shape": "ball", "color": "#4f7a2b", "pos": [0, -0.33, -0.285], "size": [0.22, 0.2, 0.13]},
+		{"shape": "ball", "color": "#7fb04a", "pos": [0.07, -0.15, -0.33], "size": [0.08, 0.06, 0.04], "outline": false, "mirror": true},
+		{"shape": "cylinder", "color": "#f0e6cf", "pos": [0.16, -0.19, -0.34], "radius": 0.016, "height": 0.07, "sides": 8},
+		{"shape": "ball", "color": "#d8322f", "pos": [0.16, -0.16, -0.34], "size": [0.09, 0.07, 0.09], "half": true},
+		{"shape": "ball", "color": "#ffffff", "pos": [0.14, -0.13, -0.37], "size": [0.018, 0.012, 0.012], "outline": false},
+		{"shape": "ball", "color": "#ffffff", "pos": [0.185, -0.135, -0.355], "size": [0.016, 0.012, 0.012], "outline": false},
+		{"shape": "cylinder", "color": "#ffffff", "pos": [-0.1, -0.27, -0.35], "rot": [90, 0, 0], "radius": 0.04, "height": 0.012, "sides": 6, "outline": false},
+		{"shape": "ball", "color": "#ffd23f", "pos": [-0.1, -0.27, -0.357], "size": [0.03, 0.03, 0.015], "outline": false}
+	]
+}
