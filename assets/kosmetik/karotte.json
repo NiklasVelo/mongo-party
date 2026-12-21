@@ -1,0 +1,28 @@
+{
+	"name": "Karotte",
+	"description": "Wächst verkehrt herum aus dem Kopf. Gut für die Augen, schlecht für die Frisur.",
+	"slot": "hair",
+	"rarity": "common",
+	"source": "shop",
+	"unlock": {"type": "shop"},
+	"price": 150,
+	"parts": [
+		{"shape": "cylinder", "color": "#f08a24", "pos": [0, 0.5, 0], "radius": 0.16, "height": 0.5, "top_radius": 0.015, "sides": 12},
+		{"shape": "ring", "color": "#c96a14", "pos": [0, 0.34, 0], "radius": 0.136, "thickness": 0.014, "outline": false},
+		{"shape": "ring", "color": "#c96a14", "pos": [0, 0.44, 0], "radius": 0.107, "thickness": 0.014, "outline": false},
+		{"shape": "ring", "color": "#c96a14", "pos": [0, 0.54, 0], "radius": 0.078, "thickness": 0.014, "outline": false},
+		{"shape": "ring", "color": "#c96a14", "pos": [0, 0.64, 0], "radius": 0.049, "thickness": 0.014, "outline": false}
+	],
+	"groups": [
+		{ "pivot": [0, 0.27, 0], "swing": -0.35, "parts": [
+			{"shape": "tube", "color": "#2f8a2e", "points": [[0.111, 0.27, 0.046], [0.185, 0.38, 0.077], [0.259, 0.38, 0.107], [0.305, 0.29, 0.126]], "radii": [0.04, 0.055, 0.04, 0.008], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#2f8a2e", "points": [[0.046, 0.27, 0.111], [0.077, 0.38, 0.185], [0.107, 0.38, 0.259], [0.126, 0.29, 0.305]], "radii": [0.04, 0.055, 0.04, 0.008], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#2f8a2e", "points": [[-0.046, 0.27, 0.111], [-0.077, 0.38, 0.185], [-0.107, 0.38, 0.259], [-0.126, 0.29, 0.305]], "radii": [0.04, 0.055, 0.04, 0.008], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#2f8a2e", "points": [[-0.111, 0.27, 0.046], [-0.185, 0.38, 0.077], [-0.259, 0.38, 0.107], [-0.305, 0.29, 0.126]], "radii": [0.04, 0.055, 0.04, 0.008], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#2f8a2e", "points": [[-0.111, 0.27, -0.046], [-0.185, 0.38, -0.077], [-0.259, 0.38, -0.107], [-0.305, 0.29, -0.126]], "radii": [0.04, 0.055, 0.04, 0.008], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#2f8a2e", "points": [[-0.046, 0.27, -0.111], [-0.077, 0.38, -0.185], [-0.107, 0.38, -0.259], [-0.126, 0.29, -0.305]], "radii": [0.04, 0.055, 0.04, 0.008], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#2f8a2e", "points": [[0.046, 0.27, -0.111], [0.077, 0.38, -0.185], [0.107, 0.38, -0.259], [0.126, 0.29, -0.305]], "radii": [0.04, 0.055, 0.04, 0.008], "flat": 0.4, "color2": "#6fc85a"},
+			{"shape": "tube", "color": "#2f8a2e", "points": [[0.111, 0.27, -0.046], [0.185, 0.38, -0.077], [0.259, 0.38, -0.107], [0.305, 0.29, -0.126]], "radii": [0.04, 0.055, 0.04, 0.008], "flat": 0.4, "color2": "#6fc85a"}
+		] }
+	]
+}
