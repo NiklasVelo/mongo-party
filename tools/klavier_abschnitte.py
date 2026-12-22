@@ -116,7 +116,12 @@ def roll(line, backing, at):
 def build(track_id, spec, only_notes):
     line, backing = split(spec["events"], spec.get("fill", lambda at, p, last: p != last or grid(at, 1)))
     clock, keys = spec["clock"], spec["keys"]
+    soft = set()
     for at, pitch in spec.get("extra", ()):               # Töne der Begleitung, die man zusätzlich spielt
+        if at in line:
+            continue
+        if at >= spec.get("soft_extra", math.inf):         # laufende Begleitung bleibt leiser als die Melodie
+            soft.add(at)
         found = next(e for e in backing if e[0] == at and e[2] == pitch)
         backing.remove(found)
         line[at] = [pitch, found[1], 1, 0]
@@ -140,7 +145,7 @@ def build(track_id, spec, only_notes):
     if only_notes:
         return
     bass = spec.get("bass", lambda at: 0.5)
-    sound = [(PAD + clock(at), clock(at + d) - clock(at), p, 1.0) for at, (p, d, _h, _c) in sorted(line.items())]
+    sound = [(PAD + clock(at), clock(at + d) - clock(at), p, 0.6 if at in soft else 1.0) for at, (p, d, _h, _c) in sorted(line.items())]
     low = [(PAD + clock(at), clock(at + d) - clock(at), p, bass(at) if hand else 0.55) for at, d, p, hand in sorted(backing)]
     chart = [[float(i), 1] for i in range(12)]  # Platzhalter, die Karte macht klavier_karten_neu.py
     write_track(track_id, dict(spec["meta"], lizenz="Komposition gemeinfrei, Ton CC0"), chart, sound, low)
@@ -208,33 +213,47 @@ def appassionata(src):
         x = at - starts[t]
         return grid(x, 0.5) and (t in knock or pitch != last and t not in range(24, 36) or grid(x, 1.5))
 
+    struck = {}                                           # Beat -> alle Töne, die dort zusammen angeschlagen werden
+    for _hand, at, _dur, ps in events:
+        struck.setdefault(at, set()).update(ps)
+
     def keys(at, _pitch, dur, hand, count, line):
         t = where(at)
         x = round(at - starts[t], 3)
-        if t == 0 or t in (1, 5, 16) and x == 0:
+        size = len(struck.get(at, ()))
+        if t == 0 or t in (1, 5) and x == 0:
             return 1 if t == 0 else 2                     # tiefer Grundton in beiden Händen
         if t in knock and x == 3:
             return 2                                      # das C, auf dem das Klopfen landet
-        if t in (53, 57) and x < 4.5:
+        if t in (53, 57) and 0 < x < 4.5:
             return 1 if grid(x, 0.75) else 0              # Triller Des-E
         if not grid(x, 0.5):                              # Sechzehntel: nur als Auftakt zu einer schweren Zeit
-            return 1 if grid(x + 0.25, 1.5) and at - 0.25 not in line else 0
-        if t in (18, 26, 30, 65) and x == 0:
-            return 3
-        if t in (17, 20, 22) and x in (0.5, 1.5, 2.5, 3.5, 4.5):
-            return 2
-        if t in (27, 31, 41, 42) and x == 0 or t in (24, 25) and x == 0 or t in (31, 32) and x == 3:
-            return 2
-        if 35 <= t <= 41 and count >= 2 and grid(x, 1.5) and dur > 1:
-            return 2                                      # Seitenthema in Oktaven
-        return 2 if t >= 61 and hand == 1 and x in (0, 3) else 1
+            return 1 if grid(x + 0.25, 1.5) and (at - 0.25 not in line or 24 <= t <= 35) else 0
+        if t in (18, 65) and x == 0:
+            return 3                                      # Zielakkord des Laufs und Schluss
+        if t == 17 and x == 5.5:
+            return 1                                      # Auftakt dazu: Platz für den vollen Griff
+        if t in (17, 20, 22):                             # Akkordschläge der rechten Hand, dazwischen die linke
+            return 1 if hand else 3 if count >= 3 else 2 if count == 2 else 1
+        if 24 <= t <= 35 and hand:                        # durchlaufende Achtel, darin die Akkorde des Klopfmotivs
+            return 2 if size >= 2 else 1
+        if 35 <= t <= 40:
+            return 2 if count >= 2 and grid(x, 1.5) and dur > 1 else 1   # Seitenthema in Oktaven
+        if 51 <= t <= 60:
+            return 2 if size >= 3 and grid(x, 1.5) else 1
+        # Sonst so viele Tasten, wie der Akkord im Original Gewicht hat (beide Hände zusammen)
+        return 3 if size >= 4 or count >= 3 else 2 if size == 3 or count == 2 else 2 if t >= 61 and hand and size >= 2 else 1
 
     # Synkopen in Takt 17, 20, 22: Die Schläge der linken Hand dazwischen spielt man mit
     beats = [(bar(t, x), p) for t, p in ((17, 41), (20, 48), (22, 48)) for x in (1, 2, 3, 4, 5)]
+    # Takt 24 bis 35: Die Achtel der linken Hand laufen durch, auch unter den langen Akkorden
+    for hand, at, _dur, ps in events:
+        if hand and bar(24) <= at < bar(35, 4.5):
+            beats.append((at, max(ps)))
     spec = {"events": events, "clock": steady(156, holds), "tempo": 156, "takt": 6, "keys": keys, "fill": fill,
             # Die Basstöne tragen den Anfang: Dort und beim Klopfmotiv ist die linke Hand kräftiger.
             "bass": lambda at: 0.95 if where(at) <= 8 or where(at) in (16, 18, 19) else 0.5,
-            "extra": beats,
+            "extra": beats, "soft_extra": bar(24),
             "meta": {"titel": "Appassionata, 1. Satz (Exposition)", "komponist": "Ludwig van Beethoven (1770–1827)",
                      "quelle": "Klaviersonate Nr. 23 op. 57, Ausgabe Durand 1915 (gemeinfrei), digitalisiert von Craig Sapp "
                                "(github.com/craigsapp/beethoven-piano-sonatas), Takt 1–65, umgesetzt mit "

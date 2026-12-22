@@ -102,9 +102,10 @@ def shape_for(keys, place, blocked):
     return min(options, key=lambda s: abs(sum(s) / keys - middle))
 
 
-def make_full_chart(notes, accents=(1, 0.5, 0.25), gap=FULL_GAP, min_hold=FULL_HOLD):
+def make_full_chart(notes, accents=(1, 0.5, 0.25), gap=FULL_GAP, min_hold=FULL_HOLD, chord_gap=None):
     """notes: [(Sekunde, Beat, Tonhöhe, Dauer, Tasten 0..3 oder 11..14)] -> [[Sekunde, Taste 1..4(, Haltedauer)]]
     11 bis 14: genau diese Taste (gerollte Akkorde laufen immer D F J K)."""
+    chord_gap = chord_gap or CHORD_GAP
     notes = thin_full([n for n in notes if n[4] > 0], accents, gap)
     lanes = contour_lanes(notes)
     chart = []
@@ -116,7 +117,7 @@ def make_full_chart(notes, accents=(1, 0.5, 0.25), gap=FULL_GAP, min_hold=FULL_H
             if min(dur, following) >= min_hold - 0.002:
                 chart[-1].append(round(min(dur, following) - HOLD_CUT, 3))
             continue
-        while keys > 1 and time - last_chord < CHORD_GAP[keys] - 0.002:
+        while keys > 1 and time - last_chord < chord_gap[keys] - 0.002:
             keys -= 1
         if keys > 1:
             last_chord = time

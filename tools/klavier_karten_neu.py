@@ -26,7 +26,7 @@ MELODIES = ROOT / "tools/klavier_melodien"
 PIECES = {
     "ode_an_die_freude": {"accents": [2, 1, 0.5]},
     "neunte_sinfonie": {"accents": [2, 1, 0.5, 0.25, 0.125], "gap": 0.095},
-    "appassionata": {"accents": [3, 1.5, 0.5, 0.25], "gap": 0.09},
+    "appassionata": {"accents": [3, 1.5, 0.5, 0.25], "gap": 0.09, "chord_gap": {2: 0.19, 3: 0.38}},
     "appassionata_finale": {"accents": [2, 1, 0.5, 0.25], "gap": 0.11},
     "fuenfte_sinfonie": {"accents": [2, 1, 0.5], "gap": 0.13},
     "bagatelle_h_moll": {"accents": [2, 1, 0.5], "gap": 0.12, "hold": 0.5},
@@ -42,7 +42,7 @@ def build(track_id):
     notes = json.loads((MELODIES / f"{track_id}.json").read_text(encoding="utf-8"))["noten"]
     chart = klavier_karte.make_full_chart([tuple(n) for n in notes], spec["accents"],
                                           spec.get("gap", klavier_karte.FULL_GAP),
-                                          spec.get("hold", klavier_karte.FULL_HOLD))
+                                          spec.get("hold", klavier_karte.FULL_HOLD), spec.get("chord_gap"))
     old = json.loads((ROOT / "assets/klavier" / track_id / "noten.json").read_text(encoding="utf-8"))
     meta = {key: old[key] for key in ("titel", "komponist", "lizenz", "quelle")}
     meta["schwierigkeit"] = klavier_karte.level_of(chart)

@@ -104,7 +104,8 @@ python3 tools/klavier_karten_neu.py [ID ...]     # schreibt nur noten.json, Ton 
   Akkorde und Orchesterschläge bekommen 2, die fettesten 3; 0 = nur zu hören. Von Hand änderbar.
 - Dort stehen auch Stellen der linken Hand oder der Begleitung, die zur Melodie gehören oder ihre Pausen und langen
   Töne füllen. Alle Töne kommen aus der Partitur und sind in der Aufnahme zu hören:
-  - Appassionata, 1. Satz: Klopfmotiv (Takt 10, 12, 13), Nachschläge zwischen den Akkorden (Takt 17, 20, 22), Es-Pochen
+  - Appassionata, 1. Satz: Klopfmotiv (Takt 10, 12, 13), Nachschläge zwischen den Akkorden (Takt 17, 20, 22),
+    durchlaufende Achtel (Takt 24 bis 35). Griffe nach der Zahl der Töne, die beide Hände zusammen anschlagen
   - Bagatelle h-Moll: Thema in der linken Hand (Takt 40/41); G-Dur: Gegenstimme (Takt 9 bis 12, 35 bis 38), Wiegebass (17 bis 30)
   - 5. Sinfonie: Hornruf und Antworten im Bass; 9. Sinfonie: Puls des Tremolos, Marschruf der Pauken und Trompeten (Takt 27, 29)
 - Nur zu hören sind u. a.: 5. Sinfonie in den Achtelketten das erste Achtel des Motivs (es bleibt „da-da-daa“; ganz kommt
