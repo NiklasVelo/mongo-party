@@ -30,10 +30,13 @@ const START_X := 0.0
 const TRACK_LENGTH := 70.0
 const LANE_WIDTH := 2.2
 ## So weit im Rennen fährt die Kamera höchstens mit (damit die Tribüne am Ziel im Bild bleibt).
-const CAMERA_MAX_X := 68.0
+const CAMERA_MAX_X := 73.0
 const GIRL_SCALE := 1.35
 ## So weit laufen sie hinter der Ziellinie aus (m).
-const COAST := 3.0
+const COAST := 4.5
+## Dauer des Auslaufens (s) und Versatz je Bahn (m), damit im Ziel keine die andere verdeckt.
+const COAST_TIME := 1.8
+const COAST_FAN := 1.25
 
 @onready var _horses_root: Node3D = $Horses
 @onready var _track_root: Node3D = $Track
@@ -327,10 +330,10 @@ func _move_horses() -> void:
 		var running := _state == State.RACE and p < 1.0
 		if _state == State.RACE and p >= 1.0:
 			# Hinter dem Ziel auslaufen statt auf der Linie einzufrieren
-			after = minf(_race_time - float(_course.finish_times[i]), 1.0)
+			after = minf((_race_time - float(_course.finish_times[i])) / COAST_TIME, 1.0)
 		elif _state == State.REVEAL or _state == State.DONE:
 			after = 1.0
-		var coast := after * (2.0 - after) * COAST
+		var coast := after * (2.0 - after) * (COAST + (i - 2) * COAST_FAN)
 		girl.position.x = x + coast
 		if _dust.is_empty():
 			continue

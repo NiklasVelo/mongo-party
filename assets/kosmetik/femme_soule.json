@@ -1,6 +1,6 @@
 {
 	"name": "Femme Soule",
-	"description": "Pinke Mähne, gebogene Hörner. Die Wirtin der Höllenbar schenkt immer nach, ob du willst oder nicht.",
+	"description": "Schlappohren, Widderhörner, weiße Spitzen. Die Wirtin der Höllenbar schenkt nach, ob du willst oder nicht.",
 	"slot": "hair",
 	"rarity": "legendary",
 	"source": "shop",
@@ -8,24 +8,54 @@
 	"price": 1200,
 	"with_crown": true,
 	"parts": [
-		{"shape": "box", "color": "#ff5fae", "pos": [0, 0.275, 0.0], "size": [0.58, 0.13, 0.54]},
-		{"shape": "box", "color": "#ff5fae", "pos": [0, 0.365, 0.01], "size": [0.5, 0.06, 0.46], "taper": 0.85},
-		{"shape": "box", "color": "#ff5fae", "pos": [0.285, 0.08, 0.06], "size": [0.07, 0.4, 0.42], "mirror": true},
-		{"shape": "box", "color": "#ff5fae", "pos": [0, 0.22, -0.27], "rot": [180, 0, 0], "size": [0.2, 0.2, 0.07], "taper": 0.25},
-		{"shape": "box", "color": "#ff5fae", "pos": [0.16, 0.23, -0.27], "rot": [180, 0, -8], "size": [0.17, 0.17, 0.07], "taper": 0.25},
-		{"shape": "box", "color": "#ff5fae", "pos": [-0.16, 0.23, -0.27], "rot": [180, 0, 8], "size": [0.17, 0.17, 0.07], "taper": 0.25},
-		{"shape": "box", "color": "#ffa3d1", "pos": [0.05, 0.3, -0.25], "rot": [0, 0, -10], "size": [0.14, 0.03, 0.04], "outline": false},
-		{"shape": "tube", "color": "#ff5fae", "points": [[0.28, 0.25, -0.2], [0.31, 0.02, -0.24], [0.3, -0.3, -0.22], [0.27, -0.5, -0.19]], "radii": [0.05, 0.065, 0.055, 0.01], "color2": "#d23d8c", "mirror": true},
-		{"shape": "tube", "color": "#b3203a", "points": [[0.15, 0.3, -0.05], [0.22, 0.46, -0.04], [0.33, 0.56, 0.05], [0.43, 0.53, 0.18], [0.45, 0.42, 0.27]], "radii": [0.065, 0.058, 0.046, 0.03, 0.005], "color2": "#1d0d12", "mirror": true},
-		{"shape": "ring", "color": "#2a0f18", "pos": [0.19, 0.39, -0.045], "rot": [0, 0, -38], "radius": 0.052, "thickness": 0.016, "mirror": true, "outline": false},
-		{"shape": "ball", "color": "#ff2a3c", "pos": [0, 0.29, -0.295], "size": [0.05, 0.05, 0.03], "outline": false}
+		{"shape": "box", "color": "#f2829f", "pos": [0, 0.27, 0.005], "size": [0.59, 0.13, 0.56]},
+		{"shape": "box", "color": "#f2829f", "pos": [0, 0.375, 0.02], "size": [0.57, 0.09, 0.53], "taper": 0.74},
+		{"shape": "box", "color": "#f2829f", "pos": [0, 0.44, 0.03], "size": [0.42, 0.05, 0.39], "taper": 0.7},
+		{"shape": "box", "color": "#f2829f", "pos": [0.288, 0.05, 0.03], "size": [0.066, 0.46, 0.47], "mirror": true},
+		{"shape": "tube", "color": "#f2829f", "points": [[0.02, 0.33, -0.28], [0.1, 0.475, -0.25], [0.285, 0.3, -0.25]], "radii": [0.032, 0.036, 0.02], "sides": 5, "mirror": true},
+		{"shape": "tube", "color": "#8c4156", "points": [[0.045, 0.385, -0.258], [0.11, 0.385, -0.262], [0.215, 0.33, -0.262]], "radii": [0.04, 0.05, 0.014], "flat": 0.7, "sides": 5, "mirror": true, "outline": false},
+		{"shape": "box", "color": "#f2829f", "pos": [0.215, 0.229, -0.278], "rot": [180, 0, -6], "size": [0.15, 0.193, 0.06], "taper": 0.3},
+		{"shape": "box", "color": "#f2829f", "pos": [0.105, 0.228, -0.284], "rot": [180, 0, -3], "size": [0.14, 0.194, 0.06], "taper": 0.3},
+		{"shape": "box", "color": "#f2829f", "pos": [0.0, 0.225, -0.278], "rot": [180, 0, 0], "size": [0.13, 0.2, 0.06], "taper": 0.3},
+		{"shape": "box", "color": "#f2829f", "pos": [-0.105, 0.228, -0.284], "rot": [180, 0, 3], "size": [0.14, 0.194, 0.06], "taper": 0.3},
+		{"shape": "box", "color": "#f2829f", "pos": [-0.215, 0.229, -0.278], "rot": [180, 0, 6], "size": [0.15, 0.193, 0.06], "taper": 0.3},
+		{"shape": "tube", "color": "#fff6f8", "points": [[-0.005, 0.36, -0.3], [-0.045, 0.28, -0.322], [-0.055, 0.2, -0.325], [-0.03, 0.128, -0.322]], "radii": [0.016, 0.03, 0.028, 0.004], "flat": 0.5, "sides": 5},
+		{"shape": "tube", "color": "#f2829f", "points": [[0.27, 0.3, -0.2], [0.315, 0.12, -0.255], [0.305, -0.1, -0.27]], "radii": [0.05, 0.07, 0.055], "sides": 4, "mirror": true},
+		{"shape": "tube", "color": "#fff6f8", "points": [[0.305, -0.05, -0.268], [0.297, -0.14, -0.28], [0.235, -0.24, -0.31]], "radii": [0.045, 0.066, 0.004], "sides": 4, "mirror": true},
+		{"shape": "tube", "color": "#f2829f", "points": [[0.31, 0.06, -0.16], [0.4, -0.16, -0.19]], "radii": [0.05, 0.035], "sides": 4, "mirror": true},
+		{"shape": "tube", "color": "#fff6f8", "points": [[0.38, -0.12, -0.187], [0.43, -0.185, -0.2], [0.53, -0.19, -0.2]], "radii": [0.03, 0.046, 0.004], "sides": 4, "mirror": true},
+		{"shape": "tube", "color": "#4b4350", "points": [[0.2, 0.35, 0.05], [0.265, 0.5, 0.05], [0.38, 0.575, 0.1], [0.485, 0.5, 0.17], [0.505, 0.385, 0.2]], "radii": [0.078, 0.07, 0.056, 0.036, 0.005], "sides": 6},
+		{"shape": "cylinder", "color": "#8a8291", "pos": [0.225, 0.42, 0.047], "rot": [-2.0, 0, -20.6], "radius": 0.079, "height": 0.014, "sides": 6, "outline": false},
+		{"shape": "cylinder", "color": "#8a8291", "pos": [0.29, 0.528, 0.059], "rot": [21.8, 0, -44.6], "radius": 0.071, "height": 0.014, "sides": 6, "outline": false},
+		{"shape": "cylinder", "color": "#8a8291", "pos": [0.391, 0.574, 0.106], "rot": [109.9, 0, -58.3], "radius": 0.058, "height": 0.014, "sides": 6, "outline": false},
+		{"shape": "tube", "color": "#918b9c", "points": [[-0.2, 0.35, 0.05], [-0.265, 0.5, 0.05], [-0.38, 0.575, 0.1], [-0.485, 0.5, 0.17], [-0.505, 0.385, 0.2]], "radii": [0.078, 0.07, 0.056, 0.036, 0.005], "sides": 6},
+		{"shape": "cylinder", "color": "#d6d2de", "pos": [-0.225, 0.42, 0.047], "rot": [-2.0, 0, 20.6], "radius": 0.079, "height": 0.014, "sides": 6, "outline": false},
+		{"shape": "cylinder", "color": "#d6d2de", "pos": [-0.29, 0.528, 0.059], "rot": [21.8, 0, 44.6], "radius": 0.071, "height": 0.014, "sides": 6, "outline": false},
+		{"shape": "cylinder", "color": "#d6d2de", "pos": [-0.391, 0.574, 0.106], "rot": [109.9, 0, 58.3], "radius": 0.058, "height": 0.014, "sides": 6, "outline": false}
 	],
 	"groups": [
+		{ "pivot": [0.28, 0.26, 0.08], "swing": 0.4, "parts": [
+			{"shape": "tube", "color": "#f2829f", "points": [[0.27, 0.27, 0.08], [0.42, 0.17, 0.07], [0.58, -0.03, 0.05], [0.72, -0.24, 0.03], [0.85, -0.33, 0.02]], "radii": [0.05, 0.09, 0.098, 0.088, 0.016], "flat": 0.42, "sides": 6},
+			{"shape": "tube", "color": "#fff6f8", "points": [[0.398, 0.134, 0.066], [0.558, -0.066, 0.046], [0.698, -0.276, 0.026], [0.828, -0.366, 0.016]], "radii": [0.06, 0.088, 0.088, 0.018], "flat": 0.38, "sides": 6},
+			{"shape": "box", "color": "#f2829f", "pos": [0.6, 0.075, 0.05], "rot": [0, 0, -20], "size": [0.11, 0.13, 0.05], "taper": 0.05}
+		] },
+		{ "pivot": [-0.28, 0.26, 0.08], "swing": 0.4, "parts": [
+			{"shape": "tube", "color": "#f2829f", "points": [[-0.27, 0.27, 0.08], [-0.42, 0.17, 0.07], [-0.58, -0.03, 0.05], [-0.72, -0.24, 0.03], [-0.85, -0.33, 0.02]], "radii": [0.05, 0.09, 0.098, 0.088, 0.016], "flat": 0.42, "sides": 6},
+			{"shape": "tube", "color": "#fff6f8", "points": [[-0.398, 0.134, 0.066], [-0.558, -0.066, 0.046], [-0.698, -0.276, 0.026], [-0.828, -0.366, 0.016]], "radii": [0.06, 0.088, 0.088, 0.018], "flat": 0.38, "sides": 6},
+			{"shape": "box", "color": "#40343e", "pos": [-0.7, -0.085, 0.04], "rot": [0, 0, 52], "size": [0.15, 0.085, 0.1], "outline": false},
+			{"shape": "box", "color": "#f2829f", "pos": [-0.668, -0.108, 0.04], "rot": [0, 0, 52], "size": [0.055, 0.04, 0.11], "outline": false}
+		] },
 		{ "pivot": [0, 0.2, 0.26], "swing": 0.5, "parts": [
-			{"shape": "box", "color": "#ff5fae", "pos": [0, -0.05, 0.26], "size": [0.6, 0.6, 0.1]},
-			{"shape": "box", "color": "#ff5fae", "pos": [0, -0.55, 0.28], "rot": [180, 0, 0], "size": [0.56, 0.42, 0.09], "taper": 0.55},
-			{"shape": "tube", "color": "#d23d8c", "points": [[0.18, 0.1, 0.315], [0.2, -0.3, 0.325], [0.15, -0.7, 0.32]], "radii": [0.025, 0.03, 0.005], "outline": false},
-			{"shape": "tube", "color": "#ffa3d1", "points": [[-0.12, 0.12, 0.315], [-0.15, -0.3, 0.325], [-0.1, -0.68, 0.32]], "radii": [0.02, 0.025, 0.004], "outline": false}
+			{"shape": "box", "color": "#f2829f", "pos": [0, -0.08, 0.25], "size": [0.6, 0.62, 0.12]},
+			{"shape": "box", "color": "#f2829f", "pos": [0, -0.45, 0.29], "size": [0.94, 0.62, 0.11], "taper": 0.66},
+			{"shape": "tube", "color": "#f2829f", "points": [[0, 0.08, 0.28], [0.0, -0.72, 0.345]], "radii": [0.093, 0.11], "flat": 0.6, "sides": 5},
+			{"shape": "tube", "color": "#fff6f8", "points": [[0.0, -0.67, 0.345], [0.02, -0.82, 0.35], [-0.05, -0.99, 0.35], [0.05, -1.1, 0.345]], "radii": [0.088, 0.124, 0.068, 0.004], "flat": 0.6, "sides": 5},
+			{"shape": "tube", "color": "#f2829f", "points": [[0.14, 0.08, 0.265], [0.19, -0.6, 0.33]], "radii": [0.102, 0.12], "flat": 0.6, "sides": 5, "mirror": true},
+			{"shape": "tube", "color": "#fff6f8", "points": [[0.19, -0.55, 0.33], [0.2, -0.7, 0.335], [0.27, -0.86, 0.335], [0.2, -1.0, 0.33]], "radii": [0.096, 0.136, 0.074, 0.004], "flat": 0.6, "sides": 5, "mirror": true},
+			{"shape": "tube", "color": "#f2829f", "points": [[0.23, 0.08, 0.255], [0.37, -0.66, 0.32]], "radii": [0.102, 0.12], "flat": 0.6, "sides": 5, "mirror": true},
+			{"shape": "tube", "color": "#fff6f8", "points": [[0.37, -0.61, 0.32], [0.4, -0.76, 0.325], [0.36, -0.94, 0.325], [0.47, -1.04, 0.32]], "radii": [0.096, 0.136, 0.074, 0.004], "flat": 0.6, "sides": 5, "mirror": true},
+			{"shape": "tube", "color": "#f2829f", "points": [[0.27, 0.08, 0.235], [0.53, -0.42, 0.3]], "radii": [0.106, 0.125], "flat": 0.6, "sides": 5, "mirror": true},
+			{"shape": "tube", "color": "#fff6f8", "points": [[0.53, -0.37, 0.3], [0.59, -0.53, 0.305], [0.6, -0.7, 0.305], [0.75, -0.77, 0.3]], "radii": [0.1, 0.141, 0.077, 0.004], "flat": 0.6, "sides": 5, "mirror": true}
 		] }
 	]
 }

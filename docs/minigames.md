@@ -392,7 +392,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (Mittellinie). Getrennte Streckenteile liegen mindestens 31 m auseinander (2 · Begrenzung + 6 m),
   sonst fände die Suche nach dem nächsten Stützpunkt den falschen Teil. Daraus entstehen Asphalt,
   Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das Start/Ziel-Tor,
-  4 leuchtende Boost-Felder und die Deko (feste Saat je Strecke, nie innerhalb der Begrenzung).
+  4 leuchtende Boost-Felder (Pfeile in Fahrtrichtung, prüft `tools/boost_richtung_test.tscn`) und die Deko (feste Saat je Strecke, nie innerhalb der Begrenzung).
   Himmel und Dunst passen sich an (die Umgebung der Szene wird dafür kopiert).
 - Niemand fällt hinaus: Die Begrenzung ist durchgehend und unsichtbar fest (jedes Kart wird
   innerhalb von `Track.LIMIT` gehalten), Hüpfer nach Remplern sind gedeckelt (`HOP_MAX`, ca. 1,8 m).
@@ -549,6 +549,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Tempo); eine Kiste weit neben der Strecke oder mit kaputten Werten (NaN) kommt sofort an die
   nächste Stelle der Strecke zurück. Test: `godot --headless --path . res://tools/seifenkiste_strecken_test.tscn`
   (Geometrie aller Strecken, Auswahl aus der Saat, wilde Fahrten, Bot bis ans Ende, Versatz).
+- **Gelände:** Der Oberflächen-Shader zeigt nur Vorderseiten, die Dreiecke müssen also nach oben zeigen,
+  sonst ist der Boden durchsichtig. Neben der Bande bleibt es `SHOULDER` Meter flach, damit die Hänge nicht
+  durch den Fahrbahnrand stoßen. Beides prüft derselbe Test auf allen Strecken.
 - Hindernisse (`_place_obstacles`, feste Saat je Strecke, alle 26–40 m, nicht nahe Start, Ziel
   und Schanzen): einzelne Strohballen, Zweiergruppen mit Lücke in der Mitte, Strohballen-Wand
   mit einer Lücke, Reifen-Schikanen, Schlammpfützen (bremsen stark, rutschig) und
@@ -749,7 +752,9 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
   Letzter. Endet die Runde vor dem Rennen (Zeitlimit), teilen sich alle Platz 1. Die Tafel nennt je
   Spieler den Zielplatz seines Pferds.
 - **Läuferinnen:** fünf Pferdemädchen, eigene Figuren: Kirsch Komet, Wilde Welle, Donner Dotter, Lavendel Turbo, Minze Mirakel (`race_course.gd`, `HORSES`; Aussehen in
-  `race_girl.gd`, `LOOKS`). Haarfarbe = Farbe der Bahn. Kulisse in `race_scenery.gd`. Prüfbilder: `tools/renn_schau.tscn`.
+  `race_girl.gd`, `LOOKS`). Jede hat ein Thema für Jacke, Rock, Schleifen, Stiefel und Ohrschmuck: Kometenpilotin, Meer,
+  Gewitter, Motorsport-Werkstatt, Konditorei. Eigene Shader für harte Schatten (`cel`), Strähnen mit Glanz (`haar`), gemaltes
+  Gesicht (`gesicht`) und Faltenrock, den die Beine anheben (`rock`). Kulisse in `race_scenery.gd`. Prüfbilder: `tools/renn_schau.tscn`.
 - **Netzwerk:** Der Server sammelt die Tipps und verrät sie erst bei der Auflösung (vorher sehen alle
   nur, *wer* schon getippt hat, nicht *worauf*). Er würfelt Sieger und Saat des Rennens und schickt
   nur diese zwei Zahlen; `race_course.gd` baut daraus auf jedem Rechner denselben Lauf. Wer zu spät
