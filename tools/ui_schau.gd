@@ -1,7 +1,7 @@
 extends Node
 ## Prüfbilder der Bildschirme zwischen den Spielen, ohne Server und ohne ganze Partie:
 ##   DISPLAY=:99 godot --path . res://tools/ui_schau.tscn -- --bilder ORDNER [--spieler N] [--nur warten,ergebnis,…]
-## Namen: warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
+## Namen: abstimmung, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
 ## einstellungen. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
 
 const CmdLine := preload("res://core/cmdline.gd")
@@ -31,6 +31,7 @@ func _ready() -> void:
 		_ids.append(id)
 		NetworkManager.players[id] = { "name": NAMES[i], "color": i, "ready": i % 3 != 1, "order": id, "cosmetics": {} }
 	_state()
+	await _run_vote()
 	await _run("warten", GameManager.Phase.PLAYING, [0.4, 1.5, 3.0])
 	await _run("ergebnis", GameManager.Phase.ROUND_RESULTS, [0.5, 0.9, 1.4, 2.6])
 	await _run("zwischenstand", GameManager.Phase.STANDINGS, [0.6, 1.3, 1.95, 3.0])
@@ -108,11 +109,44 @@ func _run(what: String, phase: int, times: Array) -> void:
 	await get_tree().process_frame
 
 
+## Abstimmung: offen (ohne Stimmen, 2:1), laufende Auslosung, Gewinner, dazu einstimmig und ganz ohne Stimmen.
+func _run_vote() -> void:
+	if not _wanted("abstimmung"):
+		return
+	GameManager.phase = GameManager.Phase.VOTE
+	var third := _ids.size() / 3
+	var split := {}
+	var same := {}
+	for i in _ids.size():
+		split[_ids[i]] = 2 if i < third else 0
+		same[_ids[i]] = 1
+	for part: Array in [["abstimmung", split, 2], ["einstimmig", same, 1], ["ohne_stimmen", {}, 0]]:
+		GameManager.vote = { "options": ["sumo_ring", "kartrennen", "tasten_duell"], "votes": {}, "winner": -1, "first": 0 }
+		GameManager._phase_end_msec = Time.get_ticks_msec() + 10000
+		var overlay := OverlayScene.instantiate()
+		add_child(overlay)
+		await _shoot(part[0] + "_offen", [1.6], 10.0)
+		GameManager.vote["votes"] = part[1]
+		GameManager.state_changed.emit()
+		await _shoot(part[0] + "_stimmen", [1.2], 7.0)
+		GameManager.vote["winner"] = part[2]
+		var length := GameManager.vote_reveal_time()
+		GameManager._phase_end_msec = Time.get_ticks_msec() + int(length * 1000.0)
+		GameManager.state_changed.emit()
+		await _shoot(part[0] + "_auslosung", [0.25, 0.6, 1.0, 1.7, 2.3, 2.7, 3.7] if length > 2.0 else [0.2, 1.3], length)
+		overlay.queue_free()
+		await get_tree().process_frame
+	GameManager.vote = {}
+
+
 ## Bilder zu Spielzeitpunkten: Software-Grafik ist langsam, deshalb läuft die Zeit in festen Schritten.
-func _shoot(what: String, times: Array) -> void:
+## Mit phase_length läuft auch die Restzeit der Phase nach dieser Zeit statt nach der Uhr (mit --fixed-fps 30).
+func _shoot(what: String, times: Array, phase_length := 0.0) -> void:
 	var time := 0.0
 	for i in times.size():
 		while time < times[i]:
+			if phase_length > 0.0:
+				GameManager._phase_end_msec = Time.get_ticks_msec() + int((phase_length - time) * 1000.0)
 			await get_tree().process_frame
 			time += get_process_delta_time()
 		await RenderingServer.frame_post_draw

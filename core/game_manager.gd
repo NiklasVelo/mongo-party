@@ -10,7 +10,8 @@ extends Node
 ## TEAM_DRAW (Auslosung Solo/Team mit Animation) gibt es nur, wenn das Minispiel
 ## im Team gespielt werden kann. MUTATION (Ansage) gibt es nur in Runden mit Mutation.
 ## FINALE sagt die letzte Runde an (doppelte Punkte). VOTE: Vor jeder zweiten Runde (Zufall) wählen
-## alle zwischen drei Minispielen. AWARDS verleiht Spezialpreise (core/awards.gd).
+## alle zwischen drei Minispielen, danach lost der Server: jede Stimme ist ein Los (core/vote_draw.gd).
+## AWARDS verleiht Spezialpreise (core/awards.gd).
 ##
 ## Bei jeder Änderung schickt der Server den kompletten Zustand an alle
 ## (_rpc_sync_state). Jede Instanz reagiert darauf in _on_state_updated():
@@ -27,6 +28,7 @@ const Teams := preload("res://core/teams.gd")
 const Highscores := preload("res://core/highscores.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const Awards := preload("res://core/awards.gd")
+const VoteDraw := preload("res://core/vote_draw.gd")
 
 ## Zustand hat sich geändert (auf allen Instanzen).
 signal state_changed
@@ -63,9 +65,10 @@ const INTRO_MAX := 9.0
 ## Vor so vielen Runden (Anteil) dürfen alle abstimmen, zwischen so vielen Minispielen.
 const VOTE_CHANCE := 0.5
 const VOTE_OPTIONS := 3
-## So lange steht das Ergebnis der Abstimmung noch da (bei Gleichstand mit Auslosung).
-const VOTE_REVEAL := 2.4
-const VOTE_REVEAL_TIE := 4.2
+## Ende der Abstimmung: So lange wandert das Licht über die Karten (nur wenn mehrere gewinnen können) ...
+const VOTE_DRAW_TIME := 2.4
+## ... und so lange steht der Gewinner da, bevor es weitergeht.
+const VOTE_WINNER_TIME := 1.6
 ## Die letzte Runde zählt so viel. Bei ganz kurzen Partien gibt es kein Finale.
 const FINALE_FACTOR := 2
 const FINALE_MIN_ROUNDS := 3
@@ -105,7 +108,8 @@ var record: Dictionary = {}
 ## der Runde neue Einträge mit "new": true. {} = dieses Minispiel hat keine.
 var board: Dictionary = {}
 ## Laufende Abstimmung: { "options": [Kennungen], "votes": { Spieler-ID: Index }, "winner": -1 oder Index,
-## "tied": [Indizes bei Gleichstand] }. {} = keine.
+## "first": Platz der Karte, bei der das Licht losläuft (VoteDraw.path) }. {} = keine. Steht der Gewinner fest,
+## ändern sich die Stimmen nicht mehr. Der Bildschirm zeigt ihn erst nach der Auslosung.
 var vote: Dictionary = {}
 ## Spezialpreise der Partie: [{ "id", "title", "text", "name", "color", "cosmetics" }], erst nach der letzten Runde.
 var awards: Array = []
@@ -130,6 +134,8 @@ var _phase_end_msec := 0
 var _loaded_ids: Dictionary = {}
 
 # --- Nur Server ---------------------------------------------------------------
+## Zufall der Auslosung nach der Abstimmung (Tests setzen eine feste Saat)
+var _vote_rng := RandomNumberGenerator.new()
 ## Name (klein geschrieben) -> { "name", "total", "color", "cosmetics" }
 var _scores: Dictionary = {}
 ## Peer-ID -> Name-Schlüssel der Teilnehmer dieser Runde (auch nach Verbindungsabbruch).
@@ -160,6 +166,7 @@ var _net_sync_pending: Dictionary = {}
 
 
 func _ready() -> void:
+	_vote_rng.randomize()
 	# Standard-Rundenzahl des Servers, z. B. --rounds 5
 	if CmdLine.has_flag("rounds"):
 		rounds_total = clampi(CmdLine.get_value("rounds").to_int(), MIN_ROUNDS, MAX_ROUNDS)
@@ -571,7 +578,7 @@ func _vote_or_start() -> void:
 	if options.is_empty():
 		_start_round(null, true)
 		return
-	vote = { "options": options, "votes": {}, "winner": -1, "tied": [] }
+	vote = { "options": options, "votes": {}, "winner": -1, "first": 0 }
 	NetworkManager.log_info("Abstimmung: " + ", ".join(options))
 	_set_phase(Phase.VOTE)
 
@@ -609,22 +616,24 @@ func _finish_vote_if_complete() -> bool:
 	return true
 
 
-## Auszählen. Bei Gleichstand (auch ganz ohne Stimmen) entscheidet das Los unter den Besten.
+## Auslosen: Jede Stimme ist ein Los, Minispiele ohne Stimme gewinnen nie. Hat niemand gewählt, haben alle
+## die gleiche Chance.
 func _finish_vote() -> void:
-	var counts: Array[int] = []
-	for i: int in vote["options"].size():
-		counts.append(vote["votes"].values().count(i))
-	var top: int = counts.max()
-	var tied: Array = range(counts.size()).filter(func(i: int) -> bool: return counts[i] == top)
-	vote["winner"] = tied.pick_random()
-	vote["tied"] = tied if tied.size() > 1 else []
+	var counts := VoteDraw.counts(vote)
+	vote["winner"] = VoteDraw.pick(counts, _vote_rng)
+	vote["first"] = _vote_rng.randi_range(0, VoteDraw.candidates(counts).size() - 1)
 	for id: int in vote["votes"]:
 		if vote["votes"][id] == vote["winner"]:
 			_count_extra(id, "wishes")
-	NetworkManager.log_info("Gewählt: %s (Stimmen %s)" % [vote["options"][vote["winner"]], counts])
+	NetworkManager.log_info("Ausgelost: %s (Stimmen %s)" % [vote["options"][vote["winner"]], counts])
 	_report_vote()
-	_phase_time_left = VOTE_REVEAL_TIE if tied.size() > 1 else VOTE_REVEAL
+	_phase_time_left = vote_reveal_time()
 	_broadcast_state()
+
+
+## Dauer vom Ende der Abstimmung bis zur Runde; kurz, wenn nur ein Minispiel gewinnen kann.
+func vote_reveal_time() -> float:
+	return VOTE_WINNER_TIME + (VOTE_DRAW_TIME if VoteDraw.candidates(VoteDraw.counts(vote)).size() > 1 else 0.0)
 
 
 ## Nur Summen, nie wer was gewählt hat (Statistik im Admin-Portal). Bots (ohne Konto) zählen nicht.
@@ -1150,7 +1159,7 @@ func _on_player_left(id: int, _info: Dictionary) -> void:
 		minigame.on_player_left(id)
 	elif phase in [Phase.TEAM_DRAW, Phase.MUTATION]:
 		_left_early.append(id)
-	elif phase == Phase.VOTE:
+	elif phase == Phase.VOTE and vote["winner"] < 0: # nach dem Auslosen bleiben die Stimmen stehen
 		vote["votes"].erase(id)
 		if _finish_vote_if_complete():
 			return
