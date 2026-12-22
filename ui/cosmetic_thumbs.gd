@@ -20,6 +20,10 @@ const FEET := AABB(Vector3(-0.42, 0.0, -0.4), Vector3(0.84, 0.36, 0.75))
 const FEET_STUMP := 0.3
 ## Kleidung: Rumpf wie in character.tscn (Ursprung = Rumpfmitte)
 const TORSO := AABB(Vector3(-0.31, -0.35, -0.2), Vector3(0.62, 0.7, 0.4))
+## Arme für Kleidung mit Ärmeln: rechtes Schultergelenk ab Rumpfmitte, Arm-Mesh ab dem Gelenk, Größe
+const SHOULDER := Vector3(0.41, 0.3, 0.0)
+const ARM_MESH := Vector3(0.0, -0.27, 0.0)
+const ARM_SIZE := Vector3(0.18, 0.6, 0.18)
 const KART_BOX := AABB(Vector3(-1.0, 0.0, -1.7), Vector3(2.0, 1.45, 3.4))
 const PLANE_BOX := AABB(Vector3(-4.4, -1.4, -3.0), Vector3(8.8, 3.3, 6.6))
 ## Vorsilbe der Standard-Modelle (Standard-Kart, Standard-Doppeldecker): kann keine Kennung sein
@@ -205,8 +209,22 @@ func _pose_body(cosmetic: Cosmetic) -> Node3D:
 	model.add_child(torso)
 	var clothes := CosmeticMesh.make_node({ cosmetic.slot: cosmetic.id })
 	model.add_child(clothes)
-	_stage.add_child(model)
 	var frame := TORSO
+	# Mit Ärmeln: Arme dazu (Schultergelenk wie in character.tscn), sonst sähe man die Ärmel nicht
+	if not cosmetic.sleeves.is_empty():
+		var arm_box := BoxMesh.new()
+		arm_box.size = ARM_SIZE
+		for side: int in [-1, 1]:
+			var arm := MeshInstance3D.new()
+			arm.mesh = arm_box
+			arm.material_override = mat
+			arm.position = SHOULDER * Vector3(side, 1, 1) + ARM_MESH
+			var sleeve := CosmeticMesh.make_sleeve(cosmetic.id, side < 0)
+			sleeve.position = -ARM_MESH
+			arm.add_child(sleeve)
+			model.add_child(arm)
+			frame = frame.merge(AABB(arm.position - ARM_SIZE / 2.0, ARM_SIZE))
+	_stage.add_child(model)
 	for mesh: MeshInstance3D in clothes.find_children("*", "MeshInstance3D", true, false):
 		var part := mesh.mesh.get_aabb()
 		part.position += (mesh.get_parent() as Node3D).position

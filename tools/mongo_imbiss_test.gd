@@ -466,6 +466,11 @@ func _layout(count: int) -> void:
 	for id: int in _game._characters:
 		var figure: Node3D = _game._characters[id]
 		var stand: Node3D = _game._stands[id]
+		# Die Figur blickt (-Z) über die Theke zu ihren Kunden, nicht mit dem Rücken zu ihnen
+		var look := -figure.global_basis.z
+		var to_queue: Vector3 = stand.queue_spot(0) - figure.global_position
+		_check(Vector2(look.x, look.z).normalized().dot(Vector2(to_queue.x, to_queue.z).normalized()) > 0.9,
+				"%d Spieler: Figur %d schaut nicht zur Schlange" % [count, id])
 		for point: Vector3 in [figure.global_position + Vector3.UP * 1.7, stand.to_global(Vector3(0, 0, 0.7)),
 				stand.to_global(Vector3(0, 3.3, 0.25)), stand.queue_spot(0) + Vector3.UP * 2.0,
 				stand.queue_spot(Rules.MAX_QUEUE - 1) + Vector3.UP * 1.0]:

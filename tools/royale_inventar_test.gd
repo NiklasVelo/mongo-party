@@ -54,7 +54,7 @@ func _process(delta: float) -> void:
 		game.rpc_server(&"_rpc_jump")
 	if not _started and _combat._hud.active and not _combat.own_slots[1].is_empty():
 		_started = true
-		if NetworkManager.get_player_name(own) == "Anna":
+		if _name(own) == "Anna":
 			_anna()
 		else:
 			_ben()
@@ -85,8 +85,9 @@ func _server() -> void:
 				_game.server_damage(id, 500.0, _game.Cause.ZONE)
 
 
+## Vorname: Mit Testkonto (--test-account Anna) heißt der Spieler „Anna 123“.
 func _name(id: int) -> String:
-	return NetworkManager.get_player_name(id)
+	return NetworkManager.get_player_name(id).get_slice(" ", 0)
 
 
 # --- Clients -----------------------------------------------------------------------------------

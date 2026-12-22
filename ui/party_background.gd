@@ -144,6 +144,7 @@ func show_lineup(ids: Array[int]) -> void:
 		c.visible = i < ids.size()
 		if i >= ids.size():
 			c.clear_player()
+			c.remove_meta(&"peer") # sonst richtet sie ein später hier stehender Spieler nicht neu ein
 			continue
 		var id := ids[i]
 		if c.get_meta(&"peer", 0) != id:

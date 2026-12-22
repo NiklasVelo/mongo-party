@@ -380,6 +380,10 @@ func _broadcast_players() -> void:
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 ## Nur Server: Zeitpunkt der letzten Kosmetik-Anfrage je Spieler (ms).
 var _cosmetic_times: Dictionary = {}
+## Nur Server: zu früh gekommene Anfrage je Spieler, wird nach der Pause nachgeholt (_late_cosmetics).
+var _cosmetic_pending: Dictionary = {}
+## Mindestabstand zweier Kosmetik-Anfragen eines Spielers beim Server (ms)
+const COSMETIC_PAUSE := 100
 
 
 ## Was ein Spieler trägt: { Platz: Kennung }
@@ -407,15 +411,28 @@ func _server_set_cosmetics(id: int, ids: Dictionary) -> void:
 	# Umziehen nur in der Lobby; wer mitten in der Partie dazukommt, darf sich einmal anziehen.
 	if not GameManager.is_in_lobby() and not get_player_cosmetics(id).is_empty():
 		return
-	# Bremse, weil jede Änderung an alle geht (der Client selbst wartet 300 ms)
+	# Bremse, weil jede Änderung an alle geht (der Client selbst wartet 300 ms). Zu Frühes nicht
+	# verwerfen, sondern nach der Pause nachholen: Sonst blieb die Figur in der Lobby beim vorletzten
+	# Stück stehen, wenn zwei Anfragen kurz hintereinander kamen.
 	var now := Time.get_ticks_msec()
-	if now - int(_cosmetic_times.get(id, -1000)) < 100:
+	var wait := COSMETIC_PAUSE - (now - int(_cosmetic_times.get(id, -1000)))
+	if wait > 0:
+		if not _cosmetic_pending.has(id):
+			get_tree().create_timer(wait / 1000.0).timeout.connect(_late_cosmetics.bind(id))
+		_cosmetic_pending[id] = ids # nur die neueste zählt
 		return
 	for old: int in _cosmetic_times.keys():
 		if not players.has(old):
 			_cosmetic_times.erase(old)
 	_cosmetic_times[id] = now
 	_dress(id, PlayerProfiles.server_wear(id, CosmeticRegistry.sanitize(ids)))
+
+
+func _late_cosmetics(id: int) -> void:
+	if _cosmetic_pending.has(id):
+		var ids: Dictionary = _cosmetic_pending[id]
+		_cosmetic_pending.erase(id)
+		_server_set_cosmetics(id, ids)
 
 
 ## Zieht einen Spieler an, sofern gerade Umziehen erlaubt ist (siehe oben).

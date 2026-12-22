@@ -192,10 +192,12 @@ Körperteile, die fehlen, bleiben ruhig.
 - Nur Optik: Position, Kollision und Steuerung ändern sich nicht.
 - Der Haufen (`poop`): Jeder Rechner legt ihn selbst ab, wenn er das Emote abspielt, also ohne
   eigene Nachricht. Er hängt am nächsten Vorfahren der Figur, der kein Körper (`PhysicsBody3D`)
-  ist, läuft also nicht mit und verschwindet mit dem Minispiel bzw. der Lobby. Er liegt hinter
-  der Figur und zur Seite versetzt (`EmoteHeap.SPOT`), sonst verdecken ihn die Beine, auf der
-  Lobby-Bühne (Figuren schauen zur Kamera) sogar ganz. Liegt dort schon einer, rückt der neue
-  daneben (`SPACING`). Keine Kollision, 60 s liegen, dann 1,5 s wegsinken (Größe statt
+  ist, läuft also nicht mit und verschwindet mit dem Minispiel bzw. der Lobby. Er liegt direkt
+  unter der Figur, senkrecht unter ihrer Hüfte (Mitte der Beingelenke, `EmoteHeap.spot_under`),
+  also da, wo sie hockt. Die Stelle kommt aus dem Modell der Figur (samt Drehung und Elternknoten),
+  nicht aus einem festen Versatz, und ist so in jeder Blickrichtung und auf jedem Rechner gleich.
+  In der Hocke verdeckt ihn die Figur (gewollt), danach ist er zu sehen. Liegt dort schon einer,
+  rückt der neue daneben (`SPACING`). Keine Kollision, 60 s liegen, dann 1,5 s wegsinken (Größe statt
   Transparenz, keine neue Shader-Variante). Höchstens 3 je Figur und 24 insgesamt, sonst fliegt
   der älteste. Darüber 4 Fliegen und 3 Stinkwölkchen (CPU-Teilchen). Wird das Emote vor 3 s
   abgebrochen, gibt es weder Sound noch Haufen. Die Liste der Haufen ist statisch: Haufen, die

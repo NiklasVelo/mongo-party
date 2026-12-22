@@ -29,6 +29,9 @@ const AMBER := Color(1.0, 0.75, 0.25)
 const GRAY := Color(0.62, 0.62, 0.66)
 ## Größe des Flugzeugs in der Vorschau (8,6 m Spannweite wären zu breit)
 const PLANE_SCALE := 0.42
+## Breite der Figur im Spind; wird es eng, bis hinunter auf PREVIEW_MIN_WIDTH (siehe _ready)
+const PREVIEW_WIDTH := 440.0
+const PREVIEW_MIN_WIDTH := 320.0
 
 signal closed
 
@@ -129,8 +132,15 @@ func _ready() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right.add_child(_scroll)
 	if embedded: # Seite füllt den Bereich unter der Reiterleiste, die Liste nimmt den Rest der Höhe
-		var fill := func() -> void: panel.custom_minimum_size = size - Vector2(28, 28)
+		var fill := func() -> void:
+			panel.custom_minimum_size = size - Vector2(28, 28)
+			# Bei 1280 px Breite passen Figur und alle Reiter nicht nebeneinander (der letzte ragte
+			# rechts aus dem Bild): Dann gibt die Figur Breite ab, die Reiter behalten ihre.
+			var spare := panel.custom_minimum_size.x - style.get_margin(SIDE_LEFT) - style.get_margin(SIDE_RIGHT) \
+					- columns.get_theme_constant("separation") - right.get_combined_minimum_size().x
+			_preview_view.custom_minimum_size.x = clampf(floorf(spare), PREVIEW_MIN_WIDTH, PREVIEW_WIDTH)
 		resized.connect(fill)
+		right.minimum_size_changed.connect(fill) # Reitertexte (Zähler) ändern ihre Breite
 		fill.call_deferred()
 		columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -239,7 +249,7 @@ func _build_preview() -> Control:
 	var view := NativeViewport.new()
 	_preview_view = view
 	view.resized.connect(_frame_camera)
-	view.custom_minimum_size = Vector2(440, 0) if embedded else Vector2(320, 400)
+	view.custom_minimum_size = Vector2(PREVIEW_WIDTH, 0) if embedded else Vector2(320, 400)
 	view.mouse_filter = Control.MOUSE_FILTER_STOP
 	view.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	view.tooltip_text = "Ziehen zum Drehen"
@@ -353,11 +363,9 @@ func _refresh() -> void:
 		if slot == _slot:
 			owned.assign(unlocked)
 			locked.assign(pieces.filter(func(c: Cosmetic) -> bool: return not unlocked.has(c)))
-	# Was am nächsten dran ist, steht vorn
-	locked.sort_custom(func(a: Cosmetic, b: Cosmetic) -> bool:
-		var share_a := _share(a)
-		var share_b := _share(b)
-		return share_a > share_b if share_a != share_b else a.title.naturalnocasecmp_to(b.title) < 0)
+	# Seltenstes oben, in jeder Stufe nach Name (Unlockable.rarer_first)
+	owned.sort_custom(Unlockable.rarer_first)
+	locked.sort_custom(Unlockable.rarer_first)
 	_count_label.text = "%d von %d freigeschaltet" % [CosmeticProgress.unlocked_count(), CosmeticRegistry.all().size()]
 	_count_bar.max_value = CosmeticRegistry.all().size()
 	_count_bar.value = CosmeticProgress.unlocked_count()
@@ -411,12 +419,6 @@ func _frame_camera() -> void:
 		PreviewFraming.frame(_camera, PreviewFraming.FEET, -0.3, aspect)
 	else:
 		PreviewFraming.frame(_camera, PreviewFraming.FIGURE, -0.1, aspect)
-
-
-## Fortschritt einer gesperrten Kosmetik oder eines Emotes, 0 bis 1.
-func _share(cosmetic: Unlockable) -> float:
-	var state := CosmeticProgress.get_progress(cosmetic)
-	return float(state[0]) / state[1]
 
 
 ## Zeigt die Karten an. Solange dieselben Stücke an denselben Stellen stehen, bleiben die
@@ -504,6 +506,9 @@ func _make_card(cosmetic: Unlockable, worn: bool, unlocked: bool) -> Button:
 	card.pressed.connect(_on_pressed.bind(id))
 	var back := Color(0.25, 0.22, 0.43) if unlocked else Color(0.09, 0.09, 0.11)
 	var border := Color(0.52, 0.46, 0.88) if unlocked else Color(0.26, 0.26, 0.29)
+	if cosmetic: # Seltenheit auf einen Blick: Rahmen in ihrer Farbe, Grund leicht danach getönt
+		back = back.lerp(cosmetic.rarity_color(), 0.14 if unlocked else 0.08)
+		border = cosmetic.rarity_color() if unlocked else cosmetic.rarity_color().darkened(0.45)
 	if worn:
 		back = Color(0.13, 0.33, 0.21)
 		border = GREEN
@@ -511,7 +516,7 @@ func _make_card(cosmetic: Unlockable, worn: bool, unlocked: bool) -> Button:
 		border = AMBER
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		var bright := 0.0 if state == "normal" else 0.07
-		card.add_theme_stylebox_override(state, _card_style(back.lightened(bright), border, 4 if worn or trying else 2))
+		card.add_theme_stylebox_override(state, _card_style(back.lightened(bright), border, 4 if worn or trying else 3 if cosmetic else 2))
 	var focus := _card_style(Color.TRANSPARENT, Color.WHITE, 2)
 	focus.draw_center = false
 	focus.set_expand_margin_all(2)
@@ -559,7 +564,17 @@ func _make_card(cosmetic: Unlockable, worn: bool, unlocked: bool) -> Button:
 		bar.add_child(number)
 		number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if cosmetic:
-		var grade := _label(cosmetic.rarity_name(), 12, cosmetic.rarity_color() if unlocked else cosmetic.rarity_color().darkened(0.25))
+		# Als Schildchen in der Farbe der Seltenheit (dunkle Schrift), gesperrt etwas gedämpft
+		var tint := cosmetic.rarity_color() if unlocked else cosmetic.rarity_color().darkened(0.3)
+		var grade := _label(cosmetic.rarity_name(), 12, Color(0.06, 0.05, 0.1))
+		var pill := StyleBoxFlat.new()
+		pill.bg_color = tint
+		pill.set_corner_radius_all(6)
+		pill.content_margin_left = 7
+		pill.content_margin_right = 7
+		pill.content_margin_top = 1
+		pill.content_margin_bottom = 1
+		grade.add_theme_stylebox_override("normal", pill)
 		card.add_child(grade)
 		grade.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 8)
 	if worn or not unlocked:
@@ -693,10 +708,8 @@ func _refresh_emotes(equipped: Dictionary) -> void:
 	var locked: Array[Unlockable] = []
 	for emote in EmoteRegistry.all():
 		(owned if CosmeticProgress.is_unlocked(emote) else locked).append(emote)
-	locked.sort_custom(func(a: Unlockable, b: Unlockable) -> bool:
-		var share_a := _share(a)
-		var share_b := _share(b)
-		return share_a > share_b if share_a != share_b else a.title.naturalnocasecmp_to(b.title) < 0)
+	owned.sort_custom(Unlockable.rarer_first)
+	locked.sort_custom(Unlockable.rarer_first)
 	var have: Array[Button] = []
 	for emote in owned:
 		have.append(_make_card(emote, false, true))

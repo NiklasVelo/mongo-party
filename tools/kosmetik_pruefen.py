@@ -24,7 +24,7 @@ SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
              "flat", "length", "tip_radius", "turns", "ridge"}
-FILE_KEYS = {"name", "description", "slot", "rarity", "source", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller", "price"}
+FILE_KEYS = {"name", "description", "slot", "rarity", "source", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller", "price", "sleeves"}
 GROUP_KEYS = {"pivot", "swing", "spin", "mirror", "parts"}
 MAX_TRIANGLES = 4000
 # Autos: Farben des Spielers, Räder {Feld: (Vorgabe, kleinster, größter Wert)} wie in
@@ -42,6 +42,9 @@ MAX_LIFT, LEG, HIP_TO_HEAD = 0.15, 0.65, 1.62
 # in die Arme (ab x ±0.32), unten nicht weit über die Hüfte (y -0.35), sonst stecken die Beine darin.
 BODY_BOUNDS = ((-0.32, 0.32), (-0.5, 0.45), (-0.4, 0.4))
 TORSO_IN_HEAD = (0, -0.62, 0)
+# Ärmel (nur Kleidung): rechter Arm, Schultergelenk = 0,0,0 (Arm x ±0.09, y 0.03 bis -0.57, z ±0.09); links gespiegelt
+SLEEVE_BOUNDS = ((-0.14, 0.14), (-0.6, 0.07), (-0.14, 0.14))
+SHOULDER_IN_HEAD = (0.41, -0.32, 0)
 KART_FREE = (("Fahrer", (-0.37, 0.37), (0.67, 1.5), (0.1, 0.62)), ("Lenkrad", (-0.2, 0.2), (0.66, 0.96), (-0.45, -0.25)))
 # Flugzeuge (minigames/flieger/biplane.gd): erlaubte Maße, Propellerscheibe und was frei bleiben muss
 # (Pilot, Blick aus dem Cockpit nach vorn, die zwei MGs, das Instrumentenbrett der Ego-Sicht)
@@ -464,6 +467,12 @@ def check(path, minigames):
         return data, errors + ["es fehlen Teile (parts oder groups)"]
     for i, p in enumerate(parts):
         check_part(p, f"Teil {i + 1}", errors, kart or plane)
+    sleeves = data.get("sleeves", [])
+    if "sleeves" in data and (not body or not isinstance(sleeves, list) or not sleeves):
+        errors.append("sleeves (Ärmel) gibt es nur bei Kleidung (slot 'body'), als Liste von Teilen")
+        sleeves = []
+    for i, p in enumerate(sleeves):
+        check_part(p, f"Ärmel, Teil {i + 1}", errors)
     for i, g in enumerate(groups):
         where = f"Gruppe {i + 1}"
         if not isinstance(g, dict) or not isinstance(g.get("parts"), list) or not g["parts"]:
@@ -482,8 +491,13 @@ def check(path, minigames):
         return data, errors
     # Maße (Kopfmitte = 0,0,0; Kopf 0.52 x 0.50 x 0.48; vorn ist -Z)
     tris = cosmetic_triangles(data)
-    if len(tris) > MAX_TRIANGLES:
-        errors.append(f"{len(tris)} Dreiecke, höchstens {MAX_TRIANGLES}")
+    arm = sleeve_triangles(data)
+    if len(tris) + 2 * len(arm) > MAX_TRIANGLES:
+        errors.append(f"{len(tris) + 2 * len(arm)} Dreiecke, höchstens {MAX_TRIANGLES}")
+    for axis, (lo, hi) in enumerate(SLEEVE_BOUNDS if arm else ()):
+        a, b = min(q[axis] for t in arm for q in t[0]), max(q[axis] for t in arm for q in t[0])
+        if a < lo or b > hi:
+            errors.append(f"Ärmel zu groß: {'xyz'[axis]} reicht von {a:.2f} bis {b:.2f}, erlaubt {lo} bis {hi}")
     pts = [q for t in tris for q in t[0]]
     for axis, (lo, hi) in enumerate(KART_BOUNDS if kart else PLANE_BOUNDS if plane else FEET_BOUNDS if feet
                                     else BODY_BOUNDS if body else HEAD_BOUNDS):
@@ -527,6 +541,20 @@ def on_torso(tris):
     """Kleidung an den Rumpf der Figur (Kopfmitte = 0,0,0)."""
     move = lambda l: l and [add(q, TORSO_IN_HEAD) for q in l]
     return [(move(pts), normals, cols, move(rim)) for pts, normals, cols, rim in tris]
+
+
+def sleeve_triangles(data):
+    """Ärmel am rechten Arm (Schultergelenk = 0,0,0)."""
+    return [t for p in data.get("sleeves", []) for t in part_triangles(p)]
+
+
+def on_arms(tris):
+    """Ärmel an beide Arme der Figur (Kopfmitte = 0,0,0), links gespiegelt."""
+    move = lambda l, x: l and [add(q, (x, SHOULDER_IN_HEAD[1], 0)) for q in l]
+    right = [(move(pts, SHOULDER_IN_HEAD[0]), normals, cols, move(rim, SHOULDER_IN_HEAD[0])) for pts, normals, cols, rim in tris]
+    left = [mirrored(t) for t in tris]
+    return right + [(move(pts, -SHOULDER_IN_HEAD[0]), normals, cols, move(rim, -SHOULDER_IN_HEAD[0]))
+                    for pts, normals, cols, rim in left]
 
 
 def on_feet(tris):
@@ -736,13 +764,13 @@ def main():
             if i in shoes:
                 return body_triangles(good[i].get("lift", 0)) + on_feet(cosmetic_triangles(good[i])), "schuhe"
             if i in clothes:
-                return body_triangles() + on_torso(cosmetic_triangles(good[i])), "rumpf"
+                return body_triangles() + on_torso(cosmetic_triangles(good[i])) + on_arms(sleeve_triangles(good[i])), "rumpf"
             return cosmetic_triangles(good[i]) + body_triangles(), "kopf"
         figures = [figure(i) for i in ids]
         if "--zusammen" in flags:
             # Mit einem Auto dabei sitzen die Kopfsachen auf dem Fahrer (ohne Schuhe, die Beine stecken im Kart)
             worn = [t for i in ids if i not in cars + shoes + planes + clothes for t in cosmetic_triangles(good[i])]
-            worn += [t for i in clothes for t in on_torso(cosmetic_triangles(good[i]))]
+            worn += [t for i in clothes for t in on_torso(cosmetic_triangles(good[i])) + on_arms(sleeve_triangles(good[i]))]
             if planes:
                 figures = [(cosmetic_triangles(good[c]) + plane_body(good[c].get("propeller", {})) + on_pilot(worn), "flugzeug")
                            for c in planes]

@@ -6,6 +6,7 @@ extends SceneTree
 const Registry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Stats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const CosmeticMesh := preload("res://core/cosmetics/cosmetic_mesh.gd")
+const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 
 var _failed := 0
 var _checks := 0
@@ -21,6 +22,7 @@ func _initialize() -> void:
 	_test_tung_hits()
 	_test_wool_hats()
 	_test_fruit_hats()
+	_test_tops()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -249,11 +251,12 @@ func _test_wool_hats() -> void:
 
 
 ## Hüte aus Obst und Gemüse: alle im Shop, je exotischer desto seltener, aber nie legendär.
+## Heimisch gewöhnlich, aus dem Süden selten, aus den Tropen episch.
 func _test_fruit_hats() -> void:
 	var rarity_of := {
-		"bananenkopf": "common", "karotte": "common", "tomate": "common",
-		"brokkoli": "rare", "aubergine": "rare", "erdbeere": "rare", "kuerbiskopf": "rare",
-		"melonenhelm": "epic", "drachenfrucht": "epic", "ananas": "epic",
+		"karotte": "common", "tomate": "common", "erdbeere": "common", "brokkoli": "common", "kuerbiskopf": "common",
+		"aubergine": "rare", "melonenhelm": "rare", "bananenkopf": "rare",
+		"drachenfrucht": "epic", "ananas": "epic",
 	}
 	var price_of := { "common": 150, "rare": 300, "epic": 600 }
 	for id: String in rarity_of:
@@ -266,3 +269,44 @@ func _test_fruit_hats() -> void:
 		_check(hat.rarity != "legendary", id + " ist legendär")
 		_check(hat.source == "shop" and hat.price == price_of[hat.rarity], id + " steht nicht zum passenden Preis im Shop")
 		_check(not Stats.is_unlocked(hat, Stats.normalize(null)), id + " ist ohne Kauf frei")
+
+
+## Oberteile (T-Shirts, Muskelshirts, Pullover): je Art einfache Farben über Erfolge (gewöhnlich, keine
+## Minispiel-Siege), mittlere im Battle Pass, seltene nur im Shop. T-Shirts und Pullover haben Ärmel.
+func _test_tops() -> void:
+	for kind: String in ["tshirt_", "muskelshirt_", "pullover_"]:
+		var by_source := { "earned": 0, "pass": 0, "shop": 0 }
+		var colors := {}
+		for cosmetic in Registry.all():
+			if not cosmetic.id.begins_with(kind):
+				continue
+			var id := cosmetic.id
+			_check(cosmetic.slot == "body", id + " ist keine Kleidung")
+			_check(by_source.has(cosmetic.source), id + ": Quelle " + cosmetic.source)
+			by_source[cosmetic.source] = int(by_source.get(cosmetic.source, 0)) + 1
+			colors[cosmetic.parts[0]["color"]] = true
+			_check(cosmetic.rarity != "legendary", id + " ist legendär")
+			match cosmetic.source:
+				"earned":
+					_check(cosmetic.rarity == "common", id + ": einfache Farbe nicht gewöhnlich")
+					_check(cosmetic.unlock_type != "win_minigame", id + " hängt an einem Minispiel")
+				"pass":
+					_check(BattlePass.tier_of(id) == cosmetic.unlock_count, id + " steht nicht auf seiner Pass-Stufe")
+					var data := Stats.normalize(null)
+					data["pass"]["tier"] = cosmetic.unlock_count
+					_check(Stats.is_unlocked(cosmetic, data), id + " wird auf seiner Stufe nicht frei")
+				"shop":
+					_check(cosmetic.rarity in ["rare", "epic"] and cosmetic.price >= 300, id + ": seltene Farbe zu billig")
+					_check(not Stats.is_unlocked(cosmetic, Stats.normalize(null)), id + " ist ohne Kauf frei")
+			var sleeve := CosmeticMesh.make_sleeve(id, true)
+			if kind == "muskelshirt_":
+				_check(sleeve == null, id + " hat Ärmel")
+			else:
+				_check(sleeve != null and sleeve.get_child_count() > 0, id + " hat keine Ärmel")
+			if sleeve:
+				sleeve.free()
+		_check(by_source["earned"] >= 2 and by_source["pass"] >= 1 and by_source["shop"] >= 1,
+				kind + ": nicht alle drei Bezugsquellen")
+		_check(colors.size() == by_source.values().reduce(func(a: int, b: int) -> int: return a + b, 0),
+				kind + ": Farben doppelt")
+	_check(CosmeticMesh.make_sleeve("gig_schuerze") == null, "Schürze hat Ärmel")

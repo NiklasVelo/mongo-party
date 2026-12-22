@@ -29,6 +29,8 @@ var _round_started := -1
 var _account_info: Dictionary = {}
 ## Peer-ID -> letzte Nachfrage beim Dienst (Time.get_ticks_msec), siehe server_refresh
 var _refreshed: Dictionary = {}
+## Peer-ID -> Nummer der letzten Nachfrage nach dem Getragenen (_fetch_worn)
+var _worn_asks: Dictionary = {}
 ## Meldet an den Dienst (nur offizielle Server)
 var _reporter: AccountReporter
 ## Eindeutiger Teil der round_key (Server-Start), damit Runden verschiedener Starts nie gleich heißen
@@ -103,8 +105,15 @@ func _set_server_info(official: bool) -> void:
 ## Jemand ist im Menü umgezogen (beim Dienst gespeichert): dort holen und anziehen.
 func _fetch_worn(id: int) -> void:
 	var number := NetworkManager.get_account(id)
+	# Laufende Nummer: Kommen zwei Antworten vertauscht an, zählt nur die der letzten Nachfrage
+	# (sonst zog eine ältere, später eintreffende Antwort die Figur wieder auf den alten Stand zurück).
+	for old: int in _worn_asks.keys():
+		if not NetworkManager.players.has(old):
+			_worn_asks.erase(old)
+	var ask := int(_worn_asks.get(id, 0)) + 1
+	_worn_asks[id] = ask
 	var r: Dictionary = await Account.fetch_worn(number)
-	if not r.ok or NetworkManager.get_account(id) != number:
+	if not r.ok or NetworkManager.get_account(id) != number or int(_worn_asks.get(id, 0)) != ask:
 		return
 	set_account_info(id, r.data)
 	NetworkManager.server_dress(id, _allowed(CosmeticRegistry.sanitize(r.data.get("equipped")), _account_data(id)))

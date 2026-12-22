@@ -86,38 +86,33 @@ Klavierton wird berechnet. `--halt` setzt Fermaten, `--raster` macht den Anfang 
 in den ersten 20 s nur Noten auf jeder Halben). Die Zeit kommt aus Taktnummern, Verschiebungen in
 MIDI-Dateien aus Notensatz schaden also nicht.
 
-## Weg 4: Spielkarte neu setzen, Ton bleibt (Beethoven-Stücke)
+## Weg 4: Spielkarte neu setzen, Ton bleibt (alle mitgelieferten Stücke)
 
-Die Noten der Beethoven-Stücke (5. und 9. Sinfonie, Ode, Appassionata, beide Bagatellen) werden
-nicht direkt von `klavier_aus_partitur.py` oder `klavier_stuecke.py` ausgedünnt, sondern von `tools/klavier_karten_neu.py`:
+Bei allen mitgelieferten Stücken tippt man die **ganze Melodie**. Ihre `noten.json` kommt nicht direkt von
+`klavier_aus_partitur.py` oder `klavier_stuecke.py`, sondern von `tools/klavier_karten_neu.py`:
 
 ```bash
 python3 tools/klavier_karten_neu.py [ID ...]     # schreibt nur noten.json, Ton und Zeiten bleiben
 ```
 
-**Ganze Melodie** (`FULL_PIECES`: Appassionata 1. und 3. Satz, 9. Sinfonie, Ode; für neue Stücke der bessere Weg):
-
-- Man tippt jeden Melodieton im Rhythmus der Partitur, von Anfang an. Nur wo Töne schneller als 0,16 s kommen
-  (Vorschläge, Sechzehntel im 3. Satz), bleiben die auf den schwereren Zählzeiten (`accents`); der Rest ist zu hören.
+- Man tippt jeden Melodieton im Rhythmus der Partitur, von Anfang an. Schneller als `gap` (sonst 0,16 s) muss
+  niemand tippen: Dann bleiben die Töne auf den schwereren Zählzeiten (`accents`), der Rest ist zu hören. Schwere
+  Stücke gehen bis 0,11 bis 0,13 s. Schwierigkeit, `gap`, `accents` und `hold` (ab wann ein Ton zu halten ist) stehen
+  je Stück in `PIECES`.
 - In `tools/klavier_melodien/<id>.json` steht je Note `[Sekunde, Beat, Tonhöhe, Dauer, Tasten]`. `Tasten` = 1 bis 3:
-  Akkorde und Orchesterschläge bekommen 2, die fettesten 3. Von Hand änderbar. Dort stehen auch Stellen der linken
-  Hand, die zur Melodie gehören (Klopfmotiv der Appassionata, Takt 10, 12, 13; Bass auf der Eins im 3. Satz).
+  Akkorde und Orchesterschläge bekommen 2, die fettesten 3; 0 = nur zu hören. Von Hand änderbar.
+- Dort stehen auch Stellen der linken Hand oder der Begleitung, die zur Melodie gehören oder ihre Pausen und langen
+  Töne füllen. Alle Töne kommen aus der Partitur und sind in der Aufnahme zu hören:
+  - Appassionata: Klopfmotiv (Takt 10, 12, 13), Nachschläge zwischen den Akkorden (Takt 17, 20, 22), 3. Satz: Bass auf der Eins
+  - Bagatelle h-Moll: Thema in der linken Hand (Takt 40/41); G-Dur: Gegenstimme (Takt 9 bis 12, 35 bis 38), Wiegebass (17 bis 30)
+  - 5. Sinfonie: Hornruf (Takt 60 bis 62); 9. Sinfonie: Puls des Tremolos in den leeren Takten; Ode: Achtel der
+    Begleitung im zweiten Durchgang
+- Nur zu hören sind u. a.: 5. Sinfonie ab Takt 14 in den Achtelketten das erste Achtel nach der Eins (es bleibt
+  „da-da-daa“; ganz kommt das Motiv bis Takt 13, in Takt 22, 25 und beim Hornruf), Bagatelle h-Moll Takt 12 bis 20 zwei von acht Achteln (es bleiben Dreiergruppen).
 - Griffe wandern mit der Tonhöhe von DF (DFJ) nach JK (FJK). Reichen vier Tasten für einen Lauf nicht, springt er
   einmal zurück und läuft weiter.
-- `neunte_sinfonie`: Nach `klavier_stuecke.py neunte_sinfonie` (Ton) immer `klavier_karten_neu.py neunte_sinfonie`
-  laufen lassen, sonst steht dort die ausgedünnte Karte. Dasselbe gilt für die Ode.
-
-**Ausgedünnt** (`PIECES`: 5. Sinfonie, beide Bagatellen):
-
-- Die ganze Melodie (Zeit, Beat, Tonhöhe, Dauer) steht in `tools/klavier_melodien/<id>.json`. Die Zeiten
-  sind auf den Ton der Aufnahme abgeglichen, also passt jede Note auf die Millisekunde.
-- `tools/klavier_karte.py` wählt daraus die Noten: Die Dichte steigt gleichmäßig von ruhig (1,5 bis 2 Noten/s)
-  bis zum Höhepunkt kurz vor dem Ende (leicht 3,4, mittel 4,8, schwer 6 Noten/s), immer auf einem festen
-  Raster (Halbe, Viertel, Achtel, Sechzehntel), damit der Rhythmus stimmt. Doppelgriffe kommen erst im letzten Fünftel.
-- Die Tasten folgen der Tonhöhe (hoch = rechts); ein Durchlauf über alle Töne sorgt dafür, dass die Richtung
-  stimmt, gleiche Töne auf einer Taste liegen und Tonschritte Nachbartasten bleiben.
-- `full` in `PIECES` (klavier_karten_neu.py) nimmt für ein Kennmotiv jede Note, z. B. das Kopfmotiv der 5. Sinfonie.
-- Die Karten der übrigen Stücke (`klavier_stuecke.py`) bleiben wie sie sind.
+- Nach `klavier_stuecke.py ID` (Ton neu) immer `klavier_karten_neu.py ID` laufen lassen, sonst steht dort die
+  ausgedünnte Karte. Ändert sich dabei die Melodie, auch `tools/klavier_melodien/<id>.json` anpassen.
 
 ## Prüfen und ausprobieren
 

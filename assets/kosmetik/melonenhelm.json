@@ -2,10 +2,10 @@
 	"name": "Melonenhelm",
 	"description": "Ausgelöffelt und aufgesetzt. Schützt vor nichts, kühlt aber herrlich.",
 	"slot": "hair",
-	"rarity": "epic",
+	"rarity": "rare",
 	"source": "shop",
 	"unlock": {"type": "shop"},
-	"price": 600,
+	"price": 300,
 	"parts": [
 		{"shape": "ball", "color": "#2f8f3a", "pos": [0, 0.235, 0], "size": [0.66, 0.62, 0.62], "half": true},
 		{"shape": "ring", "color": "#f2f7de", "pos": [0, 0.24, 0], "radius": 0.3, "thickness": 0.03, "outline": false},

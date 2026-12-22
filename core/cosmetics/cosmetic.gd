@@ -30,6 +30,8 @@ var lift := 0.0
 ## Bauteile, siehe cosmetic_mesh.gd
 var parts: Array = []
 var groups: Array = []
+## Nur Kleidung: Ärmel, Bauteile am rechten Arm (Ursprung = Schultergelenk), links gespiegelt.
+var sleeves: Array = []
 ## Nur Autos: Größe und Farben der Räder, siehe kart.gd
 var wheels: Dictionary = {}
 ## Nur Autos: Abgase { "pos": [[x, y, z], ...], "strength", "color" }, siehe kart.gd
@@ -55,6 +57,10 @@ func read(new_id: String, data: Variant) -> String:
 		return unlock_error
 	if not data.get("parts", []) is Array or not data.get("groups", []) is Array:
 		return "'parts' und 'groups' müssen Listen sein"
+	if not data.get("sleeves", []) is Array:
+		return "'sleeves' muss eine Liste sein"
+	if data.has("sleeves") and data["slot"] != BODY_SLOT:
+		return "'sleeves' gibt es nur bei Kleidung"
 	if not data.get("wheels", {}) is Dictionary:
 		return "'wheels' muss in { } stehen"
 	if not data.get("exhaust", {}) is Dictionary:
@@ -69,6 +75,7 @@ func read(new_id: String, data: Variant) -> String:
 	full_head = data.get("full_head", false) == true
 	parts = data.get("parts", [])
 	groups = data.get("groups", [])
+	sleeves = data.get("sleeves", [])
 	wheels = data.get("wheels", {})
 	exhaust = data.get("exhaust", {})
 	propeller = data.get("propeller", {})

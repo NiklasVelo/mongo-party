@@ -1,0 +1,18 @@
+{
+	"name": "Orangefarbenes Muskelshirt",
+	"description": "Strandwache im Dienst.",
+	"slot": "body",
+	"rarity": "rare",
+	"source": "pass",
+	"unlock": {"type": "pass", "count": 7},
+	"parts": [
+		{"shape": "box", "color": "#f07a1a", "pos": [0, -0.18, 0], "size": [0.636, 0.48, 0.43]},
+		{"shape": "box", "color": "#f07a1a", "pos": [0, 0.15, 0], "size": [0.42, 0.18, 0.43]},
+		{"shape": "box", "color": "#f07a1a", "pos": [0.14, 0.3, 0], "size": [0.14, 0.12, 0.43], "mirror": true},
+		{"shape": "box", "color": "#c06215", "pos": [0.263, 0.063, 0], "size": [0.11, 0.016, 0.436], "mirror": true, "outline": false},
+		{"shape": "box", "color": "#c06215", "pos": [0.213, 0.18, 0], "size": [0.016, 0.24, 0.436], "mirror": true, "outline": false},
+		{"shape": "box", "color": "#c06215", "pos": [0, 0.242, -0.217], "size": [0.14, 0.016, 0.006], "outline": false},
+		{"shape": "box", "color": "#c06215", "pos": [0, 0.242, 0.217], "size": [0.14, 0.016, 0.006], "outline": false},
+		{"shape": "box", "color": "#c06215", "pos": [0, -0.405, 0], "size": [0.64, 0.026, 0.436], "outline": false}
+	]
+}
