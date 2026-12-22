@@ -14,6 +14,9 @@ signal ready_pressed
 const SCORE_ROWS := 12
 const CARD_SIZE := Vector2(176, 92)
 const CARD_ICON := 64
+## Oben links steht auf jedem Bildschirm schon „Runde 2 / 8 – Mongo-Taktik“ (ui/round_overlay.gd,
+## bis y = 52): Alles Eigene links beginnt darunter.
+const LEFT_TOP := 60.0
 
 var _title: Label
 var _gold: Label
@@ -44,7 +47,7 @@ func _ready() -> void:
 	_title.offset_top = 8
 	_title.offset_bottom = 44
 
-	var left := _panel(self, Vector2(10, 10), Vector2(250, 76))
+	var left := _panel(self, Vector2(16, LEFT_TOP), Vector2(250, 76))
 	var left_box := VBoxContainer.new()
 	left.add_child(left_box)
 	_gold = _label(24)

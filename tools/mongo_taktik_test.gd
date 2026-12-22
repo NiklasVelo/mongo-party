@@ -14,7 +14,14 @@ const Battle := preload("res://minigames/mongo_taktik/taktik_battle.gd")
 const Info: MinigameInfo = preload("res://minigames/mongo_taktik/info.tres")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Icons := preload("res://minigames/mongo_taktik/taktik_icons.gd")
+const TaktikHud := preload("res://minigames/mongo_taktik/taktik_hud.gd")
+const RoundOverlayScene := preload("res://ui/round_overlay.tscn")
+const PartyTheme := preload("res://ui/party_theme.gd")
 const ME := 1
+## Fenster, wie sie vorkommen, als logische Fläche (canvas_items/expand: nie kleiner als 1280 × 720):
+## 16:9, 16:10, 4:3, 5:4, 21:9, 32:9.
+const CANVASES: Array[Vector2] = [Vector2(1280, 720), Vector2(1280, 800), Vector2(1280, 960), Vector2(1280, 1024),
+		Vector2(1720, 720), Vector2(2560, 720)]
 
 var _game: Node3D
 var _ranking: Array = []
@@ -31,6 +38,7 @@ func _ready() -> void:
 	GameManager._phase_time_left = 1.0e9
 	await _test_round()
 	await _test_layout()
+	await _test_round_label()
 	_game.free()
 	GameManager.phase = GameManager.Phase.LOBBY
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
@@ -472,3 +480,48 @@ func _check_visible(camera: Camera3D, figure: Node3D, panels: Array[Rect2], what
 		_check(screen.grow(-10.0).has_point(point) and point.y > 50.0, "%s nicht im Bild: %s" % [what, point])
 		for rect in panels:
 			_check(not rect.grow(6.0).has_point(point), "%s unter einer Anzeige: %s in %s" % [what, point, rect])
+
+
+## Die allgemeine Rundenanzeige oben links („Runde 12 / 12 – Mongo-Taktik“, ui/round_overlay.gd) und die
+## Anzeigen des Spiels dürfen sich nirgends überlappen. Die Karte mit dem Gold lag bis Dezember 2026
+## darunter. Mit dem Aussehen des Spiels (PartyTheme), sonst sind die Ränder schmaler als in echt.
+func _test_round_label() -> void:
+	PartyTheme.install()
+	get_tree().node_added.connect(PartyTheme.on_node_added)
+	var before := [GameManager.minigame, GameManager.round_index, GameManager.rounds_total]
+	for canvas in CANVASES:
+		var root := Control.new()
+		root.size = canvas
+		add_child(root)
+		var hud := TaktikHud.new()
+		root.add_child(hud)
+		hud.set_title("Runde 3/3 · Kampf gegen Alexandra Mey 01 · 25 s")
+		hud.set_own(99, 5, 5, 7)
+		var overlay: Control = RoundOverlayScene.instantiate()
+		root.add_child(overlay)
+		for text: String in ["Runde 12 / 12 – " + Info.title, "FINALE ×%d – %s" % [GameManager.FINALE_FACTOR, Info.title]]:
+			var label: Label = overlay.get_node("%RoundLabel")
+			label.text = text
+			label.visible = true
+			label.reset_size()
+			await get_tree().process_frame
+			var taken := label.get_global_rect()
+			_check(taken.size.x > 100.0 and taken.size.y > 20.0, "Rundenanzeige nicht aufgebaut: %s" % taken)
+			for node: Control in hud.find_children("*", "Control", true, false):
+				if node.is_visible_in_tree() and (node is Label or node is Button or node is PanelContainer):
+					var rect := _text_rect(node)
+					_check(not taken.grow(4.0).intersects(rect), "%s: „%s“ %s liegt auf %s %s" % [canvas, text, taken, node.get_class(), rect])
+		root.free()
+	get_tree().node_added.disconnect(PartyTheme.on_node_added)
+	_check(before == [GameManager.minigame, GameManager.round_index, GameManager.rounds_total], "Test verändert den Rundenstand")
+
+
+## Was von einer Anzeige zu sehen ist: bei mittigen Beschriftungen nur die Breite des Texts.
+func _text_rect(node: Control) -> Rect2:
+	var rect := node.get_global_rect()
+	if node is Label and (node as Label).horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
+		var label := node as Label
+		var width := minf(rect.size.x, label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				label.get_theme_font_size("font_size")).x)
+		rect = Rect2(rect.get_center().x - width * 0.5, rect.position.y, width, rect.size.y)
+	return rect
