@@ -544,6 +544,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Tempo); eine Kiste weit neben der Strecke oder mit kaputten Werten (NaN) kommt sofort an die
   nächste Stelle der Strecke zurück. Test: `godot --headless --path . res://tools/seifenkiste_strecken_test.tscn`
   (Geometrie aller Strecken, Auswahl aus der Saat, wilde Fahrten, Bot bis ans Ende, Versatz).
+- **Gelände:** Der Oberflächen-Shader zeigt nur Vorderseiten, die Dreiecke müssen also nach oben zeigen,
+  sonst ist der Boden durchsichtig. Neben der Bande bleibt es `SHOULDER` Meter flach, damit die Hänge nicht
+  durch den Fahrbahnrand stoßen. Beides prüft derselbe Test auf allen Strecken.
 - Hindernisse (`_place_obstacles`, feste Saat je Strecke, alle 26–40 m, nicht nahe Start, Ziel
   und Schanzen): einzelne Strohballen, Zweiergruppen mit Lücke in der Mitte, Strohballen-Wand
   mit einer Lücke, Reifen-Schikanen, Schlammpfützen (bremsen stark, rutschig) und

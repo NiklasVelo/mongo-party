@@ -3,7 +3,8 @@ extends Node
 ## braucht):
 ##   godot --headless --path . res://tools/seifenkiste_strecken_test.tscn
 ## Prüft: jede Strecke ist sauber gebaut (Länge, Kurven, kein Streckenteil zu nah an einem
-## anderen, Hindernisse auf der Fahrbahn), die Auswahl folgt der gemeinsamen Rundensaat (also
+## anderen, Hindernisse auf der Fahrbahn), das Gelände ist von oben zu sehen (Dreiecke und Normalen
+## zeigen nach oben) und stößt nirgends durch die Fahrbahn, die Auswahl folgt der gemeinsamen Rundensaat (also
 ## auf Server und Clients gleich) und trifft alle Strecken, und niemand fällt oder fliegt heraus:
 ## wilde Fahrten (Vollgas-Zickzack, Umdrehen bergauf, Schanzen, Bot bis ans Ende) und Kisten
 ## weit neben der Strecke landen immer wieder innerhalb der Bande. Endet mit 0 (alles gut) oder 1.
@@ -85,12 +86,93 @@ func _test_layouts() -> void:
 		add_child(root)
 		track.build(root)
 		_check(root.get_child_count() > 10, "%s: Optik fast leer (%d Knoten)" % [name, root.get_child_count()])
+		_test_terrain(track, root)
 		root.free()
 	_check(names.size() == Track.LAYOUTS.size(), "Streckennamen doppelt")
 	_check(themes.size() == Track.LAYOUTS.size(), "Themen doppelt")
 	# Die erste Strecke bleibt die bisherige (alte Rekorde gelten weiter)
 	var old := Track.new()
 	_check(old.layout_index == 0 and old.theme == "wiese" and absf(old.length - 1128.0) < 5.0, "Heuwiese verändert: %.0f m" % old.length)
+
+
+## Gelände: Der Shader zeigt nur Vorderseiten (in Godot im Uhrzeigersinn). Zeigen die Dreiecke
+## nach unten, ist der Boden von oben durchsichtig.
+func _test_terrain(track: Track, root: Node3D) -> void:
+	var name := track.layout_name
+	var terrain := root.get_node_or_null("Terrain") as MeshInstance3D
+	var road := root.get_node_or_null("Road") as MeshInstance3D
+	_check(terrain != null and road != null, "%s: Gelände oder Fahrbahn fehlt" % name)
+	if terrain == null or road == null:
+		return
+	var faces := terrain.mesh.get_faces()
+	_check(faces.size() > 3000, "%s: Gelände fast leer" % name)
+	var down := 0
+	var cells := {} # 4-m-Feld -> Dreiecke, die es berühren
+	for k in range(0, faces.size(), 3):
+		var a := faces[k]
+		var b := faces[k + 1]
+		var c := faces[k + 2]
+		if (c - a).cross(b - a).y <= 0.0:
+			down += 1
+		var lo := (Vector2(minf(a.x, minf(b.x, c.x)), minf(a.z, minf(b.z, c.z))) / 4.0).floor()
+		var hi := (Vector2(maxf(a.x, maxf(b.x, c.x)), maxf(a.z, maxf(b.z, c.z))) / 4.0).floor()
+		for x in range(int(lo.x), int(hi.x) + 1):
+			for z in range(int(lo.y), int(hi.y) + 1):
+				var list: Array = cells.get_or_add(Vector2i(x, z), [])
+				list.append(k)
+	_check(down == 0, "%s: %d von %d Geländedreiecken zeigen nach unten (von oben unsichtbar)" % [name, down, faces.size() / 3])
+	var normals: PackedVector3Array = terrain.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	var dark := 0
+	for n in normals:
+		if n.y <= 0.0:
+			dark += 1
+	_check(dark == 0, "%s: %d Geländenormalen zeigen nach unten (falsches Licht)" % [name, dark])
+	# Seitenschürzen der Fahrbahn zeigen nach außen, sonst sieht man unter die Fahrbahn
+	var road_faces := road.mesh.get_faces()
+	var inward := 0
+	for k in range(0, road_faces.size(), 3):
+		var n := (road_faces[k + 2] - road_faces[k]).cross(road_faces[k + 1] - road_faces[k]).normalized()
+		if absf(n.y) > 0.5:
+			continue
+		var m := (road_faces[k] + road_faces[k + 1] + road_faces[k + 2]) / 3.0
+		var p := Vector2(m.x, m.z)
+		var i := track.nearest(p)
+		if Vector2(n.x, n.z).dot(track.normal(i)) * track.lateral(p, i) <= 0.0:
+			inward += 1
+	_check(inward == 0, "%s: %d Dreiecke der Fahrbahnseiten zeigen nach innen" % [name, inward])
+	# Gelände bleibt unter der Fahrbahn (samt Streifen unter der Bande); Schanzen und Bande
+	# stehen auf der Fahrbahn und sind damit auch frei
+	var worst := -INF
+	var worst_s := 0.0
+	var missing := 0
+	for i in track.count() - 1:
+		for part in [0.0, 0.5]:
+			for w in range(-15, 16):
+				var p := track.world(i, w * 0.5).lerp(track.world(i + 1, w * 0.5), part)
+				var y := _terrain_y(faces, cells, p)
+				if y == -INF:
+					missing += 1
+				elif y - p.y > worst:
+					worst = y - p.y
+					worst_s = track.cum[i]
+	_check(missing == 0, "%s: unter %d Punkten der Fahrbahn fehlt das Gelände" % [name, missing])
+	_check(worst < -0.03, "%s: Gelände ragt bei %.0f m bis %.2f m über die Fahrbahn" % [name, worst_s, worst])
+	print("%s: Gelände höchstens %.2f m gegenüber der Fahrbahn" % [name, worst])
+
+
+## Höhe des Geländenetzes an der Stelle p, -INF ohne Gelände.
+func _terrain_y(faces: PackedVector3Array, cells: Dictionary, p: Vector3) -> float:
+	# Genau auf einer Dreieckskante kann ein Punkt durch Rundung in keinem liegen: dann 5 mm daneben
+	for shift: Vector2 in [Vector2.ZERO, Vector2(0.005, 0.003)]:
+		var flat := Vector2(p.x, p.z) + shift
+		for k: int in cells.get(Vector2i((flat / 4.0).floor()), []):
+			var a := faces[k]
+			var b := faces[k + 1]
+			var c := faces[k + 2]
+			if Geometry2D.point_is_inside_triangle(flat, Vector2(a.x, a.z), Vector2(b.x, b.z), Vector2(c.x, c.z)):
+				var n := (b - a).cross(c - a)
+				return a.y - (n.x * (flat.x - a.x) + n.z * (flat.y - a.z)) / n.y
+	return -INF
 
 
 # --- Auswahl ----------------------------------------------------------------------------
