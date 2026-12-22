@@ -1,5 +1,5 @@
 extends Minigame
-## Pferderennen: Glücksspiel für alle gegen alle. Jeder tippt heimlich auf eines von fünf Pferden
+## Pferderennen: Glücksspiel für alle gegen alle. Jeder tippt heimlich auf eines von fünf Pferdemädchen
 ## (mehrere dürfen dasselbe wählen), dann schaut man gemeinsam einem Rennen von rund 15 Sekunden zu.
 ## Ein zufälliges Pferd gewinnt; gewertet wird nach dem Platz des eigenen Pferds im Ziel (wer auf
 ## dasselbe Pferd setzt, teilt sich den Platz). Wer nichts wählt, hat kein Pferd und ist Letzter. Danach wird aufgelöst, wer auf welches gesetzt hat.
@@ -12,6 +12,8 @@ extends Minigame
 
 const RaceCourse := preload("res://minigames/pferderennen/race_course.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
+const RaceGirl := preload("res://minigames/pferderennen/race_girl.gd")
+const RaceScenery := preload("res://minigames/pferderennen/race_scenery.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 
@@ -28,11 +30,13 @@ const START_X := 0.0
 const TRACK_LENGTH := 70.0
 const LANE_WIDTH := 2.2
 ## So weit im Rennen fährt die Kamera höchstens mit (damit die Tribüne am Ziel im Bild bleibt).
-const CAMERA_MAX_X := 60.0
-const HORSE_COLORS: Array[Color] = [
-	Color(0.22, 0.24, 0.55), Color(0.3, 0.7, 0.35), Color(0.9, 0.5, 0.15),
-	Color(0.93, 0.93, 0.88), Color(0.62, 0.64, 0.7),
-]
+const CAMERA_MAX_X := 73.0
+const GIRL_SCALE := 1.35
+## So weit laufen sie hinter der Ziellinie aus (m).
+const COAST := 4.5
+## Dauer des Auslaufens (s) und Versatz je Bahn (m), damit im Ziel keine die andere verdeckt.
+const COAST_TIME := 1.8
+const COAST_FAN := 1.25
 
 @onready var _horses_root: Node3D = $Horses
 @onready var _track_root: Node3D = $Track
@@ -51,7 +55,9 @@ var _revealed: Dictionary = {}
 var _has_picked: Dictionary = {}
 var _characters: Dictionary = {} # id -> Character
 var _horses: Array[Node3D] = []
-var _legs: Array = [] # je Pferd: Array der vier Bein-Gelenke
+var _dust: Array[CPUParticles3D] = [] # nur mit Bildschirm
+var _pace: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+var _scenery: RaceScenery
 var _finish_sounded := false
 var _bot_delay := 0.0
 
@@ -73,6 +79,9 @@ var _reveal_box: VBoxContainer
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_build_track()
+	_scenery = RaceScenery.new()
+	add_child(_scenery)
+	_scenery.build(TRACK_LENGTH, LANE_WIDTH * RaceCourse.COUNT / 2.0)
 	_build_horses()
 	_build_stand(p_players)
 	_build_hud()
@@ -232,7 +241,7 @@ func _begin_reveal(picks: Dictionary) -> void:
 	for id: int in _characters:
 		var pick: int = picks.get(id, -1)
 		var character: Character = _characters[id]
-		var horse_text := RaceCourse.HORSES[pick] if pick >= 0 else "kein Pferd"
+		var horse_text := RaceCourse.HORSES[pick] if pick >= 0 else "kein Tipp"
 		character.set_display_name("%s\n%s" % [get_player_name(id), horse_text])
 		character.anim = "cheer" if pick == _winner else "sit"
 		won = won or (id == local_id() and pick == _winner)
@@ -284,6 +293,7 @@ func _process(delta: float) -> void:
 			_finish_sounded = true
 			Sfx.play("ziel", -4.0, 0.0, self)
 			Sfx.play("jubel", -8.0, 0.0, self)
+			_scenery.celebrate(Vector3(START_X + TRACK_LENGTH + 1.0, 0.5, 0.0))
 	if is_server():
 		_server_process(delta)
 	_move_horses()
@@ -307,6 +317,7 @@ func _horse_progress(horse: int) -> float:
 
 
 func _move_horses() -> void:
+	var delta := get_process_delta_time()
 	var lead_x := START_X
 	var rear_x := INF
 	for i in _horses.size():
@@ -314,27 +325,38 @@ func _move_horses() -> void:
 		var x := START_X + p * TRACK_LENGTH
 		lead_x = maxf(lead_x, x)
 		rear_x = minf(rear_x, x)
-		var horse := _horses[i]
-		horse.position.x = x
+		var girl := _horses[i]
+		var after := 0.0
 		var running := _state == State.RACE and p < 1.0
-		var phase := x * 1.9
-		var swing := sin(phase) * 0.8 if running else 0.0
-		horse.position.y = absf(sin(phase)) * 0.12 if running else 0.0
-		for leg_index in 4:
-			var leg: Node3D = _legs[i][leg_index]
-			leg.rotation.z = swing if leg_index % 3 == 0 else -swing
+		if _state == State.RACE and p >= 1.0:
+			# Hinter dem Ziel auslaufen statt auf der Linie einzufrieren
+			after = minf((_race_time - float(_course.finish_times[i])) / COAST_TIME, 1.0)
+		elif _state == State.REVEAL or _state == State.DONE:
+			after = 1.0
+		var coast := after * (2.0 - after) * (COAST + (i - 2) * COAST_FAN)
+		girl.position.x = x + coast
+		if _dust.is_empty():
+			continue
+		var pace := 1.0 if running else (1.0 - after if after > 0.0 else 0.0)
+		_pace[i] = lerpf(_pace[i], pace, 1.0 - exp(-8.0 * delta))
+		girl.pose((x + coast) * 1.55 + i * 1.3, _pace[i], delta, after >= 1.0 and i == _winner)
+		_dust[i].emitting = running
+		if after >= 1.0: # im Ziel zur Kamera drehen
+			girl.rotation.y = lerp_angle(girl.rotation.y, PI, 1.0 - exp(-5.0 * delta))
+	var wild := 1.0 if _finish_sounded else (0.35 if _state == State.RACE else 0.0)
+	_scenery.excitement = lerpf(_scenery.excitement, wild, 1.0 - exp(-3.0 * delta))
 	_place_camera((lead_x + rear_x) / 2.0 if rear_x != INF else lead_x, false)
 
 
 ## pack_x: Mitte des Felds (zwischen Spitze und Schlusslicht), damit alle Pferde im Bild bleiben.
 func _place_camera(pack_x: float, instant: bool) -> void:
-	var focus := 8.0
+	var focus := 5.0
 	if _state == State.RACE or _state == State.REVEAL:
-		focus = clampf(pack_x + 3.0, 8.0, CAMERA_MAX_X)
-	var goal := Vector3(focus, 7.0, 19.0)
+		focus = clampf(pack_x + 3.0, 5.0, CAMERA_MAX_X)
+	var goal := Vector3(focus, 4.4, 12.5)
 	var delta := get_process_delta_time()
 	_camera.position = goal if instant else _camera.position.lerp(goal, 1.0 - exp(-3.0 * delta))
-	_camera.look_at(Vector3(_camera.position.x, 0.8, 0.0))
+	_camera.look_at(Vector3(_camera.position.x, 1.3, 0.0))
 
 
 # --- Aufbau der Welt -----------------------------------------------------------------
@@ -389,42 +411,61 @@ func _build_track() -> void:
 
 func _build_horses() -> void:
 	for i in RaceCourse.COUNT:
-		var horse := Node3D.new()
-		_horses_root.add_child(horse)
-		var z := (i - (RaceCourse.COUNT - 1) / 2.0) * LANE_WIDTH
-		horse.position = Vector3(START_X, 0.0, z)
-		var coat := HORSE_COLORS[i]
-		var dark := coat.darkened(0.45)
-		_add_box(horse, Vector3(1.9, 0.8, 0.75), Vector3(0, 1.45, 0), coat, SurfaceMaterial.Kind.PLASTER)
-		var neck := _add_box(horse, Vector3(0.45, 0.95, 0.5), Vector3(1.05, 1.9, 0), coat, SurfaceMaterial.Kind.PLASTER)
-		neck.rotation.z = -0.5
-		_add_box(horse, Vector3(0.85, 0.4, 0.4), Vector3(1.55, 2.3, 0), coat, SurfaceMaterial.Kind.PLASTER)
-		_add_box(horse, Vector3(0.18, 0.3, 0.12), Vector3(1.25, 2.6, 0.12), dark, SurfaceMaterial.Kind.PLASTER)
-		_add_box(horse, Vector3(0.18, 0.3, 0.12), Vector3(1.25, 2.6, -0.12), dark, SurfaceMaterial.Kind.PLASTER)
-		_add_box(horse, Vector3(0.18, 0.9, 0.12), Vector3(-1.0, 1.3, 0), dark, SurfaceMaterial.Kind.PLASTER).rotation.z = 0.25
-		# Mähne
-		_add_box(horse, Vector3(0.14, 0.9, 0.18), Vector3(0.8, 2.05, 0), dark, SurfaceMaterial.Kind.PLASTER).rotation.z = -0.5
-		# Decke in der Farbe der Bahn, sonst sind weiße Pferde schwer zu unterscheiden
-		_add_box(horse, Vector3(0.7, 0.12, 0.8), Vector3(0.1, 1.9, 0), _lane_color(i), SurfaceMaterial.Kind.PLASTER)
-		var legs: Array[Node3D] = []
-		for corner in 4:
-			var joint := Node3D.new()
-			joint.position = Vector3(0.7 if corner < 2 else -0.7, 1.05, 0.25 if corner % 2 == 0 else -0.25)
-			horse.add_child(joint)
-			_add_box(joint, Vector3(0.22, 1.05, 0.22), Vector3(0, -0.5, 0), dark, SurfaceMaterial.Kind.PLASTER)
-			legs.append(joint)
-		_legs.append(legs)
-		var tag := Label3D.new()
-		tag.text = "%d  %s" % [i + 1, RaceCourse.HORSES[i]]
-		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.font_size = 72
-		tag.pixel_size = 0.0085
-		tag.outline_size = 14
-		tag.modulate = _lane_color(i).lightened(0.3)
-		tag.position = Vector3(0.2, 3.4, 0)
-		tag.no_depth_test = true
-		horse.add_child(tag)
-		_horses.append(horse)
+		var girl := RaceGirl.new()
+		girl.scale = Vector3.ONE * GIRL_SCALE
+		girl.position = Vector3(START_X, 0.0, (i - (RaceCourse.COUNT - 1) / 2.0) * LANE_WIDTH)
+		girl.rotation.y = -PI / 2.0 # Blick in Laufrichtung (+X)
+		_horses_root.add_child(girl)
+		if not NetworkManager.is_dedicated_server():
+			girl.build(i)
+			_dust.append(_make_dust(girl))
+			var tag := Label3D.new()
+			tag.text = "%d  %s" % [i + 1, RaceCourse.HORSES[i]]
+			tag.font = PartyTheme.TitleFont
+			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			tag.font_size = 72
+			tag.pixel_size = 0.0038
+			tag.outline_size = 20
+			tag.outline_modulate = PartyTheme.INK
+			tag.modulate = _lane_color(i).lightened(0.3)
+			tag.position = Vector3(0, 2.3 + (RaceCourse.COUNT - 1 - i) * 0.24, 0)
+			tag.no_depth_test = true
+			girl.add_child(tag)
+		_horses.append(girl)
+
+
+## Staubwolke hinter den Füßen, nur beim Laufen an.
+func _make_dust(girl: Node3D) -> CPUParticles3D:
+	var dust := CPUParticles3D.new()
+	dust.emitting = false
+	dust.amount = 18
+	dust.lifetime = 0.7
+	dust.local_coords = false
+	dust.position = Vector3(0, 0.08, 0.3)
+	dust.direction = Vector3(0, 0.6, 1)
+	dust.spread = 28.0
+	dust.initial_velocity_min = 0.6
+	dust.initial_velocity_max = 1.8
+	dust.gravity = Vector3(0, 0.4, 0)
+	dust.scale_amount_min = 0.5
+	dust.scale_amount_max = 1.3
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.6))
+	curve.add_point(Vector2(0.4, 1.0))
+	curve.add_point(Vector2(1, 0.0))
+	dust.scale_amount_curve = curve
+	var puff := SphereMesh.new()
+	puff.radius = 0.12
+	puff.height = 0.24
+	puff.radial_segments = 6
+	puff.rings = 3
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.86, 0.74, 0.54)
+	material.roughness = 1.0
+	puff.material = material
+	dust.mesh = puff
+	girl.add_child(dust)
+	return dust
 
 
 ## Eine Farbe je Bahn für Decke, Name und Knopf.
@@ -457,6 +498,7 @@ func _build_stand(p_players: Array[int]) -> void:
 
 func _build_hud() -> void:
 	_title_label = _make_label(34)
+	PartyTheme.make_title(_title_label, 34, Color.WHITE)
 	_title_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_title_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_title_label.offset_top = 40
@@ -465,17 +507,19 @@ func _build_hud() -> void:
 	_status_label.offset_left = 24
 	_status_label.offset_top = 24
 	_standings_label = _make_label(24)
+	_standings_label.add_theme_stylebox_override("normal", PartyTheme.box(PartyTheme.NIGHT, Color(PartyTheme.VIOLET, 0.4), 2, 14, 16, 10))
 	_standings_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_standings_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_standings_label.offset_right = -24
 	_standings_label.offset_top = 90
 	_standings_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_banner_label = _make_label(64)
+	PartyTheme.make_title(_banner_label, 64)
 	_banner_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_banner_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_banner_label.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_banner_label.offset_top = -120
-	_banner_label.offset_bottom = -120
+	_banner_label.offset_top = -215
+	_banner_label.offset_bottom = -215
 	_picker = HBoxContainer.new()
 	_picker.add_theme_constant_override("separation", 12)
 	_picker.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -490,7 +534,8 @@ func _build_hud() -> void:
 		button.text = "%d\n%s" % [i + 1, RaceCourse.HORSES[i]]
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(190, 84)
-		button.add_theme_font_size_override("font_size", 22)
+		button.add_theme_font_override("font", PartyTheme.TitleFont)
+		button.add_theme_font_size_override("font_size", 20)
 		button.add_theme_color_override("font_color", Color.WHITE)
 		button.add_theme_color_override("font_hover_color", Color.WHITE)
 		button.add_theme_color_override("font_pressed_color", Color.WHITE)
@@ -499,7 +544,7 @@ func _build_hud() -> void:
 		button.add_theme_constant_override("outline_size", 6)
 		for style_name in ["normal", "hover", "pressed", "disabled"]:
 			var style := StyleBoxFlat.new()
-			style.set_corner_radius_all(10)
+			style.set_corner_radius_all(14)
 			style.set_border_width_all(4)
 			var base := _lane_color(i).darkened(0.35)
 			style.bg_color = base.lightened(0.15) if style_name == "hover" else base
@@ -510,11 +555,6 @@ func _build_hud() -> void:
 		_buttons.append(button)
 	_reveal_panel = PanelContainer.new()
 	_reveal_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.05, 0.06, 0.1, 0.82)
-	panel_style.set_corner_radius_all(14)
-	panel_style.set_content_margin_all(18)
-	_reveal_panel.add_theme_stylebox_override("panel", panel_style)
 	_hud.add_child(_reveal_panel)
 	_reveal_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	_reveal_panel.offset_left = 24
@@ -563,7 +603,7 @@ func _fill_reveal() -> void:
 		var pick: int = _revealed.get(id, -1)
 		var row := Label.new()
 		var result := "%d. im Ziel" % (_course.finish_order().find(pick) + 1) if pick >= 0 else "letzter Platz"
-		row.text = "%s  –  %s  –  %s" % [get_player_name(id), RaceCourse.HORSES[pick] if pick >= 0 else "kein Pferd", result]
+		row.text = "%s  –  %s  –  %s" % [get_player_name(id), RaceCourse.HORSES[pick] if pick >= 0 else "kein Tipp", result]
 		row.add_theme_font_size_override("font_size", size)
 		row.add_theme_color_override("font_color", NetworkManager.get_player_color(id).lightened(0.45) if pick == _winner \
 				else Color(0.75, 0.75, 0.78))
@@ -581,12 +621,12 @@ func _update_hud() -> void:
 			if not is_participant():
 				_title_label.text = "Du schaust zu – %d s" % ceili(_time_left)
 			elif _my_pick < 0:
-				_title_label.text = "Auf welches Pferd setzt du? (Taste 1–5)   %d s" % ceili(_time_left)
+				_title_label.text = "Auf wen setzt du? (Taste 1–5)   %d s" % ceili(_time_left)
 			else:
 				_title_label.text = "Du hast auf %s gesetzt – geheim bis zum Ende!   %d s" % [RaceCourse.HORSES[_my_pick], ceili(_time_left)]
 		State.LOCKED:
 			_title_label.text = "Es geht los …" if _my_pick >= 0 or not is_participant() \
-					else "Zu spät – du hast kein Pferd und verlierst."
+					else "Zu spät – du hast auf niemanden gesetzt und verlierst."
 		State.RACE:
 			_title_label.text = "Das Rennen läuft!"
 			if _race_time >= RaceCourse.WINNER_TIME:

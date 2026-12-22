@@ -109,6 +109,9 @@ Mutationen: [framework.md](framework.md#mutationen).
 - Wer abgewiesen wird, sieht im HUD kurz „Zu schnell – Autoklicker?“ bzw. „Zu gleichmäßig –
   Autoklicker?“; der Server schickt den Hinweis höchstens alle 1,5 s und berichtigt dabei den
   eigenen Zähler. Bei „Zufallstasten“ hilft ein Klicker ohnehin nicht (falsche Taste sperrt).
+- **Aussehen:** Türme aus leuchtenden Tastenkappen (`turm.gdshader`), sie wachsen weich zum letzten Stand. Der Hintergrund
+  (`hoehe.gdshader`) wechselt mit der Höhe von der Abendstadt über Wolken und Polarlicht ins All; Marken alle 5 m
+  (`duell_kulisse.gd`).
 
 ## Plattform-Fallen
 
@@ -179,6 +182,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Lampen man noch richtig hatte. Der Letzte gewinnt. Nur solo.
 - Mutation **„Kleines Feld“** (20 %, `SMALL`): nur 2×2 Lampen, dafür doppelt so groß (füllen dieselbe
   Wand). Die Reihenfolge wächst wie sonst. Kein Rekord (der gilt für das 4×4-Feld).
+- **Aussehen** (`theater.gd`): Theater mit Samtvorhang, Dielenbühne, Lichterrahmen, Scheinwerfern und Publikum. Die Scheinwerfer
+  zeigen die Lage: warm = zusehen, blau = du bist dran, grün = richtig, rot = falsch.
 
 ## Jump and Run
 
@@ -387,7 +392,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (Mittellinie). Getrennte Streckenteile liegen mindestens 31 m auseinander (2 · Begrenzung + 6 m),
   sonst fände die Suche nach dem nächsten Stützpunkt den falschen Teil. Daraus entstehen Asphalt,
   Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das Start/Ziel-Tor,
-  4 leuchtende Boost-Felder und die Deko (feste Saat je Strecke, nie innerhalb der Begrenzung).
+  4 leuchtende Boost-Felder (Pfeile in Fahrtrichtung, prüft `tools/boost_richtung_test.tscn`) und die Deko (feste Saat je Strecke, nie innerhalb der Begrenzung).
   Himmel und Dunst passen sich an (die Umgebung der Szene wird dafür kopiert).
 - Niemand fällt hinaus: Die Begrenzung ist durchgehend und unsichtbar fest (jedes Kart wird
   innerhalb von `Track.LIMIT` gehalten), Hüpfer nach Remplern sind gedeckelt (`HOP_MAX`, ca. 1,8 m).
@@ -746,8 +751,10 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
   nicht, die Plätze rücken auf (wie bei jedem Minispiel). Wer nicht tippt, hat kein Pferd und ist
   Letzter. Endet die Runde vor dem Rennen (Zeitlimit), teilen sich alle Platz 1. Die Tafel nennt je
   Spieler den Zielplatz seines Pferds.
-- **Pferde:** Rice Shower, Grasswonder, Agnes Tachyon, Special Week, Oguri Cap
-  (`race_course.gd`, `HORSES`).
+- **Läuferinnen:** fünf Pferdemädchen, eigene Figuren: Kirsch Komet, Wilde Welle, Donner Dotter, Lavendel Turbo, Minze Mirakel (`race_course.gd`, `HORSES`; Aussehen in
+  `race_girl.gd`, `LOOKS`). Jede hat ein Thema für Jacke, Rock, Schleifen, Stiefel und Ohrschmuck: Kometenpilotin, Meer,
+  Gewitter, Motorsport-Werkstatt, Konditorei. Eigene Shader für harte Schatten (`cel`), Strähnen mit Glanz (`haar`), gemaltes
+  Gesicht (`gesicht`) und Faltenrock, den die Beine anheben (`rock`). Kulisse in `race_scenery.gd`. Prüfbilder: `tools/renn_schau.tscn`.
 - **Netzwerk:** Der Server sammelt die Tipps und verrät sie erst bei der Auflösung (vorher sehen alle
   nur, *wer* schon getippt hat, nicht *worauf*). Er würfelt Sieger und Saat des Rennens und schickt
   nur diese zwei Zahlen; `race_course.gd` baut daraus auf jedem Rechner denselben Lauf. Wer zu spät
@@ -935,68 +942,39 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 
 ## Brückenbauer
 
-- Jeder baut seine eigene Brücke über dieselbe Schlucht (Kennung `brueckenbauer`,
-  `minigames/brueckenbauer/`). 60 s Bauzeit, 20 Holz. Die Brücke ist ein Raster aus 8 Feldern
-  (je 1,5 m) über 3 Reihen (je 1,4 m); die Kamera steht seitlich in der Schlucht, gebaut wird mit
-  der Maus. Die eigene Figur steht an der Felskante und hämmert bei jedem Bauteil.
-  - **Bauteile** (Karten unten in der Mitte, wählen mit dem Mausrad, `reload` oder Klick auf die
-    Karte; `Rules.Tool`): **Brett** (Fahrbahn, 1 Holz), **Balken** (Fahrbahn, doppelt stark, 2),
-    **Strebe** (Balken direkt unter der Fahrbahn, versteift das Feld, 2) und **Pfeiler** (Balken in
-    allen Reihen bis zum Grund, trägt die Fahrbahn darüber ganz, 4). Jede Karte zeigt ein Bildchen,
-    den Preis als Holzstücke und den Zweck in drei Wörtern.
-  - Ein Linksklick setzt das gewählte Bauteil in die Spalte unter der Maus, egal auf welcher Höhe;
-    vorher zeigt ein **Geisterbild**, was entsteht, gefärbt nach der Belastung danach (grün, gelb,
-    rot; grau = zu wenig Holz), und am Mauszeiger steht „Pfeiler: 4 Holz“. Schon Vorhandenes wird
-    getauscht (Brett → Balken kostet 1, Balken → Brett gibt 1 zurück, Strebe → Pfeiler kostet 2).
-    Zeigt die Maus auf ein angesägtes Teil, wird es repariert (`Rules.place_steps`).
-  - Rechtsklick (`aim`) reißt ab, was das gewählte Bauteil in der Spalte belegt, und gibt das Holz
-    zurück (angesägte Teile: nichts).
-  - **Holz** oben links als Reihe von Holzstücken (je Stück 1 Holz, `bruecken_hud.gd`): beim Zielen
-    blinken die Stücke, die der Klick kostet, fehlende sind rot umrandet, zurückkommende grün.
-    Darunter die Sägen als Sägeblätter und die **Vorhersage** („Laster kommt drüber!“, „Bricht ein
-    bei Feld 4“, „Loch bei Feld 7“, `Rules.forecast`).
-  - Beim ersten Mal erklärt eine Karte „So geht's“ (`game_help.gd`) die drei Schritte.
-- Statik (`bruecken_rules.gd`): Ein Feld ist die Fahrbahn zwischen zwei Stützen (Felskante oder
-  Pfeiler). Belastung = Länge / (schwächstes Fahrbahnteil × 2 + Streben × 1,5), Brett 1, Balken 2,
-  angesägt × 0,4. Über 1 bricht das Feld, sobald der Laster drauffährt. Schon beim Bauen ist das
-  Holz gefärbt (`Rules.piece_stress`): grün hält, gelb hält gerade so (über 0,75), rot bricht;
-  Pfeiler sind immer grün, Balken unten ohne Wirkung naturfarben, Löcher in der Fahrbahn rot
-  markiert. In der Fahrt ist alles wieder naturfarben. Tragfähig sind z. B. zwei Pfeiler mit Brettern (16 Holz),
-  Bretter mit vier Streben (16) oder ein Pfeiler mit Balken als Fahrbahn (20).
-- **Sabotage:** Mit Q/E (`spectate_prev`/`spectate_next`) schaut man sich die anderen Brücken an
-  und sägt dort mit Linksklick ein Teil an, drei Sägen pro Spieler. Wer angesägt wurde, bekommt
-  eine Meldung; Reparieren kostet 1 Holz. Ein angesägter Pfeiler- oder Strebenbalken zählt gar
-  nicht mehr. In den letzten 8 s ist Sägen gesperrt, damit man noch reparieren kann.
-- Danach steigen alle Figuren in ihren Laster (Spielerfarbe) und fahren gleichzeitig los; die
-  Kamera zeigt alle Brücken von oben, Q/E schaltet auf eine einzelne. Fehlt ein Brett, fällt der
-  Laster durchs Loch, hält ein Feld nicht, stürzt es mit dem Laster in den Fluss. Wer drüben
-  ankommt, steigt aus und jubelt.
-- Wertung: erst wie weit der Laster kam (Felder), bei Gleichstand gewinnt, wer mehr Holz übrig
-  hat. Gleich weit und gleich sparsam teilt den Platz. Nur solo, 2 bis 12 Spieler. Rekord: am
-  meisten Holz übrig bei einer Ankunft.
-- **Mutation „Termiten“ (20 %):** Alle 15 s nagen Termiten an jeder Brücke ein heiles Teil an
-  (wie eine Säge, nicht in den letzten 8 s), dafür gibt es 26 statt 20 Holz.
-- **Netzwerk:** Jeder Klick geht per `rpc_server` an den Server (`_rpc_place(Bauteil, Reihe,
-  Spalte)`, `_rpc_take(Bauteil, Spalte)`, `_rpc_saw`), der Holz, Sägen und Zeit prüft (ein Pfeiler
-  ganz oder gar nicht) und jedes geänderte Feld an alle schickt. Nach der Bauzeit schickt er alle Raster noch einmal; die Fahrt
-  ergibt sich daraus auf jedem Rechner gleich (reine Rechnung, keine Physik).
-- Aussehen in `bruecken_look.gd` (Schlucht, Fluss, Bäume, Bauteile, Laster; alles aus Code, alle
-  Materialien beim Laden). Die Bauteile hängen sichtbar zusammen: Bretter und Balken stoßen
-  lückenlos aneinander, Pfosten stehen mittig auf den Rasterlinien, das Fachwerk direkt unter der
-  Fahrbahn reicht bis in die Bretter hinauf, Pfeiler stehen mit Fußplatten auf dem Grund. Jedes Teil
-  trägt an seinen Ecken die eigene Hälfte bzw. das eigene Viertel eines Knotenblechs mit Bolzen
-  (Nachbarn ergänzen sich zum ganzen Blech), am Ufer Laschen bis aufs Widerlager bzw. Ankerplatten
-  am Fels. Das Metall eines Teils ist ein einziges Mesh (`_MetalParts`), hängt am Teil (fällt also
-  mit ihm) und bleibt beim Färben nach Belastung grau. Rein optisch: Raster, Statik und Netz sind
-  unverändert.
-- Bots bauen eine der drei tragfähigen Bauweisen, reparieren danach Angesägtes und sägen ab 15 s
-  Spielzeit ab und zu bei einem zufälligen Gegner.
-- Test: `godot --headless --path . res://tools/brueckenbauer_test.tscn` (Kosten, Statik, Bauweisen,
-  Mausfeld, Holz- und Sägegrenzen, Bauteile mit Preis, Tausch, Reparatur und Abreißen, zusammenhängende
-  Bauteile mit Knotenblechen, Färbung beim Bau, Geisterbild, Holzanzeige, Auswahl per Mausrad und Karte, Lage der Anzeigen, ganze Partie mit
-  Rangliste, Termiten, Verlassen, Zeitablauf, Bot, 12 Spieler). Über das echte Netz mit Bots:
-  `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]` (alle Rechner sehen
-  dieselben Brücken und dasselbe Ende).
+- Jeder baut seine eigene Brücke (Kennung `brueckenbauer`, `minigames/brueckenbauer/`), 90 s Bauzeit, festes Budget.
+  Niemand kann einem anderen etwas kaputt machen. Nur solo, 2 bis 12 Spieler.
+- **Bauen** (`bruecken_bau.gd`): Baustoff wählen (Mausrad oder Karte), dann mit `primary` von Punkt zu Punkt ziehen. Jeder
+  Zug beginnt an einem Anker (gold) oder einem vorhandenen Punkt; lange Linien werden von selbst geteilt. `aim` reißt ab
+  (halten und wischen), das Geld kommt voll zurück. `reload`: Probefahrt auf der eigenen Brücke, beliebig oft.
+
+  | Baustoff | Preis je m | höchstens | Eigenheit |
+  |---|---|---|---|
+  | Straße | 100 € | 3,3 m | nur darauf wird gefahren, nicht steiler als 35° |
+  | Holz | 50 € | 3,45 m | günstig, knickt bei Länge |
+  | Stahl | 130 € | 5,1 m | gut doppelt so stark |
+  | Seil | 40 € | 9,5 m | hält nur auf Zug |
+
+- **Statik** (`bruecken_statik.gd`): ebener Stabwerksrahmen (Verschiebungsmethode) mit Zug, Druck, Knicken und Biegung; schlaffe
+  Seile fallen heraus. Rund 10 ms je Brücke, rechnet beim Bauen im Hintergrund. Danach sind die Teile nach Belastung gefärbt
+  (grün, gelb, rot), und oben rechts steht, welche Fahrzeuge hinüberkämen.
+- **Kolonne:** Nach der Bauzeit fahren über jede Brücke gleichzeitig Roller, Auto, Laster, Panzer und Elefant (Gewicht 1 bis 13).
+  Bricht ein Teil, wird mit dem Rest weitergerechnet, bis es hält oder das Fahrzeug abstürzt. Q/E wechselt die
+  Brücke; ist die eigene hin, schaut man nach 3 s bei der besten zu, die noch steht.
+- **Wertung:** erst geschaffte Fahrzeuge, dann wie weit das nächste kam, dann das gesparte Geld. Rekord je Karte: am
+  meisten Geld übrig, wenn alle fünf drüben sind.
+- **Sechs Karten** (`Rules.MAPS`, gewürfelt mit `round_seed`, zum Testen `--map wald`): Waldschlucht (eben, Fels in der Mitte),
+  Wasserfall (Ziel 4 m höher), Lavaspalte (2,5 m tiefer, zwei Basaltsäulen), Eisbogen (eben, Anker oben am Bogen: Seile!),
+  Wüstencanyon (18 m breit, 3 m höher), Himmelsinseln (5 m tiefer, Inselchen und zwei Ballons). Landschaft in
+  `bruecken_land.gd` (Schlucht, Licht, Spuren) und `bruecken_deko.gd` (Low-Poly-Deko), Formen aus `bruecken_poly.gd`.
+- **Mutation „Termiten“ (20 %):** Holz trägt nur halb so viel, Stahl kostet 40 % weniger.
+- **Netzwerk:** Der Client schickt seinen ganzen Bauplan (höchstens zweimal je Sekunde), der Server übernimmt nur Erlaubtes und
+  Bezahltes (`Rules.clean`). Nach der Bauzeit bekommen alle alle Baupläne und rechnen die Fahrt selbst; gewertet wird die
+  Rechnung des Servers.
+- Bots bauen ein Fachwerk (`Rules.bot_plan`, drei Stufen).
+- Prüfbilder: `tools/bruecken_schau.tscn`. Kürzer testen: `--bauzeit 20`. Test: `godot --headless --path .
+  res://tools/brueckenbauer_test.tscn`, über das Netz `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]`
+  (alle Rechner kommen auf dasselbe Ergebnis).
 
 ## Pointen-Battle
 
@@ -2369,10 +2347,10 @@ immer **1 gegen 1 im K.-o.-Turnier**.
 
 ## Mongo-Mechs
 
-- Solo und Team, 2 bis 12 Spieler (`minigames/mongo_mechs/`). Erst bauen sich alle in 25 s einen
-  Riesenroboter aus drei Teilen, dann 90 s Arena, jeder gegen jeden (oder Team gegen Team). Die
+- Solo und Team, 2 bis 12 Spieler (`minigames/mongo_mechs/`). Erst bauen sich alle in 30 s einen
+  Riesenroboter aus vier Teilen, dann 90 s Arena, jeder gegen jeden (oder Team gegen Team). Die
   eigene Figur sitzt oben im offenen Cockpit, die Kamera ist Third-Person hinter dem Mech.
-- **Bauen:** Je Platz (Beine, Arm, Waffe) lost der Server für die Partie drei von fünf Teilen aus
+- **Bauen:** Je Platz (Beine, Arm, Waffe, Modul) lost der Server für die Partie drei von fünf Teilen aus
   (`MechParts.pick_options`, immer mindestens eine Fernwaffe); jeder klickt eines je Zeile an und
   drückt „Fertig!“. Sind alle fertig, geht es nach 2 s los. Jeder startet mit einem zufälligen Mech
   aus der Auswahl. Alle sehen die Mechs der anderen live mitwachsen.
@@ -2391,7 +2369,7 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   | Schildarm | fängt 30 % jedes Treffers ab, Tempo 94 % |
   | Boxarm | Rechtsklick: Schlag (18, 3,4 m, Rückstoß, alle 1,6 s), +10 LP |
   | Düsenarm | Rechtsklick: Sprint in Laufrichtung (alle 3,5 s) |
-  | Reparaturarm | +6 LP/s, wenn man 2,5 s nicht getroffen wurde |
+  | Reparaturarm | +3 LP/s, wenn man 4 s nicht getroffen wurde, nur bis 70 % |
   | Ladearm | Waffe feuert 35 % schneller |
 
   | Waffe | Schaden | Reichweite | Takt | Eigenheit |
@@ -2402,7 +2380,16 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   | Plasmawerfer | 17 | 30 m | 0,7 s | – |
   | Riesenhammer | 32 | 4,2 m | 1,05 s | Nahkampf mit Rückstoß |
 
-- **Aussehen** (`mech_look.gd`): jedes Teil aus Quadern und Zylindern, deutlich verschieden (Knie nach
+  | Modul (`interact`) | Pause | Wirkung |
+  |---|---|---|
+  | Energiekuppel | 15 s | fängt 3 s lang 85 % des Schadens ab |
+  | Schockwelle | 13 s | 8 m Umkreis: 8 Schaden, Gegner 2,5 s lang halb so schnell |
+  | Kampfdrohne | 20 s | schießt 8 s lang selbst auf den nächsten Gegner mit freier Bahn (2,5 alle 0,4 s) |
+  | Minenleger | 6 s | Mine (24, Umkreis 3,4 m), höchstens drei, je 25 s |
+  | Überladung | 16 s | 4 s lang 30 % schneller laufen, 60 % schneller schießen |
+
+  Module stehen in `mech_modules.gd`; der Server entscheidet über Pause, Treffer, Minen und Drohnenschüsse.
+- **Aussehen** (`mech_look.gd`, Prüfbilder `tools/mech_schau.tscn`): jedes Teil aus Quadern und Zylindern, deutlich verschieden (Knie nach
   hinten, vier Spinnenbeine, Ketten mit Laufrollen, Räder, Säulenbeine; Schild, Boxhandschuh, Düse
   mit Flamme, Schraubenschlüssel, Munitionskiste; drehende MG-Läufe, Raketenkasten auf der Schulter …),
   Rumpf in Spielerfarbe, 1,3-mal so groß wie der Bauplan. Zerstörte Mechs bleiben als dunkles Wrack stehen.
@@ -2413,7 +2400,8 @@ immer **1 gegen 1 im K.-o.-Turnier**.
 - **Wertung:** Punkte = verursachter Schaden + 30 je Abschuss + 1 je überlebter Sekunde (wer bis zum
   Schluss steht, bekommt die vollen 90). Die Punkte stehen oben rechts; daraus macht das Framework die
   Plätze (im Team die Summe).
-- **Arena:** Betonplatz mit Mauern, 15 m + 0,9 m je Spieler halbe Kantenlänge, auf allen Rechnern gleich.
+- **Arena:** Betonplatz mit Mauern, 14 m + 1,75 m je Spieler halbe Kantenlänge (2 Mechs 35 m, 12 Mechs 70 m
+  breit), ab fünf Mechs ein zweiter Ring Deckung, auf allen Rechnern gleich.
   Startplätze auf einem Kreis, Teams nebeneinander.
 - **Netzwerk** (Hybrid wie Lasertag): Laufen ist client-autoritativ (`AvatarSync`, fremde Mechs
   per Netz-Sync vorhergesagt). Schüsse, Treffer und Nahkampf gehören dem Server: Er prüft jeden Schuss
@@ -2425,7 +2413,7 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   nächsten Gegner zu, halten Abstand passend zur Waffe, laufen seitlich, umgehen Deckungen, schießen nur
   mit freier Bahn (zielen aus der Mündung), schlagen oder sprinten mit dem Arm.
 - Tests: `godot --headless --path . res://tools/mongo_mechs_test.tscn` (Teile und Werte, Auswahl je
-  Partie, Geometrie, alle 125 Kombinationen bauen und bewegen, Bauphase und „Fertig“, Schüsse,
+  Partie, Geometrie, alle Kombinationen bauen und bewegen, Bauphase und „Fertig“, Schüsse,
   Abklingzeit, Abschussort, Deckung, Teams, Raketen-Fläche, Hammer, Boxarm, Schild, Düse, Reparatur,
   Abschuss und Wrack, Bots, Wertung, Verlassen, 12 Spieler solo und in Teams), über das Netz
   `tools/mongo_mechs_lauf.sh AUSGABEORDNER [PORT [BOTS [solo|team]]]` (überall dieselben Mechs,

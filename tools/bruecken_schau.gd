@@ -1,6 +1,7 @@
 extends Node
 ## Prüfbilder von „Brückenbauer“ ohne Server (feste Zeitschritte, auch mit Software-Grafik flüssig):
 ##   DISPLAY=:99 godot --path . --fixed-fps 20 res://tools/bruecken_schau.tscn -- --bilder ORDNER
+##       [--film 12,16] nur die Fahrt von Sekunde 12 bis 16 als Einzelbilder (bild_0000.png, mit --fixed-fps 12 für den Lade-Clip)
 ##       [--karten wald,eis] [--spieler N] [--zeiten 1,8,14] [--ansicht -1] [--mutation termiten]
 ## Je Karte: KARTE_bau.png (beim Ziehen), KARTE_farben.png (fertig, nach Belastung gefärbt) und KARTE_t.png in der Fahrt.
 
@@ -63,6 +64,17 @@ func _show(index: int, count: int) -> void:
 	await _wait(0.8)
 	game._view_chosen = true
 	game._view = CmdLine.get_value("ansicht", "0").to_int()
+	if CmdLine.has_flag("film"):
+		var span := CmdLine.get_value("film").split_floats(",")
+		while game._drive_time < span[0]:
+			await get_tree().process_frame
+		RenderingServer.render_loop_enabled = true
+		var number := 0
+		while game._drive_time < span[1]:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/bild_%04d.png" % [_dir, number])
+			number += 1
+			await get_tree().process_frame
 	for text: String in CmdLine.get_value("zeiten", "2,14,21").split(","):
 		while game._drive_time < text.to_float():
 			await get_tree().process_frame

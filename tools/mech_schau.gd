@@ -105,6 +105,11 @@ func _fight(dir: String, count: int) -> void:
 	game._camera.distance = 13.0
 	await _shot(dir, "module1_%d" % count, 0.2)
 	await _shot(dir, "module2_%d" % count, 0.9)
+	# Mine unter Mech 2: muss hochgehen und Schaden machen
+	var before: float = game._hp[2]
+	game._modules._mines[999] = { "owner": 1, "pos": game._avatars.get_raw_position(2), "armed": 0, "until": 1 << 60 }
+	game._modules.server_tick()
+	print("Mine: %.0f -> %.0f LP, noch da: %s" % [before, game._hp[2], game._modules._mines.has(999)])
 	var camera := Camera3D.new()
 	game.add_child(camera)
 	camera.fov = 50.0

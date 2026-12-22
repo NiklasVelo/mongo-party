@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "pferderennen"
 title = "Pferderennen"
-description = "Tippe heimlich auf eines von fünf Pferden und schau dem Rennen zu. Je weiter vorn dein Pferd ins Ziel kommt, desto mehr Punkte."
+description = "Tippe heimlich auf eines von fünf Pferdemädchen und schau dem Rennen zu. Je weiter vorn deine Läuferin ins Ziel kommt, desto mehr Punkte."
 controls = "Tasten 1 bis 5 oder Mausklick"
 scene_path = "res://minigames/pferderennen/pferderennen.tscn"
 supports_solo = true

@@ -55,6 +55,10 @@ func _ready() -> void:
 			var node: Node = load(scene[1]).instantiate()
 			add_child(node)
 			await _shoot(scene[0], [1.5])
+			if scene[0] == "lobby":
+				for tab: String in ["spind", "shop", "pass"]:
+					node._bar.select(tab)
+					await _shoot("reiter_" + tab, [2.5])
 			node.queue_free()
 	if _wanted("einstellungen"):
 		var panel: Node = load("res://ui/settings_panel.gd").new()

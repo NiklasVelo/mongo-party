@@ -12,6 +12,7 @@ const Biplane := preload("res://minigames/flieger/biplane.gd")
 const Unlockable := preload("res://core/unlockable.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const EmoteFlare := preload("res://core/emotes/emote_flare.gd")
+const EmotePiano := preload("res://core/emotes/emote_piano.gd")
 
 const PIXELS := Vector2i(288, 168)
 const HEAD := AABB(Vector3(-0.26, -0.25, -0.34), Vector3(0.52, 0.5, 0.58))
@@ -128,6 +129,8 @@ func _pose_emote(emote: Unlockable) -> Node3D:
 	figure.process_mode = Node.PROCESS_MODE_DISABLED
 	if emote.get("effect") == "flare": # Bengalo: brennende Fackel in der Hand, sonst sieht es nach Winken aus
 		figure.get_node("Model/ArmR").add_child(EmoteFlare.build_flare(true))
+	if emote.get("effect") == "piano": # sonst säße die Figur vor nichts
+		figure.add_child(EmotePiano.build_ready())
 	var box := AABB(Vector3(-0.5, 0.0, -0.3), Vector3(1.0, 1.9, 0.6))
 	for mesh: MeshInstance3D in figure.find_children("*", "MeshInstance3D", true, false):
 		if mesh.is_visible_in_tree() and mesh.mesh:
