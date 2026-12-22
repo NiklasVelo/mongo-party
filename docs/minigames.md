@@ -109,6 +109,9 @@ Mutationen: [framework.md](framework.md#mutationen).
 - Wer abgewiesen wird, sieht im HUD kurz „Zu schnell – Autoklicker?“ bzw. „Zu gleichmäßig –
   Autoklicker?“; der Server schickt den Hinweis höchstens alle 1,5 s und berichtigt dabei den
   eigenen Zähler. Bei „Zufallstasten“ hilft ein Klicker ohnehin nicht (falsche Taste sperrt).
+- **Aussehen:** Türme aus leuchtenden Tastenkappen (`turm.gdshader`), sie wachsen weich zum letzten Stand. Der Hintergrund
+  (`hoehe.gdshader`) wechselt mit der Höhe von der Abendstadt über Wolken und Polarlicht ins All; Marken alle 5 m
+  (`duell_kulisse.gd`).
 
 ## Plattform-Fallen
 
@@ -179,6 +182,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Lampen man noch richtig hatte. Der Letzte gewinnt. Nur solo.
 - Mutation **„Kleines Feld“** (20 %, `SMALL`): nur 2×2 Lampen, dafür doppelt so groß (füllen dieselbe
   Wand). Die Reihenfolge wächst wie sonst. Kein Rekord (der gilt für das 4×4-Feld).
+- **Aussehen** (`theater.gd`): Theater mit Samtvorhang, Dielenbühne, Lichterrahmen, Scheinwerfern und Publikum. Die Scheinwerfer
+  zeigen die Lage: warm = zusehen, blau = du bist dran, grün = richtig, rot = falsch.
 
 ## Jump and Run
 
@@ -743,8 +748,8 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
   nicht, die Plätze rücken auf (wie bei jedem Minispiel). Wer nicht tippt, hat kein Pferd und ist
   Letzter. Endet die Runde vor dem Rennen (Zeitlimit), teilen sich alle Platz 1. Die Tafel nennt je
   Spieler den Zielplatz seines Pferds.
-- **Pferde:** Rice Shower, Grasswonder, Agnes Tachyon, Special Week, Oguri Cap
-  (`race_course.gd`, `HORSES`).
+- **Läuferinnen:** fünf Pferdemädchen, eigene Figuren: Kirsch Komet, Wilde Welle, Donner Dotter, Lavendel Turbo, Minze Mirakel (`race_course.gd`, `HORSES`; Aussehen in
+  `race_girl.gd`, `LOOKS`). Haarfarbe = Farbe der Bahn. Kulisse in `race_scenery.gd`. Prüfbilder: `tools/renn_schau.tscn`.
 - **Netzwerk:** Der Server sammelt die Tipps und verrät sie erst bei der Auflösung (vorher sehen alle
   nur, *wer* schon getippt hat, nicht *worauf*). Er würfelt Sieger und Saat des Rennens und schickt
   nur diese zwei Zahlen; `race_course.gd` baut daraus auf jedem Rechner denselben Lauf. Wer zu spät

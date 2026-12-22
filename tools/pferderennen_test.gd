@@ -79,7 +79,7 @@ func _test_info() -> void:
 
 
 func _test_names() -> void:
-	_check(", ".join(RaceCourse.HORSES) == "Rice Shower, Grasswonder, Agnes Tachyon, Special Week, Oguri Cap",
+	_check(", ".join(RaceCourse.HORSES) == "Kirsch Komet, Wilde Welle, Donner Dotter, Lavendel Turbo, Minze Mirakel",
 			"Pferdenamen: %s" % [RaceCourse.HORSES])
 	_check(RaceCourse.COUNT == 5, "nicht fünf Pferde")
 

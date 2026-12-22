@@ -18,6 +18,8 @@ extends Minigame
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
+const Scenery := preload("res://minigames/tasten_duell/duell_kulisse.gd")
+const TowerShader := preload("res://minigames/tasten_duell/turm.gdshader")
 const PressGuard := preload("res://minigames/tasten_duell/press_guard.gd")
 const DURATION := 20.0
 ## Mutation „Marathon“: so lange dauert die Runde stattdessen.
@@ -56,6 +58,11 @@ const RANDOM_KEYS_HEIGHT := 0.35
 var _counts: Dictionary = {}
 var _columns: Dictionary = {} # id -> MeshInstance3D
 var _characters: Dictionary = {} # id -> Character
+var _towers: Dictionary = {} # id -> ShaderMaterial
+var _pulses: Dictionary = {} # id -> Aufleuchten 0..1
+var _sparks: Dictionary = {} # id -> CPUParticles3D
+var _heights: Dictionary = {} # id -> angezeigte Höhe
+var _goals: Dictionary = {} # id -> Höhe nach dem letzten Stand
 var _running := false
 var _duration := DURATION
 var _time_left := DURATION
@@ -101,14 +108,21 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	# Eine Säule pro Teilnehmer nebeneinander aufstellen.
 	# Ab 9 Spielern enger, damit man auch vom Rand aus noch alle sieht.
 	var spacing := 1.6 if p_players.size() <= 8 else 1.25
+	var scenery := Scenery.new()
+	add_child(scenery)
+	scenery.build(_camera, p_players.size() * spacing, _duration * 3.0)
+	PartyTheme.make_title(_hud_label, 30, Color.WHITE)
 	for i in p_players.size():
 		var id := p_players[i]
 		var column := MeshInstance3D.new()
 		var box := BoxMesh.new()
 		box.size = Vector3(1, 1, 1)
 		column.mesh = box
-		var material := StandardMaterial3D.new()
-		material.albedo_color = NetworkManager.get_player_color(id).darkened(0.45)
+		var material := ShaderMaterial.new()
+		material.shader = TowerShader
+		material.set_shader_parameter(&"tint", NetworkManager.get_player_color(id))
+		_towers[id] = material
+		_pulses[id] = 0.0
 		column.material_override = material
 		column.position = Vector3((i - (p_players.size() - 1) / 2.0) * spacing, 0, 0)
 		_columns_root.add_child(column)
@@ -125,6 +139,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		character.position = column.position
 		character.anim = "sit"
 		_characters[id] = character
+		if not NetworkManager.is_dedicated_server():
+			_sparks[id] = _make_sparks(character, NetworkManager.get_player_color(id))
 		_counts[id] = 0
 		_steps[id] = 0
 	_apply_counts(_counts)
@@ -138,6 +154,7 @@ func start() -> void:
 
 
 func _process(delta: float) -> void:
+	_animate_towers(delta)
 	_follow_camera(delta)
 	if not _running:
 		return
@@ -393,10 +410,55 @@ func _apply_counts(counts: Dictionary) -> void:
 	for id: int in counts:
 		if _columns.has(id):
 			var height: float = 0.2 + counts[id] * (RANDOM_KEYS_HEIGHT if _random_keys else HEIGHT_PER_PRESS)
-			var column: MeshInstance3D = _columns[id]
-			column.scale.y = height
-			column.position.y = height / 2.0
-			_characters[id].position.y = height
+			if _goals.has(id) and height > _goals[id] + 0.001:
+				_pulses[id] = 1.0
+				if _sparks.has(id):
+					_sparks[id].restart()
+			_goals[id] = height
+			if not _heights.has(id) or NetworkManager.is_dedicated_server():
+				_set_height(id, height)
+
+
+## Die Türme wachsen weich zum letzten Stand (er kommt nur alle SYNC_INTERVAL) und leuchten beim Drücken auf.
+func _animate_towers(delta: float) -> void:
+	for id: int in _goals:
+		_set_height(id, lerpf(_heights[id], _goals[id], 1.0 - exp(-14.0 * delta)))
+		_pulses[id] = maxf(0.0, _pulses[id] - delta * 3.0)
+		_towers[id].set_shader_parameter(&"pulse", _pulses[id])
+
+
+func _set_height(id: int, height: float) -> void:
+	_heights[id] = height
+	var column: MeshInstance3D = _columns[id]
+	column.scale.y = height
+	column.position.y = height / 2.0
+	_characters[id].position.y = height
+	_towers[id].set_shader_parameter(&"top", height)
+
+
+func _make_sparks(parent: Node3D, color: Color) -> CPUParticles3D:
+	var sparks := CPUParticles3D.new()
+	sparks.emitting = false
+	sparks.one_shot = true
+	sparks.explosiveness = 0.9
+	sparks.amount = 10
+	sparks.lifetime = 0.5
+	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	sparks.emission_box_extents = Vector3(0.5, 0.02, 0.5)
+	sparks.direction = Vector3.UP
+	sparks.spread = 65.0
+	sparks.initial_velocity_min = 1.5
+	sparks.initial_velocity_max = 3.5
+	sparks.gravity = Vector3(0, -7, 0)
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE * 0.08
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = color.lightened(0.35) * 1.6
+	mesh.material = material
+	sparks.mesh = mesh
+	parent.add_child(sparks)
+	return sparks
 
 
 func on_player_left(id: int) -> void:
@@ -417,6 +479,7 @@ func _follow_camera(delta: float) -> void:
 	if target == null:
 		return
 	var goal := _columns_root.position + target.position + CAMERA_OFFSET
+	goal.x *= 0.6 # wer außen steht, sieht trotzdem die ganze Reihe
 	_camera.position = _camera.position.lerp(goal, 1.0 - exp(-6.0 * delta))
 
 

@@ -1,9 +1,11 @@
 extends Node
 ## Test von Spind und Lobby-Aufstellung ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/spind_lobby_test.tscn
-## - Spind (in der Reiterleiste): Alle Reiter, Farbknöpfe und die Liste liegen ganz im Bild, bei
-##   1280×720, 16:10, Ultrawide und breiter, mit wenig und mit allem freigeschaltet; die Figur
-##   überdeckt nichts.
+## - Spind (in der Reiterleiste): Das Fenster und alle Knöpfe liegen in jedem Reiter ganz im Bild und
+##   keiner überdeckt einen anderen, von 1280×720 bis 32:9, mit wenig und mit allem freigeschaltet, mit
+##   dreistelligen Zählern, englischen Namen und zwei Reitern mehr; die Figur überdeckt nichts.
+##   Geprüft wird mit dem Aussehen des Spiels (PartyTheme): main.gd lässt es ohne Fenster weg, und
+##   genau dessen breitere Knöpfe hatten in 3.4.0 den letzten Reiter aus dem Bild geschoben.
 ## - Spind: Listen nach Seltenheit (seltenste oben, in einer Stufe nach Name), auch bei den Emotes.
 ## - Aufstellung der Lobby: Farbe und Name folgen jeder Änderung, auch über den Stand vom Server
 ##   und für später Beitretende; frei gewordene Plätze richten den nächsten Spieler neu ein.
@@ -18,14 +20,21 @@ const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const Unlockable := preload("res://core/unlockable.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 const ME := 1
-## Bildgrößen der Oberfläche (canvas_items, 1280×720 mit „expand“): 16:9, 16:10, 21:9, 32:9
-const SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1680, 720), Vector2i(2560, 720)]
+## Fenstergrößen: 16:9, randlos mit 1082 Zeilen, 16:10, 4:3, 21:9, 32:9 (Oberfläche dazu: _canvas)
+const WINDOWS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080),
+		Vector2i(1920, 1082), Vector2i(2560, 1440), Vector2i(1280, 800), Vector2i(1920, 1200), Vector2i(1024, 768),
+		Vector2i(3440, 1440), Vector2i(3840, 1080)]
+## Namen der Reiter auf Englisch (das Spiel ist bisher nur deutsch; die Leiste soll beides vertragen)
+const ENGLISH := { "hair": "Hair & Hats", "face": "Face", "beard": "Beards", "body": "Clothing", "feet": "Shoes",
+		"kart": "Cars", "plane": "Planes", "emote": "Emotes" }
 
 var _failed := 0
 var _checks := 0
 
 
 func _ready() -> void:
+	PartyTheme.install()
+	get_tree().node_added.connect(PartyTheme.on_node_added)
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	NetworkManager.set("_joined", true)
 	NetworkManager.players[ME] = _player("Alexandra Mey 01", 0, 0)
@@ -37,6 +46,9 @@ func _ready() -> void:
 	for emote in EmoteRegistry.all():
 		CosmeticProgress._data["unlocked"].append(emote.id)
 	await _test_layout("alles frei")
+	await _test_layout("dreistellig", Cosmetic.SLOT_NAMES.merged({ "emote": "Emotes" }))
+	await _test_layout("dreistellig, englisch", ENGLISH)
+	await _test_layout("dreistellig, zwei Reiter mehr", Cosmetic.SLOT_NAMES.merged({ "emote": "Emotes" }), 2)
 	await _test_order()
 	CosmeticProgress._data["unlocked"].assign(CosmeticStats.start_progress()["unlocked"])
 	await _test_order()
@@ -63,7 +75,7 @@ func _player(player_name: String, color: int, order: int) -> Dictionary:
 
 
 ## Spind wie in der Lobby (Reiterleiste, Seite „spind“) in einem Bereich der Größe der Oberfläche.
-func _open_spind(area: Vector2i) -> Array:
+func _open_spind(area: Vector2) -> Array:
 	var root := Control.new()
 	add_child(root)
 	root.size = area
@@ -75,33 +87,72 @@ func _open_spind(area: Vector2i) -> Array:
 	return [root, bar.page()]
 
 
-func _test_layout(stage: String) -> void:
-	for area in SIZES:
+## Größe der Oberfläche in einem Fenster (project.godot: canvas_items, 1280×720, „expand“).
+func _canvas(window: Vector2i) -> Vector2:
+	return Vector2(window) / minf(window.x / 1280.0, window.y / 720.0)
+
+
+## names: Reiter -> Name, der mit dreistelligem Zähler statt des echten Textes dasteht (leer = echte Texte);
+## more: so viele zusätzliche Reiter.
+func _test_layout(stage: String, names := {}, more := 0) -> void:
+	for window in WINDOWS:
+		var area := _canvas(window)
 		var opened := await _open_spind(area)
 		var wardrobe: Control = opened[1]
-		var screen := Rect2(Vector2.ZERO, Vector2(area))
-		var where := "%s, %d×%d" % [stage, area.x, area.y]
+		for i in more:
+			var extra: Button = wardrobe._tabs["hair"].duplicate(0)
+			extra.text = "Neuer Reiter  888/888"
+			wardrobe._tabs["hair"].get_parent().add_child(extra)
+		var panel: Control = wardrobe.find_child("*PanelContainer*", false, false)
+		# Auftritt abwarten: Das Fenster wächst dabei noch
+		var limit := Time.get_ticks_msec() + 3000
+		while (panel.scale != Vector2.ONE or panel.modulate.a < 1.0) and Time.get_ticks_msec() < limit:
+			await _frames(1)
+		var screen := Rect2(Vector2.ZERO, area).grow(0.01)
 		for slot: String in wardrobe._tabs:
-			var tab: Button = wardrobe._tabs[slot]
-			_check(screen.encloses(tab.get_global_rect()), "Reiter „%s“ ragt aus dem Bild (%s): %s" % [tab.text, where, tab.get_global_rect()])
-			_check(tab.get_global_rect().size.x + 0.5 >= tab.get_combined_minimum_size().x, "Reiter „%s“ zu schmal (%s)" % [tab.text, where])
-		for button: Button in wardrobe._color_buttons:
-			_check(screen.encloses(button.get_global_rect()), "Farbknopf ragt aus dem Bild (%s)" % where)
-		var scroll: Control = wardrobe._scroll
-		_check(screen.encloses(scroll.get_global_rect()), "Liste ragt aus dem Bild (%s)" % where)
-		var preview: Rect2 = wardrobe._preview_view.get_global_rect()
-		_check(preview.end.x <= scroll.get_global_rect().position.x and preview.end.x <= wardrobe._tabs["hair"].get_global_rect().position.x,
-				"Figur überdeckt Reiter oder Liste (%s)" % where)
-		_check(preview.size.x >= wardrobe.PREVIEW_MIN_WIDTH, "Figur zu schmal (%s): %d" % [where, preview.size.x])
-		if area.x >= 1600:
-			_check(preview.size.x >= wardrobe.PREVIEW_WIDTH, "Figur auf breitem Bild verkleinert (%s)" % where)
+			var where := "%s, %d×%d, Reiter %s" % [stage, window.x, window.y, slot]
+			wardrobe._tabs[slot].button_pressed = true
+			wardrobe._show_slot(slot)
+			for other: String in names:
+				wardrobe._tabs[other].text = "%s  888/888" % names[other]
+			await _frames(3)
+			_check_page(wardrobe, panel, screen, where)
+			var preview: Rect2 = wardrobe._preview_view.get_global_rect()
+			if area.x >= 1600.0 and names.is_empty():
+				_check(preview.size.x >= wardrobe.PREVIEW_WIDTH, "Figur auf breitem Bild verkleinert (%s)" % where)
 		opened[0].queue_free()
 		await _frames(1)
 
 
+## Fenster, Liste, Figur und jeder sichtbare Knopf außerhalb der Liste: ganz im Bild, breit genug für den
+## Text und ohne Überdeckung. Die Karten in der Liste müssen in der Breite passen (nach unten rollt sie).
+func _check_page(wardrobe: Control, panel: Control, screen: Rect2, where: String) -> void:
+	_check(screen.encloses(panel.get_global_rect()), "Spind ragt aus dem Bild (%s): %s" % [where, panel.get_global_rect()])
+	var scroll: Rect2 = wardrobe._scroll.get_global_rect()
+	_check(screen.encloses(scroll), "Liste ragt aus dem Bild (%s): %s" % [where, scroll])
+	_check(scroll.size.y >= 172.0, "Liste zu niedrig für eine Karte (%s): %d" % [where, scroll.size.y])
+	var preview: Rect2 = wardrobe._preview_view.get_global_rect()
+	_check(screen.encloses(preview), "Figur ragt aus dem Bild (%s): %s" % [where, preview])
+	_check(preview.size.x >= wardrobe.PREVIEW_MIN_WIDTH, "Figur zu schmal (%s): %d" % [where, preview.size.x])
+	var others: Array[Rect2] = [scroll, preview]
+	for button: Button in panel.find_children("*", "Button", true, false):
+		if not button.is_visible_in_tree():
+			continue
+		var rect := button.get_global_rect()
+		if wardrobe._scroll.is_ancestor_of(button):
+			_check(rect.position.x >= scroll.position.x and rect.end.x <= scroll.end.x,
+					"Karte ragt seitlich aus der Liste (%s): %s" % [where, rect])
+			continue
+		var what := "„%s“" % button.text.replace("\n", " ") if button.text else "Farbknopf"
+		_check(screen.encloses(rect), "%s ragt aus dem Bild (%s): %s" % [what, where, rect])
+		_check(rect.size.x + 0.5 >= button.get_combined_minimum_size().x, "%s zu schmal (%s)" % [what, where])
+		_check(not others.any(func(other: Rect2) -> bool: return other.intersects(rect)), "%s überdeckt etwas (%s): %s" % [what, where, rect])
+		others.append(rect)
+
+
 ## Jede Liste (Kosmetik je Platz, Emotes): Abschnitte nach Seltenheit absteigend, in einer Stufe nach Name.
 func _test_order() -> void:
-	var opened := await _open_spind(Vector2i(1280, 720))
+	var opened := await _open_spind(Vector2(1280, 720))
 	var wardrobe: Control = opened[1]
 	for slot: String in wardrobe._tabs:
 		wardrobe._tabs[slot].button_pressed = true
