@@ -14,6 +14,10 @@ const OPTIONS := ["sumo_ring", "kartrennen", "tasten_duell"]
 var _failed := 0
 var _winner := -1 # Gewinner, wie er im Zustand des Servers steht
 var _path: Array[int] = []
+## Minispiel und Spieler im Moment, in dem es nach der Auslosung weitergeht. Sofort gemerkt, denn die anderen
+## Rechner sind kurz danach fertig und gehen.
+var _next_game := ""
+var _next_names: Array = []
 
 
 func _ready() -> void:
@@ -35,9 +39,16 @@ func _on_state() -> void:
 		_winner = GameManager.vote["winner"]
 		_path = VoteDraw.path(VoteDraw.counts(GameManager.vote), _winner, GameManager.vote["first"])
 		print("AUSLOSUNG %d %s" % [_winner, _path])
+	elif _winner >= 0 and _next_game == "" and GameManager.phase != GameManager.Phase.VOTE:
+		_next_game = GameManager.minigame_id
+		_next_names = NetworkManager.players.values().map(func(p: Dictionary) -> String: return p["name"])
 
 
 func _serve(port: int) -> void:
+	# Vorher laden: Der Server lädt das Minispiel beim Phasenwechsel, das soll nicht als Auslosung mitzählen
+	var scenes := OPTIONS.map(func(id: String) -> PackedScene:
+		return load(GameManager.MinigameRegistry.get_info(id).scene_path))
+	_check(not scenes.has(null), "Minispiele geladen")
 	NetworkManager.start_dedicated_server(port)
 	await _wait_for("drei Spieler", func() -> bool: return NetworkManager.players.size() == 3)
 	GameManager.round_index = 1
@@ -46,12 +57,11 @@ func _serve(port: int) -> void:
 	await _wait_for("Auslosung beginnt", func() -> bool: return _winner >= 0)
 	var start := Time.get_ticks_msec()
 	FileAccess.open(CmdLine.get_value("signal"), FileAccess.WRITE).store_string("los")
-	await _wait_for("Auslosung endet von selbst", func() -> bool: return GameManager.phase != GameManager.Phase.VOTE)
+	await _wait_for("Auslosung endet von selbst", func() -> bool: return _next_game != "")
 	var took := (Time.get_ticks_msec() - start) / 1000.0
 	_check(took < 5.0, "Auslosung dauert %.1f s, trotz Kommen und Gehen" % took)
-	_check(GameManager.minigame_id == OPTIONS[_winner], "das ausgeloste Minispiel kommt (%s)" % GameManager.minigame_id)
-	var names := NetworkManager.players.values().map(func(p: Dictionary) -> String: return p["name"])
-	_check(not names.has("Ben") and names.has("Dora"), "Ben ist weg, Dora ist da: %s" % [names])
+	_check(_next_game == OPTIONS[_winner], "das ausgeloste Minispiel kommt (%s)" % _next_game)
+	_check(not _next_names.has("Ben") and _next_names.has("Dora"), "Ben ist weg, Dora ist da: %s" % [_next_names])
 	await get_tree().create_timer(2.0).timeout
 
 
@@ -73,8 +83,8 @@ func _play(port: int) -> void:
 		return
 	await _wait_for("Licht rastet ein", func() -> bool: return screen._settled)
 	_check(screen._path[screen._hop] == _winner and screen._cards[_winner].active, "Licht steht auf dem Gewinner")
-	await _wait_for("es geht weiter", func() -> bool: return GameManager.phase != GameManager.Phase.VOTE)
-	_check(GameManager.minigame_id == OPTIONS[_winner], "das ausgeloste Minispiel kommt")
+	await _wait_for("es geht weiter", func() -> bool: return _next_game != "")
+	_check(_next_game == OPTIONS[_winner], "das ausgeloste Minispiel kommt")
 
 
 func _wait_for(what: String, ready: Callable, tries := 300) -> void:
