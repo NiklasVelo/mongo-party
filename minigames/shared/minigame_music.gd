@@ -16,6 +16,14 @@ const SUMO := preload("res://assets/musik/sumo_musik.mp3")
 const SHOWDOWN := preload("res://assets/musik/showdown_musik.mp3")
 ## Lasertag, leise im Hintergrund. Ohne Schleife im Import, Wiederholung mit Pause.
 const LASERTAG := preload("res://assets/musik/lasertag_musik.mp3")
+# KI-GENERIERT (Dateiname beginnt mit „ki_“, siehe assets/musik/QUELLE.txt): Die drei folgenden Songs
+# sollen später durch menschengemachte Musik ersetzt werden. Alle ohne Schleife, Wiederholung mit Pause.
+## Ritterturnier: Turniermarsch. KI-generiert.
+const TOURNAMENT := preload("res://assets/musik/ki_ritterturnier.mp3")
+## Piratenschiffe: Shanty. KI-generiert.
+const PIRATES := preload("res://assets/musik/ki_piratenschiffe.mp3")
+## Schwerkraft-Billard: Weltraum-Walzer. KI-generiert.
+const SPACE := preload("res://assets/musik/ki_schwerkraft_billard.mp3")
 ## Abgeschaltete Songs: play() spielt sie nicht. Zum Einschalten hier herausnehmen.
 const DISABLED: Array[AudioStream] = [SUMO, SHOWDOWN]
 const VOLUME_DB := -1.9 # 60 % lauter als vorher (-6 dB), Motoren und Hupen bleiben hörbar
