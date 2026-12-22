@@ -87,11 +87,16 @@ func _test_broken_tracks() -> void:
 			var bad := good.duplicate(true)
 			bad[key] = value
 			_check(_read(bad) != "", "angenommen: %s = %s" % [key, value])
-	for note: Variant in [null, [], [1], [1, 2, 3, 4], [1, 2, "a"], [1, 2, -1], [1, 2, 0.1], [1, 2, NAN], [149, 2, 5], [0.5, 2, 2], ["a", 1], [1, "a"], [-1, 1], [1e9, 1], [NAN, 1], [1, 0],
+	for note: Variant in [null, [], [1], [1, 2, 3, 4], [1, 2, "a"], [1, 2, -1], [1, 2, 0.1], [1, 2, NAN], [184, 2, 5], [0.5, 2, 2], ["a", 1], [1, "a"], [-1, 1], [1e9, 1], [NAN, 1], [1, 0],
 			[1, 5], [1, 2.5], [1, INF], [0.05, 1], {}]:
 		var bad := good.duplicate(true)
 		bad["noten"].append(note)
 		_check(_read(bad) != "", "Note angenommen: %s" % [note])
+	# Stücke dürfen 185 s lang sein (Tracks.MAX_LENGTH), auch mit gehaltener Note am Schluss
+	for note: Array in [[184, 2], [180, 2, 4]]:
+		var long := good.duplicate(true)
+		long["noten"].append(note)
+		_check(_read(long) == "", "Note abgelehnt: %s (%s)" % [note, _read(long)])
 	# Kaputte Dateien auf der Platte: übergehen, nicht abstürzen
 	var folder := "user://klavier_test"
 	for pair: Array in [["kaputt", "{ \"titel\": "], ["leer", ""], ["liste", "[1, 2]"], ["gut", JSON.stringify(good)]]:
