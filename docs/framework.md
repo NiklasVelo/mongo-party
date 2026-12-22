@@ -34,7 +34,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> [Mutation] -> Intro (7–9 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (4 s) -> Zwischenstand (5 s)
+[Finale-Ansage] -> [Abstimmung] -> [Auslosung] -> [Mutation] -> Intro (7–9 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (4 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
@@ -42,7 +42,7 @@ Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Pa
 Doppeldecker fliegt eine Acht, Ballons schwanken, Konfetti rieselt, die Plattformen wogen,
 die Kamera schwebt und die Bühnenlichter wechseln die Farbe. Unsichtbar wird nicht gerendert.
 
-Nach der letzten Runde entfällt der Zwischenstand: Auf das Ergebnis folgt direkt die
+Nach der letzten Runde entfällt der Zwischenstand: Auf das Ergebnis folgen die Spezialpreise und die
 Siegerehrung, von dort öffnet der Leiter eine neue Lobby.
 
 **Solo oder Team:** Jedes Minispiel legt in seiner `info.tres` fest, ob es solo
@@ -86,6 +86,26 @@ unter `Main/World/Minigame`, also unter demselben Pfad auf allen Rechnern. Dadur
 funktionieren RPCs innerhalb der Minispiel-Szene. Auch der dedizierte Server lädt das
 Minispiel, ohne Bild, und simuliert es.
 
+### Finale, Abstimmung, Spezialpreise, Daumen
+
+- **Finale:** Ab 3 Runden ist die letzte das Finale: eigene Ansage (`ui/finale_splash.gd`, Phase `FINALE`, 5,5 s) und
+  doppelte Punkte (`FINALE_FACTOR`). Battle Pass und Erfolge bekommen die einfachen Punkte (`base` im Rundenergebnis).
+- **Abstimmung:** Vor jeder Runde mit 50 % Chance (`VOTE_CHANCE`) stehen drei zufällige Minispiele zur Wahl (Phase
+  `VOTE`, `ui/vote_screen.gd`), nach denselben Regeln wie die Zufallswahl. 10 s Zeit, umentscheiden geht; haben alle
+  gewählt, geht es sofort weiter. Bei Gleichstand oder ganz ohne Stimmen entscheidet das Los. Passen keine drei
+  Minispiele zur Spielerzahl, gibt es keine Abstimmung. Zum Testen: `--vote an` / `--vote aus`.
+- **Spezialpreise:** bis zu fünf nach der letzten Runde (Phase `AWARDS`, `ui/awards_screen.gd`), Regeln und Texte in
+  `core/awards.gd`. Erst ab 3 gespielten Runden, höchstens einer je Spieler, keiner für den Gesamtsieger, der Letzte bekommt
+  immer einen. Sie geben keine Punkte. Neuer Preis: `TITLES`, `_score`, `_text` und ein Symbol in `ui/award_icon.gd`.
+  Wer gerade im Scheinwerferlicht steht, darf Emotes machen (`GameManager.is_on_award_stage`), sonst niemand.
+- **Gesichter:** Die Karten der Abstimmung zeigen das Gesicht jedes Wählers mit Hut, Maske und Bart (`ui/face_thumbs.gd`).
+- **Daumen:** Bei Ergebnis, Zwischenstand und Siegerehrung bewertet jeder Teilnehmer das Minispiel (`ui/rating_bar.gd`).
+- **Statistik:** Offizielle Server melden Stimmen und Daumen nur als Summe je Minispiel (`/v1/server/votes`,
+  `/v1/server/ratings`), mit zufälligem Schlüssel ohne Bezug zur Runde. Bots ohne Konto zählen nicht. Zu sehen im
+  Admin-Portal unter „Mongo Konten“ (`account_service/src/mongo_konten/mood.py`).
+- **Auslosung Solo/Team:** Solange gelost wird, darf nichts das Ergebnis verraten: Die Team-Überschriften erscheinen erst
+  danach, und ihr Platz bleibt auch bei Solo frei (`ui/team_draw.gd`).
+
 ## Rekorde
 
 Der Server merkt sich je Minispiel den besten Wert aller Zeiten mit Name und Datum. Der
@@ -94,7 +114,7 @@ Ladescreen zeigt ihn vor der Runde, das Ergebnis meldet groß, wenn er gebrochen
 Mit Konten ([`plan-konten.md`](plan-konten.md), Etappe 6) liegen Rekorde und Bestenlisten
 im Konto-Dienst statt in `rekorde.json`: Der Server lädt sie beim ersten Bedarf (`GET /v1/records`), rechnet
 für die sofortige Anzeige lokal und meldet als offizieller Server über die Warteschlange
-(`POST /v1/server/records`); der Dienst entscheidet endgültig. Einträge hängen an Kontonummern, angezeigt
+(`POST /v1/server/records`); der Dienst entscheidet endgültig. Einträge hängen an der Spieler-ID des Kontos, angezeigt
 wird der aktuelle Name (gelöschte Konten: „gelöschter Spieler“). Inoffizielle Server zeigen Rekorde nur an.
 
 | Minispiel | Rekord | getrennt nach |
@@ -235,6 +255,19 @@ wie im Normalfall. Eigener Rekord wie bei jeder Mutation.
 ein Doppelklick ist ein Druck. Der Weg zum Server, die Ratengrenze und die Bots sind dieselben wie im
 Normalfall. Idee von bscjannis (Discord).
 
+**Weitere, je 20 %:**
+
+| Minispiel | Mutation | Was anders ist | Wo |
+|---|---|---|---|
+| Heiße Kartoffel | „Doppelt heiß“ (`doppelt_heiss`) | zwei Kartoffeln; die zweite nur ab 4 Lebenden, niemand trägt zwei | `_spuds` |
+| Bodenlava | „Blackout“ (`blackout`) | Sonne und Himmel aus, nur die Lava leuchtet | `_lights_out` |
+| Lasertag | „Ein Treffer“ (`ein_treffer`) | ein Leben statt drei | `_max_lives` |
+| Rocket Mongos | „Flummi“ (`flummi`) | kleiner Ball, prallt fast ohne Verlust ab | `ball_physics.gd`, `make_bouncy` |
+| Malerei-Arena | „Regen“ (`regen`) | 2 Wolken (ab 9 Spielern 3) waschen Farbe weg | `rain_clouds.gd` |
+| Woolblock | „Falsche Farbe“ (`falsche_farbe`) | Farbwort in anderer Schriftfarbe, es gilt das Wort | `_shown_color` |
+| Mongo-Panzer | „Querschläger“ (`querschlaeger`) | 5 statt 2 Abpraller | `panzer_rules.gd`, `WILD_BOUNCES` |
+| Kissenschlacht | „Orkan“ (`orkan`) | Dauerwind, dreht etwa alle 6 s | `STORM_…`, `_storm_push` |
+
 **Tasten-Duell „Marathon“ (20 %):** Die Runde dauert 90 s statt 20 s (`MARATHON_DURATION`).
 Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist ohnehin eigen.
 
@@ -256,6 +289,10 @@ Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist 
   3D-Rauschen (keine UVs nötig) und Fake-AO knapp über dem Boden. Genutzt in Verstecken,
   Scharfschützen und im Flieger-Gelände.
   Laub (Baumkronen, Hecken, Schilf) wiegt sich im Wind (Vertex-Shader, `wind`).
+- `core/surface_detail.gd` (`SurfaceDetail`): Jedes einfarbige, glatte `StandardMaterial3D` bekommt automatisch eine
+  leicht raue Normal Map und kaum sichtbare Flecken (dreiseitig, ohne UVs; `VisualStyle` ruft es für jedes neue Mesh
+  auf). Glatt bleiben Figuren und Kosmetik, Leuchtendes, Durchsichtiges, Poliertes (`roughness` unter 0,45), Teile unter
+  0,4 m und Materialien mit der Meta `glatt`. In Grafikqualität „Niedrig“ ist es aus.
 - `sky.gdshader`: Himmel mit ziehenden Comic-Wolken und Sonnenscheibe. VisualStyle ersetzt
   jeden ProceduralSky automatisch und übernimmt dessen Farben; bei dunklen Himmeln (Lava)
   werden die Wolken rauchig.
@@ -565,7 +602,7 @@ Ergebnis also immer auf `null`. Szenen-Tests laufen im Host-Modus und hören wei
 Hintergrundmusik für ein Minispiel: `MinigameMusic.play(self, MinigameMusic.RACE)` in `start()`
 (`minigames/shared/minigame_music.gd`, Bus „Musik“). `RACE` läuft in Kartrennen und
 Seifenkistenrennen (Schleife), `JUMP` in Jump and Run und Bodenlava (ohne Schleife), `SUBMARINE` in Leck im U-Boot (Schleife, `-8.9` dB: lauter abgemischt und auf Wunsch 40 % leiser). `SUMO` im Sumo-Ring
-(startet in jedem Durchgang neu, vorher blendet `MinigameMusic.fade_out` die alte Musik aus und es ist kurz still; sie wiederholt sich mit 10 s Pause über den Parameter `repeat_pause`), `SHOWDOWN` in Showdown (läuft über alle Duelle durch, ebenfalls mit 10 s Pause), `LASERTAG` in Lasertag (bewusst gut 10 dB leiser als die anderen, 10 s Pause). `SUMO` und `SHOWDOWN` sind zurzeit abgeschaltet (`MinigameMusic.DISABLED`). Neue Songs nach
+(startet in jedem Durchgang neu, vorher blendet `MinigameMusic.fade_out` die alte Musik aus und es ist kurz still; sie wiederholt sich mit 10 s Pause über den Parameter `repeat_pause`), `SHOWDOWN` in Showdown (läuft über alle Duelle durch, ebenfalls mit 10 s Pause), `LASERTAG` in Lasertag (bewusst gut 10 dB leiser als die anderen, 10 s Pause). `SUMO` und `SHOWDOWN` sind zurzeit abgeschaltet (`MinigameMusic.DISABLED`). `TOURNAMENT` (Ritterturnier), `PIRATES` (Piratenschiffe) und `SPACE` (Schwerkraft-Billard) laufen mit 5 s Pause; sie sind **KI-generiert** und sollen später durch menschengemachte Musik ersetzt werden. KI-Songs heißen immer `ki_*.mp3` (`ls assets/musik/ki_*`). Neue Songs nach
 `assets/musik/`, Herkunft in `assets/musik/QUELLE.txt`; ob ein Song wiederholt wird, steht im `.import` (`loop`).
 
 Gewinnt jemand ein Minispiel, hören alle beim Rundenergebnis `sieg` (`ui/round_overlay.gd`, gilt

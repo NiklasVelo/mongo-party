@@ -13,6 +13,8 @@ extends Minigame
 
 const Rules := preload("res://minigames/woolblock/woolblock_rules.gd")
 
+## Mutation „Falsche Farbe“: Das Farbwort steht in einer anderen Farbe da, es gilt das Wort.
+const WRONG_COLOR := "falsche_farbe"
 const CELL := Rules.CELL
 const BLOCK_THICKNESS := 0.8
 ## Block-Mesh etwas kleiner als der Raster, damit man die Wollblöcke einzeln sieht.
@@ -48,6 +50,7 @@ var _running := false
 var _phase := Phase.WAITING
 var _round := 0
 var _target := -1 # angesagte Farbe (Index in Rules.COLORS)
+var _shown_color := 0 # Schriftfarbe der Ansage (Index in Rules.COLORS), nur mit der Mutation eine andere
 var _countdown := 0.0
 var _countdown_total := 1.0
 var _timer := 0.0
@@ -264,6 +267,10 @@ func _rpc_game_over(winners: Array) -> void:
 func _on_round(round_number: int, seed_value: int, color: int, seconds: float) -> void:
 	_round = round_number
 	_target = color
+	_shown_color = color
+	if has_mutation(WRONG_COLOR):
+		# Aus der Saat der Runde, damit alle dasselbe sehen
+		_shown_color = (color + 1 + absi(seed_value) % (Rules.COLORS.size() - 1)) % Rules.COLORS.size()
 	_countdown = seconds
 	_countdown_total = seconds
 	_phase = Phase.COUNTDOWN
@@ -450,7 +457,7 @@ func _update_hud() -> void:
 	if show_color:
 		var entry: Dictionary = Rules.COLORS[_target]
 		_color_label.text = entry["name"]
-		_color_label.add_theme_color_override("font_color", entry["color"])
+		_color_label.add_theme_color_override("font_color", Rules.COLORS[_shown_color]["color"])
 	_countdown_label.text = str(ceili(_countdown)) if _phase == Phase.COUNTDOWN else ""
 	_status_label.text = "Runde %d   ·   %d von %d übrig" % [maxi(_round, 1), _alive.size(), players.size()]
 	if Rules.tiles_for(_round) > 0 and _target >= 0 and _phase != Phase.OVER:
@@ -468,6 +475,8 @@ func _update_hud() -> void:
 		_hint_label.text = "Stell dich auf die angesagte Farbe, bevor der Countdown abläuft!"
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um die Kamera mit der Maus zu steuern"
+	elif has_mutation(WRONG_COLOR) and _phase == Phase.COUNTDOWN:
+		_hint_label.text = "Es gilt das WORT, nicht die Schriftfarbe!"
 	else:
 		_hint_label.text = ""
 

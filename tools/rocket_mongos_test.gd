@@ -68,7 +68,7 @@ func _test_info() -> void:
 	_check(info != null and info.title == "Rocket Mongos", "nicht angemeldet")
 	if info == null:
 		return
-	_check(info.mutations.is_empty(), "Rocket Mongos hat keine Mutation mehr")
+	_check(info.mutations.size() == 1 and info.mutations[0].id == GameScript.BOUNCY, "genau eine Mutation: Flummi")
 	_check(Arena.GOAL_HEIGHT >= 11.0 and Arena.GOAL_DEPTH >= 6.0, "Tore zu klein")
 	_check(CarPhysics.BOOST_REGEN < 3.2 and CarPhysics.BOOST_REGEN > 2.5, "Boost-Nachfüllen nicht 25–30 %% langsamer")
 	_check(Arena.BIG_PAD_BOOST == 100.0 and Arena.SMALL_PAD_BOOST == 25.0, "Boostfelder verändert")

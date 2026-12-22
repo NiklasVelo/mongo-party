@@ -243,7 +243,7 @@ Minispiel hinzufügen“), damit neue Modi von Anfang an so gebaut werden.
 1. **Einsteiger-Fassung.** Beim ersten Durchgang einer Partie bleibt ein Teil der Regeln weg. Er kommt
    erst später dazu, wenn der Modus in derselben Partie erneut drankommt, oder ab Durchgang 2.
    Beispiele:
-   - Stichfest: Runde 1 ohne Sonderkarten außer Pirat und Skull King
+   - Stichfest: Runde 1 ohne Sonderkarten außer Pirat und Totenkopf-König
    - Küche: die ersten 30 s nur Gerichte ohne Fleisch, die Bewegung der Küche setzt erst danach ein
    - Piraten: Truhen und Goldrausch erst ab der zweiten Minute
    - Fighters: Block und Ducken zählen erst ab dem Viertelfinale
@@ -300,7 +300,7 @@ eigens markiert.
    1. Wertung in der Ansage-Phase in die Hinweiszeile: „Genau getroffen: 10 + 5 je Stich · daneben: −5 je Stich“.
    2. Legende über der Punktliste („Punkte · Name · Stiche/Ansage“) und die Zeile grün, wenn man auf Kurs ist, sonst rot.
    3. Töne für „Du bist dran“, „Stich gewonnen“ und das Rundenende. Bisher gibt es keinen einzigen Ton.
-   - Variante C: Runde 1 nur mit Pirat und Skull King als Sonderkarten.
+   - Variante C: Runde 1 nur mit Pirat und Totenkopf-König als Sonderkarten.
 3. **Piratenschiffe** 🟡
    1. Rolle groß ansagen statt nur „Leinen los!“, z. B. „Du bist STEUERMANN: Fahr in die Schatzbucht (Bojenring)!“ / „Du bist KANONIER: 3× {primary} laden, dann Feuer!“.
    2. Statuszeile „Bucht: +2 Gold/s, solange ihr allein drin seid“, damit man versteht, was „umkämpft“ heißt.

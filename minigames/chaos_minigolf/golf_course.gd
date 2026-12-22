@@ -14,7 +14,7 @@ const HOLE_SPACING := 26.0
 ## Karten: Kennung (Kommandozeile --map) und Name. Die Runde wählt eine Karte per round_seed.
 enum Map { MEADOW, REICHSTAG, CASTLE }
 const MAP_IDS: Array[String] = ["wiese", "reichstag", "schloss"]
-const MAP_NAMES: Array[String] = ["Wiese", "Reichstag", "Bowsers Schloss"]
+const MAP_NAMES: Array[String] = ["Wiese", "Reichstag", "Drachenschloss"]
 ## Namen der Bahnen je Karte (Nummer der Bahn auf der Karte).
 const HOLE_NAMES := [
 	["Windmühle", "Looping", "Lava"],
@@ -25,7 +25,7 @@ const HOLE_NAMES := [
 const ROOF_HOLES := 3
 const INSIDE_X := 1000.0
 const INSIDE_SPACING := 34.0
-## Bowsers Schloss: Bahnen 0–2 draußen (Burggraben, Tor, Hof), 3–5 in den Hallen, alle ab CASTLE_X.
+## Drachenschloss: Bahnen 0–2 draußen (Burggraben, Tor, Hof), 3–5 in den Hallen, alle ab CASTLE_X.
 const CASTLE_X := 2000.0
 const CASTLE_SPACING := 30.0
 
@@ -60,7 +60,7 @@ const LOOP_MIN_SPEED := 6.0
 const LOOP_RADIUS := 1.4
 const LOOP_KEEP := 0.75
 const LOOP_FAIL_TIME := 0.9
-## Stampfblock (Bowsers Schloss): Takt, Höhe oben, ab welcher Höhe er den Ball trifft, Stoß beim Aufschlag.
+## Stampfblock (Drachenschloss): Takt, Höhe oben, ab welcher Höhe er den Ball trifft, Stoß beim Aufschlag.
 const STOMP_PERIOD := 3.0
 const STOMP_UP := 1.6
 const STOMP_HIT := 0.45
@@ -337,7 +337,7 @@ static func _make_reichstag_hole(number: int) -> Dictionary:
 	return h
 
 
-## Bowsers Schloss (finstere Lavaburg): 0–2 draußen (Zugbrücke über den Burggraben, Tor mit Fallgitter,
+## Drachenschloss (finstere Lavaburg): 0–2 draußen (Zugbrücke über den Burggraben, Tor mit Fallgitter,
 ## Lavafluss im Hof), 3–5 in den Hallen (Feuerbalken, Stampfblöcke, Thronsaal). Lava wie auf der Wiese,
 ## das Fallgitter mit der Regel der Windmühle (zeitweise zu, haut zurück). Feuerbalken und Stampfblöcke
 ## halten Abstand zu den Banden, damit sie keinen Ball einklemmen.

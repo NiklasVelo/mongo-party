@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, joining, limits, progress, records, security, shop
+from . import accounts, db, joining, limits, mood, progress, records, security, shop
 from .errors import ApiError
 
 router = APIRouter(prefix="/v1")
@@ -40,6 +40,15 @@ def test_mode(request: Request) -> bool:
     return request.app.state.settings.test_mode
 
 
+def phase_a(request: Request) -> bool:
+    """Übergangsfrist: Login mit Kontonummer, Registrieren ohne Benutzernamen, Namensschutz der Altkonten."""
+    return request.app.state.settings.number_login(db.now())
+
+
+def pepper(request: Request) -> bytes:
+    return request.app.state.pepper
+
+
 class Auth:
     def __init__(self, session: sqlite3.Row, account: sqlite3.Row):
         self.session, self.account = session, account
@@ -59,15 +68,32 @@ AuthDep = Annotated[Auth, Depends(require_auth)]
 # --- Modelle --------------------------------------------------------------------------------
 
 class RegisterIn(BaseModel):
+    username: str | None = Field(default=None, max_length=100)   # fehlt nur bei 3.0-Spielen (Phase A)
     display_name: str = Field(max_length=200)
     password: str = Field(max_length=500)
     device: str = Field(default="", max_length=100)
 
 
 class LoginIn(BaseModel):
-    account_number: str = Field(max_length=40)
+    username: str = Field(default="", max_length=100)
+    account_number: str = Field(default="", max_length=40)       # nur in der Übergangsfrist (Phase A)
     password: str = Field(max_length=500)
     device: str = Field(default="", max_length=100)
+
+
+class RecoverIn(BaseModel):
+    username: str = Field(default="", max_length=100)            # leer: Code allein (Konto ohne Benutzernamen)
+    code: str = Field(max_length=60)
+    new_password: str = Field(max_length=500)
+    device: str = Field(default="", max_length=100)
+
+
+class UsernameIn(BaseModel):
+    username: str = Field(max_length=100)
+
+
+class RecoveryCodeIn(BaseModel):
+    password: str = Field(max_length=500)
 
 
 class PasswordIn(BaseModel):
@@ -91,33 +117,82 @@ def register(body: RegisterIn, request: Request, conn: Conn) -> dict:
     with db.Tx(conn):
         if not test_mode(request):
             limits.check_register(conn, ip)
-        account = accounts.create(conn, body.display_name, body.password)
+        if body.username is None and not phase_a(request):
+            raise ApiError(422, "update_required", "Bitte das Spiel aktualisieren: Konten brauchen jetzt einen Benutzernamen.")
+        account, code = accounts.create(conn, body.display_name, body.password, body.username, pepper(request),
+                                        reservations=phase_a(request))
         limits.log_register(conn, ip)
         token, expires = accounts.new_session(conn, account["id"], body.device)
-    return {**accounts.public(account), "session_token": token, "expires_at": expires}
+    answer = {**accounts.public(account), "session_token": token, "expires_at": expires}
+    if body.username is not None:  # 3.0-Spiele: dort ist die Kontonummer der Code (steht schon in public)
+        answer["recovery_code"] = security.format_code(code)
+    return answer
 
 
 @router.post("/login")
 def login(body: LoginIn, request: Request, conn: Conn) -> dict:
     ip = client_ip(request)
-    number = security.normalize_number(body.account_number) or body.account_number[:40]
+    if body.username.strip():
+        who = "user:" + security.username_key(body.username)[:40]
+        find = lambda: accounts.by_username(conn, body.username)  # noqa: E731
+        wrong = "Benutzername oder Passwort falsch."
+    else:
+        if not phase_a(request):
+            raise ApiError(401, "number_login_ended", "Melde dich mit deinem Benutzernamen an. Benutzernamen vergessen? "
+                           "Nutze „Passwort vergessen“ mit deinem Wiederherstellungscode.")
+        number = security.normalize_number(body.account_number) or body.account_number[:40]
+        who = "acct:" + number
+        find = lambda: accounts.by_number(conn, number)  # noqa: E731
+        wrong = "Kontonummer oder Passwort falsch."
     bremse = not test_mode(request)
     if bremse:
-        limits.check_login(conn, ip, number)
+        limits.check_login(conn, ip, who)
     with db.Tx(conn):
-        account = accounts.login(conn, number, body.password)
+        account = accounts.login(conn, find(), body.password)
         if account is None:
             if bremse:
-                limits.login_failed(conn, ip, number)
+                limits.login_failed(conn, ip, who)
             failed = True
         else:
             failed = False
-            limits.login_ok(conn, ip, number)
+            limits.login_ok(conn, ip, who)
             token, expires = accounts.new_session(conn, account["id"], body.device)
             limits.cleanup(conn)
     if failed:  # erst nach dem COMMIT werfen, sonst wäre der Fehlversuch nicht gezählt
-        raise ApiError(401, "wrong_login", "Kontonummer oder Passwort falsch.")
+        raise ApiError(401, "wrong_login", wrong)
     return {**accounts.public(account), "session_token": token, "expires_at": expires}
+
+
+@router.post("/recover")
+def recover(body: RecoverIn, request: Request, conn: Conn) -> dict:
+    """Passwort vergessen: Benutzername + Wiederherstellungscode + neues Passwort. Ohne Benutzernamen nur für
+    Konten, die noch keinen haben (Code allein). Danach: alle Sitzungen beendet, neuer Code (einmal sichtbar)."""
+    ip = client_ip(request)
+    who = "user:" + security.username_key(body.username)[:40] if body.username.strip() else "code"
+    problem = security.password_problem(body.new_password)
+    if problem:  # vor dem Code prüfen: ein Tippfehler im Passwort soll keinen Fehlversuch kosten
+        raise ApiError(422, "bad_password", problem)
+    bremse = not test_mode(request)
+    target = accounts.by_username(conn, body.username) if body.username.strip() else None
+    if bremse:
+        limits.check_recover(conn, ip, who, target["id"] if target is not None else None)
+    with db.Tx(conn):
+        account = accounts.recovery_account(conn, body.username, body.code, pepper(request))
+        if account is None:
+            if bremse:
+                limits.recover_failed(conn, ip, who, target["id"] if target is not None else None)
+            failed = True
+        else:
+            failed = False
+            code = accounts.recover(conn, account, body.new_password, pepper(request))
+            limits.recover_ok(conn, ip, who, account["id"])
+            conn.execute("UPDATE accounts SET last_login_at = ? WHERE id = ?", (db.now(), account["id"]))
+            token, expires = accounts.new_session(conn, account["id"], body.device)
+            account = accounts.by_id(conn, account["id"])
+    if failed:
+        raise ApiError(401, "wrong_recovery", "Benutzername oder Code falsch.")
+    return {**accounts.public(account), "session_token": token, "expires_at": expires,
+            "recovery_code": security.format_code(code)}
 
 
 @router.post("/logout")
@@ -193,6 +268,31 @@ def shop_buy(body: BuyIn, auth: AuthDep, conn: Conn, rules: RulesDep) -> dict:
         return shop.buy(conn, auth.account["id"], body.item, body.price, rules)
 
 
+@router.get("/me/username-suggestion")
+def username_suggestion(request: Request, auth: AuthDep, conn: Conn) -> dict:
+    return {"username": accounts.suggest_username(conn, auth.account, phase_a(request))}
+
+
+@router.post("/me/username")
+def set_username(body: UsernameIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
+    """Altkonten wählen ihren Benutzernamen genau einmal (Pflichtfenster im Spiel)."""
+    with db.Tx(conn):
+        name = accounts.set_username(conn, auth.account, body.username, phase_a(request))
+        account = accounts.by_id(conn, auth.account["id"])
+    return accounts.public(account) | {"username": name}
+
+
+@router.post("/me/recovery-code")
+def new_recovery_code(body: RecoveryCodeIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
+    """Neuen Wiederherstellungscode erzeugen (Passwort nötig); der alte ist sofort ungültig."""
+    if not security.verify_password(auth.account["pw_hash"], body.password):
+        raise ApiError(403, "wrong_password", "Das Passwort stimmt nicht.")
+    with db.Tx(conn):
+        code = accounts.new_recovery_code(conn, auth.account, pepper(request))
+        account = accounts.by_id(conn, auth.account["id"])
+    return {"recovery_code": security.format_code(code), "recovery_set_at": account["recovery_set_at"]}
+
+
 @router.put("/me/name")
 def set_name(body: NameIn, auth: AuthDep, conn: Conn) -> dict:
     with db.Tx(conn):
@@ -219,6 +319,7 @@ class TicketIn(BaseModel):
 class PresenceIn(BaseModel):
     server: str | None = Field(default=None, max_length=100)
     instance: str = Field(min_length=8, max_length=64)
+    interval: int | None = Field(default=None, ge=2, le=30)     # so oft meldet sich das Spiel (fehlt bis 3.2)
 
 
 class RedeemIn(BaseModel):
@@ -237,8 +338,8 @@ def join_ticket(body: TicketIn, auth: AuthDep, conn: Conn) -> dict:
 @router.post("/presence")
 def presence(body: PresenceIn, auth: AuthDep, conn: Conn) -> dict:
     with db.Tx(conn):
-        joining.beat(conn, auth.account["id"], body.instance, body.server)
-    return {"ok": True, "interval": 30}
+        joining.beat(conn, auth.account["id"], body.instance, body.server, body.interval)
+    return {"ok": True, "interval": joining.BEAT_SECONDS}
 
 
 @router.post("/tickets/redeem")
@@ -250,7 +351,7 @@ def redeem(body: RedeemIn, conn: Conn, rules: RulesDep, x_server_key: Annotated[
         if x_server_key and server is None:
             raise ApiError(403, "bad_server_key", "Unbekannter Server-Schlüssel.")
         answer = joining.redeem(conn, body.ticket, server)
-    account = accounts.by_number(conn, answer["account_number"])
+    account = accounts.by_player_id(conn, answer["player_id"])
     assert account is not None  # eben eingelöst
     data = progress.load(conn, account["id"], rules)
     return {**answer, "equipped": progress.worn(data, rules), "unlocked": data["unlocked"]}
@@ -268,14 +369,20 @@ def require_official(conn: Conn, x_server_key: Annotated[str | None, Header()] =
 OfficialDep = Annotated[sqlite3.Row, Depends(require_official)]
 
 
+# Spieler werden über die Spieler-ID geführt (Feld player_id). Das Feld account_number heißt aus
+# Verträglichkeit mit 3.0-Servern noch so; es enthält seit dem Dienst-Update ebenfalls die Spieler-ID
+# (so liefert sie /tickets/redeem), in der Übergangsfrist hilfsweise noch eine alte Kontonummer.
+
 class RoundPlayer(BaseModel):
     account_number: str = Field(default="", max_length=20)   # "" = Gast (Bot), zählt nur für die Plätze
+    player_id: str = Field(default="", max_length=20)
     place: int = Field(ge=0, le=100)
     points: int = Field(default=0, ge=-1000, le=1000)
 
 
 class MatchPlayer(BaseModel):
     account_number: str = Field(default="", max_length=20)
+    player_id: str = Field(default="", max_length=20)
     total: int = Field(ge=-100000, le=100000)
     played: bool = True
 
@@ -291,13 +398,14 @@ class ResultsIn(BaseModel):
 
 class EventIn(BaseModel):
     event_key: str = Field(min_length=1, max_length=100)
-    account_number: str = Field(max_length=20)
+    account_number: str = Field(default="", max_length=20)
+    player_id: str = Field(default="", max_length=20)
     key: str = Field(max_length=40)
     amount: int = Field(default=1, ge=1, le=100)
 
 
 @router.post("/server/results")
-def server_results(body: ResultsIn, server: OfficialDep, conn: Conn, rules: RulesDep) -> dict:
+def server_results(body: ResultsIn, request: Request, server: OfficialDep, conn: Conn, rules: RulesDep) -> dict:
     """Rundenergebnis oder Partie-Ende. Liefert je Konto {fresh, progress}; zählt je round_key genau einmal."""
     model = RoundPlayer if body.kind == "round" else MatchPlayer
     try:
@@ -308,16 +416,16 @@ def server_results(body: ResultsIn, server: OfficialDep, conn: Conn, rules: Rule
     with db.Tx(conn):
         conn.execute("UPDATE servers SET last_seen_at = ? WHERE id = ?", (db.now(), server["id"]))
         if body.kind == "round":
-            answer = progress.apply_round(conn, server["id"], payload, rules)
+            answer = progress.apply_round(conn, server["id"], payload, rules, phase_a(request))
         else:
-            answer = progress.apply_match(conn, server["id"], payload, rules)
+            answer = progress.apply_match(conn, server["id"], payload, rules, phase_a(request))
     return {"players": answer}
 
 
 @router.post("/server/events")
-def server_events(body: EventIn, server: OfficialDep, conn: Conn, rules: RulesDep) -> dict:
+def server_events(body: EventIn, request: Request, server: OfficialDep, conn: Conn, rules: RulesDep) -> dict:
     with db.Tx(conn):
-        answer = progress.apply_event(conn, server["id"], body.model_dump(), rules)
+        answer = progress.apply_event(conn, server["id"], body.model_dump(), rules, phase_a(request))
     return {"players": answer}
 
 
@@ -325,6 +433,7 @@ def server_events(body: EventIn, server: OfficialDep, conn: Conn, rules: RulesDe
 
 class RecordPlayer(BaseModel):
     account_number: str = Field(default="", max_length=20)   # "" = Gast (nur Testbots), dann zählt name
+    player_id: str = Field(default="", max_length=20)
     name: str = Field(default="", max_length=64)
 
 
@@ -347,19 +456,61 @@ class RecordsIn(BaseModel):
 
 
 @router.post("/server/records")
-def server_records(body: RecordsIn, server: OfficialDep, conn: Conn) -> dict:
+def server_records(body: RecordsIn, request: Request, server: OfficialDep, conn: Conn) -> dict:
     """Rekord-Meldung einer Runde (report_record / report_board). Der Dienst entscheidet endgültig."""
     with db.Tx(conn):
         conn.execute("UPDATE servers SET last_seen_at = ? WHERE id = ?", (db.now(), server["id"]))
         answer: dict = {"key": body.key}
         if body.record:
             answer["record"] = records.submit_record(conn, server["id"], body.key, body.fastest,
-                                                     [e.model_dump() for e in body.record], body.date)
+                                                     [e.model_dump() for e in body.record], body.date,
+                                                     phase_a(request))
         if body.board:
             board_fastest = body.fastest if body.board_fastest is None else body.board_fastest
             answer["board"] = records.submit_board(conn, body.key, board_fastest,
-                                                   [e.model_dump() for e in body.board], body.date)
+                                                   [e.model_dump() for e in body.board], body.date,
+                                                   phase_a(request))
     return answer
+
+
+# --- Anonyme Statistik (Abstimmung und Daumen) ----------------------------------------------------
+
+MinigameId = Annotated[str, Field(pattern="^[a-z0-9_]{1,64}$")]
+MoodKey = Annotated[str, Field(pattern="^[0-9a-f]{32}$")]
+
+
+class VoteOption(BaseModel):
+    minigame: MinigameId
+    title: str = Field(default="", max_length=60)
+    votes: int = Field(ge=0, le=32)
+    won: bool = False
+
+
+class VotesIn(BaseModel):
+    key: MoodKey
+    options: list[VoteOption] = Field(min_length=2, max_length=6)
+
+
+class RatingsIn(BaseModel):
+    key: MoodKey
+    minigame: MinigameId
+    title: str = Field(default="", max_length=60)
+    up: int = Field(ge=0, le=32)
+    down: int = Field(ge=0, le=32)
+
+
+@router.post("/server/votes")
+def server_votes(body: VotesIn, server: OfficialDep, conn: Conn) -> dict:
+    """Ergebnis einer Abstimmung, nur Stimmen je Minispiel (nie wer)."""
+    with db.Tx(conn):
+        return {"counted": mood.add_vote(conn, body.key, [o.model_dump() for o in body.options])}
+
+
+@router.post("/server/ratings")
+def server_ratings(body: RatingsIn, server: OfficialDep, conn: Conn) -> dict:
+    """Daumen einer Runde, nur die Summen."""
+    with db.Tx(conn):
+        return {"counted": mood.add_rating(conn, body.key, body.minigame, body.title, body.up, body.down)}
 
 
 @router.get("/records")
@@ -368,10 +519,10 @@ def get_records(conn: Conn) -> dict:
     return records.all_records(conn)
 
 
-@router.get("/server/worn/{account_number}")
-def server_worn(account_number: str, conn: Conn, rules: RulesDep) -> dict:
+@router.get("/server/worn/{player_id}")
+def server_worn(player_id: str, request: Request, conn: Conn, rules: RulesDep) -> dict:
     """Aktuell Getragenes (jeder Server/Host), z. B. nachdem jemand im Menü umgezogen ist."""
-    account = accounts.by_number(conn, security.normalize_number(account_number) or "")
+    account = accounts.by_ident(conn, player_id, phase_a(request))
     if account is None or account["status"] != "active":
         raise ApiError(404, "unknown_account", "Konto unbekannt.")
     data = progress.load(conn, account["id"], rules)

@@ -9,6 +9,10 @@ const PlayerColors := preload("res://core/player_colors.gd")
 const Teams := preload("res://core/teams.gd")
 const TeamDraw := preload("res://ui/team_draw.gd")
 const MutationSplash := preload("res://ui/mutation_splash.gd")
+const FinaleSplash := preload("res://ui/finale_splash.gd")
+const VoteScreen := preload("res://ui/vote_screen.gd")
+const AwardsScreen := preload("res://ui/awards_screen.gd")
+const RatingBar := preload("res://ui/rating_bar.gd")
 const VictoryScreen := preload("res://ui/victory_screen.gd")
 const Highscores := preload("res://core/highscores.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
@@ -38,6 +42,10 @@ var _load_label: Label
 var _loading_clip: Control = null # Clip und Kurztext im Ladescreen
 var _team_draw: Control = null
 var _mutation_splash: Control = null
+## Bildschirm der Phasen FINALE, VOTE und AWARDS, und zu welcher Phase er gehört
+var _show: Control = null
+var _show_phase := -1
+var _rating_bar: Control = null
 var _victory: Control = null
 var _net_sync_button: Button # nur für den Spielleiter sichtbar (Netz-Sync)
 
@@ -116,6 +124,8 @@ func _refresh() -> void:
 	var info := GameManager.get_current_info()
 	_round_label.text = "Runde %d / %d" % [GameManager.round_index, GameManager.rounds_total] \
 			if GameManager.round_index > 0 else ""
+	if GameManager.is_finale():
+		_round_label.text = "FINALE ×%d" % GameManager.FINALE_FACTOR
 	if info:
 		_round_label.text += " – " + info.title
 	var mutation := GameManager.get_current_mutation()
@@ -134,8 +144,19 @@ func _refresh() -> void:
 	if GameManager.phase != GameManager.Phase.MUTATION and _mutation_splash:
 		_mutation_splash.queue_free()
 		_mutation_splash = null
+	if _show and GameManager.phase != _show_phase:
+		_show.queue_free()
+		_show = null
+	_round_label.modulate = RECORD_COLOR if GameManager.is_finale() else Color.WHITE
 
 	match GameManager.phase:
+		GameManager.Phase.FINALE:
+			_open_show(FinaleSplash)
+		GameManager.Phase.VOTE:
+			_open_show(VoteScreen)
+		GameManager.Phase.AWARDS:
+			_round_label.text = ""
+			_open_show(AwardsScreen)
 		GameManager.Phase.TEAM_DRAW:
 			_panel.visible = false
 			if _team_draw == null:
@@ -178,7 +199,31 @@ func _refresh() -> void:
 				move_child(_victory, _pause_menu.get_index()) # Pausenmenü bleibt oben
 		_:
 			_panel.visible = false
+	_update_rating_bar()
 	_last_phase = GameManager.phase
+
+
+## Bildschirm einer Ansage-Phase einmal aufbauen; das Pausenmenü bleibt darüber.
+func _open_show(script: GDScript) -> void:
+	_panel.visible = false
+	if _show:
+		return
+	_show = script.new()
+	_show_phase = GameManager.phase
+	add_child(_show)
+	move_child(_show, _pause_menu.get_index())
+
+
+func _update_rating_bar() -> void:
+	var wanted := GameManager.can_rate()
+	if wanted and _rating_bar == null:
+		_rating_bar = RatingBar.new()
+		add_child(_rating_bar)
+	elif not wanted and _rating_bar:
+		_rating_bar.queue_free()
+		_rating_bar = null
+	if _rating_bar:
+		move_child(_rating_bar, _pause_menu.get_index())
 
 
 func _show_intro(info: MinigameInfo) -> void:
@@ -186,6 +231,9 @@ func _show_intro(info: MinigameInfo) -> void:
 		return
 	var mode := Teams.versus_text(GameManager.teams) if not GameManager.teams.is_empty() else "Jeder gegen jeden"
 	_set_header(info.title, "Runde %d von %d · %s" % [GameManager.round_index, GameManager.rounds_total, mode])
+	if GameManager.is_finale():
+		_subtitle.text = "FINALE, doppelte Punkte · " + mode
+		_subtitle.modulate = RECORD_COLOR
 	var mutation := GameManager.get_current_mutation()
 	var notes: Array[String] = []
 	var controls := mutation.controls if mutation and mutation.controls != "" else info.controls
@@ -252,6 +300,9 @@ func _update_loading() -> void:
 
 func _show_round_results(info: MinigameInfo) -> void:
 	_set_header("Ergebnis", info.title if info else "")
+	if GameManager.is_finale():
+		_subtitle.text += " · doppelte Punkte!"
+		_subtitle.modulate = RECORD_COLOR
 	_add_record(info)
 	_begin_rows(GameManager.round_results.size())
 	for r: Dictionary in GameManager.round_results:

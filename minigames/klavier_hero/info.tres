@@ -13,6 +13,6 @@ supports_solo = true
 supports_teams = true
 min_players = 1
 max_players = 12
-max_duration = 200.0
+max_duration = 240.0
 record = 1
 record_unit = "Punkte"

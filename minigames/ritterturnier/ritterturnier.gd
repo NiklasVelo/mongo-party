@@ -133,6 +133,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 
 func start() -> void:
+	MinigameMusic.play(self, MinigameMusic.TOURNAMENT, -5.0, 5.0) # 5 dB lauter abgemischt als die Rennmusik
 	if is_server():
 		var order := players.duplicate()
 		order.shuffle()

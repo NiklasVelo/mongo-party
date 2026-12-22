@@ -229,6 +229,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 
 
 func start() -> void:
+	MinigameMusic.play(self, MinigameMusic.PIRATES, -5.0, 5.0) # 5 dB lauter abgemischt als die Rennmusik
 	if _camera and not _bot and is_participant():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_server():

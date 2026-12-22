@@ -16,6 +16,11 @@ static func on_node_added(node: Node) -> void:
 		(func() -> void:
 			if is_instance_valid(node) and node.environment:
 				apply(node.environment)).call_deferred()
+	elif (node is MeshInstance3D or node is MultiMeshInstance3D) and DisplayServer.get_name() != "headless":
+		# Glatte Flächen bekommen feine Struktur; auch hier erst, wenn das Material gesetzt ist
+		(func() -> void:
+			if is_instance_valid(node):
+				SurfaceDetail.on_mesh(node)).call_deferred()
 
 
 static func apply(env: Environment) -> void:

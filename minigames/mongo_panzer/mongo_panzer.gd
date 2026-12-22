@@ -1,6 +1,6 @@
 extends Minigame
 ## Mongo-Panzer: kleine Panzer in einer Arena aus Mauern und Holzkisten, von oben gesehen.
-## Geschosse prallen zweimal von den Wänden ab, beim dritten Wandkontakt sind sie weg. Minen
+## Geschosse prallen zweimal von den Wänden ab (Mutation „Querschläger“: fünfmal), dann sind sie weg. Minen
 ## sprengen alles in der Nähe (auch Kisten). Ein Treffer reicht: Wer getroffen wird, ist für den
 ## Durchgang raus. 3 Durchgänge, Punkte nach Platz wie beim Sumo-Ring plus 1 je Abschuss.
 ## Solo und Team (Teamkameraden treffen sich nicht, die eigenen Geschosse und Minen schon).
@@ -283,6 +283,8 @@ func _build_map(seed_value: int) -> void:
 	for child in _arena_root.get_children():
 		child.queue_free()
 	_rules = Rules.generate(_map_count, seed_value)
+	if has_mutation("querschlaeger"):
+		_rules.max_bounces = Rules.WILD_BOUNCES
 	_crates = Look.build_arena(_arena_root, _rules)
 
 
@@ -895,7 +897,7 @@ func _advance_bullets(delta: float) -> void:
 			_free_bullet_node(bullet)
 			continue
 		var res := _rules.trace(bullet["pos"], bullet["dir"], BULLET_SPEED * delta,
-				Rules.MAX_BOUNCES - int(bullet["bounces"]))
+				_rules.max_bounces - int(bullet["bounces"]))
 		bullet["pos"] = res["pos"]
 		bullet["dir"] = res["dir"]
 		bullet["bounces"] = int(bullet["bounces"]) + int(res["bounces"])
@@ -907,7 +909,7 @@ func _advance_bullets(delta: float) -> void:
 				Sfx.play_at("pieps", res["pos"], -16.0, 10.0, 0.1, 2.2)
 				Look.burst(_effects, res["pos"], Color(1.0, 0.9, 0.6), 5, 2.0, 0.06, 0.2)
 		if res["dead"]:
-			# Dritter Wandkontakt: auf allen Rechnern gleich gerechnet, der Server meldet es trotzdem
+			# Ein Wandkontakt zu viel: auf allen Rechnern gleich gerechnet, der Server meldet es trotzdem
 			if is_server() and bullet_id > 0:
 				_server_end_bullet(bullet_id)
 			else:
@@ -1322,7 +1324,7 @@ func _bot_path_hits(yaw: float) -> float:
 	var start := _muzzle(yaw)
 	if not _rules.line_of_sight(own.global_position, start):
 		return 0.0
-	var res := _rules.trace(start, Rules.dir_of(yaw), 24.0, Rules.MAX_BOUNCES)
+	var res := _rules.trace(start, Rules.dir_of(yaw), 24.0, _rules.max_bounces)
 	var points: Array = res["points"]
 	var travelled := 0.0
 	for k in points.size() - 1:

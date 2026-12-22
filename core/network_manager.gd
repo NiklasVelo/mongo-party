@@ -20,6 +20,8 @@ signal player_registered(id: int)
 signal player_left(id: int, info: Dictionary)
 ## Ein Spieler macht ein Emote (auf allen Instanzen mit Bild).
 signal emote_played(id: int, emote_id: String)
+## Nur Server: Jemand hat ein Emote gemacht (auch auf dem dedizierten Server, zählt für die Spezialpreise).
+signal server_emote_played(id: int)
 
 const DEFAULT_PORT := 7777
 ## Nicht größer als die Farbpalette (PlayerColors), sonst gibt es Farben doppelt.
@@ -50,7 +52,7 @@ var _last_requests: Dictionary = {}
 ## Nur Server: Verbindungen, die zur Anmeldung aufgefordert wurden und sich noch nicht gemeldet
 ## haben (id -> true). Jede darf sich genau einmal anmelden.
 var _pending_logins: Dictionary = {}
-## Nur Server: Kontonummer je Spieler (id -> Nummer, "" = Gast). Steht nicht in players, weil die
+## Nur Server: Konto-Kennung (Spieler-ID) je Spieler (id -> Kennung, "" = Gast). Steht nicht in players, weil die
 ## Mitspieler sie nicht bekommen.
 var _accounts: Dictionary = {}
 ## Nur Client mit Konto: Einmal-Ticket für den nächsten Beitritt (docs/plan-konten.md, Etappe 4).
@@ -97,7 +99,7 @@ func host_game(player_name: String, port: int) -> Error:
 		# Der Host ist selbst Server: Konto direkt übernehmen (inoffiziell, zählt also nichts).
 		PlayerProfiles.set_account_info(1, {"unlocked": Account.progress.get("unlocked", []),
 				"equipped": CosmeticProgress.get_equipped()})
-		_server_register(1, Account.display_name, Account.account_number)
+		_server_register(1, Account.display_name, Account.account_key())
 		Account.set_presence("host:%d" % port)
 	else:
 		_server_register(1, player_name, "") # Testbot als Host (Gast)
@@ -268,7 +270,7 @@ func _rpc_set_color(color: int) -> void:
 
 # --- Server-Logik --------------------------------------------------------------
 
-## account: Kontonummer, "" = Gast.
+## account: Spieler-ID des Kontos, "" = Gast.
 func _server_register(id: int, player_name: String, account: String) -> void:
 	if players.has(id) or _kicked.has(id):
 		return
@@ -489,6 +491,7 @@ func _server_play_emote(id: int, emote_id: String) -> void:
 	if now - int(_emote_times.get(id, -EMOTE_COOLDOWN)) < EMOTE_COOLDOWN - EMOTE_TOLERANCE:
 		return
 	_emote_times[id] = now
+	server_emote_played.emit(id)
 	rpc_all(self, &"_rpc_play_emote", id, emote_id)
 	if not is_dedicated_server():
 		emote_played.emit(id, emote_id)
@@ -582,7 +585,7 @@ func _end_attempt(reason: String, attempt: int) -> void:
 # --- Anmeldung mit Konto (docs/plan-konten.md) -------------------------------------------------
 # Nach der Versionsprüfung fordert der Server jede Verbindung genau einmal zur Anmeldung auf. Der
 # Client schickt ein Einmal-Ticket vom Konto-Dienst; der Server löst es dort ein und bekommt
-# Kontonummer und Anzeigenamen (der Name kommt also nie vom Client).
+# Spieler-ID und Anzeigenamen (der Name kommt also nie vom Client).
 # Gäste ohne Konto (nur Testbots, --bot) melden sich mit Namen an. Ein offizieller Server nimmt sie nur
 # mit --allow-bots auf; inoffizielle Server (Host-Modus, eigene Server) zählen ohnehin nichts.
 
@@ -629,15 +632,31 @@ func _server_account_login(id: int, ticket: String) -> void:
 	if not r.ok:
 		_kick(id, "Anmeldung abgelehnt: " + String(r.message))
 		return
-	var number := String(r.data.get("account_number", ""))
-	if number == "" or _accounts.values().has(number):
+	# Spieler-ID (neuer Dienst); ältere Dienste liefern nur account_number (dort die Kontonummer).
+	var number := String(r.data.get("player_id", r.data.get("account_number", "")))
+	var old: Variant = _accounts.find_key(number)
+	if number == "" or old == 1: # 1 = der Host selbst
 		_kick(id, "Dieses Konto spielt schon auf diesem Server.")
 		return
+	if old != null:
+		_replace_connection(old)
 	PlayerProfiles.set_account_info(id, r.data) # Getragenes und Freigeschaltetes vom Dienst
 	_server_register(id, String(r.data.get("display_name", "")), number)
 
 
-## Nur Server: Kontonummer des Spielers ("" = Gast/Testbot).
+## Nur Server: Dasselbe Konto kommt mit einem gültigen Ticket noch einmal. Der Konto-Dienst gibt es nur heraus,
+## wenn das alte Fenster sich nicht mehr meldet (Absturz) oder dasselbe Fenster neu verbindet. Die alte
+## Verbindung ist also tot; ENet würde das erst nach bis zu 30 s merken.
+func _replace_connection(old: int) -> void:
+	log_info("Spieler %d ersetzt: Konto hat sich neu verbunden" % old)
+	if is_peer_connected(old):
+		_rpc_kicked.rpc_id(old, "Dein Konto hat sich in einem anderen Fenster angemeldet.")
+	(multiplayer as SceneMultiplayer).disconnect_peer(old)
+	_on_peer_disconnected(old) # disconnect_peer löst das Signal nicht aus
+
+
+## Nur Server: Kennung des Kontos ("" = Gast/Testbot). Seit dem Benutzernamen-Login die Spieler-ID,
+## die der Dienst beim Einlösen des Tickets liefert (Feld account_number, aus Verträglichkeit so genannt).
 func get_account(id: int) -> String:
 	return _accounts.get(id, "")
 

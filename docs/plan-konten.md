@@ -1,5 +1,11 @@
 # Plan: Konten statt Spieler-ID (Umbau)
 
+> **Nachtrag (Aris-Auftrag #2644):** Angemeldet wird jetzt mit **Benutzername + Passwort**; die
+> Kontonummer ist nur noch der Wiederherstellungscode der Altkonten, und Server, Ergebnisse, Rekorde und
+> `worn` führen Spieler über eine öffentliche **Spieler-ID**. Was unten über die Kontonummer als Login und
+> Kennung steht, ist damit überholt: siehe
+> [`konzepte/login-benutzername-passwort.md`](konzepte/login-benutzername-passwort.md).
+
 > **Stand:** Architektur-Skizze, mit Josh abgestimmt (2026-12-20). **Noch nichts umgesetzt.**
 > Agents arbeiten die **Etappen** unten in Reihenfolge ab, haken sie ab (`[x]`) und notieren Annahmen.
 > Was hier nicht entschieden ist, steht unter „Offene Punkte“: erst nachfragen, dann bauen.
@@ -146,7 +152,7 @@ Client (mit `Authorization: Bearer <Sitzungs-Token>`, außer Register/Login):
 | POST | `/v1/shop/buy` | `{item, price}` → neuer Münzstand; Preis muss zum Angebot passen (gegen veraltete Anzeige) |
 | GET | `/v1/records` | Rekorde (öffentlich lesbar) |
 | POST | `/v1/join-ticket` | `{server: "host:port"}` → `{ticket, expires_in: 60}`; abgelehnt, wenn eine andere Sitzung anwesend ist |
-| POST | `/v1/presence` | Herzschlag des Clients alle 30 s, solange er mit einem Server verbunden ist; `{server}` oder `null` beim Trennen |
+| POST | `/v1/presence` | Herzschlag des Clients alle 3 s (bis 3.2: 30 s), solange er mit einem Server verbunden ist; `{server, instance, interval}`, `server: null` beim Trennen. Nach drei ausgefallenen Meldungen (9 s) gilt das Konto als weg. Beim Schließen meldet sich das Spiel sofort ab |
 
 Spielserver:
 
@@ -372,7 +378,8 @@ experimentellen Builds die ganze Zeit spielbar. Das Konto-System ist bis dahin n
 - Umgesetzt: Dienst `joining.py` (Tickets 60 s, Anwesenheit je Spielfenster `instance`, offizielle Server
   mit Adressliste statt `--public-address`: `mongo-konten server-neu vps halluzinator.de:7777 …`), Spiel
   `_rpc_register_account(ticket)` in `core/network_manager.gd`, `get_account(id)`. Herzschlag kommt vom Client
-  (`Account.set_presence`). Zweites Fenster: Dienst lehnt das Ticket ab, Server prüft zusätzlich doppelte Konten.
+  (`Account.set_presence`). Zweites Fenster: Dienst lehnt das Ticket ab. Kommt dasselbe Konto mit gültigem Ticket noch einmal (nach einem
+  Absturz), ersetzt der Server die alte, tote Verbindung (`_replace_connection`).
   Übergang: `spieler.json` führt Konten als UID `konto:<Nummer>` (keine Übernahme alter Stände).
   `KONTEN=1 [KONTO_CLIENTS=n] tools/test_run.sh …` startet Testdienst, Server mit `--allow-bots`, Josh mit Testkonto.
 - **Offen (Josh fragen):** Im Spiel werden Namen nach 16 Zeichen gekürzt (`MAX_NAME_LENGTH`), Kontonamen

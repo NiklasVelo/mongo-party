@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from mongo_konten import config, db
+from mongo_konten import config, db, security
 from mongo_konten.app import create_app
 
 
@@ -38,6 +38,19 @@ def client(tmp_path, clock):
 
 @pytest.fixture
 def register(client):
+    """Registrieren wie das neue Spiel: mit Benutzername (Standard: aus dem Anzeigenamen)."""
+    def _register(name="Josh", password="geheim123", username=None, **headers):
+        username = username or security.username_from_display(name)
+        r = client.post("/v1/register", json={"username": username, "display_name": name, "password": password},
+                        headers=headers)
+        assert r.status_code == 200, r.text
+        return r.json()
+    return _register
+
+
+@pytest.fixture
+def register_old(client):
+    """Registrieren wie ein 3.0-Spiel (ohne Benutzernamen, nur in der Übergangsfrist)."""
     def _register(name="Josh", password="geheim123", **headers):
         r = client.post("/v1/register", json={"display_name": name, "password": password}, headers=headers)
         assert r.status_code == 200, r.text

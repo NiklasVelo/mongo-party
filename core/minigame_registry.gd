@@ -97,6 +97,27 @@ static func pick(player_count: int, played: Array[String], include_test: bool, o
 	return candidates.pick_random()
 
 
+## Mehrere verschiedene Minispiele zur Auswahl (Abstimmung), nach denselben Regeln wie pick. Kann weniger als
+## count liefern, wenn nicht genug passen. Reine Lückenfüller (Team-Minispiele ohne passende Teams) sind nie dabei.
+static func pick_several(count: int, player_count: int, played: Array[String], include_test: bool, off: Array) -> Array:
+	_load_all()
+	var taken := off.duplicate()
+	var result: Array = []
+	while result.size() < count:
+		if _fitting(player_count, include_test, taken, true).is_empty():
+			break
+		var info := pick(player_count, played, include_test, taken)
+		result.append(info.id)
+		taken.append(info.id)
+	return result
+
+
+## Passt dieses Minispiel zur Spielerzahl, und ist es eingeschaltet?
+static func fits(info: MinigameInfo, player_count: int, off: Array) -> bool:
+	return player_count >= info.min_players and player_count <= info.max_players and not off.has(info.id) \
+			and not info.is_team_blocked(player_count)
+
+
 ## Gibt es ein eingeschaltetes Minispiel für so viele Spieler?
 static func any_playable(player_count: int, include_test: bool, off: Array) -> bool:
 	return not _fitting(player_count, include_test, off).is_empty()

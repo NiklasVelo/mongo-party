@@ -12,7 +12,7 @@ const LANES := 4
 const MIN_NOTES := 10
 const MAX_NOTES := 2000
 ## So lang darf ein Track höchstens sein (Sekunden, letzte Note).
-const MAX_LENGTH := 150.0
+const MAX_LENGTH := 185.0
 ## Zwei Noten auf derselben Taste brauchen mindestens diesen Abstand (Sekunden).
 const MIN_SAME_LANE := 0.1
 ## Gehaltene Noten sind mindestens so lang (Sekunden).

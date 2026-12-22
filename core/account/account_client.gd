@@ -1,6 +1,10 @@
 extends Node
 ## Konto beim zentralen Konto-Dienst (Autoload „Account“, docs/plan-konten.md).
-## Hält Sitzungs-Token, Kontonummer und Anzeigenamen; spricht den Dienst per HTTPS an.
+## Hält Sitzungs-Token, Benutzername, Spieler-ID und Anzeigenamen; spricht den Dienst per HTTPS an.
+## Anmelden mit Benutzername + Passwort, „Passwort vergessen“ mit dem Wiederherstellungscode
+## (docs/konzepte/login-benutzername-passwort.md). Altkonten aus 3.0 haben noch keinen Benutzernamen
+## (needs_username): ihre alte Kontonummer ist ihr Wiederherstellungscode, sie steht nur bis zur Wahl des
+## Benutzernamens in user://konto.json.
 ##
 ## Standard ist der echte Dienst (DEFAULT_URL); --accounts-url URL nimmt einen anderen (Testdienst
 ## tools/konten_dev.sh). Nur Testbots ohne Konto (--bot ohne --test-account) spielen als Gäste,
@@ -8,13 +12,13 @@ extends Node
 ##
 ## Alle Aufrufe sind asynchron und liefern ein Ergebnis-Dictionary:
 ##   { ok: bool, status: int, data: Dictionary, error: String, message: String (deutsch) }
-##   var r := await Account.login(nummer, passwort)
+##   var r := await Account.login(benutzername, passwort)
 
 const CmdLine := preload("res://core/cmdline.gd")
 
 signal logged_in
 signal logged_out
-## Name, Kontonummer oder must_change_pw haben sich geändert.
+## Name, Benutzername, must_change_pw oder needs_username haben sich geändert.
 signal account_changed
 ## Neuer Fortschritt vom Dienst (/v1/me), Aufbau wie CosmeticStats.normalize.
 signal progress_changed(data: Dictionary)
@@ -22,16 +26,34 @@ signal progress_changed(data: Dictionary)
 const PATH := "user://konto.json"
 ## Der echte Konto-Dienst (docs/plan-konten.md, „Ort und Betrieb“).
 const DEFAULT_URL := "https://konten.halluzinator.de"
-const PRESENCE_INTERVAL := 30.0
+## So oft meldet das Spiel dem Dienst, dass es noch auf einem Server ist. Nach drei ausgefallenen Meldungen
+## (9 s) gilt das Konto als weg, z. B. nach einem Absturz (joining.py, MISSED_BEATS).
+const PRESENCE_INTERVAL := 3
+## Beim Schließen des Spiels: so lange (ms) darf das Abmelden höchstens dauern.
+const GOODBYE_MS := 1500
 const TIMEOUT := 12.0
 const MAX_BODY := 256 * 1024
+## Kosmetik-Cache je Konto (CosmeticProgress), Schlüssel: account_key()
+const COSMETIC_CACHE := "user://kosmetik_konto_%s.json"
 
 var base_url := ""
 var token := ""
+## Benutzername zum Anmelden ("" = Altkonto, das noch keinen gewählt hat). Sieht nur der Spieler selbst.
+var username := ""
+## Öffentliche Spieler-ID (Kennung bei Servern, Ergebnissen, Rekorden). Kein Geheimnis.
+var player_id := ""
+## Altkonto ohne Benutzernamen: Pflichtfenster „Benutzername wählen“ (wie must_change_pw).
+var needs_username := false
+## Alte Kontonummer: nur solange needs_username (sie ist dann der Wiederherstellungscode). Danach leer.
 var account_number := ""
 var account_number_display := ""
 var display_name := ""
 var must_change_pw := false
+## Unix-Zeit, zu der der Wiederherstellungscode erzeugt wurde (0 = unbekannt).
+var recovery_set_at := 0
+## Eben erzeugter Wiederherstellungscode (Registrieren, Wiederherstellen, neu erzeugt). Nur im Speicher,
+## wird einmal angezeigt; der Dienst kennt nur den Hash.
+var last_recovery_code := ""
 var expires_at := 0
 ## Zuletzt vom Dienst geladener Fortschritt ({} = noch keiner)
 var progress: Dictionary = {}
@@ -77,19 +99,79 @@ func is_logged_in() -> bool:
 
 # --- Aufrufe ------------------------------------------------------------------------------------
 
-func register(player_name: String, password: String) -> Dictionary:
+## Kennung fürs Lokale (Kosmetik-Cache, Host-Modus): Spieler-ID, solange unbekannt die alte Nummer.
+func account_key() -> String:
+	return player_id if player_id != "" else account_number
+
+
+func register(user: String, player_name: String, password: String) -> Dictionary:
 	var r := await _request(HTTPClient.METHOD_POST, "/v1/register",
-		{"display_name": player_name, "password": password, "device": OS.get_name()}, false)
+		{"username": user.strip_edges(), "display_name": player_name, "password": password,
+		"device": OS.get_name()}, false)
+	if r.ok:
+		last_recovery_code = String(r.data.get("recovery_code", ""))
+		_take_session(r.data)
+	return r
+
+
+## Eingabe nur aus Ziffern (mit Leerzeichen/Bindestrichen) = alte Kontonummer (Übergangsfrist).
+## Benutzernamen dürfen nicht nur aus Ziffern bestehen, das ist also eindeutig.
+static func looks_like_number(text: String) -> bool:
+	var digits := text.replace(" ", "").replace("-", "").strip_edges()
+	if digits == "":
+		return false
+	for ch in digits:
+		if ch < "0" or ch > "9":
+			return false
+	return true
+
+
+func login(user_or_number: String, password: String) -> Dictionary:
+	var body := {"password": password, "device": OS.get_name()}
+	if looks_like_number(user_or_number):
+		body["account_number"] = user_or_number.strip_edges()
+	else:
+		body["username"] = user_or_number.strip_edges()
+	var r := await _request(HTTPClient.METHOD_POST, "/v1/login", body, false)
 	if r.ok:
 		_take_session(r.data)
 	return r
 
 
-func login(number: String, password: String) -> Dictionary:
-	var r := await _request(HTTPClient.METHOD_POST, "/v1/login",
-		{"account_number": number, "password": password, "device": OS.get_name()}, false)
+## Passwort vergessen: Benutzername (leer = Altkonto ohne Benutzernamen) + Code + neues Passwort.
+## Danach angemeldet, alle anderen Geräte abgemeldet, neuer Code in last_recovery_code.
+func recover(user: String, code: String, new_password: String) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_POST, "/v1/recover",
+		{"username": user.strip_edges(), "code": code.strip_edges(), "new_password": new_password,
+		"device": OS.get_name()}, false)
 	if r.ok:
+		last_recovery_code = String(r.data.get("recovery_code", ""))
 		_take_session(r.data)
+	return r
+
+
+## Altkonten: Vorschlag für den Benutzernamen (aus dem Anzeigenamen, frei). r.data.username
+func username_suggestion() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "/v1/me/username-suggestion")
+
+
+## Altkonten: Benutzernamen einmalig festlegen. Danach verschwindet die alte Nummer aus konto.json.
+func set_username(user: String) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_POST, "/v1/me/username", {"username": user.strip_edges()})
+	if r.ok:
+		_take_account(r.data)
+		_save()
+	return r
+
+
+## Neuen Wiederherstellungscode erzeugen (Passwort nötig); der alte gilt sofort nicht mehr.
+func new_recovery_code(password: String) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_POST, "/v1/me/recovery-code", {"password": password})
+	if r.ok:
+		last_recovery_code = String(r.data.get("recovery_code", ""))
+		recovery_set_at = int(r.data.get("recovery_set_at", recovery_set_at))
+		_save()
+		account_changed.emit()
 	return r
 
 
@@ -164,7 +246,9 @@ func rename(new_name: String) -> Dictionary:
 func delete_account(password: String) -> Dictionary:
 	var r := await _request(HTTPClient.METHOD_DELETE, "/v1/me", {"password": password})
 	if r.ok:
-		account_number = "" # nicht mehr im Anmeldefenster vorschlagen
+		username = "" # nicht mehr im Anmeldefenster vorschlagen
+		player_id = ""
+		account_number = ""
 		account_number_display = ""
 		display_name = ""
 		_forget()
@@ -178,7 +262,7 @@ func join_ticket(addr: String) -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, "/v1/join-ticket", {"server": addr, "instance": instance})
 
 
-## Ab jetzt alle 30 s melden, dass dieses Fenster auf addr spielt ("" = nicht mehr).
+## Ab jetzt alle PRESENCE_INTERVAL Sekunden melden, dass dieses Fenster auf addr spielt ("" = nicht mehr).
 func set_presence(addr: String) -> void:
 	if not enabled() or not is_logged_in():
 		return
@@ -193,11 +277,46 @@ func set_presence(addr: String) -> void:
 
 func _send_presence() -> void:
 	if _presence_server != "" and is_logged_in():
-		_request(HTTPClient.METHOD_POST, "/v1/presence", {"server": _presence_server, "instance": instance})
+		_request(HTTPClient.METHOD_POST, "/v1/presence",
+				{"server": _presence_server, "instance": instance, "interval": PRESENCE_INTERVAL},
+				true, PackedStringArray(), true)
+
+
+## Spiel wird geschlossen: sofort abmelden, damit das Konto gleich wieder frei ist. HTTPRequest braucht dafür
+## weitere Bilder, die es nicht mehr gibt; deshalb hier von Hand und kurz blockierend. Klappt es nicht, läuft
+## die Frist des Dienstes ab.
+func _exit_tree() -> void:
+	if _presence_server == "" or not is_logged_in():
+		return
+	_presence_server = ""
+	var secure := base_url.begins_with("https://")
+	var host := base_url.get_slice("://", 1).get_slice("/", 0)
+	var port := -1
+	if host.contains(":"):
+		port = host.get_slice(":", 1).to_int()
+		host = host.get_slice(":", 0)
+	var http := HTTPClient.new()
+	if http.connect_to_host(host, port, TLSOptions.client() if secure else null) != OK:
+		return
+	var until := Time.get_ticks_msec() + GOODBYE_MS
+	var sent := false
+	while Time.get_ticks_msec() < until:
+		http.poll()
+		var status := http.get_status()
+		if status == HTTPClient.STATUS_CONNECTED and not sent:
+			sent = true
+			http.request(HTTPClient.METHOD_POST, "/v1/presence",
+					["Content-Type: application/json", "Authorization: Bearer " + token],
+					JSON.stringify({"server": null, "instance": instance}))
+		elif http.has_response() or not status in [HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING,
+				HTTPClient.STATUS_CONNECTED, HTTPClient.STATUS_REQUESTING]:
+			break # angekommen oder gescheitert
+		OS.delay_msec(5)
+	http.close()
 
 
 ## Nur Server: Ticket eines Spielers einlösen. Offizielle Server schicken ihren Schlüssel mit.
-## r.data: account_number, display_name, official_server
+## r.data: player_id (auch im Feld account_number, für 3.0-Dienste), display_name, official_server
 func redeem_ticket(ticket: String) -> Dictionary:
 	var extra := PackedStringArray()
 	if _server_key != "":
@@ -210,7 +329,7 @@ func is_official_server() -> bool:
 
 
 ## Nur offizieller Server: Rundenergebnis, Partie-Ende (path "/v1/server/results") oder Ereignis
-## ("/v1/server/events") melden. r.data.players: { Kontonummer: { fresh, progress } }
+## ("/v1/server/events") melden. r.data.players: { Spieler-ID: { fresh, progress } }
 func report(path: String, body: Dictionary) -> Dictionary:
 	if _server_key == "":
 		return _fail(0, "not_official", "Kein offizieller Server.")
@@ -223,8 +342,8 @@ func fetch_records() -> Dictionary:
 
 
 ## Nur Server: was das Konto gerade trägt (nachdem es im Menü umgezogen ist). r.data.equipped, r.data.unlocked
-func fetch_worn(number: String) -> Dictionary:
-	return await _request(HTTPClient.METHOD_GET, "/v1/server/worn/" + number.uri_encode(), null, false)
+func fetch_worn(player: String) -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "/v1/server/worn/" + player.uri_encode(), null, false)
 
 
 func _read_server_key() -> void:
@@ -244,11 +363,12 @@ func _allowed_url(url: String) -> bool:
 
 
 func _request(method: int, path: String, body: Variant = null, with_auth := true,
-		extra_headers := PackedStringArray()) -> Dictionary:
+		extra_headers := PackedStringArray(), in_thread := false) -> Dictionary:
 	if not enabled():
 		return _fail(0, "disabled", "Konten sind nicht eingeschaltet.")
 	var http := HTTPRequest.new()
 	http.timeout = TIMEOUT
+	http.use_threads = in_thread # Herzschlag läuft mitten im Spiel: Verbindungsaufbau nicht im Hauptthread
 	http.body_size_limit = MAX_BODY
 	add_child(http)
 	var headers := PackedStringArray(["Accept: application/json"])
@@ -294,11 +414,41 @@ func _take_session(data: Dictionary) -> void:
 
 
 func _take_account(data: Dictionary) -> void:
-	account_number = String(data.get("account_number", account_number))
-	account_number_display = String(data.get("account_number_display", account_number_display))
+	var old_key := account_key()
+	if data.has("username"):
+		username = String(data["username"]) if data["username"] != null else ""
+	if data.get("player_id") != null:
+		player_id = String(data["player_id"])
+	if data.has("needs_username"):
+		needs_username = bool(data["needs_username"])
+	if data.get("recovery_set_at") != null:
+		recovery_set_at = int(data["recovery_set_at"])
+	if username != "":
+		# Mit Benutzername braucht es die alte Nummer nicht mehr (sie ist nur noch Code, kein Login).
+		account_number = ""
+		account_number_display = ""
+	else:
+		account_number = String(data.get("account_number", account_number))
+		account_number_display = String(data.get("account_number_display", account_number_display))
 	display_name = String(data.get("display_name", display_name))
 	must_change_pw = bool(data.get("must_change_pw", must_change_pw))
+	_move_cosmetic_cache(old_key, account_key())
 	account_changed.emit()
+
+
+## Kosmetik-Cache vom Dateinamen mit der alten Nummer auf die Spieler-ID umziehen: die Nummer ist jetzt
+## Wiederherstellungscode und soll nicht im Dateinamen stehen.
+func _move_cosmetic_cache(old_key: String, new_key: String) -> void:
+	if not _persist or old_key == new_key or old_key == "" or new_key == "":
+		return
+	var old_path := COSMETIC_CACHE % old_key.validate_filename()
+	if not FileAccess.file_exists(old_path):
+		return
+	var new_path := COSMETIC_CACHE % new_key.validate_filename()
+	if FileAccess.file_exists(new_path):
+		DirAccess.remove_absolute(old_path)
+	else:
+		DirAccess.rename_absolute(old_path, new_path)
 
 
 func _forget() -> void:
@@ -306,6 +456,8 @@ func _forget() -> void:
 	token = ""
 	expires_at = 0
 	must_change_pw = false
+	needs_username = false
+	last_recovery_code = ""
 	progress = {}
 	if not _persist:
 		if was_logged_in:
@@ -325,11 +477,15 @@ func _save() -> void:
 	if not _persist:
 		return
 	var all := _read_file()
-	all[base_url] = {
-		"token": token, "expires_at": expires_at, "account_number": account_number,
-		"account_number_display": account_number_display, "display_name": display_name,
-		"must_change_pw": must_change_pw,
+	var entry := {
+		"token": token, "expires_at": expires_at, "username": username, "player_id": player_id,
+		"display_name": display_name, "must_change_pw": must_change_pw, "needs_username": needs_username,
+		"recovery_set_at": recovery_set_at,
 	}
+	if username == "" and account_number != "": # Altkonto bis zur Wahl des Benutzernamens
+		entry["account_number"] = account_number
+		entry["account_number_display"] = account_number_display
+	all[base_url] = entry
 	var file := FileAccess.open(PATH, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(all, "\t"))
@@ -341,10 +497,15 @@ func _load() -> void:
 		return
 	token = String(entry.get("token", ""))
 	expires_at = int(entry.get("expires_at", 0))
+	username = String(entry.get("username", ""))
+	player_id = String(entry.get("player_id", ""))
 	account_number = String(entry.get("account_number", ""))
 	account_number_display = String(entry.get("account_number_display", ""))
 	display_name = String(entry.get("display_name", ""))
 	must_change_pw = bool(entry.get("must_change_pw", false))
+	recovery_set_at = int(entry.get("recovery_set_at", 0))
+	# Altstand (3.0) hat das Feld nicht: ohne Benutzernamen gilt er als nötig.
+	needs_username = bool(entry.get("needs_username", username == ""))
 	if not is_logged_in():
 		token = ""
 

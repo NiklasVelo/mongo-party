@@ -9,6 +9,10 @@ extends Minigame
 const Teams := preload("res://core/teams.gd")
 const FloorShader := preload("res://minigames/malerei/floor.gdshader")
 
+const RainClouds := preload("res://minigames/malerei/rain_clouds.gd")
+## Mutation „Regen“: Wolken waschen Farbe weg (rain_clouds.gd)
+const RAIN := "regen"
+
 const GAME_TIME := 38.0
 ## Felder je Seite; ab 9 Spielern ist die Arena größer, damit jeder gleich viel Platz hat.
 const TILES := 30
@@ -50,6 +54,7 @@ var _size := TILES
 var _half := TILES * TILE_SIZE / 2.0
 var _tiles := PackedInt32Array()
 var _paintable := 0
+var _rain: RainClouds = null
 ## Gruppen: Solo = Index in players, Team = Team-Index
 var _group_colors: Array[Color] = []
 
@@ -98,6 +103,13 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_tiles.fill(FREE)
 	_build_arena()
 	_paintable = _tiles.count(FREE)
+	if has_mutation(RAIN):
+		var seed_value := 77
+		for id in p_players:
+			seed_value = (seed_value * 31 + id) % 2147483647
+		_rain = RainClouds.new()
+		_effects.add_child(_rain)
+		_rain.setup(3 if _size > TILES else 2, _half, seed_value, not NetworkManager.is_dedicated_server())
 	# Item schon jetzt anlegen (Materialien beim Laden, nicht mitten im Spiel)
 	_item_node = _build_item()
 	_item_node.visible = false
@@ -154,6 +166,8 @@ func _process(delta: float) -> void:
 		_time_left = maxf(0.0, _time_left - delta)
 		Sfx.countdown(_time_left + delta, _time_left, self)
 	_bomb_cooldown = maxf(0.0, _bomb_cooldown - delta)
+	if _rain:
+		_rain.move(GAME_TIME - _time_left)
 	if _item_node and _item_node.visible:
 		var t := Time.get_ticks_msec() / 1000.0
 		var spin: Node3D = _item_node.get_node("Spin")
@@ -189,7 +203,7 @@ func _group_of(id: int) -> int:
 	return get_team_of(id) if is_team_mode() else players.find(id)
 
 
-## Server: alle Felder im Kreis färben.
+## Server: alle Felder im Kreis färben (group FREE = Farbe abwaschen).
 func _paint_circle(center: Vector3, radius: float, group: int) -> void:
 	var r := ceili(radius / TILE_SIZE)
 	var c := _tile_index(center.x, center.z)
@@ -240,6 +254,9 @@ func _server_tick(delta: float) -> void:
 			# Nur wer am Boden ist, malt (Springen = kurz keine Spur)
 			if avatar and avatar.global_position.y < 0.25 and _group_of(id) >= 0:
 				_paint_circle(avatar.global_position, BRUSH, _group_of(id))
+		if _rain:
+			for i in _rain.count():
+				_paint_circle(_rain.center(i, GAME_TIME - _time_left), RainClouds.RADIUS, FREE)
 	_send_timer -= delta
 	if _send_timer <= 0.0 and not _dirty.is_empty():
 		_send_timer = SEND_INTERVAL

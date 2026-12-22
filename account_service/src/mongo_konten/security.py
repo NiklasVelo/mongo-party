@@ -1,7 +1,9 @@
-"""Passwörter, Tokens, Kontonummern, Anzeigenamen."""
+"""Passwörter, Tokens, Kontonummern, Benutzernamen, Wiederherstellungscodes, Anzeigenamen."""
 from __future__ import annotations
 
 import hashlib
+import hmac
+import re
 import secrets
 import unicodedata
 
@@ -80,3 +82,99 @@ def name_problem(name: str) -> str | None:
     if len(name) > NAME_MAX:
         return f"Der Name darf höchstens {NAME_MAX} Zeichen haben."
     return None
+
+
+# --- Benutzernamen (Login) -------------------------------------------------------------------
+
+USERNAME_MIN = 3
+USERNAME_MAX = 20
+_USERNAME_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|[_.-](?=[A-Za-z0-9]))*[_.-]?")
+_PUNCT = "_.-"
+# Nicht frei wählbar (der Admin kann sie trotzdem vergeben). Verglichen wird ohne _ . -
+RESERVED = {
+    "admin", "administrator", "root", "system", "server", "support", "mod", "moderator", "mongo",
+    "mongoparty", "konto", "konten", "gast", "guest", "bot", "test", "null", "none", "geloescht",
+    "gelöscht", "deleted",
+}
+
+
+def username_key(name: str) -> str:
+    """Vergleichsschlüssel: ohne Groß/Klein (Benutzernamen sind reines ASCII)."""
+    return name.strip().lower()
+
+
+def username_problem(name: str, admin: bool = False) -> str | None:
+    """Deutscher Fehlertext oder None. admin=True erlaubt reservierte Namen."""
+    if len(name) < USERNAME_MIN:
+        return f"Der Benutzername braucht mindestens {USERNAME_MIN} Zeichen."
+    if len(name) > USERNAME_MAX:
+        return f"Der Benutzername darf höchstens {USERNAME_MAX} Zeichen haben."
+    if not name.isascii() or any(not (ch.isalnum() or ch in _PUNCT) for ch in name):
+        return "Im Benutzernamen gehen nur Buchstaben a–z, Ziffern und _ . - (keine Umlaute, keine Leerzeichen)."
+    if not name[0].isalnum():
+        return "Der Benutzername muss mit einem Buchstaben oder einer Ziffer beginnen."
+    if not _USERNAME_RE.fullmatch(name):
+        return "Im Benutzernamen dürfen _ . - nicht direkt hintereinander stehen."
+    if name.isdigit():
+        return "Der Benutzername darf nicht nur aus Ziffern bestehen."
+    if not admin and "".join(ch for ch in name.lower() if ch not in _PUNCT) in RESERVED:
+        return "Dieser Benutzername ist reserviert."
+    return None
+
+
+_TRANSLIT = {"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss", " ": "_"}
+
+
+def username_from_display(display: str) -> str:
+    """Vorschlag aus dem Anzeigenamen: Umlaute umschreiben, Leerzeichen → _, Rest der Regeln erzwingen.
+    Kann kürzer als USERNAME_MIN sein (Aufrufer ergänzt dann)."""
+    text = "".join(_TRANSLIT.get(ch, ch) for ch in display)
+    text = unicodedata.normalize("NFKD", text)
+    out = ""
+    for ch in text:
+        if not ch.isascii() or not (ch.isalnum() or ch in _PUNCT):
+            continue
+        if ch in _PUNCT and (not out or out[-1] in _PUNCT):
+            continue
+        out += ch
+    return out[:USERNAME_MAX].rstrip(_PUNCT)
+
+
+# --- Wiederherstellungscode ------------------------------------------------------------------
+
+CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford-Base32 (ohne I, L, O, U)
+CODE_LENGTH = 16                                      # 80 Bit
+_CODE_FIX = {"O": "0", "I": "1", "L": "1"}
+
+
+def new_recovery_code() -> str:
+    """Neuer Code, normalisiert (16 Zeichen). Anzeige mit format_code."""
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+
+
+def normalize_code(raw: str) -> str | None:
+    """Eingabe → normalisierter Code oder None. Alte Codes (= Kontonummern, 16 Ziffern) bleiben gültig."""
+    text = "".join(ch for ch in raw if ch not in " -\t").upper()
+    if len(text) != CODE_LENGTH:
+        return None
+    if text.isdigit():
+        return normalize_number(text)
+    text = "".join(_CODE_FIX.get(ch, ch) for ch in text)
+    return text if all(ch in CODE_ALPHABET for ch in text) else None
+
+
+def format_code(code: str) -> str:
+    """Neue Codes in 4er-Gruppen mit Bindestrich, alte (Ziffern) wie die Kontonummer mit Leerzeichen."""
+    if code.isdigit():
+        return format_number(code)
+    return "-".join(code[i:i + 4] for i in range(0, len(code), 4))
+
+
+def recovery_lookup(pepper: bytes, code: str) -> str:
+    """Suchschlüssel für Konten ohne Benutzernamen (Wiederherstellung mit dem Code allein)."""
+    return hmac.new(pepper, code.encode(), hashlib.sha256).hexdigest()
+
+
+def new_player_id() -> str:
+    """Öffentliche Spieler-ID: 16 Hex-Zeichen (64 Bit Zufall). Kein Geheimnis, erlaubt nichts."""
+    return secrets.token_hex(8)

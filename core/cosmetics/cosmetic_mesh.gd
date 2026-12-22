@@ -104,6 +104,7 @@ static func _add_pieces(root: Node3D, pieces: Array) -> void:
 		root.add_child(holder)
 		# Jede Figur braucht eigene Materialien: Character.set_ghost() ändert sie.
 		var mat := StandardMaterial3D.new()
+		mat.set_meta(&"glatt", true) # wie die Figur (SurfaceDetail)
 		mat.vertex_color_use_as_albedo = true
 		mat.roughness = 0.75
 		_add_mesh(holder, piece["mesh"], mat)

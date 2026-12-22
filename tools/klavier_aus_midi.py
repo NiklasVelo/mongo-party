@@ -7,7 +7,7 @@
 
 Optionen:
   --spur N            Melodie aus Spur N (siehe --liste); sonst immer der höchste Ton aller Spuren
-  --schwierigkeit S   leicht, mittel (Standard) oder schwer: wie dicht die Noten kommen dürfen
+  --mindestabstand S  Sekunden zwischen zwei Anschlägen (Standard 0.16); schneller Gespieltes ist nur zu hören
   --titel, --komponist, --lizenz, --quelle   kommen in die Notendatei
   --versatz SEK       Aufnahme später (positiv) oder früher (negativ) starten als die MIDI-Datei
 
@@ -26,93 +26,18 @@ import struct
 import subprocess
 import sys
 
+sys.dont_write_bytecode = True
+import klavier_karte
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / "assets/klavier"
 R = 44100
-LANES = 4
-## Mindestabstand zweier Anschläge in Sekunden
-MIN_GAP = {"leicht": 0.38, "mittel": 0.2, "schwer": 0.13}
 
 
-## Ab dieser Tondauer (Sekunden) ist eine Note zu halten; der letzte Rest davon fällt weg, damit
-## man vor der nächsten Note Zeit zum Loslassen hat.
-MIN_HOLD = {"leicht": 0.7, "mittel": 0.6, "schwer": 0.5}
-HOLD_CUT = 0.15
-## So lange (Sekunden) kommen am Anfang nur Viertel, danach auch Achtel.
-EASY_TIME = 20.0
-
-
-# --- Töne auf die vier Tasten verteilen ---------------------------------------------
-
-def thin(notes, min_gap):
-    """notes: [(Sekunde, Beat, Tonhöhe, Dauer)] nach Zeit. Zu dichte Töne fallen weg, betonte bleiben."""
-    def strength(beat):
-        near = lambda step: abs(beat / step - round(beat / step)) * step < 0.04
-        return 2 if near(1) else 1 if near(0.5) else 0
-    kept = []
-    for note in notes:
-        if not kept or note[0] - kept[-1][0] >= min_gap - 0.002:
-            kept.append(note)
-        elif strength(note[1]) > strength(kept[-1][1]) and \
-                (len(kept) < 2 or note[0] - kept[-2][0] >= min_gap - 0.002):
-            kept[-1] = note
-    return kept
-
-
-def lanes(notes):
-    """Höherer Ton = weiter rechts, gemessen an den Tönen kurz davor und danach. [[Sekunde, Taste 1..4]]"""
-    out, last_pitch, last_lane = [], None, None
-    for i, (time, _beat, pitch, _dur) in enumerate(notes):
-        around = sorted({n[2] for n in notes[max(0, i - 5):i + 6]})
-        rank = around.index(pitch)
-        if len(around) >= LANES:
-            lane = round(rank * (LANES - 1) / (len(around) - 1))
-        else:
-            lane = (LANES - len(around)) // 2 + rank
-        if pitch == last_pitch:
-            lane = last_lane
-        elif last_lane is not None and (lane - last_lane) * (pitch - last_pitch) <= 0:
-            lane = last_lane + (1 if pitch > last_pitch else -1)
-            if not 0 <= lane < LANES: # am Rand: etwas zurück, damit es eine andere Taste ist
-                lane = 1 if lane < 0 else LANES - 2
-        out.append([round(time, 3), lane + 1])
-        last_pitch, last_lane = pitch, lane
-    return out
-
-
-def near_beat(beat, step):
-    return abs(beat / step - round(beat / step)) * step < 0.04
-
-
-def get_harder(notes, quarter, every_note=False):
-    """Die ersten EASY_TIME Sekunden nur Viertel, danach Achtel (every_note: danach alle Noten).
-    quarter: so viele Beats sind ein Viertel."""
-    if sum(near_beat(n[1], quarter / 4) for n in notes) < 0.8 * len(notes):
-        print("Nicht genau im Takt eingespielt: Der leichte Anfang (nur Viertel) entfällt.")
-        return notes
-    kept = [n for n in notes if (every_note and n[0] >= EASY_TIME)
-            or near_beat(n[1], quarter if n[0] < EASY_TIME else quarter / 2)]
-    return kept if len(kept) >= 10 else notes
-
-
-def make_chart(notes, level, double_step=1.0, min_gap=None, quarter=1.0, every_note=False):
-    """Aus Tönen [(Sekunde, Beat, Tonhöhe, Dauer)] die Noten eines Stücks: [[Sekunde, Taste]] oder
-    [[Sekunde, Taste, Haltedauer]]. Es wird immer schwerer (get_harder). Lange Töne sind zu halten; im
-    letzten Viertel des Stücks kommt alle double_step Beats ein Doppelgriff."""
-    notes = thin(get_harder(notes, quarter, every_note), min_gap or MIN_GAP[level])
-    chart = lanes(notes)
-    start, end = notes[0][0], notes[-1][0]
-    doubles = []
-    for i, (time, beat, _pitch, dur) in enumerate(notes):
-        following = notes[i + 1][0] - time if i + 1 < len(notes) else dur
-        hold = round(min(dur, following) - HOLD_CUT, 3)
-        if min(dur, following) >= MIN_HOLD[level] - 0.002:
-            chart[i].append(hold)
-        if time >= start + 0.75 * (end - start) and near_beat(beat, double_step):
-            # Zwei Tasten weiter, also eine mit jeder Hand: D+J oder F+K
-            partner = chart[i][1] + (2 if chart[i][1] <= 2 else -2)
-            doubles.append([chart[i][0], partner] + chart[i][2:])
-    return sorted(chart + doubles)
+def make_chart(notes, min_gap=None):
+    """Aus Tönen [(Sekunde, Beat, Tonhöhe, Dauer, Tasten 1..3)] die Noten eines Stücks: jeder Melodieton im Rhythmus des
+    Originals. Nur was schneller als min_gap Sekunden kommt, wird ausgedünnt (klavier_karte.py)."""
+    return klavier_karte.make_full_chart(notes, gap=min_gap or klavier_karte.FULL_GAP)
 
 
 # --- Klavierton -----------------------------------------------------------------------
@@ -289,7 +214,7 @@ def main():
     parser.add_argument("--spur", type=int)
     parser.add_argument("--ton", action="store_true")
     parser.add_argument("--musik", type=pathlib.Path)
-    parser.add_argument("--schwierigkeit", choices=MIN_GAP, default="mittel")
+    parser.add_argument("--mindestabstand", type=float)
     parser.add_argument("--versatz", type=float, default=0.0)
     parser.add_argument("--titel")
     for key in ("komponist", "lizenz", "quelle"):
@@ -339,12 +264,15 @@ def main():
         melody.append(note)
     if len(melody) < 10:
         sys.exit("Zu wenig Noten für einen Track (siehe --liste und --spur).")
-    chart = make_chart([(to_sec(n[0]), n[0] / division, n[2], to_sec(n[0] + n[1]) - to_sec(n[0])) for n in melody],
-                       args.schwierigkeit)
+    # Akkorde: ab drei Tönen zugleich zwei Tasten, ab sechs drei
+    size = lambda tick: sum(abs(n[0] - tick) < division / 16 for n in pool)
+    keys = lambda n: 3 if size(n[0]) >= 6 else 2 if size(n[0]) >= 3 else 1
+    chart = make_chart([(to_sec(n[0]), n[0] / division, n[2], to_sec(n[0] + n[1]) - to_sec(n[0]), keys(n))
+                        for n in melody], args.mindestabstand)
     chosen = set(melody)
     sound = lambda notes: [(to_sec(t), to_sec(t + d) - to_sec(t), p, 0.3 + 0.7 * v) for t, d, p, v, _c, _i in notes]
     meta = {"titel": args.titel or args.ordner.replace("_", " ").title(), "komponist": args.komponist,
-            "lizenz": args.lizenz, "quelle": args.quelle, "schwierigkeit": args.schwierigkeit}
+            "lizenz": args.lizenz, "quelle": args.quelle, "schwierigkeit": klavier_karte.level_of(chart)}
     write_track(args.ordner, meta, chart, sound(melody), sound([n for n in every if n not in chosen]),
                 args.musik, args.versatz)
     print("Jetzt prüfen: python3 tools/klavier_pruefen.py")

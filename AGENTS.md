@@ -75,6 +75,7 @@ automatisch ein Release** an alle Spieler.
 - Solo/Team pro Minispiel in `info.tres` (`supports_solo`, `supports_teams`). Teams nur exakt
   gleich groß (2–4 Teams, je ≥ 2 Spieler); bei 1–3, 5, 7, 11 Spielern immer solo (außer mit `uneven_teams`).
 - Punkte 10/7/5/3/2/1/0, ab 9 Spielern 15/12/10/8/6/5/4/3/2/1/0; Gleichstand teilt den besseren Platz.
+  Letzte Runde (ab 3 Runden) = Finale, doppelte Punkte. Vor jeder Runde 50 % Chance auf eine Abstimmung zwischen 3 Minispielen (10 s).
 - Intro/Ergebnis/Zwischenstand laufen automatisch weiter; Ergebnis 4 s, Zwischenstand/Endstand je 5 s.
 - Fragen der Wissensabfrage: `assets/fragen/wissensabfrage.json`. **Format stabil halten**
   (der Nutzer füllt sie per KI auf).
@@ -99,6 +100,7 @@ automatisch ein Release** an alle Spieler.
 | Netzwerk, Lobby-Zustand | `core/network_manager.gd` (Autoload `NetworkManager`) |
 | Rundenablauf, Punkte, Phasen | `core/game_manager.gd` (Autoload `GameManager`) |
 | Minispiel-Basisklasse | `core/minigame.gd` (`Minigame`) |
+| Finale, Abstimmung, Spezialpreise, Daumen | `core/game_manager.gd`, `core/awards.gd`, `ui/finale_splash.gd`, `ui/vote_screen.gd`, `ui/awards_screen.gd`, `ui/rating_bar.gd` ([`docs/framework.md`](docs/framework.md), „Finale, Abstimmung …“) |
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
 | Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (`docs/framework.md`, „Rekorde“) |
 | Konten, Erfolge und Freischaltungen | Konto-Dienst `account_service/`, Client `core/account/` (Autoload `Account`), Zählen `core/player_profiles.gd` (Autoload `PlayerProfiles`) ([`docs/kosmetik.md`](docs/kosmetik.md), „Konto und Fortschritt“) |

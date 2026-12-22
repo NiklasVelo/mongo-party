@@ -142,7 +142,7 @@ func _test_roll() -> void:
 	settings["off"] = ["*"]
 	_check(ModeSettings.roll_mutation(settings, info, 1, 0.0) == null, "Mutation trotz Hauptschalter")
 	settings["off"] = []
-	_check(ModeSettings.roll_mutation(settings, MinigameRegistry.get_info("malerei"), 4, 0.0) == null,
+	_check(ModeSettings.roll_mutation(settings, MinigameRegistry.get_info("plattform_fallen"), 4, 0.0) == null,
 			"Mutation ohne Anmeldung")
 	# Zwei Mutationen mit zusammen mehr als 100 % teilen sich die 100 %
 	var double := MinigameInfo.new()

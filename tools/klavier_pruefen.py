@@ -17,7 +17,7 @@ FOLDER = pathlib.Path(__file__).resolve().parent.parent / "assets/klavier"
 LEVELS = ("leicht", "mittel", "schwer")
 TYPES = (".ogg", ".mp3", ".wav")
 KEYS = {"titel", "komponist", "lizenz", "quelle", "schwierigkeit", "musik", "melodie", "versatz", "bpm", "noten"}
-MAX_LENGTH = 150
+MAX_LENGTH = 185
 MIN_HOLD = 0.3
 
 
@@ -108,8 +108,8 @@ def check(folder):
     if errors or not clean:
         return errors[:12], hints, ""
     length = max(time + hold for time, _lane, hold in clean)
-    if not 45 <= length <= 90:
-        hints.append(f"{length:.0f} s lang; am besten sind 45 bis 90")
+    if not 45 <= length <= 180:
+        hints.append(f"{length:.0f} s lang; am besten sind 45 bis 180")
     per_second = max(sum(t <= u < t + 2 for u, _, _ in clean) for t, _, _ in clean) / 2
     if per_second > 9:
         hints.append(f"bis zu {per_second:.0f} Noten pro Sekunde sind kaum zu schaffen")

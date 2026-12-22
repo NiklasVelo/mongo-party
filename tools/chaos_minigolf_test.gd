@@ -8,7 +8,7 @@ extends Node
 ## ganze Partien mit 2 und 12 Spielern (Bot-Schläge) bis zur Rangliste, Teams, Verlassen, Zeitablauf.
 ## Karten: Auswahl je Runde (Wiese/Reichstag), alle sechs Reichstag-Bahnen von Bots lösbar, ohne dass ein
 ## Ball die Bahn verlässt, Böden ohne Lücken, Lichtschacht wie Lava, ganze Reichstag-Partien (4 und 12).
-## Bowsers Schloss genauso (alle sechs Bahnen, Partien mit 4 und 12), dazu Feuerbalken und Stampfblöcke:
+## Drachenschloss genauso (alle sechs Bahnen, Partien mit 4 und 12), dazu Feuerbalken und Stampfblöcke:
 ## Sie stoßen, halten auf, klemmen keinen Ball ein und schießen keinen aus der Bahn.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")

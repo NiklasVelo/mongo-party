@@ -6,12 +6,21 @@ Partitur; nur wo Töne schneller als der Mindestabstand des Stücks kommen, blei
 Zählzeiten. Keine Dichtekurve. Wie viele Tasten ein Ton bekommt (1 bis 3, 0 = nur zu hören), steht in der
 Melodie-Datei. Die Tasten folgen der Tonhöhe (hoch = rechts).
 """
+import itertools
 import sys
 
 sys.dont_write_bytecode = True
 
 LANES = 4
 HOLD_CUT = 0.15
+
+
+def level_of(chart):
+    """leicht, mittel oder schwer: nur eine Angabe für die Spieler, abgeleitet aus der fertigen Karte (Anschläge pro
+    Sekunde in den dichtesten 20 Sekunden). Nie umgekehrt: Die Notendichte kommt immer aus dem Original."""
+    hits = sorted({row[0] for row in chart})
+    busiest = max(sum(a <= t < a + 20 for t in hits) for a in hits) / 20
+    return "leicht" if busiest < 2.8 else "mittel" if busiest < 4 else "schwer"
 
 
 def on_grid(beat, step):
@@ -83,19 +92,37 @@ def contour_lanes(notes):
     return out[::-1]
 
 
-def make_full_chart(notes, accents, gap=FULL_GAP, min_hold=FULL_HOLD):
-    """notes: [(Sekunde, Beat, Tonhöhe, Dauer, Tasten 0..3)] -> [[Sekunde, Taste 1..4(, Haltedauer)]]"""
+def shape_for(keys, place, blocked):
+    """Griff mit keys Tasten für den Platz 0..3; blocked: Taste, die gerade erst angeschlagen wurde (Auftakt)."""
+    wanted = SHAPES[keys][place]
+    if blocked not in wanted:
+        return wanted
+    middle = sum(wanted) / keys
+    options = [s for s in itertools.combinations(range(1, LANES + 1), keys) if blocked not in s]
+    return min(options, key=lambda s: abs(sum(s) / keys - middle))
+
+
+def make_full_chart(notes, accents=(1, 0.5, 0.25), gap=FULL_GAP, min_hold=FULL_HOLD, chord_gap=None):
+    """notes: [(Sekunde, Beat, Tonhöhe, Dauer, Tasten 0..3 oder 11..14)] -> [[Sekunde, Taste 1..4(, Haltedauer)]]
+    11 bis 14: genau diese Taste (gerollte Akkorde laufen immer D F J K)."""
+    chord_gap = chord_gap or CHORD_GAP
     notes = thin_full([n for n in notes if n[4] > 0], accents, gap)
     lanes = contour_lanes(notes)
     chart = []
     last_chord = -9.0
     for i, (time, _beat, _pitch, dur, keys) in enumerate(notes):
         following = notes[i + 1][0] - time if i + 1 < len(notes) else dur
-        while keys > 1 and time - last_chord < CHORD_GAP[keys] - 0.002:
+        if keys > 10:
+            chart.append([round(time, 3), keys - 10])
+            if min(dur, following) >= min_hold - 0.002:
+                chart[-1].append(round(min(dur, following) - HOLD_CUT, 3))
+            continue
+        while keys > 1 and time - last_chord < chord_gap[keys] - 0.002:
             keys -= 1
         if keys > 1:
             last_chord = time
         hold = min(dur, following)
-        for lane in SHAPES[keys][lanes[i]]:
+        close = i > 0 and time - notes[i - 1][0] < 0.13
+        for lane in shape_for(keys, lanes[i], chart[-1][1] if close else 0):
             chart.append([round(time, 3), lane] + ([round(hold - HOLD_CUT, 3)] if hold >= min_hold - 0.002 else []))
     return sorted(chart)

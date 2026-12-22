@@ -176,13 +176,13 @@ func _test_new_cards() -> void:
 	var king := _s(CardDeck.SKULL_KING)
 	var whale := _s(CardDeck.WHALE)
 	var kraken := _s(CardDeck.KRAKEN)
-	# Rangfolge: Skull King > Pirat > Meerjungfrau > Trumpf > Farbe; Meerjungfrau fängt den Skull King
+	# Rangfolge: Totenkopf-König > Pirat > Meerjungfrau > Trumpf > Farbe; Meerjungfrau fängt den Totenkopf-König
 	_check(_winner([_n("black", 14), mermaid]) == 2, "Meerjungfrau schlägt Zahl nicht")
 	_check(_winner([mermaid, pirate]) == 2, "Pirat schlägt Meerjungfrau nicht")
-	_check(_winner([pirate, king]) == 2, "Skull King schlägt Pirat nicht")
-	_check(_winner([king, mermaid]) == 2, "Meerjungfrau schlägt Skull King nicht")
-	_check(_winner([pirate, king, mermaid]) == 3, "Meerjungfrau gewinnt nicht gegen Pirat und Skull King")
-	_check(_winner([_n("green", 5), king, _n("black", 14)]) == 2, "Skull King schlägt Zahlen nicht")
+	_check(_winner([pirate, king]) == 2, "Totenkopf-König schlägt Pirat nicht")
+	_check(_winner([king, mermaid]) == 2, "Meerjungfrau schlägt Totenkopf-König nicht")
+	_check(_winner([pirate, king, mermaid]) == 3, "Meerjungfrau gewinnt nicht gegen Pirat und Totenkopf-König")
+	_check(_winner([_n("green", 5), king, _n("black", 14)]) == 2, "Totenkopf-König schlägt Zahlen nicht")
 	# Bonus 14: 10 (Schwarz 20), nur für den Gewinner des Stichs
 	_check(_bonus([_n("green", 14), _n("green", 2)]) == 10, "grüne 14: kein Bonus")
 	_check(_bonus([_n("yellow", 14), _n("yellow", 2)]) == 10 and _bonus([_n("purple", 14), _n("purple", 2)]) == 10, "gelbe/violette 14")
@@ -193,10 +193,10 @@ func _test_new_cards() -> void:
 	# Duelle
 	_check(_bonus([mermaid, pirate]) == 20, "Pirat fängt Meerjungfrau: 20")
 	_check(_bonus([mermaid, mermaid, pirate]) == 40, "Pirat fängt zwei Meerjungfrauen: 40")
-	_check(_bonus([pirate, _s(CardDeck.PIRATE, 1), king]) == 60, "Skull King fängt zwei Piraten: 60")
-	_check(_bonus([pirate, king]) == 30, "Skull King fängt Pirat: 30")
-	_check(_bonus([king, mermaid]) == 40, "Meerjungfrau fängt Skull King: 40")
-	_check(_bonus([pirate, king, mermaid]) == 40, "Meerjungfrau gegen Skull King und Pirat: 40")
+	_check(_bonus([pirate, _s(CardDeck.PIRATE, 1), king]) == 60, "Totenkopf-König fängt zwei Piraten: 60")
+	_check(_bonus([pirate, king]) == 30, "Totenkopf-König fängt Pirat: 30")
+	_check(_bonus([king, mermaid]) == 40, "Meerjungfrau fängt Totenkopf-König: 40")
+	_check(_bonus([pirate, king, mermaid]) == 40, "Meerjungfrau gegen Totenkopf-König und Pirat: 40")
 	_check(_bonus([_n("green", 4), pirate]) == 0, "Bonus ohne Duell")
 	_check(_bonus([mermaid, _s(CardDeck.MUTINY), pirate]) == 0, "Fang-Bonus trotz Meuterei")
 	_check(_bonus([_n("black", 14), _n("green", 1), _s(CardDeck.MUTINY)]) == 20, "14-Bonus bei Meuterei fehlt")

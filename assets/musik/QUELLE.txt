@@ -25,3 +25,12 @@ showdown_musik.mp3: vom Nutzer geliefert (mongo_showdown.wav), Stille am Anfang 
 lasertag_musik.mp3: vom Nutzer geliefert (mongo_lasertag.wav), Stille am Anfang abgeschnitten, als MP3
 (160 kbit/s) gespeichert. Läuft leise in Lasertag, Wiederholung nach 10 s Pause
 (minigames/shared/minigame_music.gd, LASERTAG).
+
+=== KI-GENERIERT, SPÄTER DURCH MENSCHENGEMACHTE MUSIK ERSETZEN ===
+Regel: Jeder KI-generierte Song heißt ki_<name>.mp3 und steht in diesem Abschnitt.
+Die folgenden drei hat Claude am 2026-12-22 komponiert und mit dem Synthesizer Caduceus des Nutzers
+gerendert (160 kbit/s, keine fremden Aufnahmen). Alle: minigames/shared/minigame_music.gd, Wiederholung nach 5 s Pause.
+
+ki_ritterturnier.mp3: Turniermarsch in D-Dur. Läuft im Ritterturnier (TOURNAMENT).
+ki_piratenschiffe.mp3: Shanty in e-Moll. Läuft in Piratenschiffe (PIRATES).
+ki_schwerkraft_billard.mp3: Walzer in c-Moll. Läuft in Schwerkraft-Billard (SPACE).

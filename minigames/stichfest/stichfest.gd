@@ -390,7 +390,7 @@ static func choose_bid(hand: Array, cards: int) -> int:
 	var strong := 0.0
 	for card: Dictionary in hand:
 		var s := CardDeck.strength(card)
-		if s >= 28.0: # Skull King, Pirat oder Trumpf ab 8
+		if s >= 28.0: # Totenkopf-König, Pirat oder Trumpf ab 8
 			strong += 1.0
 		elif s >= 11.0 and card["type"] == CardDeck.NUMBER:
 			strong += 0.5
@@ -984,7 +984,7 @@ func _card_symbol(card: Dictionary) -> String:
 		CardDeck.MERMAID:
 			return "MJ"
 		CardDeck.SKULL_KING:
-			return "SK"
+			return "TK"
 		CardDeck.WHALE:
 			return "W"
 		CardDeck.KRAKEN:

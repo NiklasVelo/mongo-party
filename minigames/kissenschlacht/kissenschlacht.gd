@@ -7,6 +7,7 @@ extends Minigame
 ## Damit Leute sicher herunterfliegen, gibt es zwei Mechaniken:
 ## - Zerzaust (Prozent wie in Prügelspielen): Jeder Treffer zerzaust mehr, und je zerzauster einer
 ##   ist, desto weiter fliegt er beim nächsten Treffer. Ein Ring unter der Figur zeigt es (stufenlos grün, gelb, rot); neu in jedem Durchgang.
+## - Mutation „Orkan“: Der Wind bläst von Anfang an ohne Pause und wechselt die Richtung.
 ## - Windböen: Ab WIND_START kommt in Abständen eine Böe aus einer zufälligen Richtung (vorher
 ##   angekündigt) und schiebt alle ein Stück; im Lauf des Durchgangs werden sie stärker und häufiger.
 ##
@@ -74,6 +75,13 @@ const WIND_GAP_END := 6.0
 const WIND_SPEED_START := 2.4
 const WIND_SPEED_END := 4.2
 
+## Mutation „Orkan“: Der Wind hört nie auf und dreht alle STORM_GAP Sekunden (mit Ankündigung).
+const STORM := "orkan"
+const STORM_START := 2.0
+const STORM_GAP := 6.0
+const STORM_SPEED_START := 1.7
+const STORM_SPEED_END := 2.9
+
 ## So lange ist die Hand nach einem Wurf leer (ms).
 const HELD_BACK_MS := 600
 ## Weicher Mindestabstand zwischen Figuren.
@@ -109,6 +117,7 @@ var _tumble := 0.0
 var _reported: Dictionary = {} # Kissen, die die eigene Figur schon gemeldet hat
 var _gust_dir := Vector3.ZERO
 var _gust_speed := 0.0
+var _storm_push := Vector3.ZERO # Schub, der gerade wirkt (nur Orkan)
 var _gust_time := 99.0 # Zeit seit Beginn der Böe (negativ = angekündigt)
 var _spectate_index := 0
 var _held: Dictionary = {} # Spieler -> Kissen in der Hand
@@ -314,7 +323,7 @@ func _choose_spawns(ids: Array[int]) -> Dictionary:
 func _begin_fight() -> void:
 	_timer = ROUND_TIME
 	_fight_time = 0.0
-	_wind_wait = WIND_START
+	_wind_wait = STORM_START if has_mutation(STORM) else WIND_START
 	_on_fight()
 	rpc_clients(&"_rpc_fight")
 
@@ -342,6 +351,11 @@ func _server_wind_tick(delta: float) -> void:
 	_wind_wait = lerpf(WIND_GAP_START, WIND_GAP_END, progress) * randf_range(0.85, 1.15)
 	var angle := randf() * TAU
 	var speed := lerpf(WIND_SPEED_START, WIND_SPEED_END, progress)
+	if has_mutation(STORM):
+		_wind_wait = STORM_GAP * randf_range(0.8, 1.2)
+		speed = lerpf(STORM_SPEED_START, STORM_SPEED_END, clampf(_fight_time / ROUND_TIME, 0.0, 1.0))
+		# Immer spürbar drehen, nie fast dieselbe Richtung
+		angle = atan2(_gust_dir.z, _gust_dir.x) + randf_range(PI * 0.4, PI * 1.6)
 	_on_gust(angle, speed)
 	rpc_clients(&"_rpc_gust", angle, speed)
 
@@ -843,11 +857,19 @@ func _local_tick(delta: float) -> void:
 	_swing_cooldown = maxf(0.0, _swing_cooldown - delta)
 	_throw_cooldown = maxf(0.0, _throw_cooldown - delta)
 	_gust_time += delta
+	if has_mutation(STORM):
+		# Bis die neue Richtung da ist, bläst es in der alten weiter
+		if _gust_time >= WIND_WARN + 90.0 or _state != State.FIGHT:
+			_storm_push = Vector3.ZERO
+		elif _gust_time >= 0.0:
+			_storm_push = _storm_push.lerp(_gust_dir * _gust_speed, 1.0 - exp(-3.0 * delta))
 	if _wind_particles:
-		_wind_particles.emitting = _gust_time >= 0.0 and _gust_time < WIND_TIME
+		_wind_particles.emitting = _storm_push.length() > 0.5 if has_mutation(STORM) \
+				else _gust_time >= 0.0 and _gust_time < WIND_TIME
 		if _wind_particles.emitting:
-			_wind_particles.direction = _gust_dir
-			_wind_particles.position = Vector3(0, 2.0, 0) - _gust_dir * _half
+			var blowing := _storm_push.normalized() if has_mutation(STORM) else _gust_dir
+			_wind_particles.direction = blowing
+			_wind_particles.position = Vector3(0, 2.0, 0) - blowing * _half
 	var own := _avatars.local_avatar
 	if own == null or not _alive.has(own.player_id) or _state != State.FIGHT:
 		return
@@ -856,7 +878,9 @@ func _local_tick(delta: float) -> void:
 	if own.bot:
 		_bot_tick(delta)
 	# Windböe schiebt die eigene Figur (an- und abschwellend)
-	if _gust_time >= 0.0 and _gust_time < WIND_TIME:
+	if has_mutation(STORM):
+		own.move_and_collide(_storm_push * delta)
+	elif _gust_time >= 0.0 and _gust_time < WIND_TIME:
 		var envelope := sin(PI * _gust_time / WIND_TIME)
 		own.move_and_collide(_gust_dir * _gust_speed * envelope * delta)
 	# Kissen, die durch die eigene Figur fliegen, melden
@@ -934,7 +958,9 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		var reach := maxf(box.size.x, box.size.z) * 0.5 + 0.9
 		if away.length() < reach and away.length() > 0.01:
 			dir += away.normalized() * (reach - away.length()) * 1.5
-	if _gust_time >= -0.3 and _gust_time < WIND_TIME:
+	if has_mutation(STORM):
+		dir -= Vector2(_storm_push.x, _storm_push.z) * 0.25
+	elif _gust_time >= -0.3 and _gust_time < WIND_TIME:
 		dir -= Vector2(_gust_dir.x, _gust_dir.z) * 1.6
 	return dir.normalized() if dir.length() > 0.05 else Vector2.ZERO
 
@@ -1358,7 +1384,8 @@ func _update_hud() -> void:
 
 ## Ankündigung und Richtung der Böe, aus Sicht der Kamera.
 func _wind_text() -> String:
-	if _state != State.FIGHT or _gust_time >= WIND_TIME or _camera == null:
+	var storm := has_mutation(STORM)
+	if _state != State.FIGHT or _gust_time >= (90.0 if storm else WIND_TIME) or _camera == null:
 		return ""
 	var arrows := ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
 	# Bildschirmrichtung: vorn = von der Kamera weg
@@ -1367,6 +1394,8 @@ func _wind_text() -> String:
 	var wind := Vector2(_gust_dir.x, _gust_dir.z)
 	var screen_angle := atan2(wind.dot(right), wind.dot(forward))
 	var arrow: String = arrows[posmod(roundi(screen_angle / (TAU / 8.0)), 8)]
+	if storm:
+		return ("Der Orkan dreht!  " if _gust_time < 0.0 else "Orkan  ") + arrow
 	return ("Windböe kommt!  " if _gust_time < 0.0 else "Windböe!  ") + arrow
 
 

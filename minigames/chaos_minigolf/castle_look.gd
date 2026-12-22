@@ -1,5 +1,5 @@
 extends RefCounted
-## Aussehen der Minigolf-Karte „Bowsers Schloss“: eine finstere Burg auf Felsen mitten in einem Lavasee.
+## Aussehen der Minigolf-Karte „Drachenschloss“: eine finstere Burg auf Felsen mitten in einem Lavasee.
 ## Draußen Burgmauern mit Zinnen, Türme, Zugbrücke mit Ketten über dem Lavagraben, Torhaus mit
 ## Fallgitter und Lavaarme im Hof; drinnen hohe Hallen aus dunklem Stein mit Fackeln, roten Bannern,
 ## Feuerbalken, Stampfblöcken an Ketten und einem Thron. Eigene Formen aus Primitiven, keine fremden

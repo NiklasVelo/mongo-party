@@ -25,30 +25,48 @@ const CAR_FRONT := 1.35
 const CAR_HEIGHT := 0.6
 const CAR_RADIUS := 0.8
 
+## Mutation „Flummi“: kleiner Ball, der kaum Tempo verliert
+const BOUNCY_RADIUS := 1.05
+const BOUNCY_BOUNCE := 0.93
+const BOUNCY_FRICTION := 0.01
+const BOUNCY_DROP := 7.0
+
+var radius := RADIUS
+var bounce := BOUNCE
+var friction := FRICTION
+## So hoch liegt der Ball beim Anstoß über dem Boden
+var drop := 1.5
 var pos := Vector3(0, RADIUS, 0)
 var vel := Vector3.ZERO
 
 
-## Zum Anstoß über die Mitte legen .
+func make_bouncy() -> void:
+	radius = BOUNCY_RADIUS
+	bounce = BOUNCY_BOUNCE
+	friction = BOUNCY_FRICTION
+	drop = BOUNCY_DROP
+
+
+## Zum Anstoß über die Mitte legen.
 func reset() -> void:
-	pos = Vector3(0, RADIUS + 1.5, 0)
+	pos = Vector3(0, radius + drop, 0)
 	vel = Vector3.ZERO
 
 
 ## Ein Schritt. Liefert das Aufprall-Tempo (m/s) an Boden oder Wand, 0 = nichts berührt.
 func step(delta: float, arena: RefCounted) -> float:
 	vel.y -= GRAVITY * delta
-	var on_floor := pos.y <= RADIUS + 0.05 and absf(vel.y) < 2.0
+	var on_floor := pos.y <= radius + 0.05 and absf(vel.y) < 2.0
 	vel *= exp(-(ROLL_DRAG if on_floor else AIR_DRAG) * delta)
 	vel = vel.limit_length(MAX_SPEED)
 	pos += vel * delta
-	var hit: Array = arena.collide(pos, vel, RADIUS, BOUNCE, FRICTION)
+	var hit: Array = arena.collide(pos, vel, radius, bounce, friction)
 	pos = hit[0]
 	vel = hit[1]
 	# Kleine Hüpfer ausrollen lassen statt endlos zu zittern
-	if pos.y <= RADIUS + 0.01 and absf(vel.y) < 1.2:
+	if pos.y <= radius + 0.01 and absf(vel.y) < 1.2:
 		vel.y = 0.0
-		pos.y = RADIUS
+		pos.y = radius
 	return hit[2]
 
 
@@ -72,7 +90,7 @@ func hit_by_car(car_pos: Vector3, car_basis: Basis, car_vel: Vector3) -> float:
 	var closest := a + ab * t
 	var off := pos - closest
 	var d := off.length()
-	var reach := RADIUS + CAR_RADIUS
+	var reach := radius + CAR_RADIUS
 	if d >= reach:
 		return -1.0
 	var n := off / d if d > 0.001 else -car_basis.z

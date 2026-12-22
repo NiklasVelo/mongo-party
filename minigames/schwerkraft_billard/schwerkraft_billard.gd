@@ -139,6 +139,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 
 func start() -> void:
+	MinigameMusic.play(self, MinigameMusic.SPACE, -5.0, 5.0) # 5 dB lauter abgemischt als die Rennmusik
 	_phase = Phase.PLAY
 	if _camera and is_participant():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

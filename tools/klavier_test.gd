@@ -7,7 +7,7 @@ const Judge := preload("res://minigames/klavier_hero/judge.gd")
 const Tracks := preload("res://minigames/klavier_hero/tracks.gd")
 
 ## Kleinster Abstand zweier Anschläge (ms): Man tippt die ganze Melodie (tools/klavier_karten_neu.py, gap).
-const MIN_GAP := 110
+const MIN_GAP := 90
 
 var _failed := 0
 var _checks := 0
@@ -46,13 +46,8 @@ func _test_tracks() -> void:
 		for i in track.times.size():
 			holds += int(track.lengths[i] > 0)
 			doubles += int(i > 0 and track.times[i] == track.times[i - 1])
-		var easy := 0 # Noten in den ersten und (gleich lang) den letzten Sekunden
-		var hard := 0
 		for i in track.times.size():
 			_check(i == 0 or track.times[i] == track.times[i - 1] or track.times[i] - track.times[i - 1] >= MIN_GAP, track.id + ": Anschläge zu dicht")
-			easy += int(track.times[i] < 20000)
-			hard += int(track.times[i] > track.times[-1] - 19500)
-		_check(hard > easy, track.id + ": wird nicht schwerer")
 		_check(holds >= 3, track.id + ": keine gehaltenen Noten")
 		_check(doubles >= 5, track.id + ": keine Doppelgriffe")
 		if music is AudioStreamSynchronized:
@@ -92,11 +87,16 @@ func _test_broken_tracks() -> void:
 			var bad := good.duplicate(true)
 			bad[key] = value
 			_check(_read(bad) != "", "angenommen: %s = %s" % [key, value])
-	for note: Variant in [null, [], [1], [1, 2, 3, 4], [1, 2, "a"], [1, 2, -1], [1, 2, 0.1], [1, 2, NAN], [149, 2, 5], [0.5, 2, 2], ["a", 1], [1, "a"], [-1, 1], [1e9, 1], [NAN, 1], [1, 0],
+	for note: Variant in [null, [], [1], [1, 2, 3, 4], [1, 2, "a"], [1, 2, -1], [1, 2, 0.1], [1, 2, NAN], [184, 2, 5], [0.5, 2, 2], ["a", 1], [1, "a"], [-1, 1], [1e9, 1], [NAN, 1], [1, 0],
 			[1, 5], [1, 2.5], [1, INF], [0.05, 1], {}]:
 		var bad := good.duplicate(true)
 		bad["noten"].append(note)
 		_check(_read(bad) != "", "Note angenommen: %s" % [note])
+	# Stücke dürfen 185 s lang sein (Tracks.MAX_LENGTH), auch mit gehaltener Note am Schluss
+	for note: Array in [[184, 2], [180, 2, 4]]:
+		var long := good.duplicate(true)
+		long["noten"].append(note)
+		_check(_read(long) == "", "Note abgelehnt: %s (%s)" % [note, _read(long)])
 	# Kaputte Dateien auf der Platte: übergehen, nicht abstürzen
 	var folder := "user://klavier_test"
 	for pair: Array in [["kaputt", "{ \"titel\": "], ["leer", ""], ["liste", "[1, 2]"], ["gut", JSON.stringify(good)]]:
