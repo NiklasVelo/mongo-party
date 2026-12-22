@@ -27,8 +27,10 @@ const PATH := "user://konto.json"
 ## Der echte Konto-Dienst (docs/plan-konten.md, „Ort und Betrieb“).
 const DEFAULT_URL := "https://konten.halluzinator.de"
 ## So oft meldet das Spiel dem Dienst, dass es noch auf einem Server ist. Nach drei ausgefallenen Meldungen
-## (15 s) gilt das Konto als weg, z. B. nach einem Absturz (joining.py, MISSED_BEATS).
-const PRESENCE_INTERVAL := 5
+## (9 s) gilt das Konto als weg, z. B. nach einem Absturz (joining.py, MISSED_BEATS).
+const PRESENCE_INTERVAL := 3
+## Beim Schließen des Spiels: so lange (ms) darf das Abmelden höchstens dauern.
+const GOODBYE_MS := 1500
 const TIMEOUT := 12.0
 const MAX_BODY := 256 * 1024
 ## Kosmetik-Cache je Konto (CosmeticProgress), Schlüssel: account_key()
@@ -278,6 +280,39 @@ func _send_presence() -> void:
 		_request(HTTPClient.METHOD_POST, "/v1/presence",
 				{"server": _presence_server, "instance": instance, "interval": PRESENCE_INTERVAL},
 				true, PackedStringArray(), true)
+
+
+## Spiel wird geschlossen: sofort abmelden, damit das Konto gleich wieder frei ist. HTTPRequest braucht dafür
+## weitere Bilder, die es nicht mehr gibt; deshalb hier von Hand und kurz blockierend. Klappt es nicht, läuft
+## die Frist des Dienstes ab.
+func _exit_tree() -> void:
+	if _presence_server == "" or not is_logged_in():
+		return
+	_presence_server = ""
+	var secure := base_url.begins_with("https://")
+	var host := base_url.get_slice("://", 1).get_slice("/", 0)
+	var port := -1
+	if host.contains(":"):
+		port = host.get_slice(":", 1).to_int()
+		host = host.get_slice(":", 0)
+	var http := HTTPClient.new()
+	if http.connect_to_host(host, port, TLSOptions.client() if secure else null) != OK:
+		return
+	var until := Time.get_ticks_msec() + GOODBYE_MS
+	var sent := false
+	while Time.get_ticks_msec() < until:
+		http.poll()
+		var status := http.get_status()
+		if status == HTTPClient.STATUS_CONNECTED and not sent:
+			sent = true
+			http.request(HTTPClient.METHOD_POST, "/v1/presence",
+					["Content-Type: application/json", "Authorization: Bearer " + token],
+					JSON.stringify({"server": null, "instance": instance}))
+		elif http.has_response() or not status in [HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING,
+				HTTPClient.STATUS_CONNECTED, HTTPClient.STATUS_REQUESTING]:
+			break # angekommen oder gescheitert
+		OS.delay_msec(5)
+	http.close()
 
 
 ## Nur Server: Ticket eines Spielers einlösen. Offizielle Server schicken ihren Schlüssel mit.

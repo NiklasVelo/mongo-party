@@ -73,17 +73,17 @@ def test_second_window_rejected(client, register):
     assert ticket(client, token, instance=INSTANCE_A).status_code == 200
 
 
-def test_crash_frees_account_after_15_seconds(client, register, clock):
-    """Neue Spiele melden sich alle 5 s: Nach einem Absturz ist das Konto schnell wieder frei."""
+def test_crash_frees_account_after_9_seconds(client, register, clock):
+    """Neue Spiele melden sich alle 3 s: Nach einem Absturz ist das Konto schnell wieder frei."""
     token = register()["session_token"]
     t = ticket(client, token, instance=INSTANCE_A).json()["ticket"]
     client.post("/v1/tickets/redeem", json={"ticket": t})
     for _ in range(5):
-        r = client.post("/v1/presence", json={"server": "halluzinator.de:7777", "instance": INSTANCE_A, "interval": 5},
+        r = client.post("/v1/presence", json={"server": "halluzinator.de:7777", "instance": INSTANCE_A, "interval": 3},
                         headers=auth(token))
-        assert r.json()["interval"] == 5
-        clock.advance(5)
-    clock.advance(9)  # 14 s seit dem letzten Herzschlag
+        assert r.json()["interval"] == 3
+        clock.advance(3)
+    clock.advance(5)  # 8 s seit dem letzten Herzschlag
     r = ticket(client, token, instance=INSTANCE_B)
     assert r.status_code == 409 and "spätestens 1 s" in r.json()["message"]
     clock.advance(1)

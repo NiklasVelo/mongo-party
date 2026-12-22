@@ -9,8 +9,8 @@ from . import db, security
 from .errors import ApiError
 
 TICKET_SECONDS = 60
-BEAT_SECONDS = 5               # so oft meldet sich das Spiel (steht auch in der Antwort auf /v1/presence)
-MISSED_BEATS = 3               # so viele Herzschläge dürfen ausfallen, dann gilt man als weg (nach 15 s)
+BEAT_SECONDS = 3               # so oft meldet sich das Spiel (steht auch in der Antwort auf /v1/presence)
+MISSED_BEATS = 3               # so viele Herzschläge dürfen ausfallen, dann gilt man als weg (nach 9 s)
 OLD_BEAT_SECONDS = 30          # Spiele bis 3.2 melden sich alle 30 s und schicken kein interval mit
 JOIN_GRACE = 30                # nach dem Einlösen des Tickets: Zeit bis zum ersten Herzschlag
 MAX_ADDR = 100
