@@ -26,7 +26,9 @@ signal progress_changed(data: Dictionary)
 const PATH := "user://konto.json"
 ## Der echte Konto-Dienst (docs/plan-konten.md, „Ort und Betrieb“).
 const DEFAULT_URL := "https://konten.halluzinator.de"
-const PRESENCE_INTERVAL := 30.0
+## So oft meldet das Spiel dem Dienst, dass es noch auf einem Server ist. Nach drei ausgefallenen Meldungen
+## (15 s) gilt das Konto als weg, z. B. nach einem Absturz (joining.py, MISSED_BEATS).
+const PRESENCE_INTERVAL := 5
 const TIMEOUT := 12.0
 const MAX_BODY := 256 * 1024
 ## Kosmetik-Cache je Konto (CosmeticProgress), Schlüssel: account_key()
@@ -258,7 +260,7 @@ func join_ticket(addr: String) -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, "/v1/join-ticket", {"server": addr, "instance": instance})
 
 
-## Ab jetzt alle 30 s melden, dass dieses Fenster auf addr spielt ("" = nicht mehr).
+## Ab jetzt alle PRESENCE_INTERVAL Sekunden melden, dass dieses Fenster auf addr spielt ("" = nicht mehr).
 func set_presence(addr: String) -> void:
 	if not enabled() or not is_logged_in():
 		return
@@ -273,7 +275,9 @@ func set_presence(addr: String) -> void:
 
 func _send_presence() -> void:
 	if _presence_server != "" and is_logged_in():
-		_request(HTTPClient.METHOD_POST, "/v1/presence", {"server": _presence_server, "instance": instance})
+		_request(HTTPClient.METHOD_POST, "/v1/presence",
+				{"server": _presence_server, "instance": instance, "interval": PRESENCE_INTERVAL},
+				true, PackedStringArray(), true)
 
 
 ## Nur Server: Ticket eines Spielers einlösen. Offizielle Server schicken ihren Schlüssel mit.
@@ -324,11 +328,12 @@ func _allowed_url(url: String) -> bool:
 
 
 func _request(method: int, path: String, body: Variant = null, with_auth := true,
-		extra_headers := PackedStringArray()) -> Dictionary:
+		extra_headers := PackedStringArray(), in_thread := false) -> Dictionary:
 	if not enabled():
 		return _fail(0, "disabled", "Konten sind nicht eingeschaltet.")
 	var http := HTTPRequest.new()
 	http.timeout = TIMEOUT
+	http.use_threads = in_thread # Herzschlag läuft mitten im Spiel: Verbindungsaufbau nicht im Hauptthread
 	http.body_size_limit = MAX_BODY
 	add_child(http)
 	var headers := PackedStringArray(["Accept: application/json"])

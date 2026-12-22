@@ -631,11 +631,25 @@ func _server_account_login(id: int, ticket: String) -> void:
 		return
 	# Spieler-ID (neuer Dienst); ältere Dienste liefern nur account_number (dort die Kontonummer).
 	var number := String(r.data.get("player_id", r.data.get("account_number", "")))
-	if number == "" or _accounts.values().has(number):
+	var old: Variant = _accounts.find_key(number)
+	if number == "" or old == 1: # 1 = der Host selbst
 		_kick(id, "Dieses Konto spielt schon auf diesem Server.")
 		return
+	if old != null:
+		_replace_connection(old)
 	PlayerProfiles.set_account_info(id, r.data) # Getragenes und Freigeschaltetes vom Dienst
 	_server_register(id, String(r.data.get("display_name", "")), number)
+
+
+## Nur Server: Dasselbe Konto kommt mit einem gültigen Ticket noch einmal. Der Konto-Dienst gibt es nur heraus,
+## wenn das alte Fenster sich nicht mehr meldet (Absturz) oder dasselbe Fenster neu verbindet. Die alte
+## Verbindung ist also tot; ENet würde das erst nach bis zu 30 s merken.
+func _replace_connection(old: int) -> void:
+	log_info("Spieler %d ersetzt: Konto hat sich neu verbunden" % old)
+	if is_peer_connected(old):
+		_rpc_kicked.rpc_id(old, "Dein Konto hat sich in einem anderen Fenster angemeldet.")
+	(multiplayer as SceneMultiplayer).disconnect_peer(old)
+	_on_peer_disconnected(old) # disconnect_peer löst das Signal nicht aus
 
 
 ## Nur Server: Kennung des Kontos ("" = Gast/Testbot). Seit dem Benutzernamen-Login die Spieler-ID,

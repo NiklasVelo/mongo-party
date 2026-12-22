@@ -105,10 +105,10 @@ python3 tools/klavier_karten_neu.py [ID ...]     # schreibt nur noten.json, Ton 
   Töne füllen. Alle Töne kommen aus der Partitur und sind in der Aufnahme zu hören:
   - Appassionata: Klopfmotiv (Takt 10, 12, 13), Nachschläge zwischen den Akkorden (Takt 17, 20, 22), 3. Satz: Bass auf der Eins
   - Bagatelle h-Moll: Thema in der linken Hand (Takt 40/41); G-Dur: Gegenstimme (Takt 9 bis 12, 35 bis 38), Wiegebass (17 bis 30)
-  - 5. Sinfonie: Hornruf (Takt 60 bis 62); 9. Sinfonie: Puls des Tremolos in den leeren Takten; Ode: Achtel der
+  - 5. Sinfonie: Antworten im Bass (Takt 27/28, 31/32), Hornruf (Takt 60 bis 62); 9. Sinfonie: Puls des Tremolos in den leeren Takten; Ode: Achtel der
     Begleitung im zweiten Durchgang
 - Nur zu hören sind u. a.: 5. Sinfonie ab Takt 14 in den Achtelketten das erste Achtel nach der Eins (es bleibt
-  „da-da-daa“; ganz kommt das Motiv bis Takt 13, in Takt 22, 25 und beim Hornruf), Bagatelle h-Moll Takt 12 bis 20 zwei von acht Achteln (es bleiben Dreiergruppen).
+  „da-da-daa“; ganz kommt das Motiv bis Takt 13, in Takt 22, 25, beim Hornruf und in der Coda ab den Fermaten), Bagatelle h-Moll Takt 12 bis 20 zwei von acht Achteln (es bleiben Dreiergruppen).
 - Griffe wandern mit der Tonhöhe von DF (DFJ) nach JK (FJK). Reichen vier Tasten für einen Lauf nicht, springt er
   einmal zurück und läuft weiter.
 - Nach `klavier_stuecke.py ID` (Ton neu) immer `klavier_karten_neu.py ID` laufen lassen, sonst steht dort die
@@ -141,7 +141,7 @@ Im Zweifel weglassen.
 | `bergkoenig` | In der Halle des Bergkönigs (Hauptthema) | Edvard Grieg, † 1907 | Komposition gemeinfrei, Noten und Ton CC0 |
 | `tuerkischer_marsch` | Türkischer Marsch (Sonate KV 331, gekürzt) | Wolfgang Amadeus Mozart, † 1791 | Komposition gemeinfrei, Noten und Ton CC0 |
 
-| `fuenfte_sinfonie` | 5. Sinfonie, 1. Satz, Takt 1–94 | Ludwig van Beethoven, † 1827 | Klavierauszug (Augener), Notensatz Mutopia Project, gemeinfrei; Ton CC0 |
+| `fuenfte_sinfonie` | 5. Sinfonie, 1. Satz, Takt 1–124 und Coda (Takt 423–502), Schluss in c-Moll | Ludwig van Beethoven, † 1827 | Klavierauszug (Augener), Notensatz Mutopia Project, gemeinfrei; Ton CC0 |
 | `neunte_sinfonie` | 9. Sinfonie, 1. Satz, Takt 1–35 | Ludwig van Beethoven, † 1827 | Partitur CCARH-Ausgabe (musedata.org) abgelesen, mit den Einzelstimmen des S3-Datensatzes (iis-mctl, MIT) abgeglichen, von Hand gesetzt; Ton CC0 |
 | `appassionata` | Appassionata (Sonate Nr. 23), 1. Satz, Takt 1–24 | Ludwig van Beethoven, † 1827 | Ausgabe Durand 1915 (gemeinfrei), kodiert von Craig Sapp (github.com/craigsapp/beethoven-piano-sonatas); Ton CC0 |
 | `bagatelle_h_moll` | Bagatelle h-Moll op. 126 Nr. 4 (Presto), Takt 0–51 mit Wiederholung von Teil A | Ludwig van Beethoven, † 1827 | Ausgabe Breitkopf & Härtel; MEI-Kodierung Werner Goebl, TROMPA-Projekt (github.com/trompamusic-encodings/Beethoven_Op126_BreitkopfHaertel), **CC BY 4.0**; Ton CC0 |

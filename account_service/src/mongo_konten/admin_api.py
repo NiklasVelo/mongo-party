@@ -56,9 +56,8 @@ def _account(conn, ident: str):
 
 
 def _online(conn) -> dict[int, str]:
-    since = db.now() - joining.PRESENCE_TIMEOUT
     return {r["account_id"]: r["server_addr"] for r in
-            conn.execute("SELECT account_id, server_addr FROM presence WHERE last_beat >= ?", (since,))}
+            conn.execute("SELECT account_id, server_addr FROM presence WHERE gone_at > ?", (db.now(),))}
 
 
 def _row(r, online: dict[int, str], data: dict | None = None) -> dict:

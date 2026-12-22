@@ -9,7 +9,10 @@ from . import db, security
 from .errors import ApiError
 
 TICKET_SECONDS = 60
-PRESENCE_TIMEOUT = 90          # ohne Herzschlag gilt man nach so vielen Sekunden als weg
+BEAT_SECONDS = 5               # so oft meldet sich das Spiel (steht auch in der Antwort auf /v1/presence)
+MISSED_BEATS = 3               # so viele Herzschläge dürfen ausfallen, dann gilt man als weg (nach 15 s)
+OLD_BEAT_SECONDS = 30          # Spiele bis 3.2 melden sich alle 30 s und schicken kein interval mit
+JOIN_GRACE = 30                # nach dem Einlösen des Tickets: Zeit bis zum ersten Herzschlag
 MAX_ADDR = 100
 
 
@@ -25,14 +28,16 @@ def normalize_addr(raw: str) -> str:
 
 def playing_elsewhere(conn: sqlite3.Connection, account_id: int, instance: str) -> sqlite3.Row | None:
     row = conn.execute("SELECT * FROM presence WHERE account_id = ?", (account_id,)).fetchone()
-    if row and row["instance"] != instance and db.now() - row["last_beat"] < PRESENCE_TIMEOUT:
+    if row and row["instance"] != instance and db.now() < row["gone_at"]:
         return row
     return None
 
 
 def new_ticket(conn: sqlite3.Connection, account_id: int, instance: str, server: str) -> str:
-    if playing_elsewhere(conn, account_id, instance):
-        raise ApiError(409, "already_playing", "Dieses Konto spielt schon (in einem anderen Fenster oder auf einem anderen PC).")
+    other = playing_elsewhere(conn, account_id, instance)
+    if other:
+        raise ApiError(409, "already_playing", "Dieses Konto spielt schon (in einem anderen Fenster oder auf einem anderen PC). "
+                       f"Nach einem Absturz geht es in spätestens {other['gone_at'] - db.now()} s wieder.")
     ticket = secrets.token_urlsafe(32)
     t = db.now()
     conn.execute("DELETE FROM join_tickets WHERE expires_at < ?", (t - 3600,))
@@ -65,7 +70,7 @@ def redeem(conn: sqlite3.Connection, ticket: str, server: sqlite3.Row | None) ->
     redeemed_by = f"server:{server['id']}" if server is not None else "inoffiziell"
     conn.execute("UPDATE join_tickets SET used_at = ?, redeemed_by = ? WHERE ticket_hash = ?", (t, redeemed_by, row["ticket_hash"]))
     # Ab jetzt gilt das Konto als anwesend, auch bevor der erste Herzschlag kommt.
-    beat(conn, account["id"], row["instance"], row["server_addr"])
+    beat(conn, account["id"], row["instance"], row["server_addr"], timeout=JOIN_GRACE)
     if server is not None:
         conn.execute("UPDATE servers SET last_seen_at = ? WHERE id = ?", (t, server["id"]))
     # account_number trägt für 3.0-Server ebenfalls die Spieler-ID: die alte Nummer verlässt den Dienst nicht mehr.
@@ -77,16 +82,20 @@ def redeem(conn: sqlite3.Connection, ticket: str, server: sqlite3.Row | None) ->
     }
 
 
-def beat(conn: sqlite3.Connection, account_id: int, instance: str, server_addr: str | None) -> None:
-    """Herzschlag des Clients; server_addr None = nicht mehr verbunden."""
+def beat(conn: sqlite3.Connection, account_id: int, instance: str, server_addr: str | None,
+         interval: int | None = None, timeout: int | None = None) -> None:
+    """Herzschlag des Clients; server_addr None = nicht mehr verbunden. interval: so oft meldet er sich
+    (fehlt bei Spielen bis 3.2). timeout: feste Frist statt MISSED_BEATS Herzschlägen."""
     if server_addr is None:
         conn.execute("DELETE FROM presence WHERE account_id = ? AND instance = ?", (account_id, instance))
         return
+    t = db.now()
+    gone_at = t + (timeout or MISSED_BEATS * (interval or OLD_BEAT_SECONDS))
     conn.execute(
-        "INSERT INTO presence (account_id, instance, server_addr, last_beat) VALUES (?, ?, ?, ?) "
+        "INSERT INTO presence (account_id, instance, server_addr, last_beat, gone_at) VALUES (?, ?, ?, ?, ?) "
         "ON CONFLICT(account_id) DO UPDATE SET instance = excluded.instance, server_addr = excluded.server_addr, "
-        "last_beat = excluded.last_beat",
-        (account_id, instance, normalize_addr(server_addr), db.now()),
+        "last_beat = excluded.last_beat, gone_at = excluded.gone_at",
+        (account_id, instance, normalize_addr(server_addr), t, gone_at),
     )
 
 

@@ -319,6 +319,7 @@ class TicketIn(BaseModel):
 class PresenceIn(BaseModel):
     server: str | None = Field(default=None, max_length=100)
     instance: str = Field(min_length=8, max_length=64)
+    interval: int | None = Field(default=None, ge=2, le=30)     # so oft meldet sich das Spiel (fehlt bis 3.2)
 
 
 class RedeemIn(BaseModel):
@@ -337,8 +338,8 @@ def join_ticket(body: TicketIn, auth: AuthDep, conn: Conn) -> dict:
 @router.post("/presence")
 def presence(body: PresenceIn, auth: AuthDep, conn: Conn) -> dict:
     with db.Tx(conn):
-        joining.beat(conn, auth.account["id"], body.instance, body.server)
-    return {"ok": True, "interval": 30}
+        joining.beat(conn, auth.account["id"], body.instance, body.server, body.interval)
+    return {"ok": True, "interval": joining.BEAT_SECONDS}
 
 
 @router.post("/tickets/redeem")

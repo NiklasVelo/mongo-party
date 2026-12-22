@@ -212,7 +212,7 @@ in Blöcken zu 100 je Transaktion. argon2 braucht ~50 ms je Hash: 1.000 Konten �
 ersten Start. Der Dienst nimmt in der Zeit noch keine Anfragen an (läuft vor `uvicorn`, `deploy.sh`
 wartet auf den Health-Check). Für gelöschte Konten (`number` als Grabstein) wird kein Code gesetzt.
 
-### 7.3 Klartextnummer entfernen (Phase C, Migration `009_nummer_weg.sql`)
+### 7.3 Klartextnummer entfernen (Phase C, Migration `010_nummer_weg.sql`)
 
 `number` ist `NOT NULL UNIQUE`; SQLite kann solche Spalten nicht per `DROP COLUMN` entfernen. Weg:
 Tabelle nach dem SQLite-12-Schritte-Verfahren neu bauen (`accounts_new` ohne `number`, Daten kopieren,
