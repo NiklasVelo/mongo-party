@@ -18,7 +18,7 @@ from kosmetik_pruefen import COUNT_TYPES, RARITIES, ROOT, add, numbers, part_tri
 
 FOLDER = ROOT / "assets/emotes"
 JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1}
-EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare")
+EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano")
 FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose", "description", "rarity",
              "source", "unlock", "price", "thumb"}
 MIN_HEIGHT = -0.5 # Hocke: Beine nach vorn, Hüfte tiefer
@@ -48,14 +48,14 @@ def check(path):
         if not isinstance(data.get(key, ""), str) or len(data.get(key, "")) > 3:
             errors.append(f"{key} darf höchstens 3 Zeichen haben")
     duration, cycle = data.get("duration"), data.get("cycle", data.get("duration"))
-    if not numbers([duration]) or not 1 <= duration <= 5:
-        errors.append("duration muss zwischen 1 und 5 Sekunden liegen")
+    if not numbers([duration]) or not 1 <= duration <= 8:
+        errors.append("duration muss zwischen 1 und 8 Sekunden liegen")
     elif not numbers([cycle]) or not 0.2 <= cycle <= duration:
         errors.append("cycle muss zwischen 0.2 und duration liegen")
     if "order" in data and not numbers([data["order"]]):
         errors.append("order muss eine Zahl sein")
     if data.get("effect", "") not in EFFECTS:
-        errors.append("effect muss tears, confetti, pee, poop, cigarette, demon_shot oder flare sein (oder fehlen)")
+        errors.append("effect muss tears, confetti, pee, poop, cigarette, demon_shot, flare oder piano sein (oder fehlen)")
     check_unlock(data, path.stem, errors)
     pose = data.get("pose")
     if not isinstance(pose, dict) or not pose:
@@ -85,23 +85,27 @@ def check_unlock(data, stem, errors):
         errors.append("thumb muss zwischen 0 und 1 liegen (Augenblick fürs Vorschaubild)")
     if data.get("rarity") not in RARITIES:
         errors.append(f"rarity muss eines von {', '.join(RARITIES)} sein")
-    if data.get("source") not in ("start", "shop", "earned"):
-        errors.append("source muss start, shop oder earned sein (Emotes gibt es nicht im Battle Pass)")
+    if data.get("source") not in ("start", "shop", "earned", "worn"):
+        errors.append("source muss start, shop, earned oder worn sein (Emotes gibt es nicht im Battle Pass)")
     u = data.get("unlock")
     if not isinstance(u, dict):
         errors.append("unlock fehlt")
     else:
         kind, count = u.get("type"), u.get("count", 1)
-        if kind not in ("start", "win_minigame", "shop") + COUNT_TYPES or kind == "pass":
+        if kind not in ("start", "win_minigame", "shop", "worn") + COUNT_TYPES or kind == "pass":
             errors.append(f"unlock: type '{kind}' gibt es nicht")
         if kind == "win_minigame" and u.get("minigame") not in minigame_ids():
             errors.append(f"unlock: Minispiel '{u.get('minigame')}' gibt es nicht")
         if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 1000:
             errors.append("unlock: count muss eine ganze Zahl ab 1 sein")
-        for fixed in ("start", "shop"):
+        if kind == "worn" and not (ROOT / "assets/kosmetik" / f"{u.get('cosmetic')}.json").exists():
+            errors.append(f"unlock: Kosmetik '{u.get('cosmetic')}' gibt es nicht")
+        if "cosmetic" in u and kind != "worn":
+            errors.append("unlock: cosmetic gibt es nur bei type 'worn'")
+        for fixed in ("start", "shop", "worn"):
             if (data.get("source") == fixed) != (kind == fixed):
                 errors.append(f"source '{data.get('source')}' passt nicht zu unlock type '{kind}'")
-        for key in set(u) - {"type", "count", "minigame"}:
+        for key in set(u) - {"type", "count", "minigame", "cosmetic"}:
             errors.append(f"unlock: unbekanntes Feld '{key}'")
     price = data.get("price")
     if data.get("source") == "shop":

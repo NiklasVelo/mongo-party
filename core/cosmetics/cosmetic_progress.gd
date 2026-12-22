@@ -217,6 +217,17 @@ func get_emote_wheel() -> Array[String]:
 	return CosmeticStats.wheel(_data, PlayerProfiles.unlocks_everything())
 
 
+## Das Rad, wie es im Spiel gilt: Trägt man ein Stück mit eigenem Emote (EmoteRegistry.worn_emote, z. B. das
+## Gesicht „Ludwig van Beethoven“), liegt das auf Platz 1. Die gespeicherte Belegung (get_emote_wheel) bleibt,
+## wie sie ist: Nach dem Ablegen ist das eigene Emote wieder da.
+func get_active_wheel() -> Array[String]:
+	var result := get_emote_wheel()
+	var worn := EmoteRegistry.worn_emote(get_equipped())
+	if worn:
+		result[0] = worn.id
+	return result
+
+
 ## Hat der Spieler das Rad selbst belegt (sonst von selbst nach order)?
 func has_own_wheel() -> bool:
 	return not _data["emote_wheel"].is_empty()

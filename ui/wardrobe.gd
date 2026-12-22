@@ -721,7 +721,8 @@ func _build_wheel_editor(parent: Control, width: float) -> void:
 
 
 func _refresh_emotes(equipped: Dictionary) -> void:
-	var wheel := CosmeticProgress.get_emote_wheel()
+	var wheel := CosmeticProgress.get_active_wheel()
+	var worn := EmoteRegistry.worn_emote(equipped) # liegt fest auf Platz 1, solange man das Stück trägt
 	for i in _wheel_buttons.size():
 		var emote := EmoteRegistry.get_emote(wheel[i])
 		var button := _wheel_buttons[i]
@@ -746,8 +747,9 @@ func _refresh_emotes(equipped: Dictionary) -> void:
 	for emote in locked:
 		missing.append(_make_card(emote, false, false))
 	_show_cards(have, missing)
-	_try_label.visible = _shown_emote != null and not CosmeticProgress.is_unlocked(_shown_emote)
-	if _shown_emote and not CosmeticProgress.is_unlocked(_shown_emote):
+	var preview := _shown_emote != null and _shown_emote != worn and not CosmeticProgress.is_unlocked(_shown_emote)
+	_try_label.visible = preview
+	if preview:
 		_hint_label.text = "Vorschau, noch gesperrt: %s. %s" % [_shown_emote.unlock_text(), _shown_emote.description]
 	elif _shown_emote:
 		_hint_label.text = "%s: %s" % [_shown_emote.title, _shown_emote.description]
@@ -755,6 +757,8 @@ func _refresh_emotes(equipped: Dictionary) -> void:
 		_hint_label.text = "Wähle oben einen Platz und klick dann auf ein Emote, um es dorthin zu legen. " \
 				+ "Gesperrte Emotes kannst du dir vorführen lassen."
 	_character.set_cosmetics(equipped)
+	if worn and _wheel_slot == 0 and (_shown_emote == null or _shown_emote == worn):
+		_hint_label.text = "%s gehört zu deiner Kosmetik und liegt auf Platz 1, solange du sie trägst. Danach ist dein eigenes Emote wieder da." % worn.title
 	_character.visible = true
 	_kart.visible = false
 	_plane.visible = false
@@ -770,7 +774,7 @@ func _wheel_place(item: Unlockable) -> int:
 
 func _pick_wheel_slot(index: int) -> void:
 	_wheel_slot = index
-	var emote := EmoteRegistry.get_emote(CosmeticProgress.get_emote_wheel()[index])
+	var emote := EmoteRegistry.get_emote(CosmeticProgress.get_active_wheel()[index])
 	if emote:
 		_shown_emote = emote
 		_character.play_emote(emote)

@@ -120,6 +120,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 | `with_crown` | `true`: bleibt auf dem Siegerthron unter der Krone sichtbar (nur für Haare) |
 | `full_head` | `true`: Maske über den ganzen Kopf (nur für `face`). Haare, Hüte und Bärte sind darunter nicht zu sehen. |
 | `parts` | feste Bauteile |
+| (eigenes Emote) | kein Feld hier: Ein Emote kann zu einem Stück gehören und liegt dann beim Tragen auf Platz 1, z. B. zu `beethoven.json` das Klavier ([`docs/emotes.md`](emotes.md#emote-zu-einem-kosmetikstück)) |
 | `sleeves` | nur Kleidung: Ärmel, Bauteile am rechten Arm ([siehe unten](#kleidung)), links gespiegelt |
 | `groups` | bewegliche Gruppen: `{"pivot": [x,y,z], "swing": 1.0, "mirror": true, "parts": [...]}` |
 

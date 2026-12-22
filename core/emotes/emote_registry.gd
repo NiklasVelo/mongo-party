@@ -7,11 +7,14 @@ const Emote := preload("res://core/emotes/emote.gd")
 const FOLDER := "res://assets/emotes"
 
 static var _all: Array[Emote] = []
+## Emotes, die zu einem Kosmetikstück gehören (source "worn"): Kennung der Kosmetik -> Emote
+static var _worn: Dictionary = {}
 static var _by_id: Dictionary = {}
 static var _loaded := false
 
 
-## Alle Emotes in der Reihenfolge des Auswahlrads.
+## Alle Emotes, die man freischalten und aufs Rad legen kann, in der Reihenfolge des Auswahlrads. Emotes
+## zu einem Kosmetikstück (source "worn") fehlen hier, siehe worn_emote().
 static func all() -> Array[Emote]:
 	_load_all()
 	return _all
@@ -23,6 +26,23 @@ static func get_emote(id: String) -> Emote:
 		return null
 	_load_all()
 	return _by_id.get(id)
+
+
+## Das Emote, das zu einem der getragenen Stücke { Platz: Kennung } gehört, oder null.
+static func worn_emote(cosmetics: Dictionary) -> Emote:
+	_load_all()
+	for id: Variant in cosmetics.values():
+		if _worn.has(id):
+			return _worn[id]
+	return null
+
+
+## Alle Emotes zu Kosmetikstücken.
+static func all_worn() -> Array[Emote]:
+	_load_all()
+	var result: Array[Emote] = []
+	result.assign(_worn.values())
+	return result
 
 
 static func _load_all() -> void:
@@ -46,6 +66,9 @@ static func _load_all() -> void:
 			push_warning("Emote %s wird übergangen: %s" % [json_name, error])
 			continue
 		_by_id[id] = emote
-		_all.append(emote)
+		if emote.source == "worn":
+			_worn[emote.unlock_cosmetic] = emote
+		else:
+			_all.append(emote)
 	_all.sort_custom(func(a: Emote, b: Emote) -> bool:
 		return a.order < b.order if a.order != b.order else a.title.naturalnocasecmp_to(b.title) < 0)

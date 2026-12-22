@@ -38,7 +38,9 @@ def load(assets_dir: Path) -> dict[str, Cosmetic]:
     for folder in ("kosmetik", "emotes"):
         for file in sorted((assets_dir / folder).glob("*.json")):
             item = _read(file, folder == "emotes")
-            if item is not None and item.id not in result:
+            # source "worn": Emote gehört zu einem Kosmetikstück und wird nie selbst freigeschaltet oder aufs Rad
+            # gelegt (das Spiel legt es auf Platz 1, solange man das Stück trägt)
+            if item is not None and item.source != "worn" and item.id not in result:
                 result[item.id] = item
     return result
 

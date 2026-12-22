@@ -136,14 +136,14 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `name` | Text im Rad, höchstens 11 Zeichen |
 | `description` | kurze Beschreibung für Spind und Shop, höchstens 120 Zeichen (fehlt = `text`) |
 | `rarity` | Seltenheitsgrad (Pflicht): `common`, `rare`, `epic` oder `legendary` (wie Kosmetik) |
-| `source`, `unlock`, `price` | Quelle (Pflicht): `start` (`unlock` `{"type": "start"}`), `shop` (`{"type": "shop"}` und `price`, Richtwerte wie Kosmetik) oder `earned` (jede Bedingung aus `docs/kosmetik.md`); nie `pass` |
+| `source`, `unlock`, `price` | Quelle (Pflicht): `start` (`unlock` `{"type": "start"}`), `shop` (`{"type": "shop"}` und `price`, Richtwerte wie Kosmetik), `earned` (jede Bedingung aus `docs/kosmetik.md`) oder `worn` (`{"type": "worn", "cosmetic": "KENNUNG"}`, [gehört zu einem Kosmetikstück](#emote-zu-einem-kosmetikstück)); nie `pass` |
 | `thumb` | Augenblick fürs Vorschaubild in Spind und Shop, 0 bis 1 der Dauer (fehlt = 0.3) |
 | `text` | Ruf über dem Namen, höchstens 18 Zeichen (darf fehlen) |
 | `hand_l`, `hand_r` | kurzer Ruf (höchstens 3 Zeichen), der der linken bzw. rechten Hand folgt, z. B. eine Zahl über der Faust (darf fehlen) |
 | `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (Mausrad im offenen Rad). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
-| `duration` | Dauer in Sekunden (1 bis 5) |
+| `duration` | Dauer in Sekunden (1 bis 8; üblich sind höchstens 5, nur das Klavier braucht länger) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
-| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten) oder `flare` (Bengalo: Leuchtfackel mit rotem Licht, Funken und Rauch; nur mit der Haltung aus `bengalo.json`, siehe unten), darf fehlen |
+| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten) oder `flare` (Bengalo: Leuchtfackel mit rotem Licht, Funken und Rauch; nur mit der Haltung aus `bengalo.json`, siehe unten) oder `piano` (Klavier: Koffer, Flügel, Hocker, Ton und aufsteigende Noten; nur mit der Haltung aus `klavier.json`, siehe unten), darf fehlen |
 | `pose` | die Bewegung, siehe unten |
 
 ### Die Bewegung (`pose`)
@@ -170,6 +170,20 @@ Körperteile, die fehlen, bleiben ruhig.
 - Ganze Drehungen: über 360 hinausgehen (`[[0, 0, 0, 0], [1, 0, 720, 0]]` = zweimal herum).
 - Läuft, fällt oder sitzt die Figur, wirken nur `head`, `arm_l` und `arm_r`.
 
+### Emote zu einem Kosmetikstück
+
+Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "beethoven"}` gehört zu diesem Stück:
+
+- Solange man das Stück trägt, liegt es auf **Platz 1** (Taste 1) und ersetzt dort das eigene Emote. Die gespeicherte
+  Belegung ändert sich dabei nicht: Nach dem Ablegen ist das eigene Emote wieder da. Im Spiel gilt deshalb
+  `CosmeticProgress.get_active_wheel()`, gespeichert und belegt wird `get_emote_wheel()`.
+- Es wird nie selbst freigeschaltet, steht nicht unter den Karten im Spind (`EmoteRegistry.all()` lässt es weg,
+  `worn_emote()` findet es zu den getragenen Stücken) und der Konto-Dienst kennt es nicht (`rules/catalog.py`).
+  Es gehört deshalb auch nicht in `REVOKED_EMOTES`.
+- Der Server spielt es nur ab, wenn der Spieler das Stück gerade trägt (`PlayerProfiles.server_may_emote`), auch
+  mit `--unlock-all`.
+- Im Shop führt die Figur es beim Anprobieren des Stücks gleich vor, im Spind ein Klick auf Platz 1.
+
 ### Wie es im Spiel funktioniert
 
 | Was | Wo |
@@ -182,6 +196,7 @@ Körperteile, die fehlen, bleiben ruhig.
 | Freischalten, Seltenheit, Quelle (gemeinsam mit Kosmetik) | `core/unlockable.gd`, `core/cosmetics/cosmetic_stats.gd` (auch das Rad: `wheel()`), Dienst `account_service/.../rules/stats.py` |
 | Rad belegen, Vorschaubilder | `ui/wardrobe.gd` (Reiter „Emotes“), `ui/cosmetic_thumbs.gd`, `CosmeticProgress.get_emote_wheel()` |
 | Leuchtfackel, Licht, Funken, Rauch (Emote „Bengalo“) | `core/emotes/emote_flare.gd`, Rauch in `emote_effect.gd`, Ton `assets/sounds/bengalo.wav` aus `tools/sounds_erzeugen.py`, Fackel im Vorschaubild `ui/cosmetic_thumbs.gd` |
+| Flügel, Hocker, Koffer (Emote „Klavier“) | `core/emotes/emote_piano.gd`, Noten in `emote_effect.gd`, Ton `assets/sounds/mondschein.wav` aus `tools/mondschein_ton.gd` |
 | Zigarette und Kippe (Emote „Rauchen“) | `core/emotes/emote_cigarette.gd`, `emote_butt.gd`, Sound `assets/sounds/feuerzeug.wav` aus `tools/sounds_erzeugen.py` |
 | Netzwerk | `NetworkManager`, Abschnitt „Emotes“ |
 | Wann erlaubt | `GameManager.emotes_allowed()` |
@@ -235,6 +250,14 @@ Körperteile, die fehlen, bleiben ruhig.
   ändern**. Der Ton hängt an der Fackel, wandert mit der Hand und endet mit ihr. Abbruch: Fackel samt Licht sofort
   weg, der Rauch verzieht sich. Im Vorschaubild (Spind, Shop) steckt die brennende Fackel ohne Teilchen und Licht in
   der Hand (`EmoteFlare.build_flare(true)`), sonst sähe es nach Winken aus. Test: `tools/emote_freischalten_test.tscn`.
+- Klavier (`piano`, gehört zum Gesicht „Ludwig van Beethoven“): Die Figur wirft einen kleinen Koffer vor sich, daraus
+  springt ein Hammerflügel samt Hocker auf, sie setzt sich und spielt den Anfang vom 3. Satz der Mondscheinsonate
+  (Takt 1 bis 4 und ein Schlussakkord), die rechte Hand läuft die Lagen hinauf, die Akkorde schlagen beide Hände,
+  dann packt sich alles wieder ein. Zeitplan und Tempo in `emote_piano.gd` (`LAND_AT`, `MUSIC_AT`, `BEAT`,
+  `PACK_AT`), Haltepunkte in `klavier.json` und der Ton `mondschein`: **alle drei zusammen ändern**. Der Flügel hat
+  keinen Deckel, damit das Gesicht von vorn frei bleibt. Alles hängt an der Figur (Knoten `Klavier`), der Ton
+  auch: Abbruch räumt sofort alles weg. Läuft, springt oder sitzt die Figur länger als `WALK_AWAY`, ist das
+  Konzert vorbei (der Flügel fährt nicht mit). Test: `tools/emote_klavier_test.tscn`.
 - Nur für einen Abschnitt erlauben: `Minigame.emotes_allowed_now(id)` überschreiben (Royale: nur im Flugzeug).
 - Neues Minispiel: In seiner `info.tres` schaltet `emotes_while_playing = true` Emotes während des
   Spiels frei. Nur, wo sie niemanden verraten (Verstecken) oder verdecken (Schießspiele) und T und
@@ -244,4 +267,4 @@ Körperteile, die fehlen, bleiben ruhig.
   schreibt jedes empfangene ins Log. Testbots sind Gäste und haben nur die Grund-Emotes; alle anderen spielt
   der Server nur mit `--unlock-all` (bei Server und Bot) ab.
 - Tests: `tools/emote_test.gd` (Dateien), `tools/emote_freischalten_test.tscn` (Freischalten, Migration, Rad,
-  Server-Prüfung, Spind, Demon Shot, Bengalo) und im Dienst `account_service/tests/test_emotes.py`.
+  Server-Prüfung, Spind, Demon Shot, Bengalo), `tools/emote_klavier_test.tscn` (Beethoven, Platz 1, Klavier) und im Dienst `account_service/tests/test_emotes.py`.
