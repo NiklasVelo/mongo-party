@@ -39,6 +39,83 @@ static func ring(parent: Node3D, pos: Vector3, radius: float, color: Color, grow
 	tween.tween_callback(node.queue_free)
 
 
+## Zahl über einer Figur (Schaden, Heilung), springt hoch und fällt etwas zurück.
+static func number(parent: Node3D, pos: Vector3, value: int, color: Color, big := false) -> void:
+	var label := _label(parent, pos, str(value), 58 if big else 40, color)
+	label.scale = Vector3.ONE * 1.5
+	var side := Vector3(0.35 if value % 2 == 0 else -0.35, 0.0, 0.0)
+	var tween := label.create_tween()
+	tween.tween_property(label, "position", pos + Vector3.UP * 0.9 + side, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(label, "scale", Vector3.ONE, 0.2)
+	tween.tween_property(label, "position", pos + Vector3.UP * 0.55 + side * 1.6, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(label, "scale", Vector3.ONE * 0.5, 0.3)
+	tween.tween_callback(label.queue_free)
+
+
+## Etwas Großes fällt vom Himmel (Meteor, Riesenkiesel) und schlägt ein.
+static func strike_down(parent: Node3D, pos: Vector3, radius: float, size: float, color: Color) -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = size
+	mesh.height = size * 2.0
+	mesh.radial_segments = 9
+	mesh.rings = 5
+	var node := _mesh(parent, mesh, color)
+	node.position = pos + Vector3(2.5, 9.0, -2.0)
+	var tween := node.create_tween()
+	tween.tween_property(node, "position", pos + Vector3.UP * size * 0.5, 0.28).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.parallel().tween_property(node, "rotation", Vector3(5.0, 3.0, 0.0), 0.28)
+	tween.tween_callback(func() -> void:
+		ring(parent, pos, radius, color, true)
+		splinters(parent, pos, color, 9, 1.6 + radius * 0.4)
+		node.queue_free())
+
+
+## Bruchstücke, die aus einem Punkt nach außen fliegen.
+static func splinters(parent: Node3D, pos: Vector3, color: Color, count := 8, reach := 1.5) -> void:
+	for i in count:
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3.ONE * (0.12 + 0.05 * (i % 3))
+		var node := _mesh(parent, mesh, color.darkened(0.12 * (i % 3)))
+		var way := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / count + 0.3) * reach * (0.7 + 0.15 * (i % 3))
+		node.position = pos + Vector3.UP * 0.6
+		var tween := node.create_tween()
+		tween.tween_property(node, "position", pos + way * 0.6 + Vector3.UP * (1.2 + 0.3 * (i % 2)), 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tween.parallel().tween_property(node, "rotation", Vector3(i, i * 1.7, 0.0), 0.5)
+		tween.tween_property(node, "position", pos + way + Vector3.UP * 0.1, 0.28).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tween.tween_callback(node.queue_free)
+
+
+## Eiszapfen, die ringsum aus dem Boden schießen und wieder verschwinden.
+static func icicles(parent: Node3D, pos: Vector3, radius: float, color: Color) -> void:
+	for i in 10:
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.0
+		mesh.bottom_radius = 0.22
+		mesh.height = 1.1 + 0.4 * (i % 3)
+		mesh.radial_segments = 5
+		var node := _mesh(parent, mesh, color)
+		var spot := Vector3.RIGHT.rotated(Vector3.UP, i * 2.4) * radius * sqrt((i + 0.5) / 10.0)
+		node.position = pos + spot + Vector3.UP * mesh.height * 0.5
+		node.rotation = Vector3(spot.z, 0.0, -spot.x) * 0.18
+		node.scale = Vector3(1.0, 0.02, 1.0)
+		var tween := node.create_tween()
+		tween.tween_property(node, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_interval(0.55)
+		tween.tween_property(node, "scale", Vector3(0.6, 0.02, 0.6), 0.25)
+		tween.tween_callback(node.queue_free)
+
+
+## Kleine Kreuze (Heilung) oder Noten, die über einer Figur aufsteigen.
+static func rising(parent: Node3D, pos: Vector3, text: String, color: Color, count := 3) -> void:
+	for i in count:
+		var from := pos + Vector3((i - (count - 1) * 0.5) * 0.5, 1.0 + 0.3 * (i % 2), 0.0)
+		var label := _label(parent, from, text, 60, color)
+		var tween := label.create_tween()
+		tween.tween_property(label, "position", from + Vector3.UP * 1.5, 0.8 + i * 0.12)
+		tween.parallel().tween_property(label, "scale", Vector3.ONE * 0.3, 0.8 + i * 0.12)
+		tween.tween_callback(label.queue_free)
+
+
 ## Kleine Kugel von einer Figur zur anderen (Orte in Koordinaten von parent).
 static func projectile(parent: Node3D, from: Vector3, to: Vector3, color: Color) -> void:
 	var mesh := SphereMesh.new()
@@ -72,18 +149,9 @@ static func beam(parent: Node3D, points: PackedVector3Array, color: Color, width
 
 ## Name einer Fähigkeit, steigt kurz auf.
 static func shout(parent: Node3D, pos: Vector3, text: String, color: Color) -> void:
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = 52
-	label.outline_size = 14
-	label.pixel_size = 0.0085
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.render_priority = 3
-	label.outline_render_priority = 2
-	label.modulate = color.lerp(Color.WHITE, 0.45)
-	parent.add_child(label)
-	label.position = pos
+	var label := _label(parent, pos, text, 46, color.lerp(Color.WHITE, 0.35))
+	label.scale = Vector3.ONE * 0.3
+	label.create_tween().tween_property(label, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var tween := label.create_tween()
 	tween.tween_property(label, "position", pos + Vector3.UP * 0.9, 1.0)
 	tween.tween_callback(label.queue_free)
@@ -101,6 +169,24 @@ static func confetti(parent: Node3D, pos: Vector3, radius: float) -> void:
 		tween.tween_property(node, "position", spot + Vector3.UP * 0.15, 0.55).set_ease(Tween.EASE_IN)
 		tween.parallel().tween_property(node, "rotation", Vector3(i, i * 2.0, 0.0), 0.55)
 		tween.tween_callback(node.queue_free)
+
+
+static func _label(parent: Node3D, pos: Vector3, text: String, size: int, color: Color) -> Label3D:
+	var label := Label3D.new()
+	label.text = text
+	label.font = PartyTheme.TitleFont
+	label.font_size = size
+	label.outline_size = 14
+	label.outline_modulate = PartyTheme.INK
+	label.pixel_size = 0.0085
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.render_priority = 3
+	label.outline_render_priority = 2
+	label.modulate = color
+	parent.add_child(label)
+	label.position = pos
+	return label
 
 
 static func _mesh(parent: Node3D, mesh: Mesh, color: Color) -> MeshInstance3D:

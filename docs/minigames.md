@@ -1191,14 +1191,18 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
   `minigames/liga_der_mongos/moba/champions/`, nur gelesen und auf das Brett umgerechnet: Leben und
   Fähigkeiten ×0,6, Heilung zusätzlich ×1,8, Reichweiten und Radien kleiner). Ab 11 s „Endspurt“:
   Aller Schaden wächst um 25 % pro Sekunde. Wer nach 20 s noch steht, gewinnt nach anteilig übrigem Leben.
-  Geschosse, Blitze, Angelschnur, Konfetti und Namen der Fähigkeiten zeichnet `taktik_fx.gd`.
+  Jede Fähigkeit hat ihren eigenen Effekt (`_show_cast`, `taktik_fx.gd`): Meteor, Eiszapfen, Blitze,
+  Angelschnur, Noten, Konfetti. Schaden und Heilung steigen gesammelt als Zahl auf.
+- **Kulisse** (`taktik_arena.gd`): Burghof mit Fackeln, Fahnen in den Farben der Banden und Publikum, das
+  nach jedem Kampf hüpft. Jede Runde ist es später: Mittag, Abendrot, Nacht. Beim Einkaufen schaut die
+  Kamera steil von oben, im Kampf fährt sie herunter (`_move_camera`), die Burg kommt ins Bild.
 - **Balance messen:** `godot --headless --path . --script tools/mongo_taktik_balance.gd -- 300` lässt
   Bots 2 × 300 Partien ohne Netz spielen (Siegquote je Einheit, Bande, Fundstück und Strategie, Kampfdauer).
 - **Lebensbalken** über jedem Helden (Leben grün/rot, darunter Mana, darüber Schild): Hintergrund,
   Füllung und Schild liegen in getrennten Tiefen (`BAR_DEPTH_*`), sonst flackern sie durch Z-Fighting
   (war so bis Dezember 2026; der Test prüft die Tiefen).
 - **Anzeige:** Oben links steht schon die allgemeine Rundenanzeige, deshalb beginnen Gold, Banden und
-  Fundstücke erst darunter (`LEFT_TOP`); der Test prüft das in sechs Bildschirmformaten. Zeigt die Maus auf
+  Fundstücke erst darunter (`LEFT_TOP`, gezeichnete Teile in `taktik_hud_parts.gd`); der Test prüft das in sechs Bildschirmformaten. Zeigt die Maus auf
   Karte, Bande oder Fundstück, steht die Erklärung über dem Laden; im Kampf dort, was der Gegner hat.
 - **Punkte:** Ein Sieg bringt in Runde 1/2/3 2/3/4 Siegpunkte, unentschieden die Hälfte (mit leerem
   Brett nichts). Bei gleichen Siegpunkten entscheidet der ausgeteilte Schaden.
@@ -1213,6 +1217,7 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
   jedes Kampfs (`_rpc_battle_done`). Jeder sieht zuerst seinen eigenen Kampf, die eigene Seite unten;
   Zuschauer den des ersten Spielers. Abgänge werden nicht mehr gewertet (letzter Platz).
 - **Bots:** siehe `docs/bots.md`.
+- Prüfbilder ohne Server: `tools/taktik_schau.tscn` (Aufruf im Skriptkopf).
 - Tests: `godot --headless --path . res://tools/mongo_taktik_test.tscn` (Laden, Verschmelzen, Brett,
   Kampf, Banden, Fundstücke, neue Einheiten, Bots, eine ganze Partie mit drei Spielern, Abgang, Bild und Klicks mit 12 Spielern, Symbole,
   eigene Bretter und Gegner gegenüber im Bild und nicht unter den Anzeigen), über das

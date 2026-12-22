@@ -30,8 +30,8 @@ const MANA_MAX := 100.0
 const MANA_PER_ATTACK := 10.0
 const MANA_PER_HIT := 5.0
 ## Werte pro Einheit in pack(): x, z, Leben (Anteil), Schild (Anteil), Mana (Anteil), Zustand, Angriffe,
-## Ziel (Stelle in units, -1 = keins)
-const PACK := 8
+## Ziel (Stelle in units, -1 = keins), bisher ausgeteilter Schaden
+const PACK := 9
 ## HEN: vom Gaukler verwandelt, WAITING: Roboter, der noch nicht gebaut ist
 enum State { ALIVE, DEAD, STUNNED, HEN, WAITING }
 const CHAIN_JUMPS := 3
@@ -534,7 +534,7 @@ func pack() -> PackedFloat32Array:
 	for u in units:
 		var target: Unit = _targets.get(u.uid)
 		out.append_array([u.pos.x, u.pos.y, u.hp / u.max_hp, minf(1.0, u.shield / u.max_hp), u.mana / MANA_MAX,
-				float(_state_of(u)), float(u.attacks), float(target.index if target and target.alive() else -1)])
+				float(_state_of(u)), float(u.attacks), float(target.index if target and target.alive() else -1), u.done])
 	return out
 
 
@@ -546,9 +546,9 @@ func _state_of(u: Unit) -> State:
 	return State.STUNNED if u.stun > 0.0 else State.ALIVE
 
 
-## Aufstellung für die Clients: [[uid, Seite, Typ, Stern, riesig], …] (Reihenfolge wie pack()).
+## Aufstellung für die Clients: [[uid, Seite, Typ, Stern, riesig, volles Leben], …] (Reihenfolge wie pack()).
 func roster() -> Array:
-	return units.map(func(u: Unit) -> Array: return [u.uid, u.side, u.type, u.star, u.giant])
+	return units.map(func(u: Unit) -> Array: return [u.uid, u.side, u.type, u.star, u.giant, roundi(u.max_hp)])
 
 
 ## Wer auf einer Seite am meisten Schaden gemacht hat: [Typ, Stern, Schaden] oder leer.

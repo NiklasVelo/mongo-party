@@ -15,6 +15,7 @@ const Info: MinigameInfo = preload("res://minigames/mongo_taktik/info.tres")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Icons := preload("res://minigames/mongo_taktik/taktik_icons.gd")
 const TaktikHud := preload("res://minigames/mongo_taktik/taktik_hud.gd")
+const Parts := preload("res://minigames/mongo_taktik/taktik_hud_parts.gd")
 const RoundOverlayScene := preload("res://ui/round_overlay.tscn")
 const PartyTheme := preload("res://ui/party_theme.gd")
 const Bot := preload("res://minigames/mongo_taktik/taktik_bot.gd")
@@ -639,7 +640,7 @@ func _test_layout() -> void:
 	await get_tree().process_frame
 	var screen := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
 	for node: Control in _game._hud.find_children("*", "Control", true, false):
-		if node.is_visible_in_tree() and (node is Label or node is Button or node is PanelContainer):
+		if node.is_visible_in_tree() and (node is Label or node is Button or node.get_parent() == _game._hud) and node != _game._hud._versus:
 			_check(screen.grow(1.0).encloses(node.get_global_rect()), "ragt hinaus: %s %s" % [node.name, node.get_global_rect()])
 	var shop_top: float = _game._hud._shop_panel.get_global_rect().position.y
 	var info_top: float = _game._hud._info.get_global_rect().position.y
@@ -659,7 +660,7 @@ func _test_layout() -> void:
 		var point := camera.unproject_position(Vector3(far.x, 0.0, far.y))
 		_check(screen.has_point(point), "gegnerisches Feld %d außerhalb: %s" % [col, point])
 	var panels: Array[Rect2] = []
-	for node: Control in _game._hud.find_children("*", "PanelContainer", true, false):
+	for node: Control in [_game._hud._purse, _game._hud._bands, _game._hud._scores, _game._hud._shop_panel, _game._hud._info_box]:
 		if node.is_visible_in_tree():
 			panels.append(node.get_global_rect())
 	# Jeder an seinem eigenen Brett, keine zwei Bretter am selben Ort; man selbst gut im Bild
@@ -682,13 +683,21 @@ func _test_layout() -> void:
 			_check(point.y > 0.0 and point.y < shop_top, "Symbol %s nicht im Bild: %s" % [type, point])
 	var shop: Array = _game._my["shop"]
 	for i in shop.size():
-		var card: Button = _game._hud._cards[i]
-		_check(shop[i] == "" or card.icon == _game._icons[shop[i]], "Karte %d ohne Symbol" % i)
+		var card: Parts.Card = _game._hud._cards[i]
+		_check(shop[i] == "" or card.type == shop[i] and card.icon_texture == _game._icons[shop[i]], "Karte %d ohne Symbol" % i)
 	var figures: Array = _game.find_children("*", "Character", true, false)
 	_check(figures.size() == 12 + Rules.BENCH, "Figuren: %d" % figures.size())
 	# Kampf: der Gegner steht gegenüber, im Bild und nicht unter einer Anzeige
 	_game._server_begin_battle()
+	_game._move_camera(10.0) # Kamera ist unten angekommen
 	await get_tree().process_frame
+	_check(_game._camera_blend == 1.0, "Kamera fährt im Kampf nicht herunter")
+	for side in 2: # beide Hälften ganz im Bild
+		for col in [0, Rules.COLS - 1]:
+			for row in [0, Rules.ROWS - 1]:
+				var cell := Battle.cell_position(col, row, side)
+				_check(screen.grow(-5.0).has_point(camera.unproject_position(Vector3(cell.x, 0.0, cell.y))), "Kampf: Feld %d/%d Seite %d außerhalb" % [col, row, side])
+	panels.assign([_game._hud._purse.get_global_rect(), _game._hud._bands.get_global_rect(), _game._hud._scores.get_global_rect()])
 	_check(_game._rival != _game.NO_RIVAL and _game._rival != _game.CPU, "12 Spieler: kein Gegner gegenüber")
 	if _game._commanders.has(_game._rival):
 		_check_visible(camera, _game._commanders[_game._rival], panels, "Gegner")
@@ -727,14 +736,12 @@ func _test_round_label() -> void:
 				9, true, true, 9, false, { "tueftler": 2, "volta": 1 })
 		var rows: Array = []
 		for i in 12:
-			rows.append(["Alexandra Mey %02d ✓" % i, 9, Color.WHITE, i == 0, 1])
-		for count: int in [6, 2, 12]: # wird der Kasten auch wieder kleiner und größer?
-			hud.set_scores(rows.slice(0, count))
-			await get_tree().process_frame
-			await get_tree().process_frame
-			var last: Rect2 = hud._score_names[count - 1].get_global_rect()
-			var box: Rect2 = hud._score_panel.get_global_rect()
-			_check(box.encloses(last) and box.end.y - last.end.y < 14.0, "%d Spieler: Punktekasten %s passt nicht zu %s" % [count, box, last])
+			rows.append(["Alexandra Mey %02d" % i, 9, Color.WHITE, i == 0, 1, i % 2 == 0])
+		hud.set_scores(rows)
+		_check(hud._scores.size.y > 12 * 20.0 and hud._scores.size.y < 280.0, "Punktetafel: %s" % hud._scores.size)
+		hud.set_meter(range(7).map(func(i: int) -> Array: return [i, Rules.UNIT_TYPES[i], 1, i * 50.0, true]))
+		hud.set_info(TaktikHud.unit_text("tueftler"))
+		hud._shop_tween.custom_step(1.0) # Laden ist hereingefahren
 		await get_tree().process_frame
 		_check_panels(hud, canvas)
 		var overlay: Control = RoundOverlayScene.instantiate()
@@ -748,7 +755,7 @@ func _test_round_label() -> void:
 			var taken := label.get_global_rect()
 			_check(taken.size.x > 100.0 and taken.size.y > 20.0, "Rundenanzeige nicht aufgebaut: %s" % taken)
 			for node: Control in hud.find_children("*", "Control", true, false):
-				if node.is_visible_in_tree() and (node is Label or node is Button or node is PanelContainer):
+				if node.is_visible_in_tree() and (node is Label or node is Button or node.get_parent() == hud):
 					var rect := _text_rect(node)
 					_check(not taken.grow(4.0).intersects(rect), "%s: „%s“ %s liegt auf %s %s" % [canvas, text, taken, node.get_class(), rect])
 		root.free()
@@ -758,7 +765,7 @@ func _test_round_label() -> void:
 
 ## Keine zwei Kästen übereinander, nichts ragt aus dem Bild oder aus seinem Kasten, Texte passen.
 func _check_panels(hud: Control, canvas: Vector2) -> void:
-	var boxes: Array = [hud._title] + hud.find_children("*", "PanelContainer", false, false) + [hud._perk_box, hud._info]
+	var boxes: Array = [hud._title, hud._purse, hud._bands, hud._perk_box, hud._scores, hud._meter, hud._offer_panel, hud._shop_panel, hud._info_box]
 	for i in boxes.size():
 		var a := _text_rect(boxes[i])
 		if a.size.x < 3.0: # leere Beschriftung
@@ -771,13 +778,16 @@ func _check_panels(hud: Control, canvas: Vector2) -> void:
 		var parts: Array = card.get_meta("parts")
 		for label: Label in [parts[1], parts[2]]:
 			_check(card.get_global_rect().encloses(label.get_global_rect()), "%s: Text „%s“ passt nicht auf die Karte" % [canvas, label.text])
-	for band: String in hud._band_rows:
-		var label: Label = hud._band_rows[band]["text"]
-		_check(label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= label.size.x, "Bande abgeschnitten: %s" % label.text)
-	for card: Button in hud._cards:
-		var size_px := card.get_theme_font_size("font_size")
-		for line in card.text.split("\n"):
-			_check(card.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x <= card.size.x - 64.0 - 16.0, "Karte abgeschnitten: %s" % line)
+	var font := Parts.Draw.font()
+	for band in Rules.Units.BANDS:
+		for count in 4:
+			var text := Parts.Bands.row_text(band, count)
+			_check(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= hud._bands.size.x - 52.0, "Bande abgeschnitten: %s" % text)
+	for type in Rules.UNIT_TYPES: # Name und Bande passen neben das Symbol
+		var wide: float = hud.CARD_SIZE.x - 84.0
+		var title: String = Rules.def_of(type).display_name
+		_check(Parts.Draw.fit(title, 18, wide - 24.0) >= 13, "Name zu lang für die Karte: %s" % title)
+		_check(font.get_string_size(Rules.Units.band_label(type), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= wide, "Bande zu lang für die Karte: %s" % type)
 
 
 ## Was von einer Anzeige zu sehen ist: bei mittigen Beschriftungen nur die Breite des Texts.
