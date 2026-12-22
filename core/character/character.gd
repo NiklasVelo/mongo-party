@@ -23,6 +23,8 @@ const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const Emote := preload("res://core/emotes/emote.gd")
 const EmoteEffect := preload("res://core/emotes/emote_effect.gd")
 const CosmeticMesh := preload("res://core/cosmetics/cosmetic_mesh.gd")
+const EmoteHat := preload("res://core/emotes/emote_hat.gd")
+const EmoteDust := preload("res://core/emotes/emote_dust.gd")
 
 ## Aktuelle Animation.
 var anim := "idle"
@@ -364,6 +366,15 @@ var _emote_label: Label3D
 ## Rufe an den Händen (hängen als Kinder an den Armen, folgen also jedem Bild der Animation)
 var _emote_hand_labels: Array[Label3D] = []
 var _emote_effect: CPUParticles3D
+## Seit so vielen Sekunden bewegt das Emote den ganzen Körper (fließende Emotes blenden erst ein, danach
+## folgt die Figur ihnen genau, sonst rutschten Hände und Füße am Boden)
+var _emote_full_time := 0.0
+## Steht noch so da, wie es nur Turn-Emotes tun: versetzt (shift), Arme/Beine verschoben (reach), Hut platt
+var _emote_acrobatic := false
+var _hat: EmoteHat
+const EMOTE_BLEND_IN := 0.2
+## Arm-Mesh ab dem Schultergelenk (character.tscn)
+const ARM_MESH_Y := -0.27
 @onready var _head: Node3D = $Model/Head
 @onready var _tag_home: Vector3 = _name_tag.position
 
@@ -387,6 +398,7 @@ func play_emote(emote: Emote) -> void:
 		return
 	_emote = emote
 	_emote_time = 0.0
+	_emote_full_time = 0.0
 	_emote_pose = true
 	if emote.text != "":
 		# Wie das Namensschild (gleiche Shader-Variante), eine Zeile darüber
@@ -449,6 +461,7 @@ func hold_emote_pose(emote: Emote, time: float) -> void:
 		return
 	_emote = emote
 	_emote_pose = true
+	_emote_full_time = 0.0
 	_emote_time = clampf(time, 0.0, emote.duration - 0.01) - 1.0
 	_process(1.0) # zählt 1 s dazu, die Überblendung ist damit fertig
 
@@ -469,6 +482,10 @@ func _process(delta: float) -> void:
 	_time += delta
 	if _emote:
 		_emote_time += delta
+		if anim in EMOTE_FULL_BODY and delta < EMOTE_BLEND_IN: # nicht bei hold_emote_pose
+			for thud: Array in _emote.thuds:
+				if _emote_time >= thud[0] and _emote_time - delta < thud[0]:
+					EmoteDust.thud(self, thud[1], Vector3(-thud[3], 0.0, -thud[2]))
 		if _emote_time >= _emote.duration:
 			stop_emote()
 	var t := _time
@@ -551,6 +568,11 @@ func _process(delta: float) -> void:
 	var leg_side_r := 0.0
 	var body_turn := Vector2.ZERO # drehen, neigen
 	var head_turn := Vector3.ZERO
+	var shift := Vector3.ZERO
+	var reach_arms := Vector3.ZERO # links, rechts
+	var reach_legs := Vector3.ZERO
+	var hat_flat := 0.0
+	var acrobatic := false
 	if _emote:
 		head_turn = _emote_turn("head")
 		if anim in EMOTE_FULL_BODY:
@@ -566,7 +588,16 @@ func _process(delta: float) -> void:
 			model_y = _emote.sample("height", _emote_time).x
 			arm_l = _emote_limb("arm_l", -1.0)
 			arm_r = _emote_limb("arm_r", 1.0)
+			_emote_full_time += delta
+			if _emote.flow:
+				acrobatic = true
+				_emote_acrobatic = true
+				shift = _emote.sample("shift", _emote_time)
+				reach_arms = _emote.sample("reach_arms", _emote_time)
+				reach_legs = _emote.sample("reach_legs", _emote_time)
+				hat_flat = _emote.sample("hat_flat", _emote_time).x
 		else:
+			_emote_full_time = 0.0
 			if _emote.has_joint("arm_l"):
 				arm_l = _emote_limb("arm_l", -1.0)
 			if _emote.has_joint("arm_r"):
@@ -593,6 +624,11 @@ func _process(delta: float) -> void:
 		k_arm = maxf(k_arm, k)
 	else:
 		k_arm = k
+	if acrobatic and _emote_full_time > EMOTE_BLEND_IN:
+		k = 1.0
+		k_arm = 1.0
+	elif _emote_acrobatic and not acrobatic:
+		k = 1.0 - exp(-15.0 * delta) # mitten im Turnen abgebrochen: auch mit neuem Emote nicht ruckartig zurück
 	_arm_l.rotation.x = _blend(_arm_l.rotation.x, arm_l.x, k)
 	_arm_l.rotation.z = _blend(_arm_l.rotation.z, arm_l.y, k)
 	_arm_r.rotation.x = _blend(_arm_r.rotation.x, arm_r.x, k_arm)
@@ -606,6 +642,8 @@ func _process(delta: float) -> void:
 		_twisted = _strike >= 0.0 or absf(_model.rotation.y) > 0.002
 		if not _twisted:
 			_model.rotation.y = 0.0
+	if _emote_acrobatic:
+		_pose_acrobatic(shift, reach_arms, reach_legs, hat_flat, k, acrobatic)
 	if _emote_pose:
 		_leg_l.rotation.z = _blend(_leg_l.rotation.z, leg_side_l, k)
 		_leg_r.rotation.z = _blend(_leg_r.rotation.z, leg_side_r, k)
@@ -613,11 +651,66 @@ func _process(delta: float) -> void:
 		_model.rotation.z = _blend(_model.rotation.z, body_turn.y, k)
 		_head.rotation = Vector3(_blend(_head.rotation.x, head_turn.x, k),
 				_blend(_head.rotation.y, head_turn.y, k), _blend(_head.rotation.z, head_turn.z, k))
+		if _emote_acrobatic and not acrobatic:
+			# Mitten im Turnen abgebrochen: Auf dem Weg zurück in den Stand nicht durch den Boden
+			_model.position.y += maxf(0.0, -_lowest_point())
 		# Der Name bleibt oben, auch wenn die Figur kopfsteht
 		_name_tag.position = _model.transform.affine_inverse() * _tag_home
 		if _emote == null and _head.rotation.length() < 0.01 \
-				and absf(_model.rotation.y) + absf(_model.rotation.z) < 0.01:
+				and absf(_model.rotation.y) + absf(_model.rotation.z) < 0.01 and not _emote_acrobatic:
 			_end_emote_pose()
+
+
+## Was nur fließende Turn-Emotes bewegen (docs/emotes.md, „Turnen“): Figur versetzen, Arme und Beine aus dem
+## Rumpf heraus oder hinein (statt Knie und Ellenbogen), Hut plattdrücken.
+func _pose_acrobatic(shift: Vector3, reach_arms: Vector3, reach_legs: Vector3, hat_flat: float, k: float,
+		active: bool) -> void:
+	if _hat == null and hat_flat > 0.0:
+		_hat = EmoteHat.make(_head.get_node_or_null("Cosmetics"))
+	if _hat:
+		_hat.amount = lerpf(_hat.amount, hat_flat, k)
+		var lift := _hat.lift() if active else 0.0
+		_model.position.y += lift
+		reach_arms += Vector3(lift, lift, 0.0)
+	_model.position.x = lerpf(_model.position.x, -shift.y, k)
+	_model.position.z = lerpf(_model.position.z, -shift.x, k)
+	var rest := absf(_model.position.x) + absf(_model.position.z) + (_hat.amount if _hat else 0.0)
+	var i := 0
+	for limb: Array in [[_arm_l, reach_arms.x], [_arm_r, reach_arms.y], [_leg_l, reach_legs.x], [_leg_r, reach_legs.y]]:
+		var mesh: MeshInstance3D = limb[0].get_node("Mesh")
+		# Beine sind je nach Schuhen verschieden lang (_put_on_shoes)
+		var home := ARM_MESH_Y if i < 2 else -(mesh.mesh as BoxMesh).size.y / 2.0
+		mesh.position.y = lerpf(mesh.position.y, home - float(limb[1]), k)
+		rest += absf(mesh.position.y - home)
+		if not active and rest < 0.02:
+			mesh.position.y = home
+		i += 1
+	if active or rest >= 0.02:
+		return
+	_model.position.x = 0.0
+	_model.position.z = 0.0
+	if _hat:
+		_hat.restore()
+		_hat = null
+	_emote_acrobatic = false
+
+
+## Tiefster Punkt von Kopf, Rumpf, Armen und Beinen über dem Boden der Figur (m), mit Absätzen, sonst ohne Kosmetik.
+func _lowest_point() -> float:
+	var lowest := INF
+	for path: String in ["Torso", "Head", "ArmL/Mesh", "ArmR/Mesh", "LegL/Mesh", "LegR/Mesh"]:
+		var part: MeshInstance3D = _model.get_node(path)
+		var to_figure := part.transform if part.get_parent() == _model \
+				else (part.get_parent() as Node3D).transform * part.transform
+		to_figure = _model.transform * to_figure
+		var half := part.mesh.get_aabb().size / 2.0
+		if path.begins_with("Leg"): # mit Absätzen ist das Bein kürzer, der Schuh steht darunter
+			var heel := LEG_LENGTH / 2.0 - half.y
+			to_figure = to_figure.translated_local(Vector3(0.0, -heel, 0.0))
+			half.y += heel
+		var b := to_figure.basis
+		lowest = minf(lowest, to_figure.origin.y - absf(b.x.y) * half.x - absf(b.y.y) * half.y - absf(b.z.y) * half.z)
+	return lowest
 
 
 ## Nahkampfschlag mit dem rechten Arm: ausholen über die Schulter, diagonal quer vor dem Körper

@@ -6,9 +6,13 @@ extends "res://core/unlockable.gd"
 
 const MAX_ID_LENGTH := 32
 ## Bewegliche Teile -> Anzahl der Werte (Winkel in Grad, height in Metern)
-const JOINTS := { "arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1 }
+## shift: Figur versetzen (vor, nach links), reach_*: links und rechts weiter aus dem Rumpf (+) oder hinein (-),
+## hat_flat: Hüte und Hochstehendes auf dem Kopf plattgedrückt (0 bis 1), siehe emote_hat.gd
+const JOINTS := { "arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1,
+	"shift": 2, "reach_arms": 2, "reach_legs": 2, "hat_flat": 1 }
 const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano"]
 const MAX_HAND_TEXT := 3
+const MAX_THUDS := 10
 const MIN_DURATION := 1.0
 const MAX_DURATION := 8.0
 ## Höchstlänge der Beschreibung (Spind, Shop)
@@ -29,7 +33,12 @@ var effect := ""
 ## Augenblick fürs Vorschaubild im Spind und Shop, 0 bis 1 der Dauer
 var thumb := 0.3
 
-## Teil -> Array von [Zeitpunkt 0..1, Vector3]
+## Fließende Bewegung: läuft durch die Haltepunkte hindurch, statt an jedem kurz anzuhalten.
+var flow := false
+## Aufsetzer (Füße, Hände) mit Staub und dumpfem Ton: [Sekunde, Stärke 0..1, vor, nach links (m)]
+var thuds: Array = []
+
+## Teil -> Array von [Zeitpunkt 0..1, Vector3] (mit flow dazu die Steigung, Vector3)
 var _tracks: Dictionary = {}
 
 
@@ -66,6 +75,19 @@ func read(new_id: String, data: Variant) -> String:
 		if track.is_empty():
 			return "'%s' ist falsch aufgebaut" % joint
 		_tracks[joint] = track
+	if not data.get("flow", false) is bool:
+		return "'flow' muss true oder false sein"
+	flow = data.get("flow", false)
+	if flow:
+		for track: Array in _tracks.values():
+			_add_slopes(track)
+	var raw_thuds: Variant = data.get("thuds", [])
+	if not raw_thuds is Array or raw_thuds.size() > MAX_THUDS:
+		return "'thuds' ist falsch aufgebaut"
+	for thud: Variant in raw_thuds:
+		if not thud is Array or thud.size() != 4 or not thud.all(_is_number):
+			return "'thuds' ist falsch aufgebaut"
+	thuds = raw_thuds
 	id = new_id
 	title = data["name"]
 	text = data.get("text", "")
@@ -97,6 +119,8 @@ func sample(joint: String, time: float) -> Vector3:
 	if track.is_empty():
 		return Vector3.ZERO
 	var t := fposmod(time, cycle) / cycle
+	if flow:
+		return _sample_flow(track, t)
 	for i in track.size():
 		if t < float(track[i][0]):
 			if i == 0:
@@ -105,6 +129,48 @@ func sample(joint: String, time: float) -> Vector3:
 			var f := (t - from) / maxf(0.0001, float(track[i][0]) - from)
 			return (track[i - 1][1] as Vector3).lerp(track[i][1], smoothstep(0.0, 1.0, f))
 	return track.back()[1]
+
+
+## Kubisch durch die Haltepunkte (Hermite) mit den Steigungen aus _add_slopes.
+static func _sample_flow(track: Array, t: float) -> Vector3:
+	if t <= float(track[0][0]):
+		return track[0][1]
+	var low := 0
+	var high := track.size() - 1
+	if t >= float(track[high][0]):
+		return track[high][1]
+	while high - low > 1:
+		var mid := (low + high) >> 1
+		if t < float(track[mid][0]):
+			high = mid
+		else:
+			low = mid
+	var a: Array = track[low]
+	var b: Array = track[high]
+	var width: float = b[0] - a[0]
+	var f := (t - float(a[0])) / width
+	var f2 := f * f
+	var f3 := f2 * f
+	return (a[1] as Vector3) * (2.0 * f3 - 3.0 * f2 + 1.0) + (a[2] as Vector3) * width * (f3 - 2.0 * f2 + f) \
+			+ (b[1] as Vector3) * (3.0 * f2 - 2.0 * f3) + (b[2] as Vector3) * width * (f3 - f2)
+
+
+## Steigung je Haltepunkt (harmonisches Mittel, monoton): schwingt nie über die Haltepunkte hinaus, Füße
+## und Hände am Boden bleiben also am Boden. An Umkehrpunkten und an den Enden 0.
+static func _add_slopes(track: Array) -> void:
+	for i in track.size():
+		var slope := Vector3.ZERO
+		if i > 0 and i < track.size() - 1:
+			var before: float = track[i][0] - track[i - 1][0]
+			var after: float = track[i + 1][0] - track[i][0]
+			for axis in 3:
+				var d0: float = (track[i][1][axis] - track[i - 1][1][axis]) / before
+				var d1: float = (track[i + 1][1][axis] - track[i][1][axis]) / after
+				if d0 * d1 > 0.0:
+					var w0 := 2.0 * after + before
+					var w1 := after + 2.0 * before
+					slope[axis] = (w0 + w1) / (w0 / d0 + w1 / d1)
+		track[i].append(slope)
 
 
 static func _read_track(raw: Variant, count: int) -> Array:
