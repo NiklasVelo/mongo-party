@@ -21,19 +21,19 @@ from klavier_aus_midi import write_track
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MELODIES = ROOT / "tools/klavier_melodien"
 
-## Je Stück: Schwierigkeit (nur Anzeige), Zählzeiten in Beats, schwerste zuerst, und gap = kleinster Abstand
+## Je Stück: Zählzeiten in Beats, schwerste zuerst, und gap = kleinster Abstand
 ## zweier Anschläge, hold = ab dieser Tondauer zu halten, beides in Sekunden (sonst FULL_GAP, FULL_HOLD in klavier_karte)
 PIECES = {
-    "ode_an_die_freude": {"level": "leicht", "accents": [2, 1, 0.5]},
-    "neunte_sinfonie": {"level": "mittel", "accents": [2, 1, 0.5, 0.25]},
-    "appassionata": {"level": "mittel", "accents": [3, 1.5, 0.5, 0.25]},
-    "appassionata_finale": {"level": "schwer", "accents": [1, 0.5, 0.25], "gap": 0.11},
-    "fuenfte_sinfonie": {"level": "schwer", "accents": [2, 1, 0.5], "gap": 0.13},
-    "bagatelle_h_moll": {"level": "schwer", "accents": [2, 1, 0.5], "gap": 0.12, "hold": 0.5},
-    "bagatelle_g_dur": {"level": "mittel", "accents": [1.5, 0.5]},
-    "fuer_elise": {"level": "mittel", "accents": [6, 2, 1]},
-    "tuerkischer_marsch": {"level": "schwer", "accents": [1, 0.5, 0.25], "gap": 0.13, "hold": 0.5},
-    "bergkoenig": {"level": "schwer", "accents": [2, 1, 0.5]},
+    "ode_an_die_freude": {"accents": [2, 1, 0.5]},
+    "neunte_sinfonie": {"accents": [2, 1, 0.5, 0.25, 0.125], "gap": 0.095},
+    "appassionata": {"accents": [3, 1.5, 0.5, 0.25], "gap": 0.09},
+    "appassionata_finale": {"accents": [2, 1, 0.5, 0.25], "gap": 0.11},
+    "fuenfte_sinfonie": {"accents": [2, 1, 0.5], "gap": 0.13},
+    "bagatelle_h_moll": {"accents": [2, 1, 0.5], "gap": 0.12, "hold": 0.5},
+    "bagatelle_g_dur": {"accents": [1.5, 0.5]},
+    "fuer_elise": {"accents": [6, 2, 1]},
+    "tuerkischer_marsch": {"accents": [1, 0.5, 0.25], "gap": 0.13, "hold": 0.5},
+    "bergkoenig": {"accents": [2, 1, 0.5], "gap": 0.155},
 }
 
 
@@ -45,7 +45,7 @@ def build(track_id):
                                           spec.get("hold", klavier_karte.FULL_HOLD))
     old = json.loads((ROOT / "assets/klavier" / track_id / "noten.json").read_text(encoding="utf-8"))
     meta = {key: old[key] for key in ("titel", "komponist", "lizenz", "quelle")}
-    meta["schwierigkeit"] = spec["level"]
+    meta["schwierigkeit"] = klavier_karte.level_of(chart)
     write_track(track_id, meta, chart, only_notes=True)
 
 

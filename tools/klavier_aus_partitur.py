@@ -24,6 +24,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from klavier_aus_midi import make_chart, write_track
+from klavier_karte import level_of
 
 PAD = 0.5
 
@@ -128,14 +129,8 @@ def main():
     parser.add_argument("--halt", action="append", default=[],
                         help="TAKT:SCHLAG:SEKUNDEN (bei --folge: Takt-Index)")
     parser.add_argument("--takt-viertel", type=float, help="feste Viertel je Takt, z. B. 2 bei 2/4")
-    parser.add_argument("--schwierigkeit", default="mittel", choices=["leicht", "mittel", "schwer"])
-    parser.add_argument("--doppel", type=float, default=2.0, help="Doppelgriffe alle so viele Viertel")
     parser.add_argument("--mindestabstand", type=float, default=None,
-                        help="Sekunden zwischen zwei Anschlägen (sonst nach Schwierigkeit, schwer = 0.13)")
-    parser.add_argument("--alle", action="store_true",
-                        help="nach dem leichten Anfang jede Note spielen (sonst nur bis Achtel)")
-    parser.add_argument("--raster", type=float, default=1.0,
-                        help="in den ersten 20 s nur Noten auf diesem Raster (Viertel), danach halb so fein")
+                        help="Sekunden zwischen zwei Anschlägen (Standard 0.16)")
     parser.add_argument("--titel")
     parser.add_argument("--komponist")
     parser.add_argument("--quelle-text")
@@ -169,10 +164,10 @@ def main():
     clock = clock_for(args.tempo, holds)
     sound = lambda notes, vel: [(PAD + clock(b), clock(b + d) - clock(b), p, vel if i == 0 else vel * 0.6)
                                 for b, d, ps in notes for i, p in enumerate(ps)]
-    chart = make_chart([(PAD + clock(b), b, max(ps), clock(b + d) - clock(b)) for b, d, ps in sorted(melody)],
-                       args.schwierigkeit, args.doppel, args.mindestabstand, args.raster, args.alle)
+    chart = make_chart([(PAD + clock(b), b, max(ps), clock(b + d) - clock(b), 1) for b, d, ps in sorted(melody)],
+                       args.mindestabstand)
     meta = {"titel": args.titel, "komponist": args.komponist, "lizenz": args.lizenz,
-            "quelle": args.quelle_text, "schwierigkeit": args.schwierigkeit}
+            "quelle": args.quelle_text, "schwierigkeit": level_of(chart)}
     write_track(args.ordner, meta, chart, sound(melody, 1.0), sound(backing, 0.55))
 
 
