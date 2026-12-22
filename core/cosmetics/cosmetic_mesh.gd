@@ -258,6 +258,8 @@ static func _make_patches(part: Dictionary) -> Array[Patch]:
 			_tube(result, part)
 		"drill":
 			_drill(result, part)
+		"coil":
+			_coil(result, part)
 	return result
 
 
@@ -396,6 +398,66 @@ static func _drill(result: Array[Patch], part: Dictionary) -> void:
 	result.append(body)
 	for top: bool in [true, false]:
 		result.append(_cap(rows[0] if top else rows.back(), top))
+
+
+## Offene Locke: ein flaches Band, das sich um eine leere Mitte nach unten windet und spitz zuläuft.
+## Der obere Rand liegt anfangs waagerecht, dann senkt sich das Band; zwischen den Windungen bleibt
+## eine Lücke. Es beginnt bei +X mit einer Kante (mit rot zum Kopf drehen). Das Band hat eine echte Dicke, also ist es von außen und innen zu sehen.
+static func _coil(result: Array[Patch], part: Dictionary) -> void:
+	var turns := clampf(_num(part, "turns", 4.0), 1.5, 8.0)
+	var radius := _num(part, "radius", 0.18)
+	var tip := _num(part, "tip_radius", 0.02)
+	var length := _num(part, "length", 0.5)
+	var band := clampf(_num(part, "band", 0.7), 0.1, 1.0)
+	var thick := _num(part, "thickness", 0.016)
+	var n := roundi(turns * _sides(part, 16))
+	# Querschnitt des Bandes: außen oben, Mitte, unten, dann innen unten, Mitte, oben
+	var lines: Array = [[], [], [], [], [], []]
+	for i in n + 1:
+		var s := turns * i / n
+		var top := -length * _coil_depth((s - 0.6) / turns)
+		var height := (top + length * _coil_depth((s + 0.4) / turns)) * band * minf(1.0, (turns - s) / 0.9)
+		height = maxf(height, 0.004)
+		var r := lerpf(radius, tip, s / turns)
+		var bulge := minf(height * 0.12, r * 0.3)
+		var wall := minf(thick, r * 0.5)
+		var out := Vector3(cos(TAU * s), 0.0, sin(TAU * s))
+		for k in 3:
+			var p := out * (r + (bulge if k == 1 else 0.0)) + Vector3(0.0, top - height * k / 2.0, 0.0)
+			lines[k].append(p)
+			lines[5 - k].append(p - out * wall)
+	result.append(_strip([lines[0], lines[1], lines[2]], [0.0, 0.0, 0.3]))
+	result.append(_strip([lines[2], lines[3]], [0.3, 0.3]))
+	result.append(_strip([lines[3], lines[4], lines[5]], [1.0, 1.0, 1.0]))
+	result.append(_strip([lines[5], lines[0]], [0.0, 0.0]))
+	# Enden schließen, sonst sieht man in das Band hinein
+	for start: bool in [true, false]:
+		var end := _cap(lines.map(func(line: Array) -> Vector3: return line[0 if start else -1]), not start)
+		end.weights.resize(7)
+		end.weights.fill(0.0)
+		result.append(end)
+
+
+## Wie tief (0 bis 1) die Locke nach dem Anteil u ihrer Windungen hängt: unten enger gewickelt.
+static func _coil_depth(u: float) -> float:
+	return 1.0 - pow(1.0 - clampf(u, 0.0, 1.0), 1.3)
+
+
+## Offener Streifen aus Reihen (wie _grid, aber ohne die Enden zu verbinden), weights je Reihe.
+static func _strip(rows: Array, weights: Array[float]) -> Patch:
+	var patch := Patch.new()
+	patch.smooth = true
+	var n: int = rows[0].size()
+	for r in rows.size():
+		for p: Vector3 in rows[r]:
+			patch.points.append(p)
+			patch.weights.append(weights[r])
+	for r in rows.size() - 1:
+		for c in n - 1:
+			var a := r * n + c
+			patch.tris.append(Vector3i(a, a + 1, a + n))
+			patch.tris.append(Vector3i(a + 1, a + n + 1, a + n))
+	return patch
 
 
 ## Rohr aus Ringen (von oben nach unten, im Ring von +X nach +Z).
