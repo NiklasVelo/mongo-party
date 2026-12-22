@@ -71,3 +71,14 @@ func _ready() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = Vector3(0, -5000, 0)
 		add_child(mi)
+	# Shader der Ansagen (Finale, Abstimmung, Preise): je ein Pixel hinter der Oberfläche
+	var layer := CanvasLayer.new()
+	layer.layer = -100
+	add_child(layer)
+	for path: String in ["finale", "vote_backdrop", "vote_card", "curtain", "coin_gold"]:
+		var pixel := ColorRect.new()
+		pixel.size = Vector2.ONE
+		pixel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pixel.material = ShaderMaterial.new()
+		pixel.material.shader = load("res://core/shaders/%s.gdshader" % path)
+		layer.add_child(pixel)

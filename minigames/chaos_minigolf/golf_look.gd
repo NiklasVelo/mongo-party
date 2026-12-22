@@ -2,7 +2,7 @@ extends RefCounted
 ## Aussehen von Chaos-Minigolf: Bahnen, Banden, Windmühle, Looping, Lava, Drehbalken, Loch mit
 ## Fahne, Bäume drumherum. Alles aus Code, alle Materialien beim Laden (nie zur Laufzeit Features
 ## einschalten). Die Lage kommt aus golf_course.gd. Auf der Karte „Reichstag“ kommen Gebäude, Räume
-## und die Reichstag-Teile der Bahnen aus reichstag_look.gd, auf „Bowsers Schloss“ Burg, Hallen,
+## und die Reichstag-Teile der Bahnen aus reichstag_look.gd, auf „Drachenschloss“ Burg, Hallen,
 ## Fallgitter, Feuerbalken und Stampfblöcke aus castle_look.gd.
 
 const Course := preload("res://minigames/chaos_minigolf/golf_course.gd")
@@ -29,7 +29,7 @@ var _wood: Material
 var _rail: StandardMaterial3D
 var _plastic: StandardMaterial3D
 var _reichstag: ReichstagLook # nur auf der Karte „Reichstag“
-var _castle: CastleLook # nur auf der Karte „Bowsers Schloss“
+var _castle: CastleLook # nur auf der Karte „Drachenschloss“
 
 
 static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> MeshInstance3D:

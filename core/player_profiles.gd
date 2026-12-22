@@ -154,7 +154,7 @@ func _report_round(seconds: float) -> void:
 	var players: Array = []
 	for r: Dictionary in GameManager.round_results:
 		var number := NetworkManager.get_account(int(r["id"]))
-		players.append({"account_number": number, "place": int(r["place"]), "points": int(r["points"])})
+		players.append({"account_number": number, "place": int(r["place"]), "points": int(r.get("base", r["points"]))})
 		if number != "" and int(r["place"]) > 0:
 			_match_rounds[number] = int(_match_rounds.get(number, 0)) + 1
 	_reporter.send("/v1/server/results", {

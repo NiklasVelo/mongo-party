@@ -16,7 +16,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, joining, progress, security, shop
+from . import accounts, db, joining, mood, progress, security, shop
 from .api import Conn
 from .errors import ApiError
 
@@ -87,7 +87,7 @@ def overview(request: Request, conn: Conn) -> dict:
         "online": [a["name"] for a in items if a["online"] and a["server"] in json.loads(s["addresses"])],
     } for s in conn.execute("SELECT * FROM servers ORDER BY id")]
     return {"accounts": items, "servers": servers, "catalog_size": len(rules.catalog),
-            "online_total": sum(a["online"] for a in items), "now": db.now()}
+            "online_total": sum(a["online"] for a in items), "minigames": mood.overview(conn), "now": db.now()}
 
 
 @router.get("/accounts/{ident}")

@@ -2,12 +2,15 @@ extends Node
 ## Zentraler Spielzustand und Rundenablauf (Autoload "GameManager").
 ##
 ## Ablauf einer Partie (nur der Server steuert, Clients spiegeln den Zustand):
-##   LOBBY -> ( [TEAM_DRAW] -> [MUTATION] -> INTRO -> COUNTDOWN -> PLAYING -> ROUND_RESULTS -> STANDINGS ) x N
-##         -> FINAL_RESULTS -> LOBBY   (nach der letzten Runde ohne STANDINGS)
+##   LOBBY -> ( [FINALE] -> [VOTE] -> [TEAM_DRAW] -> [MUTATION] -> INTRO -> COUNTDOWN -> PLAYING
+##              -> ROUND_RESULTS -> STANDINGS ) x N
+##         -> [AWARDS] -> FINAL_RESULTS -> LOBBY   (nach der letzten Runde ohne STANDINGS)
 ## Aus FINAL_RESULTS (Siegerehrung) geht es zurück in die Lobby, sobald der
 ## Spielleiter das will (frühestens nach FINAL_MIN_TIME Sekunden).
 ## TEAM_DRAW (Auslosung Solo/Team mit Animation) gibt es nur, wenn das Minispiel
 ## im Team gespielt werden kann. MUTATION (Ansage) gibt es nur in Runden mit Mutation.
+## FINALE sagt die letzte Runde an (doppelte Punkte). VOTE: Vor jeder zweiten Runde (Zufall) wählen
+## alle zwischen drei Minispielen. AWARDS verleiht Spezialpreise (core/awards.gd).
 ##
 ## Bei jeder Änderung schickt der Server den kompletten Zustand an alle
 ## (_rpc_sync_state). Jede Instanz reagiert darauf in _on_state_updated():
@@ -23,13 +26,15 @@ const ModeSettings := preload("res://core/mode_settings.gd")
 const Teams := preload("res://core/teams.gd")
 const Highscores := preload("res://core/highscores.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
+const Awards := preload("res://core/awards.gd")
 
 ## Zustand hat sich geändert (auf allen Instanzen).
 signal state_changed
 ## Netz-Sync-Einstellung (RemoteMotion.config) hat sich geändert (auf allen Instanzen).
 signal net_sync_changed
 
-enum Phase { LOBBY, TEAM_DRAW, MUTATION, INTRO, COUNTDOWN, PLAYING, ROUND_RESULTS, STANDINGS, FINAL_RESULTS }
+enum Phase { LOBBY, FINALE, VOTE, TEAM_DRAW, MUTATION, INTRO, COUNTDOWN, PLAYING, ROUND_RESULTS, STANDINGS, AWARDS,
+		FINAL_RESULTS }
 
 const DEFAULT_ROUNDS := 10
 const MIN_ROUNDS := 1
@@ -41,6 +46,8 @@ const CROWD := 9
 const CROWD_PLACE_POINTS: Array[int] = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1]
 ## Dauer der automatischen Phasen in Sekunden.
 const PHASE_DURATIONS := {
+	Phase.FINALE: 5.5,
+	Phase.VOTE: 10.0,
 	Phase.MUTATION: 4.5,
 	## Ladescreen mit Clip und Kurztext: lang genug zum Lesen. Der Server schaltet für alle gleichzeitig weiter.
 	Phase.INTRO: 7.0,
@@ -53,6 +60,18 @@ const PHASE_DURATIONS := {
 ## So lange wartet das Intro (Ladescreen) höchstens auf Spieler, die nach PHASE_DURATIONS[INTRO]
 ## noch laden. Wer dann noch nicht fertig ist, steigt verspätet ein.
 const INTRO_MAX := 9.0
+## Vor so vielen Runden (Anteil) dürfen alle abstimmen, zwischen so vielen Minispielen.
+const VOTE_CHANCE := 0.5
+const VOTE_OPTIONS := 3
+## So lange steht das Ergebnis der Abstimmung noch da (bei Gleichstand mit Auslosung).
+const VOTE_REVEAL := 2.4
+const VOTE_REVEAL_TIE := 4.2
+## Die letzte Runde zählt so viel. Bei ganz kurzen Partien gibt es kein Finale.
+const FINALE_FACTOR := 2
+const FINALE_MIN_ROUNDS := 3
+## Siegerehrung der Spezialpreise: Vorhang auf, dann je Preis so viele Sekunden.
+const AWARDS_INTRO := 1.8
+const AWARD_TIME := 3.0
 ## Frühestens nach dieser Zeit darf der Spielleiter eine neue Lobby öffnen.
 const FINAL_MIN_TIME := 5.0
 
@@ -85,10 +104,17 @@ var record: Dictionary = {}
 ## Bestenliste des laufenden Minispiels: { "title", "entries": [{ "value", "name", "date" }] }, nach
 ## der Runde neue Einträge mit "new": true. {} = dieses Minispiel hat keine.
 var board: Dictionary = {}
+## Laufende Abstimmung: { "options": [Kennungen], "votes": { Spieler-ID: Index }, "winner": -1 oder Index,
+## "tied": [Indizes bei Gleichstand] }. {} = keine.
+var vote: Dictionary = {}
+## Spezialpreise der Partie: [{ "id", "title", "text", "name", "color", "cosmetics" }], erst nach der letzten Runde.
+var awards: Array = []
 
 # --- Lokal --------------------------------------------------------------------
 ## Das geladene Minispiel (oder null).
 var minigame: Minigame = null
+## Eigener Daumen zur letzten Runde: 1 hoch, -1 runter, 0 noch keiner.
+var local_rating := 0
 ## Wird von der UI gesetzt, solange das Pausenmenü offen ist.
 var local_menu_open := false
 var _loaded_round := 0
@@ -120,6 +146,12 @@ var _remote_records_loading := false
 ## Nur Tests: Rekorde auch ohne offiziellen Server prüfen (nur im Speicher, nichts geht an den Dienst).
 var test_records_local := false
 signal remote_records_loaded
+## Für die Spezialpreise: gespielte Runden der Partie und Zähler je Spieler (Aufbau: core/awards.gd)
+var _history: Array = []
+var _extras: Dictionary = {}
+## Daumen zur letzten Runde, Peer-ID -> 1 oder -1. Wird nur als Summe gemeldet (_flush_ratings).
+var _ratings: Dictionary = {}
+var _rated_minigame := ""
 var _round_aborted := false # vom Framework abgebrochen, kein Rekord
 ## Teilnehmer, die bei Auslosung oder Ansage gegangen sind, also bevor das Minispiel geladen war.
 var _left_early: Array[int] = []
@@ -139,6 +171,7 @@ func _ready() -> void:
 	NetworkManager.player_registered.connect(_on_player_registered)
 	NetworkManager.player_left.connect(_on_player_left)
 	NetworkManager.disconnected.connect(_on_disconnected)
+	NetworkManager.server_emote_played.connect(func(id: int) -> void: _count_extra(id, "emotes"))
 
 
 func _process(delta: float) -> void:
@@ -197,6 +230,17 @@ func get_team_of(id: int) -> int:
 		if teams[i].has(id):
 			return i
 	return -1
+
+
+## Ist die laufende Runde das Finale (doppelte Punkte)?
+func is_finale() -> bool:
+	return rounds_total >= FINALE_MIN_ROUNDS and round_index == rounds_total
+
+
+## Darf der Spieler am eigenen Rechner die letzte Runde gerade bewerten?
+func can_rate() -> bool:
+	return phase in [Phase.ROUND_RESULTS, Phase.STANDINGS, Phase.FINAL_RESULTS] and minigame_id != "" \
+			and participants.has(NetworkManager.local_id())
 
 
 ## Hat die letzte Runde einen Sieger (oder ein Siegerteam, auch mehrere gleichauf)?
@@ -266,6 +310,35 @@ func request_new_lobby() -> void:
 		_server_new_lobby(NetworkManager.local_id())
 	else:
 		_rpc_new_lobby.rpc_id(1)
+
+
+## Abstimmung: index in vote["options"]. Umentscheiden geht, bis alle gewählt haben.
+func request_vote(index: int) -> void:
+	if NetworkManager.is_server():
+		_server_vote(NetworkManager.local_id(), index)
+	else:
+		_rpc_vote.rpc_id(1, index)
+
+
+## Daumen hoch (1) oder runter (-1) für das Minispiel der letzten Runde, 0 nimmt ihn zurück.
+func request_rating(value: int) -> void:
+	local_rating = clampi(value, -1, 1)
+	if NetworkManager.is_server():
+		_server_rate(NetworkManager.local_id(), local_rating, round_index)
+	else:
+		_rpc_rate.rpc_id(1, local_rating, round_index)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_vote(index: int) -> void:
+	if NetworkManager.is_server():
+		_server_vote(multiplayer.get_remote_sender_id(), index)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_rate(value: int, round: int) -> void:
+	if NetworkManager.is_server():
+		_server_rate(multiplayer.get_remote_sender_id(), value, round)
 
 
 func request_start_game() -> void:
@@ -444,23 +517,206 @@ func _server_start_game(sender: int) -> void:
 		_ensure_score_entry(id)
 	round_index = 0
 	_played_ids.clear()
-	_start_round()
+	_history.clear()
+	_extras.clear()
+	awards = []
+	_next_round()
 
 
-func _start_round() -> void:
-	var ids := NetworkManager.get_sorted_ids()
-	if ids.is_empty():
-		_server_return_to_lobby()
+## Nächste Runde der Partie: erst Ansage des Finales und Abstimmung (falls es sie gibt), dann _start_round.
+func _next_round() -> void:
+	_flush_ratings()
+	if not _can_start_round():
 		return
+	round_index += 1
+	# Das alte Minispiel ist vorbei, das neue steht noch nicht fest
+	minigame_id = ""
+	mutation_id = ""
+	participants = []
+	teams = []
+	team_drawn = false
+	round_results = []
+	record = {}
+	board = {}
+	vote = {}
+	if is_finale() and not CmdLine.has_flag("quick"):
+		_set_phase(Phase.FINALE)
+	else:
+		_vote_or_start()
+
+
+func _vote_or_start() -> void:
+	var options := _choose_vote_options()
+	if options.is_empty():
+		_start_round(null, true)
+		return
+	vote = { "options": options, "votes": {}, "winner": -1, "tied": [] }
+	NetworkManager.log_info("Abstimmung: " + ", ".join(options))
+	_set_phase(Phase.VOTE)
+
+
+## Minispiele für die Abstimmung ([] = diese Runde keine). Es stehen immer genau VOTE_OPTIONS zur Wahl.
+## Zum Testen: --vote an / --vote aus.
+func _choose_vote_options() -> Array:
+	var forced := CmdLine.get_value("vote", "")
+	if CmdLine.has_flag("minigame") or forced == "aus" or (forced != "an" and CmdLine.has_flag("quick")):
+		return []
+	if forced != "an" and randf() >= VOTE_CHANCE:
+		return []
+	var options := MinigameRegistry.pick_several(VOTE_OPTIONS, NetworkManager.players.size(), _played_ids,
+			CmdLine.has_flag("test-minigames"), mode_settings["off"])
+	return options if options.size() == VOTE_OPTIONS else []
+
+
+func _server_vote(sender: int, index: int) -> void:
+	if phase != Phase.VOTE or vote["winner"] >= 0 or not NetworkManager.players.has(sender) \
+			or index < 0 or index >= vote["options"].size() or not NetworkManager.allow_request(sender, "vote", 50):
+		return
+	vote["votes"][sender] = index
+	if not _finish_vote_if_complete():
+		_broadcast_state()
+
+
+## Haben alle abgestimmt, geht es sofort weiter.
+func _finish_vote_if_complete() -> bool:
+	if phase != Phase.VOTE or vote["winner"] >= 0:
+		return false
+	for id: int in NetworkManager.players:
+		if not vote["votes"].has(id):
+			return false
+	_finish_vote()
+	return true
+
+
+## Auszählen. Bei Gleichstand (auch ganz ohne Stimmen) entscheidet das Los unter den Besten.
+func _finish_vote() -> void:
+	var counts: Array[int] = []
+	for i: int in vote["options"].size():
+		counts.append(vote["votes"].values().count(i))
+	var top: int = counts.max()
+	var tied: Array = range(counts.size()).filter(func(i: int) -> bool: return counts[i] == top)
+	vote["winner"] = tied.pick_random()
+	vote["tied"] = tied if tied.size() > 1 else []
+	for id: int in vote["votes"]:
+		if vote["votes"][id] == vote["winner"]:
+			_count_extra(id, "wishes")
+	NetworkManager.log_info("Gewählt: %s (Stimmen %s)" % [vote["options"][vote["winner"]], counts])
+	_report_vote()
+	_phase_time_left = VOTE_REVEAL_TIE if tied.size() > 1 else VOTE_REVEAL
+	_broadcast_state()
+
+
+## Nur Summen, nie wer was gewählt hat (Statistik im Admin-Portal). Bots (ohne Konto) zählen nicht.
+func _report_vote() -> void:
+	var counts: Array[int] = []
+	counts.resize(vote["options"].size())
+	counts.fill(0)
+	var voters := 0
+	for id: int in vote["votes"]:
+		if NetworkManager.get_account(id) != "":
+			counts[vote["votes"][id]] += 1
+			voters += 1
+	if voters == 0:
+		return
+	var options: Array = []
+	for i in counts.size():
+		options.append({ "minigame": vote["options"][i], "title": _title_of(vote["options"][i]), "votes": counts[i], "won": i == vote["winner"] })
+	PlayerProfiles.report_to_service("/v1/server/votes", { "key": _anonymous_key(), "options": options })
+
+
+func _server_rate(sender: int, value: int, round: int) -> void:
+	# Bots (ohne Konto) zählen nicht
+	if round != round_index or _rated_minigame == "" or not participants.has(sender) \
+			or NetworkManager.get_account(sender) == "" \
+			or not phase in [Phase.ROUND_RESULTS, Phase.STANDINGS, Phase.AWARDS, Phase.FINAL_RESULTS]:
+		return
+	if value == 0:
+		_ratings.erase(sender)
+	else:
+		_ratings[sender] = clampi(value, -1, 1)
+
+
+## Daumen der letzten Runde als Summe an den Konto-Dienst, sobald die nächste beginnt.
+func _flush_ratings() -> void:
+	var up := 0
+	var down := 0
+	for id: int in _ratings:
+		if _ratings[id] > 0:
+			up += 1
+		else:
+			down += 1
+	if _rated_minigame != "" and up + down > 0:
+		PlayerProfiles.report_to_service("/v1/server/ratings", { "key": _anonymous_key(),
+				"minigame": _rated_minigame, "title": _title_of(_rated_minigame), "up": up, "down": down })
+	_ratings.clear()
+	_rated_minigame = ""
+
+
+func _title_of(id: String) -> String:
+	var info := MinigameRegistry.get_info(id)
+	return info.title if info else id
+
+
+## Schlüssel gegen doppeltes Zählen, bewusst ohne Bezug zur Runde: So lässt sich die Meldung im
+## Dienst nicht mit dem Rundenergebnis (das Konten nennt) zusammenführen.
+func _anonymous_key() -> String:
+	return Crypto.new().generate_random_bytes(16).hex_encode()
+
+
+## Nur Server: Zähler für die Spezialpreise (Emotes, erfüllte Wünsche, Rekorde).
+func _count_extra(id: int, what: String) -> void:
+	if phase == Phase.LOBBY or not NetworkManager.players.has(id):
+		return
+	_count_extra_name(NetworkManager.get_player_name(id), what)
+
+
+func _count_extra_name(player_name: String, what: String) -> void:
+	var entry: Dictionary = _extras.get_or_add(player_name.to_lower(), {})
+	entry[what] = int(entry.get(what, 0)) + 1
+
+
+## Nach der letzten Runde: Spezialpreise verleihen (falls es welche gibt), dann Siegerehrung.
+func _finish_match() -> void:
+	var table: Array = _build_standings()
+	for s: Dictionary in table:
+		s["key"] = String(s["name"]).to_lower()
+	awards = Awards.build(_history, table, _extras).map(func(a: Dictionary) -> Dictionary:
+		var entry: Dictionary = _scores[a["key"]]
+		return { "id": a["id"], "title": a["title"], "text": a["text"], "name": entry["name"],
+				"color": entry["color"], "cosmetics": entry.get("cosmetics", {}) })
+	if not awards.is_empty():
+		NetworkManager.log_info("Spezialpreise: " + ", ".join(awards.map(func(a: Dictionary) -> String:
+			return "%s: %s" % [a["title"], a["name"]])))
+	_set_phase(Phase.FINAL_RESULTS if awards.is_empty() else Phase.AWARDS)
+
+
+## Beendet die Partie, wenn niemand mehr da ist oder kein eingeschaltetes Minispiel mehr passt.
+func _can_start_round() -> bool:
+	if NetworkManager.players.is_empty():
+		_server_return_to_lobby()
+		return false
 	# Mitten in der Partie sind so viele gegangen (oder gekommen), dass kein eingeschaltetes
 	# Minispiel mehr passt: lieber aufhören, als ein ausgeschaltetes zu spielen.
 	if not has_playable_minigame():
 		NetworkManager.log_info("Kein eingeschaltetes Minispiel passt mehr, die Partie endet")
-		_set_phase(Phase.FINAL_RESULTS)
+		_finish_match()
+		return false
+	return true
+
+
+## chosen: Ergebnis der Abstimmung (null = Zufall). counted: round_index ist schon weitergezählt.
+func _start_round(chosen: MinigameInfo = null, counted := false) -> void:
+	if not _can_start_round():
 		return
-	round_index += 1
-	var info := MinigameRegistry.pick(ids.size(), _played_ids, CmdLine.has_flag("test-minigames"),
-			mode_settings["off"])
+	var ids := NetworkManager.get_sorted_ids()
+	if not counted:
+		round_index += 1
+	vote = {}
+	var info := chosen
+	# Während der Abstimmung können Spieler gegangen oder gekommen sein: Passt die Wahl nicht mehr, entscheidet der Zufall
+	if info == null or not MinigameRegistry.fits(info, ids.size(), mode_settings["off"]):
+		info = MinigameRegistry.pick(ids.size(), _played_ids, CmdLine.has_flag("test-minigames"),
+				mode_settings["off"])
 	# Zum Testen: --minigame ID spielt immer dieses Minispiel
 	var forced := MinigameRegistry.get_info(CmdLine.get_value("minigame", ""))
 	if forced:
@@ -539,6 +795,13 @@ func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
 ## Nächste Phase nach Ablauf der Zeit.
 func _advance() -> void:
 	match phase:
+		Phase.FINALE:
+			_vote_or_start()
+		Phase.VOTE:
+			if vote["winner"] < 0:
+				_finish_vote()
+			else:
+				_start_round(MinigameRegistry.get_info(vote["options"][vote["winner"]]), true)
 		Phase.TEAM_DRAW:
 			_set_phase(_phase_after_draw())
 		Phase.MUTATION:
@@ -548,13 +811,18 @@ func _advance() -> void:
 		Phase.COUNTDOWN:
 			_set_phase(Phase.PLAYING)
 		Phase.ROUND_RESULTS:
-			# Nach der letzten Runde direkt zur Siegerehrung (kein Zwischenstand mehr)
-			_set_phase(Phase.FINAL_RESULTS if round_index >= rounds_total else Phase.STANDINGS)
+			# Nach der letzten Runde direkt zu Preisen und Siegerehrung (kein Zwischenstand mehr)
+			if round_index >= rounds_total:
+				_finish_match()
+			else:
+				_set_phase(Phase.STANDINGS)
 		Phase.STANDINGS:
 			if round_index >= rounds_total:
-				_set_phase(Phase.FINAL_RESULTS)
+				_finish_match()
 			else:
-				_start_round()
+				_next_round()
+		Phase.AWARDS:
+			_set_phase(Phase.FINAL_RESULTS)
 		Phase.FINAL_RESULTS:
 			_server_return_to_lobby()
 
@@ -566,6 +834,10 @@ func _set_phase(new_phase: Phase) -> void:
 		_phase_time_left = info.max_duration if info else 180.0
 	elif phase == Phase.TEAM_DRAW and not CmdLine.has_flag("quick"):
 		_phase_time_left = Teams.draw_duration(team_drawn, teams)
+	elif phase == Phase.AWARDS and not CmdLine.has_flag("quick"):
+		_phase_time_left = AWARDS_INTRO + awards.size() * AWARD_TIME
+	elif phase == Phase.VOTE:
+		_phase_time_left = PHASE_DURATIONS[Phase.VOTE] # auch mit --quick --vote an
 	elif phase == Phase.FINAL_RESULTS and CmdLine.has_flag("quick"):
 		_phase_time_left = FINAL_MIN_TIME + 2.0 # Testmodus: automatisch zurück in die Lobby
 	elif CmdLine.has_flag("quick"):
@@ -589,6 +861,10 @@ func _on_minigame_finished(ranking: Array) -> void:
 	if phase != Phase.PLAYING:
 		return
 	round_results = _score_round(ranking)
+	_history.append({ "team": not teams.is_empty(), "results": round_results.map(func(r: Dictionary) -> Dictionary:
+		return { "key": String(r["name"]).to_lower(), "place": r["place"], "points": r["points"] }) })
+	_rated_minigame = minigame_id
+	_ratings.clear()
 	_update_record()
 	_update_board()
 	if Account.is_official_server() and not _round_aborted and minigame != null:
@@ -600,7 +876,10 @@ func _on_minigame_finished(ranking: Array) -> void:
 
 func _server_return_to_lobby() -> void:
 	NetworkManager.log_info("Zurück in die Lobby")
+	_flush_ratings()
 	phase = Phase.LOBBY
+	vote = {}
+	awards = []
 	round_index = 0
 	minigame_id = ""
 	mutation_id = ""
@@ -626,8 +905,10 @@ static func points_for_place(place: int, player_count: int) -> int:
 ## Verteilt Punkte nach Platzierung. Gleicher Platz = gleiche Punkte,
 ## der nächste Platz folgt direkt (1., 2., 2., 3.).
 ## Wer während der Runde die Verbindung verloren hat, wird nicht gewertet;
-## die anderen rücken auf.
+## die anderen rücken auf. Im Finale zählt alles FINALE_FACTOR-fach; "base" sind die einfachen Punkte
+## (für Battle Pass und Erfolge, dort gibt es keinen Bonus).
 func _score_round(ranking: Array) -> Array:
+	var factor := FINALE_FACTOR if is_finale() else 1
 	var cleaned: Array = []
 	for group in ranking:
 		var still_here: Array = group.filter(func(id: int) -> bool:
@@ -638,7 +919,8 @@ func _score_round(ranking: Array) -> Array:
 	var results: Array = []
 	var seen := {}
 	for place_index in cleaned.size():
-		var points := points_for_place(place_index + 1, participants.size())
+		var base := points_for_place(place_index + 1, participants.size())
+		var points := base * factor
 		for id in cleaned[place_index]:
 			if seen.has(id):
 				continue
@@ -646,12 +928,12 @@ func _score_round(ranking: Array) -> Array:
 			var entry: Dictionary = _scores[_round_names[id]]
 			entry["total"] += points
 			results.append({ "id": id, "name": entry["name"], "color": entry["color"],
-					"place": place_index + 1, "points": points })
+					"place": place_index + 1, "points": points, "base": base })
 	# Teilnehmer ohne Platzierung (z. B. Verbindung verloren) bekommen nichts.
 	for id in participants:
 		if not seen.has(id) and _round_names.has(id):
 			var entry: Dictionary = _scores[_round_names[id]]
-			results.append({ "id": id, "name": entry["name"], "color": entry["color"], "place": 0, "points": 0 })
+			results.append({ "id": id, "name": entry["name"], "color": entry["color"], "place": 0, "points": 0, "base": 0 })
 	return results
 
 
@@ -796,6 +1078,8 @@ func _update_record() -> void:
 	record = result
 	record["broken"] = true
 	record["variant"] = _record_variant()
+	for holder in String(best["name"]).split(" & "):
+		_count_extra_name(holder, "records")
 	NetworkManager.log_info("Neuer Rekord: %s von %s" % [
 			Highscores.format_value(best["value"], fastest, minigame.info.record_unit), best["name"]])
 
@@ -845,6 +1129,10 @@ func _on_player_left(id: int, _info: Dictionary) -> void:
 		minigame.on_player_left(id)
 	elif phase in [Phase.TEAM_DRAW, Phase.MUTATION]:
 		_left_early.append(id)
+	elif phase == Phase.VOTE:
+		vote["votes"].erase(id)
+		if _finish_vote_if_complete():
+			return
 	_broadcast_state()
 
 
@@ -876,6 +1164,8 @@ func _get_state() -> Dictionary:
 		"standings": standings.duplicate(true),
 		"record": record.duplicate(true),
 		"board": board.duplicate(true),
+		"vote": vote.duplicate(true),
+		"awards": awards.duplicate(true),
 		"time_left": _phase_time_left,
 	}
 
@@ -904,6 +1194,10 @@ func _apply_state(state: Dictionary) -> void:
 	standings = state["standings"]
 	record = state["record"]
 	board = state["board"]
+	vote = state.get("vote", {})
+	awards = state.get("awards", [])
+	if phase != old_phase and phase in [Phase.LOBBY, Phase.PLAYING]:
+		local_rating = 0
 	var info := get_current_info()
 	if info:
 		Teams.set_override(info.team_names, info.team_colors)
@@ -927,7 +1221,7 @@ func _apply_state(state: Dictionary) -> void:
 				minigame.start()
 		Phase.ROUND_RESULTS:
 			_hide_minigame_hud()
-		Phase.STANDINGS, Phase.FINAL_RESULTS:
+		Phase.FINALE, Phase.VOTE, Phase.STANDINGS, Phase.AWARDS, Phase.FINAL_RESULTS:
 			_unload_minigame()
 		Phase.LOBBY:
 			_unload_minigame()
@@ -1049,6 +1343,13 @@ func _on_disconnected(_reason: String) -> void:
 	round_results = []
 	record = {}
 	board = {}
+	vote = {}
+	awards = []
+	local_rating = 0
+	_history.clear()
+	_extras.clear()
+	_ratings.clear()
+	_rated_minigame = ""
 	standings = []
 	_scores.clear()
 	_viewers.clear()

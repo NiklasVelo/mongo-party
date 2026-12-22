@@ -15,6 +15,10 @@ var _face_offset := 0
 var _landed := false
 var _cards: Array[Control] = [] # in Erscheinungsreihenfolge
 var _cards_start := 0.0
+## So hoch ist der Platz für die Team-Spalten, solange noch gelost wird – auch wenn es solo wird: Sonst
+## verriete schon die Lage des Schriftzugs das Ergebnis.
+const COLUMNS_HEIGHT := 330.0
+var _heads: Array[Control] = [] # Überschriften der Team-Spalten, erst nach der Entscheidung sichtbar
 
 var _slot: Label
 var _sub: Label
@@ -50,6 +54,8 @@ func _ready() -> void:
 	_columns = HBoxContainer.new()
 	_columns.alignment = BoxContainer.ALIGNMENT_CENTER
 	_columns.add_theme_constant_override("separation", 30)
+	if GameManager.team_drawn:
+		_columns.custom_minimum_size.y = COLUMNS_HEIGHT
 	box.add_child(_columns)
 
 	var team_mode := not GameManager.teams.is_empty()
@@ -71,9 +77,10 @@ func _ready() -> void:
 	else:
 		_slot.text = FACES[result]
 		_cards_start = 0.6
-		_land()
 	if team_mode:
 		_build_team_columns()
+	if not GameManager.team_drawn:
+		_land()
 
 
 func _process(delta: float) -> void:
@@ -101,6 +108,9 @@ func _process(delta: float) -> void:
 
 func _land() -> void:
 	_landed = true
+	for i in _heads.size():
+		var head := _heads[i]
+		create_tween().tween_property(head, "modulate:a", 1.0, 0.3).set_delay(0.25 + i * 0.12)
 	var team_mode := not GameManager.teams.is_empty()
 	_slot.text = FACES[1 if team_mode else 0]
 	_slot.modulate = Color.WHITE
@@ -120,7 +130,10 @@ func _build_team_columns() -> void:
 		var column := VBoxContainer.new()
 		column.custom_minimum_size.x = 230
 		column.add_theme_constant_override("separation", 6)
-		column.add_child(_make_label(Teams.team_name(team_index), 28, Teams.team_color(team_index)))
+		var head := _make_label(Teams.team_name(team_index), 28, Teams.team_color(team_index))
+		head.modulate.a = 0.0 # _land() blendet sie ein
+		_heads.append(head)
+		column.add_child(head)
 		_columns.add_child(column)
 		columns.append(column)
 	# Abwechselnd ein Name pro Team, damit es spannend bleibt

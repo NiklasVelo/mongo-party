@@ -34,7 +34,7 @@ Partie kommt erst jedes passende Minispiel einmal dran, bevor sich eines wiederh
 letzte kommt nie direkt noch einmal, falls es Alternativen gibt. Ablauf pro Runde:
 
 ```
-[Auslosung] -> [Mutation] -> Intro (7–9 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (4 s) -> Zwischenstand (5 s)
+[Finale-Ansage] -> [Abstimmung] -> [Auslosung] -> [Mutation] -> Intro (7–9 s) -> Countdown 3-2-1 -> Minispiel -> Ergebnis (4 s) -> Zwischenstand (5 s)
 ```
 
 Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Partybühne
@@ -42,7 +42,7 @@ Startbildschirm, Lobby, Ladescreen und Zwischenstand zeigen eine lebendige 3D-Pa
 Doppeldecker fliegt eine Acht, Ballons schwanken, Konfetti rieselt, die Plattformen wogen,
 die Kamera schwebt und die Bühnenlichter wechseln die Farbe. Unsichtbar wird nicht gerendert.
 
-Nach der letzten Runde entfällt der Zwischenstand: Auf das Ergebnis folgt direkt die
+Nach der letzten Runde entfällt der Zwischenstand: Auf das Ergebnis folgen die Spezialpreise und die
 Siegerehrung, von dort öffnet der Leiter eine neue Lobby.
 
 **Solo oder Team:** Jedes Minispiel legt in seiner `info.tres` fest, ob es solo
@@ -85,6 +85,24 @@ jeder Änderung den kompletten Zustand an alle. Jede Instanz lädt das aktuelle 
 unter `Main/World/Minigame`, also unter demselben Pfad auf allen Rechnern. Dadurch
 funktionieren RPCs innerhalb der Minispiel-Szene. Auch der dedizierte Server lädt das
 Minispiel, ohne Bild, und simuliert es.
+
+### Finale, Abstimmung, Spezialpreise, Daumen
+
+- **Finale:** Ab 3 Runden ist die letzte das Finale: eigene Ansage (`ui/finale_splash.gd`, Phase `FINALE`, 5,5 s) und
+  doppelte Punkte (`FINALE_FACTOR`). Battle Pass und Erfolge bekommen die einfachen Punkte (`base` im Rundenergebnis).
+- **Abstimmung:** Vor jeder Runde mit 50 % Chance (`VOTE_CHANCE`) stehen drei zufällige Minispiele zur Wahl (Phase
+  `VOTE`, `ui/vote_screen.gd`), nach denselben Regeln wie die Zufallswahl. 10 s Zeit, umentscheiden geht; haben alle
+  gewählt, geht es sofort weiter. Bei Gleichstand oder ganz ohne Stimmen entscheidet das Los. Passen keine drei
+  Minispiele zur Spielerzahl, gibt es keine Abstimmung. Zum Testen: `--vote an` / `--vote aus`.
+- **Spezialpreise:** bis zu fünf nach der letzten Runde (Phase `AWARDS`, `ui/awards_screen.gd`), Regeln und Texte in
+  `core/awards.gd`. Erst ab 3 gespielten Runden, höchstens einer je Spieler, keiner für den Gesamtsieger, der Letzte bekommt
+  immer einen. Sie geben keine Punkte. Neuer Preis: `TITLES`, `_score`, `_text` und ein Symbol in `ui/award_icon.gd`.
+- **Daumen:** Bei Ergebnis, Zwischenstand und Siegerehrung bewertet jeder Teilnehmer das Minispiel (`ui/rating_bar.gd`).
+- **Statistik:** Offizielle Server melden Stimmen und Daumen nur als Summe je Minispiel (`/v1/server/votes`,
+  `/v1/server/ratings`), mit zufälligem Schlüssel ohne Bezug zur Runde. Bots ohne Konto zählen nicht. Zu sehen im
+  Admin-Portal unter „Mongo Konten“ (`account_service/src/mongo_konten/mood.py`).
+- **Auslosung Solo/Team:** Solange gelost wird, darf nichts das Ergebnis verraten: Die Team-Überschriften erscheinen erst
+  danach, und ihr Platz bleibt auch bei Solo frei (`ui/team_draw.gd`).
 
 ## Rekorde
 

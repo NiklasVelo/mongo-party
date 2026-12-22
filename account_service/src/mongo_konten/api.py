@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, joining, limits, progress, records, security, shop
+from . import accounts, db, joining, limits, mood, progress, records, security, shop
 from .errors import ApiError
 
 router = APIRouter(prefix="/v1")
@@ -471,6 +471,46 @@ def server_records(body: RecordsIn, request: Request, server: OfficialDep, conn:
                                                    [e.model_dump() for e in body.board], body.date,
                                                    phase_a(request))
     return answer
+
+
+# --- Anonyme Statistik (Abstimmung und Daumen) ----------------------------------------------------
+
+MinigameId = Annotated[str, Field(pattern="^[a-z0-9_]{1,64}$")]
+MoodKey = Annotated[str, Field(pattern="^[0-9a-f]{32}$")]
+
+
+class VoteOption(BaseModel):
+    minigame: MinigameId
+    title: str = Field(default="", max_length=60)
+    votes: int = Field(ge=0, le=32)
+    won: bool = False
+
+
+class VotesIn(BaseModel):
+    key: MoodKey
+    options: list[VoteOption] = Field(min_length=2, max_length=6)
+
+
+class RatingsIn(BaseModel):
+    key: MoodKey
+    minigame: MinigameId
+    title: str = Field(default="", max_length=60)
+    up: int = Field(ge=0, le=32)
+    down: int = Field(ge=0, le=32)
+
+
+@router.post("/server/votes")
+def server_votes(body: VotesIn, server: OfficialDep, conn: Conn) -> dict:
+    """Ergebnis einer Abstimmung, nur Stimmen je Minispiel (nie wer)."""
+    with db.Tx(conn):
+        return {"counted": mood.add_vote(conn, body.key, [o.model_dump() for o in body.options])}
+
+
+@router.post("/server/ratings")
+def server_ratings(body: RatingsIn, server: OfficialDep, conn: Conn) -> dict:
+    """Daumen einer Runde, nur die Summen."""
+    with db.Tx(conn):
+        return {"counted": mood.add_rating(conn, body.key, body.minigame, body.title, body.up, body.down)}
 
 
 @router.get("/records")

@@ -20,6 +20,8 @@ signal player_registered(id: int)
 signal player_left(id: int, info: Dictionary)
 ## Ein Spieler macht ein Emote (auf allen Instanzen mit Bild).
 signal emote_played(id: int, emote_id: String)
+## Nur Server: Jemand hat ein Emote gemacht (auch auf dem dedizierten Server, zählt für die Spezialpreise).
+signal server_emote_played(id: int)
 
 const DEFAULT_PORT := 7777
 ## Nicht größer als die Farbpalette (PlayerColors), sonst gibt es Farben doppelt.
@@ -489,6 +491,7 @@ func _server_play_emote(id: int, emote_id: String) -> void:
 	if now - int(_emote_times.get(id, -EMOTE_COOLDOWN)) < EMOTE_COOLDOWN - EMOTE_TOLERANCE:
 		return
 	_emote_times[id] = now
+	server_emote_played.emit(id)
 	rpc_all(self, &"_rpc_play_emote", id, emote_id)
 	if not is_dedicated_server():
 		emote_played.emit(id, emote_id)

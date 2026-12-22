@@ -833,21 +833,21 @@ für Mongo Party angepasst.
 - **Karten** (`card_deck.gd`, 74 Stück, `COUNTS`): Gelb, Violett, Grün und Schwarz je 1–14,
   Schwarz ist Trumpf. Bedienpflicht für Zahlen; Sonderkarten gehen immer. Sonderkarten:
   Pirat (5×) schlägt jede Zahl und die Meerjungfrau, der erste gewinnt. Meerjungfrau (2×)
-  schlägt jede Zahl und den Skull King, verliert gegen den Piraten (liegen alle drei im Stich,
-  gewinnt sie). Skull King (1×) schlägt Piraten und Zahlen. Weißer Wal (1×): Sonderkarten zählen
+  schlägt jede Zahl und den Totenkopf-König, verliert gegen den Piraten (liegen alle drei im Stich,
+  gewinnt sie). Totenkopf-König (1×) schlägt Piraten und Zahlen. Weißer Wal (1×): Sonderkarten zählen
   wie Fahnen, die höchste Zahl gewinnt (egal welche Farbe), liegt keine Zahl da, zählt der Stich
   nicht. Kraken (1×): der Stich zählt für niemanden, wer ihn gewonnen hätte, spielt an. Wal und
   Kraken: Die zuletzt gespielte der beiden gilt. Weiße Fahne (4×) verliert immer. Meuterei (2×)
-  dreht den Stich um: Fahnen vorn, kleine Zahlen und Abwürfe schlagen große, Skull King und Piraten
+  dreht den Stich um: Fahnen vorn, kleine Zahlen und Abwürfe schlagen große, Totenkopf-König und Piraten
   hinten; sie selbst gewinnt nie. Papagei (2×) wiederholt die Karte davor (als erste Karte:
   Fahne). Bei Gleichstand gewinnt die zuerst gespielte Karte.
-  Früher fehlten Meerjungfrau, Skull King, Wal und Kraken im Deck ganz; es gab nur „Kapitäne“
+  Früher fehlten Meerjungfrau, Totenkopf-König, Wal und Kraken im Deck ganz; es gab nur „Kapitäne“
   (jetzt Pirat, intern `PIRATE`).
 - **Punkte je Runde:** Ansage getroffen 10 + 5 je Stich, daneben −5 je Stich Abweichung. Wer
   **0 ansagt**, bekommt bei 0 Stichen +10 je Handkarte der Runde, sonst −10 je Handkarte.
   **Bonus** (`evaluate`, nur wenn die Ansage stimmt, sonst verfällt er): erbeutete 14 in Gelb,
-  Violett, Grün +10, Schwarze 14 +20; Pirat fängt Meerjungfrau +20; Skull King fängt Pirat +30
-  (je Pirat); Meerjungfrau fängt Skull King +40. Bei Meuterei und Wal zählen die Fang-Boni nicht
+  Violett, Grün +10, Schwarze 14 +20; Pirat fängt Meerjungfrau +20; Totenkopf-König fängt Pirat +30
+  (je Pirat); Meerjungfrau fängt Totenkopf-König +40. Bei Meuterei und Wal zählen die Fang-Boni nicht
   (die Rangfolge ist aufgehoben), die 14er schon. Die meisten Punkte nach drei Runden gewinnen.
 - **Zeit:** 15 s pro Karte. Wer die ganze Zeit verstreichen lässt, bekommt eine Ansage bzw. Karte
   vom Server (wie ein Bot) und danach nur noch 5 s pro Zug, bis er wieder selbst spielt.
@@ -1320,7 +1320,7 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
      dahinter eine Säule mitten im Weg.
   5. **Wandelhalle:** Drehkreuz aus Messing (Drehbalken) in der Mitte, Säulen am Rand, Bank vor dem Loch.
   6. **Plenarsaal:** drei Reihen Abgeordnetenbänke (Gang Mitte, außen, Mitte), Loch vor dem Rednerpult.
-- **Karte Bowsers Schloss** (Wunsch eines Mitspielers): eine finstere Lavaburg auf Felsen im Lavasee, bei
+- **Karte Drachenschloss** (Wunsch eines Mitspielers): eine finstere Lavaburg auf Felsen im Lavasee, bei
   Nacht. Sechs Bahnen, eine Runde spielt drei: 1–2 draußen, danach 1–2 in den Hallen (wie im Reichstag,
   `round_plan`). Lava wie auf der Wiese (zurück zum Schlagort, ein Strafschlag). Neu sind zwei bewegte
   Hindernisse in `golf_course.gd`, beide nur auf dieser Karte:
@@ -1360,7 +1360,7 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
   Balken, hohe Fenster, Kronleuchter (warmes Licht), Säulen bis zur Decke; im Portal Windfang mit
   Drehtür, in der Wandelhalle Gemälde, Bänke und Palmen, im Plenarsaal ansteigende Bankreihen,
   Präsidium, Rednerpult, Tribünen und ein Oberlicht.
-  Bowsers Schloss (`castle_look.gd`): dunkelroter Nachthimmel, rötlicher Dunst und schwaches Mondlicht
+  Drachenschloss (`castle_look.gd`): dunkelroter Nachthimmel, rötlicher Dunst und schwaches Mondlicht
   (das Environment wird für die Runde kopiert), Lavasee mit dem Lava-Shader, Hauptburg mit Türmen und
   glühenden Fenstern in der Ferne. Draußen Mauern mit Zinnen, Ecktürme, Wandfackeln, Lavaarme bis an die
   Mauer, Zugbrücke aus Bohlen mit Ketten, Torhaus mit Eisengitter; drinnen hohe Hallen ohne Decke,
@@ -1372,8 +1372,8 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
   Pfosten, Bälle stoßen sich, Loch, Lava, Looping mit und ohne Schwung, Windmühle, Drehbalken,
   Abschläge für 2 bis 12, Kraftanzeige, Schlagprüfung, alte Zustände, ganze Partien mit 2 und 12
   Spielern, Teams, Verlassen, Zeitablauf; Kartenwahl, alle Reichstag-Bahnen von Bots lösbar ohne
-  Ausbrecher, Böden ohne Lücken, Lichtschacht, Reichstag-Partien mit 4 und 12; dasselbe für Bowsers
-  Schloss, dazu Feuerbalken und Stampfblöcke: stoßen, halten auf, Dauerlauf ohne Einklemmen und
+  Ausbrecher, Böden ohne Lücken, Lichtschacht, Reichstag-Partien mit 4 und 12; dasselbe fürs
+  Drachenschloss, dazu Feuerbalken und Stampfblöcke: stoßen, halten auf, Dauerlauf ohne Einklemmen und
   Ausbrecher), über das Netz
   `tools/chaos_minigolf_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dieselben Schläge).
 

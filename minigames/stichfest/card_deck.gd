@@ -15,9 +15,9 @@ const MAX_VALUE := 14
 const NUMBER := "number"
 ## Pirat: schlägt jede Zahl und die Meerjungfrau; liegen mehrere, gewinnt der zuerst gespielte.
 const PIRATE := "pirate"
-## Meerjungfrau: schlägt jede Zahl, verliert gegen den Piraten, schlägt aber den Skull King.
+## Meerjungfrau: schlägt jede Zahl, verliert gegen den Piraten, schlägt aber den Totenkopf-König.
 const MERMAID := "mermaid"
-## Skull King: schlägt Piraten und Zahlen, verliert nur gegen die Meerjungfrau.
+## Totenkopf-König: schlägt Piraten und Zahlen, verliert nur gegen die Meerjungfrau.
 const SKULL_KING := "skull_king"
 ## Weißer Wal: Sonderkarten zählen wie Fahnen; die höchste Zahl (egal welche Farbe) gewinnt.
 ## Liegt keine Zahl im Stich, ist er wie der Kraken hinfällig.
@@ -124,7 +124,7 @@ static func evaluate(trick: Array[Dictionary]) -> Dictionary:
 	var has_mermaid := _has_type(trick, MERMAID)
 	for i in trick.size():
 		var rank := _rank(trick[i]["effective"], led, mutiny, whale)
-		# Die Meerjungfrau fängt den Skull King, auch wenn Piraten im Stich liegen.
+		# Die Meerjungfrau fängt den Totenkopf-König, auch wenn Piraten im Stich liegen.
 		if has_skull_king and has_mermaid and not mutiny and not whale \
 				and trick[i]["effective"].get("type", "") == MERMAID:
 			rank = 7.0
@@ -207,7 +207,7 @@ static func card_name(card: Dictionary) -> String:
 		MERMAID:
 			return "Meerjungfrau"
 		SKULL_KING:
-			return "Skull King"
+			return "Totenkopf-König"
 		WHALE:
 			return "Weißer Wal"
 		KRAKEN:
@@ -229,7 +229,7 @@ static func card_hint(card: Dictionary) -> String:
 		PIRATE:
 			return "Schlägt jede Zahl und die Meerjungfrau (+20). Der erste Pirat im Stich gewinnt."
 		MERMAID:
-			return "Schlägt jede Zahl und den Skull King (+40), verliert gegen den Piraten."
+			return "Schlägt jede Zahl und den Totenkopf-König (+40), verliert gegen den Piraten."
 		SKULL_KING:
 			return "Schlägt Piraten (+30 je Pirat) und Zahlen, verliert nur gegen die Meerjungfrau."
 		WHALE:
@@ -314,7 +314,7 @@ static func _card(type: String, color: String, value: int, index: int) -> Dictio
 
 
 ## Rang einer Karte im Stich (höher gewinnt). Fahne 0, Zahlen 1–3,14, Meerjungfrau 4, Pirat 5,
-## Skull King 6. Bei Meuterei kehrt sich alles um (Fahne vorn, Skull King hinten). Beim Wal zählen
+## Totenkopf-König 6. Bei Meuterei kehrt sich alles um (Fahne vorn, Totenkopf-König hinten). Beim Wal zählen
 ## nur Zahlen, nach Wert ohne Farbe. Die Meuterei selbst gewinnt nie (nur, wenn sonst nichts
 ## im Stich liegt), der Kraken zählt wie eine Fahne.
 static func _rank(card: Dictionary, led: String, mutiny: bool, whale := false) -> float:
