@@ -311,6 +311,11 @@ func _rpc_loaded(round: int) -> void:
 		_loaded_ids[multiplayer.get_remote_sender_id()] = true
 
 
+## Nur Server: Hat dieser Client das Minispiel der Runde schon geladen? Vorher kennt er dessen Knoten nicht.
+func has_loaded(id: int) -> bool:
+	return _loaded_ids.has(id)
+
+
 ## Nur Server: Haben alle verbundenen Spieler das Minispiel geladen? (Der Server lädt sofort.)
 func _everyone_loaded() -> bool:
 	for id: int in NetworkManager.players:
