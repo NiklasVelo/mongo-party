@@ -1,382 +1,343 @@
 extends RefCounted
-## Regeln von „Brückenbauer“ ohne Szene: Raster, Kosten, Statik, Fahrt des Lasters, Sabotage.
+## Regeln von „Brückenbauer“ ohne Szene: Karten, Baustoffe, Bauplan, Prüfung, Fahrweg und Wertung.
+## Die Statik (was hält, was bricht) steht in bruecken_statik.gd.
 ##
-## Jede Brücke ist ein Raster über der Schlucht: COLS Felder breit, ROWS Reihen hoch. Reihe 0 ist
-## die Fahrbahn (Brett oder Balken), darunter (Reihen 1 bis ROWS-1) gehen nur Balken.
-##   - Pfeiler: eine Spalte, in der alle Reihen unter der Fahrbahn einen heilen Balken haben. Er
-##     steht auf dem Grund und trägt die Fahrbahn darüber ganz.
-##   - Strebe: ein heiler Balken direkt unter der Fahrbahn (Reihe 1), der kein Pfeiler ist. Er
-##     versteift das Feld zwischen zwei Stützen.
-##   - Feld: die Fahrbahn zwischen zwei Stützen (Felskante oder Pfeiler). Seine Belastung ist
-##     LAST * Länge / (schwächstes Fahrbahnteil * DECK_FACTOR + Streben * BRACE_FACTOR).
-##     Über 1 bricht es, sobald der Laster drauffährt.
-## Angesägte Teile (Sabotage, Termiten) tragen nur noch SAWN_FACTOR; angesägte Balken unten zählen
-## gar nicht mehr als Pfeiler oder Strebe. Reparieren kostet REPAIR_COST.
+## Raster: Punkt (x, y) in ganzen Zahlen, x je STEP_X nach rechts, y je STEP_Y nach oben. (0, 0) ist die Kante am
+## Start, (cols, goal) die am Ziel; das Ziel kann höher oder tiefer liegen.
+## Bauplan: PackedInt32Array, je Bauteil fünf Zahlen [Baustoff, ax, ay, bx, by], a immer links (bzw. unten) von b.
+## Anker sind feste Punkte im Fels; jedes Bauteil muss an einem Anker oder einem vorhandenen Punkt beginnen.
 
-enum Part { EMPTY, PLANK, BEAM }
+enum Kind { ROAD, WOOD, STEEL, ROPE }
 
-const COLS := 8
-const ROWS := 3
-## Ein Feld ist so breit (x) und so hoch (y), die Fahrbahn so breit (z).
-const CELL := 1.5
-const CELL_H := 1.4
-const ROAD_WIDTH := 2.6
-## Abstand der Brücken nebeneinander.
-const LANE_GAP := 4.2
+const STEP_X := 1.5
+const STEP_Y := 0.5
+const ROAD_WIDTH := 2.4
+const LANE_GAP := 5.5
+const FIELDS := 5 # Zahlen je Bauteil im Bauplan
+const MAX_PARTS := 150
+const BUILD_TIME := 90.0
 
-const WOOD := 20
-const SAWS := 3
-const REPAIR_COST := 1
-const BUILD_TIME := 60.0
-## So lange vor Schluss ist Sägen verboten (man soll noch reparieren können).
-const SAW_LOCK := 8.0
-## Termiten (Mutation): so oft nagen sie an jeder Brücke.
-const TERMITE_INTERVAL := 15.0
-## Termiten: dafür gibt es so viel mehr Holz.
-const TERMITE_WOOD := 6
+const KINDS: Array[int] = [Kind.ROAD, Kind.WOOD, Kind.STEEL, Kind.ROPE]
+const NAMES: Array[String] = ["Straße", "Holz", "Stahl", "Seil"]
+const INFOS: Array[String] = ["hier wird gefahren", "günstig", "stark, aber teuer", "hält nur auf Zug"]
+## Preis je Meter und größte Länge eines Bauteils (m).
+const PRICES: Array[int] = [100, 50, 130, 40]
+const MAX_LENGTH: Array[float] = [3.3, 3.45, 5.1, 9.5]
+const MIN_PIECE := 1.4
+## Steiler geht die Straße nicht (Höhe je Meter).
+const MAX_SLOPE := 0.7
 
-const LOAD := 1.0
-const DECK_FACTOR := 2.0
-const BRACE_FACTOR := 1.5
-const SAWN_FACTOR := 0.4
-## Ab dieser Belastung wird ein Teil gelb angezeigt (darüber hinaus 1.0: rot, bricht).
-const WARN := 0.75
+## Mutation „Termiten“: Holz trägt nur noch so viel, Stahl kostet nur noch so viel.
+const TERMITE_WOOD := 0.5
+const TERMITE_STEEL_PRICE := 0.6
 
-const PART_NAMES := { Part.PLANK: "Brett", Part.BEAM: "Balken" }
+## Die Kolonne: immer schwerer. gap = Achsabstand (m).
+const CONVOY := [
+	{ "id": "roller", "name": "Roller", "weight": 1.0, "gap": 0.9 },
+	{ "id": "auto", "name": "Auto", "weight": 2.5, "gap": 1.5 },
+	{ "id": "laster", "name": "Laster", "weight": 5.0, "gap": 2.4 },
+	{ "id": "panzer", "name": "Panzer", "weight": 8.5, "gap": 2.4 },
+	{ "id": "elefant", "name": "Elefant", "weight": 13.0, "gap": 1.8 },
+]
 
-## Bauteile zum Auswählen (Mausrad): Jedes setzt sich in seine Reihe(n) der Spalte unter der Maus.
-##   Brett: leichte Fahrbahn. Balken: starke Fahrbahn (zählt doppelt). Strebe: Balken direkt unter
-##   der Fahrbahn, versteift das Feld. Pfeiler: Balken bis zum Grund, trägt die Fahrbahn darüber ganz.
-enum Tool { PLANK, DECK_BEAM, BRACE, PILLAR }
-const TOOLS := [Tool.PLANK, Tool.DECK_BEAM, Tool.BRACE, Tool.PILLAR]
-const TOOL_NAMES := { Tool.PLANK: "Brett", Tool.DECK_BEAM: "Balken", Tool.BRACE: "Strebe", Tool.PILLAR: "Pfeiler" }
-const TOOL_INFO := {
-	Tool.PLANK: "leichte Fahrbahn",
-	Tool.DECK_BEAM: "starke Fahrbahn",
-	Tool.BRACE: "versteift von unten",
-	Tool.PILLAR: "trägt bis zum Grund",
-}
+## bottom: Punkte müssen darüber liegen (y), top: höchster Punkt. anchors ohne Start (0, 0) und Ziel.
+const MAPS := [
+	{ "id": "wald", "name": "Waldschlucht", "cols": 8, "goal": 0, "budget": 3500, "bottom": -9, "top": 6,
+		"anchors": [[0, -3], [0, -6], [8, -3], [8, -6], [4, -6]] },
+	{ "id": "wasserfall", "name": "Wasserfall", "cols": 8, "goal": 8, "budget": 4600, "bottom": -9, "top": 13,
+		"anchors": [[0, -3], [0, -6], [8, 5], [8, 2], [8, -1], [4, -2]] },
+	{ "id": "vulkan", "name": "Lavaspalte", "cols": 10, "goal": -5, "budget": 3800, "bottom": -14, "top": 5,
+		"anchors": [[0, -3], [0, -6], [10, -8], [10, -11], [3, -8], [7, -10]] },
+	{ "id": "eis", "name": "Eisbogen", "cols": 10, "goal": 0, "budget": 4200, "bottom": -12, "top": 11,
+		"anchors": [[0, -3], [10, -3], [2, 9], [5, 11], [8, 9]] },
+	{ "id": "wueste", "name": "Wüstencanyon", "cols": 12, "goal": 6, "budget": 5800, "bottom": -13, "top": 11,
+		"anchors": [[0, -3], [0, -6], [12, 3], [12, 0], [4, -5], [8, -3]] },
+	{ "id": "himmel", "name": "Himmelsinseln", "cols": 10, "goal": -10, "budget": 4300, "bottom": -17, "top": 5,
+		"anchors": [[0, -3], [10, -13], [5, -11], [3, 4], [7, 1]] },
+]
 
 
-static func cost(part: int) -> int:
-	return 2 if part == Part.BEAM else (1 if part == Part.PLANK else 0)
+# --- Karte ----------------------------------------------------------------------------
+
+static func map_index(seed_value: int, wanted := "") -> int:
+	for i in MAPS.size():
+		if MAPS[i]["id"] == wanted:
+			return i
+	return posmod(seed_value, MAPS.size())
 
 
-static func empty_grid() -> PackedInt32Array:
-	var grid := PackedInt32Array()
-	grid.resize(ROWS * COLS)
-	grid.fill(0)
-	return grid
+static func span(map: Dictionary) -> float:
+	return map["cols"] * STEP_X
 
 
-static func valid_cell(row: int, col: int) -> bool:
-	return row >= 0 and row < ROWS and col >= 0 and col < COLS
+static func start_point() -> Vector2i:
+	return Vector2i.ZERO
 
 
-static func index(row: int, col: int) -> int:
-	return row * COLS + col
+static func goal_point(map: Dictionary) -> Vector2i:
+	return Vector2i(map["cols"], map["goal"])
 
 
-static func part_at(grid: PackedInt32Array, row: int, col: int) -> int:
-	return grid[index(row, col)] & 3
-
-
-static func is_sawn(grid: PackedInt32Array, row: int, col: int) -> bool:
-	return (grid[index(row, col)] & 4) != 0
-
-
-static func set_cell(grid: PackedInt32Array, row: int, col: int, part: int, sawn: bool) -> void:
-	grid[index(row, col)] = part | (4 if sawn and part != Part.EMPTY else 0)
-
-
-## Was ein Klick (Bauen) auf dieses Feld macht: [neues Teil, Kosten] oder [] (geht nicht).
-## Leer -> Brett (Fahrbahn) bzw. Balken (darunter); Brett -> Balken; angesägt -> reparieren.
-static func build_step(grid: PackedInt32Array, row: int, col: int) -> Array:
-	if not valid_cell(row, col):
-		return []
-	var part := part_at(grid, row, col)
-	if part != Part.EMPTY and is_sawn(grid, row, col):
-		return [part, REPAIR_COST]
-	if part == Part.EMPTY:
-		return [Part.PLANK, cost(Part.PLANK)] if row == 0 else [Part.BEAM, cost(Part.BEAM)]
-	if part == Part.PLANK:
-		return [Part.BEAM, cost(Part.BEAM) - cost(Part.PLANK)]
-	return []
-
-
-## Felder, die ein Bauteil in einer Spalte belegt: [[Reihe, Teil], ...].
-static func tool_cells(tool: int, col: int) -> Array:
-	match tool:
-		Tool.PLANK:
-			return [[0, Part.PLANK]]
-		Tool.DECK_BEAM:
-			return [[0, Part.BEAM]]
-		Tool.BRACE:
-			return [[1, Part.BEAM]]
-		Tool.PILLAR:
-			var cells: Array = []
-			for row in range(1, ROWS):
-				cells.append([row, Part.BEAM])
-			return cells
-	return []
-
-
-## Voller Preis eines Bauteils (auf leerem Feld).
-static func tool_cost(tool: int) -> int:
-	var total := 0
-	for cell: Array in tool_cells(tool, 0):
-		total += cost(cell[1])
-	return total
-
-
-static func valid_tool(tool: int) -> bool:
-	return tool in TOOLS
-
-
-## Was ein Klick mit diesem Bauteil auf Feld (row, col) macht: [[Reihe, Spalte, Teil, Kosten], ...]
-## ([] = nichts zu tun). Zeigt die Maus auf ein angesägtes Teil, wird genau das repariert
-## (gleiches Teil, REPAIR_COST). Sonst setzt das Bauteil seine Felder der Spalte; schon gleiche
-## bleiben, andere werden getauscht (Kosten = Preis neu - Preis alt, Balken -> Brett gibt 1 zurück).
-static func place_steps(grid: PackedInt32Array, tool: int, row: int, col: int) -> Array:
-	if not valid_cell(row, col) or not valid_tool(tool):
-		return []
-	if part_at(grid, row, col) != Part.EMPTY and is_sawn(grid, row, col):
-		return [[row, col, part_at(grid, row, col), REPAIR_COST]]
-	var steps: Array = []
-	for cell: Array in tool_cells(tool, col):
-		var old := part_at(grid, cell[0], col)
-		if old != Part.EMPTY and is_sawn(grid, cell[0], col): # angesägtes Teil darunter: reparieren
-			steps.append([cell[0], col, old, REPAIR_COST])
-			continue
-		if old == cell[1]:
-			continue
-		steps.append([cell[0], col, cell[1], cost(cell[1]) - cost(old)])
-	return steps
-
-
-static func steps_cost(steps: Array) -> int:
-	var total := 0
-	for step: Array in steps:
-		total += step[3]
-	return total
-
-
-## Raster nach den Schritten (für die Vorschau).
-static func apply_steps(grid: PackedInt32Array, steps: Array) -> PackedInt32Array:
-	var result := grid.duplicate()
-	for step: Array in steps:
-		set_cell(result, step[0], step[1], step[2], false)
+static func anchors(map: Dictionary) -> Array[Vector2i]:
+	var result: Array[Vector2i] = [start_point(), goal_point(map)]
+	for a: Array in map["anchors"]:
+		result.append(Vector2i(a[0], a[1]))
 	return result
 
 
-## Was Abreißen mit diesem Bauteil in der Spalte trifft: [[Reihe, Spalte], ...] (nur belegte Felder).
-static func take_cells(grid: PackedInt32Array, tool: int, col: int) -> Array:
-	var cells: Array = []
-	if col < 0 or col >= COLS or not valid_tool(tool):
-		return cells
-	for cell: Array in tool_cells(tool, col):
-		if part_at(grid, cell[0], col) != Part.EMPTY:
-			cells.append([cell[0], col])
-	return cells
+static func world(point: Vector2i) -> Vector2:
+	return Vector2(point.x * STEP_X, point.y * STEP_Y)
 
 
-## Belastung, mit der ein Teil gefärbt wird: Pfeiler 0, Fahrbahn und Streben nach ihrem Feld,
-## -1 für Teile, die nichts tragen (angesägter Pfeilerrest, Balken unten ohne Strebe darüber).
-static func piece_stress(grid: PackedInt32Array, row: int, col: int) -> float:
-	if row == 0:
-		return stress_at(grid, col)
-	if is_pillar(grid, col):
-		return 0.0
-	if row == 1 and is_brace(grid, col):
-		return stress_at(grid, col)
-	return -1.0
+## Nächster Rasterpunkt zu einer Stelle in Metern.
+static func nearest(pos: Vector2) -> Vector2i:
+	return Vector2i(roundi(pos.x / STEP_X), roundi(pos.y / STEP_Y))
 
 
-## Kurze Vorhersage für die Anzeige: [Text, Ampel 0 grün / 1 gelb / 2 rot].
-static func forecast(grid: PackedInt32Array, load := LOAD) -> Array:
-	var result := drive(grid, load)
-	if arrived(result):
-		var worst := 0.0
-		for col in COLS:
-			worst = maxf(worst, stress_at(grid, col, load))
-		return ["Laster kommt drüber" + (", aber knapp!" if worst > WARN else "!"), 1 if worst > WARN else 0]
-	if result["hole"]:
-		if pieces(grid).is_empty():
-			return ["Noch keine Fahrbahn", 2]
-		return ["Loch bei Feld %d" % (result["reached"] + 1), 2]
-	return ["Bricht ein bei Feld %d" % (result["reached"] + 1), 2]
+## Darf hier ein Punkt der Brücke liegen? Nur in der Lücke, nicht im Fels.
+static func inside(map: Dictionary, p: Vector2i) -> bool:
+	if anchors(map).has(p):
+		return true
+	return p.x > 0 and p.x < map["cols"] and p.y > map["bottom"] and p.y <= map["top"]
 
 
-## Abreißen gibt das Holz zurück, außer bei angesägten Teilen.
-static func refund(grid: PackedInt32Array, row: int, col: int) -> int:
-	if not valid_cell(row, col) or is_sawn(grid, row, col):
+static func lane_z(index: int, count_all: int) -> float:
+	return (index - (count_all - 1) / 2.0) * LANE_GAP
+
+
+# --- Bauplan ---------------------------------------------------------------------------
+
+static func count(plan: PackedInt32Array) -> int:
+	return plan.size() / FIELDS
+
+
+static func part(plan: PackedInt32Array, i: int) -> Array:
+	var k := i * FIELDS
+	return [plan[k], Vector2i(plan[k + 1], plan[k + 2]), Vector2i(plan[k + 3], plan[k + 4])]
+
+
+static func length(a: Vector2i, b: Vector2i) -> float:
+	return world(a).distance_to(world(b))
+
+
+static func price(kind: int, a: Vector2i, b: Vector2i, termites := false) -> int:
+	var each := float(PRICES[kind])
+	if termites and kind == Kind.STEEL:
+		each *= TERMITE_STEEL_PRICE
+	return roundi(length(a, b) * each / 10.0) * 10
+
+
+static func cost(plan: PackedInt32Array, termites := false) -> int:
+	var sum := 0
+	for i in count(plan):
+		var p := part(plan, i)
+		sum += price(p[0], p[1], p[2], termites)
+	return sum
+
+
+## Bauteil zwischen zwei Punkten (egal welcher Baustoff) oder -1.
+static func find(plan: PackedInt32Array, a: Vector2i, b: Vector2i) -> int:
+	for i in count(plan):
+		var p := part(plan, i)
+		if (p[1] == a and p[2] == b) or (p[1] == b and p[2] == a):
+			return i
+	return -1
+
+
+static func without(plan: PackedInt32Array, index: int) -> PackedInt32Array:
+	var result := plan.slice(0, index * FIELDS)
+	result.append_array(plan.slice((index + 1) * FIELDS))
+	return result
+
+
+## Bauteil anhängen; ein anderes zwischen denselben Punkten wird ersetzt.
+static func with(plan: PackedInt32Array, kind: int, a: Vector2i, b: Vector2i) -> PackedInt32Array:
+	if b.x < a.x or (b.x == a.x and b.y < a.y):
+		var swap := a
+		a = b
+		b = swap
+	var old := find(plan, a, b)
+	var result := without(plan, old) if old >= 0 else plan.duplicate()
+	result.append_array(PackedInt32Array([kind, a.x, a.y, b.x, b.y]))
+	return result
+
+
+## Alle Punkte, an denen etwas hängt, samt Ankern.
+static func joints(map: Dictionary, plan: PackedInt32Array) -> Array[Vector2i]:
+	var result := anchors(map)
+	for i in count(plan):
+		var p := part(plan, i)
+		for point: Vector2i in [p[1], p[2]]:
+			if not result.has(point):
+				result.append(point)
+	return result
+
+
+## Warum dieses Bauteil nicht geht, "" = es geht (ohne Geld und Anschluss).
+static func problem(map: Dictionary, kind: int, a: Vector2i, b: Vector2i) -> String:
+	if a == b:
+		return "zu kurz"
+	if not inside(map, a) or not inside(map, b):
+		return "da ist Fels"
+	if length(a, b) > MAX_LENGTH[kind] + 0.001:
+		return "zu lang"
+	if kind == Kind.ROAD:
+		var d := world(b) - world(a)
+		if absf(d.x) < 0.1 or absf(d.y / d.x) > MAX_SLOPE:
+			return "zu steil"
+	return ""
+
+
+## Eine gezogene Linie in Bauteile zerlegen: [[a, b], …]. Liegen Rasterpunkte auf der Linie, wird dort geteilt (so
+## entstehen Anschlüsse); sonst folgt die Kette der Linie so gut es geht. Ein Seil bleibt ein Stück.
+static func chain(kind: int, a: Vector2i, b: Vector2i) -> Array:
+	if a == b:
+		return []
+	if kind == Kind.ROPE:
+		return [[a, b]]
+	var d := b - a
+	var g := _gcd(absi(d.x), absi(d.y))
+	for n in range(g, 0, -1):
+		if g % n != 0:
+			continue
+		var piece := length(a, a + d / n)
+		if piece >= MIN_PIECE and piece <= MAX_LENGTH[kind]:
+			var result: Array = []
+			for i in n:
+				result.append([a + d / n * i, a + d / n * (i + 1)])
+			return result
+	if length(a, b) <= MAX_LENGTH[kind]:
+		return [[a, b]]
+	# Kein gemeinsamer Teiler: Punkte entlang der Linie runden
+	var steps := maxi(absi(d.x), ceili(length(a, b) / MAX_LENGTH[kind]))
+	var pieces: Array = []
+	var last := a
+	for i in range(1, steps + 1):
+		var t := float(i) / steps
+		var next := Vector2i(roundi(a.x + d.x * t), roundi(a.y + d.y * t))
+		if next != last:
+			pieces.append([last, next])
+			last = next
+	return pieces
+
+
+static func _gcd(a: int, b: int) -> int:
+	while b != 0:
+		var r := a % b
+		a = b
+		b = r
+	return a
+
+
+## Server: aus dem, was ein Client schickt, nur das übernehmen, was erlaubt und bezahlt ist.
+static func clean(map: Dictionary, plan: PackedInt32Array, termites := false) -> PackedInt32Array:
+	var result := PackedInt32Array()
+	var money: int = map["budget"]
+	for i in mini(count(plan), MAX_PARTS):
+		var p := part(plan, i)
+		var kind: int = p[0]
+		if not KINDS.has(kind) or problem(map, kind, p[1], p[2]) != "" or find(result, p[1], p[2]) >= 0:
+			continue
+		var c := price(kind, p[1], p[2], termites)
+		if c > money:
+			continue
+		money -= c
+		result = with(result, kind, p[1], p[2])
+	return result
+
+
+# --- Fahrweg und Wertung ---------------------------------------------------------------------
+
+## Straße vom Start aus: [Index des Bauteils, …] von links nach rechts. Führt keine bis zum Ziel, dann der Weg,
+## der am weitesten kommt. alive: je Bauteil 0 = gebrochen (leer = alle heil).
+static func road_path(map: Dictionary, plan: PackedInt32Array, alive := PackedByteArray()) -> Array[int]:
+	var next: Dictionary = {} # Punkt -> [Bauteil, …]
+	for i in count(plan):
+		var p := part(plan, i)
+		if p[0] == Kind.ROAD and (alive.is_empty() or alive[i] != 0):
+			if not next.has(p[1]):
+				next[p[1]] = []
+			next[p[1]].append(i)
+	var goal := goal_point(map)
+	var came: Dictionary = { start_point(): -1 }
+	var queue: Array[Vector2i] = [start_point()]
+	var best := start_point()
+	while not queue.is_empty():
+		var at: Vector2i = queue.pop_front()
+		if at.x > best.x:
+			best = at
+		if at == goal:
+			best = at
+			break
+		for i: int in next.get(at, []):
+			var to: Vector2i = part(plan, i)[2]
+			if not came.has(to):
+				came[to] = i
+				queue.append(to)
+	var path: Array[int] = []
+	while came[best] >= 0:
+		path.push_front(came[best])
+		best = part(plan, came[best])[1]
+	return path
+
+
+static func reaches_goal(map: Dictionary, plan: PackedInt32Array, path: Array[int]) -> bool:
+	return not path.is_empty() and part(plan, path[-1])[2] == goal_point(map)
+
+
+## Punktzahl: erst wie viele Fahrzeuge drüben sind, dann wie weit das nächste kam, dann das gesparte Geld.
+static func score(crossed: int, progress: float, money_left: int, built: bool) -> int:
+	if not built:
 		return 0
-	return cost(part_at(grid, row, col))
+	return crossed * 1000000 + int(clampf(progress, 0.0, 0.99) * 20.0) * 10000 + clampi(money_left, 0, 9999) + 1
 
 
-static func is_pillar(grid: PackedInt32Array, col: int) -> bool:
-	for row in range(1, ROWS):
-		if part_at(grid, row, col) != Part.BEAM or is_sawn(grid, row, col):
-			return false
-	return true
+# --- Baupläne der Bots -------------------------------------------------------------------------
 
-
-static func is_brace(grid: PackedInt32Array, col: int) -> bool:
-	return part_at(grid, 1, col) == Part.BEAM and not is_sawn(grid, 1, col) and not is_pillar(grid, col)
-
-
-static func deck_strength(grid: PackedInt32Array, col: int) -> float:
-	var part := part_at(grid, 0, col)
-	if part == Part.EMPTY:
-		return 0.0
-	var strength := 2.0 if part == Part.BEAM else 1.0
-	return strength * (SAWN_FACTOR if is_sawn(grid, 0, col) else 1.0)
-
-
-## Feld, in dem die Spalte liegt: [erste Spalte, letzte Spalte]. Ein Pfeiler ist sein eigenes
-## Feld (Länge 0, trägt immer).
-static func span_of(grid: PackedInt32Array, col: int) -> Vector2i:
-	if is_pillar(grid, col):
-		return Vector2i(col, col - 1)
-	var first := col
-	while first > 0 and not is_pillar(grid, first - 1):
-		first -= 1
-	var last := col
-	while last < COLS - 1 and not is_pillar(grid, last + 1):
-		last += 1
-	return Vector2i(first, last)
-
-
-## Belastung des Feldes (0 = Pfeiler, über 1 bricht). Fehlende Bretter zählen nicht mit,
-## an ihnen fällt der Laster ohnehin hinunter.
-static func stress_at(grid: PackedInt32Array, col: int, load := LOAD) -> float:
-	var span := span_of(grid, col)
-	var length := span.y - span.x + 1
-	if length <= 0:
-		return 0.0
-	var weakest := INF
-	var braces := 0
-	for c in range(span.x, span.y + 1):
-		if part_at(grid, 0, c) != Part.EMPTY:
-			weakest = minf(weakest, deck_strength(grid, c))
-		if is_brace(grid, c):
-			braces += 1
-	if weakest == INF:
-		weakest = 0.0
-	var capacity := weakest * DECK_FACTOR + braces * BRACE_FACTOR
-	return INF if capacity <= 0.0 else load * length / capacity
-
-
-static func holds(stress: float) -> bool:
-	return stress <= 1.0 + 0.0001
-
-
-## Fahrt des Lasters von links nach rechts: { "reached": überquerte Felder (COLS = drüben),
-## "hole": fiel er durch ein Loch, "collapse": Spalten des eingestürzten Feldes }.
-static func drive(grid: PackedInt32Array, load := LOAD) -> Dictionary:
-	var checked := {}
-	for col in COLS:
-		if part_at(grid, 0, col) == Part.EMPTY:
-			return { "reached": col, "hole": true, "collapse": [] }
-		var span := span_of(grid, col)
-		if checked.has(span):
+## Fachwerkbrücke: Straße von Kante zu Kante, darunter ein Untergurt mit Diagonalen, Stützen zu den Ankern.
+## level 0 = nur Straße mit ein paar Stützen, 1 = Holz, 2 = Holz mit Stahl in der Mitte. Baut nur, was das Geld hergibt.
+static func bot_plan(map: Dictionary, level: int, termites := false) -> PackedInt32Array:
+	var plan := PackedInt32Array()
+	var deck: Array[Vector2i] = [start_point()]
+	for piece: Array in chain(Kind.ROAD, start_point(), goal_point(map)):
+		plan = with(plan, Kind.ROAD, piece[0], piece[1])
+		deck.append(piece[1])
+	var wanted: Array = []
+	var fixed := anchors(map)
+	# Stützen und Aufhängungen zu Ankern in der Mitte zuerst: Sie bringen am meisten
+	for a: Vector2i in fixed:
+		if a.x <= 0 or a.x >= map["cols"]:
 			continue
-		checked[span] = true
-		if not holds(stress_at(grid, col, load)):
-			var cols: Array[int] = []
-			for c in range(span.x, span.y + 1):
-				cols.append(c)
-			return { "reached": col, "hole": false, "collapse": cols }
-	return { "reached": COLS, "hole": false, "collapse": [] }
-
-
-static func arrived(result: Dictionary) -> bool:
-	return result["reached"] >= COLS
-
-
-## Wertung: erst wie weit der Laster kam, dann übriges Holz (sparsam gewinnt).
-static func score(reached: int, wood_left: int) -> int:
-	return reached * 100 + wood_left
-
-
-## Holz zu Beginn (mit Termiten mehr).
-static func start_wood(termites: bool) -> int:
-	return WOOD + (TERMITE_WOOD if termites else 0)
-
-
-## Teile einer Brücke als [Reihe, Spalte] (optional nur heile).
-static func pieces(grid: PackedInt32Array, only_whole := false) -> Array:
-	var result: Array = []
-	for row in ROWS:
-		for col in COLS:
-			if part_at(grid, row, col) != Part.EMPTY and not (only_whole and is_sawn(grid, row, col)):
-				result.append([row, col])
-	return result
-
-
-## Termiten oder ein Bot suchen sich ein heiles Teil aus ([Reihe, Spalte] oder []).
-static func pick_piece(grid: PackedInt32Array, rng: RandomNumberGenerator) -> Array:
-	var whole := pieces(grid, true)
-	if whole.is_empty():
-		return []
-	return whole[rng.randi_range(0, whole.size() - 1)]
-
-
-static func lane_z(lane: int, count: int) -> float:
-	return (lane - (count - 1) / 2.0) * LANE_GAP
-
-
-## Mitte eines Feldes in Brückenkoordinaten (x längs, y hoch; z kommt von der Brücke).
-static func cell_center(row: int, col: int) -> Vector2:
-	return Vector2((col + 0.5) * CELL, -(row + 0.5) * CELL_H)
-
-
-## Feld unter einem Punkt der Brückenebene, Vector2i(Spalte, Reihe) oder (-1, -1).
-static func cell_at(x: float, y: float) -> Vector2i:
-	var col := floori(x / CELL)
-	var row := floori(-y / CELL_H)
-	return Vector2i(col, row) if valid_cell(row, col) else Vector2i(-1, -1)
-
-
-## Bauweisen für Bots, jede hält mit vollem Laster und kostet höchstens WOOD:
-## [Reihe, Spalte, Teil] in Bau-Reihenfolge.
-static func bot_plans() -> Array:
-	var plans: Array = []
-	# Zwei Pfeiler und Bretter (16 Holz)
-	var two_pillars: Array = []
-	for col in COLS:
-		two_pillars.append([0, col, Part.PLANK])
-		if col == 2 or col == 5:
-			for row in range(1, ROWS):
-				two_pillars.append([row, col, Part.BEAM])
-	plans.append(two_pillars)
-	# Bretter mit vier Streben (16 Holz)
-	var braces: Array = []
-	for col in COLS:
-		braces.append([0, col, Part.PLANK])
-		if col in [1, 3, 4, 6]:
-			braces.append([1, col, Part.BEAM])
-	plans.append(braces)
-	# Ein Pfeiler, Balken als Fahrbahn (20 Holz)
-	var one_pillar: Array = []
-	for col in COLS:
-		one_pillar.append([0, col, Part.BEAM])
-		if col == 3:
-			for row in range(1, ROWS):
-				one_pillar.append([row, col, Part.BEAM])
-	plans.append(one_pillar)
-	return plans
-
-
-static func plan_cost(plan: Array) -> int:
-	var total := 0
-	for step: Array in plan:
-		total += cost(step[2])
-	return total
-
-
-static func plan_grid(plan: Array) -> PackedInt32Array:
-	var grid := empty_grid()
-	for step: Array in plan:
-		set_cell(grid, step[0], step[1], step[2], false)
-	return grid
+		for p in deck:
+			var kind := Kind.ROPE if a.y > p.y else (Kind.STEEL if length(a, p) > MAX_LENGTH[Kind.WOOD] else Kind.WOOD)
+			if absi(p.x - a.x) <= (3 if kind == Kind.ROPE else 1) and p.x > 0 and p.x < map["cols"]:
+				wanted.append([kind, a, p])
+	for a: Vector2i in fixed:
+		if a.x > 0 and a.x < map["cols"]:
+			continue
+		for p in deck:
+			if absi(p.x - a.x) in [1, 2] and a.y < p.y and length(a, p) <= MAX_LENGTH[Kind.WOOD]:
+				wanted.append([Kind.WOOD, a, p])
+				break
+	if level > 0:
+		# Untergurt drei Rasterpunkte unter der Straße
+		var low: Array[Vector2i] = []
+		for i in range(1, deck.size() - 1):
+			low.append(deck[i] - Vector2i(0, 3))
+		for i in low.size():
+			var middle := absf(i - (low.size() - 1) / 2.0) < low.size() * 0.25
+			var strong := Kind.STEEL if level > 1 and middle else Kind.WOOD
+			wanted.append([Kind.WOOD, low[i], deck[i + 1]])
+			if i + 1 < low.size():
+				wanted.append([strong, low[i], low[i + 1]])
+				wanted.append([Kind.WOOD, low[i], deck[i + 2]] if i < low.size() / 2 else [Kind.WOOD, low[i + 1], deck[i + 1]])
+		for a: Vector2i in fixed:
+			if a == Vector2i(0, -3):
+				wanted.append([Kind.WOOD, a, low[0]])
+			elif a == Vector2i(map["cols"], map["goal"] - 3):
+				wanted.append([Kind.WOOD, a, low[-1]])
+	for w: Array in wanted:
+		if problem(map, w[0], w[1], w[2]) == "" and find(plan, w[1], w[2]) < 0 \
+				and cost(plan, termites) + price(w[0], w[1], w[2], termites) <= map["budget"]:
+			plan = with(plan, w[0], w[1], w[2])
+	return plan

@@ -1,7 +1,7 @@
 #!/bin/bash
 # „Brückenbauer“ über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine Partie.
-# Die Bots bauen über den Server, sägen bei den anderen und reparieren. Alle Rechner müssen am Ende
-# dieselben Brücken und dasselbe Ergebnis sehen, im Ergebnis stehen alle Bots. Dauert gut zwei Minuten.
+# Die Bots schicken ihre Baupläne an den Server. Alle Rechner müssen am Ende
+# dieselben Brücken und dasselbe Ergebnis der Statik sehen, im Ergebnis stehen alle Bots. Dauert gut zwei Minuten.
 # Aufruf (im Projektordner): tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]
 #   MUTATION: z. B. termiten; Standard „aus“ (keine), damit das Ergebnis vergleichbar bleibt
 #   GODOT: Pfad zum Programm (Standard: godot)
@@ -29,7 +29,6 @@ kill "${pids[@]}" 2>/dev/null
 wait 2>/dev/null
 check "$BOTS Spieler im Ergebnis" '[ "$(grep Rundenergebnis "$O/server.log" | grep -o "Bot[0-9]*" | sort -u | wc -l)" = "$BOTS" ]'
 check "keine Skriptfehler" '! grep -qE "SCRIPT ERROR|USER ERROR|^ERROR: .*(rpc|RPC|Node not found)" "$O"/*.log'
-check "es wurde gesägt" 'grep -q "Brücken-Säge" "$O/server.log"'
 built=$(grep -o "Brücken-Ende.*" "$O/server.log" | grep -oE "/[0-9]+(,|$)" | tr -d "/," | awk '$1 >= 8' | wc -l)
 check "alle Bots haben gebaut ($built von $BOTS mit mindestens 8 Teilen)" '[ "$built" = "$BOTS" ]'
 want=$(grep -o "Brücken-Ende.*" "$O/server.log")
@@ -37,5 +36,5 @@ check "Server wertet die Brücken" '[ -n "$want" ]'
 same=0
 for i in $(seq 1 "$BOTS"); do [ "$(grep -o "Brücken-Ende.*" "$O/bot$i.log")" = "$want" ] && same=$((same + 1)); done
 check "alle Bots sehen dieselben Brücken und dasselbe Ende ($same von $BOTS)" '[ $same = "$BOTS" ]'
-echo "        $(grep -c "Brücken-Säge" "$O/server.log") Sägen; $want"
+echo "        $want"
 [ $fails = 0 ]
