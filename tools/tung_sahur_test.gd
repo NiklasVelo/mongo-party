@@ -41,6 +41,7 @@ func _ready() -> void:
 	await _test_flight()
 	await _test_drum()
 	await _test_throw()
+	await _test_bot_skills()
 	await _test_hunter_wins()
 	await _test_time_up()
 	await _test_leaving()
@@ -51,7 +52,7 @@ func _ready() -> void:
 	await _test_mines()
 	await _test_boost()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 15, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 16, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -323,6 +324,24 @@ func _test_throw() -> void:
 	_check(game._bat_back and game._bat_pos.x > -27.5, "Schläger fliegt durch die Säule (%s)" % game._bat_pos)
 	game.free()
 	_done.append("wurf")
+
+
+## Der Jäger-Bot setzt beide Fähigkeiten von selbst ein: nah (aber außer Schlagweite) die Trommel, weiter
+## weg den Wurf. Fest hingestellt, im Netztest hängt das vom Zufall der Runde ab.
+func _test_bot_skills() -> void:
+	for far: bool in [false, true]:
+		var game := _start(PLAYERS, 1)
+		_park(game, [1, 4])
+		_put(game, 1, Vector3(-4.5, 0.05, 0))
+		_put(game, 4, Vector3(-4.5, 0.05, -7.0 if far else -5.0))
+		await _ticks(2)
+		game._bot_saw = true
+		game._bot_act_timer = 0.0
+		game._bot_hunter_actions(game._avatars.local_avatar)
+		_check((game._slow_until > 0.0) == not far, "Jäger-Bot, Ziel %s: Trommel falsch" % ("weit" if far else "nah"))
+		_check(game._bat_on == far, "Jäger-Bot, Ziel %s: Wurf falsch" % ("weit" if far else "nah"))
+		game.free()
+	_done.append("bot")
 
 
 func _test_hunter_wins() -> void:
