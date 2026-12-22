@@ -3,13 +3,15 @@ extends CPUParticles3D
 ## dann ein Haufen, siehe emote_heap.gd) oder "cigarette" (Rauch aus dem Mund; Zigarette, Feuerzeug
 ## und Kippe in emote_cigarette.gd und emote_butt.gd) oder "demon_shot" (Stichflamme aus dem Mund; Glas
 ## und Zeitplan in emote_demon_shot.gd) oder "flare" (roter Rauch des Bengalos; Fackel, Licht, Funken und
-## Zeitplan in emote_flare.gd). Nur Optik.
+## Zeitplan in emote_flare.gd) oder "piano" (aufsteigende Noten; Flügel, Hocker, Ton und Zeitplan in
+## emote_piano.gd). Nur Optik.
 ## Material wie in shader_warmup.gd (unshaded, Vertex-Farbe), also ohne Ruckler beim ersten Mal.
 
 const EmoteHeap := preload("res://core/emotes/emote_heap.gd")
 const EmoteCigarette := preload("res://core/emotes/emote_cigarette.gd")
 const EmoteDemonShot := preload("res://core/emotes/emote_demon_shot.gd")
 const EmoteFlare := preload("res://core/emotes/emote_flare.gd")
+const EmotePiano := preload("res://core/emotes/emote_piano.gd")
 ## "poop": So lange nach dem Start des Emotes liegt der Haufen (Figur hockt da am tiefsten).
 const HEAP_AT := 3.0
 
@@ -23,6 +25,8 @@ var _cigarette: EmoteCigarette
 var _demon_shot: EmoteDemonShot
 ## "flare": Fackel, Licht, Funken und Zeitplan
 var _flare: EmoteFlare
+## "piano": Koffer, Flügel, Hocker, Ton und Zeitplan
+var _piano: EmotePiano
 var _time := 0.0
 
 
@@ -53,6 +57,9 @@ func _ready() -> void:
 	if _kind == "flare" and get_parent() is Node3D:
 		_flare = EmoteFlare.new()
 		_flare.setup(get_parent(), self, _material)
+	if _kind == "piano" and get_parent() is Node3D:
+		_piano = EmotePiano.new()
+		_piano.setup(get_parent(), self)
 	# Plätschern für alle in der Nähe (jeder Client spielt das Emote selbst ab)
 	# (Sfx per load: tools/emote_test.gd läuft ohne Autoloads und darf Sfx nicht mitkompilieren.)
 	# Am Elternknoten (der Figur), nicht an den Teilchen: Die Kinder hier sind nur Teilchen.
@@ -78,6 +85,9 @@ func _process(delta: float) -> void:
 	if _flare:
 		_time += delta
 		_flare.update(_time)
+	if _piano:
+		_time += delta
+		_piano.update(_time)
 
 
 func _build(kind: String) -> Mesh:
@@ -88,6 +98,8 @@ func _build(kind: String) -> Mesh:
 		return _build_fire()
 	if kind == "flare":
 		return _build_flare_smoke()
+	if kind == "piano":
+		return _build_notes()
 	if kind == "tears":
 		# Zwei Fontänen aus den Augen
 		position = Vector3(0, 1.67, -0.32)
@@ -266,6 +278,36 @@ func _build_flare_smoke() -> Mesh:
 	return _drop(0.09)
 
 
+## "piano": bunte Achtelnoten steigen aus dem Flügel auf und wiegen sich; an, solange gespielt wird.
+func _build_notes() -> Mesh:
+	emitting = false
+	position = Vector3(0, 0.95, -1.15)
+	amount = 9
+	lifetime = 1.5
+	direction = Vector3.UP
+	spread = 28.0
+	initial_velocity_min = 0.55
+	initial_velocity_max = 0.95
+	gravity = Vector3(0, 0.1, 0)
+	angular_velocity_min = -70.0
+	angular_velocity_max = 70.0
+	particle_flag_rotate_y = true
+	emission_shape = EMISSION_SHAPE_BOX
+	emission_box_extents = Vector3(0.45, 0.02, 0.2)
+	var ramp := Gradient.new()
+	ramp.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	ramp.offsets = PackedFloat32Array([0.0, 0.4, 0.7])
+	ramp.colors = PackedColorArray([Color(0.12, 0.1, 0.16), Color(1.0, 0.78, 0.25), Color(0.75, 0.15, 0.2)])
+	color_initial_ramp = ramp
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.2))
+	grow.add_point(Vector2(0.2, 1.0))
+	grow.add_point(Vector2(0.75, 1.0))
+	grow.add_point(Vector2(1.0, 0.0))
+	scale_amount_curve = grow
+	return EmotePiano.note_mesh()
+
+
 ## Rauch aus dem Mund: graue Wölkchen nach vorn oben, die wachsen und vergehen. Ein- und
 ## ausgeschaltet von emote_cigarette.gd (beim Ausatmen).
 func _build_exhale() -> Mesh:
@@ -338,6 +380,9 @@ func fade_out() -> void:
 	if _flare:
 		_flare.clear()
 		_flare = null
+	if _piano:
+		_piano.clear()
+		_piano = null
 	if _sound:
 		_sound.stop()
 		_sound.queue_free()

@@ -20,7 +20,9 @@ const RARITIES := {
 ##   pass    kann im Battle Pass vorkommen (unlock "pass"; nur Kosmetik)
 ##   shop    nur im Shop gegen Mongo-Münzen (unlock "shop", dazu price)
 ##   earned  nur durch Minispiele oder Erfolge, nie in Battle Pass oder Shop
-const SOURCES: Array[String] = ["start", "pass", "shop", "earned"]
+##   worn    nur Emotes: gehört zu einem Kosmetikstück (unlock "worn", dazu cosmetic) und geht nur, solange
+##           man es trägt; wird nie selbst freigeschaltet (docs/emotes.md, „Emote zu einem Kosmetikstück“)
+const SOURCES: Array[String] = ["start", "pass", "shop", "earned", "worn"]
 
 ## Freischalt-Bedingungen -> [Text bei 1, Text ab 2 (%d = Anzahl)].
 ## "start" (von Anfang an), "shop" und "win_minigame" haben eigene Texte in unlock_text().
@@ -49,6 +51,8 @@ var source := "earned"
 var unlock_type := "start"
 var unlock_count := 1
 var unlock_minigame := ""
+## Kennung der Kosmetik, zu der das Emote gehört (nur source "worn")
+var unlock_cosmetic := ""
 ## Preis im Shop in Mongo-Münzen (nur source "shop", unlock "shop").
 var price := 0
 
@@ -79,11 +83,15 @@ func read_unlock(data: Dictionary) -> String:
 	if unlock_type == "win_minigame":
 		if MinigameRegistry.get_info(unlock_minigame) == null:
 			return "Minispiel '%s' gibt es nicht" % unlock_minigame
+	elif unlock_type == "worn":
+		unlock_cosmetic = str(unlock.get("cosmetic", ""))
+		if not is_emote() or unlock_cosmetic == "":
+			return "'worn' gibt es nur bei Emotes, mit der Kennung einer Kosmetik"
 	elif unlock_type != "start" and unlock_type != "shop" and not UNLOCK_TEXTS.has(unlock_type):
 		return "Bedingung '%s' gibt es nicht" % unlock_type
 	if source == "shop" and price <= 0:
 		return "Shop-Stück ohne price"
-	for fixed: String in ["start", "pass", "shop"]:
+	for fixed: String in ["start", "pass", "shop", "worn"]:
 		if (source == fixed) != (unlock_type == fixed):
 			return "source '%s' passt nicht zur Bedingung '%s'" % [source, unlock_type]
 	return ""
@@ -119,6 +127,8 @@ func unlock_text() -> String:
 		return "Von Anfang an dabei"
 	if unlock_type == "shop":
 		return "Im Shop für %d Mongo-Münzen" % price
+	if unlock_type == "worn":
+		return "Gehört zu einem Kosmetikstück"
 	if unlock_type == "win_minigame":
 		var info := MinigameRegistry.get_info(unlock_minigame)
 		var text := "Gewinne „%s“" % (info.title if info else unlock_minigame)

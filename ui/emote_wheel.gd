@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Loslassen von T wird es ausgelöst (Maus in der Mitte = nichts). Mausrad blättert, wenn auf der
 ## zweiten Seite etwas liegt. 1 bis 8 lösen auch ohne Rad direkt aus (erste Seite).
 ## Belegt wird das Rad im Spind (CosmeticProgress.get_emote_wheel): nur freigeschaltete Emotes, je Seite
-## acht Plätze; leere Plätze bleiben als blasse Felder stehen, damit die Tasten zu den Plätzen passen.
+## acht Plätze (ein Stück mit eigenem Emote legt es auf Platz 1, get_active_wheel); leere Plätze bleiben als blasse Felder stehen, damit die Tasten zu den Plätzen passen.
 ##
 ## Der Knopf in der Lobby öffnet das Rad zum Klicken: Klick wählt, ESC oder Klick in die Mitte
 ## schließt. Im Minispiel (nur wo info.emotes_while_playing) gibt das Rad die Maus frei, solange
@@ -181,7 +181,7 @@ func _open(held: bool) -> void:
 
 ## Seiten mit mindestens einem Emote (die erste immer).
 func _page_count() -> int:
-	var wheel := CosmeticProgress.get_emote_wheel()
+	var wheel := CosmeticProgress.get_active_wheel()
 	var pages := 1
 	for i in wheel.size():
 		if wheel[i] != "":
@@ -191,7 +191,7 @@ func _page_count() -> int:
 
 ## Kennung auf Platz index der aktuellen Seite ("" = leer).
 func _slot_id(index: int) -> String:
-	var wheel := CosmeticProgress.get_emote_wheel()
+	var wheel := CosmeticProgress.get_active_wheel()
 	var i := _page * PER_PAGE + index
 	return wheel[i] if i < wheel.size() else ""
 
@@ -290,7 +290,7 @@ func _start_auto_emote() -> void:
 	timer.autostart = true
 	timer.timeout.connect(func() -> void:
 		# Nur, was auf dem Rad liegt (also freigeschaltet ist); eine Kennung nach --auto-emote hat Vorrang.
-		var own := CosmeticProgress.get_emote_wheel().filter(func(id: String) -> bool: return id != "")
+		var own := CosmeticProgress.get_active_wheel().filter(func(id: String) -> bool: return id != "")
 		if _is_allowed() and not own.is_empty():
 			NetworkManager.request_emote(CmdLine.get_value("auto-emote", own.pick_random())))
 	add_child(timer)

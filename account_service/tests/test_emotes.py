@@ -38,6 +38,10 @@ def emote_of(kind: str, source: str | None = None) -> str:
 
 def test_catalog_has_all_emotes_with_rarity():
     files = list((ASSETS / "emotes").glob("*.json"))
+    # Emotes zu einem Kosmetikstück (Klavier) kennt der Dienst nicht: nichts freizuschalten, nichts zu speichern
+    worn = [f for f in files if json.loads(f.read_text(encoding="utf-8"))["source"] == "worn"]
+    assert [f.stem for f in worn] == ["klavier"] and "klavier" not in CAT
+    files = [f for f in files if f not in worn]
     assert len(EMOTES) == len(files) > 0
     for c in EMOTES.values():
         assert c.slot == catalog.EMOTE_SLOT and c.rarity in ("common", "rare", "epic", "legendary"), c.id

@@ -140,6 +140,8 @@ func server_may_emote(id: int, emote_id: String) -> bool:
 	var emote := EmoteRegistry.get_emote(emote_id)
 	if emote == null:
 		return false
+	if emote.source == "worn": # geht nur, solange man das Stück dazu trägt (das der Server schon geprüft hat)
+		return EmoteRegistry.worn_emote(NetworkManager.get_player_cosmetics(id)) == emote
 	if unlocks_everything():
 		return true
 	var data := _account_data(id) if _uses_account(id) else _guest_progress(id)
