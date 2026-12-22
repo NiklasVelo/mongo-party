@@ -1,6 +1,8 @@
 extends Node
 ## Prüfbilder von Mongo-Taktik ohne Server (auch mit Software-Grafik, siehe tools/software_grafik.sh):
 ##   godot --path . --fixed-fps 20 res://tools/taktik_schau.tscn -- --bilder ORDNER [--groessen 1280x720,1024x768]
+##       [--film] statt der Bilder die Einzelbilder für den Lade-Clip: bild_0000.png … und zeiten.txt, dann mit
+##       tools/lade_clip_film.gd zum Film (so wie in tools/lade_clips.sh). Dazu --fixed-fps 12 --resolution 960x540
 ## Speichert einkauf_BxH.png (Runde 1), fundstueck_BxH.png (Runde 2), kampf_SEKUNDEN.png, huhn.png, ergebnis.png
 ## und symbole.png (alle Symbole).
 
@@ -61,6 +63,9 @@ func _show() -> void:
 	rules.players[ME].gold = 7
 	_game._send_own(ME)
 	await _wait(3.0) # Meldung ist weg
+	if CmdLine.has_flag("film"):
+		await _film()
+		return
 	await _save_sizes("einkauf", sizes)
 	# Runde 2: Fundstücke
 	rules.start_round(1)
@@ -73,19 +78,7 @@ func _show() -> void:
 	_game._send_own(ME)
 	await _wait(3.0)
 	await _save_sizes("fundstueck", sizes)
-	# Runde 3: Kampf
-	rules.start_round(2)
-	rules.boost_slot = Rules.board_slot(4, 2)
-	for id: int in rules.players:
-		if id != ME:
-			rules.players[id].units.clear()
-			_give(id, ["tueftler", "brocken", "schleuder", "pflaster", "saebel", "gaukler", "volta"])
-			rules.players[id].perks.assign(["zaehne", "kaktus"])
-		rules.players[id].offer.clear()
-	rules.players[ME].perks.assign(["konfetti", "kuchen"])
-	_give(ME, ["zunder", "tueftler", "zunder", "zunder"])
-	_game._broadcast(&"_rpc_stage", _game.Stage.SHOP, 2, 25.0)
-	_game._server_begin_battle()
+	_start_battle()
 	var next := 0.8
 	var hen := false
 	while _game._stage == _game.Stage.BATTLE:
@@ -100,6 +93,57 @@ func _show() -> void:
 			await _save("huhn")
 	await _wait(0.6)
 	await _save("ergebnis")
+
+
+## Runde 3, abends am Burgtor: starke Mannschaften auf allen Brettern.
+func _start_battle() -> void:
+	var rules: Rules = _game._rules
+	rules.start_round(2)
+	rules.boost_slot = Rules.board_slot(4, 2)
+	for id: int in rules.players:
+		if id != ME:
+			rules.players[id].units.clear()
+			_give(id, ["tueftler", "brocken", "schleuder", "pflaster", "saebel", "gaukler", "volta"])
+			rules.players[id].perks.assign(["zaehne", "kaktus"])
+		rules.players[id].offer.clear()
+	rules.players[ME].perks.assign(["konfetti", "kuchen"])
+	_give(ME, ["zunder", "tueftler", "zunder", "zunder"])
+	_game._broadcast(&"_rpc_stage", _game.Stage.SHOP, 2, 25.0)
+	_game._server_begin_battle()
+
+
+## Lade-Clip: Karten decken sich auf, ein Kauf macht drei gleiche voll, dann der Anfang eines Kampfs.
+func _film() -> void:
+	_game._hud._shop_types = []
+	_game._send_own(ME)
+	await _record(1.0)
+	_game._rpc_buy(0)
+	await _record(0.9)
+	_start_battle()
+	_game._hud._versus._time = 9.0 # im kurzen Clip gleich der Kampf
+	_game._move_camera(10.0)
+	_game._scenery._mood = _game._scenery.MOODS[2].duplicate()
+	await _wait(1.6)
+	await _record(3.1)
+
+
+var _frames := 0
+var _times := PackedStringArray()
+
+
+func _record(seconds: float) -> void:
+	RenderingServer.render_loop_enabled = true
+	var time := 0.0
+	while time < seconds:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/bild_%04d.png" % [_dir, _frames])
+		_times.append(str(roundi(_frames * get_process_delta_time() * 1000.0)))
+		_frames += 1
+		await get_tree().process_frame
+		time += get_process_delta_time()
+	RenderingServer.render_loop_enabled = false
+	var file := FileAccess.open(_dir + "/zeiten.txt", FileAccess.WRITE)
+	file.store_string("\n".join(_times) + "\n")
 
 
 func _give(id: int, types: Array) -> void:
