@@ -9,7 +9,10 @@ const MainScene := preload("res://core/main.tscn")
 ## So viele gezielte Bälle wirft der Test, im Abstand von AIMED_GAP Sekunden Kampfzeit.
 const AIMED_BALLS := 6
 const AIMED_GAP := 1.0
+## Größer als jeder Ball im Spiel: daran erkennen die Bots einen gezielten Ball.
 const AIMED_RADIUS := 3.5
+## Bots, die einem gezielten Ball so nahe sind, stellen sich darunter.
+const STAND_DISTANCE := 5.0
 
 var _game: Node
 var _hits: Dictionary = {}
@@ -36,6 +39,9 @@ func _process(_delta: float) -> void:
 		_game = game
 		_aimed = 0
 		_aim_at = 0.0
+		var own: PlayerAvatar = game._avatars.local_avatar
+		if own and own.bot:
+			own.bot_brain = _bot_brain.bind(own.bot_brain)
 		game._snowballs.landed.connect(func(id: int, pos: Vector3, radius: float) -> void:
 			print("BALL %d %d %.3f,%.3f,%.3f,%.2f %.3f" % [game._round, id, pos.x, pos.y, pos.z, radius, _now()]))
 	_throw_aimed(game)
@@ -68,16 +74,27 @@ func _now() -> float:
 ## oft keinen einzigen (dann wäre „Treffer stoßen weg“ ohne Befund rot). Damit die Prüfung immer etwas
 ## zu prüfen hat, wirft der Server einige Bälle zusätzlich genau auf einen Lebenden, mit dem
 ## normalen Wurf des Spiels (_throw_snowball): Sie zählen und werden geprüft wie alle anderen.
+## Vorausberechnen, wo er beim Einschlag 1,4 s später ist, geht nicht: Die velocity fremder Figuren ist
+## auf dem Server immer 0, und auch mit der aus den Positionen gemessenen lag der Ball oft 5 bis 14 m
+## daneben, weil die Bots ständig wenden und gerempelt werden. Deshalb bleibt das Ziel stehen (_bot_brain).
 func _throw_aimed(game: Node) -> void:
 	if not game.is_server() or game._state != game.State.FIGHT or _aimed >= AIMED_BALLS \
-			or game._fight_time < _aim_at or game._alive.is_empty():
+			or game._fight_time < _aim_at or game._is_decided():
 		return
 	_aim_at = game._fight_time + AIMED_GAP
-	var avatar: PlayerAvatar = game._avatars.get_avatar(game._alive.pick_random())
-	if avatar == null:
-		return
 	_aimed += 1
-	# Der Ball fällt 1,4 s lang und die Bots laufen weiter: mit Vorhalt auf die Laufrichtung und einem
-	# größeren Kreis als im Spiel (der Server nimmt Treffer bis 5 m Abstand an), sonst bliebe es Glück.
-	var lead: Vector3 = Vector3(avatar.velocity.x, 0.0, avatar.velocity.z) * game._snowballs.FALL_TIME
-	game._throw_snowball(Vector3(avatar.global_position.x, 0.0, avatar.global_position.z) + lead, AIMED_RADIUS, Vector3.ZERO)
+	var spot: Vector3 = game._avatars.get_raw_position(game._alive.pick_random())
+	spot.y = 0.0
+	# So weit innen, wie die Bots auch sonst bleiben, damit keiner am Rand ins Wasser rutscht
+	game._throw_snowball(spot.limit_length(game._safe_radius() - 1.2), AIMED_RADIUS, Vector3.ZERO)
+
+
+## Client: Wer einem gezielten Ball nahe ist, läuft in seine Mitte und rempelt solange nicht; sonst
+## spielt der Bot wie immer. Ob der Ball trifft und stößt, entscheidet allein das Spiel.
+func _bot_brain(pos: Vector3, normal: Callable) -> Vector2:
+	for ball: Dictionary in _game._snowballs.active.values(): # der älteste zuerst
+		var way := Vector2(ball["pos"].x - pos.x, ball["pos"].z - pos.z)
+		if ball["radius"] == AIMED_RADIUS and way.length() < STAND_DISTANCE:
+			_game._bot_dash_wait = maxf(_game._bot_dash_wait, 0.2)
+			return way.limit_length(1.0)
+	return normal.call(pos)
