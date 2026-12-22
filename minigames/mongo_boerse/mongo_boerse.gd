@@ -301,6 +301,7 @@ func _build_figures(ids: Array[int]) -> void:
 		_figures.add_child(character)
 		character.setup_for_player(ids[i])
 		character.position = Vector3((i - (ids.size() - 1) / 2.0) * spacing, 0, 0)
+		character.rotation.y = PI # Figur blickt nach -Z, Theke und Kamera liegen bei +Z
 		_characters[ids[i]] = character
 
 

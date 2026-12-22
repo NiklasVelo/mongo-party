@@ -314,6 +314,13 @@ func _test_tournament() -> void:
 	_check(game._ride == null and not game._horses.any(func(h: Node3D) -> bool: return h.visible), "Pferde bleiben stehen")
 	for id: int in game._characters:
 		_check(game._characters[id].get_node("Model/LegR").rotation.z == 0.0, "Figur sitzt auf der Tribüne noch rittlings")
+	# Blick (-Z): Die Tribüne (z > 0) schaut zur Straße, der Sieger auf der Straße zu Tribüne und Kamera
+	for id: int in game._characters:
+		var figure: Character = game._characters[id]
+		var champion: bool = id == ends[0][0][0]
+		var facing := -figure.global_basis.z.normalized()
+		_check(facing.dot(Vector3.BACK if champion else Vector3.FORWARD) > 0.7,
+				"%s %d zeigt den Rücken" % ["Sieger" if champion else "Zuschauer", id])
 	game.free()
 	# Zeitlimit des Frameworks mitten im Duell
 	game = _start("zu_pferd", 3)
