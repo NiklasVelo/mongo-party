@@ -392,7 +392,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (Mittellinie). Getrennte Streckenteile liegen mindestens 31 m auseinander (2 · Begrenzung + 6 m),
   sonst fände die Suche nach dem nächsten Stützpunkt den falschen Teil. Daraus entstehen Asphalt,
   Randsteine, Mittellinie, die Begrenzung (6 m neben der Fahrbahn), das Start/Ziel-Tor,
-  4 leuchtende Boost-Felder und die Deko (feste Saat je Strecke, nie innerhalb der Begrenzung).
+  4 leuchtende Boost-Felder (Pfeile in Fahrtrichtung, prüft `tools/boost_richtung_test.tscn`) und die Deko (feste Saat je Strecke, nie innerhalb der Begrenzung).
   Himmel und Dunst passen sich an (die Umgebung der Szene wird dafür kopiert).
 - Niemand fällt hinaus: Die Begrenzung ist durchgehend und unsichtbar fest (jedes Kart wird
   innerhalb von `Track.LIMIT` gehalten), Hüpfer nach Remplern sind gedeckelt (`HOP_MAX`, ca. 1,8 m).

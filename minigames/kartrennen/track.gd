@@ -306,10 +306,11 @@ func _boost_pads(root: Node3D) -> void:
 		root.add_child(pad)
 		var base := _box(pad, Vector3(3.0, 0.04, 4.0), Vector3.ZERO, Color(0.15, 0.1, 0.05))
 		base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Drei Winkel in Fahrtrichtung (vorne = -Z): innen vorn, die Außenenden weiter hinten
 		for k in 3:
 			for side in [-1.0, 1.0]:
 				var arrow := _box(pad, Vector3(1.3, 0.05, 0.35), Vector3(side * 0.55, 0.02, 1.0 - k * 1.0), Color(1, 0.6, 0.1))
-				arrow.rotation.y = side * 0.6
+				arrow.rotation.y = -side * 0.6
 				var m := arrow.material_override as StandardMaterial3D
 				m.emission_enabled = true
 				m.emission = Color(1, 0.55, 0.1)
