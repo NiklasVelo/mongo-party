@@ -4,6 +4,8 @@ extends Minigame
 ## Spieler eine neue, bis nur noch einer übrig ist. Nur solo, ab 5 Spielern.
 ## Wie lange die Lunte brennt, weiß nur der Server; die Kartoffel glüht und blinkt
 ## zum Ende hin immer schneller.
+## Mutation „Doppelt heiß“: zwei Kartoffeln gleichzeitig (_spuds), solange mindestens SECOND_MIN Spieler
+## übrig sind. Niemand trägt zwei; wer schon eine hat, kann keine zweite bekommen.
 
 const Explosion := preload("res://core/explosion.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
@@ -27,24 +29,35 @@ const STAMINA_REGEN := 22.0
 const STAMINA_DELAY := 0.6
 const SPRINT_MIN := 30.0
 const ARENA_RADIUS := 18.0
+## Mutation „Doppelt heiß“
+const TWO_POTATOES := "doppelt_heiss"
+const SECOND_MIN := 4
+## Die zweite Kartoffel kommt etwas später als die erste.
+const SECOND_DELAY := 4.0
+
+
+## Eine Kartoffel: oben, was der Server führt, unten die Anzeige.
+class Spud:
+	var holder := -1
+	var last_giver := -1
+	var pass_time := 0.0
+	var fuse := 0.0
+	var fuse_total := 1.0
+	var pause := 0.0
+	var heat := 0.0 # Glühen 0..1 (vom Server)
+	var glowing := -1
+	var node: Node3D
+	var mat: StandardMaterial3D
+	var fire: CPUParticles3D # Flammen am Träger (wandern mit der Kartoffel mit)
+	var sound: AudioStreamPlayer3D # zischt schneller, je heißer die Kartoffel
 
 var _alive: Array[int] = []
 var _out_order: Array[int] = []
-var _holder := -1
-var _last_giver := -1
-var _pass_time := 0.0
-var _fuse := 0.0
-var _fuse_total := 1.0
-var _pause := 0.0
+var _spuds: Array[Spud] = []
 var _running := false
 var _game_over := false
 var _elapsed := 0.0
-## Alle: Glühen 0..1 (vom Server), Kartoffel-Modell
-var _heat := 0.0
 var _blast_view_until := 0 # ms: so lange bleibt die Kamera am Ort der eigenen Explosion
-var _fuse_sound: AudioStreamPlayer3D # zischt schneller, je heißer die Kartoffel
-var _potato: Node3D
-var _potato_mat: StandardMaterial3D
 var _camera: ThirdPersonCamera
 var _spectate_index := 0
 var _status_label: Label
@@ -60,9 +73,6 @@ var _sprinting := false
 var _exhausted := false
 var _regen_wait := 0.0
 var _stamina_bar: ProgressBar
-## Flammen am Träger (wandern mit der Kartoffel mit)
-var _holder_fire: CPUParticles3D
-var _glowing := -1
 
 @onready var _world: Node3D = $World
 var _sync_debug: RemoteMotionDebug = null
@@ -96,12 +106,15 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var own := _avatars.local_avatar
 	if own and own.bot:
 		own.bot_brain = _bot_brain
-	_potato = _build_potato()
-	_fuse_sound = Sfx.attach_loop("zuendschnur", _potato, -6.0, 6.0)
-	_potato.visible = false
-	add_child(_potato)
-	_holder_fire = _build_holder_fire()
-	add_child(_holder_fire)
+	for k in 2 if has_mutation(TWO_POTATOES) else 1:
+		var spud := Spud.new()
+		_build_potato(spud)
+		spud.sound = Sfx.attach_loop("zuendschnur", spud.node, -6.0, 6.0)
+		spud.node.visible = false
+		add_child(spud.node)
+		spud.fire = _build_holder_fire()
+		add_child(spud.fire)
+		_spuds.append(spud)
 	if not NetworkManager.is_dedicated_server():
 		_camera = ThirdPersonCamera.new()
 		_camera.collide_with_level = false
@@ -122,7 +135,8 @@ func start() -> void:
 		if can_capture_mouse():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_server():
-		_pause = 1.0
+		for k in _spuds.size():
+			_spuds[k].pause = 1.0 + k * SECOND_DELAY
 
 
 func on_player_left(id: int) -> void:
@@ -131,10 +145,11 @@ func on_player_left(id: int) -> void:
 		_out_order.append(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_on_player_left(id)
-	if id == _holder:
-		_holder = -1
-		_pause = PAUSE
-		_set_holder(-1, -1)
+	var k := _spud_of(id)
+	if k >= 0:
+		_spuds[k].pause = PAUSE
+		_set_holder(k, -1, -1)
+	_drop_second()
 	_check_end()
 
 
@@ -147,7 +162,8 @@ func _process(delta: float) -> void:
 		_elapsed += delta
 	if is_server() and _running and not _game_over:
 		_server_tick(delta)
-	_update_potato(delta)
+	for spud in _spuds:
+		_update_potato(spud, delta)
 	_update_sprint(delta)
 	if _camera:
 		_update_camera()
@@ -157,51 +173,75 @@ func _process(delta: float) -> void:
 # --- Server-Logik ------------------------------------------------------------------
 
 func _server_tick(delta: float) -> void:
-	if _holder < 0:
-		_pause -= delta
-		if _pause <= 0.0 and _alive.size() > 1:
+	for k in _spuds.size():
+		if _game_over:
+			return
+		_server_spud(k, delta)
+	_sync_timer -= delta
+	if _sync_timer <= 0.0:
+		_sync_timer = 0.2
+		for k in _spuds.size():
+			if _spuds[k].holder >= 0:
+				rpc_clients(&"_rpc_heat", k, _spuds[k].heat)
+
+
+func _server_spud(k: int, delta: float) -> void:
+	var spud := _spuds[k]
+	if spud.holder < 0:
+		spud.pause -= delta
+		if spud.pause <= 0.0 and _alive.size() > 1 and (k == 0 or _alive.size() >= SECOND_MIN):
 			# Neue Kartoffel für einen zufälligen Spieler; kürzere Lunte, je weniger übrig sind
-			_fuse_total = randf_range(FUSE_MIN, FUSE_MAX) * lerpf(0.75, 1.0, clampf(_alive.size() / 8.0, 0.0, 1.0))
+			spud.fuse_total = randf_range(FUSE_MIN, FUSE_MAX) * lerpf(0.75, 1.0, clampf(_alive.size() / 8.0, 0.0, 1.0))
 			if _alive.size() > CROWD:
-				_fuse_total *= CROWD_FUSE
-			_fuse = _fuse_total
-			_last_giver = -1
-			_set_holder(_alive.pick_random(), -1)
+				spud.fuse_total *= CROWD_FUSE
+			spud.fuse = spud.fuse_total
+			var free: Array[int] = _alive.filter(func(id: int) -> bool: return _spud_of(id) < 0)
+			_set_holder(k, free.pick_random(), -1)
 		return
-	_fuse -= delta
-	_pass_time += delta
+	spud.fuse -= delta
+	spud.pass_time += delta
 	# Weitergeben bei Berührung
-	var holder := _avatars.get_avatar(_holder)
-	if holder and _pass_time > 0.25:
+	var holder := _avatars.get_avatar(spud.holder)
+	if holder and spud.pass_time > 0.25:
 		var best := -1
 		var best_d := PASS_DISTANCE
 		for id in _alive:
-			if id == _holder or (id == _last_giver and _pass_time < NO_RETURN):
+			if _spud_of(id) >= 0 or (id == spud.last_giver and spud.pass_time < NO_RETURN):
 				continue
 			var other := _avatars.get_avatar(id)
 			if other == null:
 				continue
-			var d := _touch_position(_holder).distance_to(_touch_position(id))
+			var d := _touch_position(spud.holder).distance_to(_touch_position(id))
 			if d < best_d:
 				best_d = d
 				best = id
 		if best >= 0:
-			_set_holder(best, _holder)
-	_sync_timer -= delta
-	if _sync_timer <= 0.0:
-		_sync_timer = 0.2
-		_heat = 1.0 - _fuse / _fuse_total
-		rpc_clients(&"_rpc_heat", _heat)
-	if _fuse <= 0.0:
-		var victim := _holder
+			_set_holder(k, best, spud.holder)
+	spud.heat = clampf(1.0 - spud.fuse / spud.fuse_total, 0.0, 1.0)
+	if spud.fuse <= 0.0:
+		var victim := spud.holder
 		_alive.erase(victim)
 		_out_order.append(victim)
 		NetworkManager.log_info("Heiße Kartoffel: %s ist raus (%.1f s)" % [get_player_name(victim), _elapsed])
-		_holder = -1
-		_pause = CROWD_PAUSE if _alive.size() > CROWD else PAUSE
-		_on_exploded(victim)
-		rpc_clients(&"_rpc_exploded", victim)
+		spud.pause = CROWD_PAUSE if _alive.size() > CROWD else PAUSE
+		_on_exploded(k, victim)
+		rpc_clients(&"_rpc_exploded", k, victim)
+		_drop_second()
 		_check_end()
+
+
+## Kartoffel, die dieser Spieler gerade trägt, oder -1.
+func _spud_of(id: int) -> int:
+	for k in _spuds.size():
+		if _spuds[k].holder >= 0 and _spuds[k].holder == id:
+			return k
+	return -1
+
+
+## Tragen die letzten beiden je eine Kartoffel, könnte keiner mehr weitergeben: Die zweite verpufft.
+func _drop_second() -> void:
+	if _spuds.size() > 1 and _alive.size() <= 2 and _spuds[0].holder >= 0 and _spuds[1].holder >= 0:
+		_set_holder(1, -1, -1)
 
 
 ## Position für die Berührungsprüfung des Servers: gepuffert wie angezeigt (bisher) oder,
@@ -212,12 +252,11 @@ func _touch_position(id: int) -> Vector3:
 	return _avatars.get_avatar(id).global_position
 
 
-func _set_holder(id: int, giver: int) -> void:
-	_holder = id
-	_last_giver = giver
-	_pass_time = 0.0
-	_on_holder(id, giver)
-	rpc_clients(&"_rpc_holder", id, giver)
+func _set_holder(k: int, id: int, giver: int) -> void:
+	_spuds[k].last_giver = giver
+	_spuds[k].pass_time = 0.0
+	_on_holder(k, id, giver)
+	rpc_clients(&"_rpc_holder", k, id, giver)
 
 
 func _check_end() -> void:
@@ -247,18 +286,18 @@ func _end_game() -> void:
 # --- Ereignisse ------------------------------------------------------------------------
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_holder(id: int, giver: int) -> void:
-	_on_holder(id, giver)
+func _rpc_holder(k: int, id: int, giver: int) -> void:
+	_on_holder(k, id, giver)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _rpc_heat(heat: float) -> void:
-	_heat = heat
+func _rpc_heat(k: int, heat: float) -> void:
+	_spuds[k].heat = heat
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_exploded(id: int) -> void:
-	_on_exploded(id)
+func _rpc_exploded(k: int, id: int) -> void:
+	_on_exploded(k, id)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -273,31 +312,32 @@ func _rpc_game_over(winners: Array) -> void:
 	_on_game_over(typed)
 
 
-func _on_holder(id: int, giver: int) -> void:
-	_holder = id
+func _on_holder(k: int, id: int, giver: int) -> void:
+	var spud := _spuds[k]
+	spud.holder = id
 	if giver < 0:
-		_heat = 0.0
+		spud.heat = 0.0
 	if id < 0:
-		_potato.visible = false
-		_holder_fire.emitting = false
+		spud.node.visible = false
+		spud.fire.emitting = false
 		return
-	_potato.visible = true
-	_potato.scale = Vector3.ONE * 0.4
-	_potato.create_tween().tween_property(_potato, "scale", Vector3.ONE, 0.25) \
+	spud.node.visible = true
+	spud.node.scale = Vector3.ONE * 0.4
+	spud.node.create_tween().tween_property(spud.node, "scale", Vector3.ONE, 0.25) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if giver >= 0:
 		_add_feed("%s → %s" % [get_player_name(giver), get_player_name(id)])
 	else:
-		_add_feed("%s hat die Kartoffel!" % get_player_name(id))
+		_add_feed("%s hat %s Kartoffel!" % [get_player_name(id), "die" if _spuds.size() == 1 else "eine"])
 	if id == local_id():
-		_show_message("Du hast die Kartoffel!", 1.2)
+		_show_message("Du hast %s Kartoffel!" % ("die" if _spuds.size() == 1 else "eine"), 1.2)
 		if _camera:
 			_camera.kick(0.35, 4.0)
 
 
-func _on_exploded(id: int) -> void:
-	_holder = -1
-	_potato.visible = false
+func _on_exploded(k: int, id: int) -> void:
+	_spuds[k].holder = -1
+	_spuds[k].node.visible = false
 	_alive.erase(id)
 	var avatar := _avatars.get_avatar(id)
 	_add_feed("BUMM! %s ist raus" % get_player_name(id))
@@ -324,7 +364,8 @@ func _on_player_left(id: int) -> void:
 func _on_game_over(winners: Array[int]) -> void:
 	_running = false
 	_game_over = true
-	_potato.visible = false
+	for spud in _spuds:
+		spud.node.visible = false
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 	for id in winners:
@@ -361,7 +402,7 @@ func _update_sprint(delta: float) -> void:
 		_regen_wait -= delta
 		if _regen_wait <= 0.0:
 			_stamina = minf(100.0, _stamina + STAMINA_REGEN * delta)
-	var factor := HOLDER_SPEED if _holder == own.player_id else 1.0
+	var factor := HOLDER_SPEED if _spud_of(own.player_id) >= 0 else 1.0
 	own.speed_factor = factor * (SPRINT_FACTOR if _sprinting else 1.0)
 	if _stamina_bar:
 		_stamina_bar.value = _stamina
@@ -369,19 +410,29 @@ func _update_sprint(delta: float) -> void:
 		_stamina_bar.modulate = Color(1, 0.45, 0.35) if _exhausted else Color.WHITE
 
 
+## Träger, der einer Stelle am nächsten ist (null = gerade keiner).
+func _nearest_holder(pos: Vector3) -> PlayerAvatar:
+	var best: PlayerAvatar = null
+	for spud in _spuds:
+		var avatar := _avatars.get_avatar(spud.holder)
+		if avatar and (best == null or avatar.global_position.distance_to(pos) < best.global_position.distance_to(pos)):
+			best = avatar
+	return best
+
+
 ## Bot sprintet, wenn der Träger nah ist (Flucht) bzw. als Träger beim Jagen.
 func _bot_wants_sprint(own: PlayerAvatar) -> bool:
 	if _stamina < 25.0 and not _sprinting:
 		return false
-	if _holder == own.player_id:
+	if _spud_of(own.player_id) >= 0:
 		return true
-	var holder := _avatars.get_avatar(_holder)
+	var holder := _nearest_holder(own.global_position)
 	return holder != null and holder.global_position.distance_to(own.global_position) < 6.0
 
 
 # --- Kartoffel ------------------------------------------------------------------------
 
-func _build_potato() -> Node3D:
+func _build_potato(spud: Spud) -> void:
 	var root := Node3D.new()
 	var body := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -391,12 +442,12 @@ func _build_potato() -> Node3D:
 	sphere.rings = 6
 	body.mesh = sphere
 	body.scale = Vector3(1.2, 1.0, 0.95)
-	_potato_mat = StandardMaterial3D.new()
-	_potato_mat.albedo_color = Color(0.72, 0.5, 0.28)
-	_potato_mat.roughness = 0.85
-	_potato_mat.emission_enabled = true
-	_potato_mat.emission = Color(1.0, 0.3, 0.05)
-	body.material_override = _potato_mat
+	spud.mat = StandardMaterial3D.new()
+	spud.mat.albedo_color = Color(0.72, 0.5, 0.28)
+	spud.mat.roughness = 0.85
+	spud.mat.emission_enabled = true
+	spud.mat.emission = Color(1.0, 0.3, 0.05)
+	body.material_override = spud.mat
 	root.add_child(body)
 	# Ein paar dunkle "Augen" der Kartoffel
 	for p in [Vector3(0.2, 0.1, 0.22), Vector3(-0.18, 0.05, 0.24), Vector3(0.05, -0.12, 0.27)]:
@@ -444,42 +495,41 @@ func _build_potato() -> Node3D:
 	light.light_color = Color(1, 0.45, 0.15)
 	light.omni_range = 4.0
 	root.add_child(light)
-	return root
+	spud.node = root
 
 
-func _update_potato(delta: float) -> void:
+func _update_potato(spud: Spud, delta: float) -> void:
 	# Träger brennt und blinkt orange (vorheriger Träger wieder normal)
-	if _glowing != _holder or not _potato.visible:
-		var old := _avatars.get_avatar(_glowing)
-		if old:
+	if spud.glowing != spud.holder or not spud.node.visible:
+		var old := _avatars.get_avatar(spud.glowing)
+		# Hat er inzwischen die andere Kartoffel, leuchtet er weiter
+		if old and _spud_of(spud.glowing) < 0:
 			old.character.set_glow(Color.BLACK, 0.0)
-		_glowing = _holder if _potato.visible else -1
-	if _potato == null or not _potato.visible:
-		if _holder_fire:
-			_holder_fire.emitting = false
+		spud.glowing = spud.holder if spud.node.visible else -1
+	if not spud.node.visible:
+		if spud.fire:
+			spud.fire.emitting = false
 		return
-	if is_server() and _fuse_total > 0.0:
-		_heat = clampf(1.0 - _fuse / _fuse_total, 0.0, 1.0)
-	var holder := _avatars.get_avatar(_holder)
+	var holder := _avatars.get_avatar(spud.holder)
 	if holder:
 		var target := holder.global_position + Vector3(0, 2.35, 0)
-		_potato.global_position = _potato.global_position.lerp(target, 1.0 - exp(-25.0 * delta))
+		spud.node.global_position = spud.node.global_position.lerp(target, 1.0 - exp(-25.0 * delta))
 	# Blinken: Takt wird mit der Hitze schneller
 	var t := Time.get_ticks_msec() / 1000.0
-	var freq := lerpf(1.0, 9.0, _heat * _heat)
+	var freq := lerpf(1.0, 9.0, spud.heat * spud.heat)
 	var blink := 0.5 + 0.5 * sin(t * TAU * freq)
-	_potato_mat.emission_energy_multiplier = lerpf(0.2, 3.0, _heat) * lerpf(0.5, 1.0, blink)
-	_potato_mat.albedo_color = Color(0.72, 0.5, 0.28).lerp(Color(1, 0.35, 0.1), _heat)
-	(_potato.get_node("Light") as OmniLight3D).light_energy = _heat * 2.5 * blink
-	_potato.rotation.y += delta * 2.0
-	if _fuse_sound:
-		_fuse_sound.pitch_scale = lerpf(0.85, 1.5, _heat)
+	spud.mat.emission_energy_multiplier = lerpf(0.2, 3.0, spud.heat) * lerpf(0.5, 1.0, blink)
+	spud.mat.albedo_color = Color(0.72, 0.5, 0.28).lerp(Color(1, 0.35, 0.1), spud.heat)
+	(spud.node.get_node("Light") as OmniLight3D).light_energy = spud.heat * 2.5 * blink
+	spud.node.rotation.y += delta * 2.0
+	if spud.sound:
+		spud.sound.pitch_scale = lerpf(0.85, 1.5, spud.heat)
 	if holder:
-		holder.character.set_glow(Color(1.0, 0.45, 0.1), lerpf(0.25, 1.4, _heat) * (0.35 + 0.65 * blink))
-		_holder_fire.global_position = holder.global_position + Vector3(0, 0.9, 0)
-		_holder_fire.emitting = not holder.hide_model
-	var wobble := 1.0 + _heat * 0.12 * sin(t * 30.0)
-	_potato.scale = _potato.scale.lerp(Vector3.ONE * wobble, 0.3)
+		holder.character.set_glow(Color(1.0, 0.45, 0.1), lerpf(0.25, 1.4, spud.heat) * (0.35 + 0.65 * blink))
+		spud.fire.global_position = holder.global_position + Vector3(0, 0.9, 0)
+		spud.fire.emitting = not holder.hide_model
+	var wobble := 1.0 + spud.heat * 0.12 * sin(t * 30.0)
+	spud.node.scale = spud.node.scale.lerp(Vector3.ONE * wobble, 0.3)
 
 
 ## Flammen, die vom Träger aufsteigen (Weltkoordinaten: ziehen beim Laufen eine Spur).
@@ -731,11 +781,11 @@ func _update_camera() -> void:
 ## Testbot: Mit Kartoffel zum Nächsten rennen, sonst vor dem Träger weglaufen.
 func _bot_brain(pos: Vector3) -> Vector2:
 	var own := _avatars.local_avatar
-	if _holder == own.player_id:
+	if _spud_of(own.player_id) >= 0:
 		var best: PlayerAvatar = null
 		var best_d := INF
 		for id in _alive:
-			if id == own.player_id:
+			if _spud_of(id) >= 0:
 				continue
 			var other := _avatars.get_avatar(id)
 			if other and other.global_position.distance_to(pos) < best_d:
@@ -744,7 +794,7 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		if best:
 			return Vector2(best.global_position.x - pos.x, best.global_position.z - pos.z).normalized()
 		return Vector2.ZERO
-	var holder := _avatars.get_avatar(_holder)
+	var holder := _nearest_holder(pos)
 	if holder == null:
 		return Vector2(-pos.x, -pos.z).normalized() * 0.3 if Vector2(pos.x, pos.z).length() > 7.0 else Vector2.ZERO
 	var away := Vector2(pos.x - holder.global_position.x, pos.z - holder.global_position.z)
@@ -767,11 +817,20 @@ func _update_hud(delta: float) -> void:
 	if _message_time <= 0.0 and not _game_over:
 		_center_label.text = ""
 	if not _game_over:
-		var holder_text := ("%s hat die Kartoffel" % get_player_name(_holder)) if _holder >= 0 else "Gleich kommt eine neue Kartoffel …"
-		_status_label.text = "Noch %d im Spiel  ·  %s" % [_alive.size(), holder_text]
-	_warn_label.visible = _holder == local_id() and not _game_over
+		var holders: Array[String] = []
+		for spud in _spuds:
+			if spud.holder >= 0:
+				holders.append(get_player_name(spud.holder))
+		var holder_text := "Gleich kommt eine neue Kartoffel …"
+		if holders.size() == 1:
+			holder_text = "%s hat %s Kartoffel" % [holders[0], "die" if _spuds.size() == 1 else "eine"]
+		elif holders.size() == 2:
+			holder_text = "Kartoffeln: %s + %s" % holders
+		_status_label.text = "Noch %d%s  ·  %s" % [_alive.size(), "" if _spuds.size() > 1 else " im Spiel", holder_text]
+	var own_spud := _spud_of(local_id())
+	_warn_label.visible = own_spud >= 0 and not _game_over
 	if _warn_label.visible:
-		_warn_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 1000.0 * TAU * lerpf(1.5, 6.0, _heat))
+		_warn_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 1000.0 * TAU * lerpf(1.5, 6.0, _spuds[own_spud].heat))
 	if _avatars.local_avatar and not _alive.has(local_id()) and not _game_over:
 		_hint_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: anderen zuschauen")
 	elif _elapsed < 10.0:
@@ -796,7 +855,7 @@ func _build_hud() -> void:
 	_warn_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_warn_label.position = Vector2(-500, -150)
 	_warn_label.custom_minimum_size = Vector2(1000, 0)
-	_warn_label.text = "Du hast die Kartoffel – berühr jemanden!"
+	_warn_label.text = "Du hast %s Kartoffel – berühr jemanden!" % ("die" if _spuds.size() == 1 else "eine")
 	_warn_label.visible = false
 	_hud.add_child(_warn_label)
 	_hint_label = _label(20, Color(1, 1, 1, 0.9))

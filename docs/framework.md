@@ -97,6 +97,8 @@ Minispiel, ohne Bild, und simuliert es.
 - **Spezialpreise:** bis zu fünf nach der letzten Runde (Phase `AWARDS`, `ui/awards_screen.gd`), Regeln und Texte in
   `core/awards.gd`. Erst ab 3 gespielten Runden, höchstens einer je Spieler, keiner für den Gesamtsieger, der Letzte bekommt
   immer einen. Sie geben keine Punkte. Neuer Preis: `TITLES`, `_score`, `_text` und ein Symbol in `ui/award_icon.gd`.
+  Wer gerade im Scheinwerferlicht steht, darf Emotes machen (`GameManager.is_on_award_stage`), sonst niemand.
+- **Gesichter:** Die Karten der Abstimmung zeigen das Gesicht jedes Wählers mit Hut, Maske und Bart (`ui/face_thumbs.gd`).
 - **Daumen:** Bei Ergebnis, Zwischenstand und Siegerehrung bewertet jeder Teilnehmer das Minispiel (`ui/rating_bar.gd`).
 - **Statistik:** Offizielle Server melden Stimmen und Daumen nur als Summe je Minispiel (`/v1/server/votes`,
   `/v1/server/ratings`), mit zufälligem Schlüssel ohne Bezug zur Runde. Bots ohne Konto zählen nicht. Zu sehen im
@@ -253,6 +255,19 @@ wie im Normalfall. Eigener Rekord wie bei jeder Mutation.
 ein Doppelklick ist ein Druck. Der Weg zum Server, die Ratengrenze und die Bots sind dieselben wie im
 Normalfall. Idee von bscjannis (Discord).
 
+**Weitere, je 20 %:**
+
+| Minispiel | Mutation | Was anders ist | Wo |
+|---|---|---|---|
+| Heiße Kartoffel | „Doppelt heiß“ (`doppelt_heiss`) | zwei Kartoffeln; die zweite nur ab 4 Lebenden, niemand trägt zwei | `_spuds` |
+| Bodenlava | „Blackout“ (`blackout`) | Sonne und Himmel aus, nur die Lava leuchtet | `_lights_out` |
+| Lasertag | „Ein Treffer“ (`ein_treffer`) | ein Leben statt drei | `_max_lives` |
+| Rocket Mongos | „Flummi“ (`flummi`) | kleiner Ball, prallt fast ohne Verlust ab | `ball_physics.gd`, `make_bouncy` |
+| Malerei-Arena | „Regen“ (`regen`) | 2 Wolken (ab 9 Spielern 3) waschen Farbe weg | `rain_clouds.gd` |
+| Woolblock | „Falsche Farbe“ (`falsche_farbe`) | Farbwort in anderer Schriftfarbe, es gilt das Wort | `_shown_color` |
+| Mongo-Panzer | „Querschläger“ (`querschlaeger`) | 5 statt 2 Abpraller | `panzer_rules.gd`, `WILD_BOUNCES` |
+| Kissenschlacht | „Orkan“ (`orkan`) | Dauerwind, dreht etwa alle 6 s | `STORM_…`, `_storm_push` |
+
 **Tasten-Duell „Marathon“ (20 %):** Die Runde dauert 90 s statt 20 s (`MARATHON_DURATION`).
 Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist ohnehin eigen.
 
@@ -274,6 +289,10 @@ Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist 
   3D-Rauschen (keine UVs nötig) und Fake-AO knapp über dem Boden. Genutzt in Verstecken,
   Scharfschützen und im Flieger-Gelände.
   Laub (Baumkronen, Hecken, Schilf) wiegt sich im Wind (Vertex-Shader, `wind`).
+- `core/surface_detail.gd` (`SurfaceDetail`): Jedes einfarbige, glatte `StandardMaterial3D` bekommt automatisch eine
+  leicht raue Normal Map und kaum sichtbare Flecken (dreiseitig, ohne UVs; `VisualStyle` ruft es für jedes neue Mesh
+  auf). Glatt bleiben Figuren und Kosmetik, Leuchtendes, Durchsichtiges, Poliertes (`roughness` unter 0,45), Teile unter
+  0,4 m und Materialien mit der Meta `glatt`. In Grafikqualität „Niedrig“ ist es aus.
 - `sky.gdshader`: Himmel mit ziehenden Comic-Wolken und Sonnenscheibe. VisualStyle ersetzt
   jeden ProceduralSky automatisch und übernimmt dessen Farben; bei dunklen Himmeln (Lava)
   werden die Wolken rauchig.

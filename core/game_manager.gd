@@ -212,10 +212,31 @@ func emotes_allowed(id: int) -> bool:
 	match phase:
 		Phase.LOBBY, Phase.ROUND_RESULTS, Phase.FINAL_RESULTS:
 			return true
+		Phase.AWARDS:
+			return is_on_award_stage(id)
 		Phase.PLAYING:
 			var info := get_current_info()
 			return info != null and info.emotes_while_playing and participants.has(id) \
 					and (minigame == null or minigame.emotes_allowed_now(id))
+	return false
+
+
+## Nummer des Spezialpreises, der gerade verliehen wird, oder -1. early: so viele Sekunden früher.
+func current_award(early := 0.0) -> int:
+	if phase != Phase.AWARDS or awards.is_empty():
+		return -1
+	var time := awards.size() * AWARD_TIME - get_phase_time_left() + early
+	return mini(int(time / AWARD_TIME), awards.size() - 1) if time >= 0.0 else -1
+
+
+## Steht dieser Spieler gerade mit seinem Spezialpreis im Scheinwerferlicht?
+func is_on_award_stage(id: int) -> bool:
+	# Der Server nimmt es eine halbe Sekunde zu früh und zu spät an, die Uhren laufen nicht ganz gleich
+	var slack := 0.5 if is_multiplayer_authority() and id != NetworkManager.local_id() else 0.0
+	for early: float in [0.0, slack, -slack]:
+		var index := current_award(early)
+		if index >= 0 and NetworkManager.get_player_name(id).to_lower() == String(awards[index]["name"]).to_lower():
+			return true
 	return false
 
 

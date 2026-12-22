@@ -7,11 +7,16 @@ signal chosen
 
 const TITLE_FONT := preload("res://assets/fonts/title_font.tres")
 const CardShader := preload("res://core/shaders/vote_card.gdshader")
-const SIZE := Vector2(340, 400)
+const FaceThumbs := preload("res://ui/face_thumbs.gd")
+const SIZE := Vector2(340, 440)
 const PICTURE := Vector2(316, 178)
 const GLOW := 40.0
-const CHIP := 34.0
+const CHIP := 48.0
+## So viele Gesichter passen nebeneinander; mehr stehen in zwei Reihen (dann ohne Namen).
+const PER_ROW := 6
 
+## Zeichnet die Gesichter (gehört dem Abstimmungsbildschirm)
+var faces: FaceThumbs
 var target_position := Vector2.ZERO
 var target_scale := 1.0
 var target_alpha := 1.0
@@ -80,8 +85,8 @@ func setup(info: MinigameInfo, tint: Color) -> void:
 	text.position = Vector2(18, 240)
 	text.size = Vector2(SIZE.x - 36, 84)
 	add_child(text)
-	_chip_row.position = Vector2(0, SIZE.y - CHIP - 20)
-	_chip_row.size = Vector2(SIZE.x, CHIP)
+	_chip_row.position = Vector2(0, 328)
+	_chip_row.size = Vector2(SIZE.x, CHIP * 2.0)
 	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_chip_row)
 	_count = _label("", 26, Color.WHITE)
@@ -129,13 +134,19 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter(&"time", _time)
 	_material.set_shader_parameter(&"active", _active_shown)
 	_material.set_shader_parameter(&"flash", flash)
-	# Köpfe rücken zusammen, wenn es viele werden
+	# Gesichter: eine Reihe mit Namen, ab sieben zwei Reihen ohne
 	var ids := _chips.keys()
-	var step := minf(CHIP + 6.0, (SIZE.x - 40.0 - CHIP) / maxf(ids.size() - 1, 1.0))
-	var start := (SIZE.x - CHIP - step * (ids.size() - 1)) / 2.0
+	var crowded := ids.size() > PER_ROW
+	var per_row := maxi(ceili(ids.size() / 2.0) if crowded else ids.size(), 1)
+	var step := CHIP + 4.0
 	for i in ids.size():
 		var chip: Control = _chips[ids[i]]
-		chip.position.x = lerpf(chip.position.x, start + i * step, weight)
+		var row := i / per_row
+		var in_row := mini(per_row, ids.size() - row * per_row)
+		var goal := Vector2((SIZE.x - CHIP - step * (in_row - 1)) / 2.0 + (i % per_row) * step,
+				row * (CHIP + 3.0) if crowded else 14.0)
+		chip.position = chip.position.lerp(goal, weight)
+		chip.get_node("Tag").visible = not crowded
 
 
 ## Wer gerade für diese Karte stimmt; neue Köpfe ploppen auf.
@@ -157,7 +168,8 @@ func set_voters(ids: Array) -> void:
 	_count.text = "×%d" % ids.size() if not ids.is_empty() else ""
 
 
-## Kopf der Spielfigur von vorn: Spielerfarbe, Augen, bei einem selbst ein weißer Rand; Name darunter.
+## Gesicht der Spielfigur mit Hut, Maske und Bart (face_thumbs.gd) auf einer dunklen Plakette in Spielerfarbe,
+## bei einem selbst mit weißem Rand; Name darunter.
 func _make_chip(id: int) -> Control:
 	var chip := Control.new()
 	chip.size = Vector2.ONE * CHIP
@@ -165,18 +177,27 @@ func _make_chip(id: int) -> Control:
 	var color := NetworkManager.get_player_color(id)
 	var own := id == NetworkManager.local_id()
 	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.border_color = Color.WHITE if own else color.darkened(0.45)
+	box.bg_color = color.darkened(0.62)
+	box.border_color = Color.WHITE if own else color
 	box.set_border_width_all(3 if own else 2)
-	box.set_corner_radius_all(8)
+	box.set_corner_radius_all(12)
 	chip.draw.connect(func() -> void:
-		chip.draw_style_box(box, Rect2(Vector2.ZERO, chip.size))
-		for x: float in [0.32, 0.68]:
-			chip.draw_circle(Vector2(x, 0.45) * CHIP, CHIP * 0.085, Color(0.08, 0.06, 0.1)))
+		chip.draw_style_box(box, Rect2(Vector2.ZERO, chip.size)))
+	var face := TextureRect.new()
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.position = Vector2(3, 3)
+	face.size = Vector2.ONE * (CHIP - 6.0)
+	chip.add_child(face)
+	if faces:
+		faces.fill(face, id)
 	var tag := _label(NetworkManager.get_player_name(id), 11, Color.WHITE)
+	tag.name = "Tag"
 	tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	tag.position = Vector2(-8, CHIP)
-	tag.size = Vector2(CHIP + 16, 16)
+	tag.position = Vector2(-1, CHIP)
+	tag.size = Vector2(CHIP + 2, 16)
 	chip.add_child(tag)
 	return chip
 

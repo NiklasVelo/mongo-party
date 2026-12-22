@@ -8,6 +8,8 @@ extends Minigame
 const Teams := preload("res://core/teams.gd")
 const LavaShader := preload("res://core/shaders/lava.gdshader")
 
+## Mutation „Blackout“: Sonne und Himmel sind aus, nur die Lava leuchtet.
+const BLACKOUT := "blackout"
 const TIME_LIMIT := 100.0
 ## So lange steht die Lava noch unter dem Kraterboden
 const GRACE := 8.0
@@ -63,6 +65,8 @@ var _bump_ready: Dictionary = {} # Opfer -> frühester nächster Stupser (ms), l
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_build_crater()
+	if has_mutation(BLACKOUT) and not NetworkManager.is_dedicated_server():
+		_lights_out()
 	_alive = p_players.duplicate()
 	var positions: Array[Vector3] = []
 	var facings: Array[float] = []
@@ -89,6 +93,26 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_camera.snap_to_target()
 		_lava_sound = Sfx.loop("lava", self)
 		_build_hud()
+
+
+func _lights_out() -> void:
+	$Sun.visible = false
+	var world: WorldEnvironment = $WorldEnvironment
+	# Eigene Kopie: Das Environment der Szene teilen sich alle späteren Runden
+	var env: Environment = world.environment.duplicate()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.012, 0.006, 0.01)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.5, 0.42, 0.6)
+	env.ambient_light_energy = 0.42
+	env.fog_light_color = Color(0.1, 0.03, 0.02)
+	world.environment = env
+	# Die Unterseiten glimmen nur noch, sonst sähe man jeden Block sofort
+	_glow_mat.albedo_color = Color(0.25, 0.08, 0.03)
+	_glow_mat.emission_energy_multiplier = 0.3
+	_lava_light.light_energy = 7.0
+	_lava_light.omni_range = 30.0
+	(_lava.material_override as ShaderMaterial).set_shader_parameter("glow_energy", 3.4)
 
 
 ## Startplatz in dieser Richtung: möglichst 9 m von der Mitte, aber nicht in einem Block.

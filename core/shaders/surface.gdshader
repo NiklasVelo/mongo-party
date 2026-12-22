@@ -77,7 +77,10 @@ void fragment() {
 	// Großflächige Flecken und feine Sprenkel
 	float big = noise(p * 0.12) - 0.5;
 	float d = detail(p);
-	vec3 col = base * (1.0 + big * variation * 2.0 + (d - 0.5) * variation);
+	// Feines Korn und Struktur laufen in der Ferne aus, sonst flimmern sie
+	float near = 1.0 - smoothstep(14.0, 45.0, length(VERTEX));
+	float grain = (noise(p * 19.0) - 0.5) * near;
+	vec3 col = base * (1.0 + big * variation * 2.0 + (d - 0.5) * variation * mix(0.5, 1.0, near) + grain * (0.05 + variation * 0.35));
 	if (kind == 0) { // Gras: Flecken auch im Farbton (gelblicher/satter)
 		col = mix(col, col * vec3(1.12, 1.08, 0.8), smoothstep(0.1, 0.4, big));
 	}
@@ -85,13 +88,13 @@ void fragment() {
 	float h = wpos.y - ground_y;
 	col *= mix(1.0 - ao_strength, 1.0, smoothstep(0.0, ao_height, h));
 	ALBEDO = clamp(col, 0.0, 1.0);
-	ROUGHNESS = roughness;
+	ROUGHNESS = clamp(roughness + (d - 0.5) * 0.16, 0.0, 1.0);
 
 	// Selbst erzeugte Normal Map: Gradient der Detailstruktur, nur tangential zur Fläche
 	float e = 0.04;
 	vec3 grad = vec3(detail(p + vec3(e, 0, 0)) - d, detail(p + vec3(0, e, 0)) - d,
 			detail(p + vec3(0, 0, e)) - d) / e;
 	grad -= wnormal * dot(grad, wnormal);
-	vec3 n = normalize(wnormal - grad * bump * 0.05);
+	vec3 n = normalize(wnormal - grad * bump * mix(0.02, 0.075, near));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

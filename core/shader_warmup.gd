@@ -62,6 +62,14 @@ func _ready() -> void:
 	rim.rim_enabled = true
 	rim.emission_enabled = true
 	variants.append(rim)
+	# Flächen mit feiner Struktur (SurfaceDetail)
+	for vertex_color in [false, true]:
+		for cull in [BaseMaterial3D.CULL_BACK, BaseMaterial3D.CULL_DISABLED]:
+			var rough := StandardMaterial3D.new()
+			rough.vertex_color_use_as_albedo = vertex_color
+			rough.cull_mode = cull
+			SurfaceDetail.roughen(rough, 1.0)
+			variants.append(rough)
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3.ONE * 0.001
 	for mat in variants:

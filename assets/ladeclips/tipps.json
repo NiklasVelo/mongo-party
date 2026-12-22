@@ -69,6 +69,14 @@
 		"pointen_battle/kurz_und_knapp": "*Höchstens drei Wörter* je Pointe, ~der Rest wird abgeschnitten~.",
 		"mongo_imbiss/rattenplage": "~Ratten sind billig und rennen von selbst los~ – *schnell wegklicken*.",
 		"schleuder_mongos/mondschwerkraft": "*Alles ist federleicht*: Figuren fliegen weiter, Bauteile segeln langsam.",
+		"hot_potato/doppelt_heiss": "*Zwei Kartoffeln gleichzeitig!* ~Behalte beide Träger im Blick.~",
+		"bodenlava/blackout": "~Alles ist dunkel~, *nur die Lava leuchtet* – schau dir den Weg gut an.",
+		"lasertag/ein_treffer": "*Ein Treffer reicht!* ~Das gilt aber auch für dich.~",
+		"rocket_mongos/flummi": "Der Ball ist *klein und springt wie verrückt* – ~er kommt von überall zurück~.",
+		"malerei/regen": "~Regenwolken waschen deine Farbe weg~ – *male dort, wo sie schon waren*.",
+		"woolblock/falsche_farbe": "*Es gilt das Wort*, ~nicht die Farbe, in der es geschrieben ist~!",
+		"mongo_panzer/querschlaeger": "~Geschosse prallen fünfmal ab~ – *auch deine eigenen treffen dich*.",
+		"kissenschlacht/orkan": "~Dauerwind mit wechselnder Richtung~ – *lauf dagegen an* und achte auf den Pfeil oben.",
 		"piratenschiffe/ueberlaeufer": "*Wer ein fremdes Schiff betritt, wechselt die Mannschaft* – ~auch zurück~."
 	}
 }

@@ -15,6 +15,8 @@ const MAG_SIZE := 15
 const SHOT_COOLDOWN := 0.2
 const RELOAD_TIME := 2.0
 const MAX_LIVES := 3
+## Mutation „Ein Treffer“: jeder Treffer schaltet sofort aus
+const ONE_HIT := "ein_treffer"
 const PROTECT_TIME := 0.5
 ## Zeit vom Treffer bis zum Wiederauftauchen
 const RESPAWN_TIME := 1.5
@@ -199,6 +201,10 @@ func _physics_process(delta: float) -> void:
 
 # --- Gruppen (Spieler solo, Teams im Team-Modus) -----------------------------------
 
+func _max_lives() -> int:
+	return 1 if has_mutation(ONE_HIT) else MAX_LIVES
+
+
 func _groups() -> Array:
 	if is_team_mode():
 		return range(teams.size())
@@ -329,8 +335,8 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 		victim = -1
 	_on_shot(id, origin, end)
 	rpc_clients(&"_rpc_shot", id, origin, end)
-	if victim >= 0 and int(_lives.get(victim, MAX_LIVES)) > 1:
-		var left := int(_lives.get(victim, MAX_LIVES)) - 1
+	if victim >= 0 and int(_lives.get(victim, _max_lives())) > 1:
+		var left := int(_lives.get(victim, _max_lives())) - 1
 		_on_damage(victim, id, left)
 		rpc_clients(&"_rpc_damage", victim, id, left)
 	elif victim >= 0:
@@ -406,7 +412,7 @@ func _on_spawn(id: int, pos: Vector3, facing: float) -> void:
 		_alive.append(id)
 	_life[id] = int(_life.get(id, 0)) + 1
 	var life: int = _life[id]
-	_lives[id] = MAX_LIVES
+	_lives[id] = _max_lives()
 	_set_hitbox(id, false)
 	avatar.forced_anim = ""
 	if avatar.is_local:
@@ -902,7 +908,7 @@ func _update_hud() -> void:
 	_time_label.text = "%d:%02d" % [seconds / 60, seconds % 60]
 	_time_label.modulate = Color(1, 0.45, 0.4) if seconds <= 10 else Color.WHITE
 	_ammo_label.text = ""
-	_lives_label.text = "♥".repeat(int(_lives.get(local_id(), MAX_LIVES))) if playing else ""
+	_lives_label.text = "♥".repeat(int(_lives.get(local_id(), _max_lives()))) if playing else ""
 	if playing:
 		var shots := "▮".repeat(_ammo) + "▯".repeat(MAG_SIZE - _ammo)
 		_ammo_label.text = ("Lädt …  " if _reload_left > 0.0 else "") + shots

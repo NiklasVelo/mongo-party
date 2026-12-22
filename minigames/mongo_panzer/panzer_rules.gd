@@ -18,6 +18,8 @@ const CELL := 1.6
 const BULLET_Y := 0.7
 ## So oft prallt ein Geschoss ab; beim nächsten Wandkontakt ist es weg.
 const MAX_BOUNCES := 2
+## ... mit der Mutation „Querschläger“
+const WILD_BOUNCES := 5
 ## So viele Zellen liegen mindestens zwischen zwei Startplätzen (wenn es geht)
 const MIN_SPAWN_GAP := 2.6
 ## Kleiner Zeitvergleich an Zellkanten (Ecke = beide Kanten gleichzeitig)
@@ -30,6 +32,8 @@ var cells := PackedByteArray()
 ## Startplätze (Zellen), Reihenfolge rund um die Mitte
 var spawns: Array[Vector2i] = []
 var seed_value := 0
+## Abpraller in dieser Runde (MAX_BOUNCES oder WILD_BOUNCES)
+var max_bounces := MAX_BOUNCES
 
 
 ## Kartengröße (Zellen) je Spielerzahl
@@ -191,7 +195,7 @@ func trace(start: Vector3, dir: Vector3, distance: float, bounces_left: int) -> 
 ## trifft sich der Panzer nicht). Ergebnis: { "points" (Start, Abprallpunkte, Ende), "hits_self" }
 func preview(start: Vector3, dir: Vector3, distance: float, own_pos: Vector3, hit_radius: float,
 		grace_distance: float) -> Dictionary:
-	var res := trace(start, dir, distance, MAX_BOUNCES)
+	var res := trace(start, dir, distance, max_bounces)
 	var points: Array = res["points"]
 	var hits_self := false
 	var travelled := 0.0

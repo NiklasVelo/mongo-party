@@ -26,6 +26,8 @@ const RemoteMotion := preload("res://core/remote_motion.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 
 const GAME_ID := "rocket_mongos"
+## Mutation „Flummi“ (Werte in ball_physics.gd)
+const BOUNCY := "flummi"
 const TEAM_NAMES: Array[String] = ["Team Orange", "Team Blau"]
 const TEAM_COLORS: Array[Color] = [Color(1.0, 0.5, 0.12), Color(0.22, 0.52, 1.0)]
 ## Zum Testen: --rocket-time S
@@ -132,7 +134,10 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		for id: int in _split[team]:
 			_team_of[id] = team
 	for i in 1:
-		_balls.append(BallPhysics.new())
+		var new_ball := BallPhysics.new()
+		if has_mutation(BOUNCY):
+			new_ball.make_bouncy()
+		_balls.append(new_ball)
 		_ball_offsets.append(Vector3.ZERO)
 		_touch_cooldown.append(0.0)
 		_pending_touch.append(0)
@@ -580,7 +585,7 @@ func _server_tick(delta: float) -> void:
 				var ball: BallPhysics = _balls[i]
 				if impacts[i] > 6.0 and _camera:
 					Sfx.play_at("rempler", ball.pos, -14.0, 14.0, 0.1, 0.6)
-				var side := _arena.goal_side(ball.pos, BallPhysics.RADIUS)
+				var side := _arena.goal_side(ball.pos, ball.radius)
 				if side != 0 and not scored:
 					scored = true
 					_score(side, i)
@@ -862,18 +867,21 @@ func _on_player_left(id: int) -> void:
 
 ## Baut einen Ball (Hülle, Flecken, Schatten) und hängt ihn an _ball_nodes und _ball_blobs an.
 func _build_ball() -> void:
+	var bouncy := has_mutation(BOUNCY)
+	var radius: float = (_balls[_ball_nodes.size()] as BallPhysics).radius
+	var part := radius / BallPhysics.RADIUS
 	var node := Node3D.new()
 	_world.add_child(node)
 	_ball_nodes.append(node)
 	var shell := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
-	sphere.radius = BallPhysics.RADIUS
-	sphere.height = BallPhysics.RADIUS * 2.0
+	sphere.radius = radius
+	sphere.height = radius * 2.0
 	sphere.radial_segments = 24
 	sphere.rings = 12
 	shell.mesh = sphere
 	var white := StandardMaterial3D.new()
-	white.albedo_color = Color(0.96, 0.96, 0.94)
+	white.albedo_color = Color(1.0, 0.2, 0.62) if bouncy else Color(0.96, 0.96, 0.94)
 	white.roughness = 0.5
 	white.rim_enabled = true
 	white.rim = 0.3
@@ -881,11 +889,11 @@ func _build_ball() -> void:
 	node.add_child(shell)
 	# Fünfeck-Flecken wie bei einem Fußball (Ecken eines Ikosaeders)
 	var patch_mat := StandardMaterial3D.new()
-	patch_mat.albedo_color = Color(0.12, 0.12, 0.14)
+	patch_mat.albedo_color = Color(0.75, 1.0, 0.2) if bouncy else Color(0.12, 0.12, 0.14)
 	var patch := CylinderMesh.new()
-	patch.top_radius = 0.55
-	patch.bottom_radius = 0.55
-	patch.height = 0.5
+	patch.top_radius = 0.55 * part
+	patch.bottom_radius = 0.55 * part
+	patch.height = 0.5 * part
 	patch.radial_segments = 5
 	var phi := (1.0 + sqrt(5.0)) * 0.5
 	for v: Vector3 in [Vector3(0, 1, phi), Vector3(0, -1, phi), Vector3(0, 1, -phi), Vector3(0, -1, -phi),
@@ -895,15 +903,15 @@ func _build_ball() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = patch
 		mi.material_override = patch_mat
-		mi.position = dir * (BallPhysics.RADIUS - 0.2)
+		mi.position = dir * (radius - 0.2 * part)
 		var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
 		mi.basis = Basis.looking_at(dir, up) * Basis(Vector3.RIGHT, PI * 0.5)
 		node.add_child(mi)
 	# Schatten-Fleck unter dem Ball, damit man die Höhe abschätzen kann
 	var blob := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
-	disc.top_radius = BallPhysics.RADIUS
-	disc.bottom_radius = BallPhysics.RADIUS
+	disc.top_radius = radius
+	disc.bottom_radius = radius
 	disc.height = 0.02
 	blob.mesh = disc
 	var blob_mat := StandardMaterial3D.new()
@@ -987,7 +995,7 @@ func _update_ball_visual(delta: float) -> void:
 		var shown := _shown_ball(i)
 		var flat := Vector3(ball.vel.x, 0, ball.vel.z)
 		if flat.length() > 0.05:
-			node.rotate(Vector3.UP.cross(flat).normalized(), flat.length() * delta / BallPhysics.RADIUS)
+			node.rotate(Vector3.UP.cross(flat).normalized(), flat.length() * delta / ball.radius)
 		node.position = shown
 		blob.visible = node.visible
 		blob.position = Vector3(shown.x, 0.03, shown.z)

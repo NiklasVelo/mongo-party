@@ -96,6 +96,12 @@ func _show(index: int) -> void:
 	_figure.set_name_visible(false)
 	_stage.add_child(_figure)
 	_figure.set_cosmetics(award.get("cosmetics", {}))
+	# Wer im Licht steht, darf Emotes machen (GameManager.emotes_allowed)
+	for id: int in NetworkManager.players:
+		if NetworkManager.get_player_name(id).to_lower() == String(award["name"]).to_lower():
+			_figure.follow_emotes(id)
+			if id == NetworkManager.local_id():
+				_show_emote_hint()
 	if _card:
 		var old := _card
 		var out := old.create_tween().set_parallel()
@@ -106,6 +112,21 @@ func _show(index: int) -> void:
 	add_child(_card)
 	Sfx.play("scheinwerfer_an", -4.0, 0.0, self)
 	Sfx.play("jubel", -13.0, 0.03, self, 1.0 + index * 0.04)
+
+
+## Nur beim Preisträger selbst: Hinweis unter der Figur.
+func _show_emote_hint() -> void:
+	var hint := _label(Keybinds.fill("Deine Bühne! {emote_menu} halten oder 1 bis 8: Emote"), 24, GOLD, false)
+	add_child(hint)
+	hint.size = Vector2(620, 40)
+	hint.position = Vector2(size.x * 0.5 + FIGURE_X * size.y * 0.5 - 310.0, size.y - 64.0)
+	hint.position.x = maxf(hint.position.x, 10.0)
+	hint.modulate.a = 0.0
+	var tween := hint.create_tween()
+	tween.tween_property(hint, "modulate:a", 1.0, 0.25).set_delay(0.3)
+	tween.tween_interval(GameManager.AWARD_TIME - 0.8)
+	tween.tween_property(hint, "modulate:a", 0.0, 0.2)
+	tween.tween_callback(hint.queue_free)
 
 
 ## Rechte Bildhälfte: Medaille, Titel des Preises, Name und Begründung nacheinander.

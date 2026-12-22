@@ -1,6 +1,14 @@
-[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="MinigameInfo" format=3]
 
 [ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="Querschlaeger"]
+script = ExtResource("2_mutation")
+id = "querschlaeger"
+title = "Querschläger"
+description = "Geschosse prallen fünfmal statt zweimal ab. Pass auf deine eigenen auf!"
+chance = 20
 
 [resource]
 script = ExtResource("1_info")
@@ -17,3 +25,4 @@ record = 1
 record_unit = "Abschüsse"
 record_max = 60.0
 max_duration = 230.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Querschlaeger")])

@@ -232,7 +232,8 @@ func _on_state_changed() -> void:
 	if _wheel.visible and not _is_allowed():
 		close()
 	# In der Lobby gibt es einen Knopf, im Minispiel steht die Taste im Ladescreen.
-	_hint.visible = _is_allowed() and not _is_playing() and not GameManager.is_in_lobby()
+	_hint.visible = _is_allowed() and not _is_playing() and not GameManager.is_in_lobby() \
+			and GameManager.phase != GameManager.Phase.AWARDS # dort steht er auf der Bühne (awards_screen.gd)
 
 
 func _build() -> void:

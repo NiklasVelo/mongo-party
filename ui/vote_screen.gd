@@ -7,6 +7,7 @@ const TITLE_FONT := preload("res://assets/fonts/title_font.tres")
 const CmdLine := preload("res://core/cmdline.gd")
 const BackShader := preload("res://core/shaders/vote_backdrop.gdshader")
 const VoteCard := preload("res://ui/vote_card.gd")
+const FaceThumbs := preload("res://ui/face_thumbs.gd")
 const TINTS: Array[Color] = [Color(1.0, 0.42, 0.36), Color(1.0, 0.8, 0.25), Color(0.32, 0.75, 1.0)]
 const GAP := 44.0
 ## Dauer der Auslosung bei Gleichstand (Rest von GameManager.VOTE_REVEAL_TIE gehört dem Ergebnis)
@@ -50,12 +51,21 @@ func _ready() -> void:
 	_hint.offset_top = -52
 	_hint.offset_bottom = -22
 	add_child(_hint)
+	var faces := FaceThumbs.new()
+	add_child(faces)
+	# Alle Gesichter gleich zeichnen, dann sind sie beim ersten Klick schon da
+	for id: int in NetworkManager.players:
+		var spare := TextureRect.new()
+		faces.add_child(spare)
+		spare.visible = false
+		faces.fill(spare, id)
 	var options: Array = GameManager.vote.get("options", [])
 	for i in options.size():
 		var info := GameManager.MinigameRegistry.get_info(options[i])
 		if info == null:
 			continue
 		var card := VoteCard.new()
+		card.faces = faces
 		card.setup(info, TINTS[i % TINTS.size()])
 		card.chosen.connect(_choose.bind(i))
 		add_child(card)
