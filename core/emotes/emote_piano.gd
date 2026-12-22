@@ -175,6 +175,7 @@ static func _make(model: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = model.capitalize()
 	var paint := StandardMaterial3D.new()
+	paint.set_meta(&"glatt", true) # keine Struktur auf Tasten und Saiten, wie Kosmetik (SurfaceDetail)
 	paint.vertex_color_use_as_albedo = true
 	paint.roughness = 0.75
 	var dark := StandardMaterial3D.new()

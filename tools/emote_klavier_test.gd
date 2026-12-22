@@ -186,6 +186,8 @@ func _test_piano() -> void:
 	_check(piano._notes.emitting, "keine Noten")
 	var seat := figure.to_local(figure._leg_l.global_position).y
 	_check(absf(seat - EmotePiano.SEAT) < 0.05, "Figur sitzt nicht auf dem Hocker: %.2f" % seat)
+	var paint: Material = (piano.piano.get_node("Mesh") as MeshInstance3D).material_override
+	_check(not SurfaceDetail._is_plain(paint), "Flügel bekäme die raue Oberflächenstruktur")
 	# Jeden Schlag beide Hände über den Tasten, die rechte wandert die Lagen hinauf
 	var right: Array[float] = []
 	for beat in 15:
