@@ -47,7 +47,9 @@ def test_rewards_exist_and_only_in_pass():
 
 def test_catalog_reads_all_files():
     files = list((ASSETS / "kosmetik").glob("*.json")) + list((ASSETS / "emotes").glob("*.json"))
-    assert len(CAT) == len(files) and any(c.unlock_type == "start" for c in CAT.values())
+    # Nur das Klavier fehlt: Es gehört zum Beethoven-Gesicht (source "worn"), hier gibt es nichts freizuschalten
+    assert {f.stem for f in files} - set(CAT) == {"klavier"} and len(CAT) == len(files) - 1
+    assert any(c.unlock_type == "start" for c in CAT.values())
 
 
 # --- Stufen und EP ---------------------------------------------------------------------------

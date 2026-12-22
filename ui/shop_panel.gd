@@ -11,6 +11,7 @@ const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
+const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const Unlockable := preload("res://core/unlockable.gd")
 
@@ -212,8 +213,12 @@ func _kind(item: Unlockable) -> String:
 func _select(cosmetic: Unlockable) -> void:
 	_try_on = cosmetic
 	_update_preview()
-	if cosmetic.is_emote() and _preview.character:
+	if _preview.character == null:
+		return
+	if cosmetic.is_emote():
 		_preview.character.play_emote(cosmetic)
+	else: # Stück mit eigenem Emote (z. B. Beethoven): gleich vorführen
+		_preview.character.play_emote(EmoteRegistry.worn_emote({ cosmetic.slot: cosmetic.id }))
 
 
 func _update_preview() -> void:

@@ -3,6 +3,7 @@
 # (mit --rocket-time verkürzt). Es muss Ballkontakte (vom Server angenommen), Rempler und Boostfelder
 # geben, alle Bots müssen dieselben Tore sehen wie der Server, und die Runde muss mit allen im Ergebnis
 # und durch das Spiel selbst (nicht das Zeitlimit des Frameworks) enden.
+# Immer ohne Mutation: Mit dem kleinen Flummi treffen die Bots den Ball viel seltener.
 # Aufruf (im Projektordner): tools/rocket_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]
 # Zusätzliche Argumente für den Server über EXTRA, z. B. EXTRA="--mode team".
 set -u
@@ -14,7 +15,7 @@ check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$(
 pids=()
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
 LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
-"${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame rocket_mongos --rocket-time "$TIME" \
+"${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame rocket_mongos --mutation aus --rocket-time "$TIME" \
 	${EXTRA:-} --autoquit "$MAX" > "$O/server.log" 2>&1 & pids+=($!)
 sleep 4
 for i in $(seq 1 "$BOTS"); do
