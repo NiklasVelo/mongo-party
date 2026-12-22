@@ -1,14 +1,17 @@
 extends Minigame
-## Mongo-Taktik: ein kleiner Auto-Battler mit den Helden aus der Liga der Mongos. Drei Runden, jede
+## Mongo-Taktik: ein kleiner Auto-Battler mit den Helden aus der Liga der Mongos und eigenen. Drei Runden, jede
 ## mit Einkaufen (Laden, Bank, Aufstellung auf dem eigenen Brett) und einem Kampf, den niemand
 ## steuert: Die Helden laufen von selbst los, greifen an und wirken mit voller Mana ihre stärkste
 ## Fähigkeit. Drei gleiche Helden verschmelzen zu einem mit einem Stern mehr. Ein Sieg bringt in
+## Dazu Banden (verschiedene Helden, die zusammengehören, geben allen einen Bonus), Fundstücke (vor
+## Runde 2 und 3 eins von dreien) und das Kraftfeld (ein Platz auf dem Brett, der stärker macht).
 ## Runde 1/2/3 so viele Siegpunkte (WIN_POINTS); bei Gleichstand entscheidet der ausgeteilte Schaden.
 ##
 ## Netz: Regeln (taktik_rules.gd) und Kämpfe (taktik_battle.gd) führt allein der Server. Clients
 ## schicken Klicks (_rpc_buy, _rpc_move …) und bekommen ihren eigenen Stand privat (_rpc_own),
 ## den Ablauf (_rpc_stage), die Paarungen (_rpc_battles) und im Kampf alle TICK Sekunden die
-## Einheiten aller Kämpfe (_rpc_tick). Gezeigt wird immer der eigene Kampf, eigene Seite unten.
+## Einheiten des Kampfs, den er gerade ansieht (_rpc_tick): erst der eigene, eigene Seite unten. Ist der
+## vorbei und andere laufen noch, zeigt der Server nach WATCH_AFTER Sekunden einen davon.
 ##
 ## Anzeige: Jeder Spieler hat ein eigenes Brett und steht links neben seiner Bank. Das eigene Brett
 ## liegt bei jedem in der Mitte (Ursprung), die Bretter der anderen links und rechts daneben
@@ -20,7 +23,9 @@ const Rules := preload("res://minigames/mongo_taktik/taktik_rules.gd")
 const Battle := preload("res://minigames/mongo_taktik/taktik_battle.gd")
 const TaktikHud := preload("res://minigames/mongo_taktik/taktik_hud.gd")
 const Icons := preload("res://minigames/mongo_taktik/taktik_icons.gd")
-const MobaGear := preload("res://minigames/liga_der_mongos/moba/moba_gear.gd")
+const Gear := preload("res://minigames/mongo_taktik/taktik_gear.gd")
+const Fx := preload("res://minigames/mongo_taktik/taktik_fx.gd")
+const Bot := preload("res://minigames/mongo_taktik/taktik_bot.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -28,6 +33,9 @@ const BotLevel := preload("res://core/bot_level.gd")
 enum Stage { WAIT, SHOP, BATTLE, RESULT, OVER }
 const SHOP_TIME: Array[float] = [30.0, 25.0, 25.0]
 const RESULT_TIME := 4.0
+## So lange sieht man das Ende des eigenen Kampfs noch, bevor ein anderer gezeigt wird.
+const WATCH_AFTER := 1.6
+const GIANT_SCALE := 1.35
 ## Siegpunkte für einen Sieg in Runde 1, 2, 3 (unentschieden: die Hälfte).
 const WIN_POINTS: Array[int] = [2, 3, 4]
 ## Gegner „Computer“, wenn bei ungerader Zahl einer übrig bleibt.
@@ -94,6 +102,7 @@ var _icon_mesh: QuadMesh
 var _rules: Rules
 var _battles: Array = [] # je Kampf { "a", "b", "battle" }
 var _tick_timer := 0.0
+var _battle_clock := 0.0
 var _left: Dictionary = {}
 var _met: Dictionary = {} # „a-b“ -> so oft schon gegeneinander gekämpft
 
@@ -103,6 +112,10 @@ var _view := -1 # gezeigter Kampf
 var _view_side := 0
 var _shop_figures: Dictionary = {} # uid -> Character (eigene Einheiten beim Einkaufen)
 var _battle_figures: Dictionary = {} # uid -> { "node", "to", "bar", "mana", "attacks" }
+var _boost_tiles: Array[MeshInstance3D] = [] # Kraftfeld auf beiden Hälften
+var _own_done := false # eigener Kampf vorbei
+var _running := 0 # so viele Kämpfe laufen noch
+var _mvp_text := ""
 var _selected := 0
 var _drag := 0
 var _drag_from := -1
@@ -111,6 +124,7 @@ var _bar_mats: Array[StandardMaterial3D] = []
 
 # Nur Testbots
 var _bot_timer := 1.5
+var _bot_rng := RandomNumberGenerator.new()
 
 
 # --- Lebenszyklus ----------------------------------------------------------------------
@@ -132,6 +146,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_hud.buy_pressed.connect(func(index: int) -> void: _request(&"_rpc_buy", index))
 	_hud.reroll_pressed.connect(func() -> void: _request(&"_rpc_reroll"))
 	_hud.sell_pressed.connect(_request_sell)
+	_hud.perk_pressed.connect(func(index: int) -> void: _request(&"_rpc_perk", index))
 	_hud.ready_pressed.connect(func() -> void: _request(&"_rpc_ready"))
 	_hud.visible = false # erst nach dem Countdown, sonst liegt es über dem Intro
 	_camera.look_at_from_position(CAMERA_POS, CAMERA_TARGET)
@@ -215,6 +230,7 @@ func _server_begin_battle() -> void:
 	var ids: Array = _rules.players.keys()
 	ids.sort()
 	for id: int in ids:
+		_rules.settle_perk(id)
 		_rules.auto_fill(id)
 		_send_own(id)
 	ids = _pairing(ids)
@@ -228,16 +244,19 @@ func _server_begin_battle() -> void:
 		var a: int = ids[i]
 		var b: int = ids[i + 1] if i + 1 < ids.size() else CPU
 		var units_b: Array = _rules.board_units(b) if b != CPU else _rules.cpu_units(_round)
-		var battle := Battle.new(_rules.board_units(a), units_b)
-		_battles.append({ "a": a, "b": b, "battle": battle })
-		arenas.append([a, b, battle.roster()])
+		var perks_a: Array = _rules.players[a].perks
+		var perks_b: Array = _rules.players[b].perks if b != CPU else []
+		var battle := Battle.new(_rules.board_units(a), units_b, perks_a, perks_b, _rules.boost_slot)
+		_battles.append({ "a": a, "b": b, "battle": battle, "done_at": -1.0 })
+		arenas.append([a, b, battle.roster(), perks_a.duplicate(), perks_b.duplicate()])
 		i += 2
 	_tick_timer = Battle.TICK
+	_battle_clock = 0.0
 	var text := PackedStringArray()
 	for arena: Array in arenas:
 		var count := [0, 0]
 		for unit: Array in arena[2]:
-			count[unit[1]] += 1
+			count[unit[1]] += int(unit[2] != Rules.Units.ROBOT)
 		text.append("%s (%d Helden) gegen %s (%d Helden)" % [_name_or_cpu(arena[0]), count[0], _name_or_cpu(arena[1]), count[1]])
 	NetworkManager.log_info("Mongo-Taktik Runde %d: %s" % [_round + 1, ", ".join(text)])
 	_broadcast(&"_rpc_battles", arenas)
@@ -275,16 +294,52 @@ func _pair_key(a: int, b: int) -> String:
 func _server_battle_tick() -> void:
 	var packs: Array = []
 	var events: Array = []
-	var all_done := true
-	for entry: Dictionary in _battles:
+	var finished: Array[int] = []
+	var running := 0
+	_battle_clock += Battle.TICK
+	for i in _battles.size():
+		var entry: Dictionary = _battles[i]
 		var battle: Battle = entry["battle"]
 		battle.step()
 		packs.append(battle.pack())
 		events.append(battle.take_events())
-		all_done = all_done and battle.is_done()
-	_broadcast(&"_rpc_tick", packs, events)
-	if all_done:
+		if not battle.is_done():
+			running += 1
+		elif entry["done_at"] < 0.0:
+			entry["done_at"] = _battle_clock
+			finished.append(i)
+	# Jeder bekommt nur den Kampf, den er ansieht (mit 12 Spielern sonst sechsmal so viel)
+	for peer in GameManager.get_viewers():
+		if NetworkManager.is_peer_connected(peer):
+			var view := _server_view(peer)
+			rpc_id(peer, &"_rpc_tick", view, packs[view], events[view])
+	if not NetworkManager.is_dedicated_server():
+		var view := _server_view(local_id())
+		_rpc_tick(view, packs[view], events[view])
+	for i in finished:
+		_broadcast(&"_rpc_battle_done", i, (_battles[i]["battle"] as Battle).winner(), running)
+	if running == 0:
 		_server_end_battle()
+
+
+## Welchen Kampf jemand sieht: den eigenen (Zuschauer den des ersten Spielers, _owner), danach einen, der
+## noch läuft.
+func _server_view(peer: int) -> int:
+	var who := peer if players.has(peer) else (players[0] if not players.is_empty() else 0)
+	var own := 0
+	for i in _battles.size():
+		if who in [_battles[i]["a"], _battles[i]["b"]]:
+			own = i
+	var done_at: float = _battles[own]["done_at"]
+	if done_at < 0.0 or _battle_clock < done_at + WATCH_AFTER:
+		return own
+	var latest := own
+	for i in _battles.size():
+		if _battles[i]["done_at"] < 0.0:
+			return i
+		if _battles[i]["done_at"] > _battles[latest]["done_at"]:
+			latest = i
+	return latest # alle vorbei: beim zuletzt gezeigten bleiben
 
 
 func _server_end_battle() -> void:
@@ -301,7 +356,7 @@ func _server_end_battle() -> void:
 			elif winner == 2 and battle.has_units(side): # mit leerem Brett gibt es nichts
 				_wins[id] += WIN_POINTS[_round] / 2
 			_damage[id] += roundi(battle.dealt[side])
-		results.append([entry["a"], entry["b"], winner])
+		results.append([entry["a"], entry["b"], winner, battle.best_unit(0), battle.best_unit(1)])
 		NetworkManager.log_info("Mongo-Taktik Kampf: %s gegen %s, %s (%.1f s)" % [_name_or_cpu(entry["a"]),
 				_name_or_cpu(entry["b"]), "unentschieden" if winner == 2 else _name_or_cpu(entry["a" if winner == 0 else "b"]) + " gewinnt",
 				battle.time])
@@ -364,12 +419,20 @@ func _rpc_move(uid: int, slot: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
+func _rpc_perk(index: int) -> void:
+	var id := get_sender_id()
+	if _shop_player(id) and _rules.choose_perk(id, index):
+		_send_own(id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_ready() -> void:
 	var id := get_sender_id()
 	var p := _shop_player(id)
 	if p == null:
 		return
 	p.ready = true
+	_rules.settle_perk(id)
 	_send_own(id)
 	var ids: Array = _rules.players.keys().filter(func(other: int) -> bool: return _rules.players[other].ready)
 	_broadcast(&"_rpc_ready_list", ids)
@@ -404,7 +467,9 @@ func _rpc_stage(stage: int, index: int, time_left: float) -> void:
 	_time_left = time_left
 	if _stage == Stage.SHOP and was != Stage.SHOP:
 		_clear_battle()
-		_hud.show_banner("Runde %d: Helden kaufen und aufstellen!" % (index + 1), Color.WHITE, 2.5)
+		_mvp_text = ""
+		if index == 0: # später steht oben die Auswahl der Fundstücke
+			_hud.show_banner("Helden kaufen und aufstellen!", Color.WHITE, 2.5)
 		Sfx.play("frage", -8.0, 0.0, self)
 		_place_commanders()
 	elif _stage == Stage.BATTLE:
@@ -413,13 +478,19 @@ func _rpc_stage(stage: int, index: int, time_left: float) -> void:
 		Sfx.play("gong", -8.0, 0.0, self)
 	elif _stage == Stage.OVER:
 		_show_final()
+	_place_boost_tiles(_my.get("boost", -1))
 	_refresh_shop_figures()
 	_refresh_hud()
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_own(state: Dictionary) -> void:
+	var had: Dictionary = _my.get("units", {})
 	_my = state
+	for uid: int in _my.get("units", {}):
+		if had.has(uid) and _my["units"][uid][1] > had[uid][1]:
+			_celebrate_merge(_my["units"][uid])
+	_place_boost_tiles(_my.get("boost", -1))
 	if _selected != 0 and not _my.get("units", {}).has(_selected):
 		_selected = 0
 	_refresh_shop_figures()
@@ -441,6 +512,8 @@ func _rpc_battles(arenas: Array) -> void:
 		if arenas[i][0] == _owner or arenas[i][1] == _owner:
 			_view = i
 			_view_side = 0 if arenas[i][0] == _owner else 1
+	_own_done = false
+	_running = arenas.size()
 	_build_battle_figures()
 	_place_commanders()
 	if _view >= 0:
@@ -450,14 +523,16 @@ func _rpc_battles(arenas: Array) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _rpc_tick(packs: Array, events: Array) -> void:
-	if _stage != Stage.BATTLE or _view < 0 or _view >= packs.size():
+func _rpc_tick(index: int, pack: PackedFloat32Array, events: Array) -> void:
+	if _stage != Stage.BATTLE or index < 0 or index >= _arenas.size() \
+			or pack.size() != _arenas[index][2].size() * Battle.PACK:
 		return
-	var pack: PackedFloat32Array = packs[_view]
+	if index != _view:
+		_watch(index)
 	var roster: Array = _arenas[_view][2]
 	for i in roster.size():
 		var fig: Dictionary = _battle_figures.get(roster[i][0], {})
-		if fig.is_empty() or pack.size() < (i + 1) * Battle.PACK:
+		if fig.is_empty():
 			continue
 		var at := i * Battle.PACK
 		fig["to"] = Vector3(pack[at], 0.0, pack[at + 1])
@@ -465,13 +540,54 @@ func _rpc_tick(packs: Array, events: Array) -> void:
 		fig["shield"] = pack[at + 3]
 		fig["mana"] = pack[at + 4]
 		fig["state"] = int(pack[at + 5])
+		var target := int(pack[at + 7])
+		fig["target"] = roster[target][0] if target >= 0 and target < roster.size() else 0
 		var attacks := int(pack[at + 6])
 		if attacks > fig["attacks"]:
 			fig["attacks"] = attacks
-			(fig["node"] as Character).strike()
-	if _view < events.size():
-		for event: Array in events[_view]:
-			_show_event(event)
+			_show_attack(fig, roster[i][2])
+	for event: Array in events:
+		_show_event(event)
+
+
+## Der eigene Kampf ist vorbei: einen anderen ansehen. In der Mitte stehen dann dessen Spieler, die
+## eigene Figur solange am Brett des Spielers, der ihren Platz einnimmt.
+func _watch(index: int) -> void:
+	_view = index
+	_view_side = 1 if _arenas[index][1] == _owner else 0
+	_build_battle_figures()
+	_place_commanders()
+	var near: int = _arenas[index][_view_side]
+	if near != _owner and _commanders.has(near) and _commanders.has(_owner):
+		_commanders[near].position = HOME_SPOT
+		_commanders[_owner].position = _homes[near] + HOME_SPOT
+	_show_rival(_arenas[index][1 - _view_side])
+	_refresh_hud()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_battle_done(index: int, winner: int, running: int) -> void:
+	_running = running
+	if index < 0 or index >= _arenas.size():
+		return
+	for side in 2:
+		var id: int = _arenas[index][side]
+		var commander: Character = (_cpu_commander if _rival == CPU else null) if id == CPU else _commanders.get(id)
+		if commander:
+			commander.anim = "cheer" if winner == side else ("idle" if winner == 2 else "crouch")
+	var mine: int = _arenas[index].slice(0, 2).find(local_id())
+	if mine >= 0:
+		_own_done = true
+		var other := _name_or_cpu(_arenas[index][1 - mine])
+		if winner == mine:
+			_hud.show_banner("Sieg gegen %s! +%d" % [other, WIN_POINTS[_round]], Color(0.5, 1.0, 0.5))
+			Sfx.play("jubel", -8.0, 0.0, self)
+		elif winner == 2:
+			_hud.show_banner("Unentschieden gegen %s" % other, Color(1.0, 0.9, 0.5))
+		else:
+			_hud.show_banner("Niederlage gegen %s" % other, Color(1.0, 0.5, 0.45))
+			Sfx.play("daneben", -8.0, 0.0, self)
+	_refresh_hud()
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -480,21 +596,9 @@ func _rpc_results(results: Array, wins: Dictionary, damage: Dictionary) -> void:
 	_damage = damage
 	for result: Array in results:
 		for side in 2:
-			var id: int = result[side]
-			var commander: Character = _cpu_commander if id == CPU else _commanders.get(id)
-			if commander:
-				commander.anim = "cheer" if result[2] == side else ("idle" if result[2] == 2 else "crouch")
-		if result[0] == local_id() or result[1] == local_id():
-			var mine := 0 if result[0] == local_id() else 1
-			var other: int = result[1 - mine]
-			if result[2] == mine:
-				_hud.show_banner("Sieg gegen %s! +%d" % [_name_or_cpu(other), WIN_POINTS[_round]], Color(0.5, 1.0, 0.5))
-				Sfx.play("jubel", -8.0, 0.0, self)
-			elif result[2] == 2:
-				_hud.show_banner("Unentschieden gegen %s" % _name_or_cpu(other), Color(1.0, 0.9, 0.5))
-			else:
-				_hud.show_banner("Niederlage gegen %s" % _name_or_cpu(other), Color(1.0, 0.5, 0.45))
-				Sfx.play("daneben", -8.0, 0.0, self)
+			if result[side] == _owner and not result[3 + side].is_empty():
+				var best: Array = result[3 + side]
+				_mvp_text = "Held des Kampfs: %s %s mit %d Schaden" % [Rules.def_of(best[0]).display_name, Rules.stars(best[1]), best[2]]
 	_refresh_hud()
 
 
@@ -628,6 +732,28 @@ func _build_board() -> void:
 	bench_tile.size = Vector3(CELL - 0.12, 0.16, CELL - 0.3)
 	for col in Rules.BENCH:
 		_add_box(_bench, bench_tile, Vector3(_bench_x(col), 0.0, BENCH_Z), Color(0.5, 0.34, 0.2), SurfaceMaterial.Kind.WOOD)
+	# Kraftfeld: leuchtende Platte mit Stern, eine je Bretthälfte (steht jede Runde woanders)
+	for side in 2:
+		var glow := BoxMesh.new()
+		glow.size = Vector3(CELL - 0.12, 0.04, CELL - 0.12)
+		var field := MeshInstance3D.new()
+		field.mesh = glow
+		field.material_override = _unshaded(Color(1.0, 0.72, 0.15))
+		field.visible = false
+		add_child(field)
+		if _icons.has(Icons.BOOST):
+			var star := MeshInstance3D.new()
+			var quad := PlaneMesh.new()
+			quad.size = Vector2.ONE * CELL * 0.8
+			star.mesh = quad
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_texture = _icons[Icons.BOOST]
+			star.material_override = mat
+			star.position.y = 0.03
+			field.add_child(star)
+		_boost_tiles.append(field)
 	# Markierung unter der Maus beim Ziehen
 	_cursor = MeshInstance3D.new()
 	var plane := BoxMesh.new()
@@ -747,7 +873,16 @@ func _slot_position(slot: int) -> Vector3:
 	return Vector3(_bench_x(slot), 0.08, BENCH_Z)
 
 
-func _make_figure(parent: Node3D, type: String, star: int) -> Character:
+func _place_boost_tiles(slot: int) -> void:
+	for side in _boost_tiles.size():
+		# die gegnerische Hälfte erst im Kampf: Beim Einkaufen kann man dort nichts hinstellen
+		_boost_tiles[side].visible = Rules.is_board(slot) and (side == 0 or _stage != Stage.SHOP)
+		if Rules.is_board(slot):
+			var pos := Battle.cell_position(Rules.slot_col(slot), Rules.slot_row(slot), side)
+			_boost_tiles[side].position = Vector3(pos.x, 0.05, pos.y)
+
+
+func _make_figure(parent: Node3D, type: String, star: int, giant := false) -> Character:
 	var def := Rules.def_of(type)
 	var character: Character = CharacterScene.instantiate()
 	parent.add_child(character)
@@ -755,8 +890,8 @@ func _make_figure(parent: Node3D, type: String, star: int) -> Character:
 	# Über dem Kopf nur die Sterne (Namen würden sich auf dem kleinen Brett überdecken);
 	# wer wer ist, zeigen Farbe und Ausrüstung, beim Anklicken die Beschreibung.
 	character.set_display_name(Rules.stars(star))
-	character.scale = Vector3.ONE * (0.8 + 0.1 * star)
-	MobaGear.attach(character, type)
+	character.scale = Vector3.ONE * (0.8 + 0.1 * star) * (GIANT_SCALE if giant else 1.0) * (0.85 if type == Rules.Units.ROBOT else 1.0)
+	Gear.attach(character, type)
 	if _icon_mats.has(type):
 		var icon := MeshInstance3D.new()
 		icon.name = "Icon"
@@ -811,6 +946,16 @@ func _refresh_shop_figures() -> void:
 		figure.set_glow(Color(1.0, 0.85, 0.3), 0.6 if uid == _selected else 0.0)
 
 
+## Drei gleiche sind verschmolzen: kurz feiern.
+func _celebrate_merge(unit: Array) -> void:
+	if NetworkManager.is_dedicated_server() or _stage != Stage.SHOP:
+		return
+	var pos := _slot_position(unit[2])
+	Fx.ring(self, pos, 1.1, Color(1.0, 0.8, 0.25), true)
+	Fx.shout(self, pos + Vector3.UP * 2.6, "%s!" % Rules.stars(unit[1]), Color(1.0, 0.8, 0.25))
+	Sfx.play("fund", -8.0, 0.0, self)
+
+
 func _update_drag() -> void:
 	if _cursor == null:
 		return
@@ -839,8 +984,12 @@ func _build_battle_figures() -> void:
 	if NetworkManager.is_dedicated_server() or _view < 0:
 		return
 	_arena.rotation.y = PI if _view_side == 1 else 0.0
+	var hen_sides := [false, false] # hat der Gegner einen Gaukler? Dann Hühner gleich mitbauen
 	for entry: Array in _arenas[_view][2]:
-		var character := _make_figure(_arena, entry[2], entry[3])
+		if entry[2] == "gaukler":
+			hen_sides[1 - entry[1]] = true
+	for entry: Array in _arenas[_view][2]:
+		var character := _make_figure(_arena, entry[2], entry[3], entry[4])
 		character.set_team_color(OWN_TEAM if entry[1] == _view_side else ENEMY_TEAM)
 		var bar := Node3D.new()
 		character.add_child(bar)
@@ -853,7 +1002,13 @@ func _build_battle_figures() -> void:
 		var mana := _bar_piece(bar, 3, Vector3(1.0, 0.05, 0.04), -0.11, BAR_DEPTH_FILL)
 		var shield := _bar_piece(bar, 4, Vector3(1.0, 0.05, 0.04), 0.1, BAR_DEPTH_SHIELD)
 		_battle_figures[entry[0]] = { "node": character, "bar": bar, "hp_bar": hp, "mana_bar": mana, "shield_bar": shield,
-				"to": Vector3.INF, "hp": 1.0, "mana": 0.0, "shield": 0.0, "state": Battle.State.ALIVE, "attacks": 0 }
+				"to": Vector3.INF, "hp": 1.0, "mana": 0.0, "shield": 0.0, "state": Battle.State.ALIVE, "attacks": 0,
+				"target": 0, "hen": null, "gone": false }
+		if hen_sides[entry[1]]:
+			var hen := Gear.make_hen()
+			hen.visible = false
+			character.add_child(hen)
+			_battle_figures[entry[0]]["hen"] = hen
 	_refresh_shop_figures()
 
 
@@ -874,20 +1029,32 @@ func _update_battle_figures(delta: float) -> void:
 		var fig: Dictionary = _battle_figures[uid]
 		var node: Character = fig["node"]
 		var to: Vector3 = fig["to"]
-		if fig["state"] == Battle.State.DEAD:
+		if fig["state"] in [Battle.State.DEAD, Battle.State.WAITING]:
 			if node.visible:
 				node.visible = false
-				node.burst(_arena, 3.0)
+				if fig["state"] == Battle.State.DEAD:
+					node.burst(_arena, 3.0)
+			fig["gone"] = true
 			continue
 		if to.is_finite():
-			if not node.position.is_finite() or node.position == Vector3.ZERO:
+			if fig["gone"] or node.position == Vector3.ZERO: # neu da (Beginn, frisch gebauter Roboter)
+				fig["gone"] = false
+				node.visible = true
 				node.position = to
 			var move := to - node.position
 			var walking := move.length() > 0.05
-			if walking:
-				node.rotation.y = atan2(-move.x, -move.z)
+			var facing := move
+			if not walking and _battle_figures.has(fig["target"]):
+				facing = _battle_figures[fig["target"]]["node"].position - node.position
+			if facing.length() > 0.05:
+				node.rotation.y = lerp_angle(node.rotation.y, atan2(-facing.x, -facing.z), minf(1.0, delta * 14.0))
 			node.position = node.position.lerp(to, minf(1.0, delta * 10.0))
 			node.anim = "crouch" if fig["state"] == Battle.State.STUNNED else ("run" if walking else "idle")
+		if fig["hen"]:
+			var is_hen: bool = fig["state"] == Battle.State.HEN
+			(fig["hen"] as Node3D).visible = is_hen
+			(fig["hen"] as Node3D).position.y = absf(sin(_time_left * 9.0)) * 0.25 if is_hen else 0.0
+			node.get_node("Model").visible = not is_hen
 		# Balken immer zur Kamera
 		var bar: Node3D = fig["bar"]
 		bar.global_basis = Basis.from_scale(Vector3(1.3, 1.0, 1.0))
@@ -899,36 +1066,75 @@ func _update_battle_figures(delta: float) -> void:
 		(fig["shield_bar"] as Node3D).scale.x = maxf(0.001, fig["shield"])
 
 
-## Effekt einer Fähigkeit: ein Ring in ihrer Farbe, der kurz aufleuchtet.
+## Angriff: Hieb und bei Fernkämpfern ein kleines Geschoss zum Ziel.
+func _show_attack(fig: Dictionary, type: String) -> void:
+	var node: Character = fig["node"]
+	node.strike()
+	if NetworkManager.is_dedicated_server() or Rules.is_melee(type) or not _battle_figures.has(fig["target"]):
+		return
+	var target: Node3D = _battle_figures[fig["target"]]["node"]
+	Fx.projectile(_arena, node.position + Vector3.UP * 1.3, target.position + Vector3.UP * 1.0, Rules.def_of(type).color)
+
+
+## Effekte zu den Ereignissen des Kampfs (Battle.take_events): Ring, Blitz, Angelschnur, Knall … und bei
+## Fähigkeiten ihr Name über der Figur.
 func _show_event(event: Array) -> void:
 	if NetworkManager.is_dedicated_server():
 		return
-	if event[0] == "fall":
-		Sfx.play("faellt", -16.0, 0.1, self)
-		return
-	var ring := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = maxf(0.4, event[4])
-	mesh.bottom_radius = mesh.top_radius
-	mesh.height = 0.06
-	mesh.radial_segments = 24
-	ring.mesh = mesh
+	var pos := Vector3(event[2], 0.0, event[3])
+	var radius: float = event[4]
 	var color: Color = event[5]
-	ring.material_override = _unshaded(Color(color.r * 1.6, color.g * 1.6, color.b * 1.6))
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_arena.add_child(ring)
-	ring.position = Vector3(event[2], 0.12, event[3])
-	var tween := ring.create_tween()
-	tween.tween_property(ring, "scale", Vector3(0.2, 1.0, 0.2), 0.6).from(Vector3(1.1, 1.0, 1.1))
-	tween.tween_callback(ring.queue_free)
-	Sfx.play("zischen", -14.0, 0.15, self)
+	var caster: Dictionary = _battle_figures.get(event[1], {})
+	match event[0]:
+		"fall":
+			Sfx.play("faellt", -16.0, 0.1, self)
+			return
+		"slip":
+			Fx.ring(_arena, pos, radius, color, true)
+			Fx.shout(_arena, pos + Vector3.UP * 2.0, "Ausgerutscht!", color)
+			Sfx.play("rempler", -12.0, 0.1, self)
+			return
+		"cannon":
+			Fx.confetti(_arena, pos, radius)
+			Sfx.play("explosion", -18.0, 0.1, self)
+			return
+		"revive":
+			Fx.ring(_arena, pos, radius, color, true)
+			Fx.shout(_arena, pos + Vector3.UP * 2.4, "Steht wieder auf!", color)
+			Sfx.play("item", -10.0, 0.0, self)
+			return
+		"boom":
+			Fx.ring(_arena, pos, radius, color, true)
+			Sfx.play("explosion", -14.0, 0.15, self)
+		"chain":
+			var points := PackedVector3Array()
+			for point: Vector2 in event[6]:
+				points.append(Vector3(point.x, 1.3, point.y))
+			Fx.beam(_arena, points, color, 0.14)
+			Sfx.play("laser", -16.0, 0.15, self)
+		"hook":
+			Fx.beam(_arena, PackedVector3Array([Vector3(event[6][0].x, 1.4, event[6][0].y), Vector3(event[6][1].x, 0.9, event[6][1].y)]), color, 0.08, 0.5)
+			Fx.ring(_arena, pos, radius, color)
+			Sfx.play("kurbel", -14.0, 0.1, self)
+		"build":
+			Fx.ring(_arena, pos, radius, color, true)
+			Sfx.play("kammer_zu", -10.0, 0.1, self)
+		"hen":
+			Fx.ring(_arena, pos, radius, color, true)
+			Sfx.play("verwandeln", -10.0, 0.1, self)
+		_:
+			Fx.ring(_arena, pos, radius, color)
+			Sfx.play("zischen", -14.0, 0.15, self)
+	if not caster.is_empty():
+		var type := ""
+		for entry: Array in _arenas[_view][2]:
+			if entry[0] == event[1]:
+				type = entry[2]
+		Fx.shout(_arena, (caster["node"] as Node3D).position + Vector3.UP * 3.4, Rules.signature(type).name + "!", color)
 
 
 func _unshaded(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = color
-	return mat
+	return Fx.unshaded(color)
 
 
 func _add_box(parent: Node3D, mesh: BoxMesh, pos: Vector3, color: Color, kind: SurfaceMaterial.Kind) -> MeshInstance3D:
@@ -946,7 +1152,8 @@ func _update_title() -> void:
 	var what := ""
 	match _stage:
 		Stage.SHOP: what = "Einkaufen und aufstellen · %d s" % ceili(_time_left)
-		Stage.BATTLE: what = "%s · %d s" % [_battle_text(), ceili(_time_left)]
+		Stage.BATTLE: what = "%s · %s" % [_battle_text(),
+				"%d s" % ceili(_time_left) if Battle.TIME_LIMIT - _time_left < Battle.RAGE_FROM else "Endspurt!"]
 		Stage.RESULT: what = "Ergebnis"
 		Stage.OVER: what = "Ende"
 		_: what = "Gleich geht's los"
@@ -957,9 +1164,12 @@ func _update_title() -> void:
 func _battle_text() -> String:
 	if _rival == NO_RIVAL:
 		return "Kampf!"
-	if is_participant():
+	var near := _owner
+	if _view >= 0 and _view < _arenas.size() and _arenas[_view][1 - _view_side] == _rival:
+		near = _arenas[_view][_view_side]
+	if is_participant() and near == _owner:
 		return "Kampf gegen %s" % _name_or_cpu(_rival)
-	return "%s gegen %s" % [_name_or_cpu(_owner), _name_or_cpu(_rival)]
+	return "%s gegen %s" % [_name_or_cpu(near), _name_or_cpu(_rival)]
 
 
 func _refresh_hud() -> void:
@@ -975,7 +1185,10 @@ func _refresh_hud() -> void:
 	var sell := 0
 	if units.has(_selected):
 		sell = Rules.sell_value(units[_selected][0], units[_selected][1])
-	_hud.set_shop(_my.get("shop", []), gold, _can_shop(), sell > 0, sell, is_ready)
+	_hud.set_shop(_my.get("shop", []), gold, _can_shop(), sell > 0, sell, is_ready, _single_stars(units))
+	_hud.set_bands(Rules.bands_on_board(units))
+	_hud.set_perks(_my.get("perks", []))
+	_hud.set_offer(_my.get("offer", []) if _can_shop() else [])
 	_hud.set_info(_info_text(units))
 	var entries: Array = []
 	for id in players:
@@ -986,19 +1199,48 @@ func _refresh_hud() -> void:
 	_hud.set_scores(entries)
 
 
+## Wie viele Helden mit einem Stern man von jedem Typ hat.
+func _single_stars(units: Dictionary) -> Dictionary:
+	var have := {}
+	for unit: Array in units.values():
+		if unit[1] == 1:
+			have[unit[0]] = have.get(unit[0], 0) + 1
+	return have
+
+
 func _info_text(units: Dictionary) -> String:
+	if _stage == Stage.BATTLE and _view >= 0 and _view < _arenas.size():
+		if _own_done and _running > 0:
+			return "Dein Kampf ist vorbei, %s." % ("ein anderer läuft noch" if _running == 1 else "%d andere laufen noch" % _running)
+		return _rival_text()
 	if not is_participant():
 		return "Du schaust zu."
+	if _stage == Stage.RESULT:
+		return _mvp_text
 	if _stage != Stage.SHOP:
 		return ""
 	if units.has(_selected):
-		var unit: Array = units[_selected]
-		var def := Rules.def_of(unit[0])
-		return "%s %s (%s): %s Mit voller Mana: %s" % [def.display_name, Rules.stars(unit[1]), def.role,
-				def.description, Rules.SIGNATURE_TEXT[unit[0]]]
+		return TaktikHud._unit_text(units[_selected][0], units[_selected][1])
 	if units.is_empty():
-		return "Kauf Helden im Laden. Drei gleiche verschmelzen zu einem stärkeren."
-	return "Helden mit der Maus von der Bank aufs Brett ziehen. Anklicken zum Auswählen und Verkaufen."
+		return "Kauf Helden im Laden. Drei gleiche verschmelzen zu einem stärkeren. Verschiedene aus einer Bande (links) geben allen einen Bonus."
+	return "Zieh Helden mit der Maus von der Bank aufs Brett, freie Plätze füllen sich sonst von selbst. Auf dem Feld mit dem Stern ist er 30 % stärker."
+
+
+## Was der Gegner im gezeigten Kampf mitbringt: aktive Banden und Fundstücke.
+func _rival_text() -> String:
+	var side := 1 - _view_side
+	var types: Array = []
+	for entry: Array in _arenas[_view][2]:
+		if entry[1] == side:
+			types.append(entry[2])
+	var parts := PackedStringArray()
+	var counts := Rules.Units.band_counts(types)
+	for band: String in counts:
+		if counts[band] >= 2:
+			parts.append("%s %d/3" % [Rules.Units.BAND_NAMES[band], counts[band]])
+	for perk: String in _arenas[_view][3 + side]:
+		parts.append(Rules.Perks.title(perk))
+	return "" if parts.is_empty() else "%s hat: %s" % [_name_or_cpu(_rival), " · ".join(parts)]
 
 
 # --- Testbots (--bot) ------------------------------------------------------------------
@@ -1009,39 +1251,10 @@ func _bot_tick(delta: float) -> void:
 	_bot_timer -= delta
 	if _bot_timer > 0.0:
 		return
-	_bot_timer = BotLevel.reaction(randf_range(0.5, 1.1))
-	var me := local_id()
-	var scratch := Rules.new([me], 0)
-	scratch.round_index = _round
-	scratch.players[me].units = _my.get("units", {}).duplicate(true)
-	var gold: int = _my.get("gold", 0)
-	# 1. Freie Brettplätze mit Helden von der Bank füllen
-	if scratch.board_count(me) < _my.get("limit", 0):
-		for slot in Rules.BENCH:
-			var uid := scratch.unit_at(me, slot)
-			if uid != 0:
-				var target := scratch.free_board_slot(me, Rules.is_melee(scratch.players[me].units[uid][0]))
-				if target >= 0:
-					_request(&"_rpc_move", uid, target)
-					return
-	# 2. Kaufen: am liebsten, was er schon hat (für Sterne), sonst was er sich leisten kann
-	var shop: Array = _my.get("shop", [])
-	var best := -1
-	for i in shop.size():
-		var type: String = shop[i]
-		if type == "" or Rules.COSTS[type] > gold:
-			continue
-		if scratch.free_bench_slot(me) < 0 and scratch.count_of(me, type, 1) < 2:
-			continue
-		if best < 0 or scratch.count_of(me, type, 1) > scratch.count_of(me, shop[best], 1) or randf() < 0.3:
-			best = i
-	if best >= 0:
-		# Ein Fehlgriff heißt nur „diesmal gezögert“: Sonst drückte der Bot gleich „Bereit“ und ging mit
-		# vollem Geldbeutel und leerem Brett in den Kampf (lauf_mongo_taktik, „jeder Bot stellt Helden auf“).
-		if BotLevel.hits(0.9):
-			_request(&"_rpc_buy", best)
+	_bot_timer = BotLevel.reaction(randf_range(0.4, 0.9))
+	var action := Bot.next(_my, _round, _bot_rng)
+	# Ein Fehlgriff heißt nur „diesmal gezögert“ (nie gleich „Bereit“): Sonst ging der Bot mit vollem
+	# Geldbeutel und leerem Brett in den Kampf (lauf_mongo_taktik, „jeder Bot stellt Helden auf“).
+	if action[0] == &"_rpc_buy" and not BotLevel.hits(0.9):
 		return
-	if gold >= 3 and randf() < 0.5:
-		_request(&"_rpc_reroll")
-		return
-	_request(&"_rpc_ready")
+	_request.callv(action)
