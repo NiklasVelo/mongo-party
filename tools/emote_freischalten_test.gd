@@ -181,8 +181,8 @@ func _test_progress_wheel() -> void:
 ## Die Belegung liegt im Cache je Konto (und im Konto selbst, siehe test_emotes.py) und kommt nach dem
 ## Neustart wieder; ein Stand vom Dienst überschreibt eine noch nicht gespeicherte Änderung nicht.
 func _test_cache() -> void:
-	var number_before := Account.account_number
-	Account.account_number = "0000000000009934"
+	var id_before := Account.player_id
+	Account.player_id = "00000000000099ab"
 	CosmeticProgress._persistent = true
 	CosmeticProgress._data = CosmeticStats.start_progress()
 	var start := _start_emotes()
@@ -200,7 +200,7 @@ func _test_cache() -> void:
 	_check(CosmeticProgress.get_emote_wheel()[0] == start[0] and CosmeticProgress.get_emote_wheel()[1] == "", "Rad vom Dienst nicht übernommen")
 	DirAccess.remove_absolute(CosmeticProgress._path())
 	CosmeticProgress._persistent = false
-	Account.account_number = number_before
+	Account.player_id = id_before
 	CosmeticProgress._data = CosmeticStats.start_progress()
 
 

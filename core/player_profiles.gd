@@ -21,7 +21,7 @@ signal server_info_changed
 signal service_replied(path: String, data: Dictionary)
 
 var _last_phase := -1
-## Kontonummer -> gezählte Runden der laufenden Partie. Ganz ohne zählt auch die Partie nicht.
+## Spieler-ID -> gezählte Runden der laufenden Partie. Ganz ohne zählt auch die Partie nicht.
 var _match_rounds: Dictionary = {}
 ## Beginn der laufenden Runde (Time.get_ticks_msec), -1 = keine. Spielzeit für den Battle Pass.
 var _round_started := -1

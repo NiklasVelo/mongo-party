@@ -15,6 +15,13 @@ FAIL_FREE_IP = 30              # je IP über alle Konten
 BASE_DELAY = 2
 MAX_DELAY = 15 * 60
 FAIL_FORGET = 24 * 3600        # Zähler verfällt nach einem Tag ohne Fehlversuch
+# Wiederherstellung (Code statt Passwort): strenger, Wartezeit bis 1 h, dazu je Konto über alle IPs eine
+# Pause nach REC_ACCOUNT_MAX Fehlversuchen in 24 h. Der Login mit Passwort bleibt dabei möglich.
+REC_FREE_USER = 3              # je IP + Benutzername
+REC_FREE_IP = 10               # je IP
+REC_MAX_DELAY = 3600
+REC_ACCOUNT_MAX = 20
+REC_ACCOUNT_PAUSE = 24 * 3600
 
 
 def check_register(conn: sqlite3.Connection, ip: str) -> None:
@@ -31,32 +38,38 @@ def log_register(conn: sqlite3.Connection, ip: str) -> None:
     conn.execute("INSERT INTO register_log (ip, created_at) VALUES (?, ?)", (ip, db.now()))
 
 
-def _keys(ip: str, number: str) -> list[tuple[str, int]]:
-    return [(f"ip:{ip}|acct:{number}", FAIL_FREE_ACCOUNT), (f"ip:{ip}", FAIL_FREE_IP)]
+def _keys(ip: str, who: str) -> list[tuple[str, int, int]]:
+    """who: "user:<Benutzername klein>" oder (Phase A) "acct:<Nummer>"."""
+    return [(f"ip:{ip}|{who}", FAIL_FREE_ACCOUNT, MAX_DELAY), (f"ip:{ip}", FAIL_FREE_IP, MAX_DELAY)]
 
 
-def _delay(count: int, free: int) -> int:
+def _rec_keys(ip: str, who: str) -> list[tuple[str, int, int]]:
+    """who: "user:<key>" oder "code" (Wiederherstellung ohne Benutzernamen)."""
+    return [(f"rec:ip:{ip}|{who}", REC_FREE_USER, REC_MAX_DELAY), (f"rec:ip:{ip}", REC_FREE_IP, REC_MAX_DELAY)]
+
+
+def _delay(count: int, free: int, max_delay: int = MAX_DELAY) -> int:
     if count < free:
         return 0
-    return min(MAX_DELAY, BASE_DELAY * 2 ** (count - free))
+    return min(max_delay, BASE_DELAY * 2 ** (count - free))
 
 
-def check_login(conn: sqlite3.Connection, ip: str, number: str) -> None:
+def _check(conn: sqlite3.Connection, keys: list[tuple[str, int, int]]) -> None:
     """Wirft 429 mit Retry-After, wenn seit dem letzten Fehlversuch noch nicht lange genug gewartet wurde."""
     t = db.now()
     wait = 0
-    for key, free in _keys(ip, number):
+    for key, free, max_delay in keys:
         row = conn.execute("SELECT count, last_at FROM login_fail WHERE key = ?", (key,)).fetchone()
         if not row or t - row["last_at"] > FAIL_FORGET:
             continue
-        wait = max(wait, row["last_at"] + _delay(row["count"], free) - t)
+        wait = max(wait, row["last_at"] + _delay(row["count"], free, max_delay) - t)
     if wait > 0:
         raise ApiError(429, "slow_down", f"Zu viele Fehlversuche. Bitte {wait} s warten.", {"Retry-After": str(wait)})
 
 
-def login_failed(conn: sqlite3.Connection, ip: str, number: str) -> None:
+def _count(conn: sqlite3.Connection, keys: list[str]) -> None:
     t = db.now()
-    for key, _ in _keys(ip, number):
+    for key in keys:
         conn.execute(
             "INSERT INTO login_fail (key, count, last_at) VALUES (?, 1, ?) "
             "ON CONFLICT(key) DO UPDATE SET count = CASE WHEN ? - last_at > ? THEN 1 ELSE count + 1 END, last_at = ?",
@@ -64,8 +77,38 @@ def login_failed(conn: sqlite3.Connection, ip: str, number: str) -> None:
         )
 
 
-def login_ok(conn: sqlite3.Connection, ip: str, number: str) -> None:
-    conn.execute("DELETE FROM login_fail WHERE key = ?", (f"ip:{ip}|acct:{number}",))
+def check_login(conn: sqlite3.Connection, ip: str, who: str) -> None:
+    _check(conn, _keys(ip, who))
+
+
+def login_failed(conn: sqlite3.Connection, ip: str, who: str) -> None:
+    _count(conn, [k for k, _, _ in _keys(ip, who)])
+
+
+def login_ok(conn: sqlite3.Connection, ip: str, who: str) -> None:
+    conn.execute("DELETE FROM login_fail WHERE key = ?", (f"ip:{ip}|{who}",))
+
+
+def check_recover(conn: sqlite3.Connection, ip: str, who: str, account_id: int | None) -> None:
+    _check(conn, _rec_keys(ip, who))
+    if account_id is None:
+        return
+    row = conn.execute("SELECT count, last_at FROM login_fail WHERE key = ?", (f"rec:acct:{account_id}",)).fetchone()
+    if row and row["count"] >= REC_ACCOUNT_MAX and db.now() - row["last_at"] < REC_ACCOUNT_PAUSE:
+        wait = row["last_at"] + REC_ACCOUNT_PAUSE - db.now()
+        raise ApiError(429, "recover_paused", "Für dieses Konto gab es zu viele falsche Codes. Die Wiederherstellung "
+                       "ist für einen Tag pausiert; mit dem Passwort anmelden geht weiter.", {"Retry-After": str(wait)})
+
+
+def recover_failed(conn: sqlite3.Connection, ip: str, who: str, account_id: int | None) -> None:
+    keys = [k for k, _, _ in _rec_keys(ip, who)]
+    if account_id is not None:
+        keys.append(f"rec:acct:{account_id}")
+    _count(conn, keys)
+
+
+def recover_ok(conn: sqlite3.Connection, ip: str, who: str, account_id: int) -> None:
+    conn.execute("DELETE FROM login_fail WHERE key IN (?, ?)", (f"rec:ip:{ip}|{who}", f"rec:acct:{account_id}"))
 
 
 def cleanup(conn: sqlite3.Connection) -> None:

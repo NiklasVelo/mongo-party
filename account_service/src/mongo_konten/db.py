@@ -37,6 +37,8 @@ def migrate(path: Path) -> int:
             # executescript schließt eine offene Transaktion selbst; deshalb alles in einem Skript.
             conn.executescript(f"BEGIN;\n{file.read_text()}\nPRAGMA user_version = {number};\nCOMMIT;")
             version = number
+        from . import backfill  # erst hier: backfill braucht security/config, die db nicht kennen müssen
+        backfill.run(conn, path)
         return version
     finally:
         conn.close()

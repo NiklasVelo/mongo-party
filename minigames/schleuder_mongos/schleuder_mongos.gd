@@ -554,9 +554,15 @@ func _send_states(full: bool) -> void:
 		return
 	if full:
 		_apply_states(keys, values) # auch der Server merkt sich den geschickten Stand (für die Prüfsumme)
-		rpc_clients(&"_rpc_states_full", _stage, keys, values)
-	else:
-		rpc_clients(&"_rpc_states", _stage, keys, values)
+	# Die Bauwerke setzen sich schon im Ladescreen: nur an Clients, die das Minispiel geladen haben (sonst
+	# „Node not found“ dort). Wer später fertig ist, bekommt mit dem nächsten vollen Stand alles.
+	for peer in GameManager.get_viewers():
+		if not GameManager.has_loaded(peer) or not NetworkManager.is_peer_connected(peer):
+			continue
+		if full:
+			_rpc_states_full.rpc_id(peer, _stage, keys, values)
+		else:
+			_rpc_states.rpc_id(peer, _stage, keys, values)
 
 
 static func _same(a: Vector3, b: Vector3) -> bool:

@@ -12,6 +12,7 @@ SESSION_SECONDS = SESSION_DAYS * 86400
 EXTEND_AFTER = 86400                      # Ablauf höchstens einmal am Tag nach hinten schieben
 NAME_COOLDOWN = 7 * 86400
 NUMBER_TRIES = 20
+USERNAME_HOLD = 30 * 86400                # Benutzername eines gelöschten Kontos erst danach wieder frei
 
 
 def _name_or_raise(raw: str) -> tuple[str, str]:
@@ -33,10 +34,57 @@ def _name_taken(conn: sqlite3.Connection, key: str, except_id: int | None = None
     return row is not None and row["id"] != except_id
 
 
-def create(conn: sqlite3.Connection, display_name: str, password: str) -> sqlite3.Row:
-    """Neues Konto mit frischer Kontonummer. Aufrufer hält die Transaktion."""
+def _username_or_raise(raw: str, admin: bool = False) -> tuple[str, str]:
+    name = raw.strip()
+    problem = security.username_problem(name, admin)
+    if problem:
+        raise ApiError(422, "bad_username", problem)
+    return name, security.username_key(name)
+
+
+def _free_old_usernames(conn: sqlite3.Connection) -> None:
+    """Benutzernamen gelöschter Konten nach der Haltefrist freigeben."""
+    conn.execute("UPDATE accounts SET username_key = NULL WHERE status = 'deleted' AND username_key IS NOT NULL "
+                 "AND username_freed_at <= ?", (db.now(),))
+
+
+def username_taken(conn: sqlite3.Connection, key: str, except_id: int | None = None, reservations: bool = True) -> bool:
+    """Vergeben (auch: gelöschtes Konto in der Haltefrist) oder, in Phase A, für ein Altkonto reserviert."""
+    _free_old_usernames(conn)
+    row = conn.execute("SELECT id FROM accounts WHERE username_key = ?", (key,)).fetchone()
+    if row is not None and row["id"] != except_id:
+        return True
+    if reservations:
+        row = conn.execute("SELECT id FROM accounts WHERE username_reserved_key = ?", (key,)).fetchone()
+        return row is not None and row["id"] != except_id
+    return False
+
+
+def _store_recovery(conn: sqlite3.Connection, account_id: int, code: str, has_username: bool, pepper: bytes) -> None:
+    """Code (normalisiert) als Hash speichern; Suchschlüssel nur, solange kein Benutzername gewählt ist."""
+    lookup = None if has_username else security.recovery_lookup(pepper, code)
+    conn.execute("UPDATE accounts SET recovery_hash = ?, recovery_lookup = ?, recovery_set_at = ? WHERE id = ?",
+                 (security.hash_password(code), lookup, db.now(), account_id))
+
+
+def _new_player_id(conn: sqlite3.Connection) -> str:
+    while True:
+        pid = security.new_player_id()
+        if not conn.execute("SELECT 1 FROM accounts WHERE player_id = ?", (pid,)).fetchone():
+            return pid
+
+
+def create(conn: sqlite3.Connection, display_name: str, password: str, username: str | None = None,
+           pepper: bytes = b"", reservations: bool = True) -> tuple[sqlite3.Row, str]:
+    """Neues Konto. Liefert (Konto, Wiederherstellungscode im Klartext, nur dieses eine Mal).
+    Ohne Benutzernamen (3.0-Spiele, nur Phase A) ist der Code die Kontonummer. Aufrufer hält die Transaktion."""
     name, key = _name_or_raise(display_name)
+    user = ukey = None
+    if username is not None:
+        user, ukey = _username_or_raise(username)
     _password_or_raise(password)
+    if ukey is not None and username_taken(conn, ukey, reservations=reservations):
+        raise ApiError(409, "username_taken", "Dieser Benutzername ist schon vergeben.")
     if _name_taken(conn, key):
         raise ApiError(409, "name_taken", "Dieser Name ist schon vergeben.")
     pw_hash = security.hash_password(password)
@@ -45,11 +93,14 @@ def create(conn: sqlite3.Connection, display_name: str, password: str) -> sqlite
         if conn.execute("SELECT 1 FROM accounts WHERE number = ?", (number,)).fetchone():
             continue
         cur = conn.execute(
-            "INSERT INTO accounts (number, pw_hash, display_name, name_key, created_at) VALUES (?, ?, ?, ?, ?)",
-            (number, pw_hash, name, key, db.now()),
+            "INSERT INTO accounts (number, pw_hash, display_name, name_key, created_at, username, username_key, player_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (number, pw_hash, name, key, db.now(), user, ukey, _new_player_id(conn)),
         )
+        code = security.new_recovery_code() if user is not None else number
+        _store_recovery(conn, cur.lastrowid, code, user is not None, pepper)
         db.audit(conn, f"account:{cur.lastrowid}", "register")
-        return by_id(conn, cur.lastrowid)
+        return by_id(conn, cur.lastrowid), code
     raise ApiError(500, "no_number", "Konnte keine Kontonummer erzeugen. Bitte noch einmal versuchen.")
 
 
@@ -59,6 +110,42 @@ def by_id(conn: sqlite3.Connection, account_id: int) -> sqlite3.Row | None:
 
 def by_number(conn: sqlite3.Connection, number: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM accounts WHERE number = ?", (number,)).fetchone()
+
+
+def by_username(conn: sqlite3.Connection, raw: str) -> sqlite3.Row | None:
+    """Nur Konten, die den Namen wirklich tragen (nicht gelöschte in der Haltefrist)."""
+    return conn.execute("SELECT * FROM accounts WHERE username_key = ? AND status != 'deleted'",
+                        (security.username_key(raw),)).fetchone()
+
+
+def by_player_id(conn: sqlite3.Connection, pid: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM accounts WHERE player_id = ?", (pid.strip().lower(),)).fetchone()
+
+
+def by_ident(conn: sqlite3.Connection, ident: str, allow_number: bool) -> sqlite3.Row | None:
+    """Kennung von Spielservern: Spieler-ID; in Phase A hilfsweise noch die alte Kontonummer
+    (3.0-Server, die vor dem Dienst-Update eingelöste Spieler führen)."""
+    if not ident:
+        return None
+    account = by_player_id(conn, ident)
+    if account is None and allow_number:
+        number = security.normalize_number(ident)
+        account = by_number(conn, number) if number else None
+    return account
+
+
+def by_admin_ident(conn: sqlite3.Connection, ident: str) -> sqlite3.Row | None:
+    """Admin: Spieler-ID, Benutzername oder Kontonummer."""
+    ident = ident.strip()
+    if not ident:
+        return None
+    account = by_player_id(conn, ident)
+    if account is None:
+        number = security.normalize_number(ident)
+        account = by_number(conn, number) if number else None
+    if account is None:
+        account = conn.execute("SELECT * FROM accounts WHERE username_key = ?", (security.username_key(ident),)).fetchone()
+    return account
 
 
 def new_session(conn: sqlite3.Connection, account_id: int, device: str = "") -> tuple[str, int]:
@@ -90,9 +177,8 @@ def end_sessions(conn: sqlite3.Connection, account_id: int, keep_session_id: int
     conn.execute("DELETE FROM sessions WHERE account_id = ? AND id IS NOT ?", (account_id, keep_session_id))
 
 
-def login(conn: sqlite3.Connection, number: str, password: str) -> sqlite3.Row | None:
-    """Konto bei richtigem Passwort, sonst None (gleiche Antwort für unbekannte Nummer)."""
-    account = by_number(conn, number)
+def login(conn: sqlite3.Connection, account: sqlite3.Row | None, password: str) -> sqlite3.Row | None:
+    """Konto bei richtigem Passwort, sonst None (gleiche Antwort und Zeit für unbekannte Konten)."""
     pw_hash = account["pw_hash"] if account is not None and account["status"] == "active" else None
     if not security.verify_password(pw_hash, password):
         return None
@@ -126,30 +212,114 @@ def rename(conn: sqlite3.Connection, account: sqlite3.Row, raw: str, by_admin: b
 
 
 def delete(conn: sqlite3.Connection, account: sqlite3.Row) -> None:
-    """Endgültig: Zugang, Name und Sitzungen weg; die Nummer bleibt als Grabstein (nie neu vergeben)."""
+    """Endgültig: Zugang, Name, Code und Sitzungen weg; die Nummer bleibt als Grabstein (nie neu vergeben).
+    Der Benutzername bleibt USERNAME_HOLD lang belegt, damit ihn niemand gleich übernimmt."""
     conn.execute(
-        "UPDATE accounts SET pw_hash = NULL, display_name = NULL, name_key = NULL, status = 'deleted' WHERE id = ?",
-        (account["id"],),
+        "UPDATE accounts SET pw_hash = NULL, display_name = NULL, name_key = NULL, status = 'deleted', "
+        "recovery_hash = NULL, recovery_lookup = NULL, username_reserved_key = NULL, username_freed_at = ? WHERE id = ?",
+        (db.now() + USERNAME_HOLD, account["id"]),
     )
     end_sessions(conn, account["id"])
     conn.execute("DELETE FROM progress WHERE account_id = ?", (account["id"],))
     db.audit(conn, f"account:{account['id']}", "delete")
 
 
+# --- Benutzername und Wiederherstellung ------------------------------------------------------
+
+def set_username(conn: sqlite3.Connection, account: sqlite3.Row, raw: str, reservations: bool = True,
+                 by_admin: bool = False) -> str:
+    """Spieler: genau einmal (Altkonten). Admin: jederzeit, auch reservierte Namen."""
+    if account["username"] is not None and not by_admin:
+        raise ApiError(409, "username_set", "Du hast schon einen Benutzernamen. Ändern kann ihn nur der Admin.")
+    name, key = _username_or_raise(raw, admin=by_admin)
+    if username_taken(conn, key, account["id"], reservations=reservations and not by_admin):
+        raise ApiError(409, "username_taken", "Dieser Benutzername ist schon vergeben.")
+    # Eigene Reservierung gibt es danach nicht mehr; die Suchspalte braucht es mit Benutzernamen nicht.
+    conn.execute("UPDATE accounts SET username = ?, username_key = ?, username_reserved_key = NULL, "
+                 "recovery_lookup = NULL WHERE id = ?", (name, key, account["id"]))
+    if by_admin:
+        conn.execute("UPDATE accounts SET username_reserved_key = NULL WHERE username_reserved_key = ? AND id != ?",
+                     (key, account["id"]))
+    db.audit(conn, "admin" if by_admin else f"account:{account['id']}", "username", account["player_id"] or "")
+    return name
+
+
+def suggest_username(conn: sqlite3.Connection, account: sqlite3.Row, reservations: bool = True) -> str:
+    """Freier Benutzername aus dem Anzeigenamen (für das Pflichtfenster der Altkonten)."""
+    if account["username"] is not None:
+        return account["username"]
+    reserved = account["username_reserved_key"]
+    if reserved and security.username_key(account["display_name"] or "") == reserved:
+        return account["display_name"]
+    base = security.username_from_display(account["display_name"] or "")
+    if len(base) < security.USERNAME_MIN or base.isdigit() or security.username_problem(base) is not None:
+        base = ("Spieler_" + base)[:security.USERNAME_MAX].rstrip("_.-") if base else "Spieler"
+    for n in range(1, 10000):
+        suffix = "" if n == 1 else str(n)
+        candidate = base[:security.USERNAME_MAX - len(suffix)].rstrip("_.-") + suffix
+        if (security.username_problem(candidate) is None
+                and not username_taken(conn, security.username_key(candidate), account["id"], reservations)):
+            return candidate
+    return ""
+
+
+def new_recovery_code(conn: sqlite3.Connection, account: sqlite3.Row, pepper: bytes, actor: str = "") -> str:
+    """Neuen Code erzeugen; der alte ist sofort ungültig. Liefert den Klartext (nur dieses eine Mal)."""
+    code = security.new_recovery_code()
+    _store_recovery(conn, account["id"], code, account["username"] is not None, pepper)
+    db.audit(conn, actor or f"account:{account['id']}", "recovery_code")
+    return code
+
+
+def recovery_account(conn: sqlite3.Connection, username: str, code: str, pepper: bytes) -> sqlite3.Row | None:
+    """Konto zu Benutzername + Code. Ohne Benutzernamen: Code allein, aber nur für Konten, die noch
+    keinen Benutzernamen haben (Suchspalte). Gleiche Antwortzeit für unbekannte Konten."""
+    normalized = security.normalize_code(code)
+    if username.strip():
+        account = by_username(conn, username)
+    elif normalized:
+        account = conn.execute("SELECT * FROM accounts WHERE recovery_lookup = ? AND username IS NULL",
+                               (security.recovery_lookup(pepper, normalized),)).fetchone()
+    else:
+        account = None
+    usable = account is not None and account["status"] == "active"
+    if not security.verify_password(account["recovery_hash"] if usable else None, normalized or code):
+        return None
+    return account
+
+
+def recover(conn: sqlite3.Connection, account: sqlite3.Row, new_password: str, pepper: bytes) -> str:
+    """Passwort per Code neu setzen: alle Sitzungen enden, neuer Code (Klartext zurück, alter ungültig)."""
+    _password_or_raise(new_password)
+    conn.execute("UPDATE accounts SET pw_hash = ?, must_change_pw = 0 WHERE id = ?",
+                 (security.hash_password(new_password), account["id"]))
+    end_sessions(conn, account["id"])
+    db.audit(conn, f"account:{account['id']}", "recover")
+    return new_recovery_code(conn, account, pepper)
+
+
 def admin_reset_password(conn: sqlite3.Connection, account: sqlite3.Row) -> str:
     temp = "-".join(secrets.token_hex(2) for _ in range(3))  # z. B. 3f9a-0c1e-77d2
     conn.execute("UPDATE accounts SET pw_hash = ?, must_change_pw = 1 WHERE id = ?", (security.hash_password(temp), account["id"]))
     end_sessions(conn, account["id"])
-    db.audit(conn, "admin", "password_reset", account["number"])
+    db.audit(conn, "admin", "password_reset", account["player_id"] or "")
     return temp
 
 
 def public(account: sqlite3.Row) -> dict:
-    return {
-        "account_number": account["number"],
-        "account_number_display": security.format_number(account["number"]),
+    """Was der Kontoinhaber über sich sieht. Die alte Kontonummer nur, solange noch kein Benutzername
+    gewählt ist: 3.0-Spiele brauchen sie, das neue Spiel zeigt sie im Pflichtfenster als Code."""
+    out = {
+        "username": account["username"],
+        "player_id": account["player_id"],
+        "needs_username": account["username"] is None,
         "display_name": account["display_name"],
         "must_change_pw": bool(account["must_change_pw"]),
         "name_changed_at": account["name_changed_at"],
         "created_at": account["created_at"],
+        "recovery_set_at": account["recovery_set_at"],
     }
+    if account["username"] is None:
+        out["account_number"] = account["number"]
+        out["account_number_display"] = security.format_number(account["number"])
+    return out

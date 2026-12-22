@@ -7,7 +7,7 @@ extends Node
 ## raus und werden bei Netzfehlern später erneut geschickt. Der Dienst zählt jede Meldung genau einmal
 ## (round_key bzw. event_key), doppeltes Senden schadet also nicht.
 
-## Antwort des Dienstes: { Kontonummer: { fresh: [...], progress: {...} } }
+## Antwort des Dienstes: { Spieler-ID: { fresh: [...], progress: {...} } }
 signal answered(players: Dictionary)
 ## Jede erfolgreiche Antwort (z. B. Rekorde: path "/v1/server/records")
 signal replied(path: String, data: Dictionary)

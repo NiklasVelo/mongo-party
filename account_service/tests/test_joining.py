@@ -25,7 +25,7 @@ def test_ticket_redeem_once(client, register):
     assert got.status_code == 200
     answer = got.json()
     assert {k: answer[k] for k in ("account_number", "display_name", "official_server")} == \
-        {"account_number": data["account_number"], "display_name": "Josh", "official_server": False}
+        {"account_number": data["player_id"], "display_name": "Josh", "official_server": False}
     again = client.post("/v1/tickets/redeem", json={"ticket": t})
     assert again.status_code == 403 and again.json()["error"] == "bad_ticket"
 
@@ -96,9 +96,9 @@ def test_presence_cleared_on_leave(client, register):
 def test_must_change_password_blocks_join(client, register, tmp_path, monkeypatch, capsys):
     data = register()
     monkeypatch.setenv("MONGO_KONTEN_DB", str(tmp_path / "konten.db"))
-    admin.main(["passwort-reset", data["account_number"]])
+    admin.main(["passwort-reset", data["player_id"]])
     temp = capsys.readouterr().out.split(": ")[1].split()[0]
-    token = client.post("/v1/login", json={"account_number": data["account_number"], "password": temp}).json()["session_token"]
+    token = client.post("/v1/login", json={"username": data["username"], "password": temp}).json()["session_token"]
     r = ticket(client, token)
     assert r.status_code == 403 and r.json()["error"] == "must_change_pw"
 

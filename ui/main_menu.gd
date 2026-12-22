@@ -110,8 +110,8 @@ func _refresh_account() -> void:
 	var r: Dictionary = await Account.refresh()
 	if not r.ok and r.error == "offline":
 		show_message(r.message, true)
-	elif Account.is_logged_in() and Account.must_change_pw:
-		_show_account_panel()
+	elif Account.is_logged_in() and (Account.must_change_pw or Account.needs_username):
+		_show_account_panel() # Pflichtfenster: eigenes Passwort bzw. Benutzername wählen
 
 
 func _update_account_label() -> void:
@@ -199,7 +199,9 @@ func apply_cmdline() -> void:
 	if Account.enabled() and CmdLine.has_flag("test-account") and not Account.is_logged_in():
 		# Nur Testläufe: Konto im Testdienst anlegen (Name + Zufallszahl, zufälliges Passwort)
 		var test_name := "%s %d" % [CmdLine.get_value("test-account", "Test"), randi() % 1000]
-		var r: Dictionary = await Account.register(test_name, Crypto.new().generate_random_bytes(12).hex_encode())
+		var crypto := Crypto.new()
+		var test_user := "t" + crypto.generate_random_bytes(6).hex_encode()
+		var r: Dictionary = await Account.register(test_user, test_name, crypto.generate_random_bytes(12).hex_encode())
 		if not r.ok:
 			show_message("Testkonto: " + String(r.message), true)
 			return
@@ -261,7 +263,7 @@ func _on_cancel_pressed() -> void:
 
 
 func _check_name() -> bool:
-	if Account.enabled() and Account.is_logged_in() and Account.must_change_pw:
+	if Account.enabled() and Account.is_logged_in() and (Account.must_change_pw or Account.needs_username):
 		_show_account_panel()
 		return false
 	if Account.enabled() and not Account.is_logged_in():

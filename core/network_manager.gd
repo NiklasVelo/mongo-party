@@ -50,7 +50,7 @@ var _last_requests: Dictionary = {}
 ## Nur Server: Verbindungen, die zur Anmeldung aufgefordert wurden und sich noch nicht gemeldet
 ## haben (id -> true). Jede darf sich genau einmal anmelden.
 var _pending_logins: Dictionary = {}
-## Nur Server: Kontonummer je Spieler (id -> Nummer, "" = Gast). Steht nicht in players, weil die
+## Nur Server: Konto-Kennung (Spieler-ID) je Spieler (id -> Kennung, "" = Gast). Steht nicht in players, weil die
 ## Mitspieler sie nicht bekommen.
 var _accounts: Dictionary = {}
 ## Nur Client mit Konto: Einmal-Ticket für den nächsten Beitritt (docs/plan-konten.md, Etappe 4).
@@ -97,7 +97,7 @@ func host_game(player_name: String, port: int) -> Error:
 		# Der Host ist selbst Server: Konto direkt übernehmen (inoffiziell, zählt also nichts).
 		PlayerProfiles.set_account_info(1, {"unlocked": Account.progress.get("unlocked", []),
 				"equipped": CosmeticProgress.get_equipped()})
-		_server_register(1, Account.display_name, Account.account_number)
+		_server_register(1, Account.display_name, Account.account_key())
 		Account.set_presence("host:%d" % port)
 	else:
 		_server_register(1, player_name, "") # Testbot als Host (Gast)
@@ -268,7 +268,7 @@ func _rpc_set_color(color: int) -> void:
 
 # --- Server-Logik --------------------------------------------------------------
 
-## account: Kontonummer, "" = Gast.
+## account: Spieler-ID des Kontos, "" = Gast.
 func _server_register(id: int, player_name: String, account: String) -> void:
 	if players.has(id) or _kicked.has(id):
 		return
@@ -582,7 +582,7 @@ func _end_attempt(reason: String, attempt: int) -> void:
 # --- Anmeldung mit Konto (docs/plan-konten.md) -------------------------------------------------
 # Nach der Versionsprüfung fordert der Server jede Verbindung genau einmal zur Anmeldung auf. Der
 # Client schickt ein Einmal-Ticket vom Konto-Dienst; der Server löst es dort ein und bekommt
-# Kontonummer und Anzeigenamen (der Name kommt also nie vom Client).
+# Spieler-ID und Anzeigenamen (der Name kommt also nie vom Client).
 # Gäste ohne Konto (nur Testbots, --bot) melden sich mit Namen an. Ein offizieller Server nimmt sie nur
 # mit --allow-bots auf; inoffizielle Server (Host-Modus, eigene Server) zählen ohnehin nichts.
 
@@ -629,7 +629,8 @@ func _server_account_login(id: int, ticket: String) -> void:
 	if not r.ok:
 		_kick(id, "Anmeldung abgelehnt: " + String(r.message))
 		return
-	var number := String(r.data.get("account_number", ""))
+	# Spieler-ID (neuer Dienst); ältere Dienste liefern nur account_number (dort die Kontonummer).
+	var number := String(r.data.get("player_id", r.data.get("account_number", "")))
 	if number == "" or _accounts.values().has(number):
 		_kick(id, "Dieses Konto spielt schon auf diesem Server.")
 		return
@@ -637,7 +638,8 @@ func _server_account_login(id: int, ticket: String) -> void:
 	_server_register(id, String(r.data.get("display_name", "")), number)
 
 
-## Nur Server: Kontonummer des Spielers ("" = Gast/Testbot).
+## Nur Server: Kennung des Kontos ("" = Gast/Testbot). Seit dem Benutzernamen-Login die Spieler-ID,
+## die der Dienst beim Einlösen des Tickets liefert (Feld account_number, aus Verträglichkeit so genannt).
 func get_account(id: int) -> String:
 	return _accounts.get(id, "")
 

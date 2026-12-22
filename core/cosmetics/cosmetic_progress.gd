@@ -81,7 +81,7 @@ func _on_account_switch() -> void:
 	_pass_owned.clear()
 	_equipped_changed = false
 	_wheel_changed = false
-	if Account.account_number != "" and Account.is_logged_in():
+	if Account.account_key() != "" and Account.is_logged_in():
 		_load()
 	CosmeticStats.collect_unlocks(_data)
 	changed.emit()
@@ -367,9 +367,9 @@ func _show_gain(before: int, after: int, new_tier: bool) -> void:
 
 # --- Speichern ---------------------------------------------------------------------------
 
-## Cache je Konto.
+## Cache je Konto (Dateiname mit der Spieler-ID; Altstände mit Kontonummer zieht Account um).
 func _path() -> String:
-	return "user://kosmetik_konto_%s.json" % Account.account_number.validate_filename()
+	return Account.COSMETIC_CACHE % Account.account_key().validate_filename()
 
 
 func _load() -> void:
@@ -402,7 +402,7 @@ func _load_file(path: String) -> Dictionary:
 
 ## Erst daneben schreiben, dann umbenennen: ein Absturz kann die Datei so nicht zerstören.
 func _save() -> void:
-	if not _persistent or Account.account_number == "":
+	if not _persistent or Account.account_key() == "":
 		return
 	var temp := _path() + ".neu"
 	var file := FileAccess.open(temp, FileAccess.WRITE)

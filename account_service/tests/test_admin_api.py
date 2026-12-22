@@ -27,14 +27,14 @@ def test_off_without_token_file(client, tmp_path, monkeypatch):
 
 def test_actions(client, admin, register):
     acc = register()
-    n = acc["account_number"]
+    n = acc["player_id"]
     ov = client.get("/admin/v1/overview", headers=admin).json()
-    assert [a["number"] for a in ov["accounts"]] == [n]
+    assert [a["player_id"] for a in ov["accounts"]] == [n]
     r = client.post(f"/admin/v1/accounts/{n}/unlock-all", headers=admin, json={}).json()
     assert r["unlocked"] == ov["catalog_size"]
     assert client.post(f"/admin/v1/accounts/{n}/coins", headers=admin, json={"delta": 250}).json()["coins"] == 250
     temp = client.post(f"/admin/v1/accounts/{n}/password-reset", headers=admin, json={}).json()["temp_password"]
-    assert client.post("/v1/login", json={"account_number": n, "password": temp}).status_code == 200
+    assert client.post("/v1/login", json={"username": acc["username"], "password": temp}).status_code == 200
     assert client.post(f"/admin/v1/accounts/{n}/name", headers=admin, json={"name": "Neuer Name"}).json()["name"] == "Neuer Name"
     client.post(f"/admin/v1/accounts/{n}/ban", headers=admin, json={})
     assert client.get(f"/admin/v1/accounts/{n}", headers=admin).json()["status"] == "banned"

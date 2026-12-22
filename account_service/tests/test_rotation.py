@@ -53,7 +53,7 @@ def test_shop_offers_only_todays_pieces(client, register, tmp_path, monkeypatch)
     assert view["items"][0]["featured"] and view["next_rotation_at"] > view["server_time"]
     today = {i["id"] for i in view["items"]}
     monkeypatch.setenv("MONGO_KONTEN_DB", str(tmp_path / "konten.db"))
-    admin.main(["muenzen", acc["account_number"], "+5000"])
+    admin.main(["muenzen", acc["player_id"], "+5000"])
     from mongo_konten import config, progress, shop
     rules = progress.Rules(config.REPO_ROOT / "assets")
     other = next(i for i in shop.shop_ids(rules) if i not in today)

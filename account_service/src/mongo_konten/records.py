@@ -12,7 +12,7 @@ import re
 import sqlite3
 import time
 
-from . import db, security
+from . import accounts, db, security
 
 STEP = 0.01          # Zeiten und Punkte auf Hundertstel; was danach gleich ist, ist Gleichstand
 BOARD_SIZE = 10
@@ -42,11 +42,12 @@ def is_better(value: float, old: float | None, fastest: bool) -> bool:
 
 # --- Namen ---------------------------------------------------------------------------------------
 
-def _holder(conn: sqlite3.Connection, number: str, name: str) -> dict | None:
-    """Ein Teilnehmer: {account_id, name}. Unbekannte Kontonummern zählen nicht (None)."""
-    if number:
-        normalized = security.normalize_number(number)
-        row = conn.execute("SELECT id, status FROM accounts WHERE number = ?", (normalized or "",)).fetchone()
+def _holder(conn: sqlite3.Connection, p: dict, allow_number: bool) -> dict | None:
+    """Ein Teilnehmer {player_id bzw. account_number, name} → {account_id, name}. Unbekannte Konten zählen nicht (None)."""
+    ident = p.get("player_id") or p.get("account_number") or ""
+    name = p.get("name", "")
+    if ident:
+        row = accounts.by_ident(conn, ident, allow_number)
         if row is None or row["status"] != "active":
             return None
         return {"account_id": row["id"], "name": ""}
@@ -115,8 +116,8 @@ def _today() -> str:
 
 
 def submit_record(conn: sqlite3.Connection, server_id: int, key: str, fastest: bool, entries: list[dict],
-                  date: str) -> dict:
-    """entries: [{players: [{account_number, name}], value}]. Wie Highscores.best_entry: der beste Wert,
+                  date: str, allow_number: bool = True) -> dict:
+    """entries: [{players: [{player_id (oder account_number), name}], value}]. Wie Highscores.best_entry: der beste Wert,
     gleich gute teilen sich den Rekord. Liefert {broken, record, old}."""
     old_row = conn.execute("SELECT * FROM records WHERE key = ?", (key,)).fetchone()
     if old_row is not None:
@@ -125,7 +126,7 @@ def submit_record(conn: sqlite3.Connection, server_id: int, key: str, fastest: b
     holders: list[dict] = []
     for entry in entries:
         value = float(entry["value"])
-        found = [_holder(conn, p.get("account_number", ""), p.get("name", "")) for p in entry["players"]]
+        found = [_holder(conn, p, allow_number) for p in entry["players"]]
         if not is_valid(value) or not found or any(h is None for h in found):
             continue
         if is_better(value, best, fastest):
@@ -144,8 +145,9 @@ def submit_record(conn: sqlite3.Connection, server_id: int, key: str, fastest: b
     return {"broken": True, "record": get_record(conn, key), "old": old}
 
 
-def submit_board(conn: sqlite3.Connection, key: str, fastest: bool, entries: list[dict], date: str) -> dict:
-    """entries: [{account_number, name, value}], mehrere je Spieler erlaubt (der beste zählt).
+def submit_board(conn: sqlite3.Connection, key: str, fastest: bool, entries: list[dict], date: str,
+                 allow_number: bool = True) -> dict:
+    """entries: [{player_id (oder account_number), name, value}], mehrere je Spieler erlaubt (der beste zählt).
     Liefert {board, new: [Plätze ab 0, die neu sind]}."""
     first = conn.execute("SELECT fastest FROM board_entries WHERE key = ? LIMIT 1", (key,)).fetchone()
     if first is not None:
@@ -153,7 +155,7 @@ def submit_board(conn: sqlite3.Connection, key: str, fastest: bool, entries: lis
     changed: set[str] = set()
     for entry in entries:
         value = float(entry["value"])
-        holder = _holder(conn, entry.get("account_number", ""), entry.get("name", ""))
+        holder = _holder(conn, entry, allow_number)
         if holder is None or not is_valid(value):
             continue
         hkey = f"a:{holder['account_id']}" if holder["account_id"] is not None else f"g:{holder['name'].casefold()}"

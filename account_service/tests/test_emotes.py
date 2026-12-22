@@ -151,10 +151,10 @@ def test_revoked_purchases_are_refunded(client, register, tmp_path):
         conn.execute("INSERT INTO progress (account_id, data, updated_at) VALUES (?, ?, 0)", (ids[name], json.dumps(data)))
     for item, price in (("wurm", 300), ("pissen", 600), ("six_seven", 300)):
         conn.execute("INSERT INTO purchases (account_id, item, price, at) VALUES (?, ?, ?, 0)", (ids["Kaeufer"], item, price))
-    conn.execute("PRAGMA user_version = 6")
     conn.commit()
+    # Nur 007 noch einmal (die späteren Migrationen sind nicht wiederholbar)
+    conn.executescript((db.MIGRATIONS / "007_emotes_entziehen.sql").read_text())
     conn.close()
-    assert db.migrate(path) >= 7
     conn = sqlite3.connect(path)
     assert conn.execute("SELECT COUNT(*) FROM purchases").fetchone()[0] == 0
     ledger = conn.execute("SELECT account_id, delta, reason, balance FROM coin_ledger").fetchall()
@@ -173,11 +173,12 @@ def test_migration_gives_accounts_without_progress_the_old_emotes(client, regist
     conn = sqlite3.connect(path)
     conn.execute("DELETE FROM progress")
     old_id = conn.execute("SELECT id FROM accounts WHERE display_name = 'Alt'").fetchone()[0]
-    conn.execute("PRAGMA user_version = 5")
     conn.commit()
+    # Nur „Alt“ gab es vor dem Update: „Neu“ wird erst danach angelegt (hier: Zeile nach der Migration löschen).
+    # 006 und 007 noch einmal einspielen (die späteren Migrationen sind nicht wiederholbar).
+    for name in ("006_emotes.sql", "007_emotes_entziehen.sql"):
+        conn.executescript((db.MIGRATIONS / name).read_text())
     conn.close()
-    # Nur „Alt“ gab es vor dem Update: „Neu“ wird erst danach angelegt (hier: Zeile nach der Migration löschen)
-    assert db.migrate(path) >= 6
     conn = sqlite3.connect(path)
     conn.execute("DELETE FROM progress WHERE account_id != ?", (old_id,))
     conn.commit()
@@ -209,7 +210,7 @@ def test_bought_emote_lands_on_wheel(client, register, tmp_path, monkeypatch):
     acc = register()
     item = emote_of("shop", "shop")
     price = EMOTES[item].price
-    coins(tmp_path, monkeypatch, acc["account_number"], price)
+    coins(tmp_path, monkeypatch, acc["player_id"], price)
     put_wheel(client, acc, [START[0]])
     r = client.post("/v1/shop/buy", json={"item": item, "price": price}, headers=auth(acc["session_token"]))
     assert r.status_code == 200, r.text
@@ -238,13 +239,13 @@ def test_earned_emote_is_reported_and_placed(client, register, tmp_path, monkeyp
     put_wheel(client, bert, START)
     fresh = []
     for i in range(needed):
-        body = round_body(f"l{i}", (anna["account_number"], 1, 10), (bert["account_number"], 2, 7))
-        fresh += client.post("/v1/server/results", json=body, headers=server).json()["players"][bert["account_number"]]["fresh"]
+        body = round_body(f"l{i}", (anna["player_id"], 1, 10), (bert["player_id"], 2, 7))
+        fresh += client.post("/v1/server/results", json=body, headers=server).json()["players"][bert["player_id"]]["fresh"]
     assert item in fresh
     p = me(client, bert)
     assert item in p["unlocked"] and p["emote_wheel"][len(START)] == item
     # Der Spielserver sieht es beim Nachfragen (Prüfung vor dem Abspielen)
-    worn = client.get(f"/v1/server/worn/{bert['account_number']}").json()
+    worn = client.get(f"/v1/server/worn/{bert['player_id']}").json()
     assert item in worn["unlocked"] and not set(EMOTES) - set(START) - {item} & set(worn["unlocked"])
 
 

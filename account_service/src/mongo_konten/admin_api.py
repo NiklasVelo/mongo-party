@@ -47,11 +47,11 @@ def _rules(request: Request) -> progress.Rules:
     return request.app.state.rules
 
 
-def _account(conn, number: str):
-    n = security.normalize_number(number)
-    account = accounts.by_number(conn, n) if n else None
+def _account(conn, ident: str):
+    """Spieler-ID (bevorzugt, steht nicht im Klartext-Geheimnis), Benutzername oder alte Kontonummer."""
+    account = accounts.by_admin_ident(conn, ident)
     if account is None or account["status"] == "deleted":
-        raise ApiError(404, "no_account", "Kein Konto mit dieser Nummer.")
+        raise ApiError(404, "no_account", "Kein Konto mit dieser Kennung.")
     return account
 
 
@@ -63,6 +63,9 @@ def _online(conn) -> dict[int, str]:
 
 def _row(r, online: dict[int, str], data: dict | None = None) -> dict:
     out = {
+        "player_id": r["player_id"], "username": r["username"],
+        # Alte Kontonummer (= Wiederherstellungscode der Altkonten): nur für das Admin-Portal, das sie bisher
+        # als Kennung nutzt. URLs bitte mit player_id bauen.
         "number": r["number"], "number_display": security.format_number(r["number"]),
         "name": r["display_name"], "status": r["status"], "must_change_pw": bool(r["must_change_pw"]),
         "created_at": r["created_at"], "last_login_at": r["last_login_at"],
@@ -88,15 +91,15 @@ def overview(request: Request, conn: Conn) -> dict:
             "online_total": sum(a["online"] for a in items), "now": db.now()}
 
 
-@router.get("/accounts/{number}")
-def detail(number: str, request: Request, conn: Conn) -> dict:
-    account = _account(conn, number)
+@router.get("/accounts/{ident}")
+def detail(ident: str, request: Request, conn: Conn) -> dict:
+    account = _account(conn, ident)
     data = progress.load(conn, account["id"], _rules(request))
     out = _row(account, _online(conn), data)
     out.update(counts=data["counts"], unlocked_ids=sorted(data["unlocked"]), equipped=data.get("equipped", {}))
     out["audit"] = [dict(r) for r in conn.execute(
-        "SELECT at, actor, action, detail FROM audit WHERE detail LIKE ? OR actor = ? ORDER BY id DESC LIMIT 20",
-        (f"%{account['number']}%", f"account:{account['id']}"))]
+        "SELECT at, actor, action, detail FROM audit WHERE detail LIKE ? OR detail LIKE ? OR actor = ? "
+        "ORDER BY id DESC LIMIT 20", (f"%{account['number']}%", f"%{account['player_id']}%", f"account:{account['id']}"))]
     return out
 
 
@@ -108,74 +111,86 @@ class CoinsIn(BaseModel):
     delta: int = Field(ge=-1_000_000, le=1_000_000)
 
 
-@router.post("/accounts/{number}/password-reset")
-def password_reset(number: str, conn: Conn) -> dict:
+@router.post("/accounts/{ident}/password-reset")
+def password_reset(ident: str, conn: Conn) -> dict:
     with db.Tx(conn):
-        temp = accounts.admin_reset_password(conn, _account(conn, number))
+        temp = accounts.admin_reset_password(conn, _account(conn, ident))
     return {"ok": True, "temp_password": temp}
 
 
-@router.post("/accounts/{number}/ban")
-def ban(number: str, conn: Conn) -> dict:
-    return _status(conn, number, "banned")
+@router.post("/accounts/{ident}/ban")
+def ban(ident: str, conn: Conn) -> dict:
+    return _status(conn, ident, "banned")
 
 
-@router.post("/accounts/{number}/unban")
-def unban(number: str, conn: Conn) -> dict:
-    return _status(conn, number, "active")
+@router.post("/accounts/{ident}/unban")
+def unban(ident: str, conn: Conn) -> dict:
+    return _status(conn, ident, "active")
 
 
-def _status(conn, number: str, status: str) -> dict:
+def _status(conn, ident: str, status: str) -> dict:
     with db.Tx(conn):
-        account = _account(conn, number)
+        account = _account(conn, ident)
         conn.execute("UPDATE accounts SET status = ? WHERE id = ?", (status, account["id"]))
         if status == "banned":
             accounts.end_sessions(conn, account["id"])
-        db.audit(conn, WHO, status, account["number"])
+        db.audit(conn, WHO, status, account["player_id"])
     return {"ok": True}
 
 
-@router.post("/accounts/{number}/name")
-def rename(number: str, body: NameIn, conn: Conn) -> dict:
+@router.post("/accounts/{ident}/name")
+def rename(ident: str, body: NameIn, conn: Conn) -> dict:
     with db.Tx(conn):
-        name = accounts.rename(conn, _account(conn, number), body.name, by_admin=True)
+        name = accounts.rename(conn, _account(conn, ident), body.name, by_admin=True)
     return {"ok": True, "name": name}
 
 
-@router.post("/accounts/{number}/coins")
-def coins(number: str, body: CoinsIn, request: Request, conn: Conn) -> dict:
+class UsernameIn(BaseModel):
+    username: str = Field(max_length=64)
+
+
+@router.post("/accounts/{ident}/username")
+def set_username(ident: str, body: UsernameIn, conn: Conn) -> dict:
+    """Benutzername vergeben oder ändern (Spieler selbst können das nicht), auch reservierte Namen."""
     with db.Tx(conn):
-        balance = shop.admin_coins(conn, _account(conn, number)["id"], body.delta, _rules(request))
+        name = accounts.set_username(conn, _account(conn, ident), body.username, by_admin=True)
+    return {"ok": True, "username": name}
+
+
+@router.post("/accounts/{ident}/coins")
+def coins(ident: str, body: CoinsIn, request: Request, conn: Conn) -> dict:
+    with db.Tx(conn):
+        balance = shop.admin_coins(conn, _account(conn, ident)["id"], body.delta, _rules(request))
     return {"ok": True, "coins": balance}
 
 
-@router.post("/accounts/{number}/unlock-all")
-def unlock_all(number: str, request: Request, conn: Conn) -> dict:
+@router.post("/accounts/{ident}/unlock-all")
+def unlock_all(ident: str, request: Request, conn: Conn) -> dict:
     """Wirklich alles: Erfolge, Shop und Battle Pass (Joshs Vorgabe)."""
     rules = _rules(request)
     with db.Tx(conn):
-        account = _account(conn, number)
+        account = _account(conn, ident)
         data = progress.load(conn, account["id"], rules)
         new = [cid for cid in sorted(rules.catalog) if cid not in data["unlocked"]]
         data["unlocked"].extend(new)
         progress.save(conn, account["id"], data)
-        db.audit(conn, WHO, "unlock_all", f"{account['number']} +{len(new)}")
+        db.audit(conn, WHO, "unlock_all", f"{account['player_id']} +{len(new)}")
     return {"ok": True, "added": len(new), "unlocked": len(data["unlocked"])}
 
 
-@router.post("/accounts/{number}/progress-reset")
-def progress_reset(number: str, conn: Conn) -> dict:
+@router.post("/accounts/{ident}/progress-reset")
+def progress_reset(ident: str, conn: Conn) -> dict:
     with db.Tx(conn):
-        account = _account(conn, number)
+        account = _account(conn, ident)
         conn.execute("DELETE FROM progress WHERE account_id = ?", (account["id"],))
-        db.audit(conn, WHO, "progress_reset", account["number"])
+        db.audit(conn, WHO, "progress_reset", account["player_id"])
     return {"ok": True}
 
 
-@router.post("/accounts/{number}/delete")
-def delete(number: str, conn: Conn) -> dict:
+@router.post("/accounts/{ident}/delete")
+def delete(ident: str, conn: Conn) -> dict:
     with db.Tx(conn):
-        account = _account(conn, number)
+        account = _account(conn, ident)
         accounts.delete(conn, account)
-        db.audit(conn, WHO, "admin_delete", account["number"])
+        db.audit(conn, WHO, "admin_delete", account["player_id"])
     return {"ok": True}

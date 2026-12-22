@@ -7,19 +7,35 @@ from mongo_konten import admin, limits
 
 # --- Registrieren -----------------------------------------------------------------------------
 
-def test_register_gives_16_digit_number_and_session(client, register):
-    data = register()
+def test_register_gives_username_code_and_session(client, register):
+    data = register(username="Josh_99")
+    assert data["username"] == "Josh_99" and data["display_name"] == "Josh" and data["needs_username"] is False
+    assert len(data["player_id"]) == 16 and int(data["player_id"], 16) >= 0
+    code = data["recovery_code"]
+    assert len(code) == 19 and code.count("-") == 3
+    # Die Kontonummer verlässt den Dienst bei neuen Konten nicht mehr
+    assert "account_number" not in data
+    me = client.get("/v1/me", headers=auth(data["session_token"])).json()
+    assert me["username"] == "Josh_99" and me["player_id"] == data["player_id"] and "account_number" not in me
+    assert "recovery_code" not in me and me["recovery_set_at"]
+
+
+def test_register_old_client_gives_16_digit_number(client, register_old):
+    """3.0-Spiele registrieren ohne Benutzernamen (Übergangsfrist): Nummer wie gehabt, Benutzername fehlt."""
+    data = register_old()
     number = data["account_number"]
     assert len(number) == 16 and number.isdigit() and number[0] != "0"
     assert data["account_number_display"] == " ".join(number[i:i + 4] for i in range(0, 16, 4))
-    assert data["display_name"] == "Josh"
+    assert data["needs_username"] is True and data["username"] is None and "recovery_code" not in data
     me = client.get("/v1/me", headers=auth(data["session_token"])).json()
     assert me["account_number"] == number
 
 
-def test_numbers_are_unique(register):
-    numbers = {register(name=f"Spieler{i}")["account_number"] for i in range(8)}
+def test_numbers_and_player_ids_are_unique(register_old, register):
+    numbers = {register_old(name=f"Spieler{i}")["account_number"] for i in range(8)}
     assert len(numbers) == 8
+    ids = {register(name=f"Neu{i}")["player_id"] for i in range(2)}
+    assert len(ids) == 2
 
 
 def test_password_is_hashed(client, register, tmp_path):
@@ -68,24 +84,33 @@ def test_admin_register_allow(client, register, tmp_path, monkeypatch):
 
 # --- Anmelden und Bremse ---------------------------------------------------------------------
 
-def test_login_with_spaces(client, register):
-    data = register()
+def test_login_with_any_case(client, register):
+    data = register(username="Max_99")
+    for user in ("Max_99", "max_99", "MAX_99", " max_99 "):
+        r = client.post("/v1/login", json={"username": user, "password": "geheim123"})
+        assert r.status_code == 200, user
+        assert r.json()["session_token"] != data["session_token"] and r.json()["username"] == "Max_99"
+
+
+def test_old_account_login_with_number_and_spaces(client, register_old):
+    data = register_old()
     r = client.post("/v1/login", json={"account_number": data["account_number_display"], "password": "geheim123"})
-    assert r.status_code == 200
+    assert r.status_code == 200 and r.json()["needs_username"] is True
     assert r.json()["session_token"] != data["session_token"]
 
 
 def test_wrong_login_same_answer(client, register):
     data = register()
-    wrong_pw = client.post("/v1/login", json={"account_number": data["account_number"], "password": "falsch123"})
-    unknown = client.post("/v1/login", json={"account_number": "9999999999999999", "password": "falsch123"})
+    wrong_pw = client.post("/v1/login", json={"username": data["username"], "password": "falsch123"})
+    unknown = client.post("/v1/login", json={"username": "gibtsnicht", "password": "falsch123"})
     assert wrong_pw.status_code == unknown.status_code == 401
     assert wrong_pw.json() == unknown.json()
+    assert "Benutzername" in wrong_pw.json()["message"]
 
 
 def test_login_brake_slows_but_never_locks(client, register, clock):
     data = register()
-    login = lambda pw: client.post("/v1/login", json={"account_number": data["account_number"], "password": pw})
+    login = lambda pw: client.post("/v1/login", json={"username": data["username"], "password": pw})
     for _ in range(limits.FAIL_FREE_ACCOUNT):
         assert login("falsch123").status_code == 401
     r = login("geheim123")  # sofort danach: bremsen, auch mit richtigem Passwort
@@ -100,8 +125,8 @@ def test_login_brake_max_delay(client, register, clock):
     data = register()
     for _ in range(40):  # immer lange genug gewartet, damit jeder Versuch zählt
         clock.advance(limits.MAX_DELAY)
-        assert client.post("/v1/login", json={"account_number": data["account_number"], "password": "falsch123"}).status_code == 401
-    r = client.post("/v1/login", json={"account_number": data["account_number"], "password": "falsch123"})
+        assert client.post("/v1/login", json={"username": data["username"], "password": "falsch123"}).status_code == 401
+    r = client.post("/v1/login", json={"username": data["username"], "password": "falsch123"})
     assert r.status_code == 429 and int(r.headers["Retry-After"]) <= limits.MAX_DELAY
 
 
@@ -128,12 +153,12 @@ def test_logout(client, register):
 
 def test_password_change_ends_other_sessions(client, register):
     data = register()
-    other = client.post("/v1/login", json={"account_number": data["account_number"], "password": "geheim123"}).json()["session_token"]
+    other = client.post("/v1/login", json={"username": data["username"], "password": "geheim123"}).json()["session_token"]
     r = client.post("/v1/password", json={"old": "geheim123", "new": "neuesPasswort"}, headers=auth(data["session_token"]))
     assert r.status_code == 200
     assert client.get("/v1/me", headers=auth(data["session_token"])).status_code == 200
     assert client.get("/v1/me", headers=auth(other)).status_code == 401
-    assert client.post("/v1/login", json={"account_number": data["account_number"], "password": "neuesPasswort"}).status_code == 200
+    assert client.post("/v1/login", json={"username": data["username"], "password": "neuesPasswort"}).status_code == 200
 
 
 def test_password_change_needs_old(client, register):
@@ -168,11 +193,13 @@ def test_delete_needs_password_and_frees_name(client, register, tmp_path):
     assert client.request("DELETE", "/v1/me", json={"password": "falsch123"}, headers=auth(token)).status_code == 403
     assert client.request("DELETE", "/v1/me", json={"password": "geheim123"}, headers=auth(token)).status_code == 200
     assert client.get("/v1/me", headers=auth(token)).status_code == 401
-    assert client.post("/v1/login", json={"account_number": data["account_number"], "password": "geheim123"}).status_code == 401
-    assert register(name="Josh")["account_number"] != data["account_number"]
-    # Grabstein: Nummer bleibt belegt
-    rows = sqlite3.connect(tmp_path / "konten.db").execute("SELECT status FROM accounts WHERE number = ?", (data["account_number"],)).fetchall()
-    assert rows == [("deleted",)]
+    assert client.post("/v1/login", json={"username": "Josh", "password": "geheim123"}).status_code == 401
+    # Anzeigename sofort frei, Benutzername erst nach der Haltefrist
+    assert register(name="Josh", username="Josh2")["player_id"] != data["player_id"]
+    # Grabstein: Konto bleibt als gelöscht stehen, ohne Code
+    rows = sqlite3.connect(tmp_path / "konten.db").execute(
+        "SELECT status, recovery_hash FROM accounts WHERE player_id = ?", (data["player_id"],)).fetchall()
+    assert rows == [("deleted", None)]
 
 
 # --- Admin --------------------------------------------------------------------------------------
@@ -180,10 +207,10 @@ def test_delete_needs_password_and_frees_name(client, register, tmp_path):
 def test_admin_password_reset(client, register, tmp_path, monkeypatch, capsys):
     data = register()
     monkeypatch.setenv("MONGO_KONTEN_DB", str(tmp_path / "konten.db"))
-    admin.main(["passwort-reset", data["account_number_display"]])
+    admin.main(["passwort-reset", data["username"].upper()])
     temp = capsys.readouterr().out.split(": ")[1].split()[0]
     assert client.get("/v1/me", headers=auth(data["session_token"])).status_code == 401
-    r = client.post("/v1/login", json={"account_number": data["account_number"], "password": temp})
+    r = client.post("/v1/login", json={"username": data["username"], "password": temp})
     assert r.status_code == 200 and r.json()["must_change_pw"] is True
     token = r.json()["session_token"]
     client.post("/v1/password", json={"old": temp, "new": "eigenesPasswort"}, headers=auth(token))
@@ -193,20 +220,20 @@ def test_admin_password_reset(client, register, tmp_path, monkeypatch, capsys):
 def test_admin_ban(client, register, tmp_path, monkeypatch):
     data = register()
     monkeypatch.setenv("MONGO_KONTEN_DB", str(tmp_path / "konten.db"))
-    admin.main(["sperren", data["account_number"]])
+    admin.main(["sperren", data["player_id"]])
     assert client.get("/v1/me", headers=auth(data["session_token"])).status_code == 401
-    assert client.post("/v1/login", json={"account_number": data["account_number"], "password": "geheim123"}).status_code == 401
-    admin.main(["entsperren", data["account_number"]])
-    assert client.post("/v1/login", json={"account_number": data["account_number"], "password": "geheim123"}).status_code == 200
+    assert client.post("/v1/login", json={"username": data["username"], "password": "geheim123"}).status_code == 401
+    admin.main(["entsperren", data["player_id"]])
+    assert client.post("/v1/login", json={"username": data["username"], "password": "geheim123"}).status_code == 200
 
 
 def test_admin_name_and_list(client, register, tmp_path, monkeypatch, capsys):
     data = register(name="Josh")
     monkeypatch.setenv("MONGO_KONTEN_DB", str(tmp_path / "konten.db"))
-    admin.main(["name", data["account_number"], "Josh der Große"])
+    admin.main(["name", data["player_id"], "Josh der Große"])
     admin.main(["liste", "große"])
     out = capsys.readouterr().out
-    assert "Josh der Große" in out and data["account_number_display"] in out
+    assert "Josh der Große" in out and data["player_id"] in out and data["username"] in out
 
 
 def test_errors_are_german_json(client):

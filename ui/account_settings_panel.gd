@@ -1,6 +1,9 @@
 extends CenterContainer
-## Einstellungen → Konto (docs/plan-konten.md, Etappe 3): Kontonummer (immer sichtbar, zum
-## Kopieren), Anzeigenamen ändern (1× pro Woche), Passwort ändern, Abmelden, Konto löschen.
+## Einstellungen → Konto (docs/plan-konten.md, Etappe 3; docs/konzepte/login-benutzername-passwort.md):
+## Benutzername (nur lesen), Wiederherstellungscode neu erzeugen (Passwort nötig; der Code selbst ist nicht
+## mehr abrufbar), Anzeigenamen ändern (1× pro Woche), Passwort ändern, Abmelden, Konto löschen.
+
+const AccountPanel := preload("res://ui/account_panel.gd")
 
 signal closed
 
@@ -41,35 +44,29 @@ func _ready() -> void:
 
 func _build() -> void:
 	for child in _box.get_children():
+		_box.remove_child(child) # sofort weg: neue Knoten behalten ihre Namen
 		child.queue_free()
 	var title := Label.new()
 	title.text = "Konto"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	_box.add_child(title)
-	# Kontonummer
-	_box.add_child(_section("Kontonummer"))
-	var number_row := HBoxContainer.new()
-	number_row.add_theme_constant_override("separation", 12)
-	_box.add_child(number_row)
-	var number := Label.new()
-	number.text = Account.account_number_display
-	number.add_theme_font_size_override("font_size", 22)
-	number.add_theme_color_override("font_color", OK_COLOR)
-	number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	number_row.add_child(number)
-	var copy := Button.new()
-	copy.text = "Kopieren"
-	copy.pressed.connect(func() -> void:
-		DisplayServer.clipboard_set(Account.account_number)
-		_ok("Kontonummer kopiert."))
-	number_row.add_child(copy)
-	var hint := Label.new()
-	hint.text = "Brauchst du zum Anmelden auf einem anderen PC. Niemandem geben, der dein Passwort nicht kennen soll."
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.modulate = Color(1, 1, 1, 0.55)
-	hint.add_theme_font_size_override("font_size", 13)
-	_box.add_child(hint)
+	# Benutzername
+	_box.add_child(_section("Benutzername"))
+	var user := Label.new()
+	user.name = "Username"
+	user.text = Account.username if Account.username != "" else "(noch keiner)"
+	user.add_theme_font_size_override("font_size", 22)
+	user.add_theme_color_override("font_color", OK_COLOR)
+	_box.add_child(user)
+	_box.add_child(_hint("Zum Anmelden. Sieht nur du; ändern kann ihn nur der Admin."))
+	# Wiederherstellungscode
+	_box.add_child(_section("Wiederherstellungscode"))
+	var code_box := VBoxContainer.new()
+	code_box.name = "CodeBox"
+	code_box.add_theme_constant_override("separation", 8)
+	_box.add_child(code_box)
+	_build_code_section(code_box)
 	# Name
 	_box.add_child(_section("Anzeigename (1× pro Woche änderbar)"))
 	var name_row := HBoxContainer.new()
@@ -118,7 +115,7 @@ func _build() -> void:
 	delete.text = "Konto löschen …"
 	delete.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	delete.add_theme_color_override("font_color", ERROR_COLOR)
-	delete.pressed.connect(_build_delete)
+	delete.pressed.connect(_build_delete, CONNECT_DEFERRED) # nicht mitten im eigenen Signal abbauen
 	row.add_child(delete)
 	var close := Button.new()
 	close.text = "Fertig"
@@ -128,9 +125,61 @@ func _build() -> void:
 	close.grab_focus.call_deferred()
 
 
+## Stand des Codes und „Neuen erzeugen“ (mit Passwort). Ein frisch erzeugter Code steht einmal hier.
+func _build_code_section(code_box: VBoxContainer) -> void:
+	for child in code_box.get_children():
+		code_box.remove_child(child) # sofort weg: neue Knoten behalten ihre Namen
+		child.queue_free()
+	if Account.last_recovery_code != "":
+		var code := Label.new()
+		code.name = "CodeLabel"
+		code.text = Account.last_recovery_code
+		code.add_theme_font_size_override("font_size", 22)
+		code.add_theme_color_override("font_color", OK_COLOR)
+		code_box.add_child(code)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		code_box.add_child(row)
+		var shown := Account.last_recovery_code
+		var copy := Button.new()
+		copy.text = "Kopieren"
+		copy.pressed.connect(func() -> void:
+			DisplayServer.clipboard_set(shown)
+			_ok("Code kopiert."))
+		row.add_child(copy)
+		var save := Button.new()
+		save.text = "Als Datei speichern"
+		save.pressed.connect(func() -> void:
+			AccountPanel.save_code_dialog(self, shown, func() -> void: _ok("Code gespeichert.")))
+		row.add_child(save)
+		code_box.add_child(_hint("Wird nur jetzt angezeigt. Der alte Code gilt nicht mehr."))
+		Account.last_recovery_code = "" # einmal gezeigt
+		return
+	var since := "erzeugt am %s" % Time.get_date_string_from_unix_time(Account.recovery_set_at) \
+			if Account.recovery_set_at > 0 else "vorhanden"
+	if Account.needs_username and Account.account_number_display != "":
+		since = "deine bisherige Kontonummer %s" % Account.account_number_display
+	code_box.add_child(_hint(("Code: %s. Damit setzt du im Anmeldefenster („Passwort vergessen?“) ein neues "
+		+ "Passwort. Anzeigen lässt er sich nicht mehr, nur neu erzeugen.") % since))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	code_box.add_child(row)
+	var password := _edit("Passwort", true)
+	password.name = "CodePassword"
+	password.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(password)
+	var renew := Button.new()
+	renew.name = "NewCode"
+	renew.text = "Neuen Code erzeugen"
+	renew.pressed.connect(func() -> void: _do_new_code(password.text, code_box))
+	row.add_child(renew)
+	password.text_submitted.connect(func(_t: String) -> void: _do_new_code(password.text, code_box))
+
+
 ## Bestätigung fürs Löschen: Passwort noch einmal eingeben.
 func _build_delete() -> void:
 	for child in _box.get_children():
+		_box.remove_child(child) # sofort weg: neue Knoten behalten ihre Namen
 		child.queue_free()
 	var title := Label.new()
 	title.text = "Konto endgültig löschen?"
@@ -140,7 +189,7 @@ func _build_delete() -> void:
 	_box.add_child(title)
 	var text := Label.new()
 	text.text = ("Dein Konto %s (%s) wird gelöscht, mit allem Fortschritt, allen Freischaltungen und Münzen. "
-		+ "Das lässt sich nicht rückgängig machen. Dein Name wird wieder frei.") % [Account.display_name, Account.account_number_display]
+		+ "Das lässt sich nicht rückgängig machen. Dein Anzeigename wird sofort wieder frei, der Benutzername nach 30 Tagen.") % [Account.display_name, Account.username]
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(text)
 	var password := _edit("Passwort zur Bestätigung", true)
@@ -155,7 +204,7 @@ func _build_delete() -> void:
 	var back := Button.new()
 	back.text = "Zurück"
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	back.pressed.connect(_build)
+	back.pressed.connect(_build, CONNECT_DEFERRED)
 	row.add_child(back)
 	var really := Button.new()
 	really.text = "Endgültig löschen"
@@ -176,6 +225,19 @@ func _do_rename(new_name: String) -> void:
 	_busy = false
 	if r.ok:
 		_ok("Name geändert: %s" % Account.display_name)
+	else:
+		_error(r.message)
+
+
+func _do_new_code(password: String, code_box: VBoxContainer) -> void:
+	if _busy:
+		return
+	_busy = true
+	var r: Dictionary = await Account.new_recovery_code(password)
+	_busy = false
+	if r.ok:
+		_build_code_section(code_box)
+		_ok("Neuer Code erzeugt.")
 	else:
 		_error(r.message)
 
@@ -225,6 +287,16 @@ func _ok(text: String) -> void:
 func _error(text: String) -> void:
 	_status.text = text
 	_status.modulate = ERROR_COLOR
+
+
+func _hint(text: String) -> Label:
+	var hint := Label.new()
+	hint.text = text
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(520, 0)
+	hint.modulate = Color(1, 1, 1, 0.55)
+	hint.add_theme_font_size_override("font_size", 13)
+	return hint
 
 
 func _section(text: String) -> Label:

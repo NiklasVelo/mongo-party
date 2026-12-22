@@ -1,5 +1,11 @@
 # Plan: Konten statt Spieler-ID (Umbau)
 
+> **Nachtrag (Aris-Auftrag #2644):** Angemeldet wird jetzt mit **Benutzername + Passwort**; die
+> Kontonummer ist nur noch der Wiederherstellungscode der Altkonten, und Server, Ergebnisse, Rekorde und
+> `worn` führen Spieler über eine öffentliche **Spieler-ID**. Was unten über die Kontonummer als Login und
+> Kennung steht, ist damit überholt: siehe
+> [`konzepte/login-benutzername-passwort.md`](konzepte/login-benutzername-passwort.md).
+
 > **Stand:** Architektur-Skizze, mit Josh abgestimmt (2026-12-20). **Noch nichts umgesetzt.**
 > Agents arbeiten die **Etappen** unten in Reihenfolge ab, haken sie ab (`[x]`) und notieren Annahmen.
 > Was hier nicht entschieden ist, steht unter „Offene Punkte“: erst nachfragen, dann bauen.
