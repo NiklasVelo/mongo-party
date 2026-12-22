@@ -25,6 +25,9 @@ var _bot_remove_button: Button
 var _hint_label: Label
 var _ready_button: Button
 var _start_button: Button
+## Leuchtrahmen: kräftig, wo man als Nächstes klicken soll
+var _start_glow: ShaderMaterial
+var _ready_glow: ShaderMaterial
 
 
 func _ready() -> void:
@@ -65,7 +68,10 @@ func _build_side_panel() -> Control:
 	style.bg_color = Color(0.08, 0.06, 0.14, 0.72)
 	style.set_corner_radius_all(10)
 	style.set_content_margin_all(12)
+	style.border_color = Color(PartyTheme.VIOLET, 0.4)
+	style.set_border_width_all(2)
 	panel.add_theme_stylebox_override("panel", style)
+	PartyTheme.glow(panel, PartyTheme.VIOLET, 0.1, 10.0)
 	panel.position = Vector2(14, HubBar.HEIGHT + 14)
 	panel.custom_minimum_size.x = 236
 	add_child(panel)
@@ -142,10 +148,12 @@ func _build_bottom() -> Control:
 	_start_button = _big_button("Spiel starten", GOLD)
 	_start_button.pressed.connect(GameManager.request_start_game)
 	row.add_child(_start_button)
+	_start_glow = PartyTheme.glow(_start_button, GOLD, 0.0, 12.0)
 	_ready_button = _big_button("Bereit", GREEN)
 	_ready_button.toggle_mode = true
 	_ready_button.toggled.connect(NetworkManager.request_set_ready)
 	row.add_child(_ready_button)
+	_ready_glow = PartyTheme.glow(_ready_button, GREEN, 0.0, 12.0)
 	return row
 
 
@@ -189,6 +197,8 @@ func _refresh() -> void:
 	_start_button.visible = is_leader
 	var playable := GameManager.has_playable_minigame()
 	_start_button.disabled = not everyone_ready or not playable
+	_start_glow.set_shader_parameter(&"active", 0.0 if _start_button.disabled else 1.0)
+	_ready_glow.set_shader_parameter(&"active", 0.15 if am_ready else 0.8)
 	if not playable:
 		_hint_label.text = "Kein eingeschalteter Modus passt zu %d Spielern. %s" % [total,
 				"Schalte unter „Modi“ einen dazu." if is_leader else "Der Spielleiter muss einen dazuschalten."]

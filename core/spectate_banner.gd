@@ -15,8 +15,10 @@ func _ready() -> void:
 	panel.position.y = 62
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0, 0, 0, 0.45)
-	style.set_corner_radius_all(8)
+	style.bg_color = Color(PartyTheme.NIGHT, 0.75)
+	style.border_color = Color(PartyTheme.VIOLET, 0.6)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
 	style.content_margin_left = 16
 	style.content_margin_right = 16
 	style.content_margin_top = 4

@@ -83,6 +83,11 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.05, 0.3))
 	title.add_theme_constant_override("outline_size", 14)
+	PartyTheme.glow($Center/Panel, PartyTheme.VIOLET, 0.55)
+	# Beitreten ist der wichtigste Knopf
+	for state: String in ["normal", "hover"]:
+		var gold := PartyTheme.box(Color(0.62, 0.4, 0.08) if state == "normal" else Color(0.78, 0.52, 0.12), PartyTheme.GOLD, 2, 10, 12, 8)
+		_join_button.add_theme_stylebox_override(state, gold)
 
 
 ## Konten: Namensfeld durch den Anzeigenamen ersetzen; ohne Anmeldung das Anmeldefenster zeigen.

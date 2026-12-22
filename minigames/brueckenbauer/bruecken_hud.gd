@@ -1,200 +1,232 @@
 extends RefCounted
-## Anzeigen von „Brückenbauer“, die gezeichnet werden statt Zahlen zu zeigen:
-##   WoodBar: das Holz als Reihe von Holzstücken (je Stück 1 Holz). Beim Zielen mit einem Bauteil
-##     blinken die Stücke, die es kosten würde; was fehlt, ist rot umrandet, was zurückkommt, grün.
-##     Darunter die Sägen als kleine Sägeblätter; unten im Kasten steht die Vorhersage (Label vom Spiel).
-##   ToolBar: die Bauteile als Karten mit Bildchen, Name, Preis (Holzstücke) und kurzem Zweck. Die
-##     gewählte Karte leuchtet; ein Klick auf eine Karte wählt sie.
+## Anzeigen von „Brückenbauer“, alle gezeichnet:
+##   Money: das restliche Geld als Zahl und Balken, beim Ziehen mit Vorschau der Kosten.
+##   Tools: die vier Baustoffe als Karten (Bild, Preis, Zweck), Klick wählt.
+##   Convoy: die fünf Fahrzeuge; grün = käme drüber, rot = hier bricht sie. Während des Baus live.
+##   Board: in der Fahrt alle Spieler mit ihren geschafften Fahrzeugen.
 
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
+const Look := preload("res://minigames/brueckenbauer/bruecken_look.gd")
 
-const WOOD_COLOR := Color(0.82, 0.58, 0.32)
-const WOOD_DARK := Color(0.45, 0.3, 0.16)
-const EMPTY_COLOR := Color(1, 1, 1, 0.12)
-const SPEND_COLOR := Color(1.0, 0.92, 0.55)
-const MISSING_COLOR := Color(1.0, 0.3, 0.2)
-const REFUND_COLOR := Color(0.5, 1.0, 0.5)
-const GOLD := Color(1.0, 0.85, 0.35)
+const GREEN := Color(0.4, 1.0, 0.5)
+const RED := Color(1.0, 0.38, 0.34)
 
 
-static func _font() -> Font:
-	return ThemeDB.fallback_font
+## Gemeinsame Zeichenhilfen.
+class Draw:
+	static func panel(border := Color(0.62, 0.4, 1.0, 0.4), fill := Color(0.11, 0.06, 0.19, 0.88), width := 2, radius := 12) -> StyleBoxFlat:
+		var box := PartyTheme.box(fill, border, width, radius)
+		box.shadow_color = Color(0, 0, 0, 0.35)
+		box.shadow_size = 6
+		return box
+
+	static func title(node: CanvasItem, pos: Vector2, text: String, size: int, color: Color, width := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+		node.draw_string_outline(PartyTheme.TitleFont, pos, text, align, width, size, maxi(4, size / 4), PartyTheme.INK)
+		node.draw_string(PartyTheme.TitleFont, pos, text, align, width, size, color)
+
+	static func euro(value: int) -> String:
+		return ("%d.%03d €" % [value / 1000, value % 1000]) if value >= 1000 else "%d €" % value
+
+	## Seitenansicht eines Fahrzeugs, at = Mitte unten.
+	static func vehicle(node: CanvasItem, index: int, at: Vector2, color: Color, k := 1.0) -> void:
+		var rect := func(x: float, y: float, w: float, h: float) -> void: node.draw_rect(Rect2(at + Vector2(x, y) * k, Vector2(w, h) * k), color)
+		var wheel := func(x: float, r: float) -> void:
+			node.draw_circle(at + Vector2(x, -r) * k, r * k, PartyTheme.INK)
+			node.draw_circle(at + Vector2(x, -r) * k, r * 0.7 * k, color)
+		match index:
+			0:
+				rect.call(-10, -9, 18, 3)
+				rect.call(-12, -16, 8, 8)
+				rect.call(7, -21, 3, 13)
+				rect.call(4, -22, 8, 2)
+				wheel.call(-9, 4.0)
+				wheel.call(9, 4.0)
+			1:
+				rect.call(-19, -14, 38, 8)
+				rect.call(-11, -21, 20, 8)
+				wheel.call(-11, 5.0)
+				wheel.call(11, 5.0)
+			2:
+				rect.call(-26, -10, 52, 4)
+				rect.call(-26, -23, 33, 12)
+				rect.call(10, -23, 15, 14)
+				for x: float in [-19.0, -8.0, 17.0]:
+					wheel.call(x, 5.0)
+			3:
+				rect.call(-23, -10, 46, 9)
+				rect.call(-19, -16, 38, 6)
+				rect.call(-10, -23, 18, 8)
+				rect.call(8, -21, 20, 3)
+			4:
+				rect.call(-20, -25, 28, 16)
+				rect.call(-19, -11, 7, 11)
+				rect.call(0, -11, 7, 11)
+				rect.call(6, -30, 14, 14)
+				rect.call(17, -20, 4, 16)
+				node.draw_rect(Rect2(at + Vector2(3, -28) * k, Vector2(7, 11) * k), color.darkened(0.3))
 
 
-## Holz als Stücke, dazu die Sägen.
-class WoodBar extends Control:
-	var total := 20
-	var wood := 20
-	## Vorschau: so viel würde der nächste Klick kosten (negativ: gibt zurück), 0 = keine.
+class Money extends Control:
+	var total := 1000
+	var left := 1000
 	var preview := 0
-	var saws := 3
-	var max_saws := 3
+	## Zeile darunter: was die Statik sagt
+	var verdict := ""
+	var verdict_color := Color.WHITE
+	var _shown := 0.0
 	var _time := 0.0
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		custom_minimum_size = Vector2(450, 146)
+		size = Vector2(286, 116)
 
 	func _process(delta: float) -> void:
 		_time += delta
-		if visible:
-			queue_redraw()
-
-	## Anzahl der Stücke, die gerade blinken (würden verbraucht), und die fehlen.
-	func spend_count() -> int:
-		return clampi(preview, 0, wood)
-
-	func missing_count() -> int:
-		return maxi(preview - wood, 0)
-
-	func refund_count() -> int:
-		return clampi(-preview, 0, total - wood)
+		_shown = lerpf(_shown, left, 1.0 - exp(-12.0 * delta))
+		queue_redraw()
 
 	func _draw() -> void:
-		var font := ThemeDB.fallback_font
-		draw_style_box(_panel(), Rect2(Vector2.ZERO, size))
-		draw_string_outline(font, Vector2(14, 30), "Holz", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 6, Color.BLACK)
-		draw_string(font, Vector2(14, 30), "Holz", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, GOLD)
-		var count := "%d / %d" % [wood, total]
-		draw_string(font, Vector2(76, 30), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
-		# Stücke: links das, was man hat, die letzten davon blinken, wenn sie gleich weg sind
-		var area := Rect2(14, 42, size.x - 28, 34)
-		var gap := 3.0
-		var w := minf(20.0, (area.size.x - gap * (total - 1)) / total)
-		var blink := 0.55 + 0.45 * sin(_time * 9.0)
-		var spend := spend_count()
-		var missing := missing_count()
-		var refund := refund_count()
-		for i in total:
-			var rect := Rect2(area.position.x + i * (w + gap), area.position.y, w, area.size.y)
-			if i < wood - spend:
-				_stick(rect, WOOD_COLOR)
-			elif i < wood:
-				_stick(rect, WOOD_COLOR.lerp(SPEND_COLOR, blink))
-				draw_rect(rect.grow(1.5), SPEND_COLOR, false, 2.0)
-			elif i < wood + missing:
-				draw_rect(rect, Color(MISSING_COLOR, 0.25))
-				draw_rect(rect.grow(1.0), MISSING_COLOR * Color(1, 1, 1, blink), false, 2.0)
-			elif i < wood + refund:
-				draw_rect(rect, Color(REFUND_COLOR, 0.3 * blink))
-				draw_rect(rect.grow(1.0), REFUND_COLOR, false, 2.0)
-			else:
-				draw_rect(rect, EMPTY_COLOR)
-		# Sägen
-		draw_string(font, Vector2(14, 102), "Sägen", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.85, 0.85))
-		for i in max_saws:
-			_saw(Vector2(84 + i * 42, 86), i < saws)
-
-	func _stick(rect: Rect2, color: Color) -> void:
-		draw_rect(rect, color)
-		# Maserung: zwei dunkle Linien und ein Ast
-		draw_line(rect.position + Vector2(rect.size.x * 0.3, 3), rect.position + Vector2(rect.size.x * 0.3, rect.size.y - 3),
-				Color(WOOD_DARK, 0.5), 1.0)
-		draw_line(rect.position + Vector2(rect.size.x * 0.7, 5), rect.position + Vector2(rect.size.x * 0.7, rect.size.y - 8),
-				Color(WOOD_DARK, 0.5), 1.0)
-		draw_rect(rect, WOOD_DARK, false, 1.0)
-
-	func _saw(pos: Vector2, available: bool) -> void:
-		var blade := Color(0.85, 0.87, 0.9) if available else Color(1, 1, 1, 0.15)
-		var handle := Color(0.75, 0.25, 0.15) if available else Color(1, 1, 1, 0.1)
-		draw_rect(Rect2(pos, Vector2(26, 9)), blade)
-		var teeth := PackedVector2Array()
-		for t in 6:
-			teeth.append(pos + Vector2(t * 4.4, 9))
-			teeth.append(pos + Vector2(t * 4.4 + 2.2, 13))
-		teeth.append(pos + Vector2(26, 9))
-		draw_polyline(teeth, blade, 1.5)
-		draw_rect(Rect2(pos + Vector2(-9, -2), Vector2(10, 13)), handle)
-
-	static func _panel() -> StyleBoxFlat:
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(0.05, 0.06, 0.08, 0.85)
-		box.set_corner_radius_all(10)
-		return box
+		var poor := preview > left
+		draw_style_box(Draw.panel(RED if poor else Color(PartyTheme.GOLD, 0.55)), Rect2(Vector2.ZERO, size))
+		draw_string(ThemeDB.fallback_font, Vector2(16, 24), "Geld", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PartyTheme.SOFT)
+		Draw.title(self, Vector2(16, 56), Draw.euro(roundi(_shown / 10.0) * 10), 30, RED if poor else PartyTheme.GOLD)
+		if preview > 0:
+			Draw.title(self, Vector2(size.x - 126, 52), "−" + Draw.euro(preview), 19, RED if poor else Color.WHITE, 112, HORIZONTAL_ALIGNMENT_RIGHT)
+		var bar := Rect2(14, 64, size.x - 28, 10)
+		draw_style_box(PartyTheme.box(Color(PartyTheme.INK, 0.8), Color.TRANSPARENT, 0, 5), bar)
+		var share := clampf(_shown / total, 0.0, 1.0)
+		if share > 0.02:
+			draw_style_box(PartyTheme.box(PartyTheme.GOLD, Color.TRANSPARENT, 0, 5), Rect2(bar.position, Vector2(bar.size.x * share, 10)))
+		draw_string(ThemeDB.fallback_font, Vector2(16, 101), verdict, HORIZONTAL_ALIGNMENT_LEFT, size.x - 28, 15, verdict_color)
+		if preview > 0 and not poor: # was der Zug kostet, blinkt am Ende des Balkens
+			var cut := float(preview) / total * bar.size.x
+			draw_rect(Rect2(bar.position + Vector2(bar.size.x * share - cut, 0), Vector2(cut, 10)), Color(1, 1, 1, 0.45 + 0.35 * sin(_time * 9.0)))
 
 
-## Auswahl der Bauteile als Karten.
-class ToolBar extends Control:
-	signal picked(tool: int)
-
-	const CARD := Vector2(158, 84)
+class Tools extends Control:
+	signal picked(kind: int)
+	const CARD := Vector2(150, 92)
 	const GAP := 10.0
-
 	var selected := 0
-	var wood := 20
+	var termites := false
+	var _lift: Array[float] = [1.0, 0.0, 0.0, 0.0]
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		var count := Rules.TOOLS.size()
-		custom_minimum_size = Vector2(count * CARD.x + (count - 1) * GAP, CARD.y)
-		size = custom_minimum_size
+		size = Vector2(4 * CARD.x + 3 * GAP, CARD.y)
 
 	func card_rect(index: int) -> Rect2:
 		return Rect2(Vector2(index * (CARD.x + GAP), 0), CARD)
 
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			for i in Rules.TOOLS.size():
+			for i in 4:
 				if card_rect(i).has_point(event.position):
-					picked.emit(Rules.TOOLS[i])
+					picked.emit(i)
 					accept_event()
-					return
+
+	func _process(delta: float) -> void:
+		var mouse := get_local_mouse_position()
+		for i in 4:
+			var goal := 1.0 if i == selected else (0.45 if card_rect(i).has_point(mouse) else 0.0)
+			_lift[i] = lerpf(_lift[i], goal, 1.0 - exp(-14.0 * delta))
+		queue_redraw()
 
 	func _draw() -> void:
-		var font := ThemeDB.fallback_font
-		for i in Rules.TOOLS.size():
-			var tool: int = Rules.TOOLS[i]
+		for i in 4:
+			var on := _lift[i]
 			var rect := card_rect(i)
-			var on := tool == selected
-			if on:
-				rect = rect.grow_individual(0, 6, 0, 0)
-			var box := StyleBoxFlat.new()
-			box.bg_color = Color(0.16, 0.14, 0.1, 0.92) if on else Color(0.05, 0.06, 0.08, 0.7)
-			box.set_corner_radius_all(9)
-			box.set_border_width_all(3 if on else 1)
-			box.border_color = GOLD if on else Color(1, 1, 1, 0.25)
-			draw_style_box(box, rect)
-			var cost := Rules.tool_cost(tool)
-			var poor := cost > wood
-			_icon(tool, Rect2(rect.position + Vector2(8, 10), Vector2(46, 40)))
-			var name_color := GOLD if on else Color.WHITE
-			draw_string(font, rect.position + Vector2(62, 28), Rules.TOOL_NAMES[tool], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, name_color)
-			# Preis als Holzstücke
-			for s in cost:
-				var stick := Rect2(rect.position + Vector2(63 + s * 11, 38), Vector2(8, 18))
-				draw_rect(stick, Color(0.5, 0.5, 0.5) if poor else WOOD_COLOR)
-				draw_rect(stick, WOOD_DARK, false, 1.0)
-			draw_string(font, rect.position + Vector2(66 + cost * 11, 53), "%d Holz" % cost, HORIZONTAL_ALIGNMENT_LEFT, -1, 15,
-					MISSING_COLOR if poor else Color(0.9, 0.9, 0.9))
-			draw_string(font, rect.position + Vector2(8, rect.size.y - 10), Rules.TOOL_INFO[tool], HORIZONTAL_ALIGNMENT_LEFT,
-					rect.size.x - 12, 14, Color(0.85, 0.85, 0.85))
+			rect.position.y -= on * 10.0
+			var tint := Look.COLORS[i].lightened(0.25)
+			for ring in 3:
+				if i == selected:
+					draw_style_box(Draw.panel(Color(PartyTheme.GOLD, 0.16), Color(PartyTheme.GOLD, 0.05), 3, 15 + ring * 3), rect.grow(3.0 + ring * 4.0))
+			draw_style_box(Draw.panel(PartyTheme.GOLD if i == selected else Color(tint, 0.5), Color(0.11, 0.06, 0.19, 0.93).lerp(tint, 0.08 + on * 0.1), 3 if i == selected else 2), rect)
+			_picture(i, Rect2(rect.position + Vector2(10, 12), Vector2(46, 40)))
+			Draw.title(self, rect.position + Vector2(64, 33), Rules.NAMES[i], 21, PartyTheme.GOLD if i == selected else Color.WHITE)
+			var each: float = Rules.PRICES[i] * (Rules.TERMITE_STEEL_PRICE if termites and i == Rules.Kind.STEEL else 1.0)
+			draw_string(ThemeDB.fallback_font, rect.position + Vector2(65, 53), "%d € / m" % roundi(each), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PartyTheme.SOFT)
+			draw_string(ThemeDB.fallback_font, rect.position + Vector2(8, 79), Rules.INFOS[i], HORIZONTAL_ALIGNMENT_CENTER, CARD.x - 16, 13, Color(PartyTheme.SOFT, 0.85))
 
-	## Bildchen: ein Stück Brücke von der Seite, das Bauteil in Holzfarbe, der Rest angedeutet.
-	func _icon(tool: int, rect: Rect2) -> void:
-		var faint := Color(1, 1, 1, 0.18)
-		var x0 := rect.position.x
-		var w := rect.size.x
-		var deck_y := rect.position.y + 8
-		var ground_y := rect.end.y
-		draw_line(Vector2(x0, ground_y), Vector2(x0 + w, ground_y), faint, 2.0)
-		var deck_rect := Rect2(x0, deck_y, w, 5)
-		match tool:
-			Rules.Tool.PLANK:
-				draw_rect(deck_rect, WOOD_COLOR)
-			Rules.Tool.DECK_BEAM:
-				draw_rect(Rect2(x0, deck_y - 3, w, 11), WOOD_COLOR)
-				draw_rect(Rect2(x0, deck_y - 3, w, 11), WOOD_DARK, false, 1.0)
-			Rules.Tool.BRACE:
-				draw_rect(deck_rect, faint)
-				var top := deck_y + 6
-				var bottom := deck_y + 22
-				draw_line(Vector2(x0 + 6, top), Vector2(x0 + 6, bottom), WOOD_COLOR, 4.0)
-				draw_line(Vector2(x0 + w - 6, top), Vector2(x0 + w - 6, bottom), WOOD_COLOR, 4.0)
-				draw_line(Vector2(x0 + 6, top), Vector2(x0 + w - 6, bottom), WOOD_COLOR, 3.0)
-				draw_line(Vector2(x0 + 6, bottom), Vector2(x0 + w - 6, bottom), WOOD_COLOR, 3.0)
-			Rules.Tool.PILLAR:
-				draw_rect(deck_rect, faint)
-				var cx := x0 + w / 2.0
-				draw_rect(Rect2(cx - 9, deck_y + 6, 18, ground_y - deck_y - 6), WOOD_COLOR)
-				draw_line(Vector2(cx - 9, deck_y + 6), Vector2(cx + 9, ground_y), WOOD_DARK, 2.0)
-				draw_line(Vector2(cx + 9, deck_y + 6), Vector2(cx - 9, ground_y), WOOD_DARK, 2.0)
+	func _picture(kind: int, r: Rect2) -> void:
+		var c := Look.COLORS[kind].lightened(0.12)
+		match kind:
+			Rules.Kind.ROAD:
+				draw_line(r.position + Vector2(0, 26), r.position + Vector2(46, 14), PartyTheme.INK, 15.0)
+				draw_line(r.position + Vector2(1, 26), r.position + Vector2(45, 14), c, 11.0)
+				for i in 3:
+					draw_line(r.position + Vector2(6 + i * 14, 24.6 - i * 3.7), r.position + Vector2(13 + i * 14, 22.7 - i * 3.7), Color(1, 0.95, 0.7), 2.0)
+			Rules.Kind.WOOD, Rules.Kind.STEEL:
+				var points := [Vector2(4, 34), Vector2(23, 6), Vector2(42, 34)]
+				for i in 3:
+					draw_line(r.position + points[i], r.position + points[(i + 1) % 3], PartyTheme.INK, 10.0)
+				for i in 3:
+					draw_line(r.position + points[i], r.position + points[(i + 1) % 3], c, 6.0)
+				for p: Vector2 in points:
+					draw_circle(r.position + p, 5.0, Color(0.3, 0.28, 0.36))
+			Rules.Kind.ROPE:
+				var curve := PackedVector2Array()
+				for i in 13:
+					var x := i / 12.0
+					curve.append(r.position + Vector2(x * 46.0, 6.0 + 100.0 * x * (1.0 - x)))
+				draw_polyline(curve, PartyTheme.INK, 7.0)
+				draw_polyline(curve, c, 3.5)
+				for i in [3, 6, 9]:
+					draw_line(curve[i], Vector2(curve[i].x, r.position.y + 40), c, 1.5)
+
+
+class Convoy extends Control:
+	const CELL := Vector2(74, 66)
+	## Je Fahrzeug: 0 = noch offen, 1 = kommt drüber, 2 = bricht ein.
+	var states: Array[int] = [0, 0, 0, 0, 0]
+	var active := -1
+	var _time := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size = Vector2(5 * CELL.x + 12, CELL.y + 12)
+
+	func _process(delta: float) -> void:
+		_time += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_style_box(Draw.panel(), Rect2(Vector2.ZERO, size))
+		for i in 5:
+			var rect := Rect2(Vector2(6 + i * CELL.x + 2, 6), CELL - Vector2(4, 0))
+			var tint: Color = [Color(1, 1, 1, 0.25), GREEN, RED][states[i]]
+			if states[i] > 0 or i == active:
+				draw_style_box(PartyTheme.box(Color(tint, 0.16), Color(tint, 0.8 if i != active else 0.6 + 0.4 * sin(_time * 8.0)), 2, 9), rect)
+			Draw.vehicle(self, i, rect.position + Vector2(rect.size.x / 2.0, 38), Color.WHITE if states[i] == 0 else tint.lightened(0.35))
+			draw_string(ThemeDB.fallback_font, rect.position + Vector2(0, 60), Rules.CONVOY[i]["name"], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, PartyTheme.SOFT)
+
+
+class Board extends Control:
+	## [{ "name", "color", "crossed", "state" (0 fährt, 1 fertig, 2 eingestürzt), "own", "money" }], schon sortiert
+	var rows: Array = []
+	const ROW := 34.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(_delta: float) -> void:
+		size = Vector2(312, rows.size() * ROW + 12)
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_style_box(Draw.panel(), Rect2(Vector2.ZERO, size))
+		for i in rows.size():
+			var r: Dictionary = rows[i]
+			var y := 6.0 + i * ROW
+			if r["own"]:
+				draw_style_box(PartyTheme.box(Color(1, 1, 1, 0.1), Color(1, 1, 1, 0.6), 1, 7), Rect2(5, y + 1, size.x - 10, ROW - 2))
+			draw_rect(Rect2(12, y + 9, 14, 14), r["color"])
+			draw_string(ThemeDB.fallback_font, Vector2(34, y + 22), r["name"], HORIZONTAL_ALIGNMENT_LEFT, 112, 15, Color.WHITE)
+			for v in 5:
+				var tint := Color(1, 1, 1, 0.18)
+				if v < r["crossed"]:
+					tint = GREEN
+				elif v == r["crossed"] and r["state"] == 2:
+					tint = RED
+				draw_circle(Vector2(160 + v * 17, y + 16), 6.5, tint)
+			draw_string(ThemeDB.fallback_font, Vector2(248, y + 21), Draw.euro(r["money"]), HORIZONTAL_ALIGNMENT_RIGHT, 56, 12, Color(PartyTheme.GOLD, 0.9))

@@ -1,0 +1,442 @@
+extends Node
+## Bauen in „Brückenbauer“ (nur auf dem eigenen Rechner): Ziehen von Punkt zu Punkt, Abreißen, Probefahrt, dazu die
+## Hilfslinien über dem Bild und die Anzeigen der Bauzeit. Nach jeder Änderung rechnet die Statik im Hintergrund,
+## danach sind die Teile nach Belastung gefärbt und die Fahrzeuge oben rechts abgehakt.
+## Den fertigen Bauplan prüft der Server (brueckenbauer.gd, server_plan).
+
+const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
+const Statik := preload("res://minigames/brueckenbauer/bruecken_statik.gd")
+const Look := preload("res://minigames/brueckenbauer/bruecken_look.gd")
+const Hud := preload("res://minigames/brueckenbauer/bruecken_hud.gd")
+const CmdLine := preload("res://core/cmdline.gd")
+const BotLevel := preload("res://core/bot_level.gd")
+
+const SNAP := 0.8 # so nah (m) muss die Maus an einem Punkt sein
+const SEND_EVERY := 0.5
+const TEST_SPEED := 1.5
+const NONE := Vector2i(-999, -999)
+
+var _game # brueckenbauer.gd
+var _spur # bruecken_spur.gd
+var _map: Dictionary
+var _plan := PackedInt32Array()
+var _kind: int = Rules.Kind.ROAD
+var _from := NONE # Punkt, an dem der Zug begann
+var _pieces: Array = [] # Vorschau: [[a, b, Problem], …]
+var _pieces_cost := 0
+var _mouse := Vector2.ZERO # Stelle unter der Maus in Metern
+var _hover := NONE
+var _erasing := false
+var _job := Statik.Job.new()
+var _job_plan := PackedInt32Array()
+var _job_running := false
+var _checked: Dictionary = {} # letztes Ergebnis zum jetzigen Bauplan
+var _test_time := -1.0 # >= 0: Probefahrt läuft
+var _dirty := false
+var _send_in := 0.0
+var _closed := false
+var _time := 0.0
+var _message := ""
+var _message_until := 0.0
+
+var _overlay := Control.new()
+var _money := Hud.Money.new()
+var _tools := Hud.Tools.new()
+var _test_button := Button.new()
+var _clock: Label
+var _cursor: Label
+var _hint: Label
+var _bot_parts: Array = []
+var _bot_in := 1.5
+var _rng := RandomNumberGenerator.new()
+
+
+func setup(game: Node, spur, hud: CanvasLayer) -> void:
+	_game = game
+	_spur = spur
+	_map = game.map
+	_rng.randomize()
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.draw.connect(_draw_overlay)
+	hud.add_child(_overlay)
+	hud.move_child(_overlay, 0)
+	_money.total = _map["budget"]
+	_money.left = _map["budget"]
+	_money.position = Vector2(16, 52)
+	hud.add_child(_money)
+	_clock = PartyTheme.title("", 54, Color.WHITE)
+	_clock.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_clock.offset_top = 34
+	hud.add_child(_clock)
+	_tools.termites = game.termites()
+	_tools.picked.connect(_pick)
+	hud.add_child(_tools)
+	_test_button.text = "Probefahrt"
+	_test_button.focus_mode = Control.FOCUS_NONE
+	_test_button.custom_minimum_size = Vector2(178, 62)
+	_test_button.add_theme_font_override("font", PartyTheme.TitleFont)
+	_test_button.add_theme_font_size_override("font_size", 24)
+	_test_button.pressed.connect(toggle_test)
+	PartyTheme.glow(_test_button, PartyTheme.GOLD, 0.45, 10.0)
+	hud.add_child(_test_button)
+	_hint = PartyTheme.text("", 15)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_hint.offset_top = -30
+	hud.add_child(_hint)
+	_cursor = PartyTheme.text("", 17, Color.WHITE)
+	hud.add_child(_cursor)
+	if CmdLine.has_flag("bot"):
+		var plan := Rules.bot_plan(_map, _rng.randi_range(0, 2), game.termites())
+		for i in Rules.count(plan):
+			_bot_parts.append(Rules.part(plan, i))
+
+
+## Bauzeit vorbei: Anzeigen weg, letzten Stand schicken.
+func close() -> void:
+	_closed = true
+	_job.wait()
+	for node: Control in [_overlay, _money, _tools, _test_button, _clock, _cursor, _hint]:
+		node.visible = false
+
+
+func _exit_tree() -> void:
+	_job.wait()
+
+
+# --- Eingaben -------------------------------------------------------------------------------
+
+func input(event: InputEvent) -> void:
+	if _closed or _game.time_left <= 0.0 or _game.help.is_card_open():
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_pick(posmod(_kind + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), 4))
+	elif event.is_action_pressed("reload"):
+		toggle_test()
+	elif event.is_action_pressed("primary"):
+		_stop_test()
+		_find_mouse()
+		_from = _hover
+		if _from == NONE:
+			_say("Beginne an einem Anker oder einem Ende deiner Brücke")
+	elif event.is_action_released("primary"):
+		_find_mouse()
+		_place()
+	elif event.is_action_pressed("aim"):
+		_stop_test()
+		_from = NONE
+		_erasing = true
+	elif event.is_action_released("aim"):
+		_erasing = false
+
+
+func _pick(kind: int) -> void:
+	_kind = kind
+	_tools.selected = kind
+
+
+func toggle_test() -> void:
+	if _test_time >= 0.0:
+		_stop_test()
+	elif Rules.count(_plan) > 0 and not _closed and _game.time_left > 0.0:
+		_from = NONE
+		if _checked.is_empty():
+			_job.wait()
+			_checked = Statik.new().run(_map, _plan, _game.termites())
+		_spur.result = _checked
+		_spur.reset()
+		_test_time = 0.0
+		Sfx.play("kart_gas", -14.0, 0.0, self, 0.8)
+
+
+func _stop_test() -> void:
+	if _test_time < 0.0:
+		return
+	_test_time = -1.0
+	_spur.reset()
+	_show_stress()
+
+
+func _say(text: String) -> void:
+	_message = text
+	_message_until = _time + 1.6
+
+
+# --- Ändern -----------------------------------------------------------------------------------
+
+func _place() -> void:
+	if _from == NONE:
+		return
+	_plan_pieces()
+	var pieces := _pieces
+	var price := _pieces_cost
+	_from = NONE
+	_pieces = []
+	if pieces.is_empty():
+		return
+	for piece: Array in pieces:
+		if piece[2] != "":
+			_say(String(piece[2]).capitalize() if piece[2] != "da ist Fels" else "Da ist Fels")
+			Sfx.play("falsch", -14.0, 0.0, self)
+			return
+	if price > _left():
+		_say("Zu wenig Geld")
+		Sfx.play("falsch", -14.0, 0.0, self)
+		return
+	var next := _plan
+	for piece: Array in pieces:
+		next = Rules.with(next, _kind, piece[0], piece[1])
+	if Rules.count(next) > Rules.MAX_PARTS:
+		_say("Mehr Teile gehen nicht")
+		return
+	_change(next)
+	Sfx.play("landung", -9.0, 0.12, self)
+
+
+func _change(next: PackedInt32Array) -> void:
+	_plan = next
+	_spur.set_plan(_plan, true)
+	_spur.character.strike()
+	_checked = {}
+	_dirty = true
+
+
+func _left() -> int:
+	return _map["budget"] - Rules.cost(_plan, _game.termites())
+
+
+## Den Zug von _from zur Maus in Bauteile zerlegen, mit Preis und Problemen.
+func _plan_pieces() -> void:
+	_pieces = []
+	_pieces_cost = 0
+	if _from == NONE:
+		return
+	var to := _hover if _hover != NONE else Rules.nearest(_mouse)
+	if to == _from:
+		return
+	var after := _plan
+	for piece: Array in Rules.chain(_kind, _from, to):
+		_pieces.append([piece[0], piece[1], Rules.problem(_map, _kind, piece[0], piece[1])])
+		after = Rules.with(after, _kind, piece[0], piece[1])
+	_pieces_cost = Rules.cost(after, _game.termites()) - Rules.cost(_plan, _game.termites())
+
+
+## Stelle unter der Maus auf der Vorderseite der Brücke und der nächste vorhandene Punkt.
+func _find_mouse() -> void:
+	var camera: Camera3D = _game.camera()
+	var screen := get_viewport().get_mouse_position()
+	var origin := camera.project_ray_origin(screen)
+	var dir := camera.project_ray_normal(screen)
+	var z: float = _spur.node.position.z + Look.SIDE_Z
+	if absf(dir.z) < 0.001:
+		return
+	var at := origin + dir * ((z - origin.z) / dir.z)
+	_mouse = Vector2(at.x, at.y)
+	_hover = NONE
+	var best := SNAP
+	for p in Rules.joints(_map, _plan):
+		var d := Rules.world(p).distance_to(_mouse)
+		if d < best:
+			best = d
+			_hover = p
+
+
+func _erase() -> void:
+	var best := -1
+	var nearest := 0.38
+	for i in Rules.count(_plan):
+		var p := Rules.part(_plan, i)
+		var close := Geometry2D.get_closest_point_to_segment(_mouse, Rules.world(p[1]), Rules.world(p[2]))
+		if close.distance_to(_mouse) < nearest:
+			nearest = close.distance_to(_mouse)
+			best = i
+	if best >= 0:
+		_change(Rules.without(_plan, best))
+		Sfx.play("schieben", -13.0, 0.1, self)
+
+
+# --- Laufend ------------------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if _closed:
+		return
+	_time += delta
+	if _game.phase == _game.Phase.BUILD and _game.time_left > 0.0:
+		_find_mouse()
+		if _erasing:
+			_erase()
+		_plan_pieces()
+		_bot(delta)
+	else:
+		_from = NONE
+		_pieces = []
+	_send(delta)
+	_check()
+	if _test_time >= 0.0:
+		_test_time += delta * TEST_SPEED
+		_spur.animate(_test_time)
+		if _test_time > _spur.duration() + 0.6:
+			_stop_test()
+	_overlay.queue_redraw()
+	_update_hud()
+
+
+func _send(delta: float) -> void:
+	_send_in -= delta
+	# Kurz vor Schluss sofort, sonst gebündelt
+	if _dirty and (_send_in <= 0.0 or _game.time_left < 0.4) and _game.phase == _game.Phase.BUILD:
+		_dirty = false
+		_send_in = SEND_EVERY
+		_game.rpc_server(&"_rpc_plan", _plan)
+
+
+func _check() -> void:
+	if _job_running and _job.done():
+		_job_running = false
+		if _job_plan == _plan:
+			_checked = _job.result
+			if _test_time < 0.0:
+				_show_stress()
+	if not _job_running and _checked.is_empty() and Rules.count(_plan) > 0:
+		_job_plan = _plan.duplicate()
+		_job_running = true
+		_job.start(_map, _job_plan, _game.termites())
+
+
+## Farben: größte Belastung unter dem Fahrzeug, an dem es scheitert (oder dem letzten).
+func _show_stress() -> void:
+	if _checked.is_empty():
+		_spur.bridge.tint(PackedFloat32Array())
+		return
+	var shown := PackedFloat32Array()
+	shown.resize(Rules.count(_plan))
+	var runs: Array = _checked["runs"]
+	if not runs.is_empty():
+		for sample: Dictionary in runs[-1]["samples"]:
+			var stress: PackedFloat32Array = sample["stress"]
+			for i in shown.size():
+				shown[i] = maxf(shown[i], stress[i])
+		for entry: Array in runs[-1]["breaks"]:
+			shown[entry[1]] = 2.0
+	for i: int in _checked["broken_first"]:
+		shown[i] = 2.0
+	_spur.bridge.tint(shown)
+
+
+func _update_hud() -> void:
+	var screen := get_viewport().get_visible_rect().size
+	_tools.position = Vector2((screen.x - _tools.size.x) / 2.0 - 96.0, screen.y - _tools.size.y - 36.0)
+	_test_button.position = _tools.position + Vector2(_tools.size.x + 22.0, 16.0)
+	_test_button.text = "Stopp" if _test_time >= 0.0 else "Probefahrt"
+	_test_button.disabled = Rules.count(_plan) == 0
+	_money.left = _left()
+	_money.preview = maxi(_pieces_cost, 0) if not _pieces.is_empty() else 0
+	var left: float = maxf(_game.time_left, 0.0)
+	_clock.text = str(ceili(left))
+	_clock.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if left < 10.0 else Color.WHITE)
+	_hint.text = Keybinds.fill("{primary} ziehen: bauen   ·   {aim}: abreißen   ·   Mausrad: Baustoff   ·   {reload}: Probefahrt")
+	var convoy: Hud.Convoy = _game.convoy_bar()
+	var text := "Zieh eine Straße zur anderen Seite!"
+	var color := Color.WHITE
+	for i in 5:
+		convoy.states[i] = 0
+	convoy.active = _spur.crossed if _test_time >= 0.0 and not _spur.down else -1
+	if not _checked.is_empty() and Rules.count(_plan) > 0:
+		var crossed: int = _checked["crossed"]
+		if _checked["reason"] == "loch":
+			text = "Die Straße ist noch nicht durchgehend"
+			color = PartyTheme.GOLD
+			if not _checked["broken_first"].is_empty():
+				text = "Hält sich nicht einmal selbst!"
+				color = Hud.RED
+		else:
+			for i in 5:
+				convoy.states[i] = 1 if i < crossed else (2 if i == crossed else 0)
+			text = "Trägt alles! Jetzt noch sparen" if crossed == 5 else "Bricht unter: %s" % Rules.CONVOY[crossed]["name"]
+			color = Hud.GREEN if crossed == 5 else Hud.RED
+	_money.verdict = text
+	_money.verdict_color = color
+	_update_cursor()
+
+
+func _update_cursor() -> void:
+	var text := ""
+	var color := Color.WHITE
+	if _time < _message_until:
+		text = _message
+		color = Hud.RED
+	elif not _pieces.is_empty():
+		var problem := ""
+		for piece: Array in _pieces:
+			if piece[2] != "":
+				problem = piece[2]
+		text = problem if problem != "" else "%s: %s" % [Rules.NAMES[_kind], Hud.Draw.euro(maxi(_pieces_cost, 0))]
+		color = Hud.RED if problem != "" or _pieces_cost > _left() else PartyTheme.GOLD
+	_cursor.text = text
+	_cursor.add_theme_color_override("font_color", color)
+	_cursor.position = get_viewport().get_mouse_position() + Vector2(20, 12)
+
+
+# --- Hilfslinien ----------------------------------------------------------------------------------
+
+func _screen(pos: Vector2) -> Vector2:
+	var camera: Camera3D = _game.camera()
+	return camera.unproject_position(Vector3(pos.x, pos.y, _spur.node.position.z + Look.SIDE_Z))
+
+
+func _draw_overlay() -> void:
+	if _test_time >= 0.0:
+		return
+	var center := _mouse if _from == NONE else (_mouse + Rules.world(_from)) / 2.0
+	# Rasterpunkte nur in der Nähe der Maus, zum Rand hin schwächer
+	for x in range(1, int(_map["cols"])):
+		for y in range(int(_map["bottom"]) + 1, int(_map["top"]) + 1):
+			var pos := Rules.world(Vector2i(x, y))
+			var near := 1.0 - clampf(pos.distance_to(center) / 4.5, 0.0, 1.0)
+			_overlay.draw_circle(_screen(pos), 1.6 + near * 1.6, Color(1, 1, 1, 0.1 + near * 0.55))
+	for piece: Array in _pieces:
+		var bad: bool = piece[2] != "" or _pieces_cost > _left()
+		var tint := Hud.RED if bad else Look.COLORS[_kind].lightened(0.35)
+		var a := _screen(Rules.world(piece[0]))
+		var b := _screen(Rules.world(piece[1]))
+		_overlay.draw_line(a, b, Color(PartyTheme.INK, 0.7), 15.0, true)
+		_overlay.draw_line(a, b, Color(tint, 0.9), 9.0 if _kind != Rules.Kind.ROPE else 4.0, true)
+		_overlay.draw_circle(b, 6.0, Color.WHITE)
+	var pulse := 0.5 + 0.5 * sin(_time * 4.0)
+	var fixed := Rules.anchors(_map)
+	for p in Rules.joints(_map, _plan):
+		var at := _screen(Rules.world(p))
+		if fixed.has(p):
+			_overlay.draw_circle(at, 9.0, PartyTheme.INK)
+			_overlay.draw_circle(at, 6.5, PartyTheme.GOLD)
+			_overlay.draw_arc(at, 12.0 + pulse * 4.0, 0.0, TAU, 24, Color(PartyTheme.GOLD, 0.65 * (1.0 - pulse)), 2.5, true)
+		else:
+			_overlay.draw_circle(at, 5.5, PartyTheme.INK)
+			_overlay.draw_circle(at, 3.6, Color.WHITE)
+		if p == _hover or p == _from:
+			_overlay.draw_arc(at, 14.0, 0.0, TAU, 28, Color.WHITE, 3.0, true)
+
+
+# --- Testbot ----------------------------------------------------------------------------------------
+
+func _bot(delta: float) -> void:
+	if _bot_parts.is_empty():
+		return
+	_bot_in -= delta
+	if _bot_in > 0.0:
+		return
+	_bot_in = BotLevel.reaction(_rng.randf_range(0.5, 1.4))
+	var p: Array = _bot_parts.pop_front()
+	_change(Rules.with(_plan, p[0], p[1], p[2]))
+	if _bot_parts.is_empty():
+		toggle_test()
+
+
+## Für Tests: Bauplan setzen, als hätte man ihn gezogen.
+func use_plan(plan: PackedInt32Array) -> void:
+	_change(plan)
+
+
+func current_plan() -> PackedInt32Array:
+	return _plan

@@ -1,6 +1,6 @@
 extends Minigame
-## Mongo-Mechs: Erst baut sich jeder in BUILD_TIME Sekunden einen Riesenroboter aus drei Teilen
-## (Beine, Arm, Waffe; je Platz drei zufällige Teile aus mech_parts.gd), dann kämpfen alle
+## Mongo-Mechs: Erst baut sich jeder in BUILD_TIME Sekunden einen Riesenroboter aus vier Teilen
+## (Beine, Arm, Waffe, Modul; je Platz drei zufällige Teile aus mech_parts.gd), dann kämpfen alle
 ## FIGHT_TIME Sekunden in einer Arena, jeder gegen jeden (oder Team gegen Team). Die Spielfigur
 ## sitzt oben im offenen Cockpit ihres Mechs.
 ##
@@ -12,14 +12,16 @@ extends Minigame
 ## rechnet die Flugbahn und Treffer mit den neuesten gemeldeten Positionen und schickt Schuss, Treffer,
 ## Lebenspunkte und Abschuss an alle. Die Flugbahn bis zur Wand rechnet jeder selbst
 ## (MechParts.flight_time), der eigene Schuss erscheint sofort und wird mit der Kennung des Servers
-## übernommen. Nahkampf (Hammer, Boxarm) prüft der Server ebenso.
+## übernommen. Nahkampf (Hammer, Boxarm) prüft der Server ebenso. Auch die Module (Kuppel, Schockwelle, Drohne,
+## Minen, Überladung) wirken nur auf dem Server; Wirkung und Bilder dazu stehen in mech_modules.gd.
 
 const Teams := preload("res://core/teams.gd")
 const Parts := preload("res://minigames/mongo_mechs/mech_parts.gd")
 const MechLook := preload("res://minigames/mongo_mechs/mech_look.gd")
 const Explosion := preload("res://core/explosion.gd")
+const Modules := preload("res://minigames/mongo_mechs/mech_modules.gd")
 
-const BUILD_TIME := 25.0
+const BUILD_TIME := 30.0
 const FIGHT_TIME := 90.0
 const END_TIME := 4.0
 ## Wenn alle fertig gebaut haben, geht es nach so vielen Sekunden los.
@@ -28,9 +30,6 @@ const READY_WAIT := 2.0
 const DECIDED_WAIT := 1.5
 const KILL_BONUS := 30.0
 
-## Halbe Kantenlänge der Arena: Grundwert und je Spieler.
-const ARENA_BASE := 15.0
-const ARENA_PER_PLAYER := 0.9
 const WALL_HEIGHT := 4.0
 ## Weicher Mindestabstand zwischen zwei Mechs.
 const BODY_DISTANCE := 2.6
@@ -47,7 +46,7 @@ enum State { WAITING, BUILD, FIGHT, END, DONE }
 @onready var _hud: Control = %Hud
 
 var _state := State.WAITING
-var _half := ARENA_BASE
+var _half := Parts.ARENA_BASE
 ## Wände und Deckungen (Weltkoordinaten), auf allen Rechnern gleich
 var _obstacles: Array = []
 ## Startplätze: Spieler -> [Position, Blickrichtung]
@@ -90,6 +89,7 @@ var _cooldown_label: Label
 var _crosshair: Label
 var _feed: VBoxContainer
 var _hit_flash := 0.0
+var _modules: Modules
 
 # Nur Server
 var _timer := 0.0
@@ -112,7 +112,11 @@ var _bot_arm_wait := 3.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
-	_half = ARENA_BASE + ARENA_PER_PLAYER * p_players.size()
+	_half = Parts.arena_half(p_players.size())
+	_modules = Modules.new()
+	_modules.name = "Module" # gleicher Pfad auf allen Rechnern (RPCs)
+	_modules.game = self
+	add_child(_modules)
 	_build_arena()
 	_spawns = choose_spawns(p_players)
 	var positions: Array[Vector3] = []
@@ -294,6 +298,21 @@ func _build_arena() -> void:
 					SurfaceMaterial.make(container_colors[i / 2 % container_colors.size()], SurfaceMaterial.Kind.PLASTER), false)
 		else:
 			_add_solid(Vector3(1.6, 3.6, 1.6), center + Vector3(0, 1.8, 0), wall_mat, true)
+	# Zweiter Ring für größere Runden: zwischen den Startplätzen, abwechselnd Container, Doppelsäule und Kistenstapel
+	if players.size() >= 5:
+		for i in players.size():
+			var angle := PI * 0.25 + TAU * (i + 0.5) / players.size()
+			var center := Vector3(cos(angle) * _half * 0.7, 0, sin(angle) * _half * 0.7)
+			match i % 3:
+				0:
+					var along_x := absf(sin(angle)) > 0.7
+					_add_solid(Vector3(4.2, 2.8, 2.0) if along_x else Vector3(2.0, 2.8, 4.2), center + Vector3(0, 1.4, 0),
+							SurfaceMaterial.make(container_colors[(i / 3 + 1) % 4], SurfaceMaterial.Kind.PLASTER), false)
+				1:
+					_add_solid(Vector3(1.4, 4.0, 1.4), center + Vector3(0, 2.0, 0), wall_mat, true)
+				2:
+					var crate := SurfaceMaterial.make(Color(0.62, 0.45, 0.27), SurfaceMaterial.Kind.WOOD)
+					_add_solid(Vector3(2.4, 2.9, 2.4), center + Vector3(0, 1.45, 0), crate, true)
 	for corner: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 		_add_solid(Vector3(2.0, 3.0, 2.0), Vector3(corner.x * _half * 0.68, 1.5, corner.y * _half * 0.68),
 				SurfaceMaterial.make(container_colors[3], SurfaceMaterial.Kind.PLASTER), false)
@@ -480,14 +499,16 @@ func _begin_fight() -> void:
 
 func _server_fight_tick(delta: float) -> void:
 	_fight_time += delta
+	_modules.server_tick()
 	# Reparaturarm
 	for id in _alive:
 		var regen: float = Parts.stats(_loadouts.get(id, {}))["regen"]
-		if regen <= 0.0 or float(_hp[id]) >= float(_max_hp[id]):
+		var limit := float(_max_hp[id]) * Parts.REGEN_LIMIT
+		if regen <= 0.0 or float(_hp[id]) >= limit:
 			continue
 		if _fight_time - float(_last_hit_at.get(id, -100.0)) < Parts.REGEN_DELAY:
 			continue
-		_hp[id] = minf(float(_max_hp[id]), float(_hp[id]) + regen * delta)
+		_hp[id] = minf(limit, float(_hp[id]) + regen * delta)
 		_hp_dirty[id] = true
 	_hp_send -= delta
 	if _hp_send <= 0.0 and not _hp_dirty.is_empty():
@@ -519,7 +540,7 @@ func _server_fire(shooter: int, seq: int, origin: Vector3, yaw: float) -> void:
 	if Vector2(pos.x - origin.x, pos.z - origin.z).length() > ORIGIN_SLACK or absf(origin.y - pos.y - float(stats["muzzle"])) > 1.5:
 		return
 	# Etwas Spielraum für schwankende Laufzeiten
-	if not NetworkManager.allow_request(shooter, "fire", int(float(stats["cooldown"]) * 750.0)):
+	if not NetworkManager.allow_request(shooter, "fire", int(float(stats["cooldown"]) * 750.0 / _modules.fire_factor(shooter))):
 		return
 	var weapon_id: String = _loadouts[shooter]["weapon"]
 	var first := _shot_id + 1
@@ -595,7 +616,7 @@ func _server_melee(attacker: int, kind: int, yaw: float) -> void:
 	var reach := 0.0
 	var knock := 0.0
 	if kind == 0:
-		if not weapon["melee"] or not NetworkManager.allow_request(attacker, "melee0", int(float(stats["cooldown"]) * 750.0)):
+		if not weapon["melee"] or not NetworkManager.allow_request(attacker, "melee0", int(float(stats["cooldown"]) * 750.0 / _modules.fire_factor(attacker))):
 			return
 		damage = weapon["damage"]
 		reach = weapon["reach"]
@@ -632,6 +653,7 @@ func _damage(victim: int, attacker: int, amount: float, impulse: Vector3) -> voi
 	if not _alive.has(victim) or _state != State.FIGHT:
 		return
 	var armor: float = Parts.stats(_loadouts.get(victim, {}))["armor"]
+	armor = 1.0 - (1.0 - armor) * (1.0 - _modules.armor_of(victim))
 	var dealt := minf(float(_hp[victim]), Parts.absorb(amount, armor))
 	var hp := float(_hp[victim]) - Parts.absorb(amount, armor)
 	_last_hit_at[victim] = _fight_time
@@ -813,6 +835,7 @@ func _on_fight(data: Dictionary) -> void:
 		_alive.append(id)
 	_fire_cooldown = 0.5
 	_arm_cooldown = 0.5
+	_modules.begin()
 	var own := _avatars.local_avatar
 	if own and _alive.has(own.player_id):
 		var stats := Parts.stats(_loadouts.get(own.player_id, {}))
@@ -909,6 +932,7 @@ func _on_out(victim: int, attacker: int, cause: String) -> void:
 		_kills[attacker] = int(_kills.get(attacker, 0)) + 1
 		_score[attacker] = float(_score.get(attacker, 0.0)) + KILL_BONUS
 	_hp[victim] = 0.0
+	_modules.on_out(victim)
 	if not is_server(): # Überlebenszeit (der Server hat sie schon in _eliminate gezählt)
 		_score[victim] = float(_score.get(victim, 0.0)) + floorf(FIGHT_TIME - _time_left)
 	var avatar := _avatars.get_avatar(victim)
@@ -943,6 +967,7 @@ func _on_out(victim: int, attacker: int, cause: String) -> void:
 func _on_fight_end(result: Dictionary) -> void:
 	_state = State.END
 	_clear_shots()
+	_modules.clear()
 	_score = result["score"]
 	_kills = result["kills"]
 	_damage_done = result["damage"]
@@ -1125,6 +1150,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("aim"):
 		_try_arm_action(_camera.yaw if _camera else 0.0)
+	elif event.is_action_pressed("interact"):
+		_modules.try_use()
 
 
 ## Wählt ein Teil (sofort sichtbar, der Server bestätigt).
@@ -1154,7 +1181,7 @@ func _try_fire(yaw: float) -> void:
 	var stats := Parts.stats(_loadouts.get(own.player_id, {}))
 	var weapon: Dictionary = stats["weapon"]
 	var weapon_id: String = _loadouts[own.player_id]["weapon"]
-	_fire_cooldown = stats["cooldown"]
+	_fire_cooldown = float(stats["cooldown"]) / _modules.fire_factor(own.player_id)
 	var look: MechLook = _looks.get(own.player_id)
 	if weapon["melee"]:
 		if look:
@@ -1228,6 +1255,7 @@ func _local_tick(delta: float) -> void:
 		return
 	if _camera:
 		own.camera_yaw = _camera.yaw
+	own.speed_factor = float(Parts.stats(_loadouts.get(own.player_id, {}))["speed"]) * _modules.speed_factor(own.player_id)
 	if own.bot:
 		_bot_tick(delta)
 	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not GameManager.local_menu_open \
@@ -1377,6 +1405,7 @@ func _bot_tick(delta: float) -> void:
 		var vel := Parts.forward(yaw) * float(weapon["speed"])
 		if Parts.flight_time(origin, vel, distance, _obstacles) >= (distance - Parts.RADIUS) / float(weapon["speed"]) - 0.01:
 			_try_fire(yaw)
+	_modules.bot_tick(delta, distance)
 	if _bot_arm_wait <= 0.0:
 		match stats["action"]:
 			"punch":
@@ -1493,7 +1522,7 @@ func _build_hud() -> void:
 
 	_cooldown_label = _make_label(22, Color.WHITE)
 	_cooldown_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_cooldown_label.position = Vector2(-380, -100)
+	_cooldown_label.position = Vector2(-380, -118)
 	_cooldown_label.custom_minimum_size = Vector2(360, 0)
 	_cooldown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hud.add_child(_cooldown_label)
@@ -1521,15 +1550,12 @@ func _build_hud() -> void:
 	_update_scores()
 
 
-## Auswahl beim Bauen: je Platz eine Zeile mit drei Karten, darunter „Fertig!“ und die Werte.
+## Auswahl beim Bauen: je Platz (vier) eine Zeile mit drei Karten, darunter „Fertig!“ und die Werte.
 func _build_build_panel() -> void:
 	_build_panel = PanelContainer.new()
 	_build_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_build_panel.position = Vector2(20, 70)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.09, 0.12, 0.82)
-	style.set_corner_radius_all(10)
-	style.set_content_margin_all(12)
+	_build_panel.position = Vector2(20, 48)
+	var style := PartyTheme.box(Color(PartyTheme.NIGHT, 0.9), Color(PartyTheme.VIOLET, 0.5), 2, 14, 12, 8)
 	_build_panel.add_theme_stylebox_override("panel", style)
 	_build_panel.visible = false
 	_hud.add_child(_build_panel)
@@ -1540,15 +1566,13 @@ func _fill_build_panel() -> void:
 		child.queue_free()
 	_option_buttons.clear()
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 3)
 	_build_panel.add_child(box)
-	var title := _make_label(26, Color(1, 0.85, 0.35))
-	title.text = "Mech bauen"
+	var title := PartyTheme.title("Mech bauen", 26)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(title)
 	for slot in Parts.SLOTS:
-		var head := _make_label(18, Color(0.8, 0.85, 0.95))
-		head.text = Parts.SLOT_NAMES[slot]
+		var head := PartyTheme.title(Parts.SLOT_NAMES[slot], 17, Color(0.85, 0.8, 1.0))
 		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		box.add_child(head)
 		var row := HBoxContainer.new()
@@ -1559,8 +1583,9 @@ func _fill_build_panel() -> void:
 			var p := Parts.part(slot, part_id)
 			button.text = "%s\n%s" % [p["name"], Parts.card_text(slot, part_id).replace("  ·  ", "\n")]
 			button.tooltip_text = p["text"]
-			button.custom_minimum_size = Vector2(186, 88)
-			button.add_theme_font_size_override("font_size", 14)
+			button.custom_minimum_size = Vector2(196, 84 if slot != "module" else 66)
+			button.add_theme_font_size_override("font_size", 13)
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			button.focus_mode = Control.FOCUS_NONE
 			button.toggle_mode = true
 			button.pressed.connect(_choose.bind(slot, part_id))
@@ -1633,6 +1658,7 @@ func _update_hud() -> void:
 			lines.append("Boxarm  " + ("bereit" if _arm_cooldown <= 0.0 else "%.1f s" % _arm_cooldown))
 		"dash":
 			lines.append("Düse  " + ("bereit" if _arm_cooldown <= 0.0 else "%.1f s" % _arm_cooldown))
+	lines.append("%s %s  %s" % [Keybinds.label(&"interact"), _modules.title(id), _modules.status_text()])
 	_cooldown_label.text = "\n".join(lines)
 	# Fadenkreuz: dort, wohin die Waffe gerade zeigt (Mündung + ein Stück voraus)
 	if _camera and _camera.camera and not weapon["melee"]:
@@ -1649,7 +1675,7 @@ func _update_hud() -> void:
 				action_hint = "  ·  {aim} zuschlagen"
 			"dash":
 				action_hint = "  ·  {aim} Sprint"
-		_hint_label.text = Keybinds.fill(("{primary} zuschlagen" if weapon["melee"] else "{primary} schießen (halten)") + action_hint)
+		_hint_label.text = Keybinds.fill(("{primary} zuschlagen" if weapon["melee"] else "{primary} schießen (halten)") + action_hint + "  ·  {interact} %s" % _modules.title(id))
 	else:
 		_hint_label.text = ""
 
