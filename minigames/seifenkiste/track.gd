@@ -9,6 +9,9 @@ const HALF_WIDTH := 5.0
 ## Strohballen-Begrenzung (seitlicher Abstand zur Mitte)
 const LIMIT := HALF_WIDTH + 1.6
 const STEP := 2.0
+## So breit bleibt das Gelände neben der Bande flach, bevor die Hänge ansteigen. Schmaler
+## stoßen die 4 m großen Geländedreiecke am Hangfuß durch den Fahrbahnrand.
+const SHOULDER := 3.4
 const START_HEIGHT := 0.0 # Höhen werden beim Abtasten berechnet (oben = 0, nach unten negativ)
 
 ## Heuwiese (die erste Strecke)
@@ -347,7 +350,7 @@ func terrain_height(p: Vector2) -> float:
 	var i := _nearest_coarse(p)
 	var d := points[i].distance_to(p)
 	var base := heights[i] - 0.5
-	var edge := LIMIT + 1.5
+	var edge := LIMIT + SHOULDER
 	if d < edge:
 		return base
 	var noise := sin(p.x * 0.05) * cos(p.y * 0.043) * 2.0 + sin(p.x * 0.013 + p.y * 0.017) * 4.0
@@ -419,10 +422,11 @@ func _terrain(root: Node3D) -> void:
 			var b := Vector3(lo.x + (x + 1) * cell, hs[z * nx + x + 1], lo.y + z * cell)
 			var c := Vector3(lo.x + (x + 1) * cell, hs[(z + 1) * nx + x + 1], lo.y + (z + 1) * cell)
 			var d := Vector3(lo.x + x * cell, hs[(z + 1) * nx + x], lo.y + (z + 1) * cell)
-			for v in [a, c, b, a, d, c]:
+			for v in [a, b, c, a, c, d]: # Vorderseite nach oben, der Shader zeigt keine Rückseiten
 				st.add_vertex(v)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
+	mi.name = "Terrain"
 	mi.mesh = st.commit()
 	mi.material_override = SurfaceMaterial.make(_theme["terrain"], _theme["terrain_kind"])
 	root.add_child(mi)
@@ -444,13 +448,14 @@ func _road(root: Node3D) -> void:
 		_quad_up(st, a, b, c, d)
 		# Seitenschürzen nach unten (keine Lücken zum Gelände)
 		var down := Vector3(0, -1.2, 0)
-		for side in [[a, d], [b, c]]:
+		for side in [[d, a], [b, c]]: # beide Schürzen zeigen nach außen
 			var p: Vector3 = side[0]
 			var q: Vector3 = side[1]
 			for v in [p, q, q + down, p, q + down, p + down]:
 				st.add_vertex(v)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
+	mi.name = "Road"
 	mi.mesh = st.commit()
 	var mat := SurfaceMaterial.make(_theme["road"], _theme["road_kind"])
 	mi.material_override = mat
