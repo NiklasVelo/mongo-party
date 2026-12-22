@@ -79,11 +79,18 @@ func _ready() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = Vector3(0, -5000, 0)
 		add_child(mi)
+	var burst := MeshInstance3D.new()
+	burst.mesh = mesh
+	burst.material_override = ShaderMaterial.new()
+	burst.material_override.shader = preload("res://core/shaders/sunburst.gdshader")
+	burst.position = Vector3(0, -5000, 0)
+	add_child(burst)
 	# Shader der Ansagen (Finale, Abstimmung, Preise): je ein Pixel hinter der Oberfläche
 	var layer := CanvasLayer.new()
 	layer.layer = -100
 	add_child(layer)
-	for path: String in ["finale", "vote_backdrop", "vote_card", "curtain", "coin_gold"]:
+	for path: String in ["finale", "vote_backdrop", "vote_card", "curtain", "coin_gold", "glass", "shine_bar", "team_draw",
+			"mutation", "shockwave"]:
 		var pixel := ColorRect.new()
 		pixel.size = Vector2.ONE
 		pixel.mouse_filter = Control.MOUSE_FILTER_IGNORE

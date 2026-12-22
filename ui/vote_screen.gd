@@ -8,18 +8,18 @@ const CmdLine := preload("res://core/cmdline.gd")
 const BackShader := preload("res://core/shaders/vote_backdrop.gdshader")
 const VoteCard := preload("res://ui/vote_card.gd")
 const FaceThumbs := preload("res://ui/face_thumbs.gd")
+const TimeRing := preload("res://ui/time_ring.gd")
 const TINTS: Array[Color] = [Color(1.0, 0.42, 0.36), Color(1.0, 0.8, 0.25), Color(0.32, 0.75, 1.0)]
 const GAP := 44.0
 ## Dauer der Auslosung bei Gleichstand (Rest von GameManager.VOTE_REVEAL_TIE gehört dem Ergebnis)
 const TIE_TIME := 1.9
-const RING := 34.0
 
 var _time := 0.0
 var _cards: Array[VoteCard] = []
 var _material := ShaderMaterial.new()
 var _title: Label
 var _hint: Label
-var _ring := Control.new()
+var _ring := TimeRing.new()
 var _weights := Vector3.ONE
 var _own := -1
 var _reveal_at := -1.0
@@ -75,9 +75,7 @@ func _ready() -> void:
 	for i in _cards.size():
 		_cards[i].position = _cards[i].target_position + Vector2((i - 1) * 260.0, -760.0 - i * 260.0)
 		_cards[i].rotation = (i - 1) * 0.6
-	_ring.size = Vector2.ONE * RING * 2.0
-	_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ring.draw.connect(_draw_ring)
+	_ring.total = GameManager.PHASE_DURATIONS[GameManager.Phase.VOTE]
 	add_child(_ring)
 	if CmdLine.has_flag("bot"):
 		_bot_at = randf_range(1.0, 5.0)
@@ -157,8 +155,6 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter(&"weights", _weights)
 	_material.set_shader_parameter(&"urgency", urgency)
 	_ring.visible = open
-	_ring.position = Vector2(size.x - RING * 2.0 - 34.0, 34.0)
-	_ring.queue_redraw()
 
 
 ## Drei Karten nebeneinander, leicht aufgefächert und sanft schwebend.
@@ -244,21 +240,6 @@ func _burst(at: Vector2, tint: Color) -> void:
 	add_child(sparks)
 	move_child(sparks, _cards[0].get_index()) # hinter der Siegerkarte
 	sparks.emitting = true
-
-
-## Restzeit als Ring oben rechts.
-func _draw_ring() -> void:
-	var left := GameManager.get_phase_time_left()
-	var share := clampf(left / GameManager.PHASE_DURATIONS[GameManager.Phase.VOTE], 0.0, 1.0)
-	var color := Color(1.0, 0.86, 0.35).lerp(Color(1.0, 0.25, 0.25), clampf(1.0 - left / 3.0, 0.0, 1.0))
-	var middle := Vector2.ONE * RING
-	_ring.draw_circle(middle, RING, Color(0.05, 0.02, 0.1, 0.75))
-	_ring.draw_arc(middle, RING - 5.0, 0.0, TAU, 48, Color(1, 1, 1, 0.14), 6.0, true)
-	if share > 0.005:
-		_ring.draw_arc(middle, RING - 5.0, -PI / 2.0, -PI / 2.0 + TAU * share, 48, color, 6.0, true)
-	var text := str(ceili(left))
-	var width := TITLE_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
-	_ring.draw_string(TITLE_FONT, middle + Vector2(-width / 2.0, 28 * 0.21), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color.WHITE)
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:

@@ -32,17 +32,12 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.7)
+	PartyTheme.make_glass(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
+	add_child(PartyTheme.behind(dim, self))
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.13, 0.13, 0.17, 1.0)
-	style.set_corner_radius_all(10)
-	style.border_color = Color(1, 1, 1, 0.12)
-	style.set_border_width_all(1)
-	panel.add_theme_stylebox_override("panel", style)
+	PartyTheme.window(panel)
 	add_child(panel)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -54,7 +49,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "Netz-Sync"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
+	PartyTheme.make_title(title, 32)
 	box.add_child(title)
 	var info := Label.new()
 	info.text = "Wie fremde Spieler gezeigt werden (Vorhersage gegen den Ping).\nGilt sofort für alle. Ohne „An“ wie früher ohne Vorhersage."

@@ -1,11 +1,11 @@
 extends Control
 ## Overlay während einer Partie: Intro, Countdown, Rundenergebnis,
-## Zwischenstand und Endstand. Inhalte kommen komplett aus dem GameManager.
+## Zwischenstand (results_board.gd), Warten beim Beitritt (waiting_screen.gd) und Endstand.
+## Inhalte kommen komplett aus dem GameManager.
 ## Während PLAYING ist das Overlay (bis auf die Rundenanzeige) unsichtbar;
 ## das Minispiel zeigt dann sein eigenes HUD.
 ## ESC öffnet ein kleines Menü zum Verlassen der Partie.
 
-const PlayerColors := preload("res://core/player_colors.gd")
 const Teams := preload("res://core/teams.gd")
 const TeamDraw := preload("res://ui/team_draw.gd")
 const MutationSplash := preload("res://ui/mutation_splash.gd")
@@ -18,6 +18,11 @@ const Highscores := preload("res://core/highscores.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
 const NetSyncPanel := preload("res://ui/net_sync_panel.gd")
 const LoadingClip := preload("res://ui/loading_clip.gd")
+const ResultsBoard := preload("res://ui/results_board.gd")
+const WaitingScreen := preload("res://ui/waiting_screen.gd")
+const GlassShader := preload("res://core/shaders/glass.gdshader")
+const BarShader := preload("res://core/shaders/shine_bar.gdshader")
+const WaveShader := preload("res://core/shaders/shockwave.gdshader")
 
 @onready var _round_label: Label = %RoundLabel
 @onready var _panel: PanelContainer = %Panel
@@ -28,16 +33,26 @@ const LoadingClip := preload("res://ui/loading_clip.gd")
 @onready var _countdown_label: Label = %CountdownLabel
 @onready var _pause_menu: Control = %PauseMenu
 
-## Bis zu so viele Zeilen stehen untereinander, mehr in zwei Spalten.
-const MAX_ROWS := 8
+## Farben von 3, 2, 1 und Los
+const COUNT_COLORS: Array[Color] = [Color(0.4, 1.0, 0.5), Color(1.0, 0.82, 0.25), Color(1.0, 0.55, 0.2), Color(1.0, 0.3, 0.3)]
 const RECORD_COLOR := Color(1.0, 0.82, 0.25)
 
 ## "Los!" wird kurz nach dem Countdown angezeigt.
 var _go_until_msec := 0
 var _last_phase := -1
 var _background: PartyBackground # im Ladescreen (Intro) und im Zwischenstand sichtbar
-var _rows: Control # wohin _add_row schreibt
-var _load_bar: ProgressBar
+var _glass: ColorRect # Milchglas über dem Hintergrund im Ladescreen
+var _load_bar: ColorRect
+var _load_track: Control
+var _load_shown := 0.0
+## Ergebnis/Zwischenstand und wofür sie gebaut sind; Warten beim Beitritt mitten in der Runde
+var _board: Control = null
+var _board_key := ""
+var _waiting: Control = null
+var _wave: ColorRect
+var _pause_glass: ColorRect
+var _count_shown := -1
+var _count_age := 9.0
 var _load_label: Label
 var _loading_clip: Control = null # Clip und Kurztext im Ladescreen
 var _team_draw: Control = null
@@ -55,6 +70,37 @@ func _ready() -> void:
 	_background.visible = false
 	add_child(_background)
 	move_child(_background, 0)
+	_glass = ColorRect.new()
+	_glass.material = ShaderMaterial.new()
+	_glass.material.shader = GlassShader
+	_glass.material.set_shader_parameter(&"darkness", 0.6)
+	_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_glass.visible = false
+	add_child(_glass)
+	move_child(_glass, 1)
+	_wave = ColorRect.new()
+	_wave.material = ShaderMaterial.new()
+	_wave.material.shader = WaveShader
+	_wave.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_wave.visible = false
+	add_child(_wave)
+	move_child(_wave, _countdown_label.get_index())
+	PartyTheme.make_title(_title, 40)
+	PartyTheme.make_title(_countdown_label, 200)
+	_countdown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	PartyTheme.glow(_panel, PartyTheme.VIOLET, 0.6)
+	PartyTheme.make_title($PauseMenu/Panel/Margin/VBox/PauseTitle, 34)
+	PartyTheme.glow($PauseMenu/Panel, PartyTheme.GOLD, 0.45)
+	$PauseMenu/Dim.queue_free()
+	_pause_glass = ColorRect.new()
+	PartyTheme.make_glass(_pause_glass)
+	_pause_glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_glass.visible = false
+	_pause_menu.add_sibling(_pause_glass)
+	move_child(_pause_glass, _pause_menu.get_index())
+	_round_label.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.82), Color(PartyTheme.GOLD, 0.5), 1, 10, 12, 3))
 	GameManager.state_changed.connect(_refresh)
 	%ResumeButton.pressed.connect(_set_menu_open.bind(false))
 	%LeaveButton.pressed.connect(NetworkManager.leave)
@@ -93,30 +139,76 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _set_menu_open(open: bool) -> void:
 	_pause_menu.visible = open
+	_pause_glass.visible = open
 	GameManager.local_menu_open = open
 	_net_sync_button.visible = NetworkManager.is_local_leader()
 	if open:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if GameManager.phase == GameManager.Phase.INTRO:
 		_update_loading()
 	var left := GameManager.get_phase_time_left()
 	match GameManager.phase:
 		GameManager.Phase.COUNTDOWN:
-			_countdown_label.text = str(maxi(1, ceili(left)))
-			_countdown_label.visible = true
+			_show_count(maxi(1, ceili(left)))
 		GameManager.Phase.PLAYING:
-			_countdown_label.text = "Los!"
-			_countdown_label.visible = Time.get_ticks_msec() < _go_until_msec
+			if Time.get_ticks_msec() < _go_until_msec:
+				_show_count(0)
+			else:
+				_countdown_label.visible = false
 		_:
 			_countdown_label.visible = false
+	_animate_count(delta)
 	match GameManager.phase:
-		GameManager.Phase.INTRO, GameManager.Phase.ROUND_RESULTS, GameManager.Phase.STANDINGS:
+		GameManager.Phase.INTRO:
 			_footer.text = "Weiter in %d …" % ceili(left)
 		_:
 			_footer.text = ""
+
+
+## Neue Zahl im Countdown (0 = Los!): knallt groß herein, dahinter eine Druckwelle in ihrer Farbe.
+func _show_count(number: int) -> void:
+	_countdown_label.visible = true
+	if number == _count_shown:
+		return
+	_count_shown = number
+	_count_age = 0.0
+	var color := COUNT_COLORS[mini(number, 3)]
+	_countdown_label.text = str(number) if number > 0 else "LOS!"
+	_countdown_label.add_theme_color_override("font_color", color)
+	_wave.material.set_shader_parameter(&"tint", color)
+
+
+func _animate_count(delta: float) -> void:
+	_count_age += delta
+	_wave.visible = _count_age < 1.2 and _countdown_label.visible
+	if not _countdown_label.visible:
+		_count_shown = -1 if GameManager.phase != GameManager.Phase.PLAYING else _count_shown
+		return
+	_wave.material.set_shader_parameter(&"t", _count_age)
+	_wave.material.set_shader_parameter(&"aspect", size.x / maxf(size.y, 1.0))
+	_countdown_label.pivot_offset = _countdown_label.size / 2.0
+	_countdown_label.scale = Vector2.ONE * (1.0 + 1.1 * exp(-_count_age * 9.0) - 0.12 * minf(_count_age, 1.0))
+	_countdown_label.rotation = sin(_count_age * 26.0) * 0.07 * exp(-_count_age * 6.0)
+
+
+## Ergebnis bzw. Zwischenstand aufbauen. _refresh läuft auch, wenn mittendrin jemand geht: Dann nur neu
+## bauen, wenn sich etwas geändert hat, und ohne die Auftritte zu wiederholen.
+func _show_board(standings: bool) -> void:
+	_panel.visible = false
+	var key := "%s|%d|%s|%s" % [standings, GameManager.round_index, GameManager.standings if standings else GameManager.round_results,
+			GameManager.record]
+	if _board and key == _board_key:
+		return
+	var again := _board != null and _last_phase == GameManager.phase
+	if _board:
+		_board.queue_free()
+	_board_key = key
+	_board = ResultsBoard.create(standings, again)
+	add_child(_board)
+	move_child(_board, _countdown_label.get_index())
 
 
 func _refresh() -> void:
@@ -137,6 +229,18 @@ func _refresh() -> void:
 	# Intro = Ladescreen: deckender Hintergrund, dahinter wird das Minispiel aufgebaut und
 	# schon gerendert (Shader kompilieren), erst beim Countdown sieht man die Szene.
 	_background.visible = GameManager.phase in [GameManager.Phase.STANDINGS, GameManager.Phase.INTRO]
+	_glass.visible = GameManager.phase == GameManager.Phase.INTRO
+	if _board and not GameManager.phase in [GameManager.Phase.ROUND_RESULTS, GameManager.Phase.STANDINGS]:
+		_board.queue_free()
+		_board = null
+	var waits := GameManager.minigame == null and GameManager.phase in [GameManager.Phase.COUNTDOWN, GameManager.Phase.PLAYING]
+	if waits and _waiting == null:
+		_waiting = WaitingScreen.new()
+		add_child(_waiting)
+		move_child(_waiting, _pause_glass.get_index())
+	elif not waits and _waiting:
+		_waiting.queue_free()
+		_waiting = null
 	_load_bar = null
 	if GameManager.phase != GameManager.Phase.TEAM_DRAW and _team_draw:
 		_team_draw.queue_free()
@@ -162,13 +266,13 @@ func _refresh() -> void:
 			if _team_draw == null:
 				_team_draw = TeamDraw.new()
 				add_child(_team_draw)
-				move_child(_team_draw, _pause_menu.get_index()) # Pausenmenü bleibt oben
+				move_child(_team_draw, _pause_glass.get_index()) # Pausenmenü bleibt oben
 		GameManager.Phase.MUTATION:
 			_panel.visible = false
 			if _mutation_splash == null:
 				_mutation_splash = MutationSplash.new()
 				add_child(_mutation_splash)
-				move_child(_mutation_splash, _pause_menu.get_index()) # Pausenmenü bleibt oben
+				move_child(_mutation_splash, _pause_glass.get_index()) # Pausenmenü bleibt oben
 		GameManager.Phase.INTRO:
 			_show_intro(info)
 		GameManager.Phase.COUNTDOWN:
@@ -177,28 +281,28 @@ func _refresh() -> void:
 			if _last_phase == GameManager.Phase.COUNTDOWN:
 				_go_until_msec = Time.get_ticks_msec() + 800
 			# Wer erst während der Runde beigetreten ist, hat das Minispiel nicht geladen.
+			_panel.visible = false
 			if GameManager.minigame == null:
-				_set_header("Runde läuft …", "Du steigst in der nächsten Runde ein.")
 				_go_until_msec = 0
-			else:
-				_panel.visible = false
 		GameManager.Phase.ROUND_RESULTS:
-			_show_round_results(info)
+			_show_board(false)
 			# Nur beim Wechsel ins Ergebnis: _refresh läuft auch, wenn z. B. jemand geht.
 			if _last_phase == GameManager.Phase.PLAYING and GameManager.has_round_winner():
 				Sfx.play("sieg", -6.0, 0.0, self)
 		GameManager.Phase.STANDINGS:
-			_set_header("Zwischenstand", "nach Runde %d von %d" % [GameManager.round_index, GameManager.rounds_total])
-			_show_standings()
+			_show_board(true)
 		GameManager.Phase.FINAL_RESULTS:
 			_panel.visible = false
 			_round_label.text = ""
 			if _victory == null:
 				_victory = VictoryScreen.new()
 				add_child(_victory)
-				move_child(_victory, _pause_menu.get_index()) # Pausenmenü bleibt oben
+				move_child(_victory, _pause_glass.get_index()) # Pausenmenü bleibt oben
 		_:
 			_panel.visible = false
+	_round_label.visible = _round_label.text != "" and not waits and _panel.visible == false \
+			and not GameManager.phase in [GameManager.Phase.FINALE, GameManager.Phase.VOTE, GameManager.Phase.TEAM_DRAW, GameManager.Phase.MUTATION]
+	_round_label.reset_size()
 	_update_rating_bar()
 	_last_phase = GameManager.phase
 
@@ -211,7 +315,7 @@ func _open_show(script: GDScript) -> void:
 	_show = script.new()
 	_show_phase = GameManager.phase
 	add_child(_show)
-	move_child(_show, _pause_menu.get_index())
+	move_child(_show, _pause_glass.get_index())
 
 
 func _update_rating_bar() -> void:
@@ -223,7 +327,7 @@ func _update_rating_bar() -> void:
 		_rating_bar.queue_free()
 		_rating_bar = null
 	if _rating_bar:
-		move_child(_rating_bar, _pause_menu.get_index())
+		move_child(_rating_bar, _pause_glass.get_index())
 
 
 func _show_intro(info: MinigameInfo) -> void:
@@ -255,21 +359,19 @@ func _show_intro(info: MinigameInfo) -> void:
 	# Ladebalken
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
-	_load_bar = ProgressBar.new()
-	_load_bar.show_percentage = false
-	_load_bar.custom_minimum_size = Vector2(0, 10)
-	_load_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_load_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_load_bar.max_value = 1.0
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.45, 0.8, 1.0)
-	fill.set_corner_radius_all(5)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0, 0, 0, 0.45)
-	back.set_corner_radius_all(5)
-	_load_bar.add_theme_stylebox_override("fill", fill)
-	_load_bar.add_theme_stylebox_override("background", back)
-	box.add_child(_load_bar)
+	_load_track = Panel.new()
+	_load_track.add_theme_stylebox_override("panel", PartyTheme.box(Color(PartyTheme.INK, 0.8), Color(PartyTheme.VIOLET, 0.4), 1, 8))
+	_load_track.custom_minimum_size = Vector2(0, 16)
+	_load_track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_load_track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_load_bar = ColorRect.new()
+	_load_bar.material = ShaderMaterial.new()
+	_load_bar.material.shader = BarShader
+	_load_bar.material.set_shader_parameter(&"radius", 6.0)
+	_load_bar.position = Vector2(2, 2)
+	_load_track.add_child(_load_bar)
+	_load_shown = 0.0
+	box.add_child(_load_track)
 	_load_label = Label.new()
 	_load_label.custom_minimum_size = Vector2(110, 0)
 	box.add_child(_load_label)
@@ -294,25 +396,15 @@ func _update_loading() -> void:
 		return
 	var done := GameManager.minigame != null and GameManager.loading_progress >= 1.0
 	var shown := 1.0 if done else GameManager.loading_progress
-	_load_bar.value = lerpf(_load_bar.value, shown, 0.25)
+	_load_shown = lerpf(_load_shown, shown, 0.25)
+	_load_bar.size = Vector2(maxf((_load_track.size.x - 4.0) * _load_shown, 12.0), 12.0)
+	_load_bar.material.set_shader_parameter(&"rect_size", _load_bar.size)
+	_load_bar.material.set_shader_parameter(&"tint", Color(0.4, 1.0, 0.5) if done else PartyTheme.GOLD)
+	_glass.material.set_shader_parameter(&"aspect", size.x / maxf(size.y, 1.0))
 	_load_label.text = "Bereit!" if done else "Lädt … %d %%" % roundi(shown * 100.0)
 
 
-func _show_round_results(info: MinigameInfo) -> void:
-	_set_header("Ergebnis", info.title if info else "")
-	if GameManager.is_finale():
-		_subtitle.text += " · doppelte Punkte!"
-		_subtitle.modulate = RECORD_COLOR
-	_add_record(info)
-	_begin_rows(GameManager.round_results.size())
-	for r: Dictionary in GameManager.round_results:
-		var place := "%d." % r["place"] if r["place"] > 0 else "–"
-		_add_row(place, r["name"], r["color"], "+%d" % r["points"], r["place"] > 0)
-	# Mit vielen Spielern ist weniger Platz
-	_add_board(info, 5 if GameManager.round_results.size() <= 4 else 3, false)
-
-
-## Ewiger Rekord des Minispiels; groß, wenn er gerade gebrochen wurde.
+## Ewiger Rekord des Minispiels (im Ladescreen).
 func _add_record(info: MinigameInfo) -> void:
 	var record := GameManager.record
 	if info == null or record.is_empty():
@@ -320,19 +412,8 @@ func _add_record(info: MinigameInfo) -> void:
 	var variant: String = " (%s)" % record["variant"] if record["variant"] != "" else ""
 	if not record.has("name"):
 		_add_text("Rekord%s: noch keiner, hol ihn dir!" % variant, RECORD_COLOR)
-	elif not record.get("broken", false):
-		_add_text("Rekord%s: %s" % [variant, _record_text(record, info)], RECORD_COLOR)
 	else:
-		var title := _add_text("NEUER REKORD!", RECORD_COLOR)
-		title.add_theme_font_size_override("font_size", 34)
-		var tween := title.create_tween().set_loops(6)
-		tween.tween_property(title, "modulate", Color.WHITE, 0.3)
-		tween.tween_property(title, "modulate", RECORD_COLOR, 0.3)
-		var line := _add_text("%s: %s%s" % [record["name"], _record_value(record, info), variant], RECORD_COLOR)
-		line.add_theme_font_size_override("font_size", 22)
-		var old: Dictionary = record["old"]
-		_add_text("Der allererste Rekord hier" if old.is_empty() else "Vorher: " + _record_text(old, info),
-				Color(0.8, 0.8, 0.8))
+		_add_text("Rekord%s: %s" % [variant, _record_text(record, info)], RECORD_COLOR)
 
 
 ## Die besten Plätze der Bestenliste; was diese Runde neu ist, in Gold.
@@ -374,19 +455,6 @@ func _record_text(entry: Dictionary, info: MinigameInfo) -> String:
 	return "%s von %s, %s" % [_record_value(entry, info), entry["name"], Highscores.format_date(entry["date"])]
 
 
-func _show_standings() -> void:
-	var place := 0
-	var last_total := -1
-	_begin_rows(GameManager.standings.size())
-	for i in GameManager.standings.size():
-		var s: Dictionary = GameManager.standings[i]
-		if s["total"] != last_total:
-			place = i + 1
-			last_total = s["total"]
-		var player_name: String = s["name"] + ("" if s["connected"] else " (getrennt)")
-		_add_row("%d." % place, player_name, s["color"], "%d Pkt." % s["total"], s["connected"])
-
-
 # --- Bausteine -----------------------------------------------------------------
 
 func _clear_body() -> void:
@@ -410,58 +478,3 @@ func _add_text(text: String, color: Color = Color.WHITE) -> Label:
 	label.custom_minimum_size.x = 500
 	_body.add_child(label)
 	return label
-
-
-## Vor den Zeilen von _add_row aufrufen: legt bei vielen zwei Spalten an (erst links hinunter,
-## dann rechts), damit alles auf den Bildschirm passt.
-func _begin_rows(count: int) -> void:
-	_rows = _body
-	if count <= MAX_ROWS:
-		return
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 36)
-	_body.add_child(columns)
-	_rows = columns
-	for i in 2:
-		var box := VBoxContainer.new()
-		box.custom_minimum_size.x = 400
-		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.add_theme_constant_override("separation", 6)
-		columns.add_child(box)
-	columns.set_meta("per_column", ceili(count / 2.0))
-
-
-func _add_row(place: String, player_name: String, color: int, value: String, active: bool) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.modulate.a = 1.0 if active else 0.5
-
-	var place_label := Label.new()
-	place_label.text = place
-	place_label.custom_minimum_size.x = 40
-	row.add_child(place_label)
-
-	var swatch := ColorRect.new()
-	swatch.custom_minimum_size = Vector2(22, 22)
-	swatch.color = PlayerColors.get_color(color)
-	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(swatch)
-
-	var name_label := Label.new()
-	name_label.text = player_name
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(name_label)
-
-	var value_label := Label.new()
-	value_label.text = value
-	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	value_label.custom_minimum_size.x = 90
-	row.add_child(value_label)
-
-	for label: Label in [place_label, name_label, value_label]:
-		label.add_theme_font_size_override("font_size", 20)
-	if _rows.has_meta("per_column"):
-		var left: Control = _rows.get_child(0)
-		(left if left.get_child_count() < int(_rows.get_meta("per_column")) else _rows.get_child(1)).add_child(row)
-	else:
-		_rows.add_child(row)

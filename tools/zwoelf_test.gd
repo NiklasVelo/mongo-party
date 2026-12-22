@@ -454,7 +454,7 @@ func _test_screens() -> void:
 					await _frames(2)
 				_check_inside(overlay, "%s %s, %d Teams" % [phase_name, what, team_count])
 				if p in [GameManager.Phase.ROUND_RESULTS, GameManager.Phase.STANDINGS]:
-					var shown: Array = overlay._body.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+					var shown: Array = overlay.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 					for id in _ids:
 						_check(shown.has(NetworkManager.get_player_name(id)), "%s %s: Spieler %d fehlt" % [phase_name, what, id])
 						if p == GameManager.Phase.ROUND_RESULTS:

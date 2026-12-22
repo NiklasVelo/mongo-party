@@ -91,6 +91,19 @@ func _build_stage(winners: Array, others: Array) -> void:
 		omni.light_color = Color(0.9, 0.4, 1.0) if side < 0 else Color(0.3, 0.7, 1.0)
 		stage.add_child(omni)
 
+	# Strahlenkranz in der Farbe des Siegers
+	var burst := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(17, 17)
+	burst.mesh = quad
+	var burst_material := ShaderMaterial.new()
+	burst_material.shader = preload("res://core/shaders/sunburst.gdshader")
+	burst_material.set_shader_parameter(&"tint", PlayerColors.get_color(winners[0]["color"]).lerp(GOLD, 0.45) if winners.size() == 1 else GOLD)
+	burst.material_override = burst_material
+	burst.position = Vector3(0, 2.2, 5.0)
+	burst.rotation.y = PI
+	stage.add_child(burst)
+
 	# Boden, roter Teppich und Podest
 	_add_cylinder(stage, 14.0, 0.1, Vector3(0, -0.05, 0), Color(0.16, 0.1, 0.24))
 	_add_box(stage, Vector3(1.6, 0.04, 8), Vector3(0, 0.02, -4.5), VELVET)
@@ -265,6 +278,7 @@ func _build_header(winners: Array, best: int) -> void:
 	# Kleiner Auftritt: Name ploppt auf
 	name_label.pivot_offset = name_label.get_combined_minimum_size() / 2.0
 	name_label.scale = Vector2(0.2, 0.2)
+	(func() -> void: PartyTheme.burst(self, Vector2(size.x / 2.0, 120.0), Vector2(260, 40), GOLD, 120)).call_deferred()
 	create_tween().tween_property(name_label, "scale", Vector2.ONE, 0.6) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
@@ -291,7 +305,15 @@ func _build_others(others: Array) -> void:
 		if s["total"] != last_total:
 			place = GameManager.standings.find(s) + 1
 			last_total = s["total"]
-		row.add_child(_make_card(place, s, others.size() > 7))
+		var card := _make_card(place, s, others.size() > 7)
+		row.add_child(card)
+		# Karten ploppen nacheinander auf, der Letzte zuerst
+		card.modulate.a = 0.0
+		var delay := 0.5 + (others.size() - 1 - i) * 0.08
+		card.create_tween().tween_property(card, "modulate:a", 1.0 if s["connected"] else 0.5, 0.2).set_delay(delay)
+		get_tree().create_timer(delay).timeout.connect(func() -> void:
+			if is_instance_valid(card):
+				PartyTheme.pop(card, 0.4, 0.35))
 
 
 func _make_card(place: int, entry: Dictionary, compact: bool) -> Control:
@@ -299,14 +321,14 @@ func _make_card(place: int, entry: Dictionary, compact: bool) -> Control:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.1, 0.07, 0.16, 0.85)
 	style.border_color = PlayerColors.get_color(entry["color"])
-	style.border_width_bottom = 4
-	style.set_corner_radius_all(8)
+	style.set_border_width_all(2)
+	style.border_width_bottom = 5
+	style.set_corner_radius_all(12)
 	style.content_margin_left = 14
 	style.content_margin_right = 14
 	style.content_margin_top = 8
 	style.content_margin_bottom = 8
 	panel.add_theme_stylebox_override("panel", style)
-	panel.modulate.a = 1.0 if entry["connected"] else 0.5
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 0)
 	panel.add_child(box)
@@ -331,7 +353,9 @@ func _build_footer() -> void:
 	add_child(box)
 	_lobby_button = Button.new()
 	_lobby_button.custom_minimum_size = Vector2(300, 48)
+	_lobby_button.add_theme_font_override("font", TitleFont)
 	_lobby_button.add_theme_font_size_override("font_size", 22)
+	PartyTheme.glow(_lobby_button, GOLD, 0.7, 10.0)
 	_lobby_button.pressed.connect(GameManager.request_new_lobby)
 	box.add_child(_lobby_button)
 	_wait_label = _label("", 20, Color(0.85, 0.85, 0.9))

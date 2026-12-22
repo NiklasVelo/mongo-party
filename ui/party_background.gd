@@ -177,6 +177,11 @@ func show_self(display_name: String, color: Color, cosmetics: Dictionary) -> voi
 	_place(1)
 
 
+## Die eigene Figur nach show_self (Warten beim Beitritt lässt sie springen).
+func own_figure() -> Character:
+	return _lineup[0] if not _lineup.is_empty() else null
+
+
 func _enter_lineup() -> void:
 	if _lineup_mode:
 		return

@@ -7,24 +7,24 @@
 script = ExtResource("2_mutation")
 id = "termiten"
 title = "Termiten"
-description = "Termiten nagen alle 15 Sekunden an jeder Brücke ein Teil an. Dafür gibt es mehr Holz – halte es zum Reparieren bereit!"
+description = "Termiten im Holz: Es trägt nur noch halb so viel. Dafür ist Stahl viel billiger."
 chance = 20
 
 [resource]
 script = ExtResource("1_info")
 id = "brueckenbauer"
 title = "Brückenbauer"
-description = "Bau in 60 Sekunden mit wenig Holz eine Brücke, die deinen Laster trägt, und säg heimlich die der anderen an. Dann rollen alle Laster gleichzeitig los!"
-controls = "Mausrad/{reload}: Bauteil wählen · {primary} setzen, reparieren oder ansägen · {aim} abreißen · {spectate_prev}/{spectate_next} Brücke wechseln"
+description = "Bau aus Straße, Holz, Stahl und Seilen deine eigene Brücke. Dann rollt die Kolonne an: Roller, Auto, Laster, Panzer – und ein Elefant!"
+controls = "{primary} ziehen: bauen · {aim}: abreißen · Mausrad: Baustoff · {reload}: Probefahrt"
 scene_path = "res://minigames/brueckenbauer/brueckenbauer.tscn"
 supports_solo = true
 supports_teams = false
 min_players = 2
 max_players = 12
-max_duration = 110.0
+max_duration = 150.0
 emotes_while_playing = true
 record = 1
-record_unit = "Holz übrig"
+record_unit = "€ gespart"
 record_min = 0.0
-record_max = 26.0
+record_max = 5000.0
 mutations = Array[ExtResource("2_mutation")]([SubResource("Termiten")])

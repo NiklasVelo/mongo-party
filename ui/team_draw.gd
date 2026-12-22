@@ -6,6 +6,10 @@ extends Control
 
 const PlayerColors := preload("res://core/player_colors.gd")
 const Teams := preload("res://core/teams.gd")
+const BackShader := preload("res://core/shaders/team_draw.gdshader")
+const FaceThumbs := preload("res://ui/face_thumbs.gd")
+const SOLO_COLOR := Color(1.0, 0.5, 0.28)
+const TEAM_COLOR := Color(0.3, 0.68, 1.0)
 
 const FACES: Array[String] = ["SOLO", "TEAMS"]
 
@@ -20,6 +24,12 @@ var _cards_start := 0.0
 const COLUMNS_HEIGHT := 330.0
 var _heads: Array[Control] = [] # Überschriften der Team-Spalten, erst nach der Entscheidung sichtbar
 
+var _material := ShaderMaterial.new()
+var _side := 0.0 # -1 = Solo vorn, 1 = Teams
+var _land_shown := 0.0
+var _flash := 0.0
+var _face_index := -1
+var _faces := FaceThumbs.new()
 var _slot: Label
 var _sub: Label
 var _columns: HBoxContainer
@@ -29,10 +39,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.06, 0.1, 0.82)
+	_material.shader = BackShader
+	_material.set_shader_parameter(&"color_solo", SOLO_COLOR)
+	_material.set_shader_parameter(&"color_team", TEAM_COLOR)
+	dim.material = _material
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
+	add_child(_faces)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -45,9 +59,7 @@ func _ready() -> void:
 	var info := GameManager.get_current_info()
 	var title := _make_label("Nächstes Spiel: " + (info.title if info else ""), 30, Color(0.85, 0.88, 1.0))
 	box.add_child(title)
-	_slot = _make_label("", 110, Color.WHITE)
-	_slot.add_theme_constant_override("outline_size", 18)
-	_slot.add_theme_color_override("font_outline_color", Color.BLACK)
+	_slot = PartyTheme.title("", 140, Color.WHITE)
 	box.add_child(_slot)
 	_sub = _make_label("", 26, Color(1, 1, 1, 0))
 	box.add_child(_sub)
@@ -85,12 +97,27 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_flash = maxf(0.0, _flash - delta * 2.2)
+	var shown := FACES.find(_slot.text)
+	if not _landed and shown != _face_index:
+		# Jeder Wechsel: Schriftzug kippt herein, die Grenze springt zur anderen Farbe
+		_face_index = shown
+		_slot.add_theme_color_override("font_color", TEAM_COLOR.lightened(0.3) if shown == 1 else SOLO_COLOR.lightened(0.3))
+		_slot.pivot_offset = _slot.size / 2.0
+		_slot.scale = Vector2(1.12, 0.6)
+		_slot.create_tween().tween_property(_slot, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		Sfx.play("lampe_tick", -12.0, 0.0, self, 1.25 if shown == 1 else 0.95)
+	_side = lerpf(_side, 1.0 if shown == 1 else -1.0, 1.0 - exp(-16.0 * delta))
+	_land_shown = lerpf(_land_shown, 1.0 if _landed else 0.0, 1.0 - exp(-4.0 * delta))
+	_material.set_shader_parameter(&"aspect", size.x / maxf(size.y, 1.0))
+	_material.set_shader_parameter(&"side", _side)
+	_material.set_shader_parameter(&"landed", _land_shown)
+	_material.set_shader_parameter(&"flash", _flash)
 	if not _landed:
 		var steps := 0
 		while steps < _switch_times.size() and _switch_times[steps] <= _time:
 			steps += 1
 		_slot.text = FACES[(_face_offset + steps) % 2]
-		_slot.modulate = Color(1, 1, 1, 0.75)
 		if _time >= Teams.ROULETTE_TIME:
 			_land()
 	# Team-Karten nacheinander einblenden
@@ -108,13 +135,15 @@ func _process(delta: float) -> void:
 
 func _land() -> void:
 	_landed = true
+	_flash = 1.0
+	Sfx.play("ziel", -8.0, 0.0, self)
 	for i in _heads.size():
 		var head := _heads[i]
 		create_tween().tween_property(head, "modulate:a", 1.0, 0.3).set_delay(0.25 + i * 0.12)
 	var team_mode := not GameManager.teams.is_empty()
 	_slot.text = FACES[1 if team_mode else 0]
 	_slot.modulate = Color.WHITE
-	_slot.add_theme_color_override("font_color", Teams.team_color(0) if team_mode else Color(1, 0.55, 0.35))
+	_slot.add_theme_color_override("font_color", (TEAM_COLOR if team_mode else SOLO_COLOR).lightened(0.25))
 	_sub.text = Teams.versus_text(GameManager.teams) if team_mode else "Jeder gegen jeden!"
 	# Ergebnis "ploppt" auf
 	_slot.pivot_offset = _slot.size / 2.0
@@ -130,7 +159,7 @@ func _build_team_columns() -> void:
 		var column := VBoxContainer.new()
 		column.custom_minimum_size.x = 230
 		column.add_theme_constant_override("separation", 6)
-		var head := _make_label(Teams.team_name(team_index), 28, Teams.team_color(team_index))
+		var head := PartyTheme.title(Teams.team_name(team_index), 28, Teams.team_color(team_index).lightened(0.15))
 		head.modulate.a = 0.0 # _land() blendet sie ein
 		_heads.append(head)
 		column.add_child(head)
@@ -156,17 +185,20 @@ func _make_card(id: int, team_index: int) -> Control:
 	style.bg_color = Teams.team_color(team_index).darkened(0.55)
 	style.border_color = Teams.team_color(team_index)
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(8)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(5)
+	style.content_margin_left = 10
 	panel.add_theme_stylebox_override("panel", style)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	panel.add_child(row)
-	var swatch := ColorRect.new()
-	swatch.custom_minimum_size = Vector2(20, 20)
-	swatch.color = NetworkManager.get_player_color(id)
-	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(swatch)
+	var face := TextureRect.new()
+	face.custom_minimum_size = Vector2(32, 32)
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	row.add_child(face)
+	_faces.fill(face, id)
 	var player_name := NetworkManager.get_player_name(id)
 	if id == NetworkManager.local_id():
 		player_name += "  (du)"
@@ -182,4 +214,6 @@ func _make_label(text: String, font_size: int, color: Color) -> Label:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
 	label.modulate = color
+	label.add_theme_color_override("font_outline_color", PartyTheme.INK)
+	label.add_theme_constant_override("outline_size", 6)
 	return label

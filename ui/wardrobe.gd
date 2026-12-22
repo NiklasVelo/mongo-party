@@ -77,13 +77,9 @@ func _ready() -> void:
 	_thumbs = CosmeticThumbs.new()
 	add_child(_thumbs)
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.13, 0.13, 0.17, 1.0)
-	style.set_corner_radius_all(10)
-	style.border_color = Color(1, 1, 1, 0.12)
-	style.set_border_width_all(1)
-	style.set_content_margin_all(18)
+	var style := PartyTheme.box(Color(PartyTheme.NIGHT, 1.0), Color(PartyTheme.VIOLET, 0.35), 2, 16, 18, 18)
 	panel.add_theme_stylebox_override("panel", style)
+	PartyTheme.window(panel)
 	add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
@@ -147,7 +143,7 @@ func _ready() -> void:
 		_scroll.custom_minimum_size.y = 200
 		_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		for slot: String in _tabs:
-			_tabs[slot].add_theme_font_size_override("font_size", 14)
+			_tabs[slot].add_theme_font_size_override("font_size", 12)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 8)

@@ -99,6 +99,10 @@ Minispiel, ohne Bild, und simuliert es.
   immer einen. Sie geben keine Punkte. Neuer Preis: `TITLES`, `_score`, `_text` und ein Symbol in `ui/award_icon.gd`.
   Wer gerade im Scheinwerferlicht steht, darf Emotes machen (`GameManager.is_on_award_stage`), sonst niemand.
 - **Gesichter:** Die Karten der Abstimmung zeigen das Gesicht jedes Wählers mit Hut, Maske und Bart (`ui/face_thumbs.gd`).
+- **Ergebnis und Zwischenstand** (`ui/results_board.gd`, Zeilen `ui/rank_row.gd`): Milchglas über dem Bild, der Sieger kommt zuletzt.
+  Im Zwischenstand stehen erst die alten Plätze, dann zählen die Punkte hoch und die Zeilen tauschen die Plätze.
+- **Warten** (`ui/waiting_screen.gd`): Wer mitten in einer Runde beitritt, sieht seine Figur auf der Bühne (Klick = Sprung), den Clip des
+  laufenden Minispiels, den Zwischenstand und Tipps.
 - **Daumen:** Bei Ergebnis, Zwischenstand und Siegerehrung bewertet jeder Teilnehmer das Minispiel (`ui/rating_bar.gd`).
 - **Statistik:** Offizielle Server melden Stimmen und Daumen nur als Summe je Minispiel (`/v1/server/votes`,
   `/v1/server/ratings`), mit zufälligem Schlüssel ohne Bezug zur Runde. Bots ohne Konto zählen nicht. Zu sehen im
@@ -132,7 +136,7 @@ wird der aktuelle Name (gelöschte Konten: „gelöschter Spieler“). Inoffizie
 | Kaiju-Alarm | meister Schaden eines Soldaten am Monster | Besetzung |
 | Mongo-Panzer | meiste Abschüsse eines Spielers in einer Partie (nur eindeutige Bestwerte) | Besetzung |
 | Piratenschiffe | meiste Kanonentreffer eines Spielers in einer Partie (nur eindeutige Bestwerte; seit dem Umbau 2258 größere Schiffe, 3 Minuten) | Besetzung bzw. Schiffszahl |
-| Brückenbauer | meistes übriges Holz eines Lasters, der drüben ankommt | – |
+| Brückenbauer | meistes gespartes Geld, wenn alle fünf Fahrzeuge drüben sind (je Karte) | – |
 | Mongo-Imbiss | meiste Taler in der Kasse eines Spielers | „1 Minute“ (seit dem Umbau) |
 | Mongo-Küche | meiste servierte Gerichte einer Küche (Team bzw. Spieler) | Besetzung |
 
@@ -293,6 +297,9 @@ Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist 
   leicht raue Normal Map und kaum sichtbare Flecken (dreiseitig, ohne UVs; `VisualStyle` ruft es für jedes neue Mesh
   auf). Glatt bleiben Figuren und Kosmetik, Leuchtendes, Durchsichtiges, Poliertes (`roughness` unter 0,45), Teile unter
   0,4 m und Materialien mit der Meta `glatt`. In Grafikqualität „Niedrig“ ist es aus.
+- `ui/party_theme.gd` (`PartyTheme`): gemeinsames Aussehen aller Fenster, Knöpfe und Felder (dunkles Violett, Gold), dazu Leuchtrahmen
+  (`glow`), Milchglas (`make_glass`), Titelschrift (`title`) und Funken (`burst`). Knöpfe federn von selbst. Neue Bildschirme
+  sollen das benutzen statt eigener grauer Kästen. Prüfbilder: `tools/ui_schau.tscn`.
 - `sky.gdshader`: Himmel mit ziehenden Comic-Wolken und Sonnenscheibe. VisualStyle ersetzt
   jeden ProceduralSky automatisch und übernimmt dessen Farben; bei dunklen Himmeln (Lava)
   werden die Wolken rauchig.

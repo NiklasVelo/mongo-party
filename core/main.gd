@@ -36,6 +36,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _ready() -> void:
 	get_tree().node_added.connect(VisualStyle.on_node_added)
+	# Aussehen aller Fenster und Knöpfe (ui/party_theme.gd)
+	if DisplayServer.get_name() != "headless":
+		PartyTheme.install()
+		get_tree().node_added.connect(PartyTheme.on_node_added)
 	Settings.apply_all(get_tree())
 	Keybinds.load_saved() # eigene Tastenbelegung über die Standardbelegung legen
 	# Shader-Varianten der Effekte schon beim Start kompilieren (siehe shader_warmup.gd)

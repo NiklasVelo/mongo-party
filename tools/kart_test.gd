@@ -415,7 +415,7 @@ func _test_race() -> void:
 	var shown := ""
 	for label: Label in overlay.find_children("*", "Label", true, false):
 		shown += label.text + "\n"
-	for part: String in ["Schnellste Runde – NEUER REKORD!", "26.", "S2"]:
+	for part: String in ["NEUER REKORD!", "Schnellste Runde", "26.", "S2"]:
 		_check(shown.contains(part), "fehlt im Ergebnis: %s" % part)
 	overlay.free()
 	NetworkManager.mode = NetworkManager.Mode.SERVER
