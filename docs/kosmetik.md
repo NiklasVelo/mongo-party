@@ -120,6 +120,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 | `with_crown` | `true`: bleibt auf dem Siegerthron unter der Krone sichtbar (nur für Haare) |
 | `full_head` | `true`: Maske über den ganzen Kopf (nur für `face`). Haare, Hüte und Bärte sind darunter nicht zu sehen. |
 | `parts` | feste Bauteile |
+| (eigenes Emote) | kein Feld hier: Ein Emote kann zu einem Stück gehören und liegt dann beim Tragen auf Platz 1, z. B. zu `beethoven.json` das Klavier ([`docs/emotes.md`](emotes.md#emote-zu-einem-kosmetikstück)) |
 | `sleeves` | nur Kleidung: Ärmel, Bauteile am rechten Arm ([siehe unten](#kleidung)), links gespiegelt |
 | `groups` | bewegliche Gruppen: `{"pivot": [x,y,z], "swing": 1.0, "mirror": true, "parts": [...]}` |
 
@@ -169,7 +170,9 @@ Jedes Stück hat einen Grad (`rarity`). Er ist nur Anzeige (Kosmetik-Fenster, Ba
 und richtet sich danach, wie schwer man an das Stück kommt. Namen und Farben: `RARITIES` in
 `core/unlockable.gd`. Im Spind haben die Karten Rahmen und Schildchen in der Farbe ihres Grads, und
 jede Liste (auch die Emotes) ist danach sortiert: Seltenstes oben, in einem Grad nach Name
-(`Unlockable.rarer_first`, geprüft in `tools/spind_lobby_test.gd`).
+(`Unlockable.rarer_first`, geprüft in `tools/spind_lobby_test.gd`). Die Reiter
+passen sich dem Platz selbst an (`_fit_tabs` in `ui/wardrobe.gd`: erst schmalere Figur, dann schmalere
+Ränder, dann mehrere Reihen); derselbe Test prüft das mit dem Aussehen des Spiels in allen Bildformaten.
 
 | `rarity` | Name | Richtwert |
 |---|---|---|

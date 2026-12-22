@@ -8,7 +8,7 @@ extends RefCounted
 ## hat die kürzeste Zielzeit (WINNER_TIME), die anderen kommen Sekundenbruchteile später an.
 ## Läufe mit zu wenigen Führungswechseln werden verworfen und neu gewürfelt.
 
-const HORSES: Array[String] = ["Rice Shower", "Grasswonder", "Agnes Tachyon", "Special Week", "Oguri Cap"]
+const HORSES: Array[String] = ["Kirsch Komet", "Wilde Welle", "Donner Dotter", "Lavendel Turbo", "Minze Mirakel"]
 const COUNT := 5
 ## So lange läuft das Siegerpferd bis ins Ziel (Sekunden).
 const WINNER_TIME := 15.0

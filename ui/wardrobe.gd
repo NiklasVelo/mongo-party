@@ -29,9 +29,12 @@ const AMBER := Color(1.0, 0.75, 0.25)
 const GRAY := Color(0.62, 0.62, 0.66)
 ## Größe des Flugzeugs in der Vorschau (8,6 m Spannweite wären zu breit)
 const PLANE_SCALE := 0.42
-## Breite der Figur im Spind; wird es eng, bis hinunter auf PREVIEW_MIN_WIDTH (siehe _ready)
+## Breite der Figur im Spind; wird es eng, bis hinunter auf PREVIEW_MIN_WIDTH (siehe _fit_tabs)
 const PREVIEW_WIDTH := 440.0
 const PREVIEW_MIN_WIDTH := 320.0
+## Rand links und rechts vom Text eines Reiters: so viel, wie Platz ist (_fit_tabs)
+const TAB_PADDING := 12.0
+const TAB_MIN_PADDING := 4.0
 
 signal closed
 
@@ -57,6 +60,8 @@ var _count_label: Label
 var _count_bar: ProgressBar
 var _try_label: Label
 var _tabs: Dictionary = {} # Platz -> Button
+var _tab_row: HFlowContainer
+var _tab_styles: Array[StyleBox] = [] # gemeinsam für alle Reiter
 ## Die Karten in der Liste und wofür sie stehen: [Platz, [Kennungen oben], [Kennungen gesperrt]]
 var _cards: Array[Button] = []
 var _layout: Array = []
@@ -106,9 +111,10 @@ func _ready() -> void:
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 10)
 	columns.add_child(right)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	right.add_child(tabs)
+	_tab_row = HFlowContainer.new() # bricht um, statt das Fenster breiter zu drücken
+	_tab_row.add_theme_constant_override("h_separation", 8)
+	_tab_row.add_theme_constant_override("v_separation", 6)
+	right.add_child(_tab_row)
 	var group := ButtonGroup.new()
 	for slot: String in Cosmetic.SLOTS + [EMOTE_TAB]:
 		var tab := Button.new()
@@ -118,8 +124,15 @@ func _ready() -> void:
 		tab.button_pressed = slot == _slot
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(_show_slot.bind(slot))
-		tab.add_theme_font_size_override("font_size", 14) # acht Reiter passen sonst nicht in 1280 px
-		tabs.add_child(tab)
+		tab.add_theme_font_size_override("font_size", 14)
+		_tab_row.add_child(tab)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var tab_style: StyleBox = _tabs[_slot].get_theme_stylebox(state).duplicate()
+		tab_style.content_margin_left = TAB_PADDING
+		tab_style.content_margin_right = TAB_PADDING
+		_tab_styles.append(tab_style)
+		for slot: String in _tabs:
+			_tabs[slot].add_theme_stylebox_override(state, tab_style)
 	# Platz für drei Karten, Abstände und die Bildlaufleiste
 	var list_width := COLUMNS * (CARD_SIZE.x + 8.0) + 16.0
 	_build_wheel_editor(right, list_width)
@@ -130,20 +143,16 @@ func _ready() -> void:
 	if embedded: # Seite füllt den Bereich unter der Reiterleiste, die Liste nimmt den Rest der Höhe
 		var fill := func() -> void:
 			panel.custom_minimum_size = size - Vector2(28, 28)
-			# Bei 1280 px Breite passen Figur und alle Reiter nicht nebeneinander (der letzte ragte
-			# rechts aus dem Bild): Dann gibt die Figur Breite ab, die Reiter behalten ihre.
-			var spare := panel.custom_minimum_size.x - style.get_margin(SIDE_LEFT) - style.get_margin(SIDE_RIGHT) \
-					- columns.get_theme_constant("separation") - right.get_combined_minimum_size().x
-			_preview_view.custom_minimum_size.x = clampf(floorf(spare), PREVIEW_MIN_WIDTH, PREVIEW_WIDTH)
+			_fit_tabs(panel.custom_minimum_size.x - style.get_margin(SIDE_LEFT) - style.get_margin(SIDE_RIGHT)
+					- columns.get_theme_constant("separation"))
 		resized.connect(fill)
-		right.minimum_size_changed.connect(fill) # Reitertexte (Zähler) ändern ihre Breite
+		for slot: String in _tabs: # Zähler im Text ändern die Breite
+			_tabs[slot].minimum_size_changed.connect(fill)
 		fill.call_deferred()
 		columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_scroll.custom_minimum_size.y = 200
+		_scroll.custom_minimum_size.y = CARD_SIZE.y
 		_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		for slot: String in _tabs:
-			_tabs[slot].add_theme_font_size_override("font_size", 12)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 8)
@@ -173,6 +182,30 @@ func _ready() -> void:
 	if embedded:
 		NetworkManager.players_changed.connect(_refresh_colors)
 	_refresh()
+
+
+## Teilt die Breite zwischen Figur und Reitern auf (im Spiel ist die Oberfläche bei 16:9 immer 1280
+## breit, egal wie groß das Fenster ist). Wird es eng, gibt erst die Figur Breite ab, dann der Rand der
+## Reiter; reicht auch das nicht, stehen die Reiter in mehreren Reihen. Gerechnet wird mit den echten
+## Texten: Weitere Reiter, längere Namen oder ein anderes Theme brauchen hier keine neue Zahl.
+func _fit_tabs(width: float) -> void:
+	var tabs := _tab_row.get_children()
+	var padding := _tab_styles[0].content_margin_left
+	var texts := (tabs.size() - 1.0) * _tab_row.get_theme_constant("h_separation")
+	for tab: Button in tabs:
+		texts += tab.get_combined_minimum_size().x - 2.0 * padding
+	var wanted := texts + 2.0 * TAB_PADDING * tabs.size()
+	_preview_view.custom_minimum_size.x = clampf(floorf(width - wanted), PREVIEW_MIN_WIDTH, PREVIEW_WIDTH)
+	var fitting := floorf((width - PREVIEW_MIN_WIDTH - texts) / (2.0 * tabs.size()))
+	var one_row := fitting >= TAB_MIN_PADDING
+	for tab: Button in tabs: # in mehreren Reihen nicht strecken, sonst wird die letzte riesig
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL if one_row else Control.SIZE_FILL
+	var next := minf(fitting, TAB_PADDING) if one_row else TAB_PADDING
+	if next == padding: # nur bei Änderung: Neue Ränder melden sich wieder als neue Breite
+		return
+	for tab_style in _tab_styles:
+		tab_style.content_margin_left = next
+		tab_style.content_margin_right = next
 
 
 ## Wo der Fortschritt liegt: im Konto (Kontonummer nur in den Einstellungen, nie im Spielbild).
@@ -688,7 +721,8 @@ func _build_wheel_editor(parent: Control, width: float) -> void:
 
 
 func _refresh_emotes(equipped: Dictionary) -> void:
-	var wheel := CosmeticProgress.get_emote_wheel()
+	var wheel := CosmeticProgress.get_active_wheel()
+	var worn := EmoteRegistry.worn_emote(equipped) # liegt fest auf Platz 1, solange man das Stück trägt
 	for i in _wheel_buttons.size():
 		var emote := EmoteRegistry.get_emote(wheel[i])
 		var button := _wheel_buttons[i]
@@ -713,8 +747,9 @@ func _refresh_emotes(equipped: Dictionary) -> void:
 	for emote in locked:
 		missing.append(_make_card(emote, false, false))
 	_show_cards(have, missing)
-	_try_label.visible = _shown_emote != null and not CosmeticProgress.is_unlocked(_shown_emote)
-	if _shown_emote and not CosmeticProgress.is_unlocked(_shown_emote):
+	var preview := _shown_emote != null and _shown_emote != worn and not CosmeticProgress.is_unlocked(_shown_emote)
+	_try_label.visible = preview
+	if preview:
 		_hint_label.text = "Vorschau, noch gesperrt: %s. %s" % [_shown_emote.unlock_text(), _shown_emote.description]
 	elif _shown_emote:
 		_hint_label.text = "%s: %s" % [_shown_emote.title, _shown_emote.description]
@@ -722,6 +757,8 @@ func _refresh_emotes(equipped: Dictionary) -> void:
 		_hint_label.text = "Wähle oben einen Platz und klick dann auf ein Emote, um es dorthin zu legen. " \
 				+ "Gesperrte Emotes kannst du dir vorführen lassen."
 	_character.set_cosmetics(equipped)
+	if worn and _wheel_slot == 0 and (_shown_emote == null or _shown_emote == worn):
+		_hint_label.text = "%s gehört zu deiner Kosmetik und liegt auf Platz 1, solange du sie trägst. Danach ist dein eigenes Emote wieder da." % worn.title
 	_character.visible = true
 	_kart.visible = false
 	_plane.visible = false
@@ -737,7 +774,7 @@ func _wheel_place(item: Unlockable) -> int:
 
 func _pick_wheel_slot(index: int) -> void:
 	_wheel_slot = index
-	var emote := EmoteRegistry.get_emote(CosmeticProgress.get_emote_wheel()[index])
+	var emote := EmoteRegistry.get_emote(CosmeticProgress.get_active_wheel()[index])
 	if emote:
 		_shown_emote = emote
 		_character.play_emote(emote)

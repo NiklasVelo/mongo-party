@@ -1,15 +1,16 @@
 extends "res://core/unlockable.gd"
 ## Ein Emote (Winken, Tanzen ...), gelesen aus assets/emotes/<id>.json.
 ## Anleitung und Dateiformat: docs/emotes.md. Seltenheit, Quelle und Bedingung wie bei der Kosmetik:
-## core/unlockable.gd (Emotes gibt es von Anfang an, im Shop oder durch Erfolge, nicht im Battle Pass).
+## core/unlockable.gd (Emotes gibt es von Anfang an, im Shop, durch Erfolge
+## oder zu einem getragenen Kosmetikstück, nicht im Battle Pass).
 
 const MAX_ID_LENGTH := 32
 ## Bewegliche Teile -> Anzahl der Werte (Winkel in Grad, height in Metern)
 const JOINTS := { "arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1 }
-const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare"]
+const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano"]
 const MAX_HAND_TEXT := 3
 const MIN_DURATION := 1.0
-const MAX_DURATION := 5.0
+const MAX_DURATION := 8.0
 ## Höchstlänge der Beschreibung (Spind, Shop)
 const MAX_DESCRIPTION := 120
 

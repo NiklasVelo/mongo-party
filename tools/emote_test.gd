@@ -33,7 +33,7 @@ func _test_files() -> void:
 	var files := Array(DirAccess.get_files_at(Registry.FOLDER)).filter(
 			func(f: String) -> bool: return f.ends_with(".json"))
 	_check(not files.is_empty(), "keine Emote-Dateien gefunden")
-	_check(Registry.all().size() == files.size(), "nicht alle Emote-Dateien sind gültig")
+	_check(Registry.all().size() + Registry.all_worn().size() == files.size(), "nicht alle Emote-Dateien sind gültig")
 	var last := -1
 	for emote in Registry.all():
 		_check(emote.order >= last, emote.id + " steht an falscher Stelle")
@@ -70,6 +70,7 @@ func _test_broken_files() -> void:
 			# Seltenheit, Quelle und Bedingung wie bei der Kosmetik; Emotes nicht im Battle Pass
 			{ "rarity": "mythisch" }, { "rarity": 5 }, { "source": "pass", "unlock": { "type": "pass", "count": 3 } },
 			{ "source": "shop", "unlock": { "type": "shop" } }, { "source": "earned", "unlock": { "type": "start" } },
+			{ "source": "worn", "unlock": { "type": "worn" } }, { "source": "shop", "unlock": { "type": "worn", "cosmetic": "beethoven" } },
 			{ "source": "earned", "unlock": { "type": "zaubern" } }, { "unlock": 5 }, { "description": "x".repeat(200) }]:
 		_check(Emote.new().read("x", good.merged(change, true)) != "", "kaputte Datei angenommen: %s" % change)
 	_check(Emote.new().read("x".repeat(40), good) != "", "zu langer Dateiname angenommen")

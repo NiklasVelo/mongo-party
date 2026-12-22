@@ -9,6 +9,7 @@ extends Minigame
 ## Clients: zeigen das Blinken, geben sofortiges Feedback und schicken jeden Klick.
 
 const CharacterScene := preload("res://core/character/character.tscn")
+const Theater := preload("res://minigames/lampenfieber/theater.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 
 const GRID := 4
@@ -71,6 +72,7 @@ var _input_left := 0.0
 var _input_total := 1.0
 var _last_tick := 0
 var _character: Character
+var _theater: Theater
 
 # HUD
 var _stage_label: Label
@@ -97,6 +99,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_status[id] = ""
 	if NetworkManager.is_dedicated_server():
 		return
+	_theater = Theater.new()
+	add_child(_theater)
+	_theater.build($Wall)
 	_build_hud()
 	_build_lamps()
 	# Die eigene Figur steht links neben der Wand und schaut zu ihr.
@@ -315,6 +320,7 @@ func _on_stage(data: Dictionary) -> void:
 	_center_label.text = ""
 	_stage_label.text = "Stufe %d   ·   %d Lampen" % [_stage, _sequence.size()]
 	_hint_label.text = "Gut aufpassen …"
+	_theater.set_mood(Theater.WARM)
 	if _character and _alive.has(local_id()):
 		_character.anim = "idle"
 	_refresh_list()
@@ -335,6 +341,7 @@ func _begin_input() -> void:
 	_state = State.INPUT
 	_last_tick = 0
 	_time_bar.visible = true
+	_theater.set_mood(Color(0.55, 0.7, 1.0))
 	if not is_participant():
 		_hint_label.text = "Du schaust zu."
 	elif not _alive.has(local_id()):
@@ -388,6 +395,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 	if _lamp_nodes.is_empty():
 		return
 	_center_label.text = text
+	_theater.set_mood(Theater.WARM, true)
 	_hint_label.text = ""
 	_time_bar.visible = false
 	if _character:
@@ -422,6 +430,7 @@ func _click(cell: int) -> void:
 		if _my_clicks == _sequence.size():
 			_hint_label.text = "Richtig! Warte auf die anderen …"
 			Sfx.play("lampe_richtig", -12.7, 0.0, self)
+			_theater.set_mood(COLOR_GOOD, true)
 			if _character:
 				_character.anim = "cheer"
 		else:
@@ -432,6 +441,7 @@ func _click(cell: int) -> void:
 		_flash(cell, COLOR_BAD, 1.2)
 		_flash(expected, COLOR_GOOD, 1.2)
 		_shake_wall()
+		_theater.set_mood(COLOR_BAD)
 		Sfx.play("lampe_falsch", -13.7, 0.0, self)
 		_hint_label.text = "Falsch!"
 	rpc_server(&"_rpc_click", _stage, cell)
@@ -462,10 +472,23 @@ func _bot_tick(delta: float) -> void:
 func _build_lamps() -> void:
 	# Weniger Lampen werden größer und füllen dieselbe Wand
 	var zoom := float(GRID) / _grid
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(LAMP_SIZE * zoom, LAMP_SIZE * zoom, 0.25)
+	# Runde Glühlampe in einer Messingfassung; anklicken lässt sich das ganze Feld
+	var mesh := SphereMesh.new()
+	mesh.radius = LAMP_SIZE * zoom * 0.41
+	mesh.height = mesh.radius * 1.3
+	mesh.radial_segments = 28
+	mesh.rings = 12
+	var socket := TorusMesh.new()
+	socket.inner_radius = LAMP_SIZE * zoom * 0.38
+	socket.outer_radius = LAMP_SIZE * zoom * 0.5
+	socket.rings = 28
+	socket.ring_segments = 8
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.75, 0.52, 0.2)
+	brass.metallic = 0.5
+	brass.roughness = 0.35
 	var shape := BoxShape3D.new()
-	shape.size = mesh.size
+	shape.size = Vector3(LAMP_SIZE * zoom, LAMP_SIZE * zoom, 0.25)
 	var half := (_grid - 1) / 2.0
 	for cell in _grid * _grid:
 		var lamp := Node3D.new()
@@ -475,7 +498,13 @@ func _build_lamps() -> void:
 		mesh_instance.mesh = mesh
 		var mat := StandardMaterial3D.new()
 		mat.emission_enabled = true
+		mat.roughness = 0.25
 		mesh_instance.material_override = mat
+		var ring := MeshInstance3D.new()
+		ring.mesh = socket
+		ring.rotation.x = PI / 2.0
+		ring.material_override = brass
+		lamp.add_child(ring)
 		lamp.add_child(mesh_instance)
 		var area := Area3D.new()
 		area.input_ray_pickable = true
@@ -504,6 +533,7 @@ func _flash(cell: int, color: Color, duration: float) -> void:
 ## Lampe beim Vorspielen der Reihenfolge: leuchten und klingen.
 func _blink(cell: int, duration: float) -> void:
 	_flash(cell, COLOR_BLINK, duration)
+	_theater.blink()
 	_play_tone(cell)
 
 
@@ -566,6 +596,7 @@ func _build_hud() -> void:
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(top)
 	_stage_label = _make_label(28, Color(1, 0.85, 0.4))
+	PartyTheme.make_title(_stage_label, 30)
 	top.add_child(_stage_label)
 	_time_bar = ProgressBar.new()
 	_time_bar.show_percentage = false
@@ -585,14 +616,12 @@ func _build_hud() -> void:
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-450, -40)
 	_center_label.custom_minimum_size = Vector2(900, 0)
+	PartyTheme.make_title(_center_label, 52)
 	_hud.add_child(_center_label)
 
 	# Spielerliste rechts
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.05, 0.08, 0.8)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(12)
+	var style := PartyTheme.box(Color(PartyTheme.NIGHT, 0.88), Color(PartyTheme.GOLD, 0.45), 2, 14, 12, 12)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	panel.position = Vector2(-16 - 300, 70)

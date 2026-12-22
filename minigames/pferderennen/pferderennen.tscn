@@ -1,12 +1,21 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://minigames/pferderennen/pferderennen.gd" id="1_pr"]
 
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
+sky_top_color = Color(0.27, 0.55, 0.9, 1)
+sky_horizon_color = Color(0.78, 0.9, 0.97, 1)
+ground_bottom_color = Color(0.3, 0.5, 0.3, 1)
+ground_horizon_color = Color(0.7, 0.85, 0.8, 1)
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMat")
+
 [sub_resource type="Environment" id="Env"]
-background_mode = 1
-background_color = Color(0.45, 0.62, 0.85, 1)
+background_mode = 2
+sky = SubResource("Sky")
 ambient_light_source = 2
-ambient_light_color = Color(0.62, 0.64, 0.7, 1)
+ambient_light_color = Color(0.66, 0.67, 0.72, 1)
 
 [node name="Pferderennen" type="Node3D"]
 script = ExtResource("1_pr")
