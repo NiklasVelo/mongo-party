@@ -113,7 +113,7 @@ func start() -> void:
 	_timer = START_DELAY
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
-		if not NetworkManager.is_dedicated_server():
+		if can_capture_mouse():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 

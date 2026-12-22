@@ -3,7 +3,7 @@ extends Minigame
 ## 2-cm-Flak 38 und Flakscheinwerfer (so viele Geräte wie Spieler, je Team genau ein Scheinwerfer). Die
 ## Scheinwerfer suchen den Himmel ab, die Flak schießt mit Kreisvisier und Vorhalt. Alle schießen
 ## auf dieselben Flugzeuge; den Abschuss bekommt das Team mit dem letzten Treffer.
-## Bomber 3 Punkte, Jäger 2. Nach 2:30 gewinnt das Team mit den meisten Punkten.
+## Bomber 3 Punkte, Jäger 4. Nach 2:30 gewinnt das Team mit den meisten Punkten.
 ## Zu Beginn steht jedes Team in der Mitte seiner Geräte; jeder sucht sich ein freies aus und setzt
 ## sich mit E daran. Wer nach Rules.PREP_TIME = 20 s noch steht, wird an ein freies gesetzt, dann
 ## kommen die ersten Flugzeuge. Mit E steht man auch wieder auf (neben dem Gerät) und kann sich ein
@@ -232,8 +232,21 @@ func _client_begin(start_server: float) -> void:
 	_on_begin()
 
 
-func on_player_left(_id: int) -> void:
-	pass # Das Gerät bleibt stehen, das Team spielt mit den übrigen weiter
+## Das Team spielt mit den übrigen weiter, das Gerät ist wieder frei (auch der einzige Scheinwerfer).
+func on_player_left(id: int) -> void:
+	rpc_clients(&"_rpc_player_left", id)
+	_on_player_left(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_player_left(id: int) -> void:
+	_on_player_left(id)
+
+
+func _on_player_left(id: int) -> void:
+	_unseat(id)
+	_players.erase(id) # wird nach der Vorbereitung nicht mehr hingesetzt
+	_avatars.remove(id)
 
 
 func force_finish() -> void:

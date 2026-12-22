@@ -70,6 +70,8 @@ var _last_result := ""
 var _round_points: Dictionary = {}
 var _bonus: Dictionary = {} # id -> Bonuspunkte dieser Runde (zählen nur bei getroffener Ansage)
 var _sync_timer := 0.0
+var _reading: Dictionary = {} # id -> Restzeit: Diese Spieler lesen noch die Erklärkarte (nur Runde 1)
+var _has_read: Dictionary = {} # id -> true: hatte seine Lesezeit schon
 
 # --- Alle Rechner ---
 var _seats: Array[int] = [] # Sitzordnung, gleich auf allen Rechnern
@@ -100,6 +102,7 @@ var _hand_key := ""
 var _help: CanvasLayer
 var _seen_turn := false # war der lokale Spieler im letzten Stand dran?
 var _seen_phase := -1
+var _card_open := false # zeigt die Hilfe gerade die Erklärkarte?
 @onready var _camera: Camera3D = $Camera
 
 
@@ -144,7 +147,9 @@ func start() -> void:
 		"Spielen: Bedienen ist Pflicht, Schwarz ist Trumpf. Maus auf eine Karte: ihre Regel. Leuchtende Karten gewinnen gerade.",
 		"Genau getroffen: 10 + 5 je Stich. Daneben: −5 je Stich Abstand. Ansage 0: +10 oder −10 je Karte.",
 	] if is_participant() else []
-	_help.intro("Sag an, wie viele Stiche du machst, und triff es genau!", "", Color.WHITE, steps)
+	_card_open = _help.intro("Sag an, wie viele Stiche du machst, und triff es genau!", "", Color.WHITE, steps)
+	if _card_open:
+		rpc_server(&"_rpc_reading", true)
 
 
 func on_player_left(id: int) -> void:
@@ -153,8 +158,10 @@ func on_player_left(id: int) -> void:
 	_active.erase(id)
 	_hands.erase(id)
 	_bids.erase(id)
+	_reading.erase(id)
 	_last_result = "%s hat das Schiff verlassen." % get_player_name(id)
-	if _active.is_empty():
+	# Allein gäbe es keine Stiche mehr zu gewinnen
+	if _active.is_empty() or (_active.size() == 1 and _seats.size() > 1):
 		_finish_game()
 		return
 	if _phase == Phase.BIDDING and _bids.size() >= _active.size():
@@ -177,6 +184,9 @@ func _process(delta: float) -> void:
 		_server_tick(delta)
 	if _is_bot and is_participant():
 		_bot_tick(delta)
+	if _card_open and not _help.is_card_open():
+		_card_open = false
+		rpc_server(&"_rpc_reading", false)
 	if _hud != null:
 		_update_timer_text(delta)
 		_update_glow(delta)
@@ -188,7 +198,13 @@ func _process(delta: float) -> void:
 func _server_tick(delta: float) -> void:
 	if _phase == Phase.DONE or GameManager.phase != GameManager.Phase.PLAYING:
 		return
-	_timer = maxf(0.0, _timer - delta)
+	# Die Uhr der ersten Ansage läuft erst, wenn keiner mehr die Erklärkarte liest
+	for id: int in _reading.keys():
+		_reading[id] -= delta
+		if _reading[id] <= 0.0:
+			_reading.erase(id)
+	if _reading.is_empty():
+		_timer = maxf(0.0, _timer - delta)
 	match _phase:
 		Phase.BIDDING:
 			if _timer <= 0.0:
@@ -258,6 +274,7 @@ func _finish_bidding() -> void:
 			_bids[id] = choose_bid(_hands[id], _round_cards)
 			_afk[id] = true
 	_phase = Phase.PLAYING
+	_reading.clear()
 	_trick.clear()
 	_starter = _seats[(_round - 1) % _seats.size()]
 	_current = _next_player()
@@ -465,9 +482,27 @@ func _rpc_bid(number: int, bid: int) -> void:
 		return
 	_bids[id] = bid
 	_afk.erase(id)
+	_reading.erase(id)
 	if _bids.size() >= _active.size():
 		_finish_bidding()
 	else:
+		_sync_state()
+
+
+## Client zeigt beim ersten Mal die Erklärkarte (on) bzw. hat sie zugemacht. Zählt nur einmal je Spieler,
+## nur in der ersten Ansage und höchstens so lange, wie die Karte steht.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_reading(on: bool) -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	var before := _reading.size()
+	if not on:
+		_reading.erase(id)
+	elif _round == 1 and _phase == Phase.BIDDING and _active.has(id) and not _bids.has(id) and not _has_read.has(id):
+		_reading[id] = GameHelp.CARD_TIME
+	_has_read[id] = true
+	if _reading.size() != before:
 		_sync_state()
 
 
@@ -522,6 +557,7 @@ func _state_data() -> Dictionary:
 		"trick": _trick.duplicate(true),
 		"current": _current,
 		"time": _timer if _phase != Phase.PLAYING or _trick_pause <= 0.0 else 0.0,
+		"reading": not _reading.is_empty(),
 		"result": _last_result,
 		"active": _active.duplicate(),
 	}
@@ -810,7 +846,8 @@ func _make_label(font_size: int) -> Label:
 func _update_timer_text(delta: float) -> void:
 	if _state.get("phase", Phase.DONE) == Phase.DONE:
 		return
-	_state["time"] = maxf(0.0, float(_state.get("time", 0.0)) - delta)
+	if not _state.get("reading", false):
+		_state["time"] = maxf(0.0, float(_state.get("time", 0.0)) - delta)
 	_status_label.text = _status_text()
 
 

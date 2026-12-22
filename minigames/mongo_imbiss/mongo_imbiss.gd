@@ -391,11 +391,16 @@ func _on_game_over(money: Dictionary) -> void:
 	_help.clear()
 	_elapsed = MARKET_TIME
 	Sfx.play("gong", -8.0, 0.0, self)
-	var best := -INF
+	# Im Team zählt die Summe (wie in der Rangliste), nicht die vollste einzelne Kasse
+	var total := {}
 	for id: int in money:
-		best = maxf(best, money[id])
+		var group: Array = teams[get_team_of(id)] if is_team_mode() else [id]
+		total[id] = group.reduce(func(sum: float, other: int) -> float: return sum + float(money.get(other, 0.0)), 0.0)
+	var best := -INF
+	for id: int in total:
+		best = maxf(best, total[id])
 	for id: int in _characters:
-		var won: bool = money.has(id) and is_equal_approx(money[id], best)
+		var won: bool = total.has(id) and is_equal_approx(total[id], best)
 		_characters[id].anim = "cheer" if won else "idle"
 	for cid: int in _customers.keys():
 		_customer_leaves(cid, "flee")

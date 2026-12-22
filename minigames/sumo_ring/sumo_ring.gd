@@ -197,7 +197,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 
 func start() -> void:
-	if not NetworkManager.is_dedicated_server():
+	if can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_server():
 		_start_round()
@@ -233,7 +233,7 @@ func _process(delta: float) -> void:
 				State.FIGHT:
 					_end_round()
 				State.END:
-					if _round >= _durchgaenge:
+					if _round >= _durchgaenge or is_last_party():
 						_finish_game()
 					else:
 						_start_round()
@@ -326,10 +326,12 @@ func _begin_fight() -> void:
 func _server_fight_tick(delta: float) -> void:
 	_fight_time += delta
 	# Ins Wasser gefallen?
+	var out_before := _out_order.size()
 	for id in _alive.duplicate():
 		var avatar := _avatars.get_avatar(id)
 		if avatar and avatar.global_position.y < OUT_Y:
 			_eliminate(id, "")
+	_share_place(out_before)
 	# Randstücke abbrechen lassen, immer vom äußersten noch intakten Ring
 	_shrink_timer -= delta
 	if _shrink_timer <= 0.0:
@@ -468,6 +470,16 @@ func _rpc_snow_hit(ball_id: int, offset: Vector3) -> void:
 	var impulse := dir.normalized() * lerpf(SNOW_KNOCK, SNOW_KNOCK_EDGE, offset.length() / ball["radius"]) + Vector3.UP * SNOW_KNOCK_UP
 	_on_bonk(victim, impulse)
 	rpc_clients(&"_rpc_bonk", victim, impulse)
+
+
+## Wer im selben Augenblick ausscheidet, teilt sich den Platz: Einträge ab from zu einem zusammenlegen.
+func _share_place(from: int) -> void:
+	var same: Array = []
+	for groups: Array in _out_order.slice(from):
+		same.append_array(groups)
+	if same.size() > 1:
+		_out_order.resize(from)
+		_out_order.append(same)
 
 
 func _eliminate(victim: int, cause: String) -> void:

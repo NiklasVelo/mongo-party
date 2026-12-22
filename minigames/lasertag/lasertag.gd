@@ -134,7 +134,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 func start() -> void:
 	_state = State.PLAY
-	if not NetworkManager.is_dedicated_server():
+	if can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Sfx.play("gong", -8.0)
 	# 12,4 dB leiser abgemischt als die Rennmusik; läuft im Hintergrund bewusst 10,4 dB leiser als diese

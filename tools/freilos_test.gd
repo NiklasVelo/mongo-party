@@ -32,6 +32,8 @@ func _ready() -> void:
 		for count in range(3, 13):
 			for repeat in REPEATS:
 				await _play(id, count)
+		await _test_leaving(id)
+	await _test_nobody_draws()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -46,6 +48,64 @@ func _check(ok: bool, what: String) -> void:
 func _frames(count: int) -> void:
 	for i in count:
 		await get_tree().process_frame
+
+
+func _start(id: String, count: int, ends: Array) -> Minigame:
+	var game: Minigame = GAMES[id].instantiate()
+	game.info = MinigameRegistry.get_info(id)
+	for peer in range(1, count + 1):
+		game.players.append(peer)
+	add_child(game)
+	game.setup(game.players, [])
+	game.finished.connect(func(ranking: Array) -> void: ends.append(ranking))
+	game.start()
+	return game
+
+
+## Drei Duelle, im ersten geht einer (oder sein Verlierer danach): Alle anderen kommen trotzdem dran.
+func _test_leaving(id: String) -> void:
+	for during: bool in [true, false]:
+		var ends: Array = []
+		var game := _start(id, 6, ends)
+		var pairs: Array = game._bracket.duplicate()
+		var gone: int = pairs[1]
+		if not during:
+			game._end_duel(pairs[0], pairs[1], "Test")
+		var info: Dictionary = NetworkManager.players[gone]
+		NetworkManager.players.erase(gone)
+		game.on_player_left(gone)
+		_check(game._next_round == [pairs[0]], "%s: Gegner kommt nicht weiter, wenn einer geht" % id)
+		for k in [2, 4]:
+			game._next_duel()
+			_check(game._duel == [pairs[k], pairs[k + 1]], "%s: nach dem Weggang %s statt %s" % [id, game._duel, [pairs[k], pairs[k + 1]]])
+			game._end_duel(pairs[k], pairs[k + 1], "Test")
+		game._next_duel()
+		_check(game._tour_round == 2 and game._bracket.size() == 3, "%s: zweite Runde mit %s" % [id, game._bracket])
+		NetworkManager.players[gone] = info
+		game.free()
+		await _frames(1)
+
+
+## Showdown: Zieht keiner von beiden, geht es nach wenigen Versuchen per Los weiter.
+func _test_nobody_draws() -> void:
+	var ends: Array = []
+	var game := _start("showdown", 2, ends)
+	for k in game.MAX_IDLE:
+		_check(ends.is_empty() and game._state == game.State.INTRO, "Showdown: Duell endet zu früh")
+		game._signal()
+		game._nobody_hit()
+	_check(game._state == game.State.RESULT and game._next_round.size() == 1, "Showdown: zwei Abwesende blockieren")
+	game.free()
+	# Einer zieht immer, trifft aber nie: Irgendwann gewinnt er, weil der andere nie gezogen hat
+	game = _start("showdown", 2, ends)
+	for k in game.MAX_REPEATS + 1:
+		_check(game._state == game.State.INTRO, "Showdown: Duell endet zu früh (%d)" % k)
+		game._signal()
+		game._drawn[1] = 0
+		game._nobody_hit()
+	_check(game._state == game.State.RESULT and game._next_round == [1], "Showdown: Der einzige Schütze gewinnt nicht")
+	game.free()
+	await _frames(1)
 
 
 ## Ein ganzes Turnier; jede Runde wird festgehalten, wie sie beginnt (bei ungerader Zahl hat der Letzte

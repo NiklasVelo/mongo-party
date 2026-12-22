@@ -32,6 +32,8 @@ const WHISTLE_COOLDOWN := 10.0
 const WHISTLE_POINTS := 1
 ## Reichweite fürs Antippen (vom Sucher aus) und fürs Verwandeln (vom Versteckten aus)
 const TAP_RANGE := 3.2
+## So viel weiter darf der Sucher auf dem Server weg sein (Laufzeit, beide bewegen sich)
+const TAP_SLACK := 1.5
 const DISGUISE_RANGE := 6.0
 const TAP_COOLDOWN := 0.5
 const MISS_COOLDOWN := 2.0
@@ -117,7 +119,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 
 func start() -> void:
-	if not NetworkManager.is_dedicated_server():
+	if can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_server():
 		_order = players.duplicate()
@@ -293,7 +295,7 @@ func _rpc_tap(victim: int) -> void:
 		return
 	var a := _avatars.get_avatar(catcher)
 	var v := _avatars.get_avatar(victim)
-	if a == null or v == null or a.global_position.distance_to(v.global_position) > TAP_RANGE + 2.5:
+	if a == null or v == null or _tap_distance(a.global_position, victim, v) > TAP_RANGE + TAP_SLACK:
 		return
 	_points[catcher] = int(_points.get(catcher, 0)) + 2
 	_points[victim] = int(_points.get(victim, 0)) + ceili(_seek_clock / 30.0)
@@ -636,6 +638,20 @@ func _tap_from_camera(own: PlayerAvatar) -> void:
 		_flash_center("Daneben – nur ein Objekt!", 1.0)
 
 
+## Abstand eines Suchers bei from zur Oberfläche des Versteckten (wie beim Zielen, mit Baumkrone).
+func _tap_distance(from: Vector3, id: int, avatar: PlayerAvatar) -> float:
+	var eye := from + Vector3(0, 0.9, 0)
+	var box := _hitbox(id, avatar)
+	var distance := eye.distance_to(eye.clamp(box.position, box.end))
+	var kind: int = _disguise.get(id, -1)
+	if kind >= 0 and Props.info(kind).has("top"):
+		var top: Array = Props.info(kind)["top"]
+		var size: Vector3 = top[1]
+		var corner: Vector3 = avatar.global_position + top[0] - size / 2.0
+		distance = minf(distance, eye.distance_to(eye.clamp(corner, corner + size)))
+	return distance
+
+
 func _hitbox(id: int, avatar: PlayerAvatar) -> AABB:
 	var kind: int = _disguise.get(id, -1)
 	var size := Vector3(0.8, 1.85, 0.8)
@@ -882,7 +898,7 @@ func _update_hud() -> void:
 		elif _disguise.has(own):
 			_hint_label.text = Keybinds.fill("Du bist: %s  ·  Objekt anschauen + {interact}: anderes Objekt") % Props.info(_disguise[own])["name"]
 		else:
-			_hint_label.text = "Schau ein Objekt an und drück E, um dich zu verwandeln"
+			_hint_label.text = Keybinds.fill("Schau ein Objekt an und drück {interact}, um dich zu verwandeln")
 		if _state == State.SEEK:
 			_hint_label.text += "  ·  " + (Keybinds.fill("{whistle}: laut pfeifen (+%d)") % WHISTLE_POINTS if _whistle_left <= 0.0
 					else "Pfeifen in %d s" % ceili(_whistle_left))

@@ -591,7 +591,8 @@ func _rpc_states(states: Dictionary, progress: Dictionary, laps: Dictionary) -> 
 
 func _apply_progress(progress: Dictionary, laps: Dictionary) -> void:
 	for id: int in progress:
-		_progress[id] = progress[id]
+		if _karts.has(id): # ein verspätetes Paket soll keinen Gegangenen zurückholen
+			_progress[id] = progress[id]
 	for id: int in laps:
 		var before: int = _laps.get(id, 0)
 		_laps[id] = laps[id]
@@ -846,6 +847,9 @@ func _on_player_left(id: int) -> void:
 	_net.erase(id)
 	_rams.forget(id)
 	_progress.erase(id)
+	# Sonst trüge der Server ihn gleich wieder ein, und alle führen gegen einen Geist
+	_sv_progress.erase(id)
+	_sv_lap.erase(id)
 	if _sync_debug:
 		_sync_debug.untrack(id)
 

@@ -234,7 +234,8 @@ func build_cards(heroes: Array) -> void:
 		var card := PanelContainer.new()
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		card.gui_input.connect(func(event: InputEvent) -> void:
-			if event is InputEventMouseButton and event.pressed:
+			# Nur Linksklick: Auch das Mausrad ist eine Maustaste, und die Wahl ist endgültig
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 				hero_clicked.emit(i))
 		_select.add_child(card)
 		_anchor(card, 0.5, 1.0, -total / 2.0 + i * (width + gap), -352, width, 284)

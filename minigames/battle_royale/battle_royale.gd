@@ -187,7 +187,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 func start() -> void:
 	_state = State.RUNNING
 	if not NetworkManager.is_dedicated_server():
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if can_capture_mouse():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_loot.request_snapshot()
 	if not is_server():
 		return
@@ -979,7 +980,7 @@ func _update_zone(own_alive: bool) -> void:
 	elif own_alive and is_down(local_id()):
 		_hint_label.text = Keybinds.fill("{move}: kriechen – ein Mitspieler muss bei dir {interact.1} halten")
 	elif own_alive and _own_air:
-		_hint_label.text = "WASD: lenken"
+		_hint_label.text = Keybinds.fill("{move}: lenken")
 	elif not own_alive and _state == State.RUNNING:
 		_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)" if is_participant() else "Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
 	else:

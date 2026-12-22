@@ -230,7 +230,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 
 func start() -> void:
 	MinigameMusic.play(self, MinigameMusic.PIRATES, -5.0, 5.0) # 5 dB lauter abgemischt als die Rennmusik
-	if _camera and not _bot and is_participant():
+	if _camera and not _bot and is_participant() and can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_server():
 		_timer = ROUND_TIME
@@ -619,12 +619,12 @@ func _finish_game() -> void:
 	var by_player := {}
 	for i in _crews.size():
 		for id: int in _crews[i]["members"]:
-			by_player[id] = values[i]
+			# Das Framework summiert im Team-Modus je Team: durch die Größe teilen, sonst gewinnt die größere Mannschaft
+			by_player[id] = float(values[i]) / (teams[get_team_of(id)].size() if is_team_mode() else 1)
 	if is_team_mode() and not has_mutation(MUTATION_DEFECT):
 		ranking = make_team_ranking(values)
 	else:
-		# Überläufer zählen für die Mannschaft, in der sie am Ende sind (im Team-Modus summiert das
-		# Framework das je Team)
+		# Überläufer zählen für die Mannschaft, in der sie am Ende sind
 		ranking = make_ranking(by_player)
 	var best_hits := 0
 	var best_id := -1
@@ -1250,6 +1250,7 @@ func _switch_crew(id: int, crew: int) -> void:
 	(_crews[before]["members"] as Array).erase(id)
 	(_crews[crew]["members"] as Array).append(id)
 	person["home"] = crew
+	_crews[crew]["out"] = -1 # auf ein leeres Schiff übergelaufen: Die Mannschaft ist wieder dabei
 	event_counts["wechsel"] += 1
 	_check_crews_out()
 	if _camera == null:

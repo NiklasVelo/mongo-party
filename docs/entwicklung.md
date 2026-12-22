@@ -152,6 +152,9 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
 
    func on_player_left(id: int) -> void:
        # Nur Server: Spieler hat die Verbindung verloren -> z. B. ausscheiden lassen.
+       # Kommt nie vor start(): Wer im Ladescreen oder Countdown geht, wird gleich nach start() gemeldet.
+       # is_last_party() sagt, ob nur noch ein Spieler bzw. Team da ist: dann möglichst selbst enden.
+       # Sonst beendet das Framework die Runde nach GameManager.ALONE_TIME (12 s), außer min_players ist 1.
        pass
 
    # Irgendwann auf dem Server: Rangliste übergeben, das Framework vergibt die Punkte.

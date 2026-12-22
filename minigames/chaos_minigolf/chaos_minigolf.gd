@@ -116,7 +116,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 func start() -> void:
 	_phase = Phase.PLAY
-	if _camera and is_participant():
+	if _camera and is_participant() and can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_show_message("%s · Bahn 1: %s" % [Course.MAP_NAMES[Course.current_map()], Course.hole_name(0)], 2.5)
 
