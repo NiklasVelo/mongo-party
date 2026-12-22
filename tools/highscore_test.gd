@@ -222,7 +222,7 @@ func _test_round() -> void:
 	var shown := ""
 	for label: Label in overlay.find_children("*", "Label", true, false):
 		shown += label.text + "\n"
-	for part: String in ["NEUER REKORD!", "S2: 75 Anschläge", "Vorher: 70 Anschläge von S3"]:
+	for part: String in ["NEUER REKORD!", "\n75 Anschläge\nS2\n", "Vorher: 70 Anschläge von S3"]:
 		_check(shown.contains(part), "fehlt im Ergebnis: " + part)
 	overlay.free()
 

@@ -270,6 +270,9 @@ func _build_side(info: MinigameInfo) -> Control:
 	box.add_theme_constant_override("separation", 6)
 	margin.add_child(box)
 	var broken: bool = record.get("broken", false)
+	# Neuer erster Platz in der Bestenliste
+	var board_broken: bool = not board.is_empty() and not (board["entries"] as Array).is_empty() \
+			and board["entries"][0].has("new")
 	if not record.is_empty():
 		var fastest := info.record == MinigameInfo.Record.FASTEST
 		var head := PartyTheme.title("NEUER REKORD!" if broken else "Rekord", 28 if broken else 22)
@@ -289,6 +292,8 @@ func _build_side(info: MinigameInfo) -> Control:
 	if not board.is_empty():
 		if box.get_child_count() > 0:
 			box.add_child(HSeparator.new())
+		if board_broken:
+			box.add_child(PartyTheme.title("NEUER REKORD!", 28))
 		box.add_child(PartyTheme.title(board["title"], 20))
 		var entries: Array = board["entries"]
 		if entries.is_empty():
@@ -297,7 +302,7 @@ func _build_side(info: MinigameInfo) -> Control:
 			var entry: Dictionary = entries[i]
 			_line(box, "%d.  %s  %s" % [i + 1, Highscores.format_value(entry["value"], info.board == MinigameInfo.Record.FASTEST,
 					info.record_unit), entry["name"]], 15, PartyTheme.GOLD if entry.has("new") else PartyTheme.SOFT)
-	PartyTheme.glow(panel, PartyTheme.GOLD if broken else PartyTheme.VIOLET, 1.0 if broken else 0.15)
+	PartyTheme.glow(panel, PartyTheme.GOLD if broken or board_broken else PartyTheme.VIOLET, 1.0 if broken or board_broken else 0.15)
 	if not _still:
 		panel.modulate.a = 0.0
 		panel.create_tween().tween_property(panel, "modulate:a", 1.0, 0.4).set_delay(0.8)

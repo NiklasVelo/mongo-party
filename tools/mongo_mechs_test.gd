@@ -240,7 +240,7 @@ func _test_build() -> void:
 				"Spieler %d ohne Mech" % id)
 		_check(game._looks.has(id) and (game._looks[id] as Node3D).find_children("*", "MeshInstance3D", true, false).size() > 10,
 				"Mech %d nicht zu sehen" % id)
-	_check(game._build_panel.visible and game._option_buttons.size() == 9, "Auswahl nicht zu sehen")
+	_check(game._build_panel.visible and game._option_buttons.size() == Parts.SLOTS.size() * 3, "Auswahl nicht zu sehen")
 	# Gültige Wahl wird übernommen, ungültige nicht
 	var legs: String = game._options["legs"][1]
 	game._choose("legs", legs)
