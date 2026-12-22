@@ -6,11 +6,11 @@
 script = ExtResource("1_info")
 id = "mongo_mechs"
 title = "Mongo-Mechs"
-description = "Bau dir aus Beinen, Arm und Waffe einen Riesenroboter, dann 90 Sekunden Arena! Jede Runde gibt es andere Teile."
-controls = "Bauen: Teile anklicken · {move} laufen · Maus zielen · {primary} schießen · {aim} Arm benutzen · {jump} springen"
+description = "Bau dir aus Beinen, Arm, Waffe und Modul einen Riesenroboter, dann 90 Sekunden Arena! Jede Runde gibt es andere Teile."
+controls = "Bauen: Teile anklicken · {move} laufen · Maus zielen · {primary} schießen · {aim} Arm benutzen · {interact} Modul · {jump} springen"
 scene_path = "res://minigames/mongo_mechs/mongo_mechs.tscn"
 supports_solo = true
 supports_teams = true
 min_players = 2
 max_players = 12
-max_duration = 150.0
+max_duration = 155.0

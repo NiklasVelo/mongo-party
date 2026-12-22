@@ -3,13 +3,13 @@ extends RefCounted
 ## müssen (Werte eines Mechs, Schussfächer, Flugbahn bis zur Wand, Treffer am Mech). Ohne Knoten und
 ## ohne Autoloads, damit der Test sie direkt prüfen kann.
 ##
-## Ein Mech besteht aus drei Teilen: Beine (Tempo, Sprung, Panzerung), Arm (Schild, Schlag, Düse,
-## Reparatur oder Ladehilfe) und Waffe. Vor jeder Partie lost der Server je Platz OPTIONS Teile aus.
+## Ein Mech besteht aus vier Teilen: Beine (Tempo, Sprung, Panzerung), Arm (Schild, Schlag, Düse,
+## Reparatur oder Ladehilfe), Waffe und Modul (Sonderfähigkeit auf Knopfdruck, auf dem Rücken). Vor jeder Partie lost der Server je Platz OPTIONS Teile aus.
 
 ## So viele Teile stehen je Platz zur Auswahl.
 const OPTIONS := 3
-const SLOTS: Array[String] = ["legs", "arm", "weapon"]
-const SLOT_NAMES := { "legs": "Beine", "arm": "Arm", "weapon": "Waffe" }
+const SLOTS: Array[String] = ["legs", "arm", "weapon", "module"]
+const SLOT_NAMES := { "legs": "Beine", "arm": "Arm", "weapon": "Waffe", "module": "Modul" }
 
 ## Grundwerte jedes Mechs
 const BASE_HP := 100.0
@@ -45,8 +45,8 @@ const ARMS := {
 			"text": "Rechtsklick: harter Schlag mit Rückstoß" },
 	"duese": { "name": "Düsenarm", "armor": 0.0, "speed": 1.0, "hp": 0.0, "regen": 0.0, "fire": 1.0, "action": "dash",
 			"text": "Rechtsklick: Sprint in Laufrichtung" },
-	"reparatur": { "name": "Reparaturarm", "armor": 0.0, "speed": 1.0, "hp": 0.0, "regen": 6.0, "fire": 1.0, "action": "",
-			"text": "Repariert den Mech, wenn er kurz nicht getroffen wird" },
+	"reparatur": { "name": "Reparaturarm", "armor": 0.0, "speed": 1.0, "hp": 0.0, "regen": 3.0, "fire": 1.0, "action": "",
+			"text": "Repariert langsam bis 70 %, wenn er länger nicht getroffen wird" },
 	"lader": { "name": "Ladearm", "armor": 0.0, "speed": 1.0, "hp": 0.0, "regen": 0.0, "fire": 1.35, "action": "",
 			"text": "Waffe feuert 35 % schneller" },
 }
@@ -78,8 +78,46 @@ const MELEE_ANGLE := 1.0
 const HAMMER_KNOCK := 10.0
 const PUNCH_KNOCK := 8.0
 const KNOCK_UP := 3.0
-## Reparatur setzt erst so lange nach dem letzten Treffer ein (s).
-const REGEN_DELAY := 2.5
+## Reparatur setzt erst so lange nach dem letzten Treffer ein (s) und geht nur bis zu diesem Anteil der LP.
+const REGEN_DELAY := 4.0
+const REGEN_LIMIT := 0.7
+
+## Module: Sonderfähigkeit auf {interact}. cooldown = Pause bis zum nächsten Mal, time = Dauer der Wirkung (s).
+const MODULES := {
+	"kuppel": { "name": "Energiekuppel", "cooldown": 15.0, "time": 3.0, "text": "Fängt kurz fast allen Schaden ab" },
+	"schock": { "name": "Schockwelle", "cooldown": 13.0, "time": 2.5, "text": "Bremst alle Gegner ringsum aus" },
+	"drohne": { "name": "Kampfdrohne", "cooldown": 20.0, "time": 8.0, "text": "Fliegt mit und schießt von selbst" },
+	"minen": { "name": "Minenleger", "cooldown": 6.0, "time": 25.0, "text": "Legt Minen, die bei Gegnern hochgehen" },
+	"turbo": { "name": "Überladung", "cooldown": 16.0, "time": 4.0, "text": "Kurz schneller laufen und schießen" },
+}
+## Energiekuppel: so viel Schaden fängt sie ab.
+const DOME_ARMOR := 0.85
+## Schockwelle: Reichweite, Schaden, Tempo der Getroffenen.
+const SHOCK_REACH := 8.0
+const SHOCK_DAMAGE := 8.0
+const SHOCK_SLOW := 0.5
+## Drohne: Schaden je Schuss, Pause, Reichweite, Höhe über dem Boden.
+const DRONE_DAMAGE := 2.5
+const DRONE_EVERY := 0.4
+const DRONE_REACH := 18.0
+const DRONE_HEIGHT := 4.6
+## Minen: Schaden, Umkreis der Explosion, Auslöser, scharf nach (s), so viele liegen höchstens je Spieler.
+const MINE_DAMAGE := 24.0
+const MINE_SPLASH := 3.4
+const MINE_TRIGGER := 2.3
+const MINE_ARM := 0.8
+const MINE_MAX := 3
+## Überladung: Tempo und Feuerrate.
+const TURBO_SPEED := 1.3
+const TURBO_FIRE := 1.6
+
+## Halbe Kantenlänge der Arena: Je mehr Mechs, desto mehr Platz, auch je Mech.
+const ARENA_BASE := 14.0
+const ARENA_PER_PLAYER := 1.75
+
+
+static func arena_half(count: int) -> float:
+	return ARENA_BASE + ARENA_PER_PLAYER * count
 
 
 static func part(slot: String, id: String) -> Dictionary:
@@ -90,6 +128,8 @@ static func part(slot: String, id: String) -> Dictionary:
 			return ARMS.get(id, {})
 		"weapon":
 			return WEAPONS.get(id, {})
+		"module":
+			return MODULES.get(id, {})
 	return {}
 
 
@@ -101,6 +141,8 @@ static func all_ids(slot: String) -> Array:
 			return ARMS.keys()
 		"weapon":
 			return WEAPONS.keys()
+		"module":
+			return MODULES.keys()
 	return []
 
 
@@ -298,7 +340,7 @@ static func card_text(slot: String, id: String) -> String:
 			if float(p["armor"]) > 0.0:
 				bits.append("−%d %% Schaden" % roundi(float(p["armor"]) * 100.0))
 			if float(p["regen"]) > 0.0:
-				bits.append("+%d LP/s" % roundi(p["regen"]))
+				bits.append("+%d LP/s bis %d %%" % [roundi(p["regen"]), roundi(REGEN_LIMIT * 100.0)])
 			if float(p["fire"]) > 1.0:
 				bits.append("Feuerrate +%d %%" % roundi((float(p["fire"]) - 1.0) * 100.0))
 			if p["action"] == "punch":
@@ -314,4 +356,7 @@ static func card_text(slot: String, id: String) -> String:
 			bits.append("Schaden %s" % dmg)
 			bits.append("Reichweite %d m" % roundi(p["reach"]))
 			bits.append("%.1f Schuss/s" % (1.0 / float(p["cooldown"])) if not p["melee"] else "%.1f Hiebe/s" % (1.0 / float(p["cooldown"])))
+		"module":
+			bits.append(String(p["text"]))
+			bits.append("alle %d s" % roundi(p["cooldown"]))
 	return "  ·  ".join(bits)

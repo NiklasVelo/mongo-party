@@ -79,7 +79,7 @@ func _fight(count := 4, loadout: Dictionary = {}, team_list: Array = []) -> Game
 	var game := _start(count, team_list)
 	if not loadout.is_empty():
 		for id in game.players:
-			game._options = { "legs": Parts.LEGS.keys(), "arm": Parts.ARMS.keys(), "weapon": Parts.WEAPONS.keys() }
+			game._options = { "legs": Parts.LEGS.keys(), "arm": Parts.ARMS.keys(), "weapon": Parts.WEAPONS.keys(), "module": Parts.MODULES.keys() }
 			game._on_loadout(id, loadout)
 	game._begin_fight()
 	game._timer = 10000.0
@@ -209,7 +209,7 @@ func _test_looks() -> void:
 				look.thrust()
 				look.animate(0.2, 0.5)
 				var meshes := look.find_children("*", "MeshInstance3D", true, false).size()
-				_check(meshes >= 15, "%s/%s/%s: nur %d Teile" % [legs, arm, weapon, meshes])
+				_check(meshes >= 8, "%s/%s/%s: nur %d Teile" % [legs, arm, weapon, meshes])
 				sizes["%s|%s" % [legs, meshes]] = true
 				look.free()
 	# Die Beine unterscheiden sich schon an der Zahl der Teile

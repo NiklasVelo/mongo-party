@@ -44,7 +44,7 @@ const CONVOY := [
 const MAPS := [
 	{ "id": "wald", "name": "Waldschlucht", "cols": 8, "goal": 0, "budget": 3500, "bottom": -9, "top": 6,
 		"anchors": [[0, -3], [0, -6], [8, -3], [8, -6], [4, -6]] },
-	{ "id": "wasserfall", "name": "Wasserfall", "cols": 8, "goal": 8, "budget": 4600, "bottom": -9, "top": 13,
+	{ "id": "wasserfall", "name": "Wasserfall", "cols": 8, "goal": 8, "budget": 4100, "bottom": -9, "top": 13,
 		"anchors": [[0, -3], [0, -6], [8, 5], [8, 2], [8, -1], [4, -2]] },
 	{ "id": "vulkan", "name": "Lavaspalte", "cols": 10, "goal": -5, "budget": 3800, "bottom": -14, "top": 5,
 		"anchors": [[0, -3], [0, -6], [10, -8], [10, -11], [3, -8], [7, -10]] },
