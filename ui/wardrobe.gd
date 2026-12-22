@@ -143,7 +143,7 @@ func _ready() -> void:
 		_scroll.custom_minimum_size.y = 200
 		_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		for slot: String in _tabs:
-			_tabs[slot].add_theme_font_size_override("font_size", 14)
+			_tabs[slot].add_theme_font_size_override("font_size", 12)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 8)

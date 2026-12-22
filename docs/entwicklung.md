@@ -108,6 +108,7 @@ Nur für den Server (bzw. Host):
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
 | `--mutation ID`     | diese Mutation erzwingen, z. B. `--minigame tasten_duell --mutation zufallstasten`; `--mutation aus` = nie eine |
 | `--vote an` / `--vote aus` | vor jeder Runde bzw. nie über das Minispiel abstimmen (sonst 50 %; mit `--quick` oder `--minigame` nie) |
+| `--bauzeit S` | Brückenbauer: kürzere Bauzeit zum Testen; `--map wald` wählt die Karte |
 | `--modes ID,ID`     | nur diese Minispiele sind eingeschaltet (wie im Menü „Modi & Mutationen“) |
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
 | `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
