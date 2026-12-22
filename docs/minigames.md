@@ -749,7 +749,9 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
   Letzter. Endet die Runde vor dem Rennen (Zeitlimit), teilen sich alle Platz 1. Die Tafel nennt je
   Spieler den Zielplatz seines Pferds.
 - **Läuferinnen:** fünf Pferdemädchen, eigene Figuren: Kirsch Komet, Wilde Welle, Donner Dotter, Lavendel Turbo, Minze Mirakel (`race_course.gd`, `HORSES`; Aussehen in
-  `race_girl.gd`, `LOOKS`). Haarfarbe = Farbe der Bahn. Kulisse in `race_scenery.gd`. Prüfbilder: `tools/renn_schau.tscn`.
+  `race_girl.gd`, `LOOKS`). Jede hat ein Thema für Jacke, Rock, Schleifen, Stiefel und Ohrschmuck: Kometenpilotin, Meer,
+  Gewitter, Motorsport-Werkstatt, Konditorei. Eigene Shader für harte Schatten (`cel`), Strähnen mit Glanz (`haar`), gemaltes
+  Gesicht (`gesicht`) und Faltenrock, den die Beine anheben (`rock`). Kulisse in `race_scenery.gd`. Prüfbilder: `tools/renn_schau.tscn`.
 - **Netzwerk:** Der Server sammelt die Tipps und verrät sie erst bei der Auflösung (vorher sehen alle
   nur, *wer* schon getippt hat, nicht *worauf*). Er würfelt Sieger und Saat des Rennens und schickt
   nur diese zwei Zahlen; `race_course.gd` baut daraus auf jedem Rechner denselben Lauf. Wer zu spät
