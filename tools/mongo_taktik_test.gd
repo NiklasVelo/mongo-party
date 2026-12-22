@@ -373,7 +373,21 @@ func _test_watch() -> void:
 	_check(_game._battle_text() == "%s gegen %s" % [_game.get_player_name(arena[0]), _game.get_player_name(arena[1])], "Titel beim Zuschauen: %s" % _game._battle_text())
 	_check(_game._commanders[arena[0]].position == _game.HOME_SPOT and _game._commanders[arena[1]].position == _game.RIVAL_SPOT, "falsche Spieler am Brett")
 	_check(_game._battle_figures.size() == arena[2].size(), "Figuren des anderen Kampfs fehlen")
-	_run(Battle.TIME_LIMIT + 1.0)
+	# Beim Wechsel zählt der bisherige Schaden nicht als neuer, Gefallene zerspringen nicht noch einmal
+	var battle: Battle = _game._battles[_game._view]["battle"]
+	battle.units[0].hp = 0.0
+	battle.units[1].hp = battle.units[1].max_hp * 0.3
+	_game._watch(_game._view)
+	_game._rpc_tick(_game._view, battle.pack(), [])
+	var fallen: Dictionary = _game._battle_figures[battle.units[0].uid]
+	_check(fallen["gone"] and not fallen["node"].visible, "Gefallener ist nach dem Wechsel noch da")
+	_check(_game._battle_figures[battle.units[1].uid]["pending"] == 0.0, "alter Schaden erscheint als neue Zahl")
+	battle.units[1].hp *= 0.5
+	_game._rpc_tick(_game._view, battle.pack(), [])
+	_check(_game._battle_figures[battle.units[1].uid]["pending"] < -5.0, "neuer Schaden wird nicht gezählt")
+	for i in int(Battle.TIME_LIMIT / 0.05) + 20:
+		if _game._stage == _game.Stage.BATTLE:
+			_game._process(0.05)
 	_check(_game._stage == _game.Stage.RESULT, "Runde endet nicht")
 	_run(_game.RESULT_TIME + 0.2)
 	_check(_game._commanders[ME].position == _game.HOME_SPOT, "eigene Figur nicht zurück")

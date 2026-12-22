@@ -588,9 +588,16 @@ func _rpc_tick(index: int, pack: PackedFloat32Array, events: Array) -> void:
 		if fig.is_empty():
 			continue
 		var at := i * Battle.PACK
-		fig["to"] = Vector3(pack[at], 0.0, pack[at + 1])
-		if (fig["to"] as Vector3).is_finite(): # erst ab dem zweiten Stand: Der Schild zu Beginn ist keine Heilung
+		if not (fig["to"] as Vector3).is_finite():
+			# Erster Stand (Beginn oder gerade zu diesem Kampf gewechselt): Was vorher war, ist weder Schaden
+			# noch Heilung, und wer schon gefallen ist, zerspringt nicht noch einmal
+			fig["lag"] = pack[at + 2]
+			if int(pack[at + 5]) == Battle.State.DEAD:
+				(fig["node"] as Node3D).visible = false
+				fig["gone"] = true
+		elif not fig["gone"]: # ein frisch gebauter Roboter wurde nicht geheilt
 			fig["pending"] += (pack[at + 2] + pack[at + 3] - fig["hp"] - fig["shield"]) * roster[i][5]
+		fig["to"] = Vector3(pack[at], 0.0, pack[at + 1])
 		fig["hp"] = pack[at + 2]
 		fig["shield"] = pack[at + 3]
 		fig["mana"] = pack[at + 4]
