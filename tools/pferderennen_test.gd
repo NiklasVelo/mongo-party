@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --path . res://tools/pferderennen_test.tscn
 ## Prüft Anmeldung, die fünf Namen, den Rennverlauf (Sieger, Dauer, Führungswechsel, Fotofinish),
 ## die Wahl (geheim, einmal, nicht nach Schluss), mehrere Sieger, die Wertung nach dem Zieleinlauf der
-## Pferde, Letzte ohne Wahl und die Auflösung.
+## Pferde, Letzte ohne Wahl, die Auflösung und dass die Figuren auf der Tribüne zur Bahn schauen.
 ## Endet mit 0 (alles gut) oder 1.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -223,6 +223,7 @@ func _test_twelve() -> void:
 	for character: Node3D in game._characters.values():
 		spots[Vector2i(roundi(character.position.x * 10), roundi(character.position.z * 10) * 1000 + roundi(character.position.y * 10))] = true
 	_check(spots.size() == 12, "Figuren stehen übereinander")
+	_check_facing(game, "beim Tippen")
 	for id in range(1, 13):
 		if id == 1:
 			game._pick(0)
@@ -232,6 +233,7 @@ func _test_twelve() -> void:
 	_until(game, func() -> bool: return game._state == game.State.REVEAL)
 	_check(game._revealed.size() == 12, "Auflösung nicht für alle zwölf")
 	_check(game._reveal_box.get_child_count() >= 12, "Tafel ohne zwölf Zeilen")
+	_check_facing(game, "bei der Auflösung")
 	_until(game, func() -> bool: return not _rankings.is_empty())
 	var ranking: Array = _rankings[0]
 	var total := 0
@@ -242,6 +244,15 @@ func _test_twelve() -> void:
 	_check(ranking.size() == 5, "fünf Pferde mit Tipps, aber %d Plätze" % ranking.size())
 	game.queue_free()
 	await _frames(1)
+
+
+## Alle auf der Tribüne schauen zur Bahn (Mitte bei z = 0), nicht mit dem Rücken dorthin.
+func _check_facing(game: Minigame, moment: String) -> void:
+	for id: int in game._characters:
+		var character: Character = game._characters[id]
+		var to_track := Vector3(0.0, 0.0, -signf(character.global_position.z))
+		var facing := -character.global_basis.z.normalized() # Figuren blicken nach -Z
+		_check(facing.dot(to_track) > 0.7, "Spieler %d steht %s mit dem Rücken zur Bahn" % [id, moment])
 
 
 ## Erwartete Rangliste: Gruppen in der Reihenfolge des Zieleinlaufs, Pferde ohne Tipp fallen weg,

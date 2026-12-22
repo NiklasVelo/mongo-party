@@ -217,3 +217,5 @@ func _test_layout() -> void:
 		var feet := camera.unproject_position(figure.global_position)
 		_check(screen.has_point(head) and head.y > lowest - 20.0, "Figur %d hinter der Anzeige: Kopf %s, Anzeige bis %d" % [id, head, lowest])
 		_check(feet.y > lowest + 80.0 and feet.y < screen.size.y + 40.0, "Figur %d schwebt: Füße bei %s" % [id, feet])
+		var to_camera := (camera.global_position - figure.global_position) * Vector3(1, 0, 1)
+		_check((-figure.global_basis.z.normalized()).dot(to_camera.normalized()) > 0.7, "Figur %d steht mit dem Rücken zur Kamera" % id)

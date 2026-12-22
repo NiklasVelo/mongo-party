@@ -448,7 +448,7 @@ func _build_stand(p_players: Array[int]) -> void:
 		var row := i % 2
 		var column := i / 2
 		character.position = Vector3(finish_x - 16.0 + column * 2.4 + row * 1.2, 0.6 + row * 0.8, back_z - row * 2.4)
-		character.rotation.y = 0.0
+		character.rotation.y = PI # Figur blickt nach -Z, Bahn und Kamera liegen bei +Z
 		character.anim = "idle"
 		_characters[id] = character
 

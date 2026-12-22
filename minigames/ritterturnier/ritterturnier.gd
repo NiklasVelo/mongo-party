@@ -615,7 +615,7 @@ func _on_game_over(text: String, champion: int) -> void:
 	var c: Character = _characters.get(champion)
 	if c:
 		c.position = Vector3(0, 0, 4.0)
-		c.rotation = Vector3.ZERO
+		c.rotation = Vector3(0, PI, 0) # Figur blickt nach -Z, Tribüne und Kamera liegen bei +Z
 		c.anim = "cheer"
 		_show_gear(champion, true)
 		_set_lance(champion, false)

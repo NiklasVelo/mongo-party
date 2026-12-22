@@ -333,6 +333,10 @@ func _test_tournament() -> void:
 	for id: int in game._characters:
 		if id != champion:
 			_check(game._characters[id].anim == "sit" and game._characters[id].position.z > 5.0, "Ritter %d sitzt nicht auf der Tribüne" % id)
+		# Blick (-Z): Die Tribüne (z > 0) schaut zur Bahn, der Sieger davor zu Tribüne und Kamera
+		var facing: Vector3 = -game._characters[id].global_basis.z.normalized()
+		_check(facing.dot(Vector3.BACK if id == champion else Vector3.FORWARD) > 0.7,
+				"%s %d zeigt den Rücken" % ["Sieger" if id == champion else "Zuschauer", id])
 	game.free()
 	# Zeitlimit des Frameworks mitten im Ritt
 	game = _start(4)
