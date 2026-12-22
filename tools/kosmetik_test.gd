@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_wool_hats()
 	_test_fruit_hats()
 	_test_tops()
+	_test_coil()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -310,3 +311,47 @@ func _test_tops() -> void:
 		_check(colors.size() == by_source.values().reduce(func(a: int, b: int) -> int: return a + b, 0),
 				kind + ": Farben doppelt")
 	_check(CosmeticMesh.make_sleeve("gig_schuerze") == null, "Schürze hat Ärmel")
+
+
+## Offene Locke ("coil"): dünnes, geschlossenes Band um eine leere Mitte, innen und außen sichtbar,
+## mit Lücken zwischen den Windungen.
+func _test_coil() -> void:
+	var part := { "shape": "coil", "radius": 0.19, "tip_radius": 0.03, "length": 0.5, "turns": 4.0, "band": 0.65,
+			"thickness": 0.018, "sides": 16.0 }
+	var edges := {}
+	var outward := 0
+	var inward := 0
+	var heights: Array[Vector2] = [] # Höhen (unten, oben) des Bandes auf einem senkrechten Schnitt
+	for patch: CosmeticMesh.Patch in CosmeticMesh._make_patches(part):
+		_check(patch.weights.size() == patch.points.size(), "coil: Farbanteile passen nicht zu den Punkten")
+		for tri in patch.tris:
+			var a := patch.points[tri.x]
+			var b := patch.points[tri.y]
+			var c := patch.points[tri.z]
+			for edge: Array in [[a, b], [b, c], [c, a]]:
+				var from: Vector3 = CosmeticMesh._key(edge[0])
+				var to: Vector3 = CosmeticMesh._key(edge[1])
+				if from != to:
+					edges[[from, to]] = edges.get([from, to], 0) + 1
+			var center := (a + b + c) / 3.0
+			var out := Vector3(center.x, 0.0, center.z).normalized()
+			var facing := (b - a).cross(c - a).normalized().dot(out)
+			outward += int(facing > 0.7)
+			inward += int(facing < -0.7)
+			# Obere Hälfte der Locke: rund um die Achse ist nichts
+			if center.y > -0.25:
+				_check(Vector2(center.x, center.z).length() > 0.08, "coil: Mitte ist nicht leer")
+			if absf(atan2(center.z, center.x) - 1.5) < 0.25:
+				heights.append(Vector2(minf(a.y, minf(b.y, c.y)), maxf(a.y, maxf(b.y, c.y))))
+	_check(edges.keys().all(func(e: Array) -> bool: return edges.get([e[1], e[0]], 0) == edges[e]),
+			"coil: Band hat Löcher oder verdrehte Flächen")
+	_check(outward > 100 and inward > 100, "coil: Außen- oder Innenseite fehlt")
+	heights.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y > b.y)
+	var gaps := 0
+	var bottom := heights[0].x
+	for h in heights:
+		gaps += int(h.y < bottom - 0.02)
+		bottom = minf(bottom, h.x)
+	_check(gaps >= 2, "coil: keine Lücken zwischen den Windungen")
+	var curls := Registry.get_cosmetic("teto_bohrer")
+	_check(curls != null and curls.groups[0]["parts"][0]["shape"] == "coil", "teto_bohrer hat keine offenen Locken")

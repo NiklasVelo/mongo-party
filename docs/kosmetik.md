@@ -371,6 +371,7 @@ aufgesetzte Details).
 | `ring` | `radius`, `thickness`; liegt flach, aufgestellt mit `rot` [90, 0, 0] |
 | `tube` | `points` (2 bis 12 Punkte), `radii` (je Punkt); `flat` (0.5 = flach), `color2` = Farbe am Ende. Für Strähnen, Zöpfe, Bärte, Hörner |
 | `drill` | `radius`, `tip_radius`, `length`, `turns` (1 bis 8); `ridge`, `color2` = Farbe der Rillen. Bohrlocke, hängt nach unten |
+| `coil` | `radius`, `tip_radius`, `length`, `turns` (1.5 bis 8); `band` (0.1 bis 1: wie viel jede Windung vom Abstand zur nächsten füllt, der Rest ist Lücke), `thickness`, `sides` (Ecken je Windung), `color2` = Farbe der Innenseite. Offene Locke aus einem breiten Band um eine leere Mitte, hängt nach unten; beginnt bei +X, die Kante mit `rot` [0, 180, 0] zum Kopf drehen |
 
 ### Wie es im Spiel funktioniert
 

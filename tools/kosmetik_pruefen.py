@@ -20,10 +20,10 @@ RARITIES = ("common", "rare", "epic", "legendary")
 SOURCES = ("start", "pass", "shop", "earned")
 COUNT_TYPES = ("rounds", "wins", "matches", "match_wins", "last_places", "win_streak",
                "different_wins", "team_wins", "points", "tung_hits", "pass")
-SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill")
+SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill", "coil")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
-             "flat", "length", "tip_radius", "turns", "ridge"}
+             "flat", "length", "tip_radius", "turns", "ridge", "band"}
 FILE_KEYS = {"name", "description", "slot", "rarity", "source", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller", "price", "sleeves"}
 GROUP_KEYS = {"pivot", "swing", "spin", "mirror", "parts"}
 MAX_TRIANGLES = 4000
@@ -86,6 +86,21 @@ def grid(rows, wrap_rows=False):
             a, b, d, e = r * n + c, r * n + c2, r2 * n + c, r2 * n + c2
             tris += [(a, b, d), (b, e, d)]
     return pts, tris
+
+
+def strip(rows, weights):
+    """Offener Streifen aus Reihen (wie grid, aber ohne die Enden zu verbinden), weights je Reihe."""
+    n = len(rows[0])
+    tris = []
+    for r in range(len(rows) - 1):
+        for a in range(r * n, r * n + n - 1):
+            tris += [(a, a + 1, a + n), (a + 1, a + n + 1, a + n)]
+    return [p for row in rows for p in row], tris, True, [w for w in weights for _ in range(n)]
+
+
+def coil_depth(u):
+    """Wie tief (0 bis 1) die offene Locke nach dem Anteil u ihrer Windungen hängt."""
+    return 1 - (1 - min(max(u, 0.0), 1.0)) ** 1.3
 
 
 def cap(ring, top):
@@ -199,6 +214,28 @@ def shape_patches(p):
         flat.append((*grid(rows), True, weights))
         flat.append((*cap(rows[0], True), False, [0.0] * (sides + 1)))
         flat.append((*cap(rows[-1], False), False, [0.0] * (sides + 1)))
+    elif shape == "coil":
+        turns, band, thick = p["turns"], p.get("band", 0.7), p.get("thickness", 0.016)
+        n = round(turns * p.get("sides", 16))
+        lines = [[] for _ in range(6)] # außen oben, Mitte, unten, innen unten, Mitte, oben
+        for i in range(n + 1):
+            s = turns * i / n
+            top = -p["length"] * coil_depth((s - 0.6) / turns)
+            height = (top + p["length"] * coil_depth((s + 0.4) / turns)) * band * min(1.0, (turns - s) / 0.9)
+            height = max(height, 0.004)
+            r = p["radius"] + (p["tip_radius"] - p["radius"]) * s / turns
+            bulge, wall = min(height * 0.12, r * 0.3), min(thick, r * 0.5)
+            x, z = math.cos(math.tau * s), math.sin(math.tau * s)
+            for k in range(3):
+                y, q = top - height * k / 2, r + (bulge if k == 1 else 0)
+                lines[k].append((x * q, y, z * q))
+                lines[5 - k].append((x * (q - wall), y, z * (q - wall)))
+        flat.append(strip(lines[0:3], (0.0, 0.0, 0.3)))
+        flat.append(strip(lines[2:4], (0.3, 0.3)))
+        flat.append(strip(lines[3:6], (1.0, 1.0, 1.0)))
+        flat.append(strip([lines[5], lines[0]], (0.0, 0.0)))
+        for i in (0, -1): # Enden schließen
+            flat.append((*cap([line[i] for line in lines], i != 0), False, [0.0] * 7))
     return flat
 
 
@@ -304,9 +341,10 @@ def check_part(p, where, errors, vehicle=False):
         if key in p and not isinstance(p[key], bool):
             errors.append(f"{where}: {key} muss true oder false sein")
     need = {"box": (), "ball": (), "cylinder": ("radius", "height"), "ring": ("radius", "thickness"), "tube": (),
-            "drill": ("radius", "tip_radius", "length", "turns")}[shape]
+            "drill": ("radius", "tip_radius", "length", "turns"),
+            "coil": ("radius", "tip_radius", "length", "turns")}[shape]
     for key in ("radius", "height", "thickness", "tip_radius", "length", "turns", "top_radius", "sides",
-                "ridge", "taper", "flat"):
+                "ridge", "taper", "flat", "band"):
         if (key in need or key in p) and not numbers([p.get(key)]):
             errors.append(f"{where}: {key} muss eine Zahl sein")
     if isinstance(p.get("sides"), (int, float)) and not (3 <= p["sides"] <= 24 and p["sides"] == int(p["sides"])):
@@ -315,6 +353,10 @@ def check_part(p, where, errors, vehicle=False):
         errors.append(f"{where}: size braucht drei Zahlen")
     if shape == "drill" and numbers([p.get("turns")]) and not 1 <= p["turns"] <= 8:
         errors.append(f"{where}: turns muss zwischen 1 und 8 liegen")
+    if shape == "coil" and numbers([p.get("turns")]) and not 1.5 <= p["turns"] <= 8:
+        errors.append(f"{where}: turns muss bei coil zwischen 1.5 und 8 liegen")
+    if shape == "coil" and "band" in p and numbers([p["band"]]) and not 0.1 <= p["band"] <= 1:
+        errors.append(f"{where}: band muss zwischen 0.1 und 1 liegen")
     if shape == "tube":
         pts = p.get("points")
         if not isinstance(pts, list) or not 2 <= len(pts) <= 12 or not all(numbers(q, 3) for q in pts):
