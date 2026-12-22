@@ -282,7 +282,7 @@ def test_migration_keeps_accounts_and_number_is_code(old_db):
     conn = sqlite3.connect(old_db)
     conn.row_factory = sqlite3.Row
     rows = {r["number"]: r for r in conn.execute("SELECT * FROM accounts")}
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
     assert all(len(r["player_id"]) == 16 for r in rows.values())
     max_row, joerg, gone = rows["1111222233334444"], rows["5555666677778888"], rows["9999000011112222"]
     assert max_row["recovery_hash"].startswith("$argon2id$") and max_row["recovery_lookup"]
