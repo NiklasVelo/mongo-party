@@ -25,7 +25,7 @@ PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outli
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
              "flat", "length", "tip_radius", "turns", "ridge", "band"}
 FILE_KEYS = {"name", "description", "slot", "rarity", "source", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller", "price", "sleeves"}
-GROUP_KEYS = {"pivot", "swing", "spin", "mirror", "parts"}
+GROUP_KEYS = {"pivot", "swing", "spin", "hang", "mirror", "parts"}
 MAX_TRIANGLES = 4000
 # Autos: Farben des Spielers, Räder {Feld: (Vorgabe, kleinster, größter Wert)} wie in
 # minigames/kartrennen/kart.gd, erlaubte Maße und der freie Raum für Fahrer und Lenkrad
@@ -527,6 +527,13 @@ def check(path, minigames):
         for key in ("swing", "spin"):
             if key in g and not numbers([g[key]]):
                 errors.append(f"{where}: {key} muss eine Zahl sein")
+        if "hang" in g:
+            if not numbers([g["hang"]]) or not 0 <= g["hang"] <= 1:
+                errors.append(f"{where}: hang muss eine Zahl von 0 bis 1 sein")
+            elif g.get("spin"):
+                errors.append(f"{where}: hang geht nicht zusammen mit spin")
+            elif data.get("slot") not in ("hair", "face", "beard"):
+                errors.append(f"{where}: hang gibt es nur am Kopf (hair, face, beard)")
         for k, p in enumerate(g["parts"]):
             check_part(p, f"{where}, Teil {k + 1}", errors, kart or plane)
     if errors:

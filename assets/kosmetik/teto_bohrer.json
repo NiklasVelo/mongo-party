@@ -21,7 +21,7 @@
 		{"shape": "ball", "color": "#d63a5e", "pos": [0.31, 0.2, 0.06], "size": [0.09, 0.15, 0.15], "mirror": true}
 	],
 	"groups": [
-		{ "pivot": [0.36, 0.2, 0.06], "mirror": true, "swing": 0.45, "parts": [
+		{ "pivot": [0.36, 0.2, 0.06], "mirror": true, "swing": 0.45, "hang": 1.0, "parts": [
 			{"shape": "coil", "color": "#d63a5e", "color2": "#6b1230", "pos": [0.48, 0.28, 0.06], "rot": [0, 180, -6], "radius": 0.19, "tip_radius": 0.025, "length": 0.53, "turns": 4, "band": 0.67, "thickness": 0.018, "sides": 18}
 		] }
 	]
