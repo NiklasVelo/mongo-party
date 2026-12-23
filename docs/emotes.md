@@ -19,6 +19,7 @@ Kurze Bewegungen der Spielfigur, die alle Mitspieler sehen. Jedes Emote ist **ei
 - Es geht in der **Lobby**, beim **Rundenergebnis** und bei der **Siegerehrung**. Während des Spiels
   nur in Minispielen, die es erlauben (`emotes_while_playing = true` in ihrer `info.tres`; in Mongo Royale nur auf dem Flugzeug, vor dem Absprung).
 - Man kann sich dabei weiter bewegen: Wer läuft oder sitzt, macht das Emote mit Kopf und Armen.
+- Kopfkreisel geht nur im Stehen und Sitzen: Wer losläuft, springt oder getroffen wird, hat den Kopf sofort wieder auf.
 - Jonglieren läuft, bis man abbricht: dasselbe Emote noch einmal auslösen oder ein anderes machen.
 - Zwischen zwei Emotes vergehen mindestens 1,5 Sekunden. Vorteile im Spiel gibt es dadurch nie.
 
@@ -43,7 +44,7 @@ von Anfang an (`start`), im Battle Pass (`pass`), im Shop gegen Mongo-Münzen (`
   aktuellen Version gespeichert, also verliert niemand ein später gekauftes Emote. Migration 007 bleibt, wie sie ist.
 - **Einteilung:** Weinen (10 Runden), Umfallen (3× Letzter) gewöhnlich; Helikopter (30 Runden), Salto
   (5 verschiedene Minispiele gewonnen) selten; Six Seven und Kopfstand selten im Shop (je 300 Münzen); Pissen,
-  Rauchen, Demon Shot episch im Shop; Haufen und Wurm legendär im Shop; Jonglieren selten im Battle Pass (Stufe 21).
+  Rauchen, Demon Shot episch im Shop; Haufen, Wurm und Kopfkreisel legendär im Shop; Jonglieren selten im Battle Pass (Stufe 21).
 - **Emote im Battle Pass:** Die Stufe steht in `assets/battle_pass.json` und als `count` in der Emote-Datei
   ([`docs/battle_pass.md`](battle_pass.md)). Wer die Stufe schon hatte, bekommt das Emote beim nächsten Laden des
   Kontos (auch auf den ersten freien Platz eines selbst belegten Rads). Bei einer neuen Stufe ist es bis zum Abholen
@@ -148,7 +149,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `duration` | Dauer in Sekunden (1 bis 8; üblich sind höchstens 5, nur das Klavier braucht länger) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
 | `loop_from` | macht das Emote endlos: Nach `duration` geht es bei diesem Zeitpunkt (Sekunden) weiter, bis der Spieler abbricht. Die Haltung dort und am Ende muss gleich sein; ohne `cycle` (darf fehlen) |
-| `effect` | `tears` (Tränen und Pfütze nach dem Zeitplan von `weinen.json`), `confetti` (ein Stoß nach 0,74 s, passend zum Sprung aus `jubeln.json`), `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten) oder `flare` (Bengalo: Leuchtfackel mit rotem Licht, Funken und Rauch; nur mit der Haltung aus `bengalo.json`, siehe unten) oder `piano` (Klavier: Koffer, Flügel, Hocker, Ton und aufsteigende Noten; nur mit der Haltung aus `klavier.json`, siehe unten) oder `juggle` (drei Bälle; nur mit der Haltung aus `jonglieren.json`, siehe unten) oder `rotor` (Luftring am Boden und Ton `propeller`, beides folgt der Drehung aus `body`, siehe [Helikopter](#gerechnete-emotes-turnen-winken-jubeln-lachen)), darf fehlen |
+| `effect` | `tears` (Tränen und Pfütze nach dem Zeitplan von `weinen.json`), `confetti` (ein Stoß nach 0,74 s, passend zum Sprung aus `jubeln.json`), `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten) oder `flare` (Bengalo: Leuchtfackel mit rotem Licht, Funken und Rauch; nur mit der Haltung aus `bengalo.json`, siehe unten) oder `piano` (Klavier: Koffer, Flügel, Hocker, Ton und aufsteigende Noten; nur mit der Haltung aus `klavier.json`, siehe unten) oder `juggle` (drei Bälle; nur mit der Haltung aus `jonglieren.json`, siehe unten) oder `rotor` (Luftring am Boden und Ton `propeller`, beides folgt der Drehung aus `body`, siehe [Helikopter](#gerechnete-emotes-turnen-winken-jubeln-lachen)) oder `head_spin` (Hals, Finger, fliegende Haare und Schwunglinien zum abgenommenen Kopf; nur mit der Haltung aus `kopfkreisel.json`), darf fehlen |
 | `flow` | `true`: Die Bewegung läuft durch die Haltepunkte hindurch, statt an jedem kurz anzuhalten (siehe [Gerechnete Emotes](#gerechnete-emotes-turnen-winken-jubeln-lachen)), darf fehlen |
 | `thuds` | Aufsetzer mit Staubwölkchen und dumpfem Ton: Liste aus `[Sekunde, Stärke 0 bis 1, m vor, m nach links]`, höchstens 10, darf fehlen |
 | `sounds` | Töne zur Bewegung, an der Figur: Liste aus `[Sekunde, Ton, Lautstärke in dB, Tonhöhe]`, nach Sekunden sortiert, höchstens 10, z. B. `[[0.4, "landung", -14, 1.6]]`. Ton = Name aus `Sfx.SOUNDS` (`core/sfx.gd`), Lautstärke -40 bis 6, Tonhöhe 0.25 bis 4 (1 = normal). Jeder spielt einmal je Emote (nicht je `cycle` oder Schleife), auch im Sitzen und Laufen; ein Abbruch beendet laufende, am Ende klingen sie aus. Darf fehlen |
@@ -170,6 +171,7 @@ Körperteile, die fehlen, bleiben ruhig.
 | `height` | Höhe über dem Boden (-0.5 bis 3; negativ nur, wenn die Beine nach vorn gehen, z. B. Hocke) |
 | `shift` | nur mit `flow`: Figur versetzen, vor und nach links (m) |
 | `reach_arms`, `reach_legs` | nur mit `flow`: links und rechts weiter aus dem Rumpf heraus (+) oder hinein (-), in m; ersetzt Ellenbogen und Knie |
+| `head_shift` | nur mit `flow`: Kopf abgenommen, so weit von seinem Platz: vor, nach links, hoch (m, mit dem Rumpf gedreht). Damit gelten eigene Regeln, siehe [Kopfkreisel](#gerechnete-emotes-turnen-winken-jubeln-lachen) |
 | `hat_flat` | nur mit `flow`: 0 bis 1, alles über dem Kopf (Hut, Hörner, hohe Haare) plattgedrückt |
 
 - „Links“ ist aus Sicht der Figur. Der Körper dreht sich um den Punkt zwischen den Füßen: Beim
@@ -224,6 +226,15 @@ Bewegung in `assets/emotes/<id>.json`. Diese JSON-Dateien nicht von Hand ändern
   kopfüber von vorn ins Gesicht. Hüte, Hörner und hohe Haare werden zwischen Kopf und Boden platt
   (`core/emotes/emote_hat.gd`, zweite Form des Meshes), danach sind sie wieder normal.
 - **Salto:** ausholen, abspringen, gehockt rückwärts, strecken, tief federnd landen, Arme hoch.
+- **Kopfkreisel:** Hände an den Kopf, ruckeln, mit einem Plopp abnehmen, hochwerfen und andrehen, auf dem Finger fangen,
+  balancieren, zweimal nachschubsen, hochrecken, mit beiden Händen fangen, falsch herum aufsetzen, stutzen, mit einem
+  Ruck nach vorn drehen und zurechtrücken. Der Kopf (`head_shift`, `head`) nimmt alles mit, was an ihm hängt. Dazu
+  `core/emotes/emote_head.gd`: glatter Hals und glatte Scheibe unter dem Kopf, Finger (`FINGER_FROM`, `FINGER_TO`: mit
+  `TOSS` und `HOLD` in `emote_posen/kopfkreisel.py` **zusammen ändern**), Schwunglinien, und lange Haare und Bärte (`hang`)
+  fliegen beim Drehen nach außen (`CosmeticMotion.whirl`), sonst wickelten sie sich um Arm und Rumpf. Hände und Drehwinkel
+  sind so gelegt, dass Bärte an ihnen vorbeifliegen: Zeiten nur mit `tools/emote_kopf_test.tscn -- --werte` verschieben.
+  Der Kopf bleibt nur ab, solange die Figur ruhig steht oder sitzt und die Hände frei hat (`Character._may_take_head_off`),
+  sonst endet das Emote, und er sitzt im selben Bild wieder. Im Sitzen (Siegerthron) geht der ganze Ablauf mit Kopf und Armen.
 - Fließende Emotes blenden 0,2 s ein (`EMOTE_BLEND_IN`), danach folgt die Figur ihnen genau (wer kopfüber oder im
   Sprung ein neues beginnt: 0,4 s, `EMOTE_BLEND_FAR`). Bricht man mittendrin ab
   (Loslaufen, anderes Emote), geht sie weich in den Stand zurück und wird dabei nicht in den Boden gedrückt.
@@ -263,6 +274,7 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
 | Leuchtfackel, Licht, Funken, Rauch (Emote „Bengalo“) | `core/emotes/emote_flare.gd`, Rauch in `emote_effect.gd`, Ton `assets/sounds/bengalo.wav` aus `tools/sounds_erzeugen.py` |
 | Flügel, Hocker, Koffer (Emote „Klavier“) | `core/emotes/emote_piano.gd`, Noten in `emote_effect.gd`, Ton `assets/sounds/mondschein.wav` aus `tools/mondschein_ton.gd` |
 | Luftring und Propellerton (Emote „Helikopter“) | `core/emotes/emote_rotor.gd` |
+| Hals, Finger, fliegende Haare (Emote „Kopfkreisel“) | `core/emotes/emote_head.gd`, Töne `plopp` und `wusch` aus `tools/sounds_erzeugen.py` |
 | Bälle (Emote „Jonglieren“) | `core/emotes/emote_juggle.gd` |
 | Zigarette und Kippe (Emote „Rauchen“) | `core/emotes/emote_cigarette.gd`, `emote_butt.gd`, Sound `assets/sounds/feuerzeug.wav` aus `tools/sounds_erzeugen.py` |
 | Netzwerk | `NetworkManager`, Abschnitt „Emotes“ |

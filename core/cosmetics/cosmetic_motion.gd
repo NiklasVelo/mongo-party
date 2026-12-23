@@ -8,6 +8,10 @@ extends Node3D
 @export var spin := 0.0
 ## Wie weit die Gruppe bei geneigtem Kopf der Schwerkraft folgt (0 = gar nicht, 1 = ganz).
 @export var hang := 0.0
+## Der Kopf kreiselt (Emote „Kopfkreisel“, emote_head.gd setzt es): So weit fliegt die Gruppe nach außen, 0 bis 1,
+## und in diese Richtung dreht er (1 = nach links). Nur für Gruppen mit hang.
+var whirl := 0.0
+var whirl_turn := -1.0
 ## Maße der Gruppe für das Hängen, siehe make_profile().
 var profile: Dictionary = {}
 
@@ -18,6 +22,9 @@ const MAX_ANGLE := 0.6
 # Hängen: Bis HANG_FROM Grad Kopfneigung gilt allein das Wippen, ab HANG_FULL zieht die Schwerkraft ganz.
 const HANG_FROM := 25.0
 const HANG_FULL := 60.0
+## Kreiseln: so hoch zeigt die Gruppe über die Waagerechte und so weit schleppt sie hinterher (Bogenmaß)
+const WHIRL_RISE := 0.06
+const WHIRL_DRAG := 0.3
 ## Boden und Rumpf halten die Gruppe nicht schlagartig auf, sondern so schnell (Anteil je Sekunde), und lassen
 ## sie nach dem Aufrichten langsamer wieder los.
 const HOLD_IN := 10.0
@@ -83,6 +90,11 @@ func _process(delta: float) -> void:
 			_hang(tilt, head, local, dt, fresh)
 			return
 	rotation = Vector3(_angle.x, 0.0, _angle.y) * swing
+	if whirl > 0.0 and not profile.is_empty():
+		var rest: Vector3 = profile["dir"]
+		var out: Vector3 = profile["out"]
+		var goal := out.rotated(Vector3.UP, -whirl_turn * WHIRL_DRAG) * cos(WHIRL_RISE) + Vector3.UP * sin(WHIRL_RISE)
+		basis = _turn(rest, rest.slerp(goal, whirl), out) * basis
 
 
 ## Maße einer Gruppe (Punkte relativ zum Drehpunkt), einmal je Kosmetik gerechnet: "dir" zeigt vom Ansatz

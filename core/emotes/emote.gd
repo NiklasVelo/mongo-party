@@ -7,10 +7,11 @@ extends "res://core/unlockable.gd"
 const MAX_ID_LENGTH := 32
 ## Bewegliche Teile -> Anzahl der Werte (Winkel in Grad, height in Metern)
 ## shift: Figur versetzen (vor, nach links), reach_*: links und rechts weiter aus dem Rumpf (+) oder hinein (-),
+## head_shift: Kopf abgenommen, so weit von seinem Platz (vor, nach links, hoch; m, mit dem Rumpf gedreht),
 ## hat_flat: Hüte und Hochstehendes auf dem Kopf plattgedrückt (0 bis 1), siehe emote_hat.gd
 const JOINTS := { "arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1,
-	"shift": 2, "reach_arms": 2, "reach_legs": 2, "hat_flat": 1 }
-const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle", "rotor"]
+	"shift": 2, "reach_arms": 2, "reach_legs": 2, "hat_flat": 1, "head_shift": 3 }
+const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle", "rotor", "head_spin"]
 const MAX_HAND_TEXT := 3
 const MAX_THUDS := 10
 const MAX_SOUNDS := 10
@@ -152,6 +153,11 @@ func is_emote() -> bool:
 ## Läuft es, bis der Spieler abbricht?
 func is_endless() -> bool:
 	return loop_from >= 0.0
+
+
+## Nimmt die Figur dabei den Kopf ab? Dann endet es, sobald sie nicht mehr ruhig steht oder sitzt (Character).
+func takes_head_off() -> bool:
+	return _tracks.has("head_shift")
 
 
 ## Bewegt dieses Emote das Körperteil?

@@ -7,7 +7,8 @@
 Den Ablauf (wann steht die Figur wie, wie hoch geht der Sprung) beschreibt je Emote eine Datei
 tools/emote_posen/<KENNUNG>.py mit der Funktion ablauf(). Sie liefert:
   - Angaben: duration, thumb, dazu nach Bedarf thuds und sounds (docs/emotes.md)
-  - pose(t): Haltung nach t Sekunden (origin, rot, body, nod oder head, arm_l, arm_r, leg_l, leg_r)
+  - pose(t): Haltung nach t Sekunden (origin, rot, body, nod oder head, arm_l, arm_r, leg_l, leg_r, dazu head_at = Kopfmitte, wenn er
+    abgenommen ist, in Koordinaten des Rumpfs)
   - hat(t): Hut platt 0 bis 1, oder None
 Hier stehen die Rechnung und das Schreiben: Füße und Hände bleiben beim Auf- und Absetzen genau an ihrer Stelle.
 Von Hand ginge das nicht, weil die Figur sich um den Punkt zwischen ihren Füßen dreht und keine Knie und Ellenbogen
@@ -30,7 +31,7 @@ LEG, LEG_HALF = 0.65, (0.12, 0.13)
 ARM, ARM_HALF = 0.57, (0.09, 0.09)
 # So weit darf das Beschneiden von Haltepunkten danebenliegen (Grad bzw. m)
 TOLERANCE = {"arm_l": 0.8, "arm_r": 0.8, "leg_l": 0.6, "leg_r": 0.6, "head": 0.6, "body": 0.3, "height": 0.003,
-             "shift": 0.003, "reach_arms": 0.004, "reach_legs": 0.003, "hat_flat": 0.02}
+             "shift": 0.003, "reach_arms": 0.004, "reach_legs": 0.003, "hat_flat": 0.02, "head_shift": 0.004}
 
 
 # --- Rechnen ---------------------------------------------------------------------------
@@ -198,6 +199,8 @@ def tracks(duration, pose, hat):
         rows["shift"].append([-p["origin"][2], -p["origin"][0]])
         rows["body"].append(list(p["body"]))
         rows["head"].append(p["head"] if "head" in p else [p["nod"], 0, 0])
+        at = p.get("head_at", (0, HEAD, 0))
+        rows["head_shift"].append([-at[2], -at[0], at[1] - HEAD])
         for limb in ("arm_l", "arm_r", "leg_l", "leg_r"):
             rows[limb].append(p[limb][:2])
         rows["reach_arms"].append([p["arm_l"][2], p["arm_r"][2]])

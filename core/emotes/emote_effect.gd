@@ -5,7 +5,8 @@ extends CPUParticles3D
 ## und Zeitplan in emote_demon_shot.gd) oder "flare" (roter Rauch des Bengalos; Fackel, Licht, Funken und
 ## Zeitplan in emote_flare.gd) oder "piano" (aufsteigende Noten; Flügel, Hocker, Ton und Zeitplan in
 ## emote_piano.gd) oder "juggle" (keine Teilchen, nur die drei Bälle aus emote_juggle.gd) oder
-## "rotor" (Luftring und Propellerton aus emote_rotor.gd). Nur Optik.
+## "rotor" (Luftring und Propellerton aus emote_rotor.gd) oder "head_spin" (Hals, Finger, fliegende Haare und
+## Schwunglinien zum abgenommenen Kopf aus emote_head.gd). Nur Optik.
 ## Tränen, Rauch, Stichflamme, Schweiß, Konfetti und Strahl hängen am Körper: Jedes Bild rückt der Ursprung an
 ## die Stelle, an der Auge, Mund, Kopf oder Hüfte gerade sind (_follow_body), auch beim Beugen, Sitzen und Laufen.
 ## Die Richtung bleibt die der Figur; was schon fliegt, bleibt in der Welt.
@@ -18,6 +19,7 @@ const EmoteFlare := preload("res://core/emotes/emote_flare.gd")
 const EmotePiano := preload("res://core/emotes/emote_piano.gd")
 const EmoteJuggle := preload("res://core/emotes/emote_juggle.gd")
 const EmoteRotor := preload("res://core/emotes/emote_rotor.gd")
+const EmoteHead := preload("res://core/emotes/emote_head.gd")
 ## "poop": So lange nach dem Start des Emotes liegt der Haufen (Figur hockt da am tiefsten).
 const HEAP_AT := 3.0
 
@@ -63,6 +65,8 @@ var _piano: EmotePiano
 var _juggle: EmoteJuggle
 ## "rotor": Luftring und Propellerton
 var _rotor: EmoteRotor
+## "head_spin": Hals, Finger, Haare und Schwunglinien
+var _head_spin: EmoteHead
 var _time := 0.0
 ## Die Figur, an der es hängt (null in Tests ohne Figur)
 var _figure: Node3D
@@ -115,6 +119,9 @@ func _ready() -> void:
 	if _kind == "rotor" and get_parent() is Node3D:
 		_rotor = EmoteRotor.new()
 		_rotor.setup(get_parent(), self)
+	if _kind == "head_spin" and get_parent() is Node3D:
+		_head_spin = EmoteHead.new()
+		_head_spin.setup(get_parent())
 
 
 ## Stelle am Kopf in Figur-Koordinaten: point ist sie bei der ruhig stehenden Figur, das Ergebnis da, wo sie
@@ -220,6 +227,9 @@ func _process(delta: float) -> void:
 	if _rotor:
 		_time += delta
 		_rotor.update(_time)
+	if _head_spin:
+		_time += delta
+		_head_spin.update(_time, delta)
 
 
 func _build(kind: String) -> Mesh:
@@ -232,8 +242,8 @@ func _build(kind: String) -> Mesh:
 		return _build_flare_smoke()
 	if kind == "piano":
 		return _build_notes()
-	if kind in ["juggle", "rotor"]:
-		emitting = false # Bälle sind keine Teilchen, der Luftring hat eigene
+	if kind in ["juggle", "rotor", "head_spin"]:
+		emitting = false # Bälle und Kopf sind keine Teilchen, der Luftring hat eigene
 		amount = 1
 		return _drop(0.01)
 	if kind == "tears":
@@ -556,6 +566,9 @@ func fade_out() -> void:
 	if _rotor:
 		_rotor.clear()
 		_rotor = null
+	if _head_spin:
+		_head_spin.clear()
+		_head_spin = null
 	_stop_sound()
 	for child in get_children():
 		if child is CPUParticles3D:
