@@ -1,14 +1,19 @@
 extends CanvasLayer
 ## Anzeige von Mongo Fighters: Lebensbalken beider Kämpfer der gezeigten Arena, Zeit, Runde,
-## große Ansagen, Turnierübersicht, Tastenhinweis und die Heldenauswahl.
+## große Ansagen, Turnierübersicht, Tastenhinweis, Spezialangriff als Ring, Trefferzähler, Tippzettel der Bank
+## und die Heldenauswahl.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const FighterHero := preload("res://minigames/mongo_fighters/fighter_hero.gd")
+const FighterMove := preload("res://minigames/mongo_fighters/fighter_move.gd")
+const TipPanel := preload("res://minigames/mongo_fighters/tip_panel.gd")
 
 signal hero_clicked(index: int)
 
 const BAR_WIDTH := 460.0
 const BAR_HEIGHT := 28.0
+const RING_SCALE := 1.4
+const COMBO_TIME := 1.3
 
 var _names: Array[Label] = []
 var _heroes: Array[Label] = []
@@ -25,7 +30,12 @@ var _message: Label
 var _sub: Label
 var _bracket: Label
 var _hint: Label
-var _special: Label
+var _ring: HudKit.Ring
+var _ring_name: Label
+var _ring_left := 0.0
+var _combos: Array[Label] = [] # je Seite „3 Treffer!“
+var _combo_left: Array[float] = [0.0, 0.0]
+var tips: TipPanel
 var _message_left := 0.0
 # Heldenauswahl
 var _select: Control
@@ -61,9 +71,25 @@ func _ready() -> void:
 	_hint = _label(16, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_hint, 0.5, 1.0, -620, -58, 1240, 50)
 	_hint.modulate = Color(1, 1, 1, 0.8)
-	_special = _label(20, HORIZONTAL_ALIGNMENT_LEFT)
-	_special.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.85), PartyTheme.VIOLET, 2, 10, 12.0, 3.0))
-	_anchor(_special, 0.0, 1.0, 30, -76, 40, 36)
+	_ring = HudKit.Ring.new(&"bolt", &"interact")
+	add_child(_ring)
+	_anchor(_ring, 0.0, 1.0, 40, -156, _ring.size.x, _ring.size.y)
+	_ring.pivot_offset = _ring.size / 2.0
+	_ring.scale = Vector2.ONE * RING_SCALE
+	_ring.visible = false
+	_ring_name = _label(20, HORIZONTAL_ALIGNMENT_LEFT)
+	_ring_name.add_theme_font_override("font", PartyTheme.TitleFont)
+	_anchor(_ring_name, 0.0, 1.0, 146, -146, 240, 52)
+	_ring_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for side in 2:
+		var combo := _label(32, HORIZONTAL_ALIGNMENT_RIGHT if side == 0 else HORIZONTAL_ALIGNMENT_LEFT)
+		combo.add_theme_font_override("font", PartyTheme.TitleFont)
+		combo.add_theme_color_override("font_color", PartyTheme.GOLD)
+		_anchor(combo, 0.0 if side == 0 else 1.0, 0.0, 270.0 if side == 0 else -490.0, 132, 220, 46)
+		combo.modulate.a = 0.0
+		_combos.append(combo)
+	tips = TipPanel.new()
+	add_child(tips)
 	_build_select()
 
 
@@ -164,6 +190,10 @@ func _process(delta: float) -> void:
 		_fills[side].position.x = 0.0 if side == 0 else BAR_WIDTH - w
 		_trails[side].size = Vector2(tw, BAR_HEIGHT)
 		_trails[side].position.x = 0.0 if side == 0 else BAR_WIDTH - tw
+	for side in 2:
+		_combo_left[side] -= delta
+		_combos[side].modulate.a = clampf(_combo_left[side] / 0.35, 0.0, 1.0)
+	_place_tips()
 	if _message_left > 0.0:
 		_message_left -= delta
 		if _message_left <= 0.0:
@@ -173,6 +203,7 @@ func _process(delta: float) -> void:
 
 ## Balken sofort ohne Nachlauf setzen (neue Runde).
 func reset_bars() -> void:
+	_combo_left = [0.0, 0.0]
 	_trail = [1.0, 1.0]
 	_shown = [1.0, 1.0]
 
@@ -197,8 +228,13 @@ func set_round(text: String) -> void:
 	_round.text = text
 
 
-## Große Ansage; seconds <= 0 = bleibt stehen.
-func message(text: String, sub := "", seconds := 2.0) -> void:
+## Große Ansage; seconds <= 0 = bleibt stehen. low = weiter unten, damit der Sieger dahinter zu sehen ist.
+func message(text: String, sub := "", seconds := 2.0, low := false) -> void:
+	var y := 105.0 if low else -150.0
+	_message.offset_top = y
+	_message.offset_bottom = y + 96.0
+	_sub.offset_top = y + 92.0
+	_sub.offset_bottom = y + 132.0
 	_message.text = text
 	_sub.text = sub
 	_message_left = seconds
@@ -218,9 +254,96 @@ func set_hint(text: String, big: bool = false) -> void:
 	_hint.modulate = Color(1, 1, 1, 1.0 if big else 0.8)
 
 
-func set_special(text: String) -> void:
-	_special.visible = text != ""
-	_special.text = text
+## Spezialangriff des eigenen Kämpfers: Symbol, Taste und Abklingzeit. true = gerade wieder bereit geworden.
+func show_special(hero: FighterHero, left: float, total: float) -> bool:
+	_ring.symbol = special_symbol(hero.special)
+	_ring.color = hero.accent.lightened(0.15)
+	_ring.set_cooldown(left, total)
+	var ready_now := _ring.visible and _ring_left > 0.0 and left <= 0.0
+	_ring_left = left
+	_ring.visible = true
+	_ring_name.text = hero.special.title
+	_ring_name.add_theme_color_override("font_color", _ring.color.lightened(0.3) if left <= 0.0 else Color(0.7, 0.68, 0.76))
+	if ready_now:
+		_ring.scale = Vector2.ONE * RING_SCALE * 1.45
+		_ring.create_tween().tween_property(_ring, "scale", Vector2.ONE * RING_SCALE, 0.45) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		PartyTheme.burst(self, _ring.position + _ring.size / 2.0, Vector2(26, 26), _ring.color, 26)
+	return ready_now
+
+
+func hide_special() -> void:
+	_ring.visible = false
+	_ring_name.text = ""
+	_ring_left = 0.0
+
+
+## Symbol nach Art des Angriffs, damit auch neue Helden eins haben.
+static func special_symbol(move: FighterMove) -> Callable:
+	match move.kind:
+		FighterMove.Kind.LUNGE:
+			return _draw_dash
+		FighterMove.Kind.PROJECTILE:
+			return _draw_fireball
+		FighterMove.Kind.SHOCKWAVE:
+			return _draw_quake
+	return _draw_whirl
+
+
+## Wirbel: zwei Klingenbögen um die Mitte.
+static func _draw_whirl(node: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	for turn: float in [0.0, PI]:
+		node.draw_arc(at, radius * 0.85, turn - 0.2, turn + 2.0, 16, color, radius * 0.28, true)
+		var tip := at + Vector2.from_angle(turn + 2.0) * radius * 0.85
+		var along := Vector2.from_angle(turn + 2.0 + PI / 2.0) * radius * 0.65
+		var out := Vector2.from_angle(turn + 2.0) * radius * 0.42
+		node.draw_colored_polygon(PackedVector2Array([tip + along, tip + out, tip - out]), color)
+	node.draw_circle(at, radius * 0.24, color)
+
+
+## Vorstoß: zwei Winkel nach rechts und Tempostriche.
+static func _draw_dash(node: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	for x: float in [-0.05, 0.55]:
+		node.draw_polyline(PackedVector2Array([at + Vector2(x - 0.4, -0.8) * radius, at + Vector2(x + 0.35, 0) * radius,
+				at + Vector2(x - 0.4, 0.8) * radius]), color, radius * 0.3, true)
+	for y: float in [-0.45, 0.0, 0.45]:
+		node.draw_line(at + Vector2(-1.1, y) * radius, at + Vector2(-0.65 if y != 0.0 else -0.35, y) * radius, Color(color, color.a * 0.7), radius * 0.16, true)
+
+
+## Geschoss: Kugel mit Schweif.
+static func _draw_fireball(node: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	var ball := at + Vector2(0.35, 0.2) * radius
+	for tail: Vector2 in [Vector2(-1.1, -0.85), Vector2(-1.15, -0.1), Vector2(-0.35, -1.05)]:
+		var side := tail.normalized().orthogonal() * radius * 0.3
+		node.draw_colored_polygon(PackedVector2Array([ball + side, at + tail * radius, ball - side]), Color(color, color.a * 0.65))
+	node.draw_circle(ball, radius * 0.62, color)
+	node.draw_circle(ball + Vector2(0.1, 0.1) * radius, radius * 0.3, color.lightened(0.6))
+
+
+## Bodenwelle: Boden mit Wellen nach beiden Seiten.
+static func _draw_quake(node: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	var ground := at + Vector2(0, 0.6) * radius
+	node.draw_line(ground - Vector2(radius, 0), ground + Vector2(radius, 0), color, radius * 0.22, true)
+	for size: float in [0.45, 0.95]:
+		node.draw_arc(ground, radius * size, PI + 0.25, TAU - 0.25, 18, Color(color, color.a * (1.0 if size < 0.5 else 0.7)), radius * 0.22, true)
+
+
+## „3 Treffer!“ auf der Seite des Angreifers, ab dem zweiten Treffer in Folge.
+func show_combo(side: int, count: int) -> void:
+	if count < 2:
+		return
+	_combos[side].text = "%d Treffer!" % count
+	_combo_left[side] = COMBO_TIME
+	PartyTheme.pop(_combos[side], 1.35 + 0.15 * count, 0.3)
+
+
+## Offen unten in der Mitte, danach klein in der Ecke unten links.
+func _place_tips() -> void:
+	if not tips.visible:
+		return
+	var screen := get_viewport().get_visible_rect().size
+	tips.position = Vector2((screen.x - tips.size.x) / 2.0, screen.y - tips.size.y - 62.0) if tips.is_open \
+			else Vector2(24.0, screen.y - tips.size.y - 24.0)
 
 
 # --- Heldenauswahl ----------------------------------------------------------------

@@ -5,6 +5,12 @@ extends Node3D
 ## Die Grundanimationen (stehen, laufen, springen, hocken) macht Character selbst. Für die
 ## Kampfhaltungen werden danach (process_priority) Arme, Beine und Rumpf überschrieben; Character
 ## blendet beim Ende von selbst zurück.
+##
+## feet, flags und facing sind immer der wahre Stand aus der Rechnung (Server und Bots lesen sie).
+## Eine Trefferpause (hold) hält nur das Bild an: position bleibt kurz stehen und holt dann auf.
+
+## Die gezeigte Figur ist gerade gelandet (fall: Tempo nach unten in m/s, ko: umgehauen).
+signal landed(fall: float, ko: bool)
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const FighterHero := preload("res://minigames/mongo_fighters/fighter_hero.gd")
@@ -16,6 +22,17 @@ const FighterSim := preload("res://minigames/mongo_fighters/fighter_sim.gd")
 const TURN_TO_CAMERA := 0.35
 const ATTACH_PATHS := { "head": "Model/Head", "torso": "Model/Torso", "arm_l": "Model/ArmL", "arm_r": "Model/ArmR",
 		"leg_l": "Model/LegL", "leg_r": "Model/LegR", "root": "Model" }
+## So schnell holt das Bild nach einer Trefferpause den wahren Stand ein (1/s).
+const CATCH_UP := 16.0
+## Der Sieger jubelt erst, wenn der letzte Schlag zu sehen war.
+const CHEER_DELAY := 0.35
+## Kampfbereit: Fäuste vor der Brust, ein Fuß vorn. Anfang und Ende jeder Angriffshaltung.
+const GUARD := { "arm_l": Vector2(1.35, 0.3), "arm_r": Vector2(1.0, -0.15), "twist": -0.22 }
+const STANCE := { "arm_l": Vector2(1.35, 0.3), "arm_r": Vector2(1.0, -0.15), "twist": -0.22, "lean": 0.0, "y": -0.03,
+		"leg_l": 0.35, "leg_r": -0.35 }
+const CROUCH_LEGS := 1.14
+const CROUCH_Y := -0.38
+const CHANNELS: Array[String] = ["arm_l", "arm_r", "leg_l", "leg_r", "lean", "twist", "y"]
 
 var character: Character
 var hero: FighterHero
@@ -31,6 +48,8 @@ var move_crouched := false
 ## Sitzt auf der Zuschauerbank (statt zu kämpfen).
 var seated := false
 var cheering := false
+## Fäuste oben, solange der Kampf läuft.
+var on_guard := false
 ## Steigt (> 0) oder fällt die Figur? Für Sprung- bzw. Fallhaltung.
 var vertical_speed := 0.0
 
@@ -40,8 +59,19 @@ var _arms: Array[Node3D] = []
 var _legs: Array[Node3D] = []
 var _outline: ShaderMaterial
 var _overriding := false
+var _shown: Dictionary = {} # gerade gezeigte Haltung (CHANNELS), solange _overriding
 var _turn := 0.0
 var _ko_tilt := 0.0
+var _target := Vector3.ZERO # wahrer Ort
+var _lag := Vector3.ZERO # Vorsprung bzw. Rückstand des Bilds nach einer Pause
+var _frozen := Vector3.ZERO
+var _hold := 0.0
+var _held_time := 0.0
+var _hurt := false
+var _flinch := 0.0
+var _win_time := -CHEER_DELAY
+var _was_ground := true
+var _tips := { "arm_l": -0.66, "arm_r": -0.66, "leg_l": -0.7, "leg_r": -0.7 } # äußerstes Ende (Faust, Klinge)
 
 
 func _ready() -> void:
@@ -71,6 +101,7 @@ func set_hero(p_hero: FighterHero) -> void:
 	for part in _parts:
 		part.queue_free()
 	_parts.clear()
+	_tips = { "arm_l": -0.66, "arm_r": -0.66, "leg_l": -0.7, "leg_r": -0.7 }
 	character.scale = hero.body_scale
 	_fit_cosmetics()
 	var player_color := NetworkManager.get_player_color(peer_id)
@@ -97,6 +128,8 @@ func set_hero(p_hero: FighterHero) -> void:
 		mesh.material_override = mat
 		holder.add_child(mesh)
 		_parts.append(mesh)
+		if _tips.has(part.attach):
+			_tips[part.attach] = minf(_tips[part.attach], part.offset.y - part.size.y / 2.0)
 
 
 ## Kosmetik des Spielers, ohne Hut, wenn der Held selbst einen Kopfschmuck hat.
@@ -132,19 +165,78 @@ func _make_mesh(part: FighterPart) -> Mesh:
 
 ## Position in der Arena (Füße, y nach oben; origin = Mitte der Arena) und Blickrichtung übernehmen.
 func show_at(origin: Vector3, p_feet: Vector2, p_facing: int, p_flags: int) -> void:
+	var next := origin + Vector3(p_feet.x, p_feet.y, 0.0)
+	if seated or next.distance_to(_target) > 3.0:
+		_let_go()
 	feet = p_feet
 	facing = p_facing
 	flags = p_flags
 	seated = false
-	position = origin + Vector3(feet.x, feet.y, 0.0)
+	_target = next
+	if _hold > 0.0:
+		_lag = _frozen - _target
+	position = _target + _lag
+
+
+## Neue Runde: sofort am Platz, ohne Rest vom letzten Kampf.
+func place_at(origin: Vector3, x: float, p_facing: int) -> void:
+	_let_go()
+	cheering = false
+	move_key = ""
+	show_at(origin, Vector2(x, 0.0), p_facing, FighterSim.FLAG_GROUND)
 
 
 ## Auf die Bank setzen (Zuschauer).
 func sit_at(pos: Vector3) -> void:
+	_let_go()
 	seated = true
+	cheering = false
+	on_guard = false
 	flags = FighterSim.FLAG_GROUND
 	move_key = ""
+	_target = pos
 	position = pos
+
+
+## Trefferpause: Das Bild dieser Figur steht so lange still. hurt = sie steckt den Treffer ein.
+func hold(seconds: float, hurt: bool) -> void:
+	if seated:
+		return
+	_frozen = position
+	_hold = maxf(_hold, seconds)
+	_hurt = hurt
+	if hurt:
+		_flinch = seconds + 0.12
+		return
+	var move := _current_move()
+	_held_time = move_time
+	if move and move_time < move.startup + move.active + 0.1:
+		# im Moment des Aufpralls stehen bleiben, auch wenn die Meldung etwas später kommt (nicht bei Geschossen)
+		_held_time = clampf(move_time, move.startup + _snap_time(move), move.startup + move.active)
+
+
+func is_held() -> bool:
+	return _hold > 0.0
+
+
+func _let_go() -> void:
+	_hold = 0.0
+	_lag = Vector3.ZERO
+	_flinch = 0.0
+	_was_ground = true
+	_win_time = -CHEER_DELAY
+	if character:
+		character.position.x = 0.0
+		character.set_process(true)
+
+
+func _current_move() -> FighterMove:
+	var move: FighterMove = hero.move(move_key) if hero and move_key != "" else null
+	return move if move and _shown_time() < move.total() else null
+
+
+func _shown_time() -> float:
+	return _held_time if _hold > 0.0 and not _hurt else move_time
 
 
 func _process(delta: float) -> void:
@@ -154,18 +246,37 @@ func _process(delta: float) -> void:
 	if seated:
 		character.rotation.y = PI
 		character.anim = "cheer" if cheering else "sit"
-		_end_override()
+		_ko_tilt = 0.0
+		_end_override(delta)
 		return
-	# Blickrichtung: seitlich, leicht zur Kamera gedreht
+	var held := _hold > 0.0
+	character.set_process(not held)
+	if held:
+		_hold -= delta
+		character.position.x = sin(_hold * 95.0) * 0.045 if _hurt else 0.0
+	else:
+		character.position.x = 0.0
+		_lag *= exp(-CATCH_UP * delta)
+		_flinch -= delta
+	position = _target + _lag
+	if cheering and not held:
+		_win_time += delta
+	var won := cheering and _win_time > 0.0
+	# Blickrichtung: seitlich, leicht zur Kamera gedreht; der Sieger schaut ganz zu ihr
 	var target_turn := -PI / 2.0 - TURN_TO_CAMERA if facing > 0 else PI / 2.0 + TURN_TO_CAMERA
-	_turn = lerp_angle(_turn, target_turn, 1.0 - exp(-18.0 * delta))
+	if won:
+		target_turn = PI + 0.25 * facing
+	_turn = lerp_angle(_turn, target_turn, 1.0 - exp(-(9.0 if won else 18.0) * delta))
 	character.rotation.y = _turn
-	if delta > 0.0:
-		vertical_speed = lerpf(vertical_speed, (position.y - _last_y) / delta, 0.4)
-	_last_y = position.y
 	var on_ground := flags & FighterSim.FLAG_GROUND != 0
+	if on_ground and not _was_ground:
+		landed.emit(maxf(0.0, -vertical_speed), ko)
+	_was_ground = on_ground
+	if delta > 0.0:
+		vertical_speed = lerpf(vertical_speed, (_target.y - _last_y) / delta, 0.4)
+	_last_y = _target.y
 	var crouch := flags & FighterSim.FLAG_CROUCH != 0
-	if cheering:
+	if won:
 		character.anim = "cheer"
 	elif not on_ground:
 		character.anim = "jump" if vertical_speed > -1.0 or ko else "fall"
@@ -175,35 +286,49 @@ func _process(delta: float) -> void:
 		character.anim = "run"
 	else:
 		character.anim = "idle"
-	var pose := _pose()
-	_ko_tilt = lerpf(_ko_tilt, 1.0 if ko else 0.0, 1.0 - exp(-10.0 * delta))
+	_ko_tilt = lerpf(_ko_tilt, 1.0 if ko and not held else 0.0, 1.0 - exp(-10.0 * delta))
+	var pose := _pose(won, on_ground, crouch)
+	if ko and not held:
+		pose = { "arm_l": Vector2(2.6, -0.9), "arm_r": Vector2(2.6, 0.9), "leg_l": 0.25, "leg_r": -0.1, "lean": 0.0, "y": 0.0 }
 	if pose.is_empty() and _ko_tilt < 0.01:
-		_end_override()
+		_end_override(delta)
 		return
-	if ko:
-		pose = { "arm_l": Vector2(2.6, -0.9), "arm_r": Vector2(2.6, 0.9), "leg_l": 0.25, "leg_r": -0.1, "lean": 0.0 }
-	_overriding = true
-	var k := 1.0 - exp(-30.0 * delta)
-	_arms[0].rotation.x = lerpf(_arms[0].rotation.x, pose.get("arm_l", Vector2.ZERO).x, k)
-	_arms[0].rotation.z = lerpf(_arms[0].rotation.z, pose.get("arm_l", Vector2.ZERO).y, k)
-	_arms[1].rotation.x = lerpf(_arms[1].rotation.x, pose.get("arm_r", Vector2.ZERO).x, k)
-	_arms[1].rotation.z = lerpf(_arms[1].rotation.z, pose.get("arm_r", Vector2.ZERO).y, k)
-	if pose.has("leg_l"):
-		_legs[0].rotation.x = lerpf(_legs[0].rotation.x, pose["leg_l"], k)
-	if pose.has("leg_r"):
-		_legs[1].rotation.x = lerpf(_legs[1].rotation.x, pose["leg_r"], k)
-	var lean: float = pose.get("lean", 0.0)
+	_show_pose(pose, 45.0 if _current_move() else 24.0, delta)
+
+
+## Überschreibt die Haltung von Character. Was in pose fehlt, macht Character weiter selbst (Beine beim Laufen).
+func _show_pose(pose: Dictionary, rate: float, delta: float) -> void:
+	var now := { "arm_l": Vector2(_arms[0].rotation.x, _arms[0].rotation.z), "arm_r": Vector2(_arms[1].rotation.x, _arms[1].rotation.z),
+			"leg_l": _legs[0].rotation.x, "leg_r": _legs[1].rotation.x, "lean": _model.rotation.x, "twist": _model.rotation.y,
+			"y": _model.position.y }
+	if not _overriding:
+		_overriding = true
+		_shown = now.duplicate()
+	var k := 1.0 - exp(-rate * delta)
+	for key in CHANNELS:
+		if key == "twist": # auf dem kürzesten Weg, auch nach einer vollen Drehung
+			var goal := float(pose.get(key, 0.0))
+			_shown[key] = goal + wrapf(float(_shown[key]) - goal, -PI, PI) * (1.0 - k)
+		elif pose.has(key):
+			_shown[key] = lerp(_shown[key], pose[key], k)
+		else:
+			_shown[key] = now[key]
+	_arms[0].rotation.x = _shown["arm_l"].x
+	_arms[0].rotation.z = _shown["arm_l"].y
+	_arms[1].rotation.x = _shown["arm_r"].x
+	_arms[1].rotation.z = _shown["arm_r"].y
+	_legs[0].rotation.x = _shown["leg_l"]
+	_legs[1].rotation.x = _shown["leg_r"]
 	# K.o.: nach hinten umkippen und liegen bleiben
-	_model.rotation.x = lerpf(_model.rotation.x, lerpf(lean, 1.45, _ko_tilt), k)
-	_model.position.y = lerpf(_model.position.y, 0.22 * _ko_tilt + float(pose.get("y", 0.0)), k)
-	_model.rotation.y = lerpf(_model.rotation.y, float(pose.get("twist", 0.0)), k)
+	_model.rotation.x = lerpf(_shown["lean"], 1.45, _ko_tilt)
+	_model.position.y = _shown["y"] + 0.22 * _ko_tilt
+	_model.rotation.y = _shown["twist"]
 
 
-func _end_override() -> void:
+func _end_override(delta: float) -> void:
 	if not _overriding:
 		return
-	_model.rotation.y = wrapf(_model.rotation.y, -PI, PI)
-	_model.rotation.y = lerpf(_model.rotation.y, 0.0, 0.3)
+	_model.rotation.y = lerpf(wrapf(_model.rotation.y, -PI, PI), 0.0, 1.0 - exp(-20.0 * delta))
 	if absf(_model.rotation.y) < 0.01:
 		_model.rotation.y = 0.0
 		_overriding = false
@@ -216,27 +341,127 @@ var _speed := 0.0
 
 func _speed_estimate(delta: float) -> float:
 	if delta > 0.0:
-		_speed = lerpf(_speed, (position.x - _last_x) / delta, 0.3)
-	_last_x = position.x
+		_speed = lerpf(_speed, (_target.x - _last_x) / delta, 0.3)
+	_last_x = _target.x
 	return _speed
 
 
 ## Zielhaltung: arm_l/arm_r (vor, seitlich), leg_l/leg_r, lean (+ = zurück), twist, y. Leer = keine.
-func _pose() -> Dictionary:
-	var stun := flags & FighterSim.FLAG_STUN != 0
-	var block := flags & FighterSim.FLAG_BLOCK != 0
-	var move: FighterMove = hero.move(move_key) if hero and move_key != "" else null
-	if move and move_time < move.total():
-		return attack_pose(move.pose, move, move_time)
-	if block:
+func _pose(won: bool, on_ground: bool, crouch: bool) -> Dictionary:
+	if _flinch > 0.0:
+		return { "arm_l": Vector2(0.9, -0.95), "arm_r": Vector2(0.9, 0.95), "leg_l": 0.45, "leg_r": -0.2, "lean": 0.42, "twist": 0.25 }
+	var move := _current_move()
+	if move:
+		var pose := attack_pose(move.pose, move, _shown_time())
+		if crouch and not pose.is_empty():
+			pose["y"] = CROUCH_Y + float(pose["y"]) * 0.5
+			pose["leg_l"] = CROUCH_LEGS
+			if move.pose != "kick":
+				pose["leg_r"] = -CROUCH_LEGS
+		return pose
+	if won:
+		return victory_pose(hero.id, _win_time)
+	if flags & FighterSim.FLAG_BLOCK != 0:
 		return { "arm_l": Vector2(2.1, 0.5), "arm_r": Vector2(2.1, -0.5), "lean": 0.08 }
-	if stun:
+	if flags & FighterSim.FLAG_STUN != 0:
 		return { "arm_l": Vector2(0.6, -0.7), "arm_r": Vector2(0.6, 0.7), "lean": 0.35 }
+	return GUARD if on_guard and on_ground else {}
+
+
+# --- Farbschweif (fighter_fx.gd) ------------------------------------------------------------------
+
+## Glieder, die im laufenden Angriff gerade durchschwingen; leer = kein Schweif.
+func swinging_limbs() -> Array:
+	var move := _current_move()
+	if move == null or seated or not visible:
+		return []
+	var t := _shown_time()
+	if t < move.startup * 0.6 or t > move.startup + move.active + 0.05:
+		return []
+	match move.pose:
+		"kick":
+			return ["leg_r"]
+		"slam", "cast", "spin":
+			return ["arm_l", "arm_r"]
+	return ["arm_r"]
+
+
+## Innere und äußere Kante des Schweifs an einem Glied, in Weltkoordinaten: Faust, Fuß oder die ganze Klinge.
+func limb_edge(limb: String) -> PackedVector3Array:
+	var node: Node3D = character.get_node(ATTACH_PATHS[limb])
+	var tip: float = _tips[limb]
+	return PackedVector3Array([node.global_transform * Vector3(0, tip + maxf(0.28, -tip - 0.65), 0), node.global_transform * Vector3(0, tip, 0)])
+
+
+# --- Haltungen ------------------------------------------------------------------------------------
+
+## Siegerpose je Held (t = Sekunden seit dem Jubel). Leer = der normale Jubel der Figur, z. B. für neue Helden.
+static func victory_pose(hero_id: String, t: float) -> Dictionary:
+	match hero_id:
+		"ruediger": # Schwert in den Himmel, Schild vor der Brust
+			var push := absf(sin(t * 3.4))
+			return { "arm_r": Vector2(2.95, 0.12 + 0.1 * push), "arm_l": Vector2(1.25, 0.45), "leg_l": 0.3, "leg_r": -0.3,
+					"lean": 0.06, "twist": 0.15, "y": 0.1 * push }
+		"brummbaer": # trommelt sich auf die Brust
+			var beat := sin(t * 12.0)
+			return { "arm_l": Vector2(1.1 + 0.4 * beat, 0.5), "arm_r": Vector2(1.1 - 0.4 * beat, -0.5), "leg_l": 0.12, "leg_r": -0.12,
+					"lean": 0.2, "twist": 0.14 * beat, "y": 0.05 * absf(beat) }
+		"wiesel": # Sprung mit Drehung, dann auf einem Bein
+			var turn := fposmod(t, 1.7)
+			var spin := smoothstep(0.0, 0.5, turn)
+			var up := sin(PI * minf(turn / 0.5, 1.0)) * 0.6
+			return { "arm_l": Vector2(2.3, -0.95), "arm_r": Vector2(2.3, 0.95), "leg_l": 0.0, "leg_r": 1.25, "lean": 0.04,
+					"twist": TAU * (floorf(t / 1.7) + spin), "y": up }
+		"funkel": # schwebt mit erhobenen Händen
+			return { "arm_l": Vector2(2.2 + 0.2 * sin(t * 3.0), -0.8), "arm_r": Vector2(2.2 - 0.2 * sin(t * 3.0), 0.8), "leg_l": 0.2,
+					"leg_r": -0.2, "lean": 0.1, "twist": 0.45 * sin(t * 1.6), "y": 0.4 + 0.08 * sin(t * 2.4) }
 	return {}
 
 
-## Haltung eines Angriffs zum Zeitpunkt t: Ausholen bis startup, Zuschlagen in active, danach zurück.
+## Haltung eines Angriffs zum Zeitpunkt t: aus der Deckung ausholen, durchschwingen (erst dreht sich der Körper,
+## die Faust kommt nach), Treffer, Nachschwung über das Ziel hinaus und zurück in die Deckung. Leer = losgelassen.
 static func attack_pose(pose_name: String, move: FighterMove, t: float) -> Dictionary:
+	var keys := _pose_keys(pose_name)
+	var wind: Dictionary = keys[0]
+	var hit: Dictionary = keys[1]
+	if pose_name == "spin" and t > move.startup: # eine volle Drehung, solange die Klinge trifft
+		hit["twist"] = TAU * minf((t - move.startup) / maxf(move.active, 0.01), 1.0)
+	var turned := move.startup * 0.6
+	if t < turned:
+		return _mix(STANCE, wind, sqrt(t / turned))
+	var middle := _mix(wind, hit, 0.35, 0.8)
+	if t < move.startup:
+		return _mix(wind, middle, pow((t - turned) / (move.startup - turned), 2.0))
+	var landed_at := move.startup + _snap_time(move)
+	if t < landed_at:
+		return _mix(middle, hit, sqrt((t - move.startup) / _snap_time(move)))
+	var ended := move.startup + move.active
+	if t < ended:
+		return hit
+	var follow := _mix(wind, hit, 1.2, 1.0 if pose_name == "spin" else 1.2)
+	var back := (t - ended) / maxf(move.recovery, 0.01)
+	if back < 0.4:
+		return _mix(hit, follow, sin(back / 0.4 * PI / 2.0))
+	if back < 0.85:
+		return _mix(follow, STANCE, smoothstep(0.4, 0.85, back))
+	return {}
+
+
+## So lange dauert das letzte Stück bis zum gestreckten Schlag.
+static func _snap_time(move: FighterMove) -> float:
+	return maxf(minf(move.active * 0.5, 0.05), 0.001)
+
+
+## Zwischen zwei Haltungen; arms = Anteil für die Arme, body (Standard: gleich) für Rumpf und Beine.
+static func _mix(a: Dictionary, b: Dictionary, arms: float, body := -1.0) -> Dictionary:
+	var result := {}
+	for key in CHANNELS:
+		result[key] = lerp(a[key], b[key], arms if body < 0.0 or key.begins_with("arm") else body)
+	return result
+
+
+## [Ausholen, Treffer] einer Haltung, vollständig (was dort fehlt, kommt aus STANCE).
+static func _pose_keys(pose_name: String) -> Array:
 	var wind := {}
 	var hit := {}
 	match pose_name:
@@ -263,18 +488,8 @@ static func attack_pose(pose_name: String, move: FighterMove, t: float) -> Dicti
 			hit = { "arm_r": Vector2(1.57, 0.0), "arm_l": Vector2(-0.8, -0.2), "leg_l": 0.7, "leg_r": -0.7, "lean": -0.5 }
 		"spin":
 			wind = { "arm_l": Vector2(1.57, -1.3), "arm_r": Vector2(1.57, 1.3), "y": -0.1 }
-			hit = { "arm_l": Vector2(1.57, -1.5), "arm_r": Vector2(1.57, 1.5), "twist": TAU * 0.98 }
+			hit = { "arm_l": Vector2(1.57, -1.5), "arm_r": Vector2(1.57, 1.5) }
 		_: # jab
 			wind = { "arm_r": Vector2(0.7, 0.1), "arm_l": Vector2(1.6, -0.2), "twist": -0.2 }
 			hit = { "arm_r": Vector2(1.57, 0.0), "arm_l": Vector2(1.3, -0.2), "twist": 0.25, "lean": -0.1 }
-	if t < move.startup:
-		return wind
-	if t < move.startup + move.active:
-		if pose_name == "spin":
-			var f := (t - move.startup) / maxf(move.active, 0.01)
-			var spun := hit.duplicate()
-			spun["twist"] = TAU * f
-			return spun
-		return hit
-	# Zurücknehmen: zur Hälfte noch in der Schlaghaltung, dann loslassen
-	return hit if t < move.startup + move.active + move.recovery * 0.5 else {}
+	return [STANCE.merged(wind, true), STANCE.merged(hit, true)]

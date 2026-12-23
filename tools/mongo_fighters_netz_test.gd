@@ -51,4 +51,6 @@ func _process(_delta: float) -> void:
 		_ended = true
 		var c: Dictionary = game.event_counts
 		print("ZAEHLER %d %d %d %d %d" % [c["treffer"], c["geblockt"], c["geschoss"], c["ko"], c["zeit"]])
+		if game.is_server():
+			print("TIPPS %d" % c["tipp"])
 		print("ENDE %s" % game.get_player_name(game._champion) if game._champion >= 0 else "ENDE -")
