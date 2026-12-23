@@ -407,6 +407,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
     Kakteen, Felsbrocken, Tafelberge am Horizont, Sandstein-Begrenzung, orange Randsteine.
   - **Schneepass** (2): 18 Kontrollpunkte, ca. 735 m, fließende Kurven mit Haarnadel; Schnee,
     verschneite Tannen, Schneemänner, Berge mit Schneekappe, Schneewall, blaue Randsteine.
+- **Aussehen:** `kart_kulisse.gd` baut Haupttribünen und Boxengasse am Start, zwei Fußgängerbrücken (7 m frei), Banden, Kurventafeln, Zelte und je Strecke
+  eigene Schauplätze (See, Bauernhof / Tankstelle, Goldgräberstadt / Skischanze, Eisbahn). Es erbt Bausteine von `renn_kulisse.gd` (Seifenkistenrennen).
+  `plan()` reserviert die Plätze vor `Track.build` (`Track.reserved`), damit dort keine Bäume stehen. Nur Bild, alles hinter `LIMIT`.
 - Jede Strecke ist eine geschlossene Catmull-Rom-Kurve, flach, alle 2 m ein Stützpunkt
   (Mittellinie). Getrennte Streckenteile liegen mindestens 31 m auseinander (2 · Begrenzung + 6 m),
   sonst fände die Suche nach dem nächsten Stützpunkt den falschen Teil. Daraus entstehen Asphalt,
@@ -574,6 +577,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Saat und schickt sie mit dem Rundenzustand an alle, also fährt jeder dieselbe Strecke.
   Zum Testen: `--course 0..3`. Optik je Thema in `THEMES` (Farben, Hindernisnamen, Himmel,
   Nebel, Hanghöhe); Neue Strecke = Eintrag in `LAYOUTS` (Stützpunkte, die ersten ~70 m gerade).
+- **Aussehen:** `renn_kulisse.gd` stellt Zuschauer, Wimpel und Kurventafeln an die Bande, vier Bögen über die Strecke (nie im Sprungbereich einer Schanze),
+  Tribünen ans Ziel und je Thema sechs Schauplätze daneben (Bauernhof, Skidorf, Baumhäuser, Goldgräberstadt). Nur Bild, alles außerhalb der Bande,
+  weit Entferntes wird ausgeblendet. Karosserien (`kisten_look.gd`): Holzkiste, Badewanne, Rennfass, Schuh, der Reihe nach verteilt.
 - **Niemand fällt heraus:** `Track.clamp_to_track` hält jede Kiste seitlich in der Bande und
   längs zwischen den Querbanden an Anfang und Ende (auch rückwärts, in der Luft, bei jedem
   Tempo); eine Kiste weit neben der Strecke oder mit kaputten Werten (NaN) kommt sofort an die
@@ -1730,6 +1736,9 @@ eines Teams bekommen deshalb dieselben Punkte.
   Hubwände kommen aus dem Boden (`LIFT_WALLS`), Werbetafeln drehen sich (`TURNING_BOARDS`), in jeder
   Sprungstrecke schweben Plattformen; dazu Windmühle und Baukran als Kulisse. Alles ist nur eine
   Funktion der Zeit (`Course.update`), also ohne Netzverkehr überall gleich.
+- **Umland** (`horizont.gd`, nur Bild): Oasenstadt und geschichtete Berge hinter der Strecke, Zeltlager, Wasserturm und Oase hinter dem Turm, Ballons.
+  Bewusst blasser als die Strecke, damit Runner davor auffallen; liegt außerhalb von `Course.FIELD` und ändert keine Schusslinie.
+  Anzeigen aus dem HudKit: Uhr mit Durchgang, Köpfe aller Spieler, Punktetafel (Fadenkreuz = Sniper), Magazin mit Patronen.
 - Einzelteile (Marktstände, Heuwagen, Fässer, Container, Bagger, Rohre, Kleinkram …) baut
   `course_props.gd`. Gleiche Form und Farbe landen in einem MultiMesh; jede Deckung hat eine
   durchgehende Wand, damit kein Schuss zwischen den Kleinteilen durchgeht.
@@ -2457,7 +2466,8 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   Arena (`set_shown`). Das Publikum jubelt bei Treffern und beim K.O.
 - **Ablauf:** Heldenauswahl (12 s, endet früher, wenn alle bestätigt haben; wer nicht bestätigt, kämpft
   mit dem zuletzt markierten Helden), dann je Turnierrunde
-  Ansage (3 s), Kampf, Ergebnis (4 s). **Alle Kämpfe einer Runde laufen gleichzeitig** in eigenen
+  Ansage (3 s), Kampf, Ergebnis (4 s, nach dem Finale 2,5 s), am Ende das Schlussbild (`finale.gd`, 4 s) und
+  erst danach die Tafel. **Alle Kämpfe einer Runde laufen gleichzeitig** in eigenen
   Arenen nebeneinander (Arena 1 bis 6, je 40 m auseinander). Die Verlierer sind raus und sitzen auf der
   Zuschauerbank einer Arena, die Sieger kommen in die nächste Runde. Bei ungerader Zahl bekommt einer
   ein **Freilos**: jemand, der bisher am wenigsten Freilose hatte (zufällig unter diesen).
@@ -2501,14 +2511,30 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   Kampfphase, Benommenheit, Abklingzeit und Ort (höchstens 1,5 m neben dem letzten Zustand), rechnet die
   Trefferbox selbst (auch Vorstoß und Sprungbahn) gegen die Trefferzone, die er vom Gegner sieht, und
   entscheidet Treffer, Block, Leben, Rückstoß und Sieg. Geschosse fliegen auf dem Server, Clients zeigen sie.
-- **Bots** (`--bot`) wählen zufällig einen Helden, laufen zum Gegner, schlagen in Reichweite zu, blocken
+- **Wucht** (nur Darstellung, `fighter_view.gd` und `fighter_fx.gd`): Ein Treffer hält das Bild beider Kämpfer an
+  (geblockt 0,03 s, leicht 0,05 s, schwer 0,1 s, K.o. 0,25 s), der Getroffene zittert und zuckt zurück, danach holt
+  das Bild auf. Die Rechnung läuft weiter: `feet`, `facing` und `flags` der `FighterView` sind immer der wahre Stand, nur
+  `position` ist das Bild. Farbschweif in der Heldenfarbe an Faust, Fuß oder Klinge (Länge aus den Zierteilen), Staub
+  bei der Landung, Lichtring bei schweren Treffern. Beim K.o. fährt die Kamera an den Verlierer heran und schwenkt
+  nach 1,3 s zum Sieger. Angriffshaltungen gehen aus der Deckung über Ausholen und eine Zwischenstellung in den Treffer und
+  schwingen nach (`attack_pose`). Jeder Held hat eine eigene **Siegerpose** (`victory_pose`, nach Kennung); neue
+  Helden ohne Eintrag jubeln wie die Spielfigur.
+- **Anzeige:** Spezialangriff als Ring mit Symbol (nach Art des Angriffs), Taste und Restzeit; wieder bereit = Aufblitzen und
+  Ton. „3 Treffer!“ steht unter dem Balken des Angreifers, ab dem zweiten Treffer in Folge (die Zahl schickt der Server).
+- **Bank tippt:** Wer ausgeschieden ist, tippt je Kampf der nächsten Runde auf einen Sieger (Klick oder
+  `move_left`/`move_right`), während der Ansage und bis 4 s nach „Los!“. Der Server nimmt die Tipps an und zählt sie
+  (`bench_tips.gd`); Kämpfe, die durch einen Weggang enden, zählen nicht. **Keine Punkte**, nur im Schlussbild
+  „Bester Riecher: Lena, 5 von 7“ (meiste richtige, bei Gleichstand weniger Tipps). Mit 2 Spielern gibt es keine Bank.
+- **Bots** (`--bot`) tippen auf der Bank zufällig, wählen zufällig einen Helden, laufen zum Gegner, schlagen in Reichweite zu, blocken
   manchmal, springen über Bodenwellen, ducken sich unter Geschossen und nutzen den Spezialangriff passend.
 - Dateien: `mongo_fighters.gd` (Ablauf, Netz, Server-Treffer), `fighter_sim.gd` (Bewegung, Trefferboxen),
-  `fighter_view.gd` (Figur, Zierteile, Haltungen), `fighter_hud.gd`, `fighter_bot.gd`, `fight_rules.gd`
+  `fighter_view.gd` (Figur, Zierteile, Haltungen), `fighter_fx.gd` (Schweif, Funken, Staub), `fighter_hud.gd`,
+  `tip_panel.gd` und `bench_tips.gd` (Tippzettel und Zählung), `fighter_bot.gd`, `fight_rules.gd`
   (Paarungen, Zeitlimit, Gleichstand, Kombo-Grenze), `arena.gd`, `hero_registry.gd`.
 - **Tests:** `godot --headless --path . res://tools/mongo_fighters_test.tscn` (Helden, Bewegung,
   Trefferboxen, Regeln, keine Endloskombo mit Dauerklick, ganze Turniere mit 2–12 Spielern im Host-Modus, Block, abgelehnte Angriffe, Abgang
-  im Kampf) und über das Netz `tools/mongo_fighters_lauf.sh AUSGABE [PORT [BOTS]]` (Server und Bots:
+  im Kampf, Tipps, Trefferpause ohne Einfluss auf die Rechnung, Haltungen ohne Sprünge, längstes Turnier gegen `max_duration`:
+  222,5 s von 330 s), Prüfbilder mit `tools/modus_schau.tscn` und den Lagen aus `tools/schau/mongo_fighters.gd` und über das Netz `tools/mongo_fighters_lauf.sh AUSGABE [PORT [BOTS]]` (Server und Bots:
   dieselben Paarungen, Freilose, Helden, Kampfausgänge und Treffer auf allen Rechnern, Platzierung).
 
 ## Mongo-Mechs

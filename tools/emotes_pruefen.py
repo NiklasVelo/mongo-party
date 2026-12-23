@@ -23,8 +23,10 @@ JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, 
 FLOW_ONLY = ("shift", "reach_arms", "reach_legs", "hat_flat") # wirken nur mit "flow": true
 EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle")
 FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose", "description", "rarity",
-             "source", "unlock", "price", "thumb", "flow", "thuds", "loop_from"}
+             "source", "unlock", "price", "thumb", "flow", "thuds", "sounds", "loop_from"}
 MAX_THUDS = 10
+MAX_SOUNDS = 10
+SOUND_ENDINGS = (".wav", ".ogg", "_1.wav", "_1.ogg", "_L1.wav", "_L1.ogg", ".mp3") # wie in emote.gd
 MIN_HEIGHT = -0.5 # Hocke: Beine nach vorn, Hüfte tiefer
 MAX_HEIGHT = 3.0 # Salto: Drehpunkt sind die Füße, kopfüber sind sie oben
 MAX_SHIFT = 1.5
@@ -74,6 +76,7 @@ def check(path):
         errors.append(f"thuds: höchstens {MAX_THUDS} Einträge [Sekunde, Stärke, vor, nach links]")
     elif any(not 0 <= k[0] <= 8 or not 0 <= k[1] <= 1 for k in thuds):
         errors.append("thuds: Sekunde 0 bis 8, Stärke 0 bis 1")
+    check_sounds(data.get("sounds", []), duration if numbers([duration]) else 8, errors)
     pose = data.get("pose")
     if not isinstance(pose, dict) or not pose:
         return data, errors + ["pose fehlt"]
@@ -101,6 +104,24 @@ def check(path):
         if joint == "hat_flat" and any(not 0 <= k[1] <= 1 for k in track):
             errors.append("hat_flat muss zwischen 0 und 1 liegen")
     return data, errors
+
+
+def check_sounds(sounds, duration, errors):
+    """Töne zur Bewegung wie in core/emotes/emote.gd; der Name muss in Sfx.SOUNDS stehen und eine Datei haben."""
+    if not isinstance(sounds, list) or len(sounds) > MAX_SOUNDS or not all(
+            isinstance(s, list) and len(s) == 4 and isinstance(s[1], str) and numbers([s[0], s[2], s[3]]) for s in sounds):
+        errors.append(f"sounds: höchstens {MAX_SOUNDS} Einträge [Sekunde, Ton, Lautstärke in dB, Tonhöhe]")
+        return
+    times = [s[0] for s in sounds]
+    if times != sorted(times) or any(not 0 <= t <= duration for t in times):
+        errors.append("sounds: nach Sekunden sortiert, von 0 bis duration")
+    known = re.findall(r'^\t"(\w+)":', (ROOT / "core/sfx.gd").read_text(encoding="utf-8")
+                       .split("const SOUNDS", 1)[1].split("\n}", 1)[0], re.M)
+    for _, name, volume, pitch in sounds:
+        if name not in known or not any((ROOT / "assets/sounds" / (name + e)).exists() for e in SOUND_ENDINGS):
+            errors.append(f"sounds: Ton '{name}' gibt es nicht (Namen aus core/sfx.gd)")
+        if not -40 <= volume <= 6 or not 0.25 <= pitch <= 4:
+            errors.append("sounds: Lautstärke -40 bis 6 dB, Tonhöhe 0.25 bis 4")
 
 
 def check_unlock(data, stem, errors):
