@@ -1770,6 +1770,7 @@ eines Teams bekommen deshalb dieselben Punkte.
   darin. Test: `tools/lasertag_karte_test.gd`. Zwischen je zwei Zellen steht eine Wand, Wand mit Fenstern, Wand mit
   Tür, halbe oder niedrige Wand oder nichts (Anteile in `_random_edge`). Jede Zelle hat
   mindestens zwei Ausgänge, alle sind erreichbar. In der Mitte ein Podest mit zwei Rampen.
+  Wege der Testbots: `bot_paths.gd`, entsteht erst beim ersten Bot. Test: `tools/lasertag_bots_test.tscn`.
 - **Mutation „Energiekern“** (20 %, `energiekern.gd`): Nach 30 s erscheint über dem Podest ein leuchtender Kern mit Lichtsäule, alle hören einen
   Ton. Wer zuerst oben auf dem Podest steht, bekommt ihn (gleichzeitig: Los). 5 s lang nimmt jeder seiner Treffer zwei Leben statt eins, ein
   voller Gegner ist also nach zwei statt drei Treffern aus. Das endet auch, wenn der Träger ausgeschaltet wird oder geht. Der nächste Kern kommt
