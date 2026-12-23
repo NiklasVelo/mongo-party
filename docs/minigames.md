@@ -150,6 +150,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 - Alle sitzen in Sesseln im Kreis, Teams nebeneinander. Die Kamera schaut von hinter dem
   eigenen Sessel über die Mitte auf die anderen.
+- **Aussehen:** rundes Fernsehstudio (`studio.gd`) mit Publikum im Achteck und Leuchtboden (`leuchtboden.gdshader`). Der äußere
+  Lichtring ist die Restzeit, bei der Auflösung läuft eine grüne oder rote Welle durch den Boden (aus eigener Sicht).
+  Die Ränge liegen auf der Lichtebene 2, damit das Studiolicht sie nicht trifft und die Texte davor lesbar bleiben.
 - Auswahlfragen mit 4 Antworten (15 s) und Schätzfragen mit Schieberegler (20 s).
   Jede dritte Frage ist eine Schätzfrage, leichte Fragen kommen eher zuerst.
   Eine Antwort ist endgültig, sobald man klickt bzw. „Antwort einloggen“ drückt.

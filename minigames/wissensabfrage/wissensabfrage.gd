@@ -35,6 +35,7 @@ const FIRST_QUESTION_DELAY := 1.0
 const SOLO_ESTIMATE_TOLERANCE := 0.1
 ## Schätzfrage im Team: ab diesem Abstand (Anteil der Reglerbreite) gibt es 0 Punkte.
 const ESTIMATE_ZERO_DISTANCE := 0.25
+const Studio := preload("res://minigames/wissensabfrage/studio.gd")
 const LETTERS: Array[String] = ["A", "B", "C", "D"]
 
 enum State { WAITING, QUESTION, REVEAL, DONE }
@@ -45,6 +46,7 @@ enum State { WAITING, QUESTION, REVEAL, DONE }
 @onready var _symbol: Label3D = $Center/Symbol
 
 var _state := State.WAITING
+var _studio: Studio
 ## Aktuelle Frage, wie die Clients sie kennen (ohne Lösung).
 var _current: Dictionary = {}
 var _time_left := 0.0
@@ -79,6 +81,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	if not is_team_mode():
 		for id in p_players:
 			_lives[id] = SOLO_LIVES
+	_studio = Studio.new()
+	add_child(_studio)
+	_studio.build(self)
+	_symbol.font = PartyTheme.TitleFont
 	_build_circle()
 	_hud.answer_submitted.connect(_submit_answer)
 	_hud.set_scores(_scores_text())
@@ -116,6 +122,7 @@ func _process(delta: float) -> void:
 		if _alive.has(local_id()) and _own_answer == null:
 			Sfx.countdown(_time_left + delta, _time_left, self)
 		_hud.set_time(_time_left, _current.get("time", 1.0))
+		_studio.set_time(_time_left / maxf(_current.get("time", 1.0), 0.01))
 		_bot_tick(delta)
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING and _state != State.DONE:
 		_timer -= delta
@@ -360,6 +367,7 @@ func _on_question(data: Dictionary) -> void:
 	_hud.show_question(data, can_answer, note)
 	_hud.set_answered(0, _alive.size())
 	_symbol.text = "?"
+	_studio.question(data.get("double", false))
 	if can_answer and CmdLine.has_flag("bot"):
 		_bot_timer = BotLevel.reaction(randf_range(1.0, 4.0))
 
@@ -381,6 +389,7 @@ func _on_reveal(result: Dictionary) -> void:
 	var is_choice: bool = _current["type"] == "choice"
 	var correct = result["correct"]
 	var own_sound := "einloggen" # wer nur zuschaut
+	var right := 0
 	for id: int in _seats:
 		var seat: Dictionary = _seats[id]
 		if not _alive.has(id):
@@ -403,8 +412,10 @@ func _on_reveal(result: Dictionary) -> void:
 			own_sound = "richtig" if good else "falsch"
 		_set_lamp(seat, Color(0.3, 0.95, 0.4) if good else Color(1.0, 0.3, 0.25), true)
 		if good:
+			right += 1
 			seat["character"].anim = "cheer"
 	Sfx.play(own_sound, -20.0 if own_sound == "falsch" else -11.0, 0.0, self)
+	_studio.reveal(right > 0 if own_sound == "einloggen" else own_sound == "richtig", float(right) / maxi(1, answers.size()))
 	if result.has("lives"):
 		_lives = result["lives"]
 		_update_hearts()
@@ -431,6 +442,11 @@ func _on_game_over(text: String, winners: Array) -> void:
 	_state = State.DONE
 	_bot_timer = -1.0
 	_hud.show_game_over(text)
+	var spots: Array[Vector3] = []
+	for id: int in winners:
+		if _seats.has(id):
+			spots.append((_seats[id]["seat"] as Node3D).global_position)
+	_studio.finish(spots)
 	for id: int in _seats:
 		var character: Character = _seats[id]["character"]
 		if winners.has(id):
@@ -536,7 +552,9 @@ func _build_circle() -> void:
 		lamp_mesh.height = 0.24
 		lamp.mesh = lamp_mesh
 		lamp.position = Vector3(0, 1.4, 0.35) # auf der Rückenlehne
-		lamp.material_override = StandardMaterial3D.new()
+		var lamp_mat := StandardMaterial3D.new()
+		lamp_mat.emission_enabled = true # nie erst im Spiel einschalten (neue Shader-Variante)
+		lamp.material_override = lamp_mat
 		seat.add_child(lamp)
 
 		_seats[id] = { "seat": seat, "chair": chair, "character": character, "bubble": bubble,
@@ -551,16 +569,15 @@ func _build_circle() -> void:
 	var back := Vector3(cos(own_angle), 0, sin(own_angle))
 	if not is_participant():
 		back = Vector3(0, 0, 1)
-	_camera.position = back * (radius + 3.2) + Vector3(0, 7.0, 0)
-	_camera.look_at(-back * 1.6)
+	_camera.position = back * (radius + 3.6) + Vector3(0, 6.0, 0)
+	_camera.look_at(-back * 1.2 + Vector3(0, 0.6, 0))
 
 
 func _set_lamp(seat: Dictionary, color: Color, glow: bool) -> void:
 	var mat: StandardMaterial3D = seat["lamp"].material_override
 	mat.albedo_color = color
-	mat.emission_enabled = glow
 	mat.emission = color
-	mat.emission_energy_multiplier = 1.5
+	mat.emission_energy_multiplier = 1.5 if glow else 0.0
 
 
 ## Sessel samt Figur versinkt im Boden.
