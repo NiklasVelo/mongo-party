@@ -103,7 +103,23 @@ def check(path):
                 errors.append(f"{joint}: höchstens {limit} m")
         if joint == "hat_flat" and any(not 0 <= k[1] <= 1 for k in track):
             errors.append("hat_flat muss zwischen 0 und 1 liegen")
+    if (ROOT / "tools/emote_posen" / path.name).with_suffix(".py").exists() and not errors:
+        check_ends(data, errors)
     return data, errors
+
+
+def check_ends(data, errors):
+    """Was tools/turn_emotes.py rechnet, beginnt und endet im ruhigen Stand (sonst ruckt es beim Überblenden)."""
+    if data.get("flow") is not True or "cycle" in data:
+        errors.append("fließt nicht oder hat cycle: tools/turn_emotes.py laufen lassen")
+    for joint in data["pose"]:
+        for t in (0, 1):
+            values = sample(data, joint, t)
+            if joint in ("arm_l", "arm_r"):
+                values = [values[0], values[1] - 5] # Arme hängen leicht abgespreizt
+            limit = 0.05 if JOINTS[joint] == 1 or joint in FLOW_ONLY else 2
+            if any(abs((v + 180) % 360 - 180) > limit for v in values):
+                errors.append(f"{joint}: {'Anfang' if t == 0 else 'Ende'} ist nicht der ruhige Stand")
 
 
 def check_sounds(sounds, duration, errors):
