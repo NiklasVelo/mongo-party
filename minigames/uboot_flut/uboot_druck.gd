@@ -19,7 +19,7 @@ const Deko := preload("res://minigames/uboot_flut/uboot_deko.gd")
 const WATER := Color(0.62, 0.88, 1.0)
 
 ## Wie stark ein Anzeichen bei Druck 0, 1, 2, 3 ist.
-const WET: Array[float] = [0.0, 0.31, 0.56, 0.95]
+const WET: Array[float] = [0.0, 0.31, 0.56, 1.0]
 const RILLS: Array[float] = [0.0, 0.0, 0.5, 1.0]
 const BULGE: Array[float] = [0.0, 0.0, 0.42, 1.0]
 const SHAKE: Array[float] = [0.0, 0.0, 0.006, 0.035]
