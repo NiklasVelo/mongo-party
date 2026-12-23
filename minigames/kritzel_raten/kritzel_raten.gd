@@ -11,6 +11,9 @@ extends Minigame
 
 ## Höchstens so oft nimmt der Server einen Tipp je Spieler an (ms).
 const GUESS_INTERVAL_MS := 500
+const Scenery := preload("res://minigames/kritzel_raten/atelier.gd")
+const WordTiles := preload("res://minigames/kritzel_raten/wort_kacheln.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -83,9 +86,10 @@ var _viewport: SubViewport
 var _painter: Node2D
 var _canvas_rect: TextureRect
 var _tools: HBoxContainer
-var _word_label: Label
+var _word_tiles: WordTiles
+var _scenery: Scenery
 var _status_label: Label
-var _time_label: Label
+var _clock: HudKit.Clock
 var _center_label: Label
 var _chat: RichTextLabel
 ## Wann der eigene letzte Tipp rausging (ms)
@@ -185,8 +189,9 @@ func _process(delta: float) -> void:
 	elif _is_bot and _phase == Phase.DRAW and players.has(local_id()):
 		_bot_guess(delta)
 	_update_pen_sound(delta)
-	if _time_label:
-		_time_label.text = ("%d s" % ceili(_time_left)) if _phase == Phase.DRAW else ""
+	if _clock:
+		_clock.visible = _phase == Phase.DRAW
+		_clock.set_time(_time_left)
 
 
 # --- Server-Logik ------------------------------------------------------------------
@@ -542,6 +547,7 @@ func _on_turn_end(word: String, winner: int, points: Dictionary) -> void:
 		# Für Rater und Zeichner lauter als für die anderen
 		Sfx.play("kritzel_richtig", -9.0 if local_id() in [winner, _drawer] else -15.0, 0.0, self)
 	if winner >= 0 and _characters.has(winner):
+		_scenery.splash((_characters[winner] as Character).global_position)
 		(_characters[winner] as Character).anim = "cheer"
 		if _characters.has(_drawer):
 			(_characters[_drawer] as Character).anim = "cheer"
@@ -577,20 +583,9 @@ func _on_player_left(id: int) -> void:
 # --- Raum mit den Figuren ----------------------------------------------------------------
 
 func _build_room(ids: Array[int]) -> void:
-	var G := SurfaceMaterial.Kind
-	var floor := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(40, 20)
-	floor.mesh = plane
-	floor.material_override = SurfaceMaterial.make(Color(0.62, 0.45, 0.3), G.WOOD)
-	_world.add_child(floor)
-	var wall := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(40, 16, 0.4)
-	wall.mesh = box
-	wall.position = Vector3(0, 8, -2)
-	wall.material_override = SurfaceMaterial.make(Color(0.86, 0.8, 0.68), G.PLASTER)
-	_world.add_child(wall)
+	_scenery = Scenery.new()
+	_world.add_child(_scenery)
+	_scenery.build(self, ids.size() * 0.75)
 	# Figuren in einer Reihe
 	var spacing := 1.5
 	for i in ids.size():
@@ -620,7 +615,8 @@ func _build_hud() -> void:
 	_viewport.size = CANVAS
 	_viewport.disable_3d = true
 	_viewport.transparent_bg = false
-	_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
+	# Einmal leeren, danach stellt Godot selbst auf NEVER um. Von Anfang an NEVER bliebe die Fläche mit OpenGL leer.
+	_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_painter = Painter.new()
 	_viewport.add_child(_painter)
@@ -628,20 +624,20 @@ func _build_hud() -> void:
 	_on_clear()
 
 	var title := _label(22, Color(1, 1, 1, 0.9))
+	PartyTheme.make_title(title, 20, Color.WHITE)
 	_status_label = title
 	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	title.offset_top = 8
 	title.offset_bottom = 40
 	_hud.add_child(title)
-	_word_label = _label(40, Color(1, 0.92, 0.6))
-	_word_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_word_label.offset_top = 36
-	_word_label.offset_bottom = 90
-	_hud.add_child(_word_label)
-	_time_label = _label(30, Color.WHITE)
-	_time_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_time_label.position = Vector2(24, 40)
-	_hud.add_child(_time_label)
+	_word_tiles = WordTiles.new()
+	_word_tiles.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_word_tiles.offset_top = 40
+	_word_tiles.offset_bottom = 88
+	_hud.add_child(_word_tiles)
+	_clock = HudKit.Clock.new()
+	_clock.position = Vector2(24, 20)
+	_hud.add_child(_clock)
 
 	# Werkzeugleiste (nur Zeichner)
 	_tools = HBoxContainer.new()
@@ -651,13 +647,26 @@ func _build_hud() -> void:
 	_tools.anchor_top = 0.135
 	_tools.anchor_bottom = 0.19
 	_tools.visible = false
+	# Palette: dunkles Schild hinter den Farben
+	var palette := Panel.new()
+	palette.show_behind_parent = true
+	palette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	palette.add_theme_stylebox_override("panel", PartyTheme.box(PartyTheme.NIGHT, Color(PartyTheme.VIOLET, 0.6), 2, 12))
+	var under := Node2D.new() # kein Control: der Container ordnet es nicht mit an
+	under.show_behind_parent = true
+	under.add_child(palette)
+	_tools.add_child(under)
+	_tools.sort_children.connect(func() -> void:
+		var last: Control = _tools.get_child(_tools.get_child_count() - 1)
+		palette.position = Vector2(-10, -6)
+		palette.size = Vector2(last.position.x + last.size.x + 20, _tools.size.y + 12))
 	_hud.add_child(_tools)
 	for color in COLORS:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(30, 30)
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = color
-		sb.set_corner_radius_all(6)
+		sb.set_corner_radius_all(15) # runde Farbnäpfe
 		sb.set_border_width_all(2)
 		sb.border_color = Color(1, 1, 1, 0.6)
 		b.add_theme_stylebox_override("normal", sb)
@@ -708,11 +717,36 @@ func _build_hud() -> void:
 	frame.anchor_right = 0.7
 	frame.anchor_top = 0.2
 	frame.anchor_bottom = 0.79
-	var fs := StyleBoxFlat.new()
-	fs.bg_color = Color(0.25, 0.17, 0.1)
-	fs.set_corner_radius_all(8)
-	frame.add_theme_stylebox_override("panel", fs)
+	frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_hud.add_child(frame)
+	# Staffelei: Holzrahmen genau um die Zeichenfläche (4:3), mit Leiste und Klemme
+	var easel := Panel.new()
+	easel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var wood := PartyTheme.box(Color(0.5, 0.32, 0.19), Color(0.72, 0.5, 0.3), 4, 10)
+	wood.shadow_color = Color(0, 0, 0, 0.45)
+	wood.shadow_size = 12
+	wood.shadow_offset = Vector2(0, 6)
+	easel.add_theme_stylebox_override("panel", wood)
+	frame.add_child(easel)
+	var ledge := Panel.new()
+	ledge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ledge.add_theme_stylebox_override("panel", PartyTheme.box(Color(0.42, 0.26, 0.15), Color(0.66, 0.45, 0.27), 3, 6))
+	easel.add_child(ledge)
+	var clamp := Panel.new()
+	clamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clamp.add_theme_stylebox_override("panel", PartyTheme.box(PartyTheme.GOLD, PartyTheme.GOLD.darkened(0.35), 2, 5))
+	easel.add_child(clamp)
+	var fit := func() -> void:
+		var free := frame.size - Vector2(16, 16)
+		var paper := Vector2(CANVAS) * minf(free.x / CANVAS.x, free.y / CANVAS.y)
+		easel.size = paper + Vector2(24, 24)
+		easel.position = (frame.size - easel.size) / 2.0
+		ledge.size = Vector2(easel.size.x + 36, 16)
+		ledge.position = Vector2(-18, easel.size.y - 8)
+		clamp.size = Vector2(64, 15)
+		clamp.position = Vector2(easel.size.x / 2.0 - 32, -8)
+	frame.resized.connect(fit)
+	fit.call()
 	_canvas_rect = TextureRect.new()
 	_canvas_rect.texture = _viewport.get_texture()
 	_canvas_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -727,6 +761,7 @@ func _build_hud() -> void:
 	_canvas_rect.gui_input.connect(_canvas_gui_input)
 	frame.add_child(_canvas_rect)
 	_center_label = _label(40, Color(1, 0.9, 0.45))
+	PartyTheme.make_title(_center_label, 42)
 	_center_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_center_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -738,12 +773,10 @@ func _build_hud() -> void:
 	side.anchor_right = 0.97
 	side.anchor_top = 0.135
 	side.anchor_bottom = 0.79
-	var ss := StyleBoxFlat.new()
-	ss.bg_color = Color(0, 0, 0, 0.55)
-	ss.set_corner_radius_all(8)
-	ss.set_content_margin_all(10)
+	var ss := PartyTheme.box(Color(PartyTheme.NIGHT, 0.93), Color(PartyTheme.VIOLET, 0.6), 2, 14, 12, 10)
 	side.add_theme_stylebox_override("panel", ss)
 	_hud.add_child(side)
+	PartyTheme.glow(side, PartyTheme.VIOLET, 0.2)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	side.add_child(box)
@@ -786,15 +819,12 @@ func _update_tools() -> void:
 
 
 func _update_word() -> void:
-	if _word_label == null:
+	if _word_tiles == null:
 		return
 	if _secret != "" and (_drawer == local_id() or _phase == Phase.REVEAL):
-		_word_label.text = _secret if _phase == Phase.REVEAL else "Zeichne: %s" % _secret
-		return
-	var shown := PackedStringArray()
-	for c in _mask:
-		shown.append(" " if c == " " else c)
-	_word_label.text = " ".join(shown) + ("   (%d)" % _mask.length() if _mask != "" else "")
+		_word_tiles.show_word(_secret, true, "" if _phase == Phase.REVEAL else "Zeichne:")
+	else:
+		_word_tiles.show_word(_mask)
 
 
 func _update_scores() -> void:
@@ -844,7 +874,7 @@ func _label(font_size: int, color: Color) -> Label:
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("outline_size", 7)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
@@ -856,7 +886,7 @@ func _rich(font_size: int) -> RichTextLabel:
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.add_theme_font_size_override("normal_font_size", font_size)
 	r.add_theme_constant_override("outline_size", 4)
-	r.add_theme_color_override("font_outline_color", Color.BLACK)
+	r.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	return r
 
 

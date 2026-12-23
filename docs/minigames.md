@@ -605,7 +605,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Zeichnen: 12 Farben, 4 Stiftgrößen, Radierer, „Alles löschen“. Die Striche gehen gebündelt
   (alle 0,05 s) zuverlässig und in fester Reihenfolge über den Server an alle; ein ruhender
   Stift schickt nichts. Gemalt wird in ein `SubViewport` mit
-  `CLEAR_MODE_NEVER`: Pro Frame kommen nur neue Striche dazu.
+  `CLEAR_MODE_ONCE` (danach stellt Godot auf „nie“): Pro Frame kommen nur neue Striche dazu. Von Anfang an `NEVER` ließ
+  die Fläche mit OpenGL leer.
+- **Aussehen:** Maleratelier (`atelier.gd`), Staffelei-Rahmen genau um die Zeichenfläche, das Wort als Kacheln, die beim
+  Aufdecken umklappen (`wort_kacheln.gd`). Wer errät, bekommt Farbkleckse.
 - Unter der Leinwand steht die Figurenreihe; der Zeichner steht etwas vorne, wer errät
   (und der Zeichner) jubelt.
 - Nach Enter bleibt das Ratefeld zum Weitertippen bereit, bis der Durchgang endet. Test:
