@@ -1894,8 +1894,18 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   orange Leuchten, Trommelklang, Bildblitz, 20 s Abklingzeit), **Rechtsklick Schläger werfen**
   (22 m weit mit 30 m/s, prallt an Säulen und Wänden ab, trifft jeden Gejagten auf dem Weg und
   fliegt dann zum Jäger zurück; solange er weg ist, kann der Jäger nicht schlagen; 10 s
-  Abklingzeit ab der Rückkehr). Der Jäger ist 10 % schneller, glüht rot und blickt immer in
+  Abklingzeit ab der Rückkehr). Auch der Schlag geht nicht durch Säulen, Automaten oder den Kiosk
+  (`_free_line`, Strahl von Brust zu Brust). Der Jäger ist 10 % schneller, glüht rot und blickt immer in
   Kamerarichtung.
+- **Nähe spüren** (`tung_naehe.gd`, nur auf dem Rechner des Gejagten): Ab 14 m zum Jäger, auch wenn er
+  hinter einer Säule steckt, glüht der Bildrand rot und das Herz klopft, bis 4 m immer kräftiger und
+  schneller (1,05 bis 0,42 s). Der Ton entsteht im Code.
+- **Anzeige** (`tung_hud.gd`): Fähigkeiten als Ringe (`HudKit.Ring`) mit Taste und Restzeit, beim Jäger Schlagen,
+  Trommeln und Werfen, bei Gejagten Boost und getragene Falle. Grau heißt: geht gerade nicht (Schonzeit,
+  festgesetzt, Schläger unterwegs, keine Falle).
+- **Schlussbild:** 4 s mit `minigames/shared/finale.gd`, erst danach kommt die Ergebnistafel. Die Wertung steht vorher
+  fest (`finish_after`): Weggang ändert nichts mehr, das Zeitlimit beendet das Bild sofort. Längste Runde
+  130 s + 4 s bei `max_duration` 220 s.
 - **Server entscheidet:** Clients schicken nur „schlagen“, „trommeln“, „werfen“ (`_rpc_swing`,
   `_rpc_drum`, `_rpc_throw`). Der Server prüft Absender (nur der Jäger), Phase, Schonzeit,
   Abklingzeit und Reichweite an den Positionen, die er kennt, und erklärt dann Treffer. Den Flug
@@ -1912,7 +1922,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   `primary` (Linksklick):
   - **Fangnetz** (zum Werfen): fliegt mit 24 m/s geradeaus in Kamerarichtung bis 20 m, wird von
     Säulen und Wänden abgefangen und trifft den Jäger bei 1,25 m Abstand zur Körpermitte.
-  - **Bärenfalle** (zum Auslegen): liegt sichtbar für alle am Boden, ist nach 1 s scharf und schnappt
+  - **Bärenfalle** (zum Auslegen): liegt sichtbar für alle am Boden (auch wer beim Legen springt), ist nach 1 s scharf und schnappt
     zu, wenn der Jäger bis auf 1,15 m herankommt (Springen darüber hilft).
   Eine Falle **setzt den Jäger 5 s fest**: keine Bewegung, kein Schlag, keine Trommel, kein Wurf; Sterne
   über dem Kopf, blaues Leuchten, Meldung für alle. Danach ist er **3 s gefeit** (Fallen wirken nicht
@@ -1950,7 +1960,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Das Menübild ist ein gezeichneter Platzhalter.
 - Tests: `godot --headless --path . res://tools/tung_sahur_test.tscn` (Regeln mit 12 Spielern:
   Schlag, Kegel, Abklingzeiten, Flug, Trommel, Wurf, Ende, Zeit, Weggehen, Verwandlung, Treffer-Zähler, Kisten,
-  Fangnetz, Bärenfalle, Betäubung und Schonzeit, Boost) und über das Netz
+  Fangnetz, Bärenfalle, Betäubung und Schonzeit, Boost), `res://tools/tung_sahur_spannung_test.tscn` (Schlag und Wände,
+  Falle im Sprung, Bildblitz, Nähe, Ringe, Schlussbild samt Weggang und Zeitlimit) und über das Netz
   `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
   dieselben Flüge, Trommeln und Würfe sowie gleich viele Kisten, Netze, Fallen, Festsetzungen und Boosts auf jedem Rechner, dasselbe Ende).
 

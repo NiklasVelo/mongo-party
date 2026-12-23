@@ -586,7 +586,7 @@ func _test_mines() -> void:
 	game._server_use_trap(4, 0.0)
 	_check(game._srv_mines.size() == 1 and game._mine_nodes.size() == 1 and not game._carry.has(4), "Falle nicht ausgelegt")
 	var mine: Dictionary = game._srv_mines[0]
-	_check(mine["pos"].distance_to(Vector3(-4.5, 0.05, -3.0)) < 0.01, "Falle an falscher Stelle")
+	_check(mine["pos"].distance_to(Vector3(-4.5, 0.0, -3.0)) < 0.01, "Falle an falscher Stelle")
 	# Ein anderer Gejagter löst sie nicht aus
 	_put(game, 5, mine["pos"])
 	await _frames(3)
