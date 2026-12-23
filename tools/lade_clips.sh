@@ -133,7 +133,7 @@ renderer/rendering_method="mobile"
 X
 
 [ -n "$GL" ] && . "$GL"
-NAMES=(Mika Lena Tim Nora Finn Paula Olli Emma Ben Ida Max)
+NAMES=(Niklas Mika Lena Tim Nora Finn Paula Olli Emma Ben Ida Max)
 
 # aufnehmen AUSGABEORDNER MINISPIEL MUTATION BOTS START [weitere]
 aufnehmen() {

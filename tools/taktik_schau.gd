@@ -13,7 +13,7 @@ const RoundOverlayScene := preload("res://ui/round_overlay.tscn")
 const Rules := preload("res://minigames/mongo_taktik/taktik_rules.gd")
 const Battle := preload("res://minigames/mongo_taktik/taktik_battle.gd")
 const Icons := preload("res://minigames/mongo_taktik/taktik_icons.gd")
-const NAMES := ["Lena", "Mika", "Tim", "Nora", "Finn", "Ida"]
+const NAMES := ["Lena", "Niklas", "Mika", "Tim", "Nora", "Finn"]
 const ME := 1
 
 var _dir := ""

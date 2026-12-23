@@ -9,7 +9,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/brueckenbauer/brueckenbauer.tscn")
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
-const NAMES := ["Josh", "Mika", "Lena", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
+const NAMES := ["Josh", "Niklas", "Mika", "Lena", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
 
 var _dir := ""
 
