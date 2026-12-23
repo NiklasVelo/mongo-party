@@ -4,6 +4,7 @@
 shader_type spatial;
 
 uniform vec4 tint : source_color = vec4(1.0);
+uniform float mark = 0.0; // Radius des Kerns: nur er trägt den gemalten Ring
 uniform float crack_scale = 0.75;
 
 varying vec3 world_pos;
@@ -53,6 +54,22 @@ void fragment() {
 	// Heller Rand bei flachem Blickwinkel
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	col = mix(col, vec3(0.85, 0.95, 1.0), rim * 0.35);
+	// Gemalter Kampfring mit Schneestern in der Mitte
+	if (mark > 0.0) {
+		float r = length(world_pos.xz);
+		float a = atan(world_pos.z, world_pos.x);
+		float band = 1.0 - smoothstep(0.1, 0.14, abs(r - (mark - 0.4)));
+		float flat_top = step(-0.03, world_pos.y); // die Normalen laufen zum Rand hin weich aus
+		float dash = step(0.35, fract(a / TAU * 24.0));
+		float arm = abs(mod(a + TAU / 12.0, TAU / 6.0) - TAU / 12.0) * r; // Abstand zum nächsten Strahl
+		float star = (1.0 - smoothstep(0.07, 0.09, arm)) * step(r, 1.5);
+		star = max(star, (1.0 - smoothstep(0.05, 0.08, abs(arm - (r - 0.75) * 0.6))) * step(0.75, r) * step(r, 1.2));
+		star = max(star, 1.0 - smoothstep(0.24, 0.27, r));
+		col = mix(col, vec3(0.86, 0.2, 0.24), band * (0.6 + 0.4 * dash) * flat_top);
+		col = mix(col, vec3(0.2, 0.42, 0.78), star * top * 0.8);
+	}
+	// Das Eis leuchtet von innen: Kanten und Fugen heben sich so auch nachts vom Wasser ab
+	EMISSION = vec3(0.1, 0.5, 0.62) * (1.0 - top) * 0.55 * tint.rgb;
 	ALBEDO = col * tint.rgb;
 	ROUGHNESS = mix(0.5, 0.12, top);
 	SPECULAR = 0.6;

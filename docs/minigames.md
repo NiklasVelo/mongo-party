@@ -280,6 +280,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Netzwerk: Der Rempelnde erkennt den Treffer und meldet ihn; der Server prüft (Sprint
   gerade gestartet, Abstand plausibel) und schickt den Stoß an alle. Die getroffene Figur
   stößt sich selbst weg, weil Bewegung client-autoritativ ist.
+- **Aussehen:** Polarnacht (`polarnacht.gd`) mit Nordlicht (`nordlicht.gdshader`), Eisbergen, Iglus, Laternenbojen, Wal und
+  Pinguinen auf Schollen, die bei jedem Rauswurf hüpfen (`pinguin.gdshader`, ein MultiMesh). Alles mindestens 5 m vom
+  Rand weg. Uhr, Punkte und Rempler-Anzeige aus `hud_kit.gd`.
 - Eis-Shader `minigames/sumo_ring/ice.gdshader`: Vertex-Farben, feine Voronoi-Risslinien,
   Glanz und heller Rand; `tint` färbt ein Stück (rotes Blinken vor dem Abbrechen).
 - **Mutation „Schneebälle“ (20 %):** Schneebälle fallen vom Himmel, im Lauf des Durchgangs immer
