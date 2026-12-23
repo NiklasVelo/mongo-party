@@ -12,6 +12,9 @@ const GameScene := preload("res://minigames/uboot_flut/uboot_flut.tscn")
 const Game := preload("res://minigames/uboot_flut/uboot_flut.gd")
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
 
+## So lange wartet _end_finale höchstens auf die Rangliste
+const FINALE_WAIT_MSEC := 5000
+
 var _failed := 0
 var _checks := 0
 var _done: Array[String] = []
@@ -107,7 +110,10 @@ func _end_finale(game: Game) -> void:
 	_check(game._finale.is_running() and _ranking.is_empty(), "kein Schlussbild vor der Rangliste")
 	await _frames(3)
 	game._finale._left = minf(game._finale._left, 0.01)
-	await _frames(3)
+	# Auf die Rangliste warten statt auf eine feste Zahl Bilder: Ohne Fenster sind drei Bilder oft kürzer als 0,01 s
+	var give_up := Time.get_ticks_msec() + FINALE_WAIT_MSEC
+	while _ranking.is_empty() and Time.get_ticks_msec() < give_up:
+		await _frames(1)
 
 
 # --- Regeln --------------------------------------------------------------------------

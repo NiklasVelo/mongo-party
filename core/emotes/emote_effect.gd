@@ -5,6 +5,9 @@ extends CPUParticles3D
 ## und Zeitplan in emote_demon_shot.gd) oder "flare" (roter Rauch des Bengalos; Fackel, Licht, Funken und
 ## Zeitplan in emote_flare.gd) oder "piano" (aufsteigende Noten; Flügel, Hocker, Ton und Zeitplan in
 ## emote_piano.gd) oder "juggle" (keine Teilchen, nur die drei Bälle aus emote_juggle.gd). Nur Optik.
+## Tränen, Rauch, Stichflamme, Schweiß, Konfetti und Strahl hängen am Körper: Jedes Bild rückt der Ursprung an
+## die Stelle, an der Auge, Mund, Kopf oder Hüfte gerade sind (_follow_body), auch beim Beugen, Sitzen und Laufen.
+## Die Richtung bleibt die der Figur; was schon fliegt, bleibt in der Welt.
 ## Material wie in shader_warmup.gd (unshaded, Vertex-Farbe), also ohne Ruckler beim ersten Mal.
 
 const EmoteHeap := preload("res://core/emotes/emote_heap.gd")
@@ -15,6 +18,18 @@ const EmotePiano := preload("res://core/emotes/emote_piano.gd")
 const EmoteJuggle := preload("res://core/emotes/emote_juggle.gd")
 ## "poop": So lange nach dem Start des Emotes liegt der Haufen (Figur hockt da am tiefsten).
 const HEAP_AT := 3.0
+
+## Stellen an der ruhig stehenden Figur (Figur-Koordinaten, character.tscn), daraus wird die Lage im Bild
+const HEAD_HOME := Vector3(0, 1.62, 0)
+const EYES: Array[Vector3] = [Vector3(-0.12, 1.65, -0.31), Vector3(0.12, 1.65, -0.31)]
+const CROWN := Vector3(0, 1.87, 0)
+## Konfetti so weit über der Kopfmitte
+const CONFETTI_ABOVE := 0.48
+## "pee": Anfang, Richtung und Tempo des Strahls
+const PEE_START := Vector3(0, 0.68, -0.2)
+const PEE_VELOCITY := Vector3(0, 1.0669, -2.371) # 2,6 m/s, schräg nach oben
+const PEE_GRAVITY := 9.8
+const PEE_COLOR := Color(1.0, 0.86, 0.15)
 
 static var _material: StandardMaterial3D
 
@@ -31,6 +46,12 @@ var _piano: EmotePiano
 ## "juggle": drei Bälle und Zeitplan
 var _juggle: EmoteJuggle
 var _time := 0.0
+## Die Figur, an der es hängt (null in Tests ohne Figur)
+var _figure: Node3D
+var _fading := false
+## "pee": läuft der Strahl, und seit wann (s)
+var _flowing := false
+var _flow_time := 0.0
 
 
 static func make(kind: String) -> CPUParticles3D:
@@ -48,6 +69,11 @@ static func make(kind: String) -> CPUParticles3D:
 
 
 func _ready() -> void:
+	if get_parent() is Node3D and get_parent().has_node("Model/Head"):
+		_figure = get_parent()
+	_follow_body()
+	if _kind == "pee":
+		_update_pee(0.0)
 	if _kind == "poop":
 		get_tree().create_timer(HEAP_AT - EmoteHeap.SOUND_LEAD).timeout.connect(_poop_sound)
 		get_tree().create_timer(HEAP_AT).timeout.connect(_poop_drop)
@@ -66,22 +92,74 @@ func _ready() -> void:
 	if _kind == "juggle" and get_parent() is Node3D:
 		_juggle = EmoteJuggle.new()
 		_juggle.setup(get_parent())
-	# Plätschern für alle in der Nähe (jeder Client spielt das Emote selbst ab)
-	# (Sfx per load: tools/emote_test.gd läuft ohne Autoloads und darf Sfx nicht mitkompilieren.)
-	# Am Elternknoten (der Figur), nicht an den Teilchen: Die Kinder hier sind nur Teilchen.
-	if _kind == "pee" and get_parent() is Node3D and get_tree().root.has_node("NetworkManager"):
-		_sound = (load("res://core/sfx.gd") as GDScript).attach_loop("pissen", get_parent(), -4.0, 6.0)
-	# Spritzer und Pfütze erst, wenn der Strahl unten ankommt
+
+
+## Stelle am Kopf in Figur-Koordinaten: point ist sie bei der ruhig stehenden Figur, das Ergebnis da, wo sie
+## durch Körper- und Kopfhaltung gerade ist.
+static func on_head(figure: Node3D, point: Vector3) -> Vector3:
+	return (figure.get_node("Model") as Node3D).transform \
+			* (figure.get_node("Model/Head") as Node3D).transform * (point - HEAD_HOME)
+
+
+## Sitzt die Figur (Siegerthron)? Dann gibt es weder Strahl noch Haufen.
+static func is_sitting(figure: Node) -> bool:
+	return figure != null and figure.get("anim") == "sit"
+
+
+## Rückt den Ursprung der Teilchen an den Körper. Die Figur ist da schon bewegt (Eltern zuerst).
+func _follow_body() -> void:
+	if _figure == null:
+		return
+	match _kind:
+		"tears":
+			var left := on_head(_figure, EYES[0])
+			var right := on_head(_figure, EYES[1])
+			position = (left + right) / 2.0
+			emission_points = PackedVector3Array([left - position, right - position])
+		"cigarette":
+			position = on_head(_figure, EmoteCigarette.MOUTH)
+		"demon_shot":
+			position = on_head(_figure, EmoteDemonShot.MOUTH)
+		"poop":
+			position = on_head(_figure, CROWN)
+		"confetti":
+			position = on_head(_figure, HEAD_HOME) + Vector3(0, CONFETTI_ABOVE, 0)
+		"pee":
+			# Höhe fest, damit die Tropfen genau bis zum Boden leben (_build_pee)
+			var hip := (_figure.get_node("Model") as Node3D).transform * PEE_START
+			position = Vector3(hip.x, PEE_START.y, hip.z)
+
+
+## Strahl mit Plätschern, nur im Stehen und Laufen. Spritzer und Pfütze erst, wenn er unten ankommt.
+func _update_pee(delta: float) -> void:
+	var flowing := not _fading and not is_sitting(_figure)
+	if flowing != _flowing:
+		_flowing = flowing
+		_flow_time = 0.0
+		emitting = flowing
+		_stop_sound()
+		# Plätschern für alle in der Nähe (jeder Client spielt das Emote selbst ab)
+		# (Sfx per load: tools/emote_test.gd läuft ohne Autoloads und darf Sfx nicht mitkompilieren.)
+		# Am Elternknoten (der Figur), nicht an den Teilchen: Die Kinder hier sind nur Teilchen.
+		if flowing and get_parent() is Node3D and get_tree().root.has_node("NetworkManager"):
+			_sound = (load("res://core/sfx.gd") as GDScript).attach_loop("pissen", get_parent(), -4.0, 6.0)
+	elif flowing:
+		_flow_time += delta
 	for child in get_children():
-		(child as CPUParticles3D).emitting = false
-	if get_child_count() > 0:
-		await get_tree().create_timer(lifetime).timeout
-		if emitting:
-			for child in get_children():
-				(child as CPUParticles3D).emitting = true
+		(child as CPUParticles3D).emitting = flowing and _flow_time >= lifetime
+
+
+func _stop_sound() -> void:
+	if _sound:
+		_sound.stop()
+		_sound.queue_free()
+		_sound = null
 
 
 func _process(delta: float) -> void:
+	_follow_body()
+	if _kind == "pee":
+		_update_pee(delta)
 	if _cigarette:
 		_time += delta
 		_cigarette.update(_time)
@@ -114,10 +192,10 @@ func _build(kind: String) -> Mesh:
 		amount = 1
 		return _drop(0.01)
 	if kind == "tears":
-		# Zwei Fontänen aus den Augen
-		position = Vector3(0, 1.67, -0.32)
+		# Zwei Fontänen aus den Augen (Ort: _follow_body)
+		position = (EYES[0] + EYES[1]) / 2.0
 		emission_shape = EMISSION_SHAPE_POINTS
-		emission_points = PackedVector3Array([Vector3(-0.14, 0, 0), Vector3(0.14, 0, 0)])
+		emission_points = PackedVector3Array([EYES[0] - position, EYES[1] - position])
 		amount = 36
 		lifetime = 0.7
 		direction = Vector3(0, 0.6, -1)
@@ -136,7 +214,7 @@ func _build(kind: String) -> Mesh:
 		return _build_pee()
 	if kind == "poop":
 		# Schweißtropfen vom Kopf der hockenden Figur
-		position = Vector3(0, 1.3, -0.05)
+		position = CROWN
 		amount = 6
 		lifetime = 0.6
 		direction = Vector3.UP
@@ -146,7 +224,7 @@ func _build(kind: String) -> Mesh:
 		gravity = Vector3(0, -7, 0)
 		color = Color(0.55, 0.8, 1.0)
 		return _drop(0.025)
-	position = Vector3(0, 2.1, 0)
+	position = HEAD_HOME + Vector3(0, CONFETTI_ABOVE, 0)
 	amount = 40
 	lifetime = 1.3
 	explosiveness = 0.5
@@ -203,24 +281,19 @@ func _build_fire() -> Mesh:
 ## Gelber Strahl im Bogen nach vorn. Die Tropfen leben genau bis zum Boden (Füße der Figur,
 ## flacher Boden angenommen); dort spritzt es und eine Pfütze wächst.
 func _build_pee() -> Mesh:
-	const START := Vector3(0, 0.68, -0.2)
-	const SPEED := 2.6
-	const GRAVITY := 9.8
-	var dir := Vector3(0, 0.45, -1).normalized()
-	var yellow := Color(1.0, 0.86, 0.15)
-	position = START
+	emitting = false # schaltet _update_pee ein (nicht im Sitzen)
+	var speed := PEE_VELOCITY.length()
+	var yellow := PEE_COLOR
+	position = PEE_START
 	amount = 90
-	direction = dir
+	direction = PEE_VELOCITY / speed
 	spread = 2.5
-	initial_velocity_min = SPEED * 0.97
-	initial_velocity_max = SPEED
-	gravity = Vector3(0, -GRAVITY, 0)
+	initial_velocity_min = speed * 0.97
+	initial_velocity_max = speed
+	gravity = Vector3(0, -PEE_GRAVITY, 0)
 	color = yellow
-	# Flugzeit bis zum Boden: y0 + vy*t - g/2*t² = 0
-	var vy := dir.y * SPEED
-	var t := (vy + sqrt(vy * vy + 2.0 * GRAVITY * START.y)) / GRAVITY
-	lifetime = t
-	var land := Vector3(0, -START.y, dir.z * SPEED * t)
+	lifetime = pee_flight()
+	var land := Vector3(0, -PEE_START.y, PEE_VELOCITY.z * lifetime)
 
 	var splash := _child_particles(land + Vector3(0, 0.03, 0), yellow.lightened(0.2))
 	splash.amount = 28
@@ -260,6 +333,12 @@ func _build_pee() -> Mesh:
 	return _drop(0.03)
 
 
+## Flugzeit des Strahls bis zum Boden: y0 + vy*t - g/2*t² = 0
+static func pee_flight() -> float:
+	var vy := PEE_VELOCITY.y
+	return (vy + sqrt(vy * vy + 2.0 * PEE_GRAVITY * PEE_START.y)) / PEE_GRAVITY
+
+
 ## "flare": dichter Rauch aus der Spitze des Bengalos, nah an der Flamme rot angeleuchtet, dann grau.
 ## Weltkoordinaten: Beim Schwenken bleibt eine Rauchfahne in der Luft hängen. Ort und An/Aus setzt
 ## EmoteFlare.update (von IGNITE_AT bis OUT_AT, immer an der Spitze).
@@ -294,7 +373,7 @@ func _build_flare_smoke() -> Mesh:
 ## "piano": bunte Achtelnoten steigen aus dem Flügel auf und wiegen sich; an, solange gespielt wird.
 func _build_notes() -> Mesh:
 	emitting = false
-	position = Vector3(0, 0.95, -1.15)
+	position = EmotePiano.NOTES_AT
 	amount = 9
 	lifetime = 1.5
 	direction = Vector3.UP
@@ -306,7 +385,7 @@ func _build_notes() -> Mesh:
 	angular_velocity_max = 70.0
 	particle_flag_rotate_y = true
 	emission_shape = EMISSION_SHAPE_BOX
-	emission_box_extents = Vector3(0.45, 0.02, 0.2)
+	emission_box_extents = EmotePiano.NOTES_BOX
 	var ramp := Gradient.new()
 	ramp.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
 	ramp.offsets = PackedFloat32Array([0.0, 0.4, 0.7])
@@ -351,6 +430,7 @@ func _build_exhale() -> Mesh:
 
 func _child_particles(pos: Vector3, tint: Color) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
+	p.emitting = false # sonst liegen Spritzer und Pfütze schon da, bevor der Strahl ankommt
 	p.local_coords = false
 	p.position = pos
 	p.color = tint
@@ -367,22 +447,23 @@ func _drop(radius: float) -> SphereMesh:
 	return drop
 
 
-## Wird das Emote vorher abgebrochen (fade_out), gibt es weder Sound noch Haufen.
+## Wird das Emote vorher abgebrochen (fade_out) oder sitzt die Figur, gibt es weder Sound noch Haufen.
 func _poop_sound() -> void:
-	if emitting and get_parent() is Node3D:
+	if emitting and get_parent() is Node3D and not is_sitting(get_parent()):
 		EmoteHeap.play_sound(get_parent())
 
 
 ## Unter die Figur, dorthin, wo sie hockt (EmoteHeap.spot_under).
 func _poop_drop() -> void:
 	var figure := get_parent() as Node3D
-	if not emitting or figure == null or not figure.is_inside_tree():
+	if not emitting or figure == null or not figure.is_inside_tree() or is_sitting(figure):
 		return
 	EmoteHeap.drop_under(figure, figure.get_instance_id())
 
 
 ## Keine neuen Teilchen mehr; verschwindet, wenn die letzten weg sind.
 func fade_out() -> void:
+	_fading = true
 	emitting = false
 	if _cigarette:
 		_cigarette.clear()
@@ -399,10 +480,7 @@ func fade_out() -> void:
 	if _juggle:
 		_juggle.clear()
 		_juggle = null
-	if _sound:
-		_sound.stop()
-		_sound.queue_free()
-		_sound = null
+	_stop_sound()
 	for child in get_children():
 		if child is CPUParticles3D:
 			child.emitting = false

@@ -373,6 +373,19 @@ var _emote_full_time := 0.0
 var _emote_acrobatic := false
 var _hat: EmoteHat
 const EMOTE_BLEND_IN := 0.2
+## Ruf und Name bei Emotes: Abstand über der Kopfoberkante (m), mindestens aber _tag_rest(). TAG_MIN_GAP gilt sofort,
+## auch wenn der Kopf schneller steigt, als das Schild weich folgt.
+const TAG_GAP := 0.25
+const TAG_MIN_GAP := 0.18
+## So viel tiefer steht das Modell im Sitzen
+const SIT_HEIGHT := -0.5
+const HEAD_HALF := Vector3(0.26, 0.25, 0.24)
+const BODY_MIDDLE := Vector3(0, 0.95, 0)
+## Wo Ruf und Name gerade stehen (Figur-Koordinaten)
+var _tag_at := Vector3.ZERO
+## Nächster Eintrag aus Emote.sounds und die Töne, die davon noch laufen
+var _next_sound := 0
+var _emote_sounds: Array[AudioStreamPlayer3D] = []
 ## Arm-Mesh ab dem Schultergelenk (character.tscn)
 const ARM_MESH_Y := -0.27
 @onready var _head: Node3D = $Model/Head
@@ -406,6 +419,9 @@ func play_emote(emote: Emote) -> void:
 	_emote = emote
 	_emote_time = 0.0
 	_emote_full_time = 0.0
+	_next_sound = 0
+	if not _emote_pose:
+		_tag_at = _tag_rest()
 	_emote_pose = true
 	if emote.text != "":
 		# Wie das Namensschild (gleiche Shader-Variante), eine Zeile darüber
@@ -413,9 +429,10 @@ func play_emote(emote: Emote) -> void:
 		_emote_label.text = emote.text
 		_emote_label.visible = true
 		_emote_label.modulate = Color(1.0, 0.9, 0.35)
-		_emote_label.offset = Vector2(0, 62)
+		# Ohne Namensschild (Siegerthron) an dessen Platz, sonst läge der Ruf dort in der Anzeige
+		_emote_label.offset = Vector2(0, 62 if _name_tag.visible else 0)
 		add_child(_emote_label)
-		_emote_label.position = _tag_home
+		_emote_label.position = _tag_at
 	_add_hand_label(_arm_l, emote.hand_text_l)
 	_add_hand_label(_arm_r, emote.hand_text_r)
 	if emote.effect != "":
@@ -451,6 +468,11 @@ func stop_emote() -> void:
 	for label in _emote_hand_labels:
 		label.queue_free()
 	_emote_hand_labels.clear()
+	for player: Variant in _emote_sounds: # ohne Typ: fertige Töne sind schon freigegeben
+		if is_instance_valid(player):
+			player.stop()
+			player.queue_free()
+	_emote_sounds.clear()
 	if _emote_effect:
 		_emote_effect.fade_out()
 		_emote_effect = null
@@ -468,9 +490,48 @@ func hold_emote_pose(emote: Emote, time: float) -> void:
 		return
 	_emote = emote
 	_emote_pose = true
+	_tag_at = _tag_home
+	_next_sound = emote.sounds.size()
 	_emote_full_time = 0.0
 	_emote_time = clampf(time, 0.0, emote.duration - 0.01) - 1.0
 	_process(1.0) # zählt 1 s dazu, die Überblendung ist damit fertig
+
+
+## Töne des Emotes (Feld "sounds"), sobald ihr Zeitpunkt erreicht ist, in jeder Haltung.
+func _play_emote_sounds() -> void:
+	while _next_sound < _emote.sounds.size() and _emote_time >= _emote.sounds[_next_sound][0]:
+		var entry: Array = _emote.sounds[_next_sound]
+		_next_sound += 1
+		var sfx: Variant = load("res://core/sfx.gd")
+		if not is_visible_in_tree() or not sfx.SOUNDS.has(entry[1]):
+			continue
+		var player: AudioStreamPlayer3D = sfx.play_on(entry[1], self, entry[2], 5.0)
+		if player:
+			player.pitch_scale = entry[3]
+			_emote_sounds.append(player)
+
+
+## Platz des Namens ohne Emote (Figur-Koordinaten): im Sitzen mit der Figur tiefer.
+func _tag_rest() -> Vector3:
+	return _tag_home + Vector3(0.0, SIT_HEIGHT if anim == "sit" else 0.0, 0.0)
+
+
+## Ruf und Name über den Kopf, nie tiefer als ohne Emote, bei liegender Figur über die Körpermitte.
+func _move_tag(delta: float) -> void:
+	var head := _model.transform * _head.transform
+	var top := head.origin.y + absf(head.basis.x.y) * HEAD_HALF.x + absf(head.basis.y.y) * HEAD_HALF.y \
+			+ absf(head.basis.z.y) * HEAD_HALF.z
+	var goal := _tag_rest()
+	goal.y = maxf(goal.y, top + TAG_GAP)
+	var middle := _model.transform * BODY_MIDDLE
+	var lying := 1.0 - smoothstep(0.3, 0.75, absf(_model.transform.basis.y.y))
+	goal.x = lerpf(goal.x, middle.x, lying)
+	goal.z = lerpf(goal.z, middle.z, lying)
+	_tag_at = _tag_at.lerp(goal, 1.0 - exp(-14.0 * delta))
+	_tag_at.y = maxf(_tag_at.y, top + TAG_MIN_GAP)
+	_name_tag.position = _model.transform.affine_inverse() * _tag_at
+	if _emote_label:
+		_emote_label.position = _tag_at
 
 
 ## Werte des Emotes für ein Körperteil: Arme und Beine [vor, seitlich nach außen].
@@ -493,8 +554,10 @@ func _process(delta: float) -> void:
 			for thud: Array in _emote.thuds:
 				if _emote_time >= thud[0] and _emote_time - delta < thud[0]:
 					EmoteDust.thud(self, thud[1], Vector3(-thud[3], 0.0, -thud[2]))
+		_play_emote_sounds()
 		if _emote_time >= _emote.duration:
 			if not _emote.is_endless():
+				_emote_sounds.clear() # zu Ende, nicht abgebrochen: Töne ausklingen lassen
 				stop_emote()
 			elif _emote_label: # der Ruf steht nur im ersten Durchgang da
 				_emote_label.queue_free()
@@ -534,7 +597,7 @@ func _process(delta: float) -> void:
 			leg_r = 1.5
 			arm_l.x = 0.4 + sin(t * 2.0) * 0.05
 			arm_r.x = 0.4 + sin(t * 2.0 + 1.0) * 0.05
-			model_y = -0.5
+			model_y = SIT_HEIGHT
 		"crouch":
 			# Ausfallschritt: Hüfte 0,27 m hoch, Beine (0,65 m) schräg bis zum Boden
 			leg_l = 1.14
@@ -666,9 +729,10 @@ func _process(delta: float) -> void:
 			# Mitten im Turnen abgebrochen: Auf dem Weg zurück in den Stand nicht durch den Boden
 			_model.position.y += maxf(0.0, -_lowest_point())
 		# Der Name bleibt oben, auch wenn die Figur kopfsteht
-		_name_tag.position = _model.transform.affine_inverse() * _tag_home
+		_move_tag(delta)
 		if _emote == null and _head.rotation.length() < 0.01 \
-				and absf(_model.rotation.y) + absf(_model.rotation.z) < 0.01 and not _emote_acrobatic:
+				and absf(_model.rotation.y) + absf(_model.rotation.z) < 0.01 and not _emote_acrobatic \
+				and _tag_at.distance_to(_tag_rest()) < 0.01:
 			_end_emote_pose()
 
 
