@@ -1640,6 +1640,9 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Ego-Perspektive, solo oder Team (kein Eigenbeschuss, Strahlen gehen durch Teamkollegen),
   ab 2 Spielern. Ein Durchgang von 2,5 Minuten. Jeder hat 3 Leben ohne Regeneration;
   der dritte Treffer schaltet aus und gibt dem Schützen einen Punkt.
+- **Aussehen:** Schwarzlichthalle. Wände tragen leuchtende Kritzeleien in der Neonfarbe ihres Viertels (`wand.gdshader`), der Boden ist ein
+  Spielhallen-Teppich (`teppich.gdshader`), oben hängen Röhren (`hallendecke.gdshader`, nur von unten sichtbar) und über dem Podest eine
+  Spiegelkugel. Die Bilder an der Wand bleiben dunkler als Figuren und Strahlen, damit man Gegner erkennt. Anzeigen: `laser_hud.gd`.
 - Laserpistole: 15 Schuss, 0,2 s zwischen zwei Schüssen (Maustaste halten = Dauerfeuer),
   2 s Nachladen (automatisch oder mit R).
 - Wer ausgeschaltet wird, taucht nach 1,5 s mit vollen Leben wieder auf und ist 0,5 s geschützt (leuchtet, hat keine

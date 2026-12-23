@@ -9,6 +9,11 @@ extends RefCounted
 
 enum Edge { OPEN, HALF, DOOR, WINDOW, SOLID, LOW }
 
+const WallShader := preload("res://minigames/lasertag/wand.gdshader")
+const CarpetShader := preload("res://minigames/lasertag/teppich.gdshader")
+const CeilingShader := preload("res://minigames/lasertag/hallendecke.gdshader")
+
+const CEILING_Y := 9.0
 const CELL := 6.0
 ## Zellen je Seite nach Spielerzahl: [höchstens so viele Spieler, Zellen]
 const SIZES := [[4, 8], [8, 10]]
@@ -25,10 +30,9 @@ const WINDOW_TOP := 2.15
 const LOW_HEIGHT := 1.0
 const PODIUM_HEIGHT := 1.5
 
-const WALL_COLOR := Color(0.2, 0.19, 0.3)
-const OUTER_COLOR := Color(0.14, 0.13, 0.22)
-const FLOOR_COLOR := Color(0.13, 0.12, 0.19)
-const PROP_COLOR := Color(0.28, 0.26, 0.4)
+const WALL_COLOR := Color(0.2, 0.17, 0.33)
+const OUTER_COLOR := Color(0.16, 0.14, 0.3)
+const PROP_COLOR := Color(0.36, 0.3, 0.56)
 ## Neonfarbe je Viertel der Arena (zur Orientierung)
 const NEON: Array[Color] = [
 	Color(0.1, 0.9, 1.0), Color(1.0, 0.2, 0.75), Color(0.45, 1.0, 0.25), Color(1.0, 0.55, 0.1),
@@ -89,6 +93,7 @@ func build(parent: Node3D, visual: bool) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parent.add_child(mi)
 		_build_lights(parent)
+		_build_ceiling(parent)
 	_tools.clear()
 	_build_graph()
 
@@ -264,11 +269,6 @@ func next_waypoint(from: Vector3, to: Vector3) -> Vector3:
 func _build_floor() -> void:
 	var size := half_size * 2.0 + 2.0
 	_block(Vector3(0, -0.25, 0), Vector3(size, 0.5, size), "floor")
-	# Leuchtendes Raster auf dem Boden (nur Optik)
-	for i in range(1, cells):
-		var p := i * CELL - half_size
-		_deco(Vector3(p, 0.01, 0), Vector3(0.05, 0.02, half_size * 2.0), "grid")
-		_deco(Vector3(0, 0.01, p), Vector3(half_size * 2.0, 0.02, 0.05), "grid")
 
 
 func _build_outer() -> void:
@@ -353,6 +353,12 @@ func _wall(horizontal: bool, center: Vector3, d: float, length: float, bottom: f
 
 
 func _strip(horizontal: bool, center: Vector3, d: float, length: float, y: float, key: String) -> void:
+	if y < 1.5: # von oben zu sehen: zwei schmale Kanten statt einer blendenden Fläche
+		for s: float in [-1.0, 1.0]:
+			var edge := s * (WALL_THICK / 2.0)
+			_deco(center + _along(horizontal, d) + Vector3(0 if horizontal else edge, y, edge if horizontal else 0),
+					Vector3(length, 0.06, 0.06) if horizontal else Vector3(0.06, 0.06, length), key)
+		return
 	var size := Vector3(length, 0.06, WALL_THICK + 0.06) if horizontal else Vector3(WALL_THICK + 0.06, 0.06, length)
 	_deco(center + _along(horizontal, d) + Vector3(0, y, 0), size, key)
 
@@ -377,8 +383,9 @@ func _build_props() -> void:
 				var arm2 := Vector3(0, 0, 1.1).rotated(Vector3.UP, turn)
 				_block(pos + arm + Vector3(0, 0.65, 0), Vector3(2.2, 1.3, 0.35), "prop", turn)
 				_block(pos + arm2 + Vector3(0, 0.65, 0), Vector3(0.35, 1.3, 2.2), "prop", turn)
-				_deco(pos + arm + Vector3(0, 1.3, 0), Vector3(2.2, 0.06, 0.4), key, turn)
-				_deco(pos + arm2 + Vector3(0, 1.3, 0), Vector3(0.4, 0.06, 2.2), key, turn)
+				for s: float in [-0.175, 0.175]:
+					_deco(pos + arm + Vector3(0, 1.3, s).rotated(Vector3.UP, turn), Vector3(2.2, 0.06, 0.06), key, turn)
+					_deco(pos + arm2 + Vector3(s, 1.3, 0).rotated(Vector3.UP, turn), Vector3(0.06, 0.06, 2.2), key, turn)
 			3: # Freistehende Wand
 				_block(pos + Vector3(0, WALL_HEIGHT / 2.0, 0), Vector3(2.8, WALL_HEIGHT, 0.35), "prop", turn)
 				_deco(pos + Vector3(0, WALL_HEIGHT, 0), Vector3(2.8, 0.08, 0.4), key, turn)
@@ -412,6 +419,22 @@ func _build_lights(parent: Node3D) -> void:
 			light.light_energy = 2.2
 			light.omni_range = 20.0
 			parent.add_child(light)
+
+
+## Hallendecke mit Schwarzlichtröhren und eine Spiegelkugel über dem Podest (nur Optik).
+func _build_ceiling(parent: Node3D) -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * (half_size * 2.0 + 40.0)
+	var ceiling := MeshInstance3D.new()
+	ceiling.mesh = plane
+	var material := ShaderMaterial.new()
+	material.shader = CeilingShader
+	ceiling.material_override = material
+	ceiling.position.y = CEILING_Y
+	ceiling.rotation.x = PI # Vorderseite nach unten
+	ceiling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ceiling)
+	parent.add_child(MirrorBall.new())
 
 
 func _neon_key(pos: Vector3) -> String:
@@ -452,18 +475,93 @@ func _add_box(xf: Transform3D, size: Vector3, key: String, solid: bool) -> void:
 func _make_material(key: String) -> Material:
 	match key:
 		"wall":
-			return SurfaceMaterial.make(WALL_COLOR, SurfaceMaterial.Kind.PLASTER)
+			return _painted(WALL_COLOR, 1.0, 1.0)
 		"outer":
-			return SurfaceMaterial.make(OUTER_COLOR, SurfaceMaterial.Kind.PLASTER)
+			return _painted(OUTER_COLOR, 0.8, 0.8)
 		"floor":
-			return SurfaceMaterial.make(FLOOR_COLOR, SurfaceMaterial.Kind.STONE)
+			var carpet := ShaderMaterial.new()
+			carpet.shader = CarpetShader
+			carpet.set_shader_parameter(&"cell_size", CELL)
+			carpet.set_shader_parameter(&"half_size", half_size)
+			return carpet
 		"prop":
-			return SurfaceMaterial.make(PROP_COLOR, SurfaceMaterial.Kind.PLASTER)
+			return _painted(PROP_COLOR, 0.7, 1.7)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	if key == "grid":
-		mat.albedo_color = Color(0.22, 0.16, 0.5)
-	else:
-		var c := NEON[int(key.right(1))] * 1.7 # über 1: leuchtet (Glow)
-		mat.albedo_color = Color(c.r, c.g, c.b)
+	var c := NEON[int(key.right(1))] * 1.7 # über 1: leuchtet (Glow)
+	mat.albedo_color = Color(c.r, c.g, c.b)
 	return mat
+
+
+## Wandmaterial mit Leuchtbildern: paint = Stärke, scale > 1 = kleinere Bilder.
+func _painted(color: Color, paint: float, scale: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = WallShader
+	mat.set_shader_parameter(&"base", color)
+	mat.set_shader_parameter(&"paint", paint)
+	mat.set_shader_parameter(&"scale", scale)
+	return mat
+
+
+## Spiegelkugel mit vier farbigen Lichtstrahlen, dreht sich langsam.
+class MirrorBall extends Node3D:
+	const Beam := preload("res://minigames/shared/light_cone.gdshader")
+
+	func _ready() -> void:
+		position = Vector3(0, 6.6, 0)
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		for r in 9:
+			for s in 18:
+				var corners: Array = []
+				for pair: Array in [[r, s], [r, s + 1], [r + 1, s + 1], [r + 1, s]]:
+					var v: float = PI * pair[0] / 9.0
+					var u: float = TAU * pair[1] / 18.0
+					corners.append(Vector3(sin(v) * cos(u), cos(v), sin(v) * sin(u)) * 0.85)
+				var tone: Color = LaserMapColors.pick(rng)
+				tool.set_color(tone)
+				tool.set_normal((corners[0] + corners[2]).normalized())
+				for k: int in [0, 1, 2, 0, 2, 3]:
+					tool.add_vertex(corners[k])
+		var ball := MeshInstance3D.new()
+		ball.mesh = tool.commit()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		ball.material_override = mat
+		ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ball)
+		for i in 4:
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.1
+			cone.bottom_radius = 1.5
+			cone.height = 14.0
+			cone.cap_top = false
+			cone.cap_bottom = false
+			cone.radial_segments = 16
+			var light := ShaderMaterial.new()
+			light.shader = Beam
+			light.set_shader_parameter(&"tint", NEON[i])
+			light.set_shader_parameter(&"power", 0.22)
+			var joint := Node3D.new()
+			joint.rotation = Vector3(0, TAU * i / 4.0, 1.25)
+			var node := MeshInstance3D.new()
+			node.mesh = cone
+			node.material_override = light
+			node.position.y = -7.0
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			joint.add_child(node)
+			add_child(joint)
+
+	func _process(delta: float) -> void:
+		rotation.y += delta * 0.35
+
+
+class LaserMapColors:
+	## Farbe eines Spiegelplättchens: meist silbern, manche in Neon.
+	static func pick(rng: RandomNumberGenerator) -> Color:
+		var silver := Color(0.55, 0.55, 0.8) * rng.randf_range(0.5, 1.5)
+		return silver if rng.randf() < 0.6 else NEON[rng.randi() % NEON.size()].lerp(Color.WHITE, 0.25) * rng.randf_range(0.7, 1.4)
