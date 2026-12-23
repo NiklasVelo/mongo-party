@@ -12,6 +12,7 @@ extends Minigame
 
 const Course := preload("res://minigames/chaos_minigolf/golf_course.gd")
 const Look := preload("res://minigames/chaos_minigolf/golf_look.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -67,13 +68,11 @@ var _bot_wait_time := 0.0
 
 # HUD
 var _hud: Control
-var _title_label: Label
-var _time_label: Label
-var _board_label: Label
+var _time_widget: HudKit.Clock
+var _board: HudKit.Board
 var _message_label: Label
 var _hint_label: Label
-var _power_back: ColorRect
-var _power_fill: ColorRect
+var _power_bar: HudKit.Bar
 var _message_left := 0.0
 
 
@@ -765,36 +764,27 @@ func _update_aim() -> void:
 
 func _build_hud() -> void:
 	_hud = $HudLayer/Hud
-	_title_label = _label(30, Color(1.0, 0.88, 0.45))
-	_place(_title_label, 0.5, 0.0, -420, 10, 420, 50)
-	_time_label = _label(44, Color.WHITE)
-	_place(_time_label, 0.5, 0.0, -120, 48, 120, 104)
-	_board_label = _label(17, Color.WHITE)
-	_board_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_board_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_board_label.clip_text = true
-	var backing := StyleBoxFlat.new()
-	backing.bg_color = Color(0.05, 0.08, 0.05, 0.55)
-	backing.set_corner_radius_all(8)
-	backing.set_content_margin_all(10)
-	_board_label.add_theme_stylebox_override("normal", backing)
-	_place(_board_label, 0.0, 0.0, 14, 14, 344, 380)
+	var kit := HudKit.make(self)
+	_time_widget = HudKit.Clock.new("Bahn 1/%d" % Course.HOLE_COUNT)
+	_time_widget.size.x = 232.0
+	kit.add(_time_widget, HudKit.TOP)
+	_board = HudKit.Board.new()
+	_board.title = "Schläge: Bahn · gesamt"
+	_board.width = 290.0
+	_board.row_height = 28.0
+	kit.add(_board, HudKit.TOP_LEFT)
+	_power_bar = HudKit.Bar.new("Kraft", PartyTheme.GOLD, &"bolt")
+	_power_bar.size.x = 340.0
+	_power_bar.warn_below = 0.0
+	_power_bar.value_text = " "
+	kit.add(_power_bar, HudKit.BOTTOM, Vector2(-15, -44))
 	_message_label = _label(34, Color.WHITE)
+	PartyTheme.make_title(_message_label, 34)
 	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_message_label, 0.5, 0.5, -500, -170, 500, -110)
 	_hint_label = _label(18, Color(0.92, 0.92, 0.92))
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_hint_label, 0.5, 1.0, -600, -60, 600, -12)
-	_power_back = ColorRect.new()
-	_power_back.color = Color(0.0, 0.0, 0.0, 0.55)
-	_power_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_power_back, 0.5, 1.0, -160, -100, 160, -76)
-	_power_fill = ColorRect.new()
-	_power_fill.color = Color(1.0, 0.8, 0.2)
-	_power_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_power_fill.position = Vector2(3, 3)
-	_power_fill.size = Vector2(0, 18)
-	_power_back.add_child(_power_fill)
 
 
 func _label(size: int, color: Color) -> Label:
@@ -829,29 +819,23 @@ func _show_message(text: String, seconds: float) -> void:
 
 
 func _update_hud() -> void:
-	if _title_label == null:
+	if _board == null:
 		return
-	_title_label.text = "Bahn %d/%d · %s" % [_hole + 1, Course.HOLE_COUNT, Course.hole_name(_hole)]
-	_time_label.text = str(ceili(_hole_left)) if _phase == Phase.PLAY or _phase == Phase.WAIT else ""
-	var lines: Array[String] = ["Schläge (Bahn / gesamt)"]
+	_time_widget.set_caption("Bahn %d/%d · %s" % [_hole + 1, Course.HOLE_COUNT, Course.hole_name(_hole)])
+	_time_widget.set_time(_hole_left if _phase == Phase.PLAY or _phase == Phase.WAIT else 0.0)
+	var rows: Array = []
 	for i in players.size():
 		var id := players[i]
 		var b: Course.Ball = _balls[i]
-		var now := ""
-		match b.state:
-			Course.State.HOLED: now = "%d ✓" % b.strokes
-			Course.State.GONE: now = "weg"
-			_: now = str(b.strokes) if _phase == Phase.PLAY else "–"
 		var total := _sum(_scores[id]) + (b.strokes if _phase == Phase.PLAY and b.state != Course.State.GONE else 0)
-		var who := get_player_name(id)
-		if who.length() > 14:
-			who = who.left(13) + "…"
-		lines.append("%s%s  %s / %d" % ["▶ " if id == local_id() else "", who, now, total])
-	_board_label.text = "\n".join(lines)
+		var holed: bool = b.state == Course.State.HOLED
+		rows.append({ "id": id, "name": get_player_name(id), "color": NetworkManager.get_player_color(id), "own": id == local_id(),
+				"value": "%s · %d" % [str(b.strokes) if _phase == Phase.PLAY else "–", total], "gone": b.state == Course.State.GONE,
+				"marks": [[&"check", HudKit.GREEN]] if holed else [] })
+	_board.set_rows(rows)
 	var me := players.find(local_id())
-	var can := me >= 0 and _can_shoot(local_id())
-	_power_back.visible = can
-	_power_fill.size.x = 314.0 * (charge_power(_charge_time) if _charging else 0.0)
+	_power_bar.visible = me >= 0 and _can_shoot(local_id())
+	_power_bar.set_value(charge_power(_charge_time) if _charging else 0.0)
 	if me < 0:
 		_hint_label.text = Keybinds.fill("Du schaust zu · {spectate_prev}/{spectate_next}: anderen Ball ansehen")
 	elif _balls[me].state == Course.State.HOLED or _gone.has(local_id()):

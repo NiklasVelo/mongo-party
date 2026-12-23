@@ -1382,6 +1382,9 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
      Ball herum (danach mit 75 % des Tempos), sonst rollt er zurück.
   3. **Lava:** Zwei schmale Brücken über ein Lavabecken, vor dem Loch ein Drehbalken. Ein Ball in der
      Lava schmilzt: zurück zum Ort des letzten Schlags und ein Strafschlag.
+- **Aussehen der Karte Wiese** (`minigolfpark.gd`, Rasen `rasen.gdshader`): ein Minigolfpark mit drei Welten, je Bahn eine: Tulpenfelder am Kanal
+  (Windmühle), Rummelplatz mit Riesenrad und Achterbahn (Looping), Vulkaninsel mit Palmen und Steinfiguren (Lava). Alles steht außerhalb der Banden,
+  Banden und Pfosten haben je Bahn eigene Farben. Anzeigen (alle Karten): Uhr mit Bahnname, Schläge je Bahn und gesamt, Kraftbalken.
 - **Karte Reichstag** (Wunsch eines Mitspielers): das Gebäude um 1925 mit der alten Glas-Stahl-Kuppel
   von 1894. Sechs Bahnen, eine Runde spielt drei davon: 1–2 auf dem Dach, danach 1–2 drinnen (feste
   Reihenfolge Dach → drinnen, `round_plan`). Gleiche Physik und Regeln wie auf der Wiese; ein
