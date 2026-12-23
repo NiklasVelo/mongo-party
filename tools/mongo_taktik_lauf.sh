@@ -6,7 +6,7 @@
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
-O=$(realpath "$1"); PORT=${2:-auto}; BOTS=${3:-3}; MAX=260; fails=0
+O=$(realpath "$1"); PORT=${2:-auto}; BOTS=${3:-3}; MAX=320; fails=0
 lauf_port
 rm -f "${O:?}"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
