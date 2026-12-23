@@ -4,7 +4,7 @@ extends Node
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 ## Geprüft: Anmeldung, sechs Karten (Anker, Höhen, Baupläne der Bots), Preise und Regeln, Zerlegen gezogener Linien,
 ## Prüfung durch den Server, Statik (allein bricht die Straße, Dreiecke halten, Seile nur auf Zug, Termiten), eine
-## ganze Partie bis zur Rangliste, Verlassen, Zeitablauf und 12 Spieler.
+## Kolonne (Fahrzeuge, Fahrrad, Rekordname), ganze Partie bis zur Rangliste, Verlassen, Zeitablauf und 12 Spieler.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/brueckenbauer/brueckenbauer.tscn")
@@ -30,6 +30,7 @@ func _ready() -> void:
 	_test_maps()
 	_test_rules()
 	_test_statics()
+	_test_convoy()
 	await _test_game()
 	await _test_leaving()
 	await _test_twelve()
@@ -130,6 +131,43 @@ func _test_statics() -> void:
 	var propped := _road(map)
 	propped = Rules.with(propped, Rules.Kind.ROPE, Vector2i(4, -6), Vector2i(4, 0))
 	_check(_run(map, propped)["crossed"] == 0, "Seil von unten stützt nicht")
+
+
+func _test_convoy() -> void:
+	for i in range(1, Rules.CONVOY.size()):
+		_check(Rules.CONVOY[i]["weight"] > Rules.CONVOY[i - 1]["weight"], "%s ist nicht schwerer als sein Vorgänger" % Rules.CONVOY[i]["name"])
+	_check(Rules.BIKE["weight"] < Rules.SCOOTER["weight"], "Fahrrad leichter als der Roller")
+	# Auch wer gerade nicht mitfährt, muss sich bauen lassen: Die Kolonne ist an einer Zeile umzustellen
+	for vehicle: Dictionary in Rules.VEHICLES:
+		var node := Game.Spur.Vehicles.make(vehicle, Color.RED)
+		_check(node.find_children("*", "MeshInstance3D", true, false).size() > 0, "%s hat kein Modell" % vehicle["name"])
+		node.free()
+	var bike: Game.Spur.Bike = Game.Spur.Vehicles.make(Rules.BIKE, Color.RED)
+	var turn := bike._wheels[0].rotation.z
+	var knee: Vector3 = bike._legs[0][1].position
+	bike.roll(0.8)
+	_check(bike._wheels[0].rotation.z < turn - 1.0, "Räder drehen nach vorn")
+	_check(bike._legs[0][1].position.distance_to(knee) > 0.05, "der Fahrer tritt in die Pedale")
+	bike.free()
+	# Rekorde ohne Elefant getrennt von den alten
+	var map: Dictionary = Rules.MAPS[0]
+	_check((Rules.record_variant(map) == map["name"]) == Rules.CONVOY.has(Rules.ELEPHANT), "Rekordname: %s" % Rules.record_variant(map))
+	# Eine Fahrt abspielen: Jedes Fahrzeug meldet sich einmal, danach sind alle drüben
+	var world := Node3D.new()
+	add_child(world)
+	var spur := Game.Spur.new()
+	spur.setup(map, world, Color.RED, -9.0)
+	spur.set_plan(Rules.bot_plan(map, 0))
+	spur.result = _run(map, spur.plan)
+	var seen: Array = []
+	spur.started.connect(func(k: int) -> void: seen.append(k))
+	var t := -1.0
+	while t < spur.duration():
+		spur.animate(t)
+		t += 0.1
+	_check(seen == range(mini(spur.result["crossed"] + 1, Rules.CONVOY.size())), "losgefahren: %s" % [seen])
+	_check(spur.crossed == spur.result["crossed"], "drüben: %d statt %d" % [spur.crossed, spur.result["crossed"]])
+	world.free()
 
 
 func _start(count: int, map: String, mutation := "") -> Game:

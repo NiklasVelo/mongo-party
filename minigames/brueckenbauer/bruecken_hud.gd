@@ -2,7 +2,7 @@ extends RefCounted
 ## Anzeigen von „Brückenbauer“, alle gezeichnet:
 ##   Money: das restliche Geld als Zahl und Balken, beim Ziehen mit Vorschau der Kosten.
 ##   Tools: die vier Baustoffe als Karten (Bild, Preis, Zweck), Klick wählt.
-##   Convoy: die fünf Fahrzeuge; grün = käme drüber, rot = hier bricht sie. Während des Baus live.
+##   Convoy: die Fahrzeuge der Kolonne; grün = käme drüber, rot = hier bricht sie. Während des Baus live.
 ##   Board: in der Fahrt alle Spieler mit ihren geschafften Fahrzeugen.
 
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
@@ -27,37 +27,50 @@ class Draw:
 	static func euro(value: int) -> String:
 		return ("%d.%03d €" % [value / 1000, value % 1000]) if value >= 1000 else "%d €" % value
 
-	## Seitenansicht eines Fahrzeugs, at = Mitte unten.
-	static func vehicle(node: CanvasItem, index: int, at: Vector2, color: Color, k := 1.0) -> void:
+	## Seitenansicht eines Fahrzeugs (id aus Rules.VEHICLES), at = Mitte unten.
+	static func vehicle(node: CanvasItem, id: String, at: Vector2, color: Color, k := 1.0) -> void:
 		var rect := func(x: float, y: float, w: float, h: float) -> void: node.draw_rect(Rect2(at + Vector2(x, y) * k, Vector2(w, h) * k), color)
 		var wheel := func(x: float, r: float) -> void:
 			node.draw_circle(at + Vector2(x, -r) * k, r * k, PartyTheme.INK)
 			node.draw_circle(at + Vector2(x, -r) * k, r * 0.7 * k, color)
-		match index:
-			0:
+		match id:
+			"fahrrad":
+				for x: float in [-11.0, 11.0]:
+					node.draw_arc(at + Vector2(x, -7) * k, 6.0 * k, 0.0, TAU, 18, color, 2.0 * k)
+				var line := func(a: Vector2, b: Vector2, wide: float) -> void: node.draw_line(at + a * k, at + b * k, color, wide * k)
+				line.call(Vector2(-11, -7), Vector2(-2, -7), 2.0)
+				line.call(Vector2(-2, -7), Vector2(-6, -17), 2.0)
+				line.call(Vector2(-2, -7), Vector2(7, -16), 2.0)
+				line.call(Vector2(-6, -16), Vector2(7, -16), 2.0)
+				line.call(Vector2(11, -7), Vector2(6, -21), 2.0)
+				line.call(Vector2(3, -21), Vector2(9, -21), 2.5)
+				line.call(Vector2(-7, -18), Vector2(-1, -27), 5.0) # Fahrer
+				line.call(Vector2(-1, -26), Vector2(5, -21), 2.5)
+				node.draw_circle(at + Vector2(2, -31) * k, 3.6 * k, color)
+			"roller":
 				rect.call(-10, -9, 18, 3)
 				rect.call(-12, -16, 8, 8)
 				rect.call(7, -21, 3, 13)
 				rect.call(4, -22, 8, 2)
 				wheel.call(-9, 4.0)
 				wheel.call(9, 4.0)
-			1:
+			"auto":
 				rect.call(-19, -14, 38, 8)
 				rect.call(-11, -21, 20, 8)
 				wheel.call(-11, 5.0)
 				wheel.call(11, 5.0)
-			2:
+			"laster":
 				rect.call(-26, -10, 52, 4)
 				rect.call(-26, -23, 33, 12)
 				rect.call(10, -23, 15, 14)
 				for x: float in [-19.0, -8.0, 17.0]:
 					wheel.call(x, 5.0)
-			3:
+			"panzer":
 				rect.call(-23, -10, 46, 9)
 				rect.call(-19, -16, 38, 6)
 				rect.call(-10, -23, 18, 8)
 				rect.call(8, -21, 20, 3)
-			4:
+			"elefant":
 				rect.call(-20, -25, 28, 16)
 				rect.call(-19, -11, 7, 11)
 				rect.call(0, -11, 7, 11)
@@ -178,13 +191,14 @@ class Tools extends Control:
 class Convoy extends Control:
 	const CELL := Vector2(74, 66)
 	## Je Fahrzeug: 0 = noch offen, 1 = kommt drüber, 2 = bricht ein.
-	var states: Array[int] = [0, 0, 0, 0, 0]
+	var states: Array[int] = []
 	var active := -1
 	var _time := 0.0
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size = Vector2(5 * CELL.x + 12, CELL.y + 12)
+		states.resize(Rules.CONVOY.size())
+		size = Vector2(states.size() * CELL.x + 12, CELL.y + 12)
 
 	func _process(delta: float) -> void:
 		_time += delta
@@ -192,12 +206,12 @@ class Convoy extends Control:
 
 	func _draw() -> void:
 		draw_style_box(Draw.panel(), Rect2(Vector2.ZERO, size))
-		for i in 5:
+		for i in states.size():
 			var rect := Rect2(Vector2(6 + i * CELL.x + 2, 6), CELL - Vector2(4, 0))
 			var tint: Color = [Color(1, 1, 1, 0.25), GREEN, RED][states[i]]
 			if states[i] > 0 or i == active:
 				draw_style_box(PartyTheme.box(Color(tint, 0.16), Color(tint, 0.8 if i != active else 0.6 + 0.4 * sin(_time * 8.0)), 2, 9), rect)
-			Draw.vehicle(self, i, rect.position + Vector2(rect.size.x / 2.0, 38), Color.WHITE if states[i] == 0 else tint.lightened(0.35))
+			Draw.vehicle(self, Rules.CONVOY[i]["id"], rect.position + Vector2(rect.size.x / 2.0, 38), Color.WHITE if states[i] == 0 else tint.lightened(0.35))
 			draw_string(ThemeDB.fallback_font, rect.position + Vector2(0, 60), Rules.CONVOY[i]["name"], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, PartyTheme.SOFT)
 
 
@@ -222,7 +236,7 @@ class Board extends Control:
 				draw_style_box(PartyTheme.box(Color(1, 1, 1, 0.1), Color(1, 1, 1, 0.6), 1, 7), Rect2(5, y + 1, size.x - 10, ROW - 2))
 			draw_rect(Rect2(12, y + 9, 14, 14), r["color"])
 			draw_string(ThemeDB.fallback_font, Vector2(34, y + 22), r["name"], HORIZONTAL_ALIGNMENT_LEFT, 112, 15, Color.WHITE)
-			for v in 5:
+			for v in Rules.CONVOY.size():
 				var tint := Color(1, 1, 1, 0.18)
 				if v < r["crossed"]:
 					tint = GREEN
