@@ -4,17 +4,28 @@ extends Minigame
 ## minigames/shared/bolt_action.gd, Ansicht in kar98k_view.gd). Ein Treffer reicht. Es gibt DURCHGAENGE Durchgänge; jeder läuft,
 ## bis nur noch ein Spieler bzw. ein Team übrig ist (oder die Zeit um ist).
 ## Punkte pro Durchgang: bei N Spielern/Teams bekommt Platz 1 N Punkte, Platz 2 N-1 usw.
-## Wer nach allen Durchgängen die meisten Punkte hat, gewinnt.
+## Wer nach allen Durchgängen die meisten Punkte hat, gewinnt. Gespielt wird auf einer von drei Karten (--map
+## bauernhof | bergdorf | hafen, sonst aus der Saat der Runde).
 ##
 ## Server: verteilt Startplätze, prüft jeden Schuss per Strahl gegen Karte und
 ##         Trefferzonen und entscheidet über Treffer.
 ## Clients: steuern ihre Figur (wie immer client-autoritativ) und schicken Schüsse.
+##
+## Hier steht nur Ablauf, Netz und Waffe. Karten: sniper_karten.gd, sniper_map.gd, sniper_bau.gd, karten/. Kulisse:
+## sniper_kulisse.gd. Anzeigen: sniper_hud.gd. Schüsse, Zone, Kugelkamera: sniper_effekte.gd. Bots: sniper_bots.gd.
 
 const SniperMap := preload("res://minigames/scharfschuetzen/sniper_map.gd")
-const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd")
+const Karten := preload("res://minigames/scharfschuetzen/sniper_karten.gd")
+const Bau := preload("res://minigames/scharfschuetzen/sniper_bau.gd")
+const Kulisse := preload("res://minigames/scharfschuetzen/sniper_kulisse.gd")
+const Hud := preload("res://minigames/scharfschuetzen/sniper_hud.gd")
+const Effekte := preload("res://minigames/scharfschuetzen/sniper_effekte.gd")
+const Klang := preload("res://minigames/scharfschuetzen/sniper_klang.gd")
+const Bots := preload("res://minigames/scharfschuetzen/sniper_bots.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
-const BotLevel := preload("res://core/bot_level.gd")
 const BoltAction := preload("res://minigames/shared/bolt_action.gd")
 const Kar98k := preload("res://minigames/shared/kar98k.gd")
 const Kar98kView := preload("res://minigames/shared/kar98k_view.gd")
@@ -41,7 +52,8 @@ const SHOT_RANGE := 250.0
 const HITBOX_LAYER := 4
 ## Radius der Startgruppe eines Teams.
 const TEAM_SPAWN_RADIUS := 2.5
-const TEAM_SPAWN_DISTANCE := 32.0
+## Auf dem Eis des Bergdorfs greift die Figur schlechter.
+const ICE_GRIP := 0.22
 ## Schutzzeit nach dem Start eines Durchgangs: Treffer zählen nicht.
 const PROTECT_TIME := 5.0
 ## Zone: ab ZONE_START s schrumpft sie bis ZONE_END s auf ZONE_MIN_RADIUS.
@@ -59,9 +71,12 @@ enum State { WAITING, PREP, FIGHT, END, DONE }
 @onready var _avatars: AvatarSync = $Avatars
 @onready var _map_root: Node3D = $Map
 @onready var _effects: Node3D = $Effects
-@onready var _hud: Control = %Hud
+@onready var _hud_root: Control = %Hud
+@onready var _world_env: WorldEnvironment = $WorldEnvironment
+@onready var _sun: DirectionalLight3D = $Sun
 
 var _map := SniperMap.new()
+var _map_info: Dictionary = {}
 var _state := State.WAITING
 var _round := 0
 var _alive: Array[int] = []
@@ -71,11 +86,10 @@ var _time_left := 0.0
 var _zone_center := Vector3.ZERO
 var _health: Dictionary = {} # Peer-ID -> Lebenspunkte gegen die Zone (Server + eigene Anzeige)
 var _health_sync := 0.0
-var _zone_wall: MeshInstance3D
-var _zone_mat: StandardMaterial3D
-var _zone_tint: ColorRect
-var _health_bar: ProgressBar
 var _hitboxes: Dictionary = {} # Peer-ID -> StaticBody3D
+## Farben der Sieger der gespielten Durchgänge (Anzeige)
+var _round_colors: Array = []
+var _finale: Node
 
 # Lokal
 var _camera: Camera3D
@@ -90,14 +104,15 @@ var _spectate_index := 0
 var _viewmodel: Kar98kView
 ## Gewehre der anderen Figuren (Peer-ID -> Kar98k), repetieren nach ihren Schüssen
 var _held_rifles: Dictionary = {}
-var _scope: Control
-var _crosshair: Label
-var _status_label: Label
-var _ammo_label: Label
-var _center_label: Label
-var _hint_label: Label
-var _score_label: Label
-var _feed: VBoxContainer
+var _hud: Hud
+var _help: CanvasLayer
+var _klang: Node
+var _effects_node: Node3D
+## Letzter Treffer [Schütze, Start, Ende] für die Kugelkamera
+var _last_line: Array = []
+## Kamera beim Zuschauen, folgt weich
+var _watch_at := Vector3.INF
+var _bots: Bots
 
 # Nur Server
 var _timer := 0.0
@@ -106,20 +121,31 @@ var _pending_shots: Array = []
 ## Reihenfolge, in der Gruppen ausgeschieden sind (Array von Arrays)
 var _out_order: Array = []
 
-# Nur Testbots
-var _bot_timer := 3.0
-
 
 # --- Lebenszyklus ------------------------------------------------------------------
 
+## Vor dem ersten Bild: Karte wählen und Licht setzen (VisualStyle verfeinert die Umgebung gleich danach).
+func _ready() -> void:
+	_map_info = Karten.MAPS[Karten.index(GameManager.round_seed, CmdLine.get_value("map"))]
+	_world_env.environment = _world_env.environment.duplicate(true)
+	Kulisse.set_light(_map_info, _world_env, _sun)
+
+
 func setup(p_players: Array[int], _p_teams: Array) -> void:
-	_map.build(_map_root)
+	_map.build(_map_root, _map_info["id"])
+	NetworkManager.log_info("Scharfschützen: Karte %s" % _map.id)
+	var kulisse := Kulisse.new()
+	add_child(kulisse)
+	kulisse.build(_map_info["id"])
+	_klang = Klang.make(self, _map_info["id"])
+	_finale = Finale.make(self)
+	_help = GameHelp.make(self, "scharfschuetzen")
 	_alive = p_players.duplicate()
 	for group in _groups():
 		_points[group] = 0
 	# Vorläufige Startplätze (gleich auf allen Rechnern); die echten verteilt der
 	# Server zu Beginn jedes Durchgangs.
-	var spawns := SniperMap.spawn_points(p_players.size())
+	var spawns := SniperMap.spawn_points(p_players.size(), _map.id)
 	var positions: Array[Vector3] = []
 	var facings: Array[float] = []
 	for i in p_players.size():
@@ -133,7 +159,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		var avatar := _avatars.get_avatar(id)
 		avatar.face_camera = true
 		avatar.can_crouch = true
-		avatar.step_sound = "schritt_dumpf" # Wiese
+		avatar.collision_mask |= Bau.BORDER
+		avatar.step_sound = "schritt_dumpf" # Wiese, Schnee, Asphalt
 		avatar.step_volume_db = -10.4
 		_add_hitbox(id, avatar)
 		# Namen nur über den eigenen Teamkollegen (bei Gegnern verrieten sie jedes Versteck)
@@ -147,22 +174,29 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		own.hide_model = true # Ego-Perspektive: eigene Figur nicht sehen
 		_yaw = own.facing
 		if own.bot:
-			own.bot_brain = _bot_brain
+			_bots = Bots.new(self, _map)
+			own.bot_brain = _bots.direction
 	if not NetworkManager.is_dedicated_server():
 		_camera = Camera3D.new()
 		_camera.fov = FOV_NORMAL
-		_camera.far = 300.0
+		_camera.near = 0.04
+		_camera.far = 340.0
 		add_child(_camera)
 		_camera.make_current()
 		_build_viewmodel()
-		_build_hud()
-		_build_zone()
+		_effects_node = Effekte.make(self)
+		_hud = Hud.new(self, _hud_root, _map.picture(_map_info["map_ground"]))
+		_hud.show_points(_points, {})
 		_update_camera(0.0)
 
 
 func start() -> void:
 	if can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_help.intro("Ein Treffer reicht!", Teams.team_name(get_team_of(local_id())) if is_team_mode() and is_participant() else "",
+			Teams.team_color(get_team_of(local_id())) if is_team_mode() and is_participant() else Color.WHITE,
+			["{aim} halten: Zielfernrohr, {primary}: schießen", "Nach jedem Schuss die Deckung wechseln, {crouch} duckt",
+			"Nach 45 s schrumpft die Zone: Lauf in den weißen Kreis auf der Karte"])
 	if is_server():
 		_start_round()
 
@@ -181,11 +215,18 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_game()
+	_finale.finish_now() # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
 
 
 func _process(delta: float) -> void:
 	if _state == State.FIGHT:
+		var before := _time_left
 		_time_left = maxf(0.0, _time_left - delta)
+		if _camera:
+			Sfx.countdown(before, _time_left, self)
+			if before > ROUND_TIME - ZONE_START + 5.0 and _time_left <= ROUND_TIME - ZONE_START + 5.0:
+				Sfx.play("gong", -6.0, 0.0, self, 0.6)
+				_help.explain_once("zone", "Gleich schrumpft die Zone. Der weiße Kreis auf der Karte bleibt sicher.")
 	if _camera:
 		_local_tick(delta)
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING and _state != State.DONE \
@@ -267,85 +308,13 @@ func _on_health(health: Dictionary) -> void:
 
 ## Zone (Wand) und Schutzzeit-Leuchten anzeigen.
 func _update_zone_visual() -> void:
-	if _zone_wall == null:
-		return
-	var active := _state == State.FIGHT and _fight_time() >= ZONE_START - 5.0
-	_zone_wall.visible = active
-	if active:
-		var r := zone_radius()
-		_zone_wall.global_position = Vector3(_zone_center.x, 10.0, _zone_center.z)
-		_zone_wall.scale = Vector3(r, 1.0, r)
-		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 250.0)
-		_zone_mat.albedo_color = Color(1.0, 0.25, 0.15, 0.3 + 0.12 * pulse)
-	var own := _avatars.local_avatar
-	var outside := own != null and _own_alive() and _state == State.FIGHT \
-			and _fight_time() >= ZONE_START and _outside_zone(own.global_position)
-	_zone_tint.visible = outside
-	if outside:
-		_zone_tint.color = Color(1, 0.15, 0.1, 0.12 + 0.08 * sin(Time.get_ticks_msec() / 150.0))
-	var hp := float(_health.get(local_id(), MAX_HEALTH))
-	_health_bar.visible = _own_alive() and _state == State.FIGHT and (outside or hp < MAX_HEALTH)
-	_health_bar.value = hp
+	_effects_node.show_zone(_state == State.FIGHT and _fight_time() >= ZONE_START - 5.0, _zone_center, zone_radius())
 	# Schutzzeit: alle leuchten leicht bläulich
 	var protected := _state == State.FIGHT and _fight_time() < PROTECT_TIME
 	for id: int in _avatars.avatars:
 		var avatar: PlayerAvatar = _avatars.avatars[id]
 		if avatar.character:
 			avatar.character.set_glow(Color(0.4, 0.7, 1.0), 0.6 if protected and _alive.has(id) else 0.0)
-
-
-func _build_zone() -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 1.0
-	mesh.bottom_radius = 1.0
-	mesh.height = 20.0
-	mesh.radial_segments = 64
-	mesh.cap_top = false
-	mesh.cap_bottom = false
-	_zone_mat = StandardMaterial3D.new()
-	_zone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_zone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_zone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_zone_mat.albedo_color = Color(1.0, 0.3, 0.2, 0.2)
-	mesh.material = _zone_mat
-	_zone_wall = MeshInstance3D.new()
-	_zone_wall.mesh = mesh
-	_zone_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_zone_wall.position = Vector3(0, -50, 0) # erst unsichtbar, aber schon gerendert
-	add_child(_zone_wall)
-	_zone_tint = ColorRect.new()
-	_zone_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_zone_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_zone_tint.visible = false
-	_hud.add_child(_zone_tint)
-	_hud.move_child(_zone_tint, 0)
-	_health_bar = ProgressBar.new()
-	_health_bar.show_percentage = false
-	_health_bar.max_value = MAX_HEALTH
-	_health_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_health_bar.position = Vector2(-150, -110)
-	_health_bar.custom_minimum_size = Vector2(300, 14)
-	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(1.0, 0.3, 0.25)
-	fill.set_corner_radius_all(5)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0, 0, 0, 0.5)
-	back.set_corner_radius_all(5)
-	_health_bar.add_theme_stylebox_override("fill", fill)
-	_health_bar.add_theme_stylebox_override("background", back)
-	_health_bar.visible = false
-	_hud.add_child(_health_bar)
-
-
-## Bot: außerhalb der (bald) schrumpfenden Zone Richtung Mitte laufen.
-func _bot_brain(pos: Vector3) -> Vector2:
-	if _state != State.FIGHT or _fight_time() < ZONE_START - 5.0:
-		return Vector2.ZERO
-	var to := Vector2(_zone_center.x - pos.x, _zone_center.z - pos.z)
-	if to.length() < maxf(ZONE_MIN_RADIUS * 0.5, zone_radius() - 10.0):
-		return Vector2.ZERO
-	return to.normalized()
 
 
 # --- Gruppen (Spieler solo, Teams im Team-Modus) -----------------------------------
@@ -391,48 +360,50 @@ func _start_round() -> void:
 	rpc_clients(&"_rpc_prepare", data)
 
 
-## Startplätze: Teams beieinander, solo möglichst weit voneinander entfernt.
-## Ergebnis: Peer-ID -> [Position, Blickrichtung]
+## Startplätze: der Reihe nach immer der Punkt, der am weitesten von allen bisherigen weg ist. Im Team bekommt jedes
+## Team einen solchen Punkt und steht dort beieinander. Ergebnis: Peer-ID -> [Position, Blickrichtung]
 func _choose_spawns(ids: Array[int]) -> Dictionary:
 	var result := {}
-	if is_team_mode():
-		var start_angle := randf() * TAU
-		for t in teams.size():
-			var angle := start_angle + TAU * t / teams.size()
-			var center := Vector3(cos(angle), 0, sin(angle)) * TEAM_SPAWN_DISTANCE
-			var members: Array = teams[t].filter(func(id: int) -> bool: return ids.has(id))
-			for i in members.size():
-				var a := TAU * i / maxi(1, members.size())
-				var pos := Vector3.ZERO
-				# Schieben Hindernisse zwei auf denselben Fleck, weiter außen versuchen
-				for step in 8:
-					pos = _map.find_free(center + Vector3(cos(a), 0, sin(a)) * (TEAM_SPAWN_RADIUS + step))
-					if result.values().all(func(other: Array) -> bool: return pos.distance_to(other[0]) > 1.2):
-						break
-				result[members[i]] = [pos, atan2(pos.x, pos.z)]
+	if not is_team_mode():
+		var order := ids.duplicate()
+		order.shuffle()
+		var spots := _far_points(order.size())
+		for i in order.size():
+			var pos := _map.find_free(spots[i])
+			result[order[i]] = [pos, atan2(pos.x, pos.z)]
 		return result
-	# Solo: der Reihe nach den Startpunkt wählen, der am weitesten von allen bisherigen weg ist
-	var points := SniperMap.spawn_points(ids.size())
+	var centers := _far_points(teams.size())
+	for t in teams.size():
+		var members: Array = teams[t].filter(func(id: int) -> bool: return ids.has(id))
+		for i in members.size():
+			var a := TAU * i / maxi(1, members.size())
+			var pos := Vector3.ZERO
+			# Schieben Hindernisse zwei auf denselben Fleck, weiter außen versuchen
+			for step in 8:
+				pos = _map.find_free(centers[t] + Vector3(cos(a), 0, sin(a)) * (TEAM_SPAWN_RADIUS + step))
+				if result.values().all(func(other: Array) -> bool: return pos.distance_to(other[0]) > 1.2):
+					break
+			result[members[i]] = [pos, atan2(pos.x, pos.z)]
+	return result
+
+
+func _far_points(count: int) -> Array[Vector3]:
+	var points := SniperMap.spawn_points(count, _map.id)
 	points.shuffle()
-	var chosen: Array[Vector3] = []
-	var order := ids.duplicate()
-	order.shuffle()
-	for id in order:
+	var chosen: Array[Vector3] = [points.pop_back()]
+	while chosen.size() < count and not points.is_empty():
 		var best := points[0]
 		var best_distance := -1.0
 		for p in points:
-			if chosen.has(p):
-				continue
 			var nearest := INF
 			for c in chosen:
 				nearest = minf(nearest, p.distance_to(c))
 			if nearest > best_distance:
 				best_distance = nearest
 				best = p
+		points.erase(best)
 		chosen.append(best)
-		var pos := _map.find_free(best)
-		result[id] = [pos, atan2(pos.x, pos.z)]
-	return result
+	return chosen
 
 
 func _begin_fight() -> void:
@@ -541,15 +512,10 @@ func _finish_game() -> void:
 	else:
 		ranking = make_ranking(_points)
 	var best: Array = ranking[0] if not ranking.is_empty() else []
-	var names: Array = []
-	for id: int in best:
-		var n := _group_name(_group_of(id))
-		if not names.has(n):
-			names.append(n)
-	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
-	_on_game_over(text, best)
-	rpc_clients(&"_rpc_game_over", text, best)
-	finish(ranking)
+	_on_game_over(best)
+	rpc_clients(&"_rpc_game_over", best)
+	var points := int(_points.get(_group_of(best[0]), 0)) if not best.is_empty() else 0
+	_finale.play(ranking, "mit %d %s" % [points, "Punkt" if points == 1 else "Punkten"])
 
 
 # --- Ereignisse (Server ruft direkt auf, Clients per RPC) -----------------------------
@@ -587,8 +553,8 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array) -> void:
-	_on_game_over(text, winners)
+func _rpc_game_over(winners: Array) -> void:
+	_on_game_over(winners)
 
 
 func _on_prepare(data: Dictionary) -> void:
@@ -613,15 +579,22 @@ func _on_prepare(data: Dictionary) -> void:
 			_pitch = 0.0
 	_bolt.reset()
 	_scoped = false
-	_bot_timer = BotLevel.reaction(randf_range(2.0, 4.0))
+	if _bots:
+		_bots.reset()
+	if _effects_node:
+		_effects_node.stop_following()
+	_last_line.clear()
+	_watch_at = Vector3.INF
+	if _avatars.local_avatar:
+		_avatars.local_avatar.hide_model = true
 	_zone_center = data.get("zone", Vector3.ZERO)
 	_health.clear()
 	for id: int in spawn:
 		_health[id] = MAX_HEALTH
 	_time_left = ROUND_TIME
-	if _center_label:
-		_center_label.text = "Durchgang %d / %d" % [_round, DURCHGAENGE]
-		_update_scores(data.get("points", _points))
+	if _hud:
+		if _round > 1 or not _help.is_card_open() and not _help.is_goal_open(): # sonst steht dort noch das Ziel
+			_hud.center.say("Durchgang %d von %d" % [_round, DURCHGAENGE], _map_info["name"], PartyTheme.GOLD, PREP_TIME)
 
 
 func _on_fight() -> void:
@@ -630,18 +603,18 @@ func _on_fight() -> void:
 	var own := _avatars.local_avatar
 	if own and _alive.has(own.player_id):
 		own.controls_enabled = true
-	if _center_label:
-		_center_label.text = "Los!"
-		_after(1.0, func() -> void:
-			if _state == State.FIGHT and _center_label.text == "Los!":
-				_center_label.text = "")
+	if _hud and not _help.is_card_open() and not _help.is_goal_open():
+		_hud.center.say("Los!", "", PartyTheme.GOLD, 1.0)
 
 
-func _on_shot(shooter: int, origin: Vector3, end: Vector3, _victim: int) -> void:
+func _on_shot(shooter: int, origin: Vector3, end: Vector3, victim: int) -> void:
+	if victim >= 0:
+		_last_line = [shooter, origin, end]
 	if _camera == null or shooter == local_id():
 		return # den eigenen Schuss zeigt _show_own_shot schon beim Abdrücken
-	_spawn_tracer(origin, end)
-	_spawn_muzzle_flash(origin)
+	_effects_node.tracer(origin, end)
+	_effects_node.muzzle(origin)
+	_effects_node.impact(end, victim >= 0, origin.distance_to(end))
 	Sfx.play_at("kar98k_schuss", origin, 0.0, 25.0)
 	# Die anderen sieht man nach dem Schuss repetieren (das eigene Gewehr macht BoltAction)
 	if _held_rifles.has(shooter) and is_instance_valid(_held_rifles[shooter]):
@@ -652,33 +625,11 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3, _victim: int) -> void
 ## Knall und Rückstoß macht Kar98kView im selben Bild.
 func _show_own_shot(origin: Vector3, dir: Vector3) -> void:
 	var muzzle := _camera.global_transform * Vector3(0.2, -0.17, -0.95)
-	_spawn_tracer(muzzle, _shot_ray(local_id(), origin, dir).get("position", origin + dir * SHOT_RANGE))
-	_spawn_muzzle_flash(muzzle)
-
-
-## Kurzer Mündungsblitz: helle Kugel und ein Licht, das sofort wieder ausgeht.
-func _spawn_muzzle_flash(pos: Vector3) -> void:
-	var flash := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.08
-	sphere.height = 0.16
-	flash.mesh = sphere
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(4.0, 3.0, 1.4)
-	flash.material_override = mat
-	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.8, 0.45)
-	light.light_energy = 3.0
-	light.omni_range = 4.0
-	flash.add_child(light)
-	_effects.add_child(flash)
-	flash.global_position = pos
-	var tween := flash.create_tween()
-	tween.tween_property(light, "light_energy", 0.0, 0.08)
-	tween.parallel().tween_property(flash, "scale", Vector3.ONE * 0.2, 0.08)
-	tween.tween_callback(flash.queue_free)
+	var hit := _shot_ray(local_id(), origin, dir)
+	var end: Vector3 = hit.get("position", origin + dir * SHOT_RANGE)
+	_effects_node.tracer(muzzle, end)
+	_effects_node.muzzle(muzzle)
+	_effects_node.impact(end, not hit.is_empty() and hit["collider"].has_meta("player_id"), origin.distance_to(end))
 
 
 func _on_killed(victim: int, killer: int) -> void:
@@ -686,54 +637,83 @@ func _on_killed(victim: int, killer: int) -> void:
 	var avatar := _avatars.get_avatar(victim)
 	if avatar:
 		avatar.controls_enabled = false
+	if victim == local_id():
+		_scoped = false
+	# Entscheidet dieser Schuss den Durchgang, fliegt die Kamera mit; das Ziel fällt erst beim Einschlag
+	var decided: bool = killer >= 0 and _state == State.FIGHT and _alive_groups().size() <= 1 and not _last_line.is_empty() and _last_line[0] == killer
+	if decided and _effects_node and avatar:
+		avatar.forced_anim = "idle"
+		if avatar.is_local:
+			avatar.hide_model = false # man sieht sich selbst getroffen
+		_effects_node.follow_bullet(_last_line[1], _last_line[2], _show_death.bind(victim, killer))
+		_help.step("")
+	else:
+		_show_death(victim, killer)
+
+
+## Figur fällt um, Meldungen dazu. Bei der Kugelkamera erst beim Einschlag.
+func _show_death(victim: int, killer: int) -> void:
+	var avatar := _avatars.get_avatar(victim)
+	if avatar:
 		avatar.forced_anim = "fall"
 		var shooter: PlayerAvatar = _avatars.get_avatar(killer) if killer >= 0 else null
 		if DeathAnimation.play_avatar(avatar, false, shooter.global_position if shooter else Vector3.INF):
 			avatar.visible = false # die Leiche liegt an seiner Stelle
 		_after(0.8, func() -> void:
-			if is_instance_valid(avatar) and not _alive.has(victim):
-				avatar.visible = false)
-	if _feed == null:
+			var gone := _avatars.get_avatar(victim)
+			if gone and not _alive.has(victim):
+				gone.visible = false)
+	if _hud == null:
 		return
-	if killer >= 0:
-		_add_feed("%s  →  %s" % [get_player_name(killer), get_player_name(victim)])
-	else:
-		_add_feed("%s ist raus" % get_player_name(victim) + (" (Zone)" if _fight_time() >= ZONE_START else ""))
+	# Wer gegangen ist, war nicht in der Zone
+	var in_zone := killer < 0 and NetworkManager.players.has(victim)
+	_hud.feed.push(get_player_name(killer) if killer >= 0 else "", NetworkManager.get_player_color(killer) if killer >= 0 else Color.WHITE,
+			get_player_name(victim), NetworkManager.get_player_color(victim), in_zone)
+	var meters := roundi(_last_line[1].distance_to(_last_line[2])) if killer >= 0 and not _last_line.is_empty() else 0
 	if victim == local_id():
-		_scoped = false
-		_center_label.text = "Erwischt von %s!" % get_player_name(killer) if killer >= 0 \
-				else ("Erwischt von der Zone!" if _fight_time() >= ZONE_START else "")
-		_after(2.0, func() -> void:
-			if _center_label.text.begins_with("Erwischt"):
-				_center_label.text = "")
+		if killer >= 0:
+			_hud.center.say("Erwischt von %s" % get_player_name(killer), "aus %d m" % meters, Color(1.0, 0.5, 0.42), 2.2)
+		elif in_zone:
+			_hud.center.say("Die Zone hat dich erwischt", "", Color(1.0, 0.5, 0.42), 2.2)
 	elif killer == local_id():
-		_center_label.text = "Treffer! %s ist raus." % get_player_name(victim)
-		_after(1.5, func() -> void:
-			if _center_label.text.begins_with("Treffer"):
-				_center_label.text = "")
+		if not _effects_node.is_following(): # im Schlussbild sitzt das Fadenkreuz nicht auf dem Ziel
+			_hud.center.hit()
+		_klang.hit_bell()
+		_hud.center.say("Treffer auf %d m" % meters, "%s ist raus" % get_player_name(victim), PartyTheme.GOLD, 1.8)
 
 
 func _on_round_end(result: Dictionary) -> void:
 	_state = State.END
 	_scoped = false
-	for avatar: PlayerAvatar in _avatars.avatars.values():
-		avatar.controls_enabled = false
 	_points = result["points"]
 	var winners: Array = result["winners"]
+	for avatar: PlayerAvatar in _avatars.avatars.values():
+		avatar.controls_enabled = false
 	for id in _alive:
 		var avatar := _avatars.get_avatar(id)
 		if avatar and winners.has(_group_of(id)):
 			avatar.forced_anim = "cheer"
-	if _center_label == null:
+	var tint := Color.GRAY
+	if winners.size() == 1:
+		tint = Teams.team_color(winners[0]) if is_team_mode() else NetworkManager.get_player_color(winners[0])
+	_round_colors.append(tint)
+	if _hud == null:
 		return
-	var names: Array = winners.map(func(g: int) -> String: return _group_name(g))
-	if names.is_empty():
-		_center_label.text = "Durchgang %d: niemand übrig" % result["round"]
-	elif names.size() == 1:
-		_center_label.text = "%s gewinnt Durchgang %d!" % [names[0], result["round"]]
-	else:
-		_center_label.text = "Zeit um! Unentschieden zwischen %s" % ", ".join(names)
-	_update_scores(result["points"], result["gained"])
+	_help.step("")
+	_hud.show_points(result["points"], result["gained"])
+	# Der Jubel wartet, bis die Kugelkamera angekommen ist
+	_after(1.3 if _effects_node.is_following() else 0.0, func() -> void:
+		if _state != State.END:
+			return
+		var names: Array = winners.map(func(g: int) -> String: return _group_name(g))
+		if names.size() == 1:
+			Sfx.play("jubel", -9.0, 0.03, self)
+			_hud.center.say("%s gewinnt" % names[0], "Durchgang %d von %d" % [result["round"], DURCHGAENGE], tint.lightened(0.35), END_TIME)
+		elif names.is_empty():
+			_hud.center.say("Niemand übrig", "Durchgang %d von %d" % [result["round"], DURCHGAENGE], Color.WHITE, END_TIME)
+		else:
+			_hud.center.say("Zeit um!", "Unentschieden zwischen %s" % (", ".join(names) if names.size() <= 3 else "%d %s" % [names.size(), "Teams" if is_team_mode() else "Spielern"]),
+					Color.WHITE, END_TIME))
 
 
 func _on_player_left(id: int) -> void:
@@ -742,15 +722,20 @@ func _on_player_left(id: int) -> void:
 	_hitboxes.erase(id)
 
 
-func _on_game_over(text: String, winners: Array) -> void:
+func _on_game_over(winners: Array) -> void:
 	_state = State.DONE
 	_scoped = false
+	if _effects_node:
+		_effects_node.stop_following()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 		avatar.visible = true
 		avatar.forced_anim = "cheer" if winners.has(avatar.player_id) else "idle"
-	if _center_label:
-		_center_label.text = text
+	_help.clear()
+	if _hud:
+		_hud.center.hush()
+	if _bots:
+		NetworkManager.log_info("Scharfschützen: Bot %s" % _bots.stats)
 
 
 # --- Lokal: Kamera, Waffe, Eingabe -------------------------------------------------
@@ -792,18 +777,34 @@ func _local_tick(delta: float) -> void:
 		_scoped = can_aim and Input.is_action_pressed("aim")
 		if _scoped and not was_scoped:
 			Sfx.play("zoom", -12.0)
-	_bot_tick(delta)
 	var own := _avatars.local_avatar
+	if _bots and own and _state == State.FIGHT and _own_alive():
+		_bots.tick(own, delta)
 	if own:
+		own.accel_factor = ICE_GRIP if _on_ice(own.global_position) else 1.0
 		own.camera_yaw = _yaw
 		own.speed_factor = SCOPED_SPEED if _scoped else 1.0
 	_update_camera(delta)
 	_update_viewmodel(delta)
-	_update_hud()
+	_hud.refresh(_camera)
+	_update_hint()
 	_update_zone_visual()
 
 
+func _on_ice(pos: Vector3) -> bool:
+	if _map.id != "bergdorf" or pos.y > 0.3:
+		return false
+	var plan: GDScript = _map_info["plan"]
+	return ((Vector2(pos.x, pos.z) - Vector2(plan.POND.x, plan.POND.z)) / plan.POND_RADII).length() < 1.0
+
+
 func _update_camera(delta: float) -> void:
+	if _state == State.DONE:
+		return # das Schlussbild hat seine eigene Kamera
+	if _effects_node and _effects_node.is_following():
+		_camera.global_transform = _effects_node.bullet_view(delta)
+		_camera.fov = 58.0
+		return
 	if _own_alive():
 		var own := _avatars.local_avatar
 		var eye_target := EYE_HEIGHT_CROUCH if own.crouching else EYE_HEIGHT
@@ -831,11 +832,25 @@ func _update_camera(delta: float) -> void:
 		var target := _avatars.get_avatar(candidates[posmod(_spectate_index, candidates.size())])
 		show_spectating(candidates[posmod(_spectate_index, candidates.size())])
 		if target:
-			var back := Vector3(sin(target.facing), 0, cos(target.facing))
-			_camera.global_position = target.global_position + Vector3.UP * 2.6 + back * 3.0
-			_camera.rotation = Vector3(-0.25, target.facing, 0)
+			_watch(target, delta)
 	var target_fov := FOV_SCOPE if _scoped_view() else FOV_NORMAL
 	_camera.fov = lerpf(_camera.fov, target_fov, 1.0 - exp(-20.0 * delta)) if delta > 0.0 else target_fov
+
+
+## Über die Schulter eines anderen: folgt weich und bleibt vor Wänden stehen.
+func _watch(target: PlayerAvatar, delta: float) -> void:
+	var head := target.global_position + Vector3.UP * 2.0
+	var goal := head + Vector3(sin(target.facing), 0, cos(target.facing)) * 3.2 + Vector3.UP * 0.6
+	var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(head, goal, Bau.LEVEL))
+	if not wall.is_empty():
+		goal = head.lerp(wall["position"], 0.85)
+	var k := 1.0 - exp(-8.0 * delta)
+	if _watch_at == Vector3.INF or _watch_at.distance_to(goal) > 12.0: # anderes Ziel: springen statt quer über die Karte
+		k = 1.0
+		_watch_at = goal
+	_watch_at = _watch_at.lerp(goal, k)
+	_camera.global_position = _watch_at
+	_camera.rotation = Vector3(lerpf(_camera.rotation.x, -0.2, k), lerp_angle(_camera.rotation.y, target.facing, k), 0)
 
 
 ## Schießen, wenn eine Patrone im Lauf ist und die Kammer zu (sonst passiert nichts; ein leeres
@@ -857,46 +872,6 @@ func _try_shoot() -> void:
 func _start_reload() -> void:
 	if _own_alive() and _bolt.start_reload():
 		_scoped = false
-
-
-## Nur Testbots (--bot): zielt ab und zu auf den nächsten Gegner mit freier Sichtlinie und schießt.
-## Reaktionszeit und Zielfehler hängen von --bot-staerke ab. Wer hinter einer Wand steht, wird
-## nicht anvisiert (der Bot wartet kurz und sucht dann neu).
-func _bot_tick(delta: float) -> void:
-	var own := _avatars.local_avatar
-	if own == null or not own.bot or _state != State.FIGHT or not _own_alive():
-		return
-	_bot_timer -= delta
-	if _bot_timer > 0.0:
-		return
-	_bot_timer = BotLevel.reaction(randf_range(2.0, 4.0))
-	var eye := own.global_position + Vector3.UP * EYE_HEIGHT
-	var best: PlayerAvatar = null
-	for id in _alive:
-		if id == own.player_id or (is_team_mode() and get_team_of(id) == get_team_of(own.player_id)):
-			continue
-		var other := _avatars.get_avatar(id)
-		if other == null or not _bot_can_see(eye, other.global_position + Vector3.UP * 1.1):
-			continue
-		if best == null or other.global_position.distance_to(own.global_position) \
-				< best.global_position.distance_to(own.global_position):
-			best = other
-	if best == null:
-		_bot_timer = 0.5 # niemand zu sehen: bald neu schauen
-		return
-	var to := best.global_position + Vector3.UP * 1.1 - eye
-	_yaw = atan2(-to.x, -to.z) + randf_range(-1.0, 1.0) * BotLevel.aim_error(0.015)
-	_pitch = atan2(to.y, Vector2(to.x, to.z).length()) + randf_range(-1.0, 1.0) * BotLevel.aim_error(0.004)
-	_scoped = true
-	_update_camera(0.0)
-	_try_shoot()
-	_scoped = false
-
-
-## Freie Sichtlinie (nur Level, keine Figuren) vom Auge zum Ziel?
-func _bot_can_see(from: Vector3, to: Vector3) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
-	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 # --- Darstellung -------------------------------------------------------------------
@@ -969,7 +944,7 @@ func _scoped_view() -> bool:
 ## Gewehr bewegen: Repetieren, Laden, Rückstoß, Anschlag, Wackeln beim Laufen.
 func _update_viewmodel(delta: float) -> void:
 	var own := _avatars.local_avatar
-	_viewmodel.visible = _own_alive() and not _scoped_view()
+	_viewmodel.visible = _own_alive() and not _scoped_view() and _state != State.DONE and not _effects_node.is_following()
 	if own == null:
 		return
 	var speed := Vector2(own.velocity.x, own.velocity.z).length() if own.is_on_floor() else 0.0
@@ -977,159 +952,25 @@ func _update_viewmodel(delta: float) -> void:
 	_camera.rotation += Vector3(_viewmodel.camera_kick, 0, _viewmodel.camera_roll)
 
 
-## Leuchtspur eines Schusses, verblasst schnell.
-func _spawn_tracer(from: Vector3, to: Vector3) -> void:
-	var length := from.distance_to(to)
-	if length < 0.1:
-		return
-	var tracer := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.04, 0.04, length)
-	tracer.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	# Heller als 1: das Glow der Umgebung lässt die Spur leuchten
-	mat.albedo_color = Color(2.6, 2.2, 1.1, 0.9)
-	tracer.material_override = mat
-	_effects.add_child(tracer)
-	tracer.global_position = (from + to) / 2.0
-	tracer.look_at_from_position(tracer.global_position, to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
-	var spark := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.12
-	sphere.height = 0.24
-	spark.mesh = sphere
-	spark.material_override = mat
-	_effects.add_child(spark)
-	spark.global_position = to
-	var tween := create_tween().set_parallel()
-	tween.tween_property(mat, "albedo_color:a", 0.0, 0.5)
-	tween.chain().tween_callback(tracer.queue_free)
-	tween.tween_callback(spark.queue_free)
-
-
-func _build_hud() -> void:
-	_scope = ScopeOverlay.new()
-	_scope.post_reticle = true
-	_scope.visible = false
-	_hud.add_child(_scope)
-
-	_crosshair = _make_label(28, Color.WHITE)
-	_crosshair.text = "+"
-	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_crosshair.position = Vector2(-20, -21)
-	_crosshair.custom_minimum_size = Vector2(40, 40)
-	_hud.add_child(_crosshair)
-
-	_status_label = _make_label(24, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-300, 12)
-	_status_label.custom_minimum_size = Vector2(600, 0)
-	_hud.add_child(_status_label)
-
-	_center_label = _make_label(40, Color(1, 0.85, 0.35))
-	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_center_label.position = Vector2(-450, -150)
-	_center_label.custom_minimum_size = Vector2(900, 0)
-	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hud.add_child(_center_label)
-
-	_ammo_label = _make_label(30, Color.WHITE)
-	_ammo_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_ammo_label.position = Vector2(-340, -70)
-	_ammo_label.custom_minimum_size = Vector2(320, 0)
-	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_ammo_label)
-
-	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9))
-	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.position = Vector2(-450, -40)
-	_hint_label.custom_minimum_size = Vector2(900, 0)
-	_hud.add_child(_hint_label)
-
-	_score_label = _make_label(20, Color(1, 0.92, 0.7))
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_score_label.position = Vector2(-316, 12)
-	_score_label.custom_minimum_size = Vector2(300, 0)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_score_label)
-
-	_feed = VBoxContainer.new()
-	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 48)
-	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud.add_child(_feed)
-	_update_scores(_points)
-
-
-func _update_hud() -> void:
-	var scoped_view := _scoped_view()
-	_scope.visible = scoped_view
-	_scope.offset = _viewmodel.scope_offset(_scope.size.y)
-	_crosshair.visible = not scoped_view and _own_alive() and _state == State.FIGHT
-	_status_label.text = "Durchgang %d / %d   ·   %d s   ·   %d übrig" % [
-			maxi(1, _round), DURCHGAENGE, ceili(_time_left), _alive.size()]
-	if not _own_alive():
-		_ammo_label.text = ""
-		if _avatars.local_avatar and _state == State.FIGHT:
-			_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
-		elif _avatars.local_avatar == null:
-			_hint_label.text = "Du schaust zu."
-		else:
-			_hint_label.text = ""
-		return
-	var rounds := _bolt.rounds()
-	var bullets := "▮".repeat(rounds) + "▯".repeat(MAG_SIZE - rounds)
-	_ammo_label.text = "Lädt nach …  " + bullets if _bolt.is_loading() else bullets
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		_hint_label.text = "Klicken, um zu spielen"
-	elif _bolt.is_loading() and _bolt.mag > 0:
-		_hint_label.text = Keybinds.fill("Patronen einzeln laden  ·  {primary} oder {aim}: abbrechen")
+## Hinweiszeile unten: nur was jetzt gerade zählt.
+func _update_hint() -> void:
+	var text := ""
+	if _effects_node.is_following() or _state == State.END or _state == State.DONE:
+		text = ""
+	elif _avatars.local_avatar == null:
+		text = "Du schaust zu"
+	elif not _own_alive():
+		text = "Du bist raus. {spectate_prev} / {spectate_next}: anderen zusehen" if _state == State.FIGHT else ""
+	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _avatars.local_avatar.bot:
+		text = "Klicken, um zu spielen"
 	elif _state == State.PREP:
-		_hint_label.text = Keybinds.fill("{primary} schießen (danach repetieren)  ·  {aim} (halten) Zielfernrohr  ·  {reload} nachladen")
-	elif _state == State.FIGHT and _fight_time() < PROTECT_TIME:
-		_hint_label.text = "Schutzzeit: noch %d s – Treffer zählen nicht" % ceili(PROTECT_TIME - _fight_time())
-	elif _state == State.FIGHT and _fight_time() >= ZONE_START and _avatars.local_avatar \
-			and _outside_zone(_avatars.local_avatar.global_position):
-		_hint_label.text = "Außerhalb der Zone! Lauf zurück in den Kreis"
-	elif _state == State.FIGHT and _fight_time() >= ZONE_START - 5.0 and _fight_time() < ZONE_START:
-		_hint_label.text = "Die Zone schrumpft gleich!"
-	else:
-		_hint_label.text = ""
-
-
-func _update_scores(points: Dictionary, gained: Dictionary = {}) -> void:
-	if _score_label == null:
-		return
-	var groups := _groups()
-	groups.sort_custom(func(a: int, b: int) -> bool: return int(points.get(a, 0)) > int(points.get(b, 0)))
-	var lines: Array[String] = ["Punkte"]
-	for group: int in groups:
-		var line := "%s  %d" % [_group_name(group), int(points.get(group, 0))]
-		if gained.has(group):
-			line += "  (+%d)" % int(gained[group])
-		lines.append(line)
-	_score_label.text = "\n".join(lines)
-
-
-func _add_feed(text: String) -> void:
-	var label := _make_label(20, Color.WHITE)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	label.text = text
-	_feed.add_child(label)
-	var tween := label.create_tween()
-	tween.tween_interval(4.0)
-	tween.tween_property(label, "modulate:a", 0.0, 1.0)
-	tween.tween_callback(label.queue_free)
-
-
-func _make_label(font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_constant_override("outline_size", 6)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return label
+		text = "{primary} schießen · {aim} halten: Zielfernrohr · {crouch} ducken"
+	elif _state != State.FIGHT:
+		text = ""
+	elif _fight_time() < PROTECT_TIME:
+		text = "Schutzzeit: noch %d s zählt kein Treffer" % ceili(PROTECT_TIME - _fight_time())
+	elif _fight_time() >= ZONE_START and _outside_zone(_avatars.local_avatar.global_position):
+		text = "Außerhalb der Zone! Lauf dem Pfeil nach"
+	elif _bolt.is_loading() and _bolt.mag > 0:
+		text = "{primary} oder {aim}: Laden abbrechen"
+	_help.step(text)
