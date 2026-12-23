@@ -5,7 +5,7 @@
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
 sky_top_color = Color(0.36, 0.52, 0.8, 1)
-sky_horizon_color = Color(0.82, 0.78, 0.72, 1)
+sky_horizon_color = Color(0.98, 0.76, 0.6, 1)
 ground_bottom_color = Color(0.3, 0.36, 0.26, 1)
 ground_horizon_color = Color(0.82, 0.78, 0.72, 1)
 
@@ -18,8 +18,8 @@ sky = SubResource("Sky")
 ambient_light_source = 2
 ambient_light_color = Color(0.6, 0.6, 0.65, 1)
 fog_enabled = true
-fog_light_color = Color(0.8, 0.78, 0.74, 1)
-fog_density = 0.003
+fog_light_color = Color(0.9, 0.7, 0.62, 1)
+fog_density = 0.0022
 fog_sky_affect = 0.0
 
 [node name="KaijuAlarm" type="Node3D"]
@@ -30,8 +30,8 @@ environment = SubResource("Env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 40, 0)
-light_color = Color(1, 0.93, 0.82, 1)
-light_energy = 1.0
+light_color = Color(1, 0.86, 0.68, 1)
+light_energy = 1.15
 shadow_enabled = true
 directional_shadow_max_distance = 160.0
 

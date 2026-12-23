@@ -574,6 +574,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Saat und schickt sie mit dem Rundenzustand an alle, also fährt jeder dieselbe Strecke.
   Zum Testen: `--course 0..3`. Optik je Thema in `THEMES` (Farben, Hindernisnamen, Himmel,
   Nebel, Hanghöhe); Neue Strecke = Eintrag in `LAYOUTS` (Stützpunkte, die ersten ~70 m gerade).
+- **Aussehen:** `renn_kulisse.gd` stellt Zuschauer, Wimpel und Kurventafeln an die Bande, vier Bögen über die Strecke (nie im Sprungbereich einer Schanze),
+  Tribünen ans Ziel und je Thema sechs Schauplätze daneben (Bauernhof, Skidorf, Baumhäuser, Goldgräberstadt). Nur Bild, alles außerhalb der Bande,
+  weit Entferntes wird ausgeblendet. Karosserien (`kisten_look.gd`): Holzkiste, Badewanne, Rennfass, Schuh, der Reihe nach verteilt.
 - **Niemand fällt heraus:** `Track.clamp_to_track` hält jede Kiste seitlich in der Bande und
   längs zwischen den Querbanden an Anfang und Ende (auch rückwärts, in der Luft, bei jedem
   Tempo); eine Kiste weit neben der Strecke oder mit kaputten Werten (NaN) kommt sofort an die
@@ -1915,15 +1918,18 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 ## Kaiju-Alarm
 
 - Nur solo, 2 bis 12 Spieler (`minigames/kaiju_alarm/`): **einer gegen alle.** Ein Spieler ist das
-  Monster, seine Figur ist 14-mal so groß (rund 28 m) und trägt Rückenstacheln, Schwanz, Krallen und
-  glühende Augen. Alle anderen sind die Armee. Wer das Monster ist, entscheidet die Rundensaat
+  Monster, seine Figur ist 14-mal so groß (rund 28 m) und trägt Korallen, Schwanzflosse, Klauen und
+  eine Laterne an der Stirn (`riesen.gd`). Alle anderen sind die Armee. Wer das Monster ist, entscheidet die Rundensaat
   (`GameManager.round_seed`), deshalb weiß es jeder Rechner schon in `setup()`.
 - **Stadt** (`kaiju_rules.gd`, auf jedem Rechner aus derselben Saat): 5×5 Blöcke mit je bis zu vier
   Häusern (6 bis 26 m hoch, in der Mitte höher), Straßen dazwischen, in der Mitte ein Platz mit
   Brunnen. Lebenspunkte je Haus 40 + 5 je Meter Höhe. Häuser haben einen Kollisionskasten auf Ebene 3
   (Wert 4): Soldaten und Panzer laufen dagegen, Monster und Mecha laufen hindurch. Ein Haus mit 0
   Lebenspunkten versinkt mit Staubwolke, Trümmer bleiben liegen und halten nicht mehr auf.
-- **Monster:** Linksklick Prankenhieb (15 m, 60° zu jeder Seite, 1 s), Rechtsklick Atomstrahl (80 m, quer
+- **Aussehen:** `hafenstadt.gd` baut Häuser (fünf Stile, Läden, Dachgärten, Leuchtreklamen), Straßen, Parks, Basis, Flugfeld, Hafen und Berge;
+  jedes Haus bleibt im Grundriss seines Kollisionskastens, Autos, Bäume und Laternen sind nur Bild. Fenster sind einfache Flächen, weil es Tausende
+  sind. `riesen.gd` enthält den Baustellen-Mecha (Helm, Baggerschaufel, Abrissbirne; Knoten LegL/R, ArmL/R) und das Tiefseeungetüm.
+- **Monster:** Linksklick Prankenhieb (15 m, 60° zu jeder Seite, 1 s), Rechtsklick Laternenstrahl (80 m, quer
   durch alles bis zum Boden, 12 s), Leertaste Stampfen (Fußsoldaten bis 10 m, Fahrzeuge und Häuser bis
   16 m, 6 s). Durchs Haus laufen zerstört es langsam (12 je Sekunde). Lebenspunkte 400 + 300 je Soldat.
 - **Armee:** Soldaten schießen mit dem Gewehr (4 Schaden, 0,4 s, 70 m; Häuser halten Schüsse auf).
@@ -2442,6 +2448,9 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 Prügelspiel von der Seite (Kennung `mongo_fighters`, `minigames/mongo_fighters/`), nur solo, 2–12 Spieler,
 immer **1 gegen 1 im K.-o.-Turnier**.
 
+- **Arenen** (`arena.gd`, nur Bild): sechs Schauplätze, einer je Arena-Nummer (Tempel, Hafen bei Nacht, Bambusgarten, Rummelplatz, Dampfwerk,
+  Bergkloster) mit eigenem Licht (`LIGHTS`), Farben (`THEMES`) und gemaltem Himmel (`himmel.gdshader`). Gezeichnet wird nur die gezeigte
+  Arena (`set_shown`). Das Publikum jubelt bei Treffern und beim K.O.
 - **Ablauf:** Heldenauswahl (12 s, endet früher, wenn alle bestätigt haben; wer nicht bestätigt, kämpft
   mit dem zuletzt markierten Helden), dann je Turnierrunde
   Ansage (3 s), Kampf, Ergebnis (4 s). **Alle Kämpfe einer Runde laufen gleichzeitig** in eigenen

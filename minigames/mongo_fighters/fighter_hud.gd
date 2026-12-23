@@ -2,12 +2,13 @@ extends CanvasLayer
 ## Anzeige von Mongo Fighters: Lebensbalken beider Kämpfer der gezeigten Arena, Zeit, Runde,
 ## große Ansagen, Turnierübersicht, Tastenhinweis und die Heldenauswahl.
 
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const FighterHero := preload("res://minigames/mongo_fighters/fighter_hero.gd")
 
 signal hero_clicked(index: int)
 
 const BAR_WIDTH := 460.0
-const BAR_HEIGHT := 26.0
+const BAR_HEIGHT := 28.0
 
 var _names: Array[Label] = []
 var _heroes: Array[Label] = []
@@ -17,6 +18,7 @@ var _hp_values: Array[Label] = []
 var _bars: Array[Control] = []
 var _shown: Array[float] = [1.0, 1.0] # Anteil im Balken
 var _trail: Array[float] = [1.0, 1.0] # verzögerter Schadensbalken
+var _clock_plate: Panel
 var _timer: Label
 var _round: Label
 var _message: Label
@@ -37,22 +39,31 @@ func _ready() -> void:
 	layer = 5
 	for side in 2:
 		_build_bar(side)
+	# Schild hinter Zeit und Runde
+	_clock_plate = Panel.new()
+	_clock_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clock_plate.add_theme_stylebox_override("panel", HudKit.Draw.panel(PartyTheme.GOLD.darkened(0.2)))
+	add_child(_clock_plate)
+	_anchor(_clock_plate, 0.5, 0.0, -112, 34, 224, 94)
 	_timer = _label(44, HORIZONTAL_ALIGNMENT_CENTER)
+	PartyTheme.make_title(_timer, 44, Color.WHITE)
 	_anchor(_timer, 0.5, 0.0, -80, 40, 160, 56)
-	_round = _label(18, HORIZONTAL_ALIGNMENT_CENTER)
+	_round = _label(16, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_round, 0.5, 0.0, -150, 96, 300, 26)
 	_message = _label(72, HORIZONTAL_ALIGNMENT_CENTER)
+	PartyTheme.make_title(_message, 76)
 	_anchor(_message, 0.5, 0.5, -600, -150, 1200, 96)
 	_sub = _label(28, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_sub, 0.5, 0.5, -600, -50, 1200, 40)
 	_bracket = _label(15, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_bracket, 1.0, 0.0, -400, 156, 380, 300)
-	_bracket.modulate = Color(1, 1, 1, 0.85)
+	_anchor(_bracket, 1.0, 0.0, -30, 142, 0, 0)
+	_bracket.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.75), Color(PartyTheme.VIOLET, 0.5), 2, 10, 10.0, 5.0))
 	_hint = _label(16, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_hint, 0.5, 1.0, -620, -58, 1240, 50)
 	_hint.modulate = Color(1, 1, 1, 0.8)
 	_special = _label(20, HORIZONTAL_ALIGNMENT_LEFT)
-	_anchor(_special, 0.0, 1.0, 30, -100, 360, 30)
+	_special.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.85), PartyTheme.VIOLET, 2, 10, 12.0, 3.0))
+	_anchor(_special, 0.0, 1.0, 30, -76, 40, 36)
 	_build_select()
 
 
@@ -85,14 +96,16 @@ func _build_bar(side: int) -> void:
 	var align := HORIZONTAL_ALIGNMENT_LEFT if side == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 	var name_label := _label(24, align)
 	_anchor(name_label, ax, 0.0, x, 40, BAR_WIDTH, 32)
+	PartyTheme.make_title(name_label, 24)
 	_names.append(name_label)
 	var bar := Control.new()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bar)
 	_anchor(bar, ax, 0.0, x, 76, BAR_WIDTH, BAR_HEIGHT)
-	var back := ColorRect.new()
-	back.color = Color(0.05, 0.05, 0.08, 0.85)
-	back.size = Vector2(BAR_WIDTH, BAR_HEIGHT)
+	var back := Panel.new()
+	back.add_theme_stylebox_override("panel", HudKit.Draw.panel())
+	back.position = Vector2(-5, -5)
+	back.size = Vector2(BAR_WIDTH + 10.0, BAR_HEIGHT + 10.0)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(back)
 	var trail := ColorRect.new()
@@ -102,6 +115,13 @@ func _build_bar(side: int) -> void:
 	var fill := ColorRect.new()
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(fill)
+	var shine := ColorRect.new() # heller Streifen oben auf dem Balken
+	shine.color = Color(1, 1, 1, 0.25)
+	shine.size = Vector2(BAR_WIDTH, 7)
+	shine.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	shine.offset_bottom = 7
+	shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fill.add_child(shine)
 	_bars.append(bar)
 	_trails.append(trail)
 	_fills.append(fill)
@@ -158,12 +178,15 @@ func reset_bars() -> void:
 
 
 func set_timer(text: String) -> void:
+	_clock_plate.visible = text != ""
 	_timer.text = text
 
 
 ## Beim Zuschauen steht oben „Du schaust zu“ (core/spectate_banner.gd): Zeit und Runde rücken darunter.
 func set_spectating(value: bool) -> void:
 	var y := 104.0 if value else 40.0
+	_clock_plate.offset_top = y - 6.0
+	_clock_plate.offset_bottom = y + 88.0
 	_timer.offset_top = y
 	_timer.offset_bottom = y + 56.0
 	_round.offset_top = y + 56.0
@@ -182,7 +205,11 @@ func message(text: String, sub := "", seconds := 2.0) -> void:
 
 
 func set_bracket(text: String) -> void:
-	_bracket.text = text
+	_bracket.visible = text != ""
+	if _bracket.text != text:
+		_bracket.text = text
+		var need := _bracket.get_minimum_size()
+		_anchor(_bracket, 1.0, 0.0, -30.0 - need.x, 142, need.x, need.y)
 
 
 func set_hint(text: String, big: bool = false) -> void:
@@ -192,6 +219,7 @@ func set_hint(text: String, big: bool = false) -> void:
 
 
 func set_special(text: String) -> void:
+	_special.visible = text != ""
 	_special.text = text
 
 
@@ -205,9 +233,7 @@ func _build_select() -> void:
 	add_child(_select)
 	_select_title = Label.new()
 	_select_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_select_title.add_theme_font_size_override("font_size", 40)
-	_select_title.add_theme_color_override("font_outline_color", Color.BLACK)
-	_select_title.add_theme_constant_override("outline_size", 10)
+	PartyTheme.make_title(_select_title, 42)
 	_select.add_child(_select_title)
 	_anchor(_select_title, 0.5, 0.0, -600, 34, 1200, 56)
 	_select_info = Label.new()
@@ -244,7 +270,7 @@ func build_cards(heroes: Array) -> void:
 		box.add_theme_constant_override("separation", 3)
 		card.add_child(box)
 		var title := _card_label(box, hero.title, 26, hero.accent.lightened(0.3))
-		title.uppercase = true
+		PartyTheme.make_title(title, 24, hero.accent.lightened(0.3))
 		_card_label(box, hero.role, 15, Color(0.85, 0.85, 0.85))
 		var desc := _card_label(box, hero.description, 13, Color.WHITE)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -286,10 +312,10 @@ func show_select(heroes: Array, selected: int, locked: bool, title: String, info
 	for i in _cards.size():
 		var hero: FighterHero = heroes[i]
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.06, 0.06, 0.1, 0.88) if i != selected else Color(hero.accent.darkened(0.6), 0.92)
-		style.border_color = hero.accent if i == selected else Color(0.3, 0.3, 0.35)
+		style.bg_color = Color(PartyTheme.NIGHT, 0.92) if i != selected else Color(hero.accent.darkened(0.6), 0.92)
+		style.border_color = hero.accent if i == selected else Color(PartyTheme.VIOLET, 0.55)
 		style.set_border_width_all(5 if i == selected else 2)
-		style.set_corner_radius_all(10)
+		style.set_corner_radius_all(14)
 		style.content_margin_left = 12
 		style.content_margin_right = 12
 		style.content_margin_top = 10
