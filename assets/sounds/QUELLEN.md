@@ -33,3 +33,4 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 | `haufen` (Emote „Haufen“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): knatterndes Pupsen aus einem gefilterten Impulszug, dann ein weiches „Plopp“; eigene Synthese, keine fremde Aufnahme |
 | `feuerzeug` (Emote „Rauchen“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): Reibrad mit Funken-Knacksern, dann ein weiches „Wuff“ und leises Gasrauschen; eigene Synthese, keine fremde Aufnahme, nichts heruntergeladen |
 | `tanzbeat` (Emote „Tanzen“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): Bassdrum, Klatschen, Hi-Hat und ein Rauschen zur Drehung; nur Rhythmus, eigene Synthese, keine fremde Aufnahme und keine fremde Melodie |
+| `tropfen` (Emote „Weinen“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): ein kurzes, ansteigendes „Plipp“ und ein leiseres dahinter; eigene Synthese, keine fremde Aufnahme |

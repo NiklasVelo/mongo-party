@@ -943,6 +943,20 @@ def tanzbeat():
     return buf
 
 
+def tropfen():
+    """Eine Träne tropft in die Pfütze (Emote „Weinen“): kurzes, nach oben rutschendes „Plipp“, dahinter ein leiseres zweites."""
+    buf = silence(0.3)
+    for at, low, high, amp in ((0.0, 620, 1500, 1.0), (0.09, 900, 1900, 0.35)):
+        phase = 0.0
+        drop = []
+        for i in range(int(R * 0.12)):
+            t = i / R
+            phase += 2 * math.pi * (low + (high - low) * min(1.0, t / 0.05) ** 2) / R
+            drop.append(math.sin(phase) * min(1.0, t / 0.002) * math.exp(-t / 0.022))
+        mix(buf, at, drop, amp)
+    return buf
+
+
 SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
@@ -950,8 +964,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 

@@ -29,6 +29,7 @@ func _ready() -> void:
 	for anim: String in ["idle", "sit", "run", "crouch", "crawl"]:
 		_test_places(anim)
 	_test_pee()
+	_test_tears()
 	await _test_sitting()
 	await _test_piano_sitting()
 	_test_juggle()
@@ -138,6 +139,36 @@ func _test_pee() -> void:
 	figure.free()
 
 
+## Tränen nach Zeitplan: erst Tropfen, dann zwei Bögen nach außen, Pfütze an den Füßen und nur im Stehen.
+func _test_tears() -> void:
+	for anim: String in ["idle", "sit", "run"]:
+		var figure := _figure(anim)
+		var effect := _play(figure, "weinen")
+		var puddle: CPUParticles3D = effect.get_child(0)
+		var wet := false
+		var t := 0.0
+		while figure.is_emoting() and t < 4.3:
+			_step(figure)
+			t += STEP
+			if absf(t - EmoteEffect.TEARS_FROM) > 0.05 and absf(t - EmoteEffect.TEARS_TO) > 0.05:
+				_check(effect.emitting == (t > EmoteEffect.TEARS_FROM and t < EmoteEffect.TEARS_TO), "Tränen (%s) falsch bei %.2f s" % [anim, t])
+			wet = wet or puddle.emitting
+			_check(figure.to_local(puddle.global_position).length() < 0.03, "Pfütze nicht an den Füßen (%s)" % anim)
+			if t > EmoteEffect.TEARS_WAIL + 0.05:
+				_check(effect.emission_normals[0].x < -0.2 and effect.emission_normals[1].x > 0.2 and effect.emission_normals[0].y > 0.5
+						and effect.initial_velocity_min > 2.0, "keine zwei Bögen")
+		_check(wet == (anim == "idle"), "Pfütze im falschen Moment (%s)" % anim)
+		figure.play_emote(EmoteRegistry.get_emote("weinen"))
+		effect = figure._emote_effect
+		effect.set_process(false)
+		for i in 60:
+			_step(figure)
+		figure.stop_emote()
+		effect._process(STEP)
+		_check(not effect.emitting and not (effect.get_child(0) as CPUParticles3D).emitting, "Tränen trotz Abbruch")
+		figure.free()
+
+
 func _test_sitting() -> void:
 	var figure := _figure("sit")
 	var effect := _play(figure, "pissen")
@@ -232,8 +263,10 @@ func _test_tag(emote: Emote, anim: String) -> void:
 		last = at
 		if figure._emote_label:
 			_check(figure._emote_label.position.distance_to(at) < 0.001, "%s: Ruf und Name getrennt" % emote.id)
-		if emote.id == "umfallen" and anim == "idle" and absf(i * STEP - 1.8) < 0.02:
-			_check(at.z > 0.5, "umfallen: Ruf nicht über der Körpermitte (%.2f)" % at.z)
+		if emote.id == "umfallen" and anim == "idle" and absf(i * STEP - 2.4) < 0.02:
+			var middle := figure._model.transform * Character.BODY_MIDDLE
+			_check(figure._model.transform.basis.y.y < 0.1 and Vector2(at.x - middle.x, at.z - middle.z).length() < 0.05,
+					"umfallen: Ruf nicht über der Körpermitte (%s, %s)" % [at, middle])
 	_check(not figure._emote_pose and tag.position == figure._tag_home, "%s: Name am Ende nicht daheim" % emote.id)
 	figure.free()
 
