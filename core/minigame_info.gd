@@ -30,6 +30,9 @@ enum Record { NONE, HIGHEST, FASTEST }
 ## Teams dürfen sich um einen Spieler unterscheiden (z. B. 5 Spieler: 3 gegen 2). Nur, wenn das
 ## Minispiel das selbst ausgleicht; team_size/team_sizes gelten dann nicht.
 @export var uneven_teams := false
+## Reichen die Spieler nicht für richtige Teams (2 oder 3), bildet jeder ein eigenes Team
+## (1 gegen 1 bzw. 1 gegen 1 gegen 1).
+@export var single_teams := false
 ## Eigene Team-Namen und -Farben für dieses Minispiel (leer = Standard aus Teams).
 @export var team_names: PackedStringArray = []
 @export var team_colors: PackedColorArray = []
@@ -86,6 +89,8 @@ func team_counts_for(player_count: int) -> Array[int]:
 		counts.assign(Teams.team_counts(player_count, uneven_teams).filter(func(c: int) -> bool:
 			return c <= max_teams and (team_size <= 0 or c * team_size == player_count) \
 					and (team_sizes.is_empty() or team_sizes.has(player_count / c))))
+		if single_teams and player_count >= 2 and player_count < 2 * Teams.MIN_TEAM_SIZE and player_count <= max_teams:
+			counts.assign([player_count])
 	return counts
 
 

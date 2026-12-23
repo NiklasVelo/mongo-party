@@ -62,7 +62,8 @@ Damit kein Team im Nachteil ist, gibt es Teams nur, wenn alle **exakt gleich gro
 
 Ausnahme: Ein Minispiel mit `uneven_teams = true` in der `info.tres` gleicht selbst aus und bekommt
 auch Teams, die sich um einen Spieler unterscheiden (z. B. 5 Spieler: 3 gegen 2, 11 Spieler: 4/4/3;
-jedes Team mindestens 2, `Teams.team_counts`). Bisher nur „Flugzeuge abschießen“.
+jedes Team mindestens 2, `Teams.team_counts`). Mit `single_teams = true` bildet bei 2 oder 3 Spielern
+jeder ein eigenes Team (bisher nur „Flugzeuge abschießen“).
 
 Kann ein Minispiel beides, lost der Server vor der Runde aus: erst Solo oder Team (50:50),
 dann eine der möglichen Aufteilungen. Die Spieler werden zufällig verteilt. Die Auslosung
