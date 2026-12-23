@@ -2,12 +2,14 @@
 # „Chaos-Minigolf“ über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine Partie
 # (drei Bahnen). Die Bots schlagen über den Server, ihre Bälle stoßen sich gegenseitig. Alle Rechner
 # müssen am Ende dieselben Schläge je Bahn sehen, im Ergebnis stehen alle Bots. Dauert gut zwei Minuten.
-# Aufruf (im Projektordner): tools/chaos_minigolf_lauf.sh AUSGABEORDNER [PORT [BOTS]]
+# Aufruf (im Projektordner): tools/chaos_minigolf_lauf.sh AUSGABEORDNER [PORT [BOTS [KARTE]]]
+#   KARTE: wiese, reichstag oder schloss (Standard: per Saat gewählt)
 #   GODOT: Pfad zum Programm (Standard: godot)
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-auto}; BOTS=${3:-4}; MAX=260; fails=0
+MAP=(); [ -n "${4:-}" ] && MAP=(--map "$4")
 lauf_port
 GODOT=${GODOT:-godot}
 rm -f "${O:?}"/*.log
@@ -16,11 +18,11 @@ pids=()
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
 LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
 "${LAUF_GODOT[@]}" --headless --audio-driver Dummy --max-fps 60 --path . -- --server --port "$PORT" --rounds 1 --quick \
-	--minigame chaos_minigolf --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
+	--minigame chaos_minigolf "${MAP[@]}" --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
 lauf_server_bereit "$O/server.log" $!
 for i in $(seq 1 "$BOTS"); do
 	"${LAUF_GODOT[@]}" --headless --audio-driver Dummy --max-fps 60 --path . -- --no-intro --join --port "$PORT" --name "Bot$i" \
-		--bot --auto-ready --auto-start "$BOTS" --autoquit $MAX > "$O/bot$i.log" 2>&1 & pids+=($!)
+		--bot --auto-ready --auto-start "$BOTS" "${MAP[@]}" --autoquit $MAX > "$O/bot$i.log" 2>&1 & pids+=($!)
 	sleep 0.3
 done
 for t in $(seq 1 $MAX); do grep -q "Rundenergebnis" "$O/server.log" && break; sleep 1; done

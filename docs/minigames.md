@@ -1482,18 +1482,31 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
 - **Aussehen der Karte Wiese** (`minigolfpark.gd`, Rasen `rasen.gdshader`): ein Minigolfpark mit drei Welten, je Bahn eine: Tulpenfelder am Kanal
   (Windmühle), Rummelplatz mit Riesenrad und Achterbahn (Looping), Vulkaninsel mit Palmen und Steinfiguren (Lava). Alles steht außerhalb der Banden,
   Banden und Pfosten haben je Bahn eigene Farben. Anzeigen (alle Karten): Uhr mit Bahnname, Schläge je Bahn und gesamt, Kraftbalken.
-- **Karte Reichstag** (Wunsch eines Mitspielers): das Gebäude um 1925 mit der alten Glas-Stahl-Kuppel
-  von 1894. Sechs Bahnen, eine Runde spielt drei davon: 1–2 auf dem Dach, danach 1–2 drinnen (feste
-  Reihenfolge Dach → drinnen, `round_plan`). Gleiche Physik und Regeln wie auf der Wiese; ein
-  **Lichtschacht** wirkt wie Lava (zurück zum Schlagort, ein Strafschlag, Meldung „Durch den
-  Lichtschacht gefallen!“). Die Innenbahnen liegen in eigenen Räumen weit abseits (x ab 1000).
-  1. **Dachfirst:** zwei Querfirste, Durchlass erst rechts, dann links, Schornsteine dazwischen.
-  2. **Kuppel:** Kuppelbogen aus Stahl (Looping), dahinter zwei Lichtschächte, gerade durch die Mitte.
-  3. **Lichtschacht:** schmaler Steg zwischen zwei Schächten, dann links oder rechts um einen dritten.
-  4. **Portal:** Drehtür (Regel der Windmühle: steht ein Flügel im Eingang, prallt der Ball ab),
-     dahinter eine Säule mitten im Weg.
-  5. **Wandelhalle:** Drehkreuz aus Messing (Drehbalken) in der Mitte, Säulen am Rand, Bank vor dem Loch.
-  6. **Plenarsaal:** drei Reihen Abgeordnetenbänke (Gang Mitte, außen, Mitte), Loch vor dem Rednerpult.
+- **Karte Reichstag** (Wunsch eines Mitspielers, im Dezember 2026 komplett neu): das heutige Gebäude mit
+  Säulenportal, Ecktürmen und begehbarer Glaskuppel. Sechs Bahnen, eine Runde spielt drei davon: 1–2 draußen,
+  danach 1–2 drinnen (feste Reihenfolge, `round_plan`). Jede Bahn hat eine eigene Idee und mindestens drei Wege
+  zum Loch, meist einen sicheren und einen schnellen. Eine **Öffnung im Boden** (rot-weißer Rand) wirkt wie Lava
+  (zurück zum Schlagort, ein Strafschlag, „Durch die Öffnung gefallen!“). Jede Bahn liegt mit eigener Kulisse
+  60 m neben der nächsten (ab x = 1000, `REICHSTAG_X`), zu sehen ist nur die gespielte. Links und rechts vom
+  Abschlag aus gesehen (+x ist links):
+  1. **Westportal:** in der Mitte die Freitreppe (nur mit Schwung, sonst rollt der Ball zurück), links ein
+     Drehkreuz, rechts an Hecke und Blumenkübel vorbei. Danach durch die sechs Säulen, das Loch liegt im Portal.
+  2. **Dachterrasse:** schmaler Steg zwischen zwei Lichthöfen (am Ende pendelt ein Putzroboter) oder außen herum;
+     schräge Solarpaneele lenken den Ball zur Mitte.
+  3. **Glaskuppel:** rechts ein Rollsteig, der jeden Ball ums Rund trägt (enger Einstieg), links eine freie, leicht
+     bremsende Rampe, in der Mitte dicht am Spiegelkegel und zwei Öffnungen vorbei.
+  4. **Rohrpost:** Wer in eine Saugöffnung trifft, saust durchs Glasrohr: das blaue bringt in den nächsten Raum,
+     das goldene (hinter einer Theke) fast ans Loch. Ohne Rohr geht es links durch die Lücke; vor dem Loch
+     pendelt ein Aktenwagen.
+  5. **Hammelsprung:** drei Türen gehen im Takt auf und zu. JA (rechts) ist am seltensten offen, dahinter ist freie
+     Bahn; hinter NEIN stehen Zählpulte; ENTHALTUNG (links) ist fast immer offen, führt aber im Zickzack.
+  6. **Plenarsaal:** drei Bogenreihen blauer Sessel. Der Mittelgang ist schmal und gerade, die Seitengänge sind breit
+     und versetzt. Vor dem Loch senkt sich die Präsidentenglocke (Regel der Stampfblöcke).
+
+  Bausteine in `golf_course.gd`, die es nur hier gibt (auf den anderen Karten leer): **Schrägen** (`ramps`: Rechteck
+  oder Ringstück mit Beschleunigung; über `ROLL_DECEL` rollt jeder Ball mit und gilt dort nie als liegend),
+  **Türen** (`doors`), **Rohrpost** (`tubes`, Zustand `TUBE`), **Wagen** (`rovers`). Ab 25 Banden prüft `step()` nur
+  die in Reichweite (`_near_walls`), das Ergebnis ist dasselbe.
 - **Karte Drachenschloss** (Wunsch eines Mitspielers): eine finstere Lavaburg auf Felsen im Lavasee, bei
   Nacht. Sechs Bahnen, eine Runde spielt drei: 1–2 draußen, danach 1–2 in den Hallen (wie im Reichstag,
   `round_plan`). Lava wie auf der Wiese (zurück zum Schlagort, ein Strafschlag). Neu sind zwei bewegte
@@ -1521,19 +1534,19 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
   Zustand (`_rpc_snapshot`: Bahn, Bahnzeit, Restzeit, Lage und Tempo, Zustand und Schläge je Ball).
   Ein Schlag geht per `_rpc_shot` an den Server (prüft: liegt still, Schläge übrig, Werte endlich,
   Kraft begrenzt) und an alle (`_rpc_shot_done`). Clients rechnen dazwischen mit derselben Physik
-  ohne Regeln voraus und gleichen sanft an; Ereignisse (`_rpc_holed`, `_rpc_lava`, `_rpc_loop`,
+  ohne Regeln voraus und gleichen sanft an; Ereignisse (`_rpc_holed`, `_rpc_lava`, `_rpc_loop`, `_rpc_tube`,
   `_rpc_hole_end`, `_rpc_hole_start`) kommen zuverlässig. Ältere Zustände über einem neueren
   Schlag (weniger Schläge), einem Einlochen oder einem laufenden Looping werden verworfen.
 - **Aussehen** (`golf_look.gd`): Kunstrasen auf Sockel, Holzbanden mit weißer Kante, Mühle mit
   Ziegeldach und drehenden Flügeln, roter Looping, Lava mit dem Lava-Shader, gelber Drehbalken,
   Loch mit Fahne, Schild hinter dem Loch, Bäume (feste Saat). Alle Materialien beim Laden.
-  Reichstag (`reichstag_look.gd`): Sandsteinbau mit Ecktürmen, Portikus und Fensterreihen über dem
-  Platz, viereckige Glaskuppel mit Stahlrippen und Laterne, Fahnen in Schwarz-Rot-Gold (Farben der
-  Weimarer Republik; keine andere Symbolik). Banden auf dem Dach aus Stein mit Kupferkante,
-  Schornsteine als Pfosten. Drinnen Teppichbahnen auf Parkett, Holzvertäfelung, Stuckdecke mit
-  Balken, hohe Fenster, Kronleuchter (warmes Licht), Säulen bis zur Decke; im Portal Windfang mit
-  Drehtür, in der Wandelhalle Gemälde, Bänke und Palmen, im Plenarsaal ansteigende Bankreihen,
-  Präsidium, Rednerpult, Tribünen und ein Oberlicht.
+  Reichstag (`reichstag_look.gd`: Teile der Bahn; `reichstag_kulisse.gd`: Umgebung), im Baukasten-Stil des
+  Minigolfparks (`low_poly.gd`, `crowd.gd`): Vorplatz mit Westfront, Giebel und Inschrift „Dem deutschen Volke“,
+  Dachterrasse mit Solarfeldern, Café, Kuppel und Blick über Berlin, das Innere der Kuppel mit Wendelrampe und
+  Spiegelkegel, Poststelle mit Briefregalen und Rohren, Abstimmungshalle mit wartenden Schafen und goldenem
+  Hammel, Plenarsaal unter Glas mit Besuchertribünen. Banden und Rasen je Bahn in eigenen Farben (`STYLES`), Pfeile
+  wandern in Rollrichtung über Schrägen. Hohe Teile (Türrahmen, Spiegelkegel) verschwinden, wenn sie vor dem Ball
+  stehen. Nur die Farben Schwarz-Rot-Gold: keine Personen, Parteien, Wappen oder anderen Zeichen.
   Drachenschloss (`castle_look.gd`): dunkelroter Nachthimmel, rötlicher Dunst und schwaches Mondlicht
   (das Environment wird für die Runde kopiert), Lavasee mit dem Lava-Shader, Hauptburg mit Türmen und
   glühenden Fenstern in der Ferne. Draußen Mauern mit Zinnen, Ecktürme, Wandfackeln, Lavaarme bis an die
@@ -1546,10 +1559,11 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
   Pfosten, Bälle stoßen sich, Loch, Lava, Looping mit und ohne Schwung, Windmühle, Drehbalken,
   Abschläge für 2 bis 12, Kraftanzeige, Schlagprüfung, alte Zustände, ganze Partien mit 2 und 12
   Spielern, Teams, Verlassen, Zeitablauf; Kartenwahl, alle Reichstag-Bahnen von Bots lösbar ohne
-  Ausbrecher, Böden ohne Lücken, Lichtschacht, Reichstag-Partien mit 4 und 12; dasselbe fürs
+  Ausbrecher, jeder Weg einzeln und von überall aus, harte Zufallsschläge, Böden ohne Lücken, Öffnungen, Treppe,
+  Rollsteig, Türen, Rohrpost auch am Client, Wagen, Reichstag-Partien mit 4 und 12; dasselbe fürs
   Drachenschloss, dazu Feuerbalken und Stampfblöcke: stoßen, halten auf, Dauerlauf ohne Einklemmen und
   Ausbrecher), über das Netz
-  `tools/chaos_minigolf_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dieselben Schläge).
+  `tools/chaos_minigolf_lauf.sh AUSGABEORDNER [PORT [BOTS [KARTE]]]` (alle sehen dieselben Schläge).
 
 ## U-Boot im Dunkeln
 
