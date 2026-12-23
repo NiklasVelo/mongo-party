@@ -3,10 +3,10 @@
 [ext_resource type="Script" path="res://minigames/ritterturnier/ritterturnier.gd" id="1_rt"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
-sky_top_color = Color(0.32, 0.52, 0.85, 1)
-sky_horizon_color = Color(0.78, 0.86, 0.92, 1)
+sky_top_color = Color(0.3, 0.5, 0.82, 1)
+sky_horizon_color = Color(0.98, 0.84, 0.68, 1)
 ground_bottom_color = Color(0.3, 0.4, 0.22, 1)
-ground_horizon_color = Color(0.78, 0.86, 0.92, 1)
+ground_horizon_color = Color(0.98, 0.84, 0.68, 1)
 
 [sub_resource type="Sky" id="Sky"]
 sky_material = SubResource("SkyMat")
@@ -15,11 +15,11 @@ sky_material = SubResource("SkyMat")
 background_mode = 2
 sky = SubResource("Sky")
 ambient_light_source = 2
-ambient_light_color = Color(0.75, 0.78, 0.8, 1)
-ambient_light_energy = 1.0
+ambient_light_color = Color(0.72, 0.7, 0.8, 1)
+ambient_light_energy = 0.85
 fog_enabled = true
-fog_light_color = Color(0.78, 0.86, 0.92, 1)
-fog_density = 0.005
+fog_light_color = Color(0.98, 0.84, 0.68, 1)
+fog_density = 0.0022
 fog_sky_affect = 0.0
 
 [node name="Ritterturnier" type="Node3D"]
@@ -30,7 +30,7 @@ environment = SubResource("Env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.5, -0.61, 0.61, 0, 0.707, 0.707, -0.866, -0.354, 0.354, 0, 30, 0)
-light_color = Color(1, 0.95, 0.85, 1)
+light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.1
 shadow_enabled = true
 directional_shadow_max_distance = 90.0

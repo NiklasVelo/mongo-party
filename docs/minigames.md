@@ -803,6 +803,9 @@ an denselben, solange ein anderer noch keins hatte); der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
 - **Hilfen im Spiel** (`minigames/shared/game_help.gd`, siehe `docs/framework.md`, „Hilfen im Spiel“): Startmeldung „Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!“ samt Hinweis aufs K.-o. Kennt ein Teilnehmer das Turnier noch nicht (sein Rechner meldet das in `setup()`), gibt es vor dem ersten Duell einen **Probe-Ritt** für alle (`PRACTICE_TIME` = 10 s): Jeder sieht den eigenen Zeiger, {primary}/{jump} zeigt „Volltreffer“, „Treffer“ … Das zählt nicht, die Turnierregeln bleiben gleich. Dazu Erklärungen beim eigenen ersten Duell, beim ersten Abwurf und beim Ausscheiden.
+- **Aussehen** (`burgfest.gd`): Burgfest im späten Nachmittagslicht mit Burg, Dorf, Zelten, Marktbuden, Königsloge und Publikum an der ganzen
+  Bahn; Fahnen wehen über `banner.gdshader`. Die Hufe wirbeln Staub auf, die Pferde tragen Turnierdecken in Spielerfarbe. Anzeigen
+  (`ritter_hud.gd`): Zielleiste, Schilde mit Punktestand und Turnierblatt mit dem laufenden Duell.
 - **Ablauf:** Zwei Ritter reiten auf einer Sandbahn mit Planke in der Mitte aufeinander zu (links an
   links vorbei), alle anderen sitzen auf der Tribüne. Ansage 3 s (ab 9 Spielern 2 s), dann trabt
   das Pferd an und ist nach 2,5 s in der Mitte. Während des Anritts pendelt unten ein Zeiger über
