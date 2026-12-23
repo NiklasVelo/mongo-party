@@ -17,9 +17,6 @@ const PODIUM_HALF := 2.1 # samt Kante, wer daneben steht, ist weiter weg
 const PODIUM_FEET := 1.2 # so hoch müssen die Füße mindestens sein
 const CORE_Y := 4.5
 const COLOR := Color(1.0, 0.8, 0.15)
-## Wege der Bots: Fuß der Rampen (z) und Zellmitte neben dem Podest (x)
-const RAMP_FOOT := 5.3
-const BESIDE := 3.0
 
 ## Schwebt der Kern gerade über dem Podest?
 var up := false
@@ -31,14 +28,6 @@ var _left := 0.0 # Restzeit des Trägers (bei Clients nur für die Anzeige)
 var _wait := FIRST # nur Server: bis der nächste Kern erscheint
 var _display: Node3D
 var _badge: Node3D # Kern über dem Kopf des Trägers
-
-# Nur Testbots: Das Wegenetz kennt die Kisten und Säulen in den Zellen nicht, daran bleiben sie sonst hängen
-var _bot_ticks := 0
-var _bot_from := Vector3.INF # wo er vor einer Drittelsekunde war
-var _detour := 0 # so viele Ticks noch zur Seite
-var _detour_turn := PI / 2.0
-var _tries := 0 # Umwege vor demselben Wegpunkt
-var _bot_target := Vector3.INF
 
 
 static func make(game: Minigame) -> Node3D:
@@ -173,47 +162,8 @@ func _mesh(mesh: Mesh, alpha: float) -> MeshInstance3D:
 	return node
 
 
-# --- Wege der Testbots -------------------------------------------------------------------
+# --- Testbots ----------------------------------------------------------------------------
 
-## Laufrichtung zum Kern, bei jedem Physikschritt aufrufen. Kommt der Bot nicht voran, geht er ein Stück zur
-## Seite, abwechselnd links und rechts und jedes Mal weiter (aus einem Mauerwinkel muss er erst zurück).
-func bot_way(from: Vector3, map: RefCounted) -> Vector3:
-	var target := waypoint(from, map)
-	if target != _bot_target:
-		_bot_target = target
-		_tries = 0
-	_bot_ticks += 1
-	if _bot_ticks >= 20:
-		if _detour <= 0 and from.distance_to(_bot_from) < 0.6:
-			_detour = mini(25 + _tries * 15, 85)
-			_detour_turn = -signf(_detour_turn) * minf(PI / 2.0 + _tries * 0.2, 2.4)
-			_tries += 1
-		_bot_ticks = 0
-		_bot_from = from
-	if _detour > 0:
-		_detour -= 1
-		return (target - from).rotated(Vector3.UP, _detour_turn)
-	return target - from
-
-
-## Nächster Punkt auf dem Weg zum Kern. Das Wegenetz der Karte endet neben dem Podest, von dort geht es
-## außen herum zum Fuß der näheren Rampe und hinauf.
-func waypoint(from: Vector3, map: RefCounted) -> Vector3:
-	var side := 1.0 if from.z >= 0.0 else -1.0
-	var beside := BESIDE if from.x >= 0.0 else -BESIDE
-	if absf(from.x) < 0.9 and absf(from.z) < RAMP_FOOT + 0.3:
-		return Vector3(0, 0, side * 1.5)
-	if map._is_center(map.cell_of(from)):
-		if absf(from.z) > RAMP_FOOT - 0.4:
-			return Vector3(0, 0, side * RAMP_FOOT)
-		return Vector3(beside, 0, side * RAMP_FOOT)
-	return map.next_waypoint(from, Vector3(beside, 0, side * BESIDE))
-
-
-## Steht der Bot noch oben, führt der Weg erst über die Rampe hinunter (an den Seiten ist eine Brüstung).
-func leaving(from: Vector3) -> bool:
-	return on_podium(from)
-
-
-func way_down(from: Vector3) -> Vector3:
-	return Vector3(0, 0, RAMP_FOOT if from.z >= 0.0 else -RAMP_FOOT)
+## Wohin ein Bot läuft, um den Kern zu holen: auf das Podest, vor die Säule auf seiner Seite.
+func bot_goal(from: Vector3) -> Vector3:
+	return Vector3(0, 1.5, 1.5 if from.z >= 0.0 else -1.5)

@@ -41,6 +41,7 @@ func _ready() -> void:
 	_test_rams()
 	_test_checks()
 	_test_bot_match()
+	_test_bot_reaches_ball()
 	await _test_flow()
 	await _test_overtime_and_draw()
 	await _test_leave()
@@ -381,7 +382,8 @@ func _test_checks() -> void:
 	_check(not GameScript.is_valid_state(good.slice(0, 6)), "zu kurzer Zustand angenommen")
 
 
-## Bots ohne Netz: count Spieler, seconds Spielzeit. Liefert { touches, goals, bumps }.
+## Bots ohne Netz: count Spieler, seconds Spielzeit. Liefert { touches, goals, bumps, pause }
+## (pause: längste Zeit ohne Ballkontakt in Sekunden).
 func _simulate(count: int, seconds: float, seed_value: int) -> Dictionary:
 	var arena := Arena.new()
 	arena.setup(count)
@@ -407,7 +409,8 @@ func _simulate(count: int, seconds: float, seed_value: int) -> Dictionary:
 	var ball := BallPhysics.new()
 	ball.reset()
 	var rams := RamPhysics.new()
-	var result := { "touches": 0, "goals": 0, "bumps": 0 }
+	var result := { "touches": 0, "goals": 0, "bumps": 0, "pause": 0.0 }
+	var last_touch := 0
 	var cooldown := {}
 	for step in roundi(seconds / DT):
 		for id: int in cars:
@@ -421,7 +424,9 @@ func _simulate(count: int, seconds: float, seed_value: int) -> Dictionary:
 			var approach := ball.hit_by_car(car.pos, car.basis, car.vel)
 			if approach > 0.5 and cooldown.get(id, 0) <= step:
 				result["touches"] += 1
+				last_touch = step
 				cooldown[id] = step + 10
+		result["pause"] = maxf(result["pause"], (step - last_touch) * DT)
 		ball.step(DT, arena)
 		var bodies := []
 		for id: int in cars:
@@ -444,6 +449,41 @@ func _test_bot_match() -> void:
 		_check(r["touches"] >= setup[1] / 4.0, "%d Spieler: Bots spielen kaum Ball (%d Kontakte)" % [setup[0], r["touches"]])
 		_check(r["goals"] >= 1, "%d Spieler: Bots schießen kein Tor" % setup[0])
 		_check(setup[0] < 4 or r["bumps"] >= 1, "%d Spieler: kein Rempler" % setup[0])
+	# Zu zweit löst niemand sonst einen Kreis um den Ball auf: mehrere Saaten, denn eine allein geht oft zufällig gut
+	for seed_value in range(1, 9):
+		var r := _simulate(2, 120.0, seed_value)
+		_check(r["touches"] >= 30 and r["pause"] < 20.0, "2 Spieler, Saat %d: Bots lassen den Ball %.0f s liegen (%d Kontakte)"
+				% [seed_value, r["pause"], r["touches"]])
+
+
+## Ein Bot allein kommt an einen liegenden Ball, aus jeder Richtung und auch in voller Fahrt: mitten auf dem Feld (dort
+## kreiste er sonst mit zu großem Wendekreis endlos) und auf der Torlinie, noch nicht ganz im Tor.
+func _test_bot_reaches_ball() -> void:
+	var arena := Arena.new()
+	arena.setup(2)
+	for spot: Vector3 in [Vector3(10, 0, -26), Vector3(0, 0, 0), Vector3(2, 0, -arena.length * 0.5 - 1.7), Vector3(-6, 0, -arena.length * 0.5 - 1.7)]:
+		var late: Array[String] = []
+		for i in 48:
+			var car := CarPhysics.new()
+			var from := Vector3(12, 0, 0).rotated(Vector3.UP, TAU * i / 12.0)
+			var place := spot + from
+			if absf(place.z) > arena.length * 0.5 - 2.0:
+				continue # im Tor oder dahinter startet niemand
+			car.place(place, TAU * (i / 12) / 4.0)
+			car.vel = car.forward_flat() * CarPhysics.MAX_SPEED
+			car.boost = 0.0
+			var bot := RocketBot.new(i)
+			var ball := BallPhysics.new()
+			ball.pos = Vector3(spot.x, BallPhysics.RADIUS, spot.z)
+			var steps := 0
+			while steps < 60 * 12:
+				car.step(bot.think(car, ball.pos, ball.vel, 0, arena, [], [], DT), DT, arena)
+				if ball.hit_by_car(car.pos, car.basis, car.vel) >= 0.0:
+					break
+				steps += 1
+			if steps >= 60 * 12:
+				late.append("%s Blick %d°" % [place.round(), 90 * (i / 12)])
+		_check(late.is_empty(), "Bot kommt in 12 s nicht an den Ball bei %s, %d Anfahrten: %s" % [spot, late.size(), late.slice(0, 3)])
 
 
 # --- Ablauf im Spiel --------------------------------------------------------------------------

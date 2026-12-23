@@ -34,6 +34,9 @@ const HITBOX_LAYER := 4
 ## So lange nach dem Auftauchen gilt der Startplatz als Position (die echte ist noch unterwegs).
 const SPAWN_SETTLE := 0.6
 
+## So viele Physikschritte gilt der Weg eines Testbots höchstens, dann sucht er neu.
+const BOT_PATH_TICKS := 120
+
 enum State { WAITING, PLAY, DONE }
 
 @onready var _avatars: AvatarSync = $Avatars
@@ -90,6 +93,9 @@ var _bot_sees := false
 var _bot_think := 0.0
 var _bot_goal := Vector3.ZERO # letzte bekannte Position des Gegners oder Suchpunkt
 var _bot_has_goal := false
+var _bot_path := PackedVector2Array() # noch zu gehende Punkte, der erste ist der nächste
+var _bot_path_goal := Vector3.INF
+var _bot_path_age := 0 # Physikschritte seit der letzten Suche
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
@@ -444,6 +450,7 @@ func _on_spawn(id: int, pos: Vector3, facing: float) -> void:
 		_ammo = MAG_SIZE
 		_reload_left = 0.0
 		_cooldown = 0.0
+		_bot_path.clear()
 		if life > 1:
 			Sfx.play("verwandeln", -16.0)
 		if _center_label:
@@ -704,17 +711,37 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	if not _own_alive():
 		return Vector2.ZERO
 	if _bot_sees:
+		_bot_path.clear() # danach steht er woanders
 		# seitlich ausweichen
 		return Vector2(cos(_yaw), -sin(_yaw)) * signf(sin(Time.get_ticks_msec() / 700.0))
 	if _core and _core.up:
-		return _bot_walk(_core.bot_way(pos, _map))
-	if _core and _core.leaving(pos):
-		return _bot_walk(_core.way_down(pos) - pos)
+		if not Energiekern.on_podium(_bot_goal): # einmal gewählt, bleibt er bei seiner Seite
+			_bot_goal = _core.bot_goal(pos)
+			_bot_has_goal = true
+		return _bot_walk_to(pos, _bot_goal)
 	if not _bot_has_goal or Vector2(_bot_goal.x - pos.x, _bot_goal.z - pos.z).length() < 2.0:
 		# letzte Position erreicht und niemand da: nächster zufälliger Startpunkt
 		_bot_goal = _map.spawn_points.pick_random()
 		_bot_has_goal = true
-	return _bot_walk(_map.next_waypoint(pos, _bot_goal) - pos)
+	return _bot_walk_to(pos, _bot_goal)
+
+
+## Auf dem Wegenetz der Karte Richtung goal, um Kisten und Mauern herum. Gesucht wird nur bei neuem Ziel, nach einem Kampf
+## oder dem Auftauchen und sonst alle BOT_PATH_TICKS Schritte; dazwischen geht er geradeaus zum weitesten freien Punkt.
+func _bot_walk_to(pos: Vector3, goal: Vector3) -> Vector2:
+	var paths := _map.bot_paths()
+	var at := Vector2(pos.x, pos.z)
+	_bot_path_age += 1
+	if _bot_path.is_empty() or _bot_path_age >= BOT_PATH_TICKS or not goal.is_equal_approx(_bot_path_goal):
+		_bot_path_age = 0
+		_bot_path_goal = goal
+		_bot_path = paths.find(at, Vector2(goal.x, goal.z))
+	while _bot_path.size() > 1 and (at.distance_to(_bot_path[0]) < 0.2 or paths.is_clear(at, _bot_path[1])):
+		_bot_path.remove_at(0)
+	if _bot_path.is_empty() or at.distance_to(_bot_path[0]) < 0.1:
+		_bot_has_goal = false # näher kommt er nicht heran: nächstes Mal ein anderes Ziel
+		return Vector2.ZERO
+	return _bot_walk(Vector3(_bot_path[0].x - at.x, 0, _bot_path[0].y - at.y))
 
 
 ## In Richtung to laufen und dorthin schauen.

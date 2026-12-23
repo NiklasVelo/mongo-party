@@ -1770,6 +1770,7 @@ eines Teams bekommen deshalb dieselben Punkte.
   darin. Test: `tools/lasertag_karte_test.gd`. Zwischen je zwei Zellen steht eine Wand, Wand mit Fenstern, Wand mit
   Tür, halbe oder niedrige Wand oder nichts (Anteile in `_random_edge`). Jede Zelle hat
   mindestens zwei Ausgänge, alle sind erreichbar. In der Mitte ein Podest mit zwei Rampen.
+  Wege der Testbots: `bot_paths.gd`, entsteht erst beim ersten Bot. Test: `tools/lasertag_bots_test.tscn`.
 - **Mutation „Energiekern“** (20 %, `energiekern.gd`): Nach 30 s erscheint über dem Podest ein leuchtender Kern mit Lichtsäule, alle hören einen
   Ton. Wer zuerst oben auf dem Podest steht, bekommt ihn (gleichzeitig: Los). 5 s lang nimmt jeder seiner Treffer zwei Leben statt eins, ein
   voller Gegner ist also nach zwei statt drei Treffern aus. Das endet auch, wenn der Träger ausgeschaltet wird oder geht. Der nächste Kern kommt
@@ -2486,7 +2487,8 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
 - **Bots** (`bot.gd`): Wer im Team am nächsten am Ball ist, fährt hinter den Ball und schiebt ihn aufs
   gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
   verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
-  gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
+  gern einen Gegner. Festgefahren setzen sie zurück. Zu einem ruhigen Ball bremsen sie vor engen Kurven, sonst
+  kreisen sie endlos um ihn; auf der Torlinie fahren sie ihm bis in die Toröffnung nach. Ohne `--bot-staerke`.
 - **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N, Pressschläge N),
   Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
 - **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
@@ -2531,6 +2533,13 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
   einzelne Häuser aus fester Saat: Wo die Front fehlt, sieht man in Zimmer mit Tapeten, Öfen und Möbeln, dazu Dachstühle,
   Schornsteine und Schuttberge. Auf der Straße Straßenbahnen, Litfaßsäulen, Laternen, Oberleitung und Barrikade, darüber
   Funkenflug. Prüflagen `zeile` und `haus`.
+- **Straßen** (`strasse.gd`, Belag `pflaster.gdshader`): Kopfsteinpflaster mit Gleisen und Pfützen, Gehwegplatten, Bordsteine,
+  Trichter, verbogene Schienen, ausgebrannte Autos, ein Bus, Koffer, Handkarren und Splitt. Prüflagen `strasse`, `allee`.
+- **Tiergarten** (`tiergarten.gd`, Boden `waldboden.gdshader`): bis 250 m verzweigte und zersplitterte Bäume, umgestürzte Stämme,
+  Unterholz, Fußweg mit Bänken, Gräben und Teich; dahinter die einfachen Bäume aus `berlin.gd`. Prüflage `wald`.
+- **Reichstag** (`reichstag.gd`): achsweise gebaut mit Quaderwerk, Halbsäulen, Fenstergiebeln, zugemauerten Fenstern, Gesims,
+  Balustrade und Figurenresten, Breschen mit Blick in die Säle (`BREACHES`), Ecktürmen und Fachwerkkuppel. Prüflagen
+  `front`, `kuppel`, `reichstag`.
 - **Boden** (`schlachtfeld.gd`): geformtes Gelände mit 46 echten Kratern (auch zum Hineinlaufen), Gras (`gras.gdshader`), 13
   Wracks (Panzer, Lkw, Halbkette, Geschütz, Flugzeugheck; eigene Entwürfe), Trümmerteile, Stacheldraht und Gefallene ohne Blut,
   teils zugedeckt. `_clearance` hält Geschütze und Laufwege frei. Der dedizierte Server rechnet mit flachem Boden.

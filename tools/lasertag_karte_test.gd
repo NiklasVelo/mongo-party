@@ -59,11 +59,36 @@ func _test_maps() -> void:
 			for z in size:
 				var open := map._edges_of(Vector2i(x, z)).filter(func(e: Array) -> bool: return map._walkable(e))
 				_check(open.size() >= 2, "%d Spieler: Zelle %d,%d hat weniger als zwei Ausgänge" % [n, x, z])
-		# Wegenetz der Bots findet von Ecke zu Ecke einen Weg
-		var a := map.cell_center(Vector2i(0, 0))
-		var b := map.cell_center(Vector2i(size - 1, size - 1))
-		_check(map.next_waypoint(a, b) != b, "%d Spieler: kein Weg über die Arena" % n)
+		_test_paths(map, n)
 		root.free()
+
+
+## Wegenetz der Bots: Jeder Startplatz und das Podest sind erreichbar, und kein Punkt des Weges liegt so nah an einem
+## Hindernis, dass die Figur (Radius 0,35 m) hängen bliebe. Gemessen an den Kollisionskörpern selbst, nicht am Raster.
+func _test_paths(map: LaserMap, n: int) -> void:
+	var goals: Array[Vector3] = map.spawn_points.duplicate()
+	goals.append(Vector3(0, 1.5, 1.5))
+	goals.append(Vector3(0, 1.5, -1.5))
+	var from := Vector2(goals[0].x, goals[0].z)
+	var checked := {}
+	for goal in goals:
+		var to := Vector2(goal.x, goal.z)
+		var path := map.bot_paths().find(from, to)
+		_check(not path.is_empty() and path[-1].distance_to(to) < 0.3, "%d Spieler: kein Weg für Bots nach %s" % [n, goal])
+		for i in range(0, path.size(), 2):
+			var p := path[i]
+			if checked.has(p):
+				continue
+			checked[p] = true
+			if maxf(absf(p.x), absf(p.y)) < 6.0:
+				continue # Rampen und Podest: Höhe zählt, das läuft lasertag_bots_test ab
+			for node in map._body.get_children():
+				var shape := node as CollisionShape3D
+				var half := (shape.shape as BoxShape3D).size / 2.0
+				var d := shape.transform.affine_inverse() * Vector3(p.x, shape.position.y, p.y)
+				if shape.position.y - half.y < 1.85 and shape.position.y + half.y > 0.1 \
+						and Vector2(maxf(0.0, absf(d.x) - half.x), maxf(0.0, absf(d.z) - half.z)).length() < 0.35:
+					_check(false, "%d Spieler: Weg nach %s führt bei %s durch ein Hindernis" % [n, goal, p])
 
 
 ## Gleiche Spielerzahl ergibt auf jedem Rechner dieselbe Arena.

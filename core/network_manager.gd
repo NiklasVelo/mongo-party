@@ -432,6 +432,7 @@ func _server_set_cosmetics(id: int, ids: Dictionary) -> void:
 		if not players.has(old):
 			_cosmetic_times.erase(old)
 	_cosmetic_times[id] = now
+	_cosmetic_pending.erase(id) # ein älterer, noch wartender Wunsch darf diesen nicht wieder ersetzen
 	_dress(id, PlayerProfiles.server_wear(id, CosmeticRegistry.sanitize(ids)))
 
 
