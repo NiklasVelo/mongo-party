@@ -44,7 +44,8 @@ func _ready() -> void:
 	root.offset_top = 6
 	root.offset_bottom = 360
 
-	_title = _label(26, HORIZONTAL_ALIGNMENT_LEFT)
+	# Rechtsbündig neben der Zeit: Links steht die Rundenanzeige
+	_title = _label(26, HORIZONTAL_ALIGNMENT_RIGHT)
 	PartyTheme.make_title(_title, 25)
 	_place(root, _title, Vector2(8, 0), Vector2(MAIN_WIDTH - 140, 36))
 	_time = _label(26, HORIZONTAL_ALIGNMENT_RIGHT)

@@ -1416,7 +1416,7 @@ func _build_hud() -> void:
 	_hint_label.text = Keybinds.fill("{move} laufen · {interact} nehmen/ablegen · {primary} halten: schneiden · {jump} springen")
 	_hud.add_child(_hint_label)
 	_orders_box = VBoxContainer.new()
-	_orders_box.position = Vector2(14, 14)
+	_orders_box.position = Vector2(14, HudKit.BELOW_ROUND)
 	_orders_box.custom_minimum_size = Vector2(246, 0)
 	_orders_box.size = Vector2(246, 0)
 	_orders_box.add_theme_constant_override("separation", 6)

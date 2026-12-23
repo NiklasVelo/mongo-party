@@ -66,7 +66,7 @@ func _ready() -> void:
 	_sub = _label(28, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_sub, 0.5, 0.5, -600, -50, 1200, 40)
 	_bracket = _label(15, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_bracket, 1.0, 0.0, -30, 142, 0, 0)
+	_anchor(_bracket, 1.0, 0.0, -30, 152, 0, 0)
 	_bracket.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.75), Color(PartyTheme.VIOLET, 0.5), 2, 10, 10.0, 5.0))
 	_hint = _label(16, HORIZONTAL_ALIGNMENT_CENTER)
 	_anchor(_hint, 0.5, 1.0, -620, -58, 1240, 50)
@@ -85,7 +85,7 @@ func _ready() -> void:
 		var combo := _label(32, HORIZONTAL_ALIGNMENT_RIGHT if side == 0 else HORIZONTAL_ALIGNMENT_LEFT)
 		combo.add_theme_font_override("font", PartyTheme.TitleFont)
 		combo.add_theme_color_override("font_color", PartyTheme.GOLD)
-		_anchor(combo, 0.0 if side == 0 else 1.0, 0.0, 270.0 if side == 0 else -490.0, 132, 220, 46)
+		_anchor(combo, 0.0 if side == 0 else 1.0, 0.0, 270.0 if side == 0 else -490.0, 142, 220, 46)
 		combo.modulate.a = 0.0
 		_combos.append(combo)
 	tips = TipPanel.new()
@@ -121,13 +121,13 @@ func _build_bar(side: int) -> void:
 	var ax := 0.0 if side == 0 else 1.0
 	var align := HORIZONTAL_ALIGNMENT_LEFT if side == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 	var name_label := _label(24, align)
-	_anchor(name_label, ax, 0.0, x, 40, BAR_WIDTH, 32)
+	_anchor(name_label, ax, 0.0, x, 50, BAR_WIDTH, 32)
 	PartyTheme.make_title(name_label, 24)
 	_names.append(name_label)
 	var bar := Control.new()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bar)
-	_anchor(bar, ax, 0.0, x, 76, BAR_WIDTH, BAR_HEIGHT)
+	_anchor(bar, ax, 0.0, x, 86, BAR_WIDTH, BAR_HEIGHT)
 	var back := Panel.new()
 	back.add_theme_stylebox_override("panel", HudKit.Draw.panel())
 	back.position = Vector2(-5, -5)
@@ -152,10 +152,10 @@ func _build_bar(side: int) -> void:
 	_trails.append(trail)
 	_fills.append(fill)
 	var value := _label(16, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(value, ax, 0.0, x, 77, BAR_WIDTH, 24)
+	_anchor(value, ax, 0.0, x, 87, BAR_WIDTH, 24)
 	_hp_values.append(value)
 	var hero_label := _label(16, align)
-	_anchor(hero_label, ax, 0.0, x, 106, BAR_WIDTH, 24)
+	_anchor(hero_label, ax, 0.0, x, 116, BAR_WIDTH, 24)
 	_heroes.append(hero_label)
 
 

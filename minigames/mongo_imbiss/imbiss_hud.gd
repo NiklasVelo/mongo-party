@@ -6,6 +6,7 @@ extends Control
 ## Ratten gehen an den reichsten Gegner. Zeigt nur an und meldet Klicks per Signal; was gilt, entscheidet der Server
 ## (mongo_imbiss.gd).
 
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Rules := preload("res://minigames/mongo_imbiss/imbiss_rules.gd")
 
 enum Action { SERVE, CHASE, RATS }
@@ -80,7 +81,7 @@ func _ready() -> void:
 		var line := _label(15)
 		line.clip_text = true
 		add_child(line)
-		line.position = Vector2(12, 10 + i * 25)
+		line.position = Vector2(16, HudKit.BELOW_ROUND + i * 25)
 		line.size = Vector2(500, 23)
 		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_news_lines.append(line)

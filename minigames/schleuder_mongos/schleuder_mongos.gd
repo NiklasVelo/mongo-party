@@ -991,7 +991,7 @@ func _build_hud() -> void:
 	_place(_hint_label, 0.5, 1.0, -620, -58, 620, -8)
 	_feed = VBoxContainer.new()
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_feed, 0.0, 0.0, 26, 168, 460, 400)
+	_place(_feed, 0.0, 0.0, 26, 204, 460, 436) # unter der Tafel
 
 
 func _update_hud() -> void:
