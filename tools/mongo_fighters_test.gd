@@ -7,7 +7,8 @@ extends Node
 ## Host-Modus ganze Turniere mit 2 bis 12 Spielern durch: Kämpfe per K.o. und per Zeitablauf,
 ## Freilos bei ungerader Zahl, Zuschauer auf der Bank, Platzierung nach Runde des Ausscheidens,
 ## Blocken, Angriffe, die der Server ablehnt, ein Spieler, der mitten im Kampf geht, und dass
-## Dauerklicken auf den leichten Angriff keine Endloskombo ergibt (Kombo-Grenze).
+## Dauerklicken auf den leichten Angriff keine Endloskombo ergibt (Kombo-Grenze). Dazu: Tipps der Bank,
+## Trefferpause nur im Bild, Haltungen ohne Sprünge, Schlussbild vor der Tafel, Zeitlimit reicht.
 ## Endet mit 0 (alles gut) oder 1.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -18,6 +19,8 @@ const FighterSim := preload("res://minigames/mongo_fighters/fighter_sim.gd")
 const FighterView := preload("res://minigames/mongo_fighters/fighter_view.gd")
 const FightRules := preload("res://minigames/mongo_fighters/fight_rules.gd")
 const Arena := preload("res://minigames/mongo_fighters/arena.gd")
+const BenchTips := preload("res://minigames/mongo_fighters/bench_tips.gd")
+const FighterFx := preload("res://minigames/mongo_fighters/fighter_fx.gd")
 
 const DT := 1.0 / 60.0
 
@@ -47,6 +50,11 @@ func _ready() -> void:
 		await _test_tournament(count)
 	await _test_server_checks()
 	await _test_player_leaves()
+	await _test_tips()
+	await _test_hold()
+	_test_tip_count()
+	_test_poses()
+	_test_duration()
 	_test_fight_hint()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -389,6 +397,10 @@ func _test_tournament(count: int) -> void:
 		_advance(game) # nächste Runde oder Ende
 	_check(game._phase == game.Phase.DONE, what + ": Turnier endet nicht")
 	_check(round_no == FightRules.rounds_needed(count), what + ": %d Runden" % round_no)
+	# Erst das Schlussbild, dann die Tafel
+	_check(game._finale.is_running() and GameManager.phase == GameManager.Phase.PLAYING, what + ": kein Schlussbild")
+	_check(game._finale._left >= 3.9 and game._finale._left <= 4.0, what + ": Schlussbild %.1f s" % game._finale._left)
+	game._finale.finish_now()
 	_check(GameManager.phase == GameManager.Phase.ROUND_RESULTS, what + ": kein Rundenergebnis")
 	var place_of := {}
 	for r: Dictionary in GameManager.round_results:
@@ -507,6 +519,175 @@ func _test_player_leaves() -> void:
 	game.force_finish()
 	GameManager._server_return_to_lobby()
 	await _frames(2)
+
+
+# --- Tipps der Bank ---------------------------------------------------------------------
+
+## Der Server nimmt nur gültige Tipps an (ausgeschieden, richtige Runde, Kampf läuft, Kämpfer dieses Kampfs, rechtzeitig).
+func _test_tips() -> void:
+	var game := await _start_game(6)
+	_advance(game)
+	_advance(game)
+	_check(not game._hud.tips.visible, "Tippzettel schon in der ersten Runde")
+	# Spieler 1 verliert, damit er selbst auf der Bank sitzt
+	for i in game._fights.size():
+		var fight: Dictionary = game._fights[i]
+		var loser: int = 1 if 1 in [fight["a"], fight["b"]] else fight["b"]
+		game._end_fight(i, fight["a"] if loser == fight["b"] else fight["b"], loser, "K.O.!")
+	_advance(game)
+	_check(game._out.has(1) and game._hud.tips.visible and game._hud.tips.is_open, "kein Tippzettel auf der Bank")
+	_check(game._hud.tips.rows.size() == game._fights.size() and game._fights.size() == 1, "Tippzettel: falsche Zahl Kämpfe")
+	var duel: Dictionary = game._fights[0]
+	var a: int = duel["a"]
+	game._rpc_tip(game._round_no - 1, 0, a)
+	game._rpc_tip(game._round_no, 5, a)
+	game._rpc_tip(game._round_no, -1, a)
+	game._rpc_tip(game._round_no, 0, 1)
+	_check(game.event_counts["tipp"] == 0 and game._my_picks.is_empty(), "ungültiger Tipp angenommen")
+	game._rpc_tip(game._round_no, 0, duel["b"])
+	game._rpc_tip(game._round_no, 0, a) # umentschieden
+	_check(game._my_picks == { 0: a }, "Tipp nicht bestätigt")
+	_advance(game)
+	game._tips_left = -1.0
+	game._rpc_tip(game._round_no, 0, duel["b"])
+	_check(game._my_picks == { 0: a }, "Tipp nach dem Annahmeschluss angenommen")
+	game._update_tips(0.0)
+	_check(not game._hud.tips.is_open and game._hud.tips.visible, "Tippzettel wird nach dem Schluss nicht klein")
+	game._end_fight(0, a, duel["b"], "K.O.!")
+	_check(game._tips.score_of(1) == [1, 1] and game._my_tips == [1, 1], "richtiger Tipp zählt nicht")
+	# Finale: Einer geht mitten im Kampf, der Tipp verfällt
+	_advance(game)
+	duel = game._fights[0]
+	game._rpc_tip(game._round_no, 0, duel["a"])
+	game._on_go(10.0)
+	NetworkManager.players.erase(duel["b"])
+	game.on_player_left(duel["b"])
+	_check(game._tips.score_of(1) == [1, 1] and game._my_tips == [1, 1], "Tipp auf einen abgebrochenen Kampf zählt")
+	# Wer noch im Turnier ist, tippt nicht
+	_check(not game._may_tip(duel["a"]) and game._may_tip(1), "falsche Leute tippen")
+	_advance(game)
+	_check(game._finale.is_running(), "kein Schlussbild nach dem Finale")
+	await _frames(1)
+	_check(game._finale._banner.note == "Bester Riecher: Spieler 01, 1 von 1", "Zeile im Schlussbild: „%s“" % game._finale._banner.note)
+	game.force_finish()
+	_check(GameManager.phase == GameManager.Phase.ROUND_RESULTS, "force_finish beendet das Schlussbild nicht")
+	var points := {}
+	for r: Dictionary in GameManager.round_results:
+		points[r["id"]] = r["place"]
+	_check(points[1] == 3, "Tipps verändern die Platzierung: Platz %d" % points[1])
+	GameManager._server_return_to_lobby()
+	await _frames(2)
+
+
+func _test_tip_count() -> void:
+	var names := func(id: int) -> String: return ["", "Lena", "Tim", "Ben", "Ida"][id]
+	var tips := BenchTips.new()
+	_check(tips.best_line([1, 2, 3], names) == "", "Zeile ohne Tipps")
+	for i in 7: # Lena 5 von 7, Tim 4 von 7, Ben 5 von 8
+		tips.new_round()
+		tips.place(1, 0, 10 if i < 5 else 11)
+		tips.place(2, 0, 10 if i < 4 else 11)
+		tips.place(3, 0, 10 if i < 5 else 11)
+		tips.settle(0, 10)
+	_check(tips.best_line([1, 2, 3], names) == "Bester Riecher: Lena und Ben, 5 von 7", "Gleichstand: " + tips.best_line([1, 2, 3], names))
+	tips.place(3, 1, 11)
+	tips.settle(1, 10)
+	_check(tips.best_line([1, 2, 3], names) == "Bester Riecher: Lena, 5 von 7", "bessere Quote vorn: " + tips.best_line([1, 2, 3], names))
+	_check(tips.best_line([2], names) == "Bester Riecher: Tim, 4 von 7", "wer weg ist, zählt mit")
+	tips.settle(0, 10)
+	_check(tips.score_of(1) == [5, 7], "Kampf zählt doppelt")
+	tips.new_round()
+	tips.place(4, 0, 9)
+	tips.drop(0)
+	tips.settle(0, 9)
+	_check(tips.score_of(4) == [0, 0], "verfallener Tipp zählt")
+
+
+# --- Darstellung --------------------------------------------------------------------------
+
+## Die Trefferpause hält nur das Bild an: Ort, Zustand und Tempo der Rechnung laufen weiter.
+func _test_hold() -> void:
+	var game := await _start_game(2)
+	_advance(game)
+	_advance(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	var twin := FighterSim.new(game._hero_of(1))
+	twin.reset(game._sim.pos.x, game._sim.facing)
+	twin.frozen = false
+	game._sim.reset(game._sim.pos.x, game._sim.facing)
+	game._sim.frozen = false
+	var view: FighterView = game._views[1]
+	view.set_process(false)
+	var other: int = game._opponent_of(1)
+	game._server_hit(other, 1, game._hero_of(other).heavy, Vector2(game._sim.pos.x + 1.0, 0.0), Vector2.ZERO)
+	twin.apply_hit(game._sim.vel / game._sim.hero.knockback_taken, game._sim.hitstun, false)
+	_check(view.is_held() and is_equal_approx(view._hold, 0.1), "schwerer Treffer: Pause %.2f s" % view._hold)
+	var stood := view.position
+	var same := true
+	var stopped := true
+	for i in 40:
+		game._sim.tick(DT, _in(1.0), null)
+		twin.tick(DT, _in(1.0), null)
+		game._update_local_view()
+		stopped = stopped and (i > 4 or view.position == stood)
+		same = same and game._sim.pos == twin.pos and view.feet == game._sim.pos and game._server_view(1)[0] == game._sim.pos
+		view._process(DT)
+	_check(stopped, "Bild steht in der Trefferpause nicht still")
+	_check(same, "Trefferpause verändert Rechnung oder Serversicht")
+	_check(view.position.distance_to(Arena.origin_of(0) + Vector3(view.feet.x, view.feet.y, 0.0)) < 0.02, "Bild holt nach der Pause nicht auf")
+	_check(FighterFx.hold_time(false, false, false) == 0.05 and FighterFx.hold_time(false, true, false) == 0.1
+			and FighterFx.hold_time(false, true, true) == 0.25, "Länge der Trefferpausen")
+	# Neuer Platz mitten in der Pause: sofort dort
+	view.hold(0.25, true)
+	view.place_at(Vector3.ZERO, 3.0, -1)
+	_check(not view.is_held() and view.position == Vector3(3.0, 0.0, 0.0), "Pause wandert in die nächste Runde mit")
+	game.force_finish()
+	GameManager._server_return_to_lobby()
+	await _frames(2)
+
+
+## Haltungen aller Angriffe: vollständig, ohne Sprünge, der Schlag ist im Trefferfenster gestreckt; jeder Held hat eine Siegerpose.
+func _test_poses() -> void:
+	var wins := {}
+	for hero: FighterHero in HeroRegistry.all():
+		for key in ["light", "heavy", "special"]:
+			var move := hero.move(key)
+			var last := FighterView.attack_pose(move.pose, move, 0.0)
+			var t := 0.0
+			var jump := 0.0
+			while t < move.total():
+				t += 0.002
+				var pose := FighterView.attack_pose(move.pose, move, t)
+				if pose.is_empty():
+					break
+				_check(pose.size() == FighterView.CHANNELS.size() or t > 0.01, "%s/%s: Haltung unvollständig" % [hero.id, key])
+				jump = maxf(jump, (pose["arm_r"] as Vector2).distance_to(last["arm_r"]))
+				jump = maxf(jump, absf(pose["leg_r"] - last["leg_r"]))
+				jump = maxf(jump, absf(pose["lean"] - last["lean"]))
+				last = pose
+			_check(jump < 0.45, "%s/%s: Haltung springt um %.2f" % [hero.id, key, jump])
+			_check(t > move.startup + move.active + move.recovery * 0.8, "%s/%s: kein Nachschwung" % [hero.id, key])
+		var win := FighterView.victory_pose(hero.id, 0.9)
+		_check(win.size() == FighterView.CHANNELS.size(), hero.id + ": keine Siegerpose")
+		wins[str(win)] = true
+	_check(wins.size() == HeroRegistry.all().size(), "zwei Helden jubeln gleich")
+	_check(FighterView.victory_pose("gibtsnicht", 1.0).is_empty(), "unbekannter Held ohne normalen Jubel")
+
+
+## Längstes mögliches Turnier (jeder Kampf bis zum Zeitlimit) samt Schlussbild gegen max_duration.
+func _test_duration() -> void:
+	var script: Script = load("res://minigames/mongo_fighters/mongo_fighters.gd")
+	var limit: float = MinigameRegistry.get_info("mongo_fighters").max_duration
+	for count in range(2, 13):
+		var time: float = script.SELECT_TIME + script.FINALE_TIME
+		var alive: int = count
+		while alive > 1:
+			time += script.INTRO_TIME + FightRules.fight_time(alive, count) + (script.RESULT_TIME if alive > 2 else script.LAST_RESULT_TIME)
+			alive = (alive + 1) / 2
+		if count == 12:
+			print("Längstes Turnier mit 12 Spielern samt Schlussbild: %.1f s von %.0f s" % [time, limit])
+		_check(time < limit - 30.0, "%d Spieler: Turnier dauert bis zu %.0f s" % [count, time])
 
 
 ## Die Hinweiszeile im Kampf zeigt für Neulinge nur Schlag und Spezial.

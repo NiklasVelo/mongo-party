@@ -2453,7 +2453,8 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   Arena (`set_shown`). Das Publikum jubelt bei Treffern und beim K.O.
 - **Ablauf:** Heldenauswahl (12 s, endet früher, wenn alle bestätigt haben; wer nicht bestätigt, kämpft
   mit dem zuletzt markierten Helden), dann je Turnierrunde
-  Ansage (3 s), Kampf, Ergebnis (4 s). **Alle Kämpfe einer Runde laufen gleichzeitig** in eigenen
+  Ansage (3 s), Kampf, Ergebnis (4 s, nach dem Finale 2,5 s), am Ende das Schlussbild (`finale.gd`, 4 s) und
+  erst danach die Tafel. **Alle Kämpfe einer Runde laufen gleichzeitig** in eigenen
   Arenen nebeneinander (Arena 1 bis 6, je 40 m auseinander). Die Verlierer sind raus und sitzen auf der
   Zuschauerbank einer Arena, die Sieger kommen in die nächste Runde. Bei ungerader Zahl bekommt einer
   ein **Freilos**: jemand, der bisher am wenigsten Freilose hatte (zufällig unter diesen).
@@ -2497,14 +2498,30 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   Kampfphase, Benommenheit, Abklingzeit und Ort (höchstens 1,5 m neben dem letzten Zustand), rechnet die
   Trefferbox selbst (auch Vorstoß und Sprungbahn) gegen die Trefferzone, die er vom Gegner sieht, und
   entscheidet Treffer, Block, Leben, Rückstoß und Sieg. Geschosse fliegen auf dem Server, Clients zeigen sie.
-- **Bots** (`--bot`) wählen zufällig einen Helden, laufen zum Gegner, schlagen in Reichweite zu, blocken
+- **Wucht** (nur Darstellung, `fighter_view.gd` und `fighter_fx.gd`): Ein Treffer hält das Bild beider Kämpfer an
+  (geblockt 0,03 s, leicht 0,05 s, schwer 0,1 s, K.o. 0,25 s), der Getroffene zittert und zuckt zurück, danach holt
+  das Bild auf. Die Rechnung läuft weiter: `feet`, `facing` und `flags` der `FighterView` sind immer der wahre Stand, nur
+  `position` ist das Bild. Farbschweif in der Heldenfarbe an Faust, Fuß oder Klinge (Länge aus den Zierteilen), Staub
+  bei der Landung, Lichtring bei schweren Treffern. Beim K.o. fährt die Kamera an den Verlierer heran und schwenkt
+  nach 1,3 s zum Sieger. Angriffshaltungen gehen aus der Deckung über Ausholen und eine Zwischenstellung in den Treffer und
+  schwingen nach (`attack_pose`). Jeder Held hat eine eigene **Siegerpose** (`victory_pose`, nach Kennung); neue
+  Helden ohne Eintrag jubeln wie die Spielfigur.
+- **Anzeige:** Spezialangriff als Ring mit Symbol (nach Art des Angriffs), Taste und Restzeit; wieder bereit = Aufblitzen und
+  Ton. „3 Treffer!“ steht unter dem Balken des Angreifers, ab dem zweiten Treffer in Folge (die Zahl schickt der Server).
+- **Bank tippt:** Wer ausgeschieden ist, tippt je Kampf der nächsten Runde auf einen Sieger (Klick oder
+  `move_left`/`move_right`), während der Ansage und bis 4 s nach „Los!“. Der Server nimmt die Tipps an und zählt sie
+  (`bench_tips.gd`); Kämpfe, die durch einen Weggang enden, zählen nicht. **Keine Punkte**, nur im Schlussbild
+  „Bester Riecher: Lena, 5 von 7“ (meiste richtige, bei Gleichstand weniger Tipps). Mit 2 Spielern gibt es keine Bank.
+- **Bots** (`--bot`) tippen auf der Bank zufällig, wählen zufällig einen Helden, laufen zum Gegner, schlagen in Reichweite zu, blocken
   manchmal, springen über Bodenwellen, ducken sich unter Geschossen und nutzen den Spezialangriff passend.
 - Dateien: `mongo_fighters.gd` (Ablauf, Netz, Server-Treffer), `fighter_sim.gd` (Bewegung, Trefferboxen),
-  `fighter_view.gd` (Figur, Zierteile, Haltungen), `fighter_hud.gd`, `fighter_bot.gd`, `fight_rules.gd`
+  `fighter_view.gd` (Figur, Zierteile, Haltungen), `fighter_fx.gd` (Schweif, Funken, Staub), `fighter_hud.gd`,
+  `tip_panel.gd` und `bench_tips.gd` (Tippzettel und Zählung), `fighter_bot.gd`, `fight_rules.gd`
   (Paarungen, Zeitlimit, Gleichstand, Kombo-Grenze), `arena.gd`, `hero_registry.gd`.
 - **Tests:** `godot --headless --path . res://tools/mongo_fighters_test.tscn` (Helden, Bewegung,
   Trefferboxen, Regeln, keine Endloskombo mit Dauerklick, ganze Turniere mit 2–12 Spielern im Host-Modus, Block, abgelehnte Angriffe, Abgang
-  im Kampf) und über das Netz `tools/mongo_fighters_lauf.sh AUSGABE [PORT [BOTS]]` (Server und Bots:
+  im Kampf, Tipps, Trefferpause ohne Einfluss auf die Rechnung, Haltungen ohne Sprünge, längstes Turnier gegen `max_duration`:
+  222,5 s von 330 s), Prüfbilder mit `tools/modus_schau.tscn` und den Lagen aus `tools/schau/mongo_fighters.gd` und über das Netz `tools/mongo_fighters_lauf.sh AUSGABE [PORT [BOTS]]` (Server und Bots:
   dieselben Paarungen, Freilose, Helden, Kampfausgänge und Treffer auf allen Rechnern, Platzierung).
 
 ## Mongo-Mechs
