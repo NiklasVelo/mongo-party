@@ -719,8 +719,15 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Wer verpasst, hört die Melodie nicht mehr, bis er wieder trifft; die Begleitung läuft weiter.
 - Eine falsche Taste klingt schief. Wer die Musik stumm gestellt hat, bekommt einen Hinweis.
 - Testbots treffen rund 80 % der Noten.
-- Rechts steht der Punktestand aller. Die Figuren stehen als Band auf der Bühne (`stage.gd`): Wer trifft,
+- Rechts steht der Punktestand aller. Die Figuren stehen als Band auf Podesten (`stage.gd`): Wer trifft,
   rockt, wer verpasst, stolpert. Ab einer Serie von 25 jubelt die Figur, und alle 25 Treffer das Publikum.
+- **Aussehen:** Konzertsaal (`konzertsaal.gd`) mit Samtbühne, Logen und Kronleuchtern. Die Noten kommen aus einem goldenen Bogen;
+  die Pfeifen der Orgel dahinter leuchten zu den Noten des Stücks auf (`orgel.gdshader`). Saal und Goldkante der Bahn
+  nehmen die Farbe der eigenen Serie an. Bahn und Noten sind unbeleuchtet (`bahn.gdshader`), die weiße Linie auf der Note ist
+  genau die Anschlagzeit. **Über der Bahn liegt nichts:** Urteil und Serienrad (`klavier_hud.gd`) stehen neben den Tasten,
+  Effekte sind additiv und nur an der Trefferlinie.
+- Am Ende 4 s Schlussbild (`shared/finale.gd`) mit der eigenen Auswertung. Prüfbilder: `tools/modus_schau.tscn` mit den
+  Lagen aus `tools/schau/klavier_hero.gd` (feste Uhr statt Musik).
 - **Zeit:** Maßgeblich ist, was gerade aus dem Lautsprecher kommt (Wiedergabestelle samt
   Ausgabeverzögerung). Den Versatz von Funkkopfhörern kennt das System oft nicht: „Ton-Versatz“ in den
   Einstellungen oder im Spiel Bild auf/ab. Am Ende steht da, ob man im Schnitt zu früh oder spät ist.
@@ -1543,7 +1550,7 @@ fährt jeder sein eigenes.
   hinter und über dem Boot.
 - **Kollision:** Der Rumpf zählt als Kapsel (ganze Länge, auch der Bug). Felsen haben einen festen Kern
   von 0,6 × ihrem Radius (`Rules.ROCK_SOLID_SHARE`), der in Tauchtiefe ganz im sichtbaren Fels liegt
-  (sichtbar im Mittel ca. 0,78 r); Torpedos zerschellen am selben Kern. Wer einen Fels oder den Rand
+  (sichtbar im Mittel ca. 0,74 r, Form in `Look.ROCK_PROFILE`); Torpedos zerschellen am selben Kern. Wer einen Fels oder den Rand
   streift, gleitet daran entlang; gebremst wird nur der Anteil der Fahrt in die Wand hinein. Prüfung in
   `tools/uboot_sonar_test.gd` (`_test_rock_hitbox`, misst den Schnitt der Fels-Meshes in Tauchtiefe).
 - **Sonar-Ping** (`jump`, Abklingzeit 4,5 s): Eine Welle läuft mit 30 m/s bis 46 m hinaus. Was sie
@@ -1571,7 +1578,14 @@ fährt jeder sein eigenes.
   Abschüsse und Treffer, drehen zum Kontakt und schießen, wenn der Bug zeigt und kein Fels im Weg
   ist; Felsen und dem Rand weichen sie aus.
 - Regeln in `sonar_rules.gd` (Becken, Felsen, Fahrphysik, Sonar, Torpedo, Wertung), Aussehen in
-  `sonar_look.gd`.
+  `sonar_look.gd`, Anzeigen in `sonar_hud.gd`.
+- **Aussehen, Regel dafür: Es bleibt dunkel, und nichts Neues verrät etwas.** Seegras, Korallen, Fische, Wrack und Anker am Grund
+  sind nur beleuchtet, leuchten also nie selbst, und bleiben tiefer als die Boote. Felsen sind im Scheinwerfer so hell wie
+  früher. Nur die eigene Welle tastet den Grund ab (`meeresgrund.gdshader`), eine fremde ist bloß der Ring
+  (`welle.gdshader`). Das eigene Boot hat ein Licht auf eigener Ebene (`Look.OWN_LAYER`), das sonst nichts trifft; die
+  Bullaugen fremder Boote gehen nur an, solange sie sich verraten. Das Echo eines Boots ist vorn und hinten gleich.
+- **Schlussbild** (`auftauchen.gd`, 4 s): Alle Boote tauchen im Mondlicht auf, der Sieger liegt vorn. Prüfbilder:
+  `tools/modus_schau.tscn` mit den Lagen aus `tools/schau/uboot_sonar.gd`.
 - Tests: `godot --headless --path . res://tools/uboot_sonar_test.tscn` (Becken für 1–12, Fahrphysik,
   Sonar-Regeln, Ping deckt auf und verrät den Pinger, Torpedo-Treffer, Versenken und Wiederauftauchen,
   Fels fängt Torpedos, Rundenende und Platzierung, Verlassen, Klänge, Bot). Über das echte Netz mit

@@ -3,7 +3,7 @@ extends RefCounted
 ##   … -- --modus klavier_hero --spieler 6 --track fuer_elise --lagen start,mitte,dicht,sieg --zeiten 0.1
 ## Das Spiel läuft sonst nach der echten Uhr; hier zählt ein Taktgeber feste Zeitschritte, alle Spieler treffen
 ## nach einem festen Plan. start = Vorlauf, mitte = eigene Serie um 20, serie = eigene Serie über 50,
-## dicht = dichteste Stelle des Stücks, fehler = eben verpasst, sieg = Schlussbild.
+## dicht = dichteste Stelle des Stücks, fehler = eben verpasst, sieg = Schlussbild, film = Anfang für Vorschau und Lade-Clip.
 
 const WARM_UP := 2.5 # so lange läuft es sichtbar, bevor das Bild kommt
 
@@ -22,6 +22,9 @@ static func lage(game: Minigame, name: String) -> void:
 			clock.goal = _time_of(game, 66)
 			clock.skill = 1.0
 			clock.fail_at = clock.goal - 0.25 if name == "fehler" else INF
+		"film": # läuft danach weiter, die eigene Serie erreicht dabei den vierfachen Faktor
+			clock.goal = _time_of(game, 26)
+			clock.skill = 1.0
 		"dicht":
 			clock.goal = densest(game) + 0.6
 		"sieg":
