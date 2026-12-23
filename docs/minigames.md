@@ -574,6 +574,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Saat und schickt sie mit dem Rundenzustand an alle, also fährt jeder dieselbe Strecke.
   Zum Testen: `--course 0..3`. Optik je Thema in `THEMES` (Farben, Hindernisnamen, Himmel,
   Nebel, Hanghöhe); Neue Strecke = Eintrag in `LAYOUTS` (Stützpunkte, die ersten ~70 m gerade).
+- **Aussehen:** `renn_kulisse.gd` stellt Zuschauer, Wimpel und Kurventafeln an die Bande, vier Bögen über die Strecke (nie im Sprungbereich einer Schanze),
+  Tribünen ans Ziel und je Thema sechs Schauplätze daneben (Bauernhof, Skidorf, Baumhäuser, Goldgräberstadt). Nur Bild, alles außerhalb der Bande,
+  weit Entferntes wird ausgeblendet. Karosserien (`kisten_look.gd`): Holzkiste, Badewanne, Rennfass, Schuh, der Reihe nach verteilt.
 - **Niemand fällt heraus:** `Track.clamp_to_track` hält jede Kiste seitlich in der Bande und
   längs zwischen den Querbanden an Anfang und Ende (auch rückwärts, in der Luft, bei jedem
   Tempo); eine Kiste weit neben der Strecke oder mit kaputten Werten (NaN) kommt sofort an die
