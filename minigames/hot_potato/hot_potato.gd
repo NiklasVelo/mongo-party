@@ -8,6 +8,7 @@ extends Minigame
 ## übrig sind. Niemand trägt zwei; wer schon eine hat, kann keine zweite bekommen.
 
 const Explosion := preload("res://core/explosion.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 
@@ -836,7 +837,8 @@ func _build_hud() -> void:
 	_hud.add_child(rim)
 	_status_label = _label(28, Color.WHITE)
 	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-370, 16)
+	_status_label.position = Vector2(-370, HudKit.BELOW_ROUND)
+	_status_label.add_to_group(HudKit.TOP_GROUP)
 	_status_label.custom_minimum_size = Vector2(740, 0)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	PartyTheme.make_title(_status_label, 26, Color.WHITE)
@@ -873,7 +875,7 @@ func _build_hud() -> void:
 	_hud.add_child(_stamina_bar)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_feed.position = Vector2(-420, 60)
+	_feed.position = Vector2(-420, 96)
 	_feed.custom_minimum_size = Vector2(400, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)

@@ -503,6 +503,12 @@ _life.set_value(_hp, 100)
 - Alle `set_…` dürfen jedes Bild gerufen werden, neu gezeichnet wird nur bei Änderung oder Bewegung.
 - Plätze: `TOP_LEFT`, `TOP`, `TOP_RIGHT`, `LEFT`, `CENTER`, `RIGHT`, `BOTTOM_LEFT`, `BOTTOM`, `BOTTOM_RIGHT`; der dritte Wert von
   `add` schiebt von dort weg, so stehen mehrere Ringe nebeneinander.
+- **Oben links steht immer die Rundenanzeige** („Runde 2 / 8 – Titel: Mutation“, `ui/round_overlay.tscn`), je nach Titel bis
+  x = 502. `TOP_LEFT` beginnt deshalb erst bei `HudKit.BELOW_ROUND` (y = 52), und reicht eine breite Leiste bei `TOP` an die
+  Rundenanzeige, rückt die ganze Mitte darunter. Anzeigen ohne `add` setzt man selbst auf `BELOW_ROUND`; Schilder oben in der
+  Mitte kommen dazu in die Gruppe `HudKit.TOP_GROUP`, dann bleibt „Du schaust zu“ darunter. `tools/rundenanzeige_test.tscn`
+  prüft jedes Minispiel in sechs Bildschirmformaten; zeichnet ein Control nur auf einem Teil seiner Fläche, nennt es ihn mit
+  `hud_rects()`.
 - Symbole (`HudKit.SYMBOLS`): `dot`, `heart`, `star`, `shield`, `bolt`, `cross`, `check`, `crown`, `bomb`, `drop`, `arrow`. Statt eines Namens
   geht überall auch eine `Texture2D` oder eine Funktion `func(node, at, radius, color)`, die selbst zeichnet.
 - Eigene Anzeige: von `HudKit.Widget` erben, `size` setzen, in `_draw()` mit `HudKit.Draw.panel()`, `title()`, `text()`, `flat()` und

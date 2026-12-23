@@ -679,8 +679,13 @@ func _build_hud() -> void:
 	_word_tiles.offset_bottom = 88
 	_hud.add_child(_word_tiles)
 	_clock = HudKit.Clock.new()
-	_clock.position = Vector2(24, 20)
 	_hud.add_child(_clock)
+	# Rechts über dem Chat: links steht die Rundenanzeige
+	_clock.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_KEEP_SIZE)
+	_clock.offset_left -= 24.0
+	_clock.offset_right -= 24.0
+	_clock.offset_top += 20.0
+	_clock.offset_bottom += 20.0
 
 	# Werkzeugleiste (nur Zeichner)
 	_tools = HBoxContainer.new()

@@ -1430,7 +1430,7 @@ func _build_hud() -> void:
 	_hud.add_child(_hint_label)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 88)
+	_feed.position = Vector2(16, 132) # unter den Feldern der Spieler
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 	_update_scores(_points)

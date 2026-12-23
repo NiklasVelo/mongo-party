@@ -809,7 +809,7 @@ func _build_hud() -> void:
 	_hud.add_child(_status_label)
 	_place_label = _label(72, Color(1, 0.85, 0.3))
 	PartyTheme.make_title(_place_label, 84)
-	_place_label.position = Vector2(28, 14)
+	_place_label.position = Vector2(28, HudKit.BELOW_ROUND - 4.0)
 	_place_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hud.add_child(_place_label)
 	_speed_label = _label(30, Color.WHITE)
