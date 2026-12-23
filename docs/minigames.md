@@ -960,14 +960,18 @@ für Mongo Party angepasst.
   Gänge laufen immer voll. Raus ist, wer in einem gefluteten Raum oder in keinem Raum steht. Danach pumpen die Lenzpumpen ab,
   die Luken gehen auf, die nächste Runde beginnt. Schubsen gibt es nicht.
 - **Druck** (`uboot_druck.gd`): Der Server lost je Runde für jeden Raum 0 bis 3 aus. Beim Fluten zählt ein Raum damit 1, 2, 4
-  oder 8 Lose; auch Druck 0 kann es also treffen. Ablesen kann ihn nur, wer selbst im Raum steht: Druckmesser an beiden
-  Stirnwänden, bei 1 Tropfen, bei 2 Rinnsale und Knarzen, bei 3 ein Strahl und zitterndes Licht. Unter dem Bootsschnitt steht,
-  was man selbst zuletzt gesehen hat („Druck 2 · vor 6 s“). Sind die Luken zu, erfahren alle den Druck aller Räume. Die kleinen
-  Uhren an den Seitenwänden sind nur Deko.
-- **Ventil:** Neben jeder Luke sitzt ein Handrad. Die Taste „Benutzen“ 2,5 s halten schiebt 1 Druck in den Raum dahinter, je
-  Raum und Runde einmal. Wer mit im Raum steht, sieht, wer gedreht hat; nebenan zischt es nur, ohne Namen. Über 3 entweicht der
-  Rest.
-- **Balance** (1000 gewürfelte Partien je Größe, `_test_balance`): Wer den Druck liest wie ein Bot, gewinnt 1,6- bis 1,9-mal so
+  oder 8 Lose; auch Druck 0 kann es also treffen. Keine Anzeige und kein Text nennt ihn (Wunsch von Niklas, 23.12.2026: nur mit
+  den Augen zu erkennen). Man sieht ihn nur im Raum selbst: 0 trocken; 1 Tropfen und einzelne Pfützen; 2 dazu Rinnsale an den
+  Seitenwänden, große Pfützen, Risse in den Platten an den Stirnwänden und Knarzen; 3 dazu Strahlen aus den aufgewölbten Platten,
+  zitternde Rohre, Wasser auf dem ganzen Boden und zuckendes Licht. Jede Stufe geht auch ohne Ton. In den Luken der anderen Räume
+  steht Dunst, solange man nicht drin ist. Sind die Luken zu, zeigt jeder Raum seinen Druck, und unter dem Bootsschnitt steht die
+  Auflösung („Es rann“ mit Druckbalken). Die Uhren an den Seitenwänden sind nur Deko.
+- **Ventil** (`uboot_ventil.gd`): Neben jeder Luke sitzt ein Handrad an einer Leitung, die mit wandernden Pfeilen in der Farbe des
+  Nachbarraums durch den Gang bis dorthin führt. Die Taste „Benutzen“ 2,5 s halten schiebt 1 Druck hinüber, je Raum und Runde
+  einmal: Das Wasser läuft durchs Rohr, danach gehen die Anzeichen hier langsam zurück und nehmen drüben zu. Benutzt: Sperrbalken,
+  rote Lampe, „SCHON BENUTZT“. Trockener Raum: „NICHTS ZU SCHIEBEN“, aber erst direkt davor, sonst wäre das Ventil ein Messgerät.
+  Wer mit im Raum steht, sieht, wer gedreht hat; nebenan zischt es nur, ohne Namen. Über 3 entweicht der Rest.
+- **Balance** (1000 gewürfelte Partien je Größe, `_test_balance`): Wer auf die Anzeichen achtet wie ein Bot, gewinnt 1,4- bis 1,7-mal so
   oft wie jemand, der blind läuft. Keine Partie dauert über 270 s, dafür laufen ab Runde 7 und 10 mehr Räume voll.
 - Sieg: Der Letzte gewinnt. Erwischt es alle Übrigen zugleich, gewinnen alle, die vor dieser
   Runde noch dabei waren (wie Woolblock). Wer in derselben Runde ausscheidet, teilt den Platz. Nur
@@ -983,9 +987,11 @@ für Mongo Party angepasst.
   Partie, alle zugleich raus, Verlassen, Zeitablauf, Bot). Über das echte Netz mit Bots:
   `tools/uboot_flut_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle Rechner sehen dieselben Räume und
   dasselbe Ende).
-- Bots (`uboot_bot.gd`) laufen in einen Raum, lesen dort den Druck, wechseln ab Druck 2 zu 70 % einmal in einen anderen, wenn die
-  Zeit reicht, und drehen zu 20 % am Ventil. Sie wissen nur, was ihr Spieler auch sieht.
-- Das Menübild ist gezeichnet (Schnitt durch das Boot), kein Bildschirmfoto.
+- Bots (`uboot_bot.gd`) laufen in einen Raum, schätzen dort die Anzeichen ein (15 % liegen eine Stufe daneben, starke Bots
+  seltener), wechseln ab geschätzt 2 zu 70 % einmal in einen anderen, wenn die Zeit reicht, und drehen zu 20 % am Ventil. Sie
+  wissen nur, was ihr Spieler auch sieht. Überlebensquote messen: `godot --headless --path . --script tools/uboot_bot_messung.gd`
+  (mittel 69 % je Runde, blind 62 %).
+- Prüfbilder der Stufen und des Ventils: `tools/modus_schau.tscn` mit `--lagen druck0,druck1,druck2,druck3,ventil_drehen`.
 
 ## Mongo-Börse
 

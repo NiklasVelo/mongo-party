@@ -8,12 +8,13 @@ extends Minigame
 ## zugleich, gewinnen sie gemeinsam.
 ##
 ## Druck: Der Server lost je Runde für jeden Raum 0 bis 3 aus. Je mehr, desto eher läuft er voll. Man
-## merkt ihn nur im Raum selbst (Druckmesser, Tropfen, Knarzen, Strahl): Der Server schickt ihn nur an
-## Spieler, die gerade dort stehen, auch Bots und Ausgeschiedene erfahren nicht mehr. Am Ventil dreht man
-## 2,5 s und schiebt damit 1 Druck in den Nachbarraum, je Raum und Runde einmal.
+## erkennt ihn nur im Raum selbst und nur an dem, was dort passiert (Tropfen, Pfützen, Rinnsale, gewölbte
+## Platten, Strahl), keine Anzeige nennt ihn: Der Server schickt ihn nur an Spieler, die gerade dort stehen,
+## auch Bots und Ausgeschiedene erfahren nicht mehr. Am Ventil dreht man 2,5 s und schiebt damit 1 Druck in
+## den Nachbarraum, je Raum und Runde einmal. Sind die Luken zu, erfahren alle den Druck jedes Raums.
 ##
-## Regeln: uboot_rules.gd, Aussehen: uboot_look.gd und uboot_deko.gd, Druckmesser und Ventile:
-## uboot_druck.gd, Anzeige: uboot_hud.gd, Bot: uboot_bot.gd.
+## Regeln: uboot_rules.gd, Aussehen: uboot_look.gd und uboot_deko.gd, Anzeichen für den Druck:
+## uboot_druck.gd, Ventile: uboot_ventil.gd, Anzeige: uboot_hud.gd, Bot: uboot_bot.gd.
 ## Server: sagt die Runden an, lost Druck und Räume aus, prüft die Ventile, liest beim Schließen die
 ## Positionen, entscheidet, wer raus ist. Clients: steuern ihre Figur, zeigen Alarm, Druck und Wasser.
 
@@ -66,15 +67,21 @@ var _siren: AudioStreamPlayer
 ## Figuren, die gerade untergehen (ID -> Restzeit bis unsichtbar)
 var _sinking: Dictionary = {}
 
-## Was dieser Rechner vom Druck weiß: Raum -> { "pressure", "at" (Spielzeit), "used" }, nur diese Runde.
-var _seen: Dictionary = {}
-## Raum, dessen Anzeige gerade live kommt (man steht drin), sonst -1.
+## Raum, dessen Druck dieser Rechner gerade kennt (man steht drin), sonst -1; dazu Druck und Ventil.
 var _live_room := -1
-var _clock := 0.0
+var _live_pressure := 0
+var _live_used := false
+## Druck aller Räume, erst wenn die Luken zu sind (vorher leer).
+var _revealed: Array = []
 var _want_valve := -1
 ## Wer dreht gerade (nur gemeldet, wenn man im selben Raum steht): ID -> [Raum, nach]
 var _seen_turning: Dictionary = {}
 var _turned := 0.0
+## Meldung über das Ventil anstelle des Hinweises unten, und wie lange noch.
+var _note := ""
+var _note_left := 0.0
+## So lange leuchtet der Hinweis noch rot, weil man an einem Ventil gedreht hat, das nicht geht.
+var _denied := 0.0
 
 # Nur Server
 var _alive_before: Array[int] = []
@@ -143,8 +150,8 @@ func start() -> void:
 	_running = true
 	MinigameMusic.play(self, MinigameMusic.SUBMARINE, -8.9) # lauter abgemischt (-4,5 dB), dazu 40 % leiser (-4,4 dB)
 	_timer = START_DELAY
-	_help.intro(GOAL, "", Color.WHITE, ["Druckmesser, Tropfen und Knarzen verraten, wie gefährlich ein Raum ist – aber nur drinnen.",
-			"{interact} am Handrad halten: schiebt Druck in den Nachbarraum.",
+	_help.intro(GOAL, "", Color.WHITE, ["Trocken ist gut. Tropft, rinnt oder spritzt es, wird ein Raum gefährlich – das siehst du nur drinnen.",
+			"{interact} am Handrad halten: Der Druck läuft durchs Rohr in den Nachbarraum.",
 			"Bei null läuft ein Raum voll. Wer dort oder im Gang steht, ist raus."])
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
@@ -175,7 +182,8 @@ func force_finish() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_clock += delta
+	_note_left = maxf(0.0, _note_left - delta)
+	_denied = maxf(0.0, _denied - delta)
 	if _running and _phase != Phase.COUNTDOWN:
 		_timer = maxf(0.0, _timer - delta)
 	if _running and is_server() and not _ending:
@@ -358,20 +366,19 @@ func _rpc_reading(room: int, pressure: int, used: bool) -> void:
 	if _phase != Phase.COUNTDOWN:
 		return
 	var own := _avatars.local_avatar
-	if room >= 0 and own: # tools/uboot_flut_lauf.sh prüft damit, dass nur der eigene Raum ankommt
+	if room >= 0 and own and own.bot: # nur bei Bots: Niemand soll es im Protokoll nachlesen. tools/uboot_flut_lauf.sh prüft damit, dass nur der eigene Raum ankommt
 		var off := maxf(Rules.room_start(room) - own.global_position.x, own.global_position.x - Rules.room_end(room))
 		NetworkManager.log_info("U-Boot-Druck Runde %d, %s: %d%s" % [_round, Rules.ROOMS[room], pressure, " ABSEITS" if off > 2.5 else ""])
-	if room == _live_room and room >= 0 and pressure > int(_seen[room]["pressure"]):
-		_add_feed("Es zischt: Von nebenan kommt Druck!")
+	if room == _live_room and room >= 0 and pressure > _live_pressure:
+		_say("Es zischt: Von nebenan kommt Druck, hier wird es gefährlicher!")
 		Sfx.play("zischen", -8.0, 0.05, self, 1.25)
 		if _camera:
 			_camera.kick(0.25)
-	_note_room_left()
-	_live_room = room
 	if room < 0:
 		_seen_turning.clear()
-	else:
-		_seen[room] = { "pressure": pressure, "at": _clock, "used": used }
+	_live_room = room
+	_live_pressure = pressure
+	_live_used = used
 	_leak.show_reading(room, pressure, used)
 
 
@@ -388,7 +395,10 @@ func _rpc_turning(id: int, room: int, to: int) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_valve_done(id: int, to: int) -> void:
-	_add_feed("%s Druck %s geschoben!" % ["Du hast" if id == local_id() else get_player_name(id) + " hat", Rules.ROOMS_TO[to]])
+	_say("%s Druck %s geschoben: Hier wird es ruhiger, dort gefährlicher." % ["Du hast" if id == local_id() else get_player_name(id) + " hat", Rules.ROOMS_TO[to]])
+	var valve := _leak.valve(_live_room, to)
+	if valve:
+		valve.finish()
 	Sfx.play("lampe_richtig" if id == local_id() else "schieben", -12.0, 0.0, self)
 
 
@@ -431,11 +441,12 @@ func _on_round(round_number: int, seconds: float) -> void:
 	_phase = Phase.COUNTDOWN
 	_flooded.clear()
 	_center_label.text = ""
-	_seen.clear()
+	_revealed = []
 	_live_room = -1
 	_want_valve = -1
+	_note_left = 0.0
 	_seen_turning.clear()
-	_leak.show_reading(-1)
+	_leak.begin_round()
 	_bot.reset()
 	if _siren and is_instance_valid(_siren):
 		_siren.queue_free()
@@ -448,11 +459,11 @@ func _on_round(round_number: int, seconds: float) -> void:
 func _on_flood(flooded: Array[int], pressure: Array) -> void:
 	_phase = Phase.FLOODING
 	_timer = FLOOD_RISE + FLOOD_HOLD
-	for i in pressure.size():
-		_seen[i] = { "pressure": pressure[i], "at": _clock, "used": true }
+	_revealed = pressure.duplicate()
 	_live_room = -1
+	_note_left = 0.0
 	_seen_turning.clear()
-	_leak.show_reading(-1)
+	_leak.reveal(pressure)
 	_flooded = flooded
 	_look.deko.set_flooding(flooded)
 	NetworkManager.log_info("U-Boot-Flut Runde %d: %s" % [_round, ",".join(flooded.map(str))])
@@ -471,6 +482,7 @@ func _on_drain() -> void:
 	_phase = Phase.DRAINING
 	_timer = DRAIN_TIME
 	_look.deko.set_flooding([])
+	_leak.dry()
 	_center_label.text = ""
 	Sfx.play("zischen", -14.0, 0.05, self, 1.2)
 
@@ -493,7 +505,7 @@ func _on_game_over(winners: Array[int]) -> void:
 	_phase = Phase.OVER
 	if _siren and is_instance_valid(_siren):
 		_siren.queue_free()
-	_leak.show_reading(-1)
+	_leak.dry()
 	_look.deko.set_flooding([])
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
@@ -512,40 +524,43 @@ func _on_game_over(winners: Array[int]) -> void:
 
 ## Druck in diesem Raum, wenn man gerade drinsteht, sonst -1.
 func reading(room: int) -> int:
-	return _seen[room]["pressure"] if room >= 0 and room == _live_room else -1
+	return _live_pressure if room >= 0 and room == _live_room else -1
 
 
-## Zuletzt in dieser Runde gesehener Druck, -1 = noch nicht dort gewesen.
-func seen(room: int) -> int:
-	return _seen[room]["pressure"] if _seen.has(room) else -1
+## Ist das Ventil dieses Raums schon benutzt? (nur zu beantworten, wenn man drinsteht)
+func used(room: int) -> bool:
+	return room >= 0 and room == _live_room and _live_used
 
 
 ## Lässt sich in diesem Raum das Ventil noch drehen? (nur zu beantworten, wenn man drinsteht)
 func can_turn(room: int) -> bool:
-	return reading(room) > 0 and not _seen[room]["used"]
-
-
-## Beim Verlassen zählt „vor 6 s“ ab jetzt.
-func _note_room_left() -> void:
-	if _live_room >= 0 and _seen.has(_live_room):
-		_seen[_live_room]["at"] = _clock
+	return reading(room) > 0 and not used(room)
 
 
 ## Taste am Handrad halten: dem Server sagen, dass man dreht, und den Fortschritt zeigen.
 func _use_valve(delta: float) -> void:
 	var own := _avatars.local_avatar
 	var want := -1
+	var near := -1
 	if own and _phase == Phase.COUNTDOWN and _alive.has(own.player_id) and own.controls_enabled:
 		var to := Rules.valve_at(own.global_position)
+		near = to
 		var pressed := _bot.valve == to if own.bot else Input.is_action_pressed(&"interact") and not GameManager.local_menu_open
 		if to >= 0 and pressed and can_turn(Rules.room_at(own.global_position)):
 			want = to
+		elif to >= 0 and _live_room >= 0 and not own.bot and pressed and Input.is_action_just_pressed(&"interact"):
+			_denied = 0.7
+			_note_left = 0.0
+			Sfx.play("flak_leer", -8.0, 0.05, self)
+	_leak.stand_at(near)
 	if want != _want_valve:
 		_want_valve = want
 		rpc_server(&"_rpc_valve", want)
 	_turned = _turned + delta if want >= 0 and _seen_turning.has(local_id()) else 0.0
 	for turn: Array in _seen_turning.values():
-		_leak.turn_wheel(turn[0], turn[1], delta)
+		var valve := _leak.valve(turn[0], turn[1])
+		if valve:
+			valve.turn()
 
 
 func _bot_brain(pos: Vector3) -> Vector2:
@@ -720,19 +735,17 @@ func _update_hud() -> void:
 	var water: Array = []
 	for i in Rules.ROOMS.size():
 		water.append(snappedf(_water_level[i], 0.02) if _flooded.has(i) else 0.0)
-	_boat.set_state({ "rooms": rooms, "own": own_room, "water": water, "pressure": _pressure_state() })
+	_boat.set_state({ "rooms": rooms, "own": own_room, "water": water, "pressure": _revealed if _phase in [Phase.FLOODING, Phase.DRAINING] else [] })
 	_ring.set_share(clampf(_turned / Rules.VALVE_TIME, 0.0, 1.0))
 	if own_room >= 0:
 		_room_label.text = "Du bist %s" % Rules.ROOMS_IN[own_room]
-		if reading(own_room) >= 0:
-			_room_label.text += " – " + ["hier ist es ruhig. Noch.", "es tropft.", "es rinnt und knarzt. Riskant!",
-					"das Leck spritzt. Raus hier!"][reading(own_room)]
 		_room_label.add_theme_color_override("font_color", Color.WHITE)
 	elif own_room == -1 and _phase != Phase.OVER:
 		_room_label.text = "Du stehst in keinem Raum!"
 		_room_label.add_theme_color_override("font_color", Color(1.0, 0.4, 0.3))
 	else:
 		_room_label.text = ""
+	_hint_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
 	var spectating := own == null or not _alive.has(own.player_id)
 	if _phase == Phase.OVER:
 		_hint_label.text = ""
@@ -742,13 +755,21 @@ func _update_hud() -> void:
 		_hint_label.text = Keybinds.fill("%s Du siehst %s zu  –  {spectate_prev} / {spectate_next}: wechseln" % [prefix, watched])
 	elif not _running or _phase == Phase.WAITING:
 		_hint_label.text = "Gleich heult der Alarm: Schau dann, in welchem Raum es ruhig ist!"
+	elif _note_left > 0.0:
+		_hint_label.text = _note
+		_hint_label.add_theme_color_override("font_color", PartyTheme.GOLD)
 	elif own_room >= 0 and _phase == Phase.COUNTDOWN and reading(own_room) >= 0 and Rules.valve_at(own.global_position) >= 0:
-		if _seen[own_room]["used"]:
-			_hint_label.text = "Dieser Raum hat sein Ventil in dieser Runde schon benutzt"
+		var goal := Rules.ROOMS_TO[Rules.valve_at(own.global_position)]
+		if used(own_room):
+			_hint_label.text = "Das Ventil in diesem Raum ist für diese Runde benutzt"
 		elif reading(own_room) == 0:
-			_hint_label.text = "Hier ist kein Druck, den du wegschieben könntest"
+			_hint_label.text = "Hier ist nichts zu schieben: Dieser Raum ist trocken"
+		elif _turned > 0.0:
+			_hint_label.text = "Der Druck läuft durchs Rohr %s …" % goal
 		else:
-			_hint_label.text = Keybinds.fill("{interact} halten: 1 Druck %s schieben" % Rules.ROOMS_TO[Rules.valve_at(own.global_position)])
+			_hint_label.text = Keybinds.fill("{interact} halten: Druck durchs Rohr %s schieben" % goal)
+		if _denied > 0.0:
+			_hint_label.add_theme_color_override("font_color", HudKit.RED)
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not NetworkManager.is_dedicated_server():
 		_hint_label.text = "Klicken, um die Kamera mit der Maus zu steuern"
 	else:
@@ -768,10 +789,7 @@ func _add_feed(text: String) -> void:
 	tween.tween_callback(label.queue_free)
 
 
-## Für die Zeile unter dem Bootsschnitt, je Raum: [Druck (-1 = nicht gesehen), Sekunden seit dem Ablesen].
-func _pressure_state() -> Array:
-	var result: Array = []
-	for i in Rules.ROOMS.size():
-		var old := _phase == Phase.COUNTDOWN and _seen.has(i) and i != _live_room
-		result.append([seen(i), int(_clock - float(_seen[i]["at"])) if old else 0])
-	return result
+## Kurze Meldung über das Ventil, da, wo sonst der Hinweis steht.
+func _say(text: String) -> void:
+	_note = text
+	_note_left = 4.0
