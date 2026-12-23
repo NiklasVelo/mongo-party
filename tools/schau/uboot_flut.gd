@@ -4,6 +4,7 @@ extends RefCounted
 ## druck0 … druck3: im eigenen Raum herrscht dieser Druck (Mannschaftsquartier; druck2_raum0: im Torpedoraum).
 ## ventil_vor, ventil_drehen, ventil_fertig: am Handrad, ventil_leer: nichts zu schieben, ventil_nebenan: im Raum, in den
 ## ein anderer gerade geschoben hat. menuebild: für assets/modi/uboot_flut.webp.
+## ventil_vorschau: sechs Sekunden für das Vorschauvideo.
 
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
 
@@ -47,6 +48,13 @@ static func lage(game: Minigame, name: String) -> void:
 			await _wait(game, 1.0)
 			game._turning[2] = [1, 2, 0.0]
 			game._send_to_room(1, &"_rpc_turning", [2, 1, 2])
+		"ventil_vorschau": # für das Vorschauvideo: am Ventil drehen, Luken zu, nebenan Wasser
+			game._pressure.assign([1, 3, 2, 0])
+			await _wait(game, 0.5)
+			while Rules.pick_flooded(1, [1, 2, 3, 0] as Array[int], _probe(game)) != [2]:
+				game._rng.randi()
+			game._countdown = 4.3
+			game._bot.valve = 2
 		"ventil_nebenan":
 			game._pressure[1] = 1
 			await _wait(game, 1.0)
