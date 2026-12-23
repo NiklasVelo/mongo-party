@@ -19,6 +19,7 @@ const Parts := preload("res://minigames/mongo_taktik/taktik_hud_parts.gd")
 const RoundOverlayScene := preload("res://ui/round_overlay.tscn")
 const PartyTheme := preload("res://ui/party_theme.gd")
 const Bot := preload("res://minigames/mongo_taktik/taktik_bot.gd")
+const Game := preload("res://minigames/mongo_taktik/mongo_taktik.gd")
 const ME := 1
 ## Fenster, wie sie vorkommen, als logische Fläche (canvas_items/expand: nie kleiner als 1280 × 720):
 ## 16:9, 16:10, 4:3, 5:4, 21:9, 32:9.
@@ -37,6 +38,7 @@ func _ready() -> void:
 	_test_bands()
 	_test_perks()
 	_test_new_units()
+	_test_times()
 	_test_bots()
 	_test_icons()
 	NetworkManager.mode = NetworkManager.Mode.HOST
@@ -326,6 +328,17 @@ func _force_cast(battle: Battle) -> void:
 	battle.step()
 
 
+## Genug Bedenkzeit, und auch die längste Partie (niemand drückt „Bereit“, jeder Kampf bis zum
+## Zeitlimit) endet von selbst, bevor das Framework abbricht.
+func _test_times() -> void:
+	_check(Game.SHOP_TIME.size() == Rules.ROUNDS, "nicht für jede Runde eine Einkaufszeit")
+	var longest := 0.0
+	for time: float in Game.SHOP_TIME:
+		_check(time >= Game.SHOP_TIME[0], "spätere Runde mit weniger Bedenkzeit als Runde 1: %s" % [Game.SHOP_TIME])
+		longest += time + Battle.TIME_LIMIT + Game.RESULT_TIME
+	_check(Info.max_duration >= longest + 30.0, "Zeitlimit zu knapp: %.0f s für höchstens %.0f s" % [Info.max_duration, longest])
+
+
 ## Bots kaufen alles ein, was das Spiel bietet, und hören von selbst auf.
 func _test_bots() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -347,6 +360,8 @@ func _test_bots() -> void:
 					&"_rpc_move": _check(rules.move(1, action[1], action[2]), "Bot stellt ungültig auf: %s" % [action])
 					&"_rpc_reroll": rules.reroll(1)
 			_check(steps < 60, "Bot wird nicht fertig: %d Schritte" % steps)
+			# 0,9 s ist die längste Pause zwischen zwei Handlungen (_bot_tick, mittlere Stärke)
+			_check(steps * 0.9 < Game.SHOP_TIME[r], "Bot hält die anderen auf: %d Schritte in Runde %d" % [steps, r + 1])
 			_check(rules.board_count(1) == rules.board_limit(1), "Bot lässt Plätze frei: %d" % rules.board_count(1))
 			for unit: Array in rules.players[1].units.values():
 				used[unit[0]] = true

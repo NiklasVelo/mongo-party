@@ -1274,11 +1274,12 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
   dem Lebensbalken, auch bei den Gegnern. Das Material (Billboard, durchsichtig) entsteht beim Laden
   und ist in `core/shader_warmup.gd` vorgewärmt. Der Test prüft, dass sich Formen und Farben
   deutlich unterscheiden.
-- **Ablauf:** 3 Runden, jede mit **Einkaufen** (30/25/25 s, vorbei, sobald alle „Bereit“ gedrückt
+- **Ablauf:** 3 Runden, jede mit **Einkaufen** (45/50/50 s, vorbei, sobald alle „Bereit“ gedrückt
   haben) und einem **Kampf** (höchstens 20 s, meist 8–17 s), danach 4 s Ergebnis samt „Held des
   Kampfs“ (meister Schaden). Die Paarungen lost der Server so, dass sich möglichst keine wiederholt;
   bei ungerader Zahl kämpft einer gegen die „Wilden Mongos“ (Computer-Mannschaft). Ist der eigene
   Kampf vorbei, zeigt der Server nach 1,6 s einen, der noch läuft (`_server_view`, `_watch`).
+  Längste Partie: 145 s Einkaufen + 60 s Kampf + 12 s Ergebnis = 217 s, `max_duration` 300 s.
 - **Laden:** Gold 12/11/13 je Runde (Rest bleibt), 5 Karten, „Neu würfeln“ kostet 1. Besitzt man schon
   Helden, ist mindestens eine Karte einer davon. Die Karte zeigt Bande, Preis und „2/3“ bzw. einen
   goldenen Rand mit „★★!“, wenn der Kauf drei gleiche voll macht. Aufs Brett dürfen 4/5/6 Helden; vor
