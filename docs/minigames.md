@@ -1936,6 +1936,10 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 - Solo und Team, 2 bis 12 Spieler (`minigames/mongo_panzer/`). Jeder fährt einen kleinen Panzer in
   Spielerfarbe, die eigene Figur schaut oben aus der Luke und dreht sich mit dem Turm. Die Kamera
   steht fest schräg über der ganzen Arena (Draufsicht), gezielt wird mit der Maus.
+- **Aussehen** (`sandkasten.gd`, Sand `sand.gdshader`): Aufziehpanzer im Sandkasten. Mauern sind Bauklötze, der Rand ist der Holzrahmen, Kisten sind
+  Pappkartons; Raster und Kollision kommen unverändert aus `panzer_look.gd`. Ketten hinterlassen Spuren im Sand (je Durchgang neu), der
+  Schlüssel am Heck dreht sich beim Fahren. Anzeigen (`panzer_hud.gd`): oben ein Feld je Spieler oder Team um die Uhr herum, unten rechts
+  Geschosse und Minen, alles neben dem Spielfeld.
 - **Ein Treffer reicht:** Wer getroffen wird, ist für den Durchgang raus (sein Panzer bleibt als
   rauchendes Wrack stehen). Geschosse prallen **zweimal** von Mauern und Kisten ab, beim dritten
   Wandkontakt sind sie weg. Auch der eigene Abpraller trifft (nicht gleich beim Abfeuern, erst nach

@@ -13,6 +13,9 @@ extends Minigame
 
 const Rules := preload("res://minigames/mongo_panzer/panzer_rules.gd")
 const Look := preload("res://minigames/mongo_panzer/panzer_look.gd")
+const Sandbox := preload("res://minigames/mongo_panzer/sandkasten.gd")
+const PanzerHud := preload("res://minigames/mongo_panzer/panzer_hud.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Teams := preload("res://core/teams.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const Explosion := preload("res://core/explosion.gd")
@@ -109,15 +112,18 @@ var _shot_seq := 0
 var _aim_send := 0.0
 ## Eigene Schüsse (laufende Nummer), die schon vor der Bestätigung an einer Wand endeten
 var _ended_shots: Dictionary = {}
-var _status_label: Label
+var _sandbox: Sandbox
+var _last_pos: Dictionary = {} # Spieler -> Ort im letzten Bild (Kettenspuren, Aufziehschlüssel)
+var _clock: HudKit.Clock
+var _tiles: PanzerHud.Tiles
+var _ammo: PanzerHud.Ammo
+var _gained: Dictionary = {}
 var _center_label: Label
 var _hint_label: Label
 ## Vorschau der eigenen Flugbahn (nur lokal, kein Netzverkehr)
 var _preview_mesh: ImmediateMesh
 var _preview_node: MeshInstance3D
 var _preview_mat: StandardMaterial3D
-var _score_label: Label
-var _ammo_label: Label
 var _feed: VBoxContainer
 
 # Nur Server
@@ -141,8 +147,10 @@ var _bot_mine_wait := 3.0
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_map_count = p_players.size()
-	Look.build_surroundings(self)
 	_build_map(_start_seed(p_players))
+	_sandbox = Sandbox.new()
+	add_child(_sandbox)
+	_sandbox.build(_rules.extent())
 	_alive = p_players.duplicate()
 	for group in _groups():
 		_points[group] = 0
@@ -645,6 +653,9 @@ func _rpc_game_over(text: String, winners: Array) -> void:
 func _on_prepare(data: Dictionary) -> void:
 	_state = State.PREP
 	_round = data["round"]
+	_gained = {}
+	_sandbox.clear_tracks()
+	_last_pos.clear()
 	_clear_projectiles()
 	var spawn: Dictionary = data["spawn"]
 	_alive.clear()
@@ -987,6 +998,12 @@ func _update_tanks(delta: float) -> void:
 			continue
 		var tank: Dictionary = _tanks[id]
 		(tank["hull"] as Node3D).rotation.y = avatar.facing
+		var at := avatar.global_position
+		var moved: float = at.distance_to(_last_pos.get(id, at))
+		_last_pos[id] = at
+		if moved > 0.0005 and moved < 1.0 and _alive.has(id):
+			(tank["key"] as Node3D).rotation.z += moved * 3.5
+			_sandbox.track(id, at, avatar.facing)
 		var target: float = _aim if own and id == own.player_id else float(_aims.get(id, avatar.facing))
 		var turret: Node3D = tank["turret"]
 		if own and id == own.player_id:
@@ -1391,47 +1408,39 @@ func _after(seconds: float, callback: Callable) -> void:
 # --- HUD ---------------------------------------------------------------------------
 
 func _build_hud() -> void:
-	_status_label = _make_label(24, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-300, 12)
-	_status_label.custom_minimum_size = Vector2(600, 0)
-	_hud.add_child(_status_label)
+	var kit := HudKit.make(self)
+	_tiles = PanzerHud.Tiles.new()
+	kit.add(_tiles, HudKit.TOP, Vector2(0, -10))
+	_clock = HudKit.Clock.new("Durchgang 1/3")
+	kit.add(_clock, HudKit.TOP, Vector2(0, -10))
+	_ammo = PanzerHud.Ammo.new()
+	kit.add(_ammo, HudKit.BOTTOM_RIGHT, Vector2(6, 8))
 	_center_label = _make_label(40, Color(1, 0.85, 0.35))
+	PartyTheme.make_title(_center_label, 38)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-450, -150)
 	_center_label.custom_minimum_size = Vector2(900, 0)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_center_label)
-	_ammo_label = _make_label(24, Color.WHITE)
-	_ammo_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_ammo_label.position = Vector2(-380, -70)
-	_ammo_label.custom_minimum_size = Vector2(360, 0)
-	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_ammo_label)
-	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9))
+	_hint_label = _make_label(16, Color(0.9, 0.9, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint_label.position = Vector2(-450, -40)
 	_hint_label.custom_minimum_size = Vector2(900, 0)
 	_hud.add_child(_hint_label)
-	_score_label = _make_label(20, Color(1, 0.92, 0.7))
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_score_label.position = Vector2(-316, 12)
-	_score_label.custom_minimum_size = Vector2(300, 0)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_score_label)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 48)
+	_feed.position = Vector2(16, 88)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 	_update_scores(_points)
 
 
 func _update_hud() -> void:
-	_status_label.text = "Durchgang %d / %d   ·   %d s   ·   %d übrig" % [
-			maxi(1, _round), DURCHGAENGE, ceili(_time_left), _alive.size()]
+	_clock.set_caption("Durchgang %d/%d" % [maxi(1, _round), DURCHGAENGE])
+	_clock.set_time(_time_left)
+	_show_tiles()
+	_ammo.visible = _own_alive()
 	if not _own_alive():
-		_ammo_label.text = ""
 		if _avatars.local_avatar and _state == State.FIGHT:
 			_hint_label.text = "Du bist raus – du schaust zu."
 		elif _avatars.local_avatar == null:
@@ -1445,26 +1454,32 @@ func _update_hud() -> void:
 	for mine: Dictionary in _mines.values():
 		if mine["owner"] == own_id:
 			mines -= 1
-	_ammo_label.text = "Geschosse %s   Minen %s" % ["●".repeat(shots) + "○".repeat(MAX_BULLETS - shots),
-			"●".repeat(mines) + "○".repeat(MAX_MINES - mines)]
+	_ammo.set_ammo(shots, MAX_BULLETS, mines, MAX_MINES)
 	if _state == State.PREP:
 		_hint_label.text = Keybinds.fill("{move} fahren  ·  Maus zielen  ·  {primary} schießen  ·  {aim} / {jump} Mine legen")
 	else:
 		_hint_label.text = ""
 
 
+## Neue Punkte zeigen; gained = Zugewinn im letzten Durchgang.
 func _update_scores(points: Dictionary, gained: Dictionary = {}) -> void:
-	if _score_label == null:
-		return
-	var groups := _groups()
-	groups.sort_custom(func(a: int, b: int) -> bool: return int(points.get(a, 0)) > int(points.get(b, 0)))
-	var lines: Array[String] = ["Punkte"]
-	for group: int in groups:
-		var line := "%s  %d" % [_group_name(group), int(points.get(group, 0))]
-		if gained.has(group):
-			line += "  (+%d)" % int(gained[group])
-		lines.append(line)
-	_score_label.text = "\n".join(lines)
+	_points = points
+	_gained = gained
+	if _tiles:
+		_show_tiles()
+
+
+## Ein Feld je Gruppe, immer in derselben Reihenfolge.
+func _show_tiles() -> void:
+	var list: Array = []
+	for group: int in _groups():
+		var members: Array = players.filter(func(id: int) -> bool: return _group_of(id) == group)
+		var dots: Array = members.map(func(id: int) -> bool: return _alive.has(id)) if is_team_mode() else []
+		var color: Color = Teams.team_color(group) if is_team_mode() else NetworkManager.get_player_color(group)
+		list.append({ "name": _group_name(group), "color": color, "points": int(_points.get(group, 0)),
+				"out": not members.any(func(id: int) -> bool: return _alive.has(id)), "own": members.has(local_id()), "dots": dots,
+				"gain": " +%d" % int(_gained[group]) if int(_gained.get(group, 0)) > 0 else "" })
+	_tiles.set_tiles(list)
 
 
 func _add_feed(text: String) -> void:
