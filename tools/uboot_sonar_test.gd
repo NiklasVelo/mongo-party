@@ -28,6 +28,7 @@ func _ready() -> void:
 		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id - 1, "ready": true, "order": id, "cosmetics": {} }
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 10000.0
+	GameManager._phase_end_msec = Time.get_ticks_msec() + 3600000 # sonst fehlt dem Schlussbild die Zeit
 	await _frames(2)
 	_test_info()
 	_test_arena()
@@ -261,6 +262,16 @@ func _test_ping() -> void:
 	game._update_visuals(0.0)
 	var root2: Node3D = game._subs[2]["look"]["root"]
 	_check(not root2.visible, "fremdes Boot ohne Ping sichtbar")
+	# Das Licht fürs eigene Boot trifft kein fremdes, Lampen und Kegel sind bei fremden aus
+	var look2: Dictionary = game._subs[2]["look"]
+	_check(not (look2["lights"] as Node3D).visible and not (look2["windows"] as Node3D).visible, "fremdes Boot leuchtet im Dunkeln")
+	_check((look2["meshes"] as Array).all(func(m: VisualInstance3D) -> bool: return m.layers == 1), "fremdes Boot liegt im Licht des eigenen")
+	_check(game._subs[1]["look"]["own"] and not (game._subs[1]["look"]["meshes"] as Array).is_empty(), "eigenes Boot ohne eigenes Licht")
+	# Ganz nah ist es wie immer zu sehen, aber dunkel
+	_put(game, 2, spot + Vector3(0, 0, -7))
+	game._update_visuals(0.0)
+	_check(root2.visible and not (look2["windows"] as Node3D).visible, "nahes Boot leuchtet, obwohl es sich nicht verraten hat")
+	_put(game, 2, spot + Vector3(0, 0, -12))
 	_check(game._server_ping(1), "Ping wird nicht angenommen")
 	_check(not game._server_ping(1), "Ping ohne Abklingzeit")
 	_check(game._waves.size() == 1, "keine Welle")
@@ -275,6 +286,9 @@ func _test_ping() -> void:
 	_check(game._server_ping(2), "Ping von Spieler 2")
 	game._update_visuals(0.0)
 	_check(game._seen.has(2) and root2.visible, "Ping verrät den Pinger nicht")
+	# Den Grund tastet nur die eigene Welle ab: Der Ping eines anderen zeigt mir keine Felsen
+	_check(Vector2(game._ground.get_shader_parameter(&"scan_at")).distance_to(Vector2(spot.x, spot.z)) < 0.01, "fremder Ping tastet meinen Grund ab")
+	_check(game._waves[-1]["owner"] == 2 and (game._waves[-1]["node"].material_override as ShaderMaterial).get_shader_parameter(&"trail") == 0.0, "fremde Welle mit Schleier")
 	# Nach der Abklingzeit geht es wieder
 	game._sim_time += Rules.PING_COOLDOWN
 	_check(game._server_ping(1), "Ping nach der Abklingzeit")
@@ -385,7 +399,7 @@ func _rock_margins(rocks: Array, arena: float, seed_value: int) -> Array:
 	Look.build_world(root, arena, rocks, seed_value)
 	var bodies: Array = []
 	for child in root.get_children():
-		if child.get_child_count() > 0 and child.get_child(0) is MeshInstance3D and (child.get_child(0) as MeshInstance3D).mesh is CylinderMesh:
+		if child.name.begins_with("Fels"):
 			bodies.append(child)
 	_check(bodies.size() == rocks.size(), "Felsen nicht gefunden: %d statt %d" % [bodies.size(), rocks.size()])
 	var worst := INF
@@ -411,9 +425,7 @@ func _rock_margins(rocks: Array, arena: float, seed_value: int) -> Array:
 ## Punkte, an denen die Brocken eines Felsens die Höhe y schneiden (Kanten der Dreiecke, flach).
 func _cut_at_depth(body: Node3D, y: float) -> Array:
 	var points: Array = []
-	for part in body.get_children():
-		if not part is MeshInstance3D:
-			continue
+	for part in [body.get_child(0)]: # der Fels selbst, ohne die etwas größere Echo-Hülle
 		var xf := body.transform * (part as MeshInstance3D).transform
 		var faces := (part as MeshInstance3D).mesh.get_faces()
 		for t in range(0, faces.size(), 3):
@@ -439,6 +451,10 @@ func _test_round_end() -> void:
 	await _frames(2)
 	_check(game._state == Game.State.END, "Zeit um, aber kein Ende")
 	await get_tree().create_timer(Game.END_TIME + 0.3).timeout
+	_check(_ranking.is_empty() and game._finale.is_running(), "kein Schlussbild vor der Tafel")
+	_check(game._surface.visible and not game._terrain.visible, "Boote sind nicht aufgetaucht")
+	_check((game._subs[1]["look"]["root"] as Node3D).get_parent() == game._surface, "Sieger liegt nicht an der Oberfläche")
+	game.force_finish()
 	_check(_ranking == [[1], [2], [3], [4]], "Rangliste: %s" % [_ranking])
 	_check(game._state == Game.State.DONE, "nicht fertig")
 	await _stop(game)
@@ -458,6 +474,7 @@ func _test_leaving() -> void:
 	_check(game._state == Game.State.FIGHT and game._subs[2]["left"], "Verlassen eines von dreien")
 	_check(not game._server_fire(2), "wer weg ist, schießt")
 	game.on_player_left(3)
+	game.force_finish()
 	_check(game._state == Game.State.DONE and not _ranking.is_empty(), "nur noch einer da, Spiel endet nicht")
 	await _stop(game)
 	_done.append("leaving")

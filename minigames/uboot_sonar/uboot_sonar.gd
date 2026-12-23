@@ -7,7 +7,8 @@ extends Minigame
 ## Torpedos laufen geradeaus; zwei Treffer versenken ein Boot, das kurz darauf anderswo wieder
 ## auftaucht. Nahe Boote hört man am Motorbrummen, Torpedos am Surren. Wer nach der Zeit die meisten
 ## versenkt hat, gewinnt (Gleichstand: wer seltener versenkt wurde).
-## Regeln: sonar_rules.gd, Aussehen: sonar_look.gd, Klänge (aus Code): sonar_sounds.gd.
+## Regeln: sonar_rules.gd, Aussehen: sonar_look.gd, Anzeigen: sonar_hud.gd, Schlussbild an der Oberfläche:
+## auftauchen.gd, Klänge (aus Code): sonar_sounds.gd.
 ##
 ## Der Server ist autoritativ: Er rechnet Boote, Torpedos, Treffer und Wertung. Clients schicken nur
 ## Eingaben (Ruder/Fahrt, Ping, Torpedo) und zeigen den Zustand, den der Server 20-mal pro Sekunde
@@ -19,11 +20,21 @@ const Look := preload("res://minigames/uboot_sonar/sonar_look.gd")
 const Sounds := preload("res://minigames/uboot_sonar/sonar_sounds.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
+const Hud := preload("res://minigames/uboot_sonar/sonar_hud.gd")
+const Surface := preload("res://minigames/uboot_sonar/auftauchen.gd")
+const GlassShader := preload("res://minigames/uboot_sonar/sichtglas.gdshader")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 const Explosion := preload("res://core/explosion.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 
 const ROUND_TIME := 150.0
 const END_TIME := 3.0
+## So lange steht danach das Schlussbild (finale.gd).
+const FINALE_TIME := 4.0
+## So lange sinkt ein versenktes Boot sichtbar zum Grund.
+const SINK_TIME := 1.7
 const STATE_INTERVAL := 0.05
 ## Ab diesem Versatz springt ein gezeigtes Boot, statt hinzugleiten (Wiederauftauchen).
 const SNAP_DISTANCE := 6.0
@@ -64,6 +75,19 @@ var _snow: CPUParticles3D
 var _rock_echo: Array[float] = [] # Restzeit des Echos je Fels
 var _rock_mats: Array = []
 var _rock_overlays: Array = []
+var _ground: ShaderMaterial
+var _net: ShaderMaterial
+var _terrain: Node3D
+var _wake: CPUParticles3D
+var _fx: Fx
+var _surface: Surface
+var _finale: Node
+## Zeit seit dem letzten Ping der eigenen Sicht, für das Abtasten des Grunds (< 0 = keiner)
+var _scan_age := -1.0
+var _sinking: Dictionary = {} # id -> Restzeit
+var _shake := 0.0
+var _alarm := 0.0
+var _flooded := 0.0
 ## Laufende Wellen: { owner, origin, age, node, found: {id: true}, rocks: {Index: true} }
 var _waves: Array = []
 ## Echos fremder Boote: { id, pos, age, node }
@@ -76,12 +100,16 @@ var _helm_send := 0.0
 var _last_helm := Vector2(INF, INF)
 var _spectate := 0
 var _clock := 0.0
-var _status_label: Label
-var _score_label: Label
-var _info_label: Label
+var _panels: HudKit.Layer
+var _clock_panel: HudKit.Clock
+var _board: HudKit.Board
+var _hull: Hud.Hull
+var _sonar_ring: HudKit.Ring
+var _torpedo_ring: HudKit.Ring
+var _feed: Hud.Feed
+var _glass: ShaderMaterial
 var _hint_label: Label
 var _center_label: Label
-var _feed: VBoxContainer
 var _center_time := 0.0
 
 # Testbot
@@ -108,9 +136,16 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_subs[_order[i]] = { "pos": pos, "yaw": yaw, "speed": 0.0, "throttle": 0.0, "rudder": 0.0,
 				"hp": Rules.MAX_HP, "alive": true, "respawn": 0.0, "shield": 0.0, "kills": 0, "deaths": 0,
 				"left": false, "target_pos": pos, "target_yaw": yaw, "age": 0.0, "shown_pos": pos, "shown_yaw": yaw }
+	_finale = Finale.make(self)
+	_finale.move_camera = false # die Kamera über Wasser gehört auftauchen.gd
 	if NetworkManager.is_dedicated_server():
 		return
-	var world := Look.build_world(_world_root, _arena, _rocks, _seed)
+	_fx = Fx.of(self)
+	_terrain = Node3D.new()
+	_world_root.add_child(_terrain)
+	var world := Look.build_world(_terrain, _arena, _rocks, _seed)
+	_ground = world["ground"]
+	_net = world["net"]
 	_rock_mats = world["rock_echoes"]
 	_rock_overlays = world["rock_overlays"]
 	for i in _rocks.size():
@@ -124,6 +159,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_camera.current = true
 	_snow = Look.build_snow()
 	_effects.add_child(_snow)
+	_wake = Look.build_wake()
+	_effects.add_child(_wake)
+	_surface = Surface.new()
+	add_child(_surface)
+	_surface.build()
 	_update_visuals(0.0)
 	_place_camera(0.0, true)
 	_build_hud()
@@ -146,6 +186,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_game()
+	_finale.finish_now()
 
 
 func record_variant() -> String:
@@ -299,7 +340,8 @@ func _finish_game() -> void:
 	var kills: Array = _order.map(func(id: int) -> int: return int(_subs[id]["kills"]))
 	_on_game_over(text, winners, kills)
 	rpc_clients(&"_rpc_game_over", text, winners, kills)
-	finish(ranking)
+	var note := "Niemand wurde versenkt" if best_kills == 0 else "%d %s versenkt" % [best_kills, "Boot" if best_kills == 1 else "Boote"]
+	_finale.play(ranking, note, FINALE_TIME)
 
 
 # --- Server: Eingaben ----------------------------------------------------------------
@@ -439,8 +481,11 @@ func _on_ping(id: int, pos: Vector3) -> void:
 	if NetworkManager.is_dedicated_server() or not _subs.has(id):
 		return
 	var own := id == _view_id()
-	var color := Look.SONAR if own else NetworkManager.get_player_color(id).lightened(0.35) * 1.5
-	var node := Look.build_wave(Color(color, 0.8))
+	var color := Look.SONAR if own else NetworkManager.get_player_color(id).lightened(0.35)
+	var node := Look.build_wave(color, own)
+	if own:
+		_scan_age = 0.0
+		_ground.set_shader_parameter(&"scan_at", Vector2(pos.x, pos.z))
 	_effects.add_child(node)
 	node.position = pos + Vector3.UP * 0.1
 	node.scale = Vector3(0.1, 1.0, 0.1)
@@ -501,13 +546,20 @@ func _on_boom(tid: int, pos: Vector3, victim: int, owner: int, sunk: bool) -> vo
 		return
 	Explosion.spawn(_effects, pos, 0.7 if victim < 0 else 1.1, 30.0)
 	Look.bubble_burst(_effects, pos, 40)
+	_fx.ring(pos, Color(1.0, 0.75, 0.4), 2.4 if victim < 0 else 4.0)
 	if victim < 0:
 		return
+	_fx.splinters(pos, NetworkManager.get_player_color(victim), 16 if sunk else 7, 0.8 if sunk else 0.5)
+	if sunk:
+		_sinking[victim] = SINK_TIME
+	if victim == _view_id():
+		_shake = 1.0
+		_alarm = 1.0
 	_seen[victim] = maxf(float(_seen.get(victim, 0.0)), 1.5)
 	_bot_note(victim, pos)
 	var shooter := get_player_name(owner)
 	var target := get_player_name(victim)
-	_add_feed(("%s versenkt %s!" if sunk else "%s trifft %s") % [shooter, target])
+	_feed.add_line(shooter, NetworkManager.get_player_color(owner), target, NetworkManager.get_player_color(victim), sunk)
 	if victim == local_id():
 		_show_center("Versenkt! Gleich tauchst du woanders wieder auf …" if sunk else "Getroffen! Noch ein Treffer und du sinkst.", 2.5)
 	elif owner == local_id():
@@ -528,6 +580,7 @@ func _on_respawn(id: int, pos: Vector3, yaw: float) -> void:
 		sub["age"] = 0.0
 	sub["shown_pos"] = pos
 	sub["shown_yaw"] = yaw
+	_sinking.erase(id)
 	if _camera and id == local_id():
 		_place_camera(0.0, true)
 
@@ -553,7 +606,7 @@ func _on_player_left(id: int) -> void:
 		(look["hum"] as AudioStreamPlayer3D).stop()
 
 
-func _on_game_over(text: String, winners: Array, kills: Array) -> void:
+func _on_game_over(_text: String, winners: Array, kills: Array) -> void:
 	_state = State.DONE
 	final_kills = kills.duplicate()
 	for i in mini(kills.size(), _order.size()):
@@ -561,9 +614,21 @@ func _on_game_over(text: String, winners: Array, kills: Array) -> void:
 	for id in _order:
 		var character: Character = _subs[id].get("character")
 		if character:
-			character.anim = "cheer" if winners.has(id) else "sit"
-	if _camera:
-		_show_center(text, 10.0)
+			character.anim = "cheer" if winners.has(id) else "idle"
+	if _camera == null:
+		return
+	# Alle tauchen auf: Das Becken verschwindet, die Boote liegen nach Rang im Mondlicht
+	_terrain.visible = false
+	_effects.visible = false
+	var boats: Array = winners.filter(func(id: int) -> bool: return not _subs[id]["left"])
+	var rest: Array = _order.filter(func(id: int) -> bool: return not winners.has(id) and not _subs[id]["left"])
+	rest.sort_custom(func(a: int, b: int) -> bool: return int(_subs[a]["kills"]) > int(_subs[b]["kills"]))
+	for id in _order:
+		(_subs[id]["look"]["hum"] as AudioStreamPlayer3D).stop()
+	_surface.show_boats((boats + rest).map(func(id: int) -> Dictionary: return _subs[id]),
+			NetworkManager.get_player_color(winners[0]) if not winners.is_empty() else Color.WHITE)
+	for layer: CanvasLayer in [_hud.get_parent(), _panels]:
+		layer.hide()
 
 
 # --- Sonar (Anzeige, jeder Rechner für sich) ------------------------------------------
@@ -582,18 +647,25 @@ func _update_sonar(delta: float) -> void:
 		var radius := minf(float(wave["age"]) * Rules.PING_SPEED, Rules.PING_RANGE)
 		var node: MeshInstance3D = wave["node"]
 		node.scale = Vector3(maxf(radius, 0.1), 1.0, maxf(radius, 0.1))
-		var mat := node.material_override as StandardMaterial3D
-		mat.albedo_color.a = 0.85 * (1.0 - radius / Rules.PING_RANGE)
+		(node.material_override as ShaderMaterial).set_shader_parameter(&"power", 0.85 * (1.0 - radius / Rules.PING_RANGE))
 		if listening and wave["owner"] == local_id():
 			_listen(wave)
 		if float(wave["age"]) * Rules.PING_SPEED > Rules.PING_RANGE + 1.0:
 			_waves.erase(wave)
 			node.queue_free()
+	if _scan_age >= 0.0:
+		_scan_age += delta
+		if _scan_age > Rules.PING_RANGE / Rules.PING_SPEED + Rules.ECHO_TIME:
+			_scan_age = -1.0
+		_ground.set_shader_parameter(&"scan_age", _scan_age)
 	for echo: Dictionary in _echoes.duplicate():
 		echo["age"] = float(echo["age"]) + delta
 		var node: Node3D = echo["node"]
 		var k := 1.0 - float(echo["age"]) / Rules.ECHO_TIME
-		(echo["mat"] as StandardMaterial3D).albedo_color.a = 0.6 * clampf(k, 0.0, 1.0)
+		(echo["mat"] as ShaderMaterial).set_shader_parameter(&"power", clampf(k, 0.0, 1.0))
+		var blip: MeshInstance3D = echo["blip"]
+		blip.scale = Vector3.ONE * (1.6 + 2.6 * (1.0 - k))
+		(blip.material_override as ShaderMaterial).set_shader_parameter(&"power", clampf(k, 0.0, 1.0) * 0.8)
 		if k <= 0.0:
 			_echoes.erase(echo)
 			node.queue_free()
@@ -605,7 +677,7 @@ func _update_sonar(delta: float) -> void:
 		_rock_echo[i] = maxf(0.0, _rock_echo[i] - delta)
 		var k := _rock_echo[i] / Rules.ECHO_TIME
 		(_rock_overlays[i] as Node3D).visible = k > 0.0
-		(_rock_mats[i] as StandardMaterial3D).albedo_color.a = 0.4 * k
+		(_rock_mats[i] as ShaderMaterial).set_shader_parameter(&"power", 0.85 * k)
 
 
 ## Die eigene Welle: wen und was hat sie gerade erreicht?
@@ -633,10 +705,12 @@ func _add_echo(id: int, pos: Vector3, yaw: float) -> void:
 	var ghost := Look.build_ghost()
 	ghost.rotation.x = PI / 2.0
 	node.add_child(ghost)
+	var blip := Look.build_wave(Look.SONAR, false)
+	node.add_child(blip)
 	_effects.add_child(node)
 	node.position = pos
 	node.rotation.y = yaw
-	_echoes.append({ "id": id, "pos": pos, "age": 0.0, "node": node, "mat": ghost.material_override })
+	_echoes.append({ "id": id, "pos": pos, "age": 0.0, "node": node, "mat": ghost.material_override, "blip": blip })
 	_play_3d(_sounds.echo(), pos, 2.0, 30.0)
 	_bot_note(id, pos)
 
@@ -698,6 +772,8 @@ func _build_sub(id: int) -> void:
 	character.scale = Vector3.ONE * 0.62
 	character.anim = "sit"
 	sub["character"] = character
+	look["meshes"] = (look["root"] as Node3D).find_children("*", "MeshInstance3D", true, false)
+	look["own"] = false
 	# Motorbrummen: hängt nicht am (oft unsichtbaren) Boot, damit man es auch im Dunkeln hört
 	var hum := AudioStreamPlayer3D.new()
 	hum.stream = _sounds.hum()
@@ -712,9 +788,11 @@ func _build_sub(id: int) -> void:
 
 
 func _update_visuals(delta: float) -> void:
+	if _state == State.DONE:
+		return # die Boote gehören jetzt dem Schlussbild
 	var viewer := _view_id()
 	var viewer_pos := _shown_pos(viewer) if _subs.has(viewer) else Vector3.INF
-	var all_visible := not is_participant() or _state == State.DONE
+	var all_visible := not is_participant()
 	for id in _order:
 		var sub: Dictionary = _subs[id]
 		var look: Dictionary = sub.get("look", {})
@@ -741,9 +819,27 @@ func _update_visuals(delta: float) -> void:
 		# Schutz nach dem Auftauchen: Boot blinkt
 		var blink := float(sub["shield"]) > 0.0 and fmod(_clock, 0.3) < 0.12
 		root.visible = visible and sub["alive"] and not sub["left"] and not blink
+		root.rotation.x = 0.0
 		(look["lights"] as Node3D).visible = id == viewer and sub["alive"]
+		if look["own"] != (id == viewer):
+			look["own"] = id == viewer
+			Look.set_own(look["meshes"], look["own"])
+		# Bullaugen fremder Boote leuchten nur, solange das Boot sich verrät
+		(look["windows"] as Node3D).visible = id == viewer or all_visible or _seen.has(id)
 		var flash := clampf(float(_seen.get(id, 0.0)) / Rules.SOURCE_TIME, 0.0, 1.0) if id != viewer else 0.0
-		(look["flash"] as StandardMaterial3D).albedo_color.a = 0.45 * flash
+		if _sinking.has(id):
+			# Versenkt: kippt an der Stelle der Explosion nach vorn und sinkt, das Echo erlischt dabei
+			_sinking[id] = float(_sinking[id]) - delta
+			var t := 1.0 - maxf(0.0, _sinking[id]) / SINK_TIME
+			root.visible = not sub["alive"] and not sub["left"]
+			root.position.y = -2.6 * t * t
+			root.rotation.x = -0.75 * t
+			(look["windows"] as Node3D).visible = fmod(_clock, 0.22) < 0.12 and t < 0.6
+			flash = 0.8 * (1.0 - t)
+			if _sinking[id] <= 0.0:
+				_sinking.erase(id)
+				root.visible = false
+		(look["flash"] as ShaderMaterial).set_shader_parameter(&"power", flash)
 		var hum: AudioStreamPlayer3D = look["hum"]
 		hum.global_position = pos
 		var loud := absf(float(sub["speed"])) / Rules.MAX_SPEED
@@ -754,7 +850,7 @@ func _update_visuals(delta: float) -> void:
 ## Verfolgerkamera schräg hinter und über dem beobachteten Boot.
 func _place_camera(delta: float, snap: bool) -> void:
 	var id := _view_id()
-	if not _subs.has(id):
+	if not _subs.has(id) or _state == State.DONE:
 		return
 	var pos := _shown_pos(id)
 	var dir := Rules.forward(_shown_yaw(id))
@@ -766,8 +862,15 @@ func _place_camera(delta: float, snap: bool) -> void:
 	var look_at_point := pos + dir * 6.0
 	if not _camera.global_position.is_equal_approx(look_at_point):
 		_camera.look_at(look_at_point, Vector3.UP)
+	_shake = maxf(0.0, _shake - delta * 2.2)
+	_camera.h_offset = sin(_clock * 47.0) * 0.22 * _shake * _shake
+	_camera.v_offset = sin(_clock * 39.0 + 1.0) * 0.18 * _shake * _shake
 	if _snow:
 		_snow.global_position = pos + Vector3.UP * 1.5
+	if _wake:
+		_wake.global_position = pos - dir * 2.8
+		_wake.emitting = _subs[id]["alive"] and absf(float(_subs[id]["speed"])) > 1.0
+	_net.set_shader_parameter(&"viewer", pos)
 
 
 func _play_2d(stream: AudioStream, volume_db: float) -> void:
@@ -908,68 +1011,74 @@ func _bot_avoid(pos: Vector3, yaw: float) -> float:
 # --- HUD ---------------------------------------------------------------------------
 
 func _build_hud() -> void:
-	_status_label = _make_label(26, Color(0.75, 1.0, 0.9))
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-300, 10)
-	_status_label.custom_minimum_size = Vector2(600, 0)
-	_hud.add_child(_status_label)
-	_center_label = _make_label(36, Color(0.6, 1.0, 0.85))
+	var glass := ColorRect.new()
+	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_glass = ShaderMaterial.new()
+	_glass.shader = GlassShader
+	glass.material = _glass
+	_hud.add_child(glass)
+	_panels = HudKit.make(self)
+	_clock_panel = _panels.add(HudKit.Clock.new(), HudKit.TOP)
+	_board = _panels.add(HudKit.Board.new(), HudKit.TOP_RIGHT)
+	_board.title = "Versenkt"
+	_board.width = 250.0
+	_board.row_height = 28.0
+	_board.max_rows = 8
+	_feed = _panels.add(Hud.Feed.new(), HudKit.TOP_LEFT)
+	_hull = _panels.add(Hud.Hull.new(), HudKit.BOTTOM_LEFT)
+	_sonar_ring = _panels.add(HudKit.Ring.new(Hud.sonar_symbol, &"jump", Hud.SONAR), HudKit.BOTTOM_LEFT, Vector2(188, 0))
+	_torpedo_ring = _panels.add(HudKit.Ring.new(Hud.torpedo_symbol, &"primary", Hud.TORPEDO), HudKit.BOTTOM_LEFT, Vector2(272, 0))
+	for panel: Control in [_hull, _sonar_ring, _torpedo_ring]:
+		panel.visible = is_participant()
+	_center_label = PartyTheme.title("", 34, Color(0.6, 1.0, 0.85))
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_center_label.position = Vector2(-450, -170)
+	_center_label.position = Vector2(-450, -190)
 	_center_label.custom_minimum_size = Vector2(900, 0)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_center_label)
-	_info_label = _make_label(22, Color(0.85, 1.0, 0.95))
-	_info_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_info_label.position = Vector2(16, -120)
-	_info_label.custom_minimum_size = Vector2(380, 0)
-	_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_hud.add_child(_info_label)
-	_hint_label = _make_label(20, Color(0.85, 0.92, 0.92))
-	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.position = Vector2(-460, -40)
-	_hint_label.custom_minimum_size = Vector2(920, 0)
+	# Steht rechts neben den Rädern, bei schmalem Fenster in zwei Zeilen
+	_hint_label = PartyTheme.text("", 16, Color(0.8, 0.95, 0.92))
+	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_hint_label.offset_left = 380.0
+	_hint_label.offset_right = -20.0
+	_hint_label.offset_top = -62.0
+	_hint_label.offset_bottom = -16.0
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_hint_label)
-	_score_label = _make_label(18, Color(0.85, 1.0, 0.95))
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_score_label.position = Vector2(-316, 12)
-	_score_label.custom_minimum_size = Vector2(300, 0)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_score_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_hud.add_child(_score_label)
-	_feed = VBoxContainer.new()
-	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 48)
-	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud.add_child(_feed)
 	_update_hud(0.0)
 
 
 func _update_hud(delta: float) -> void:
-	if _status_label == null:
+	if _board == null:
 		return
-	var seconds := ceili(_timer)
-	_status_label.text = "%d:%02d" % [seconds / 60, seconds % 60]
+	_clock_panel.set_time(_timer)
 	_center_time -= delta
 	if _center_time <= 0.0:
 		_center_label.text = ""
-	var order: Array = _order.filter(func(id: int) -> bool: return not _subs[id]["left"])
-	order.sort_custom(func(a: int, b: int) -> bool:
-		return Rules.score(_subs[a]["kills"], _subs[a]["deaths"]) > Rules.score(_subs[b]["kills"], _subs[b]["deaths"]))
-	var lines: Array[String] = ["Versenkt"]
-	for id: int in order.slice(0, 8):
-		lines.append("%s  %d" % [get_player_name(id).left(14), int(_subs[id]["kills"])])
-	_score_label.text = "\n".join(lines)
+	var scores := {}
+	var extra := {}
+	for id in _order:
+		scores[id] = Rules.score(_subs[id]["kills"], _subs[id]["deaths"]) if not _subs[id]["left"] else -INF
+		extra[id] = { "value": int(_subs[id]["kills"]), "gone": _subs[id]["left"] }
+	_board.set_rows(HudKit.Scores.rows(self, scores, true, extra))
+	_alarm = maxf(0.0, _alarm - delta * 0.9)
+	var viewed: Dictionary = _subs.get(_view_id(), {})
+	var down: bool = not viewed.is_empty() and not viewed["alive"] and _state == State.FIGHT
+	_flooded = move_toward(_flooded, 1.0 if down else 0.0, delta * (0.8 if down else 2.5))
+	_glass.set_shader_parameter(&"alarm", _alarm)
+	_glass.set_shader_parameter(&"flooded", _flooded)
 	if not is_participant():
-		_info_label.text = ""
 		_hint_label.text = Keybinds.fill("Du schaust zu ({spectate_prev} / {spectate_next}: Boot wechseln)")
 		return
 	var sub: Dictionary = _subs[local_id()]
-	var hull := "♥".repeat(maxi(0, int(sub["hp"]))) + "♡".repeat(maxi(0, Rules.MAX_HP - int(sub["hp"])))
-	var sonar := "bereit" if _ping_cooldown <= 0.0 else "%.1f s" % _ping_cooldown
-	var torpedo := "bereit" if _fire_cooldown <= 0.0 else "%.1f s" % _fire_cooldown
-	_info_label.text = "Rumpf %s\nSonar: %s\nTorpedo: %s" % [hull, sonar, torpedo]
+	_hull.set_state(maxi(0, int(sub["hp"])), Rules.MAX_HP, NetworkManager.get_player_color(local_id()))
+	_sonar_ring.set_cooldown(_ping_cooldown, Rules.PING_COOLDOWN)
+	_torpedo_ring.set_cooldown(_fire_cooldown, Rules.TORPEDO_COOLDOWN)
+	_sonar_ring.set_enabled(sub["alive"])
+	_torpedo_ring.set_enabled(sub["alive"])
 	if _state != State.FIGHT:
 		_hint_label.text = ""
 	elif not sub["alive"]:
@@ -983,29 +1092,6 @@ func _show_center(text: String, seconds: float) -> void:
 		return
 	_center_label.text = text
 	_center_time = seconds
-
-
-func _add_feed(text: String) -> void:
-	if _feed == null:
-		return
-	var label := _make_label(20, Color(0.85, 1.0, 0.95))
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	label.text = text
-	_feed.add_child(label)
-	while _feed.get_child_count() > 6:
-		_feed.get_child(0).free()
-	var tween := label.create_tween()
-	tween.tween_interval(4.0)
-	tween.tween_property(label, "modulate:a", 0.0, 1.0)
-	tween.tween_callback(label.queue_free)
-
-
-func _make_label(font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_constant_override("outline_size", 6)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return label
+	if text != "":
+		_center_label.pivot_offset = Vector2(450, 25)
+		PartyTheme.pop(_center_label, 1.25, 0.3)
