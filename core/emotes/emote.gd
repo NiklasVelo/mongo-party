@@ -10,7 +10,7 @@ const MAX_ID_LENGTH := 32
 ## hat_flat: Hüte und Hochstehendes auf dem Kopf plattgedrückt (0 bis 1), siehe emote_hat.gd
 const JOINTS := { "arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1,
 	"shift": 2, "reach_arms": 2, "reach_legs": 2, "hat_flat": 1 }
-const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle"]
+const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle", "rotor"]
 const MAX_HAND_TEXT := 3
 const MAX_THUDS := 10
 const MAX_SOUNDS := 10

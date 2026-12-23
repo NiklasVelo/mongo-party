@@ -957,6 +957,22 @@ def tropfen():
     return buf
 
 
+def scharren():
+    """Der Bauch rutscht über den Boden (Emote „Wurm“): weiches Rauschen, das an- und abschwillt, mit etwas Körnung."""
+    buf = silence(0.42)
+    low = deep = grain = 0.0
+    for i in range(len(buf)):
+        t = i / R
+        x = random.uniform(-1, 1)
+        low += (x - low) * 0.22  # dumpf (Stoff), darunter der Rumpelanteil weg
+        deep += (low - deep) * 0.035
+        if i % 180 == 0:
+            grain = random.uniform(0.55, 1.0)
+        swell = math.sin(math.pi * min(1.0, t / 0.4)) ** 1.5 * (0.75 + 0.25 * math.sin(2 * math.pi * 11 * t))
+        buf[i] = (low - deep) * swell * grain
+    return buf
+
+
 SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
@@ -964,8 +980,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 

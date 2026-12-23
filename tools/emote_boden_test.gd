@@ -5,13 +5,16 @@ extends Node
 ## Fußkanten höchstens 3 cm im Boden, am Anfang und am Ende keine Hand über 8 m/s (sonst ruckt es), Arme höchstens
 ## 3 cm in Kopf oder Rumpf. Bei Winken, Jubeln, Lachen, Six Seven und Weinen dazu: Füße gleiten nicht, das Konfetti kommt am höchsten
 ## Punkt, und auch im Sitzen und Laufen tun Arme und Kopf etwas. Tanzen: Zwischen den Schritten steht jeder Fuß fest. Umfallen: Der Körper liegt
-## über dem Platz, federt einmal nach, ein Bein zuckt zweimal, nichts steckt im Boden. Endet mit 0 oder 1.
+## über dem Platz, federt einmal nach, ein Bein zuckt zweimal, nichts steckt im Boden.
+## Helikopter: dreht langsam an, schnell, trudelt aus, landet tief federnd, meist sieht man das Gesicht. Wurm: Die Welle läuft vom Kopf zu
+## den Füßen, 0,5 m vor und zurück um den Platz, am Ende Kopf hoch. Endet mit 0 oder 1.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const Emote := preload("res://core/emotes/emote.gd")
 const Schau := preload("res://tools/emote_schau.gd")
 const EmoteEffect := preload("res://core/emotes/emote_effect.gd")
+const EmoteRotor := preload("res://core/emotes/emote_rotor.gd")
 const STEP := 1.0 / 60.0
 ## Grenzen: Fußkante im Boden (m), Hand am Anfang und Ende (m/s), Arm im Körper (m)
 const LIMITS := { "fuss": 0.03, "anfang": 8.0, "ende": 8.0, "arm": 0.03 }
@@ -54,7 +57,11 @@ func _ready() -> void:
 	for anim: String in ["sit", "run"]:
 		_test_upper_body("tanzen", anim)
 		_test_upper_body("umfallen", anim)
+		_test_upper_body("helikopter", anim)
+		_test_upper_body("wurm", anim)
 	_test_falling()
+	_test_helicopter()
+	_test_worm()
 	_test_confetti()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -217,6 +224,84 @@ func _test_falling() -> void:
 	_check(bounce > 0.3, "umfallen: federt nicht nach (%.2f)" % bounce)
 	_check(kicks == 2, "umfallen: Bein zuckt %d statt 2 Mal" % kicks)
 	_check(emote.thuds.any(func(thud: Array) -> bool: return thud[1] == 1.0 and absf(thud[0] - hit_at) < 0.08), "umfallen: Aufprall ohne Staub und Ton")
+	figure.free()
+
+
+## Helikopter: Tempo, Flug, Landung mit Gewicht und wie lange man das Gesicht von vorn sieht.
+func _test_helicopter() -> void:
+	var emote := EmoteRegistry.get_emote("helikopter")
+	var figure := _figure()
+	var model: Node3D = figure.get_node("Model")
+	figure.play_emote(emote)
+	var time := 0.0
+	var top := 0.0
+	var landed := 0.0
+	var squat := INF
+	var seen := 0.0
+	var sway := 0.0
+	while time < emote.duration + END_AFTER:
+		figure._process(STEP)
+		time += STEP
+		_check(figure._lowest_point() > -0.03, "helikopter: %.3f m im Boden bei %.2f s" % [-figure._lowest_point(), time])
+		var low := minf(_sole_low(figure, "LegL"), _sole_low(figure, "LegR"))
+		var middle := model.transform * Vector3(0, 1, 0)
+		top = maxf(top, low)
+		if top > 0.5 and landed == 0.0 and low < 0.02:
+			landed = time
+		if landed > 0.0 and time < landed + 0.3:
+			squat = minf(squat, middle.y)
+		elif landed > 0.0:
+			sway = maxf(sway, absf(middle.x))
+		if (model.transform.basis * figure._head.transform.basis).z.z > 0.5:
+			seen += STEP / (emote.duration + END_AFTER)
+	_check(top > 0.7, "helikopter: hebt nur %.2f m ab" % top)
+	_check(squat < 0.8, "helikopter: landet ohne Gewicht (%.2f)" % squat)
+	_check(sway > 0.2, "helikopter: torkelt nur %.2f m" % sway)
+	_check(seen > 0.6, "helikopter: Gesicht nur %.0f %% der Zeit zu sehen" % (seen * 100.0))
+	_check(emote.thuds.any(func(thud: Array) -> bool: return thud[1] == 1.0 and absf(thud[0] - landed) < 0.08), "helikopter: Landung ohne Staub und Ton")
+	var speeds: Array[float] = []
+	for t: float in [0.6, 1.0, 1.4, 2.2, 3.0, 4.0]:
+		speeds.append(EmoteRotor.speed_at(emote, t))
+	_check(speeds[0] > 0.0 and speeds[0] < speeds[1] and speeds[1] < speeds[2] and speeds[2] < speeds[3] and speeds[3] > 0.9
+			and speeds[4] < 0.6 and speeds[5] == 0.0, "helikopter: Tempo stimmt nicht: %s" % [speeds])
+	figure.free()
+
+
+## Wurm: Brust, Hüfte und Füße sind nacheinander oben; die Körpermitte bleibt um den Platz; Schlusspose mit Kopf hoch.
+func _test_worm() -> void:
+	var emote := EmoteRegistry.get_emote("wurm")
+	var figure := _figure()
+	var model: Node3D = figure.get_node("Model")
+	figure.play_emote(emote)
+	var time := 0.0
+	var ahead := Vector2(INF, -INF)
+	var parts := { "Brust": [], "Hüfte": [], "Füße": [] } # Höhe je Bild, solange die Wellen laufen
+	var head_up := 0.0
+	while time < emote.duration + END_AFTER:
+		figure._process(STEP)
+		time += STEP
+		_check(figure._lowest_point() > -0.03, "wurm: %.3f m im Boden bei %.2f s" % [-figure._lowest_point(), time])
+		var middle := model.transform * Vector3(0, 1, 0)
+		_check(Vector2(middle.x, middle.z).length() < 0.35, "wurm: Körpermitte bei %.2f s %.2f m neben dem Platz" % [time, Vector2(middle.x, middle.z).length()])
+		if time > 1.0 and time < 3.6:
+			ahead = Vector2(minf(ahead.x, -middle.z), maxf(ahead.y, -middle.z))
+			parts["Brust"].append((model.transform * Vector3(0, 1.3, 0)).y)
+			parts["Hüfte"].append((model.transform * Vector3(0, 0.65, 0)).y)
+			parts["Füße"].append((model.transform * (figure.get_node("Model/LegL") as Node3D).transform * Vector3(0, -0.65, 0)).y)
+		if time > 3.7 and time < 4.5 and (model.transform.basis * figure._head.transform.basis).z.y < -0.3:
+			head_up += STEP
+	_check(ahead.y - ahead.x > 0.4, "wurm: kriecht nur %.2f m" % (ahead.y - ahead.x))
+	_check(head_up > 0.4, "wurm: Schlusspose mit Kopf hoch nur %.2f s" % head_up)
+	var last := -1
+	for part: String in parts: # erster Gipfel nach dem Hinlegen
+		var heights: Array = parts[part]
+		var peak := 0
+		for i in 40 if part != "Füße" else 60:
+			if heights[i] > heights[peak]:
+				peak = i
+		_check(heights[peak] > heights.min() + 0.15, "wurm: %s hebt sich kaum" % part)
+		_check(peak > last + 4, "wurm: Welle erreicht %s zu früh (Bild %d nach %d)" % [part, peak, last])
+		last = peak
 	figure.free()
 
 
