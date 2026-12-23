@@ -178,7 +178,7 @@ func _show_tier(tier: int) -> void:
 		var rect := TextureRect.new()
 		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_thumbs.fill(rect, cosmetic, false, cosmetic.slot)
+		_thumbs.fill(rect, cosmetic, false)
 		picture = rect
 	else:
 		var coin := CoinIcon.new()

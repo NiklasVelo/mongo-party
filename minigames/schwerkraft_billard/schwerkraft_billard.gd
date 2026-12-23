@@ -28,6 +28,8 @@ const OVER_TIME := 3.0
 const RELOAD := 2.5
 const RESPAWN_TIME := 3.0
 const CREDIT_TIME := 8.0
+## Schießt der Angestoßene selbst, gilt der Stoß nur noch so lange (vergeblicher Rettungsschuss).
+const RESCUE_CREDIT := 3.0
 ## Kraftanzeige: einmal hoch und runter in so vielen Sekunden.
 const CHARGE_PERIOD := 1.6
 ## Figur auf dem Mond (verkleinert).
@@ -269,7 +271,8 @@ func _server_tick(delta: float) -> Array:
 	return events
 
 
-## Nur Server: Mond i ist verglüht. Wer ihn zuletzt angestoßen hat (vor höchstens CREDIT_TIME s),
+## Nur Server: Mond i ist verglüht. Wer ihn zuletzt angestoßen hat (vor höchstens CREDIT_TIME s, nach
+## einem eigenen Schuss noch RESCUE_CREDIT s),
 ## bekommt einen Punkt (ein Teamkollege verliert einen); sonst verliert der Besitzer einen.
 func _server_sun(i: int) -> void:
 	var m: Space.Moon = _moons[i]
@@ -371,7 +374,8 @@ func _on_shot(i: int, pos: Vector2, vel: Vector2, version: int) -> void:
 	m.vel = vel
 	m.version = version
 	m.state = Space.State.FLY
-	m.touched_by = -1
+	# Nie länger als ohne Schuss: ein zweiter Rettungsschuss verlängert die Frist nicht
+	m.touched_at = minf(m.touched_at, _clock - CREDIT_TIME + RESCUE_CREDIT)
 	_reload[i] = RELOAD
 	if players[i] == local_id():
 		_charging = false

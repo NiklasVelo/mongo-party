@@ -2,9 +2,10 @@ extends Minigame
 ## Mongo Fighters: Prügelspiel von der Seite (2D-Bewegung in 3D-Arenen), immer 1 gegen 1, im
 ## K.-o.-Turnier. Alle Kämpfe einer Turnierrunde laufen gleichzeitig in eigenen Arenen; jeder
 ## Kampf hat ein Zeitlimit (fight_rules.gd), danach gewinnt, wer mehr Leben übrig hat.
-## Verlierer sitzen auf der Bank und schauen zu, bei ungerader Zahl gibt es ein Freilos.
+## Verlierer sitzen auf der Bank, schauen zu und tippen je Runde, wer gewinnt (bench_tips.gd); bei ungerader
+## Zahl gibt es ein Freilos.
 ##
-## Ablauf: Heldenauswahl -> [Ansage -> Kampf -> Ergebnis] je Turnierrunde -> Sieger.
+## Ablauf: Heldenauswahl -> [Ansage -> Kampf -> Ergebnis] je Turnierrunde -> Schlussbild (finale.gd).
 ##
 ## Netz (wie die anderen Kampfspiele): Jeder rechnet seinen eigenen Kämpfer selbst
 ## (fighter_sim.gd) und schickt den Zustand an den Server, der alle bündelt und weiterschickt.
@@ -26,11 +27,17 @@ const FighterBot := preload("res://minigames/mongo_fighters/fighter_bot.gd")
 const FightRules := preload("res://minigames/mongo_fighters/fight_rules.gd")
 const HeroRegistry := preload("res://minigames/mongo_fighters/hero_registry.gd")
 const Arena := preload("res://minigames/mongo_fighters/arena.gd")
+const FighterFx := preload("res://minigames/mongo_fighters/fighter_fx.gd")
+const BenchTips := preload("res://minigames/mongo_fighters/bench_tips.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
 
 const GAME_ID := "mongo_fighters"
 const SELECT_TIME := 12.0
 const INTRO_TIME := 3.0
 const RESULT_TIME := 4.0
+## Nach dem letzten Kampf kürzer, denn danach kommt noch das Schlussbild
+const LAST_RESULT_TIME := 2.5
+const FINALE_TIME := 4.0
 ## So lange steht „SIEG!“ bzw. „K.O.“ mindestens da, bevor „Runde vorbei“ kommt
 const VERDICT_TIME := 2.0
 ## Startabstand von der Mitte
@@ -41,6 +48,10 @@ const MAX_CLAIM_ERROR := 1.5
 ## So viel früher nimmt der Server nach Benommenheit oder Abklingzeit wieder Angriffe an (Paketlaufzeit).
 const TOLERANCE := 0.12
 const JOY_DEADZONE := 0.35
+## So lange bleibt die Kamera nach einem K.o. nah am Verlierer, bevor sie zum Sieger schwenkt
+const KO_LOOK := 1.3
+## Ende des Grunds, wenn ein Kampf nur durch einen Weggang endet: Tipps darauf verfallen
+const LEFT_REASON := " ist weg."
 const MOVE_KEYS: Array[String] = ["light", "heavy", "special"]
 
 enum Phase { WAIT, SELECT, INTRO, FIGHT, RESULT, DONE }
@@ -52,7 +63,8 @@ var _locked: Dictionary = {}
 var _views: Dictionary = {} # Spieler-ID -> FighterView
 var _arenas: Array[Node3D] = []
 ## Kämpfe der laufenden Turnierrunde, Index = Arena:
-## { "a", "b", "hp": {id: Leben}, "max": {id: Leben}, "dealt": {id: Schaden}, "last": id, "over", "winner" }
+## { "a", "b", "hp": {id: Leben}, "max": {id: Leben}, "dealt": {id: Schaden}, "last": id, "over", "winner",
+## "ko": durch K.o. entschieden, "age": Sekunden seit der Entscheidung (nur Anzeige) }
 var _fights: Array = []
 var _bye := -1
 var _round_no := 0
@@ -62,6 +74,11 @@ var _fight_left := 0.0
 var _arena_of: Dictionary = {} # Spieler-ID -> Arena der laufenden Runde (-1 = Bank)
 var _out: Array[int] = [] # ausgeschieden
 var _champion := -1 # Turniersieger (nach dem Ende, alle Rechner)
+var _finale: Finale
+var _tips_left := 0.0 # so lange nimmt die Bank noch Tipps an (alle Rechner)
+var _my_picks: Dictionary = {} # Kampf -> getippter Sieger, vom Server bestätigt
+var _my_tips := [0, 0] # richtig, entschieden (nur eigene Anzeige)
+var _bot_tip_at := -1.0
 
 # Eigener Kämpfer
 var _sim: FighterSim
@@ -87,6 +104,7 @@ var _shot_seq := 0
 # Anzeige
 var _camera: Camera3D
 var _hud: FighterHud
+var _fx: FighterFx # nur auf Rechnern mit Bild
 var _verdict_left := 0.0 # so lange bleibt das Urteil des eigenen (gezeigten) Kampfs noch stehen
 var _round_over_text := "" # wartet, bis das Urteil lang genug stand
 var _watch := 0 # gezeigte Arena (Zuschauer)
@@ -100,6 +118,7 @@ var _alive: Array[int] = []
 var _next: Array[int] = []
 var _byes: Dictionary = {}
 var _score: Dictionary = {}
+var _tips := BenchTips.new()
 var _timer := 0.0
 var _moves: Dictionary = {} # Spieler-ID -> laufender Angriff (siehe _server_attack)
 var _stun_until: Dictionary = {}
@@ -111,7 +130,7 @@ var _broadcast_timer := 0.0
 var _rng := RandomNumberGenerator.new()
 
 ## Zählt Ereignisse für die Netztests (tools/mongo_fighters_netz_test.gd)
-var event_counts := { "treffer": 0, "geblockt": 0, "ko": 0, "zeit": 0, "geschoss": 0 }
+var event_counts := { "treffer": 0, "geblockt": 0, "ko": 0, "zeit": 0, "geschoss": 0, "tipp": 0 }
 
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
@@ -146,8 +165,17 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		if _is_bot:
 			_bot = FighterBot.new()
 	_watch = int(_arena_of.get(local_id(), 0))
+	_finale = Finale.make(self)
+	_finale.figure_of = func(id: int) -> Node3D:
+		var view: FighterView = _views.get(id)
+		return view.character if view and view.visible else null
 	if NetworkManager.is_dedicated_server():
 		return
+	_fx = FighterFx.new()
+	add_child(_fx)
+	_fx.setup(self, _views.values())
+	for view: FighterView in _views.values():
+		view.landed.connect(_on_landed.bind(view))
 	if not is_server():
 		_sync_debug = RemoteMotionDebug.new(GAME_ID, self)
 		add_child(_sync_debug)
@@ -160,6 +188,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	add_child(_hud)
 	_hud.build_cards(HeroRegistry.all())
 	_hud.hero_clicked.connect(_on_card_clicked)
+	_hud.tips.picked.connect(_tip)
 	_hud.set_round("Mongo Fighters")
 	_hud.message("Mongo Fighters", "Gleich geht es los …", 0.0)
 	_snap_camera()
@@ -187,7 +216,7 @@ func on_player_left(id: int) -> void:
 	if index >= 0 and not _fights[index]["over"] and _phase in [Phase.INTRO, Phase.FIGHT]:
 		var fight: Dictionary = _fights[index]
 		var other: int = fight["b"] if fight["a"] == id else fight["a"]
-		_end_fight(index, other, id, "%s ist weg." % get_player_name(id))
+		_end_fight(index, other, id, get_player_name(id) + LEFT_REASON)
 	rpc_clients(&"_rpc_player_left", id)
 	_on_player_left(id)
 	if _phase == Phase.SELECT and _all_locked():
@@ -195,7 +224,8 @@ func on_player_left(id: int) -> void:
 
 
 func force_finish() -> void:
-	_finish_tournament()
+	if not _finale.finish_now():
+		_finish_tournament(true)
 
 
 # --- Ablauf (Server) ---------------------------------------------------------------
@@ -209,12 +239,16 @@ func _process(delta: float) -> void:
 		_bot_pick_at -= delta
 		if _bot_pick_at <= 0.0:
 			_pick(randi() % HeroRegistry.all().size(), true)
+	_update_tips(delta)
+	for fight: Dictionary in _fights:
+		if fight["over"]:
+			fight["age"] += delta
 	_update_remote_views(delta)
 	_update_local_view()
 	_update_shots_visual(delta)
 	_verdict_left -= delta
 	if _round_over_text != "" and _verdict_left <= 0.0:
-		_hud.message("Runde vorbei", _round_over_text, RESULT_TIME - VERDICT_TIME - 0.3)
+		_hud.message("Runde vorbei", _round_over_text, RESULT_TIME - VERDICT_TIME - 0.3, true)
 		_round_over_text = ""
 	if _camera:
 		_local_input_menu()
@@ -266,6 +300,7 @@ func _begin_round() -> void:
 		_byes[bye] = int(_byes.get(bye, 0)) + 1
 		_score[bye] = _round_no
 	_next.clear()
+	_tips.new_round()
 	if bye >= 0:
 		_next.append(bye)
 	_moves.clear()
@@ -314,18 +349,23 @@ func _end_fight(index: int, winner: int, loser: int, reason: String) -> void:
 		_next.append(winner)
 	NetworkManager.log_info("Mongo Fighters: %s besiegt %s (%s, Leben %d:%d)" % [get_player_name(winner), get_player_name(loser),
 			reason, ceili(float(fight["hp"].get(winner, 0.0))), ceili(float(fight["hp"].get(loser, 0.0)))])
+	if reason.ends_with(LEFT_REASON):
+		_tips.drop(index)
+	else:
+		_tips.settle(index, winner)
 	_on_fight_over(index, winner, loser, reason)
 	rpc_clients(&"_rpc_fight_over", index, winner, loser, reason)
 	if _fights.all(func(f: Dictionary) -> bool: return f["over"]):
 		_phase = Phase.RESULT
-		_timer = RESULT_TIME
+		_timer = RESULT_TIME if _next.size() > 1 else LAST_RESULT_TIME
 		var names: Array = _next.map(get_player_name)
 		var text := "Weiter: " + ", ".join(names) if _next.size() > 1 else ""
 		_on_round_over(text)
 		rpc_clients(&"_rpc_round_over", text)
 
 
-func _finish_tournament() -> void:
+## Turnier zu Ende: Schlussbild mit dem Sieger, danach die Ergebnistafel (at_once = ohne Bild).
+func _finish_tournament(at_once := false) -> void:
 	if _phase == Phase.DONE or not is_server():
 		return
 	_phase = Phase.DONE
@@ -334,7 +374,15 @@ func _finish_tournament() -> void:
 		_score[champion] = 1000
 	_on_game_over(champion)
 	rpc_clients(&"_rpc_game_over", champion)
-	finish(make_ranking(_score))
+	var ranking := make_ranking(_score)
+	var here: Array = players.filter(func(id: int) -> bool: return NetworkManager.players.has(id))
+	var best := _tips.best_line(here, get_player_name)
+	if best != "":
+		NetworkManager.log_info("Mongo Fighters: " + best)
+	if at_once or champion < 0:
+		finish(ranking)
+	else:
+		_finale.play(ranking, best, FINALE_TIME)
 
 
 # --- Angriffe und Treffer (Server) ---------------------------------------------------
@@ -483,7 +531,7 @@ func _server_hit(attacker: int, defender: int, move: FighterMove, from: Vector2,
 	if not blocked and _moves.has(defender):
 		_moves[defender]["canceled"] = true
 	var data := { "arena": index, "a": attacker, "v": defender, "d": damage, "hp": hp, "kb": knockback,
-			"s": stun, "b": blocked, "at": at, "heavy": move.damage >= 12.0, "brk": combo["break"] }
+			"s": stun, "b": blocked, "at": at, "heavy": move.damage >= 12.0, "brk": combo["break"], "n": combo["combo"] }
 	_on_hit(data)
 	rpc_clients(&"_rpc_hit", data)
 	if hp <= 0.0:
@@ -781,7 +829,7 @@ func _on_round(data: Dictionary) -> void:
 			dealt[id] = 0.0
 			_arena_of[id] = i
 		_fights.append({ "a": a, "b": b, "hp": hp, "max": hp.duplicate(), "dealt": dealt, "last": -1,
-				"over": false, "winner": -1 })
+				"over": false, "winner": -1, "ko": false, "age": 0.0 })
 		_place_fighter(a, i, -START_X, 1)
 		_place_fighter(b, i, START_X, -1)
 	# Alle anderen sitzen auf den Bänken, verteilt auf die Arenen
@@ -792,7 +840,6 @@ func _on_round(data: Dictionary) -> void:
 		_arena_of[id] = -1
 		var arena := seat % maxi(1, _fights.size())
 		(_views[id] as FighterView).sit_at(Arena.origin_of(arena) + Arena.seat(seat / maxi(1, _fights.size())))
-		(_views[id] as FighterView).cheering = false
 		seat += 1
 	var mine := _fight_index_of(local_id())
 	if mine >= 0:
@@ -805,6 +852,7 @@ func _on_round(data: Dictionary) -> void:
 		_sim.hero = _hero_of(local_id())
 		_sim.reset(-START_X if left else START_X, 1 if left else -1)
 		_sim.frozen = true
+	_open_tips()
 	if _hud:
 		_hud.hide_select()
 		_hud.reset_bars()
@@ -814,7 +862,7 @@ func _on_round(data: Dictionary) -> void:
 		elif _bye == local_id():
 			sub = "Freilos! Du bist kampflos weiter."
 		elif _out.has(local_id()):
-			sub = "Du schaust zu."
+			sub = "Tippe, wer gewinnt!"
 		_hud.message(_round_title, sub, INTRO_TIME)
 		_snap_camera()
 
@@ -823,9 +871,8 @@ func _place_fighter(id: int, arena: int, x: float, facing: int) -> void:
 	var view: FighterView = _views.get(id)
 	if view == null:
 		return
-	view.cheering = false
-	view.move_key = ""
-	view.show_at(Arena.origin_of(arena), Vector2(x, 0.0), facing, FighterSim.FLAG_GROUND)
+	view.place_at(Arena.origin_of(arena), x, facing)
+	view.on_guard = true
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -868,14 +915,25 @@ func _on_hit(data: Dictionary) -> void:
 	if _camera == null:
 		return
 	var at: Vector2 = data["at"]
-	var world := Arena.origin_of(index) + Vector3(at.x, at.y, 0.3)
-	_spark(world, Color(0.5, 0.8, 1.0) if blocked else Color(1.0, 0.85, 0.3), 0.6 if blocked else (1.4 if data["heavy"] else 1.0))
-	_damage_number(world, float(data["d"]), blocked)
+	var heavy: bool = data["heavy"]
+	var ko: bool = data["hp"] <= 0.0
+	_fx.hit(Arena.origin_of(index) + Vector3(at.x, at.y, 0.3), float(data["d"]), blocked, heavy, ko, index == _watch)
+	var pause := FighterFx.hold_time(blocked, heavy, ko)
+	(_views[attacker] as FighterView).hold(pause, false)
+	(_views[victim] as FighterView).hold(pause, not blocked)
+	if index == _watch and _hud:
+		_hud.show_combo(0 if attacker == fight["a"] else 1, int(data.get("n", 0)))
 	if data.get("brk", false) and _hud and (victim == local_id() or attacker == local_id()):
 		_hud.message("Ausgebrochen!" if victim == local_id() else "Kombo gebrochen", "", 0.8)
+	if not blocked:
+		(_arenas[index] as Arena).cheer(1.4 if data["heavy"] else 0.5)
 	if index == _watch:
 		_shake = maxf(_shake, 0.06 if blocked else (0.22 if data["heavy"] else 0.12))
-		Sfx.play("druck" if blocked else ("tung_schlag" if data["heavy"] else "rempler"), -4.0 if index == _fight_index_of(local_id()) else -10.0, 0.15)
+		var volume := -4.0 if index == _fight_index_of(local_id()) else -10.0
+		Sfx.play("druck" if blocked else ("tung_schlag" if heavy or ko else "rempler"), volume, 0.15)
+		if ko:
+			_shake = maxf(_shake, 0.4)
+			Sfx.play("tung_schlag", volume + 3.0, 0.0, null, 0.55)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -889,6 +947,8 @@ func _on_fight_over(index: int, winner: int, loser: int, reason: String) -> void
 	var fight: Dictionary = _fights[index]
 	fight["over"] = true
 	fight["winner"] = winner
+	fight["ko"] = reason == "K.O.!"
+	fight["age"] = 0.0
 	if reason == "K.O.!":
 		event_counts["ko"] += 1
 	elif reason.begins_with("Zeit!"):
@@ -903,17 +963,21 @@ func _on_fight_over(index: int, winner: int, loser: int, reason: String) -> void
 			_sim.frozen = true
 	if _views.has(winner):
 		(_views[winner] as FighterView).cheering = true
+	if _views.has(loser):
+		(_views[loser] as FighterView).on_guard = false
 	if _hud == null:
 		return
+	(_arenas[index] as Arena).cheer(5.0)
+	_settle_my_tip(index, winner, reason)
 	if winner == local_id() or loser == local_id() or index == _watch:
 		_verdict_left = VERDICT_TIME
 	if winner == local_id():
-		_hud.message("SIEG!", reason, 3.0)
+		_hud.message("SIEG!", reason, 3.0, true)
 		Sfx.play("jubel", -6.0)
 	elif loser == local_id():
-		_hud.message("K.O." if reason == "K.O.!" else "VERLOREN", reason, 3.0)
+		_hud.message("K.O." if reason == "K.O.!" else "VERLOREN", reason, 3.0, true)
 	elif index == _watch:
-		_hud.message("%s gewinnt" % get_player_name(winner), reason, 2.5)
+		_hud.message("%s gewinnt" % get_player_name(winner), reason, 2.5, true)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -944,7 +1008,7 @@ func _on_game_over(champion: int) -> void:
 		if arena >= 0:
 			_watch = arena
 	if _hud:
-		_hud.message("%s gewinnt das Turnier!" % get_player_name(champion) if champion >= 0 else "Turnier vorbei", "", 0.0)
+		_hud.message("%s gewinnt das Turnier!" % get_player_name(champion) if champion >= 0 else "Turnier vorbei", "", 0.0, true)
 		if champion >= 0:
 			Sfx.play("sieg", -6.0)
 
@@ -968,30 +1032,106 @@ func _on_effect(kind: String, index: int, at: Vector2, hero_id: String) -> void:
 	if _camera == null or index < 0 or index >= _arenas.size():
 		return
 	var hero := HeroRegistry.get_hero(hero_id)
-	var color := hero.accent if hero else Color(1, 0.8, 0.3)
-	var ring := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = 1.0
-	cylinder.bottom_radius = 1.0
-	cylinder.height = 0.08
-	ring.mesh = cylinder
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(color.lightened(0.3), 0.7)
-	ring.material_override = mat
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ring)
-	ring.position = Arena.origin_of(index) + Vector3(at.x, 0.05, 0.0)
-	ring.scale = Vector3(0.3, 1.0, 0.3)
-	var tween := ring.create_tween()
-	tween.set_parallel()
-	tween.tween_property(ring, "scale", Vector3(3.6, 1.0, 1.6), 0.35)
-	tween.tween_property(mat, "albedo_color:a", 0.0, 0.4)
-	tween.chain().tween_callback(ring.queue_free)
+	_fx.wave(Arena.origin_of(index) + Vector3(at.x, 0.05, 0.0), hero.accent if hero else Color(1, 0.8, 0.3))
 	if index == _watch:
 		_shake = maxf(_shake, 0.18)
 		Sfx.play("broeckeln", -6.0)
+
+
+# --- Tipps der Bank --------------------------------------------------------------------
+
+## Neue Runde: Wer ausgeschieden ist, darf tippen, während der Ansage und kurz danach.
+func _open_tips() -> void:
+	_my_picks.clear()
+	_tips_left = 0.0 if _out.is_empty() else INTRO_TIME + BenchTips.OPEN_EXTRA
+	if _hud == null:
+		return
+	_hud.tips.visible = false
+	if _tips_left <= 0.0 or not _may_tip(local_id()):
+		return
+	var rows: Array = []
+	for fight: Dictionary in _fights:
+		var ids := [fight["a"], fight["b"]]
+		rows.append({ "ids": ids, "names": ids.map(get_player_name), "pick": -1, "result": 0,
+				"heroes": ids.map(func(id: int) -> String: return _hero_of(id).title),
+				"colors": ids.map(func(id: int) -> Color: return NetworkManager.get_player_color(id)) })
+	_hud.tips.open(rows, _tips_left)
+	if _is_bot:
+		_bot_tip_at = randf_range(0.8, 3.0)
+
+
+func _may_tip(id: int) -> bool:
+	return players.has(id) and _out.has(id)
+
+
+func _update_tips(delta: float) -> void:
+	_tips_left -= delta
+	if _hud == null or not _hud.tips.is_open:
+		return
+	_hud.tips.set_left(_tips_left)
+	if _tips_left <= 0.0:
+		_hud.tips.close(_my_picks)
+		return
+	var row := _hud.tips.next_row()
+	if row < 0 or GameManager.local_menu_open:
+		return
+	if _is_bot:
+		_bot_tip_at -= delta
+		if _bot_tip_at <= 0.0:
+			_bot_tip_at = randf_range(0.3, 0.8)
+			_tip(row, _fights[row]["a"] if randf() < 0.5 else _fights[row]["b"])
+	elif Input.is_action_just_pressed(&"move_left"):
+		_tip(row, _fights[row]["a"])
+	elif Input.is_action_just_pressed(&"move_right"):
+		_tip(row, _fights[row]["b"])
+
+
+func _tip(index: int, winner: int) -> void:
+	_hud.tips.set_pick(index, winner) # sofort zeigen, der Server bestätigt
+	Sfx.play("einloggen", -10.0)
+	rpc_server(&"_rpc_tip", _round_no, index, winner)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_tip(round_no: int, index: int, winner: int) -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if round_no != _round_no or _phase not in [Phase.INTRO, Phase.FIGHT] or _tips_left < -BenchTips.TOLERANCE \
+			or not _may_tip(id) or index < 0 or index >= _fights.size():
+		return
+	var fight: Dictionary = _fights[index]
+	if fight["over"] or winner not in [fight["a"], fight["b"]]:
+		return
+	_tips.place(id, index, winner)
+	event_counts["tipp"] += 1
+	if id == local_id():
+		_on_tip_taken(round_no, index, winner)
+	else:
+		_rpc_tip_taken.rpc_id(id, round_no, index, winner)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_tip_taken(round_no: int, index: int, winner: int) -> void:
+	_on_tip_taken(round_no, index, winner)
+
+
+func _on_tip_taken(round_no: int, index: int, winner: int) -> void:
+	if round_no == _round_no:
+		_my_picks[index] = winner
+
+
+## Eigenen Tipp auswerten, sobald der Kampf entschieden ist (nur Anzeige, der Server zählt selbst).
+func _settle_my_tip(index: int, winner: int, reason: String) -> void:
+	var result := 2 # zählt nicht
+	if _my_picks.has(index) and not reason.ends_with(LEFT_REASON):
+		var right: bool = _my_picks[index] == winner
+		result = 1 if right else -1
+		_my_tips[0] += 1 if right else 0
+		_my_tips[1] += 1
+		if right:
+			Sfx.play("richtig", -10.0)
+	_hud.tips.set_result(index, result, _my_tips[0], _my_tips[1])
 
 
 # --- Geschosse ------------------------------------------------------------------------
@@ -1039,7 +1179,7 @@ func _on_shot_end(number: int) -> void:
 	if shot["node"]:
 		var node: Node3D = shot["node"]
 		if _camera:
-			_spark(node.global_position, (shot["move"] as FighterMove).projectile_color, 0.7)
+			_fx.spark(node.global_position, (shot["move"] as FighterMove).projectile_color, 0.7)
 		node.queue_free()
 	_shots.erase(number)
 
@@ -1104,48 +1244,11 @@ func _update_remote_views(delta: float) -> void:
 		view.move_time = anim[2]
 
 
-func _spark(pos: Vector3, color: Color, size: float) -> void:
-	var particles := CPUParticles3D.new()
-	particles.one_shot = true
-	particles.emitting = false
-	particles.amount = 14
-	particles.lifetime = 0.35
-	particles.explosiveness = 1.0
-	particles.direction = Vector3(0, 1, 0)
-	particles.spread = 180.0
-	particles.initial_velocity_min = 3.0 * size
-	particles.initial_velocity_max = 7.0 * size
-	particles.gravity = Vector3(0, -6, 0)
-	particles.scale_amount_min = 0.6
-	particles.scale_amount_max = 1.2
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.14, 0.14) * size
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	quad.material = mat
-	particles.mesh = quad
-	particles.color = color
-	add_child(particles)
-	particles.global_position = pos
-	particles.emitting = true
-	get_tree().create_timer(1.0).timeout.connect(particles.queue_free)
-
-
-func _damage_number(pos: Vector3, damage: float, blocked: bool) -> void:
-	var view: FighterView = _views.values()[0]
-	var tag: Label3D = view.character.get_node("Model/NameTag").duplicate()
-	tag.text = ("%d" % roundi(damage)) if damage >= 1.0 else ""
-	tag.modulate = Color(0.6, 0.85, 1.0) if blocked else Color(1.0, 0.9, 0.3)
-	tag.font_size = 64
-	add_child(tag)
-	tag.global_position = pos + Vector3(0, 0.4, 0)
-	var tween := tag.create_tween()
-	tween.tween_property(tag, "global_position", pos + Vector3(0, 1.4, 0), 0.7)
-	tween.parallel().tween_property(tag, "modulate:a", 0.0, 0.7)
-	tween.tween_callback(tag.queue_free)
+func _on_landed(fall: float, ko: bool, view: FighterView) -> void:
+	if _arena_of.get(view.peer_id, -1) == _watch:
+		_fx.landing(view, fall, ko)
+		if ko:
+			_shake = maxf(_shake, 0.16)
 
 
 func _snap_camera() -> void:
@@ -1154,13 +1257,35 @@ func _snap_camera() -> void:
 
 func _update_camera(delta: float) -> void:
 	var origin := Arena.origin_of(_watch)
+	var shown := _watch
+	if _phase == Phase.SELECT and _views.has(local_id()): # die Auswahl zeigt die eigene Figur, wo sie gerade steht
+		shown = roundi((_views[local_id()] as FighterView).position.x / Arena.SPACING)
+	for i in _arenas.size():
+		if (_arenas[i] as Arena).set_shown(i == shown) and i == shown:
+			(_arenas[i] as Arena).set_light($WorldEnvironment, $Sun)
 	var target := origin + Vector3(0, 1.3, 0)
 	var dist := 11.0
+	var height := 0.9
+	var speed := 6.0
 	if _phase == Phase.SELECT and _views.has(local_id()):
 		# Heldenauswahl: nah an die eigene Figur
 		var own: Vector3 = (_views[local_id()] as FighterView).position
 		target = own + Vector3(0, 0.7, 0)
 		dist = 5.5
+	elif _watch < _fights.size() and _fights[_watch]["over"] and _views.has(_fights[_watch]["winner"]):
+		# Entschieden: beim K.o. erst nah an den Verlierer, dann zum jubelnden Sieger
+		var fight: Dictionary = _fights[_watch]
+		var fallen: bool = fight["ko"] and fight["age"] < KO_LOOK
+		var id: int = fight["winner"]
+		if fallen:
+			id = fight["b"] if id == fight["a"] else fight["a"]
+		var place := (_views[id] as FighterView).position
+		if fallen: # den Sieger am Bildrand mitnehmen, wenn er nah genug steht
+			place.x += clampf((_views[fight["winner"]] as FighterView).position.x - place.x, -3.0, 3.0) * 0.4
+		target = place + Vector3(0, 1.0 if fallen else 1.25, 0)
+		dist = 5.2 if fallen else 6.0
+		height = 0.5
+		speed = 9.0 if fallen else 5.0
 	elif _watch < _fights.size():
 		var fight: Dictionary = _fights[_watch]
 		var xs: Array[float] = []
@@ -1171,19 +1296,22 @@ func _update_camera(delta: float) -> void:
 			var mid := (xs[0] + xs[1]) / 2.0
 			target = Vector3(mid, 1.4, 0)
 			dist = clampf(6.5 + absf(xs[0] - xs[1]) * 0.55, 7.5, 12.5)
-	var pos := target + Vector3(0, 0.9, dist)
+	if _hud.tips.visible and _hud.tips.is_open: # die Kämpfer über den Tippzettel heben
+		target.y -= 0.25 + 0.3 * _hud.tips.rows.size()
+		dist += 1.0
+	var pos := target + Vector3(0, height, dist)
 	if delta < 0.0:
 		_cam_pos = pos
 		_cam_target = target
 	else:
-		var k := 1.0 - exp(-6.0 * delta)
+		var k := 1.0 - exp(-speed * delta)
 		_cam_pos = _cam_pos.lerp(pos, k)
 		_cam_target = _cam_target.lerp(target, k)
 		_shake = maxf(0.0, _shake - delta * 0.8)
 	var jitter := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.5
 	_camera.global_position = _cam_pos + jitter
 	_camera.look_at(_cam_target + jitter, Vector3.UP)
-	if _watching_others() and _watch < _fights.size():
+	if _phase != Phase.DONE and _watching_others() and _watch < _fights.size() and _watch != _fight_index_of(local_id()):
 		var fight: Dictionary = _fights[_watch]
 		var lead: int = fight["a"] if float(fight["hp"][fight["a"]]) >= float(fight["hp"][fight["b"]]) else fight["b"]
 		show_spectating(lead)
@@ -1202,7 +1330,7 @@ func _update_hud() -> void:
 		_hud.set_timer("")
 		_hud.set_fighter(0, "", Color.WHITE, "", 0, 1)
 		_hud.set_fighter(1, "", Color.WHITE, "", 0, 1)
-		_hud.set_special("")
+		_hud.hide_special()
 		_hud.set_bracket("")
 		_hud.set_round("")
 		_hud.set_hint(Keybinds.fill("{move_left}/{move_right} Held wählen · {jump} bestätigen (Gamepad: Stick, A)"))
@@ -1219,18 +1347,19 @@ func _update_hud() -> void:
 	_hud.set_timer("%d" % ceili(shown_time) if _phase in [Phase.INTRO, Phase.FIGHT] else "")
 	_hud.set_round("%s · Arena %d" % [_round_title, _watch + 1] if _round_title != "" else "")
 	_hud.set_bracket(_bracket_text())
-	_hud.set_spectating(_watching_others())
+	_hud.set_spectating(_watching_others() and _watch != _fight_index_of(local_id()))
 	var mine := _fight_index_of(local_id())
 	if mine >= 0 and not _fights[mine]["over"] and _sim:
 		_hud.set_hint(fight_hint(), true)
-		var left := _sim.cooldown_left("special")
-		_hud.set_special("%s: %s" % [_sim.hero.special.title, "bereit" if left <= 0.0 else "%.0f s" % ceilf(left)])
+		var special := _sim.hero.special
+		if _hud.show_special(_sim.hero, _sim.cooldown_left("special"), maxf(special.cooldown, special.total())):
+			Sfx.play("item_da", -9.0, 0.0, null, 1.25)
 	elif _watching_others():
 		_hud.set_hint(Keybinds.fill("{spectate_prev}/{spectate_next}: andere Arena"))
-		_hud.set_special("")
+		_hud.hide_special()
 	else:
 		_hud.set_hint("")
-		_hud.set_special("")
+		_hud.hide_special()
 
 
 func _refresh_select(force: bool) -> void:

@@ -14,7 +14,8 @@ extends RefCounted
 ##   earned  Mongo-Münzen insgesamt verdient (bleibt, wenn später etwas ausgegeben wird)
 
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
-const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
+const Unlockable := preload("res://core/unlockable.gd")
 
 ## Zahlen und Belohnungen stehen in assets/battle_pass.json. Der Konto-Dienst liest dieselbe Datei
 ## und rechnet damit (account_service/src/mongo_konten/rules/battle_pass.py); hier nur für die Anzeige
@@ -41,10 +42,12 @@ static var XP_MATCH: int = _CFG.get("xp_match", 25)
 static var XP_MATCH_WIN: int = _CFG.get("xp_match_win", 25)
 static var MAX_XP: int = _CFG.get("max_xp", 100000000)
 
-## Stufe -> Kennung einer Kosmetik oder Anzahl Mongo-Münzen. Seltenes (Autos, vor allem
+## Stufe -> Kennung einer Kosmetik oder eines Emotes oder Anzahl Mongo-Münzen. Seltenes (Autos, vor allem
 ## Flugzeuge) kommt selten und spät, Kopfsachen oft. Was hier steht, gibt es nur im
 ## Pass (im JSON "source": "pass", "type": "pass" mit derselben Stufe), nie zusätzlich über einen Erfolg.
 static var REWARDS: Dictionary = _read_rewards(_CFG.get("rewards"))
+## Stufe -> Münzen, die es zusätzlich zum Stück gibt (frühere Münz-Stufe, die ihre Münzen behält).
+static var EXTRA_COINS: Dictionary = _read_rewards(_CFG.get("extra_coins"))
 
 ## Vorsilbe in der Liste „fresh“, die der Server mit dem Stand schickt: „battle_pass:12“ = Stufe 12
 ## gerade erreicht. Ältere Spielstände kennen keine Kosmetik mit diesem Namen und überspringen es.
@@ -140,8 +143,8 @@ static func add_xp(cosmetics: Dictionary, amount: int) -> void:
 	pass_data["xp"] = clampi(pass_data["xp"] + maxi(amount, 0), 0, MAX_XP)
 
 
-## Vergibt die Belohnungen aller neu erreichten Stufen: Kosmetik nach "unlocked" (schon vorhanden:
-## OWNED_COINS stattdessen), Münzen auf den Stand. Liefert die neu erreichten Stufen.
+## Vergibt die Belohnungen aller neu erreichten Stufen: Kosmetik und Emotes nach "unlocked" (schon
+## vorhanden: OWNED_COINS stattdessen), Münzen auf den Stand. Liefert die neu erreichten Stufen.
 static func advance(cosmetics: Dictionary) -> Array[int]:
 	var pass_data: Dictionary = cosmetics["pass"]
 	var reached: Array[int] = []
@@ -154,7 +157,7 @@ static func advance(cosmetics: Dictionary) -> Array[int]:
 		var coins := reward_coins(tier)
 		if cosmetic:
 			if cosmetics["unlocked"].has(cosmetic.id):
-				coins = OWNED_COINS
+				coins += OWNED_COINS
 			else:
 				cosmetics["unlocked"].append(cosmetic.id)
 		pass_data["coins"] = mini(pass_data["coins"] + coins, MAX_XP)
@@ -164,21 +167,24 @@ static func advance(cosmetics: Dictionary) -> Array[int]:
 
 # --- Belohnungen --------------------------------------------------------------------------
 
-## Kosmetik der Stufe oder null (Münzen, Bonusstufe).
-static func reward_cosmetic(tier: int) -> Cosmetic:
+## Kosmetik oder Emote der Stufe oder null (Münzen, Bonusstufe).
+static func reward_cosmetic(tier: int) -> Unlockable:
 	var reward: Variant = REWARDS.get(tier)
-	return CosmeticRegistry.get_cosmetic(reward) if reward is String else null
+	if not reward is String:
+		return null
+	var cosmetic := CosmeticRegistry.get_cosmetic(reward)
+	return cosmetic if cosmetic else EmoteRegistry.get_emote(reward)
 
 
-## Münzen der Stufe (0 bei einer Kosmetik).
+## Münzen der Stufe (bei einem Stück 0, außer die Stufe steht in EXTRA_COINS).
 static func reward_coins(tier: int) -> int:
 	if tier > TIERS:
 		return BONUS_COINS
 	var reward: Variant = REWARDS.get(tier)
-	return reward if reward is int else 0
+	return reward if reward is int else int(EXTRA_COINS.get(tier, 0))
 
 
-## Stufe, auf der es diese Kosmetik gibt, oder 0.
+## Stufe, auf der es diese Kosmetik oder dieses Emote gibt, oder 0.
 static func tier_of(cosmetic_id: String) -> int:
 	for tier: int in REWARDS:
 		if REWARDS[tier] is String and REWARDS[tier] == cosmetic_id:
@@ -189,7 +195,11 @@ static func tier_of(cosmetic_id: String) -> int:
 ## Belohnung als kurzer Text, z. B. „Rote Wollmütze“ oder „75 Mongo-Münzen“.
 static func reward_text(tier: int) -> String:
 	var cosmetic := reward_cosmetic(tier)
-	return cosmetic.title if cosmetic else "%d Mongo-Münzen" % reward_coins(tier)
+	var coins := "%d Mongo-Münzen" % reward_coins(tier)
+	if cosmetic == null:
+		return coins
+	var title := ("Emote " + cosmetic.title) if cosmetic.is_emote() else cosmetic.title
+	return title if reward_coins(tier) == 0 else "%s und %s" % [title, coins]
 
 
 ## Stufen aus der Liste „fresh“ des Servers.

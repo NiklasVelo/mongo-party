@@ -1,6 +1,6 @@
 extends RefCounted
-## Anzeigen des Ritterturniers: Zielleiste mit Zeiger, Punktestand des Duells auf Schilden in Spielerfarbe und das
-## Turnierblatt links.
+## Anzeigen des Ritterturniers: Zielleiste mit Zeiger und Punktestand des Duells auf Schilden in Spielerfarbe. Das
+## Turnierblatt links ist minigames/shared/turnier_blatt.gd.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Rules := preload("ritter_rules.gd")
@@ -79,29 +79,3 @@ class Score extends HudKit.Widget:
 			HudKit.Draw.title(self, Vector2(50.0 if i == 0 else size.x - 220.0, 35), side[0], 20, (side[1] as Color).lightened(0.45), 170,
 					HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT)
 		HudKit.Draw.title(self, Vector2(size.x / 2.0 - 40, 39), "%d:%d" % [_sides[0][2], _sides[1][2]], 32, PartyTheme.GOLD, 80, HORIZONTAL_ALIGNMENT_CENTER)
-
-
-## Turnierblatt: erste Zeile Überschrift, dann die Paarungen; das laufende Duell ist hervorgehoben.
-class Sheet extends HudKit.Widget:
-	const LINE := 25.0
-
-	var _lines: PackedStringArray = []
-	var _current := ""
-
-	func set_sheet(text: String, a: String, b: String) -> void:
-		_lines = text.split("\n")
-		_current = "%s  vs  %s" % [a, b]
-		size = Vector2(286, 40 + (_lines.size() - 1) * LINE + 6)
-		touch()
-
-	func _draw() -> void:
-		if _lines.is_empty():
-			return
-		draw_style_box(HudKit.Draw.panel(), Rect2(Vector2.ZERO, size))
-		HudKit.Draw.title(self, Vector2(14, 27), _lines[0], 18, PartyTheme.GOLD, size.x - 28)
-		for i in range(1, _lines.size()):
-			var y := 36.0 + (i - 1) * LINE
-			var now := _lines[i] == _current
-			if now:
-				draw_style_box(HudKit.Draw.flat(Color(PartyTheme.GOLD, 0.22), 6, PartyTheme.GOLD, 1), Rect2(6, y, size.x - 12, LINE - 2))
-			HudKit.Draw.text(self, Vector2(16, y + 17), _lines[i], 15, Color.WHITE if now else PartyTheme.SOFT, size.x - 32)

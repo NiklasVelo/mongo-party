@@ -122,13 +122,19 @@ func _play(id: String, count: int) -> void:
 	game.start()
 	var rounds: Dictionary = {} # Turnierrunde -> Teilnehmer
 	for duel in 3 * count:
-		if not ends.is_empty():
+		if game.is_ending():
 			break
 		if not rounds.has(game._tour_round):
 			rounds[game._tour_round] = game._bracket.duplicate()
+			# Das Freilos der vorigen Runde steht in der Ansage dieses Duells
+			var before: Array = rounds.get(game._tour_round - 1, [])
+			if before.size() % 2 == 1:
+				_check(game._sub_label.text.contains("%s hat ein Freilos." % game.get_player_name(before[-1])),
+						"%s mit %d: Freilos nicht angesagt: %s" % [id, count, game._sub_label.text])
 		await _frames(1)
 		game._end_duel(game._duel[0], game._duel[1], "Test")
 		game._next_duel()
+	game.finish_now()
 	_check(ends.size() == 1, "%s mit %d: Turnier endet nicht" % [id, count])
 	var byes: Dictionary = {}
 	for round: int in rounds:

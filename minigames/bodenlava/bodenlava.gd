@@ -6,6 +6,10 @@ extends Minigame
 ## nur der Server entscheidet, wer sie berührt hat.
 
 const Teams := preload("res://core/teams.gd")
+const Crater := preload("res://minigames/bodenlava/krater.gd")
+const LavaHud := preload("res://minigames/bodenlava/lava_hud.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 const LavaShader := preload("res://core/shaders/lava.gdshader")
 
 ## Mutation „Blackout“: Sonne und Himmel sind aus, nur die Lava leuchtet.
@@ -43,11 +47,14 @@ var _lava_light: OmniLight3D
 var _lava_sound: AudioStreamPlayer # lauter, je näher die Lava ist
 var _camera: ThirdPersonCamera
 var _spectate_index := 0
-var _status_label: Label
+var _crater: Crater
+var _clock_widget: HudKit.Clock
+var _heads: HudKit.Heads
+var _fx: Fx
 var _center_label: Label
 var _hint_label: Label
 var _feed: VBoxContainer
-var _height_bar: Control
+var _gauge: LavaHud.Gauge
 var _bot_target := -1
 var _glow_mat: StandardMaterial3D
 var _bot_last_pos := Vector3.ZERO
@@ -142,14 +149,16 @@ func start() -> void:
 
 
 func on_player_left(id: int) -> void:
-	if _alive.has(id):
+	if _alive.has(id) and not _game_over:
 		_eliminate([id])
+	_alive.erase(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_avatars.remove(id)
 
 
 func force_finish() -> void:
 	_end_game()
+	finish_now()
 
 
 ## Lavahöhe zur Spielzeit t: erst Pause, dann immer schneller steigend.
@@ -189,6 +198,7 @@ func _process(delta: float) -> void:
 		_server_tick()
 	if _camera:
 		_update_camera()
+		_crater.follow(lava_y, _camera.global_position.y, delta)
 		_update_hud()
 
 
@@ -321,8 +331,12 @@ func _on_crumble(i: int, state: int) -> void:
 	match state:
 		1:
 			Sfx.play_at("broeckeln", body.global_position, -8.0, 6.0)
+			if _fx:
+				_fx.dust(body.global_position, 1.0, Color(0.85, 0.66, 0.46))
 		2:
 			Sfx.play_at("faellt", body.global_position, -10.0, 6.0)
+			if _fx:
+				_fx.splinters(body.global_position, Color(0.8, 0.56, 0.36), 16, 0.9)
 			body.collision_layer = 0
 			v.position = Vector3.ZERO
 			var tween := v.create_tween()
@@ -370,9 +384,9 @@ func _end_game() -> void:
 			for id: int in team:
 				best = maxf(best, score.get(id, 0.0))
 			team_scores.append(best)
-		finish(make_team_ranking(team_scores))
+		finish_after(make_team_ranking(team_scores))
 	else:
-		finish(make_ranking(score))
+		finish_after(make_ranking(score))
 
 
 # --- Ereignisse ------------------------------------------------------------------------
@@ -511,21 +525,24 @@ func _bot_brain(pos: Vector3) -> Vector2:
 
 func _build_crater() -> void:
 	_glow_mat = StandardMaterial3D.new()
-	_glow_mat.albedo_color = Color(1, 0.4, 0.1)
+	_glow_mat.albedo_color = Color(0.7, 0.2, 0.06)
 	_glow_mat.emission_enabled = true
-	_glow_mat.emission = Color(1, 0.35, 0.08)
-	_glow_mat.emission_energy_multiplier = 1.6
+	_glow_mat.emission = Color(1, 0.3, 0.06)
+	_glow_mat.emission_energy_multiplier = 0.8
 	var stone := SurfaceMaterial.make(Color(0.24, 0.2, 0.2), SurfaceMaterial.Kind.STONE)
+	_crater = Crater.new()
+	add_child(_crater)
+	_crater.build(has_mutation(BLACKOUT), $WorldEnvironment)
 	# Kraterboden
 	_static_box(Vector3(0, -0.5, 0), Vector3(CRATER_RADIUS * 2.0 + 20.0, 1.0, CRATER_RADIUS * 2.0 + 20.0), stone)
-	# Kraterwand: Ring aus hohen, schrägen Felsblöcken
+	# Kraterwand: Ring aus hohen Blöcken
 	var segments := 28
 	for i in segments:
 		var a := TAU * i / segments
 		var h := 42.0 + 6.0 * sin(i * 1.7)
 		# Weit genug draußen, damit die Kamera nicht in der Wand steckt
 		var body := _static_box(Vector3(cos(a), 0, sin(a)) * (CRATER_RADIUS + 10.0) + Vector3(0, h / 2.0 - 2.0, 0),
-				Vector3(7.0, h, 6.4), stone)
+				Vector3(7.0, h, 6.4), null) # das Bild dazu ist die zerklüftete Wand aus krater.gd
 		body.rotation.y = -a
 	_generate_blocks()
 	if is_server():
@@ -540,24 +557,7 @@ func _build_crater() -> void:
 	for b in _blocks:
 		if b["pos"].y > top["pos"].y and b["kind"] == "static":
 			top = b
-	var pole := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.1, 2.2, 0.1)
-	pole.mesh = pm
-	pole.position = top["pos"] + Vector3(0, 1.1, 0)
-	_world.add_child(pole)
-	var flag := MeshInstance3D.new()
-	var fm := BoxMesh.new()
-	fm.size = Vector3(0.8, 0.5, 0.05)
-	flag.mesh = fm
-	flag.position = top["pos"] + Vector3(0.45, 1.9, 0)
-	var flag_mat := StandardMaterial3D.new()
-	flag_mat.albedo_color = Color(1, 0.85, 0.2)
-	flag_mat.emission_enabled = true
-	flag_mat.emission = Color(1, 0.8, 0.2)
-	flag_mat.emission_energy_multiplier = 1.5
-	flag.material_override = flag_mat
-	_world.add_child(flag)
+	_crater.summit(top["pos"])
 	# Lava
 	_lava = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -757,13 +757,6 @@ func _build_block(i: int) -> void:
 	var b: Dictionary = _blocks[i]
 	var p: Vector3 = b["pos"]
 	var s: Vector2 = b["size"]
-	var t := p.y / (LEVELS * LEVEL_HEIGHT)
-	var color := Color(0.5, 0.4, 0.36).lerp(Color(0.56, 0.54, 0.56), t)
-	match b["kind"]:
-		"move":
-			color = Color(0.36, 0.4, 0.5)
-		"crumble":
-			color = Color(0.72, 0.5, 0.32)
 	var body: PhysicsBody3D
 	if b["kind"] == "move":
 		var anim := AnimatableBody3D.new()
@@ -775,31 +768,8 @@ func _build_block(i: int) -> void:
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	body.add_child(visual)
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(s.x, BLOCK_THICKNESS, s.y)
-	mi.mesh = mesh
-	mi.material_override = SurfaceMaterial.make(color, SurfaceMaterial.Kind.STONE)
-	visual.add_child(mi)
-	# Glühende Unterseite (von der Lava aufgeheizt); bröckelnde Blöcke mit Glutrissen oben
-	var glow := MeshInstance3D.new()
-	var gm := BoxMesh.new()
-	gm.size = Vector3(s.x - 0.1, 0.08, s.y - 0.1)
-	glow.mesh = gm
-	glow.position.y = -BLOCK_THICKNESS / 2.0 - 0.03
-	glow.material_override = _glow_mat
-	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	visual.add_child(glow)
-	if b["kind"] == "crumble":
-		for k in 3:
-			var crack := MeshInstance3D.new()
-			var cm := BoxMesh.new()
-			cm.size = Vector3(s.x * 0.8, 0.02, 0.07) if k % 2 == 0 else Vector3(0.07, 0.02, s.y * 0.8)
-			crack.mesh = cm
-			crack.position = Vector3((k - 1) * s.x * 0.2, BLOCK_THICKNESS / 2.0 + 0.005, (1 - k) * s.y * 0.15)
-			crack.rotation.y = 0.3 * (k - 1)
-			crack.material_override = _glow_mat
-			visual.add_child(crack)
+	if not NetworkManager.is_dedicated_server():
+		_crater.dress_block(visual, b, BLOCK_THICKNESS, _glow_mat)
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(s.x, BLOCK_THICKNESS, s.y)
 	var col := CollisionShape3D.new()
@@ -821,12 +791,13 @@ func _block_top(i: int) -> Vector3:
 func _static_box(center: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = center
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
-	mi.material_override = mat
-	body.add_child(mi)
+	if mat:
+		var mi := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		mi.mesh = mesh
+		mi.material_override = mat
+		body.add_child(mi)
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var col := CollisionShape3D.new()
@@ -869,15 +840,22 @@ func _burst(pos: Vector3) -> void:
 # --- HUD -------------------------------------------------------------------------------
 
 func _build_hud() -> void:
-	_status_label = _label(28, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-450, 16)
-	_status_label.custom_minimum_size = Vector2(900, 0)
-	_hud.add_child(_status_label)
+	_fx = Fx.of(self)
+	var kit := HudKit.make(self)
+	_clock_widget = HudKit.Clock.new("Bodenlava")
+	kit.add(_clock_widget, HudKit.TOP)
+	_heads = HudKit.Heads.new()
+	_heads.head = 34.0
+	_heads.max_width = 460.0
+	kit.add(_heads, HudKit.TOP, Vector2(0, 78))
+	_gauge = LavaHud.Gauge.new(LEVELS * LEVEL_HEIGHT + 2.0)
+	kit.add(_gauge, HudKit.LEFT)
 	_center_label = _label(48, Color(1, 0.85, 0.4))
+	PartyTheme.make_title(_center_label, 44)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_center_label.position = Vector2(-500, -160)
+	_center_label.position = Vector2(-500, -130)
 	_center_label.custom_minimum_size = Vector2(1000, 0)
+	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # mehrere Sieger mit langen Namen
 	_hud.add_child(_center_label)
 	_hint_label = _label(20, Color(1, 1, 1, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -890,49 +868,29 @@ func _build_hud() -> void:
 	_feed.custom_minimum_size = Vector2(400, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
-	_height_bar = Control.new()
-	_height_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_height_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	_height_bar.position = Vector2(30, -170)
-	_height_bar.custom_minimum_size = Vector2(60, 340)
-	_height_bar.draw.connect(_draw_height_bar)
-	_hud.add_child(_height_bar)
 
 
 func _update_hud() -> void:
 	var lava_y := maxf(0.0, lava_height(_elapsed))
 	var left := maxf(0.0, TIME_LIMIT - _elapsed)
 	if not _game_over:
-		var text := "Bodenlava  ·  %d s  ·  noch %d im Spiel" % [ceili(left), _alive.size()]
-		if _elapsed < GRACE and _running:
-			text = "Die Lava kommt in %d s – klettert nach oben!" % ceili(GRACE - _elapsed)
-		_status_label.text = text
+		# Erst der Vorsprung bis zur Lava, danach die Restzeit
+		var waiting := _elapsed < GRACE
+		_clock_widget.set_caption("Lava kommt" if waiting else "noch %d dabei" % _alive.size())
+		_clock_widget.set_time(GRACE - _elapsed if waiting else left)
+	_heads.show_players(self, players.filter(func(id: int) -> bool: return not _alive.has(id)))
 	_hint_label.text = Keybinds.fill("{move} laufen · {jump} springen · Maus: Kamera") if _elapsed < 12.0 else \
 			(Keybinds.fill("{spectate_prev}/{spectate_next}: anderen zuschauen") if _avatars.local_avatar and not _alive.has(local_id()) else "")
 	if lava_y > 0.0 and _running and _alive.has(local_id()):
 		var own := _avatars.local_avatar
 		if own and own.global_position.y - lava_y < 1.6:
 			_hint_label.text = "Die Lava ist direkt unter dir!"
-	_height_bar.queue_redraw()
-
-
-## Höhenleiste links: Lava (orange) und die Spieler (Punkte in Spielerfarbe).
-func _draw_height_bar() -> void:
-	var top := LEVELS * LEVEL_HEIGHT + 2.0
-	var h := _height_bar.size.y
-	var w := 16.0
-	_height_bar.draw_rect(Rect2(0, 0, w, h), Color(0, 0, 0, 0.45))
-	var lava_frac := clampf(lava_height(_elapsed) / top, 0.0, 1.0)
-	_height_bar.draw_rect(Rect2(0, h * (1.0 - lava_frac), w, h * lava_frac), Color(1.0, 0.4, 0.1))
+	var dots: Array = []
 	for id in _alive:
 		var avatar := _avatars.get_avatar(id)
-		if avatar == null:
-			continue
-		var frac := clampf(avatar.global_position.y / top, 0.0, 1.0)
-		var y := h * (1.0 - frac)
-		var r := 6.5 if id == local_id() else 5.0
-		_height_bar.draw_circle(Vector2(w + 12.0, y), r + 1.5, Color.BLACK)
-		_height_bar.draw_circle(Vector2(w + 12.0, y), r, NetworkManager.get_player_color(id))
+		if avatar:
+			dots.append([avatar.global_position.y, NetworkManager.get_player_color(id), id == local_id()])
+	_gauge.set_state(lava_height(_elapsed), dots)
 
 
 func _add_feed(text: String) -> void:

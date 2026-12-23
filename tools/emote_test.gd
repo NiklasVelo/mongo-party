@@ -5,6 +5,7 @@ extends SceneTree
 
 const Registry := preload("res://core/emotes/emote_registry.gd")
 const Emote := preload("res://core/emotes/emote.gd")
+const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 const EmoteEffect := preload("res://core/emotes/emote_effect.gd")
 
 var _failed := 0
@@ -40,7 +41,8 @@ func _test_files() -> void:
 		last = emote.order
 		_check(Registry.get_emote(emote.id) == emote, emote.id + " wird nicht gefunden")
 		_check(emote.is_emote() and emote.rarity_name() != "" and emote.unlock_text() != "", emote.id + " ohne Seltenheit/Bedingung")
-		_check(emote.source != "pass", emote.id + " im Battle Pass")
+		_check(emote.source != "pass" or BattlePass.REWARDS.get(emote.unlock_count) == emote.id,
+				emote.id + ": Stufe passt nicht zum Battle Pass")
 		_check(not FileAccess.file_exists("res://assets/kosmetik/%s.json" % emote.id), emote.id + " heißt wie eine Kosmetik")
 		for joint: String in Emote.JOINTS:
 			for i in 101:
@@ -67,8 +69,8 @@ func _test_broken_files() -> void:
 			{ "pose": {} }, { "pose": { "nase": [[0, 1]] } }, { "pose": { "head": [] } }, { "pose": { "head": [[0, 1]] } },
 			{ "pose": { "head": 5 } }, { "pose": { "height": [[0, "x"]] } }, { "pose": { "height": [[0, INF]] } },
 			{ "pose": { "height": [[0.5, 1], [0.2, 1]] } }, { "pose": { "height": [[0, 1], [2, 1]] } },
-			# Seltenheit, Quelle und Bedingung wie bei der Kosmetik; Emotes nicht im Battle Pass
-			{ "rarity": "mythisch" }, { "rarity": 5 }, { "source": "pass", "unlock": { "type": "pass", "count": 3 } },
+			# Seltenheit, Quelle und Bedingung wie bei der Kosmetik
+			{ "rarity": "mythisch" }, { "rarity": 5 }, { "source": "pass", "unlock": { "type": "wins", "count": 3 } },
 			{ "source": "shop", "unlock": { "type": "shop" } }, { "source": "earned", "unlock": { "type": "start" } },
 			{ "source": "worn", "unlock": { "type": "worn" } }, { "source": "shop", "unlock": { "type": "worn", "cosmetic": "beethoven" } },
 			{ "source": "earned", "unlock": { "type": "zaubern" } }, { "unlock": 5 }, { "description": "x".repeat(200) }]:
@@ -76,6 +78,8 @@ func _test_broken_files() -> void:
 	_check(Emote.new().read("x".repeat(40), good) != "", "zu langer Dateiname angenommen")
 	_check(Emote.new().read("x", good.merged({ "source": "shop", "unlock": { "type": "shop" }, "price": 300 }, true)) == "",
 			"Shop-Emote mit Preis abgelehnt")
+	_check(Emote.new().read("x", good.merged({ "source": "pass", "unlock": { "type": "pass", "count": 3 } }, true)) == "",
+			"Emote im Battle Pass abgelehnt")
 	var missing := good.duplicate()
 	missing.erase("rarity")
 	_check(Emote.new().read("x", missing) != "", "Emote ohne Seltenheit angenommen")

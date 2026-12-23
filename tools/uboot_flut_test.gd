@@ -2,8 +2,8 @@ extends Node
 ## Test des Minispiels „Leck im U-Boot“ ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/uboot_flut_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/uboot_flut_lauf.sh AUSGABEORDNER [PORT [BOTS]]
-## Geprüft: Anmeldung, Grundriss (Räume und Gänge, wer wo steht), Countdown, Auslosung (eins/zwei,
-## nie alle), Startplätze für 1–12, Level (Mittelstreifen frei, Gang offen, Luken dicht), Ablauf
+## Geprüft: Anmeldung, Grundriss (Räume und Gänge, wer wo steht), Countdown, Auslosung (nach Druck, nie
+## alle), Balance (1000 Partien gewürfelt), Druck erfährt nur, wer im Raum steht, Ventile (eins je Raum und Runde), Startplätze für 1–12, Level (Mittelstreifen frei, Gang offen, Luken dicht), Ablauf
 ## einer Runde (Geflutete und Gang raus, Rest weiter), Sieg, alle zugleich raus, Verlassen,
 ## Zeitablauf und der Bot (läuft in einen Raum).
 
@@ -11,6 +11,9 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/uboot_flut/uboot_flut.tscn")
 const Game := preload("res://minigames/uboot_flut/uboot_flut.gd")
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
+
+## So lange wartet _end_finale höchstens auf die Rangliste
+const FINALE_WAIT_MSEC := 5000
 
 var _failed := 0
 var _checks := 0
@@ -25,21 +28,25 @@ func _ready() -> void:
 		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id - 1, "ready": true, "order": id, "cosmetics": {} }
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 10000.0
+	GameManager._phase_end_msec = Time.get_ticks_msec() + 10000000
 	await _frames(2)
 	_test_info()
 	_test_layout()
 	_test_countdown()
 	_test_flood_pick()
+	_test_balance()
 	_test_caught()
 	_test_start_positions()
 	_test_win_rule()
 	await _test_level()
+	await _test_readings()
+	await _test_valve()
 	await _test_round()
 	await _test_all_caught()
 	await _test_leaving()
 	await _test_timeout()
 	await _test_bot()
-	_check(_done.size() == 13, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 16, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("uboot_flut_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -98,6 +105,17 @@ func _to_closing(game: Game) -> void:
 	game._close_hatches()
 
 
+## Schlussbild vorspulen: Erst danach kommt die Rangliste.
+func _end_finale(game: Game) -> void:
+	_check(game._finale.is_running() and _ranking.is_empty(), "kein Schlussbild vor der Rangliste")
+	await _frames(3)
+	game._finale._left = minf(game._finale._left, 0.01)
+	# Auf die Rangliste warten statt auf eine feste Zahl Bilder: Ohne Fenster sind drei Bilder oft kürzer als 0,01 s
+	var give_up := Time.get_ticks_msec() + FINALE_WAIT_MSEC
+	while _ranking.is_empty() and Time.get_ticks_msec() < give_up:
+		await _frames(1)
+
+
 # --- Regeln --------------------------------------------------------------------------
 
 func _test_info() -> void:
@@ -131,33 +149,79 @@ func _test_layout() -> void:
 
 
 func _test_countdown() -> void:
-	_check(Rules.countdown_for(1) > Rules.countdown_for(2), "erste Runde länger")
-	_check(is_equal_approx(Rules.countdown_for(2), 15.0) and is_equal_approx(Rules.countdown_for(5), 15.0), "danach 15 s")
-	for r in range(1, 40):
-		_check(Rules.countdown_for(r) >= 10.0 and Rules.countdown_for(r + 1) <= Rules.countdown_for(r), "Countdown Runde %d" % r)
+	var want := [14.0, 12.0, 10.0, 10.0, 10.0, 10.0, 8.0, 8.0]
+	for i in want.size():
+		_check(is_equal_approx(Rules.countdown_for(i + 1), want[i]), "Countdown Runde %d: %s" % [i + 1, Rules.countdown_for(i + 1)])
+	_check(Rules.countdown_for(40) == 8.0, "Countdown bleibt nicht bei 8 s")
 	_done.append("countdown")
 
 
 func _test_flood_pick() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var seen := {}
+	var hits := [0, 0, 0, 0]
+	var even: Array[int] = [2, 2, 2, 2]
 	for r in range(1, 400):
-		var flooded := Rules.pick_flooded(r, rng)
-		_check(flooded.size() == (2 if r % 2 == 0 else 1), "Runde %d: %d Räume" % [r, flooded.size()])
-		_check(flooded.size() < Rules.ROOMS.size(), "Runde %d: alle geflutet" % r)
-		var sorted := flooded.duplicate()
-		sorted.sort()
-		_check(flooded == sorted, "nicht sortiert")
+		var flooded := Rules.pick_flooded(r, even, rng)
+		_check(flooded.size() == Rules.flood_count(r) and flooded.size() < Rules.ROOMS.size(), "Runde %d: %d Räume" % [r, flooded.size()])
+		var once := {}
 		for i in flooded:
-			_check(i >= 0 and i < Rules.ROOMS.size(), "Raum %d gibt es nicht" % i)
-			seen[i] = seen.get(i, 0) + 1
-		if flooded.size() == 2:
-			_check(flooded[0] != flooded[1], "derselbe Raum doppelt")
-	for i in Rules.ROOMS.size():
-		_check(seen.get(i, 0) > 100, "Raum %d kommt zu selten dran (%d)" % [i, seen.get(i, 0)])
+			_check(i >= 0 and i < Rules.ROOMS.size() and not once.has(i), "Raum %d falsch oder doppelt" % i)
+			once[i] = true
+			hits[i] += 1
+		_check(range(flooded.size() - 1).all(func(k: int) -> bool: return flooded[k] < flooded[k + 1]), "nicht sortiert")
+	_check(hits.min() > hits.max() * 0.8, "gleicher Druck, aber ungleich verteilt: %s" % [hits])
+	_check([1, 2, 3, 4, 5, 6, 7, 9, 10, 20].map(Rules.flood_count) == [1, 2, 1, 2, 1, 2, 2, 2, 3, 3], "Zahl der Räume je Runde")
+	# Je mehr Druck, desto eher: 1/2/4/8 von 15
+	hits = [0, 0, 0, 0]
+	for k in 3000:
+		hits[Rules.pick_flooded(1, [0, 1, 2, 3] as Array[int], rng)[0]] += 1
+	for i in 4:
+		_check(absf(hits[i] / 3000.0 - Rules.FLOOD_WEIGHTS[i] / 15.0) < 0.03, "Druck %d trifft es %d von 3000 mal" % [i, hits[i]])
 	_check(Rules.flooded_text([0, 3]) == "Torpedoraum und Maschinenraum", "Text: " + Rules.flooded_text([0, 3]))
+	_check(Rules.ROOMS_IN[2] == "in der Kommandozentrale" and Rules.ROOMS_IN.size() == 4 and Rules.ROOMS_TO.size() == 4, "Räume mit Artikel")
 	_done.append("flood_pick")
+
+
+## 1000 Partien ohne Figuren gewürfelt: Wer den Druck liest (wie der Bot), überlebt öfter als jemand, der blind
+## läuft, aber höchstens doppelt so oft. Keine Partie über 270 s, auch nicht unter lauter Vorsichtigen.
+func _test_balance() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for count: int in [4, 8, 12]:
+		var wins := [0.0, 0.0] # blind, liest
+		var longest := 0.0
+		for k in 1000:
+			var alive: Array = range(count)
+			var result := {}
+			var seconds := Game.START_DELAY
+			var number := 0
+			while true:
+				number += 1
+				var pressure := Rules.roll_pressure(rng)
+				var spot := {}
+				for id: int in alive:
+					spot[id] = rng.randi_range(0, 3)
+					if id % 2 == 1 and pressure[spot[id]] > 0 and rng.randf() < Rules.BOT_VALVE_CHANCE:
+						Rules.push_pressure(pressure, spot[id], Rules.neighbors(spot[id])[0])
+					if id % 2 == 1 and pressure[spot[id]] >= Rules.BOT_FLEE_FROM and rng.randf() < Rules.BOT_FLEE_CHANCE:
+						spot[id] = (spot[id] + rng.randi_range(1, 3)) % 4
+				var flooded := Rules.pick_flooded(number, pressure, rng)
+				var dry := alive.filter(func(id: int) -> bool: return not flooded.has(spot[id]))
+				seconds += Rules.countdown_for(number) + Game.FLOOD_RISE + Game.FLOOD_HOLD
+				result = Rules.resolve_round(alive, dry)
+				if result["over"]:
+					break
+				alive = dry
+				seconds += Game.DRAIN_TIME
+			longest = maxf(longest, seconds)
+			for id: int in result["winners"]:
+				wins[id % 2] += 1.0 / result["winners"].size()
+		var better: float = wins[1] / wins[0]
+		print("Balance zu %d: wer den Druck liest, gewinnt %.2f-mal so oft; längste Partie %.0f s" % [count, better, longest])
+		_check(better > 1.1 and better <= 2.0, "zu %d: %.2f-mal so oft" % [count, better])
+		_check(longest < 270.0, "zu %d: Partie mit %.0f s" % [count, longest])
+	_done.append("balance")
 
 
 func _test_caught() -> void:
@@ -246,15 +310,99 @@ func _test_level() -> void:
 
 # --- Ablauf -----------------------------------------------------------------------------
 
+## Der Server meldet den Druck nur für den Raum, in dem jemand steht. (Übers echte Netz prüft es uboot_flut_lauf.sh.)
+func _test_readings() -> void:
+	var game := _start(5)
+	game._begin_round()
+	game._pressure = [3, 1, 2, 0] as Array[int]
+	_put(game, 1, Rules.room_center(0))
+	_put(game, 2, Rules.room_center(1))
+	_put(game, 3, Rules.room_center(1) + Vector3(1, 0, 0))
+	_put(game, 4, Rules.corridor_center(1))
+	_put(game, 5, Rules.room_center(3))
+	await _physics(2)
+	_check(game._told == { 1: [0, 3, false], 2: [1, 1, false], 3: [1, 1, false], 4: [-1, 0, false], 5: [3, 0, false] },
+			"gemeldet: %s" % [game._told])
+	_check(game.reading(0) == 3, "eigener Raum nicht ablesbar")
+	_check(game._seen.keys() == [0], "man weiß mehr als den eigenen Raum: %s" % [game._seen])
+	for i in [1, 2, 3]:
+		_check(game.reading(i) == -1 and game.seen(i) == -1, "Raum %d von außen ablesbar" % i)
+	# In den Nachbarraum: Der alte Stand bleibt als Erinnerung, live ist nur der neue
+	_put(game, 1, Rules.room_center(1))
+	await _physics(2)
+	_check(game.reading(1) == 1 and game.reading(0) == -1 and game.seen(0) == 3, "Wechsel: %s" % [game._seen])
+	game._pressure[0] = 0
+	await _physics(2)
+	_check(game.seen(0) == 3, "Änderung im verlassenen Raum kommt trotzdem an")
+	_put(game, 1, Rules.corridor_center(0))
+	await _physics(2)
+	_check(game.reading(1) == -1 and game._live_room == -1, "im Gang noch ablesbar")
+	# Ausgeschiedene erfahren nichts mehr
+	game._eliminate([2] as Array[int])
+	game._told.clear()
+	await _physics(2)
+	_check(not game._told.has(2), "Ausgeschiedener bekommt weiter den Druck")
+	await _stop(game)
+	_done.append("readings")
+
+
+func _test_valve() -> void:
+	for room in 4:
+		for to in Rules.neighbors(room):
+			var spot := Rules.valve_position(room, to)
+			_check(Rules.room_at(spot) == room and Rules.valve_at(spot) == to, "Ventil %d nach %d" % [room, to])
+		_check(Rules.valve_at(Rules.room_center(room)) == -1, "Ventil in der Raummitte")
+	var game := _start(3)
+	game._begin_round()
+	game._pressure = [2, 3, 1, 0] as Array[int]
+	var near := func(room: int, to: int) -> Vector3:
+		return Rules.valve_position(room, to) * Vector3(1, 0, 1) - Vector3(signf(to - room) * 0.8, 0, 0)
+	_put(game, 1, near.call(0, 1))
+	_put(game, 2, Rules.room_center(3))
+	_put(game, 3, near.call(2, 3))
+	await _physics(2)
+	game._rpc_valve(1) # Absender ist die eigene Figur
+	_check(game._turning.has(1), "Drehen beginnt nicht")
+	await _physics(30)
+	_check(game._pressure[0] == 2, "Ventil wirkt sofort")
+	game._rpc_valve(-1)
+	_check(game._turning.is_empty() and game._pressure[0] == 2, "Loslassen bricht nicht ab")
+	game._rpc_valve(1)
+	await _physics(int(Rules.VALVE_TIME * 60.0) + 5)
+	_check(game._pressure == [1, 3, 1, 0], "0 nach 1 geschoben, 1 war schon voll: %s" % [game._pressure])
+	_check(game._valve_used[0] and game.reading(0) == 1, "eigener Raum zeigt den neuen Druck nicht")
+	game._rpc_valve(1)
+	_check(game._turning.is_empty(), "zweites Mal im selben Raum")
+	_check(not game.can_turn(0), "Anzeige bietet das Ventil noch an")
+	# Falsches Ventil, zu weit weg, kein Druck
+	_check(not game._may_turn(3, 2, 1) and game._may_turn(3, 2, 3), "Ventil nach der falschen Seite")
+	_check(not game._may_turn(2, 3, 2), "aus der Raummitte ohne Druck gedreht")
+	# Weglaufen bricht ab; ein anderer drückt etwas in den Raum, in dem man steht
+	game._turning[3] = [2, 3, 0.0]
+	_put(game, 3, Rules.room_center(2))
+	await _physics(2)
+	_check(not game._turning.has(3), "dreht aus der Ferne weiter")
+	_put(game, 1, Rules.room_center(3))
+	_put(game, 3, near.call(2, 3))
+	await _physics(2)
+	game._turning[3] = [2, 3, Rules.VALVE_TIME - 0.05]
+	await _physics(8)
+	_check(game._pressure == [1, 3, 0, 1] and game.reading(3) == 1, "Druck von nebenan kommt nicht an: %s" % [game._pressure])
+	game._begin_round()
+	_check(not game._valve_used[0] and game._seen.is_empty(), "neue Runde: Ventile und Wissen nicht zurückgesetzt")
+	await _stop(game)
+	_done.append("valve")
+
+
 func _test_round() -> void:
 	var game := _start(6)
 	game._begin_round()
-	_check(game._phase == Game.Phase.COUNTDOWN and is_equal_approx(game._countdown, Rules.COUNTDOWN_FIRST), "erste Runde mit 20 s")
+	_check(game._phase == Game.Phase.COUNTDOWN and is_equal_approx(game._countdown, Rules.COUNTDOWN_FIRST), "erste Runde mit 14 s")
 	# Runde 1 flutet genau einen Raum; wir legen ihn über die Saat fest und stellen die Spieler hin
 	game._rng.seed = 99
 	var probe := RandomNumberGenerator.new()
 	probe.seed = 99
-	var flooded := Rules.pick_flooded(1, probe)
+	var flooded := Rules.pick_flooded(1, game._pressure, probe)
 	var wet: int = flooded[0]
 	var dry := (wet + 1) % 4
 	_put(game, 1, Rules.room_center(dry))
@@ -267,11 +415,13 @@ func _test_round() -> void:
 	await _physics(2)
 	_check(game._phase == Game.Phase.FLOODING, "Luken gehen nicht zu")
 	_check(game._flooded == flooded, "andere Räume geflutet: %s statt %s" % [game._flooded, flooded])
+	_check(game._seen.size() == 4, "nach dem Schließen sieht man nicht überall den Druck")
 	_check(game._alive == [1, 2, 5, 6], "Übrige: %s" % [game._alive])
 	_check(game._out_round.get(3) == 1 and game._out_round.get(4) == 1, "Raus in Runde 1: %s" % [game._out_round])
 	# Wasser steigt im gefluteten Raum und in den Gängen, nicht in den trockenen
 	await _physics(30)
 	_check(game._water_level[wet] > 0.2, "Wasser steigt nicht")
+	_check(game._center_label.text == "Wasser %s!" % Rules.ROOMS_IN[wet], "Meldung: " + game._center_label.text)
 	_check(game._water_level[dry] == 0.0, "trockener Raum läuft voll")
 	_check(game._water_level[4] > 0.2, "Gang läuft nicht voll")
 	_check(game._hatch_open < 0.5, "Luken bleiben offen")
@@ -281,11 +431,11 @@ func _test_round() -> void:
 	game._timer = 0.0
 	await _physics(2)
 	_check(game._phase == Game.Phase.COUNTDOWN and game._round == 2, "Runde 2 beginnt nicht")
-	_check(is_equal_approx(game._countdown, 15.0) or game._countdown < 15.0 and game._countdown > 14.5, "Runde 2 mit 15 s")
+	_check(game._countdown <= 12.0 and game._countdown > 11.5, "Runde 2 mit 12 s")
 	# Runde 2: zwei Räume. Nur Spieler 1 in einem trockenen Raum -> er gewinnt
 	probe.seed = 5
 	game._rng.seed = 5
-	flooded = Rules.pick_flooded(2, probe)
+	flooded = Rules.pick_flooded(2, game._pressure, probe)
 	_check(flooded.size() == 2, "Runde 2 flutet zwei Räume")
 	var safe := -1
 	for i in 4:
@@ -298,10 +448,12 @@ func _test_round() -> void:
 	_put(game, 6, Rules.corridor_center(0))
 	game._countdown = 0.0
 	await _physics(2)
+	game._timer = 1.0
+	await _physics(2)
 	game._timer = 0.0
 	await _physics(2)
 	_check(game._phase == Game.Phase.OVER, "Spiel endet nicht mit einem Übrigen")
-	await get_tree().create_timer(Game.END_DELAY + 0.3).timeout
+	await _end_finale(game)
 	_check(_ranking.size() == 3 and _ranking[0] == [1], "Rangliste: %s" % [_ranking])
 	if _ranking.size() == 3:
 		var second: Array = _ranking[1].duplicate()
@@ -319,24 +471,42 @@ func _test_all_caught() -> void:
 		_put(game, id, Rules.corridor_center(id - 1))
 	game._countdown = 0.0
 	await _physics(2)
+	game._timer = 1.0
+	await _physics(2)
 	_check(game._alive.is_empty(), "im Gang überlebt")
 	game._timer = 0.0
 	await _physics(2)
-	await get_tree().create_timer(Game.END_DELAY + 0.3).timeout
+	_check(range(1, 4).all(func(id: int) -> bool: return game._avatars.get_avatar(id).visible), "gemeinsame Sieger sind unsichtbar")
+	await _end_finale(game)
 	_check(_ranking.size() == 1 and _ranking[0].size() == 3, "alle drei teilen Platz 1: %s" % [_ranking])
 	await _stop(game)
 	_done.append("all_caught")
 
 
+## Clients bekommen nur _rpc_drain: Die Luken müssen dort schon 0,45 s vor der nächsten Runde aufgehen.
+func _check_client_hatches(game: Game) -> void:
+	game._running = true
+	game._ending = true # kein Server-Takt, wie auf einem Client
+	game._hatch_open = 0.0
+	game._on_drain()
+	await _physics(int((Game.DRAIN_TIME - Game.HATCH_TIME) * 60.0) - 6)
+	_check(game._hatch_open == 0.0, "Luken gehen zu früh auf")
+	await _physics(20)
+	_check(game._hatch_open > 0.2, "Luken gehen beim Client erst mit der neuen Runde auf")
+	game._ending = false
+
+
 func _test_leaving() -> void:
 	var game := _start(3)
+	game._begin_round()
+	await _check_client_hatches(game)
 	game._begin_round()
 	game.on_player_left(2)
 	_check(not game._alive.has(2) and game._phase == Game.Phase.COUNTDOWN, "Verlassen eines von dreien")
 	NetworkManager.players.erase(3)
 	game.on_player_left(3)
 	_check(game._phase == Game.Phase.OVER, "nur noch einer da, Spiel endet nicht")
-	await get_tree().create_timer(Game.END_DELAY + 0.3).timeout
+	await _end_finale(game)
 	_check(not _ranking.is_empty() and _ranking[0] == [1], "Übriger gewinnt: %s" % [_ranking])
 	NetworkManager.players[3] = { "name": "Spieler 3", "color": 2, "ready": true, "order": 3, "cosmetics": {} }
 	await _stop(game)
@@ -354,33 +524,47 @@ func _test_timeout() -> void:
 	_done.append("timeout")
 
 
-## Der Bot wählt einen Raum und läuft hin, auch durch die Gänge.
+## Der Bot wählt einen Raum, läuft hin (auch durch die Gänge), liest dort den Druck und entscheidet nur damit.
 func _test_bot() -> void:
 	var game := _start(2)
-	game._begin_round()
 	var own := game._avatars.local_avatar
-	var reached := 0
-	for attempt in 6:
-		game._bot_room = -1
-		game._bot_rng.seed = attempt * 13 + 1
-		var start := Rules.room_center(attempt % 4) + Vector3(0, 0.05, 1.5)
-		own.global_position = start
-		var target := -1
-		for step in 900: # bis zu 15 s
-			var dir: Vector2 = game._bot_brain(own.global_position)
-			target = game._bot_room
+	own.set_physics_process(false) # der Test läuft selbst
+	var bot := game._bot
+	var fled := 0
+	var turned := 0
+	var stayed := 0
+	for attempt in 40:
+		bot.rng.seed = attempt * 13 + 1
+		var level: int = [3, 0, 2, 1][attempt % 4]
+		own.global_position = Rules.room_center(attempt % 4) + Vector3(0, 0.05, 1.5)
+		game._begin_round()
+		game._pressure.fill(level)
+		game._send_readings()
+		var first := -1
+		var valve := false
+		for step in 900:
+			game._send_readings()
+			var dir: Vector2 = bot.think(own.global_position, 1.0 / 60.0, game, 14.0 - step / 60.0)
+			if first < 0:
+				first = bot.room
+			if bot.valve >= 0 and dir == Vector2.ZERO and bot.wait <= 0.0 and Rules.valve_at(own.global_position) == bot.valve and not valve:
+				valve = true
+				game._valve_used[bot.room] = true # so gut wie gedreht
+				Rules.push_pressure(game._pressure, bot.room, bot.valve)
 			own.global_position += Vector3(dir.x, 0, dir.y) * 6.0 / 60.0
 			if Rules.room_at(own.global_position) < 0 and not Rules.in_corridor(own.global_position):
 				_check(false, "Bot läuft durch eine Wand bei %s" % own.global_position)
 				break
-			if Rules.room_at(own.global_position) == target and game._bot_wait <= 0.0 and dir == Vector2.ZERO:
-				break
-		if Rules.room_at(own.global_position) == target:
-			reached += 1
-		else:
-			_check(false, "Bot kommt nicht in %s (steht bei %s)" % [Rules.ROOMS[target], own.global_position])
+		_check(Rules.room_at(own.global_position) == bot.room, "Bot (%d) kommt nicht in %s (steht bei %s)" % [attempt, Rules.ROOMS[bot.room], own.global_position])
 		_check(absf(own.global_position.z) < Rules.FREE_HALF_WIDTH, "Bot läuft in die Möbel")
-	_check(reached == 6, "Bot erreicht seinen Raum nur %d von 6 mal" % reached)
+		turned += int(valve)
+		if bot.room != first:
+			fled += 1
+			_check(level >= Rules.BOT_FLEE_FROM, "Bot flieht vor Druck %d" % level)
+		elif level >= Rules.BOT_FLEE_FROM:
+			stayed += 1
+	_check(turned >= 2 and turned <= 14, "Bots drehen %d von 40 mal am Ventil" % turned)
+	_check(fled == 0 or fled > stayed, "Bots bleiben zu oft bei hohem Druck (%d gewechselt, %d geblieben)" % [fled, stayed])
 	game._countdown = 0.0
 	game._close_hatches()
 	_check(game._bot_brain(own.global_position) == Vector2.ZERO, "Bot läuft nach dem Schließen weiter")

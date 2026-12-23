@@ -2,19 +2,31 @@ extends Minigame
 ## Leck im U-Boot: Alle sind in einem sinkenden U-Boot mit vier Räumen hintereinander (Torpedoraum,
 ## Mannschaftsquartier, Kommandozentrale, Maschinenraum), verbunden durch kurze Gänge. Jede Runde
 ## heult der Alarm, rotes Licht flackert, ein Countdown läuft: Jeder läuft in einen Raum. Bei null
-## gehen die Luken zu, und zufällig läuft ein Raum voll (jede zweite Runde zwei, nie alle). Wer
+## gehen die Luken zu, und ein Raum läuft voll (jede zweite Runde zwei, spät mehr, nie alle). Wer
 ## dort steht oder in keinem Raum (im Gang), ist raus. Dann pumpen die Lenzpumpen das Wasser ab,
 ## die Luken gehen auf, die nächste Runde beginnt. Der Letzte gewinnt; erwischt es alle Übrigen
-## zugleich, gewinnen sie gemeinsam. Regeln: uboot_rules.gd, Aussehen: uboot_look.gd.
+## zugleich, gewinnen sie gemeinsam.
 ##
-## Server: sagt die Runden an, liest beim Schließen die Positionen, lost die Räume aus, entscheidet,
-## wer raus ist, und beendet das Spiel. Clients: steuern ihre Figur, zeigen Alarm und Wasser.
+## Druck: Der Server lost je Runde für jeden Raum 0 bis 3 aus. Je mehr, desto eher läuft er voll. Man
+## merkt ihn nur im Raum selbst (Druckmesser, Tropfen, Knarzen, Strahl): Der Server schickt ihn nur an
+## Spieler, die gerade dort stehen, auch Bots und Ausgeschiedene erfahren nicht mehr. Am Ventil dreht man
+## 2,5 s und schiebt damit 1 Druck in den Nachbarraum, je Raum und Runde einmal.
+##
+## Regeln: uboot_rules.gd, Aussehen: uboot_look.gd und uboot_deko.gd, Druckmesser und Ventile:
+## uboot_druck.gd, Anzeige: uboot_hud.gd, Bot: uboot_bot.gd.
+## Server: sagt die Runden an, lost Druck und Räume aus, prüft die Ventile, liest beim Schließen die
+## Positionen, entscheidet, wer raus ist. Clients: steuern ihre Figur, zeigen Alarm, Druck und Wasser.
 
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
 const Look := preload("res://minigames/uboot_flut/uboot_look.gd")
 const UbootHud := preload("res://minigames/uboot_flut/uboot_hud.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
-const BotLevel := preload("res://core/bot_level.gd")
+const Leak := preload("res://minigames/uboot_flut/uboot_druck.gd")
+const Bot := preload("res://minigames/uboot_flut/uboot_bot.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
+
+const GOAL := "Such den sichersten Raum, bevor die Luken zugehen!"
 
 ## Pause vor der ersten Runde.
 const START_DELAY := 2.5
@@ -25,8 +37,6 @@ const FLOOD_HOLD := 1.8
 const DRAIN_TIME := 2.5
 ## Luken fahren so schnell (Sekunden für ganz auf oder zu).
 const HATCH_TIME := 0.45
-## Nach dem Siegtext: so lange bleibt das Ergebnis stehen, bevor das Framework weitermacht.
-const END_DELAY := 2.5
 
 enum Phase { WAITING, COUNTDOWN, FLOODING, DRAINING, OVER }
 
@@ -34,11 +44,15 @@ enum Phase { WAITING, COUNTDOWN, FLOODING, DRAINING, OVER }
 @onready var _hud: CanvasLayer = $HUD
 
 var _look := Look.new()
+var _leak := Leak.new()
+var _help: CanvasLayer
+var _finale: Node
 var _camera: ThirdPersonCamera
 var _running := false
 var _phase := Phase.WAITING
 var _round := 0
 var _countdown := 0.0
+## Restzeit der Phase, läuft auf allen Rechnern mit.
 var _timer := 0.0
 ## Noch dabei (auf allen Rechnern gepflegt).
 var _alive: Array[int] = []
@@ -52,17 +66,27 @@ var _siren: AudioStreamPlayer
 ## Figuren, die gerade untergehen (ID -> Restzeit bis unsichtbar)
 var _sinking: Dictionary = {}
 
+## Was dieser Rechner vom Druck weiß: Raum -> { "pressure", "at" (Spielzeit), "used" }, nur diese Runde.
+var _seen: Dictionary = {}
+## Raum, dessen Anzeige gerade live kommt (man steht drin), sonst -1.
+var _live_room := -1
+var _clock := 0.0
+var _want_valve := -1
+## Wer dreht gerade (nur gemeldet, wenn man im selben Raum steht): ID -> [Raum, nach]
+var _seen_turning: Dictionary = {}
+var _turned := 0.0
+
 # Nur Server
 var _alive_before: Array[int] = []
 var _out_round: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _ending := false
+var _pressure: Array[int] = [0, 0, 0, 0]
+var _valve_used: Array[bool] = [false, false, false, false]
+var _turning: Dictionary = {} # ID -> [Raum, nach, Sekunden]
+var _told: Dictionary = {} # ID -> [Raum, Druck, Ventil gedreht], zuletzt gemeldet
 
-# Bot (nur auf dem eigenen Rechner)
-var _bot_rng := RandomNumberGenerator.new()
-var _bot_room := -1
-var _bot_point := Vector3.ZERO
-var _bot_wait := 0.0
+var _bot := Bot.new() # nur auf dem eigenen Rechner
 
 # Anzeigen
 var _overlay: ColorRect
@@ -76,17 +100,20 @@ var _center_label: Label
 var _feed: VBoxContainer
 var _boat: UbootHud.Boat
 var _heads: HudKit.Heads
+var _ring: UbootHud.Turning
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_look.build($World)
+	$World.add_child(_leak)
+	_leak.build()
 	for i in _look.waters.size():
 		_water_level.append(0.0)
 	_alive = p_players.duplicate()
 	_rng.randomize()
-	_bot_rng.randomize()
+	_bot.rng.randomize()
 	var positions := Rules.start_positions(p_players.size())
 	var facings: Array[float] = []
 	for pos in positions:
@@ -94,6 +121,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_avatars.spawn(p_players, positions, facings)
 	if _avatars.local_avatar and _avatars.local_avatar.bot:
 		_avatars.local_avatar.bot_brain = _bot_brain
+	_finale = Finale.make(self)
+	_help = GameHelp.make(self, "uboot_flut")
 	_build_hud()
 	if not NetworkManager.is_dedicated_server():
 		_camera = ThirdPersonCamera.new()
@@ -114,6 +143,9 @@ func start() -> void:
 	_running = true
 	MinigameMusic.play(self, MinigameMusic.SUBMARINE, -8.9) # lauter abgemischt (-4,5 dB), dazu 40 % leiser (-4,4 dB)
 	_timer = START_DELAY
+	_help.intro(GOAL, "", Color.WHITE, ["Druckmesser, Tropfen und Knarzen verraten, wie gefährlich ein Raum ist – aber nur drinnen.",
+			"{interact} am Handrad halten: schiebt Druck in den Nachbarraum.",
+			"Bei null läuft ein Raum voll. Wer dort oder im Gang steht, ist raus."])
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
 		if can_capture_mouse():
@@ -124,6 +156,10 @@ func on_player_left(id: int) -> void:
 	if _alive.has(id):
 		_eliminate([id])
 	_alive_before.erase(id)
+	_told.erase(id)
+	if _turning.has(id):
+		_stop_turning(id)
+	_seen_turning.erase(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_avatars.remove(id)
 	if _phase != Phase.OVER and players.size() > 1 and _alive.size() <= 1:
@@ -132,12 +168,16 @@ func on_player_left(id: int) -> void:
 
 ## Zeitlimit des Frameworks: Wer noch dabei ist, gewinnt gemeinsam.
 func force_finish() -> void:
-	if not _ending:
-		_ending = true
-		finish(make_ranking(Rules.scores(players, _out_round, _alive)))
+	if _finale.finish_now():
+		return
+	_ending = true
+	finish(make_ranking(Rules.scores(players, _out_round, _alive)))
 
 
 func _physics_process(delta: float) -> void:
+	_clock += delta
+	if _running and _phase != Phase.COUNTDOWN:
+		_timer = maxf(0.0, _timer - delta)
 	if _running and is_server() and not _ending:
 		_server_tick(delta)
 	if _phase == Phase.COUNTDOWN:
@@ -145,6 +185,7 @@ func _physics_process(delta: float) -> void:
 		_countdown = maxf(0.0, _countdown - delta)
 		if not NetworkManager.is_dedicated_server():
 			Sfx.countdown(before, _countdown, self)
+	_use_valve(delta)
 	_animate(delta)
 	_update_camera()
 	_update_hud()
@@ -155,14 +196,14 @@ func _physics_process(delta: float) -> void:
 func _server_tick(delta: float) -> void:
 	match _phase:
 		Phase.WAITING, Phase.DRAINING:
-			_timer -= delta
 			if _timer <= 0.0:
 				_begin_round()
 		Phase.COUNTDOWN:
+			_turn_valves(delta)
+			_send_readings()
 			if _countdown <= 0.0:
 				_close_hatches()
 		Phase.FLOODING:
-			_timer -= delta
 			if _timer <= 0.0:
 				_finish_round()
 
@@ -171,26 +212,100 @@ func _begin_round() -> void:
 	var round_number := _round + 1
 	var seconds := Rules.countdown_for(round_number)
 	_alive_before.assign(_alive)
+	_pressure = Rules.roll_pressure(_rng)
+	_valve_used = [false, false, false, false]
+	_turning.clear()
+	_told.clear()
 	_on_round(round_number, seconds)
 	rpc_clients(&"_rpc_round", round_number, seconds)
 
 
-## Countdown abgelaufen: Positionen lesen, Räume auslosen, wer falsch steht, ist raus.
+## Jedem Spieler den Druck des Raums melden, in dem er steht, sobald sich daran etwas ändert. Mehr nicht:
+## Was in den anderen Räumen los ist, verlässt den Server erst, wenn die Luken zu sind.
+func _send_readings() -> void:
+	for id in _alive:
+		var room := Rules.room_at(_avatars.get_raw_position(id))
+		var now := [room, _pressure[room], _valve_used[room]] if room >= 0 else [-1, 0, false]
+		if _told.get(id, []) != now:
+			_told[id] = now
+			_send_to(id, &"_rpc_reading", now)
+
+
+## Nur an diesen einen Spieler (bei der eigenen Figur des Gastgebers direkt).
+func _send_to(id: int, method: StringName, args: Array) -> void:
+	if id == local_id() and not NetworkManager.is_dedicated_server():
+		callv(method, args)
+	elif NetworkManager.is_peer_connected(id):
+		callv("rpc_id", [id, method] + args)
+
+
+## Nur an die, die gerade in diesem Raum stehen.
+func _send_to_room(room: int, method: StringName, args: Array) -> void:
+	for id in _alive:
+		if Rules.room_at(_avatars.get_raw_position(id)) == room:
+			_send_to(id, method, args)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_valve(to: int) -> void:
+	if not is_server():
+		return
+	var id := get_sender_id()
+	if _turning.has(id):
+		_stop_turning(id)
+	if to >= 0 and _phase == Phase.COUNTDOWN and _alive.has(id):
+		var room := Rules.room_at(_avatars.get_raw_position(id))
+		if _may_turn(id, room, to):
+			_turning[id] = [room, to, 0.0]
+			_send_to_room(room, &"_rpc_turning", [id, room, to])
+
+
+func _may_turn(id: int, room: int, to: int) -> bool:
+	return room >= 0 and _alive.has(id) and not _valve_used[room] and _pressure[room] > 0 \
+			and Rules.valve_at(_avatars.get_raw_position(id)) == to
+
+
+func _stop_turning(id: int) -> void:
+	var room: int = _turning[id][0]
+	_turning.erase(id)
+	_send_to_room(room, &"_rpc_turning", [id, -1, -1])
+
+
+func _turn_valves(delta: float) -> void:
+	for id: int in _turning.keys():
+		if not _turning.has(id): # ein anderer war im selben Raum schneller
+			continue
+		var turn: Array = _turning[id]
+		var room: int = turn[0]
+		if not _may_turn(id, room, turn[1]) or Rules.room_at(_avatars.get_raw_position(id)) != room:
+			_stop_turning(id)
+			continue
+		turn[2] += delta
+		if turn[2] >= Rules.VALVE_TIME:
+			_valve_used[room] = true
+			Rules.push_pressure(_pressure, room, turn[1])
+			NetworkManager.log_info("U-Boot-Ventil Runde %d: %s, %s nach %s" % [_round, get_player_name(id), Rules.ROOMS[room], Rules.ROOMS[turn[1]]])
+			for other: int in _turning.keys():
+				if _turning[other][0] == room:
+					_stop_turning(other)
+			_send_to_room(room, &"_rpc_valve_done", [id, turn[1]])
+
+
+## Countdown abgelaufen: Positionen lesen, Räume nach Druck auslosen, wer falsch steht, ist raus.
 func _close_hatches() -> void:
-	var flooded := Rules.pick_flooded(_round, _rng)
+	var flooded := Rules.pick_flooded(_round, _pressure, _rng)
 	var positions := {}
 	for id in _alive:
 		positions[id] = _avatars.get_raw_position(id)
 	var caught := Rules.caught(positions, flooded)
-	_phase = Phase.FLOODING
-	_timer = FLOOD_RISE + FLOOD_HOLD
+	_turning.clear()
 	var counts: Array[int] = [0, 0, 0, 0, 0] # je Raum, zuletzt: in keinem
 	for id: int in positions:
 		counts[Rules.room_at(positions[id])] += 1 # -1 zählt zuletzt
-	NetworkManager.log_info("U-Boot: Runde %d, verteilt %s (in keinem Raum: %d), geflutet: %s, raus: %s" % [_round,
-			"/".join(counts.slice(0, 4).map(str)), counts[4], Rules.flooded_text(flooded), ", ".join(caught.map(get_player_name))])
-	_on_flood(flooded)
-	rpc_clients(&"_rpc_flood", flooded)
+	NetworkManager.log_info("U-Boot: Runde %d, verteilt %s (in keinem Raum: %d), Druck %s, geflutet: %s, raus: %s" % [_round,
+			"/".join(counts.slice(0, 4).map(str)), counts[4], "/".join(_pressure.map(str)), Rules.flooded_text(flooded), ", ".join(caught.map(get_player_name))])
+	_on_flood(flooded, _pressure)
+	rpc_clients(&"_rpc_flood", flooded, _pressure)
 	_eliminate(caught)
 
 
@@ -201,8 +316,6 @@ func _finish_round() -> void:
 		winners.assign(result["winners"])
 		_end_game(winners)
 		return
-	_phase = Phase.DRAINING
-	_timer = DRAIN_TIME
 	_on_drain()
 	rpc_clients(&"_rpc_drain")
 
@@ -226,9 +339,10 @@ func _end_game(winners: Array[int]) -> void:
 			present.append(id)
 	_on_game_over(present)
 	rpc_clients(&"_rpc_game_over", present)
-	var score := Rules.scores(players, _out_round, present)
-	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
-		finish(make_ranking(score)))
+	var text := "Als Letzter im Trockenen – nach %d %s" % [_round, "Runde" if _round == 1 else "Runden"]
+	if present.size() > 1:
+		text = "Alle auf einmal erwischt: gemeinsamer Sieg!"
+	_finale.play(make_ranking(Rules.scores(players, _out_round, present)), text if not present.is_empty() else "", 4.0)
 
 
 # --- Ereignisse (Server ruft sie direkt auf, Clients per RPC) ------------------------
@@ -238,11 +352,51 @@ func _rpc_round(round_number: int, seconds: float) -> void:
 	_on_round(round_number, seconds)
 
 
+## Druck des Raums, in dem man gerade steht (room = -1: in keinem).
 @rpc("authority", "call_remote", "reliable")
-func _rpc_flood(flooded: Array) -> void:
+func _rpc_reading(room: int, pressure: int, used: bool) -> void:
+	if _phase != Phase.COUNTDOWN:
+		return
+	var own := _avatars.local_avatar
+	if room >= 0 and own: # tools/uboot_flut_lauf.sh prüft damit, dass nur der eigene Raum ankommt
+		var off := maxf(Rules.room_start(room) - own.global_position.x, own.global_position.x - Rules.room_end(room))
+		NetworkManager.log_info("U-Boot-Druck Runde %d, %s: %d%s" % [_round, Rules.ROOMS[room], pressure, " ABSEITS" if off > 2.5 else ""])
+	if room == _live_room and room >= 0 and pressure > int(_seen[room]["pressure"]):
+		_add_feed("Es zischt: Von nebenan kommt Druck!")
+		Sfx.play("zischen", -8.0, 0.05, self, 1.25)
+		if _camera:
+			_camera.kick(0.25)
+	_note_room_left()
+	_live_room = room
+	if room < 0:
+		_seen_turning.clear()
+	else:
+		_seen[room] = { "pressure": pressure, "at": _clock, "used": used }
+	_leak.show_reading(room, pressure, used)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_turning(id: int, room: int, to: int) -> void:
+	if room >= 0:
+		_seen_turning[id] = [room, to]
+		Sfx.play("kurbel", -10.0, 0.05, self)
+	else:
+		_seen_turning.erase(id)
+	if id == local_id():
+		_turned = 0.0
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_valve_done(id: int, to: int) -> void:
+	_add_feed("%s Druck %s geschoben!" % ["Du hast" if id == local_id() else get_player_name(id) + " hat", Rules.ROOMS_TO[to]])
+	Sfx.play("lampe_richtig" if id == local_id() else "schieben", -12.0, 0.0, self)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_flood(flooded: Array, pressure: Array) -> void:
 	var typed: Array[int] = []
 	typed.assign(flooded)
-	_on_flood(typed)
+	_on_flood(typed, pressure)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -277,7 +431,12 @@ func _on_round(round_number: int, seconds: float) -> void:
 	_phase = Phase.COUNTDOWN
 	_flooded.clear()
 	_center_label.text = ""
-	_bot_room = -1
+	_seen.clear()
+	_live_room = -1
+	_want_valve = -1
+	_seen_turning.clear()
+	_leak.show_reading(-1)
+	_bot.reset()
 	if _siren and is_instance_valid(_siren):
 		_siren.queue_free()
 	_siren = Sfx.play("sirene", -9.0, 0.0, self)
@@ -285,15 +444,22 @@ func _on_round(round_number: int, seconds: float) -> void:
 		Sfx.play("schieben", -14.0, 0.05, self)
 
 
-func _on_flood(flooded: Array[int]) -> void:
+## Luken zu. Ab jetzt darf jeder wissen, wie hoch der Druck überall war.
+func _on_flood(flooded: Array[int], pressure: Array) -> void:
 	_phase = Phase.FLOODING
+	_timer = FLOOD_RISE + FLOOD_HOLD
+	for i in pressure.size():
+		_seen[i] = { "pressure": pressure[i], "at": _clock, "used": true }
+	_live_room = -1
+	_seen_turning.clear()
+	_leak.show_reading(-1)
 	_flooded = flooded
 	_look.deko.set_flooding(flooded)
 	NetworkManager.log_info("U-Boot-Flut Runde %d: %s" % [_round, ",".join(flooded.map(str))])
 	if _siren and is_instance_valid(_siren):
 		_siren.queue_free()
 	_siren = null
-	_center_label.text = "Wasser im %s!" % " und im ".join(flooded.map(func(i: int) -> String: return Rules.ROOMS[i]))
+	_center_label.text = "Wasser %s!" % " und ".join(flooded.map(func(i: int) -> String: return Rules.ROOMS_IN[i]))
 	Sfx.play("schieben", -8.0, 0.05, self, 0.8)
 	Sfx.play("platsch", -6.0, 0.05, self)
 	Sfx.play("zischen", -10.0, 0.05, self, 0.7)
@@ -303,6 +469,7 @@ func _on_flood(flooded: Array[int]) -> void:
 
 func _on_drain() -> void:
 	_phase = Phase.DRAINING
+	_timer = DRAIN_TIME
 	_look.deko.set_flooding([])
 	_center_label.text = ""
 	Sfx.play("zischen", -14.0, 0.05, self, 1.2)
@@ -326,20 +493,65 @@ func _on_game_over(winners: Array[int]) -> void:
 	_phase = Phase.OVER
 	if _siren and is_instance_valid(_siren):
 		_siren.queue_free()
+	_leak.show_reading(-1)
+	_look.deko.set_flooding([])
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 	for id in winners:
 		var avatar := _avatars.get_avatar(id)
 		if avatar:
 			avatar.forced_anim = "cheer"
+			avatar.visible = true # beim gemeinsamen Sieg tauchen alle wieder auf
+			_sinking.erase(id)
 	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
 	NetworkManager.log_info("U-Boot-Ende Runde %d: %s" % [_round, ", ".join(names)])
-	if names.is_empty():
-		_center_label.text = "Das U-Boot ist voll Wasser!"
-	elif names.size() == 1:
-		_center_label.text = "%s überlebt!" % names[0]
-	else:
-		_center_label.text = "Alle auf einmal erwischt!\nGemeinsamer Sieg:\n%s" % ", ".join(names)
+	_center_label.text = "Das U-Boot ist voll Wasser!" if names.is_empty() else "" # den Sieger nennt das Schlussbild
+
+
+# --- Druck und Ventil auf dem eigenen Rechner (auch die Bots fragen nur hier) ----------------
+
+## Druck in diesem Raum, wenn man gerade drinsteht, sonst -1.
+func reading(room: int) -> int:
+	return _seen[room]["pressure"] if room >= 0 and room == _live_room else -1
+
+
+## Zuletzt in dieser Runde gesehener Druck, -1 = noch nicht dort gewesen.
+func seen(room: int) -> int:
+	return _seen[room]["pressure"] if _seen.has(room) else -1
+
+
+## Lässt sich in diesem Raum das Ventil noch drehen? (nur zu beantworten, wenn man drinsteht)
+func can_turn(room: int) -> bool:
+	return reading(room) > 0 and not _seen[room]["used"]
+
+
+## Beim Verlassen zählt „vor 6 s“ ab jetzt.
+func _note_room_left() -> void:
+	if _live_room >= 0 and _seen.has(_live_room):
+		_seen[_live_room]["at"] = _clock
+
+
+## Taste am Handrad halten: dem Server sagen, dass man dreht, und den Fortschritt zeigen.
+func _use_valve(delta: float) -> void:
+	var own := _avatars.local_avatar
+	var want := -1
+	if own and _phase == Phase.COUNTDOWN and _alive.has(own.player_id) and own.controls_enabled:
+		var to := Rules.valve_at(own.global_position)
+		var pressed := _bot.valve == to if own.bot else Input.is_action_pressed(&"interact") and not GameManager.local_menu_open
+		if to >= 0 and pressed and can_turn(Rules.room_at(own.global_position)):
+			want = to
+	if want != _want_valve:
+		_want_valve = want
+		rpc_server(&"_rpc_valve", want)
+	_turned = _turned + delta if want >= 0 and _seen_turning.has(local_id()) else 0.0
+	for turn: Array in _seen_turning.values():
+		_leak.turn_wheel(turn[0], turn[1], delta)
+
+
+func _bot_brain(pos: Vector3) -> Vector2:
+	if _phase != Phase.COUNTDOWN:
+		return Vector2.ZERO
+	return _bot.think(pos, get_physics_process_delta_time(), self, _countdown)
 
 
 # --- Darstellung --------------------------------------------------------------------
@@ -348,15 +560,14 @@ func _on_game_over(winners: Array[int]) -> void:
 func _animate(delta: float) -> void:
 	if _look.waters.is_empty():
 		return
-	var closed := _phase == Phase.FLOODING or (_phase == Phase.DRAINING and _timer > HATCH_TIME) \
-			or (_phase == Phase.OVER and not _flooded.is_empty())
+	var closed := _phase == Phase.FLOODING or (_phase == Phase.DRAINING and _timer > HATCH_TIME)
 	_hatch_open = move_toward(_hatch_open, 0.0 if closed else 1.0, delta / HATCH_TIME)
 	for hatch in _look.hatches:
 		Look.set_hatch(hatch, _hatch_open)
 	var rooms := Rules.ROOMS.size()
 	for i in _look.waters.size():
-		var full := (_phase == Phase.FLOODING or _phase == Phase.OVER) and (i >= rooms or _flooded.has(i))
-		var speed := 1.0 / (FLOOD_RISE if full else DRAIN_TIME * 0.8)
+		var full := _phase == Phase.FLOODING and (i >= rooms or _flooded.has(i))
+		var speed := 1.0 / (FLOOD_RISE if full else (0.8 if _phase == Phase.OVER else DRAIN_TIME * 0.8))
 		_water_level[i] = move_toward(_water_level[i], 1.0 if full else 0.0, delta * speed)
 		var height := Look.WATER_FULL if i < rooms else Look.HATCH_HEIGHT - 0.1
 		var wobble := sin(Time.get_ticks_msec() * 0.004 + i) * 0.05 if _water_level[i] > 0.05 else 0.0
@@ -368,8 +579,8 @@ func _animate(delta: float) -> void:
 	var flicker := 1.0 if fmod(t * 7.3, 1.0) > 0.15 else 0.3
 	for light in _look.red_lights:
 		light.light_energy = (2.2 * pulse * flicker) if alarm else 0.0
-	for light in _look.white_lights:
-		light.light_energy = (0.9 * flicker) if alarm else 2.1
+	for i in _look.white_lights.size():
+		_look.white_lights[i].light_energy = ((0.9 * flicker) if alarm else 2.1) * _leak.light_factor(i)
 	_look.alarm_material.emission_energy_multiplier = 4.0 * pulse if alarm else 0.2
 	if _overlay:
 		_overlay.color.a = 0.13 * pulse if _phase == Phase.COUNTDOWN else 0.0
@@ -395,7 +606,7 @@ func _update_camera() -> void:
 		own.camera_yaw = _camera.yaw
 		_camera.target = own
 		return
-	if _alive.is_empty():
+	if _alive.is_empty() or _phase == Phase.OVER:
 		return
 	if Input.is_action_just_pressed("spectate_next"):
 		_spectate_index += 1
@@ -437,12 +648,14 @@ func _build_hud() -> void:
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_center_label, 0.5, 0.5, -560, -190, 560, 40)
 	_room_label = _label(26, Color.WHITE)
-	_place(_room_label, 0.5, 1.0, -500, -146, 500, -110)
+	_place(_room_label, 0.5, 1.0, -500, -170, 500, -134)
 	_hint_label = _label(20, Color(0.9, 0.9, 0.9))
-	_place(_hint_label, 0.5, 1.0, -600, -176, 600, -146)
+	_place(_hint_label, 0.5, 1.0, -600, -202, 600, -172)
 	var kit := HudKit.make(self)
 	_boat = UbootHud.Boat.new()
 	kit.add(_boat, HudKit.BOTTOM)
+	_ring = UbootHud.Turning.new()
+	kit.add(_ring, HudKit.CENTER, Vector2(0, 70))
 	_heads = HudKit.Heads.new()
 	_heads.max_width = 470.0 # neben dem Countdown bleiben
 	kit.add(_heads, HudKit.TOP_LEFT, Vector2(0, 38))
@@ -507,9 +720,13 @@ func _update_hud() -> void:
 	var water: Array = []
 	for i in Rules.ROOMS.size():
 		water.append(snappedf(_water_level[i], 0.02) if _flooded.has(i) else 0.0)
-	_boat.set_state({ "rooms": rooms, "own": own_room, "water": water })
+	_boat.set_state({ "rooms": rooms, "own": own_room, "water": water, "pressure": _pressure_state() })
+	_ring.set_share(clampf(_turned / Rules.VALVE_TIME, 0.0, 1.0))
 	if own_room >= 0:
-		_room_label.text = "Du bist im %s" % Rules.ROOMS[own_room]
+		_room_label.text = "Du bist %s" % Rules.ROOMS_IN[own_room]
+		if reading(own_room) >= 0:
+			_room_label.text += " – " + ["hier ist es ruhig. Noch.", "es tropft.", "es rinnt und knarzt. Riskant!",
+					"das Leck spritzt. Raus hier!"][reading(own_room)]
 		_room_label.add_theme_color_override("font_color", Color.WHITE)
 	elif own_room == -1 and _phase != Phase.OVER:
 		_room_label.text = "Du stehst in keinem Raum!"
@@ -524,7 +741,14 @@ func _update_hud() -> void:
 		var prefix := "Du bist raus!" if own else "Du schaust zu."
 		_hint_label.text = Keybinds.fill("%s Du siehst %s zu  –  {spectate_prev} / {spectate_next}: wechseln" % [prefix, watched])
 	elif not _running or _phase == Phase.WAITING:
-		_hint_label.text = "Gleich heult der Alarm: Lauf dann in einen der vier Räume, nicht in den Gang!"
+		_hint_label.text = "Gleich heult der Alarm: Schau dann, in welchem Raum es ruhig ist!"
+	elif own_room >= 0 and _phase == Phase.COUNTDOWN and reading(own_room) >= 0 and Rules.valve_at(own.global_position) >= 0:
+		if _seen[own_room]["used"]:
+			_hint_label.text = "Dieser Raum hat sein Ventil in dieser Runde schon benutzt"
+		elif reading(own_room) == 0:
+			_hint_label.text = "Hier ist kein Druck, den du wegschieben könntest"
+		else:
+			_hint_label.text = Keybinds.fill("{interact} halten: 1 Druck %s schieben" % Rules.ROOMS_TO[Rules.valve_at(own.global_position)])
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not NetworkManager.is_dedicated_server():
 		_hint_label.text = "Klicken, um die Kamera mit der Maus zu steuern"
 	else:
@@ -544,27 +768,10 @@ func _add_feed(text: String) -> void:
 	tween.tween_callback(label.queue_free)
 
 
-# --- Testbots (--bot) --------------------------------------------------------------
-
-## Sucht sich nach dem Alarm (nach einer kurzen Bedenkzeit) zufällig einen Raum aus, läuft durch
-## die Gangmitte hin und bleibt im freien Mittelstreifen stehen.
-func _bot_brain(pos: Vector3) -> Vector2:
-	if _phase != Phase.COUNTDOWN:
-		return Vector2.ZERO
-	if _bot_room < 0:
-		var here := Rules.room_at(pos)
-		# Ab und zu bleibt der Bot, wo er ist; sonst irgendein Raum
-		_bot_room = here if here >= 0 and _bot_rng.randf() < 0.3 else _bot_rng.randi_range(0, Rules.ROOMS.size() - 1)
-		_bot_point = Rules.room_center(_bot_room) + Vector3(_bot_rng.randf_range(-3.0, 3.0), 0,
-				_bot_rng.randf_range(-1.6, 1.6))
-		_bot_wait = BotLevel.reaction(_bot_rng.randf_range(0.5, 3.0))
-	if _bot_wait > 0.0:
-		_bot_wait -= get_physics_process_delta_time()
-		return Vector2.ZERO
-	var to_point := Vector2(_bot_point.x - pos.x, _bot_point.z - pos.z)
-	if Rules.room_at(pos) == _bot_room:
-		return Vector2.ZERO if to_point.length() < 0.4 else to_point.normalized()
-	# Erst auf die Mittellinie (dort sind die Luken), dann am Boot entlang
-	if absf(pos.z) > 0.5:
-		return Vector2(0.0, -signf(pos.z))
-	return Vector2(signf(to_point.x), -pos.z).normalized()
+## Für die Zeile unter dem Bootsschnitt, je Raum: [Druck (-1 = nicht gesehen), Sekunden seit dem Ablesen].
+func _pressure_state() -> Array:
+	var result: Array = []
+	for i in Rules.ROOMS.size():
+		var old := _phase == Phase.COUNTDOWN and _seen.has(i) and i != _live_room
+		result.append([seen(i), int(_clock - float(_seen[i]["at"])) if old else 0])
+	return result

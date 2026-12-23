@@ -4,7 +4,7 @@ extends RefCounted
 ## Bauteil: [Form ("box" / "cyl" / "ball"), Größe, Mittelpunkt, Farbe]
 ## Optional dahinter: Art der Oberfläche (SurfaceMaterial.Kind), sonst schlichte Farbe.
 ## Bei "cyl" ist Größe = (Radius, Höhe, -), bei "ball" = (Radius, Höhe, -),
-## bei "cone" = (Radius unten, Höhe, Radius oben).
+## bei "cone" = (Radius unten, Höhe, Radius oben), "gable" ist ein Satteldach (Breite, Höhe, Tiefe; First längs z).
 ## Optional "boxes": Liste [Mitte, Größe] als Kollision statt der Hüllbox (große Hindernisse).
 ##
 ## Große Hindernisse (Gebäude, Silo, Felsbrocken …) baut die Karte selbst und meldet sie beim
@@ -81,15 +81,19 @@ const KINDS: Array[Dictionary] = [
 	{ "name": "Baum", "size": Vector3(0.5, 2.4, 0.5),
 		"top": [Vector3(0, 3.0, 0), Vector3(2.4, 1.8, 2.4)], "parts": [
 		["box", Vector3(0.5, 2.4, 0.5), Vector3(0, 1.2, 0), Color(0.42, 0.3, 0.2), SurfaceMaterial.Kind.WOOD],
-		["box", Vector3(2.4, 1.8, 2.4), Vector3(0, 3.0, 0), Color(0.28, 0.55, 0.25), SurfaceMaterial.Kind.FOLIAGE],
+		["ball", Vector3(1.0, 1.8, 0), Vector3(0, 3.0, 0), Color(0.3, 0.57, 0.26), SurfaceMaterial.Kind.FOLIAGE],
+		["ball", Vector3(0.7, 1.2, 0), Vector3(0.5, 2.75, 0.42), Color(0.27, 0.53, 0.24), SurfaceMaterial.Kind.FOLIAGE],
+		["ball", Vector3(0.7, 1.2, 0), Vector3(-0.5, 2.72, 0.4), Color(0.34, 0.62, 0.29), SurfaceMaterial.Kind.FOLIAGE],
+		["ball", Vector3(0.7, 1.2, 0), Vector3(-0.45, 2.78, -0.48), Color(0.27, 0.53, 0.24), SurfaceMaterial.Kind.FOLIAGE],
+		["ball", Vector3(0.7, 1.2, 0), Vector3(0.48, 2.74, -0.46), Color(0.34, 0.62, 0.29), SurfaceMaterial.Kind.FOLIAGE],
 	] },
 	# Der Hühnerstall, das kleinste Haus auf dem Hof: steht genau einmal (fest, ungedreht) und sieht
 	# aus wie die übrigen Gebäude (verstecken.gd, _building). "top" ist das Dach.
 	{ "name": "Hühnerstall", "size": Vector3(4.0, 2.2, 3.0),
 		"top": [Vector3(0, 2.7, 0), Vector3(4.6, 1.0, 3.6)], "parts": [
 		["box", Vector3(4.0, 2.2, 3.0), Vector3(0, 1.1, 0), Color(0.85, 0.75, 0.55), SurfaceMaterial.Kind.PLASTER],
-		["box", Vector3(4.6, 0.5, 3.6), Vector3(0, 2.45, 0), Color(0.5, 0.3, 0.22)],
-		["box", Vector3(2.8, 0.5, 1.5), Vector3(0, 2.95, 0), Color(0.5, 0.3, 0.22)],
+		["box", Vector3(4.6, 0.2, 3.6), Vector3(0, 2.3, 0), Color(0.42, 0.25, 0.18)],
+		["gable", Vector3(4.5, 0.8, 3.5), Vector3(0, 2.8, 0), Color(0.6, 0.3, 0.22)],
 		["box", Vector3(1.2, 2.0, 0.05), Vector3(0, 1.0, 1.52), Color(0.3, 0.2, 0.14)],
 		["box", Vector3(0.9, 0.8, 0.05), Vector3(-4.0 / 3.0, 1.32, 1.52), Color(0.55, 0.75, 0.9)],
 		["box", Vector3(0.9, 0.8, 0.05), Vector3(4.0 / 3.0, 1.32, 1.52), Color(0.55, 0.75, 0.9)],
@@ -99,9 +103,9 @@ const KINDS: Array[Dictionary] = [
 	{ "name": "Tanne", "size": Vector3(0.4, 1.4, 0.4),
 		"top": [Vector3(0, 2.8, 0), Vector3(2.4, 2.8, 2.4)], "parts": [
 		["box", Vector3(0.4, 1.4, 0.4), Vector3(0, 0.7, 0), Color(0.38, 0.27, 0.18), SurfaceMaterial.Kind.WOOD],
-		["cyl", Vector3(1.2, 1.0, 0), Vector3(0, 1.9, 0), Color(0.16, 0.38, 0.22), SurfaceMaterial.Kind.FOLIAGE],
-		["cyl", Vector3(0.85, 1.0, 0), Vector3(0, 2.8, 0), Color(0.18, 0.42, 0.24), SurfaceMaterial.Kind.FOLIAGE],
-		["cyl", Vector3(0.45, 1.0, 0), Vector3(0, 3.7, 0), Color(0.2, 0.46, 0.26), SurfaceMaterial.Kind.FOLIAGE],
+		["cone", Vector3(1.2, 1.3, 0.45), Vector3(0, 2.05, 0), Color(0.16, 0.38, 0.22), SurfaceMaterial.Kind.FOLIAGE],
+		["cone", Vector3(0.95, 1.2, 0.28), Vector3(0, 2.85, 0), Color(0.18, 0.42, 0.24), SurfaceMaterial.Kind.FOLIAGE],
+		["cone", Vector3(0.68, 1.1, 0.0), Vector3(0, 3.65, 0), Color(0.2, 0.46, 0.26), SurfaceMaterial.Kind.FOLIAGE],
 	] },
 	{ "name": "Baumstumpf", "size": Vector3(0.8, 0.6, 0.8), "parts": [
 		["cyl", Vector3(0.4, 0.55, 0), Vector3(0, 0.275, 0), Color(0.45, 0.32, 0.2)],
@@ -198,6 +202,8 @@ const COLUMN := 29
 const PLANTER := 30
 
 static var _materials: Dictionary = {}
+## Fertige Bilder der Objektarten (Nummer -> Mesh, ein Knoten je Objekt)
+static var _meshes: Dictionary = {}
 ## Von der aktuellen Karte angemeldete große Hindernisse (Nummer = KINDS.size() + Index)
 static var _extra: Array[Dictionary] = []
 
@@ -213,53 +219,15 @@ static func count() -> int:
 ## Vor dem Bau einer Karte: Hindernisse der vorigen Karte vergessen.
 static func clear_extra() -> void:
 	_extra.clear()
+	for kind: int in _meshes.keys():
+		if kind >= KINDS.size():
+			_meshes.erase(kind)
 
 
 ## Meldet ein großes Hindernis als Objektart an, Ergebnis ist seine Nummer.
 static func add_extra(def: Dictionary) -> int:
 	_extra.append(def)
 	return count() - 1
-
-
-## Optik einer Objektart (ohne Kollision).
-static func build_visual(kind: int) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Visual"
-	for part: Array in info(kind)["parts"]:
-		var mi := MeshInstance3D.new()
-		var size: Vector3 = part[1]
-		match part[0]:
-			"box":
-				var mesh := BoxMesh.new()
-				mesh.size = size
-				mi.mesh = mesh
-			"cyl":
-				var mesh := CylinderMesh.new()
-				mesh.top_radius = size.x
-				mesh.bottom_radius = size.x
-				mesh.height = size.y
-				mesh.radial_segments = 12
-				mesh.rings = 0
-				mi.mesh = mesh
-			"cone":
-				var mesh := CylinderMesh.new()
-				mesh.bottom_radius = size.x
-				mesh.top_radius = size.z
-				mesh.height = size.y
-				mesh.radial_segments = 16
-				mesh.rings = 0
-				mi.mesh = mesh
-			"ball":
-				var mesh := SphereMesh.new()
-				mesh.radius = size.x
-				mesh.height = size.y
-				mesh.radial_segments = 12
-				mesh.rings = 6
-				mi.mesh = mesh
-		mi.position = part[2]
-		mi.material_override = SurfaceMaterial.make(part[3], part[4], 0.0) if part.size() > 4 else material(part[3])
-		root.add_child(mi)
-	return root
 
 
 static func material(color: Color) -> StandardMaterial3D:
@@ -269,3 +237,83 @@ static func material(color: Color) -> StandardMaterial3D:
 		mat.roughness = 0.85
 		_materials[color] = mat
 	return _materials[color]
+
+
+## Optik einer Objektart (ohne Kollision): ein Knoten, Bauteile gleicher Farbe liegen in einer Fläche.
+static func build_visual(kind: int) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Visual"
+	if not _meshes.has(kind):
+		_meshes[kind] = _build_mesh(info(kind)["parts"], kind == HUT or kind >= KINDS.size())
+	var node := MeshInstance3D.new()
+	node.mesh = _meshes[kind]
+	root.add_child(node)
+	return root
+
+
+## hollow: Flächen im Inneren des ersten Bauteils (der Wände) weglassen. Von außen sind sie nie zu sehen, aber wer
+## sich in ein Haus verwandelt, schaut mit der Kamera von innen hindurch.
+static func _build_mesh(parts: Array, hollow := false) -> ArrayMesh:
+	var core := AABB()
+	if hollow and parts[0][0] == "box":
+		core = AABB((parts[0][2] as Vector3) - (parts[0][1] as Vector3) / 2.0, parts[0][1]).grow(-0.002)
+	var tools: Dictionary = {} # Material -> SurfaceTool
+	for part: Array in parts:
+		var look: Material = SurfaceMaterial.make(part[3], part[4], 0.0) if part.size() > 4 else material(part[3])
+		if not tools.has(look):
+			var tool := SurfaceTool.new()
+			tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tool.set_material(look)
+			tools[look] = tool
+		var shape: Mesh = _shape(part[0], part[1])
+		if core.has_volume() and part != parts[0]:
+			shape = _without_inside(shape, AABB(core.position - part[2], core.size))
+		if shape:
+			(tools[look] as SurfaceTool).append_from(shape, 0, Transform3D(Basis.IDENTITY, part[2]))
+	var mesh := ArrayMesh.new()
+	for tool: SurfaceTool in tools.values():
+		tool.commit(mesh)
+	return mesh
+
+
+static func _shape(form: String, size: Vector3) -> PrimitiveMesh:
+	match form:
+		"cyl", "cone":
+			var round_mesh := CylinderMesh.new()
+			round_mesh.bottom_radius = size.x
+			round_mesh.top_radius = size.x if form == "cyl" else size.z
+			round_mesh.height = size.y
+			round_mesh.radial_segments = 12
+			round_mesh.rings = 0
+			return round_mesh
+		"ball":
+			var ball := SphereMesh.new()
+			ball.radius = size.x
+			ball.height = size.y
+			ball.radial_segments = 12
+			ball.rings = 6
+			return ball
+		"gable":
+			var gable := PrismMesh.new()
+			gable.size = size
+			return gable
+	var box := BoxMesh.new()
+	box.size = size
+	return box
+
+
+## Das Mesh ohne die Dreiecke, deren Mitte in core liegt (null, wenn keins übrig bleibt).
+static func _without_inside(shape: Mesh, core: AABB) -> Mesh:
+	var arrays := shape.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var kept := PackedInt32Array()
+	for i in range(0, index.size(), 3):
+		if not core.has_point((points[index[i]] + points[index[i + 1]] + points[index[i + 2]]) / 3.0):
+			kept.append_array([index[i], index[i + 1], index[i + 2]])
+	if kept.is_empty():
+		return null
+	arrays[Mesh.ARRAY_INDEX] = kept
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return result

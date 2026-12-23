@@ -11,8 +11,7 @@ const Kart := preload("res://minigames/kartrennen/kart.gd")
 const Biplane := preload("res://minigames/flieger/biplane.gd")
 const Unlockable := preload("res://core/unlockable.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
-const EmoteFlare := preload("res://core/emotes/emote_flare.gd")
-const EmotePiano := preload("res://core/emotes/emote_piano.gd")
+const EmoteStill := preload("res://core/emotes/emote_still.gd")
 
 const PIXELS := Vector2i(288, 168)
 const HEAD := AABB(Vector3(-0.26, -0.25, -0.34), Vector3(0.52, 0.5, 0.58))
@@ -119,25 +118,31 @@ func _snap(cosmetic: Unlockable, slot: String, model: Node3D) -> void:
 	_cache[_key(cosmetic, slot)] = [ImageTexture.create_from_image(image), ImageTexture.create_from_image(gray)]
 
 
-## Ganze Figur im Augenblick emote.thumb der Bewegung, schräg von vorn (ohne Effekte).
+## Ganze Figur im Augenblick emote.thumb der Bewegung, schräg von vorn, mit ihren Requisiten und Effekten als
+## festen Formen (EmoteStill). Die Kamera fasst alles, was zu sehen ist.
 func _pose_emote(emote: Unlockable) -> Node3D:
 	var figure: Character = CharacterScene.instantiate()
 	_stage.add_child(figure)
 	figure.set_name_visible(false)
 	figure.set_color(Color(0.2, 0.45, 0.95))
-	figure.hold_emote_pose(emote, emote.thumb * emote.duration)
+	var time: float = emote.thumb * emote.duration
+	figure.hold_emote_pose(emote, time)
+	EmoteStill.add_to(figure, emote, time)
 	figure.process_mode = Node.PROCESS_MODE_DISABLED
-	if emote.get("effect") == "flare": # Bengalo: brennende Fackel in der Hand, sonst sieht es nach Winken aus
-		figure.get_node("Model/ArmR").add_child(EmoteFlare.build_flare(true))
-	if emote.get("effect") == "piano": # sonst säße die Figur vor nichts
-		figure.add_child(EmotePiano.build_ready())
-	var box := AABB(Vector3(-0.5, 0.0, -0.3), Vector3(1.0, 1.9, 0.6))
+	var center := Vector3(0, 0.95, 0)
+	_camera.look_at_from_position(center + Vector3(-1.4, 0.6, -3.6), center)
+	var to_camera := _camera.global_transform.affine_inverse()
+	# Die stehende Figur ist immer ganz im Bild, damit nicht jedes Emote anders groß ist
+	var frame := to_camera * AABB(Vector3(-0.5, 0.0, -0.2), Vector3(1.0, 1.87, 0.4))
 	for mesh: MeshInstance3D in figure.find_children("*", "MeshInstance3D", true, false):
 		if mesh.is_visible_in_tree() and mesh.mesh:
-			box = box.merge(mesh.global_transform * mesh.mesh.get_aabb())
-	_camera.size = maxf(box.size.y, box.size.x * PIXELS.y / PIXELS.x) * 1.08
-	var center := box.get_center()
-	_camera.look_at_from_position(center + Vector3(-1.4, 0.6, -3.6), center)
+			frame = frame.merge(to_camera * mesh.global_transform * mesh.mesh.get_aabb())
+	for label: Label3D in figure.find_children("*", "Label3D", true, false):
+		if label.is_visible_in_tree():
+			frame = frame.merge(AABB(to_camera * label.global_position - Vector3.ONE * 0.2, Vector3.ONE * 0.4))
+	_camera.size = maxf(frame.size.y, frame.size.x * PIXELS.y / PIXELS.x) * 1.06
+	var middle := frame.get_center()
+	_camera.global_position += _camera.global_basis * Vector3(middle.x, middle.y, 0.0)
 	return figure
 
 

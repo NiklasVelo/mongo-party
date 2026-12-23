@@ -17,16 +17,17 @@ Kurze Bewegungen der Spielfigur, die alle Mitspieler sehen. Jedes Emote ist **ei
 - In der Lobby öffnet auch ein Knopf das Rad; dann wählt ein Klick, ESC schließt.
 - **1 bis 8** lösen das Emote auf Platz 1 bis 8 der ersten Seite direkt aus, ohne Rad.
 - Es geht in der **Lobby**, beim **Rundenergebnis** und bei der **Siegerehrung**. Während des Spiels
-  nur in Plattform-Fallen, Jump and Run, Bodenlava, Malerei-Arena, Sumo-Ring und Heiße Kartoffel sowie in Mongo Royale auf dem Flugzeug (vor dem Absprung).
+  nur in Minispielen, die es erlauben (`emotes_while_playing = true` in ihrer `info.tres`; in Mongo Royale nur auf dem Flugzeug, vor dem Absprung).
 - Man kann sich dabei weiter bewegen: Wer läuft oder sitzt, macht das Emote mit Kopf und Armen.
+- Jonglieren läuft, bis man abbricht: dasselbe Emote noch einmal auslösen oder ein anderes machen.
 - Zwischen zwei Emotes vergehen mindestens 1,5 Sekunden. Vorteile im Spiel gibt es dadurch nie.
 
 ## Freischalten und Emote-Rad belegen
 
 Emotes schaltet man frei wie Kosmetik ([`docs/kosmetik.md`](kosmetik.md), „Seltenheitsgrade“, „Quellen“,
 „Bedingungen“): Jedes hat einen Seltenheitsgrad (gewöhnlich, selten, episch, legendär) und genau einen Weg,
-von Anfang an (`start`), im Shop gegen Mongo-Münzen (`shop`) oder durch einen Erfolg (`earned`). Den
-Battle Pass gibt es für Emotes nicht.
+von Anfang an (`start`), im Battle Pass (`pass`), im Shop gegen Mongo-Münzen (`shop`) oder durch einen Erfolg
+(`earned`).
 
 - **Von Anfang an** hat jeder die vier Basis-Emotes Winken, Tanzen, Jubeln und Lachen: Das Rad ist nie leer.
 - **Alte Konten** (Daten-Version 1, also von vor diesem Update) behalten alle 14 Emotes, die es vorher gab
@@ -37,12 +38,16 @@ Battle Pass gibt es für Emotes nicht.
   Laden). Erfolgs-Emotes kommen von selbst zurück, sobald die Bedingung erfüllt ist (die Zähler bleiben).
   Wer ein Shop-Emote gekauft hatte, bekam die Münzen zurück (Migration `007_emotes_entziehen.sql`, Münzbuch
   `refund`). Neue Basis-Emotes nie nachträglich in `REVOKED_EMOTES` aufnehmen, ohne die Version zu erhöhen.
-  **Jedes neue Shop- oder Erfolgs-Emote dagegen gleich in `REVOKED_EMOTES` eintragen** (Spiel und Dienst, prüft
+  **Jedes neue Shop-, Pass- oder Erfolgs-Emote dagegen gleich in `REVOKED_EMOTES` eintragen** (Spiel und Dienst, prüft
   `tools/emote_freischalten_test.gd`): Die Liste wirkt nur auf Stände vor Version 3, jeder Kauf wird mit der
   aktuellen Version gespeichert, also verliert niemand ein später gekauftes Emote. Migration 007 bleibt, wie sie ist.
 - **Einteilung:** Weinen (10 Runden), Umfallen (3× Letzter) gewöhnlich; Helikopter (30 Runden), Salto
   (5 verschiedene Minispiele gewonnen) selten; Six Seven und Kopfstand selten im Shop (je 300 Münzen); Pissen,
-  Rauchen, Demon Shot episch im Shop; Haufen und Wurm legendär im Shop.
+  Rauchen, Demon Shot episch im Shop; Haufen und Wurm legendär im Shop; Jonglieren selten im Battle Pass (Stufe 21).
+- **Emote im Battle Pass:** Die Stufe steht in `assets/battle_pass.json` und als `count` in der Emote-Datei
+  ([`docs/battle_pass.md`](battle_pass.md)). Wer die Stufe schon hatte, bekommt das Emote beim nächsten Laden des
+  Kontos (auch auf den ersten freien Platz eines selbst belegten Rads). Bei einer neuen Stufe ist es bis zum Abholen
+  im Battle-Pass-Fenster gesperrt und kommt dann aufs Rad.
 - **Kopfstand im Shop (Daten-Version 4):** Kopfstand war ein Erfolg (5 Siege), fast dieselbe Bedingung wie
   Salto, und liegt jetzt im Shop. Jeder Stand vor Version 4 mit mindestens 5 Siegen behält ihn
   (`FORMER_WIN_EMOTES`, gleiche Tabelle in Spiel und Dienst); danach geht er nur noch per Kauf.
@@ -74,7 +79,7 @@ So bewegt sich die Figur (1 bis 3 Sätze):
 Das ruft sie dabei (kurz, darf leer sein):
 Wie lange? (1 bis 5 Sekunden):
 Dazu: nichts / Tränen / Konfetti / Strahl
-Freischalten durch (von Anfang an / Shop / ein Erfolg wie bei der Kosmetik):
+Freischalten durch (von Anfang an / Battle Pass / Shop / ein Erfolg wie bei der Kosmetik):
 Seltenheit (gewöhnlich / selten / episch / legendär, oder leer lassen):
 ```
 
@@ -136,16 +141,18 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `name` | Text im Rad, höchstens 11 Zeichen |
 | `description` | kurze Beschreibung für Spind und Shop, höchstens 120 Zeichen (fehlt = `text`) |
 | `rarity` | Seltenheitsgrad (Pflicht): `common`, `rare`, `epic` oder `legendary` (wie Kosmetik) |
-| `source`, `unlock`, `price` | Quelle (Pflicht): `start` (`unlock` `{"type": "start"}`), `shop` (`{"type": "shop"}` und `price`, Richtwerte wie Kosmetik), `earned` (jede Bedingung aus `docs/kosmetik.md`) oder `worn` (`{"type": "worn", "cosmetic": "KENNUNG"}`, [gehört zu einem Kosmetikstück](#emote-zu-einem-kosmetikstück)); nie `pass` |
+| `source`, `unlock`, `price` | Quelle (Pflicht): `start` (`unlock` `{"type": "start"}`), `shop` (`{"type": "shop"}` und `price`, Richtwerte wie Kosmetik), `pass` (`{"type": "pass", "count": 21}`, dieselbe Stufe in `assets/battle_pass.json`), `earned` (jede Bedingung aus `docs/kosmetik.md`) oder `worn` (`{"type": "worn", "cosmetic": "KENNUNG"}`, [gehört zu einem Kosmetikstück](#emote-zu-einem-kosmetikstück)) |
 | `thumb` | Augenblick fürs Vorschaubild in Spind und Shop, 0 bis 1 der Dauer (fehlt = 0.3) |
 | `text` | Ruf über dem Namen, höchstens 18 Zeichen (darf fehlen) |
 | `hand_l`, `hand_r` | kurzer Ruf (höchstens 3 Zeichen), der der linken bzw. rechten Hand folgt, z. B. eine Zahl über der Faust (darf fehlen) |
 | `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (Mausrad im offenen Rad). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
 | `duration` | Dauer in Sekunden (1 bis 8; üblich sind höchstens 5, nur das Klavier braucht länger) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
-| `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten) oder `flare` (Bengalo: Leuchtfackel mit rotem Licht, Funken und Rauch; nur mit der Haltung aus `bengalo.json`, siehe unten) oder `piano` (Klavier: Koffer, Flügel, Hocker, Ton und aufsteigende Noten; nur mit der Haltung aus `klavier.json`, siehe unten), darf fehlen |
-| `flow` | `true`: Die Bewegung läuft durch die Haltepunkte hindurch, statt an jedem kurz anzuhalten (Kopfstand, Salto; siehe [Turnen](#turnen-kopfstand-salto)), darf fehlen |
+| `loop_from` | macht das Emote endlos: Nach `duration` geht es bei diesem Zeitpunkt (Sekunden) weiter, bis der Spieler abbricht. Die Haltung dort und am Ende muss gleich sein; ohne `cycle` (darf fehlen) |
+| `effect` | `tears` (Tränen), `confetti` (ein Stoß nach 0,74 s, passend zum Sprung aus `jubeln.json`), `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten) oder `flare` (Bengalo: Leuchtfackel mit rotem Licht, Funken und Rauch; nur mit der Haltung aus `bengalo.json`, siehe unten) oder `piano` (Klavier: Koffer, Flügel, Hocker, Ton und aufsteigende Noten; nur mit der Haltung aus `klavier.json`, siehe unten) oder `juggle` (drei Bälle; nur mit der Haltung aus `jonglieren.json`, siehe unten), darf fehlen |
+| `flow` | `true`: Die Bewegung läuft durch die Haltepunkte hindurch, statt an jedem kurz anzuhalten (siehe [Gerechnete Emotes](#gerechnete-emotes-turnen-winken-jubeln-lachen)), darf fehlen |
 | `thuds` | Aufsetzer mit Staubwölkchen und dumpfem Ton: Liste aus `[Sekunde, Stärke 0 bis 1, m vor, m nach links]`, höchstens 10, darf fehlen |
+| `sounds` | Töne zur Bewegung, an der Figur: Liste aus `[Sekunde, Ton, Lautstärke in dB, Tonhöhe]`, nach Sekunden sortiert, höchstens 10, z. B. `[[0.4, "landung", -14, 1.6]]`. Ton = Name aus `Sfx.SOUNDS` (`core/sfx.gd`), Lautstärke -40 bis 6, Tonhöhe 0.25 bis 4 (1 = normal). Jeder spielt einmal je Emote (nicht je `cycle` oder Schleife), auch im Sitzen und Laufen; ein Abbruch beendet laufende, am Ende klingen sie aus. Darf fehlen |
 | `pose` | die Bewegung, siehe unten |
 
 ### Die Bewegung (`pose`)
@@ -173,26 +180,42 @@ Körperteile, die fehlen, bleiben ruhig.
   wie eine Raupe: Körper über 90 (Kopf zum Boden), Beine nach vorn, Hüfte oben, z. B. `body` 112,
   Beine 100, `height` 0.93 (dazwischen 100 / 48 / 0.62).
 - Ganze Drehungen: über 360 hinausgehen (`[[0, 0, 0, 0], [1, 0, 720, 0]]` = zweimal herum).
-- Läuft, fällt oder sitzt die Figur, wirken nur `head`, `arm_l` und `arm_r`.
+- Läuft, fällt oder sitzt die Figur, wirken nur `head`, `arm_l` und `arm_r`. Auch dann muss man das Emote erkennen: Der
+  Sieger sitzt bei der Siegerehrung auf dem Thron.
 
-### Turnen (Kopfstand, Salto)
+### Gerechnete Emotes (Turnen, Winken, Jubeln, Lachen)
 
-`kopfstand.json` und `salto.json` schreibt **`tools/turn_emotes.py`** (nur Python). Nicht von Hand ändern, sondern den
-Ablauf im Skript (Zeiten, Winkel, Standorte) und es dann laufen lassen; Name, Preis, Freischaltung und Texte in der
-Datei bleiben dabei stehen.
+Zu jeder Datei `tools/emote_posen/<id>.py` schreibt **`tools/turn_emotes.py [ID …]`** (nur Python; ohne ID alle) die
+Bewegung in `assets/emotes/<id>.json`. Diese JSON-Dateien nicht von Hand ändern, sondern den Ablauf in `emote_posen/`
+(Zeiten, Winkel, Standorte) und das Skript dann laufen lassen; Name, Preis, Freischaltung und Texte bleiben stehen,
+`cycle` und alte Haltepunkte fallen weg. Neues Emote: JSON mit Name, Texten und irgendeiner `pose` anlegen, dann eine Datei mit
+`ablauf()` wie `winken.py` (das einfachste Beispiel).
 
 - Das Skript rechnet aus, wie Arme und Beine stehen müssen, damit Füße und Hände am Boden nicht rutschen, der Kopf satt
   aufliegt und die Körpermitte im Sprung einer Wurfbahn folgt. Die Figur dreht sich ja um den Punkt zwischen den Füßen.
 - Knie und Ellenbogen gibt es nicht: In der Hocke schieben sich die Beine in den Rumpf (`reach_legs`), beim Abstützen
   die Arme an der Schulter vorbei (`reach_arms`).
+- `stehen(hip, torso, feet)` ist die Grundlage für alles, was auf den Füßen bleibt: Nur der Rumpf beugt sich in der Hüfte, die
+  Füße bleiben flach an ihrem Platz, für Hocke und Gewichtsverlagerung verschiebt man die Hüfte.
+- Anfang und Ende sind immer der ruhige Stand (prüft `tools/emotes_pruefen.py`), Wiederholungen sind nicht alle gleich.
+- Arme gehen kaum vor den Bauch, ohne im Rumpf zu stecken: bei 60 Grad nach vorn höchstens 9 Grad nach innen, bei 45 Grad 5.
+- **Winken:** kurz ausholen, Arm mit Schwung und kleinem Hüpfer hoch, Gewicht aufs linke Bein, zweimal weit und einmal klein
+  winken, der Kopf läuft nach, ruhig senken. Ohne Ton.
+- **Jubeln:** in die Knie, hoher Sprung mit der Faust voran, tief federnd landen, zwei kleine Hüpfer mit offenen Armen. Das
+  Konfetti kommt als ein Stoß am höchsten Punkt (`CONFETTI_AT` in `core/emotes/emote_effect.gd`; Sprung verschoben: mit ändern).
+- **Lachen:** drei Zucker der Schultern, krümmen und zweimal auf den Schenkel schlagen (`sounds`), Kopf in den Nacken.
 - **Kopfstand:** ausholen, mit halber Drehung zurückhüpfen, Hände und Kopf aufsetzen, Beine nacheinander hoch,
   balancieren (kurz freihändig), Beine herunter, hochdrücken, zurückhüpfen. Durch die halbe Drehung sieht man ihm
   kopfüber von vorn ins Gesicht. Hüte, Hörner und hohe Haare werden zwischen Kopf und Boden platt
   (`core/emotes/emote_hat.gd`, zweite Form des Meshes), danach sind sie wieder normal.
 - **Salto:** ausholen, abspringen, gehockt rückwärts, strecken, tief federnd landen, Arme hoch.
-- Fließende Emotes blenden 0,2 s ein (`EMOTE_BLEND_IN`), danach folgt die Figur ihnen genau. Bricht man mittendrin ab
+- Fließende Emotes blenden 0,2 s ein (`EMOTE_BLEND_IN`), danach folgt die Figur ihnen genau (wer kopfüber oder im
+  Sprung ein neues beginnt: 0,4 s, `EMOTE_BLEND_FAR`). Bricht man mittendrin ab
   (Loslaufen, anderes Emote), geht sie weich in den Stand zurück und wird dabei nicht in den Boden gedrückt.
-- Test: `tools/emote_turnen_test.tscn` (Bodenkontakt, Rutschen, Wurfbahn, Abbruch, Schuhe, Hut).
+- Tests: `tools/emote_turnen_test.tscn` (Kopfstand, Salto: Bodenkontakt, Rutschen, Wurfbahn, Abbruch, Schuhe, Hut) und
+  `tools/emote_boden_test.tscn` für **alle** Emotes: Fußkanten höchstens 3 cm im Boden, Hand am Anfang und Ende unter 8 m/s,
+  Arm höchstens 3 cm in Kopf oder Rumpf (`-- --werte` gibt die Messwerte aus). Was noch nicht überarbeitet ist, steht dort in
+  `EXCEPTIONS`; wer ein Emote überarbeitet, streicht seinen Eintrag.
 
 ### Emote zu einem Kosmetikstück
 
@@ -215,13 +238,16 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
 | Dateien lesen und prüfen, Haltung zu einem Zeitpunkt | `core/emotes/emote_registry.gd`, `emote.gd` (gleiche Rechnung in `tools/emotes_pruefen.py`: **immer beide ändern**) |
 | Auf der Figur abspielen | `Character.play_emote()`, in Minispielen automatisch über `setup_for_player()` |
 | Tränen, Konfetti, Strahl, Schweiß | `core/emotes/emote_effect.gd` |
+| Requisiten im Vorschaubild (feste Formen statt Teilchen) | `core/emotes/emote_still.gd`, Kamera in `ui/cosmetic_thumbs.gd` |
+| Ruf und Name über dem Kopf, Töne (`sounds`) | `Character._move_tag()`, `Character._play_emote_sounds()` |
 | Haufen (Emote „Haufen“) | `core/emotes/emote_heap.gd`, Sound `assets/sounds/haufen.wav` aus `tools/sounds_erzeugen.py` |
 | Shotglas und Stichflamme (Emote „Demon Shot“) | `core/emotes/emote_demon_shot.gd`, Ton `assets/sounds/demon_shot.wav` aus `tools/sounds_erzeugen.py` |
 | Freischalten, Seltenheit, Quelle (gemeinsam mit Kosmetik) | `core/unlockable.gd`, `core/cosmetics/cosmetic_stats.gd` (auch das Rad: `wheel()`), Dienst `account_service/.../rules/stats.py` |
 | Rad belegen, Vorschaubilder | `ui/wardrobe.gd` (Reiter „Emotes“), `ui/cosmetic_thumbs.gd`, `CosmeticProgress.get_emote_wheel()` |
-| Turnen (Emotes „Kopfstand“, „Salto“) | `tools/turn_emotes.py`, `core/emotes/emote_hat.gd` (platter Hut), `core/emotes/emote_dust.gd` (Aufsetzer) |
-| Leuchtfackel, Licht, Funken, Rauch (Emote „Bengalo“) | `core/emotes/emote_flare.gd`, Rauch in `emote_effect.gd`, Ton `assets/sounds/bengalo.wav` aus `tools/sounds_erzeugen.py`, Fackel im Vorschaubild `ui/cosmetic_thumbs.gd` |
+| Gerechnete Bewegung (Kopfstand, Salto, Winken, Jubeln, Lachen) | `tools/turn_emotes.py`, Abläufe in `tools/emote_posen/`, `core/emotes/emote_hat.gd` (platter Hut), `core/emotes/emote_dust.gd` (Aufsetzer) |
+| Leuchtfackel, Licht, Funken, Rauch (Emote „Bengalo“) | `core/emotes/emote_flare.gd`, Rauch in `emote_effect.gd`, Ton `assets/sounds/bengalo.wav` aus `tools/sounds_erzeugen.py` |
 | Flügel, Hocker, Koffer (Emote „Klavier“) | `core/emotes/emote_piano.gd`, Noten in `emote_effect.gd`, Ton `assets/sounds/mondschein.wav` aus `tools/mondschein_ton.gd` |
+| Bälle (Emote „Jonglieren“) | `core/emotes/emote_juggle.gd` |
 | Zigarette und Kippe (Emote „Rauchen“) | `core/emotes/emote_cigarette.gd`, `emote_butt.gd`, Sound `assets/sounds/feuerzeug.wav` aus `tools/sounds_erzeugen.py` |
 | Netzwerk | `NetworkManager`, Abschnitt „Emotes“ |
 | Wann erlaubt | `GameManager.emotes_allowed()` |
@@ -230,6 +256,14 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
 - Der Client schickt nur die Kennung. Der Server prüft Absender, Kennung, Spielphase und
   Abklingzeit (`EMOTE_COOLDOWN`) und verteilt sie an alle.
 - Nur Optik: Position, Kollision und Steuerung ändern sich nicht.
+- **Effekte sitzen am Körper:** Tränen (Augen), Rauch und Stichflamme (Mund), Schweiß, Konfetti (Kopf) und Strahl (Hüfte)
+  rücken jedes Bild an ihre Stelle (`_follow_body` in `emote_effect.gd`), also auch beim Beugen, Sitzen und Laufen. Die
+  Richtung ist immer die der Figur, was schon fliegt, bleibt in der Welt.
+- **Im Sitzen** (`anim` = `sit`) gibt es keinen Strahl, keine Pfütze, kein Plätschern und keinen Haufen, und das Klavier
+  ist ein Luftklavier. Spritzer und Pfütze erscheinen erst, wenn der Strahl unten ankommt (`pee_flight`).
+- **Ruf und Name** folgen weich der Kopfoberkante, nie tiefer als der Name ohne Emote (im Sitzen also tiefer als im Stand); bei liegender Figur über der Körpermitte.
+- **Vorschaubild** (`thumb`): In Spind und Shop laufen keine Teilchen. Ein neuer Effekt braucht deshalb eine feste Form in
+  `emote_still.gd`, sonst erkennt man das Emote dort nicht. Gesicht zur Kamera.
 - Der Haufen (`poop`): Jeder Rechner legt ihn selbst ab, wenn er das Emote abspielt, also ohne
   eigene Nachricht. Er hängt am nächsten Vorfahren der Figur, der kein Körper (`PhysicsBody3D`)
   ist, läuft also nicht mit und verschwindet mit dem Minispiel bzw. der Lobby. Er liegt direkt
@@ -274,22 +308,41 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
   `bengalo.json` und der Ton `bengalo` (Abreißen, Zünden, Zischen mit Knistern, Ausstottern): **alle drei zusammen
   ändern**. Der Ton hängt an der Fackel, wandert mit der Hand und endet mit ihr. Abbruch: Fackel samt Licht sofort
   weg, der Rauch verzieht sich. Im Vorschaubild (Spind, Shop) steckt die brennende Fackel ohne Teilchen und Licht in
-  der Hand (`EmoteFlare.build_flare(true)`), sonst sähe es nach Winken aus. Test: `tools/emote_freischalten_test.tscn`.
+  der Hand (`EmoteFlare.build_flare(true)`, `emote_still.gd`), sonst sähe es nach Winken aus. Test: `tools/emote_freischalten_test.tscn`.
 - Klavier (`piano`, gehört zum Gesicht „Ludwig van Beethoven“): Die Figur wirft einen kleinen Koffer vor sich, daraus
   springt ein Hammerflügel samt Hocker auf, sie setzt sich und spielt den Anfang vom 3. Satz der Mondscheinsonate
   (Takt 1 bis 4 und ein Schlussakkord), die rechte Hand läuft die Lagen hinauf, die Akkorde schlagen beide Hände,
   dann packt sich alles wieder ein. Zeitplan und Tempo in `emote_piano.gd` (`LAND_AT`, `MUSIC_AT`, `BEAT`,
   `PACK_AT`), Haltepunkte in `klavier.json` und der Ton `mondschein`: **alle drei zusammen ändern**. Der Flügel hat
   keinen Deckel, damit das Gesicht von vorn frei bleibt. Alles hängt an der Figur (Knoten `Klavier`), der Ton
-  auch: Abbruch räumt sofort alles weg. Läuft, springt oder sitzt die Figur länger als `WALK_AWAY`, ist das
-  Konzert vorbei (der Flügel fährt nicht mit). Test: `tools/emote_klavier_test.tscn`.
+  auch: Abbruch räumt sofort alles weg. Läuft oder springt die Figur länger als `WALK_AWAY`, ist das
+  Konzert vorbei (der Flügel fährt nicht mit). Sitzt sie (Siegerthron), spielt sie Luftklavier: Arme, Ton und Noten
+  über den Händen, aber ohne Koffer, Flügel und Hocker. Test: `tools/emote_klavier_test.tscn`.
+- Jonglieren (`juggle`, selten, nur im Battle Pass, endlos): Die Figur zieht drei Bälle (rot, gelb, grün) hinter der
+  Hüfte hervor und jongliert sie als Kaskade (alle 0,3 s ein Wurf, abwechselnd rechts und links, jeder Ball landet in
+  der anderen Hand), bis der Spieler abbricht. Wo ein Ball ist, hängt nur von der Zeit ab (`EmoteJuggle.ball_at`): In
+  der Hand folgt er der Armhaltung, dazwischen fliegt er eine Parabel von Hand zu Hand, auf jedem Rechner gleich. Nach
+  sechs Würfen (1,8 s) steht alles wieder gleich, so lang ist die Schleife. Zeitplan in `emote_juggle.gd`
+  (`FIRST_THROW`, `BEAT`, `FLIGHT` …) und Haltepunkte in `jonglieren.json`: **beide zusammen ändern**, der Test prüft,
+  dass die Schleife nahtlos ist und kein Ball springt, neben der Hand liegt oder in einem anderen steckt. Kein Ton.
+  Abbruch: Bälle sofort weg; hält die Figur schon etwas in den Händen (`holds_item`), sind keine zu sehen. Tests:
+  `tools/emote_jonglieren_test.tscn` und über das echte Netz `tools/emote_jonglieren_lauf.sh`.
+- Endlos-Emotes (`loop_from`): Es endet, wenn der Spieler dasselbe Emote noch einmal auslöst (im Rad steht dort so
+  lange „Aufhören“) oder ein anderes, wenn er geht oder wenn Emotes nicht mehr erlaubt sind (Rundenbeginn). Der Server
+  führt mit, wer gerade eines macht (`NetworkManager.get_endless_emote`), und schickt zum Beenden die leere Kennung an
+  alle. Wer später beitritt, bekommt laufende nachgereicht; neu aufgebaute Figuren machen in `follow_emotes` weiter.
 - Nur für einen Abschnitt erlauben: `Minigame.emotes_allowed_now(id)` überschreiben (Royale: nur im Flugzeug).
 - Neues Minispiel: In seiner `info.tres` schaltet `emotes_while_playing = true` Emotes während des
   Spiels frei. Nur, wo sie niemanden verraten (Verstecken) oder verdecken (Schießspiele) und T und
   1 bis 8 frei sind.
-- Neuer Effekt: `emote_effect.gd`, `EFFECTS` in `emote.gd` und in `tools/emotes_pruefen.py`.
+- Neuer Effekt: `emote_effect.gd`, `EFFECTS` in `emote.gd` und in `tools/emotes_pruefen.py`, dazu `emote_still.gd`.
+- **Prüfbilder** mit der echten Figur: `tools/emote_schau.tscn` rechnet Bildfolgen mit Kosmetik, Winkel, Abstand, Haltung
+  (`idle`, `sit`, `run`) und Abbruch und gibt Messwerte aus (tiefster Punkt, Arm in Kopf oder Rumpf, Handtempo), mit
+  `VORSCHAU=1` alle Vorschaubilder auf einem Bogen. Aufruf im Kopf des Skripts.
 - Testen ohne Tastatur: `--auto-emote [KENNUNG]` löst alle 2 s eines vom eigenen Rad aus (bzw. KENNUNG) und
   schreibt jedes empfangene ins Log. Testbots sind Gäste und haben nur die Grund-Emotes; alle anderen spielt
   der Server nur mit `--unlock-all` (bei Server und Bot) ab.
-- Tests: `tools/emote_test.gd` (Dateien), `tools/emote_freischalten_test.tscn` (Freischalten, Migration, Rad,
-  Server-Prüfung, Spind, Demon Shot, Bengalo), `tools/emote_klavier_test.tscn` (Beethoven, Platz 1, Klavier) und im Dienst `account_service/tests/test_emotes.py`.
+- Tests: `tools/emote_test.gd` (Dateien), `tools/emote_koerper_test.tscn` (Effekte am Körper, Sitzen, Ruf, `sounds`,
+  Vorschaubilder), `tools/emote_freischalten_test.tscn` (Freischalten, Migration, Rad,
+  Server-Prüfung, Spind, Demon Shot, Bengalo), `tools/emote_klavier_test.tscn` (Beethoven, Platz 1, Klavier),
+  `tools/emote_jonglieren_test.tscn` (Battle Pass, Bälle) und im Dienst `account_service/tests/test_emotes.py`.

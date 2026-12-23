@@ -14,6 +14,10 @@ extends Minigame
 ## wo jemand ist, sagen _body_position, _eye_position und _center_yaw für beide Varianten.
 
 const TournamentBye := preload("res://minigames/shared/tournament_bye.gd")
+const Scenery := preload("res://minigames/showdown/westernstadt.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const BracketSheet := preload("res://minigames/shared/turnier_blatt.gd")
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -65,6 +69,7 @@ var _next_round: Array[int] = []
 var _tour_round := 0
 var _score: Dictionary = {} # Peer-ID -> erreichte Turnierrunde
 var _byes: Dictionary = {} # Peer-ID -> Freilose in diesem Minispiel
+var _bye_note := "" # Freilos, das noch keiner gelesen hat
 var _signal_msec := 0
 var _last_shot: Dictionary = {}
 var _drawn: Dictionary = {} # Peer-ID -> gezogen (Server)
@@ -87,7 +92,9 @@ var _hud: CanvasLayer
 var _center_label: Label
 var _sub_label: Label
 var _hint_label: Label
-var _bracket_label: Label
+var _sheet: BracketSheet
+var _scenery: Scenery
+var _crosshair: Control
 var _flash: ColorRect
 
 # Zu Pferd
@@ -104,8 +111,10 @@ var _last_center := 0.0
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
-	_build_town()
-	_build_tribune()
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	_scenery.build(self)
+	_place_seats()
 	for i in p_players.size():
 		var id := p_players[i]
 		var character: Character = CharacterScene.instantiate()
@@ -166,6 +175,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_tournament()
+	finish_now()
 
 
 func _process(delta: float) -> void:
@@ -216,8 +226,7 @@ func _next_duel() -> void:
 			_byes[lucky] = int(_byes.get(lucky, 0)) + 1
 			_score[lucky] = _tour_round
 			_pair_index += 1
-			rpc_clients(&"_rpc_message", "%s hat ein Freilos." % get_player_name(lucky))
-			_on_message("%s hat ein Freilos." % get_player_name(lucky))
+			_bye_note = "%s hat ein Freilos." % get_player_name(lucky) # steht in der Ansage des nächsten Duells
 			continue
 		_pair_index += 1
 		_repeats = 0
@@ -249,7 +258,8 @@ func _start_duel(a: int, b: int, note: String) -> void:
 	_last_shot.clear()
 	var off := Vector2(randf_range(0.18, 0.32) * (1 if randf() < 0.5 else -1), randf_range(-0.3, -0.18))
 	var data := { "a": a, "b": b, "note": note, "round": _tour_round, "offset": off,
-			"bracket": _bracket_text() }
+			"bracket": _bracket_text(), "bye": _bye_note }
+	_bye_note = ""
 	if has_mutation("zu_pferd"):
 		var now := _server_time()
 		var ride: Ride = Ride.create(now)
@@ -366,7 +376,7 @@ func _finish_tournament() -> void:
 	var text := "%s ist der schnellste Revolver im Westen!" % get_player_name(champion) if champion >= 0 else "Turnier vorbei"
 	_on_game_over(text, champion)
 	rpc_clients(&"_rpc_game_over", text, champion)
-	finish(make_ranking(_score))
+	finish_after(make_ranking(_score))
 
 
 func _bracket_text() -> String:
@@ -420,11 +430,6 @@ func _rpc_result(winner: int, loser: int, text: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_message(text: String) -> void:
-	_on_message(text)
-
-
-@rpc("authority", "call_remote", "reliable")
 func _rpc_player_left(id: int) -> void:
 	_on_player_left(id)
 
@@ -473,13 +478,17 @@ func _on_duel(data: Dictionary) -> void:
 	_center_label.text = "%s  gegen  %s" % [get_player_name(a), get_player_name(b)]
 	_center_label.modulate = Color.WHITE
 	_sub_label.text = data["note"] if data["note"] != "" else "Runde %d" % data["round"]
-	_bracket_label.text = data["bracket"]
+	if data["bye"] != "":
+		_sub_label.text += "\n" + data["bye"]
+	_sheet.set_sheet(data["bracket"], get_player_name(a), get_player_name(b))
+	_scenery.mood(0.3)
 
 
 func _on_ready() -> void:
 	_state = State.READY
 	if _center_label == null:
 		return
+	_scenery.mood(0.0) # alle halten den Atem an
 	_center_label.text = "Bereit …"
 	_sub_label.text = "Nicht zu früh ziehen!"
 
@@ -488,7 +497,9 @@ func _on_signal() -> void:
 	_state = State.FIGHT
 	if _center_label == null:
 		return
+	_scenery.ring_bell()
 	_center_label.text = "ZIEH!"
+	PartyTheme.pop(_center_label, 1.7, 0.35)
 	_center_label.modulate = Color(1, 0.35, 0.25)
 	_sub_label.text = ""
 	_flash.color = Color(1, 0.9, 0.6, 0.35)
@@ -534,14 +545,14 @@ func _on_result(winner: int, loser: int, text: String) -> void:
 		var own: Character = _characters.get(local_id())
 		if own:
 			own.visible = true
+	_scenery.cheer(2.5)
+	if w:
+		_scenery.celebrate(w.global_position)
+	if l:
+		_scenery.hit(l.global_position)
 	_center_label.text = "%s gewinnt!" % get_player_name(winner)
 	_center_label.modulate = Color(1, 0.85, 0.3)
 	_sub_label.text = text
-
-
-func _on_message(text: String) -> void:
-	if _sub_label:
-		_sub_label.text = text
 
 
 func _on_player_left(id: int) -> void:
@@ -567,6 +578,10 @@ func _on_game_over(text: String, champion: int) -> void:
 		return
 	_viewmodel.visible = false
 	_tribune_camera()
+	_scenery.mood(0.9)
+	if c:
+		_scenery.celebrate(c.global_position)
+	_sheet.visible = false # die lange Siegerzeile reicht bis unter das Turnierblatt
 	_center_label.text = text
 	_center_label.modulate = Color(1, 0.85, 0.3)
 	_sub_label.text = ""
@@ -623,12 +638,14 @@ func _local_tick(delta: float) -> void:
 	if me >= 0 and _state in [State.INTRO, State.READY, State.FIGHT]:
 		_camera.global_position = _eye_position(me)
 		_bot_tick(delta)
+		if _state == State.RESULT: # Treffer im Host-Modus: Die Kamera steht schon auf der Tribüne
+			return
 		_camera.rotation = Vector3(_pitch + _kick * 0.08, _yaw, 0)
 		# Revolver: im Holster unten, gezogen vorn in der Mitte
 		var up := 1.0 - (_draw_left / DRAW_TIME) if _drawn_local else 0.0
 		_viewmodel.position = Vector3(0.22, lerpf(-0.75, -0.2, up), lerpf(-0.3, -0.55, up))
 		_viewmodel.rotation = Vector3(lerpf(-1.2, 0.0, up) + _kick * 0.35, 0, 0)
-	(_hud.get_node("Crosshair") as Control).visible = me >= 0 and _drawn_local \
+	_crosshair.visible = me >= 0 and _drawn_local \
 			and _draw_left <= 0.0 and _state == State.FIGHT
 	_update_hint(me)
 
@@ -804,115 +821,13 @@ func _seat(id: int) -> void:
 	_show_gun(id, false)
 
 
-# --- Aufbau: Stadt, Tribüne, Revolver ----------------------------------------------------
+# --- Aufbau: Sitzplätze, Revolver ----------------------------------------------------
 
-func _build_town() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1873
-	var sand := Color(0.82, 0.66, 0.44)
-	_box(Vector3(0, -0.25, 0), Vector3(220, 0.5, 220), sand, SurfaceMaterial.Kind.DIRT)
-	# Hauptstraße etwas dunkler
-	_box(Vector3(0, -0.24, 0), Vector3(60, 0.5, 9), sand.darkened(0.12), SurfaceMaterial.Kind.DIRT)
-	# Häuser gegenüber der Tribüne (Scheinfassaden)
-	var names := ["SALOON", "BANK", "SHERIFF", "HOTEL", "BARBIER", "SCHMIED"]
-	var colors := [Color(0.6, 0.36, 0.22), Color(0.72, 0.6, 0.44), Color(0.5, 0.42, 0.34),
-			Color(0.66, 0.3, 0.24), Color(0.58, 0.5, 0.36), Color(0.45, 0.33, 0.24)]
-	for i in names.size():
-		var x := -22.5 + i * 9.0
-		_house(Vector3(x, 0, -9.5), colors[i], names[i], rng)
-	# Hinter der Tribüne zwei Häuser links und rechts
-	_house(Vector3(-20, 0, 11), colors[3], "LADEN", rng, PI)
-	_house(Vector3(20, 0, 11), colors[1], "POST", rng, PI)
-	# Wasserturm
-	var tower := Node3D.new()
-	tower.position = Vector3(30, 0, -20)
-	add_child(tower)
-	for dx in [-1.2, 1.2]:
-		for dz in [-1.2, 1.2]:
-			_box(Vector3(dx, 3.5, dz), Vector3(0.3, 7, 0.3), Color(0.4, 0.28, 0.18), SurfaceMaterial.Kind.WOOD, tower)
-	_cylinder(Vector3(0, 8.5, 0), 2.2, 3.0, Color(0.5, 0.34, 0.22), tower)
-	_cylinder(Vector3(0, 10.4, 0), 0.2, 0.8, Color(0.35, 0.22, 0.15), tower, 2.5)
-	# Kakteen, Fässer, Felsen, Tafelberge
-	for i in 26:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(32.0, 70.0)
-		_cactus(Vector3(cos(a) * r, 0, sin(a) * r), rng)
-	for x in [-12.0, -3.5, 4.5, 13.0]:
-		_cylinder(Vector3(x + rng.randf_range(-1, 1), 0.55, -6.2), 0.45, 1.1, Color(0.45, 0.3, 0.18))
-	for i in 7:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(90.0, 110.0)
-		var h := rng.randf_range(10.0, 22.0)
-		var mesa := _box(Vector3(cos(a) * r, h / 2.0, sin(a) * r), Vector3(rng.randf_range(16, 34), h, rng.randf_range(12, 24)),
-				Color(0.72, 0.42, 0.28), SurfaceMaterial.Kind.STONE)
-		mesa.rotation.y = rng.randf() * TAU
-	# Duell-Markierungen
-	for i in 2:
-		_box(_duel_position(i) + Vector3(0, 0.02, 0), Vector3(0.9, 0.04, 0.9), Color(0.55, 0.4, 0.26))
-
-
-func _house(pos: Vector3, color: Color, sign_text: String, rng: RandomNumberGenerator, yaw := 0.0) -> void:
-	var house := Node3D.new()
-	house.position = pos
-	house.rotation.y = yaw
-	add_child(house)
-	var w := 8.0
-	var h := rng.randf_range(4.5, 6.0)
-	_box(Vector3(0, h / 2.0, -2.5), Vector3(w, h, 6.0), color, SurfaceMaterial.Kind.WOOD, house)
-	# Scheinfassade, höher als das Haus
-	_box(Vector3(0, (h + 2.0) / 2.0, 0.6), Vector3(w + 0.2, h + 2.0, 0.25), color.lightened(0.08), SurfaceMaterial.Kind.WOOD, house)
-	# Veranda mit Dach und Pfosten
-	_box(Vector3(0, 0.15, 1.8), Vector3(w, 0.3, 2.4), Color(0.45, 0.32, 0.2), SurfaceMaterial.Kind.WOOD, house)
-	_box(Vector3(0, 3.0, 1.9), Vector3(w + 0.2, 0.15, 2.6), Color(0.36, 0.25, 0.16), SurfaceMaterial.Kind.WOOD, house)
-	for px in [-w / 2.0 + 0.3, 0.0, w / 2.0 - 0.3]:
-		_box(Vector3(px, 1.5, 2.95), Vector3(0.18, 3.0, 0.18), Color(0.38, 0.26, 0.16), SurfaceMaterial.Kind.WOOD, house)
-	# Tür und Fenster
-	_box(Vector3(0, 1.2, 0.75), Vector3(1.3, 2.2, 0.06), Color(0.25, 0.16, 0.1), SurfaceMaterial.Kind.WOOD, house)
-	for wx in [-2.6, 2.6]:
-		_box(Vector3(wx, 1.6, 0.75), Vector3(1.4, 1.1, 0.06), Color(0.15, 0.18, 0.22), SurfaceMaterial.Kind.STONE, house)
-	# Schild
-	_box(Vector3(0, h + 0.9, 0.8), Vector3(w * 0.75, 1.0, 0.08), Color(0.9, 0.82, 0.62), SurfaceMaterial.Kind.WOOD, house)
-	var label := Label3D.new()
-	label.text = sign_text
-	label.font_size = 96
-	label.pixel_size = 0.008
-	label.modulate = Color(0.3, 0.14, 0.08)
-	label.outline_size = 0
-	label.position = Vector3(0, h + 0.9, 0.86)
-	house.add_child(label)
-
-
-func _cactus(pos: Vector3, rng: RandomNumberGenerator) -> void:
-	var green := Color(0.3, 0.52, 0.28)
-	var h := rng.randf_range(1.8, 3.4)
-	_box(pos + Vector3(0, h / 2.0, 0), Vector3(0.45, h, 0.45), green, SurfaceMaterial.Kind.FOLIAGE)
-	for side in [-1, 1]:
-		if rng.randf() < 0.7:
-			var y := rng.randf_range(0.8, h - 0.6)
-			_box(pos + Vector3(side * 0.5, y, 0), Vector3(0.6, 0.35, 0.35), green, SurfaceMaterial.Kind.FOLIAGE)
-			_box(pos + Vector3(side * 0.7, y + 0.45, 0), Vector3(0.32, 0.9, 0.32), green, SurfaceMaterial.Kind.FOLIAGE)
-
-
-## Holztribüne auf der Südseite (z > 0), Blick zur Straße. Legt die Sitzplätze an.
-func _build_tribune() -> void:
-	var wood := Color(0.52, 0.36, 0.22)
+## Sitzplätze auf der Holztribüne im Süden (z > 0), Blick zur Straße; die Bänke dazu baut westernstadt.gd.
+func _place_seats() -> void:
 	for row in 3:
-		var z := 6.5 + row * 1.4
-		var y := 0.45 + row * 0.7
-		_box(Vector3(0, y / 2.0, z), Vector3(13, y, 1.4), wood.darkened(0.15 * row), SurfaceMaterial.Kind.WOOD)
-		_box(Vector3(0, y + 0.05, z + 0.25), Vector3(13, 0.1, 0.6), wood.lightened(0.1), SurfaceMaterial.Kind.WOOD)
 		for i in 5:
-			_seats.append(Vector3(-4.8 + i * 2.4 + (row % 2) * 0.6, y + 0.55, z + 0.2))
-	# Pfosten und Dach mit Wimpeln
-	for x in [-6.4, 6.4]:
-		for z in [5.9, 10.1]:
-			_box(Vector3(x, 2.5, z), Vector3(0.2, 5.0, 0.2), wood.darkened(0.2), SurfaceMaterial.Kind.WOOD)
-	# Querbalken vorn (kein Dach, sonst sieht man von hinten das Duell nicht)
-	_box(Vector3(0, 4.95, 5.9), Vector3(13.0, 0.18, 0.18), wood.darkened(0.2), SurfaceMaterial.Kind.WOOD)
-	for i in 12:
-		var pennant := _box(Vector3(-6.0 + i * 1.1, 4.7, 5.7), Vector3(0.5, 0.5, 0.04),
-				[Color(0.85, 0.2, 0.2), Color(0.95, 0.85, 0.3), Color(0.25, 0.45, 0.8)][i % 3])
-		pennant.rotation.z = PI / 4.0
+			_seats.append(Vector3(-4.8 + i * 2.4 + (row % 2) * 0.6, 0.45 + row * 0.7 + 0.55, 6.5 + row * 1.4 + 0.2))
 
 
 func _add_revolvers(id: int, character: Character) -> void:
@@ -941,13 +856,36 @@ func _show_gun(id: int, drawn: bool) -> void:
 	(g[1] as Node3D).visible = drawn
 
 
+static var _revolver_mesh: Mesh
+
+
 ## Revolver, Lauf entlang -Y (zeigt bei gestrecktem Arm nach vorn).
 func _revolver() -> Node3D:
 	var gun := Node3D.new()
-	var metal := Color(0.2, 0.2, 0.22)
-	_box(Vector3(0, -0.18, 0), Vector3(0.05, 0.3, 0.05), metal, -1, gun)       # Lauf
-	_box(Vector3(0, -0.02, 0), Vector3(0.09, 0.12, 0.09), metal.lightened(0.15), -1, gun) # Trommel
-	_box(Vector3(0, 0.06, 0.09), Vector3(0.06, 0.08, 0.16), Color(0.45, 0.28, 0.15), -1, gun) # Griff
+	if NetworkManager.is_dedicated_server():
+		return gun
+	if _revolver_mesh == null:
+		var poly := LowPoly.new(1)
+		var metal := Color(0.34, 0.35, 0.42)
+		var brass := Color(0.88, 0.66, 0.3)
+		poly.cone(0.024, 0.024, 0.3, Vector3(0, -0.36, 0), metal, 8) # Lauf
+		poly.cone(0.031, 0.031, 0.025, Vector3(0, -0.37, 0), brass, 8) # Mündung
+		poly.block(Vector3(0.014, 0.03, 0.02), Vector3(0, -0.34, -0.03), brass) # Korn
+		poly.cone(0.05, 0.05, 0.11, Vector3(0, -0.075, 0), metal.lightened(0.12), 6) # Trommel
+		for k in 6:
+			var a := TAU * k / 6.0
+			poly.cone(0.013, 0.013, 0.112, Vector3(cos(a) * 0.036, -0.076, sin(a) * 0.036), metal.darkened(0.45), 5)
+		poly.block(Vector3(0.05, 0.1, 0.08), Vector3(0, 0.05, 0.015), metal)
+		poly.block(Vector3(0.018, 0.05, 0.03), Vector3(0, 0.1, -0.035), brass, Vector3(-0.5, 0, 0)) # Hahn
+		poly.block(Vector3(0.012, 0.09, 0.012), Vector3(0, -0.02, 0.085), brass) # Abzugsbügel
+		poly.block(Vector3(0.05, 0.075, 0.15), Vector3(0, 0.07, 0.12), Color(0.5, 0.28, 0.15), Vector3(-0.3, 0, 0)) # Griff
+		poly.block(Vector3(0.056, 0.085, 0.02), Vector3(0, 0.095, 0.195), brass, Vector3(-0.3, 0, 0))
+		var holder := Node3D.new()
+		_revolver_mesh = poly.commit(holder).mesh
+		holder.free()
+	var node := MeshInstance3D.new()
+	node.mesh = _revolver_mesh
+	gun.add_child(node)
 	return gun
 
 
@@ -1020,15 +958,14 @@ func _build_hud() -> void:
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash.color = Color(1, 0.9, 0.6, 0.0)
 	_hud.add_child(_flash)
-	var crosshair := Label.new()
-	crosshair.text = "+"
-	crosshair.add_theme_font_size_override("font_size", 28)
-	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	crosshair.position -= Vector2(8, 20)
-	crosshair.visible = false
-	crosshair.name = "Crosshair"
-	_hud.add_child(crosshair)
+	var kit := HudKit.make(self)
+	_crosshair = Crosshair.new()
+	kit.add(_crosshair, HudKit.CENTER)
+	_crosshair.visible = false
+	_sheet = BracketSheet.new()
+	kit.add(_sheet, HudKit.TOP_RIGHT)
 	_center_label = _label(54)
+	PartyTheme.make_title(_center_label, 50, Color.WHITE)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_center_label.position = Vector2(-600, 90)
 	_center_label.custom_minimum_size = Vector2(1200, 0)
@@ -1043,12 +980,23 @@ func _build_hud() -> void:
 	_hint_label.position = Vector2(-500, -46)
 	_hint_label.custom_minimum_size = Vector2(1000, 0)
 	_hud.add_child(_hint_label)
-	_bracket_label = _label(18)
-	_bracket_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_bracket_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_bracket_label.position = Vector2(-420, 40)
-	_bracket_label.custom_minimum_size = Vector2(400, 0)
-	_hud.add_child(_bracket_label)
+
+
+## Fadenkreuz: offener Ring mit vier Strichen.
+class Crosshair extends HudKit.Widget:
+	func _init() -> void:
+		super()
+		size = Vector2(56, 56)
+
+	func _draw() -> void:
+		var middle := size / 2.0
+		draw_arc(middle, 15.0, 0, TAU, 32, PartyTheme.INK, 5.0, true)
+		draw_arc(middle, 15.0, 0, TAU, 32, Color.WHITE, 2.0, true)
+		for i in 4:
+			var way := Vector2.RIGHT.rotated(PI / 2.0 * i)
+			draw_line(middle + way * 11.0, middle + way * 23.0, PartyTheme.INK, 5.0)
+			draw_line(middle + way * 12.0, middle + way * 22.0, Color.WHITE, 2.0)
+		draw_circle(middle, 2.0, HudKit.RED)
 
 
 func _label(size: int) -> Label:
@@ -1070,20 +1018,6 @@ func _box(pos: Vector3, size: Vector3, color: Color, kind := -1, parent: Node3D 
 	mi.mesh = mesh
 	mi.position = pos
 	mi.material_override = SurfaceMaterial.make(color, kind as SurfaceMaterial.Kind) if kind >= 0 else _flat(color)
-	(parent if parent else self).add_child(mi)
-	return mi
-
-
-func _cylinder(pos: Vector3, radius: float, height: float, color: Color, parent: Node3D = null, top := -1.0) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius if top < 0.0 else top
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 12
-	mi.mesh = mesh
-	mi.position = pos
-	mi.material_override = SurfaceMaterial.make(color, SurfaceMaterial.Kind.WOOD)
 	(parent if parent else self).add_child(mi)
 	return mi
 

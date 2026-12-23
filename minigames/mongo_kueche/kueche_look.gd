@@ -4,6 +4,8 @@ extends RefCounted
 ## angelegt und später nur in ihren Werten geändert.
 
 const R := preload("res://minigames/mongo_kueche/kueche_rules.gd")
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
+const Scenery := preload("res://minigames/mongo_kueche/kuechen_kulisse.gd")
 
 const COLORS := {
 	"tomate": Color(0.9, 0.18, 0.12), "salat": Color(0.35, 0.78, 0.25), "brot": Color(0.86, 0.6, 0.3),
@@ -263,33 +265,27 @@ static func hand_color(item: String) -> Color:
 # --- Stationen ------------------------------------------------------------------------------
 
 ## Baut eine Station (Möbel mit Kollision) unter parent. Liefert den Knoten, auf dem der
-## Gegenstand liegt (Ablage-Punkt).
-static func build_station(parent: Node3D, body: Node3D, station: Dictionary) -> Node3D:
+## Gegenstand liegt (Ablage-Punkt). variant bestimmt die Farbe der Schränke, accent ist die Farbe der Küche.
+static func build_station(parent: Node3D, body: Node3D, station: Dictionary, variant := 2, accent := Color.WHITE) -> Node3D:
 	var pos: Vector3 = station["pos"]
 	var type: int = station["type"]
 	var root := Node3D.new()
 	root.position = pos
 	parent.add_child(root)
-	var wood := mat(Color(0.62, 0.44, 0.28), 0.8)
-	var top := mat(Color(0.88, 0.86, 0.8), 0.5)
+	var poly := LowPoly.new(int(pos.x * 10.0) * 31 + int(pos.z * 10.0))
 	var top_y := 1.0
 	match type:
 		R.Station.CRATE:
-			box(root, Vector3(0, 0.45, 0), Vector3(0.96, 0.9, 0.96), wood)
-			for z in [-0.49, 0.49]:
-				box(root, Vector3(0, 0.45, z), Vector3(0.98, 0.12, 0.02), mat(Color(0.45, 0.3, 0.18)))
-			box(root, Vector3(0, 0.92, 0), Vector3(0.9, 0.04, 0.9), mat(Color(0.5, 0.34, 0.2)))
+			_crate(poly, station["extra"])
 			var icon := make_item(station["extra"] + ":r")
-			icon.position = Vector3(0, 0.94, 0)
-			icon.scale = Vector3.ONE * 1.4
+			icon.position = Vector3(0, 1.12, 0.12)
+			icon.scale = Vector3.ONE * 1.5
 			root.add_child(icon)
 			top_y = 0.94
 		R.Station.STOVE:
-			box(root, Vector3(0, 0.47, 0), Vector3(0.98, 0.94, 0.98), mat(Color(0.25, 0.27, 0.3), 0.4))
-			box(root, Vector3(0, 0.96, 0), Vector3(0.98, 0.04, 0.98), mat(Color(0.08, 0.08, 0.09), 0.3))
+			_stove(poly, accent)
 			var ring := cylinder(root, Vector3(0, 0.985, 0), 0.4, 0.01, glow_mat(HOB_COOKING, 0.0), 20)
 			ring.name = "Hob"
-			box(root, Vector3(0, 0.5, 0.495), Vector3(0.6, 0.35, 0.02), mat(Color(0.1, 0.1, 0.12), 0.2))
 			# Pfanne
 			cylinder(root, Vector3(0, 1.02, 0), 0.28, 0.05, mat(Color(0.15, 0.15, 0.16), 0.35), 16)
 			# Leuchtender Pfannenrand (gleiches Material wie die Platte): grün = fertig, rot = brennt an
@@ -297,34 +293,30 @@ static func build_station(parent: Node3D, body: Node3D, station: Dictionary) -> 
 			box(root, Vector3(0.45, 1.03, 0), Vector3(0.3, 0.03, 0.05), mat(Color(0.15, 0.15, 0.16)))
 			top_y = 1.05
 		R.Station.TRASH:
-			cylinder(root, Vector3(0, 0.42, 0), 0.38, 0.84, mat(Color(0.45, 0.48, 0.5), 0.4), 14)
-			cylinder(root, Vector3(0, 0.86, 0), 0.41, 0.05, mat(Color(0.3, 0.32, 0.34), 0.4), 14)
+			_trash(poly)
 			label(root, Vector3(0, 1.4, 0), "Müll", 44, Color(0.8, 0.8, 0.8))
 			top_y = 0.9
 		R.Station.SERVE:
-			box(root, Vector3(0, 0.45, 0), Vector3(0.98, 0.9, 0.98), mat(Color(0.25, 0.6, 0.35), 0.6))
-			box(root, Vector3(0, 0.93, 0), Vector3(1.0, 0.06, 1.0), glow_mat(Color(0.4, 1.0, 0.5), 0.35))
-			# Klingel
-			cylinder(root, Vector3(0.32, 0.98, -0.3), 0.08, 0.04, mat(Color(0.2, 0.2, 0.2)), 10)
-			var bell := sphere(root, Vector3(0.32, 1.02, -0.3), 0.07, mat(Color(1.0, 0.8, 0.3), 0.2))
-			bell.scale = Vector3(1, 0.7, 1)
+			_serve(poly, root)
 			if pos.x < R.HALF_W - 1.0: # ein Schild über beiden Ausgaben
 				label(root, Vector3(0.5, 1.5, 0), "Ausgabe", 60, Color(0.6, 1.0, 0.65))
 			top_y = 0.96
 		_:
-			box(root, Vector3(0, 0.45, 0), Vector3(0.98, 0.9, 0.98), wood)
-			box(root, Vector3(0, 0.93, 0), Vector3(1.0, 0.06, 1.0), top)
-			box(root, Vector3(0, 0.45, 0.492), Vector3(0.8, 0.6, 0.02), mat(Color(0.55, 0.38, 0.24)))
+			_cabinet(poly, variant, accent)
 			top_y = 0.96
 			if type == R.Station.BOARD:
-				box(root, Vector3(0, 0.975, 0), Vector3(0.7, 0.03, 0.5), mat(Color(0.82, 0.66, 0.42)))
-				box(root, Vector3(0.36, 0.995, -0.2), Vector3(0.25, 0.01, 0.05), mat(Color(0.85, 0.87, 0.9), 0.2))
-				box(root, Vector3(0.36, 0.995, -0.05), Vector3(0.12, 0.02, 0.04), mat(Color(0.2, 0.15, 0.1)))
+				poly.block(Vector3(0.74, 0.03, 0.54), Vector3(0, 0.975, 0), Color(0.9, 0.68, 0.4))
+				for x: float in [-0.3, 0.3]:
+					poly.block(Vector3(0.05, 0.032, 0.54), Vector3(x, 0.975, 0), Color(0.66, 0.42, 0.22))
+				poly.block(Vector3(0.3, 0.012, 0.1), Vector3(0.36, 0.998, -0.2), Color(0.88, 0.92, 0.97))
+				poly.block(Vector3(0.17, 0.035, 0.06), Vector3(0.13, 1.0, -0.22), Color(0.75, 0.2, 0.18))
 				top_y = 0.99
 			elif type == R.Station.PLATES:
-				for i in 4:
-					cylinder(root, Vector3(0, 0.98 + i * 0.03, 0), 0.27, 0.025, mat(COLORS["teller"], 0.3), 16)
-				top_y = 1.1
+				for i in 5:
+					poly.cone(0.2, 0.3, 0.035, Vector3(0, 0.96 + i * 0.03, 0), Color(0.98, 0.98, 1.0) if i % 2 else Color(0.62, 0.78, 0.92), 14)
+				top_y = 1.13
+	if not NetworkManager.is_dedicated_server():
+		poly.commit(root)
 	collider(body, pos + Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 1.0))
 	var slot := Node3D.new()
 	slot.name = "Slot"
@@ -333,11 +325,101 @@ static func build_station(parent: Node3D, body: Node3D, station: Dictionary) -> 
 	return root
 
 
+static func _cabinet(poly: LowPoly, variant: int, accent: Color) -> void:
+	var front: Color = [Color(0.3, 0.5, 0.56), Color(0.76, 0.55, 0.36), Color(0.27, 0.42, 0.44)][variant]
+	var top: Color = [Color(0.86, 0.88, 0.9), Color(0.93, 0.95, 0.97), Color(0.92, 0.84, 0.7)][variant]
+	poly.block(Vector3(0.9, 0.14, 0.88), Vector3(0, 0.07, 0), front.darkened(0.5)) # Sockel
+	poly.block(Vector3(0.99, 0.76, 0.96), Vector3(0, 0.52, 0), front)
+	for z: float in [-0.49, 0.49]:
+		poly.block(Vector3(0.84, 0.18, 0.03), Vector3(0, 0.76, z), front.lightened(0.16))
+		poly.block(Vector3(0.84, 0.42, 0.03), Vector3(0, 0.41, z), front.lightened(0.16))
+		poly.block(Vector3(0.66, 0.26, 0.035), Vector3(0, 0.41, z), front.lightened(0.06))
+		poly.block(Vector3(0.24, 0.045, 0.07), Vector3(0, 0.77, z * 1.02), accent.lerp(Color(0.95, 0.8, 0.45), 0.25))
+	poly.block(Vector3(1.0, 0.06, 1.02), Vector3(0, 0.93, 0), top)
+	poly.block(Vector3(1.0, 0.025, 1.05), Vector3(0, 0.905, 0), top.darkened(0.22))
+
+
+## Holzkiste, randvoll mit einer Zutat; vorn ein Schild in ihrer Farbe.
+static func _crate(poly: LowPoly, what: String) -> void:
+	var rng := poly.rng
+	var wood := Color(0.78, 0.57, 0.36)
+	poly.block(Vector3(0.9, 0.78, 0.9), Vector3(0, 0.4, 0), wood.darkened(0.45))
+	for y in 3:
+		for side: float in [-1.0, 1.0]:
+			poly.block(Vector3(0.98, 0.22, 0.05), Vector3(0, 0.16 + y * 0.28, side * 0.465), wood.lightened(0.05 * y))
+			poly.block(Vector3(0.05, 0.22, 0.98), Vector3(side * 0.465, 0.16 + y * 0.28, 0), wood.darkened(0.05))
+	for x: float in [-0.45, 0.45]:
+		for z: float in [-0.45, 0.45]:
+			poly.block(Vector3(0.09, 0.9, 0.09), Vector3(x, 0.45, z), wood.darkened(0.2))
+	var color: Color = COLORS[what]
+	poly.block(Vector3(0.62, 0.32, 0.03), Vector3(0, 0.46, 0.5), color)
+	poly.block(Vector3(0.5, 0.2, 0.035), Vector3(0, 0.46, 0.5), color.lightened(0.45))
+	for i in 13: # Haufen
+		var spot := Vector3((i % 4 - 1.5) * 0.22 + rng.randf_range(-0.03, 0.03), 0.84 + rng.randf() * 0.05, (i / 4 - 1.0) * 0.27 + rng.randf_range(-0.03, 0.03))
+		if i == 12:
+			spot = Vector3(0, 0.95, -0.2)
+		var tone := color.lightened(rng.randf() * 0.14).darkened(rng.randf() * 0.1)
+		match what:
+			"tomate":
+				poly.rock(Vector3(0.14, 0.13, 0.14), spot, tone, 0.0, 8)
+				poly.cone(0.06, 0.0, 0.04, spot + Vector3(0, 0.12, 0), Color(0.3, 0.6, 0.2), 5)
+			"salat":
+				poly.rock(Vector3(0.17, 0.14, 0.17), spot, tone, 0.35, 8)
+			"brot":
+				poly.rock(Vector3(0.17, 0.12, 0.14), spot, tone, 0.0, 9)
+			"kaese":
+				poly.block(Vector3(0.24, 0.17, 0.2), spot, tone, Vector3(rng.randf_range(-0.2, 0.2), rng.randf() * 3.0, 0))
+			_:
+				poly.cone(0.15, 0.15, 0.08, spot, tone, 9, Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25)))
+
+
+static func _stove(poly: LowPoly, accent: Color) -> void:
+	var steel := Color(0.66, 0.69, 0.75)
+	poly.block(Vector3(0.9, 0.1, 0.9), Vector3(0, 0.05, 0), Color(0.12, 0.12, 0.15))
+	poly.block(Vector3(0.98, 0.84, 0.96), Vector3(0, 0.51, 0), steel)
+	poly.block(Vector3(0.98, 0.05, 1.0), Vector3(0, 0.95, 0), Color(0.13, 0.13, 0.17))
+	poly.block(Vector3(0.8, 0.44, 0.03), Vector3(0, 0.38, 0.49), Color(0.2, 0.2, 0.25))
+	poly.block(Vector3(0.6, 0.26, 0.04), Vector3(0, 0.38, 0.49), Color(1.5, 0.6, 0.18), Vector3.ZERO, true)
+	poly.block(Vector3(0.72, 0.05, 0.08), Vector3(0, 0.65, 0.53), steel.lightened(0.4))
+	for i in 3:
+		poly.cone(0.06, 0.05, 0.05, Vector3(-0.28 + i * 0.28, 0.8, 0.48), accent, 8, Vector3(PI / 2.0, 0, 0))
+	poly.block(Vector3(0.98, 0.12, 0.05), Vector3(0, 1.02, -0.47), steel)
+	for turn in 4: # Rost
+		var a := PI / 2.0 * turn + PI / 4.0
+		poly.block(Vector3(0.2, 0.03, 0.05), Vector3(cos(a) * 0.45, 0.985, sin(a) * 0.45), Color(0.3, 0.3, 0.35), Vector3(0, -a, 0))
+
+
+static func _trash(poly: LowPoly) -> void:
+	var body := Color(0.42, 0.5, 0.55)
+	poly.cone(0.34, 0.41, 0.8, Vector3.ZERO, body, 12)
+	for i in 3:
+		poly.cone(0.375 + i * 0.022, 0.375 + i * 0.022, 0.05, Vector3(0, 0.18 + i * 0.24, 0), body.lightened(0.15), 12)
+	poly.cone(0.45, 0.45, 0.07, Vector3(0, 0.8, 0), body.darkened(0.25), 12)
+	poly.cone(0.33, 0.33, 0.01, Vector3(0, 0.872, 0), Color(0.1, 0.1, 0.13), 12)
+	poly.rock(Vector3(0.14, 0.09, 0.12), Vector3(0.05, 0.86, 0.06), Color(0.55, 0.45, 0.25), 0.3, 6)
+	poly.block(Vector3(0.3, 0.02, 0.12), Vector3(-0.1, 0.89, -0.05), Color(0.95, 0.82, 0.3), Vector3(0, 0.7, 0.2))
+
+
+## Ausgabe: grüne Theke mit leuchtender Ablage, Klingel und Pfeilen nach draußen.
+static func _serve(poly: LowPoly, root: Node3D) -> void:
+	var green := Color(0.26, 0.66, 0.4)
+	poly.block(Vector3(0.92, 0.12, 0.9), Vector3(0, 0.06, 0), green.darkened(0.5))
+	poly.block(Vector3(0.99, 0.8, 0.96), Vector3(0, 0.5, 0), green)
+	for i in 4:
+		poly.block(Vector3(0.12, 0.72, 0.98), Vector3(-0.375 + i * 0.25, 0.5, 0), Color(0.95, 0.97, 0.9))
+	box(root, Vector3(0, 0.93, 0), Vector3(1.0, 0.06, 1.0), glow_mat(Color(0.4, 1.0, 0.5), 0.35))
+	for side: float in [-1.0, 1.0]:
+		poly.block(Vector3(0.34, 0.012, 0.09), Vector3(side * 0.11, 0.967, 0.33), Color.WHITE, Vector3(0, side * 0.75, 0))
+	poly.cone(0.1, 0.1, 0.04, Vector3(0.34, 0.96, -0.32), Color(0.2, 0.2, 0.24), 10)
+	poly.rock(Vector3(0.09, 0.075, 0.09), Vector3(0.34, 1.01, -0.32), Color(1.0, 0.8, 0.3), 0.0, 9)
+	poly.cone(0.02, 0.02, 0.04, Vector3(0.34, 1.08, -0.32), Color(0.2, 0.2, 0.24), 6)
+
+
 # --- Küchen ---------------------------------------------------------------------------------
 
 ## Boden, Wände und Stationen einer Küche. parts: Körper, an denen Stationen hängen
 ## (eine Scholle je Seite oder ein Körper für alles). Liefert die Stations-Knoten.
-static func build_kitchen_body(body: Node3D, side: int, floor_mat: Material, floe: bool) -> void:
+static func build_kitchen_body(body: Node3D, side: int, floor_mat: Material, floe: bool, variant := 2) -> void:
 	var w := R.HALF_W + 0.4
 	var d := R.HALF_D + 0.4
 	var x0 := -w if side <= 0 else 0.0
@@ -347,6 +429,7 @@ static func build_kitchen_body(body: Node3D, side: int, floor_mat: Material, flo
 	var thick := 0.7 if floe else 0.3
 	box(body, Vector3(cx, -thick / 2.0, 0), Vector3(width, thick, d * 2.0), floor_mat)
 	collider(body, Vector3(cx, -thick / 2.0, 0), Vector3(width, thick, d * 2.0))
+	Scenery.floor_pattern(body, side, variant)
 	# Unsichtbare Wände außen (an der Spaltseite offen)
 	var h := 3.5
 	collider(body, Vector3(cx, h / 2.0, -d - 0.15), Vector3(width, h, 0.3))
@@ -367,38 +450,14 @@ static func floor_material(kind: int) -> Material:
 	return mat(Color(0.93, 0.9, 0.82), 0.6)
 
 
-## Laster: Ladefläche mit Rädern, Führerhaus vorne (in Fahrtrichtung -x), Bordwände.
-static func build_truck(parent: Node3D, color: Color) -> void:
-	var paint := mat(color.darkened(0.1), 0.5)
-	var dark := mat(Color(0.12, 0.12, 0.13), 0.8)
-	var w := R.HALF_W + 0.4
-	var d := R.HALF_D + 0.4
-	box(parent, Vector3(0, -0.6, 0), Vector3(w * 2.0 + 0.4, 0.4, d * 2.0 + 0.2), dark)
-	for x in [-5.5, -3.8, 3.8, 5.5]:
-		for z in [-d + 0.4, d - 0.4]:
-			cylinder(parent, Vector3(x, -1.05, z), 0.75, 0.5, dark, 14).rotation.x = PI / 2.0
-	# Bordwände (niedrig, mit Teamfarbe)
-	box(parent, Vector3(0, 0.25, -d - 0.1), Vector3(w * 2.0, 0.5, 0.2), paint)
-	box(parent, Vector3(w + 0.1, 0.25, 0), Vector3(0.2, 0.5, d * 2.0), paint)
-	# Führerhaus
-	var cab := Node3D.new()
-	cab.position = Vector3(-w - 2.0, 0, 0)
-	parent.add_child(cab)
-	box(cab, Vector3(0, 0.6, 0), Vector3(3.4, 3.2, d * 1.6), paint)
-	box(cab, Vector3(-1.72, 1.4, 0), Vector3(0.06, 1.2, d * 1.4), mat(Color(0.5, 0.7, 0.85), 0.1))
-	box(cab, Vector3(-1.75, -0.4, 0), Vector3(0.1, 0.5, d * 1.6), mat(Color(0.75, 0.75, 0.78), 0.3))
-	for z in [-d * 0.6, d * 0.6]:
-		box(cab, Vector3(-1.76, 0.1, z), Vector3(0.05, 0.25, 0.6), glow_mat(Color(1.0, 0.95, 0.7), 1.2))
-		cylinder(cab, Vector3(0.2, -1.05, z), 0.75, 0.5, dark, 14).rotation.x = PI / 2.0
-	label(cab, Vector3(0.0, 2.6, 0), "MONGO-IMBISS", 90, color.lightened(0.4))
-
-
 ## Straße unter dem Laster (Streifen und Pfosten werden zur Fahrt verschoben).
 static func build_road(parent: Node3D) -> Node3D:
 	var scroll := Node3D.new()
 	scroll.name = "Scroll"
 	parent.add_child(scroll)
-	box(parent, Vector3(0, -1.82, 0), Vector3(400, 0.2, 18), mat(Color(0.22, 0.22, 0.24), 0.9))
+	box(parent, Vector3(0, -1.82, 0), Vector3(400, 0.2, 18), mat(Color(0.3, 0.3, 0.34), 0.9))
+	for z in [-8.4, 8.4]:
+		box(parent, Vector3(0, -1.7, z), Vector3(400, 0.02, 0.2), mat(Color(0.95, 0.8, 0.35)))
 	for i in 40:
 		box(scroll, Vector3(-100 + i * 5.0, -1.7, 0), Vector3(2.2, 0.02, 0.25), mat(Color(0.95, 0.95, 0.9)))
 	for i in 20:

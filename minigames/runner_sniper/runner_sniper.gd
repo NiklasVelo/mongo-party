@@ -15,6 +15,8 @@ extends Minigame
 
 const Rules := preload("res://minigames/runner_sniper/rules.gd")
 const Course := preload("res://minigames/runner_sniper/course.gd")
+const Horizon := preload("res://minigames/runner_sniper/horizont.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const BoltAction := preload("res://minigames/shared/bolt_action.gd")
 const Kar98k := preload("res://minigames/shared/kar98k.gd")
 const Kar98kView := preload("res://minigames/shared/kar98k_view.gd")
@@ -90,12 +92,14 @@ var _scope: Control
 ## den Rohbau schaut (nur Optik, siehe _update_glare)
 var _glare: ColorRect
 var _crosshair: Label
-var _status_label: Label
+var _clock_widget: HudKit.Clock
+var _heads: HudKit.Heads
+var _rounds: Cartridges
 var _alert_label: Label
 var _center_label: Label
 var _ammo_label: Label
 var _hint_label: Label
-var _score_label: Label
+var _board: HudKit.Board
 var _feed: VBoxContainer
 var _bar: ProgressBar
 
@@ -126,6 +130,10 @@ var _bot_delay := 0.0
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_course.build(_map_root)
+	if not NetworkManager.is_dedicated_server():
+		var horizon := Horizon.new()
+		_map_root.add_child(horizon)
+		horizon.build(Course.TOWER)
 	SmokeCloud.make_material(true)
 	var positions: Array[Vector3] = []
 	var facings: Array[float] = []
@@ -1453,32 +1461,46 @@ func _build_hud() -> void:
 	_hud.add_child(_glare)
 	_crosshair = _make_label(28, Color.WHITE, Control.PRESET_CENTER, Vector2(-20, -21), 40)
 	_crosshair.text = "+"
-	_status_label = _make_label(24, Color.WHITE, Control.PRESET_CENTER_TOP, Vector2(-300, 12), 600)
-	_alert_label = _make_label(30, Color.WHITE, Control.PRESET_CENTER_TOP, Vector2(-350, 96), 700)
+	var kit := HudKit.make(self)
+	_clock_widget = HudKit.Clock.new()
+	kit.add(_clock_widget, HudKit.TOP)
+	_board = HudKit.Board.new()
+	_board.title = "Punkte"
+	_board.width = 236.0
+	kit.add(_board, HudKit.TOP_RIGHT)
+	_heads = HudKit.Heads.new()
+	_heads.head = 30.0
+	_heads.max_width = 420.0
+	kit.add(_heads, HudKit.TOP_LEFT)
+	_rounds = Cartridges.new()
+	kit.add(_rounds, HudKit.BOTTOM_RIGHT)
+	_alert_label = _make_label(30, Color.WHITE, Control.PRESET_CENTER_TOP, Vector2(-350, 100), 700)
+	PartyTheme.make_title(_alert_label, 28)
 	_center_label = _make_label(40, Color(1, 0.85, 0.35), Control.PRESET_CENTER, Vector2(-450, -170), 900)
+	PartyTheme.make_title(_center_label, 40)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ammo_label = _make_label(30, Color.WHITE, Control.PRESET_BOTTOM_RIGHT, Vector2(-340, -70), 320)
+	_ammo_label = _make_label(22, Color.WHITE, Control.PRESET_BOTTOM_RIGHT, Vector2(-340, -122), 320)
 	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9), Control.PRESET_CENTER_BOTTOM, Vector2(-450, -40), 900)
-	_score_label = _make_label(20, Color(1, 0.92, 0.7), Control.PRESET_TOP_RIGHT, Vector2(-316, 12), 300)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# Balken: Laser-Reserve, Dash oder Rauch
 	_bar = ProgressBar.new()
 	_bar.show_percentage = false
 	_bar.max_value = 1.0
 	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_bar.position = Vector2(-110, -62)
-	_bar.custom_minimum_size = Vector2(220, 12)
+	_bar.custom_minimum_size = Vector2(220, 16)
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for entry: Array in [["fill", Color(0.35, 0.8, 1.0)], ["background", Color(0, 0, 0, 0.5)]]:
 		var style := StyleBoxFlat.new()
 		style.bg_color = entry[1]
-		style.set_corner_radius_all(5)
+		style.set_corner_radius_all(6)
+		style.border_color = PartyTheme.INK
+		style.set_border_width_all(2)
 		_bar.add_theme_stylebox_override(entry[0], style)
 	_hud.add_child(_bar)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 48)
+	_feed.position = Vector2(16, 70)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 	_update_scores()
@@ -1502,9 +1524,10 @@ func _update_glare() -> void:
 func _update_hud() -> void:
 	_update_glare()
 	var gun := _own_gun()
-	var running := _runners.filter(func(id: int) -> bool: return _alive.has(id)).size()
-	_status_label.text = "Durchgang %d / %d   ·   %d s   ·   %d Runner übrig" % [
-			maxi(1, _round), Rules.ROUNDS, ceili(_time_left), running]
+	_clock_widget.set_caption("Durchgang %d / %d" % [maxi(1, _round), Rules.ROUNDS])
+	_clock_widget.set_time(_time_left)
+	_heads.show_players(self, _points.keys().filter(func(id: int) -> bool: return not _alive.has(id)))
+	_rounds.visible = _state == State.FIGHT and not gun.is_empty()
 	_scope.visible = _viewmodel.scoped_view() and not gun.is_empty()
 	_scope.offset = _viewmodel.scope_offset(_scope.size.y)
 	_crosshair.visible = not _viewmodel.scoped_view() and not gun.is_empty() and _state == State.FIGHT
@@ -1537,12 +1560,12 @@ func _update_hud() -> void:
 
 
 func _hud_gun(gun: Dictionary) -> void:
-	var bullets := "▮".repeat(gun["ammo"]) + "▯".repeat(BoltAction.MAG_SIZE - gun["ammo"])
-	_ammo_label.text = "Lädt nach …  " + bullets if gun["reload"] > 0.0 else bullets
+	_rounds.set_count(gun["ammo"], BoltAction.MAG_SIZE)
+	_ammo_label.text = "Lädt nach …" if gun["reload"] > 0.0 else ""
 	_bar.visible = true
 	_bar.value = 1.0 - gun["heat"] / Rules.AIM_MAX
 	if gun["vest"]:
-		_ammo_label.text = "Weste heil  ·  " + _ammo_label.text
+		_ammo_label.text = "Weste heil" + ("  ·  " + _ammo_label.text if _ammo_label.text != "" else "")
 	if gun["locked"]:
 		_hint_label.text = "Laser überhitzt – kurz warten"
 	elif gun["reload"] > 0.0 and (gun["bolt"] as BoltAction).mag > 0:
@@ -1577,14 +1600,19 @@ func _alert(text: String, color: Color) -> void:
 
 
 func _update_scores() -> void:
-	if _score_label == null:
+	if _board == null:
 		return
-	var ids := _points.keys()
-	ids.sort_custom(func(a: int, b: int) -> bool: return int(_points[a]) > int(_points[b]))
-	var lines: Array[String] = ["Punkte"]
-	for id: int in ids:
-		lines.append("%s%s  %d" % ["Sniper: " if _snipers.has(id) else "", get_player_name(id), int(_points[id])])
-	_score_label.text = "\n".join(lines)
+	var extra := {}
+	for id: int in _points:
+		if _snipers.has(id): # Fadenkreuz hinter dem Namen: Sniper in diesem Durchgang
+			extra[id] = { "marks": [[_draw_sniper_mark, Color(1.0, 0.45, 0.35)]] }
+	_board.show_scores(self, _points, true, extra)
+
+
+static func _draw_sniper_mark(node: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	node.draw_arc(at, radius * 0.75, 0, TAU, 16, color, 2.0)
+	node.draw_line(at - Vector2(radius, 0), at + Vector2(radius, 0), color, 1.5)
+	node.draw_line(at - Vector2(0, radius), at + Vector2(0, radius), color, 1.5)
 
 
 func _add_feed(text: String) -> void:
@@ -1616,3 +1644,33 @@ func _styled_label(font_size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Magazin unten rechts: eine Patrone je Schuss, verschossene nur als Umriss.
+class Cartridges extends HudKit.Widget:
+	var _left := 0
+	var _total := 5
+
+	func _init() -> void:
+		super()
+		size = Vector2(176, 62)
+
+	func set_count(left: int, total: int) -> void:
+		if left != _left or total != _total:
+			_left = left
+			_total = total
+			touch()
+
+	func _draw() -> void:
+		draw_style_box(HudKit.Draw.panel(), Rect2(Vector2.ZERO, size))
+		for i in _total:
+			var at := Vector2(20 + i * 31, 50)
+			var full := i < _left
+			var tip := PackedVector2Array([at + Vector2(-5, -28), at + Vector2(0, -41), at + Vector2(5, -28)])
+			if full:
+				draw_rect(Rect2(at + Vector2(-7, -27), Vector2(14, 27)), Color(0.95, 0.74, 0.3))
+				draw_rect(Rect2(at + Vector2(-7, -27), Vector2(4, 27)), Color(1.0, 0.9, 0.6))
+				draw_colored_polygon(tip, Color(0.86, 0.5, 0.32))
+			draw_rect(Rect2(at + Vector2(-7, -27), Vector2(14, 27)), Color(1, 1, 1, 0.8 if full else 0.3), false, 1.5)
+			tip.append(tip[0])
+			draw_polyline(tip, Color(1, 1, 1, 0.8 if full else 0.3), 1.5)

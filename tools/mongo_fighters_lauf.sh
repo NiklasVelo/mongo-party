@@ -67,6 +67,9 @@ check("jeder Rechner zählt am Ende", all(len(c) == 1 for c in counts.values()))
 check(f"Treffer, Blocks, Geschosse, K.o. und Zeit überall gleich ({counts['server'][0][1:] if counts['server'] else '-'})",
       len({tuple(c[0]) for c in counts.values() if c}) == 1)
 check("es wird getroffen", bool(counts["server"]) and int(counts["server"][0][1]) > 0)
+if bots_count >= 3: # ab der zweiten Runde sitzt jemand auf der Bank
+    tips = lines("server", "TIPPS")
+    check(f"die Bank tippt ({tips[0][1] if tips else '-'})", bool(tips) and int(tips[0][1]) > 0)
 ends = {n: lines(n, "ENDE") for n in everyone}
 check("überall derselbe Turniersieger", len({tuple(e[0]) for e in ends.values() if e}) == 1 and all(ends.values()))
 # Platzierung: Sieger vorn, dann nach Runde des Ausscheidens

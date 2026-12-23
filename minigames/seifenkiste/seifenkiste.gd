@@ -7,6 +7,8 @@ extends Minigame
 ## Fahren ist client-autoritativ (wie im Kartrennen): jeder rechnet seine Kiste selbst und
 ## schickt 20-mal pro Sekunde den Zustand. Der Server bestimmt Fortschritt und Zieleinlauf.
 
+const Scenery := preload("res://minigames/seifenkiste/renn_kulisse.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Track := preload("res://minigames/seifenkiste/track.gd")
 const Soapbox := preload("res://minigames/seifenkiste/soapbox.gd")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -91,12 +93,13 @@ var _camera: Camera3D
 var _cam_pos := Vector3.ZERO
 var _fov_kick := 0.0
 var _hud: CanvasLayer
+var _scenery: Scenery
 var _status_label: Label
 var _place_label: Label
 var _speed_label: Label
 var _center_label: Label
 var _hint_label: Label
-var _board: RichTextLabel
+var _board: HudKit.Board
 var _push_bar: ProgressBar
 var _profile: Control
 var _message_time := 0.0
@@ -114,6 +117,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		layout = clampi(CmdLine.get_value("course").to_int(), 0, Track.LAYOUTS.size() - 1)
 	_track = Track.new(layout)
 	_track.build(_world)
+	if not NetworkManager.is_dedicated_server():
+		_scenery = Scenery.new()
+		_world.add_child(_scenery)
+		_scenery.build(_track)
 	_apply_theme()
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	_bot_offset = randf_range(-2.0, 2.0)
@@ -122,7 +129,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		var box: Node3D = Soapbox.new()
 		box.name = "Box_%d" % id
 		_world.add_child(box)
-		box.build(id, NetworkManager.get_player_color(id))
+		box.build(id, NetworkManager.get_player_color(id), i)
 		var spot := _grid_spot(i, p_players.size())
 		box.position = spot[0]
 		box.rotation.y = spot[1]
@@ -644,6 +651,8 @@ func _on_finished(id: int, place: int, time: float) -> void:
 		_finish_order.append(id)
 	if _boxes.has(id):
 		_boxes[id].character.anim = "cheer"
+	if _scenery:
+		_scenery.cheer()
 	if id == local_id():
 		_finished_local = true
 		Sfx.play("ziel", -10.0, 0.0, self)
@@ -746,7 +755,8 @@ func _place_of(id: int) -> int:
 
 
 func _fmt_time(t: float) -> String:
-	return "%d:%04.1f" % [int(t) / 60, fmod(t, 60.0)]
+	var tenths := roundi(t * 10.0) # erst runden, sonst steht da „0:60.0“
+	return "%d:%04.1f" % [tenths / 600, (tenths % 600) / 10.0]
 
 
 func _show_message(text: String, seconds: float) -> void:
@@ -762,7 +772,7 @@ func _update_hud(delta: float) -> void:
 	var own := _boxes.has(local_id())
 	var left := maxf(0.0, TIME_LIMIT - _time)
 	var extra := "  ·  Ziel schließt bald" if not _finish_order.is_empty() and not _done else ""
-	_status_label.text = "Seifenkistenrennen  ·  %s%s" % [_fmt_time(_time), extra]
+	_status_label.text = "%s  ·  %s%s" % [_track.layout_name, _fmt_time(_time), extra]
 	if left < 15.0 and _running:
 		_status_label.text += "  ·  noch %d s" % ceili(left)
 	_place_label.text = ("%d." % _place_of(local_id())) if own else ""
@@ -778,35 +788,43 @@ func _update_hud(delta: float) -> void:
 		_hint_label.text = ""
 	var ids: Array = _boxes.keys()
 	ids.sort_custom(func(a: int, b: int) -> bool: return _place_of(a) < _place_of(b))
-	var lines: Array[String] = []
+	var rows: Array = []
 	for id: int in ids:
-		var color := NetworkManager.get_player_color(id).lightened(0.25).to_html(false)
-		var mark := "▶ " if id == local_id() else ""
-		var tail := ("  " + _fmt_time(_finish_times[id])) if _finish_times.has(id) else ""
-		lines.append("[color=#%s]%s%d. %s%s[/color]" % [color, mark, _place_of(id), get_player_name(id), tail])
-	_board.text = "[right]%s[/right]" % "\n".join(lines)
+		rows.append({ "id": id, "name": get_player_name(id), "color": NetworkManager.get_player_color(id), "place": _place_of(id),
+				"own": id == local_id(), "value": _fmt_time(_finish_times[id]) if _finish_times.has(id) else "" })
+	_board.set_rows(rows)
+	_speed_label.visible = _speed_label.text != ""
 	_profile.queue_redraw()
 
 
 func _build_hud() -> void:
 	_hud = CanvasLayer.new()
 	add_child(_hud)
-	_status_label = _label(26, Color.WHITE)
+	var plate := PartyTheme.box(Color(PartyTheme.NIGHT, 0.88), PartyTheme.VIOLET, 2, 12, 16.0, 5.0)
+	_status_label = _label(22, Color.WHITE)
+	_status_label.add_theme_stylebox_override("normal", plate)
 	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-400, 16)
-	_status_label.custom_minimum_size = Vector2(800, 0)
+	_status_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_status_label.offset_top = 14.0
 	_hud.add_child(_status_label)
 	_place_label = _label(72, Color(1, 0.85, 0.3))
-	_place_label.position = Vector2(28, 50)
+	PartyTheme.make_title(_place_label, 84)
+	_place_label.position = Vector2(28, 14)
 	_place_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hud.add_child(_place_label)
 	_speed_label = _label(30, Color.WHITE)
+	PartyTheme.make_title(_speed_label, 30, Color.WHITE)
+	_speed_label.add_theme_stylebox_override("normal", plate)
 	_speed_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_speed_label.position = Vector2(-360, -70)
-	_speed_label.custom_minimum_size = Vector2(330, 0)
+	_speed_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_speed_label.offset_left = -20.0
+	_speed_label.offset_right = -20.0
+	_speed_label.offset_top = -72.0
+	_speed_label.offset_bottom = -20.0
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hud.add_child(_speed_label)
 	_center_label = _label(54, Color(1, 0.9, 0.4))
+	PartyTheme.make_title(_center_label, 52)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-500, -170)
 	_center_label.custom_minimum_size = Vector2(1000, 0)
@@ -832,18 +850,10 @@ func _build_hud() -> void:
 	_push_bar.add_theme_stylebox_override("fill", fill)
 	_push_bar.add_theme_stylebox_override("background", back)
 	_hud.add_child(_push_bar)
-	_board = RichTextLabel.new()
-	_board.bbcode_enabled = true
-	_board.fit_content = true
-	_board.scroll_active = false
-	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_board.add_theme_font_size_override("normal_font_size", 20)
-	_board.add_theme_constant_override("outline_size", 6)
-	_board.add_theme_color_override("font_outline_color", Color.BLACK)
-	_board.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_board.position = Vector2(-330, 16)
-	_board.custom_minimum_size = Vector2(310, 0)
-	_hud.add_child(_board)
+	_board = HudKit.Board.new()
+	_board.title = "Rennen"
+	_board.width = 250.0
+	HudKit.make(self).add(_board, HudKit.TOP_RIGHT)
 	# Höhenprofil der Strecke mit allen Kisten (unten links)
 	_profile = Control.new()
 	_profile.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -862,6 +872,7 @@ func _draw_profile() -> void:
 		bottom = minf(bottom, h)
 	var to_screen := func(s: float, h: float) -> Vector2:
 		return Vector2(s / _track.length * 300.0, (top - h) / maxf(top - bottom, 1.0) * 90.0 + 5.0)
+	_profile.draw_style_box(HudKit.Draw.panel(), Rect2(-10, -12, 322, 122))
 	var pts := PackedVector2Array()
 	for i in range(0, n, 4):
 		pts.append(to_screen.call(_track.cum[i], _track.heights[i]))

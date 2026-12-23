@@ -162,6 +162,11 @@ func show_answering(prompt: String, number: int, total: int, short: bool, focus 
 		_field.edit() # Fokus allein reicht zum Tippen nicht
 
 
+## Was gerade im Feld steht, noch ohne Enter.
+func draft() -> String:
+	return _field.text if _field.visible and _field.editable else ""
+
+
 func stop_answering() -> void:
 	_field.editable = false
 	_field.release_focus()

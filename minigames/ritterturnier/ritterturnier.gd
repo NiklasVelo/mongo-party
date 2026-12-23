@@ -27,6 +27,7 @@ const ServerClock := preload("res://minigames/shared/server_clock.gd")
 const Rules := preload("ritter_rules.gd")
 const Scenery := preload("res://minigames/ritterturnier/burgfest.gd")
 const RitterHud := preload("res://minigames/ritterturnier/ritter_hud.gd")
+const BracketSheet := preload("res://minigames/shared/turnier_blatt.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 
@@ -34,6 +35,7 @@ const INTRO_TIME := 3.0 # Ansage vor dem ersten Ritt eines Duells
 const PASS_INTRO_TIME := 1.6 # vor jedem weiteren Ritt
 const PASS_RESULT_TIME := 2.2 # Ergebnis eines Ritts
 const RESULT_TIME := 3.0 # Ergebnis eines Duells
+const HIT_SHOW := 1.2 # so lange steht im entscheidenden Ritt, was getroffen hat, erst dann der Sieger
 const CROWD := 9 # ab so vielen Spielern geht es schneller
 const CROWD_INTRO_TIME := 2.0
 const CROWD_RESULT_TIME := 2.5
@@ -70,6 +72,7 @@ var _next_round: Array[int] = []
 var _tour_round := 0
 var _score: Dictionary = {} # Peer-ID -> erreichte Turnierrunde
 var _byes: Dictionary = {} # Peer-ID -> Freilose in diesem Minispiel
+var _bye_note := "" # Freilos, das noch keiner gelesen hat
 var _locks: Dictionary = {} # Index im Duell -> Zeigerwert
 var _misses := [0.0, 0.0]
 var _newcomers: Dictionary = {} # Peer-ID -> true: kennt das Turnier noch nicht
@@ -93,11 +96,14 @@ var _practice_time := 0.0 # Zeit des pendelnden Zeigers im Probe-Ritt
 var _practice_phase := 0.0
 var _practice_shown := 0.0 # > 0: Ergebnis des letzten Probe-Stoßes wird gezeigt
 
+var _hit_age := HIT_SHOW # Zeit seit dem letzten Zusammenstoß
+var _late_result: Array = [] # [Sieger, Verlierer, Text]: Duell entschieden, der Treffer ist noch zu lesen
+
 var _hud: CanvasLayer
 var _center_label: Label
 var _sub_label: Label
 var _hint_label: Label
-var _sheet: RitterHud.Sheet
+var _sheet: BracketSheet
 var _score_board: RitterHud.Score
 var _meter: RitterHud.Meter
 var _scenery: Scenery
@@ -186,6 +192,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_tournament()
+	finish_now()
 
 
 func _process(delta: float) -> void:
@@ -198,6 +205,9 @@ func _process(delta: float) -> void:
 	_now = _server_time()
 	if is_server():
 		_server_tick(delta)
+	_hit_age += delta
+	if not _late_result.is_empty() and _hit_age >= HIT_SHOW:
+		_show_result(_late_result[0], _late_result[1], _late_result[2])
 	_ride_tick()
 	if _camera:
 		_local_tick(delta)
@@ -251,8 +261,7 @@ func _next_duel() -> void:
 			_byes[lucky] = int(_byes.get(lucky, 0)) + 1
 			_score[lucky] = _tour_round
 			_pair_index += 1
-			rpc_clients(&"_rpc_message", "%s hat ein Freilos." % get_player_name(lucky))
-			_on_message("%s hat ein Freilos." % get_player_name(lucky))
+			_bye_note = "%s hat ein Freilos." % get_player_name(lucky) # steht in der Ansage des nächsten Duells
 			continue
 		_pair_index += 1
 		_duel.assign([_bracket[a_index], _bracket[a_index + 1]])
@@ -276,7 +285,8 @@ func _start_pass(note: String) -> void:
 		wait = CROWD_INTRO_TIME if _is_crowd() else INTRO_TIME
 	var data := { "a": _duel[0], "b": _duel[1], "pass": _pass, "start": _server_time() + wait,
 			"phases": [randf(), randf()], "rate": Rules.rate(_pass), "zone": Rules.zone_scale(_tour_round, _pass), "totals": _totals.duplicate(),
-			"note": note, "round": _tour_round, "bracket": _bracket_text() }
+			"note": note, "round": _tour_round, "bracket": _bracket_text(), "bye": _bye_note }
+	_bye_note = ""
 	_on_pass(data)
 	rpc_clients(&"_rpc_pass", data)
 
@@ -356,7 +366,7 @@ func _finish_tournament() -> void:
 	NetworkManager.log_info("Ritterturnier: %s" % text)
 	_on_game_over(text, champion)
 	rpc_clients(&"_rpc_game_over", text, champion)
-	finish(make_ranking(_score))
+	finish_after(make_ranking(_score))
 
 
 func _bracket_text() -> String:
@@ -415,11 +425,6 @@ func _rpc_result(winner: int, loser: int, text: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_message(text: String) -> void:
-	_on_message(text)
-
-
-@rpc("authority", "call_remote", "reliable")
 func _rpc_player_left(id: int) -> void:
 	_on_player_left(id)
 
@@ -431,6 +436,8 @@ func _rpc_game_over(text: String, champion: int) -> void:
 
 func _on_pass(data: Dictionary) -> void:
 	_state = State.INTRO
+	_late_result = []
+	_hit_age = HIT_SHOW
 	var a: int = data["a"]
 	var b: int = data["b"]
 	_duel.assign([a, b])
@@ -485,6 +492,8 @@ func _on_pass(data: Dictionary) -> void:
 		_sub_label.text = "Runde %d" % data["round"]
 	else:
 		_sub_label.text = "Ritt %d von %d" % [_pass + 1, Rules.PASSES]
+	if data["bye"] != "":
+		_sub_label.text += "\n" + data["bye"]
 	_sheet.set_sheet(data["bracket"], get_player_name(a), get_player_name(b))
 	_update_score()
 	_meter.visible = me >= 0
@@ -550,6 +559,7 @@ func _on_locked(id: int) -> void:
 
 func _on_impact(data: Dictionary) -> void:
 	_state = State.PASS_RESULT
+	_hit_age = 0.0
 	_totals = data["totals"]
 	var pts: Array = data["points"]
 	var values: Array = data["values"]
@@ -583,8 +593,16 @@ func _on_impact(data: Dictionary) -> void:
 		Sfx.play_at("kart_crash", Vector3(0, 1.5, 0), -4.0, 40.0)
 
 
+## Duell entschieden. Kam der Treffer gerade erst, zeigt _process() den Sieger, wenn der zu lesen war.
 func _on_result(winner: int, loser: int, text: String) -> void:
 	_state = State.RESULT
+	_late_result = [winner, loser, text]
+	if _hit_age >= HIT_SHOW:
+		_show_result(winner, loser, text)
+
+
+func _show_result(winner: int, loser: int, text: String) -> void:
+	_late_result = []
 	var w: Character = _characters.get(winner)
 	if w:
 		w.anim = "cheer"
@@ -605,11 +623,6 @@ func _on_result(winner: int, loser: int, text: String) -> void:
 		_help.explain_once("raus", "Ausgeschieden. Von der Tribüne siehst du, wie die anderen es machen.")
 
 
-func _on_message(text: String) -> void:
-	if _sub_label:
-		_sub_label.text = text
-
-
 func _on_player_left(id: int) -> void:
 	var c: Character = _characters.get(id)
 	if c:
@@ -620,6 +633,7 @@ func _on_player_left(id: int) -> void:
 
 func _on_game_over(text: String, champion: int) -> void:
 	_state = State.DONE
+	_late_result = []
 	_fallen = -1
 	for horse in _horses:
 		horse.visible = false
@@ -969,7 +983,7 @@ func _build_hud() -> void:
 	_hint_label.position = Vector2(-600, -46)
 	_hint_label.custom_minimum_size = Vector2(1200, 0)
 	_hud.add_child(_hint_label)
-	_sheet = RitterHud.Sheet.new()
+	_sheet = BracketSheet.new()
 	kit.add(_sheet, HudKit.TOP_LEFT)
 	_score_board = RitterHud.Score.new()
 	kit.add(_score_board, HudKit.TOP, Vector2(0, -6))

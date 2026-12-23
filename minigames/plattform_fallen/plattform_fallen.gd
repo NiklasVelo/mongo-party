@@ -100,6 +100,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_scenery.build(_grid_size * TILE_SPACING / 2.0)
 	PartyTheme.make_title(_status_label, 26, Color.WHITE)
 	PartyTheme.make_title(_center_label, 56)
+	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # mehrere Sieger mit langen Namen
 	_alive = p_players.duplicate()
 
 	var positions := _spawn_positions(p_players.size())
@@ -136,8 +137,9 @@ func start() -> void:
 
 
 func on_player_left(id: int) -> void:
-	if _alive.has(id):
+	if _alive.has(id) and not _game_over:
 		_eliminate([id])
+	_alive.erase(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_avatars.remove(id)
 
@@ -146,6 +148,7 @@ func force_finish() -> void:
 	if _running and not _between and not _game_over:
 		_add_round_points() # mitten im Durchgang abgebrochen
 	_end_game()
+	finish_now()
 
 
 func _physics_process(delta: float) -> void:
@@ -315,9 +318,9 @@ func _end_game() -> void:
 			for id: int in team:
 				best = maxf(best, score[id])
 			team_scores.append(best)
-		finish(make_team_ranking(team_scores))
+		finish_after(make_team_ranking(team_scores))
 	else:
-		finish(make_ranking(score))
+		finish_after(make_ranking(score))
 
 
 # --- Ereignisse (Server ruft sie direkt auf, Clients per RPC) ------------------------

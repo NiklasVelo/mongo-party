@@ -18,9 +18,10 @@
 		"6": "bienenbart", "7": "muskelshirt_orange", "8": "wollmuetze_blau", "9": "drei_d_brille", "10": "schnorchel",
 		"11": "pullover_weinrot", "12": "teto_bohrer", "13": 100, "14": "anzug_blau", "15": "tshirt_lila",
 		"16": "wollmuetze_gruen", "17": "zuckerwattebart", "18": "irokese", "19": 125, "20": "auto_haifisch",
-		"21": 125, "22": "wikingerbart", "23": "muskelshirt_mint", "24": "vokuhila", "25": 150,
+		"21": "jonglieren", "22": "wikingerbart", "23": "muskelshirt_mint", "24": "vokuhila", "25": 150,
 		"26": "wollmuetze_gelb", "27": 150, "28": "grinsemaske", "29": "zauberhut", "30": "anzug_schwarz",
 		"31": "pullover_senf", "32": "generalsmuetze", "33": 175, "34": "ufo", "35": "auto_porsche_gt3rs",
 		"36": 200, "37": "wikingerhelm", "38": 200, "39": 250, "40": "flieger_papierflieger"
-	}
+	},
+	"extra_coins": { "21": 125 }
 }

@@ -1,9 +1,14 @@
 extends CanvasLayer
 ## Kleine Anzeige oben in der Mitte: „Du schaust zu: <Name>“. Minispiele rufen
 ## Minigame.show_spectating(id) in jedem Frame auf, in dem sie jemandem folgen; ohne
-## Auffrischung blendet sich die Anzeige nach kurzer Zeit selbst aus.
+## Auffrischung blendet sich die Anzeige nach kurzer Zeit selbst aus. Stehen oben in der Mitte schon Uhr oder
+## Spielerköpfe aus dem HudKit, rückt sie darunter.
+
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const TOP_Y := 62.0
 
 var _label: Label
+var _panel: PanelContainer
 var _until := 0
 
 
@@ -12,7 +17,8 @@ func _ready() -> void:
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.position.y = 62
+	panel.position.y = TOP_Y
+	_panel = panel
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(PartyTheme.NIGHT, 0.75)
@@ -37,8 +43,14 @@ func show_name(text: String, color: Color) -> void:
 	_label.add_theme_color_override("font_color", color)
 	_until = Time.get_ticks_msec() + 250
 	visible = true
+	_panel.position.y = _free_y()
 
 
 func _process(_delta: float) -> void:
 	if visible and Time.get_ticks_msec() > _until:
 		visible = false
+
+
+func _free_y() -> float:
+	var kit := get_parent().get_node_or_null(^"HudKit") as HudKit.Layer
+	return maxf(TOP_Y, kit.top_edge() + 6.0) if kit and kit.visible else TOP_Y

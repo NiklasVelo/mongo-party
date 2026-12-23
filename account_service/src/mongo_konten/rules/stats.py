@@ -18,8 +18,8 @@ from .catalog import SLOTS, Cosmetic
 VERSION = 4
 LEGACY_EMOTES = ("haufen", "helikopter", "jubeln", "kopfstand", "lachen", "pissen", "rauchen", "salto",
                  "six_seven", "tanzen", "umfallen", "weinen", "winken", "wurm")
-REVOKED_EMOTES = ("bengalo", "demon_shot", "haufen", "helikopter", "kopfstand", "pissen", "rauchen", "salto",
-                  "six_seven", "umfallen", "weinen", "wurm")
+REVOKED_EMOTES = ("bengalo", "demon_shot", "haufen", "helikopter", "jonglieren", "kopfstand", "pissen", "rauchen",
+                  "salto", "six_seven", "umfallen", "weinen", "wurm")
 FORMER_WIN_EMOTES = {"kopfstand": 5}
 # Plätze im Emote-Rad (zwei Seiten zu je acht); [] = von selbst belegt (alle freigeschalteten nach order)
 WHEEL_SLOTS = 16

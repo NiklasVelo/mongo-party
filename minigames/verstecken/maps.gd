@@ -14,6 +14,7 @@ extends RefCounted
 ## als Objekte, in die man sich auch verwandeln kann (props.gd, add_extra).
 
 const Props := preload("res://minigames/verstecken/props.gd")
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
 
 const IDS: Array[String] = ["hof", "wald", "stadt"]
 const NAMES: Array[String] = ["Bauernhof", "Wald", "Stadt"]
@@ -129,7 +130,12 @@ func _build_farm() -> Array[Vector3]:
 func _silo(center: Vector3) -> void:
 	big("Silo", center, [
 		["cyl", Vector3(2.3, 9.0, 0), Vector3(0, 4.5, 0), Color(0.75, 0.75, 0.78), SurfaceMaterial.Kind.PLASTER],
-		["cone", Vector3(2.5, 1.6, 0.2), Vector3(0, 9.8, 0), Color(0.45, 0.48, 0.52)],
+		["cone", Vector3(2.5, 1.6, 0.2), Vector3(0, 9.8, 0), Color(0.72, 0.28, 0.24)],
+		["cyl", Vector3(2.36, 0.2, 0), Vector3(0, 0.6, 0), Color(0.5, 0.52, 0.56)],
+		["cyl", Vector3(2.36, 0.2, 0), Vector3(0, 3.0, 0), Color(0.5, 0.52, 0.56)],
+		["cyl", Vector3(2.36, 0.2, 0), Vector3(0, 5.6, 0), Color(0.5, 0.52, 0.56)],
+		["cyl", Vector3(2.36, 0.2, 0), Vector3(0, 8.2, 0), Color(0.5, 0.52, 0.56)],
+		["box", Vector3(0.5, 8.6, 0.1), Vector3(0, 4.4, 2.34), Color(0.4, 0.42, 0.46)],
 	], [[Vector3(0, 4.5, 0), Vector3(4.6, 9.0, 4.6)]])
 
 
@@ -316,6 +322,24 @@ func _house(center: Vector3, size: Vector3, wall: Color, label: String) -> void:
 		["box", Vector3(size.x + 0.3, 0.3, size.z + 0.3), Vector3(0, size.y + 0.15, 0), wall.darkened(0.35)],
 	]
 	var glass := Color(0.5, 0.68, 0.82)
+	var trim := Color(0.95, 0.92, 0.85)
+	# Sockel, Gesimse je Stockwerk, Ecksteine und Dachaufbau (nur Bild, höchstens 0,15 m vor der Wand)
+	parts.append(["box", Vector3(size.x + 0.16, 0.5, size.z + 0.16), Vector3(0, 0.25, 0), wall.darkened(0.45), SurfaceMaterial.Kind.STONE])
+	for level in range(1, int(size.y / 3.0)):
+		parts.append(["box", Vector3(size.x + 0.14, 0.14, size.z + 0.14), Vector3(0, level * 3.0 + 0.3, 0), trim])
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			parts.append(["box", Vector3(0.36, size.y, 0.36), Vector3(x * (size.x / 2.0 - 0.13), size.y / 2.0, z * (size.z / 2.0 - 0.13)), wall.lightened(0.25)])
+	parts.append(["box", Vector3(1.4, 0.9, 1.2), Vector3(size.x * 0.22, size.y + 0.7, -size.z * 0.2), Color(0.7, 0.71, 0.74)])
+	parts.append(["box", Vector3(0.08, 2.2, 0.08), Vector3(-size.x * 0.3, size.y + 1.3, 0), Color(0.3, 0.3, 0.33)])
+	parts.append(["box", Vector3(0.9, 0.06, 0.06), Vector3(-size.x * 0.3, size.y + 2.1, 0), Color(0.3, 0.3, 0.33)])
+	if label in ["Kiosk", "Wohnblock", "Stadthaus"]: # Vordach über der Tür, 2,6 m hoch
+		for k in 5:
+			parts.append(["box", Vector3(0.44, 0.12, 0.8), Vector3((k - 2) * 0.44, 2.62, size.z / 2.0 + 0.4), Color(0.85, 0.32, 0.28) if k % 2 == 0 else trim])
+	for level in int(size.y / 3.0): # Seitenfenster
+		for side: float in [-1.0, 1.0]:
+			for z: float in [-size.z * 0.24, size.z * 0.24]:
+				_window(parts, Vector3(side * (size.x / 2.0 + 0.02), 1.7 + level * 3.0, z), true)
 	for side: float in [-1.0, 1.0]:
 		var z := side * (size.z / 2.0 + 0.02)
 		if side > 0.0:
@@ -327,8 +351,18 @@ func _house(center: Vector3, size: Vector3, wall: Color, label: String) -> void:
 				var x := (c - (cols - 1) / 2.0) * 2.4
 				if f == 0 and absf(x) < 1.2 and side > 0.0:
 					continue # Tür
-				parts.append(["box", Vector3(1.1, 1.2, 0.05), Vector3(x, 1.7 + f * 3.0, z), glass])
+				parts.append(["box", Vector3(1.34, 1.44, 0.05), Vector3(x, 1.7 + f * 3.0, z), trim])
+				parts.append(["box", Vector3(1.1, 1.2, 0.09), Vector3(x, 1.7 + f * 3.0, z), glass])
 	big(label, center, parts, [[Vector3(0, size.y / 2.0, 0), size]])
+
+
+## Fenster mit hellem Rahmen, Kreuz und Sims; side_wall: liegt an einer Seitenwand (x).
+func _window(parts: Array, at: Vector3, side_wall: bool) -> void:
+	var trim := Color(0.95, 0.92, 0.85)
+	for layer: Array in [[Vector3(1.1, 1.0, 0.05), trim, 0.0], [Vector3(0.9, 0.8, 0.08), Color(0.5, 0.7, 0.86), 0.0],
+			[Vector3(0.07, 0.8, 0.12), trim, 0.0], [Vector3(1.24, 0.1, 0.2), trim, -0.52]]:
+		var size: Vector3 = layer[0]
+		parts.append(["box", Vector3(size.z, size.y, size.x) if side_wall else size, at + Vector3(0, layer[2], 0), layer[1]])
 
 
 # --- Bausteine ----------------------------------------------------------------------
@@ -338,6 +372,16 @@ func _edge(height: float, thickness: float, color: Color, kind: int) -> void:
 	for side in [-1.0, 1.0]:
 		block(Vector3(0, height / 2.0, side * half), Vector3(half * 2 + thickness, height, thickness), color, kind)
 		block(Vector3(side * half, height / 2.0, 0), Vector3(thickness, height, half * 2 + thickness), color, kind)
+	# Pfosten und Handlauf außen und obenauf (nur Bild; nach innen steht nichts vor)
+	if NetworkManager.is_dedicated_server():
+		return
+	var poly := LowPoly.new(2)
+	for i in 4:
+		var turn := Basis(Vector3.UP, i * PI / 2.0)
+		poly.box(Vector3(half * 2 + thickness, 0.12, thickness + 0.1), Transform3D(turn, turn * Vector3(0, height + 0.05, -half - 0.05)), color.lightened(0.15))
+		for k in 17:
+			poly.box(Vector3(0.36, height + 0.3, 0.3), Transform3D(turn, turn * Vector3(-half + k * half / 8.0, (height + 0.3) / 2.0, -half - thickness / 2.0 - 0.1)), color.darkened(0.18))
+	poly.commit(world)
 
 
 ## Flacher Streifen (Weg) von a nach b.
@@ -419,16 +463,35 @@ func prop(kind: int, pos: Vector3, yaw: float) -> void:
 
 
 func building(center: Vector3, size: Vector3, wall: Color, roof: Color, label: String) -> void:
+	# Der Dachraum ist nicht höher als 1 m: Auf dem Haus (Kollision endet an der Wand) soll niemand darin verschwinden
+	var trim := Color(0.95, 0.91, 0.82)
 	var parts: Array = [
 		["box", size, Vector3(0, size.y / 2.0, 0), wall,
 				SurfaceMaterial.Kind.WOOD if wall.r > wall.g * 1.3 else SurfaceMaterial.Kind.PLASTER],
-		["box", Vector3(size.x + 0.6, 0.5, size.z + 0.6), Vector3(0, size.y + 0.25, 0), roof],
-		["box", Vector3(size.x * 0.7, 0.5, size.z * 0.5), Vector3(0, size.y + 0.75, 0), roof],
-		# Tür und Fenster
-		["box", Vector3(1.2, 2.0, 0.05), Vector3(0, 1.0, size.z / 2.0 + 0.02), Color(0.3, 0.2, 0.14)],
+		["box", Vector3(size.x + 0.7, 0.2, size.z + 0.7), Vector3(0, size.y + 0.1, 0), roof.darkened(0.25)],
+		["gable", Vector3(size.x + 0.6, 0.8, size.z + 0.6), Vector3(0, size.y + 0.6, 0), roof.lightened(0.08)],
+		["box", Vector3(size.x + 0.12, 0.35, size.z + 0.12), Vector3(0, 0.175, 0), Color(0.55, 0.54, 0.52), SurfaceMaterial.Kind.STONE],
+		["box", Vector3(0.5, 0.9, 0.5), Vector3(size.x * 0.28, size.y + 0.8, -size.z * 0.2), Color(0.6, 0.42, 0.36)],
 	]
-	for x in [-size.x / 3.0, size.x / 3.0]:
-		parts.append(["box", Vector3(0.9, 0.8, 0.05), Vector3(x, size.y * 0.6, size.z / 2.0 + 0.02), Color(0.55, 0.75, 0.9)])
+	for x: float in [-1.0, 1.0]: # Eckbalken
+		for z: float in [-1.0, 1.0]:
+			parts.append(["box", Vector3(0.24, size.y - 0.35, 0.24), Vector3(x * (size.x / 2.0 - 0.07), size.y / 2.0 + 0.175, z * (size.z / 2.0 - 0.07)), trim])
+	var front := size.z / 2.0 + 0.02
+	if label == "Scheune": # großes Tor mit Kreuzstreben
+		parts.append(["box", Vector3(3.2, 2.9, 0.05), Vector3(0, 1.45, front), wall.darkened(0.3)])
+		for x: float in [-1.6, 0.0, 1.6]:
+			parts.append(["box", Vector3(0.16, 2.9, 0.09), Vector3(x, 1.45, front), trim])
+		for y: float in [0.1, 1.5, 2.85]:
+			parts.append(["box", Vector3(3.3, 0.16, 0.09), Vector3(0, y, front), trim])
+	else:
+		parts.append(["box", Vector3(1.45, 2.12, 0.06), Vector3(0, 1.06, front), trim])
+		parts.append(["box", Vector3(1.2, 2.0, 0.1), Vector3(0, 1.0, front), Color(0.3, 0.2, 0.14)])
+		parts.append(["box", Vector3(0.09, 0.09, 0.16), Vector3(0.42, 1.0, front), Color(0.9, 0.75, 0.35)])
+	for x: float in [-size.x / 3.0, size.x / 3.0]:
+		_window(parts, Vector3(x, size.y * 0.6, front), false)
+		_window(parts, Vector3(x, size.y * 0.6, -front), false)
+	for side: float in [-1.0, 1.0]:
+		_window(parts, Vector3(side * (size.x / 2.0 + 0.02), size.y * 0.6, 0), true)
 	big(label, center, parts, [[Vector3(0, size.y / 2.0, 0), size]])
 
 

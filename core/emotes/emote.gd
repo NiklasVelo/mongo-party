@@ -1,8 +1,8 @@
 extends "res://core/unlockable.gd"
 ## Ein Emote (Winken, Tanzen ...), gelesen aus assets/emotes/<id>.json.
 ## Anleitung und Dateiformat: docs/emotes.md. Seltenheit, Quelle und Bedingung wie bei der Kosmetik:
-## core/unlockable.gd (Emotes gibt es von Anfang an, im Shop, durch Erfolge
-## oder zu einem getragenen Kosmetikstück, nicht im Battle Pass).
+## core/unlockable.gd (Emotes gibt es von Anfang an, im Battle Pass, im Shop, durch
+## Erfolge oder zu einem getragenen Kosmetikstück).
 
 const MAX_ID_LENGTH := 32
 ## Bewegliche Teile -> Anzahl der Werte (Winkel in Grad, height in Metern)
@@ -10,9 +10,13 @@ const MAX_ID_LENGTH := 32
 ## hat_flat: Hüte und Hochstehendes auf dem Kopf plattgedrückt (0 bis 1), siehe emote_hat.gd
 const JOINTS := { "arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1,
 	"shift": 2, "reach_arms": 2, "reach_legs": 2, "hat_flat": 1 }
-const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano"]
+const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle"]
 const MAX_HAND_TEXT := 3
 const MAX_THUDS := 10
+const MAX_SOUNDS := 10
+const SOUND_FOLDER := "res://assets/sounds/"
+## Endungen der Tondateien in SOUND_FOLDER zu einem Namen aus Sfx.SOUNDS (mehrere Fassungen: die erste genügt)
+const SOUND_ENDINGS: Array[String] = [".wav", ".ogg", "_1.wav", "_1.ogg", "_L1.wav", "_L1.ogg", ".mp3"]
 const MIN_DURATION := 1.0
 const MAX_DURATION := 8.0
 ## Höchstlänge der Beschreibung (Spind, Shop)
@@ -30,6 +34,8 @@ var duration := 2.0
 ## Nach so vielen Sekunden beginnt die Bewegung von vorn.
 var cycle := 2.0
 var effect := ""
+## Endlos: Nach duration geht es bei loop_from (Sekunden) weiter, bis der Spieler abbricht. -1 = endet von selbst.
+var loop_from := -1.0
 ## Augenblick fürs Vorschaubild im Spind und Shop, 0 bis 1 der Dauer
 var thumb := 0.3
 
@@ -37,6 +43,9 @@ var thumb := 0.3
 var flow := false
 ## Aufsetzer (Füße, Hände) mit Staub und dumpfem Ton: [Sekunde, Stärke 0..1, vor, nach links (m)]
 var thuds: Array = []
+## Töne zur Bewegung an der Figur: [Sekunde, Name aus Sfx.SOUNDS, Lautstärke in dB, Tonhöhe], nach Zeit sortiert.
+## Jeder spielt einmal je Emote (nicht je cycle oder Schleife); Abbruch beendet laufende.
+var sounds: Array = []
 
 ## Teil -> Array von [Zeitpunkt 0..1, Vector3] (mit flow dazu die Steigung, Vector3)
 var _tracks: Dictionary = {}
@@ -56,12 +65,10 @@ func read(new_id: String, data: Variant) -> String:
 	var unlock_error := read_unlock(data)
 	if unlock_error != "":
 		return unlock_error
-	if source == "pass":
-		return "Emotes gibt es nicht im Battle Pass"
 	for key: String in ["hand_l", "hand_r"]:
 		if not data.get(key, "") is String or data.get(key, "").length() > MAX_HAND_TEXT:
 			return "'%s' muss ein kurzer Text sein" % key
-	for key: String in ["order", "duration", "cycle", "thumb"]:
+	for key: String in ["order", "duration", "cycle", "thumb", "loop_from"]:
 		if not _is_number(data.get(key, 1.0)):
 			return "'%s' muss eine Zahl sein" % key
 	if not str(data.get("effect", "")) in EFFECTS:
@@ -88,6 +95,9 @@ func read(new_id: String, data: Variant) -> String:
 		if not thud is Array or thud.size() != 4 or not thud.all(_is_number):
 			return "'thuds' ist falsch aufgebaut"
 	thuds = raw_thuds
+	var sound_error := _read_sounds(data.get("sounds", []))
+	if sound_error != "":
+		return sound_error
 	id = new_id
 	title = data["name"]
 	text = data.get("text", "")
@@ -96,6 +106,10 @@ func read(new_id: String, data: Variant) -> String:
 	order = int(data.get("order", order))
 	duration = clampf(data.get("duration", duration), MIN_DURATION, MAX_DURATION)
 	cycle = clampf(data.get("cycle", duration), 0.2, duration)
+	if data.has("loop_from"):
+		loop_from = data["loop_from"]
+		if loop_from < 0.0 or loop_from > duration - 0.2 or data.has("cycle"):
+			return "'loop_from' muss vor dem Ende liegen (und ohne 'cycle')"
 	effect = str(data.get("effect", ""))
 	thumb = clampf(data.get("thumb", thumb), 0.0, 1.0)
 	description = data.get("description", "")
@@ -104,8 +118,40 @@ func read(new_id: String, data: Variant) -> String:
 	return ""
 
 
+## Liefert "" oder den Grund, warum "sounds" nicht taugt.
+func _read_sounds(raw: Variant) -> String:
+	if not raw is Array or raw.size() > MAX_SOUNDS:
+		return "'sounds' ist falsch aufgebaut"
+	var last := 0.0
+	for entry: Variant in raw:
+		if not entry is Array or entry.size() != 4 or not entry[1] is String \
+				or not (_is_number(entry[0]) and _is_number(entry[2]) and _is_number(entry[3])):
+			return "'sounds' ist falsch aufgebaut"
+		if entry[0] < last or entry[0] > MAX_DURATION:
+			return "'sounds' muss nach Sekunden sortiert sein und im Emote liegen"
+		if entry[2] < -40.0 or entry[2] > 6.0 or entry[3] < 0.25 or entry[3] > 4.0:
+			return "'sounds': Lautstärke -40 bis 6 dB, Tonhöhe 0.25 bis 4"
+		if not sound_exists(entry[1]):
+			return "Ton '%s' gibt es nicht" % entry[1]
+		last = entry[0]
+	sounds = raw
+	return ""
+
+
+## Gibt es zu dem Namen eine Tondatei? (Sfx selbst braucht Autoloads, tools/emote_test.gd läuft ohne. Dass der
+## Name auch in Sfx.SOUNDS steht, prüfen tools/emotes_pruefen.py und Character beim Abspielen.)
+static func sound_exists(sound: String) -> bool:
+	return sound.is_valid_identifier() and SOUND_ENDINGS.any(
+			func(ending: String) -> bool: return ResourceLoader.exists(SOUND_FOLDER + sound + ending))
+
+
 func is_emote() -> bool:
 	return true
+
+
+## Läuft es, bis der Spieler abbricht?
+func is_endless() -> bool:
+	return loop_from >= 0.0
 
 
 ## Bewegt dieses Emote das Körperteil?
@@ -118,6 +164,8 @@ func sample(joint: String, time: float) -> Vector3:
 	var track: Array = _tracks.get(joint, [])
 	if track.is_empty():
 		return Vector3.ZERO
+	if is_endless() and time >= duration:
+		time = loop_from + fposmod(time - loop_from, duration - loop_from)
 	var t := fposmod(time, cycle) / cycle
 	if flow:
 		return _sample_flow(track, t)

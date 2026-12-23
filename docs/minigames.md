@@ -236,6 +236,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Eisenbahnviadukt mit Zug über den Fluss (Lücken zwischen den Pfeilern ca. 42 m breit und
   60 m hoch, man kann durchfliegen) und eine Gruppe Felsnadeln. Kugeln bleiben daran hängen,
   Anfliegen = Absturz.
+- Leben am Boden (`landschaft.gd`, nur Bild): neun Dörfer mit Straßen, Ackerfurchen, Schafe, Boote, Wasserfälle und
+  Schmuck an Burg und Viadukt. Freistehendes hat keine Kollision und bleibt deshalb unter 9 m. Punkte auf dem
+  gezeichneten Boden liefert `_ground`, denn `Terrain.height` weicht zwischen den Rasterpunkten davon ab.
 - Wasser: `minigames/flieger/water.gdshader` – Sinuswellen heben die unterteilte Fläche,
   facettierte Normalen, hellere Wellenkämme und Himmelsglanz bei flachem Blickwinkel.
 - Namen anderer Spieler erscheinen nur, wenn das Flugzeug weit weg ist (> 180 m).
@@ -344,12 +347,19 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   - **Wald** (`wald`, Wildzaun 1,4 m): Lichtung in der Mitte, Waldwege, 52 Laub- und Nadelbäume
     (Tanne mit Krone als Hüllbox), Försterhütte, Holzschuppen, Hochsitz, Teich, Felsbrocken,
     umgestürzte Stämme und 190 Objekte (Baumstumpf, Felsen, Pilz, Farn, Laubhaufen, Busch,
-    Holzstapel). Etwas dichterer, grünlicher Nebel.
+    Holzstapel). Grünlicher Nebel.
   - **Stadt** (`stadt`, Backsteinmauer 2,5 m): Kreuzung mit Zebrastreifen in der Mitte, elf
     Häuser mit Fensterreihen (Hochhaus 16 m, Kiosk), Park mit Brunnen und Bäumen, parkende Autos,
     Parkplatz, Baustelle und 180 Objekte (Mülltonne, Hydrant, Briefkasten, Parkbank,
     Verkehrshütchen, Litfaßsäule, Blumenkübel, Müllcontainer, Kiste, Fass, Sack, Busch, Reifen).
     Auch in die Autos kann man sich verwandeln.
+- Hinter dem Zaun geht die Welt weiter (`umland.gd`, nur Bild, ohne Kollision, einige Meter Abstand zum
+  Zaun): Felder und Hügel, dichter Wald mit Bergen, Häuserzeilen mit Kränen. Auf den Karten selbst steht keine
+  Deko, die kein Objekt ist: Sie sähe sonst aus wie ein Versteck.
+- `Props.build_visual` baut je Objektart ein einziges Mesh und merkt es sich. Bei Häusern fallen dabei alle
+  Flächen im Inneren der Wände weg (`_without_inside`), denn wer als Haus getarnt ist, schaut mit der Kamera von
+  innen hindurch. Dachräume höchstens 1 m hoch lassen, sonst kann man sich auf dem Haus darin verstecken.
+- Anzeigen: Uhr mit Phase, Kopfreihe (durchgestrichen = sucht oder gefunden), Punktetafel (Lupe = sucht).
 - Rund um jede Karte steht knapp außerhalb von Zaun bzw. Mauer eine unsichtbare Wand
   (`Maps.build_boundary`, vier `StaticBody3D` ohne Mesh, 40 m hoch, Ecken überlappen), damit
   niemand über den Rand springt oder fliegt; nichts auf den Karten ist höher als 25 m.
@@ -407,6 +417,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
     Kakteen, Felsbrocken, Tafelberge am Horizont, Sandstein-Begrenzung, orange Randsteine.
   - **Schneepass** (2): 18 Kontrollpunkte, ca. 735 m, fließende Kurven mit Haarnadel; Schnee,
     verschneite Tannen, Schneemänner, Berge mit Schneekappe, Schneewall, blaue Randsteine.
+- **Aussehen:** `kart_kulisse.gd` baut Haupttribünen und Boxengasse am Start, zwei Fußgängerbrücken (7 m frei), Banden, Kurventafeln, Zelte und je Strecke
+  eigene Schauplätze (See, Bauernhof / Tankstelle, Goldgräberstadt / Skischanze, Eisbahn). Es erbt Bausteine von `renn_kulisse.gd` (Seifenkistenrennen).
+  `plan()` reserviert die Plätze vor `Track.build` (`Track.reserved`), damit dort keine Bäume stehen. Nur Bild, alles hinter `LIMIT`.
 - Jede Strecke ist eine geschlossene Catmull-Rom-Kurve, flach, alle 2 m ein Stützpunkt
   (Mittellinie). Getrennte Streckenteile liegen mindestens 31 m auseinander (2 · Begrenzung + 6 m),
   sonst fände die Suche nach dem nächsten Stützpunkt den falschen Teil. Daraus entstehen Asphalt,
@@ -495,7 +508,11 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Der Server prüft, wer unter der Lavaoberfläche ist; wer sie berührt, ist raus und schaut
   zu (Q/E wechseln). Ende, wenn nur noch einer (bzw. ein Team) übrig ist, spätestens nach
   100 s. Wertung nach Ausscheidezeit; im Team zählt das Mitglied, das am längsten hält.
-- HUD: Höhenleiste links mit Lava und allen Spielern. Bots suchen den nächsten etwas
+- **Aussehen** (`krater.gd`, nur Bild, Kollision bleibt in `bodenlava.gd`): drei Höhenstufen, unten Basalt mit Glutadern und Lavafällen
+  (`lavafall.gdshader`), ab 11,5 m Kristallgrotte, ab 23,5 m begrünter Rand mit Säulenresten unter freiem Himmel. Blockarten sind in jeder Stufe
+  gleich zu erkennen: fest = heller Rand, bewegt = blaue Runen und Pfeile, bröckelnd = Schollen mit Glutrissen.
+- HUD: Uhr (erst Vorsprung, dann Restzeit), Köpfe aller Spieler, Höhenmesser links (`lava_hud.gd`) mit Stufen, Lava, allen Spielern
+  und dem eigenen Abstand zur Lava in Metern. Bots suchen den nächsten etwas
   höheren Block, springen kurz vor der Kante und suchen bei Feststecken ein neues Ziel.
 
 ## Heiße Kartoffel
@@ -523,11 +540,14 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 ## Showdown
 
 - Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), nur solo, 2–12 Spieler. Die
-  Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos. Ein zweites bekommt nur, wer
+  Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos (steht in der Ansage des nächsten Duells). Ein zweites bekommt nur, wer
   keinen Mitspieler mit weniger Freilosen in der Runde hat (`minigames/shared/tournament_bye.gd`,
   Test `tools/freilos_test.tscn`). Der Turnierbaum steht rechts oben.
 - Zwei stehen sich auf der Hauptstraße einer Westernstadt gegenüber (14 m), alle anderen
   sitzen auf der Holztribüne; ihre Kamera schaut von hinter der Tribüne auf das Duell.
+- **Aussehen** (`westernstadt.gd`): Hauptstraße im Abendlicht mit 14 Holzhäusern, Kirche am einen und Bahnhof am anderen Ende, Tafelbergen,
+  Steppenläufern, Geiern und Zuschauern auf den Veranden. Bei „ZIEH!“ schwingt die Kirchenglocke. In der Schusslinie steht nichts. Das Turnierblatt
+  (`minigames/shared/turnier_blatt.gd`) teilt sich der Modus mit dem Ritterturnier.
 - Ablauf: Ansage (3 s), „Bereit …“ für zufällig 3–10 s, dann „ZIEH!“. Erst ziehen
   (Leertaste oder Rechtsklick, 0,25 s), dann zielen und schießen (Linksklick). Wer vor
   dem Signal zieht, verliert (Fehlstart). Vor dem Ziehen ist der Blick leicht verdreht
@@ -567,6 +587,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Saat und schickt sie mit dem Rundenzustand an alle, also fährt jeder dieselbe Strecke.
   Zum Testen: `--course 0..3`. Optik je Thema in `THEMES` (Farben, Hindernisnamen, Himmel,
   Nebel, Hanghöhe); Neue Strecke = Eintrag in `LAYOUTS` (Stützpunkte, die ersten ~70 m gerade).
+- **Aussehen:** `renn_kulisse.gd` stellt Zuschauer, Wimpel und Kurventafeln an die Bande, vier Bögen über die Strecke (nie im Sprungbereich einer Schanze),
+  Tribünen ans Ziel und je Thema sechs Schauplätze daneben (Bauernhof, Skidorf, Baumhäuser, Goldgräberstadt). Nur Bild, alles außerhalb der Bande,
+  weit Entferntes wird ausgeblendet. Karosserien (`kisten_look.gd`): Holzkiste, Badewanne, Rennfass, Schuh, der Reihe nach verteilt.
 - **Niemand fällt heraus:** `Track.clamp_to_track` hält jede Kiste seitlich in der Bande und
   längs zwischen den Querbanden an Anfang und Ende (auch rückwärts, in der Luft, bei jedem
   Tempo); eine Kiste weit neben der Strecke oder mit kaputten Werten (NaN) kommt sofort an die
@@ -603,11 +626,12 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Wörter: `assets/woerter/kritzel_raten.txt` (ein Nomen pro Zeile, 324 Stück, beliebig
   erweiterbar; beim Export über den `include_filter` dabei). Kein Wort kommt in einer Runde doppelt.
 - Rater sehen das Wort als Unterstriche (mit Buchstabenzahl). Nach 30/50/65/80 % der Zeit
-  (80 s) deckt der Server je einen Buchstaben auf, höchstens die Hälfte. Nur der Zeichner
+  (60 s) deckt der Server je einen Buchstaben auf, höchstens die Hälfte. Nur der Zeichner
   bekommt das Wort (`rpc_id`).
 - Raten: Groß-/Kleinschreibung, Leerzeichen und ä/ae, ö/oe, ü/ue, ß/ss sind egal. Der erste
   richtige Rater beendet den Durchgang: +3 für ihn, +1 für den Zeichner. Falsche Versuche
-  sieht jeder im Chat (Versuche, die das Wort enthalten, werden nicht gezeigt).
+  sieht jeder im Chat. Enthält ein Versuch das Wort („Eiszapfen“ bei „Eis“), erfährt es nur der Rater: „Knapp, das Wort
+  steckt darin!“. `max_duration` 345 s: fünf Durchgänge zu 60 + 5 s, dazu 3 s Siegerbild.
 - Zeichnen: 12 Farben, 4 Stiftgrößen, Radierer, „Alles löschen“. Die Striche gehen gebündelt
   (alle 0,05 s) zuverlässig und in fester Reihenfolge über den Server an alle; ein ruhender
   Stift schickt nichts. Gemalt wird in ein `SubViewport` mit
@@ -802,7 +826,7 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
 
 Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (nur solo, 2 bis 12
 Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos (nie zweimal
-an denselben, solange ein anderer noch keins hatte); der
+an denselben, solange ein anderer noch keins hatte; steht in der Ansage des nächsten Duells); der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
 - **Hilfen im Spiel** (`minigames/shared/game_help.gd`, siehe `docs/framework.md`, „Hilfen im Spiel“): Startmeldung „Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!“ samt Hinweis aufs K.-o. Kennt ein Teilnehmer das Turnier noch nicht (sein Rechner meldet das in `setup()`), gibt es vor dem ersten Duell einen **Probe-Ritt** für alle (`PRACTICE_TIME` = 10 s): Jeder sieht den eigenen Zeiger, {primary}/{jump} zeigt „Volltreffer“, „Treffer“ … Das zählt nicht, die Turnierregeln bleiben gleich. Dazu Erklärungen beim eigenen ersten Duell, beim ersten Abwurf und beim Ausscheiden.
@@ -821,7 +845,8 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
   der Server schickt die Breite mit jedem Ritt mit. Ein Volltreffer wirft den
   Gegner vom Pferd und gewinnt sofort, außer der trifft ebenfalls voll. Sonst gewinnt nach drei
   Ritten die höhere Summe. Bei Gleichstand folgen bis zu drei Stechen; danach entscheidet die
-  Genauigkeit (Summe der Abweichungen), bei völligem Gleichstand das Los. Jeder Ritt macht den
+  Genauigkeit (Summe der Abweichungen), bei völligem Gleichstand das Los. Auch im letzten Ritt steht erst 1,2 s da, wer was
+  getroffen hat (`HIT_SHOW`), dann der Sieger. Jeder Ritt macht den
   Zeiger schneller (0,7 → 0,85 → 1,0 … höchstens 1,3 Pendel je Sekunde).
 - **Turnier:** Wer weiter kommt, ist besser; Verlierer derselben Runde teilen sich den Platz.
 - **Netzwerk:** Bahn und Zeiger sind Funktionen der Serverzeit (`ritter_rules.gd`); der Server
@@ -930,26 +955,36 @@ für Mongo Party angepasst.
   Sonarschirme, Kojen mit Wäscheleine. Jeder Raum hat eine eigene Farbe (`COLORS`) auf Boden, Schild, Pfeilen im Gang und in der Anzeige. Beim Fluten
   spritzt Wasser aus den Rohren (`flutwasser.gdshader` für die Oberfläche).
 - **Anzeige** (`uboot_hud.gd`): unten ein Schnitt durchs Boot, jeder Lebende als Punkt in Spielerfarbe in seinem Raum; oben links die Köpfe.
-- Jede Runde: Sirene, rot flackerndes Licht und ein Countdown (1. Runde 20 s, dann 15 s, ab Runde 6
-  12 s, ab Runde 9 10 s). Bei null fahren alle Luken zu und zufällig läuft ein Raum voll, jede
-  zweite Runde zwei (nie alle vier); die Gänge laufen immer voll. Raus ist, wer in einem
-  gefluteten Raum oder in keinem Raum steht. Danach pumpen die Lenzpumpen ab, die Luken gehen auf,
-  die nächste Runde beginnt. Schubsen gibt es nicht.
+- Jede Runde: Sirene, rot flackerndes Licht und ein Countdown (14, 12, dann 10 s, ab Runde 7 8 s). Bei null fahren alle
+  Luken zu und ein Raum läuft voll, jede zweite Runde zwei, ab Runde 7 immer zwei, ab Runde 10 drei (nie alle vier); die
+  Gänge laufen immer voll. Raus ist, wer in einem gefluteten Raum oder in keinem Raum steht. Danach pumpen die Lenzpumpen ab,
+  die Luken gehen auf, die nächste Runde beginnt. Schubsen gibt es nicht.
+- **Druck** (`uboot_druck.gd`): Der Server lost je Runde für jeden Raum 0 bis 3 aus. Beim Fluten zählt ein Raum damit 1, 2, 4
+  oder 8 Lose; auch Druck 0 kann es also treffen. Ablesen kann ihn nur, wer selbst im Raum steht: Druckmesser an beiden
+  Stirnwänden, bei 1 Tropfen, bei 2 Rinnsale und Knarzen, bei 3 ein Strahl und zitterndes Licht. Unter dem Bootsschnitt steht,
+  was man selbst zuletzt gesehen hat („Druck 2 · vor 6 s“). Sind die Luken zu, erfahren alle den Druck aller Räume. Die kleinen
+  Uhren an den Seitenwänden sind nur Deko.
+- **Ventil:** Neben jeder Luke sitzt ein Handrad. Die Taste „Benutzen“ 2,5 s halten schiebt 1 Druck in den Raum dahinter, je
+  Raum und Runde einmal. Wer mit im Raum steht, sieht, wer gedreht hat; nebenan zischt es nur, ohne Namen. Über 3 entweicht der
+  Rest.
+- **Balance** (1000 gewürfelte Partien je Größe, `_test_balance`): Wer den Druck liest wie ein Bot, gewinnt 1,6- bis 1,9-mal so
+  oft wie jemand, der blind läuft. Keine Partie dauert über 270 s, dafür laufen ab Runde 7 und 10 mehr Räume voll.
 - Sieg: Der Letzte gewinnt. Erwischt es alle Übrigen zugleich, gewinnen alle, die vor dieser
   Runde noch dabei waren (wie Woolblock). Wer in derselben Runde ausscheidet, teilt den Platz. Nur
   solo, 2 bis 12 Spieler; Zeitlimit 300 s, danach gewinnen alle Übrigen gemeinsam.
 - Regeln ohne Szene in `uboot_rules.gd` (Grundriss, wer wo steht, Countdown, Auslosung, Siegregel),
   Aussehen in `uboot_look.gd` (alles aus Code; das Wasser ist immer sichtbar und liegt trocken unter
   dem Boden, damit sein Shader schon beim Laden kompiliert).
-- **Netzwerk:** Der Server sagt die Runde an, liest beim Schließen der Luken die zuletzt gemeldeten
-  Positionen (`AvatarSync.get_raw_position`), lost die Räume aus und schickt geflutete Räume und
-  Ausgeschiedene an alle. Die Bewegung ist wie überall client-autoritativ (AvatarSync).
-- Test: `godot --headless --path . res://tools/uboot_flut_test.tscn` (Regeln, Level, eine ganze
+- **Netzwerk:** Der Server liest die zuletzt gemeldeten Positionen (`AvatarSync.get_raw_position`), lost Druck und Räume aus,
+  prüft jedes Drehen am Ventil und schickt geflutete Räume und Ausgeschiedene an alle. Den Druck schickt er nur an Spieler, die
+  gerade im Raum stehen (`_send_readings`), nie an Ausgeschiedene oder Zuschauer. Die Bewegung ist wie überall
+  client-autoritativ (AvatarSync).
+- Test: `godot --headless --path . res://tools/uboot_flut_test.tscn` (Regeln, Balance, Level, Druck, Ventile, eine ganze
   Partie, alle zugleich raus, Verlassen, Zeitablauf, Bot). Über das echte Netz mit Bots:
   `tools/uboot_flut_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle Rechner sehen dieselben Räume und
   dasselbe Ende).
-- Bots wählen nach einer kurzen Bedenkzeit einen zufälligen Raum (oder bleiben manchmal, wo sie
-  sind), laufen über die Mittellinie durch die Gänge hin und bleiben im freien Mittelstreifen stehen.
+- Bots (`uboot_bot.gd`) laufen in einen Raum, lesen dort den Druck, wechseln ab Druck 2 zu 70 % einmal in einen anderen, wenn die
+  Zeit reicht, und drehen zu 20 % am Ventil. Sie wissen nur, was ihr Spieler auch sieht.
 - Das Menübild ist gezeichnet (Schnitt durch das Boot), kein Bildschirmfoto.
 
 ## Mongo-Börse
@@ -968,7 +1003,8 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
   Minus). Bedienung nur mit der Maus.
 - **Aussehen:** Handelssaal bei Nacht (`boersensaal.gd`). Vor jedem Händler liegt ein Münzstapel, der mit dem Vermögen wächst;
   das Leuchtband am Tresen (`laufband.gdshader`) zeigt, wohin der Kurs gerade läuft.
-- **Ablauf:** 90 s, jeder startet mit 1.000 Talern. Es gibt **eine** Aktie (Mongo AG) mit **einem**
+- **Ablauf:** 90 s, jeder startet mit 1.000 Talern. Hat jemand die Erklärkarte vor sich (sein Rechner meldet das in `setup()`),
+  öffnet die Börse erst, wenn alle Karten zu sind, spätestens nach 12 s. Es gibt **eine** Aktie (Mongo AG) mit **einem**
   Kurs, der kräftig schwankt (Start 100 T, Grenzen 10 bis 1.000 T, Grundschwankung 7 % je
   Wurzel-Sekunde, doppelt so viel wie früher, dazu die Gerüchte).
 - **Ein Knopf, all in:** „KAUFEN (all in)“ steckt das ganze Geld in die Aktie, danach heißt der
@@ -986,7 +1022,8 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - **Netz:** Den Markt führt nur der Server (`market.gd`). Clients schicken nur den Klick
   (`_rpc_trade(kaufen)`, höchstens 3 pro Sekunde), der Server schickt alle 0,25 s Kurs und
   Kontostände (`_rpc_state`) und die Gerüchte an alle (`_rpc_rumor`). Der Kursverlauf folgt aus der
-  Saat der Runde. Abgänge werden nicht mehr gewertet.
+  Saat der Runde. Im Graphen steht jeder Kurs an der Stelle seiner Uhrzeit; geht einer im Netz verloren, wird die Linie überbrückt,
+  der Graph aber nicht kürzer. Abgänge werden nicht mehr gewertet.
 - **Bots:** siehe `docs/bots.md`.
 - Tests: `godot --headless --path . res://tools/mongo_boerse_test.tscn` (Marktregeln, Wirkung der
   Gerüchte je Farbe über 900 Märkte, Runde mit Knopf, Gerücht, Abgang und Wertung, Bild mit 12
@@ -1041,7 +1078,9 @@ Passt gut zu Mongo Date: albern, nie anzüglich.
   am lautesten. Unter der Anzeige ist nur die untere Bildhälfte zu sehen, deshalb liegt alles Wichtige tief.
 - **Ablauf:** Bis 6 Spieler zwei Runden, darüber eine (sonst dauert es zu lange). Jede Runde bekommt
   jeder zwei Lückentexte („Das Schlimmste, was man beim ersten Date sagen kann: ___“) und hat 70 s
-  für beide Pointen (tippen + Enter, höchstens 60 Zeichen). Jeder Lückentext geht an genau zwei
+  für beide Pointen (tippen + Enter, höchstens 60 Zeichen). Was bei Zeitablauf noch ohne Enter im Feld steht, zählt auch: Die
+  letzten 3 s schickt jeder seinen Stand als Entwurf (`_rpc_draft`). Runde 2 lost nur, wer noch da ist; sind es weniger als drei,
+  könnte keiner abstimmen, und es ist nach Runde 1 Schluss. Jeder Lückentext geht an genau zwei
   Spieler (Ring über die gemischte Reihenfolge, also zwei verschiedene Gegner). Danach treten die
   Pointen Duell für Duell **anonym** gegeneinander an; alle anderen stimmen per Klick ab (12 s,
   vorbei, sobald alle abgestimmt haben). Erst bei der Auflösung treten die beiden Autoren ans
@@ -1074,7 +1113,7 @@ Man bedient Kunden, statt einen Preis einzustellen und zu warten.
 - **Spieler:** 2 bis 12, solo oder in Teams (Teams zählen ihre Kassen zusammen, Ratten nur an Gegner).
   Jeder hat eine Bude mit gestreiftem Vordach in seiner Farbe, Budenschild (Mongo-Grill, Pommes-Palast …),
   Grill mit Rauch und Menütafel; die Figur steht hinter dem Tresen, davor eine **echte Schlange** (bis zu
-  4 Kunden). Platz mit Brunnen, Wimpelketten, Häusern und Bäumen; die Kamera ist fest und rückt mit wenigen
+  4 Kunden). Platz mit Brunnen, Wimpelketten, Fachwerkhäusern und Kirchturm (`marktplatz.gd`, nur Bild); die Kamera ist fest und rückt mit wenigen
   Buden näher heran. Bedienung nur mit der Maus (`imbiss_hud.gd`).
 - **Ablauf:** 1 Minute. Der vorderste Kunde zeigt in einer Sprechblase, was er will (Wurst rot, Pommes gelb,
   Limo blau); unten steht dieselbe Bestellung als große Kacheln mit Haken und darunter **drei Knöpfe**.
@@ -1128,6 +1167,20 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   grau und der Grund steht da („nur Fleisch kommt auf den Herd“). Stationen der eigenen Küche, die zu dem passen, was man
   trägt, haben einen blau pulsierenden Rahmen (rohe Tomate → freie Bretter, fertiges Gericht → Ausgabe, Verbranntes →
   Müll, mit leeren Händen gares Fleisch und Ungeschnittenes). Unten im HUD dieselbe Zeile mit Farbstreifen.
+- **Aussehen** (`kuechen_kulisse.gd`, nur Bild; Möbel in `kueche_look.gd`, Kollision unverändert): Laster mit Riesenburger, Markise und
+  Lichterkette auf einer Landstraße (Landschaft läuft alle 48 m gleich durch), Schollen mit Dielen im Eismeer (`eiswasser.gdshader`) mit Iglus und
+  Pinguinen, feste Küche als Gartenlokal mit Gästen. Gäste und Pinguine jubeln beim Servieren, dazu Konfetti an der Ausgabe.
+  Bestellzettel zeigen die Zutaten als Bild (`kuechen_bon.gd`, Messer = geschnitten, Flamme = gebraten), Uhr und Punkte aus dem HudKit.
+- **Kochen hören und sehen** (`kueche_fx.gd`, nur Darstellung): Wer schneidet, hackt mit Messer und Arm im Takt (0,26 s), dazu
+  Ton und Schnipsel in Zutatfarbe; die eigene Figur sofort, ohne auf den Server zu warten. Fleisch brutzelt und spritzt, gar steigt
+  weißer Dampf auf, verbrannt schwarzer Rauch. An der Ausgabe klingelt es zweimal. Töne nur aus der Küche, die man sieht;
+  Hacken und Brutzeln rechnet `kueche_toene.gd`, Klingel und Zischen sind `lampe_ton` und `zischen`.
+- **Glatte Balken:** Der Zustand sagt auch, wer wo schneidet (`working`, Anfang und Ende gehen sofort raus). Damit rechnen die
+  Clients Brett und Herd zwischen den Paketen weiter (`_predict`) und gleiten zum Stand des Servers, ohne zurückzulaufen.
+  Geschnitten, gar und verbrannt sagt nur der Server, so lange wartet der Balken kurz vor dem Ende.
+- **Schlussbild** (`finale.gd`, 4 s): Die Sieger stehen in ihrer Küche beieinander, darunter Punkte und Gerichte. Bei
+  Gleichstand zweier Teams bleibt stattdessen „Feierabend!“ mit beiden Namen stehen (`finish_after`), denn der Baustein nennt nur ein Team.
+  Test: `tools/kueche_kochen_test.tscn`, Bilder: `tools/modus_schau.tscn -- --modus mongo_kueche --lagen hacken,braten,servieren,sieg,gleich`.
 - **Pfanne in Ampelfarbe:** Platte und Pfannenrand leuchten orange (brät), grün (gar, runter damit) und rot blinkend
   (brennt gleich an, letzte Hälfte der Anbrennzeit).
 - **Bestellungen** als Kärtchen mit Rand in Ampelfarbe: grün (mehr als die Hälfte der Geduld übrig), gelb (eilt), rot
@@ -1293,12 +1346,12 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   Feldern mit Pfeilern und Brettern, Pokal oder TNT in einzelnen Feldern), `_wall` (Mauer im Verband),
   `_merlons` (Zinnen), `_beams`, `_thin_floor`, `_gable`. TNT steht auf Burg, Brücke, Hüttendorf, Eiswall,
   Eistor, Pyramide, Tempel und Kistenberg:
-  - **Wiese** (Holz, etwas Stein; Bäume, grüne Hügel): Burg, Brücke, Hochstand, Hüttendorf, Fachwerkhaus.
-  - **Gletscher** (leichtes Eis auf Steinfüßen; Schnee, Tannen, Felsen, mehr Nebel): Eistürme, Eiswall,
+  - **Wiese** (Holz, etwas Stein): Burg, Brücke, Hochstand, Hüttendorf, Fachwerkhaus.
+  - **Gletscher** (leichtes Eis auf Steinfüßen): Eistürme, Eiswall,
     Eistor, Eistreppe, Eisschollen.
-  - **Wüste** (schwerer Stein, Holzaufbauten; Sand, Kakteen, Felsbrocken, warmes Licht): Pyramide (mit
+  - **Wüste** (schwerer Stein, Holzaufbauten): Pyramide (mit
     Sprengkammer, die TNT an der Flanke mitzündet), Tempel, Obelisk, Wehrturm, Kistenberg.
-- **TNT** (rote Kiste mit Banderolen und Zündschnur, 30 Punkte): Der Server zündet sie, wenn die Summe der
+- **TNT** (rote Kiste mit Flammenzeichen und Zündschnur, 30 Punkte): Der Server zündet sie, wenn die Summe der
   Kontaktimpulse in einem Physikschritt `TNT_IMPULSE` (1,6) erreicht (Treffer der Figur, ein Teil fällt
   darauf; ruhende Last bleibt darunter), wenn sie schneller als 4 m/s fliegt oder umgeworfen wird
   (`_server_check_tnt`). Dann verschwindet sie, und alles in 3,5 m wird nach außen und etwas nach oben
@@ -1311,7 +1364,13 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   2 bis 8 von 8 Bahnen, meist 3 bis 7 (schwankt von Lauf zu Lauf um etwa 2). Messen:
   `godot --headless --path . res://tools/schleuder_schwierigkeit.tscn [-- --map wiese --level 2]`
   (zeigt auch, welche Pokale stehen bleiben und wie oft TNT zündet).
-- **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Holzschleuder und Fähnchen in
+- **Kulisse** (`schleuder_kulisse.gd`, nur Bild, erbt Bausteine vom Seifenkistenrennen): Flusstal mit Dorf,
+  Viadukt und fahrendem Dampfzug (Wiese), Eisbucht mit Gletscherwand und Forschungsschiff (Gletscher),
+  Schlucht mit Felsbogen, Oase, Säulenruine und Karawane (Wüste). Hinter den Bauwerken (x 11 bis 29) bleibt
+  es niedrig. Eine Tribüne jubelt bei Pokalen auf der gezeigten Bahn, im Flug zieht die Figur eine Spur hinter
+  sich her. Bauteile (`Look._piece_mesh`) haben Rahmen, Maserung und Glanz, ihr Umriss bleibt genau so groß wie
+  der Körper auf dem Server. Anzeigen: `schleuder_hud.gd` und `shared/hud_kit.gd`.
+- **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Astgabel, Fahne und Feldrand in
   Spielerfarbe; alle Bahnen bekommen dasselbe Bauwerk (fair). Die Kamera schaut seitlich auf die eigene
   Bahn (Bahnen davor werden ausgeblendet), folgt der fliegenden Figur und wechselt mit Q/E
   (`spectate_prev`/`spectate_next`) zu den anderen. Mit A/D (`move_left`/`move_right`) schiebt man sie
@@ -1337,7 +1396,7 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
 - **Stabilität:** Figur 5 (Bauteile wiegen um 1–1,5), Reibung 1,0. Alle 15 Level stehen von selbst (Test).
 - **Auswertung mit Überblick:** Am Ende schaut die Kamera schräg von vorn oben auf alle Bahnen
   nebeneinander (Abstand je nach Bahnzahl, damit Schleuder und Bauwerk jeder Bahn im Bild sind), die
-  Ergebnisliste mit Punkten und Pokalen steht oben rechts statt der Punkteliste. Q/E schalten wie im
+  Punktetafel oben rechts zeigt dann auch die Pokale der ganzen Runde. Q/E schalten wie im
   Brückenbauer zwischen den einzelnen Bahnen und dem Überblick um.
 - **Mutation „Mondschwerkraft“ (20 %):** Schwerkraft × 0,4 für Figuren und Bauteile (die Zielhilfe
   rechnet mit).
@@ -1379,6 +1438,9 @@ Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegense
      Ball herum (danach mit 75 % des Tempos), sonst rollt er zurück.
   3. **Lava:** Zwei schmale Brücken über ein Lavabecken, vor dem Loch ein Drehbalken. Ein Ball in der
      Lava schmilzt: zurück zum Ort des letzten Schlags und ein Strafschlag.
+- **Aussehen der Karte Wiese** (`minigolfpark.gd`, Rasen `rasen.gdshader`): ein Minigolfpark mit drei Welten, je Bahn eine: Tulpenfelder am Kanal
+  (Windmühle), Rummelplatz mit Riesenrad und Achterbahn (Looping), Vulkaninsel mit Palmen und Steinfiguren (Lava). Alles steht außerhalb der Banden,
+  Banden und Pfosten haben je Bahn eigene Farben. Anzeigen (alle Karten): Uhr mit Bahnname, Schläge je Bahn und gesamt, Kraftbalken.
 - **Karte Reichstag** (Wunsch eines Mitspielers): das Gebäude um 1925 mit der alten Glas-Stahl-Kuppel
   von 1894. Sechs Bahnen, eine Runde spielt drei davon: 1–2 auf dem Dach, danach 1–2 drinnen (feste
   Reihenfolge Dach → drinnen, `round_plan`). Gleiche Physik und Regeln wie auf der Wiese; ein
@@ -1548,7 +1610,8 @@ Ideenliste vom 13.12.2026.
   Stoß, keine Schuld). Fliegende Monde spüren die volle Anziehung ohnehin überall, auch in der
   Bahnvorschau. Monde stoßen sich (gleiche Masse, 0,95).
 - **Wertung:** Verglüht ein Mond, bekommt einen Punkt, wer ihn zuletzt angestoßen hat (höchstens 8 s
-  her; angestoßen hat, wer schneller auf den anderen zuflog). Ohne fremde Hilfe hineingefallen: −1 für
+  her; angestoßen hat, wer schneller auf den anderen zuflog). Schießt der Angestoßene selbst, um sich zu retten, zählt der Stoß
+  noch 3 s ab diesem Schuss (`RESCUE_CREDIT`). Ohne fremde Hilfe hineingefallen: −1 für
   den Besitzer, einen Teamkollegen hineingestoßen: −1 für den Schützen. Nach 3 s kommt der Mond an
   einem freien Platz außerhalb des Sogs zurück (weit weg von Monden und Planeten). 90 s Spielzeit,
   dann 3 s „Zeit um!“; meiste Punkte gewinnen, Gleichstand teilt den Platz.
@@ -1699,6 +1762,9 @@ eines Teams bekommen deshalb dieselben Punkte.
   Hubwände kommen aus dem Boden (`LIFT_WALLS`), Werbetafeln drehen sich (`TURNING_BOARDS`), in jeder
   Sprungstrecke schweben Plattformen; dazu Windmühle und Baukran als Kulisse. Alles ist nur eine
   Funktion der Zeit (`Course.update`), also ohne Netzverkehr überall gleich.
+- **Umland** (`horizont.gd`, nur Bild): Oasenstadt und geschichtete Berge hinter der Strecke, Zeltlager, Wasserturm und Oase hinter dem Turm, Ballons.
+  Bewusst blasser als die Strecke, damit Runner davor auffallen; liegt außerhalb von `Course.FIELD` und ändert keine Schusslinie.
+  Anzeigen aus dem HudKit: Uhr mit Durchgang, Köpfe aller Spieler, Punktetafel (Fadenkreuz = Sniper), Magazin mit Patronen.
 - Einzelteile (Marktstände, Heuwagen, Fässer, Container, Bagger, Rohre, Kleinkram …) baut
   `course_props.gd`. Gleiche Form und Farbe landen in einem MultiMesh; jede Deckung hat eine
   durchgehende Wand, damit kein Schuss zwischen den Kleinteilen durchgeht.
@@ -1891,15 +1957,18 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 ## Kaiju-Alarm
 
 - Nur solo, 2 bis 12 Spieler (`minigames/kaiju_alarm/`): **einer gegen alle.** Ein Spieler ist das
-  Monster, seine Figur ist 14-mal so groß (rund 28 m) und trägt Rückenstacheln, Schwanz, Krallen und
-  glühende Augen. Alle anderen sind die Armee. Wer das Monster ist, entscheidet die Rundensaat
+  Monster, seine Figur ist 14-mal so groß (rund 28 m) und trägt Korallen, Schwanzflosse, Klauen und
+  eine Laterne an der Stirn (`riesen.gd`). Alle anderen sind die Armee. Wer das Monster ist, entscheidet die Rundensaat
   (`GameManager.round_seed`), deshalb weiß es jeder Rechner schon in `setup()`.
 - **Stadt** (`kaiju_rules.gd`, auf jedem Rechner aus derselben Saat): 5×5 Blöcke mit je bis zu vier
   Häusern (6 bis 26 m hoch, in der Mitte höher), Straßen dazwischen, in der Mitte ein Platz mit
   Brunnen. Lebenspunkte je Haus 40 + 5 je Meter Höhe. Häuser haben einen Kollisionskasten auf Ebene 3
   (Wert 4): Soldaten und Panzer laufen dagegen, Monster und Mecha laufen hindurch. Ein Haus mit 0
   Lebenspunkten versinkt mit Staubwolke, Trümmer bleiben liegen und halten nicht mehr auf.
-- **Monster:** Linksklick Prankenhieb (15 m, 60° zu jeder Seite, 1 s), Rechtsklick Atomstrahl (80 m, quer
+- **Aussehen:** `hafenstadt.gd` baut Häuser (fünf Stile, Läden, Dachgärten, Leuchtreklamen), Straßen, Parks, Basis, Flugfeld, Hafen und Berge;
+  jedes Haus bleibt im Grundriss seines Kollisionskastens, Autos, Bäume und Laternen sind nur Bild. Fenster sind einfache Flächen, weil es Tausende
+  sind. `riesen.gd` enthält den Baustellen-Mecha (Helm, Baggerschaufel, Abrissbirne; Knoten LegL/R, ArmL/R) und das Tiefseeungetüm.
+- **Monster:** Linksklick Prankenhieb (15 m, 60° zu jeder Seite, 1 s), Rechtsklick Laternenstrahl (80 m, quer
   durch alles bis zum Boden, 12 s), Leertaste Stampfen (Fußsoldaten bis 10 m, Fahrzeuge und Häuser bis
   16 m, 6 s). Durchs Haus laufen zerstört es langsam (12 je Sekunde). Lebenspunkte 400 + 300 je Soldat.
 - **Armee:** Soldaten schießen mit dem Gewehr (4 Schaden, 0,4 s, 70 m; Häuser halten Schüsse auf).
@@ -1931,6 +2000,15 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   kommen wieder (Panzer 20 s, Flugzeug 15 s, Mecha 35 s).
 - **Lebensbalken des Monsters:** blitzt bei jedem Treffer hell auf und wackelt kurz, ein heller Rest
   zeigt den gerade verlorenen Teil und läuft langsam nach.
+- **Rückmeldung** (`kaiju_melder.gd`, nur auf dem eigenen Rechner, ohne Einfluss auf die Regeln): Kreuz und Ton beim eigenen
+  Treffer, roter Bogen zur Richtung des eigenen Schadens (auch am Monster; ein Absturz zeigt einen Kreis ohne Richtung). Soldaten sehen
+  „Dein Schaden 420 · Platz 2“ (Platz unter den Soldaten, danach wird die Armee bei einer Niederlage gewertet). Die Startmeldung nennt die
+  Rolle („Du bist das MONSTER!“ bzw. „Haltet das Monster auf!“), jede Rolle hat beim ersten Mal ihre eigene Karte. In den ersten 20 s
+  zeigen Pfeile auf den nächsten freien Panzer, das nächste freie Flugzeug und den Mecha. Fehlen dem Monster noch 10 % der Stadt, heult einmal
+  die Sirene; die letzten 10 s ticken; unter 30 % Lebenspunkten dampft das Monster.
+- **Schlussbild** (`kaiju_schluss.gd` mit `minigames/shared/finale.gd`, 4 s vor der Ergebnistafel): Gewinnt die Armee, fällt das Monster
+  dorthin um, wo am wenigsten steht, sonst brüllt es. Die Kamera sucht sich eine Stelle ohne Häuser im Blick. Längste Partie
+  200 s + 4 s, `max_duration` bleibt 240 s. Ist das Monster nicht mehr da, zeigt das Bild die Soldaten.
 - **Sieg:** Ist die Hälfte der Stadt (nach Lebenspunkten) kaputt, gewinnt das Monster; fällt es,
   gewinnt die Armee gemeinsam (alle teilen den ersten Platz, das Monster ist Letzter). Gewinnt das
   Monster, kommt die Armee nach Schaden am Monster dahinter. Zeitlimit 150 s + 5 s je Spieler über
@@ -1959,7 +2037,9 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   im Panzer, im Flugzeug und als Monster, 12 Spieler), die Panzer-Vorlage selbst in
   `tools/panzer_vorlage_test.tscn` und über das Netz `tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]`
   (Server und Bots: dasselbe Monster und dieselbe Stadt, gleich viele Schüsse, Treffer, Angriffe,
-  eingestürzte Häuser und Einheitswechsel, derselbe Ausgang).
+  eingestürzte Häuser und Einheitswechsel, derselbe Ausgang). Rückmeldung und Schlussbild:
+  `tools/kaiju_melder_test.tscn`; Prüfbilder: `tools/schau/kaiju_alarm.gd` (Lagen `start`, `treffer`, `schaden`, `beschuss`, `alarm`,
+  `dampf`, `faellt`, `bruellt`, `zeit`, `weg`).
 
 ## Mongo-Panzer
 
@@ -2015,6 +2095,11 @@ kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern). Seit Task 2559 
 Schwertkampf an Deck, Erobern, begehbaren Inseln, Sprung ins Wasser und tödlichen Volltreffern: **Gewertet
 wird je Mannschaft, nicht je Schiff.**
 
+- **Aussehen** (nur Bild): `piratenwelt.gd` baut Meer (`piratenmeer.gdshader`, türkise Untiefen und Brandung an den Inseln), Themeninseln
+  (Leuchtturm, Hütte, Wrack, Ruinen, Lager, Schatzgrube, Steinkopf), Riff, ferne Vulkane, Möwen, Delfine und den Kraken hinter dem Riff. Die Hügel
+  haben genau die Höhen aus `island_ground`; wer dort etwas ändert, ändert beides. `schiff_zier.gd` schmückt die Schiffe (gewölbte Segel,
+  Heckspiegel, Galionsfigur, Wimpel, Kielwasser `kielwasser.gdshader`); an Deck steht nichts auf der Lauffläche. Teile mit dem Material
+  `paint`/`stripe` färbt die Eroberung um. Anzeigen aus dem HudKit: Uhr, Mannschaften (ein Punkt je Lebendem, Rumpf in %), Rumpfbalken, Ladering.
 - **Mannschaften:** 2 bis 12 Spieler (`minigames/piratenschiffe/`, `supports_solo = false`, bis 4 Teams
   „Die Rotbärte“, „Die Seeteufel“, „Die Krakenbande“, „Die Möwenschrecks“, `uneven_teams = true`). Jede
   Mannschaft hat ein Schiff in Teamfarbe; **ohne Teams** (2 oder 3 Spieler) segelt jeder allein in seiner
@@ -2413,9 +2498,13 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 Prügelspiel von der Seite (Kennung `mongo_fighters`, `minigames/mongo_fighters/`), nur solo, 2–12 Spieler,
 immer **1 gegen 1 im K.-o.-Turnier**.
 
+- **Arenen** (`arena.gd`, nur Bild): sechs Schauplätze, einer je Arena-Nummer (Tempel, Hafen bei Nacht, Bambusgarten, Rummelplatz, Dampfwerk,
+  Bergkloster) mit eigenem Licht (`LIGHTS`), Farben (`THEMES`) und gemaltem Himmel (`himmel.gdshader`). Gezeichnet wird nur die gezeigte
+  Arena (`set_shown`). Das Publikum jubelt bei Treffern und beim K.O.
 - **Ablauf:** Heldenauswahl (12 s, endet früher, wenn alle bestätigt haben; wer nicht bestätigt, kämpft
   mit dem zuletzt markierten Helden), dann je Turnierrunde
-  Ansage (3 s), Kampf, Ergebnis (4 s). **Alle Kämpfe einer Runde laufen gleichzeitig** in eigenen
+  Ansage (3 s), Kampf, Ergebnis (4 s, nach dem Finale 2,5 s), am Ende das Schlussbild (`finale.gd`, 4 s) und
+  erst danach die Tafel. **Alle Kämpfe einer Runde laufen gleichzeitig** in eigenen
   Arenen nebeneinander (Arena 1 bis 6, je 40 m auseinander). Die Verlierer sind raus und sitzen auf der
   Zuschauerbank einer Arena, die Sieger kommen in die nächste Runde. Bei ungerader Zahl bekommt einer
   ein **Freilos**: jemand, der bisher am wenigsten Freilose hatte (zufällig unter diesen).
@@ -2459,14 +2548,30 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   Kampfphase, Benommenheit, Abklingzeit und Ort (höchstens 1,5 m neben dem letzten Zustand), rechnet die
   Trefferbox selbst (auch Vorstoß und Sprungbahn) gegen die Trefferzone, die er vom Gegner sieht, und
   entscheidet Treffer, Block, Leben, Rückstoß und Sieg. Geschosse fliegen auf dem Server, Clients zeigen sie.
-- **Bots** (`--bot`) wählen zufällig einen Helden, laufen zum Gegner, schlagen in Reichweite zu, blocken
+- **Wucht** (nur Darstellung, `fighter_view.gd` und `fighter_fx.gd`): Ein Treffer hält das Bild beider Kämpfer an
+  (geblockt 0,03 s, leicht 0,05 s, schwer 0,1 s, K.o. 0,25 s), der Getroffene zittert und zuckt zurück, danach holt
+  das Bild auf. Die Rechnung läuft weiter: `feet`, `facing` und `flags` der `FighterView` sind immer der wahre Stand, nur
+  `position` ist das Bild. Farbschweif in der Heldenfarbe an Faust, Fuß oder Klinge (Länge aus den Zierteilen), Staub
+  bei der Landung, Lichtring bei schweren Treffern. Beim K.o. fährt die Kamera an den Verlierer heran und schwenkt
+  nach 1,3 s zum Sieger. Angriffshaltungen gehen aus der Deckung über Ausholen und eine Zwischenstellung in den Treffer und
+  schwingen nach (`attack_pose`). Jeder Held hat eine eigene **Siegerpose** (`victory_pose`, nach Kennung); neue
+  Helden ohne Eintrag jubeln wie die Spielfigur.
+- **Anzeige:** Spezialangriff als Ring mit Symbol (nach Art des Angriffs), Taste und Restzeit; wieder bereit = Aufblitzen und
+  Ton. „3 Treffer!“ steht unter dem Balken des Angreifers, ab dem zweiten Treffer in Folge (die Zahl schickt der Server).
+- **Bank tippt:** Wer ausgeschieden ist, tippt je Kampf der nächsten Runde auf einen Sieger (Klick oder
+  `move_left`/`move_right`), während der Ansage und bis 4 s nach „Los!“. Der Server nimmt die Tipps an und zählt sie
+  (`bench_tips.gd`); Kämpfe, die durch einen Weggang enden, zählen nicht. **Keine Punkte**, nur im Schlussbild
+  „Bester Riecher: Lena, 5 von 7“ (meiste richtige, bei Gleichstand weniger Tipps). Mit 2 Spielern gibt es keine Bank.
+- **Bots** (`--bot`) tippen auf der Bank zufällig, wählen zufällig einen Helden, laufen zum Gegner, schlagen in Reichweite zu, blocken
   manchmal, springen über Bodenwellen, ducken sich unter Geschossen und nutzen den Spezialangriff passend.
 - Dateien: `mongo_fighters.gd` (Ablauf, Netz, Server-Treffer), `fighter_sim.gd` (Bewegung, Trefferboxen),
-  `fighter_view.gd` (Figur, Zierteile, Haltungen), `fighter_hud.gd`, `fighter_bot.gd`, `fight_rules.gd`
+  `fighter_view.gd` (Figur, Zierteile, Haltungen), `fighter_fx.gd` (Schweif, Funken, Staub), `fighter_hud.gd`,
+  `tip_panel.gd` und `bench_tips.gd` (Tippzettel und Zählung), `fighter_bot.gd`, `fight_rules.gd`
   (Paarungen, Zeitlimit, Gleichstand, Kombo-Grenze), `arena.gd`, `hero_registry.gd`.
 - **Tests:** `godot --headless --path . res://tools/mongo_fighters_test.tscn` (Helden, Bewegung,
   Trefferboxen, Regeln, keine Endloskombo mit Dauerklick, ganze Turniere mit 2–12 Spielern im Host-Modus, Block, abgelehnte Angriffe, Abgang
-  im Kampf) und über das Netz `tools/mongo_fighters_lauf.sh AUSGABE [PORT [BOTS]]` (Server und Bots:
+  im Kampf, Tipps, Trefferpause ohne Einfluss auf die Rechnung, Haltungen ohne Sprünge, längstes Turnier gegen `max_duration`:
+  222,5 s von 330 s), Prüfbilder mit `tools/modus_schau.tscn` und den Lagen aus `tools/schau/mongo_fighters.gd` und über das Netz `tools/mongo_fighters_lauf.sh AUSGABE [PORT [BOTS]]` (Server und Bots:
   dieselben Paarungen, Freilose, Helden, Kampfausgänge und Treffer auf allen Rechnern, Platzierung).
 
 ## Mongo-Mechs

@@ -15,16 +15,18 @@ import json, math, pathlib, re, sys
 sys.dont_write_bytecode = True # kein __pycache__ im Projekt
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from turn_emotes import hermite, slopes
-from kosmetik_pruefen import COUNT_TYPES, RARITIES, ROOT, add, numbers, part_triangles, render, rotation, save_png
+from kosmetik_pruefen import COUNT_TYPES, RARITIES, ROOT, SOURCES, add, numbers, part_triangles, render, rotation, save_png
 
 FOLDER = ROOT / "assets/emotes"
 JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1,
           "shift": 2, "reach_arms": 2, "reach_legs": 2, "hat_flat": 1}
 FLOW_ONLY = ("shift", "reach_arms", "reach_legs", "hat_flat") # wirken nur mit "flow": true
-EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano")
+EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle")
 FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose", "description", "rarity",
-             "source", "unlock", "price", "thumb", "flow", "thuds"}
+             "source", "unlock", "price", "thumb", "flow", "thuds", "sounds", "loop_from"}
 MAX_THUDS = 10
+MAX_SOUNDS = 10
+SOUND_ENDINGS = (".wav", ".ogg", "_1.wav", "_1.ogg", "_L1.wav", "_L1.ogg", ".mp3") # wie in emote.gd
 MIN_HEIGHT = -0.5 # Hocke: Beine nach vorn, Hüfte tiefer
 MAX_HEIGHT = 3.0 # Salto: Drehpunkt sind die Füße, kopfüber sind sie oben
 MAX_SHIFT = 1.5
@@ -61,7 +63,11 @@ def check(path):
     if "order" in data and not numbers([data["order"]]):
         errors.append("order muss eine Zahl sein")
     if data.get("effect", "") not in EFFECTS:
-        errors.append("effect muss tears, confetti, pee, poop, cigarette, demon_shot, flare oder piano sein (oder fehlen)")
+        errors.append("effect muss tears, confetti, pee, poop, cigarette, demon_shot, flare, piano oder juggle sein (oder fehlen)")
+    loop = data.get("loop_from")
+    if "loop_from" in data and ("cycle" in data or not numbers([loop, duration]) or not 0 <= loop <= duration - 0.2):
+        errors.append("loop_from (Endlos-Emote, Sekunden) muss vor dem Ende liegen, ohne cycle")
+        loop = None
     check_unlock(data, path.stem, errors)
     if not isinstance(data.get("flow", False), bool):
         errors.append("flow muss true oder false sein")
@@ -70,6 +76,7 @@ def check(path):
         errors.append(f"thuds: höchstens {MAX_THUDS} Einträge [Sekunde, Stärke, vor, nach links]")
     elif any(not 0 <= k[0] <= 8 or not 0 <= k[1] <= 1 for k in thuds):
         errors.append("thuds: Sekunde 0 bis 8, Stärke 0 bis 1")
+    check_sounds(data.get("sounds", []), duration if numbers([duration]) else 8, errors)
     pose = data.get("pose")
     if not isinstance(pose, dict) or not pose:
         return data, errors + ["pose fehlt"]
@@ -86,6 +93,9 @@ def check(path):
         times = [k[0] for k in track]
         if any(b <= a for a, b in zip(times, times[1:])) or times[0] < 0 or times[-1] > 1:
             errors.append(f"{joint}: Zeitpunkte müssen von 0 bis 1 aufsteigen")
+        if loop is not None and any(abs(a - b) > 0.5 for a, b in zip(
+                sample(data, joint, loop / duration), sample(data, joint, 1))):
+            errors.append(f"{joint}: Haltung bei loop_from und am Ende verschieden, die Schleife ruckt")
         if joint == "height" and any(not MIN_HEIGHT <= k[1] <= MAX_HEIGHT for k in track):
             errors.append(f"height muss zwischen {MIN_HEIGHT} und {MAX_HEIGHT} m liegen")
         for name, limit in (("shift", MAX_SHIFT), ("reach_arms", MAX_REACH), ("reach_legs", MAX_REACH)):
@@ -93,26 +103,60 @@ def check(path):
                 errors.append(f"{joint}: höchstens {limit} m")
         if joint == "hat_flat" and any(not 0 <= k[1] <= 1 for k in track):
             errors.append("hat_flat muss zwischen 0 und 1 liegen")
+    if (ROOT / "tools/emote_posen" / path.name).with_suffix(".py").exists() and not errors:
+        check_ends(data, errors)
     return data, errors
 
 
+def check_ends(data, errors):
+    """Was tools/turn_emotes.py rechnet, beginnt und endet im ruhigen Stand (sonst ruckt es beim Überblenden)."""
+    if data.get("flow") is not True or "cycle" in data:
+        errors.append("fließt nicht oder hat cycle: tools/turn_emotes.py laufen lassen")
+    for joint in data["pose"]:
+        for t in (0, 1):
+            values = sample(data, joint, t)
+            if joint in ("arm_l", "arm_r"):
+                values = [values[0], values[1] - 5] # Arme hängen leicht abgespreizt
+            limit = 0.05 if JOINTS[joint] == 1 or joint in FLOW_ONLY else 2
+            if any(abs((v + 180) % 360 - 180) > limit for v in values):
+                errors.append(f"{joint}: {'Anfang' if t == 0 else 'Ende'} ist nicht der ruhige Stand")
+
+
+def check_sounds(sounds, duration, errors):
+    """Töne zur Bewegung wie in core/emotes/emote.gd; der Name muss in Sfx.SOUNDS stehen und eine Datei haben."""
+    if not isinstance(sounds, list) or len(sounds) > MAX_SOUNDS or not all(
+            isinstance(s, list) and len(s) == 4 and isinstance(s[1], str) and numbers([s[0], s[2], s[3]]) for s in sounds):
+        errors.append(f"sounds: höchstens {MAX_SOUNDS} Einträge [Sekunde, Ton, Lautstärke in dB, Tonhöhe]")
+        return
+    times = [s[0] for s in sounds]
+    if times != sorted(times) or any(not 0 <= t <= duration for t in times):
+        errors.append("sounds: nach Sekunden sortiert, von 0 bis duration")
+    known = re.findall(r'^\t"(\w+)":', (ROOT / "core/sfx.gd").read_text(encoding="utf-8")
+                       .split("const SOUNDS", 1)[1].split("\n}", 1)[0], re.M)
+    for _, name, volume, pitch in sounds:
+        if name not in known or not any((ROOT / "assets/sounds" / (name + e)).exists() for e in SOUND_ENDINGS):
+            errors.append(f"sounds: Ton '{name}' gibt es nicht (Namen aus core/sfx.gd)")
+        if not -40 <= volume <= 6 or not 0.25 <= pitch <= 4:
+            errors.append("sounds: Lautstärke -40 bis 6 dB, Tonhöhe 0.25 bis 4")
+
+
 def check_unlock(data, stem, errors):
-    """Seltenheit, Quelle und Bedingung wie bei der Kosmetik (core/unlockable.gd); Emotes gibt es nicht im
-    Battle Pass. Kennungen dürfen nicht wie eine Kosmetik heißen (gemeinsame Liste „unlocked“ im Konto)."""
+    """Seltenheit, Quelle und Bedingung wie bei der Kosmetik (core/unlockable.gd); im Battle Pass muss
+    die Stufe (count) genau dieses Emote vergeben. Kennungen dürfen nicht wie eine Kosmetik heißen (gemeinsame Liste „unlocked“ im Konto)."""
     if not isinstance(data.get("description", ""), str) or len(data.get("description", "")) > 120:
         errors.append("description darf höchstens 120 Zeichen haben")
     if "thumb" in data and (not numbers([data["thumb"]]) or not 0 <= data["thumb"] <= 1):
         errors.append("thumb muss zwischen 0 und 1 liegen (Augenblick fürs Vorschaubild)")
     if data.get("rarity") not in RARITIES:
         errors.append(f"rarity muss eines von {', '.join(RARITIES)} sein")
-    if data.get("source") not in ("start", "shop", "earned", "worn"):
-        errors.append("source muss start, shop, earned oder worn sein (Emotes gibt es nicht im Battle Pass)")
+    if data.get("source") not in SOURCES + ("worn",):
+        errors.append(f"source muss eines von {', '.join(SOURCES)} oder worn sein")
     u = data.get("unlock")
     if not isinstance(u, dict):
         errors.append("unlock fehlt")
     else:
         kind, count = u.get("type"), u.get("count", 1)
-        if kind not in ("start", "win_minigame", "shop", "worn") + COUNT_TYPES or kind == "pass":
+        if kind not in ("start", "win_minigame", "shop", "worn") + COUNT_TYPES:
             errors.append(f"unlock: type '{kind}' gibt es nicht")
         if kind == "win_minigame" and u.get("minigame") not in minigame_ids():
             errors.append(f"unlock: Minispiel '{u.get('minigame')}' gibt es nicht")
@@ -122,9 +166,12 @@ def check_unlock(data, stem, errors):
             errors.append(f"unlock: Kosmetik '{u.get('cosmetic')}' gibt es nicht")
         if "cosmetic" in u and kind != "worn":
             errors.append("unlock: cosmetic gibt es nur bei type 'worn'")
-        for fixed in ("start", "shop", "worn"):
+        for fixed in ("start", "pass", "shop", "worn"):
             if (data.get("source") == fixed) != (kind == fixed):
                 errors.append(f"source '{data.get('source')}' passt nicht zu unlock type '{kind}'")
+        rewards = json.loads((ROOT / "assets/battle_pass.json").read_text(encoding="utf-8"))["rewards"]
+        if kind == "pass" and rewards.get(str(count)) != stem:
+            errors.append(f"assets/battle_pass.json vergibt auf Stufe {count} nicht dieses Emote")
         for key in set(u) - {"type", "count", "minigame", "cosmetic"}:
             errors.append(f"unlock: unbekanntes Feld '{key}'")
     price = data.get("price")
