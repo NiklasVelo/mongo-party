@@ -16,6 +16,7 @@ extends Minigame
 ## Monster, Häusern und Einheiten und schickt Schüsse, Angriffe, Häuser (gebündelt), Einheiten und
 ## Fahrzeuge an alle. Die Stadt baut jeder Rechner aus der Rundensaat selbst (kaiju_rules.gd).
 
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const Explosion := preload("res://core/explosion.gd")
 const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
@@ -50,7 +51,7 @@ const LABEL_COLOR := Color(1, 0.95, 0.6)
 const LABEL_BOARD := Color(0.45, 1.0, 0.5)
 ## Lebensbalken des Monsters: Farbe und Lage (oben in der Mitte)
 const HP_COLOR := Color(0.85, 0.15, 0.12)
-const HP_BAR_Y := 56.0
+const HP_BAR_Y := 10.0
 ## Ein geparktes Flugzeug steht so hoch (Räder am Boden)
 const PLANE_GROUND_Y := 1.45
 
@@ -121,7 +122,8 @@ var _autopilot := false
 var _pose_timer := 0.0
 ## Zuletzt gewählte Lackierung des eigenen Panzers (bleibt für die nächsten Runden)
 static var _my_tank_skin := ""
-var _status_label: Label
+var _clock_widget: HudKit.Clock
+var _punch: Dictionary = {} # id -> Restzeit des Faustschlags (nur Bild)
 var _center_label: Label
 var _perk_label: Label
 var _hint_label: Label
@@ -344,7 +346,7 @@ func _server_attack(id: int, kind: int, yaw: float, pitch: float) -> void:
 	_attack_fx(kind, pos, yaw, pitch)
 
 
-## Anfang und Ende des Atomstrahls (endet am Boden).
+## Anfang und Ende des Laternenstrahls (endet am Boden).
 func _beam_ends(pos: Vector3, yaw: float, pitch: float) -> Array[Vector3]:
 	var from := pos + Vector3(0, Rules.MONSTER_HEAD, 0)
 	var dir := Rules.aim_dir(yaw, pitch)
@@ -817,6 +819,7 @@ func _shot(id: int, u: int, from: Vector3, to: Vector3, hit: bool, new_hp: float
 	var avatar := _avatars.get_avatar(id)
 	if avatar and u == MECHA:
 		avatar.character.strike()
+		_punch[id] = 0.45
 
 
 func _attack_fx(kind: int, pos: Vector3, yaw: float, pitch: float) -> void:
@@ -948,7 +951,7 @@ func _game_over_fx(monster_won: bool) -> void:
 # --- Optik --------------------------------------------------------------------------------
 
 func _build_world() -> void:
-	Look.build_ground(_world)
+	Look.build_ground(_world, _city)
 	for b in _city:
 		var node := Look.make_building(b)
 		_world.add_child(node)
@@ -993,8 +996,18 @@ func _build_world() -> void:
 	beam_mesh.height = 1.0
 	beam_mesh.radial_segments = 10
 	_beam.mesh = beam_mesh
-	_beam.material_override = Look.flat(Color(1.2, 2.6, 3.4), true)
+	_beam.material_override = Look.flat(Color(1.5, 3.2, 2.8), true)
 	_beam.visible = false
+	var halo := MeshInstance3D.new() # weicher Schein um den Strahl
+	halo.mesh = beam_mesh
+	halo.scale = Vector3(1.7, 0.995, 1.7)
+	var halo_mat := StandardMaterial3D.new()
+	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	halo_mat.albedo_color = Color(0.4, 1.5, 1.4, 0.35)
+	halo.material_override = halo_mat
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam.add_child(halo)
 	_fx.add_child(_beam)
 	_ring = MeshInstance3D.new()
 	var torus := TorusMesh.new()
@@ -1182,10 +1195,14 @@ func _attach_vehicle(id: int, avatar: PlayerAvatar, u: int) -> void:
 	_vehicle_nodes[id] = node
 
 
-## Fahrzeuge drehen sich mit der Figur, die Figur sitzt darin. Panzer: Turm und Rohr (eigener aus dem
+## Fahrzeuge drehen sich mit der Figur, die Figur sitzt darin, das Monster wedelt mit dem Schwanz. Panzer: Turm und Rohr (eigener aus dem
 ## Fahrmodell, fremde aus _pose), Ketten aus der Bewegung. Flugzeuge: Lage (eigenes aus dem
 ## Flugmodell, fremde aus _pose), Propeller.
 func _update_vehicle_looks(delta: float) -> void:
+	var beast := _avatars.get_avatar(_monster)
+	var tail := beast.character.get_node_or_null("Model/%s/Tail" % Look.NODE_MONSTER) as Node3D if beast else null
+	if tail:
+		tail.rotation = Vector3(sin(_elapsed * 1.3) * 0.1, sin(_elapsed * 1.9) * 0.45, 0)
 	for id: int in _vehicle_nodes:
 		var node: Node3D = _vehicle_nodes[id]
 		var avatar := _avatars.get_avatar(id)
@@ -1214,6 +1231,11 @@ func _update_vehicle_looks(delta: float) -> void:
 			var swing := sin(_elapsed * 5.0) * 0.4 if avatar.anim == "run" or avatar.velocity.length() > 0.5 else 0.0
 			(node.get_node("LegL") as Node3D).rotation.x = swing
 			(node.get_node("LegR") as Node3D).rotation.x = -swing
+			(node.get_node("ArmL") as Node3D).rotation.x = -swing * 0.7
+			# Faustschlag: kurz ausholen, dann nach vorn
+			var hit: float = _punch.get(id, 0.0)
+			_punch[id] = maxf(0.0, hit - delta)
+			(node.get_node("ArmR") as Node3D).rotation.x = swing * 0.7 + sin((1.0 - hit / 0.45) * PI) * 1.9 * float(hit > 0.0)
 
 
 ## Geparkte Fahrzeuge zeigen, wenn sie frei und bereit sind.
@@ -1794,7 +1816,7 @@ func _update_hud(delta: float) -> void:
 	if _message_time <= 0.0 and not _game_over:
 		_center_label.text = ""
 	var destroyed := Rules.destruction(_city, _hp)
-	_status_label.text = _fmt_time(_time_left)
+	_clock_widget.set_time(_time_left)
 	# Lebensbalken des Monsters: blitzt bei Treffern auf, ein heller Rest zeigt den letzten Schaden
 	var frac := clampf(_monster_hp / maxf(_monster_max, 1.0), 0.0, 1.0)
 	_hp_trail_frac = frac if _hp_trail_frac < frac else move_toward(_hp_trail_frac, frac, delta * (0.04 if _hp_flash > 0.3 else 0.25))
@@ -1813,13 +1835,14 @@ func _update_hud(delta: float) -> void:
 	_city_label.text = "Stadt zerstört: %d %% von %d %%" % [floori(destroyed * 100.0), roundi(Rules.DESTROY_GOAL * 100.0)]
 	var own := _avatars.local_avatar
 	_cross.visible = false
+	_perk_label.visible = not _game_over and own != null
 	if _game_over or own == null:
 		_perk_label.text = ""
 		_hint_label.text = ""
 		return
 	var id := own.player_id
 	if id == _monster:
-		_perk_label.text = Keybinds.fill("{primary}: Prankenhieb %s   ·   {aim}: Atomstrahl %s   ·   {jump}: Stampfen %s") % [
+		_perk_label.text = Keybinds.fill("{primary}: Prankenhieb %s   ·   {aim}: Laternenstrahl %s   ·   {jump}: Stampfen %s") % [
 				_cd_text(_local_cd[0]), _cd_text(_local_cd[1]), _cd_text(_local_cd[2])]
 		_hint_label.text = "Lauf durch die Häuser und hau sie um! Die Armee will dich aufhalten." if _elapsed < 12.0 else ""
 		return
@@ -1880,12 +1903,15 @@ func _cd_text(cd: float) -> String:
 
 
 func _build_hud() -> void:
-	_status_label = _label(30, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-150, 10)
-	_status_label.custom_minimum_size = Vector2(300, 0)
-	_hud.add_child(_status_label)
-	var bars := [[HP_COLOR, HP_BAR_Y], [Color(0.95, 0.6, 0.15), 92.0]]
+	var kit := HudKit.make(self)
+	_clock_widget = HudKit.Clock.new("Alarm")
+	kit.add(_clock_widget, HudKit.TOP, Vector2(-340, 0))
+	var board := Panel.new() # Tafel hinter beiden Balken
+	board.size = Vector2(512, 78)
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board.add_theme_stylebox_override("panel", HudKit.Draw.panel())
+	kit.add(board, HudKit.TOP, Vector2(0, -8))
+	var bars := [[HP_COLOR, HP_BAR_Y], [Color(0.95, 0.6, 0.15), HP_BAR_Y + 31.0]]
 	for k in 2:
 		var back := ColorRect.new()
 		back.color = Color(0, 0, 0, 0.55)
@@ -1893,7 +1919,7 @@ func _build_hud() -> void:
 		back.position = Vector2(-244, bars[k][1])
 		back.size = Vector2(488, 26)
 		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_hud.add_child(back)
+		board.add_child(back)
 		if k == 0:
 			_hp_back = back
 			_hp_offsets = Vector4(back.offset_left, back.offset_right, back.offset_top, back.offset_bottom)
@@ -1920,15 +1946,18 @@ func _build_hud() -> void:
 			_city_fill = fill
 			_city_label = text
 	_center_label = _label(44, Color(1, 0.85, 0.4))
+	PartyTheme.make_title(_center_label, 40)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-500, -190)
 	_center_label.custom_minimum_size = Vector2(1000, 0)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_center_label)
-	_perk_label = _label(22, Color(1, 0.95, 0.7))
+	_perk_label = _label(19, Color(1, 0.95, 0.7))
+	_perk_label.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.85), PartyTheme.VIOLET, 2, 12, 14.0, 5.0))
 	_perk_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_perk_label.position = Vector2(-610, -92)
-	_perk_label.custom_minimum_size = Vector2(1220, 0)
+	_perk_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_perk_label.offset_top = -92.0
+	_perk_label.offset_bottom = -54.0
 	_hud.add_child(_perk_label)
 	_hint_label = _label(18, Color(1, 1, 1, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)

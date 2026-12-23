@@ -47,7 +47,7 @@ const SWIPE_COS := 0.5
 const SWIPE_COOLDOWN := 1.0
 const SWIPE_BUILDING := 28.0
 const SWIPE_UNIT := 35.0
-## Atomstrahl: Länge, Breite, Abklingzeit, Schaden
+## Laternenstrahl: Länge, Breite, Abklingzeit, Schaden
 const BEAM_RANGE := 80.0
 const BEAM_RADIUS := 3.5
 const BEAM_COOLDOWN := 12.0
