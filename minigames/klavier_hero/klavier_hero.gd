@@ -17,6 +17,12 @@ const Judge := preload("res://minigames/klavier_hero/judge.gd")
 const Tracks := preload("res://minigames/klavier_hero/tracks.gd")
 const Teams := preload("res://core/teams.gd")
 const Stage := preload("res://minigames/klavier_hero/stage.gd")
+const Hud := preload("res://minigames/klavier_hero/klavier_hud.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
+const RoadShader := preload("res://minigames/klavier_hero/bahn.gdshader")
+const FlashShader := preload("res://minigames/klavier_hero/anschlag.gdshader")
 
 const LANES := Judge.LANES
 const KEYS: Array[Key] = [KEY_D, KEY_F, KEY_J, KEY_K]
@@ -36,8 +42,8 @@ const LEAD := 3.0
 const TAIL_MS := 1500
 ## So lange wartet der Server höchstens auf die letzten Meldungen.
 const END_GRACE_MS := 4000
-## Sieger zeigen, danach kommt das Rundenergebnis.
-const OUTRO_TIME := 3.0
+## So lange steht das Schlussbild (finale.gd), danach kommt das Rundenergebnis.
+const OUTRO_TIME := 4.0
 const REPORT_INTERVAL := 0.1
 const SCORE_INTERVAL := 0.25
 ## Hinkt ein Spieler weiter hinterher (langsam geladen), springt er im Track nach vorn.
@@ -48,6 +54,8 @@ const DELAY_STEP := 10
 const SPEED := 13.0
 const ROAD_LENGTH := 32.0
 const STAGE_Y := -0.6
+## Lichtfarbe des Saals ohne Serie
+const HALL_LIGHT := Color(1.0, 0.82, 0.5)
 ## Ab dieser Serie jubelt die Figur, und jedes Mal, wenn jemand wieder so viele Treffer
 ## geschafft hat, auch das Publikum.
 const CHEER_STREAK := 25
@@ -84,29 +92,29 @@ var _left: Array[int] = []
 var _judges: Dictionary = {} # id -> Judge
 var _start_usec := 0
 var _score_timer := 0.0
-var _outro_left := 0.0
 var _warned: Dictionary = {}
 
 # Anzeige
 var _notes: Array[MeshInstance3D] = []
 var _first_note := 0
+var _next_strike := 0 # nächste Note des Stücks, zu der die Orgel aufleuchtet
 var _missed_mat: StandardMaterial3D
+var _held_mats: Array[StandardMaterial3D] = []
+var _road := ShaderMaterial.new()
 var _keys: Array[Node3D] = []
-var _flashes: Array[StandardMaterial3D] = []
+var _flashes: Array[ShaderMaterial] = []
+var _flash_power: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _characters: Dictionary = {}
 var _stage: Stage
-var _rows: Dictionary = {} # id -> { "row", "score", "streak" }
-var _team_rows: Array[Dictionary] = [] # je Team { "row", "score" }
-var _list: VBoxContainer
-var _title_label: Label
-var _progress: ProgressBar
-var _score_label: Label
-var _streak_label: Label
-var _factor_label: Label
-var _judge_label: Label
-var _judge_fade := 0.0
+var _finale: Node
+var _factor := 1
+var _panels: HudKit.Layer
+var _board: HudKit.Board
+var _sheet: Hud.Sheet
+var _points: Hud.Points
+var _dial: Hud.Dial
+var _verdict: Hud.Verdict
 var _center_label: Label
-var _delay_label: Label
 var _mute_label: Label
 var _wrong_sound: AudioStreamPlayer
 
@@ -124,6 +132,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 			_judges[id] = Judge.new(_track.times, _track.lanes, _track.lengths)
 	if is_server() and _track:
 		NetworkManager.log_info("Klavier-Hero: Track %s" % _track.id)
+	_finale = Finale.make(self)
+	_finale.hide_hud = false # die eigene Auswertung bleibt stehen
 	if NetworkManager.is_dedicated_server():
 		return
 	_build_stage()
@@ -192,6 +202,8 @@ func record_variant() -> String:
 
 
 func force_finish() -> void:
+	if _finale and _finale.finish_now():
+		return
 	if _track:
 		finish(_server_ranking())
 	else:
@@ -277,21 +289,22 @@ func _press(lane: int) -> void:
 	_report.append(lane)
 	_keys[lane].rotation.x = 0.13
 	if note < 0:
-		_flashes[lane].albedo_color = Color(0.6, 0.6, 0.6, 0.35)
+		_flash(lane, 0.35, Color(0.6, 0.6, 0.65))
 		_stage.stumble(local_id())
-		_show_judgement("Daneben", Color(1.0, 0.4, 0.35))
+		_verdict.say("Daneben", HudKit.RED)
 		_wrong_sound.pitch_scale = randf_range(0.94, 1.06)
 		_wrong_sound.play()
 		return
-	_flashes[lane].albedo_color = Color(COLORS[lane], 0.9)
+	_flash(lane, 1.0, COLORS[lane])
+	_stage.hit(Vector3(_lane_x(lane), 0.06, 0), COLORS[lane], _judge.last_quality == 0)
 	_notes[note].visible = _track.lengths[note] > 0 # gehaltene laufen noch durch
 	_delta_sum += _judge.last_delta
 	_set_melody(true)
 	_stage.rock(local_id())
-	var text := QUALITY_NAMES[_judge.last_quality]
+	var hint := ""
 	if _judge.last_quality > 0:
-		text += "  (zu spät)" if _judge.last_delta > 0 else "  (zu früh)"
-	_show_judgement(text, QUALITY_COLORS[_judge.last_quality])
+		hint = "etwas zu spät" if _judge.last_delta > 0 else "etwas zu früh"
+	_verdict.say(QUALITY_NAMES[_judge.last_quality], QUALITY_COLORS[_judge.last_quality], hint)
 
 
 func _release(lane: int) -> void:
@@ -304,10 +317,11 @@ func _release(lane: int) -> void:
 	_report.append(_song_ms)
 	_report.append(lane + LANES)
 	if _judge.release(_song_ms, lane) >= 0:
-		_flashes[lane].albedo_color = Color(COLORS[lane], 0.9)
-		_show_judgement("Gehalten!", QUALITY_COLORS[0])
+		_flash(lane, 1.0, COLORS[lane])
+		_stage.hit(Vector3(_lane_x(lane), 0.06, 0), COLORS[lane], true)
+		_verdict.say("Gehalten!", QUALITY_COLORS[0])
 	else:
-		_show_judgement("Zu früh losgelassen" if early else "Zu lange gehalten", Color(0.75, 0.8, 0.9))
+		_verdict.say("Zu früh losgelassen" if early else "Zu lange gehalten", Color(0.75, 0.8, 0.9))
 
 
 func _on_missed(notes: PackedInt32Array) -> void:
@@ -319,7 +333,7 @@ func _on_missed(notes: PackedInt32Array) -> void:
 			(_notes[note].get_child(0) as MeshInstance3D).material_override = _missed_mat
 	_set_melody(false)
 	_stage.stumble(local_id())
-	_show_judgement("Verpasst", Color(1.0, 0.4, 0.35))
+	_verdict.say("Verpasst", HudKit.RED)
 
 
 ## Wer nicht trifft, hört seine Melodie nicht: Nur die Begleitung läuft weiter.
@@ -338,7 +352,7 @@ func _change_delay(step: int) -> void:
 	Settings.audio_delay_ms = clampi(Settings.audio_delay_ms + step,
 			Settings.MIN_AUDIO_DELAY, Settings.MAX_AUDIO_DELAY)
 	Settings.save()
-	_update_delay_label()
+	_update_delay_note()
 
 
 ## Kurzer Misston: drei schräg nebeneinander liegende Klaviertöne.
@@ -403,14 +417,7 @@ func _rpc_report(data: PackedInt32Array) -> void:
 
 func _server_tick(delta: float) -> void:
 	if _state == State.OUTRO:
-		_outro_left -= delta
-		if _outro_left <= 0.0:
-			# Immer die eigenen Punkte, auch im Team: die Regeln sind dieselben.
-			for id: int in _judges:
-				if _judges[id].score <= _judges[id].max_score():
-					report_record([id], _judges[id].score)
-			finish(_server_ranking())
-		return
+		return # das Schlussbild liefert die Rangliste ab
 	_score_timer -= delta
 	if _score_timer <= 0.0:
 		_score_timer = SCORE_INTERVAL
@@ -437,13 +444,26 @@ func _server_game_over() -> void:
 		for id: int in _server_ranking()[0]:
 			if _judges.has(id):
 				winners.append(id)
-	_outro_left = OUTRO_TIME
+	# Immer die eigenen Punkte, auch im Team: die Regeln sind dieselben.
+	for id: int in _judges:
+		if _judges[id].score <= _judges[id].max_score():
+			report_record([id], _judges[id].score)
 	_on_game_over(winners)
 	rpc_clients(&"_rpc_game_over", winners)
+	_finale.play(_server_ranking(), _winner_note(winners), OUTRO_TIME)
 	NetworkManager.log_info("Klavier-Hero: " + ", ".join(_judges.keys().map(func(id: int) -> String:
 		var j: Judge = _judges[id]
 		return "%s %d Punkte (%d getroffen, %d verpasst, %d daneben, Serie %d)" % [
 				get_player_name(id), j.score, j.hits, j.missed, j.wrong, j.best_streak])))
+
+
+## Klein unter dem Namen des Siegers.
+func _winner_note(winners: Array) -> String:
+	if winners.is_empty():
+		return ""
+	if is_team_mode():
+		return "im Schnitt %d Punkte" % roundi(_team_average(teams[get_team_of(winners[0])]))
+	return "%d Punkte" % _judges[winners[0]].score
 
 
 ## Punkte eines Teams: Durchschnitt derer, die noch da sind (niemand mehr da: -1).
@@ -526,25 +546,20 @@ func _on_game_over(winners: Array) -> void:
 		return
 	for id: int in _characters:
 		_characters[id].anim = "cheer" if winners.has(id) else "sit"
-	create_tween().tween_property(_music, "volume_db", -40.0, OUTRO_TIME - 0.5)
-	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
-	var text := "%s gewinnt!" % names[0] if names.size() == 1 else "%s teilen sich den Sieg!" % " & ".join(names)
-	if is_team_mode() and not winners.is_empty():
-		names = []
-		for i in teams.size():
-			if teams[i].any(func(id: int) -> bool: return winners.has(id)):
-				names.append(Teams.team_name(i))
-		text = "%s gewinnt!" % names[0] if names.size() == 1 else "%s teilen sich den Sieg!" % " & ".join(names)
-	if players.size() == 1 and _judge:
-		text = "%d Punkte!" % _judge.score
+	_stage.finale(winners)
+	create_tween().tween_property(_music, "volume_db", -40.0, OUTRO_TIME - 1.0)
+	for panel: Control in [_board, _sheet, _points, _dial, _verdict]:
+		panel.hide()
+	_mute_label.hide()
+	var text := ""
 	if _judge:
-		text += "\n%d von %d Noten, längste Serie %d" % [_judge.hits, _track.times.size(), _judge.best_streak]
+		text = "%d von %d Noten, längste Serie %d" % [_judge.hits, _track.times.size(), _judge.best_streak]
 		var average := _average_delta()
 		if absi(average) >= 25:
 			text += "\nDu bist im Schnitt %d ms zu %s: Ton-Versatz mit Bild %s ändern" % [absi(average),
 					"spät" if average > 0 else "früh", "auf" if average > 0 else "ab"]
 	_center_label.text = text
-	_judge_label.text = ""
+	_center_label.offset_top = 60.0 # unter dem Kinobalken
 
 
 func _average_delta() -> int:
@@ -569,25 +584,28 @@ func _update_view(delta: float) -> void:
 			_notes[i].set_meta("shown", true)
 			_notes[i].visible = true
 		if _judge and _judge.held_note(_track.lanes[i]) == i: # bleibt auf der Trefferlinie liegen
-			_flashes[_track.lanes[i]].albedo_color.a = 0.6
+			_flash(_track.lanes[i], 0.65, COLORS[_track.lanes[i]])
 			_shorten_held(i, z)
 		elif _notes[i].has_meta("held"): # losgelassen
 			_notes[i].visible = false
 		elif z - _track.lengths[i] / 1000.0 * SPEED > 5.0: # auch der Schweif ist vorbei
 			_notes[i].visible = false
+	while _next_strike < _notes.size() and _track.times[_next_strike] <= _song_ms:
+		_stage.strike(_track.lanes[_next_strike])
+		_next_strike += 1
 	for lane in LANES:
 		_keys[lane].rotation.x = lerpf(_keys[lane].rotation.x, 0.0, 1.0 - exp(-14.0 * delta))
-		_flashes[lane].albedo_color.a = lerpf(_flashes[lane].albedo_color.a, 0.0, 1.0 - exp(-9.0 * delta))
-	_progress.value = clampf(float(_song_ms) / _track.length_ms(), 0.0, 1.0)
+		_flash_power[lane] *= exp(-9.0 * delta)
+		_flashes[lane].set_shader_parameter(&"power", _flash_power[lane])
+	_road.set_shader_parameter(&"press", Vector4(_flash_power[0], _flash_power[1], _flash_power[2], _flash_power[3]))
+	if _state == State.OUTRO:
+		return
+	_sheet.set_progress(clampf(float(_song_ms) / _track.length_ms(), 0.0, 1.0))
 	_mute_label.visible = _is_muted()
-	_judge_fade = maxf(0.0, _judge_fade - delta * 1.8)
-	_judge_label.modulate.a = minf(1.0, _judge_fade)
 	if _judge:
-		_score_label.text = str(_judge.score)
-		_streak_label.text = "Serie %d" % _judge.streak
-		_factor_label.text = "×%d" % _judge.multiplier()
-		_streak_label.modulate = _streak_color(_judge.streak)
-		_factor_label.modulate = _streak_label.modulate
+		_points.set_score(_judge.score)
+		_dial.set_streak(_judge.streak, _streak_color(_judge.streak))
+		_update_mood()
 	if _state == State.RUNNING:
 		if song < 0.0:
 			_center_label.text = "Finger auf D  F  J  K  oder die Pfeiltasten!" if _judge else ""
@@ -595,11 +613,33 @@ func _update_view(delta: float) -> void:
 			_center_label.text = ""
 
 
+## Saal und Bahn nehmen die Farbe der eigenen Serie an.
+func _update_mood() -> void:
+	var factor := _judge.multiplier()
+	if factor == _factor:
+		return
+	var color := _streak_color(_judge.streak)
+	var energy := (factor - 1) / 3.0
+	_road.set_shader_parameter(&"mood", color)
+	_road.set_shader_parameter(&"energy", energy)
+	_stage.set_mood(color if factor > 1 else HALL_LIGHT, energy)
+	if factor > _factor:
+		_stage.level_up(local_id(), color)
+	_factor = factor
+
+
+func _flash(lane: int, power: float, color: Color) -> void:
+	_flash_power[lane] = maxf(_flash_power[lane], power)
+	_flashes[lane].set_shader_parameter(&"tint", color)
+
+
 ## Was von einer gehaltenen Note schon gespielt ist, verschwindet an der Trefferlinie.
 func _shorten_held(i: int, z: float) -> void:
 	var length := _track.lengths[i] / 1000.0 * SPEED
 	var left := clampf(length - z, 0.01, length)
-	_notes[i].set_meta("held", true)
+	if not _notes[i].has_meta("held"):
+		_notes[i].set_meta("held", true)
+		(_notes[i].get_child(0) as MeshInstance3D).material_override = _held_mats[_track.lanes[i]]
 	_notes[i].position.z = minf(z, 0.0)
 	var tail: MeshInstance3D = _notes[i].get_child(0)
 	tail.scale.z = left / length
@@ -610,47 +650,40 @@ func _is_muted() -> bool:
 	return is_participant() and minf(Settings.volume, Settings.music_volume) <= 0.001
 
 
-func _show_judgement(text: String, color: Color) -> void:
-	_judge_label.text = text
-	_judge_label.add_theme_color_override("font_color", color)
-	_judge_fade = 1.3
-
-
 func _refresh_list() -> void:
-	if _list == null:
+	if _board == null:
 		return
-	var order: Array[int] = players.duplicate()
-	order.sort_custom(func(a: int, b: int) -> bool: return _rank_value(a) > _rank_value(b))
-	if is_team_mode():
-		_sort_teams(order)
-	for id in order:
-		var row: Dictionary = _rows[id]
-		if not is_team_mode():
-			_list.move_child(row["row"], -1)
-		row["score"].text = "weg" if _left.has(id) else str(_scores[id])
-		row["row"].modulate.a = 0.4 if _left.has(id) else 1.0
-		row["streak"].text = _streak_text(_streaks[id])
-		row["streak"].add_theme_color_override("font_color", _streak_color(_streaks[id]))
+	var scores := {}
+	var extra := {}
+	for id in players:
+		scores[id] = _rank_value(id)
+		var color := _streak_color(_streaks[id])
+		# Zwei leere Plätze machen Raum für „27 ×3“
+		extra[id] = { "gone": _left.has(id), "marks": [] if _left.has(id) else [[_draw_nothing, color], [_draw_nothing, color],
+				[_draw_streak.bind(int(_streaks[id])), color]] }
 		if _state == State.RUNNING:
 			_characters[id].anim = "cheer" if _streaks[id] >= CHEER_STREAK else "idle"
+	_board.set_rows(HudKit.Scores.rows(self, scores, true, extra), _team_rows())
 
 
-## Teams nach Durchschnitt, darunter ihre Spieler (in der Reihenfolge von order).
-func _sort_teams(order: Array[int]) -> void:
+## Teams nach Durchschnitt.
+func _team_rows() -> Array:
 	var averages := teams.map(_team_average)
 	var by_rank := range(teams.size())
 	by_rank.sort_custom(func(a: int, b: int) -> bool: return averages[a] > averages[b])
-	for i: int in by_rank:
-		_list.move_child(_team_rows[i]["row"], -1)
-		_team_rows[i]["score"].text = "Ø %d" % roundi(averages[i]) if averages[i] >= 0.0 else "weg"
-		for id in order:
-			if teams[i].has(id):
-				_list.move_child(_rows[id]["row"], -1)
+	return by_rank.map(func(i: int) -> Dictionary:
+		return { "team": i, "name": Teams.team_name(i), "color": Teams.team_color(i),
+				"value": "Ø %d" % roundi(averages[i]) if averages[i] >= 0.0 else "weg" })
 
 
-## Serie und Faktor, z. B. „27 ×3“
-func _streak_text(streak: int) -> String:
-	return "%d ×%d" % [streak, Judge.multiplier_for(streak)]
+func _draw_nothing(_node: CanvasItem, _at: Vector2, _radius: float, _color: Color) -> void:
+	pass
+
+
+## Serie und Faktor in der Rangliste, z. B. „27 ×3“
+func _draw_streak(node: CanvasItem, at: Vector2, radius: float, color: Color, streak: int) -> void:
+	node.draw_string(ThemeDB.fallback_font, at + Vector2(radius - 60.0, radius * 0.75), "%d ×%d" % [streak, Judge.multiplier_for(streak)],
+			HORIZONTAL_ALIGNMENT_RIGHT, 60.0, 13, color)
 
 
 func _streak_color(streak: int) -> Color:
@@ -662,64 +695,99 @@ func _rank_value(id: int) -> int:
 
 
 func _build_stage() -> void:
-	_add_box(self, Vector3(60, 0.2, 70), Vector3(0, STAGE_Y - 0.1, -20),
-			SurfaceMaterial.make(Color(0.3, 0.19, 0.13), SurfaceMaterial.Kind.WOOD))
-	_add_box(self, Vector3(60, 26, 0.4), Vector3(0, 12, -44),
-			SurfaceMaterial.make(Color(0.42, 0.05, 0.1), SurfaceMaterial.Kind.PLASTER))
 	_stage = Stage.new()
 	add_child(_stage)
-	# Notenbahn mit Trennlinien und Trefferlinie
-	_add_box(self, Vector3(LANES + 0.3, 0.2, ROAD_LENGTH), Vector3(0, -0.12, -ROAD_LENGTH / 2.0), _flat(Color(0.07, 0.07, 0.1)))
-	for i in LANES + 1:
-		_add_box(self, Vector3(0.04, 0.02, ROAD_LENGTH), Vector3(i - LANES / 2.0, 0.0, -ROAD_LENGTH / 2.0),
-				_flat(Color(0.35, 0.35, 0.45)))
-	_add_box(self, Vector3(LANES + 0.3, 0.05, 0.16), Vector3(0, 0.02, 0), _flat(Color(1, 1, 1), 1.5))
+	_stage.build(self, COLORS)
+	# Notenbahn: Sockel aus schwarzem Klavierlack, darauf die leuchtende Fläche
+	var poly := LowPoly.new()
+	var ebony := Color(0.09, 0.07, 0.11)
+	var gold := Color(0.93, 0.66, 0.24)
+	poly.block(Vector3(LANES + 0.36, 0.55, ROAD_LENGTH + 0.4), Vector3(0, -0.31, -ROAD_LENGTH / 2.0), ebony)
+	for side: float in [-1.0, 1.0]:
+		poly.block(Vector3(0.08, 0.07, ROAD_LENGTH + 0.4), Vector3(side * (LANES / 2.0 + 0.2), -0.13, -ROAD_LENGTH / 2.0), gold.darkened(0.1))
+		for i in 11: # Lampen am Sockel
+			poly.block(Vector3(0.05, 0.1, 0.1), Vector3(side * (LANES / 2.0 + 0.2), -0.32, -1.5 - i * 3.0), Color(1.0, 0.78, 0.45), Vector3.ZERO, true)
+		# Wangen des Klaviers neben den Tasten
+		poly.block(Vector3(0.42, 0.62, 2.3), Vector3(side * (LANES / 2.0 + 0.23), -0.14, 0.95), ebony)
+		poly.block(Vector3(0.3, 0.1, 2.2), Vector3(side * (LANES / 2.0 + 0.23), 0.21, 0.95), ebony.lightened(0.1))
+		poly.block(Vector3(0.06, 0.05, 2.2), Vector3(side * (LANES / 2.0 + 0.05), 0.19, 0.95), gold)
+	poly.block(Vector3(LANES, 0.3, 0.1), Vector3(0, -0.12, 0.1), Color(0.5, 0.05, 0.12)) # Filz hinter den Tasten
+	poly.commit(self, false)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(LANES + 0.3, ROAD_LENGTH)
+	_road.shader = RoadShader
+	_road.set_shader_parameter(&"lane_colors", PackedColorArray(COLORS))
+	_road.set_shader_parameter(&"width", LANES + 0.3)
+	_road.set_shader_parameter(&"reach", ROAD_LENGTH)
+	_add_mesh(self, plane, Vector3(0, -0.015, -ROAD_LENGTH / 2.0), _road)
+	_add_box(self, Vector3(LANES + 0.1, 0.05, 0.13), Vector3(0, 0.02, 0), _bright(Color(1.35, 1.35, 1.35)))
 	# Klaviertasten (C D E F), am hinteren Ende gelagert
+	var glow := QuadMesh.new()
+	glow.size = Vector2(0.94, 0.62)
+	var ivory_mat := _note_material(0.92)
 	for lane in LANES:
 		var key := Node3D.new()
 		key.position = Vector3(_lane_x(lane), 0, 0.1)
 		add_child(key)
 		_keys.append(key)
-		_add_box(key, Vector3(0.95, 0.3, 1.6), Vector3(0, -0.1, 0.8), _flat(Color(0.95, 0.94, 0.9)))
-		_add_box(key, Vector3(0.95, 0.02, 0.35), Vector3(0, 0.06, 0.25), _flat(COLORS[lane], 0.4))
+		var ivory := Color(0.97, 0.95, 0.89)
+		var shape := LowPoly.new()
+		shape.block(Vector3(0.95, 0.24, 1.6), Vector3(0, -0.13, 0.8), ivory.darkened(0.12))
+		shape.block(Vector3(0.89, 0.06, 1.56), Vector3(0, 0.02, 0.79), ivory)
+		shape.block(Vector3(0.95, 0.05, 0.1), Vector3(0, -0.01, 1.6), ivory.lightened(0.3))
+		shape.block(Vector3(0.89, 0.03, 0.4), Vector3(0, 0.05, 0.23), COLORS[lane])
+		shape.block(Vector3(0.6, 0.02, 0.06), Vector3(0, 0.055, 1.32), COLORS[lane])
+		shape.commit(key, false, ivory_mat)
 		var label := Label3D.new()
 		label.text = KEY_NAMES[lane]
+		label.font = PartyTheme.TitleFont
 		label.font_size = 80
-		label.pixel_size = 0.005
-		label.modulate = Color(0.12, 0.12, 0.16)
+		label.pixel_size = 0.0055
+		label.modulate = Color(0.16, 0.1, 0.24)
 		label.outline_size = 0
 		label.rotation.x = -PI / 2.0
-		label.position = Vector3(0, 0.07, 0.95)
+		label.position = Vector3(0, 0.06, 0.86)
 		key.add_child(label)
-		var flash := StandardMaterial3D.new()
-		flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		flash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		flash.albedo_color = Color(COLORS[lane], 0.0)
+		var flash := ShaderMaterial.new()
+		flash.shader = FlashShader
+		flash.set_shader_parameter(&"tint", COLORS[lane])
 		_flashes.append(flash)
-		_add_box(self, Vector3(0.92, 0.5, 0.7), Vector3(_lane_x(lane), 0.28, 0), flash)
+		_add_mesh(self, glow, Vector3(_lane_x(lane), 0.33, 0.02), flash)
 	for gap: int in [0, 1]: # zwischen E und F ist keine schwarze Taste
-		_add_box(self, Vector3(0.42, 0.26, 0.5), Vector3(_lane_x(gap) + 0.5, 0.08, 0.36), _flat(Color(0.05, 0.05, 0.06)))
-	_missed_mat = _flat(Color(0.3, 0.3, 0.33), 0.0)
+		var black := LowPoly.new()
+		black.block(Vector3(0.42, 0.2, 0.52), Vector3(0, 0, 0), Color(0.07, 0.06, 0.09))
+		black.block(Vector3(0.32, 0.07, 0.44), Vector3(0, 0.12, -0.02), Color(0.2, 0.18, 0.26))
+		black.commit(self, false).position = Vector3(_lane_x(gap) + 0.5, 0.1, 0.38)
+	_missed_mat = _bright(Color(0.24, 0.23, 0.29))
 
 
+## Noten leuchten selbst, sind also in jedem Licht gleich gut zu sehen. Die helle Linie in der Mitte liegt genau auf der
+## Anschlagzeit: Fällt sie mit der Trefferlinie zusammen, ist es perfekt.
 func _build_notes() -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.84, 0.24, 0.5)
-	var mats: Array[StandardMaterial3D] = []
+	var meshes: Array[ArrayMesh] = []
 	var tails: Array[StandardMaterial3D] = []
 	for lane in LANES:
-		mats.append(_flat(COLORS[lane], 0.6))
-		tails.append(_flat(COLORS[lane].darkened(0.25), 0.35))
+		var color := COLORS[lane]
+		var poly := LowPoly.new()
+		poly.block(Vector3(0.86, 0.12, 0.54), Vector3(0, -0.07, 0), color.darkened(0.38))
+		poly.block(Vector3(0.8, 0.12, 0.46), Vector3(0, 0.04, 0), color)
+		poly.block(Vector3(0.66, 0.03, 0.3), Vector3(0, 0.11, 0), color.lightened(0.22))
+		poly.block(Vector3(0.6, 0.02, 0.08), Vector3(0, 0.13, 0), Color.WHITE)
+		var sample := poly.commit(self, false, _note_material())
+		meshes.append(sample.mesh)
+		sample.queue_free()
+		tails.append(_bright(color.darkened(0.28)))
+		_held_mats.append(_bright(color.lightened(0.3) * 1.25))
 	for i in _track.times.size():
 		var note := MeshInstance3D.new()
-		note.mesh = mesh
-		note.material_override = mats[_track.lanes[i]]
+		note.mesh = meshes[_track.lanes[i]]
+		note.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		note.position = Vector3(_lane_x(_track.lanes[i]), 0.14, -ROAD_LENGTH)
 		note.visible = false
 		add_child(note)
 		if _track.lengths[i] > 0: # gehaltene Note: Schweif bis zu ihrem Ende
 			var length := _track.lengths[i] / 1000.0 * SPEED
-			_add_box(note, Vector3(0.5, 0.14, length), Vector3(0, -0.02, -length / 2.0), tails[_track.lanes[i]])
+			_add_box(note, Vector3(0.46, 0.1, length), Vector3(0, -0.04, -length / 2.0), tails[_track.lanes[i]])
 		_notes.append(note)
 
 
@@ -743,7 +811,8 @@ func _build_characters() -> void:
 		character.setup_for_player(id)
 		var row := i / 2
 		var side := -1.0 if i % 2 == 0 else 1.0
-		character.position = Vector3(side * (4.3 + 0.5 * row), STAGE_Y, -3.5 - 3.2 * row)
+		# versetzt, damit sich Figuren und Namen nicht verdecken
+		character.position = Vector3(side * (4.2 if row % 2 == 0 else 6.2), STAGE_Y, -3.6 - 2.9 * row)
 		character.rotation.y = PI + side * -0.35 # Blick (-Z) nach vorn zum Spieler, leicht zur Mitte
 		_characters[id] = character
 		_stage.add_member(id, character, i)
@@ -753,167 +822,80 @@ func _lane_x(lane: int) -> float:
 	return lane - (LANES - 1) / 2.0
 
 
-## Emission ist immer eingeschaltet, damit es nur eine Shader-Variante gibt.
-func _flat(color: Color, glow := 0.05) -> StandardMaterial3D:
+## Unbeleuchtet: überall gleich hell.
+func _bright(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = color
-	mat.roughness = 0.5
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = glow
+	return mat
+
+
+func _note_material(light := 1.12) -> StandardMaterial3D:
+	var mat := _bright(Color(light, light, light))
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
 	return mat
 
 
 func _add_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
+	_add_mesh(parent, mesh, pos, mat)
+
+
+func _add_mesh(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = mat
 	node.position = pos
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
 
 
 func _build_hud() -> void:
-	var top := _add_column(Control.PRESET_CENTER_TOP, Vector2(-300, 12), 600)
-	_title_label = _make_label(24, Color(1, 0.85, 0.4))
-	_title_label.text = "♪  %s  (%s)" % [_track.title, _track.level] if _track else "Kein Track gefunden"
-	top.add_child(_title_label)
-	if _track and _track.composer != "":
-		var composer := _make_label(16, Color(0.85, 0.85, 0.9))
-		composer.text = _track.composer
-		top.add_child(composer)
-	_progress = ProgressBar.new()
-	_progress.show_percentage = false
-	_progress.max_value = 1.0
-	_progress.step = 0.001
-	_progress.custom_minimum_size = Vector2(0, 8)
-	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(_progress)
-
-	var left := _add_column(Control.PRESET_TOP_LEFT, Vector2(16, 60), 260)
-	_score_label = _make_label(52, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	left.add_child(_score_label)
-	_delay_label = _make_label(15, Color(0.75, 0.78, 0.85), HORIZONTAL_ALIGNMENT_LEFT)
-	left.add_child(_delay_label)
-	# Unten, links neben den Klaviertasten: groß die eigene Serie
-	var bottom := VBoxContainer.new()
-	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.anchor_left = 0.02
-	bottom.anchor_right = 0.28
-	bottom.offset_top = -190
-	bottom.offset_bottom = -24
-	bottom.alignment = BoxContainer.ALIGNMENT_END
-	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud.add_child(bottom)
-	_streak_label = _make_label(54, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
-	bottom.add_child(_streak_label)
-	_factor_label = _make_label(54, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
-	bottom.add_child(_factor_label)
-	if is_participant():
-		_update_delay_label()
+	_panels = HudKit.make(self)
+	_sheet = _panels.add(Hud.Sheet.new(), HudKit.TOP)
+	if _track:
+		_sheet.title = _track.title
+		_sheet.composer = _track.composer
+		_sheet.level = _track.level
 	else:
-		_streak_label.text = "Du schaust zu."
+		_sheet.title = "Kein Track gefunden"
+	_board = _panels.add(HudKit.Board.new(), HudKit.TOP_RIGHT)
+	_board.title = "Punkte"
+	_board.width = 290.0
+	_board.max_height = 360.0
+	_points = _panels.add(Hud.Points.new(), HudKit.TOP_LEFT)
+	# Links und rechts neben den Klaviertasten, die immer in der Mitte liegen
+	_dial = _panels.add(Hud.Dial.new(), HudKit.BOTTOM, Vector2(-375, 0))
+	_verdict = _panels.add(Hud.Verdict.new(), HudKit.BOTTOM, Vector2(410, -62))
+	for panel: Control in [_points, _dial, _verdict]:
+		panel.visible = is_participant()
+	_update_delay_note()
 
+	_center_label = _add_line(30, PartyTheme.GOLD, 118)
+	if not is_participant():
+		_center_label.text = "Du schaust zu."
 	# Ohne Musik gibt es keinen Takt
-	_mute_label = _make_label(24, Color(1.0, 0.55, 0.4))
+	_mute_label = _add_line(20, Color(1.0, 0.55, 0.4), 160)
 	_mute_label.text = "Deine Musik ist stumm! Mach sie in den Einstellungen lauter, sonst fehlt dir der Takt."
-	_mute_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mute_label.visible = _is_muted()
-	top.add_child(_mute_label)
-
-	_judge_label = _make_label(38, Color.WHITE)
-	_judge_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_judge_label.position = Vector2(-300, 60)
-	_judge_label.custom_minimum_size = Vector2(600, 0)
-	_hud.add_child(_judge_label)
-	_center_label = _make_label(40, Color(1, 0.85, 0.3))
-	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_center_label.position = Vector2(-450, -120)
-	_center_label.custom_minimum_size = Vector2(900, 0)
-	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hud.add_child(_center_label)
-
-	# Spielerliste rechts
-	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.05, 0.08, 0.7)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(12)
-	panel.add_theme_stylebox_override("panel", style)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	panel.position = Vector2(-16 - 270, 60)
-	panel.custom_minimum_size = Vector2(270, 0)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud.add_child(panel)
-	_list = VBoxContainer.new()
-	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(_list)
-	for id in players:
-		_list.add_child(_make_row(id))
-	for i in teams.size():
-		_list.add_child(_make_team_row(i))
 	_refresh_list()
 
 
-func _make_row(id: int) -> Control:
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 8)
-	var swatch := ColorRect.new()
-	swatch.custom_minimum_size = Vector2(16, 16)
-	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	swatch.color = NetworkManager.get_player_color(id)
-	swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(swatch)
-	var name_label := _make_label(18, Color(1, 0.9, 0.5) if id == local_id() else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	name_label.text = get_player_name(id)
-	name_label.clip_text = true
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(name_label)
-	var streak := _make_label(16, Color(0.7, 0.75, 0.85), HORIZONTAL_ALIGNMENT_RIGHT)
-	row.add_child(streak)
-	var score := _make_label(18, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
-	score.custom_minimum_size = Vector2(66, 0)
-	row.add_child(score)
-	_rows[id] = { "row": row, "score": score, "streak": streak }
-	return row
+func _update_delay_note() -> void:
+	if _points:
+		_points.set_note("Ton-Versatz: %d ms  (Bild auf/ab)" % Settings.audio_delay_ms)
 
 
-func _make_team_row(team: int) -> Control:
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var color := Teams.team_color(team)
-	var name_label := _make_label(20, color, HORIZONTAL_ALIGNMENT_LEFT)
-	name_label.text = Teams.team_name(team)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(name_label)
-	var score := _make_label(20, color, HORIZONTAL_ALIGNMENT_RIGHT)
-	row.add_child(score)
-	_team_rows.append({ "row": row, "score": score })
-	return row
-
-
-func _update_delay_label() -> void:
-	_delay_label.text = "Ton-Versatz: %d ms  (Bild auf/ab)" % Settings.audio_delay_ms
-
-
-func _add_column(preset: Control.LayoutPreset, pos: Vector2, width: float) -> VBoxContainer:
-	var box := VBoxContainer.new()
-	box.set_anchors_and_offsets_preset(preset)
-	box.position = pos
-	box.custom_minimum_size = Vector2(width, 0)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud.add_child(box)
-	return box
-
-
-func _make_label(font_size: int, color: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
-	var label := Label.new()
-	label.horizontal_alignment = align
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_constant_override("outline_size", 6)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+## Zeile in der Titelschrift, oben in der Mitte.
+func _add_line(font_size: int, color: Color, top: float) -> Label:
+	var label := PartyTheme.title("", font_size, color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.anchor_left = 0.5
+	label.anchor_right = 0.5
+	label.offset_left = -420.0
+	label.offset_right = 420.0
+	label.offset_top = top
+	_hud.add_child(label)
 	return label

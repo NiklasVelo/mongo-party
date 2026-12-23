@@ -267,7 +267,7 @@ func _test_round() -> void:
 		judges[2].score = 5000 if mode == "solo" else 7000
 		judges[3].score = 3000 if mode == "solo" else judges[3].max_score() + 1
 		piano.call("_server_game_over")
-		piano.call("_server_tick", 10.0)
+		piano.force_finish() # Schlussbild überspringen
 		var best := Highscores.new(PATH).get_record("klavier_hero/Für Elise")
 		_check(best.get("name") == "S2" and best.get("value") == (5000.0 if mode == "solo" else 7000.0),
 				"Klavier-Hero (%s): %s" % [mode, best])
