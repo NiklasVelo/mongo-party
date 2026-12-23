@@ -864,6 +864,10 @@ für Mongo Party angepasst.
 
 - **Hilfen im Spiel:** Startmeldung, beim ersten Mal eine Karte mit Ansage, Spielregeln und Wertung; in der Ansage-Phase steht die Wertung unten („Genau getroffen: 10 + 5 je Stich · daneben: −5 je Stich · Ansage 0: ±10 je Karte“). Über der Punktliste eine Legende, die eigene Zeile wird grün bei genau erreichter Ansage, rot bei zu vielen Stichen. Töne: „du bist dran“ (pieps), eigener Stich (richtig), Rundenende (gong).
 - **Anzeige-Hilfen (ändern keine Regel):** Über den Ansage-Knöpfen steht „Wie viele Stiche glaubst du in dieser Runde zu gewinnen?“ mit einem Satz, was ein Stich ist. Mit der Maus über einer Karte (Hand oder Tisch) erscheint sofort ihre Regel (`CardDeck.card_hint`); beim Papagei auf dem Tisch auch, als was er zählt. Die Karte, die den Stich gerade gewinnt, liegt auf einem leuchtenden Rahmen; in der eigenen Hand leuchten die erlaubten Karten, die ihn nach dem aktuellen Stand gewinnen würden („gewinnt“). Beides rechnen `CardDeck.winning_index`/`would_win` mit `evaluate`, also genau wie die Wertung des Servers; hinfällige Stiche (Kraken, Wal ohne Zahl) leuchten nicht.
+- **Aussehen:** Schiff in einer Tropenlagune (`piratendeck.gd`, Wasser `lagune.gdshader`). Die Kulisse dreht sich je Rechner so, dass der Bug
+  vom eigenen Platz wegzeigt; vorher hatte der Platz gegenüber den Mast in der Kamera. Auf dem Tisch (`kartentisch.gdshader`) leuchtet
+  der Rand vor dem, der dran ist, und vor jedem liegt je gewonnenem Stich eine Münze. Punktetafel `stich_tafel.gd`, Handkarten `karten_bild.gd`;
+  ab 10 Spielern liegen die Tischkarten kleiner, damit jede frei liegt.
 - **Spieler:** 2 bis 12, nur solo. Alle sitzen in Sesseln um den Tisch (Sitzordnung nach ID, auf
   allen Rechnern gleich); die Kamera schaut von hinter dem eigenen Platz steil auf den Tisch,
   Zuschauer vom Platz des ersten Spielers.
