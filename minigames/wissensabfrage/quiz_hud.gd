@@ -15,6 +15,7 @@ const CHOICE_COLORS: Array[Color] = [
 
 var _info: Label
 var _time_bar: ProgressBar
+var _time_fill: StyleBoxFlat
 var _scores: Label
 var _question_panel: PanelContainer
 var _question: Label
@@ -53,23 +54,32 @@ func _ready() -> void:
 	top.add_theme_constant_override("separation", 8)
 	add_child(top)
 	_info = _label(20, Color(0.85, 0.9, 1.0))
+	_info.add_theme_stylebox_override("normal", _chip())
+	_info.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	top.add_child(_info)
 	_time_bar = ProgressBar.new()
 	_time_bar.show_percentage = false
-	_time_bar.custom_minimum_size = Vector2(900, 10)
+	_time_bar.custom_minimum_size = Vector2(900, 14)
+	_time_fill = PartyTheme.box(PartyTheme.GOLD, PartyTheme.GOLD.lightened(0.4), 1, 7)
+	_time_bar.add_theme_stylebox_override("fill", _time_fill)
+	_time_bar.add_theme_stylebox_override("background", PartyTheme.box(PartyTheme.NIGHT, PartyTheme.VIOLET.darkened(0.3), 1, 7))
 	_time_bar.max_value = 1.0
 	top.add_child(_time_bar)
 	_question_panel = PanelContainer.new()
-	_question_panel.add_theme_stylebox_override("panel", _box(Color(0.08, 0.09, 0.14, 0.88), Color(0.5, 0.55, 0.8), 14))
+	_question_panel.add_theme_stylebox_override("panel", _box(PartyTheme.NIGHT, PartyTheme.VIOLET, 14))
 	top.add_child(_question_panel)
+	PartyTheme.glow(_question_panel, PartyTheme.VIOLET, 0.35)
 	_question = _label(30, Color.WHITE)
+	_question.add_theme_font_override("font", PartyTheme.TitleFont)
+	_question.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	_question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_question.custom_minimum_size = Vector2(860, 0)
 	_question_panel.add_child(_question)
 
-	_scores = _label(22, Color(1, 0.9, 0.6))
+	_scores = _label(19, Color(1, 0.9, 0.6))
+	_scores.add_theme_stylebox_override("normal", _box(PartyTheme.NIGHT, PartyTheme.VIOLET.darkened(0.2), 10))
 	_scores.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_scores.position = Vector2(-16, 12)
+	_scores.position = Vector2(-16, 176) # unter der Frage, die oben fast die ganze Breite braucht
 	_scores.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_scores.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_scores)
@@ -83,6 +93,7 @@ func _ready() -> void:
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(middle)
 	_big = _label(40, Color.WHITE)
+	PartyTheme.make_title(_big, 46)
 	_big.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	middle.add_child(_big)
 	_guess_list = GridContainer.new()
@@ -103,6 +114,8 @@ func _ready() -> void:
 	bottom.add_theme_constant_override("separation", 10)
 	add_child(bottom)
 	_status = _label(22, Color(0.9, 0.9, 0.9))
+	_status.add_theme_stylebox_override("normal", _chip())
+	_status.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	bottom.add_child(_status)
 
 	_choice_grid = GridContainer.new()
@@ -114,6 +127,8 @@ func _ready() -> void:
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(444, 70)
 		button.add_theme_font_size_override("font_size", 22)
+		button.add_theme_color_override("font_outline_color", PartyTheme.INK)
+		button.add_theme_constant_override("outline_size", 6)
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(_on_choice.bind(i))
@@ -124,6 +139,7 @@ func _ready() -> void:
 	_estimate_box.add_theme_constant_override("separation", 8)
 	bottom.add_child(_estimate_box)
 	_value_label = _label(44, Color.WHITE)
+	PartyTheme.make_title(_value_label, 42, Color.WHITE)
 	_estimate_box.add_child(_value_label)
 	var slider_row := HBoxContainer.new()
 	slider_row.add_theme_constant_override("separation", 12)
@@ -150,7 +166,11 @@ func _ready() -> void:
 	_lock_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_lock_button.add_theme_font_size_override("font_size", 22)
 	_lock_button.pressed.connect(_on_lock_estimate)
+	_style_choice(_lock_button, Color(0.3, 0.68, 0.36), false)
 	_estimate_box.add_child(_lock_button)
+	_slider.add_theme_stylebox_override("slider", _box(PartyTheme.NIGHT, PartyTheme.VIOLET, 7))
+	_slider.add_theme_stylebox_override("grabber_area", _box(PartyTheme.VIOLET, PartyTheme.VIOLET.lightened(0.4), 7))
+	_slider.add_theme_stylebox_override("grabber_area_highlight", _box(PartyTheme.GOLD, PartyTheme.GOLD.lightened(0.4), 7))
 
 	show_waiting("")
 
@@ -161,6 +181,7 @@ func show_waiting(text: String) -> void:
 	_estimate_box.visible = false
 	_time_bar.visible = false
 	_info.text = ""
+	_info.visible = false
 	_status.text = ""
 	_big.text = text
 	_clear_guesses()
@@ -173,6 +194,7 @@ func show_question(q: Dictionary, can_answer: bool, note: String) -> void:
 	_info.text = "Frage %d von %d   ·   %s   ·   %s" % [q["number"], q["total"], q["category"], stars]
 	if q.get("double", false):
 		_info.text += "   ·   DOPPELTE PUNKTE!"
+	_info.visible = true
 	_question.text = q["question"]
 	_question_panel.visible = true
 	_time_bar.visible = true
@@ -205,6 +227,7 @@ func show_question(q: Dictionary, can_answer: bool, note: String) -> void:
 
 func set_time(left: float, total: float) -> void:
 	_time_bar.value = left / maxf(total, 0.01)
+	_time_fill.bg_color = Color(1.0, 0.32, 0.28).lerp(PartyTheme.GOLD, smoothstep(0.15, 0.4, _time_bar.value))
 
 
 func set_answered(count: int, of: int) -> void:
@@ -312,11 +335,11 @@ func _format(value: float) -> String:
 func _clear_guesses() -> void:
 	for child in _guess_list.get_children():
 		child.queue_free()
-	_big.remove_theme_color_override("font_color")
+	_big.add_theme_color_override("font_color", Color.WHITE)
 
 
 func _style_choice(button: Button, color: Color, highlight: bool) -> void:
-	var normal := _box(color.darkened(0.2), color.lightened(0.5) if highlight else color.darkened(0.4), 10)
+	var normal := _box(color.darkened(0.28), Color.WHITE if highlight else color.lightened(0.25), 10)
 	if highlight:
 		normal.set_border_width_all(5)
 	for state in ["normal", "disabled"]:
@@ -331,9 +354,17 @@ func _box(bg: Color, border: Color, margin: int) -> StyleBoxFlat:
 	style.bg_color = bg
 	style.border_color = border
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(14)
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(0, 3)
 	style.set_content_margin_all(margin)
 	return style
+
+
+## Dunkles Schild hinter einer kurzen Zeile, damit sie auch vor dem Publikum lesbar ist.
+func _chip() -> StyleBoxFlat:
+	return PartyTheme.box(Color(PartyTheme.NIGHT, 0.82), Color(PartyTheme.VIOLET, 0.35), 1, 10, 14.0, 2.0)
 
 
 func _label(font_size: int, color: Color) -> Label:
@@ -342,5 +373,5 @@ func _label(font_size: int, color: Color) -> Label:
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("outline_size", 6)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	return label

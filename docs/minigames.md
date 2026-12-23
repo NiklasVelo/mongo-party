@@ -143,10 +143,16 @@ Mutationen: [framework.md](framework.md#mutationen).
 Der Server entscheidet, wer auf welcher Plattform steht und wer gefallen ist. Die
 Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
+- **Aussehen:** Uhrwerk am Himmel (`himmelswerk.gd`): Strudel in der Tiefe, schwebende Inseln, Zahnräder, Splitter beim Absturz.
+  Platten in `platte.gdshader`: oben Emaille mit Messing, Mitte Gartenstein mit Moos, unten Kristall; `heat` = ausgelöst.
+
 ## Wissensabfrage
 
 - Alle sitzen in Sesseln im Kreis, Teams nebeneinander. Die Kamera schaut von hinter dem
   eigenen Sessel über die Mitte auf die anderen.
+- **Aussehen:** rundes Fernsehstudio (`studio.gd`) mit Publikum im Achteck und Leuchtboden (`leuchtboden.gdshader`). Der äußere
+  Lichtring ist die Restzeit, bei der Auflösung läuft eine grüne oder rote Welle durch den Boden (aus eigener Sicht).
+  Die Ränge liegen auf der Lichtebene 2, damit das Studiolicht sie nicht trifft und die Texte davor lesbar bleiben.
 - Auswahlfragen mit 4 Antworten (15 s) und Schätzfragen mit Schieberegler (20 s).
   Jede dritte Frage ist eine Schätzfrage, leichte Fragen kommen eher zuerst.
   Eine Antwort ist endgültig, sobald man klickt bzw. „Antwort einloggen“ drückt.
@@ -203,6 +209,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Sind alle im Ziel oder ist die Zeit um, fliegen alle außer dem Sieger in die Luft; der
   Sieger jubelt noch 2 s.
   Rechts oben steht die Live-Rangliste.
+- **Aussehen:** `kulisse.gd` baut je Strecke eine Umgebung (Wolkenreich mit Inseln, Ballons und Regenbogen; Festung über der
+  Lava mit Vulkan; versunkener Dschungeltempel mit Pyramide). Neben der Strecke bleibt ein Streifen von 15 m frei, damit
+  nichts wie eine Plattform aussieht. Platten in `platte.gdshader`: heller Rand = Standfläche, blaues Lauflicht = fährt,
+  Risse und roter Rand = bröckelt. Rangliste und Uhr aus `hud_kit.gd`.
 - Für Tests: `--course 0/1/2` erzwingt eine Strecke (auf Server und Clients angeben).
 
 ## Flieger
@@ -270,6 +280,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Netzwerk: Der Rempelnde erkennt den Treffer und meldet ihn; der Server prüft (Sprint
   gerade gestartet, Abstand plausibel) und schickt den Stoß an alle. Die getroffene Figur
   stößt sich selbst weg, weil Bewegung client-autoritativ ist.
+- **Aussehen:** Polarnacht (`polarnacht.gd`) mit Nordlicht (`nordlicht.gdshader`), Eisbergen, Iglus, Laternenbojen, Wal und
+  Pinguinen auf Schollen, die bei jedem Rauswurf hüpfen (`pinguin.gdshader`, ein MultiMesh). Alles mindestens 5 m vom
+  Rand weg. Uhr, Punkte und Rempler-Anzeige aus `hud_kit.gd`.
 - Eis-Shader `minigames/sumo_ring/ice.gdshader`: Vertex-Farben, feine Voronoi-Risslinien,
   Glanz und heller Rand; `tint` färbt ein Stück (rotes Blinken vor dem Abbrechen).
 - **Mutation „Schneebälle“ (20 %):** Schneebälle fallen vom Himmel, im Lauf des Durchgangs immer
@@ -484,6 +497,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Nur solo, ab 5 Spielern (`minigames/hot_potato/`). Runder Sandplatz (Radius 18 m) mit Zaun
   (unsichtbar erhöht, damit niemand hinausspringt), Lagerfeuer in der Mitte, Baumstämme,
   drei Zelte, Holzstapel, Felsgruppen und Kistenstapel.
+- **Aussehen:** Erntefest in der Dämmerung (`erntefest.gd`): Kartoffeläcker, Hof mit Windmühle, Lichterketten. Die Hindernisse baut
+  weiter `hot_potato.gd` (nur Kollision), `dress()` kleidet sie ein. Kartoffel in `glut.gdshader` (Risse glühen mit der Hitze),
+  Glutring unter dem Träger (`spur.gdshader`), Glut am Bildrand, solange man sie selbst hat (`gefahr.gdshader`).
 - Sprint mit Shift kostet Ausdauer (Leiste unten; leer → erst ab 30 % wieder sprinten).
   Der Träger ist 20 % schneller. Weitergeben ab 2 m Abstand, Zündschnur 13–21 s.
 - Der Träger brennt (Flammen-Partikel) und blinkt orange (`Character.set_glow`), je heißer
@@ -687,6 +703,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Ist der Erste fertig, läuft für die anderen ein Countdown von 30 Sekunden. Wer dann nicht fertig
   ist, wird nach Fortschritt gewertet. Wird niemand fertig, ist nach 150 Sekunden Schluss; sind alle
   fertig, sofort.
+- **Aussehen:** riesiger Schreibtisch am Abend (`schreibtisch.gd`), die Bahn ist ein liniertes Blatt (`papier.gdshader`: jede
+  Zeile eine Bahn, ein Strich je 10 %). Getippte Buchstaben steigen aus der leuchtenden Taste auf, Falsches in Rot.
 - Tippfehler sind sofort rot. Erst nach dem Löschen (Rücktaste, mit Strg alles Falsche auf einmal)
   geht es weiter; richtig Getipptes kann man nicht versehentlich löschen. Groß- und Kleinschreibung zählt.
 - Texte: `assets/woerter/fast_typers.txt`, einer pro Zeile, 140 bis 170 Zeichen. Erlaubt sind nur
@@ -735,6 +753,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   `godot --headless --path . --script tools/woolblock_test.gd`.
 - Bots laufen nach der Ansage zum nächsten Block der Farbe, bevorzugt mitten in einer Fläche, in
   der Endphase bevorzugt auf einen, auf dem noch niemand steht.
+
+- **Aussehen:** riesiges Nähzimmer (`naehzimmer.gd`) mit Wollknäueln, Stricknadeln, Garnrollen und Knöpfen. Die Blöcke sind
+  gestrickt (`strick.gdshader`); die Farben müssen klar unterscheidbar bleiben, vor allem Orange und Gelb.
 
 ## Pferderennen
 

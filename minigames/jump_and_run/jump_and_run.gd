@@ -15,6 +15,10 @@ const CmdLine := preload("res://core/cmdline.gd")
 const Courses := preload("res://minigames/jump_and_run/courses.gd")
 const CourseBuilder := preload("res://minigames/jump_and_run/course_builder.gd")
 
+const Scenery := preload("res://minigames/jump_and_run/kulisse.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+
 const TIME_LIMIT := 140.0
 ## Lauf- und Sprungtempo gegenüber dem Standard (Sprung ca. 1,9 m hoch, ca. 6 m weit).
 const SPEED_FACTOR := 1.2
@@ -54,9 +58,11 @@ var _blob: MeshInstance3D
 var _crumble_state: Array = []
 
 # HUD
-var _timer_label: Label
+var _clock_face: HudKit.Clock
+var _board: HudKit.Board
+var _kit: HudKit.Layer
+var _fx: Fx
 var _center_label: Label
-var _list: VBoxContainer
 var _message_until := 0.0
 
 ## Schluss: alle außer dem Sieger sind schon in die Luft geflogen
@@ -75,6 +81,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		index = clampi(CmdLine.get_value("course").to_int(), 0, Courses.ALL.size() - 1)
 	_course = Courses.ALL[index]
 	_builder.build(_course_root, _course)
+	_fx = Fx.of(self)
 	_build_environment()
 	_kill_y = _builder.min_y - KILL_DEPTH
 	for c in _builder.crumbles:
@@ -110,6 +117,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_camera.snap_to_target()
 		_build_hud()
 		_hud_layer.visible = false
+		_kit.visible = false
 		if own:
 			_build_blob()
 
@@ -117,6 +125,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 func start() -> void:
 	_running = true
 	_hud_layer.visible = true
+	if _kit:
+		_kit.visible = true
 	MinigameMusic.play(self, MinigameMusic.JUMP)
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
@@ -205,6 +215,8 @@ func _update_own(delta: float) -> void:
 			mat.emission = Color(0.3, 1.0, 0.45)
 			mat.emission_energy_multiplier = 1.8
 			Sfx.play("checkpoint", -12.0, 0.0, self)
+			_fx.ring(cp["pos"] + Vector3(0, 0.1, 0), Color(0.4, 1.0, 0.5), 3.0)
+			_fx.confetti((cp["flag"] as Node3D).global_position + Vector3(0, 2.4, 0), [Color(0.4, 1.0, 0.5), Color.WHITE], 20)
 			_show_message("Checkpoint!", 1.0)
 	# Bröckelnde Platten
 	for i in _builder.crumbles.size():
@@ -224,6 +236,7 @@ func _update_own(delta: float) -> void:
 					st["timer"] = CRUMBLE_RESPAWN
 					c["body"].collision_layer = 0
 					c["body"].visible = false
+					_fx.splinters(c["body"].position, _course["crumble"], 16)
 			2:
 				st["timer"] -= delta
 				if st["timer"] <= 0.0:
@@ -261,6 +274,7 @@ func _check_spinners(own: PlayerAvatar) -> void:
 		own.knockback(push * KNOCKBACK_SPEED + Vector3.UP * 5.0)
 		_knock_cooldown = 0.6
 		Sfx.play("rempler", -8.0, 0.05, self)
+		_fx.dust(pos + Vector3(0, 0.8, 0))
 		return
 
 
@@ -351,6 +365,7 @@ func _on_finished(id: int, time: float) -> void:
 	var avatar := _avatars.get_avatar(id)
 	if avatar:
 		avatar.forced_anim = "cheer"
+		_fx.confetti(avatar.global_position + Vector3(0, 2.0, 0))
 		if avatar.is_local:
 			avatar.controls_enabled = false
 			Sfx.play("ziel", -10.0, 0.0, self)
@@ -428,7 +443,7 @@ func _build_environment() -> void:
 	# Leichter Dunst: entfernte Teile wirken blasser, das hilft beim Einschätzen der Tiefe
 	env.fog_enabled = true
 	env.fog_light_color = _course["sky_horizon"]
-	env.fog_density = 0.006
+	env.fog_density = 0.0035
 	env.fog_sky_affect = 0.0
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
@@ -474,24 +489,10 @@ func _build_environment() -> void:
 				plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			plane.position = Vector3(0, floor_y, -length / 2.0)
 			add_child(plane)
-		"clouds":
-			var rng := RandomNumberGenerator.new()
-			rng.seed = 7
-			# Wolken weit unten und durchscheinend, damit man sie nicht für Plattformen hält
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(1, 1, 1, 0.55)
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			for i in 45:
-				var cloud := MeshInstance3D.new()
-				var mesh := BoxMesh.new()
-				mesh.size = Vector3(rng.randf_range(6, 16), rng.randf_range(2, 4), rng.randf_range(6, 14))
-				cloud.mesh = mesh
-				cloud.material_override = mat
-				cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				cloud.position = Vector3(rng.randf_range(-70, 70), floor_y - 30.0 + rng.randf_range(-4, 4),
-						rng.randf_range(-length, 30))
-				add_child(cloud)
+	var scenery := Scenery.new()
+	add_child(scenery)
+	scenery.build(_course["floor"], -_builder.finish_z, floor_y)
+	scenery.gate(_builder.finish_line, _course["hazard"])
 
 
 # --- Landeschatten ------------------------------------------------------------------------
@@ -536,23 +537,18 @@ func _build_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_layer.add_child(root)
-	_timer_label = _label(30)
-	_timer_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_timer_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_timer_label.position.y = 30
-	root.add_child(_timer_label)
+	_kit = HudKit.make(self)
+	_clock_face = _kit.add(HudKit.Clock.new(_course["name"]), HudKit.TOP)
+	_board = _kit.add(HudKit.Board.new(), HudKit.TOP_RIGHT)
+	_board.width = 270.0
+	_board.format = func(value: float) -> String: return "%d %%" % roundi(value)
 	_center_label = _label(52)
+	PartyTheme.make_title(_center_label, 54)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_center_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_center_label.position.y -= 120
 	root.add_child(_center_label)
-	_list = VBoxContainer.new()
-	_list.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_list.offset_left = -280
-	_list.offset_right = -20
-	_list.offset_top = 30
-	root.add_child(_list)
 	var hint := _label(20)
 	hint.text = Keybinds.fill("{move} laufen · {jump} springen · Maus: Kamera")
 	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -562,37 +558,19 @@ func _build_hud() -> void:
 
 
 func _update_hud() -> void:
-	if _timer_label == null:
+	if _board == null:
 		return
-	_timer_label.text = "%s  ·  %s" % [_course["name"], _format_time(maxf(0.0, TIME_LIMIT - _clock))]
+	_clock_face.set_time(maxf(0.0, TIME_LIMIT - _clock))
 	_center_label.visible = Time.get_ticks_msec() / 1000.0 < _message_until
 	# Rangliste: im Ziel nach Zeit, sonst nach Fortschritt
 	var total := -_builder.finish_z
-	var ids: Array = _progress.keys()
-	ids.sort_custom(func(a: int, b: int) -> bool:
-		var fa: bool = _finish_times.has(a)
-		var fb: bool = _finish_times.has(b)
-		if fa != fb:
-			return fa
-		if fa:
-			return _finish_times[a] < _finish_times[b]
-		return _progress[a] > _progress[b])
-	while _list.get_child_count() < ids.size():
-		var label := _label(20)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_list.add_child(label)
-	for i in _list.get_child_count():
-		var label: Label = _list.get_child(i)
-		label.visible = i < ids.size()
-		if not label.visible:
-			continue
-		var id: int = ids[i]
-		var value := "Ziel " + _format_time(_finish_times[id]) if _finish_times.has(id) \
-				else "%d %%" % roundi(100.0 * _progress[id] / total)
-		label.text = "%d. %s  %s" % [i + 1, get_player_name(id), value]
-		label.modulate = NetworkManager.get_player_color(id).lightened(0.35)
-		if id == local_id():
-			label.text = "▶ " + label.text
+	var scores := {}
+	var extra := {}
+	for id: int in _progress:
+		scores[id] = roundi(100.0 * _progress[id] / total)
+		if _finish_times.has(id):
+			extra[id] = { "value": _format_time(_finish_times[id]), "score": 100000.0 - _finish_times[id], "marks": [[&"crown", PartyTheme.GOLD]] }
+	_board.show_scores(self, scores, true, extra)
 
 
 func _show_message(text: String, seconds: float) -> void:

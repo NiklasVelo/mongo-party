@@ -15,6 +15,8 @@ extends Minigame
 const Teams := preload("res://core/teams.gd")
 const WaterShader := preload("res://minigames/flieger/water.gdshader")
 const IceShader := preload("res://minigames/sumo_ring/ice.gdshader")
+const Scenery := preload("res://minigames/sumo_ring/polarnacht.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Snowballs := preload("res://minigames/sumo_ring/snowballs.gd")
 
 ## Durchgänge: 3, ab 4 Spielern 2 (siehe setup)
@@ -122,11 +124,13 @@ var _dash_cooldown := 0.0
 var _dash_time := 99.0
 var _dash_hit: Dictionary = {}
 var _spectate_index := 0
-var _status_label: Label
+var _scenery: Scenery
+var _clock: HudKit.Clock
+var _board: HudKit.Board
+var _dash_ring: HudKit.Ring
+var _gained: Dictionary = {} # Punkte des letzten Durchgangs, stehen kurz hinter der Summe
 var _center_label: Label
 var _hint_label: Label
-var _score_label: Label
-var _dash_label: Label
 var _feed: VBoxContainer
 
 # Nur Server
@@ -723,6 +727,7 @@ func _on_out(victim: int, pusher: int, cause: String) -> void:
 		avatar.controls_enabled = false
 		avatar.forced_anim = "fall"
 		if _camera:
+			_scenery.cheer(3.0)
 			_spawn_splash(Vector3(avatar.global_position.x, WATER_Y, avatar.global_position.z), 30)
 			Sfx.play_at("platsch", avatar.global_position, 0.0, 14.0)
 	if _feed == null:
@@ -756,6 +761,7 @@ func _on_round_end(result: Dictionary) -> void:
 		var avatar := _avatars.get_avatar(id)
 		if avatar and winners.has(_group_of(id)):
 			avatar.forced_anim = "cheer"
+	_scenery.cheer(END_TIME)
 	if _center_label == null:
 		return
 	var names: Array = winners.map(func(g: int) -> String: return _group_name(g))
@@ -801,6 +807,7 @@ func _on_player_left(id: int) -> void:
 
 func _on_game_over(text: String, winners: Array) -> void:
 	_state = State.DONE
+	_scenery.cheer(8.0)
 	_clear_snowballs()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
@@ -1054,6 +1061,7 @@ func _add_piece(mesh_and_points: Array, ring: int, center: Vector3) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = IceShader
 	mat.set_shader_parameter("tint", Color.WHITE)
+	mat.set_shader_parameter("mark", CORE_RADIUS if ring < 0 else 0.0)
 	instance.material_override = mat
 	body.add_child(instance)
 	var shape := ConvexPolygonShape3D.new()
@@ -1097,32 +1105,14 @@ func _build_scene() -> void:
 	mat.set_shader_parameter("wave_scale", 7.0)
 	mat.set_shader_parameter("wave_height", 0.12)
 	mat.set_shader_parameter("wave_speed", 1.2)
-	mat.set_shader_parameter("deep_color", Color(0.08, 0.3, 0.5))
-	mat.set_shader_parameter("shallow_color", Color(0.16, 0.48, 0.66))
+	mat.set_shader_parameter("deep_color", Color(0.03, 0.13, 0.27))
+	mat.set_shader_parameter("shallow_color", Color(0.08, 0.32, 0.46))
 	water.material_override = mat
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
-	# Eisberge ringsum
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2207
-	var berg_mat := StandardMaterial3D.new()
-	berg_mat.albedo_color = Color(0.78, 0.86, 0.93)
-	berg_mat.roughness = 0.6
-	for i in 14:
-		var angle := TAU * i / 14.0 + rng.randf_range(-0.15, 0.15)
-		var distance := rng.randf_range(45.0, 85.0)
-		var berg := MeshInstance3D.new()
-		var mesh := CylinderMesh.new()
-		mesh.bottom_radius = rng.randf_range(5.0, 11.0)
-		mesh.top_radius = mesh.bottom_radius * rng.randf_range(0.0, 0.5)
-		mesh.height = rng.randf_range(6.0, 22.0)
-		mesh.radial_segments = rng.randi_range(5, 7)
-		mesh.rings = 0
-		berg.mesh = mesh
-		berg.material_override = berg_mat
-		berg.position = Vector3(cos(angle) * distance, WATER_Y + mesh.height / 2.0 - 1.0, sin(angle) * distance)
-		berg.rotation = Vector3(rng.randf_range(-0.08, 0.08), rng.randf(), rng.randf_range(-0.08, 0.08))
-		add_child(berg)
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	_scenery.build(CORE_RADIUS + _rings * RING_WIDTH)
 	# Leichter Schneefall
 	if not NetworkManager.is_dedicated_server():
 		var snow := CPUParticles3D.new()
@@ -1195,25 +1185,23 @@ func _after(seconds: float, callback: Callable) -> void:
 # --- HUD ---------------------------------------------------------------------------
 
 func _build_hud() -> void:
-	_status_label = _make_label(24, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-300, 12)
-	_status_label.custom_minimum_size = Vector2(600, 0)
-	_hud.add_child(_status_label)
+	var kit := HudKit.make(self)
+	_clock = kit.add(HudKit.Clock.new("Durchgang"), HudKit.TOP_LEFT)
+	_clock.size.x = 200.0
+	_board = kit.add(HudKit.Board.new(), HudKit.TOP_RIGHT)
+	_board.title = "Punkte"
+	_board.width = 250.0
+	_board.row_height = 28.0
+	_board.max_height = 420.0
+	_dash_ring = kit.add(HudKit.Ring.new(&"bolt", &"dash", Color(0.45, 0.9, 1.0)), HudKit.BOTTOM_RIGHT)
 
 	_center_label = _make_label(40, Color(1, 0.85, 0.35))
+	PartyTheme.make_title(_center_label, 44)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-450, -150)
 	_center_label.custom_minimum_size = Vector2(900, 0)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_center_label)
-
-	_dash_label = _make_label(26, Color.WHITE)
-	_dash_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_dash_label.position = Vector2(-340, -70)
-	_dash_label.custom_minimum_size = Vector2(320, 0)
-	_dash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_dash_label)
 
 	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -1221,26 +1209,20 @@ func _build_hud() -> void:
 	_hint_label.custom_minimum_size = Vector2(900, 0)
 	_hud.add_child(_hint_label)
 
-	_score_label = _make_label(20, Color(1, 0.92, 0.7))
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_score_label.position = Vector2(-316, 12)
-	_score_label.custom_minimum_size = Vector2(300, 0)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_score_label)
-
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 48)
+	_feed.position = Vector2(16, 100)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 	_update_scores(_points)
 
 
 func _update_hud() -> void:
-	_status_label.text = "Durchgang %d / %d   ·   %d s   ·   %d übrig" % [
-			maxi(1, _round), _durchgaenge, ceili(_time_left), _alive.size()]
+	_clock.set_time(_time_left)
+	_clock.set_caption("Durchgang %d/%d  ·  noch %d" % [maxi(1, _round), _durchgaenge, _alive.size()])
+	_dash_ring.visible = _own_alive()
+	_refresh_board()
 	if not _own_alive():
-		_dash_label.text = ""
 		if _avatars.local_avatar and _state == State.FIGHT:
 			_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
 		elif _avatars.local_avatar == null:
@@ -1248,11 +1230,7 @@ func _update_hud() -> void:
 		else:
 			_hint_label.text = ""
 		return
-	if _dash_cooldown > 0.0:
-		var filled := roundi((1.0 - _dash_cooldown / DASH_COOLDOWN) * 10.0)
-		_dash_label.text = "Rempler  " + "▮".repeat(filled) + "▯".repeat(10 - filled)
-	else:
-		_dash_label.text = "Rempler bereit!"
+	_dash_ring.set_cooldown(_dash_cooldown, DASH_COOLDOWN)
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _state == State.PREP:
@@ -1262,17 +1240,25 @@ func _update_hud() -> void:
 
 
 func _update_scores(points: Dictionary, gained: Dictionary = {}) -> void:
-	if _score_label == null:
-		return
+	_points = points
+	_gained = gained
+	if _board:
+		_refresh_board()
+
+
+## Punktetafel: je Spieler bzw. Team eine Zeile. Wer im Wasser ist, bekommt ein Kreuz.
+func _refresh_board() -> void:
 	var groups := _groups()
-	groups.sort_custom(func(a: int, b: int) -> bool: return int(points.get(a, 0)) > int(points.get(b, 0)))
-	var lines: Array[String] = ["Punkte"]
+	groups.sort_custom(func(a: int, b: int) -> bool: return int(_points.get(a, 0)) > int(_points.get(b, 0)))
+	var alive := _alive_groups()
+	var rows: Array = []
 	for group: int in groups:
-		var line := "%s  %d" % [_group_name(group), int(points.get(group, 0))]
-		if gained.has(group):
-			line += "  (+%d)" % int(gained[group])
-		lines.append(line)
-	_score_label.text = "\n".join(lines)
+		var points := int(_points.get(group, 0))
+		var color := Teams.team_color(group) if is_team_mode() else NetworkManager.get_player_color(group)
+		rows.append({ "id": group, "name": _group_name(group), "color": color, "own": group == _group_of(local_id()),
+				"value": "%d  +%d" % [points, _gained[group]] if _gained.has(group) else str(points),
+				"out": _state == State.FIGHT and not alive.has(group) })
+	_board.set_rows(rows)
 
 
 func _add_feed(text: String) -> void:
@@ -1292,6 +1278,6 @@ func _make_label(font_size: int, color: Color) -> Label:
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("outline_size", 6)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label

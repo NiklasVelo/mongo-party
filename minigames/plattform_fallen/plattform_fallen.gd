@@ -13,6 +13,9 @@ extends Minigame
 ##         Abstürze und beendet das Spiel.
 ## Clients: steuern ihre eigene Figur und zeigen die Ereignisse des Servers an.
 
+const Scenery := preload("res://minigames/plattform_fallen/himmelswerk.gd")
+const TileShader := preload("res://minigames/plattform_fallen/platte.gdshader")
+
 ## Rastergröße wächst mit der Spielerzahl (siehe _grid_size_for).
 const MIN_GRID_SIZE := 5
 ## Anzahl der Schichten übereinander und ihr Höhenabstand.
@@ -51,7 +54,6 @@ const LAYER_COLORS: Array[Color] = [
 	Color(0.45, 0.78, 0.45), Color(0.36, 0.66, 0.38),
 	Color(0.68, 0.5, 0.85), Color(0.58, 0.42, 0.75),
 ]
-const COLOR_SHAKE := Color(1.0, 0.45, 0.2)
 
 @onready var _tiles_root: Node3D = $Tiles
 @onready var _avatars: AvatarSync = $Avatars
@@ -63,7 +65,8 @@ const COLOR_SHAKE := Color(1.0, 0.45, 0.2)
 var _grid_size := MIN_GRID_SIZE
 var _tiles: Array[StaticBody3D] = []
 var _tile_states: Array[int] = []
-var _tile_materials: Array[StandardMaterial3D] = []
+var _tile_materials: Array[ShaderMaterial] = []
+var _scenery: Scenery
 var _camera: ThirdPersonCamera
 var _running := false
 var _game_over := false
@@ -92,6 +95,11 @@ var _tile_tweens: Dictionary = {} # Plattform-Index -> Array[Tween]
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_grid_size = _grid_size_for(p_players.size())
 	_build_tiles()
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	_scenery.build(_grid_size * TILE_SPACING / 2.0)
+	PartyTheme.make_title(_status_label, 26, Color.WHITE)
+	PartyTheme.make_title(_center_label, 56)
 	_alive = p_players.duplicate()
 
 	var positions := _spawn_positions(p_players.size())
@@ -458,10 +466,13 @@ func _build_tiles() -> void:
 		body.position = _tile_center(i) + Vector3(0, -TILE_THICKNESS / 2.0, 0)
 		var mesh_instance := MeshInstance3D.new()
 		mesh_instance.mesh = mesh
-		var material := StandardMaterial3D.new()
+		var material := ShaderMaterial.new()
+		material.shader = TileShader
 		var local := i % per_layer
 		var checker := (local % _grid_size + local / _grid_size) % 2
-		material.albedo_color = LAYER_COLORS[(i / per_layer) * 2 + checker]
+		material.set_shader_parameter(&"tint", LAYER_COLORS[(i / per_layer) * 2 + checker])
+		material.set_shader_parameter(&"layer", i / per_layer)
+		material.set_shader_parameter(&"seed", fposmod(i * 0.618, 1.0))
 		mesh_instance.material_override = material
 		body.add_child(mesh_instance)
 		var collision := CollisionShape3D.new()
@@ -564,7 +575,8 @@ func _shake_tile(index: int) -> void:
 		return
 	_tile_states[index] = TileState.SHAKING
 	Sfx.play_at("wackeln", _tiles[index].global_position, -14.0, 4.0, 0.1)
-	_tile_materials[index].albedo_color = COLOR_SHAKE
+	_tile_materials[index].set_shader_parameter(&"heat", 0.55) # sofort deutlich, dann heller
+	_remember_tween(index, _heat_up(index))
 	var mesh_instance: Node3D = _tiles[index].get_child(0)
 	var tween := create_tween().set_loops(int(SHAKE_TIME / 0.1))
 	_remember_tween(index, tween)
@@ -579,12 +591,20 @@ func _drop_tile(index: int) -> void:
 	var body := _tiles[index]
 	body.collision_layer = 0 # sofort nicht mehr begehbar
 	Sfx.play_at("faellt", body.global_position, -14.0, 5.0, 0.1)
-	_tile_materials[index].albedo_color = COLOR_SHAKE.darkened(0.3)
+	_tile_materials[index].set_shader_parameter(&"heat", 1.0)
+	if _scenery:
+		_scenery.crumble(body.global_position, LAYER_COLORS[index / (_grid_size * _grid_size) * 2])
 	var tween := create_tween()
 	_remember_tween(index, tween)
 	tween.tween_property(body, "position:y", body.position.y - 40.0, 2.0) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(body.hide)
+
+
+func _heat_up(index: int) -> Tween:
+	var tween := create_tween()
+	tween.tween_property(_tile_materials[index], "shader_parameter/heat", 1.0, SHAKE_TIME).from(0.55)
+	return tween
 
 
 func _remember_tween(index: int, tween: Tween) -> void:
@@ -599,16 +619,13 @@ func _reset_tiles() -> void:
 			if tween.is_valid():
 				tween.kill()
 	_tile_tweens.clear()
-	var per_layer := _grid_size * _grid_size
 	for i in _tiles.size():
 		var body := _tiles[i]
 		body.position = _tile_center(i) + Vector3(0, -TILE_THICKNESS / 2.0, 0)
 		body.visible = true
 		body.collision_layer = 1
 		(body.get_child(0) as Node3D).position = Vector3.ZERO
-		var local := i % per_layer
-		var checker := (local % _grid_size + local / _grid_size) % 2
-		_tile_materials[i].albedo_color = LAYER_COLORS[(i / per_layer) * 2 + checker]
+		_tile_materials[i].set_shader_parameter(&"heat", 0.0)
 		_tile_states[i] = TileState.INTACT
 
 

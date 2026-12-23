@@ -11,6 +11,12 @@ const Explosion := preload("res://core/explosion.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 
+const Scenery := preload("res://minigames/hot_potato/erntefest.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
+const EmberShader := preload("res://minigames/hot_potato/glut.gdshader")
+const TrailShader := preload("res://minigames/hot_potato/spur.gdshader")
+const DangerShader := preload("res://minigames/hot_potato/gefahr.gdshader")
+
 const FUSE_MIN := 13.0
 const FUSE_MAX := 21.0
 const PAUSE := 3.0
@@ -47,7 +53,8 @@ class Spud:
 	var heat := 0.0 # Glühen 0..1 (vom Server)
 	var glowing := -1
 	var node: Node3D
-	var mat: StandardMaterial3D
+	var mat: ShaderMaterial
+	var trail: MeshInstance3D # Glutring am Boden unter dem Träger
 	var fire: CPUParticles3D # Flammen am Träger (wandern mit der Kartoffel mit)
 	var sound: AudioStreamPlayer3D # zischt schneller, je heißer die Kartoffel
 
@@ -73,6 +80,9 @@ var _sprinting := false
 var _exhausted := false
 var _regen_wait := 0.0
 var _stamina_bar: ProgressBar
+var _props: Array = [] # Hindernisse, die die Kulisse einkleidet: [Art, Körper, Größe]
+var _fx: Fx
+var _danger: ShaderMaterial
 
 @onready var _world: Node3D = $World
 var _sync_debug: RemoteMotionDebug = null
@@ -84,6 +94,7 @@ var _sync_debug: RemoteMotionDebug = null
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	_fx = Fx.of(self)
 	_build_arena()
 	_alive = p_players.duplicate()
 	var positions: Array[Vector3] = []
@@ -330,6 +341,9 @@ func _on_holder(k: int, id: int, giver: int) -> void:
 		_add_feed("%s → %s" % [get_player_name(giver), get_player_name(id)])
 	else:
 		_add_feed("%s hat %s Kartoffel!" % [get_player_name(id), "die" if _spuds.size() == 1 else "eine"])
+	var taker := _avatars.get_avatar(id)
+	if taker:
+		_fx.ring(taker.global_position + Vector3(0, 0.1, 0), Color(1.0, 0.5, 0.12), 2.6)
 	if id == local_id():
 		_show_message("Du hast %s Kartoffel!" % ("die" if _spuds.size() == 1 else "eine"), 1.2)
 		if _camera:
@@ -373,6 +387,7 @@ func _on_game_over(winners: Array[int]) -> void:
 		var avatar := _avatars.get_avatar(id)
 		if avatar:
 			avatar.forced_anim = "cheer"
+			_fx.confetti(avatar.global_position + Vector3(0, 2.0, 0))
 	if _center_label:
 		_message_time = 99.0
 		_center_label.text = ("%s gewinnt!" % get_player_name(winners[0])) if not winners.is_empty() else "Niemand übrig!"
@@ -439,29 +454,23 @@ func _build_potato(spud: Spud) -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.32
 	sphere.height = 0.5
-	sphere.radial_segments = 12
-	sphere.rings = 6
+	sphere.radial_segments = 20
+	sphere.rings = 12
 	body.mesh = sphere
 	body.scale = Vector3(1.2, 1.0, 0.95)
-	spud.mat = StandardMaterial3D.new()
-	spud.mat.albedo_color = Color(0.72, 0.5, 0.28)
-	spud.mat.roughness = 0.85
-	spud.mat.emission_enabled = true
-	spud.mat.emission = Color(1.0, 0.3, 0.05)
+	spud.mat = ShaderMaterial.new()
+	spud.mat.shader = EmberShader
 	body.material_override = spud.mat
 	root.add_child(body)
-	# Ein paar dunkle "Augen" der Kartoffel
-	for p in [Vector3(0.2, 0.1, 0.22), Vector3(-0.18, 0.05, 0.24), Vector3(0.05, -0.12, 0.27)]:
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = 0.04
-		em.height = 0.08
-		eye.mesh = em
-		eye.position = p
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.35, 0.22, 0.12)
-		eye.material_override = m
-		root.add_child(eye)
+	spud.trail = MeshInstance3D.new()
+	var disc := PlaneMesh.new()
+	disc.size = Vector2.ONE * 2.8
+	spud.trail.mesh = disc
+	var trail_mat := ShaderMaterial.new()
+	trail_mat.shader = TrailShader
+	spud.trail.material_override = trail_mat
+	spud.trail.visible = false
+	add_child(spud.trail)
 	# Dampf
 	var steam := CPUParticles3D.new()
 	steam.amount = 14
@@ -508,6 +517,7 @@ func _update_potato(spud: Spud, delta: float) -> void:
 			old.character.set_glow(Color.BLACK, 0.0)
 		spud.glowing = spud.holder if spud.node.visible else -1
 	if not spud.node.visible:
+		spud.trail.visible = false
 		if spud.fire:
 			spud.fire.emitting = false
 		return
@@ -519,8 +529,12 @@ func _update_potato(spud: Spud, delta: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	var freq := lerpf(1.0, 9.0, spud.heat * spud.heat)
 	var blink := 0.5 + 0.5 * sin(t * TAU * freq)
-	spud.mat.emission_energy_multiplier = lerpf(0.2, 3.0, spud.heat) * lerpf(0.5, 1.0, blink)
-	spud.mat.albedo_color = Color(0.72, 0.5, 0.28).lerp(Color(1, 0.35, 0.1), spud.heat)
+	for mat: ShaderMaterial in [spud.mat, spud.trail.material_override]:
+		mat.set_shader_parameter(&"heat", spud.heat)
+		mat.set_shader_parameter(&"blink", blink)
+	if holder:
+		spud.trail.visible = not holder.hide_model
+		spud.trail.global_position = Vector3(holder.global_position.x, 0.06, holder.global_position.z)
 	(spud.node.get_node("Light") as OmniLight3D).light_energy = spud.heat * 2.5 * blink
 	spud.node.rotation.y += delta * 2.0
 	if spud.sound:
@@ -570,7 +584,7 @@ func _build_holder_fire() -> CPUParticles3D:
 
 func _build_arena() -> void:
 	var G := SurfaceMaterial.Kind
-	_static_box(Vector3(0, -0.5, 0), Vector3(80, 1, 80), SurfaceMaterial.make(Color(0.45, 0.66, 0.3), G.GRASS))
+	_static_box(Vector3(0, -0.5, 0), Vector3(80, 1, 80), SurfaceMaterial.make(Color(0.36, 0.5, 0.27), G.GRASS))
 	# Runder Sandplatz
 	var sand := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
@@ -580,16 +594,15 @@ func _build_arena() -> void:
 	disc.radial_segments = 48
 	sand.mesh = disc
 	sand.position.y = 0.0
-	sand.material_override = SurfaceMaterial.make(Color(0.78, 0.68, 0.48), G.DIRT)
+	sand.material_override = SurfaceMaterial.make(Color(0.72, 0.56, 0.4), G.DIRT)
 	_world.add_child(sand)
 	# Zaun aus Pfählen ringsum (Kollision als Ring aus Boxen)
-	var wood := SurfaceMaterial.make(Color(0.6, 0.42, 0.26), G.WOOD)
 	var segments := 48
 	for i in segments:
 		var a := TAU * i / segments
 		var p := Vector3(cos(a), 0, sin(a)) * (ARENA_RADIUS + 0.4)
-		var post := _static_box(p + Vector3(0, 0.6, 0), Vector3(0.25, 1.2, 0.25), wood)
-		var rail := _static_box(p + Vector3(0, 0.8, 0), Vector3(0.12, 0.14, TAU * (ARENA_RADIUS + 0.4) / segments + 0.1), wood)
+		var post := _static_box(p + Vector3(0, 0.6, 0), Vector3(0.25, 1.2, 0.25), null, &"post")
+		var rail := _static_box(p + Vector3(0, 0.8, 0), Vector3(0.12, 0.14, TAU * (ARENA_RADIUS + 0.4) / segments + 0.1), null, &"rail")
 		rail.rotation.y = -a
 		post.rotation.y = -a
 		# Unsichtbare höhere Wand, damit niemand drüberspringt
@@ -603,10 +616,9 @@ func _build_arena() -> void:
 		wall.rotation.y = -a
 		_world.add_child(wall)
 	# Lagerfeuer in der Mitte (Hindernis)
-	var stone := SurfaceMaterial.make(Color(0.5, 0.5, 0.52), G.STONE)
 	for i in 10:
 		var a := TAU * i / 10.0
-		_static_box(Vector3(cos(a) * 1.3, 0.2, sin(a) * 1.3), Vector3(0.5, 0.4, 0.5), stone).rotation.y = a
+		_static_box(Vector3(cos(a) * 1.3, 0.2, sin(a) * 1.3), Vector3(0.5, 0.4, 0.5), null, &"stone").rotation.y = a
 	var fire := CPUParticles3D.new()
 	fire.amount = 40
 	fire.lifetime = 0.8
@@ -655,101 +667,71 @@ func _build_arena() -> void:
 	rng.seed = 777
 	for i in 6:
 		var a := TAU * i / 6.0 + 0.5
-		var log_body := _static_box(Vector3(cos(a), 0, sin(a)) * 5.2 + Vector3(0, 0.3, 0), Vector3(2.4, 0.6, 0.6), wood)
+		var log_body := _static_box(Vector3(cos(a), 0, sin(a)) * 5.2 + Vector3(0, 0.3, 0), Vector3(2.4, 0.6, 0.6), null, &"log")
 		log_body.rotation.y = -a + PI / 2.0
-	var tent_colors := [Color(0.85, 0.35, 0.25), Color(0.3, 0.55, 0.75), Color(0.9, 0.75, 0.3)]
 	for i in 3:
 		var a := TAU * i / 3.0 + 0.2
-		_tent(Vector3(cos(a), 0, sin(a)) * 13.5, -a + PI / 2.0, tent_colors[i])
+		_tent(Vector3(cos(a), 0, sin(a)) * 13.5, -a + PI / 2.0, i)
 	for i in 3:
 		var a := TAU * i / 3.0 + 1.25
 		_woodpile(Vector3(cos(a), 0, sin(a)) * 9.5, -a)
-	var crate := SurfaceMaterial.make(Color(0.68, 0.5, 0.3), G.WOOD)
 	for i in 4:
 		var a := TAU * i / 4.0 + 0.75
 		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(14.0, 15.5)
-		_static_box(p + Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 1.0), crate).rotation.y = rng.randf() * TAU
-		_static_box(p + Vector3(1.05, 0.5, 0.2), Vector3(1.0, 1.0, 1.0), crate).rotation.y = rng.randf() * TAU
-		_static_box(p + Vector3(0.5, 1.45, 0.1), Vector3(0.9, 0.9, 0.9), crate).rotation.y = rng.randf() * TAU
+		_static_box(p + Vector3(0, 0.5, 0), Vector3(1.0, 1.0, 1.0), null, &"crate").rotation.y = rng.randf() * TAU
+		_static_box(p + Vector3(1.05, 0.5, 0.2), Vector3(1.0, 1.0, 1.0), null, &"crate").rotation.y = rng.randf() * TAU
+		_static_box(p + Vector3(0.5, 1.45, 0.1), Vector3(0.9, 0.9, 0.9), null, &"crate").rotation.y = rng.randf() * TAU
 	for i in 5:
 		var a := TAU * i / 5.0 + 0.95
 		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(6.5, 15.0)
 		for k in 3:
 			var size := rng.randf_range(0.6, 1.2)
 			_static_box(p + Vector3(rng.randf_range(-0.7, 0.7), size / 2.0, rng.randf_range(-0.7, 0.7)),
-					Vector3(size, size, size * 1.1), stone).rotation = Vector3(0, rng.randf() * TAU, 0)
-	# Bäume außen
-	var leaves := SurfaceMaterial.make(Color(0.3, 0.55, 0.26), G.FOLIAGE)
-	for i in 14:
-		var a := TAU * i / 14.0 + rng.randf() * 0.2
-		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(22.0, 30.0)
-		_static_box(p + Vector3(0, 1.3, 0), Vector3(0.5, 2.6, 0.5), wood)
-		var crown := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3(2.6, 2.2, 2.6)
-		crown.mesh = cm
-		crown.position = p + Vector3(0, 3.4, 0)
-		crown.material_override = leaves
-		_world.add_child(crown)
+					Vector3(size, size, size * 1.1), null, &"rock").rotation = Vector3(0, rng.randf() * TAU, 0)
+	var scenery := Scenery.new()
+	add_child(scenery)
+	scenery.build(ARENA_RADIUS)
+	scenery.dress(_props)
 
 
-## Zelt: Dach aus zwei schrägen Platten, Kollision als Block.
-func _tent(pos: Vector3, yaw: float, color: Color) -> void:
-	var root := Node3D.new()
-	root.position = pos
-	root.rotation.y = yaw
-	_world.add_child(root)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.9
-	for side in [-1.0, 1.0]:
-		var panel := MeshInstance3D.new()
-		var m := BoxMesh.new()
-		m.size = Vector3(0.08, 2.4, 3.2)
-		panel.mesh = m
-		panel.position = Vector3(side * 0.75, 0.95, 0)
-		panel.rotation.z = side * 0.62
-		panel.material_override = mat
-		root.add_child(panel)
-	var door := MeshInstance3D.new()
-	var dm := BoxMesh.new()
-	dm.size = Vector3(0.7, 1.0, 0.05)
-	door.mesh = dm
-	door.position = Vector3(0, 0.5, 1.58)
-	var dmat := StandardMaterial3D.new()
-	dmat.albedo_color = color.darkened(0.55)
-	door.material_override = dmat
-	root.add_child(door)
+## Zelt: Kollision als Block, das Aussehen kommt aus der Kulisse (Größe.x = Nummer der Farbe).
+func _tent(pos: Vector3, yaw: float, number: int) -> void:
 	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation.y = yaw
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(2.6, 2.0, 3.2)
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	col.position.y = 1.0
 	body.add_child(col)
-	root.add_child(body)
+	_world.add_child(body)
+	_props.append([&"tent", body, Vector3(number, 0, 0)])
 
 
 ## Holzstapel: gestapelte Scheite.
 func _woodpile(pos: Vector3, yaw: float) -> void:
-	var wood := SurfaceMaterial.make(Color(0.55, 0.36, 0.2), SurfaceMaterial.Kind.WOOD)
 	for row in 3:
 		for k in 4 - row:
-			var log_mesh := _static_box(Vector3.ZERO, Vector3(0.32, 0.32, 2.0), wood)
+			var log_mesh := _static_box(Vector3.ZERO, Vector3(0.32, 0.32, 2.0), null, &"log")
 			var local := Vector3((k - (3 - row) / 2.0) * 0.36, 0.16 + row * 0.3, 0)
 			log_mesh.position = pos + local.rotated(Vector3.UP, yaw)
 			log_mesh.rotation.y = yaw
 
 
-func _static_box(center: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
+## Kiste mit Kollision. Mit look statt Material zeichnet sie die Kulisse (erntefest.gd, dress()).
+func _static_box(center: Vector3, size: Vector3, mat: Material, look := &"") -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = center
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
-	mi.material_override = mat
-	body.add_child(mi)
+	if look != &"":
+		_props.append([look, body, size])
+	else:
+		var mi := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		mi.mesh = mesh
+		mi.material_override = mat
+		body.add_child(mi)
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var col := CollisionShape3D.new()
@@ -830,6 +812,7 @@ func _update_hud(delta: float) -> void:
 		_status_label.text = "Noch %d%s  ·  %s" % [_alive.size(), "" if _spuds.size() > 1 else " im Spiel", holder_text]
 	var own_spud := _spud_of(local_id())
 	_warn_label.visible = own_spud >= 0 and not _game_over
+	_danger.set_shader_parameter(&"power", lerpf(0.45, 1.0, _spuds[own_spud].heat) if _warn_label.visible else 0.0)
 	if _warn_label.visible:
 		_warn_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 1000.0 * TAU * lerpf(1.5, 6.0, _spuds[own_spud].heat))
 	if _avatars.local_avatar and not _alive.has(local_id()) and not _game_over:
@@ -841,16 +824,25 @@ func _update_hud(delta: float) -> void:
 
 
 func _build_hud() -> void:
+	var rim := ColorRect.new()
+	rim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_danger = ShaderMaterial.new()
+	_danger.shader = DangerShader
+	rim.material = _danger
+	_hud.add_child(rim)
 	_status_label = _label(28, Color.WHITE)
 	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_status_label.position = Vector2(-370, 16)
 	_status_label.custom_minimum_size = Vector2(740, 0)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	PartyTheme.make_title(_status_label, 26, Color.WHITE)
 	_hud.add_child(_status_label)
 	_center_label = _label(52, Color(1, 0.85, 0.4))
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-500, -170)
 	_center_label.custom_minimum_size = Vector2(1000, 0)
+	PartyTheme.make_title(_center_label, 56)
 	_hud.add_child(_center_label)
 	_warn_label = _label(34, Color(1, 0.35, 0.2))
 	_warn_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -858,6 +850,7 @@ func _build_hud() -> void:
 	_warn_label.custom_minimum_size = Vector2(1000, 0)
 	_warn_label.text = "Du hast %s Kartoffel – berühr jemanden!" % ("die" if _spuds.size() == 1 else "eine")
 	_warn_label.visible = false
+	PartyTheme.make_title(_warn_label, 32, Color(1.0, 0.55, 0.25))
 	_hud.add_child(_warn_label)
 	_hint_label = _label(20, Color(1, 1, 1, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -872,14 +865,8 @@ func _build_hud() -> void:
 	_stamina_bar.position = Vector2(-150, -78)
 	_stamina_bar.custom_minimum_size = Vector2(300, 14)
 	_stamina_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(1.0, 0.75, 0.2)
-	fill.set_corner_radius_all(5)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0, 0, 0, 0.5)
-	back.set_corner_radius_all(5)
-	_stamina_bar.add_theme_stylebox_override("fill", fill)
-	_stamina_bar.add_theme_stylebox_override("background", back)
+	_stamina_bar.add_theme_stylebox_override("fill", PartyTheme.box(PartyTheme.GOLD, PartyTheme.GOLD.lightened(0.4), 1, 7))
+	_stamina_bar.add_theme_stylebox_override("background", PartyTheme.box(PartyTheme.NIGHT, PartyTheme.VIOLET, 2, 7))
 	_hud.add_child(_stamina_bar)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

@@ -15,6 +15,12 @@ extends RefCounted
 ##   ["tiny", Anzahl, Seitenversatz]                  sehr kleine Säulen (kaum Standfläche)
 ##   ["orbit", Radius, Tempo, Plattformen]            Plattformen kreisen um eine Mittelsäule
 
+const Scenery := preload("res://minigames/jump_and_run/kulisse.gd")
+const PlateShader := preload("res://minigames/jump_and_run/platte.gdshader")
+
+## Aussehen einer Plattform (platte.gdshader, kind)
+enum Look { FIXED, MOVING, CRUMBLING }
+
 ## Abstand zwischen zwei Plattformen (Kante zu Kante)
 const GAP := 2.2
 ## Höhe der Drehbalken über der Lauffläche (zum Drüberspringen)
@@ -40,6 +46,8 @@ var crumbles: Array = []
 var finish_rect := Rect2()
 var finish_y := 0.0
 var finish_z := 0.0
+## Mitte der Ziellinie (Oberseite), dort steht der Zielbogen der Kulisse
+var finish_line := Vector3.ZERO
 ## Tiefster Punkt der Strecke (Oberseite)
 var min_y := 0.0
 
@@ -50,6 +58,7 @@ var _y := 0.0
 var _x := 0.0
 var _count := 0
 var _materials: Dictionary = {}
+var _undersides := 0
 
 
 func build(parent: Node3D, course: Dictionary) -> void:
@@ -106,7 +115,7 @@ func _movers(count: int, amp: float, period: float, axis: Vector3) -> void:
 		var base := Vector3(_x, _y, center_z)
 		var body := AnimatableBody3D.new()
 		body.sync_to_physics = true
-		_add_shape(body, size, _theme["accent"] if i % 2 == 0 else _theme["main"])
+		_add_shape(body, size, _theme["accent"] if i % 2 == 0 else _theme["main"], Look.MOVING)
 		body.position = base - Vector3(0, size.y / 2.0, 0)
 		_parent.add_child(body)
 		movers.append({ "body": body, "base": body.position, "axis": axis, "amp": amp,
@@ -146,7 +155,7 @@ func _crumble(count: int) -> void:
 		var side := 1.0 if i % 2 == 0 else -1.0
 		var size := Vector3(2.6, 0.5, 2.6)
 		var center := Vector3(_x + side * 1.1, _y, _z - 1.4 - size.z / 2.0)
-		var body := _platform(center, size, _theme["crumble"])
+		var body := _platform(center, size, _theme["crumble"], true, Look.CRUMBLING)
 		crumbles.append({ "body": body, "top": _y,
 				"rect": Rect2(center.x - size.x / 2.0, center.z - size.z / 2.0, size.x, size.z) })
 		_z = center.z - size.z / 2.0
@@ -177,7 +186,7 @@ func _orbit(radius: float, speed: float, count: int) -> void:
 	for i in count:
 		var body := AnimatableBody3D.new()
 		body.sync_to_physics = true
-		_add_shape(body, size, _theme["accent"] if i % 2 == 0 else _theme["main2"])
+		_add_shape(body, size, _theme["accent"] if i % 2 == 0 else _theme["main2"], Look.MOVING)
 		var phase := TAU * i / count
 		body.position = center + Vector3(cos(phase), 0, sin(phase)) * radius - Vector3(0, size.y / 2.0, 0)
 		_parent.add_child(body)
@@ -211,22 +220,17 @@ func _finish() -> void:
 	finish_rect = Rect2(center.x - size.x / 2.0, center.z - size.z / 2.0 - 0.5, size.x, size.z - 2.0)
 	finish_y = _y
 	finish_z = center.z + size.z / 2.0 - 2.0
-	# Zielbogen mit Schachbrett-Banner
-	for side in [-1.0, 1.0]:
-		_deco_box(center + Vector3(side * 4.2, 1.8, size.z / 2.0 - 2.0), Vector3(0.5, 3.6, 0.5), Color(0.95, 0.95, 0.95))
-	for i in 10:
-		var color := Color(0.1, 0.1, 0.1) if i % 2 == 0 else Color(0.97, 0.97, 0.97)
-		_deco_box(center + Vector3(-3.6 + i * 0.8, 3.9, size.z / 2.0 - 2.0), Vector3(0.8, 0.7, 0.2), color)
+	finish_line = center + Vector3(0, 0, size.z / 2.0 - 2.0)
 	path.append(center)
 
 
 # --- Bausteine ------------------------------------------------------------------------------
 
 ## Begehbarer Quader. pos = Mitte der Oberseite.
-func _platform(top_center: Vector3, size: Vector3, color: Color, record := true) -> StaticBody3D:
+func _platform(top_center: Vector3, size: Vector3, color: Color, record := true, look := Look.FIXED) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_mask = 0
-	_add_shape(body, size, color)
+	_add_shape(body, size, color, look)
 	body.position = top_center - Vector3(0, size.y / 2.0, 0)
 	_parent.add_child(body)
 	if record:
@@ -246,7 +250,7 @@ func _round_platform(top_center: Vector3, radius: float) -> StaticBody3D:
 	mesh.radial_segments = 32
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = _material((_theme["main"] as Color).darkened(0.35))
+	mi.material_override = _plate((_theme["main"] as Color).darkened(0.15), Vector3(radius, 0.4, radius), Look.FIXED, true)
 	body.add_child(mi)
 	var top := MeshInstance3D.new()
 	var top_mesh := CylinderMesh.new()
@@ -256,7 +260,7 @@ func _round_platform(top_center: Vector3, radius: float) -> StaticBody3D:
 	top_mesh.radial_segments = 32
 	top.mesh = top_mesh
 	top.position.y = 0.4 - CAP / 2.0 + 0.01
-	top.material_override = _material(_theme["main"])
+	top.material_override = _plate(_theme["main"], Vector3(radius + 0.04, CAP / 2.0, radius + 0.04), Look.FIXED, true)
 	body.add_child(top)
 	var shape := CylinderShape3D.new()
 	shape.radius = radius
@@ -278,13 +282,7 @@ func _spinner(floor_center: Vector3, length: float, speed: float, angle0: float,
 	var pivot := Node3D.new()
 	pivot.position = floor_center + Vector3(0, height + BAR_THICK / 2.0, 0)
 	_parent.add_child(pivot)
-	var bar := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(length * (2.0 if full else 1.0), BAR_THICK, BAR_THICK)
-	bar.mesh = mesh
-	bar.position.x = 0.0 if full else length / 2.0
-	bar.material_override = _material(_theme["hazard"])
-	pivot.add_child(bar)
+	pivot.add_child(Scenery.bar(length, BAR_THICK, _theme["hazard"], full))
 	if full:
 		_deco_box(floor_center + Vector3(0, height / 2.0, 0), Vector3(0.3, height, 0.3), _theme["accent"], pivot.get_parent())
 	spinners.append({ "node": pivot, "center": pivot.position, "length": length, "speed": speed,
@@ -323,7 +321,7 @@ func _deco_box(pos: Vector3, size: Vector3, color: Color, parent: Node3D = null)
 ## Kollision und Optik eines Quaders. Optik: dunklere Seiten plus eine etwas
 ## überstehende, helle Deckplatte, damit man Kanten auch bei hellen Farben gut sieht.
 ## Die Optik hängt unter einem Knoten "Visual" (erstes Kind, z. B. zum Wackeln).
-func _add_shape(body: CollisionObject3D, size: Vector3, color: Color) -> void:
+func _add_shape(body: CollisionObject3D, size: Vector3, color: Color, look := Look.FIXED) -> void:
 	body.collision_layer = 1
 	var visual := Node3D.new()
 	visual.name = "Visual"
@@ -333,15 +331,17 @@ func _add_shape(body: CollisionObject3D, size: Vector3, color: Color) -> void:
 	side_mesh.size = size - Vector3(0, CAP, 0)
 	side.mesh = side_mesh
 	side.position.y = -CAP / 2.0
-	side.material_override = _material(color.darkened(0.45))
+	side.material_override = _plate(color.darkened(0.12), side_mesh.size / 2.0, look)
 	visual.add_child(side)
 	var cap := MeshInstance3D.new()
 	var cap_mesh := BoxMesh.new()
 	cap_mesh.size = Vector3(size.x + 0.06, CAP, size.z + 0.06)
 	cap.mesh = cap_mesh
 	cap.position.y = size.y / 2.0 - CAP / 2.0
-	cap.material_override = _material(color)
+	cap.material_override = _plate(color, cap_mesh.size / 2.0, look)
 	visual.add_child(cap)
+	_undersides += 1
+	visual.add_child(Scenery.underside(_theme["floor"], size / 2.0, _undersides))
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var col := CollisionShape3D.new()
@@ -356,3 +356,18 @@ func _material(color: Color) -> StandardMaterial3D:
 		mat.roughness = 0.85
 		_materials[color] = mat
 	return _materials[color]
+
+
+## Material einer Plattform: gleiche Farbe, Größe und Art teilen sich eines.
+func _plate(color: Color, half: Vector3, look: Look, is_round := false) -> ShaderMaterial:
+	var key := "%s|%s|%d|%s" % [color.to_html(), half, look, is_round]
+	if not _materials.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = PlateShader
+		mat.set_shader_parameter(&"tint", color)
+		mat.set_shader_parameter(&"half_size", half)
+		mat.set_shader_parameter(&"style", ["clouds", "lava", "water"].find(_theme["floor"]))
+		mat.set_shader_parameter(&"kind", int(look))
+		mat.set_shader_parameter(&"round_top", is_round)
+		_materials[key] = mat
+	return _materials[key]
