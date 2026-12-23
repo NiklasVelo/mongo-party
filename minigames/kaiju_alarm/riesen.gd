@@ -7,6 +7,8 @@ const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const YELLOW := Color(0.98, 0.74, 0.2)
 const DARK := Color(0.2, 0.2, 0.26)
 const STEEL := Color(0.62, 0.66, 0.74)
+## Laterne an der Stirn des Ungetüms, vom Knoten „Head“ aus (Ende der Angel in monster())
+const LANTERN := Vector3(0, 0.62, -0.57)
 const LAMP := Color(2.6, 2.2, 1.2)
 
 

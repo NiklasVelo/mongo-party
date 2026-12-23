@@ -1996,8 +1996,17 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   jedes Haus bleibt im Grundriss seines Kollisionskastens, Autos, Bäume und Laternen sind nur Bild. Fenster sind einfache Flächen, weil es Tausende
   sind. `riesen.gd` enthält den Baustellen-Mecha (Helm, Baggerschaufel, Abrissbirne; Knoten LegL/R, ArmL/R) und das Tiefseeungetüm.
 - **Monster:** Linksklick Prankenhieb (15 m, 60° zu jeder Seite, 1 s), Rechtsklick Laternenstrahl (80 m, quer
-  durch alles bis zum Boden, 12 s), Leertaste Stampfen (Fußsoldaten bis 10 m, Fahrzeuge und Häuser bis
+  durch alles bis zum Boden, alle 11 s, ab 3 Soldaten 10 s, ab 6 Soldaten 9 s, lädt erst auf, siehe unten), Leertaste Stampfen (Fußsoldaten bis 10 m, Fahrzeuge und Häuser bis
   16 m, 6 s). Durchs Haus laufen zerstört es langsam (12 je Sekunde). Lebenspunkte 400 + 300 je Soldat.
+- **Aufladung des Strahls** (`BEAM_CHARGE`, 0,7 s): Mit dem Klick stehen Stelle und Richtung fest, das Monster bleibt beim
+  Laden stehen, hauen und stampfen kann es weiter. Der Server schickt die Ladung an alle (`_rpc_beam_charge`), jeder Rechner
+  zeigt dieselbe Ankündigung (`kaiju_strahl.gd`): Die Laterne glüht auf (Ton `laser_laden`), eine dünne Linie zeigt den
+  Weg durch die Luft, und am Boden liegt ein roter Streifen, wo der Strahl tief genug ist, um zu treffen; sein heller Kern
+  wächst bis zum Schuss. Wer in der Bahn steht, liest „Der Strahl zielt auf dich! Weg da!“. Erst nach der Ladezeit prüft
+  der Server, wer noch in der Bahn ist (`_fire_beam`). Zu Fuß trifft es bis 2,5 m neben der Mitte (so breit ist der sichtbare
+  Strahl; mit 0,2 s Reaktion kommt man auch aus der Mitte heraus), Panzer und Flugzeuge bis 3,5 m, den Mecha bis 6,5 m.
+  Endet die Runde beim Laden, verpufft der Strahl. Die Abklingzeit (`beam_cooldown`, vor der Aufladung 12 s) ist mit
+  ganzen Bot-Partien so gewählt, dass das Monster nicht seltener gewinnt und nicht weniger Stadt umwirft als vorher.
 - **Armee:** Soldaten schießen mit dem Gewehr (4 Schaden, 0,4 s, 70 m; Häuser halten Schüsse auf).
   Jedes Fahrzeug entert man **allein** mit E (Benutzen); ein freies Fahrzeug in Reichweite leuchtet
   grün (`TankVehicle.highlight`), sein Schild und die Hinweiszeile zeigen „E: einsteigen“
@@ -2052,22 +2061,25 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Einheitswechsel (mit Sprung an eine Stelle beim Einsteigen und bei der Rückkehr) und der Zustand
   der Fahrzeuge.
 - **Bots** (`--bot`): Das Monster läuft zum nächsten großen Haus und haut darauf, stampft, wenn Armee
-  nah ist, und brennt mit dem Strahl Flugzeuge, Panzer und den Mecha oder eine Häuserreihe weg.
+  nah ist, und brennt mit dem Strahl Flugzeuge, Panzer und den Mecha oder eine Häuserreihe weg; auf fahrende und
+  fliegende Ziele hält es um die Ladezeit vor. Wer von der Armee in der angekündigten Bahn steht, bemerkt das in 70 %
+  der Fälle (mittel) und läuft nach 0,12 bis 0,5 s ×Reaktion zur näheren freien Seite, jeder zu seiner eigenen Zeit; der Mecha
+  ist dafür zu träge.
   Soldaten entern zuerst den freien Mecha, steigen in freie Panzer und Flugzeuge und suchen sich sonst
   einen Platz im Ring um das Monster mit freier Sicht (nicht bei den anderen), laufen bzw. fahren über
   die Straßenkreuzungen dorthin und schießen (im Panzer erst, wenn der Turm herumgeschwenkt ist).
   Flugzeug-Bots fliegen in 34 m Höhe an, drehen kurz vor dem Monster ab und setzen neu an. Zu nah am
   Monster laufen sie weg. Reaktion und Zielfehler nach `--bot-staerke`.
 - Tests: `godot --headless --path . res://tools/kaiju_alarm_test.tscn` (Anmeldung, Stadt und Straßen,
-  Trefferzylinder, Schüsse und Häuser im Weg, Hieb, Strahl, Stampfen, Zertrampeln, Rückkehr, Panzer
+  Trefferzylinder, Schüsse und Häuser im Weg, Hieb, Strahl (Ankündigung, Treffer erst nach der Ladezeit), Stampfen, Zertrampeln, Rückkehr, Panzer
   mit Leuchten, Fahren, Lackierung und Aussteigen, Lebensbalken, Flugzeug mit Skin des Spielers,
   Abheben, Absturz und Treibstoff, Mecha allein, Sieg, Niederlage, Zeitablauf, Verlassen, Bots zu Fuß,
-  im Panzer, im Flugzeug und als Monster, 12 Spieler), die Panzer-Vorlage selbst in
+  im Panzer, im Flugzeug und als Monster, Ausweichen vor dem Strahl, 12 Spieler), die Panzer-Vorlage selbst in
   `tools/panzer_vorlage_test.tscn` und über das Netz `tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]`
-  (Server und Bots: dasselbe Monster und dieselbe Stadt, gleich viele Schüsse, Treffer, Angriffe,
+  (Server und Bots: dasselbe Monster und dieselbe Stadt, gleich viele Schüsse, Treffer, Strahl-Ladungen, Angriffe,
   eingestürzte Häuser und Einheitswechsel, derselbe Ausgang). Rückmeldung und Schlussbild:
   `tools/kaiju_melder_test.tscn`; Prüfbilder: `tools/schau/kaiju_alarm.gd` (Lagen `start`, `treffer`, `schaden`, `beschuss`, `alarm`,
-  `dampf`, `faellt`, `bruellt`, `zeit`, `weg`).
+  `dampf`, `ladung`, `ladung_luft`, `faellt`, `bruellt`, `zeit`, `weg`).
 
 ## Mongo-Panzer
 
