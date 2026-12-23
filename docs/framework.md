@@ -687,7 +687,7 @@ Netz oder Rundenablauf.
 
 | Was | Wo |
 |---|---|
-| Clips | `assets/ladeclips/<id>.ogv`, mit Mutation `<id>-<Kennung>.ogv` (Theora, 960×540, 12 Bilder/s, 4 s, je ~100–400 KB) |
+| Clips | `assets/ladeclips/<id>.ogv`, mit Mutation `<id>-<Kennung>.ogv` (Theora, 960×540, bei detailreichen Kulissen 768×432 oder 640×360, 12 Bilder/s, 4 s, höchstens 600 KB) |
 | Kurztexte | `assets/ladeclips/tipps.json`: `modi` je Minispiel-ID, `mutationen` je `id/Kennung` |
 | Aufnehmen | `tools/lade_clips.sh` (Liste mit Bots und Startzeit je Clip steht im Skript) |
 | Test | `tools/ladeclips_test.tscn` (läuft im Standardlauf von `tools/tests.sh`) |

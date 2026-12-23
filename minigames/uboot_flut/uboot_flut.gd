@@ -12,6 +12,8 @@ extends Minigame
 
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
 const Look := preload("res://minigames/uboot_flut/uboot_look.gd")
+const UbootHud := preload("res://minigames/uboot_flut/uboot_hud.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 
 ## Pause vor der ersten Runde.
@@ -64,6 +66,7 @@ var _bot_wait := 0.0
 
 # Anzeigen
 var _overlay: ColorRect
+var _under: ColorRect # Kamera unter Wasser
 var _title_label: Label
 var _countdown_label: Label
 var _status_label: Label
@@ -71,8 +74,8 @@ var _room_label: Label
 var _hint_label: Label
 var _center_label: Label
 var _feed: VBoxContainer
-var _room_cards: Array[PanelContainer] = []
-var _room_card_labels: Array[Label] = []
+var _boat: UbootHud.Boat
+var _heads: HudKit.Heads
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
@@ -285,6 +288,7 @@ func _on_round(round_number: int, seconds: float) -> void:
 func _on_flood(flooded: Array[int]) -> void:
 	_phase = Phase.FLOODING
 	_flooded = flooded
+	_look.deko.set_flooding(flooded)
 	NetworkManager.log_info("U-Boot-Flut Runde %d: %s" % [_round, ",".join(flooded.map(str))])
 	if _siren and is_instance_valid(_siren):
 		_siren.queue_free()
@@ -299,6 +303,7 @@ func _on_flood(flooded: Array[int]) -> void:
 
 func _on_drain() -> void:
 	_phase = Phase.DRAINING
+	_look.deko.set_flooding([])
 	_center_label.text = ""
 	Sfx.play("zischen", -14.0, 0.05, self, 1.2)
 
@@ -364,10 +369,14 @@ func _animate(delta: float) -> void:
 	for light in _look.red_lights:
 		light.light_energy = (2.2 * pulse * flicker) if alarm else 0.0
 	for light in _look.white_lights:
-		light.light_energy = (0.35 * flicker) if alarm else 1.4
+		light.light_energy = (0.9 * flicker) if alarm else 2.1
 	_look.alarm_material.emission_energy_multiplier = 4.0 * pulse if alarm else 0.2
 	if _overlay:
 		_overlay.color.a = 0.13 * pulse if _phase == Phase.COUNTDOWN else 0.0
+	if _camera and _under:
+		var room := Rules.room_at(_camera.global_position)
+		var below := room >= 0 and _camera.global_position.y < _water_level[room] * Look.WATER_FULL
+		_under.color.a = move_toward(_under.color.a, 0.38 if below else 0.0, delta * 3.0)
 	# Erwischte gehen unter und verschwinden
 	for id: int in _sinking.keys():
 		_sinking[id] -= delta
@@ -408,41 +417,35 @@ func _build_hud() -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_hud.add_child(_overlay)
+	_under = ColorRect.new()
+	_under.color = Color(0.02, 0.42, 0.6, 0.0)
+	_under.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_under.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hud.add_child(_under)
 	_title_label = _label(30, Color(1.0, 0.35, 0.3))
+	PartyTheme.make_title(_title_label, 30, Color(1.0, 0.5, 0.42))
 	_place(_title_label, 0.5, 0.0, -400, 14, 400, 60)
 	_countdown_label = _label(72, Color.WHITE)
+	PartyTheme.make_title(_countdown_label, 74, Color.WHITE)
 	_place(_countdown_label, 0.5, 0.0, -120, 58, 120, 150)
 	_status_label = _label(24, Color.WHITE)
+	PartyTheme.make_title(_status_label, 22)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_place(_status_label, 0.0, 0.0, 20, 16, 420, 52)
 	_center_label = _label(48, Color.WHITE)
+	PartyTheme.make_title(_center_label, 44)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_center_label, 0.5, 0.5, -560, -190, 560, 40)
 	_room_label = _label(26, Color.WHITE)
-	_place(_room_label, 0.5, 1.0, -500, -118, 500, -82)
+	_place(_room_label, 0.5, 1.0, -500, -146, 500, -110)
 	_hint_label = _label(20, Color(0.9, 0.9, 0.9))
-	_place(_hint_label, 0.5, 1.0, -600, -64, 600, -30)
-	# Leiste mit den vier Räumen und wie viele drin sind
-	var strip := HBoxContainer.new()
-	strip.add_theme_constant_override("separation", 8)
-	strip.alignment = BoxContainer.ALIGNMENT_CENTER
-	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(strip, 0.5, 1.0, -470, -176, 470, -126)
-	for i in Rules.ROOMS.size():
-		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(225, 46)
-		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.08, 0.1, 0.12, 0.75)
-		style.set_corner_radius_all(8)
-		style.set_border_width_all(2)
-		style.border_color = Color(0.4, 0.45, 0.5)
-		card.add_theme_stylebox_override("panel", style)
-		var label := _label(17, Color.WHITE)
-		card.add_child(label)
-		strip.add_child(card)
-		_room_cards.append(card)
-		_room_card_labels.append(label)
+	_place(_hint_label, 0.5, 1.0, -600, -176, 600, -146)
+	var kit := HudKit.make(self)
+	_boat = UbootHud.Boat.new()
+	kit.add(_boat, HudKit.BOTTOM)
+	_heads = HudKit.Heads.new()
+	_heads.max_width = 470.0 # neben dem Countdown bleiben
+	kit.add(_heads, HudKit.TOP_LEFT, Vector2(0, 38))
 	_feed = VBoxContainer.new()
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(_feed, 1.0, 0.0, -420, 70, -20, 360)
@@ -486,25 +489,25 @@ func _update_hud() -> void:
 		_:
 			_title_label.text = ""
 	_countdown_label.text = str(ceili(_countdown)) if _phase == Phase.COUNTDOWN else ""
-	_status_label.text = "Runde %d   ·   %d von %d übrig" % [maxi(_round, 1), _alive.size(), players.size()]
+	_status_label.text = "Runde %d · %d von %d übrig" % [maxi(_round, 1), _alive.size(), players.size()]
+	_countdown_label.add_theme_color_override("font_color", HudKit.RED if _countdown < 5.0 else Color.WHITE)
+	_heads.show_players(self, players.filter(func(id: int) -> bool: return not _alive.has(id)))
 	# Wie viele stehen in welchem Raum?
-	var counts: Array[int] = [0, 0, 0, 0]
+	var rooms: Array = [[], [], [], []]
 	for id in _alive:
 		var avatar := _avatars.get_avatar(id)
 		if avatar:
 			var room := Rules.room_at(avatar.global_position)
 			if room >= 0:
-				counts[room] += 1
+				rooms[room].append([NetworkManager.get_player_color(id), id == local_id()])
 	var own := _avatars.local_avatar
 	var own_room := -2
 	if own and _alive.has(own.player_id):
 		own_room = Rules.room_at(own.global_position)
-	for i in _room_cards.size():
-		_room_card_labels[i].text = "%s: %d" % [Rules.ROOMS[i], counts[i]]
-		var style := _room_cards[i].get_theme_stylebox("panel") as StyleBoxFlat
-		var flooded := _flooded.has(i) and _phase != Phase.COUNTDOWN
-		style.bg_color = Color(0.05, 0.3, 0.55, 0.85) if flooded else Color(0.08, 0.1, 0.12, 0.75)
-		style.border_color = Color(1.0, 0.85, 0.2) if i == own_room else Color(0.4, 0.45, 0.5)
+	var water: Array = []
+	for i in Rules.ROOMS.size():
+		water.append(snappedf(_water_level[i], 0.02) if _flooded.has(i) else 0.0)
+	_boat.set_state({ "rooms": rooms, "own": own_room, "water": water })
 	if own_room >= 0:
 		_room_label.text = "Du bist im %s" % Rules.ROOMS[own_room]
 		_room_label.add_theme_color_override("font_color", Color.WHITE)
