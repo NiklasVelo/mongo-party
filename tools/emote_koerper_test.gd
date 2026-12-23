@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _test_sitting()
 	await _test_piano_sitting()
 	_test_juggle()
+	_test_rotor()
 	_test_tags()
 	_test_sound_field()
 	await _test_sounds()
@@ -232,6 +233,33 @@ func _test_juggle() -> void:
 		var held: Node3D = effect._juggle.balls
 		figure.stop_emote()
 		_check(held.is_queued_for_deletion(), "Bälle bleiben nach Abbruch (%s)" % anim)
+		figure.free()
+
+
+## Helikopter: Luftring am Boden nur im Stehen, der Ton folgt der Drehung und endet beim Abbruch.
+func _test_rotor() -> void:
+	for anim: String in ["idle", "sit", "run"]:
+		var figure := _figure(anim)
+		var effect := _play(figure, "helikopter")
+		var rotor: RefCounted = effect._rotor
+		var windy := false
+		var pitches := {}
+		for i in int(4.5 / STEP):
+			_step(figure)
+			windy = windy or rotor.rings.emitting
+			_check(rotor.rings.emitting == false or rotor.speed > 0.0, "Luftring ohne Drehung")
+			_check(absf(figure.to_local(rotor.rings.global_position).y) < 0.05, "Luftring nicht am Boden (%s)" % anim)
+			for t: float in [0.8, 2.2, 4.2]:
+				if absf((i + 1) * STEP - t) < STEP / 2.0:
+					pitches[t] = [rotor._sound.pitch_scale, rotor._sound.volume_db]
+		_check(windy == (anim == "idle"), "Luftring im falschen Moment (%s)" % anim)
+		_check(pitches[2.2][0] > pitches[0.8][0] + 0.3 and pitches[2.2][1] > pitches[0.8][1] and pitches[4.2][1] < -60.0,
+				"Propellerton folgt der Drehung nicht: %s" % [pitches])
+		figure.play_emote(EmoteRegistry.get_emote("helikopter"))
+		rotor = figure._emote_effect._rotor
+		var sound: Node = rotor._sound
+		figure.stop_emote()
+		_check(sound.is_queued_for_deletion(), "Propeller läuft nach dem Abbruch weiter (%s)" % anim)
 		figure.free()
 
 

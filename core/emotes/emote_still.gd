@@ -9,6 +9,7 @@ const EmoteCigarette := preload("res://core/emotes/emote_cigarette.gd")
 const EmoteDemonShot := preload("res://core/emotes/emote_demon_shot.gd")
 const EmoteFlare := preload("res://core/emotes/emote_flare.gd")
 const EmoteJuggle := preload("res://core/emotes/emote_juggle.gd")
+const EmoteRotor := preload("res://core/emotes/emote_rotor.gd")
 const EmotePiano := preload("res://core/emotes/emote_piano.gd")
 const HandText := preload("res://core/emotes/hand_text.gd")
 const EmoteHeap := preload("res://core/emotes/emote_heap.gd")
@@ -41,6 +42,8 @@ static func add_to(figure: Node3D, emote: Emote, time: float) -> void:
 			arm_r.add_child(EmoteFlare.build_flare(true))
 		"piano":
 			figure.add_child(EmotePiano.build_ready())
+		"rotor":
+			_wind(figure)
 		"juggle": # die Bälle in der Luft
 			figure.get_node("Model").add_child(EmoteJuggle.build_balls(emote, time))
 
@@ -145,6 +148,16 @@ static func _shot(figure: Node3D, arm: Node3D) -> void:
 		var angle := PI * (0.08 + 0.84 * i / 8.0)
 		var at := glass.position + Vector3(cos(angle), sin(angle), 0) * (0.24 + 0.08 * (i % 2)) + Vector3(0, 0.06, 0)
 		_ball(figure, at, 0.02, EmoteDemonShot.FIRE_RED)
+
+
+## Luftringe am Boden und weggeblasener Staub unter der schwebenden Figur
+static func _wind(figure: Node3D) -> void:
+	for size: float in [0.45, 0.7]:
+		_add(figure, EmoteRotor.ring_mesh(), Vector3(0, 0.03, 0), Color(0.86, 0.9, 0.95)).scale = Vector3.ONE * size
+	for i in 14:
+		var angle := TAU * (i + 0.3) / 14.0
+		var out := 0.72 + 0.14 * (i % 3)
+		_ball(figure, Vector3(cos(angle) * out, 0.08, sin(angle) * out), 0.05 + 0.02 * (i % 2), Color(0.8, 0.78, 0.73))
 
 
 static func _ball(parent: Node3D, at: Vector3, radius: float, color: Color) -> MeshInstance3D:

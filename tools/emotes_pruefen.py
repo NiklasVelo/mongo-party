@@ -21,7 +21,7 @@ FOLDER = ROOT / "assets/emotes"
 JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1,
           "shift": 2, "reach_arms": 2, "reach_legs": 2, "hat_flat": 1}
 FLOW_ONLY = ("shift", "reach_arms", "reach_legs", "hat_flat") # wirken nur mit "flow": true
-EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle")
+EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle", "rotor")
 FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose", "description", "rarity",
              "source", "unlock", "price", "thumb", "flow", "thuds", "sounds", "loop_from"}
 MAX_THUDS = 10
@@ -63,7 +63,7 @@ def check(path):
     if "order" in data and not numbers([data["order"]]):
         errors.append("order muss eine Zahl sein")
     if data.get("effect", "") not in EFFECTS:
-        errors.append("effect muss tears, confetti, pee, poop, cigarette, demon_shot, flare, piano oder juggle sein (oder fehlen)")
+        errors.append("effect muss tears, confetti, pee, poop, cigarette, demon_shot, flare, piano, juggle oder rotor sein (oder fehlen)")
     loop = data.get("loop_from")
     if "loop_from" in data and ("cycle" in data or not numbers([loop, duration]) or not 0 <= loop <= duration - 0.2):
         errors.append("loop_from (Endlos-Emote, Sekunden) muss vor dem Ende liegen, ohne cycle")

@@ -31,8 +31,9 @@ var _checks := 0
 func _ready() -> void:
 	for id in PIECES:
 		_test_same_upright(id)
-		for emote: String in ["kopfstand", "wurm", "umfallen", "salto", "weinen"]:
+		for emote: String in ["kopfstand", "wurm", "umfallen", "salto", "weinen", "helikopter"]:
 			_test_emote(id, emote)
+	_test_stiff()
 	_test_tilt_limit()
 	_test_lying()
 	_test_first_frame()
@@ -204,6 +205,36 @@ func _test_emote(id: String, emote_id: String) -> void:
 		var off := rad_to_deg((motion.basis * (motion.profile["dir"] as Vector3)).angle_to(motion.profile["dir"]))
 		_check(off < 6.0, "%s: 0,5 s danach noch %.1f Grad ausgelenkt" % [what, off])
 	c.free()
+
+
+## Starre Bärte und Gesichter (ohne hang) kommen beim Wurm und Helikopter nicht in den Boden.
+func _test_stiff() -> void:
+	for cosmetic in CosmeticRegistry.all():
+		if cosmetic.slot != "beard" and cosmetic.id != "beethoven":
+			continue
+		for emote: String in ["wurm", "helikopter"]:
+			var c := _figure(cosmetic.id)
+			var parts: Array[Array] = []
+			for mesh: MeshInstance3D in c.get_node("Model/Head/Cosmetics").find_children("*", "MeshInstance3D", true, false):
+				parts.append([mesh, mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]])
+			c.play_emote(EmoteRegistry.get_emote(emote))
+			var low := INF
+			var low_at := 0.0
+			var frame := 0
+			while c.is_emoting():
+				_step(c)
+				frame += 1
+				if frame % 3 != 0:
+					continue
+				for part in parts:
+					var to_world := (part[0] as Node3D).global_transform
+					for p: Vector3 in part[1]:
+						var y := (to_world * p).y
+						if y < low:
+							low = y
+							low_at = frame * STEP
+			_check(low > -SINK, "%s, %s: %.3f m im Boden bei %.2f s" % [cosmetic.id, emote, -low, low_at])
+			c.free()
 
 
 ## Kopf langsam neigen: Bis 25 Grad ändert sich nichts, danach wächst es ohne Sprung.
