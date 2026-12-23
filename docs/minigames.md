@@ -1113,7 +1113,7 @@ Man bedient Kunden, statt einen Preis einzustellen und zu warten.
 - **Spieler:** 2 bis 12, solo oder in Teams (Teams zählen ihre Kassen zusammen, Ratten nur an Gegner).
   Jeder hat eine Bude mit gestreiftem Vordach in seiner Farbe, Budenschild (Mongo-Grill, Pommes-Palast …),
   Grill mit Rauch und Menütafel; die Figur steht hinter dem Tresen, davor eine **echte Schlange** (bis zu
-  4 Kunden). Platz mit Brunnen, Wimpelketten, Häusern und Bäumen; die Kamera ist fest und rückt mit wenigen
+  4 Kunden). Platz mit Brunnen, Wimpelketten, Fachwerkhäusern und Kirchturm (`marktplatz.gd`, nur Bild); die Kamera ist fest und rückt mit wenigen
   Buden näher heran. Bedienung nur mit der Maus (`imbiss_hud.gd`).
 - **Ablauf:** 1 Minute. Der vorderste Kunde zeigt in einer Sprechblase, was er will (Wurst rot, Pommes gelb,
   Limo blau); unten steht dieselbe Bestellung als große Kacheln mit Haken und darunter **drei Knöpfe**.

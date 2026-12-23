@@ -26,8 +26,8 @@ const Rules := preload("res://minigames/mongo_imbiss/imbiss_rules.gd")
 const ImbissHud := preload("res://minigames/mongo_imbiss/imbiss_hud.gd")
 const Stand := preload("res://minigames/mongo_imbiss/imbiss_stand.gd")
 const Customer := preload("res://minigames/mongo_imbiss/imbiss_customer.gd")
+const Marktplatz := preload("res://minigames/mongo_imbiss/marktplatz.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
-const SurfaceMaterial := preload("res://core/surface_material.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
@@ -623,69 +623,10 @@ func _update_help(mine: PackedFloat32Array) -> void:
 
 ## Pflasterplatz mit Brunnen in der Mitte, Buden im Bogen mit Wimpelketten, Häuser und Bäume dahinter.
 func _build_market(ids: Array[int]) -> void:
-	var stone := SurfaceMaterial.make(Color(0.62, 0.58, 0.52), SurfaceMaterial.Kind.STONE)
-	var dark_stone := SurfaceMaterial.make(Color(0.45, 0.42, 0.4), SurfaceMaterial.Kind.STONE)
-	var grass := SurfaceMaterial.make(Color(0.35, 0.55, 0.25), SurfaceMaterial.Kind.GRASS)
-	_box(_world, Vector3(90, 0.2, 70), Vector3(0, -0.1, 0), grass)
-	_disc(_world, ARC_RADIUS + 3.5, 0.06, ARC_CENTER + Vector3(0, 0.03, 0), stone)
-	_disc(_world, 3.4, 0.07, ARC_CENTER + Vector3(0, 0.035, 0), dark_stone) # Ring um den Brunnen
-	# Weg nach vorn, auf dem die Kunden kommen
-	for side: float in [-1.0, 1.0]:
-		_box(_world, Vector3(8, 0.06, 4.5), Vector3(side * (ENTRY.x - 2.0), 0.03, ENTRY.z), stone)
-	# Brunnen
-	_disc(_world, 1.5, 0.5, ARC_CENTER + Vector3(0, 0.25, 0), dark_stone)
-	_disc(_world, 1.3, 0.06, ARC_CENTER + Vector3(0, 0.48, 0), Stand.flat(Color(0.3, 0.6, 0.9)))
-	_disc(_world, 0.18, 1.3, ARC_CENTER + Vector3(0, 0.9, 0), dark_stone)
-	_disc(_world, 0.55, 0.12, ARC_CENTER + Vector3(0, 1.5, 0), dark_stone)
-	_disc(_world, 0.45, 0.04, ARC_CENTER + Vector3(0, 1.57, 0), Stand.flat(Color(0.45, 0.75, 1.0)))
-	# Häuser hinter den Buden, mit Fenstern und Tür
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2133
-	var walls := [Color(0.95, 0.82, 0.62), Color(0.88, 0.58, 0.48), Color(0.7, 0.8, 0.88), Color(0.94, 0.92, 0.86),
-			Color(0.75, 0.86, 0.68)]
-	var window := Stand.flat(Color(0.25, 0.35, 0.45))
-	var frame := Stand.flat(Color(0.96, 0.96, 0.92))
-	var door := SurfaceMaterial.make(Color(0.4, 0.24, 0.14), SurfaceMaterial.Kind.WOOD)
-	for i in 11:
-		var angle := deg_to_rad(-112.5 + i * 22.5)
-		var spot := ARC_CENTER + Vector3(sin(angle), 0, -cos(angle)) * (ARC_RADIUS + 7.5)
-		var house := Node3D.new()
-		house.position = spot
-		house.rotation.y = -angle
-		_world.add_child(house)
-		var h := rng.randf_range(4.5, 7.0)
-		var w := rng.randf_range(4.0, 5.2)
-		_box(house, Vector3(w, h, 4.0), Vector3(0, h / 2.0, 0),
-				SurfaceMaterial.make(walls[i % walls.size()], SurfaceMaterial.Kind.PLASTER))
-		var roof := MeshInstance3D.new()
-		var prism := PrismMesh.new()
-		prism.size = Vector3(w + 0.4, 2.0, 4.4)
-		roof.mesh = prism
-		roof.material_override = SurfaceMaterial.make([Color(0.62, 0.25, 0.2), Color(0.35, 0.3, 0.35)][i % 2],
-				SurfaceMaterial.Kind.STONE)
-		roof.position = Vector3(0, h + 1.0, 0)
-		house.add_child(roof)
-		_box(house, Vector3(0.9, 1.8, 0.06), Vector3(0, 0.9, 2.01), door)
-		for floor_y: float in [h * 0.45, h * 0.78]:
-			for x: float in [-w * 0.3, w * 0.3]:
-				_box(house, Vector3(0.8, 0.9, 0.06), Vector3(x, floor_y, 2.0), frame)
-				_box(house, Vector3(0.62, 0.72, 0.08), Vector3(x, floor_y, 2.01), window)
-	# Bäume links und rechts
-	var trunk := SurfaceMaterial.make(Color(0.4, 0.27, 0.16), SurfaceMaterial.Kind.WOOD)
-	var leaves := SurfaceMaterial.make(Color(0.3, 0.55, 0.22), SurfaceMaterial.Kind.FOLIAGE)
-	for spot: Vector3 in [Vector3(-15, 0, 6), Vector3(15, 0, 6), Vector3(-16.5, 0, 11), Vector3(16.5, 0, 11),
-			Vector3(-13, 0, -9), Vector3(13, 0, -9)]:
-		_disc(_world, 0.22, 2.2, spot + Vector3(0, 1.1, 0), trunk)
-		var crown := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
-		sphere.radius = 1.5
-		sphere.height = 2.6
-		sphere.radial_segments = 10
-		sphere.rings = 6
-		crown.mesh = sphere
-		crown.material_override = leaves
-		crown.position = spot + Vector3(0, 3.1, 0)
-		_world.add_child(crown)
+	if not NetworkManager.is_dedicated_server():
+		var square := Marktplatz.new()
+		_world.add_child(square)
+		square.build(ARC_CENTER, ARC_RADIUS, ENTRY)
 	# Buden
 	var count := ids.size()
 	var span := deg_to_rad(minf(MAX_ARC, 25.0 * (count - 1)))
@@ -752,20 +693,6 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> Me
 	mesh.position = pos
 	parent.add_child(mesh)
 	return mesh
-
-
-func _disc(parent: Node3D, radius: float, height: float, pos: Vector3, material: Material) -> void:
-	var mesh := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius
-	cylinder.bottom_radius = radius
-	cylinder.height = height
-	cylinder.radial_segments = 32 if radius > 1.0 else 12
-	cylinder.rings = 1
-	mesh.mesh = cylinder
-	mesh.material_override = material
-	mesh.position = pos
-	parent.add_child(mesh)
 
 
 # --- Testbots (--bot) ------------------------------------------------------------------
