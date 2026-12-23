@@ -12,6 +12,7 @@ enum Edge { OPEN, HALF, DOOR, WINDOW, SOLID, LOW }
 const WallShader := preload("res://minigames/lasertag/wand.gdshader")
 const CarpetShader := preload("res://minigames/lasertag/teppich.gdshader")
 const CeilingShader := preload("res://minigames/lasertag/hallendecke.gdshader")
+const BotPaths := preload("res://minigames/lasertag/bot_paths.gd")
 
 const CEILING_Y := 9.0
 const CELL := 6.0
@@ -29,6 +30,9 @@ const WINDOW_BOTTOM := 1.05
 const WINDOW_TOP := 2.15
 const LOW_HEIGHT := 1.0
 const PODIUM_HEIGHT := 1.5
+const PODIUM_HALF := 2.0
+const RAMP_RUN := 3.4
+const RAMP_WIDTH := 2.4
 
 const WALL_COLOR := Color(0.2, 0.17, 0.33)
 const OUTER_COLOR := Color(0.16, 0.14, 0.3)
@@ -55,7 +59,7 @@ var _body: StaticBody3D
 var _tools: Dictionary = {} # Materialschlüssel -> SurfaceTool
 var _materials: Dictionary = {}
 var _visual := true
-var _astar := AStar2D.new()
+var _bot_paths: BotPaths
 
 
 ## Zellen je Seite für eine Spielerzahl. Hängt nur von der Spielerliste ab, die alle Rechner
@@ -95,7 +99,6 @@ func build(parent: Node3D, visual: bool) -> void:
 		_build_lights(parent)
 		_build_ceiling(parent)
 	_tools.clear()
-	_build_graph()
 
 
 # --- Grundriss würfeln -----------------------------------------------------------------
@@ -227,41 +230,11 @@ func _edge_center(horizontal: bool, at: Vector2i) -> Vector3:
 	return cell_center(at) + (Vector3(0, 0, CELL / 2.0) if horizontal else Vector3(CELL / 2.0, 0, 0))
 
 
-# --- Wegenetz (für Testbots) --------------------------------------------------------------
-
-func _build_graph() -> void:
-	for x in cells:
-		for z in cells:
-			var c := cell_center(Vector2i(x, z))
-			_astar.add_point(z * cells + x, Vector2(c.x, c.z))
-	var next_id := cells * cells
-	for horizontal: bool in [false, true]:
-		var list := _h if horizontal else _v
-		for at: Vector2i in list:
-			if not _walkable([horizontal, at]):
-				continue
-			if not horizontal and at in [Vector2i(cells / 2 - 1, cells / 2 - 1), Vector2i(cells / 2 - 1, cells / 2)]:
-				continue # hier steht eine Rampe
-			var p := _edge_center(horizontal, at)
-			if list[at] == Edge.HALF:
-				var along := -float(_side[[horizontal, at]]) * CELL / 4.0
-				p += Vector3(along, 0, 0) if horizontal else Vector3(0, 0, along)
-			_astar.add_point(next_id, Vector2(p.x, p.z))
-			var b := at + (Vector2i(0, 1) if horizontal else Vector2i(1, 0))
-			_astar.connect_points(next_id, at.y * cells + at.x)
-			_astar.connect_points(next_id, b.y * cells + b.x)
-			next_id += 1
-
-
-## Nächster Punkt auf dem Weg von from nach to.
-func next_waypoint(from: Vector3, to: Vector3) -> Vector3:
-	var a := cell_of(from)
-	var b := cell_of(to)
-	var path := _astar.get_point_path(a.y * cells + a.x, b.y * cells + b.x)
-	for i in range(1, path.size()):
-		if path[i].distance_to(Vector2(from.x, from.z)) > 0.5:
-			return Vector3(path[i].x, 0, path[i].y)
-	return to
+## Wegenetz der Testbots, entsteht beim ersten Aufruf (nach build).
+func bot_paths() -> BotPaths:
+	if _bot_paths == null:
+		_bot_paths = BotPaths.new(_body, half_size, PODIUM_HALF, Vector2(RAMP_WIDTH / 2.0, RAMP_RUN))
+	return _bot_paths
 
 
 # --- Bauen ------------------------------------------------------------------------------
@@ -393,8 +366,8 @@ func _build_props() -> void:
 
 ## Podest in der Mitte: zwei Rampen (Nord/Süd), Brüstung an den Seiten, Säule mittendrauf.
 func _build_podium() -> void:
-	const R := 2.0
-	const RUN := 3.4
+	const R := PODIUM_HALF
+	const RUN := RAMP_RUN
 	_block(Vector3(0, PODIUM_HEIGHT / 2.0, 0), Vector3(R * 2.0, PODIUM_HEIGHT, R * 2.0), "prop")
 	var slope := sqrt(RUN * RUN + PODIUM_HEIGHT * PODIUM_HEIGHT)
 	var tilt := atan2(PODIUM_HEIGHT, RUN)
@@ -402,7 +375,7 @@ func _build_podium() -> void:
 		# Oberkante der Rampe geht genau von der Podestkante zum Boden
 		var basis := Basis(Vector3.RIGHT, s * tilt)
 		var mid := Vector3(0, PODIUM_HEIGHT / 2.0, s * (R + RUN / 2.0)) - basis.y * 0.1
-		_add_box(Transform3D(basis, mid), Vector3(2.4, 0.2, slope), "prop", true)
+		_add_box(Transform3D(basis, mid), Vector3(RAMP_WIDTH, 0.2, slope), "prop", true)
 		_block(Vector3(s * (R - 0.15), PODIUM_HEIGHT + 0.5, 0), Vector3(0.3, 1.0, R * 2.0), "wall")
 		_deco(Vector3(s * (R - 0.15), PODIUM_HEIGHT + 1.0, 0), Vector3(0.36, 0.08, R * 2.0), _neon_key(Vector3(s, 0, s)))
 	_block(Vector3(0, PODIUM_HEIGHT + 1.2, 0), Vector3(0.9, 2.4, 0.9), "outer")
