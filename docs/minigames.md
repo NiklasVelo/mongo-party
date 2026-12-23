@@ -2039,6 +2039,11 @@ kleine Schiffe mit festen Rollen, Gold, Schatzbucht und Entern). Seit Task 2559 
 Schwertkampf an Deck, Erobern, begehbaren Inseln, Sprung ins Wasser und tödlichen Volltreffern: **Gewertet
 wird je Mannschaft, nicht je Schiff.**
 
+- **Aussehen** (nur Bild): `piratenwelt.gd` baut Meer (`piratenmeer.gdshader`, türkise Untiefen und Brandung an den Inseln), Themeninseln
+  (Leuchtturm, Hütte, Wrack, Ruinen, Lager, Schatzgrube, Steinkopf), Riff, ferne Vulkane, Möwen, Delfine und den Kraken hinter dem Riff. Die Hügel
+  haben genau die Höhen aus `island_ground`; wer dort etwas ändert, ändert beides. `schiff_zier.gd` schmückt die Schiffe (gewölbte Segel,
+  Heckspiegel, Galionsfigur, Wimpel, Kielwasser `kielwasser.gdshader`); an Deck steht nichts auf der Lauffläche. Teile mit dem Material
+  `paint`/`stripe` färbt die Eroberung um. Anzeigen aus dem HudKit: Uhr, Mannschaften (ein Punkt je Lebendem, Rumpf in %), Rumpfbalken, Ladering.
 - **Mannschaften:** 2 bis 12 Spieler (`minigames/piratenschiffe/`, `supports_solo = false`, bis 4 Teams
   „Die Rotbärte“, „Die Seeteufel“, „Die Krakenbande“, „Die Möwenschrecks“, `uneven_teams = true`). Jede
   Mannschaft hat ein Schiff in Teamfarbe; **ohne Teams** (2 oder 3 Spieler) segelt jeder allein in seiner
