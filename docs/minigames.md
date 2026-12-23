@@ -2445,6 +2445,9 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 Prügelspiel von der Seite (Kennung `mongo_fighters`, `minigames/mongo_fighters/`), nur solo, 2–12 Spieler,
 immer **1 gegen 1 im K.-o.-Turnier**.
 
+- **Arenen** (`arena.gd`, nur Bild): sechs Schauplätze, einer je Arena-Nummer (Tempel, Hafen bei Nacht, Bambusgarten, Rummelplatz, Dampfwerk,
+  Bergkloster) mit eigenem Licht (`LIGHTS`), Farben (`THEMES`) und gemaltem Himmel (`himmel.gdshader`). Gezeichnet wird nur die gezeigte
+  Arena (`set_shown`). Das Publikum jubelt bei Treffern und beim K.O.
 - **Ablauf:** Heldenauswahl (12 s, endet früher, wenn alle bestätigt haben; wer nicht bestätigt, kämpft
   mit dem zuletzt markierten Helden), dann je Turnierrunde
   Ansage (3 s), Kampf, Ergebnis (4 s). **Alle Kämpfe einer Runde laufen gleichzeitig** in eigenen

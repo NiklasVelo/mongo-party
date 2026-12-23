@@ -873,6 +873,8 @@ func _on_hit(data: Dictionary) -> void:
 	_damage_number(world, float(data["d"]), blocked)
 	if data.get("brk", false) and _hud and (victim == local_id() or attacker == local_id()):
 		_hud.message("Ausgebrochen!" if victim == local_id() else "Kombo gebrochen", "", 0.8)
+	if not blocked:
+		(_arenas[index] as Arena).cheer(1.4 if data["heavy"] else 0.5)
 	if index == _watch:
 		_shake = maxf(_shake, 0.06 if blocked else (0.22 if data["heavy"] else 0.12))
 		Sfx.play("druck" if blocked else ("tung_schlag" if data["heavy"] else "rempler"), -4.0 if index == _fight_index_of(local_id()) else -10.0, 0.15)
@@ -905,6 +907,7 @@ func _on_fight_over(index: int, winner: int, loser: int, reason: String) -> void
 		(_views[winner] as FighterView).cheering = true
 	if _hud == null:
 		return
+	(_arenas[index] as Arena).cheer(5.0)
 	if winner == local_id() or loser == local_id() or index == _watch:
 		_verdict_left = VERDICT_TIME
 	if winner == local_id():
@@ -1154,6 +1157,12 @@ func _snap_camera() -> void:
 
 func _update_camera(delta: float) -> void:
 	var origin := Arena.origin_of(_watch)
+	var shown := _watch
+	if _phase == Phase.SELECT and _views.has(local_id()): # die Auswahl zeigt die eigene Figur, wo sie gerade steht
+		shown = roundi((_views[local_id()] as FighterView).position.x / Arena.SPACING)
+	for i in _arenas.size():
+		if (_arenas[i] as Arena).set_shown(i == shown) and i == shown:
+			(_arenas[i] as Arena).set_light($WorldEnvironment, $Sun)
 	var target := origin + Vector3(0, 1.3, 0)
 	var dist := 11.0
 	if _phase == Phase.SELECT and _views.has(local_id()):
