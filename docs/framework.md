@@ -386,7 +386,7 @@ Tests: `godot --headless --path . --script tools/emote_test.gd`.
   Fast Typers und Spelling Bee (Tippspiele) und Klicks auf Knöpfe, Lampen oder die Zeichenfläche.
 - Aktionen (InputMap): `move_forward/back/left/right`, `jump`, `crouch`, `dash` (Shift: Sprint,
   Dash, Rempeln), `primary` (Linksklick: schießen, werfen, antippen), `aim` (Rechtsklick),
-  `interact` (E), `reload` (R), `drop` (G), `whistle` (F), `melee` (F, Mongo Royale; teilt sich F mit `whistle`, `Keybinds.NEVER_TOGETHER`), `look_back` (Mausrad drücken),
+  `interact` (E), `reload` (R), `drop` (G), `drum` (Q, Tung Tung Tung Sahur), `whistle` (F), `melee` (F, Mongo Royale; teilt sich F mit `whistle`, `Keybinds.NEVER_TOGETHER`), `look_back` (Mausrad drücken),
   `emote_menu`, `spectate_prev/next`.
 - Gespeichert in einer eigenen Datei `user://tastenbelegung.cfg` (nur Abweichungen vom
   Standard), geladen beim Start (`Keybinds.load_saved()` in `main.gd`).
@@ -429,6 +429,154 @@ _help.intro("Ziel in einem Satz", "Team Gold", farbe, ["Schritt 1", "Schritt 2",
   (Tests, `--headless`) merkt sie sich Gesehenes nur im Speicher, damit ein Testlauf auf dem eigenen
   Rechner keine Erklärungen „verbraucht“; Testbots (`--bot`) kennen jeden Modus.
 - Test: `godot --headless --path . res://tools/hilfen_test.tscn`.
+
+## Gemeinsame Bausteine
+
+Fertige Teile in `minigames/shared/` für jedes Minispiel, im Aussehen von `PartyTheme`. Alle sind reine Optik, brauchen keine
+Downloads, laufen mit 1 bis 12 Spielern bei 1280×720 wie bei 1920×1080 (die Oberfläche rechnet immer in 1280×720, breitere
+Fenster sind breiter) und sind auf dem dedizierten Server folgenlos: Man darf sie dort ohne Abfrage aufrufen.
+Startmeldung, Hinweise und Wegweiser liefert weiter `game_help.gd` (oben, „Hilfen im Spiel“).
+
+| Datei | Inhalt |
+|---|---|
+| `hud_kit.gd` | Rangliste, Kopfreihe, Abklingzeit, Balken, Uhr, Zeichenhilfen und Symbole |
+| `hit_marker.gd` | Trefferkreuz mit Ton, Bogen zur Richtung des eigenen Schadens |
+| `finale.gd` | Schlussbild vor der Ergebnistafel, ruft `finish()` |
+| `fx.gd` | Splitter, Staub, Konfetti, Lichtring aus einem festen Vorrat |
+| `low_poly.gd` | Landschaft als ein Mesh: Bäume, Busch, Fels, Haus, Zaun, Laterne |
+| `crowd.gd` | Publikum als ein Zeichenaufruf |
+| `show_stage.gd` | Theaterbühne mit Samt, Dielen, Lichtkegeln, Verfolger |
+
+Alle zusammen auf Bildern: `tools/bausteine_schau.tscn -- --bilder ORDNER`. Test: `tools/shared_bausteine_test.tscn`.
+
+### Anzeigen: `hud_kit.gd`
+
+```gdscript
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+var hud := HudKit.make(self)                                             # in setup()
+_board = hud.add(HudKit.Board.new(), HudKit.TOP_RIGHT)
+_clock = hud.add(HudKit.Clock.new("Runde 1 von 3"), HudKit.TOP_LEFT)
+_dash = hud.add(HudKit.Ring.new(&"bolt", &"primary"), HudKit.BOTTOM_RIGHT)
+_life = hud.add(HudKit.Bar.new("Leben", HudKit.GREEN, &"heart"), HudKit.BOTTOM_LEFT, Vector2(0, -40))
+_heads = hud.add(HudKit.Heads.new(), HudKit.TOP)
+
+_board.show_scores(self, _scores)            # { Spieler-ID: Zahl }, sortiert selbst, mit Teamsummen
+_heads.show_players(self, _out_ids)          # wer raus ist, bekommt ein Kreuz
+_clock.set_time(_time_left)
+_dash.set_cooldown(2.0, 2.0)                 # läuft von selbst ab
+_life.set_value(_hp, 100)
+```
+
+| Teil | Wichtig |
+|---|---|
+| `Board` | Zeilen gleiten beim Überholen, Zahlen laufen weich. Die eigene Zeile ist immer da: Mit `max_rows = 6` rückt sie als letzte ins Bild. `show_scores(self, werte, false)`: der kleinste Wert gewinnt. Vierter Wert `extra`: `{ id: { "out": true, "marks": [[&"heart", HudKit.RED], Color.GRAY], "value": "Ziel!" } }`. `format = func(v): return "%d m" % v` für Einheiten. Wer weg ist, wird blass mit „weg“. Ganz eigene Zeilen: `set_rows()`. |
+| `Heads` | nach Teams gruppiert, Gesichter mit Hut, höchstens 620 Pixel breit |
+| `Ring` | `set_charges(n)` für Ladungen, `set_enabled(false)` = gesperrt; die Taste kommt aus der Belegung des Spielers |
+| `Bar` | ein Verlust bleibt kurz hell stehen und läuft nach, unter `warn_below` (25 %) rot; `segments` teilt in Kästchen |
+| `Clock` | die letzten zehn Sekunden rot und pulsierend; den Ton dazu macht `Sfx.countdown` |
+
+- Alle `set_…` dürfen jedes Bild gerufen werden, neu gezeichnet wird nur bei Änderung oder Bewegung.
+- Plätze: `TOP_LEFT`, `TOP`, `TOP_RIGHT`, `LEFT`, `CENTER`, `RIGHT`, `BOTTOM_LEFT`, `BOTTOM`, `BOTTOM_RIGHT`; der dritte Wert von
+  `add` schiebt von dort weg, so stehen mehrere Ringe nebeneinander.
+- Symbole (`HudKit.SYMBOLS`): `dot`, `heart`, `star`, `shield`, `bolt`, `cross`, `check`, `crown`, `bomb`, `drop`, `arrow`. Statt eines Namens
+  geht überall auch eine `Texture2D` oder eine Funktion `func(node, at, radius, color)`, die selbst zeichnet.
+- Eigene Anzeige: von `HudKit.Widget` erben, `size` setzen, in `_draw()` mit `HudKit.Draw.panel()`, `title()`, `text()`, `flat()` und
+  `symbol()` zeichnen, nach Änderungen `touch()`; bewegt sich etwas, gibt `_tick(delta)` `true` zurück.
+
+### Treffer: `hit_marker.gd`
+
+```gdscript
+_marks = preload("res://minigames/shared/hit_marker.gd").make(self)      # in setup()
+_marks.hit()                                # eigener Treffer; hit(true) = ausgeschaltet
+_marks.hurt(schuetze.global_position)       # eigener Schaden von dort; hurt() = von überall
+```
+
+Nur beim Betroffenen aufrufen, wenn der Server den Treffer meldet. Der Bogen dreht sich mit der Kamera. Andere Töne: `hit_sound`,
+`kill_sound` (`""` = stumm).
+
+### Schlussbild: `finale.gd`
+
+```gdscript
+_finale = preload("res://minigames/shared/finale.gd").make(self)         # in setup(), auf JEDEM Rechner
+_finale.play(make_ranking(_scores), "mit 14 Punkten", 4.0)               # nur Server, statt finish(ranking)
+```
+
+- Die Kamera fährt zum Sieger, er jubelt, sein Name steht groß da, Konfetti fliegt. Nach der Zeit (2,5 bis 6 s) ruft der Baustein genau
+  einmal `finish(ranking)` auf. `play()` schickt das Bild selbst an alle Zuschauer, das Minispiel braucht dafür keinen eigenen RPC.
+- Vorher `report_record` und `report_board` rufen, nachher die eigene Logik anhalten (`_finale.is_running()` auf dem Server,
+  `is_shown()` überall).
+- **Zeitlimit:** Das Bild wird gekürzt, wenn `max_duration` naht, und entfällt, wenn es abgelaufen ist. `play()` darf deshalb auch in
+  `force_finish()` stehen. `if _finale.finish_now(): return` ganz vorn dort beendet ein laufendes Bild mit der richtigen Rangliste.
+- Die Figur des Siegers findet es selbst. Sitzt er in einem Fahrzeug, auf jedem Rechner `_finale.figure_of = func(id): return _karts[id]`
+  setzen (Vorderseite −z). `null` heißt: keine Figur, die Kamera bleibt stehen. `move_camera = false` behält eine eigene Kamerafahrt.
+- Geht der Sieger mitten im Bild, bleibt die Kamera an seinem Platz; gewertet wird er dann wie immer nicht.
+
+### Effekte: `fx.gd`
+
+```gdscript
+_fx = preload("res://minigames/shared/fx.gd").of(self)                   # in setup()
+_fx.splinters(stelle, Color.SADDLE_BROWN)       # auch: Zahl, Wucht
+_fx.dust(stelle, 1.5)                           # Größe, Farbe
+_fx.ring(stelle, Color.GOLD, 2.5)               # Radius, Flächennormale
+_fx.confetti(stelle, [farbe, Color.WHITE])      # ohne Farben bunt
+```
+
+Höchstens zwölf Effekte laufen zugleich, danach verdrängt der neue den ältesten. Die Knoten entstehen beim Laden, im Spiel wird nichts angelegt.
+
+### Landschaft: `low_poly.gd`
+
+```gdscript
+var poly := preload("res://minigames/shared/low_poly.gd").new(7)         # Saat
+for i in 40:
+	poly.pine(Vector3(poly.rng.randf_range(-30, 30), 0, -20), 4.0)
+poly.house(Vector3(6, 0, -8), Vector3(4, 2.4, 5), Color.WHEAT, Color.FIREBRICK, 0.4)
+poly.fence(Vector3(-5, 0, 2), Vector3(5, 0, 2))
+poly.commit(self)                               # erst jetzt entsteht ein Knoten
+```
+
+Fertig: `pine`, `tree`, `bush`, `rock`, `house`, `fence`, `lamp`. Grundformen: `block`, `box`, `cone`, `quad`, `tri` (letzter Wert `glow` = leuchtet).
+Ohne Kollision. Große Karten auf mehrere Baukästen (z. B. je Viertel) verteilen, damit nur Sichtbares gezeichnet wird.
+
+### Publikum: `crowd.gd`
+
+```gdscript
+_crowd = preload("res://minigames/shared/crowd.gd").new()
+add_child(_crowd)
+_crowd.add_rows(Vector3(-8, 0, -10), Vector3(8, 0, -10), 4, Vector3(0, 0.5, -1), team_farbe, 0.9, Color.GRAY)
+_crowd.set_mood(0.4)                            # 0 = still, 1 = tobt
+_crowd.cheer(2.0, 0)                            # Jubel, hier nur Block 0; ohne Werte alle
+```
+
+`add_rows`: vorderste Reihe von/bis, Zahl der Reihen, Versatz je Reihe (nach hinten und oben, die Leute schauen entgegen), Farbe (durchsichtig =
+bunt), Anteil besetzter Plätze, Farbe der Stufen (durchsichtig = keine). Jeder Aufruf ist ein Block, höchstens acht. Einzelne: `add_person`.
+
+### Bühne: `show_stage.gd`
+
+```gdscript
+_stage = preload("res://minigames/shared/show_stage.gd").new()
+add_child(_stage)
+_stage.build(Vector3(22, 9, 9), Color(0.1, 0.12, 0.4))   # Breite, Höhe, Tiefe; Samt, Dielen, Zahl der Lichtkegel
+_stage.set_mood(Color.INDIAN_RED)               # Lichtfarbe, wechselt weich
+_stage.spot(figur.global_position)              # Verfolger, darf jedes Bild folgen; spot_off()
+_stage.blink()                                  # alle Lichter blitzen
+```
+
+Ursprung in der Mitte des Bühnenbodens, das Publikum sitzt bei +z. Ohne Kollision.
+
+### Prüfbilder eines Minispiels: `tools/modus_schau.tscn`
+
+Baut eine Runde ohne Server auf, lässt sie in festen Zeitschritten laufen und speichert Bilder samt Bogen zum schnellen Ansehen:
+
+```bash
+godot --path . --fixed-fps 30 res://tools/modus_schau.tscn -- --modus malerei --spieler 12 --zeiten 2,10,30 --bilder ORDNER
+```
+
+- Weitere Schalter: `--karte K` (wie `--map`, eine Zahl ist zugleich die Saat), `--saat N`, `--groesse 1920x1080`, `--teams N`, `--mutation ID`,
+  `--zuschauen`, `--ohne-anzeigen`, `--ohne-bot` (dann erscheint auch die Karte „So geht's“).
+- Die eigene Figur spielt der Bot, die Mitspieler stehen still: Ihre Eingaben kämen übers Netz. Für besondere Momente (Finale, voller
+  Endstand) `tools/schau/<id>.gd` mit `static func lage(game: Minigame, name: String)` anlegen und mit `--lagen finale,endstand` aufrufen;
+  die Funktion läuft nach `start()` und darf den Zustand des Minispiels setzen.
+- Ohne Grafikkarte: `tools/software_grafik.sh ORDNER 83`, dann `. ORDNER/gl.sh` und den Aufruf wie oben (rund eine Minute je Lauf).
 
 ## Zuschauen
 

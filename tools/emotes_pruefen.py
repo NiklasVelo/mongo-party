@@ -14,15 +14,21 @@ import json, math, pathlib, re, sys
 
 sys.dont_write_bytecode = True # kein __pycache__ im Projekt
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from turn_emotes import hermite, slopes
 from kosmetik_pruefen import COUNT_TYPES, RARITIES, ROOT, add, numbers, part_triangles, render, rotation, save_png
 
 FOLDER = ROOT / "assets/emotes"
-JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1}
+JOINTS = {"arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1,
+          "shift": 2, "reach_arms": 2, "reach_legs": 2, "hat_flat": 1}
+FLOW_ONLY = ("shift", "reach_arms", "reach_legs", "hat_flat") # wirken nur mit "flow": true
 EFFECTS = ("", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano")
 FILE_KEYS = {"name", "text", "hand_l", "hand_r", "order", "duration", "cycle", "effect", "pose", "description", "rarity",
-             "source", "unlock", "price", "thumb"}
+             "source", "unlock", "price", "thumb", "flow", "thuds"}
+MAX_THUDS = 10
 MIN_HEIGHT = -0.5 # Hocke: Beine nach vorn, Hüfte tiefer
-MAX_HEIGHT = 2.0
+MAX_HEIGHT = 3.0 # Salto: Drehpunkt sind die Füße, kopfüber sind sie oben
+MAX_SHIFT = 1.5
+MAX_REACH = 0.35
 FRAMES = 8
 
 
@@ -57,6 +63,13 @@ def check(path):
     if data.get("effect", "") not in EFFECTS:
         errors.append("effect muss tears, confetti, pee, poop, cigarette, demon_shot, flare oder piano sein (oder fehlen)")
     check_unlock(data, path.stem, errors)
+    if not isinstance(data.get("flow", False), bool):
+        errors.append("flow muss true oder false sein")
+    thuds = data.get("thuds", [])
+    if not isinstance(thuds, list) or len(thuds) > MAX_THUDS or not all(numbers(k, 4) for k in thuds):
+        errors.append(f"thuds: höchstens {MAX_THUDS} Einträge [Sekunde, Stärke, vor, nach links]")
+    elif any(not 0 <= k[0] <= 8 or not 0 <= k[1] <= 1 for k in thuds):
+        errors.append("thuds: Sekunde 0 bis 8, Stärke 0 bis 1")
     pose = data.get("pose")
     if not isinstance(pose, dict) or not pose:
         return data, errors + ["pose fehlt"]
@@ -68,11 +81,18 @@ def check(path):
         if not isinstance(track, list) or not track or not all(numbers(k, count + 1) for k in track):
             errors.append(f"{joint}: jeder Eintrag braucht {count + 1} Zahlen (Zeitpunkt und {count} Werte)")
             continue
+        if joint in FLOW_ONLY and data.get("flow") is not True:
+            errors.append(f'{joint} geht nur mit "flow": true')
         times = [k[0] for k in track]
         if any(b <= a for a, b in zip(times, times[1:])) or times[0] < 0 or times[-1] > 1:
             errors.append(f"{joint}: Zeitpunkte müssen von 0 bis 1 aufsteigen")
         if joint == "height" and any(not MIN_HEIGHT <= k[1] <= MAX_HEIGHT for k in track):
             errors.append(f"height muss zwischen {MIN_HEIGHT} und {MAX_HEIGHT} m liegen")
+        for name, limit in (("shift", MAX_SHIFT), ("reach_arms", MAX_REACH), ("reach_legs", MAX_REACH)):
+            if joint == name and any(abs(v) > limit for k in track for v in k[1:]):
+                errors.append(f"{joint}: höchstens {limit} m")
+        if joint == "hat_flat" and any(not 0 <= k[1] <= 1 for k in track):
+            errors.append("hat_flat muss zwischen 0 und 1 liegen")
     return data, errors
 
 
@@ -131,6 +151,10 @@ def sample(data, joint, t):
     track = data["pose"].get(joint)
     if not track:
         return [0.0] * JOINTS[joint]
+    if data.get("flow"):
+        times = [k[0] for k in track]
+        columns = [[k[c + 1] for k in track] for c in range(JOINTS[joint])]
+        return [hermite(times, v, slopes(times, v), t) for v in columns]
     for i, key in enumerate(track):
         if t < key[0]:
             if i == 0:
@@ -160,7 +184,10 @@ def figure(data, t):
     """Dreiecke der Figur zum Zeitpunkt t (0..1) eines Durchgangs."""
     lean, turn, tilt = sample(data, "body", t)
     body = rotation((-lean, turn, tilt))
-    lift = (0, sample(data, "height", t)[0], 0)
+    shift = sample(data, "shift", t)
+    lift = (-shift[1], sample(data, "height", t)[0], -shift[0])
+    arms, legs = sample(data, "reach_arms", t), sample(data, "reach_legs", t)
+    reach = {"arm_l": arms[0], "arm_r": arms[1], "leg_l": legs[0], "leg_r": legs[1]}
     out = part_triangles(GROUND)
     for joint, pivot, parts in PARTS:
         v = sample(data, joint, t) if joint else None
@@ -172,6 +199,7 @@ def figure(data, t):
             local = rotation((v[0], 0, -v[1] if joint.endswith("_l") else v[1]))
         place = lambda q: add(body(add(local(q), pivot)), lift)
         for shape, size, pos, color in parts:
+            pos = (pos[0], pos[1] - reach.get(joint, 0.0), pos[2])
             for pts, normals, cols, rim in part_triangles(
                     {"shape": shape, "size": size, "pos": pos, "color": color, "outline": shape == "box"}):
                 out.append(([place(q) for q in pts], [body(local(n)) for n in normals], cols,

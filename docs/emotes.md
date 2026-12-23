@@ -144,6 +144,8 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `duration` | Dauer in Sekunden (1 bis 8; üblich sind höchstens 5, nur das Klavier braucht länger) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
 | `effect` | `tears` (Tränen), `confetti`, `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten) oder `flare` (Bengalo: Leuchtfackel mit rotem Licht, Funken und Rauch; nur mit der Haltung aus `bengalo.json`, siehe unten) oder `piano` (Klavier: Koffer, Flügel, Hocker, Ton und aufsteigende Noten; nur mit der Haltung aus `klavier.json`, siehe unten), darf fehlen |
+| `flow` | `true`: Die Bewegung läuft durch die Haltepunkte hindurch, statt an jedem kurz anzuhalten (Kopfstand, Salto; siehe [Turnen](#turnen-kopfstand-salto)), darf fehlen |
+| `thuds` | Aufsetzer mit Staubwölkchen und dumpfem Ton: Liste aus `[Sekunde, Stärke 0 bis 1, m vor, m nach links]`, höchstens 10, darf fehlen |
 | `pose` | die Bewegung, siehe unten |
 
 ### Die Bewegung (`pose`)
@@ -159,16 +161,38 @@ Körperteile, die fehlen, bleiben ruhig.
 | `leg_l`, `leg_r` | nach vorn, zur Seite |
 | `head` | nicken (positiv = nach unten), nach links drehen, nach links neigen |
 | `body` | nach vorn lehnen, nach links drehen, nach links neigen |
-| `height` | Höhe über dem Boden (-0.5 bis 2; negativ nur, wenn die Beine nach vorn gehen, z. B. Hocke) |
+| `height` | Höhe über dem Boden (-0.5 bis 3; negativ nur, wenn die Beine nach vorn gehen, z. B. Hocke) |
+| `shift` | nur mit `flow`: Figur versetzen, vor und nach links (m) |
+| `reach_arms`, `reach_legs` | nur mit `flow`: links und rechts weiter aus dem Rumpf heraus (+) oder hinein (-), in m; ersetzt Ellenbogen und Knie |
+| `hat_flat` | nur mit `flow`: 0 bis 1, alles über dem Kopf (Hut, Hörner, hohe Haare) plattgedrückt |
 
 - „Links“ ist aus Sicht der Figur. Der Körper dreht sich um den Punkt zwischen den Füßen: Beim
-  Liegen (`body` -88) braucht es `height` 0.22, beim Kopfstand (180) 1.87, sonst versinkt sie.
+  Liegen (`body` -88) braucht es `height` 0.22, kopfüber (180) 1.87, sonst versinkt sie.
 - Hocke ohne Knie (`haufen.json`): Beine 78 nach vorn und 25 zur Seite, Körper 15 bis 20 vor, `height` -0.3.
 - Bäuchlings liegen (`wurm.json`): `body` 85, `height` 0.2, Kopf -50 (schaut nach vorn). Buckel
   wie eine Raupe: Körper über 90 (Kopf zum Boden), Beine nach vorn, Hüfte oben, z. B. `body` 112,
   Beine 100, `height` 0.93 (dazwischen 100 / 48 / 0.62).
 - Ganze Drehungen: über 360 hinausgehen (`[[0, 0, 0, 0], [1, 0, 720, 0]]` = zweimal herum).
 - Läuft, fällt oder sitzt die Figur, wirken nur `head`, `arm_l` und `arm_r`.
+
+### Turnen (Kopfstand, Salto)
+
+`kopfstand.json` und `salto.json` schreibt **`tools/turn_emotes.py`** (nur Python). Nicht von Hand ändern, sondern den
+Ablauf im Skript (Zeiten, Winkel, Standorte) und es dann laufen lassen; Name, Preis, Freischaltung und Texte in der
+Datei bleiben dabei stehen.
+
+- Das Skript rechnet aus, wie Arme und Beine stehen müssen, damit Füße und Hände am Boden nicht rutschen, der Kopf satt
+  aufliegt und die Körpermitte im Sprung einer Wurfbahn folgt. Die Figur dreht sich ja um den Punkt zwischen den Füßen.
+- Knie und Ellenbogen gibt es nicht: In der Hocke schieben sich die Beine in den Rumpf (`reach_legs`), beim Abstützen
+  die Arme an der Schulter vorbei (`reach_arms`).
+- **Kopfstand:** ausholen, mit halber Drehung zurückhüpfen, Hände und Kopf aufsetzen, Beine nacheinander hoch,
+  balancieren (kurz freihändig), Beine herunter, hochdrücken, zurückhüpfen. Durch die halbe Drehung sieht man ihm
+  kopfüber von vorn ins Gesicht. Hüte, Hörner und hohe Haare werden zwischen Kopf und Boden platt
+  (`core/emotes/emote_hat.gd`, zweite Form des Meshes), danach sind sie wieder normal.
+- **Salto:** ausholen, abspringen, gehockt rückwärts, strecken, tief federnd landen, Arme hoch.
+- Fließende Emotes blenden 0,2 s ein (`EMOTE_BLEND_IN`), danach folgt die Figur ihnen genau. Bricht man mittendrin ab
+  (Loslaufen, anderes Emote), geht sie weich in den Stand zurück und wird dabei nicht in den Boden gedrückt.
+- Test: `tools/emote_turnen_test.tscn` (Bodenkontakt, Rutschen, Wurfbahn, Abbruch, Schuhe, Hut).
 
 ### Emote zu einem Kosmetikstück
 
@@ -195,6 +219,7 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
 | Shotglas und Stichflamme (Emote „Demon Shot“) | `core/emotes/emote_demon_shot.gd`, Ton `assets/sounds/demon_shot.wav` aus `tools/sounds_erzeugen.py` |
 | Freischalten, Seltenheit, Quelle (gemeinsam mit Kosmetik) | `core/unlockable.gd`, `core/cosmetics/cosmetic_stats.gd` (auch das Rad: `wheel()`), Dienst `account_service/.../rules/stats.py` |
 | Rad belegen, Vorschaubilder | `ui/wardrobe.gd` (Reiter „Emotes“), `ui/cosmetic_thumbs.gd`, `CosmeticProgress.get_emote_wheel()` |
+| Turnen (Emotes „Kopfstand“, „Salto“) | `tools/turn_emotes.py`, `core/emotes/emote_hat.gd` (platter Hut), `core/emotes/emote_dust.gd` (Aufsetzer) |
 | Leuchtfackel, Licht, Funken, Rauch (Emote „Bengalo“) | `core/emotes/emote_flare.gd`, Rauch in `emote_effect.gd`, Ton `assets/sounds/bengalo.wav` aus `tools/sounds_erzeugen.py`, Fackel im Vorschaubild `ui/cosmetic_thumbs.gd` |
 | Flügel, Hocker, Koffer (Emote „Klavier“) | `core/emotes/emote_piano.gd`, Noten in `emote_effect.gd`, Ton `assets/sounds/mondschein.wav` aus `tools/mondschein_ton.gd` |
 | Zigarette und Kippe (Emote „Rauchen“) | `core/emotes/emote_cigarette.gd`, `emote_butt.gd`, Sound `assets/sounds/feuerzeug.wav` aus `tools/sounds_erzeugen.py` |

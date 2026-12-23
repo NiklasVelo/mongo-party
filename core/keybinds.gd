@@ -31,6 +31,7 @@ const ACTIONS: Array[Dictionary] = [
 	{ "section": "Aktionen", "id": &"drop", "name": "Ablegen" },
 	{ "section": "Aktionen", "id": &"whistle", "name": "Pfeifen" },
 	{ "section": "Aktionen", "id": &"melee", "name": "Messer (Mongo Royale)" },
+	{ "section": "Aktionen", "id": &"drum", "name": "Trommeln (Tung Sahur)" },
 	{ "section": "Aktionen", "id": &"look_back", "name": "Nach hinten schauen" },
 	{ "section": "Sonstiges", "id": &"emote_menu", "name": "Emote-Rad" },
 	{ "section": "Sonstiges", "id": &"spectate_prev", "name": "Zuschauen: vorheriger" },

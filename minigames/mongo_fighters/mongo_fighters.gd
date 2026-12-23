@@ -31,6 +31,8 @@ const GAME_ID := "mongo_fighters"
 const SELECT_TIME := 12.0
 const INTRO_TIME := 3.0
 const RESULT_TIME := 4.0
+## So lange steht „SIEG!“ bzw. „K.O.“ mindestens da, bevor „Runde vorbei“ kommt
+const VERDICT_TIME := 2.0
 ## Startabstand von der Mitte
 const START_X := 3.0
 const SEND_INTERVAL := 1.0 / 30.0
@@ -85,6 +87,8 @@ var _shot_seq := 0
 # Anzeige
 var _camera: Camera3D
 var _hud: FighterHud
+var _verdict_left := 0.0 # so lange bleibt das Urteil des eigenen (gezeigten) Kampfs noch stehen
+var _round_over_text := "" # wartet, bis das Urteil lang genug stand
 var _watch := 0 # gezeigte Arena (Zuschauer)
 var _cam_pos := Vector3.ZERO
 var _cam_target := Vector3.ZERO
@@ -208,6 +212,10 @@ func _process(delta: float) -> void:
 	_update_remote_views(delta)
 	_update_local_view()
 	_update_shots_visual(delta)
+	_verdict_left -= delta
+	if _round_over_text != "" and _verdict_left <= 0.0:
+		_hud.message("Runde vorbei", _round_over_text, RESULT_TIME - VERDICT_TIME - 0.3)
+		_round_over_text = ""
 	if _camera:
 		_local_input_menu()
 		_update_camera(delta)
@@ -742,6 +750,7 @@ func _rpc_round(data: Dictionary) -> void:
 
 func _on_round(data: Dictionary) -> void:
 	_phase = Phase.INTRO
+	_round_over_text = ""
 	_round_no = data["round"]
 	_round_title = data["title"]
 	_fight_time = data["time"]
@@ -896,6 +905,8 @@ func _on_fight_over(index: int, winner: int, loser: int, reason: String) -> void
 		(_views[winner] as FighterView).cheering = true
 	if _hud == null:
 		return
+	if winner == local_id() or loser == local_id() or index == _watch:
+		_verdict_left = VERDICT_TIME
 	if winner == local_id():
 		_hud.message("SIEG!", reason, 3.0)
 		Sfx.play("jubel", -6.0)
@@ -912,8 +923,8 @@ func _rpc_round_over(text: String) -> void:
 
 func _on_round_over(text: String) -> void:
 	_phase = Phase.RESULT
-	if _hud and text != "":
-		_hud.message("Runde vorbei", text, RESULT_TIME - 0.5)
+	if _hud:
+		_round_over_text = text # sobald das Urteil des eigenen Kampfs lang genug stand (_process)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -923,6 +934,7 @@ func _rpc_game_over(champion: int) -> void:
 
 func _on_game_over(champion: int) -> void:
 	_phase = Phase.DONE
+	_round_over_text = ""
 	_champion = champion
 	if _sim:
 		_sim.frozen = true

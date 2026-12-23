@@ -132,7 +132,9 @@ func on_player_left(id: int) -> void:
 		_turns_total -= 1
 		if index < _turn:
 			_turn -= 1
-	if id == _drawer and _phase == Phase.DRAW:
+	if is_last_party():
+		force_finish() # niemand mehr da, der raten oder gewinnen könnte
+	elif id == _drawer and _phase == Phase.DRAW:
 		_end_turn(-1)
 
 

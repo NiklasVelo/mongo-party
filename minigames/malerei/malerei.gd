@@ -140,7 +140,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 func start() -> void:
 	_running = true
-	if not NetworkManager.is_dedicated_server():
+	if can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var own := _avatars.local_avatar
 	if own:
