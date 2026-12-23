@@ -2531,6 +2531,10 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
   einzelne Häuser aus fester Saat: Wo die Front fehlt, sieht man in Zimmer mit Tapeten, Öfen und Möbeln, dazu Dachstühle,
   Schornsteine und Schuttberge. Auf der Straße Straßenbahnen, Litfaßsäulen, Laternen, Oberleitung und Barrikade, darüber
   Funkenflug. Prüflagen `zeile` und `haus`.
+- **Straßen** (`strasse.gd`, Belag `pflaster.gdshader`): Kopfsteinpflaster mit Gleisen und Pfützen, Gehwegplatten, Bordsteine,
+  Trichter, verbogene Schienen, ausgebrannte Autos, ein Bus, Koffer, Handkarren und Splitt. Prüflagen `strasse`, `allee`.
+- **Tiergarten** (`tiergarten.gd`, Boden `waldboden.gdshader`): bis 250 m verzweigte und zersplitterte Bäume, umgestürzte Stämme,
+  Unterholz, Fußweg mit Bänken, Gräben und Teich; dahinter die einfachen Bäume aus `berlin.gd`. Prüflage `wald`.
 - **Boden** (`schlachtfeld.gd`): geformtes Gelände mit 46 echten Kratern (auch zum Hineinlaufen), Gras (`gras.gdshader`), 13
   Wracks (Panzer, Lkw, Halbkette, Geschütz, Flugzeugheck; eigene Entwürfe), Trümmerteile, Stacheldraht und Gefallene ohne Blut,
   teils zugedeckt. `_clearance` hält Geschütze und Laufwege frei. Der dedizierte Server rechnet mit flachem Boden.

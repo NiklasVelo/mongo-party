@@ -7,6 +7,9 @@ extends Node3D
 
 const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const FireShader := preload("res://minigames/flugabwehr/brand.gdshader")
+const Park := preload("res://minigames/flugabwehr/tiergarten.gd")
+const Street := preload("res://minigames/flugabwehr/strasse.gd")
+const PavingShader := preload("res://minigames/flugabwehr/pflaster.gdshader")
 const Ruins := preload("res://minigames/flugabwehr/ruinen.gd")
 
 ## Halbe Größe der Aussparung für das Flakgelände (wie HALF in schlachtfeld.gd)
@@ -39,6 +42,7 @@ func build() -> void:
 	_square()
 	_streets()
 	_tiergarten()
+	_details()
 	_skyline()
 	_fires()
 
@@ -57,13 +61,11 @@ func _ground() -> void:
 	for side: float in [-1.0, 1.0]:
 		_plane(Vector2(5000, 2500.0 - INNER.y), Vector3(0, 0, side * (1250.0 + INNER.y / 2.0)), earth)
 		_plane(Vector2(2500.0 - INNER.x, INNER.y * 2.0), Vector3(side * (1250.0 + INNER.x / 2.0), 0, 0), earth)
-	var road := SurfaceMaterial.make(Color(0.23, 0.23, 0.25), SurfaceMaterial.Kind.STONE)
-	var pave := SurfaceMaterial.make(Color(0.33, 0.31, 0.29), SurfaceMaterial.Kind.STONE)
-	_plane(Vector2(120, 120), Vector3(128, 0.14, 108), pave) # Pariser Platz
-	_plane(Vector2(1400, 60), Vector3(888, 0.11, 108), road) # Unter den Linden
-	_plane(Vector2(1400, 34), Vector3(-645, 0.11, 108), road) # Chaussee durch den Tiergarten
-	_plane(Vector2(22, 900), Vector3(66, 0.08, -20), road) # Straße am Tor entlang nach Norden
-	_plane(Vector2(150, 190), Vector3(-200, 0.11, -150), pave) # Platz vor dem Reichstag
+	_plane(Vector2(120, 120), Vector3(128, 0.14, 108), _paving(Vector2(1, 0), Vector2(128, 108), 1)) # Pariser Platz
+	_plane(Vector2(1400, 60), Vector3(888, 0.11, 108), _paving(Vector2(1, 0), Vector2(888, 108), 0)) # Unter den Linden
+	_plane(Vector2(1400, 34), Vector3(-645, 0.11, 108), _paving(Vector2(1, 0), Vector2(-645, 108), 0)) # Chaussee durch den Tiergarten
+	_plane(Vector2(22, 900), Vector3(66, 0.08, -20), _paving(Vector2(0, 1), Vector2(66, -20), 0, true)) # Straße am Tor entlang nach Norden
+	_plane(Vector2(150, 190), Vector3(-200, 0.11, -150), _paving(Vector2(1, 0), Vector2(-200, -150), 1)) # Platz vor dem Reichstag
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.03, 0.045, 0.06)
 	water.roughness = 0.12
@@ -82,6 +84,17 @@ func _ground() -> void:
 			poly.rock(Vector3(r * 0.42, r * 0.2, r * 0.42), at + Vector3(cos(b), 0, sin(b)) * r, Color(0.25, 0.21, 0.17))
 		poly.cone(r * 0.9, r * 0.9, 0.06, at, Color(0.07, 0.065, 0.06), 11)
 	poly.commit(self, false)
+
+
+## Belag aus pflaster.gdshader: along = Fahrtrichtung, kind 0 Kopfsteinpflaster, 1 Platten
+func _paving(along: Vector2, origin: Vector2, kind: int, rails := false) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = PavingShader
+	material.set_shader_parameter(&"along", along)
+	material.set_shader_parameter(&"origin", origin)
+	material.set_shader_parameter(&"kind", kind)
+	material.set_shader_parameter(&"rails", rails)
+	return material
 
 
 func _in_building(p: Vector3) -> bool:
@@ -503,13 +516,23 @@ func _streets() -> void:
 		add_child(node)
 
 
+## Straßen und Wald in der Nähe
+func _details() -> void:
+	var park := Park.new()
+	add_child(park)
+	park.build()
+	var street := Street.new()
+	add_child(street)
+	street.build()
+
+
 # --- Tiergarten: zersplitterte Bäume, Alleestümpfe ------------------------------------------------------------------
 
 func _tiergarten() -> void:
 	var spots: Array[Transform3D] = []
 	for i in 900:
 		var p := Vector3(_rng.randf_range(-620, 44), 0, _rng.randf_range(86, 520)) if i % 3 else Vector3(_rng.randf_range(-620, -84), 0, _rng.randf_range(-60, 90))
-		if absf(p.z - 108.0) < 20.0 or (p.x > -80.0 and p.z < 86.0):
+		if absf(p.z - 108.0) < 20.0 or (p.x > -80.0 and p.z < 86.0) or p.distance_to(Park.MIDDLE) < Park.FAR:
 			continue
 		spots.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.6, 1.5)), p))
 	for i in 60: # Lindenreihen

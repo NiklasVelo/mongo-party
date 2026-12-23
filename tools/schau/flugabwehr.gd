@@ -2,7 +2,8 @@ extends RefCounted
 ## Besondere Lagen von „Flugzeuge abschießen“ für tools/modus_schau.tscn, mit --ohne-bot:
 ## platz: zu Fuß im Gelände, Blick zum Reichstag · tor: Blick zum Brandenburger Tor · flak: am Geschütz mitten im
 ## Angriff · oben: Übersicht über die Stadt · reichstag, quadriga: die Bauten aus der Nähe ·
-## boden, wrack, gefallene: das Gelände aus Augenhöhe · zeile, haus: die Ruinen an der Straße
+## boden, wrack, gefallene: das Gelände aus Augenhöhe · zeile, haus: die Ruinen an der Straße ·
+## strasse, allee, wald: Belag und Tiergarten
 
 
 static func lage(game: Minigame, name: String) -> void:
@@ -20,13 +21,16 @@ static func lage(game: Minigame, name: String) -> void:
 			await avatar.get_tree().process_frame
 			game._aim[game._own] = Vector2(0.4, 0.42)
 			game._aim_target[game._own] = game._aim[game._own]
-		"oben", "reichstag", "quadriga", "boden", "wrack", "gefallene", "zeile", "haus":
+		"oben", "reichstag", "quadriga", "boden", "wrack", "gefallene", "zeile", "haus", "strasse", "allee", "wald":
 			game._start_local -= 12.0
 			var camera := Camera3D.new()
 			camera.fov = 65.0
 			camera.far = 4000.0
 			game.add_child(camera)
 			var views := { "oben": [Vector3(-150, 95, 190), Vector3(30, 5, -10)],
+					"strasse": [Vector3(62, 4.2, 36), Vector3(66, 0.5, -10)],
+					"allee": [Vector3(-14, 5, 110), Vector3(-80, 1, 106)],
+					"wald": [Vector3(-44, 3.6, 172), Vector3(-90, 2, 205)],
 					"zeile": [Vector3(30, 9, 12), Vector3(84, 8, -48)],
 					"haus": [Vector3(58, 9, -30), Vector3(82, 9, -42)],
 					"reichstag": [Vector3(-10, 14, -8), Vector3(-58, 26, -130)],
