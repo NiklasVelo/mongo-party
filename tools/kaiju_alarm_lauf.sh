@@ -1,6 +1,6 @@
 #!/bin/bash
 # „Kaiju-Alarm“ über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine Partie.
-# Alle Rechner müssen dasselbe Monster, gleich viele Schüsse, Treffer, Monster-Angriffe, eingestürzte
+# Alle Rechner müssen dasselbe Monster, gleich viele Schüsse, Treffer, Strahl-Ladungen, Monster-Angriffe, eingestürzte
 # Häuser und Einheitswechsel und denselben Ausgang sehen. Dauert bis zu fünf Minuten.
 # Aufruf (im Projektordner): tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]
 #   STÄRKE: leicht, mittel (Standard) oder schwer (--bot-staerke)
@@ -49,7 +49,7 @@ ends = {n: lines(n, "ENDE") for n in everyone}
 check("jeder Rechner sieht das Ende", all(len(e) == 1 for e in ends.values()))
 check(f"überall derselbe Ausgang ({ends['server'][0][1:] if ends['server'] else '-'})",
       len({tuple(e[0][1:]) for e in ends.values() if e}) == 1)
-for key, name in (("SCHUSS", "Schüsse"), ("TREFFER", "Treffer"), ("ANGRIFF", "Angriffe des Monsters"),
+for key, name in (("SCHUSS", "Schüsse"), ("TREFFER", "Treffer"), ("LADUNG", "Ladungen des Strahls"), ("ANGRIFF", "Angriffe des Monsters"),
                   ("HAUS", "eingestürzte Häuser"), ("EINHEIT", "Einheitswechsel")):
     counts = {n: len(lines(n, key)) for n in everyone}
     check(f"{name} überall gleich oft ({sorted(set(counts.values()))})", len(set(counts.values())) == 1)

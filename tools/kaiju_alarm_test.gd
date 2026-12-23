@@ -3,11 +3,12 @@ extends Node
 ##   godot --headless --path . res://tools/kaiju_alarm_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]
 ## Geprüft: Anmeldung, Stadt (Saat, Straßen frei, Startplätze), Trefferzylinder, Schüsse (Treffer,
-## Abklingzeit, Häuser im Weg), Prankenhieb, Atomstrahl, Stampfen, Zertrampeln, Rückkehr, Panzer
+## Abklingzeit, Häuser im Weg), Prankenhieb, Laternenstrahl (Ankündigung, Treffer erst nach
+## der Ladezeit), Stampfen, Zertrampeln, Rückkehr, Panzer
 ## (Leuchten und Hinweis, Einsteigen, Fahren mit der Panzer-Vorlage, Lackierung, Aussteigen in der
 ## alten Richtung, Lebensbalken blitzt), Flugzeug (Skin des Spielers, Abheben, Zielhilfe, Treibstoff,
 ## Absturz), Mecha (allein entern, aussteigen), Sieg und Niederlage, Zeitablauf, Verlassen, Bots
-## (Soldat schießt, Panzer- und Flugzeug-Bot treffen, Monster reißt Häuser ein), 12 Spieler.
+## (Soldat schießt, Panzer- und Flugzeug-Bot treffen, Monster reißt Häuser ein, Armee weicht dem Strahl aus, Monster hält vor), 12 Spieler.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/kaiju_alarm/kaiju_alarm.tscn")
@@ -40,6 +41,7 @@ func _ready() -> void:
 	await _test_fire()
 	await _test_swipe()
 	await _test_beam()
+	await _test_beam_charge()
 	await _test_stomp_trample()
 	await _test_respawn()
 	await _test_tank()
@@ -50,9 +52,10 @@ func _ready() -> void:
 	await _test_bot_soldier()
 	await _test_bot_monster()
 	await _test_bot_vehicles()
+	await _test_bot_dodge()
 	await _test_twelve()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 18, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 20, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -166,6 +169,8 @@ func _test_city() -> void:
 		_check(seen.size() == count, "%d Spieler: Startplätze doppelt" % count)
 		_check(spots[count - 1] == Rules.MONSTER_SPAWN, "Monster nicht am Monsterplatz")
 	_check(Rules.monster_hp(11) > Rules.monster_hp(1) * 4.0, "Lebenspunkte wachsen nicht mit der Armee")
+	_check(Rules.beam_cooldown(1) < 12.0 and Rules.beam_cooldown(11) <= Rules.beam_cooldown(3)
+			and Rules.beam_cooldown(3) <= Rules.beam_cooldown(1) and Rules.beam_cooldown(11) > 8.0, "Abklingzeit des Strahls")
 	_check(Rules.MECHA_BOARD_RANGE > Rules.MECHA_PAD_RADIUS and Rules.JET_BOARD_RANGE >= Rules.BOARD_RANGE, "Reichweite zum Einsteigen")
 	_check(Rules.destruction(city, alive) == 0.0, "heile Stadt nicht bei 0 %")
 	# Bot-Wegpunkt: um ein Haus herum über eine Kreuzung
@@ -279,6 +284,14 @@ func _test_swipe() -> void:
 	_done.append("hieb")
 
 
+## Strahl abschicken und die Ladezeit überspringen, bis er geschossen hat.
+func _beam(game: Kaiju, yaw: float, pitch: float) -> void:
+	game._server_attack(1, Rules.Attack.BEAM, yaw, pitch)
+	if not game._beam_shot.is_empty():
+		game._elapsed = game._beam_shot["at"]
+		await _physics(2)
+
+
 func _test_beam() -> void:
 	var game := _start(5, 1)
 	_park(game, [1, 2, 3])
@@ -291,21 +304,21 @@ func _test_beam() -> void:
 	game._set_unit_all(3, Rules.Unit.TANK, Rules.UNIT_HP[Rules.Unit.TANK], false, Vector3.ZERO)
 	game._elapsed = 10.0
 	var down := Rules.aim_angles(Vector3(-12, Rules.MONSTER_HEAD, -70), Vector3(-12, 1, -30))
-	game._server_attack(1, Rules.Attack.BEAM, down.x, down.y)
+	await _beam(game, down.x, down.y)
 	_check(game._unit[2] == Rules.Unit.DOWN, "Strahl trifft den Soldaten nicht")
 	_check(game._unit_hp[3] == Rules.UNIT_HP[Rules.Unit.TANK], "Strahl trifft daneben")
 	# Quer über die Stadt: mehrere Häuser
 	_put(game, 1, Vector3(-70, 0, -48))
 	var before := game._srv_hp.duplicate()
 	game._elapsed = 30.0
-	game._server_attack(1, Rules.Attack.BEAM, -PI / 2.0, -0.2)
+	await _beam(game, -PI / 2.0, -0.2)
 	var hit := 0
 	for k in before.size():
 		if game._srv_hp[k] < before[k]:
 			hit += 1
 	_check(hit >= 2, "Strahl trifft nur %d Häuser" % hit)
-	game._server_attack(1, Rules.Attack.BEAM, -PI / 2.0, -0.2)
-	_check(game.event_counts["angriff"] == 2, "Strahl ohne Abklingzeit")
+	await _beam(game, -PI / 2.0, -0.2)
+	_check(game.event_counts["ladung"] == 2 and game.event_counts["angriff"] == 2, "Strahl ohne Abklingzeit")
 	# Jet in der Luft
 	game._set_unit_all(3, Rules.Unit.JET, 1.0, false, Vector3.ZERO)
 	_put(game, 3, Vector3(-70, Rules.JET_Y, -10))
@@ -313,10 +326,160 @@ func _test_beam() -> void:
 	game._elapsed = 60.0
 	var head := Vector3(-70, Rules.MONSTER_HEAD, -48)
 	var aim := Rules.aim_angles(head, Vector3(-70, Rules.JET_Y + 1.0, -10))
-	game._server_attack(1, Rules.Attack.BEAM, aim.x, aim.y)
+	await _beam(game, aim.x, aim.y)
 	_check(game._unit[3] == Rules.Unit.DOWN, "Strahl holt den Jet nicht herunter")
 	await _stop(game)
 	_done.append("strahl_spiel")
+
+
+## Der Strahl kündigt sich an und trifft erst danach, und zwar genau dort, wo er angekündigt war.
+func _test_beam_charge() -> void:
+	var game := _start(5, 1)
+	var fx := game._beam_fx
+	var own := game._avatars.local_avatar
+	_park(game, [1, 2, 3, 4])
+	var stand := Vector3(-12, 0, -70)
+	_put(game, 1, stand)
+	_put(game, 2, Vector3(-12, 0, -30)) # bleibt stehen
+	_put(game, 3, Vector3(-12, 0, -30)) # läuft hinaus
+	_put(game, 4, Vector3(-20, 0, -30)) # läuft hinein
+	game._elapsed = 10.0
+	var hp := game._srv_hp.duplicate()
+	var aim := Rules.aim_angles(stand + Vector3(0, Rules.MONSTER_HEAD, 0), Vector3(-12, 1, -30))
+	_check(not fx.active(), "Ankündigung ohne Strahl")
+	game._try_attack(Rules.Attack.BEAM, aim.x, aim.y)
+	_check(game.event_counts["ladung"] == 1 and game.event_counts["angriff"] == 0, "Strahl lädt nicht")
+	_check(game._unit[2] == Rules.Unit.FOOT and game._srv_hp == hp, "Strahl trifft schon beim Laden")
+	_check(fx.active() and fx._ball.visible and fx._line.visible and fx._wide.visible and fx._core.visible, "Ankündigung nicht zu sehen")
+	_check(is_instance_valid(fx._sound), "Ankündigung nicht zu hören")
+	# Der Streifen liegt da, wo es trifft: Ziel darin, vorher und daneben nicht
+	var ends := game._beam_ends(stand, aim.x, aim.y)
+	_check(fx.zone.x > 10.0 and fx.zone.x < 38.0 and fx.zone.y >= 40.0, "Streifen am Boden falsch: %s" % fx.zone)
+	_check(absf(fx._wide.position.x + 12.0) < 0.01 and absf(fx._wide.position.z - (stand.z + (fx.zone.x + fx.zone.y) / 2.0)) < 0.01, "Streifen liegt woanders")
+	for s: float in [fx.zone.x + 0.1, (fx.zone.x + fx.zone.y) / 2.0, fx.zone.y - 0.1]:
+		_check(Rules.beam_hits(Rules.Unit.TANK, stand + Vector3(0, 0, s), ends[0], ends[1]), "Streifen ohne Treffer bei %.1f m" % s)
+	_check(not Rules.beam_hits(Rules.Unit.TANK, stand + Vector3(0, 0, fx.zone.x - 1.0), ends[0], ends[1]), "Treffer vor dem Streifen")
+	_check(not Rules.beam_hits(Rules.Unit.FOOT, Vector3(-12.0 + Rules.BEAM_FOOT_RADIUS + 0.1, 0, -31), ends[0], ends[1]), "Treffer neben dem Streifen")
+	# Zeit genug: Aus der Mitte kommt man zu Fuß mit 0,2 s Reaktion noch heraus
+	_check(Rules.BEAM_FOOT_RADIUS / PlayerAvatar.SPEED + PlayerAvatar.SPEED / PlayerAvatar.GROUND_ACCEL / 2.0 + 0.2 < Rules.BEAM_CHARGE, "Ausweichen zu Fuß unmöglich")
+	# Beim Laden: Monster steht still und schaut in Strahlrichtung, darf hauen, aber nicht noch einmal laden
+	_check(not own.controls_enabled, "Monster läuft beim Laden")
+	game._try_attack(Rules.Attack.SWIPE, 0.0, 0.0)
+	_check(game.event_counts["angriff"] == 1 and is_equal_approx(own.facing, aim.x), "Hieb beim Laden fehlt oder dreht das Monster weg")
+	_check(fx.active(), "Hieb löscht die Ankündigung")
+	game._server_attack(1, Rules.Attack.BEAM, 0.0, 0.0)
+	_check(game.event_counts["ladung"] == 1, "zweite Ladung beim Laden")
+	# Spielzeit messen: kurz vor Schluss noch nichts, danach Treffer am angekündigten Ort
+	var began := game._elapsed
+	while game._elapsed < began + Rules.BEAM_CHARGE * 0.8:
+		await get_tree().process_frame
+	if game._elapsed < began + Rules.BEAM_CHARGE:
+		_check(game._unit[2] == Rules.Unit.FOOT and game.event_counts["angriff"] == 1, "Strahl trifft zu früh")
+	_put(game, 3, Vector3(-17, 0, -30))
+	_put(game, 4, Vector3(-12, 0, -31))
+	_put(game, 1, stand + Vector3(30, 0, 0)) # das Monster selbst ist egal, die Bahn steht fest
+	while game.event_counts["angriff"] == 1 and game._elapsed < began + 3.0:
+		await get_tree().process_frame
+	_check(game._elapsed - began >= Rules.BEAM_CHARGE - 0.001 and game._elapsed - began < 1.5, "Ladezeit %.2f s" % (game._elapsed - began))
+	_check(game._unit[2] == Rules.Unit.DOWN and game._unit[4] == Rules.Unit.DOWN, "Strahl trifft nicht, wer in der Bahn steht")
+	_check(game._unit[3] == Rules.Unit.FOOT, "Strahl trifft, wer ausgewichen ist")
+	await _frames(3)
+	_check(not fx.active() and not fx._wide.visible and not fx._ball.visible, "Ankündigung bleibt stehen")
+	_check(own.controls_enabled, "Monster nach dem Schuss gelähmt")
+	# In die Luft gezielt: kein Streifen am Boden
+	_put(game, 1, stand)
+	game._elapsed += 30.0
+	game._server_attack(1, Rules.Attack.BEAM, PI, 0.3)
+	_check(fx.active() and not fx._wide.visible and not fx._core.visible, "Streifen am Boden, obwohl der Strahl in die Luft geht")
+	# Rundenende beim Laden: nichts trifft mehr, nichts bleibt stehen
+	game.on_player_left(5)
+	hp = game._srv_hp.duplicate()
+	game._end(false)
+	_check(game._beam_shot.is_empty() and not fx.active(), "Ladung läuft nach dem Ende weiter")
+	await _physics(3)
+	_check(game.event_counts["angriff"] == 2 and game._srv_hp == hp, "Strahl schießt nach dem Ende")
+	await _stop(game)
+	# Als Soldat: Warnung nur, wenn man in der Bahn steht
+	game = _start(4, 2)
+	_park(game, [1, 2])
+	_put(game, 2, stand)
+	_put(game, 1, Vector3(-12, 0, -30))
+	game._elapsed = 10.0
+	game._show_message("", 0.0)
+	game._server_attack(2, Rules.Attack.BEAM, 0.0, -0.4)
+	_check(game._center_label.text == "", "Warnung, obwohl der Strahl woanders hingeht")
+	game._elapsed = 40.0
+	game._beam_shot = {}
+	game._server_attack(2, Rules.Attack.BEAM, aim.x, aim.y)
+	_check(game._center_label.text.begins_with("Der Strahl zielt auf dich"), "keine Warnung in der Bahn")
+	_check(game._avatars.local_avatar.controls_enabled, "Soldat kann beim Laden nicht laufen")
+	await _stop(game)
+	_done.append("ladung")
+
+
+## Bots der Armee laufen aus der Bahn, aber nicht immer und nicht alle zugleich; der Monster-Bot hält vor.
+func _test_bot_dodge() -> void:
+	var game := _start(4, 2)
+	var own := game._avatars.local_avatar
+	own.bot = true
+	own.bot_brain = game._bot_brain
+	own.face_camera = false
+	_park(game, [1, 2])
+	for vehicle: Dictionary in game._tanks + game._jets + [game._mecha]:
+		vehicle["ready"] = false
+	var stand := Vector3(-12, 0, -80)
+	var aim := Rules.aim_angles(stand + Vector3(0, Rules.MONSTER_HEAD, 0), Vector3(-12, 1, -36))
+	var ends := game._beam_ends(stand, aim.x, aim.y) # Kreuzung, zu beiden Seiten frei
+	_put(game, 2, stand)
+	_put(game, 1, Vector3(-11, 0, -36))
+	game._elapsed = 10.0
+	seed(7)
+	var noticed := 0
+	var times: Array[float] = []
+	for k in 200:
+		game._bot_notice_beam(own, ends[0], ends[1])
+		if not game._bot_dodge.is_empty():
+			noticed += 1
+			times.append(float(game._bot_dodge["from"]) - game._elapsed)
+			_check(game._bot_dodge["goal"].x > -11.0, "weicht auf der weiten Seite aus")
+	_check(noticed > 110 and noticed < 170, "Bots bemerken den Strahl %d-mal von 200" % noticed)
+	_check(times.max() - times.min() > 0.25 and times.min() > 0.05, "alle Bots weichen zugleich aus (%.2f bis %.2f s)" % [times.min(), times.max()])
+	_put(game, 1, Vector3(-30, 0, -36))
+	await _physics(1)
+	for k in 20:
+		game._bot_notice_beam(own, ends[0], ends[1])
+		_check(game._bot_dodge.is_empty(), "weicht aus, obwohl der Strahl woanders hingeht")
+	# Echt laufen: Mit früher Reaktion entkommt er, ohne Bemerken wird er getroffen
+	for early: bool in [true, false]:
+		_put(game, 1, Vector3(-12.0, 0, -36))
+		await _physics(1)
+		game._elapsed += 30.0
+		game._protect_until.clear()
+		game._bot_think = 100.0
+		game._bot_goal = own.global_position
+		game._server_attack(2, Rules.Attack.BEAM, aim.x, aim.y)
+		game._bot_dodge = { "from": game._elapsed + 0.12, "until": game._elapsed + 0.8, "goal": Vector3(-3, 0, -36) } if early else {}
+		var shots: int = game.event_counts["angriff"]
+		for k in 200:
+			await get_tree().physics_frame
+			if game.event_counts["angriff"] > shots:
+				break
+		_check((game._unit[1] == Rules.Unit.FOOT) == early, "Bot %s (bei %s)" % ["entkommt nicht" if early else "wird nicht getroffen", own.global_position.snappedf(0.1)])
+	await _stop(game)
+	# Monster-Bot: zielt auf fahrende Ziele mit Vorhalt
+	game = _start(3, 1)
+	_park(game, [1, 2])
+	_put(game, 1, Vector3(0, 0, -76))
+	game._set_unit_all(2, Rules.Unit.TANK, 80.0, false, Vector3.ZERO)
+	game._elapsed = 20.0
+	var tank := game._avatars.get_avatar(2)
+	tank.global_position = Vector3(10, 0, -30)
+	game._bot_seen[2] = [19.5, Vector3(5, 0, -30)] # 10 m/s nach Osten
+	var shot := game._bot_beam_aim(Vector3(0, 0, -76))
+	var want := Rules.aim_angles(Vector3(0, Rules.MONSTER_HEAD, -76), Vector3(10.0 + 10.0 * Rules.BEAM_CHARGE, 1, -30))
+	_check(shot.is_equal_approx(want), "Monster-Bot ohne Vorhalt: %s statt %s" % [shot, want])
+	await _stop(game)
+	_done.append("bot_ausweichen")
 
 
 func _test_stomp_trample() -> void:

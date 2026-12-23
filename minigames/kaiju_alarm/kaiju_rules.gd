@@ -47,10 +47,13 @@ const SWIPE_COS := 0.5
 const SWIPE_COOLDOWN := 1.0
 const SWIPE_BUILDING := 28.0
 const SWIPE_UNIT := 35.0
-## Laternenstrahl: Länge, Breite, Abklingzeit, Schaden
+## Laternenstrahl: Ladezeit vor dem Schuss (Richtung und Stelle stehen dann fest), Länge, halbe Breite (für Leute
+## zu Fuß schmaler, so breit wie der sichtbare Strahl, damit man in der Ladezeit herauslaufen kann), Schaden.
+## Die Abklingzeit steht in beam_cooldown().
+const BEAM_CHARGE := 0.7
 const BEAM_RANGE := 80.0
 const BEAM_RADIUS := 3.5
-const BEAM_COOLDOWN := 12.0
+const BEAM_FOOT_RADIUS := 2.5
 const BEAM_BUILDING := 45.0
 const BEAM_UNIT := 55.0
 ## Stampfen: Umkreis, in dem Fußsoldaten umfallen, und weiter Umkreis für Fahrzeuge und Häuser
@@ -113,6 +116,14 @@ static func time_limit(count: int) -> float:
 ## Lebenspunkte des Monsters gegen so viele Soldaten.
 static func monster_hp(soldiers: int) -> float:
 	return MONSTER_HP_BASE + MONSTER_HP_PER_SOLDIER * maxi(1, soldiers)
+
+
+## Abklingzeit des Strahls ab dem Beginn der Ladung (s). Gegen mehr Soldaten ist er öfter bereit: Dort kostet das
+## Laden das Monster mehr, allein gegen einen wäre er sonst zu stark (mit Bots gemessen, docs/minigames.md).
+static func beam_cooldown(soldiers: int) -> float:
+	if soldiers >= 6:
+		return 9.0
+	return 10.0 if soldiers >= 3 else 11.0
 
 
 ## Wie viele Panzer bereitstehen.
@@ -245,6 +256,32 @@ static func point_segment_distance(p: Vector3, a: Vector3, b: Vector3) -> float:
 		return p.distance_to(a)
 	var t := clampf((p - a).dot(ab) / len2, 0.0, 1.0)
 	return p.distance_to(a + ab * t)
+
+
+## Trifft der Strahl von from nach to eine Einheit, die bei pos steht (oder fliegt)? margin: zusätzlicher Rand.
+static func beam_hits(unit: int, pos: Vector3, from: Vector3, to: Vector3, margin := 0.0) -> bool:
+	if unit == Unit.DOWN:
+		return false
+	var reach := BEAM_FOOT_RADIUS if unit == Unit.FOOT else BEAM_RADIUS
+	if unit == Unit.MECHA:
+		reach += 3.0
+	var center := pos + Vector3(0, 6.0 if unit == Unit.MECHA else 1.0, 0)
+	return point_segment_distance(center, from, to) <= reach + margin
+
+
+## Wo am Boden der Strahl Panzer (und Leute zu Fuß) trifft: Anfang und Ende in Metern vom Monster (Füße bei base)
+## aus. Vector2.ZERO, wenn er überall zu hoch ist.
+static func beam_ground_zone(base: Vector3, from: Vector3, to: Vector3) -> Vector2:
+	var flat := Vector3(to.x - from.x, 0, to.z - from.z).normalized()
+	var zone := Vector2.ZERO
+	var step := 0.5
+	for i in ceili((BEAM_RANGE + BEAM_RADIUS) / step) + 1:
+		var s := i * step
+		if beam_hits(Unit.TANK, Vector3(base.x, 0, base.z) + flat * s, from, to):
+			if zone == Vector2.ZERO:
+				zone.x = s
+			zone.y = s
+	return zone
 
 
 ## Richtung aus Blickwinkeln (Yaw um Y, Pitch nach oben positiv), wie die Kamera.

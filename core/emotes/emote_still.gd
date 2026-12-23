@@ -13,7 +13,6 @@ const EmotePiano := preload("res://core/emotes/emote_piano.gd")
 const HandText := preload("res://core/emotes/hand_text.gd")
 const EmoteHeap := preload("res://core/emotes/emote_heap.gd")
 
-const TEARS := Color(0.45, 0.75, 1.0)
 const CONFETTI: Array[Color] = [Color(1, 0.3, 0.4), Color(1, 0.85, 0.2), Color(0.3, 0.9, 0.5),
 	Color(0.3, 0.6, 1.0), Color(0.9, 0.4, 1.0)]
 ## Im Vorschaubild liegt der Haufen neben der Figur, unter ihr sähe man ihn nicht
@@ -67,10 +66,11 @@ static func _tears(figure: Node3D) -> void:
 	for eye in 2:
 		var from := EmoteEffect.on_head(figure, EmoteEffect.EYES[eye])
 		var side := -1.0 if eye == 0 else 1.0
-		for i in 7:
-			var t := 0.04 + i * 0.07
-			var at := from + Vector3(side * (0.55 + 0.25 * (i % 2)), 1.3, -1.1) * t + Vector3(0, -4.0, 0) * t * t
-			_ball(figure, at, 0.045, TEARS).scale.y = 1.4
+		var speed := EmoteEffect.TEARS_ARC_DIR.normalized() * Vector3(-side, 1, 1) * EmoteEffect.TEARS_ARC_SPEED
+		for i in 15:
+			var t := 0.03 + i * 0.055
+			var at := from + speed * t + Vector3(0, -0.5 * EmoteEffect.TEARS_GRAVITY, 0) * t * t
+			_ball(figure, at, 0.045, EmoteEffect.TEARS_COLOR).scale.y = 1.4
 
 
 static func _confetti(figure: Node3D) -> void:

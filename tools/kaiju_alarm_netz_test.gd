@@ -1,7 +1,7 @@
 extends Node
 ## Ein Rechner im Netztest von „Kaiju-Alarm“, gestartet von tools/kaiju_alarm_lauf.sh: spielt ganz
-## normal mit und schreibt auf, wer das Monster ist, wie viele Schüsse, Treffer, Angriffe,
-## eingestürzte Häuser und Einheitswechsel er sieht und wie die Partie endet. Das Skript vergleicht
+## normal mit und schreibt auf, wer das Monster ist, wie viele Schüsse, Treffer, Ladungen des Strahls,
+## Angriffe, eingestürzte Häuser und Einheitswechsel er sieht und wie die Partie endet. Das Skript vergleicht
 ## danach alle Rechner.
 
 const NetzSelbstlauf := preload("res://tools/netz_selbstlauf.gd")
@@ -31,7 +31,7 @@ func _process(_delta: float) -> void:
 		_game = game
 		_over = false
 		_units = {}
-		_events = { "schuss": 0, "treffer": 0, "angriff": 0, "haus": 0, "einheit": 0 }
+		_events = { "schuss": 0, "treffer": 0, "ladung": 0, "angriff": 0, "haus": 0, "einheit": 0 }
 		print("MONSTER %d %d" % [game._monster, game._city.size()])
 	for key: String in _events:
 		while _events[key] < game.event_counts[key]:
