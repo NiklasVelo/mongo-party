@@ -505,7 +505,7 @@ func _test_flow() -> void:
 	var other: int = game._split[1 - own_team][0]
 	var rejected: int = game._touch_rejected
 	game._net[other]["pos"] = Vector3(20, 0, 20)
-	game._rpc_touch(0, 2, Vector3(20, 2, 20), Vector3(0, 0, 30), Vector3(20, 0, 20), 10.0, 0.05)
+	game._rpc_touch(0, 2, Vector3(20, 2, 20), Vector3(0, 0, 30), Vector3(20, 0, 20), 10.0, 0.05, Vector3(0, 0, 30))
 	_check(game._touch_rejected == rejected + 1 and game._touch_count == touches + 1, "Stoß an einem Ball weit weg gewertet")
 	# Rempler: der Server schickt dem eigenen Auto die Tempoänderung
 	game._net[other]["pos"] = game._car.pos + Vector3(2.0, 0, 0)

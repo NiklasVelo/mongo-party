@@ -2430,10 +2430,13 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   Richtung (Schub), ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft
   schiebt er in Richtung der Nase), **Leertaste** (`jump`) zwischen Ball- und Autokamera umschalten,
   **Mausrad gedrückt** nach hinten schauen.
-- **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 42 + 2,5 m je Spieler, Länge 62 + 3,5 m,
-  Torbreite 21,6 + 0,54 m, also 22,7 bis 28,1 m), Glaswände (12,5 m hoch) mit abgeschrägten Ecken,
-  Decke bei 22 m, Tore 11,5 m hoch und 6,5 m tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
-  (+100, 10 s) und 6 kleine (+25, 4 s). Startplätze: je Team eine Reihe in der eigenen Hälfte.
+- **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 48 + 3 m je Spieler, Länge 72 + 4,2 m, Torbreite 21,6 + 0,54 m),
+  Wände bis zur Decke bei 25 m mit abgeschrägten Ecken, Tore 11,5 m hoch und 6,5 m tief. Unten an den Wänden liegen
+  Luftpolster (`CUSHION_…`, nur für den Ball): Er federt hoch, statt an der Wand liegen zu bleiben. `collide` löst immer
+  erst die tiefste Berührung und misst dann neu. 6 große Boostfelder (+100, 10 s) und 10 kleine (+25, 4 s).
+- **Kulisse** (`startrampe.gd`): Startrampe über den Wolken. Hinter jedem Tor steht eine Rakete, sie hebt beim Tor ab. Die
+  Energiewände leuchten nahe am Ball, die Fugen des Balls (`ball.gdshader`) in der Farbe des Teams, das zuletzt dran war.
+  Prüfbilder: `tools/modus_schau.tscn -- --modus rocket_mongos --ohne-bot --lagen ball,tor`.
 - **Autos:** das Kart aus dem Kartrennen (also mit dem Auto aus der Kosmetik), lackiert in Teamfarbe,
   dazu eine leuchtende Antennenkugel in Teamfarbe. Fahrphysik ohne Physik-Engine (`car_physics.gd`):
   16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 2,9/s).
@@ -2444,12 +2447,13 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   mit Tempo als Vektor), fremde Autos zeigt `RemoteMotion` (Standard Extrapolation, Schalter
   „Rocket Mongos“ im Netz-Sync-Menü). Den **Ball rechnet der Server**, er entscheidet auch die **Tore**.
   Jeder Client rechnet mit denselben Regeln eine Vorhersage: Zustand vom Server plus halbe Pingzeit
-  (eigener Ping jede Sekunde) vorausgerechnet, Versatz mit 10/s geglättet, ab 8 m gesprungen.
-  Berührt das eigene Auto den gezeigten Ball, stößt der Client ihn sofort selbst an und meldet den
-  Stoß (Ball, Tempo, eigene Position); der Server nimmt ihn nur, wenn sein Ball höchstens
-  4 m + 0,3 s × Balltempo davon weg ist, das Auto nahe an seiner gemeldeten Position und am Ball steht
-  und das neue Balltempo mit diesem Auto möglich ist. Bis die Antwort kommt, übergeht der Client ältere
-  Ballzustände (sonst nähme er den eigenen Stoß kurz zurück).
+  (eigener Ping jede Sekunde) vorausgerechnet, Versatz mit 12/s geglättet, ab 20 m gesprungen.
+  Berührt das eigene Auto den gezeigten Ball, stößt der Client ihn sofort selbst an und meldet den Stoß (Ball, Tempo,
+  Tempoänderung, eigene Position); der Server prüft ihn (`accept_touch`). War höchstens 0,3 s vorher ein anderer dran
+  (`DUEL_WINDOW`, Pressschlag), rechnet er beide Stöße zusammen (`BallPhysics.add_impulse`), und der Ball bleibt, wo er
+  beim Server ist; sonst übernimmt er den gemeldeten Ball. Jeder Spieler bekommt die Nummer seines eigenen letzten Stoßes
+  bestätigt, auch wenn er abgelehnt wurde; bis dahin übergeht der Client ältere Ballzustände. Nach einem Stoß schiebt
+  dasselbe Auto den Ball 0,08 s lang nur heraus. Klemmt er zwischen Auto und Wand, weicht das Auto zurück (`squeeze_out`).
 - **Rempler:** `minigames/shared/ram_physics.gd` (`RamPhysics`), eigenes Modul außerhalb des Kerns, auch
   im Kartrennen benutzt. Nur der Server rechnet, aus den gemeldeten Zuständen: Stoß entlang der
   Verbindungslinie nach Annäherung (ab 2,5 m/s) und Masse, Rückprall 0,35. Wer mehr als 1,5 m/s
@@ -2460,7 +2464,7 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   ändern); damit der Server den Rempler trotzdem sieht, zählt eine Berührung bis 0,35 m Abstand.
 - **Ablauf:** Anstoß (beim ersten direkt nach dem Countdown des Frameworks, danach 3 s eingefroren
   mit Zählung), Spiel, Tor (3,5 s Jubel: Explosion in Teamfarbe, jedes Auto bekommt Schub vom Ball weg,
-  bis 60 m spürbar), nächster Anstoß. Die Uhr läuft nur beim Anstoß nicht. Zeit um: Wer vorne liegt,
+  bis 72 m spürbar), nächster Anstoß. Die Uhr läuft nur beim Anstoß nicht. Zeit um: Wer vorne liegt,
   gewinnt; bei Gleichstand einmal 60 s Verlängerung mit Golden Goal, danach unentschieden (alle
   teilen Platz 1). Geht ein ganzes Team, gewinnt das andere sofort. Wertung: Siegerteam Platz 1,
   das andere Platz 2. Torschützen stehen in der Liste rechts (⚽), Eigentore werden genannt.
@@ -2468,7 +2472,7 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
   verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
   gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
-- **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N),
+- **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N, Pressschläge N),
   Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
 - **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
   Arena, Ball, Fahrphysik, Rammphysik, Prüfung gemeldeter Stöße, Bot-Partien ohne Netz, Ablauf mit
