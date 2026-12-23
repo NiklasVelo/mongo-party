@@ -920,6 +920,10 @@ für Mongo Party angepasst.
   Maschinenraum (je 9 x 8 m, Möbel nur an den Wänden). Zwischen zwei Räumen liegt ein kurzer Gang
   (2,4 m) mit je einer Luke an beiden Enden. Schilder an den Stirnwänden und eine Leiste unten
   zeigen, welcher Raum wo ist und wie viele Spieler gerade drinstehen.
+- **Aussehen** (`uboot_deko.gd`): genietete Platten mit Rost (`stahlplatte.gdshader`), Bullaugen mit Fischen (`bullauge.gdshader`), laufende Kolben,
+  Sonarschirme, Kojen mit Wäscheleine. Jeder Raum hat eine eigene Farbe (`COLORS`) auf Boden, Schild, Pfeilen im Gang und in der Anzeige. Beim Fluten
+  spritzt Wasser aus den Rohren (`flutwasser.gdshader` für die Oberfläche).
+- **Anzeige** (`uboot_hud.gd`): unten ein Schnitt durchs Boot, jeder Lebende als Punkt in Spielerfarbe in seinem Raum; oben links die Köpfe.
 - Jede Runde: Sirene, rot flackerndes Licht und ein Countdown (1. Runde 20 s, dann 15 s, ab Runde 6
   12 s, ab Runde 9 10 s). Bei null fahren alle Luken zu und zufällig läuft ein Raum voll, jede
   zweite Runde zwei (nie alle vier); die Gänge laufen immer voll. Raus ist, wer in einem

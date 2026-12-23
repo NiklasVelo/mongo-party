@@ -6,19 +6,23 @@ extends RefCounted
 
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
 
+const Deko := preload("res://minigames/uboot_flut/uboot_deko.gd")
+const PlateShader := preload("res://minigames/uboot_flut/stahlplatte.gdshader")
+const SeaShader := preload("res://minigames/uboot_flut/bullauge.gdshader")
+const WaterShader := preload("res://minigames/uboot_flut/flutwasser.gdshader")
+
 ## Höhe der Luken und um wie viel sie zum Öffnen nach oben fahren.
 const HATCH_HEIGHT := 2.4
 const HATCH_THICKNESS := 0.12
 ## Wasserstand eines vollgelaufenen Raums.
 const WATER_FULL := Rules.ROOM_HEIGHT - 0.4
 
-const STEEL := Color(0.42, 0.46, 0.5)
-const STEEL_DARK := Color(0.24, 0.27, 0.3)
-const FLOOR := Color(0.3, 0.31, 0.3)
+const STEEL := Color(0.54, 0.58, 0.62)
+const STEEL_DARK := Color(0.33, 0.37, 0.43)
+const FLOOR := Color(0.38, 0.4, 0.42)
 const PAINT_GREEN := Color(0.36, 0.48, 0.42)
 const RUST := Color(0.52, 0.3, 0.18)
 const WARN_YELLOW := Color(0.95, 0.75, 0.1)
-const ROOM_TINT: Array[Color] = [Color(0.48, 0.45, 0.4), Color(0.45, 0.5, 0.44), Color(0.4, 0.46, 0.52), Color(0.5, 0.44, 0.4)]
 
 ## Ergebnis von build(): Knoten, die das Spiel später bewegt oder einfärbt.
 var hatches: Array[Node3D] = [] # je Gang zwei (vorne, hinten)
@@ -26,6 +30,9 @@ var waters: Array[MeshInstance3D] = [] # je Raum eins, danach je Gang eins
 var white_lights: Array[OmniLight3D] = []
 var red_lights: Array[OmniLight3D] = []
 var alarm_material: StandardMaterial3D
+var deko: Deko
+var _materials: Dictionary = {}
+var _portholes := 0
 
 
 func build(root: Node3D) -> void:
@@ -34,6 +41,9 @@ func build(root: Node3D) -> void:
 	alarm_material.emission_enabled = true
 	alarm_material.emission = Color(1.0, 0.1, 0.05)
 	alarm_material.emission_energy_multiplier = 0.2
+	deko = Deko.new()
+	root.add_child(deko)
+	deko.build()
 	_build_shell(root)
 	for i in Rules.ROOMS.size():
 		_build_room(root, i)
@@ -66,7 +76,7 @@ func _build_shell(root: Node3D) -> void:
 	var w := Rules.ROOM_WIDTH
 	var h := Rules.ROOM_HEIGHT
 	# Boden (Gitterbleche) und Decke
-	_box(root, Vector3(length + 2.0, 0.6, w + 2.0), Vector3(0, -0.3, 0), FLOOR, true, SurfaceMaterial.Kind.STONE)
+	_box(root, Vector3(length + 2.0, 0.6, w + 2.0), Vector3(0, -0.3, 0), FLOOR, true, SurfaceMaterial.Kind.PLASTER)
 	_box(root, Vector3(length + 2.0, 0.6, w + 2.0), Vector3(0, h + 0.3, 0), STEEL_DARK, true)
 	# Seitenwände über die ganze Länge, Bug und Heck
 	for side: float in [-1.0, 1.0]:
@@ -79,7 +89,7 @@ func _build_room(root: Node3D, i: int) -> void:
 	var c := Rules.room_center(i)
 	var half_l := Rules.ROOM_LENGTH / 2.0
 	var half_w := Rules.ROOM_WIDTH / 2.0
-	var tint := ROOM_TINT[i]
+	var tint := Deko.COLORS[i].lerp(STEEL_DARK, 0.62)
 	# Farbiger Sockel an den Wänden, damit man die Räume auseinanderhält
 	for side: float in [-1.0, 1.0]:
 		_box(root, Vector3(Rules.ROOM_LENGTH, 1.0, 0.06), c + Vector3(0, 0.5, side * (half_w - 0.03)), tint, false)
@@ -91,8 +101,8 @@ func _build_room(root: Node3D, i: int) -> void:
 	# Deckenlampen: eine weiße, eine rote Alarmlampe
 	var white := OmniLight3D.new()
 	white.light_color = Color(1.0, 0.92, 0.78)
-	white.light_energy = 1.4
-	white.omni_range = 11.0
+	white.light_energy = 2.1
+	white.omni_range = 13.0
 	white.position = c + Vector3(-1.5, Rules.ROOM_HEIGHT - 0.6, 0)
 	root.add_child(white)
 	white_lights.append(white)
@@ -117,10 +127,12 @@ func _build_room(root: Node3D, i: int) -> void:
 		var plate := Label3D.new()
 		plate.text = Rules.ROOMS[i].to_upper()
 		plate.font_size = 72
-		plate.pixel_size = 0.006
+		plate.pixel_size = 0.0055
 		plate.outline_size = 14
-		plate.modulate = Color(1.0, 0.95, 0.75)
-		plate.position = c + Vector3(end * (half_l - 0.05), 3.25, 0)
+		plate.font = PartyTheme.TitleFont
+		plate.modulate = Deko.COLORS[i].lightened(0.35)
+		plate.outline_modulate = PartyTheme.INK
+		plate.position = c + Vector3(end * (half_l - 0.05), 3.62, 0)
 		plate.rotation.y = -end * PI / 2.0
 		root.add_child(plate)
 	match i:
@@ -193,11 +205,12 @@ func _water(root: Node3D, center: Vector3, size: Vector2) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(size.x, 1.0, size.y)
 	water.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.08, 0.32, 0.45, 0.72)
-	mat.roughness = 0.08
-	mat.metallic_specular = 0.9
+	mesh.subdivide_width = 14
+	mesh.subdivide_depth = 12
+	var mat := ShaderMaterial.new()
+	mat.shader = WaterShader
+	mat.set_shader_parameter(&"half_size", size / 2.0)
+	mat.set_shader_parameter(&"center", Vector2(center.x, center.z))
 	water.material_override = mat
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.position = center
@@ -248,7 +261,6 @@ func _furnish_control(root: Node3D, c: Vector3) -> void:
 	for side: float in [-1.0, 1.0]:
 		for x: float in [-3.0, 2.8]:
 			_box(root, Vector3(1.6, 1.4, 0.8), Vector3(c.x + x, 0.7, side * 3.5), PAINT_GREEN.darkened(0.2), true)
-			_box(root, Vector3(1.2, 0.5, 0.04), Vector3(c.x + x, 1.15, side * 3.08), Color(0.2, 1.6, 0.5), false)
 
 
 ## Maschinenraum: zwei große Diesel an den Seiten, dazwischen die Welle zum Heck.
@@ -288,7 +300,7 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, collide: bo
 	var box := BoxMesh.new()
 	box.size = size
 	mesh.mesh = box
-	mesh.material_override = _material(color, kind)
+	mesh.material_override = _plate(color) if kind == SurfaceMaterial.Kind.PLASTER and size.length() > 3.4 and color.v <= 1.0 else _material(color, kind)
 	mesh.position = pos
 	target.add_child(mesh)
 
@@ -343,15 +355,28 @@ func _porthole(parent: Node3D, pos: Vector3, side: float) -> void:
 	rim.rotation.x = PI / 2.0
 	parent.add_child(rim)
 	var glass := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = 0.33
-	disc.bottom_radius = 0.33
-	disc.height = 0.02
+	var disc := QuadMesh.new()
+	disc.size = Vector2.ONE * 0.74 # die Ecken verdeckt der Rahmen
 	glass.mesh = disc
-	glass.material_override = _material(Color(0.15, 0.7, 1.6), SurfaceMaterial.Kind.PLASTER)
-	glass.position = pos + Vector3(0, 0, side * 0.01)
-	glass.rotation.x = PI / 2.0
+	var sea := ShaderMaterial.new()
+	sea.shader = SeaShader
+	sea.set_shader_parameter(&"pick", float(_portholes))
+	_portholes += 1
+	glass.material_override = sea
+	glass.position = pos - Vector3(0, 0, side * 0.012)
+	glass.rotation.y = PI if side > 0 else 0.0
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(glass)
+
+
+## Genietete Platten für alles Große aus Stahl.
+func _plate(color: Color) -> ShaderMaterial:
+	if not _materials.has(color):
+		var mat := ShaderMaterial.new()
+		mat.shader = PlateShader
+		mat.set_shader_parameter(&"color", color)
+		_materials[color] = mat
+	return _materials[color]
 
 
 ## Farben über 1 leuchten (VisualStyle-Glow): dafür ein Material mit Emission, sonst die
