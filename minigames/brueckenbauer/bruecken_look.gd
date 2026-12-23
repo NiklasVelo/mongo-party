@@ -73,6 +73,8 @@ func set_plan(p_plan: PackedInt32Array, fresh := false) -> void:
 	_stress = PackedFloat32Array()
 	_multi.instance_count = _ends.size() * PER_PART + _nodes.size() * 2
 	_dirty = true
+	# Sofort füllen: Der neue Speicher ist unbeschrieben, und unser _process war in diesem Bild oft schon dran
+	_draw_parts()
 
 
 ## Zustand aus der Statik: nodes ist deren Punktliste (andere Reihenfolge), stress je Teil; leer = naturfarben.

@@ -139,6 +139,9 @@ Wichtige Muster:
 - **Einmal-Partikel** (`one_shot`) vor `add_child` auf `emitting = false` setzen (oder vorher an den
   Platz stellen), erst nach dem Versetzen `emitting = true`: `CPUParticles3D.new()` steht auf
   `emitting = true` und pufft sonst am Ursprung (Kartenmitte). Prüft `tools/partikel_pruefen.py`.
+- **Neuer Grafikspeicher ist unbeschrieben** und zeigt sonst riesige bunte Flächen: Nach `MultiMesh.instance_count = …`
+  alle Teile im selben Schritt setzen, nicht erst im nächsten `_process`. Ruhende `CPUParticles3D` blendet
+  `VisualStyle.on_node_added` bis zum ersten Start aus; ihr `amount` danach nur zusammen mit `restart()` ändern.
 - Mausempfindlichkeit immer mit `Settings.mouse("third_person"|"first_person"|"flight"|"kart")`
   multiplizieren (Spieler stellt sie im Einstellungsfenster ein).
 - Tasten nie fest abfragen (`KEY_E`, `MOUSE_BUTTON_LEFT`), sondern über InputMap-Aktionen
