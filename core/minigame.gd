@@ -59,6 +59,7 @@ func emotes_allowed_now(_id: int) -> bool:
 
 ## Nur Server: ein Spieler hat während der Runde die Verbindung verloren.
 ## Typischerweise: Spieler ausscheiden lassen bzw. prüfen, ob das Spiel vorbei ist.
+## Kommt nie vor start(): Wer im Ladescreen oder Countdown geht, wird direkt nach start() gemeldet.
 func on_player_left(_id: int) -> void:
 	pass
 
@@ -144,6 +145,15 @@ func _still_connected(entries: Array) -> Array:
 ## Nur Server: Sind noch alle Teilnehmer da? (sonst ist ein Punkterekord nicht vergleichbar)
 func all_players_present() -> bool:
 	return players.all(func(id: int) -> bool: return NetworkManager.players.has(id))
+
+
+## Nur Server: Ist von mehreren Parteien (Teams, sonst Spieler) nur noch höchstens eine verbunden?
+## (Wer allein angefangen hat, spielt weiter.)
+func is_last_party() -> bool:
+	var parties: Array = teams if is_team_mode() else players.map(func(id: int) -> Array: return [id])
+	var here := parties.filter(func(party: Array) -> bool:
+		return party.any(func(id: int) -> bool: return NetworkManager.players.has(id)))
+	return parties.size() > 1 and here.size() <= 1
 
 
 ## Besetzung der Runde, z. B. „4 Spieler“ oder „2 Teams zu 3“ (für record_variant).

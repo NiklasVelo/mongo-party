@@ -123,7 +123,7 @@ func start() -> void:
 	_running = true
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
-		if not NetworkManager.is_dedicated_server():
+		if can_capture_mouse():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -291,7 +291,8 @@ func _end_game() -> void:
 	# Sieger: höchste Gesamtpunktzahl
 	var top_total := -1.0
 	for id in players:
-		top_total = maxf(top_total, score[id])
+		if NetworkManager.players.has(id):
+			top_total = maxf(top_total, score[id])
 	var winners: Array[int] = []
 	for id in players:
 		if score[id] == top_total and NetworkManager.players.has(id):
@@ -387,6 +388,8 @@ func _on_new_round(round_number: int) -> void:
 	for id in players:
 		if _avatars.get_avatar(id):
 			_alive.append(id)
+		else:
+			_elimination_time[id] = -1.0 # schon gegangen: zählt als Erster raus, nicht als Überlebender
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.forced_anim = ""
 		avatar.controls_enabled = false

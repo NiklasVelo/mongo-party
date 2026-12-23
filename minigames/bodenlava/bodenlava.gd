@@ -161,7 +161,9 @@ static func lava_height(t: float) -> float:
 
 
 func _physics_process(delta: float) -> void:
-	_clock += delta
+	# Erst ab „Los!“, nicht ab dem Laden: Sonst stünden die bewegten Blöcke auf jedem Rechner woanders
+	if _running:
+		_clock += delta
 	for b in _blocks:
 		if b["kind"] == "move":
 			var off: float = sin(TAU * _clock / b["period"] + b["phase"]) * b["amp"]
@@ -410,6 +412,11 @@ func _on_eliminated(ids: Array[int]) -> void:
 			avatar.controls_enabled = false
 			if _center_label:
 				_center_label.text = "Verbrannt! Du schaust jetzt zu."
+				var tween := create_tween()
+				tween.tween_interval(3.5)
+				tween.tween_callback(func() -> void:
+					if not _game_over:
+						_center_label.text = "")
 
 
 func _on_game_over(winners: Array[int]) -> void:

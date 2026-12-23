@@ -161,7 +161,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 
 func start() -> void:
-	if not NetworkManager.is_dedicated_server():
+	if can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_server():
 		_start_round()
@@ -175,6 +175,8 @@ func on_player_left(id: int) -> void:
 	_on_player_left(id)
 	if _state == State.FIGHT:
 		_check_round_over()
+	elif _state == State.PREP and is_last_party():
+		_finish_game() # sonst spielt der Letzte den Durchgang allein
 
 
 func force_finish() -> void:
@@ -196,7 +198,7 @@ func _process(delta: float) -> void:
 				State.FIGHT:
 					_end_round()
 				State.END:
-					if _round >= DURCHGAENGE:
+					if _round >= DURCHGAENGE or is_last_party():
 						_finish_game()
 					else:
 						_start_round()

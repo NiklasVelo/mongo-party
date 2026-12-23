@@ -106,6 +106,13 @@ func _hp(game: Minigame, id: int) -> float:
 	return game._arena.units[id].hp
 
 
+## Erst steht die Siegmeldung da (auf Clients per _rpc_over), dann kommt die Rangliste.
+func _check_verdict(game: Minigame, winner: int) -> void:
+	_check(not game._playing and _rankings.is_empty(), "Rangliste kommt ohne Siegmeldung")
+	_check(game._arena.hud == null or game._arena.hud.big_text == "%s gewinnt!" % game.TEAM_NAMES[winner], "keine Siegmeldung")
+	game._physics_process(game.OVER_TIME + 0.1)
+
+
 func _finish_game(game: Minigame) -> void:
 	game.queue_free()
 	await _frames(1)
@@ -331,6 +338,7 @@ func _test_endings() -> void:
 	game.on_player_left(3)
 	_check(_rankings.is_empty(), "Runde endet, obwohl ein Spieler noch da ist")
 	game.on_player_left(4)
+	_check_verdict(game, 0)
 	_check(_rankings == [[[1, 2], [3, 4]]], "Team weg: %s" % [_rankings])
 	_check(game._arena.units[3].left and not game._arena.units[3].alive, "Weggegangener bleibt im Spiel")
 	await _finish_game(game)
@@ -388,6 +396,7 @@ func _test_structures() -> void:
 	_check(not tower0.alive and arena.is_targetable(core0), "Turm fällt nicht")
 	_check(_rankings.is_empty(), "Runde endet schon mit dem Turm")
 	arena.server_damage(core0.id, 99999.0, 3)
+	_check_verdict(game, 1)
 	_check(_rankings == [[[3, 4], [1, 2]]], "Kern zerstört: Rangliste %s" % [_rankings])
 	await _finish_game(game)
 	# Zeitlimit: mehr Kern-Leben gewinnt, dann Turm-Leben, dann Besiegte

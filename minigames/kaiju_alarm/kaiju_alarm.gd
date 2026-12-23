@@ -35,6 +35,8 @@ const DOWN := Rules.Unit.DOWN
 const BUILDING_SYNC := 0.1
 ## Nach dem Einsteigen oder der Rückkehr so lange unverwundbar (die gemeldete Position hinkt nach)
 const PROTECT_TIME := 2.0
+## So lange nach dem Ein- oder Aussteigen geht der nächste Wechsel nicht (sonst wäre man dauernd geschützt)
+const SWITCH_LOCK := 1.5
 ## Kleine Nachsicht bei Abklingzeiten (Paketlaufzeit schwankt)
 const COOLDOWN_SLACK := 0.12
 ## Wo die Figur im Mecha sitzt (vor der Drehung); im Panzer sitzt sie in der Luke (TankVehicle),
@@ -69,7 +71,7 @@ var _monster_max := 0.0
 var _unit := {} # Spieler-ID -> Rules.Unit
 var _unit_hp := {}
 var _damage := {} # Spieler-ID -> Schaden am Monster
-var _tanks: Array[Dictionary] = [] # { pos, yaw, driver, ready }
+var _tanks: Array[Dictionary] = [] # { pos, yaw, driver, ready, hp (nur Server, solange keiner drin sitzt) }
 var _jets: Array[Dictionary] = [] # { spot, driver, ready }
 var _tank_skin := {} # Spieler-ID -> Lackierung (tank_skins.gd), sonst TankSkins.default_for
 var _pose := {} # Spieler-ID -> Vector2: Panzer (Turm relativ, Rohr), Flugzeug (Nase, Rollen)
@@ -89,6 +91,7 @@ var _next_fire := {} # Spieler-ID -> _elapsed
 var _next_attack := [0.0, 0.0, 0.0]
 var _respawn_at := {}
 var _protect_until := {}
+var _switch_ready := {} # Spieler-ID -> _elapsed, ab wann er wieder ein- oder aussteigen darf
 var _fuel := {}
 var _vehicle_wait := {} # "tank0", "jet1", "mecha" -> _elapsed, ab wann wieder bereit
 
@@ -177,7 +180,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_time_total = Rules.time_limit(p_players.size())
 	_time_left = _time_total
 	for i in Rules.tank_count(_army.size()):
-		_tanks.append({ "pos": Rules.TANK_SPOTS[i], "yaw": 0.0, "driver": -1, "ready": true })
+		_tanks.append({ "pos": Rules.TANK_SPOTS[i], "yaw": 0.0, "driver": -1, "ready": true,
+				"hp": Rules.UNIT_HP[TANK] })
 	for spot in Rules.JET_SPOTS:
 		_jets.append({ "spot": spot, "driver": -1, "ready": true })
 	_build_world()
@@ -469,8 +473,11 @@ func _rpc_interact() -> void:
 func _server_interact(id: int) -> void:
 	if not is_server() or not _running or _game_over or not _army.has(id):
 		return
+	if _elapsed < float(_switch_ready.get(id, 0.0)):
+		return
 	var pos := _unit_pos(id)
-	match _unit[id]:
+	var before: int = _unit[id]
+	match before:
 		FOOT:
 			var key := _boardable_near(pos)
 			if key == "mecha":
@@ -481,7 +488,7 @@ func _server_interact(id: int) -> void:
 				var tank: Dictionary = _tanks[int(key.substr(4))]
 				tank["driver"] = id
 				_send_vehicles()
-				_set_unit_all(id, TANK, Rules.UNIT_HP[TANK], true, tank["pos"])
+				_set_unit_all(id, TANK, tank["hp"], true, tank["pos"])
 			elif key.begins_with("jet"):
 				var jet: Dictionary = _jets[int(key.substr(3))]
 				jet["driver"] = id
@@ -492,6 +499,7 @@ func _server_interact(id: int) -> void:
 			for tank: Dictionary in _tanks:
 				if tank["driver"] == id:
 					tank["driver"] = -1
+					tank["hp"] = _unit_hp[id] # der Schaden bleibt am Panzer
 					tank["pos"] = Vector3(pos.x, 0, pos.z)
 					tank["yaw"] = _avatars.get_avatar(id).facing if _avatars.get_avatar(id) else 0.0
 			_send_vehicles()
@@ -507,6 +515,10 @@ func _server_interact(id: int) -> void:
 			_vehicle_wait["mecha"] = _elapsed + Rules.MECHA_RETURN
 			_send_vehicles()
 			_set_unit_all(id, FOOT, Rules.UNIT_HP[FOOT], true, _free_spot(Vector3(pos.x, 0, pos.z) + Vector3(0, 0, 3.5)))
+	if _unit[id] != before:
+		_switch_ready[id] = _elapsed + SWITCH_LOCK
+		if before != FOOT:
+			_protect_until.erase(id) # Schutz nur beim Einsteigen und bei der Rückkehr
 
 
 ## Stelle zum Aussteigen: p selbst oder die nächste Stelle ringsum, die in keinem Haus und auf der
@@ -629,7 +641,9 @@ func _free_vehicle_of(id: int, destroyed := false) -> void:
 	for i in _tanks.size():
 		if _tanks[i]["driver"] == id:
 			_tanks[i]["driver"] = -1
+			_tanks[i]["hp"] = _unit_hp[id]
 			if destroyed:
+				_tanks[i]["hp"] = Rules.UNIT_HP[TANK]
 				_tanks[i]["ready"] = false
 				_tanks[i]["pos"] = Rules.TANK_SPOTS[i]
 				_tanks[i]["yaw"] = 0.0

@@ -213,7 +213,7 @@ func _process(delta: float) -> void:
 				State.FIGHT:
 					_end_round()
 				State.END:
-					if _round >= DURCHGAENGE:
+					if _round >= DURCHGAENGE or is_last_party():
 						_finish_game()
 					else:
 						_start_round()

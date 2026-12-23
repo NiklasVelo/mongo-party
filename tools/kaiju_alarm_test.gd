@@ -435,9 +435,23 @@ func _test_tank() -> void:
 	_check(is_equal_approx(game._tanks[0]["yaw"], 1.0) and is_equal_approx(game._tank_nodes[0].rotation.y, 1.0), "Panzer verliert seine Richtung")
 	_check(own.global_position.distance_to(Vector3(0, 0, -30)) > 2.0, "beim Aussteigen im Panzer stehen geblieben")
 	_check(own.is_physics_processing() and own.get_node_or_null(^"TankHull") == null, "nach dem Aussteigen noch Panzer")
-	# Zerstört: kommt später in der Basis wieder
+	# Kein Schutz durch dauerndes Umsteigen: kurze Sperre, Aussteigen schützt nicht, der Schaden bleibt
 	_put(game, 1, Vector3(0, 0, -30))
 	game._server_interact(1)
+	_check(game._unit[1] == Rules.Unit.FOOT, "sofort wieder eingestiegen")
+	_check(not game._protect_until.has(1), "Aussteigen schützt")
+	game._elapsed += game.SWITCH_LOCK
+	game._server_interact(1)
+	_check(game._protect_until.has(1), "Einsteigen schützt nicht")
+	game._protect_until.clear()
+	game._hurt_unit(1, 10.0)
+	game._elapsed += game.SWITCH_LOCK
+	game._server_interact(1)
+	game._elapsed += game.SWITCH_LOCK
+	_put(game, 1, Vector3(0, 0, -30))
+	game._server_interact(1)
+	_check(is_equal_approx(game._unit_hp[1], Rules.UNIT_HP[Rules.Unit.TANK] - 10.0), "Umsteigen repariert den Panzer")
+	# Zerstört: kommt später in der Basis wieder
 	_check(game._unit[1] == Rules.Unit.TANK and is_equal_approx(own.facing, 1.0), "Einsteigen in alter Richtung")
 	game._protect_until.clear()
 	_put(game, 2, Vector3(0, 0, -36))
@@ -448,6 +462,7 @@ func _test_tank() -> void:
 	game._elapsed += Rules.TANK_RESPAWN + 1.0
 	game._tick_units(0.1)
 	_check(game._tanks[0]["ready"] and game._tanks[0]["pos"] == Rules.TANK_SPOTS[0], "Panzer kommt nicht wieder")
+	_check(game._tanks[0]["hp"] == Rules.UNIT_HP[Rules.Unit.TANK], "neuer Panzer ist beschädigt")
 	await _stop(game)
 	_done.append("panzer")
 
@@ -553,6 +568,7 @@ func _test_mecha() -> void:
 	var house := _house(game, Vector3.ZERO)
 	var inside: Vector3 = game._city[house]["pos"]
 	_put(game, 1, inside)
+	game._elapsed += game.SWITCH_LOCK
 	game._server_interact(1)
 	var out := game._avatars.local_avatar.global_position
 	_check(game._unit[1] == Rules.Unit.FOOT and not Rules.inside_building(game._city, game._srv_hp, out, 0.5),

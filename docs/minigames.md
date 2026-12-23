@@ -510,7 +510,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   (Leertaste oder Rechtsklick, 0,25 s), dann zielen und schießen (Linksklick). Wer vor
   dem Signal zieht, verliert (Fehlstart). Vor dem Ziehen ist der Blick leicht verdreht
   (für beide gleich), man muss also erst auf den Gegner zielen. Trifft 7 s lang niemand,
-  wird das Duell wiederholt. Ab 9 Spielern geht es schneller: Ansage 2 s, Warten 3–7 s.
+  wird das Duell wiederholt, höchstens fünfmal, und nur einmal, wenn keiner von beiden zieht (`_nobody_hit`):
+  Dann gewinnt, wer als Einziger gezogen hat, sonst entscheidet das Los. Ab 9 Spielern geht es schneller: Ansage 2 s, Warten 3–7 s.
 - Der Server prüft Schüsse als Strahl gegen die Körperbox des Gegners. Duellanten sehen
   in Ego-Sicht ihren Revolver; die anderen sehen Figuren mit Hut, Holster und Revolver.
 - Wertung: wer weiter kommt, ist besser; Verlierer derselben Turnierrunde teilen sich den
@@ -861,7 +862,8 @@ für Mongo Party angepasst.
   (die Rangfolge ist aufgehoben), die 14er schon. Die meisten Punkte nach drei Runden gewinnen.
 - **Zeit:** 15 s pro Karte. Wer die ganze Zeit verstreichen lässt, bekommt eine Ansage bzw. Karte
   vom Server (wie ein Bot) und danach nur noch 5 s pro Zug, bis er wieder selbst spielt.
-  `max_duration` 900 s.
+  Solange beim ersten Spiel jemand die Erklärkarte offen hat, steht die Uhr der ersten Ansage (`_rpc_reading`,
+  höchstens 12 s). Bleibt nur einer übrig, ist Schluss. `max_duration` 1200 s (rechnerisch höchstens 1160 s).
 - **Netz:** Der Server mischt mit der Saat der Runde, schickt jedem nur seine eigene Hand
   (`_rpc_hand`), prüft Ansage (Runde, Bereich, nur einmal) und Karte (dran, auf der Hand,
   Bedienpflicht) und wertet die Stiche aus. Clients schicken nur Ansage bzw. Kartenkennung; den
@@ -1792,13 +1794,16 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Jedes Fahrzeug entert man **allein** mit E (Benutzen); ein freies Fahrzeug in Reichweite leuchtet
   grün (`TankVehicle.highlight`), sein Schild und die Hinweiszeile zeigen „E: einsteigen“
   (`_boardable_near`, dieselbe Regel auf Server und Client). E steigt auch wieder aus.
+  Nach jedem Wechsel gilt 1,5 s Sperre (`SWITCH_LOCK`); 2 s unverwundbar ist man nur nach dem Einsteigen und
+  bei der Rückkehr, nicht nach dem Aussteigen.
   - **Panzer** (Basis im Süden, 2, ab 6 Soldaten 3; 80 Lebenspunkte, Kanone 20 Schaden alle 1,6 s): die
     Panzer-Vorlage ([`docs/panzer.md`](panzer.md)). W/S Gas mit Schwung (bis 12 m/s, rückwärts 6),
     A/D drehen die Wanne (auch im Stand), der Turm dreht mit begrenztem Tempo zur Maus, das Rohr hebt
     sich mit. Geschossen wird, wohin das Rohr gerade zeigt (grüner Kreis), nicht wohin die Kamera
     schaut. R (Nachladen) wechselt die Lackierung (Oliv, Wald, Wüste, Winter, Nacht, Tiger,
     Spielerfarbe); ohne Wahl hat jeder Spieler eine feste. Die gewählte bleibt für die nächsten
-    Runden (nur im Speicher). Abgestellte Panzer behalten Platz und Richtung, man steigt daneben aus.
+    Runden (nur im Speicher). Abgestellte Panzer behalten Platz, Richtung und
+    Schaden, man steigt daneben aus.
   - **Flugzeug** (Flugfeld im Südwesten, 2): fliegt wie im Minispiel „Flieger“
     (`minigames/shared/plane_flight.gd`, Drehraten aus `flieger.gd`, Tempo 15–32 m/s für die kleine
     Karte): Die Maus zeigt den Kurs (Kamerablick), das Flugzeug nickt, giert und rollt selbst dorthin,
@@ -1967,7 +1972,9 @@ wird je Mannschaft, nicht je Schiff.**
 - **Mutation „Überläufer“** (15 %, ab 4 Spielern, `MUTATION_DEFECT`): Wer ein fremdes Schiff betritt
   (Entern, vom Strand, zurückgeworfen), gehört sofort zu dessen Mannschaft (`_switch_crew`: Teamfarbe, neue
   Kameraden, Meldung). Läuft der Letzte einer Mannschaft über, ist sie raus. Wertung: jeder zählt für die
-  Mannschaft, in der er am Ende ist (`make_ranking` je Spieler; im Team-Modus summiert das Framework je Team).
+  Mannschaft, in der er am Ende ist (`make_ranking` je Spieler; im Team-Modus je Team der Schnitt,
+  damit die größere Mannschaft keinen Vorteil hat). Läuft jemand auf ein leeres Schiff einer ausgeschiedenen
+  Mannschaft über, ist sie wieder dabei.
 - **Ablauf und Wertung:** 3 Minuten (`max_duration` 190 s). Eine Mannschaft ist raus, wenn keiner mehr lebt
   (`_check_crews_out`, auf allen Rechnern aus denselben Ereignissen; wer im selben Ereignis ausscheidet, teilt
   sich den Platz). Ist nur noch eine Mannschaft dabei, ist sofort Schluss. Rangliste (`Rules.rank_value` je
@@ -2225,7 +2232,8 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   setzen. `SEAT_LOCK` = 0,6 s nach Hinsetzen/Aufstehen sperrt Client und Server gegen einen
   Doppeltipp. Wer einmal saß, wird nach der Vorbereitung nicht mehr zwangsweise hingesetzt. Das
   Magazin bleibt beim Gerät (der Nächste bekommt den Stand des Servers), und eine Granate zählt für
-  den, der sie abgefeuert hat, auch wenn er inzwischen aufgestanden ist. Bots stehen nie auf.
+  den, der sie abgefeuert hat, auch wenn er inzwischen aufgestanden ist. Bots stehen nie auf. Verliert jemand
+  die Verbindung, wird sein Gerät ebenso frei.
   Test: `tools/flugabwehr_test.tscn`.
 
 - **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt

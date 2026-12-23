@@ -164,7 +164,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 
 func start() -> void:
-	if not NetworkManager.is_dedicated_server():
+	if can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_server():
 		_start_round()
@@ -175,6 +175,12 @@ func on_player_left(id: int) -> void:
 	rpc_clients(&"_rpc_player_left", id)
 	if _state == State.FIGHT:
 		_check_round()
+	elif _state == State.PREP and not _both_sides():
+		# Noch nichts passiert: denselben Durchgang neu auslosen (oder Schluss, wenn nur einer übrig ist)
+		_round -= 1
+		for other in _snipers:
+			_sniper_turns[other] = int(_sniper_turns.get(other, 1)) - 1
+		_start_round()
 
 
 func force_finish() -> void:
@@ -288,6 +294,13 @@ func _present() -> Array[int]:
 	return result
 
 
+## Sind im laufenden Durchgang noch Sniper und Runner da?
+func _both_sides() -> bool:
+	var here := _present()
+	return _snipers.any(func(id: int) -> bool: return here.has(id)) \
+			and _runners.any(func(id: int) -> bool: return here.has(id))
+
+
 func _start_round() -> void:
 	var present := _present()
 	if present.size() < 2:
@@ -379,7 +392,7 @@ func _check_round() -> void:
 	var runners := _runners.filter(func(id: int) -> bool: return _alive.has(id))
 	var snipers := _snipers.filter(func(id: int) -> bool: return _alive.has(id))
 	var all_armed: bool = runners.all(func(id: int) -> bool: return _progress.get(id, 0) == Section.GOAL)
-	if runners.is_empty() or (snipers.is_empty() and all_armed):
+	if runners.is_empty() or (snipers.is_empty() and all_armed) or is_last_party():
 		_limit_time(1.2) # kurz nachwirken lassen
 	elif snipers.is_empty() and not _free_run:
 		_free_run = true

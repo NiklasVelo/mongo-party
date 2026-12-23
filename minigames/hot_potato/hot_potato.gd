@@ -197,6 +197,7 @@ func _server_spud(k: int, delta: float) -> void:
 			spud.fuse = spud.fuse_total
 			var free: Array[int] = _alive.filter(func(id: int) -> bool: return _spud_of(id) < 0)
 			_set_holder(k, free.pick_random(), -1)
+			_drop_second() # sind nur noch zwei da und einer trägt schon eine
 		return
 	spud.fuse -= delta
 	spud.pass_time += delta

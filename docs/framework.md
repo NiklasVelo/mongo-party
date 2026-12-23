@@ -386,7 +386,7 @@ Tests: `godot --headless --path . --script tools/emote_test.gd`.
   Fast Typers und Spelling Bee (Tippspiele) und Klicks auf Knöpfe, Lampen oder die Zeichenfläche.
 - Aktionen (InputMap): `move_forward/back/left/right`, `jump`, `crouch`, `dash` (Shift: Sprint,
   Dash, Rempeln), `primary` (Linksklick: schießen, werfen, antippen), `aim` (Rechtsklick),
-  `interact` (E), `reload` (R), `drop` (G), `whistle` (F), `melee` (F, Mongo Royale; teilt sich F mit `whistle`, `Keybinds.NEVER_TOGETHER`), `look_back` (Mausrad drücken),
+  `interact` (E), `reload` (R), `drop` (G), `drum` (Q, Tung Tung Tung Sahur), `whistle` (F), `melee` (F, Mongo Royale; teilt sich F mit `whistle`, `Keybinds.NEVER_TOGETHER`), `look_back` (Mausrad drücken),
   `emote_menu`, `spectate_prev/next`.
 - Gespeichert in einer eigenen Datei `user://tastenbelegung.cfg` (nur Abweichungen vom
   Standard), geladen beim Start (`Keybinds.load_saved()` in `main.gd`).
