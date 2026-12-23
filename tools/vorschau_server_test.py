@@ -51,6 +51,23 @@ def free_port():
         return s.getsockname()[1]
 
 
+def start_server(script, folder):
+    """Startet den Dienst und wartet auf seine eigene Meldung (auf dem Port könnte sonst ein fremder
+    antworten). Nur wenn der Port inzwischen belegt ist, geht es mit einem neuen weiter."""
+    for _ in range(5):
+        port = free_port()
+        proc = subprocess.Popen([sys.executable, "-I", script, "--dir", folder, "--port", str(port)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        line = proc.stdout.readline()
+        if "auf TCP-Port %d" % port in line:
+            return proc, port
+        output = line + proc.communicate()[0]
+        if "Address already in use" not in output:
+            sys.exit("FEHLER: Dienst startet nicht:\n" + output)
+        print("PORTFEHLER: %d war doch belegt, neuer Versuch" % port)
+    sys.exit("FEHLER: kein freier Port für den Dienst")
+
+
 def manifest(files):
     data = json.dumps({"format": 1, "game": "mongo-party", "kind": "vorschauvideos",
                        "videos": [{"name": f[:-4], "file": f, "size": 1, "sha256": "0" * 64} for f in files]})
@@ -78,16 +95,8 @@ def test_server(tmp):
     script = os.path.join(tmp, "vorschau_server.py")
     with open(script, "w") as f:
         f.write(server_code())
-    port = free_port()
-    proc = subprocess.Popen([sys.executable, "-I", script, "--dir", folder, "--port", str(port)],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    proc, port = start_server(script, folder)
     try:
-        for _ in range(100):
-            try:
-                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
-                break
-            except OSError:
-                time.sleep(0.1)
         status, body, _ = request(port, "GET", "/vorschau/vorschau.json")
         check(status == 200 and json.loads(body)["format"] == 1, "Manifest kommt nicht (%d)" % status)
         status, body, response = request(port, "GET", "/vorschau/sumo_ring.ogv")

@@ -6,7 +6,8 @@
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
-O=$(realpath "$1"); PORT=${2:-7998}; BOTS=${3:-3}; MAX=260; fails=0
+O=$(realpath "$1"); PORT=${2:-auto}; BOTS=${3:-3}; MAX=260; fails=0
+lauf_port
 rm -f "${O:?}"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
@@ -14,7 +15,7 @@ LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
 "${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame mongo_taktik \
 	--autoquit $MAX > "$O/server.log" 2>&1 &
 server=$!
-sleep 3
+lauf_server_bereit "$O/server.log" $!
 pids=()
 for i in $(seq 1 "$BOTS"); do
 	"${LAUF_GODOT[@]}" --headless --path . -- --no-intro --join --port "$PORT" --name "Bot$i" --bot --auto-ready --auto-start "$BOTS" \

@@ -7,14 +7,16 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 GODOT=${GODOT:-godot}
 mkdir -p "${1:?Ausgabeordner fehlt}"
-O=$(realpath "$1"); PORT=${2:-7991}
+O=$(realpath "$1"); PORT=${2:-auto}
+lauf_port
+rm -f "${O:?}"/*.log
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
 LAUF_GODOT=(timeout -k 10 120 "${GODOT:-godot}")
 run() { exec "${LAUF_GODOT[@]}" --headless --path . res://tools/kart_abgleich_test.tscn -- --port "$PORT" "${@:2}" > "$O/$1.log" 2>&1; }
 # --unlock-all: Die Bots sind Gäste, ohne den Schalter ließe der Server die gesperrten Autos nicht
 # durch (der Server prüft, was jemand tragen darf)
 run server --server --unlock-all & server=$!
-sleep 2
+lauf_server_bereit "$O/server.log" $!
 # --bot: nichts wird gespeichert
 run client1 --bot --name Anna --car auto_haifisch --other auto_rakete & c1=$!
 run client2 --bot --name Ben --car auto_rakete --other auto_haifisch & c2=$!

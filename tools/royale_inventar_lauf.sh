@@ -8,7 +8,9 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 GODOT=${GODOT:-godot}
 mkdir -p "${1:?Ausgabeordner fehlt}"
-O=$(realpath "$1"); PORT=${2:-7994}; MAX=200; fails=0; S=res://tools/royale_inventar_test.tscn
+O=$(realpath "$1"); PORT=${2:-auto}; MAX=200; fails=0; S=res://tools/royale_inventar_test.tscn
+lauf_port
+rm -f "${O:?}"/*.log
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
 pids=()
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
@@ -21,10 +23,10 @@ rm -f "$O/konten.db" "$O/konten.db"-*
 MONGO_KONTEN_DB="$O/konten.db" timeout -k 5 $((MAX + 60)) "$(dirname "${BASH_SOURCE[0]}")/konten_dev.sh" "$KPORT" \
 	> "$O/konten.log" 2>&1 &
 konten=$!
-for _ in $(seq 1 60); do curl -fsS "$URL/v1/health" > /dev/null 2>&1 && break; sleep 0.25; done
+lauf_konten_bereit "$O/konten.log" $!
 "${LAUF_GODOT[@]}" --headless --max-fps 60 --path . $S -- --server --port "$PORT" --rounds 1 --quick --minigame battle_royale --mode solo \
 	--accounts-url "$URL" --autoquit $MAX > "$O/server.log" 2>&1 & pids+=($!)
-sleep 4
+lauf_server_bereit "$O/server.log" $!
 client() { echo "--no-intro --join --port $PORT --name $1 --test-account $1 --accounts-url $URL --auto-ready --auto-start 2 --autoquit $MAX"; }
 if [ -n "${GL:-}" ]; then
 	( . "$GL"; exec "${LAUF_GODOT[@]}" --path . --audio-driver Dummy --resolution 1280x720 $S -- $(client Anna) --bilder "$O" ) > "$O/Anna.log" 2>&1 & pids+=($!)

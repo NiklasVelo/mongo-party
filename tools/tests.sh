@@ -20,8 +20,10 @@
 #   tools/*_test.tscn             Szenen-Test   godot --headless --path . res://tools/x_test.tscn
 #   tools/*_test.gd ohne .tscn    Skript-Test   godot --headless --path . --script tools/x_test.gd
 #   tools/*_pruefen.py, *_test.py Python        python3 tools/x.py
-#   tools/*_lauf.sh               Netztest      tools/x_lauf.sh AUSGABE PORT [ARGUMENTE]  (immer lang)
+#   tools/*_lauf.sh               Netztest      tools/x_lauf.sh AUSGABE auto [ARGUMENTE]  (immer lang)
 # Rot ist ein Test bei Ergebnis ≠ 0, bei Zeitüberschreitung und bei „SCRIPT ERROR“ im Log.
+# Ports: Jedes Lauf-Skript sucht und reserviert sich selbst einen freien (tools/lauf_lib.sh), mehrere
+# Suiten auf einem Rechner stören sich also nicht. „PORTFEHLER“ = auch nach mehreren Versuchen kein Port.
 # Steuerzeilen im Kopf einer Testdatei (in der .gd bzw. im Skript; „##“ oder „#“ davor):
 #   Testlauf: lang                nur im langen Lauf
 #   Testlauf: nie                 kein eigener Test (z. B. nur ein Rechner eines *_lauf.sh)
@@ -58,7 +60,7 @@ marker() { sed -n '1,40p' "$2" 2>/dev/null | sed -n "s/^#\{1,2\} *$1: *//p" | he
 # Nur das erste Wort (lang, nie, Zahl); dahinter darf eine Begründung stehen
 word() { local v; v=$(marker "$@"); echo "${v%% *}"; }
 
-# Testliste: Zeilen „art|name|zeit|befehl…“ (befehl mit \x1f getrennt, PORT/AUS werden später ersetzt)
+# Testliste: Zeilen „art|name|zeit|befehl…“ (befehl mit \x1f getrennt, AUS wird später ersetzt)
 TESTS=()
 add() { # add ART NAME ZEIT ARG…
 	local kind=$1 name=$2 time=$3; shift 3
@@ -123,7 +125,7 @@ for f in tools/*_lauf.sh; do
 	wanted "$run" || continue
 	time=$(word Testlauf-Zeit "$f"); args=$(marker Testlauf-Argumente "$f")
 	# shellcheck disable=SC2086
-	add "$run" "lauf_$n" "${time:-330}" bash "$f" @AUS@ @PORT@ $args
+	add "$run" "lauf_$n" "${time:-330}" bash "$f" @AUS@ auto $args
 done
 
 if [ ${#TESTS[@]} = 0 ]; then echo "Keine Tests gefunden."; exit 1; fi
@@ -151,23 +153,24 @@ echo "Mongo Party Tests: ${#order[@]} Tests, $JOBS gleichzeitig, Logs in $OUT/lo
 # Einmal importieren (neue class_name, Ressourcen), sonst stolpern die ersten Tests parallel darüber
 "$GODOT" --headless --path . --import > "$OUT/logs/import.log" 2>&1
 T0=$(date +%s)
-port=$(( 8400 + RANDOM % 400 * 4 ))
 
-run_test() { # run_test NAME ZEIT PORT BEFEHL…
-	local name=$1 time=$2 p=$3; shift 3
+run_test() { # run_test NAME ZEIT BEFEHL…
+	local name=$1 time=$2; shift 2
 	local log=$OUT/logs/$name.log args=() a
-	for a in "$@"; do a=${a//@AUS@/$OUT/aus/$name}; a=${a//@PORT@/$p}; args+=("$a"); done
+	for a in "$@"; do a=${a//@AUS@/$OUT/aus/$name}; args+=("$a"); done
 	[[ " $* " == *@AUS@* ]] && mkdir -p "$OUT/aus/$name"
-	local t0 rc errors result
+	local t0 rc errors result note=""
 	t0=$(date +%s)
 	timeout -k 10 "$time" "${args[@]}" > "$log" 2>&1 < /dev/null; rc=$?
 	errors=$(grep -c "SCRIPT ERROR" "$log")
 	if [ $rc = 124 ] || [ $rc = 137 ]; then result="ZEIT"
+	elif [ $rc = 75 ] && grep -q "^PORTFEHLER: " "$log"; then result="PORTFEHLER"
 	elif [ $rc != 0 ]; then result="ROT($rc)"
 	elif [ "$errors" != 0 ]; then result="ROT(${errors}xSCRIPT_ERROR)"
 	else result="ok"; fi
 	echo "$result $name $(( $(date +%s) - t0 ))" > "$OUT/ergebnis/$name"
-	printf '%-26s %-44s %4ss\n' "$result" "$name" "$(( $(date +%s) - t0 ))"
+	grep -q "^PORTFEHLER: " "$log" && note="  (Port war belegt, siehe Log)"
+	printf '%-26s %-44s %4ss%s\n' "$result" "$name" "$(( $(date +%s) - t0 ))" "$note"
 }
 
 # Erst alles ohne Netz (JOBS gleichzeitig), dann die langen Netztests: Die starten je bis zu 13 Godot-Prozesse
@@ -181,8 +184,7 @@ for phase in ohne_netz netz; do
 		if [[ $name == lauf_* ]] && [ "$kind" = lang ]; then [ $phase = netz ] || continue; else [ $phase = ohne_netz ] || continue; fi
 		IFS=$'\x1f' read -r -a argv <<< "$cmd"
 		if [ $running -ge "$limit" ]; then wait -n; running=$((running - 1)); fi
-		port=$((port + 4))
-		run_test "$name" "$time" "$port" "${argv[@]}" &
+		run_test "$name" "$time" "${argv[@]}" &
 		running=$((running + 1))
 	done
 	wait

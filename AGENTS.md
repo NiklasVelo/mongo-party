@@ -58,7 +58,7 @@ automatisch ein Release** an alle Spieler.
   markieren ([`docs/tests.md`](docs/tests.md)).
 - Testclients **immer mit `--no-intro`** starten.
 - Standardweg: `tools/test_run.sh OUT PORT MINISPIEL BOTS SEKUNDEN` (siehe Skriptkopf).
-  Mehrere Läufe parallel mit verschiedenen Ports. Screenshots mit ImageMagick
+  PORT ist am besten `auto` (freier Port, reserviert), so laufen mehrere gleichzeitig. Screenshots mit ImageMagick
   `montage a.png b.png -tile 2x1 -geometry 853x690+4+4 sheet.png` zusammenfassen und ansehen.
 - `godot --headless --script …` funktioniert für Spielskripte **nicht** (keine Autoloads).
   Ausnahmen: `tools/kosmetik_test.gd`, `tools/emote_test.gd` und `tools/klavier_test.gd` prüfen nur Skripte ohne Autoloads und laufen so.
