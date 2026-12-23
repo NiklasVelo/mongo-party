@@ -1014,7 +1014,7 @@ func _update_hud() -> void:
 		if over: # Auswertung: Punkte und Pokale der ganzen Runde
 			extra[id]["value"] = "%d  (%d/%d)" % [_score[id], _trophies[id] + total - _targets_left(id), _trophy_total + total]
 	_board.title = "Punkte (Pokale)" if over else "Punkte"
-	_board.show_scores(self, _score, true, extra)
+	_board.show_scores(self, _final_scores(), true, extra) # wie gewertet: Punkte Gegangener zählen auch im Team nicht
 	var owner: int = players[clampi(_view, 0, players.size() - 1)]
 	if _view < 0:
 		_view_label.text = "Alle Bahnen"

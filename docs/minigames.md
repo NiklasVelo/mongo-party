@@ -1392,7 +1392,9 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   weitere Schuss an Trümmern: Bei gleich vielen Pokalen gewinnt immer, wer weniger Schüsse braucht
   (vorher 40 je Schuss, da brachten mehr Schüsse mehr Punkte). Das HUD zeigt den Bonus unter den Schüssen. Auch spätes Nachrutschen zählt noch, bis alle fertig
   sind (danach 2 s Nachwackeln, 6 s Auswertung). Meiste Punkte gewinnen; im Team werden sie summiert.
-  Solo und Team, 2 bis 12 Spieler. Rekord: meiste Punkte in einer Runde (alle drei Level zusammen).
+  Solo und Team, 2 bis 12 Spieler. Punkte Gegangener zählen nicht, auch nicht für ihr Team (Tafel und Wertung).
+  Rekord: meiste Punkte in einer Runde (alle drei Level zusammen), höchstens 8150 (`record_max`: die drei
+  ergiebigsten Level der Wiese, je alles mit einem Schuss); ändern sich Level oder Punkte, meldet es der Test.
 - **Stabilität:** Figur 5 (Bauteile wiegen um 1–1,5), Reibung 1,0. Alle 15 Level stehen von selbst (Test).
 - **Auswertung mit Überblick:** Am Ende schaut die Kamera schräg von vorn oben auf alle Bahnen
   nebeneinander (Abstand je nach Bahnzahl, damit Schleuder und Bauwerk jeder Bahn im Bild sind), die
