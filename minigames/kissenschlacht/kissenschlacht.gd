@@ -1241,6 +1241,7 @@ func _update_hud() -> void:
 	_throw_ring.visible = _own_alive()
 	_refresh_board()
 	_wind_label.text = _wind_text()
+	_wind_label.position.y = 60.0 if _own_alive() else 106.0 # beim Zuschauen unter „Du schaust zu“
 	if not _own_alive():
 		if _avatars.local_avatar and _state == State.FIGHT:
 			_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
