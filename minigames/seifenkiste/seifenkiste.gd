@@ -773,7 +773,7 @@ func _update_hud(delta: float) -> void:
 		_center_label.text = "Anschieben!  %d" % ceili(PUSH_TIME - _time)
 		_hint_label.text = Keybinds.fill("{jump} schnell drücken: mehr Schwung am Start")
 	elif _time < PUSH_TIME + 8.0 and own:
-		_hint_label.text = "A/D lenken · W ducken (schneller, aber träger) · S bremsen · Strohballen meiden!"
+		_hint_label.text = Keybinds.fill("{move_left.1}/{move_right.1} lenken · {move_forward.1} ducken (schneller, aber träger) · {move_back.1} bremsen · Strohballen meiden!")
 	else:
 		_hint_label.text = ""
 	var ids: Array = _boxes.keys()

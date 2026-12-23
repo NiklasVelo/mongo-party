@@ -209,6 +209,8 @@ func on_player_left(id: int) -> void:
 	_on_player_left(id)
 	if _state == State.FIGHT:
 		_check_round_over()
+	elif _state == State.PREP and is_last_party():
+		_finish_game() # sonst spielt der Letzte den Durchgang allein
 
 
 func force_finish() -> void:
@@ -232,7 +234,7 @@ func _process(delta: float) -> void:
 				State.FIGHT:
 					_end_round()
 				State.END:
-					if _round >= _durchgaenge:
+					if _round >= _durchgaenge or is_last_party():
 						_finish_game()
 					else:
 						_start_round()
@@ -364,10 +366,12 @@ func _server_tick(delta: float) -> void:
 				for id in [a, b]:
 					if not crashed.has(id):
 						crashed.append(id)
+	var out_before := _out_order.size()
 	for id in crashed:
 		if _alive.has(id):
 			_eliminate(id, _credited_killer(id), "Zusammenstoß")
 	if not crashed.is_empty():
+		_share_place(out_before)
 		_check_round_over()
 
 
@@ -389,6 +393,7 @@ func _flak_burst(pos: Vector3, round_number: int) -> void:
 	if _state != State.FIGHT or round_number != _round:
 		return
 	var hit := false
+	var out_before := _out_order.size()
 	for id: int in _alive.duplicate():
 		if not _net.has(id):
 			continue
@@ -403,6 +408,7 @@ func _flak_burst(pos: Vector3, round_number: int) -> void:
 			_eliminate(id, -1, FLAK_CAUSE)
 			hit = true
 	if hit:
+		_share_place(out_before)
 		_check_round_over()
 
 
@@ -518,6 +524,16 @@ func _credited_killer(victim: int) -> int:
 	if Time.get_ticks_msec() - int(entry[1]) > KILL_CREDIT_TIME * 1000.0:
 		return -1
 	return entry[0]
+
+
+## Teams, die im selben Augenblick ausscheiden, teilen sich den Platz: Einträge ab from zusammenlegen.
+func _share_place(from: int) -> void:
+	var same: Array = []
+	for groups: Array in _out_order.slice(from):
+		same.append_array(groups)
+	if same.size() > 1:
+		_out_order.resize(from)
+		_out_order.append(same)
 
 
 func _eliminate(victim: int, killer: int, cause: String) -> void:

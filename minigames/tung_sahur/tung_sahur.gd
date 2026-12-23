@@ -199,9 +199,12 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 func start() -> void:
 	_running = true
 	if is_server():
-		var runner_pool: Array[int] = players.duplicate()
-		var chosen: int = forced_hunter if players.has(forced_hunter) else runner_pool.pick_random()
-		var limit := time_limit(players.size())
+		# Nur wer noch da ist: Ohne Jäger liefe die Runde leer ab
+		var pool: Array[int] = players.filter(func(id: int) -> bool: return NetworkManager.players.has(id))
+		if pool.is_empty():
+			pool = players.duplicate()
+		var chosen: int = forced_hunter if players.has(forced_hunter) else pool.pick_random()
+		var limit := time_limit(pool.size())
 		_begin(chosen, limit)
 		rpc_clients(&"_rpc_begin", chosen, limit)
 		var spots := _pick_crates()
@@ -1306,13 +1309,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed(&"primary") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_try_use_trap()
 		return
-	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_try_swing()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_try_throw()
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Q:
+	if event.is_echo():
+		return
+	if event.is_action_pressed(&"drum"):
 		_try_drum()
+	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if event.is_action_pressed(&"primary"):
+			_try_swing()
+		elif event.is_action_pressed(&"aim"):
+			_try_throw()
 
 
 func _local_yaw() -> float:
@@ -1602,14 +1607,14 @@ func _update_hud(delta: float) -> void:
 		_hint_label.text = ""
 		return
 	if own_id == _hunter:
-		_perk_label.text = "Linksklick: Schlagen   ·   Q: Trommeln %s   ·   Rechtsklick: Werfen %s" % [
+		_perk_label.text = Keybinds.fill("{primary}: Schlagen   ·   {drum}: Trommeln %s   ·   {aim}: Werfen %s") % [
 				_cd_text(_cd_drum), _throw_text()]
 		_hint_label.text = "Triff die Gejagten mit dem Schläger – wer getroffen wird, fliegt davon" if _elapsed < 12.0 else ""
 		if _stunned():
 			_perk_label.text = "Festgesetzt: noch %d s" % ceili(_stun_until - _elapsed)
 	elif _avatars.local_avatar and not _alive.has(own_id) and own_id != _hunter:
 		_perk_label.text = ""
-		_hint_label.text = "Q/E: anderen zuschauen"
+		_hint_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: anderen zuschauen")
 	else:
 		var parts: Array[String] = []
 		if _elapsed < _slow_until:
@@ -1618,7 +1623,7 @@ func _update_hud(delta: float) -> void:
 		if _carry.has(own_id):
 			parts.append("%s: %s" % [_trap_name(_carry[own_id]), _use_hint(_carry[own_id])])
 		_perk_label.text = "   ·   ".join(parts)
-		_hint_label.text = "WASD laufen · Leertaste springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn." if _elapsed < 12.0 else ""
+		_hint_label.text = Keybinds.fill("{move} laufen · {jump} springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn.") if _elapsed < 12.0 else ""
 
 
 func _cd_text(cd: float) -> String:

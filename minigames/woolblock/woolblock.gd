@@ -111,7 +111,7 @@ func start() -> void:
 	_timer = START_DELAY
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
-		if not NetworkManager.is_dedicated_server():
+		if can_capture_mouse():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -470,7 +470,7 @@ func _update_hud() -> void:
 	elif spectating and not _alive.is_empty():
 		var watched := get_player_name(_alive[posmod(_spectate_index, _alive.size())])
 		var prefix := "Du bist raus!" if own else "Du schaust zu."
-		_hint_label.text = "%s Du siehst %s zu  –  Q / E: wechseln" % [prefix, watched]
+		_hint_label.text = "%s Du siehst %s zu  –  %s" % [prefix, watched, Keybinds.fill("{spectate_prev} / {spectate_next}: wechseln")]
 	elif not _running or _phase == Phase.WAITING:
 		_hint_label.text = "Stell dich auf die angesagte Farbe, bevor der Countdown abläuft!"
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:

@@ -26,6 +26,8 @@ const WAIT_MIN := 3.0
 const WAIT_MAX := 10.0
 const FIGHT_TIME := 7.0
 const RESULT_TIME := 3.0
+const MAX_REPEATS := 5 # so oft wird ein Duell ohne Treffer höchstens wiederholt
+const MAX_IDLE := 2 # so oft darf nacheinander keiner von beiden ziehen
 # Ab so vielen Spielern geht es zwischen den Schüssen schneller (es sind bis zu elf Duelle)
 const CROWD := 9
 const CROWD_INTRO_TIME := 2.0
@@ -67,6 +69,7 @@ var _signal_msec := 0
 var _last_shot: Dictionary = {}
 var _drawn: Dictionary = {} # Peer-ID -> gezogen (Server)
 var _repeats := 0
+var _idle := 0 # so oft nacheinander hat in diesem Duell keiner gezogen
 
 # Lokal
 var _camera: Camera3D
@@ -175,9 +178,7 @@ func _process(delta: float) -> void:
 				State.READY:
 					_signal()
 				State.FIGHT:
-					# Niemand getroffen: Duell wiederholen
-					_repeats += 1
-					_start_duel(_duel[0], _duel[1], "Niemand getroffen – noch einmal!")
+					_nobody_hit()
 				State.RESULT:
 					_next_duel()
 	if _ride:
@@ -191,8 +192,10 @@ func _process(delta: float) -> void:
 func _next_duel() -> void:
 	if _state == State.DONE:
 		return
-	# Nur noch Spieler, die noch da sind
-	_bracket.assign(_bracket.filter(func(id: int) -> bool: return NetworkManager.players.has(id)))
+	# Nur noch Spieler, die noch da sind. Wer schon dran war, bleibt stehen, sonst verrutschen die Paare
+	var played := _bracket.slice(0, _pair_index * 2)
+	var waiting := _bracket.slice(_pair_index * 2).filter(func(id: int) -> bool: return NetworkManager.players.has(id))
+	_bracket.assign(played + waiting)
 	while true:
 		var a_index := _pair_index * 2
 		if a_index >= _bracket.size():
@@ -218,8 +221,25 @@ func _next_duel() -> void:
 			continue
 		_pair_index += 1
 		_repeats = 0
+		_idle = 0
 		_start_duel(_bracket[a_index], _bracket[a_index + 1], "")
 		return
+
+
+## Niemand getroffen: Duell wiederholen. Zieht zweimal nacheinander keiner (beide abwesend) oder nimmt es
+## kein Ende, geht es ohne Treffer weiter: Wer als Einziger gezogen hat, gewinnt, sonst entscheidet das Los.
+func _nobody_hit() -> void:
+	_idle = _idle + 1 if _drawn.is_empty() else 0
+	if _idle < MAX_IDLE and _repeats < MAX_REPEATS:
+		_repeats += 1
+		_start_duel(_duel[0], _duel[1], "Niemand getroffen – noch einmal!")
+		return
+	var index := randi() % 2
+	var text := "Niemand trifft – das Los entscheidet für %s."
+	if _drawn.size() == 1:
+		index = _duel.find(_drawn.keys()[0])
+		text = "Niemand trifft – %s hat als Einziger gezogen."
+	_end_duel(_duel[index], _duel[1 - index], text % get_player_name(_duel[index]))
 
 
 func _start_duel(a: int, b: int, note: String) -> void:

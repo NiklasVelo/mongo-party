@@ -22,6 +22,8 @@ const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
 const TEAM_NAMES: Array[String] = ["Team Sonne", "Team Mond"]
 const TEAM_COLORS: Array[Color] = [Color(1.0, 0.76, 0.15), Color(0.2, 0.82, 0.86)]
 const GAME_TIME := 180.0
+## So lange steht die Siegmeldung da, bevor die Ergebnistafel kommt
+const OVER_TIME := 3.0
 ## Zum Testen: --moba-time S (Spielzeit) und --moba-struct F (Faktor auf Leben von Turm und Kern).
 const SMALL_TEAM_HEALTH := 1.2
 const PATH_MARGIN := 0.55
@@ -37,6 +39,8 @@ var _split: Array = []
 var _team_of: Dictionary = {}
 var _game_time := GAME_TIME
 var _time_left := GAME_TIME
+var _over_left := 0.0 # nur Server
+var _ranking: Array = []
 var _playing := false
 var _log_timer := 0.0
 var _structure_scale := 1.0
@@ -103,9 +107,14 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_by_score()
+	finish(_ranking)
 
 
 func _physics_process(delta: float) -> void:
+	if _over_left > 0.0:
+		_over_left -= delta
+		if _over_left <= 0.0:
+			finish(_ranking)
 	if not _playing or _finished:
 		return
 	if _arena.picking:
@@ -174,23 +183,37 @@ func _finish_by_score() -> void:
 		if not is_equal_approx(scores[0][i], scores[1][i]):
 			_finish_with(0 if scores[0][i] > scores[1][i] else 1)
 			return
-	_playing = false
-	_arena.running = false
-	finish([players.duplicate()]) # unentschieden: alle teilen Platz 1
+	_end([players.duplicate()], -1) # unentschieden: alle teilen Platz 1
 
 
 ## Sieger-Team auf Platz 1, das andere auf Platz 2.
 func _finish_with(winner: int) -> void:
 	if not _playing:
 		return
-	_playing = false
-	_arena.running = false
 	NetworkManager.log_info("Liga der Mongos: Sieger %s, Kern %d %% : %d %%, Besiegte %d : %d, Zauber %d" % [TEAM_NAMES[winner],
 			_core_percent(0), _core_percent(1), _team_kills(0), _team_kills(1), _arena.cast_count])
+	_end([_split[winner].duplicate(), _split[1 - winner].duplicate()], winner)
+
+
+## Server: Siegmeldung an alle, die Rangliste folgt nach OVER_TIME.
+func _end(ranking: Array, winner: int) -> void:
+	_ranking = ranking
+	_over_left = OVER_TIME
+	rpc_clients(&"_rpc_over", winner)
+	_on_over(winner)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_over(winner: int) -> void:
+	_on_over(winner)
+
+
+func _on_over(winner: int) -> void:
+	_playing = false
+	_arena.running = false
 	if _arena.hud:
-		_arena.hud.big_text = "%s gewinnt!" % TEAM_NAMES[winner]
+		_arena.hud.big_text = "%s gewinnt!" % TEAM_NAMES[winner] if winner >= 0 else "Unentschieden!"
 		_arena.hud.big_text_left = 6.0
-	finish([_split[winner].duplicate(), _split[1 - winner].duplicate()])
 
 
 ## Zwei Teams: die des Frameworks, sonst abwechselnd nach Spieler-ID (auf allen Rechnern gleich).

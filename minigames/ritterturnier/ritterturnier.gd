@@ -225,7 +225,10 @@ func _server_tick(delta: float) -> void:
 func _next_duel() -> void:
 	if _state == State.DONE:
 		return
-	_bracket.assign(_bracket.filter(func(id: int) -> bool: return NetworkManager.players.has(id)))
+	# Nur noch Spieler, die noch da sind. Wer schon dran war, bleibt stehen, sonst verrutschen die Paare
+	var played := _bracket.slice(0, _pair_index * 2)
+	var waiting := _bracket.slice(_pair_index * 2).filter(func(id: int) -> bool: return NetworkManager.players.has(id))
+	_bracket.assign(played + waiting)
 	while true:
 		var a_index := _pair_index * 2
 		if a_index >= _bracket.size():

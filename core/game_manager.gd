@@ -75,6 +75,9 @@ const FINALE_MIN_ROUNDS := 3
 ## Siegerehrung der Spezialpreise: Vorhang auf, dann je Preis so viele Sekunden.
 const AWARDS_INTRO := 1.8
 const AWARD_TIME := 3.0
+## Bleibt in einem Minispiel für mindestens zwei nur eine Partei übrig, endet die Runde spätestens nach so
+## vielen Sekunden. Die meisten merken es selbst und enden früher, mit eigener Schlussmeldung.
+const ALONE_TIME := 12.0
 ## Frühestens nach dieser Zeit darf der Spielleiter eine neue Lobby öffnen.
 const FINAL_MIN_TIME := 5.0
 
@@ -159,8 +162,10 @@ var _extras: Dictionary = {}
 var _ratings: Dictionary = {}
 var _rated_minigame := ""
 var _round_aborted := false # vom Framework abgebrochen, kein Rekord
-## Teilnehmer, die bei Auslosung oder Ansage gegangen sind, also bevor das Minispiel geladen war.
+## Teilnehmer, die vor dem Start gegangen sind (Auslosung, Ansage, Ladescreen, Countdown). Das Minispiel
+## erfährt es erst nach start(): Vorher kann es noch nicht enden.
 var _left_early: Array[int] = []
+var _alone_left := 0.0 # > 0: So lange noch, dann beendet das Framework die Runde (ALONE_TIME)
 ## Netz-Sync-Wunsch des Spielleiters, der wegen der Bremse noch wartet
 var _net_sync_pending: Dictionary = {}
 
@@ -189,6 +194,12 @@ func _process(delta: float) -> void:
 	if not NetworkManager.is_server() or phase == Phase.LOBBY:
 		return
 	_phase_time_left -= delta
+	if _alone_left > 0.0 and phase == Phase.PLAYING:
+		_alone_left -= delta
+		if _alone_left <= 0.0:
+			NetworkManager.log_info("Nur noch eine Partei da – Minispiel wird beendet")
+			_abort_round([participants.duplicate()])
+			return
 	if _phase_time_left > 0.0:
 		return
 	# Ladescreen: auf Spieler warten, die noch laden, aber nicht länger als INTRO_MAX
@@ -198,13 +209,26 @@ func _process(delta: float) -> void:
 	if phase == Phase.PLAYING:
 		# Absicherung: Minispiel hat sein eigenes Zeitlimit nicht eingehalten.
 		NetworkManager.log_info("Zeitlimit des Frameworks erreicht – Minispiel wird beendet")
-		_round_aborted = true
-		if minigame:
-			minigame.force_finish()
-		if phase == Phase.PLAYING:
-			_on_minigame_finished([])
+		_abort_round([])
 	else:
 		_advance()
+
+
+## Minispiel von außen beenden; fallback: Rangliste, falls es selbst keine mehr liefert.
+func _abort_round(fallback: Array) -> void:
+	_round_aborted = true
+	if minigame:
+		minigame.force_finish()
+	if phase == Phase.PLAYING:
+		_on_minigame_finished(fallback)
+
+
+## Nach einem Weggang: Ist nur noch eine Partei da, läuft die Runde nicht mehr lange weiter. Was man auch
+## allein spielen kann (min_players = 1), läuft normal zu Ende.
+func _check_alone() -> void:
+	if phase == Phase.PLAYING and minigame and _alone_left <= 0.0 and minigame.info.min_players >= 2 \
+			and minigame.is_last_party():
+		_alone_left = ALONE_TIME
 
 
 # --- Abfragen -----------------------------------------------------------------
@@ -859,6 +883,7 @@ func _advance() -> void:
 
 func _set_phase(new_phase: Phase) -> void:
 	phase = new_phase
+	_alone_left = 0.0
 	if phase == Phase.PLAYING:
 		var info := get_current_info()
 		_phase_time_left = info.max_duration if info else 180.0
@@ -885,6 +910,7 @@ func _set_phase(new_phase: Phase) -> void:
 			if phase == Phase.PLAYING and participants.has(id):
 				minigame.on_player_left(id)
 		_left_early.clear()
+		_check_alone()
 
 
 func _on_minigame_finished(ranking: Array) -> void:
@@ -1155,9 +1181,10 @@ func _on_player_left(id: int, _info: Dictionary) -> void:
 		NetworkManager.log_info("Alle Spieler sind weg")
 		_server_return_to_lobby()
 		return
-	if minigame and phase in [Phase.INTRO, Phase.COUNTDOWN, Phase.PLAYING]:
+	if minigame and phase == Phase.PLAYING:
 		minigame.on_player_left(id)
-	elif phase in [Phase.TEAM_DRAW, Phase.MUTATION]:
+		_check_alone()
+	elif phase in [Phase.TEAM_DRAW, Phase.MUTATION, Phase.INTRO, Phase.COUNTDOWN]:
 		_left_early.append(id)
 	elif phase == Phase.VOTE and vote["winner"] < 0: # nach dem Auslosen bleiben die Stimmen stehen
 		vote["votes"].erase(id)

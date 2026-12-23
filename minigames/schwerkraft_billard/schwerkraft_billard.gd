@@ -154,8 +154,15 @@ func emotes_allowed_now(_id: int) -> bool:
 func on_player_left(id: int) -> void:
 	_on_player_left(id)
 	rpc_clients(&"_rpc_player_left", id)
-	if players.all(func(p: int) -> bool: return _gone.has(p)):
+	var here: Array = _parties().filter(func(party: Array) -> bool:
+		return not party.all(func(p: int) -> bool: return _gone.has(p)))
+	# Ohne Gegner gibt es nichts mehr zu stoßen
+	if here.is_empty() or (here.size() == 1 and _parties().size() > 1):
 		force_finish()
+
+
+func _parties() -> Array:
+	return teams if is_team_mode() else players.map(func(id: int) -> Array: return [id])
 
 
 func force_finish() -> void:
