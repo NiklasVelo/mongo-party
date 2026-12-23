@@ -6,8 +6,8 @@
 script = ExtResource("1_info")
 id = "flugabwehr"
 title = "Flugzeuge abschießen"
-description = "Nachts greifen Bomber an! Die Scheinwerfer suchen den Himmel ab, die Flak holt sie mit Vorhalt herunter – jeder Abschuss zählt fürs Team."
-controls = "Zuerst zu Fuß: {move} laufen, {interact} an ein freies Gerät setzen · Am Gerät: {move_left.1}/{move_right.1} schwenken, {move_forward.1}/{move_back.1} heben und senken, {aim} gedrückt: fein · Flak: {primary} Dauerfeuer, {reload} nachladen"
+description = "Bomber über dem zerstörten Berlin! Scheinwerfer suchen den Himmel ab, ihr holt sie mit Vorhalt herunter. Abschüsse im Licht geben einen Punkt extra."
+controls = "Zuerst zu Fuß: {move} laufen, {interact} an eine freie Flak setzen · An der Flak: {move_left.1}/{move_right.1} schwenken, {move_forward.1}/{move_back.1} heben und senken, {aim} gedrückt: fein, {primary} Dauerfeuer, {reload} nachladen"
 scene_path = "res://minigames/flugabwehr/flugabwehr.tscn"
 supports_solo = false
 supports_teams = true

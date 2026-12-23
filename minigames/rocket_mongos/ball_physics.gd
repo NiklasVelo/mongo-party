@@ -80,31 +80,59 @@ func advance(seconds: float, arena: RefCounted) -> void:
 
 
 ## Berührt das Auto (Position am Boden, Ausrichtung, Tempo) den Ball? Dann bekommt der Ball den Stoß.
-## Liefert die Annäherung (m/s, >= 0) oder -1, wenn sie sich nicht berühren.
-func hit_by_car(car_pos: Vector3, car_basis: Basis, car_vel: Vector3) -> float:
-	var center := car_pos + car_basis.y * CAR_HEIGHT
-	var a := center + car_basis.z * CAR_REAR
-	var b := center - car_basis.z * CAR_FRONT
-	var ab := b - a
-	var t := clampf((pos - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
-	var closest := a + ab * t
-	var off := pos - closest
+## Liefert die Annäherung (m/s, >= 0) oder -1, wenn sie sich nicht berühren. push = false: nur aus dem
+## Auto schieben, ohne Stoß (kurz nach dem letzten Stoß desselben Autos).
+func hit_by_car(car_pos: Vector3, car_basis: Basis, car_vel: Vector3, push := true) -> float:
+	var off := _from_car(car_pos, car_basis)
 	var d := off.length()
 	var reach := radius + CAR_RADIUS
 	if d >= reach:
 		return -1.0
 	var n := off / d if d > 0.001 else -car_basis.z
-	pos = closest + n * (reach + 0.02)
+	pos += n * (reach + 0.02 - d)
 	var approach := (car_vel - vel).dot(n)
-	if approach <= 0.0:
+	if approach <= 0.0 or not push:
 		return 0.0
 	# Flacher als die Berührung: Der Ball ist viel größer als das Auto und flöge sonst fast nur hoch
 	var flat_n := Vector3(n.x, n.y * HIT_FLATTEN, n.z).normalized()
 	vel += flat_n * approach * (1.0 + HIT_BOUNCE)
+	# Der Schub wächst mit der Annäherung: Wer nur mitrollt oder klemmt, pumpt kein Tempo hinein
 	var dir := Vector3(n.x, n.y * 0.4 + HIT_LIFT, n.z).normalized()
-	vel += dir * car_vel.length() * HIT_PUSH * clampf(approach / 8.0, 0.2, 1.0)
+	vel += dir * car_vel.length() * HIT_PUSH * clampf(approach / 8.0, 0.0, 1.0)
 	vel = vel.limit_length(MAX_SPEED)
 	return approach
+
+
+## Vom nächsten Punkt des Autos (Kapsel) zur Ballmitte.
+func _from_car(car_pos: Vector3, car_basis: Basis) -> Vector3:
+	var center := car_pos + car_basis.y * CAR_HEIGHT
+	var a := center + car_basis.z * CAR_REAR
+	var b := center - car_basis.z * CAR_FRONT
+	var ab := b - a
+	return pos - (a + ab * clampf((pos - a).dot(ab) / ab.length_squared(), 0.0, 1.0))
+
+
+## Klemmt der Ball zwischen Auto und Wand, muss das Auto zurück: so weit (m), sonst null.
+func squeeze_out(car_pos: Vector3, car_basis: Basis) -> Vector3:
+	var off := _from_car(car_pos, car_basis)
+	var deep := radius + CAR_RADIUS - off.length()
+	if deep <= 0.0:
+		return Vector3.ZERO
+	var back := Vector3(-off.x, 0.0, -off.z)
+	return back.normalized() * deep if back.length() > 0.05 else Vector3.ZERO
+
+
+## Stoß eines anderen Rechners dazurechnen: dv = Tempoänderung dort, after = Tempo dort danach.
+## Entlang der Stoßrichtung wird höchstens bis zum gemeldeten Tempo beschleunigt. Allein kommt so genau
+## das gemeldete Tempo heraus; zwei Stöße gegeneinander heben sich auf, zwei in dieselbe Richtung
+## zählen nicht doppelt.
+func add_impulse(dv: Vector3, after: Vector3) -> void:
+	var strength := dv.length()
+	if strength < 0.01:
+		return
+	var n := dv / strength
+	vel += n * clampf(after.dot(n) - vel.dot(n), 0.0, strength)
+	vel = vel.limit_length(MAX_SPEED)
 
 
 func copy_from(other: RefCounted) -> void:

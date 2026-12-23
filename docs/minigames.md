@@ -1278,11 +1278,12 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
   dem Lebensbalken, auch bei den Gegnern. Das Material (Billboard, durchsichtig) entsteht beim Laden
   und ist in `core/shader_warmup.gd` vorgewärmt. Der Test prüft, dass sich Formen und Farben
   deutlich unterscheiden.
-- **Ablauf:** 3 Runden, jede mit **Einkaufen** (30/25/25 s, vorbei, sobald alle „Bereit“ gedrückt
+- **Ablauf:** 3 Runden, jede mit **Einkaufen** (45/50/50 s, vorbei, sobald alle „Bereit“ gedrückt
   haben) und einem **Kampf** (höchstens 20 s, meist 8–17 s), danach 4 s Ergebnis samt „Held des
   Kampfs“ (meister Schaden). Die Paarungen lost der Server so, dass sich möglichst keine wiederholt;
   bei ungerader Zahl kämpft einer gegen die „Wilden Mongos“ (Computer-Mannschaft). Ist der eigene
   Kampf vorbei, zeigt der Server nach 1,6 s einen, der noch läuft (`_server_view`, `_watch`).
+  Längste Partie: 145 s Einkaufen + 60 s Kampf + 12 s Ergebnis = 217 s, `max_duration` 300 s.
 - **Laden:** Gold 12/11/13 je Runde (Rest bleibt), 5 Karten, „Neu würfeln“ kostet 1. Besitzt man schon
   Helden, ist mindestens eine Karte einer davon. Die Karte zeigt Bande, Preis und „2/3“ bzw. einen
   goldenen Rand mit „★★!“, wenn der Kauf drei gleiche voll macht. Aufs Brett dürfen 4/5/6 Helden; vor
@@ -1773,6 +1774,7 @@ eines Teams bekommen deshalb dieselben Punkte.
   darin. Test: `tools/lasertag_karte_test.gd`. Zwischen je zwei Zellen steht eine Wand, Wand mit Fenstern, Wand mit
   Tür, halbe oder niedrige Wand oder nichts (Anteile in `_random_edge`). Jede Zelle hat
   mindestens zwei Ausgänge, alle sind erreichbar. In der Mitte ein Podest mit zwei Rampen.
+  Wege der Testbots: `bot_paths.gd`, entsteht erst beim ersten Bot. Test: `tools/lasertag_bots_test.tscn`.
 - **Mutation „Energiekern“** (20 %, `energiekern.gd`): Nach 30 s erscheint über dem Podest ein leuchtender Kern mit Lichtsäule, alle hören einen
   Ton. Wer zuerst oben auf dem Podest steht, bekommt ihn (gleichzeitig: Los). 5 s lang nimmt jeder seiner Treffer zwei Leben statt eins, ein
   voller Gegner ist also nach zwei statt drei Treffern aus. Das endet auch, wenn der Träger ausgeschaltet wird oder geht. Der nächste Kern kommt
@@ -2448,10 +2450,13 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   Richtung (Schub), ohne Richtung = Doppelsprung, **Shift** oder **linke Maustaste** Boost (in der Luft
   schiebt er in Richtung der Nase), **Leertaste** (`jump`) zwischen Ball- und Autokamera umschalten,
   **Mausrad gedrückt** nach hinten schauen.
-- **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 42 + 2,5 m je Spieler, Länge 62 + 3,5 m,
-  Torbreite 21,6 + 0,54 m, also 22,7 bis 28,1 m), Glaswände (12,5 m hoch) mit abgeschrägten Ecken,
-  Decke bei 22 m, Tore 11,5 m hoch und 6,5 m tief mit Pfosten und Latte, Tribünen und Flutlicht (ohne Zuschauerfiguren). 6 große Boostfelder
-  (+100, 10 s) und 6 kleine (+25, 4 s). Startplätze: je Team eine Reihe in der eigenen Hälfte.
+- **Arena** (`arena.gd`): Größe nach Spielerzahl (Breite 48 + 3 m je Spieler, Länge 72 + 4,2 m, Torbreite 21,6 + 0,54 m),
+  Wände bis zur Decke bei 25 m mit abgeschrägten Ecken, Tore 11,5 m hoch und 6,5 m tief. Unten an den Wänden liegen
+  Luftpolster (`CUSHION_…`, nur für den Ball): Er federt hoch, statt an der Wand liegen zu bleiben. `collide` löst immer
+  erst die tiefste Berührung und misst dann neu. 6 große Boostfelder (+100, 10 s) und 10 kleine (+25, 4 s).
+- **Kulisse** (`startrampe.gd`): Startrampe über den Wolken. Hinter jedem Tor steht eine Rakete, sie hebt beim Tor ab. Die
+  Energiewände leuchten nahe am Ball, die Fugen des Balls (`ball.gdshader`) in der Farbe des Teams, das zuletzt dran war.
+  Prüfbilder: `tools/modus_schau.tscn -- --modus rocket_mongos --ohne-bot --lagen ball,tor`.
 - **Autos:** das Kart aus dem Kartrennen (also mit dem Auto aus der Kosmetik), lackiert in Teamfarbe,
   dazu eine leuchtende Antennenkugel in Teamfarbe. Fahrphysik ohne Physik-Engine (`car_physics.gd`):
   16 m/s, mit Boost 27 m/s, Boost 0–100 (Start 34, Verbrauch 33/s, nachfüllen 2,9/s).
@@ -2462,12 +2467,13 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   mit Tempo als Vektor), fremde Autos zeigt `RemoteMotion` (Standard Extrapolation, Schalter
   „Rocket Mongos“ im Netz-Sync-Menü). Den **Ball rechnet der Server**, er entscheidet auch die **Tore**.
   Jeder Client rechnet mit denselben Regeln eine Vorhersage: Zustand vom Server plus halbe Pingzeit
-  (eigener Ping jede Sekunde) vorausgerechnet, Versatz mit 10/s geglättet, ab 8 m gesprungen.
-  Berührt das eigene Auto den gezeigten Ball, stößt der Client ihn sofort selbst an und meldet den
-  Stoß (Ball, Tempo, eigene Position); der Server nimmt ihn nur, wenn sein Ball höchstens
-  4 m + 0,3 s × Balltempo davon weg ist, das Auto nahe an seiner gemeldeten Position und am Ball steht
-  und das neue Balltempo mit diesem Auto möglich ist. Bis die Antwort kommt, übergeht der Client ältere
-  Ballzustände (sonst nähme er den eigenen Stoß kurz zurück).
+  (eigener Ping jede Sekunde) vorausgerechnet, Versatz mit 12/s geglättet, ab 20 m gesprungen.
+  Berührt das eigene Auto den gezeigten Ball, stößt der Client ihn sofort selbst an und meldet den Stoß (Ball, Tempo,
+  Tempoänderung, eigene Position); der Server prüft ihn (`accept_touch`). War höchstens 0,3 s vorher ein anderer dran
+  (`DUEL_WINDOW`, Pressschlag), rechnet er beide Stöße zusammen (`BallPhysics.add_impulse`), und der Ball bleibt, wo er
+  beim Server ist; sonst übernimmt er den gemeldeten Ball. Jeder Spieler bekommt die Nummer seines eigenen letzten Stoßes
+  bestätigt, auch wenn er abgelehnt wurde; bis dahin übergeht der Client ältere Ballzustände. Nach einem Stoß schiebt
+  dasselbe Auto den Ball 0,08 s lang nur heraus. Klemmt er zwischen Auto und Wand, weicht das Auto zurück (`squeeze_out`).
 - **Rempler:** `minigames/shared/ram_physics.gd` (`RamPhysics`), eigenes Modul außerhalb des Kerns, auch
   im Kartrennen benutzt. Nur der Server rechnet, aus den gemeldeten Zuständen: Stoß entlang der
   Verbindungslinie nach Annäherung (ab 2,5 m/s) und Masse, Rückprall 0,35. Wer mehr als 1,5 m/s
@@ -2478,15 +2484,16 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   ändern); damit der Server den Rempler trotzdem sieht, zählt eine Berührung bis 0,35 m Abstand.
 - **Ablauf:** Anstoß (beim ersten direkt nach dem Countdown des Frameworks, danach 3 s eingefroren
   mit Zählung), Spiel, Tor (3,5 s Jubel: Explosion in Teamfarbe, jedes Auto bekommt Schub vom Ball weg,
-  bis 60 m spürbar), nächster Anstoß. Die Uhr läuft nur beim Anstoß nicht. Zeit um: Wer vorne liegt,
+  bis 72 m spürbar), nächster Anstoß. Die Uhr läuft nur beim Anstoß nicht. Zeit um: Wer vorne liegt,
   gewinnt; bei Gleichstand einmal 60 s Verlängerung mit Golden Goal, danach unentschieden (alle
   teilen Platz 1). Geht ein ganzes Team, gewinnt das andere sofort. Wertung: Siegerteam Platz 1,
   das andere Platz 2. Torschützen stehen in der Liste rechts (⚽), Eigentore werden genannt.
 - **Bots** (`bot.gd`): Wer im Team am nächsten am Ball ist, fährt hinter den Ball und schiebt ihn aufs
   gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
   verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
-  gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
-- **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N),
+  gern einen Gegner. Festgefahren setzen sie zurück. Zu einem ruhigen Ball bremsen sie vor engen Kurven, sonst
+  kreisen sie endlos um ihn; auf der Torlinie fahren sie ihm bis in die Toröffnung nach. Ohne `--bot-staerke`.
+- **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N, Pressschläge N),
   Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
 - **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
   Arena, Ball, Fahrphysik, Rammphysik, Prüfung gemeldeter Stöße, Bot-Partien ohne Netz, Ablauf mit
@@ -2496,13 +2503,12 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
 
 ## Flugzeuge abschießen
 
-Nachtgefecht gegen Bomber (Kennung `flugabwehr`, `minigames/flugabwehr/`): Feindliche Verbände
-überfliegen die Stellungen, jedes Team holt mit 2-cm-Flak und Flakscheinwerfern so viele herunter wie
-möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
+Nachtangriff auf das zerstörte Berlin (Kennung `flugabwehr`, `minigames/flugabwehr/`): Alle Teams stehen als Gruppen auf
+einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak so viele Flugzeuge herunter wie möglich.
+2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 
 - **Ablauf:** Zum Start heult die Sirene (echte Aufnahme), jedes Team steht zu Fuß in der Mitte
-  seiner Geräte (`Rules.spawn_points`). Über jedem freien Gerät des eigenen Teams steht „Flak“ bzw.
-  „Scheinwerfer“; jeder sucht sich eins aus und setzt sich mit **E** (`interact`) daran. Der Server
+  seiner Geräte (`Rules.spawn_points`). Über jedem freien Geschütz des eigenen Teams steht „Flak“; jeder sucht sich eins aus und setzt sich mit **E** (`interact`) daran. Der Server
   nimmt das nächste freie Gerät des Teams im Umkreis von 3,4 m; wer zuerst kommt, sitzt. Nach 20 s
   (`Rules.PREP_TIME`) kommen die ersten Flugzeuge; wer dann noch steht, wird an ein freies Gerät
   gesetzt (zuerst an seinen ausgelosten Vorschlag `home`). Vorher nimmt der Server weder Richtungen
@@ -2519,14 +2525,30 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 
 - **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
   es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
-- **Geräte** (`rules.gd`, `lights_per_team`): Jedes Team hat so viele Geräte wie Spieler, davon
-  genau einen Scheinwerfer, der Rest sind Flakgeschütze. Ein größeres Team hat also eine Flak mehr. Wer welches Gerät bedient,
-  wählen die Spieler selbst (siehe Ablauf); die Auslosung mit der Saat ist nur der Vorschlag für
-  Bots und Nachzügler.
-- **Gelände** (`field.gd`): Die Zonen der Teams liegen nebeneinander (210 m Abstand), dazwischen eine
-  24 m hohe Bruchsteinmauer mit Nadelwald auf beiden Seiten. Die Flugzeuge kreuzen alle Zonen, alle
-  schießen auf dieselben. Bäume (sehr unterschiedlich groß), Feldsteine und Findlinge und Sandsäcke
-  sind MultiMeshes. Boden und Mauern haben Kollision für die Laufphase.
+- **Geschütze** (`rules.gd`): Jeder Spieler hat eine Flak. Die Geschütze eines Teams stehen im Kreis um die Mitte ihrer
+  Gruppe (`CENTERS`, `GUN_SPACING`). Wer welches bedient, wählen die Spieler selbst (siehe Ablauf); die Auslosung mit
+  der Saat ist nur der Vorschlag für Bots und Nachzügler.
+- **Stadt** (`berlin.gd`, Gelände und Ränder in `field.gd`): Innenstadt aus Code im Maßstab 1:1, Norden ist −Z. Reichstag
+  (137 × 104 m, Türme 40 m, Kuppelgerippe bis 75 m), Brandenburger Tor (62,5 m breit, Säulen 13,5 m) mit beschädigter
+  Quadriga und Torhäusern, Pariser Platz, Unter den Linden, Tiergarten, Spree, in der Ferne Dom, Schloss, Gendarmenmarkt
+  und Siegessäule. Häuserzeilen sind zwölf Ruinen-Muster als MultiMesh, ab 290 m in einfacher Fassung (mit den Ruinen rund
+  600.000 Dreiecke). Brände und Rauchsäulen: `FIRES` und `brand.gdshader`. Bewusst ohne Hoheitszeichen der NS-Zeit.
+- **Ruinen** (`ruinen.gd`): Was man vom Gelände aus nah sieht (Ostseite der Straße, Pariser Platz, Palais am Reichstag), sind
+  einzelne Häuser aus fester Saat: Wo die Front fehlt, sieht man in Zimmer mit Tapeten, Öfen und Möbeln, dazu Dachstühle,
+  Schornsteine und Schuttberge. Auf der Straße Straßenbahnen, Litfaßsäulen, Laternen, Oberleitung und Barrikade, darüber
+  Funkenflug. Prüflagen `zeile` und `haus`.
+- **Straßen** (`strasse.gd`, Belag `pflaster.gdshader`): Kopfsteinpflaster mit Gleisen und Pfützen, Gehwegplatten, Bordsteine,
+  Trichter, verbogene Schienen, ausgebrannte Autos, ein Bus, Koffer, Handkarren und Splitt. Prüflagen `strasse`, `allee`.
+- **Tiergarten** (`tiergarten.gd`, Boden `waldboden.gdshader`): bis 250 m verzweigte und zersplitterte Bäume, umgestürzte Stämme,
+  Unterholz, Fußweg mit Bänken, Gräben und Teich; dahinter die einfachen Bäume aus `berlin.gd`. Prüflage `wald`.
+- **Reichstag** (`reichstag.gd`): achsweise gebaut mit Quaderwerk, Halbsäulen, Fenstergiebeln, zugemauerten Fenstern, Gesims,
+  Balustrade und Figurenresten, Breschen mit Blick in die Säle (`BREACHES`), Ecktürmen und Fachwerkkuppel. Prüflagen
+  `front`, `kuppel`, `reichstag`.
+- **Boden** (`schlachtfeld.gd`): geformtes Gelände mit 46 echten Kratern (auch zum Hineinlaufen), Gras (`gras.gdshader`), 13
+  Wracks (Panzer, Lkw, Halbkette, Geschütz, Flugzeugheck; eigene Entwürfe), Trümmerteile, Stacheldraht und Gefallene ohne Blut,
+  teils zugedeckt. `_clearance` hält Geschütze und Laufwege frei. Der dedizierte Server rechnet mit flachem Boden.
+- **Einschläge:** Alle 2,5 bis 9 s eine Explosion irgendwo in der Stadt, ein Viertel nah und laut, sonst fern und dumpf; der
+  Knall kommt nach dem Blitz. Jeder Rechner würfelt für sich, ohne Wirkung.
 - **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten
   beiden mit je einem Flugzeug weniger), abwechselnd
   aus Ost und West, leicht schräg. Bomber (zweimotorig, 10 Treffer, 3 Punkte) fliegen im Keil auf
@@ -2550,13 +2572,15 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   Stützstellen): weicher Rand, längs gesehen hell, Vorwärtsstreuung (gegen die Lampe heller), Dunst
   schluckt mit der Entfernung, ziehende Schwaden. So ist der Kegel von jeder Seite rund, auch am
   Glas und an der Spitze. Dazu ein echtes `SpotLight3D` und ein Blendfleck, wenn man in die Lampe schaut.
-- **Licht-Bonus:** War das Flugzeug beim Abschuss im Licht eines Teamkameraden (nicht des
-  Schützen selbst), gibt es `Rules.LIGHT_BONUS` = 2 Punkte extra (Bomber 5, Jäger 6).
+- **Scheinwerfer:** acht Stück rund um das Gelände (`Rules.LIGHTS`), niemand bedient sie. `Rules.light_target` rechnet auf
+  allen Rechnern dasselbe Ziel aus Spielzeit und Flugplan, `_update_lights` folgt ihm träge.
+- **Licht-Bonus:** War das Flugzeug beim Abschuss in einem Lichtkegel, gibt es `Rules.LIGHT_BONUS` = 1 Punkt extra
+  (Bomber 4, Jäger 5).
 - **Richten:** mit den Bewegungstasten wie an den Handrädern: **A/D** schwenken, **W/S** heben und
   senken, **rechte Maustaste** gedrückt fein. Das Gerät läuft mit Trägheit an und aus (Flak flott,
   Scheinwerfer träger, 1,12/0,8 rad/s); die Handräder drehen sich mit, dazu Kurbelgeräusch. Bots richten weiter auf
   ein Ziel.
-- **Schein-Flak:** Alle paar Sekunden schießt jenseits der Wälder eine unsichtbare Batterie einen
+- **Schein-Flak:** Alle paar Sekunden schießt anderswo in der Stadt eine unsichtbare Batterie einen
   Feuerstoß (Leuchtspuren, ferner Knall) auf einen Verband oder ins Blaue. Jeder Rechner würfelt
   das für sich; der Server weiß nichts davon, es gibt keinen Schaden.
 - **Wertung:** Den Abschuss bekommt das Team mit dem letzten Treffer. Der Feed nennt Schützen und

@@ -32,7 +32,9 @@ const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 
 enum Stage { WAIT, SHOP, BATTLE, RESULT, OVER }
-const SHOP_TIME: Array[float] = [30.0, 25.0, 25.0]
+## Bedenkzeit je Runde. Ab Runde 2 kommen Fundstück, Kraftfeld an neuer Stelle und mehr Helden dazu, deshalb
+## eher mehr als in Runde 1. Sind alle „Bereit“, geht es sofort los. Summe gegen max_duration: siehe Test.
+const SHOP_TIME: Array[float] = [45.0, 50.0, 50.0]
 const RESULT_TIME := 4.0
 ## So lange sieht man das Ende des eigenen Kampfs noch, bevor ein anderer gezeigt wird.
 const WATCH_AFTER := 1.6

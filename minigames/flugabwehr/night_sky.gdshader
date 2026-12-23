@@ -88,5 +88,12 @@ void sky() {
 		vec3 cloud = mix(vec3(0.03, 0.035, 0.05), vec3(0.16, 0.17, 0.2), lit);
 		col = mix(col, cloud, c * 0.75 * smoothstep(0.01, 0.12, up));
 	}
+	// Feuerschein der brennenden Stadt, flackernd und ungleich verteilt
+	float around = atan(dir.x, -dir.z);
+	float patchy = 0.45 + 0.55 * noise(vec2(around * 2.6 + 9.0, TIME * 0.12));
+	float low = exp(-max(up, 0.0) * 6.5);
+	col = mix(col, vec3(0.5, 0.15, 0.045), low * patchy * 0.8);
+	float haze = smoothstep(0.35, 0.75, fbm(vec2(around * 2.0, up * 5.0 - TIME * 0.02)));
+	col = mix(col, vec3(0.09, 0.05, 0.045), haze * exp(-max(up, 0.0) * 2.6) * 0.65);
 	COLOR = col;
 }

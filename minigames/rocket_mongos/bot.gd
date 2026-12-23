@@ -2,9 +2,14 @@ extends RefCounted
 ## Bot für Rocket Mongos (--bot): Wer im Team am nächsten am Ball ist, fährt hinter den Ball und
 ## schiebt ihn Richtung gegnerisches Tor (springt und macht einen Salto, wenn der Ball hoch liegt),
 ## der zweite folgt mit Abstand, die anderen verteilen sich vor dem eigenen Tor. Ist der Ball weit weg, rammt er gern einen
-## Gegner. Steckt er fest, setzt er zurück. Keine Autoloads.
+## Gegner. Steckt er fest, setzt er zurück. Zu einem ruhigen Ball bremst er vor engen Kurven. Keine Autoloads.
 
 const Arena := preload("res://minigames/rocket_mongos/arena.gd")
+const CarPhysics := preload("res://minigames/rocket_mongos/car_physics.gd")
+## Langsamer lenkt das Auto kaum noch (CarPhysics: volle Lenkung ab 5 m/s)
+const TURN_SPEED_MIN := 5.0
+## Langsamer (m/s) gilt der Ball als ruhig. Rollt er, löst sich ein Kreis um ihn von selbst auf
+const CALM_BALL := 3.0
 
 var _stuck := 0.0
 var _reverse := 0.0
@@ -66,9 +71,11 @@ func think(car: RefCounted, ball_pos: Vector3, ball_vel: Vector3, team: int, are
 			if to.length() < 16.0 and absf(_angle_to(car, to)) < 0.6:
 				target = f
 				break
-	# Ziele hinter der Wand oder im Tor nützen nichts
+	# Ziele hinter der Wand oder im Tor nützen nichts, außer der Ball liegt selbst in der Toröffnung
 	var hw: float = arena.width * 0.5 - 3.0
 	var hl: float = arena.length * 0.5 - 3.0
+	if rank == 0 and absf(ball_pos.z) > hl and absf(ball_pos.x) < arena.goal_width * 0.5:
+		hl = maxf(hl, absf(ball_pos.z))
 	target = Vector3(clampf(target.x, -hw, hw), 0.0, clampf(target.z, -hl, hl))
 	var to_target := target - me
 	to_target.y = 0.0
@@ -94,6 +101,8 @@ func think(car: RefCounted, ball_pos: Vector3, ball_vel: Vector3, team: int, are
 		_stuck = 0.0
 		_reverse = 1.1
 		_side = -_side
+	if rank == 0 and ball_vel.length() < CALM_BALL:
+		_slow_for_turn(input, speed, diff, to_target.length())
 	input["boost"] = absf(diff) < 0.3 and to_target.length() > 12.0 and car.boost > 15.0
 	# Hoher Ball in der Nähe: springen, danach Salto
 	var d_raw := _flat(me).distance_to(_flat(ball_pos))
@@ -104,6 +113,20 @@ func think(car: RefCounted, ball_pos: Vector3, ball_vel: Vector3, team: int, are
 		input["jump"] = true
 		_flip_wait = 0.12
 	return input
+
+
+## Liegt das Ziel innerhalb des Wendekreises, kommt man mit Vollgas nie hin, sondern fährt endlos darum herum (so
+## kreisten beide Bots minutenlang um einen liegenden Ball). Dann nur so schnell, dass der Bogen genau zum Ziel führt.
+func _slow_for_turn(input: Dictionary, speed: float, diff: float, distance: float) -> void:
+	var bend := sin(minf(absf(diff), PI / 2.0))
+	if bend < 0.1:
+		return
+	var turn := lerpf(CarPhysics.TURN_SLOW, CarPhysics.TURN_FAST, clampf(speed / CarPhysics.BOOST_SPEED, 0.0, 1.0))
+	var allowed := maxf(TURN_SPEED_MIN, turn * distance / (2.0 * bend))
+	if speed > allowed + 1.0:
+		input["throttle"] = -1.0
+	else:
+		input["throttle"] = minf(input["throttle"], allowed / CarPhysics.MAX_SPEED)
 
 
 func _angle_to(car: RefCounted, dir: Vector3) -> float:

@@ -95,7 +95,7 @@ func _test_leave() -> void:
 	_check(flat > 1.3 and flat < Rules.SIT_RANGE - 0.6, "Figur steht neben dem Gerät (%.2f m)" % flat)
 	_check(not game._characters.has(1), "sitzende Figur entfernt")
 	_check(game._free_marks[station].visible, "Markierung über dem freien Gerät wieder da")
-	_check(game._gear_sound == null and game._hum_sound == null, "Gerätegeräusche aus")
+	_check(game._gear_sound == null, "Gerätegeräusche aus")
 	_check(game._tpc.camera.current, "Kamera wieder hinter der Figur")
 	await _frames(2)
 
@@ -125,8 +125,7 @@ func _test_leave() -> void:
 	_check(game._own == -1, "wieder aufgestanden")
 
 	# Magazin: an einer halb leer geschossenen Flak hat der Nächste nicht das volle Magazin
-	var flak := station if st["role"] == Rules.Role.FLAK else other
-	_check(rules.stations[flak]["role"] == Rules.Role.FLAK, "Team 0 hat eine Flak")
+	var flak := station
 	if rules.stations[flak]["id"] >= 0:
 		game._unseat(rules.stations[flak]["id"])
 	game._server_mag[flak] = 7

@@ -224,17 +224,49 @@ func _test_lineup() -> void:
 	await _frames(1)
 
 
-## Zwei Wünsche innerhalb der Bremse: Der zweite darf nicht verloren gehen.
+## Zwei Wünsche innerhalb der Bremse: Der zweite darf nicht verloren gehen. Auch nach einem Ruckler: Die Bremse
+## misst die Wanduhr, create_timer dagegen zählt die Bilddauern, und die des letzten Bildes gehört schon dazu. Nach einem
+## langen Bild ist ein Timer deshalb sofort abgelaufen (der Test wurde so unter Last rot, obwohl der Wunsch noch kam).
 func _test_late_cosmetics() -> void:
+	for hitch: int in [0, 300]:
+		await _frames(1)
+		OS.delay_msec(hitch)
+		await _frames(1)
+		var where := "Bild davor %d ms länger" % hitch
+		_first_wish()
+		NetworkManager._server_set_cosmetics(ME, { "face": "sonnenbrille" })
+		NetworkManager._server_set_cosmetics(ME, { "beard": "schnurrbart" })
+		_check(NetworkManager.get_player_cosmetics(ME) == { "hair": "partyhut" }, "Bremse wirkt nicht (%s)" % where)
+		await _after_brake()
+		_check(NetworkManager.get_player_cosmetics(ME) == { "beard": "schnurrbart" },
+				"Letzter Wunsch kurz nach dem ersten ging verloren (%s): %s" % [where, NetworkManager.get_player_cosmetics(ME)])
+	# Der dritte Wunsch kommt nach der Pause, aber noch vor dem Nachholen des zweiten: Der ältere darf ihn nicht ersetzen
+	_first_wish()
+	NetworkManager._server_set_cosmetics(ME, { "face": "sonnenbrille" })
+	NetworkManager._cosmetic_times[ME] -= NetworkManager.COSMETIC_PAUSE
+	NetworkManager._server_set_cosmetics(ME, { "beard": "schnurrbart" })
+	_check(NetworkManager.get_player_cosmetics(ME) == { "beard": "schnurrbart" }, "Dritter Wunsch nach der Pause nicht angezogen")
+	await _after_brake()
+	_check(NetworkManager.get_player_cosmetics(ME) == { "beard": "schnurrbart" },
+			"Älterer Wunsch hat den letzten ersetzt: %s" % NetworkManager.get_player_cosmetics(ME))
+
+
+## Neuer Spieler zieht den Partyhut an; die Bremse zählt ab jetzt.
+func _first_wish() -> void:
 	NetworkManager.players.clear()
 	NetworkManager.players[ME] = _player("Anna", 0, 0)
 	PlayerProfiles._account_info.erase(ME)
-	NetworkManager.get("_cosmetic_times").clear()
+	NetworkManager._cosmetic_times.clear()
+	NetworkManager._cosmetic_pending.clear()
 	NetworkManager._server_set_cosmetics(ME, { "hair": "partyhut" })
 	_check(NetworkManager.get_player_cosmetics(ME) == { "hair": "partyhut" }, "Erster Wunsch nicht angezogen")
-	NetworkManager._server_set_cosmetics(ME, { "face": "sonnenbrille" })
-	NetworkManager._server_set_cosmetics(ME, { "beard": "schnurrbart" })
-	_check(NetworkManager.get_player_cosmetics(ME) == { "hair": "partyhut" }, "Bremse wirkt nicht")
-	await get_tree().create_timer(NetworkManager.COSMETIC_PAUSE / 1000.0 + 0.1).timeout
-	_check(NetworkManager.get_player_cosmetics(ME) == { "beard": "schnurrbart" },
-			"Letzter Wunsch kurz nach dem ersten ging verloren: %s" % NetworkManager.get_player_cosmetics(ME))
+	NetworkManager._cosmetic_times[ME] = Time.get_ticks_msec() # das Anziehen selbst kann unter Last dauern
+
+
+## Wartet, bis alles Nachgeholte angekommen sein muss: zwei Pausen auf der Wanduhr (dieselbe Uhr wie die Bremse), und
+## danach noch ein paar Bilder, weil Timer nur einmal je Bild ablaufen.
+func _after_brake() -> void:
+	var until := Time.get_ticks_msec() + 2 * NetworkManager.COSMETIC_PAUSE + 50
+	while Time.get_ticks_msec() < until:
+		await _frames(1)
+	await _frames(5)
