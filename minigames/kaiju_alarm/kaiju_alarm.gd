@@ -24,6 +24,7 @@ const Finale := preload("res://minigames/shared/finale.gd")
 const Melder := preload("res://minigames/kaiju_alarm/kaiju_melder.gd")
 const Schluss := preload("res://minigames/kaiju_alarm/kaiju_schluss.gd")
 const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
+const Beam := preload("res://minigames/kaiju_alarm/kaiju_strahl.gd")
 const Look := preload("res://minigames/kaiju_alarm/kaiju_look.gd")
 const TankScene := preload("res://minigames/shared/tank/tank_vehicle.tscn")
 const TankVehicle := preload("res://minigames/shared/tank/tank_vehicle.gd")
@@ -40,6 +41,12 @@ const DOWN := Rules.Unit.DOWN
 const BUILDING_SYNC := 0.1
 ## Nach dem Einsteigen oder der Rückkehr so lange unverwundbar (die gemeldete Position hinkt nach)
 const PROTECT_TIME := 2.0
+## Bots der Armee vor dem Strahl: Anteil, der die Ankündigung bemerkt, Reaktionszeit von bis (s), so weit neben der
+## Bahn fühlen sie sich noch bedroht und so weit wollen sie zur Seite (m)
+const BOT_DODGE_CHANCE := 0.7
+const BOT_DODGE_REACTION := Vector2(0.12, 0.5)
+const BOT_DODGE_MARGIN := 1.0
+const BOT_DODGE_STEP := 9.0
 ## So lange nach dem Ein- oder Aussteigen geht der nächste Wechsel nicht (sonst wäre man dauernd geschützt)
 const SWITCH_LOCK := 1.5
 ## Kleine Nachsicht bei Abklingzeiten (Paketlaufzeit schwankt)
@@ -67,7 +74,7 @@ var forced_monster := -1
 ## Nur zum Testen: diese Saat für die Stadt (sonst die Rundensaat)
 var forced_seed := -1
 ## Nur für den Netztest: wie oft jedes Ereignis auf diesem Rechner angekommen ist
-var event_counts := { "schuss": 0, "treffer": 0, "angriff": 0, "haus": 0, "einheit": 0 }
+var event_counts := { "schuss": 0, "treffer": 0, "ladung": 0, "angriff": 0, "haus": 0, "einheit": 0 }
 
 # Alle Rechner: Stadt, Rollen, Einheiten, Fahrzeuge
 var _city: Array[Dictionary] = []
@@ -98,6 +105,8 @@ var _dirty := {}
 var _sync_timer := 0.0
 var _next_fire := {} # Spieler-ID -> _elapsed
 var _next_attack := [0.0, 0.0, 0.0]
+var _beam_cooldown := 0.0 # steht mit der Besetzung beim Start fest (überall gleich)
+var _beam_shot := {} # Strahl, der gerade lädt: { at (_elapsed), pos, yaw, pitch }, leer = keiner
 var _respawn_at := {}
 var _protect_until := {}
 var _switch_ready := {} # Spieler-ID -> _elapsed, ab wann er wieder ein- oder aussteigen darf
@@ -117,12 +126,14 @@ var _vehicle_nodes := {} # Spieler-ID -> Node3D an der Figur
 var _tracers: Array[MeshInstance3D] = []
 var _tracer_next := 0
 var _beam: MeshInstance3D
+var _beam_fx: Beam # Ankündigung: Laterne glüht, Linie, Streifen am Boden
 var _ring: MeshInstance3D
 var _dust: Array[CPUParticles3D] = []
 var _dust_next := 0
 var _camera: ThirdPersonCamera
 var _camera_mode := -2
 var _local_cd := [0.0, 0.0, 0.0] # Monster: Hieb, Strahl, Stampfen
+var _beam_root := 0.0 # eigenes Monster: so lange steht es beim Laden noch still
 var _local_fire_cd := 0.0
 var _flight: PlaneFlight # eigenes Flugzeug
 var _flight_time := 0.0
@@ -159,6 +170,8 @@ var _bot_fire_wait := 0.0
 var _bot_target := -1 # Monster: Haus, auf das es zuläuft
 var _bot_target_since := 0.0
 var _bot_break_until := 0.0
+var _bot_seen := {} # Monster: Spieler-ID -> [_elapsed, Position] beim letzten Blick, für den Vorhalt
+var _bot_dodge := {} # Armee: { from, until (_elapsed), goal } beim Ausweichen vor dem Strahl
 var _bot_wp := Vector3.ZERO
 var _bot_wp_goal := Vector3.INF
 var _bot_wp_time := 0.0
@@ -190,6 +203,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 			_damage[id] = 0.0
 	_monster_max = Rules.monster_hp(_army.size())
 	_monster_hp = _monster_max
+	_beam_cooldown = Rules.beam_cooldown(_army.size())
 	_time_total = Rules.time_limit(p_players.size())
 	_time_left = _time_total
 	for i in Rules.tank_count(_army.size()):
@@ -245,13 +259,13 @@ func start() -> void:
 		_help.mode_id = "kaiju_alarm_monster" # beide Rollen erklären sich beim ersten Mal je für sich
 		_help.intro("Du bist das MONSTER!", "Zerstöre %d %% der Stadt" % roundi(Rules.DESTROY_GOAL * 100.0),
 				NetworkManager.get_player_color(_monster),
-				["{primary}: Prankenhieb, {aim}: Laternenstrahl, {jump}: Stampfen", "Lauf mitten durch die Häuser, auch das macht sie kaputt",
+				["{primary}: Hieb, {aim}: Laternenstrahl (lädt kurz), {jump}: Stampfen", "Lauf mitten durch die Häuser, auch das macht sie kaputt",
 				"Die Armee schießt auf dich: Fällst du, hat sie gewonnen"])
 	elif is_participant():
 		_help.intro("Haltet das Monster auf!", "%s greift die Stadt an" % get_player_name(_monster),
 				NetworkManager.get_player_color(_monster),
 				["Folge den Pfeilen: {interact} steigt in Panzer, Flugzeug oder Mecha", "Schießen mit {primary}, Häuser halten Schüsse auf",
-				"Bleib auf Abstand: Wer erwischt wird, fehlt %d Sekunden" % roundi(Rules.RESPAWN_TIME)])
+				"Roter Streifen am Boden? Raus da, gleich trifft der Strahl!"])
 	_add_feed("%s ist das Monster!" % get_player_name(_monster))
 
 
@@ -300,6 +314,9 @@ func _process(delta: float) -> void:
 		_local_fire_cd = maxf(0.0, _local_fire_cd - delta)
 		for i in 3:
 			_local_cd[i] = maxf(0.0, _local_cd[i] - delta)
+		if _beam_root > 0.0:
+			_beam_root -= delta
+			_set_local_controls()
 	_update_local(delta)
 	_update_vehicle_looks(delta)
 	_update_boarding()
@@ -314,6 +331,8 @@ func _physics_process(delta: float) -> void:
 	_physics_local(delta)
 	if not (is_server() and _running and not _game_over):
 		return
+	if not _beam_shot.is_empty() and _elapsed >= float(_beam_shot["at"]):
+		_fire_beam()
 	_tick_trample(delta)
 	_tick_units(delta)
 	_sync_timer -= delta
@@ -337,7 +356,7 @@ func _server_attack(id: int, kind: int, yaw: float, pitch: float) -> void:
 	if not is_server() or not _running or _game_over or id != _monster or kind < 0 or kind > 2 \
 			or not is_finite(yaw) or not is_finite(pitch) or _elapsed + COOLDOWN_SLACK < _next_attack[kind]:
 		return
-	var cooldowns := [Rules.SWIPE_COOLDOWN, Rules.BEAM_COOLDOWN, Rules.STOMP_COOLDOWN]
+	var cooldowns := [Rules.SWIPE_COOLDOWN, _beam_cooldown, Rules.STOMP_COOLDOWN]
 	_next_attack[kind] = _elapsed + cooldowns[kind]
 	pitch = clampf(pitch, -0.8, 0.7)
 	var pos := _avatars.get_raw_position(id)
@@ -349,18 +368,11 @@ func _server_attack(id: int, kind: int, yaw: float, pitch: float) -> void:
 			for victim in _army.duplicate():
 				if _unit[victim] != JET and _unit[victim] != DOWN and Rules.in_swipe(pos, yaw, _unit_pos(victim)):
 					_hurt_unit(victim, Rules.SWIPE_UNIT)
-		Rules.Attack.BEAM:
-			var ends := _beam_ends(pos, yaw, pitch)
-			for i in _city.size():
-				if _srv_hp[i] > 0.0 and Rules.building_box(_city[i], 1.0).intersects_segment(ends[0], ends[1]) != null:
-					_damage_building(i, Rules.BEAM_BUILDING)
-			for victim in _army.duplicate():
-				if _unit[victim] == DOWN:
-					continue
-				var center := _unit_pos(victim) + Vector3(0, 6.0 if _unit[victim] == MECHA else 1.0, 0)
-				var reach := Rules.BEAM_RADIUS + (3.0 if _unit[victim] == MECHA else 0.0)
-				if Rules.point_segment_distance(center, ends[0], ends[1]) <= reach:
-					_hurt_unit(victim, Rules.BEAM_UNIT)
+		Rules.Attack.BEAM: # lädt erst: Stelle und Richtung stehen fest, getroffen wird in _fire_beam
+			_beam_shot = { "at": _elapsed + Rules.BEAM_CHARGE, "pos": pos, "yaw": yaw, "pitch": pitch }
+			rpc_clients(&"_rpc_beam_charge", pos, yaw, pitch)
+			_beam_charge(pos, yaw, pitch)
+			return
 		Rules.Attack.STOMP:
 			for i in _city.size():
 				var near := Rules.building_near_point(_city[i], pos)
@@ -374,6 +386,21 @@ func _server_attack(id: int, kind: int, yaw: float, pitch: float) -> void:
 					_hurt_unit(victim, Rules.STOMP_UNIT)
 	rpc_clients(&"_rpc_attack_fx", kind, pos, yaw, pitch)
 	_attack_fx(kind, pos, yaw, pitch)
+
+
+## Ladezeit um: Jetzt trifft der Strahl, wer noch in der angekündigten Bahn ist.
+func _fire_beam() -> void:
+	var shot := _beam_shot
+	_beam_shot = {}
+	var ends := _beam_ends(shot["pos"], shot["yaw"], shot["pitch"])
+	for i in _city.size():
+		if _srv_hp[i] > 0.0 and Rules.building_box(_city[i], 1.0).intersects_segment(ends[0], ends[1]) != null:
+			_damage_building(i, Rules.BEAM_BUILDING)
+	for victim in _army.duplicate():
+		if Rules.beam_hits(_unit[victim], _unit_pos(victim), ends[0], ends[1]):
+			_hurt_unit(victim, Rules.BEAM_UNIT)
+	rpc_clients(&"_rpc_attack_fx", Rules.Attack.BEAM, shot["pos"], shot["yaw"], shot["pitch"])
+	_attack_fx(Rules.Attack.BEAM, shot["pos"], shot["yaw"], shot["pitch"])
 
 
 ## Anfang und Ende des Laternenstrahls (endet am Boden).
@@ -776,6 +803,11 @@ func _rpc_buildings(data: PackedInt32Array) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_beam_charge(pos: Vector3, yaw: float, pitch: float) -> void:
+	_beam_charge(pos, yaw, pitch)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_attack_fx(kind: int, pos: Vector3, yaw: float, pitch: float) -> void:
 	_attack_fx(kind, pos, yaw, pitch)
 
@@ -858,6 +890,25 @@ func _shot(id: int, u: int, from: Vector3, to: Vector3, hit: bool, new_hp: float
 		_punch[id] = 0.45
 
 
+## Der Strahl lädt: überall dieselbe Ankündigung. Wer in der Bahn steht, wird gewarnt; Bots überlegen, ob sie ausweichen.
+func _beam_charge(pos: Vector3, yaw: float, pitch: float) -> void:
+	event_counts["ladung"] += 1
+	if NetworkManager.is_dedicated_server():
+		return
+	var ends := _beam_ends(pos, yaw, pitch)
+	_beam_fx.charge(pos, ends[0], ends[1], _avatars.get_avatar(_monster))
+	var own := _avatars.local_avatar
+	if own == null or _game_over:
+		return
+	if own.player_id == _monster:
+		_beam_root = Rules.BEAM_CHARGE # bis der Schuss da ist
+		_set_local_controls()
+	elif own.bot:
+		_bot_notice_beam(own, ends[0], ends[1])
+	elif Rules.beam_hits(_unit.get(own.player_id, DOWN), own.global_position, ends[0], ends[1]):
+		_show_message("Der Strahl zielt auf dich!\nWeg da!", Rules.BEAM_CHARGE + 0.2)
+
+
 func _attack_fx(kind: int, pos: Vector3, yaw: float, pitch: float) -> void:
 	event_counts["angriff"] += 1
 	if NetworkManager.is_dedicated_server():
@@ -870,6 +921,7 @@ func _attack_fx(kind: int, pos: Vector3, yaw: float, pitch: float) -> void:
 			Sfx.play_at("tung_schlag", pos + Vector3(0, 10, 0), 6.0, 90.0)
 		Rules.Attack.BEAM:
 			var ends := _beam_ends(pos, yaw, pitch)
+			_beam_fx.stop()
 			_show_beam(ends[0], ends[1])
 			Sfx.play_at("laser", ends[0], 8.0, 120.0)
 			Sfx.play_at("explosion", ends[1], 0.0, 60.0)
@@ -969,6 +1021,9 @@ func _game_over_fx(monster_won: bool) -> void:
 	_running = false
 	_game_over = true
 	_monster_won = monster_won
+	_beam_shot = {} # ein ladender Strahl verpufft
+	if _beam_fx:
+		_beam_fx.stop()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 	var winners: Array[int] = []
@@ -1056,6 +1111,8 @@ func _build_world() -> void:
 	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_beam.add_child(halo)
 	_fx.add_child(_beam)
+	_beam_fx = Beam.new()
+	_fx.add_child(_beam_fx)
 	_ring = MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.85
@@ -1367,9 +1424,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _try_attack(kind: int, yaw: float, pitch: float) -> void:
 	if _local_cd[kind] > 0.0 or not _running or _game_over:
 		return
-	_local_cd[kind] = [Rules.SWIPE_COOLDOWN, Rules.BEAM_COOLDOWN, Rules.STOMP_COOLDOWN][kind]
+	var loading := _beam_root > 0.0
+	if kind == Rules.Attack.BEAM: # beim Laden läuft das Monster nicht, hauen und stampfen kann es
+		_beam_root = Rules.BEAM_CHARGE
+		_set_local_controls()
+	_local_cd[kind] = [Rules.SWIPE_COOLDOWN, _beam_cooldown, Rules.STOMP_COOLDOWN][kind]
 	var own := _avatars.local_avatar
-	if own:
+	if own and not loading: # der Blick bleibt in der Richtung des Strahls
 		own.facing = yaw
 	rpc_server(&"_rpc_attack", kind, yaw, pitch)
 
@@ -1386,7 +1447,7 @@ func _set_local_controls() -> void:
 	var own := _avatars.local_avatar
 	if own == null:
 		return
-	own.controls_enabled = _running and not _game_over and _unit.get(own.player_id, FOOT) != DOWN
+	own.controls_enabled = _running and not _game_over and _unit.get(own.player_id, FOOT) != DOWN and _beam_root <= 0.0
 
 
 func _update_local(_delta: float) -> void:
@@ -1673,6 +1734,7 @@ func _bot_monster(own: PlayerAvatar, delta: float) -> void:
 		if shot != Vector2.INF:
 			_try_attack(Rules.Attack.BEAM, shot.x + randf_range(-1, 1) * BotLevel.aim_error(0.05), shot.y)
 			return
+	_bot_look()
 	if _bot_target >= 0 and _local_cd[Rules.Attack.SWIPE] <= 0.0:
 		var near := Rules.building_near_point(_city[_bot_target], pos)
 		if _flat_dist(near, pos) < Rules.SWIPE_RANGE - 1.0:
@@ -1701,7 +1763,14 @@ func _bot_beam_aim(pos: Vector3) -> Vector2:
 		var u: int = _unit.get(id, FOOT)
 		var avatar := _avatars.get_avatar(id)
 		if avatar and (u == JET or u == MECHA or u == TANK) and head.distance_to(avatar.global_position) < Rules.BEAM_RANGE - 5.0:
-			return Rules.aim_angles(head, avatar.global_position + Vector3(0, 6.0 if u == MECHA else 1.0, 0))
+			# Vorhalt: dorthin, wo das Ziel nach der Ladezeit ist
+			var speed := Vector3.ZERO
+			var seen: Array = _bot_seen.get(id, [])
+			if not seen.is_empty() and _elapsed - float(seen[0]) > 0.1 and _elapsed - float(seen[0]) < 1.5:
+				speed = ((avatar.global_position - (seen[1] as Vector3)) / (_elapsed - float(seen[0]))).limit_length(
+						Rules.PLANE_MAX_SPEED if u == JET else Rules.TANK_MAX_SPEED)
+			var at := avatar.global_position + speed * Rules.BEAM_CHARGE
+			return Rules.aim_angles(head, at + Vector3(0, 6.0 if u == MECHA else 1.0, 0))
 	var best := Vector2.INF
 	var best_count := 2
 	for k in 12:
@@ -1717,6 +1786,40 @@ func _bot_beam_aim(pos: Vector3) -> Vector2:
 	return best
 
 
+## Monster-Bot merkt sich, wo die Armee gerade ist (daraus schätzt er beim nächsten Blick ihr Tempo).
+func _bot_look() -> void:
+	for id in _army:
+		var avatar := _avatars.get_avatar(id)
+		if avatar:
+			_bot_seen[id] = [_elapsed, avatar.global_position]
+
+
+## Der Strahl lädt: Steht der Bot in der Bahn, bemerkt er es meistens (nicht immer) und läuft nach seiner
+## eigenen Reaktionszeit zur Seite, also nie alle zugleich. Der Mecha ist dafür zu träge.
+func _bot_notice_beam(own: PlayerAvatar, from: Vector3, to: Vector3) -> void:
+	_bot_dodge = {}
+	var u: int = _unit.get(own.player_id, FOOT)
+	var pos := own.global_position
+	if u == MECHA or not Rules.beam_hits(u, pos, from, to, BOT_DODGE_MARGIN) or not BotLevel.hits(BOT_DODGE_CHANCE):
+		return
+	var flat := Vector3(to.x - from.x, 0, to.z - from.z).normalized()
+	var side := flat.cross(Vector3.UP)
+	if side.dot(pos - from) < 0.0:
+		side = -side # auf der Seite hinaus, die näher ist
+	for way: Vector3 in [side, -side]:
+		var goal := pos + way * BOT_DODGE_STEP
+		var free: bool = u == JET or not Rules.inside_building(_city, _hp, pos + way * 4.0, 0.9)
+		if free and absf(goal.x) < Rules.WORLD_HALF and absf(goal.z) < Rules.WORLD_HALF:
+			_bot_dodge = { "from": _elapsed + BotLevel.reaction(randf_range(BOT_DODGE_REACTION.x, BOT_DODGE_REACTION.y)),
+					"until": _elapsed + Rules.BEAM_CHARGE + 0.1, "goal": goal }
+			return
+
+
+## Weicht der Bot gerade aus?
+func _bot_dodging() -> bool:
+	return not _bot_dodge.is_empty() and _elapsed >= float(_bot_dodge["from"]) and _elapsed < float(_bot_dodge["until"])
+
+
 ## Armee-Bot: Mecha starten, in Panzer oder Jet steigen, sonst mit Abstand und freier Sicht schießen.
 func _bot_army(own: PlayerAvatar, delta: float) -> void:
 	var id := own.player_id
@@ -1728,7 +1831,10 @@ func _bot_army(own: PlayerAvatar, delta: float) -> void:
 	var pos := own.global_position
 	var mpos := monster.global_position
 	_bot_think -= delta
-	if _bot_think <= 0.0:
+	if _bot_dodging():
+		_bot_goal = _bot_dodge["goal"]
+		_bot_think = 0.0 # danach gleich neu überlegen
+	elif _bot_think <= 0.0:
 		_bot_think = 0.4
 		_bot_plan(own, u, pos, mpos)
 
@@ -1848,6 +1954,8 @@ func _bot_plane_aim(pos: Vector3) -> Vector3:
 	if _elapsed < _bot_break_until:
 		var away := Vector3(-flat.x, 0, -flat.y).normalized()
 		goal = Vector3(pos.x, Rules.JET_Y + 6.0, pos.z) + away.rotated(Vector3.UP, 0.6) * 60.0
+	if _bot_dodging():
+		goal = _bot_dodge["goal"]
 	var aim := goal - pos
 	if pos.y < Rules.JET_Y - 6.0:
 		aim.y = maxf(aim.y, Vector2(aim.x, aim.z).length() * 0.5)
@@ -1899,7 +2007,7 @@ func _update_hud(delta: float) -> void:
 	var id := own.player_id
 	if id == _monster:
 		_perk_label.text = Keybinds.fill("{primary}: Prankenhieb %s   ·   {aim}: Laternenstrahl %s   ·   {jump}: Stampfen %s") % [
-				_cd_text(_local_cd[0]), _cd_text(_local_cd[1]), _cd_text(_local_cd[2])]
+				_cd_text(_local_cd[0]), "lädt" if _beam_root > 0.0 else _cd_text(_local_cd[1]), _cd_text(_local_cd[2])]
 		_hint_label.text = "Lauf durch die Häuser und hau sie um! Die Armee will dich aufhalten." if _elapsed < 12.0 else ""
 		return
 	var u: int = _unit.get(id, FOOT)

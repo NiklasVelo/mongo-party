@@ -5,6 +5,9 @@ extends RefCounted
 ##   treffer    eigener Schuss sitzt               schaden    vom Monster erwischt, im Panzer
 ##   beschuss   das Monster wird beschossen        alarm      40 % der Stadt sind weg
 ##   dampf      Monster fast am Ende, 9 s Rest     faellt, bruellt, zeit   die drei Schlussbilder
+##   ladung     der Strahl lädt und zielt auf einen selbst (man ist das Monster: auf den ersten Soldaten);
+##              Zeiten bis 0.7 zeigen die Ladung, danach den Schuss
+##   ladung_luft  dasselbe, aber auf ein Flugzeug
 ##   weg        das Monster verlässt das Spiel     start      der Anfang der Runde
 
 const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
@@ -36,9 +39,17 @@ static func lage(game: Minigame, name: String) -> void:
 			game._set_unit_all(army[0], Rules.Unit.TANK, 80.0, true, Vector3(-12, 0, 14))
 			await _wait(game, 2.6)
 			game._server_attack(monster, Rules.Attack.BEAM, PI, -0.5)
+			await _wait(game, Rules.BEAM_CHARGE + 0.05)
 			if game._unit_hp[army[0]] >= 80.0:
 				game._protect_until.clear()
 				game._hurt_unit(army[0], 55.0)
+		"ladung", "ladung_luft":
+			var at := Vector3(-12, 1, 14)
+			if name == "ladung_luft":
+				game._set_unit_all(army[1], Rules.Unit.JET, 1.0, true, Vector3(-30, Rules.JET_Y, 20))
+				at = Vector3(-30, Rules.JET_Y + 1.0, 20)
+			var aim := Rules.aim_angles(game._unit_pos(monster) + Vector3(0, Rules.MONSTER_HEAD, 0), at)
+			game._server_attack(monster, Rules.Attack.BEAM, aim.x, aim.y)
 		"beschuss":
 			for id in army:
 				_hit(game, id)
