@@ -15,6 +15,9 @@ extends Node
 ##
 ## Wo der Sieger steht, findet es selbst (PlayerAvatar oder Character mit setup_for_player). Sonst figure_of auf
 ## jedem Rechner setzen: func(id: int) -> Node3D (null = keine Figur, dann bleibt die Kamera, wo sie ist).
+##
+## Mehrere Erste: Mitglieder eines Teams heißen „Sieger: Team Gold“, mehrere Teams oder Spieler „Gleichstand: A & B“.
+## Gewinnt eine Seite gemeinsam, ohne dass das Framework Teams kennt (alle gegen einen), vorher group_name setzen.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Fx := preload("res://minigames/shared/fx.gd")
@@ -30,6 +33,9 @@ const PHASE_CHECK := 0.6 # kürzer lohnt sich kein Bild
 var figure_of := Callable()
 ## Eigene Kamerafahrt des Minispiels behalten (nur Name, Konfetti und Ton).
 var move_camera := true
+## Name der Seite, die nur gemeinsam gewinnen kann („Die Armee“), auf jedem Rechner setzen. Mehrere Sieger ohne Team
+## heißen dann so, mit „Gemeinsamer Sieg“ statt „Gleichstand“. Leer = Gleichstand. Ein einzelner Sieger behält seinen Namen.
+var group_name := ""
 ## Andere Anzeigen des Minispiels ausblenden, solange die Kamera beim Sieger ist.
 var hide_hud := true
 
@@ -115,12 +121,17 @@ func _show(winners: Array, text: String) -> void:
 	if NetworkManager.is_dedicated_server():
 		return
 	_figures = winners.map(_find_figure).filter(func(node: Variant) -> bool: return node != null)
-	var team := _game.get_team_of(winners[0]) if _game.is_team_mode() else -1
+	var tied := _winner_teams(winners)
+	var team := tied[0] if tied.size() == 1 else -1
 	var color := Teams.team_color(team) if team >= 0 else NetworkManager.get_player_color(winners[0])
 	_colors = [color, color.lightened(0.45), PartyTheme.GOLD, Color.WHITE]
+	if tied.size() > 1: # Konfetti in den Farben aller Ersten
+		_colors = tied.map(func(index: int) -> Color: return Teams.team_color(index)) + [PartyTheme.GOLD, Color.WHITE]
 	_banner = Banner.new()
-	_banner.big = _winner_text(winners, team)
-	_banner.small = "Sieger" if winners.size() == 1 else ("Sieger" if team >= 0 else "Gleichstand")
+	_banner.big = _winner_text(winners, tied)
+	_banner.small = "Sieger" if winners.size() == 1 or team >= 0 else "Gleichstand"
+	if _is_group_win(winners, tied):
+		_banner.small = "Gemeinsamer Sieg"
 	_banner.note = text
 	_banner.color = color.lightened(0.2) if winners.size() == 1 or team >= 0 else PartyTheme.GOLD
 	var layer := CanvasLayer.new()
@@ -136,12 +147,33 @@ func _show(winners: Array, text: String) -> void:
 	Sfx.play("jubel", -5.0, 0.03, self)
 
 
-func _winner_text(winners: Array, team: int) -> String:
-	if team >= 0:
-		return Teams.team_name(team)
+## Teams der Sieger in fester Reihenfolge, jedes einmal. Leer ohne Teams.
+func _winner_teams(winners: Array) -> Array[int]:
+	var result: Array[int] = []
+	if _game.is_team_mode():
+		for id: int in winners:
+			var team := _game.get_team_of(id)
+			if team >= 0 and not result.has(team):
+				result.append(team)
+	result.sort()
+	return result
+
+
+func _is_group_win(winners: Array, tied: Array[int]) -> bool:
+	return group_name != "" and winners.size() > 1 and tied.is_empty()
+
+
+func _winner_text(winners: Array, tied: Array[int]) -> String:
+	if not tied.is_empty():
+		return _joined(tied.map(func(team: int) -> String: return Teams.team_name(team)))
+	if _is_group_win(winners, tied):
+		return group_name
 	if winners.size() > 3:
 		return "%d Sieger" % winners.size()
-	var names := winners.map(func(id: int) -> String: return _game.get_player_name(id))
+	return _joined(winners.map(func(id: int) -> String: return _game.get_player_name(id)))
+
+
+static func _joined(names: Array) -> String:
 	return names[0] if names.size() == 1 else "%s & %s" % [", ".join(names.slice(0, -1)), names[-1]]
 
 

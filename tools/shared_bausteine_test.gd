@@ -11,6 +11,7 @@ const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const Crowd := preload("res://minigames/shared/crowd.gd")
 const ShowStage := preload("res://minigames/shared/show_stage.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
+const Teams := preload("res://core/teams.gd")
 const Fx := preload("res://minigames/shared/fx.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const SCREEN := Vector2(1280, 720)
@@ -416,6 +417,30 @@ func _test_finale() -> void:
 	finale = Finale.make(_new_game(4, 2))
 	finale.play([[2, 4], [1, 3]])
 	_check(finale._banner.big == "Team Türkis" and finale._banner.small == "Sieger", "Team falsch benannt")
+	# Mehr als drei ohne Team: nur die Zahl
+	finale = Finale.make(_new_game(4))
+	finale.play([[1, 2, 3, 4]])
+	_check(finale._banner.big == "4 Sieger" and finale._banner.small == "Gleichstand", "vier Sieger falsch benannt: %s" % finale._banner.big)
+	# Gleichstand von Teams: alle, die vorn sind, in fester Reihenfolge, und nur die
+	finale = Finale.make(_new_game(4, 2))
+	finale.play([[2, 1, 4, 3]])
+	_check(finale._banner.big == "Team Gold & Team Türkis" and finale._banner.small == "Gleichstand", "zwei Teams: %s" % finale._banner.big)
+	_check(finale._banner.color == PartyTheme.GOLD, "Gleichstand in der Farbe eines Teams")
+	_check(finale._colors.has(Teams.team_color(0)) and finale._colors.has(Teams.team_color(1)), "Konfetti nicht in beiden Farben")
+	finale = Finale.make(_new_game(8, 4))
+	finale.play([[4, 8, 1, 5, 2, 6], [3, 7]])
+	_check(finale._banner.big == "Team Gold, Team Türkis & Team Limette", "drei von vier Teams: %s" % finale._banner.big)
+	await _frames(2)
+	# Gemeinsamer Sieg ohne Teams: nur mit group_name und nur bei mehreren Siegern
+	finale = Finale.make(_new_game(4))
+	finale.group_name = "Die Armee"
+	finale.play([[1, 2, 4], [3]])
+	_check(finale._banner.big == "Die Armee" and finale._banner.small == "Gemeinsamer Sieg", "gemeinsamer Sieg: %s / %s" % [
+			finale._banner.small, finale._banner.big])
+	finale = Finale.make(_new_game(4))
+	finale.group_name = "Die Armee"
+	finale.play([[3], [1, 2, 4]])
+	_check(finale._banner.big == _game.get_player_name(3) and finale._banner.small == "Sieger", "einzelner Sieger mit group_name falsch")
 
 
 func _test_finale_camera() -> void:

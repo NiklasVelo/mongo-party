@@ -12,6 +12,7 @@ const CookFx := preload("res://minigames/mongo_kueche/kueche_fx.gd")
 const Toene := preload("res://minigames/mongo_kueche/kueche_toene.gd")
 const Klang := preload("res://minigames/uboot_sonar/sonar_sounds.gd")
 const R := preload("res://minigames/mongo_kueche/kueche_rules.gd")
+const Teams := preload("res://core/teams.gd")
 const STEP := 1.0 / 60.0
 
 var _failed := 0
@@ -400,14 +401,21 @@ func _test_finale(count: int, team_count: int, scores: Array, winner: String, sa
 	await _stop(game)
 
 
-## Gleichstand zweier Teams: „Feierabend!“ nennt beide, die Tafel kommt genauso später.
+## Gleichstand zweier Teams: Das Schlussbild nennt beide, jedes jubelt in seiner Küche, die Tafel kommt genauso später.
 func _test_tie() -> void:
 	var game := _start(4, 2)
 	game.raw_scores.assign([50, 50])
 	game._end_game()
-	_check(game._podium.is_empty() and not game._finale.is_shown() and game.is_ending() and _results.is_empty(), "Gleichstand: eigenes Bild, Tafel wartet")
-	_check(game._center_label.text.begins_with("Feierabend!") and game._center_label.text.contains("&"),
-			"beide Teams genannt („%s“)" % game._center_label.text)
+	_check(game._finale.is_running() and game._finale.is_shown() and _results.is_empty(), "Gleichstand: Schlussbild läuft, Tafel wartet")
+	var banner: Control = game._finale._banner
+	_check(banner.big == "%s & %s" % [Teams.team_name(0), Teams.team_name(1)] and banner.small == "Gleichstand",
+			"beide Teams genannt („%s: %s“)" % [banner.small, banner.big])
+	_check(banner.note == "Feierabend! 50 Punkte", "Punkte beim Gleichstand („%s“)" % banner.note)
+	_check(not game._hand_label.visible and not game._hint_label.visible, "Tastenhinweise liegen unter dem Namensband")
+	_check(game._podium.is_empty() and game._finale._camera == null, "Gleichstand: Kamera bleibt bei der eigenen Küche")
+	for avatar: PlayerAvatar in game._avatars.avatars.values():
+		_check(avatar.forced_anim == "cheer" and not avatar.hide_model, "Gleichstand: alle jubeln")
+	_advance_finale(game, 4.5)
 	game.force_finish()
 	_check(_results.size() == 1 and _results[0].size() == 1 and _results[0][0].size() == 4, "Gleichstand: alle vorn %s" % [_results])
 	await _stop(game)
