@@ -72,6 +72,11 @@ stehen. Bei Teams erscheinen danach die Namen nacheinander in den Team-Spalten.
 Die Teams heißen „Team Gold“, „Team Türkis“, „Team Violett“ und „Team Limette“
 (`core/teams.gd`). Im Spiel tragen die Figuren ein Stirnband in Teamfarbe, und ihr Name
 ist in der Teamfarbe eingefärbt.
+**Die letzte Runde ist immer solo**, auch in kurzen Partien ohne Finale-Ansage: So kann jeder für sich noch aufholen.
+Zur Wahl und zur Abstimmung stehen dann nur Minispiele mit `supports_solo`, und die Auslosung Solo/Team entfällt. Sind
+für die Spielerzahl nur reine Team-Minispiele eingeschaltet, geht es normal im Team weiter (`GameManager._wants_solo`).
+Zum Testen: `--mode team` und `--minigame ID` haben Vorrang. Prüfen: `tools/letzte_runde_test.tscn`.
+
 Die Zeiten stehen in `PHASE_DURATIONS` in `core/game_manager.gd`.
 
 **Punkte** vergibt das Framework zentral (`PLACE_POINTS` in `core/game_manager.gd`):
@@ -107,9 +112,11 @@ Test für alle, die es nutzen: `godot --headless --path . res://tools/siegerbild
 
 - **Finale:** Ab 3 Runden ist die letzte das Finale: eigene Ansage (`ui/finale_splash.gd`, Phase `FINALE`, 5,5 s) und
   doppelte Punkte (`FINALE_FACTOR`). Battle Pass und Erfolge bekommen die einfachen Punkte (`base` im Rundenergebnis).
+  Gespielt wird immer solo (siehe „Solo oder Team“), die Ansage sagt „Jeder gegen jeden!“.
 - **Abstimmung:** Vor jeder Runde mit 50 % Chance (`VOTE_CHANCE`) stehen drei zufällige Minispiele zur Wahl (Phase
   `VOTE`, `ui/vote_screen.gd`), nach denselben Regeln wie die Zufallswahl. 10 s Zeit, umentscheiden geht; haben alle
-  gewählt, wird sofort ausgelost. Passen keine drei Minispiele zur Spielerzahl, gibt es keine Abstimmung. Zum Testen:
+  gewählt, wird sofort ausgelost. Passen keine drei Minispiele zur Spielerzahl (vor der letzten Runde: keine drei
+  solo spielbaren), gibt es keine Abstimmung. Zum Testen:
   `--vote an` / `--vote aus`.
 - **Auslosung der Abstimmung** (`core/vote_draw.gd`): Jede Stimme ist ein Los, auch die der Bots. Bei 2:1 gewinnt das eine
   Minispiel also mit 2/3, das andere mit 1/3; ohne Stimme gewinnt keines, und hat niemand gewählt, haben alle die gleiche
