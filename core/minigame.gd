@@ -7,6 +7,7 @@ extends Node3D
 ##   2. setup(players, teams)  – während des Intro-Screens: Level und Figuren aufbauen.
 ##   3. start()                – nach dem Countdown 3-2-1: das Spiel läuft.
 ##   4. Der Server ruft finish(ranking) auf -> Signal finished -> Framework vergibt Punkte.
+##      Hat das Minispiel ein eigenes Siegerbild, stattdessen finish_after(ranking).
 ##   5. Nach dem Ergebnis-Screen wird die Szene wieder entfernt.
 ##
 ## Die Punktevergabe macht das Framework. Das Minispiel liefert nur die Rangliste:
@@ -34,6 +35,11 @@ var mutation := ""
 var player_names: Dictionary = {}
 
 var _finished := false
+## Nur Server: Das Spiel ist entschieden, das Siegerbild steht noch (finish_after).
+var _end_fixed := false
+var _end_ranking: Array = []
+## Wer beim Spielende noch da war: Peer-ID -> Kontonummer. Geht er während des Siegerbilds, zählt er trotzdem.
+var _end_present: Dictionary = {}
 ## Nur Server: in dieser Runde gemeldete Werte, [{ "ids", "name", "value" }]
 var _record_entries: Array = []
 var _board_entries: Array = [] # ebenso, für die Bestenliste
@@ -65,6 +71,7 @@ func on_player_left(_id: int) -> void:
 
 
 ## Nur Server: Zeitlimit des Frameworks (info.max_duration) ist abgelaufen.
+## Muss sofort ein Ergebnis liefern. Wer am Spielende finish_after() nutzt, ruft hier danach finish_now().
 ## Standard: alle Teilnehmer teilen sich den ersten Platz.
 func force_finish() -> void:
 	finish([players.duplicate()])
@@ -79,11 +86,63 @@ func record_variant() -> String:
 # --- Hilfsfunktionen -----------------------------------------------------------
 
 ## Nur Server: Minispiel beenden und Rangliste übergeben (mehrfacher Aufruf wird ignoriert).
+## Steht schon eine Rangliste aus finish_after() fest, gilt die.
 func finish(ranking: Array) -> void:
 	if _finished or not is_server():
 		return
 	_finished = true
-	finished.emit(ranking)
+	finished.emit(_end_ranking if _end_fixed else ranking)
+
+
+## So lange bleibt das eigene Siegerbild des Minispiels stehen, bevor die Ergebnistafel kommt.
+const WINNER_TIME := 3.0
+
+
+## Nur Server: wie finish(), aber die Ergebnistafel kommt erst nach seconds, damit man das Siegerbild
+## des Minispiels sieht. Die Rangliste steht ab jetzt fest: Weitere Aufrufe zählen nicht, und wer jetzt noch
+## geht, behält Platz und Rekord. Reicht die Zeit bis max_duration nicht, wird die Wartezeit kürzer.
+func finish_after(ranking: Array, seconds := WINNER_TIME) -> void:
+	if _finished or _end_fixed or not is_server():
+		return
+	_end_fixed = true
+	_end_ranking = ranking.duplicate(true)
+	for id in players:
+		if NetworkManager.players.has(id):
+			_end_present[id] = NetworkManager.get_account(id)
+	if GameManager.minigame == self and GameManager.phase == GameManager.Phase.PLAYING:
+		seconds = minf(seconds, GameManager.get_phase_time_left() - 0.2)
+	if seconds <= 0.0:
+		finish_now()
+		return
+	var timer := Timer.new() # als Kind: Verschwindet das Minispiel vorher, passiert nichts mehr
+	timer.one_shot = true
+	timer.wait_time = seconds
+	timer.timeout.connect(finish_now)
+	add_child(timer)
+	timer.start()
+
+
+## Nur Server: Läuft gerade die Wartezeit von finish_after(), endet sie sofort. true, wenn es so war.
+func finish_now() -> bool:
+	if not is_ending():
+		return false
+	finish(_end_ranking)
+	return true
+
+
+## Nur Server: Steht das Ergebnis schon fest, während noch das Siegerbild zu sehen ist?
+func is_ending() -> bool:
+	return _end_fixed and not _finished
+
+
+## Nur Server: Wird der Spieler gewertet? Er muss noch da sein oder es beim Spielende gewesen sein.
+func still_counts(id: int) -> bool:
+	return NetworkManager.players.has(id) or _end_present.has(id)
+
+
+## Nur Server: Kontonummer eines Spielers, auch wenn er während des Siegerbilds gegangen ist ("" = Gast).
+func get_account_of(id: int) -> String:
+	return NetworkManager.get_account(id) if NetworkManager.players.has(id) else String(_end_present.get(id, ""))
 
 
 func is_finished() -> bool:
@@ -104,7 +163,7 @@ func is_server() -> bool:
 ## regulär endet und alle aus ids dann noch da sind. Darf nie direkt einen Wert aus einem
 ## Client-RPC bekommen.
 func report_record(ids: Array, value: float) -> void:
-	if not is_server() or _finished or ids.is_empty() or info == null \
+	if not is_server() or _finished or _end_fixed or ids.is_empty() or info == null \
 			or info.record == MinigameInfo.Record.NONE:
 		return
 	if not ids.all(is_participant):
@@ -139,7 +198,7 @@ func get_board_entries() -> Array:
 
 func _still_connected(entries: Array) -> Array:
 	return entries.filter(func(entry: Dictionary) -> bool:
-		return entry["ids"].all(func(id: int) -> bool: return NetworkManager.players.has(id)))
+		return entry["ids"].all(still_counts))
 
 
 ## Nur Server: Sind noch alle Teilnehmer da? (sonst ist ein Punkterekord nicht vergleichbar)

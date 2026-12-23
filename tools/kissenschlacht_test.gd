@@ -405,7 +405,7 @@ func _test_round() -> void:
 	game._round = game._durchgaenge
 	game._end_round()
 	game._finish_game()
-	_check(game.is_finished() and game._state == Game.State.DONE, "Spiel endet nicht")
+	_check(game.is_ending() and game._state == Game.State.DONE, "Spiel endet nicht")
 	game.free()
 	# Zwölf Spieler: Plätze weit genug auseinander, nicht in Hindernissen
 	game = _start(PLAYERS)

@@ -194,7 +194,7 @@ func _process(delta: float) -> void:
 	if not NetworkManager.is_server() or phase == Phase.LOBBY:
 		return
 	_phase_time_left -= delta
-	if _alone_left > 0.0 and phase == Phase.PLAYING:
+	if _alone_left > 0.0 and phase == Phase.PLAYING and not (minigame and minigame.is_ending()):
 		_alone_left -= delta
 		if _alone_left <= 0.0:
 			NetworkManager.log_info("Nur noch eine Partei da – Minispiel wird beendet")
@@ -215,7 +215,10 @@ func _process(delta: float) -> void:
 
 
 ## Minispiel von außen beenden; fallback: Rangliste, falls es selbst keine mehr liefert.
+## Ist es schon entschieden und zeigt nur noch sein Siegerbild, zählt das Ergebnis ganz normal.
 func _abort_round(fallback: Array) -> void:
+	if minigame and minigame.finish_now():
+		return
 	_round_aborted = true
 	if minigame:
 		minigame.force_finish()
@@ -960,7 +963,7 @@ static func points_for_place(place: int, player_count: int) -> int:
 
 ## Verteilt Punkte nach Platzierung. Gleicher Platz = gleiche Punkte,
 ## der nächste Platz folgt direkt (1., 2., 2., 3.).
-## Wer während der Runde die Verbindung verloren hat, wird nicht gewertet;
+## Wer während der Runde die Verbindung verloren hat, wird nicht gewertet (außer erst beim Siegerbild);
 ## die anderen rücken auf. Im Finale zählt alles FINALE_FACTOR-fach; "base" sind die einfachen Punkte
 ## (für Battle Pass und Erfolge, dort gibt es keinen Bonus).
 func _score_round(ranking: Array) -> Array:
@@ -968,7 +971,7 @@ func _score_round(ranking: Array) -> Array:
 	var cleaned: Array = []
 	for group in ranking:
 		var still_here: Array = group.filter(func(id: int) -> bool:
-			return NetworkManager.players.has(id) and _round_names.has(id))
+			return _round_names.has(id) and (minigame.still_counts(id) if minigame else NetworkManager.players.has(id)))
 		if not still_here.is_empty():
 			cleaned.append(still_here)
 
@@ -1076,7 +1079,7 @@ func _report_records() -> void:
 
 
 func _record_player(id: int) -> Dictionary:
-	return { "account_number": NetworkManager.get_account(id), "name": NetworkManager.get_player_name(id) }
+	return { "account_number": minigame.get_account_of(id), "name": minigame.get_player_name(id) }
 
 
 ## Rekorde zählen nur auf offiziellen Servern; andere zeigen sie nur an.
@@ -1178,6 +1181,8 @@ func _on_player_left(id: int, _info: Dictionary) -> void:
 		return
 	_viewers.erase(id)
 	if NetworkManager.players.is_empty():
+		if minigame and phase == Phase.PLAYING:
+			minigame.finish_now() # Ergebnis stand schon fest: Punkte und Rekorde noch melden
 		NetworkManager.log_info("Alle Spieler sind weg")
 		_server_return_to_lobby()
 		return

@@ -14,4 +14,4 @@ supports_teams = true
 team_size = 2
 min_players = 4
 max_players = 12
-max_duration = 300.0
+max_duration = 345.0

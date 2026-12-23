@@ -19,7 +19,7 @@ const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const WORDS_PATH := "res://assets/woerter/kritzel_raten.txt"
 
-const TURN_TIME := 80.0
+const TURN_TIME := 60.0
 const BETWEEN := 5.0
 const MAX_TURNS := 5
 const CANVAS := Vector2i(800, 600)
@@ -91,6 +91,7 @@ var _scenery: Scenery
 var _status_label: Label
 var _clock: HudKit.Clock
 var _center_label: Label
+var _center_tween: Tween
 var _chat: RichTextLabel
 ## Wann der eigene letzte Tipp rausging (ms)
 var _last_guess_ms := -10000
@@ -129,6 +130,8 @@ func start() -> void:
 func on_player_left(id: int) -> void:
 	rpc_clients(&"_rpc_player_left", id)
 	_on_player_left(id)
+	if _phase == Phase.DONE:
+		return
 	# Die Zeichner rücken auf, ohne dass einer übersprungen wird
 	var index := _drawers.find(id)
 	if index >= 0:
@@ -137,13 +140,14 @@ func on_player_left(id: int) -> void:
 		if index < _turn:
 			_turn -= 1
 	if is_last_party():
-		force_finish() # niemand mehr da, der raten oder gewinnen könnte
+		_finish_game() # niemand mehr da, der raten oder gewinnen könnte
 	elif id == _drawer and _phase == Phase.DRAW:
 		_end_turn(-1)
 
 
 func force_finish() -> void:
 	_finish_game()
+	finish_now()
 
 
 func _load_words() -> void:
@@ -157,7 +161,7 @@ func _load_words() -> void:
 			_words.append(word)
 
 
-## Zeichner auslosen: solo bis zu 3 verschiedene Spieler, im Team je Team höchstens einer.
+## Zeichner auslosen: solo bis zu MAX_TURNS verschiedene Spieler, im Team je Team höchstens einer.
 func _pick_drawers() -> void:
 	var pool: Array[int] = []
 	if is_team_mode():
@@ -264,8 +268,15 @@ func _rpc_guess(text: String) -> void:
 	if _phase == Phase.DRAW and id != _drawer and _normalize(text) == _normalize(_word):
 		_end_turn(id)
 		return
-	# Falsch geraten (oder Zeichner/Pause): für alle im Chat. Das richtige Wort nie zeigen.
+	# Falsch geraten (oder Zeichner/Pause): für alle im Chat. Das richtige Wort nie zeigen, auch nicht als
+	# Teil eines längeren: Das erfährt nur, wer es getippt hat.
 	if _phase == Phase.DRAW and _normalize(text).contains(_normalize(_word)):
+		if id == _drawer:
+			return
+		if id == local_id():
+			_on_close_guess(text)
+		elif NetworkManager.is_peer_connected(id):
+			_rpc_close_guess.rpc_id(id, text)
 		return
 	_on_chat(id, text)
 	rpc_clients(&"_rpc_chat", id, text)
@@ -288,7 +299,7 @@ func _finish_game() -> void:
 		return
 	_on_done()
 	rpc_clients(&"_rpc_done")
-	finish(make_ranking(_points))
+	finish_after(make_ranking(_points))
 
 
 ## Vergleich ohne Groß-/Kleinschreibung, Umlaute wie ae/oe/ue, ß wie ss.
@@ -473,6 +484,11 @@ func _rpc_chat(id: int, text: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_close_guess(text: String) -> void:
+	_on_close_guess(text)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_turn_end(word: String, winner: int, points: Dictionary) -> void:
 	_on_turn_end(word, winner, points)
 
@@ -517,6 +533,7 @@ func _on_turn(turn: int, total: int, drawer: int, mask: String) -> void:
 		_add_chat("[color=#ffd966]%s zeichnet jetzt.[/color]" % get_player_name(drawer))
 		_show_center("%s zeichnet!" % get_player_name(drawer) if drawer != local_id() else "Du zeichnest!", 2.0)
 		_update_word()
+		_update_scores() # Stift beim Zeichner
 
 
 func _on_secret(word: String) -> void:
@@ -530,8 +547,18 @@ func _on_mask(mask: String) -> void:
 
 
 func _on_chat(id: int, text: String) -> void:
-	# Eckige Klammern entschärfen, damit niemand BBCode einschleusen kann
-	_add_chat("[color=#%s]%s:[/color] %s" % [_name_color(id).to_html(false), get_player_name(id), text.replace("[", "(").replace("]", ")")])
+	_add_chat("[color=#%s]%s:[/color] %s" % [_name_color(id).to_html(false), get_player_name(id), _plain(text)])
+
+
+## Nur beim Rater: Sein Tipp enthält das Wort („Eiszapfen“ bei „Eis“).
+func _on_close_guess(text: String) -> void:
+	_add_chat("[color=#ffb347]„%s“: Knapp, das Wort steckt darin![/color]" % _plain(text))
+	Sfx.play("pieps", -12.0, 0.0, self)
+
+
+## Eckige Klammern entschärfen, damit niemand BBCode einschleusen kann.
+func _plain(text: String) -> String:
+	return text.replace("[", "(").replace("]", ")")
 
 
 func _on_turn_end(word: String, winner: int, points: Dictionary) -> void:
@@ -570,6 +597,22 @@ func _on_done() -> void:
 		_tools.visible = false
 		_input.editable = false
 		_input.release_focus()
+	# Siegerbild: Die Besten jubeln, ihr Name steht auf der Leinwand
+	var winners: Array = []
+	for place: Array in make_ranking(_points):
+		winners = place.filter(func(id: int) -> bool: return _characters.has(id))
+		if not winners.is_empty(): # Gegangene zählen nicht, die anderen rücken auf
+			break
+	for id: int in _characters:
+		(_characters[id] as Character).anim = "cheer" if winners.has(id) else "idle"
+	if _status_label and not winners.is_empty():
+		var names: Array = []
+		for id: int in winners:
+			var winner_name := Teams.team_name(get_team_of(id)) if is_team_mode() else get_player_name(id)
+			if not names.has(winner_name):
+				names.append(winner_name)
+		_update_scores()
+		_show_center("%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"], WINNER_TIME)
 
 
 func _on_player_left(id: int) -> void:
@@ -862,10 +905,12 @@ func _add_chat(bbcode: String) -> void:
 
 func _show_center(text: String, seconds: float) -> void:
 	_center_label.text = text
-	var tween := _center_label.create_tween()
+	if _center_tween:
+		_center_tween.kill() # sonst blendet die vorige Meldung diese hier aus
+	_center_tween = _center_label.create_tween()
 	_center_label.modulate.a = 1.0
-	tween.tween_interval(seconds)
-	tween.tween_property(_center_label, "modulate:a", 0.0, 0.4)
+	_center_tween.tween_interval(seconds)
+	_center_tween.tween_property(_center_label, "modulate:a", 0.0, 0.4)
 
 
 func _label(font_size: int, color: Color) -> Label:

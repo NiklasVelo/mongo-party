@@ -18,6 +18,11 @@ const BotLevel := preload("res://core/bot_level.gd")
 enum Stage { WAIT, ANSWER, VOTE, REVEAL, DONE }
 
 const ANSWER_TIME := 70.0
+## Danach wartet der Server noch so lange auf die letzten Entwürfe (Laufzeit im Netz).
+const DRAFT_GRACE := 0.5
+## Ab so viel Restzeit schickt jeder, was noch ohne Enter im Feld steht (alle DRAFT_INTERVAL s, wenn es neu ist).
+const DRAFT_FROM := 3.0
+const DRAFT_INTERVAL := 0.25
 const VOTE_TIME := 12.0
 const REVEAL_TIME := 5.0
 ## Kurze Pause, wenn alle fertig sind, bevor es weitergeht.
@@ -52,10 +57,12 @@ var _duel_index := -1
 var _can_vote := false
 ## Duelle dieser Runde mit einer eigenen Pointe (merkt sich jeder selbst beim Abschicken).
 var _authored_duels: Array = []
+var _draft_sent := "" # zuletzt geschickter Entwurf zum offenen Lückentext
+var _draft_wait := 0.0
 
 # Nur Server
 var _active: Array[int] = []
-var _duels: Array = [] # { "prompt", "a", "b", "answers": [String, String], "auto": [bool, bool], "votes": {id: Seite} }
+var _duels: Array = [] # { "prompt", "a", "b", "answers": [String, String], "drafts": [String, String], "auto": [bool, bool], "votes": {id: Seite} }
 var _used: Array = []
 var _timer := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -123,6 +130,11 @@ func _process(delta: float) -> void:
 		_time_left = maxf(0.0, _time_left - delta)
 		if (_stage == Stage.ANSWER and not _my_prompts.is_empty()) or (_stage == Stage.VOTE and _can_vote):
 			Sfx.countdown(before, _time_left, self)
+		if _stage == Stage.ANSWER and _time_left <= DRAFT_FROM:
+			_draft_wait -= delta
+			if _draft_wait <= 0.0 or (before > 0.0 and _time_left <= 0.0):
+				_draft_wait = DRAFT_INTERVAL
+				_send_draft()
 		_bot_tick(delta)
 	_hud.set_time(_time_left, _stage in [Stage.ANSWER, Stage.VOTE])
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING and _stage not in [Stage.WAIT, Stage.DONE]:
@@ -142,31 +154,29 @@ func _server_next() -> void:
 		Stage.REVEAL:
 			if _duel_index + 1 < _duels.size():
 				_start_vote(_duel_index + 1)
-			elif _round + 1 < _rounds:
+			elif _round + 1 < _rounds and _active.size() >= 3: # zu zweit könnte keiner mehr abstimmen
 				_begin_round(_round + 1)
 			else:
 				_server_end()
 
 
 func _begin_round(round_index: int) -> void:
-	var ids: Array[int] = []
-	ids.assign(players)
-	_duels = Rules.make_duels(ids, _rng, _used)
+	_duels = Rules.make_duels(_active, _rng, _used) # nur wer noch da ist
 	for duel: Dictionary in _duels:
 		duel["answers"] = ["", ""]
+		duel["drafts"] = ["", ""]
 		duel["auto"] = [false, false]
 		duel["votes"] = {}
-	_timer = ANSWER_TIME
+	_timer = ANSWER_TIME + DRAFT_GRACE
 	NetworkManager.log_info("Pointen-Battle: Runde %d von %d, %d Duelle" % [round_index + 1, _rounds, _duels.size()])
 	_on_round(round_index, ANSWER_TIME)
 	rpc_clients(&"_rpc_round", round_index, ANSWER_TIME)
-	for id in players:
+	for id in _active:
 		var mine: Array = []
 		for i in _duels.size():
 			if _duels[i]["a"] == id or _duels[i]["b"] == id:
 				mine.append([i, _duels[i]["prompt"]])
-		if _active.has(id):
-			_send_private(id, &"_rpc_prompts", round_index, mine)
+		_send_private(id, &"_rpc_prompts", round_index, mine)
 
 
 ## Client -> Server: Pointe zum Duell index.
@@ -177,20 +187,39 @@ func _rpc_answer(round_index: int, index: int, text: String) -> void:
 	_server_answer(get_sender_id(), round_index, index, text)
 
 
-func _server_answer(id: int, round_index: int, index: int, text: String) -> void:
+## Seite des Spielers im Duell index, wenn er dafür gerade schreiben darf, sonst -1.
+func _open_side(id: int, round_index: int, index: int) -> int:
 	if _stage != Stage.ANSWER or round_index != _round or index < 0 or index >= _duels.size() or not _active.has(id):
-		return
+		return -1
 	var duel: Dictionary = _duels[index]
 	var side := 0 if duel["a"] == id else (1 if duel["b"] == id else -1)
+	return side if side >= 0 and duel["answers"][side] == "" else -1
+
+
+func _server_answer(id: int, round_index: int, index: int, text: String) -> void:
+	var side := _open_side(id, round_index, index)
 	var clean := Rules.clean_answer(text, _short)
-	if side < 0 or duel["answers"][side] != "" or clean == "":
+	if side < 0 or clean == "":
 		return
-	duel["answers"][side] = clean
+	_duels[index]["answers"][side] = clean
 	var done := _done_count()
 	_on_progress(done, _active.size())
 	rpc_clients(&"_rpc_progress", done, _active.size())
 	if _all_answered():
 		_timer = minf(_timer, HURRY_TIME)
+
+
+## Client -> Server: Was kurz vor Zeitablauf noch ohne Enter im Feld steht. Zählt erst, wenn die Zeit um ist.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_draft(round_index: int, index: int, text: String) -> void:
+	if is_server():
+		_server_draft(get_sender_id(), round_index, index, text)
+
+
+func _server_draft(id: int, round_index: int, index: int, text: String) -> void:
+	var side := _open_side(id, round_index, index)
+	if side >= 0:
+		_duels[index]["drafts"][side] = Rules.clean_answer(text, _short)
 
 
 ## Wer schon alle eigenen Pointen abgegeben hat.
@@ -213,6 +242,8 @@ func _all_answered() -> bool:
 func _end_answering() -> void:
 	for duel: Dictionary in _duels:
 		for side in 2:
+			if duel["answers"][side] == "":
+				duel["answers"][side] = duel["drafts"][side]
 			if duel["answers"][side] == "":
 				duel["answers"][side] = Rules.FALLBACKS[_rng.randi_range(0, Rules.FALLBACKS.size() - 1)]
 				duel["auto"][side] = true
@@ -286,7 +317,7 @@ func _server_end() -> void:
 	NetworkManager.log_info("Pointen-Battle: Endstand " + ", ".join(text))
 	_on_done(_points)
 	rpc_clients(&"_rpc_done", _points)
-	finish(make_ranking(_points))
+	finish_after(make_ranking(_points))
 
 
 ## Server -> ein Spieler (im Host-Modus direkt).
@@ -313,6 +344,7 @@ func _on_round(round_index: int, time: float) -> void:
 	_my_prompts.clear()
 	_my_total = 0
 	_authored_duels.clear()
+	_draft_wait = 0.0
 	_home_all()
 	Sfx.play("frage", -8.0, 0.0, self)
 	_hud.set_header("Runde %d von %d · Pointen schreiben" % [round_index + 1, _rounds])
@@ -330,6 +362,7 @@ func _rpc_prompts(round_index: int, mine: Array) -> void:
 
 
 func _show_next_prompt() -> void:
+	_draft_sent = ""
 	if _my_prompts.is_empty():
 		_hud.show_message("Fertig! Warte auf die anderen …")
 		return
@@ -461,12 +494,28 @@ func _submit_answer(text: String) -> void:
 	if _stage != Stage.ANSWER or _my_prompts.is_empty() or not is_participant():
 		return
 	var index: int = _my_prompts.pop_front()[0]
-	_authored_duels.append(index)
+	if not _authored_duels.has(index):
+		_authored_duels.append(index)
 	Sfx.play("einloggen", -12.0, 0.0, self)
 	if CmdLine.has_flag("bot"):
 		NetworkManager.log_info("Pointen-Battle: Pointe abgeschickt: " + text)
 	rpc_server(&"_rpc_answer", _round, index, text)
 	_show_next_prompt()
+
+
+## Text ohne Enter als Entwurf melden, damit er bei Zeitablauf nicht verloren ist.
+func _send_draft() -> void:
+	if _my_prompts.is_empty() or not is_participant():
+		return
+	var text := Rules.clean_answer(_hud.draft(), _short)
+	if text == _draft_sent:
+		return
+	_draft_sent = text
+	var index: int = _my_prompts[0][0]
+	_authored_duels.erase(index)
+	if text != "":
+		_authored_duels.append(index)
+	rpc_server(&"_rpc_draft", _round, index, text)
 
 
 func _submit_vote(side: int) -> void:

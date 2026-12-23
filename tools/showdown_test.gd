@@ -212,6 +212,8 @@ func _test_on_foot() -> void:
 	_check(absf(game._characters[2].position.x) == 7.0, "Verlierer rutscht weg")
 	_check(_near(game._camera.global_position, Vector3(0, 7, 18)), "Tribünen-Kamera verstellt")
 	game._next_duel()
+	_check(game.is_ending() and ends.is_empty(), "Ergebnistafel kommt sofort")
+	game.finish_now()
 	_check(ends == [[[1], [2]]], "Wertung zu Fuß: %s" % [ends])
 	game.free()
 
@@ -302,13 +304,14 @@ func _test_tournament() -> void:
 	var ends: Array = []
 	game.finished.connect(func(ranking: Array) -> void: ends.append(ranking))
 	for round in 4:
-		if not ends.is_empty():
+		if game.is_ending():
 			break
 		await _frames(2)
 		_fight(game)
 		game._end_duel(game._duel[0], game._duel[1], "Test")
 		await _frames(2)
 		game._next_duel()
+	game.finish_now()
 	_check(ends.size() == 1 and ends[0].size() == 3, "Turnier endet nicht: %s" % [ends])
 	await _frames(3)
 	_check(game._ride == null and not game._horses.any(func(h: Node3D) -> bool: return h.visible), "Pferde bleiben stehen")

@@ -107,7 +107,10 @@ func is_sell_button() -> bool:
 	return _invested
 
 
-func set_time(seconds: float, open: bool) -> void:
+func set_time(seconds: float, open: bool, soon := false) -> void:
+	if soon:
+		_title.text = "MONGO-BÖRSE   –   öffnet gleich"
+		return
 	_title.text = "MONGO-BÖRSE   –   noch %d s" % ceili(seconds) if open else "MONGO-BÖRSE   –   Handelsschluss"
 
 

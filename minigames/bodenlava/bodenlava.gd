@@ -149,14 +149,16 @@ func start() -> void:
 
 
 func on_player_left(id: int) -> void:
-	if _alive.has(id):
+	if _alive.has(id) and not _game_over:
 		_eliminate([id])
+	_alive.erase(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_avatars.remove(id)
 
 
 func force_finish() -> void:
 	_end_game()
+	finish_now()
 
 
 ## Lavahöhe zur Spielzeit t: erst Pause, dann immer schneller steigend.
@@ -382,9 +384,9 @@ func _end_game() -> void:
 			for id: int in team:
 				best = maxf(best, score.get(id, 0.0))
 			team_scores.append(best)
-		finish(make_team_ranking(team_scores))
+		finish_after(make_team_ranking(team_scores))
 	else:
-		finish(make_ranking(score))
+		finish_after(make_ranking(score))
 
 
 # --- Ereignisse ------------------------------------------------------------------------
@@ -853,6 +855,7 @@ func _build_hud() -> void:
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-500, -130)
 	_center_label.custom_minimum_size = Vector2(1000, 0)
+	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # mehrere Sieger mit langen Namen
 	_hud.add_child(_center_label)
 	_hint_label = _label(20, Color(1, 1, 1, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)

@@ -105,6 +105,7 @@ func _test_alone() -> void:
 		_leave(game, 2)
 		game._timer = 0.0
 		game._process(0.01)
+		game.finish_now()
 		_check(_rankings.size() == 1, "%s: Der Letzte spielt nach der Pause allein weiter" % id)
 		await _stop(game)
 	for id: String in ["flieger", "scharfschuetzen"]:
@@ -303,6 +304,7 @@ func _test_stichfest_alone() -> void:
 	_leave(game, 2)
 	_check(_rankings.is_empty(), "Stichfest endet zu zweit")
 	_leave(game, 3)
+	game.finish_now()
 	_check(_rankings.size() == 1, "Stichfest: Der Letzte spielt allein weiter")
 	await _stop(game)
 	_done += 1
@@ -358,6 +360,7 @@ func _test_platforms() -> void:
 	game._add_round_points()
 	_check(game._totals[3] == before and game._totals[4] == 0, "Gegangene bekommen Punkte: %s" % game._totals)
 	game._end_game()
+	game.finish_now()
 	_check(_rankings[0][0] == [1, 2], "Team der Gegangenen gewinnt: %s" % [_rankings])
 	await _stop(game)
 	# Solo: Geht der Führende, steht trotzdem ein Sieger da

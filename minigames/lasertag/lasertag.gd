@@ -166,6 +166,7 @@ func record_variant() -> String:
 
 func force_finish() -> void:
 	_finish_game()
+	finish_now()
 
 
 func _process(delta: float) -> void:
@@ -373,7 +374,7 @@ func _finish_game() -> void:
 	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
 	_on_game_over(text, best)
 	rpc_clients(&"_rpc_game_over", text, best)
-	finish(ranking)
+	finish_after(ranking)
 
 
 # --- Ereignisse (Server ruft direkt auf, Clients per RPC) -----------------------------

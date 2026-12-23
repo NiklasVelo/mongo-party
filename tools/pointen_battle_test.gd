@@ -27,6 +27,8 @@ func _ready() -> void:
 	GameManager._phase_time_left = 1.0e9
 	await _test_full_game()
 	await _test_leave()
+	await _test_draft()
+	await _test_second_round()
 	await _test_mutation()
 	await _test_layout()
 	_game.free()
@@ -236,7 +238,9 @@ func _test_full_game() -> void:
 			if round_index == 0 and i == empty_duel:
 				_check(hud._results[_author_side(duel, 4)].text.contains("Ersatzpointe"), "Ersatzpointe nicht gekennzeichnet")
 			_game._server_next()
-	_check(_game._stage == _game.Stage.DONE and not _ranking.is_empty(), "Spiel endet nicht")
+	_check(_game._stage == _game.Stage.DONE and _game.is_ending() and _ranking.is_empty(), "Ergebnistafel kommt sofort")
+	_game.finish_now()
+	_check(not _ranking.is_empty(), "Spiel endet nicht")
 	var best := 0
 	for id: int in expected:
 		best = maxi(best, expected[id])
@@ -273,7 +277,67 @@ func _test_leave() -> void:
 			_others_answer()
 			for i in 2:
 				_game._hud._field.text_submitted.emit("Mehr %d" % i)
+	_game.finish_now()
 	_check(_game._rounds == 2 and _game._stage == _game.Stage.DONE and _ranking.back().has(leaver), "Abgang nicht hinten: %s" % [_ranking])
+
+
+## Kurz vor Zeitablauf getippt, aber kein Enter: zählt als Pointe.
+func _test_draft() -> void:
+	await _start_game([1, 2, 3, 4] as Array[int])
+	var hud: Control = _game._hud
+	var first: int = _game._my_prompts[0][0]
+	var side := _author_side(_game._duels[first], ME)
+	hud._field.text = "Noch nicht"
+	_game._process(1.0)
+	_check(_game._duels[first]["drafts"][side] == "", "Entwurf geht schon am Anfang raus")
+	_game._time_left = 2.0
+	_game._process(0.1)
+	_check(_game._duels[first]["drafts"][side] == "Noch nicht", "Entwurf kommt nicht an")
+	_check(_game._duels[first]["answers"][side] == "" and _game._done_count() == 0, "Entwurf gilt schon als abgegeben")
+	hud._field.text = "  Doch   fertig "
+	_game._process(5.0) # Zeit um: letzter Stand geht sofort raus
+	_check(_game._duels[first]["drafts"][side] == "Doch fertig", "letzter Stand fehlt: %s" % [_game._duels[first]["drafts"]])
+	var foreign := -1
+	for i in 4:
+		if _author_side(_game._duels[i], 2) < 0:
+			foreign = i
+	_game._server_draft(2, 0, foreign, "Schummel")
+	_check(not _game._duels[foreign]["drafts"].has("Schummel"), "Entwurf in fremdem Duell angenommen")
+	_game._server_next()
+	_check(_game._duels[first]["answers"][side] == "Doch fertig" and not _game._duels[first]["auto"][side], "Entwurf zählt nicht")
+	_check(_game._authored(first), "eigener Entwurf nicht als eigener erkannt")
+	var second := -1
+	for i in 4:
+		if i != first and _author_side(_game._duels[i], ME) >= 0:
+			second = i
+	_check(_game._duels[second]["auto"][_author_side(_game._duels[second], ME)] and not _game._authored(second), "leeres Feld ohne Ersatzpointe")
+	# Mit Enter gilt die abgeschickte Pointe, nicht ein älterer Entwurf
+	await _start_game([1, 2, 3] as Array[int])
+	first = _game._my_prompts[0][0]
+	side = _author_side(_game._duels[first], ME)
+	_game._server_draft(ME, 0, first, "alt")
+	_game._hud._field.text_submitted.emit("neu")
+	_game._server_next()
+	_check(_game._duels[first]["answers"][side] == "neu", "Entwurf überschreibt die Pointe")
+
+
+## Runde 2 nur mit denen, die noch da sind; zu zweit könnte keiner abstimmen, dann ist Schluss.
+func _test_second_round() -> void:
+	for gone: Array in [[4], [3, 4]]:
+		await _start_game([1, 2, 3, 4] as Array[int])
+		for id: int in gone:
+			NetworkManager.players.erase(id)
+			_game.on_player_left(id)
+		for step in 20:
+			if _game._round == 1 or _game._stage == _game.Stage.DONE:
+				break
+			_game._server_next()
+		if gone.size() == 1:
+			_check(_game._round == 1 and _game._duels.size() == 3, "Runde 2 mit %d Duellen für drei" % _game._duels.size())
+			for duel: Dictionary in _game._duels:
+				_check(duel["a"] != 4 and duel["b"] != 4 and not _game._voters(duel).is_empty(), "Duell mit Gegangenem: %s" % duel)
+		else:
+			_check(_game._stage == _game.Stage.DONE and _game.is_ending(), "zu zweit beginnt eine Runde ohne Abstimmende")
 
 
 func _test_mutation() -> void:

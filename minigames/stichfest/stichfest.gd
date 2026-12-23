@@ -162,6 +162,10 @@ func start() -> void:
 func on_player_left(id: int) -> void:
 	if not is_server() or not _active.has(id):
 		return
+	if _phase == Phase.DONE: # Siegerbild: nichts mehr überschreiben
+		_active.erase(id)
+		_sync_state()
+		return
 	_active.erase(id)
 	_hands.erase(id)
 	_bids.erase(id)
@@ -184,6 +188,7 @@ func on_player_left(id: int) -> void:
 func force_finish() -> void:
 	if is_server():
 		_finish_game()
+		finish_now()
 
 
 func _process(delta: float) -> void:
@@ -403,8 +408,11 @@ func _finish_game() -> void:
 	_phase = Phase.DONE
 	_current = -1
 	_trick.clear()
+	var ranking := make_ranking(_scores)
+	var names: Array = ranking[0].map(func(id: int) -> String: return get_player_name(id)) if not ranking.is_empty() else []
+	_last_result = "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
 	_sync_state()
-	finish(make_ranking(_scores))
+	finish_after(ranking)
 
 
 # --- Bots und automatische Karten (auch für den Server bei Zeitablauf) ------------------
@@ -596,6 +604,10 @@ func _help_feedback() -> void:
 			Sfx.play("gong", -10.0, 0.0, self)
 			if playing:
 				_help.explain_once("abrechnung", "Abgerechnet: Plus gibt es nur für eine genau getroffene Ansage.")
+		elif phase == Phase.DONE and _seen_phase != -1:
+			var scores: Dictionary = _state.get("scores", {})
+			for id: int in _characters:
+				_characters[id].anim = "cheer" if scores.get(id) == scores.values().max() else "sit"
 		_seen_phase = phase
 	var bidding: bool = playing and phase == Phase.BIDDING
 	_help.step(SCORING_TEXT if bidding else "")
