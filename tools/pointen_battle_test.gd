@@ -301,6 +301,8 @@ func _test_layout() -> void:
 	await _check_screen(screen, "Duell")
 	for i in 2:
 		_check(hud._cards[i].get_global_rect().size.y < 150.0, "Pointe sprengt die Karte")
+		# Der Zipfel der Sprechblase sitzt fest unter 112 Pixeln, höher darf sie nicht werden
+		_check(hud._cards[i].size.y < 113.0, "Sprechblase wächst über ihren Zipfel: %s" % hud._cards[i].size)
 	_game._on_reveal(0, [11, 12, 6, 4, 600, 400, -1, false, false, true], _game._points)
 	var lowest := await _check_screen(screen, "Auflösung")
 	_check_facing("am Mikrofon")

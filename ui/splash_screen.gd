@@ -16,6 +16,7 @@ signal finished
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const SniperMap := preload("res://minigames/scharfschuetzen/sniper_map.gd")
+const SniperScenery := preload("res://minigames/scharfschuetzen/sniper_kulisse.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 
@@ -235,6 +236,9 @@ func _build_cinematic() -> void:
 	var map := Node3D.new()
 	world.add_child(map)
 	_map.build(map)
+	var scenery := SniperScenery.new() # Hügel ringsum, Vögel und das Rad des Windrads
+	world.add_child(scenery)
+	scenery.build(_map.id)
 
 	var colors := range(PlayerColors.COLORS.size())
 	colors.shuffle()
