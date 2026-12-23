@@ -23,7 +23,7 @@ void fragment() {
 	float arm = 0.5 + 0.5 * sin(atan(q.y, q.x) * 4.0 + cloud * 3.0);
 	vec3 col = mix(vec3(0.07, 0.05, 0.22), vec3(0.32, 0.2, 0.68), arm * (0.4 + 0.6 * cloud));
 	col = mix(col, vec3(0.3, 0.8, 0.95), smoothstep(0.62, 0.9, arm * cloud * 1.5) * 0.8);
-	col += vec3(1.0, 0.85, 0.6) * exp(-r * r * 26.0) * 1.3;
+	col += vec3(1.0, 0.85, 0.6) * exp(-r * r * 40.0) * 0.6;
 	vec2 g = q * 26.0;
 	col += vec3(1.0) * step(0.965, hash(floor(g))) * step(length(fract(g) - 0.5), 0.17) * 0.8;
 	ALBEDO = col;
