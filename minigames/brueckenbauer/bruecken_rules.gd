@@ -46,6 +46,8 @@ const VEHICLES := [BIKE, SCOOTER, CAR, TRUCK, TANK, ELEPHANT]
 const CONVOY := [BIKE, SCOOTER, CAR, TRUCK, TANK]
 
 ## bottom: Punkte müssen darüber liegen (y), top: höchster Punkt. anchors ohne Start (0, 0) und Ziel.
+## blocked (nur manche Karten): Bereiche [x0, y0, x1, y1], durch die kein Bauteil gehen darf, weil dort etwas fährt oder
+## spuckt; am Rand entlang ist erlaubt. blocked_text sagt beim Bauen, warum.
 const MAPS := [
 	{ "id": "wald", "name": "Waldschlucht", "cols": 8, "goal": 0, "budget": 3500, "bottom": -9, "top": 6,
 		"anchors": [[0, -3], [0, -6], [8, -3], [8, -6], [4, -6]] },
@@ -59,6 +61,29 @@ const MAPS := [
 		"anchors": [[0, -3], [0, -6], [12, 3], [12, 0], [4, -5], [8, -3]] },
 	{ "id": "himmel", "name": "Himmelsinseln", "cols": 10, "goal": -10, "budget": 4300, "bottom": -17, "top": 5,
 		"anchors": [[0, -3], [10, -13], [5, -11], [3, 4], [7, 1]] },
+	{ "id": "dschungel", "name": "Dschungeltal", "cols": 12, "goal": 6, "budget": 4600, "bottom": -12, "top": 14,
+		"anchors": [[0, -3], [12, 3], [2, 9], [10, 14], [7, -8]] },
+	{ "id": "magma", "name": "Magmahöhle", "cols": 12, "goal": -3, "budget": 4600, "bottom": -12, "top": 7,
+		"anchors": [[0, -3], [12, -6], [2, 6], [10, 4]],
+		"blocked": [[5, -12, 8, -2]], "blocked_text": "da spuckt der Geysir" },
+	{ "id": "riff", "name": "Korallenriff", "cols": 14, "goal": 0, "budget": 4600, "bottom": -5, "top": 6,
+		"anchors": [[0, -3], [14, -3], [4, -4], [9, -3]] },
+	{ "id": "pilze", "name": "Pilzwald", "cols": 10, "goal": 10, "budget": 4400, "bottom": -10, "top": 14,
+		"anchors": [[0, -3], [10, 7], [3, -5], [6, -1]] },
+	{ "id": "kirsch", "name": "Kirschgarten", "cols": 10, "goal": 0, "budget": 4800, "bottom": -11, "top": 9,
+		"anchors": [[0, -3], [0, -6], [10, -3], [10, -6]],
+		"blocked": [[3, -11, 7, -2]], "blocked_text": "da fahren Boote" },
+	{ "id": "moor", "name": "Geistermoor", "cols": 12, "goal": -2, "budget": 3600, "bottom": -10, "top": 6,
+		"anchors": [[0, -3], [12, -5], [3, -7], [5, -5], [9, -8]] },
+	{ "id": "stadt", "name": "Wolkenkratzer", "cols": 11, "goal": 9, "budget": 4600, "bottom": -14, "top": 15,
+		"anchors": [[0, -3], [0, -6], [11, 6], [11, 3], [7, 15]],
+		"blocked": [[3, -14, 7, 0]], "blocked_text": "da fährt die Hochbahn" },
+	{ "id": "zucker", "name": "Zuckerland", "cols": 12, "goal": -9, "budget": 4600, "bottom": -17, "top": 5,
+		"anchors": [[0, -3], [12, -12], [3, 5], [7, -12]] },
+	{ "id": "mond", "name": "Mondkrater", "cols": 15, "goal": 4, "budget": 6700, "bottom": -13, "top": 12,
+		"anchors": [[0, -3], [0, -6], [15, 1], [15, -2], [7, -4]] },
+	{ "id": "tempel", "name": "Tempelküste", "cols": 13, "goal": -6, "budget": 5000, "bottom": -16, "top": 6,
+		"anchors": [[0, -3], [13, -9], [3, -6], [8, -10]] },
 ]
 
 
@@ -104,6 +129,30 @@ static func inside(map: Dictionary, p: Vector2i) -> bool:
 	if anchors(map).has(p):
 		return true
 	return p.x > 0 and p.x < map["cols"] and p.y > map["bottom"] and p.y <= map["top"]
+
+
+## Führt die Strecke a–b durch einen gesperrten Bereich der Karte? Nur am Rand entlang zählt nicht.
+static func blocked(map: Dictionary, a: Vector2i, b: Vector2i) -> bool:
+	for r: Array in map.get("blocked", []):
+		var from := 0.0
+		var to := 1.0
+		for axis in 2:
+			var d := b[axis] - a[axis]
+			if d == 0:
+				if a[axis] <= r[axis] or a[axis] >= r[axis + 2]:
+					to = -1.0
+				continue
+			var t0 := float(r[axis] - a[axis]) / d
+			var t1 := float(r[axis + 2] - a[axis]) / d
+			from = maxf(from, minf(t0, t1))
+			to = minf(to, maxf(t0, t1))
+		if from < to - 0.0001:
+			return true
+	return false
+
+
+static func in_blocked(map: Dictionary, p: Vector2i) -> bool:
+	return map.get("blocked", []).any(func(r: Array) -> bool: return p.x > r[0] and p.x < r[2] and p.y > r[1] and p.y < r[3])
 
 
 static func lane_z(index: int, count_all: int) -> float:
@@ -186,6 +235,8 @@ static func problem(map: Dictionary, kind: int, a: Vector2i, b: Vector2i) -> Str
 		return "da ist Fels"
 	if length(a, b) > MAX_LENGTH[kind] + 0.001:
 		return "zu lang"
+	if blocked(map, a, b):
+		return map["blocked_text"]
 	if kind == Kind.ROAD:
 		var d := world(b) - world(a)
 		if absf(d.x) < 0.1 or absf(d.y / d.x) > MAX_SLOPE:

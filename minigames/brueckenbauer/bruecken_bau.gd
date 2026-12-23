@@ -177,7 +177,8 @@ func _place() -> void:
 		return
 	for piece: Array in pieces:
 		if piece[2] != "":
-			_say(String(piece[2]).capitalize() if piece[2] != "da ist Fels" else "Da ist Fels")
+			var why: String = piece[2]
+			_say(why[0].to_upper() + why.substr(1))
 			Sfx.play("falsch", -14.0, 0.0, self)
 			return
 	if price > _left():
@@ -392,9 +393,13 @@ func _draw_overlay() -> void:
 	# Rasterpunkte nur in der Nähe der Maus, zum Rand hin schwächer
 	for x in range(1, int(_map["cols"])):
 		for y in range(int(_map["bottom"]) + 1, int(_map["top"]) + 1):
-			var pos := Rules.world(Vector2i(x, y))
+			var point := Vector2i(x, y)
+			if Rules.in_blocked(_map, point):
+				continue
+			var pos := Rules.world(point)
 			var near := 1.0 - clampf(pos.distance_to(center) / 4.5, 0.0, 1.0)
 			_overlay.draw_circle(_screen(pos), 1.6 + near * 1.6, Color(1, 1, 1, 0.1 + near * 0.55))
+	_draw_blocked()
 	for piece: Array in _pieces:
 		var bad: bool = piece[2] != "" or _pieces_cost > _left()
 		var tint := Hud.RED if bad else Look.COLORS[_kind].lightened(0.35)
@@ -416,6 +421,31 @@ func _draw_overlay() -> void:
 			_overlay.draw_circle(at, 3.6, Color.WHITE)
 		if p == _hover or p == _from:
 			_overlay.draw_arc(at, 14.0, 0.0, TAU, 28, Color.WHITE, 3.0, true)
+
+
+## Gesperrte Bereiche schraffiert, mit dem Grund darin.
+func _draw_blocked() -> void:
+	for r: Array in _map.get("blocked", []):
+		var top := Rules.world(Vector2i(r[0], r[3]))
+		var low := Rules.world(Vector2i(r[2], r[1]))
+		var tint := Color(Hud.RED, 0.55)
+		var x := top.x - (top.y - low.y)
+		while x < low.x: # Schraffur von links unten nach rechts oben, am Rand beschnitten
+			var from := Vector2(maxf(x, top.x), low.y + maxf(top.x - x, 0.0))
+			var to := Vector2(minf(x + top.y - low.y, low.x), low.y + minf(low.x - x, top.y - low.y))
+			if from.x < to.x:
+				_overlay.draw_line(_screen(from), _screen(to), Color(tint, 0.16), 5.0, true)
+			x += 0.9
+		var a := _screen(top)
+		var b := _screen(Vector2(low.x, top.y))
+		_overlay.draw_dashed_line(a, b, tint, 3.0, 10.0)
+		_overlay.draw_dashed_line(a, _screen(Vector2(top.x, low.y)), tint, 3.0, 10.0)
+		_overlay.draw_dashed_line(b, _screen(low), tint, 3.0, 10.0)
+		var why: String = _map["blocked_text"]
+		var text := why[0].to_upper() + why.substr(1) + ": frei lassen!"
+		var at := Vector2(a.x, a.y + 24.0)
+		_overlay.draw_string_outline(ThemeDB.fallback_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, b.x - a.x, 14, 5, PartyTheme.INK)
+		_overlay.draw_string(ThemeDB.fallback_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, b.x - a.x, 14, Color(1.0, 0.75, 0.7))
 
 
 # --- Testbot ----------------------------------------------------------------------------------------
