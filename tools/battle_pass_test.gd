@@ -39,7 +39,7 @@ func _result(id: int, place: int, points: int) -> Dictionary:
 	return { "id": id, "name": "Spieler %d" % id, "place": place, "points": points }
 
 
-## 40 Stufen, jede mit Belohnung; Kosmetik gibt es, Seltenes ist selten und spät.
+## 40 Stufen, jede mit Belohnung; Kosmetik und Emotes gibt es, Seltenes ist selten und spät.
 func _test_rewards() -> void:
 	var slots := {}
 	var seen := {}
@@ -53,7 +53,7 @@ func _test_rewards() -> void:
 				continue
 			_check(not seen.has(cosmetic.id), cosmetic.id + " doppelt im Pass")
 			seen[cosmetic.id] = tier
-			slots.get_or_add(cosmetic.slot, []).append(tier)
+			slots.get_or_add("emote" if cosmetic.is_emote() else cosmetic.slot, []).append(tier)
 			_check(cosmetic.source == "pass" and cosmetic.unlock_type == "pass" and cosmetic.unlock_count == tier,
 					cosmetic.id + " gibt es nicht nur im Pass (oder auf einer anderen Stufe)")
 			_check(BattlePass.tier_of(cosmetic.id) == tier, "tier_of(%s) falsch" % cosmetic.id)
@@ -61,11 +61,14 @@ func _test_rewards() -> void:
 			_check(reward is int and reward > 0, "Stufe %d: Münzen fehlen" % tier)
 	_check(BattlePass.REWARDS.size() == BattlePass.TIERS, "Belohnungen außerhalb der 40 Stufen")
 	# Stücke nur für den Pass stehen genau auf ihrer Stufe
-	for cosmetic in Registry.all():
+	for cosmetic in Stats.all_items():
 		_check(cosmetic.source in Cosmetic.SOURCES, cosmetic.id + " ohne Quelle")
 		if cosmetic.source == "pass":
 			_check(seen.get(cosmetic.id, 0) == cosmetic.unlock_count,
 					"%s: Stufe in der Datei (%d) passt nicht zum Pass" % [cosmetic.id, cosmetic.unlock_count])
+	# Münzen zusätzlich zum Stück nur auf Stufen mit einem Stück
+	for tier: int in BattlePass.EXTRA_COINS:
+		_check(BattlePass.reward_cosmetic(tier) != null and BattlePass.reward_coins(tier) > 0, "extra_coins auf Stufe %d falsch" % tier)
 	for id: String in ["wollmuetze_rot", "wollmuetze_blau", "wollmuetze_gruen", "wollmuetze_gelb"]:
 		_check(seen.has(id), id + " fehlt im Pass")
 	# Flugzeuge viel seltener als Kopfsachen, und erst spät

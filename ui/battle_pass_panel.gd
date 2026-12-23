@@ -262,7 +262,8 @@ func _play() -> void:
 		await _wait(LIGHT_TIME)
 		_reveal.burst(card.get_center(), color, 70, 480.0)
 		_reveal.reveal("Bonusstufe!" if tier > BattlePass.TIERS else "Stufe %d freigeschaltet!" % tier,
-				cosmetic, CosmeticProgress.tier_coins(tier), waiting.size() > 1, card)
+				cosmetic, CosmeticProgress.tier_coins(tier), waiting.size() > 1, card,
+				BattlePass.reward_coins(tier) if cosmetic else 0)
 		var all: bool = await _reveal.claimed
 		waiting = CosmeticProgress.unclaimed_tiers()
 		CosmeticProgress.claim_tier(waiting.back() if all and not waiting.is_empty() else tier)
@@ -342,18 +343,20 @@ func _make_card(tier: int, reached: bool, is_next: bool) -> PanelContainer:
 		picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lines.add_child(picture)
-		_thumbs.fill(picture, cosmetic, false, cosmetic.slot)
+		_thumbs.fill(picture, cosmetic, false)
 	else:
 		var coin := CoinIcon.new()
 		coin.big = true
 		coin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		coin.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		lines.add_child(coin)
-	var name_label := _label(BattlePass.reward_text(tier), 13, Color.WHITE if reached or is_next else Color(0.85, 0.85, 0.9))
+	var name_label := _label(cosmetic.title if cosmetic else BattlePass.reward_text(tier), 13, Color.WHITE if reached or is_next else Color(0.85, 0.85, 0.9))
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.custom_minimum_size.x = CARD_SIZE.x - 12.0
 	lines.add_child(name_label)
 	var kind := _label(cosmetic.rarity_name() if cosmetic else "Münzen", 13, grade)
+	if cosmetic and BattlePass.reward_coins(tier) > 0:
+		kind.text += " +%d Münzen" % BattlePass.reward_coins(tier)
 	lines.add_child(kind)
 	if reached:
 		var badge := Check.new()

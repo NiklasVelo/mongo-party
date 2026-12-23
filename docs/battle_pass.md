@@ -1,6 +1,6 @@
 # Battle Pass
 
-Dauerhafter Pass ohne Saison und ohne Bezahlung: 40 Stufen, auf denen es Kosmetik oder
+Dauerhafter Pass ohne Saison und ohne Bezahlung: 40 Stufen, auf denen es Kosmetik, Emotes oder
 Mongo-Münzen gibt. Danach geht es mit Bonusstufen weiter, die je 50 Münzen bringen. Mit den Münzen
 kauft man im Shop (Reiter „Shop“, wechselndes Angebot des Tages).
 
@@ -32,7 +32,7 @@ sind 7900 EP, grob 400 bis 450 Runden.
 
 ## Belohnungen
 
-`REWARDS` in `battle_pass.gd`: Stufe → Kennung einer Kosmetik oder Anzahl Münzen. Kopfsachen
+`REWARDS` in `battle_pass.gd`: Stufe → Kennung einer Kosmetik oder eines Emotes oder Anzahl Münzen. Kopfsachen
 und Bärte oft, Kleidung seltener (Anzüge und je zwei T-Shirts, Muskelshirts und Pullover in mittleren
 Farben, [`kosmetik.md`](kosmetik.md#kleidung)), Autos zwei (Stufe 20 und 35), ein Flugzeug ganz am Ende
 (Stufe 40). Der Seltenheitsgrad steht beim Stück selbst ([`kosmetik.md`](kosmetik.md#seltenheitsgrade)).
@@ -44,8 +44,10 @@ Farben, [`kosmetik.md`](kosmetik.md#kleidung)), Autos zwei (Stufe 20 und 35), ei
   Stufe stattdessen 50 Münzen.
 - Wird eine Münz-Stufe später zu einem Stück (wie bei den Oberteilen), bekommen alle, die sie schon
   erreicht haben, das Stück nachträglich (Freischalten über `pass` ≥ Stufe); ihre Münzen behalten sie.
+- Soll die Stufe ihre Münzen für alle behalten, stehen sie unter `extra_coins` in `assets/battle_pass.json`
+  (Stufe → Münzen zusätzlich zum Stück). So ist es auf Stufe 21: Emote „Jonglieren“ und 125 Münzen.
 
-Neue Belohnung eintragen: Kennung in `REWARDS` setzen und im JSON `"source": "pass"` und `"type": "pass"` mit derselben
+Neue Belohnung eintragen: Kennung unter `rewards` in `assets/battle_pass.json` setzen und im JSON `"source": "pass"` und `"type": "pass"` mit derselben
 Stufe als `count`; `tools/battle_pass_test.tscn` prüft, dass beides zusammenpasst.
 
 ## Fenster

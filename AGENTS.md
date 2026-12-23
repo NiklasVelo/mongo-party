@@ -150,7 +150,7 @@ Wichtige Muster:
   `docs/kosmetik.md`, dann `tools/kosmetik_pruefen.py --bild …` und das Bild ansehen.
 - Neues Emote (auch aus einem Wunsch-Prompt): eine JSON-Datei nach `docs/emotes.md`, dann
   `tools/emotes_pruefen.py --bild …` und das Bild ansehen. Die Tasten T und 1 bis 8 gehören den Emotes.
-  Jedes Emote braucht `rarity`, `source` und `unlock` wie Kosmetik (nie Battle Pass); Kennungen nie umbenennen.
+  Jedes Emote braucht `rarity`, `source` und `unlock` wie Kosmetik; Kennungen nie umbenennen.
 - Neue Figuren immer mit `setup_for_player()` einrichten, dann tragen sie auch ihre Kosmetik und
   machen Emotes mit.
 - Neues Minispiel: Anleitung „Ein neues Minispiel hinzufügen“ in `docs/entwicklung.md`. Danach
