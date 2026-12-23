@@ -1726,6 +1726,9 @@ eines Teams bekommen deshalb dieselben Punkte.
   Hubwände kommen aus dem Boden (`LIFT_WALLS`), Werbetafeln drehen sich (`TURNING_BOARDS`), in jeder
   Sprungstrecke schweben Plattformen; dazu Windmühle und Baukran als Kulisse. Alles ist nur eine
   Funktion der Zeit (`Course.update`), also ohne Netzverkehr überall gleich.
+- **Umland** (`horizont.gd`, nur Bild): Oasenstadt und geschichtete Berge hinter der Strecke, Zeltlager, Wasserturm und Oase hinter dem Turm, Ballons.
+  Bewusst blasser als die Strecke, damit Runner davor auffallen; liegt außerhalb von `Course.FIELD` und ändert keine Schusslinie.
+  Anzeigen aus dem HudKit: Uhr mit Durchgang, Köpfe aller Spieler, Punktetafel (Fadenkreuz = Sniper), Magazin mit Patronen.
 - Einzelteile (Marktstände, Heuwagen, Fässer, Container, Bagger, Rohre, Kleinkram …) baut
   `course_props.gd`. Gleiche Form und Farbe landen in einem MultiMesh; jede Deckung hat eine
   durchgehende Wand, damit kein Schuss zwischen den Kleinteilen durchgeht.
