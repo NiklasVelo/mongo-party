@@ -236,6 +236,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Eisenbahnviadukt mit Zug über den Fluss (Lücken zwischen den Pfeilern ca. 42 m breit und
   60 m hoch, man kann durchfliegen) und eine Gruppe Felsnadeln. Kugeln bleiben daran hängen,
   Anfliegen = Absturz.
+- Leben am Boden (`landschaft.gd`, nur Bild): neun Dörfer mit Straßen, Ackerfurchen, Schafe, Boote, Wasserfälle und
+  Schmuck an Burg und Viadukt. Freistehendes hat keine Kollision und bleibt deshalb unter 9 m. Punkte auf dem
+  gezeichneten Boden liefert `_ground`, denn `Terrain.height` weicht zwischen den Rasterpunkten davon ab.
 - Wasser: `minigames/flieger/water.gdshader` – Sinuswellen heben die unterteilte Fläche,
   facettierte Normalen, hellere Wellenkämme und Himmelsglanz bei flachem Blickwinkel.
 - Namen anderer Spieler erscheinen nur, wenn das Flugzeug weit weg ist (> 180 m).

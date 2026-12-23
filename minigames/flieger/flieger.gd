@@ -17,6 +17,8 @@ extends Minigame
 ## weiter mit den gemeldeten Zuständen (_net), nie mit dem Gezeigten.
 
 const Terrain := preload("res://minigames/flieger/terrain.gd")
+const Countryside := preload("res://minigames/flieger/landschaft.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
@@ -126,12 +128,15 @@ var _remote_fire_timer: Dictionary = {}
 ## Fliegende Geschosse: [{ "pos", "vel", "life", "report", "mesh" }]
 ## report = eigene Geschosse (melden Treffer), sonst nur zur Anzeige.
 var _bullets: Array = []
-var _status_label: Label
 var _center_label: Label
 var _warning_label: Label
-var _ammo_label: Label
-var _hp_label: Label
-var _score_label: Label
+var _kit: HudKit.Layer
+var _clock: HudKit.Clock
+var _heads: HudKit.Heads
+var _hp_bar: HudKit.Bar
+var _ammo_bar: HudKit.Bar
+var _gas_bar: HudKit.Bar
+var _board: HudKit.Board
 var _feed: VBoxContainer
 var _reticle: Control
 var _hit_flash := 0.0
@@ -156,6 +161,10 @@ var _is_bot := false
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_durchgaenge = 1 if p_players.size() >= 5 else 2
 	_terrain.build(_world)
+	if not NetworkManager.is_dedicated_server():
+		var countryside := Countryside.new()
+		_world.add_child(countryside)
+		countryside.build(_terrain)
 	_build_environment()
 	if has_mutation(FLAK):
 		_flak = Flak.new()
@@ -190,11 +199,14 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_camera.make_current()
 		_build_hud()
 		_hud_layer.visible = false
+		_kit.visible = false
 		_update_camera()
 
 
 func start() -> void:
 	_hud_layer.visible = true
+	if _kit:
+		_kit.visible = true
 	if can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_server():
@@ -1119,7 +1131,7 @@ func _build_environment() -> void:
 	env.ambient_light_color = Color(0.5, 0.52, 0.58)
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.78, 0.84, 0.9)
-	env.fog_density = 0.0009
+	env.fog_density = 0.0006
 	env.fog_sky_affect = 0.0
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
@@ -1142,18 +1154,34 @@ func _build_hud() -> void:
 	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_reticle.draw.connect(_draw_reticle)
 	root.add_child(_reticle)
-	_status_label = _label(root, 26, Control.PRESET_CENTER_TOP, Vector2(0, 30))
 	_center_label = _label(root, 46, Control.PRESET_CENTER, Vector2(0, -140))
+	PartyTheme.make_title(_center_label, 46)
 	_warning_label = _label(root, 36, Control.PRESET_CENTER, Vector2(0, 110))
-	_warning_label.add_theme_color_override("font_color", Color(1, 0.3, 0.25))
-	_ammo_label = _label(root, 26, Control.PRESET_BOTTOM_RIGHT, Vector2(-30, -60))
-	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hp_label = _label(root, 26, Control.PRESET_BOTTOM_LEFT, Vector2(30, -60))
-	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_score_label = _label(root, 20, Control.PRESET_TOP_RIGHT, Vector2(-30, 30))
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_score_label.add_theme_color_override("font_color", Color(1, 0.9, 0.6))
-	var hint := _label(root, 18, Control.PRESET_CENTER_BOTTOM, Vector2(0, -24))
+	PartyTheme.make_title(_warning_label, 36, HudKit.RED)
+	var kit := HudKit.make(self)
+	_kit = kit
+	_clock = HudKit.Clock.new("Durchgang 1")
+	kit.add(_clock, HudKit.TOP)
+	_heads = HudKit.Heads.new() # wer noch fliegt
+	_heads.head = 34.0
+	_heads.max_width = 520.0
+	kit.add(_heads, HudKit.TOP, Vector2(0, 80))
+	_hp_bar = HudKit.Bar.new("Zustand", HudKit.GREEN, &"heart")
+	_hp_bar.warn_below = 0.31
+	kit.add(_hp_bar, HudKit.BOTTOM_LEFT)
+	_ammo_bar = HudKit.Bar.new("MG", PartyTheme.GOLD, &"bolt")
+	_ammo_bar.warn_below = 0.0
+	kit.add(_ammo_bar, HudKit.BOTTOM_RIGHT)
+	_gas_bar = HudKit.Bar.new("Gas", Color(0.45, 0.75, 1.0), &"arrow")
+	_gas_bar.warn_below = 0.0
+	kit.add(_gas_bar, HudKit.BOTTOM_RIGHT, Vector2(0, -58))
+	_board = HudKit.Board.new()
+	_board.title = "Punkte"
+	_board.width = 240.0
+	_board.max_height = 320.0
+	kit.add(_board, HudKit.TOP_RIGHT)
+	var hint := _label(root, 16, Control.PRESET_CENTER_BOTTOM, Vector2(0, -24))
+	hint.add_theme_color_override("font_color", PartyTheme.SOFT)
 	hint.text = Keybinds.fill("Maus lenken · {move_forward.1}/{move_back.1} Gas · {move_left.1}/{move_right.1} rollen · {primary} MG · {reload} nachladen")
 	_feed = VBoxContainer.new()
 	_feed.position = Vector2(20, 80)
@@ -1180,18 +1208,25 @@ func _label(root: Control, size: int, preset: Control.LayoutPreset, offset: Vect
 
 func _update_hud(delta: float) -> void:
 	_hit_flash = maxf(0.0, _hit_flash - delta)
-	var t := ceili(_time_left)
-	_status_label.text = "Durchgang %d / %d  ·  %d:%02d  ·  %d übrig" % [maxi(_round, 1), _durchgaenge,
-			t / 60, t % 60, _alive.size()]
+	_clock.set_time(_time_left)
+	_clock.set_caption("Durchgang %d/%d" % [maxi(_round, 1), _durchgaenge])
+	_heads.show_players(self, players.filter(func(id: int) -> bool: return not _alive.has(id)))
 	var alive := _own_alive() and _fall_time < 0.0
-	_ammo_label.visible = alive
-	_hp_label.visible = alive
+	for bar: HudKit.Bar in [_hp_bar, _ammo_bar, _gas_bar]:
+		bar.visible = alive
 	if alive:
-		var gun := "Nachladen … %.1f s" % _reload_left if _reload_left > 0.0 else "MG  %d / %d" % [_ammo, MAG_SIZE]
-		_ammo_label.text = "Gas  %d %%\n%s" % [roundi(_throttle * 100.0), gun]
+		var loading := _reload_left > 0.0
+		_ammo_bar.label = "Lädt nach" if loading else "MG"
+		_ammo_bar.value_text = "%.1f s" % _reload_left if loading else "%d / %d" % [_ammo, MAG_SIZE]
+		_ammo_bar.set_value(0.0 if loading else float(_ammo), MAG_SIZE)
+		if loading:
+			_ammo_bar.touch()
+		_gas_bar.value_text = "%d %%" % roundi(_throttle * 100.0)
+		_gas_bar.set_value(_throttle)
 		var hp: int = _hp.get(local_id(), MAX_HP)
-		_hp_label.text = "Zustand  %d %%" % hp
-		_hp_label.add_theme_color_override("font_color", Color(1, 1, 1) if hp > 60 else (Color(1, 0.8, 0.3) if hp > 30 else Color(1, 0.35, 0.3)))
+		_hp_bar.value_text = "%d %%" % hp
+		_hp_bar.color = HudKit.GREEN if hp > 60 else Color(1, 0.8, 0.3)
+		_hp_bar.set_value(hp, MAX_HP)
 		var own := _own_plane()
 		own.update_gauges(_speed * 3.6, own.global_position.y - maxf(_terrain.height(own.global_position.x, own.global_position.z), 0.0))
 	# Grenzwarnung
@@ -1221,15 +1256,18 @@ func _draw_reticle() -> void:
 
 
 func _update_scores(gained: Dictionary = {}) -> void:
-	if _score_label == null:
+	if _board == null:
 		return
 	var groups := _groups()
 	groups.sort_custom(func(a: int, b: int) -> bool: return int(_points.get(a, 0)) > int(_points.get(b, 0)))
-	var lines: Array[String] = ["Punkte"]
+	var rows: Array = []
 	for g: int in groups:
-		var extra := "  (+%d)" % gained[g] if gained.has(g) and int(gained[g]) > 0 else ""
-		lines.append("%s  %d%s" % [_group_name(g), int(_points.get(g, 0)), extra])
-	_score_label.text = "\n".join(lines)
+		var points := int(_points.get(g, 0))
+		var place := 1 + groups.filter(func(o: int) -> bool: return int(_points.get(o, 0)) > points).size()
+		rows.append({ "id": g, "name": _group_name(g), "place": place, "own": is_participant() and _group_of(local_id()) == g,
+				"color": Teams.team_color(g) if is_team_mode() else NetworkManager.get_player_color(g),
+				"value": "%d  (+%d)" % [points, gained[g]] if int(gained.get(g, 0)) > 0 else points })
+	_board.set_rows(rows)
 
 
 func _show_message(text: String, seconds: float) -> void:
