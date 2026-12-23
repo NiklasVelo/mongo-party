@@ -17,7 +17,7 @@ sky = SubResource("Sky")
 ambient_light_source = 2
 ambient_light_color = Color(0.6, 0.62, 0.68, 1)
 fog_enabled = true
-fog_light_color = Color(0.72, 0.84, 0.92, 1)
+fog_light_color = Color(0.5, 0.74, 0.86, 1)
 fog_density = 0.003
 fog_sky_affect = 0.0
 
@@ -29,7 +29,8 @@ environment = SubResource("Env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 30, 0)
-light_energy = 1.0
+light_color = Color(1, 0.94, 0.82, 1)
+light_energy = 1.15
 shadow_enabled = true
 directional_shadow_max_distance = 120.0
 

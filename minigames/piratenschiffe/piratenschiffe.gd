@@ -41,6 +41,8 @@ extends Minigame
 
 const Rules := preload("res://minigames/piratenschiffe/schiff_rules.gd")
 const Look := preload("res://minigames/piratenschiffe/schiff_look.gd")
+const World := preload("res://minigames/piratenschiffe/piratenwelt.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const RemoteMotion := preload("res://core/remote_motion.gd")
@@ -149,10 +151,13 @@ var _strike_send := 0.0
 var _ropes: Dictionary = {} # "a:b" -> [Leine, Leine]
 var _marker: Dictionary = {}
 var _sync_debug: RemoteMotionDebug
-var _status_label: Label
+var _clock_widget: HudKit.Clock
+var _board: HudKit.Board
+var _hull_bar: HudKit.Bar
+var _reload_ring: HudKit.Ring
+var _role_panel: PanelContainer
 var _center_label: Label
 var _hint_label: Label
-var _score_label: Label
 var _role_label: Label
 var _load_label: Label
 var _feed: VBoxContainer
@@ -198,7 +203,12 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_cam_yaw = float(_ships[_spectate]["yaw"]) if not _ships.is_empty() else 0.0
 	if NetworkManager.is_dedicated_server():
 		return
-	Look.build_world(_world_root, _arena, _islands)
+	var world := World.new()
+	_world_root.add_child(world)
+	world.build(_arena, _islands)
+	# Eigene Kopie: Das Environment der Szene teilen sich alle späteren Runden
+	_env = _env.duplicate()
+	($WorldEnvironment as WorldEnvironment).environment = _env
 	_env.fog_density = FOG_DECK
 	for i in _ships.size():
 		_build_ship_look(i)
@@ -1652,6 +1662,9 @@ func _update_visuals(delta: float) -> void:
 		var fill := clampf(absf(float(ship["sail"])), 0.0, 1.0)
 		for sail: Node3D in look["sails"]:
 			sail.scale = Vector3(1, lerpf(0.3, 1.0, fill), 1)
+		var pace := absf(float(ship["speed"])) / Rules.MAX_SPEED if int(ship["sunk"]) < 0 else 0.0
+		look["pace"] = lerpf(float(look.get("pace", 0.0)), pace, 1.0 - exp(-2.0 * delta))
+		(look["wake"] as ShaderMaterial).set_shader_parameter(&"speed", look["pace"])
 		(look["wheel"] as Node3D).rotation.z = float(ship.get("rudder", 0.0)) * 1.4
 		# Schild über fremden Schiffen: nur wenn gesichtet (nah genug oder vom Ausguck)
 		var label: Label3D = look["label"]
@@ -2600,46 +2613,51 @@ func _after(seconds: float, callback: Callable) -> void:
 # --- HUD ---------------------------------------------------------------------------
 
 func _build_hud() -> void:
-	_status_label = _make_label(24, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-330, 10)
-	_status_label.custom_minimum_size = Vector2(660, 0)
-	_hud.add_child(_status_label)
+	var kit := HudKit.make(self)
+	_clock_widget = HudKit.Clock.new("Seeschlacht")
+	kit.add(_clock_widget, HudKit.TOP)
+	_board = HudKit.Board.new()
+	_board.title = "Mannschaften"
+	_board.width = 340.0
+	kit.add(_board, HudKit.TOP_RIGHT)
+	_hull_bar = HudKit.Bar.new("Rumpf", HudKit.GREEN, &"shield")
+	_hull_bar.segments = 10
+	kit.add(_hull_bar, HudKit.BOTTOM_LEFT, Vector2(0, -46))
+	_reload_ring = HudKit.Ring.new(&"bomb", &"primary")
+	kit.add(_reload_ring, HudKit.BOTTOM_RIGHT, Vector2(0, -46))
 	_center_label = _make_label(40, Color(1, 0.85, 0.35))
+	PartyTheme.make_title(_center_label, 42)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-450, -170)
 	_center_label.custom_minimum_size = Vector2(900, 0)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_center_label)
-	_role_label = _make_label(22, Color(1, 0.95, 0.8))
-	_role_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_role_label.position = Vector2(16, -96)
-	_role_label.custom_minimum_size = Vector2(440, 0)
+	_role_label = _make_label(18, Color(1, 0.95, 0.8))
 	_role_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_hud.add_child(_role_label)
-	_load_label = _make_label(26, Color.WHITE)
+	_role_panel = PanelContainer.new()
+	_role_panel.add_theme_stylebox_override("panel", PartyTheme.box(Color(PartyTheme.NIGHT, 0.88), PartyTheme.VIOLET, 2, 12, 12.0, 3.0))
+	_role_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_role_panel.position = Vector2(16, -56)
+	_role_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_role_panel.add_child(_role_label)
+	_hud.add_child(_role_panel)
+	_load_label = _make_label(22, Color.WHITE)
+	PartyTheme.make_title(_load_label, 22, Color.WHITE)
 	_load_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_load_label.position = Vector2(-436, -96)
+	_load_label.position = Vector2(-436, -50)
 	_load_label.custom_minimum_size = Vector2(420, 0)
 	_load_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_load_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_hud.add_child(_load_label)
-	_hint_label = _make_label(20, Color(0.92, 0.92, 0.92))
+	_hint_label = _make_label(18, Color(0.92, 0.92, 0.92))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.position = Vector2(-470, -40)
-	_hint_label.custom_minimum_size = Vector2(940, 0)
+	_hint_label.position = Vector2(-290, -46)
+	_hint_label.custom_minimum_size = Vector2(580, 0)
+	_hint_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_hint_label)
-	_score_label = _make_label(20, Color(1, 0.92, 0.7))
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_score_label.position = Vector2(-336, 50) # unter der Statuszeile, die mit Mannschaften länger ist
-	_score_label.custom_minimum_size = Vector2(320, 0)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_score_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_hud.add_child(_score_label)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 48)
+	_feed.position = Vector2(16, 20)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 	_update_hud(0.0)
@@ -2701,36 +2719,38 @@ func _update_help(person: Dictionary) -> void:
 
 
 func _update_hud(_delta: float) -> void:
-	if _status_label == null:
+	if _clock_widget == null:
 		return
-	var seconds := ceili(_time_left)
-	var left := _crews_left()
-	_status_label.text = "%d:%02d   ·   noch %d %s im Kampf" % [seconds / 60, seconds % 60, left,
-			"Mannschaft" if left == 1 else "Mannschaften"]
+	_clock_widget.set_time(_time_left)
+	_clock_widget.set_caption("noch %d im Kampf" % _crews_left())
 	_update_scores()
 	var person := _local_person()
 	_update_help(person)
 	if person.is_empty() or not person["alive"]:
 		_role_label.text = ""
 		_load_label.text = ""
+		_role_panel.hide()
+		_hull_bar.hide()
+		_reload_ring.hide()
 		_hint_label.text = Keybinds.fill("%s ({spectate_prev} / {spectate_next}: Schiff wechseln)" % (
 				"Du bist raus. Du schaust zu" if not person.is_empty() else "Du schaust zu"))
 		return
+	_role_panel.show()
+	_hull_bar.visible = int(person["ship"]) >= 0
 	var crew: Dictionary = _crews[person["home"]]
 	var station: int = person["station"]
+	_reload_ring.visible = Rules.station_kind(station) == Rules.Kind.CANNON
 	var hearts := "♥".repeat(int(person["hp"])) + "♡".repeat(maxi(0, Rules.SWORD_HP - int(person["hp"])))
 	if int(person["ship"]) < 0:
-		_role_label.text = "%s · an Land  %s\nKein Schiff unter den Füßen" % [crew["name"], hearts]
+		_role_label.text = "%s · an Land  %s" % [crew["name"], hearts]
 	else:
 		var ship: Dictionary = _ships[person["ship"]]
-		var share := float(ship["hp"]) / float(ship["max_hp"])
-		var hp_bar := ceili(share * 10.0)
+		_hull_bar.set_value(float(ship["hp"]), float(ship["max_hp"]))
 		var where: String = "an Deck" if station < 0 else ({ Rules.Kind.HELM: "am Steuer", Rules.Kind.MAST: "im Ausguck",
 				Rules.Kind.CANNON: "an der Kanone" } as Dictionary)[Rules.station_kind(station)]
 		if ship_owner(person["ship"]) != int(person["home"]):
 			where += " · geentert: %s" % ship["name"]
-		_role_label.text = "%s · %s  %s\nRumpf %s %d %%" % [crew["name"], where, hearts, "■".repeat(hp_bar) + "□".repeat(10 - hp_bar),
-				roundi(share * 100.0)]
+		_role_label.text = "%s · %s  %s" % [crew["name"], where, hearts]
 	_load_label.text = ""
 	var hint := ""
 	match Rules.station_kind(station):
@@ -2739,6 +2759,7 @@ func _update_hud(_delta: float) -> void:
 			_load_label.text = "Segel %d %%" % roundi(float(_ships[person["ship"]]["sail"]) * 100.0)
 		Rules.Kind.CANNON:
 			var wait := float((_ships[person["ship"]]["reload"] as Dictionary).get(station, 0.0))
+			_reload_ring.set_cooldown(wait, Rules.RELOAD_TIME)
 			_load_label.text = "Kanone bereit!" if wait <= 0.0 else "Kanone lädt … %.1f s" % wait
 			hint = "Maus zielen  ·  {primary} Feuer  ·  {interact}: Kanone loslassen"
 		Rules.Kind.MAST:
@@ -2774,25 +2795,26 @@ func _hooked_to(ship_index: int) -> bool:
 
 
 func _update_scores() -> void:
-	if _score_label == null:
+	if _board == null:
 		return
 	var order: Array = range(_crews.size())
 	var values := _values()
 	order.sort_custom(func(a: int, b: int) -> bool: return float(values[a]) > float(values[b]))
-	var lines: Array[String] = ["Mannschaften"]
+	var rows: Array = []
 	for i: int in order:
 		var crew: Dictionary = _crews[i]
-		if int(crew["out"]) >= 0:
-			lines.append("%s  raus" % crew["name"])
-			continue
-		var alive := alive_in(i).size()
 		var ships := 0
 		for ship: Dictionary in _ships:
 			if int(ship["owner"]) == i and int(ship["sunk"]) < 0:
 				ships += 1
-		var bar := ceili(_hull_share(i) * 8.0)
-		lines.append("%s  %d Mann  %s" % [crew["name"], alive, "■".repeat(bar) + "□".repeat(8 - bar) if ships > 0 else "an Land"])
-	_score_label.text = "\n".join(lines)
+		var out := int(crew["out"]) >= 0
+		var marks: Array = [] # ein Punkt je Lebendem
+		if not out:
+			for id in alive_in(i):
+				marks.append(crew["color"])
+		rows.append({ "id": i, "name": crew["name"], "color": crew["color"], "own": i == _own_crew(), "out": out, "marks": marks,
+				"value": "raus" if out else "%d %%" % ceili(_hull_share(i) * 100.0) if ships > 0 else "an Land" })
+	_board.set_rows(rows)
 
 
 func _show_center(text: String, seconds: float) -> void:

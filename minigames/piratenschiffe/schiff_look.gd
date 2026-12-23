@@ -1,9 +1,10 @@
 extends RefCounted
-## Piratenschiffe: alles Sichtbare aus Code (Meer, Inseln, Felsen, große Schiffe mit begehbarem Deck,
+## Piratenschiffe: alles Sichtbare aus Code (große Schiffe mit begehbarem Deck,
 ## Stationen, Kugeln, Effekte). Nur Optik, keine Spielregeln. Material-Features werden nur beim Bau
 ## gesetzt (AGENTS.md); zur Laufzeit ändern sich nur Werte (Leuchtstärke, Farbe).
 
 const Rules := preload("res://minigames/piratenschiffe/schiff_rules.gd")
+const Trim := preload("res://minigames/piratenschiffe/schiff_zier.gd")
 
 const WOOD := Color(0.5, 0.33, 0.19)
 const WOOD_DARK := Color(0.34, 0.22, 0.13)
@@ -19,123 +20,6 @@ const STATION_COLOR := Color(1.0, 0.8, 0.3)
 const STATION_NEAR := 2.4
 const STATION_IDLE := 0.35
 const STATION_OFF := 0.0
-
-
-# --- Seegebiet -----------------------------------------------------------------------
-
-## Meer, Inseln (Palmen, Felsen, Leuchtturm auf der großen) und Felsen am Rand.
-static func build_world(parent: Node3D, arena: float, island_list: Array) -> void:
-	var sea := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(arena * 2.0 + 500.0, arena * 2.0 + 500.0)
-	plane.subdivide_width = 180
-	plane.subdivide_depth = 180
-	sea.mesh = plane
-	var sea_mat := ShaderMaterial.new()
-	sea_mat.shader = preload("res://minigames/flieger/water.gdshader")
-	sea_mat.set_shader_parameter("wave_height", 0.3)
-	sea_mat.set_shader_parameter("wave_scale", 2.6)
-	sea_mat.set_shader_parameter("deep_color", Color(0.07, 0.32, 0.5))
-	sea_mat.set_shader_parameter("shallow_color", Color(0.18, 0.58, 0.7))
-	sea.material_override = sea_mat
-	sea.position.y = -0.15
-	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(sea)
-	for i in island_list.size():
-		var island: Array = island_list[i]
-		_build_island(parent, island[0], island[1], i)
-	_build_rocks(parent, arena)
-
-
-static func _build_island(parent: Node3D, center: Vector2, radius: float, index: int) -> void:
-	var root := Node3D.new()
-	root.position = Vector3(center.x, 0, center.y)
-	parent.add_child(root)
-	var sand_mat := SurfaceMaterial.make(SAND, SurfaceMaterial.Kind.DIRT)
-	var grass_mat := SurfaceMaterial.make(Color(0.36, 0.62, 0.28), SurfaceMaterial.Kind.GRASS)
-	var rock_mat := SurfaceMaterial.make(ROCK, SurfaceMaterial.Kind.STONE)
-	var h := Rules.ISLAND_HEIGHT
-	# Hügel aus Kegelstümpfen: Sandstrand, Wiese, Kuppe
-	_cylinder(root, radius * 0.92, radius + 1.2, 2.2, Vector3(0, -0.4, 0), sand_mat, 16)
-	_cylinder(root, radius * 0.45, radius * 0.88, h * 0.6, Vector3(0, 0.7 + h * 0.3, 0), grass_mat, 14)
-	_cylinder(root, radius * 0.12, radius * 0.45, h * 0.4, Vector3(0, 0.7 + h * 0.8, 0), grass_mat, 10)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1720 + index * 37
-	var trunk_mat := SurfaceMaterial.make(Color(0.55, 0.4, 0.25), SurfaceMaterial.Kind.WOOD)
-	var leaf_mat := SurfaceMaterial.make(Color(0.2, 0.55, 0.22), SurfaceMaterial.Kind.FOLIAGE)
-	var palms := clampi(int(radius / 2.5), 2, 9)
-	for i in palms:
-		var angle := TAU * i / palms + rng.randf_range(-0.3, 0.3)
-		var d := rng.randf_range(0.55, 0.8) * radius
-		var ground := h * (1.0 - d / radius) * 0.9 + 0.7
-		_palm(root, Vector3(sin(angle) * d, ground, cos(angle) * d), rng, trunk_mat, leaf_mat)
-	for i in clampi(int(radius / 3.0), 2, 6):
-		var angle := rng.randf() * TAU
-		var d := rng.randf_range(0.85, 1.05) * radius
-		var rock := _cylinder(root, rng.randf_range(0.4, 1.0), rng.randf_range(1.4, 2.4), rng.randf_range(1.5, 3.5),
-				Vector3(sin(angle) * d, 0.6, cos(angle) * d), rock_mat, 5)
-		rock.rotation = Vector3(rng.randf_range(-0.2, 0.2), rng.randf() * TAU, rng.randf_range(-0.2, 0.2))
-	if index == 0:
-		# Leuchtturm auf der großen Insel: von überall zu sehen, gut zum Orientieren
-		var white := SurfaceMaterial.make(Color(0.95, 0.94, 0.9), SurfaceMaterial.Kind.PLASTER)
-		var red := SurfaceMaterial.make(Color(0.85, 0.2, 0.16), SurfaceMaterial.Kind.PLASTER)
-		for k in 4:
-			_cylinder(root, 2.0 - k * 0.3, 2.3 - k * 0.3, 4.0, Vector3(0, h + 2.5 + k * 4.0, 0), red if k % 2 == 0 else white, 12)
-		var lamp := StandardMaterial3D.new()
-		lamp.albedo_color = Color(1.0, 0.9, 0.6)
-		lamp.emission_enabled = true
-		lamp.emission = Color(1.0, 0.85, 0.5)
-		lamp.emission_energy_multiplier = 2.5
-		_cylinder(root, 1.1, 1.1, 1.6, Vector3(0, h + 19.2, 0), lamp, 10)
-		_cylinder(root, 0.2, 1.6, 1.4, Vector3(0, h + 20.7, 0), red, 10)
-		var chest := make_chest(1.6)
-		chest.position = Vector3(4.0, h * 0.75 + 0.7, 3.0)
-		chest.rotation.y = 0.6
-		root.add_child(chest)
-
-
-static func _palm(parent: Node3D, base: Vector3, rng: RandomNumberGenerator, trunk_mat: Material, leaf_mat: Material) -> void:
-	var palm := Node3D.new()
-	palm.position = base
-	palm.rotation = Vector3(rng.randf_range(-0.2, 0.2), rng.randf() * TAU, rng.randf_range(-0.2, 0.2))
-	var height := rng.randf_range(4.5, 7.0)
-	for k in 4:
-		_cylinder(palm, 0.24 - k * 0.03, 0.3 - k * 0.03, height / 4.0, Vector3(k * 0.14, height / 8.0 + k * height / 4.0, 0), trunk_mat, 6)
-	for k in 6:
-		var leaf := Node3D.new()
-		leaf.position = Vector3(0.56, height, 0)
-		leaf.rotation = Vector3(0, TAU * k / 6.0, -0.45)
-		_box(leaf, Vector3(3.0, 0.07, 0.7), Vector3(1.4, 0, 0), leaf_mat)
-		palm.add_child(leaf)
-	parent.add_child(palm)
-
-
-## Felsen rund um das Seegebiet (dahinter geht es nicht weiter).
-static func _build_rocks(parent: Node3D, arena: float) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 909
-	var mat := SurfaceMaterial.make(ROCK, SurfaceMaterial.Kind.STONE)
-	var moss := SurfaceMaterial.make(Color(0.35, 0.45, 0.3), SurfaceMaterial.Kind.STONE)
-	var mesh_variants: Array[CylinderMesh] = []
-	for k in 6:
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = rng.randf_range(1.0, 2.6)
-		mesh.bottom_radius = rng.randf_range(4.5, 6.5)
-		mesh.height = rng.randf_range(4.0, 12.0)
-		mesh.radial_segments = 5
-		mesh.rings = 1
-		mesh_variants.append(mesh)
-	var count := int(TAU * arena / 9.0)
-	for i in count:
-		var angle := TAU * i / count + rng.randf_range(-0.01, 0.01)
-		var r := arena + rng.randf_range(3.0, 7.0)
-		var rock := MeshInstance3D.new()
-		var mesh: CylinderMesh = mesh_variants[rng.randi() % mesh_variants.size()]
-		rock.mesh = mesh
-		rock.material_override = moss if i % 3 == 0 else mat
-		rock.position = Vector3(sin(angle) * r, mesh.height / 2.0 - 1.0, cos(angle) * r)
-		rock.rotation = Vector3(rng.randf_range(-0.15, 0.15), rng.randf() * TAU, rng.randf_range(-0.15, 0.15))
-		parent.add_child(rock)
 
 
 # --- Schiff --------------------------------------------------------------------------
@@ -188,7 +72,6 @@ static func build_ship(color: Color, title: String) -> Dictionary:
 	var mast_top := Rules.NEST_Y + 4.0
 	_cylinder(body, 0.32, 0.42, mast_top - dy, Vector3(0, (mast_top + dy) / 2.0, Rules.MAST_Z), dark, 8)
 	var sails: Array = []
-	var sail_mat := SurfaceMaterial.make(Color(0.96, 0.93, 0.84), SurfaceMaterial.Kind.PLASTER)
 	var stripe := SurfaceMaterial.make(color, SurfaceMaterial.Kind.PLASTER)
 	for k in 2:
 		var bottom := dy + 3.4 + k * 6.0
@@ -197,8 +80,7 @@ static func build_ship(color: Color, title: String) -> Dictionary:
 		var sail := Node3D.new()
 		sail.position = Vector3(0, bottom + 5.1, Rules.MAST_Z - 0.45)
 		body.add_child(sail)
-		_box(sail, Vector3(width, 4.8, 0.08), Vector3(0, -2.4, 0), sail_mat)
-		_box(sail, Vector3(width + 0.02, 1.1, 0.1), Vector3(0, -2.2, 0), stripe)
+		Trim.sail(sail, width, 4.8, stripe)
 		sails.append(sail)
 	# Ausguck: runde Plattform mit Brüstung
 	_cylinder(body, 1.3, 1.1, 0.25, Vector3(0, Rules.NEST_Y - 1.1, Rules.MAST_Z), dark, 10)
@@ -227,6 +109,7 @@ static func build_ship(color: Color, title: String) -> Dictionary:
 			var a := Vector3(s * 1.1, Rules.NEST_Y - 1.0, Rules.MAST_Z)
 			var b := Vector3(s * (hw - 0.15), dy + 0.9, Rules.MAST_Z + dz)
 			_rope(body, a, b, rope)
+	Trim.dress(body, outline, paint, stripe)
 	# Steuerrad vor dem Platz des Steuermanns
 	var helm_pos: Vector3 = Rules.STATIONS[Rules.HELM]["pos"]
 	_box(body, Vector3(0.22, 1.0, 0.22), helm_pos + Vector3(0, 0.5, -0.8), dark)
@@ -293,7 +176,7 @@ static func build_ship(color: Color, title: String) -> Dictionary:
 	var label := tag(root, Vector3(0, Rules.NEST_Y + 6.5, 0), 40)
 	label.text = title
 	label.modulate = color.lightened(0.25)
-	return { "root": root, "body": body, "cannons": cannons, "wheel": wheel, "sails": sails, "label": label,
+	return { "wake": Trim.wake(root), "root": root, "body": body, "cannons": cannons, "wheel": wheel, "sails": sails, "label": label,
 			"glow": glow, "prompt": prompt, "paint": paint, "stripe": stripe }
 
 
