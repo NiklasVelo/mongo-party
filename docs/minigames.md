@@ -382,7 +382,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Wölkchen) und bekommt dafür +1.
 - Sucher hören Pfiffe lauter, weiter und mit stärkerer Trennung zwischen links und rechts.
 - Mit F pfeifen Versteckte in der Suchphase selbst, höchstens alle 10 s: +1, aber viel lauter und
-  mit viel Rauch.
+  mit gut sichtbarem Rauch (22 Partikel).
 - Punkte: bis zum Ende versteckt +4, je Pfiff +1, gefunden +1 je angefangene 30 s Suchzeit, jeder Fund +2.
 - Nur Solo. Testbots schummeln: Sucher-Bots wissen, wo die Versteckten sind.
 
