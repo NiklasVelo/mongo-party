@@ -27,6 +27,7 @@ const ServerClock := preload("res://minigames/shared/server_clock.gd")
 const Rules := preload("ritter_rules.gd")
 const Scenery := preload("res://minigames/ritterturnier/burgfest.gd")
 const RitterHud := preload("res://minigames/ritterturnier/ritter_hud.gd")
+const BracketSheet := preload("res://minigames/shared/turnier_blatt.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 
@@ -97,7 +98,7 @@ var _hud: CanvasLayer
 var _center_label: Label
 var _sub_label: Label
 var _hint_label: Label
-var _sheet: RitterHud.Sheet
+var _sheet: BracketSheet
 var _score_board: RitterHud.Score
 var _meter: RitterHud.Meter
 var _scenery: Scenery
@@ -969,7 +970,7 @@ func _build_hud() -> void:
 	_hint_label.position = Vector2(-600, -46)
 	_hint_label.custom_minimum_size = Vector2(1200, 0)
 	_hud.add_child(_hint_label)
-	_sheet = RitterHud.Sheet.new()
+	_sheet = BracketSheet.new()
 	kit.add(_sheet, HudKit.TOP_LEFT)
 	_score_board = RitterHud.Score.new()
 	kit.add(_score_board, HudKit.TOP, Vector2(0, -6))
