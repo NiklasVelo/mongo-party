@@ -38,7 +38,7 @@
 		"mongo_mechs": "Erst *Roboter aus Teilen bauen*, dann *Arena*: {primary} schießen, {aim} Arm, {interact} Modul.",
 		"piratenschiffe": "*Lauf über dein Schiff* und nimm mit {interact} Steuer, Mast oder Kanone. An Deck zählt das *Schwert* ({primary}) – ~wer stirbt, ist raus~.",
 		"stichfest": "*Sag an, wie viele Stiche du machst, und triff es genau!*",
-		"uboot_flut": "*Lauf rechtzeitig in einen der vier Räume.* ~Ein Raum läuft voll – wer dort oder im Gang steht, ist raus.~",
+		"uboot_flut": "*Such den sichersten Raum, bevor die Luken zugehen!* ~Je mehr Druck, desto eher läuft er voll.~ Ventil: {interact}",
 		"mongo_boerse": "*Kauf tief, verkauf hoch!* Grünes Gerücht: *kaufen*, rotes: ~verkaufen~ – alles mit einem Knopf.",
 		"brueckenbauer": "*Bau eine Brücke, die die ganze Kolonne trägt!* Zieh mit {primary} von Punkt zu Punkt: *Dreiecke halten*, ~rot bricht~.",
 		"pointen_battle": "*Füll die Lücke mit der lustigsten Pointe*, dann stimmen alle ab, welche besser ist.",

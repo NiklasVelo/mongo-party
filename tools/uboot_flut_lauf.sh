@@ -1,7 +1,7 @@
 #!/bin/bash
 # „Leck im U-Boot“ über das echte Netz: 1 Server und BOTS Bots, alle ohne Fenster, spielen eine Partie.
 # Alle Rechner müssen dieselben gefluteten Räume in derselben Reihenfolge und dasselbe Ende sehen,
-# im Ergebnis stehen alle Bots. Dauert ein bis vier Minuten.
+# im Ergebnis stehen alle Bots. Den Druck erfährt jeder nur für den Raum, in dem er gerade steht. Dauert ein bis vier Minuten.
 # Aufruf (im Projektordner): tools/uboot_flut_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 #   GODOT: Pfad zum Programm (Standard: godot)
 set -u
@@ -35,5 +35,8 @@ want=$(grep -o "U-Boot-\(Flut\|Ende\) .*" "$O/server.log")
 same=0
 for i in $(seq 1 "$BOTS"); do [ "$(grep -o "U-Boot-\(Flut\|Ende\) .*" "$O/bot$i.log")" = "$want" ] && same=$((same + 1)); done
 check "alle Bots sehen dieselben Räume und dasselbe Ende ($same von $BOTS)" '[ $same = "$BOTS" ]'
+check "Bots lesen den Druck ab" '[ "$(grep -l "U-Boot-Druck Runde 1" "$O"/bot*.log | wc -l)" = "$BOTS" ]'
+check "Druck kommt nur im eigenen Raum an" '! grep -q "U-Boot-Druck.*ABSEITS" "$O"/bot*.log'
+echo "        $(grep -c "U-Boot-Ventil" "$O/server.log") Ventile gedreht"
 echo "        $(grep -c "U-Boot-Flut" "$O/server.log") Runden; $(grep -o "U-Boot-Ende.*" "$O/server.log")"
 [ $fails = 0 ]
