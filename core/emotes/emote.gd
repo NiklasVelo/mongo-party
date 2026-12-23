@@ -1,8 +1,8 @@
 extends "res://core/unlockable.gd"
 ## Ein Emote (Winken, Tanzen ...), gelesen aus assets/emotes/<id>.json.
 ## Anleitung und Dateiformat: docs/emotes.md. Seltenheit, Quelle und Bedingung wie bei der Kosmetik:
-## core/unlockable.gd (Emotes gibt es von Anfang an, im Shop, durch Erfolge
-## oder zu einem getragenen Kosmetikstück, nicht im Battle Pass).
+## core/unlockable.gd (Emotes gibt es von Anfang an, im Battle Pass, im Shop, durch
+## Erfolge oder zu einem getragenen Kosmetikstück).
 
 const MAX_ID_LENGTH := 32
 ## Bewegliche Teile -> Anzahl der Werte (Winkel in Grad, height in Metern)
@@ -10,7 +10,7 @@ const MAX_ID_LENGTH := 32
 ## hat_flat: Hüte und Hochstehendes auf dem Kopf plattgedrückt (0 bis 1), siehe emote_hat.gd
 const JOINTS := { "arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "body": 3, "height": 1,
 	"shift": 2, "reach_arms": 2, "reach_legs": 2, "hat_flat": 1 }
-const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano"]
+const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle"]
 const MAX_HAND_TEXT := 3
 const MAX_THUDS := 10
 const MIN_DURATION := 1.0
@@ -30,6 +30,8 @@ var duration := 2.0
 ## Nach so vielen Sekunden beginnt die Bewegung von vorn.
 var cycle := 2.0
 var effect := ""
+## Endlos: Nach duration geht es bei loop_from (Sekunden) weiter, bis der Spieler abbricht. -1 = endet von selbst.
+var loop_from := -1.0
 ## Augenblick fürs Vorschaubild im Spind und Shop, 0 bis 1 der Dauer
 var thumb := 0.3
 
@@ -56,12 +58,10 @@ func read(new_id: String, data: Variant) -> String:
 	var unlock_error := read_unlock(data)
 	if unlock_error != "":
 		return unlock_error
-	if source == "pass":
-		return "Emotes gibt es nicht im Battle Pass"
 	for key: String in ["hand_l", "hand_r"]:
 		if not data.get(key, "") is String or data.get(key, "").length() > MAX_HAND_TEXT:
 			return "'%s' muss ein kurzer Text sein" % key
-	for key: String in ["order", "duration", "cycle", "thumb"]:
+	for key: String in ["order", "duration", "cycle", "thumb", "loop_from"]:
 		if not _is_number(data.get(key, 1.0)):
 			return "'%s' muss eine Zahl sein" % key
 	if not str(data.get("effect", "")) in EFFECTS:
@@ -96,6 +96,10 @@ func read(new_id: String, data: Variant) -> String:
 	order = int(data.get("order", order))
 	duration = clampf(data.get("duration", duration), MIN_DURATION, MAX_DURATION)
 	cycle = clampf(data.get("cycle", duration), 0.2, duration)
+	if data.has("loop_from"):
+		loop_from = data["loop_from"]
+		if loop_from < 0.0 or loop_from > duration - 0.2 or data.has("cycle"):
+			return "'loop_from' muss vor dem Ende liegen (und ohne 'cycle')"
 	effect = str(data.get("effect", ""))
 	thumb = clampf(data.get("thumb", thumb), 0.0, 1.0)
 	description = data.get("description", "")
@@ -108,6 +112,11 @@ func is_emote() -> bool:
 	return true
 
 
+## Läuft es, bis der Spieler abbricht?
+func is_endless() -> bool:
+	return loop_from >= 0.0
+
+
 ## Bewegt dieses Emote das Körperteil?
 func has_joint(joint: String) -> bool:
 	return _tracks.has(joint)
@@ -118,6 +127,8 @@ func sample(joint: String, time: float) -> Vector3:
 	var track: Array = _tracks.get(joint, [])
 	if track.is_empty():
 		return Vector3.ZERO
+	if is_endless() and time >= duration:
+		time = loop_from + fposmod(time - loop_from, duration - loop_from)
 	var t := fposmod(time, cycle) / cycle
 	if flow:
 		return _sample_flow(track, t)

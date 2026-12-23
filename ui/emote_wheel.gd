@@ -268,6 +268,8 @@ func _build() -> void:
 func _make_button(emote: Emote, index: int) -> Button:
 	var button := Button.new()
 	button.text = ("%d\n%s" % [index + 1, emote.title]) if emote else "%d\n–" % [index + 1]
+	if emote and NetworkManager.get_endless_emote(NetworkManager.local_id()) == emote.id:
+		button.text = "%d\nAufhören" % (index + 1) # läuft endlos: noch einmal wählen beendet es
 	button.size = Vector2.ONE * BUTTON_SIZE
 	button.clip_text = true
 	button.autowrap_mode = TextServer.AUTOWRAP_OFF

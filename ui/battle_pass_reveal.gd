@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Effekte über dem Battle-Pass-Fenster: Funken an der Leiste, aufleuchtende Karte und die
 ## Belohnung, die groß in der Bildschirmmitte schwebt, bis man sie per Klick abholt.
 
-const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
+const Unlockable := preload("res://core/unlockable.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 const CoinIcon := preload("res://ui/coin_icon.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
@@ -89,8 +89,9 @@ func light_up(rect: Rect2, color: Color, time: float) -> void:
 
 
 ## Belohnung von from (ihrer Karte) in die Mitte schweben lassen. Danach kommt claimed.
-## coins > 0: so viele Münzen statt des Stücks (cosmetic dann null oder schon vorhanden).
-func reveal(header: String, cosmetic: Cosmetic, coins: int, more: bool, from: Rect2) -> void:
+## coins: alle Münzen der Stufe. extra: so viele davon gibt es zum Stück dazu; der Rest ist der Ersatz für
+## ein schon vorhandenes Stück (oder ohne Stück die Belohnung selbst).
+func reveal(header: String, cosmetic: Unlockable, coins: int, more: bool, from: Rect2, extra := 0) -> void:
 	showing = true
 	_from = from
 	_fly = 0.0
@@ -100,7 +101,7 @@ func reveal(header: String, cosmetic: Cosmetic, coins: int, more: bool, from: Re
 		var rect := TextureRect.new()
 		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_thumbs.fill(rect, cosmetic, false, cosmetic.slot)
+		_thumbs.fill(rect, cosmetic, false)
 		_picture = rect
 	else:
 		var coin := CoinIcon.new()
@@ -118,8 +119,10 @@ func reveal(header: String, cosmetic: Cosmetic, coins: int, more: bool, from: Re
 	_add_text(cosmetic.title if cosmetic else "%d Mongo-Münzen" % coins, 46, _color, true)
 	if cosmetic:
 		_add_text(cosmetic.rarity_name(), 20, _color)
-		_add_text("Hast du schon, dafür gibt es %d Mongo-Münzen" % coins if coins > 0 else cosmetic.description,
-				16, Color(0.85, 0.85, 0.95))
+		_add_text("Hast du schon, dafür gibt es %d Mongo-Münzen" % (coins - extra) if coins > extra
+				else cosmetic.description, 16, Color(0.85, 0.85, 0.95))
+		if extra > 0:
+			_add_text("Dazu %d Mongo-Münzen" % extra, 20, Color(1.0, 0.82, 0.2))
 	_add_text("Klicken zum Abholen", 18, Color(1.0, 0.82, 0.2))
 	_texts.modulate.a = 0.0
 	_rays.color = _color

@@ -151,7 +151,7 @@ Runden allein zählen nicht, es müssen mindestens zwei Spieler gewertet werden.
 ### Quellen
 
 Jedes Stück hat **genau eine** Quelle (`source`). Dasselbe gilt für Emotes ([`docs/emotes.md`](emotes.md),
-„Freischalten und Emote-Rad belegen“; gemeinsamer Code in `core/unlockable.gd`), nur ohne Battle Pass. Was im Shop vorkommen kann, kommt nie in den Battle
+„Freischalten und Emote-Rad belegen“; gemeinsamer Code in `core/unlockable.gd`). Was im Shop vorkommen kann, kommt nie in den Battle
 Pass und umgekehrt; was man sich verdienen muss, gibt es in keinem von beiden.
 
 | `source` | Bedeutung | `unlock` dazu |

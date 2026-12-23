@@ -29,6 +29,7 @@ class Config:
     XP_MATCH_WIN: int
     MAX_XP: int
     REWARDS: dict  # Stufe -> Kennung (str) oder Münzen (int)
+    EXTRA_COINS: dict  # Stufe -> Münzen zusätzlich zum Stück
 
 
 @lru_cache(maxsize=4)
@@ -45,7 +46,9 @@ def load(json_file: Path) -> Config:
     for tier, reward in (data.get("rewards") or {}).items():
         if isinstance(reward, (int, str)) and not isinstance(reward, bool):
             rewards[int(tier)] = reward
-    return Config(**values, REWARDS=rewards)
+    extra = {int(tier): coins for tier, coins in (data.get("extra_coins") or {}).items()
+             if isinstance(coins, int) and not isinstance(coins, bool)}
+    return Config(**values, REWARDS=rewards, EXTRA_COINS=extra)
 
 
 def summary(cfg: Config) -> dict:
@@ -53,6 +56,7 @@ def summary(cfg: Config) -> dict:
     return {
         "tiers": cfg.TIERS, "bonus_coins": cfg.BONUS_COINS, "owned_coins": cfg.OWNED_COINS,
         "rewards": {str(t): r for t, r in sorted(cfg.REWARDS.items())},
+        "extra_coins": {str(t): c for t, c in sorted(cfg.EXTRA_COINS.items())},
     }
 
 
@@ -113,7 +117,7 @@ def reward_coins(tier: int, cfg: Config) -> int:
     if tier > cfg.TIERS:
         return cfg.BONUS_COINS
     reward = cfg.REWARDS.get(tier)
-    return reward if isinstance(reward, int) else 0
+    return reward if isinstance(reward, int) else cfg.EXTRA_COINS.get(tier, 0)
 
 
 def advance(cosmetics: dict, cfg: Config, known_ids) -> list[int]:
@@ -129,7 +133,7 @@ def advance(cosmetics: dict, cfg: Config, known_ids) -> list[int]:
         coins = reward_coins(tier, cfg)
         if isinstance(reward, str) and reward in known_ids:
             if reward in cosmetics["unlocked"]:
-                coins = cfg.OWNED_COINS
+                coins += cfg.OWNED_COINS
             else:
                 cosmetics["unlocked"].append(reward)
         p["coins"] = min(p["coins"] + coins, cfg.MAX_XP)

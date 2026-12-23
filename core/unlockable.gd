@@ -17,7 +17,7 @@ const RARITIES := {
 
 ## Woher es ein Stück gibt, jedes genau eine Quelle ("source"), nie zwei:
 ##   start   Grundausstattung, hat jeder
-##   pass    kann im Battle Pass vorkommen (unlock "pass"; nur Kosmetik)
+##   pass    kann im Battle Pass vorkommen (unlock "pass")
 ##   shop    nur im Shop gegen Mongo-Münzen (unlock "shop", dazu price)
 ##   earned  nur durch Minispiele oder Erfolge, nie in Battle Pass oder Shop
 ##   worn    nur Emotes: gehört zu einem Kosmetikstück (unlock "worn", dazu cosmetic) und geht nur, solange
