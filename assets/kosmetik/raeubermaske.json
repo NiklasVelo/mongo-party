@@ -18,7 +18,7 @@
 		{"shape": "box", "color": "#e8e8ee", "pos": [0.215, 0.12, -0.373], "rot": [0, 0, -12], "size": [0.05, 0.008, 0.01], "outline": false, "mirror": true}
 	],
 	"groups": [
-		{"pivot": [0, 0.048, 0.3], "swing": 1.0, "mirror": true, "parts": [
+		{"pivot": [0, 0.048, 0.3], "swing": 1.0, "hang": 1.0, "mirror": true, "parts": [
 			{"shape": "tube", "color": "#1b1b22", "points": [[0.04, 0.04, 0.3], [0.09, -0.04, 0.35], [0.14, -0.13, 0.38], [0.17, -0.22, 0.39]], "radii": [0.055, 0.05, 0.046, 0.04], "flat": 0.75}
 		]}
 	]

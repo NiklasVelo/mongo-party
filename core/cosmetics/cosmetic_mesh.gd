@@ -18,7 +18,7 @@ const OUTLINE_COLOR := Color(0.07, 0.05, 0.1)
 ## Meta-Kennzeichen der Umriss-Meshes (Character blendet sie bei Geistern aus).
 const OUTLINE_META := &"cosmetic_outline"
 
-## Kennung (bei Autos samt Spielerfarbe) -> [{ "pivot", "swing", "spin", "mesh", "outline" }]
+## Kennung (bei Autos samt Spielerfarbe) -> [{ "pivot", "swing", "spin", "hang", "profile", "mesh", "outline" }]
 static var _cache: Dictionary = {}
 
 
@@ -82,7 +82,7 @@ static func make_sleeve(id: String, flip := false) -> Node3D:
 	var key := id + "#aermel" + ("#links" if flip else "")
 	if not _cache.has(key):
 		var pieces: Array = []
-		_add_piece(pieces, cosmetic.sleeves, Vector3.ZERO, 0.0, 0.0, flip, Color.WHITE)
+		_add_piece(pieces, cosmetic.sleeves, Vector3.ZERO, {}, flip, Color.WHITE)
 		_cache[key] = pieces
 	var root := Node3D.new()
 	root.name = "Sleeves"
@@ -93,10 +93,12 @@ static func make_sleeve(id: String, flip := false) -> Node3D:
 static func _add_pieces(root: Node3D, pieces: Array) -> void:
 	for piece: Dictionary in pieces:
 		var holder: Node3D
-		if piece["swing"] != 0.0 or piece["spin"] != 0.0:
+		if piece["swing"] != 0.0 or piece["spin"] != 0.0 or piece["hang"] > 0.0:
 			var motion := CosmeticMotion.new()
 			motion.swing = piece["swing"]
 			motion.spin = piece["spin"]
+			motion.hang = piece["hang"]
+			motion.profile = piece["profile"]
 			holder = motion
 		else:
 			holder = Node3D.new()
@@ -134,22 +136,20 @@ static func _pieces(cosmetic: Cosmetic, paint: Color, flip := false) -> Array:
 	if _cache.has(key):
 		return _cache[key]
 	var pieces: Array = []
-	_add_piece(pieces, cosmetic.parts, Vector3.ZERO, 0.0, 0.0, flip, paint)
+	_add_piece(pieces, cosmetic.parts, Vector3.ZERO, {}, flip, paint)
 	for group: Variant in cosmetic.groups:
 		if not group is Dictionary or not group.get("parts") is Array:
 			continue
 		var pivot := _vec(group, "pivot", Vector3.ZERO)
-		var swing := _num(group, "swing", 0.0)
-		var spin := _num(group, "spin", 0.0)
-		_add_piece(pieces, group["parts"], pivot, swing, spin, flip, paint)
+		_add_piece(pieces, group["parts"], pivot, group, flip, paint)
 		if group.get("mirror", false):
-			_add_piece(pieces, group["parts"], pivot, swing, spin, not flip, paint)
+			_add_piece(pieces, group["parts"], pivot, group, not flip, paint)
 	_cache[key] = pieces
 	return pieces
 
 
-## Teile stehen in Kopf-Koordinaten, das Mesh relativ zum Drehpunkt.
-static func _add_piece(pieces: Array, parts: Array, pivot: Vector3, swing: float, spin: float, flip: bool,
+## Teile stehen in Kopf-Koordinaten, das Mesh relativ zum Drehpunkt. motion: swing, spin und hang der Gruppe.
+static func _add_piece(pieces: Array, parts: Array, pivot: Vector3, motion: Dictionary, flip: bool,
 		paint: Color) -> void:
 	var buffer := Buffer.new()
 	for part: Variant in parts:
@@ -157,10 +157,14 @@ static func _add_piece(pieces: Array, parts: Array, pivot: Vector3, swing: float
 			_add_part(buffer, part, pivot, flip, paint)
 	if buffer.vertices.is_empty():
 		return
+	var at := Vector3(-pivot.x, pivot.y, pivot.z) if flip else pivot
+	var hang := _num(motion, "hang", 0.0)
 	pieces.append({
-		"pivot": Vector3(-pivot.x, pivot.y, pivot.z) if flip else pivot,
-		"swing": swing,
-		"spin": spin,
+		"pivot": at,
+		"swing": _num(motion, "swing", 0.0),
+		"spin": _num(motion, "spin", 0.0),
+		"hang": hang,
+		"profile": CosmeticMotion.make_profile(buffer.vertices, at) if hang > 0.0 else {},
 		"mesh": buffer.to_mesh(),
 		"outline": buffer.to_outline(),
 	})

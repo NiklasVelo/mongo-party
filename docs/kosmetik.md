@@ -122,11 +122,18 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
 | `parts` | feste Bauteile |
 | (eigenes Emote) | kein Feld hier: Ein Emote kann zu einem Stück gehören und liegt dann beim Tragen auf Platz 1, z. B. zu `beethoven.json` das Klavier ([`docs/emotes.md`](emotes.md#emote-zu-einem-kosmetikstück)) |
 | `sleeves` | nur Kleidung: Ärmel, Bauteile am rechten Arm ([siehe unten](#kleidung)), links gespiegelt |
-| `groups` | bewegliche Gruppen: `{"pivot": [x,y,z], "swing": 1.0, "mirror": true, "parts": [...]}` |
+| `groups` | bewegliche Gruppen: `{"pivot": [x,y,z], "swing": 1.0, "hang": 1.0, "mirror": true, "parts": [...]}` |
 
 Gruppen: `pivot` ist der Drehpunkt (Ansatz am Kopf). `swing` wippt (0.5 wenig, 1 normal, negativ
 für Stehendes wie Ohren), `spin` dreht um die Hochachse (Grad je Sekunde). `mirror` baut die Gruppe
 links noch einmal. Teile in Gruppen stehen ganz normal in Kopf-Koordinaten.
+
+**Hängendes** (`hang`, 0 bis 1, nur bei `hair`, `face` und `beard`, nicht zusammen mit `spin`): Lange Haare, Bärte und Bänder
+bekommen `"hang": 1.0`, dann hängen sie bei geneigtem Kopf nach unten (Kopfstand, Salto, Wurm, Umfallen, Kriechen) statt starr am
+Kopf zu kleben. Bis 25 Grad Kopfneigung ändert das nichts, ab 60 Grad wirkt es ganz. Die Gruppe weicht Kopf und Rumpf nach außen
+aus (von `pivot` aus gesehen: Zöpfe zur Seite, Haare am Hinterkopf nach hinten, Bärte nach vorn) und legt sich auf den Boden. Der Drehpunkt gehört
+deshalb an den Ansatz außen am Kopf, nicht in die Mitte. Alles Kurze und Steife (Ohren, Bommeln, Federn) bleibt ohne `hang`.
+Prüfen: `godot --headless --path . res://tools/haare_test.tscn`, neue Stücke dort in `PIECES` eintragen.
 
 ### Bedingungen
 
@@ -382,7 +389,7 @@ aufgesetzte Details).
 |---|---|
 | Dateien lesen, Werte aus dem Netz prüfen | `core/cosmetics/cosmetic_registry.gd`, `cosmetic.gd` |
 | Modell bauen | `core/cosmetics/cosmetic_mesh.gd` (gleiche Formen in `tools/kosmetik_pruefen.py`: **immer beide ändern**) |
-| Wippen und Drehen | `core/cosmetics/cosmetic_motion.gd` |
+| Wippen, Drehen und Hängen | `core/cosmetics/cosmetic_motion.gd` |
 | Erfolge zählen, freischalten, alten Stand prüfen | `cosmetic_stats.gd` (reine Daten) |
 | Auf dem Server führen, ans Konto melden | `core/player_profiles.gd` (Autoload), `core/account/account_reporter.gd`; gespeichert im Konto-Dienst |
 | Beim Spieler anzeigen | `cosmetic_progress.gd` (Autoload) |
