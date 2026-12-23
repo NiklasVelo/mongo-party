@@ -8,7 +8,7 @@ extends Minigame
 ## verdächtige Objekte. Daneben getippt = kurze Pause. Wer gefunden wird, sucht ab dann mit.
 ## Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kleines
 ## Wölkchen) und bekommt dafür einen Bonuspunkt. Mit F kann man in der Suchphase alle 10 s selbst
-## pfeifen: deutlich lauter und mit viel Rauch, dafür ein weiterer Punkt.
+## pfeifen: deutlich lauter und mit gut sichtbarem Rauch, dafür ein weiterer Punkt.
 ##
 ## Punkte: Bis zum Schluss versteckt +4, je Pfiff +1, gefunden +1 pro angefangene 30 s im Versteck,
 ## jeder Fund +2 für den Finder. Die Sucher wechseln jeden Durchgang.
@@ -537,14 +537,14 @@ func _play_whistle(pos: Vector3, volume_db: float, reach: float) -> void:
 		player.attenuation_filter_cutoff_hz = 20500.0 # in der Ferne nicht dumpf
 
 
-## Freiwilliger Pfiff: weit zu hören und viel Rauch.
+## Freiwilliger Pfiff: weit zu hören und gut sichtbarer Rauch.
 func _on_whistle(id: int, points: Dictionary, spots: Dictionary) -> void:
 	_points = points
 	if _camera == null:
 		return
 	if spots.get(id) is Vector3:
 		var pos: Vector3 = spots[id]
-		_burst(pos + Vector3(0, 1.0, 0), 45, Color(0.92, 0.94, 0.97, 0.55), 0.2, 2.2)
+		_burst(pos + Vector3(0, 1.0, 0), 22, Color(0.92, 0.94, 0.97, 0.55), 0.2, 2.2)
 		_play_whistle(pos, 3.0, 18.0)
 	_update_scores()
 	if id == local_id():
