@@ -2,7 +2,7 @@ extends RefCounted
 ## Besondere Lagen von „Flugzeuge abschießen“ für tools/modus_schau.tscn, mit --ohne-bot:
 ## platz: zu Fuß im Gelände, Blick zum Reichstag · tor: Blick zum Brandenburger Tor · flak: am Geschütz mitten im
 ## Angriff · oben: Übersicht über die Stadt · reichstag, quadriga: die Bauten aus der Nähe ·
-## boden, wrack, gefallene: das Gelände aus Augenhöhe
+## boden, wrack, gefallene: das Gelände aus Augenhöhe · zeile, haus: die Ruinen an der Straße
 
 
 static func lage(game: Minigame, name: String) -> void:
@@ -20,13 +20,15 @@ static func lage(game: Minigame, name: String) -> void:
 			await avatar.get_tree().process_frame
 			game._aim[game._own] = Vector2(0.4, 0.42)
 			game._aim_target[game._own] = game._aim[game._own]
-		"oben", "reichstag", "quadriga", "boden", "wrack", "gefallene":
+		"oben", "reichstag", "quadriga", "boden", "wrack", "gefallene", "zeile", "haus":
 			game._start_local -= 12.0
 			var camera := Camera3D.new()
 			camera.fov = 65.0
 			camera.far = 4000.0
 			game.add_child(camera)
 			var views := { "oben": [Vector3(-150, 95, 190), Vector3(30, 5, -10)],
+					"zeile": [Vector3(30, 9, 12), Vector3(84, 8, -48)],
+					"haus": [Vector3(58, 9, -30), Vector3(82, 9, -42)],
 					"reichstag": [Vector3(-10, 14, -8), Vector3(-58, 26, -130)],
 					"quadriga": [Vector3(22, 12, 84), Vector3(64, 13, 109)] }
 			var ground: Node3D = game.find_children("*", "", true, false).filter(func(n: Node) -> bool: return "_wrecks" in n)[0]

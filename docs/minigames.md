@@ -2524,8 +2524,12 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
 - **Stadt** (`berlin.gd`, Gelände und Ränder in `field.gd`): Innenstadt aus Code im Maßstab 1:1, Norden ist −Z. Reichstag
   (137 × 104 m, Türme 40 m, Kuppelgerippe bis 75 m), Brandenburger Tor (62,5 m breit, Säulen 13,5 m) mit beschädigter
   Quadriga und Torhäusern, Pariser Platz, Unter den Linden, Tiergarten, Spree, in der Ferne Dom, Schloss, Gendarmenmarkt
-  und Siegessäule. Häuserzeilen sind zwölf Ruinen-Muster als MultiMesh, ab 290 m in einfacher Fassung (zusammen rund
-  515.000 Dreiecke). Brände und Rauchsäulen: `FIRES` und `brand.gdshader`. Bewusst ohne Hoheitszeichen der NS-Zeit.
+  und Siegessäule. Häuserzeilen sind zwölf Ruinen-Muster als MultiMesh, ab 290 m in einfacher Fassung (mit den Ruinen rund
+  600.000 Dreiecke). Brände und Rauchsäulen: `FIRES` und `brand.gdshader`. Bewusst ohne Hoheitszeichen der NS-Zeit.
+- **Ruinen** (`ruinen.gd`): Was man vom Gelände aus nah sieht (Ostseite der Straße, Pariser Platz, Palais am Reichstag), sind
+  einzelne Häuser aus fester Saat: Wo die Front fehlt, sieht man in Zimmer mit Tapeten, Öfen und Möbeln, dazu Dachstühle,
+  Schornsteine und Schuttberge. Auf der Straße Straßenbahnen, Litfaßsäulen, Laternen, Oberleitung und Barrikade, darüber
+  Funkenflug. Prüflagen `zeile` und `haus`.
 - **Boden** (`schlachtfeld.gd`): geformtes Gelände mit 46 echten Kratern (auch zum Hineinlaufen), Gras (`gras.gdshader`), 13
   Wracks (Panzer, Lkw, Halbkette, Geschütz, Flugzeugheck; eigene Entwürfe), Trümmerteile, Stacheldraht und Gefallene ohne Blut,
   teils zugedeckt. `_clearance` hält Geschütze und Laufwege frei. Der dedizierte Server rechnet mit flachem Boden.

@@ -7,6 +7,7 @@ extends Node3D
 
 const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const FireShader := preload("res://minigames/flugabwehr/brand.gdshader")
+const Ruins := preload("res://minigames/flugabwehr/ruinen.gd")
 
 ## Halbe Größe der Aussparung für das Flakgelände (wie HALF in schlachtfeld.gd)
 const INNER := Vector2(54.0, 72.0)
@@ -58,16 +59,16 @@ func _ground() -> void:
 		_plane(Vector2(2500.0 - INNER.x, INNER.y * 2.0), Vector3(side * (1250.0 + INNER.x / 2.0), 0, 0), earth)
 	var road := SurfaceMaterial.make(Color(0.23, 0.23, 0.25), SurfaceMaterial.Kind.STONE)
 	var pave := SurfaceMaterial.make(Color(0.33, 0.31, 0.29), SurfaceMaterial.Kind.STONE)
-	_plane(Vector2(120, 120), Vector3(128, 0.03, 108), pave) # Pariser Platz
-	_plane(Vector2(1400, 60), Vector3(888, 0.02, 108), road) # Unter den Linden
-	_plane(Vector2(1400, 34), Vector3(-645, 0.02, 108), road) # Chaussee durch den Tiergarten
-	_plane(Vector2(22, 900), Vector3(66, 0.015, -20), road) # Straße am Tor entlang nach Norden
-	_plane(Vector2(150, 190), Vector3(-200, 0.02, -150), pave) # Platz vor dem Reichstag
+	_plane(Vector2(120, 120), Vector3(128, 0.14, 108), pave) # Pariser Platz
+	_plane(Vector2(1400, 60), Vector3(888, 0.11, 108), road) # Unter den Linden
+	_plane(Vector2(1400, 34), Vector3(-645, 0.11, 108), road) # Chaussee durch den Tiergarten
+	_plane(Vector2(22, 900), Vector3(66, 0.08, -20), road) # Straße am Tor entlang nach Norden
+	_plane(Vector2(150, 190), Vector3(-200, 0.11, -150), pave) # Platz vor dem Reichstag
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.03, 0.045, 0.06)
 	water.roughness = 0.12
 	water.metallic = 0.4
-	_plane(Vector2(1500, 48), Vector3(-30, 0.05, -275), water).rotation.y = 0.12
+	_plane(Vector2(1500, 48), Vector3(-30, 0.17, -275), water).rotation.y = 0.12
 	# Bombentrichter und Trümmer rund ums Gelände
 	var poly := LowPoly.new(31)
 	for i in 26:
@@ -405,13 +406,32 @@ func _square() -> void:
 		[Vector3(92, 0, 36), Vector3(36, 19, 22), 4], [Vector3(130, 0, 36), Vector3(36, 21, 22), 4], [Vector3(168, 0, 36), Vector3(36, 20, 22), 4],
 		[Vector3(92, 0, 180), Vector3(36, 20, 22), 4], [Vector3(130, 0, 180), Vector3(36, 19, 22), 4],
 		[Vector3(182, 0, 178), Vector3(58, 25, 40), 6], # großes Hotel an der Ecke
-		[Vector3(202, 0, 62), Vector3(28, 21, 26), 5], [Vector3(76, 0, -40), Vector3(24, 18, 40), 4], [Vector3(82, 0, -96), Vector3(30, 20, 46), 5],
+		[Vector3(202, 0, 62), Vector3(28, 21, 26), 5],
 	]
+	var ruins := Ruins.new()
+	add_child(ruins)
 	for i in plots.size():
-		var node := _node(plots[i][0])
-		var poly := LowPoly.new(40 + i)
-		_ruin(poly, plots[i][1], plots[i][2], WALLS[i % 4], 0.28 + 0.12 * (i % 3), 0.1)
-		poly.commit(node)
+		var at: Vector3 = plots[i][0]
+		var turn := 0.0 if at.z < 100.0 else PI
+		var size: Vector3 = plots[i][1]
+		if i == plots.size() - 1: # Ostseite schaut nach Westen
+			turn = -PI / 2.0
+			size = Vector3(size.z, size.y, size.x)
+		ruins.house(at, turn, size, plots[i][2], 40 + i, 0.35 + 0.15 * (i % 3))
+	# Geschlossene Zeile an der Ostseite der Straße, gegenüber dem Flakgelände
+	var z := -128.0
+	for i in 8:
+		var width: float = [17.0, 20.0, 15.0, 19.0, 21.0, 16.0, 19.0, 15.0][i]
+		z += width / 2.0
+		if i != 2: # Lücke: nur noch Schutt und eine Brandmauer
+			ruins.house(Vector3(86.0, 0, z), -PI / 2.0, Vector3(width, 17.5 + (i * 5) % 4 * 1.6, 14.0), 4 + i % 2, 60 + i, 0.3 + 0.2 * (i % 4))
+		z += width / 2.0 + 0.4
+	for i in 4: # dieselbe Straße südlich des Platzes
+		ruins.house(Vector3(87.0, 0, 206.0 + i * 21.0), -PI / 2.0, Vector3(20.0, 18.0 + i % 2 * 2.0, 14.0), 4 + i % 2, 75 + i, 0.4 + 0.15 * (i % 3))
+	# Palais östlich des Reichstags und Reste im Norden
+	ruins.house(Vector3(34, 0, -166), -0.35, Vector3(34, 19, 20), 4, 90, 0.6)
+	ruins.house(Vector3(36, 0, -206), PI, Vector3(30, 18, 16), 4, 91, 0.8)
+	ruins.street()
 	# Zerstörte Straßenbahnmasten, Panzersperren, umgestürzte Wagen
 	var extra := LowPoly.new(60)
 	for i in 16:
@@ -456,7 +476,8 @@ func _streets() -> void:
 	for i in 5: # zwischen Platz und Spree, südlich des Platzes
 		for row in 3:
 			add.call(Vector3(118 + i * 28, 0, -30.0 - row * 56.0), PI * (row % 2))
-			add.call(Vector3(94 + i * 28, 0, 236.0 + row * 56.0), PI * (row % 2))
+			if i > 0: # davor steht die Zeile aus _near_houses
+				add.call(Vector3(94 + i * 28, 0, 236.0 + row * 56.0), PI * (row % 2))
 	for i in 26: # jenseits der Spree
 		add.call(Vector3(-330 + i * 30, 0, -345.0 - 45.0 * (i % 3)), 0.0)
 	for i in 5: # Westseite des Platzes vor dem Reichstag
