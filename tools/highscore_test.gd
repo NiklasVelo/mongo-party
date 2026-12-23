@@ -250,6 +250,7 @@ func _test_round() -> void:
 	GameManager._set_phase(GameManager.Phase.PLAYING)
 	GameManager.minigame.set("_points", { 2: 4, 3: 1 })
 	GameManager.minigame.call("_finish_game")
+	GameManager.minigame.finish_now()
 	_check(Highscores.new(PATH).get_record("lasertag/2 Spieler").get("name") == "S2", "Lasertag: %s" % GameManager.record)
 	# Klavier-Hero: je Stück, die Punkte einzelner Spieler und nie mehr als möglich
 	CmdLine.get_args()["minigame"] = "klavier_hero"

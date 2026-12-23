@@ -219,11 +219,17 @@ func _test_unhorse() -> void:
 	_check(game._state == game.State.RESULT and game._next_round == [a], "Volltreffer wirft nicht ab")
 	_check(game._fallen == b, "Verlierer fällt nicht")
 	await get_tree().create_timer(0.8).timeout
+	_check(game._center_label.text.contains("Volltreffer (3)"), "letzter Treffer nicht zu lesen: %s" % game._center_label.text)
 	var loser: Character = game._characters[b]
 	_check(loser.position.y < 0.5 and absf(loser.position.z) > Rules.LANE_SIDE * 1.5, "Verlierer liegt nicht neben der Bahn")
 	_check(is_equal_approx((game._gear[a]["tip"] as Node3D).scale.z, 0.35), "Lanze des Siegers nicht zersplittert")
+	await get_tree().create_timer(0.6).timeout
+	_check(game._center_label.text == "%s gewinnt!" % game.get_player_name(a) and game._characters[a].anim == "cheer",
+			"Sieger kommt nicht: %s" % game._center_label.text)
 	game._timer = 0.0
 	await _frames(2)
+	_check(game.is_ending() and ends.is_empty(), "Ergebnistafel kommt sofort")
+	game.finish_now()
 	_check(ends.size() == 1 and ends[0].size() == 2 and ends[0][0] == [a], "Wertung: %s" % [ends])
 	game.free()
 	# Beide voll: niemand fällt
@@ -312,13 +318,14 @@ func _test_tournament() -> void:
 	game.finished.connect(func(ranking: Array) -> void: ends.append(ranking))
 	var champion := -1
 	for duel in 8:
-		if not ends.is_empty():
+		if game.is_ending():
 			break
 		await _frames(2)
 		champion = game._duel[0]
 		_impact(game, 0.0, 1.0)
 		game._timer = 0.0
 		await _frames(2)
+	game.finish_now()
 	_check(ends.size() == 1 and ends[0].size() >= 3, "Turnier endet nicht: %s" % [ends])
 	if ends.size() == 1:
 		_check(ends[0][0] == [champion], "Sieger nicht vorn: %s" % [ends[0]])

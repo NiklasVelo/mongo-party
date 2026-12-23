@@ -166,6 +166,7 @@ func record_variant() -> String:
 
 func force_finish() -> void:
 	_finish_game()
+	finish_now()
 
 
 func _process(delta: float) -> void:
@@ -381,7 +382,7 @@ func _finish_game() -> void:
 	NetworkManager.log_info("Malerei-Arena: Felder %s" % str(counts))
 	_on_game_over(text, best)
 	rpc_clients(&"_rpc_game_over", text, best)
-	finish(ranking)
+	finish_after(ranking)
 
 
 # --- Ereignisse ------------------------------------------------------------------------

@@ -155,7 +155,8 @@ func server_may_emote(id: int, emote_id: String) -> bool:
 func _report_round(seconds: float) -> void:
 	var players: Array = []
 	for r: Dictionary in GameManager.round_results:
-		var number := NetworkManager.get_account(int(r["id"]))
+		var id := int(r["id"])
+		var number := GameManager.minigame.get_account_of(id) if GameManager.minigame else NetworkManager.get_account(id)
 		players.append({"account_number": number, "place": int(r["place"]), "points": int(r.get("base", r["points"]))})
 		if number != "" and int(r["place"]) > 0:
 			_match_rounds[number] = int(_match_rounds.get(number, 0)) + 1

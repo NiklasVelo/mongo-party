@@ -9,6 +9,7 @@ const GameScene := preload("res://minigames/mongo_boerse/mongo_boerse.tscn")
 const Market := preload("res://minigames/mongo_boerse/market.gd")
 const Info: MinigameInfo = preload("res://minigames/mongo_boerse/info.tres")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
 const ME := 1
 
 var _game: Node3D
@@ -23,7 +24,10 @@ func _ready() -> void:
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 1.0e9
+	GameHelp.mark_seen("mongo_boerse")
 	await _test_round()
+	await _test_graph()
+	await _test_reading()
 	await _test_layout()
 	_game.free()
 	GameManager.phase = GameManager.Phase.LOBBY
@@ -159,7 +163,7 @@ func _test_round() -> void:
 	_check(hud.button.text.contains("VERKAUFEN") and hud.is_sell_button(), "Knopf wird nicht zu Verkaufen: %s" % hud.button.text)
 	_tick(1.0)
 	_check(_game._books[ME][1] > 0.0, "Kontostand nicht verteilt")
-	_check(_game._history.size() == 2, "Kursverlauf wächst nicht")
+	_check(_game._history.size() == 5, "Kurs nach 1 s nicht an der fünften Stelle: %d" % _game._history.size())
 	hud.button.pressed.emit()
 	_check(not _game._market.is_invested(ME) and hud.button.text.contains("KAUFEN"), "Klick-Verkauf kommt nicht an")
 	_check(is_equal_approx(_game._market.cash[ME], Market.START_CASH * _game._market.price / price),
@@ -183,12 +187,59 @@ func _test_round() -> void:
 	_check(not _game._market.has_player(3), "Abgang bleibt im Markt")
 	_game._rpc_trade(true)
 	_tick(_game.TRADE_TIME)
+	_check(_game.is_ending() and _ranking.is_empty(), "Ergebnistafel kommt sofort")
+	_game.finish_now()
 	_check(not _ranking.is_empty() and _ranking.back().has(3), "Wertung fehlt oder Abgang vorn: %s" % [_ranking])
 	var worths: Dictionary = _game._market.worths()
 	var first: int = _ranking[0][0]
 	_check(worths[first] >= worths[2 if first == 1 else 1], "Reichster nicht vorn")
 	_check(hud.button.disabled, "nach Schluss noch Handel möglich")
-	_check(_game._history.size() <= hud.chart.span, "Graph läuft über: %d" % _game._history.size())
+	_check(_game._history.size() == hud.chart.span, "Graph endet nicht am rechten Rand: %d" % _game._history.size())
+
+
+## Verlorene Kurse verkürzen den Graphen nicht, doppelte Zeiten verlängern ihn nicht.
+func _test_graph() -> void:
+	await _start_game([1, 2] as Array[int])
+	var books: Dictionary = _game._market.books()
+	_game._apply_state(0.02, 100.0, books)
+	_check(_game._history.size() == 1, "erster Kurs steht nicht am Anfang")
+	_game._apply_state(1.01, 140.0, books) # drei Pakete dazwischen fehlen
+	_check(_game._history == PackedFloat32Array([100, 110, 120, 130, 140]), "Lücke falsch gefüllt: %s" % [_game._history])
+	_game._apply_state(1.02, 150.0, books)
+	_check(_game._history.size() == 5 and _game._history[4] == 150.0, "zweiter Kurs zur selben Zeit: %s" % [_game._history])
+	_game._apply_state(_game.TRADE_TIME, 90.0, books)
+	_check(_game._history.size() == _game._hud.chart.span, "Graph endet trotz verlorener Kurse nicht rechts: %d" % _game._history.size())
+
+
+## Der Handel beginnt erst, wenn alle Erklärkarten zu sind, spätestens nach CARD_TIME.
+func _test_reading() -> void:
+	GameHelp.forget_all()
+	await _start_game([1, 2, 3] as Array[int])
+	_check(_game._reading.has(ME) and _game._help.is_card_open(), "keine Karte beim ersten Mal")
+	_check(not _game._running and _game._hud.button.disabled, "Handel läuft unter der Karte")
+	_game._rpc_trade(true)
+	_check(not _game._market.is_invested(ME), "Kauf vor der Eröffnung")
+	_game._process(GameHelp.CARD_TIME - 0.5)
+	_check(not _game._opened and _game._elapsed == 0.0, "öffnet zu früh")
+	_game._process(1.0)
+	_check(_game._running and not _game._hud.button.disabled, "öffnet nicht nach %d s" % GameHelp.CARD_TIME)
+	# Karte weggeklickt: sofort
+	GameHelp.forget_all()
+	await _start_game([1, 2, 3] as Array[int])
+	_game._help.clear()
+	_game._process(0.01)
+	_check(_game._opened, "öffnet nicht, wenn die Karte zu ist")
+	_game._rpc_reading(true)
+	_check(_game._reading.is_empty(), "Lesezeit nach der Eröffnung")
+	# Der Leser geht: Die anderen warten nicht weiter
+	GameHelp.forget_all()
+	await _start_game([1, 2, 3] as Array[int])
+	_game._reading = { 3: 10.0 }
+	_game.on_player_left(3)
+	_check(_game._opened, "wartet auf einen Gegangenen")
+	# Kennt es jeder, geht es sofort los
+	await _start_game([1, 2, 3] as Array[int])
+	_check(_game._opened and _game._running, "wartet ohne Leser")
 
 
 func _test_layout() -> void:

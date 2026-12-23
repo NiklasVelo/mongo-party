@@ -54,14 +54,17 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_title = _label(26, HORIZONTAL_ALIGNMENT_CENTER)
+	PartyTheme.make_title(_title, 26, Color.WHITE)
+	_title.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.88), PartyTheme.VIOLET, 2, 12, 14.0, 3.0))
 	add_child(_title)
 	_title.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_title.offset_left = -360
-	_title.offset_right = 360
+	_title.offset_left = -100
+	_title.offset_right = 100
 	_title.offset_top = 6
-	_title.offset_bottom = 40
+	_title.offset_bottom = 46
 
 	_rush = _label(24, HORIZONTAL_ALIGNMENT_CENTER)
+	PartyTheme.make_title(_rush, 24)
 	_rush.add_theme_color_override("font_color", Color(1, 0.8, 0.3))
 	_rush.text = "ANSTURM!  Mehr Kunden, größere Bestellungen"
 	_rush.visible = false
@@ -69,22 +72,24 @@ func _ready() -> void:
 	_rush.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_rush.offset_left = -360
 	_rush.offset_right = 360
-	_rush.offset_top = 40
-	_rush.offset_bottom = 72
+	_rush.offset_top = 50
+	_rush.offset_bottom = 82
 
 	# Meldungen oben links, ohne Kasten
 	for i in KEEP_LINES:
 		var line := _label(15)
 		line.clip_text = true
 		add_child(line)
-		line.position = Vector2(12, 10 + i * 22)
-		line.size = Vector2(380, 22)
+		line.position = Vector2(12, 10 + i * 25)
+		line.size = Vector2(500, 23)
+		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_news_lines.append(line)
 
 	_build_ranking()
 	_build_order()
 
 	_warning = _label(30, HORIZONTAL_ALIGNMENT_CENTER)
+	PartyTheme.make_title(_warning, 28)
 	_warning.add_theme_color_override("font_color", Color(1, 0.35, 0.25))
 	_warning.add_theme_constant_override("outline_size", 10)
 	_warning.visible = false
@@ -169,6 +174,7 @@ func _build_order() -> void:
 	_cash_caption.text = "Deine Kasse"
 	money_box.add_child(_cash_caption)
 	_cash = _label(34, HORIZONTAL_ALIGNMENT_CENTER)
+	PartyTheme.make_title(_cash, 30)
 	_cash.add_theme_color_override("font_color", Color(1, 0.9, 0.4))
 	money_box.add_child(_cash)
 	_feedback = _label(17, HORIZONTAL_ALIGNMENT_CENTER)
@@ -264,7 +270,7 @@ func _process(delta: float) -> void:
 # --- Von außen -------------------------------------------------------------------------
 
 func set_time(seconds: float, open: bool, rush: bool) -> void:
-	_title.text = "MONGO-IMBISS   –   noch %d s" % ceili(seconds) if open else "MONGO-IMBISS   –   Feierabend"
+	_title.text = "Noch %d s" % ceili(seconds) if open else "Feierabend"
 	_rush_on = rush and open
 	_rush.visible = _rush_on
 
@@ -365,6 +371,9 @@ func add_news(text: String, color: Color = Color.WHITE) -> void:
 		_news_lines[i].modulate.a = 1.0 - 0.25 * i
 	_news_lines[0].text = text
 	_news_lines[0].add_theme_color_override("font_color", color)
+	for line in _news_lines: # dunkler Grund nur, wo etwas steht
+		if line.text != "" and not line.has_theme_stylebox_override("normal"):
+			line.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.72), Color.TRANSPARENT, 0, 6, 8.0, 0.0))
 
 
 ## Taler mit Tausenderpunkt, ohne Nachkommastellen.
@@ -389,6 +398,7 @@ func _button(text: String, width: float, height: float, color: Color, font_size 
 	button.add_theme_font_size_override("font_size", font_size)
 	button.add_theme_color_override("font_outline_color", Color.BLACK)
 	button.add_theme_constant_override("outline_size", 5)
+	button.add_theme_font_override("font", PartyTheme.TitleFont)
 	for state: String in ["normal", "hover", "pressed", "disabled"]:
 		var style := StyleBoxFlat.new()
 		style.set_corner_radius_all(10)
@@ -419,8 +429,8 @@ func _label(font_size: int, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 func _panel(parent: Control) -> PanelContainer:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.06, 0.04, 0.88)
-	style.border_color = Color(0.85, 0.6, 0.3, 0.85)
+	style.bg_color = Color(PartyTheme.NIGHT, 0.9)
+	style.border_color = PartyTheme.VIOLET
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(10)
 	style.set_content_margin_all(8)

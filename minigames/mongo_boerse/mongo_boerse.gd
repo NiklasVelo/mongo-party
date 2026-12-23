@@ -21,6 +21,9 @@ const GameHelp := preload("res://minigames/shared/game_help.gd")
 const HELP_STEP_TIME := 20.0
 
 const TRADE_TIME := 90.0
+## Hat jemand die Erklärkarte vor sich, öffnet die Börse erst, wenn alle sie zu haben, spätestens nach
+## GameHelp.CARD_TIME Sekunden.
+const WAIT_TEXT := "Gleich öffnet die Börse. Einige lesen noch die Erklärung …"
 const TICK := 0.25
 ## Abstand der Gerüchte (Sekunden); das erste kommt nach FIRST_RUMOR, keins mehr kurz vor Schluss.
 const RUMOR_GAP := Vector2(4.5, 6.5)
@@ -49,9 +52,13 @@ var _books: Dictionary = {}
 var _history := PackedFloat32Array()
 var _elapsed := 0.0
 var _running := false
+var _opened := false # Handel hat begonnen (bleibt nach dem Schluss true)
+var _started := false # start() ist gelaufen
+var _card_open := false # eigene Erklärkarte ist zu sehen
 var _characters: Dictionary = {} # Peer-ID -> Character
 
 # Nur Server
+var _reading: Dictionary = {} # Peer-ID -> Restzeit: liest noch die Erklärkarte
 var _tick_timer := 0.0
 var _next_rumor_at := FIRST_RUMOR
 var _trade_budget: Dictionary = {}
@@ -90,26 +97,67 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_help.step_bottom = 48.0
 	_help.note_top = 0.8
 	_refresh_hud()
+	if is_participant() and not NetworkManager.is_dedicated_server() and GameHelp.is_new("mongo_boerse"):
+		rpc_server(&"_rpc_reading", true)
 
 
 func start() -> void:
-	_running = true
+	_started = true
 	_hud.visible = true
 	if not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_hud.add_line("Die Börse ist offen! Achte auf die Farben.")
 	_refresh_hud()
 	var steps: Array = [
 		"Gerüchte: grün = Kurs steigt gleich, rot = Kurs fällt gleich, gelb = unklar.",
 		"Ein Knopf: Kaufen steckt all dein Geld in die Aktie, Verkaufen macht alles wieder zu Geld.",
 		"Tief kaufen, hoch verkaufen. Am Ende gewinnt, wer das meiste Geld hat.",
 	] if is_participant() else []
-	_help.intro("Kauf tief, verkauf hoch!", "Grün kaufen, rot verkaufen.", Color(0.6, 0.85, 1), steps)
+	_card_open = _help.intro("Kauf tief, verkauf hoch!", "Grün kaufen, rot verkaufen.", Color(0.6, 0.85, 1), steps)
+	if is_server():
+		_open_if_ready()
+
+
+## Client -> Server: Liest der Spieler gerade die Erklärkarte? (true aus setup(), vor dem Start)
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_reading(on: bool) -> void:
+	var id := get_sender_id()
+	if not is_server() or not players.has(id):
+		return
+	if not on:
+		_reading.erase(id)
+		_open_if_ready()
+	elif not _started:
+		_reading[id] = GameHelp.CARD_TIME
+
+
+## Nur Server: Handel eröffnen, sobald keiner mehr liest.
+func _open_if_ready() -> void:
+	if not _started or _opened or not _reading.is_empty():
+		return
+	_on_open()
+	rpc_clients(&"_rpc_open")
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_open() -> void:
+	_on_open()
+
+
+func _on_open() -> void:
+	if _opened:
+		return
+	_opened = true
+	_running = true
+	_hud.add_line("Die Börse ist offen! Achte auf die Farben.")
+	_refresh_hud()
 
 
 func on_player_left(id: int) -> void:
-	_market.remove_player(id)
+	if not is_ending(): # beim Siegerbild steht das Vermögen schon fest
+		_market.remove_player(id)
 	_books.erase(id)
+	_reading.erase(id)
+	_open_if_ready()
 
 
 func force_finish() -> void:
@@ -119,16 +167,28 @@ func force_finish() -> void:
 func _process(delta: float) -> void:
 	if _hud == null: # vor setup()
 		return
+	if _card_open and not _help.is_card_open():
+		_card_open = false
+		rpc_server(&"_rpc_reading", false)
+	if is_server() and _started and not _opened:
+		for id: int in _reading.keys():
+			_reading[id] -= delta
+			if _reading[id] <= 0.0:
+				_reading.erase(id)
+		_open_if_ready()
 	if _running:
 		var before := TRADE_TIME - _elapsed
 		_elapsed = minf(_elapsed + delta, TRADE_TIME)
 		if is_participant():
 			Sfx.countdown(before, TRADE_TIME - _elapsed, self)
 		_bot_tick(delta)
-	_hud.set_time(TRADE_TIME - _elapsed, _running)
+	_hud.set_time(TRADE_TIME - _elapsed, _running, not _opened)
 	if _help:
-		_help.step("Grünes Gerücht? Kaufen! Rotes? Verkaufen!" \
-				if _running and is_participant() and _help.elapsed < HELP_STEP_TIME else "")
+		if _started and not _opened:
+			_help.step(WAIT_TEXT)
+		else:
+			_help.step("Grünes Gerücht? Kaufen! Rotes? Verkaufen!" \
+					if _running and is_participant() and _elapsed < HELP_STEP_TIME else "")
 	if is_server() and _running and GameManager.phase == GameManager.Phase.PLAYING:
 		for id: int in _trade_budget:
 			_trade_budget[id] = minf(TRADES_PER_SECOND, _trade_budget[id] + delta * TRADES_PER_SECOND)
@@ -167,7 +227,7 @@ func _server_end() -> void:
 	NetworkManager.log_info("Mongo-Börse: Endstand %s, %d Gerüchte" % [", ".join(text), _rumor_count])
 	_on_game_over(worths)
 	rpc_clients(&"_rpc_game_over", worths)
-	finish(make_ranking(worths))
+	finish_after(make_ranking(worths))
 
 
 ## buy: true kauft all in, false verkauft alles (passt das nicht zur Lage, passiert nichts).
@@ -217,14 +277,26 @@ func _apply_state(elapsed: float, price: float, books: Dictionary) -> void:
 	_scenery.set_trend(_trend)
 	_price = price
 	_books = books
-	if _history.size() < _hud.chart.span:
-		_history.append(price)
+	_plot(elapsed, price)
 	_hud.chart.history = _history
 	if not _is_invested():
 		_hud.chart.buy_price = 0.0
 	_hud.chart.queue_redraw()
 	_refresh_hud()
 	_update_figures()
+
+
+## Kurs an die Stelle im Graphen, die zur Uhr gehört. Kurse kommen unzuverlässig an: Fehlt einer, läuft die
+## Linie gerade bis zum nächsten, statt dass der ganze Graph kürzer wird.
+func _plot(elapsed: float, price: float) -> void:
+	var at := clampi(roundi(elapsed / TICK), 0, _hud.chart.span - 1)
+	var last := _history.size() - 1
+	for i in range(last + 1, at):
+		_history.append(lerpf(_history[last], price, float(i - last) / (at - last)))
+	if at > last:
+		_history.append(price)
+	else:
+		_history[at] = price
 
 
 @rpc("authority", "call_remote", "reliable")

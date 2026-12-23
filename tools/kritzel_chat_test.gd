@@ -37,6 +37,13 @@ func _ready() -> void:
 	await _press(KEY_ENTER) # leere Nachricht
 	_check(_field.is_editing(), "nach leerer Nachricht kann man nicht weitertippen")
 
+	# Tipp, der das Wort enthält: Nur der Rater erfährt es, im gemeinsamen Chat steht nichts
+	await _type("hausboot")
+	await _press(KEY_ENTER)
+	_check(_game._phase == _game.Phase.DRAW and _chat().contains("Knapp, das Wort steckt darin!"), "keine Rückmeldung zu „hausboot“")
+	_check(not _chat().contains("S1: hausboot"), "Tipp mit dem Wort steht für alle im Chat")
+	_check(_game._scores.text.count("✎") == 1 and _game._scores.get_parsed_text().split("\n")[1].contains("✎"), "Stift nicht beim Zeichner: " + _game._scores.get_parsed_text())
+
 	# Eine fremde Nachricht stört den angefangenen Text nicht
 	await _type("hal")
 	_game._on_chat(3, "fremd")
@@ -92,7 +99,7 @@ func _ready() -> void:
 	_game._end_turn(-1)
 	_game.on_player_left(4)
 	_game._next_turn()
-	_check(_game._phase == _game.Phase.DONE, "Spiel endet nicht, obwohl kein Zeichner mehr da ist")
+	_check(_game._phase == _game.Phase.DONE and _game.is_ending(), "Spiel endet nicht, obwohl kein Zeichner mehr da ist")
 
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)

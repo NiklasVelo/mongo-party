@@ -161,6 +161,7 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    #   finish([[sieger_id], [zweiter_id], [dritter_a, dritter_b]])
    # oder aus Punktzahlen (funktioniert auch im Team-Modus automatisch):
    #   finish(make_ranking({ id_a: 12, id_b: 7 }))
+   # Mit eigenem Siegerbild stattdessen finish_after(...): Die Ergebnistafel kommt dann 3 s später (docs/framework.md).
    ```
 
 3. **Szene** `mein_spiel.tscn` anlegen. Der Wurzelknoten ist ein `Node3D` mit dem Skript.

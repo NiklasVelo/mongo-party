@@ -69,6 +69,7 @@ var _next_round: Array[int] = []
 var _tour_round := 0
 var _score: Dictionary = {} # Peer-ID -> erreichte Turnierrunde
 var _byes: Dictionary = {} # Peer-ID -> Freilose in diesem Minispiel
+var _bye_note := "" # Freilos, das noch keiner gelesen hat
 var _signal_msec := 0
 var _last_shot: Dictionary = {}
 var _drawn: Dictionary = {} # Peer-ID -> gezogen (Server)
@@ -174,6 +175,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_tournament()
+	finish_now()
 
 
 func _process(delta: float) -> void:
@@ -224,8 +226,7 @@ func _next_duel() -> void:
 			_byes[lucky] = int(_byes.get(lucky, 0)) + 1
 			_score[lucky] = _tour_round
 			_pair_index += 1
-			rpc_clients(&"_rpc_message", "%s hat ein Freilos." % get_player_name(lucky))
-			_on_message("%s hat ein Freilos." % get_player_name(lucky))
+			_bye_note = "%s hat ein Freilos." % get_player_name(lucky) # steht in der Ansage des nächsten Duells
 			continue
 		_pair_index += 1
 		_repeats = 0
@@ -257,7 +258,8 @@ func _start_duel(a: int, b: int, note: String) -> void:
 	_last_shot.clear()
 	var off := Vector2(randf_range(0.18, 0.32) * (1 if randf() < 0.5 else -1), randf_range(-0.3, -0.18))
 	var data := { "a": a, "b": b, "note": note, "round": _tour_round, "offset": off,
-			"bracket": _bracket_text() }
+			"bracket": _bracket_text(), "bye": _bye_note }
+	_bye_note = ""
 	if has_mutation("zu_pferd"):
 		var now := _server_time()
 		var ride: Ride = Ride.create(now)
@@ -374,7 +376,7 @@ func _finish_tournament() -> void:
 	var text := "%s ist der schnellste Revolver im Westen!" % get_player_name(champion) if champion >= 0 else "Turnier vorbei"
 	_on_game_over(text, champion)
 	rpc_clients(&"_rpc_game_over", text, champion)
-	finish(make_ranking(_score))
+	finish_after(make_ranking(_score))
 
 
 func _bracket_text() -> String:
@@ -428,11 +430,6 @@ func _rpc_result(winner: int, loser: int, text: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_message(text: String) -> void:
-	_on_message(text)
-
-
-@rpc("authority", "call_remote", "reliable")
 func _rpc_player_left(id: int) -> void:
 	_on_player_left(id)
 
@@ -481,6 +478,8 @@ func _on_duel(data: Dictionary) -> void:
 	_center_label.text = "%s  gegen  %s" % [get_player_name(a), get_player_name(b)]
 	_center_label.modulate = Color.WHITE
 	_sub_label.text = data["note"] if data["note"] != "" else "Runde %d" % data["round"]
+	if data["bye"] != "":
+		_sub_label.text += "\n" + data["bye"]
 	_sheet.set_sheet(data["bracket"], get_player_name(a), get_player_name(b))
 	_scenery.mood(0.3)
 
@@ -556,11 +555,6 @@ func _on_result(winner: int, loser: int, text: String) -> void:
 	_sub_label.text = text
 
 
-func _on_message(text: String) -> void:
-	if _sub_label:
-		_sub_label.text = text
-
-
 func _on_player_left(id: int) -> void:
 	var c: Character = _characters.get(id)
 	if c:
@@ -587,6 +581,7 @@ func _on_game_over(text: String, champion: int) -> void:
 	_scenery.mood(0.9)
 	if c:
 		_scenery.celebrate(c.global_position)
+	_sheet.visible = false # die lange Siegerzeile reicht bis unter das Turnierblatt
 	_center_label.text = text
 	_center_label.modulate = Color(1, 0.85, 0.3)
 	_sub_label.text = ""
