@@ -1583,15 +1583,32 @@ Ideenliste vom 13.12.2026.
 - 3 Durchgänge à max. 90 s. Ein Durchgang endet, wenn nur noch ein Spieler bzw. Team übrig
   ist. Punkte pro Durchgang: bei N Spielern/Teams bekommt Platz 1 N Punkte, Platz 2 N−1
   usw. Nach 3 Durchgängen entscheidet die Summe über die Platzierung.
-- Karte (`minigames/scharfschuetzen/sniper_map.gd`): 84 × 84 m, punktsymmetrisch, mit
-  Häusern (Fenster auf Augenhöhe, Tür), zwei Aussichtstürmen mit Rampe, Mauern, Hecken,
-  Kistenstapeln, Felsen, Bäumen und einem Brunnenplatz in der Mitte. 10 Startpunkte (ab 11
-  Spielern 12).
-  Neue Objekte trägt man in `HALF` ein, sie werden automatisch gespiegelt.
-- Zwei kleine, gespiegelte Teiche (um (18, 20) und (−18, −20)) mit Sandrand, Schilf, zwei
-  Steinen und dem Wellen-Shader des Fliegers. Sie sind flach, man kann durchwaten.
-- Dazu kommen Container, ein Autowrack, ein Schuppen, Heuballen, Fässer und weitere Kisten,
-  Hecken und Bäume.
+- **Drei Karten**, 84 × 84 m, je Runde eine aus der Saat (`--map bauernhof | bergdorf | hafen`):
+  - *Bauernhof:* Sommertag, zwei gespiegelte Hälften mit Mauern, Hecken, Heuwagen, Teich und Höfen. Oben: Plattform am
+    Windrad (3,65 m) und Heuboden der Scheune mit Luken nach drei Seiten. Durch den Mais kann man laufen und schießen,
+    aber nicht sehen.
+  - *Bergdorf:* Schneefall, Fachwerkhäuser, Dorftanne. Oben: Glockenstube der Kirche (5 m, Außentreppe) und Gastzimmer mit
+    Balkon im Gasthof. Das Eis des Teichs ist glatt (`ICE_GRIP`).
+  - *Hafen:* Abenddämmerung, Containergassen mit Stegen auf einer zweiten Ebene (2,6 m), durchgehbare Container. Oben:
+    Kabine des Krans (5,2 m) und Galerie der Lagerhalle.
+- Jede Karte hat zwölf Startplätze, von keinem sieht man einen anderen; ein Team startet gemeinsam an einem davon.
+- Karten bauen: Liste und Licht in `sniper_karten.gd`, je Karte ein Plan in `karten/`, Bausteine (Haus, Dach, Treppe, Mauer,
+  Baum …) in `sniper_bau.gd`. Regel: Was wie Deckung aussieht, ist genauso groß auch fest (Quader oder konvexer Körper); die
+  Optik liegt je Oberfläche und Kartenviertel in einem Mesh. Treppen melden sich mit ihren Wegpunkten als Aufstieg für
+  die Bots an. `sniper_map.gd` rechnet aus den Grundrissen freie Plätze, Wege (`AStarGrid2D`, 0,5 m), Deckungen und die
+  Übersichtskarte. Der Vorspann des Spiels fliegt über den Bauernhof. Alles jenseits des Rands und alles Bewegte:
+  `sniper_kulisse.gd`.
+- Anzeigen (`sniper_hud.gd`): Zeit und Durchgänge als Punkte in der Farbe der Sieger, Kopfreihe, fünf Patronen, runde Karte
+  mit Zone, sicherem Kreis und eigenem Pfeil (nie Gegner), goldenes Kreuz mit „Treffer auf 63 m“. Die Punkteliste
+  steht nur zwischen den Durchgängen und beim Zuschauen da.
+- **Kugelkamera:** Beim Treffer, der einen Durchgang entscheidet, folgt die Kamera bei allen der Kugel (1,5 s Flug und 0,7 s
+  Nachlauf, passt in die Pause); das Ziel fällt erst beim Einschlag. Am Schluss kommt das gemeinsame Schlussbild
+  (`shared/finale.gd`). Gong 5 s vor der Zone, leise Umgebung je Karte aus Code (`sniper_klang.gd`).
+- Bots (`sniper_bots.gd`) laufen von Deckung zu Deckung, steigen ab und zu hinauf, halten an, wenn sie jemanden sehen,
+  ducken sich nach dem Schuss 1 bis 2 s und ziehen vor der Zone nach innen.
+- Prüfen: `tools/scharfschuetzen_karten_test.tscn` (Startplätze, Wege, Treppen, Zone, Ablauf), Partie über das Netz
+  `tools/scharfschuetzen_lauf.sh ORDNER auto KARTE BOTS`, Bilder mit `tools/modus_schau.tscn` und den Lagen aus
+  `tools/schau/scharfschuetzen.gd`.
 - Der Server prüft jeden Schuss mit einem Strahl gegen Karte und Trefferzonen der Figuren, dazu den
   Abstand zum letzten Schuss (`SHOT_COOLDOWN`, etwas kürzer als das Repetieren). Das Magazin zählt
   der Spieler selbst.

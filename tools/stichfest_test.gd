@@ -483,7 +483,12 @@ func _test_layout() -> void:
 	for node: Control in _game._hud.find_children("*", "Control", true, false):
 		if node.is_visible_in_tree() and (node is Label or node is Button) and node.get("text") != "":
 			_check(screen.encloses(node.get_global_rect()), "ragt aus dem Bild: %s %s" % [node.get("text"), node.get_global_rect()])
-	_check(_game._score_box.get_child_count() == 12, "Punkteliste unvollständig")
+	# Die Punktetafel ist gezeichnet (stich_tafel.gd): alle zwölf in Sitzreihenfolge, ganz im Bild
+	var board: Control = _game._board
+	_check(board._rows.map(func(row: Dictionary) -> String: return row["name"]) == _game._seats.map(_game.get_player_name)
+			and board._rows.size() == 12, "Punktetafel unvollständig: %s" % [board._rows])
+	_check(board.is_visible_in_tree() and board.size.y > 12 * 20.0 and screen.encloses(board.get_global_rect()),
+			"Punktetafel ragt aus dem Bild: %s" % board.get_global_rect())
 	var cards: Rect2 = _game._card_box.get_global_rect()
 	_check(screen.encloses(cards), "Handkarten ragen hinaus: %s" % cards)
 	# Kamera sieht den Tisch und die Karten darauf
@@ -531,6 +536,9 @@ func _test_glow_display() -> void:
 	var trick: Array[Dictionary] = []
 	trick.assign(_game._state["trick"])
 	_check(_game._table_winner == CardDeck.winning_index(trick) and _game._table_winner == 1, "falsche Karte leuchtet: %d" % _game._table_winner)
+	# Die Karte fliegt erst vom Platz des Spielers auf den Tisch: Flug zu Ende spielen
+	for tween in get_tree().get_processed_tweens():
+		tween.custom_step(1.0)
 	var frame: Vector3 = _game._glow_frame.global_position
 	var winner_root: Node3D = _game._table_cards.get_child(_game._table_winner)
 	var under := winner_root.global_position

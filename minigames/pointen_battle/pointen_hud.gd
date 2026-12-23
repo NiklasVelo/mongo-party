@@ -12,6 +12,10 @@ signal vote_pressed(side: int)
 const WIDTH := 1260.0
 const MAIN_WIDTH := 1000.0
 const PAPER := Color(1.0, 0.97, 0.88)
+## Sprechblase: Größe, Innenrand und Schrift. Lange Pointen werden kleiner gesetzt, statt die Blase über ihren Zipfel wachsen zu lassen.
+const CARD := Vector2(470, 112)
+const CARD_MARGIN := 10.0
+const CARD_FONT := 24
 
 var _title: Label
 var _time: Label
@@ -79,17 +83,17 @@ func _ready() -> void:
 		column.add_theme_constant_override("separation", 4)
 		_duel.add_child(column)
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(470, 112)
+		card.custom_minimum_size = CARD
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.clip_text = true
 		card.focus_mode = Control.FOCUS_NONE
-		card.add_theme_font_size_override("font_size", 24)
+		card.add_theme_font_size_override("font_size", CARD_FONT)
 		var style := StyleBoxFlat.new()
 		style.bg_color = PAPER
 		style.border_color = PAPER.darkened(0.25)
 		style.set_border_width_all(2)
 		style.set_corner_radius_all(22)
-		style.set_content_margin_all(10)
+		style.set_content_margin_all(CARD_MARGIN)
 		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 			card.add_theme_stylebox_override(state, style)
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
@@ -170,6 +174,7 @@ func show_duel(prompt: String, left: String, right: String, can_vote: bool, stat
 	_can_vote = can_vote
 	for side in 2:
 		_cards[side].text = left if side == 0 else right
+		_fit_font(_cards[side])
 		_cards[side].disabled = not can_vote
 		_cards[side].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if can_vote else Control.CURSOR_ARROW
 		_card_styles[side].bg_color = PAPER
@@ -226,6 +231,16 @@ func set_scores(entries: Array) -> void:
 
 
 # --- Intern ----------------------------------------------------------------------------
+
+func _fit_font(card: Button) -> void:
+	const BREAKS := TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	var room := CARD - Vector2.ONE * CARD_MARGIN * 2.0
+	var font_size := CARD_FONT
+	while font_size > 14 and card.get_theme_font("font").get_multiline_string_size(card.text, HORIZONTAL_ALIGNMENT_LEFT, room.x,
+			font_size, -1, BREAKS).y > room.y:
+		font_size -= 1
+	card.add_theme_font_size_override("font_size", font_size)
+
 
 func _set_mode(answering: bool, duel: bool) -> void:
 	_field.visible = answering
