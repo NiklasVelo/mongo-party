@@ -671,6 +671,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   `python3 -m venv V && V/bin/pip install piper-tts soundfile`, Stimme laden (Pfad im Skriptkopf), dann
   `V/bin/python tools/spelling_bee_sprache.py --stimme …onnx`; `--pruefen` prüft ohne Piper, dass
   Liste und Datei zusammenpassen.
+  Welche Stimme und wie stark gepackt wird, wählt `--fassung` (`heute`, `klar`, `high`, `supertonic`; Tabelle
+  und Lizenzen im Skript). Alle Wörter umstellen: `DEFAULT_VERSION` ändern, einmal mit `--neu` laufen
+  lassen. Zum Probieren mit `--ziel` in eine andere Datei schreiben.
 - Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es Knöpfe für ä, ö, ü,
   ß, Ä, Ö und Ü.
 - Sechs Stufen, jede Runde wird schwieriger; die schwierigste läuft dreimal, dann gewinnen alle,
