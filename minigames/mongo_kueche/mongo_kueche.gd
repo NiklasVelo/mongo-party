@@ -12,6 +12,8 @@ extends Minigame
 ## Netz: Der Server führt alle Stationen, Hände, Bestellungen und Punkte und schickt sie bei
 ## jeder Änderung (höchstens 10× pro Sekunde, sonst 2× pro Sekunde) an alle. Clients schicken nur
 ## „Station benutzen“ und „schneiden“; der Server prüft Abstand (gemeldete Position) und Regeln.
+## Fortschritt auf Brett und Herd rechnen die Clients zwischen den Paketen selbst weiter (_predict), denn der
+## Zustand sagt auch, wer wo gerade schneidet; das nächste Paket gleicht an.
 ## Bewegung der Küche, Bestellplan, Laster-Ereignisse und Sahurs Weg folgen aus Saat und Uhr und
 ## werden überall gleich gerechnet.
 ##
@@ -29,6 +31,8 @@ const Scenery := preload("res://minigames/mongo_kueche/kuechen_kulisse.gd")
 const Bon := preload("res://minigames/mongo_kueche/kuechen_bon.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Fx := preload("res://minigames/shared/fx.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
+const CookFx := preload("res://minigames/mongo_kueche/kueche_fx.gd")
 const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -41,6 +45,11 @@ const SYNC_MIN := 0.1
 const SYNC_MAX := 0.5
 const FALL_Y := -2.0
 const BONK_COOLDOWN := 1.5
+## Schlussbild vor der Ergebnistafel (s)
+const FINALE_TIME := 4.0
+## Weicht der weitergerechnete Balken so viel vom Server ab, springt er: Brett (Anteil), Herd (Sekunden)
+const SNAP_BOARD := 0.25
+const SNAP_STOVE := 1.0
 
 ## R.Kitchen: Laster, Eisschollen oder Sahur
 var variant: int = R.Kitchen.TRUCK
@@ -54,6 +63,10 @@ var stations: Array[Dictionary] = []
 ## Je Küche: Gegenstand je Station (Array[String]) und Fortschritt (Array[float])
 var items: Array = []
 var progress: Array = []
+## Nur Client: was die Balken zeigen. Läuft wie progress weiter und gleitet nach einem Paket zum Stand des Servers.
+var shown_progress: Array = []
+## Wer gerade schneidet: Spieler-ID -> Station (vom Server, überall gleich)
+var working: Dictionary = {}
 var held: Dictionary = {}
 ## Je Küche offene Bestellungen [Rezept, Ablaufzeit, Geduld]
 var orders: Array = []
@@ -95,11 +108,15 @@ var _spectate_index := 0
 var _highlight: MeshInstance3D
 var _target := -1
 var _work_timer := 0.0
+var _own_work := [-1, 0.0] # Station und Uhrzeit, bis zu der die eigene Figur schneidet (ohne auf den Server zu warten)
 var _respawn_wait := 0.0
 
 # HUD
 var _scenery: Scenery
 var _fx: Fx
+var _cook_fx: Node3D # Kochen hören und sehen (kueche_fx.gd), null ohne Zuschauer
+var _finale: Node # Schlussbild (finale.gd), ruft finish()
+var _podium: Dictionary = {} # Spieler-ID -> Figur im Gruppenbild der Sieger
 var _clock_widget: HudKit.Clock
 var _board: HudKit.Board
 var _center_label: Label
@@ -157,6 +174,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		prog.fill(0.0)
 		items.append(row)
 		progress.append(prog)
+		shown_progress.append(prog.duplicate())
 		orders.append([])
 		raw_scores.append(0)
 		served.append(0)
@@ -206,6 +224,9 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		_camera.current = true
 		_update_camera(1.0)
 		_build_hud()
+	_cook_fx = CookFx.make(self)
+	_finale = Finale.make(self)
+	_finale.figure_of = func(id: int) -> Node3D: return _podium.get(id)
 	_help = GameHelp.make(self, "mongo_kueche")
 	_help.intro_center = 0.56 # unter der Küchen-Ansage (oben in der Mitte)
 
@@ -231,6 +252,8 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_end_game()
+	if not _finale.finish_now(): # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
+		finish_now()
 
 
 func record_variant() -> String:
@@ -243,6 +266,8 @@ func _physics_process(delta: float) -> void:
 	clock += delta
 	if is_server():
 		_server_tick(delta)
+	else:
+		_predict(delta)
 	_move_kitchens()
 
 
@@ -285,6 +310,13 @@ func _server_tick(delta: float) -> void:
 			items[k][s] = R.chopped(items[k][s])
 			progress[k][s] = 0.0
 			_dirty = true
+	# Wer anfängt oder aufhört, geht gleich raus: Danach rechnen die Clients ihre Balken weiter
+	var now_working := {}
+	for id: int in _workers:
+		now_working[id] = _workers[id][0]
+	if now_working != working:
+		working = now_working
+		_dirty = true
 	# Herde
 	for k in members.size():
 		for s in stations.size():
@@ -448,24 +480,34 @@ func _rpc_work(s: int) -> void:
 func _send_state() -> void:
 	_dirty = false
 	_sync_timer = SYNC_MAX
+	rpc_clients.callv([&"_rpc_state"] + _state())
+
+
+## Alles, was die Clients wissen müssen, in der Reihenfolge von _rpc_state.
+func _state() -> Array:
 	var flat_items := PackedStringArray()
 	var flat_progress := PackedFloat32Array()
 	for k in members.size():
 		flat_items.append_array(items[k])
 		flat_progress.append_array(progress[k])
-	rpc_clients(&"_rpc_state", clock, flat_items, flat_progress, held, orders,
-			PackedInt32Array(raw_scores), PackedInt32Array(served))
+	return [clock, flat_items, flat_progress, held, orders, PackedInt32Array(raw_scores), PackedInt32Array(served), working]
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_state(server_clock: float, flat_items: PackedStringArray, flat_progress: PackedFloat32Array,
-		new_held: Dictionary, new_orders: Array, scores: PackedInt32Array, new_served: PackedInt32Array) -> void:
+		new_held: Dictionary, new_orders: Array, scores: PackedInt32Array, new_served: PackedInt32Array,
+		new_working: Dictionary) -> void:
 	var count := stations.size()
 	for k in members.size():
 		for s in count:
 			if k * count + s < flat_items.size():
+				var value := flat_progress[k * count + s]
+				var limit := SNAP_STOVE if stations[s]["type"] == R.Station.STOVE else SNAP_BOARD
+				if items[k][s] != flat_items[k * count + s] or absf(value - shown_progress[k][s]) > limit:
+					shown_progress[k][s] = value
 				items[k][s] = flat_items[k * count + s]
-				progress[k][s] = flat_progress[k * count + s]
+				progress[k][s] = value
+	working = new_working
 	held = new_held
 	orders = new_orders
 	for k in mini(scores.size(), raw_scores.size()):
@@ -476,6 +518,57 @@ func _rpc_state(server_clock: float, flat_items: PackedStringArray, flat_progres
 		clock = server_clock
 	else:
 		clock = lerpf(clock, server_clock, 0.2)
+
+
+## Nur Client: Fortschritt auf Brettern und Herden bis zum nächsten Paket weiterrechnen, so schnell wie der Server.
+## Fertig wird etwas erst, wenn der Server es sagt; bis dahin bleibt der Balken knapp davor stehen.
+func _predict(delta: float) -> void:
+	var hands := {} # Vector2i(Küche, Station) -> wie viele dort schneiden
+	for id: int in working:
+		if kitchen_of.has(id):
+			var spot := Vector2i(kitchen_of[id], working[id])
+			hands[spot] = int(hands.get(spot, 0)) + 1
+	for k in members.size():
+		for s in stations.size():
+			var type: int = stations[s]["type"]
+			if type != R.Station.BOARD and type != R.Station.STOVE:
+				continue
+			var item: String = items[k][s]
+			var rate := 0.0
+			var cap := 0.0
+			if type == R.Station.BOARD and R.chopped(item) != "":
+				rate = hands.get(Vector2i(k, s), 0) / R.CHOP_TIME
+				cap = 0.99
+			elif type == R.Station.STOVE and R.COOK.has(R.ingredient_of(item)) and R.state_of(item) != "v":
+				rate = 1.0
+				cap = (R.COOK_TIME if R.state_of(item) == "r" else R.COOK_TIME + R.BURN_TIME) - 0.05
+			var before: float = shown_progress[k][s]
+			progress[k][s] = maxf(progress[k][s], minf(progress[k][s] + rate * delta, cap))
+			var next := lerpf(before + rate * delta, progress[k][s], 1.0 - exp(-10.0 * delta))
+			# Solange es weitergeht, nie rückwärts: Ist der Balken voraus, wartet er kurz
+			shown_progress[k][s] = maxf(before, minf(next, cap)) if rate > 0.0 else next
+
+
+## Fortschritt für Balken und Pfanne.
+func bar_progress(k: int, s: int) -> float:
+	return progress[k][s] if is_server() else shown_progress[k][s]
+
+
+## Station, an der dieser Spieler gerade schneidet, oder -1. Die eigene Figur hackt sofort los und hört sofort auf.
+func chopping_at(id: int) -> int:
+	if not kitchen_of.has(id):
+		return -1
+	var s: int = working.get(id, -1)
+	if id == local_id():
+		s = _own_work[0] if float(_own_work[1]) > clock else -1
+	return s if s >= 0 and R.chopped(items[kitchen_of[id]][s]) != "" else -1
+
+
+## Eigene Figur schneidet an Station s (alle 0,12 s melden).
+func _work(s: int) -> void:
+	_work_timer = 0.12
+	_own_work = [s, clock + 0.2]
+	rpc_server(&"_rpc_work", s)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -501,6 +594,10 @@ func _rpc_game_over(fair: Array) -> void:
 func _remove_player(id: int) -> void:
 	held.erase(id)
 	_workers.erase(id)
+	working.erase(id)
+	if _podium.has(id):
+		_podium[id].queue_free()
+		_podium.erase(id)
 	if kitchen_of.has(id):
 		members[kitchen_of[id]].erase(id)
 		kitchen_of.erase(id)
@@ -527,14 +624,30 @@ func _end_game() -> void:
 	_send_state() # letzter Stand vor dem Ende, damit alle dasselbe Ergebnis sehen
 	_on_game_over(fair)
 	rpc_clients(&"_rpc_game_over", fair)
+	var ranking: Array
 	if is_team_mode():
-		finish(make_team_ranking(fair))
+		ranking = make_team_ranking(fair)
+		if ranking[0].any(func(id: int) -> bool: return get_team_of(id) != get_team_of(ranking[0][0])):
+			# Gleichstand zweier Küchen: finale.gd nennt immer nur ein Team, also bleibt „Feierabend!“ mit beiden stehen
+			finish_after(ranking, FINALE_TIME)
+			return
 	else:
 		var by_player := {}
 		for k in members.size():
 			for id: int in members[k]:
 				by_player[id] = fair[k]
-		finish(make_ranking(by_player))
+		ranking = make_ranking(by_player)
+	_finale.play(ranking, _final_note(fair), FINALE_TIME)
+
+
+## Zeile unter dem Namen im Schlussbild: Punkte der besten Küche, bei nur einer auch ihre Gerichte.
+func _final_note(fair: Array[int]) -> String:
+	var best: int = fair.max()
+	var text := "Feierabend! %d Punkte" % best
+	if fair.count(best) == 1:
+		var dishes := served[fair.find(best)]
+		text += " mit %d %s" % [dishes, "Gericht" if dishes == 1 else "Gerichten"]
+	return text
 
 
 # --- Ereignisse auf allen Rechnern ---------------------------------------------------------
@@ -547,7 +660,7 @@ func _on_event(kind: String, k: int, recipe: int, points: int, id: int) -> void:
 			_celebrate(k, recipe, id)
 			if mine:
 				_add_feed("%s serviert: +%d" % [dish, points], Color(0.6, 1.0, 0.6))
-				Sfx.play("richtig", -4.0)
+				Sfx.play("richtig", -12.0) # die Klingel (_celebrate) ist die Hauptsache
 				_help.explain_once("serviert", "Serviert! Je schneller, desto mehr Trinkgeld.")
 			else:
 				_add_feed("%s: %s (+%d)" % [_kitchen_name(k), dish, points], Color(0.85, 0.85, 0.85))
@@ -579,6 +692,8 @@ func _celebrate(k: int, recipe: int, id: int) -> void:
 			best = far
 			at = spot
 	at.y = 1.05
+	if _cook_fx and k == _cam_kitchen:
+		_cook_fx.bell(at)
 	_fx.ring(at, Color(0.5, 1.0, 0.6), 1.8)
 	_fx.confetti(at, R.RECIPES[recipe]["parts"].map(func(p: String) -> Color: return Look.hand_color(p)) if recipe >= 0 else [], 30, 0.8)
 
@@ -599,6 +714,9 @@ func _on_bonk(id: int, dir: Vector3) -> void:
 func _on_game_over(fair: Array) -> void:
 	_running = false
 	_game_over = true
+	working = {}
+	if _cook_fx:
+		_cook_fx.stop()
 	_help.clear()
 	for held_tag: Variant in _held_tags.values():
 		if is_instance_valid(held_tag):
@@ -628,6 +746,41 @@ func _on_game_over(fair: Array) -> void:
 		PartyTheme.make_title(_center_label, 44)
 		_center_label.text = "Feierabend!\n%s %s" % [" & ".join(winners), "gewinnt" if winners.size() == 1 else "gewinnen"]
 		_message_time = 99.0
+		if winners.size() == 1 or not is_team_mode():
+			_line_up(fair)
+
+
+## Gruppenbild für das Schlussbild: Die Sieger stehen in ihrer Küche beieinander, mit Blick zur Kamera, sonst wären
+## sie über 14 m verstreut. Eigene Figuren auf jedem Rechner, die echten sind so lange unsichtbar (kein Netzverkehr).
+func _line_up(fair: Array) -> void:
+	var ids: Array[int] = []
+	var home := -1
+	for k in members.size():
+		if k < fair.size() and fair[k] == fair.max() and not members[k].is_empty():
+			ids.append_array(members[k])
+			home = k if home < 0 else home
+	if home < 0:
+		return
+	# Im Durchgang zwischen den Inseln; bei den Schollen auf der rechten, denn dazwischen ist Wasser
+	var middle := R.kitchen_origin(home, members.size()) + Vector3(0, 0, -2.0)
+	if variant == R.Kitchen.FLOES:
+		middle.x += 2.9 + R.floe_offset(1, clock)
+	for i in ids.size():
+		var row := i / 3 # höchstens drei nebeneinander, dahinter auf Lücke (die Kamera steht etwas seitlich)
+		var wide := mini(3, ids.size() - row * 3)
+		var figure: Character = CharacterScene.instantiate()
+		add_child(figure)
+		figure.setup_for_player(ids[i])
+		if is_team_mode():
+			figure.set_team_color(Teams.team_color(home))
+		figure.global_position = middle + Vector3((i % 3 - (wide - 1) / 2.0) * 1.35 + (0.95 if row == 1 else 0.0), 0, -1.15 * row)
+		figure.rotation.y = PI
+		figure.anim = "cheer"
+		_podium[ids[i]] = figure
+		var avatar := _avatars.get_avatar(ids[i])
+		if avatar:
+			avatar.hide_model = true
+			avatar.character.hide() # sofort, sonst weicht die Kamera ihr noch aus
 
 
 func _kitchen_name(k: int) -> String:
@@ -703,8 +856,7 @@ func _local_input(delta: float) -> void:
 	_work_timer -= delta
 	if _target >= 0 and Input.is_action_pressed("primary") and stations[_target]["type"] == R.Station.BOARD \
 			and _work_timer <= 0.0:
-		_work_timer = 0.12
-		rpc_server(&"_rpc_work", _target)
+		_work(_target)
 
 
 ## Station vor der eigenen Figur (oder -1).
@@ -837,8 +989,7 @@ func _bot_tick(delta: float) -> void:
 	elif _bot_action == "work":
 		_work_timer -= delta
 		if _work_timer <= 0.0:
-			_work_timer = 0.12
-			rpc_server(&"_rpc_work", _bot_goal)
+			_work(_bot_goal)
 
 
 ## [Station, "use" | "work" | "wait"] für den Bot (-1 = nichts zu tun).
@@ -1126,9 +1277,9 @@ func _update_items() -> void:
 			var bar: Node3D = kitchen["bars"][s]
 			var type: int = stations[s]["type"]
 			if type == R.Station.BOARD:
-				Look.set_bar(bar, progress[k][s] if R.chopped(item) != "" else 0.0)
+				Look.set_bar(bar, bar_progress(k, s) if R.chopped(item) != "" else 0.0)
 			elif type == R.Station.STOVE:
-				var p: float = progress[k][s]
+				var p := bar_progress(k, s)
 				var cooking := R.COOK.has(R.ingredient_of(item)) and R.state_of(item) != "v"
 				if not cooking:
 					Look.set_bar(bar, 0.0)

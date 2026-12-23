@@ -1171,6 +1171,16 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   Lichterkette auf einer Landstraße (Landschaft läuft alle 48 m gleich durch), Schollen mit Dielen im Eismeer (`eiswasser.gdshader`) mit Iglus und
   Pinguinen, feste Küche als Gartenlokal mit Gästen. Gäste und Pinguine jubeln beim Servieren, dazu Konfetti an der Ausgabe.
   Bestellzettel zeigen die Zutaten als Bild (`kuechen_bon.gd`, Messer = geschnitten, Flamme = gebraten), Uhr und Punkte aus dem HudKit.
+- **Kochen hören und sehen** (`kueche_fx.gd`, nur Darstellung): Wer schneidet, hackt mit Messer und Arm im Takt (0,26 s), dazu
+  Ton und Schnipsel in Zutatfarbe; die eigene Figur sofort, ohne auf den Server zu warten. Fleisch brutzelt und spritzt, gar steigt
+  weißer Dampf auf, verbrannt schwarzer Rauch. An der Ausgabe klingelt es zweimal. Töne nur aus der Küche, die man sieht;
+  Hacken und Brutzeln rechnet `kueche_toene.gd`, Klingel und Zischen sind `lampe_ton` und `zischen`.
+- **Glatte Balken:** Der Zustand sagt auch, wer wo schneidet (`working`, Anfang und Ende gehen sofort raus). Damit rechnen die
+  Clients Brett und Herd zwischen den Paketen weiter (`_predict`) und gleiten zum Stand des Servers, ohne zurückzulaufen.
+  Geschnitten, gar und verbrannt sagt nur der Server, so lange wartet der Balken kurz vor dem Ende.
+- **Schlussbild** (`finale.gd`, 4 s): Die Sieger stehen in ihrer Küche beieinander, darunter Punkte und Gerichte. Bei
+  Gleichstand zweier Teams bleibt stattdessen „Feierabend!“ mit beiden Namen stehen (`finish_after`), denn der Baustein nennt nur ein Team.
+  Test: `tools/kueche_kochen_test.tscn`, Bilder: `tools/modus_schau.tscn -- --modus mongo_kueche --lagen hacken,braten,servieren,sieg,gleich`.
 - **Pfanne in Ampelfarbe:** Platte und Pfannenrand leuchten orange (brät), grün (gar, runter damit) und rot blinkend
   (brennt gleich an, letzte Hälfte der Anbrennzeit).
 - **Bestellungen** als Kärtchen mit Rand in Ampelfarbe: grün (mehr als die Hälfte der Geduld übrig), gelb (eilt), rot
