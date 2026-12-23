@@ -21,7 +21,8 @@ const END_AT := MUSIC_AT + 16.0 * BEAT ## Schlussakkord
 const PACK_AT := 7.55 ## einpacken
 const PACK_TIME := 0.3
 const SOUND_LENGTH := 7.9
-## Läuft, springt oder sitzt die Figur so lange (s), ist das Konzert vorbei: Der Flügel fährt nicht mit.
+## Läuft oder springt die Figur so lange (s), ist das Konzert vorbei: Der Flügel fährt nicht mit.
+## Sitzt sie schon (Siegerthron), spielt sie Luftklavier: Arme, Ton und Noten, aber kein Flügel.
 const WALK_AWAY := 0.25
 
 ## Maße in Figur-Koordinaten (Boden 0, vorn -Z)
@@ -31,6 +32,10 @@ const HALF_KEYS := 0.6
 const SEAT := 0.4
 const FLOOR := Vector3(0, 0, -0.95) ## hier landet der Koffer, von hier aus wächst der Flügel
 const IN_HANDS := Vector3(0, 1.0, -0.62)
+## Hier steigen die Noten auf (Mitte und halbe Größe), beim Luftklavier über den Händen
+const NOTES_AT := Vector3(0, 0.95, -1.15)
+const NOTES_BOX := Vector3(0.45, 0.02, 0.2)
+const AIR_NOTES_BOX := Vector3(0.3, 0.02, 0.08)
 
 const WOOD := Color("7a3f22")
 const WOOD_DARK := Color("4d2614")
@@ -81,6 +86,7 @@ func setup(figure: Node3D, notes: CPUParticles3D) -> void:
 	stage.add_child(player) # am Flügel: endet mit ihm bei Abbruch
 	player.position = FLOOR + Vector3(0, 0.8, 0)
 	_place(0.0)
+	_play_in_air()
 
 
 ## Läuft jedes Bild, t = Sekunden seit Start des Emotes.
@@ -91,6 +97,7 @@ func update(t: float) -> void:
 		_started = true
 		player.play()
 	_place(t)
+	_play_in_air()
 	_notes.emitting = t >= MUSIC_AT and t < END_AT + 0.3
 	_away = _away + t - _last if walking_away(_figure) else 0.0
 	_last = t
@@ -98,9 +105,24 @@ func update(t: float) -> void:
 		_figure.call("stop_emote") # räumt über fade_out() alles weg
 
 
-## Bewegt sich die Figur gerade so, dass sie nicht am Flügel sitzen kann? (Wie Character.EMOTE_FULL_BODY)
+## Bewegt sich die Figur gerade so, dass sie nicht spielen kann? (Wie Character.EMOTE_FULL_BODY, dazu Sitzen)
 static func walking_away(figure: Node3D) -> bool:
-	return not figure.get("anim") in ["idle", "cheer"]
+	return not figure.get("anim") in ["idle", "cheer", "sit"]
+
+
+## Luftklavier, solange die Figur sitzt: Koffer, Flügel und Hocker weg, die Noten kommen aus den Händen.
+func _play_in_air() -> void:
+	var seated: bool = _figure.get("anim") == "sit"
+	_notes.position = NOTES_AT
+	_notes.emission_box_extents = AIR_NOTES_BOX if seated else NOTES_BOX
+	if not seated:
+		return
+	for node: Node3D in [case_node, piano, stool]:
+		node.visible = false
+	var hands := Vector3.ZERO
+	for arm: String in ["ArmL", "ArmR"]:
+		hands += (_figure.get_node("Model/" + arm) as Node3D).transform * Vector3(0, -0.57, 0) / 2.0
+	_notes.position = (_figure.get_node("Model") as Node3D).transform * hands + Vector3(0, 0.2, 0)
 
 
 ## Lage und Größe aller Teile zum Zeitpunkt t.

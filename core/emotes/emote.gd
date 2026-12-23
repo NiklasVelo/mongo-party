@@ -13,6 +13,10 @@ const JOINTS := { "arm_l": 2, "arm_r": 2, "leg_l": 2, "leg_r": 2, "head": 3, "bo
 const EFFECTS: Array[String] = ["", "tears", "confetti", "pee", "poop", "cigarette", "demon_shot", "flare", "piano", "juggle"]
 const MAX_HAND_TEXT := 3
 const MAX_THUDS := 10
+const MAX_SOUNDS := 10
+const SOUND_FOLDER := "res://assets/sounds/"
+## Endungen der Tondateien in SOUND_FOLDER zu einem Namen aus Sfx.SOUNDS (mehrere Fassungen: die erste genügt)
+const SOUND_ENDINGS: Array[String] = [".wav", ".ogg", "_1.wav", "_1.ogg", "_L1.wav", "_L1.ogg", ".mp3"]
 const MIN_DURATION := 1.0
 const MAX_DURATION := 8.0
 ## Höchstlänge der Beschreibung (Spind, Shop)
@@ -39,6 +43,9 @@ var thumb := 0.3
 var flow := false
 ## Aufsetzer (Füße, Hände) mit Staub und dumpfem Ton: [Sekunde, Stärke 0..1, vor, nach links (m)]
 var thuds: Array = []
+## Töne zur Bewegung an der Figur: [Sekunde, Name aus Sfx.SOUNDS, Lautstärke in dB, Tonhöhe], nach Zeit sortiert.
+## Jeder spielt einmal je Emote (nicht je cycle oder Schleife); Abbruch beendet laufende.
+var sounds: Array = []
 
 ## Teil -> Array von [Zeitpunkt 0..1, Vector3] (mit flow dazu die Steigung, Vector3)
 var _tracks: Dictionary = {}
@@ -88,6 +95,9 @@ func read(new_id: String, data: Variant) -> String:
 		if not thud is Array or thud.size() != 4 or not thud.all(_is_number):
 			return "'thuds' ist falsch aufgebaut"
 	thuds = raw_thuds
+	var sound_error := _read_sounds(data.get("sounds", []))
+	if sound_error != "":
+		return sound_error
 	id = new_id
 	title = data["name"]
 	text = data.get("text", "")
@@ -106,6 +116,33 @@ func read(new_id: String, data: Variant) -> String:
 	if description == "":
 		description = text
 	return ""
+
+
+## Liefert "" oder den Grund, warum "sounds" nicht taugt.
+func _read_sounds(raw: Variant) -> String:
+	if not raw is Array or raw.size() > MAX_SOUNDS:
+		return "'sounds' ist falsch aufgebaut"
+	var last := 0.0
+	for entry: Variant in raw:
+		if not entry is Array or entry.size() != 4 or not entry[1] is String \
+				or not (_is_number(entry[0]) and _is_number(entry[2]) and _is_number(entry[3])):
+			return "'sounds' ist falsch aufgebaut"
+		if entry[0] < last or entry[0] > MAX_DURATION:
+			return "'sounds' muss nach Sekunden sortiert sein und im Emote liegen"
+		if entry[2] < -40.0 or entry[2] > 6.0 or entry[3] < 0.25 or entry[3] > 4.0:
+			return "'sounds': Lautstärke -40 bis 6 dB, Tonhöhe 0.25 bis 4"
+		if not sound_exists(entry[1]):
+			return "Ton '%s' gibt es nicht" % entry[1]
+		last = entry[0]
+	sounds = raw
+	return ""
+
+
+## Gibt es zu dem Namen eine Tondatei? (Sfx selbst braucht Autoloads, tools/emote_test.gd läuft ohne. Dass der
+## Name auch in Sfx.SOUNDS steht, prüfen tools/emotes_pruefen.py und Character beim Abspielen.)
+static func sound_exists(sound: String) -> bool:
+	return sound.is_valid_identifier() and SOUND_ENDINGS.any(
+			func(ending: String) -> bool: return ResourceLoader.exists(SOUND_FOLDER + sound + ending))
 
 
 func is_emote() -> bool:
