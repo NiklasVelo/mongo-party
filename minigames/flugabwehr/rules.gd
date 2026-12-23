@@ -3,10 +3,10 @@ extends RefCounted
 ## Treffer hängen nur von Saat und Spielzeit ab: Server und Clients rechnen dasselbe, über das
 ## Netz gehen nur Richtungen, Schüsse und Abschüsse.
 ##
-## Koordinaten: Die Teams stehen nebeneinander entlang X, jedes in seiner Zone. Zwischen zwei Zonen
-## steht eine Mauer mit Wald. Die Flugzeuge kreuzen alle Zonen (meist entlang X), y = Höhe.
+## Koordinaten: Alle Teams stehen als Gruppen auf einem Gelände um den Ursprung, zwischen Reichstag und
+## Brandenburger Tor (berlin.gd). Norden ist -Z. Die Flugzeuge kreuzen das Gelände meist entlang X, y = Höhe.
+## Jeder Spieler hat eine Flak; die Scheinwerfer ringsum richten sich von selbst (LIGHTS, light_target).
 
-enum Role { FLAK, LIGHT }
 enum Kind { BOMBER, FIGHTER }
 
 const ROUND_TIME := 150.0
@@ -14,12 +14,19 @@ const ROUND_TIME := 150.0
 const PREP_TIME := 20.0
 ## So nah (m) muss man an einem freien Gerät des eigenen Teams stehen, um sich mit E daran zu setzen
 const SIT_RANGE := 3.4
-## Abstand der Zonenmitten; die Mauer steht genau dazwischen
-const ZONE_SPACING := 210.0
-const WALL_LENGTH := 900.0
-const WALL_HEIGHT := 24.0
-const WALL_THICK := 5.0
-const FOREST_WIDTH := 34.0
+## Halbe Größe des begehbaren Geländes (x, z)
+const GROUND := Vector2(46.0, 62.0)
+## Mitten der Team-Gruppen, je nach Zahl der Teams
+const CENTERS := {
+	1: [Vector3(0, 0, 0)],
+	2: [Vector3(-24, 0, 6), Vector3(24, 0, 6)],
+	3: [Vector3(-24, 0, 24), Vector3(24, 0, 24), Vector3(0, 0, -26)],
+	4: [Vector3(-24, 0, 26), Vector3(24, 0, 26), Vector3(-24, 0, -26), Vector3(24, 0, -26)],
+}
+## Geschütze einer Gruppe stehen im Kreis, mindestens so weit auseinander
+const GUN_SPACING := 11.0
+## So weit streuen die Bahnen um die Mitte
+const SPREAD := 170.0
 
 # --- 2-cm-Flak 38 ---
 ## Kadenz 450 Schuss/min (die echte Flak 38 schoss 420–480)
@@ -45,8 +52,11 @@ const BEAM_RANGE := 1700.0
 ## Halber Öffnungswinkel des Lichtkegels (echt etwa 1°, breiter, damit Suchen Spaß macht)
 const BEAM_HALF_ANGLE := 0.028
 const BEAM_START_RADIUS := 0.8
-const LIGHT_PITCH_MIN := -0.05
-const LIGHT_PITCH_MAX := 1.5
+## Scheinwerfer rund um das Gelände, von Bots gerichtet
+const LIGHTS: Array[Vector3] = [Vector3(-84, 0, -30), Vector3(-78, 0, 66), Vector3(20, 0, -88), Vector3(56, 0, 40),
+	Vector3(126, 0, 108), Vector3(-170, 0, -110), Vector3(-30, 0, 128), Vector3(226, 0, 108)]
+## So lange bleibt ein Scheinwerfer bei einem Ziel, bevor er weitersucht (s)
+const LIGHT_HOLD := 9.0
 
 ## hp: Treffer bis zum Absturz. half: halbe Ausmaße der Trefferbox (Spannweite, Höhe, Länge).
 const KINDS := {
@@ -57,7 +67,7 @@ const KINDS := {
 }
 const CRASH_GRAVITY := 11.0
 
-## [{ "id", "home", "team", "role", "slot", "pos" }], gleiche Reihenfolge auf allen Rechnern.
+## [{ "id", "home", "team", "slot", "pos" }], gleiche Reihenfolge auf allen Rechnern.
 ## id: wer gerade daran sitzt (-1 = frei, setzt der Server). home: Vorschlag aus der Auslosung,
 ## danach laufen die Bots und dorthin setzt der Server, wer sich bis zum Ende der Vorbereitung
 ## nicht selbst hingesetzt hat (falls frei).
@@ -70,25 +80,6 @@ var team_count := 1
 
 
 # --- Aufstellung ------------------------------------------------------------------------
-
-## So viele Scheinwerfer hat ein Team mit size Spielern: genau einen, der Rest sind Flakgeschütze
-## (ungleiche Teams: das größere hat eine Flak mehr). Wer allein spielt (nur beim Testen), bekommt
-## nur eine Flak.
-static func lights_per_team(size: int) -> int:
-	return 1 if size >= 2 else 0
-
-
-static func zone_center(team: int, count: int) -> float:
-	return (team - (count - 1) / 2.0) * ZONE_SPACING
-
-
-## Mauern zwischen den Zonen (x)
-static func wall_xs(count: int) -> Array[float]:
-	var result: Array[float] = []
-	for i in count - 1:
-		result.append((zone_center(i, count) + zone_center(i + 1, count)) / 2.0)
-	return result
-
 
 ## Jedes Team bekommt so viele Geräte, wie es Spieler hat. Wer sich an welches setzt, entscheiden
 ## die Spieler selbst; die Auslosung (Saat der Runde) liefert nur den Vorschlag "home". Ohne Teams
@@ -110,19 +101,20 @@ func build_stations(players: Array[int], teams: Array, seed_value: int) -> void:
 			var tmp: int = ids[i]
 			ids[i] = ids[j]
 			ids[j] = tmp
-		var cx := zone_center(team, team_count)
-		var lights := lights_per_team(ids.size())
-		var flak := ids.size() - lights
+		var center := group_center(team)
+		var radius := group_radius(ids.size())
 		for k in ids.size():
-			var is_flak := k < flak
-			var slot := k if is_flak else k - flak
-			var count := flak if is_flak else lights
-			var pos := Vector3(cx + (slot - (count - 1) / 2.0) * (20.0 if is_flak else 26.0), 0.0,
-					12.0 if is_flak else -28.0)
-			# Versetzt, damit es nicht wie auf dem Exerzierplatz aussieht
-			pos.z += (4.0 if slot % 2 == 1 else 0.0) * (1.0 if is_flak else -1.0)
-			stations.append({ "id": -1, "home": ids[k], "team": team, "role": Role.FLAK if is_flak else Role.LIGHT,
-					"slot": slot, "pos": pos })
+			var a := TAU * k / ids.size() + PI / 2.0 + 0.35 * team
+			stations.append({ "id": -1, "home": ids[k], "team": team, "slot": k,
+					"pos": center + Vector3(cos(a), 0.0, sin(a)) * (radius if ids.size() > 1 else 0.0) })
+
+
+func group_center(team: int) -> Vector3:
+	return CENTERS[clampi(team_count, 1, 4)][team]
+
+
+static func group_radius(size: int) -> float:
+	return maxf(7.0, size * GUN_SPACING / TAU)
 
 
 ## Startplätze: Jedes Team steht in der Mitte seiner Geräte im Kreis. id -> [Position, Blickrichtung]
@@ -130,11 +122,9 @@ func spawn_points() -> Dictionary:
 	var result := {}
 	for team in team_count:
 		var members: Array = stations.filter(func(st: Dictionary) -> bool: return st["team"] == team)
-		var center := Vector3.ZERO
-		for st: Dictionary in members:
-			center += st["pos"]
-		center /= maxf(1.0, members.size())
-		center.z = -8.0 # zwischen Flak- und Scheinwerferreihe, auf freiem Feld
+		var center := group_center(team)
+		if members.size() == 1:
+			center += Vector3(0, 0, 6.0) # nicht im Geschütz stehen
 		var radius := 1.3 + 0.3 * members.size()
 		for k in members.size():
 			var a := TAU * k / members.size()
@@ -181,8 +171,8 @@ func make_schedule(seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value * 7 + 13
 	planes.clear()
-	var half_width := team_count * ZONE_SPACING / 2.0
-	var reach := half_width + 650.0
+	var half_width := SPREAD
+	var reach := half_width + 700.0
 	var t := PREP_TIME
 	var wave := 0
 	while t < ROUND_TIME - 16.0:
@@ -227,8 +217,8 @@ static func points(kind: int) -> int:
 	return KINDS[kind]["points"]
 
 
-## Zusatzpunkte, wenn das Flugzeug beim Abschuss im Licht eines Teamkameraden war
-const LIGHT_BONUS := 2
+## Zusatzpunkt, wenn das Flugzeug beim Abschuss im Scheinwerferlicht war
+const LIGHT_BONUS := 1
 
 
 # --- Flugbahnen -------------------------------------------------------------------------
@@ -316,8 +306,24 @@ func muzzle(station: int, dir: Vector3) -> Vector3:
 	return stations[station]["pos"] + Vector3.UP * GUN_PIVOT_HEIGHT + dir * MUZZLE
 
 
-func light_origin(station: int) -> Vector3:
-	return stations[station]["pos"] + Vector3.UP * LIGHT_PIVOT_HEIGHT
+static func light_origin(light: int) -> Vector3:
+	return LIGHTS[light] + Vector3.UP * LIGHT_PIVOT_HEIGHT
+
+
+## Wohin will Scheinwerfer light zur Zeit t? Richtung (Seite, Höhe). Alle rechnen dasselbe: Jeder sucht sich reihum
+## ein fliegendes Flugzeug und zielt mit etwas Zittern; dazwischen und ohne Ziel schwenkt er über den Himmel.
+func light_target(light: int, t: float) -> Vector2:
+	var turn := int((t + light * 3.7) / LIGHT_HOLD)
+	var origin := light_origin(light)
+	var near: Array[int] = []
+	for i in planes.size():
+		if is_flying(i, t) and position(i, t).distance_to(origin) < 900.0:
+			near.append(i)
+	if near.is_empty() or (turn + light) % 4 == 0:
+		var w := t * 0.22 + light * 1.9
+		return Vector2(wrapf(sin(w) * 1.5 + light * TAU / LIGHTS.size(), -PI, PI), 0.75 + 0.3 * sin(w * 1.7))
+	var aim := yaw_pitch((position(near[(turn * 3 + light) % near.size()], t) - origin).normalized())
+	return aim + Vector2(sin(t * 1.3 + light * 2.0), cos(t * 1.1 + light)) * 0.014
 
 
 static func shell_position(origin: Vector3, dir: Vector3, s: float) -> Vector3:

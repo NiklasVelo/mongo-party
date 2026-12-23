@@ -2482,13 +2482,12 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
 
 ## Flugzeuge abschießen
 
-Nachtgefecht gegen Bomber (Kennung `flugabwehr`, `minigames/flugabwehr/`): Feindliche Verbände
-überfliegen die Stellungen, jedes Team holt mit 2-cm-Flak und Flakscheinwerfern so viele herunter wie
-möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
+Nachtangriff auf das zerstörte Berlin (Kennung `flugabwehr`, `minigames/flugabwehr/`): Alle Teams stehen als Gruppen auf
+einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak so viele Flugzeuge herunter wie möglich.
+2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 
 - **Ablauf:** Zum Start heult die Sirene (echte Aufnahme), jedes Team steht zu Fuß in der Mitte
-  seiner Geräte (`Rules.spawn_points`). Über jedem freien Gerät des eigenen Teams steht „Flak“ bzw.
-  „Scheinwerfer“; jeder sucht sich eins aus und setzt sich mit **E** (`interact`) daran. Der Server
+  seiner Geräte (`Rules.spawn_points`). Über jedem freien Geschütz des eigenen Teams steht „Flak“; jeder sucht sich eins aus und setzt sich mit **E** (`interact`) daran. Der Server
   nimmt das nächste freie Gerät des Teams im Umkreis von 3,4 m; wer zuerst kommt, sitzt. Nach 20 s
   (`Rules.PREP_TIME`) kommen die ersten Flugzeuge; wer dann noch steht, wird an ein freies Gerät
   gesetzt (zuerst an seinen ausgelosten Vorschlag `home`). Vorher nimmt der Server weder Richtungen
@@ -2505,14 +2504,16 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 
 - **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
   es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
-- **Geräte** (`rules.gd`, `lights_per_team`): Jedes Team hat so viele Geräte wie Spieler, davon
-  genau einen Scheinwerfer, der Rest sind Flakgeschütze. Ein größeres Team hat also eine Flak mehr. Wer welches Gerät bedient,
-  wählen die Spieler selbst (siehe Ablauf); die Auslosung mit der Saat ist nur der Vorschlag für
-  Bots und Nachzügler.
-- **Gelände** (`field.gd`): Die Zonen der Teams liegen nebeneinander (210 m Abstand), dazwischen eine
-  24 m hohe Bruchsteinmauer mit Nadelwald auf beiden Seiten. Die Flugzeuge kreuzen alle Zonen, alle
-  schießen auf dieselben. Bäume (sehr unterschiedlich groß), Feldsteine und Findlinge und Sandsäcke
-  sind MultiMeshes. Boden und Mauern haben Kollision für die Laufphase.
+- **Geschütze** (`rules.gd`): Jeder Spieler hat eine Flak. Die Geschütze eines Teams stehen im Kreis um die Mitte ihrer
+  Gruppe (`CENTERS`, `GUN_SPACING`). Wer welches bedient, wählen die Spieler selbst (siehe Ablauf); die Auslosung mit
+  der Saat ist nur der Vorschlag für Bots und Nachzügler.
+- **Stadt** (`berlin.gd`, Gelände und Ränder in `field.gd`): Innenstadt aus Code im Maßstab 1:1, Norden ist −Z. Reichstag
+  (137 × 104 m, Türme 40 m, Kuppelgerippe bis 75 m), Brandenburger Tor (62,5 m breit, Säulen 13,5 m) mit beschädigter
+  Quadriga und Torhäusern, Pariser Platz, Unter den Linden, Tiergarten, Spree, in der Ferne Dom, Schloss, Gendarmenmarkt
+  und Siegessäule. Häuserzeilen sind zwölf Ruinen-Muster als MultiMesh, ab 290 m in einfacher Fassung (zusammen rund
+  515.000 Dreiecke). Brände und Rauchsäulen: `FIRES` und `brand.gdshader`. Bewusst ohne Hoheitszeichen der NS-Zeit.
+- **Einschläge:** Alle 2,5 bis 9 s eine Explosion irgendwo in der Stadt, ein Viertel nah und laut, sonst fern und dumpf; der
+  Knall kommt nach dem Blitz. Jeder Rechner würfelt für sich, ohne Wirkung.
 - **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten
   beiden mit je einem Flugzeug weniger), abwechselnd
   aus Ost und West, leicht schräg. Bomber (zweimotorig, 10 Treffer, 3 Punkte) fliegen im Keil auf
@@ -2536,13 +2537,15 @@ möglich. 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
   Stützstellen): weicher Rand, längs gesehen hell, Vorwärtsstreuung (gegen die Lampe heller), Dunst
   schluckt mit der Entfernung, ziehende Schwaden. So ist der Kegel von jeder Seite rund, auch am
   Glas und an der Spitze. Dazu ein echtes `SpotLight3D` und ein Blendfleck, wenn man in die Lampe schaut.
-- **Licht-Bonus:** War das Flugzeug beim Abschuss im Licht eines Teamkameraden (nicht des
-  Schützen selbst), gibt es `Rules.LIGHT_BONUS` = 2 Punkte extra (Bomber 5, Jäger 6).
+- **Scheinwerfer:** acht Stück rund um das Gelände (`Rules.LIGHTS`), niemand bedient sie. `Rules.light_target` rechnet auf
+  allen Rechnern dasselbe Ziel aus Spielzeit und Flugplan, `_update_lights` folgt ihm träge.
+- **Licht-Bonus:** War das Flugzeug beim Abschuss in einem Lichtkegel, gibt es `Rules.LIGHT_BONUS` = 1 Punkt extra
+  (Bomber 4, Jäger 5).
 - **Richten:** mit den Bewegungstasten wie an den Handrädern: **A/D** schwenken, **W/S** heben und
   senken, **rechte Maustaste** gedrückt fein. Das Gerät läuft mit Trägheit an und aus (Flak flott,
   Scheinwerfer träger, 1,12/0,8 rad/s); die Handräder drehen sich mit, dazu Kurbelgeräusch. Bots richten weiter auf
   ein Ziel.
-- **Schein-Flak:** Alle paar Sekunden schießt jenseits der Wälder eine unsichtbare Batterie einen
+- **Schein-Flak:** Alle paar Sekunden schießt anderswo in der Stadt eine unsichtbare Batterie einen
   Feuerstoß (Leuchtspuren, ferner Knall) auf einen Verband oder ins Blaue. Jeder Rechner würfelt
   das für sich; der Server weiß nichts davon, es gibt keinen Schaden.
 - **Wertung:** Den Abschuss bekommt das Team mit dem letzten Treffer. Der Feed nennt Schützen und

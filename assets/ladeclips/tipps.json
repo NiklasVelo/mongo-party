@@ -34,7 +34,7 @@
 		"mongo_fighters": "*Hau den Gegner um*, bevor die Zeit abläuft: {primary} leicht, {aim} schwer, {dash} blocken.",
 		"kissenschlacht": "*Hau die anderen aus dem Bett!* {primary} zuschlagen, {aim} Kissen werfen.",
 		"rocket_mongos": "*Schieb den Ball ins gegnerische Tor!* Boost mit {dash}, springen mit {jump}.",
-		"flugabwehr": "*Setz dich an ein Gerät* ({interact}) und *hol die Bomber herunter* – mit Vorhalt zielen!",
+		"flugabwehr": "*Setz dich an ein Geschütz* ({interact}) und *hol die Bomber herunter* – mit Vorhalt zielen!",
 		"mongo_mechs": "Erst *Roboter aus Teilen bauen*, dann *Arena*: {primary} schießen, {aim} Arm, {interact} Modul.",
 		"piratenschiffe": "*Lauf über dein Schiff* und nimm mit {interact} Steuer, Mast oder Kanone. An Deck zählt das *Schwert* ({primary}) – ~wer stirbt, ist raus~.",
 		"stichfest": "*Sag an, wie viele Stiche du machst, und triff es genau!*",
