@@ -122,7 +122,10 @@ Test für alle, die es nutzen: `godot --headless --path . res://tools/siegerbild
   `core/awards.gd`. Erst ab 3 gespielten Runden, höchstens einer je Spieler, keiner für den Gesamtsieger, der Letzte bekommt
   immer einen. Sie geben keine Punkte. Neuer Preis: `TITLES`, `_score`, `_text` und ein Symbol in `ui/award_icon.gd`.
   Wer gerade im Scheinwerferlicht steht, darf Emotes machen (`GameManager.is_on_award_stage`), sonst niemand.
-- **Gesichter:** Die Karten der Abstimmung zeigen das Gesicht jedes Wählers mit Hut, Maske und Bart (`ui/face_thumbs.gd`).
+- **Gesichter:** Abstimmung, Ranglisten, Warten, Team-Auslosung und Kopfreihe (`HudKit`) zeigen das Gesicht jedes Spielers mit Hut,
+  Maske und Bart (`ui/face_thumbs.gd`). Der Ausschnitt richtet sich nach dem Umriss, wie ihn die Kamera sieht; der Kopf ist
+  immer ganz drauf, sehr lange oder breite Haare blenden am Rand aus. Prüfen: `tools/gesichter_test.tscn`, Bilder aller
+  Kosmetiks: `tools/kosmetik_schau.tscn -- --bilder ORDNER`.
 - **Ergebnis und Zwischenstand** (`ui/results_board.gd`, Zeilen `ui/rank_row.gd`): Milchglas über dem Bild, der Sieger kommt zuletzt.
   Im Zwischenstand stehen erst die alten Plätze, dann zählen die Punkte hoch und die Zeilen tauschen die Plätze.
 - **Warten** (`ui/waiting_screen.gd`): Wer mitten in einer Runde beitritt, sieht seine Figur auf der Bühne (Klick = Sprung), den Clip des

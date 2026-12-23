@@ -2,12 +2,20 @@ extends Node
 ## Gesichter der Spieler als kleine Bilder (Abstimmung, ui/vote_card.gd): Kopf der Spielfigur in
 ## Spielerfarbe mit allem, was der Spieler auf dem Kopf und im Gesicht trägt. Jedes Gesicht wird einmal
 ## gezeichnet, eines pro Bild, und bleibt gespeichert, bis sich Farbe oder Ausrüstung ändern.
+## Alle Kosmetiks durch diese Anzeige ansehen: tools/kosmetik_schau.gd, Prüfung: tools/gesichter_test.gd
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const PIXELS := 160
-## Kopf ohne alles; Hüte und Bärte vergrößern den Ausschnitt bis MAX_VIEW (m).
-const HEAD := AABB(Vector3(-0.26, -0.25, -0.3), Vector3(0.52, 0.5, 0.54))
-const MAX_VIEW := 1.05
+## Blickrichtung: leicht von der Seite und von oben
+const EYE := Vector3(-0.55, 0.2, -3.0)
+## Größter Ausschnitt (m): Damit ist der Kopf (0,6 m) auch in einer kleinen Zeile noch zu erkennen, und alles außer sehr
+## langen oder breiten Haaren passt ganz hinein. Was übersteht, blendet am Rand weich aus.
+const MAX_VIEW := 1.4
+const MARGIN := 1.05
+## So weit steht die dunkle Umrandung der Figur über ihre Meshes hinaus (m)
+const OUTLINE := 0.03
+## Breite des weichen Randes (Pixel)
+const FADE := 14
 
 static var _cache: Dictionary = {}
 
@@ -55,24 +63,70 @@ func _render(id: int, key: String) -> void:
 	for part: String in ["Torso", "ArmL", "ArmR", "LegL", "LegR"]:
 		figure.get_node("Model/" + part).visible = false
 	var head: Node3D = figure.get_node("Model/Head")
-	var box := HEAD
-	var worn := head.get_node_or_null("Cosmetics")
-	if worn:
-		var to_head := head.global_transform.affine_inverse()
-		for mesh: MeshInstance3D in worn.find_children("*", "MeshInstance3D", true, false):
-			box = box.merge(to_head * mesh.global_transform * mesh.mesh.get_aabb())
-	_camera.size = minf(maxf(box.size.x, box.size.y) * 1.08, MAX_VIEW)
-	# Passt ein hoher Hut nicht ganz hinein, wird er oben abgeschnitten, nie das Gesicht
-	var middle := Vector3(0, minf(box.get_center().y, HEAD.position.y - 0.06 + _camera.size / 2.0), 0)
-	var center := head.global_position + middle
-	_camera.look_at_from_position(center + Vector3(-0.55, 0.2, -3.0), center)
+	var view := Transform3D(Basis.looking_at(-EYE), head.global_position + EYE)
+	var all := bounds(head, view)
+	var frame := frame_for(bounds(head, view, false), all)
+	_camera.size = frame.size.y
+	_camera.global_transform = view.translated_local(Vector3(frame.get_center().x, frame.get_center().y, 0.0))
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	var image := _viewport.get_texture().get_image()
 	figure.queue_free()
 	if image and not image.is_empty():
+		_fade_edges(image, frame, all)
 		image.generate_mipmaps()
 		_cache[key] = ImageTexture.create_from_image(image)
+
+
+## Umriss des Kopfes in der Bildebene der Kamera view (m, y nach oben), mit oder ohne alles, was er trägt.
+static func bounds(head: Node3D, view: Transform3D, with_cosmetics := true) -> Rect2:
+	var low := Vector2.INF
+	var high := -Vector2.INF
+	var worn := head.get_node_or_null("Cosmetics")
+	var to_view := view.affine_inverse()
+	for mesh: MeshInstance3D in [head] + head.find_children("*", "MeshInstance3D", true, false):
+		var is_worn := worn != null and worn.is_ancestor_of(mesh)
+		if mesh.mesh == null or is_worn and not with_cosmetics:
+			continue
+		var edge := Vector2.ZERO if is_worn else Vector2.ONE * OUTLINE
+		# Eckpunkte statt Hüllquader: der wäre schräg von der Seite gesehen zu groß
+		for surface in mesh.mesh.get_surface_count():
+			var points: PackedVector3Array = mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+			for point in to_view * mesh.global_transform * points:
+				low = low.min(Vector2(point.x, point.y) - edge)
+				high = high.max(Vector2(point.x, point.y) + edge)
+	return Rect2(low, high - low)
+
+
+## Quadratischer Bildausschnitt: alles, wenn es in MAX_VIEW passt. Sonst bleibt der Kopf in der Mitte, und nach oben
+## (Hut) wird mehr gezeigt als nach unten (Zöpfe, Bart). Der Kopf selbst ist immer ganz im Bild.
+static func frame_for(head: Rect2, all: Rect2) -> Rect2:
+	var size := minf(maxf(all.size.x, all.size.y) * MARGIN, MAX_VIEW)
+	var middle := all.get_center()
+	if all.size.x > size:
+		middle.x = head.get_center().x
+	if all.size.y > size:
+		var edge := size * (1.0 - 1.0 / MARGIN) / 2.0
+		middle.y = minf(all.end.y + edge, head.position.y - edge + size) - size / 2.0
+	return Rect2(middle - Vector2.ONE * size / 2.0, Vector2.ONE * size)
+
+
+## Blendet die Ränder weich aus, an denen etwas übersteht, statt es hart abzuschneiden.
+static func _fade_edges(image: Image, frame: Rect2, all: Rect2) -> void:
+	var last := image.get_width() - 1
+	var sides: Array[bool] = [all.position.x < frame.position.x, all.end.x > frame.end.x,
+			all.end.y > frame.end.y, all.position.y < frame.position.y]
+	for side in 4:
+		if not sides[side]:
+			continue
+		for depth in FADE:
+			var strength := smoothstep(0.0, 1.0, (depth + 0.5) / FADE)
+			for i in last + 1:
+				var at: Vector2i = [Vector2i(depth, i), Vector2i(last - depth, i), Vector2i(i, depth), Vector2i(i, last - depth)][side]
+				var color := image.get_pixelv(at)
+				if color.a > 0.0:
+					color.a *= strength
+					image.set_pixelv(at, color)
 
 
 func _build_stage() -> void:
