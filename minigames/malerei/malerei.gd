@@ -208,14 +208,12 @@ func _group_of(id: int) -> int:
 	return get_team_of(id) if is_team_mode() else players.find(id)
 
 
-## Server: alle Felder im Kreis färben (group FREE = Farbe abwaschen).
+## Server: alle Felder im Kreis färben (group FREE = Farbe abwaschen). Die Mitte darf jenseits der Bande
+## liegen, dann zählt der Teil des Kreises auf dem Feld.
 func _paint_circle(center: Vector3, radius: float, group: int) -> void:
 	var r := ceili(radius / TILE_SIZE)
-	var c := _tile_index(center.x, center.z)
-	if c < 0:
-		return
-	var cx := c % _size
-	var cz := c / _size
+	var cx := floori((center.x + _half) / TILE_SIZE)
+	var cz := floori((center.z + _half) / TILE_SIZE)
 	for dz in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			var ix := cx + dx
@@ -320,6 +318,11 @@ func _rpc_bomb() -> void:
 		rpc_clients(&"_rpc_extra_changed", id, _extra_bombs[id])
 	else:
 		_last_bomb[id] = now
+		if _extra_bombs.has(id):
+			# Beim Werfer lief die Abklingzeit vielleicht noch (0,3 s Kulanz), dann hat er schon eine Extra-Bombe
+			# abgezogen: Vorrat richtigstellen
+			_on_extra_changed(id, _extra_bombs[id])
+			rpc_clients(&"_rpc_extra_changed", id, _extra_bombs[id])
 	var avatar := _avatars.get_avatar(id)
 	if avatar == null:
 		return
