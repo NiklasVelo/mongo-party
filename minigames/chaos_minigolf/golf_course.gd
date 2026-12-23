@@ -18,13 +18,14 @@ const MAP_NAMES: Array[String] = ["Wiese", "Reichstag", "Drachenschloss"]
 ## Namen der Bahnen je Karte (Nummer der Bahn auf der Karte).
 const HOLE_NAMES := [
 	["Windmühle", "Looping", "Lava"],
-	["Dachfirst", "Kuppel", "Lichtschacht", "Portal", "Wandelhalle", "Plenarsaal"],
+	["Westportal", "Dachterrasse", "Glaskuppel", "Rohrpost", "Hammelsprung", "Plenarsaal"],
 	["Zugbrücke", "Fallgitter", "Lavafluss", "Feuerbalken", "Stampfblöcke", "Thronsaal"],
 ]
-## Reichstag: Bahnen 0–2 liegen auf dem Dach, 3–5 drinnen (Räume weit weg, x ab INSIDE_X).
+## Reichstag: Bahnen 0–2 liegen draußen (Vorplatz, Dach, Kuppel), 3–5 drinnen, jede mit eigener Kulisse
+## (nur die der gespielten Bahn ist zu sehen), ab REICHSTAG_X.
 const ROOF_HOLES := 3
-const INSIDE_X := 1000.0
-const INSIDE_SPACING := 34.0
+const REICHSTAG_X := 1000.0
+const REICHSTAG_SPACING := 60.0
 ## Drachenschloss: Bahnen 0–2 draußen (Burggraben, Tor, Hof), 3–5 in den Hallen, alle ab CASTLE_X.
 const CASTLE_X := 2000.0
 const CASTLE_SPACING := 30.0
@@ -65,8 +66,15 @@ const STOMP_PERIOD := 3.0
 const STOMP_UP := 1.6
 const STOMP_HIT := 0.45
 const STOMP_KNOCK := 1.5
+## Rohrpost (Reichstag): Fangradius der Saugöffnung, Tempo der Büchse im Rohr.
+const TUBE_RADIUS := 0.42
+const TUBE_SPEED := 11.0
+## Fahrender Wagen (Reichstag): Abprall, weich genug, dass er liegende Bälle nur beiseiteschiebt.
+const ROVER_BOUNCE := 0.35
+## Ab so vielen Banden prüft step() je Ball und Tick nur noch die in Reichweite.
+const MANY_WALLS := 24
 
-enum State { ROLL, LOOP, HOLED, GONE }
+enum State { ROLL, LOOP, HOLED, GONE, TUBE }
 
 
 ## Ein Ball. spot = wo der letzte Schlag begann (dahin setzt die Lava zurück).
@@ -80,9 +88,13 @@ class Ball:
 	var loop_time := 0.0
 	var loop_speed := 0.0
 	var loop_ok := false
+	## Rohrpost: Nummer des Rohrs (loop_time zählt auch hier)
+	var tube := 0
+	## Liegt auf einer steilen Schräge oder dem Rollsteig, kommt also gleich ins Rollen
+	var pushed := false
 
 	func resting() -> bool:
-		return state == State.ROLL and vel.length() < STOP_SPEED
+		return state == State.ROLL and vel.length() < STOP_SPEED and not pushed
 
 	func active() -> bool:
 		return state == State.ROLL
@@ -95,7 +107,7 @@ static var _built: Dictionary = {} # "Karte:Nummer" -> Bahn
 
 
 ## Karte und Bahnen einer Runde, auf allen Rechnern gleich: [Karte, [Nummer, ...]].
-## Wiese: immer ihre drei Bahnen. Reichstag und Schloss: 1–2 Bahnen draußen (Dach bzw. vor der Burg),
+## Wiese: immer ihre drei Bahnen. Reichstag und Schloss: 1–2 Bahnen draußen (Vorplatz, Dach, Kuppel bzw. vor der Burg),
 ## dann 1–2 drinnen. Alle Karten gleich oft.
 static func round_plan(seed_value: int, forced_map := "") -> Array:
 	var rng := RandomNumberGenerator.new()
@@ -154,6 +166,13 @@ static func hole_name(index: int) -> String:
 ##   Aussehen, die Banden darum stehen in walls),
 ##   firebars: [{ "c", "len", "speed", "phase" }] Feuerbalken (einarmig, drehen um c, stoßen wie der
 ##   Drehbalken), stompers: [{ "rect", "phase" }] Stampfblöcke (heben und senken sich, unten Hindernis)
+## Nur im Reichstag:
+##   ramps: Schrägen [{ "rect", "push": Vector2 }] oder Ringstücke [{ "c", "r0", "r1", "a0", "a1", "push": Zahl }]
+##   (push = Beschleunigung in m/s²; unter ROLL_DECEL bremst oder hilft sie nur, darüber rollt jeder Ball mit),
+##   doors: [{ "a", "b", "period", "phase", "open" }] Türen, den Anteil open des Takts offen,
+##   tubes: [{ "in", "out", "dir", "speed", "high" }] Rohrpost, rovers: [{ "a", "b", "r", "period", "phase" }]
+##   Wagen pendeln zwischen a und b; fürs Aussehen deck (Umriss statt floors), rows (Sitzreihen), panels,
+##   masked (Nummern der Banden, die unter einem Hindernis liegen und keine eigene Leiste bekommen)
 static func hole(index: int) -> Dictionary:
 	if _holes.is_empty():
 		for i in HOLE_COUNT:
@@ -176,8 +195,8 @@ static func map_hole(map: int, number: int) -> Dictionary:
 
 ## Wo die Bahn number der Karte map liegt (Mitte in x).
 static func map_origin(map: int, number: int) -> float:
-	if map == Map.REICHSTAG and number >= ROOF_HOLES:
-		return INSIDE_X + (number - ROOF_HOLES) * INSIDE_SPACING
+	if map == Map.REICHSTAG:
+		return REICHSTAG_X + number * REICHSTAG_SPACING
 	if map == Map.CASTLE:
 		return CASTLE_X + number * CASTLE_SPACING
 	return number * HOLE_SPACING
@@ -190,7 +209,8 @@ static func origin_x(index: int) -> float:
 static func _new_hole() -> Dictionary:
 	return { "floors": [], "walls": [], "posts": [], "lava": [], "cup": Vector2.ZERO,
 			"mill": {}, "loop": {}, "sweeper": {}, "paths": [], "bounds": Rect2(), "x0": 0.0,
-			"hazard": "lava", "inside": false, "blocks": [], "firebars": [], "stompers": [] }
+			"hazard": "lava", "inside": false, "blocks": [], "firebars": [], "stompers": [],
+			"ramps": [], "doors": [], "tubes": [], "rovers": [], "deck": [], "rows": [], "panels": [], "masked": [] }
 
 
 static func _make_hole(index: int) -> Dictionary:
@@ -242,99 +262,176 @@ static func _make_hole(index: int) -> Dictionary:
 	return h
 
 
-## Reichstag: 0–2 auf dem Dach (Schornsteine, Lichtschächte, Kuppelbogen), 3–5 drinnen (Portal mit
-## Drehtür, Wandelhalle mit Drehkreuz, Plenarsaal mit Abgeordnetenbänken). Lichtschächte wirken wie
-## Lava (zurück zum Schlagort, ein Strafschlag); Säulen und Schornsteine sind Pfosten.
+## Reichstag: 0–2 draußen (Westportal, Dachterrasse, Glaskuppel), 3–5 drinnen (Rohrpost, Hammelsprung,
+## Plenarsaal). Jede Bahn hat mindestens zwei Wege zum Loch: einen sicheren und einen schnellen. Lichthöfe
+## wirken wie Lava (zurück zum Schlagort, ein Strafschlag). Links und rechts meinen die Sicht vom Abschlag: +x
+## liegt im Bild links. Eigene Bausteine: Schrägen und Rollsteige (ramps),
+## Türen im Takt (doors), Rohrpost (tubes), fahrende Wagen (rovers).
 static func _make_reichstag_hole(number: int) -> Dictionary:
 	var h := _new_hole()
 	h["inside"] = number >= ROOF_HOLES
+	h["hazard"] = "drop"
 	match number:
-		0: # Dachfirst: zwei Querfirste mit Durchlass erst rechts, dann links, Schornsteine dazwischen.
-			var lane := Rect2(-4.0, 0.0, 8.0, 30.0)
-			h["bounds"] = lane
-			h["floors"] = [lane]
-			_add_box(h, lane)
-			_wall(h, Vector2(-4.0, 11.0), Vector2(1.4, 11.0))
-			_wall(h, Vector2(-1.4, 19.0), Vector2(4.0, 19.0))
-			h["posts"] = [[Vector2(-2.6, 6.5), 0.45], [Vector2(2.6, 15.0), 0.45], [Vector2(-2.6, 23.5), 0.45]]
-			h["cup"] = Vector2(0.0, 26.5)
-			h["paths"] = [[[Vector2(2.7, 9.5), false], [Vector2(2.7, 12.5), false], [Vector2(-2.7, 17.5), false],
-					[Vector2(-2.7, 20.5), false]]]
-		1: # Kuppel: Durch den Kuppelbogen (Looping) geht es weiter, danach zwischen zwei Lichtschächten durch.
-			var lane := Rect2(-3.5, 0.0, 7.0, 34.0)
-			h["bounds"] = lane
-			h["hazard"] = "drop"
-			h["floors"] = [Rect2(-3.5, 0.0, 7.0, 19.0), Rect2(-1.8, 19.0, 3.6, 5.0), Rect2(-3.5, 24.0, 7.0, 10.0)]
-			_add_box(h, lane)
-			_wall(h, Vector2(-3.5, 13.0), Vector2(-1.0, 13.0))
-			_wall(h, Vector2(1.0, 13.0), Vector2(3.5, 13.0))
-			_wall(h, Vector2(-1.0, 13.0), Vector2(-1.0, 16.0))
-			_wall(h, Vector2(1.0, 13.0), Vector2(1.0, 16.0))
-			_wall(h, Vector2(-3.5, 16.0), Vector2(-1.0, 16.0))
-			_wall(h, Vector2(1.0, 16.0), Vector2(3.5, 16.0))
-			h["loop"] = { "x": 0.0, "z": 14.5, "half": 1.0 }
-			h["lava"] = [Rect2(-3.5, 19.0, 1.7, 5.0), Rect2(1.8, 19.0, 1.7, 5.0)]
-			h["posts"] = [[Vector2(-1.3, 27.5), 0.3], [Vector2(1.3, 27.5), 0.3]]
-			h["cup"] = Vector2(0.0, 29.5)
-			h["paths"] = [[[Vector2(0.0, 11.0), false], [Vector2(0.0, 17.0), true], [Vector2(0.0, 25.0), false]]]
-		2: # Lichtschacht: erst über einen schmalen Steg zwischen zwei Schächten, dann um einen herum.
-			var lane := Rect2(-4.5, 0.0, 9.0, 32.0)
-			h["bounds"] = lane
-			h["hazard"] = "drop"
-			h["floors"] = [Rect2(-4.5, 0.0, 9.0, 9.0), Rect2(-1.0, 9.0, 2.0, 3.0), Rect2(-4.5, 12.0, 9.0, 4.0),
-					Rect2(-4.5, 16.0, 2.9, 4.0), Rect2(1.6, 16.0, 2.9, 4.0), Rect2(-4.5, 20.0, 9.0, 12.0)]
-			_add_box(h, lane)
-			h["lava"] = [Rect2(-4.5, 9.0, 3.5, 3.0), Rect2(1.0, 9.0, 3.5, 3.0), Rect2(-1.6, 16.0, 3.2, 4.0)]
-			h["posts"] = [[Vector2(-2.6, 25.5), 0.4], [Vector2(2.6, 25.5), 0.4]]
-			h["cup"] = Vector2(0.0, 28.0)
-			for side in [-1.0, 1.0]:
-				h["paths"].append([[Vector2(0.0, 7.5), false], [Vector2(0.0, 13.5), false],
-						[Vector2(3.0 * side, 15.0), false], [Vector2(3.0 * side, 21.0), false]])
-		3: # Portal: durch die Drehtür, dahinter eine Säule mitten im Weg.
-			var lane := Rect2(-4.0, 0.0, 8.0, 30.0)
-			h["bounds"] = lane
-			h["floors"] = [lane]
-			_add_box(h, lane)
-			_wall(h, Vector2(-4.0, 12.0), Vector2(-1.0, 12.0))
-			_wall(h, Vector2(1.0, 12.0), Vector2(4.0, 12.0))
-			_wall(h, Vector2(-1.0, 12.0), Vector2(-1.0, 14.0))
-			_wall(h, Vector2(1.0, 12.0), Vector2(1.0, 14.0))
-			_wall(h, Vector2(-4.0, 14.0), Vector2(-1.0, 14.0))
-			_wall(h, Vector2(1.0, 14.0), Vector2(4.0, 14.0))
-			h["mill"] = { "x": 0.0, "z": 12.0, "half": 1.0 }
-			h["posts"] = [[Vector2(0.0, 18.5), 0.45], [Vector2(-2.6, 19.0), 0.35], [Vector2(2.6, 19.0), 0.35],
-					[Vector2(-2.6, 24.0), 0.35], [Vector2(2.6, 24.0), 0.35]]
-			h["cup"] = Vector2(0.0, 26.5)
-			for side in [-1.0, 1.0]:
-				h["paths"].append([[Vector2(0.0, 10.6), false], [Vector2(0.0, 15.5), false],
-						[Vector2(1.3 * side, 18.5), false]])
-		4: # Wandelhalle: ein Drehkreuz versperrt die Mitte, davor und dahinter Säulen am Rand.
-			var lane := Rect2(-4.0, 0.0, 8.0, 34.0)
-			h["bounds"] = lane
-			h["floors"] = [lane]
-			_add_box(h, lane)
-			_block(h, Rect2(-1.0, 23.0, 2.0, 0.6), false) # Sitzbank
-			h["sweeper"] = { "c": Vector2(0.0, 16.0), "half": 2.2, "speed": 1.2 }
-			h["posts"] = [[Vector2(0.0, 16.0), 0.3], [Vector2(-3.3, 7.0), 0.4], [Vector2(3.3, 7.0), 0.4],
-					[Vector2(-3.3, 26.5), 0.4], [Vector2(3.3, 26.5), 0.4]]
-			h["cup"] = Vector2(0.0, 29.5)
-			for side in [-1.0, 1.0]:
-				h["paths"].append([[Vector2(3.2 * side, 12.0), false], [Vector2(3.2 * side, 20.0), false]])
-		5: # Plenarsaal: drei Reihen Abgeordnetenbänke, Gang erst in der Mitte, dann außen, dann wieder Mitte.
-			var lane := Rect2(-5.0, 0.0, 10.0, 34.0)
-			h["bounds"] = lane
-			h["floors"] = [lane]
-			_add_box(h, lane)
-			for bench: Rect2 in [Rect2(-5.0, 9.0, 4.1, 0.8), Rect2(0.9, 9.0, 4.1, 0.8), Rect2(-3.2, 15.0, 6.4, 0.8),
-					Rect2(-5.0, 21.0, 4.1, 0.8), Rect2(0.9, 21.0, 4.1, 0.8)]:
-				_block(h, bench, false)
-			_block(h, Rect2(-1.0, 31.0, 2.0, 1.0), true) # Rednerpult
-			h["cup"] = Vector2(0.0, 28.5)
-			for side in [-1.0, 1.0]:
-				h["paths"].append([[Vector2(0.0, 7.8), false], [Vector2(0.0, 11.2), false],
-						[Vector2(4.1 * side, 13.6), false], [Vector2(4.1 * side, 17.0), false],
-						[Vector2(0.0, 19.5), false], [Vector2(0.0, 23.2), false]])
+		0: # Westportal: Mitte die Freitreppe (Schwung!), rechts die Auffahrt (Hecke, Blumenkübel), links das Drehkreuz.
+			_lane(h, Rect2(-6.0, 0.0, 12.0, 31.0))
+			_block(h, Rect2(-3.2, 12.0, 0.6, 5.0), false)
+			_block(h, Rect2(2.6, 12.0, 0.6, 5.0), false)
+			h["ramps"] = [{ "rect": Rect2(-2.6, 12.5, 5.2, 4.0), "push": Vector2(0.0, -3.0) }]
+			_block(h, Rect2(-6.0, 12.0, 1.4, 0.8), false)
+			h["sweeper"] = { "c": Vector2(4.6, 14.5), "half": 0.85, "speed": 1.5 }
+			h["posts"] = [[Vector2(4.6, 14.5), 0.2], [Vector2(-4.7, 15.4), 0.4]]
+			for x: float in [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0]:
+				h["posts"].append([Vector2(x, 20.5), 0.4])
+			h["cup"] = Vector2(3.3, 26.3)
+			h["paths"] = [
+				[[Vector2(0.0, 10.4), false], [Vector2(0.0, 18.4), true], [Vector2(0.0, 22.4), false]],
+				[[Vector2(-3.9, 10.6), false], [Vector2(-3.8, 18.4), false], [Vector2(-4.0, 22.2), false]],
+				[[Vector2(3.6, 10.6), false], [Vector2(3.6, 18.4), false], [Vector2(4.0, 22.2), false]]]
+		1: # Dachterrasse: Mittelsteg zwischen zwei Lichthöfen (kurz, davor fährt der Putzroboter) oder außen herum.
+			_lane(h, Rect2(-6.0, 0.0, 12.0, 31.0))
+			h["lava"] = [Rect2(-4.0, 9.0, 3.2, 6.5), Rect2(0.8, 9.0, 3.2, 6.5)]
+			h["floors"] = [Rect2(-6.0, 0.0, 12.0, 9.0), Rect2(-6.0, 9.0, 2.0, 6.5), Rect2(-0.8, 9.0, 1.6, 6.5),
+					Rect2(4.0, 9.0, 2.0, 6.5), Rect2(-6.0, 15.5, 12.0, 15.5)]
+			h["rovers"] = [{ "a": Vector2(-2.4, 18.2), "b": Vector2(2.4, 18.2), "r": 0.5, "period": 5.5, "phase": 0.0 }]
+			_panel(h, Vector2(-4.4, 20.6), Vector2(-1.5, 22.6))
+			_panel(h, Vector2(4.4, 20.6), Vector2(1.5, 22.6))
+			h["posts"] = [[Vector2(-2.6, 26.6), 0.35], [Vector2(2.6, 26.6), 0.35]]
+			h["cup"] = Vector2(0.0, 27.5)
+			h["paths"] = [[[Vector2(0.0, 7.6), false], [Vector2(0.0, 16.6), false], [Vector2(0.0, 23.6), false]]]
+			for side: float in [-1.0, 1.0]:
+				h["paths"].append([[Vector2(5.0 * side, 7.6), false], [Vector2(5.0 * side, 16.8), false],
+						[Vector2(5.2 * side, 23.4), false]])
+		2: # Glaskuppel: rechts der Rollsteig (enger Einstieg), links die freie Rampe, Mitte dicht am Spiegelkegel vorbei.
+			var c := Vector2(0.0, 17.0)
+			var r := 8.5
+			var neck := 3.6
+			var a := asin(neck / r)
+			h["bounds"] = Rect2(-r, 0.0, r * 2.0, 25.5)
+			h["floors"] = [h["bounds"]]
+			var ring := arc(c, r, a - PI, PI - a, 36)
+			var deck := PackedVector2Array([Vector2(neck, 0.0), Vector2(-neck, 0.0)])
+			deck.append_array(ring)
+			for i in deck.size():
+				_wall(h, deck[i], deck[(i + 1) % deck.size()])
+			h["deck"] = [deck]
+			h["posts"] = [[c, 1.4]]
+			h["lava"] = [Rect2(-3.9, 15.7, 1.4, 2.6), Rect2(2.5, 15.7, 1.4, 2.6)]
+			for side: float in [-1.0, 1.0]:
+				var rail := arc(c, 5.3, side * deg_to_rad(142.0), side * deg_to_rad(42.0), 12)
+				for i in rail.size() - 1:
+					_wall(h, rail[i], rail[i + 1])
+			# Einstieg des Rollsteigs: Bande von außen, 1,5 m bleiben frei; die Gegenrampe bremst nur
+			_wall(h, _polar(c, r, deg_to_rad(-140.0)), _polar(c, 6.8, deg_to_rad(-140.0)))
+			h["ramps"] = [{ "c": c, "r0": 5.3, "r1": r, "a0": deg_to_rad(-132.0), "a1": deg_to_rad(-48.0), "push": 3.8 },
+					{ "c": c, "r0": 5.3, "r1": r, "a0": deg_to_rad(66.0), "a1": deg_to_rad(114.0), "push": 1.3 }]
+			h["cup"] = Vector2(0.0, 22.6)
+			var belt: Array = [[_polar(c, 5.9, deg_to_rad(-158.0)), false], [_polar(c, 6.1, deg_to_rad(-128.0)), true]]
+			var free: Array = [[_polar(c, 6.9, deg_to_rad(146.0)), false]]
+			for deg: float in [100.0, 72.0, 48.0, 28.0]:
+				belt.append([_polar(c, 6.9, deg_to_rad(-deg)), false])
+				free.append([_polar(c, 6.9, deg_to_rad(deg)), false])
+			h["paths"] = [belt, free]
+			for side: float in [-1.0, 1.0]:
+				h["paths"].append([[Vector2(1.95 * side, 12.6), false], [Vector2(1.95 * side, 19.4), false]])
+				h["paths"].append([[Vector2(3.9 * side, 13.8), false], [Vector2(4.6 * side, 17.0), false], [Vector2(4.0 * side, 20.0), false]])
+		3: # Rohrpost: Saugrohre schießen den Ball in den nächsten Raum oder fast ans Loch; zu Fuß geht es durch die Tür.
+			_lane(h, Rect2(-6.0, 0.0, 12.0, 30.0))
+			_block(h, Rect2(-6.0, 12.6, 8.4, 0.8), false)
+			_block(h, Rect2(4.4, 12.6, 1.6, 0.8), false)
+			_block(h, Rect2(-6.0, 7.4, 2.7, 0.5), false)
+			_block(h, Rect2(-2.4, 17.0, 8.4, 0.8), false)
+			h["tubes"] = [{ "in": Vector2(-4.7, 10.6), "out": Vector2(-5.2, 24.0), "dir": Vector2(1.0, 0.3).normalized(), "speed": 5.2, "high": 3.4 },
+					{ "in": Vector2(0.0, 10.0), "out": Vector2(-5.2, 14.4), "dir": Vector2(0.22, 1.0).normalized(), "speed": 5.6, "high": 2.7 }]
+			h["rovers"] = [{ "a": Vector2(-4.6, 20.2), "b": Vector2(4.6, 20.2), "r": 0.5, "period": 7.0, "phase": 0.0 }]
+			h["posts"] = [[Vector2(-0.2, 22.6), 0.35], [Vector2(3.2, 24.2), 0.35]]
+			h["cup"] = Vector2(0.4, 26.4)
+			h["paths"] = [
+				[[Vector2(-1.4, 9.0), false], [Vector2(-4.7, 10.6), false], [Vector2(-3.0, 24.6), false]],
+				[[Vector2(0.0, 10.0), false], [Vector2(-4.2, 15.6), false], [Vector2(-4.0, 19.2), false]],
+				[[Vector2(3.4, 11.4), false], [Vector2(3.4, 15.2), false], [Vector2(-4.2, 15.3), false], [Vector2(-4.0, 19.2), false]]]
+		4: # Hammelsprung: drei Türen gehen im Takt auf. JA selten, dahinter freie Bahn; NEIN Pfosten; ENTHALTUNG fast immer, aber um Pulte.
+			_lane(h, Rect2(-6.0, 0.0, 12.0, 32.0))
+			for k: Rect2 in [Rect2(-6.0, 12.0, 1.1, 1.4), Rect2(-3.1, 12.0, 2.2, 1.4), Rect2(0.9, 12.0, 2.2, 1.4), Rect2(4.9, 12.0, 1.1, 1.4)]:
+				_block(h, k, false)
+			for x: float in [-4.0, 0.0, 4.0]:
+				h["doors"].append({ "a": Vector2(x - 0.9, 12.7), "b": Vector2(x + 0.9, 12.7), "period": 5.0,
+						"phase": 0.0 if x < 0.0 else 0.6, "open": 0.45 if x < 0.0 else (0.6 if x < 1.0 else 0.8) })
+			for x: float in [-2.0, 2.0]:
+				_block(h, Rect2(x - 0.15, 13.4, 0.3, 7.2), false)
+			h["posts"] = [[Vector2(-0.5, 16.0), 0.4], [Vector2(0.5, 18.4), 0.4], [Vector2(-0.2, 23.6), 0.4], [Vector2(2.8, 25.2), 0.4]]
+			_block(h, Rect2(2.15, 15.6, 1.95, 0.7), false)
+			_block(h, Rect2(4.0, 18.4, 2.0, 0.7), false)
+			h["cup"] = Vector2(-2.4, 28.0)
+			h["paths"] = [
+				[[Vector2(-4.0, 10.8), false], [Vector2(-4.0, 15.0), false], [Vector2(-4.0, 21.4), false]],
+				[[Vector2(0.0, 10.8), false], [Vector2(0.9, 15.0), false], [Vector2(0.9, 17.0), false], [Vector2(-0.9, 17.4), false],
+						[Vector2(-0.9, 21.4), false]],
+				[[Vector2(4.4, 10.8), false], [Vector2(4.5, 14.6), false], [Vector2(5.0, 17.3), false], [Vector2(3.0, 17.4), false],
+						[Vector2(3.0, 21.4), false]]]
+		5: # Plenarsaal: drei Bogenreihen blauer Sessel mit versetzten Gängen, vor dem Loch senkt sich die Präsidentenglocke.
+			var c := Vector2(0.0, 27.0)
+			_lane(h, Rect2(-8.0, 0.0, 16.0, 27.6))
+			# Mittelgang schmal und gerade, Seitengänge breit und versetzt
+			for row: Array in [[19.0, 3.6, 5.5], [14.5, 4.6, 6.5], [10.0, 3.0, 4.9]]:
+				for side: float in [-1.0, 1.0]:
+					_row(h, c, row[0], 0.7 * side, float(row[1]) * side)
+					_row(h, c, row[0], float(row[2]) * side, 8.0 * side)
+			h["stompers"] = [{ "rect": Rect2(-1.0, 20.4, 2.0, 1.4), "phase": 0.0 }]
+			_block(h, Rect2(-1.1, 26.6, 2.2, 1.0), true)
+			h["cup"] = Vector2(0.0, 24.6)
+			h["paths"] = [[[Vector2(0.0, 6.8), false], [Vector2(0.0, 10.6), false], [Vector2(0.0, 15.0), false], [Vector2(0.0, 19.2), false]]]
+			for side: float in [-1.0, 1.0]:
+				h["paths"].append([[Vector2(4.5 * side, 7.4), false], [Vector2(4.6 * side, 10.8), false], [Vector2(5.55 * side, 12.6), false],
+						[Vector2(5.4 * side, 15.6), false], [Vector2(3.95 * side, 16.8), false], [Vector2(3.9 * side, 19.8), false]])
 	return h
+
+
+## Rechteckige Bahn mit Banden ringsum.
+static func _lane(h: Dictionary, r: Rect2) -> void:
+	h["bounds"] = r
+	h["floors"] = [r]
+	_add_box(h, r)
+
+
+## Punkt im Abstand r um c; Winkel 0 zeigt zum Bahnende (+z), positiv nach +x (im Bild links).
+static func _polar(c: Vector2, r: float, angle: float) -> Vector2:
+	return c + Vector2(sin(angle), cos(angle)) * r
+
+
+static func arc(c: Vector2, r: float, a0: float, a1: float, steps: int) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in steps + 1:
+		points.append(_polar(c, r, lerpf(a0, a1, float(i) / steps)))
+	return points
+
+
+## Gebogene Sitzreihe um c (Außenradius r, zum Abschlag hin) zwischen den x-Werten from und to, ringsum Banden.
+static func _row(h: Dictionary, c: Vector2, r: float, from: float, to: float) -> void:
+	var x0 := minf(from, to)
+	var x1 := maxf(from, to)
+	var inner := r - 0.8
+	var steps := maxi(2, int((x1 - x0) / 0.9))
+	var outline := PackedVector2Array()
+	for i in steps + 1:
+		var x := lerpf(x0, x1, float(i) / steps)
+		outline.append(Vector2(x, c.y - sqrt(r * r - x * x)))
+	for i in steps + 1:
+		var x := lerpf(x1, x0, float(i) / steps)
+		outline.append(Vector2(x, c.y - sqrt(inner * inner - x * x)))
+	h["masked"].append_array(range(h["walls"].size(), h["walls"].size() + outline.size()))
+	for i in outline.size():
+		_wall(h, outline[i], outline[(i + 1) % outline.size()])
+	h["rows"].append(outline)
+
+
+## Schräg stehendes Solarpaneel von a nach b, 0,5 m breit, ringsum Banden.
+static func _panel(h: Dictionary, a: Vector2, b: Vector2) -> void:
+	var side := (b - a).normalized().orthogonal() * 0.25
+	var outline := PackedVector2Array([a - side, b - side, b + side, a + side])
+	h["masked"].append_array(range(h["walls"].size(), h["walls"].size() + 4))
+	for i in 4:
+		_wall(h, outline[i], outline[(i + 1) % 4])
+	h["panels"].append(outline)
 
 
 ## Drachenschloss (finstere Lavaburg): 0–2 draußen (Zugbrücke über den Burggraben, Tor mit Fallgitter,
@@ -441,6 +538,7 @@ static func _add_box(h: Dictionary, r: Rect2) -> void:
 
 ## Ein Hindernis als Kasten mit Banden ringsum (Bank, Pult).
 static func _block(h: Dictionary, r: Rect2, lectern: bool) -> void:
+	h["masked"].append_array(range(h["walls"].size(), h["walls"].size() + 4))
 	_add_box(h, r)
 	h["blocks"].append([r, lectern])
 
@@ -459,6 +557,20 @@ static func _shift(h: Dictionary, dx: float) -> Dictionary:
 		f["c"] += off
 	for st: Dictionary in h["stompers"]:
 		st["rect"] = Rect2(st["rect"].position + off, st["rect"].size)
+	for ramp: Dictionary in h["ramps"]:
+		if ramp.has("rect"):
+			ramp["rect"] = Rect2(ramp["rect"].position + off, ramp["rect"].size)
+		else:
+			ramp["c"] += off
+	for list: Array in [h["doors"], h["rovers"]]:
+		for part: Dictionary in list:
+			part["a"] += off
+			part["b"] += off
+	for tube: Dictionary in h["tubes"]:
+		tube["in"] += off
+		tube["out"] += off
+	for key in ["deck", "rows", "panels"]:
+		h[key] = h[key].map(func(points: PackedVector2Array) -> PackedVector2Array: return Transform2D(0.0, off) * points)
 	h["cup"] += off
 	for key in ["mill", "loop"]:
 		if not h[key].is_empty():
@@ -530,6 +642,69 @@ static func stomper_height(st: Dictionary, t: float) -> float:
 	return STOMP_UP * smoothstep(0.72, 1.0, f)
 
 
+## Beschleunigung der Schrägen an der Stelle p (Vector2.ZERO = eben).
+static func ramp_push(h: Dictionary, p: Vector2) -> Vector2:
+	for ramp: Dictionary in h["ramps"]:
+		if ramp.has("rect"):
+			if ramp["rect"].has_point(p):
+				return ramp["push"]
+			continue
+		var d: Vector2 = p - ramp["c"]
+		var dist := d.length()
+		if dist < ramp["r0"] or dist > ramp["r1"]:
+			continue
+		var a := atan2(d.x, d.y)
+		if a >= ramp["a0"] and a <= ramp["a1"]:
+			return Vector2(d.y, -d.x) / dist * float(ramp["push"])
+	return Vector2.ZERO
+
+
+## Ist die Tür zur Zeit t zu?
+static func door_closed(d: Dictionary, t: float) -> bool:
+	return fposmod(t / float(d["period"]) + float(d["phase"]), 1.0) >= float(d["open"])
+
+
+## Wie weit die Tür offen steht (0 = zu, 1 = offen), nur fürs Aussehen: geht auf und zu, solange sie offen zählt.
+static func door_gap(d: Dictionary, t: float) -> float:
+	var f := fposmod(t / float(d["period"]) + float(d["phase"]), 1.0)
+	var open: float = d["open"]
+	return minf(smoothstep(0.0, 0.05, f), 1.0 - smoothstep(open - 0.06, open, f))
+
+
+## Mitte eines Wagens zur Zeit t.
+static func rover_pos(rv: Dictionary, t: float) -> Vector2:
+	return rv["a"].lerp(rv["b"], 0.5 - 0.5 * cos((t / float(rv["period"]) + float(rv["phase"])) * TAU))
+
+
+static func rover_velocity(rv: Dictionary, t: float) -> Vector2:
+	var w := TAU / float(rv["period"])
+	return (rv["b"] - rv["a"]) * 0.5 * w * sin((t / float(rv["period"]) + float(rv["phase"])) * TAU)
+
+
+## Rohrpost: Länge des Rohrs und Lage der Büchse bei f (0 = Saugöffnung, 1 = Auswurf), in 3D.
+static func tube_length(tube: Dictionary) -> float:
+	return float(tube["high"]) * 2.0 + tube["in"].distance_to(tube["out"])
+
+
+static func tube_point(tube: Dictionary, f: float) -> Vector3:
+	var high: float = tube["high"]
+	var from: Vector2 = tube["in"]
+	var to: Vector2 = tube["out"]
+	var way := clampf(f, 0.0, 1.0) * tube_length(tube)
+	if way < high:
+		return Vector3(from.x, way, from.y)
+	way -= high
+	var flat := from.distance_to(to)
+	if way < flat:
+		var p := from.lerp(to, way / flat)
+		return Vector3(p.x, high, p.y)
+	return Vector3(to.x, maxf(RADIUS, high - (way - flat)), to.y)
+
+
+static func tube_duration(tube: Dictionary) -> float:
+	return tube_length(tube) / TUBE_SPEED
+
+
 # --- Physik -------------------------------------------------------------------------------
 
 ## Schlag: Richtung aus dem Blickwinkel (wie die Kamera: yaw 0 = -z), Kraft 0..1.
@@ -561,23 +736,36 @@ static func speed_for_distance(d: float) -> float:
 
 ## Ein Zeitschritt für alle Bälle der Bahn h. t = Bahnzeit am Ende des Schritts. Mit rules = true
 ## (nur Server) gelten Loch, Lava und Looping; zurück kommen die Ereignisse
-## [["holed"|"lava"|"loop"|"loop_back"|"loop_out", Index], ...].
+## [["holed"|"lava"|"loop"|"loop_back"|"loop_out"|"tube"|"tube_out", Index], ...].
 static func step(h: Dictionary, balls: Array, t: float, dt: float, rules: bool) -> Array:
 	var events: Array = []
 	var sub := dt / SUBSTEPS
+	var sloped: bool = not h["ramps"].is_empty()
+	var many: bool = h["walls"].size() > MANY_WALLS
+	var near: Array = [] # Banden in Reichweite je Ball
+	if many:
+		for b: Ball in balls:
+			near.append(_near_walls(h, b, dt) if b.state == State.ROLL else [])
 	for s in SUBSTEPS:
 		var now := t - dt + sub * (s + 1)
 		for i in balls.size():
 			var b: Ball = balls[i]
 			if b.state != State.ROLL:
 				continue
+			var push := ramp_push(h, b.pos) if sloped else Vector2.ZERO
+			b.pushed = push.length() > ROLL_DECEL
+			if push != Vector2.ZERO:
+				b.vel += push * sub
 			var speed := b.vel.length()
-			if speed > 0.0:
+			if push != Vector2.ZERO:
+				# Auf der Schräge ohne Haltetempo, sonst käme ein liegender Ball nie ins Rollen
+				b.vel *= maxf(0.0, 1.0 - (ROLL_DECEL + ROLL_DRAG * speed) * sub / maxf(speed, 0.0001))
+			elif speed > 0.0:
 				var slow := (ROLL_DECEL + ROLL_DRAG * speed) * sub
 				b.vel = Vector2.ZERO if speed <= slow or speed - slow < STOP_SPEED else b.vel * ((speed - slow) / speed)
 			var before := b.pos
 			b.pos += b.vel * sub
-			_collide_static(h, b, now)
+			_collide_static(h, b, now, near[i] if many else h["walls"])
 			if rules:
 				var ev := _apply_rules(h, b, before, sub)
 				if ev != "":
@@ -590,7 +778,35 @@ static func step(h: Dictionary, balls: Array, t: float, dt: float, rules: bool) 
 			if rules and b.loop_time >= loop_duration(b):
 				_leave_loop(h, b)
 				events.append(["loop_out", i])
+		elif b.state == State.TUBE:
+			b.loop_time += dt
+			var tube: Dictionary = h["tubes"][b.tube]
+			if rules and b.loop_time >= tube_duration(tube):
+				leave_tube(tube, b)
+				events.append(["tube_out", i])
 	return events
+
+
+## Der Ball verlässt die Rohrpost am Auswurf.
+static func leave_tube(tube: Dictionary, b: Ball) -> void:
+	b.state = State.ROLL
+	b.loop_time = 0.0
+	b.pos = tube["out"]
+	b.vel = tube["dir"] * float(tube["speed"])
+
+
+## Banden, die Ball b in diesem Tick erreichen kann (großzügig gerechnet, das Ergebnis ist dasselbe wie mit allen).
+static func _near_walls(h: Dictionary, b: Ball, dt: float) -> Array:
+	if not h.has("wall_boxes"):
+		h["wall_boxes"] = h["walls"].map(func(w: Array) -> Rect2: return Rect2(w[0], Vector2.ZERO).expand(w[1]))
+	var reach := RADIUS + 0.4 + (b.vel.length() + MAX_SPEED) * dt
+	var area := Rect2(b.pos, Vector2.ZERO).grow(reach)
+	var boxes: Array = h["wall_boxes"]
+	var found: Array = []
+	for i in boxes.size():
+		if area.intersects(boxes[i], true):
+			found.append(h["walls"][i])
+	return found
 
 
 ## Wie lange ein Ball im Looping bleibt.
@@ -638,6 +854,14 @@ static func _apply_rules(h: Dictionary, b: Ball, before: Vector2, dt: float) -> 
 			b.vel = Vector2.ZERO
 			b.strokes = mini(b.strokes + 1, MAX_STROKES)
 			return "lava"
+	for k in h["tubes"].size():
+		if b.pos.distance_to(h["tubes"][k]["in"]) < TUBE_RADIUS:
+			b.state = State.TUBE
+			b.tube = k
+			b.loop_time = 0.0
+			b.pos = h["tubes"][k]["in"]
+			b.vel = Vector2.ZERO
+			return "tube"
 	var lp: Dictionary = h["loop"]
 	if not lp.is_empty() and absf(b.pos.x - lp["x"]) < lp["half"] and before.y < lp["z"] and b.pos.y >= lp["z"] \
 			and b.vel.y > 0.0:
@@ -654,8 +878,8 @@ static func _apply_rules(h: Dictionary, b: Ball, before: Vector2, dt: float) -> 
 	return ""
 
 
-static func _collide_static(h: Dictionary, b: Ball, t: float) -> void:
-	for w: Array in h["walls"]:
+static func _collide_static(h: Dictionary, b: Ball, t: float, walls: Array) -> void:
+	for w: Array in walls:
 		_collide_segment(b, w[0], w[1], WALL_BOUNCE)
 	for p: Array in h["posts"]:
 		_collide_circle(b, p[0], p[1], POST_BOUNCE)
@@ -675,6 +899,24 @@ static func _collide_static(h: Dictionary, b: Ball, t: float) -> void:
 	for st: Dictionary in h["stompers"]:
 		if stomper_height(st, t) < STOMP_HIT:
 			_collide_stomper(b, st["rect"])
+	for d: Dictionary in h["doors"]:
+		if door_closed(d, t):
+			_collide_segment(b, d["a"], d["b"], WALL_BOUNCE)
+	for rv: Dictionary in h["rovers"]:
+		_collide_rover(b, rover_pos(rv, t), float(rv["r"]), rover_velocity(rv, t))
+
+
+## Fahrender Wagen: runder Stoß, das Tempo des Wagens zählt mit.
+static func _collide_rover(b: Ball, center: Vector2, radius: float, velocity: Vector2) -> void:
+	var diff := b.pos - center
+	var dist := diff.length()
+	if dist >= radius + RADIUS or dist < 0.0001:
+		return
+	var n := diff / dist
+	b.pos = center + n * (radius + RADIUS)
+	var into := (b.vel - velocity).dot(n)
+	if into < 0.0:
+		b.vel -= n * into * (1.0 + ROVER_BOUNCE)
 
 
 ## Stampfblock unten: wie ein Kasten. Liegt der Ball darunter (er ist gerade aufgeschlagen), rutscht er
@@ -796,13 +1038,63 @@ static func bot_shot(h: Dictionary, pos: Vector2) -> Array:
 		if score < best_score:
 			best_score = score
 			best = pick
+	if best_score >= 90.0 and h["hazard"] == "drop":
+		best = _way_out(h, pos, best)
 	var target: Vector2 = best[0]
 	var d := pos.distance_to(target)
 	var power := 1.0
 	if not best[1]:
 		var extra := 0.25 if best.size() > 2 else 0.4
-		power = clampf(speed_for_distance(d + extra) / MAX_SPEED, 0.12, 1.0)
+		var needed := speed_for_distance(d + extra)
+		if not h["ramps"].is_empty():
+			needed = sqrt(maxf(0.0, needed * needed + 2.0 * _climb(h, pos, target)))
+		power = clampf(needed / MAX_SPEED, 0.12, 1.0)
 	return [yaw_towards(target - pos), power]
+
+
+## Reichstag: Der Bot liegt so, dass kein Wegpunkt frei ist (z. B. direkt an einer Öffnung). Er sucht rundum eine
+## Stelle, von der es weitergeht; findet er keine, bleibt es beim Ziel fallback.
+static func _way_out(h: Dictionary, pos: Vector2, fallback: Array) -> Array:
+	var found := fallback
+	var best_cost := INF
+	for k in 24:
+		var dir := Vector2.from_angle(TAU * k / 24.0)
+		var from := pos + dir * RADIUS * 1.5 # die nahe Kante selbst zählt nicht
+		if h["lava"].any(func(r: Rect2) -> bool: return r.grow(0.05).has_point(from)):
+			continue
+		for far: float in [1.0, 2.0, 3.5]:
+			var spot := pos + dir * far
+			if not h["bounds"].has_point(spot) or not clear_line(h, from, spot):
+				break
+			for path: Array in h["paths"]:
+				for n in path.size():
+					if clear_line(h, spot, path[n][0]):
+						var cost: float = far + spot.distance_to(path[n][0]) + path[n][0].distance_to(h["cup"])
+						if cost < best_cost:
+							best_cost = cost
+							found = [spot, false]
+	return found
+
+
+## Kommt ein Schlag [yaw, Kraft] zur Bahnzeit t durch die Türen auf seinem Weg? Der Bot wartet sonst kurz.
+static func doors_ready(h: Dictionary, pos: Vector2, shot: Array, t: float) -> bool:
+	var velocity := shot_velocity(shot[0], shot[1])
+	var speed := velocity.length()
+	var reach := pos + velocity.normalized() * roll_distance(speed)
+	for d: Dictionary in h["doors"]:
+		var hit: Variant = Geometry2D.segment_intersects_segment(pos, reach, d["a"], d["b"])
+		if hit != null and door_closed(d, t + pos.distance_to(hit) / maxf(1.0, speed * 0.75)):
+			return false
+	return true
+
+
+## Arbeit gegen die Schrägen auf dem geraden Weg von a nach b (bergab negativ), damit der Bot den Schwung anpasst.
+static func _climb(h: Dictionary, a: Vector2, b: Vector2) -> float:
+	var steps := maxi(1, int(a.distance_to(b) / 0.25))
+	var work := 0.0
+	for k in steps:
+		work -= ramp_push(h, a.lerp(b, (k + 0.5) / steps)).dot(b - a) / steps
+	return work
 
 
 ## Kommt ein Ball geradeaus von a nach b, ohne Bande, Pfosten oder Lava?
