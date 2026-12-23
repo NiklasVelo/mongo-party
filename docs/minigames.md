@@ -2003,7 +2003,17 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   sind. `riesen.gd` enthält den Baustellen-Mecha (Helm, Baggerschaufel, Abrissbirne; Knoten LegL/R, ArmL/R) und das Tiefseeungetüm.
 - **Monster:** Linksklick Prankenhieb (15 m, 60° zu jeder Seite, 1 s), Rechtsklick Laternenstrahl (80 m, quer
   durch alles bis zum Boden, alle 11 s, ab 3 Soldaten 10 s, ab 6 Soldaten 9 s, lädt erst auf, siehe unten), Leertaste Stampfen (Fußsoldaten bis 10 m, Fahrzeuge und Häuser bis
-  16 m, 6 s). Durchs Haus laufen zerstört es langsam (12 je Sekunde). Lebenspunkte 400 + 300 je Soldat.
+  16 m, 6 s). Durchs Haus laufen zerstört es langsam (12 je Sekunde).
+- **Lebenspunkte des Monsters** (`monster_hp`, `MONSTER_HP_STAGES`): bis 4 Soldaten 400 + 300 je Soldat, bei 5 und 6 Soldaten
+  1400 + 300 je Soldat, ab 7 Soldaten 100 + 600 je Soldat. Soldaten sind alle Spieler außer dem Monster:
+
+  | Spieler | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | Lebenspunkte | 700 | 1000 | 1300 | 1600 | 2900 | 3200 | 4300 | 4900 | 5500 | 6100 | 6700 |
+
+  Ab 6 Spielern sind sie so gewählt, dass das Monster gegen Bots (mittel) etwa jede dritte Partie gewinnt (vorher bei
+  8 Spielern keine von 60). Eine Partie dauert dort im Mittel rund 90 s. Neu messen lässt sich das am schnellsten mit
+  einem Lauf bei riesigen Lebenspunkten: Der Schaden bis zum Fall der Stadt ist je Saat die Schwelle zum Sieg.
 - **Aufladung des Strahls** (`BEAM_CHARGE`, 0,7 s): Mit dem Klick stehen Stelle und Richtung fest, das Monster bleibt beim
   Laden stehen, hauen und stampfen kann es weiter. Der Server schickt die Ladung an alle (`_rpc_beam_charge`), jeder Rechner
   zeigt dieselbe Ankündigung (`kaiju_strahl.gd`): Die Laterne glüht auf (Ton `laser_laden`), eine dünne Linie zeigt den

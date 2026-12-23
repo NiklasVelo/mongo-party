@@ -38,9 +38,13 @@ const MONSTER_SPEED := 1.35
 const MONSTER_RADIUS := 5.5
 const MONSTER_HEIGHT := 28.0
 const MONSTER_HEAD := 24.0
-## Lebenspunkte: Grundwert plus je Soldat
-const MONSTER_HP_BASE := 400.0
-const MONSTER_HP_PER_SOLDIER := 300.0
+## Lebenspunkte in drei Stufen nach Größe der Armee, je [ab so vielen Soldaten, Grundwert, dazu je Soldat]. Gegen
+## große Armeen braucht das Monster mehr: So gewinnt es dort gegen Bots etwa jede dritte Partie (docs/minigames.md).
+const MONSTER_HP_STAGES: Array[Array] = [
+	[7, 100.0, 600.0],
+	[5, 1400.0, 300.0],
+	[1, 400.0, 300.0],
+]
 ## Prankenhieb: Reichweite (ab der Mitte), halber Öffnungswinkel als Kosinus (60°), Abklingzeit
 const SWIPE_RANGE := 15.0
 const SWIPE_COS := 0.5
@@ -115,7 +119,11 @@ static func time_limit(count: int) -> float:
 
 ## Lebenspunkte des Monsters gegen so viele Soldaten.
 static func monster_hp(soldiers: int) -> float:
-	return MONSTER_HP_BASE + MONSTER_HP_PER_SOLDIER * maxi(1, soldiers)
+	soldiers = maxi(1, soldiers)
+	for stage in MONSTER_HP_STAGES:
+		if soldiers >= stage[0]:
+			return stage[1] + stage[2] * soldiers
+	return 0.0 # kommt nicht vor: Die letzte Stufe gilt ab einem Soldaten
 
 
 ## Abklingzeit des Strahls ab dem Beginn der Ladung (s). Gegen mehr Soldaten ist er öfter bereit: Dort kostet das

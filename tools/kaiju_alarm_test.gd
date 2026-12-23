@@ -168,7 +168,12 @@ func _test_city() -> void:
 			_check(not Rules.inside_building(city, alive, p, 1.0), "Startplatz im Haus")
 		_check(seen.size() == count, "%d Spieler: Startplätze doppelt" % count)
 		_check(spots[count - 1] == Rules.MONSTER_SPAWN, "Monster nicht am Monsterplatz")
-	_check(Rules.monster_hp(11) > Rules.monster_hp(1) * 4.0, "Lebenspunkte wachsen nicht mit der Armee")
+	# Lebenspunkte je Zahl der Soldaten (Spieler minus Monster): bis 4 Soldaten 400 + 300 je Soldat, darüber mehr
+	var want_hp: Array[float] = [700, 1000, 1300, 1600, 2900, 3200, 4300, 4900, 5500, 6100, 6700]
+	for soldiers in range(1, PLAYERS):
+		_check(Rules.monster_hp(soldiers) == want_hp[soldiers - 1],
+				"%d Soldaten: %d Lebenspunkte statt %d" % [soldiers, Rules.monster_hp(soldiers), want_hp[soldiers - 1]])
+	_check(Rules.monster_hp(0) == Rules.monster_hp(1), "Lebenspunkte ohne Armee")
 	_check(Rules.beam_cooldown(1) < 12.0 and Rules.beam_cooldown(11) <= Rules.beam_cooldown(3)
 			and Rules.beam_cooldown(3) <= Rules.beam_cooldown(1) and Rules.beam_cooldown(11) > 8.0, "Abklingzeit des Strahls")
 	_check(Rules.MECHA_BOARD_RANGE > Rules.MECHA_PAD_RADIUS and Rules.JET_BOARD_RANGE >= Rules.BOARD_RANGE, "Reichweite zum Einsteigen")
@@ -891,5 +896,12 @@ func _test_twelve() -> void:
 	for id in game.players:
 		spots[game._avatars.get_avatar(id).global_position.snappedf(0.1)] = true
 	_check(spots.size() == PLAYERS, "12 Spieler: Startplätze doppelt")
+	# Lebensbalken mit den höchsten Werten: voll, halb und Text passt in den Balken
+	game._update_hud(0.0)
+	_check(game._hp_label.text == "Monster: 6700 / 6700" and is_equal_approx(game._hp_fill.size.x, 480.0), "12 Spieler: voller Lebensbalken")
+	game._monster_hp = game._monster_max / 2.0
+	game._update_hud(0.0)
+	_check(game._hp_label.text == "Monster: 3350 / 6700" and is_equal_approx(game._hp_fill.size.x, 240.0), "12 Spieler: halber Lebensbalken")
+	_check(game._hp_label.get_minimum_size().x <= 480.0, "12 Spieler: Lebenspunkte breiter als der Balken")
 	await _stop(game)
 	_done.append("zwoelf")
