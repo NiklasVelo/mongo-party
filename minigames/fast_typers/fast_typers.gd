@@ -14,6 +14,9 @@ const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const Texts := preload("res://minigames/fast_typers/texts.gd")
 const Typist := preload("res://minigames/fast_typers/typist.gd")
+const Scenery := preload("res://minigames/fast_typers/schreibtisch.gd")
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 const Referee := preload("res://minigames/fast_typers/referee.gd")
 
 ## Höchstzeit, solange niemand fertig ist.
@@ -85,6 +88,10 @@ var _characters: Dictionary = {}
 var _rows: Dictionary = {} # id -> { "row", "bar", "value" }
 var _keycaps: Dictionary = {} # Zeichen -> MeshInstance3D
 var _list: VBoxContainer
+var _scenery: Scenery
+var _key_glow: MeshInstance3D # leuchtet unter der zuletzt gedrückten Taste
+var _key_light := 0.0
+var _fx: Fx
 var _status_label: Label
 var _text_label: RichTextLabel
 var _typed_label: RichTextLabel
@@ -378,6 +385,7 @@ func _on_state(progress: Dictionary, finished_at: Dictionary, time_left: float, 
 			_finished_at[id] = finished_at[id]
 			if _characters.has(id):
 				Sfx.play("checkpoint", -14.0, 0.0, self)
+				_fx.confetti((_characters[id] as Node3D).global_position + Vector3(0, 2.0, 0))
 	_refresh_list()
 
 
@@ -441,6 +449,9 @@ func _update_view(delta: float) -> void:
 			character.anim = "cheer" if _finished_at.has(id) else ("run" if gap > 0.06 else "idle")
 	for cap: MeshInstance3D in _keycaps.values():
 		cap.position.y = lerpf(cap.position.y, cap.get_meta("y"), 1.0 - exp(-12.0 * delta))
+	_key_light = maxf(0.0, _key_light - delta * 4.0)
+	_key_glow.visible = _key_light > 0.0
+	_key_glow.scale = Vector3(1.0, 1.0, 1.0) * (0.85 + 0.15 * _key_light)
 	if _state == State.RUNNING:
 		_update_status()
 
@@ -535,6 +546,9 @@ func _push_keycap(character: String) -> void:
 	var cap: MeshInstance3D = _keycaps.get(character.to_upper() if character != "ß" else "ß")
 	if cap:
 		cap.position.y = cap.get_meta("y") - 0.35
+		_key_glow.position = Vector3(cap.position.x, 0.05, cap.position.z)
+		_key_light = 1.0
+		_scenery.key_hit(character, cap.global_position, _typist == null or _typist.wrong == "")
 
 
 # --- Aufbau ---------------------------------------------------------------------------------
@@ -562,26 +576,10 @@ func _fit_camera() -> void:
 
 
 func _build_track() -> void:
-	var depth := TRACK_DEPTH
-	var center_z := _front_edge() - depth / 2.0
-	_add_box(Vector3(90, 0.2, 60), Vector3(0, -0.2, -10), SurfaceMaterial.make(Color(0.33, 0.62, 0.28), SurfaceMaterial.Kind.GRASS))
-	_add_box(Vector3(FINISH_X - START_X + 5.0, 0.1, depth), Vector3((START_X + FINISH_X) / 2.0, -0.05, center_z),
-			SurfaceMaterial.make(Color(0.68, 0.3, 0.2), SurfaceMaterial.Kind.DIRT))
-	var white := _flat(Color(0.95, 0.95, 0.95))
-	for i in _lanes + 1:
-		_add_box(Vector3(FINISH_X - START_X + 5.0, 0.02, 0.06), Vector3((START_X + FINISH_X) / 2.0, 0.0, _front_edge() - i * _lane_width()), white)
-	_add_box(Vector3(0.12, 0.02, depth), Vector3(START_X + 0.4, 0.0, center_z), white)
-	# Ziellinie kariert, dahinter das Zieltor
-	var black := _flat(Color(0.08, 0.08, 0.08))
-	for i in 16:
-		for column in 2:
-			_add_box(Vector3(0.35, 0.02, depth / 16.0),
-					Vector3(FINISH_X + 0.4 + column * 0.35, 0.005, _front_edge() - (i + 0.5) * depth / 16.0),
-					white if (i + column) % 2 == 0 else black)
-	var post := SurfaceMaterial.make(Color(0.85, 0.2, 0.2), SurfaceMaterial.Kind.PLASTER)
-	for z: float in [_front_edge(), _front_edge() - depth]:
-		_add_box(Vector3(0.2, 3.4, 0.2), Vector3(FINISH_X + 0.55, 1.7, z), post)
-	_add_box(Vector3(0.2, 0.2, depth), Vector3(FINISH_X + 0.55, 3.4, center_z), post)
+	_fx = Fx.of(self)
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	_scenery.build(START_X - 2.5, FINISH_X + 2.5, _front_edge(), TRACK_DEPTH, _lanes, START_X, FINISH_X)
 
 
 ## Hinter der Bahn steht eine riesige Tastatur; die eigenen Treffer drücken dort die Tasten.
@@ -595,20 +593,36 @@ func _build_keyboard() -> void:
 	board.rotation.x = tilt
 	board.scale = Vector3.ONE * KEYBOARD_SCALE
 	add_child(board)
-	_add_box(size, Vector3(0, -size.y / 2.0, 0), SurfaceMaterial.make(Color(0.16, 0.17, 0.22), SurfaceMaterial.Kind.PLASTER), board)
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(1.35, 0.7, 1.35)
-	var mat := _flat(Color(0.88, 0.88, 0.92))
+	_add_box(size, Vector3(0, -size.y / 2.0, 0), _flat(Color(0.16, 0.14, 0.24)), board)
+	_add_box(Vector3(size.x + 0.3, 0.16, size.z + 0.3), Vector3(0, -size.y + 0.08, 0), _flat(PartyTheme.GOLD.darkened(0.1)), board)
+	# Tastenkappen: unten breiter als oben, wie bei einer echten Tastatur
+	var shapes: Array[Mesh] = []
+	for tone: Color in [Color(0.95, 0.93, 0.9), Color(0.72, 0.66, 0.86)]:
+		var poly := LowPoly.new(1)
+		poly.cone(0.98, 0.8, 0.7, Vector3(0, -0.35, 0), tone, 4, Vector3(0, PI / 4.0, 0))
+		var node := poly.commit(board)
+		shapes.append(node.mesh)
+		node.queue_free()
+	_key_glow = MeshInstance3D.new()
+	var plate := BoxMesh.new()
+	plate.size = Vector3(1.52, 0.12, 1.52)
+	_key_glow.mesh = plate
+	var shine := StandardMaterial3D.new()
+	shine.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shine.albedo_color = Color(2.0, 1.5, 0.45)
+	_key_glow.material_override = shine
+	_key_glow.visible = false
+	board.add_child(_key_glow)
 	for row in KEY_ROWS.size():
 		for column in KEY_ROWS[row].length():
 			var cap := MeshInstance3D.new()
-			cap.mesh = mesh
-			cap.material_override = mat
+			cap.mesh = shapes[1 if (row + column) % 5 == 0 else 0]
 			cap.position = Vector3((column - 5.0) * 1.55 + (row - 1) * 0.4, 0.35, (row - 1) * 1.6)
 			cap.set_meta("y", cap.position.y)
 			board.add_child(cap)
 			var label := Label3D.new()
 			label.text = KEY_ROWS[row][column]
+			label.font = PartyTheme.TitleFont
 			label.font_size = 96
 			label.pixel_size = 0.008
 			label.modulate = Color(0.12, 0.12, 0.16)
@@ -654,8 +668,9 @@ func _flat(color: Color) -> StandardMaterial3D:
 
 func _build_hud() -> void:
 	_status_label = _make_label(28, Color(1, 0.85, 0.4))
+	PartyTheme.make_title(_status_label, 26)
 	# Dunkle Fläche dahinter, sonst geht die Zeit vor der hellen Tastatur unter
-	var top := _make_panel(Color(0.05, 0.06, 0.1, 0.88), 2)
+	var top := _make_panel(PartyTheme.NIGHT, 2)
 	_hud.add_child(top)
 	top.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -666,7 +681,8 @@ func _build_hud() -> void:
 	top_style.content_margin_right = 24
 
 	# Unten: der Text und darunter, was man gerade tippt
-	var panel := _make_panel(Color(0.05, 0.06, 0.1, 0.88), 18)
+	var panel := _make_panel(PartyTheme.NIGHT, 18)
+	PartyTheme.glow(panel, PartyTheme.VIOLET, 0.3)
 	_hud.add_child(panel)
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -692,7 +708,7 @@ func _build_hud() -> void:
 	_text_label.text = "Gleich geht's los: Finger auf die Tasten!" if is_participant() else "Du schaust zu."
 
 	# Rechts: Stand aller Spieler
-	var side := _make_panel(Color(0.05, 0.05, 0.08, 0.7), 12)
+	var side := _make_panel(Color(PartyTheme.NIGHT, 0.88), 12)
 	_hud.add_child(side)
 	side.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	side.offset_left = -16 - 270
@@ -747,7 +763,9 @@ func _make_panel(color: Color, margin: int) -> PanelContainer:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
-	style.set_corner_radius_all(10)
+	style.border_color = Color(PartyTheme.VIOLET, 0.55)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
 	style.set_content_margin_all(margin)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -771,6 +789,6 @@ func _make_label(font_size: int, color: Color, align := HORIZONTAL_ALIGNMENT_CEN
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("outline_size", 6)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label

@@ -703,6 +703,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Ist der Erste fertig, läuft für die anderen ein Countdown von 30 Sekunden. Wer dann nicht fertig
   ist, wird nach Fortschritt gewertet. Wird niemand fertig, ist nach 150 Sekunden Schluss; sind alle
   fertig, sofort.
+- **Aussehen:** riesiger Schreibtisch am Abend (`schreibtisch.gd`), die Bahn ist ein liniertes Blatt (`papier.gdshader`: jede
+  Zeile eine Bahn, ein Strich je 10 %). Getippte Buchstaben steigen aus der leuchtenden Taste auf, Falsches in Rot.
 - Tippfehler sind sofort rot. Erst nach dem Löschen (Rücktaste, mit Strg alles Falsche auf einmal)
   geht es weiter; richtig Getipptes kann man nicht versehentlich löschen. Groß- und Kleinschreibung zählt.
 - Texte: `assets/woerter/fast_typers.txt`, einer pro Zeile, 140 bis 170 Zeichen. Erlaubt sind nur
