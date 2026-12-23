@@ -1,6 +1,6 @@
 extends Control
-## Eine Karte der Abstimmung (ui/vote_screen.gd): Bild, Name und Beschreibung des Minispiels, darunter
-## die Köpfe aller, die dafür gestimmt haben. Die Karte federt zu ihrem Ziel (target_*), kippt unter
+## Eine Karte der Abstimmung (ui/vote_screen.gd): Bild mit Gewinnchance, Name und Beschreibung des Minispiels,
+## darunter die Köpfe aller, die dafür gestimmt haben. Die Karte federt zu ihrem Ziel (target_*), kippt unter
 ## der Maus und trägt einen Leuchtrahmen aus core/shaders/vote_card.gdshader.
 
 signal chosen
@@ -12,6 +12,8 @@ const SIZE := Vector2(340, 440)
 const PICTURE := Vector2(316, 178)
 const GLOW := 40.0
 const CHIP := 48.0
+const BADGE := Vector2(104, 46)
+const BAR := 7.0
 ## So viele Gesichter passen nebeneinander; mehr stehen in zwei Reihen (dann ohne Namen).
 const PER_ROW := 6
 
@@ -23,7 +25,13 @@ var target_alpha := 1.0
 var target_turn := 0.0
 ## Grau und zurückgenommen (nicht gewählt)
 var faded := false
-## Eigene Stimme liegt hier bzw. Karte hat gewonnen
+## Gewinnchance (0 bis 1), die Anzeige zählt dorthin
+var chance := 0.0:
+	set(value):
+		if not is_equal_approx(value, chance):
+			_pop = 1.0
+		chance = value
+## Eigene Stimme liegt hier bzw. das Licht der Auslosung steht hier
 var active := false
 var clickable := true
 var flash := 0.0
@@ -36,6 +44,11 @@ var _material := ShaderMaterial.new()
 var _chips: Dictionary = {} # Spieler-ID -> Control
 var _chip_row := Control.new()
 var _count: Label
+var _chance_shown := 0.0
+var _pop := 0.0 # Prozentzahl hüpft, wenn sie sich ändert
+var _badge := Panel.new()
+var _percent: Label
+var _bar := ColorRect.new()
 
 
 func setup(info: MinigameInfo, tint: Color) -> void:
@@ -93,10 +106,38 @@ func setup(info: MinigameInfo, tint: Color) -> void:
 	_count.add_theme_font_override("font", TITLE_FONT)
 	_count.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.1))
 	_count.add_theme_constant_override("outline_size", 10)
-	_count.position = Vector2(SIZE.x - 74, 20)
-	_count.size = Vector2(56, 34)
-	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_count.position = Vector2(20, 18)
+	_count.size = Vector2(70, 34)
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_child(_count)
+	# Gewinnchance: Prozent oben rechts auf dem Bild, Balken an seiner Unterkante
+	var badge_style := StyleBoxFlat.new()
+	badge_style.bg_color = Color(0.07, 0.03, 0.13, 0.88)
+	badge_style.set_corner_radius_all(12)
+	badge_style.border_color = tint
+	badge_style.set_border_width_all(2)
+	_badge.add_theme_stylebox_override("panel", badge_style)
+	_badge.position = Vector2(picture.position.x + PICTURE.x - BADGE.x - 8, picture.position.y + 8)
+	_badge.size = BADGE
+	_badge.pivot_offset = BADGE / 2.0
+	_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_badge)
+	_percent = _label("", 30, Color.WHITE)
+	_percent.add_theme_font_override("font", TITLE_FONT)
+	_percent.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_percent.size = BADGE
+	_badge.add_child(_percent)
+	var track := ColorRect.new()
+	track.color = Color(0.07, 0.03, 0.13, 0.8)
+	track.position = picture.position + Vector2(0, PICTURE.y - BAR)
+	track.size = Vector2(PICTURE.x, BAR)
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(track)
+	_bar.color = tint
+	_bar.position = track.position
+	_bar.size = Vector2(0, BAR)
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bar)
 	var frame := ColorRect.new()
 	frame.position = -Vector2.ONE * GLOW
 	frame.size = SIZE + Vector2.ONE * GLOW * 2.0
@@ -134,6 +175,11 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter(&"time", _time)
 	_material.set_shader_parameter(&"active", _active_shown)
 	_material.set_shader_parameter(&"flash", flash)
+	_chance_shown = move_toward(lerpf(_chance_shown, chance, weight), chance, delta * 0.1)
+	_percent.text = "%d %%" % roundi(_chance_shown * 100.0)
+	_bar.size.x = PICTURE.x * _chance_shown
+	_pop = maxf(0.0, _pop - delta * 3.5)
+	_badge.scale = Vector2.ONE * (1.0 + 0.28 * sin(_pop * PI))
 	# Gesichter: eine Reihe mit Namen, ab sieben zwei Reihen ohne
 	var ids := _chips.keys()
 	var crowded := ids.size() > PER_ROW
@@ -149,14 +195,21 @@ func _process(delta: float) -> void:
 		chip.get_node("Tag").visible = not crowded
 
 
-## Wer gerade für diese Karte stimmt; neue Köpfe ploppen auf.
+## Ein Stups, wenn das Licht der Auslosung hier landet.
+func nudge(strength: float) -> void:
+	_velocity.y -= 260.0 * strength
+	flash = maxf(flash, 0.35 * strength)
+
+
+## Wer gerade für diese Karte stimmt; neue Köpfe ploppen auf. Wer während der Auslosung gegangen ist, zählt
+## mit, bekommt aber keinen neuen Kopf mehr.
 func set_voters(ids: Array) -> void:
 	for id: int in _chips.keys():
 		if not ids.has(id):
 			_chips[id].queue_free()
 			_chips.erase(id)
 	for id: int in ids:
-		if not _chips.has(id):
+		if not _chips.has(id) and NetworkManager.players.has(id):
 			var chip := _make_chip(id)
 			_chips[id] = chip
 			_chip_row.add_child(chip)

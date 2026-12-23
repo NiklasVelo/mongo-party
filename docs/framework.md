@@ -92,8 +92,16 @@ Minispiel, ohne Bild, und simuliert es.
   doppelte Punkte (`FINALE_FACTOR`). Battle Pass und Erfolge bekommen die einfachen Punkte (`base` im Rundenergebnis).
 - **Abstimmung:** Vor jeder Runde mit 50 % Chance (`VOTE_CHANCE`) stehen drei zufällige Minispiele zur Wahl (Phase
   `VOTE`, `ui/vote_screen.gd`), nach denselben Regeln wie die Zufallswahl. 10 s Zeit, umentscheiden geht; haben alle
-  gewählt, geht es sofort weiter. Bei Gleichstand oder ganz ohne Stimmen entscheidet das Los. Passen keine drei
-  Minispiele zur Spielerzahl, gibt es keine Abstimmung. Zum Testen: `--vote an` / `--vote aus`.
+  gewählt, wird sofort ausgelost. Passen keine drei Minispiele zur Spielerzahl, gibt es keine Abstimmung. Zum Testen:
+  `--vote an` / `--vote aus`.
+- **Auslosung der Abstimmung** (`core/vote_draw.gd`): Jede Stimme ist ein Los, auch die der Bots. Bei 2:1 gewinnt das eine
+  Minispiel also mit 2/3, das andere mit 1/3; ohne Stimme gewinnt keines, und hat niemand gewählt, haben alle die gleiche
+  Chance. Die Karten zeigen die Chancen live. Nur der Server lost (`GameManager._finish_vote`), danach stehen Stimmen und
+  Gewinner fest. Ein Lichtrahmen läuft über die Karten mit Stimmen und rastet auf dem Gewinner ein (`VOTE_DRAW_TIME`),
+  dann hat der seinen Auftritt (`VOTE_WINNER_TIME`), zusammen 4 s; kann nur eine Karte gewinnen, entfällt das Licht. Der
+  Weg folgt aus `vote` (`VoteDraw.path`), die Uhr ist die Restzeit der Phase: So zeigen alle dasselbe, auch wer
+  mittendrin beitritt. Vor dem Einrasten darf nichts den Gewinner verraten. Prüfen: `tools/abstimmung_test.tscn`,
+  `tools/abstimmung_lauf.sh` (Netz), Bilder mit `tools/ui_schau.tscn -- --nur abstimmung` (mit `--fixed-fps 30`).
 - **Spezialpreise:** bis zu fünf nach der letzten Runde (Phase `AWARDS`, `ui/awards_screen.gd`), Regeln und Texte in
   `core/awards.gd`. Erst ab 3 gespielten Runden, höchstens einer je Spieler, keiner für den Gesamtsieger, der Letzte bekommt
   immer einen. Sie geben keine Punkte. Neuer Preis: `TITLES`, `_score`, `_text` und ein Symbol in `ui/award_icon.gd`.
