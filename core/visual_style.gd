@@ -21,6 +21,10 @@ static func on_node_added(node: Node) -> void:
 		(func() -> void:
 			if is_instance_valid(node):
 				SurfaceDetail.on_mesh(node)).call_deferred()
+	elif node is CPUParticles3D and not node.emitting:
+		# Vor dem ersten Start zeichnet Godot sonst alle Teilchen aus nie beschriebenem Grafikspeicher:
+		# riesige bunte Flächen, je nach altem Inhalt. Der Start selbst schaltet sie wieder ein.
+		RenderingServer.multimesh_set_visible_instances(node.get_base(), 0)
 
 
 static func apply(env: Environment) -> void:
