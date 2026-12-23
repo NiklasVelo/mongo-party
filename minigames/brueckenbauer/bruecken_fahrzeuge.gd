@@ -1,9 +1,10 @@
 extends RefCounted
-## Die Kolonne von „Brückenbauer“: Roller, Auto, Laster, Panzer, Elefant als Low-Poly-Modelle in Spielerfarbe.
-## Ursprung: Vorderachse auf der Straße, Blick nach +x; die Hinterachse liegt gap (Rules.CONVOY) dahinter.
+## Die Fahrzeuge von „Brückenbauer“ (Rules.VEHICLES) als Low-Poly-Modelle in Spielerfarbe. Welche davon fahren, steht in
+## Rules.CONVOY. Ursprung: Vorderachse auf der Straße, Blick nach +x; die Hinterachse liegt gap dahinter.
 
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
 const Poly := preload("res://minigames/brueckenbauer/bruecken_poly.gd")
+const Bike := preload("res://minigames/brueckenbauer/bruecken_fahrrad.gd")
 
 const DARK := Color(0.15, 0.14, 0.18)
 const GLASS := Color(0.62, 0.85, 0.95)
@@ -11,15 +12,20 @@ const LAMP := Color(1.0, 0.95, 0.65)
 const CHROME := Color(0.8, 0.82, 0.86)
 
 
-static func make(index: int, color: Color) -> Node3D:
+## vehicle: Eintrag aus Rules.VEHICLES.
+static func make(vehicle: Dictionary, color: Color) -> Node3D:
+	var gap: float = vehicle["gap"]
+	if vehicle["id"] == "fahrrad":
+		var bike := Bike.new()
+		bike.setup(gap, color)
+		return bike
 	var poly := Poly.new()
-	var gap: float = Rules.CONVOY[index]["gap"]
-	match index:
-		0: _scooter(poly, gap, color)
-		1: _car(poly, gap, color)
-		2: _truck(poly, gap, color)
-		3: _tank(poly, gap, color)
-		4: _elephant(poly, gap, color)
+	match vehicle["id"]:
+		"roller": _scooter(poly, gap, color)
+		"auto": _car(poly, gap, color)
+		"laster": _truck(poly, gap, color)
+		"panzer": _tank(poly, gap, color)
+		"elefant": _elephant(poly, gap, color)
 	var node := Node3D.new()
 	poly.commit(node)
 	return node

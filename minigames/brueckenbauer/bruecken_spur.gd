@@ -7,6 +7,7 @@ const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
 const Statik := preload("res://minigames/brueckenbauer/bruecken_statik.gd")
 const Look := preload("res://minigames/brueckenbauer/bruecken_look.gd")
 const Vehicles := preload("res://minigames/brueckenbauer/bruecken_fahrzeuge.gd")
+const Bike := Vehicles.Bike
 
 const LEAD := 5.0 # Anlauf vor der Kante (m)
 const SPEED := 5.2
@@ -14,6 +15,7 @@ const FALL := 11.0
 const ROAD_TOP := 0.1
 const AFTER_FALL := 2.2 # so lange dauert ein Absturz, bis die Spur fertig ist
 
+signal started(index: int) # Fahrzeug rollt auf die Brücke zu
 signal broke(at: Vector3) # ein Teil bricht
 signal crashed(at: Vector3) # Fahrzeug stürzt ab
 signal splashed(at: Vector3)
@@ -32,6 +34,7 @@ var down := false
 var money := 0
 var _broken: Dictionary = {}
 var _splashed := false
+var _started := -1 # letztes Fahrzeug, das losgefahren ist
 var _floor := 0.0
 
 
@@ -42,7 +45,7 @@ func setup(p_map: Dictionary, p_node: Node3D, color: Color, floor_y: float) -> v
 	bridge.floor_y = floor_y
 	node.add_child(bridge)
 	for i in Rules.CONVOY.size():
-		var vehicle := Vehicles.make(i, color)
+		var vehicle := Vehicles.make(Rules.CONVOY[i], color)
 		vehicle.visible = false
 		node.add_child(vehicle)
 		vehicles.append(vehicle)
@@ -71,6 +74,7 @@ func set_plan(p_plan: PackedInt32Array, fresh := false) -> void:
 func reset() -> void:
 	_broken.clear()
 	_splashed = false
+	_started = -1
 	crossed = 0
 	down = false
 	bridge.rest()
@@ -97,6 +101,9 @@ func animate(t: float) -> void:
 		if k > current or k > last:
 			v.visible = false
 			continue
+		if k == current and k > _started:
+			_started = k
+			started.emit(k)
 		var run: Dictionary = result["runs"][k]
 		var fail: float = run["fail"]
 		if fail < 0.0:
@@ -166,9 +173,20 @@ func _stand(v: Node3D, k: int, x: float) -> void:
 	var gap: float = Rules.CONVOY[k]["gap"]
 	var front := road_y(x)
 	var back := road_y(x - gap)
-	var hop := absf(sin(x * 3.1)) * (0.05 if k < 4 else 0.12) # Holpern bzw. Stampfen
+	var hop := absf(sin(x * 3.1)) * (0.12 if _is_elephant(k) else 0.05) # Stampfen bzw. Holpern
 	v.position = Vector3(x, front + ROAD_TOP + hop, 0)
 	v.rotation = Vector3(0, 0, atan2(front - back, gap))
+	_roll(v, x)
+
+
+static func _is_elephant(k: int) -> bool:
+	return Rules.CONVOY[k]["id"] == "elefant"
+
+
+## Drehende Räder und Pedale; auch im Fallen dreht das Fahrrad weiter.
+static func _roll(v: Node3D, x: float) -> void:
+	if v is Bike:
+		(v as Bike).roll(x)
 
 
 func _fall(run: Dictionary, v: Node3D, k: int, x: float, fail: float) -> void:
@@ -188,7 +206,8 @@ func _fall(run: Dictionary, v: Node3D, k: int, x: float, fail: float) -> void:
 	var y := start_y - 0.5 * FALL * t * t
 	var forward := SPEED * (0.7 if result["reason"] == "loch" else 0.3)
 	v.position = Vector3(minf(fail + forward * t, Rules.span(map) - 0.8), maxf(y, _floor - 2.6), 0)
-	v.rotation.z = -minf(t * 1.5, 1.7) * (1.0 if k != 4 else 0.6)
+	v.rotation.z = -minf(t * 1.5, 1.7) * (0.6 if _is_elephant(k) else 1.0)
+	_roll(v, x)
 	if y < _floor and not _splashed:
 		_splashed = true
 		splashed.emit(node.position + Vector3(v.position.x, _floor, 0))

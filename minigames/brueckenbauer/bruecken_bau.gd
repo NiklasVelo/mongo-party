@@ -339,7 +339,7 @@ func _update_hud() -> void:
 	var convoy: Hud.Convoy = _game.convoy_bar()
 	var text := "Zieh eine Straße zur anderen Seite!"
 	var color := Color.WHITE
-	for i in 5:
+	for i in Rules.CONVOY.size():
 		convoy.states[i] = 0
 	convoy.active = _spur.crossed if _test_time >= 0.0 and not _spur.down else -1
 	if not _checked.is_empty() and Rules.count(_plan) > 0:
@@ -351,10 +351,10 @@ func _update_hud() -> void:
 				text = "Hält sich nicht einmal selbst!"
 				color = Hud.RED
 		else:
-			for i in 5:
+			for i in Rules.CONVOY.size():
 				convoy.states[i] = 1 if i < crossed else (2 if i == crossed else 0)
-			text = "Trägt alles! Jetzt noch sparen" if crossed == 5 else "Bricht unter: %s" % Rules.CONVOY[crossed]["name"]
-			color = Hud.GREEN if crossed == 5 else Hud.RED
+			text = "Trägt alles! Jetzt noch sparen" if crossed == Rules.CONVOY.size() else "Bricht unter: %s" % Rules.CONVOY[crossed]["name"]
+			color = Hud.GREEN if crossed == Rules.CONVOY.size() else Hud.RED
 	_money.verdict = text
 	_money.verdict_color = color
 	_update_cursor()

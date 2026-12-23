@@ -1060,11 +1060,15 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - **Statik** (`bruecken_statik.gd`): ebener Stabwerksrahmen (Verschiebungsmethode) mit Zug, Druck, Knicken und Biegung; schlaffe
   Seile fallen heraus. Rund 10 ms je Brücke, rechnet beim Bauen im Hintergrund. Danach sind die Teile nach Belastung gefärbt
   (grün, gelb, rot), und oben rechts steht, welche Fahrzeuge hinüberkämen.
-- **Kolonne:** Nach der Bauzeit fahren über jede Brücke gleichzeitig Roller, Auto, Laster, Panzer und Elefant (Gewicht 1 bis 13).
+- **Kolonne** (`Rules.CONVOY`): Nach der Bauzeit fahren über jede Brücke gleichzeitig Fahrrad, Roller, Auto, Laster und Panzer
+  (Gewicht 0,5 bis 8,5). **Versuch:** Früher fuhr kein Fahrrad mit und am Ende ein Elefant (Gewicht 13). Zurückdrehen: nur die Zeile
+  `const CONVOY` in `bruecken_rules.gd` ändern (die alte steht darüber); Modell und Bild des Elefanten sind noch da, Anzeigen, Bots
+  und Test richten sich nach der Zeile.
   Bricht ein Teil, wird mit dem Rest weitergerechnet, bis es hält oder das Fahrzeug abstürzt. Q/E wechselt die
   Brücke; ist die eigene hin, schaut man nach 3 s bei der besten zu, die noch steht.
 - **Wertung:** erst geschaffte Fahrzeuge, dann wie weit das nächste kam, dann das gesparte Geld. Rekord je Karte: am
-  meisten Geld übrig, wenn alle fünf drüben sind.
+  meisten Geld übrig, wenn die ganze Kolonne drüben ist. Ohne Elefant ist das leichter, deshalb stehen diese Rekorde getrennt
+  („Waldschlucht, bis Panzer“, `Rules.record_variant`).
 - **Sechs Karten** (`Rules.MAPS`, gewürfelt mit `round_seed`, zum Testen `--map wald`): Waldschlucht (eben, Fels in der Mitte),
   Wasserfall (Ziel 4 m höher), Lavaspalte (2,5 m tiefer, zwei Basaltsäulen), Eisbogen (eben, Anker oben am Bogen: Seile!),
   Wüstencanyon (18 m breit, 3 m höher), Himmelsinseln (5 m tiefer, Inselchen und zwei Ballons). Landschaft in

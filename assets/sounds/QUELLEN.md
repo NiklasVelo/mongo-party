@@ -36,3 +36,4 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 | `tropfen` (Emote „Weinen“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): ein kurzes, ansteigendes „Plipp“ und ein leiseres dahinter; eigene Synthese, keine fremde Aufnahme |
 | `scharren` (Emote „Wurm“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): gedämpftes, an- und abschwellendes Rauschen mit Körnung; eigene Synthese, keine fremde Aufnahme |
 | `plopp`, `wusch` (Emote „Kopfkreisel“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): ein hohler Korkenknall mit ansteigendem Ton und ein an- und abschwellendes Rauschen; eigene Synthese, keine fremde Aufnahme |
+| `fahrradklingel` („Brückenbauer“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): zweimal schnelle Klöppelschläge auf eine helle Glocke; eigene Synthese, keine fremde Aufnahme, nichts heruntergeladen |
