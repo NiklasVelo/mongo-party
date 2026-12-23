@@ -206,6 +206,10 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Sind alle im Ziel oder ist die Zeit um, fliegen alle außer dem Sieger in die Luft; der
   Sieger jubelt noch 2 s.
   Rechts oben steht die Live-Rangliste.
+- **Aussehen:** `kulisse.gd` baut je Strecke eine Umgebung (Wolkenreich mit Inseln, Ballons und Regenbogen; Festung über der
+  Lava mit Vulkan; versunkener Dschungeltempel mit Pyramide). Neben der Strecke bleibt ein Streifen von 15 m frei, damit
+  nichts wie eine Plattform aussieht. Platten in `platte.gdshader`: heller Rand = Standfläche, blaues Lauflicht = fährt,
+  Risse und roter Rand = bröckelt. Rangliste und Uhr aus `hud_kit.gd`.
 - Für Tests: `--course 0/1/2` erzwingt eine Strecke (auf Server und Clients angeben).
 
 ## Flieger
