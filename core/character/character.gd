@@ -373,6 +373,9 @@ var _emote_full_time := 0.0
 var _emote_acrobatic := false
 var _hat: EmoteHat
 const EMOTE_BLEND_IN := 0.2
+## Aus einer Turn-Haltung (kopfüber, liegend, im Sprung) ins nächste Emote: langsamer einblenden, sonst springt die Figur
+const EMOTE_BLEND_FAR := 0.4
+var _emote_blend := EMOTE_BLEND_IN
 ## Ruf und Name bei Emotes: Abstand über der Kopfoberkante (m), mindestens aber _tag_rest(). TAG_MIN_GAP gilt sofort,
 ## auch wenn der Kopf schneller steigt, als das Schild weich folgt.
 const TAG_GAP := 0.25
@@ -413,6 +416,8 @@ func _on_emote_played(id: int, emote_id: String) -> void:
 
 ## Emote abspielen. Nur Optik: Position, Kollision und Steuerung ändern sich nicht.
 func play_emote(emote: Emote) -> void:
+	var far := _emote_acrobatic and (_model.transform.basis.y.y < 0.7 or _model.position.length() > 0.3)
+	_emote_blend = EMOTE_BLEND_FAR if far else EMOTE_BLEND_IN
 	stop_emote()
 	if emote == null or not is_inside_tree():
 		return
@@ -698,10 +703,11 @@ func _process(delta: float) -> void:
 		k_arm = maxf(k_arm, k)
 	else:
 		k_arm = k
-	if acrobatic and _emote_full_time > EMOTE_BLEND_IN:
+	var from_far := acrobatic and _emote_blend > EMOTE_BLEND_IN and _emote_full_time <= _emote_blend
+	if acrobatic and _emote_full_time > _emote_blend:
 		k = 1.0
 		k_arm = 1.0
-	elif _emote_acrobatic and not acrobatic:
+	elif from_far or (_emote_acrobatic and not acrobatic):
 		k = 1.0 - exp(-15.0 * delta) # mitten im Turnen abgebrochen: auch mit neuem Emote nicht ruckartig zurück
 	_arm_l.rotation.x = _blend(_arm_l.rotation.x, arm_l.x, k)
 	_arm_l.rotation.z = _blend(_arm_l.rotation.z, arm_l.y, k)
@@ -725,7 +731,7 @@ func _process(delta: float) -> void:
 		_model.rotation.z = _blend(_model.rotation.z, body_turn.y, k)
 		_head.rotation = Vector3(_blend(_head.rotation.x, head_turn.x, k),
 				_blend(_head.rotation.y, head_turn.y, k), _blend(_head.rotation.z, head_turn.z, k))
-		if _emote_acrobatic and not acrobatic:
+		if from_far or (_emote_acrobatic and not acrobatic):
 			# Mitten im Turnen abgebrochen: Auf dem Weg zurück in den Stand nicht durch den Boden
 			_model.position.y += maxf(0.0, -_lowest_point())
 		# Der Name bleibt oben, auch wenn die Figur kopfsteht

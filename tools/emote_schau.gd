@@ -8,6 +8,7 @@ extends Node3D
 ##   WINKEL in Grad: 0 von vorn, 90 von der Seite. ABBRUCH: Sekunde, in der das Emote abgebrochen wird.
 ##   HALTUNG: idle (Standard), sit, run oder eine andere Animation aus character.gd.
 ## Umgebung: N Bilder je Reihe (12), SIZE eines Bildes (210x270), DIST Abstand in m (5.6; 16 = Lobby von weitem),
+##   REIHE=1 stellt alle Aufträge nebeneinander in ein Bild wie in der Lobby (Winkel und Abbruch zählen dann nicht),
 ##   FROM und LEN Zeitraum in s (0 bis Ende + 0.4), VORSCHAU=1 statt dessen alle Vorschaubilder aus Spind und Shop.
 ## Messwerte je Auftrag (Zeile „MESS“): tiefster Punkt der Figur, wie tief ein Arm in Kopf und Rumpf steckt, größtes
 ## Tempo der Hand und das in den ersten 0,12 s (über 10 m/s sieht man einen Ruck).
@@ -41,6 +42,7 @@ func _ready() -> void:
 		get_window().size = _size
 		_build_stage()
 		var rows: Array[Image] = []
+		var jobs: Array[PackedStringArray] = []
 		for job in _env("JOBS", "winken").split(";", false):
 			var fields := job.split("|")
 			fields.resize(5)
@@ -48,7 +50,12 @@ func _ready() -> void:
 				printerr("Emote '%s' gibt es nicht" % fields[0])
 				get_tree().quit(2)
 				return
-			rows.append(await _film(fields, rows.size()))
+			jobs.append(fields)
+		if _env("REIHE", "") != "":
+			rows.append(await _lobby(jobs))
+		else:
+			for job in jobs:
+				rows.append(await _film(job, rows.size()))
 		sheet = _stack(rows, 1)
 	sheet.save_png(out)
 	print("Bild: ", out)
@@ -91,21 +98,11 @@ func _build_stage() -> void:
 ## Eine Reihe Bilder zu einem Auftrag [Emote, Kosmetik, Winkel, Abbruch, Haltung].
 func _film(job: PackedStringArray, row_index: int) -> Image:
 	var emote := EmoteRegistry.get_emote(job[0])
-	var worn := {}
-	for id in job[1].split(",", false):
-		var cosmetic := CosmeticRegistry.get_cosmetic(id)
-		if cosmetic:
-			worn[cosmetic.slot] = id
 	var stop := float(job[3]) if job[3] != "" else INF
 	var from := float(_env("FROM", "0"))
 	var to := float(_env("LEN", str(minf(stop, emote.duration) + 0.4)))
 	var count := maxi(2, int(_env("N", "12")))
-	var figure: Character = CharacterScene.instantiate()
-	add_child(figure)
-	figure.set_display_name("Name")
-	figure.set_color(Color.from_hsv(0.6 if row_index % 2 == 0 else 0.03, 0.75, 0.92))
-	figure.set_cosmetics(worn)
-	figure.anim = job[4] if job[4] != "" else "idle"
+	var figure := _add_figure(job, 0.6 if row_index % 2 == 0 else 0.03)
 	var angle := deg_to_rad(float(job[2]))
 	_camera.look_at_from_position(LOOK_AT + Vector3(sin(angle), 0.28, -cos(angle)).normalized() * float(_env("DIST", "5.6")), LOOK_AT)
 	for i in 20: # erst zur Ruhe kommen
@@ -131,8 +128,8 @@ func _film(job: PackedStringArray, row_index: int) -> Image:
 			lowest = [low, t]
 		for side: String in ["ArmL", "ArmR"]:
 			var arm: Node3D = figure.get_node("Model/" + side)
-			_keep_max(in_head, _arm_depth(arm, figure.get_node("Model/Head")), t)
-			_keep_max(in_torso, _arm_depth(arm, figure.get_node("Model/Torso")), t)
+			_keep_max(in_head, arm_depth(arm, figure.get_node("Model/Head")), t)
+			_keep_max(in_torso, arm_depth(arm, figure.get_node("Model/Torso")), t)
 			var hand := figure.to_local(arm.global_transform * Vector3(0, -0.57, 0))
 			if hands.has(side):
 				var speed := hand.distance_to(hands[side]) / STEP
@@ -152,21 +149,72 @@ func _film(job: PackedStringArray, row_index: int) -> Image:
 	return row
 
 
+func _add_figure(job: PackedStringArray, hue: float) -> Character:
+	var worn := {}
+	for id in job[1].split(",", false):
+		var cosmetic := CosmeticRegistry.get_cosmetic(id)
+		if cosmetic:
+			worn[cosmetic.slot] = id
+	var figure: Character = CharacterScene.instantiate()
+	add_child(figure)
+	figure.set_display_name("Name")
+	figure.set_color(Color.from_hsv(hue, 0.75, 0.92))
+	figure.set_cosmetics(worn)
+	figure.anim = job[4] if job[4] != "" else "idle"
+	return figure
+
+
+## Alle Aufträge nebeneinander, gleichzeitig gestartet: eine Reihe Bilder.
+func _lobby(jobs: Array[PackedStringArray]) -> Image:
+	var figures: Array[Character] = []
+	var longest := 0.0
+	for i in jobs.size():
+		var figure := _add_figure(jobs[i], float(i) / jobs.size())
+		figure.position.x = ((jobs.size() - 1) / 2.0 - i) * 1.5 # erster Auftrag links im Bild
+		figures.append(figure)
+		longest = maxf(longest, EmoteRegistry.get_emote(jobs[i][0]).duration)
+	_camera.look_at_from_position(LOOK_AT + Vector3(0, 0.28, -1).normalized() * float(_env("DIST", "5.6")), LOOK_AT)
+	for i in 20:
+		await get_tree().process_frame
+	for i in jobs.size():
+		figures[i].play_emote(EmoteRegistry.get_emote(jobs[i][0]))
+	var from := float(_env("FROM", "0"))
+	var to := float(_env("LEN", str(longest + 0.4)))
+	var count := maxi(2, int(_env("N", "12")))
+	var row := Image.create(_size.x * count, _size.y, false, Image.FORMAT_RGB8)
+	var t := 0.0
+	var shot := 0
+	while shot < count:
+		await get_tree().process_frame
+		t += STEP
+		if t >= from + (to - from) * shot / (count - 1.0) - 0.001:
+			await RenderingServer.frame_post_draw
+			var image := get_viewport().get_texture().get_image()
+			image.convert(Image.FORMAT_RGB8)
+			row.blit_rect(image, Rect2i(Vector2i.ZERO, _size), Vector2i(_size.x * shot, 0))
+			shot += 1
+	for figure in figures:
+		figure.free()
+	return row
+
+
 func _keep_max(best: Array, value: float, t: float) -> void:
 	if value > best[0]:
 		best[0] = value
 		best[1] = t
 
 
-## Wie tief (m) der Arm ab dem Ellenbogenbereich im Quader part steckt.
-func _arm_depth(arm: Node3D, part: MeshInstance3D) -> float:
+## Wie tief (m) der Arm ab dem Ellenbogenbereich im Quader part steckt (auch für tools/emote_boden_test.gd).
+static func arm_depth(arm: Node3D, part: MeshInstance3D) -> float:
 	var half := part.mesh.get_aabb().size / 2.0
 	var into := part.transform.affine_inverse() * arm.transform
+	# aus dem Rumpf heraus oder hinein geschoben (reach_arms)
+	var reach := (arm.get_node("Mesh") as Node3D).position.y - Character.ARM_MESH_Y
 	var deep := 0.0
 	for i in 7:
 		for x: float in [-0.09, 0.09]:
 			for z: float in [-0.09, 0.09]:
-				var q := (into * Vector3(x, -0.12 - 0.075 * i, z)).abs()
+				var q := (into * Vector3(x, reach - 0.12 - 0.075 * i, z)).abs()
 				deep = maxf(deep, minf(half.x - q.x, minf(half.y - q.y, half.z - q.z)))
 	return deep
 
