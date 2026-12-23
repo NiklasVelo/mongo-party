@@ -24,6 +24,7 @@ func _ready() -> void:
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 10000.0
 	await _frames(2)
+	_test_small_teams()
 	await _test_leave()
 	print("flugabwehr_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -53,6 +54,19 @@ func _press(game: Game) -> void:
 	event.action = &"interact"
 	event.pressed = true
 	game._unhandled_input(event)
+
+
+## Schon ab 2 Spielern: zu zweit und zu dritt ist jeder sein eigenes Team, ab 4 gibt es richtige Teams
+func _test_small_teams() -> void:
+	var info := MinigameRegistry.get_info("flugabwehr")
+	_check(info.min_players == 2 and info.max_players == 12, "2 bis 12 Spieler")
+	_check(info.team_counts_for(1).is_empty(), "allein keine Teams")
+	_check(info.team_counts_for(2) == [2], "2 Spieler: 1 gegen 1")
+	_check(info.team_counts_for(3) == [3], "3 Spieler: jeder für sich")
+	_check(info.team_counts_for(4) == [2], "4 Spieler: 2 gegen 2")
+	for count in [2, 3]:
+		_check(MinigameRegistry.fits(info, count, []), "kommt mit %d Spielern dran" % count)
+		_check(GameManager._choose_team_count(info, count) == count, "%d Spieler: %d Teams" % [count, count])
 
 
 func _test_leave() -> void:

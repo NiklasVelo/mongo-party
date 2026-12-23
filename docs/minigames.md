@@ -2519,8 +2519,9 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
   die Verbindung, wird sein Gerät ebenso frei.
   Test: `tools/flugabwehr_test.tscn`.
 
-- **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
-  es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
+- **Spieler:** 2 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
+  es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden. Zu zweit und zu dritt
+  bildet jeder ein eigenes Team (`single_teams`).
 - **Geschütze** (`rules.gd`): Jeder Spieler hat eine Flak. Die Geschütze eines Teams stehen im Kreis um die Mitte ihrer
   Gruppe (`CENTERS`, `GUN_SPACING`). Wer welches bedient, wählen die Spieler selbst (siehe Ablauf); die Auslosung mit
   der Saat ist nur der Vorschlag für Bots und Nachzügler.

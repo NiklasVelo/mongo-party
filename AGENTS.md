@@ -82,7 +82,7 @@ automatisch ein Release** an alle Spieler.
 - Verstecken (Prop Hunt): genau 1 Sucher, mindestens 4 Spieler, nur solo.
 - Heiße Kartoffel: mindestens 5 Spieler, nur solo. Kritzel-Raten: Team nur 2er-Teams,
   mindestens 4 Spieler, höchstens 5 Durchgänge, niemand zeichnet doppelt.
-- Flugzeuge abschießen (`flugabwehr`): nur Team, ungleiche Teams erlaubt (`uneven_teams`), je Team
+- Flugzeuge abschießen (`flugabwehr`): ab 2 Spielern, nur Team (zu zweit/dritt jeder sein eigenes, `single_teams`), ungleiche Teams erlaubt (`uneven_teams`), je Team
   genau ein Scheinwerfer, Rest Flak (25 Schuss), an der Flak sind Flugzeuge ohne Licht kaum zu sehen; 2-cm-Flak 38 mit Kreisvisier (kein Fadenkreuz), Licht hilft
   allen Teams, Abschuss zählt fürs Team mit dem letzten Treffer, Gerät wählt jeder selbst (E).
 - Spielbeschreibungen (`description` in `info.tres`) kurz halten: 1–2 Sätze.
