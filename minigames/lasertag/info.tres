@@ -10,6 +10,13 @@ title = "Ein Treffer"
 description = "Jeder Treffer schaltet sofort aus und gibt einen Punkt."
 chance = 20
 
+[sub_resource type="Resource" id="Energiekern"]
+script = ExtResource("2_mutation")
+id = "energiekern"
+title = "Energiekern"
+description = "Ab und zu leuchtet auf dem Podest in der Mitte ein Kern. Wer ihn holt, nimmt 5 Sekunden lang mit jedem Treffer zwei Leben."
+chance = 20
+
 [resource]
 script = ExtResource("1_info")
 id = "lasertag"
@@ -24,4 +31,4 @@ max_players = 12
 max_duration = 175.0
 record = 1
 record_unit = "Punkte"
-mutations = Array[ExtResource("2_mutation")]([SubResource("EinTreffer")])
+mutations = Array[ExtResource("2_mutation")]([SubResource("EinTreffer"), SubResource("Energiekern")])

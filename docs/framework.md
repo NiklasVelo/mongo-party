@@ -290,6 +290,7 @@ Normalfall. Idee von bscjannis (Discord).
 | Heiße Kartoffel | „Doppelt heiß“ (`doppelt_heiss`) | zwei Kartoffeln; die zweite nur ab 4 Lebenden, niemand trägt zwei | `_spuds` |
 | Bodenlava | „Blackout“ (`blackout`) | Sonne und Himmel aus, nur die Lava leuchtet | `_lights_out` |
 | Lasertag | „Ein Treffer“ (`ein_treffer`) | ein Leben statt drei | `_max_lives` |
+| Lasertag | „Energiekern“ (`energiekern`) | Kern auf dem Podest, 5 s lang zählt jeder Treffer doppelt | `energiekern.gd` |
 | Rocket Mongos | „Flummi“ (`flummi`) | kleiner Ball, prallt fast ohne Verlust ab | `ball_physics.gd`, `make_bouncy` |
 | Malerei-Arena | „Regen“ (`regen`) | 2 Wolken (ab 9 Spielern 3) waschen Farbe weg | `rain_clouds.gd` |
 | Woolblock | „Falsche Farbe“ (`falsche_farbe`) | Farbwort in anderer Schriftfarbe, es gilt das Wort | `_shown_color` |

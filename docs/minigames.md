@@ -1749,6 +1749,12 @@ eines Teams bekommen deshalb dieselben Punkte.
   darin. Test: `tools/lasertag_karte_test.gd`. Zwischen je zwei Zellen steht eine Wand, Wand mit Fenstern, Wand mit
   Tür, halbe oder niedrige Wand oder nichts (Anteile in `_random_edge`). Jede Zelle hat
   mindestens zwei Ausgänge, alle sind erreichbar. In der Mitte ein Podest mit zwei Rampen.
+- **Mutation „Energiekern“** (20 %, `energiekern.gd`): Nach 30 s erscheint über dem Podest ein leuchtender Kern mit Lichtsäule, alle hören einen
+  Ton. Wer zuerst oben auf dem Podest steht, bekommt ihn (gleichzeitig: Los). 5 s lang nimmt jeder seiner Treffer zwei Leben statt eins, ein
+  voller Gegner ist also nach zwei statt drei Treffern aus. Das endet auch, wenn der Träger ausgeschaltet wird oder geht. Der nächste Kern kommt
+  25 s nach dem Einsammeln, ein liegender bleibt. Über dem Kopf des Trägers schwebt ein kleiner Kern. Nur der Server entscheidet (`_send`);
+  Bots holen ihn, solange sie niemanden sehen. Ohne die Mutation gibt es den Knoten nicht. Test: `tools/lasertag_energiekern_test.tscn`,
+  im Spiel `--minigame lasertag --mutation energiekern`.
 
 ## Sniper vs Runner
 
@@ -1918,7 +1924,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   festgesetzt, Schläger unterwegs, keine Falle).
 - **Schlussbild:** 4 s mit `minigames/shared/finale.gd`, erst danach kommt die Ergebnistafel. Die Wertung steht vorher
   fest (`finish_after`): Weggang ändert nichts mehr, das Zeitlimit beendet das Bild sofort. Längste Runde
-  130 s + 4 s bei `max_duration` 220 s.
+  130 s + 4 s bei `max_duration` 220 s. Überleben mehrere, steht dort „Gemeinsamer Sieg: Die Gejagten“ (`group_name`).
 - **Server entscheidet:** Clients schicken nur „schlagen“, „trommeln“, „werfen“ (`_rpc_swing`,
   `_rpc_drum`, `_rpc_throw`). Der Server prüft Absender (nur der Jäger), Phase, Schonzeit,
   Abklingzeit und Reichweite an den Positionen, die er kennt, und erklärt dann Treffer. Den Flug

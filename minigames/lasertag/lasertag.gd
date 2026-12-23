@@ -9,6 +9,7 @@ extends Minigame
 const BotLevel := preload("res://core/bot_level.gd")
 const LaserMap := preload("res://minigames/lasertag/laser_map.gd")
 const LaserHud := preload("res://minigames/lasertag/laser_hud.gd")
+const Energiekern := preload("res://minigames/lasertag/energiekern.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Fx := preload("res://minigames/shared/fx.gd")
 const Teams := preload("res://core/teams.gd")
@@ -20,6 +21,8 @@ const RELOAD_TIME := 2.0
 const MAX_LIVES := 3
 ## Mutation „Ein Treffer“: jeder Treffer schaltet sofort aus
 const ONE_HIT := "ein_treffer"
+## Mutation „Energiekern“: Regeln in energiekern.gd
+const CORE := "energiekern"
 const PROTECT_TIME := 0.5
 ## Zeit vom Treffer bis zum Wiederauftauchen
 const RESPAWN_TIME := 1.5
@@ -49,6 +52,7 @@ var _hitboxes: Dictionary = {}
 var _lives: Dictionary = {}
 ## Peer-ID -> Nummer des aktuellen Lebens (verwirft veraltete Verzögerungen)
 var _life: Dictionary = {}
+var _core: Energiekern # nur mit der Mutation CORE, sonst null
 
 # Lokal
 var _camera: Camera3D
@@ -134,6 +138,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_camera.global_position = Vector3(0, 45, 40)
 		_camera.rotation = Vector3(-0.9, 0, 0)
 		_update_camera(0.0)
+	if has_mutation(CORE):
+		_core = Energiekern.make(self)
 
 
 func start() -> void:
@@ -208,6 +214,14 @@ func _physics_process(delta: float) -> void:
 
 func _max_lives() -> int:
 	return 1 if has_mutation(ONE_HIT) else MAX_LIVES
+
+
+func is_playing() -> bool:
+	return _state == State.PLAY
+
+
+func is_alive(id: int) -> bool:
+	return _alive.has(id) and _avatars.get_avatar(id) != null
 
 
 func _groups() -> Array:
@@ -340,8 +354,9 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 		victim = -1
 	_on_shot(id, origin, end)
 	rpc_clients(&"_rpc_shot", id, origin, end)
-	if victim >= 0 and int(_lives.get(victim, _max_lives())) > 1:
-		var left := int(_lives.get(victim, _max_lives())) - 1
+	var power := _core.power_of(id) if _core else 1
+	if victim >= 0 and int(_lives.get(victim, _max_lives())) > power:
+		var left := int(_lives.get(victim, _max_lives())) - power
 		_on_damage(victim, id, left)
 		rpc_clients(&"_rpc_damage", victim, id, left)
 	elif victim >= 0:
@@ -538,6 +553,8 @@ func _on_player_left(id: int) -> void:
 
 func _on_game_over(text: String, winners: Array) -> void:
 	_state = State.DONE
+	if _core:
+		_core.stop()
 	Sfx.play("gong", -8.0)
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
@@ -689,11 +706,19 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	if _bot_sees:
 		# seitlich ausweichen
 		return Vector2(cos(_yaw), -sin(_yaw)) * signf(sin(Time.get_ticks_msec() / 700.0))
+	if _core and _core.up:
+		return _bot_walk(_core.bot_way(pos, _map))
+	if _core and _core.leaving(pos):
+		return _bot_walk(_core.way_down(pos) - pos)
 	if not _bot_has_goal or Vector2(_bot_goal.x - pos.x, _bot_goal.z - pos.z).length() < 2.0:
 		# letzte Position erreicht und niemand da: nächster zufälliger Startpunkt
 		_bot_goal = _map.spawn_points.pick_random()
 		_bot_has_goal = true
-	var to := _map.next_waypoint(pos, _bot_goal) - pos
+	return _bot_walk(_map.next_waypoint(pos, _bot_goal) - pos)
+
+
+## In Richtung to laufen und dorthin schauen.
+func _bot_walk(to: Vector3) -> Vector2:
 	var dir := Vector2(to.x, to.z).normalized()
 	if not dir.is_zero_approx():
 		_yaw = lerp_angle(_yaw, atan2(-dir.x, -dir.y), 0.15)
@@ -924,7 +949,7 @@ func _update_hud() -> void:
 	elif _state == State.PLAY and not playing:
 		_hint_label.text = "Gleich geht es woanders weiter …"
 	else:
-		_hint_label.text = ""
+		_hint_label.text = _core.hint() if _core else ""
 
 
 func _update_scores() -> void:
