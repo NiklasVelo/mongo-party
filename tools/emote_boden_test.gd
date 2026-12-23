@@ -3,8 +3,8 @@ extends Node
 ##   godot --headless --path . res://tools/emote_boden_test.tscn
 ##   … -- --werte      zusätzlich die Messwerte aller Emotes ausgeben
 ## Fußkanten höchstens 3 cm im Boden, am Anfang und am Ende keine Hand über 8 m/s (sonst ruckt es), Arme höchstens
-## 3 cm in Kopf oder Rumpf. Bei Winken, Jubeln und Lachen dazu: Füße gleiten nicht, das Konfetti kommt am höchsten
-## Punkt, und auch im Sitzen und Laufen tun Arme und Kopf etwas. Endet mit 0 oder 1.
+## 3 cm in Kopf oder Rumpf. Bei Winken, Jubeln, Lachen und Six Seven dazu: Füße gleiten nicht, das Konfetti kommt am höchsten
+## Punkt, und auch im Sitzen und Laufen tun Arme und Kopf etwas. Tanzen: Zwischen den Schritten steht jeder Fuß fest. Endet mit 0 oder 1.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
@@ -17,11 +17,9 @@ const LIMITS := { "fuss": 0.03, "anfang": 8.0, "ende": 8.0, "arm": 0.03 }
 ## Noch nicht umgebaut: heutiger Wert, aufgerundet, oder so gewollt („bleibt“). Wer ein Emote überarbeitet, streicht
 ## seine Einträge hier (der Test meldet auch Einträge, die nicht mehr nötig sind). Nie erhöhen.
 const EXCEPTIONS := {
-	"tanzen": { "fuss": 0.045, "anfang": 35.0, "ende": 22.0 },
 	"weinen": { "fuss": 0.04, "anfang": 35.0, "ende": 15.0, "arm": 0.045 },
 	"umfallen": { "anfang": 9.0 },
 	"kopfstand": { "ende": 10.0 }, # bleibt: die Arme sinken nach dem letzten Hüpfer zügig, ohne Ruck
-	"six_seven": { "anfang": 28.0, "ende": 15.0 },
 	"pissen": { "anfang": 9.0, "arm": 0.13 }, # bleibt: die Bewegung gehört Josh
 	"haufen": { "fuss": 0.18 },
 	"rauchen": { "arm": 0.1 },
@@ -35,7 +33,7 @@ const START := 0.15
 const END_BEFORE := 0.1
 const END_AFTER := 0.4
 ## Diese stehen fest auf dem Boden, solange sie nicht springen.
-const STEADY: Array[String] = ["winken", "jubeln", "lachen"]
+const STEADY: Array[String] = ["winken", "jubeln", "lachen", "six_seven"]
 
 var _failed := 0
 var _checks := 0
@@ -53,6 +51,9 @@ func _ready() -> void:
 		_test_feet(id)
 		for anim: String in ["sit", "run"]:
 			_test_upper_body(id, anim)
+	_test_steps()
+	for anim: String in ["sit", "run"]:
+		_test_upper_body("tanzen", anim)
 	_test_confetti()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -152,6 +153,32 @@ func _test_feet(id: String) -> void:
 			_check(Vector2(sole.x, sole.z).distance_to(home) < 0.03, "%s: %s gleitet bei %.2f s um %.3f m" % [
 					id, leg, time, Vector2(sole.x, sole.z).distance_to(home)])
 	_check(planted * STEP / 2.0 > emote.duration * 0.5, "%s: Füße kaum am Boden" % id)
+	figure.free()
+
+
+## Tanzen macht Schritte: Ein Fuß, der am Boden ist, bleibt bis zum nächsten Abheben, wo er aufgesetzt hat.
+func _test_steps() -> void:
+	var emote := EmoteRegistry.get_emote("tanzen")
+	var figure := _figure()
+	figure.play_emote(emote)
+	var spots := {}
+	var landings := 0
+	var time := 0.0
+	while time < emote.duration + END_AFTER:
+		figure._process(STEP)
+		time += STEP
+		for leg: String in ["LegL", "LegR"]:
+			var mesh: MeshInstance3D = figure.get_node("Model/%s/Mesh" % leg)
+			var sole := figure.to_local(mesh.global_transform * Vector3(0, -mesh.mesh.get_aabb().size.y / 2.0, 0))
+			if _sole_low(figure, leg) > 0.012:
+				spots.erase(leg)
+				continue
+			var at := Vector2(sole.x, sole.z)
+			if not spots.has(leg):
+				spots[leg] = at
+				landings += 1
+			_check(at.distance_to(spots[leg]) < 0.03, "tanzen: %s gleitet bei %.2f s um %.3f m" % [leg, time, at.distance_to(spots[leg])])
+	_check(landings == 8, "tanzen: %d statt 8 Mal aufgesetzt (Stand, je zwei Schritte, Sprung)" % landings)
 	figure.free()
 
 
