@@ -319,6 +319,7 @@ const HEIGHT := 1.87
 ## mit Physik zurück und verschwindet nach lifetime Sekunden. Nur Optik (auf jedem Rechner
 ## anders, stößt keine Spieler an). Die Figur selbst muss der Aufrufer ausblenden.
 func burst(parent: Node3D, lifetime := 15.0) -> void:
+	stop_emote() # ein abgenommener Kopf flöge sonst von der Hand los
 	var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 	for path in BURST_PARTS:
 		var part: MeshInstance3D = get_node(path)
@@ -392,6 +393,7 @@ var _emote_sounds: Array[AudioStreamPlayer3D] = []
 ## Arm-Mesh ab dem Schultergelenk (character.tscn)
 const ARM_MESH_Y := -0.27
 @onready var _head: Node3D = $Model/Head
+@onready var _head_home: Vector3 = _head.position
 @onready var _tag_home: Vector3 = _name_tag.position
 
 
@@ -462,6 +464,9 @@ func _add_hand_label(arm: Node3D, text: String) -> void:
 func stop_emote() -> void:
 	if _emote == null:
 		return
+	if _emote.takes_head_off(): # sofort wieder auf den Hals, nicht erst hinfliegen
+		_head.position = _head_home
+		_head.rotation = Vector3.ZERO
 	_emote = null
 	# Nach Drehungen um mehr als 180 Grad nicht den ganzen Weg zurückdrehen
 	for part: Node3D in [_model, _head, _arm_l, _arm_r, _leg_l, _leg_r]:
@@ -481,6 +486,12 @@ func stop_emote() -> void:
 	if _emote_effect:
 		_emote_effect.fade_out()
 		_emote_effect = null
+
+
+## Den Kopf nimmt nur ab, wer ruhig steht oder sitzt und die Hände frei hat. Läuft, fällt oder schlägt die Figur
+## oder wird sie getroffen, sitzt er sofort wieder.
+func _may_take_head_off() -> bool:
+	return (anim in EMOTE_FULL_BODY or anim == "sit") and not holds_item and _strike < 0.0 and _red <= 0.0
 
 
 func is_emoting() -> bool:
@@ -553,6 +564,8 @@ func _emote_turn(joint: String) -> Vector3:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _emote and _emote.takes_head_off() and not _may_take_head_off():
+		stop_emote()
 	if _emote:
 		_emote_time += delta
 		if anim in EMOTE_FULL_BODY and delta < EMOTE_BLEND_IN: # nicht bei hold_emote_pose
@@ -651,6 +664,7 @@ func _process(delta: float) -> void:
 	var reach_arms := Vector3.ZERO # links, rechts
 	var reach_legs := Vector3.ZERO
 	var hat_flat := 0.0
+	var head_shift := Vector3.ZERO
 	var acrobatic := false
 	if _emote:
 		head_turn = _emote_turn("head")
@@ -676,11 +690,20 @@ func _process(delta: float) -> void:
 				reach_legs = _emote.sample("reach_legs", _emote_time)
 				hat_flat = _emote.sample("hat_flat", _emote_time).x
 		else:
-			_emote_full_time = 0.0
 			if _emote.has_joint("arm_l"):
 				arm_l = _emote_limb("arm_l", -1.0)
 			if _emote.has_joint("arm_r"):
 				arm_r = _emote_limb("arm_r", 1.0)
+			if _emote.takes_head_off(): # im Sitzen: Die Hände müssen genau am Kopf bleiben
+				_emote_full_time += delta
+				acrobatic = true
+				_emote_acrobatic = true
+				reach_arms = _emote.sample("reach_arms", _emote_time)
+			else:
+				_emote_full_time = 0.0
+		if _emote.takes_head_off():
+			var off := _emote.sample("head_shift", _emote_time)
+			head_shift = Vector3(-off.y, off.z, -off.x)
 
 	if holds_item and anim != "cheer" and anim != "fall":
 		arm_r = Vector2(1.45, 0.05)
@@ -731,6 +754,7 @@ func _process(delta: float) -> void:
 		_model.rotation.z = _blend(_model.rotation.z, body_turn.y, k)
 		_head.rotation = Vector3(_blend(_head.rotation.x, head_turn.x, k),
 				_blend(_head.rotation.y, head_turn.y, k), _blend(_head.rotation.z, head_turn.z, k))
+		_head.position = _head_home + head_shift
 		if from_far or (_emote_acrobatic and not acrobatic):
 			# Mitten im Turnen abgebrochen: Auf dem Weg zurück in den Stand nicht durch den Boden
 			_model.position.y += maxf(0.0, -_lowest_point())

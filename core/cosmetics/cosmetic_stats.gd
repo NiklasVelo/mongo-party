@@ -42,7 +42,7 @@ const LEGACY_EMOTES: Array[String] = ["haufen", "helikopter", "jubeln", "kopfsta
 ## Emotes, die jeder Stand vor Version 3 verliert (gleiche Liste im Konto-Dienst, rules/stats.py). Jedes
 ## Emote außer den Basis-Emotes gehört hinein, auch später dazugekommene: Sie wirken nur auf Stände vor
 ## Version 3, und jeder Kauf wird mit der aktuellen Version gespeichert, also verliert niemand einen Kauf.
-const REVOKED_EMOTES: Array[String] = ["bengalo", "demon_shot", "haufen", "helikopter", "jonglieren", "kopfstand", "pissen",
+const REVOKED_EMOTES: Array[String] = ["bengalo", "demon_shot", "haufen", "helikopter", "jonglieren", "kopfkreisel", "kopfstand", "pissen",
 	"rauchen", "salto", "six_seven", "umfallen", "weinen", "wurm"]
 ## Emotes, die bis Version 3 Erfolge waren (Kennung: nötige Siege) und jetzt im Shop sind. Wer die
 ## Bedingung vorher erfüllt hatte, behält sie (gleiche Liste im Konto-Dienst, rules/stats.py).

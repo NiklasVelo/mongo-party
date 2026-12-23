@@ -35,3 +35,4 @@ Zugeschnitten, im Pegel angeglichen und als OGG gespeichert.
 | `tanzbeat` (Emote „Tanzen“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): Bassdrum, Klatschen, Hi-Hat und ein Rauschen zur Drehung; nur Rhythmus, eigene Synthese, keine fremde Aufnahme und keine fremde Melodie |
 | `tropfen` (Emote „Weinen“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): ein kurzes, ansteigendes „Plipp“ und ein leiseres dahinter; eigene Synthese, keine fremde Aufnahme |
 | `scharren` (Emote „Wurm“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): gedämpftes, an- und abschwellendes Rauschen mit Körnung; eigene Synthese, keine fremde Aufnahme |
+| `plopp`, `wusch` (Emote „Kopfkreisel“) | selbst erzeugt mit `tools/sounds_erzeugen.py` (WAV, ohne ffmpeg): ein hohler Korkenknall mit ansteigendem Ton und ein an- und abschwellendes Rauschen; eigene Synthese, keine fremde Aufnahme |

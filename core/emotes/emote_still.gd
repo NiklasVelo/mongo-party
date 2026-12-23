@@ -9,6 +9,7 @@ const EmoteCigarette := preload("res://core/emotes/emote_cigarette.gd")
 const EmoteDemonShot := preload("res://core/emotes/emote_demon_shot.gd")
 const EmoteFlare := preload("res://core/emotes/emote_flare.gd")
 const EmoteJuggle := preload("res://core/emotes/emote_juggle.gd")
+const EmoteHead := preload("res://core/emotes/emote_head.gd")
 const EmoteRotor := preload("res://core/emotes/emote_rotor.gd")
 const EmotePiano := preload("res://core/emotes/emote_piano.gd")
 const HandText := preload("res://core/emotes/hand_text.gd")
@@ -42,6 +43,8 @@ static func add_to(figure: Node3D, emote: Emote, time: float) -> void:
 			arm_r.add_child(EmoteFlare.build_flare(true))
 		"piano":
 			figure.add_child(EmotePiano.build_ready())
+		"head_spin": # Hals, Finger und Schwunglinien
+			EmoteHead.place(figure, emote, time, EmoteHead.build(figure))
 		"rotor":
 			_wind(figure)
 		"juggle": # die Bälle in der Luft

@@ -973,6 +973,33 @@ def scharren():
     return buf
 
 
+def plopp():
+    """Der Kopf geht ab oder rastet ein (Emote „Kopfkreisel“): ein Korken, kurz und hohl, mit etwas Luft dahinter."""
+    buf = silence(0.26)
+    phase = 0.0
+    air = 0.0
+    for i in range(len(buf)):
+        t = i / R
+        phase += 2 * math.pi * (190 + 620 * min(1.0, t / 0.045) ** 1.5) / R
+        body = (math.sin(phase) + 0.3 * math.sin(2 * phase)) * min(1.0, t / 0.0015) * math.exp(-t / 0.032)
+        air += (random.uniform(-1, 1) - air) * 0.3
+        buf[i] = body + 0.35 * air * math.exp(-t / 0.018)
+    return buf
+
+
+def wusch():
+    """Luft an der drehenden Kugel (Emote „Kopfkreisel“): Rauschen, das heller und wieder dunkler wird."""
+    buf = silence(0.36)
+    low = deep = 0.0
+    for i in range(len(buf)):
+        f = min(1.0, i / R / 0.34)
+        k = 0.05 + 0.3 * math.sin(math.pi * f ** 0.7) ** 2
+        low += (random.uniform(-1, 1) - low) * k
+        deep += (low - deep) * 0.05
+        buf[i] = (low - deep) * math.sin(math.pi * f ** 0.6) ** 2
+    return buf
+
+
 SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
@@ -980,8 +1007,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 
