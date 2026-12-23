@@ -1,14 +1,17 @@
 extends RefCounted
 ## Aussehen von Chaos-Minigolf: Bahnen, Banden, Windmühle, Looping, Lava, Drehbalken, Loch mit
-## Fahne, Bäume drumherum. Alles aus Code, alle Materialien beim Laden (nie zur Laufzeit Features
+## Fahne. Alles aus Code, alle Materialien beim Laden (nie zur Laufzeit Features
 ## einschalten). Die Lage kommt aus golf_course.gd. Auf der Karte „Reichstag“ kommen Gebäude, Räume
 ## und die Reichstag-Teile der Bahnen aus reichstag_look.gd, auf „Drachenschloss“ Burg, Hallen,
-## Fallgitter, Feuerbalken und Stampfblöcke aus castle_look.gd.
+## Fallgitter, Feuerbalken und Stampfblöcke aus castle_look.gd, auf „Wiese“ der Park aus minigolfpark.gd.
 
 const Course := preload("res://minigames/chaos_minigolf/golf_course.gd")
 const LavaShader := preload("res://core/shaders/lava.gdshader")
 const ReichstagLook := preload("res://minigames/chaos_minigolf/reichstag_look.gd")
 const CastleLook := preload("res://minigames/chaos_minigolf/castle_look.gd")
+const ParkLook := preload("res://minigames/chaos_minigolf/minigolfpark.gd")
+const TurfShader := preload("res://minigames/chaos_minigolf/rasen.gdshader")
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
 
 const WALL_HEIGHT := 0.3
 const WALL_THICK := 0.18
@@ -30,6 +33,8 @@ var _rail: StandardMaterial3D
 var _plastic: StandardMaterial3D
 var _reichstag: ReichstagLook # nur auf der Karte „Reichstag“
 var _castle: CastleLook # nur auf der Karte „Drachenschloss“
+var _mill_tops: Dictionary = {} # Bahn -> Node3D (Turm über dem Durchgang, wird ausgeblendet, wenn er im Bild steht)
+var _style: Dictionary = {} # Farben der gerade gebauten Bahn im Park (Karte „Wiese“)
 
 
 static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> MeshInstance3D:
@@ -79,41 +84,43 @@ func build(world: Node3D) -> void:
 		for i in Course.HOLE_COUNT:
 			_build_hole(world, i)
 		return
-	var meadow := SurfaceMaterial.make(Color(0.3, 0.5, 0.22), SurfaceMaterial.Kind.GRASS)
-	var span := Course.HOLE_COUNT * Course.HOLE_SPACING
-	box(world, Vector3(span + 80.0, 0.4, 110.0), Vector3(Course.origin_x(Course.HOLE_COUNT - 1) * 0.5, -0.6, 16.0), meadow)
+	var park := ParkLook.new()
+	world.add_child(park)
+	park.build()
 	for i in Course.HOLE_COUNT:
+		_style = ParkLook.STYLES[i]
 		_build_hole(world, i)
-	_build_trees(world)
 
 
 func _build_hole(world: Node3D, index: int) -> void:
 	var h := Course.hole(index)
-	var turf := SurfaceMaterial.make(Color(0.25, 0.62, 0.3), SurfaceMaterial.Kind.GRASS)
-	var tee_mat := SurfaceMaterial.make(Color(0.2, 0.5, 0.25), SurfaceMaterial.Kind.GRASS)
+	var turf: Material = null
 	var wall_mat: Material = _wood
 	var rail_mat: Material = _rail
 	if _reichstag:
 		var lane: Array = _reichstag.lane_materials(h["inside"])
 		turf = lane[0]
-		tee_mat = lane[0]
 		wall_mat = lane[1]
 		rail_mat = lane[2]
 	elif _castle:
 		var lane: Array = _castle.lane_materials(h["inside"])
 		turf = lane[0]
-		tee_mat = lane[0]
 		wall_mat = lane[1]
 		rail_mat = lane[2]
+	else:
+		var grass := ShaderMaterial.new()
+		grass.shader = TurfShader
+		grass.set_shader_parameter(&"color", _style["turf"])
+		turf = grass
+		wall_mat = SurfaceMaterial.make(_style["wall"], SurfaceMaterial.Kind.WOOD)
+		rail_mat = flat(_style["rail"], 0.4)
 	# Rasen (Oberkante y = 0) und ein Sockel darunter
 	for r: Rect2 in h["floors"]:
 		var c := r.get_center()
 		box(world, Vector3(r.size.x, 0.4, r.size.y), Vector3(c.x, -0.2, c.y), turf)
 	var bounds: Rect2 = h["bounds"]
 	var ox := Course.origin_x(index)
-	if not _reichstag and not _castle:
-		box(world, Vector3(bounds.size.x - 0.4, 0.02, 4.4), Vector3(ox, 0.01, 2.3), tee_mat)
-	else:
+	if _reichstag or _castle:
 		# Abschlag: Messingleiste quer über die Bahn
 		box(world, Vector3(bounds.size.x - 0.2, 0.02, 0.08), Vector3(ox, 0.01, 4.6), rail_mat)
 	# Banden
@@ -126,8 +133,7 @@ func _build_hole(world: Node3D, index: int) -> void:
 		if _castle:
 			_castle.post(world, p[0], p[1], h["inside"])
 			continue
-		cylinder(world, p[1], 0.5, Vector3(p[0].x, 0.25, p[0].y), _rail)
-		cylinder(world, p[1] * 0.75, 0.52, Vector3(p[0].x, 0.26, p[0].y), _plastic)
+		_bumper(world, p[0], p[1])
 	for k: Array in h["blocks"]:
 		_reichstag.block(world, k[0], k[1])
 	# Lava unter dem Rasen, darüber glüht es; auf dem Dach stattdessen Lichtschächte
@@ -177,6 +183,7 @@ func _build_hole(world: Node3D, index: int) -> void:
 	# Schild am Abschlag
 	var sign := Label3D.new()
 	sign.text = "Bahn %d · %s" % [index + 1, Course.hole_name(index)]
+	sign.font = PartyTheme.TitleFont
 	sign.font_size = 96
 	sign.outline_size = 24
 	sign.pixel_size = 0.01
@@ -214,43 +221,64 @@ func _build_cup(world: Node3D, cup: Vector2) -> void:
 	flag.name = "Flag"
 
 
+## Windmühle: weiße Seitenteile um den Durchgang (wie die Banden), darüber der achteckige Turm mit Galerie und Kappe.
 func _build_mill(world: Node3D, index: int, mill: Dictionary) -> void:
 	var x: float = mill["x"]
 	var z0: float = mill["z"]
 	var half: float = mill["half"]
-	var walls := SurfaceMaterial.make(Color(0.93, 0.88, 0.78), SurfaceMaterial.Kind.PLASTER)
-	var roof := flat(Color(0.65, 0.2, 0.15), 0.7)
 	var depth := 1.6
-	# Zwei Seitenteile und ein Sturz über dem Durchgang
-	for side: float in [-1.0, 1.0]:
-		box(world, Vector3(1.0, 2.8, depth), Vector3(x + side * (half + 0.5), 1.4, z0 + depth * 0.5), walls)
-	box(world, Vector3(half * 2.0, 2.2, depth), Vector3(x, 1.7, z0 + depth * 0.5), walls)
-	var prism := PrismMesh.new()
-	prism.size = Vector3(half * 2.0 + 2.4, 1.3, depth + 0.4)
-	var top := MeshInstance3D.new()
-	top.mesh = prism
-	top.material_override = roof
-	top.position = Vector3(x, 3.45, z0 + depth * 0.5)
-	world.add_child(top)
-	box(world, Vector3(0.5, 0.6, 0.05), Vector3(x, 1.0, z0 - 0.01), flat(Color(0.15, 0.1, 0.08)))
-	# Flügel vor der Fassade
 	var hub := Node3D.new()
 	hub.position = Vector3(x, MILL_HUB_Y, z0 - 0.15)
 	world.add_child(hub)
-	cylinder(hub, 0.18, 0.2, Vector3.ZERO, _wood).rotation.x = PI / 2.0
-	var cloth := flat(Color(0.97, 0.95, 0.9), 0.8)
-	for k in 4:
-		var arm := Node3D.new()
-		arm.rotation.z = k * PI / 2.0
-		hub.add_child(arm)
-		box(arm, Vector3(0.08, BLADE_LENGTH, 0.06), Vector3(0.0, -BLADE_LENGTH * 0.5, 0.0), _wood)
-		box(arm, Vector3(0.42, BLADE_LENGTH * 0.75, 0.03), Vector3(0.24, -BLADE_LENGTH * 0.55, 0.02), cloth)
 	mill_hubs[index] = hub
+	if NetworkManager.is_dedicated_server():
+		return
+	var poly := LowPoly.new(4)
+	var white := Color(0.97, 0.94, 0.87)
+	var brick := Color(0.74, 0.36, 0.28)
+	var blue := Color(0.27, 0.47, 0.78)
+	var middle := Vector3(x, 0, z0 + depth * 0.5)
+	for side: float in [-1.0, 1.0]:
+		poly.block(Vector3(1.0, 1.0, depth), middle + Vector3(side * (half + 0.5), 0.5, 0), brick)
+		for k in 10:
+			poly.block(Vector3(0.3, 0.13, 0.03), middle + Vector3(side * (half + 0.2 + (k % 3) * 0.3), 0.14 + (k / 3) * 0.24, -depth * 0.5 - 0.01), brick.lightened(0.1 + 0.05 * (k % 2)))
+		poly.block(Vector3(0.14, 1.0, depth + 0.1), middle + Vector3(side * (half + 0.05), 0.5, 0), white) # Laibung
+	for k in 7: # Bogen über dem Durchgang
+		var a := PI * (k + 0.5) / 7.0
+		poly.block(Vector3(0.5, 0.2, depth + 0.12), middle + Vector3(cos(a) * half, 0.72 + sin(a) * 0.42, 0), white if k % 2 else blue, Vector3(0, 0, a + PI / 2.0))
+	poly.block(Vector3(half * 2.0 + 2.1, 0.5, depth + 0.1), middle + Vector3(0, 1.38, 0), brick)
+	poly.commit(world)
+	poly = LowPoly.new(6)
+	poly.block(Vector3(half * 2.0 + 2.6, 0.14, depth + 0.9), middle + Vector3(0, 1.68, 0), Color(0.55, 0.38, 0.24)) # Galerie
+	for k in 13:
+		poly.block(Vector3(0.06, 0.4, 0.06), middle + Vector3(-2.2 + k * 0.367, 1.92, depth * 0.5 + 0.35), white)
+	poly.block(Vector3(half * 2.0 + 2.6, 0.07, 0.07), middle + Vector3(0, 2.14, depth * 0.5 + 0.35), white)
+	poly.cone(1.5, 1.05, 2.5, middle + Vector3(0, 1.7, 0.1), white, 8, Vector3(0, PI / 8.0, 0))
+	for k in 3:
+		poly.cone(1.46 - k * 0.15, 1.44 - k * 0.15, 0.1, middle + Vector3(0, 2.0 + k * 0.8, 0.1), blue, 8, Vector3(0, PI / 8.0, 0))
+	poly.cone(1.25, 0.0, 1.2, middle + Vector3(0, 4.2, 0.1), brick.darkened(0.12), 8, Vector3(0, PI / 8.0, 0))
+	poly.block(Vector3(0.06, 0.8, 0.06), middle + Vector3(0, 5.6, 0.1), white)
+	poly.block(Vector3(0.5, 0.26, 0.03), middle + Vector3(0.28, 5.85, 0.1), Color(0.95, 0.35, 0.32))
+	for side: float in [-1.0, 1.0]:
+		poly.block(Vector3(0.05, 0.6, 0.5), middle + Vector3(side * 1.16, 2.9, 0.1), Color(1.7, 1.2, 0.55), Vector3(0, 0, side * 0.17), true)
+	_mill_tops[index] = poly.commit(world)
+	# Flügel vor der Fassade: Gitter mit Tuch
+	var wings := LowPoly.new(5)
+	wings.cone(0.2, 0.14, 0.26, Vector3(0, 0, 0.1), Color(0.95, 0.35, 0.32), 10, Vector3(-PI / 2.0, 0, 0))
+	for k in 4:
+		var arm := Transform3D(Basis(Vector3.BACK, k * PI / 2.0), Vector3.ZERO)
+		wings.box(Vector3(0.09, BLADE_LENGTH, 0.07), arm * Transform3D(Basis(), Vector3(0.0, -BLADE_LENGTH * 0.5, 0.0)), Color(0.5, 0.33, 0.2))
+		wings.box(Vector3(0.4, BLADE_LENGTH * 0.75, 0.025), arm * Transform3D(Basis(), Vector3(0.25, -BLADE_LENGTH * 0.55, 0.03)), white)
+		for r in 6:
+			wings.box(Vector3(0.44, 0.035, 0.05), arm * Transform3D(Basis(), Vector3(0.25, -0.42 - r * 0.3, 0.0)), Color(0.95, 0.35, 0.32))
+		wings.box(Vector3(0.035, BLADE_LENGTH * 0.75, 0.05), arm * Transform3D(Basis(), Vector3(0.46, -BLADE_LENGTH * 0.55, 0.0)), Color(0.95, 0.35, 0.32))
+	wings.commit(hub)
 
 
 func _build_loop(world: Node3D, lp: Dictionary) -> void:
 	# Reichstag: Kuppelbogen aus Stahl (die Bahn) mit Messinggeländer
 	var track: Material = _plastic if not _reichstag else flat(Color(0.25, 0.3, 0.3), 0.45)
+	var bright: Material = flat(Color(1.0, 0.85, 0.4), 0.35) # im Park abwechselnd rot und gelb
 	var x: float = lp["x"]
 	var z0: float = lp["z"]
 	var r := Course.LOOP_RADIUS
@@ -262,7 +290,7 @@ func _build_loop(world: Node3D, lp: Dictionary) -> void:
 			continue # unten liegt der Rasen
 		# Bahn innen (Lauffläche) und zwei Geländer
 		var pos := Vector3(x, r - cos(a) * r, z0 + sin(a) * r)
-		var piece := box(world, Vector3(TRACK_WIDTH, 0.06, seg_len), pos, track)
+		var piece := box(world, Vector3(TRACK_WIDTH, 0.06, seg_len), pos, bright if not _style.is_empty() and s % 2 else track)
 		piece.rotation.x = -a
 		for side: float in [-1.0, 1.0]:
 			var rail := box(world, Vector3(0.05, 0.09, seg_len), pos + Vector3(side * TRACK_WIDTH * 0.5, 0.0, 0.0) \
@@ -287,42 +315,29 @@ func _build_sweeper(world: Node3D, index: int, sw: Dictionary) -> void:
 	sweepers[index] = pivot
 
 
-func _build_trees(world: Node3D) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2129
-	var leaves := SurfaceMaterial.make(Color(0.2, 0.45, 0.2), SurfaceMaterial.Kind.FOLIAGE)
-	var bark := SurfaceMaterial.make(Color(0.35, 0.24, 0.15), SurfaceMaterial.Kind.WOOD)
-	var left := -14.0
-	var right := Course.origin_x(Course.HOLE_COUNT - 1) + 14.0
-	for i in 70:
-		var x := rng.randf_range(left - 20.0, right + 20.0)
-		var z := rng.randf_range(-25.0, 60.0)
-		if _near_hole(x, z):
-			continue
-		var height := rng.randf_range(2.5, 5.0)
-		cylinder(world, 0.18, height * 0.45, Vector3(x, height * 0.22 - 0.4, z), bark)
-		var crown := SphereMesh.new()
-		crown.radius = height * 0.3
-		crown.height = height * 0.55
-		var node := MeshInstance3D.new()
-		node.mesh = crown
-		node.material_override = leaves
-		node.position = Vector3(x, height * 0.6, z)
-		world.add_child(node)
-
-
-static func _near_hole(x: float, z: float) -> bool:
-	for i in Course.HOLE_COUNT:
-		var r: Rect2 = Course.hole(i)["bounds"]
-		if r.grow(5.5).grow_side(SIDE_TOP, 4.0).has_point(Vector2(x, z)):
-			return true
-	return false
+## Pfosten im Park: runder Poller mit Streifen und Leuchtkuppel, so breit wie der Stoßkreis.
+func _bumper(world: Node3D, at: Vector2, radius: float) -> void:
+	if NetworkManager.is_dedicated_server():
+		return
+	var poly := LowPoly.new(3)
+	var base := Vector3(at.x, 0, at.y)
+	var color: Color = _style["post"]
+	poly.cone(radius, radius, 0.1, base, Color(0.96, 0.95, 0.92), 18)
+	poly.cone(radius * 0.94, radius * 0.94, 0.12, base + Vector3(0, 0.1, 0), color, 18)
+	poly.cone(radius, radius, 0.1, base + Vector3(0, 0.22, 0), Color(0.96, 0.95, 0.92), 18)
+	poly.cone(radius * 0.94, radius * 0.7, 0.14, base + Vector3(0, 0.32, 0), color, 18)
+	poly.rock(Vector3(radius * 0.55, 0.16, radius * 0.55), base + Vector3(0, 0.46, 0), Color(1.0, 0.88, 0.45), 0.0, 12)
+	poly.commit(world)
 
 
 ## Drehende Teile zur Bahnzeit t stellen.
 func animate(index: int, t: float) -> void:
 	if mill_hubs.has(index):
 		mill_hubs[index].rotation.z = Course.mill_angle(t)
+		if _mill_tops.has(index):
+			var hidden := _mill_in_view(index)
+			(_mill_tops[index] as Node3D).visible = not hidden
+			(mill_hubs[index] as Node3D).visible = not hidden
 	if doors.has(index):
 		doors[index].rotation.y = Course.mill_angle(t)
 	if sweepers.has(index):
@@ -337,3 +352,19 @@ func animate(index: int, t: float) -> void:
 		var blocks: Array = Course.hole(index)["stompers"]
 		for k in blocks.size():
 			stompers[index][k].position.y = Course.stomper_height(blocks[k], t)
+
+
+## Steht die Mühle zwischen Kamera und Ball? (Der Ball liegt etwa 4 m vor der Kamera in Blickrichtung.)
+func _mill_in_view(index: int) -> bool:
+	var camera := (_mill_tops[index] as Node3D).get_viewport().get_camera_3d()
+	if camera == null:
+		return false
+	var mill: Dictionary = Course.hole(index)["mill"]
+	var from := Vector2(camera.global_position.x, camera.global_position.z)
+	var ahead := -camera.global_basis.z
+	var way := Vector2(ahead.x, ahead.z).normalized()
+	for k in 9:
+		var p := from + way * (k * 0.45)
+		if absf(p.x - float(mill["x"])) < 1.9 and p.y > float(mill["z"]) - 0.3 and p.y < float(mill["z"]) + 2.0:
+			return true
+	return false

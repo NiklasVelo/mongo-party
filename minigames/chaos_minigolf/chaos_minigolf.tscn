@@ -18,7 +18,7 @@ ambient_light_source = 3
 ambient_light_energy = 0.9
 fog_enabled = true
 fog_light_color = Color(0.8, 0.88, 0.95, 1)
-fog_density = 0.004
+fog_density = 0.0022
 fog_sky_affect = 0.0
 
 [node name="ChaosMinigolf" type="Node3D"]
