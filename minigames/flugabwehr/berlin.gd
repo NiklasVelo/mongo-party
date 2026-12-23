@@ -10,6 +10,7 @@ const FireShader := preload("res://minigames/flugabwehr/brand.gdshader")
 const Park := preload("res://minigames/flugabwehr/tiergarten.gd")
 const Street := preload("res://minigames/flugabwehr/strasse.gd")
 const PavingShader := preload("res://minigames/flugabwehr/pflaster.gdshader")
+const Reichstag := preload("res://minigames/flugabwehr/reichstag.gd")
 const Ruins := preload("res://minigames/flugabwehr/ruinen.gd")
 
 ## Halbe Größe der Aussparung für das Flakgelände (wie HALF in schlachtfeld.gd)
@@ -223,94 +224,10 @@ func _far_ruin(poly: LowPoly, size: Vector3, floors: int, color: Color, ruin: fl
 # --- Reichstag ------------------------------------------------------------------------------------------
 
 func _reichstag() -> void:
-	var root := _node(REICHSTAG)
-	var hx := 52.0
-	var hz := 68.5
-	var heights: Array = [7.0, 12.5, 7.5]
-	var walls := LowPoly.new(1)
-	# Fronten: Süden (zum Flakgelände), Osten, Norden, Westen
-	for side in 4:
-		var long := side % 2 == 1
-		var turn := Basis(Vector3.UP, side * PI / 2.0)
-		var width := (hz if long else hx) * 2.0 - 32.0
-		_facade(walls, Transform3D(turn, turn * Vector3(0, 0, hx if long else hz)), width, 13 if long else 9, heights, SAND, 0.16, true, 0.16)
-		# Mittelrisalit mit freistehenden Säulen und Attika
-		var out := (hx if long else hz) + 2.6
-		var middle := 34.0 if side == 3 else 24.0
-		var grid := Transform3D(turn, turn * Vector3(0, 0, out))
-		for i in 6:
-			var p := grid * Vector3((i - 2.5) * middle / 5.4, 7.0, 0)
-			if not (side == 0 and i == 4): # eine Säule ist weggeschossen
-				_column(walls, p, 1.15, 16.5, SAND.lerp(SOOT, 0.22))
-		walls.box(Vector3(middle + 3.0, 7.0, 6.0), grid * Transform3D(Basis(), Vector3(0, 3.5, -0.6)), SAND.lerp(SOOT, 0.35))
-		walls.box(Vector3(middle + 3.0, 3.4, 5.4), grid * Transform3D(Basis(), Vector3(0, 25.2, -0.6)), SAND.lerp(SOOT, 0.3))
-		if side == 3: # Westportal: Freitreppe und Giebel
-			_gable(walls, grid * Transform3D(Basis(), Vector3(0, 26.9, -0.6)), middle + 4.0, 7.5, 5.6, SAND.lerp(SOOT, 0.25))
-			for s in 9:
-				walls.box(Vector3(middle + 8.0, 0.75, 2.0), grid * Transform3D(Basis(), Vector3(0, 6.6 - s * 0.75, 3.4 + s * 2.0)), SAND.lerp(SOOT, 0.4))
-			var words := Label3D.new()
-			words.text = "DEM DEUTSCHEN VOLKE"
-			words.font_size = 96
-			words.pixel_size = 0.016
-			words.modulate = Color(0.2, 0.17, 0.12)
-			words.outline_size = 0
-			words.transform = grid * Transform3D(Basis(), Vector3(0, 25.3, 2.15))
-			root.add_child(words)
-	# Balustrade mit Lücken
-	for side in 4:
-		var turn := Basis(Vector3.UP, side * PI / 2.0)
-		var away := hx if side % 2 == 1 else hz
-		var span := (hz if side % 2 == 1 else hx) - 17.0
-		var x := -span
-		while x < span:
-			if _rng.randf() < 0.55:
-				walls.box(Vector3(2.2, 1.6, 0.8), Transform3D(turn, turn * Vector3(x, 27.6, away)), SAND.lerp(SOOT, 0.35))
-			x += 2.6
-	walls.commit(root)
-	# Vier Ecktürme
-	var towers := LowPoly.new(2)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			var c := Vector3(sx * (hx - 7.0), 0, sz * (hz - 7.0))
-			for side in 4:
-				var turn := Basis(Vector3.UP, side * PI / 2.0)
-				_facade(towers, Transform3D(turn, c + turn * Vector3(0, 0, 8.6)), 17.2, 3, [7.0, 12.5, 8.0, 10.5], SAND, 0.1 if sx * sz > 0 else 0.3, true, 0.05)
-			for kx: float in [-1.0, 1.0]:
-				for kz: float in [-1.0, 1.0]:
-					var corner := c + Vector3(kx * 8.4, 0, kz * 8.4)
-					towers.block(Vector3(2.4, 38.0, 2.4), corner + Vector3.UP * 19.0, SAND.lerp(SOOT, 0.3))
-					towers.cone(1.0, 0.7, 3.4, corner + Vector3.UP * 40.0, SAND.lerp(SOOT, 0.45), 6) # Reste der Figuren
-			towers.block(Vector3(20.0, 1.5, 20.0), c + Vector3.UP * 38.9, SAND.lerp(SOOT, 0.3))
-	towers.commit(root)
-	# Kuppel: gemauerter Sockel, darüber das nackte, verbogene Stahlgerippe mit Laterne
-	var dome := LowPoly.new(3)
-	for side in 4:
-		var turn := Basis(Vector3.UP, side * PI / 2.0)
-		_facade(dome, Transform3D(turn, turn * Vector3(0, 27.0, 18.0)), 36.0, 7, [9.0], SAND, 0.15, true, 0.3)
-	const RINGS := 7
-	const RIBS := 20
-	var ring_at := func(level: int, rib: int) -> Vector3:
-		var t := float(level) / RINGS
-		var a := TAU * rib / RIBS
-		var square := maxf(absf(cos(a)), absf(sin(a)))
-		var r := 17.5 * cos(t * 1.32) / lerpf(square, 1.0, t)
-		return Vector3(cos(a) * r, 36.0 + 27.0 * sin(t * PI / 2.0), sin(a) * r)
-	for rib in RIBS:
-		var broken := RINGS - (3 if rib in [3, 4, 5] else 0)
-		for level in broken:
-			_beam(dome, ring_at.call(level, rib), ring_at.call(level + 1, rib), 0.55, STEEL)
-			if (rib + level * 3) % 7 != 0:
-				_beam(dome, ring_at.call(level + 1, rib), ring_at.call(level + 1, (rib + 1) % RIBS), 0.32, STEEL)
-	for i in 8:
-		var a := TAU * i / 8.0
-		dome.block(Vector3(0.6, 7.0, 0.6), Vector3(cos(a) * 3.2, 66.0, sin(a) * 3.2), STEEL)
-	dome.cone(4.2, 1.0, 3.0, Vector3(0, 69.5, 0), STEEL, 8)
-	dome.cone(0.4, 0.1, 3.0, Vector3(0, 72.5, 0), STEEL, 6)
-	dome.block(Vector3(84.0, 0.8, 116.0), Vector3(0, 25.6, 0), SOOT)
-	_rubble(dome, Vector3(0, 0, hz + 9.0), Vector2(48, 6), 46, 2.4)
-	_rubble(dome, Vector3(hx + 8.0, 0, 0), Vector2(5, 60), 34, 2.4)
-	_rubble(dome, Vector3(-hx - 24.0, 0, 0), Vector2(8, 60), 26, 2.0)
-	dome.commit(root)
+	var building := Reichstag.new()
+	building.position = REICHSTAG
+	add_child(building)
+	building.build()
 
 
 func _beam(poly: LowPoly, a: Vector3, b: Vector3, thick: float, color: Color) -> void:

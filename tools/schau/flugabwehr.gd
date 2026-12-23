@@ -3,7 +3,7 @@ extends RefCounted
 ## platz: zu Fuß im Gelände, Blick zum Reichstag · tor: Blick zum Brandenburger Tor · flak: am Geschütz mitten im
 ## Angriff · oben: Übersicht über die Stadt · reichstag, quadriga: die Bauten aus der Nähe ·
 ## boden, wrack, gefallene: das Gelände aus Augenhöhe · zeile, haus: die Ruinen an der Straße ·
-## strasse, allee, wald: Belag und Tiergarten
+## front, kuppel: der Reichstag von nahem · strasse, allee, wald: Belag und Tiergarten
 
 
 static func lage(game: Minigame, name: String) -> void:
@@ -21,13 +21,15 @@ static func lage(game: Minigame, name: String) -> void:
 			await avatar.get_tree().process_frame
 			game._aim[game._own] = Vector2(0.4, 0.42)
 			game._aim_target[game._own] = game._aim[game._own]
-		"oben", "reichstag", "quadriga", "boden", "wrack", "gefallene", "zeile", "haus", "strasse", "allee", "wald":
+		"oben", "reichstag", "quadriga", "boden", "wrack", "gefallene", "zeile", "haus", "front", "kuppel", "strasse", "allee", "wald":
 			game._start_local -= 12.0
 			var camera := Camera3D.new()
 			camera.fov = 65.0
 			camera.far = 4000.0
 			game.add_child(camera)
 			var views := { "oben": [Vector3(-150, 95, 190), Vector3(30, 5, -10)],
+					"front": [Vector3(-34, 7, -62), Vector3(-74, 14, -84)],
+					"kuppel": [Vector3(-46, 46, -62), Vector3(-60, 46, -150)],
 					"strasse": [Vector3(62, 4.2, 36), Vector3(66, 0.5, -10)],
 					"allee": [Vector3(-14, 5, 110), Vector3(-80, 1, 106)],
 					"wald": [Vector3(-44, 3.6, 172), Vector3(-90, 2, 205)],
