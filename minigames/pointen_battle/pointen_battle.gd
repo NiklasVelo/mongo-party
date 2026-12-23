@@ -9,6 +9,7 @@ extends Minigame
 ## und schickt Duell (_rpc_duel, ohne Namen) und Auflösung (_rpc_reveal) an alle.
 
 const Rules := preload("res://minigames/pointen_battle/rules.gd")
+const Scenery := preload("res://minigames/pointen_battle/comedy_keller.gd")
 const PointenHud := preload("res://minigames/pointen_battle/pointen_hud.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -32,10 +33,10 @@ const FACE_AUDIENCE := PI
 
 @onready var _hud_layer: CanvasLayer = $HUD
 @onready var _figures: Node3D = $Figures
-@onready var _curtain: Node3D = $Curtain
 @onready var _spots: Array[SpotLight3D] = [$SpotLeft, $SpotRight]
 
 var _hud: PointenHud
+var _scenery: Scenery
 var _stage := Stage.WAIT
 var _round := 0
 var _rounds := 1
@@ -73,7 +74,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	for id in p_players:
 		_points[id] = 0
 	_rng.seed = GameManager.round_seed
-	_build_curtain()
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	_scenery.build(self, MIC_SPOTS)
 	_build_figures(p_players)
 	_hud = PointenHud.new()
 	_hud_layer.add_child(_hud)
@@ -410,6 +413,8 @@ func _on_reveal(_index: int, data: Array, points: Dictionary) -> void:
 	var status := "Gleiche Pointe! Keiner bekommt Punkte." if data[7] else \
 			("Unentschieden!" if winner < 0 else "%s gewinnt das Duell!" % get_player_name(data[winner]))
 	_hud.show_reveal(sides, winner, status)
+	var votes := maxf(1.0, data[2] + data[3])
+	_scenery.reveal([data[2] / votes, data[3] / votes], data[6] >= 0, MIC_SPOTS[maxi(0, winner)], winner >= 0)
 	Sfx.play("falsch" if data[7] else ("jubel" if data[6] >= 0 else "richtig"), -10.0, 0.0, self)
 	_refresh_scores()
 
@@ -429,6 +434,8 @@ func _on_done(points: Dictionary) -> void:
 	for id: int in _characters:
 		var won: bool = _points.has(id) and _points[id] == best
 		_characters[id].anim = "cheer" if won else "idle"
+		if won:
+			_scenery.finale((_characters[id] as Character).global_position)
 	Sfx.play("gong", -8.0, 0.0, self)
 	_hud.set_header("Schluss!")
 	_hud.show_message("Das war das Pointen-Battle!", "Die meisten Punkte gewinnen.")
@@ -481,23 +488,9 @@ func _refresh_scores() -> void:
 	var entries: Array = []
 	for id in players:
 		if _points.has(id):
-			entries.append([get_player_name(id), _points[id], NetworkManager.get_player_color(id), id == local_id()])
+			entries.append([get_player_name(id), _points[id], NetworkManager.get_player_color(id), id == local_id(), id])
 	entries.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
 	_hud.set_scores(entries)
-
-
-## Bühnenvorhang aus Falten in zwei Rottönen.
-func _build_curtain() -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(1.0, 10.0, 0.35)
-	var shades := [SurfaceMaterial.make(Color(0.62, 0.06, 0.12), SurfaceMaterial.Kind.PLASTER),
-			SurfaceMaterial.make(Color(0.45, 0.03, 0.08), SurfaceMaterial.Kind.PLASTER)]
-	for i in 28:
-		var fold := MeshInstance3D.new()
-		fold.mesh = mesh
-		fold.material_override = shades[i % 2]
-		fold.position = Vector3((i - 13.5) * 0.95, 0, 0.12 * (i % 2))
-		_curtain.add_child(fold)
 
 
 func _build_figures(ids: Array[int]) -> void:
@@ -525,6 +518,7 @@ func _step_forward(id: int, side: int, won: bool, lost: bool) -> void:
 
 
 func _home_all() -> void:
+	_scenery.calm()
 	for spot in _spots:
 		spot.light_energy = 0.0
 	for id: int in _characters:

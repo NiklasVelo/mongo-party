@@ -1020,9 +1020,12 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 Lückentexte mit der lustigsten Pointe füllen (Kennung `pointen_battle`, `minigames/pointen_battle/`).
 Passt gut zu Mongo Date: albern, nie anzüglich.
 
-- **Spieler:** 3 bis 12, nur solo. Alle stehen auf einer Bühne vor einem roten Vorhang, die Kamera ist
+- **Spieler:** 3 bis 12, nur solo. Alle stehen auf der Bühne eines Comedy-Kellers, die Kamera ist
   fest; darüber liegt die Anzeige (`pointen_hud.gd`) mit Lückentext, Eingabefeld bzw. den beiden
   Pointen und rechts dem Punktestand.
+- **Aussehen** (`comedy_keller.gd`): Comedy-Keller mit Ziegelwand (`ziegel.gdshader`), Neonschildern, Klavier, Bar und Publikum. Die Pointen stehen
+  in Sprechblasen; bei der Auflösung zeigen zwei Lachmeter links und rechts den Anteil der Stimmen, das Publikum lacht, bei einem Abräumer
+  am lautesten. Unter der Anzeige ist nur die untere Bildhälfte zu sehen, deshalb liegt alles Wichtige tief.
 - **Ablauf:** Bis 6 Spieler zwei Runden, darüber eine (sonst dauert es zu lange). Jede Runde bekommt
   jeder zwei Lückentexte („Das Schlimmste, was man beim ersten Date sagen kann: ___“) und hat 70 s
   für beide Pointen (tippen + Enter, höchstens 60 Zeichen). Jeder Lückentext geht an genau zwei
