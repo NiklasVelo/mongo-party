@@ -384,7 +384,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - 38 s, dann gewinnt die größte Fläche. Rechts oben steht die Live-Wertung in Prozent.
 - Der Server bestimmt aus den synchronisierten Positionen, wer welches Feld färbt, und
   schickt Änderungen gebündelt alle 0,1 s. Der Boden ist eine Textur mit einem Pixel je Feld und
-  Shader (`floor.gdshader`).
+  Shader (`floor.gdshader`). Er lässt die Farbränder nass auslaufen, höchstens ein Viertel Feld weit; gezählt wird je Feld.
+- **Aussehen:** Farbenfabrik (`farbenfabrik.gd`) mit blubbernden Tanks und Farbfällen über einem marmorierten See. Bande und
+  Hindernisse sind im Spiel unsichtbare Kollision (`_wall`), die Kulisse zeichnet sie in denselben Maßen (`crate`).
 
 - Item: Alle 3–5,5 s erscheint ein schwebender Farbeimer mit Lichtsäule auf einem freien
   Feld (höchstens einer gleichzeitig). Wer ihn einsammelt, bekommt eine Extra-Farbbombe

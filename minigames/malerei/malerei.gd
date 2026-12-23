@@ -9,6 +9,9 @@ extends Minigame
 const Teams := preload("res://core/teams.gd")
 const FloorShader := preload("res://minigames/malerei/floor.gdshader")
 
+const Scenery := preload("res://minigames/malerei/farbenfabrik.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 const RainClouds := preload("res://minigames/malerei/rain_clouds.gd")
 ## Mutation „Regen“: Wolken waschen Farbe weg (rain_clouds.gd)
 const RAIN := "regen"
@@ -70,11 +73,12 @@ var _texture: ImageTexture
 var _image_dirty := false
 var _camera: ThirdPersonCamera
 var _bomb_cooldown := 0.0
-var _status_label: Label
+var _fx: Fx
+var _clock: HudKit.Clock
+var _board: HudKit.Board
+var _bomb_ring: HudKit.Ring
 var _center_label: Label
 var _hint_label: Label
-var _score_label: RichTextLabel
-var _bomb_label: Label
 var _bot_goal := Vector3.ZERO
 ## Server: Zeit bis zum nächsten Item, Vorrat pro Spieler
 var _item_timer := ITEM_DELAY_MIN
@@ -101,6 +105,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_half = _size * TILE_SIZE / 2.0
 	_tiles.resize(_size * _size)
 	_tiles.fill(FREE)
+	_fx = Fx.of(self)
 	_build_arena()
 	_paintable = _tiles.count(FREE)
 	if has_mutation(RAIN):
@@ -506,6 +511,7 @@ func _rpc_game_over(text: String, winners: Array) -> void:
 func _on_splat(center: Vector3, group: int) -> void:
 	if _camera:
 		_burst(center + Vector3(0, 0.3, 0), 40, _group_colors[group])
+		_fx.ring(center + Vector3(0, 0.08, 0), _group_colors[group].lightened(0.25), BOMB_RADIUS)
 		Sfx.play_at("farbe", center, -3.0, 10.0, 0.1)
 
 
@@ -524,6 +530,8 @@ func _on_game_over(text: String, winners: Array) -> void:
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 		avatar.forced_anim = "cheer" if winners.has(avatar.player_id) else "idle"
+		if winners.has(avatar.player_id):
+			_fx.confetti(avatar.global_position + Vector3(0, 2.0, 0))
 	if _center_label:
 		_center_label.text = text
 
@@ -604,59 +612,32 @@ func _build_arena() -> void:
 	mi.material_override = mat
 	floor_body.add_child(mi)
 	_world.add_child(floor_body)
-	# Sockel unter dem Boden
-	_box(Vector3(0, -1.5, 0), Vector3(_size + 0.4, 2.0, _size + 0.4), Color(0.35, 0.32, 0.4), false)
-	# Bande ringsum
+	var scenery := Scenery.new()
+	_world.add_child(scenery)
+	scenery.build(_half)
+	# Bande ringsum (das Aussehen kommt aus der Kulisse)
 	for side in [-1.0, 1.0]:
-		_box(Vector3(0, 0.4, side * (_half + 0.25)), Vector3(_size + 1.0, 0.8, 0.5), Color(0.95, 0.95, 0.97), true)
-		_box(Vector3(side * (_half + 0.25), 0.4, 0), Vector3(0.5, 0.8, _size + 1.0), Color(0.95, 0.95, 0.97), true)
+		_wall(Vector3(0, 0.4, side * (_half + 0.25)), Vector3(_size + 1.0, 0.8, 0.5))
+		_wall(Vector3(side * (_half + 0.25), 0.4, 0), Vector3(0.5, 0.8, _size + 1.0))
 	# Hindernisse (Felder darunter zählen nicht)
-	var colors := [Color(0.95, 0.75, 0.3), Color(0.4, 0.75, 0.9), Color(0.9, 0.5, 0.7), Color(0.6, 0.85, 0.5), Color(0.98, 0.98, 0.98)]
 	for i in OBSTACLES.size():
 		var o: Array = OBSTACLES[i]
-		_box(Vector3(o[0], o[4] / 2.0, o[1]), Vector3(o[2], o[4], o[3]), colors[i % colors.size()], true)
+		var middle := Vector3(o[0], o[4] / 2.0, o[1])
+		var size := Vector3(o[2], o[4], o[3])
+		_wall(middle, size)
+		scenery.crate(middle, size, i)
 		for index in _tiles.size():
 			var c := _tile_center(index)
 			if absf(c.x - o[0]) < o[2] / 2.0 and absf(c.z - o[1]) < o[3] / 2.0:
 				_tiles[index] = BLOCKED
-	# Farbeimer als Deko außerhalb der Bande
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	for i in 16:
-		var angle := TAU * i / 16.0
-		var pos := Vector3(cos(angle), 0, sin(angle)) * (_half + 3.0)
-		var bucket := MeshInstance3D.new()
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.7
-		mesh.bottom_radius = 0.6
-		mesh.height = 1.2
-		mesh.radial_segments = 12
-		bucket.mesh = mesh
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color.from_hsv(rng.randf(), 0.6, 0.95)
-		bucket.material_override = bmat
-		bucket.position = pos + Vector3(0, -0.4, 0)
-		_world.add_child(bucket)
 
 
-func _box(center: Vector3, size: Vector3, color: Color, solid: bool) -> void:
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.7
-	mi.material_override = mat
-	if not solid:
-		mi.position = center
-		_world.add_child(mi)
-		return
+## Unsichtbare Kollision; was man sieht, baut farbenfabrik.gd in denselben Maßen.
+func _wall(center: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
 	body.position = center
-	body.add_child(mi)
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var col := CollisionShape3D.new()
@@ -702,69 +683,47 @@ func _after(seconds: float, callback: Callable) -> void:
 
 
 func _build_hud() -> void:
-	_status_label = _make_label(26, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-300, 12)
-	_status_label.custom_minimum_size = Vector2(600, 0)
-	_hud.add_child(_status_label)
+	var kit := HudKit.make(self)
+	_clock = kit.add(HudKit.Clock.new(), HudKit.TOP)
+	_board = kit.add(HudKit.Board.new(), HudKit.TOP_RIGHT)
+	_board.title = "Fläche"
+	_board.width = 250.0
+	_board.row_height = 28.0
+	_board.max_height = 420.0
+	_board.format = func(value: float) -> String: return "%d %%" % roundi(value)
+	_bomb_ring = kit.add(HudKit.Ring.new(&"bomb", &"primary", Color(1.0, 0.6, 0.35)), HudKit.BOTTOM_RIGHT)
 
 	_center_label = _make_label(40, Color(1, 0.85, 0.35))
+	PartyTheme.make_title(_center_label, 46)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-450, -150)
 	_center_label.custom_minimum_size = Vector2(900, 0)
 	_hud.add_child(_center_label)
 
-	_bomb_label = _make_label(26, Color.WHITE)
-	_bomb_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_bomb_label.position = Vector2(-340, -100)
-	_bomb_label.custom_minimum_size = Vector2(320, 0)
-	_bomb_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_bomb_label)
-
-	_hint_label = _make_label(20, Color(0.92, 0.92, 0.92))
+	_hint_label = _make_label(17, Color(0.92, 0.92, 0.92))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint_label.position = Vector2(-450, -40)
 	_hint_label.custom_minimum_size = Vector2(900, 0)
 	_hud.add_child(_hint_label)
 
-	_score_label = RichTextLabel.new()
-	_score_label.bbcode_enabled = true
-	_score_label.fit_content = true
-	_score_label.scroll_active = false
-	_score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_score_label.add_theme_font_size_override("normal_font_size", 22)
-	_score_label.add_theme_constant_override("outline_size", 6)
-	_score_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_score_label.position = Vector2(-316, 12)
-	_score_label.custom_minimum_size = Vector2(300, 0)
-	_hud.add_child(_score_label)
-
 
 func _update_hud() -> void:
-	_status_label.text = "Malerei-Arena   ·   %d s" % ceili(_time_left)
+	_clock.set_time(_time_left)
 	# Live-Wertung (aus den lokal bekannten Feldern)
 	var counts := _counts()
 	var groups := range(counts.size())
 	groups.sort_custom(func(a: int, b: int) -> bool: return counts[a] > counts[b])
 	var own_group := _group_of(local_id())
-	var lines: Array[String] = []
+	var rows: Array = []
 	for g: int in groups:
-		var name := Teams.team_name(g) if is_team_mode() else get_player_name(players[g])
-		var pct := 100.0 * counts[g] / maxf(1.0, _paintable)
-		var mark := "▶ " if g == own_group else ""
-		lines.append("[color=#%s]%s%s  %d %%[/color]" % [_group_colors[g].lightened(0.2).to_html(false),
-				mark, name, roundi(pct)])
-	_score_label.text = "[right]%s[/right]" % "\n".join(lines)
-	if _avatars.local_avatar == null:
-		_bomb_label.text = ""
-	elif _bomb_cooldown > 0.0:
-		var filled := roundi((1.0 - _bomb_cooldown / BOMB_COOLDOWN) * 10.0)
-		_bomb_label.text = "Farbbombe  " + "▮".repeat(filled) + "▯".repeat(10 - filled)
-	else:
-		_bomb_label.text = "Farbbombe bereit!"
-	if _own_extra > 0 and _avatars.local_avatar:
-		_bomb_label.text += "\nExtra-Bomben: " + "●".repeat(_own_extra)
+		var color := _group_colors[g]
+		rows.append({ "id": g, "name": Teams.team_name(g) if is_team_mode() else get_player_name(players[g]), "color": color,
+				"value": roundi(100.0 * counts[g] / maxf(1.0, _paintable)), "own": g == own_group })
+	_board.set_rows(rows)
+	_bomb_ring.visible = _avatars.local_avatar != null
+	# Extra-Bomben gehen auch während der Abklingzeit, der Ring zeigt dann ihre Zahl statt der Wartezeit
+	_bomb_ring.set_charges(_own_extra if _own_extra > 0 else -1)
+	_bomb_ring.set_cooldown(0.0 if _own_extra > 0 else maxf(0.0, _bomb_cooldown), BOMB_COOLDOWN)
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _done:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _time_left > GAME_TIME - 5.0:
@@ -779,6 +738,6 @@ func _make_label(font_size: int, color: Color) -> Label:
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("outline_size", 6)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
