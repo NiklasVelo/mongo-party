@@ -19,6 +19,10 @@ extends Minigame
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const Explosion := preload("res://core/explosion.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
+const Melder := preload("res://minigames/kaiju_alarm/kaiju_melder.gd")
+const Schluss := preload("res://minigames/kaiju_alarm/kaiju_schluss.gd")
 const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
 const Look := preload("res://minigames/kaiju_alarm/kaiju_look.gd")
 const TankScene := preload("res://minigames/shared/tank/tank_vehicle.tscn")
@@ -54,6 +58,9 @@ const HP_COLOR := Color(0.85, 0.15, 0.12)
 const HP_BAR_Y := 10.0
 ## Ein geparktes Flugzeug steht so hoch (Räder am Boden)
 const PLANE_GROUND_Y := 1.45
+## So lange steht das Schlussbild vor der Ergebnistafel (s). Längste Partie: 200 s bei 12 Spielern, dazu dies:
+## bleibt unter max_duration (240 s) in info.tres.
+const FINALE_TIME := 4.0
 
 ## Nur zum Testen: dieser Spieler wird Monster (sonst entscheidet die Rundensaat)
 var forced_monster := -1
@@ -82,6 +89,7 @@ var _game_over := false
 var _monster_won := false
 var _elapsed := 0.0
 var _time_left := 0.0
+var _time_before := 0.0 # Restzeit im vorigen Bild (für das Ticken)
 var _time_total := 0.0
 
 # Nur Server
@@ -122,6 +130,9 @@ var _autopilot := false
 var _pose_timer := 0.0
 ## Zuletzt gewählte Lackierung des eigenen Panzers (bleibt für die nächsten Runden)
 static var _my_tank_skin := ""
+var _finale: Node # Schlussbild vor der Ergebnistafel (finale.gd), ruft finish()
+var _help: CanvasLayer
+var _melder: Node # Rückmeldung an den eigenen Spieler (kaiju_melder.gd)
 var _clock_widget: HudKit.Clock
 var _punch: Dictionary = {} # id -> Restzeit des Faustschlags (nur Bild)
 var _center_label: Label
@@ -208,6 +219,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		if own.bot:
 			own.bot_brain = _bot_brain
 	_show_vehicles()
+	_finale = Finale.make(self)
+	_help = GameHelp.make(self, "kaiju_alarm")
+	var kit: HudKit.Layer = null
 	if not NetworkManager.is_dedicated_server():
 		_camera = ThirdPersonCamera.new()
 		add_child(_camera)
@@ -215,7 +229,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_camera.yaw = own.facing if own else 0.0
 		_update_camera_mode()
 		_camera.snap_to_target()
-		_build_hud()
+		kit = _build_hud()
+	_melder = Melder.make(self, _help, kit)
+	_melder.add_steam(monster)
 
 
 func start() -> void:
@@ -225,9 +241,16 @@ func start() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Sfx.play("schiffshupe", -2.0)
 	if local_id() == _monster:
-		_show_message("Du bist das Monster!\nZerstöre %d %% der Stadt!" % roundi(Rules.DESTROY_GOAL * 100.0), 4.0)
+		_help.mode_id = "kaiju_alarm_monster" # beide Rollen erklären sich beim ersten Mal je für sich
+		_help.intro("Du bist das MONSTER!", "Zerstöre %d %% der Stadt" % roundi(Rules.DESTROY_GOAL * 100.0),
+				NetworkManager.get_player_color(_monster),
+				["{primary}: Prankenhieb, {aim}: Laternenstrahl, {jump}: Stampfen", "Lauf mitten durch die Häuser, auch das macht sie kaputt",
+				"Die Armee schießt auf dich: Fällst du, hat sie gewonnen"])
 	elif is_participant():
-		_show_message("KAIJU-ALARM!\n%s greift die Stadt an!" % get_player_name(_monster), 4.0)
+		_help.intro("Haltet das Monster auf!", "%s greift die Stadt an" % get_player_name(_monster),
+				NetworkManager.get_player_color(_monster),
+				["Folge den Pfeilen: {interact} steigt in Panzer, Flugzeug oder Mecha", "Schießen mit {primary}, Häuser halten Schüsse auf",
+				"Bleib auf Abstand: Wer erwischt wird, fehlt %d Sekunden" % roundi(Rules.RESPAWN_TIME)])
 	_add_feed("%s ist das Monster!" % get_player_name(_monster))
 
 
@@ -236,7 +259,9 @@ func record_variant() -> String:
 
 
 func on_player_left(id: int) -> void:
-	if _game_over:
+	if _game_over: # Schlussbild: die Wertung steht, nur die Figur verschwindet
+		rpc_clients(&"_rpc_player_left", id)
+		_rpc_player_left(id)
 		return
 	_free_vehicle_of(id)
 	_army.erase(id)
@@ -251,6 +276,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_end(_monster_leads())
+	_finale.finish_now() # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
 
 
 func _exit_tree() -> void:
@@ -268,6 +294,7 @@ func _monster_leads() -> bool:
 func _process(delta: float) -> void:
 	if _running and not _game_over:
 		_elapsed += delta
+		_time_before = _time_left
 		_time_left = maxf(0.0, _time_left - delta)
 		_local_fire_cd = maxf(0.0, _local_fire_cd - delta)
 		for i in 3:
@@ -275,7 +302,9 @@ func _process(delta: float) -> void:
 	_update_local(delta)
 	_update_vehicle_looks(delta)
 	_update_boarding()
-	if _camera:
+	if _camera and not _game_over:
+		if _running:
+			_melder.tick(_time_before, _time_left)
 		_update_camera()
 		_update_hud(delta)
 
@@ -730,7 +759,12 @@ func _end(monster_won: bool) -> void:
 			"das Monster" if monster_won else "die Armee", destroyed * 100.0, _monster_hp, _monster_max])
 	rpc_clients(&"_rpc_game_over", monster_won)
 	_game_over_fx(monster_won)
-	finish(make_ranking(score))
+	var text := "Die Stadt liegt in Trümmern" if destroyed >= Rules.DESTROY_GOAL else "Die Zeit ist um: Das Monster war näher am Ziel"
+	if not monster_won:
+		text = "Das Monster ist besiegt" if _monster_hp <= 0.0 else "Die Stadt ist gerettet"
+	elif _army.is_empty():
+		text = "Niemand ist mehr da, der es aufhält"
+	_finale.play(make_ranking(score), text, FINALE_TIME)
 
 
 # --- Ereignisse (auf allen Rechnern) -----------------------------------------------------
@@ -800,6 +834,7 @@ func _shot(id: int, u: int, from: Vector3, to: Vector3, hit: bool, new_hp: float
 	_monster_hp = new_hp
 	if NetworkManager.is_dedicated_server():
 		return
+	_melder.shot(id, u, from, hit, new_hp)
 	var vehicle: Node3D = _vehicle_nodes.get(id)
 	if u == TANK and is_instance_valid(vehicle) and vehicle is TankVehicle:
 		(vehicle as TankVehicle).fire_fx()
@@ -848,8 +883,11 @@ func _attack_fx(kind: int, pos: Vector3, yaw: float, pitch: float) -> void:
 func _set_unit(id: int, u: int, hp: float, teleport: bool, pos: Vector3) -> void:
 	event_counts["einheit"] += 1
 	var old: int = _unit.get(id, FOOT)
+	var lost := float(_unit_hp.get(id, 0.0)) - hp
 	_unit[id] = u
 	_unit_hp[id] = hp
+	if id == local_id() and lost > 0.0 and (u == old or u == DOWN):
+		_melder.unit_hurt(lost, u == DOWN, old == JET and _flight_time < 0.0)
 	var avatar := _avatars.get_avatar(id)
 	if avatar == null:
 		return
@@ -941,11 +979,19 @@ func _game_over_fx(monster_won: bool) -> void:
 		var avatar := _avatars.get_avatar(id)
 		if avatar and _unit.get(id, FOOT) != DOWN:
 			avatar.forced_anim = "cheer"
-	if _center_label:
-		_message_time = 99.0
-		_center_label.text = "Die Stadt liegt in Trümmern – das Monster gewinnt!" if monster_won \
-				else "Die Armee hat die Stadt gerettet!"
-	Sfx.play("gong" if not monster_won else "jubel", -4.0)
+	_melder.stop()
+	var monster := _avatars.get_avatar(_monster)
+	_finale.move_camera = monster == null # nur wenn das Monster weg ist, zeigt der Baustein die Soldaten
+	_finale.figure_of = func(id: int) -> Node3D:
+		var avatar := _avatars.get_avatar(id)
+		return avatar.character if monster == null and avatar and _unit.get(id, DOWN) == FOOT else null
+	Sfx.play("gong", -4.0)
+	if _camera == null:
+		return
+	for layer: CanvasLayer in find_children("*", "CanvasLayer", true, false):
+		layer.hide()
+	if monster:
+		Schluss.play(self, monster, not monster_won, _city, _hp, _puff_dust)
 
 
 # --- Optik --------------------------------------------------------------------------------
@@ -1136,6 +1182,14 @@ func _show_beam(from: Vector3, to: Vector3) -> void:
 	tween.tween_callback(_beam.hide)
 
 
+## Staubwolke aus dem Vorrat.
+func _puff_dust(pos: Vector3) -> void:
+	var dust := _dust[_dust_next % _dust.size()]
+	_dust_next += 1
+	dust.global_position = pos + Vector3(0, 0.5, 0)
+	dust.restart()
+
+
 func _show_ring(pos: Vector3) -> void:
 	if _ring == null:
 		return
@@ -1145,10 +1199,7 @@ func _show_ring(pos: Vector3) -> void:
 	var tween := _ring.create_tween()
 	tween.tween_property(_ring, "scale", Vector3(Rules.STOMP_OUTER, 2.0, Rules.STOMP_OUTER), 0.45).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(_ring.hide)
-	var dust := _dust[_dust_next % _dust.size()]
-	_dust_next += 1
-	dust.global_position = pos + Vector3(0, 0.5, 0)
-	dust.restart()
+	_puff_dust(pos)
 
 
 ## Fahrzeug (oder nichts) an die Figur hängen; Figur sitzt dann darin. Panzer: Panzer-Vorlage in der
@@ -1361,9 +1412,11 @@ func _update_local(_delta: float) -> void:
 ## Eigene Fahrzeuge im Physiktakt: Panzer fahren, Flugzeug fliegen, Lage melden.
 func _physics_local(delta: float) -> void:
 	var own := _avatars.local_avatar
-	if own == null or not _running or _game_over:
+	if own == null or not (_running or _game_over):
 		return
 	var u: int = _unit.get(own.player_id, FOOT)
+	if _game_over and u != JET: # im Schlussbild fliegen nur die Flugzeuge weiter
+		return
 	if u == TANK:
 		_drive_tank(own, delta)
 	elif u == JET:
@@ -1455,7 +1508,9 @@ func _fly_plane(own: PlayerAvatar, delta: float) -> void:
 	var aim := -_flight.basis.z
 	var throttle_axis := 0.0
 	var roll_axis := 0.0
-	if own.bot:
+	if _game_over:
+		aim = Vector3(aim.x, 0.25, aim.z) # Schlussbild: über die Dächer davon
+	elif own.bot:
 		aim = _bot_plane_aim(pos)
 	elif _camera and own.controls_enabled and not GameManager.local_menu_open:
 		aim = _camera_point(220.0) - pos
@@ -1482,7 +1537,7 @@ func _fly_plane(own: PlayerAvatar, delta: float) -> void:
 	own.character.anim = "sit"
 	var monster := _avatars.get_avatar(_monster)
 	var mpos := monster.global_position if monster else Vector3(0, -1000, 0)
-	if _flight_time >= Rules.TAKEOFF_GRACE and Rules.plane_crashes(_city, _hp, pos, mpos):
+	if not _game_over and _flight_time >= Rules.TAKEOFF_GRACE and Rules.plane_crashes(_city, _hp, pos, mpos):
 		_flight_time = -1000.0 # nur einmal melden
 		rpc_server(&"_rpc_crash")
 
@@ -1902,7 +1957,7 @@ func _cd_text(cd: float) -> String:
 	return "bereit" if cd <= 0.05 else "%d s" % ceili(cd)
 
 
-func _build_hud() -> void:
+func _build_hud() -> HudKit.Layer:
 	var kit := HudKit.make(self)
 	_clock_widget = HudKit.Clock.new("Alarm")
 	kit.add(_clock_widget, HudKit.TOP, Vector2(-340, 0))
@@ -1986,6 +2041,7 @@ func _build_hud() -> void:
 	_feed.custom_minimum_size = Vector2(410, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
+	return kit
 
 
 func _add_feed(text: String) -> void:
