@@ -300,15 +300,17 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Kissenschlacht
 
-- Alle stehen auf dem Flachdach eines Hochhauses und hauen sich mit Kissen herunter. Wer vom Dach
-  fällt, ist für den Durchgang raus. Solo und Team, 2 bis 12 Spieler (das Dach wächst mit).
+- Alle stehen auf einem riesigen Bett im Traumhimmel und hauen sich mit Kissen herunter. Wer aus dem Bett
+  fällt, ist für den Durchgang raus. Solo und Team, 2 bis 12 Spieler (das Bett wächst mit; im Code heißt es noch `roof`).
+- **Aussehen:** `traumbett.gd` mit Steppdecke (`steppdecke.gdshader`, rot-weißer Saum = Kante), Wolkenmeer, Mobile und Schafen,
+  die über einen Zaun springen. Hindernisse sind Kissenstapel und Teddys in den Maßen ihrer Kollision.
 - Linksklick: Hieb mit dem Kissen vor sich (2,3 m, Abklingzeit 0,6 s, trifft alle Gegner im Bogen).
   Rechtsklick: Kissen in Blickrichtung werfen (fliegt 18 m/s mit leichtem Absinken, Abklingzeit
-  1,8 s). Klimageräte und Lüftungsrohre auf dem Dach halten Kissen auf und geben Deckung.
+  1,8 s). Kissenstapel und Teddys auf dem Bett halten Kissen auf und geben Deckung.
 - Damit Leute sicher hinausfliegen:
   - **Zerzaust (Prozent wie in Prügelspielen):** Jeder Hieb +12 %, jedes Kissen +8 %. Der Stoß wächst
-    mit den Prozenten (weiter und höher): aus der Dachmitte bei 0 % rund 2,5 m, bei 60 % fast bis
-    zum Rand, ab gut 100 % vom Dach. Danach rutscht man kurz (wenig Halt). Wie zerzaust man ist, zeigt ein
+    mit den Prozenten (weiter und höher): aus der Mitte bei 0 % rund 2,5 m, bei 60 % fast bis
+    zum Rand, ab gut 100 % aus dem Bett. Danach rutscht man kurz (wenig Halt). Wie zerzaust man ist, zeigt ein
     Ring unter jeder Figur (stufenlos grün, gelb, rot; ganz rot ab 150 %, dann fliegt man beim nächsten
     Treffer weit), auch unter der eigenen; neu in jedem Durchgang.
   - **Windböen:** ab 18 s im Durchgang, angekündigt (1,5 s, Pfeil oben in Blickrichtung der Kamera),

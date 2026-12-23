@@ -1,7 +1,7 @@
 extends Minigame
 ## Kissenschlacht: Alle stehen auf dem Flachdach eines Hochhauses und hauen sich mit Kissen herunter.
 ## Nahkampf (Linksklick): ein Hieb vor sich, großer Rückstoß. Fernkampf (Rechtsklick): das Kissen
-## werfen, dann dauert es kurz, bis man ein neues hat. Wer vom Dach fällt, ist für den Durchgang raus.
+## werfen, dann dauert es kurz, bis man ein neues hat. Wer aus dem Bett fällt, ist für den Durchgang raus.
 ## 3 Durchgänge (ab 4 Spielern 2); Punkte nach Platz wie im Sumo-Ring. Solo und Team.
 ##
 ## Damit Leute sicher herunterfliegen, gibt es zwei Mechaniken:
@@ -17,6 +17,9 @@ extends Minigame
 ## Treffer an alle; die getroffene Figur stößt sich selbst weg. Fremde Figuren mit Extrapolation.
 
 const Teams := preload("res://core/teams.gd")
+const Scenery := preload("res://minigames/kissenschlacht/traumbett.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 const Pillows := preload("res://minigames/kissenschlacht/pillows.gd")
 
 ## Durchgänge: 3, ab 4 Spielern 2 (siehe setup)
@@ -25,11 +28,11 @@ const ROUND_TIME := 80.0
 const PREP_TIME := 3.0
 const END_TIME := 4.0
 
-# Dach
-## Halbe Kantenlänge des Dachs: Grundwert und je Spieler.
+# Bett (im Code „roof“, früher ein Dach)
+## Halbe Kantenlänge: Grundwert und je Spieler.
 const ROOF_BASE := 8.0
 const ROOF_PER_PLAYER := 0.45
-## Darunter ist man vom Dach gefallen.
+## Darunter ist man aus dem Bett gefallen.
 const OUT_Y := -3.0
 ## So tief reicht das Hochhaus (die Straße liegt darunter).
 const STREET_Y := -90.0
@@ -100,12 +103,12 @@ var _alive: Array[int] = []
 ## Gruppe -> Punkte (Gruppe = Spieler-ID solo, Team-Index im Team-Modus)
 var _points: Dictionary = {}
 var _time_left := 0.0
-## Halbe Kantenlänge des Dachs.
+## Halbe Kantenlänge des Betts.
 var _half := ROOF_BASE
 ## Spieler -> Zerzaust in Prozent (auf allen Rechnern, der Server rechnet)
 var _fluff: Dictionary = {}
 var _pillows: Pillows
-## Hindernisse auf dem Dach (Weltkoordinaten)
+## Hindernisse auf dem Bett (Weltkoordinaten)
 var _obstacles: Array[AABB] = []
 
 # Lokal
@@ -124,11 +127,14 @@ var _held: Dictionary = {} # Spieler -> Kissen in der Hand
 var _held_back: Dictionary = {} # Spieler -> ab dann (ms) wieder ein Kissen in der Hand
 var _fluff_tags: Dictionary = {} # Spieler -> Ring unter der Figur
 var _wind_particles: CPUParticles3D
-var _status_label: Label
+var _fx: Fx
+var _clock: HudKit.Clock
+var _board: HudKit.Board
+var _swing_ring: HudKit.Ring
+var _throw_ring: HudKit.Ring
+var _gained: Dictionary = {} # Punkte des letzten Durchgangs, stehen kurz hinter der Summe
 var _center_label: Label
 var _hint_label: Label
-var _score_label: Label
-var _cooldown_label: Label
 var _wind_label: Label
 var _feed: VBoxContainer
 
@@ -153,8 +159,8 @@ var _bot_throw_wait := 2.0
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_durchgaenge = 2 if p_players.size() >= 4 else 3
 	_half = ROOF_BASE + ROOF_PER_PLAYER * p_players.size()
-	_build_roof()
-	_build_city()
+	_fx = Fx.of(self)
+	_build_bed()
 	_pillows = Pillows.new()
 	add_child(_pillows)
 	_pillows.obstacles = _obstacles
@@ -298,7 +304,7 @@ func _start_round() -> void:
 	rpc_clients(&"_rpc_prepare", data)
 
 
-## Startplätze im Kreis um die Dachmitte, Blick zur Mitte. Teams stehen beieinander.
+## Startplätze im Kreis um die Mitte, Blick zur Mitte. Teams stehen beieinander.
 ## Ergebnis: Peer-ID -> [Position, Blickrichtung]
 func _choose_spawns(ids: Array[int]) -> Dictionary:
 	var result := {}
@@ -330,7 +336,7 @@ func _begin_fight() -> void:
 
 func _server_fight_tick(delta: float) -> void:
 	_fight_time += delta
-	# Vom Dach gefallen?
+	# Aus dem Bett gefallen?
 	var out_before := _out_order.size()
 	for id in _alive.duplicate():
 		var avatar := _avatars.get_avatar(id)
@@ -697,7 +703,8 @@ func _on_hit(victim: int, attacker: int, impulse: Vector3, fluff: float, pillow_
 		_tumble = TUMBLE_TIME + fluff * TUMBLE_TIME_GROW
 	if _camera:
 		Sfx.play_at("rempler", avatar.global_position, -2.0, 14.0, 0.1, 1.2)
-		_spawn_feathers(avatar.global_position + Vector3(0, 1.2, 0), 10 + int(fluff / 10.0))
+		_spawn_feathers(avatar.global_position + Vector3(0, 1.2, 0), 16 + int(fluff / 8.0))
+		_fx.ring(avatar.global_position + Vector3(0, 1.0, 0), fluff_color(fluff), 1.3 + fluff * 0.008, -impulse.normalized())
 		if attacker == local_id():
 			_camera.kick(0.15, 2.0)
 
@@ -728,16 +735,16 @@ func _on_out(victim: int, pusher: int, cause: String) -> void:
 	elif pusher >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(pusher), get_player_name(victim)])
 	else:
-		_add_feed("%s ist vom Dach gefallen" % get_player_name(victim))
+		_add_feed("%s ist aus dem Bett gefallen" % get_player_name(victim))
 	if victim == local_id():
-		_center_label.text = "Aaah! Du bist vom Dach gefallen."
+		_center_label.text = "Aaah! Du bist aus dem Bett gefallen."
 		_after(2.0, func() -> void:
 			if _center_label.text.begins_with("Aaah"):
 				_center_label.text = "")
 	elif pusher == local_id():
-		_center_label.text = "Vom Dach gehauen: %s!" % get_player_name(victim)
+		_center_label.text = "Aus dem Bett gehauen: %s!" % get_player_name(victim)
 		_after(1.5, func() -> void:
-			if _center_label.text.begins_with("Vom Dach"):
+			if _center_label.text.begins_with("Aus dem Bett"):
 				_center_label.text = "")
 
 
@@ -757,7 +764,7 @@ func _on_round_end(result: Dictionary) -> void:
 		return
 	var names: Array = winners.map(func(g: int) -> String: return _group_name(g))
 	if names.is_empty():
-		_center_label.text = "Durchgang %d: alle vom Dach!" % result["round"]
+		_center_label.text = "Durchgang %d: alle aus dem Bett!" % result["round"]
 	elif names.size() == 1:
 		_center_label.text = "%s gewinnt Durchgang %d!" % [names[0], result["round"]]
 	else:
@@ -778,6 +785,8 @@ func _on_game_over(text: String, winners: Array) -> void:
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 		avatar.forced_anim = "cheer" if winners.has(avatar.player_id) else "idle"
+		if winners.has(avatar.player_id):
+			_fx.confetti(avatar.global_position + Vector3(0, 2.0, 0))
 	if _center_label:
 		_center_label.text = text
 
@@ -1013,13 +1022,11 @@ func _bot_tick(delta: float) -> void:
 		_try_throw(aim.normalized())
 
 
-# --- Dach und Stadt ----------------------------------------------------------------
+# --- Bett (Aussehen: traumbett.gd) ---------------------------------------------------
 
-func _build_roof() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4711
+func _build_bed() -> void:
 	var size := _half * 2.0
-	# Dachfläche mit Kollision (Oberkante y = 0)
+	# Liegefläche mit Kollision (Oberkante y = 0)
 	var roof := StaticBody3D.new()
 	roof.collision_layer = 1
 	roof.collision_mask = 0
@@ -1030,131 +1037,19 @@ func _build_roof() -> void:
 	col.position.y = -0.5
 	roof.add_child(col)
 	_roof_root.add_child(roof)
-	_add_box(Vector3(size, 0.4, size), Vector3(0, -0.2, 0), SurfaceMaterial.make(Color(0.42, 0.42, 0.44), SurfaceMaterial.Kind.STONE))
-	# Hochhaus darunter
-	var height := -STREET_Y
-	var facade := SurfaceMaterial.make(Color(0.62, 0.6, 0.56), SurfaceMaterial.Kind.PLASTER)
-	_add_box(Vector3(size - 0.2, height, size - 0.2), Vector3(0, -0.4 - height / 2.0, 0), facade)
-	# Dachrand: gelb-schwarze Warnstreifen ohne Kollision (man soll ja hinunterfallen können)
-	var yellow := _flat_lit(Color(0.95, 0.75, 0.1))
-	var dark := _flat_lit(Color(0.12, 0.12, 0.12))
-	var stripes := int(size)
-	for side in 4:
-		var turn := Basis(Vector3.UP, side * PI / 2.0)
-		for i in stripes:
-			var along := -_half + (i + 0.5) * size / stripes
-			var stripe := _add_box(Vector3(size / stripes, 0.06, 0.3), turn * Vector3(along, 0.03, _half - 0.15),
-					yellow if i % 2 == 0 else dark)
-			stripe.rotation.y = side * PI / 2.0
-	# Fenster: Reihen dunkler Scheiben rundherum, einige erleuchtet
-	_build_windows(rng)
-	# Hubschrauberlandeplatz in der Mitte (nur Farbe)
-	var pad := _flat_lit(Color(0.3, 0.32, 0.36))
-	var pad_mesh := CylinderMesh.new()
-	pad_mesh.top_radius = 2.6
-	pad_mesh.bottom_radius = 2.6
-	pad_mesh.height = 0.04
-	pad_mesh.radial_segments = 24
-	var pad_node := MeshInstance3D.new()
-	pad_node.mesh = pad_mesh
-	pad_node.material_override = pad
-	pad_node.position.y = 0.02
-	_roof_root.add_child(pad_node)
-	var white := _flat_lit(Color(0.92, 0.92, 0.9))
-	_add_box(Vector3(0.35, 0.05, 2.4), Vector3(-0.75, 0.04, 0), white)
-	_add_box(Vector3(0.35, 0.05, 2.4), Vector3(0.75, 0.04, 0), white)
-	_add_box(Vector3(1.2, 0.05, 0.35), Vector3(0, 0.04, 0), white)
-	# Hindernisse: Klimageräte schräg vor den Ecken, Lüftungsrohre an den Seiten
-	var metal := SurfaceMaterial.make(Color(0.7, 0.72, 0.74), SurfaceMaterial.Kind.STONE)
-	var vent := SurfaceMaterial.make(Color(0.5, 0.52, 0.55), SurfaceMaterial.Kind.STONE)
+	var scenery := Scenery.new()
+	_roof_root.add_child(scenery)
+	scenery.build(_half)
+	# Hindernisse: Kissenstapel schräg vor den Ecken, Teddys an den Seiten
 	var diagonal := _half * 0.36
 	for corner in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-		var center := Vector3(corner.x * diagonal, 0.6, corner.y * diagonal)
-		_add_obstacle(Vector3(1.6, 1.2, 1.2) if int(corner.x * corner.y) > 0 else Vector3(1.2, 1.2, 1.6), center, metal)
-		# Lüftergitter oben drauf
-		_add_box(Vector3(0.8, 0.05, 0.8), center + Vector3(0, 0.62, 0), dark)
+		_add_obstacle(scenery, Vector3(1.6, 1.2, 1.2) if int(corner.x * corner.y) > 0 else Vector3(1.2, 1.2, 1.6),
+				Vector3(corner.x * diagonal, 0.6, corner.y * diagonal), false)
 	for side in [Vector2(0.56, 0), Vector2(-0.56, 0)]:
-		_add_obstacle(Vector3(0.7, 1.5, 0.7), Vector3(side.x * _half, 0.75, side.y), vent)
-	# Funkmast in einer Ecke (dünn, ohne Kollision) mit rotem Warnlicht
-	var corner := Vector3(_half - 0.35, 0, -_half + 0.35)
-	var mast := _add_box(Vector3(0.14, 6.0, 0.14), corner + Vector3(0, 3.0, 0), dark)
-	mast.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_add_box(Vector3(0.3, 0.3, 0.3), corner + Vector3(0, 6.1, 0), _flat_lit(Color(2.5, 0.2, 0.15)))
+		_add_obstacle(scenery, Vector3(0.7, 1.5, 0.7), Vector3(side.x * _half, 0.75, side.y), true)
 
 
-func _build_windows(rng: RandomNumberGenerator) -> void:
-	if NetworkManager.is_dedicated_server():
-		return
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.3, 1.7)
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.16, 0.22, 0.32)
-	dark.metallic = 0.4
-	dark.roughness = 0.25
-	var lit := StandardMaterial3D.new()
-	lit.albedo_color = Color(1.6, 1.3, 0.7)
-	var multis: Array[MultiMesh] = []
-	for mat in [dark, lit]:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = quad.duplicate()
-		(mm.mesh as QuadMesh).material = mat
-		multis.append(mm)
-	var transforms: Array = [[], []]
-	var columns := int(_half * 2.0 / 2.6)
-	for side in 4:
-		var basis := Basis(Vector3.UP, side * PI / 2.0)
-		for row in 26:
-			for c in columns:
-				var x := -_half + (c + 0.5) * (_half * 2.0 / columns)
-				var local := Vector3(x, -2.6 - row * 3.2, _half + 0.01)
-				transforms[1 if rng.randf() < 0.18 else 0].append(Transform3D(basis, basis * local))
-	for k in 2:
-		multis[k].instance_count = transforms[k].size()
-		for i in transforms[k].size():
-			multis[k].set_instance_transform(i, transforms[k][i])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = multis[k]
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_roof_root.add_child(node)
-
-
-## Andere Häuser ringsum, alle niedriger: Man sieht tief hinunter.
-func _build_city() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1312
-	var street := StandardMaterial3D.new()
-	street.albedo_color = Color(0.18, 0.18, 0.2)
-	_add_box(Vector3(400, 1, 400), Vector3(0, STREET_Y - 0.5, 0), street)
-	var tones := [Color(0.55, 0.52, 0.48), Color(0.36, 0.45, 0.58), Color(0.6, 0.38, 0.32), Color(0.42, 0.43, 0.46),
-			Color(0.7, 0.64, 0.52)]
-	var mats: Array[ShaderMaterial] = []
-	for tone: Color in tones:
-		mats.append(SurfaceMaterial.make(tone, SurfaceMaterial.Kind.PLASTER))
-	for i in 46:
-		var angle := TAU * i / 46.0 + rng.randf_range(-0.05, 0.05)
-		var distance := rng.randf_range(_half + 14.0, _half + 110.0)
-		# Nah: tief unten, damit man die Höhe spürt; weit weg auch ein paar höhere für die Silhouette
-		var top := rng.randf_range(-75.0, -30.0) if distance < _half + 50.0 else rng.randf_range(-50.0, 8.0)
-		var width := rng.randf_range(8.0, 18.0)
-		var depth := rng.randf_range(8.0, 18.0)
-		var box := _add_box(Vector3(width, top - STREET_Y, depth), Vector3(cos(angle) * distance, (top + STREET_Y) / 2.0,
-				sin(angle) * distance), mats[rng.randi() % mats.size()])
-		box.rotation.y = rng.randf() * PI
-
-
-func _add_box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = mat
-	node.position = pos
-	_roof_root.add_child(node)
-	return node
-
-
-func _add_obstacle(size: Vector3, center: Vector3, mat: Material) -> void:
+func _add_obstacle(scenery: Scenery, size: Vector3, center: Vector3, tall: bool) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -1164,21 +1059,9 @@ func _add_obstacle(size: Vector3, center: Vector3, mat: Material) -> void:
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	body.add_child(col)
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = mat
-	body.add_child(node)
 	_roof_root.add_child(body)
+	scenery.obstacle(center, size, tall, _obstacles.size())
 	_obstacles.append(AABB(center - size / 2.0, size))
-
-
-func _flat_lit(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.9
-	return mat
 
 
 # --- Figuren: Kissen in der Hand, Zerzaust-Ring unter den Füßen -----------------------------
@@ -1187,17 +1070,9 @@ func _add_held_pillow(id: int) -> void:
 	var avatar := _avatars.get_avatar(id)
 	if avatar == null:
 		return
-	var mesh := SphereMesh.new()
-	mesh.radius = 1.0
-	mesh.height = 2.0
-	mesh.radial_segments = 10
-	mesh.rings = 5
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = NetworkManager.get_player_color(id).lerp(Color.WHITE, 0.55)
-	mat.roughness = 0.95
 	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = mat
+	node.mesh = Pillows.pillow_mesh()
+	node.material_override = Pillows.pillow_material(NetworkManager.get_player_color(id))
 	node.scale = Pillows.SIZE
 	# In der rechten Faust, schwingt mit dem Arm
 	node.position = Vector3(0, -0.62, -0.1)
@@ -1283,12 +1158,12 @@ func _spawn_feathers(pos: Vector3, amount: int) -> void:
 	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
 	p.explosiveness = 0.95
 	p.amount = amount
-	p.lifetime = 1.4
+	p.lifetime = 1.9
 	p.direction = Vector3.UP
 	p.spread = 180.0
 	p.initial_velocity_min = 1.5
 	p.initial_velocity_max = 4.0
-	p.gravity = Vector3(0, -1.5, 0)
+	p.gravity = Vector3(0, -1.1, 0)
 	p.damping_min = 2.0
 	p.damping_max = 3.0
 	p.angular_velocity_min = -200.0
@@ -1296,7 +1171,7 @@ func _spawn_feathers(pos: Vector3, amount: int) -> void:
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.2
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.14, 0.02, 0.06)
+	mesh.size = Vector3(0.2, 0.015, 0.07)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color(0.98, 0.97, 0.94)
@@ -1318,13 +1193,19 @@ func _after(seconds: float, callback: Callable) -> void:
 # --- HUD ---------------------------------------------------------------------------
 
 func _build_hud() -> void:
-	_status_label = _make_label(24, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-300, 12)
-	_status_label.custom_minimum_size = Vector2(600, 0)
-	_hud.add_child(_status_label)
+	var kit := HudKit.make(self)
+	_clock = kit.add(HudKit.Clock.new("Durchgang"), HudKit.TOP_LEFT)
+	_clock.size.x = 200.0
+	_board = kit.add(HudKit.Board.new(), HudKit.TOP_RIGHT)
+	_board.title = "Punkte"
+	_board.width = 250.0
+	_board.row_height = 28.0
+	_board.max_height = 420.0
+	_swing_ring = kit.add(HudKit.Ring.new(&"bolt", &"primary"), HudKit.BOTTOM_RIGHT, Vector2(-90, 0))
+	_throw_ring = kit.add(HudKit.Ring.new(_draw_pillow, &"aim", Color(0.75, 0.85, 1.0)), HudKit.BOTTOM_RIGHT)
 
 	_center_label = _make_label(40, Color(1, 0.85, 0.35))
+	PartyTheme.make_title(_center_label, 44)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-450, -150)
 	_center_label.custom_minimum_size = Vector2(900, 0)
@@ -1332,17 +1213,11 @@ func _build_hud() -> void:
 	_hud.add_child(_center_label)
 
 	_wind_label = _make_label(30, Color(0.75, 0.9, 1.0))
+	PartyTheme.make_title(_wind_label, 28, Color(0.75, 0.9, 1.0))
 	_wind_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_wind_label.position = Vector2(-300, 60)
 	_wind_label.custom_minimum_size = Vector2(600, 0)
 	_hud.add_child(_wind_label)
-
-	_cooldown_label = _make_label(24, Color.WHITE)
-	_cooldown_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_cooldown_label.position = Vector2(-340, -96)
-	_cooldown_label.custom_minimum_size = Vector2(320, 0)
-	_cooldown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_cooldown_label)
 
 	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -1350,27 +1225,22 @@ func _build_hud() -> void:
 	_hint_label.custom_minimum_size = Vector2(900, 0)
 	_hud.add_child(_hint_label)
 
-	_score_label = _make_label(20, Color(1, 0.92, 0.7))
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_score_label.position = Vector2(-316, 12)
-	_score_label.custom_minimum_size = Vector2(300, 0)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_score_label)
-
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 48)
+	_feed.position = Vector2(16, 100)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 	_update_scores(_points)
 
 
 func _update_hud() -> void:
-	_status_label.text = "Durchgang %d / %d   ·   %d s   ·   %d übrig" % [
-			maxi(1, _round), _durchgaenge, ceili(_time_left), _alive.size()]
+	_clock.set_time(_time_left)
+	_clock.set_caption("Durchgang %d/%d  ·  noch %d" % [maxi(1, _round), _durchgaenge, _alive.size()])
+	_swing_ring.visible = _own_alive()
+	_throw_ring.visible = _own_alive()
+	_refresh_board()
 	_wind_label.text = _wind_text()
 	if not _own_alive():
-		_cooldown_label.text = ""
 		if _avatars.local_avatar and _state == State.FIGHT:
 			_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
 		elif _avatars.local_avatar == null:
@@ -1378,14 +1248,8 @@ func _update_hud() -> void:
 		else:
 			_hint_label.text = ""
 		return
-	var lines: Array[String] = []
-	lines.append("Hieb bereit" if _swing_cooldown <= 0.0 else "Hieb …")
-	if _throw_cooldown > 0.0:
-		var filled := roundi((1.0 - _throw_cooldown / THROW_COOLDOWN) * 10.0)
-		lines.append("Kissen  " + "▮".repeat(filled) + "▯".repeat(10 - filled))
-	else:
-		lines.append("Kissen bereit!")
-	_cooldown_label.text = "\n".join(lines)
+	_swing_ring.set_cooldown(maxf(0.0, _swing_cooldown), SWING_COOLDOWN)
+	_throw_ring.set_cooldown(maxf(0.0, _throw_cooldown), THROW_COOLDOWN)
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _state == State.PREP:
@@ -1412,17 +1276,38 @@ func _wind_text() -> String:
 
 
 func _update_scores(points: Dictionary, gained: Dictionary = {}) -> void:
-	if _score_label == null:
-		return
+	_points = points
+	_gained = gained
+	if _board:
+		_refresh_board()
+
+
+## Punktetafel: je Spieler bzw. Team eine Zeile. Wer herausgefallen ist, bekommt ein Kreuz.
+func _refresh_board() -> void:
 	var groups := _groups()
-	groups.sort_custom(func(a: int, b: int) -> bool: return int(points.get(a, 0)) > int(points.get(b, 0)))
-	var lines: Array[String] = ["Punkte"]
+	groups.sort_custom(func(a: int, b: int) -> bool: return int(_points.get(a, 0)) > int(_points.get(b, 0)))
+	var alive := _alive_groups()
+	var rows: Array = []
 	for group: int in groups:
-		var line := "%s  %d" % [_group_name(group), int(points.get(group, 0))]
-		if gained.has(group):
-			line += "  (+%d)" % int(gained[group])
-		lines.append(line)
-	_score_label.text = "\n".join(lines)
+		var points := int(_points.get(group, 0))
+		var color := Teams.team_color(group) if is_team_mode() else NetworkManager.get_player_color(group)
+		rows.append({ "id": group, "name": _group_name(group), "color": color, "own": group == _group_of(local_id()),
+				"value": "%d  +%d" % [points, _gained[group]] if _gained.has(group) else str(points),
+				"out": _state == State.FIGHT and not alive.has(group) })
+	_board.set_rows(rows)
+
+
+## Symbol für den Kissenwurf: Kissen mit eingezogenen Seiten.
+static func _draw_pillow(node: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 24:
+		var t := TAU * i / 24.0
+		var way := Vector2(cos(t), sin(t))
+		var corner := pow(absf(sin(2.0 * t)), 1.5)
+		points.append(at + way * radius * (0.82 + 0.38 * corner) * Vector2(1.0, 0.78))
+	node.draw_colored_polygon(points, color)
+	node.draw_line(at + Vector2(-0.35, -0.12) * radius, at + Vector2(0.35, -0.12) * radius, Color(PartyTheme.INK, 0.5), 2.0)
+	node.draw_line(at + Vector2(-0.35, 0.14) * radius, at + Vector2(0.35, 0.14) * radius, Color(PartyTheme.INK, 0.5), 2.0)
 
 
 func _add_feed(text: String) -> void:
@@ -1442,6 +1327,6 @@ func _make_label(font_size: int, color: Color) -> Label:
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("outline_size", 6)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label

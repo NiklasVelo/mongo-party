@@ -7,14 +7,14 @@
 script = ExtResource("2_mutation")
 id = "orkan"
 title = "Orkan"
-description = "Der Wind bläst ohne Pause und dreht immer wieder. Stemm dich dagegen, sonst weht er dich vom Dach."
+description = "Der Wind bläst ohne Pause und dreht immer wieder. Stemm dich dagegen, sonst weht er dich aus dem Bett."
 chance = 20
 
 [resource]
 script = ExtResource("1_info")
 id = "kissenschlacht"
 title = "Kissenschlacht"
-description = "Hau die anderen mit Kissen vom Hochhausdach! Jeder Treffer zerzaust mehr und schleudert weiter, und Windböen helfen nach."
+description = "Hau die anderen mit Kissen aus dem Riesenbett! Jeder Treffer zerzaust mehr und schleudert weiter, und Windböen helfen nach."
 controls = "{move} laufen · {primary} zuschlagen · {aim} Kissen werfen · {jump} springen · Maus: Kamera"
 scene_path = "res://minigames/kissenschlacht/kissenschlacht.tscn"
 supports_solo = true

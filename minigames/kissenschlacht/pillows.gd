@@ -24,6 +24,7 @@ var obstacles: Array[AABB] = []
 var roof_half := 10.0
 var roof_y := 0.0
 
+static var _shared_mesh: Mesh
 var _mesh: Mesh
 var _materials: Dictionary = {} # Werfer -> Material
 var _free: Array[MeshInstance3D] = []
@@ -38,17 +39,41 @@ static func position_at(origin: Vector3, vel: Vector3, t: float) -> Vector3:
 func prepare(colors: Dictionary) -> void:
 	if NetworkManager.is_dedicated_server():
 		return
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	sphere.radial_segments = 10
-	sphere.rings = 5
-	_mesh = sphere
+	_mesh = pillow_mesh()
 	for id: int in colors:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = (colors[id] as Color).lerp(Color.WHITE, 0.55)
-		mat.roughness = 0.95
-		_materials[id] = mat
+		_materials[id] = pillow_material(colors[id])
+
+
+## Kissenform mit Halbachsen 1 (Größe über SIZE): Ecken spitz, Seiten eingezogen, Streifen in den Eckenfarben.
+static func pillow_mesh() -> Mesh:
+	if _shared_mesh:
+		return _shared_mesh
+	const N := 8
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side: float in [1.0, -1.0]:
+		for ix in N:
+			for iz in N:
+				var corners: Array[Vector3] = []
+				for step: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+					var u := (ix + step.x) * 2.0 / N - 1.0
+					var v := (iz + step.y) * 2.0 / N - 1.0
+					var high := pow(maxf(0.0, (1.0 - pow(u, 4.0)) * (1.0 - pow(v, 4.0))), 0.6)
+					corners.append(Vector3(u * (0.86 + 0.14 * v * v), high * side, v * (0.86 + 0.14 * u * u)))
+				tool.set_color(Color.WHITE if ix % 2 == 0 else Color(0.78, 0.78, 0.82))
+				for k: int in ([0, 1, 2, 0, 2, 3] if side > 0.0 else [0, 2, 1, 0, 3, 2]):
+					tool.add_vertex(corners[k])
+	tool.generate_normals()
+	_shared_mesh = tool.commit()
+	return _shared_mesh
+
+
+static func pillow_material(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color.lerp(Color.WHITE, 0.5)
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	return mat
 
 
 func add(key: int, thrower: int, origin: Vector3, vel: Vector3) -> void:
