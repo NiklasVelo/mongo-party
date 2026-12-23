@@ -1,7 +1,7 @@
 extends Node
 ## Prüfbilder der Bildschirme zwischen den Spielen, ohne Server und ohne ganze Partie:
 ##   DISPLAY=:99 godot --path . res://tools/ui_schau.tscn -- --bilder ORDNER [--spieler N] [--nur warten,ergebnis,…]
-## Namen: abstimmung, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
+## Namen: abstimmung, finale, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
 ## einstellungen. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
 
 const CmdLine := preload("res://core/cmdline.gd")
@@ -32,6 +32,7 @@ func _ready() -> void:
 		NetworkManager.players[id] = { "name": NAMES[i], "color": i, "ready": i % 3 != 1, "order": id, "cosmetics": {} }
 	_state()
 	await _run_vote()
+	await _run("finale", GameManager.Phase.FINALE, [1.3, 3.0])
 	await _run("warten", GameManager.Phase.PLAYING, [0.4, 1.5, 3.0])
 	await _run("ergebnis", GameManager.Phase.ROUND_RESULTS, [0.5, 0.9, 1.4, 2.6])
 	await _run("zwischenstand", GameManager.Phase.STANDINGS, [0.6, 1.3, 1.95, 3.0])

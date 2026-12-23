@@ -1,6 +1,6 @@
 extends Control
-## Ansage vor der letzten Runde: „FINALE“ schlägt Buchstabe für Buchstabe ein, dann „Doppelte Punkte“
-## und wer vorn liegt. Wie lange sie steht, bestimmt der Server (GameManager.PHASE_DURATIONS).
+## Ansage vor der letzten Runde: „FINALE“ schlägt Buchstabe für Buchstabe ein, dann „Doppelte Punkte“,
+## „Jeder gegen jeden“ (die letzte Runde ist immer solo) und wer vorn liegt. Wie lange sie steht, bestimmt der Server (GameManager.PHASE_DURATIONS).
 
 const TITLE_FONT := preload("res://assets/fonts/title_font.tres")
 const BackShader := preload("res://core/shaders/finale.gdshader")
@@ -21,6 +21,7 @@ var _material := ShaderMaterial.new()
 var _stage := Control.new() # wackelt beim Einschlag
 var _letters: Array[Label] = []
 var _double: Label
+var _solo: Label
 var _leaders: HBoxContainer
 
 
@@ -44,6 +45,10 @@ func _ready() -> void:
 	_double = _label("DOPPELTE PUNKTE", 62, Color.WHITE, true)
 	_double.modulate.a = 0.0
 	_stage.add_child(_double)
+	_solo = _label("Jeder gegen jeden!", 30, GOLD, true)
+	_solo.modulate.a = 0.0
+	_solo.visible = GameManager.can_end_solo()
+	_stage.add_child(_solo)
 	_build_leaders()
 	Sfx.play("mutation", -6.0, 0.0, self, 0.9)
 
@@ -94,10 +99,13 @@ func _land() -> void:
 	_double.position = Vector2((size.x - box.x) / 2.0, size.y * 0.555)
 	_double.pivot_offset = box / 2.0
 	_double.scale = Vector2(2.4, 0.1)
+	_solo.size = _solo.get_combined_minimum_size()
+	_solo.position = Vector2((size.x - _solo.size.x) / 2.0, _double.position.y + box.y)
 	var tween := create_tween().set_parallel()
 	tween.tween_property(_double, "modulate:a", 1.0, 0.15).set_delay(0.25)
 	tween.tween_property(_double, "scale", Vector2.ONE, 0.45).set_delay(0.25) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_solo, "modulate:a", 1.0, 0.25).set_delay(0.6)
 	for i in _leaders.get_child_count():
 		var card: Control = _leaders.get_child(i)
 		card.pivot_offset = card.size / 2.0
