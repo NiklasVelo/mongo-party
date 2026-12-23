@@ -1179,8 +1179,9 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   Clients Brett und Herd zwischen den Paketen weiter (`_predict`) und gleiten zum Stand des Servers, ohne zurückzulaufen.
   Geschnitten, gar und verbrannt sagt nur der Server, so lange wartet der Balken kurz vor dem Ende.
 - **Schlussbild** (`finale.gd`, 4 s): Die Sieger stehen in ihrer Küche beieinander, darunter Punkte und Gerichte. Bei
-  Gleichstand zweier Teams bleibt stattdessen „Feierabend!“ mit beiden Namen stehen (`finish_after`), denn der Baustein nennt nur ein Team.
-  Test: `tools/kueche_kochen_test.tscn`, Bilder: `tools/modus_schau.tscn -- --modus mongo_kueche --lagen hacken,braten,servieren,sieg,gleich`.
+  Gleichstand zweier Teams bleibt die Kamera an der eigenen Küche, dort jubeln alle, und das Bild nennt beide Teams.
+  Test: `tools/kueche_kochen_test.tscn`, Bilder: `tools/modus_schau.tscn -- --modus mongo_kueche --lagen hacken,braten,servieren,sieg,gleich`;
+  Lade-Clip und Menübild kommen aus der Lage `clip` (`--spieler 8 --zuschauen --ohne-anzeigen`).
 - **Pfanne in Ampelfarbe:** Platte und Pfannenrand leuchten orange (brät), grün (gar, runter damit) und rot blinkend
   (brennt gleich an, letzte Hälfte der Anbrennzeit).
 - **Bestellungen** als Kärtchen mit Rand in Ampelfarbe: grün (mehr als die Hälfte der Geduld übrig), gelb (eilt), rot
@@ -2035,6 +2036,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 - **Schlussbild** (`kaiju_schluss.gd` mit `minigames/shared/finale.gd`, 4 s vor der Ergebnistafel): Gewinnt die Armee, fällt das Monster
   dorthin um, wo am wenigsten steht, sonst brüllt es. Die Kamera sucht sich eine Stelle ohne Häuser im Blick. Längste Partie
   200 s + 4 s, `max_duration` bleibt 240 s. Ist das Monster nicht mehr da, zeigt das Bild die Soldaten.
+  Die Armee gewinnt gemeinsam: Dann steht dort „Gemeinsamer Sieg: Die Armee“ (`group_name`), kein Gleichstand.
 - **Sieg:** Ist die Hälfte der Stadt (nach Lebenspunkten) kaputt, gewinnt das Monster; fällt es,
   gewinnt die Armee gemeinsam (alle teilen den ersten Platz, das Monster ist Letzter). Gewinnt das
   Monster, kommt die Armee nach Schaden am Monster dahinter. Zeitlimit 150 s + 5 s je Spieler über

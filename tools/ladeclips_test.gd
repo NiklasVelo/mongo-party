@@ -21,7 +21,7 @@ const MAX_TIP_CHARS := 140
 const MIN_CLIP_WIDTH := 640
 ## Modi mit Startmeldung der Hilfen im Spiel (minigames/shared/game_help.gd): Deren Ziel steht wörtlich
 ## im Kurztext, damit Ladescreen und Startmeldung dasselbe sagen.
-const HELP_GOALS := ["stichfest", "mongo_boerse", "mongo_kueche", "ritterturnier", "mongo_imbiss", "brueckenbauer"]
+const HELP_GOALS := ["stichfest", "mongo_boerse", "mongo_kueche", "ritterturnier", "mongo_imbiss", "brueckenbauer", "kaiju_alarm"]
 
 var _failed := 0
 var _checks := 0

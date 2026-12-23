@@ -533,6 +533,9 @@ _finale.play(make_ranking(_scores), "mit 14 Punkten", 4.0)               # nur S
   `force_finish()` stehen. `if _finale.finish_now(): return` ganz vorn dort beendet ein laufendes Bild mit der richtigen Rangliste.
 - Die Figur des Siegers findet es selbst. Sitzt er in einem Fahrzeug, auf jedem Rechner `_finale.figure_of = func(id): return _karts[id]`
   setzen (Vorderseite −z). `null` heißt: keine Figur, die Kamera bleibt stehen. `move_camera = false` behält eine eigene Kamerafahrt.
+- **Mehrere Erste:** Ein Team steht als „Sieger“ da, mehrere Teams oder Spieler als „Gleichstand“ mit allen Namen (ab vier Spielern ohne Team
+  nur „4 Sieger“). Gewinnt eine Seite immer gemeinsam, ohne dass es Teams gibt (alle gegen einen), nach `make()` auf jedem Rechner
+  `_finale.group_name = "Die Armee"` setzen: Dann steht dort „Gemeinsamer Sieg: Die Armee“.
 - Geht der Sieger mitten im Bild, bleibt die Kamera an seinem Platz; gewertet wird er dann wie immer nicht.
 
 ### Effekte: `fx.gd`

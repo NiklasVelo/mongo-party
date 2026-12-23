@@ -239,6 +239,8 @@ func _test_finale_army() -> void:
 	_check(game._game_over and _rankings.is_empty(), "Ergebnis sofort statt nach dem Schlussbild")
 	_check(not game._hud.get_parent().visible, "Anzeigen im Schlussbild")
 	_check(game._finale._banner.note == "Das Monster ist besiegt", "Text: %s" % game._finale._banner.note)
+	_check(game._finale._banner.big == "Die Armee" and game._finale._banner.small == "Gemeinsamer Sieg",
+			"Titel der Armee: %s / %s" % [game._finale._banner.small, game._finale._banner.big])
 	var hp := game._monster_hp
 	_fire(game, 3)
 	_check(game._monster_hp == hp, "Schüsse zählen im Schlussbild")
@@ -260,6 +262,8 @@ func _test_finale_monster() -> void:
 	await get_tree().physics_frame
 	await _frames(2)
 	_check(game._game_over and game._monster_won and _rankings.is_empty(), "Monster gewinnt nicht")
+	_check(game._finale._banner.big == game.get_player_name(2) and game._finale._banner.small == "Sieger",
+			"Titel des Monsters: %s / %s" % [game._finale._banner.small, game._finale._banner.big])
 	Engine.time_scale = 4.0
 	while game.get_node("Schluss")._time < 2.0:
 		await get_tree().process_frame
@@ -274,6 +278,7 @@ func _test_finale_monster() -> void:
 	game = await _start(4, 2)
 	game.on_player_left(2)
 	_check(game._game_over and game._finale.is_running() and not game.has_node("Schluss"), "Weggang des Monsters")
+	_check(game._finale._banner.big == "Die Armee", "Titel ohne Monster: %s" % game._finale._banner.big)
 	Engine.time_scale = 4.0
 	await _wait_ranking(8.0)
 	Engine.time_scale = 1.0

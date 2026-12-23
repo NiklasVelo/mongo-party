@@ -220,6 +220,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 			own.bot_brain = _bot_brain
 	_show_vehicles()
 	_finale = Finale.make(self)
+	_finale.group_name = "Die Armee" # sie gewinnt immer gemeinsam, das ist kein Gleichstand
 	_help = GameHelp.make(self, "kaiju_alarm")
 	var kit: HudKit.Layer = null
 	if not NetworkManager.is_dedicated_server():

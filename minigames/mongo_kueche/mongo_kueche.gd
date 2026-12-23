@@ -252,8 +252,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_end_game()
-	if not _finale.finish_now(): # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
-		finish_now()
+	_finale.finish_now() # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
 
 
 func record_variant() -> String:
@@ -627,10 +626,6 @@ func _end_game() -> void:
 	var ranking: Array
 	if is_team_mode():
 		ranking = make_team_ranking(fair)
-		if ranking[0].any(func(id: int) -> bool: return get_team_of(id) != get_team_of(ranking[0][0])):
-			# Gleichstand zweier Küchen: finale.gd nennt immer nur ein Team, also bleibt „Feierabend!“ mit beiden stehen
-			finish_after(ranking, FINALE_TIME)
-			return
 	else:
 		var by_player := {}
 		for k in members.size():
@@ -739,14 +734,12 @@ func _on_game_over(fair: Array) -> void:
 				if avatar:
 					avatar.forced_anim = "cheer"
 	if _center_label:
-		var winners: Array[String] = []
-		for k in members.size():
-			if k < fair.size() and fair[k] == best:
-				winners.append(_kitchen_name(k))
 		PartyTheme.make_title(_center_label, 44)
-		_center_label.text = "Feierabend!\n%s %s" % [" & ".join(winners), "gewinnt" if winners.size() == 1 else "gewinnen"]
+		_hand_label.hide() # sonst ragen sie beim Gleichstand unter das Namensband
+		_hint_label.hide()
+		_center_label.text = "Feierabend!" # wer gewonnen hat, sagt finale.gd
 		_message_time = 99.0
-		if winners.size() == 1 or not is_team_mode():
+		if fair.count(best) == 1 or not is_team_mode(): # zwei Teams jubeln jedes in seiner Küche, die Kamera bleibt
 			_line_up(fair)
 
 
