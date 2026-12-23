@@ -89,7 +89,9 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, keine Textur, nichts
    ```
    Achte auf: sitzt es auf dem Kopf, schwebt nichts, dringt nichts durch, erkennt man es von hinten?
 4. Wenn Godot da ist: `godot --headless --path . --script tools/kosmetik_test.gd`, und im Spiel
-   mit `godot --path . -- --no-intro --open-wardrobe --unlock-all` ansehen.
+   mit `godot --path . -- --no-intro --open-wardrobe --unlock-all` ansehen. Wie es neben dem Namen, auf der Karte im
+   Shop und an der ganzen Figur aussieht (ohne `--nur` alle Stücke auf einem Bogen, Abgeschnittenes rot umrandet):
+   `godot --path . res://tools/kosmetik_schau.tscn -- --bilder ORDNER --ansicht gesicht,karte,figur --nur KENNUNG`
 
 ### Die Datei
 
