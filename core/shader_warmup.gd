@@ -12,6 +12,9 @@ extends Node3D
 ## nie erst zur Laufzeit einschalten. Entweder beim Laden setzen und später nur Werte
 ## (Farben, Stärken) ändern, oder die Variante hier ergänzen.
 
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
+const Crowd := preload("res://minigames/shared/crowd.gd")
+
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -70,6 +73,10 @@ func _ready() -> void:
 			rough.cull_mode = cull
 			SurfaceDetail.roughen(rough, 1.0)
 			variants.append(rough)
+	# Baukasten für Landschaften: glatt, mit feiner Struktur und leuchtend (Fenster, Laternen)
+	var poly_rough: StandardMaterial3D = LowPoly.material().duplicate()
+	SurfaceDetail.roughen(poly_rough, 1.0)
+	variants.append_array([LowPoly.material().duplicate(), poly_rough, LowPoly.glow_material().duplicate()])
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3.ONE * 0.001
 	for mat in variants:
@@ -85,6 +92,20 @@ func _ready() -> void:
 	burst.material_override.shader = preload("res://core/shaders/sunburst.gdshader")
 	burst.position = Vector3(0, -5000, 0)
 	add_child(burst)
+	# Shader der gemeinsamen Bausteine (minigames/shared/): Bühne und Lichtring
+	for path: String in ["velvet", "light_cone", "fx_ring"]:
+		var part := MeshInstance3D.new()
+		part.mesh = mesh
+		part.material_override = ShaderMaterial.new()
+		part.material_override.shader = load("res://minigames/shared/%s.gdshader" % path)
+		part.position = Vector3(0, -5000, 0)
+		add_child(part)
+	# Publikum: als echtes MultiMesh, denn Farbe und Zusatzdaten je Person gehören zur Variante
+	var crowd := Crowd.new()
+	crowd.position = Vector3(0, -5000, 0)
+	crowd.add_person(Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3.ZERO), Color.WHITE)
+	add_child(crowd)
+	crowd.process_mode = Node.PROCESS_MODE_DISABLED
 	# Shader der Ansagen (Finale, Abstimmung, Preise): je ein Pixel hinter der Oberfläche
 	var layer := CanvasLayer.new()
 	layer.layer = -100
