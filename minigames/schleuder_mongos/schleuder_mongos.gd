@@ -18,6 +18,9 @@ extends Minigame
 
 const Rules := preload("res://minigames/schleuder_mongos/schleuder_rules.gd")
 const Look := preload("res://minigames/schleuder_mongos/schleuder_look.gd")
+const Hud := preload("res://minigames/schleuder_mongos/schleuder_hud.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -49,6 +52,9 @@ const ZOOM_MAX := 2.6
 const ZOOM_STEP := 1.12
 
 var _look := Look.new()
+var _scenery: Look.Scenery
+var _fx: Fx
+var _trail: Array = [] # letzte Lagen der fliegenden Figur auf der gezeigten Bahn
 var _camera: Camera3D
 var _phase := Phase.WAITING
 var _time_left := Rules.PLAY_TIME
@@ -104,14 +110,11 @@ var _bot_timer := 1.5
 
 # Anzeigen
 var _hud: CanvasLayer
-var _title_label: Label
-var _time_label: Label
-var _status_label: Label
-var _bonus_label: Label
+var _clock: HudKit.Clock
 var _view_label: Label
 var _hint_label: Label
-var _board_label: Label
-var _result_label: Label
+var _board: HudKit.Board
+var _state: Hud
 var _feed: VBoxContainer
 
 
@@ -129,7 +132,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_fort = Rules.build_level(_map, _levels[0])
 	var visual := not NetworkManager.is_dedicated_server()
 	if visual:
-		_look.build($World, p_players.size(), _map)
+		_scenery = _look.build($World, p_players.size(), _map)
+		_fx = Fx.of(self)
 		Look.apply_mood($WorldEnvironment.environment, $Sun, _map)
 	if is_server():
 		_phys = Node3D.new()
@@ -143,7 +147,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_trophies[id] = 0
 		_shots[id] = Rules.SHOTS
 		_flying[id] = false
-		var parts := _look.build_lane($World, _display_z(id), NetworkManager.get_player_color(id)) if visual \
+		var parts := _look.build_lane($World, _display_z(id), NetworkManager.get_player_color(id), _map) if visual \
 				else [_empty_lane(Rules.lane_z(i))]
 		_lanes[id] = parts
 		_build_fort_for(id)
@@ -243,6 +247,7 @@ func _process(delta: float) -> void:
 	_update_pull()
 	_place_pieces(delta)
 	_place_figures(delta)
+	_update_trail()
 	_place_camera(false)
 	_update_hud()
 
@@ -716,6 +721,7 @@ func _on_knocked(id: int, hit: PackedInt32Array, score: int, shots: int, bonus: 
 					var shown: Vector3 = _shown[id][i]
 					_look.explode(_lanes[id][0], Vector3(shown.x, shown.y, 0.0))
 				_hide_target(id, i)
+	_show_hits(id, hit)
 	var gained: int = score - _score[id]
 	_score[id] = score
 	_shots[id] = shots
@@ -763,7 +769,8 @@ func _on_over(ids: Array, scores: Array) -> void:
 		parts.append("%s=%d" % [get_player_name(id), _score[id]])
 	NetworkManager.log_info("Schleuder-Ende: %s" % ", ".join(parts))
 	NetworkManager.log_info("Schleuder-Lage: %d" % layout_checksum())
-	_show_results()
+	if _scenery:
+		_scenery.cheer()
 
 
 ## Prüfsumme über die Lage aller Teile, wie sie der Server zuletzt vollständig geschickt hat
@@ -964,41 +971,105 @@ func _empty_lane(z: float) -> Node3D:
 # --- HUD ---------------------------------------------------------------------------
 
 func _build_hud() -> void:
-	_title_label = _label(30, Color(1.0, 0.85, 0.4))
-	_place(_title_label, 0.5, 0.0, -400, 12, 400, 52)
-	_time_label = _label(56, Color.WHITE)
-	_place(_time_label, 0.5, 0.0, -120, 50, 120, 124)
-	_status_label = _label(24, Color.WHITE)
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_place(_status_label, 0.0, 0.0, 20, 40, 460, 110)
-	_bonus_label = _label(18, Color(1.0, 0.85, 0.4))
-	_bonus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_place(_bonus_label, 0.0, 0.0, 20, 108, 460, 134)
-	_board_label = _label(18, Color.WHITE)
-	_board_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_board_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_board_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_board_label.clip_text = true
-	_place(_board_label, 1.0, 0.0, -380, 14, -20, 330)
+	var kit := HudKit.make(self)
+	_state = Hud.new()
+	kit.add(_state, HudKit.TOP_LEFT)
+	_clock = HudKit.Clock.new("Level 1 von %d" % _levels.size())
+	kit.add(_clock, HudKit.TOP)
+	_board = HudKit.Board.new()
+	_board.title = "Punkte"
+	_board.width = 230.0
+	_board.max_height = 310.0 # auch mit zwölf Zeilen über den Bauwerken
+	kit.add(_board, HudKit.TOP_RIGHT)
 	_view_label = _label(26, Color.WHITE)
-	_place(_view_label, 0.5, 1.0, -560, -112, 560, -76)
-	_hint_label = _label(19, Color(0.92, 0.92, 0.92))
+	PartyTheme.make_title(_view_label, 24, Color.WHITE)
+	_view_label.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.88), PartyTheme.VIOLET, 2, 12, 18.0, 4.0))
+	_view_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_place(_view_label, 0.5, 1.0, 0, -104, 0, -62)
+	_hint_label = _label(16, PartyTheme.SOFT)
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_place(_hint_label, 0.5, 1.0, -620, -72, 620, -14)
-	_result_label = _label(19, Color.WHITE)
-	var backing := StyleBoxFlat.new()
-	backing.bg_color = Color(0.05, 0.06, 0.08, 0.7)
-	backing.set_corner_radius_all(10)
-	backing.set_content_margin_all(14)
-	_result_label.add_theme_stylebox_override("normal", backing)
-	_result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_result_label.visible = false
-	# Oben rechts statt der Punkteliste, damit der Überblick über die Bahnen frei bleibt
-	_place(_result_label, 1.0, 0.0, -20, 14, -20, 14)
-	_result_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_place(_hint_label, 0.5, 1.0, -620, -58, 620, -8)
 	_feed = VBoxContainer.new()
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_feed, 0.0, 0.0, 20, 140, 460, 380)
+	_place(_feed, 0.0, 0.0, 26, 168, 460, 400)
+
+
+func _update_hud() -> void:
+	if _state == null:
+		return
+	var me := local_id()
+	var playing := is_participant() and _shots.has(me) and not _gone.has(me)
+	var over := _phase == Phase.OVER
+	var total := Rules.count_targets(_fort)
+	_state.visible = playing and not over
+	if _state.visible:
+		_state.show_state(["%s: %s" % [Rules.MAP_NAMES[_map], _level_name(_stage)], _score[me], _shots[me], Rules.SHOTS,
+				total - _targets_left(me), total, Rules.bonus_per_shot(_fort)])
+	_clock.visible = not over
+	_clock.set_time(_time_left)
+	_clock.set_caption("Gleich: Level %d" % (_stage + 1) if _pause_left > 0.0 else "Level %d von %d" % [_stage + 1, _levels.size()])
+	var extra := {}
+	for id in players:
+		extra[id] = { "gone": _gone.has(id) }
+		if over: # Auswertung: Punkte und Pokale der ganzen Runde
+			extra[id]["value"] = "%d  (%d/%d)" % [_score[id], _trophies[id] + total - _targets_left(id), _trophy_total + total]
+	_board.title = "Punkte (Pokale)" if over else "Punkte"
+	_board.show_scores(self, _score, true, extra)
+	var owner: int = players[clampi(_view, 0, players.size() - 1)]
+	if _view < 0:
+		_view_label.text = "Alle Bahnen"
+	else:
+		_view_label.text = "Deine Bahn" if owner == me else "Bahn von %s" % get_player_name(owner)
+	if over:
+		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom")
+	elif playing and _view >= 0 and owner == me and _can_shoot(me):
+		_hint_label.text = Keybinds.fill("{primary} gedrückt halten und nach hinten ziehen, loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen · {move_left} / {move_right}: Kamera · Mausrad: Zoom")
+	else:
+		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom")
+
+
+## Flugspur der gezeigten Bahn, auf den anderen aus.
+func _update_trail() -> void:
+	var shown: int = players[_view] if _view >= 0 and _view < players.size() else -1
+	if shown < 0 or not _flying[shown]:
+		_trail.clear()
+	else:
+		var ball: Vector3 = _ball_shown[shown]
+		var at := Vector2(ball.x, ball.y)
+		if not _trail.is_empty() and at.distance_to(_trail[-1]) > 6.0: # andere Bahn oder neuer Schuss
+			_trail.clear()
+		if _trail.is_empty() or at.distance_to(_trail[-1]) > 0.55:
+			_trail.append(at)
+		if _trail.size() > Look.TRAIL + 2:
+			_trail.pop_front()
+	for id: int in _lanes:
+		_look.show_trail(_lanes[id], _trail if id == shown else [])
+
+
+## Splitter an den umgeworfenen Teilen, Konfetti und Jubel bei Pokalen (nur auf der gezeigten Bahn).
+func _show_hits(id: int, hit: PackedInt32Array) -> void:
+	if _fx == null or not _shows(id):
+		return
+	var bursts := 0
+	for i in hit:
+		if i < 0 or i >= _fort.size() or bursts >= 5:
+			continue
+		bursts += 1
+		var shown: Vector3 = _shown[id][i]
+		var at: Vector3 = _lanes[id][0].position + Vector3(shown.x, shown.y, 0.5)
+		match _fort[i]["mat"]:
+			Rules.Mat.TARGET:
+				_fx.confetti(at, [Color(1.0, 0.8, 0.25), Color.WHITE, NetworkManager.get_player_color(id)])
+				_scenery.cheer()
+			Rules.Mat.TNT:
+				_fx.splinters(at, Color(1.0, 0.5, 0.15), 18, 1.6)
+				_fx.dust(at, 2.0, Color(0.4, 0.37, 0.37))
+			Rules.Mat.ICE:
+				_fx.splinters(at, Color(0.7, 0.92, 1.0), 10, 0.7)
+			Rules.Mat.STONE:
+				_fx.dust(at, 0.8, Color(0.72, 0.72, 0.76))
+			_:
+				_fx.splinters(at, Color(0.72, 0.5, 0.28), 10, 0.7)
 
 
 func _label(size: int, color: Color) -> Label:
@@ -1025,60 +1096,8 @@ func _place(node: Control, ax: float, ay: float, left: float, top: float, right:
 	_hud.add_child(node)
 
 
-func _update_hud() -> void:
-	if _status_label == null:
-		return
-	var me := local_id()
-	var playing := is_participant() and _shots.has(me) and not _gone.has(me)
-	if _phase == Phase.OVER:
-		_title_label.text = ""
-	elif _pause_left > 0.0:
-		_title_label.text = "Nächstes Level: %s" % _level_name(_stage)
-	else:
-		_title_label.text = "%s · Level %d/%d: %s" % [Rules.MAP_NAMES[_map], _stage + 1, _levels.size(), _level_name(_stage)]
-	_time_label.text = str(ceili(_time_left)) if _phase != Phase.OVER else ""
-	if playing:
-		_status_label.text = "Punkte: %d\nSchüsse: %s" % [_score[me], "●".repeat(_shots[me]) + "○".repeat(Rules.SHOTS - _shots[me])]
-		_bonus_label.text = "Alle Pokale: +%d je übrigem Schuss" % Rules.bonus_per_shot(_fort)
-	else:
-		_status_label.text = ""
-		_bonus_label.text = ""
-	var order := players.filter(func(id: int) -> bool: return not _gone.has(id))
-	order.sort_custom(func(a: int, b: int) -> bool: return _score[a] > _score[b])
-	var lines: Array[String] = []
-	for id: int in order:
-		lines.append("%s  %d" % [get_player_name(id), _score[id]])
-	_board_label.text = "\n".join(lines)
-	_board_label.visible = _phase != Phase.OVER
-	if _view < 0:
-		_view_label.text = "Alle Bahnen"
-	else:
-		var owner: int = players[mini(_view, players.size() - 1)]
-		_view_label.text = "Deine Bahn" if owner == me else "Bahn von %s" % get_player_name(owner)
-	if _phase == Phase.OVER:
-		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom")
-	elif playing and _view >= 0 and players[mini(_view, players.size() - 1)] == me and _can_shoot(me):
-		_hint_label.text = Keybinds.fill("{primary} gedrückt halten und nach hinten ziehen, loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen · {move_left} / {move_right}: Kamera · Mausrad: Zoom")
-	else:
-		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom")
-
-
 func _level_name(stage: int) -> String:
 	return Rules.LEVEL_NAMES[_map][_levels[stage]]
-
-
-func _show_results() -> void:
-	if _result_label == null:
-		return
-	var order := players.filter(func(id: int) -> bool: return not _gone.has(id))
-	order.sort_custom(func(a: int, b: int) -> bool: return _score[a] > _score[b])
-	var lines: Array[String] = []
-	for id: int in order:
-		var now := Rules.count_targets(_fort)
-		var got: int = _trophies[id] + now - _targets_left(id)
-		lines.append("%s: %d Punkte (%d von %d Pokalen)" % [get_player_name(id), _score[id], got, _trophy_total + now])
-	_result_label.text = "\n".join(lines)
-	_result_label.visible = true
 
 
 func _add_feed(text: String, color: Color) -> void:

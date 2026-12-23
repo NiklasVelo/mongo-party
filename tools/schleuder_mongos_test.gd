@@ -140,7 +140,7 @@ func _check_overview(game: Game) -> void:
 			if game._camera.is_position_behind(point) or not Rect2(Vector2.ZERO, size).has_point(screen):
 				outside.append([id, point])
 	_check(outside.is_empty(), "Überblick (%d Bahnen): alles im Bild, außerhalb: %s" % [game.players.size(), outside])
-	_check(not game._board_label.visible and game._result_label.visible, "Ergebnis statt Punkteliste")
+	_check(game._board.title == "Punkte (Pokale)", "Ergebnis statt Punkteliste")
 
 
 # --- Regeln --------------------------------------------------------------------------
@@ -417,7 +417,7 @@ func _test_full_game() -> void:
 			await _wait_landed(game)
 		_check([1, 2, 3].all(func(id: int) -> bool: return game._shots[id] == 0), "Karte %d: alle Schüsse verbraucht" % (stage + 1))
 	await _run_to_over(game, func() -> void: pass)
-	_check(game._phase == Game.Phase.OVER and game._result_label.visible, "Auswertung zu sehen")
+	_check(game._phase == Game.Phase.OVER and game._board.visible, "Auswertung zu sehen")
 	_check_overview(game)
 	_check(_finished_count == 0, "zu früh beendet")
 	game._end_timer = 0.0
@@ -507,7 +507,7 @@ func _test_twelve() -> void:
 	game._view = 5
 	game._place_camera(true)
 	_check(game._lanes[6][0].visible and game._lanes[7][0].visible and not game._lanes[5][0].visible, "Bahnen davor ausblenden")
-	_check(game._board_label.text.count("\n") == 11, "Punkteliste mit 12 Zeilen")
+	_check(game._board.line_count() == 12, "Punkteliste mit 12 Zeilen")
 	# Ganz herausgezoomt auf der eigenen Bahn: Schleuder und Bauwerk im Bild, alle Bahnen zu sehen
 	game._view = 0
 	game._zoom = Game.ZOOM_MAX

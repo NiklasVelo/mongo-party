@@ -1326,12 +1326,12 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   Feldern mit Pfeilern und Brettern, Pokal oder TNT in einzelnen Feldern), `_wall` (Mauer im Verband),
   `_merlons` (Zinnen), `_beams`, `_thin_floor`, `_gable`. TNT steht auf Burg, Brücke, Hüttendorf, Eiswall,
   Eistor, Pyramide, Tempel und Kistenberg:
-  - **Wiese** (Holz, etwas Stein; Bäume, grüne Hügel): Burg, Brücke, Hochstand, Hüttendorf, Fachwerkhaus.
-  - **Gletscher** (leichtes Eis auf Steinfüßen; Schnee, Tannen, Felsen, mehr Nebel): Eistürme, Eiswall,
+  - **Wiese** (Holz, etwas Stein): Burg, Brücke, Hochstand, Hüttendorf, Fachwerkhaus.
+  - **Gletscher** (leichtes Eis auf Steinfüßen): Eistürme, Eiswall,
     Eistor, Eistreppe, Eisschollen.
-  - **Wüste** (schwerer Stein, Holzaufbauten; Sand, Kakteen, Felsbrocken, warmes Licht): Pyramide (mit
+  - **Wüste** (schwerer Stein, Holzaufbauten): Pyramide (mit
     Sprengkammer, die TNT an der Flanke mitzündet), Tempel, Obelisk, Wehrturm, Kistenberg.
-- **TNT** (rote Kiste mit Banderolen und Zündschnur, 30 Punkte): Der Server zündet sie, wenn die Summe der
+- **TNT** (rote Kiste mit Flammenzeichen und Zündschnur, 30 Punkte): Der Server zündet sie, wenn die Summe der
   Kontaktimpulse in einem Physikschritt `TNT_IMPULSE` (1,6) erreicht (Treffer der Figur, ein Teil fällt
   darauf; ruhende Last bleibt darunter), wenn sie schneller als 4 m/s fliegt oder umgeworfen wird
   (`_server_check_tnt`). Dann verschwindet sie, und alles in 3,5 m wird nach außen und etwas nach oben
@@ -1344,7 +1344,13 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
   2 bis 8 von 8 Bahnen, meist 3 bis 7 (schwankt von Lauf zu Lauf um etwa 2). Messen:
   `godot --headless --path . res://tools/schleuder_schwierigkeit.tscn [-- --map wiese --level 2]`
   (zeigt auch, welche Pokale stehen bleiben und wie oft TNT zündet).
-- **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Holzschleuder und Fähnchen in
+- **Kulisse** (`schleuder_kulisse.gd`, nur Bild, erbt Bausteine vom Seifenkistenrennen): Flusstal mit Dorf,
+  Viadukt und fahrendem Dampfzug (Wiese), Eisbucht mit Gletscherwand und Forschungsschiff (Gletscher),
+  Schlucht mit Felsbogen, Oase, Säulenruine und Karawane (Wüste). Hinter den Bauwerken (x 11 bis 29) bleibt
+  es niedrig. Eine Tribüne jubelt bei Pokalen auf der gezeigten Bahn, im Flug zieht die Figur eine Spur hinter
+  sich her. Bauteile (`Look._piece_mesh`) haben Rahmen, Maserung und Glanz, ihr Umriss bleibt genau so groß wie
+  der Körper auf dem Server. Anzeigen: `schleuder_hud.gd` und `shared/hud_kit.gd`.
+- **Bahnen:** Jeder Spieler hat eine eigene Bahn (Abstand 9 m in z) mit Astgabel, Fahne und Feldrand in
   Spielerfarbe; alle Bahnen bekommen dasselbe Bauwerk (fair). Die Kamera schaut seitlich auf die eigene
   Bahn (Bahnen davor werden ausgeblendet), folgt der fliegenden Figur und wechselt mit Q/E
   (`spectate_prev`/`spectate_next`) zu den anderen. Mit A/D (`move_left`/`move_right`) schiebt man sie
@@ -1370,7 +1376,7 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
 - **Stabilität:** Figur 5 (Bauteile wiegen um 1–1,5), Reibung 1,0. Alle 15 Level stehen von selbst (Test).
 - **Auswertung mit Überblick:** Am Ende schaut die Kamera schräg von vorn oben auf alle Bahnen
   nebeneinander (Abstand je nach Bahnzahl, damit Schleuder und Bauwerk jeder Bahn im Bild sind), die
-  Ergebnisliste mit Punkten und Pokalen steht oben rechts statt der Punkteliste. Q/E schalten wie im
+  Punktetafel oben rechts zeigt dann auch die Pokale der ganzen Runde. Q/E schalten wie im
   Brückenbauer zwischen den einzelnen Bahnen und dem Überblick um.
 - **Mutation „Mondschwerkraft“ (20 %):** Schwerkraft × 0,4 für Figuren und Bauteile (die Zielhilfe
   rechnet mit).
