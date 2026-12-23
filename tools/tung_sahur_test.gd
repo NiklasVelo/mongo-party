@@ -89,6 +89,7 @@ func _start(count: int, hunter: int, grace_over := true, crates := 0) -> Tung:
 	game.info = MinigameRegistry.get_info("tung_sahur")
 	game.forced_hunter = hunter
 	game.forced_crates = crates # meist keine Kisten: parkende Spieler sollen nichts aufheben
+	game.trains = false # der Zug: tools/tung_sahur_zug_test.gd
 	NetworkManager._last_requests.clear() # Sperrzeiten gegen schnelle Wiederholung
 	add_child(game)
 	game.finished.connect(func(ranking: Array) -> void: _ranking = ranking)

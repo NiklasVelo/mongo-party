@@ -97,8 +97,11 @@ func _build_tracks() -> void:
 			sleeper.position = Vector3(x, GROUND_Y + 0.17, z)
 			_world.add_child(sleeper)
 			x += 1.1
-		# Prellböcke an den Enden
+		# Prellböcke an den Enden; das freie Gleis führt in einen Tunnel, dort fährt der Zug durch (tung_zug.gd)
 		for end in [-1.0, 1.0]:
+			if side > 0.0:
+				_mesh(Vector3(end * (WALL_X - 0.33), GROUND_Y + 2.3, z), Vector3(0.08, 4.6, 3.6), _flat_material(Color(0.03, 0.03, 0.04)))
+				continue
 			_box(Vector3(end * (WALL_X - 1.5), GROUND_Y + 0.5, z), Vector3(0.8, 1.0, 2.4),
 					SurfaceMaterial.make(Color(0.75, 0.2, 0.15), SurfaceMaterial.Kind.PLASTER))
 

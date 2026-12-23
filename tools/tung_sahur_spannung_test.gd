@@ -70,6 +70,7 @@ func _start(count: int, hunter: int) -> Tung:
 	game.info = MinigameRegistry.get_info("tung_sahur")
 	game.forced_hunter = hunter
 	game.forced_crates = 0
+	game.trains = false # der Zug: tools/tung_sahur_zug_test.gd
 	NetworkManager._last_requests.clear()
 	add_child(game)
 	game.finished.connect(func(ranking: Array) -> void: _rankings.append(ranking))
