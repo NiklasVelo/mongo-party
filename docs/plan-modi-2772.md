@@ -1,6 +1,8 @@
 # Plan: alle übrigen Modi auf das Niveau von Joshs Umbauten bringen (Task 2772, Schritt 1)
 
-Stand: 22.12.2026, Basis `dev` = `979bdeae38cee4dcbe765133cc93da1c97ec8abc`. Reine Bestandsaufnahme, am Spiel wurde nichts geändert.
+**Aktueller Stand: siehe „Abgleich mit Joshs Stand (23.12.2026)“ direkt hierunter.** Der Rest ist die Bestandsaufnahme vom 22.12.
+
+Bestandsaufnahme: 22.12.2026, Basis `dev` = `979bdeae38cee4dcbe765133cc93da1c97ec8abc`. Reine Bestandsaufnahme, am Spiel wurde nichts geändert.
 
 Grundlage: Code und Doku von 42 Modi einzeln gelesen, dazu die 48 Menübilder und Joshs Diffs. **Nicht gespielt, keine Tests gestartet.**
 Fehler sind am Code belegt, nicht im Lauf nachgestellt; Unsicheres heißt „Verdacht“. Zeiten sind Schätzungen für KI-Arbeit samt
@@ -11,7 +13,225 @@ Inhalt: 1. Schon erneuert · 2. Maßstab und Bauanleitung · 3. Rangliste · 4. 
 
 ---
 
+## Abgleich mit Joshs Stand (23.12.2026, 05:20 Uhr) – dieser Abschnitt gilt
+
+Geprüfter `dev`-Stand: `3414dc7e5beb6bfef9a1cb489f29ef174120ad20` im Original `devjosh8/mongo-party` (enthält `52ecdfb04fe88c59e2f0ad8b6a2af01d09c0f74a`).
+Verglichen mit der Basis dieses Plans (`979bdeae3`) durch Lesen der Diffs. Nichts gespielt, keine Tests, keine neuen Bilder.
+Alles unterhalb dieses Abschnitts ist der Stand vom 22.12.; was überholt ist, trägt dort einen Vermerk. Bei Widerspruch gilt dieser Abschnitt.
+
+**Kurz:**
+- Josh hat in gut vier Stunden (01:01 bis 05:11) **23 der 42 Modi** erneuert. Nicht auf der bisherigen Liste standen **Ritterturnier** und **Bodenlava** (05:11, während dieses Abgleichs).
+- In allen 23 hat er nur Kulisse, Effekte und Anzeigen gebaut. Keine Rundenzeit, Punktzahl, Regel und kein Netzbefehl ist geändert.
+- **18 Modi** hat er seit der Bestandsaufnahme nicht angefasst. Einer (Scharfschützen) ist durch uns fertig.
+- Im gleichen Takt (rund 11 min je Modus) wäre er mit den 18 in etwa dreieinhalb Stunden durch. Das ist hochgerechnet, nicht angekündigt.
+- Folge: **Wir bauen Regeln, Spielgefühl und Rückmeldung, keine Kulissen mehr.** Das übersteht einen Umbau von Josh: Im U-Boot liegen Druck und Ventil heute auf seinem neuen Boot (`e4a674b54`).
+
+### A. Jeder Modus: was Josh geändert hat, was bei uns bleibt
+
+„Schluss“ = Der Server ruft beim Spielende sofort `finish()`, die Ergebnistafel verdeckt Siegertext, Jubel und Joshs neue Siegereffekte. Kommt in Paket N1.
+Die Zahlen sind neue/entfernte Zeilen im Modusordner.
+
+**Von Josh groß erneuert (23)**
+
+| Modus | Joshs Commit | Was sich geändert hat | Unsere Folge | Was genau bleibt |
+|---|---|---|---|---|
+| Plattform-Fallen | `a0d89d55c`, `e94656fd5` (+334/−15) | Himmelsuhrwerk, Platten glühen beim Wackeln | schrumpft | Schluss |
+| Woolblock | `a0d89d55c` (+304/−8) | Nähzimmer, gestrickte Blöcke | entfällt | Fehler sind mit #2817 behoben. Idee: Schubsen in der Endphase |
+| Heiße Kartoffel | `a8f76b917` (+550/−105) | Erntefest, Glutring, Glutrand | schrumpft | Schluss |
+| Jump and Run | `9a4f71405` (+598/−82) | Drei volle Kulissen, Uhr, Rangliste | entfällt | Idee: nach dem eigenen Ziel zuschauen können |
+| Wissensabfrage | `ae4dfd5fc` (+333/−83) | Fernsehstudio; Leuchten-Fehler miterledigt | schrumpft | Schluss |
+| Sumo-Ring | `1b1732f1d` (+385/−71) | Polarnacht, Pinguine, neue Anzeigen | schrumpft | Schluss. Idee: Aufladen und Kontern |
+| Fast Typers | `63845e59a` (+371/−37) | Schreibtisch, leuchtende Tasten | entfällt | – |
+| Kritzel-Raten | `773a6c3f3` (+279/−46) | Atelier, Staffelei, Wortkacheln | schrumpft | Zeichnen dauert noch 80 s, angekündigt sind 60 s; zwei kleine Fehler; Schluss. Idee: Wortwahl und Rückgängig |
+| Spelling Bee | `a6c906994`, `01825636f` (+300/−37) | Bühne im Bienenstock | entfällt | Idee: zu früh getippte Buchstaben merken |
+| Malerei-Arena | `2a8d9d25d` (+351/−102) | Farbenfabrik, nasser Boden | schrumpft | Schluss; Fehler sind mit #2817 behoben. Idee: Rolle und Fass (liegen fertig auf `aris/2807-malerei-woolblock`, `ac11f952b`) |
+| Kissenschlacht | `616cd26db` (+476/−230) | Riesenbett, neue Anzeigen | schrumpft | Schluss |
+| Mongo-Börse | `86fe0d0c0` (+248/−58) | Handelssaal, Münzstapel, Kursgraph | schrumpft | Schluss; Graph verliert Punkte; Erklärkarte verdeckt den Handel |
+| Stichfest | `8e233967b` (+773/−147) | Schiff, Tisch, Karten, Punktetafel | schrumpft | nur Schluss. Keine Regeländerung, kein Pulverfass |
+| Schwerkraft-Billard | `a6415ccfc` (+637/−139) | Schwerkraft-Netz, Sonne, Spuren | schrumpft | Rettungsschuss löscht den Punkt des Angreifers |
+| Pointen-Battle | `f5e300b8a` (+433/−153) | Comedy-Keller, Sprechblasen, Lachmeter | schrumpft | Getippter Text ohne Enter geht verloren; Runde 2 lost Gegangene ein; Schluss |
+| Mongo Date | `bc9695dcc` (+509/−146) | Dachterrasse, Textfeld, Herzen | entfällt | Schluss dauert schon 6 s. Idee: Blick zum Nachbartisch |
+| Mongo-Panzer | `6314623ea` (+493/−153) | Sandkasten, Kettenspuren, Anzeigen | schrumpft | Schluss. Idee: enger werdendes Feld |
+| Lasertag | `418205298` (+484/−70) | Schwarzlichthalle, Trefferkreuz | schrumpft | Schluss. Idee: Energiekern in der Mitte |
+| Leck im U-Boot | `1c97b33d1` (+670/−62) | Genietete Räume, Bootsschnitt | entfällt | Unser Druck und Ventil samt Schlussbild sind schon drin (`e4a674b54`) |
+| Ritterturnier | `417193f54`, `bd6887489` (+640/−161) | Burgfest, Publikum, Zielleiste | schrumpft | Entscheidender Treffer und Freilos nie zu lesen; Schluss |
+| Showdown | `bd6887489` (+613/−147) | Westernstadt, Revolver, Glocke bei „ZIEH!“ | schrumpft | Freilos nie zu lesen; Schluss |
+| Chaos-Minigolf | `e76ed754f` (+673/−116) | Minigolfpark, Anzeigen | entfällt | Schluss dauert schon 4 s |
+| Bodenlava | `3414dc7e5`, 05:11 Uhr (+536/−102) | Drei Höhenstufen, Höhenmesser | schrumpft | Schluss. Idee: jede Runde ein anderer Turm (Saat steht fest auf 9172) |
+
+**Von Josh seit der Bestandsaufnahme nicht angefasst (18).** Geändert wurde dort höchstens durch unsere Fehlerrunde (`c12a09889`).
+
+| Modus | Unsere Folge | Was bleibt oder schrumpft | Paket |
+|---|---|---|---|
+| Kaiju-Alarm | bleibt | Angriffe ankündigen, Trefferzeichen, eigener Schaden, Finale. Neue Stadt erst später | N2, später 13 |
+| Mongo Fighters | bleibt | Wucht, Spezial-Anzeige, Bank mit Tipp. Sechs Bühnen zurückgestellt | N3 |
+| Mongo-Küche | bleibt | Kochen hör- und sichtbar, glatte Balken, Gegner im Blick. Teller bleiben | N4 |
+| Tung Tung Tung Sahur | bleibt | Zug fährt durch, Herzschlag, Schlag nicht durch Wände. Zweite Karte zurückgestellt | N5 |
+| Schleuder-Mongos | bleibt | Wucht, Klang, Teamstand | 23, ohne Billard |
+| Piratenschiffe | bleibt | Kompass, Schiffsanzeige, Schubser-Ruck; Seegebiete zurückgestellt | 24 |
+| Rocket Mongos | schrumpft | Paraden, Vorlagen, Ball-Pfeil, Landering. Stadion zurückgestellt | 18 |
+| Liga der Mongos (aus) | bleibt | Eigenes Team, Fähigkeiten unterscheidbar | 22 |
+| Mongo Royale (aus) | bleibt | Tempo nach Spielerzahl, Zonenansage. Seltenheiten bleiben | 21 |
+| Klavier-Hero | bleibt | Trefferfunken. Timing der Stücke bleibt | 30, ohne Börse |
+| Sniper vs Runner | bleibt | Wegweiser; bei 5 Spielern in Durchgang 3 zwei Sniper | 28 |
+| U-Boot im Dunkeln | bleibt | Sonarschirm; Zuschauer landen auf Booten Gegangener | 28 |
+| Mongo-Imbiss | bleibt | Tasten zusätzlich zur Maus, Kassensturz | 28 |
+| Kartrennen | schrumpft, ans Ende | Startampel, Zuschauen im Ziel, driftende Bots. Kulisse überlassen wir Josh | 5 |
+| Verstecken | schrumpft, ans Ende | Auflösung am Ende, Vorwarnung vor dem Auto-Pfiff, Bots nur in passende Objekte | 10 |
+| Seifenkistenrennen | schrumpft, ans Ende | Rempler, sichtbares Ducken; „Strohballen“ steht auch auf Schnee- und Wüstenstrecken | 17 |
+| Flieger | wartet auf Joshs Ja | unverändert | 26 |
+| Flugzeuge abschießen | wartet auf Joshs Ja | unverändert | 27 |
+
+**Durch uns fertig:** Scharfschützen (`6d5365fd8`, drei Karten). Außerhalb der 42: Mongo Taktik (#2768).
+
+### B. Neue Reihenfolge
+
+| Platz | Paket | Warum hier | Aufwand |
+|---|---|---|---|
+| 1 | **N1** Siegerbild und Restfehler in Joshs Modi | Wirkt in 15 Modi auf einmal und macht seine Siegereffekte erst sichtbar | M |
+| 2 | **N2** Kaiju-Alarm: Angriffe und Rückmeldung | Höchster Nutzen (5) unter den unberührten Modi | M |
+| 3 | **N3** Mongo Fighters: Wucht | Viel Wirkung, wenig Risiko | S bis M |
+| 4 | **N4** Mongo-Küche: Kochgefühl | Wie N3 | S bis M |
+| 5 | **N5** Tung Tung Tung Sahur: Zug und Spannung | Braucht ein Ja zu Frage 2 | M |
+| 6 | Schleuder-Mongos | Nur Wucht und Anzeige | S bis M |
+| 7 | Piratenschiffe | Kompass zuerst | S bis M |
+| 8 | Rocket Mongos ohne Stadion | Paraden, Ball-Anzeige | M |
+| 9 | Kleine Runde: Sniper vs Runner, U-Boot im Dunkeln, Mongo-Imbiss | Kleine Fehler | M |
+| 10 | Klavier-Hero, dann Liga, Royale | Klavier nur Optik; die anderen beiden sind ab Werk aus | je M |
+| 11 | Kaiju-Alarm Teil 2 (Stadt) | Nur, wenn Josh sie nicht baut | M bis L |
+| Ende | Kartrennen, Verstecken, Seifenkistenrennen | Joshs eigene Modi; vermutlich seine nächsten | je S bis M |
+| wartet | Flieger, Flugzeuge abschießen | Nur mit Joshs Ja | je L |
+
+Dass Kartrennen, Verstecken und Seifenkiste als Nächstes bei ihm drankommen, ist eine **Vermutung**: Er hat sie angelegt, und seine übrigen eigenen Modi
+hat er bis auf Flieger und Flugzeuge abschießen schon erneuert. Er nimmt sich aber auch unsere vor (Börse, Stichfest, Panzer, Date).
+
+Aufwand: S unter 1 h, M 1 bis 2 h, L mehr. Das sind Schätzungen für unsere Aufträge auf diesem Server. Den größten Teil machen Testläufe,
+Prüfbilder und Warten auf freien Speicher aus; #2809 brauchte rund 3 h, weil mittendrin Joshs neues Boot kam.
+
+**N1 bis N5 teilen sich keine Spieldateien** und dürfen gleichzeitig laufen, wegen des Speichers höchstens drei. Gemeinsam sind nur `docs/minigames.md`
+und `assets/ladeclips/tipps.json`: jeder nur seinen Abschnitt und seine Zeile.
+
+### C. Regeln für alle Pakete ab jetzt
+
+Es gilt der Standardteil aus Abschnitt 6 mit diesen Änderungen:
+1. **Keine neue Kulisse, kein neuer Anstrich der Anzeigen.** Nur Regeln, Rückmeldung, Ton und Anzeigen, die etwas Neues zeigen. Neue Teile in eigene Dateien.
+2. Vor dem Start und alle 15 min `git fetch origin && git log --oneline HEAD..origin/dev -- minigames/ID`. Kommt Josh dazwischen, seine Fassung nehmen und
+   nur unsere Regel oder Rückmeldung darauf setzen, wie bei #2809.
+3. Bausteine aus `minigames/shared/` benutzen (`docs/framework.md`, „Gemeinsame Bausteine“), dort nichts ändern.
+4. Nur der Standardlauf `tools/tests.sh` und der eigene Netzlauf, kein `--lang` (Niklas, 23.12.). Prüfbilder mit `tools/modus_schau.tscn`.
+5. Wer `GameHelp` neu einbaut, ändert die Liste `HELP_GOALS` in `tools/ladeclips_test.gd` **nicht**, sondern nennt es im Bericht. Sonst stoßen N2, N3 und N5 dort zusammen.
+
+### D. Die nächsten fünf Pakete
+
+#### N1: Siegerbild und Restfehler in Joshs erneuerten Modi (M)
+
+**Ziel:** Seine Optik bleibt, wie sie ist. Man soll sein Finale nur endlich sehen, und die belegten Fehler verschwinden.
+
+1. **Ergebnistafel 3 s später.** Neue Funktion `finish_after(ranking, seconds := 3.0)` in `core/minigame.gd` (nur Server, zählt einmal, kürzt sich vor `max_duration`).
+   Den `finish()`-Aufruf beim Spielende ersetzen in 15 Modi: `plattform_fallen`, `hot_potato`, `wissensabfrage`, `sumo_ring`, `kritzel_raten`, `malerei`, `kissenschlacht`,
+   `mongo_boerse`, `stichfest`, `pointen_battle`, `mongo_panzer`, `lasertag`, `ritterturnier`, `showdown`, `bodenlava`. Kein eigenes Bild und nicht `finale.gd`:
+   Das legte einen zweiten Schriftzug über seinen.
+   - `force_finish()` muss weiter sofort ein Ergebnis liefern (`tools/zwoelf_test.gd` prüft das direkt).
+   - In `core/game_manager.gd`: Läuft die Wartezeit, wertet `_abort_round` die wartende Rangliste, und der 12-s-Abbruch bei nur einer Partei greift nicht. Sonst gingen
+     Punkte oder Rekorde verloren. `on_player_left` darf die Runde in dieser Zeit nicht ein zweites Mal beenden.
+   - `max_duration` je Modus nachrechnen.
+2. **Kritzel-Raten** (`kritzel_raten.gd`, `info.tres`): `TURN_TIME` 80 → 60. Fünf Durchgänge dauern dann 5 × 65 = 325 s, dazu 3 s Schluss; `max_duration` 300 → 345.
+   Enthält ein Tipp das Wort („Eiszapfen“ bei „Eis“), bekommt nur der Rater „Knapp, das Wort steckt darin“ statt nichts. `_on_turn` ruft `_update_scores()`, damit der Stift
+   beim Zeichner steht. Kommentar „bis zu 3“ → 5.
+3. **Pointen-Battle** (`pointen_battle.gd`, `pointen_hud.gd`): Text im Feld kurz vor Zeitablauf als Entwurf an den Server schicken; ohne Enter zählt der Entwurf. Runde 2 lost nur
+   Anwesende (`_active` statt `players` in `_begin_round`), auch mit nur zwei Übrigen prüfen.
+4. **Schwerkraft-Billard** (`schwerkraft_billard.gd`, `_on_shot`): Wer gestoßen wurde und vergeblich gegensteuert, zählt noch 3 s als Treffer des Angreifers.
+5. **Mongo-Börse** (`mongo_boerse.gd`, `_apply_state`): Platz im Graphen aus `elapsed / TICK` statt „hinten anhängen“. Der Handel beginnt erst, wenn die Erklärkarte bei allen zu
+   ist, höchstens 12 s später (Vorbild `_reading` in `stichfest.gd`); 90 + 12 + 3 s passen in 130 s.
+6. **Ritterturnier und Showdown:** Im entscheidenden Ritt steht erst „Treffer (2)“, nach 1,2 s der Sieger; `PASS_RESULT_TIME` ist dafür schon eingerechnet. „X hat ein Freilos“ kommt
+   als zweite Zeile in die Ansage des nächsten Duells.
+
+**Dateien:** `core/minigame.gd`, `core/game_manager.gd`, die Hauptskripte der 15 Modi, `schwerkraft_billard.gd`, `pointen_hud.gd`, `kritzel_raten/info.tres`, die betroffenen Abschnitte in `docs/minigames.md`.
+**Tests:** neu: Wartezeit zählt einmal, Zeitlimit und Weggang währenddessen, Rekord bleibt. Dazu `kritzel_chat_test`, `pointen_battle_test`, `mongo_boerse_test`, `schwerkraft_billard_test`,
+`ritterturnier_test`, `showdown_test`, `freilos_test`, `weggang_test`, `zwoelf_test`.
+**Abhängig von:** nichts. **Beim Kürzen:** Punkt 6, dann die Erklärkarte in Punkt 5.
+
+#### N2: Kaiju-Alarm, Angriffe lesen und Wirkung spüren (M)
+
+1. **Strahl lädt 0,7 s:** Der Server merkt sich Richtung und Zeitpunkt, erst danach trifft er. In der Zeit glühen die Rückenstacheln, dazu der Ton `laser_laden`. Abklingzeit 12 → 11 s.
+   Stampfen zeigt 0,35 s vorher den Bodenring. Hieb bleibt sofort. (Frage 3.)
+2. **Trefferzeichen** mit `hit_marker.gd`: Kreuz und Ton beim eigenen Treffer (`_shot` kennt Schütze und Treffer), Bogen zur Richtung beim eigenen Schaden.
+3. **„Dein Schaden 420 · Platz 2“** für die Armee, aus dem vorhandenen `_damage`.
+4. **Rolle klar:** `GameHelp`: „Du bist das MONSTER“ bzw. „Haltet das Monster auf!“, in den ersten 20 s Pfeile zu freien Fahrzeugen.
+5. **Spannung:** bei 40 % zerstörter Stadt Sirene und „Noch 10 %!“, letzte 10 s Ticken, Monster dampft unter 30 % Leben.
+6. **Finale 4 s** mit `finale.gd`: Monster fällt um oder brüllt, danach die Ergebnistafel.
+7. **Bots:** Armee weicht beim Laden zur Seite aus, Reaktion nach `BotLevel`.
+
+**Dateien:** `minigames/kaiju_alarm/` (`kaiju_alarm.gd`, `kaiju_rules.gd`, `kaiju_look.gd` nur für die Stacheln), neu `kaiju_melder.gd`, eigene Testdateien.
+Nicht ändern: `flieger/`, `shared/tank/`, `shared/plane_flight.gd`.
+**Tests:** `kaiju_alarm_test` (Strahl-Prüfungen brauchen die Ladezeit), `kaiju_alarm_lauf.sh`, `zwoelf_test`, `weggang_test`; mit Bots vorher und nachher zählen, wie oft das Monster gewinnt.
+**Abhängig von:** nichts; Punkt 1 von Frage 3. Nicht zugleich mit Paket 26 (Flieger). **Beim Kürzen:** Punkt 5.
+
+#### N3: Mongo Fighters, Wucht und Beschäftigung auf der Bank (S bis M)
+
+1. **Treffer mit Gewicht**, nur in der Darstellung: kurzes Innehalten (leicht 0,05 s, schwer 0,1 s, K.o. 0,25 s), beim K.o. fährt die Kamera heran, Farbschweif an Faust und Waffe, Staub bei der Landung. Die Rechnung
+   in `fighter_sim.gd` läuft unverändert weiter.
+2. **Haltungen:** Zwischenstellung und Nachschwung in `attack_pose`, eine Siegerpose je Held.
+3. **Spezial als Ring** mit Symbol und Taste (`HudKit.Ring`) statt Text, mit Aufblitzen und Ton bei „bereit“; Zähler „3 Treffer!“.
+4. **Bank:** Ausgeschiedene tippen vor jeder Runde auf einen Sieger. Zählt nicht, am Ende steht „Bester Riecher: Lena, 5 von 7“.
+5. **Finale** mit `finale.gd`, 4 s, vor der Ergebnistafel.
+
+**Dateien:** `minigames/mongo_fighters/` (`mongo_fighters.gd`, `fighter_view.gd`, `fighter_hud.gd`), neu `fighter_fx.gd`, eigene Testdateien. Nicht ändern: `fighter_sim.gd`, `heroes/*.tres`, `arena.gd` (Bühnen, falls Josh sie baut).
+**Tests:** `mongo_fighters_test` (Turnier 2 bis 12, keine Endloskombo), `mongo_fighters_lauf.sh` (Ausgänge gleich), `zwoelf_test`; `max_duration` 330 s mit 4 s Finale bei 12 Spielern nachrechnen.
+**Abhängig von:** nichts. **Beim Kürzen:** Punkt 4.
+
+#### N4: Mongo-Küche, Kochen spüren (S bis M)
+
+Teller, Rezepte, Punkte, Grundriss und die 150 s bleiben.
+1. **Hören und sehen:** Figur hackt mit dem Arm, Ton im Takt, Schnipsel in Zutatfarbe; Brutzeln je belegtem Herd, Dampf ab gar, schwarzer Rauch ab verbrannt; Klingel an der Ausgabe. Töne aus Code wie `uboot_sonar/sonar_sounds.gd`.
+2. **Glatte Balken:** Clients rechnen den Fortschritt weiter und gleichen beim nächsten Paket an (heute springt er alle 0,5 s). Dafür muss der Zustand mitschicken, wo gerade geschnitten wird.
+3. **Gegner im Blick:** oben ein Tauziehen-Balken in Teamfarben, dazu kurz das zuletzt servierte Gericht der anderen.
+4. **Letzte 20 s Stoßzeit:** Ticken, Bestellungen blinken. Der Bestellabstand bleibt, damit Rekorde vergleichbar sind.
+5. **Finale** mit `finale.gd`, 4 s.
+
+**Dateien:** `minigames/mongo_kueche/` (`mongo_kueche.gd`, `kueche_look.gd`), neu `kueche_fx.gd`, `kueche_toene.gd`, eigene Testdateien. Nicht ändern: `kueche_rules.gd`, `tung_sahur/tung_look.gd`, `_orders_box` (Test greift darauf zu).
+**Tests:** `mongo_kueche_test`, `mongo_kueche_lauf.sh`, `hilfen_test`, `zwoelf_test`. **Abhängig von:** nichts. **Beim Kürzen:** Punkt 3 ohne das Gericht.
+
+#### N5: Tung Tung Tung Sahur, Zug und Spannung (M)
+
+1. **Der Zug fährt durch** auf dem leeren Gleis, alle 25 s: 3 s vorher Gong, „Zug fährt durch!“ und blinkende Kante, dann 2 s Durchfahrt. Wer im Gleis steht, wird auf den Bahnsteig geschleudert; niemand
+   scheidet dadurch aus, der Jäger ist zusätzlich 2 s betäubt. Zeitplan aus Uhr und Saat, Treffer prüft der Server. (Frage 2.)
+2. **Nähe spüren:** Herzschlag und roter Rand ab 14 m zum Jäger.
+3. **Fähigkeiten als Ringe** (`HudKit.Ring`) statt der langen Textzeile, für beide Seiten.
+4. **Letzte 10 s „SAHUR DREHT DURCH“:** Jäger 15 % schneller, Licht flackert.
+5. **Finale** mit `finale.gd`, 4 s.
+6. **Fehler:** Schlag geht durch Säulen und Kiosk (`_server_swing`, Sichtstrahl wie beim Wurf); Bärenfalle hängt in der Luft, wenn man beim Legen springt (`Map.ground_height`); Trommelblitz bleibt nach einer
+   Betäubung blau (`_flash.color`).
+7. **Bots** verlassen das Gleis bei der Warnung.
+
+**Dateien:** `minigames/tung_sahur/` (`tung_sahur.gd`, `tung_map.gd` nur für den Zug), neu `tung_zug.gd`, eigene Testdateien. Nicht ändern: `tung_look.gd` (die Küche nutzt es).
+**Tests:** `tung_sahur_test` (Zug dort abschalten, Positionen sind fest), `tung_sahur_lauf.sh`, `kleidung_test`, `zwoelf_test`; mit Bots zählen, wie oft der Jäger gewinnt.
+**Abhängig von:** Frage 2 für Punkt 1 und 4. Ohne Ja die Punkte 2, 3, 5 und 6 bauen. **Beim Kürzen:** Punkt 4.
+
+### E. Offene Fragen
+
+| Nr. | Für | Frage | Möglichkeiten | Empfehlung |
+|---|---|---|---|---|
+| 1 | Josh | Welche Modi erneuerst du als Nächstes? Wir würden Kaiju-Alarm, Mongo Fighters, Mongo-Küche und Tung Sahur nehmen. | a) Nehmt die vier, ich lasse sie so lange. b) Ich mache überall die Kulisse, ihr nur Regeln und Rückmeldung. c) Ich mache alles selbst. | b |
+| 2 | Niklas | Soll bei Tung Sahur alle 25 Sekunden ein Zug durchfahren, der jeden vom Gleis schleudert, und der Jäger am Ende schneller werden? | a) Beides. b) Nur der Zug. c) Nichts davon. | a |
+| 3 | Niklas | Soll das Monster im Kaiju-Alarm seinen Strahl kurz aufladen, damit man ausweichen kann? Heute trifft er sofort. | a) Ja, 0,7 Sekunden, dafür ist er etwas öfter bereit. b) Nur zeigen, aber weiter sofort treffen. c) So lassen. | a |
+| 4 | Niklas, danach Josh | Dürfen Joshs neue Modi noch kleine Regel-Ideen bekommen? Seine Optik bliebe. | a) Drei: Panzerfeld wird am Ende enger, Zeichner wählt aus drei Wörtern, Energiekern im Lasertag. b) Nur die Wortwahl. c) Keine. | a |
+| 5 | Josh | Dürfen wir an Flieger und Flugzeuge abschießen? | a) Ja, beide. b) Nur Anzeige und Rückmeldung. c) Nein. | b |
+
+Nicht mehr offen: Druck und Ventil im U-Boot sind eingebaut, 60 s bei Kritzel-Raten sind entschieden (fehlen aber noch im Code, N1), Seltenheiten im Royale und Klavier-Timing bleiben.
+
+### F. Nicht geprüft
+
+- Nichts gespielt oder gemessen. Die Restfehler sind im Code von `dev` nachgelesen, nicht nachgestellt.
+- Joshs reine Kulissen-Dateien und Shader sind nur nach Umfang gesichtet, nicht Zeile für Zeile. Gelesen sind die Änderungen an den Hauptskripten.
+  Ob seine neuen Szenen auf schwachen Rechnern flüssig laufen, ist offen.
+- Was Josh lokal baut, sieht man erst nach seinem Push.
+
+---
+
 ## 1. Schon erneuert oder in Arbeit: nicht einplanen
+
+> **Überholt (23.12.2026):** Die Liste ist unvollständig, es sind 23 weitere Modi dazugekommen. Es gilt Tabelle A oben.
 
 | Modus | Beleg | Was |
 |---|---|---|
@@ -94,6 +314,8 @@ Fast alle übrigen Modi sind auf dem Stand vor Joshs neuem Aussehen: **Keiner de
 
 ## 3. Rangliste
 
+> **Überholt (23.12.2026):** Es gilt die Reihenfolge in Abschnitt B oben.
+
 Sortiert nach Nutzen für die Spieler, dann nach Aufwand. Bei Gleichstand zuerst, was heute am schlichtesten ist und in jeder
 Besetzung vorkommt. „Aus“ = ab Werk ausgeschaltet. Die Paketnummer ist die Baureihenfolge; gemeinsame Arbeit an verwandten Modi verschiebt einzelne.
 
@@ -147,6 +369,8 @@ Stufe „A+“ = neue Hülle plus eine kleine spielerische Ergänzung.
 ---
 
 ## 4. Pakete und Reihenfolge
+
+> **Überholt (23.12.2026):** Reihenfolge und Zuschnitt stehen jetzt oben in B und D. 0a, 0b, 2 und der U-Boot-Teil von 6 sind fertig; 1, 3, 9, 11, 12 (Golf), 15, 16, 19, 20, 25, 29 sowie Billard (23) und Börse (30) entfallen bis auf das, was in N1 steht.
 
 Jedes Paket ist auf höchstens 4 Stunden geschnitten. „Nach“ nennt echte Abhängigkeiten; alles andere darf gleichzeitig laufen.
 
@@ -276,6 +500,8 @@ Jeder Auftrag = **Standardteil** + eigener Text. Beides zusammen in den Auftrag 
 
 ### Paket 0a: Fehlerrunde (Schätzung 3 h)
 
+> **Überholt (23.12.2026):** Erledigt mit #2805 (`c12a09889`).
+
 **Warum zuerst:** Die Fehler nützen auch dann, wenn Josh einen Modus später selbst erneuert, und der Kern-Fix betrifft viele Pakete.
 `core/game_manager.gd`, `core/minigame.gd` dürfen hier geändert werden, `minigames/shared/` nicht (Paket 0b).
 
@@ -298,6 +524,8 @@ geänderten Modi und einmal die volle Reihe mit `--lang`.
 ---
 
 ### Paket 0b: gemeinsame Bausteine (Schätzung 2,5 h)
+
+> **Überholt (23.12.2026):** Erledigt mit #2806 (`8c8f119e7`).
 
 **Nur neue Dateien** in `minigames/shared/` und `tools/`, dazu `core/shader_warmup.gd` und `docs/framework.md`. Kein Modus wird umgestellt, Joshs Dateien
 bleiben unberührt (deshalb kopieren statt verschieben). Umfang klein halten: nur, was mindestens drei Pakete brauchen.
@@ -322,6 +550,8 @@ installieren (`PartyTheme.install()`), sonst misst der Test das falsche Aussehen
 ---
 
 ### Paket 1: Malerei-Arena und Woolblock (Schätzung 3 h)
+
+> **Überholt (23.12.2026):** Entfällt, Josh hat beide Modi erneuert (`2a8d9d25d`, `a0d89d55c`). Die Fehler sind mit #2817 behoben.
 
 Beide leben vom Boden: Er soll das Schönste am Bild sein. Ordner `minigames/malerei`, `minigames/woolblock`. Regeln für Fläche, Farben und Sieg bleiben.
 
@@ -355,6 +585,8 @@ alle Eimer, Rekordgrenze) und Schubsen nur ab Runde 9.
 
 ### Paket 2: Scharfschützen (Schätzung 2,5 h)
 
+> **Überholt (23.12.2026):** Erledigt mit #2808 (`6d5365fd8`).
+
 Ordner `minigames/scharfschuetzen`. Gewehr und Regeln sind hervorragend und bleiben: Kar98k, Quickscope, ein Treffer, 3 Durchgänge, Zone, 5 s Schutz, Namen nur bei Teamkollegen.
 `shared/kar98k*`, `bolt_action.gd` und `scope_overlay.gd` nicht ändern. Neu ist der Ort.
 
@@ -380,6 +612,8 @@ Sicht aufeinander, alles erreichbar, Zone überall begehbar, auf allen Rechnern 
 ---
 
 ### Paket 3: Pointen-Battle und Wissensabfrage (Schätzung 3,5 h)
+
+> **Überholt (23.12.2026):** Entfällt, Josh hat beide Modi erneuert (`f5e300b8a`, `ae4dfd5fc`). Restfehler in N1.
 
 Zwei Bühnenshows. Beide nutzen `show_stage.gd`, `crowd.gd` und `finale.gd`, sollen aber deutlich verschieden aussehen: Comedykeller und Fernsehstudio.
 
@@ -410,6 +644,8 @@ Zwei Bühnenshows. Beide nutzen `show_stage.gd`, `crowd.gd` und `finale.gd`, sol
 
 ### Paket 4: Kritzel-Raten (Schätzung 3,5 h)
 
+> **Überholt (23.12.2026):** Entfällt, Josh hat den Modus erneuert (`773a6c3f3`). Zeichenzeit und Restfehler in N1; Wortwahl ist Frage 4 oben.
+
 Ordner `minigames/kritzel_raten`, heute eine Datei. Fest und unverändert: Team nur 2er-Teams, höchstens 5 Durchgänge, niemand zeichnet doppelt, der Erste mit dem Wort beendet
 den Durchgang, Punkte, Unterstriche mit Aufdecken, Ratefeld bleibt immer bereit.
 
@@ -433,6 +669,8 @@ Rechnern dasselbe Bild, Wörter gehen nur an den Zeichner, Zeichner geht währen
 ---
 
 ### Paket 5: Kartrennen, Teil 1 (Schätzung 4 h)
+
+> **Überholt (23.12.2026):** Zurückgestellt ans Ende. Die Kulisse (Punkt 1) überlassen wir Josh.
 
 Ordner `minigames/kartrennen`. Nicht ändern: Fahrwerte, Drift, Aufholbonus, Rempler, Rundenmessung, die drei Grundrisse (Rekorde!), Pfeilrichtung der Boost-Felder (gerade berichtigt, `7cac562a9`),
 Kosmetik, Mutation „Verdreht“, Namen in `kart.gd` (Rocket Mongos nutzt sie). Nachthafen und driftende Bots kommen in Paket 14.
@@ -459,6 +697,8 @@ ohne Rekord; keine Kulisse näher als 1,5 m an der Bahn. Bildzeit vorher und nac
 ---
 
 ### Paket 6: Leck im U-Boot und Plattform-Fallen (Schätzung 3 h)
+
+> **Überholt (23.12.2026):** U-Boot erledigt mit #2809 (`e4a674b54`) auf Joshs neuem Boot. Plattform-Fallen entfällt (`a0d89d55c`).
 
 **Leck im U-Boot** (Stufe B). Heute entscheidet reiner Zufall. Bleiben müssen: vier Räume in einer Reihe, Luke zu, Wasser, letzter Überlebender gewinnt, gleichzeitiges Aus = geteilter Sieg, Musik, Alarm.
 **Vor dem Bau klären:** Punkt 1 und 2 ändern die Regel (Abschnitt 8, Frage 1). Ohne Ja nur Punkt 3 bis 7 bauen.
@@ -488,6 +728,8 @@ Neu: Druck kommt nur bei Spielern im Raum an; ein Ventil je Raum und Runde.
 ---
 
 ## 7. Alle gefundenen Fehler
+
+> **Überholt (23.12.2026):** Zeilen mit „0a“ sowie die von Malerei, Woolblock, U-Boot und Scharfschützen sind behoben, ebenso das Leuchten in der Wissensabfrage. Offene Reste stehen oben in A und D; Zeilennummern gelten für den Stand vom 22.12.
 
 ✔ = vom Verfasser des Plans an der Codestelle nachgelesen, sonst nur in der Einzeldurchsicht belegt. „Wo“ nennt das Paket, das ihn behebt; verschiebt sich ein Umbau, gehört er in 0a.
 
@@ -563,6 +805,8 @@ Neu: Druck kommt nur bei Spielern im Raum an; ein Ventil je Raum und Runde.
 
 ## 8. Offene Entscheidungen
 
+> **Überholt (23.12.2026):** Es gelten die Fragen in Abschnitt E oben. Nr. 1 und 2 sind entschieden, Nr. 5 entfällt mit den Umbauten. Nr. 4 (Name „Agnes Tachyon“) steht unverändert im Code; eine Entscheidung dazu ist hier nicht bekannt.
+
 | Nr. | Frage | Empfehlung |
 |---|---|---|
 | 1 | Leck im U-Boot: Dürfen Druck und Ventil dazukommen? Das ist eine neue Regel. | Ja. Ohne sie bleibt der Modus Zufall, nur hübscher |
@@ -582,6 +826,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
 ### Gruppe: Arena und Laufen
 
 #### Plattform-Fallen (`plattform_fallen`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`a0d89d55c`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Drei Schichten Kacheln (6×6 bis 15×15 je Schicht), betretene Kacheln wackeln 1 s und fallen; ab 45 s fallen zusätzlich zufällige. 2 Durchgänge zu höchstens 90 s, Solo und Team, eine Karte, keine Mutation. HUD sind vier nackte Labels, keine Musik, Töne nur `wackeln`/`faellt`/`runter`. Bots spielen brauchbar, aber nur auf der obersten Ebene (laut AGENTS.md so gewollt). 729 Zeilen, eine Datei.
 - **Schwächen:**
   - Keine Kulisse: Kacheln mit flachem `StandardMaterial3D` im leeren Himmel (`plattform_fallen.gd:445-470`, Szene hat nur Himmel und Sonne). Das Bild sieht nach Prototyp aus.
@@ -606,6 +852,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `plattform_fallen.gd:127`: Mausfang ohne `can_capture_mouse()`, siehe Abschnitt 7.
 
 #### Bodenlava (`bodenlava`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`3414dc7e5`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Klettern über schwebende Basaltblöcke, die Lava steigt nach 8 s Vorlauf immer schneller, Schubsen möglich, höchstens 100 s, Solo und Team. Eine Karte mit fester Saat, dazu die Mutation „Blackout“. Höhenleiste links gezeichnet, sonst Labels; Musik und Lavaton (lauter bei Nähe) vorhanden. Bots klettern mit Neustart bei Feststecken. 952 Zeilen, eine Datei.
 - **Schwächen:**
   - Immer derselbe Turm: `rng.seed = 9172` (`bodenlava.gd:586`). Nach drei Runden kennt man den besten Weg.
@@ -629,6 +877,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `bodenlava.gd:411-412`: „Verbrannt! Du schaust jetzt zu.“ (Schriftgröße 48, Bildmitte) wird erst beim Spielende ersetzt und steht die ganze restliche Runde im Bild. Kein anderer Aufruf leert `_center_label`.
 
 #### Jump and Run (`jump_and_run`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`9a4f71405`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Drei Strecken mit 9 bis 10 Abschnitten aus zehn Bausteinen, alle laufen gleichzeitig als halbdurchsichtige Figuren, Checkpoints, Rekord je Strecke. Zeitlimit 140 s, nur solo. Timer und Rangliste als Labels, Musik da. Bots laufen los, kommen aber kaum voran (in AGENTS.md als bekannt notiert). 1040 Zeilen in drei Dateien.
 - **Schwächen:**
   - Die drei Strecken unterscheiden sich nur durch Farben und Reihenfolge: überall dieselben Quader mit Deckplatte (`course_builder.gd:226-236`, `:326-349`), schnurgerade Richtung -Z (`course_builder.gd:3`).
@@ -651,6 +901,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
 - **Fehler:** keine gefunden. (Zuschauer ohne Zielwechsel siehe Schwächen: `jump_and_run.gd:109` setzt das Ziel einmal; verlässt dieser Spieler die Runde, bleibt die Kamera eines Zuschauers stehen.)
 
 #### Sumo-Ring (`sumo_ring`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`1b1732f1d`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Rutschige Eisscholle, Sprint-Rempler, Randstücke brechen von außen nach innen ab, 2 bis 3 Durchgänge zu 75 s, Solo und Team. Eine Karte, Mutation „Schneebälle“ mit eigenem Test. HUD als Labels mit Blockzeichen als Abklingbalken. Sumo-Musik ist abgeschaltet (`minigame_music.gd:28`). Bots rempeln und weichen aus. 1464 Zeilen.
 - **Schwächen:**
   - Rempler hat keine Stufen: immer 15 m/s Sprint, immer 12 m/s Stoß (`sumo_ring.gd:51-57`). Kein Aufladen, kein Kontern, dadurch wenig Können.
@@ -674,6 +926,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `sumo_ring.gd:201`: Mausfang ohne `can_capture_mouse()`, siehe Abschnitt 7.
 
 #### Heiße Kartoffel (`hot_potato`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`a8f76b917`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Fangspiel auf einem runden Grillplatz (Radius 18 m), Kartoffel wandert bei Berührung, Lunte 13 bis 21 s, bis einer übrig ist; ab 5 Spielern, nur solo. Eine Karte, Mutation „Doppelt heiß“. Ausdauer-Sprint, Träger brennt und blinkt, Explosion mit Kamerastoß. HUD als Labels plus Ausdauerleiste, keine Musik. Bots fliehen und jagen. 914 Zeilen.
 - **Schwächen:**
   - Keine Übergabe-Animation: Beim Weitergeben taucht die Kartoffel mit 0,25 s Skalierung beim Nächsten auf (`hot_potato.gd:315-335`), dazu gibt es keinen Ton.
@@ -697,6 +951,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - Doku `docs/minigames.md`, „Heiße Kartoffel“, widerspricht sich und dem Code: einmal 20 % schneller, 2 m, 13 bis 21 s (richtig), weiter unten 12 % schneller, 1,35 m, 9 bis 16 s (veraltet).
 
 #### Woolblock (`woolblock`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`a0d89d55c`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Eine Farbe wird angesagt, alle anderen Blöcke verschwinden, der Countdown schrumpft von 8 auf 2,5 s, ab Runde 9 bleiben nur noch 12 bis 1 Block. Höchstens rund 130 s, nur solo, Feld 12×12 bis 18×18. Regeln sauber getrennt und getestet, Mutation „Falsche Farbe“. Fünf Labels, keine Musik, Ton nur Gong und Fallen. Bots laufen zum nächsten Block. 947 Zeilen.
 - **Schwächen:**
   - Sieht nicht nach Wolle aus: glatte Quader im Material PLASTER (`woolblock.gd:347-375`) vor leerem Himmel.
@@ -722,6 +978,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `woolblock.gd:115`: Mausfang ohne `can_capture_mouse()`, siehe Abschnitt 7.
 
 #### Malerei-Arena (`malerei`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`2a8d9d25d`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Laufen färbt den Boden (30×30, ab 9 Spielern 36×36 Felder), Farbbombe alle 3 s, Extra-Bomben aus Farbeimern, nur 38 s, Solo und Team, Rekord je Besetzung. Eine Karte, Mutation „Regen“. HUD mit Live-Prozentliste als farbiger Text, keine Musik. Bots laufen zufällige Felder an und werfen zufällig. 891 Zeilen.
 - **Schwächen:**
   - Die Farbe besteht aus harten Quadraten (`floor.gdshader`, `filter_nearest`), Wände und Klötze bleiben sauber. Das Bild sieht nach Schachbrett aus, nicht nach Farbe.
@@ -748,6 +1006,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `malerei.gd:144`: Mausfang ohne `can_capture_mouse()`, siehe Abschnitt 7.
 
 #### Kissenschlacht (`kissenschlacht`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`616cd26db`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Hochhausdach, Hieb und Kissenwurf, Zerzaust-Prozente vergrößern den Rückstoß, angekündigte Windböen ab 18 s, 2 bis 3 Durchgänge zu 80 s, Solo und Team. Eine Karte, die mit der Spielerzahl wächst, Mutation „Orkan“. Der jüngste und technisch beste Modus der Gruppe, zwei eigene Tests. HUD als Labels, keine Musik. Bots zielen mit Vorhalt und stemmen sich gegen den Wind. 1571 Zeilen.
 - **Schwächen:**
   - Der Sturz ist verschenkt: Beim Ausscheiden (3 m unter der Dachkante) wechselt die Kamera sofort zum nächsten Spieler (`kissenschlacht.gd:914-932`), und die Figur wird 25 m unter dem Dach ausgeblendet (`player_avatar.gd:20`), obwohl die Straße 90 m tiefer liegt.
@@ -773,6 +1033,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
 ### Gruppe: Schießen und Zielen
 
 #### Scharfschützen (`scharfschuetzen`)
+> **Überholt (23.12.2026):** umgesetzt mit #2808 (`6d5365fd8`).
+
 - **Stand:** Ego-Sniper mit Kar98k, ein Treffer reicht, 3 Durchgänge à höchstens 90 s, ab 45 s schrumpfende Zone, solo und Team. Eine einzige, immer gleiche Karte (84 × 84 m, `sniper_map.gd`, 357 Zeilen). Gewehr, Repetieren, Hülsen und Schussklang sind hervorragend; Karte und Anzeige sind auf dem Stand der ersten Version. Bots stehen bis kurz vor der Zone still. 1550 Zeilen, keine Mutation, kein Rekord, kein eigener Test.
 - **Schwächen:**
   - Karte aus einzelnen, meist einfarbigen Quadern ohne Thema: Bäume = Stamm + Würfel, Felsen = Kisten, Container ohne Rippen, Häuser ohne Fensterrahmen, Dach oder Möbel (`sniper_map.gd:32-116`, `311-338`). Jeder Block ist ein eigener Körper samt Mesh (`:282-300`).
@@ -796,6 +1058,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `:699`: Wer nach Sekunde 45 die Verbindung verliert, steht in der Meldungsliste als „ist raus (Zone)“.
 
 #### Lasertag (`lasertag`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`418205298`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Ego-Shooter im Neon-Labyrinth, 3 Leben, Wiederauftauchen nach 1,5 s, 2,5 Minuten, solo und Team. Arena wächst mit der Spielerzahl (48/60/72 m), Grundriss aber immer aus Saat 4711. Musik, Trefferklänge, Gong, Countdown und ordentliche Bots (Wegenetz, letzte bekannte Position). 1424 Zeilen, Mutation „Ein Treffer“.
 - **Schwächen:**
   - Immer derselbe Grundriss je Größe (`laser_map.gd:16`, `:73`), überall gleiche Wände; die Viertel unterscheiden sich nur in der Neonfarbe (`:33`).
@@ -837,6 +1101,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `:302-308`: siehe Schwächen, bei 5 Spielern widersprechen sich Code und Doku („ab 5 Spielern 2“).
 
 #### Showdown (`showdown`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`bd6887489`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Western-Duelle als K.-o.-Turnier, Ego-Sicht für die zwei, Tribüne für alle anderen. „ZIEH!“ nach zufälligen 3-10 s, dann ziehen, zielen, schießen. Eine Westernstadt aus Code, Mutation „Zu Pferd“ mit sauberer Zeitrechnung. Einziger Ton im ganzen Modus ist der Schuss. Bots brauchbar. 1305 Zeilen.
 - **Schwächen:**
   - Der wichtigste Moment ist stumm: `_on_signal` ändert nur Text und eine Bildschirmfarbe (`showdown.gd:467-476`). Im ganzen Modus gibt es genau einen `Sfx`-Aufruf (`:488`), und das Musikstück ist zentral abgeschaltet (`minigames/shared/minigame_music.gd:28`), die Zeile `:136` bewirkt also nichts.
@@ -862,6 +1128,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `:216-217`: Die Meldung „X hat ein Freilos“ sieht niemand, weil im selben Aufruf das nächste Duell startet und `_on_duel` die Zeile überschreibt (`:455`). Nur im Turnierbaum steht es.
 
 #### Mongo-Panzer (`mongo_panzer`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`6314623ea`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Kleine Panzer von oben, ein Treffer reicht, Geschosse prallen zweimal ab, Minen sprengen Kisten. 3 Durchgänge à höchstens 60 s, jede Karte frisch gewürfelt und in drei Größen, solo und Team, Mutation „Querschläger“. Bots sind stark (Bandenschüsse, Ausweichen). Netz und Regeln sauber getrennt. 2340 Zeilen, der bestgetestete Modus der Gruppe.
 - **Schwächen:**
   - Immer dieselbe Kulisse: beige Mauern auf Sandschachbrett, Wiese, 46 Kegelbäume (`panzer_look.gd:11-17`, `27-66`). Nur der Grundriss wechselt.
@@ -905,6 +1173,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - Kein Fehler, aber ungerecht: Der Rekord gilt für alle Karten gemeinsam (kein `record_variant()`), obwohl der Bonus auf dem Gletscher bis auf 200 sinkt.
 
 #### Schwerkraft-Billard (`schwerkraft_billard`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`a6415ccfc`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Alle reiten auf Monden um eine Sonne und stoßen sich hinein, 90 s, Schuss alle 2,5 s, Flugbahn-Vorschau, solo und Team. Ein Sonnensystem, für 2 bis 4 Spieler verkleinert. Eigene Musik, sehr saubere Physik, Bots rechnen Schüsse voraus. 1335 Zeilen, keine Mutation, kein Rekord.
 - **Schwächen:**
   - Immer dieselbe Arena: gleiche Sonne, gleiche drei Planeten mit gleichem Startwinkel (`billard_space.gd:53-57`).
@@ -1067,6 +1337,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `docs/minigames.md` („Seifenkistenrennen“, Fahren) nennt 35 % weniger Luftwiderstand beim Ducken, der Code rechnet mit Faktor 0,55, also 45 % (`seifenkiste.gd:27`).
 
 #### Ritterturnier (`ritterturnier`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`417193f54`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** K.-o.-Lanzenstechen, nur solo: Zeiger pendelt über das Schild, eine Taste, bis zu 3 Ritte plus Stechen, Probe-Ritt für Neulinge, Hilfen vollständig (GameHelp). Ein Turnierplatz, Musik „Turnier“, Bots nach `BotLevel`. Zuschauer sitzen als Figuren auf der Tribüne. 1236 Zeilen, `ritterturnier.gd` 1092 (Kulisse, HUD, Regeln in einem).
 - **Schwächen:**
   - Wer nicht reitet, tut nichts: bei 12 Spielern 11 Duelle zu je ca. 10 bis 25 s, das sind 2 bis 5 Minuten aus einer starren Kamera (`ritterturnier.gd:772-777`).
@@ -1093,6 +1365,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
 ### Gruppe: Wissen, Tippen, Bühne, Karten
 
 #### Wissensabfrage (`wissensabfrage`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`ae4dfd5fc`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Quiz im Sesselkreis: Auswahlfragen (15 s) und jede dritte Frage als Schätzfrage (20 s), 6 s Auflösung. Solo 3 Leben und höchstens 15 Fragen, im Team 8 Fragen. Dauert höchstens knapp 6 min (`max_duration` 480 s). 412 Fragen (294 Auswahl, 118 Schätzen). Kulisse: Teppich, Podest mit „?“, einfarbiger Hintergrund, starre Kamera. Töne: frage/antwort/einloggen/richtig/falsch/versinken, keine Musik. Bots kennen die Lösung nach Stärke. 1126 Zeilen.
 - **Schwächen:**
   - Kein Studio: Die ganze Kulisse besteht aus vier Grundkörpern in der `.tscn` und reagiert nur mit „?“ → „!“ (`wissensabfrage.gd:362`, `:421`).
@@ -1116,6 +1390,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `wissensabfrage.gd:561`: `_set_lamp` schaltet `emission_enabled` zur Laufzeit um (gegen AGENTS.md). Folge gering, weil `core/shader_warmup.gd` diese Variante vorwärmt.
 
 #### Kritzel-Raten (`kritzel_raten`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`773a6c3f3`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Einer zeichnet, die anderen tippen im Chat. 80 s je Durchgang plus 5 s Auflösung, höchstens 5 Durchgänge, 324 Wörter. Werkzeuge: 12 Farben, 4 Stiftgrößen, Radierer, Löschen. Eine Wand mit Holzboden, Figuren als Reihe unter der Leinwand. Stiftgeräusch folgt den Strichen, dazu ein Ton fürs Erraten. Bots kritzeln Schleifen und raten passende Wörter. 878 Zeilen in einer einzigen Datei.
 - **Schwächen:**
   - Alles steckt in `kritzel_raten.gd` (Regeln, Netz, Raum, HUD, Maler), der Aufbau des HUD allein `:615-771`.
@@ -1143,6 +1419,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - Kommentar `:154` („bis zu 3 verschiedene Spieler“) widerspricht `MAX_TURNS = 5`.
 
 #### Spelling Bee (`spelling_bee`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`a6c906994`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Reihum hört man ein Wort und tippt es fehlerfrei, sonst ist man raus. 5 bis 8 Runden, 6 Stufen, 2774 Wörter mit Sprachausgabe. Ab 9 Lebenden tippen Paare. Drei Mutationen (gleichzeitig, Schwäbisch, Zeichensalat). Bühne mit Vorhang aus Kästen, Mikrofon, Bänke, Schultafel als HUD. Fall durch den Boden, Jubel. Bots mit Fehlerquote. 1422 Zeilen.
 - **Schwächen:**
   - Warten: Bei 8 Spielern ist man nur alle 8 Züge dran; Zuschauer haben nichts zu tun (`rules.gd:turn_groups`, `spelling_bee.gd:666` „Schau zu, was passiert …“).
@@ -1163,6 +1441,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
 - **Fehler:** keine gefunden. Die fest verdrahteten Tasten (Enter, Leertaste, Rücktaste) sind bei Tippspielen so gewollt (`docs/framework.md`, „Tastenbelegung“).
 
 #### Fast Typers (`fast_typers`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`63845e59a`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Alle tippen denselben Text (140-170 Zeichen, 108 Texte, dazu 30 schwäbische), die Figuren laufen auf einer Tartanbahn. Höchstens 150 s, nach dem Ersten noch 30 s, 4 s Ausklang. Riesentastatur hinter der Bahn drückt die eigenen Tasten mit. Eigene Rangliste rechts, Rekord in Anschlägen pro Minute. Bots tippen mit Vertippern. 924 Zeilen.
 - **Schwächen:**
   - Kulisse ist Wiese, Bahn, Tor (`fast_typers.gd:564-584`): kein Stadion, kein Publikum, Himmel leer.
@@ -1204,6 +1484,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
 - **Fehler:** keine gefunden. Die festen Tasten D F J K sind dokumentiert (`docs/framework.md`, „Tastenbelegung“).
 
 #### Pointen-Battle (`pointen_battle`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`f5e300b8a`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Jeder schreibt zwei Pointen (70 s), dann Duelle mit Abstimmung (12 s) und Auflösung (5 s). Bis 6 Spieler zwei Runden, darüber eine; höchstens knapp 6 min. 72 Lückentexte, Mutation „Kurz und knapp“. Bühne mit Vorhang, zwei Mikrofone, zwei Spots. HUD ist ein Kasten im oberen Bilddrittel. Bots antworten zufällig. 1026 Zeilen.
 - **Schwächen:**
   - Kein Vortrag: Beide Pointen stehen sofort als Knöpfe da (`pointen_battle.gd:352-365`), der Witz hat keine Pause und keine Pointe.
@@ -1230,6 +1512,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `pointen_battle.gd:284-286`: `_on_done` und `finish()` im selben Moment, das Schlussbild („Schluss!“, Jubel) verschwindet sofort hinter der Ergebnistafel.
 
 #### Mongo-Börse (`mongo_boerse`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`86fe0d0c0`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** 90 s, eine Aktie, ein Knopf (alles kaufen/alles verkaufen), farbige Gerüchte alle 4,5-6,5 s, die in 85 % stimmen. Großer Kursgraph, Gerüchteliste, eigenes Geld. Figuren als Händlerreihe hinter dem Tresen. Hilfen aus dem Verständlichkeits-Konzept sind umgesetzt (Startmeldung, Karte, Erklärung je Farbe, Handelsbestätigung). Rekord in Talern. Bots folgen den Gerüchten. 808 Zeilen.
 - **Schwächen:**
   - Alle bekommen dasselbe Signal und tun dasselbe; es entscheidet fast nur die Reaktionszeit (`market.gd:make_rumor`).
@@ -1254,6 +1538,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `mongo_boerse.gd:101` mit `game_help.gd` `CARD_TIME = 12`: Wer den Modus zum ersten Mal spielt, hat bis zu 12 s der 90 s eine Karte über dem Bild, während der Handel (erstes Gerücht nach 2,5 s) schon läuft.
 
 #### Mongo Date (`mongo_date`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`bc9695dcc`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Jeder hat gleichzeitig sein eigenes Date: 6 Fragen mit 4 Antworten (15 s), 6 s Reaktion, Begrüßung und Abschied; höchstens 138 s. 17 Figuren mit je 8 Fragen. Tische nebeneinander, Kamera fest über der Schulter. Figuren aus Grundkörpern, die hüpfen, nicken oder zusammensacken. Töne nur frage/richtig/falsch/gong. Bots klicken zufällig. 2576 Zeilen, davon 1548 Texte.
 - **Schwächen:**
   - Jeder spielt für sich: Die besten Witze der anderen sieht niemand (`mongo_date.gd:357-395`), rechts wandern nur Zahlen.
@@ -1277,6 +1563,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
 - **Fehler:** keine im Ablauf gefunden. Zur Klärung durch Niklas (kein Programmfehler): „Agnes Tachyon“ (`dates.gd:982`) trägt Namen und Merkmale einer Figur aus einem bestehenden Spiel.
 
 #### Stichfest (`stichfest`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`8e233967b`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Stichkartenspiel mit Ansage an einem Tisch auf dem Schiffsdeck. Drei Runden (2/4/6, 2/3/4 oder 1/2/3 Karten), Ansage 12 s, 15 s je Karte. 74 Karten mit 8 Arten von Sonderkarten. Hilfen aus dem Verständlichkeits-Konzept sind umgesetzt (Legende, Wertung, Töne, Tooltips, Leuchten der gewinnenden Karte). Bots spielen brauchbar. 1455 Zeilen.
 - **Schwächen:**
   - Karten sind einfarbige Rechtecke mit Kürzeln wie „MJ“, „TK“, „Kr“ (`stichfest.gd:929-998`); auf dem Tisch nur Text auf einem Kasten (`:690-703`).
@@ -1453,6 +1741,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
   - `tung_sahur.gd:728`: Die Bärenfalle entsteht an der Figurenposition ohne Bodenbezug. Wer beim Springen legt, lässt sie in der Luft hängen (`Map.ground_height` läge bereit).
 
 #### Leck im U-Boot (`uboot_flut`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`1c97b33d1`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Alle wählen vor Ablauf eines Countdowns (20 s, dann 15, 12, 10) einen von vier Räumen, dann läuft zufällig einer voll, jede zweite Runde zwei. Der Letzte gewinnt. Nachgerechnet mit zufälliger Raumwahl: bei 12 Spielern im Mittel 5 Runden und rund 110 s, bei 4 Spielern 3 Runden und rund 67 s. Schönes Boot aus Code, eigene Musik, Sirene; Bots wählen zufällig. 1116 Zeilen.
 - **Schwächen:**
   - Reiner Zufall ohne jeden Hinweis (`uboot_rules.gd:98-111`): Laufen, Beobachten und Können ändern nichts. `konzept-verstaendlichkeit.md:123` nennt genau das als Haken.
@@ -1538,6 +1828,8 @@ Vorschläge sind der volle Wunschumfang; was in ein Paket gehört, steht in Absc
 - **Fehler:** keine gefunden (kleine Unschönheit: `_update_sahurs` spielt die Trommel je Küche einmal, bei 3 Küchen also dreifach übereinander, `:1189-1201`).
 
 #### Chaos-Minigolf (`chaos_minigolf`)
+> **Überholt (23.12.2026):** Josh hat den Modus erneuert (`e76ed754f`), seine Fassung gilt. Was bleibt, steht oben in Tabelle A.
+
 - **Stand:** Alle putten gleichzeitig, drei Bahnen zu höchstens 50 s, Bälle stoßen sich. Drei Karten (Wiese mit 3, Reichstag und Drachenschloss mit je 6 Bahnen), sehr viel Kulisse, saubere eigene Physik mit Vorausrechnung, Bots lösen alle Bahnen. HUD aus Labels, keine Musik. 3084 Zeilen.
 - **Schwächen:**
   - Das Chaos ist stumm: Weder Bande noch Pfosten noch Ball gegen Ball machen einen Ton oder Funken. Töne gibt es nur für Schlag, Loch, Lava, Looping und Gong (`chaos_minigolf.gd:417`, `:437`, `:464`, `:487`, `:509`).
