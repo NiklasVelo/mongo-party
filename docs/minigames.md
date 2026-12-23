@@ -2526,6 +2526,9 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
   Quadriga und Torhäusern, Pariser Platz, Unter den Linden, Tiergarten, Spree, in der Ferne Dom, Schloss, Gendarmenmarkt
   und Siegessäule. Häuserzeilen sind zwölf Ruinen-Muster als MultiMesh, ab 290 m in einfacher Fassung (zusammen rund
   515.000 Dreiecke). Brände und Rauchsäulen: `FIRES` und `brand.gdshader`. Bewusst ohne Hoheitszeichen der NS-Zeit.
+- **Boden** (`schlachtfeld.gd`): geformtes Gelände mit 46 echten Kratern (auch zum Hineinlaufen), Gras (`gras.gdshader`), 13
+  Wracks (Panzer, Lkw, Halbkette, Geschütz, Flugzeugheck; eigene Entwürfe), Trümmerteile, Stacheldraht und Gefallene ohne Blut,
+  teils zugedeckt. `_clearance` hält Geschütze und Laufwege frei. Der dedizierte Server rechnet mit flachem Boden.
 - **Einschläge:** Alle 2,5 bis 9 s eine Explosion irgendwo in der Stadt, ein Viertel nah und laut, sonst fern und dumpf; der
   Knall kommt nach dem Blitz. Jeder Rechner würfelt für sich, ohne Wirkung.
 - **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten

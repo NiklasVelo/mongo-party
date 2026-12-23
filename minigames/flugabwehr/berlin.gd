@@ -8,6 +8,8 @@ extends Node3D
 const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const FireShader := preload("res://minigames/flugabwehr/brand.gdshader")
 
+## Halbe Größe der Aussparung für das Flakgelände (wie HALF in schlachtfeld.gd)
+const INNER := Vector2(54.0, 72.0)
 const REICHSTAG := Vector3(-60, 0, -150)
 const GATE := Vector3(62, 0, 108)
 const SAND := Color(0.5, 0.45, 0.38)
@@ -49,7 +51,11 @@ func _process(delta: float) -> void:
 # --- Boden, Straßen, Fluss --------------------------------------------------------------------
 
 func _ground() -> void:
-	_plane(Vector2(5000, 5000), Vector3.ZERO, SurfaceMaterial.make(Color(0.2, 0.18, 0.15), SurfaceMaterial.Kind.DIRT))
+	# Ebene ringsum; in der Mitte liegt der geformte Boden aus schlachtfeld.gd
+	var earth := SurfaceMaterial.make(Color(0.2, 0.18, 0.15), SurfaceMaterial.Kind.DIRT)
+	for side: float in [-1.0, 1.0]:
+		_plane(Vector2(5000, 2500.0 - INNER.y), Vector3(0, 0, side * (1250.0 + INNER.y / 2.0)), earth)
+		_plane(Vector2(2500.0 - INNER.x, INNER.y * 2.0), Vector3(side * (1250.0 + INNER.x / 2.0), 0, 0), earth)
 	var road := SurfaceMaterial.make(Color(0.23, 0.23, 0.25), SurfaceMaterial.Kind.STONE)
 	var pave := SurfaceMaterial.make(Color(0.33, 0.31, 0.29), SurfaceMaterial.Kind.STONE)
 	_plane(Vector2(120, 120), Vector3(128, 0.03, 108), pave) # Pariser Platz

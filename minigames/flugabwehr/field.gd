@@ -5,6 +5,7 @@ extends Node3D
 const Rules := preload("rules.gd")
 const Teams := preload("res://core/teams.gd")
 const Berlin := preload("berlin.gd")
+const Battlefield := preload("schlachtfeld.gd")
 
 var _rng := RandomNumberGenerator.new()
 var _bag_transforms: Array[Transform3D] = []
@@ -13,7 +14,13 @@ var _bag_transforms: Array[Transform3D] = []
 func build(rules: Rules, seed_value: int, visual: bool) -> void:
 	_rng.seed = seed_value + 99
 	# Boden und Ränder zum Laufen (die Figuren laufen nur auf Clients)
-	_collider(Vector3(5000, 2, 5000), Vector3(0, -1, 0))
+	if visual:
+		var hole := Battlefield.HALF
+		for side: float in [-1.0, 1.0]:
+			_collider(Vector3(600, 2, 300), Vector3(0, -1, side * (150.0 + hole.y)))
+			_collider(Vector3(300, 2, hole.y * 2.0), Vector3(side * (150.0 + hole.x), -1, 0))
+	else:
+		_collider(Vector3(5000, 2, 5000), Vector3(0, -1, 0))
 	for side: float in [-1.0, 1.0]:
 		_collider(Vector3(2, 12, Rules.GROUND.y * 2.0 + 4.0), Vector3(side * (Rules.GROUND.x + 1.0), 6, 0))
 		_collider(Vector3(Rules.GROUND.x * 2.0 + 4.0, 12, 2), Vector3(0, 6, side * (Rules.GROUND.y + 1.0)))
@@ -22,6 +29,9 @@ func build(rules: Rules, seed_value: int, visual: bool) -> void:
 	var city := Berlin.new()
 	add_child(city)
 	city.build()
+	var ground := Battlefield.new()
+	add_child(ground)
+	ground.build(rules)
 	for st: Dictionary in rules.stations:
 		_ring_of_bags(st["pos"], 3.1, 3, 0.9)
 		_crates(st["pos"] + Vector3(2.0, 0, 1.6))
