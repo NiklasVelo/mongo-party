@@ -1145,6 +1145,10 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   grau und der Grund steht da („nur Fleisch kommt auf den Herd“). Stationen der eigenen Küche, die zu dem passen, was man
   trägt, haben einen blau pulsierenden Rahmen (rohe Tomate → freie Bretter, fertiges Gericht → Ausgabe, Verbranntes →
   Müll, mit leeren Händen gares Fleisch und Ungeschnittenes). Unten im HUD dieselbe Zeile mit Farbstreifen.
+- **Aussehen** (`kuechen_kulisse.gd`, nur Bild; Möbel in `kueche_look.gd`, Kollision unverändert): Laster mit Riesenburger, Markise und
+  Lichterkette auf einer Landstraße (Landschaft läuft alle 48 m gleich durch), Schollen mit Dielen im Eismeer (`eiswasser.gdshader`) mit Iglus und
+  Pinguinen, feste Küche als Gartenlokal mit Gästen. Gäste und Pinguine jubeln beim Servieren, dazu Konfetti an der Ausgabe.
+  Bestellzettel zeigen die Zutaten als Bild (`kuechen_bon.gd`, Messer = geschnitten, Flamme = gebraten), Uhr und Punkte aus dem HudKit.
 - **Pfanne in Ampelfarbe:** Platte und Pfannenrand leuchten orange (brät), grün (gar, runter damit) und rot blinkend
   (brennt gleich an, letzte Hälfte der Anbrennzeit).
 - **Bestellungen** als Kärtchen mit Rand in Ampelfarbe: grün (mehr als die Hälfte der Geduld übrig), gelb (eilt), rot

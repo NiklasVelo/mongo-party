@@ -25,6 +25,10 @@ extends Minigame
 
 const R := preload("res://minigames/mongo_kueche/kueche_rules.gd")
 const Look := preload("res://minigames/mongo_kueche/kueche_look.gd")
+const Scenery := preload("res://minigames/mongo_kueche/kuechen_kulisse.gd")
+const Bon := preload("res://minigames/mongo_kueche/kuechen_bon.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -94,8 +98,10 @@ var _work_timer := 0.0
 var _respawn_wait := 0.0
 
 # HUD
-var _time_label: Label
-var _score_label: Label
+var _scenery: Scenery
+var _fx: Fx
+var _clock_widget: HudKit.Clock
+var _board: HudKit.Board
 var _center_label: Label
 var _hand_label: Label
 var _hint_label: Label
@@ -538,6 +544,7 @@ func _on_event(kind: String, k: int, recipe: int, points: int, id: int) -> void:
 	var dish: String = R.RECIPES[recipe]["name"] if recipe >= 0 else "Das"
 	match kind:
 		"served":
+			_celebrate(k, recipe, id)
 			if mine:
 				_add_feed("%s serviert: +%d" % [dish, points], Color(0.6, 1.0, 0.6))
 				Sfx.play("richtig", -4.0)
@@ -553,6 +560,27 @@ func _on_event(kind: String, k: int, recipe: int, points: int, id: int) -> void:
 			if id == local_id():
 				_show_message("%s hat niemand bestellt!" % dish if recipe >= 0 else "Das ist kein fertiges Gericht!", 1.6)
 				Sfx.play("daneben", -4.0)
+
+
+## Serviert: Konfetti und Lichtring an der Ausgabe, die Zuschauer der Küche jubeln.
+func _celebrate(k: int, recipe: int, id: int) -> void:
+	if _fx == null or k < 0 or k >= _kitchens.size():
+		return
+	_scenery.cheer(k)
+	var at := station_world(k, stations.size() - 1)
+	var avatar := _avatars.get_avatar(id)
+	var best := INF
+	for s in stations.size():
+		if stations[s]["type"] != R.Station.SERVE:
+			continue
+		var spot := station_world(k, s)
+		var far: float = avatar.global_position.distance_to(spot) if avatar else float(s)
+		if far < best:
+			best = far
+			at = spot
+	at.y = 1.05
+	_fx.ring(at, Color(0.5, 1.0, 0.6), 1.8)
+	_fx.confetti(at, R.RECIPES[recipe]["parts"].map(func(p: String) -> Color: return Look.hand_color(p)) if recipe >= 0 else [], 30, 0.8)
 
 
 func _on_bonk(id: int, dir: Vector3) -> void:
@@ -597,6 +625,7 @@ func _on_game_over(fair: Array) -> void:
 		for k in members.size():
 			if k < fair.size() and fair[k] == best:
 				winners.append(_kitchen_name(k))
+		PartyTheme.make_title(_center_label, 44)
 		_center_label.text = "Feierabend!\n%s %s" % [" & ".join(winners), "gewinnt" if winners.size() == 1 else "gewinnen"]
 		_message_time = 99.0
 
@@ -990,23 +1019,13 @@ func _bot_brain(pos: Vector3) -> Vector2:
 
 func _build_world() -> void:
 	var count := members.size()
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	_scenery.build(variant, count, $WorldEnvironment, $Sun)
 	# Umgebung
 	match variant:
 		R.Kitchen.FLOES:
-			var water := StandardMaterial3D.new()
-			water.albedo_color = Color(0.12, 0.35, 0.55)
-			water.roughness = 0.1
-			water.metallic = 0.2
-			Look.box(_world, Vector3(0, -0.45, 0), Vector3(240, 0.1, 60 + count * R.KITCHEN_SPACING), water)
-			var rng := RandomNumberGenerator.new()
-			rng.seed = 5
-			for i in 40:
-				var p := Vector3(rng.randf_range(-60, 60), -0.35, rng.randf_range(-30, 30) * (1.0 + count * 0.4))
-				if absf(p.x) < 14.0:
-					p.x += 16.0 * signf(p.x + 0.01)
-				var ice := Look.box(_world, p, Vector3(rng.randf_range(1, 4), 0.3, rng.randf_range(1, 3)),
-						Look.mat(Color(0.9, 0.95, 1.0), 0.3))
-				ice.rotation.y = rng.randf() * TAU
+			pass # das Meer kommt aus der Kulisse
 		R.Kitchen.TRUCK:
 			Look.box(_world, Vector3(0, -2.0, 0), Vector3(400, 0.2, 80 + count * R.KITCHEN_SPACING),
 					SurfaceMaterial.make(Color(0.5, 0.66, 0.32), SurfaceMaterial.Kind.GRASS))
@@ -1043,29 +1062,29 @@ func _build_kitchen(k: int, count: int) -> void:
 			var body := AnimatableBody3D.new()
 			body.sync_to_physics = true
 			root.add_child(body)
-			Look.build_kitchen_body(body, side, floor_mat, true)
+			Look.build_kitchen_body(body, side, floor_mat, true, variant)
 			bodies[side] = body
 	else:
 		var body := StaticBody3D.new()
 		root.add_child(body)
-		Look.build_kitchen_body(body, 0, floor_mat, false)
+		Look.build_kitchen_body(body, 0, floor_mat, false, variant)
 		bodies[-1] = body
 		bodies[1] = body
 		if variant == R.Kitchen.TRUCK:
 			var truck := Node3D.new()
 			root.add_child(truck)
-			Look.build_truck(truck, color)
+			Scenery.truck(truck, color)
 			_trucks.append(truck)
 			_road_scrolls.append(Look.build_road(root))
 		else:
-			_build_room(root, color)
+			Scenery.room(root, color)
 	var nodes: Array[Node3D] = []
 	var bars: Array[Node3D] = []
 	var frames: Array[Node3D] = []
 	for s in stations.size():
 		var side: int = stations[s]["side"]
 		var body: Node3D = bodies[side]
-		var node := Look.build_station(body, body, stations[s])
+		var node := Look.build_station(body, body, stations[s], variant, color)
 		nodes.append(node.get_node("Slot"))
 		bars.append(Look.make_bar(node, Vector3(0, 1.75, 0)))
 		if _suggest_mat:
@@ -1080,8 +1099,8 @@ func _build_kitchen(k: int, count: int) -> void:
 	shown.resize(stations.size())
 	shown.fill("")
 	_shown.append(shown)
-	# Name der Küche groß über der Rückwand
-	Look.label(root, Vector3(0, 3.4, -R.HALF_D - 0.6), _kitchen_name(k), 120, color.lightened(0.3))
+	# Name groß über der Rückwand; die eigene Küche braucht keinen, er läge hinter der Uhr
+	_kitchens[k]["sign"] = Look.label(root, Vector3(0, 3.4, -R.HALF_D - 0.6), _kitchen_name(k), 120, color.lightened(0.3))
 	if variant == R.Kitchen.SAHUR:
 		var sahur: Character = CharacterScene.instantiate()
 		root.add_child(sahur)
@@ -1089,18 +1108,6 @@ func _build_kitchen(k: int, count: int) -> void:
 		sahur.set_display_name("Sahur")
 		sahur.position = R.SAHUR_WAIT
 		_sahurs.append(sahur)
-
-
-## Normale Küche: Rückwand mit Fliesen, Dunstabzug, Tür links (Sahurs Eingang).
-func _build_room(root: Node3D, color: Color) -> void:
-	var tiles := Look.mat(Color(0.8, 0.88, 0.9), 0.4)
-	var w := R.HALF_W + 0.4
-	Look.box(root, Vector3(0, 1.4, -R.HALF_D - 0.55), Vector3(w * 2.0, 2.8, 0.2), tiles)
-	Look.box(root, Vector3(2.5, 2.4, -R.HALF_D + 0.1), Vector3(3.2, 0.5, 1.0), Look.mat(Color(0.7, 0.72, 0.75), 0.3))
-	Look.box(root, Vector3(-w - 0.1, 1.4, -2.8), Vector3(0.2, 2.8, 4.8), tiles)
-	Look.box(root, Vector3(-w - 0.1, 1.4, 2.8), Vector3(0.2, 2.8, 4.8), tiles)
-	Look.box(root, Vector3(-w - 0.1, 2.6, 0), Vector3(0.2, 0.4, 1.0), Look.mat(color, 0.5))
-	Look.box(root, Vector3(w + 0.1, 1.4, 0), Vector3(0.2, 2.8, R.HALF_D * 2.0 + 0.8), tiles)
 
 
 func _update_items() -> void:
@@ -1210,6 +1217,8 @@ func _update_camera(delta: float) -> void:
 		elif Input.is_action_just_pressed("spectate_prev"):
 			_spectate_index -= 1
 		_cam_kitchen = posmod(_spectate_index, maxi(1, members.size()))
+	for k in _kitchens.size():
+		(_kitchens[k]["sign"] as Label3D).visible = k != _cam_kitchen
 	var origin := R.kitchen_origin(_cam_kitchen, members.size())
 	var follow := 0.0
 	if own and kitchen_of.has(own.player_id):
@@ -1222,7 +1231,8 @@ func _update_camera(delta: float) -> void:
 	_camera.look_at(_camera.global_position + Vector3(0, -11.5, -10.2), Vector3.UP)
 	# Laster: Straße fährt vorbei, die Ladefläche wackelt
 	for scroll in _road_scrolls:
-		scroll.position.x = fposmod(clock * 14.0, 10.0)
+		scroll.position.x = fposmod(clock * Scenery.SPEED, 10.0)
+	_scenery.drive(clock)
 	for truck in _trucks:
 		var lean := 0.0
 		if clock - _last_push < 0.8:
@@ -1233,34 +1243,26 @@ func _update_camera(delta: float) -> void:
 # --- HUD --------------------------------------------------------------------------------------
 
 func _build_hud() -> void:
-	_time_label = _label(30, Color.WHITE)
-	_time_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_time_label.position = Vector2(-200, 10)
-	_time_label.custom_minimum_size = Vector2(400, 0)
-	_hud.add_child(_time_label)
-	_score_label = _label(24, Color(1, 0.92, 0.6))
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_score_label.position = Vector2(-360, 50)
-	_score_label.custom_minimum_size = Vector2(720, 0)
-	_score_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hud.add_child(_score_label)
-	_center_label = _label(36, Color(1, 0.85, 0.4))
+	_fx = Fx.of(self)
+	var kit := HudKit.make(self)
+	_clock_widget = HudKit.Clock.new(R.KITCHEN_NAMES[variant])
+	kit.add(_clock_widget, HudKit.TOP)
+	_board = HudKit.Board.new()
+	_board.title = "Küchen"
+	_board.width = 236.0
+	kit.add(_board, HudKit.TOP_RIGHT)
+	_center_label = _label(30, Color(1, 0.85, 0.4))
+	PartyTheme.make_title(_center_label, 26)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_center_label.position = Vector2(-370, -230)
+	_center_label.position = Vector2(-370, -262)
 	_center_label.custom_minimum_size = Vector2(740, 0)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_center_label)
 	_hand_label = _label(24, Color(0.9, 1.0, 0.9))
 	_hand_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hand_label.position = Vector2(-400, -86)
-	_hand_label.custom_minimum_size = Vector2(800, 0)
-	var hand_back := StyleBoxFlat.new()
-	hand_back.bg_color = Color(0.08, 0.07, 0.06, 0.7)
-	hand_back.set_corner_radius_all(8)
-	hand_back.set_content_margin_all(4)
-	hand_back.border_color = Color(1, 1, 1, 0.0)
-	hand_back.set_border_width_all(0)
-	hand_back.border_width_left = 10 # Farbstreifen: was man trägt
+	_hand_label.position = Vector2(-340, -88)
+	_hand_label.custom_minimum_size = Vector2(680, 0)
+	var hand_back := PartyTheme.box(Color(PartyTheme.NIGHT, 0.88), PartyTheme.VIOLET, 2, 12, 12.0, 5.0)
 	_hand_label.add_theme_stylebox_override("normal", hand_back)
 	_hud.add_child(_hand_label)
 	_hint_label = _label(18, Color(1, 1, 1, 0.9))
@@ -1278,7 +1280,7 @@ func _build_hud() -> void:
 	_hud.add_child(_orders_box)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_feed.position = Vector2(-380, 100)
+	_feed.position = Vector2(-376, 100)
 	_feed.custom_minimum_size = Vector2(360, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
@@ -1297,15 +1299,18 @@ func _update_hud(delta: float) -> void:
 		elif variant == R.Kitchen.FLOES and _running and R.floe_gap(clock) > 0.2:
 			_center_label.text = "Der Spalt ist offen!"
 	var left := maxf(0.0, R.ROUND_TIME - clock) if _running or _game_over else R.ROUND_TIME
-	_time_label.text = "%d:%02d" % [int(left) / 60, int(left) % 60]
+	_clock_widget.set_time(left)
 	var fair := fair_scores()
-	var parts: Array[String] = []
+	var rows: Array = []
 	for k in members.size():
-		var text := "%s %d" % [_kitchen_name(k), fair[k]]
+		var text := _kitchen_name(k)
 		if sizes[k] < biggest:
-			text += " (×%s)" % String.num(R.fair_factor(sizes[k], biggest), 2).replace(".", ",")
-		parts.append(text)
-	_score_label.text = "  ·  ".join(parts)
+			text += " ×%s" % String.num(R.fair_factor(sizes[k], biggest), 2).replace(".", ",")
+		var color: Color = Teams.team_color(k) if is_team_mode() else NetworkManager.get_player_color(members[k][0]) if not members[k].is_empty() else Color.GRAY
+		rows.append({ "id": k, "name": text, "color": color, "value": fair[k], "own": k == _cam_kitchen })
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["value"] > b["value"] or a["value"] == b["value"] and a["id"] < b["id"])
+	_board.set_rows(rows)
+	_feed.position.y = _board.size.y + 28.0
 	var own := _avatars.local_avatar
 	var hand: String = held.get(own.player_id, "") if own else ""
 	var target_text := ""
@@ -1316,7 +1321,7 @@ func _update_hud(delta: float) -> void:
 			+ ("   →   " + target_text if target_text != "" else "")
 	var hand_back := _hand_label.get_theme_stylebox("normal") as StyleBoxFlat
 	if hand_back:
-		hand_back.border_color = Look.hand_color(hand) if hand != "" else Color(1, 1, 1, 0.0)
+		hand_back.border_color = Look.hand_color(hand) if hand != "" else Color(PartyTheme.VIOLET, 0.6)
 	_hand_label.add_theme_color_override("font_color", Look.hand_color(hand) if hand != "" else Color(0.9, 1.0, 0.9))
 	if own == null:
 		_hand_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: andere Küche")
@@ -1463,35 +1468,29 @@ static func order_color(rest: float) -> Color:
 func _order_card(recipe: int) -> PanelContainer:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.08, 0.06, 0.78)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(8)
-	style.set_border_width_all(3)
+	style.bg_color = Color(0.98, 0.95, 0.86, 0.97) # Bestellzettel
+	style.set_corner_radius_all(7)
+	style.set_content_margin_all(7)
+	style.set_border_width_all(4)
 	style.border_color = order_color(1.0)
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = 5
 	panel.add_theme_stylebox_override("panel", style)
 	panel.set_meta("style", style)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(box)
-	var title := _label(20, Color(1, 0.9, 0.6))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	title.text = "%s  (%d)" % [R.RECIPES[recipe]["name"], R.RECIPES[recipe]["points"]]
-	box.add_child(title)
-	var parts := _label(15, Color(0.9, 0.9, 0.9))
-	parts.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	parts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	parts.custom_minimum_size = Vector2(230, 0)
-	parts.text = " · ".join(R.RECIPES[recipe]["parts"].map(func(p: String) -> String: return R.describe(p)))
-	box.add_child(parts)
+	box.add_child(Bon.new(recipe))
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(230, 8)
+	bar.custom_minimum_size = Vector2(230, 7)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(0.35, 0.85, 0.35)
 	fill.set_corner_radius_all(4)
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0, 0, 0, 0.5)
+	back.bg_color = Color(0.2, 0.14, 0.2, 0.35)
 	back.set_corner_radius_all(4)
 	bar.add_theme_stylebox_override("fill", fill)
 	bar.add_theme_stylebox_override("background", back)
