@@ -3,8 +3,9 @@ extends Node
 ##   godot --headless --path . res://tools/emote_boden_test.tscn
 ##   … -- --werte      zusätzlich die Messwerte aller Emotes ausgeben
 ## Fußkanten höchstens 3 cm im Boden, am Anfang und am Ende keine Hand über 8 m/s (sonst ruckt es), Arme höchstens
-## 3 cm in Kopf oder Rumpf. Bei Winken, Jubeln, Lachen und Six Seven dazu: Füße gleiten nicht, das Konfetti kommt am höchsten
-## Punkt, und auch im Sitzen und Laufen tun Arme und Kopf etwas. Tanzen: Zwischen den Schritten steht jeder Fuß fest. Endet mit 0 oder 1.
+## 3 cm in Kopf oder Rumpf. Bei Winken, Jubeln, Lachen, Six Seven und Weinen dazu: Füße gleiten nicht, das Konfetti kommt am höchsten
+## Punkt, und auch im Sitzen und Laufen tun Arme und Kopf etwas. Tanzen: Zwischen den Schritten steht jeder Fuß fest. Umfallen: Der Körper liegt
+## über dem Platz, federt einmal nach, ein Bein zuckt zweimal, nichts steckt im Boden. Endet mit 0 oder 1.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
@@ -17,8 +18,6 @@ const LIMITS := { "fuss": 0.03, "anfang": 8.0, "ende": 8.0, "arm": 0.03 }
 ## Noch nicht umgebaut: heutiger Wert, aufgerundet, oder so gewollt („bleibt“). Wer ein Emote überarbeitet, streicht
 ## seine Einträge hier (der Test meldet auch Einträge, die nicht mehr nötig sind). Nie erhöhen.
 const EXCEPTIONS := {
-	"weinen": { "fuss": 0.04, "anfang": 35.0, "ende": 15.0, "arm": 0.045 },
-	"umfallen": { "anfang": 9.0 },
 	"kopfstand": { "ende": 10.0 }, # bleibt: die Arme sinken nach dem letzten Hüpfer zügig, ohne Ruck
 	"pissen": { "anfang": 9.0, "arm": 0.13 }, # bleibt: die Bewegung gehört Josh
 	"haufen": { "fuss": 0.18 },
@@ -33,7 +32,7 @@ const START := 0.15
 const END_BEFORE := 0.1
 const END_AFTER := 0.4
 ## Diese stehen fest auf dem Boden, solange sie nicht springen.
-const STEADY: Array[String] = ["winken", "jubeln", "lachen", "six_seven"]
+const STEADY: Array[String] = ["winken", "jubeln", "lachen", "six_seven", "weinen"]
 
 var _failed := 0
 var _checks := 0
@@ -54,6 +53,8 @@ func _ready() -> void:
 	_test_steps()
 	for anim: String in ["sit", "run"]:
 		_test_upper_body("tanzen", anim)
+		_test_upper_body("umfallen", anim)
+	_test_falling()
 	_test_confetti()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -179,6 +180,43 @@ func _test_steps() -> void:
 				landings += 1
 			_check(at.distance_to(spots[leg]) < 0.03, "tanzen: %s gleitet bei %.2f s um %.3f m" % [leg, time, at.distance_to(spots[leg])])
 	_check(landings == 8, "tanzen: %d statt 8 Mal aufgesetzt (Stand, je zwei Schritte, Sprung)" % landings)
+	figure.free()
+
+
+## Umfallen: steif kippen, einmal nachfedern, liegen, zucken, aufstehen.
+func _test_falling() -> void:
+	var emote := EmoteRegistry.get_emote("umfallen")
+	var figure := _figure()
+	var model: Node3D = figure.get_node("Model")
+	figure.play_emote(emote)
+	var time := 0.0
+	var lying := 0.0
+	var bounce := 0.0
+	var kicks := 0
+	var kicking := false
+	var hit_at := INF
+	while time < emote.duration + END_AFTER:
+		figure._process(STEP)
+		time += STEP
+		_check(figure._lowest_point() > -0.03, "umfallen: %.3f m im Boden bei %.2f s" % [-figure._lowest_point(), time])
+		var middle := model.transform * Vector3(0, 1, 0)
+		_check(Vector2(middle.x, middle.z).length() < 0.42, "umfallen: Körpermitte bei %.2f s %.2f m neben dem Platz" % [time, Vector2(middle.x, middle.z).length()])
+		var flat := model.transform.basis.y.y < 0.12
+		if flat and hit_at == INF:
+			hit_at = time
+		if time > hit_at and time < hit_at + 0.3:
+			bounce = maxf(bounce, middle.y)
+		if time > hit_at + 0.35 and flat:
+			lying += STEP
+			_check(Vector2(middle.x, middle.z).length() < 0.15, "umfallen: liegt neben dem Platz")
+			var up := (figure.get_node("Model/LegR") as Node3D).rotation.x
+			if up > 0.15 and not kicking:
+				kicks += 1
+			kicking = up > 0.15
+	_check(lying > 0.6, "umfallen: liegt nur %.2f s" % lying)
+	_check(bounce > 0.3, "umfallen: federt nicht nach (%.2f)" % bounce)
+	_check(kicks == 2, "umfallen: Bein zuckt %d statt 2 Mal" % kicks)
+	_check(emote.thuds.any(func(thud: Array) -> bool: return thud[1] == 1.0 and absf(thud[0] - hit_at) < 0.08), "umfallen: Aufprall ohne Staub und Ton")
 	figure.free()
 
 

@@ -23,6 +23,18 @@ const HEAP_AT := 3.0
 const HEAD_HOME := Vector3(0, 1.62, 0)
 const EYES: Array[Vector3] = [Vector3(-0.12, 1.65, -0.31), Vector3(0.12, 1.65, -0.31)]
 const CROWN := Vector3(0, 1.87, 0)
+## "tears" (Sekunden nach dem Start, passend zu tools/emote_posen/weinen.py): Tropfen zwischen den reibenden Händen, dann je
+## Auge ein Bogen, solange der Kopf im Nacken liegt; aus dem, was unten ankommt, wächst die Pfütze unter den Füßen.
+const TEARS_FROM := 0.45
+const TEARS_WAIL := 1.88
+const TEARS_TO := 2.98
+const PUDDLE_FROM := 0.85
+## Flugrichtung der Tränen am linken Auge (rechts gespiegelt) beim Reiben und beim Heulen
+const TEARS_RUB_DIR := Vector3(-0.35, 0.1, -1.0)
+const TEARS_ARC_DIR := Vector3(-0.42, 1.0, -0.55)
+const TEARS_ARC_SPEED := 2.7
+const TEARS_GRAVITY := 9.0
+const TEARS_COLOR := Color(0.45, 0.75, 1.0)
 ## Konfetti so weit über der Kopfmitte
 const CONFETTI_ABOVE := 0.48
 ## "confetti": ein einziger Stoß, so viele Sekunden nach dem Start (höchster Punkt des Sprungs, tools/emote_posen/jubeln.py)
@@ -76,6 +88,8 @@ func _ready() -> void:
 	_follow_body()
 	if _kind == "pee":
 		_update_pee(0.0)
+	if _kind == "tears":
+		_update_tears()
 	if _kind == "poop":
 		get_tree().create_timer(HEAP_AT - EmoteHeap.SOUND_LEAD).timeout.connect(_poop_sound)
 		get_tree().create_timer(HEAP_AT).timeout.connect(_poop_drop)
@@ -118,6 +132,7 @@ func _follow_body() -> void:
 			var right := on_head(_figure, EYES[1])
 			position = (left + right) / 2.0
 			emission_points = PackedVector3Array([left - position, right - position])
+			(get_child(0) as Node3D).position = Vector3(0, 0.012, 0) - position # Pfütze: bleibt an den Füßen
 		"cigarette":
 			position = on_head(_figure, EmoteCigarette.MOUTH)
 		"demon_shot":
@@ -151,6 +166,18 @@ func _update_pee(delta: float) -> void:
 		(child as CPUParticles3D).emitting = flowing and _flow_time >= lifetime
 
 
+## Tränen nach Zeitplan. Die Pfütze gibt es nur im Stehen, nicht im Sitzen und Laufen.
+func _update_tears() -> void:
+	emitting = not _fading and _time >= TEARS_FROM and _time < TEARS_TO
+	if _time >= TEARS_WAIL and spread != 4.0: # gilt nur für neue Tropfen
+		emission_normals = PackedVector3Array([TEARS_ARC_DIR.normalized(), (TEARS_ARC_DIR * Vector3(-1, 1, 1)).normalized()])
+		spread = 4.0
+		initial_velocity_min = TEARS_ARC_SPEED * 0.93
+		initial_velocity_max = TEARS_ARC_SPEED
+	var standing: bool = _figure != null and _figure.get("anim") in ["idle", "cheer"]
+	(get_child(0) as CPUParticles3D).emitting = not _fading and standing and _time >= PUDDLE_FROM and _time < TEARS_TO
+
+
 func _stop_sound() -> void:
 	if _sound:
 		_sound.stop()
@@ -165,6 +192,9 @@ func _process(delta: float) -> void:
 		emitting = _time >= CONFETTI_AT and not _fading
 	if _kind == "pee":
 		_update_pee(delta)
+	if _kind == "tears":
+		_time += delta
+		_update_tears()
 	if _cigarette:
 		_time += delta
 		_cigarette.update(_time)
@@ -197,24 +227,7 @@ func _build(kind: String) -> Mesh:
 		amount = 1
 		return _drop(0.01)
 	if kind == "tears":
-		# Zwei Fontänen aus den Augen (Ort: _follow_body)
-		position = (EYES[0] + EYES[1]) / 2.0
-		emission_shape = EMISSION_SHAPE_POINTS
-		emission_points = PackedVector3Array([EYES[0] - position, EYES[1] - position])
-		amount = 36
-		lifetime = 0.7
-		direction = Vector3(0, 0.6, -1)
-		spread = 22.0
-		initial_velocity_min = 1.2
-		initial_velocity_max = 2.2
-		gravity = Vector3(0, -8, 0)
-		color = Color(0.45, 0.75, 1.0)
-		var drop := SphereMesh.new()
-		drop.radius = 0.035
-		drop.height = 0.09
-		drop.radial_segments = 6
-		drop.rings = 3
-		return drop
+		return _build_tears()
 	if kind == "pee":
 		return _build_pee()
 	if kind == "poop":
@@ -252,6 +265,44 @@ func _build(kind: String) -> Mesh:
 	var piece := BoxMesh.new()
 	piece.size = Vector3(0.1, 0.02, 0.06)
 	return piece
+
+
+## "tears": aus jedem Auge in eine eigene Richtung (Normalen je Punkt; Ort: _follow_body, Zeitplan: _update_tears), dazu
+## die Pfütze: flache Scheiben um die Füße, die wachsen, liegen bleiben und wieder schrumpfen.
+func _build_tears() -> Mesh:
+	emitting = false
+	position = (EYES[0] + EYES[1]) / 2.0
+	emission_shape = EMISSION_SHAPE_DIRECTED_POINTS
+	emission_points = PackedVector3Array([EYES[0] - position, EYES[1] - position])
+	emission_normals = PackedVector3Array([TEARS_RUB_DIR.normalized(), (TEARS_RUB_DIR * Vector3(-1, 1, 1)).normalized()])
+	amount = 72
+	lifetime = 0.88 # so lange fliegen die Bögen ungefähr bis zum Boden
+	direction = Vector3(0, 0, 1) # entlang der Normalen
+	spread = 24.0
+	initial_velocity_min = 0.4
+	initial_velocity_max = 1.0
+	gravity = Vector3(0, -TEARS_GRAVITY, 0)
+	color = TEARS_COLOR
+	var puddle := _child_particles(-position + Vector3(0, 0.012, 0), TEARS_COLOR.darkened(0.12))
+	puddle.amount = 9
+	puddle.lifetime = 2.6
+	puddle.direction = Vector3.ZERO
+	puddle.spread = 0.0
+	puddle.initial_velocity_min = 0.0
+	puddle.initial_velocity_max = 0.0
+	puddle.gravity = Vector3.ZERO
+	puddle.emission_shape = EMISSION_SHAPE_BOX
+	puddle.emission_box_extents = Vector3(0.28, 0.0, 0.2)
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.1))
+	grow.add_point(Vector2(0.35, 1.0))
+	grow.add_point(Vector2(0.8, 1.0))
+	grow.add_point(Vector2(1.0, 0.0))
+	puddle.scale_amount_curve = grow
+	puddle.mesh = _disc(0.28)
+	var drop := _drop(0.035)
+	drop.height = 0.09
+	return drop
 
 
 ## "demon_shot": rote Stichflamme aus dem Mund, schräg nach vorn oben; erst an, wenn
@@ -330,13 +381,7 @@ func _build_pee() -> Mesh:
 	grow.add_point(Vector2(0.6, 1.0))
 	grow.add_point(Vector2(1.0, 1.0))
 	puddle.scale_amount_curve = grow
-	var disc := CylinderMesh.new()
-	disc.top_radius = 0.16
-	disc.bottom_radius = 0.16
-	disc.height = 0.01
-	disc.radial_segments = 12
-	disc.rings = 1
-	puddle.mesh = disc
+	puddle.mesh = _disc(0.16)
 	return _drop(0.03)
 
 
@@ -452,6 +497,17 @@ func _drop(radius: float) -> SphereMesh:
 	drop.radial_segments = 6
 	drop.rings = 3
 	return drop
+
+
+## Flache Scheibe für eine Pfütze
+func _disc(radius: float) -> CylinderMesh:
+	var disc := CylinderMesh.new()
+	disc.top_radius = radius
+	disc.bottom_radius = radius
+	disc.height = 0.01
+	disc.radial_segments = 12
+	disc.rings = 1
+	return disc
 
 
 ## Wird das Emote vorher abgebrochen (fade_out) oder sitzt die Figur, gibt es weder Sound noch Haufen.

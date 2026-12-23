@@ -105,8 +105,7 @@ Große, übertriebene Bewegungen wirken am besten. Bitte keine Tänze aus andere
 Lege `assets/emotes/<kennung>.json` an. **Mehr ist nicht nötig**: Das Spiel findet die Datei
 selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen.
 
-1. Ähnliches Emote als Vorlage ansehen (Arme: `winken.json`, ganzer Körper: `weinen.json`,
-   Drehung: `helikopter.json`, Liegen: `umfallen.json`, Kriechen am Boden: `wurm.json`).
+1. Ähnliches Emote als Vorlage ansehen (Drehung: `helikopter.json`, Kriechen am Boden: `wurm.json`; Arme, ganzer Körper und Liegen am besten rechnen lassen, siehe [Gerechnete Emotes](#gerechnete-emotes-turnen-winken-jubeln-lachen)).
 2. Datei schreiben (Format unten).
 3. Prüfen und **das Bild wirklich ansehen** (nur Python nötig):
    ```bash
@@ -149,7 +148,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `duration` | Dauer in Sekunden (1 bis 8; üblich sind höchstens 5, nur das Klavier braucht länger) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
 | `loop_from` | macht das Emote endlos: Nach `duration` geht es bei diesem Zeitpunkt (Sekunden) weiter, bis der Spieler abbricht. Die Haltung dort und am Ende muss gleich sein; ohne `cycle` (darf fehlen) |
-| `effect` | `tears` (Tränen), `confetti` (ein Stoß nach 0,74 s, passend zum Sprung aus `jubeln.json`), `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten) oder `flare` (Bengalo: Leuchtfackel mit rotem Licht, Funken und Rauch; nur mit der Haltung aus `bengalo.json`, siehe unten) oder `piano` (Klavier: Koffer, Flügel, Hocker, Ton und aufsteigende Noten; nur mit der Haltung aus `klavier.json`, siehe unten) oder `juggle` (drei Bälle; nur mit der Haltung aus `jonglieren.json`, siehe unten), darf fehlen |
+| `effect` | `tears` (Tränen und Pfütze nach dem Zeitplan von `weinen.json`), `confetti` (ein Stoß nach 0,74 s, passend zum Sprung aus `jubeln.json`), `pee` (gelber Strahl im Bogen nach vorn, spritzt am Boden, kleine Pfütze; dazu plätschert der Ton `pissen` als Schleife an der Figur, für alle in der Nähe hörbar, er endet mit dem Emote), `poop` (Schweißtropfen, nach 3 s Sound und ein Haufen hinter der Figur, siehe unten) oder `cigarette` (Feuerzeug, Zigarette, Rauch und Kippe; nur mit der Haltung aus `rauchen.json`, siehe unten) oder `demon_shot` (glühend roter Shot in der Hand, Stichflamme; nur mit der Haltung aus `demon_shot.json`, siehe unten) oder `flare` (Bengalo: Leuchtfackel mit rotem Licht, Funken und Rauch; nur mit der Haltung aus `bengalo.json`, siehe unten) oder `piano` (Klavier: Koffer, Flügel, Hocker, Ton und aufsteigende Noten; nur mit der Haltung aus `klavier.json`, siehe unten) oder `juggle` (drei Bälle; nur mit der Haltung aus `jonglieren.json`, siehe unten), darf fehlen |
 | `flow` | `true`: Die Bewegung läuft durch die Haltepunkte hindurch, statt an jedem kurz anzuhalten (siehe [Gerechnete Emotes](#gerechnete-emotes-turnen-winken-jubeln-lachen)), darf fehlen |
 | `thuds` | Aufsetzer mit Staubwölkchen und dumpfem Ton: Liste aus `[Sekunde, Stärke 0 bis 1, m vor, m nach links]`, höchstens 10, darf fehlen |
 | `sounds` | Töne zur Bewegung, an der Figur: Liste aus `[Sekunde, Ton, Lautstärke in dB, Tonhöhe]`, nach Sekunden sortiert, höchstens 10, z. B. `[[0.4, "landung", -14, 1.6]]`. Ton = Name aus `Sfx.SOUNDS` (`core/sfx.gd`), Lautstärke -40 bis 6, Tonhöhe 0.25 bis 4 (1 = normal). Jeder spielt einmal je Emote (nicht je `cycle` oder Schleife), auch im Sitzen und Laufen; ein Abbruch beendet laufende, am Ende klingen sie aus. Darf fehlen |
@@ -209,6 +208,13 @@ Bewegung in `assets/emotes/<id>.json`. Diese JSON-Dateien nicht von Hand ändern
   `emote_posen/tanzen.py` und `tanzbeat()` in `tools/sounds_erzeugen.py` **zusammen ändern**.
 - **Six Seven:** Die Hände wiegen sechsmal gegeneinander (weit, weit, klein, klein, weit, weit), am Ende stehen beide gleich
   hoch (Vorschaubild). Ohne Ton.
+- **Weinen:** Hände reiben vor den Augen (der Kopf dreht abwechselnd ein Auge in die Hand, weiter innen steckte der Arm im
+  Kopf), Schultern und Knie schluchzen, Kopf in den Nacken und heulen, dann die Nase wischen. Tropfen, zwei Tränenbögen und die
+  Pfütze (nur im Stehen) haben ihren Zeitplan in `emote_effect.gd` (`TEARS_FROM`, `TEARS_WAIL`, `TEARS_TO`, `PUDDLE_FROM`):
+  mit `emote_posen/weinen.py` **zusammen ändern**. Ton `tropfen` über `sounds`.
+- **Umfallen:** schwanken, zwei Stolperschritte vor, steif nach hinten kippen (die Füße rutschen vor, so liegt der Körper
+  über dem Platz), Aufprall (`thuds`), einmal nachfedern, ein Bein zuckt zweimal, aufsetzen, aufstehen. Den liegenden Kopf
+  höchstens 5 Grad zur Seite neigen, sonst steckt langes Haar (Femme Soule) im Boden (`tools/haare_test.tscn`).
 - **Kopfstand:** ausholen, mit halber Drehung zurückhüpfen, Hände und Kopf aufsetzen, Beine nacheinander hoch,
   balancieren (kurz freihändig), Beine herunter, hochdrücken, zurückhüpfen. Durch die halbe Drehung sieht man ihm
   kopfüber von vorn ins Gesicht. Hüte, Hörner und hohe Haare werden zwischen Kopf und Boden platt
@@ -249,7 +255,7 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
 | Shotglas und Stichflamme (Emote „Demon Shot“) | `core/emotes/emote_demon_shot.gd`, Ton `assets/sounds/demon_shot.wav` aus `tools/sounds_erzeugen.py` |
 | Freischalten, Seltenheit, Quelle (gemeinsam mit Kosmetik) | `core/unlockable.gd`, `core/cosmetics/cosmetic_stats.gd` (auch das Rad: `wheel()`), Dienst `account_service/.../rules/stats.py` |
 | Rad belegen, Vorschaubilder | `ui/wardrobe.gd` (Reiter „Emotes“), `ui/cosmetic_thumbs.gd`, `CosmeticProgress.get_emote_wheel()` |
-| Gerechnete Bewegung (Kopfstand, Salto, Winken, Jubeln, Lachen) | `tools/turn_emotes.py`, Abläufe in `tools/emote_posen/`, `core/emotes/emote_hat.gd` (platter Hut), `core/emotes/emote_dust.gd` (Aufsetzer) |
+| Gerechnete Bewegung (alle in `tools/emote_posen/`) | `tools/turn_emotes.py`, Abläufe in `tools/emote_posen/`, `core/emotes/emote_hat.gd` (platter Hut), `core/emotes/emote_dust.gd` (Aufsetzer) |
 | Leuchtfackel, Licht, Funken, Rauch (Emote „Bengalo“) | `core/emotes/emote_flare.gd`, Rauch in `emote_effect.gd`, Ton `assets/sounds/bengalo.wav` aus `tools/sounds_erzeugen.py` |
 | Flügel, Hocker, Koffer (Emote „Klavier“) | `core/emotes/emote_piano.gd`, Noten in `emote_effect.gd`, Ton `assets/sounds/mondschein.wav` aus `tools/mondschein_ton.gd` |
 | Bälle (Emote „Jonglieren“) | `core/emotes/emote_juggle.gd` |
