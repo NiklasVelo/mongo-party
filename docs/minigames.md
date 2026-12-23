@@ -2548,6 +2548,9 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
 - **Boden** (`schlachtfeld.gd`): geformtes Gelände mit 46 echten Kratern (auch zum Hineinlaufen), Gras (`gras.gdshader`), 13
   Wracks (Panzer, Lkw, Halbkette, Geschütz, Flugzeugheck; eigene Entwürfe), Trümmerteile, Stacheldraht und Gefallene ohne Blut,
   teils zugedeckt. `_clearance` hält Geschütze und Laufwege frei. Der dedizierte Server rechnet mit flachem Boden.
+- **Luft** (`dunst.gd`, `dunst.gdshader`): ziehende Nebelbänke als ein MultiMesh (im Gelände dünn und flach, dichter über
+  Spree, Straße und im Tiergarten), heller Schwelrauch aus Kratern und Ruinen (`SMOULDER`, `brand.gdshader` Art 2) und
+  treibende Asche. Bei niedriger Grafikqualität halb so viele Bänke und keine Asche.
 - **Einschläge:** Alle 2,5 bis 9 s eine Explosion irgendwo in der Stadt, ein Viertel nah und laut, sonst fern und dumpf; der
   Knall kommt nach dem Blitz. Jeder Rechner würfelt für sich, ohne Wirkung.
 - **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten
