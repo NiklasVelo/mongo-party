@@ -224,11 +224,8 @@ func _test_minigame(info: MinigameInfo) -> void:
 			if count >= mutation.min_players and (not quick or not played.has("m:" + mutation.id)):
 				played["m:" + mutation.id] = true
 				await _play(info, count, 0, mutation.id)
-		for team_count in Teams.team_counts(count, info.uneven_teams):
-			var size := count / team_count
-			if info.supports_teams and team_count <= info.max_teams and (info.uneven_teams or (info.team_size <= 0 or info.team_size == size) \
-					and (info.team_sizes.is_empty() or info.team_sizes.has(size))) \
-					and (not quick or not played.has("t:%d" % team_count)):
+		for team_count in info.team_counts_for(count):
+			if not quick or not played.has("t:%d" % team_count) or count == fewest:
 				played["t:%d" % team_count] = true
 				await _play(info, count, team_count, "")
 	print("%-18s %.1f s" % [info.id, (Time.get_ticks_msec() - begin) / 1000.0])
