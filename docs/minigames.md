@@ -1505,6 +1505,10 @@ Ideenliste vom 13.12.2026.
   zeigen die Flugbahn der nächsten 1,4 s samt Schwerkraft (ohne andere Monde). Nach jedem Schuss
   2,5 s Nachladen; geschossen werden darf auch im Flug (das Tempo wird ersetzt), etwa um sich aus dem
   Sog zu retten.
+- **Aussehen** (`billard_look.gd`): Die Spielfläche ist ein Netz, das sich zu Sonne und Planeten biegt (`schwerefeld.gdshader`); der gestrichelte
+  Kreis ist genau der Sog aus den Regeln. Planeten und Monde haben Tag- und Nachtseite (`himmelskoerper.gdshader`), die Bande leuchtet
+  beim Aufprall auf, die Sonne flammt auf, wenn sie einen Mond verschluckt. Schnelle Monde ziehen eine Leuchtspur, der Ring unter dem eigenen Mond
+  zeigt das Nachladen. Sterne in der Punktetafel = Abschüsse (höchstens vier).
 - **Arena** (`billard_space.gd`, ohne Autoloads): Sonne in der Mitte (Radius 2,2), Bande als Ring
   (Radius 18), die kräftig zurückfedert (senkrecht 115 % des Tempos, mindestens 3, nie über das Höchsttempo 16), drei Planeten auf festen Kreisbahnen (Radius 5, 10,4 und 15,2; der
   äußere andersherum), die mit der Spielzeit wandern, Monde abprallen lassen (auch liegende anschubsen)
