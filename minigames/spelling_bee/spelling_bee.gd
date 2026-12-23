@@ -16,6 +16,7 @@ extends Minigame
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
+const Scenery := preload("res://minigames/spelling_bee/bienenstock.gd")
 const Rules := preload("res://minigames/spelling_bee/rules.gd")
 const WordList := preload("res://minigames/spelling_bee/word_list.gd")
 const WordAudio := preload("res://minigames/spelling_bee/word_audio.gd")
@@ -65,6 +66,7 @@ var _submitted := false
 var _typing_dirty := false
 var _typing_timer := 0.0
 var _characters: Dictionary = {}
+var _scenery: Scenery
 var _status_label: Label
 var _alive_label: Label
 var _title_label: Label
@@ -393,6 +395,9 @@ func _on_result(texts: Dictionary, out: Array) -> void:
 				first = false
 			else:
 				_characters[other].anim = "cheer"
+				_scenery.cheer((_characters[other] as Character).global_position)
+	if not out.is_empty():
+		_scenery.startle()
 	_refresh_alive()
 
 
@@ -479,6 +484,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 	for id: int in _characters:
 		if winners.has(id):
 			_characters[id].anim = "cheer"
+			_scenery.cheer((_characters[id] as Character).global_position)
 
 
 # --- Eingabe -----------------------------------------------------------------------
@@ -758,26 +764,30 @@ func _refresh_alive() -> void:
 
 func _build_hud() -> void:
 	_status_label = _label(22, Color(1, 1, 1, 0.9))
+	PartyTheme.make_title(_status_label, 20, Color.WHITE)
 	_status_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_status_label.offset_top = 12
 	_status_label.offset_bottom = 44
 	_hud.add_child(_status_label)
-	_alive_label = _label(20, Color(0.85, 0.9, 1.0))
+	_alive_label = _label(20, Color(1.0, 0.92, 0.7))
+	_alive_label.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.85), Color(PartyTheme.VIOLET, 0.5), 1, 10, 12.0, 2.0))
 	_alive_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_alive_label.offset_left = -300
+	_alive_label.offset_left = -236
 	_alive_label.offset_right = -16
 	_alive_label.offset_top = 12
 	_alive_label.offset_bottom = 44
-	_alive_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hud.add_child(_alive_label)
 
 	# Schultafel
 	var board := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.2, 0.15, 0.94)
-	style.border_color = Color(0.45, 0.3, 0.16)
+	style.border_color = Color(0.86, 0.58, 0.2)
+	style.shadow_color = Color(0, 0, 0, 0.45)
+	style.shadow_size = 14
+	style.shadow_offset = Vector2(0, 7)
 	style.set_border_width_all(8)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(18)
 	style.set_content_margin_all(18)
 	board.add_theme_stylebox_override("panel", style)
 	board.anchor_left = 0.5
@@ -796,9 +806,11 @@ func _build_hud() -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board.add_child(box)
 	_title_label = _label(28, Color.WHITE)
+	PartyTheme.make_title(_title_label, 30, Color.WHITE)
 	_title_label.text = "Gleich geht's los …"
 	_title_label.clip_text = true
 	box.add_child(_title_label)
+	# Das Wort bleibt in der normalen Schrift: In der Titelschrift sehen Groß- und Kleinbuchstaben gleich aus
 	_big_label = RichTextLabel.new()
 	_big_label.bbcode_enabled = true
 	_big_label.scroll_active = false
@@ -813,7 +825,9 @@ func _build_hud() -> void:
 	_time_bar.show_percentage = false
 	_time_bar.max_value = 1.0
 	_time_bar.step = 0.0
-	_time_bar.custom_minimum_size = Vector2(0, 10)
+	_time_bar.custom_minimum_size = Vector2(0, 14)
+	_time_bar.add_theme_stylebox_override("fill", PartyTheme.box(PartyTheme.GOLD, PartyTheme.GOLD.lightened(0.4), 1, 7))
+	_time_bar.add_theme_stylebox_override("background", PartyTheme.box(Color(0.04, 0.1, 0.08), Color(0.3, 0.45, 0.36), 1, 7))
 	_time_bar.visible = false
 	_time_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_time_bar)
@@ -861,7 +875,7 @@ func _label(font_size: int, color: Color) -> Label:
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("outline_size", 6)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
@@ -869,26 +883,15 @@ func _label(font_size: int, color: Color) -> Label:
 # --- Bühne ---------------------------------------------------------------------------
 
 func _build_stage() -> void:
-	var kind := SurfaceMaterial.Kind
-	_box(Vector3(24, 0.4, 6), Vector3(0, -0.2, 0), SurfaceMaterial.make(Color(0.6, 0.42, 0.26), kind.WOOD))
-	_box(Vector3(24, 4, 0.3), Vector3(0, -2.2, 3.0), SurfaceMaterial.make(Color(0.38, 0.25, 0.15), kind.WOOD))
-	# Vorhang aus Streifen
-	for i in 30:
-		var color := Color(0.62, 0.1, 0.13) if i % 2 == 0 else Color(0.5, 0.07, 0.1)
-		_box(Vector3(0.85, 11, 0.3), Vector3((i - 14.5) * 0.85, 5.3, -2.6 - 0.15 * (i % 2)),
-				SurfaceMaterial.make(color, kind.PLASTER))
-	# Mikrofon
-	var metal := SurfaceMaterial.make(Color(0.2, 0.2, 0.23), kind.STONE)
-	_box(Vector3(0.06, 1.15, 0.06), SPOT + Vector3(0, 0.57, 0.7), metal)
-	_box(Vector3(0.5, 0.05, 0.5), SPOT + Vector3(0, 0.03, 0.7), metal)
-	_box(Vector3(0.14, 0.2, 0.14), SPOT + Vector3(0, 1.2, 0.7), metal)
+	_scenery = Scenery.new()
+	_world.add_child(_scenery)
+	_scenery.build(self, SPOT)
 	# Bänke an den Seiten für alle, die raus sind
-	var bench := SurfaceMaterial.make(Color(0.45, 0.45, 0.52), kind.WOOD)
 	for side: float in [-1.0, 1.0]:
 		for row in 2:
 			var seat := _seat(row * _bench_seats() + (_bench_seats() * 2 if side > 0.0 else 0))
-			_box(Vector3(1.2 * _bench_seats(), 0.42, 0.5),
-					Vector3(seat.x + side * 0.6 * (_bench_seats() - 1), seat.y, seat.z), bench)
+			_scenery.bench(Vector3(1.2 * _bench_seats(), 0.42, 0.5),
+					Vector3(seat.x + side * 0.6 * (_bench_seats() - 1), seat.y, seat.z))
 	for i in _order.size():
 		var character: Character = CharacterScene.instantiate()
 		character.position = _home(i)
@@ -902,16 +905,6 @@ func _build_stage() -> void:
 	camera.position = Vector3(0, 3.4, 12)
 	camera.look_at(Vector3(0, 3.0, 0))
 	camera.make_current()
-
-
-func _box(size: Vector3, pos: Vector3, material: Material) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	instance.position = pos
-	instance.material_override = material
-	_world.add_child(instance)
 
 
 ## Platz in der Reihe, in der Reihenfolge, in der getippt wird.

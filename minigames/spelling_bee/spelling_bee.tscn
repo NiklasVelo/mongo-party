@@ -4,9 +4,9 @@
 
 [sub_resource type="Environment" id="Env"]
 background_mode = 1
-background_color = Color(0.09, 0.07, 0.12, 1)
+background_color = Color(0.2, 0.1, 0.05, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.75, 0.7, 0.72, 1)
+ambient_light_color = Color(0.8, 0.68, 0.6, 1)
 ambient_light_energy = 0.8
 
 [node name="SpellingBee" type="Node3D"]
@@ -17,8 +17,8 @@ environment = SubResource("Env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 10, 0)
-light_color = Color(1, 0.94, 0.85, 1)
-light_energy = 0.9
+light_color = Color(1, 0.92, 0.78, 1)
+light_energy = 0.8
 shadow_enabled = true
 directional_shadow_max_distance = 40.0
 

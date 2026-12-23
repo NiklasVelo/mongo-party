@@ -617,6 +617,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Spelling Bee
 
+- **Aussehen:** Bühne in einem Bienenstock (`bienenstock.gd`), Wabenwand in `waben.gdshader`. Bei einem richtigen Wort schwärmen
+  die Bienen aus, bei einem falschen stocken sie. Das getippte Wort steht absichtlich nicht in der Titelschrift: Darin
+  sehen große und kleine Buchstaben gleich aus.
 - Die Spieler stehen auf einer Bühne und sind nacheinander dran (`minigames/spelling_bee/`), nur
   solo, 1–12 Spieler. Das Wort wird **vorgelesen** (nicht angezeigt) und
   muss danach eingetippt werden (3 s + 0,4 s je Buchstabe). Falsch oder zu langsam = raus. Groß- und
