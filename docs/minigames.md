@@ -869,7 +869,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
   1 bis 12 Spieler, jede Figur kommt pro Runde höchstens einmal vor. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
 - **Aussehen** (`dachterrasse.gd`, Himmel `abendhimmel.gdshader`): Dachterrasse über der Stadt im Abendrot, jeder Tisch mit Rosenbogen in Herzform.
   Je besser die Antwort, desto mehr Herzen steigen auf; im Textfeld füllen sich bis zu drei, und der gewählte Knopf färbt sich nach den Punkten.
-  Die Sätze erscheinen Zeichen für Zeichen. Die Kamera steht seit 3.4.1 etwas weiter rechts, damit der eigene Kopf das Date nicht verdeckt.
+  Die Sätze erscheinen Zeichen für Zeichen. Die Kamera steht seit 3.5.0 etwas weiter rechts, damit der eigene Kopf das Date nicht verdeckt.
 - Ablauf im Gleichtakt für alle: Begrüßung (6 s), dann 6 Fragen mit je 4 Antworten (15 s zum
   Anklicken, danach 6 s Reaktion der Figur), zum Schluss ein Abschiedssatz je nach Herzen (6 s).
   Haben alle geantwortet, geht es sofort weiter. Höchstens gut 2 Minuten.
