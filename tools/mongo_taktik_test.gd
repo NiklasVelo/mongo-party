@@ -14,7 +14,16 @@ const Battle := preload("res://minigames/mongo_taktik/taktik_battle.gd")
 const Info: MinigameInfo = preload("res://minigames/mongo_taktik/info.tres")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Icons := preload("res://minigames/mongo_taktik/taktik_icons.gd")
+const TaktikHud := preload("res://minigames/mongo_taktik/taktik_hud.gd")
+const Parts := preload("res://minigames/mongo_taktik/taktik_hud_parts.gd")
+const RoundOverlayScene := preload("res://ui/round_overlay.tscn")
+const PartyTheme := preload("res://ui/party_theme.gd")
+const Bot := preload("res://minigames/mongo_taktik/taktik_bot.gd")
 const ME := 1
+## Fenster, wie sie vorkommen, als logische Fläche (canvas_items/expand: nie kleiner als 1280 × 720):
+## 16:9, 16:10, 4:3, 5:4, 21:9, 32:9.
+const CANVASES: Array[Vector2] = [Vector2(1280, 720), Vector2(1280, 800), Vector2(1280, 960), Vector2(1280, 1024),
+		Vector2(1720, 720), Vector2(2560, 720)]
 
 var _game: Node3D
 var _ranking: Array = []
@@ -25,12 +34,18 @@ var _checks := 0
 func _ready() -> void:
 	_test_rules()
 	_test_battle()
+	_test_bands()
+	_test_perks()
+	_test_new_units()
+	_test_bots()
 	_test_icons()
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 1.0e9
 	await _test_round()
 	await _test_layout()
+	await _test_watch()
+	await _test_round_label()
 	_game.free()
 	GameManager.phase = GameManager.Phase.LOBBY
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
@@ -50,7 +65,7 @@ func _test_rules() -> void:
 	for type in Rules.UNIT_TYPES:
 		var def := Rules.def_of(type)
 		_check(def != null and def.problems().is_empty(), "Einheit %s kaputt" % type)
-		_check(Rules.signature(type).hits_enemies() or Rules.signature(type).helps_allies(), "%s: Fähigkeit bewirkt nichts" % type)
+		_check(Rules.signature(type).hits_enemies() or Rules.signature(type).helps_allies() or type == "tueftler", "%s: Fähigkeit bewirkt nichts" % type)
 		_check(Rules.SIGNATURE_TEXT.get(type, "").begins_with(Rules.signature(type).name), "%s: Text der Fähigkeit fehlt" % type)
 	var a := Rules.new([1, 2], 99)
 	var b := Rules.new([2, 1], 99)
@@ -72,15 +87,16 @@ func _test_rules() -> void:
 	# Brett: Grenze, Tausch, Verkauf
 	var star2: int = uids[2]
 	_check(a.move(1, star2, Rules.board_slot(3, 0)), "Zug aufs Brett")
-	for i in 4:
+	for i in 5:
 		p.shop[0] = Rules.UNIT_TYPES[1 + i]
 		a.buy(1, 0)
 	var bench_units: Array = p.units.keys().filter(func(u: int) -> bool: return not Rules.is_board(p.units[u][2]))
-	_check(bench_units.size() == 4, "Bank: %d statt 4" % bench_units.size())
-	_check(a.move(1, bench_units[0], Rules.board_slot(0, 0)) and a.move(1, bench_units[1], Rules.board_slot(1, 0)), "zweiter/dritter aufs Brett")
+	_check(bench_units.size() == 5, "Bank: %d statt 5" % bench_units.size())
+	_check(a.move(1, bench_units[0], Rules.board_slot(0, 0)) and a.move(1, bench_units[1], Rules.board_slot(1, 0))
+			and a.move(1, bench_units[4], Rules.board_slot(5, 0)), "zweiter bis vierter aufs Brett")
 	_check(not a.move(1, bench_units[2], Rules.board_slot(2, 2)), "mehr als %d auf dem Brett" % a.board_limit())
 	_check(a.move(1, bench_units[2], Rules.board_slot(3, 0)) and p.units[star2][2] == p.units[star2][2]
-			and not Rules.is_board(p.units[star2][2]) and a.board_count(1) == 3, "Tausch Bank <-> Brett")
+			and not Rules.is_board(p.units[star2][2]) and a.board_count(1) == 4, "Tausch Bank <-> Brett")
 	_check(not a.move(1, bench_units[3], 55) and not a.move(1, 12345, 0), "ungültiger Zug angenommen")
 	var gold: int = p.gold
 	_check(a.sell(1, star2) == 3 and p.gold == gold + 3 and not p.units.has(star2), "Verkauf ★★ bringt nicht 3")
@@ -158,6 +174,225 @@ func _test_battle() -> void:
 	_check(heal.units[1].hp > 50.0, "Hymne heilt nicht: %.0f" % heal.units[1].hp)
 
 
+## Ein Kampf bis zum Ende. Ergebnis: gezählte Ereignisse { Art: Anzahl }.
+func _fight(battle: Battle) -> Dictionary:
+	var events := {}
+	while not battle.is_done():
+		battle.step()
+		for event: Array in battle.take_events():
+			events[event[0]] = events.get(event[0], 0) + 1
+	return events
+
+
+func _test_bands() -> void:
+	var seen: Array = []
+	for band in Rules.Units.BANDS:
+		var members: Array = Rules.Units.BAND_MEMBERS[band]
+		_check(members.map(func(type: String) -> int: return Rules.COSTS[type]) == [1, 2, 3], "Bande %s: nicht je ein Held für 1, 2, 3 Gold" % band)
+		seen.append_array(members)
+	seen.append(Rules.Units.JOKER)
+	seen.sort()
+	var types := Rules.UNIT_TYPES.duplicate()
+	types.sort()
+	_check(str(seen) == str(types), "nicht jede Einheit hat genau eine Bande: %s" % [seen])
+	var units := Rules.Units
+	_check(units.band_counts(["rekrut", "rekrut"])["raufbolde"] == 1, "zwei gleiche zählen doppelt")
+	_check(units.band_counts(["rekrut", "saebel"])["raufbolde"] == 2, "zwei verschiedene zählen nicht")
+	_check(units.band_counts(["rekrut", "gaukler"]) == { "raufbolde": 2, "dickschaedel": 1, "elemente": 1, "helfer": 1 }, "Gaukler zählt nicht überall")
+	# Wirkung vor dem ersten Schritt, nur auf der eigenen Seite
+	var foe := [[9, "rekrut", 1, 3, 0]]
+	var plain := Battle.new([[1, "rekrut", 1, 2, 0]], foe).units[0]
+	var brawl := Battle.new([[1, "rekrut", 1, 2, 0], [2, "saebel", 1, 3, 0]], foe)
+	_check(brawl.units[0].damage > plain.damage * 1.1 and is_equal_approx(brawl.units.back().damage, plain.damage), "Raufbolde ohne Bonus")
+	_check(Battle.new([[1, "angler", 1, 2, 0], [2, "brocken", 1, 3, 0]], foe).units[0].shield > 0.0, "Dickschädel ohne Schild")
+	_check(Battle.new([[1, "volta", 1, 2, 0], [2, "zunder", 1, 3, 0]], foe).units[0].mana > 0.0, "Elemente ohne Mana")
+	var helpers := Battle.new([[1, "trommler", 1, 2, 2], [2, "pflaster", 1, 3, 2]], foe)
+	helpers.units[0].hp = 100.0
+	helpers.step()
+	_check(helpers.units[0].hp > 100.0, "Helfer heilen nicht")
+
+
+func _test_perks() -> void:
+	var a := [[1, "saebel", 1, 3, 0], [2, "brocken", 1, 2, 0]]
+	var b := [[3, "saebel", 1, 3, 0], [4, "brocken", 1, 2, 0]]
+	_check(Rules.Perks.ALL.size() >= 2 * Rules.OFFER_SIZE, "zu wenige Fundstücke")
+	for perk: String in ["banane", "zaehne", "kaktus", "stehauf", "kuchen", "konfetti", "keks"]:
+		for side in 2: # gegen dieselbe Mannschaft gewinnt, wer das Fundstück hat
+			var battle := Battle.new(a, b, [perk] if side == 0 else [], [perk] if side == 1 else [])
+			_fight(battle)
+			_check(battle.winner() == side, "%s hilft Seite %d nicht: %d" % [perk, side, battle.winner()])
+	var slip := Battle.new(a, b, ["banane"])
+	_check(slip.units[2].stun > 0.0 and slip.units[0].stun == 0.0, "Bananenschalen treffen die Falschen")
+	var cake := Battle.new(a, b, ["kuchen"])
+	_check(cake.roster()[1][4] and not cake.roster()[0][4], "Riesenkuchen nicht für den Stärksten: %s" % [cake.roster()])
+	_check(_fight(Battle.new(a, b, ["stehauf"])).get("revive", 0) == 1, "Stehaufmongo nicht genau einmal")
+	# Zahlen in den Texten stimmen
+	for pair: Array in [["zaehne", Rules.Perks.LIFESTEAL * 100.0], ["kaktus", Rules.Perks.THORNS * 100.0], ["stehauf", Rules.Perks.REVIVE * 100.0],
+			["kuchen", (Rules.Perks.GIANT - 1.0) * 100.0], ["schwein", Rules.Perks.PIG_GOLD], ["konfetti", Rules.Perks.CANNON_EVERY],
+			["keks", (Rules.Perks.HASTE - 1.0) * 100.0], ["stuhl", (1.0 - Rules.Perks.CHAIR_HEALTH) * 100.0]]:
+		_check(Rules.Perks.text(pair[0]).contains(" %d " % roundi(pair[1])), "%s: Text nennt nicht %d" % [pair[0], roundi(pair[1])])
+	_check(Rules.Perks.text("banane").contains(("%.1f" % Rules.Perks.SLIP_TIME).replace(".", ",")), "banane: Text")
+	# Sofort wirkende
+	var rules := Rules.new([1], 3)
+	rules.start_round(0)
+	var p: Rules.Player = rules.players[1]
+	_check(p.offer.is_empty(), "Auswahl schon in Runde 1")
+	rules.start_round(1)
+	_check(p.offer.size() == 3 and p.offer[0] != p.offer[1] and p.offer[1] != p.offer[2] and p.offer[0] != p.offer[2], "Auswahl: %s" % [p.offer])
+	_check(not rules.choose_perk(1, 3) and not rules.choose_perk(1, -1), "ungültige Wahl angenommen")
+	var gold: int = p.gold
+	p.offer = ["schwein", "stuhl", "keks"] as Array[String]
+	_check(rules.choose_perk(1, 0) and p.gold == gold + Rules.Perks.PIG_GOLD, "Sparschwein")
+	_check(not rules.choose_perk(1, 0), "zweimal gewählt")
+	p.offer = ["stuhl"] as Array[String]
+	rules.choose_perk(1, 0)
+	_check(rules.board_limit(1) == Rules.BOARD_LIMIT[1] + 1 and rules.board_limit() == Rules.BOARD_LIMIT[1], "Klappstuhl")
+	for i in 2:
+		p.shop[0] = "volta"
+		rules.buy(1, 0)
+	p.shop[0] = "zunder"
+	rules.buy(1, 0)
+	p.offer = ["kopierer"] as Array[String]
+	rules.choose_perk(1, 0)
+	_check(rules.count_of(1, "volta", 2) == 1 and rules.count_of(1, "zunder", 1) == 1, "Kopierer macht das Paar nicht voll: %s" % [p.units])
+	p.offer = ["keks"] as Array[String]
+	rules.settle_perk(1)
+	_check(p.perks.has("keks") and p.offer.is_empty(), "ohne Wahl gibt es kein Fundstück")
+	# Laden: mit eigenen Helden ist immer einer davon dabei
+	for i in 40:
+		rules.roll_shop(1)
+		_check(p.shop.has("volta") or p.shop.has("zunder"), "kein eigener Held im Laden: %s" % [p.shop])
+
+
+func _test_new_units() -> void:
+	var foes := [[11, "brocken", 1, 2, 0], [12, "brocken", 1, 3, 0], [13, "schleuder", 1, 3, 2]]
+	for type in Rules.UNIT_TYPES:
+		_check(Battle.new([[1, type, 1, 3, 1]], foes).units[0].max_hp > 0.0, "%s kämpft nicht" % type)
+	# Kraftfeld: gilt für beide Seiten, nur auf diesem Platz
+	var field := Battle.new([[1, "rekrut", 1, 3, 1], [2, "rekrut", 1, 2, 1]], [[3, "rekrut", 1, 3, 1]], [], [], Rules.board_slot(3, 1))
+	_check(field.units[0].max_hp > field.units[1].max_hp * 1.2 and field.units[2].damage > field.units[1].damage * 1.2, "Kraftfeld wirkt nicht")
+	# Volta trifft mehrere
+	var chain := _cast_once("volta", foes)
+	_check(chain.units.filter(func(u: Battle.Unit) -> bool: return u.side == 1 and u.hp < u.max_hp).size() >= 2, "Kettenblitz springt nicht über")
+	# Angler holt den Hintersten
+	var hook := _cast_once("angler", foes)
+	var pulled: Battle.Unit = hook.units.filter(func(u: Battle.Unit) -> bool: return u.uid == 13)[0]
+	_check(pulled.pos.distance_to(hook.units[0].pos) < 2.0 and pulled.stun > 0.0, "Angelhaken zieht nicht: %s" % pulled.pos)
+	# Gaukler: Huhn tut nichts
+	var hen := _cast_once("gaukler", foes)
+	var states: Array = range(hen.units.size()).map(func(i: int) -> int: return int(hen.pack()[i * Battle.PACK + 5]))
+	_check(states.count(Battle.State.HEN) == 1, "Hokuspokus: %s" % [states])
+	# Frosti betäubt, Knallkopf knallt mit Mana und beim Umfallen
+	_check(_cast_once("frosti", foes).units.filter(func(u: Battle.Unit) -> bool: return u.side == 1 and u.stun > 0.0).size() >= 2, "Eiszeit friert keine Gruppe ein")
+	var boom := Battle.new([[1, "knallkopf", 1, 3, 0]], [[2, "schleuder", 1, 3, 0]])
+	boom.units[0].hp = 1.0
+	var booms: int = 0
+	while boom.units[0].alive():
+		boom.step()
+		for event: Array in boom.take_events():
+			booms += int(event[0] == "boom")
+	_check(booms == 1 and boom.units[1].hp < boom.units[1].max_hp, "Knallkopf knallt nicht beim Umfallen")
+	# Trommler macht schneller
+	var drum := Battle.new([[1, "trommler", 1, 3, 1], [2, "rekrut", 1, 3, 0]], foes)
+	_force_cast(drum)
+	_check(drum.units[1].buff_attack_speed > 1.3, "Trommelwirbel macht nicht schneller")
+	# Tüftler: Der Roboter wartet, wird gebaut, kämpft und zählt nicht als Held, solange er fehlt
+	var build := Battle.new([[1, "tueftler", 1, 3, 2]], [[2, "rekrut", 1, 3, 0]])
+	_check(build.units.size() == 3 and int(build.pack()[Battle.PACK + 5]) == Battle.State.WAITING and build.alive_count(0) == 1, "Roboter wartet nicht")
+	_force_cast(build)
+	_check(build.units[1].alive() and build.alive_count(0) == 2, "Roboter wird nicht gebaut")
+	build.units[0].hp = 0.0
+	_check(not build.is_done(), "Roboter kämpft nicht allein weiter")
+	# Ein Kampf mit vielen Helden und Fundstücken endet immer rechtzeitig
+	var all: Array = []
+	for i in 7:
+		all.append([i + 1, Rules.UNIT_TYPES[i + 6], 2, i, i % 3])
+	var big := Battle.new(all, all.map(func(e: Array) -> Array: return [e[0] + 50] + e.slice(1)), ["stehauf", "zaehne"], ["kuchen", "kaktus"], 110)
+	_fight(big)
+	_check(big.time <= Battle.TIME_LIMIT + 0.05 and not big.best_unit(0).is_empty(), "großer Kampf: %.1f s" % big.time)
+
+
+## Einheit wirkt sofort ihre Fähigkeit (Gegner in Reichweite, volle Mana).
+func _cast_once(type: String, foes: Array) -> Battle:
+	var battle := Battle.new([[1, type, 1, 3, 0]], foes)
+	_force_cast(battle)
+	return battle
+
+
+func _force_cast(battle: Battle) -> void:
+	battle.units[0].mana = Battle.MANA_MAX
+	battle.units[0].attack_timer = 0.0
+	battle.units[0].range = 20.0
+	battle.step()
+
+
+## Bots kaufen alles ein, was das Spiel bietet, und hören von selbst auf.
+func _test_bots() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var used := {}
+	for game in 12:
+		var rules := Rules.new([1], 500 + game)
+		for r in Rules.ROUNDS:
+			rules.start_round(r)
+			var steps := 0
+			while steps < 200:
+				steps += 1
+				var action := Bot.next(rules.state_of(1), r, rng)
+				if action[0] == &"_rpc_ready":
+					break
+				match action[0]:
+					&"_rpc_perk": _check(rules.choose_perk(1, action[1]), "Bot wählt ungültig")
+					&"_rpc_buy": _check(rules.buy(1, action[1]) != 0, "Bot kauft ungültig")
+					&"_rpc_move": _check(rules.move(1, action[1], action[2]), "Bot stellt ungültig auf: %s" % [action])
+					&"_rpc_reroll": rules.reroll(1)
+			_check(steps < 60, "Bot wird nicht fertig: %d Schritte" % steps)
+			_check(rules.board_count(1) == rules.board_limit(1), "Bot lässt Plätze frei: %d" % rules.board_count(1))
+			for unit: Array in rules.players[1].units.values():
+				used[unit[0]] = true
+			_check(rules.players[1].units.values().any(func(u: Array) -> bool: return u[2] == rules.boost_slot), "Bot nutzt das Kraftfeld nicht")
+	_check(used.size() == Rules.UNIT_TYPES.size(), "Bots nutzen nicht alle Einheiten: %s" % [used.keys()])
+
+
+## Ist der eigene Kampf vorbei, sieht man einen, der noch läuft.
+func _test_watch() -> void:
+	await _start_game([1, 2, 3, 4] as Array[int])
+	var rules: Rules = _game._rules
+	for id in [2, 3, 4]:
+		rules.players[id].gold = 50
+		for i in 4:
+			rules.players[id].shop[0] = "brocken" if i % 2 == 0 else "pflaster"
+			rules.buy(id, 0)
+	_game._server_begin_battle() # mein Brett ist leer: Kampf sofort vorbei
+	var own: int = _game._view
+	_check(_game._own_done and _game._running == 1, "Ende des eigenen Kampfs nicht gemeldet")
+	_check(_game._arenas[own].slice(0, 2).has(ME), "zuerst nicht der eigene Kampf")
+	_run(_game.WATCH_AFTER + 0.5)
+	_check(_game._stage == _game.Stage.BATTLE and _game._view != own, "nach dem eigenen Kampf wird kein anderer gezeigt")
+	var arena: Array = _game._arenas[_game._view]
+	_check(_game._battle_text() == "%s gegen %s" % [_game.get_player_name(arena[0]), _game.get_player_name(arena[1])], "Titel beim Zuschauen: %s" % _game._battle_text())
+	_check(_game._commanders[arena[0]].position == _game.HOME_SPOT and _game._commanders[arena[1]].position == _game.RIVAL_SPOT, "falsche Spieler am Brett")
+	_check(_game._battle_figures.size() == arena[2].size(), "Figuren des anderen Kampfs fehlen")
+	# Beim Wechsel zählt der bisherige Schaden nicht als neuer, Gefallene zerspringen nicht noch einmal
+	var battle: Battle = _game._battles[_game._view]["battle"]
+	battle.units[0].hp = 0.0
+	battle.units[1].hp = battle.units[1].max_hp * 0.3
+	_game._watch(_game._view)
+	_game._rpc_tick(_game._view, battle.pack(), [])
+	var fallen: Dictionary = _game._battle_figures[battle.units[0].uid]
+	_check(fallen["gone"] and not fallen["node"].visible, "Gefallener ist nach dem Wechsel noch da")
+	_check(_game._battle_figures[battle.units[1].uid]["pending"] == 0.0, "alter Schaden erscheint als neue Zahl")
+	battle.units[1].hp *= 0.5
+	_game._rpc_tick(_game._view, battle.pack(), [])
+	_check(_game._battle_figures[battle.units[1].uid]["pending"] < -5.0, "neuer Schaden wird nicht gezählt")
+	for i in int(Battle.TIME_LIMIT / 0.05) + 20:
+		if _game._stage == _game.Stage.BATTLE:
+			_game._process(0.05)
+	_check(_game._stage == _game.Stage.RESULT, "Runde endet nicht")
+	_run(_game.RESULT_TIME + 0.2)
+	_check(_game._commanders[ME].position == _game.HOME_SPOT, "eigene Figur nicht zurück")
+
+
 ## Jede Einheit hat ein eigenes Symbol: Farbe und Form unterscheiden sich deutlich.
 func _test_icons() -> void:
 	var images := {}
@@ -195,14 +430,14 @@ func _glyph_mask(image: Image) -> Array[bool]:
 	return mask
 
 
-func _start_game(ids: Array[int]) -> void:
+func _start_game(ids: Array[int], seed_offset := 0) -> void:
 	if _game:
 		_game.free()
 	NetworkManager.players.clear()
 	for id in ids:
 		NetworkManager.players[id] = { "name": "Spieler mit Name%d" % id, "color": (id - 1) % 12, "ready": true, "order": id }
 	_ranking = []
-	GameManager.round_seed = 4711 + ids.size()
+	GameManager.round_seed = 4711 + ids.size() + seed_offset
 	_game = GameScene.instantiate()
 	_game.players = ids
 	_game.info = Info
@@ -223,7 +458,7 @@ func _run(seconds: float) -> void:
 
 
 func _test_round() -> void:
-	await _start_game([1, 2, 3] as Array[int])
+	await _start_game([1, 2, 3] as Array[int], 4)
 	var rules: Rules = _game._rules
 	_check(_game._stage == _game.Stage.SHOP and _game._round == 0, "Einkauf beginnt nicht")
 	_check(_game._my.get("gold", 0) == Rules.GOLD_PER_ROUND[0], "eigener Stand kommt nicht an")
@@ -268,6 +503,9 @@ func _test_round() -> void:
 	_game._server_check_ready()
 	_run(1.0)
 	_check(_game._stage == _game.Stage.BATTLE, "Kampf beginnt nicht nach Bereit")
+	_check(_game._boost_tiles[0].visible and _game._slot_at(camera.unproject_position(_game._boost_tiles[0].position)) == rules.boost_slot,
+			"Kraftfeld nicht auf seinem Platz")
+	_check(_game._hud._offer == [], "Fundstücke schon in Runde 1")
 	_check(_game._battles.size() == 2 and _game._battles.any(func(e: Dictionary) -> bool: return e["b"] == _game.CPU),
 			"drei Spieler: nicht 2 Kämpfe mit den Wilden Mongos")
 	# Die nächste Paarung wiederholt keine bisherige
@@ -294,7 +532,15 @@ func _test_round() -> void:
 	_check(_game._rival == _game.NO_RIVAL and (_game._cpu_commander == null or not _game._cpu_commander.visible), "Gegner bleibt nach dem Kampf stehen")
 	for id: int in _game._commanders:
 		_check(_game._commanders[id].position.is_equal_approx(_game._homes[id] + _game.HOME_SPOT), "Spieler %d nicht zurück an seinem Brett" % id)
-	_check(rules.players[2].gold > 0 and _game._my["limit"] == Rules.BOARD_LIMIT[1], "zweite Runde: Gold/Grenze")
+	# Fundstück: drei zur Auswahl, ein Klick wählt, danach ist die Auswahl weg
+	var offer: Array = _game._my["offer"]
+	_check(offer.size() == 3 and hud._offer_panel.visible, "keine Auswahl vor Runde 2")
+	hud.perk_pressed.emit(1)
+	_check(_game._my["perks"] == [offer[1]] and _game._my["offer"].is_empty() and not hud._offer_panel.visible,
+			"Fundstück per Klick: %s aus %s" % [_game._my["perks"], offer])
+	hud.perk_pressed.emit(0)
+	_check(_game._my["perks"].size() == 1, "zweites Fundstück in derselben Runde")
+	_check(rules.players[2].gold > 0 and _game._my["limit"] == rules.board_limit(ME), "zweite Runde: Gold/Grenze")
 	# Abgang mitten in der Partie
 	_game.on_player_left(3)
 	_check(not rules.players.has(3), "Abgang bleibt in den Regeln")
@@ -408,7 +654,7 @@ func _test_layout() -> void:
 	await get_tree().process_frame
 	var screen := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
 	for node: Control in _game._hud.find_children("*", "Control", true, false):
-		if node.is_visible_in_tree() and (node is Label or node is Button or node is PanelContainer):
+		if node.is_visible_in_tree() and (node is Label or node is Button or node.get_parent() == _game._hud) and node != _game._hud._versus:
 			_check(screen.grow(1.0).encloses(node.get_global_rect()), "ragt hinaus: %s %s" % [node.name, node.get_global_rect()])
 	var shop_top: float = _game._hud._shop_panel.get_global_rect().position.y
 	var info_top: float = _game._hud._info.get_global_rect().position.y
@@ -428,7 +674,7 @@ func _test_layout() -> void:
 		var point := camera.unproject_position(Vector3(far.x, 0.0, far.y))
 		_check(screen.has_point(point), "gegnerisches Feld %d außerhalb: %s" % [col, point])
 	var panels: Array[Rect2] = []
-	for node: Control in _game._hud.find_children("*", "PanelContainer", true, false):
+	for node: Control in [_game._hud._purse, _game._hud._bands, _game._hud._scores, _game._hud._shop_panel, _game._hud._info_box]:
 		if node.is_visible_in_tree():
 			panels.append(node.get_global_rect())
 	# Jeder an seinem eigenen Brett, keine zwei Bretter am selben Ort; man selbst gut im Bild
@@ -451,13 +697,21 @@ func _test_layout() -> void:
 			_check(point.y > 0.0 and point.y < shop_top, "Symbol %s nicht im Bild: %s" % [type, point])
 	var shop: Array = _game._my["shop"]
 	for i in shop.size():
-		var card: Button = _game._hud._cards[i]
-		_check(shop[i] == "" or card.icon == _game._icons[shop[i]], "Karte %d ohne Symbol" % i)
+		var card: Parts.Card = _game._hud._cards[i]
+		_check(shop[i] == "" or card.type == shop[i] and card.icon_texture == _game._icons[shop[i]], "Karte %d ohne Symbol" % i)
 	var figures: Array = _game.find_children("*", "Character", true, false)
 	_check(figures.size() == 12 + Rules.BENCH, "Figuren: %d" % figures.size())
 	# Kampf: der Gegner steht gegenüber, im Bild und nicht unter einer Anzeige
 	_game._server_begin_battle()
+	_game._move_camera(10.0) # Kamera ist unten angekommen
 	await get_tree().process_frame
+	_check(_game._camera_blend == 1.0, "Kamera fährt im Kampf nicht herunter")
+	for side in 2: # beide Hälften ganz im Bild
+		for col in [0, Rules.COLS - 1]:
+			for row in [0, Rules.ROWS - 1]:
+				var cell := Battle.cell_position(col, row, side)
+				_check(screen.grow(-5.0).has_point(camera.unproject_position(Vector3(cell.x, 0.0, cell.y))), "Kampf: Feld %d/%d Seite %d außerhalb" % [col, row, side])
+	panels.assign([_game._hud._purse.get_global_rect(), _game._hud._bands.get_global_rect(), _game._hud._scores.get_global_rect()])
 	_check(_game._rival != _game.NO_RIVAL and _game._rival != _game.CPU, "12 Spieler: kein Gegner gegenüber")
 	if _game._commanders.has(_game._rival):
 		_check_visible(camera, _game._commanders[_game._rival], panels, "Gegner")
@@ -472,3 +726,90 @@ func _check_visible(camera: Camera3D, figure: Node3D, panels: Array[Rect2], what
 		_check(screen.grow(-10.0).has_point(point) and point.y > 50.0, "%s nicht im Bild: %s" % [what, point])
 		for rect in panels:
 			_check(not rect.grow(6.0).has_point(point), "%s unter einer Anzeige: %s in %s" % [what, point, rect])
+
+
+## Die allgemeine Rundenanzeige oben links („Runde 12 / 12 – Mongo-Taktik“, ui/round_overlay.gd) und die
+## Anzeigen des Spiels dürfen sich nirgends überlappen. Die Karte mit dem Gold lag bis Dezember 2026
+## darunter. Mit dem Aussehen des Spiels (PartyTheme), sonst sind die Ränder schmaler als in echt.
+func _test_round_label() -> void:
+	PartyTheme.install()
+	get_tree().node_added.connect(PartyTheme.on_node_added)
+	var before := [GameManager.minigame, GameManager.round_index, GameManager.rounds_total]
+	for canvas in CANVASES:
+		var root := Control.new()
+		root.size = canvas
+		add_child(root)
+		var hud := TaktikHud.new()
+		root.add_child(hud)
+		hud.set_title("Runde 3/3 · Kampf gegen Alexandra Mey 01 · 25 s")
+		hud.set_own(99, 5, 5, 7)
+		hud.set_bands({ "raufbolde": 3, "dickschaedel": 2, "elemente": 1, "helfer": 0 })
+		hud.set_perks(["banane", "kuchen"])
+		hud.set_offer(["kopierer", "stuhl", "stehauf"])
+		hud.set_shop(["tueftler", "dickschaedel", "", "volta", "saebel"].map(func(t: String) -> String: return "knallkopf" if t == "dickschaedel" else t),
+				9, true, true, 9, false, { "tueftler": 2, "volta": 1 })
+		var rows: Array = []
+		for i in 12:
+			rows.append(["Alexandra Mey %02d" % i, 9, Color.WHITE, i == 0, 1, i % 2 == 0])
+		hud.set_scores(rows)
+		_check(hud._scores.size.y > 12 * 20.0 and hud._scores.size.y < 280.0, "Punktetafel: %s" % hud._scores.size)
+		hud.set_meter(range(7).map(func(i: int) -> Array: return [i, Rules.UNIT_TYPES[i], 1, i * 50.0, true]))
+		hud.set_info(TaktikHud.unit_text("tueftler"))
+		hud._shop_tween.custom_step(1.0) # Laden ist hereingefahren
+		await get_tree().process_frame
+		_check_panels(hud, canvas)
+		var overlay: Control = RoundOverlayScene.instantiate()
+		root.add_child(overlay)
+		for text: String in ["Runde 12 / 12 – " + Info.title, "FINALE ×%d – %s" % [GameManager.FINALE_FACTOR, Info.title]]:
+			var label: Label = overlay.get_node("%RoundLabel")
+			label.text = text
+			label.visible = true
+			label.reset_size()
+			await get_tree().process_frame
+			var taken := label.get_global_rect()
+			_check(taken.size.x > 100.0 and taken.size.y > 20.0, "Rundenanzeige nicht aufgebaut: %s" % taken)
+			for node: Control in hud.find_children("*", "Control", true, false):
+				if node.is_visible_in_tree() and (node is Label or node is Button or node.get_parent() == hud):
+					var rect := _text_rect(node)
+					_check(not taken.grow(4.0).intersects(rect), "%s: „%s“ %s liegt auf %s %s" % [canvas, text, taken, node.get_class(), rect])
+		root.free()
+	get_tree().node_added.disconnect(PartyTheme.on_node_added)
+	_check(before == [GameManager.minigame, GameManager.round_index, GameManager.rounds_total], "Test verändert den Rundenstand")
+
+
+## Keine zwei Kästen übereinander, nichts ragt aus dem Bild oder aus seinem Kasten, Texte passen.
+func _check_panels(hud: Control, canvas: Vector2) -> void:
+	var boxes: Array = [hud._title, hud._purse, hud._bands, hud._perk_box, hud._scores, hud._meter, hud._offer_panel, hud._shop_panel, hud._info_box]
+	for i in boxes.size():
+		var a := _text_rect(boxes[i])
+		if a.size.x < 3.0: # leere Beschriftung
+			continue
+		_check(Rect2(Vector2.ZERO, canvas).grow(0.5).encloses(a), "%s: %s ragt aus dem Bild: %s" % [canvas, boxes[i], a])
+		for j in i:
+			if _text_rect(boxes[j]).size.x >= 3.0:
+				_check(not a.grow(-1.0).intersects(_text_rect(boxes[j])), "%s: %s liegt auf %s" % [canvas, a, _text_rect(boxes[j])])
+	for card: Button in hud._offer_cards:
+		var parts: Array = card.get_meta("parts")
+		for label: Label in [parts[1], parts[2]]:
+			_check(card.get_global_rect().encloses(label.get_global_rect()), "%s: Text „%s“ passt nicht auf die Karte" % [canvas, label.text])
+	var font := Parts.Draw.font()
+	for band in Rules.Units.BANDS:
+		for count in 4:
+			var text := Parts.Bands.row_text(band, count)
+			_check(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= hud._bands.size.x - 52.0, "Bande abgeschnitten: %s" % text)
+	for type in Rules.UNIT_TYPES: # Name und Bande passen neben das Symbol
+		var wide: float = hud.CARD_SIZE.x - 84.0
+		var title: String = Rules.def_of(type).display_name
+		_check(Parts.Draw.fit(title, 18, wide - 24.0) >= 13, "Name zu lang für die Karte: %s" % title)
+		_check(font.get_string_size(Rules.Units.band_label(type), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= wide, "Bande zu lang für die Karte: %s" % type)
+
+
+## Was von einer Anzeige zu sehen ist: bei mittigen Beschriftungen nur die Breite des Texts.
+func _text_rect(node: Control) -> Rect2:
+	var rect := node.get_global_rect()
+	if node is Label and (node as Label).horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
+		var label := node as Label
+		var width := minf(rect.size.x, label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				label.get_theme_font_size("font_size")).x)
+		rect = Rect2(rect.get_center().x - width * 0.5, rect.position.y, width, rect.size.y)
+	return rect

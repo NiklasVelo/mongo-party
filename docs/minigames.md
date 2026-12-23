@@ -1160,7 +1160,7 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
 
 ## Mongo-Taktik
 
-Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_taktik`,
+Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Kennung `mongo_taktik`,
 `minigames/mongo_taktik/`). Man kauft Helden, stellt sie auf und schaut zu, wie sie von selbst kämpfen.
 
 - **Spieler:** 2 bis 12, nur solo. Feste Kamera auf das **eigene Brett** aus 7 × 6 Feldern: unten die
@@ -1175,31 +1175,64 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_takt
   Titel. Beim nächsten Einkaufen gehen alle zurück an ihr Brett. Nur Anzeige: Jeder Rechner stellt
   die Figuren für seinen eigenen Kampf so auf, der Server schickt dafür nichts Neues.
 - **Symbole** (`taktik_icons.gd`): Jede Einheit hat eine runde Plakette in ihrer Farbe mit einer
-  eigenen weißen Form (Rekrut Helm, Säbel Schwert, Pflaster Kreuz, Brocken Schild, Schleuder
-  Y-Schleuder, Zunder Flamme), aus Code gezeichnet (Abstandsfunktionen). Groß auf jeder Ladenkarte
+  eigenen weißen Form (Rekrut Helm, Säbel Schwert, Volta Blitz, Tüftler Zahnrad …), ebenso Banden,
+  Fundstücke und Kraftfeld, aus Code gezeichnet (Abstandsfunktionen). Groß auf jeder Ladenkarte
   (Kartenhintergrund in der Farbe der Einheit) und über jeder Figur auf Bank und Brett, im Kampf über
   dem Lebensbalken, auch bei den Gegnern. Das Material (Billboard, durchsichtig) entsteht beim Laden
   und ist in `core/shader_warmup.gd` vorgewärmt. Der Test prüft, dass sich Formen und Farben
   deutlich unterscheiden.
 - **Ablauf:** 3 Runden, jede mit **Einkaufen** (30/25/25 s, vorbei, sobald alle „Bereit“ gedrückt
-  haben) und einem **Kampf** (höchstens 25 s, meist 8–15 s), danach 4 s Ergebnis. Die Paarungen lost
-  der Server so, dass sich möglichst keine wiederholt; bei ungerader Zahl kämpft einer gegen die
-  „Wilden Mongos“ (Computer-Mannschaft).
-- **Laden:** Gold 10/9/11 je Runde (Rest bleibt), 5 Karten, „Neu würfeln“ kostet 1. Helden: Rekrut
-  (1 Gold, ein khakifarbener Mongo mit Kopfnuss), Säbel und Pflaster (2), Brocken, Schleuder und Zunder (3).
-  Aufs Brett dürfen 3/4/5 Helden; vor dem Kampf füllt der Server freie Plätze von der Bank auf
-  (Nahkämpfer vorn). **Drei gleiche** Helden mit gleich vielen Sternen werden einer mit einem
-  Stern mehr (★★ ×1,8, ★★★ ×3,2 auf Leben und Schaden); bei voller Bank geht ein Kauf nur, wenn
-  er so verschmilzt. Verkaufen bringt den vollen Preis zurück (★★ dreifach).
+  haben) und einem **Kampf** (höchstens 20 s, meist 8–17 s), danach 4 s Ergebnis samt „Held des
+  Kampfs“ (meister Schaden). Die Paarungen lost der Server so, dass sich möglichst keine wiederholt;
+  bei ungerader Zahl kämpft einer gegen die „Wilden Mongos“ (Computer-Mannschaft). Ist der eigene
+  Kampf vorbei, zeigt der Server nach 1,6 s einen, der noch läuft (`_server_view`, `_watch`).
+- **Laden:** Gold 12/11/13 je Runde (Rest bleibt), 5 Karten, „Neu würfeln“ kostet 1. Besitzt man schon
+  Helden, ist mindestens eine Karte einer davon. Die Karte zeigt Bande, Preis und „2/3“ bzw. einen
+  goldenen Rand mit „★★!“, wenn der Kauf drei gleiche voll macht. Aufs Brett dürfen 4/5/6 Helden; vor
+  dem Kampf füllt der Server freie Plätze von der Bank auf (Nahkämpfer vorn). **Drei gleiche** Helden
+  mit gleich vielen Sternen werden einer mit einem Stern mehr (★★ ×1,8, ★★★ ×3,2 auf Leben und
+  Schaden); bei voller Bank geht ein Kauf nur, wenn er so verschmilzt. Verkaufen bringt den vollen
+  Preis zurück (★★ dreifach).
+- **Einheiten und Banden** (`taktik_units.gd`): 13 Einheiten, jede Bande hat eine für 1, 2 und 3 Gold.
+  Ab 2 **verschiedenen** Helden einer Bande auf dem Brett bekommen **alle** eigenen Helden den Bonus,
+  ab 3 den starken. Der **Gaukler** (4 Gold) zählt zu jeder Bande.
+
+  | Bande | Helden (1 / 2 / 3 Gold) | Bonus ab 2 / ab 3 |
+  |---|---|---|
+  | Raufbolde | Rekrut / Säbel / Schleuder | +15 / +30 % Angriffsschaden |
+  | Dickschädel | Knallkopf / Angler / Brocken | Schild zu Beginn, 14 / 30 % des Lebens |
+  | Elemente | Volta / Frosti / Zunder | Start mit 30 / 55 Mana |
+  | Helfer | Trommler / Pflaster / Tüftler | alle heilen sich, 2 / 3,5 % pro Sekunde |
+
+  Eigene Fähigkeiten (`_cast_special`): Volta Kettenblitz (springt auf bis zu 3 weitere), Angler zieht
+  den hintersten Gegner heran, Frosti friert eine Gruppe ein, Knallkopf knallt mit voller Mana und
+  noch einmal beim Umfallen, Trommler macht alle schneller, Tüftler baut einen Roboter (steht schon
+  vor dem Kampf unsichtbar in der Aufstellung, `State.WAITING`), Gaukler macht den stärksten Gegner
+  2,5 s zum Huhn (`State.HEN`).
+- **Fundstücke** (`taktik_perks.gd`): Vor Runde 2 und 3 wählt jeder eins von dreien, es gilt bis zum
+  Ende (zehn Stück, z. B. Bananenschalen, Riesenkuchen, Klappstuhl, Kopierer). Wer nicht wählt,
+  bekommt bei „Bereit“ oder zum Kampfbeginn eins davon. Der Laden bleibt dabei bedienbar.
+- **Kraftfeld:** ein Brettplatz mit Stern, jede Runde woanders und für alle gleich (beim Gegner
+  gespiegelt): Wer dort steht, hat 30 % mehr Leben und Schaden.
 - **Kampf** (`taktik_battle.gd`, nur Server, in Schritten von 0,1 s, ohne Zufall): Jeder Held läuft
   zum nächsten Gegner, greift in Reichweite an und sammelt Mana (Angriff +10, Treffer +5). Bei 100
-  wirkt er statt des Angriffs die **R-Fähigkeit seines Liga-Champions** (Werte aus
+  wirkt er statt des Angriffs seine **R-Fähigkeit** (Liga-Champions: Werte aus
   `minigames/liga_der_mongos/moba/champions/`, nur gelesen und auf das Brett umgerechnet: Leben und
-  Fähigkeiten ×0,6, Reichweiten und Radien kleiner). Wer nach 25 s noch steht, gewinnt nach
-  anteilig übrigem Leben.
+  Fähigkeiten ×0,6, Heilung zusätzlich ×1,8, Reichweiten und Radien kleiner). Ab 11 s „Endspurt“:
+  Aller Schaden wächst um 25 % pro Sekunde. Wer nach 20 s noch steht, gewinnt nach anteilig übrigem Leben.
+  Jede Fähigkeit hat ihren eigenen Effekt (`_show_cast`, `taktik_fx.gd`): Meteor, Eiszapfen, Blitze,
+  Angelschnur, Noten, Konfetti. Schaden und Heilung steigen gesammelt als Zahl auf.
+- **Kulisse** (`taktik_arena.gd`): Burghof mit Fackeln, Fahnen in den Farben der Banden und Publikum, das
+  nach jedem Kampf hüpft. Jede Runde ist es später: Mittag, Abendrot, Nacht. Beim Einkaufen schaut die
+  Kamera steil von oben, im Kampf fährt sie herunter (`_move_camera`), die Burg kommt ins Bild.
+- **Balance messen:** `godot --headless --path . --script tools/mongo_taktik_balance.gd -- 300` lässt
+  Bots 2 × 300 Partien ohne Netz spielen (Siegquote je Einheit, Bande, Fundstück und Strategie, Kampfdauer).
 - **Lebensbalken** über jedem Helden (Leben grün/rot, darunter Mana, darüber Schild): Hintergrund,
   Füllung und Schild liegen in getrennten Tiefen (`BAR_DEPTH_*`), sonst flackern sie durch Z-Fighting
   (war so bis Dezember 2026; der Test prüft die Tiefen).
+- **Anzeige:** Oben links steht schon die allgemeine Rundenanzeige, deshalb beginnen Gold, Banden und
+  Fundstücke erst darunter (`LEFT_TOP`, gezeichnete Teile in `taktik_hud_parts.gd`); der Test prüft das in sechs Bildschirmformaten. Zeigt die Maus auf
+  Karte, Bande oder Fundstück, steht die Erklärung über dem Laden; im Kampf dort, was der Gegner hat.
 - **Punkte:** Ein Sieg bringt in Runde 1/2/3 2/3/4 Siegpunkte, unentschieden die Hälfte (mit leerem
   Brett nichts). Bei gleichen Siegpunkten entscheidet der ausgeteilte Schaden.
 - **Bedienung:** Karte anklicken = kaufen. Helden mit der Maus von der Bank aufs Brett (oder
@@ -1207,13 +1240,15 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos (Kennung `mongo_takt
   Fähigkeit) und schaltet „Verkaufen“ frei; danach ein Feld anklicken setzt den Helden dorthin.
   Rechte Maustaste („Zielen“) hebt die Auswahl auf.
 - **Netz:** Regeln (`taktik_rules.gd`) und Kämpfe führt nur der Server. Clients schicken Klicks
-  (`_rpc_buy`, `_rpc_reroll`, `_rpc_move`, `_rpc_sell`, `_rpc_ready`) und bekommen ihren Stand privat
+  (`_rpc_buy`, `_rpc_reroll`, `_rpc_move`, `_rpc_sell`, `_rpc_perk`, `_rpc_ready`) und bekommen ihren Stand privat
   (`_rpc_own`), den Ablauf (`_rpc_stage`), die Paarungen samt Aufstellung (`_rpc_battles`) und im Kampf
-  alle 0,1 s die Einheiten aller Kämpfe (`_rpc_tick`, unzuverlässig). Jeder sieht seinen eigenen
-  Kampf, die eigene Seite unten; Zuschauer den ersten. Abgänge werden nicht mehr gewertet (letzter Platz).
+  alle 0,1 s die Einheiten nur des Kampfs, den sie ansehen (`_rpc_tick`, unzuverlässig), dazu das Ende
+  jedes Kampfs (`_rpc_battle_done`). Jeder sieht zuerst seinen eigenen Kampf, die eigene Seite unten;
+  Zuschauer den des ersten Spielers. Abgänge werden nicht mehr gewertet (letzter Platz).
 - **Bots:** siehe `docs/bots.md`.
+- Prüfbilder ohne Server: `tools/taktik_schau.tscn` (Aufruf im Skriptkopf).
 - Tests: `godot --headless --path . res://tools/mongo_taktik_test.tscn` (Laden, Verschmelzen, Brett,
-  Kampf, eine ganze Partie mit drei Spielern, Abgang, Bild und Klicks mit 12 Spielern, Symbole,
+  Kampf, Banden, Fundstücke, neue Einheiten, Bots, eine ganze Partie mit drei Spielern, Abgang, Bild und Klicks mit 12 Spielern, Symbole,
   eigene Bretter und Gegner gegenüber im Bild und nicht unter den Anzeigen), über das
   Netz `tools/mongo_taktik_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 

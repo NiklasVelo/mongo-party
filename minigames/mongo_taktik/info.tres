@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "mongo_taktik"
 title = "Mongo-Taktik"
-description = "Helden aus der Liga kaufen, aufs Brett stellen und zusehen, wie sie von selbst kämpfen. Drei gleiche verschmelzen zu einem stärkeren."
+description = "Helden kaufen, aufs Brett stellen und zusehen, wie sie von selbst kämpfen. Drei gleiche verschmelzen, verschiedene aus einer Bande machen alle stärker."
 controls = "Maus: Helden kaufen, von der Bank aufs Brett ziehen, anklicken und verkaufen"
 scene_path = "res://minigames/mongo_taktik/mongo_taktik.tscn"
 supports_solo = true
