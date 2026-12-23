@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_test_fruit_hats()
 	_test_tops()
 	_test_coil()
+	_test_comb()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -355,3 +356,25 @@ func _test_coil() -> void:
 	_check(gaps >= 2, "coil: keine Lücken zwischen den Windungen")
 	var curls := Registry.get_cosmetic("teto_bohrer")
 	_check(curls != null and curls.groups[0]["parts"][0]["shape"] == "coil", "teto_bohrer hat keine offenen Locken")
+
+
+## Der gekämmte Hinterkopf ist eine Fläche, die überall vom Kopf weg zeigt (sonst sähe man durch sie hindurch).
+func _test_comb() -> void:
+	var twintails := Registry.get_cosmetic("miku_twintails")
+	var combs := twintails.parts.filter(func(p: Dictionary) -> bool: return p["shape"] == "comb")
+	_check(combs.size() == 1, "miku_twintails hat keinen gekämmten Hinterkopf")
+	for part: Dictionary in combs:
+		var patches := CosmeticMesh._make_patches(part)
+		_check(patches.size() == 1 and patches[0].weights.size() == patches[0].points.size(), "comb: Fläche fehlt")
+		var wide: int = (part["lines"][0].size() - 1) * 3 + 3 # Punkte je Reihe samt Rand
+		var high: int = patches[0].points.size() / wide
+		var wrong := 0
+		for tri: Vector3i in patches[0].tris:
+			var p: Array = [tri.x, tri.y, tri.z]
+			if p.any(func(i: int) -> bool: return i % wide in [0, wide - 1] or i / wide in [0, high - 1]):
+				continue # der Rand biegt nach innen
+			var a: Vector3 = patches[0].points[p[0]]
+			var b: Vector3 = patches[0].points[p[1]]
+			var c: Vector3 = patches[0].points[p[2]]
+			wrong += int((b - a).cross(c - a).dot(a + b + c) <= 0.0)
+		_check(wrong == 0, "comb: %d Dreiecke zeigen nach innen" % wrong)

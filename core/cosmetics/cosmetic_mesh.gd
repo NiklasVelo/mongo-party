@@ -15,6 +15,8 @@ const CosmeticMotion := preload("res://core/cosmetics/cosmetic_motion.gd")
 
 const OUTLINE_WIDTH := 0.012
 const OUTLINE_COLOR := Color(0.07, 0.05, 0.1)
+## So weit (m) biegt der Rand einer gekämmten Fläche nach innen.
+const COMB_EDGE := 0.04
 ## Meta-Kennzeichen der Umriss-Meshes (Character blendet sie bei Geistern aus).
 const OUTLINE_META := &"cosmetic_outline"
 
@@ -264,6 +266,8 @@ static func _make_patches(part: Dictionary) -> Array[Patch]:
 			_drill(result, part)
 		"coil":
 			_coil(result, part)
+		"comb":
+			_comb(result, part)
 	return result
 
 
@@ -445,6 +449,54 @@ static func _coil(result: Array[Patch], part: Dictionary) -> void:
 ## Wie tief (0 bis 1) die Locke nach dem Anteil u ihrer Windungen hängt: unten enger gewickelt.
 static func _coil_depth(u: float) -> float:
 	return 1.0 - pow(1.0 - clampf(u, 0.0, 1.0), 1.3)
+
+
+## Gekämmtes Haar: eine glatte Fläche durch die Führungslinien ("lines"), jede läuft vom Scheitel oder Haaransatz
+## zum Haarhalter. Reihenfolge für rechts hinten: Oberkopf, Nacken, Seite (sonst zeigt die Fläche nach innen).
+## Darauf laufen "strands" Strähnen, die sich am Halter treffen, dazwischen Rillen in color2. Der Rand biegt nach
+## innen, damit man nicht unter die Fläche sieht.
+static func _comb(result: Array[Patch], part: Dictionary) -> void:
+	var lines: Array = part.get("lines", [])
+	if lines.size() < 2 or lines[0].size() < 2 or lines.any(func(l: Array) -> bool: return l.size() != lines[0].size()):
+		return
+	var strands := clampi(int(_num(part, "strands", 5)), 1, 12)
+	var ridge := _num(part, "ridge", 0.012)
+	var along: int = (lines[0].size() - 1) * 3
+	var across := strands * 3
+	var base: Array = []
+	for r in across + 1:
+		var guide: Array[Vector3] = []
+		for k in lines[0].size():
+			guide.append(_on_curve(lines.map(func(l: Array) -> Vector3: return _to_vec(l[k])), float(r) / across))
+		var row: Array[Vector3] = []
+		for c in along + 1:
+			row.append(_on_curve(guide, float(c) / along))
+		base.append(row)
+	var patch := Patch.new()
+	patch.smooth = true
+	for i in across + 3:
+		for j in along + 3:
+			var r := clampi(i - 1, 0, across)
+			var c := clampi(j - 1, 0, along)
+			var down: Vector3 = base[mini(r + 1, across)][c] - base[maxi(r - 1, 0)][c]
+			var side: Vector3 = base[r][mini(c + 1, along)] - base[r][maxi(c - 1, 0)]
+			var edge := i == 0 or j == 0 or i == across + 2 or j == along + 2
+			var height := -COMB_EDGE if edge else ridge * sin(PI * (r % 3) / 3.0)
+			patch.points.append(base[r][c] + down.cross(side).normalized() * height)
+			patch.weights.append(1.0 if edge or r % 3 == 0 else 0.0)
+	var n := along + 3
+	for i in across + 2:
+		for a in range(i * n, i * n + n - 1):
+			patch.tris.append(Vector3i(a, a + n, a + 1))
+			patch.tris.append(Vector3i(a + 1, a + n, a + n + 1))
+	result.append(patch)
+
+
+## Punkt bei t (0 bis 1) auf der weichen Kurve durch alle Punkte (Catmull-Rom).
+static func _on_curve(points: Array, t: float) -> Vector3:
+	var last := points.size() - 1
+	var i := mini(int(t * last), last - 1)
+	return (points[i] as Vector3).cubic_interpolate(points[i + 1], points[maxi(i - 1, 0)], points[mini(i + 2, last)], t * last - i)
 
 
 ## Offener Streifen aus Reihen (wie _grid, aber ohne die Enden zu verbinden), weights je Reihe.

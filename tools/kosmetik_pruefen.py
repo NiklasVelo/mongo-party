@@ -20,10 +20,10 @@ RARITIES = ("common", "rare", "epic", "legendary")
 SOURCES = ("start", "pass", "shop", "earned")
 COUNT_TYPES = ("rounds", "wins", "matches", "match_wins", "last_places", "win_streak",
                "different_wins", "team_wins", "points", "tung_hits", "pass")
-SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill", "coil")
+SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill", "coil", "comb")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
-             "flat", "length", "tip_radius", "turns", "ridge", "band"}
+             "flat", "length", "tip_radius", "turns", "ridge", "band", "lines", "strands"}
 FILE_KEYS = {"name", "description", "slot", "rarity", "source", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller", "price", "sleeves"}
 GROUP_KEYS = {"pivot", "swing", "spin", "hang", "mirror", "parts"}
 MAX_TRIANGLES = 4000
@@ -58,6 +58,7 @@ PLANE_FREE = (("Pilot", (-0.24, 0.24), (0.52, 1.25), (0.1, 0.6)), ("Sicht nach v
               ("MGs", (-0.26, 0.26), (0.5, 0.64), (-1.6, -0.5)), ("Instrumente", (-0.27, 0.27), (0.5, 0.86), (-0.26, 0.1)))
 VEHICLES = ("kart", "plane")
 OUTLINE = 0.012
+COMB_EDGE = 0.04
 
 
 # --- Vektoren --------------------------------------------------------------------
@@ -132,6 +133,40 @@ def spline(values, steps):
                              for a, b, c, d in zip(p0, p1, p2, p3)))
     out.append(values[-1])
     return out
+
+
+def on_curve(values, t):
+    """Punkt bei t (0 bis 1) auf der Catmull-Rom-Kurve durch alle Werte."""
+    n = len(values) - 1
+    i = min(int(t * n), n - 1)
+    t = t * n - i
+    p0, p1, p2, p3 = values[max(i - 1, 0)], values[i], values[i + 1], values[min(i + 2, n)]
+    return tuple(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
+                 for a, b, c, d in zip(p0, p1, p2, p3))
+
+
+def comb(p):
+    """Gekämmte Fläche durch die Führungslinien, Aufbau siehe _comb in cosmetic_mesh.gd."""
+    lines, strands, ridge = p["lines"], p.get("strands", 5), p.get("ridge", 0.012)
+    along, across = (len(lines[0]) - 1) * 3, strands * 3
+    base = []
+    for r in range(across + 1):
+        guide = [on_curve([tuple(l[k]) for l in lines], r / across) for k in range(len(lines[0]))]
+        base.append([on_curve(guide, c / along) for c in range(along + 1)])
+    pts, weights, tris, n = [], [], [], along + 3
+    for i in range(across + 3):
+        for j in range(n):
+            r, c = min(max(i - 1, 0), across), min(max(j - 1, 0), along)
+            down = sub(base[min(r + 1, across)][c], base[max(r - 1, 0)][c])
+            side = sub(base[r][min(c + 1, along)], base[r][max(c - 1, 0)])
+            edge = i in (0, across + 2) or j in (0, along + 2)
+            height = -COMB_EDGE if edge else ridge * math.sin(math.pi * (r % 3) / 3)
+            pts.append(add(base[r][c], mul(norm(cross(down, side)), height)))
+            weights.append(1.0 if edge or r % 3 == 0 else 0.0)
+    for i in range(across + 2):
+        for a in range(i * n, i * n + n - 1):
+            tris += [(a, a + n, a + 1), (a + 1, a + n, a + n + 1)]
+    return pts, tris, True, weights
 
 
 def shape_patches(p):
@@ -236,6 +271,8 @@ def shape_patches(p):
         flat.append(strip([lines[5], lines[0]], (0.0, 0.0)))
         for i in (0, -1): # Enden schließen
             flat.append((*cap([line[i] for line in lines], i != 0), False, [0.0] * 7))
+    elif shape == "comb":
+        flat.append(comb(p))
     return flat
 
 
@@ -342,7 +379,7 @@ def check_part(p, where, errors, vehicle=False):
             errors.append(f"{where}: {key} muss true oder false sein")
     need = {"box": (), "ball": (), "cylinder": ("radius", "height"), "ring": ("radius", "thickness"), "tube": (),
             "drill": ("radius", "tip_radius", "length", "turns"),
-            "coil": ("radius", "tip_radius", "length", "turns")}[shape]
+            "coil": ("radius", "tip_radius", "length", "turns"), "comb": ()}[shape]
     for key in ("radius", "height", "thickness", "tip_radius", "length", "turns", "top_radius", "sides",
                 "ridge", "taper", "flat", "band"):
         if (key in need or key in p) and not numbers([p.get(key)]):
@@ -363,6 +400,13 @@ def check_part(p, where, errors, vehicle=False):
             errors.append(f"{where}: points braucht 2 bis 12 Punkte mit je drei Zahlen")
         elif not numbers(p.get("radii"), len(pts)):
             errors.append(f"{where}: radii braucht genauso viele Zahlen wie points Punkte hat")
+    if shape == "comb":
+        lines = p.get("lines")
+        if not isinstance(lines, list) or not 2 <= len(lines) <= 12 or not all(
+                isinstance(l, list) and 2 <= len(l) <= 6 and len(l) == len(lines[0]) and all(numbers(q, 3) for q in l) for l in lines):
+            errors.append(f"{where}: lines braucht 2 bis 12 Linien mit gleich vielen (2 bis 6) Punkten")
+        if "strands" in p and not (isinstance(p["strands"], int) and 1 <= p["strands"] <= 12):
+            errors.append(f"{where}: strands muss eine ganze Zahl von 1 bis 12 sein")
     return len(errors) == before
 
 
