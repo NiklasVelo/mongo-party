@@ -755,7 +755,7 @@ func _update_hud() -> void:
 		_hint_label.text = Keybinds.fill("%s Du siehst %s zu  –  {spectate_prev} / {spectate_next}: wechseln" % [prefix, watched])
 	elif not _running or _phase == Phase.WAITING:
 		_hint_label.text = "Gleich heult der Alarm: Schau dann, in welchem Raum es ruhig ist!"
-	elif _note_left > 0.0:
+	elif _note_left > 0.0 and _turned <= 0.0:
 		_hint_label.text = _note
 		_hint_label.add_theme_color_override("font_color", PartyTheme.GOLD)
 	elif own_room >= 0 and _phase == Phase.COUNTDOWN and reading(own_room) >= 0 and Rules.valve_at(own.global_position) >= 0:
