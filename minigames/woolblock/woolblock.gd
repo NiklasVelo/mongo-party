@@ -13,6 +13,8 @@ extends Minigame
 
 const Rules := preload("res://minigames/woolblock/woolblock_rules.gd")
 
+const Scenery := preload("res://minigames/woolblock/naehzimmer.gd")
+
 ## Mutation „Falsche Farbe“: Das Farbwort steht in einer anderen Farbe da, es gilt das Wort.
 const WRONG_COLOR := "falsche_farbe"
 const CELL := Rules.CELL
@@ -44,6 +46,7 @@ enum Phase { WAITING, COUNTDOWN, FALLING, BETWEEN, OVER }
 var _n := Rules.MIN_GRID
 var _bodies: Array[StaticBody3D] = []
 var _layout := PackedInt32Array()
+var _scenery: Scenery
 var _tweens: Dictionary = {} # Blockindex -> Tween
 var _camera: ThirdPersonCamera
 var _running := false
@@ -73,6 +76,13 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_layout = Rules.make_layout(_n, _start_seed(p_players))
 	_build_blocks()
 	_apply_layout(false)
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	_scenery.build(_n * CELL / 2.0, Rules.COLORS.map(func(entry: Dictionary) -> Color: return entry["color"]))
+	_color_label.add_theme_font_override("font", PartyTheme.TitleFont)
+	PartyTheme.make_title(_countdown_label, 72, Color.WHITE)
+	PartyTheme.make_title(_status_label, 22, Color.WHITE)
+	PartyTheme.make_title(_center_label, 52)
 	_alive = p_players.duplicate()
 	_rng.randomize()
 
@@ -369,8 +379,8 @@ func _build_blocks() -> void:
 func _apply_layout(restore: bool) -> void:
 	for cell in _bodies.size():
 		var body := _bodies[cell]
-		(body.get_child(0) as MeshInstance3D).material_override = SurfaceMaterial.make(
-				Rules.COLORS[_layout[cell]]["color"], SurfaceMaterial.Kind.PLASTER)
+		(body.get_child(0) as MeshInstance3D).material_override = Scenery.knit(
+				Rules.COLORS[_layout[cell]]["color"], BLOCK_VISIBLE / 2.0)
 		if restore and not body.visible:
 			_restore_block(cell)
 
@@ -391,6 +401,8 @@ func _restore_block(cell: int) -> void:
 ## Alle Blöcke, die nicht die angesagte Farbe haben, fallen gleichzeitig weg.
 func _vanish() -> void:
 	Sfx.play("faellt", -10.0, 0.05, self)
+	if _scenery:
+		_scenery.puff()
 	for cell in _bodies.size():
 		if _layout[cell] == _target:
 			_bodies[cell].position = _cell_center(cell) + Vector3(0, -BLOCK_THICKNESS / 2.0, 0)
@@ -465,6 +477,8 @@ func _update_hud() -> void:
 		_status_label.text += "   ·   %s" % ("letzter Block!" if tiles == 1 else "nur noch %d Blöcke" % tiles)
 	var own := _avatars.local_avatar
 	var spectating := own == null or not _alive.has(own.player_id)
+	_color_panel.position.y = 78.0 if spectating else 14.0 # Platz für das Schild „Du schaust zu“
+	_countdown_label.position.y = _color_panel.position.y + 146.0
 	if _phase == Phase.OVER:
 		_hint_label.text = ""
 	elif spectating and not _alive.is_empty():

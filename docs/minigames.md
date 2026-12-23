@@ -143,6 +143,9 @@ Mutationen: [framework.md](framework.md#mutationen).
 Der Server entscheidet, wer auf welcher Plattform steht und wer gefallen ist. Die
 Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
+- **Aussehen:** Uhrwerk am Himmel (`himmelswerk.gd`): Strudel in der Tiefe, schwebende Inseln, Zahnräder, Splitter beim Absturz.
+  Platten in `platte.gdshader`: oben Emaille mit Messing, Mitte Gartenstein mit Moos, unten Kristall; `heat` = ausgelöst.
+
 ## Wissensabfrage
 
 - Alle sitzen in Sesseln im Kreis, Teams nebeneinander. Die Kamera schaut von hinter dem
@@ -735,6 +738,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   `godot --headless --path . --script tools/woolblock_test.gd`.
 - Bots laufen nach der Ansage zum nächsten Block der Farbe, bevorzugt mitten in einer Fläche, in
   der Endphase bevorzugt auf einen, auf dem noch niemand steht.
+
+- **Aussehen:** riesiges Nähzimmer (`naehzimmer.gd`) mit Wollknäueln, Stricknadeln, Garnrollen und Knöpfen. Die Blöcke sind
+  gestrickt (`strick.gdshader`); die Farben müssen klar unterscheidbar bleiben, vor allem Orange und Gelb.
 
 ## Pferderennen
 
