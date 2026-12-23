@@ -78,13 +78,29 @@ Die Zeiten stehen in `PHASE_DURATIONS` in `core/game_manager.gd`.
 Ab 9 Teilnehmern bekommen zehn Plätze Punkte (`CROWD_PLACE_POINTS`): 15, 12, 10, 8, 6, 5, 4, 3, 2, 1.
 Bei Gleichstand bekommen alle Beteiligten denselben Platz, der nächste Platz folgt direkt
 (1., 2., 2., 3.). Im Team-Modus bekommt jedes Teammitglied die Punkte seines Teams.
-Wer während einer Runde die Verbindung verliert, wird in dieser Runde nicht gewertet.
+Wer während einer Runde die Verbindung verliert, wird in dieser Runde nicht gewertet, außer das Ergebnis stand schon fest
+(„Siegerbild vor der Ergebnistafel“).
 
 **Netzwerk:** Der Server ist die einzige Instanz, die den Spielzustand ändert. Er schickt bei
 jeder Änderung den kompletten Zustand an alle. Jede Instanz lädt das aktuelle Minispiel
 unter `Main/World/Minigame`, also unter demselben Pfad auf allen Rechnern. Dadurch
 funktionieren RPCs innerhalb der Minispiel-Szene. Auch der dedizierte Server lädt das
 Minispiel, ohne Bild, und simuliert es.
+
+### Siegerbild vor der Ergebnistafel
+
+Zeigt ein Minispiel am Ende selbst den Sieger (Jubel, Name, Konfetti), ruft es statt `finish(ranking)` die Funktion
+`finish_after(ranking)` auf. Die Ergebnistafel kommt dann erst nach 3 s (`Minigame.WINNER_TIME`, zweites Argument für andere Zeiten).
+
+- Die Rangliste steht ab dem Aufruf fest. Weitere Aufrufe zählen nicht, `report_record` und `report_board` gehören davor.
+- Wer während des Siegerbilds geht, behält Platz, Punkte und Rekord. Endet das Zeitlimit oder sind alle weg, kommt das Ergebnis sofort
+  und gilt als regulär; ist nur noch eine Partei da, bricht das Framework nicht ab.
+- `force_finish()` muss trotzdem sofort liefern: nach dem eigenen Ende dort `finish_now()` aufrufen.
+- `max_duration` muss die 3 s mit abdecken, sonst wird das Bild kürzer. `on_player_left()` kommt auch währenddessen und darf das Bild
+  nicht überschreiben (`is_ending()`).
+- Baut man das Schlussbild mit `minigames/shared/finale.gd`, braucht man das nicht.
+
+Test für alle, die es nutzen: `godot --headless --path . res://tools/siegerbild_test.tscn`.
 
 ### Finale, Abstimmung, Spezialpreise, Daumen
 

@@ -391,6 +391,8 @@ func _test_full_game() -> void:
 		_check(_game._scores == expected, "Punkte falsch: %s statt %s" % [_game._scores, expected])
 		_game._timer = 0.0
 		await get_tree().process_frame
+	_check(_game.is_ending() and _ranking.is_empty(), "Ergebnistafel kommt sofort")
+	_game.finish_now()
 	_check(not _ranking.is_empty(), "Spiel endet nicht")
 	_check(_ranking == _game.make_ranking(expected), "Rangliste falsch: %s" % [_ranking])
 
@@ -446,7 +448,7 @@ func _test_leaving() -> void:
 	await _start_game(ids)
 	for id in ids:
 		_game.on_player_left(id)
-	_check(not _ranking.is_empty(), "Spiel ohne Spieler endet nicht")
+	_check(_game.finish_now() and not _ranking.is_empty(), "Spiel ohne Spieler endet nicht")
 
 
 ## Ohne Eingaben läuft das Spiel von selbst durch (Zeitablauf, danach kurze Züge).

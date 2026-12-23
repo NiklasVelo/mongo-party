@@ -156,6 +156,8 @@ func on_player_left(id: int) -> void:
 		_out_order.append(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_on_player_left(id)
+	if _game_over: # Siegerbild: keine Kartoffel mehr verteilen
+		return
 	var k := _spud_of(id)
 	if k >= 0:
 		_spuds[k].pause = PAUSE
@@ -166,6 +168,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_end_game()
+	finish_now()
 
 
 func _process(delta: float) -> void:
@@ -292,7 +295,7 @@ func _end_game() -> void:
 			score[id] = -1
 	_on_game_over(_alive.duplicate())
 	rpc_clients(&"_rpc_game_over", _alive)
-	finish(make_ranking(score))
+	finish_after(make_ranking(score))
 
 
 # --- Ereignisse ------------------------------------------------------------------------

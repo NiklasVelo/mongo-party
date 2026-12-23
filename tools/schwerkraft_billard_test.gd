@@ -391,6 +391,25 @@ func _test_scoring() -> void:
 	m.vel = Vector2(-3.0, 0.0)
 	_until_dead(game, m)
 	_check(game._points[4] == -1 and game._falls[4] == 1 and game._points[1] == 0, "Selbst hineingefallen falsch: %s" % [game._points])
+	# Vergeblicher Rettungsschuss: Der Angreifer behält seinen Punkt noch RESCUE_CREDIT s, danach nicht mehr
+	for late: bool in [false, true]:
+		var before: int = game._points[2]
+		var falls: int = game._falls[1]
+		m = game._moons[0]
+		m.state = Space.State.FLY
+		m.touched_by = 1
+		m.touched_at = game._clock
+		m.pos = Vector2(0.0, 9.0)
+		game._reload[0] = 0.0
+		_check(game.server_shot(1, 0.0, 0.0), "Rettungsschuss abgelehnt")
+		var shot_at: float = game._clock
+		game._clock += Game.RESCUE_CREDIT - 1.0
+		game._reload[0] = 0.0
+		game.server_shot(1, 0.0, 0.0) # ein zweiter verlängert die Frist nicht
+		game._clock = shot_at + Game.RESCUE_CREDIT + (0.2 if late else -0.2)
+		game._server_sun(0)
+		_check(game._points[2] - before == (0 if late else 1) and game._falls[1] - falls == (1 if late else 0),
+				"Rettungsschuss %s: %s" % ["zu lange her" if late else "gerade eben", game._points])
 	# Rückkehr nach RESPAWN_TIME, frei und außerhalb des Sogs
 	for i in int(Game.RESPAWN_TIME / DT) + 3:
 		game._physics_process(DT)

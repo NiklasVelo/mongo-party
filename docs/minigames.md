@@ -537,7 +537,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 ## Showdown
 
 - Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), nur solo, 2–12 Spieler. Die
-  Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos. Ein zweites bekommt nur, wer
+  Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos (steht in der Ansage des nächsten Duells). Ein zweites bekommt nur, wer
   keinen Mitspieler mit weniger Freilosen in der Runde hat (`minigames/shared/tournament_bye.gd`,
   Test `tools/freilos_test.tscn`). Der Turnierbaum steht rechts oben.
 - Zwei stehen sich auf der Hauptstraße einer Westernstadt gegenüber (14 m), alle anderen
@@ -623,11 +623,12 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Wörter: `assets/woerter/kritzel_raten.txt` (ein Nomen pro Zeile, 324 Stück, beliebig
   erweiterbar; beim Export über den `include_filter` dabei). Kein Wort kommt in einer Runde doppelt.
 - Rater sehen das Wort als Unterstriche (mit Buchstabenzahl). Nach 30/50/65/80 % der Zeit
-  (80 s) deckt der Server je einen Buchstaben auf, höchstens die Hälfte. Nur der Zeichner
+  (60 s) deckt der Server je einen Buchstaben auf, höchstens die Hälfte. Nur der Zeichner
   bekommt das Wort (`rpc_id`).
 - Raten: Groß-/Kleinschreibung, Leerzeichen und ä/ae, ö/oe, ü/ue, ß/ss sind egal. Der erste
   richtige Rater beendet den Durchgang: +3 für ihn, +1 für den Zeichner. Falsche Versuche
-  sieht jeder im Chat (Versuche, die das Wort enthalten, werden nicht gezeigt).
+  sieht jeder im Chat. Enthält ein Versuch das Wort („Eiszapfen“ bei „Eis“), erfährt es nur der Rater: „Knapp, das Wort
+  steckt darin!“. `max_duration` 345 s: fünf Durchgänge zu 60 + 5 s, dazu 3 s Siegerbild.
 - Zeichnen: 12 Farben, 4 Stiftgrößen, Radierer, „Alles löschen“. Die Striche gehen gebündelt
   (alle 0,05 s) zuverlässig und in fester Reihenfolge über den Server an alle; ein ruhender
   Stift schickt nichts. Gemalt wird in ein `SubViewport` mit
@@ -822,7 +823,7 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
 
 Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (nur solo, 2 bis 12
 Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos (nie zweimal
-an denselben, solange ein anderer noch keins hatte); der
+an denselben, solange ein anderer noch keins hatte; steht in der Ansage des nächsten Duells); der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
 - **Hilfen im Spiel** (`minigames/shared/game_help.gd`, siehe `docs/framework.md`, „Hilfen im Spiel“): Startmeldung „Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!“ samt Hinweis aufs K.-o. Kennt ein Teilnehmer das Turnier noch nicht (sein Rechner meldet das in `setup()`), gibt es vor dem ersten Duell einen **Probe-Ritt** für alle (`PRACTICE_TIME` = 10 s): Jeder sieht den eigenen Zeiger, {primary}/{jump} zeigt „Volltreffer“, „Treffer“ … Das zählt nicht, die Turnierregeln bleiben gleich. Dazu Erklärungen beim eigenen ersten Duell, beim ersten Abwurf und beim Ausscheiden.
@@ -841,7 +842,8 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
   der Server schickt die Breite mit jedem Ritt mit. Ein Volltreffer wirft den
   Gegner vom Pferd und gewinnt sofort, außer der trifft ebenfalls voll. Sonst gewinnt nach drei
   Ritten die höhere Summe. Bei Gleichstand folgen bis zu drei Stechen; danach entscheidet die
-  Genauigkeit (Summe der Abweichungen), bei völligem Gleichstand das Los. Jeder Ritt macht den
+  Genauigkeit (Summe der Abweichungen), bei völligem Gleichstand das Los. Auch im letzten Ritt steht erst 1,2 s da, wer was
+  getroffen hat (`HIT_SHOW`), dann der Sieger. Jeder Ritt macht den
   Zeiger schneller (0,7 → 0,85 → 1,0 … höchstens 1,3 Pendel je Sekunde).
 - **Turnier:** Wer weiter kommt, ist besser; Verlierer derselben Runde teilen sich den Platz.
 - **Netzwerk:** Bahn und Zeiger sind Funktionen der Serverzeit (`ritter_rules.gd`); der Server
@@ -998,7 +1000,8 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
   Minus). Bedienung nur mit der Maus.
 - **Aussehen:** Handelssaal bei Nacht (`boersensaal.gd`). Vor jedem Händler liegt ein Münzstapel, der mit dem Vermögen wächst;
   das Leuchtband am Tresen (`laufband.gdshader`) zeigt, wohin der Kurs gerade läuft.
-- **Ablauf:** 90 s, jeder startet mit 1.000 Talern. Es gibt **eine** Aktie (Mongo AG) mit **einem**
+- **Ablauf:** 90 s, jeder startet mit 1.000 Talern. Hat jemand die Erklärkarte vor sich (sein Rechner meldet das in `setup()`),
+  öffnet die Börse erst, wenn alle Karten zu sind, spätestens nach 12 s. Es gibt **eine** Aktie (Mongo AG) mit **einem**
   Kurs, der kräftig schwankt (Start 100 T, Grenzen 10 bis 1.000 T, Grundschwankung 7 % je
   Wurzel-Sekunde, doppelt so viel wie früher, dazu die Gerüchte).
 - **Ein Knopf, all in:** „KAUFEN (all in)“ steckt das ganze Geld in die Aktie, danach heißt der
@@ -1016,7 +1019,8 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - **Netz:** Den Markt führt nur der Server (`market.gd`). Clients schicken nur den Klick
   (`_rpc_trade(kaufen)`, höchstens 3 pro Sekunde), der Server schickt alle 0,25 s Kurs und
   Kontostände (`_rpc_state`) und die Gerüchte an alle (`_rpc_rumor`). Der Kursverlauf folgt aus der
-  Saat der Runde. Abgänge werden nicht mehr gewertet.
+  Saat der Runde. Im Graphen steht jeder Kurs an der Stelle seiner Uhrzeit; geht einer im Netz verloren, wird die Linie überbrückt,
+  der Graph aber nicht kürzer. Abgänge werden nicht mehr gewertet.
 - **Bots:** siehe `docs/bots.md`.
 - Tests: `godot --headless --path . res://tools/mongo_boerse_test.tscn` (Marktregeln, Wirkung der
   Gerüchte je Farbe über 900 Märkte, Runde mit Knopf, Gerücht, Abgang und Wertung, Bild mit 12
@@ -1071,7 +1075,9 @@ Passt gut zu Mongo Date: albern, nie anzüglich.
   am lautesten. Unter der Anzeige ist nur die untere Bildhälfte zu sehen, deshalb liegt alles Wichtige tief.
 - **Ablauf:** Bis 6 Spieler zwei Runden, darüber eine (sonst dauert es zu lange). Jede Runde bekommt
   jeder zwei Lückentexte („Das Schlimmste, was man beim ersten Date sagen kann: ___“) und hat 70 s
-  für beide Pointen (tippen + Enter, höchstens 60 Zeichen). Jeder Lückentext geht an genau zwei
+  für beide Pointen (tippen + Enter, höchstens 60 Zeichen). Was bei Zeitablauf noch ohne Enter im Feld steht, zählt auch: Die
+  letzten 3 s schickt jeder seinen Stand als Entwurf (`_rpc_draft`). Runde 2 lost nur, wer noch da ist; sind es weniger als drei,
+  könnte keiner abstimmen, und es ist nach Runde 1 Schluss. Jeder Lückentext geht an genau zwei
   Spieler (Ring über die gemischte Reihenfolge, also zwei verschiedene Gegner). Danach treten die
   Pointen Duell für Duell **anonym** gegeneinander an; alle anderen stimmen per Klick ab (12 s,
   vorbei, sobald alle abgestimmt haben). Erst bei der Auflösung treten die beiden Autoren ans
@@ -1591,7 +1597,8 @@ Ideenliste vom 13.12.2026.
   Stoß, keine Schuld). Fliegende Monde spüren die volle Anziehung ohnehin überall, auch in der
   Bahnvorschau. Monde stoßen sich (gleiche Masse, 0,95).
 - **Wertung:** Verglüht ein Mond, bekommt einen Punkt, wer ihn zuletzt angestoßen hat (höchstens 8 s
-  her; angestoßen hat, wer schneller auf den anderen zuflog). Ohne fremde Hilfe hineingefallen: −1 für
+  her; angestoßen hat, wer schneller auf den anderen zuflog). Schießt der Angestoßene selbst, um sich zu retten, zählt der Stoß
+  noch 3 s ab diesem Schuss (`RESCUE_CREDIT`). Ohne fremde Hilfe hineingefallen: −1 für
   den Besitzer, einen Teamkollegen hineingestoßen: −1 für den Schützen. Nach 3 s kommt der Mond an
   einem freien Platz außerhalb des Sogs zurück (weit weg von Monden und Planeten). 90 s Spielzeit,
   dann 3 s „Zeit um!“; meiste Punkte gewinnen, Gleichstand teilt den Platz.

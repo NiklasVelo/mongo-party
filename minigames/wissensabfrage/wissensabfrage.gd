@@ -113,6 +113,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_game()
+	finish_now()
 
 
 func _process(delta: float) -> void:
@@ -315,7 +316,7 @@ func _finish_game() -> void:
 		ranking = make_ranking(score)
 	_on_game_over(text, winners)
 	rpc_clients(&"_rpc_game_over", text, winners)
-	finish(ranking)
+	finish_after(ranking)
 
 
 # --- Ereignisse (Server ruft direkt auf, Clients per RPC) -----------------------------

@@ -490,6 +490,7 @@ func _test_rounds() -> void:
 	_check(game._round == 2 and game._alive.size() == 4 and game._bullets.is_empty(), "nächster Durchgang")
 	_check(game._rules.seed_value != game._start_seed(game.players), "neue Karte im zweiten Durchgang")
 	game._finish_game()
+	game.finish_now()
 	_check(_ranking.size() >= 1 and _ranking[0] == [1], "Rangliste: %s" % [_ranking])
 	var all := []
 	for place: Array in _ranking:
