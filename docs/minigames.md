@@ -487,6 +487,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Nur solo, ab 5 Spielern (`minigames/hot_potato/`). Runder Sandplatz (Radius 18 m) mit Zaun
   (unsichtbar erhöht, damit niemand hinausspringt), Lagerfeuer in der Mitte, Baumstämme,
   drei Zelte, Holzstapel, Felsgruppen und Kistenstapel.
+- **Aussehen:** Erntefest in der Dämmerung (`erntefest.gd`): Kartoffeläcker, Hof mit Windmühle, Lichterketten. Die Hindernisse baut
+  weiter `hot_potato.gd` (nur Kollision), `dress()` kleidet sie ein. Kartoffel in `glut.gdshader` (Risse glühen mit der Hitze),
+  Glutring unter dem Träger (`spur.gdshader`), Glut am Bildrand, solange man sie selbst hat (`gefahr.gdshader`).
 - Sprint mit Shift kostet Ausdauer (Leiste unten; leer → erst ab 30 % wieder sprinten).
   Der Träger ist 20 % schneller. Weitergeben ab 2 m Abstand, Zündschnur 13–21 s.
 - Der Träger brennt (Flammen-Partikel) und blinkt orange (`Character.set_glow`), je heißer
