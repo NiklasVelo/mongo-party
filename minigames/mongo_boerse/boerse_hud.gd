@@ -40,6 +40,7 @@ func _ready() -> void:
 	root.offset_bottom = 530
 
 	_title = _label(26, HORIZONTAL_ALIGNMENT_CENTER)
+	PartyTheme.make_title(_title, 24, Color.WHITE)
 	_place(root, _title, Vector2(0, 0), Vector2(WIDTH, 36))
 
 	var chart_panel := _panel(root, Vector2(0, TOP), Vector2(CHART_WIDTH, CHART_HEIGHT))
@@ -53,6 +54,7 @@ func _ready() -> void:
 	rumors.add_child(_rumor_box)
 	var rumor_title := _label(20)
 	rumor_title.text = "Gerüchte"
+	PartyTheme.make_title(rumor_title, 21)
 	_rumor_box.add_child(rumor_title)
 	for i in KEEP_RUMORS:
 		var line := _label(17)
@@ -66,16 +68,21 @@ func _ready() -> void:
 	button = Button.new()
 	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_size_override("font_size", 30)
+	button.add_theme_font_override("font", PartyTheme.TitleFont)
+	button.add_theme_color_override("font_outline_color", PartyTheme.INK)
+	button.add_theme_constant_override("outline_size", 8)
 	button.pressed.connect(func() -> void: trade_pressed.emit())
 	_place(root, button, Vector2(CHART_WIDTH / 2.0 - 230.0, TOP + CHART_HEIGHT + 10.0), Vector2(460, 66))
 	_style_button(BUY_COLOR)
 	button.text = "KAUFEN (all in)"
 
 	_worth = _label(24, HORIZONTAL_ALIGNMENT_CENTER)
+	PartyTheme.make_title(_worth, 27, Color.WHITE)
+	_worth.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.88), Color(PartyTheme.VIOLET, 0.5), 2, 12))
 	_place(root, _worth, Vector2(CHART_WIDTH + 10.0, TOP + CHART_HEIGHT + 6.0),
-			Vector2(WIDTH - CHART_WIDTH - 10.0, 36))
+			Vector2(WIDTH - CHART_WIDTH - 10.0, 40))
 	_feedback = _label(18, HORIZONTAL_ALIGNMENT_CENTER)
-	_place(root, _feedback, Vector2(CHART_WIDTH + 10.0, TOP + CHART_HEIGHT + 44.0),
+	_place(root, _feedback, Vector2(CHART_WIDTH + 10.0, TOP + CHART_HEIGHT + 48.0),
 			Vector2(WIDTH - CHART_WIDTH - 10.0, 30))
 
 
@@ -143,6 +150,11 @@ func show_trade(text: String, color: Color) -> void:
 	tween.tween_property(_feedback, "modulate:a", 0.0, 1.0)
 
 
+## Münzregen aus dem Knopf nach einem Verkauf; mit Verlust nur ein paar graue Splitter.
+func burst(win: bool) -> void:
+	PartyTheme.burst(button, button.size / 2.0, button.size / 2.0, PartyTheme.GOLD if win else Color(0.6, 0.55, 0.65), 60 if win else 14)
+
+
 func feedback_text() -> String:
 	return _feedback.text if _feedback.modulate.a > 0.0 else ""
 
@@ -186,7 +198,7 @@ func _style_button(color: Color) -> void:
 func _label(font_size: int, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var label := Label.new()
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	label.add_theme_constant_override("outline_size", 4)
 	label.horizontal_alignment = align
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -197,10 +209,12 @@ func _label(font_size: int, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 func _panel(parent: Control, pos: Vector2, size_px: Vector2) -> PanelContainer:
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.04, 0.06, 0.12, 0.88)
-	style.border_color = Color(0.3, 0.4, 0.6, 0.8)
+	style.bg_color = Color(0.07, 0.045, 0.14, 0.94)
+	style.border_color = Color(PartyTheme.VIOLET, 0.75)
+	style.shadow_color = Color(0, 0, 0, 0.4)
+	style.shadow_size = 10
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(14)
 	style.set_content_margin_all(8)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.clip_contents = true
@@ -229,10 +243,13 @@ class Chart extends Control:
 	var buy_price := 0.0
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.25))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.02, 0.08, 0.6))
+		for i in range(1, 12): # ein Strich je 7,5 s
+			var x := (size.x - 110.0) * i / 12.0
+			draw_line(Vector2(x, 0), Vector2(x, size.y), Color(PartyTheme.VIOLET, 0.13), 1.0)
 		for i in range(1, 4):
 			var y := size.y * i / 4.0
-			draw_line(Vector2(0, y), Vector2(size.x, y), Color(1, 1, 1, 0.07), 1.0)
+			draw_line(Vector2(0, y), Vector2(size.x, y), Color(PartyTheme.VIOLET, 0.22), 1.0)
 		if history.is_empty():
 			return
 		var low := INF
@@ -268,13 +285,21 @@ class Chart extends Control:
 		if points.size() >= 2:
 			# Fläche unter der Linie stückweise (ein Vieleck aus Hunderten Punkten kann Godot nicht immer zerlegen)
 			for i in range(1, points.size()):
-				draw_colored_polygon(PackedVector2Array([points[i - 1], points[i], Vector2(points[i].x, size.y),
-						Vector2(points[i - 1].x, size.y)]), Color(color, 0.12))
-			draw_polyline(points, color, 4.0, true)
+				draw_polygon(PackedVector2Array([points[i - 1], points[i], Vector2(points[i].x, size.y),
+						Vector2(points[i - 1].x, size.y)]), PackedColorArray([Color(color, 0.42), Color(color, 0.42), Color(color, 0.0), Color(color, 0.0)]))
+			draw_polyline(points, Color(color, 0.16), 15.0, true) # Schein
+			draw_polyline(points, Color(color, 0.3), 9.0, true)
+			draw_polyline(points, color.lightened(0.25), 4.0, true)
 		for mark: Array in marks:
 			if mark[0] < history.size():
 				var at := Vector2(to_x.call(mark[0]), to_y.call(history[mark[0]]))
 				draw_circle(at, 8.0, Color.BLACK)
 				draw_circle(at, 6.0, Market.MOOD_COLORS[mark[1]])
-		draw_circle(points[-1], 7.0, color)
-		draw_string(font, points[-1] + Vector2(12, 10), "%d T" % roundi(last), HORIZONTAL_ALIGNMENT_LEFT, -1, 28, color)
+		draw_circle(points[-1], 14.0, Color(color, 0.25))
+		draw_circle(points[-1], 7.0, Color.WHITE)
+		# Preisschild am Ende der Linie
+		var price := "%d T" % roundi(last)
+		var wide := PartyTheme.TitleFont.get_string_size(price, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x + 18.0
+		var tag := Rect2(points[-1].x + 14.0, clampf(points[-1].y - 18.0, 2.0, size.y - 38.0), wide, 36.0)
+		draw_style_box(PartyTheme.box(color.darkened(0.1), Color.WHITE, 2, 9), tag)
+		draw_string(PartyTheme.TitleFont, tag.position + Vector2(9, 27), price, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, PartyTheme.INK)

@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://minigames/mongo_boerse/mongo_boerse.gd" id="1_mb"]
 
@@ -9,30 +9,6 @@ ambient_light_source = 2
 ambient_light_color = Color(0.55, 0.6, 0.75, 1)
 ambient_light_energy = 0.8
 
-[sub_resource type="BoxMesh" id="FloorMesh"]
-size = Vector3(30, 0.2, 14)
-
-[sub_resource type="StandardMaterial3D" id="FloorMat"]
-albedo_color = Color(0.22, 0.2, 0.24, 1)
-
-[sub_resource type="BoxMesh" id="WallMesh"]
-size = Vector3(30, 12, 0.4)
-
-[sub_resource type="StandardMaterial3D" id="WallMat"]
-albedo_color = Color(0.1, 0.13, 0.25, 1)
-
-[sub_resource type="BoxMesh" id="CounterMesh"]
-size = Vector3(15, 0.9, 0.8)
-
-[sub_resource type="StandardMaterial3D" id="CounterMat"]
-albedo_color = Color(0.35, 0.22, 0.14, 1)
-
-[sub_resource type="StandardMaterial3D" id="StripMat"]
-albedo_color = Color(0.2, 0.9, 0.4, 1)
-emission_enabled = true
-emission = Color(0.2, 0.9, 0.4, 1)
-emission_energy_multiplier = 1.5
-
 [node name="MongoBoerse" type="Node3D"]
 script = ExtResource("1_mb")
 
@@ -42,32 +18,13 @@ environment = SubResource("Env")
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 10, 0)
 light_color = Color(1, 0.95, 0.88, 1)
+light_energy = 0.7
 shadow_enabled = true
 
 [node name="Camera" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.6, 11)
 current = true
 fov = 50.0
-
-[node name="Floor" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
-mesh = SubResource("FloorMesh")
-surface_material_override/0 = SubResource("FloorMat")
-
-[node name="Wall" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, -3)
-mesh = SubResource("WallMesh")
-surface_material_override/0 = SubResource("WallMat")
-
-[node name="Counter" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.9)
-mesh = SubResource("CounterMesh")
-surface_material_override/0 = SubResource("CounterMat")
-
-[node name="Strip" type="MeshInstance3D" parent="Counter"]
-transform = Transform3D(1, 0, 0, 0, 0.12, 0, 0, 0, 0.05, 0, 0.25, 0.41)
-mesh = SubResource("CounterMesh")
-surface_material_override/0 = SubResource("StripMat")
 
 [node name="Figures" type="Node3D" parent="."]
 

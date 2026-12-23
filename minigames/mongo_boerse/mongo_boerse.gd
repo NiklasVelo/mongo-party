@@ -12,6 +12,7 @@ extends Minigame
 ## Gerücht jeder Farbe, Rückmeldung jedes eigenen Handels unter dem eigenen Geld.
 
 const Market := preload("res://minigames/mongo_boerse/market.gd")
+const Scenery := preload("res://minigames/mongo_boerse/boersensaal.gd")
 const BoerseHud := preload("res://minigames/mongo_boerse/boerse_hud.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -39,6 +40,8 @@ const MOOD_HELP: Array[String] = [
 @onready var _figures: Node3D = $Figures
 
 var _hud: BoerseHud
+var _scenery: Scenery
+var _trend := 0.0
 var _market: Market # verändert nur der Server
 var _price := Market.START_PRICE
 ## Peer-ID -> [Bargeld, Stück] (Server: maßgeblich, Clients: zuletzt gemeldet)
@@ -72,6 +75,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	for id in p_players:
 		_trade_budget[id] = TRADES_PER_SECOND
 		_trade_count[id] = 0
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	_scenery.build(self)
 	_build_figures(p_players)
 	_hud = BoerseHud.new()
 	_hud_layer.add_child(_hud)
@@ -207,6 +213,8 @@ func _apply_state(elapsed: float, price: float, books: Dictionary) -> void:
 	if not _running:
 		return
 	_elapsed = elapsed
+	_trend = clampf(lerpf(_trend, (price / _price - 1.0) * 30.0, 0.35), -1.0, 1.0)
+	_scenery.set_trend(_trend)
 	_price = price
 	_books = books
 	if _history.size() < _hud.chart.span:
@@ -245,6 +253,7 @@ func _rpc_traded(bought: bool, price: float, worth: float) -> void:
 		_hud.show_trade("gekauft bei %d T" % roundi(price), Color(0.75, 1, 0.8))
 	else:
 		_hud.chart.buy_price = 0.0
+		_hud.burst(worth >= Market.START_CASH)
 		_hud.show_trade("verkauft bei %d T" % roundi(price),
 				BoerseHud.mood_color(Market.Mood.GOOD if worth >= Market.START_CASH else Market.Mood.BAD))
 	_hud.chart.queue_redraw()
@@ -269,6 +278,8 @@ func _on_game_over(worths: Dictionary) -> void:
 	for id: int in _characters:
 		var won: bool = worths.has(id) and is_equal_approx(worths[id], best)
 		_characters[id].anim = "cheer" if won else "crouch"
+		if won:
+			_scenery.celebrate((_characters[id] as Character).global_position)
 	if worths.has(local_id()):
 		_hud.add_line("Handelsschluss! Dein Geld: %s" % BoerseHud.money(worths[local_id()]))
 	_refresh_hud()
@@ -303,6 +314,7 @@ func _build_figures(ids: Array[int]) -> void:
 		character.position = Vector3((i - (ids.size() - 1) / 2.0) * spacing, 0, 0)
 		character.rotation.y = PI # Figur blickt nach -Z, Theke und Kamera liegen bei +Z
 		_characters[ids[i]] = character
+		_scenery.add_pile(ids[i], character.position.x)
 
 
 ## Wer vorn liegt, jubelt; wer viel verloren hat, verkriecht sich.
@@ -311,6 +323,7 @@ func _update_figures() -> void:
 		if not _books.has(id):
 			continue
 		var gain := _worth_of(id) / Market.START_CASH - 1.0
+		_scenery.set_worth(id, gain + 1.0)
 		_characters[id].anim = "cheer" if gain > 0.1 else ("crouch" if gain < -0.1 else "idle")
 
 

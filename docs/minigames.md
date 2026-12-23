@@ -949,6 +949,8 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
   ist fest; darüber liegt der Bildschirm (`boerse_hud.gd`): links ein großer Kursgraph über die ganze
   Runde, rechts die Gerüchte, darunter **ein** Knopf und das eigene Geld (grün im Plus, rot im
   Minus). Bedienung nur mit der Maus.
+- **Aussehen:** Handelssaal bei Nacht (`boersensaal.gd`). Vor jedem Händler liegt ein Münzstapel, der mit dem Vermögen wächst;
+  das Leuchtband am Tresen (`laufband.gdshader`) zeigt, wohin der Kurs gerade läuft.
 - **Ablauf:** 90 s, jeder startet mit 1.000 Talern. Es gibt **eine** Aktie (Mongo AG) mit **einem**
   Kurs, der kräftig schwankt (Start 100 T, Grenzen 10 bis 1.000 T, Grundschwankung 7 % je
   Wurzel-Sekunde, doppelt so viel wie früher, dazu die Gerüchte).
