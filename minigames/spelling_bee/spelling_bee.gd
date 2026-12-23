@@ -799,6 +799,8 @@ func _build_hud() -> void:
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _together:
 		_big_label_height = 112.0 # Platz für vier Zeilen beim Zuschauen
+	elif _swabian:
+		_big_label_height = 118.0 # unter dem Wort steht klein die Bedeutung
 	_hud.add_child(board)
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
