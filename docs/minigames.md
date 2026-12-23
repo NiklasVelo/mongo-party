@@ -933,26 +933,36 @@ für Mongo Party angepasst.
   Sonarschirme, Kojen mit Wäscheleine. Jeder Raum hat eine eigene Farbe (`COLORS`) auf Boden, Schild, Pfeilen im Gang und in der Anzeige. Beim Fluten
   spritzt Wasser aus den Rohren (`flutwasser.gdshader` für die Oberfläche).
 - **Anzeige** (`uboot_hud.gd`): unten ein Schnitt durchs Boot, jeder Lebende als Punkt in Spielerfarbe in seinem Raum; oben links die Köpfe.
-- Jede Runde: Sirene, rot flackerndes Licht und ein Countdown (1. Runde 20 s, dann 15 s, ab Runde 6
-  12 s, ab Runde 9 10 s). Bei null fahren alle Luken zu und zufällig läuft ein Raum voll, jede
-  zweite Runde zwei (nie alle vier); die Gänge laufen immer voll. Raus ist, wer in einem
-  gefluteten Raum oder in keinem Raum steht. Danach pumpen die Lenzpumpen ab, die Luken gehen auf,
-  die nächste Runde beginnt. Schubsen gibt es nicht.
+- Jede Runde: Sirene, rot flackerndes Licht und ein Countdown (14, 12, dann 10 s, ab Runde 7 8 s). Bei null fahren alle
+  Luken zu und ein Raum läuft voll, jede zweite Runde zwei, ab Runde 7 immer zwei, ab Runde 10 drei (nie alle vier); die
+  Gänge laufen immer voll. Raus ist, wer in einem gefluteten Raum oder in keinem Raum steht. Danach pumpen die Lenzpumpen ab,
+  die Luken gehen auf, die nächste Runde beginnt. Schubsen gibt es nicht.
+- **Druck** (`uboot_druck.gd`): Der Server lost je Runde für jeden Raum 0 bis 3 aus. Beim Fluten zählt ein Raum damit 1, 2, 4
+  oder 8 Lose; auch Druck 0 kann es also treffen. Ablesen kann ihn nur, wer selbst im Raum steht: Druckmesser an beiden
+  Stirnwänden, bei 1 Tropfen, bei 2 Rinnsale und Knarzen, bei 3 ein Strahl und zitterndes Licht. Unter dem Bootsschnitt steht,
+  was man selbst zuletzt gesehen hat („Druck 2 · vor 6 s“). Sind die Luken zu, erfahren alle den Druck aller Räume. Die kleinen
+  Uhren an den Seitenwänden sind nur Deko.
+- **Ventil:** Neben jeder Luke sitzt ein Handrad. Die Taste „Benutzen“ 2,5 s halten schiebt 1 Druck in den Raum dahinter, je
+  Raum und Runde einmal. Wer mit im Raum steht, sieht, wer gedreht hat; nebenan zischt es nur, ohne Namen. Über 3 entweicht der
+  Rest.
+- **Balance** (1000 gewürfelte Partien je Größe, `_test_balance`): Wer den Druck liest wie ein Bot, gewinnt 1,6- bis 1,9-mal so
+  oft wie jemand, der blind läuft. Keine Partie dauert über 270 s, dafür laufen ab Runde 7 und 10 mehr Räume voll.
 - Sieg: Der Letzte gewinnt. Erwischt es alle Übrigen zugleich, gewinnen alle, die vor dieser
   Runde noch dabei waren (wie Woolblock). Wer in derselben Runde ausscheidet, teilt den Platz. Nur
   solo, 2 bis 12 Spieler; Zeitlimit 300 s, danach gewinnen alle Übrigen gemeinsam.
 - Regeln ohne Szene in `uboot_rules.gd` (Grundriss, wer wo steht, Countdown, Auslosung, Siegregel),
   Aussehen in `uboot_look.gd` (alles aus Code; das Wasser ist immer sichtbar und liegt trocken unter
   dem Boden, damit sein Shader schon beim Laden kompiliert).
-- **Netzwerk:** Der Server sagt die Runde an, liest beim Schließen der Luken die zuletzt gemeldeten
-  Positionen (`AvatarSync.get_raw_position`), lost die Räume aus und schickt geflutete Räume und
-  Ausgeschiedene an alle. Die Bewegung ist wie überall client-autoritativ (AvatarSync).
-- Test: `godot --headless --path . res://tools/uboot_flut_test.tscn` (Regeln, Level, eine ganze
+- **Netzwerk:** Der Server liest die zuletzt gemeldeten Positionen (`AvatarSync.get_raw_position`), lost Druck und Räume aus,
+  prüft jedes Drehen am Ventil und schickt geflutete Räume und Ausgeschiedene an alle. Den Druck schickt er nur an Spieler, die
+  gerade im Raum stehen (`_send_readings`), nie an Ausgeschiedene oder Zuschauer. Die Bewegung ist wie überall
+  client-autoritativ (AvatarSync).
+- Test: `godot --headless --path . res://tools/uboot_flut_test.tscn` (Regeln, Balance, Level, Druck, Ventile, eine ganze
   Partie, alle zugleich raus, Verlassen, Zeitablauf, Bot). Über das echte Netz mit Bots:
   `tools/uboot_flut_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle Rechner sehen dieselben Räume und
   dasselbe Ende).
-- Bots wählen nach einer kurzen Bedenkzeit einen zufälligen Raum (oder bleiben manchmal, wo sie
-  sind), laufen über die Mittellinie durch die Gänge hin und bleiben im freien Mittelstreifen stehen.
+- Bots (`uboot_bot.gd`) laufen in einen Raum, lesen dort den Druck, wechseln ab Druck 2 zu 70 % einmal in einen anderen, wenn die
+  Zeit reicht, und drehen zu 20 % am Ventil. Sie wissen nur, was ihr Spieler auch sieht.
 - Das Menübild ist gezeichnet (Schnitt durch das Boot), kein Bildschirmfoto.
 
 ## Mongo-Börse
