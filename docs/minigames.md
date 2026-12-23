@@ -1899,6 +1899,16 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Abklingzeit ab der Rückkehr). Auch der Schlag geht nicht durch Säulen, Automaten oder den Kiosk
   (`_free_line`, Strahl von Brust zu Brust). Der Jäger ist 10 % schneller, glüht rot und blickt immer in
   Kamerarichtung.
+- **Zug** (`tung_zug.gd`): Alle 25 s (`INTERVAL`, der erste bei 25 s) fährt auf dem freien Gleis 2 ein Zug durch, abwechselnd
+  aus beiden Richtungen. 3 s vorher (`WARN`) kommen Gong, Meldung und blinkende rote Kanten, dann ist er in 2 s durch. Wer
+  im Gleis steht, wird auf den Bahnsteig geschleudert, **niemand scheidet dadurch aus**. Der Jäger sitzt danach 2 s fest
+  (`TRAIN_STUN`, nicht in der Schonzeit nach einer Falle); ein Gejagter ist 1,5 s sicher vor Schlag und Wurf
+  (`TRAIN_SAFE`, leuchtet weiß), damit der Zug dem Jäger niemanden zuwirft. Kann der Zug vor dem Ende der Runde nicht
+  mehr ganz durchfahren, kommt er nicht (bei 4 Spielern also nur einmal). Der Server gibt ihn frei (`_rpc_train`) und prüft
+  die Treffer (`_rpc_train_hit`); erst nach 0,12 s im Zug zählt einer (`TRAIN_GRACE`, Laufzeit im Netz). Den Stoß führt der
+  Rechner aus, der die Figur steuert.
+- **Letzte 10 Sekunden** (`FINAL_TIME`, `_rpc_final`): Der Jäger läuft mit 1,15 statt 1,1 (`FINAL_SPEED`). Ein Gejagter kommt mit
+  Boost im Schnitt auf 1,12, mit 5 m Vorsprung entkommt er also weiter.
 - **Nähe spüren** (`tung_naehe.gd`, nur auf dem Rechner des Gejagten): Ab 14 m zum Jäger, auch wenn er
   hinter einer Säule steckt, glüht der Bildrand rot und das Herz klopft, bis 4 m immer kräftiger und
   schneller (1,05 bis 0,42 s). Der Ton entsteht im Code.
@@ -1941,7 +1951,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Server. Der Jäger bekommt `controls_enabled = false` und kann die Fähigkeiten auch lokal nicht auslösen.
 - **Karte** (`tung_map.gd`): Bahnsteig 64 × 12 m mit zwei Gleisen (Sprung hinunter und
   wieder hinauf, rund 1 m), einem stehenden Zug auf dem einen Gleis (Lücken zwischen den Wagen
-  zum Durchschlüpfen), 14 Säulen in zwei Reihen, Dachstücken, Bänken, Automaten, Mülleimern,
+  zum Durchschlüpfen; das andere hat an beiden Enden eine Tunnelöffnung für den durchfahrenden Zug), 14 Säulen in zwei Reihen, Dachstücken, Bänken, Automaten, Mülleimern,
   Gepäckwagen, Kiosk und Aufzugschächten. Alles aus Quadern, ohne Zufall. Hinter den Mauern liegt
   Boden, damit die Weggeschlagenen landen können. Spielerzahl-unabhängige Startplätze in einer
   Reihe über den Bahnsteig.
@@ -1958,14 +1968,17 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   schlägt in Reichweite, wirft auf 6–16 m und trommelt.
   Gejagte Bots holen sich bei Abstand eine Kiste auf dem Bahnsteig (nicht im Gleisbett), werfen das Netz
   bei freier Sicht auf 3–18 m, legen die Bärenfalle bei 3,5–12 m Abstand und zünden bei unter 5,5 m den Boost.
+  Kommt der Zug, treten alle Bots vom Gleis zur Seite und laufen nicht wieder hinein (`_bot_mind_train`), ein Gejagter auf
+  die Seite, auf der der Jäger nicht ist.
 - Töne: `tung_trommel`, `tung_schlag`, `tung_wurf` (mit `tools/sounds_erzeugen.py` erzeugt).
   Das Menübild ist ein gezeichneter Platzhalter.
 - Tests: `godot --headless --path . res://tools/tung_sahur_test.tscn` (Regeln mit 12 Spielern:
   Schlag, Kegel, Abklingzeiten, Flug, Trommel, Wurf, Ende, Zeit, Weggehen, Verwandlung, Treffer-Zähler, Kisten,
   Fangnetz, Bärenfalle, Betäubung und Schonzeit, Boost), `res://tools/tung_sahur_spannung_test.tscn` (Schlag und Wände,
-  Falle im Sprung, Bildblitz, Nähe, Ringe, Schlussbild samt Weggang und Zeitlimit) und über das Netz
+  Falle im Sprung, Bildblitz, Nähe, Ringe, Schlussbild samt Weggang und Zeitlimit),
+  `res://tools/tung_sahur_zug_test.tscn` (Zug: Zeitplan, wen er trifft, Wurf, Schutz, Betäubung; Endspurt; Bots) und über das Netz
   `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
-  dieselben Flüge, Trommeln und Würfe sowie gleich viele Kisten, Netze, Fallen, Festsetzungen und Boosts auf jedem Rechner, dasselbe Ende).
+  dieselben Flüge, Trommeln und Würfe sowie gleich viele Kisten, Netze, Fallen, Festsetzungen, Boosts, Züge und Zugtreffer auf jedem Rechner, dasselbe Ende).
 
 ## Kaiju-Alarm
 

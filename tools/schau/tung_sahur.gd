@@ -4,6 +4,7 @@ extends RefCounted
 ## fern, mittel, nah: gejagt, der Jäger 12, 8 bzw. 4 m entfernt · trommel: verlangsamt, Boost verbraucht
 ## jaeger, jaeger_wurf, jaeger_fest: selbst Jäger, mit laufenden Abklingzeiten, ohne Schläger, festgesetzt
 ## clip: gestellte Jagd für den Lade-Clip (Zeiten 0.1, 0.2 … 4.9 bei --fixed-fps 60 gibt 12 Bilder/s) · start: so, wie die Runde beginnt · finale_jaeger, finale_gejagte: Schlussbild
+## zug_warnung, zug_durch: der Zug ist angekündigt bzw. fährt gerade ein
 
 const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
 const Tung := preload("res://minigames/tung_sahur/tung_sahur.gd")
@@ -51,6 +52,14 @@ static func lage(game: Minigame, name: String) -> void:
 			game._server_throw(1, -0.3)
 		"jaeger_fest":
 			game._server_stun("Prüfbild")
+		"zug_warnung", "zug_durch":
+			_put(game, 1, Vector3(-4.5, 0.05, 3.4), PI)
+			game._camera.yaw = PI + 0.5
+			game._camera.snap_to_target()
+			game._train_comes(1.0)
+			if name == "zug_durch":
+				game._zug._time = game._zug.WARN + 0.35
+				game._message_time = 0.0
 		"finale_jaeger":
 			for id: int in game._alive.duplicate():
 				game._eliminate(id, Vector3(0.3, 0.0, 1.0))

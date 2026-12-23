@@ -6,6 +6,8 @@ extends Minigame
 ##
 ## Der Jäger hat zwei Fähigkeiten mit Abklingzeit: Trommeln (alle Gejagten werden kurz langsam)
 ## und Schläger werfen (trifft auf Distanz, kommt zum Jäger zurück).
+## Alle 25 Sekunden fährt nach einer Warnung ein Zug durch (tung_zug.gd) und schleudert jeden vom Gleis, auch
+## den Jäger; niemand scheidet dadurch aus. In den letzten 10 Sekunden ist der Jäger etwas schneller.
 ## Der Server entscheidet über jeden Treffer; die Flugbahn der Weggeschlagenen rechnet jeder
 ## Rechner selbst aus denselben Angaben (Ort, Richtung), sie sieht überall gleich aus.
 
@@ -17,6 +19,7 @@ const Finale := preload("res://minigames/shared/finale.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const TungHud := preload("res://minigames/tung_sahur/tung_hud.gd")
 const TungNaehe := preload("res://minigames/tung_sahur/tung_naehe.gd")
+const TungZug := preload("res://minigames/tung_sahur/tung_zug.gd")
 
 ## Sekunden Zeitlimit: 10 Grundzeit plus 10 für jeden anwesenden Spieler (der Jäger zählt mit).
 const TIME_BASE := 10.0
@@ -24,6 +27,9 @@ const TIME_PER_PLAYER := 10.0
 ## So lange steht der Jäger am Anfang still, die Gejagten laufen los.
 const GRACE := 4.0
 const HUNTER_SPEED := 1.1
+## In den letzten Sekunden ist der Jäger etwas schneller. Ein Gejagter schafft mit Boost im Schnitt 1,12.
+const FINAL_TIME := 10.0
+const FINAL_SPEED := 1.15
 const SWING_RANGE := 2.8
 ## Treffer-Kegel um die Blickrichtung (Kosinus von 80°)
 const SWING_COS := 0.17
@@ -77,6 +83,15 @@ const BOOST_TIME := 1.2
 const BOOST_FACTOR := 1.5
 const BOOST_COOLDOWN := 5.0
 
+# --- Zug (Zeiten und Maße in tung_zug.gd) ---
+## Trifft er den Jäger, sitzt der so lange fest; ein geschleuderter Gejagter ist so lange sicher vor dem Schläger
+const TRAIN_STUN := 2.0
+const TRAIN_SAFE := 1.5
+## Derselbe Spieler wird frühestens nach so vielen Sekunden wieder getroffen
+const TRAIN_AGAIN := 1.0
+## So lange muss er im Zug stehen: gleicht die Laufzeit im Netz aus, wer bei sich gerade noch wegkam, bleibt verschont
+const TRAIN_GRACE := 0.12
+
 ## Wie viele Kisten für so viele Spieler ausliegen.
 static func crate_count(count: int) -> int:
 	return clampi(CRATE_BASE + int(maxf(0.0, count - 2.0) / 3.0), CRATE_BASE, CRATE_MAX)
@@ -123,7 +138,8 @@ var _next_id := 1
 ## Nur zum Testen: so viele Kisten statt der üblichen Zahl (-1 = üblich)
 var forced_crates := -1
 ## Nur für den Netztest: wie oft jedes Fallen-Ereignis auf diesem Rechner angekommen ist
-var event_counts := { "kiste": 0, "netz": 0, "falle": 0, "festgesetzt": 0, "boost": 0 }
+var event_counts := { "kiste": 0, "netz": 0, "falle": 0, "festgesetzt": 0, "boost": 0, "zug": 0, "geschleudert": 0,
+		"endspurt": 0 }
 
 # Alle Rechner: wer trägt welche Falle, Anzeige der Kisten, Netze, Fallen, Boost, Betäubung
 var _carry := {} # Spieler-ID -> Trap
@@ -136,6 +152,16 @@ var _boost_until := {} # Spieler-ID -> _elapsed
 var _cd_boost := 0.0
 var _stun_until := -1.0
 var _stars: Node3D
+var _zug: TungZug
+var _safe_until := {} # Spieler-ID -> _elapsed: vom Zug geschleudert, der Schläger trifft ihn noch nicht
+var _final := false # die letzten Sekunden laufen, der Jäger ist schneller
+# Nur Server: wann der nächste Zug da ist, seine Richtung, wen er zuletzt wann getroffen hat
+var _next_train := TungZug.INTERVAL
+var _train_dir := 1.0
+var _train_hit_at := {}
+var _train_inside := {} # Spieler-ID -> Sekunden im Zug
+## Nur zum Testen: false = es fährt kein Zug
+var trains := true
 
 # Alle: Anzeige und lokale Abklingzeiten
 var _cd_swing := 0.0
@@ -181,6 +207,8 @@ static func time_limit(count: int) -> float:
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	Map.build(_world)
 	_finale = Finale.make(self)
+	_zug = TungZug.new()
+	_world.add_child(_zug)
 	_alive = p_players.duplicate()
 	var positions := Map.spawn_points(p_players.size())
 	var facings: Array[float] = []
@@ -300,6 +328,7 @@ func _process(delta: float) -> void:
 			_cd_throw = maxf(0.0, _cd_throw - delta)
 		_swing_lock = maxf(0.0, _swing_lock - delta)
 		_cd_boost = maxf(0.0, _cd_boost - delta)
+	_update_train(delta)
 	_update_local()
 	_update_nets(delta)
 	_update_flights(delta)
@@ -325,6 +354,8 @@ func _physics_process(delta: float) -> void:
 	_tick_crates(delta)
 	_tick_nets(delta)
 	_tick_mines()
+	_tick_train(delta)
+	_tick_final()
 	if _hunter >= 0 and _time_left <= 0.0:
 		_end(false)
 
@@ -360,7 +391,7 @@ func _server_swing(id: int, yaw: float) -> void:
 	var hits: Array[int] = []
 	for victim in _alive:
 		var avatar := _avatars.get_avatar(victim)
-		if avatar == null:
+		if avatar == null or _train_safe(victim):
 			continue
 		var offset := avatar.global_position - origin
 		var flat := Vector3(offset.x, 0.0, offset.z)
@@ -430,7 +461,7 @@ func _tick_bat(delta: float) -> void:
 		_bat_pos += to_hunter.normalized() * minf(BACK_SPEED * delta, to_hunter.length())
 	for victim in _alive.duplicate():
 		var avatar := _avatars.get_avatar(victim)
-		if avatar and _bat_pos.distance_to(avatar.global_position + Vector3(0, 0.9, 0)) < BAT_RADIUS:
+		if avatar and not _train_safe(victim) and _bat_pos.distance_to(avatar.global_position + Vector3(0, 0.9, 0)) < BAT_RADIUS:
 			_eliminate(victim, hit_dir)
 	_check_end()
 	_bat_sync -= delta
@@ -635,6 +666,8 @@ func _game_over_fx(hunter_won: bool) -> void:
 	_running = false
 	_game_over = true
 	_hunter_won = hunter_won
+	if _zug.is_warning(): # der angekündigte Zug kommt nicht mehr ins Schlussbild
+		_zug.stop()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 		avatar.speed_factor = 1.0
@@ -723,13 +756,13 @@ func _tick_stun(delta: float) -> void:
 
 
 ## Nur Server: Jäger festsetzen (nicht, solange er schon festsitzt oder gerade frei gekommen ist).
-func _server_stun(cause: String) -> bool:
+func _server_stun(cause: String, seconds := STUN_TIME, by_train := false) -> bool:
 	if _stun_left > 0.0 or _immune_left > 0.0 or _game_over:
 		return false
-	_stun_left = STUN_TIME
+	_stun_left = seconds
 	NetworkManager.log_info("Tung Sahur: Jäger festgesetzt (%s, %.1f s)" % [cause, _elapsed])
-	rpc_clients(&"_rpc_stun", STUN_TIME)
-	_stun_fx(STUN_TIME)
+	rpc_clients(&"_rpc_stun", seconds, by_train)
+	_stun_fx(seconds, by_train)
 	return true
 
 
@@ -877,8 +910,8 @@ func _rpc_mine_sprung(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_stun(seconds: float) -> void:
-	_stun_fx(seconds)
+func _rpc_stun(seconds: float, by_train: bool) -> void:
+	_stun_fx(seconds, by_train)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -987,15 +1020,15 @@ func _mine_sprung(id: int) -> void:
 
 
 ## Der Jäger sitzt fest (alle Rechner): Sterne über dem Kopf, blaues Leuchten, Meldung.
-func _stun_fx(seconds: float) -> void:
+func _stun_fx(seconds: float, by_train := false) -> void:
 	event_counts["festgesetzt"] += 1
 	_stun_until = _elapsed + seconds
 	Sfx.play("gong", -2.0)
-	_add_feed("%s sitzt in der Falle!" % get_player_name(_hunter))
+	_add_feed(("%s wurde vom Zug erwischt!" if by_train else "%s sitzt in der Falle!") % get_player_name(_hunter))
 	if _hunter == local_id():
-		_show_message("FESTGESETZT!\n%d s lang geht nichts" % ceili(seconds), seconds)
+		_show_message("%s\n%d s lang geht nichts" % ["VOM ZUG ERWISCHT!" if by_train else "FESTGESETZT!", ceili(seconds)], seconds)
 	else:
-		_show_message("Sahur sitzt fest! Lauft oder legt nach!", 2.5)
+		_show_message("Der Zug hat Sahur erwischt! Lauft!" if by_train else "Sahur sitzt fest! Lauft oder legt nach!", 2.5)
 	_flash_screen(STUN_FLASH, 1.0)
 	if _camera:
 		_camera.kick(0.6, 6.0)
@@ -1008,6 +1041,103 @@ func _stun_fx(seconds: float) -> void:
 				_stars.get_parent().remove_child(_stars)
 			avatar.add_child(_stars)
 		_stars.position = Vector3(0, 2.5, 0)
+
+
+# --- Zug und Endspurt ------------------------------------------------------------------------
+# Der Server gibt den Zug frei (_rpc_train), prüft an den Positionen, die er kennt, wer auf dem Gleis steht, und
+# meldet jeden Treffer samt Stoß (_rpc_train_hit). Den Stoß führt der Rechner aus, der die Figur steuert.
+
+func _tick_train(delta: float) -> void:
+	if trains and _hunter >= 0 and not _zug.is_coming() and _elapsed >= _next_train - TungZug.WARN:
+		_next_train += TungZug.INTERVAL
+		if _time_left >= TungZug.WARN + TungZug.PASS: # er muss vor dem Ende ganz durchfahren können
+			rpc_clients(&"_rpc_train", _train_dir)
+			_train_comes(_train_dir)
+			_train_dir = -_train_dir
+	if not _zug.is_passing():
+		_train_inside.clear()
+		return
+	for id: int in _alive + [_hunter]:
+		var avatar := _avatars.get_avatar(id)
+		if avatar == null or _elapsed < float(_train_hit_at.get(id, -INF)) + TRAIN_AGAIN or not _zug.hits(avatar.global_position):
+			_train_inside.erase(id)
+			continue
+		_train_inside[id] = float(_train_inside.get(id, 0.0)) + delta
+		if _train_inside[id] < TRAIN_GRACE:
+			continue
+		_train_hit_at[id] = _elapsed
+		var impulse := _zug.impulse(avatar.global_position)
+		rpc_clients(&"_rpc_train_hit", id, impulse)
+		_train_hit(id, impulse)
+		if id == _hunter:
+			_server_stun("Zug", TRAIN_STUN, true)
+
+
+func _tick_final() -> void:
+	if _final or _hunter < 0 or _time_left > FINAL_TIME:
+		return
+	rpc_clients(&"_rpc_final")
+	_final_begins()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_train(direction: float) -> void:
+	_train_comes(direction)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_train_hit(id: int, impulse: Vector3) -> void:
+	_train_hit(id, impulse)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_final() -> void:
+	_final_begins()
+
+
+func _train_comes(direction: float) -> void:
+	event_counts["zug"] += 1
+	_zug.start(direction)
+	Sfx.play("gong", -4.0, 0.0, null, 1.5)
+	_show_message("Zug fährt durch auf Gleis 2!\nRunter vom Gleis!", TungZug.WARN)
+
+
+func _update_train(delta: float) -> void:
+	if _zug.advance(delta):
+		Sfx.play_at("schiffshupe", Vector3(-_zug.dir * Map.WALL_X, 1.0, Map.TRACK_Z), 0.0, 60.0, 0.0, 1.6)
+
+
+## Alle Rechner: Der Zug hat jemanden erwischt.
+func _train_hit(id: int, impulse: Vector3) -> void:
+	event_counts["geschleudert"] += 1
+	var avatar := _avatars.get_avatar(id)
+	if avatar == null:
+		return
+	Sfx.play_at("rempler", avatar.global_position, 2.0, 30.0)
+	_puff(avatar.global_position + Vector3(0, 0.5, 0))
+	if avatar.is_local:
+		avatar.knockback(impulse)
+	if id == _hunter:
+		return # Meldung und Sterne kommen mit der Betäubung
+	_safe_until[id] = _elapsed + TRAIN_SAFE
+	_add_feed("%s wurde vom Zug geschleudert!" % get_player_name(id))
+	if id == local_id():
+		_show_message("Vom Zug geschleudert!", 1.5)
+
+
+## Eben vom Zug geschleudert: Der Stoß soll dem Jäger niemanden vor den Schläger werfen.
+func _train_safe(id: int) -> bool:
+	return _elapsed < float(_safe_until.get(id, -1.0))
+
+
+func _final_begins() -> void:
+	event_counts["endspurt"] += 1
+	_final = true
+	_show_message("Noch %d Sekunden!\nSahur wird schneller!" % int(FINAL_TIME), 2.0)
+
+
+func _hunter_speed() -> float:
+	return FINAL_SPEED if _final else HUNTER_SPEED
 
 
 func _stunned() -> bool:
@@ -1420,7 +1550,7 @@ func _update_local() -> void:
 	var id := own.player_id
 	if id == _hunter:
 		own.controls_enabled = _grace_left <= 0.0 and not _stunned()
-		own.speed_factor = HUNTER_SPEED * (SWING_LOCK_SPEED if _swing_lock > 0.0 else 1.0)
+		own.speed_factor = _hunter_speed() * (SWING_LOCK_SPEED if _swing_lock > 0.0 else 1.0)
 		if own.bot:
 			_bot_hunter_actions(own)
 	elif _alive.has(id):
@@ -1444,6 +1574,9 @@ func _update_glow() -> void:
 			_glowing_ids[id] = true
 		elif id == _hunter and _running:
 			avatar.character.set_glow(Color(1.0, 0.15, 0.1), 0.35 + 0.25 * sin(t * 6.0))
+			_glowing_ids[id] = true
+		elif _alive.has(id) and _train_safe(id) and not _game_over:
+			avatar.character.set_glow(Color(0.9, 0.95, 1.0), 0.6)
 			_glowing_ids[id] = true
 		elif _alive.has(id) and _boosting(id) and not _game_over:
 			avatar.character.set_glow(Color(0.5, 1.0, 0.8), 0.5)
@@ -1501,6 +1634,29 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	var own := _avatars.local_avatar
 	if own == null:
 		return Vector2.ZERO
+	var dir := _bot_plan(own, pos)
+	return _bot_mind_train(own, pos, dir) if _zug.is_coming() else dir
+
+
+## Zug angekündigt oder unterwegs: vom Gleis zur Seite treten und nicht wieder hinein. Hinaufspringen sollen Bots dafür
+## nicht: Der Jäger-Bot bleibt sonst gern im Gleisbett, das machte ihn alle 25 s stärker (gemessen, Task 2832).
+func _bot_mind_train(own: PlayerAvatar, pos: Vector3, dir: Vector2) -> Vector2:
+	var near := Map.TRACK_Z - TungZug.HIT_Z - 0.3 # davor, bis zur Bahnsteigkante, ist es sicher ...
+	var far := Map.TRACK_Z + TungZug.HIT_Z + 0.3 # ... und dahinter bis zur Mauer auch
+	if pos.z >= far:
+		return Vector2(dir.x, maxf(0.0, dir.y))
+	if pos.z <= near:
+		if pos.z > Map.HALF_Z - 1.2 and dir.y > 0.0: # an der Kante entlang statt hinunter
+			return Vector2(signf(dir.x) if absf(dir.x) > 0.05 else -signf(pos.x), 0.0)
+		return dir
+	var back := pos.z > Map.TRACK_Z
+	var hunter := _avatars.get_avatar(_hunter)
+	if own.player_id != _hunter and hunter and hunter.global_position.distance_to(pos) < 7.0:
+		back = hunter.global_position.z < pos.z # weg vom Jäger
+	return Vector2.DOWN if back else Vector2.UP # +z zur Mauer, -z zum Bahnsteig
+
+
+func _bot_plan(own: PlayerAvatar, pos: Vector3) -> Vector2:
 	if own.player_id == _hunter:
 		var goal := _hunter_goal(own, pos)
 		return Vector2(goal.x - pos.x, goal.z - pos.z).normalized()

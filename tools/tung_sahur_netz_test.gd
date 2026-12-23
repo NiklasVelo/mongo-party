@@ -46,7 +46,7 @@ func _process(delta: float) -> void:
 		_drummed = false
 		_thrown = false
 		_hunting = 0.0
-		_events = { "kiste": 0, "netz": 0, "falle": 0, "festgesetzt": 0, "boost": 0 }
+		_events = { "kiste": 0, "netz": 0, "falle": 0, "festgesetzt": 0, "boost": 0, "zug": 0, "geschleudert": 0, "endspurt": 0 }
 	for key: String in _events:
 		while _events[key] < game.event_counts[key]:
 			_events[key] += 1
