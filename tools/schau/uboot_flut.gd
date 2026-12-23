@@ -1,7 +1,10 @@
 extends RefCounted
 ## Besondere Lagen von „Leck im U-Boot“ für tools/modus_schau.tscn, z. B.:
-##   … -- --modus uboot_flut --spieler 8 --lagen druck3,ventil,flut --zeiten 1.6
-## druck0 … druck3: im eigenen Raum herrscht dieser Druck.
+##   … -- --modus uboot_flut --spieler 8 --lagen druck3,ventil_drehen,flut --zeiten 1.6
+## druck0 … druck3: im eigenen Raum herrscht dieser Druck (Mannschaftsquartier; druck2_raum0: im Torpedoraum).
+## ventil_vor, ventil_drehen, ventil_fertig: am Handrad, ventil_leer: nichts zu schieben, ventil_nebenan: im Raum, in den
+## ein anderer gerade geschoben hat. menuebild: für assets/modi/uboot_flut.webp.
+## ventil_vorschau: sechs Sekunden für das Vorschauvideo.
 
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
 
@@ -17,18 +20,45 @@ static func lage(game: Minigame, name: String) -> void:
 	game._help._goal_left = 0.01
 	game._begin_round()
 	game._pressure.assign([1, 2, 3, 0])
-	# erst einmal quer durchs Boot geschaut, wie ein Spieler, der die Räume abgelaufen hat
-	for room: int in [3, 2]:
-		game._send_to(1, &"_rpc_reading", [room, game._pressure[room], false])
-		await _wait(game, 1.3)
-	game._told.clear() # den eigenen Raum gleich wieder melden
 	if name.begins_with("druck"):
-		game._pressure[1] = int(name.right(1))
+		var room := int(name.get_slice("_raum", 1)) if name.contains("_raum") else 1
+		game._pressure[room] = int(name.substr(5, 1))
+		if room != 1:
+			_place(game, { 1: room })
+	if name.begins_with("ventil"):
+		if name == "ventil_leer":
+			game._pressure[1] = 0
+		_place(game, { 1: 1, 2: 0, 3: 0, 4: 2, 5: 3, 6: 3 }.duplicate())
+		_stand(game, 1, Rules.valve_position(1, 2) - Vector3(1.0, 1.25, 0.9), -PI / 2.0 + 0.12)
+		await _wait(game, 1.2)
 	match name:
-		"ventil":
-			_stand(game, 1, Rules.valve_position(1, 2) - Vector3(1.0, 1.25, 0.2), -PI / 2.0)
-			await _wait(game, 0.2)
+		"ventil_drehen":
 			game._bot.valve = 2
+		"ventil_fertig":
+			game._bot.valve = 2
+			await _wait(game, Rules.VALVE_TIME + 0.15)
+			game._bot.valve = -1
+		"menuebild": # mit --ohne-anzeigen: Es spritzt, einer dreht am Ventil, die anderen laufen
+			game._pressure[1] = 3
+			_place(game, { 1: 1, 2: 1, 3: 1, 4: 1, 5: 2, 6: 0 })
+			_stand(game, 3, Rules.room_center(1) + Vector3(2.6, 0.05, -1.5), 2.2)
+			_stand(game, 4, Rules.room_center(1) + Vector3(3.6, 0.05, -0.2), PI / 2.0)
+			_stand(game, 2, Rules.valve_position(1, 2) - Vector3(0.75, 1.2, 0.1), -PI / 2.0)
+			_stand(game, 1, Rules.room_center(1) + Vector3(-0.9, 0.05, 0.5), -PI / 2.0 - 0.12)
+			await _wait(game, 1.0)
+			game._turning[2] = [1, 2, 0.0]
+			game._send_to_room(1, &"_rpc_turning", [2, 1, 2])
+		"ventil_vorschau": # für das Vorschauvideo: am Ventil drehen, Luken zu, nebenan Wasser
+			game._pressure.assign([1, 3, 2, 0])
+			await _wait(game, 0.5)
+			while Rules.pick_flooded(1, [1, 2, 3, 0] as Array[int], _probe(game)) != [2]:
+				game._rng.randi()
+			game._countdown = 4.3
+			game._bot.valve = 2
+		"ventil_nebenan":
+			game._pressure[1] = 1
+			await _wait(game, 1.0)
+			game._pressure[1] = 2
 		"flut":
 			game._pressure.assign([0, 3, 0, 0])
 			await _wait(game, 0.3)

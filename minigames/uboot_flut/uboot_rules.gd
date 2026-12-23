@@ -43,6 +43,8 @@ const VALVE_REACH := 1.8
 const BOT_FLEE_FROM := 2
 const BOT_FLEE_CHANCE := 0.7
 const BOT_VALVE_CHANCE := 0.2
+## Bots: so oft (Prozent) verschätzen sie sich beim Hinsehen um eine Stufe, je nach Stärke mehr oder weniger.
+const BOT_MISJUDGE := 15.0
 
 ## Wertung für alle, die am Ende gewonnen haben (über jeder Rundenzahl).
 const WIN_SCORE := 1000.0

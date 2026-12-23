@@ -296,7 +296,8 @@ func _screen(at: Vector3, size: Vector2, side: float, mode: int) -> void:
 	add_child(node)
 
 
-## Rundes Messinstrument an einer Seitenwand; der Zeiger zittert.
+## Rundes Instrument an einer Seitenwand; der Zeiger zittert. Reine Deko, deshalb ohne roten Bereich: Es soll nicht nach
+## einem Druckmesser aussehen.
 func _gauge(poly: LowPoly, at: Vector3, side: float, radius: float) -> void:
 	var out := Vector3(0, 0, -side)
 	var turn := Vector3(-side * PI / 2.0, 0, 0)
@@ -304,7 +305,7 @@ func _gauge(poly: LowPoly, at: Vector3, side: float, radius: float) -> void:
 	poly.cone(radius * 0.86, radius * 0.86, 0.02, at + out * 0.1, Color(0.95, 0.93, 0.84), 18, turn)
 	for k in 7:
 		var a := lerpf(-2.0, 2.0, k / 6.0)
-		poly.block(Vector3(0.025, radius * 0.18, 0.02), at + out * 0.125 + Vector3(sin(a), cos(a), 0) * radius * 0.7, Color(0.85, 0.2, 0.18) if k > 4 else DARK, Vector3(0, 0, -a))
+		poly.block(Vector3(0.025, radius * 0.18, 0.02), at + out * 0.125 + Vector3(sin(a), cos(a), 0) * radius * 0.7, DARK, Vector3(0, 0, -a))
 	var needle := Node3D.new()
 	needle.position = at + out * 0.14
 	add_child(needle)

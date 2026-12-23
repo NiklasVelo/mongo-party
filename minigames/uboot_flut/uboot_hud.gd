@@ -1,11 +1,14 @@
 extends RefCounted
 ## Anzeigen von U-Boot-Flut: Schnitt durch das Boot mit den vier Räumen in ihren Farben. Jeder Lebende ist ein Punkt in
 ## Spielerfarbe in dem Raum, in dem er steht, der eigene größer mit weißem Rand. Geflutete Räume laufen blau voll.
-## Darunter je Raum, was man selbst vom Druck gesehen hat (Regel: uboot_druck.gd), und der Fortschritt am Ventil.
+## Vom Druck verrät es nichts, solange die Luken offen sind. Erst danach steht darunter je Raum, wie es dort aussah und wie
+## hoch der Druck war. Dazu der Fortschritt am Ventil.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Deko := preload("res://minigames/uboot_flut/uboot_deko.gd")
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
+## Woran man die vier Stufen erkannt hätte, für die Auflösung.
+const SIGNS: Array[String] = ["Trocken", "Es tropfte", "Es rann", "Es spritzte"]
 const PRESSURE: Array[Color] = [Color(0.4, 0.95, 0.5), Color(1.0, 0.85, 0.25), Color(1.0, 0.58, 0.16), Color(1.0, 0.33, 0.27)]
 
 
@@ -13,7 +16,7 @@ class Boat extends HudKit.Widget:
 	const ROOM := Vector2(170, 58)
 	const GAP := 16.0
 
-	var _state := {} # rooms: Array je Raum [[Farbe, eigene]], own: Raum, water: Array[float], pressure: [Druck, Alter] je Raum
+	var _state := {} # rooms: Array je Raum [[Farbe, eigene]], own: Raum, water: Array[float], pressure: Druck je Raum oder leer (Luken noch offen)
 	var _time := 0.0
 
 	func _init() -> void:
@@ -57,19 +60,16 @@ class Boat extends HudKit.Widget:
 				var big: bool = heads[k][1]
 				draw_circle(at, 10.0 if big else 7.5, Color.WHITE if big else PartyTheme.INK)
 				draw_circle(at, 7.5 if big else 5.8, heads[k][0])
-			_draw_pressure(Vector2(rect.position.x, 86), _state["pressure"][i][0], _state["pressure"][i][1])
+			if not (_state["pressure"] as Array).is_empty():
+				_draw_pressure(Vector2(rect.position.x, 86), _state["pressure"][i])
 
-	## Drei Kästchen wie ein Druckbalken, daneben die Zahl und wie lange es her ist; „?“ = noch nicht dort gewesen.
-	func _draw_pressure(at: Vector2, pressure: int, age: int) -> void:
-		var known := pressure >= 0
-		var color: Color = PRESSURE[pressure] if known else Color(0.75, 0.72, 0.85)
-		draw_style_box(HudKit.Draw.flat(Color(PartyTheme.INK, 0.85), 8, Color(color, 0.8 if known else 0.3), 2), Rect2(at + Vector2(4, 1), Vector2(ROOM.x - 8, 23)))
-		var text := "Druck ?"
-		if known:
-			text = "Druck %d" % pressure + (" · vor %d s" % age if age >= 1 else "")
+	## Auflösung: drei Kästchen wie ein Druckbalken, daneben das Anzeichen dazu.
+	func _draw_pressure(at: Vector2, pressure: int) -> void:
+		var color := PRESSURE[pressure]
+		draw_style_box(HudKit.Draw.flat(Color(PartyTheme.INK, 0.85), 8, Color(color, 0.8), 2), Rect2(at + Vector2(4, 1), Vector2(ROOM.x - 8, 23)))
 		for k in Rules.MAX_PRESSURE:
 			draw_style_box(HudKit.Draw.flat(color if k < pressure else Color(1, 1, 1, 0.14), 3), Rect2(at + Vector2(12 + k * 10, 7), Vector2(8, 11)))
-		HudKit.Draw.title(self, at + Vector2(44, 18), text, 14, color, ROOM.x - 56, HORIZONTAL_ALIGNMENT_CENTER)
+		HudKit.Draw.title(self, at + Vector2(44, 18), SIGNS[pressure], 14, color, ROOM.x - 56, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## Fortschritt am Ventil, mitten im Bild.

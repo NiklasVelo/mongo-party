@@ -3,7 +3,8 @@ extends Node
 ##   godot --headless --path . res://tools/uboot_flut_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/uboot_flut_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 ## Geprüft: Anmeldung, Grundriss (Räume und Gänge, wer wo steht), Countdown, Auslosung (nach Druck, nie
-## alle), Balance (1000 Partien gewürfelt), Druck erfährt nur, wer im Raum steht, Ventile (eins je Raum und Runde), Startplätze für 1–12, Level (Mittelstreifen frei, Gang offen, Luken dicht), Ablauf
+## alle), Balance (1000 Partien gewürfelt), Druck erfährt nur, wer im Raum steht, keine
+## Anzeige nennt ihn, die vier Stufen sind an den Anzeichen zu unterscheiden, Ventile (eins je Raum und Runde), Startplätze für 1–12, Level (Mittelstreifen frei, Gang offen, Luken dicht), Ablauf
 ## einer Runde (Geflutete und Gang raus, Rest weiter), Sieg, alle zugleich raus, Verlassen,
 ## Zeitablauf und der Bot (läuft in einen Raum).
 
@@ -11,6 +12,9 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/uboot_flut/uboot_flut.tscn")
 const Game := preload("res://minigames/uboot_flut/uboot_flut.gd")
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
+const Valve := preload("res://minigames/uboot_flut/uboot_ventil.gd")
+const Bot := preload("res://minigames/uboot_flut/uboot_bot.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 
 ## So lange wartet _end_finale höchstens auf die Rangliste
 const FINALE_WAIT_MSEC := 5000
@@ -40,13 +44,16 @@ func _ready() -> void:
 	_test_win_rule()
 	await _test_level()
 	await _test_readings()
+	await _test_signs()
 	await _test_valve()
+	await _test_valve_look()
 	await _test_round()
 	await _test_all_caught()
 	await _test_leaving()
 	await _test_timeout()
 	await _test_bot()
-	_check(_done.size() == 16, "nicht bis zum Ende gekommen: %s" % [_done])
+	_test_bot_eye()
+	_check(_done.size() == 19, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("uboot_flut_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -183,7 +190,7 @@ func _test_flood_pick() -> void:
 	_done.append("flood_pick")
 
 
-## 1000 Partien ohne Figuren gewürfelt: Wer den Druck liest (wie der Bot), überlebt öfter als jemand, der blind
+## 1000 Partien ohne Figuren gewürfelt: Wer auf die Anzeichen achtet (wie der Bot, auch mal verschätzt), überlebt öfter als jemand, der blind
 ## läuft, aber höchstens doppelt so oft. Keine Partie über 270 s, auch nicht unter lauter Vorsichtigen.
 func _test_balance() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -204,7 +211,10 @@ func _test_balance() -> void:
 					spot[id] = rng.randi_range(0, 3)
 					if id % 2 == 1 and pressure[spot[id]] > 0 and rng.randf() < Rules.BOT_VALVE_CHANCE:
 						Rules.push_pressure(pressure, spot[id], Rules.neighbors(spot[id])[0])
-					if id % 2 == 1 and pressure[spot[id]] >= Rules.BOT_FLEE_FROM and rng.randf() < Rules.BOT_FLEE_CHANCE:
+					var guess := pressure[spot[id]]
+					if rng.randf() * 100.0 < Rules.BOT_MISJUDGE:
+						guess += 1 if rng.randf() < 0.5 else -1
+					if id % 2 == 1 and guess >= Rules.BOT_FLEE_FROM and rng.randf() < Rules.BOT_FLEE_CHANCE:
 						spot[id] = (spot[id] + rng.randi_range(1, 3)) % 4
 				var flooded := Rules.pick_flooded(number, pressure, rng)
 				var dry := alive.filter(func(id: int) -> bool: return not flooded.has(spot[id]))
@@ -218,7 +228,7 @@ func _test_balance() -> void:
 			for id: int in result["winners"]:
 				wins[id % 2] += 1.0 / result["winners"].size()
 		var better: float = wins[1] / wins[0]
-		print("Balance zu %d: wer den Druck liest, gewinnt %.2f-mal so oft; längste Partie %.0f s" % [count, better, longest])
+		print("Balance zu %d: wer auf die Anzeichen achtet, gewinnt %.2f-mal so oft; längste Partie %.0f s" % [count, better, longest])
 		_check(better > 1.1 and better <= 2.0, "zu %d: %.2f-mal so oft" % [count, better])
 		_check(longest < 270.0, "zu %d: Partie mit %.0f s" % [count, longest])
 	_done.append("balance")
@@ -324,16 +334,16 @@ func _test_readings() -> void:
 	_check(game._told == { 1: [0, 3, false], 2: [1, 1, false], 3: [1, 1, false], 4: [-1, 0, false], 5: [3, 0, false] },
 			"gemeldet: %s" % [game._told])
 	_check(game.reading(0) == 3, "eigener Raum nicht ablesbar")
-	_check(game._seen.keys() == [0], "man weiß mehr als den eigenen Raum: %s" % [game._seen])
+	_check(game._revealed.is_empty(), "Auflösung schon vor dem Schließen: %s" % [game._revealed])
 	for i in [1, 2, 3]:
-		_check(game.reading(i) == -1 and game.seen(i) == -1, "Raum %d von außen ablesbar" % i)
-	# In den Nachbarraum: Der alte Stand bleibt als Erinnerung, live ist nur der neue
+		_check(game.reading(i) == -1 and not game.can_turn(i), "Raum %d von außen ablesbar" % i)
+	# In den Nachbarraum: Zu wissen ist nur, was dort los ist
 	_put(game, 1, Rules.room_center(1))
 	await _physics(2)
-	_check(game.reading(1) == 1 and game.reading(0) == -1 and game.seen(0) == 3, "Wechsel: %s" % [game._seen])
+	_check(game.reading(1) == 1 and game.reading(0) == -1, "Wechsel: Raum %d, Druck %d" % [game._live_room, game._live_pressure])
 	game._pressure[0] = 0
 	await _physics(2)
-	_check(game.seen(0) == 3, "Änderung im verlassenen Raum kommt trotzdem an")
+	_check(game._live_room == 1 and game._live_pressure == 1, "Änderung im verlassenen Raum kommt trotzdem an")
 	_put(game, 1, Rules.corridor_center(0))
 	await _physics(2)
 	_check(game.reading(1) == -1 and game._live_room == -1, "im Gang noch ablesbar")
@@ -344,6 +354,162 @@ func _test_readings() -> void:
 	_check(not game._told.has(2), "Ausgeschiedener bekommt weiter den Druck")
 	await _stop(game)
 	_done.append("readings")
+
+
+## Alles, was gerade irgendwo geschrieben oder in der Anzeige gezeichnet wird.
+func _written(game: Game) -> Array:
+	var result: Array = [game._boat._state.duplicate(true)]
+	for label in game.find_children("*", "Label", true, false):
+		result.append(label.text)
+	for label in game.find_children("*", "Label3D", true, false):
+		result.append(label.text)
+	return result
+
+
+func _sign(game: Game, list: Array[ShaderMaterial], room: int, what: StringName) -> float:
+	return list[room].get_shader_parameter(what)
+
+
+## Keine Anzeige verrät den Druck, solange die Luken offen sind; die Anzeichen im Raum unterscheiden alle vier Stufen.
+func _test_signs() -> void:
+	var game := _start(3)
+	game._begin_round()
+	game._countdown = 12.5
+	_put(game, 2, Rules.room_center(2))
+	_put(game, 3, Rules.room_center(3))
+	var words: Array = []
+	var signs: Array = []
+	var leak := game._leak
+	for at_valve: bool in [false, true]:
+		var spot := Rules.valve_position(1, 2) * Vector3(1, 0, 1) - Vector3(0.8, 0, 0) if at_valve else Rules.room_center(1)
+		words.clear()
+		for level in 4:
+			game._pressure.assign([3, level, 3, 3])
+			_put(game, 1, Rules.corridor_center(0))
+			await _physics(2)
+			_put(game, 1, spot)
+			for step in 100:
+				await get_tree().physics_frame
+				await get_tree().process_frame
+				if leak._shown[1] == float(level) and not leak._entering:
+					break
+			game._note_left = 0.0
+			game._countdown = 12.5
+			game._update_hud()
+			words.append(_written(game))
+			if not at_valve:
+				signs.append([_sign(game, leak._puddles, 1, &"wet"), _sign(game, leak._rills, 1, &"flow"), leak.BULGE[level],
+						leak._drops[1].emitting, leak._jets[1].all(func(jet: CPUParticles3D) -> bool: return jet.emitting)])
+			for other: int in [0, 2, 3]:
+				_check(_sign(game, leak._puddles, other, &"wet") == 0.0 and not leak._drops[other].emitting, "Stufe von Raum %d von außen zu sehen" % other)
+				_check(leak._goal[other] == 0, "Druck von Raum %d liegt schon beim Client" % other)
+		# Weg vom Ventil sehen alle vier gleich aus; am Ventil darf nur „nichts zu schieben“ (0) anders lauten
+		for level in range(1 if at_valve else 0, 4):
+			_check(words[level] == words[3], "Text verrät Druck %d: %s" % [level, words[level]])
+	_check(game._boat._state["pressure"] == [], "Bootsschnitt zeigt den Druck schon vor dem Schließen")
+	for level in range(1, 4):
+		_check(signs[level][0] > signs[level - 1][0] + 0.15, "Pfützen: Stufe %d nicht nasser als %d (%s)" % [level, level - 1, signs])
+	_check(signs.map(func(s: Array) -> bool: return s[3]) == [false, true, true, true], "Tropfen ab Stufe 1: %s" % [signs])
+	_check(signs[1][1] == 0.0 and signs[2][1] > 0.3 and signs[3][1] > signs[2][1] + 0.3, "Rinnsale ab Stufe 2: %s" % [signs])
+	_check(signs.map(func(s: Array) -> bool: return s[4]) == [false, false, false, true], "Strahl nur bei Stufe 3: %s" % [signs])
+	# Dunst vor den anderen Räumen; mit den Luken kommt die Auflösung
+	for step in 60:
+		await get_tree().process_frame
+		if leak._haze[3] == 1.0:
+			break
+	_check(leak._haze[1] == 0.0 and leak._haze[3] > 0.0, "Dunst: %s" % [leak._haze])
+	game._pressure.assign([1, 2, 3, 0])
+	_to_closing(game)
+	game._update_hud()
+	_check(game._boat._state["pressure"] == [1, 2, 3, 0] and leak._goal == [1, 2, 3, 0], "keine Auflösung nach dem Schließen")
+	game._on_drain()
+	game._begin_round()
+	game._update_hud()
+	_check(game._boat._state["pressure"] == [] and leak._goal == [0, 0, 0, 0], "Auflösung bleibt in der neuen Runde stehen")
+	await _stop(game)
+	_done.append("signs")
+
+
+## Was man am Ventil sieht: wohin es geht, wie das Wasser läuft, und dass es nicht (mehr) geht.
+func _test_valve_look() -> void:
+	var game := _start(2)
+	for room in 4:
+		for to in Rules.neighbors(room):
+			var valve := game._leak.valve(room, to)
+			var box: AABB = valve.get_child(0).mesh.get_aabb()
+			_check(box.position.x < Rules.room_end(mini(room, to)) and box.end.x > Rules.room_start(maxi(room, to)), "Rohr %d>%d endet nicht im Nachbarraum" % [room, to])
+			_check(valve._sign.text.contains(Rules.ROOMS_TO[to].to_upper()), "Schild %d>%d: %s" % [room, to, valve._sign.text])
+	game._begin_round()
+	game._pressure = [2, 0, 1, 0] as Array[int]
+	var valve := game._leak.valve(0, 1)
+	_check(valve.state == Valve.State.AWAY, "Ventil verrät sich, bevor man im Raum ist")
+	_put(game, 2, Rules.room_center(3))
+	_put(game, 1, Rules.valve_position(0, 1) * Vector3(1, 0, 1) - Vector3(0.8, 0, 0))
+	await _physics(3)
+	_check(valve.state == Valve.State.READY and game._hint_label.text.contains(Rules.ROOMS_TO[1]), "vor dem Drehen: %s" % game._hint_label.text)
+	game._seen_turning[1] = [0, 1]
+	valve.turn()
+	valve._process(1.0)
+	_check(is_equal_approx(valve.share, 1.0 / Rules.VALVE_TIME), "Wasser läuft beim Drehen nicht durchs Rohr (%.2f)" % valve.share)
+	game._seen_turning.clear()
+	valve._process(1.0)
+	_check(valve.share == 0.0, "Wasser läuft beim Loslassen nicht zurück")
+	# Fertig: Klartext ohne Zahl, Sperrbalken, die Anzeichen gehen langsam zurück
+	for step in 100:
+		await get_tree().process_frame
+		if game._leak._shown[0] == 2.0 and not game._leak._entering:
+			break
+	game._turning[1] = [0, 1, Rules.VALVE_TIME]
+	await _physics(2)
+	_check(valve.state == Valve.State.USED and valve._lock.scale.x == 1.0 and valve._sign.text == "SCHON BENUTZT", "Ventil nicht als benutzt zu erkennen")
+	_check(game._hint_label.text.contains("Du hast Druck") and game._hint_label.text.contains(Rules.ROOMS_TO[1]), "Meldung: " + game._hint_label.text)
+	_check(RegEx.create_from_string("[0-9]").search(game._hint_label.text) == null, "Zahl in der Meldung: " + game._hint_label.text)
+	_check(game._leak._goal[0] == 1 and game._leak._shown[0] > 1.0, "Anzeichen springen, statt schwächer zu werden")
+	game._note_left = 0.0
+	game._update_hud()
+	_check(game._hint_label.text.contains("benutzt"), "benutztes Ventil: " + game._hint_label.text)
+	# Nebenan ist der Druck jetzt zu sehen; im trockenen Raum sagt das Ventil erst direkt davor, dass nichts zu schieben ist
+	_put(game, 1, Rules.room_center(3))
+	await _physics(3)
+	_check(game._leak.valve(3, 2).state == Valve.State.READY, "leeres Ventil ist schon von Weitem zu erkennen")
+	_put(game, 1, Rules.valve_position(3, 2) * Vector3(1, 0, 1) + Vector3(0.8, 0, 0))
+	await _physics(3)
+	_check(game._leak.valve(3, 2).state == Valve.State.EMPTY and game._hint_label.text.contains("nichts zu schieben"), "leeres Ventil: " + game._hint_label.text)
+	game._pressure[3] = 1
+	await _physics(3)
+	_check(game._leak.valve(3, 2).state == Valve.State.READY and game._hint_label.text.contains("Von nebenan"), "Druck von nebenan: " + game._hint_label.text)
+	game._begin_round()
+	_check(valve.state == Valve.State.AWAY and valve.share == 0.0, "neue Runde: Ventil nicht zurückgesetzt")
+	await _stop(game)
+	_done.append("valve_look")
+
+
+## Bots schätzen nur mit den Augen: ab und zu eine Stufe daneben, starke seltener als schwache.
+func _test_bot_eye() -> void:
+	var wrong: Array[int] = []
+	for level in 3:
+		BotLevel._level = level
+		var bot := Bot.new()
+		bot.rng.seed = 3
+		var misses := 0
+		for k in 2000:
+			var room := Room.new()
+			room.pressure = k % 4
+			bot._look_around(0, room)
+			var off: int = absi(bot._guess[0] - room.pressure)
+			_check(off <= 1 and bot._guess[0] >= 0 and bot._guess[0] <= Rules.MAX_PRESSURE, "Bot schätzt %d statt %d" % [bot._guess[0], room.pressure])
+			misses += int(off > 0)
+		wrong.append(misses)
+	BotLevel._level = -1
+	_check(wrong[0] > wrong[1] and wrong[1] > wrong[2] and wrong[2] > 40 and wrong[0] < 700, "Bots verschätzen sich leicht/mittel/schwer: %s von 2000" % [wrong])
+	_done.append("bot_eye")
+
+
+class Room extends RefCounted:
+	var pressure := 0
+
+	func reading(_room: int) -> int:
+		return pressure
 
 
 func _test_valve() -> void:
@@ -389,7 +555,7 @@ func _test_valve() -> void:
 	await _physics(8)
 	_check(game._pressure == [1, 3, 0, 1] and game.reading(3) == 1, "Druck von nebenan kommt nicht an: %s" % [game._pressure])
 	game._begin_round()
-	_check(not game._valve_used[0] and game._seen.is_empty(), "neue Runde: Ventile und Wissen nicht zurückgesetzt")
+	_check(not game._valve_used[0] and game._revealed.is_empty(), "neue Runde: Ventile und Wissen nicht zurückgesetzt")
 	await _stop(game)
 	_done.append("valve")
 
@@ -415,7 +581,7 @@ func _test_round() -> void:
 	await _physics(2)
 	_check(game._phase == Game.Phase.FLOODING, "Luken gehen nicht zu")
 	_check(game._flooded == flooded, "andere Räume geflutet: %s statt %s" % [game._flooded, flooded])
-	_check(game._seen.size() == 4, "nach dem Schließen sieht man nicht überall den Druck")
+	_check(game._revealed.size() == 4, "nach dem Schließen sieht man nicht überall den Druck")
 	_check(game._alive == [1, 2, 5, 6], "Übrige: %s" % [game._alive])
 	_check(game._out_round.get(3) == 1 and game._out_round.get(4) == 1, "Raus in Runde 1: %s" % [game._out_round])
 	# Wasser steigt im gefluteten Raum und in den Gängen, nicht in den trockenen
@@ -524,7 +690,7 @@ func _test_timeout() -> void:
 	_done.append("timeout")
 
 
-## Der Bot wählt einen Raum, läuft hin (auch durch die Gänge), liest dort den Druck und entscheidet nur damit.
+## Der Bot wählt einen Raum, läuft hin (auch durch die Gänge), schaut sich dort um und entscheidet nur damit.
 func _test_bot() -> void:
 	var game := _start(2)
 	var own := game._avatars.local_avatar
@@ -535,6 +701,7 @@ func _test_bot() -> void:
 	var stayed := 0
 	for attempt in 40:
 		bot.rng.seed = attempt * 13 + 1
+		bot.reset()
 		var level: int = [3, 0, 2, 1][attempt % 4]
 		own.global_position = Rules.room_center(attempt % 4) + Vector3(0, 0.05, 1.5)
 		game._begin_round()
@@ -560,7 +727,7 @@ func _test_bot() -> void:
 		turned += int(valve)
 		if bot.room != first:
 			fled += 1
-			_check(level >= Rules.BOT_FLEE_FROM, "Bot flieht vor Druck %d" % level)
+			_check(level >= Rules.BOT_FLEE_FROM - 1, "Bot flieht vor Druck %d" % level) # 1 hält er manchmal für 2
 		elif level >= Rules.BOT_FLEE_FROM:
 			stayed += 1
 	_check(turned >= 2 and turned <= 14, "Bots drehen %d von 40 mal am Ventil" % turned)

@@ -6,7 +6,7 @@
 script = ExtResource("1_info")
 id = "uboot_flut"
 title = "Leck im U-Boot"
-description = "Alarm im sinkenden U-Boot: Je höher der Druck in einem Raum, desto eher läuft er voll, sobald die Luken zugehen. Ablesen kannst du ihn nur drinnen, am Ventil schiebst du ihn nach nebenan."
+description = "Alarm im sinkenden U-Boot: Je mehr es in einem Raum tropft, rinnt und spritzt, desto eher läuft er voll, sobald die Luken zugehen. Am Ventil schiebst du den Druck nach nebenan."
 controls = "{move} laufen · {jump} springen · {interact} Ventil drehen · Maus: Kamera · {spectate_prev}/{spectate_next} zuschauen"
 scene_path = "res://minigames/uboot_flut/uboot_flut.tscn"
 supports_solo = true
