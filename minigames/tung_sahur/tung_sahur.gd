@@ -207,6 +207,7 @@ static func time_limit(count: int) -> float:
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	Map.build(_world)
 	_finale = Finale.make(self)
+	_finale.group_name = "Die Gejagten" # mehrere Überlebende gewinnen gemeinsam, das ist kein Gleichstand
 	_zug = TungZug.new()
 	_world.add_child(_zug)
 	_alive = p_players.duplicate()

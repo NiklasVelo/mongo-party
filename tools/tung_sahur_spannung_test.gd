@@ -10,6 +10,7 @@ const Tung := preload("res://minigames/tung_sahur/tung_sahur.gd")
 const Map := preload("res://minigames/tung_sahur/tung_map.gd")
 const TungHud := preload("res://minigames/tung_sahur/tung_hud.gd")
 const TungNaehe := preload("res://minigames/tung_sahur/tung_naehe.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
 
 var _failed := 0
 var _checks := 0
@@ -250,14 +251,25 @@ func _test_rings() -> void:
 
 # --- Schlussbild ----------------------------------------------------------------------------------
 
-## Wie im Spiel: Der GameManager kennt die Runde und ihre Restzeit.
+## Wie im Spiel: Der GameManager kennt die Runde und ihre Restzeit. Die läuft in echter Zeit, deshalb erst nach dem
+## Aufbau stellen: Auf einem vollen Rechner wäre ein Teil davon sonst schon weg.
 func _start_round(count: int, hunter: int, seconds_left := 100.0) -> Tung:
 	_players(count)
 	GameManager.phase = GameManager.Phase.PLAYING
-	GameManager._phase_end_msec = Time.get_ticks_msec() + int(seconds_left * 1000.0)
 	var game := await _start(count, hunter)
+	GameManager._phase_end_msec = Time.get_ticks_msec() + int(seconds_left * 1000.0)
 	GameManager.minigame = game
 	return game
+
+
+## Lässt die Rundenzeit ablaufen: Die Uhr läuft in _process, das Ende merkt der Server in _physics_process. Beides direkt
+## aufrufen statt Bilder abzuwarten: Nach einem Ruckler holt Godot bis zu acht Physikschritte ohne ein _process
+## dazwischen nach, dann wäre die Zeit nach vier Schritten noch gar nicht abgelaufen.
+func _run_out(game: Tung) -> void:
+	game._time_left = 0.01
+	game._process(0.02)
+	_check(game._time_left == 0.0 and not game.is_ending(), "Uhr läuft nicht ab")
+	game._physics_process(1.0 / 60.0)
 
 
 func _end_round(game: Tung) -> void:
@@ -279,19 +291,31 @@ func _test_finale() -> void:
 	_check(expected[0] == [3], "Jäger ist nicht Sieger: %s" % [expected])
 	await _wait(Tung.FINALE_TIME - 0.6)
 	_check(_rankings.is_empty() and game._finale.is_shown(), "Schlussbild zu kurz")
+	_check(_title(game) == ["Sieger", "Spieler 3", "hat alle erwischt"], "Titel des Jägers: %s" % [_title(game)])
 	await _wait(1.0)
 	_check(_rankings == [expected], "Ergebnis nach dem Schlussbild: %s statt [%s]" % [_rankings, expected])
 	_end_round(game)
 	# Zeit abgelaufen: alle Überlebenden gemeinsam
 	game = await _start_round(4, 3)
 	game._eliminate(2, Vector3.FORWARD)
-	game._time_left = 0.01
-	await _ticks(4)
+	_run_out(game)
 	_check(game.is_ending() and game._end_ranking[0].size() == 2 and game._end_ranking[-1] == [3], "Überlebende: %s" % [game._end_ranking])
+	_check(_title(game) == ["Gemeinsamer Sieg", "Die Gejagten", "haben überlebt"], "Titel mehrerer Sieger: %s" % [_title(game)])
 	await _frames(3)
 	_check(not game._skills._runner_row.visible and game._naehe._level < 1.0, "Ringe im Schlussbild")
 	_end_round(game)
+	# Nur einer hält durch: Dann steht sein Name da
+	game = await _start_round(4, 3)
+	game._eliminate(2, Vector3.FORWARD)
+	game._eliminate(4, Vector3.FORWARD)
+	_run_out(game)
+	_check(_title(game) == ["Sieger", "Spieler 1", "hat überlebt"], "Titel eines Überlebenden: %s" % [_title(game)])
+	_end_round(game)
 	_done.append("finale")
+
+
+func _title(game: Tung) -> Array:
+	return [game._finale._banner.small, game._finale._banner.big, game._finale._banner.note]
 
 
 ## Wer während des Schlussbilds geht, ändert nichts mehr und behält seinen Platz.
@@ -328,10 +352,20 @@ func _test_finale_limit() -> void:
 	_end_round(game)
 	# Kurz vor dem Zeitlimit: Ergebnis kommt vorher
 	game = await _start_round(4, 3, 2.0)
-	game._time_left = 0.01
-	await _ticks(4)
-	_check(game.is_ending(), "kein kurzes Schlussbild")
-	await _wait(1.8)
-	_check(_rankings.size() == 1 and GameManager.get_phase_time_left() > 0.0, "Ergebnis kommt nach dem Zeitlimit")
+	var before := GameManager.get_phase_time_left()
+	_run_out(game)
+	var after := GameManager.get_phase_time_left()
+	_check(game.is_ending() and game._finale.is_shown() and _rankings.is_empty(), "kein kurzes Schlussbild")
+	# Geplantes Ende gegen die Restzeit in genau diesem Augenblick, nicht gegen die Wanduhr nach dem Warten: Beide
+	# Uhren (finish_after, finale.gd) enden vor dem Zeitlimit und verschenken trotzdem keine Zeit
+	var timers := game.get_children().filter(func(node: Node) -> bool:
+		return node is Timer and (node as Timer).timeout.is_connected(game.finish_now))
+	_check(timers.size() == 1, "Wartezeit von finish_after: %d Uhren" % timers.size())
+	for planned: Array in [[(timers[0] as Timer).wait_time, 0.2], [game._finale._left, Finale.RESERVE]]:
+		_check(planned[0] <= before - planned[1] + 0.001 and planned[0] >= after - planned[1] - 0.001,
+				"Schlussbild %.3f s bei %.3f bis %.3f s Restzeit" % [planned[0], after, before])
+	var expected: Array = game._end_ranking.duplicate(true)
+	await _wait(1.8) # Spielzeit wie bei den beiden Uhren, sie ruckelt also mit
+	_check(_rankings == [expected], "Ergebnis kommt nicht vor dem Zeitlimit: %s" % [_rankings])
 	_end_round(game)
 	_done.append("zeitlimit")
