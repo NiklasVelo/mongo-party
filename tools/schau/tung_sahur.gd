@@ -5,6 +5,8 @@ extends RefCounted
 ## jaeger, jaeger_wurf, jaeger_fest: selbst Jäger, mit laufenden Abklingzeiten, ohne Schläger, festgesetzt
 ## clip: gestellte Jagd für den Lade-Clip (Zeiten 0.1, 0.2 … 4.9 bei --fixed-fps 60 gibt 12 Bilder/s) · start: so, wie die Runde beginnt · finale_jaeger, finale_gejagte: Schlussbild
 ## zug_warnung, zug_durch: der Zug ist angekündigt bzw. fährt gerade ein
+## zug_clip: gestellte Szene mit eigener Kamera für Lade-Clip, Menübild und Vorschauvideo (6 s): Verfolgung ins Gleisbett,
+## der Gejagte springt rechtzeitig hoch, der Zug schleudert den Jäger auf den Bahnsteig
 
 const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
 const Tung := preload("res://minigames/tung_sahur/tung_sahur.gd")
@@ -36,6 +38,8 @@ static func lage(game: Minigame, name: String) -> void:
 	match name:
 		"clip":
 			_chase(game)
+		"zug_clip":
+			_train_scene(game)
 		"nah":
 			game._carry[1] = Tung.Trap.MINE
 			game._cd_boost = 3.4
@@ -96,6 +100,68 @@ static func _chase(game: Minigame) -> void:
 			if t > 2.3:
 				game._swing_fx(2, 0.0)
 				game._eliminate(3, Vector3(0.6, 0.0, 0.5)), 0.0, 8.0, 8.0)
+
+
+## Weg je Figur: [Sekunde, x, y, z, Haltung], dazwischen gleichmäßig. Trifft der Zug den Jäger, fliegt er im Bogen.
+static func _train_scene(game: Minigame) -> void:
+	const BED := -0.72 # Füße auf den Schwellen
+	const HOP := 2.75 # der Gejagte springt aus dem Gleisbett
+	var ways := {
+		2: [[0.0, -14.0, BED, 8.7, "run"], [3.3, -1.2, BED, 8.7, "run"], [3.6, -0.4, BED, 8.5, "idle"]],
+		3: [[0.0, -9.5, BED, 8.5, "run"], [HOP, 1.6, BED, 7.6, "jump"], [HOP + 0.25, 2.4, 0.9, 6.4, "fall"],
+				[HOP + 0.5, 3.1, 0.05, 5.0, "run"], [HOP + 1.1, 3.4, 0.05, 2.5, "cheer"]],
+		4: [[0.0, -6.0, 0.05, 4.9, "run"], [1.9, 0.9, 0.05, 4.4, "run"], [2.6, 1.7, 0.05, 1.9, "cheer"]],
+		5: [[0.0, 0.5, 0.05, 3.6, "run"], [1.7, 10.0, 0.05, 0.3, "idle"]],
+		6: [[0.0, -13.0, 0.05, 4.6, "run"], [4.2, -4.6, 0.05, 4.4, "idle"]],
+		1: [[0.0, 24.0, 0.05, -2.0, "idle"]], # hinter der Kamera, sonst färbt die Nähe zum Jäger das Bild rot
+	}
+	game._next_train = INF # nur der Zug aus dem Drehbuch
+	game._avatars.local_avatar.set_physics_process(false) # auch die eigene Figur folgt dem Drehbuch
+	var camera := Camera3D.new()
+	camera.fov = 62.0
+	game.add_child(camera)
+	camera.look_at_from_position(Vector3(7.6, 2.9, 3.5), Vector3(-3.0, 0.1, 7.4))
+	camera.make_current()
+	var flight := { "since": -1.0, "came": false }
+	var step := func(t: float) -> void:
+		if t > 0.25 and not flight["came"]:
+			flight["came"] = true
+			game._train_comes(1.0)
+		for id: int in ways:
+			if not game.players.has(id):
+				continue
+			var way: Array = ways[id]
+			var now: Array = way[-1]
+			var at := Vector3(now[1], now[2], now[3])
+			var ahead := Vector3.RIGHT
+			for i in way.size() - 1:
+				if t >= way[i][0] and t < way[i + 1][0]:
+					now = way[i]
+					var to := Vector3(way[i + 1][1], way[i + 1][2], way[i + 1][3])
+					at = Vector3(now[1], now[2], now[3])
+					ahead = to - at
+					at = at.lerp(to, (t - now[0]) / (way[i + 1][0] - now[0]))
+			var anim: String = now[4]
+			var facing := atan2(-ahead.x, -ahead.z)
+			if anim in ["idle", "cheer"]:
+				facing = -0.75 * PI if id != 2 else -PI / 2.0 # zum Gleis und halb zur Kamera
+			if id == 2:
+				if flight["since"] < 0.0 and game.event_counts["geschleudert"] > 0:
+					flight["since"] = t
+				if flight["since"] >= 0.0:
+					var f := minf(t - flight["since"], 0.88)
+					at = Vector3(-0.4 + 1.4 * f, BED + 11.0 * f - 11.5 * f * f, lerpf(8.5, 4.6, f / 0.88))
+					anim = "fall" if f < 0.88 else "idle"
+					facing = -PI / 2.0 + (f / 0.88) * TAU
+			var avatar: PlayerAvatar = game._avatars.get_avatar(id)
+			avatar.global_position = at
+			avatar.facing = facing
+			avatar.apply_remote(at, facing, anim)
+			if avatar.is_local:
+				avatar.character.rotation.y = facing
+				avatar.character.anim = anim
+	step.call(0.0)
+	game.create_tween().tween_method(step, 0.0, 12.0, 12.0)
 
 
 static func _make_hunter(game: Minigame, id: int) -> void:
