@@ -19,6 +19,7 @@ var _checks := 0
 var _key: CryptoKey
 var _pem := ""
 var _server_pid := -1
+var _server := {} # Ausgabe des Dienstes (OS.execute_with_pipe), offen halten, solange er läuft
 var _port := 0
 var _serve_dir := ""
 var _work := ""
@@ -149,29 +150,35 @@ func _start_server() -> bool:
 	var file := FileAccess.open(script, FileAccess.WRITE)
 	file.store_string(source.substr(start, end - start + 1))
 	file.close()
-	# Freier Port (Tests laufen parallel)
+	# Freier Port (Tests laufen parallel). Auf die eigene Meldung des Dienstes warten: Auf dem Port könnte
+	# sonst ein fremder antworten. Nur wenn er inzwischen belegt ist, geht es mit einem neuen weiter.
+	for attempt in 5:
+		_port = _free_port()
+		_server = OS.execute_with_pipe("python3", ["-I", script, "--dir", _serve_dir, "--port", str(_port)])
+		if _server.is_empty():
+			return false
+		_server_pid = _server["pid"]
+		if (_server["stdio"] as FileAccess).get_line().contains("auf TCP-Port %d" % _port):
+			return true
+		var error := ""
+		while not (_server["stderr"] as FileAccess).eof_reached():
+			error += (_server["stderr"] as FileAccess).get_line() + "\n"
+		_server_pid = -1
+		if not error.contains("Address already in use"):
+			printerr(error)
+			return false
+		print("PORTFEHLER: %d war doch belegt, neuer Versuch" % _port)
+	return false
+
+
+func _free_port() -> int:
 	var probe := TCPServer.new()
 	for attempt in 50:
-		_port = 20000 + randi() % 40000
-		if probe.listen(_port, "127.0.0.1") == OK:
+		var port := 20000 + randi() % 40000
+		if probe.listen(port) == OK:
 			probe.stop()
-			break
-	_server_pid = OS.create_process("python3", ["-I", script, "--dir", _serve_dir, "--port", str(_port)])
-	if _server_pid <= 0:
-		return false
-	for attempt in 100:
-		var tcp := StreamPeerTCP.new()
-		tcp.connect_to_host("127.0.0.1", _port)
-		for i in 10:
-			tcp.poll()
-			if tcp.get_status() != StreamPeerTCP.STATUS_CONNECTING:
-				break
-			await get_tree().create_timer(0.02).timeout
-		if tcp.get_status() == StreamPeerTCP.STATUS_CONNECTED:
-			tcp.disconnect_from_host()
-			return true
-		await get_tree().create_timer(0.1).timeout
-	return false
+			return port
+	return 0
 
 
 func _serve(files: Dictionary, manifest: String) -> void:
@@ -266,10 +273,7 @@ func _test_sync() -> void:
 	_check(previews.path_for("sumo_ring") == new_path and previews.path_for("flieger-flak") != "", "Cache nach Neustart leer")
 
 	# 5. Offline: nichts kaputt, Cache bleibt
-	var probe := TCPServer.new()
-	var closed_port := _port + 1 if _port < 60000 else _port - 1
-	probe.listen(closed_port, "127.0.0.1")
-	probe.stop()
+	var closed_port := _free_port()
 	var started := Time.get_ticks_msec()
 	result = await _sync(previews, closed_port)
 	_check(not result[0] and str(result[1]).contains("nicht erreichbar"), "Offline nicht erkannt: " + str(result))

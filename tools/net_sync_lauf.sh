@@ -12,6 +12,8 @@
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 O=${1:?Ausgabeordner fehlt}; PORT=${2:?Port fehlt}; M=${3:?Minispiel fehlt}; N=${4:-3}; T=${5:-40}; MODE=${6:-hybrid}
+lauf_port
+rm -f "${O:?}"/*.log
 # Minispiele mit Vorhersage: die Liste GAMES in core/remote_motion.gd (einzige Quelle)
 games=$(python3 -I - <<'PY'
 import re
@@ -29,7 +31,7 @@ mkdir -p "$O"; O=$(realpath "$O")
 LAUF_GODOT=(timeout -k 10 $((T + 50)) "${GODOT:-godot}")
 "${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame "$M" \
 	--net-sync "$MODE" --net-sync-debug ${EXTRA:-} --autoquit $((T + 20)) > "$O/server.log" 2>&1 & pids=$!
-sleep 1.5
+lauf_server_bereit "$O/server.log" $!
 for i in $(seq 1 "$N"); do
 	a=""; [ "$i" = 1 ] && a="--auto-start $N"
 	"${LAUF_GODOT[@]}" --headless --path . -- --no-intro --join --port "$PORT" --name "Bot$i" --bot --auto-ready $a ${BOT_EXTRA:-} --autoquit $((T + 18)) \

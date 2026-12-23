@@ -54,11 +54,12 @@ Standardlauf (Netztests im langen Lauf).
 | `tools/x_test.tscn` (+ `x_test.gd`) | Szenen-Test | `godot --headless --path . res://tools/x_test.tscn` |
 | `tools/x_test.gd` ohne `.tscn` | Skript-Test (ohne Autoloads) | `godot --headless --path . --script tools/x_test.gd` |
 | `tools/x_pruefen.py`, `tools/x_test.py` | Python | `python3 tools/x.py` |
-| `tools/x_lauf.sh` | Netztest (lang) | `tools/x_lauf.sh AUSGABE PORT [ARGUMENTE]` |
+| `tools/x_lauf.sh` | Netztest (lang) | `tools/x_lauf.sh AUSGABE auto [ARGUMENTE]` |
 
 Alle Lauf-Skripte (`*_lauf.sh`, `test_run.sh`) binden `tools/lauf_lib.sh` ein: Godot startet dort immer als
 `"${LAUF_GODOT[@]}"` (`timeout -k 10 <Laufzeit + 30 s> godot`), und ein `trap` beendet bei EXIT, INT und TERM
 alle Kinder. Neue Lauf-Skripte machen es genauso, sonst bleiben bei einem Abbruch Godot-Prozesse zurück.
+Dazu gehören auch `lauf_port` und `lauf_server_bereit` (siehe „Ports der Netztests“).
 
 `tools/*_netz_test.tscn` sind nur einzelne Rechner eines Lauf-Skripts und zählen nicht als eigener
 Test, ebenso Szenen, die sich über `netz_selbstlauf.gd` selbst ihr Lauf-Skript starten.
@@ -80,8 +81,27 @@ davor), z. B. `## Testlauf: lang`:
 | `Testlauf-Standard: --schnell` | Argumente nur im Standardlauf; der lange Lauf startet den Test zusätzlich ohne sie |
 | `Testlauf-Teile: 4` | die Szene läuft in 4 Teilen parallel und bekommt `-- --teil K/4` |
 
-Lauf-Skripte bekommen einen eigenen Port und einen eigenen Ausgabeordner, mehrere laufen also
-gleichzeitig.
+Lauf-Skripte bekommen einen eigenen Ausgabeordner und nehmen sich einen eigenen Port, mehrere laufen also
+gleichzeitig, auch aus mehreren Suiten auf einem Rechner. Zwei Suiten brauchen dafür verschiedene
+Ausgabeordner (eigenes `$TMPDIR` oder `--aus ORDNER`), denn jede leert ihren beim Start.
+
+## Ports der Netztests
+
+`tools/lauf_lib.sh` und `tools/lauf_port.py` sorgen dafür, dass kein Lauf auf dem Server eines anderen landet:
+
+- **Reservieren:** `lauf_port` (gleich nach `PORT=${2:-auto}`) sucht einen Port, dessen UDP (Spielserver)
+  und dessen TCP + 1000 (Konto-Dienst) frei sind, und belegt so lange TCP auf demselben Port. Das gilt auf
+  dem ganzen Rechner, unabhängig von `$TMPDIR`, und endet von selbst mit dem letzten Prozess des Laufs.
+  Eine Portnummer als Argument ist ein Wunsch: Ist sie belegt, nimmt der Lauf eine andere und sagt es.
+- **Auf den eigenen Server warten:** `lauf_server_bereit "$O/server.log" $!` direkt nach dem Start des
+  Servers, statt `sleep`. Erst danach starten die Clients. Kommt der Server nicht hoch, endet der Lauf
+  sofort mit `FEHLER` und dem Ende des Logs.
+- **Wiederholen nur bei Portfehlern:** Konnte der Server (oder der Konto-Dienst, `lauf_konten_bereit`) seinen
+  Port nicht öffnen, steht `PORTFEHLER` im Log und das Skript beginnt mit einem anderen Port von vorn. Nach
+  5 Versuchen endet es mit 75, die Suite zeigt dann `PORTFEHLER` statt `ROT`. Jeder andere Fehler wird nie
+  wiederholt.
+
+Geprüft wird das in `tools/lauf_port_test.py` (ohne Godot).
 
 Zwei Fallen, die schon wackelige Tests gemacht haben:
 

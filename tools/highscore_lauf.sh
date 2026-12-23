@@ -8,14 +8,16 @@
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
-O=$(realpath "$1"); PORT=${2:-7990}; GAME=${3:-tasten_duell}; SEC=${4:-50}; BEST=${5:-399}; fails=0
+O=$(realpath "$1"); PORT=${2:-auto}; GAME=${3:-tasten_duell}; SEC=${4:-50}; BEST=${5:-399}; fails=0
+lauf_port
+rm -f "${O:?}"/*.log
 KPORT=$((PORT + 1000)); URL="http://127.0.0.1:$KPORT"; KDB="$O/konten.db"
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
 LAUF_GODOT=(timeout -k 10 $((SEC + 35)) "${GODOT:-godot}")
 rm -f "$KDB" "$KDB"-* "$O/server.key"
 MONGO_KONTEN_DB="$KDB" timeout -k 5 $((2 * SEC + 90)) "$(dirname "${BASH_SOURCE[0]}")/konten_dev.sh" "$KPORT" \
 	> "$O/konten.log" 2>&1 &
-for _ in $(seq 1 40); do curl -fsS "$URL/v1/health" > /dev/null 2>&1 && break; sleep 0.25; done
+lauf_konten_bereit "$O/konten.log" $!
 (cd "$(dirname "${BASH_SOURCE[0]}")/../account_service" && MONGO_KONTEN_DB="$KDB" \
 	uv run --quiet mongo-konten server-neu test "127.0.0.1:$PORT" "localhost:$PORT") | tail -1 > "$O/server.key"
 check() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fails=$((fails + 1)); fi; }
@@ -25,7 +27,7 @@ match() { # NUMMER
 	"${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 1 --quick --minigame "$GAME" --mutation aus \
 		--accounts-url "$URL" --server-key-file "$O/server.key" --allow-bots --autoquit $((SEC + 5)) \
 		> "$O/server$1.log" 2>&1 & pids+=($!)
-	sleep 3
+	lauf_server_bereit "$O/server$1.log" $!
 	for i in 1 2; do
 		"${LAUF_GODOT[@]}" --headless --path . -- --no-intro --join --port "$PORT" --name "Bot$i" --bot --auto-ready \
 			--auto-start 2 --autoquit "$SEC" > "$O/bot$1$i.log" 2>&1 & pids+=($!)
