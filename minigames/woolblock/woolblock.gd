@@ -131,7 +131,9 @@ func on_player_left(id: int) -> void:
 	_alive_before.erase(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_avatars.remove(id)
-	if _phase != Phase.OVER and players.size() > 1 and _alive.size() <= 1:
+	# Laufen gerade Stürze, entscheidet erst die Zählung am Ende der Runde (_finish_round): Sonst gewänne
+	# niemand, wenn schon alle gestürzt sind, oder nur, wer als Letzter noch fällt.
+	if _phase != Phase.OVER and _phase != Phase.FALLING and players.size() > 1 and _alive.size() <= 1:
 		_end_game(_alive.duplicate())
 
 
@@ -195,6 +197,9 @@ func _finish_round() -> void:
 			_round, Rules.COLORS[_target]["name"], Rules.cells_per_color(_layout)[_target], _alive.size(), _alive_before.size()])
 	if result["over"]:
 		_end_game(result["winners"])
+		return
+	if players.size() > 1 and _alive.size() == 1:
+		_end_game(_alive.duplicate()) # die anderen sind während der Stürze gegangen
 		return
 	_phase = Phase.BETWEEN
 	_timer = BETWEEN_DELAY
@@ -375,7 +380,7 @@ func _build_blocks() -> void:
 
 
 ## Farben der Verteilung auf die Blöcke legen. restore: auch alle verschwundenen Blöcke wieder
-## einsetzen (sie fahren kurz von unten hoch).
+## einsetzen (sie fahren kurz von unten hoch, tragen aber sofort).
 func _apply_layout(restore: bool) -> void:
 	for cell in _bodies.size():
 		var body := _bodies[cell]
@@ -389,13 +394,16 @@ func _restore_block(cell: int) -> void:
 	_kill_tween(cell)
 	var body := _bodies[cell]
 	var home := _cell_center(cell) + Vector3(0, -BLOCK_THICKNESS / 2.0, 0)
-	body.collision_layer = 0
-	body.position = home + Vector3(0, -4.0, 0)
+	# Nur das Aussehen fährt hoch: Der Countdown läuft schon, also muss der Block sofort tragen
+	var mesh := body.get_child(0) as Node3D
+	mesh.position.y = -4.0
+	body.position = home
+	body.collision_layer = 1
 	body.visible = true
 	var tween := create_tween()
 	_tweens[cell] = tween
-	tween.tween_property(body, "position", home, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(func() -> void: body.collision_layer = 1)
+	tween.tween_property(mesh, "position:y", 0.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(func() -> void: _tweens.erase(cell))
 
 
 ## Alle Blöcke, die nicht die angesagte Farbe haben, fallen gleichzeitig weg.
@@ -432,7 +440,7 @@ func _wobble_warning() -> void:
 	var warn := _phase == Phase.COUNTDOWN and _countdown < 1.0
 	var shake := sin(Time.get_ticks_msec() * 0.05) * 0.05
 	for cell in _bodies.size():
-		if _bodies[cell].visible and _bodies[cell].collision_layer == 1:
+		if _bodies[cell].visible and _bodies[cell].collision_layer == 1 and not _tweens.has(cell):
 			var mesh := _bodies[cell].get_child(0) as Node3D
 			mesh.position.y = shake if warn and _layout[cell] != _target else 0.0
 

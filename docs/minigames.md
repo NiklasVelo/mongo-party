@@ -382,17 +382,19 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   läuft, färbt die Felder unter sich (Radius 0,85 m) in seiner Farbe, im Team-Modus in der
   Teamfarbe. Wer in der Luft ist, malt nicht.
 - Linksklick: Farbbombe 2,8 m vor sich, färbt einen Kreis (Radius 2,6 m) und schubst
-  Gegner weg. Abklingzeit 3 s.
+  Gegner weg. Abklingzeit 3 s. Fällt sie hinter die Bande, zählt der Teil des Kreises auf dem Feld.
 - 38 s, dann gewinnt die größte Fläche. Rechts oben steht die Live-Wertung in Prozent.
 - Der Server bestimmt aus den synchronisierten Positionen, wer welches Feld färbt, und
   schickt Änderungen gebündelt alle 0,1 s. Der Boden ist eine Textur mit einem Pixel je Feld und
   Shader (`floor.gdshader`). Er lässt die Farbränder nass auslaufen, höchstens ein Viertel Feld weit; gezählt wird je Feld.
 - **Aussehen:** Farbenfabrik (`farbenfabrik.gd`) mit blubbernden Tanks und Farbfällen über einem marmorierten See. Bande und
-  Hindernisse sind im Spiel unsichtbare Kollision (`_wall`), die Kulisse zeichnet sie in denselben Maßen (`crate`).
+  Hindernisse sind im Spiel unsichtbare Kollision (`_wall`), die Kulisse zeichnet sie in denselben Maßen (`crate`). Nur an der
+  Bande reicht die Kollision höher (`BORDER_HEIGHT`), damit niemand hinausspringt.
 
 - Item: Alle 3–5,5 s erscheint ein schwebender Farbeimer mit Lichtsäule auf einem freien
   Feld (höchstens einer gleichzeitig). Wer ihn einsammelt, bekommt eine Extra-Farbbombe
   (Vorrat bis 3), die auch während der Abklingzeit geworfen werden kann.
+- Test: `tools/malerei_test.tscn` (Bombe an der Bande, Vorrat, Rekordgrenze, Sprung gegen die Bande).
 
 ## Kartrennen
 
@@ -735,7 +737,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   12 x 12 bis 18 x 18 Blöcke, je nach Spielerzahl; reicht auch für 12 Spieler). Oben in der Mitte
   steht die angesagte Farbe in dieser Farbe (z. B. „HELLBLAU“ in Hellblau, mit Umriss), darunter
   der Countdown. Läuft er ab, verschwinden alle andersfarbigen Blöcke gleichzeitig; wer nicht auf
-  der Farbe steht, fällt und ist raus. Dann kommt die Plattform neu verteilt zurück, die nächste
+  der Farbe steht, fällt und ist raus. Dann kommt die Plattform neu verteilt zurück (die Blöcke tragen sofort), die nächste
   Farbe wird angesagt (nie zweimal dieselbe).
 - Countdown: 8 s in der ersten Runde, jede Runde 0,8 s kürzer, mindestens 2,5 s. In der letzten
   Sekunde zittern die Blöcke, die gleich verschwinden.
@@ -760,7 +762,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   und zählt Stürze (Figur tiefer als 9 m unter der Plattform). Die Bewegung ist wie überall
   client-autoritativ (AvatarSync).
 - Test (Verteilung, Countdown, Endphase, Siegregel, Partien nur mit den Regeln für 1 bis 12 Spieler):
-  `godot --headless --path . --script tools/woolblock_test.gd`.
+  `godot --headless --path . --script tools/woolblock_test.gd`. Szene (Blöcke tragen sofort, Weggang während der
+  Stürze): `tools/woolblock_szene_test.tscn`.
 - Bots laufen nach der Ansage zum nächsten Block der Farbe, bevorzugt mitten in einer Fläche, in
   der Endphase bevorzugt auf einen, auf dem noch niemand steht.
 
