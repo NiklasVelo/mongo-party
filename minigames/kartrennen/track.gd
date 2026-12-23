@@ -84,6 +84,8 @@ var cum := PackedFloat32Array()
 var length := 0.0
 ## Stützpunkt-Indizes der Boost-Felder und ihre Mittelpunkte
 var boost_spots: Array[Vector2] = []
+## Plätze der Schauplätze (kart_kulisse.gd): x, z, Radius. Dort stellt build() keine Deko auf.
+var reserved: Array[Vector3] = []
 
 
 func _init(p_index := 0) -> void:
@@ -258,7 +260,7 @@ func build(root: Node3D) -> void:
 		"winter":
 			_winter(root)
 		_:
-			_trees(root)
+			pass # Bäume der Wiese kommen aus kart_kulisse.gd
 
 
 func _start_line(root: Node3D) -> void:
@@ -316,38 +318,6 @@ func _boost_pads(root: Node3D) -> void:
 				m.emission = Color(1, 0.55, 0.1)
 				m.emission_energy_multiplier = 2.2
 				arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-func _trees(root: Node3D) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = layout["seed"]
-	var trunk := SurfaceMaterial.make(Color(0.42, 0.3, 0.2), SurfaceMaterial.Kind.WOOD)
-	var leaves := SurfaceMaterial.make(Color(0.28, 0.52, 0.24), SurfaceMaterial.Kind.FOLIAGE)
-	var placed := 0
-	var tries := 0
-	while placed < 110 and tries < 3000:
-		tries += 1
-		var p := Vector2(rng.randf_range(-190, 200), rng.randf_range(-180, 210))
-		var i := nearest(p)
-		if points[i].distance_to(p) < LIMIT + 3.0:
-			continue
-		placed += 1
-		var s := rng.randf_range(0.8, 1.5)
-		var t := MeshInstance3D.new()
-		var tm := BoxMesh.new()
-		tm.size = Vector3(0.5, 2.4, 0.5) * s
-		t.mesh = tm
-		t.position = Vector3(p.x, 1.2 * s, p.y)
-		t.material_override = trunk
-		root.add_child(t)
-		var c := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3(2.4, 2.0, 2.4) * s
-		c.mesh = cm
-		c.position = Vector3(p.x, 3.1 * s, p.y)
-		c.rotation.y = rng.randf() * TAU
-		c.material_override = leaves
-		root.add_child(c)
 
 
 ## Wüste: Kakteen, Felsbrocken, Sanddünen und Tafelberge in der Ferne.
@@ -471,11 +441,16 @@ func _winter(root: Node3D) -> void:
 
 ## Zufälliger Platz neben der Strecke, mindestens clearance (und höchstens max_distance) von der
 ## Mittellinie weg; Vector2.INF, wenn es nach vielen Versuchen keinen gibt.
+## Liegt der Punkt in einem reservierten Platz (mit gap Metern Rand)?
+func is_reserved(p: Vector2, gap: float) -> bool:
+	return reserved.any(func(spot: Vector3) -> bool: return Vector2(spot.x, spot.y).distance_to(p) < spot.z + gap)
+
+
 func _free_spot(rng: RandomNumberGenerator, clearance: float, max_distance := INF) -> Vector2:
 	for attempt in 60:
 		var p := Vector2(rng.randf_range(-190, 200), rng.randf_range(-180, 210))
 		var d := points[nearest(p)].distance_to(p)
-		if d >= clearance and d <= max_distance:
+		if d >= clearance and d <= max_distance and not is_reserved(p, 2.0):
 			return p
 	return Vector2.INF
 

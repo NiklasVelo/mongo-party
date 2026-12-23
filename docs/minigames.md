@@ -407,6 +407,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
     Kakteen, Felsbrocken, Tafelberge am Horizont, Sandstein-Begrenzung, orange Randsteine.
   - **Schneepass** (2): 18 Kontrollpunkte, ca. 735 m, fließende Kurven mit Haarnadel; Schnee,
     verschneite Tannen, Schneemänner, Berge mit Schneekappe, Schneewall, blaue Randsteine.
+- **Aussehen:** `kart_kulisse.gd` baut Haupttribünen und Boxengasse am Start, zwei Fußgängerbrücken (7 m frei), Banden, Kurventafeln, Zelte und je Strecke
+  eigene Schauplätze (See, Bauernhof / Tankstelle, Goldgräberstadt / Skischanze, Eisbahn). Es erbt Bausteine von `renn_kulisse.gd` (Seifenkistenrennen).
+  `plan()` reserviert die Plätze vor `Track.build` (`Track.reserved`), damit dort keine Bäume stehen. Nur Bild, alles hinter `LIMIT`.
 - Jede Strecke ist eine geschlossene Catmull-Rom-Kurve, flach, alle 2 m ein Stützpunkt
   (Mittellinie). Getrennte Streckenteile liegen mindestens 31 m auseinander (2 · Begrenzung + 6 m),
   sonst fände die Suche nach dem nächsten Stützpunkt den falschen Teil. Daraus entstehen Asphalt,
