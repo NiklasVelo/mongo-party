@@ -528,6 +528,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Test `tools/freilos_test.tscn`). Der Turnierbaum steht rechts oben.
 - Zwei stehen sich auf der Hauptstraße einer Westernstadt gegenüber (14 m), alle anderen
   sitzen auf der Holztribüne; ihre Kamera schaut von hinter der Tribüne auf das Duell.
+- **Aussehen** (`westernstadt.gd`): Hauptstraße im Abendlicht mit 14 Holzhäusern, Kirche am einen und Bahnhof am anderen Ende, Tafelbergen,
+  Steppenläufern, Geiern und Zuschauern auf den Veranden. Bei „ZIEH!“ schwingt die Kirchenglocke. In der Schusslinie steht nichts. Das Turnierblatt
+  (`minigames/shared/turnier_blatt.gd`) teilt sich der Modus mit dem Ritterturnier.
 - Ablauf: Ansage (3 s), „Bereit …“ für zufällig 3–10 s, dann „ZIEH!“. Erst ziehen
   (Leertaste oder Rechtsklick, 0,25 s), dann zielen und schießen (Linksklick). Wer vor
   dem Signal zieht, verliert (Fehlstart). Vor dem Ziehen ist der Blick leicht verdreht
