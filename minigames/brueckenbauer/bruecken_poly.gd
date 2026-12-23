@@ -100,11 +100,12 @@ func rock(radius: Vector3, pos: Vector3, color: Color, rng: RandomNumberGenerato
 				tri(a, d, c, shade)
 
 
-func commit(parent: Node3D, shadow := true) -> MeshInstance3D:
+## surface: anderes Material mit Eckfarben, z. B. LowPoly.glow_material() für alles, was leuchtet.
+func commit(parent: Node3D, shadow := true, surface: Material = null) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	if not _empty:
 		node.mesh = _tool.commit()
-	node.material_override = material()
+	node.material_override = surface if surface else material()
 	if not shadow:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)

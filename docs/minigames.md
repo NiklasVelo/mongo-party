@@ -1069,10 +1069,30 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - **Wertung:** erst geschaffte Fahrzeuge, dann wie weit das nächste kam, dann das gesparte Geld. Rekord je Karte: am
   meisten Geld übrig, wenn die ganze Kolonne drüben ist. Ohne Elefant ist das leichter, deshalb stehen diese Rekorde getrennt
   („Waldschlucht, bis Panzer“, `Rules.record_variant`).
-- **Sechs Karten** (`Rules.MAPS`, gewürfelt mit `round_seed`, zum Testen `--map wald`): Waldschlucht (eben, Fels in der Mitte),
+- **16 Karten** (`Rules.MAPS`, gewürfelt mit `round_seed`, zum Testen `--map wald`): Waldschlucht (eben, Fels in der Mitte),
   Wasserfall (Ziel 4 m höher), Lavaspalte (2,5 m tiefer, zwei Basaltsäulen), Eisbogen (eben, Anker oben am Bogen: Seile!),
-  Wüstencanyon (18 m breit, 3 m höher), Himmelsinseln (5 m tiefer, Inselchen und zwei Ballons). Landschaft in
-  `bruecken_land.gd` (Schlucht, Licht, Spuren) und `bruecken_deko.gd` (Low-Poly-Deko), Formen aus `bruecken_poly.gd`.
+  Wüstencanyon (18 m breit, 3 m höher), Himmelsinseln (5 m tiefer, Inselchen und zwei Ballons), dazu:
+
+  | Karte | Breite | Ziel | Budget | Bauaufgabe |
+  |---|---|---|---|---|
+  | Dschungeltal | 18 m | 3 m höher | 4600 € | aufhängen an zwei Urwaldriesen nah am Rand, der Tempelstumpf in der Mitte steht sehr tief |
+  | Magmahöhle | 18 m | 1,5 m tiefer | 4600 € | nur Tropfsteine oben; über dem Geysir in der Mitte ist alles gesperrt |
+  | Korallenriff | 21 m | eben | 4600 € | kaum Platz nach unten, zwei Korallenstöcke dicht unter der Straße |
+  | Pilzwald | 15 m | 5 m höher | 4400 € | steiler Anstieg über zwei Pilze in Stufen |
+  | Kirschgarten | 15 m | eben | 4800 € | kein Anker in der Schlucht, Durchfahrt für Boote gesperrt: von den Seiten oder von oben |
+  | Geistermoor | 18 m | 1 m tiefer | 3600 € | drei ungleich hohe Pfähle, sehr wenig Geld |
+  | Wolkenkratzer | 16,5 m | 4,5 m höher | 4600 € | ein Kranhaken hoch oben, unten fährt die Hochbahn (gesperrt) |
+  | Zuckerland | 18 m | 4,5 m tiefer | 4600 € | links an die Zuckerstange hängen, rechts auf die Torte stützen |
+  | Mondkrater | 22,5 m | 2 m höher | 6700 € | die breiteste, ein einziger Fels links der Mitte |
+  | Tempelküste | 19,5 m | 3 m tiefer | 5000 € | zwei Marmorsäulen, dahinter ein weites freies Stück |
+
+  Landschaft in `bruecken_land.gd` (Schlucht, Licht, Spuren), `bruecken_deko.gd` (Deko der ersten sechs), `bruecken_biome.gd`
+  (Deko der zehn neuen) und `bruecken_anker.gd` (was dort die Anker trägt), Formen aus `bruecken_poly.gd`.
+- **Gesperrte Bereiche** (`blocked` in `Rules.MAPS`, `[x0, y0, x1, y1]`): Kein Bauteil darf hindurch, am Rand entlang schon. Beim
+  Bauen schraffiert, der Server prüft mit (`Rules.problem`).
+- **Neue Karte:** Eintrag in `Rules.MAPS`, Aussehen in `Land.LOOKS`, Deko in `bruecken_biome.gd`, Träger der Anker in
+  `bruecken_anker.gd`, dazu ein Musterplan in `tools/bruecken_plaene/`. Der Test verlangt, dass er im Budget die ganze Kolonne
+  trägt und die einfachste Bot-Brücke das nicht schafft.
 - **Mutation „Termiten“ (20 %):** Holz trägt nur halb so viel, Stahl kostet 40 % weniger.
 - **Netzwerk:** Der Client schickt seinen ganzen Bauplan (höchstens zweimal je Sekunde), der Server übernimmt nur Erlaubtes und
   Bezahltes (`Rules.clean`). Nach der Bauzeit bekommen alle alle Baupläne und rechnen die Fahrt selbst; gewertet wird die

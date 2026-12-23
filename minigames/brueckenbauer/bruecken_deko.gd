@@ -1,5 +1,5 @@
 extends RefCounted
-## Dekoration der sechs Karten von „Brückenbauer“: Bäume, Berge, Wasserfälle, Vulkan, Eiskristalle, Kakteen, Wolken.
+## Dekoration der ersten sechs Karten von „Brückenbauer“ (die übrigen: bruecken_biome.gd): Bäume, Berge, Wasserfälle, Vulkan, Eiskristalle, Kakteen, Wolken.
 ## Hohes steht hinter der letzten Brücke oder weit neben der Straße, zwischen den Spuren nur Niedriges.
 ## Was sich bewegt (Vögel, Wolken, Ballons), rückt animate(time) weiter.
 
@@ -31,6 +31,12 @@ func build(world: Node3D, land, lanes: int) -> void:
 		"eis": _ice()
 		"wueste": _desert()
 		"himmel": _sky()
+		_: _biome(land.map["id"])
+
+
+## Die Karten aus bruecken_biome.gd.
+func _biome(_id: String) -> void:
+	pass
 
 
 ## Platz auf der Hochfläche: hinten beliebig nah an der Kante, neben den Brücken nur weit weg. y stimmt.
