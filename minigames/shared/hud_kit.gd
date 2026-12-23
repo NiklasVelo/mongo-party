@@ -230,6 +230,15 @@ class Layer extends CanvasLayer:
 	func _process(_delta: float) -> void:
 		_arrange()
 
+	## Unterkante der sichtbaren Anzeigen oben in der Mitte, damit andere Schilder darunter passen.
+	func top_edge() -> float:
+		var edge := 0.0
+		for entry: Array in _placed:
+			var control: Variant = entry[0]
+			if entry[1] == TOP and is_instance_valid(control) and control.is_visible_in_tree():
+				edge = maxf(edge, control.position.y + control.size.y)
+		return edge
+
 	func _arrange() -> void:
 		if not is_inside_tree():
 			return

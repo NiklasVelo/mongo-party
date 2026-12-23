@@ -495,7 +495,11 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Der Server prüft, wer unter der Lavaoberfläche ist; wer sie berührt, ist raus und schaut
   zu (Q/E wechseln). Ende, wenn nur noch einer (bzw. ein Team) übrig ist, spätestens nach
   100 s. Wertung nach Ausscheidezeit; im Team zählt das Mitglied, das am längsten hält.
-- HUD: Höhenleiste links mit Lava und allen Spielern. Bots suchen den nächsten etwas
+- **Aussehen** (`krater.gd`, nur Bild, Kollision bleibt in `bodenlava.gd`): drei Höhenstufen, unten Basalt mit Glutadern und Lavafällen
+  (`lavafall.gdshader`), ab 11,5 m Kristallgrotte, ab 23,5 m begrünter Rand mit Säulenresten unter freiem Himmel. Blockarten sind in jeder Stufe
+  gleich zu erkennen: fest = heller Rand, bewegt = blaue Runen und Pfeile, bröckelnd = Schollen mit Glutrissen.
+- HUD: Uhr (erst Vorsprung, dann Restzeit), Köpfe aller Spieler, Höhenmesser links (`lava_hud.gd`) mit Stufen, Lava, allen Spielern
+  und dem eigenen Abstand zur Lava in Metern. Bots suchen den nächsten etwas
   höheren Block, springen kurz vor der Kante und suchen bei Feststecken ein neues Ziel.
 
 ## Heiße Kartoffel
