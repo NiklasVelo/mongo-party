@@ -5,16 +5,11 @@ extends RefCounted
 ## (Farbe, Leuchtstärke), nie Material-Features (AGENTS.md, Shader-Varianten).
 
 const Rules := preload("res://minigames/mongo_panzer/panzer_rules.gd")
+const Sandbox := preload("res://minigames/mongo_panzer/sandkasten.gd")
 
 const WALL_HEIGHT := 1.25
 const CRATE_HEIGHT := 1.0
-const WALL_COLOR := Color(0.72, 0.66, 0.56)
-const WALL_TOP := Color(0.8, 0.75, 0.66)
-const CRATE_COLOR := Color(0.62, 0.42, 0.22)
-const CRATE_BAND := Color(0.42, 0.27, 0.13)
-const FLOOR_COLOR := Color(0.78, 0.68, 0.5)
-const FLOOR_DARK := Color(0.72, 0.62, 0.45)
-const GRASS_COLOR := Color(0.36, 0.56, 0.3)
+const CRATE_COLOR := Sandbox.CARD
 const TRACK_COLOR := Color(0.16, 0.16, 0.17)
 const WRECK_COLOR := Color(0.13, 0.12, 0.11)
 ## Geschoss leuchtet (Farbe > 1 glüht über das Glow aus VisualStyle)
@@ -23,55 +18,11 @@ const BULLET_COLOR := Color(2.4, 1.7, 0.6)
 
 # --- Arena -------------------------------------------------------------------------
 
-## Boden, Wiese ringsum und ein paar Bäume. Nur einmal pro Minispiel.
-static func build_surroundings(parent: Node3D) -> void:
-	var grass := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(160, 120)
-	grass.mesh = plane
-	grass.position.y = -0.02
-	grass.material_override = SurfaceMaterial.make(GRASS_COLOR, SurfaceMaterial.Kind.GRASS)
-	parent.add_child(grass)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4711
-	var trunk_mat := SurfaceMaterial.make(Color(0.4, 0.27, 0.16), SurfaceMaterial.Kind.WOOD)
-	var leaf_mats := [SurfaceMaterial.make(Color(0.24, 0.48, 0.22), SurfaceMaterial.Kind.FOLIAGE),
-			SurfaceMaterial.make(Color(0.3, 0.55, 0.24), SurfaceMaterial.Kind.FOLIAGE)]
-	for i in 46:
-		var angle := rng.randf() * TAU
-		var pos := Vector3(cos(angle) * rng.randf_range(26.0, 55.0), 0, sin(angle) * rng.randf_range(18.0, 40.0))
-		var tree := Node3D.new()
-		tree.position = pos
-		var trunk := MeshInstance3D.new()
-		var trunk_mesh := CylinderMesh.new()
-		trunk_mesh.top_radius = 0.18
-		trunk_mesh.bottom_radius = 0.25
-		trunk_mesh.height = 1.6
-		trunk_mesh.radial_segments = 6
-		trunk.mesh = trunk_mesh
-		trunk.position.y = 0.8
-		trunk.material_override = trunk_mat
-		tree.add_child(trunk)
-		var crown := MeshInstance3D.new()
-		var crown_mesh := CylinderMesh.new()
-		crown_mesh.top_radius = 0.0
-		crown_mesh.bottom_radius = rng.randf_range(1.1, 1.7)
-		crown_mesh.height = rng.randf_range(2.4, 3.4)
-		crown_mesh.radial_segments = 7
-		crown.mesh = crown_mesh
-		crown.position.y = 1.4 + crown_mesh.height / 2.0
-		crown.material_override = leaf_mats[i % 2]
-		tree.add_child(crown)
-		tree.scale = Vector3.ONE * rng.randf_range(0.8, 1.3)
-		parent.add_child(tree)
-
-
-## Arena aus dem Raster: Boden, Mauern, Kisten, dazu Kollision (Ebene 1).
+## Arena aus dem Raster: Kollision (Ebene 1) für Boden, Mauern und Kisten, das Aussehen kommt aus sandkasten.gd.
 ## Ergebnis: Zelle -> Knoten der Kiste (zum Wegsprengen).
 static func build_arena(parent: Node3D, rules: Rules) -> Dictionary:
 	var crates := {}
 	var extent := rules.extent()
-	# Boden: Schachbrett aus zwei Sandtönen, darunter eine Platte für die Kollision
 	var floor_body := StaticBody3D.new()
 	floor_body.collision_layer = 1
 	floor_body.collision_mask = 0
@@ -82,16 +33,6 @@ static func build_arena(parent: Node3D, rules: Rules) -> Dictionary:
 	floor_shape.position.y = -0.5
 	floor_body.add_child(floor_shape)
 	parent.add_child(floor_body)
-	var tile := PlaneMesh.new()
-	tile.size = Vector2(Rules.CELL, Rules.CELL)
-	var floor_mats := [SurfaceMaterial.make(FLOOR_COLOR, SurfaceMaterial.Kind.DIRT),
-			SurfaceMaterial.make(FLOOR_DARK, SurfaceMaterial.Kind.DIRT)]
-	var wall_mesh := BoxMesh.new()
-	wall_mesh.size = Vector3(Rules.CELL, WALL_HEIGHT, Rules.CELL)
-	var wall_cap := BoxMesh.new()
-	wall_cap.size = Vector3(Rules.CELL + 0.06, 0.12, Rules.CELL + 0.06)
-	var wall_mat := SurfaceMaterial.make(WALL_COLOR, SurfaceMaterial.Kind.STONE)
-	var cap_mat := SurfaceMaterial.make(WALL_TOP, SurfaceMaterial.Kind.STONE)
 	var wall_shape := BoxShape3D.new()
 	wall_shape.size = Vector3(Rules.CELL, WALL_HEIGHT, Rules.CELL)
 	var walls := StaticBody3D.new()
@@ -104,68 +45,28 @@ static func build_arena(parent: Node3D, rules: Rules) -> Dictionary:
 			var center := rules.cell_center(c)
 			match rules.get_cell(c):
 				Rules.Cell.WALL:
-					var wall := MeshInstance3D.new()
-					wall.mesh = wall_mesh
-					wall.material_override = wall_mat
-					wall.position = center + Vector3(0, WALL_HEIGHT / 2.0, 0)
-					parent.add_child(wall)
-					var cap := MeshInstance3D.new()
-					cap.mesh = wall_cap
-					cap.material_override = cap_mat
-					cap.position = center + Vector3(0, WALL_HEIGHT, 0)
-					parent.add_child(cap)
 					var col := CollisionShape3D.new()
 					col.shape = wall_shape
-					col.position = wall.position
+					col.position = center + Vector3(0, WALL_HEIGHT / 2.0, 0)
 					walls.add_child(col)
 				Rules.Cell.CRATE:
 					crates[c] = _build_crate(parent, center)
-					_add_floor_tile(parent, tile, floor_mats[(x + z) % 2], center)
-				_:
-					_add_floor_tile(parent, tile, floor_mats[(x + z) % 2], center)
+	if not NetworkManager.is_dedicated_server():
+		Sandbox.dress_arena(parent, rules, WALL_HEIGHT)
 	return crates
 
 
-static func _add_floor_tile(parent: Node3D, mesh: Mesh, mat: Material, center: Vector3) -> void:
-	var tile := MeshInstance3D.new()
-	tile.mesh = mesh
-	tile.material_override = mat
-	tile.position = center + Vector3(0, 0.005, 0)
-	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(tile)
-
-
-## Holzkiste mit dunklen Bändern und eigener Kollision (fällt beim Sprengen weg).
+## Pappkarton mit eigener Kollision (fällt beim Sprengen weg).
 static func _build_crate(parent: Node3D, center: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
 	body.position = center
-	var size := Rules.CELL - 0.08
-	var box := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(size, CRATE_HEIGHT, size)
-	box.mesh = mesh
-	box.position.y = CRATE_HEIGHT / 2.0
-	box.material_override = SurfaceMaterial.make(CRATE_COLOR, SurfaceMaterial.Kind.WOOD)
-	body.add_child(box)
-	var band_mat := SurfaceMaterial.make(CRATE_BAND, SurfaceMaterial.Kind.WOOD)
-	for i in 2:
-		var band := MeshInstance3D.new()
-		var band_mesh := BoxMesh.new()
-		band_mesh.size = Vector3(size + 0.04, 0.12, 0.16) if i == 0 else Vector3(0.16, 0.12, size + 0.04)
-		band.mesh = band_mesh
-		band.position.y = CRATE_HEIGHT + 0.0
-		band.material_override = band_mat
-		body.add_child(band)
-	var cross := MeshInstance3D.new()
-	var cross_mesh := BoxMesh.new()
-	cross_mesh.size = Vector3(size + 0.03, 0.14, 0.14)
-	cross.mesh = cross_mesh
-	cross.position.y = CRATE_HEIGHT * 0.5
-	cross.rotation.z = atan2(CRATE_HEIGHT, size)
-	cross.material_override = band_mat
-	body.add_child(cross)
+	if not NetworkManager.is_dedicated_server():
+		var box := MeshInstance3D.new()
+		box.mesh = Sandbox.crate_mesh(CRATE_HEIGHT)
+		box.rotation.y = PI / 2.0 * (int(absf(center.x * 3.0 + center.z * 5.0)) % 4)
+		body.add_child(box)
 	var shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
 	box_shape.size = Vector3(Rules.CELL, CRATE_HEIGHT, Rules.CELL)
@@ -180,7 +81,7 @@ static func _build_crate(parent: Node3D, center: Vector3) -> StaticBody3D:
 
 ## Panzer in Spielerfarbe: Wanne mit Ketten (dreht mit der Fahrtrichtung), Turm mit Rohr (dreht
 ## zum Ziel). team_color: Streifen auf der Wanne (Team-Modus), sonst durchsichtig = keiner.
-## Ergebnis: { "root", "hull", "turret", "paint" (Materialien, die beim Wrack dunkel werden) }
+## Ergebnis: { "root", "hull", "turret", "paint" (Materialien, die beim Wrack dunkel werden), "key" (Aufziehschlüssel) }
 static func build_tank(color: Color, team_color: Color) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "Tank"
@@ -199,6 +100,9 @@ static func build_tank(color: Color, team_color: Color) -> Dictionary:
 	metal.albedo_color = Color(0.3, 0.31, 0.32)
 	metal.roughness = 0.5
 	metal.metallic = 0.4
+	var lamp := StandardMaterial3D.new()
+	lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lamp.albedo_color = Color(1.5, 1.35, 0.9)
 	_box(hull, Vector3(0.78, 0.32, 1.25), Vector3(0, 0.38, 0), paint)
 	# Schräge Bugplatte und Heck
 	var bow := _box(hull, Vector3(0.78, 0.08, 0.36), Vector3(0, 0.5, -0.66), dark)
@@ -219,6 +123,18 @@ static func build_tank(color: Color, team_color: Color) -> Dictionary:
 			wheel.rotation.z = PI / 2.0
 			wheel.position = Vector3(side * 0.63, 0.18, -0.48 + k * 0.32)
 			hull.add_child(wheel)
+	# Aufziehschlüssel am Heck, dreht sich beim Fahren
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.95, 0.75, 0.3)
+	gold.roughness = 0.35
+	gold.metallic = 0.3
+	var key := Node3D.new()
+	key.position = Vector3(0, 0.46, 0.72)
+	hull.add_child(key)
+	_box(key, Vector3(0.07, 0.07, 0.24), Vector3(0, 0, 0.08), gold)
+	for side in [-1.0, 1.0]:
+		_box(key, Vector3(0.2, 0.24, 0.06), Vector3(side * 0.14, 0, 0.22), gold)
+		_box(hull, Vector3(0.13, 0.1, 0.05), Vector3(side * 0.27, 0.47, -0.64), lamp) # Scheinwerfer
 	if team_color.a > 0.0:
 		var band := StandardMaterial3D.new()
 		band.albedo_color = team_color
@@ -270,7 +186,7 @@ static func build_tank(color: Color, team_color: Color) -> Dictionary:
 	hatch.position = Vector3(0, 0.26, 0.06)
 	hatch.material_override = metal
 	turret.add_child(hatch)
-	return { "root": root, "hull": hull, "turret": turret, "paint": [paint, dark] }
+	return { "root": root, "hull": hull, "turret": turret, "paint": [paint, dark], "key": key }
 
 
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:

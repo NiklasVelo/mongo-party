@@ -836,6 +836,9 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 - Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
   seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond, ein Leuchtturm, eine Forscherin mit Pferdeohren, ein bärtiger Philosoph …). Nur solo,
   1 bis 12 Spieler, jede Figur kommt pro Runde höchstens einmal vor. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
+- **Aussehen** (`dachterrasse.gd`, Himmel `abendhimmel.gdshader`): Dachterrasse über der Stadt im Abendrot, jeder Tisch mit Rosenbogen in Herzform.
+  Je besser die Antwort, desto mehr Herzen steigen auf; im Textfeld füllen sich bis zu drei, und der gewählte Knopf färbt sich nach den Punkten.
+  Die Sätze erscheinen Zeichen für Zeichen. Die Kamera steht seit 3.4.1 etwas weiter rechts, damit der eigene Kopf das Date nicht verdeckt.
 - Ablauf im Gleichtakt für alle: Begrüßung (6 s), dann 6 Fragen mit je 4 Antworten (15 s zum
   Anklicken, danach 6 s Reaktion der Figur), zum Schluss ein Abschiedssatz je nach Herzen (6 s).
   Haben alle geantwortet, geht es sofort weiter. Höchstens gut 2 Minuten.
@@ -1020,9 +1023,12 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 Lückentexte mit der lustigsten Pointe füllen (Kennung `pointen_battle`, `minigames/pointen_battle/`).
 Passt gut zu Mongo Date: albern, nie anzüglich.
 
-- **Spieler:** 3 bis 12, nur solo. Alle stehen auf einer Bühne vor einem roten Vorhang, die Kamera ist
+- **Spieler:** 3 bis 12, nur solo. Alle stehen auf der Bühne eines Comedy-Kellers, die Kamera ist
   fest; darüber liegt die Anzeige (`pointen_hud.gd`) mit Lückentext, Eingabefeld bzw. den beiden
   Pointen und rechts dem Punktestand.
+- **Aussehen** (`comedy_keller.gd`): Comedy-Keller mit Ziegelwand (`ziegel.gdshader`), Neonschildern, Klavier, Bar und Publikum. Die Pointen stehen
+  in Sprechblasen; bei der Auflösung zeigen zwei Lachmeter links und rechts den Anteil der Stimmen, das Publikum lacht, bei einem Abräumer
+  am lautesten. Unter der Anzeige ist nur die untere Bildhälfte zu sehen, deshalb liegt alles Wichtige tief.
 - **Ablauf:** Bis 6 Spieler zwei Runden, darüber eine (sonst dauert es zu lange). Jede Runde bekommt
   jeder zwei Lückentexte („Das Schlimmste, was man beim ersten Date sagen kann: ___“) und hat 70 s
   für beide Pointen (tippen + Enter, höchstens 60 Zeichen). Jeder Lückentext geht an genau zwei
@@ -1947,6 +1953,10 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 - Solo und Team, 2 bis 12 Spieler (`minigames/mongo_panzer/`). Jeder fährt einen kleinen Panzer in
   Spielerfarbe, die eigene Figur schaut oben aus der Luke und dreht sich mit dem Turm. Die Kamera
   steht fest schräg über der ganzen Arena (Draufsicht), gezielt wird mit der Maus.
+- **Aussehen** (`sandkasten.gd`, Sand `sand.gdshader`): Aufziehpanzer im Sandkasten. Mauern sind Bauklötze, der Rand ist der Holzrahmen, Kisten sind
+  Pappkartons; Raster und Kollision kommen unverändert aus `panzer_look.gd`. Ketten hinterlassen Spuren im Sand (je Durchgang neu), der
+  Schlüssel am Heck dreht sich beim Fahren. Anzeigen (`panzer_hud.gd`): oben ein Feld je Spieler oder Team um die Uhr herum, unten rechts
+  Geschosse und Minen, alles neben dem Spielfeld.
 - **Ein Treffer reicht:** Wer getroffen wird, ist für den Durchgang raus (sein Panzer bleibt als
   rauchendes Wrack stehen). Geschosse prallen **zweimal** von Mauern und Kisten ab, beim dritten
   Wandkontakt sind sie weg. Auch der eigene Abpraller trifft (nicht gleich beim Abfeuern, erst nach

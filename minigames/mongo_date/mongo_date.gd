@@ -11,6 +11,7 @@ extends Minigame
 
 const DateBook := preload("res://minigames/mongo_date/dates.gd")
 const DateFigure := preload("res://minigames/mongo_date/date_figure.gd")
+const Scenery := preload("res://minigames/mongo_date/dachterrasse.gd")
 const DateHud := preload("res://minigames/mongo_date/date_hud.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const ArmchairScene := preload("res://core/props/armchair.tscn")
@@ -28,8 +29,8 @@ const BOOTH_SPACING := 8.0
 const DATE_POS := Vector3(0, 0, -1.0)
 const CHAIR_POS := Vector3(0, 0, 1.05)
 ## Kamera über der Schulter der eigenen Figur, Blick auf das Date.
-const CAMERA_POS := Vector3(1.05, 1.9, 3.3)
-const CAMERA_TARGET := Vector3(0, 1.05, -0.9)
+const CAMERA_POS := Vector3(1.55, 1.95, 2.9)
+const CAMERA_TARGET := Vector3(-0.25, 0.95, -0.9)
 const SILENCE := "… Hallo? Bist du eingeschlafen?"
 
 enum State { WAITING, GREETING, QUESTION, REACTION, FAREWELL, DONE }
@@ -39,6 +40,7 @@ enum State { WAITING, GREETING, QUESTION, REACTION, FAREWELL, DONE }
 @onready var _hud_layer: CanvasLayer = $HUD
 
 var _hud: Control
+var _scenery: Scenery
 var _state := State.WAITING
 ## Peer-ID -> Plan (siehe DateBook.make_plan)
 var _plan: Dictionary = {}
@@ -282,6 +284,7 @@ func _on_reveal(result: Dictionary) -> void:
 		var gained: int = _last_points[id]
 		var booth: Dictionary = _booths[id]
 		booth["figure"].react(gained)
+		_scenery.react(id, gained)
 		booth["character"].anim = "cheer" if gained >= 3 else "sit"
 		_set_status(id, "+%d ♥" % gained)
 	if _last_points.has(local_id()):
@@ -306,6 +309,8 @@ func _on_farewell(text: String, winners: Array, hearts: Dictionary) -> void:
 		var booth: Dictionary = _booths[id]
 		var won := winners.has(id)
 		booth["figure"].react(3 if won else 1)
+		if won:
+			_scenery.celebrate(id)
 		if booth["character"].anim != "fall":
 			booth["character"].anim = "cheer" if won else "sit"
 		_set_status(id, "♥ %d" % _hearts.get(id, 0))
@@ -399,12 +404,14 @@ func _update_scores() -> void:
 	var ids: Array = _plan.keys()
 	ids.sort_custom(func(a: int, b: int) -> bool:
 		return _hearts.get(a, 0) > _hearts.get(b, 0) or (_hearts.get(a, 0) == _hearts.get(b, 0) and a < b))
-	var lines: Array[String] = ["Herzen"]
-	for id: int in ids:
-		var mark := "> " if id == local_id() else "   "
-		var gone := "" if _active.has(id) else "  (weg)"
-		lines.append("%s♥ %2d  %s%s" % [mark, _hearts.get(id, 0), get_player_name(id), gone])
-	_hud.set_scores("\n".join(lines))
+	var rows: Array = []
+	for i in ids.size():
+		var id: int = ids[i]
+		var hearts: int = _hearts.get(id, 0)
+		rows.append({ "id": id, "name": get_player_name(id), "color": NetworkManager.get_player_color(id), "value": hearts, "own": id == local_id(),
+				"gone": not _active.has(id), "place": rows[i - 1]["place"] if i > 0 and rows[i - 1]["value"] == hearts else i + 1,
+				"marks": [[&"heart", Color(1.0, 0.35, 0.5)]] })
+	_hud.set_scores(rows)
 
 
 ## Wer die meisten Herzen hat (bei Gleichstand die kleinste ID); -1, wenn keiner mehr da ist.
@@ -426,6 +433,7 @@ func _place_camera() -> void:
 	var origin: Vector3 = _booths[_view_id]["root"].position
 	_camera.position = origin + CAMERA_POS
 	_camera.look_at(origin + CAMERA_TARGET)
+	_scenery.look_from(_camera.position.x)
 
 
 func _set_status(id: int, text: String) -> void:
@@ -433,68 +441,27 @@ func _set_status(id: int, text: String) -> void:
 		_booths[id]["status"].text = text
 
 
-## Für jeden Spieler ein Tisch: Teppich, Tisch mit Kerze, Sessel mit seiner Figur, gegenüber das
-## Date vor einem Paravent. Die Tische stehen nebeneinander, Pflanzen trennen sie.
+## Für jeden Spieler ein Tisch auf der Dachterrasse: Sessel mit seiner Figur, gegenüber das Date vor dem
+## Rosenbogen. Die Tische stehen nebeneinander.
 func _build_booths() -> void:
 	var ids: Array = _plan.keys()
 	ids.sort()
 	var count := ids.size()
-	var floor_mesh := BoxMesh.new()
-	floor_mesh.size = Vector3(count * BOOTH_SPACING + 12.0, 0.2, 16.0)
-	var floor_node := MeshInstance3D.new()
-	floor_node.mesh = floor_mesh
-	floor_node.material_override = SurfaceMaterial.make(Color(0.45, 0.28, 0.2), SurfaceMaterial.Kind.WOOD)
-	floor_node.position = Vector3(0, -0.1, 0)
-	_booths_root.add_child(floor_node)
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	_scenery.build(self, count, BOOTH_SPACING)
 	for i in count:
-		var id: int = ids[i]
 		var root := Node3D.new()
 		root.position = Vector3((i - (count - 1) / 2.0) * BOOTH_SPACING, 0, 0)
 		_booths_root.add_child(root)
-		_build_booth(root, id)
-		if i < count - 1:
-			_add_plant(root, Vector3(BOOTH_SPACING / 2.0, 0, -0.8))
-	if count > 0:
-		_add_plant(_booths[ids[0]]["root"], Vector3(-BOOTH_SPACING / 2.0, 0, -0.8))
-		_add_plant(_booths[ids[-1]]["root"], Vector3(BOOTH_SPACING / 2.0, 0, -0.8))
+		_build_booth(root, ids[i])
 
 
 func _build_booth(root: Node3D, id: int) -> void:
 	var entry: Dictionary = _plan[id]
 	var date: Dictionary = DateBook.get_date(entry["date"])
 	var date_color := Color.html(date["color"])
-
-	_add_mesh(root, _cylinder(3.8, 0.02), Vector3(0, 0.01, 0), _plain(Color(0.55, 0.16, 0.3)))
-	_add_mesh(root, _cylinder(3.2, 0.025), Vector3(0, 0.015, 0), _plain(Color(0.75, 0.3, 0.45)))
-	# Tisch mit Tischdecke, Kerze und Rose
-	_add_mesh(root, _cylinder(1.15, 0.05), Vector3(0, 0.75, 0), _plain(Color(0.96, 0.94, 0.92)))
-	_add_mesh(root, _cylinder(1.2, 0.12), Vector3(0, 0.69, 0), _plain(Color(0.9, 0.35, 0.5)))
-	_add_mesh(root, _cylinder(0.12, 0.7), Vector3(0, 0.35, 0), SurfaceMaterial.make(Color(0.3, 0.2, 0.16), SurfaceMaterial.Kind.WOOD))
-	_add_mesh(root, _cylinder(0.6, 0.04), Vector3(0, 0.02, 0), SurfaceMaterial.make(Color(0.3, 0.2, 0.16), SurfaceMaterial.Kind.WOOD))
-	_add_mesh(root, _cylinder(0.07, 0.2), Vector3(0.22, 0.88, 0.05), _plain(Color(0.98, 0.95, 0.85)))
-	_add_mesh(root, _sphere(0.06, 0.1), Vector3(0.22, 1.02, 0.05), _glow(Color(1.0, 0.7, 0.3), 3.0))
-	_add_mesh(root, _cylinder(0.015, 0.3), Vector3(-0.25, 0.92, -0.05), _plain(Color(0.2, 0.5, 0.2)))
-	_add_mesh(root, _sphere(0.09, 0.09), Vector3(-0.25, 1.08, -0.05), _plain(Color(0.85, 0.1, 0.2)))
-	var candle_light := OmniLight3D.new()
-	candle_light.position = Vector3(0.22, 1.2, 0.3)
-	candle_light.light_color = Color(1.0, 0.75, 0.5)
-	candle_light.light_energy = 1.3
-	candle_light.omni_range = 4.5
-	root.add_child(candle_light)
-	# Paravent hinter dem Date, oben eine Lichterkette
-	for k in 3:
-		var panel := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(1.45, 2.4, 0.06)
-		panel.mesh = box
-		panel.material_override = _plain(Color(0.98, 0.78, 0.84) if k == 1 else Color(0.93, 0.68, 0.76))
-		panel.position = Vector3((k - 1) * 1.4, 1.2, -2.35 + (0.25 if k != 1 else 0.0))
-		panel.rotation.y = (k - 1) * -0.35
-		root.add_child(panel)
-	for k in 7:
-		var x := -1.9 + k * 0.63
-		_add_mesh(root, _sphere(0.05, 0.05), Vector3(x, 2.45 - 0.08 * sin(k * 0.9) , -2.2),
-				_glow(Color(1.0, 0.85, 0.5) if k % 2 == 0 else Color(1.0, 0.5, 0.7), 2.5))
+	_scenery.add_booth(root, id)
 	# Sessel und Figur des Spielers
 	var chair: Armchair = ArmchairScene.instantiate()
 	chair.position = CHAIR_POS
@@ -526,13 +493,6 @@ func _build_booth(root: Node3D, id: int) -> void:
 	_booths[id] = { "root": root, "figure": figure, "character": character, "status": status, "name_tag": name_tag }
 
 
-func _add_plant(root: Node3D, pos: Vector3) -> void:
-	_add_mesh(root, _cylinder(0.6, 0.6), pos + Vector3(0, 0.3, 0), SurfaceMaterial.make(Color(0.75, 0.42, 0.28), SurfaceMaterial.Kind.PLASTER))
-	var leaves := SurfaceMaterial.make(Color(0.25, 0.55, 0.3), SurfaceMaterial.Kind.FOLIAGE)
-	_add_mesh(root, _sphere(1.1, 1.3), pos + Vector3(0, 1.2, 0), leaves)
-	_add_mesh(root, _sphere(0.8, 0.9), pos + Vector3(0.1, 2.0, 0.05), leaves)
-
-
 func _style_tag(label: Label3D, size: int) -> void:
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.fixed_size = true
@@ -540,54 +500,3 @@ func _style_tag(label: Label3D, size: int) -> void:
 	label.font_size = size
 	label.outline_size = 12
 	label.outline_modulate = Color(0.15, 0.02, 0.08)
-
-
-func _add_mesh(root: Node3D, mesh: Mesh, pos: Vector3, material: Material) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = material
-	node.position = pos
-	root.add_child(node)
-	return node
-
-
-func _cylinder(diameter: float, height: float) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = diameter / 2.0
-	mesh.bottom_radius = diameter / 2.0
-	mesh.height = height
-	mesh.radial_segments = 28
-	return mesh
-
-
-func _sphere(diameter: float, height: float) -> SphereMesh:
-	var mesh := SphereMesh.new()
-	mesh.radius = diameter / 2.0
-	mesh.height = height
-	return mesh
-
-
-static var _plain_cache: Dictionary = {}
-
-
-func _plain(color: Color) -> StandardMaterial3D:
-	var key := color.to_html()
-	if not _plain_cache.has(key):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.roughness = 0.8
-		_plain_cache[key] = mat
-	return _plain_cache[key]
-
-
-## Leuchtendes Material, Emission nur beim Anlegen (keine neue Shader-Variante zur Laufzeit).
-func _glow(color: Color, energy: float) -> StandardMaterial3D:
-	var key := "%s|%.2f" % [color.to_html(), energy]
-	if not _plain_cache.has(key):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.emission_enabled = true
-		mat.emission = color
-		mat.emission_energy_multiplier = energy
-		_plain_cache[key] = mat
-	return _plain_cache[key]
