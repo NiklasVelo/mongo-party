@@ -587,14 +587,15 @@ func _build_keyboard() -> void:
 	var board := Node3D.new()
 	var size := Vector3(18.5, 0.4, 5.4)
 	var tilt := deg_to_rad(KEYBOARD_TILT)
-	# Gekippt wird um die Mitte: so weit anheben, dass die vordere Unterkante auf dem Rasen aufliegt
-	var lift := (size.y * cos(tilt) + size.z / 2.0 * sin(tilt)) * KEYBOARD_SCALE
+	var trim := size + Vector3(0.3, 0, 0.3) # goldene Leiste unten, steht ringsum über
+	# Gekippt wird um die Mitte: so weit anheben, dass die vordere Unterkante der Leiste auf dem Tisch aufliegt
+	var lift := (size.y * cos(tilt) + trim.z / 2.0 * sin(tilt)) * KEYBOARD_SCALE
 	board.position = Vector3(-1.5, GRASS_Y + lift, KEYBOARD_Z)
 	board.rotation.x = tilt
 	board.scale = Vector3.ONE * KEYBOARD_SCALE
 	add_child(board)
 	_add_box(size, Vector3(0, -size.y / 2.0, 0), _flat(Color(0.16, 0.14, 0.24)), board)
-	_add_box(Vector3(size.x + 0.3, 0.16, size.z + 0.3), Vector3(0, -size.y + 0.08, 0), _flat(PartyTheme.GOLD.darkened(0.1)), board)
+	_add_box(Vector3(trim.x, 0.16, trim.z), Vector3(0, -size.y + 0.08, 0), _flat(PartyTheme.GOLD.darkened(0.1)), board)
 	# Tastenkappen: unten breiter als oben, wie bei einer echten Tastatur
 	var shapes: Array[Mesh] = []
 	for tone: Color in [Color(0.95, 0.93, 0.9), Color(0.72, 0.66, 0.86)]:
