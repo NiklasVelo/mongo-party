@@ -6,9 +6,11 @@ extends Control
 ## Der lokale Spieler hat die k-te angezeigte Antwort gewählt.
 signal choice_made(index: int)
 
-const BUTTON_COLOR := Color(0.32, 0.12, 0.26)
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+
+const BUTTON_COLOR := Color(0.27, 0.13, 0.32)
 const CHOSEN_COLOR := Color(0.85, 0.3, 0.55)
-const PANEL_COLOR := Color(0.1, 0.05, 0.1, 0.9)
+const PANEL_COLOR := Color(0.12, 0.06, 0.18, 0.94)
 const BORDER_COLOR := Color(1.0, 0.55, 0.75)
 const POINT_TEXTS: Array[String] = ["Autsch.", "Na ja …", "Ganz charmant!", "Herzklopfen!"]
 const POINT_COLORS: Array[Color] = [
@@ -17,7 +19,10 @@ const POINT_COLORS: Array[Color] = [
 
 var _info: Label
 var _time_bar: ProgressBar
-var _scores: Label
+var _board: HudKit.Board
+var _hearts: HeartRow
+var _name_box: StyleBoxFlat
+var _typing: Tween
 var _dialog: PanelContainer
 var _name: Label
 var _title: Label
@@ -36,43 +41,41 @@ func _ready() -> void:
 
 	# Oben: Fortschritt und Zeitbalken
 	var top := VBoxContainer.new()
-	top.anchor_left = 0.5
-	top.anchor_right = 0.5
-	top.offset_left = -300
-	top.offset_right = 300
+	# Links, damit das Namensschild des Dates in der Mitte frei bleibt
+	top.offset_left = 20
+	top.offset_right = 420
 	top.offset_top = 12
 	top.add_theme_constant_override("separation", 6)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top)
-	_info = _label(22, Color(1.0, 0.85, 0.92))
+	_info = PartyTheme.title("", 22, Color(1.0, 0.85, 0.92))
+	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_info)
 	_time_bar = ProgressBar.new()
 	_time_bar.show_percentage = false
-	_time_bar.custom_minimum_size = Vector2(600, 10)
+	_time_bar.custom_minimum_size = Vector2(400, 14)
 	_time_bar.max_value = 1.0
 	_time_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(1.0, 0.45, 0.65)
-	fill.set_corner_radius_all(5)
+	fill.set_corner_radius_all(7)
 	_time_bar.add_theme_stylebox_override("fill", fill)
+	_time_bar.add_theme_stylebox_override("background", HudKit.Draw.flat(Color(PartyTheme.INK, 0.8), 7, Color(1, 1, 1, 0.35), 2))
 	top.add_child(_time_bar)
 
 	# Rechts oben: Herzen aller Spieler
-	var score_panel := PanelContainer.new()
-	score_panel.add_theme_stylebox_override("panel", _box(Color(0.1, 0.05, 0.1, 0.7), Color(1, 0.55, 0.75, 0.6), 10))
-	score_panel.anchor_left = 1.0
-	score_panel.anchor_right = 1.0
-	score_panel.offset_right = -12
-	score_panel.offset_top = 12
-	score_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	score_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(score_panel)
-	_scores = _label(18, Color(1, 0.9, 0.95))
-	_scores.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	score_panel.add_child(_scores)
+	var kit := HudKit.make(self)
+	_board = HudKit.Board.new()
+	_board.title = "Herzen"
+	_board.width = 250.0
+	_board.row_height = 28.0
+	_board.max_height = 370.0 # über dem Textfeld bleiben
+	kit.add(_board, HudKit.TOP_RIGHT)
 
 	# Mitte: großer Text (Sieger)
 	_big = _label(40, Color(1.0, 0.85, 0.4))
+	PartyTheme.make_title(_big, 40)
 	_big.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_big.anchor_left = 0.0
 	_big.anchor_right = 1.0
@@ -105,12 +108,21 @@ func _ready() -> void:
 	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(name_row)
 	_name = _label(28, Color.WHITE)
+	PartyTheme.make_title(_name, 26, Color.WHITE)
+	_name_box = HudKit.Draw.flat(Color.WHITE, 10).duplicate() as StyleBoxFlat
+	_name_box.content_margin_left = 14
+	_name_box.content_margin_right = 14
+	_name.add_theme_stylebox_override("normal", _name_box)
 	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_row.add_child(_name)
 	_title = _label(18, Color(0.85, 0.75, 0.85))
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_title.size_flags_vertical = Control.SIZE_SHRINK_END
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_row.add_child(_title)
+	_hearts = HeartRow.new()
+	_hearts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_row.add_child(_hearts)
 	_text = _label(24, Color.WHITE)
 	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -140,7 +152,8 @@ func _ready() -> void:
 ## Wer spricht: Name in der Farbe der Figur, darunter klein, was sie ist.
 func set_speaker(speaker: String, title: String, color: Color) -> void:
 	_name.text = speaker
-	_name.add_theme_color_override("font_color", color.lightened(0.2))
+	_name_box.bg_color = color.darkened(0.25)
+	_name.visible = speaker != ""
 	_title.text = title
 
 
@@ -153,13 +166,15 @@ func set_time(left: float, total: float) -> void:
 	_time_bar.value = clampf(left / total, 0.0, 1.0) if total > 0.0 else 0.0
 
 
-func set_scores(text: String) -> void:
-	_scores.text = text
+## Fertige Zeilen für HudKit.Board, schon sortiert.
+func set_scores(rows: Array) -> void:
+	_board.set_rows(rows)
 
 
 ## Ein Satz der Figur ohne Antworten (Begrüßung, Abschied).
 func show_line(text: String, feedback := "", feedback_color := Color.WHITE) -> void:
-	_text.text = text
+	_say(text)
+	_hearts.show_points(-1)
 	_set_buttons_visible(false)
 	_locked = true
 	_feedback.text = feedback
@@ -168,7 +183,8 @@ func show_line(text: String, feedback := "", feedback_color := Color.WHITE) -> v
 
 ## Neue Frage. can_answer = false: nur zuschauen (andere Figur oder kein Teilnehmer).
 func show_question(text: String, answers: Array, can_answer: bool, note: String) -> void:
-	_text.text = text
+	_say(text)
+	_hearts.show_points(-1)
 	_set_buttons_visible(true)
 	for i in _buttons.size():
 		var button := _buttons[i]
@@ -193,9 +209,12 @@ func mark_chosen(index: int) -> void:
 
 ## Reaktion der Figur auf die Antwort (index -1 = keine Antwort).
 func show_reaction(text: String, points: int, index: int) -> void:
-	_text.text = text
+	_say(text)
 	mark_chosen(index)
 	points = clampi(points, 0, 3)
+	_hearts.show_points(points)
+	if index >= 0: # der gewählte Knopf zeigt, wie gut die Antwort war
+		_style_button(_buttons[index], [Color(0.4, 0.42, 0.52), Color(0.72, 0.5, 0.2), Color(0.85, 0.35, 0.6), Color(0.95, 0.22, 0.42)][points])
 	var hearts := "♥".repeat(points) if points > 0 else "♡"
 	_feedback.text = "%s  +%d %s" % [POINT_TEXTS[points], points, hearts]
 	_feedback.add_theme_color_override("font_color", POINT_COLORS[points])
@@ -204,6 +223,20 @@ func show_reaction(text: String, points: int, index: int) -> void:
 func show_big(text: String) -> void:
 	_big.text = text
 	_big.visible = text != ""
+	if _big.visible:
+		PartyTheme.pop(_big, 0.4, 0.5)
+
+
+## Der Satz erscheint wie gesprochen, Zeichen für Zeichen (der Text steht sofort ganz im Feld).
+func _say(text: String) -> void:
+	if text == _text.text:
+		return
+	_text.text = text
+	if _typing:
+		_typing.kill()
+	_text.visible_ratio = 0.0
+	_typing = create_tween()
+	_typing.tween_property(_text, "visible_ratio", 1.0, clampf(text.length() / 90.0, 0.25, 1.4))
 
 
 func dialog_rect() -> Rect2:
@@ -243,7 +276,7 @@ func _style_button(button: Button, color: Color) -> void:
 			c = color.lightened(0.15)
 		elif state == "pressed":
 			c = color.lightened(0.3)
-		button.add_theme_stylebox_override(state, _box(c, color.lightened(0.35), 10))
+		button.add_theme_stylebox_override(state, _box(c, PartyTheme.GOLD if state == "hover" else color.lightened(0.35), 14))
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.85))
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -271,3 +304,36 @@ func _box(bg: Color, border: Color, radius: int) -> StyleBoxFlat:
 	box.content_margin_top = 10
 	box.content_margin_bottom = 10
 	return box
+
+
+## Drei Herzen im Textfeld: füllen sich nacheinander nach den Punkten der Antwort.
+class HeartRow extends HudKit.Widget:
+	var _points := -1
+	var _time := 0.0
+
+	func _init() -> void:
+		super()
+		custom_minimum_size = Vector2(132, 34)
+
+	func show_points(points: int) -> void:
+		if points == _points:
+			return
+		_points = points
+		_time = 0.0
+		touch()
+
+	func _tick(delta: float) -> bool:
+		if _points < 0 or _time > 1.6:
+			return false
+		_time += delta
+		return true
+
+	func _draw() -> void:
+		if _points < 0:
+			return
+		for i in 3:
+			var at := Vector2(24 + i * 42, size.y / 2.0)
+			HudKit.Draw.symbol(self, &"heart", at, 13.0, Color(0.36, 0.28, 0.44))
+			var k := clampf((_time - 0.15 - i * 0.22) / 0.3, 0.0, 1.0)
+			if i < _points and k > 0.0:
+				HudKit.Draw.symbol(self, &"heart", at, 14.0 * (k + sin(k * PI) * 0.6), Color(1.0, 0.3, 0.48))
