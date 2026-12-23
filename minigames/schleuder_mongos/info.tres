@@ -26,5 +26,5 @@ emotes_while_playing = true
 record = 1
 record_unit = "Punkte"
 record_min = 0.0
-record_max = 6000.0
+record_max = 8150.0
 mutations = Array[ExtResource("2_mutation")]([SubResource("Mond")])

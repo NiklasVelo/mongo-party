@@ -5,7 +5,7 @@ extends Node
 ## Geprüft: Anmeldung, Bauwerke (gleich bei gleicher Saat, Pokale, nichts überlappt), Zielhilfe und
 ## Bot-Rechnung, Bauwerke stehen von selbst (Physik), Schüsse und ihre Grenzen, Treffer und Punkte,
 ## Bonus (weniger Schüsse schlagen mehr Trümmer), TNT, Abgleich beim Client, alle 15 Level und der Rundenplan, eine ganze Partie mit Bots bis zur Rangliste, Mondschwerkraft,
-## Verlassen, Zeitablauf, 12 Spieler und der Überblick über alle Bahnen in der Auswertung.
+## Verlassen (auch die Teamsumme der Tafel), Rekordgrenze, Zeitablauf, 12 Spieler und der Überblick über alle Bahnen in der Auswertung.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/schleuder_mongos/schleuder_mongos.tscn")
@@ -37,6 +37,7 @@ func _ready() -> void:
 	_test_forts()
 	_test_aim()
 	_test_bonus_rules()
+	_test_record_limit()
 	await _test_standing()
 	await _test_shots()
 	await _test_bonus()
@@ -45,11 +46,12 @@ func _ready() -> void:
 	await _test_full_game()
 	await _test_moon()
 	await _test_leaving()
+	await _test_team_sum()
 	await _test_timeout()
 	await _test_twelve()
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 60
-	_check(_done.size() == 14, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 16, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("schleuder_mongos_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -71,7 +73,7 @@ func _physics(count: int) -> void:
 		await get_tree().physics_frame
 
 
-func _start(count: int, mutation := "") -> Game:
+func _start(count: int, mutation := "", teams := []) -> Game:
 	_ranking = []
 	_finished_count = 0
 	var game: Game = GameScene.instantiate()
@@ -79,11 +81,12 @@ func _start(count: int, mutation := "") -> Game:
 		game.players.append(id)
 	game.info = MinigameRegistry.get_info("schleuder_mongos")
 	game.mutation = mutation
+	game.teams = teams
 	add_child(game)
 	game.finished.connect(func(ranking: Array) -> void:
 		_ranking = ranking
 		_finished_count += 1)
-	game.setup(game.players, [])
+	game.setup(game.players, teams)
 	await _physics(30) # wie im Intro: alles setzt sich
 	game.start()
 	return game
@@ -325,6 +328,30 @@ func _test_bonus_rules() -> void:
 	_done.append("bonus_rules")
 
 
+## Rekordgrenze (info.tres): Die beste denkbare Runde (die drei ergiebigsten Level einer Karte, je alle Pokale mit
+## dem ersten Schuss und dazu alle Trümmer) darf nicht als unmöglich verworfen werden.
+func _test_record_limit() -> void:
+	var limit := MinigameRegistry.get_info("schleuder_mongos").record_max
+	var highest := 0
+	for map: int in Rules.MAP_NAMES:
+		var totals: Array[int] = []
+		for level in Rules.LEVELS:
+			var fort := Rules.build_level(map, level)
+			var total := (Rules.SHOTS - 1) * Rules.bonus_per_shot(fort)
+			for piece: Dictionary in fort:
+				total += Rules.points_for(piece["mat"])
+			totals.append(total)
+		totals.sort()
+		totals.reverse()
+		var best := 0
+		for total: int in totals.slice(0, Rules.STAGES):
+			best += total
+		highest = maxi(highest, best)
+		_check(best <= limit, "%s: %d Punkte sind möglich, die Rekordgrenze ist %d" % [Rules.MAP_NAMES[map], best, limit])
+	_check(limit == highest, "Rekordgrenze %d passt nicht zum Höchstwert %d" % [limit, highest])
+	_done.append("record_limit")
+
+
 func _test_bonus() -> void:
 	var game := await _start(2)
 	for i in game._fort.size():
@@ -466,6 +493,35 @@ func _test_leaving() -> void:
 	_check(_finished_count == 1, "alle weg: Ende")
 	await _stop(game)
 	_done.append("leaving")
+
+
+## Geht einer aus dem Team, zeigt die Tafel dieselben Teamsummen und dieselbe Reihenfolge, nach denen gewertet
+## wird, im Spiel wie in der Auswertung.
+func _test_team_sum() -> void:
+	var game := await _start(4, "", [[1, 2], [3, 4]])
+	game._score = { 1: 300, 2: 500, 3: 250, 4: 200 }
+	game._update_hud()
+	_check(_team_sums(game) == [[0, 800], [1, 450]], "Teamsummen, alle da: %s" % [_team_sums(game)])
+	game.on_player_left(2)
+	for over in [false, true]:
+		if over:
+			game._on_over(game.players.duplicate(), game.players.map(func(id: int) -> int: return game._score[id]))
+		game._update_hud()
+		var counted := game._final_scores()
+		var want: Array = game.make_ranking(counted).map(func(place: Array) -> Array:
+			var total := 0
+			for id: int in place:
+				total += counted[id]
+			return [game.get_team_of(place[0]), total])
+		_check(want[0][0] == 1, "ohne Spieler 2 liegt Team 2 vorn: %s" % [want])
+		_check(_team_sums(game) == want, "Tafel %s, Wertung %s (Auswertung: %s)" % [_team_sums(game), want, over])
+	await _stop(game)
+	_done.append("team_sum")
+
+
+## Teamzeilen der Tafel von oben nach unten: [Team, Summe].
+func _team_sums(game: Game) -> Array:
+	return game._board._teams.map(func(team: Dictionary) -> Array: return [team["team"], team["value"]])
 
 
 func _test_timeout() -> void:
