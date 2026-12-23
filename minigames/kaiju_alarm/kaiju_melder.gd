@@ -1,0 +1,239 @@
+extends Node
+## Rückmeldung in „Kaiju-Alarm“, auf jedem Rechner nur für den eigenen Spieler und ohne Einfluss auf die Regeln:
+## Trefferkreuz und Schadensbogen, „Dein Schaden 420 · Platz 2“, Startmeldung je Rolle, Wegweiser zu freien
+## Fahrzeugen, Sirene kurz vor dem Fall der Stadt, Ticken am Schluss und Dampf am angeschlagenen Monster.
+## Alles entsteht aus dem, was der Server ohnehin schickt. Auf dem dedizierten Server ist jeder Aufruf folgenlos.
+
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const HitMarker := preload("res://minigames/shared/hit_marker.gd")
+const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
+
+## So lange zeigen die Pfeile zu freien Fahrzeugen (s)
+const GUIDE_TIME := 20.0
+## Erst wenn die Kamera nach dem Start hinter der Figur steht (s)
+const GUIDE_FROM := 0.3
+const GUIDE_COLOR := Color(0.55, 1.0, 0.6)
+## Fehlt nur noch so viel der Stadt bis zum Sieg des Monsters, heult die Sirene
+const ALERT_REST := 0.1
+## Unter diesem Anteil seiner Lebenspunkte dampft das Monster
+const STEAM_BELOW := 0.3
+const TICK_FROM := 10
+## Höhe des Schilds über einem geparkten Fahrzeug
+const GUIDE_HEIGHT := { "tank": 5.4, "jet": 4.6, "mecha": 15.2 }
+
+var marks: CanvasLayer
+var damage: DamageLine
+var _game: Minigame
+var _help: CanvasLayer
+var _guides := {} # "tank0" … -> Node3D, auf den gerade ein Pfeil zeigt
+var _alerted := false
+var _siren: AudioStreamPlayer
+var _steam: CPUParticles3D
+
+
+static func make(game: Minigame, help: CanvasLayer, kit: HudKit.Layer) -> Node:
+	var melder: Node = new()
+	melder.name = "Melder"
+	melder._game = game
+	melder._help = help
+	game.add_child(melder)
+	melder.marks = HitMarker.make(game)
+	if kit and game.is_participant() and game.local_id() != game._monster:
+		melder.damage = kit.add(DamageLine.new(), HudKit.TOP, Vector2(0, 82))
+	return melder
+
+
+# --- Treffer und Schaden -------------------------------------------------------------------------
+
+## Ein Schuss ist angekommen (der Schaden ist schon gezählt). from: von wo geschossen wurde.
+func shot(id: int, u: int, from: Vector3, hit: bool, new_hp: float) -> void:
+	if not hit:
+		return
+	var me := _game.local_id()
+	if id == me:
+		marks.hit(new_hp <= 0.0, 1.0 if u == Rules.Unit.FOOT else 1.4)
+	elif me == _game._monster:
+		marks.hurt(from, 0.5 if u == Rules.Unit.FOOT else 1.3)
+	if damage and hit:
+		damage.show_damage(_game._damage, _game._army, me)
+
+
+## Die eigene Einheit hat Lebenspunkte verloren. crashed: selbst abgestürzt, nicht vom Monster getroffen.
+func unit_hurt(lost: float, down: bool, crashed: bool) -> void:
+	var beast: PlayerAvatar = _game._avatars.get_avatar(_game._monster)
+	if crashed or beast == null:
+		marks.hurt()
+	else:
+		marks.hurt(beast.global_position, 2.0 if down else 0.6 + lost / 40.0)
+
+
+# --- Laufend ---------------------------------------------------------------------------------------
+
+## Jedes Bild, solange gespielt wird. before/left: Restzeit vor und nach diesem Bild.
+func tick(before: float, left: float) -> void:
+	Sfx.countdown(before, left, self, TICK_FROM)
+	if not _alerted and Rules.destruction(_game._city, _game._hp) >= Rules.DESTROY_GOAL - ALERT_REST:
+		_alert()
+	if _steam:
+		_steam.emitting = _game._monster_hp < _game._monster_max * STEAM_BELOW
+	_update_guides()
+
+
+func _alert() -> void:
+	_alerted = true
+	_siren = Sfx.play("sirene", -9.0, 0.0, self)
+	var rest := "Noch %d %%!" % roundi(ALERT_REST * 100.0)
+	if _game.local_id() == _game._monster:
+		_game._show_message(rest + "\nGleich gehört die Stadt dir!", 3.0)
+	else:
+		_game._show_message(rest + "\nDann fällt die Stadt!", 3.0)
+
+
+## Schluss: nichts davon soll in das Schlussbild ragen.
+func stop() -> void:
+	marks.clear()
+	_help.clear()
+	_guides.clear()
+	if _steam:
+		_steam.emitting = false
+	if is_instance_valid(_siren):
+		var tween := create_tween()
+		tween.tween_property(_siren, "volume_db", -50.0, 0.8)
+		tween.tween_callback(_siren.queue_free)
+
+
+# --- Wegweiser ---------------------------------------------------------------------------------------
+
+## In den ersten Sekunden zeigt je ein Pfeil auf den nächsten freien Panzer, das nächste freie Flugzeug und den
+## Mecha. Steht man daneben, übernimmt das grüne Schild des Fahrzeugs („E: einsteigen“).
+func _update_guides() -> void:
+	var want := {}
+	var own: PlayerAvatar = _game._avatars.local_avatar
+	if own and own.player_id != _game._monster and _game._elapsed < GUIDE_TIME \
+			and _game._elapsed > GUIDE_FROM and _game._unit.get(own.player_id) == Rules.Unit.FOOT:
+		want = _nearest_free(own.global_position)
+	for key: String in _guides.keys():
+		if not want.has(key):
+			_help.remove_marker(_guides[key])
+			_guides.erase(key)
+			_show_sign(key, true)
+	for key: String in want:
+		if not _guides.has(key):
+			var kind := key.rstrip("0123456789")
+			_guides[key] = want[key]
+			_help.add_marker(want[key], { "tank": "Panzer", "jet": "Flugzeug", "mecha": "Mecha" }[kind], GUIDE_COLOR, GUIDE_HEIGHT[kind])
+			_show_sign(key, false)
+
+
+func _nearest_free(from: Vector3) -> Dictionary:
+	var result := {}
+	for list: Array in [["tank", _game._tanks, "pos"], ["jet", _game._jets, "spot"]]:
+		var best := ""
+		var best_d := INF
+		for i in (list[1] as Array).size():
+			var vehicle: Dictionary = list[1][i]
+			var d := from.distance_to(vehicle[list[2]])
+			if vehicle["ready"] and vehicle["driver"] < 0 and d < best_d:
+				best = "%s%d" % [list[0], i]
+				best_d = d
+		if best != "":
+			result[best] = _game._parked_node(best)
+	if _game._mecha["ready"] and _game._mecha["driver"] < 0:
+		result["mecha"] = _game._mecha_node
+	result.erase(_game._board_key)
+	return result
+
+
+## Das gewöhnliche Schild des Fahrzeugs weicht dem Wegweiser, sonst steht der Name doppelt da.
+func _show_sign(key: String, on: bool) -> void:
+	var sign_label: Label3D = _game._parked_labels.get(key)
+	if sign_label:
+		sign_label.visible = on
+
+
+# --- Dampf -------------------------------------------------------------------------------------------
+
+## Dampf aus Schultern und Rücken, hängt an der Figur des Monsters. Gleiches Material wie der Laufstaub der
+## Figuren, also keine neue Shader-Variante mitten im Spiel.
+func add_steam(monster: PlayerAvatar) -> void:
+	if monster == null or NetworkManager.is_dedicated_server():
+		return
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.local_coords = false
+	p.amount = 40
+	p.lifetime = 1.9
+	p.position = Vector3(0, Rules.MONSTER_HEIGHT * 0.72, 0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(5.0, 2.0, 2.5)
+	p.direction = Vector3.UP
+	p.spread = 25.0
+	p.initial_velocity_min = 4.0
+	p.initial_velocity_max = 8.0
+	p.gravity = Vector3(1.5, 1.0, 0)
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.4
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.4))
+	grow.add_point(Vector2(1, 1.6))
+	p.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.7), Color(1, 1, 1, 0.0)])
+	fade.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+	p.color_ramp = fade
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.5
+	mesh.height = 3.0
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(0.93, 0.95, 0.97)
+	mesh.material = mat
+	p.mesh = mesh
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	monster.add_child(p)
+	_steam = p
+
+
+# --- Eigener Schaden -----------------------------------------------------------------------------------
+
+## „Dein Schaden 420 · Platz 2“ unter den beiden Balken; springt bei jedem eigenen Treffer kurz auf.
+class DamageLine extends HudKit.Widget:
+	var amount := 0
+	var place := 0 # 0 = noch kein Schaden
+	var _pop := 0.0
+
+	func _init() -> void:
+		super()
+		size = Vector2(320, 34)
+
+	## Platz unter allen Soldaten; gleich viel Schaden teilt sich den besseren.
+	func show_damage(all: Dictionary, army: Array[int], me: int) -> void:
+		var mine: float = all.get(me, 0.0)
+		var now := roundi(mine)
+		var better := army.filter(func(id: int) -> bool: return id != me and float(all.get(id, 0.0)) > mine).size()
+		var rank := better + 1 if now > 0 else 0
+		if now > amount:
+			_pop = 1.0
+		if now != amount or rank != place:
+			amount = now
+			place = rank
+			touch()
+
+	func text() -> String:
+		return "Dein Schaden %d" % amount + (" · Platz %d" % place if place > 0 else "")
+
+	func _tick(delta: float) -> bool:
+		if _pop <= 0.0:
+			return false
+		_pop = maxf(0.0, _pop - delta * 4.0)
+		return true
+
+	func _draw() -> void:
+		var gold := place == 1
+		draw_style_box(HudKit.Draw.panel(PartyTheme.GOLD if gold else HudKit.PANEL_BORDER), Rect2(Vector2.ZERO, size))
+		var color := (PartyTheme.GOLD if gold else Color.WHITE).lerp(Color(1.0, 0.55, 0.4), _pop * 0.8)
+		HudKit.Draw.title(self, Vector2(8, 24.0 - _pop * 2.0), text(), 19, color, size.x - 16.0, HORIZONTAL_ALIGNMENT_CENTER)

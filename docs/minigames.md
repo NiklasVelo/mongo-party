@@ -1980,6 +1980,15 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   kommen wieder (Panzer 20 s, Flugzeug 15 s, Mecha 35 s).
 - **Lebensbalken des Monsters:** blitzt bei jedem Treffer hell auf und wackelt kurz, ein heller Rest
   zeigt den gerade verlorenen Teil und läuft langsam nach.
+- **Rückmeldung** (`kaiju_melder.gd`, nur auf dem eigenen Rechner, ohne Einfluss auf die Regeln): Kreuz und Ton beim eigenen
+  Treffer, roter Bogen zur Richtung des eigenen Schadens (auch am Monster; ein Absturz zeigt einen Kreis ohne Richtung). Soldaten sehen
+  „Dein Schaden 420 · Platz 2“ (Platz unter den Soldaten, danach wird die Armee bei einer Niederlage gewertet). Die Startmeldung nennt die
+  Rolle („Du bist das MONSTER!“ bzw. „Haltet das Monster auf!“), jede Rolle hat beim ersten Mal ihre eigene Karte. In den ersten 20 s
+  zeigen Pfeile auf den nächsten freien Panzer, das nächste freie Flugzeug und den Mecha. Fehlen dem Monster noch 10 % der Stadt, heult einmal
+  die Sirene; die letzten 10 s ticken; unter 30 % Lebenspunkten dampft das Monster.
+- **Schlussbild** (`kaiju_schluss.gd` mit `minigames/shared/finale.gd`, 4 s vor der Ergebnistafel): Gewinnt die Armee, fällt das Monster
+  dorthin um, wo am wenigsten steht, sonst brüllt es. Die Kamera sucht sich eine Stelle ohne Häuser im Blick. Längste Partie
+  200 s + 4 s, `max_duration` bleibt 240 s. Ist das Monster nicht mehr da, zeigt das Bild die Soldaten.
 - **Sieg:** Ist die Hälfte der Stadt (nach Lebenspunkten) kaputt, gewinnt das Monster; fällt es,
   gewinnt die Armee gemeinsam (alle teilen den ersten Platz, das Monster ist Letzter). Gewinnt das
   Monster, kommt die Armee nach Schaden am Monster dahinter. Zeitlimit 150 s + 5 s je Spieler über
@@ -2008,7 +2017,9 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   im Panzer, im Flugzeug und als Monster, 12 Spieler), die Panzer-Vorlage selbst in
   `tools/panzer_vorlage_test.tscn` und über das Netz `tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]`
   (Server und Bots: dasselbe Monster und dieselbe Stadt, gleich viele Schüsse, Treffer, Angriffe,
-  eingestürzte Häuser und Einheitswechsel, derselbe Ausgang).
+  eingestürzte Häuser und Einheitswechsel, derselbe Ausgang). Rückmeldung und Schlussbild:
+  `tools/kaiju_melder_test.tscn`; Prüfbilder: `tools/schau/kaiju_alarm.gd` (Lagen `start`, `treffer`, `schaden`, `beschuss`, `alarm`,
+  `dampf`, `faellt`, `bruellt`, `zeit`, `weg`).
 
 ## Mongo-Panzer
 

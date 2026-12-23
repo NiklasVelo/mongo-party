@@ -27,7 +27,7 @@
 		"woolblock": "*Stell dich auf die angesagte Farbe!* ~Alle anderen Blöcke verschwinden.~",
 		"pferderennen": "*Tipp auf die Siegerin* (Tasten 1 bis 5) und schau dem Rennen zu.",
 		"tung_sahur": "Gejagte: *halte durch, bis die Zeit um ist!* Der Jäger schlägt mit {primary}.",
-		"kaiju_alarm": "Ein Spieler ist das *Monster und zertrampelt die Stadt*, alle anderen *halten es auf*. Schießen: {primary}",
+		"kaiju_alarm": "Einer ist das *Monster und zertrampelt die Stadt*, für die anderen gilt: *Haltet das Monster auf!* Schießen: {primary}",
 		"mongo_panzer": "*Ein Treffer reicht!* Schießen mit {primary} – ~Geschosse prallen von Wänden ab~.",
 		"ritterturnier": "*Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!* Dazu {primary} oder {jump} drücken.",
 		"liga_der_mongos": "*Zerstört den gegnerischen Kern!* Rechtsklick läuft und greift an, Q W E R sind Fähigkeiten.",
