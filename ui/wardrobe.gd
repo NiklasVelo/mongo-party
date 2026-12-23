@@ -373,6 +373,8 @@ func _show_slot(slot: String) -> void:
 	_slot = slot
 	_try_on = null
 	_shown_emote = null
+	if _character and slot != EMOTE_TAB:
+		_character.stop_emote() # ein Endlos-Emote liefe sonst beim Anprobieren weiter
 	_scroll.scroll_vertical = 0
 	_refresh()
 

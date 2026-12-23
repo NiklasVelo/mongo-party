@@ -65,6 +65,7 @@ func _ready() -> void:
 	scene_multiplayer.auth_callback = _on_auth_received
 	scene_multiplayer.peer_authenticating.connect(_on_peer_authenticating)
 	scene_multiplayer.peer_authentication_failed.connect(_on_peer_authentication_failed)
+	set_process(false) # nur solange jemand ein Endlos-Emote macht
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -166,6 +167,7 @@ func _end(reason: String) -> void:
 	players.clear()
 	_pending_logins.clear()
 	_accounts.clear()
+	_endless_emotes.clear()
 	_account_ticket = ""
 	Account.set_presence("")
 	_joined = false
@@ -291,6 +293,9 @@ func _server_register(id: int, player_name: String, account: String) -> void:
 	players[id]["cosmetics"] = PlayerProfiles.server_join(id, own_name)
 	log_info("Spieler beigetreten: %s (ID %d)" % [final_name, id])
 	_broadcast_players()
+	for other: int in _endless_emotes: # wer später kommt, sieht laufende Endlos-Emotes auch
+		if id != local_id():
+			_rpc_play_emote.rpc_id(id, other, _endless_emotes[other])
 	player_registered.emit(id)
 
 
@@ -462,9 +467,18 @@ const EMOTE_TOLERANCE := 200
 ## Nur Server: Zeitpunkt des letzten Emotes je Spieler (ms).
 var _emote_times: Dictionary = {}
 var _own_emote_time := -EMOTE_COOLDOWN
+## Laufende Endlos-Emotes { Spieler: Kennung }, auf jedem Rechner. Der Server beendet sie mit der Kennung "".
+var _endless_emotes: Dictionary = {}
 
 
+## Läuft das Emote schon endlos, hört dieselbe Auswahl damit auf (ohne Abklingzeit).
 func request_emote(emote_id: String) -> void:
+	if emote_id != "" and get_endless_emote(local_id()) == emote_id:
+		if is_server():
+			_server_play_emote(local_id(), "")
+		else:
+			_rpc_request_emote.rpc_id(1, "")
+		return
 	var now := Time.get_ticks_msec()
 	if now - _own_emote_time < EMOTE_COOLDOWN:
 		return
@@ -481,7 +495,16 @@ func _rpc_request_emote(emote_id: String) -> void:
 		_server_play_emote(multiplayer.get_remote_sender_id(), emote_id)
 
 
+## Endlos-Emote, das der Spieler gerade macht ("" = keines).
+func get_endless_emote(id: int) -> String:
+	return _endless_emotes.get(id, "")
+
+
 func _server_play_emote(id: int, emote_id: String) -> void:
+	if emote_id == "": # aufhören darf man immer, aber nur mit etwas, das läuft
+		if _endless_emotes.has(id):
+			_server_send_emote(id, "")
+		return
 	if not players.has(id) or not GameManager.emotes_allowed(id):
 		return
 	# Nur Freigeschaltetes (PlayerProfiles kennt den Stand vom Konto-Dienst)
@@ -492,9 +515,33 @@ func _server_play_emote(id: int, emote_id: String) -> void:
 		return
 	_emote_times[id] = now
 	server_emote_played.emit(id)
+	_server_send_emote(id, emote_id)
+
+
+func _server_send_emote(id: int, emote_id: String) -> void:
 	rpc_all(self, &"_rpc_play_emote", id, emote_id)
+	_note_endless(id, emote_id)
 	if not is_dedicated_server():
 		emote_played.emit(id, emote_id)
+
+
+func _note_endless(id: int, emote_id: String) -> void:
+	var emote := EmoteRegistry.get_emote(emote_id)
+	if emote and emote.is_endless():
+		_endless_emotes[id] = emote_id
+	else:
+		_endless_emotes.erase(id)
+	set_process(not _endless_emotes.is_empty())
+
+
+## Läuft nur, solange jemand ein Endlos-Emote macht: Wer geht, ist raus, und wo Emotes nicht mehr erlaubt
+## sind (Runde beginnt, Absprung aus dem Flugzeug), beendet der Server es für alle.
+func _process(_delta: float) -> void:
+	for id: int in _endless_emotes.keys():
+		if not players.has(id):
+			_note_endless(id, "")
+		elif is_server() and not GameManager.emotes_allowed(id):
+			_server_send_emote(id, "")
 
 
 ## Etwas Neues freigeschaltet (Kauf im Shop) oder das Emote-Rad geändert: Der Server fragt beim Konto-Dienst
@@ -516,7 +563,8 @@ func _rpc_request_unlock_refresh() -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_play_emote(id: int, emote_id: String) -> void:
-	if players.has(id) and EmoteRegistry.get_emote(emote_id) != null:
+	if players.has(id) and (emote_id == "" or EmoteRegistry.get_emote(emote_id) != null):
+		_note_endless(id, emote_id)
 		emote_played.emit(id, emote_id)
 
 

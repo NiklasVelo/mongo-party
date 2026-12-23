@@ -45,7 +45,7 @@ def test_catalog_has_all_emotes_with_rarity():
     assert len(EMOTES) == len(files) > 0
     for c in EMOTES.values():
         assert c.slot == catalog.EMOTE_SLOT and c.rarity in ("common", "rare", "epic", "legendary"), c.id
-        assert c.source in ("start", "shop", "earned"), f"{c.id}: Emotes gibt es nicht im Battle Pass"
+        assert c.source in ("start", "pass", "shop", "earned"), c.id
     cosmetic_ids = {f.stem for f in (ASSETS / "kosmetik").glob("*.json")}
     assert not cosmetic_ids & {f.stem for f in files}, "Emote heißt wie eine Kosmetik"
     assert 3 <= len(START) <= 8, "ein paar Grund-Emotes von Anfang an, damit das Rad nie leer ist"
@@ -106,7 +106,7 @@ def test_normalize_versions():
 def test_revoked_emotes_are_taken_from_everyone():
     """Version 3: alles außer den Basis-Emotes wird entzogen, auch vom Rad."""
     for cid in stats.REVOKED_EMOTES:
-        assert EMOTES[cid].source in ("shop", "earned"), cid
+        assert EMOTES[cid].source in ("pass", "shop", "earned"), cid
     assert sorted(set(EMOTES) - set(stats.REVOKED_EMOTES)) == START, "nur die Basis-Emotes bleiben"
     old = {"version": 2, "unlocked": ["winken", "pissen", "wurm", "partyhut"],
            "emote_wheel": ["pissen", "winken", "haufen", "tanzen"]}
@@ -251,6 +251,80 @@ def test_earned_emote_is_reported_and_placed(client, register, tmp_path, monkeyp
     # Der Spielserver sieht es beim Nachfragen (Prüfung vor dem Abspielen)
     worn = client.get(f"/v1/server/worn/{bert['player_id']}").json()
     assert item in worn["unlocked"] and not set(EMOTES) - set(START) - {item} & set(worn["unlocked"])
+
+
+# --- Jonglieren (Battle Pass) ------------------------------------------------------------------------
+
+JUGGLE, JUGGLE_TIER = "jonglieren", 21
+late_tiers = pytest.mark.parametrize("tier", [JUGGLE_TIER, 40, 43])
+
+
+def pass_state(tier, **extra):
+    return {"version": stats.VERSION, "unlocked": list(START),
+            "pass": {"xp": bp.xp_for_tier(tier, CFG), "tier": tier, "coins": 777, "earned": 777}, **extra}
+
+
+def test_juggle_is_rare_and_only_in_pass(client, register):
+    c = EMOTES[JUGGLE]
+    assert (c.rarity, c.source, c.unlock_type, c.unlock_count, c.price) == ("rare", "pass", "pass", JUGGLE_TIER, 0)
+    assert CFG.REWARDS[JUGGLE_TIER] == JUGGLE and bp.reward_coins(JUGGLE_TIER, CFG) == 125, "Münzen der Stufe bleiben"
+    acc = register()
+    offer = {i["id"] for i in client.get("/v1/shop", headers=auth(acc["session_token"])).json()["items"]}
+    assert offer and JUGGLE not in offer
+    assert client.post("/v1/shop/buy", json={"item": JUGGLE, "price": 0},
+                       headers=auth(acc["session_token"])).status_code >= 400
+    data = stats.normalize(None, CFG)
+    data["counts"] = {k: stats.MAX_COUNT for k in data["counts"]}
+    data["minigame_wins"] = {f"m{i}": 50 for i in range(100)}
+    data["pass"]["tier"] = JUGGLE_TIER - 1
+    assert JUGGLE not in stats.collect_unlocks(data, CAT)
+
+
+def test_juggle_tier_gives_emote_and_coins():
+    data = stats.normalize(None, CFG)
+    bp.add_xp(data, bp.xp_for_tier(JUGGLE_TIER - 1, CFG), CFG)
+    bp.advance(data, CFG, CAT)
+    coins = data["pass"]["coins"]
+    assert JUGGLE not in data["unlocked"]
+    owned = json.loads(json.dumps(data))
+    owned["unlocked"].append(JUGGLE)
+    for state, gain in ((data, 125), (owned, 125 + CFG.OWNED_COINS)):
+        bp.add_xp(state, bp.tier_cost(JUGGLE_TIER, CFG), CFG)
+        assert bp.advance(state, CFG, CAT) == [JUGGLE_TIER]
+        assert state["unlocked"].count(JUGGLE) == 1 and state["pass"]["coins"] == coins + gain
+
+
+@late_tiers
+def test_juggle_is_given_late(client, register, tmp_path, tier):
+    """Stufe vor dem Update erreicht: Emote kommt beim nächsten Laden nach, auch aufs eigene Rad; Münzen bleiben."""
+    acc = register()
+    conn = sqlite3.connect(tmp_path / "konten.db")
+    account_id = conn.execute("SELECT id FROM accounts").fetchone()[0]
+    old = pass_state(tier, emote_wheel=["winken", "", "tanzen"])
+    conn.execute("INSERT OR REPLACE INTO progress (account_id, data, updated_at) VALUES (?, ?, 0)", (account_id, json.dumps(old)))
+    conn.commit()
+    p = me(client, acc)
+    assert JUGGLE in p["unlocked"] and p["emote_wheel"][:3] == ["winken", JUGGLE, "tanzen"] and p["pass"]["coins"] == 777
+    assert JUGGLE in client.get(f"/v1/server/worn/{acc['player_id']}").json()["unlocked"]
+    # Vom Rad genommen bleibt es unten
+    assert put_wheel(client, acc, ["winken", "", "tanzen"]).status_code == 200
+    p = me(client, acc)
+    assert JUGGLE in p["unlocked"] and JUGGLE not in p["emote_wheel"]
+
+
+def test_juggle_lands_on_wheel_when_tier_is_reached(client, register, tmp_path, monkeypatch, capsys):
+    server, anna, bert = setup(client, register, tmp_path, monkeypatch, capsys)
+    conn = sqlite3.connect(tmp_path / "konten.db")
+    old = pass_state(JUGGLE_TIER - 1, emote_wheel=["winken"])
+    old["pass"]["xp"] = bp.xp_for_tier(JUGGLE_TIER, CFG) - 1
+    account_id = conn.execute("SELECT id FROM accounts WHERE player_id = ?", (anna["player_id"],)).fetchone()[0]
+    conn.execute("INSERT OR REPLACE INTO progress (account_id, data, updated_at) VALUES (?, ?, 0)", (account_id, json.dumps(old)))
+    conn.commit()
+    body = round_body("j1", (anna["player_id"], 1, 10), (bert["player_id"], 2, 7))
+    answer = client.post("/v1/server/results", json=body, headers=server).json()["players"][anna["player_id"]]
+    assert f"battle_pass:{JUGGLE_TIER}" in answer["fresh"]
+    p = me(client, anna)
+    assert JUGGLE in p["unlocked"] and p["emote_wheel"][:2] == ["winken", JUGGLE]
 
 
 def test_auto_wheel_is_not_filled_in():

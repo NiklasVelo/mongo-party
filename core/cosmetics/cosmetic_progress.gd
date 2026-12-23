@@ -132,16 +132,14 @@ func unclaimed_tiers() -> Array[int]:
 
 ## Liegt das Stück noch zum Abholen im Battle Pass? (Was man schon trägt oder hatte, nicht.)
 func is_unclaimed(cosmetic: Unlockable) -> bool:
-	if cosmetic.is_emote():
-		return false # Emotes gibt es nicht im Battle Pass
 	var tier := BattlePass.tier_of(cosmetic.id)
 	return tier > 0 and unclaimed_tiers().has(tier) and not _pass_owned.has(tier) \
-			and _data["equipped"].get(cosmetic.slot) != cosmetic.id
+			and (cosmetic.is_emote() or _data["equipped"].get(cosmetic.slot) != cosmetic.id)
 
 
 ## Münzen, die es auf dieser Stufe gab (auch der Ersatz für ein schon vorhandenes Stück).
 func tier_coins(tier: int) -> int:
-	return BattlePass.OWNED_COINS if _pass_owned.has(tier) else BattlePass.reward_coins(tier)
+	return BattlePass.reward_coins(tier) + (BattlePass.OWNED_COINS if _pass_owned.has(tier) else 0)
 
 
 ## Mongo-Münzen ohne die noch nicht abgeholten.
@@ -154,10 +152,16 @@ func get_claimed_coins() -> int:
 
 ## Belohnungen bis zu dieser Stufe abgeholt.
 func claim_tier(tier: int) -> void:
+	var before := _pass_claimed
 	_pass_claimed = maxi(_pass_claimed, mini(tier, _data["pass"]["tier"]))
 	_pass_owned.assign(_pass_owned.filter(func(t: int) -> bool: return t > _pass_claimed))
 	_save()
 	changed.emit()
+	# Ein Emote kommt beim Abholen auf den ersten freien Platz eines selbst belegten Rads
+	for claimed in range(before + 1, _pass_claimed + 1):
+		var item := BattlePass.reward_cosmetic(claimed)
+		if item and item.is_emote() and has_own_wheel():
+			add_to_wheel(item.id)
 
 
 func get_pass_bar_xp() -> int:
@@ -214,7 +218,11 @@ func equip(slot: String, id: String) -> void:
 
 ## Das Rad: CosmeticStats.WHEEL_SLOTS Plätze, je die Kennung eines freigeschalteten Emotes oder "".
 func get_emote_wheel() -> Array[String]:
-	return CosmeticStats.wheel(_data, PlayerProfiles.unlocks_everything())
+	var wheel := CosmeticStats.wheel(_data, PlayerProfiles.unlocks_everything())
+	for i in wheel.size(): # noch nicht im Battle Pass abgeholt: Platz bleibt so lange leer
+		if wheel[i] != "" and not is_unlocked(EmoteRegistry.get_emote(wheel[i])):
+			wheel[i] = ""
+	return wheel
 
 
 ## Das Rad, wie es im Spiel gilt: Trägt man ein Stück mit eigenem Emote (EmoteRegistry.worn_emote, z. B. das

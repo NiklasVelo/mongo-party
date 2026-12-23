@@ -384,8 +384,15 @@ func follow_emotes(peer_id: int) -> void:
 	_peer_id = peer_id
 	if not NetworkManager.emote_played.is_connected(_on_emote_played):
 		NetworkManager.emote_played.connect(_on_emote_played)
+	# Endlos-Emote, das schon läuft (Figur neu aufgebaut oder Platz gewechselt)
+	var running := NetworkManager.get_endless_emote(peer_id)
+	if running != "" and (_emote == null or _emote.id != running):
+		play_emote(EmoteRegistry.get_emote(running))
+	elif running == "" and _emote and _emote.is_endless():
+		stop_emote()
 
 
+## emote_id "" = Endlos-Emote abgebrochen (play_emote(null) hört auf).
 func _on_emote_played(id: int, emote_id: String) -> void:
 	if id == _peer_id:
 		play_emote(EmoteRegistry.get_emote(emote_id))
@@ -487,7 +494,11 @@ func _process(delta: float) -> void:
 				if _emote_time >= thud[0] and _emote_time - delta < thud[0]:
 					EmoteDust.thud(self, thud[1], Vector3(-thud[3], 0.0, -thud[2]))
 		if _emote_time >= _emote.duration:
-			stop_emote()
+			if not _emote.is_endless():
+				stop_emote()
+			elif _emote_label: # der Ruf steht nur im ersten Durchgang da
+				_emote_label.queue_free()
+				_emote_label = null
 	var t := _time
 	# Zielwinkel: x = vor/zurück schwingen, z = seitlich abspreizen
 	var arm_l := Vector2.ZERO
