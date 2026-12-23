@@ -388,12 +388,13 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   schickt Änderungen gebündelt alle 0,1 s. Der Boden ist eine Textur mit einem Pixel je Feld und
   Shader (`floor.gdshader`). Er lässt die Farbränder nass auslaufen, höchstens ein Viertel Feld weit; gezählt wird je Feld.
 - **Aussehen:** Farbenfabrik (`farbenfabrik.gd`) mit blubbernden Tanks und Farbfällen über einem marmorierten See. Bande und
-  Hindernisse sind im Spiel unsichtbare Kollision (`_wall`), die Kulisse zeichnet sie in denselben Maßen (`crate`).
+  Hindernisse sind im Spiel unsichtbare Kollision (`_wall`), die Kulisse zeichnet sie in denselben Maßen (`crate`). Nur an der
+  Bande reicht die Kollision höher (`BORDER_HEIGHT`), damit niemand hinausspringt.
 
 - Item: Alle 3–5,5 s erscheint ein schwebender Farbeimer mit Lichtsäule auf einem freien
   Feld (höchstens einer gleichzeitig). Wer ihn einsammelt, bekommt eine Extra-Farbbombe
   (Vorrat bis 3), die auch während der Abklingzeit geworfen werden kann.
-- Test: `tools/malerei_test.tscn` (Bombe an der Bande, Vorrat, Rekordgrenze).
+- Test: `tools/malerei_test.tscn` (Bombe an der Bande, Vorrat, Rekordgrenze, Sprung gegen die Bande).
 
 ## Kartrennen
 

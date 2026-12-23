@@ -35,6 +35,8 @@ const ITEM_DELAY_MIN := 3.0
 const ITEM_DELAY_MAX := 5.5
 const ITEM_PICKUP := 1.1
 const ITEM_MAX_STOCK := 3
+## Unsichtbare Kollision über der 0,8 m hohen Bande: Ein Sprung schafft 1,3 m, und draußen ist kein Boden
+const BORDER_HEIGHT := 6.0
 ## Feld-Werte: -1 frei, -2 blockiert (Hindernis), sonst Gruppen-Index
 const FREE := -1
 const BLOCKED := -2
@@ -620,8 +622,8 @@ func _build_arena() -> void:
 	scenery.build(_half)
 	# Bande ringsum (das Aussehen kommt aus der Kulisse)
 	for side in [-1.0, 1.0]:
-		_wall(Vector3(0, 0.4, side * (_half + 0.25)), Vector3(_size + 1.0, 0.8, 0.5))
-		_wall(Vector3(side * (_half + 0.25), 0.4, 0), Vector3(0.5, 0.8, _size + 1.0))
+		_wall(Vector3(0, BORDER_HEIGHT / 2.0, side * (_half + 0.25)), Vector3(_size + 1.0, BORDER_HEIGHT, 0.5))
+		_wall(Vector3(side * (_half + 0.25), BORDER_HEIGHT / 2.0, 0), Vector3(0.5, BORDER_HEIGHT, _size + 1.0))
 	# Hindernisse (Felder darunter zählen nicht)
 	for i in OBSTACLES.size():
 		var o: Array = OBSTACLES[i]
@@ -635,7 +637,7 @@ func _build_arena() -> void:
 				_tiles[index] = BLOCKED
 
 
-## Unsichtbare Kollision; was man sieht, baut farbenfabrik.gd in denselben Maßen.
+## Unsichtbare Kollision; was man sieht, baut farbenfabrik.gd in denselben Maßen (nur die Bande ist dort niedriger).
 func _wall(center: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1

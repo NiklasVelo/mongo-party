@@ -2,7 +2,8 @@ extends Node
 ## Test der Malerei-Arena ohne Fenster:
 ##   godot --headless --path . res://tools/malerei_test.tscn
 ## Prüft: eine Bombe an der Bande färbt den Teil, der auf dem Feld liegt, die Anzeige der Extra-Bomben stimmt
-## mit dem Server überein, und die Rekordgrenze lässt die ganze Fläche beider Arenen zu.
+## mit dem Server überein, die Rekordgrenze lässt die ganze Fläche beider Arenen zu, und niemand springt
+## über die Bande aus der Arena.
 ## Endet mit 0 (alles gut) oder 1.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -27,6 +28,7 @@ func _ready() -> void:
 	await _test_bomb_at_border()
 	await _test_extra_bombs()
 	await _test_record_limit()
+	await _test_jump_over_border()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -133,3 +135,27 @@ func _test_record_limit() -> void:
 				count, game._paintable, game.info.record_max])
 		_check(game.info.record_max <= game.TILES_MANY * game.TILES_MANY, "Rekordgrenze über der größten Arena")
 		await _end(game)
+
+
+## Mit Anlauf gegen jede Bande springen, auch vom höchsten Punkt eines Sprungs aus geschubst: Man bleibt drin.
+func _test_jump_over_border() -> void:
+	var game := _start(2)
+	var own: PlayerAvatar = game._avatars.get_avatar(1)
+	own.bot = true # die Figur steuert der Test
+	for pushed: bool in [false, true]:
+		for side in 4:
+			var facing: float = side * PI / 2.0
+			var forward := Vector3(-sin(facing), 0, -cos(facing))
+			own.camera_yaw = 0.0
+			own.teleport(forward * (game._half - 3.0) + Vector3(3.0 * absf(forward.z), 0.05, 3.0 * absf(forward.x)), facing)
+			own.bot_brain = func(_pos: Vector3) -> Vector2:
+				own.bot_wants_jump = true
+				return Vector2(forward.x, forward.z)
+			for i in 120:
+				await get_tree().physics_frame
+				if pushed and i == 35:
+					own.knockback(forward * game.KNOCK_SPEED + Vector3.UP * game.KNOCK_UP)
+			var at := own.global_position
+			_check(at.y > -0.1 and absf(at.x) < game._half and absf(at.z) < game._half,
+					"Bande %d%s: Figur springt aus der Arena, nach 2 s bei %s" % [side, " (geschubst)" if pushed else "", at])
+	await _end(game)
