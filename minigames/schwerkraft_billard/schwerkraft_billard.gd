@@ -12,6 +12,8 @@ extends Minigame
 
 const Space := preload("res://minigames/schwerkraft_billard/billard_space.gd")
 const Look := preload("res://minigames/schwerkraft_billard/billard_look.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -75,13 +77,13 @@ var _bot_wait := 0.0
 
 # HUD
 var _hud: Control
-var _title_label: Label
-var _time_label: Label
-var _board_label: Label
+var _time_widget: HudKit.Clock
+var _board: HudKit.Board
+var _fx: Fx
+var _near_wall: Array[bool] = []
 var _message_label: Label
 var _hint_label: Label
-var _power_back: ColorRect
-var _power_fill: ColorRect
+var _power_bar: HudKit.Bar
 var _message_left := 0.0
 
 
@@ -121,7 +123,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_build_hud()
 	if not NetworkManager.is_dedicated_server():
 		_camera = Camera3D.new()
-		_camera.fov = 52.0
+		_camera.fov = 54.0
 		# Kamera rückt bei kleinerem Sonnensystem näher heran (Bild bleibt gleich gefüllt)
 		var zoom := Space.ARENA_RADIUS / Space.BASE_ARENA_RADIUS
 		_camera.position = Vector3(0.0, 33.0, 21.0) * zoom
@@ -209,6 +211,7 @@ func _process(delta: float) -> void:
 		return
 	_update_aim_angle()
 	_update_visuals(delta)
+	_update_effects(delta)
 	_update_preview()
 	_message_left -= delta
 	if _message_left <= 0.0:
@@ -401,6 +404,8 @@ func _on_sun(i: int, hitter: int, change: Dictionary) -> void:
 		return
 	if i < _characters.size():
 		_characters[i].burst($World, 2.5)
+	_look.swallow()
+	_fx.splinters(Vector3(shown.x, 0.6, shown.z), NetworkManager.get_player_color(victim), 16, 1.4)
 	Sfx.play_at("zischen", shown, 2.0, 40.0)
 	var hi := players.find(hitter)
 	if hi >= 0:
@@ -439,6 +444,7 @@ func _on_respawn(i: int, pos: Vector2, version: int) -> void:
 		_moon_offsets[i] = Vector3.ZERO
 	if _camera and i < _characters.size():
 		_characters[i].visible = true
+		_fx.ring(Vector3(pos.x, 0.0, pos.y), NetworkManager.get_player_color(players[i]).lightened(0.3), 2.6)
 		if players[i] == local_id():
 			_show_message("Dein Mond ist zurück!", 1.5)
 
@@ -486,6 +492,9 @@ func _play_hits(events: Array) -> void:
 			var a: Space.Moon = _moons[ev[1]]
 			var b: Space.Moon = _moons[ev[2]]
 			var at := (a.pos + b.pos) * 0.5
+			_fx.ring(Vector3(at.x, 0.4, at.y), Color(1.0, 0.95, 0.75), clampf(0.8 + ev[3] * 0.14, 1.0, 2.6))
+			if ev[3] > 5.0:
+				_fx.splinters(Vector3(at.x, 0.5, at.y), Color(0.85, 0.85, 0.95), 8, 0.8)
 			Sfx.play_at("rempler", Vector3(at.x, 0.5, at.y), clampf(-14.0 + ev[3], -14.0, 0.0), 30.0, 0.15)
 
 
@@ -584,6 +593,7 @@ func _update_visuals(delta: float) -> void:
 			var node := _moon_nodes[i]
 			node.visible = alive
 			node.position = pos
+			_flash_wall(i, m)
 			var flat := Vector3(m.vel.x, 0.0, m.vel.y)
 			if flat.length() > 0.05:
 				node.rotate(Vector3.UP.cross(flat).normalized(), flat.length() * delta / Space.MOON_RADIUS)
@@ -605,6 +615,27 @@ func _update_visuals(delta: float) -> void:
 			character.anim = "idle"
 
 
+## Leuchtspuren und Ladering.
+func _update_effects(delta: float) -> void:
+	var list: Array = []
+	for i in _moon_nodes.size():
+		list.append([_shown_moon(i), NetworkManager.get_player_color(players[i]), _moons[i].state == Space.State.FLY])
+	_look.draw_trails(list, delta)
+	var me := players.find(local_id())
+	var shown: bool = me >= 0 and _moons[me].state == Space.State.FLY and _phase != Phase.OVER
+	_look.show_reload(_shown_moon(me) if shown else Vector3.ZERO, 1.0 - _reload[me] / RELOAD if shown else 0.0, shown)
+
+
+## Prallt ein Mond an die Bande, leuchtet sie dort auf (nur Anzeige, aus Ort und Tempo erkannt).
+func _flash_wall(i: int, m: Space.Moon) -> void:
+	while _near_wall.size() <= i:
+		_near_wall.append(false)
+	var near := m.pos.length() > Space.ARENA_RADIUS - Space.MOON_RADIUS - 0.35
+	if near and not _near_wall[i] and m.vel.length() > 2.0:
+		_look.wall_hit(m.pos)
+	_near_wall[i] = near
+
+
 func _update_preview() -> void:
 	var me := players.find(local_id())
 	var show := me >= 0 and _can_shoot(local_id()) and not CmdLine.has_flag("bot")
@@ -623,36 +654,27 @@ func _update_preview() -> void:
 
 func _build_hud() -> void:
 	_hud = $HudLayer/Hud
-	_title_label = _label(28, Color(1.0, 0.85, 0.45))
-	_place(_title_label, 0.5, 0.0, -420, 10, 420, 48)
-	_time_label = _label(44, Color.WHITE)
-	_place(_time_label, 0.5, 0.0, -120, 46, 120, 102)
-	_board_label = _label(17, Color.WHITE)
-	_board_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_board_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_board_label.clip_text = true
-	var backing := StyleBoxFlat.new()
-	backing.bg_color = Color(0.03, 0.04, 0.1, 0.6)
-	backing.set_corner_radius_all(8)
-	backing.set_content_margin_all(10)
-	_board_label.add_theme_stylebox_override("normal", backing)
-	_place(_board_label, 0.0, 0.0, 14, 14, 324, 14 + 24 + 25 * (players.size() + 1))
+	_fx = Fx.of(self)
+	var kit := HudKit.make(self)
+	_time_widget = HudKit.Clock.new()
+	kit.add(_time_widget, HudKit.TOP)
+	_board = HudKit.Board.new()
+	_board.title = "Punkte"
+	_board.width = 270.0
+	_board.row_height = 29.0
+	kit.add(_board, HudKit.TOP_LEFT)
+	_power_bar = HudKit.Bar.new("Kraft", PartyTheme.GOLD, &"bolt")
+	_power_bar.size.x = 340.0
+	_power_bar.warn_below = 0.0
+	_power_bar.value_text = " "
+	kit.add(_power_bar, HudKit.BOTTOM, Vector2(-15, -44))
 	_message_label = _label(32, Color.WHITE)
+	PartyTheme.make_title(_message_label, 32, PartyTheme.GOLD)
 	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_message_label, 0.5, 0.5, -500, -200, 500, -130)
 	_hint_label = _label(18, Color(0.92, 0.92, 0.92))
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_hint_label, 0.5, 1.0, -600, -60, 600, -12)
-	_power_back = ColorRect.new()
-	_power_back.color = Color(0.0, 0.0, 0.0, 0.55)
-	_power_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_power_back, 0.5, 1.0, -160, -100, 160, -76)
-	_power_fill = ColorRect.new()
-	_power_fill.color = Color(1.0, 0.75, 0.2)
-	_power_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_power_fill.position = Vector2(3, 3)
-	_power_fill.size = Vector2(0, 18)
-	_power_back.add_child(_power_fill)
 
 
 func _label(size: int, color: Color) -> Label:
@@ -687,28 +709,21 @@ func _show_message(text: String, seconds: float) -> void:
 
 
 func _update_hud() -> void:
-	if _title_label == null:
+	if _board == null:
 		return
-	_title_label.text = "Schwerkraft-Billard"
-	_time_label.text = str(ceili(_time_left)) if _phase != Phase.OVER else ""
-	var lines: Array[String] = ["Punkte (Abschüsse)"]
-	var order := players.duplicate()
-	order.sort_custom(func(a: int, b: int) -> bool: return _points[a] > _points[b] if _points[a] != _points[b] else a < b)
-	for id: int in order:
-		var who := get_player_name(id)
-		if who.length() > 14:
-			who = who.left(13) + "…"
-		var state := ""
-		var i := players.find(id)
-		if _gone.has(id):
-			state = "  weg"
-		elif _moons[i].state == Space.State.DEAD:
-			state = "  ☀"
-		lines.append("%s%s  %d (%d)%s" % ["▶ " if id == local_id() else "", who, _points[id], _knockouts[id], state])
-	_board_label.text = "\n".join(lines)
+	_time_widget.visible = _phase != Phase.OVER
+	_time_widget.set_time(_time_left)
+	var extra := {}
+	for i in players.size():
+		var id := players[i]
+		var marks: Array = [] # ein Stern je Abschuss, höchstens vier
+		for k in mini(_knockouts[id], 4):
+			marks.append([&"star", PartyTheme.GOLD])
+		extra[id] = { "marks": marks, "gone": _gone.has(id), "out": _moons[i].state == Space.State.DEAD and not _gone.has(id) }
+	_board.show_scores(self, _points, true, extra)
 	var me := players.find(local_id())
-	_power_back.visible = me >= 0 and _can_shoot(local_id())
-	_power_fill.size.x = 314.0 * (charge_power(_charge_time) if _charging else 0.0)
+	_power_bar.visible = me >= 0 and _can_shoot(local_id())
+	_power_bar.set_value(charge_power(_charge_time) if _charging else 0.0)
 	if me < 0:
 		_hint_label.text = "Du schaust zu"
 	elif _gone.has(local_id()) or _phase != Phase.PLAY:

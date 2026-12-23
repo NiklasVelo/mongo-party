@@ -3,6 +3,7 @@ extends Control
 ## und Duell, rechts der Punktestand. Zeigt nur an und meldet Eingaben per Signal; was gilt,
 ## entscheidet der Server (pointen_battle.gd).
 
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Rules := preload("res://minigames/pointen_battle/rules.gd")
 
 signal answer_submitted(text: String)
@@ -10,7 +11,11 @@ signal vote_pressed(side: int)
 
 const WIDTH := 1260.0
 const MAIN_WIDTH := 1000.0
-const ROWS := 12
+const PAPER := Color(1.0, 0.97, 0.88)
+## Sprechblase: Größe, Innenrand und Schrift. Lange Pointen werden kleiner gesetzt, statt die Blase über ihren Zipfel wachsen zu lassen.
+const CARD := Vector2(470, 112)
+const CARD_MARGIN := 10.0
+const CARD_FONT := 24
 
 var _title: Label
 var _time: Label
@@ -21,8 +26,7 @@ var _duel: HBoxContainer
 var _cards: Array[Button] = []
 var _results: Array[Label] = []
 var _status: Label
-var _rank_names: Array[Label] = []
-var _rank_values: Array[Label] = []
+var _board: HudKit.Board
 var _card_styles: Array[StyleBoxFlat] = []
 var _can_vote := false
 var _short := false
@@ -41,18 +45,20 @@ func _ready() -> void:
 	root.offset_bottom = 360
 
 	_title = _label(26, HORIZONTAL_ALIGNMENT_LEFT)
+	PartyTheme.make_title(_title, 25)
 	_place(root, _title, Vector2(8, 0), Vector2(MAIN_WIDTH - 140, 36))
 	_time = _label(26, HORIZONTAL_ALIGNMENT_RIGHT)
+	PartyTheme.make_title(_time, 28, Color.WHITE)
 	_place(root, _time, Vector2(MAIN_WIDTH - 130, 0), Vector2(120, 36))
 
 	var main := _panel(root, Vector2(0, 42), Vector2(MAIN_WIDTH, 300))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	main.add_child(box)
-	_prompt = _label(26, HORIZONTAL_ALIGNMENT_CENTER)
+	_prompt = _label(28, HORIZONTAL_ALIGNMENT_CENTER)
 	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt.custom_minimum_size = Vector2(MAIN_WIDTH - 20, 76)
-	_prompt.add_theme_color_override("font_color", Color(1.0, 0.93, 0.55))
+	_prompt.add_theme_color_override("font_color", PartyTheme.GOLD.lightened(0.35))
 	box.add_child(_prompt)
 
 	_field = LineEdit.new()
@@ -77,25 +83,33 @@ func _ready() -> void:
 		column.add_theme_constant_override("separation", 4)
 		_duel.add_child(column)
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(470, 112)
+		card.custom_minimum_size = CARD
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.clip_text = true
 		card.focus_mode = Control.FOCUS_NONE
-		card.add_theme_font_size_override("font_size", 23)
+		card.add_theme_font_size_override("font_size", CARD_FONT)
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.16, 0.1, 0.26, 0.95)
-		style.border_color = Color(1, 1, 1, 0.35)
+		style.bg_color = PAPER
+		style.border_color = PAPER.darkened(0.25)
 		style.set_border_width_all(2)
-		style.set_corner_radius_all(10)
-		style.set_content_margin_all(10)
+		style.set_corner_radius_all(22)
+		style.set_content_margin_all(CARD_MARGIN)
 		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 			card.add_theme_stylebox_override(state, style)
-		card.add_theme_color_override("font_disabled_color", Color.WHITE)
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+			card.add_theme_color_override(state, PartyTheme.INK)
+		card.add_theme_constant_override("outline_size", 0)
+		# Zipfel der Sprechblase, zeigt nach unten zu den Mikrofonen
+		var tail := Polygon2D.new()
+		tail.color = PAPER
+		var x := 120.0 if side == 0 else 350.0
+		tail.polygon = PackedVector2Array([Vector2(x - 14, 109), Vector2(x + 14, 109), Vector2(x + (14 if side == 0 else -14), 127)])
+		card.add_child(tail)
 		card.pressed.connect(_on_card.bind(side))
 		column.add_child(card)
 		_cards.append(card)
 		_card_styles.append(style)
-		var result := _label(16, HORIZONTAL_ALIGNMENT_CENTER)
+		var result := _label(17, HORIZONTAL_ALIGNMENT_CENTER)
 		result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		result.custom_minimum_size = Vector2(470, 46)
 		column.add_child(result)
@@ -106,26 +120,12 @@ func _ready() -> void:
 	_status.custom_minimum_size = Vector2(MAIN_WIDTH - 20, 26)
 	box.add_child(_status)
 
-	var rank := _panel(root, Vector2(MAIN_WIDTH + 10, 0), Vector2(WIDTH - MAIN_WIDTH - 10, 342))
-	var rank_box := VBoxContainer.new()
-	rank_box.add_theme_constant_override("separation", 0)
-	rank.add_child(rank_box)
-	var head := _label(17, HORIZONTAL_ALIGNMENT_CENTER)
-	head.text = "Punkte"
-	rank_box.add_child(head)
-	for i in ROWS:
-		var row := HBoxContainer.new()
-		rank_box.add_child(row)
-		var name_label := _label(15)
-		name_label.clip_text = true
-		name_label.custom_minimum_size = Vector2(160, 23)
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(name_label)
-		var value_label := _label(15, HORIZONTAL_ALIGNMENT_RIGHT)
-		value_label.custom_minimum_size = Vector2(58, 23)
-		row.add_child(value_label)
-		_rank_names.append(name_label)
-		_rank_values.append(value_label)
+	_board = HudKit.Board.new()
+	_board.title = "Punkte"
+	_board.width = WIDTH - MAIN_WIDTH - 10
+	_board.max_height = 342.0
+	_board.position = Vector2(MAIN_WIDTH + 10, 0)
+	root.add_child(_board)
 	show_message("")
 
 
@@ -174,9 +174,13 @@ func show_duel(prompt: String, left: String, right: String, can_vote: bool, stat
 	_can_vote = can_vote
 	for side in 2:
 		_cards[side].text = left if side == 0 else right
+		_fit_font(_cards[side])
 		_cards[side].disabled = not can_vote
 		_cards[side].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if can_vote else Control.CURSOR_ARROW
-		_card_styles[side].border_color = Color(1, 1, 1, 0.35)
+		_card_styles[side].bg_color = PAPER
+		_card_styles[side].border_color = PartyTheme.GOLD if can_vote else PAPER.darkened(0.25)
+		_cards[side].modulate = Color.WHITE
+		PartyTheme.pop(_cards[side], 0.6, 0.35 + side * 0.15)
 		_card_styles[side].set_border_width_all(2)
 		_results[side].text = ""
 	_status.text = status
@@ -187,8 +191,9 @@ func mark_vote(side: int) -> void:
 	_can_vote = false
 	for i in 2:
 		_cards[i].disabled = true
-		_card_styles[i].border_color = Color(1, 0.85, 0.3) if i == side else Color(1, 1, 1, 0.2)
-		_card_styles[i].set_border_width_all(5 if i == side else 2)
+		_card_styles[i].border_color = PartyTheme.GOLD if i == side else PAPER.darkened(0.4)
+		_card_styles[i].set_border_width_all(6 if i == side else 2)
+		_cards[i].modulate = Color.WHITE if i == side else Color(0.72, 0.7, 0.78)
 
 
 ## Auflösung: je Seite { "name", "color", "votes", "points", "note" }; winner -1 = Gleichstand.
@@ -198,7 +203,11 @@ func show_reveal(sides: Array, winner: int, status: String) -> void:
 		var side: Dictionary = sides[i]
 		_cards[i].disabled = true
 		_card_styles[i].border_color = side["color"]
-		_card_styles[i].set_border_width_all(6 if i == winner else 3)
+		_card_styles[i].set_border_width_all(7 if i == winner else 3)
+		_cards[i].modulate = Color(0.72, 0.7, 0.78) if i == 1 - winner else Color.WHITE
+		if i == winner:
+			PartyTheme.pop(_cards[i], 1.12, 0.45)
+			PartyTheme.burst(_cards[i], _cards[i].size / 2.0, _cards[i].size / 2.0, side["color"], 40)
 		var text := "%s · %d %s · +%d" % [side["name"], side["votes"], "Stimme" if side["votes"] == 1 else "Stimmen", side["points"]]
 		if side["note"] != "":
 			text += "\n" + side["note"]
@@ -211,19 +220,27 @@ func set_status(text: String) -> void:
 	_status.text = text
 
 
-## entries: [Name, Punkte, Farbe, ist man selbst], schon sortiert.
+## entries: [Name, Punkte, Farbe, ist man selbst, Spieler-ID], schon sortiert.
 func set_scores(entries: Array) -> void:
-	for i in ROWS:
-		var shown := i < entries.size()
-		_rank_names[i].text = entries[i][0] if shown else ""
-		_rank_values[i].text = str(entries[i][1]) if shown else ""
-		if shown:
-			var color: Color = (entries[i][2] as Color).lightened(0.3)
-			_rank_names[i].add_theme_color_override("font_color", Color(1, 0.9, 0.4) if entries[i][3] else color)
-			_rank_values[i].add_theme_color_override("font_color", Color(1, 0.9, 0.4) if entries[i][3] else Color.WHITE)
+	var rows: Array = []
+	for i in entries.size():
+		var entry: Array = entries[i]
+		rows.append({ "id": entry[4], "name": entry[0], "value": entry[1], "color": entry[2], "own": entry[3],
+				"place": rows[i - 1]["place"] if i > 0 and entries[i - 1][1] == entry[1] else i + 1 })
+	_board.set_rows(rows)
 
 
 # --- Intern ----------------------------------------------------------------------------
+
+func _fit_font(card: Button) -> void:
+	const BREAKS := TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	var room := CARD - Vector2.ONE * CARD_MARGIN * 2.0
+	var font_size := CARD_FONT
+	while font_size > 14 and card.get_theme_font("font").get_multiline_string_size(card.text, HORIZONTAL_ALIGNMENT_LEFT, room.x,
+			font_size, -1, BREAKS).y > room.y:
+		font_size -= 1
+	card.add_theme_font_size_override("font_size", font_size)
+
 
 func _set_mode(answering: bool, duel: bool) -> void:
 	_field.visible = answering
@@ -260,14 +277,9 @@ func _label(font_size: int, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 
 func _panel(parent: Control, pos: Vector2, size_px: Vector2) -> PanelContainer:
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.04, 0.12, 0.86)
-	style.border_color = Color(0.85, 0.35, 0.5, 0.8)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
+	var style := HudKit.Draw.panel().duplicate() as StyleBoxFlat
 	style.set_content_margin_all(8)
 	panel.add_theme_stylebox_override("panel", style)
-	panel.clip_contents = true
 	_place(parent, panel, pos, size_px)
 	return panel
 

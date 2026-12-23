@@ -6,14 +6,14 @@
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
-O=$(realpath "$1"); PORT=${2:-7995}
+O=$(realpath "$1"); PORT=${2:-auto}
+lauf_port
 rm -f "$O"/*.log "$O/los"
 # Jeder Godot-Aufruf mit Zeitgrenze (Laufzeit + 30 s), damit auch ein hängender Godot endet (lauf_lib.sh)
 LAUF_GODOT=(timeout -k 10 90 "${GODOT:-godot}")
 run() { exec "${LAUF_GODOT[@]}" --headless --max-fps 60 --path . res://tools/abstimmung_netz_test.tscn -- --port "$PORT" --signal "$O/los" "${@:2}" > "$O/$1.log" 2>&1; }
 run server --server & pids=($!)
-for _ in $(seq 100); do grep -qs "Minispiele geladen" "$O/server.log" && break; sleep 0.1; done
-sleep 0.5
+lauf_server_bereit "$O/server.log" "${pids[0]}"
 run anna --name Anna --card 0 & pids+=($!)
 run ben --name Ben --card 0 --leave & pids+=($!)
 run cem --name Cem --card 2 & pids+=($!)

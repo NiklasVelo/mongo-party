@@ -8,6 +8,9 @@ extends Minigame
 
 const BotLevel := preload("res://core/bot_level.gd")
 const LaserMap := preload("res://minigames/lasertag/laser_map.gd")
+const LaserHud := preload("res://minigames/lasertag/laser_hud.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 const Teams := preload("res://core/teams.gd")
 
 const GAME_TIME := 150.0
@@ -59,13 +62,14 @@ var _kick := 0.0
 var _bob_time := 0.0
 var _spectate_index := 0
 var _viewmodel: Node3D
-var _crosshair: Label
-var _time_label: Label
-var _ammo_label: Label
-var _lives_label: Label
+var _crosshair: LaserHud.Cross
+var _clock: HudKit.Clock
+var _cells: LaserHud.Cells
+var _hearts: LaserHud.Lives
+var _fx: Fx
 var _center_label: Label
 var _hint_label: Label
-var _score_label: Label
+var _board: HudKit.Board
 var _hit_flash: ColorRect
 var _feed: VBoxContainer
 
@@ -454,6 +458,7 @@ func _on_shot(shooter: int, origin: Vector3, end: Vector3) -> void:
 	else:
 		Sfx.play_at("laser", from, -5.0, 14.0) # eigener Schuss klingt schon beim Abdrücken
 	_spawn_beam(from, end, _color_of(shooter))
+	_fx.splinters(end, _color_of(shooter).lightened(0.3), 5, 0.45)
 
 
 ## Treffer, aber noch nicht ausgeschieden.
@@ -476,6 +481,7 @@ func _on_damage(victim: int, shooter: int, left: int) -> void:
 		_flash(0.22)
 	elif shooter == local_id():
 		Sfx.play("fund", -18.0, 0.0, null, 1.3)
+		_crosshair.hit(false)
 
 
 ## Bildschirm kurz rot.
@@ -515,6 +521,7 @@ func _on_hit(victim: int, shooter: int, points: Dictionary) -> void:
 		_flash(0.4)
 	elif shooter == local_id():
 		Sfx.play("fund", -14.0)
+		_crosshair.hit(true)
 		var text := "%s ausgeschaltet!" % get_player_name(victim)
 		_center_label.text = text
 		_after(0.9, func() -> void:
@@ -621,6 +628,7 @@ func _try_shoot() -> void:
 	_ammo -= 1
 	_cooldown = SHOT_COOLDOWN
 	_kick = 1.0
+	_crosshair.shot()
 	Sfx.play("laser", -13.0, 0.04)
 	rpc_server(&"_rpc_shoot", _camera.global_position, -_camera.global_basis.z)
 	if _ammo == 0:
@@ -772,6 +780,20 @@ func _build_pistol(parent: Node3D, color: Color) -> void:
 		mesh.material_override = part[2]
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mesh)
+	# Leuchtende Spulen um den Lauf
+	for i in 3:
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.028
+		torus.outer_radius = 0.042
+		torus.rings = 12
+		torus.ring_segments = 6
+		var coil := MeshInstance3D.new()
+		coil.mesh = torus
+		coil.position = Vector3(0, 0.015, -0.315 - i * 0.045)
+		coil.rotation.x = PI / 2.0
+		coil.material_override = glow
+		coil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(coil)
 
 
 func _build_viewmodel() -> void:
@@ -847,51 +869,35 @@ func _build_hud() -> void:
 	_hit_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_hit_flash)
 
-	_crosshair = _make_label(28, Color.WHITE)
-	_crosshair.text = "+"
-	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_crosshair.position = Vector2(-20, -21)
-	_crosshair.custom_minimum_size = Vector2(40, 40)
-	_hud.add_child(_crosshair)
-
-	_time_label = _make_label(34, Color.WHITE)
-	_time_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_time_label.position = Vector2(-300, 12)
-	_time_label.custom_minimum_size = Vector2(600, 0)
-	_hud.add_child(_time_label)
+	_fx = Fx.of(self)
+	var kit := HudKit.make(self)
+	_crosshair = LaserHud.Cross.new()
+	kit.add(_crosshair, HudKit.CENTER)
+	_clock = HudKit.Clock.new()
+	kit.add(_clock, HudKit.TOP)
+	_hearts = LaserHud.Lives.new()
+	kit.add(_hearts, HudKit.BOTTOM_LEFT)
+	_cells = LaserHud.Cells.new()
+	_cells.color = _color_of(local_id()) if is_participant() else Color.WHITE
+	kit.add(_cells, HudKit.BOTTOM_RIGHT)
+	_board = HudKit.Board.new()
+	_board.title = "Punkte"
+	_board.width = 220.0
+	_board.row_height = 27.0
+	kit.add(_board, HudKit.TOP_RIGHT)
 
 	_center_label = _make_label(40, Color(0.5, 0.95, 1.0))
+	PartyTheme.make_title(_center_label, 38)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-450, -150)
 	_center_label.custom_minimum_size = Vector2(900, 0)
 	_hud.add_child(_center_label)
-
-	_ammo_label = _make_label(28, Color.WHITE)
-	_ammo_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_ammo_label.position = Vector2(-620, -64)
-	_ammo_label.custom_minimum_size = Vector2(600, 0)
-	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_ammo_label)
-
-	_lives_label = _make_label(34, Color(1.0, 0.3, 0.4))
-	_lives_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_lives_label.position = Vector2(20, -70)
-	_lives_label.custom_minimum_size = Vector2(300, 0)
-	_lives_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_hud.add_child(_lives_label)
 
 	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint_label.position = Vector2(-450, -110)
 	_hint_label.custom_minimum_size = Vector2(900, 0)
 	_hud.add_child(_hint_label)
-
-	_score_label = _make_label(20, Color(0.8, 0.95, 1.0))
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_score_label.position = Vector2(-316, 12)
-	_score_label.custom_minimum_size = Vector2(300, 0)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_score_label)
 
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -904,14 +910,12 @@ func _build_hud() -> void:
 func _update_hud() -> void:
 	var playing := _own_alive() and _state == State.PLAY
 	_crosshair.visible = playing
-	var seconds := ceili(_time_left)
-	_time_label.text = "%d:%02d" % [seconds / 60, seconds % 60]
-	_time_label.modulate = Color(1, 0.45, 0.4) if seconds <= 10 else Color.WHITE
-	_ammo_label.text = ""
-	_lives_label.text = "♥".repeat(int(_lives.get(local_id(), _max_lives()))) if playing else ""
+	_clock.set_time(_time_left)
+	_hearts.visible = playing
+	_cells.visible = playing
 	if playing:
-		var shots := "▮".repeat(_ammo) + "▯".repeat(MAG_SIZE - _ammo)
-		_ammo_label.text = ("Lädt …  " if _reload_left > 0.0 else "") + shots
+		_hearts.set_lives(int(_lives.get(local_id(), _max_lives())), _max_lives())
+		_cells.set_cells(_ammo, MAG_SIZE, clampf(1.0 - _reload_left / RELOAD_TIME, 0.01, 1.0) if _reload_left > 0.0 else 0.0)
 	if _avatars.local_avatar == null:
 		_hint_label.text = Keybinds.fill("Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and _state == State.PLAY:
@@ -923,14 +927,19 @@ func _update_hud() -> void:
 
 
 func _update_scores() -> void:
-	if _score_label == null:
+	if _board == null:
 		return
 	var groups := _groups()
 	groups.sort_custom(func(a: int, b: int) -> bool: return int(_points.get(a, 0)) > int(_points.get(b, 0)))
-	var lines: Array[String] = ["Punkte"]
-	for group: int in groups:
-		lines.append("%s  %d" % [_group_name(group), int(_points.get(group, 0))])
-	_score_label.text = "\n".join(lines)
+	var rows: Array = []
+	for i in groups.size():
+		var group: int = groups[i]
+		var value := int(_points.get(group, 0))
+		rows.append({ "id": group, "name": _group_name(group), "value": value,
+				"color": Teams.team_color(group) if is_team_mode() else NetworkManager.get_player_color(group),
+				"own": is_participant() and _group_of(local_id()) == group,
+				"place": rows[i - 1]["place"] if i > 0 and rows[i - 1]["value"] == value else i + 1 })
+	_board.set_rows(rows)
 
 
 func _add_feed(text: String) -> void:

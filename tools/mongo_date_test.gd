@@ -216,7 +216,7 @@ func _test_leaving() -> void:
 	_check(_game._timer <= _game.HURRY_TIME, "wartet nach dem Abgang weiter")
 	await _step()
 	_check(not _game._last_points.has(4), "Gegangener wird noch gewertet")
-	_check(_game._hud._scores.text.contains("(weg)"), "Abgang nicht in der Liste")
+	_check(_game._hud._board._rows.any(func(row: Dictionary) -> bool: return row["gone"]), "Abgang nicht in der Liste")
 	_game.force_finish()
 	_check(_ranking.any(func(place: Array) -> bool: return place.has(4)), "Gegangener fehlt in der Rangliste")
 

@@ -382,17 +382,19 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   läuft, färbt die Felder unter sich (Radius 0,85 m) in seiner Farbe, im Team-Modus in der
   Teamfarbe. Wer in der Luft ist, malt nicht.
 - Linksklick: Farbbombe 2,8 m vor sich, färbt einen Kreis (Radius 2,6 m) und schubst
-  Gegner weg. Abklingzeit 3 s.
+  Gegner weg. Abklingzeit 3 s. Fällt sie hinter die Bande, zählt der Teil des Kreises auf dem Feld.
 - 38 s, dann gewinnt die größte Fläche. Rechts oben steht die Live-Wertung in Prozent.
 - Der Server bestimmt aus den synchronisierten Positionen, wer welches Feld färbt, und
   schickt Änderungen gebündelt alle 0,1 s. Der Boden ist eine Textur mit einem Pixel je Feld und
   Shader (`floor.gdshader`). Er lässt die Farbränder nass auslaufen, höchstens ein Viertel Feld weit; gezählt wird je Feld.
 - **Aussehen:** Farbenfabrik (`farbenfabrik.gd`) mit blubbernden Tanks und Farbfällen über einem marmorierten See. Bande und
-  Hindernisse sind im Spiel unsichtbare Kollision (`_wall`), die Kulisse zeichnet sie in denselben Maßen (`crate`).
+  Hindernisse sind im Spiel unsichtbare Kollision (`_wall`), die Kulisse zeichnet sie in denselben Maßen (`crate`). Nur an der
+  Bande reicht die Kollision höher (`BORDER_HEIGHT`), damit niemand hinausspringt.
 
 - Item: Alle 3–5,5 s erscheint ein schwebender Farbeimer mit Lichtsäule auf einem freien
   Feld (höchstens einer gleichzeitig). Wer ihn einsammelt, bekommt eine Extra-Farbbombe
   (Vorrat bis 3), die auch während der Abklingzeit geworfen werden kann.
+- Test: `tools/malerei_test.tscn` (Bombe an der Bande, Vorrat, Rekordgrenze, Sprung gegen die Bande).
 
 ## Kartrennen
 
@@ -735,7 +737,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   12 x 12 bis 18 x 18 Blöcke, je nach Spielerzahl; reicht auch für 12 Spieler). Oben in der Mitte
   steht die angesagte Farbe in dieser Farbe (z. B. „HELLBLAU“ in Hellblau, mit Umriss), darunter
   der Countdown. Läuft er ab, verschwinden alle andersfarbigen Blöcke gleichzeitig; wer nicht auf
-  der Farbe steht, fällt und ist raus. Dann kommt die Plattform neu verteilt zurück, die nächste
+  der Farbe steht, fällt und ist raus. Dann kommt die Plattform neu verteilt zurück (die Blöcke tragen sofort), die nächste
   Farbe wird angesagt (nie zweimal dieselbe).
 - Countdown: 8 s in der ersten Runde, jede Runde 0,8 s kürzer, mindestens 2,5 s. In der letzten
   Sekunde zittern die Blöcke, die gleich verschwinden.
@@ -760,7 +762,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   und zählt Stürze (Figur tiefer als 9 m unter der Plattform). Die Bewegung ist wie überall
   client-autoritativ (AvatarSync).
 - Test (Verteilung, Countdown, Endphase, Siegregel, Partien nur mit den Regeln für 1 bis 12 Spieler):
-  `godot --headless --path . --script tools/woolblock_test.gd`.
+  `godot --headless --path . --script tools/woolblock_test.gd`. Szene (Blöcke tragen sofort, Weggang während der
+  Stürze): `tools/woolblock_szene_test.tscn`.
 - Bots laufen nach der Ansage zum nächsten Block der Farbe, bevorzugt mitten in einer Fläche, in
   der Endphase bevorzugt auf einen, auf dem noch niemand steht.
 
@@ -803,6 +806,9 @@ an denselben, solange ein anderer noch keins hatte); der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
 - **Hilfen im Spiel** (`minigames/shared/game_help.gd`, siehe `docs/framework.md`, „Hilfen im Spiel“): Startmeldung „Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!“ samt Hinweis aufs K.-o. Kennt ein Teilnehmer das Turnier noch nicht (sein Rechner meldet das in `setup()`), gibt es vor dem ersten Duell einen **Probe-Ritt** für alle (`PRACTICE_TIME` = 10 s): Jeder sieht den eigenen Zeiger, {primary}/{jump} zeigt „Volltreffer“, „Treffer“ … Das zählt nicht, die Turnierregeln bleiben gleich. Dazu Erklärungen beim eigenen ersten Duell, beim ersten Abwurf und beim Ausscheiden.
+- **Aussehen** (`burgfest.gd`): Burgfest im späten Nachmittagslicht mit Burg, Dorf, Zelten, Marktbuden, Königsloge und Publikum an der ganzen
+  Bahn; Fahnen wehen über `banner.gdshader`. Die Hufe wirbeln Staub auf, die Pferde tragen Turnierdecken in Spielerfarbe. Anzeigen
+  (`ritter_hud.gd`): Zielleiste, Schilde mit Punktestand und Turnierblatt mit dem laufenden Duell.
 - **Ablauf:** Zwei Ritter reiten auf einer Sandbahn mit Planke in der Mitte aufeinander zu (links an
   links vorbei), alle anderen sitzen auf der Tribüne. Ansage 3 s (ab 9 Spielern 2 s), dann trabt
   das Pferd an und ist nach 2,5 s in der Mitte. Während des Anritts pendelt unten ein Zeiger über
@@ -836,6 +842,9 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 - Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
   seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond, ein Leuchtturm, eine Forscherin mit Pferdeohren, ein bärtiger Philosoph …). Nur solo,
   1 bis 12 Spieler, jede Figur kommt pro Runde höchstens einmal vor. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
+- **Aussehen** (`dachterrasse.gd`, Himmel `abendhimmel.gdshader`): Dachterrasse über der Stadt im Abendrot, jeder Tisch mit Rosenbogen in Herzform.
+  Je besser die Antwort, desto mehr Herzen steigen auf; im Textfeld füllen sich bis zu drei, und der gewählte Knopf färbt sich nach den Punkten.
+  Die Sätze erscheinen Zeichen für Zeichen. Die Kamera steht seit 3.4.1 etwas weiter rechts, damit der eigene Kopf das Date nicht verdeckt.
 - Ablauf im Gleichtakt für alle: Begrüßung (6 s), dann 6 Fragen mit je 4 Antworten (15 s zum
   Anklicken, danach 6 s Reaktion der Figur), zum Schluss ein Abschiedssatz je nach Herzen (6 s).
   Haben alle geantwortet, geht es sofort weiter. Höchstens gut 2 Minuten.
@@ -864,6 +873,10 @@ für Mongo Party angepasst.
 
 - **Hilfen im Spiel:** Startmeldung, beim ersten Mal eine Karte mit Ansage, Spielregeln und Wertung; in der Ansage-Phase steht die Wertung unten („Genau getroffen: 10 + 5 je Stich · daneben: −5 je Stich · Ansage 0: ±10 je Karte“). Über der Punktliste eine Legende, die eigene Zeile wird grün bei genau erreichter Ansage, rot bei zu vielen Stichen. Töne: „du bist dran“ (pieps), eigener Stich (richtig), Rundenende (gong).
 - **Anzeige-Hilfen (ändern keine Regel):** Über den Ansage-Knöpfen steht „Wie viele Stiche glaubst du in dieser Runde zu gewinnen?“ mit einem Satz, was ein Stich ist. Mit der Maus über einer Karte (Hand oder Tisch) erscheint sofort ihre Regel (`CardDeck.card_hint`); beim Papagei auf dem Tisch auch, als was er zählt. Die Karte, die den Stich gerade gewinnt, liegt auf einem leuchtenden Rahmen; in der eigenen Hand leuchten die erlaubten Karten, die ihn nach dem aktuellen Stand gewinnen würden („gewinnt“). Beides rechnen `CardDeck.winning_index`/`would_win` mit `evaluate`, also genau wie die Wertung des Servers; hinfällige Stiche (Kraken, Wal ohne Zahl) leuchten nicht.
+- **Aussehen:** Schiff in einer Tropenlagune (`piratendeck.gd`, Wasser `lagune.gdshader`). Die Kulisse dreht sich je Rechner so, dass der Bug
+  vom eigenen Platz wegzeigt; vorher hatte der Platz gegenüber den Mast in der Kamera. Auf dem Tisch (`kartentisch.gdshader`) leuchtet
+  der Rand vor dem, der dran ist, und vor jedem liegt je gewonnenem Stich eine Münze. Punktetafel `stich_tafel.gd`, Handkarten `karten_bild.gd`;
+  ab 10 Spielern liegen die Tischkarten kleiner, damit jede frei liegt.
 - **Spieler:** 2 bis 12, nur solo. Alle sitzen in Sesseln um den Tisch (Sitzordnung nach ID, auf
   allen Rechnern gleich); die Kamera schaut von hinter dem eigenen Platz steil auf den Tisch,
   Zuschauer vom Platz des ersten Spielers.
@@ -913,6 +926,10 @@ für Mongo Party angepasst.
   Maschinenraum (je 9 x 8 m, Möbel nur an den Wänden). Zwischen zwei Räumen liegt ein kurzer Gang
   (2,4 m) mit je einer Luke an beiden Enden. Schilder an den Stirnwänden und eine Leiste unten
   zeigen, welcher Raum wo ist und wie viele Spieler gerade drinstehen.
+- **Aussehen** (`uboot_deko.gd`): genietete Platten mit Rost (`stahlplatte.gdshader`), Bullaugen mit Fischen (`bullauge.gdshader`), laufende Kolben,
+  Sonarschirme, Kojen mit Wäscheleine. Jeder Raum hat eine eigene Farbe (`COLORS`) auf Boden, Schild, Pfeilen im Gang und in der Anzeige. Beim Fluten
+  spritzt Wasser aus den Rohren (`flutwasser.gdshader` für die Oberfläche).
+- **Anzeige** (`uboot_hud.gd`): unten ein Schnitt durchs Boot, jeder Lebende als Punkt in Spielerfarbe in seinem Raum; oben links die Köpfe.
 - Jede Runde: Sirene, rot flackerndes Licht und ein Countdown (1. Runde 20 s, dann 15 s, ab Runde 6
   12 s, ab Runde 9 10 s). Bei null fahren alle Luken zu und zufällig läuft ein Raum voll, jede
   zweite Runde zwei (nie alle vier); die Gänge laufen immer voll. Raus ist, wer in einem
@@ -1016,9 +1033,12 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 Lückentexte mit der lustigsten Pointe füllen (Kennung `pointen_battle`, `minigames/pointen_battle/`).
 Passt gut zu Mongo Date: albern, nie anzüglich.
 
-- **Spieler:** 3 bis 12, nur solo. Alle stehen auf einer Bühne vor einem roten Vorhang, die Kamera ist
+- **Spieler:** 3 bis 12, nur solo. Alle stehen auf der Bühne eines Comedy-Kellers, die Kamera ist
   fest; darüber liegt die Anzeige (`pointen_hud.gd`) mit Lückentext, Eingabefeld bzw. den beiden
   Pointen und rechts dem Punktestand.
+- **Aussehen** (`comedy_keller.gd`): Comedy-Keller mit Ziegelwand (`ziegel.gdshader`), Neonschildern, Klavier, Bar und Publikum. Die Pointen stehen
+  in Sprechblasen; bei der Auflösung zeigen zwei Lachmeter links und rechts den Anteil der Stimmen, das Publikum lacht, bei einem Abräumer
+  am lautesten. Unter der Anzeige ist nur die untere Bildhälfte zu sehen, deshalb liegt alles Wichtige tief.
 - **Ablauf:** Bis 6 Spieler zwei Runden, darüber eine (sonst dauert es zu lange). Jede Runde bekommt
   jeder zwei Lückentexte („Das Schlimmste, was man beim ersten Date sagen kann: ___“) und hat 70 s
   für beide Pointen (tippen + Enter, höchstens 60 Zeichen). Jeder Lückentext geht an genau zwei
@@ -1501,6 +1521,10 @@ Ideenliste vom 13.12.2026.
   zeigen die Flugbahn der nächsten 1,4 s samt Schwerkraft (ohne andere Monde). Nach jedem Schuss
   2,5 s Nachladen; geschossen werden darf auch im Flug (das Tempo wird ersetzt), etwa um sich aus dem
   Sog zu retten.
+- **Aussehen** (`billard_look.gd`): Die Spielfläche ist ein Netz, das sich zu Sonne und Planeten biegt (`schwerefeld.gdshader`); der gestrichelte
+  Kreis ist genau der Sog aus den Regeln. Planeten und Monde haben Tag- und Nachtseite (`himmelskoerper.gdshader`), die Bande leuchtet
+  beim Aufprall auf, die Sonne flammt auf, wenn sie einen Mond verschluckt. Schnelle Monde ziehen eine Leuchtspur, der Ring unter dem eigenen Mond
+  zeigt das Nachladen. Sterne in der Punktetafel = Abschüsse (höchstens vier).
 - **Arena** (`billard_space.gd`, ohne Autoloads): Sonne in der Mitte (Radius 2,2), Bande als Ring
   (Radius 18), die kräftig zurückfedert (senkrecht 115 % des Tempos, mindestens 3, nie über das Höchsttempo 16), drei Planeten auf festen Kreisbahnen (Radius 5, 10,4 und 15,2; der
   äußere andersherum), die mit der Spielzeit wandern, Monde abprallen lassen (auch liegende anschubsen)
@@ -1565,15 +1589,32 @@ Ideenliste vom 13.12.2026.
 - 3 Durchgänge à max. 90 s. Ein Durchgang endet, wenn nur noch ein Spieler bzw. Team übrig
   ist. Punkte pro Durchgang: bei N Spielern/Teams bekommt Platz 1 N Punkte, Platz 2 N−1
   usw. Nach 3 Durchgängen entscheidet die Summe über die Platzierung.
-- Karte (`minigames/scharfschuetzen/sniper_map.gd`): 84 × 84 m, punktsymmetrisch, mit
-  Häusern (Fenster auf Augenhöhe, Tür), zwei Aussichtstürmen mit Rampe, Mauern, Hecken,
-  Kistenstapeln, Felsen, Bäumen und einem Brunnenplatz in der Mitte. 10 Startpunkte (ab 11
-  Spielern 12).
-  Neue Objekte trägt man in `HALF` ein, sie werden automatisch gespiegelt.
-- Zwei kleine, gespiegelte Teiche (um (18, 20) und (−18, −20)) mit Sandrand, Schilf, zwei
-  Steinen und dem Wellen-Shader des Fliegers. Sie sind flach, man kann durchwaten.
-- Dazu kommen Container, ein Autowrack, ein Schuppen, Heuballen, Fässer und weitere Kisten,
-  Hecken und Bäume.
+- **Drei Karten**, 84 × 84 m, je Runde eine aus der Saat (`--map bauernhof | bergdorf | hafen`):
+  - *Bauernhof:* Sommertag, zwei gespiegelte Hälften mit Mauern, Hecken, Heuwagen, Teich und Höfen. Oben: Plattform am
+    Windrad (3,65 m) und Heuboden der Scheune mit Luken nach drei Seiten. Durch den Mais kann man laufen und schießen,
+    aber nicht sehen.
+  - *Bergdorf:* Schneefall, Fachwerkhäuser, Dorftanne. Oben: Glockenstube der Kirche (5 m, Außentreppe) und Gastzimmer mit
+    Balkon im Gasthof. Das Eis des Teichs ist glatt (`ICE_GRIP`).
+  - *Hafen:* Abenddämmerung, Containergassen mit Stegen auf einer zweiten Ebene (2,6 m), durchgehbare Container. Oben:
+    Kabine des Krans (5,2 m) und Galerie der Lagerhalle.
+- Jede Karte hat zwölf Startplätze, von keinem sieht man einen anderen; ein Team startet gemeinsam an einem davon.
+- Karten bauen: Liste und Licht in `sniper_karten.gd`, je Karte ein Plan in `karten/`, Bausteine (Haus, Dach, Treppe, Mauer,
+  Baum …) in `sniper_bau.gd`. Regel: Was wie Deckung aussieht, ist genauso groß auch fest (Quader oder konvexer Körper); die
+  Optik liegt je Oberfläche und Kartenviertel in einem Mesh. Treppen melden sich mit ihren Wegpunkten als Aufstieg für
+  die Bots an. `sniper_map.gd` rechnet aus den Grundrissen freie Plätze, Wege (`AStarGrid2D`, 0,5 m), Deckungen und die
+  Übersichtskarte. Der Vorspann des Spiels fliegt über den Bauernhof. Alles jenseits des Rands und alles Bewegte:
+  `sniper_kulisse.gd`.
+- Anzeigen (`sniper_hud.gd`): Zeit und Durchgänge als Punkte in der Farbe der Sieger, Kopfreihe, fünf Patronen, runde Karte
+  mit Zone, sicherem Kreis und eigenem Pfeil (nie Gegner), goldenes Kreuz mit „Treffer auf 63 m“. Die Punkteliste
+  steht nur zwischen den Durchgängen und beim Zuschauen da.
+- **Kugelkamera:** Beim Treffer, der einen Durchgang entscheidet, folgt die Kamera bei allen der Kugel (1,5 s Flug und 0,7 s
+  Nachlauf, passt in die Pause); das Ziel fällt erst beim Einschlag. Am Schluss kommt das gemeinsame Schlussbild
+  (`shared/finale.gd`). Gong 5 s vor der Zone, leise Umgebung je Karte aus Code (`sniper_klang.gd`).
+- Bots (`sniper_bots.gd`) laufen von Deckung zu Deckung, steigen ab und zu hinauf, halten an, wenn sie jemanden sehen,
+  ducken sich nach dem Schuss 1 bis 2 s und ziehen vor der Zone nach innen.
+- Prüfen: `tools/scharfschuetzen_karten_test.tscn` (Startplätze, Wege, Treppen, Zone, Ablauf), Partie über das Netz
+  `tools/scharfschuetzen_lauf.sh ORDNER auto KARTE BOTS`, Bilder mit `tools/modus_schau.tscn` und den Lagen aus
+  `tools/schau/scharfschuetzen.gd`.
 - Der Server prüft jeden Schuss mit einem Strahl gegen Karte und Trefferzonen der Figuren, dazu den
   Abstand zum letzten Schuss (`SHOT_COOLDOWN`, etwas kürzer als das Repetieren). Das Magazin zählt
   der Spieler selbst.
@@ -1626,6 +1667,9 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Ego-Perspektive, solo oder Team (kein Eigenbeschuss, Strahlen gehen durch Teamkollegen),
   ab 2 Spielern. Ein Durchgang von 2,5 Minuten. Jeder hat 3 Leben ohne Regeneration;
   der dritte Treffer schaltet aus und gibt dem Schützen einen Punkt.
+- **Aussehen:** Schwarzlichthalle. Wände tragen leuchtende Kritzeleien in der Neonfarbe ihres Viertels (`wand.gdshader`), der Boden ist ein
+  Spielhallen-Teppich (`teppich.gdshader`), oben hängen Röhren (`hallendecke.gdshader`, nur von unten sichtbar) und über dem Podest eine
+  Spiegelkugel. Die Bilder an der Wand bleiben dunkler als Figuren und Strahlen, damit man Gegner erkennt. Anzeigen: `laser_hud.gd`.
 - Laserpistole: 15 Schuss, 0,2 s zwischen zwei Schüssen (Maustaste halten = Dauerfeuer),
   2 s Nachladen (automatisch oder mit R).
 - Wer ausgeschaltet wird, taucht nach 1,5 s mit vollen Leben wieder auf und ist 0,5 s geschützt (leuchtet, hat keine
@@ -1922,6 +1966,10 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 - Solo und Team, 2 bis 12 Spieler (`minigames/mongo_panzer/`). Jeder fährt einen kleinen Panzer in
   Spielerfarbe, die eigene Figur schaut oben aus der Luke und dreht sich mit dem Turm. Die Kamera
   steht fest schräg über der ganzen Arena (Draufsicht), gezielt wird mit der Maus.
+- **Aussehen** (`sandkasten.gd`, Sand `sand.gdshader`): Aufziehpanzer im Sandkasten. Mauern sind Bauklötze, der Rand ist der Holzrahmen, Kisten sind
+  Pappkartons; Raster und Kollision kommen unverändert aus `panzer_look.gd`. Ketten hinterlassen Spuren im Sand (je Durchgang neu), der
+  Schlüssel am Heck dreht sich beim Fahren. Anzeigen (`panzer_hud.gd`): oben ein Feld je Spieler oder Team um die Uhr herum, unten rechts
+  Geschosse und Minen, alles neben dem Spielfeld.
 - **Ein Treffer reicht:** Wer getroffen wird, ist für den Durchgang raus (sein Panzer bleibt als
   rauchendes Wrack stehen). Geschosse prallen **zweimal** von Mauern und Kisten ab, beim dritten
   Wandkontakt sind sie weg. Auch der eigene Abpraller trifft (nicht gleich beim Abfeuern, erst nach

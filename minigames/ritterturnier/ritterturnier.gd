@@ -25,6 +25,9 @@ const BotLevel := preload("res://core/bot_level.gd")
 const Horse := preload("res://minigames/showdown/horse.gd")
 const ServerClock := preload("res://minigames/shared/server_clock.gd")
 const Rules := preload("ritter_rules.gd")
+const Scenery := preload("res://minigames/ritterturnier/burgfest.gd")
+const RitterHud := preload("res://minigames/ritterturnier/ritter_hud.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 
 const INTRO_TIME := 3.0 # Ansage vor dem ersten Ritt eines Duells
@@ -56,7 +59,6 @@ var _start := 0.0 # Serverzeit, zu der der laufende Ritt losgeht
 var _phases := [0.0, 0.0]
 var _rate := Rules.BASE_RATE
 var _zone_scale := 1.0 # Breite der Treffer-Zonen im laufenden Ritt
-var _zone_rects: Array[ColorRect] = [] # Zonen des Zeigers, von außen nach innen
 var _pass := 0
 var _totals := [0, 0]
 var _fallen := -1 # vom Pferd geworfen (Peer-ID)
@@ -95,10 +97,10 @@ var _hud: CanvasLayer
 var _center_label: Label
 var _sub_label: Label
 var _hint_label: Label
-var _bracket_label: Label
-var _score_label: Label
-var _meter: Control
-var _needle: ColorRect
+var _sheet: RitterHud.Sheet
+var _score_board: RitterHud.Score
+var _meter: RitterHud.Meter
+var _scenery: Scenery
 
 
 # --- Lebenszyklus ----------------------------------------------------------------------
@@ -106,8 +108,10 @@ var _needle: ColorRect
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	process_priority = 1 # nach den Figuren, deren Beine die Reithaltung überschreibt
-	_build_lists()
-	_build_tribune()
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	_scenery.build(self)
+	_place_seats()
 	for id in p_players:
 		var character: Character = CharacterScene.instantiate()
 		add_child(character)
@@ -435,7 +439,9 @@ func _on_pass(data: Dictionary) -> void:
 	_phases = data["phases"]
 	_rate = data["rate"]
 	_zone_scale = data["zone"]
-	_layout_zones()
+	if _meter:
+		_meter.set_zone_scale(_zone_scale)
+	_scenery.mood(0.35)
 	_totals = data["totals"]
 	_fallen = -1
 	_broken.clear()
@@ -479,10 +485,10 @@ func _on_pass(data: Dictionary) -> void:
 		_sub_label.text = "Runde %d" % data["round"]
 	else:
 		_sub_label.text = "Ritt %d von %d" % [_pass + 1, Rules.PASSES]
-	_bracket_label.text = data["bracket"]
+	_sheet.set_sheet(data["bracket"], get_player_name(a), get_player_name(b))
 	_update_score()
 	_meter.visible = me >= 0
-	_needle.color = Color.WHITE
+	_meter.set_locked(false)
 	if me >= 0 and _pass == 0:
 		_help.explain_once("eigenes_duell", "Dein Duell! Zeiger in die blaue Mitte, dann {primary} oder {jump}.")
 
@@ -497,13 +503,13 @@ func _on_practice(seconds: float) -> void:
 	_practice_shown = 0.0
 	_practice_phase = randf()
 	_zone_scale = Rules.zone_scale(1, 0)
-	_layout_zones()
+	_meter.set_zone_scale(_zone_scale)
 	_tribune_camera()
 	_center_label.text = "Probe-Ritt"
 	_center_label.modulate = Color(0.55, 0.85, 1.0)
 	_sub_label.text = "Alle üben gleichzeitig. Das zählt noch nicht!"
 	_meter.visible = is_participant()
-	_needle.color = Color.WHITE
+	_meter.set_locked(false)
 
 
 ## Lokal: Zeiger im Probe-Ritt bewegen, Restzeit anzeigen.
@@ -515,7 +521,7 @@ func _practice_tick(delta: float) -> void:
 		if _practice_shown <= 0.0:
 			_practice_time = 0.0
 			_practice_phase = randf()
-			_needle.color = Color.WHITE
+			_meter.set_locked(false)
 		return
 	_practice_time += delta
 	_set_needle(Rules.aim(_practice_phase, Rules.BASE_RATE, _practice_time))
@@ -527,7 +533,7 @@ func _practice_lock() -> void:
 	var value := Rules.aim(_practice_phase, Rules.BASE_RATE, _practice_time)
 	var pts := Rules.points(value, _zone_scale)
 	_set_needle(value)
-	_needle.color = Color(1, 0.85, 0.3)
+	_meter.set_locked(true)
 	_practice_shown = PRACTICE_SHOW
 	_sub_label.text = "%s! %s" % [Rules.points_text(value, true, _zone_scale),
 			"So wirfst du ihn vom Pferd." if pts == 3 else "Ziel: die blaue Mitte."]
@@ -535,7 +541,7 @@ func _practice_lock() -> void:
 
 
 func _set_needle(value: float) -> void:
-	_needle.position.x = (value + 1.0) / 2.0 * _meter.size.x - _needle.size.x / 2.0
+	_meter.set_needle(value)
 
 
 func _on_locked(id: int) -> void:
@@ -557,6 +563,7 @@ func _on_impact(data: Dictionary) -> void:
 		_set_lance(_duel[i], true, values[i])
 		if pts[i] > 0:
 			_splinter(_duel[i], _duel[1 - i], pts[i])
+	_scenery.cheer(1.0 + 0.8 * maxi(pts[0], pts[1]))
 	var down: int = data["down"]
 	if down >= 0:
 		_unhorse(_duel[down], down)
@@ -588,6 +595,9 @@ func _on_result(winner: int, loser: int, text: String) -> void:
 	if _camera == null:
 		return
 	_meter.visible = false
+	_scenery.cheer(2.5)
+	if w:
+		_scenery.celebrate(w.global_position)
 	_center_label.text = "%s gewinnt!" % get_player_name(winner)
 	_center_label.modulate = Color(1, 0.85, 0.3)
 	_sub_label.text = text
@@ -631,6 +641,9 @@ func _on_game_over(text: String, champion: int) -> void:
 	_center_label.modulate = Color(1, 0.85, 0.3)
 	_sub_label.text = ""
 	Sfx.play("jubel", -6.0)
+	_scenery.mood(0.9)
+	if c:
+		_scenery.celebrate(c.global_position)
 
 
 # --- Reiten (alle Rechner) -----------------------------------------------------------------
@@ -652,6 +665,7 @@ func _ride_tick() -> void:
 			_horses[i].position = ground
 			_horses[i].rotation.y = Rules.heading(i)
 			_horses[i].pose(Rules.distance(elapsed) * 1.1, pace, bob)
+			_scenery.gallop(i, ground, pace, get_process_delta_time())
 		var c: Character = _characters.get(_duel[i])
 		if c and _duel[i] != _fallen:
 			c.position = ground + Vector3.UP * (Rules.RIDER_HEIGHT + bob)
@@ -708,7 +722,7 @@ func _try_lock() -> void:
 	_locked_local = true
 	_local_value = Rules.aim(_phases[me], _rate, _elapsed())
 	_set_lance(local_id(), true)
-	_needle.color = Color(1, 0.85, 0.3)
+	_meter.set_locked(true)
 	rpc_server(&"_rpc_lock", _now)
 
 
@@ -724,8 +738,7 @@ func _local_tick(delta: float) -> void:
 		_chase_camera(me)
 		_bot_tick(me)
 		var value := _local_value if _locked_local else Rules.aim(_phases[me], _rate, maxf(0.0, _elapsed()))
-		var width := _meter.size.x
-		_needle.position.x = (value + 1.0) / 2.0 * width - _needle.size.x / 2.0
+		_set_needle(value)
 	_update_hint(me)
 
 
@@ -781,9 +794,12 @@ func _tribune_camera() -> void:
 
 
 func _update_score() -> void:
-	if _score_label == null or _duel.size() != 2:
+	if _score_board == null or _duel.size() != 2:
 		return
-	_score_label.text = "%s  %d : %d  %s" % [get_player_name(_duel[0]), _totals[0], _totals[1], get_player_name(_duel[1])]
+	var sides: Array = []
+	for i in 2:
+		sides.append([get_player_name(_duel[i]), NetworkManager.get_player_color(_duel[i]), int(_totals[i])])
+	_score_board.set_sides(sides)
 
 
 ## Figur auf ihren Tribünenplatz setzen.
@@ -896,6 +912,7 @@ func _splinter(shooter: int, target: int, pts: int) -> void:
 	p.emitting = true
 	get_tree().create_timer(1.6).timeout.connect(p.queue_free)
 	Sfx.play_at("broeckeln", spot, 0.0, 40.0)
+	_scenery.hit(spot, pts)
 
 
 func _build_horses() -> void:
@@ -903,78 +920,29 @@ func _build_horses() -> void:
 		var horse := Horse.new()
 		add_child(horse)
 		horse.build(coat[0], coat[1])
+		_add_caparison(horse)
 		horse.visible = false
 		_horses.append(horse)
 
 
-# --- Aufbau: Turnierplatz, Tribüne ---------------------------------------------------------
-
-func _build_lists() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1415
-	_box(Vector3(0, -0.25, 0), Vector3(240, 0.5, 240), Color(0.36, 0.55, 0.26), SurfaceMaterial.Kind.GRASS)
-	# Sandbahn und Planke in der Mitte
-	_box(Vector3(0, -0.24, 0), Vector3(Rules.LANE_HALF * 2.0 + 12.0, 0.5, 6.0), Color(0.78, 0.66, 0.46), SurfaceMaterial.Kind.DIRT)
-	var length := Rules.LANE_HALF * 2.0 + 4.0
-	_box(Vector3(0, 1.1, 0), Vector3(length, 0.14, 0.14), Color(0.45, 0.3, 0.18), SurfaceMaterial.Kind.WOOD)
-	var posts := int(length / 2.0)
-	for i in posts + 1:
-		_box(Vector3(-length / 2.0 + i * length / posts, 0.55, 0), Vector3(0.16, 1.1, 0.16), Color(0.4, 0.27, 0.16), SurfaceMaterial.Kind.WOOD)
-	for i in posts:
-		var stripe := Color(0.85, 0.2, 0.2) if i % 2 == 0 else Color(0.95, 0.9, 0.8)
-		_box(Vector3(-length / 2.0 + (i + 0.5) * length / posts, 0.65, 0), Vector3(length / posts - 0.18, 0.8, 0.06), stripe)
-	# Zelte an beiden Enden
+## Turnierdecke in Spielerfarbe rund ums Pferd (die Farbe setzt set_blanket) mit Goldborte.
+func _add_caparison(horse: Horse) -> void:
+	var gold := _flat(Color(0.95, 0.76, 0.3))
 	for side: float in [-1.0, 1.0]:
-		_tent(Vector3(side * (Rules.LANE_HALF + 7.0), 0, side * 4.0), Color(0.2, 0.35, 0.75) if side < 0 else Color(0.75, 0.2, 0.2))
-	# Burgmauer im Hintergrund mit Türmen und Bannern
-	var stone := Color(0.62, 0.6, 0.56)
-	_box(Vector3(0, 4.0, -26.0), Vector3(90, 8.0, 3.0), stone, SurfaceMaterial.Kind.STONE)
-	for i in 23:
-		_box(Vector3(-44.0 + i * 4.0, 8.5, -26.5), Vector3(2.0, 1.0, 2.0), stone, SurfaceMaterial.Kind.STONE)
-	for x: float in [-30.0, 0.0, 30.0]:
-		_box(Vector3(x, 7.0, -26.5), Vector3(7.0, 14.0, 7.0), stone.darkened(0.08), SurfaceMaterial.Kind.STONE)
-		var roof := _cylinder(Vector3(x, 16.5, -26.5), 5.2, 5.0, Color(0.55, 0.2, 0.18), self, 0.0)
-		roof.mesh.radial_segments = 4
-		roof.rotation.y = PI / 4.0
-	var banners := [Color(0.85, 0.2, 0.2), Color(0.95, 0.8, 0.25), Color(0.2, 0.4, 0.8), Color(0.25, 0.6, 0.3)]
-	for i in 8:
-		_box(Vector3(-35.0 + i * 10.0, 5.0, -24.4), Vector3(2.0, 4.0, 0.08), banners[i % banners.size()])
-	# Bäume rundherum
-	for i in 34:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(38.0, 75.0)
-		var pos := Vector3(cos(a) * r, 0, sin(a) * r)
-		if pos.z < -22.0 and absf(pos.x) < 50.0:
-			continue
-		var h := rng.randf_range(2.0, 3.5)
-		_box(pos + Vector3(0, h / 2.0, 0), Vector3(0.5, h, 0.5), Color(0.38, 0.25, 0.15), SurfaceMaterial.Kind.WOOD)
-		_box(pos + Vector3(0, h + 1.2, 0), Vector3(2.6, 2.6, 2.6) * rng.randf_range(0.8, 1.2), Color(0.22, 0.45, 0.2), SurfaceMaterial.Kind.FOLIAGE)
+		horse._box(Vector3(side * 0.3, -0.12, 0.46), Vector3(0.03, 0.62, 0.5), horse._blanket, horse._body)
+		horse._box(Vector3(side * 0.3, -0.12, -0.5), Vector3(0.03, 0.62, 0.46), horse._blanket, horse._body)
+		for z: float in [0.46, -0.5]:
+			horse._box(Vector3(side * 0.303, -0.4, z), Vector3(0.034, 0.07, 0.5), gold, horse._body)
+	horse._box(Vector3(0, -0.08, -0.745), Vector3(0.58, 0.56, 0.03), horse._blanket, horse._body)
+	horse._box(Vector3(0, -0.33, -0.75), Vector3(0.6, 0.07, 0.034), gold, horse._body)
+	horse._box(Vector3(0, 0.16, 0.74), Vector3(0.56, 0.36, 0.03), horse._blanket, horse._body)
 
 
-func _tent(pos: Vector3, color: Color) -> void:
-	var tent := Node3D.new()
-	tent.position = pos
-	add_child(tent)
-	_cylinder(Vector3(0, 1.5, 0), 2.6, 3.0, Color(0.95, 0.92, 0.85), tent, -1.0, false, 12)
-	_cylinder(Vector3(0, 3.9, 0), 2.9, 1.8, color, tent, 0.05, false, 12)
-	_cylinder(Vector3(0, 5.2, 0), 0.05, 1.2, Color(0.35, 0.22, 0.14), tent)
-	_box(Vector3(0.35, 5.6, 0), Vector3(0.7, 0.4, 0.04), color.lightened(0.3), -1, tent)
-
-
-## Holztribüne auf der Südseite (z > 0) mit Dach, Blick zur Bahn. Legt die Sitzplätze an.
-func _build_tribune() -> void:
-	var wood := Color(0.52, 0.36, 0.22)
+## Sitzplätze auf der Tribüne im Süden (z > 0), Blick zur Bahn; die Bänke dazu baut burgfest.gd.
+func _place_seats() -> void:
 	for row in 3:
-		var z := 6.0 + row * 1.4
-		var y := 0.45 + row * 0.7
-		_box(Vector3(0, y / 2.0, z), Vector3(16, y, 1.4), wood.darkened(0.12 * row), SurfaceMaterial.Kind.WOOD)
-		_box(Vector3(0, y + 0.05, z + 0.25), Vector3(16, 0.1, 0.6), wood.lightened(0.1), SurfaceMaterial.Kind.WOOD)
 		for i in 6:
-			_seats.append(Vector3(-6.25 + i * 2.5 + (row % 2) * 0.6, y + 0.55, z + 0.2))
-	# Wimpel nur an den Seiten, damit nichts zwischen Kamera und Bahn hängt
-	for x: float in [-8.2, 8.2]:
-		_box(Vector3(x, 2.6, 7.4), Vector3(0.2, 5.2, 0.2), wood.darkened(0.2), SurfaceMaterial.Kind.WOOD)
-		_box(Vector3(x + signf(x) * 0.45, 4.6, 7.4), Vector3(0.8, 1.0, 0.05), Color(0.85, 0.2, 0.2))
+			_seats.append(Vector3(-6.25 + i * 2.5 + (row % 2) * 0.6, 0.45 + row * 0.7 + 0.55, 6.0 + row * 1.4 + 0.2))
 
 
 # --- HUD -----------------------------------------------------------------------------
@@ -982,7 +950,9 @@ func _build_tribune() -> void:
 func _build_hud() -> void:
 	_hud = CanvasLayer.new()
 	add_child(_hud)
+	var kit := HudKit.make(self)
 	_center_label = _label(34)
+	PartyTheme.make_title(_center_label, 32, Color.WHITE)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_center_label.position = Vector2(-310, 70)
 	_center_label.custom_minimum_size = Vector2(620, 0)
@@ -999,47 +969,13 @@ func _build_hud() -> void:
 	_hint_label.position = Vector2(-600, -46)
 	_hint_label.custom_minimum_size = Vector2(1200, 0)
 	_hud.add_child(_hint_label)
-	_bracket_label = _label(18)
-	_bracket_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_bracket_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_bracket_label.position = Vector2(20, 40)
-	_bracket_label.custom_minimum_size = Vector2(300, 0)
-	_hud.add_child(_bracket_label)
-	_score_label = _label(24)
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_score_label.position = Vector2(-400, 24)
-	_score_label.custom_minimum_size = Vector2(800, 0)
-	_hud.add_child(_score_label)
-	# Zielzeiger: Zonen von außen (daneben) nach innen (Volltreffer)
-	_meter = Control.new()
-	_meter.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_meter.size = Vector2(560, 34)
-	_meter.position = Vector2(-280, -130)
-	_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud.add_child(_meter)
-	for zone: Array in [[1.0, Color(0.6, 0.15, 0.12)], [Rules.GRAZE, Color(0.85, 0.65, 0.15)],
-			[Rules.GOOD, Color(0.3, 0.65, 0.25)], [Rules.FULL, Color(0.55, 0.85, 1.0)]]:
-		var rect := ColorRect.new()
-		rect.color = zone[1]
-		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_meter.add_child(rect)
-		_zone_rects.append(rect)
-	_layout_zones()
-	_needle = ColorRect.new()
-	_needle.size = Vector2(8, 52)
-	_needle.position = Vector2(0, -9)
-	_needle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_meter.add_child(_needle)
+	_sheet = RitterHud.Sheet.new()
+	kit.add(_sheet, HudKit.TOP_LEFT)
+	_score_board = RitterHud.Score.new()
+	kit.add(_score_board, HudKit.TOP, Vector2(0, -6))
+	_meter = RitterHud.Meter.new()
+	kit.add(_meter, HudKit.BOTTOM, Vector2(0, -44))
 	_meter.visible = false
-
-
-## Zonen des Zeigers in der aktuellen Breite (sie werden mit jedem Ritt schmaler).
-func _layout_zones() -> void:
-	var widths := [1.0, Rules.GRAZE * _zone_scale, Rules.GOOD * _zone_scale, Rules.FULL * _zone_scale]
-	for i in _zone_rects.size():
-		var rect := _zone_rects[i]
-		rect.size = Vector2(_meter.size.x * widths[i], _meter.size.y)
-		rect.position = Vector2((_meter.size.x - rect.size.x) / 2.0, 0)
 
 
 func _label(size: int) -> Label:

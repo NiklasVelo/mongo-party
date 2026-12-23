@@ -16,11 +16,9 @@ const Teams := preload("res://core/teams.gd")
 const MAX_CLIP_BYTES := 600 * 1024
 const MAX_TIP_CHARS := 140
 ## Mindestbreite eines Clips in Pixeln: Der Ladescreen zeigt ihn bei 1080p rund 600 Pixel breit, kleiner
-## aufgenommen wirkt er verpixelt.
-const MIN_CLIP_WIDTH := 960
-## Clips, die noch in der alten Auflösung (480×270) vorliegen, weil ihr Modus gerade umgebaut wird. Nach dem
-## Umbau neu aufnehmen (tools/lade_clips.sh ID) und hier streichen.
-const LOW_RES_CLIPS := ["woolblock"]
+## aufgenommen wirkt er verpixelt. Die detailreichen Kulissen sind mit 768×432 aufgenommen, die bewegtesten
+## mit 640×360, sonst sprengen sie MAX_CLIP_BYTES.
+const MIN_CLIP_WIDTH := 640
 ## Modi mit Startmeldung der Hilfen im Spiel (minigames/shared/game_help.gd): Deren Ziel steht wörtlich
 ## im Kurztext, damit Ladescreen und Startmeldung dasselbe sagen.
 const HELP_GOALS := ["stichfest", "mongo_boerse", "mongo_kueche", "ritterturnier", "mongo_imbiss", "brueckenbauer"]
@@ -116,7 +114,7 @@ func _test_files() -> void:
 		var stream := load(path) as VideoStream
 		_check(stream != null, "Clip lädt nicht: " + file)
 		var clip_size := theora_size(path)
-		_check(clip_size.x >= MIN_CLIP_WIDTH or file.get_basename() in LOW_RES_CLIPS,
+		_check(clip_size.x >= MIN_CLIP_WIDTH,
 				"Clip zu klein aufgenommen (%d×%d): %s" % [clip_size.x, clip_size.y, file])
 	_check(clips >= 20, "Nur %d Clips gefunden" % clips)
 

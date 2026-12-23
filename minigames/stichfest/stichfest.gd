@@ -25,6 +25,10 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const ArmchairScene := preload("res://core/props/armchair.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
+const Scenery := preload("res://minigames/stichfest/piratendeck.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const Board := preload("res://minigames/stichfest/stich_tafel.gd")
+const CardArt := preload("res://minigames/stichfest/karten_bild.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 ## Frage über den Ansage-Knöpfen, mit kurzer Erklärung, was ein Stich ist
 const BID_QUESTION := "Wie viele Stiche glaubst du in dieser Runde zu gewinnen?"
@@ -94,7 +98,10 @@ var _tooltip_label: Label
 var _hud: CanvasLayer
 var _status_label: Label
 var _result_label: Label
-var _score_box: VBoxContainer
+var _board: Board
+var _clock: HudKit.Clock
+var _plate: PanelContainer # Statuszeile unter der Uhr
+var _scenery: Scenery
 var _hint_label: Label
 var _bid_box: HBoxContainer
 var _card_box: HBoxContainer
@@ -529,6 +536,8 @@ func _rpc_cheer(winner: int) -> void:
 		Sfx.play("richtig", -8.0, 0.0, self)
 	for id: int in _characters:
 		_characters[id].anim = "cheer" if id == winner else "sit"
+	if _characters.has(winner):
+		_scenery.celebrate((_characters[winner] as Character).global_position)
 	get_tree().create_timer(TRICK_PAUSE).timeout.connect(func() -> void:
 		for character: Character in _characters.values():
 			if is_instance_valid(character):
@@ -567,6 +576,7 @@ func _apply_state(data: Dictionary) -> void:
 	_state = data
 	_refresh_hud()
 	_update_table_cards()
+	_update_scenery()
 	_help_feedback()
 
 
@@ -596,49 +606,15 @@ func _help_feedback() -> void:
 # --- Welt ----------------------------------------------------------------------------
 
 func _build_ship() -> void:
-	var sea := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(160, 160)
-	plane.subdivide_width = 80
-	plane.subdivide_depth = 80
-	sea.mesh = plane
-	var sea_mat := ShaderMaterial.new()
-	sea_mat.shader = preload("res://minigames/flieger/water.gdshader")
-	sea_mat.set_shader_parameter("wave_height", 0.22)
-	sea_mat.set_shader_parameter("wave_scale", 2.2)
-	sea_mat.set_shader_parameter("deep_color", Color(0.08, 0.36, 0.56))
-	sea_mat.set_shader_parameter("shallow_color", Color(0.18, 0.6, 0.72))
-	sea.material_override = sea_mat
-	sea.position.y = -1.2
-	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(sea)
-
-	var wood := SurfaceMaterial.make(Color(0.42, 0.25, 0.12), SurfaceMaterial.Kind.WOOD)
-	var dark_wood := SurfaceMaterial.make(Color(0.30, 0.17, 0.08), SurfaceMaterial.Kind.WOOD)
-	_add_cylinder(7.0, 7.0, 0.5, Vector3(0, -0.25, 0), wood, 40) # Deck
-	_add_cylinder(7.3, 6.2, 1.0, Vector3(0, -0.95, 0), dark_wood, 40) # Rumpf
-	_add_cylinder(TABLE_RADIUS, TABLE_RADIUS, 0.14, Vector3(0, TABLE_TOP - 0.07, 0), wood, 36)
-	_add_cylinder(0.35, 0.6, TABLE_TOP - 0.14, Vector3(0, (TABLE_TOP - 0.14) / 2.0, 0), dark_wood, 16)
-	# Reling mit Pfosten
-	for i in 24:
-		var angle := TAU * i / 24.0
-		_add_cylinder(0.07, 0.07, 0.9, Vector3(cos(angle) * 6.8, 0.45, sin(angle) * 6.8), dark_wood, 8)
-	var rail := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 6.72
-	torus.outer_radius = 6.88
-	rail.mesh = torus
-	rail.position.y = 0.9
-	rail.material_override = dark_wood
-	add_child(rail)
-	# Mast hinter dem Tisch
-	_add_cylinder(0.18, 0.24, 9.0, Vector3(0, 4.5, -5.6), dark_wood, 12)
-	var lantern := OmniLight3D.new()
-	lantern.position = Vector3(0, 3.2, 0)
-	lantern.light_color = Color(1.0, 0.78, 0.45)
-	lantern.light_energy = 1.2
-	lantern.omni_range = 7.0
-	add_child(lantern)
+	_scenery = Scenery.new()
+	add_child(_scenery)
+	# Bug immer vom eigenen Platz weg: gleiches Bild für alle, und der Mast steht nie vor der Kamera
+	var view := _view_dir()
+	_scenery.rotation.y = atan2(view.x, view.z)
+	$Sun.rotation.y += _scenery.rotation.y
+	_scenery.build(self, TABLE_RADIUS, TABLE_TOP)
+	for id in _seats:
+		_scenery.add_seat(id, _seat_dir(id), TABLE_TOP)
 	_table_cards = Node3D.new()
 	_table_cards.position.y = TABLE_TOP + 0.01
 	add_child(_table_cards)
@@ -650,7 +626,7 @@ func _build_ship() -> void:
 	_glow_material.emission_energy_multiplier = 2.0
 	_glow_frame = MeshInstance3D.new()
 	var frame_mesh := BoxMesh.new()
-	frame_mesh.size = Vector3(0.76, 0.012, 1.0)
+	frame_mesh.size = Vector3(0.86, 0.012, 1.12)
 	_glow_frame.mesh = frame_mesh
 	_glow_frame.material_override = _glow_material
 	_glow_frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -659,23 +635,27 @@ func _build_ship() -> void:
 	add_child(_glow_frame)
 
 
-func _add_cylinder(top: float, bottom: float, height: float, pos: Vector3, mat: Material, segments: int) -> void:
-	var node := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = top
-	mesh.bottom_radius = bottom
-	mesh.height = height
-	mesh.radial_segments = segments
-	node.mesh = mesh
-	node.position = pos
-	node.material_override = mat
-	add_child(node)
+## Münzen für gewonnene Stiche und der Leuchtbogen vor dem Spieler, der dran ist.
+func _update_scenery() -> void:
+	if _scenery == null or NetworkManager.is_dedicated_server():
+		return
+	for id in _seats:
+		_scenery.set_tricks(id, int(_state.get("tricks", {}).get(id, 0)))
+	var current: int = _state.get("current", -1) if _state.get("phase", Phase.DONE) == Phase.PLAYING else -1
+	_scenery.set_turn(_seat_dir(current) if _seats.has(current) else Vector3.ZERO, _seats.size())
 
 
 ## Richtung vom Tisch zum Platz eines Spielers.
 func _seat_dir(id: int) -> Vector3:
 	var angle := TAU * _seats.find(id) / maxf(1.0, _seats.size()) + PI / 2.0
 	return Vector3(cos(angle), 0.0, sin(angle))
+
+
+## Platz, von dem aus dieser Rechner zuschaut.
+func _view_dir() -> Vector3:
+	if is_participant():
+		return _seat_dir(local_id())
+	return _seat_dir(_seats[0]) if not _seats.is_empty() else Vector3.BACK
 
 
 func _add_characters() -> void:
@@ -694,7 +674,7 @@ func _add_characters() -> void:
 
 
 func _position_camera() -> void:
-	var dir := _seat_dir(local_id()) if is_participant() else _seat_dir(_seats[0]) if not _seats.is_empty() else Vector3.BACK
+	var dir := _view_dir()
 	# Hoch hinter dem eigenen Platz, steil auf den Tisch: die eigene Figur verdeckt die Mitte nicht
 	_camera.position = dir * (SEAT_RADIUS + 2.4) + Vector3.UP * 6.4
 	_camera.look_at(Vector3(0, TABLE_TOP, 0) - dir * 0.9, Vector3.UP)
@@ -716,34 +696,65 @@ func _update_table_cards() -> void:
 		_table_cards.remove_child(child)
 		child.queue_free()
 	# Jede Karte liegt vor dem, der sie gespielt hat, lesbar von der eigenen Kamera aus
-	var view := _seat_dir(local_id()) if is_participant() else _seat_dir(_seats[0])
+	var view := _view_dir()
+	var card_scale := clampf(9.0 / _seats.size(), 0.72, 1.0) # in großen Runden kleiner, damit jede Karte frei liegt
 	for i in trick.size():
 		var entry: Dictionary = trick[i]
 		var card: Dictionary = entry["effective"]
 		var root := Node3D.new()
-		root.position = _seat_dir(entry["id"]) * 1.2 + Vector3.UP * 0.01 * i
+		root.scale = Vector3.ONE * card_scale
+		root.position = _seat_dir(entry["id"]) * (1.2 if card_scale > 0.9 else 1.3) + Vector3.UP * 0.01 * i
 		root.rotation.y = atan2(view.x, view.z)
-		var mesh_node := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.62, 0.02, 0.86)
-		mesh_node.mesh = mesh
-		mesh_node.material_override = SurfaceMaterial.make(CardDeck.card_color(card), SurfaceMaterial.Kind.PLASTER)
-		root.add_child(mesh_node)
-		var label := Label3D.new()
-		label.text = CardDeck.card_name(card).replace(" ", "\n")
-		label.font_size = 64
-		label.pixel_size = 0.0035
-		label.outline_size = 10
-		label.position.y = 0.02
-		label.rotation.x = -PI / 2.0
-		root.add_child(label)
+		_build_table_card(root, card)
 		_table_cards.add_child(root)
 		if i == _table_winner:
 			# Die gewinnende Karte liegt etwas höher auf ihrem Leuchtrahmen
 			root.position.y += 0.03
 			_glow_frame.position = _table_cards.position + root.position - Vector3.UP * 0.012
 			_glow_frame.rotation = root.rotation
+			_glow_frame.scale = root.scale
+		if i == trick.size() - 1 and _table_cards.is_inside_tree() and not NetworkManager.is_dedicated_server():
+			# Die neue Karte fliegt vom Platz des Spielers auf den Tisch
+			var goal := root.position
+			root.position = _seat_dir(entry["id"]) * 2.4 + Vector3.UP * 0.7
+			var tween := root.create_tween()
+			tween.tween_property(root, "position", goal, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_glow_frame.visible = _table_winner >= 0
+
+
+func _build_table_card(root: Node3D, card: Dictionary) -> void:
+	if NetworkManager.is_dedicated_server():
+		return
+	var trump: bool = card.get("color", "") == CardDeck.TRUMP
+	for part: Array in [[Vector3(0.68, 0.02, 0.94), GLOW_COLOR.darkened(0.1) if trump else Color(0.97, 0.94, 0.86), 0.0],
+			[Vector3(0.6, 0.02, 0.86), CardDeck.card_color(card), 0.004]]:
+		var node := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = part[0]
+		node.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = part[1]
+		material.roughness = 0.7
+		node.material_override = material
+		node.position.y = part[2]
+		root.add_child(node)
+	var number: bool = card.get("type", "") == CardDeck.NUMBER
+	var words := CardDeck.card_name(card)
+	if number:
+		words = words.get_slice(" ", 0)
+	for line: Array in [[_card_symbol(card), 150, -0.12], [words.replace(" ", "\n"), 44, 0.27]]:
+		var label := Label3D.new()
+		label.text = line[0]
+		label.font_size = line[1]
+		if line[1] > 100:
+			label.font = PartyTheme.TitleFont
+		label.pixel_size = 0.0031
+		label.outline_size = 14
+		label.outline_modulate = PartyTheme.INK
+		label.line_spacing = -8.0
+		label.position = Vector3(0, 0.018, line[2])
+		label.rotation.x = -PI / 2.0
+		root.add_child(label)
 
 
 # --- Anzeige -------------------------------------------------------------------------
@@ -756,42 +767,33 @@ func _build_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(root)
 
+	var plate := PanelContainer.new()
+	_plate = plate
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plate_style := HudKit.Draw.panel().duplicate() as StyleBoxFlat
+	plate_style.set_content_margin_all(6)
+	plate_style.content_margin_left = 18
+	plate_style.content_margin_right = 18
+	plate.add_theme_stylebox_override("panel", plate_style)
 	var top := VBoxContainer.new()
-	top.position = Vector2(24, 54)
-	top.size = Vector2(760, 80)
+	top.add_theme_constant_override("separation", 0)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(top)
-	_status_label = _make_label(26)
+	plate.add_child(top)
+	_status_label = PartyTheme.title("", 26)
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_status_label)
-	_result_label = _make_label(18)
-	_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_result_label.custom_minimum_size.x = 760
+	_result_label = _make_label(16)
+	_result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_result_label)
 
-	var panel := PanelContainer.new()
-	panel.anchor_left = 1.0
-	panel.anchor_right = 1.0
-	panel.offset_left = -300
-	panel.offset_right = -16
-	panel.offset_top = 54
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0, 0, 0, 0.45)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(8)
-	panel.add_theme_stylebox_override("panel", style)
-	root.add_child(panel)
-	var score_column := VBoxContainer.new()
-	score_column.add_theme_constant_override("separation", 2)
-	score_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(score_column)
-	var legend := _make_label(13)
-	legend.text = "Punkte · Name · (Stiche/Ansage)"
-	legend.modulate = Color(1, 1, 1, 0.7)
-	score_column.add_child(legend)
-	_score_box = VBoxContainer.new()
-	_score_box.add_theme_constant_override("separation", 0)
-	score_column.add_child(_score_box)
+	var kit := HudKit.make(self)
+	_clock = HudKit.Clock.new("Runde 1 von 3")
+	_clock.urgent = 5.0
+	kit.add(_clock, HudKit.TOP)
+	kit.add(plate, HudKit.TOP, Vector2(0, 78))
+	_board = Board.new()
+	kit.add(_board, HudKit.TOP_RIGHT)
 
 	var bottom := VBoxContainer.new()
 	bottom.anchor_left = 0.5
@@ -821,7 +823,7 @@ func _build_hud() -> void:
 	_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tooltip.visible = false
 	var tip_style := StyleBoxFlat.new()
-	tip_style.bg_color = Color(0.06, 0.05, 0.04, 0.92)
+	tip_style.bg_color = PartyTheme.NIGHT
 	tip_style.border_color = GLOW_COLOR
 	tip_style.set_border_width_all(2)
 	tip_style.set_corner_radius_all(6)
@@ -848,32 +850,37 @@ func _update_timer_text(delta: float) -> void:
 		return
 	if not _state.get("reading", false):
 		_state["time"] = maxf(0.0, float(_state.get("time", 0.0)) - delta)
+	_clock.set_time(float(_state.get("time", 0.0)))
+	_plate.reset_size() # schrumpft auch wieder, wenn der Text kürzer wird
 	_status_label.text = _status_text()
 
 
 func _status_text() -> String:
-	var round_text := "Runde %d/%d" % [_state.get("round", 0), _state.get("rounds", 3)]
-	var seconds := ceili(float(_state.get("time", 0.0)))
 	match _state.get("phase", Phase.DONE):
 		Phase.BIDDING:
-			return "%s – Ansagen: %d s" % [round_text, seconds]
+			return "Ansagen"
 		Phase.PLAYING:
 			var current: int = _state.get("current", -1)
 			if current < 0:
-				return round_text
-			if current == local_id():
-				return "%s – Du bist dran: %d s" % [round_text, seconds]
-			return "%s – %s ist dran: %d s" % [round_text, get_player_name(current), seconds]
+				return ""
+			return "Du bist dran" if current == local_id() else "%s ist dran" % get_player_name(current)
 		Phase.ROUND_END:
-			return "%s beendet" % round_text
-	return "Stichfest beendet"
+			return "Abrechnung"
+	return "Ende"
 
 
 func _refresh_hud() -> void:
 	if _hud == null:
 		return
+	_clock.set_caption("Runde %d von %d" % [maxi(1, _state.get("round", 1)), _state.get("rounds", 3)])
 	_status_label.text = _status_text()
+	_status_label.visible = _status_label.text != ""
 	_result_label.text = str(_state.get("result", ""))
+	_result_label.visible = _result_label.text != ""
+	# Lange Zeilen (Ansagen und Punkte aller) umbrechen, kurze bestimmen die Breite selbst
+	var long := _result_label.text.length() > 60
+	_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
+	_result_label.custom_minimum_size.x = 540.0 if long else 0.0
 	_update_scores()
 	var phase: int = _state.get("phase", Phase.DONE)
 	var playing: bool = is_participant() and _state.get("active", []).has(local_id())
@@ -902,27 +909,17 @@ func _update_scores() -> void:
 	var scores: Dictionary = _state.get("scores", {})
 	var done: Array = _state.get("bid_done", [])
 	var active: Array = _state.get("active", [])
-	while _score_box.get_child_count() < _seats.size():
-		var label := _make_label(15)
-		label.custom_minimum_size.x = 268
-		label.clip_text = true
-		_score_box.add_child(label)
-	for i in _seats.size():
-		var id := _seats[i]
-		var label: Label = _score_box.get_child(i)
-		var bid := str(bids[id]) if bids.has(id) else ("✓" if done.has(id) else "?")
-		var line := "%d  %s  (%d/%s)" % [int(scores.get(id, 0)), get_player_name(id), int(tricks.get(id, 0)), bid]
-		if not active.has(id):
-			line += " (weg)"
-		label.text = line
-		var color := NetworkManager.get_player_color(id).lightened(0.35)
-		if id == local_id():
-			# Eigene Zeile: grün = Ansage genau erreicht, rot = schon zu viele Stiche
-			color = Color.WHITE
-			if bids.has(id):
-				var made := int(tricks.get(id, 0))
-				color = Color(0.5, 1, 0.5) if made == int(bids[id]) else (Color(1, 0.5, 0.45) if made > int(bids[id]) else Color.WHITE)
-		label.add_theme_color_override("font_color", color)
+	var playing: bool = _state.get("phase", Phase.DONE) == Phase.PLAYING
+	var rows: Array = []
+	for id in _seats:
+		var made := int(tricks.get(id, 0))
+		var state := 0
+		if bids.has(id):
+			state = 1 if made == int(bids[id]) else (-1 if made > int(bids[id]) else 0)
+		rows.append({ "name": get_player_name(id), "color": NetworkManager.get_player_color(id), "score": int(scores.get(id, 0)),
+				"tricks": made, "bid": str(bids[id]) if bids.has(id) else ("✓" if done.has(id) else "?"), "state": state,
+				"own": id == local_id(), "turn": playing and _state.get("current", -1) == id, "gone": not active.has(id) })
+	_board.set_rows(rows)
 
 
 func _update_bid_buttons(enabled: bool) -> void:
@@ -934,8 +931,9 @@ func _update_bid_buttons(enabled: bool) -> void:
 		for bid in count:
 			var button := Button.new()
 			button.text = str(bid)
-			button.custom_minimum_size = Vector2(52, 44)
-			button.add_theme_font_size_override("font_size", 22)
+			button.custom_minimum_size = Vector2(62, 52)
+			button.add_theme_font_override("font", PartyTheme.TitleFont)
+			button.add_theme_font_size_override("font_size", 26)
 			button.pressed.connect(func() -> void: _send_bid(bid))
 			_bid_box.add_child(button)
 	_bid_box.visible = enabled
@@ -968,22 +966,33 @@ func _make_card_button(card: Dictionary) -> Button:
 	button.custom_minimum_size = Vector2(96, 136)
 	button.focus_mode = Control.FOCUS_NONE
 	var background := CardDeck.card_color(card)
-	var border := Color(0.95, 0.85, 0.5) if card.get("color", "") == CardDeck.TRUMP else Color.WHITE
+	var trump: bool = card.get("color", "") == CardDeck.TRUMP
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = background.lightened(0.12) if state == "hover" else background
-		style.border_color = border
-		style.set_border_width_all(4 if state == "hover" else 3)
-		style.set_corner_radius_all(9)
+		style.bg_color = GLOW_COLOR.darkened(0.12) if trump else Color(0.97, 0.94, 0.86)
+		style.border_color = PartyTheme.GOLD if state == "hover" else style.bg_color.darkened(0.25)
+		style.set_border_width_all(3 if state == "hover" else 2)
+		style.set_corner_radius_all(11)
+		style.shadow_color = Color(0, 0, 0, 0.35)
+		style.shadow_size = 5
 		button.add_theme_stylebox_override(state, style)
 	var text_color := Color.BLACK if card.get("type", "") == CardDeck.FLAG else Color.WHITE
-	var symbol := _card_label(_card_symbol(card), 34, text_color)
-	symbol.position = Vector2(4, 22)
+	var art := CardArt.new()
+	art.color = background
+	art.ink = text_color
+	art.trump = trump
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	button.add_child(art)
+	var symbol := _card_label(_card_symbol(card), 36, Color.WHITE)
+	symbol.add_theme_font_override("font", PartyTheme.TitleFont)
+	symbol.add_theme_color_override("font_outline_color", PartyTheme.INK)
+	symbol.add_theme_constant_override("outline_size", 7)
+	symbol.position = Vector2(4, 29)
 	symbol.size = Vector2(88, 50)
 	button.add_child(symbol)
 	var name_label := _card_label(CardDeck.card_name(card), 14, text_color)
-	name_label.position = Vector2(4, 84)
-	name_label.size = Vector2(88, 44)
+	name_label.position = Vector2(8, 91)
+	name_label.size = Vector2(80, 38)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.add_child(name_label)
 	# Leuchtrahmen: Diese Karte würde den Stich nach dem aktuellen Stand gewinnen
