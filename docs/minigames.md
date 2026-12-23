@@ -344,12 +344,19 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   - **Wald** (`wald`, Wildzaun 1,4 m): Lichtung in der Mitte, Waldwege, 52 Laub- und Nadelbäume
     (Tanne mit Krone als Hüllbox), Försterhütte, Holzschuppen, Hochsitz, Teich, Felsbrocken,
     umgestürzte Stämme und 190 Objekte (Baumstumpf, Felsen, Pilz, Farn, Laubhaufen, Busch,
-    Holzstapel). Etwas dichterer, grünlicher Nebel.
+    Holzstapel). Grünlicher Nebel.
   - **Stadt** (`stadt`, Backsteinmauer 2,5 m): Kreuzung mit Zebrastreifen in der Mitte, elf
     Häuser mit Fensterreihen (Hochhaus 16 m, Kiosk), Park mit Brunnen und Bäumen, parkende Autos,
     Parkplatz, Baustelle und 180 Objekte (Mülltonne, Hydrant, Briefkasten, Parkbank,
     Verkehrshütchen, Litfaßsäule, Blumenkübel, Müllcontainer, Kiste, Fass, Sack, Busch, Reifen).
     Auch in die Autos kann man sich verwandeln.
+- Hinter dem Zaun geht die Welt weiter (`umland.gd`, nur Bild, ohne Kollision, einige Meter Abstand zum
+  Zaun): Felder und Hügel, dichter Wald mit Bergen, Häuserzeilen mit Kränen. Auf den Karten selbst steht keine
+  Deko, die kein Objekt ist: Sie sähe sonst aus wie ein Versteck.
+- `Props.build_visual` baut je Objektart ein einziges Mesh und merkt es sich. Bei Häusern fallen dabei alle
+  Flächen im Inneren der Wände weg (`_without_inside`), denn wer als Haus getarnt ist, schaut mit der Kamera von
+  innen hindurch. Dachräume höchstens 1 m hoch lassen, sonst kann man sich auf dem Haus darin verstecken.
+- Anzeigen: Uhr mit Phase, Kopfreihe (durchgestrichen = sucht oder gefunden), Punktetafel (Lupe = sucht).
 - Rund um jede Karte steht knapp außerhalb von Zaun bzw. Mauer eine unsichtbare Wand
   (`Maps.build_boundary`, vier `StaticBody3D` ohne Mesh, 40 m hoch, Ecken überlappen), damit
   niemand über den Rand springt oder fliegt; nichts auf den Karten ist höher als 25 m.

@@ -18,6 +18,8 @@ extends Minigame
 
 const Props := preload("res://minigames/verstecken/props.gd")
 const Maps := preload("res://minigames/verstecken/maps.gd")
+const Umland := preload("res://minigames/verstecken/umland.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 
 const PREP_TIME := 3.0
@@ -69,10 +71,11 @@ var _want_tap := false
 var _want_disguise := false
 var _aim_kind := -1
 var _whistle_left := 0.0 # bis zum nächsten eigenen Pfiff
-var _status_label: Label
+var _clock: HudKit.Clock
+var _heads: HudKit.Heads
 var _center_label: Label
 var _hint_label: Label
-var _score_label: Label
+var _board: HudKit.Board
 var _blind: ColorRect
 var _blind_label: Label
 var _crosshair: Label
@@ -752,6 +755,10 @@ func _build_map(index: int) -> void:
 	_map_name = map["name"]
 	_prop_spots = map["prop_spots"]
 	_apply_mood()
+	if not NetworkManager.is_dedicated_server():
+		var around := Umland.new()
+		add_child(around)
+		around.build_around(_map_id, map["half"])
 
 
 ## Nebel und Licht passend zur Karte. Nur Werte ändern (keine Material-Features), auf einer
@@ -765,11 +772,11 @@ func _apply_mood() -> void:
 	match _map_id:
 		"wald":
 			env.fog_light_color = Color(0.62, 0.74, 0.6)
-			env.fog_density *= 1.8
+			env.fog_density *= 1.2
 			env.ambient_light_color = Color(0.42, 0.5, 0.42)
 			if sun:
 				sun.light_color = Color(1.0, 0.95, 0.8)
-				sun.light_energy = 0.75
+				sun.light_energy = 0.95
 		"stadt":
 			env.fog_light_color = Color(0.78, 0.8, 0.84)
 			env.ambient_light_color = Color(0.52, 0.52, 0.56)
@@ -822,12 +829,13 @@ func _after(seconds: float, callback: Callable) -> void:
 
 func _build_hud() -> void:
 	_blind = ColorRect.new()
-	_blind.color = Color(0.03, 0.03, 0.06)
+	_blind.color = PartyTheme.INK
 	_blind.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_blind.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_blind.visible = false
 	_hud.add_child(_blind)
 	_blind_label = _make_label(34, Color.WHITE)
+	PartyTheme.make_title(_blind_label, 38, Color.WHITE)
 	_blind_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_blind_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_blind.add_child(_blind_label)
@@ -839,38 +847,55 @@ func _build_hud() -> void:
 	_crosshair.custom_minimum_size = Vector2(40, 40)
 	_hud.add_child(_crosshair)
 
-	_status_label = _make_label(24, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-350, 12)
-	_status_label.custom_minimum_size = Vector2(700, 0)
-	_hud.add_child(_status_label)
-
 	_center_label = _make_label(36, Color(1, 0.85, 0.35))
+	PartyTheme.make_title(_center_label, 38)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_center_label.position = Vector2(-450, -170)
+	_center_label.position = Vector2(-450, -190)
 	_center_label.custom_minimum_size = Vector2(900, 0)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_center_label)
 
-	_hint_label = _make_label(20, Color(0.92, 0.92, 0.92))
+	_hint_label = _make_label(19, PartyTheme.SOFT)
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint_label.position = Vector2(-450, -40)
 	_hint_label.custom_minimum_size = Vector2(900, 0)
 	_hud.add_child(_hint_label)
-
-	_score_label = _make_label(20, Color(1, 0.92, 0.7))
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_score_label.position = Vector2(-316, 12)
-	_score_label.custom_minimum_size = Vector2(300, 0)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_score_label)
 
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_feed.position = Vector2(16, 48)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
+
+	var kit := HudKit.make(self)
+	_clock = HudKit.Clock.new("Gleich geht's los")
+	kit.add(_clock, HudKit.TOP)
+	_heads = HudKit.Heads.new() # wer noch versteckt ist; Sucher und Gefundene sind durchgestrichen
+	_heads.head = 34.0
+	_heads.max_width = 520.0
+	kit.add(_heads, HudKit.TOP, Vector2(0, 80))
+	_board = HudKit.Board.new()
+	_board.title = "Punkte"
+	_board.width = 240.0
+	kit.add(_board, HudKit.TOP_RIGHT)
 	_update_scores()
+
+
+## Punktetafel (Lupe = sucht) und Kopfreihe der Versteckten.
+func _update_scores() -> void:
+	if _board == null:
+		return
+	var extra := {}
+	for id in players:
+		extra[id] = { "marks": [[_draw_lens, SEEKER_COLOR.lightened(0.3)]] if _seekers.has(id) else [] }
+	_board.show_scores(self, _points, true, extra)
+	_heads.show_players(self, players.filter(func(id: int) -> bool: return not _hiders.has(id)))
+
+
+static func _draw_lens(node: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	node.draw_line(at + Vector2(0.1, 0.1) * radius, at + Vector2.ONE * radius, color, radius * 0.42)
+	node.draw_circle(at - Vector2.ONE * radius * 0.22, radius * 0.75, color)
+	node.draw_circle(at - Vector2.ONE * radius * 0.22, radius * 0.45, HudKit.PANEL_FILL)
 
 
 func _update_hud() -> void:
@@ -881,8 +906,9 @@ func _update_hud() -> void:
 		State.SEEK: phase = "Suchen"
 		State.END, State.DONE: phase = "Ende"
 		_: phase = "Gleich geht's los"
-	_status_label.text = "Durchgang %d / %d   ·   %s %d s   ·   %d versteckt" % [
-			maxi(1, _round), _rounds_total, phase, ceili(_time_left), _hiders.size()]
+	_clock.set_time(_time_left)
+	_clock.set_caption(phase)
+	_board.title = "Durchgang %d von %d" % [maxi(1, _round), _rounds_total]
 	var blind := _state == State.HIDE and _seekers.has(own)
 	_blind.visible = blind
 	if blind:
@@ -906,18 +932,6 @@ func _update_hud() -> void:
 		_hint_label.text = Keybinds.fill("{primary}: verdächtiges Objekt antippen (aus der Nähe)")
 	else:
 		_hint_label.text = ""
-
-
-func _update_scores() -> void:
-	if _score_label == null:
-		return
-	var ids := players.duplicate()
-	ids.sort_custom(func(a: int, b: int) -> bool: return int(_points.get(a, 0)) > int(_points.get(b, 0)))
-	var lines: Array[String] = ["Punkte"]
-	for id: int in ids:
-		var tag := "  (sucht)" if _seekers.has(id) else ""
-		lines.append("%s  %d%s" % [get_player_name(id), int(_points.get(id, 0)), tag])
-	_score_label.text = "\n".join(lines)
 
 
 func _flash_center(text: String, seconds: float) -> void:
