@@ -29,7 +29,7 @@ extends Node
 const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Teams := preload("res://core/teams.gd")
-const NAMES := ["Josh", "Mika", "Alexandra-Marie W", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
+const NAMES := ["Josh", "Niklas", "Mika", "Alexandra-Marie W", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
 const HATS := ["zylinder", "", "partyhut", "", "", "koenigskrone"]
 
 var _dir := ""

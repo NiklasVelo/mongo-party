@@ -13,7 +13,7 @@ const Finale := preload("res://minigames/shared/finale.gd")
 const Fx := preload("res://minigames/shared/fx.gd")
 const Teams := preload("res://core/teams.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
-const NAMES := ["Josh", "Mika", "Alexandra-Marie W", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
+const NAMES := ["Josh", "Niklas", "Mika", "Alexandra-Marie W", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
 
 var _dir := ""
 var _images: Array[Image] = []
@@ -140,7 +140,7 @@ func _hud(what: String, count: int, teams: int) -> void:
 	if count > 4:
 		extra[3]["out"] = true
 		NetworkManager.players.erase(5) # Verbindung weg
-		_game.player_names[5] = "Nora"
+		_game.player_names[5] = NAMES[4]
 	board.show_scores(_game, scores, true, extra)
 	heads.show_players(_game, [2])
 	clock.set_time(67.0)

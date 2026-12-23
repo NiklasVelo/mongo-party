@@ -9,7 +9,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Teams := preload("res://core/teams.gd")
 const OverlayScene := preload("res://ui/round_overlay.tscn")
-const NAMES := ["Josh", "Mika", "Lena", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
+const NAMES := ["Josh", "Niklas", "Mika", "Lena", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
 
 var _dir := ""
 var _ids: Array[int] = []
