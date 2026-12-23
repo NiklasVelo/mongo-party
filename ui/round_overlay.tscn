@@ -12,7 +12,7 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("1_overlay")
 
-[node name="RoundLabel" type="Label" parent="."]
+[node name="RoundLabel" type="Label" parent="." groups=["round_label"]]
 unique_name_in_owner = true
 layout_mode = 1
 offset_left = 16.0

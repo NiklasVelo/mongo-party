@@ -12,6 +12,7 @@ extends Minigame
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Texts := preload("res://minigames/fast_typers/texts.gd")
 const Typist := preload("res://minigames/fast_typers/typist.gd")
 const Scenery := preload("res://minigames/fast_typers/schreibtisch.gd")
@@ -675,7 +676,8 @@ func _build_hud() -> void:
 	_hud.add_child(top)
 	top.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	top.offset_top = 44
+	top.offset_top = HudKit.BELOW_ROUND
+	top.add_to_group(HudKit.TOP_GROUP)
 	top.add_child(_status_label)
 	var top_style: StyleBoxFlat = top.get_theme_stylebox("panel")
 	top_style.content_margin_left = 24

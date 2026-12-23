@@ -44,7 +44,7 @@ func _ready() -> void:
 	# Links, damit das Namensschild des Dates in der Mitte frei bleibt
 	top.offset_left = 20
 	top.offset_right = 420
-	top.offset_top = 12
+	top.offset_top = HudKit.BELOW_ROUND
 	top.add_theme_constant_override("separation", 6)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top)

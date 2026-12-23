@@ -62,7 +62,8 @@ Damit kein Team im Nachteil ist, gibt es Teams nur, wenn alle **exakt gleich gro
 
 Ausnahme: Ein Minispiel mit `uneven_teams = true` in der `info.tres` gleicht selbst aus und bekommt
 auch Teams, die sich um einen Spieler unterscheiden (z. B. 5 Spieler: 3 gegen 2, 11 Spieler: 4/4/3;
-jedes Team mindestens 2, `Teams.team_counts`). Bisher nur „Flugzeuge abschießen“.
+jedes Team mindestens 2, `Teams.team_counts`). Mit `single_teams = true` bildet bei 2 oder 3 Spielern
+jeder ein eigenes Team (bisher nur „Flugzeuge abschießen“).
 
 Kann ein Minispiel beides, lost der Server vor der Runde aus: erst Solo oder Team (50:50),
 dann eine der möglichen Aufteilungen. Die Spieler werden zufällig verteilt. Die Auslosung
@@ -129,7 +130,10 @@ Test für alle, die es nutzen: `godot --headless --path . res://tools/siegerbild
   `core/awards.gd`. Erst ab 3 gespielten Runden, höchstens einer je Spieler, keiner für den Gesamtsieger, der Letzte bekommt
   immer einen. Sie geben keine Punkte. Neuer Preis: `TITLES`, `_score`, `_text` und ein Symbol in `ui/award_icon.gd`.
   Wer gerade im Scheinwerferlicht steht, darf Emotes machen (`GameManager.is_on_award_stage`), sonst niemand.
-- **Gesichter:** Die Karten der Abstimmung zeigen das Gesicht jedes Wählers mit Hut, Maske und Bart (`ui/face_thumbs.gd`).
+- **Gesichter:** Abstimmung, Ranglisten, Warten, Team-Auslosung und Kopfreihe (`HudKit`) zeigen das Gesicht jedes Spielers mit Hut,
+  Maske und Bart (`ui/face_thumbs.gd`). Der Ausschnitt richtet sich nach dem Umriss, wie ihn die Kamera sieht; der Kopf ist
+  immer ganz drauf, sehr lange oder breite Haare blenden am Rand aus. Prüfen: `tools/gesichter_test.tscn`, Bilder aller
+  Kosmetiks: `tools/kosmetik_schau.tscn -- --bilder ORDNER`.
 - **Ergebnis und Zwischenstand** (`ui/results_board.gd`, Zeilen `ui/rank_row.gd`): Milchglas über dem Bild, der Sieger kommt zuletzt.
   Im Zwischenstand stehen erst die alten Plätze, dann zählen die Punkte hoch und die Zeilen tauschen die Plätze.
 - **Warten** (`ui/waiting_screen.gd`): Wer mitten in einer Runde beitritt, sieht seine Figur auf der Bühne (Klick = Sprung), den Clip des
@@ -510,6 +514,12 @@ _life.set_value(_hp, 100)
 - Alle `set_…` dürfen jedes Bild gerufen werden, neu gezeichnet wird nur bei Änderung oder Bewegung.
 - Plätze: `TOP_LEFT`, `TOP`, `TOP_RIGHT`, `LEFT`, `CENTER`, `RIGHT`, `BOTTOM_LEFT`, `BOTTOM`, `BOTTOM_RIGHT`; der dritte Wert von
   `add` schiebt von dort weg, so stehen mehrere Ringe nebeneinander.
+- **Oben links steht immer die Rundenanzeige** („Runde 2 / 8 – Titel: Mutation“, `ui/round_overlay.tscn`), je nach Titel bis
+  x = 502. `TOP_LEFT` beginnt deshalb erst bei `HudKit.BELOW_ROUND` (y = 52), und reicht eine breite Leiste bei `TOP` an die
+  Rundenanzeige, rückt die ganze Mitte darunter. Anzeigen ohne `add` setzt man selbst auf `BELOW_ROUND`; Schilder oben in der
+  Mitte kommen dazu in die Gruppe `HudKit.TOP_GROUP`, dann bleibt „Du schaust zu“ darunter. `tools/rundenanzeige_test.tscn`
+  prüft jedes Minispiel in sechs Bildschirmformaten; zeichnet ein Control nur auf einem Teil seiner Fläche, nennt es ihn mit
+  `hud_rects()`.
 - Symbole (`HudKit.SYMBOLS`): `dot`, `heart`, `star`, `shield`, `bolt`, `cross`, `check`, `crown`, `bomb`, `drop`, `arrow`. Statt eines Namens
   geht überall auch eine `Texture2D` oder eine Funktion `func(node, at, radius, color)`, die selbst zeichnet.
 - Eigene Anzeige: von `HudKit.Widget` erben, `size` setzen, in `_draw()` mit `HudKit.Draw.panel()`, `title()`, `text()`, `flat()` und

@@ -1,4 +1,4 @@
-// Flammen (kind 0) und Rauchsäule (kind 1) auf einer Fläche, die sich um die Hochachse zur Kamera dreht.
+// Flammen (kind 0), Rauchsäule (kind 1) und heller Schwelrauch (kind 2) auf einer Fläche, die sich um die Hochachse zur Kamera dreht.
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
@@ -39,6 +39,13 @@ void fragment() {
 		float a = smoothstep(0.12, 0.4, body);
 		ALBEDO = mix(vec3(0.9, 0.14, 0.02), vec3(1.0, 0.72, 0.25), smoothstep(0.35, 0.95, body)) * 2.2;
 		ALPHA = a * smoothstep(0.0, 0.06, y) * smoothstep(1.0, 0.7, y);
+	} else if (kind == 2) {
+		float sway = y * y * 0.4 + sin(y * 4.0 + seed - TIME * 0.2) * 0.1 * y;
+		float wide = mix(0.08, 0.5, y);
+		float n = fbm(vec2(x * 2.6 + seed, y * 4.5 - TIME * 0.22));
+		float body = 1.0 - abs(x + 0.2 - sway) / wide + (n - 0.5) * 1.6;
+		ALBEDO = mix(vec3(0.1, 0.09, 0.09), vec3(0.24, 0.22, 0.22), n);
+		ALPHA = smoothstep(0.0, 0.9, body) * 0.62 * smoothstep(0.0, 0.08, y) * smoothstep(1.0, 0.25, y);
 	} else {
 		float lean = y * y * 0.35 + sin(y * 5.0 + seed + TIME * 0.12) * 0.07 * y;
 		float wide = mix(0.12, 0.6, pow(y, 0.7));

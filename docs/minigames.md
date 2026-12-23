@@ -382,7 +382,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Wölkchen) und bekommt dafür +1.
 - Sucher hören Pfiffe lauter, weiter und mit stärkerer Trennung zwischen links und rechts.
 - Mit F pfeifen Versteckte in der Suchphase selbst, höchstens alle 10 s: +1, aber viel lauter und
-  mit viel Rauch.
+  mit gut sichtbarem Rauch (22 Partikel).
 - Punkte: bis zum Ende versteckt +4, je Pfiff +1, gefunden +1 je angefangene 30 s Suchzeit, jeder Fund +2.
 - Nur Solo. Testbots schummeln: Sucher-Bots wissen, wo die Versteckten sind.
 
@@ -1060,11 +1060,15 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - **Statik** (`bruecken_statik.gd`): ebener Stabwerksrahmen (Verschiebungsmethode) mit Zug, Druck, Knicken und Biegung; schlaffe
   Seile fallen heraus. Rund 10 ms je Brücke, rechnet beim Bauen im Hintergrund. Danach sind die Teile nach Belastung gefärbt
   (grün, gelb, rot), und oben rechts steht, welche Fahrzeuge hinüberkämen.
-- **Kolonne:** Nach der Bauzeit fahren über jede Brücke gleichzeitig Roller, Auto, Laster, Panzer und Elefant (Gewicht 1 bis 13).
+- **Kolonne** (`Rules.CONVOY`): Nach der Bauzeit fahren über jede Brücke gleichzeitig Fahrrad, Roller, Auto, Laster und Panzer
+  (Gewicht 0,5 bis 8,5). **Versuch:** Früher fuhr kein Fahrrad mit und am Ende ein Elefant (Gewicht 13). Zurückdrehen: nur die Zeile
+  `const CONVOY` in `bruecken_rules.gd` ändern (die alte steht darüber); Modell und Bild des Elefanten sind noch da, Anzeigen, Bots
+  und Test richten sich nach der Zeile.
   Bricht ein Teil, wird mit dem Rest weitergerechnet, bis es hält oder das Fahrzeug abstürzt. Q/E wechselt die
   Brücke; ist die eigene hin, schaut man nach 3 s bei der besten zu, die noch steht.
 - **Wertung:** erst geschaffte Fahrzeuge, dann wie weit das nächste kam, dann das gesparte Geld. Rekord je Karte: am
-  meisten Geld übrig, wenn alle fünf drüben sind.
+  meisten Geld übrig, wenn die ganze Kolonne drüben ist. Ohne Elefant ist das leichter, deshalb stehen diese Rekorde getrennt
+  („Waldschlucht, bis Panzer“, `Rules.record_variant`).
 - **Sechs Karten** (`Rules.MAPS`, gewürfelt mit `round_seed`, zum Testen `--map wald`): Waldschlucht (eben, Fels in der Mitte),
   Wasserfall (Ziel 4 m höher), Lavaspalte (2,5 m tiefer, zwei Basaltsäulen), Eisbogen (eben, Anker oben am Bogen: Seile!),
   Wüstencanyon (18 m breit, 3 m höher), Himmelsinseln (5 m tiefer, Inselchen und zwei Ballons). Landschaft in
@@ -2519,8 +2523,9 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
   die Verbindung, wird sein Gerät ebenso frei.
   Test: `tools/flugabwehr_test.tscn`.
 
-- **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
-  es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
+- **Spieler:** 2 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
+  es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden. Zu zweit und zu dritt
+  bildet jeder ein eigenes Team (`single_teams`).
 - **Geschütze** (`rules.gd`): Jeder Spieler hat eine Flak. Die Geschütze eines Teams stehen im Kreis um die Mitte ihrer
   Gruppe (`CENTERS`, `GUN_SPACING`). Wer welches bedient, wählen die Spieler selbst (siehe Ablauf); die Auslosung mit
   der Saat ist nur der Vorschlag für Bots und Nachzügler.
@@ -2543,6 +2548,9 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
 - **Boden** (`schlachtfeld.gd`): geformtes Gelände mit 46 echten Kratern (auch zum Hineinlaufen), Gras (`gras.gdshader`), 13
   Wracks (Panzer, Lkw, Halbkette, Geschütz, Flugzeugheck; eigene Entwürfe), Trümmerteile, Stacheldraht und Gefallene ohne Blut,
   teils zugedeckt. `_clearance` hält Geschütze und Laufwege frei. Der dedizierte Server rechnet mit flachem Boden.
+- **Luft** (`dunst.gd`, `dunst.gdshader`): ziehende Nebelbänke als ein MultiMesh (im Gelände dünn und flach, dichter über
+  Spree, Straße und im Tiergarten), heller Schwelrauch aus Kratern und Ruinen (`SMOULDER`, `brand.gdshader` Art 2) und
+  treibende Asche. Bei niedriger Grafikqualität halb so viele Bänke und keine Asche.
 - **Einschläge:** Alle 2,5 bis 9 s eine Explosion irgendwo in der Stadt, ein Viertel nah und laut, sonst fern und dumpf; der
   Knall kommt nach dem Blitz. Jeder Rechner würfelt für sich, ohne Wirkung.
 - **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten

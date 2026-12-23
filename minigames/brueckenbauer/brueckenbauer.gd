@@ -2,8 +2,8 @@ extends Minigame
 ## Brückenbauer: Jeder baut seine eigene Brücke über dieselbe Schlucht (sechs Karten, oft mit Höhenunterschied) und
 ## hat dafür 90 Sekunden und ein festes Budget. Man zieht Straße, Holz, Stahl und Seile frei von Punkt zu Punkt;
 ## echte Statik entscheidet, was hält. Beim Bauen sieht man live, welches Teil wie stark belastet ist, und kann jederzeit
-## eine Probefahrt machen. Danach fährt über jede Brücke dieselbe Kolonne aus fünf immer schwereren
-## Fahrzeugen. Es gewinnt, wer die meisten hinüberbringt; bei Gleichstand, wer weniger ausgegeben hat.
+## eine Probefahrt machen. Danach fährt über jede Brücke dieselbe Kolonne aus immer schwereren
+## Fahrzeugen (Rules.CONVOY). Es gewinnt, wer die meisten hinüberbringt; bei Gleichstand, wer weniger ausgegeben hat.
 ## Die Spieler bauen unabhängig, niemand kann einem anderen etwas kaputt machen.
 ##
 ## Regeln und Karten: bruecken_rules.gd, Rechnung: bruecken_statik.gd, Landschaft: bruecken_land.gd und _deko.gd,
@@ -79,6 +79,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		character.position = Vector3(-1.5, 0.0, -1.95)
 		character.rotation.y = -PI * 0.72
 		spur.character = character
+		spur.started.connect(_on_started.bind(id))
 		spur.broke.connect(_on_broke.bind(id))
 		spur.crashed.connect(_on_crashed.bind(id))
 		spur.splashed.connect(_on_splashed.bind(id))
@@ -114,7 +115,7 @@ func start() -> void:
 
 
 func record_variant() -> String:
-	return map["name"]
+	return Rules.record_variant(map)
 
 
 func termites() -> bool:
@@ -342,6 +343,11 @@ func _in_view(id: int) -> bool:
 	return _view < 0 or players[_view] == id
 
 
+func _on_started(index: int, id: int) -> void:
+	if Rules.CONVOY[index]["id"] == "fahrrad" and _in_view(id):
+		Sfx.play("fahrradklingel", -9.0, 0.04, self)
+
+
 func _on_broke(at: Vector3, id: int) -> void:
 	if _in_view(id):
 		Sfx.play("eis_knackt", -8.0, 0.15, self)
@@ -437,9 +443,9 @@ func _update_hud() -> void:
 		return
 	_board.position = Vector2(screen.x - _board.size.x - 16.0, 104.0)
 	var current := int(maxf(_drive_time, 0.0) / Spur.leg(map))
-	_convoy.active = current if current < 5 else -1
+	_convoy.active = current if current < Rules.CONVOY.size() else -1
 	var shown: Spur = spuren[players[_view]] if _view >= 0 else null
-	for i in 5:
+	for i in Rules.CONVOY.size():
 		_convoy.states[i] = 0 if shown == null else (1 if i < shown.crossed else (2 if shown.down and i == shown.crossed else 0))
 	_title.text = "Die Kolonne kommt!" if _drive_time < 0.0 else map["name"]
 	_view_label.text = ("Brücke von %s" % get_player_name(players[_view]) if shown else "Überblick") \

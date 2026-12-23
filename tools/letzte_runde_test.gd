@@ -7,6 +7,9 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const FinaleSplash := preload("res://ui/finale_splash.gd")
 const PLAYERS := 8 # alle reinen Team-Minispiele gehen auf
 const TRIES := 80
+## Bildformate wie in tools/rundenanzeige_test.gd (16:9 bis 5:4, breit und sehr breit)
+const CANVASES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1280, 960), Vector2i(1280, 1024),
+		Vector2i(1720, 720), Vector2i(2560, 720)]
 
 var _failed := 0
 var _checks := 0
@@ -15,6 +18,8 @@ var _team_only: Array = []
 
 
 func _ready() -> void:
+	PartyTheme.install()
+	get_tree().node_added.connect(PartyTheme.on_node_added)
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	NetworkManager.set("_joined", true)
 	GameManager.set_process(false) # die Phasen schaltet nur der Test weiter
@@ -39,6 +44,7 @@ func _ready() -> void:
 	_test_vote()
 	_test_match()
 	_test_splash()
+	await _test_splash_layout()
 	GameManager.mode_settings["off"] = []
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -81,6 +87,12 @@ func _test_pick() -> void:
 	# Rückfall, bei dem nicht einmal die Teams aufgehen: wie bisher trotzdem spielen
 	info = MinigameRegistry.pick(7, none, false, _only(["liga_der_mongos"]), true)
 	_check(info != null and info.id == "liga_der_mongos", "Rückfall mit gesperrtem Team-Minispiel fehlt")
+
+	# Zu zweit bildet jeder ein eigenes Team (single_teams): bleibt ein Team-Minispiel, also nur als Rückfall
+	off = _only(["flugabwehr", "tasten_duell"])
+	for i in TRIES:
+		_check(MinigameRegistry.pick(2, none, false, off, true).id == "tasten_duell", "Einzelteams trotz solo_only")
+	_check(MinigameRegistry.pick(2, none, false, _only(["flugabwehr"]), true).id == "flugabwehr", "Rückfall auf Einzelteams fehlt")
 
 
 func _test_team_count() -> void:
@@ -159,4 +171,27 @@ func _test_splash() -> void:
 		var splash: Control = FinaleSplash.new()
 		add_child(splash)
 		_check(splash._solo.visible == solo, "Ansage „Jeder gegen jeden“ stimmt nicht (solo: %s)" % solo)
+		splash.free()
+
+
+## „Jeder gegen jeden!“ steht in jedem Bildformat frei zwischen „Doppelte Punkte“ und den Karten der Führenden.
+func _test_splash_layout() -> void:
+	GameManager.mode_settings["off"] = []
+	GameManager.standings = range(3).map(func(i: int) -> Dictionary:
+		return { "name": "Spieler mit Namen %d" % i, "color": i, "total": 120 - i * 7, "connected": true, "cosmetics": {} })
+	for canvas in CANVASES:
+		get_window().size = canvas
+		await get_tree().process_frame
+		var splash: Control = FinaleSplash.new()
+		add_child(splash)
+		await get_tree().process_frame
+		splash._land()
+		var solo: Rect2 = splash._solo.get_rect()
+		var double := Rect2(splash._double.position, splash._double.size) # ohne die Skalierung des Auftritts
+		_check(splash.size.y >= 720.0 and splash._leaders.get_child_count() == 3 and solo.size.x > 100.0, "%s: Ansage nicht aufgebaut" % canvas)
+		_check(solo.position.y >= double.end.y - 0.5, "%s: verdeckt „Doppelte Punkte“" % canvas)
+		_check(solo.end.y <= splash._leaders.get_rect().position.y, "%s: verdeckt die Führenden (%s, %s)" % [canvas, solo, splash._leaders.get_rect()])
+		_check(solo.position.x >= 0.0 and solo.end.x <= splash.size.x, "%s: ragt aus dem Bild" % canvas)
+		if canvas == CANVASES[0]:
+			print("Ansage: ", double, solo, splash._leaders.get_rect())
 		splash.free()

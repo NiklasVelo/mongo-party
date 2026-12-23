@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Kleine Anzeige oben in der Mitte: „Du schaust zu: <Name>“. Minispiele rufen
 ## Minigame.show_spectating(id) in jedem Frame auf, in dem sie jemandem folgen; ohne
 ## Auffrischung blendet sich die Anzeige nach kurzer Zeit selbst aus. Stehen oben in der Mitte schon Uhr oder
-## Spielerköpfe aus dem HudKit, rückt sie darunter.
+## Spielerköpfe aus dem HudKit oder Schilder der Gruppe HudKit.TOP_GROUP, rückt sie darunter.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const TOP_Y := 62.0
@@ -53,4 +53,8 @@ func _process(_delta: float) -> void:
 
 func _free_y() -> float:
 	var kit := get_parent().get_node_or_null(^"HudKit") as HudKit.Layer
-	return maxf(TOP_Y, kit.top_edge() + 6.0) if kit and kit.visible else TOP_Y
+	var free := maxf(TOP_Y, kit.top_edge() + 6.0) if kit and kit.visible else TOP_Y
+	for board: Control in get_tree().get_nodes_in_group(HudKit.TOP_GROUP):
+		if get_parent().is_ancestor_of(board) and board.is_visible_in_tree():
+			free = maxf(free, board.get_global_rect().end.y + 6.0)
+	return free

@@ -23,6 +23,7 @@ Für jeden Tag und vor einem Merge (auf einem Rechner mit 16 Kernen gut eine Min
 
 - jedes Minispiel lädt und läuft durch den Rundenablauf, solo, in jeder Team-Zahl und mit jeder
   Mutation, mit bis zu 12 Spielern (`zwoelf_test.tscn -- --schnell`, in vier Teilen parallel),
+  dazu in jeder Aufstellung, ob eine Anzeige unter der Rundenanzeige liegt (`rundenanzeige_test.tscn`, ebenso),
 - Regeln und Kernlogik der einzelnen Minispiele (`tools/*_test.tscn`, `tools/*_test.gd`),
 - Kosmetik, Emotes, Fragen, Klavierstücke, Spelling-Bee-Wörter, Patchnotes ohne Spoiler
   (`tools/*_pruefen.py`, `tools/patchnotes_test.py`), Speicherstände und Rekorde

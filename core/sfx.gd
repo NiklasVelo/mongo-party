@@ -104,6 +104,7 @@ const SOUNDS := {
 	"scharren": [preload("res://assets/sounds/scharren.wav")],
 	"plopp": [preload("res://assets/sounds/plopp.wav")],
 	"wusch": [preload("res://assets/sounds/wusch.wav")],
+	"fahrradklingel": [preload("res://assets/sounds/fahrradklingel.wav")],
 	"todesklang": [preload("res://assets/sounds/todesklang.wav")],
 	"schritt": [
 		preload("res://assets/sounds/schritt_L1.ogg"), preload("res://assets/sounds/schritt_R1.ogg"),
