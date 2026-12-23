@@ -13,6 +13,10 @@ const BotLevel := preload("res://core/bot_level.gd")
 const Map := preload("res://minigames/tung_sahur/tung_map.gd")
 const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
+const Finale := preload("res://minigames/shared/finale.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const TungHud := preload("res://minigames/tung_sahur/tung_hud.gd")
+const TungNaehe := preload("res://minigames/tung_sahur/tung_naehe.gd")
 
 ## Sekunden Zeitlimit: 10 Grundzeit plus 10 für jeden anwesenden Spieler (der Jäger zählt mit).
 const TIME_BASE := 10.0
@@ -43,6 +47,10 @@ const BAT_MAX_TIME := 6.0
 const FLY_H := 17.0
 const FLY_V := 19.0
 const FLY_G := 20.0
+## So lange ist das Schlussbild zu sehen, bevor die Ergebnistafel kommt
+const FINALE_TIME := 4.0
+const DRUM_FLASH := Color(1.0, 0.7, 0.2, 0.35)
+const STUN_FLASH := Color(0.4, 0.7, 1.0, 0.35)
 ## Höhe der Körpermitte über den Füßen
 const BODY_CENTER := 0.95
 
@@ -151,6 +159,10 @@ var _hint_label: Label
 var _perk_label: Label
 var _feed: VBoxContainer
 var _flash: ColorRect
+var _flash_tween: Tween
+var _skills: TungHud
+var _naehe: TungNaehe
+var _finale: Finale
 var _message_time := 0.0
 var _glowing_ids := {}
 
@@ -168,6 +180,7 @@ static func time_limit(count: int) -> float:
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	Map.build(_world)
+	_finale = Finale.make(self)
 	_alive = p_players.duplicate()
 	var positions := Map.spawn_points(p_players.size())
 	var facings: Array[float] = []
@@ -271,6 +284,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_end(false)
+	finish_now() # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
 
 
 func _process(delta: float) -> void:
@@ -352,7 +366,9 @@ func _server_swing(id: int, yaw: float) -> void:
 		var flat := Vector3(offset.x, 0.0, offset.z)
 		if absf(offset.y) > 2.0 or flat.length() > SWING_RANGE:
 			continue
-		if flat.length() < 0.6 or flat.normalized().dot(forward) >= SWING_COS:
+		if flat.length() >= 0.6 and flat.normalized().dot(forward) < SWING_COS:
+			continue
+		if _free_line(origin, avatar.global_position): # wie der Wurf: nicht durch Säulen und Wände
 			hits.append(victim)
 	rpc_clients(&"_rpc_swing_fx", id, yaw)
 	_swing_fx(id, yaw)
@@ -470,7 +486,11 @@ func _end(hunter_won: bool) -> void:
 			score[id] = 100000.0
 	_game_over_fx(hunter_won)
 	rpc_clients(&"_rpc_game_over", hunter_won)
-	finish(make_ranking(score))
+	# finish_after hält die Wertung fest (Weggang, Zeitlimit), finale.gd zeigt so lange den Sieger
+	var ranking := make_ranking(score)
+	var text := "hat alle erwischt" if hunter_won else ("hat überlebt" if _alive.size() == 1 else "haben überlebt")
+	finish_after(ranking, FINALE_TIME)
+	_finale.play(ranking, text, FINALE_TIME)
 
 
 # --- Ereignisse (auf allen Rechnern) ---------------------------------------------------------
@@ -555,13 +575,22 @@ func _drum_fx() -> void:
 	_slow_until = _elapsed + DRUM_TIME
 	Sfx.play("tung_trommel", 0.0)
 	_show_message("TUNG TUNG TUNG!", 1.6)
-	if _flash:
-		_flash.color.a = 0.35
-		_flash.create_tween().tween_property(_flash, "color:a", 0.0, 1.2)
+	_flash_screen(DRUM_FLASH, 1.2)
 	if _camera:
 		_camera.kick(0.5, 5.0)
 	if _hunter != local_id() and _camera:
 		_add_feed("Die Trommel macht langsam!")
+
+
+## Kurzer Blitz über das ganze Bild, der in seconds verblasst; ein neuer löst den alten ab.
+func _flash_screen(color: Color, seconds: float) -> void:
+	if _flash == null:
+		return
+	if _flash_tween:
+		_flash_tween.kill()
+	_flash.color = color
+	_flash_tween = _flash.create_tween()
+	_flash_tween.tween_property(_flash, "color:a", 0.0, seconds)
 
 
 func _bat_thrown(pos: Vector3) -> void:
@@ -728,12 +757,19 @@ func _server_use_trap(id: int, yaw: float) -> void:
 		rpc_clients(&"_rpc_net_spawn", net["id"], start, forward)
 		_net_spawn(net["id"], start, forward)
 	else:
-		var pos := avatar.global_position
+		var pos := _floor_under(avatar.global_position)
 		var mine := { "id": _next_id, "pos": pos, "armed_at": _elapsed + MINE_ARM_TIME }
 		_next_id += 1
 		_srv_mines.append(mine)
 		rpc_clients(&"_rpc_mine_placed", mine["id"], pos)
 		_mine_placed(mine["id"], pos)
+
+
+## Boden unter einer Figur, auch wenn sie gerade springt: Bahnsteig, Gleisbett oder worauf man stehen kann (Bank).
+func _floor_under(pos: Vector3) -> Vector3:
+	var query := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.3, pos + Vector3.DOWN * 6.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return Vector3(pos.x, Map.ground_height(pos) if hit.is_empty() else float(hit["position"].y), pos.z)
 
 
 func _tick_nets(delta: float) -> void:
@@ -960,9 +996,7 @@ func _stun_fx(seconds: float) -> void:
 		_show_message("FESTGESETZT!\n%d s lang geht nichts" % ceili(seconds), seconds)
 	else:
 		_show_message("Sahur sitzt fest! Lauft oder legt nach!", 2.5)
-	if _flash:
-		_flash.color = Color(0.4, 0.7, 1.0, 0.35)
-		_flash.create_tween().tween_property(_flash, "color:a", 0.0, 1.0)
+	_flash_screen(STUN_FLASH, 1.0)
 	if _camera:
 		_camera.kick(0.6, 6.0)
 	var avatar := _avatars.get_avatar(_hunter)
@@ -1443,6 +1477,8 @@ func _update_camera() -> void:
 		if _camera.target != own:
 			_camera.target = own
 		return
+	if _finale.is_shown():
+		return # das Schlussbild hat seine eigene Kamera
 	if Time.get_ticks_msec() < _flight_view_until:
 		return # erst dem eigenen Flug nachschauen, dann anderen zuschauen
 	var list := _spectate_list()
@@ -1513,14 +1549,14 @@ func _bot_runner_actions(own: PlayerAvatar) -> void:
 	if dist < 5.5 and _cd_boost <= 0.0:
 		_try_boost()
 	var kind: int = _carry.get(own.player_id, -1)
-	if kind == Trap.NET and dist > 3.0 and dist < NET_RANGE - 2.0 and _bot_sees(own.global_position, hunter.global_position):
+	if kind == Trap.NET and dist > 3.0 and dist < NET_RANGE - 2.0 and _free_line(own.global_position, hunter.global_position):
 		_try_use_trap(atan2(-offset.x, -offset.z))
 	elif kind == Trap.MINE and dist > 3.5 and dist < 12.0 and not _stunned():
 		_try_use_trap(0.0)
 
 
-## Freie Sicht (nur Level: Säulen, Wände) von Auge zu Auge?
-func _bot_sees(from: Vector3, to: Vector3) -> bool:
+## Freie Linie (nur Level: Säulen, Wände) von Brust zu Brust?
+func _free_line(from: Vector3, to: Vector3) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 1.1, to + Vector3.UP * 1.1, 1)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
@@ -1546,7 +1582,7 @@ func _nearest_runner(pos: Vector3, visible_only := false) -> PlayerAvatar:
 	var best_d := INF
 	for id in _alive:
 		var avatar := _avatars.get_avatar(id)
-		if avatar and visible_only and not _bot_sees(pos, avatar.global_position):
+		if avatar and visible_only and not _free_line(pos, avatar.global_position):
 			continue
 		if avatar and avatar.global_position.distance_to(pos) < best_d:
 			best_d = avatar.global_position.distance_to(pos)
@@ -1602,39 +1638,50 @@ func _update_hud(delta: float) -> void:
 		var prefix := "Sahur wacht auf … %d" % ceili(_grace_left) if _grace_left > 0.0 and _hunter >= 0 else _fmt_time(_time_left)
 		_status_label.text = "%s  ·  %s" % [prefix, left]
 	var own_id := local_id()
+	_naehe.update(_hunter_distance(), delta)
+	_update_skills(own_id)
 	if _game_over:
 		_perk_label.text = ""
 		_hint_label.text = ""
 		return
 	if own_id == _hunter:
-		_perk_label.text = Keybinds.fill("{primary}: Schlagen   ·   {drum}: Trommeln %s   ·   {aim}: Werfen %s") % [
-				_cd_text(_cd_drum), _throw_text()]
+		_perk_label.text = "Festgesetzt: noch %d s" % ceili(_stun_until - _elapsed) if _stunned() else ""
 		_hint_label.text = "Triff die Gejagten mit dem Schläger – wer getroffen wird, fliegt davon" if _elapsed < 12.0 else ""
-		if _stunned():
-			_perk_label.text = "Festgesetzt: noch %d s" % ceili(_stun_until - _elapsed)
-	elif _avatars.local_avatar and not _alive.has(own_id) and own_id != _hunter:
+	elif _avatars.local_avatar and not _alive.has(own_id):
 		_perk_label.text = ""
 		_hint_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: anderen zuschauen")
 	else:
-		var parts: Array[String] = []
-		if _elapsed < _slow_until:
-			parts.append("Verlangsamt!")
-		parts.append(Keybinds.fill("{dash}: Boost %s") % _cd_text(_cd_boost))
-		if _carry.has(own_id):
-			parts.append("%s: %s" % [_trap_name(_carry[own_id]), _use_hint(_carry[own_id])])
-		_perk_label.text = "   ·   ".join(parts)
+		_perk_label.text = "Verlangsamt!" if _elapsed < _slow_until else ""
 		_hint_label.text = Keybinds.fill("{move} laufen · {jump} springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn.") if _elapsed < 12.0 else ""
 
 
-func _cd_text(cd: float) -> String:
-	return "bereit" if cd <= 0.05 else "%d s" % ceili(cd)
+## Ringe unten: für den Jäger, für Gejagte, sonst keine.
+func _update_skills(own_id: int) -> void:
+	if _game_over or not _running:
+		_skills.show_none()
+	elif own_id == _hunter:
+		_skills.show_hunter(Vector2(_cd_swing, SWING_COOLDOWN), Vector2(_cd_drum, DRUM_COOLDOWN),
+				Vector2(_cd_throw, THROW_COOLDOWN), _grace_left <= 0.0 and not _stunned(), _bat_on_client())
+	elif _alive.has(own_id):
+		_skills.show_runner(Vector2(_cd_boost, BOOST_COOLDOWN), _carry.get(own_id, TungHud.NO_TRAP))
+	else:
+		_skills.show_none()
 
 
-func _throw_text() -> String:
-	return "unterwegs" if _bat_on_client() else _cd_text(_cd_throw)
+## Meter bis zum Jäger, solange man selbst gejagt wird; sonst INF.
+func _hunter_distance() -> float:
+	var own := _avatars.local_avatar
+	var hunter := _avatars.get_avatar(_hunter) if _hunter >= 0 else null
+	if own == null or hunter == null or not _running or _game_over or not _alive.has(own.player_id):
+		return INF
+	return own.global_position.distance_to(hunter.global_position)
 
 
 func _build_hud() -> void:
+	_naehe = TungNaehe.new()
+	_hud.add_child(_naehe) # zuerst: hinter allen Texten
+	_skills = TungHud.new()
+	HudKit.make(self).add(_skills, HudKit.BOTTOM, Vector2(0, 4))
 	_status_label = _label(30, Color.WHITE)
 	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_status_label.position = Vector2(-370, 16)
@@ -1648,12 +1695,12 @@ func _build_hud() -> void:
 	_hud.add_child(_center_label)
 	_perk_label = _label(26, Color(1, 0.95, 0.7))
 	_perk_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_perk_label.position = Vector2(-600, -90)
+	_perk_label.position = Vector2(-600, -200) # über den Ringen
 	_perk_label.custom_minimum_size = Vector2(1200, 0)
 	_hud.add_child(_perk_label)
 	_hint_label = _label(20, Color(1, 1, 1, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.position = Vector2(-600, -45)
+	_hint_label.position = Vector2(-600, -160)
 	_hint_label.custom_minimum_size = Vector2(1200, 0)
 	_hud.add_child(_hint_label)
 	_feed = VBoxContainer.new()
