@@ -1,7 +1,8 @@
 extends Node
 ## Test: Beim 6-7-Emote hängen die Zahlen an den Händen (als Szene, weil die Figur Autoloads nutzt):
 ##   godot --headless --path . res://tools/emote_haende_test.tscn
-## Die 6 gehört der rechten, die 7 der linken Hand, in jedem Bild der Animation. Endet mit 0 oder 1.
+## Die 6 gehört der rechten, die 7 der linken Hand, in jedem Bild der Animation, und die
+## Zahl der oberen Hand ist größer. Endet mit 0 oder 1.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
@@ -42,6 +43,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	var moved := 0.0
+	var differ := 0.0
 	var last := six.global_position
 	for frame in 90:
 		c._process(1.0 / 30.0)
@@ -51,8 +53,16 @@ func _ready() -> void:
 		_check(seven.global_position.distance_to(tip_l) < MAX_DISTANCE, "7 weit von der linken Hand (Bild %d)" % frame)
 		_check(six.global_position.distance_to(tip_l) > six.global_position.distance_to(tip_r),
 				"6 ist näher an der linken Hand (Bild %d)" % frame)
+		six._process(0.0)
+		seven._process(0.0)
+		if absf(tip_r.y - tip_l.y) > 0.3:
+			_check((six.scale.x > seven.scale.x) == (tip_r.y > tip_l.y), "die Zahl der oberen Hand ist nicht größer (Bild %d)" % frame)
+			differ = maxf(differ, absf(six.scale.x - seven.scale.x))
 		moved = maxf(moved, six.global_position.distance_to(last))
 	_check(moved > 0.01, "die 6 bewegt sich nicht mit der Hand")
+	_check(differ > 0.6, "Zahlen kaum verschieden groß (%.2f)" % differ)
+	var tag: Label3D = c.get_node("Model/NameTag")
+	_check(not tag.is_processing() and tag.scale == Vector3.ONE, "das Namensschild ändert seine Größe")
 	c.stop_emote()
 	await get_tree().process_frame
 	_check(not is_instance_valid(six) and not is_instance_valid(seven), "Rufe bleiben nach dem Emote stehen")

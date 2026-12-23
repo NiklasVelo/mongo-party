@@ -104,7 +104,14 @@ func _test_six_seven() -> void:
 		return
 	_check(emote.hand_text_r == "6" and emote.hand_text_l == "7" and emote.text == "" and emote.order >= 90, "six_seven: Zahlen nicht an den Händen oder Platz im Rad falsch")
 	_check(emote.has_joint("arm_l") and emote.has_joint("arm_r"), "six_seven bewegt die Arme nicht")
-	var a := emote.sample("arm_l", 0.0).x
-	var b := emote.sample("arm_r", 0.0).x
-	_check(absf(a - b) > 30.0, "six_seven: Arme nicht gegengleich")
-	_check(is_equal_approx(emote.sample("arm_l", emote.cycle * 0.5).x, b), "six_seven: Arme tauschen nicht")
+	var swaps := 0
+	var upper := 0.0
+	for i in int(emote.duration * 60.0): # die obere Hand wechselt mehrmals
+		var apart := emote.sample("arm_r", i / 60.0).x - emote.sample("arm_l", i / 60.0).x
+		if absf(apart) > 25.0 and signf(apart) != upper:
+			upper = signf(apart)
+			swaps += 1
+	_check(swaps == 6, "six_seven: Hände wechseln %d statt 6 Mal" % swaps)
+	var end := emote.thumb * emote.duration # Schlussbild: beide gleich hoch
+	_check(end > emote.duration * 0.7 and emote.sample("arm_l", end).x > 80.0
+			and absf(emote.sample("arm_l", end).x - emote.sample("arm_r", end).x) < 3.0, "six_seven: zum Schluss nicht beide Hände gleich hoch")

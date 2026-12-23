@@ -105,7 +105,7 @@ Große, übertriebene Bewegungen wirken am besten. Bitte keine Tänze aus andere
 Lege `assets/emotes/<kennung>.json` an. **Mehr ist nicht nötig**: Das Spiel findet die Datei
 selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen.
 
-1. Ähnliches Emote als Vorlage ansehen (Arme: `winken.json`, ganzer Körper: `tanzen.json`,
+1. Ähnliches Emote als Vorlage ansehen (Arme: `winken.json`, ganzer Körper: `weinen.json`,
    Drehung: `helikopter.json`, Liegen: `umfallen.json`, Kriechen am Boden: `wurm.json`).
 2. Datei schreiben (Format unten).
 3. Prüfen und **das Bild wirklich ansehen** (nur Python nötig):
@@ -144,7 +144,7 @@ selbst, auch im exportierten Spiel. Kein Code, keine Liste, nichts herunterladen
 | `source`, `unlock`, `price` | Quelle (Pflicht): `start` (`unlock` `{"type": "start"}`), `shop` (`{"type": "shop"}` und `price`, Richtwerte wie Kosmetik), `pass` (`{"type": "pass", "count": 21}`, dieselbe Stufe in `assets/battle_pass.json`), `earned` (jede Bedingung aus `docs/kosmetik.md`) oder `worn` (`{"type": "worn", "cosmetic": "KENNUNG"}`, [gehört zu einem Kosmetikstück](#emote-zu-einem-kosmetikstück)) |
 | `thumb` | Augenblick fürs Vorschaubild in Spind und Shop, 0 bis 1 der Dauer (fehlt = 0.3) |
 | `text` | Ruf über dem Namen, höchstens 18 Zeichen (darf fehlen) |
-| `hand_l`, `hand_r` | kurzer Ruf (höchstens 3 Zeichen), der der linken bzw. rechten Hand folgt, z. B. eine Zahl über der Faust (darf fehlen) |
+| `hand_l`, `hand_r` | kurzer Ruf (höchstens 3 Zeichen), der der linken bzw. rechten Hand folgt, z. B. eine Zahl über der Faust; je höher die Hand, desto größer (`core/emotes/hand_text.gd`, darf fehlen) |
 | `order` | Platz im Rad, klein = zuerst. Die ersten acht liegen auf den Tasten 1 bis 8, weitere auf der nächsten Seite (Mausrad im offenen Rad). Neue Emotes hinten anstellen (90, 100 …), damit sich niemand umgewöhnen muss. |
 | `duration` | Dauer in Sekunden (1 bis 8; üblich sind höchstens 5, nur das Klavier braucht länger) |
 | `cycle` | so lange dauert ein Durchgang der Bewegung, dann beginnt sie von vorn (fehlt = `duration`) |
@@ -204,6 +204,11 @@ Bewegung in `assets/emotes/<id>.json`. Diese JSON-Dateien nicht von Hand ändern
 - **Jubeln:** in die Knie, hoher Sprung mit der Faust voran, tief federnd landen, zwei kleine Hüpfer mit offenen Armen. Das
   Konfetti kommt als ein Stoß am höchsten Punkt (`CONFETTI_AT` in `core/emotes/emote_effect.gd`; Sprung verschoben: mit ändern).
 - **Lachen:** drei Zucker der Schultern, krümmen und zweimal auf den Schenkel schlagen (`sounds`), Kopf in den Nacken.
+- **Tanzen:** rechts, schließen, links, schließen, die Hüfte schiebt gegen die Schultern, dann eine Drehung im Sprung und die
+  Schlusspose. Die Füße setzen auf den Schlägen des Tons `tanzbeat` auf (`STEPS`, alle 0,5 s): Zeiten in
+  `emote_posen/tanzen.py` und `tanzbeat()` in `tools/sounds_erzeugen.py` **zusammen ändern**.
+- **Six Seven:** Die Hände wiegen sechsmal gegeneinander (weit, weit, klein, klein, weit, weit), am Ende stehen beide gleich
+  hoch (Vorschaubild). Ohne Ton.
 - **Kopfstand:** ausholen, mit halber Drehung zurückhüpfen, Hände und Kopf aufsetzen, Beine nacheinander hoch,
   balancieren (kurz freihändig), Beine herunter, hochdrücken, zurückhüpfen. Durch die halbe Drehung sieht man ihm
   kopfüber von vorn ins Gesicht. Hüte, Hörner und hohe Haare werden zwischen Kopf und Boden platt

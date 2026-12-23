@@ -10,6 +10,7 @@ const EmoteDemonShot := preload("res://core/emotes/emote_demon_shot.gd")
 const EmoteFlare := preload("res://core/emotes/emote_flare.gd")
 const EmoteJuggle := preload("res://core/emotes/emote_juggle.gd")
 const EmotePiano := preload("res://core/emotes/emote_piano.gd")
+const HandText := preload("res://core/emotes/hand_text.gd")
 const EmoteHeap := preload("res://core/emotes/emote_heap.gd")
 
 const TEARS := Color(0.45, 0.75, 1.0)
@@ -59,6 +60,7 @@ static func _hand_text(figure: Node3D, arm: String, text: String) -> void:
 	label.modulate = Color(1.0, 0.9, 0.35)
 	figure.get_node("Model/" + arm).add_child(label)
 	label.position = Vector3(0, -0.85, 0)
+	label.scale = Vector3.ONE * HandText.size_at(label.get_parent())
 
 
 static func _tears(figure: Node3D) -> void:

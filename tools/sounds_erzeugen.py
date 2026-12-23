@@ -912,6 +912,37 @@ def bengalo():
     return buf
 
 
+# --- Emote „Tanzen“ (assets/emotes/tanzen.json) ----------------------------------------------
+
+def tanzbeat():
+    """Emote „Tanzen“: kurzer trockener Beat, 120 Schläge je Minute, passend zu den Schritten in
+    tools/emote_posen/tanzen.py: Bassdrum auf jedem aufsetzenden Fuß (0,5 bis 2,0 s), Klatschen auf dem Schließen,
+    Hi-Hat dazwischen, ein anschwellendes Rauschen zur Drehung, Schlag zur Landung (3,0 s) und zur
+    Schlusspose (3,3 s). Nur Rhythmus, keine Melodie. Eigene Synthese, keine Aufnahme."""
+    buf = silence(3.75)
+    kick = sweep(125, 48, 0.2, 0.09, 0.15)
+    clap = silence(0.2)
+    for k, at in enumerate((0.0, 0.011, 0.024)):
+        mix(clap, at, shape(bandpass(noise(0.16), 1500, 1.1), 0.001, 0.012 if k < 2 else 0.05), 1.0)
+    hat = shape(bandpass(noise(0.06), 7500, 0.8), 0.001, 0.016)
+    mix(buf, 0.25, hat, 0.35)
+    for k in range(4):
+        at = 0.5 + 0.5 * k
+        mix(buf, at, kick, 1.0)
+        if k % 2:
+            mix(buf, at, clap, 0.9)
+        mix(buf, at + 0.25, hat, 0.5)
+        if k < 3:
+            mix(buf, at + 0.375, hat, 0.25)
+    mix(buf, 2.35, whoosh(0.6, 400, 2200, 0.8), 0.7)
+    mix(buf, 3.0, kick, 1.1)
+    for at in (3.15, 3.225):
+        mix(buf, at, hat, 0.4)
+    mix(buf, 3.3, kick, 0.8)
+    mix(buf, 3.3, clap, 1.0)
+    return buf
+
+
 SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
@@ -919,8 +950,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 
