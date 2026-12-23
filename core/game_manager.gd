@@ -9,8 +9,9 @@ extends Node
 ## Spielleiter das will (frühestens nach FINAL_MIN_TIME Sekunden).
 ## TEAM_DRAW (Auslosung Solo/Team mit Animation) gibt es nur, wenn das Minispiel
 ## im Team gespielt werden kann. MUTATION (Ansage) gibt es nur in Runden mit Mutation.
-## FINALE sagt die letzte Runde an (doppelte Punkte). VOTE: Vor jeder zweiten Runde (Zufall) wählen
-## alle zwischen drei Minispielen, danach lost der Server: jede Stimme ist ein Los (core/vote_draw.gd).
+## FINALE sagt die letzte Runde an (doppelte Punkte); die letzte Runde ist immer solo (_wants_solo).
+## VOTE: Vor jeder zweiten Runde (Zufall) wählen alle zwischen drei Minispielen, danach lost der Server:
+## jede Stimme ist ein Los (core/vote_draw.gd).
 ## AWARDS verleiht Spezialpreise (core/awards.gd).
 ##
 ## Bei jeder Änderung schickt der Server den kompletten Zustand an alle
@@ -289,7 +290,18 @@ func get_team_of(id: int) -> int:
 
 ## Ist die laufende Runde das Finale (doppelte Punkte)?
 func is_finale() -> bool:
-	return rounds_total >= FINALE_MIN_ROUNDS and round_index == rounds_total
+	return rounds_total >= FINALE_MIN_ROUNDS and is_last_round()
+
+
+## Ist es die letzte Runde der Partie (auch in kurzen Partien ohne Finale)?
+func is_last_round() -> bool:
+	return round_index == rounds_total
+
+
+## Kann die letzte Runde solo sein? Falsch nur, wenn für so viele Spieler bloß reine Team-Minispiele an sind.
+func can_end_solo() -> bool:
+	return MinigameRegistry.any_playable(NetworkManager.players.size(), CmdLine.has_flag("test-minigames"),
+			mode_settings["off"], true)
 
 
 ## Darf der Spieler am eigenen Rechner die letzte Runde gerade bewerten?
@@ -619,7 +631,7 @@ func _choose_vote_options() -> Array:
 	if forced != "an" and randf() >= VOTE_CHANCE:
 		return []
 	var options := MinigameRegistry.pick_several(VOTE_OPTIONS, NetworkManager.players.size(), _played_ids,
-			CmdLine.has_flag("test-minigames"), mode_settings["off"])
+			CmdLine.has_flag("test-minigames"), mode_settings["off"], _wants_solo())
 	return options if options.size() == VOTE_OPTIONS else []
 
 
@@ -773,7 +785,7 @@ func _start_round(chosen: MinigameInfo = null, counted := false) -> void:
 	# Während der Abstimmung können Spieler gegangen oder gekommen sein: Passt die Wahl nicht mehr, entscheidet der Zufall
 	if info == null or not MinigameRegistry.fits(info, ids.size(), mode_settings["off"]):
 		info = MinigameRegistry.pick(ids.size(), _played_ids, CmdLine.has_flag("test-minigames"),
-				mode_settings["off"])
+				mode_settings["off"], _wants_solo())
 	# Zum Testen: --minigame ID spielt immer dieses Minispiel
 	var forced := MinigameRegistry.get_info(CmdLine.get_value("minigame", ""))
 	if forced:
@@ -820,11 +832,17 @@ func _choose_mutation(info: MinigameInfo, player_count: int) -> String:
 	return mutation.id if mutation else ""
 
 
+## Die letzte Runde wird nie im Team gespielt, damit jeder für sich noch aufholen kann. Nur wenn kein
+## solo spielbares Minispiel passt, geht es normal weiter. Zum Testen hat --mode team Vorrang.
+func _wants_solo() -> bool:
+	return is_last_round() and CmdLine.get_value("mode", "") != "team"
+
+
 ## Solo oder Team, und wie viele Teams? Liefert die Team-Anzahl (0 = solo).
 ## Teams gibt es nur, wenn alle gleich groß sein können (Teams.team_counts), außer das Minispiel
 ## erlaubt ungleiche Teams (uneven_teams).
 ## Kann das Minispiel beides, entscheidet der Zufall: erst Solo/Team 50:50, dann
-## eine der möglichen Team-Anzahlen.
+## eine der möglichen Team-Anzahlen. In der letzten Runde dann immer solo, ohne Auslosung.
 ## Zum Testen: --mode solo / --mode team erzwingt einen Modus, --team-size N die Teamgröße.
 func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
 	var counts := info.team_counts_for(player_count)
@@ -841,7 +859,7 @@ func _choose_team_count(info: MinigameInfo, player_count: int) -> int:
 			counts = [2]
 		can_team = true
 		can_solo = false
-	elif forced == "solo" and can_solo:
+	elif (forced == "solo" or _wants_solo()) and can_solo:
 		can_team = false
 	team_drawn = can_team and can_solo
 	if not can_team or (team_drawn and randf() < 0.5):

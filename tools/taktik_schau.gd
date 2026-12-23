@@ -13,7 +13,7 @@ const RoundOverlayScene := preload("res://ui/round_overlay.tscn")
 const Rules := preload("res://minigames/mongo_taktik/taktik_rules.gd")
 const Battle := preload("res://minigames/mongo_taktik/taktik_battle.gd")
 const Icons := preload("res://minigames/mongo_taktik/taktik_icons.gd")
-const NAMES := ["Lena", "Mika", "Tim", "Nora", "Finn", "Ida"]
+const NAMES := ["Lena", "Niklas", "Mika", "Tim", "Nora", "Finn"]
 const ME := 1
 
 var _dir := ""
@@ -74,7 +74,7 @@ func _show() -> void:
 	rules.players[ME].perks.assign(["keks"])
 	rules.players[ME].offer.assign(["kopierer", "stehauf", "stuhl"])
 	_game._broadcast(&"_rpc_stage", _game.Stage.RESULT, 0, 1.0)
-	_game._broadcast(&"_rpc_stage", _game.Stage.SHOP, 1, 25.0)
+	_game._broadcast(&"_rpc_stage", _game.Stage.SHOP, 1, _game.SHOP_TIME[1])
 	_game._send_own(ME)
 	await _wait(3.0)
 	await _save_sizes("fundstueck", sizes)
@@ -108,7 +108,7 @@ func _start_battle() -> void:
 		rules.players[id].offer.clear()
 	rules.players[ME].perks.assign(["konfetti", "kuchen"])
 	_give(ME, ["zunder", "tueftler", "zunder", "zunder"])
-	_game._broadcast(&"_rpc_stage", _game.Stage.SHOP, 2, 25.0)
+	_game._broadcast(&"_rpc_stage", _game.Stage.SHOP, 2, _game.SHOP_TIME[2])
 	_game._server_begin_battle()
 
 

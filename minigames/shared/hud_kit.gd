@@ -33,6 +33,14 @@ const BOTTOM_LEFT := Vector2(0, 1)
 const BOTTOM := Vector2(0.5, 1)
 const BOTTOM_RIGHT := Vector2(1, 1)
 
+## Oben links gehört der Platz bis hierher der Rundenanzeige („Runde 2 / 8 – Titel: Mutation“, ui/round_overlay.tscn),
+## in jedem Minispiel und je nach Titel bis x = 502. Eigene Anzeigen dort beginnen darunter; TOP_LEFT und TOP
+## achten selbst darauf. Prüft tools/rundenanzeige_test.gd.
+const BELOW_ROUND := 52.0
+## Gruppe der Rundenanzeige und Gruppe für eigene Schilder oben in der Mitte, unter die „Du schaust zu“ rücken soll.
+const ROUND_GROUP := &"round_label"
+const TOP_GROUP := &"hud_top"
+
 ## Eingebaute Symbole für Draw.symbol(), Board-Marken, Ring und Bar.
 const SYMBOLS: Array[StringName] = [&"dot", &"heart", &"star", &"shield", &"bolt", &"cross", &"check", &"crown", &"bomb",
 		&"drop", &"arrow"]
@@ -215,6 +223,8 @@ class Scores:
 class Layer extends CanvasLayer:
 	const MARGIN := 16.0
 	var _placed: Array = [] # [Control, Platz, Versatz]
+	var _top_shift := 0.0 # so weit rücken die Anzeigen oben in der Mitte unter die Rundenanzeige
+	var _top_for: Array = [] # Bildschirm und Rundenanzeige, für die das gilt
 
 	## Hängt eine Anzeige an einen Platz (TOP_RIGHT …) und hält sie dort, auch wenn sie wächst oder das
 	## Fenster breiter wird. offset schiebt sie von dort weg (positiv = nach rechts/unten).
@@ -239,10 +249,19 @@ class Layer extends CanvasLayer:
 				edge = maxf(edge, control.position.y + control.size.y)
 		return edge
 
+	## Wo die Rundenanzeige gerade steht (leer = nicht zu sehen).
+	func _round_label() -> Rect2:
+		var label := get_tree().get_first_node_in_group(ROUND_GROUP) as Control
+		return label.get_global_rect() if label and label.is_visible_in_tree() else Rect2()
+
 	func _arrange() -> void:
 		if not is_inside_tree():
 			return
 		var screen := get_viewport().get_visible_rect().size
+		var label := _round_label()
+		if _top_for != [screen, label]:
+			_top_for = [screen, label]
+			_top_shift = 0.0
 		for i in range(_placed.size() - 1, -1, -1):
 			var control: Variant = _placed[i][0] # ungetypt: darf schon freigegeben sein
 			if not is_instance_valid(control):
@@ -251,7 +270,18 @@ class Layer extends CanvasLayer:
 			var place: Vector2 = _placed[i][1]
 			var free: Vector2 = screen - control.size
 			var inset := Vector2(MARGIN, MARGIN) * (Vector2.ONE - place * 2.0)
+			if place == TOP_LEFT:
+				inset.y = BELOW_ROUND
 			control.position = (free * place + inset + _placed[i][2]).round()
+			# Reicht eine breite Leiste in der Mitte an die Rundenanzeige, rückt die ganze Mitte darunter, damit die
+			# Abstände bleiben. Zurück geht es erst mit anderem Bildschirm oder Titel, sonst spränge sie hin und her.
+			if place == TOP and label.has_area() and control.is_visible_in_tree() \
+					and label.grow(2.0).intersects(Rect2(control.position, control.size)):
+				_top_shift = maxf(_top_shift, BELOW_ROUND - control.position.y)
+		if _top_shift > 0.0:
+			for entry: Array in _placed:
+				if entry[1] == TOP:
+					entry[0].position.y += _top_shift
 
 
 ## Grundlage aller Anzeigen: läuft und zeichnet nur auf Rechnern mit Bild. _tick gibt true zurück, wenn

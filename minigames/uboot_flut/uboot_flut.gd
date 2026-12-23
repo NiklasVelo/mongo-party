@@ -657,7 +657,7 @@ func _build_hud() -> void:
 	_status_label = _label(24, Color.WHITE)
 	PartyTheme.make_title(_status_label, 22)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_place(_status_label, 0.0, 0.0, 20, 16, 420, 52)
+	_place(_status_label, 0.0, 0.0, 20, 50, 420, 86)
 	_center_label = _label(48, Color.WHITE)
 	PartyTheme.make_title(_center_label, 44)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

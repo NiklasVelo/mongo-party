@@ -11,6 +11,7 @@ extends Minigame
 ## Server: sagt die Farbe an, löst das Verschwinden aus, erkennt Stürze und beendet das Spiel.
 ## Clients: steuern ihre Figur und bauen dieselbe Plattform aus der Saat des Servers.
 
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Rules := preload("res://minigames/woolblock/woolblock_rules.gd")
 
 const Scenery := preload("res://minigames/woolblock/naehzimmer.gd")
@@ -485,7 +486,8 @@ func _update_hud() -> void:
 		_status_label.text += "   ·   %s" % ("letzter Block!" if tiles == 1 else "nur noch %d Blöcke" % tiles)
 	var own := _avatars.local_avatar
 	var spectating := own == null or not _alive.has(own.player_id)
-	_color_panel.position.y = 78.0 if spectating else 14.0 # Platz für das Schild „Du schaust zu“
+	# Unter „Du schaust zu“, und mit Mutation reicht die Rundenanzeige links bis an die Tafel
+	_color_panel.position.y = 108.0 if spectating else (14.0 if mutation == "" else HudKit.BELOW_ROUND)
 	_countdown_label.position.y = _color_panel.position.y + 146.0
 	if _phase == Phase.OVER:
 		_hint_label.text = ""

@@ -1000,6 +1000,16 @@ def wusch():
     return buf
 
 
+def fahrradklingel():
+    """Fahrradklingel: zweimal „Rrring“. Der Klöppel schlägt je Hebeldruck schnell hintereinander an die Glocke."""
+    buf = silence(1.0)
+    for start in (0.0, 0.3):
+        for i in range(7):
+            hit = bell(2350 + 15 * (i % 2), 0.45, 0.16, ((1, 1.0), (1.51, 0.45), (2.32, 0.3), (3.4, 0.12)))
+            mix(buf, start + i * 0.026, hit, 0.45 + 0.55 * math.sin(math.pi * (i + 1) / 8))
+    return buf
+
+
 SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, lampe_klick, lampe_stufe, lampe_los, lampe_richtig, lampe_falsch, lampe_raus, lampe_tick,
           kritzel_stift, kritzel_radierer, kritzel_richtig,
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
@@ -1007,8 +1017,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
 
 

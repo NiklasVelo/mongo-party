@@ -44,14 +44,29 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
+## Wo wirklich etwas steht: Die Reihe ist schmaler als das Control (tools/rundenanzeige_test.gd).
+func hud_rects() -> Array[Rect2]:
+	if _word == "":
+		return []
+	var total := _caption_width() + _word.length() * (_tile_width() + GAP) - GAP
+	return [Rect2((size.x - total) / 2.0, 0.0, total, size.y)]
+
+
+func _caption_width() -> float:
+	return PartyTheme.TitleFont.get_string_size(_caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 14.0 if _caption != "" else 0.0
+
+
+func _tile_width() -> float:
+	return minf(MAX_TILE, (max_width - _caption_width()) / _word.length() - GAP)
+
+
 func _draw() -> void:
 	if _word == "":
 		return
 	var font := PartyTheme.TitleFont
-	var before := font.get_string_size(_caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 14.0 if _caption != "" else 0.0
-	var wide := minf(MAX_TILE, (max_width - before) / _word.length() - GAP)
-	var total := before + _word.length() * (wide + GAP) - GAP
-	var x := (size.x - total) / 2.0
+	var before := _caption_width()
+	var wide := _tile_width()
+	var x := hud_rects()[0].position.x
 	var tall := size.y
 	if _caption != "":
 		draw_string_outline(font, Vector2(x, tall * 0.7), _caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 8, PartyTheme.INK)

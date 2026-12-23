@@ -10,6 +10,7 @@ extends Minigame
 ##
 ## Phasen: PICK (Tippen) -> LOCKED (kurze Pause) -> RACE -> REVEAL (Auflösung) -> finish().
 
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const RaceCourse := preload("res://minigames/pferderennen/race_course.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const RaceGirl := preload("res://minigames/pferderennen/race_girl.gd")
@@ -505,7 +506,7 @@ func _build_hud() -> void:
 	_status_label = _make_label(22)
 	_status_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_status_label.offset_left = 24
-	_status_label.offset_top = 24
+	_status_label.offset_top = HudKit.BELOW_ROUND
 	_standings_label = _make_label(24)
 	_standings_label.add_theme_stylebox_override("normal", PartyTheme.box(PartyTheme.NIGHT, Color(PartyTheme.VIOLET, 0.4), 2, 14, 16, 10))
 	_standings_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

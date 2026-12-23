@@ -31,14 +31,19 @@ const MAX_SLOPE := 0.7
 const TERMITE_WOOD := 0.5
 const TERMITE_STEEL_PRICE := 0.6
 
-## Die Kolonne: immer schwerer. gap = Achsabstand (m).
-const CONVOY := [
-	{ "id": "roller", "name": "Roller", "weight": 1.0, "gap": 0.9 },
-	{ "id": "auto", "name": "Auto", "weight": 2.5, "gap": 1.5 },
-	{ "id": "laster", "name": "Laster", "weight": 5.0, "gap": 2.4 },
-	{ "id": "panzer", "name": "Panzer", "weight": 8.5, "gap": 2.4 },
-	{ "id": "elefant", "name": "Elefant", "weight": 13.0, "gap": 1.8 },
-]
+## Alle Fahrzeuge, die es gibt. gap = Achsabstand (m).
+const BIKE := { "id": "fahrrad", "name": "Fahrrad", "weight": 0.5, "gap": 1.15 }
+const SCOOTER := { "id": "roller", "name": "Roller", "weight": 1.0, "gap": 0.9 }
+const CAR := { "id": "auto", "name": "Auto", "weight": 2.5, "gap": 1.5 }
+const TRUCK := { "id": "laster", "name": "Laster", "weight": 5.0, "gap": 2.4 }
+const TANK := { "id": "panzer", "name": "Panzer", "weight": 8.5, "gap": 2.4 }
+const ELEPHANT := { "id": "elefant", "name": "Elefant", "weight": 13.0, "gap": 1.8 }
+const VEHICLES := [BIKE, SCOOTER, CAR, TRUCK, TANK, ELEPHANT]
+
+## Die Kolonne: immer schwerer. VERSUCH: vorn das Fahrrad, hinten kein Elefant. Zurückdrehen nur in dieser Zeile:
+## const CONVOY := [SCOOTER, CAR, TRUCK, TANK, ELEPHANT]
+## Anzeigen, Statik, Bots und Rekorde richten sich danach.
+const CONVOY := [BIKE, SCOOTER, CAR, TRUCK, TANK]
 
 ## bottom: Punkte müssen darüber liegen (y), top: höchster Punkt. anchors ohne Start (0, 0) und Ziel.
 const MAPS := [
@@ -283,6 +288,13 @@ static func road_path(map: Dictionary, plan: PackedInt32Array, alive := PackedBy
 
 static func reaches_goal(map: Dictionary, plan: PackedInt32Array, path: Array[int]) -> bool:
 	return not path.is_empty() and part(plan, path[-1])[2] == goal_point(map)
+
+
+## Wonach der Rekord getrennt ist: je Karte, und je schwerstem Fahrzeug. Mit dem Elefanten heißt er wie immer nur nach der
+## Karte; ohne ihn ist alles leichter, solche Rekorde dürfen die alten nicht verdrängen.
+static func record_variant(map: Dictionary) -> String:
+	var last: Dictionary = CONVOY[-1]
+	return map["name"] if last["id"] == ELEPHANT["id"] else "%s, bis %s" % [map["name"], last["name"]]
 
 
 ## Punktzahl: erst wie viele Fahrzeuge drüben sind, dann wie weit das nächste kam, dann das gesparte Geld.

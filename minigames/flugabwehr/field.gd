@@ -6,6 +6,7 @@ const Rules := preload("rules.gd")
 const Teams := preload("res://core/teams.gd")
 const Berlin := preload("berlin.gd")
 const Battlefield := preload("schlachtfeld.gd")
+const Haze := preload("dunst.gd")
 
 var _rng := RandomNumberGenerator.new()
 var _bag_transforms: Array[Transform3D] = []
@@ -32,6 +33,9 @@ func build(rules: Rules, seed_value: int, visual: bool) -> void:
 	var ground := Battlefield.new()
 	add_child(ground)
 	ground.build(rules)
+	var haze := Haze.new()
+	add_child(haze)
+	haze.build(ground)
 	for st: Dictionary in rules.stations:
 		_ring_of_bags(st["pos"], 3.1, 3, 0.9)
 		_crates(st["pos"] + Vector3(2.0, 0, 1.6))

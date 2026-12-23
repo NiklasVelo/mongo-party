@@ -41,12 +41,12 @@ script = ExtResource("2_sync")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
-[node name="StatusLabel" type="Label" parent="HUD"]
+[node name="StatusLabel" type="Label" parent="HUD" groups=["hud_top"]]
 unique_name_in_owner = true
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 40.0
-offset_bottom = 80.0
+offset_top = 52.0
+offset_bottom = 92.0
 grow_horizontal = 2
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 8

@@ -1841,7 +1841,8 @@ func _build_hud() -> void:
 	HudKit.make(self).add(_skills, HudKit.BOTTOM, Vector2(0, 4))
 	_status_label = _label(30, Color.WHITE)
 	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-370, 16)
+	_status_label.position = Vector2(-370, HudKit.BELOW_ROUND)
+	_status_label.add_to_group(HudKit.TOP_GROUP)
 	_status_label.custom_minimum_size = Vector2(740, 0)
 	_hud.add_child(_status_label)
 	_center_label = _label(46, Color(1, 0.85, 0.4))
@@ -1862,7 +1863,7 @@ func _build_hud() -> void:
 	_hud.add_child(_hint_label)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_feed.position = Vector2(-470, 60)
+	_feed.position = Vector2(-470, 96)
 	_feed.custom_minimum_size = Vector2(440, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)

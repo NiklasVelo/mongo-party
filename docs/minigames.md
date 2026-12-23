@@ -382,7 +382,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   Wölkchen) und bekommt dafür +1.
 - Sucher hören Pfiffe lauter, weiter und mit stärkerer Trennung zwischen links und rechts.
 - Mit F pfeifen Versteckte in der Suchphase selbst, höchstens alle 10 s: +1, aber viel lauter und
-  mit viel Rauch.
+  mit gut sichtbarem Rauch (22 Partikel).
 - Punkte: bis zum Ende versteckt +4, je Pfiff +1, gefunden +1 je angefangene 30 s Suchzeit, jeder Fund +2.
 - Nur Solo. Testbots schummeln: Sucher-Bots wissen, wo die Versteckten sind.
 
@@ -1063,11 +1063,15 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - **Statik** (`bruecken_statik.gd`): ebener Stabwerksrahmen (Verschiebungsmethode) mit Zug, Druck, Knicken und Biegung; schlaffe
   Seile fallen heraus. Rund 10 ms je Brücke, rechnet beim Bauen im Hintergrund. Danach sind die Teile nach Belastung gefärbt
   (grün, gelb, rot), und oben rechts steht, welche Fahrzeuge hinüberkämen.
-- **Kolonne:** Nach der Bauzeit fahren über jede Brücke gleichzeitig Roller, Auto, Laster, Panzer und Elefant (Gewicht 1 bis 13).
+- **Kolonne** (`Rules.CONVOY`): Nach der Bauzeit fahren über jede Brücke gleichzeitig Fahrrad, Roller, Auto, Laster und Panzer
+  (Gewicht 0,5 bis 8,5). **Versuch:** Früher fuhr kein Fahrrad mit und am Ende ein Elefant (Gewicht 13). Zurückdrehen: nur die Zeile
+  `const CONVOY` in `bruecken_rules.gd` ändern (die alte steht darüber); Modell und Bild des Elefanten sind noch da, Anzeigen, Bots
+  und Test richten sich nach der Zeile.
   Bricht ein Teil, wird mit dem Rest weitergerechnet, bis es hält oder das Fahrzeug abstürzt. Q/E wechselt die
   Brücke; ist die eigene hin, schaut man nach 3 s bei der besten zu, die noch steht.
 - **Wertung:** erst geschaffte Fahrzeuge, dann wie weit das nächste kam, dann das gesparte Geld. Rekord je Karte: am
-  meisten Geld übrig, wenn alle fünf drüben sind.
+  meisten Geld übrig, wenn die ganze Kolonne drüben ist. Ohne Elefant ist das leichter, deshalb stehen diese Rekorde getrennt
+  („Waldschlucht, bis Panzer“, `Rules.record_variant`).
 - **Sechs Karten** (`Rules.MAPS`, gewürfelt mit `round_seed`, zum Testen `--map wald`): Waldschlucht (eben, Fels in der Mitte),
   Wasserfall (Ziel 4 m höher), Lavaspalte (2,5 m tiefer, zwei Basaltsäulen), Eisbogen (eben, Anker oben am Bogen: Seile!),
   Wüstencanyon (18 m breit, 3 m höher), Himmelsinseln (5 m tiefer, Inselchen und zwei Ballons). Landschaft in
@@ -1277,11 +1281,12 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
   dem Lebensbalken, auch bei den Gegnern. Das Material (Billboard, durchsichtig) entsteht beim Laden
   und ist in `core/shader_warmup.gd` vorgewärmt. Der Test prüft, dass sich Formen und Farben
   deutlich unterscheiden.
-- **Ablauf:** 3 Runden, jede mit **Einkaufen** (30/25/25 s, vorbei, sobald alle „Bereit“ gedrückt
+- **Ablauf:** 3 Runden, jede mit **Einkaufen** (45/50/50 s, vorbei, sobald alle „Bereit“ gedrückt
   haben) und einem **Kampf** (höchstens 20 s, meist 8–17 s), danach 4 s Ergebnis samt „Held des
   Kampfs“ (meister Schaden). Die Paarungen lost der Server so, dass sich möglichst keine wiederholt;
   bei ungerader Zahl kämpft einer gegen die „Wilden Mongos“ (Computer-Mannschaft). Ist der eigene
   Kampf vorbei, zeigt der Server nach 1,6 s einen, der noch läuft (`_server_view`, `_watch`).
+  Längste Partie: 145 s Einkaufen + 60 s Kampf + 12 s Ergebnis = 217 s, `max_duration` 300 s.
 - **Laden:** Gold 12/11/13 je Runde (Rest bleibt), 5 Karten, „Neu würfeln“ kostet 1. Besitzt man schon
   Helden, ist mindestens eine Karte einer davon. Die Karte zeigt Bande, Preis und „2/3“ bzw. einen
   goldenen Rand mit „★★!“, wenn der Kauf drei gleiche voll macht. Aufs Brett dürfen 4/5/6 Helden; vor
@@ -1772,6 +1777,7 @@ eines Teams bekommen deshalb dieselben Punkte.
   darin. Test: `tools/lasertag_karte_test.gd`. Zwischen je zwei Zellen steht eine Wand, Wand mit Fenstern, Wand mit
   Tür, halbe oder niedrige Wand oder nichts (Anteile in `_random_edge`). Jede Zelle hat
   mindestens zwei Ausgänge, alle sind erreichbar. In der Mitte ein Podest mit zwei Rampen.
+  Wege der Testbots: `bot_paths.gd`, entsteht erst beim ersten Bot. Test: `tools/lasertag_bots_test.tscn`.
 - **Mutation „Energiekern“** (20 %, `energiekern.gd`): Nach 30 s erscheint über dem Podest ein leuchtender Kern mit Lichtsäule, alle hören einen
   Ton. Wer zuerst oben auf dem Podest steht, bekommt ihn (gleichzeitig: Los). 5 s lang nimmt jeder seiner Treffer zwei Leben statt eins, ein
   voller Gegner ist also nach zwei statt drei Treffern aus. Das endet auch, wenn der Träger ausgeschaltet wird oder geht. Der nächste Kern kommt
@@ -2488,7 +2494,8 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
 - **Bots** (`bot.gd`): Wer im Team am nächsten am Ball ist, fährt hinter den Ball und schiebt ihn aufs
   gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
   verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
-  gern einen Gegner. Festgefahren setzen sie zurück. Ohne `--bot-staerke`.
+  gern einen Gegner. Festgefahren setzen sie zurück. Zu einem ruhigen Ball bremsen sie vor engen Kurven, sonst
+  kreisen sie endlos um ihn; auf der Torlinie fahren sie ihm bis in die Toröffnung nach. Ohne `--bot-staerke`.
 - **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N, Pressschläge N),
   Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
 - **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
@@ -2519,8 +2526,9 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
   die Verbindung, wird sein Gerät ebenso frei.
   Test: `tools/flugabwehr_test.tscn`.
 
-- **Spieler:** 4 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
-  es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden.
+- **Spieler:** 2 bis 12, nur Team (`supports_solo = false`, bis 4 Teams). Mit `uneven_teams` gibt
+  es auch bei 5, 7, 9, 11 Spielern Teams, die sich um einen Spieler unterscheiden. Zu zweit und zu dritt
+  bildet jeder ein eigenes Team (`single_teams`).
 - **Geschütze** (`rules.gd`): Jeder Spieler hat eine Flak. Die Geschütze eines Teams stehen im Kreis um die Mitte ihrer
   Gruppe (`CENTERS`, `GUN_SPACING`). Wer welches bedient, wählen die Spieler selbst (siehe Ablauf); die Auslosung mit
   der Saat ist nur der Vorschlag für Bots und Nachzügler.
@@ -2533,9 +2541,19 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
   einzelne Häuser aus fester Saat: Wo die Front fehlt, sieht man in Zimmer mit Tapeten, Öfen und Möbeln, dazu Dachstühle,
   Schornsteine und Schuttberge. Auf der Straße Straßenbahnen, Litfaßsäulen, Laternen, Oberleitung und Barrikade, darüber
   Funkenflug. Prüflagen `zeile` und `haus`.
+- **Straßen** (`strasse.gd`, Belag `pflaster.gdshader`): Kopfsteinpflaster mit Gleisen und Pfützen, Gehwegplatten, Bordsteine,
+  Trichter, verbogene Schienen, ausgebrannte Autos, ein Bus, Koffer, Handkarren und Splitt. Prüflagen `strasse`, `allee`.
+- **Tiergarten** (`tiergarten.gd`, Boden `waldboden.gdshader`): bis 250 m verzweigte und zersplitterte Bäume, umgestürzte Stämme,
+  Unterholz, Fußweg mit Bänken, Gräben und Teich; dahinter die einfachen Bäume aus `berlin.gd`. Prüflage `wald`.
+- **Reichstag** (`reichstag.gd`): achsweise gebaut mit Quaderwerk, Halbsäulen, Fenstergiebeln, zugemauerten Fenstern, Gesims,
+  Balustrade und Figurenresten, Breschen mit Blick in die Säle (`BREACHES`), Ecktürmen und Fachwerkkuppel. Prüflagen
+  `front`, `kuppel`, `reichstag`.
 - **Boden** (`schlachtfeld.gd`): geformtes Gelände mit 46 echten Kratern (auch zum Hineinlaufen), Gras (`gras.gdshader`), 13
   Wracks (Panzer, Lkw, Halbkette, Geschütz, Flugzeugheck; eigene Entwürfe), Trümmerteile, Stacheldraht und Gefallene ohne Blut,
   teils zugedeckt. `_clearance` hält Geschütze und Laufwege frei. Der dedizierte Server rechnet mit flachem Boden.
+- **Luft** (`dunst.gd`, `dunst.gdshader`): ziehende Nebelbänke als ein MultiMesh (im Gelände dünn und flach, dichter über
+  Spree, Straße und im Tiergarten), heller Schwelrauch aus Kratern und Ruinen (`SMOULDER`, `brand.gdshader` Art 2) und
+  treibende Asche. Bei niedriger Grafikqualität halb so viele Bänke und keine Asche.
 - **Einschläge:** Alle 2,5 bis 9 s eine Explosion irgendwo in der Stadt, ein Viertel nah und laut, sonst fern und dumpf; der
   Knall kommt nach dem Blitz. Jeder Rechner würfelt für sich, ohne Wirkung.
 - **Flugzeuge** (`plane_model.gd`, Flugplan in `rules.gd`): Wellen alle 11 bis 15,5 s (die ersten

@@ -1,14 +1,15 @@
 extends Node
 ## Prüfbilder der Bildschirme zwischen den Spielen, ohne Server und ohne ganze Partie:
 ##   DISPLAY=:99 godot --path . res://tools/ui_schau.tscn -- --bilder ORDNER [--spieler N] [--nur warten,ergebnis,…]
-## Namen: abstimmung, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
+##       [--tragen ID,ID+ID,…]  Kosmetiks der Spieler, der Reihe nach (mit „+“ zusammen getragen)
+## Namen: abstimmung, finale, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
 ## einstellungen. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
 
 const CmdLine := preload("res://core/cmdline.gd")
+const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Teams := preload("res://core/teams.gd")
 const OverlayScene := preload("res://ui/round_overlay.tscn")
-const NAMES := ["Josh", "Mika", "Lena", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
-const HATS := ["hut_zylinder", "hut_partyhut", "hut_krone", "bart_vollbart"]
+const NAMES := ["Josh", "Niklas", "Mika", "Lena", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
 
 var _dir := ""
 var _ids: Array[int] = []
@@ -29,9 +30,10 @@ func _ready() -> void:
 	for i in CmdLine.get_value("spieler", "6").to_int():
 		var id := i + 1
 		_ids.append(id)
-		NetworkManager.players[id] = { "name": NAMES[i], "color": i, "ready": i % 3 != 1, "order": id, "cosmetics": {} }
+		NetworkManager.players[id] = { "name": NAMES[i], "color": i, "ready": i % 3 != 1, "order": id, "cosmetics": _worn(i) }
 	_state()
 	await _run_vote()
+	await _run("finale", GameManager.Phase.FINALE, [1.3, 3.0])
 	await _run("warten", GameManager.Phase.PLAYING, [0.4, 1.5, 3.0])
 	await _run("ergebnis", GameManager.Phase.ROUND_RESULTS, [0.5, 0.9, 1.4, 2.6])
 	await _run("zwischenstand", GameManager.Phase.STANDINGS, [0.6, 1.3, 1.95, 3.0])
@@ -68,6 +70,15 @@ func _ready() -> void:
 	get_tree().quit()
 
 
+func _worn(index: int) -> Dictionary:
+	var worn := {}
+	var wishes := CmdLine.get_value("tragen", "").split(",", false)
+	if index < wishes.size():
+		for id in wishes[index].split("+"):
+			worn[CosmeticRegistry.get_cosmetic(id).slot] = id
+	return worn
+
+
 func _wanted(what: String) -> bool:
 	return _only.is_empty() or _only.has(what)
 
@@ -86,7 +97,7 @@ func _state() -> void:
 	var order: Array = totals.keys()
 	order.sort_custom(func(a: int, b: int) -> bool: return totals[a] > totals[b])
 	GameManager.standings = order.map(func(i: int) -> Dictionary:
-		return { "name": NAMES[i], "color": i, "total": totals[i], "connected": true, "cosmetics": {} })
+		return { "name": NAMES[i], "color": i, "total": totals[i], "connected": true, "cosmetics": _worn(i) })
 	GameManager.record = { "variant": "", "value": 120.0, "name": "Josh", "date": "2026-12-11", "broken": true,
 			"old": { "value": 110.0, "name": "Mika", "date": "2026-12-10" } }
 	GameManager.board = { "title": "Schnellste Runde", "entries": [] }

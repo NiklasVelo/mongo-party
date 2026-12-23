@@ -111,7 +111,7 @@ Nur für den Server (bzw. Host):
 | `--bauzeit S` | Brückenbauer: kürzere Bauzeit zum Testen; `--map wald` wählt die Karte |
 | `--modes ID,ID`     | nur diese Minispiele sind eingeschaltet (wie im Menü „Modi & Mutationen“) |
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
-| `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern) |
+| `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern). Ohne den Schalter ist die letzte Runde immer solo, bei `--rounds 1` also jede |
 | `--team-size N`     | nur Teams dieser Größe, z. B. `--mode team --team-size 3`       |
 | `--net-sync MODUS`  | Netz-Sync: alle Minispiele mit Vorhersage in diesem Modus (`aus`, `interpolation`, `extrapolation`, `hybrid`; `standard` = Standard je Minispiel) |
 | `--net-sync-debug`  | Netz-Sync: Messwerte und Geister an (auch im Log der Clients) |
