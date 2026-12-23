@@ -25,6 +25,8 @@ const EYES: Array[Vector3] = [Vector3(-0.12, 1.65, -0.31), Vector3(0.12, 1.65, -
 const CROWN := Vector3(0, 1.87, 0)
 ## Konfetti so weit über der Kopfmitte
 const CONFETTI_ABOVE := 0.48
+## "confetti": ein einziger Stoß, so viele Sekunden nach dem Start (höchster Punkt des Sprungs, tools/emote_posen/jubeln.py)
+const CONFETTI_AT := 0.74
 ## "pee": Anfang, Richtung und Tempo des Strahls
 const PEE_START := Vector3(0, 0.68, -0.2)
 const PEE_VELOCITY := Vector3(0, 1.0669, -2.371) # 2,6 m/s, schräg nach oben
@@ -158,6 +160,9 @@ func _stop_sound() -> void:
 
 func _process(delta: float) -> void:
 	_follow_body()
+	if _kind == "confetti" and _time < CONFETTI_AT:
+		_time += delta
+		emitting = _time >= CONFETTI_AT and not _fading
 	if _kind == "pee":
 		_update_pee(delta)
 	if _cigarette:
@@ -224,14 +229,16 @@ func _build(kind: String) -> Mesh:
 		gravity = Vector3(0, -7, 0)
 		color = Color(0.55, 0.8, 1.0)
 		return _drop(0.025)
+	emitting = false # Stoß erst bei CONFETTI_AT
+	one_shot = true
 	position = HEAD_HOME + Vector3(0, CONFETTI_ABOVE, 0)
-	amount = 40
-	lifetime = 1.3
-	explosiveness = 0.5
+	amount = 60
+	lifetime = 1.5
+	explosiveness = 1.0
 	direction = Vector3.UP
-	spread = 50.0
-	initial_velocity_min = 2.0
-	initial_velocity_max = 3.8
+	spread = 65.0
+	initial_velocity_min = 1.6
+	initial_velocity_max = 4.2
 	gravity = Vector3(0, -5, 0)
 	angular_velocity_min = -300.0
 	angular_velocity_max = 300.0
