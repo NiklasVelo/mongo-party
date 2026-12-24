@@ -27,9 +27,9 @@ func _line() -> float:
 func _draw() -> void:
 	draw_style_box(Draw.panel(), Rect2(Vector2.ZERO, size))
 	var dim := Color(PartyTheme.SOFT, 0.75)
-	Draw.text(self, Vector2(38, 20), "Name", 12, dim)
-	Draw.text(self, Vector2(150, 20), "Stiche/Ansage", 12, dim, 92, HORIZONTAL_ALIGNMENT_RIGHT)
-	Draw.text(self, Vector2(236, 20), "Punkte", 12, dim, 52, HORIZONTAL_ALIGNMENT_RIGHT)
+	Draw.text(self, Vector2(38, 20), Loc.t("Name"), 12, dim)
+	Draw.text(self, Vector2(150, 20), Loc.t("Stiche/Ansage"), 12, dim, 92, HORIZONTAL_ALIGNMENT_RIGHT)
+	Draw.text(self, Vector2(236, 20), Loc.t("Punkte"), 12, dim, 52, HORIZONTAL_ALIGNMENT_RIGHT)
 	var line := _line()
 	for i in _rows.size():
 		var row: Dictionary = _rows[i]

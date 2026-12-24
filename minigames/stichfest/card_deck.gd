@@ -232,23 +232,23 @@ static func card_message(card: Dictionary) -> Dictionary:
 static func card_hint(card: Dictionary) -> String:
 	match card.get("type", ""):
 		NUMBER:
-			return "Schwarz sticht jede andere Farbe." if card["color"] == TRUMP else "Höchste Karte der ausgespielten Farbe gewinnt."
+			return "Schwarz sticht jede andere Farbe." if card["color"] == TRUMP else "Höchste Karte der ausgespielten Farbe gewinnt." # loc
 		PIRATE:
-			return "Schlägt jede Zahl und die Meerjungfrau (+20). Der erste Pirat im Stich gewinnt."
+			return "Schlägt jede Zahl und die Meerjungfrau (+20). Der erste Pirat im Stich gewinnt." # loc
 		MERMAID:
-			return "Schlägt jede Zahl und den Totenkopf-König (+40), verliert gegen den Piraten."
+			return "Schlägt jede Zahl und den Totenkopf-König (+40), verliert gegen den Piraten." # loc
 		SKULL_KING:
-			return "Schlägt Piraten (+30 je Pirat) und Zahlen, verliert nur gegen die Meerjungfrau."
+			return "Schlägt Piraten (+30 je Pirat) und Zahlen, verliert nur gegen die Meerjungfrau." # loc
 		WHALE:
-			return "Sonderkarten zählen wie Fahnen: Die höchste Zahl gewinnt, egal welche Farbe. Ohne Zahl zählt der Stich für niemanden."
+			return "Sonderkarten zählen wie Fahnen: Die höchste Zahl gewinnt, egal welche Farbe. Ohne Zahl zählt der Stich für niemanden." # loc
 		KRAKEN:
-			return "Der Stich zählt für niemanden. Wer ihn gewonnen hätte, spielt als Nächster an."
+			return "Der Stich zählt für niemanden. Wer ihn gewonnen hätte, spielt als Nächster an." # loc
 		FLAG:
-			return "Verliert immer (nur bei Meuterei gewinnt sie). Gut, wenn du keinen Stich willst."
+			return "Verliert immer (nur bei Meuterei gewinnt sie). Gut, wenn du keinen Stich willst." # loc
 		MUTINY:
-			return "Dreht den Stich um: Die schwächste Karte gewinnt. Die Meuterei selbst gewinnt nie."
+			return "Dreht den Stich um: Die schwächste Karte gewinnt. Die Meuterei selbst gewinnt nie." # loc
 		PARROT:
-			return "Wird zu einer Kopie der Karte davor. Als erste Karte: Weiße Fahne."
+			return "Wird zu einer Kopie der Karte davor. Als erste Karte: Weiße Fahne." # loc
 	return ""
 
 
