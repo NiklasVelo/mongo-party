@@ -29,7 +29,7 @@
 		"Tage": "days",
 		"Milliarden Jahre": "billion years",
 		"Sekunden": "seconds",
-		"Seiten": "pages",
+		"Verse": "lines",
 		"mg": "mg",
 		"Schläge": "beats",
 		"kg": "kg",
@@ -561,13 +561,13 @@
 			]
 		},
 		"neu-023": {
-			"de": "Welches Tier hat drei Herzen?",
-			"question": "Which animal has three hearts?",
-			"correct": "Octopus",
+			"de": "Welcher Fisch ist der größte der Welt?",
+			"question": "Which fish is the largest in the world?",
+			"correct": "Whale shark",
 			"wrong": [
-				"Dolphin",
-				"Crocodile",
-				"Shark"
+				"Great white shark",
+				"Basking shark",
+				"Ocean sunfish"
 			]
 		},
 		"neu-024": {
@@ -931,8 +931,8 @@
 			]
 		},
 		"neu-060": {
-			"de": "Aus welchem Land stammt Sushi ursprünglich?",
-			"question": "Which country is modern sushi from?",
+			"de": "In welchem Land entstand Sushi in seiner heutigen Form?",
+			"question": "In which country did modern sushi develop?",
 			"correct": "Japan",
 			"wrong": [
 				"China",
@@ -991,17 +991,17 @@
 			]
 		},
 		"neu-066": {
-			"de": "Welche Programmiersprache wurde nach einer Schlange benannt?",
-			"question": "Which programming language shares its name with a snake?",
-			"correct": "Python",
+			"de": "Wonach ist die Programmiersprache Python benannt?",
+			"question": "What is the programming language Python named after?",
+			"correct": "Comedy group Monty Python",
 			"wrong": [
-				"Java",
-				"Ruby",
-				"Swift"
+				"The python snake",
+				"A dragon in Greek myth",
+				"Its inventor's pet"
 			]
 		},
 		"neu-067": {
-			"de": "Wie viele Mitglieder hat der Deutsche Bundestag mindestens laut gesetzlicher Regelgröße seit der Wahlrechtsreform?",
+			"de": "Wie viele Sitze hat der Deutsche Bundestag nach der Wahlrechtsreform von 2023?",
 			"question": "How many seats does the German Bundestag have under the electoral reform of 2023?",
 			"correct": "630",
 			"wrong": [
@@ -1091,8 +1091,8 @@
 			"question": "Roughly how long does Earth take to complete one orbit around the Sun?"
 		},
 		"neu-088": {
-			"de": "Wie viele Kilometer legt Licht in einer Sekunde im Vakuum zurück?",
-			"question": "How many kilometers does light travel in one second in a vacuum?"
+			"de": "Bei welcher Temperatur schmilzt reines Eisen?",
+			"question": "At what temperature does pure iron melt?"
 		},
 		"neu-089": {
 			"de": "Wie weit ist die Erde durchschnittlich von der Sonne entfernt?",
@@ -1115,8 +1115,8 @@
 			"question": "Roughly how many years did Leonardo da Vinci work on the Mona Lisa?"
 		},
 		"neu-094": {
-			"de": "Wie viele Seiten hat Goethes Faust I und II zusammen ungefähr in einer gängigen Gesamtausgabe?",
-			"question": "Roughly how many pages do parts one and two of Goethe's “Faust” take up together in a typical complete edition?"
+			"de": "Wie viele Verse hat Goethes „Faust“ ungefähr, beide Teile zusammen?",
+			"question": "Roughly how many lines of verse are there in Goethe's “Faust”, parts one and two together?"
 		},
 		"neu-095": {
 			"de": "Wie lang ist ein Marathon offiziell?",
@@ -1143,7 +1143,7 @@
 			"question": "How many official languages does the European Union have?"
 		},
 		"neu-102": {
-			"de": "Welche ungarische Hauptstadt liegt direkt an der Donau?",
+			"de": "Welche dieser Städte an der Donau ist die Hauptstadt von Ungarn?",
 			"question": "Which of these cities on the Danube is the capital of Hungary?",
 			"correct": "Budapest",
 			"wrong": [
@@ -1573,13 +1573,13 @@
 			]
 		},
 		"neu-145": {
-			"de": "Wie viele Knochen hat eine menschliche Hand normalerweise?",
-			"question": "How many bones does a human hand normally have?",
-			"correct": "27",
+			"de": "Welches ist das größte Gelenk im menschlichen Körper?",
+			"question": "What is the largest joint in the human body?",
+			"correct": "Knee",
 			"wrong": [
-				"24",
-				"26",
-				"30"
+				"Hip",
+				"Shoulder",
+				"Elbow"
 			]
 		},
 		"neu-146": {
@@ -1763,7 +1763,7 @@
 			]
 		},
 		"neu-164": {
-			"de": "Wie nennt man einen Meteoriten, der die Erdoberfläche erreicht?",
+			"de": "Wie nennt man einen Gesteinsbrocken aus dem All, der bis auf die Erdoberfläche gelangt?",
 			"question": "What do you call a space rock that makes it all the way to Earth's surface?",
 			"correct": "Meteorite",
 			"wrong": [
@@ -1867,8 +1867,8 @@
 			"question": "Roughly how fast can a cheetah run?"
 		},
 		"neu-184": {
-			"de": "Wie groß ist der Durchmesser der Erde am Äquator ungefähr?",
-			"question": "How large is Earth's average diameter?"
+			"de": "Wie groß ist der mittlere Durchmesser der Erde ungefähr?",
+			"question": "What is Earth's average diameter, roughly?"
 		},
 		"neu-185": {
 			"de": "Wie hoch ist der japanische Berg Fuji?",
@@ -2500,7 +2500,7 @@
 			"correct": "Carbon",
 			"wrong": [
 				"Silicon",
-				"Quartz",
+				"Sulfur",
 				"Calcium"
 			]
 		},

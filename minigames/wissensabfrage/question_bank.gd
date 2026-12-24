@@ -164,9 +164,9 @@ static func distance(q: Dictionary, guess: float, answer: float) -> float:
 	return absf(to_slider(q, guess) - to_slider(q, answer))
 
 
-## Schätzung zur Frage q (aus localized) als Zahl. Englisch steht eine Jahreszahl ohne Trennzeichen da.
+## Schätzung zur Frage q (aus localized) als Zahl. Eine Jahreszahl steht ohne Trennzeichen da.
 static func format_guess(q: Dictionary, value: float) -> String:
-	if q.get("is_year", false) and Languages.active() != Languages.ORIGINAL:
+	if q.get("is_year", false):
 		return str(roundi(value))
 	return format_number(value)
 
