@@ -79,6 +79,11 @@
 		"woolblock/falsche_farbe": "*Es gilt das Wort*, ~nicht die Farbe, in der es geschrieben ist~!",
 		"mongo_panzer/querschlaeger": "~Geschosse prallen fünfmal ab~ – *auch deine eigenen treffen dich*.",
 		"kissenschlacht/orkan": "~Dauerwind mit wechselnder Richtung~ – *lauf dagegen an* und achte auf den Pfeil oben.",
-		"piratenschiffe/ueberlaeufer": "*Wer ein fremdes Schiff betritt, wechselt die Mannschaft* – ~auch zurück~."
+		"piratenschiffe/ueberlaeufer": "*Wer ein fremdes Schiff betritt, wechselt die Mannschaft* – ~auch zurück~.",
+		"stichfest/springflut": "Mit jedem Durchgang *steigt die Flut*: 1, 2, 4 und am Ende bis zu 8 Karten.",
+		"stichfest/ebbe": "Erst die größte Hand, dann *immer weniger Karten* – am Ende ~entscheidet eine einzige~.",
+		"stichfest/drehwind": "*Jeder Durchgang hat eine andere Trumpffarbe* – ~Gold ist diesmal kein Trumpf~.",
+		"stichfest/kartenberg": "*Riesige Hände mit bis zu zehn Karten*, dafür nur drei Durchgänge.",
+		"stichfest/langfinger": "~Nach den Ansagen wandert eine zufällige Karte aus jeder Hand zum Nächsten.~ *Sag vorsichtig an!*"
 	}
 }

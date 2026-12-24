@@ -5,7 +5,8 @@ extends Node
 ## Gewehr (Kar98k) Repetieren, Nachladen Patrone für Patrone und Abbrechen auf dem Server.
 ## Dann läuft ein Bot alle drei Wege wirklich ab (achtfaches Tempo): Er muss ohne Korrektur durch
 ## den Server im Ziel ankommen, und nirgends darf er zu lange am Stück im Schussfeld stehen.
-## Zum Schluss die Schutzweste im Rohbau.
+## Davor die Schutzweste im Rohbau und die beweglichen Plattformen, die auch bei wenigen Bildern
+## und einer gestellten Uhr nie springen dürfen.
 ## Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/runner_sniper/runner_sniper.tscn")
@@ -33,6 +34,7 @@ func _ready() -> void:
 	_test_player()
 	_test_gun()
 	_test_vest()
+	await _test_movers()
 	for way in 3:
 		await _test_way(way)
 	_game.free()
@@ -182,6 +184,52 @@ func _test_vest() -> void:
 	_game._guns.erase(ME)
 
 
+## Seitlich fahrende Plattformen rücken in jedem Physikschritt ein kleines Stück weiter, auch wenn
+## das Bild stockt oder der Server die Uhr stellt. Ein Sprung gäbe Springenden dessen Tempo mit
+## (gemessen über 70 m/s), und der Server müsste sie zurückholen.
+func _test_movers() -> void:
+	GameManager.phase = GameManager.Phase.PLAYING
+	_game._on_fight()
+	_game._timer = 1000.0
+	_game._smoke_timer = 1000.0
+	Engine.physics_ticks_per_second = 480
+	Engine.max_physics_steps_per_frame = 64
+	Engine.time_scale = 8.0
+	_game.set_process(true)
+	_game.set_physics_process(true)
+	var i := 0
+	var k := 3 # erste Plattform mit Bewegung „x“
+	var body: Node3D = _game._course.movers[0]["body"]
+	_check(body.position.distance_to(Course.jump_point(i, k) + Course.jump_motion(i, k, _game._course_time)) < 0.001,
+			"Plattform: falsches bewegliches Teil")
+	var top_speed := 1.1 * TAU / 4.6 # aus Course.jump_motion
+	var last := body.position
+	var fastest := [0.0, 0.0] # vor und nach dem Stellen der Uhr
+	for step in 900:
+		if step % 30 == 0:
+			OS.delay_msec(50) # Ruckler: danach viele Physikschritte in einem Bild
+		if step == 600:
+			_game._rpc_clock(_game._elapsed + 1.0, 1000.0)
+		await get_tree().physics_frame
+		var part := 0 if step < 600 else 1
+		fastest[part] = maxf(fastest[part], body.position.distance_to(last) * 60.0)
+		last = body.position
+	_check(fastest[0] > top_speed * 0.9 and fastest[0] < top_speed * 1.05,
+			"Plattform fährt bei Rucklern %.1f statt %.1f m/s" % [fastest[0], top_speed])
+	_check(fastest[1] < top_speed * _game.COURSE_CATCH_UP * 1.05, "Plattform springt beim Stellen der Uhr (%.1f m/s)" % fastest[1])
+	_check(last.distance_to(Course.jump_point(i, k) + Course.jump_motion(i, k, _game._elapsed)) < 0.05,
+			"Plattform hinkt der Uhr hinterher")
+	_stop_clock()
+
+
+func _stop_clock() -> void:
+	_game.set_process(false)
+	_game.set_physics_process(false)
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
+	Engine.max_physics_steps_per_frame = 8
+
+
 ## Bot läuft Weg way bis ins Ziel. Gemessen wird, wie lange ihn ein Sniper am Stück sieht.
 func _test_way(way: int) -> void:
 	var own: PlayerAvatar = _game._avatars.local_avatar
@@ -191,6 +239,7 @@ func _test_way(way: int) -> void:
 	_game._progress[ME] = _game.Section.START
 	_game._state = _game.State.FIGHT
 	_game._elapsed = 0.0
+	_game._course_time = 0.0
 	_game._timer = 1000.0
 	_game._time_left = 1000.0
 	_game._smoke_timer = 1000.0
@@ -233,10 +282,7 @@ func _test_way(way: int) -> void:
 			if open > 1.0:
 				stretches.append("%.1f s bis x %.0f z %.0f" % [open, own.global_position.x, own.global_position.z])
 			open = 0.0
-	_game.set_process(false)
-	_game.set_physics_process(false)
-	Engine.time_scale = 1.0
-	Engine.physics_ticks_per_second = 60
+	_stop_clock()
 	print("Weg %d: %.0f s, einsehbar %.0f s, am Stück höchstens %.1f s bei %s, Schlamm %.1f s, %d Korrekturen, lang: %s"
 			% [way, time, total, worst, worst_at.snappedf(0.1), mud, corrections, stretches])
 	_check(_game._progress[ME] == _game.Section.GOAL, "Weg %d: nur bis %s, Schritt %d" % [way, own.global_position, _game._bot_step])

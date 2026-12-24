@@ -69,7 +69,7 @@ liga_der_mongos 3 20
 mongo_fighters 3 6
 kissenschlacht 3 6
 rocket_mongos 3 8
-# flugabwehr 3 25   Nacht mit Scheinwerfern: in Software-Grafik nur 2 Bilder/s, deshalb vorerst das Menübild
+# flugabwehr 3 25   Nacht mit Scheinwerfern: in Software-Grafik nur 2 Bilder/s, der Clip stammt deshalb aus dem Vorschauvideo
 mongo_mechs 3 8
 piratenschiffe 3 32
 stichfest 3 10

@@ -32,6 +32,8 @@ const SCOPED_SENSITIVITY := 0.3
 const SCOPED_SPEED := 0.45
 const HITBOX_LAYER := 4
 const NET_INTERVAL := 0.05
+## Höchstes Tempo der beweglichen Teile, wenn sie ihre Uhr nachholen (1 = normal)
+const COURSE_CATCH_UP := 2.0
 
 ## Blendlicht: Leuchtstärke der Scheinwerfer, Winkel (rad) zur Rohbau-Mitte, ab dem es blendet,
 ## und größte Deckkraft (der Sniper sieht noch etwas, aber schlecht)
@@ -54,6 +56,7 @@ var _course := Course.new()
 var _state := State.WAITING
 var _round := 0
 var _elapsed := 0.0 # seit Beginn des Durchgangs
+var _course_time := 0.0 # Uhr der beweglichen Teile, siehe _move_course
 var _time_left := 0.0
 var _snipers: Array[int] = [] # Sniper dieses Durchgangs
 var _runners: Array[int] = [] # Runner dieses Durchgangs
@@ -197,7 +200,6 @@ func force_finish() -> void:
 
 func _process(delta: float) -> void:
 	if _state == State.FIGHT:
-		_elapsed += delta
 		_time_left = maxf(0.0, _time_left - delta)
 		_ghost_smoke_in = maxf(0.0, _ghost_smoke_in - delta)
 	if _state == State.FIGHT or _state == State.PREP:
@@ -211,7 +213,11 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_course.update(_elapsed)
+	# Die Uhr läuft im Physikschritt, nicht je Bild: Sonst stehen die Plattformen bei wenigen Bildern
+	# mehrere Schritte still, rücken dann auf einmal weiter und schleudern Springende davon.
+	if _state == State.FIGHT:
+		_elapsed += delta
+	_move_course(delta)
 	_update_hitbox_heights()
 	_apply_dash(delta)
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING:
@@ -225,6 +231,13 @@ func _physics_process(delta: float) -> void:
 	if _fp_camera:
 		_bot_sniper(delta)
 		_update_lasers(delta)
+
+
+## Bewegliche Teile weiterdrehen. Ihre Uhr folgt _elapsed; stellt der Server _elapsed (_rpc_clock),
+## holt sie das mit höchstens COURSE_CATCH_UP-fachem Tempo ein (bzw. wartet), statt zu springen.
+func _move_course(delta: float) -> void:
+	_course_time += clampf(_elapsed - _course_time, 0.0, delta * COURSE_CATCH_UP)
+	_course.update(_course_time)
 
 
 # --- Gewehr (läuft überall gleich mit; der Server entscheidet) ------------------------
@@ -818,6 +831,7 @@ func _on_prepare(data: Dictionary) -> void:
 	_runners.assign(data["runners"])
 	_points = data["points"]
 	_elapsed = 0.0
+	_course_time = 0.0
 	_time_left = Rules.ROUND_TIME
 	_alive.clear()
 	_progress.clear()
@@ -870,6 +884,7 @@ func _on_prepare(data: Dictionary) -> void:
 func _on_fight() -> void:
 	_state = State.FIGHT
 	_elapsed = 0.0
+	_course_time = 0.0
 	_time_left = Rules.ROUND_TIME
 	var own := _avatars.local_avatar
 	if own and _alive.has(own.player_id):

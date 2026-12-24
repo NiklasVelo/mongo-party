@@ -20,7 +20,7 @@ const HALF_WIDTH := 5.9
 ## Inseln: x, z, Radius am Wasser (auch für den Schaum im Shader)
 const ISLANDS: Array[Vector3] = [Vector3(-13.5, -13.0, 3.6), Vector3(14.5, -15.0, 4.2), Vector3(-6.5, -27.0, 3.4),
 		Vector3(9.5, -31.0, 4.4), Vector3(-26.0, -24.0, 5.0)]
-const MAX_COINS := 6
+const MAX_COINS := 10
 
 var _fx: Fx
 var _table := ShaderMaterial.new()

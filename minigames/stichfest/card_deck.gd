@@ -1,53 +1,57 @@
 extends RefCounted
 ## Kartendeck und Regeln für Stichfest (Stiche ansagen, Bedienpflicht, Sonderkarten).
-## Ursprünglich von Nico (GitHub: nicolasbecker2605-lab) geschrieben; Aufbau, Meuterei und
-## Papagei stammen von ihm.
+## Erste Fassung von Nico (GitHub: nicolasbecker2605-lab); Aufbau, Meuterei und Papagei stammen von ihm.
+## Farben, Zahlen, die übrigen Sonderkarten und die Boni sind für Mongo Party eigens entworfen.
 ##
 ## Eine Karte ist ein Dictionary { "id", "type", "color", "value" }. Ein Stich ist ein Array von
 ## { "id": Spieler-ID, "card": Karte, "effective": Karte nach dem Papagei }.
 ## Alles hier ist statisch und ohne Autoloads (der Test ruft es direkt auf).
 
-const COLORS: Array[String] = ["yellow", "purple", "green", "black"]
-## Schwarz sticht jede andere Farbe.
-const TRUMP := "black"
-const MAX_VALUE := 14
+const COLORS: Array[String] = ["crab", "anchor", "palm", "shell", "gold"]
+## Gold sticht jede andere Farbe (nur bei „Drehwind“ wechselt der Trumpf, darum überall ein Argument).
+const TRUMP := "gold"
+## Höchste Zahl je Farbe: Gold ist kürzer, also seltener.
+const MAX_VALUES := { "crab": 12, "anchor": 12, "palm": 12, "shell": 12, "gold": 10 }
+## Jede 7 im Stich bringt dem Gewinner einen Bonus.
+const LUCKY_VALUE := 7
 
 const NUMBER := "number"
-## Pirat: schlägt jede Zahl und die Meerjungfrau; liegen mehrere, gewinnt der zuerst gespielte.
-const PIRATE := "pirate"
-## Meerjungfrau: schlägt jede Zahl, verliert gegen den Piraten, schlägt aber den Totenkopf-König.
-const MERMAID := "mermaid"
-## Totenkopf-König: schlägt Piraten und Zahlen, verliert nur gegen die Meerjungfrau.
-const SKULL_KING := "skull_king"
-## Weißer Wal: Sonderkarten zählen wie Fahnen; die höchste Zahl (egal welche Farbe) gewinnt.
-## Liegt keine Zahl im Stich, ist er wie der Kraken hinfällig.
-const WHALE := "whale"
-## Kraken: der Stich zählt für niemanden. Wer ihn gewonnen hätte, spielt den nächsten an.
-const KRAKEN := "kraken"
-## Weiße Fahne: verliert immer (außer bei Meuterei).
-const FLAG := "flag"
+## Raketen-Mongo: schlägt jede Zahl; liegen mehrere, gewinnt der zuletzt gespielte.
+const ROCKET := "rocket"
+## Kaiju: frisst die stärkste Karte des Stichs, die zweitstärkste gewinnt.
+const KAIJU := "kaiju"
+## Kanone: versenkt die Karte direkt davor; die zählt und wirkt nicht mehr.
+const CANNON := "cannon"
+## Heiße Kartoffel: schwächste Karte; wer den Stich gewinnt, verbrennt sich.
+const POTATO := "potato"
 ## Meuterei: dreht die Rangfolge des ganzen Stichs um. Gewinnt selbst nie.
 const MUTINY := "mutiny"
-## Papagei: wiederholt die Karte davor (als erste Karte: Weiße Fahne).
+## Papagei: wiederholt die Karte davor (als erste Karte: Heiße Kartoffel).
 const PARROT := "parrot"
 
-## Wie oft jede Sonderkarte im Deck liegt (zusammen mit 4 × 14 Zahlen 74 Karten).
-const COUNTS := {
-	PIRATE: 5, MERMAID: 2, SKULL_KING: 1, WHALE: 1, KRAKEN: 1,
-	FLAG: 4, MUTINY: 2, PARROT: 2,
+## Wie oft jede Sonderkarte im Deck liegt (zusammen mit 58 Zahlen 76 Karten).
+const COUNTS := { ROCKET: 4, KAIJU: 2, CANNON: 3, POTATO: 5, MUTINY: 2, PARROT: 2 }
+## Boni für den Gewinner des Stichs: je 7, je überholtem Raketen-Mongo, mit Kaiju im Stich, mit Kartoffel im Stich.
+const BONUS_LUCKY := 10
+const BONUS_ROCKET := 20
+const BONUS_KAIJU := 20
+const BONUS_POTATO := -10
+
+## Gewinnwahrscheinlichkeit einer Karte unter rechnenden Bots (tools/stichfest_messung.gd) bei 2, 4, 8 und 12
+## Spielern: Zahl niedrig (1–4), mittel (5–8), hoch (ab 9), Trumpf ebenso und Sonderkarten. Nur für Bots.
+const CHANCE_PLAYERS: Array[int] = [2, 4, 8, 12]
+const CHANCES := {
+	"low": [0.32, 0.13, 0.06, 0.04], "mid": [0.49, 0.18, 0.06, 0.03], "high": [0.69, 0.29, 0.08, 0.04],
+	"trump_low": [0.63, 0.5, 0.19, 0.11], "trump_mid": [0.71, 0.6, 0.33, 0.17], "trump_high": [0.73, 0.67, 0.46, 0.27],
+	ROCKET: [0.62, 0.68, 0.6, 0.5], KAIJU: [0.98, 0.04, 0.0, 0.0], CANNON: [0.88, 0.05, 0.0, 0.0],
+	POTATO: [0.02, 0.12, 0.15, 0.16], MUTINY: [0.0, 0.0, 0.0, 0.0], PARROT: [0.2, 0.11, 0.07, 0.05],
 }
-## Bonus für eine erbeutete 14 (Schwarz mehr) und für gewonnene Duelle der Sonderkarten.
-const BONUS_14 := 10
-const BONUS_BLACK_14 := 20
-const BONUS_PIRATE_MERMAID := 20
-const BONUS_SKULL_KING_PIRATE := 30
-const BONUS_MERMAID_SKULL_KING := 40
 
 
 static func create_deck() -> Array[Dictionary]:
 	var deck: Array[Dictionary] = []
 	for color in COLORS:
-		for value in range(1, MAX_VALUE + 1):
+		for value in range(1, int(MAX_VALUES[color]) + 1):
 			deck.append(_card(NUMBER, color, value, value))
 	for type: String in COUNTS:
 		for i in int(COUNTS[type]):
@@ -87,16 +91,14 @@ static func effective_card(card: Dictionary, previous: Dictionary = {}) -> Dicti
 	if result.get("type", "") != PARROT:
 		return result
 	if previous.is_empty():
-		result["type"] = FLAG
-		result["color"] = ""
-		result["value"] = 0
+		result["type"] = POTATO
 	else:
 		result = previous.duplicate(true)
 		result["id"] = card["id"]
 	return result
 
 
-## Farbe des Stichs: die erste Zahlenkarte (auch durch den Papagei). "" = noch keine.
+## Farbe des Stichs: die erste Zahlenkarte (auch durch den Papagei, auch versenkt). "" = noch keine.
 static func led_color(trick: Array[Dictionary]) -> String:
 	for entry in trick:
 		var effective: Dictionary = entry["effective"]
@@ -105,90 +107,71 @@ static func led_color(trick: Array[Dictionary]) -> String:
 	return ""
 
 
-## Wertet einen vollständigen Stich aus:
-## { "winner": Spieler-ID, "void": bool, "bonus": int }.
-## Es gibt immer einen Gewinner (bei Gleichstand, z. B. lauter Fahnen, die zuerst gespielte Karte).
-## "void": Der Stich zählt für niemanden (Kraken, Wal ohne Zahl); "winner" spielt dann nur den
-## nächsten an. "bonus": Bonuspunkte für den Gewinner, die er nur bei getroffener Ansage behält.
-static func evaluate(trick: Array[Dictionary]) -> Dictionary:
-	var result := { "winner": -1, "void": false, "bonus": 0 }
+## Wertet einen (auch halb gespielten) Stich aus:
+## { "winner": Spieler-ID, "index": Platz der Gewinnerkarte im Stich, "bonus": int,
+##   "eaten": Platz der vom Kaiju gefressenen Karte oder -1, "sunk": Plätze der versenkten Karten }.
+## Es gibt immer einen Gewinner (bei Gleichstand die zuerst gespielte Karte, nur bei Raketen-Mongos die
+## letzte). "bonus": Punkte für den Gewinner (auch negativ), die nur bei getroffener Ansage zählen.
+static func evaluate(trick: Array[Dictionary], trump := TRUMP) -> Dictionary:
+	var result := { "winner": -1, "index": -1, "bonus": 0, "eaten": -1, "sunk": [] }
 	if trick.is_empty():
 		return result
-	var effect := _last_of(trick, [WHALE, KRAKEN])
-	var whale := effect == WHALE
-	var mutiny := _has_type(trick, MUTINY) and not whale # der Wal hebt die Meuterei auf
+	# Jede Kanone hat schon gefeuert, wenn sie selbst versenkt wird
+	for i in range(1, trick.size()):
+		if trick[i]["effective"].get("type", "") == CANNON:
+			result["sunk"].append(i - 1)
 	var led := led_color(trick)
-	var best_index := 0
-	var best_rank := -INF
-	var has_skull_king := _has_type(trick, SKULL_KING)
-	var has_mermaid := _has_type(trick, MERMAID)
+	var mutiny := _has_type(trick, MUTINY, result["sunk"])
+	var ranks: Array[float] = []
 	for i in trick.size():
-		var rank := _rank(trick[i]["effective"], led, mutiny, whale)
-		# Die Meerjungfrau fängt den Totenkopf-König, auch wenn Piraten im Stich liegen.
-		if has_skull_king and has_mermaid and not mutiny and not whale \
-				and trick[i]["effective"].get("type", "") == MERMAID:
-			rank = 7.0
-		if rank > best_rank: # bei Gleichstand bleibt die zuerst gespielte Karte vorn
-			best_index = i
-			best_rank = rank
-	result["winner"] = int(trick[best_index]["id"])
-	if effect == KRAKEN or (whale and not _has_number(trick)):
-		result["void"] = true
-		return result
-	result["bonus"] = _bonus(trick, trick[best_index]["effective"].get("type", ""), mutiny or whale)
+		ranks.append(-2.0 if result["sunk"].has(i) else _rank(trick[i]["effective"], i, led, trump, mutiny))
+	var best := _best_index(ranks)
+	if _has_type(trick, KAIJU, result["sunk"]) and trick.size() > 1:
+		result["eaten"] = best
+		best = _best_index(ranks, best)
+	result["index"] = best
+	result["winner"] = int(trick[best]["id"])
+	result["bonus"] = _bonus(trick, best, result["sunk"])
 	return result
 
 
-## Nur Anzeige: Index der Karte, die den (auch halb gespielten) Stich gerade gewinnt, -1 = keine
-## (leerer Stich oder Kraken/Wal ohne Zahl: Der Stich zählt dann für niemanden). Nutzt evaluate(),
-## damit Anzeige und Wertung nie auseinanderlaufen.
-static func winning_index(trick: Array[Dictionary]) -> int:
-	if trick.is_empty():
-		return -1
-	var result := evaluate(trick)
-	if result["void"]:
-		return -1
-	for i in trick.size():
-		if int(trick[i]["id"]) == int(result["winner"]):
-			return i
-	return -1
+## Nur Anzeige: Index der Karte, die den (auch halb gespielten) Stich gerade gewinnt, -1 = leerer Stich.
+## Nutzt evaluate(), damit Anzeige und Wertung nie auseinanderlaufen.
+static func winning_index(trick: Array[Dictionary], trump := TRUMP) -> int:
+	return evaluate(trick, trump)["index"]
 
 
-## Nur Anzeige: Gewänne der Spieler mit dieser Karte den Stich, wenn er sie jetzt legt (nach dem
+## Nur Anzeige und Bots: Gewänne der Spieler mit dieser Karte den Stich, wenn er sie jetzt legt (nach dem
 ## aktuellen Stand, also ohne die Karten der Späteren)? Baut den Stich wie der Server (Papagei)
 ## und wertet ihn mit evaluate(). Vor der ersten Karte gibt es noch nichts zu schlagen: false.
-static func would_win(trick: Array[Dictionary], card: Dictionary, player_id: int) -> bool:
+static func would_win(trick: Array[Dictionary], card: Dictionary, player_id: int, trump := TRUMP) -> bool:
 	if trick.is_empty():
 		return false
 	var test: Array[Dictionary] = trick.duplicate()
 	test.append({ "id": player_id, "card": card, "effective": effective_card(card, trick[-1]["effective"]) })
-	var index := winning_index(test)
-	return index == test.size() - 1
+	return winning_index(test, trump) == test.size() - 1
 
 
-## Bonuspunkte des Stichs für den Gewinner. Die Duelle zählen nur, wenn wirklich der Sieger
-## geschlagen hat (nicht bei Meuterei oder Wal, die die Rangfolge aufheben). Zahlen 14 gelten
-## immer: Gelb, Violett, Grün +10, Schwarz +20.
-static func _bonus(trick: Array[Dictionary], winner_type: String, plain: bool) -> int:
+## Bonuspunkte des Stichs für den Gewinner. Versenkte Karten zählen nicht, die Heiße Kartoffel nur einmal.
+static func _bonus(trick: Array[Dictionary], winner: int, sunk: Array) -> int:
 	var bonus := 0
-	for entry in trick:
-		var card: Dictionary = entry["card"]
-		if is_number(card) and card["value"] == MAX_VALUE:
-			bonus += BONUS_BLACK_14 if card["color"] == TRUMP else BONUS_14
-	if plain:
-		return bonus
-	for entry in trick:
-		var type: String = entry["effective"].get("type", "")
-		if winner_type == PIRATE and type == MERMAID:
-			bonus += BONUS_PIRATE_MERMAID
-		elif winner_type == SKULL_KING and type == PIRATE:
-			bonus += BONUS_SKULL_KING_PIRATE
-		elif winner_type == MERMAID and type == SKULL_KING:
-			bonus += BONUS_MERMAID_SKULL_KING
+	for i in trick.size():
+		var card: Dictionary = trick[i]["card"]
+		var type: String = trick[i]["effective"].get("type", "")
+		if sunk.has(i):
+			continue
+		if is_number(card) and card["value"] == LUCKY_VALUE:
+			bonus += BONUS_LUCKY
+		if type == ROCKET and i != winner and trick[winner]["effective"].get("type", "") == ROCKET:
+			bonus += BONUS_ROCKET
+	if _has_type(trick, KAIJU, sunk):
+		bonus += BONUS_KAIJU
+	if _has_type(trick, POTATO, sunk):
+		bonus += BONUS_POTATO
 	return bonus
 
 
-## Punkte einer Runde. Null angesagt: getroffen +10 je Karte der Runde, verfehlt −10 je Karte.
+## Punkte eines Durchgangs. Null angesagt: getroffen +10 je ausgeteilter Karte, verfehlt −10 je Karte.
 ## Sonst: Ansage getroffen 10 + 5 je Stich plus Bonus, daneben −5 je Stich Abweichung (kein Bonus).
 static func calculate_score(bid: int, tricks: int, round_cards: int, bonus := 0) -> int:
 	if bid == 0:
@@ -202,18 +185,14 @@ static func card_name(card: Dictionary) -> String:
 	match card.get("type", ""):
 		NUMBER:
 			return "%s %d" % [color_name(card["color"]), card["value"]]
-		PIRATE:
-			return "Pirat" # loc
-		MERMAID:
-			return "Meerjungfrau" # loc
-		SKULL_KING:
-			return "Totenkopf-König" # loc
-		WHALE:
-			return "Weißer Wal" # loc
-		KRAKEN:
-			return "Kraken" # loc
-		FLAG:
-			return "Weiße Fahne" # loc
+		ROCKET:
+			return "Raketen-Mongo" # loc
+		KAIJU:
+			return "Kaiju" # loc
+		CANNON:
+			return "Kanone" # loc
+		POTATO:
+			return "Heiße Kartoffel" # loc
 		MUTINY:
 			return "Meuterei" # loc
 		PARROT:
@@ -229,90 +208,101 @@ static func card_message(card: Dictionary) -> Dictionary:
 
 
 ## Kurze Regel zur Karte (Tooltip).
-static func card_hint(card: Dictionary) -> String:
+static func card_hint(card: Dictionary, trump := TRUMP) -> String:
 	match card.get("type", ""):
 		NUMBER:
-			return "Schwarz sticht jede andere Farbe." if card["color"] == TRUMP else "Höchste Karte der ausgespielten Farbe gewinnt." # loc
-		PIRATE:
-			return "Schlägt jede Zahl und die Meerjungfrau (+20). Der erste Pirat im Stich gewinnt." # loc
-		MERMAID:
-			return "Schlägt jede Zahl und den Totenkopf-König (+40), verliert gegen den Piraten." # loc
-		SKULL_KING:
-			return "Schlägt Piraten (+30 je Pirat) und Zahlen, verliert nur gegen die Meerjungfrau." # loc
-		WHALE:
-			return "Sonderkarten zählen wie Fahnen: Die höchste Zahl gewinnt, egal welche Farbe. Ohne Zahl zählt der Stich für niemanden." # loc
-		KRAKEN:
-			return "Der Stich zählt für niemanden. Wer ihn gewonnen hätte, spielt als Nächster an." # loc
-		FLAG:
-			return "Verliert immer (nur bei Meuterei gewinnt sie). Gut, wenn du keinen Stich willst." # loc
+			if card["value"] == LUCKY_VALUE:
+				return "Trumpf sticht jede andere Farbe. Jede 7 im Stich bringt dem Gewinner +10." if card["color"] == trump \
+						else "Höchste Karte der ausgespielten Farbe gewinnt. Jede 7 im Stich bringt dem Gewinner +10." # loc
+			return "Trumpf sticht jede andere Farbe." if card["color"] == trump else "Höchste Karte der ausgespielten Farbe gewinnt." # loc
+		ROCKET:
+			return "Schlägt jede Zahl. Liegen mehrere im Stich, gewinnt der letzte: +20 je überholtem Raketen-Mongo." # loc
+		KAIJU:
+			return "Frisst die stärkste Karte im Stich: Die zweitstärkste gewinnt und bekommt +20." # loc
+		CANNON:
+			return "Versenkt die Karte direkt davor: Sie zählt und wirkt nicht mehr." # loc
+		POTATO:
+			return "Schwächste Karte. Wer den Stich gewinnt, verbrennt sich: −10." # loc
 		MUTINY:
 			return "Dreht den Stich um: Die schwächste Karte gewinnt. Die Meuterei selbst gewinnt nie." # loc
 		PARROT:
-			return "Wird zu einer Kopie der Karte davor. Als erste Karte: Weiße Fahne." # loc
+			return "Wird zu einer Kopie der Karte davor. Als erste Karte: Heiße Kartoffel." # loc
 	return ""
 
 
 static func card_color(card: Dictionary) -> Color:
 	match card.get("color", ""):
-		"yellow":
-			return Color(0.95, 0.72, 0.12)
-		"purple":
-			return Color(0.48, 0.23, 0.68)
-		"green":
-			return Color(0.12, 0.55, 0.28)
-		"black":
-			return Color(0.08, 0.09, 0.11)
+		"crab":
+			return Color(0.80, 0.22, 0.16)
+		"anchor":
+			return Color(0.13, 0.36, 0.66)
+		"palm":
+			return Color(0.12, 0.52, 0.28)
+		"shell":
+			return Color(0.56, 0.27, 0.64)
+		"gold":
+			return Color(0.78, 0.53, 0.06)
 	match card.get("type", ""):
-		PIRATE:
-			return Color(0.55, 0.12, 0.10)
-		MERMAID:
-			return Color(0.10, 0.50, 0.62)
-		SKULL_KING:
-			return Color(0.20, 0.20, 0.24)
-		WHALE:
-			return Color(0.25, 0.40, 0.70)
-		KRAKEN:
-			return Color(0.40, 0.15, 0.45)
-		FLAG:
-			return Color(0.85, 0.86, 0.88)
+		ROCKET:
+			return Color(0.92, 0.42, 0.10)
+		KAIJU:
+			return Color(0.16, 0.42, 0.36)
+		CANNON:
+			return Color(0.25, 0.28, 0.35)
+		POTATO:
+			return Color(0.50, 0.33, 0.18)
 		MUTINY:
-			return Color(0.60, 0.25, 0.10)
+			return Color(0.42, 0.10, 0.14)
 		PARROT:
-			return Color(0.15, 0.55, 0.30)
+			return Color(0.10, 0.55, 0.60)
 	return Color(0.82, 0.69, 0.48)
 
 
 static func color_name(color: String) -> String:
 	match color:
-		"yellow":
-			return "Gelb" # loc
-		"purple":
-			return "Violett" # loc
-		"green":
-			return "Grün" # loc
-		"black":
-			return "Schwarz" # loc
+		"crab":
+			return "Krabbe" # loc
+		"anchor":
+			return "Anker" # loc
+		"palm":
+			return "Palme" # loc
+		"shell":
+			return "Muschel" # loc
+		"gold":
+			return "Gold" # loc
 	return ""
 
 
-## Wie stark eine Karte ungefähr ist (für Bots und die automatische Karte bei Zeitablauf).
-static func strength(card: Dictionary) -> float:
+## Wie stark eine Karte ungefähr ist (Reihenfolge für Bots und die automatische Karte bei Zeitablauf).
+static func strength(card: Dictionary, trump := TRUMP) -> float:
 	match card.get("type", ""):
 		NUMBER:
-			return float(card["value"]) + (20.0 if card["color"] == TRUMP else 0.0)
-		SKULL_KING:
-			return 110.0
-		PIRATE:
+			return float(card["value"]) + (20.0 if card["color"] == trump else 0.0)
+		ROCKET:
 			return 100.0
-		MERMAID:
-			return 25.0
-		MUTINY:
-			return 15.0
 		PARROT:
-			return 12.0
-		WHALE, KRAKEN:
-			return 0.5 # nimmt dem Stich die Wirkung: gut zum Loswerden, wenn man keinen will
+			return 5.0
+		KAIJU, CANNON, MUTINY:
+			return 0.5 # gewinnen selbst fast nie
 	return 0.0
+
+
+## Wie wahrscheinlich diese Karte bei so vielen Spielern einen Stich macht (CHANCES, dazwischen gemittelt).
+static func win_chance(card: Dictionary, players: int, trump := TRUMP) -> float:
+	var values: Array = CHANCES.get(chance_key(card, trump), [0.0, 0.0, 0.0, 0.0])
+	for i in range(1, CHANCE_PLAYERS.size()):
+		if players <= CHANCE_PLAYERS[i]:
+			var share := inverse_lerp(CHANCE_PLAYERS[i - 1], CHANCE_PLAYERS[i], maxi(players, CHANCE_PLAYERS[i - 1]))
+			return lerpf(values[i - 1], values[i], share)
+	return values[-1]
+
+
+## Zeile einer Karte in CHANCES.
+static func chance_key(card: Dictionary, trump := TRUMP) -> String:
+	if not is_number(card):
+		return card.get("type", "")
+	var size := "low" if card["value"] <= 4 else ("mid" if card["value"] <= 8 else "high")
+	return "trump_" + size if card["color"] == trump else size
 
 
 static func _card(type: String, color: String, value: int, index: int) -> Dictionary:
@@ -320,54 +310,37 @@ static func _card(type: String, color: String, value: int, index: int) -> Dictio
 	return { "id": id, "type": type, "color": color, "value": value }
 
 
-## Rang einer Karte im Stich (höher gewinnt). Fahne 0, Zahlen 1–3,14, Meerjungfrau 4, Pirat 5,
-## Totenkopf-König 6. Bei Meuterei kehrt sich alles um (Fahne vorn, Totenkopf-König hinten). Beim Wal zählen
-## nur Zahlen, nach Wert ohne Farbe. Die Meuterei selbst gewinnt nie (nur, wenn sonst nichts
-## im Stich liegt), der Kraken zählt wie eine Fahne.
-static func _rank(card: Dictionary, led: String, mutiny: bool, whale := false) -> float:
+## Rang einer Karte im Stich (höher gewinnt). Kartoffel 0, Zahlen 1–3,12, Raketen-Mongo 5 (der spätere etwas
+## mehr). Bei Meuterei kehrt sich das um. Kaiju, Kanone und Meuterei gewinnen nur, wenn sonst nichts übrig ist.
+static func _rank(card: Dictionary, place: int, led: String, trump: String, mutiny: bool) -> float:
 	var rank := 0.0
 	match card.get("type", ""):
-		MUTINY:
+		KAIJU, CANNON, MUTINY:
 			return -1.0
-		SKULL_KING:
-			rank = 6.0
-		PIRATE:
-			rank = 5.0
-		MERMAID:
-			rank = 4.0
+		ROCKET:
+			rank = 5.0 + place / 100.0
 		NUMBER:
-			if whale:
-				rank = 1.0 + float(card["value"]) / 100.0
-			else:
-				var category := 1.0
-				if card["color"] == TRUMP:
-					category = 3.0
-				elif card["color"] == led:
-					category = 2.0
-				rank = category + float(card["value"]) / 100.0
-	if whale and card.get("type", "") != NUMBER:
-		return 0.0
+			var category := 1.0
+			if card["color"] == trump:
+				category = 3.0
+			elif card["color"] == led:
+				category = 2.0
+			rank = category + float(card["value"]) / 100.0
 	return 7.0 - rank if mutiny else rank
 
 
-## Welche der Typen zuletzt im Stich lag ("" = keiner).
-static func _last_of(trick: Array[Dictionary], types: Array) -> String:
-	for i in range(trick.size() - 1, -1, -1):
-		var type: String = trick[i]["effective"].get("type", "")
-		if types.has(type):
-			return type
-	return ""
+## Platz des höchsten Rangs (bei Gleichstand der erste), ohne den Platz skip.
+static func _best_index(ranks: Array[float], skip := -1) -> int:
+	var best := -1
+	for i in ranks.size():
+		if i != skip and (best < 0 or ranks[i] > ranks[best]):
+			best = i
+	return best
 
 
-static func _has_number(trick: Array[Dictionary]) -> bool:
-	for entry in trick:
-		if is_number(entry["effective"]):
-			return true
-	return false
-
-
-static func _has_type(trick: Array[Dictionary], type: String) -> bool:
-	for entry in trick:
-		if entry["effective"].get("type", "") == type:
+## Liegt eine Karte dieser Art im Stich, die nicht versenkt ist?
+static func _has_type(trick: Array[Dictionary], type: String, sunk: Array) -> bool:
+	for i in trick.size():
+		if trick[i]["effective"].get("type", "") == type and not sunk.has(i):
 			return true
 	return false

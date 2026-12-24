@@ -41,7 +41,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Pferderennen | Tippverzögerung ×Reaktion. Es gibt keine Quoten (der Sieger ist rein zufällig), also tippt jeder Bot zufällig. |
 | Klavier-Hero | Trefferquote 80 % (mittel; leicht 65 %, schwer 94 %), Zeitfehler ±35 ms/±50 ms nach Stärke. |
 | Showdown | Reaktion nach „ZIEH!“ und Nachladepause ×Reaktion, Zielfehler nach Stärke. |
-| Stichfest | Wartezeit vor Ansage und Karte ×Reaktion. Ansage: Totenkopf-König, Piraten und Trumpf ab 8 zählen als ein Stich, andere Zahlen ab 11 als halber. Braucht der Bot noch Stiche, spielt er die stärkste erlaubte Karte, sonst die schwächste (Wal und Kraken gelten als schwächste Karten und werden so losgeworden; dieselbe Wahl trifft der Server für Spieler, deren Zeit abläuft). |
+| Stichfest | Wartezeit vor Ansage und Karte ×Reaktion. Ansage: Summe der gemessenen Gewinnchancen aller Handkarten bei dieser Spielerzahl (`CardDeck.CHANCES`, Quelle `tools/stichfest_messung.gd`). Braucht der Bot noch Stiche, spielt er die schwächste Karte, die den Stich gerade gewänne (beim Anspielen die stärkste), sonst wirft er die stärkste ab, die nicht gewinnt. Dieselbe Wahl trifft der Server für Spieler, deren Zeit abläuft. |
 | Mongo-Börse | Glaubt dem letzten Gerücht nach 0,4–1,2 s ×Reaktion (85 % nach Stärke): grün kauft, rot verkauft, gelb nach Münzwurf. Sonst alle 0,8–1,6 s ×Reaktion: Gewinn ab +20 % über dem Kaufkurs mitnehmen (50 %), ohne Aktien ab und zu auf gut Glück kaufen (12 %). |
 | Kritzel-Raten | Ohne Stärke. Kritzelt Schleifen bzw. rät Wörter aus der Liste der Serversprache, die zu Länge und aufgedeckten Buchstaben passen. |
 | Mongo Date | Ohne Stärke. Klickt nach 1,5 bis 5 s irgendeine Antwort. |
