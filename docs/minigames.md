@@ -1345,7 +1345,9 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   Änderung an alle (`_rpc_state`, höchstens 10×/s, sonst 2×/s, mit seiner Uhr). Clients schicken
   nur `_rpc_use(station)` und `_rpc_work(station)`; der Server prüft Küche, Reichweite (gemeldete
   Position) und Regeln. Schollen, Laster-Ereignisse, Sahurs Weg und der Bestellplan sind reine
-  Rechnung aus Saat und Uhr, auf allen Rechnern gleich. Kurven schubst jeder Rechner selbst bei
+  Rechnung aus Saat und Uhr, auf allen Rechnern gleich. Stellt der Server die Uhr eines Clients, holen
+  dessen Schollen das mit höchstens doppeltem Tempo ein (`_move_floe_clock`), sonst schleudert der Sprung
+  jeden weg, der gerade abspringt. Kurven schubst jeder Rechner selbst bei
   seiner Figur, Sahurs Treffer prüft der Server.
 - **Bots:** siehe `docs/bots.md`.
 - Aussehen in `kueche_look.gd` (Stationen, Zutaten, Teller, Laster, Straße; alles aus Code, alle
@@ -1353,7 +1355,8 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
 - Tests: `godot --headless --path . res://tools/mongo_kueche_test.tscn` (Zutaten, Stationen, Rezepte,
   Bestellplan, Schollen/Laster/Sahur, ganze Gerichte über den Server, Reichweite, Verfallen,
   ungleiche Teams, solo, Verlassen, Bot-Entscheidungen, ein Bot kocht wirklich, 12 Spieler, Hinweise: Tasten-Text
-  passt zu jeder Regel, passende Stationen, Schild über der Figur, Pfanne, Bestell-Ampel), über
+  passt zu jeder Regel, passende Stationen, Schild über der Figur, Pfanne, Bestell-Ampel, Schollen bei gestellter
+  Uhr), über
   das Netz `tools/mongo_kueche_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dasselbe Ergebnis,
   es wird serviert).
 
