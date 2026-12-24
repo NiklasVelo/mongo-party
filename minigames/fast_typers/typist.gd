@@ -6,6 +6,8 @@ extends RefCounted
 ## mit der Rücktaste gelöscht ist.
 
 const BACKSPACE := "\b"
+## Was Tastaturen statt des geraden Apostrophs liefern: typografisch (’ ‘ ʼ), Akzente (´ `), Minutenzeichen (′)
+const APOSTROPHES := "'’‘ʼ´`′"
 ## Mehr falsche Zeichen nimmt das Feld nicht an.
 const MAX_WRONG := 10
 
@@ -35,8 +37,12 @@ func press(key: String) -> bool:
 		return true
 	if is_done() or wrong.length() >= MAX_WRONG:
 		return false
-	if wrong == "" and text[correct] == key:
+	if wrong == "" and _fits(key, text[correct]):
 		correct += 1
 	else:
 		wrong += key
 	return true
+
+
+static func _fits(key: String, wanted: String) -> bool:
+	return key == wanted or (wanted == "'" and key != "" and APOSTROPHES.contains(key))

@@ -7,7 +7,7 @@ extends Minigame
 ## in das man etwas einfügen könnte.
 ## Server: tippt jede Taste selbst nach, misst die Zeit und lehnt unmöglich Schnelles ab (referee.gd).
 ##
-## Texte: assets/woerter/fast_typers.txt
+## Texte in der Serversprache (texts.gd): assets/woerter/fast_typers.txt, locale/<Kennung>/content/fast_typers.json
 
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
@@ -36,6 +36,8 @@ const MIN_LANES := 8
 const FRONT_Z := 4.6
 const CAMERA_FOV := 45.0
 const KEY_ROWS: Array[String] = ["QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "YXCVBNM,.-ß"] # noloc
+## In jeder anderen Sprache als Deutsch
+const KEY_ROWS_ELSEWHERE: Array[String] = ["QWERTYUIOP-", "ASDFGHJKL;'", "ZXCVBNM,.?!"] # noloc
 ## Oberkante des Rasens (siehe _build_track)
 const GRASS_Y := -0.1
 ## Riesentastatur: Mitte, Neigung (Grad) und Maßstab. Steiler oder größer verschwindet sie weiter
@@ -55,6 +57,7 @@ enum State { WAITING, RUNNING, OUTRO }
 
 var _state := State.WAITING
 var _text := ""
+var _language := Languages.ORIGINAL # Sprache der Texte und der Tastatur, für alle dieselbe
 var _time_left := MAX_TIME
 ## Ist schon jemand fertig? Dann läuft der 30-Sekunden-Countdown.
 var _ending := false
@@ -103,6 +106,9 @@ var _note_label: Label
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_lanes = maxi(MIN_LANES, p_players.size())
+	# Schwäbisch und Sprachen ohne eigene Texte: deutsch
+	if not has_mutation(SWABIAN) and not Texts.load_language(GameManager.server_language).is_empty():
+		_language = GameManager.server_language
 	for id in p_players:
 		_progress[id] = 0.0
 	if is_server():
@@ -198,7 +204,7 @@ func _press(character: String) -> void:
 	_note = ""
 	if _typist.correct > correct:
 		Sfx.play("lampe_klick", -20.0, 0.06, self)
-		_push_keycap(character)
+		_push_keycap(_text[correct]) # nicht character: „’“ drückt die Taste „'“
 		if _typist.is_done():
 			Sfx.play("ziel", -10.0, 0.0, self)
 	elif character != Typist.BACKSPACE:
@@ -229,7 +235,8 @@ func _play_bot(delta: float) -> void:
 # --- Server ---------------------------------------------------------------------------
 
 func _pick_text() -> void:
-	var all := Array(Texts.load_all(Texts.SWABIAN_PATH if has_mutation(SWABIAN) else Texts.PATH))
+	var all := Array(Texts.load_language(_language) if _language != Languages.ORIGINAL \
+			else Texts.load_all(Texts.SWABIAN_PATH if has_mutation(SWABIAN) else Texts.PATH))
 	var fresh := all.filter(func(t: String) -> bool: return not _used_texts.has(t))
 	if fresh.is_empty():
 		_used_texts.clear()
@@ -615,15 +622,16 @@ func _build_keyboard() -> void:
 	_key_glow.material_override = shine
 	_key_glow.visible = false
 	board.add_child(_key_glow)
-	for row in KEY_ROWS.size():
-		for column in KEY_ROWS[row].length():
+	var rows := KEY_ROWS if _language == Languages.ORIGINAL else KEY_ROWS_ELSEWHERE
+	for row in rows.size():
+		for column in rows[row].length():
 			var cap := MeshInstance3D.new()
 			cap.mesh = shapes[1 if (row + column) % 5 == 0 else 0]
 			cap.position = Vector3((column - 5.0) * 1.55 + (row - 1) * 0.4, 0.35, (row - 1) * 1.6)
 			cap.set_meta("y", cap.position.y)
 			board.add_child(cap)
 			var label := Label3D.new()
-			label.text = KEY_ROWS[row][column]
+			label.text = rows[row][column]
 			label.font = PartyTheme.TitleFont
 			label.font_size = 96
 			label.pixel_size = 0.008
@@ -632,7 +640,7 @@ func _build_keyboard() -> void:
 			label.rotation.x = -PI / 2.0
 			label.position.y = 0.36
 			cap.add_child(label)
-			_keycaps[KEY_ROWS[row][column]] = cap
+			_keycaps[rows[row][column]] = cap
 
 
 func _build_characters() -> void:
