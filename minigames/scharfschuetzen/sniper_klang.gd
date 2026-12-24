@@ -1,8 +1,12 @@
 extends Node
-## Leise Umgebung je Karte: Wind überall, dazu Vögel (Bauernhof), Kirchenglocke (Bergdorf), Möwen, Boje und Schiffshorn
-## (Hafen); außerdem die Trefferglocke. Gerechnet aus Code, keine Dateien. Ohne Bildschirm und auf dem Server stumm.
+## Leise Umgebung je Karte: ferner, dumpfer Wind überall, dazu Vögel (Bauernhof), Kirchenglocke (Bergdorf), Möwen, Boje und Schiffshorn
+## (Hafen); außerdem die Trefferglocke. Bis auf Wind und
+## Schiffshorn gerechnet aus Code, keine Dateien. Ohne Bildschirm und auf dem Server stumm.
 
 const RATE := 22050
+## Wind je Karte: [Lautstärke in dB, Tonhöhe]. Er läuft die ganze Partie, darum nur eine Ahnung im Hintergrund und nie
+## der Fahrtwind („wind“): Dessen Zischeln nervt als Dauerton.
+const WIND := { "bauernhof": [-38.0, 1.0], "bergdorf": [-33.0, 0.85], "hafen": [-36.0, 0.7] }
 
 var _map_id := ""
 var _wait := 4.0
@@ -23,10 +27,11 @@ func _ready() -> void:
 	if _quiet():
 		set_process(false)
 		return
-	_wind = Sfx.loop("wind", self)
+	_wind = Sfx.loop("wind_leise", self)
 	if _wind:
-		_wind.volume_db = { "bauernhof": -30.0, "bergdorf": -21.0, "hafen": -27.0 }.get(_map_id, -28.0)
-		_wind.pitch_scale = { "bauernhof": 1.1, "bergdorf": 0.8, "hafen": 0.65 }.get(_map_id, 1.0)
+		var wind: Array = WIND[_map_id]
+		_wind.volume_db = wind[0]
+		_wind.pitch_scale = wind[1]
 
 
 static func _quiet() -> bool:

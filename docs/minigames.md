@@ -1755,7 +1755,8 @@ Ideenliste vom 13.12.2026.
   steht nur zwischen den Durchgängen und beim Zuschauen da.
 - **Kugelkamera:** Beim Treffer, der einen Durchgang entscheidet, folgt die Kamera bei allen der Kugel (1,5 s Flug und 0,7 s
   Nachlauf, passt in die Pause); das Ziel fällt erst beim Einschlag. Am Schluss kommt das gemeinsame Schlussbild
-  (`shared/finale.gd`). Gong 5 s vor der Zone, leise Umgebung je Karte aus Code (`sniper_klang.gd`).
+  (`shared/finale.gd`). Gong 5 s vor der Zone, leise Umgebung je Karte aus Code (`sniper_klang.gd`),
+  darunter dumpfer, sehr leiser Wind (`wind_leise`, ohne Zischeln, weil er die ganze Partie läuft).
 - Bots (`sniper_bots.gd`) laufen von Deckung zu Deckung, steigen ab und zu hinauf, halten an, wenn sie jemanden sehen,
   ducken sich nach dem Schuss 1 bis 2 s und ziehen vor der Zone nach innen.
 - Prüfen: `tools/scharfschuetzen_karten_test.tscn` (Startplätze, Wege, Treppen, Zone, Ablauf), Partie über das Netz

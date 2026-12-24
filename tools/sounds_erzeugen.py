@@ -498,6 +498,26 @@ def wind():
     return seamless(friction(5.5, [(450, 0.6, 1.0), (1000, 0.8, 0.4)], 1.5, 0), 0.5)
 
 
+def wind_leise():
+    """Ferner Wind als Umgebung (Schleife, Scharfschützen): nur tiefe Anteile, schwillt langsam an und ab, kein Zischeln.
+    Die Schwankungen gehen in der Schleife glatt auf."""
+    seconds, blend = 16.0, 2.0
+    noise = [random.uniform(-1, 1) for _ in range(int(R * (seconds + blend)))]
+    low = bandpass(bandpass(noise, 170, 0.6), 200, 0.6)
+    high = bandpass(bandpass(noise, 330, 0.9), 330, 0.9)
+    buf = seamless([a + 0.35 * b for a, b in zip(low, high)], blend)
+    k = 1 - math.exp(-2 * math.pi * 700 / R)
+    y = z = 0.0
+    for start in (True, False): # zweimal, damit der Tiefpass am Anfang schon eingeschwungen ist
+        for i, x in enumerate(buf):
+            y += k * (x - y)
+            z += k * (y - z)
+            if not start:
+                t = 2 * math.pi * i / len(buf)
+                buf[i] = z * (1 + 0.22 * math.sin(2 * t) + 0.16 * math.sin(3 * t + 1.3) + 0.08 * math.sin(5 * t + 0.4))
+    return buf
+
+
 def schieben():
     """Anschieben: Fuß scharrt, Kiste ruckt."""
     buf = silence(0.28)
@@ -1015,11 +1035,11 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           gong, ziel, checkpoint, runter, rempler, sprint, broeckeln, faellt, platsch, druck,
           frage, einloggen, antwort, richtig, falsch, versinken, lava, zischen, wackeln,
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
-          rollen, wind, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
+          rollen, wind, wind_leise, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
           scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel]
 WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel]
-LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, kurbel, scheinwerfer, bomber, jaeger]
+LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, wind_leise, kurbel, scheinwerfer, bomber, jaeger]
 
 
 def write(make):

@@ -84,6 +84,7 @@ const SOUNDS := {
 	"item": [preload("res://assets/sounds/item.ogg")],
 	"rollen": [preload("res://assets/sounds/rollen.ogg")],
 	"wind": [preload("res://assets/sounds/wind.ogg")],
+	"wind_leise": [preload("res://assets/sounds/wind_leise.ogg")],
 	"schieben": [preload("res://assets/sounds/schieben.ogg")],
 	"landung": [preload("res://assets/sounds/landung.ogg")],
 	"boost": [preload("res://assets/sounds/boost.ogg")],
