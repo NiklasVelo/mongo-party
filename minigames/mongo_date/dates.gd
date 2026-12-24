@@ -13,6 +13,9 @@ extends RefCounted
 ##
 ## Inhaltsregel: Mongo Party ist ein öffentliches Partyspiel. Alles bleibt jugendfrei:
 ## absurd, lieb und ein bisschen romantisch, nie anzüglich.
+##
+## Andere Sprachen: locale/<Kennung>/content/mongo_date.json, der deutsche Text ist der Schlüssel. Nach jeder Änderung hier
+## tools/sprachen_inhalte.py en mongo_date --schreiben und die neuen Einträge übersetzen; bis dahin steht dort Deutsch.
 
 ## Fragen pro Date in einer Runde (die letzte ist immer die Abschiedsfrage).
 const QUESTIONS_PER_DATE := 6

@@ -2,7 +2,8 @@ extends Node
 ## Smoketest von Mongo Date ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/mongo_date_test.tscn
 ## Prüft die Texte und Figuren, den Plan einer Runde, einen ganzen Ablauf mit Wertung durch den
-## Server, Abgänge, Zuschauer und ob alles ins Bild passt. Endet mit 0 (alles gut) oder 1.
+## Server, Abgänge, Zuschauer, ob alles ins Bild passt und ob jeder die Dates in seiner Sprache liest
+## (locale/en/content/mongo_date.json). Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/mongo_date/mongo_date.tscn")
 const DateBook := preload("res://minigames/mongo_date/dates.gd")
@@ -11,6 +12,11 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const ME := 1 # eigene ID ohne Verbindung
 ## Diese Wörter haben in einem jugendfreien Partyspiel nichts zu suchen (klein geschrieben).
 const BANNED: Array[String] = ["sex", "nackt", "geil", "goon", "lucky", "panier", "busen", "erotik", "fummel", "bett"]
+## Dasselbe für die englischen Texte, hier ganze Wörter.
+const BANNED_ENGLISH: Array[String] = ["sex", "sexy", "naked", "nude", "horny", "boob", "boobs", "breast", "breasts", "erotic", "goon",
+		"lucky", "ass", "shit", "fuck", "damn", "bitch", "prick", "dick", "squirt"]
+## Test-Sprache ohne Oberfläche, mit nur einem Date-Text; liegt nur während des Tests unter user://
+const TEST_LANGUAGES := "user://mongo_date_test"
 
 var _game: Node3D # ohne Typ Minigame, der Test greift auf Inneres des Spiels zu
 var _ranking: Array = []
@@ -19,7 +25,12 @@ var _checks := 0
 
 
 func _ready() -> void:
+	PartyTheme.install() # sonst misst der Test eine andere Schrift als die im Spiel
+	get_tree().node_added.connect(PartyTheme.on_node_added)
+	Languages.apply(Languages.ORIGINAL)
+	GameManager.server_language = Languages.ORIGINAL
 	_test_data()
+	_test_english_data()
 	_test_plan()
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	GameManager.phase = GameManager.Phase.PLAYING
@@ -28,8 +39,13 @@ func _ready() -> void:
 	await _test_timers()
 	await _test_leaving()
 	await _test_spectator()
+	await _test_languages()
+	await _test_fallback()
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 960), Vector2i(1720, 720)]:
-		await _test_layout(window)
+		for language: String in ["de", "en"]:
+			Languages.apply(language)
+			await _test_layout(window)
+	Languages.apply(Languages.ORIGINAL)
 	_game.free()
 	GameManager.phase = GameManager.Phase.LOBBY
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
@@ -67,6 +83,33 @@ func _test_data() -> void:
 	var errors := DateBook.validate(DateBook.DATES + [broken])
 	_check(errors.any(func(e: String) -> bool: return e.contains("Herzen")), "falsche Herzen nicht erkannt")
 	_check(errors.any(func(e: String) -> bool: return e.contains("doppelt")), "doppelte Kennung nicht erkannt")
+
+
+## Jeder deutsche Text hat einen englischen, der ins Feld passt; die Antworten bleiben unterscheidbar.
+func _test_english_data() -> void:
+	var texts: Dictionary = LanguageContent.read("en", "mongo_date").get("texts", {})
+	var limits := {}
+	var allow := func(german: String, longest: int) -> void: limits[german] = mini(longest, limits.get(german, longest))
+	var words := RegEx.create_from_string("[a-z]+")
+	for date: Dictionary in DateBook.DATES:
+		for line: String in [date["greeting"]] + date["farewell"]:
+			allow.call(line, DateBook.MAX_LINE)
+		for q: Dictionary in date["questions"] + [date["last"]]:
+			allow.call(q["q"], DateBook.MAX_QUESTION)
+			var answers := {}
+			var reactions := {}
+			for a: Array in q["a"]:
+				allow.call(a[0], DateBook.MAX_ANSWER)
+				allow.call(a[2], DateBook.MAX_REACTION)
+				answers[texts.get(a[0], "")] = true
+				reactions[texts.get(a[2], "")] = true
+			_check(answers.size() == 4 and reactions.size() == 4, "%s: englische Antworten doppelt: %s" % [date["id"], q["q"]])
+		for german in DateBook.all_texts(date):
+			var english: String = texts.get(german, "")
+			_check(english != "", "%s: ohne Englisch: %s" % [date["id"], german])
+			_check(english.length() <= limits.get(german, 60), "%s: Englisch zu lang: %s" % [date["id"], english])
+			for found in words.search_all(english.to_lower()):
+				_check(not BANNED_ENGLISH.has(found.get_string()), "%s: verbotenes Wort „%s“ in: %s" % [date["id"], found.get_string(), english])
 
 
 func _test_plan() -> void:
@@ -237,6 +280,87 @@ func _test_spectator() -> void:
 	_check(camera.position.distance_to(_game._booths[6]["root"].position + _game.CAMERA_POS) < 0.01, "Kamera nicht beim Führenden")
 
 
+## Eine Runde, zwei Bildschirme: Derselbe Stand erst deutsch, dann englisch angezeigt. Fragen, Reihenfolge der Antworten und
+## Herzen sind gleich, nur die Texte nicht; umgeschaltet wird mitten in der Runde.
+func _test_languages() -> void:
+	var english: Dictionary = LanguageContent.read("en", "mongo_date")["texts"]
+	var ids: Array[int] = [1, 2]
+	await _start_game(ids)
+	var plan: Dictionary = _game._plan.duplicate(true)
+	var entry: Dictionary = plan[ME]
+	var date := DateBook.get_date(entry["date"])
+	await _expect_both([date["name"], date["title"], date["greeting"]], english, "Begrüßung")
+	for n in DateBook.QUESTIONS_PER_DATE:
+		await _step()
+		var wanted: Array = [date["name"], date["title"], entry["questions"][n]["q"]]
+		for k in 4:
+			wanted.append(DateBook.shown_answer(entry, n, k)[0])
+		await _expect_both(wanted, english, "Frage %d" % (n + 1))
+		# Spieler 1 antwortet auf Englisch, Spieler 2 dieselbe Nummer auf Deutsch: Gewertet wird die Nummer
+		var before: Dictionary = _game._hearts.duplicate()
+		Languages.apply("en")
+		_game._hud.button(n % 4).pressed.emit()
+		Languages.apply("de")
+		_game._server_choose(2, n, n % 4)
+		await _step()
+		for id in ids:
+			_check(_game._hearts[id] - before[id] == DateBook.points_for(plan[id], n, n % 4), "Sprache ändert die Herzen von Spieler %d" % id)
+		await _expect_both([date["name"], date["title"], DateBook.shown_answer(entry, n, n % 4)[2]], english, "Reaktion %d" % (n + 1))
+	await _step()
+	await _expect_both([date["name"], date["title"], DateBook.farewell(date, _game._hearts[ME])], english, "Abschied")
+	_check(_game._plan == plan, "Anzeigen verändert den Plan")
+
+
+## german: Name, Untertitel, Satz und, wenn gefragt wird, die vier Antworten.
+func _expect_both(german: Array, english: Dictionary, what: String) -> void:
+	for language: String in ["en", "de"]:
+		Languages.apply(language)
+		await get_tree().process_frame
+		var wanted: Array = german.map(func(text: String) -> String: return english[text] if language == "en" else text)
+		_check(_shown().slice(0, german.size()) == wanted, "%s (%s): %s statt %s" % [what, language, _shown(), wanted])
+		_check(_game._booths[ME]["name_tag"].text == wanted[0], "%s (%s): Namensschild über dem Date" % [what, language])
+
+
+## Was gerade wirklich im Bild steht, also auch nach Godots eigener Übersetzung.
+func _shown() -> Array:
+	var hud: Control = _game._hud
+	var labels: Array = [hud._name, hud._title, hud._text, hud.button(0), hud.button(1), hud.button(2), hud.button(3)]
+	return labels.map(func(node: Control) -> String: return node.atr(node.text) if node.can_auto_translate() else node.text)
+
+
+## Fehlt ein Text in der eigenen Sprache, kommt er in der Serversprache, sonst deutsch.
+func _test_fallback() -> void:
+	var ids: Array[int] = [1, 2]
+	await _start_game(ids)
+	var date := DateBook.get_date(_game._plan[ME]["date"])
+	var english: Dictionary = LanguageContent.read("en", "mongo_date")["texts"]
+	DirAccess.make_dir_recursive_absolute(TEST_LANGUAGES.path_join("sk/content"))
+	_write("sk/language.json", { "id": "sk", "name": "Testsprache", "finished": true })
+	_write("sk/content/mongo_date.json", { "texts": { date["title"]: "Titulok", date["greeting"]: "" } })
+	Languages.read_folders([Languages.FOLDER, TEST_LANGUAGES])
+	Languages.apply("sk")
+	for server: String in ["en", "de"]:
+		GameManager.server_language = server
+		_game._show_view()
+		var wanted: Array = [date["name"], "Titulok", date["greeting"]]
+		if server == "en":
+			wanted = [english[date["name"]], "Titulok", english[date["greeting"]]]
+		_check(_shown().slice(0, 3) == wanted, "Ersatz bei Serversprache %s: %s statt %s" % [server, _shown(), wanted])
+	# Deutsch bleibt deutsch, auch auf einem englischen Server
+	GameManager.server_language = "en"
+	Languages.apply("de")
+	_check(_shown().slice(0, 3) == [date["name"], date["title"], date["greeting"]], "deutsche Anzeige auf englischem Server: %s" % [_shown()])
+	GameManager.server_language = Languages.ORIGINAL
+	Languages.read_folders()
+	LanguageContent.forget()
+	for path: String in ["sk/content/mongo_date.json", "sk/content", "sk/language.json", "sk", ""]:
+		DirAccess.remove_absolute(TEST_LANGUAGES.path_join(path).trim_suffix("/"))
+
+
+func _write(path: String, data: Dictionary) -> void:
+	FileAccess.open(TEST_LANGUAGES.path_join(path), FileAccess.WRITE).store_string(JSON.stringify(data))
+
+
 ## Passt alles ins Bild? Das Date muss über dem Textfeld zu sehen sein, die Texte in ihre Felder.
 func _test_layout(window: Vector2i) -> void:
 	get_window().size = window
@@ -252,20 +376,25 @@ func _test_layout(window: Vector2i) -> void:
 	_check(dialog.position.y > screen.y * 0.45, "Textfeld zu hoch: %s" % dialog)
 	# Alle Fragen und Antworten aller Figuren: Das Feld darf nicht über die Bildmitte wachsen
 	var highest := dialog.position.y
+	var widest := dialog.size.x
+	var here := func(german: String) -> String: return LanguageContent.text("mongo_date", german, "de")
 	for date: Dictionary in DateBook.DATES:
+		hud.set_speaker(here.call(date["name"]), here.call(date["title"]), Color.WHITE)
 		for q: Dictionary in date["questions"] + [date["last"]]:
-			var answers: Array = q["a"].map(func(a: Array) -> String: return a[0])
-			hud.show_question(q["q"], answers, true, "Klick die Antwort an, die ihr am besten gefällt.")
+			var answers: Array = q["a"].map(func(a: Array) -> String: return here.call(a[0]))
+			hud.show_question(here.call(q["q"]), answers, true, "Klick die Antwort an, die ihr am besten gefällt.")
 			await get_tree().process_frame
 			highest = minf(highest, hud.dialog_rect().position.y)
 			for a: Array in q["a"]:
-				hud.show_reaction(a[2], a[1], 0)
+				hud.show_reaction(here.call(a[2]), a[1], 0)
 				await get_tree().process_frame
 				highest = minf(highest, hud.dialog_rect().position.y)
 		for line: String in date["farewell"] + [date["greeting"]]:
-			hud.show_line(line, "18 Herzen – bestes Date!")
+			hud.show_line(here.call(line), "18 Herzen – bestes Date!")
 			await get_tree().process_frame
 			highest = minf(highest, hud.dialog_rect().position.y)
+		widest = maxf(widest, hud.dialog_rect().size.x)
+	_check(widest <= dialog.size.x + 0.5, "Name und Untertitel machen das Textfeld breiter: %s statt %s" % [widest, dialog.size.x])
 	_check(highest > screen.y * 0.4, "Textfeld wächst zu weit nach oben: ab %d von %d" % [highest, screen.y])
 	# Gesicht jeder Figur über dem Textfeld, im Bild und nicht vom eigenen Kopf verdeckt
 	var camera: Camera3D = _game.get_node("Camera")

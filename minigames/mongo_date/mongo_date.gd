@@ -8,6 +8,9 @@ extends Minigame
 ## Welche Figur, welche Fragen und welche Reihenfolge der Antworten jeder bekommt, folgt aus der
 ## Saat der Runde (dates.gd, make_plan) und ist auf allen Rechnern gleich. Clients schicken nur
 ## die Nummer der angeklickten Antwort; die Herzen rechnet allein der Server aus.
+##
+## Die Date-Texte liest jeder in seiner Sprache (_text, locale/<Kennung>/content/mongo_date.json), sonst in der
+## Serversprache, sonst deutsch. Der Plan enthält immer die deutschen Texte, übersetzt wird erst beim Anzeigen.
 
 const DateBook := preload("res://minigames/mongo_date/dates.gd")
 const DateFigure := preload("res://minigames/mongo_date/date_figure.gd")
@@ -31,6 +34,7 @@ const CHAIR_POS := Vector3(0, 0, 1.05)
 ## Kamera über der Schulter der eigenen Figur, Blick auf das Date.
 const CAMERA_POS := Vector3(1.55, 1.95, 2.9)
 const CAMERA_TARGET := Vector3(-0.25, 0.95, -0.9)
+const CONTENT := "mongo_date" # noloc
 const SILENCE := "… Hallo? Bist du eingeschlafen?" # loc
 
 enum State { WAITING, GREETING, QUESTION, REACTION, FAREWELL, DONE }
@@ -93,6 +97,8 @@ func start() -> void:
 	if not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_on_greeting()
+	if _plan.has(local_id()):
+		NetworkManager.log_info("Mongo Date: Begrüßung „%s“" % _text(DateBook.get_date(_plan[local_id()]["date"])["greeting"]))
 	if is_server():
 		_timer = GREETING_TIME
 
@@ -104,6 +110,13 @@ func on_player_left(id: int) -> void:
 	rpc_clients(&"_rpc_player_left", id)
 	if _state == State.QUESTION:
 		_hurry_if_all_answered()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _hud != null:
+		for id: int in _booths:
+			_booths[id]["name_tag"].text = _text(DateBook.get_date(_plan[id]["date"])["name"])
+		_show_view()
 
 
 func force_finish() -> void:
@@ -358,28 +371,34 @@ func _bot_tick(delta: float) -> void:
 
 # --- Darstellung -------------------------------------------------------------------
 
+## Ein Text aus dates.gd in der Sprache dieses Rechners.
+func _text(german: String) -> String:
+	return LanguageContent.text(CONTENT, german, GameManager.server_language)
+
+
 ## Zeigt im Textfeld, was beim gerade sichtbaren Date passiert.
 func _show_view() -> void:
 	if not _plan.has(_view_id):
 		_hud.set_speaker("", "", Color.WHITE)
-		_hud.show_line("Alle Dates sind vorbei.")
+		_hud.show_line(tr("Alle Dates sind vorbei."))
 		return
 	var entry: Dictionary = _plan[_view_id]
 	var date: Dictionary = DateBook.get_date(entry["date"])
 	var own := _view_id == local_id()
-	_hud.set_speaker(date["name"], date["title"], Color.html(date["color"]))
+	var date_name := _text(date["name"])
+	_hud.set_speaker(date_name, _text(date["title"]), Color.html(date["color"]))
 	var whose := tr("Dein Date") if own else tr("Date von %s") % get_player_name(_view_id)
 	match _state:
 		State.GREETING, State.WAITING:
-			_hud.set_info(tr("%s mit %s") % [whose, date["name"]])
-			_hud.show_line(date["greeting"], "" if own else "Du schaust zu.")
+			_hud.set_info(tr("%s mit %s") % [whose, date_name])
+			_hud.show_line(_text(date["greeting"]), "" if own else "Du schaust zu.")
 		State.QUESTION:
 			_hud.set_info(tr("%s · Frage %d von %d") % [whose, _number + 1, DateBook.QUESTIONS_PER_DATE])
 			var answers: Array = []
 			for k in 4:
-				answers.append(DateBook.shown_answer(entry, _number, k)[0])
+				answers.append(_text(DateBook.shown_answer(entry, _number, k)[0]))
 			var note := tr("Klick die Antwort an, die ihr am besten gefällt.") if own else tr("Du schaust zu.")
-			_hud.show_question(entry["questions"][_number]["q"], answers, own and _active.has(local_id()), note)
+			_hud.show_question(_text(entry["questions"][_number]["q"]), answers, own and _active.has(local_id()), note)
 			if own and _own_choice >= 0:
 				_hud.mark_chosen(_own_choice)
 		State.REACTION:
@@ -387,16 +406,16 @@ func _show_view() -> void:
 			if _last_choices.has(_view_id):
 				var shown: int = _last_choices[_view_id]
 				var answer := DateBook.shown_answer(entry, _number, shown)
-				_hud.show_reaction(answer[2], int(_last_points.get(_view_id, 0)), shown)
+				_hud.show_reaction(_text(answer[2]), int(_last_points.get(_view_id, 0)), shown)
 			elif _last_points.has(_view_id):
-				_hud.show_reaction(SILENCE, 0, -1)
+				_hud.show_reaction(tr(SILENCE), 0, -1)
 			else:
 				_hud.show_line("…")
 		State.FAREWELL, State.DONE:
 			var hearts: int = _hearts.get(_view_id, 0)
 			_hud.set_info("%s · %d ♥" % [whose, hearts])
 			var won := _winners.has(_view_id)
-			_hud.show_line(DateBook.farewell(date, hearts), (Loc.n("%d Herz – bestes Date!", "%d Herzen – bestes Date!", hearts) if won else Loc.n("%d Herz", "%d Herzen", hearts)) % hearts,
+			_hud.show_line(_text(DateBook.farewell(date, hearts)), (Loc.n("%d Herz – bestes Date!", "%d Herzen – bestes Date!", hearts) if won else Loc.n("%d Herz", "%d Herzen", hearts)) % hearts,
 					Color(1.0, 0.85, 0.4) if won else Color(1.0, 0.75, 0.85))
 
 
@@ -479,7 +498,8 @@ func _build_booth(root: Node3D, id: int) -> void:
 	figure.build(date["figure"])
 	var top: float = figure.top_height(date["figure"])
 	var name_tag := Label3D.new()
-	name_tag.text = date["name"]
+	Loc.raw(name_tag) # schon übersetzt
+	name_tag.text = _text(date["name"])
 	name_tag.modulate = date_color.lightened(0.15)
 	name_tag.position = DATE_POS + Vector3(0, top + 0.28, 0)
 	_style_tag(name_tag, 40)
