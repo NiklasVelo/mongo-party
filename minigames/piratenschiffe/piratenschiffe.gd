@@ -55,7 +55,7 @@ const MobaGear := preload("res://minigames/liga_der_mongos/moba/moba_gear.gd")
 const HELP_STEP_TIME := 30.0
 
 ## Schiffsnamen und -farben (wie die Teams in info.tres, auch wenn jeder allein segelt)
-const SHIP_NAMES: Array[String] = ["Die Rotbärte", "Die Seeteufel", "Die Krakenbande", "Die Möwenschrecks"]
+const SHIP_NAMES: Array[String] = ["Die Rotbärte", "Die Seeteufel", "Die Krakenbande", "Die Möwenschrecks"] # loc
 const SHIP_COLORS: Array[Color] = [Color(0.92, 0.25, 0.2), Color(0.22, 0.5, 0.95), Color(0.66, 0.36, 0.9), Color(0.35, 0.8, 0.3)]
 
 const GAME_ID := "piratenschiffe"
@@ -318,6 +318,11 @@ func body_point(id: int) -> Vector3:
 func _ship_label(index: int, crew: Array) -> Variant:
 	var ship := _ship_name(index, crew)
 	return ship if crew.size() == 1 and not is_team_mode() else Loc.msg(ship)
+
+
+## Name einer Mannschaft (und ihrer Schiffe) in der eigenen Sprache
+func _crew_name(index: int) -> String:
+	return Loc.render(_crews[index]["label"])
 
 
 func _ship_name(index: int, crew: Array) -> String:
@@ -1171,10 +1176,10 @@ func _on_hook(a: int, b: int, time: float) -> void:
 	if here == a or here == b or ship_owner(a) == int(person["home"]) or ship_owner(b) == int(person["home"]):
 		_show_center("Enterhaken! Die Schiffe hängen aneinander.", 2.0)
 		if _help:
-			var text := "Enterhaken! An die Reling zum anderen Schiff laufen und {jump} drücken: rüberspringen. " \
-					+ "Drüben mit {primary} (Schwert) kämpfen, {aim} schubst. Steht nur noch ihr drauf, gehört das Schiff euch."
+			var text := tr("Enterhaken! An die Reling zum anderen Schiff laufen und {jump} drücken: rüberspringen. "
+					+ "Drüben mit {primary} (Schwert) kämpfen, {aim} schubst. Steht nur noch ihr drauf, gehört das Schiff euch.")
 			if has_mutation(MUTATION_DEFECT):
-				text = "Enterhaken! An der Reling bringt {jump} dich hinüber – aber wer ein fremdes Schiff betritt, läuft zu dessen Mannschaft über."
+				text = tr("Enterhaken! An der Reling bringt {jump} dich hinüber – aber wer ein fremdes Schiff betritt, läuft zu dessen Mannschaft über.")
 			_help.explain_once("entern", text)
 
 
@@ -1206,13 +1211,13 @@ func _on_board(id: int, ship_index: int, x: float, z: float) -> void:
 	if switched:
 		pass # die Meldung zum Überlaufen reicht
 	elif id == local_id():
-		_show_center("An Bord!" if ours else "Geentert: %s!" % _ships[ship_index]["name"], 1.5)
+		_show_center(tr("An Bord!") if ours else tr("Geentert: %s!") % _crew_name(ship_owner(ship_index)), 1.5)
 	elif ship_owner(ship_index) == mine and int(person["home"]) != mine:
-		_add_feed("%s entert unser Schiff!" % who)
+		_add_feed(tr("%s entert unser Schiff!") % who)
 	elif from >= 0 and ship_owner(from) == mine and int(person["home"]) != mine:
-		_add_feed("%s ist wieder drüben." % who)
+		_add_feed(tr("%s ist wieder drüben.") % who)
 	elif int(person["home"]) == mine and not ours:
-		_add_feed("%s entert %s!" % [who, _ships[ship_index]["name"]])
+		_add_feed(tr("%s entert %s!") % [who, _crew_name(ship_owner(ship_index))])
 
 
 ## Spieler id springt von der Reling auf die Insel island (Weltpunkt x/z).
@@ -1232,12 +1237,12 @@ func _on_land(id: int, island: int, x: float, z: float) -> void:
 		return
 	_hop_character(person, _world_root)
 	if id == local_id():
-		_show_center(Keybinds.fill("An Land! {jump} am Strand: zurück an Bord, wenn ein Schiff nah ist."), 2.0)
+		_show_center(Keybinds.fill(tr("An Land! {jump} am Strand: zurück an Bord, wenn ein Schiff nah ist.")), 2.0)
 		if _help:
-			_help.explain_once("insel", "Auf der Insel bist du vor dem Sinken sicher, aber nicht vor Kanonenkugeln. "
-					+ "Lauf an den Strand und drück {jump}, wenn ein Schiff nah genug ist.")
+			_help.explain_once("insel", tr("Auf der Insel bist du vor dem Sinken sicher, aber nicht vor Kanonenkugeln. "
+					+ "Lauf an den Strand und drück {jump}, wenn ein Schiff nah genug ist."))
 	elif int(person["home"]) == _own_crew():
-		_add_feed("%s springt an Land." % get_player_name(id))
+		_add_feed(tr("%s springt an Land.") % get_player_name(id))
 
 
 ## Nach jedem Sprung: die eigene Steuerung neu anfangen lassen.
@@ -1280,9 +1285,9 @@ func _switch_crew(id: int, crew: int) -> void:
 	if character and is_instance_valid(character):
 		character.set_team_color(_crews[crew]["color"])
 	if id == local_id():
-		_show_center("Übergelaufen! Du gehörst jetzt zu %s." % _crews[crew]["name"], 2.5)
+		_show_center(tr("Übergelaufen! Du gehörst jetzt zu %s.") % _crew_name(crew), 2.5)
 	else:
-		_add_feed("%s läuft über zu %s!" % [get_player_name(id), _crews[crew]["name"]])
+		_add_feed(tr("%s läuft über zu %s!") % [get_player_name(id), _crew_name(crew)])
 
 
 ## Schubser: victim verliert seine Station und landet an Ort place bei x/z (Enterer: zurück auf einem
@@ -1295,7 +1300,7 @@ func _on_shove(by: int, victim: int, place: int, x: float, z: float) -> void:
 	if place != _place_of(person) and place >= 0 and place < _ships.size():
 		_on_board(victim, place, x, z)
 		if victim == local_id():
-			_show_center("%s wirft dich über die Reling zurück!" % get_player_name(by), 1.5)
+			_show_center(tr("%s wirft dich über die Reling zurück!") % get_player_name(by), 1.5)
 		return
 	var before: Vector2 = person["shown"]
 	if int(person["station"]) >= 0:
@@ -1309,7 +1314,7 @@ func _on_shove(by: int, victim: int, place: int, x: float, z: float) -> void:
 		person["hop"] = HOP_TIME * 0.6
 		Sfx.play_at("rempler", character.global_position, -2.0, 25.0, 0.1)
 	if victim == local_id():
-		_show_center("%s schubst dich!" % get_player_name(by), 1.2)
+		_show_center(tr("%s schubst dich!") % get_player_name(by), 1.2)
 
 
 ## Schwerthieb von by; victim -1 = ins Leere, sonst hat er noch hp Leben (0 = tot, das meldet _on_killed).
@@ -1337,7 +1342,7 @@ func _on_strike(by: int, victim: int, hp: int) -> void:
 		Sfx.play_at("tung_schlag", hit.global_position, -4.0, 25.0, 0.15)
 		Look.burst(_effects, hit.global_position + Vector3.UP * 1.2, Color(0.95, 0.95, 1.0), 8, 3.0, 0.12, 0.4)
 		if victim == local_id() and hp > 0:
-			_show_center("%s trifft dich mit dem Schwert! Noch %d Treffer, dann bist du raus." % [get_player_name(by), hp], 1.5)
+			_show_center(tr("%s trifft dich mit dem Schwert! Noch %d Treffer, dann bist du raus.") % [get_player_name(by), hp], 1.5)
 
 
 ## Spieler id ist tot (Schwert, Kanone, Wasser). Kein Wiedereinstieg.
@@ -1365,16 +1370,16 @@ func _on_killed(id: int, how: String, by: int) -> void:
 				Sfx.play_at("todesklang", character.global_position, -6.0, 30.0, 0.1)
 			"wasser":
 				Sfx.play_at("sprint", character.global_position, -6.0, 20.0, 0.1)
-	var text: String = { "kanone": "%s wird von einer Kanonenkugel erwischt!" % who,
-			"schwert": "%s fällt im Schwertkampf%s." % [who, " gegen " + killer if killer != "" else ""],
-			"wasser": "%s springt über Bord!" % who }.get(how, "%s ist raus." % who)
+	var text: String = { "kanone": tr("%s wird von einer Kanonenkugel erwischt!") % who,
+			"schwert": tr("%s fällt im Schwertkampf gegen %s.") % [who, killer] if killer != "" else tr("%s fällt im Schwertkampf.") % who,
+			"wasser": tr("%s springt über Bord!") % who }.get(how, tr("%s ist raus.") % who)
 	_add_feed(text)
 	if id == local_id():
 		_spectate = int(person["ship"]) if int(person["ship"]) >= 0 and int(_ships[person["ship"]]["sunk"]) < 0 \
 				else _next_afloat(maxi(0, _spectate), 1)
-		var reason: String = { "kanone": "Direkter Kanonentreffer!", "schwert": "Vom Schwert erwischt!",
-				"wasser": "Ab ins Wasser!" }.get(how, "")
-		_show_center("%s Du bist raus." % reason, 3.0)
+		var reason: String = { "kanone": tr("Direkter Kanonentreffer!"), "schwert": tr("Vom Schwert erwischt!"),
+				"wasser": tr("Ab ins Wasser!") }.get(how, "")
+		_show_center("%s %s" % [reason, tr("Du bist raus.")], 3.0)
 
 
 ## Tot markieren (alle Rechner gleich).
@@ -1406,7 +1411,7 @@ func _check_crews_out() -> void:
 		if i == _own_crew():
 			_add_feed("Unsere Mannschaft ist raus!")
 		else:
-			_add_feed("%s ist raus!" % _crews[i]["name"])
+			_add_feed(tr("%s ist raus!") % _crew_name(i))
 
 
 ## Schiff ship_index gehört jetzt der Mannschaft crew (Erobern).
@@ -1428,9 +1433,9 @@ func _on_captured(ship_index: int, crew: int) -> void:
 		_show_center("Schiff erobert! Es gehört jetzt uns.", 2.0)
 		Sfx.play("jubel", -8.0)
 	elif before == mine:
-		_add_feed("%s hat unser Schiff erobert!" % _crews[crew]["name"])
+		_add_feed(tr("%s hat unser Schiff erobert!") % _crew_name(crew))
 	else:
-		_add_feed("%s erobert ein Schiff!" % _crews[crew]["name"])
+		_add_feed(tr("%s erobert ein Schiff!") % _crew_name(crew))
 
 
 func _on_shot(ball_id: int, owner: int, ship_index: int, station: int, pos: Vector3, vel: Vector3) -> void:
@@ -1471,11 +1476,11 @@ func _on_hit(ball_id: int, ship_index: int, by_ship: int, pos: Vector3, damage: 
 	var own := _own_crew()
 	var ram := ball_id < 0
 	if own >= 0 and ship_owner(by_ship) == own and ship_owner(ship_index) != own:
-		_add_feed("%s bei %s!" % ["Gerammt" if ram else "Treffer", _ships[ship_index]["name"]])
+		_add_feed((tr("Gerammt bei %s!") if ram else tr("Treffer bei %s!")) % _crew_name(ship_owner(ship_index)))
 	elif own >= 0 and ship_owner(ship_index) == own:
 		_add_feed("Wir sind gerammt worden!" if ram else "Wir sind getroffen!")
 		if _help:
-			_help.explain_once("rumpf", "Treffer! Sinkt der Rumpf auf 0, geht jeder an Bord mit unter. Fahrt weg oder schießt zurück!")
+			_help.explain_once("rumpf", tr("Treffer! Sinkt der Rumpf auf 0, geht jeder an Bord mit unter. Fahrt weg oder schießt zurück!"))
 
 
 func _on_sunk(ship_index: int, order: int, by_ship: int) -> void:
@@ -1505,7 +1510,8 @@ func _on_sunk(ship_index: int, order: int, by_ship: int) -> void:
 	var look: Dictionary = ship.get("look", {})
 	if not look.is_empty():
 		(look["smoke"] as CPUParticles3D).emitting = true
-	_add_feed("%s versenkt %s!" % [_ships[by_ship]["name"], ship["name"]] if by_ship != ship_index else "%s ist gesunken!" % ship["name"])
+	_add_feed(tr("%s versenkt %s!") % [_crew_name(ship_owner(by_ship)), _crew_name(ship_owner(ship_index))] if by_ship != ship_index \
+			else tr("%s ist gesunken!") % _crew_name(ship_owner(ship_index)))
 	var mine := _own_crew()
 	if aboard_lost:
 		_spectate = _next_afloat(ship_index, 1)
@@ -1513,7 +1519,7 @@ func _on_sunk(ship_index: int, order: int, by_ship: int) -> void:
 	elif mine >= 0 and ship_owner(ship_index) == mine and _alive_here():
 		_show_center("Unser Schiff ist gesunken! Ihr seid noch dabei, solange jemand lebt.", 3.0)
 	elif mine >= 0 and ship_owner(by_ship) == mine and _alive_here():
-		_show_center("Versenkt: %s!" % ship["name"], 2.0)
+		_show_center(tr("Versenkt: %s!") % _crew_name(ship_owner(ship_index)), 2.0)
 		Sfx.play("jubel", -8.0)
 	if _spectate == ship_index:
 		_spectate = _next_afloat(ship_index, 1)
@@ -1608,7 +1614,7 @@ func _free_ball(ball: Dictionary) -> void:
 
 func _build_ship_look(index: int) -> void:
 	var ship: Dictionary = _ships[index]
-	var look := Look.build_ship(ship["color"], ship["name"])
+	var look := Look.build_ship(ship["color"], _crew_name(ship["owner"]))
 	_world_root.add_child(look["root"])
 	var smoke := Look.make_smoke()
 	smoke.position.y = 4.0
@@ -1680,8 +1686,8 @@ func _update_visuals(delta: float) -> void:
 		# Schild über fremden Schiffen: nur wenn gesichtet (nah genug oder vom Ausguck)
 		var label: Label3D = look["label"]
 		var hp_bar := ceili(float(ship["hp"]) / float(ship["max_hp"]) * 10.0)
-		label.text = "%s\n%s" % [ship["name"], "■".repeat(hp_bar) + "□".repeat(10 - hp_bar)] if int(ship["sunk"]) < 0 \
-				else "%s\nversenkt" % ship["name"]
+		label.text = "%s\n%s" % [_crew_name(ship_owner(i)), "■".repeat(hp_bar) + "□".repeat(10 - hp_bar)] if int(ship["sunk"]) < 0 \
+				else tr("%s\nversenkt") % _crew_name(ship_owner(i))
 		label.visible = i != here and _spotted(i) and root.visible
 		# Kanonen: wer daran steht, zielt; sonst zeigen sie quer
 		for station: int in (look["cannons"] as Dictionary):
@@ -1791,20 +1797,20 @@ func _jump_action() -> String:
 	match int(_jump[0]):
 		JUMP_SHIP:
 			if ship_owner(_jump[1]) != _own_crew():
-				return "Entern!"
-			return "zurück an Bord" if int(_local_person().get("ship", -1)) >= 0 else "an Bord springen"
+				return tr("Entern!")
+			return tr("zurück an Bord") if int(_local_person().get("ship", -1)) >= 0 else tr("an Bord springen")
 		JUMP_ISLAND:
-			return "auf die Insel springen"
-	return "über Bord springen (tot!)"
+			return tr("auf die Insel springen")
+	return tr("über Bord springen (tot!)")
 
 
 func _station_action(station: int) -> String:
 	match Rules.station_kind(station):
 		Rules.Kind.HELM:
-			return "Steuer übernehmen"
+			return tr("Steuer übernehmen")
 		Rules.Kind.MAST:
-			return "Mast hochklettern"
-	return "Kanone bedienen"
+			return tr("Mast hochklettern")
+	return tr("Kanone bedienen")
 
 
 ## Sieht man dieses fremde Schiff gerade (nah genug, oder jemand aus der Mannschaft im Ausguck eines
@@ -2625,13 +2631,13 @@ func _after(seconds: float, callback: Callable) -> void:
 
 func _build_hud() -> void:
 	var kit := HudKit.make(self)
-	_clock_widget = HudKit.Clock.new("Seeschlacht")
+	_clock_widget = HudKit.Clock.new("Seeschlacht") # loc
 	kit.add(_clock_widget, HudKit.TOP)
 	_board = HudKit.Board.new()
 	_board.title = "Mannschaften"
 	_board.width = 340.0
 	kit.add(_board, HudKit.TOP_RIGHT)
-	_hull_bar = HudKit.Bar.new("Rumpf", HudKit.GREEN, &"shield")
+	_hull_bar = HudKit.Bar.new("Rumpf", HudKit.GREEN, &"shield") # loc
 	_hull_bar.segments = 10
 	kit.add(_hull_bar, HudKit.BOTTOM_LEFT, Vector2(0, -46))
 	_reload_ring = HudKit.Ring.new(&"bomb", &"primary")
@@ -2680,22 +2686,20 @@ func _start_help() -> void:
 		return
 	var person := _local_person()
 	if person.is_empty():
-		_help.intro("Die Mannschaften kämpfen, bis nur eine übrig ist. Wer stirbt, ist raus.")
+		_help.intro(tr("Die Mannschaften kämpfen, bis nur eine übrig ist. Wer stirbt, ist raus."))
 		return
 	var crew: Dictionary = _crews[person["home"]]
 	var members: Array = crew["members"]
-	var goal := "Besiegt die anderen Mannschaften! Wer stirbt, ist raus."
-	var team := "Deine Mannschaft: %s" % crew["name"]
-	if members.size() == 1:
-		team += " (du bist allein an Bord)"
-	else:
-		team += " (%d Mann)" % members.size()
-	_help.intro(goal, team, crew["color"], [
+	var goal := "Besiegt die anderen Mannschaften! Wer stirbt, ist raus." # loc
+	var team := tr("Deine Mannschaft: %s (du bist allein an Bord)") % _crew_name(person["home"])
+	if members.size() > 1:
+		team = tr("Deine Mannschaft: %s (%d Mann)") % [_crew_name(person["home"]), members.size()]
+	_help.intro(goal, team, crew["color"], [ # loc
 		"Lauf mit {move} über dein Schiff. An einer leuchtenden Station: {interact} übernimmt sie, nochmal {interact} lässt los. "
 				+ "Steuer: {move_forward} / {move_back} Segel, {move_left} / {move_right} Ruder. Mast: Ausguck.",
 		"Kanonen: Maus zielen, {primary} Feuer. Sinkt ein Schiff, stirbt jeder an Bord; ein direkter Treffer tötet sofort.",
-		"An Deck: {primary} Schwert (%d Hiebe = tot), {aim} schubsen. {jump} an der Reling: entern, auf eine Insel, ins Wasser (tot). "
-				% Rules.SWORD_HP + "Ein Schiff ohne Gegner an Bord gehört euch.",
+		tr("An Deck: {primary} Schwert (%d Hiebe = tot), {aim} schubsen. {jump} an der Reling: entern, auf eine Insel, ins Wasser (tot). "
+				+ "Ein Schiff ohne Gegner an Bord gehört euch.") % Rules.SWORD_HP,
 	])
 
 
@@ -2709,23 +2713,23 @@ func _update_help(person: Dictionary) -> void:
 	var station: int = person["station"]
 	var members: Array = _crews[person["home"]]["members"]
 	if Rules.station_kind(station) == Rules.Kind.MAST and float(person["climb"]) >= 1.0:
-		_help.explain_once("ausguck", "Ausguck: Du siehst weit über den Nebel. Gegner, die du siehst, sieht deine Mannschaft mit Namen und Rumpf.")
+		_help.explain_once("ausguck", tr("Ausguck: Du siehst weit über den Nebel. Gegner, die du siehst, sieht deine Mannschaft mit Namen und Rumpf."))
 	if members.size() == 1 and station < 0 and int(person["ship"]) >= 0:
-		_help.explain_once("allein", "Du bist allein an Bord: Das Schiff fährt mit gesetztem Segel weiter, während du zu den Kanonen läufst.")
+		_help.explain_once("allein", tr("Du bist allein an Bord: Das Schiff fährt mit gesetztem Segel weiter, während du zu den Kanonen läufst."))
 	if station < 0 and _nearest_enemy(local_id(), 1000.0, true) >= 0:
-		_help.explain_once("schwert", "Gegner an Bord! {primary}: Schwerthieb (%d Treffer = tot), {aim}: schubsen. " % Rules.SWORD_HP
-				+ "Steht nur noch eure Mannschaft auf einem Schiff, gehört es euch.")
+		_help.explain_once("schwert", tr("Gegner an Bord! {primary}: Schwerthieb (%d Treffer = tot), {aim}: schubsen. "
+				+ "Steht nur noch eure Mannschaft auf einem Schiff, gehört es euch.") % Rules.SWORD_HP)
 	var text := ""
 	if _help.elapsed < HELP_STEP_TIME:
 		match Rules.station_kind(station):
 			Rules.Kind.HELM:
-				text = "{move_forward} Segel setzen, {move_left} / {move_right} lenken: Bring einen Gegner an die Seite!"
+				text = tr("{move_forward} Segel setzen, {move_left} / {move_right} lenken: Bring einen Gegner an die Seite!")
 			Rules.Kind.CANNON:
-				text = "Maus zielen (der Ring zeigt den Einschlag), {primary}: Feuer!"
+				text = tr("Maus zielen (der Ring zeigt den Einschlag), {primary}: Feuer!")
 			Rules.Kind.MAST:
-				text = "Schau dich mit der Maus um. {interact}: wieder herunter."
+				text = tr("Schau dich mit der Maus um. {interact}: wieder herunter.")
 			_:
-				text = "Geh zu einer leuchtenden Station (Steuer hinten, Mast, Kanonen an den Seiten) und drück {interact}."
+				text = tr("Geh zu einer leuchtenden Station (Steuer hinten, Mast, Kanonen an den Seiten) und drück {interact}.")
 	_help.step(text)
 
 
@@ -2733,7 +2737,7 @@ func _update_hud(_delta: float) -> void:
 	if _clock_widget == null:
 		return
 	_clock_widget.set_time(_time_left)
-	_clock_widget.set_caption("noch %d im Kampf" % _crews_left())
+	_clock_widget.set_caption(tr("noch %d im Kampf") % _crews_left())
 	_update_scores()
 	var person := _local_person()
 	_update_help(person)
@@ -2743,8 +2747,8 @@ func _update_hud(_delta: float) -> void:
 		_role_panel.hide()
 		_hull_bar.hide()
 		_reload_ring.hide()
-		_hint_label.text = Keybinds.fill("%s ({spectate_prev} / {spectate_next}: Schiff wechseln)" % (
-				"Du bist raus. Du schaust zu" if not person.is_empty() else "Du schaust zu"))
+		_hint_label.text = Keybinds.fill(tr("Du bist raus. Du schaust zu ({spectate_prev} / {spectate_next}: Schiff wechseln)") if not person.is_empty()
+				else tr("Du schaust zu ({spectate_prev} / {spectate_next}: Schiff wechseln)"))
 		return
 	_role_panel.show()
 	_hull_bar.visible = int(person["ship"]) >= 0
@@ -2753,43 +2757,43 @@ func _update_hud(_delta: float) -> void:
 	_reload_ring.visible = Rules.station_kind(station) == Rules.Kind.CANNON
 	var hearts := "♥".repeat(int(person["hp"])) + "♡".repeat(maxi(0, Rules.SWORD_HP - int(person["hp"])))
 	if int(person["ship"]) < 0:
-		_role_label.text = "%s · an Land  %s" % [crew["name"], hearts]
+		_role_label.text = tr("%s · an Land  %s") % [_crew_name(person["home"]), hearts]
 	else:
 		var ship: Dictionary = _ships[person["ship"]]
 		_hull_bar.set_value(float(ship["hp"]), float(ship["max_hp"]))
-		var where: String = "an Deck" if station < 0 else ({ Rules.Kind.HELM: "am Steuer", Rules.Kind.MAST: "im Ausguck",
-				Rules.Kind.CANNON: "an der Kanone" } as Dictionary)[Rules.station_kind(station)]
+		var where: String = tr("an Deck") if station < 0 else ({ Rules.Kind.HELM: tr("am Steuer"), Rules.Kind.MAST: tr("im Ausguck"),
+				Rules.Kind.CANNON: tr("an der Kanone") } as Dictionary)[Rules.station_kind(station)]
 		if ship_owner(person["ship"]) != int(person["home"]):
-			where += " · geentert: %s" % ship["name"]
-		_role_label.text = "%s · %s  %s" % [crew["name"], where, hearts]
+			where += " · " + tr("geentert: %s") % _crew_name(ship_owner(person["ship"]))
+		_role_label.text = "%s · %s  %s" % [_crew_name(person["home"]), where, hearts]
 	_load_label.text = ""
 	var hint := ""
 	match Rules.station_kind(station):
 		Rules.Kind.HELM:
-			hint = "{move_forward} / {move_back} Segel  ·  {move_left} / {move_right} Ruder  ·  Maus umschauen  ·  {interact}: loslassen"
-			_load_label.text = "Segel %d %%" % roundi(float(_ships[person["ship"]]["sail"]) * 100.0)
+			hint = tr("{move_forward} / {move_back} Segel  ·  {move_left} / {move_right} Ruder  ·  Maus umschauen  ·  {interact}: loslassen")
+			_load_label.text = tr("Segel %d %%") % roundi(float(_ships[person["ship"]]["sail"]) * 100.0)
 		Rules.Kind.CANNON:
 			var wait := float((_ships[person["ship"]]["reload"] as Dictionary).get(station, 0.0))
 			_reload_ring.set_cooldown(wait, Rules.RELOAD_TIME)
-			_load_label.text = "Kanone bereit!" if wait <= 0.0 else "Kanone lädt … %.1f s" % wait
-			hint = "Maus zielen  ·  {primary} Feuer  ·  {interact}: Kanone loslassen"
+			_load_label.text = tr("Kanone bereit!") if wait <= 0.0 else tr("Kanone lädt … %.1f s") % wait
+			hint = tr("Maus zielen  ·  {primary} Feuer  ·  {interact}: Kanone loslassen")
 		Rules.Kind.MAST:
 			var seen := 0
 			for i in _ships.size():
 				if ship_owner(i) != int(person["home"]) and int(_ships[i]["sunk"]) < 0 and _spotted(i):
 					seen += 1
-			_load_label.text = "Gesichtet: %d %s" % [seen, "Schiff" if seen == 1 else "Schiffe"]
-			hint = "Ausguck: Maus umschauen  ·  {interact}: herunterklettern"
+			_load_label.text = Loc.n("Gesichtet: %d Schiff", "Gesichtet: %d Schiffe", seen) % seen
+			hint = tr("Ausguck: Maus umschauen  ·  {interact}: herunterklettern")
 		_:
-			hint = "{move} laufen  ·  {primary} Schwert"
+			hint = tr("{move} laufen  ·  {primary} Schwert")
 			if strike_target(local_id()) >= 0:
-				hint = "{primary}: zuschlagen!  ·  {move} laufen"
+				hint = tr("{primary}: zuschlagen!  ·  {move} laufen")
 			if shove_target(local_id()) >= 0:
-				hint += "  ·  {aim}: schubsen"
+				hint += "  ·  " + tr("{aim}: schubsen")
 			if not _jump.is_empty():
 				hint = "{jump}: %s  ·  " % _jump_action() + hint
 			elif int(person["ship"]) >= 0 and _hooked_to(int(person["ship"])):
-				hint = "Enterhaken! An die Reling zum anderen Schiff, dann {jump}  ·  " + hint
+				hint = tr("Enterhaken! An die Reling zum anderen Schiff, dann {jump}") + "  ·  " + hint
 			if _near_station >= 0:
 				hint = "{interact}: %s  ·  " % _station_action(_near_station) + hint
 	if _state != State.FIGHT:
@@ -2823,8 +2827,8 @@ func _update_scores() -> void:
 		if not out:
 			for id in alive_in(i):
 				marks.append(crew["color"])
-		rows.append({ "id": i, "name": crew["name"], "color": crew["color"], "own": i == _own_crew(), "out": out, "marks": marks,
-				"value": "raus" if out else "%d %%" % ceili(_hull_share(i) * 100.0) if ships > 0 else "an Land" })
+		rows.append({ "id": i, "name": _crew_name(i), "color": crew["color"], "own": i == _own_crew(), "out": out, "marks": marks,
+				"value": tr("raus") if out else "%d %%" % ceili(_hull_share(i) * 100.0) if ships > 0 else tr("an Land") })
 	_board.set_rows(rows)
 
 
