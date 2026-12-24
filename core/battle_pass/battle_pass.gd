@@ -195,11 +195,15 @@ static func tier_of(cosmetic_id: String) -> int:
 ## Belohnung als kurzer Text, z. B. „Rote Wollmütze“ oder „75 Mongo-Münzen“.
 static func reward_text(tier: int) -> String:
 	var cosmetic := reward_cosmetic(tier)
-	var coins := "%d Mongo-Münzen" % reward_coins(tier)
+	var coins := coins_text(reward_coins(tier))
 	if cosmetic == null:
 		return coins
-	var title := ("Emote " + cosmetic.title) if cosmetic.is_emote() else cosmetic.title
-	return title if reward_coins(tier) == 0 else "%s und %s" % [title, coins]
+	var title := Loc.t("Emote %s") % Loc.t(cosmetic.title) if cosmetic.is_emote() else Loc.t(cosmetic.title)
+	return title if reward_coins(tier) == 0 else Loc.t("%s und %s") % [title, coins]
+
+
+static func coins_text(coins: int) -> String:
+	return Loc.n("%d Mongo-Münzen", "%d Mongo-Münzen", coins) % coins
 
 
 ## Stufen aus der Liste „fresh“ des Servers.

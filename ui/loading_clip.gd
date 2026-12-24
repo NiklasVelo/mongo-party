@@ -141,7 +141,7 @@ static func tip_bbcode(info: MinigameInfo, mutation: MutationInfo) -> String:
 		lines.append(markup(tip_source(info.id, info.description)))
 	if mutation:
 		var line := tip_source(info.id + "/" + mutation.id, mutation.description)
-		lines.append("[color=#%s]Mutation „%s“:[/color] %s" % [MUTATION_COLOR.to_html(false), mutation.title, markup(line)])
+		lines.append("[color=#%s]%s[/color] %s" % [MUTATION_COLOR.to_html(false), Loc.t("Mutation „%s“:") % Loc.t(mutation.title), markup(line)])
 	return "\n".join(lines)
 
 
@@ -149,7 +149,7 @@ static func tip_bbcode(info: MinigameInfo, mutation: MutationInfo) -> String:
 static func tip_source(key: String, fallback: String) -> String:
 	var tips := load_tips()
 	var group: Dictionary = tips.get("mutationen" if key.contains("/") else "modi", {})
-	return str(group.get(key, fallback))
+	return Loc.t(str(group.get(key, fallback)))
 
 
 static func load_tips() -> Dictionary:

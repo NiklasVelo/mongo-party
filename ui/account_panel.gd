@@ -16,7 +16,7 @@ enum Page { LOGIN, REGISTER, RECOVERY_CODE, NEW_PASSWORD, RECOVER, CHOOSE_USERNA
 
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 const ERROR_COLOR := Color(1.0, 0.5, 0.5)
-const WINDOW_TITLE := "Mongo Party – Anmelden"
+const WINDOW_TITLE := "Mongo Party – Anmelden" # noloc: danach suchen Passwortmanager, in jeder Sprache gleich
 const CODE_COLOR := Color(0.55, 1.0, 0.7)
 const HINT_ALPHA := 0.55
 const CODE_FILE := "mongo-party-wiederherstellungscode.txt"
@@ -107,7 +107,7 @@ func _add_tabs(active: Page) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	_box.add_child(row)
-	for entry: Array in [[Page.LOGIN, "Anmelden"], [Page.REGISTER, "Neues Konto"]]:
+	for entry: Array in [[Page.LOGIN, "Anmelden"], [Page.REGISTER, "Neues Konto"]]: # loc
 		var tab := Button.new()
 		tab.text = entry[1]
 		tab.toggle_mode = true
@@ -148,8 +148,8 @@ func _build_login() -> void:
 	_box.add_child(forgot)
 	_box.add_child(_hint("Noch mit Kontonummer unterwegs? Gib sie statt des Benutzernamens ein, "
 		+ "danach wählst du einmal einen Benutzernamen."))
-	_box.add_child(_hint("Passwortmanager: Benutzername und Passwort speichern. "
-		+ "Auto-Type und Einfügen (Strg+V) funktionieren, Fenstertitel „%s“." % WINDOW_TITLE))
+	_box.add_child(_hint(tr("Passwortmanager: Benutzername und Passwort speichern. "
+		+ "Auto-Type und Einfügen (Strg+V) funktionieren, Fenstertitel „%s“.") % WINDOW_TITLE))
 	user.grab_focus.call_deferred()
 
 
@@ -186,12 +186,12 @@ func _build_register() -> void:
 
 ## Einmal nach dem Registrieren bzw. Wiederherstellen: der Code. Speichern ist freiwillig.
 func _build_recovery_code() -> void:
-	var done := _label("Dein Konto ist fertig, %s!" % Account.display_name if _after_code.is_null()
+	var done := _label(tr("Dein Konto ist fertig, %s!") % Account.display_name if _after_code.is_null()
 		else "Neues Passwort gespeichert. Du bist angemeldet.")
 	done.add_theme_font_size_override("font_size", 20)
 	_box.add_child(done)
 	if Account.username != "":
-		_box.add_child(_label("Benutzername: %s" % Account.username))
+		_box.add_child(_label(tr("Benutzername: %s") % Account.username))
 	_box.add_child(_label("Dein Wiederherstellungscode:"))
 	_add_code_box(Account.last_recovery_code)
 	var warn := _label("Mit Benutzername und diesem Code setzt du ein neues Passwort, falls du es vergisst "
@@ -466,6 +466,7 @@ func _add_code_box(code: String, parent: Control = null) -> void:
 	var shown := Label.new()
 	shown.name = "CodeLabel"
 	shown.text = code
+	Loc.raw(shown)
 	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shown.add_theme_font_override("font", TitleFont)
 	shown.add_theme_font_size_override("font_size", 30)
@@ -491,11 +492,11 @@ func _add_code_box(code: String, parent: Control = null) -> void:
 ## Speichern-Dialog für den Code (auch von den Einstellungen benutzt). done wird nach dem Schreiben gerufen.
 static func save_code_dialog(owner: Node, code: String, done := Callable()) -> void:
 	var dialog := FileDialog.new()
-	dialog.title = "Wiederherstellungscode speichern"
+	dialog.title = Loc.t("Wiederherstellungscode speichern")
 	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.use_native_dialog = true
-	dialog.filters = PackedStringArray(["*.txt ; Textdatei"])
+	dialog.filters = PackedStringArray(["*.txt ; " + Loc.t("Textdatei")])
 	dialog.current_file = CODE_FILE
 	dialog.file_selected.connect(func(path: String) -> void:
 		var file := FileAccess.open(path, FileAccess.WRITE)
@@ -511,13 +512,13 @@ static func save_code_dialog(owner: Node, code: String, done := Callable()) -> v
 
 
 static func code_file_text(code: String) -> String:
-	var lines := PackedStringArray(["Mongo Party – Wiederherstellungscode", ""])
+	var lines := PackedStringArray([Loc.t("Mongo Party – Wiederherstellungscode"), ""])
 	if Account.username != "":
-		lines.append("Benutzername: " + Account.username)
-	lines.append("Code: " + code)
+		lines.append(Loc.t("Benutzername: %s") % Account.username)
+	lines.append(Loc.t("Code: %s") % code)
 	lines.append("")
-	lines.append("Passwort vergessen? Im Anmeldefenster auf „Passwort vergessen?“ klicken und")
-	lines.append("Benutzername + Code eingeben. Den Code niemandem geben.")
+	lines.append(Loc.t("Passwort vergessen? Im Anmeldefenster auf „Passwort vergessen?“ klicken und\n"
+			+ "Benutzername + Code eingeben. Den Code niemandem geben."))
 	return "\n".join(lines) + "\n"
 
 

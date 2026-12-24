@@ -64,12 +64,12 @@ func _ready() -> void:
 	var subtitle := ""
 	var tint := PartyTheme.GOLD
 	if _standings:
-		subtitle = "nach Runde %d von %d" % [GameManager.round_index, GameManager.rounds_total]
+		subtitle = tr("nach Runde %d von %d") % [GameManager.round_index, GameManager.rounds_total]
 		tint = Color(0.45, 0.85, 1.0)
 	else:
-		subtitle = info.title if info else ""
+		subtitle = tr(info.title) if info else ""
 		if GameManager.is_finale():
-			subtitle += "  ·  doppelte Punkte!"
+			subtitle += tr("  ·  doppelte Punkte!")
 			tint = Color(1.0, 0.5, 0.25)
 	_glass.set_shader_parameter(&"color_a", tint)
 	_title = PartyTheme.title("ZWISCHENSTAND" if _standings else "ERGEBNIS", 58, tint.lightened(0.2))
@@ -144,7 +144,7 @@ func _build_standings() -> void:
 	for i in entries.size():
 		var s: Dictionary = entries[i]
 		var row := RankRow.new()
-		row.setup(String(s["name"]) + ("" if s["connected"] else " (getrennt)"), PlayerColors.get_color(s["color"]), row_size,
+		row.setup(String(s["name"]) + ("" if s["connected"] else tr(" (getrennt)")), PlayerColors.get_color(s["color"]), row_size,
 				_faces, s["connected"])
 		add_child(row)
 		_rows.append(row)
@@ -164,7 +164,7 @@ func _build_standings() -> void:
 		if _still:
 			_rows[i].target_position = _slot(i)
 			_rows[i].place = _final_place[i]
-			_rows[i].value_label.text = "%d Pkt." % _to[i]
+			_rows[i].value_label.text = tr("%d Pkt.") % _to[i]
 			_rows[i].share = _to[i] / _best
 		else:
 			_rows[i].target_position = _slot(_old_order[i])
@@ -240,7 +240,7 @@ func _animate_standings() -> void:
 		var row := _rows[i]
 		row.target_position = _slot(_final_order[i])
 		row.place = _final_place[i]
-		row.value_label.text = "%d Pkt." % _to[i]
+		row.value_label.text = tr("%d Pkt.") % _to[i]
 		var moved := _old_order[i] - _final_order[i]
 		if moved != 0:
 			changed = true
@@ -288,7 +288,7 @@ func _build_side(info: MinigameInfo) -> Control:
 					16, PartyTheme.SOFT)
 			if broken:
 				var old: Dictionary = record["old"]
-				_line(box, "Der allererste Rekord hier" if old.is_empty() else "Vorher: %s von %s" % [
+				_line(box, "Der allererste Rekord hier" if old.is_empty() else tr("Vorher: %s von %s") % [
 						Highscores.format_value(old["value"], fastest, info.record_unit), old["name"]], 14, Color(0.75, 0.72, 0.86))
 	if not board.is_empty():
 		if box.get_child_count() > 0:

@@ -22,7 +22,7 @@ extends RefCounted
 const StateBuffer := preload("res://core/state_buffer.gd")
 
 enum Mode { OFF, INTERPOLATION, EXTRAPOLATION, HYBRID }
-const MODE_NAMES := ["Aus (wie bisher)", "Interpolation", "Extrapolation", "Hybrid"]
+const MODE_NAMES := ["Aus (wie bisher)", "Interpolation", "Extrapolation", "Hybrid"] # loc
 const MODE_KEYS := ["aus", "interpolation", "extrapolation", "hybrid"]
 ## Minispiele mit Vorhersage und ihr Standard (mit Niklas und Josh getestet, Ticket 2099).
 ## Alle anderen Minispiele spielen fremde Spieler wie bisher ab.

@@ -386,18 +386,18 @@ func _refresh() -> void:
 	for slot: String in _tabs:
 		if slot == EMOTE_TAB:
 			var emotes := EmoteRegistry.all()
-			_tabs[slot].text = "Emotes  %d/%d" % [emotes.filter(CosmeticProgress.is_unlocked).size(), emotes.size()]
+			_tabs[slot].text = tr("Emotes  %d/%d") % [emotes.filter(CosmeticProgress.is_unlocked).size(), emotes.size()]
 			continue
 		var pieces := CosmeticRegistry.all().filter(func(c: Cosmetic) -> bool: return c.slot == slot)
 		var unlocked := pieces.filter(CosmeticProgress.is_unlocked)
-		_tabs[slot].text = "%s  %d/%d" % [Cosmetic.SLOT_NAMES[slot], unlocked.size(), pieces.size()]
+		_tabs[slot].text = "%s  %d/%d" % [tr(Cosmetic.SLOT_NAMES[slot], "Fach"), unlocked.size(), pieces.size()]
 		if slot == _slot:
 			owned.assign(unlocked)
 			locked.assign(pieces.filter(func(c: Cosmetic) -> bool: return not unlocked.has(c)))
 	# Seltenstes oben, in jeder Stufe nach Name (Unlockable.rarer_first)
 	owned.sort_custom(Unlockable.rarer_first)
 	locked.sort_custom(Unlockable.rarer_first)
-	_count_label.text = "%d von %d freigeschaltet" % [CosmeticProgress.unlocked_count(), CosmeticRegistry.all().size()]
+	_count_label.text = tr("%d von %d freigeschaltet") % [CosmeticProgress.unlocked_count(), CosmeticRegistry.all().size()]
 	_count_bar.max_value = CosmeticRegistry.all().size()
 	_count_bar.value = CosmeticProgress.unlocked_count()
 	_thumbs.clear_queue()
@@ -419,7 +419,7 @@ func _refresh() -> void:
 	_try_label.visible = _try_on != null
 	if _try_on:
 		shown[_try_on.slot] = _try_on.id
-		_hint_label.text = "Anprobe, noch gesperrt: %s. %s" % [_unlock_text(_try_on), _try_on.description]
+		_hint_label.text = tr("Anprobe, noch gesperrt: %s. %s") % [_unlock_text(_try_on), tr(_try_on.description)]
 	elif current != "":
 		_hint_label.text = CosmeticRegistry.get_cosmetic(current).description
 	else:
@@ -473,11 +473,11 @@ func _show_cards(have: Array[Button], missing: Array[Button]) -> void:
 		child.queue_free()
 	_layout = layout
 	_cards = fresh
-	var owned_grid := _add_section("Das hast du (%d)" % (have.size() - 1), GREEN)
+	var owned_grid := _add_section(tr("Das hast du (%d)") % (have.size() - 1), GREEN)
 	for card in have:
 		owned_grid.add_child(card)
 	if not missing.is_empty():
-		var locked_grid := _add_section("Noch gesperrt (%d)" % missing.size(), GRAY)
+		var locked_grid := _add_section(tr("Noch gesperrt (%d)") % missing.size(), GRAY)
 		for card in missing:
 			locked_grid.add_child(card)
 	# Erst den Fokus setzen, dann verbinden: Die neuen Karten haben noch keinen Platz (alle bei
@@ -572,9 +572,9 @@ func _make_card(cosmetic: Unlockable, worn: bool, unlocked: bool) -> Button:
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lines.add_child(title)
 	if unlocked:
-		var state_text := "Angezogen" if worn else ("Ganz ohne" if cosmetic == null and not standard else "Freigeschaltet")
+		var state_text := "Angezogen" if worn else ("Ganz ohne" if cosmetic == null and not standard else "Freigeschaltet") # loc
 		if cosmetic and cosmetic.is_emote():
-			state_text = "Auf dem Rad: Platz %d" % (place + 1) if place >= 0 else "Nicht auf dem Rad"
+			state_text = tr("Auf dem Rad: Platz %d") % (place + 1) if place >= 0 else "Nicht auf dem Rad" # loc
 		lines.add_child(_label(state_text, 13, GREEN if worn or place >= 0 else Color(0.78, 0.76, 0.95)))
 	else:
 		var condition := _label(_unlock_text(cosmetic), 13, AMBER if trying else Color(0.78, 0.78, 0.8))
@@ -620,7 +620,7 @@ func _make_card(cosmetic: Unlockable, worn: bool, unlocked: bool) -> Button:
 
 ## Bedingung; liegt das Stück schon im Battle Pass bereit, der Hinweis darauf.
 func _unlock_text(cosmetic: Unlockable) -> String:
-	return "Im Battle Pass abholen" if CosmeticProgress.is_unclaimed(cosmetic) else cosmetic.unlock_text()
+	return tr("Im Battle Pass abholen") if CosmeticProgress.is_unclaimed(cosmetic) else cosmetic.unlock_text()
 
 
 func _card_style(back: Color, border: Color, width: int) -> StyleBoxFlat:
@@ -700,7 +700,7 @@ func _build_wheel_editor(parent: Control, width: float) -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.clip_text = true
 	head.add_child(title)
-	for action: Array in [["Platz leeren", _clear_wheel_slot], ["Wie am Anfang", _reset_wheel]]:
+	for action: Array in [["Platz leeren", _clear_wheel_slot], ["Wie am Anfang", _reset_wheel]]: # loc
 		var button := Button.new()
 		button.text = action[0]
 		button.focus_mode = Control.FOCUS_NONE
@@ -728,8 +728,8 @@ func _refresh_emotes(equipped: Dictionary) -> void:
 	for i in _wheel_buttons.size():
 		var emote := EmoteRegistry.get_emote(wheel[i])
 		var button := _wheel_buttons[i]
-		button.text = "%s\n%s" % [str(i + 1) if i < WHEEL_PER_ROW else "S2", emote.title if emote else "–"]
-		button.tooltip_text = "Platz %d: %s" % [i + 1, emote.title if emote else "leer"]
+		button.text = "%s\n%s" % [str(i + 1) if i < WHEEL_PER_ROW else tr("S2"), tr(emote.title) if emote else "–"]
+		button.tooltip_text = tr("Platz %d: %s") % [i + 1, tr(emote.title) if emote else tr("leer")]
 		var back := Color(0.25, 0.22, 0.43) if emote else Color(0.1, 0.1, 0.13)
 		var border := AMBER if i == _wheel_slot else (Color(0.52, 0.46, 0.88) if emote else Color(0.3, 0.3, 0.34))
 		for state in ["normal", "hover", "pressed"]:
@@ -752,15 +752,15 @@ func _refresh_emotes(equipped: Dictionary) -> void:
 	var preview := _shown_emote != null and _shown_emote != worn and not CosmeticProgress.is_unlocked(_shown_emote)
 	_try_label.visible = preview
 	if preview:
-		_hint_label.text = "Vorschau, noch gesperrt: %s. %s" % [_shown_emote.unlock_text(), _shown_emote.description]
+		_hint_label.text = tr("Vorschau, noch gesperrt: %s. %s") % [_shown_emote.unlock_text(), tr(_shown_emote.description)]
 	elif _shown_emote:
-		_hint_label.text = "%s: %s" % [_shown_emote.title, _shown_emote.description]
+		_hint_label.text = "%s: %s" % [tr(_shown_emote.title), tr(_shown_emote.description)]
 	else:
 		_hint_label.text = "Wähle oben einen Platz und klick dann auf ein Emote, um es dorthin zu legen. " \
 				+ "Gesperrte Emotes kannst du dir vorführen lassen."
 	_character.set_cosmetics(equipped)
 	if worn and _wheel_slot == 0 and (_shown_emote == null or _shown_emote == worn):
-		_hint_label.text = "%s gehört zu deiner Kosmetik und liegt auf Platz 1, solange du sie trägst. Danach ist dein eigenes Emote wieder da." % worn.title
+		_hint_label.text = tr("%s gehört zu deiner Kosmetik und liegt auf Platz 1, solange du sie trägst. Danach ist dein eigenes Emote wieder da.") % tr(worn.title)
 	_character.visible = true
 	_kart.visible = false
 	_plane.visible = false

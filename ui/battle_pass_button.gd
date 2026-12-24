@@ -21,7 +21,7 @@ func _ready() -> void:
 
 func _refresh() -> void:
 	var waiting := CosmeticProgress.unclaimed_tiers().size()
-	text = "Battle Pass" if waiting == 0 else "Battle Pass (%d abholen!)" % waiting
+	text = "Battle Pass" if waiting == 0 else tr("Battle Pass (%d abholen!)") % waiting
 	if waiting > 0:
 		add_theme_color_override("font_color", Color(1.0, 0.82, 0.2))
 	else:

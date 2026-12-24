@@ -6,7 +6,7 @@ extends CenterContainer
 
 signal closed
 
-const WAIT_TEXT := "… Taste drücken …"
+const WAIT_TEXT := "… Taste drücken …" # loc
 const CLASH_COLOR := Color(1.0, 0.55, 0.45)
 const NORMAL_COLOR := Color(1, 1, 1)
 const HINT_COLOR := Color(0.8, 0.9, 1.0)
@@ -126,7 +126,7 @@ func _refresh() -> void:
 		var label: Label = row["label"]
 		label.add_theme_color_override("font_color", CLASH_COLOR if empty or not clashes.is_empty() else NORMAL_COLOR)
 		label.tooltip_text = "Nicht belegt" if empty else \
-				("Gleiche Taste wie: " + ", ".join(clashes) if not clashes.is_empty() else "")
+				(tr("Gleiche Taste wie: %s") % ", ".join(clashes.map(tr)) if not clashes.is_empty() else "")
 		for slot in Keybinds.SLOTS:
 			var button: Button = row["buttons"][slot]
 			var waiting: bool = _waiting.get("action") == action and _waiting.get("slot") == slot
@@ -137,7 +137,7 @@ func _refresh() -> void:
 
 func _start_waiting(action: StringName, slot: int) -> void:
 	_waiting = { "action": action, "slot": slot }
-	_show_status("Neue Taste für „%s“ drücken …" % _action_name(action))
+	_show_status(tr("Neue Taste für „%s“ drücken …") % _action_name(action))
 	_refresh()
 
 
@@ -164,11 +164,11 @@ func _input(event: InputEvent) -> void:
 	elif key and key.physical_keycode in [KEY_DELETE, KEY_BACKSPACE]:
 		_stop_waiting()
 		Keybinds.assign(action, slot, null)
-		_show_status("Belegung für „%s“ gelöscht." % _action_name(action))
+		_show_status(tr("Belegung für „%s“ gelöscht.") % _action_name(action))
 	else:
 		var refusal := Keybinds.refusal(event)
 		if refusal != "":
-			_show_status(refusal + " Andere Taste drücken oder Esc.", true)
+			_show_status(refusal + " " + tr("Andere Taste drücken oder Esc."), true)
 			return
 		_stop_waiting()
 		var changed := Keybinds.assign(action, slot, event)
@@ -176,7 +176,7 @@ func _input(event: InputEvent) -> void:
 		if changed.is_empty():
 			_show_status("„%s“: %s" % [_action_name(action), name])
 		else:
-			_show_status("%s war schon „%s“ – getauscht." % [name, "“, „".join(changed)], true)
+			_show_status(tr("%s war schon „%s“ – getauscht.") % [name, tr("“, „").join(changed.map(tr))], true)
 	_refresh()
 
 
@@ -188,7 +188,7 @@ func _show_status(text: String, warn := false) -> void:
 func _action_name(action: StringName) -> String:
 	for entry: Dictionary in Keybinds.ACTIONS:
 		if entry["id"] == action:
-			return entry["name"]
+			return tr(entry["name"])
 	return str(action)
 
 

@@ -4,6 +4,7 @@ Mongo Party ist auf Deutsch geschrieben. Jede weitere Sprache ist ein Ordner mit
 `locale/`; das Spiel findet ihn beim Start selbst, am Code ändert sich dafür nichts.
 
 - [Neue Sprache hinzufügen](#neue-sprache-hinzufügen)
+- [Festgelegte Begriffe (Englisch)](#festgelegte-begriffe-englisch)
 - [Neue Texte im Spiel](#neue-texte-im-spiel) (Regel für alle, die am Spiel arbeiten)
 - [Servernachrichten](#servernachrichten)
 - [Aufbau der Dateien](#aufbau-der-dateien)
@@ -32,6 +33,28 @@ Kommen später deutsche Texte dazu oder ändern sie sich, Schritt 2 bis 4 wieder
 Werkzeug nie an. Ein geänderter deutscher Text ist ein neuer Schlüssel: Der alte Eintrag wird als „verwaist“ gemeldet,
 seine Übersetzung von Hand zum neuen verschieben und den alten löschen.
 
+## Festgelegte Begriffe (Englisch)
+
+Locker und kurz, amerikanische Schreibweise (color), du-Ton, keine Übersetzung Wort für Wort. Namen von Modi, Figuren und
+Eigennamen (Mongo Party, Battle Pass, Tung Tung Tung Sahur) bleiben, wie sie sind. Dieselben Begriffe überall:
+
+| Deutsch | Englisch | | Deutsch | Englisch |
+|---|---|---|---|---|
+| Spielleiter | leader (nie „host“, das ist der Server) | | Spind | locker |
+| Partie / Runde | match / round | | Kosmetik, Stück | cosmetics, item |
+| Modus / Minispiel | mode / minigame | | anziehen / Anprobe | wear / trying on |
+| Punkte, Pkt. | points, pts | | Emote-Rad, Platz | emote wheel, slot |
+| Platz (Rang) | place | | freigeschaltet / gesperrt | unlocked / locked |
+| Finale, doppelte Punkte | finale, double points | | Stufe (Battle Pass) | tier |
+| Siegerehrung / Zwischenstand | award ceremony / standings | | Erfahrung (EP) | XP |
+| zuschauen | spectate | | Mongo-Münzen | Mongo Coins |
+| Los, Auslosung | raffle ticket, draw | | abholen | claim |
+| Rekord | record | | gewöhnlich, selten, episch, legendär | common, rare, epic, legendary |
+| Serversprache | server language | | Wiederherstellungscode | recovery code |
+| anmelden / abmelden | log in / log out | | Benutzername / Anzeigename | username / display name |
+
+Anführungszeichen “…”, Auslassung mit Leerzeichen davor wie im Deutschen („Saving …“).
+
 ## Neue Texte im Spiel
 
 Geschrieben wird weiter Deutsch, direkt im Code. Der deutsche Text ist der Schlüssel.
@@ -43,14 +66,18 @@ Geschrieben wird weiter Deutsch, direkt im Code. Der deutsche Text ist der Schl�
 | in statischen Funktionen und bei `draw_string` | `Loc.t("…")` statt `tr("…")` |
 | Mehrzahl | `Loc.n("%d Punkt", "%d Punkte", n) % n`; beide Formen mit denselben Platzhaltern |
 | gleiches Wort, andere Bedeutung | Kontext dazu: `Loc.t("Bank", "Möbel")`. Auch nötig, wenn es denselben Text einzeln und als Mehrzahl gibt |
-| Tabelle (`const NAMEN := […]`) | Kommentar `# loc` in die Anweisung, damit das Werkzeug sie findet; übersetzt wird beim Anzeigen |
+| Tabelle (`const NAMEN := […]`) | Kommentar `# loc` in die Anweisung, damit das Werkzeug sie findet; übersetzt wird beim Anzeigen. Mit Kontext: `# loc: Fach` |
+| Tasten in Hinweisen | erst übersetzen, dann füllen: `Keybinds.fill(tr("{jump}: springen"))`. Die Tastennamen übersetzt `Keybinds` selbst |
 | **Spielernamen, Chat, alles Getippte** | **nie übersetzen: `Loc.raw(label)`** (in Szenen `auto_translate_mode = 2`), sonst wird aus dem Spieler „Fertig“ ein „Done“. Ein Name mitten in einem Satz ist ein Argument (`tr("%s ist raus") % name`) und bleibt von selbst, wie er ist |
 | Satz, den der Server verschickt | nie fertig: `Loc.msg("%s ist raus", [name])` schicken, `Loc.render(nachricht)` anzeigen, siehe [Servernachrichten](#servernachrichten) |
 
 - **Umschalten:** Anzeigen mit zusammengesetzten Texten, die lange stehen bleiben, bauen sie bei
   `NOTIFICATION_TRANSLATION_CHANGED` neu (in `_notification`). Was sich ohnehin laufend auffrischt, braucht nichts.
+  Vorlagen: `ui/hub_bar.gd` (baut die offene Seite neu), `ui/round_overlay.gd`, `lobby/lobby_screen.gd`.
 - **Nie mit angezeigtem Text rechnen:** Vergleiche, Schlüssel und Rekorde benutzen Kennungen oder den deutschen Text,
   nie das Ergebnis von `tr()`. Log-Ausgaben bleiben deutsch und werden nicht übersetzt.
+- **Gleiche Wörter prüfen:** Ein Label übersetzt auch Titel von Minispielen. „Flieger“ ist ein Modus (bleibt) und ein Fach im Spind
+  (Planes), deshalb hat das Fach einen Kontext.
 - `# noloc` nimmt eine Anweisung vom Sammeln aus (z. B. eine interne Kennung, die wie Text aussieht).
 - Übersetzungen muss man beim Einbauen neuer Texte **nicht** mitliefern: Fehlendes ist kein roter Test, nur eine Meldung.
 

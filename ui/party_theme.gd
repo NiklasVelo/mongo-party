@@ -20,6 +20,9 @@ const QUIET := &"ruhig"
 
 
 static func install() -> void:
+	# Der Titelschrift fehlen ẞ und die rumänischen Ș ș Ț ț: dafür springt Godots eingebaute Schrift ein
+	var title_font: Font = TitleFont
+	title_font.fallbacks = [ThemeDB.fallback_font] as Array[Font]
 	var theme := ThemeDB.get_default_theme()
 	var panel := box(NIGHT, Color(VIOLET, 0.35), 2, 16)
 	panel.shadow_color = Color(0, 0, 0, 0.4)

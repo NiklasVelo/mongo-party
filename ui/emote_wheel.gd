@@ -56,7 +56,7 @@ func _ready() -> void:
 	empty.set_border_width_all(2)
 	_styles.append(empty)
 	_hint = Label.new()
-	_hint.text = Keybinds.fill("{emote_menu} halten: Emotes")
+	_hint.text = Keybinds.fill(tr("{emote_menu} halten: Emotes"))
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint.add_theme_constant_override("outline_size", 6)
 	_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
@@ -251,7 +251,7 @@ func _build() -> void:
 	_middle = Label.new()
 	var lines := ["Emotes"]
 	if _page_count() > 1:
-		lines.append("Mausrad: Seite %d/%d" % [_page + 1, _page_count()])
+		lines.append(tr("Mausrad: Seite %d/%d") % [_page + 1, _page_count()])
 	_middle.text = "\n".join(lines)
 	_middle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_middle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -267,9 +267,9 @@ func _build() -> void:
 ## emote null: leerer Platz (im Spind belegen).
 func _make_button(emote: Emote, index: int) -> Button:
 	var button := Button.new()
-	button.text = ("%d\n%s" % [index + 1, emote.title]) if emote else "%d\n–" % [index + 1]
+	button.text = ("%d\n%s" % [index + 1, tr(emote.title)]) if emote else "%d\n–" % [index + 1]
 	if emote and NetworkManager.get_endless_emote(NetworkManager.local_id()) == emote.id:
-		button.text = "%d\nAufhören" % (index + 1) # läuft endlos: noch einmal wählen beendet es
+		button.text = "%d\n%s" % [index + 1, tr("Aufhören")] # läuft endlos: noch einmal wählen beendet es
 	button.size = Vector2.ONE * BUTTON_SIZE
 	button.clip_text = true
 	button.autowrap_mode = TextServer.AUTOWRAP_OFF

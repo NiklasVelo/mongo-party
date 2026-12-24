@@ -136,7 +136,7 @@ func _refresh() -> void:
 	elif _own < 0:
 		_hint.text = "Klick deine Karte an! Jede Stimme ist ein Los. Umentscheiden geht, bis alle gewählt haben."
 	else:
-		_hint.text = "Noch %d %s …" % [missing, "Stimme fehlt" if missing == 1 else "Stimmen fehlen"]
+		_hint.text = Loc.n("Noch %d Stimme fehlt …", "Noch %d Stimmen fehlen …", missing) % missing
 
 
 func _begin_reveal() -> void:
@@ -298,13 +298,13 @@ func _verdict(winner: int) -> String:
 	var counts := VoteDraw.counts(GameManager.vote)
 	var total: int = GameManager.vote["votes"].size()
 	if total == 0:
-		return "Niemand hat gewählt, das Los hat entschieden."
+		return tr("Niemand hat gewählt, das Los hat entschieden.")
 	if counts[winner] == total:
-		return "Einstimmig!" if total > 1 else ""
+		return tr("Einstimmig!") if total > 1 else ""
 	var percent := roundi(100.0 * counts[winner] / total)
 	if counts[winner] < counts.max():
-		return "Außenseitersieg mit nur %d %% Chance!" % percent
-	return "Gewonnen mit %d %% Chance" % percent
+		return tr("Außenseitersieg mit nur %d %% Chance!") % percent
+	return tr("Gewonnen mit %d %% Chance") % percent
 
 
 func _burst(at: Vector2, tint: Color) -> void:

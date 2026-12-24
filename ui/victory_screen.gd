@@ -45,9 +45,9 @@ func _process(_delta: float) -> void:
 	var leader := NetworkManager.is_local_leader()
 	_lobby_button.visible = leader
 	_lobby_button.disabled = left > 0.0
-	_lobby_button.text = "Neue Lobby öffnen" if left <= 0.0 else "Neue Lobby öffnen (%d)" % ceili(left)
+	_lobby_button.text = "Neue Lobby öffnen" if left <= 0.0 else tr("Neue Lobby öffnen (%d)") % ceili(left)
 	_wait_label.visible = not leader
-	_wait_label.text = "Warte auf %s, der eine neue Lobby öffnet …" % \
+	_wait_label.text = tr("Warte auf %s, der eine neue Lobby öffnet …") % \
 			NetworkManager.get_player_name(NetworkManager.get_leader_id())
 
 
@@ -268,13 +268,14 @@ func _build_header(winners: Array, best: int) -> void:
 	box.add_child(crown_line)
 	var names: Array = winners.map(func(w: Dictionary) -> String: return w["name"])
 	var name_label := _label(" & ".join(names), 84, GOLD)
+	Loc.raw(name_label)
 	if winners.size() == 1:
 		name_label.add_theme_color_override("font_color", PlayerColors.get_color(winners[0]["color"]).lightened(0.2))
 	name_label.add_theme_font_override("font", TitleFont)
 	name_label.add_theme_constant_override("outline_size", 22)
 	name_label.add_theme_color_override("font_outline_color", Color(0.12, 0.05, 0.2))
 	box.add_child(name_label)
-	box.add_child(_label("%d Punkte" % best, 24, Color(1, 1, 1, 0.9)))
+	box.add_child(_label(Loc.n("%d Punkte", "%d Punkte", best) % best, 24, Color(1, 1, 1, 0.9)))
 	# Kleiner Auftritt: Name ploppt auf
 	name_label.pivot_offset = name_label.get_combined_minimum_size() / 2.0
 	name_label.scale = Vector2(0.2, 0.2)
@@ -333,11 +334,11 @@ func _make_card(place: int, entry: Dictionary, compact: bool) -> Control:
 	box.add_theme_constant_override("separation", 0)
 	panel.add_child(box)
 	if not compact:
-		box.add_child(_label("%d. Platz" % place, 15, Color(0.8, 0.8, 0.9)))
+		box.add_child(_label(tr("%d. Platz") % place, 15, Color(0.8, 0.8, 0.9)))
 	var player := _label(entry["name"], 17 if compact else 22, PlayerColors.get_color(entry["color"]).lightened(0.3))
 	Loc.raw(player)
 	box.add_child(player)
-	box.add_child(_label("%d Pkt." % entry["total"] if not compact else "%d. · %d Pkt." % [place, entry["total"]],
+	box.add_child(_label(tr("%d Pkt.") % entry["total"] if not compact else tr("%d. · %d Pkt.") % [place, entry["total"]],
 			15 if compact else 18, Color.WHITE))
 	for award: Dictionary in GameManager.awards:
 		if award["name"] == entry["name"]:

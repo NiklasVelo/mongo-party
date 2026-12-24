@@ -366,7 +366,7 @@ func apply_server_state(state: Dictionary, fresh: Array, is_answer: bool) -> voi
 		if _toast == null:
 			_toast = UnlockToast.new()
 			add_child(_toast)
-		_toast.show_unlock(("Emote: " + item.title) if item.is_emote() else item.title, item.unlock_text())
+		_toast.show_unlock(tr("Emote: %s") % tr(item.title) if item.is_emote() else item.title, item.unlock_text())
 	for tier in BattlePass.fresh_tiers(fresh):
 		NetworkManager.log_info("Battle Pass: Stufe %d erreicht" % tier)
 	if not is_answer and known:

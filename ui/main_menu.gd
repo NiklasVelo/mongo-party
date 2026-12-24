@@ -50,7 +50,7 @@ func _ready() -> void:
 	center.offset_left = 40
 	center.offset_right = 40 + 470
 	center.offset_top = HubBar.HEIGHT
-	_bar = HubBar.new("Spielen", "Beenden")
+	_bar = HubBar.new("Spielen", "Beenden") # loc
 	_bar.home_nodes = [center]
 	_bar.settings_pressed.connect(func() -> void: add_child(SettingsPanel.new()))
 	_bar.exit_pressed.connect(func() -> void: get_tree().quit())
@@ -75,7 +75,7 @@ func _ready() -> void:
 		_setup_account()
 	else:
 		_name_edit.grab_focus()
-	get_window().title = "Mongo Party (Experimental)" if GameVersion.is_experimental() else "Mongo Party"
+	get_window().title = "Mongo Party (Experimental)" if GameVersion.is_experimental() else "Mongo Party" # noloc
 	_add_version_label()
 	var title: Label = $Center/Panel/Margin/VBox/Title
 	title.add_theme_font_override("font", preload("res://assets/fonts/title_font.tres"))
@@ -96,6 +96,7 @@ func _setup_account() -> void:
 	name_label.text = "Angemeldet als"
 	_name_edit.visible = false
 	_account_label = Label.new()
+	Loc.raw(_account_label)
 	_account_label.add_theme_font_size_override("font_size", 22)
 	_account_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.7))
 	_name_edit.add_sibling(_account_label)
@@ -130,7 +131,7 @@ func _show_account_panel() -> void:
 	_account_panel = AccountPanel.new()
 	_account_panel.finished.connect(func() -> void:
 		_update_account_label()
-		show_message("Willkommen, %s!" % Account.display_name))
+		show_message(tr("Willkommen, %s!") % Account.display_name))
 	add_child(_account_panel)
 
 
@@ -182,14 +183,24 @@ func reveal() -> void:
 func _add_version_label() -> void:
 	var label := Label.new()
 	_version_label = label
-	label.text = "Version " + GameVersion.current()
 	label.modulate = Color(1, 1, 1, 0.7)
+	_update_version()
 	if GameVersion.is_experimental():
-		label.text = "Experimenteller Build (Entwicklerwerkzeuge an)\n" + label.text
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.2))
 	add_child(label)
 	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+
+
+func _update_version() -> void:
+	_version_label.text = tr("Version %s") % GameVersion.current()
+	if GameVersion.is_experimental():
+		_version_label.text = tr("Experimenteller Build (Entwicklerwerkzeuge an)") + "\n" + _version_label.text
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _version_label:
+		_update_version()
 
 
 func show_message(text: String, is_error: bool = false) -> void:
@@ -208,7 +219,7 @@ func apply_cmdline() -> void:
 		var test_user := "t" + crypto.generate_random_bytes(6).hex_encode()
 		var r: Dictionary = await Account.register(test_user, test_name, crypto.generate_random_bytes(12).hex_encode())
 		if not r.ok:
-			show_message("Testkonto: " + String(r.message), true)
+			show_message("Testkonto: " + String(r.message), true) # noloc
 			return
 	if CmdLine.has_flag("name"):
 		_name_edit.text = CmdLine.get_value("name")
@@ -246,9 +257,9 @@ func _on_join_pressed() -> void:
 		ticket = String(r.data.get("ticket", ""))
 	var err := NetworkManager.join_game(_player_name(), ip, port, ticket)
 	if err != OK:
-		show_message("Verbindung konnte nicht aufgebaut werden: " + error_string(err), true)
+		show_message(tr("Verbindung konnte nicht aufgebaut werden: %s") % error_string(err), true)
 		return
-	show_message("Verbinde mit %s:%d ..." % [ip, port])
+	show_message(tr("Verbinde mit %s:%d ...") % [ip, port])
 	_set_busy(true)
 
 
@@ -259,7 +270,7 @@ func _on_host_pressed() -> void:
 	_save_settings()
 	var err := NetworkManager.host_game(_player_name(), port)
 	if err != OK:
-		show_message("Hosten fehlgeschlagen. Ist Port %d schon belegt? (%s)" % [port, error_string(err)], true)
+		show_message(tr("Hosten fehlgeschlagen. Ist Port %d schon belegt? (%s)") % [port, error_string(err)], true)
 
 
 func _on_cancel_pressed() -> void:

@@ -16,7 +16,7 @@ static var path := "user://tastenbelegung.cfg"
 const SLOTS := 2
 
 ## Aktionen in der Reihenfolge des Fensters: Abschnitt, Aktion, Anzeigename
-const ACTIONS: Array[Dictionary] = [
+const ACTIONS: Array[Dictionary] = [ # loc
 	{ "section": "Bewegung", "id": &"move_forward", "name": "Vorwärts" },
 	{ "section": "Bewegung", "id": &"move_back", "name": "Rückwärts" },
 	{ "section": "Bewegung", "id": &"move_left", "name": "Links" },
@@ -47,7 +47,7 @@ const SPECTATE_ACTIONS: Array[StringName] = [&"spectate_prev", &"spectate_next"]
 const NEVER_TOGETHER: Array[StringName] = [&"whistle", &"melee"]
 
 ## Fest vergebene Tasten, die sich nicht belegen lassen -> Grund
-const RESERVED_KEYS := {
+const RESERVED_KEYS := { # loc
 	KEY_ESCAPE: "Menü",
 	KEY_F11: "Vollbild",
 	KEY_TAB: "Inventar",
@@ -57,8 +57,8 @@ const RESERVED_KEYS := {
 const MOUSE_BUTTONS: Array[MouseButton] = [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE,
 		MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]
 
-## Deutsche Namen für Tasten, die Godot englisch benennt
-const KEY_NAMES := {
+## Namen für Tasten, die Godot englisch benennt
+const KEY_NAMES := { # loc
 	KEY_SPACE: "Leertaste", KEY_SHIFT: "Shift", KEY_CTRL: "Strg", KEY_ALT: "Alt",
 	KEY_META: "Win", KEY_ENTER: "Enter", KEY_KP_ENTER: "Enter (Ziffernblock)",
 	KEY_BACKSPACE: "Rücktaste", KEY_DELETE: "Entf", KEY_INSERT: "Einfg", KEY_HOME: "Pos1",
@@ -66,7 +66,7 @@ const KEY_NAMES := {
 	KEY_UP: "Pfeil hoch", KEY_DOWN: "Pfeil runter", KEY_LEFT: "Pfeil links", KEY_RIGHT: "Pfeil rechts",
 	KEY_ESCAPE: "Esc", KEY_TAB: "Tab", KEY_PAUSE: "Pause", KEY_PRINT: "Druck",
 }
-const MOUSE_NAMES := {
+const MOUSE_NAMES := { # loc
 	MOUSE_BUTTON_LEFT: "Linksklick", MOUSE_BUTTON_RIGHT: "Rechtsklick", MOUSE_BUTTON_MIDDLE: "Mausrad",
 	MOUSE_BUTTON_XBUTTON1: "Maustaste 4", MOUSE_BUTTON_XBUTTON2: "Maustaste 5",
 }
@@ -195,13 +195,13 @@ static func refusal(event: InputEvent) -> String:
 	if event is InputEventKey:
 		var key := _physical(event)
 		if RESERVED_KEYS.has(key):
-			return "%s ist fest vergeben (%s)." % [key_name(key), RESERVED_KEYS[key]]
+			return Loc.t("%s ist fest vergeben (%s).") % [key_name(key), Loc.t(RESERVED_KEYS[key])]
 		if key == KEY_NONE:
-			return "Diese Taste kennt das Spiel nicht."
+			return Loc.t("Diese Taste kennt das Spiel nicht.")
 		return ""
 	if event is InputEventMouseButton:
-		return "" if event.button_index in MOUSE_BUTTONS else "Das Mausrad lässt sich nicht belegen."
-	return "Nur Tasten und Maustasten lassen sich belegen."
+		return "" if event.button_index in MOUSE_BUTTONS else Loc.t("Das Mausrad lässt sich nicht belegen.")
+	return Loc.t("Nur Tasten und Maustasten lassen sich belegen.")
 
 
 ## Nur Taste bzw. Maustaste, ohne Zusatztasten und Zustand.
@@ -234,21 +234,22 @@ static func event_name(event: InputEvent) -> String:
 	if event is InputEventKey:
 		return key_name(_physical(event))
 	if event is InputEventMouseButton:
-		return MOUSE_NAMES.get(event.button_index, "Maustaste %d" % event.button_index)
+		return Loc.t(MOUSE_NAMES[event.button_index]) if MOUSE_NAMES.has(event.button_index) \
+				else Loc.t("Maustaste %d") % event.button_index
 	return ""
 
 
 ## Name einer physischen Taste, so wie sie auf der Tastatur des Spielers beschriftet ist.
 static func key_name(physical: Key) -> String:
 	if KEY_NAMES.has(physical):
-		return KEY_NAMES[physical]
+		return Loc.t(KEY_NAMES[physical])
 	var shown := physical
 	if DisplayServer.get_name() != "headless":
 		var local := DisplayServer.keyboard_get_keycode_from_physical(physical)
 		if local != KEY_NONE:
 			shown = local
 	if KEY_NAMES.has(shown):
-		return KEY_NAMES[shown]
+		return Loc.t(KEY_NAMES[shown])
 	var text := OS.get_keycode_string(shown)
 	return text.to_upper() if text.length() == 1 else text
 
@@ -259,7 +260,7 @@ static func label(action: StringName) -> String:
 	for event: InputEvent in get_events(action):
 		if event != null:
 			names.append(event_name(event))
-	return "/".join(names) if not names.is_empty() else "(nicht belegt)"
+	return "/".join(names) if not names.is_empty() else Loc.t("(nicht belegt)")
 
 
 ## Laufen in einem Wort: „WASD“ (bei Einzelbuchstaben), sonst „W/A/S/D“.
@@ -278,7 +279,7 @@ static func first_label(action: StringName) -> String:
 	for event: InputEvent in get_events(action):
 		if event != null:
 			return event_name(event)
-	return "(nicht belegt)"
+	return Loc.t("(nicht belegt)")
 
 
 ## Ersetzt {aktion} durch deren Belegung, {move} durch „WASD“ und {aktion.1} durch nur die

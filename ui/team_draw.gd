@@ -57,7 +57,7 @@ func _ready() -> void:
 	center.add_child(box)
 
 	var info := GameManager.get_current_info()
-	var title := _make_label("Nächstes Spiel: " + (info.title if info else ""), 30, Color(0.85, 0.88, 1.0))
+	var title := _make_label(tr("Nächstes Spiel: %s") % (tr(info.title) if info else ""), 30, Color(0.85, 0.88, 1.0))
 	box.add_child(title)
 	_slot = PartyTheme.title("", 140, Color.WHITE)
 	box.add_child(_slot)
@@ -201,7 +201,7 @@ func _make_card(id: int, team_index: int) -> Control:
 	_faces.fill(face, id)
 	var player_name := NetworkManager.get_player_name(id)
 	if id == NetworkManager.local_id():
-		player_name += "  (du)"
+		player_name += tr("  (du)")
 	var label := _make_label(player_name, 22, Color.WHITE)
 	Loc.raw(label)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

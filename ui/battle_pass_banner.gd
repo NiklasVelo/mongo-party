@@ -136,8 +136,8 @@ func _cheer(tier: int) -> void:
 	last_tier = tier
 	var cosmetic := BattlePass.reward_cosmetic(tier)
 	var color := cosmetic.rarity_color() if cosmetic else GOLD
-	_title.text = "Bonusstufe!" if tier > BattlePass.TIERS else "Stufe %d erreicht!" % tier
-	_info.text = "%s: im Battle Pass abholen!" % BattlePass.reward_text(tier)
+	_title.text = "Bonusstufe!" if tier > BattlePass.TIERS else tr("Stufe %d erreicht!") % tier
+	_info.text = tr("%s: im Battle Pass abholen!") % BattlePass.reward_text(tier)
 	_info.add_theme_color_override("font_color", color)
 	_style.border_color = color
 	Sfx.play("fund", -4.0)
@@ -163,7 +163,7 @@ func _cheer(tier: int) -> void:
 ## Nach Stufe tier: Leiste bis zur nächsten, mit deren Belohnung als Bild.
 func _show_tier(tier: int) -> void:
 	_title.text = "Battle Pass"
-	_info.text = "Nächste Stufe: " + BattlePass.reward_text(tier + 1)
+	_info.text = tr("Nächste Stufe: %s") % BattlePass.reward_text(tier + 1)
 	_info.add_theme_color_override("font_color", Color(0.9, 0.9, 1.0))
 	_style.border_color = GREEN
 	_bar.min_value = 0.0

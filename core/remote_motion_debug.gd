@@ -59,12 +59,12 @@ func _process(delta: float) -> void:
 		_log_timer = LOG_INTERVAL
 		return
 	var mode := RemoteMotion.mode_of(game_id)
-	var lines: Array[String] = ["Netz-Sync: %s" % RemoteMotion.MODE_NAMES[mode]]
+	var lines: Array[String] = [Loc.t("Netz-Sync: %s") % Loc.t(RemoteMotion.MODE_NAMES[mode])]
 	if mode != RemoteMotion.Mode.OFF:
-		lines[0] += " · Verzögerung %d ms · Horizont %d ms · Glättung %.0f" % [
+		lines[0] += Loc.t(" · Verzögerung %d ms · Horizont %d ms · Glättung %.0f") % [
 				roundi(settings["delay"] * 1000.0), roundi(settings["horizon"] * 1000.0), settings["smoothing"]]
 	if settings.get("raw_server", false):
-		lines[0] += " · Server misst roh"
+		lines[0] += Loc.t(" · Server misst roh")
 	_log_timer -= delta
 	var log_now := _log_timer <= 0.0
 	if log_now:
@@ -79,7 +79,7 @@ func _process(delta: float) -> void:
 		count += 1
 		for key: String in sum:
 			sum[key] = maxf(sum[key], st[key]) if key == "error_max" else sum[key] + st[key]
-		lines.append("%s: Alter %d ms · Rückstand %d ms · Fehler %.2f m (max %.2f)" % [
+		lines.append(Loc.t("%s: Alter %d ms · Rückstand %d ms · Fehler %.2f m (max %.2f)") % [
 				NetworkManager.get_player_name(id), roundi(st["age"] * 1000.0), roundi(st["lag"] * 1000.0),
 				st["error"], st["error_max"]])
 		_update_ghost(id, motion)

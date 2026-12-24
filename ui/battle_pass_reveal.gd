@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Effekte über dem Battle-Pass-Fenster: Funken an der Leiste, aufleuchtende Karte und die
 ## Belohnung, die groß in der Bildschirmmitte schwebt, bis man sie per Klick abholt.
 
+const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 const Unlockable := preload("res://core/unlockable.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 const CoinIcon := preload("res://ui/coin_icon.gd")
@@ -116,13 +117,13 @@ func reveal(header: String, cosmetic: Unlockable, coins: int, more: bool, from: 
 		_texts.remove_child(child)
 		child.queue_free()
 	_add_text(header, 24, Color.WHITE)
-	_add_text(cosmetic.title if cosmetic else "%d Mongo-Münzen" % coins, 46, _color, true)
+	_add_text(cosmetic.title if cosmetic else BattlePass.coins_text(coins), 46, _color, true)
 	if cosmetic:
 		_add_text(cosmetic.rarity_name(), 20, _color)
-		_add_text("Hast du schon, dafür gibt es %d Mongo-Münzen" % (coins - extra) if coins > extra
+		_add_text(tr("Hast du schon, dafür gibt es %s") % BattlePass.coins_text(coins - extra) if coins > extra
 				else cosmetic.description, 16, Color(0.85, 0.85, 0.95))
 		if extra > 0:
-			_add_text("Dazu %d Mongo-Münzen" % extra, 20, Color(1.0, 0.82, 0.2))
+			_add_text(tr("Dazu %s") % BattlePass.coins_text(extra), 20, Color(1.0, 0.82, 0.2))
 	_add_text("Klicken zum Abholen", 18, Color(1.0, 0.82, 0.2))
 	_texts.modulate.a = 0.0
 	_rays.color = _color

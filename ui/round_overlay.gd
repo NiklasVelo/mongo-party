@@ -40,6 +40,7 @@ const RECORD_COLOR := Color(1.0, 0.82, 0.25)
 ## "Los!" wird kurz nach dem Countdown angezeigt.
 var _go_until_msec := 0
 var _last_phase := -1
+var _language := Languages.active()
 var _background: PartyBackground # im Ladescreen (Intro) und im Zwischenstand sichtbar
 var _glass: ColorRect # Milchglas über dem Hintergrund im Ladescreen
 var _load_bar: ColorRect
@@ -127,6 +128,20 @@ func _ready() -> void:
 	_refresh()
 
 
+## Sprache im Pausenmenü gewechselt: Zusammengesetztes neu bauen (kurze Ansagen laufen einfach aus).
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_TRANSLATION_CHANGED or not is_node_ready() or _language == Languages.active():
+		return
+	_language = Languages.active()
+	_board_key = ""
+	for screen: Control in [_waiting, _victory]:
+		if screen:
+			screen.queue_free()
+	_waiting = null
+	_victory = null
+	_refresh()
+
+
 func _exit_tree() -> void:
 	GameManager.local_menu_open = false
 
@@ -163,7 +178,7 @@ func _process(delta: float) -> void:
 	_animate_count(delta)
 	match GameManager.phase:
 		GameManager.Phase.INTRO:
-			_footer.text = "Weiter in %d …" % ceili(left)
+			_footer.text = tr("Weiter in %d …") % ceili(left)
 		_:
 			_footer.text = ""
 
@@ -214,16 +229,16 @@ func _show_board(standings: bool) -> void:
 func _refresh() -> void:
 	_loading_clip = null
 	var info := GameManager.get_current_info()
-	_round_label.text = "Runde %d / %d" % [GameManager.round_index, GameManager.rounds_total] \
+	_round_label.text = tr("Runde %d / %d") % [GameManager.round_index, GameManager.rounds_total] \
 			if GameManager.round_index > 0 else ""
 	if GameManager.is_finale():
-		_round_label.text = "FINALE ×%d" % GameManager.FINALE_FACTOR
+		_round_label.text = tr("FINALE ×%d") % GameManager.FINALE_FACTOR
 	if info:
-		_round_label.text += " – " + info.title
+		_round_label.text += " – " + tr(info.title)
 	var mutation := GameManager.get_current_mutation()
 	if mutation:
 		# Kurz halten: In der Mitte oben zeigen manche Minispiele ihre Runde an
-		_round_label.text += ": " + mutation.title
+		_round_label.text += ": " + tr(mutation.title)
 	_clear_body()
 	_panel.visible = true
 	# Intro = Ladescreen: deckender Hintergrund, dahinter wird das Minispiel aufgebaut und
@@ -333,25 +348,25 @@ func _update_rating_bar() -> void:
 func _show_intro(info: MinigameInfo) -> void:
 	if info == null:
 		return
-	var mode := Teams.versus_text(GameManager.teams) if not GameManager.teams.is_empty() else "Jeder gegen jeden"
-	_set_header(info.title, "Runde %d von %d · %s" % [GameManager.round_index, GameManager.rounds_total, mode])
+	var mode := Teams.versus_text(GameManager.teams) if not GameManager.teams.is_empty() else tr("Jeder gegen jeden")
+	_set_header(info.title, tr("Runde %d von %d · %s") % [GameManager.round_index, GameManager.rounds_total, mode])
 	if GameManager.is_finale():
-		_subtitle.text = "FINALE, doppelte Punkte · " + mode
+		_subtitle.text = tr("FINALE, doppelte Punkte · %s") % mode
 		_subtitle.modulate = RECORD_COLOR
 	var mutation := GameManager.get_current_mutation()
 	var notes: Array[String] = []
 	var controls := mutation.controls if mutation and mutation.controls != "" else info.controls
 	if controls != "":
-		notes.append("Steuerung: " + Keybinds.fill(controls))
+		notes.append(tr("Steuerung: %s") % Keybinds.fill(tr(controls)))
 	if info.emotes_while_playing:
-		notes.append(Keybinds.fill("Emotes: {emote_menu} halten oder 1 bis 8"))
+		notes.append(Keybinds.fill(tr("Emotes: {emote_menu} halten oder 1 bis 8")))
 	# Clip aus einer echten Runde, daneben Kurztext mit markierten Kernpunkten (auch zur Mutation)
 	# und die Steuerung
 	_loading_clip = LoadingClip.create(info, mutation, notes)
 	_body.add_child(_loading_clip)
 	for i in GameManager.teams.size():
 		var names: Array = GameManager.teams[i].map(func(id: int) -> String: return NetworkManager.get_player_name(id))
-		_add_text("%s: %s" % [Teams.team_name(i), ", ".join(names)], Teams.team_color(i))
+		_add_text("%s: %s" % [tr(Teams.team_name(i)), ", ".join(names)], Teams.team_color(i))
 	if GameManager.minigame and not GameManager.minigame.is_participant():
 		_add_text("Du schaust in dieser Runde zu.", Color(1, 0.6, 0.6))
 	_add_record(info)
@@ -401,7 +416,7 @@ func _update_loading() -> void:
 	_load_bar.material.set_shader_parameter(&"rect_size", _load_bar.size)
 	_load_bar.material.set_shader_parameter(&"tint", Color(0.4, 1.0, 0.5) if done else PartyTheme.GOLD)
 	_glass.material.set_shader_parameter(&"aspect", size.x / maxf(size.y, 1.0))
-	_load_label.text = "Bereit!" if done else "Lädt … %d %%" % roundi(shown * 100.0)
+	_load_label.text = "Bereit!" if done else tr("Lädt … %d %%") % roundi(shown * 100.0)
 
 
 ## Ewiger Rekord des Minispiels (im Ladescreen).
@@ -413,9 +428,9 @@ func _add_record(info: MinigameInfo) -> void:
 	if variant != "":
 		variant = " (%s)" % variant
 	if not record.has("name"):
-		_add_text("Rekord%s: noch keiner, hol ihn dir!" % variant, RECORD_COLOR)
+		_add_text(tr("Rekord%s: noch keiner, hol ihn dir!") % variant, RECORD_COLOR)
 	else:
-		_add_text("Rekord%s: %s" % [variant, _record_text(record, info)], RECORD_COLOR)
+		_add_text(tr("Rekord%s: %s") % [variant, _record_text(record, info)], RECORD_COLOR)
 
 
 ## Die besten Plätze der Bestenliste; was diese Runde neu ist, in Gold.
@@ -425,9 +440,9 @@ func _add_board(info: MinigameInfo, count: int, with_date: bool) -> void:
 		return
 	var entries: Array = board["entries"]
 	if entries.is_empty():
-		_add_text("%s: noch kein Eintrag, hol dir Platz 1!" % Loc.render(board["title"]), RECORD_COLOR)
+		_add_text(tr("%s: noch kein Eintrag, hol dir Platz 1!") % Loc.render(board["title"]), RECORD_COLOR)
 		return
-	_add_text("%s%s" % [Loc.render(board["title"]), " – NEUER REKORD!" if entries[0].has("new") else ""], RECORD_COLOR)
+	_add_text("%s%s" % [Loc.render(board["title"]), tr(" – NEUER REKORD!") if entries[0].has("new") else ""], RECORD_COLOR)
 	var grid := GridContainer.new()
 	grid.columns = 4 if with_date else 3
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -442,6 +457,7 @@ func _add_board(info: MinigameInfo, count: int, with_date: bool) -> void:
 			cells.append(Highscores.format_date(entry["date"]))
 		for text in cells:
 			var label := Label.new()
+			Loc.raw(label)
 			label.text = text
 			label.modulate = RECORD_COLOR if entry.has("new") else Color(0.85, 0.85, 0.85)
 			label.add_theme_font_size_override("font_size", 16)
@@ -454,7 +470,7 @@ func _record_value(entry: Dictionary, info: MinigameInfo) -> String:
 
 
 func _record_text(entry: Dictionary, info: MinigameInfo) -> String:
-	return "%s von %s, %s" % [_record_value(entry, info), entry["name"], Highscores.format_date(entry["date"])]
+	return tr("%s von %s, %s") % [_record_value(entry, info), entry["name"], Highscores.format_date(entry["date"])]
 
 
 # --- Bausteine -----------------------------------------------------------------

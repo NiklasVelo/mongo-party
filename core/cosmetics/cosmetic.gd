@@ -7,7 +7,9 @@ extends "res://core/unlockable.gd"
 ## leer = Standard-Kart) und PLANE_SLOT, das Flugzeug im Minispiel Flieger (gezeigt von
 ## minigames/flieger/biplane.gd; leer = Standard-Doppeldecker).
 const SLOTS: Array[String] = ["hair", "face", "beard", BODY_SLOT, FEET_SLOT, KART_SLOT, PLANE_SLOT]
-const SLOT_NAMES := { "hair": "Haare & Hüte", "face": "Gesicht", "beard": "Bärte", BODY_SLOT: "Kleidung", FEET_SLOT: "Schuhe",
+## Mit Kontext „Fach“ übersetzen: „Flieger“ heißt auch ein Minispiel
+const SLOT_NAMES := { # loc: Fach
+	"hair": "Haare & Hüte", "face": "Gesicht", "beard": "Bärte", BODY_SLOT: "Kleidung", FEET_SLOT: "Schuhe",
 	KART_SLOT: "Autos", PLANE_SLOT: "Flieger" }
 const KART_SLOT := "kart"
 const PLANE_SLOT := "plane"

@@ -81,7 +81,7 @@ func _ready() -> void:
 	_tier_label = _label("", 22, Color.WHITE)
 	box.add_child(_tier_label)
 
-	var how := _label(("Erfahrung (EP) gibt es für jede gespielte Runde, mehr für Punkte, Siege und lange Runden, "
+	var how := _label(tr("Erfahrung (EP) gibt es für jede gespielte Runde, mehr für Punkte, Siege und lange Runden, "
 			+ "dazu für jede zu Ende gespielte Partie. Der Pass läuft nicht ab. Ab Stufe %d gibt jede "
 			+ "weitere Stufe %d Mongo-Münzen.") % [BattlePass.TIERS, BattlePass.BONUS_COINS], 14, Color(0.8, 0.9, 1.0))
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -191,7 +191,7 @@ func _scroll_to(page: int) -> void:
 
 func _set_page(page: int) -> void:
 	_page = clampi(page, 0, PAGES - 1)
-	_page_label.text = "Stufe %d bis %d (Seite %d von %d)" % [_page * PER_PAGE + 1,
+	_page_label.text = tr("Stufe %d bis %d (Seite %d von %d)") % [_page * PER_PAGE + 1,
 			mini((_page + 1) * PER_PAGE, BattlePass.TIERS), _page + 1, PAGES]
 	_update_buttons()
 
@@ -215,18 +215,18 @@ func _show_state() -> void:
 	var tier := _claimed_tier()
 	var state := BattlePass.progress(xp)
 	if tier >= BattlePass.TIERS:
-		_tier_label.text = "Stufe %d erreicht!" % BattlePass.TIERS
+		_tier_label.text = tr("Stufe %d erreicht!") % BattlePass.TIERS
 		if tier > BattlePass.TIERS:
-			_tier_label.text += " +%d Bonus" % (tier - BattlePass.TIERS)
+			_tier_label.text += tr(" +%d Bonus") % (tier - BattlePass.TIERS)
 	else:
-		_tier_label.text = "Stufe %d von %d" % [tier, BattlePass.TIERS]
+		_tier_label.text = tr("Stufe %d von %d") % [tier, BattlePass.TIERS]
 	if not CosmeticProgress.unclaimed_tiers().is_empty():
 		_bar_label.text = "Bonusstufe wird freigeschaltet ..." if tier >= BattlePass.TIERS \
-				else "Stufe %d wird freigeschaltet ..." % (tier + 1)
+				else tr("Stufe %d wird freigeschaltet ...") % (tier + 1)
 	elif tier >= BattlePass.TIERS:
-		_bar_label.text = "%d / %d EP bis zur nächsten Bonusstufe (+%d Münzen)" % [state[0], state[1], BattlePass.BONUS_COINS]
+		_bar_label.text = tr("%d / %d EP bis zur nächsten Bonusstufe (+%d Münzen)") % [state[0], state[1], BattlePass.BONUS_COINS]
 	else:
-		_bar_label.text = "%d / %d EP bis Stufe %d: %s" % [state[0], state[1], tier + 1, BattlePass.reward_text(tier + 1)]
+		_bar_label.text = tr("%d / %d EP bis Stufe %d: %s") % [state[0], state[1], tier + 1, BattlePass.reward_text(tier + 1)]
 	_thumbs.clear_queue()
 	for child in _row.get_children():
 		_row.remove_child(child)
@@ -261,7 +261,7 @@ func _play() -> void:
 		_reveal.light_up(card, color, LIGHT_TIME)
 		await _wait(LIGHT_TIME)
 		_reveal.burst(card.get_center(), color, 70, 480.0)
-		_reveal.reveal("Bonusstufe!" if tier > BattlePass.TIERS else "Stufe %d freigeschaltet!" % tier,
+		_reveal.reveal("Bonusstufe!" if tier > BattlePass.TIERS else tr("Stufe %d freigeschaltet!") % tier,
 				cosmetic, CosmeticProgress.tier_coins(tier), waiting.size() > 1, card,
 				BattlePass.reward_coins(tier) if cosmetic else 0)
 		var all: bool = await _reveal.claimed
@@ -334,7 +334,7 @@ func _make_card(tier: int, reached: bool, is_next: bool) -> PanelContainer:
 	lines.add_theme_constant_override("separation", 1)
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(lines)
-	var head := _label("Stufe %d" % tier, 14, GREEN if reached else AMBER if is_next else GRAY)
+	var head := _label(tr("Stufe %d") % tier, 14, GREEN if reached else AMBER if is_next else GRAY)
 	lines.add_child(head)
 	if cosmetic:
 		var picture := TextureRect.new()
@@ -356,7 +356,7 @@ func _make_card(tier: int, reached: bool, is_next: bool) -> PanelContainer:
 	lines.add_child(name_label)
 	var kind := _label(cosmetic.rarity_name() if cosmetic else "Münzen", 13, grade)
 	if cosmetic and BattlePass.reward_coins(tier) > 0:
-		kind.text += " +%d Münzen" % BattlePass.reward_coins(tier)
+		kind.text += Loc.n(" +%d Münzen", " +%d Münzen", BattlePass.reward_coins(tier)) % BattlePass.reward_coins(tier)
 	lines.add_child(kind)
 	if reached:
 		var badge := Check.new()

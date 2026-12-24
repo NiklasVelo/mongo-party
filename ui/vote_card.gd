@@ -86,7 +86,7 @@ func setup(info: MinigameInfo, tint: Color) -> void:
 	title.position = Vector2(10, 198)
 	title.size = Vector2(SIZE.x - 20, 40)
 	# Lange Namen kleiner statt umgebrochen
-	while title.get_theme_font_size("font_size") > 17 and TITLE_FONT.get_string_size(info.title,
+	while title.get_theme_font_size("font_size") > 17 and TITLE_FONT.get_string_size(tr(info.title),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, title.get_theme_font_size("font_size")).x > SIZE.x - 30:
 		title.add_theme_font_size_override("font_size", title.get_theme_font_size("font_size") - 1)
 	add_child(title)

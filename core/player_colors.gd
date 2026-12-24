@@ -17,7 +17,7 @@ const COLORS: Array[Color] = [
 	Color(0.60, 0.90, 0.30), # Hellgrün
 ]
 
-const NAMES: Array[String] = [
+const NAMES: Array[String] = [ # loc
 	"Rot", "Blau", "Grün", "Gelb", "Orange", "Lila",
 	"Türkis", "Pink", "Braun", "Weiß", "Grau", "Hellgrün",
 ]

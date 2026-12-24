@@ -4,7 +4,7 @@ extends Node
 ##       [--tragen ID,ID+ID,…]  Kosmetiks der Spieler, der Reihe nach (mit „+“ zusammen getragen)
 ##       [--lang en] [--server-lang en]  eigene Sprache und Serversprache (docs/sprachen.md)
 ## Namen: abstimmung, finale, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
-## einstellungen, credits. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
+## einstellungen, credits, tasten, modi, netz, konto, anmelden, preise. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
 
 const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -60,6 +60,9 @@ func _ready() -> void:
 			var node: Node = load(scene[1]).instantiate()
 			add_child(node)
 			await _shoot(scene[0], [1.5])
+			if scene[0] == "menue" and is_instance_valid(node._account_panel): # Anmeldefenster liegt darüber
+				node._account_panel.queue_free()
+				await _shoot("menue_frei", [0.3])
 			if scene[0] == "lobby":
 				for tab: String in ["spind", "shop", "pass"]:
 					node._bar.select(tab)
@@ -81,6 +84,26 @@ func _ready() -> void:
 		_press(credits, "Fertig")
 		await _shoot("credits_zu", [0.3])
 		print("Credits geschlossen: ", not is_instance_valid(credits) and settings.visible)
+	for window: Array in [["tasten", "res://ui/keybind_panel.gd"], ["modi", "res://ui/mode_menu.gd"], ["netz", "res://ui/net_sync_panel.gd"],
+			["konto", "res://ui/account_settings_panel.gd"]]:
+		if _wanted(window[0]):
+			var panel: Node = load(window[1]).new()
+			add_child(panel)
+			await _shoot(window[0], [0.8])
+			panel.queue_free()
+	if _wanted("anmelden"):
+		var panel: Node = load("res://ui/account_panel.gd").new()
+		add_child(panel)
+		for page in 6:
+			panel._show(page)
+			await _shoot("anmelden%d" % page, [0.4])
+		panel.queue_free()
+	if _wanted("preise"):
+		_only.append("preise")
+		GameManager.awards = GameManager.Awards.TITLES.keys().slice(0, 5).map(func(id: String) -> Dictionary:
+			return { "id": id, "title": Loc.msg(GameManager.Awards.TITLES[id]), "text": GameManager.Awards._text(id, { "lasts": 3, "worst_rank": 6,
+					"rank": 2, "records": 2, "wins": 2 }), "name": NAMES[0], "color": 0, "cosmetics": {} })
+		await _run("preise", GameManager.Phase.AWARDS, [0.5, 3.4, 6.4])
 	get_tree().quit()
 
 
