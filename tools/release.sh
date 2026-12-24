@@ -114,6 +114,9 @@ export_preset Windows "$OUT/windows/MongoParty.exe"
 [ -s "$OUT/windows/MongoParty.pck" ] || die "MongoParty.pck fehlt im Windows-Export."
 python3 tools/icon_pruefen.py "$OUT/windows/MongoParty.exe" icon.ico || die "MongoParty.exe trägt nicht das Spiel-Icon."
 
+"$GODOT" --headless --path "$ROOT" --script res://tools/credits_schreiben.gd -- "$OUT" >"$LOG" 2>&1 \
+	&& [ -s "$OUT/CREDITS-UND-LIZENZEN.txt" ] || { tail -n 30 "$LOG" >&2; die "Credits und Lizenzen fehlen (Log: $LOG)."; }
+
 # --- Packen und signieren ------------------------------------------------------------
 # Format: README des Launchers, Abschnitt „Spiel-Release: Dateien und Manifest“.
 python3 - "$OUT" "$VERSION" "$NOTES" "$MIN_LAUNCHER_VERSION" "$GAME_PORT" "$KEY" <<'PY'
@@ -128,6 +131,7 @@ for name, files in (("linux", ["MongoParty.x86_64"]), ("windows", ["MongoParty.e
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for f in files:
             z.write(os.path.join(out, name, f), f)
+        z.write(os.path.join(out, "CREDITS-UND-LIZENZEN.txt"), "CREDITS-UND-LIZENZEN.txt")
     with open(path, "rb") as f:
         sha = hashlib.file_digest(f, "sha256").hexdigest()
     platforms[name] = {"file": file, "size": os.path.getsize(path), "sha256": sha, "executable": files[0]}

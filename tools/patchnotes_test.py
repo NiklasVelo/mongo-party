@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test für tools/patchnotes_pruefen.py und den Release-Text aus tools/release.sh."""
-import contextlib, io, json, os, pathlib, shutil, subprocess, sys, tempfile, unittest
+import contextlib, io, json, os, pathlib, shutil, subprocess, sys, tempfile, unittest, zipfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -109,7 +109,8 @@ class ReleaseText(unittest.TestCase):
             (repo / "project.godot").write_text('config/version="2.0.0-dev"\n')
             godot = tmp / "godot"
             godot.write_text('#!/bin/bash\n[ "$1" != --version ] || { echo 4.7.2.stable; exit; }\n'
-                             '[ "$4" != --export-release ] || { echo x >"$6"; echo x >"${6%.*}.pck"; }\n')
+                             '[ "$4" != --export-release ] || { echo x >"$6"; echo x >"${6%.*}.pck"; }\n'
+                             '[ "$4" != --script ] || echo x >"$7/CREDITS-UND-LIZENZEN.txt"\n')
             godot.chmod(0o755)
             key = tmp / "key.pem"
             subprocess.run(["openssl", "genpkey", "-quiet", "-algorithm", "RSA", "-out", str(key)],
@@ -130,6 +131,9 @@ class ReleaseText(unittest.TestCase):
             run = subprocess.run(["bash", "tools/release.sh", "--dry-run"], cwd=repo, capture_output=True,
                                  text=True, env={**os.environ, "GODOT": str(godot), "MONGO_PARTY_KEY": str(key)})
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            for name in ("linux", "windows"):  # Die Lizenzen verlangen die Nennung neben dem Spiel
+                with zipfile.ZipFile(repo / f"build/release/2.0.1/MongoParty-2.0.1-{name}.zip") as package:
+                    self.assertIn("CREDITS-UND-LIZENZEN.txt", package.namelist())
             manifest = json.loads((repo / "build/release/2.0.1/manifest.json").read_text())
             return json.loads(manifest["data"])["notes"]
 

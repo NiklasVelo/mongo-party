@@ -52,6 +52,10 @@ export_preset() {
 export_preset "Linux Experimental" "$BUILD/linux/MongoParty.x86_64"
 export_preset "Windows Experimental" "$BUILD/windows/MongoParty.exe"
 [ -s "$BUILD/windows/MongoParty.pck" ] || die "MongoParty.pck fehlt im Windows-Export."
+for platform in linux windows; do
+	"$GODOT" --headless --path "$ROOT" --script res://tools/credits_schreiben.gd -- "$BUILD/$platform" >"$LOG" 2>&1 \
+		&& [ -s "$BUILD/$platform/CREDITS-UND-LIZENZEN.txt" ] || { tail -n 30 "$LOG" >&2; die "Credits und Lizenzen fehlen (Log: $LOG)."; }
+done
 
 # Packen: Name immer mit "experimental", damit ihn niemand mit einem Release verwechselt.
 python3 - "$BUILD" "$OUT" "$VERSION" "$(git rev-parse HEAD)" <<'PY'
