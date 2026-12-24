@@ -8,6 +8,11 @@ extends CanvasLayer
 ## nur dort) liegt der Fokus: beim Öffnen auf dem Knopf aus first(), nach dem Schließen wieder, wo er war.
 ## Solange der Controller benutzt wird, rahmt ein Leuchtrahmen das Element ein und Listen rollen mit. Maus oder
 ## Tastatur schalten das sofort ab, dann ist alles wie ohne Controller.
+##
+## Hier entscheidet sich auch, welches Gerät gilt (Settings.input_device, Einstellung „Steuerung“), für die Menüs und
+## über pad()/is_down() für die Minispiele. Automatisch: das zuletzt benutzte. Ein Controller, der nur angeschlossen ist oder
+## dessen Stick von selbst schief steht (driftet), gilt nicht als benutzt: Der Stick zählt erst, wenn er vorher in der
+## Mitte war. Auf Mausbewegungen hat der Controller nie Einfluss, sie laufen hier nur durch.
 
 const PAGE := &"menu_page"
 const WINDOW := &"menu_window"
@@ -18,6 +23,8 @@ const BACK := &"menu_back"
 
 const DIRECTIONS: Array[StringName] = [&"ui_up", &"ui_down", &"ui_left", &"ui_right"]
 const DEADZONE := 0.5
+## So nah an der Mitte gilt der Stick als losgelassen
+const REST := 0.3
 ## Gehaltene Richtung wiederholt sich nach REPEAT_DELAY alle REPEAT_TIME Sekunden
 const REPEAT_DELAY := 0.42
 const REPEAT_TIME := 0.09
@@ -27,6 +34,9 @@ const MOUSE_MOVE := 3.0
 ## Wird gerade der Controller benutzt?
 static var using := false
 static var _device := -1
+static var _node: Node = null
+## Controller (Gerät) -> true: Sein linker Stick war schon in der Mitte, ein Ausschlag ist also gewollt.
+static var _rested: Dictionary = {}
 ## Knöpfe (und STICK), die schon in einem Menü gedrückt waren und noch nicht losgelassen sind
 static var _spent: Dictionary = {}
 const STICK := -1
@@ -84,15 +94,30 @@ static func reach(control: Control, quiet := false) -> void:
 
 # --- Für die Minispiele -----------------------------------------------------------------------------
 
-## Controller des Spielers: der erste angeschlossene, -1 = keiner.
+## Controller, der gerade gilt (der zuletzt benutzte), -1 = keiner: Dann zählen nur Maus und Tastatur.
 static func pad() -> int:
-	var pads := Input.get_connected_joypads()
-	return pads[0] if not pads.is_empty() else _device
+	return _device if using and not ignored() else -1
+
+
+## „Maus und Tastatur“ gewählt: Jeder Controller wird überall übergangen.
+static func ignored() -> bool:
+	return Settings.input_device == Settings.INPUT_KEYBOARD
+
+
+## Nach dem Ändern von Settings.input_device: wirkt sofort.
+static func apply_choice() -> void:
+	if is_instance_valid(_node):
+		_node._apply_choice()
+
+
+## Ereignis eines Controllers, der übergangen wird? Für alle, die Ereignisse in _input selbst auswerten.
+static func skips(event: InputEvent) -> bool:
+	return ignored() and (event is InputEventJoypadButton or event is InputEventJoypadMotion)
 
 
 ## Ist der Knopf für das Spiel gedrückt? Nicht, solange er noch vom Bedienen eines Menüs gehalten wird.
 static func is_down(device: int, button: JoyButton) -> bool:
-	return Input.is_joy_button_pressed(device, button) and not _spent.has(button)
+	return device >= 0 and not ignored() and Input.is_joy_button_pressed(device, button) and not _spent.has(button)
 
 
 ## Wird der linke Stick noch vom Bedienen eines Menüs gehalten?
@@ -115,15 +140,39 @@ func _ready() -> void:
 	_ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ring.visible = false
 	add_child(_ring)
-	Input.joy_connection_changed.connect(func(_id: int, connected: bool) -> void:
-		if connected:
-			_set_using(true))
-	_set_using(not Input.get_connected_joypads().is_empty())
+	_node = self
+	Input.joy_connection_changed.connect(_on_connection_changed)
+	_apply_choice()
 
 
 func _exit_tree() -> void:
 	_set_using(false)
 	_spent.clear()
+	_rested.clear()
+	_device = -1
+	if _node == self:
+		_node = null
+
+
+func _on_connection_changed(id: int, connected: bool) -> void:
+	_rested.erase(id)
+	if not connected and id == _device:
+		_device = -1
+		_spent.clear()
+		_set_using(false)
+	_apply_choice()
+
+
+func _apply_choice() -> void:
+	match Settings.input_device:
+		Settings.INPUT_KEYBOARD:
+			_spent.clear()
+			_set_using(false)
+		Settings.INPUT_CONTROLLER:
+			var pads := Input.get_connected_joypads()
+			if _device < 0 and not pads.is_empty():
+				_device = pads[0]
+			_set_using(_device >= 0)
 
 
 func _process(delta: float) -> void:
@@ -146,13 +195,20 @@ func _process(delta: float) -> void:
 ## Nach allen anderen (erster Knoten im Baum): Wer den Controller gerade selbst braucht (Emote-Rad, Warten auf eine
 ## neue Taste), hat das Ereignis schon verbraucht. Untermenüs von Auswahlfeldern sind eigene Fenster und bekommen ihre Tasten direkt.
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey or event is InputEventMouseButton \
-			or (event is InputEventMouseMotion and event.relative.length() > MOUSE_MOVE):
+	if event is InputEventMouseMotion:
+		# Wer „Controller“ gewählt hat, behält ihn, bis er klickt oder tippt
+		if event.relative.length() > MOUSE_MOVE and Settings.input_device != Settings.INPUT_CONTROLLER:
+			_set_using(false)
+		return
+	if event is InputEventKey or event is InputEventMouseButton:
 		_set_using(false)
 		return
 	var button := event as InputEventJoypadButton
 	var motion := event as InputEventJoypadMotion
 	if button == null and motion == null:
+		return
+	if ignored() or (motion and not _is_meant(motion)):
+		get_viewport().set_input_as_handled() # sonst bewegt Godots eigene Belegung (ui_up …) den Fokus
 		return
 	_device = event.device
 	var direction := _held_direction()
@@ -200,10 +256,28 @@ func _input(event: InputEvent) -> void:
 			(_scope.get_meta(BACK) as Callable).call()
 
 
+## Ist die Bewegung gewollt? Vom gerade benutzten Controller immer. Sonst nur ein Ausschlag des linken Sticks, der
+## vorher in der Mitte war: Ein driftender Stick schaltet nie auf den Controller um.
+func _is_meant(motion: InputEventJoypadMotion) -> bool:
+	var id := motion.device
+	var stick := Vector2(Input.get_joy_axis(id, JOY_AXIS_LEFT_X), Input.get_joy_axis(id, JOY_AXIS_LEFT_Y))
+	if stick.length() < REST:
+		_rested[id] = true
+	if using and id == _device:
+		return true
+	if not _rested.has(id) or not motion.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y] \
+			or maxf(absf(stick.x), absf(stick.y)) < DEADZONE:
+		return false
+	_rested.erase(id)
+	return true
+
+
 func _set_using(on: bool) -> void:
 	if on == using:
 		return
 	using = on
+	if not on:
+		_confine(null) # zuerst, sonst verliert das offene Fenster seinen Fokus
 	if is_inside_tree():
 		for control: Control in get_tree().get_nodes_in_group(REACH):
 			control.focus_mode = Control.FOCUS_ALL if on else Control.FOCUS_NONE
@@ -222,7 +296,6 @@ func _set_using(on: bool) -> void:
 		_shown = null
 		_direction = &""
 		_scope = null
-		_confine(null)
 		_set_active(false)
 
 

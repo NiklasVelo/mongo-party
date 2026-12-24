@@ -22,6 +22,7 @@ extends CanvasLayer
 ## Ohne Bildschirm (Tests) merkt sie sich Gesehenes nur im Speicher. Testbots (--bot) kennen alles.
 
 const CmdLine := preload("res://core/cmdline.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const SELF_PATH := "res://minigames/shared/game_help.gd"
 
 ## So lange steht die Startmeldung bzw. höchstens die Karte beim ersten Mal.
@@ -175,7 +176,7 @@ func _process(delta: float) -> void:
 
 ## Klick oder Taste schließt die Karte (das Ereignis geht trotzdem ans Spiel weiter).
 func _input(event: InputEvent) -> void:
-	if _quiet or _card_left <= FADE or _card_shown < CARD_MIN_TIME:
+	if _quiet or _card_left <= FADE or _card_shown < CARD_MIN_TIME or MenuPad.skips(event):
 		return
 	var pressed := (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) \
 			and event.is_pressed() and not event.is_echo()

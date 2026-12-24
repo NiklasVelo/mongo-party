@@ -153,7 +153,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		get_viewport().set_input_as_handled()
-		if event.is_pressed() and event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B:
+		if event.is_pressed() and event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B and not MenuPad.skips(event):
 			_stop_waiting()
 			_show_status("Abgebrochen.")
 			_refresh()

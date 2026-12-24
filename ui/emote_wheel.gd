@@ -12,6 +12,7 @@ extends CanvasLayer
 const CmdLine := preload("res://core/cmdline.gd")
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const Emote := preload("res://core/emotes/emote.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 
 const GROUP := &"emote_wheel"
 const PER_PAGE := 8
@@ -100,6 +101,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_mouse = event.position
 	if not _wheel.visible:
+		return
+	if MenuPad.skips(event):
 		return
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		_pad_input(event)

@@ -109,6 +109,7 @@ func _test_main_menu() -> void:
 		await _hold(JOY_BUTTON_DPAD_RIGHT, 0.75)
 		_check(slider.value > 0.62, "Regler: Halten wiederholt nicht (%.2f)" % slider.value)
 		await _test_option(settings)
+		await _test_input_choice(settings)
 		for text: String in ["Tastenbelegung …", "Credits …"]:
 			var button := _button(settings, text)
 			await _to(button)
@@ -131,6 +132,67 @@ func _test_main_menu() -> void:
 	await _test_private_round(menu)
 	menu.queue_free()
 	await _frames(2)
+
+
+## „Steuerung“: Auswahl wirkt sofort, wird gespeichert, und mit der Maus kommt man immer wieder zurück.
+func _test_input_choice(settings: Control) -> void:
+	var option: OptionButton = null
+	for found: OptionButton in settings.find_children("*", "OptionButton", true, false):
+		if found.item_count == 3 and found.get_item_text(0) == "Automatisch":
+			option = found
+	_check(option != null and option.selected == 0, "Auswahl „Steuerung“ fehlt oder steht nicht auf „Automatisch“")
+	if option == null:
+		return
+	var before := _focus()
+	option.item_selected.emit(1)
+	_check(Settings.input_device == Settings.INPUT_KEYBOARD, "„Maus und Tastatur“ kommt nicht an")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _stick(Vector2(0, 1))
+	await _press(JOY_BUTTON_B)
+	_check(_focus() == before and is_instance_valid(settings) and settings.visible and not _ring_visible(),
+			"„Maus und Tastatur“: Controller bedient das Menü noch (Fokus %s statt %s, Rahmen %s)" % [_name(_focus()), _name(before), _ring_visible()])
+	Settings.save()
+	Settings.input_device = Settings.INPUT_AUTO
+	Settings._loaded = false
+	Settings._ensure_loaded()
+	_check(Settings.input_device == Settings.INPUT_KEYBOARD, "„Steuerung“ wird nicht gespeichert")
+	# Mit der Maus zurück, in jeder Stellung
+	for index: int in [2, 0]:
+		option.select((index + 1) % 3)
+		await _click(option)
+		_check(option.get_popup().visible, "Auswahl „Steuerung“ geht mit der Maus nicht auf (%s)" % Settings.input_device)
+		option.get_popup().hide()
+		option.select(index)
+		option.item_selected.emit(index)
+		await _frames(2)
+	_check(Settings.input_device == Settings.INPUT_AUTO, "Zurück auf „Automatisch“ geht nicht")
+	# Kaputte Datei: Standard statt stehendem Blick
+	var file := ConfigFile.new()
+	file.set_value("input", "device", "joystick")
+	file.set_value("mouse", "first_person", NAN)
+	file.set_value("mouse", "third_person", "schnell")
+	file.set_value("mouse", "flight", 0.0)
+	file.save(Settings.path)
+	Settings._loaded = false
+	Settings._ensure_loaded()
+	_check(Settings.input_device == Settings.INPUT_AUTO, "Unbekanntes Gerät gilt nicht als „Automatisch“")
+	_check(Settings.mouse("first_person") == 1.0 and Settings.mouse("third_person") == 1.0 and Settings.mouse("flight") == Settings.MIN_FACTOR,
+			"Kaputte Empfindlichkeit kommt durch")
+	before.grab_focus()
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_DPAD_UP)
+
+
+func _click(control: Control) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		event.pressed = pressed
+		event.position = control.get_global_rect().get_center()
+		event.global_position = event.position
+		Input.parse_input_event(event)
+		await _frames(2)
 
 
 ## Private Runde: Der Code lässt sich ohne Tastatur eingeben, B bricht erst ab und schließt dann.
