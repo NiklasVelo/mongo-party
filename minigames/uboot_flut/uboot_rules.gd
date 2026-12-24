@@ -5,10 +5,10 @@ extends RefCounted
 ## Einbinden per: const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
 
 ## Die vier Räume vom Bug (vorne, kleines x) zum Heck.
-const ROOMS: Array[String] = ["Torpedoraum", "Mannschaftsquartier", "Kommandozentrale", "Maschinenraum"]
+const ROOMS: Array[String] = ["Torpedoraum", "Mannschaftsquartier", "Kommandozentrale", "Maschinenraum"] # loc
 ## Dieselben Räume mit „im“ bzw. „in der“ davor, und mit Artikel für „nach …“.
-const ROOMS_IN: Array[String] = ["im Torpedoraum", "im Mannschaftsquartier", "in der Kommandozentrale", "im Maschinenraum"]
-const ROOMS_TO: Array[String] = ["in den Torpedoraum", "ins Mannschaftsquartier", "in die Kommandozentrale", "in den Maschinenraum"]
+const ROOMS_IN: Array[String] = ["im Torpedoraum", "im Mannschaftsquartier", "in der Kommandozentrale", "im Maschinenraum"] # loc
+const ROOMS_TO: Array[String] = ["in den Torpedoraum", "ins Mannschaftsquartier", "in die Kommandozentrale", "in den Maschinenraum"] # loc
 
 ## Länge eines Raums (entlang x), Breite (z) und Höhe in Metern.
 const ROOM_LENGTH := 9.0
@@ -184,7 +184,7 @@ static func push_pressure(pressure: Array[int], room: int, to: int) -> void:
 
 
 ## Namen der gefluteten Räume für die Anzeige, z. B. „Torpedoraum und Maschinenraum“.
-static func flooded_text(rooms: Array) -> String:
+static func flooded_text(rooms: Array) -> String: # noloc
 	var names: Array[String] = []
 	for i: int in rooms:
 		names.append(ROOMS[i])

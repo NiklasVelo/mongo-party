@@ -8,7 +8,7 @@ const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Deko := preload("res://minigames/uboot_flut/uboot_deko.gd")
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
 ## Woran man die vier Stufen erkannt hätte, für die Auflösung.
-const SIGNS: Array[String] = ["Trocken", "Es tropfte", "Es rann", "Es spritzte"]
+const SIGNS: Array[String] = ["Trocken", "Es tropfte", "Es rann", "Es spritzte"] # loc
 const PRESSURE: Array[Color] = [Color(0.4, 0.95, 0.5), Color(1.0, 0.85, 0.25), Color(1.0, 0.58, 0.16), Color(1.0, 0.33, 0.27)]
 
 
@@ -52,7 +52,7 @@ class Boat extends HudKit.Widget:
 				for k in 13:
 					points.append(Vector2(rect.position.x + 3 + (rect.size.x - 6) * k / 12.0, maxf(rect.position.y + 3, level + sin(_time * 6.0 + k) * 2.0)))
 				draw_colored_polygon(points, Color(0.15, 0.6, 0.95, 0.85))
-			HudKit.Draw.title(self, rect.position + Vector2(4, 19), Rules.ROOMS[i], 14, Color.WHITE if own else tint.lightened(0.3), rect.size.x - 8, HORIZONTAL_ALIGNMENT_CENTER)
+			HudKit.Draw.title(self, rect.position + Vector2(4, 19), Loc.t(Rules.ROOMS[i]), 14, Color.WHITE if own else tint.lightened(0.3), rect.size.x - 8, HORIZONTAL_ALIGNMENT_CENTER)
 			var heads: Array = _state["rooms"][i]
 			var step := minf(20.0, (rect.size.x - 20.0) / maxi(1, heads.size()))
 			for k in heads.size():
@@ -69,7 +69,7 @@ class Boat extends HudKit.Widget:
 		draw_style_box(HudKit.Draw.flat(Color(PartyTheme.INK, 0.85), 8, Color(color, 0.8), 2), Rect2(at + Vector2(4, 1), Vector2(ROOM.x - 8, 23)))
 		for k in Rules.MAX_PRESSURE:
 			draw_style_box(HudKit.Draw.flat(color if k < pressure else Color(1, 1, 1, 0.14), 3), Rect2(at + Vector2(12 + k * 10, 7), Vector2(8, 11)))
-		HudKit.Draw.title(self, at + Vector2(44, 18), SIGNS[pressure], 14, color, ROOM.x - 56, HORIZONTAL_ALIGNMENT_CENTER)
+		HudKit.Draw.title(self, at + Vector2(44, 18), Loc.t(SIGNS[pressure]), 14, color, ROOM.x - 56, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## Fortschritt am Ventil, mitten im Bild.
