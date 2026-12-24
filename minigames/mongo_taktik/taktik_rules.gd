@@ -46,7 +46,7 @@ const COSTS := { "rekrut": 1, "trommler": 1, "knallkopf": 1, "volta": 1, "saebel
 const WEIGHTS := { 1: 4, 2: 3, 3: 2, 4: 1 }
 
 ## Was die Fähigkeit (R) auf dem Brett tut; die Texte der Liga sprechen von Maus und Zielen.
-const SIGNATURE_TEXT := {
+const SIGNATURE_TEXT := { # loc
 	"rekrut": "Kopfnuss: Schaden am Ziel, betäubt es 1 Sekunde.",
 	"saebel": "Richtspruch: großer Schaden am Ziel, noch mehr, wenn es kaum Leben hat.",
 	"pflaster": "Hymne: heilt alle Verbündeten in der Nähe und macht sie schneller.",

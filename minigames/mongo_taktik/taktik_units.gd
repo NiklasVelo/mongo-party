@@ -14,7 +14,7 @@ const ROBOT := "blechkumpel"
 ## Banden in fester Reihenfolge. Jede hat drei Helden: einen für 1, einen für 2 und einen für 3 Gold.
 ## Der Bonus gilt für alle Helden auf dem Brett, ab 2 verschiedenen Helden der Bande, stark ab 3.
 const BANDS: Array[String] = ["raufbolde", "dickschaedel", "elemente", "helfer"]
-const BAND_NAMES := { "raufbolde": "Raufbolde", "dickschaedel": "Dickschädel", "elemente": "Elemente", "helfer": "Helfer" }
+const BAND_NAMES := { "raufbolde": "Raufbolde", "dickschaedel": "Dickschädel", "elemente": "Elemente", "helfer": "Helfer" } # loc
 const BAND_COLORS := {
 	"raufbolde": Color(0.92, 0.3, 0.25), "dickschaedel": Color(0.45, 0.58, 0.85),
 	"elemente": Color(0.95, 0.72, 0.2), "helfer": Color(0.35, 0.8, 0.45),
@@ -50,7 +50,10 @@ static func band_of(type: String) -> String:
 
 
 static func band_label(type: String) -> String:
-	return "Alle Banden" if type == JOKER else BAND_NAMES.get(band_of(type), "")
+	if type == JOKER:
+		return Loc.t("Alle Banden")
+	var band := band_of(type)
+	return Loc.t(BAND_NAMES[band]) if BAND_NAMES.has(band) else ""
 
 
 ## Verschiedene Helden je Bande: { Bande: 0 … 3 }.
@@ -72,14 +75,14 @@ static func band_value(band: String, count: int) -> float:
 static func band_text(band: String, count: int) -> String:
 	var value: float = BAND_VALUES[band][1 if count >= 3 else 0]
 	match band:
-		"raufbolde": return "+%d %% Angriffsschaden" % roundi(value * 100.0)
-		"dickschaedel": return "Start mit Schild (%d %%)" % roundi(value * 100.0)
-		"elemente": return "Start mit %d Mana" % roundi(value)
-	return "Alle heilen sich langsam" if count < 3 else "Alle heilen sich schneller"
+		"raufbolde": return Loc.t("+%d %% Angriffsschaden") % roundi(value * 100.0)
+		"dickschaedel": return Loc.t("Start mit Schild (%d %%)") % roundi(value * 100.0)
+		"elemente": return Loc.t("Start mit %d Mana") % roundi(value)
+	return Loc.t("Alle heilen sich langsam") if count < 3 else Loc.t("Alle heilen sich schneller")
 
 
 static func _make_all() -> Array:
-	return [
+	return [ # loc
 		_unit("rekrut", "Rekrut", "Mongo", "Ein ganz normaler Mongo mit viel Mut und wenig Plan.",
 				Color(0.72, 0.62, 0.4), # khaki: deutlich anders als Brocken (graublau)
 				[560.0, 15.0, 1.0, 34.0, 2.4, 0.9],

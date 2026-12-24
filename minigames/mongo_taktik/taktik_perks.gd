@@ -17,7 +17,7 @@ const HASTE := 1.15
 const CHAIR_HEALTH := 0.88
 
 ## Kennung -> [Name, Erklärung, Farbe des Symbols]
-const ALL := {
+const ALL := { # loc
 	"banane": ["Bananenschalen", "Zu Beginn des Kampfs rutschen alle Gegner aus: 1,2 Sekunden betäubt.", Color(0.95, 0.8, 0.15)],
 	"zaehne": ["Vampirzähne", "Deine Helden heilen sich um 30 % ihres Angriffsschadens.", Color(0.7, 0.1, 0.25)],
 	"kaktus": ["Kaktusweste", "Wer deine Helden angreift, bekommt 50 % des Schadens selbst ab.", Color(0.2, 0.6, 0.3)],
@@ -32,11 +32,11 @@ const ALL := {
 
 
 static func title(id: String) -> String:
-	return ALL[id][0]
+	return Loc.t(ALL[id][0])
 
 
 static func text(id: String) -> String:
-	return ALL[id][1]
+	return Loc.t(ALL[id][1])
 
 
 static func color(id: String) -> Color:
