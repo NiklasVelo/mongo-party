@@ -1,8 +1,8 @@
 extends Minigame
 ## Chaos-Minigolf: Alle spielen gleichzeitig dieselbe Bahn, drei Bahnen nacheinander. Karte je Runde
-## per round_seed (oder --map): Wiese (Windmühle, Looping, Lava) oder Reichstag (drei von sechs Bahnen,
-## auf dem Dach und drinnen). Die Bälle stoßen sich gegenseitig weg. Wer einlocht, schaut zu; eine Bahn endet,
-## wenn alle drin sind (oder keine Schläge mehr haben) oder die Zeit um ist. Wenigste Schläge gewinnt.
+## per round_seed (oder --map): Wiese (Windmühle, Looping, Lava), Reichstag oder Drachenschloss (je
+## drei von sechs Bahnen, erst draußen, dann drinnen). Die Bälle stoßen sich gegenseitig weg. Wer einlocht,
+## schaut zu; eine Bahn endet, wenn alle drin sind (oder keine Schläge mehr haben) oder die Zeit um ist. Wenigste Schläge gewinnt.
 ## Regeln und Physik: golf_course.gd, Aussehen: golf_look.gd.
 ##
 ## Netzwerk: Der Server rechnet alle Bälle (golf_course.gd, mit Regeln) und schickt alle 50 ms den
@@ -277,6 +277,9 @@ func _server_tick(delta: float) -> void:
 			"loop":
 				_on_loop(i, b.pos, b.loop_speed, b.loop_ok)
 				rpc_clients(&"_rpc_loop", i, b.pos, b.loop_speed, b.loop_ok)
+			"tube":
+				_on_tube(i)
+				rpc_clients(&"_rpc_tube", i, b.tube)
 	_send_timer -= delta
 	if _send_timer <= 0.0:
 		_send_timer = SEND_INTERVAL
@@ -290,7 +293,7 @@ func _hole_done() -> bool:
 	if _hole_left <= 0.0:
 		return true
 	for b: Course.Ball in _balls:
-		if b.state == Course.State.LOOP:
+		if b.state == Course.State.LOOP or b.state == Course.State.TUBE:
 			return false
 		if b.state == Course.State.ROLL and (b.strokes < Course.MAX_STROKES or not b.resting()):
 			return false
@@ -383,8 +386,14 @@ func _rpc_snapshot(data: PackedFloat32Array, states: PackedByteArray) -> void:
 			if state == Course.State.LOOP or b.loop_time < Course.loop_duration(b) - 0.15:
 				continue
 			b.state = Course.State.ROLL
+		elif b.state == Course.State.TUBE:
+			var tube: Dictionary = Course.hole(_hole)["tubes"][b.tube]
+			if state == Course.State.TUBE or b.loop_time < Course.tube_duration(tube) - 0.15:
+				continue
+			b.state = Course.State.ROLL
+			b.pos = tube["out"] # von hier aus weich angleichen, nicht von der Saugöffnung
 		elif state != Course.State.ROLL:
-			continue # Looping oder Loch kommt mit eigenem Ereignis
+			continue # Looping, Rohrpost oder Loch kommt mit eigenem Ereignis
 		var shown := _shown_ball(i)
 		b.strokes = strokes
 		b.pos = Vector2(data[3 + i * 4], data[4 + i * 4])
@@ -449,7 +458,7 @@ func _rpc_lava(i: int, spot: Vector2, strokes: int) -> void:
 		b.pos = spot
 		b.vel = Vector2.ZERO
 		b.strokes = strokes
-		if b.state == Course.State.LOOP:
+		if b.state == Course.State.LOOP or b.state == Course.State.TUBE:
 			b.state = Course.State.ROLL
 		_on_lava(i, lava_at, strokes)
 
@@ -462,7 +471,7 @@ func _on_lava(i: int, _at: Vector2, _strokes: int) -> void:
 	var drop: bool = Course.hole(_hole)["hazard"] == "drop"
 	Sfx.play_at("faellt" if drop else "zischen", _ball_position(i), 0.0, 20.0)
 	if players[i] == local_id():
-		_show_message("Durch den Lichtschacht gefallen! +1 Schlag" if drop else "In der Lava geschmolzen! +1 Schlag", 2.2)
+		_show_message("Durch die Öffnung gefallen! +1 Schlag" if drop else "In der Lava geschmolzen! +1 Schlag", 2.2)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -486,6 +495,30 @@ func _on_loop(i: int, _pos: Vector2, _speed: float, ok: bool) -> void:
 	Sfx.play_at("zoom", _ball_position(i), -4.0, 18.0, 0.1)
 	if players[i] == local_id() and not ok:
 		_show_message("Zu wenig Schwung für den Looping!", 2.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_tube(i: int, tube: int) -> void:
+	var tubes: Array = Course.hole(_hole)["tubes"]
+	if i >= 0 and i < _balls.size() and tube >= 0 and tube < tubes.size():
+		var b: Course.Ball = _balls[i]
+		b.pos = tubes[tube]["in"]
+		b.vel = Vector2.ZERO
+		b.state = Course.State.TUBE
+		b.tube = tube
+		b.loop_time = 0.0
+		_on_tube(i)
+
+
+## Rohrpost: Ball i wird eingesaugt.
+func _on_tube(i: int) -> void:
+	if i < _ball_offsets.size():
+		_ball_offsets[i] = Vector3.ZERO
+	if _camera == null:
+		return
+	Sfx.play_at("zoom", _ball_position(i), -3.0, 18.0, 0.1)
+	if players[i] == local_id():
+		_show_message("Ab durch die Rohrpost!", 1.6)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -554,8 +587,10 @@ func _bot_tick(delta: float) -> void:
 	_bot_timer -= delta
 	if _bot_timer > 0.0:
 		return
-	_bot_timer = BotLevel.reaction(_bot_rng.randf_range(0.7, 1.8))
 	var shot := Course.bot_shot(Course.hole(_hole), b.pos)
+	if not Course.doors_ready(Course.hole(_hole), b.pos, shot, _clock):
+		return # Tür geht gleich auf
+	_bot_timer = BotLevel.reaction(_bot_rng.randf_range(0.7, 1.8))
 	var err: float = BotLevel.AIM_ERROR[BotLevel.level()]
 	var yaw: float = shot[0] + _bot_rng.randf_range(-0.05, 0.05) * err
 	var power: float = shot[1] * (1.0 + _bot_rng.randf_range(-0.06, 0.06) * err)
@@ -633,6 +668,9 @@ func _ball_position(i: int) -> Vector3:
 		var lx: float = lp["x"] if not lp.is_empty() else b.pos.x
 		var x := lerpf(b.pos.x, lx, sin(a * 0.5)) # auf die schmale Looping-Bahn
 		return Vector3(x, Course.LOOP_RADIUS - cos(a) * r, z0 + sin(a) * r)
+	if b.state == Course.State.TUBE:
+		var tube: Dictionary = Course.hole(_hole)["tubes"][b.tube]
+		return Course.tube_point(tube, b.loop_time / Course.tube_duration(tube))
 	if b.state == Course.State.HOLED:
 		return Vector3(b.pos.x, -0.4, b.pos.y)
 	return Vector3(b.pos.x, Course.RADIUS, b.pos.y)
@@ -648,7 +686,7 @@ func _update_balls(delta: float) -> void:
 		var node := _ball_nodes[i]
 		var b: Course.Ball = _balls[i]
 		_ball_offsets[i] = _ball_offsets[i].lerp(Vector3.ZERO, 1.0 - exp(-10.0 * delta))
-		node.visible = b.state == Course.State.ROLL or b.state == Course.State.LOOP
+		node.visible = _playing(i)
 		node.position = _shown_ball(i)
 		var flat := Vector3(b.vel.x, 0.0, b.vel.y)
 		if flat.length() > 0.05:
@@ -710,7 +748,7 @@ func _update_characters(delta: float) -> void:
 		else:
 			character.rotation.y = lerp_angle(character.rotation.y, _stance_turn(i), 1.0 - exp(-10.0 * delta))
 			character.anim = "cheer" if _time < _cheer_until[i] else "idle"
-		character.holds_item = b.state == Course.State.ROLL or b.state == Course.State.LOOP
+		character.holds_item = _playing(i)
 		var club := _clubs[i]
 		club.visible = character.holds_item
 		# Schwung: ausholen, durchziehen, zurück
@@ -725,15 +763,19 @@ func _update_characters(delta: float) -> void:
 
 func _followed() -> int:
 	var own := players.find(local_id())
-	if own >= 0 and (_balls[own].state == Course.State.ROLL or _balls[own].state == Course.State.LOOP):
+	if own >= 0 and _playing(own):
 		return own
 	# Zuschauen: der gewählte Spieler, sonst der nächste, der noch spielt
 	for k in players.size():
 		var i := posmod(_view + k, players.size())
-		var s: int = _balls[i].state
-		if s == Course.State.ROLL or s == Course.State.LOOP:
+		if _playing(i):
 			return i
 	return clampi(_view, 0, players.size() - 1)
+
+
+## Ist der Ball noch unterwegs (auf der Bahn, im Looping oder in der Rohrpost)?
+func _playing(i: int) -> bool:
+	return _balls[i].state in [Course.State.ROLL, Course.State.LOOP, Course.State.TUBE]
 
 
 func _update_camera() -> void:

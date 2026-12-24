@@ -2,7 +2,7 @@ extends Node
 ## Test des Minispiels „Brückenbauer“ ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/brueckenbauer_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS]]
-## Geprüft: Anmeldung, sechs Karten (Anker, Höhen, Baupläne der Bots), Preise und Regeln, Zerlegen gezogener Linien,
+## Geprüft: Anmeldung, 16 Karten (Anker, Höhen, Baupläne der Bots, Lösbarkeit, Aussehen, gesperrte Bereiche), Preise und Regeln, Zerlegen gezogener Linien,
 ## Prüfung durch den Server, Statik (allein bricht die Straße, Dreiecke halten, Seile nur auf Zug, Termiten), eine
 ## Kolonne (Fahrzeuge, Fahrrad, Rekordname), ganze Partie bis zur Rangliste, Verlassen, Zeitablauf und 12 Spieler.
 
@@ -10,6 +10,10 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/brueckenbauer/brueckenbauer.tscn")
 const Game := preload("res://minigames/brueckenbauer/brueckenbauer.gd")
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
+const Land := preload("res://minigames/brueckenbauer/bruecken_land.gd")
+## Je Karte ab der siebten ein Bauplan im Budget, der die ganze Kolonne trägt: [Baustoff, ax, ay, bx, by, …]
+const PLANS := "res://tools/bruecken_plaene/plan_%s.txt"
+const FIRST_NEW := 6
 const Statik := preload("res://minigames/brueckenbauer/bruecken_statik.gd")
 
 var _failed := 0
@@ -28,12 +32,14 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_test_info()
 	_test_maps()
+	_test_new_maps()
 	_test_rules()
 	_test_statics()
 	_test_convoy()
 	await _test_game()
 	await _test_leaving()
 	await _test_twelve()
+	await _test_scenes()
 	print("brueckenbauer_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -72,7 +78,7 @@ func _test_info() -> void:
 
 
 func _test_maps() -> void:
-	_check(Rules.MAPS.size() == 6, "sechs Karten")
+	_check(Rules.MAPS.size() == 16, "16 Karten")
 	_check(Rules.MAPS.filter(func(m: Dictionary) -> bool: return m["goal"] != 0).size() >= 4, "zu wenige Karten mit Höhenunterschied")
 	for map: Dictionary in Rules.MAPS:
 		for a in Rules.anchors(map):
@@ -83,7 +89,31 @@ func _test_maps() -> void:
 			var result := _run(map, plan)
 			_check(result["crossed"] >= 1, "%s: Bauplan %d trägt nicht einmal den Roller" % [map["id"], level])
 			_check(_run(map, plan)["crossed"] == result["crossed"], "%s: Rechnung nicht wiederholbar" % map["id"])
-	_check(Rules.map_index(7) == 1 and Rules.map_index(0, "eis") == 3, "Kartenwahl")
+	_check(Rules.map_index(17) == 1 and Rules.map_index(15) == 15 and Rules.map_index(0, "eis") == 3, "Kartenwahl")
+
+
+## Die Karten ab der siebten: lösbar, aber nicht mit der einfachsten Bot-Brücke; Name, Aussehen und Sperren stimmen.
+func _test_new_maps() -> void:
+	var names := {}
+	for map: Dictionary in Rules.MAPS:
+		names[map["name"]] = true
+		_check(Land.LOOKS.has(map["id"]), "%s: kein Aussehen" % map["id"])
+		_check(map["name"].length() <= 13, "%s: Name zu lang für die Anzeigen" % map["id"])
+	_check(names.size() == Rules.MAPS.size(), "Kartennamen doppelt")
+	for map: Dictionary in Rules.MAPS.slice(FIRST_NEW):
+		var plan := PackedInt32Array(JSON.parse_string(FileAccess.get_file_as_string(PLANS % map["id"])))
+		_check(Rules.count(plan) > 0 and Rules.clean(map, plan) == plan, "%s: Musterplan ungültig oder zu teuer" % map["id"])
+		_check(_run(map, plan)["crossed"] == Rules.CONVOY.size(), "%s: Musterplan trägt nicht die ganze Kolonne" % map["id"])
+		_check(_run(map, Rules.bot_plan(map, 0))["crossed"] < Rules.CONVOY.size(), "%s: zu leicht, einfachste Brücke trägt alles" % map["id"])
+	# Gesperrter Bereich [3, -11, 7, -2]: hindurch nicht, am Rand entlang schon, auf den alten Karten ohne Wirkung
+	var garden: Dictionary = Rules.MAPS[Rules.map_index(0, "kirsch")]
+	var wood := Rules.Kind.WOOD
+	_check(Rules.problem(garden, wood, Vector2i(4, -2), Vector2i(4, -5)) == garden["blocked_text"], "Teil ragt in den gesperrten Bereich")
+	_check(Rules.problem(garden, Rules.Kind.STEEL, Vector2i(2, -5), Vector2i(4, -1)) != "", "Teil schneidet eine Ecke")
+	_check(Rules.problem(garden, wood, Vector2i(4, -2), Vector2i(6, -2)) == "" and Rules.problem(garden, wood, Vector2i(3, -2), Vector2i(3, -6)) == "", "Rand ist erlaubt")
+	_check(Rules.in_blocked(garden, Vector2i(5, -5)) and not Rules.in_blocked(garden, Vector2i(3, -5)), "Punkt im gesperrten Bereich")
+	_check(Rules.clean(garden, PackedInt32Array([wood, 4, -2, 4, -5])).is_empty(), "der Server nimmt ein gesperrtes Teil an")
+	_check(not Rules.blocked(Rules.MAPS[0], Vector2i(4, 0), Vector2i(4, -6)), "alte Karte gesperrt")
 
 
 func _test_rules() -> void:
@@ -247,3 +277,18 @@ func _test_twelve() -> void:
 	_check(all == range(1, 13), "alle zwölf gewertet")
 	game.queue_free()
 	await _physics(2)
+
+
+## Jede neue Karte einmal mit zwölf Spielern aufbauen und Bild für Bild bewegen (Boote, Bahnen, Geysire).
+func _test_scenes() -> void:
+	for map: Dictionary in Rules.MAPS.slice(FIRST_NEW):
+		var game := _start(12, map["id"])
+		await _physics(2)
+		_check(game.map["id"] == map["id"] and game.spuren.size() == 12, "%s: Aufbau" % map["id"])
+		_check(game._land.deko is Land.Biome, "%s: keine Deko" % map["id"])
+		game._land.deko.animate(5.0)
+		if map.has("blocked"):
+			var moving: Array = game._land.deko._riders + game._land.deko._jets
+			_check(not moving.is_empty(), "%s: im gesperrten Bereich bewegt sich nichts" % map["id"])
+		game.queue_free()
+		await _physics(2)
