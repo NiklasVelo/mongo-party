@@ -277,7 +277,7 @@ func _alive_groups() -> Array:
 
 
 func _group_name(group: int) -> String:
-	return Teams.team_name(group) if is_team_mode() else get_player_name(group)
+	return Loc.render(group_label(group))
 
 
 func _same_team(a: int, b: int) -> bool:
@@ -643,7 +643,7 @@ func _on_prepare(data: Dictionary) -> void:
 	_time_left = ROUND_TIME
 	_update_fluff_tags()
 	if _center_label:
-		_center_label.text = "Durchgang %d / %d" % [_round, _durchgaenge]
+		_center_label.text = tr("Durchgang %d / %d") % [_round, _durchgaenge]
 		_update_scores(data.get("points", _points))
 
 
@@ -731,16 +731,17 @@ func _on_out(victim: int, pusher: int, cause: Variant) -> void:
 	elif pusher >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(pusher), get_player_name(victim)])
 	else:
-		_add_feed("%s ist aus dem Bett gefallen" % get_player_name(victim))
+		_add_feed(tr("%s ist aus dem Bett gefallen") % get_player_name(victim))
 	if victim == local_id():
 		_center_label.text = "Aaah! Du bist aus dem Bett gefallen."
 		_after(2.0, func() -> void:
-			if _center_label.text.begins_with("Aaah"):
+			if _center_label.text.begins_with("Aaah"): # noloc
 				_center_label.text = "")
 	elif pusher == local_id():
-		_center_label.text = "Aus dem Bett gehauen: %s!" % get_player_name(victim)
+		var knocked := tr("Aus dem Bett gehauen: %s!") % get_player_name(victim)
+		_center_label.text = knocked
 		_after(1.5, func() -> void:
-			if _center_label.text.begins_with("Aus dem Bett"):
+			if _center_label.text == knocked:
 				_center_label.text = "")
 
 
@@ -760,11 +761,11 @@ func _on_round_end(result: Dictionary) -> void:
 		return
 	var names: Array = winners.map(func(g: int) -> String: return _group_name(g))
 	if names.is_empty():
-		_center_label.text = "Durchgang %d: alle aus dem Bett!" % result["round"]
+		_center_label.text = tr("Durchgang %d: alle aus dem Bett!") % result["round"]
 	elif names.size() == 1:
-		_center_label.text = "%s gewinnt Durchgang %d!" % [names[0], result["round"]]
+		_center_label.text = tr("%s gewinnt Durchgang %d!") % [names[0], result["round"]]
 	else:
-		_center_label.text = "Zeit um! Unentschieden zwischen %s" % ", ".join(names)
+		_center_label.text = tr("Zeit um! Unentschieden zwischen %s") % ", ".join(names)
 	_update_scores(result["points"], result["gained"])
 
 
@@ -1190,7 +1191,7 @@ func _after(seconds: float, callback: Callable) -> void:
 
 func _build_hud() -> void:
 	var kit := HudKit.make(self)
-	_clock = kit.add(HudKit.Clock.new("Durchgang"), HudKit.TOP_LEFT)
+	_clock = kit.add(HudKit.Clock.new("Durchgang"), HudKit.TOP_LEFT) # loc
 	_clock.size.x = 200.0
 	_board = kit.add(HudKit.Board.new(), HudKit.TOP_RIGHT)
 	_board.title = "Punkte"
@@ -1231,7 +1232,7 @@ func _build_hud() -> void:
 
 func _update_hud() -> void:
 	_clock.set_time(_time_left)
-	_clock.set_caption("Durchgang %d/%d  ·  noch %d" % [maxi(1, _round), _durchgaenge, _alive.size()])
+	_clock.set_caption(tr("Durchgang %d/%d  ·  noch %d") % [maxi(1, _round), _durchgaenge, _alive.size()])
 	_swing_ring.visible = _own_alive()
 	_throw_ring.visible = _own_alive()
 	_refresh_board()
@@ -1239,7 +1240,7 @@ func _update_hud() -> void:
 	_wind_label.position.y = 60.0 if _own_alive() else 106.0 # beim Zuschauen unter „Du schaust zu“
 	if not _own_alive():
 		if _avatars.local_avatar and _state == State.FIGHT:
-			_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
+			_hint_label.text = Keybinds.fill(tr("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 		elif _avatars.local_avatar == null:
 			_hint_label.text = "Du schaust zu."
 		else:
@@ -1250,7 +1251,7 @@ func _update_hud() -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _state == State.PREP:
-		_hint_label.text = Keybinds.fill("{primary} zuschlagen  ·  {aim} Kissen werfen  ·  {jump} springen")
+		_hint_label.text = Keybinds.fill(tr("{primary} zuschlagen  ·  {aim} Kissen werfen  ·  {jump} springen"))
 	else:
 		_hint_label.text = ""
 
@@ -1268,8 +1269,8 @@ func _wind_text() -> String:
 	var screen_angle := atan2(wind.dot(right), wind.dot(forward))
 	var arrow: String = arrows[posmod(roundi(screen_angle / (TAU / 8.0)), 8)]
 	if storm:
-		return ("Der Orkan dreht!  " if _gust_time < 0.0 else "Orkan  ") + arrow
-	return ("Windböe kommt!  " if _gust_time < 0.0 else "Windböe!  ") + arrow
+		return (tr("Der Orkan dreht!") if _gust_time < 0.0 else tr("Orkan")) + "  " + arrow
+	return (tr("Windböe kommt!") if _gust_time < 0.0 else tr("Windböe!")) + "  " + arrow
 
 
 func _update_scores(points: Dictionary, gained: Dictionary = {}) -> void:

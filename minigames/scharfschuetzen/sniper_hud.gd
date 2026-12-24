@@ -41,7 +41,7 @@ func _init(game, under: Control, map_picture: Texture2D) -> void:
 	ammo = layer.add(Ammo.new(), HudKit.BOTTOM_RIGHT)
 	radar = layer.add(Radar.new(), HudKit.BOTTOM_LEFT)
 	radar.picture = map_picture
-	life = HudKit.Bar.new("Leben", HudKit.RED.lightened(0.1), &"heart")
+	life = HudKit.Bar.new("Leben", HudKit.RED.lightened(0.1), &"heart") # loc
 	life.hide()
 	layer.add(life, HudKit.BOTTOM, Vector2(-15, -4))
 
@@ -182,9 +182,9 @@ class Ammo extends HudKit.Widget:
 				_cartridge(Vector2(x, 50), Color(0.93, 0.7, 0.28, t), Color(0.85, 0.45, 0.25, t))
 				draw_set_transform(Vector2.ZERO)
 		if _loading:
-			Draw.text(self, Vector2(0, 86), "lädt nach", 12, PartyTheme.GOLD, size.x, HORIZONTAL_ALIGNMENT_CENTER)
+			Draw.text(self, Vector2(0, 86), Loc.t("lädt nach"), 12, PartyTheme.GOLD, size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		elif low:
-			Draw.text(self, Vector2(0, 86), Keybinds.fill("{reload}: nachladen"), 12, HudKit.RED.lightened(0.2), size.x, HORIZONTAL_ALIGNMENT_CENTER)
+			Draw.text(self, Vector2(0, 86), Keybinds.fill(Loc.t("{reload}: nachladen")), 12, HudKit.RED.lightened(0.2), size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 	## Eine Patrone im Stil 8×57: Hülse mit Rille und Schulter, Spitzgeschoss.
 	func _cartridge(at: Vector2, brass: Color, tip: Color) -> void:

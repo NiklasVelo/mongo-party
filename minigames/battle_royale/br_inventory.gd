@@ -151,9 +151,9 @@ func _draw() -> void:
 	draw_rect(panel, Color(1, 1, 1, 0.25), false, 2.0)
 	var x := panel.position.x + EDGE
 	var wide := panel.size.x - EDGE * 2.0
-	BrHud.text(self, Vector2(x, panel.position.y + 24), "Inventar", 20, Color(1.0, 0.9, 0.4))
-	BrHud.text(self, Vector2(x, panel.position.y + 24), "Tab: zurück ins Spiel", 15, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_RIGHT)
-	BrHud.text(self, Vector2(x, panel.end.y - 9), "Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz",
+	BrHud.text(self, Vector2(x, panel.position.y + 24), Loc.t("Inventar"), 20, Color(1.0, 0.9, 0.4))
+	BrHud.text(self, Vector2(x, panel.position.y + 24), Loc.t("Tab: zurück ins Spiel"), 15, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_RIGHT)
+	BrHud.text(self, Vector2(x, panel.end.y - 9), Loc.t("Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz"),
 			14, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_CENTER)
 	var over := _slot_at(_mouse)
 	var dragging := _pressed >= 0 and not _item(_pressed).is_empty() and not _fixed(_pressed) and over != _pressed

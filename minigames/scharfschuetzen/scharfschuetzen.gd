@@ -193,9 +193,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 func start() -> void:
 	if can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_help.intro("Ein Treffer reicht!", Teams.team_name(get_team_of(local_id())) if is_team_mode() and is_participant() else "",
+	_help.intro("Ein Treffer reicht!", tr(Teams.team_name(get_team_of(local_id()))) if is_team_mode() and is_participant() else "", # loc
 			Teams.team_color(get_team_of(local_id())) if is_team_mode() and is_participant() else Color.WHITE,
-			["{aim} halten: Zielfernrohr, {primary}: schießen", "Nach jedem Schuss die Deckung wechseln, {crouch} duckt",
+			["{aim} halten: Zielfernrohr, {primary}: schießen", "Nach jedem Schuss die Deckung wechseln, {crouch} duckt", # loc
 			"Nach 45 s schrumpft die Zone: Lauf in den weißen Kreis auf der Karte"])
 	if is_server():
 		_start_round()
@@ -226,7 +226,7 @@ func _process(delta: float) -> void:
 			Sfx.countdown(before, _time_left, self)
 			if before > ROUND_TIME - ZONE_START + 5.0 and _time_left <= ROUND_TIME - ZONE_START + 5.0:
 				Sfx.play("gong", -6.0, 0.0, self, 0.6)
-				_help.explain_once("zone", "Gleich schrumpft die Zone. Der weiße Kreis auf der Karte bleibt sicher.")
+				_help.explain_once("zone", "Gleich schrumpft die Zone. Der weiße Kreis auf der Karte bleibt sicher.") # loc
 	if _camera:
 		_local_tick(delta)
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING and _state != State.DONE \
@@ -339,7 +339,7 @@ func _alive_groups() -> Array:
 
 
 func _group_name(group: int) -> String:
-	return Teams.team_name(group) if is_team_mode() else get_player_name(group)
+	return Loc.render(group_label(group))
 
 
 # --- Server: Ablauf ----------------------------------------------------------------
@@ -594,7 +594,7 @@ func _on_prepare(data: Dictionary) -> void:
 	_time_left = ROUND_TIME
 	if _hud:
 		if _round > 1 or not _help.is_card_open() and not _help.is_goal_open(): # sonst steht dort noch das Ziel
-			_hud.center.say("Durchgang %d von %d" % [_round, DURCHGAENGE], _map_info["name"], PartyTheme.GOLD, PREP_TIME)
+			_hud.center.say(tr("Durchgang %d von %d") % [_round, DURCHGAENGE], tr(_map_info["name"]), PartyTheme.GOLD, PREP_TIME)
 
 
 func _on_fight() -> void:
@@ -604,7 +604,7 @@ func _on_fight() -> void:
 	if own and _alive.has(own.player_id):
 		own.controls_enabled = true
 	if _hud and not _help.is_card_open() and not _help.is_goal_open():
-		_hud.center.say("Los!", "", PartyTheme.GOLD, 1.0)
+		_hud.center.say(tr("Los!"), "", PartyTheme.GOLD, 1.0)
 
 
 func _on_shot(shooter: int, origin: Vector3, end: Vector3, victim: int) -> void:
@@ -672,14 +672,14 @@ func _show_death(victim: int, killer: int) -> void:
 	var meters := roundi(_last_line[1].distance_to(_last_line[2])) if killer >= 0 and not _last_line.is_empty() else 0
 	if victim == local_id():
 		if killer >= 0:
-			_hud.center.say("Erwischt von %s" % get_player_name(killer), "aus %d m" % meters, Color(1.0, 0.5, 0.42), 2.2)
+			_hud.center.say(tr("Erwischt von %s") % get_player_name(killer), tr("aus %d m") % meters, Color(1.0, 0.5, 0.42), 2.2)
 		elif in_zone:
-			_hud.center.say("Die Zone hat dich erwischt", "", Color(1.0, 0.5, 0.42), 2.2)
+			_hud.center.say(tr("Die Zone hat dich erwischt"), "", Color(1.0, 0.5, 0.42), 2.2)
 	elif killer == local_id():
 		if not _effects_node.is_following(): # im Schlussbild sitzt das Fadenkreuz nicht auf dem Ziel
 			_hud.center.hit()
 		_klang.hit_bell()
-		_hud.center.say("Treffer auf %d m" % meters, "%s ist raus" % get_player_name(victim), PartyTheme.GOLD, 1.8)
+		_hud.center.say(tr("Treffer auf %d m") % meters, tr("%s ist raus") % get_player_name(victim), PartyTheme.GOLD, 1.8)
 
 
 func _on_round_end(result: Dictionary) -> void:
@@ -708,11 +708,12 @@ func _on_round_end(result: Dictionary) -> void:
 		var names: Array = winners.map(func(g: int) -> String: return _group_name(g))
 		if names.size() == 1:
 			Sfx.play("jubel", -9.0, 0.03, self)
-			_hud.center.say("%s gewinnt" % names[0], "Durchgang %d von %d" % [result["round"], DURCHGAENGE], tint.lightened(0.35), END_TIME)
+			_hud.center.say(tr("%s gewinnt") % names[0], tr("Durchgang %d von %d") % [result["round"], DURCHGAENGE], tint.lightened(0.35), END_TIME)
 		elif names.is_empty():
-			_hud.center.say("Niemand übrig", "Durchgang %d von %d" % [result["round"], DURCHGAENGE], Color.WHITE, END_TIME)
+			_hud.center.say(tr("Niemand übrig"), tr("Durchgang %d von %d") % [result["round"], DURCHGAENGE], Color.WHITE, END_TIME)
 		else:
-			_hud.center.say("Zeit um!", "Unentschieden zwischen %s" % (", ".join(names) if names.size() <= 3 else "%d %s" % [names.size(), "Teams" if is_team_mode() else "Spielern"]),
+			_hud.center.say(tr("Zeit um!"), tr("Unentschieden zwischen %s") % ", ".join(names) if names.size() <= 3 \
+					else (tr("Unentschieden zwischen %d Teams") if is_team_mode() else tr("Unentschieden zwischen %d Spielern")) % names.size(),
 					Color.WHITE, END_TIME))
 
 
@@ -958,19 +959,19 @@ func _update_hint() -> void:
 	if _effects_node.is_following() or _state == State.END or _state == State.DONE:
 		text = ""
 	elif _avatars.local_avatar == null:
-		text = "Du schaust zu"
+		text = "Du schaust zu" # loc
 	elif not _own_alive():
-		text = "Du bist raus. {spectate_prev} / {spectate_next}: anderen zusehen" if _state == State.FIGHT else ""
+		text = "Du bist raus. {spectate_prev} / {spectate_next}: anderen zusehen" if _state == State.FIGHT else "" # loc
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _avatars.local_avatar.bot:
-		text = "Klicken, um zu spielen"
+		text = "Klicken, um zu spielen" # loc
 	elif _state == State.PREP:
-		text = "{primary} schießen · {aim} halten: Zielfernrohr · {crouch} ducken"
+		text = "{primary} schießen · {aim} halten: Zielfernrohr · {crouch} ducken" # loc
 	elif _state != State.FIGHT:
 		text = ""
 	elif _fight_time() < PROTECT_TIME:
-		text = "Schutzzeit: noch %d s zählt kein Treffer" % ceili(PROTECT_TIME - _fight_time())
+		text = tr("Schutzzeit: noch %d s zählt kein Treffer") % ceili(PROTECT_TIME - _fight_time())
 	elif _fight_time() >= ZONE_START and _outside_zone(_avatars.local_avatar.global_position):
-		text = "Außerhalb der Zone! Lauf dem Pfeil nach"
+		text = "Außerhalb der Zone! Lauf dem Pfeil nach" # loc
 	elif _bolt.is_loading() and _bolt.mag > 0:
-		text = "{primary} oder {aim}: Laden abbrechen"
+		text = "{primary} oder {aim}: Laden abbrechen" # loc
 	_help.step(text)

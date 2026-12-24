@@ -88,7 +88,7 @@ var _prop_spots: Array[Vector3] = []
 
 # Karte (maps.gd): Kennung und Name
 var _map_id := "hof"
-var _map_name := "Bauernhof"
+var _map_name := "Bauernhof" # noloc
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
@@ -409,13 +409,13 @@ func _on_prepare(data: Dictionary) -> void:
 	if _center_label:
 		var own := local_id()
 		if _seekers.has(own):
-			_center_label.text = "Durchgang %d / %d – Du suchst!" % [_round, _rounds_total]
+			_center_label.text = tr("Durchgang %d / %d – Du suchst!") % [_round, _rounds_total]
 		elif _hiders.has(own):
-			_center_label.text = "Durchgang %d / %d – Versteck dich!" % [_round, _rounds_total]
+			_center_label.text = tr("Durchgang %d / %d – Versteck dich!") % [_round, _rounds_total]
 		else:
-			_center_label.text = "Durchgang %d / %d" % [_round, _rounds_total]
+			_center_label.text = tr("Durchgang %d / %d") % [_round, _rounds_total]
 		if _round == 1:
-			_center_label.text += "\nKarte: %s" % _map_name
+			_center_label.text += "\n" + tr("Karte: %s") % tr(_map_name)
 		_update_scores()
 
 
@@ -434,14 +434,14 @@ func _on_state(state: int, duration: float) -> void:
 	if _state == State.HIDE:
 		_center_label.text = "Lauf und versteck dich!" if _hiders.has(local_id()) else ""
 		_after(2.0, func() -> void:
-			if _center_label.text.begins_with("Lauf"):
+			if _center_label.text.begins_with("Lauf"): # noloc
 				_center_label.text = "")
 	elif _state == State.SEEK:
 		_whistle_left = 0.0
 		Sfx.play("suche", -20.0, 0.0, self)
 		_center_label.text = "Die Suche beginnt!"
 		_after(1.5, func() -> void:
-			if _center_label.text.begins_with("Die Suche"):
+			if _center_label.text.begins_with("Die Suche"): # noloc
 				_center_label.text = "")
 
 
@@ -454,9 +454,10 @@ func _on_disguise(id: int, kind: int) -> void:
 		if not _seekers.has(local_id()): # Sucher dürfen es nicht hören
 			Sfx.play_at("verwandeln", avatar.global_position, -10.0, 6.0)
 	if avatar and avatar.is_local and _center_label:
-		_center_label.text = "Du bist jetzt: %s" % Props.info(kind)["name"]
+		var now := tr("Du bist jetzt: %s") % tr(Props.info(kind)["name"])
+		_center_label.text = now
 		_after(1.2, func() -> void:
-			if _center_label.text.begins_with("Du bist jetzt"):
+			if _center_label.text == now:
 				_center_label.text = "")
 
 
@@ -502,12 +503,12 @@ func _on_caught(victim: int, catcher: int, points: Dictionary) -> void:
 			_burst(avatar.global_position + Vector3(0, 1.0, 0), 30, Color(1.0, 0.85, 0.3), 0.16)
 			Sfx.play("fund", -11.0, 0.0, self)
 	if _feed:
-		_add_feed("%s hat %s gefunden!" % [get_player_name(catcher), get_player_name(victim)])
+		_add_feed(tr("%s hat %s gefunden!") % [get_player_name(catcher), get_player_name(victim)])
 		_update_scores()
 		if victim == local_id():
 			_center_label.text = "Gefunden! Jetzt suchst du mit."
 			_after(2.0, func() -> void:
-				if _center_label.text.begins_with("Gefunden"):
+				if _center_label.text.begins_with("Gefunden"): # noloc
 					_center_label.text = "")
 
 
@@ -524,7 +525,7 @@ func _on_hint(points: Dictionary, spots: Dictionary) -> void:
 	if _hint_label and _seekers.has(local_id()):
 		_add_feed("Horch! Die Versteckten pfeifen.")
 	elif _hint_label and _hiders.has(local_id()):
-		_add_feed("Du hast gepfiffen: +%d" % HINT_POINTS)
+		_add_feed(tr("Du hast gepfiffen: +%d") % HINT_POINTS)
 
 
 ## Sucher hören Pfiffe lauter, weiter und deutlicher aus ihrer Richtung.
@@ -548,7 +549,7 @@ func _on_whistle(id: int, points: Dictionary, spots: Dictionary) -> void:
 	_update_scores()
 	if id == local_id():
 		_whistle_left = WHISTLE_COOLDOWN
-		_add_feed("Du hast gepfiffen: +%d" % WHISTLE_POINTS)
+		_add_feed(tr("Du hast gepfiffen: +%d") % WHISTLE_POINTS)
 
 
 func _on_round_end(result: Dictionary) -> void:
@@ -566,10 +567,10 @@ func _on_round_end(result: Dictionary) -> void:
 	if _center_label == null:
 		return
 	if survivors.is_empty():
-		_center_label.text = "Durchgang %d: Alle gefunden!" % result["round"]
+		_center_label.text = tr("Durchgang %d: Alle gefunden!") % result["round"]
 	else:
 		var names: Array = survivors.map(func(id: int) -> String: return get_player_name(id))
-		_center_label.text = "Nicht gefunden: %s (+4)" % ", ".join(names)
+		_center_label.text = tr("Nicht gefunden: %s (+4)") % ", ".join(names)
 	_update_scores()
 
 
@@ -867,7 +868,7 @@ func _build_hud() -> void:
 	_hud.add_child(_feed)
 
 	var kit := HudKit.make(self)
-	_clock = HudKit.Clock.new("Gleich geht's los")
+	_clock = HudKit.Clock.new("Gleich geht's los") # loc
 	kit.add(_clock, HudKit.TOP)
 	_heads = HudKit.Heads.new() # wer noch versteckt ist; Sucher und Gefundene sind durchgestrichen
 	_heads.head = 34.0
@@ -901,17 +902,17 @@ func _update_hud() -> void:
 	var own := local_id()
 	var phase := ""
 	match _state:
-		State.HIDE: phase = "Verstecken"
-		State.SEEK: phase = "Suchen"
-		State.END, State.DONE: phase = "Ende"
-		_: phase = "Gleich geht's los"
+		State.HIDE: phase = Loc.t("Verstecken", "Phase")
+		State.SEEK: phase = Loc.t("Suchen", "Phase")
+		State.END, State.DONE: phase = tr("Ende")
+		_: phase = tr("Gleich geht's los")
 	_clock.set_time(_time_left)
 	_clock.set_caption(phase)
-	_board.title = "Durchgang %d von %d" % [maxi(1, _round), _rounds_total]
+	_board.title = tr("Durchgang %d von %d") % [maxi(1, _round), _rounds_total]
 	var blind := _state == State.HIDE and _seekers.has(own)
 	_blind.visible = blind
 	if blind:
-		_blind_label.text = "Augen zu!\nDie anderen verstecken sich …  %d" % ceili(_time_left)
+		_blind_label.text = tr("Augen zu!\nDie anderen verstecken sich …  %d") % ceili(_time_left)
 	_crosshair.visible = _state in [State.HIDE, State.SEEK] and not blind
 	_crosshair.add_theme_color_override("font_color",
 			Color(1, 0.4, 0.35) if _seekers.has(own) and _tap_cooldown > TAP_COOLDOWN else Color(1, 1, 1, 0.85))
@@ -919,16 +920,16 @@ func _update_hud() -> void:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _hiders.has(own) and _state in [State.PREP, State.HIDE, State.SEEK]:
 		if _aim_kind >= 0:
-			_hint_label.text = Keybinds.fill("{interact}: verwandeln in %s") % Props.info(_aim_kind)["name"]
+			_hint_label.text = Keybinds.fill(tr("{interact}: verwandeln in %s")) % tr(Props.info(_aim_kind)["name"])
 		elif _disguise.has(own):
-			_hint_label.text = Keybinds.fill("Du bist: %s  ·  Objekt anschauen + {interact}: anderes Objekt") % Props.info(_disguise[own])["name"]
+			_hint_label.text = Keybinds.fill(tr("Du bist: %s  ·  Objekt anschauen + {interact}: anderes Objekt")) % tr(Props.info(_disguise[own])["name"])
 		else:
-			_hint_label.text = Keybinds.fill("Schau ein Objekt an und drück {interact}, um dich zu verwandeln")
+			_hint_label.text = Keybinds.fill(tr("Schau ein Objekt an und drück {interact}, um dich zu verwandeln"))
 		if _state == State.SEEK:
-			_hint_label.text += "  ·  " + (Keybinds.fill("{whistle}: laut pfeifen (+%d)") % WHISTLE_POINTS if _whistle_left <= 0.0
-					else "Pfeifen in %d s" % ceili(_whistle_left))
+			_hint_label.text += "  ·  " + (Keybinds.fill(tr("{whistle}: laut pfeifen (+%d)")) % WHISTLE_POINTS if _whistle_left <= 0.0
+					else tr("Pfeifen in %d s") % ceili(_whistle_left))
 	elif _seekers.has(own) and _state == State.SEEK:
-		_hint_label.text = Keybinds.fill("{primary}: verdächtiges Objekt antippen (aus der Nähe)")
+		_hint_label.text = Keybinds.fill(tr("{primary}: verdächtiges Objekt antippen (aus der Nähe)"))
 	else:
 		_hint_label.text = ""
 

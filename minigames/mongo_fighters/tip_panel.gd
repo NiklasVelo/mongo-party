@@ -124,8 +124,8 @@ func _draw() -> void:
 func _draw_open() -> void:
 	const Draw := HudKit.Draw
 	draw_style_box(Draw.panel(Color(PartyTheme.GOLD, 0.45 + 0.5 * _pop)), Rect2(Vector2.ZERO, size))
-	Draw.title(self, Vector2(16, 31), "Wer gewinnt?", 24, PartyTheme.GOLD)
-	Draw.text(self, Vector2(size.x - 216, 29), "Dein Tipp, nur für die Ehre", 14, PartyTheme.SOFT, 200, HORIZONTAL_ALIGNMENT_RIGHT)
+	Draw.title(self, Vector2(16, 31), Loc.t("Wer gewinnt?"), 24, PartyTheme.GOLD)
+	Draw.text(self, Vector2(size.x - 216, 29), Loc.t("Dein Tipp, nur für die Ehre"), 14, PartyTheme.SOFT, 200, HORIZONTAL_ALIGNMENT_RIGHT)
 	var share := clampf(_left / _total, 0.0, 1.0)
 	draw_rect(Rect2(16, 40, size.x - 32, 3), Color(1, 1, 1, 0.12))
 	draw_rect(Rect2(16, 40, (size.x - 32) * share, 3), PartyTheme.GOLD if share > 0.3 else HudKit.RED)
@@ -148,16 +148,16 @@ func _draw_open() -> void:
 			if chosen:
 				Draw.symbol(self, &"check", Vector2(box.end.x - 20 if side == 0 else box.position.x + 20, box.get_center().y), 9, PartyTheme.GOLD)
 		Draw.title(self, Vector2(size.x / 2.0 - 22, HEAD + i * ROW + 28), "vs", 16, PartyTheme.SOFT, 44, HORIZONTAL_ALIGNMENT_CENTER)
-	Draw.text(self, Vector2(16, size.y - 10), Keybinds.fill("Klick oder {move_left} / {move_right}"), 14, PartyTheme.SOFT, size.x - 32,
+	Draw.text(self, Vector2(16, size.y - 10), Keybinds.fill(Loc.t("Klick oder {move_left} / {move_right}")), 14, PartyTheme.SOFT, size.x - 32,
 			HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_small() -> void:
 	const Draw := HudKit.Draw
 	draw_style_box(Draw.panel(), Rect2(Vector2.ZERO, size))
-	Draw.title(self, Vector2(14, 26), "Deine Tipps", 17, PartyTheme.GOLD)
+	Draw.title(self, Vector2(14, 26), Loc.t("Deine Tipps"), 17, PartyTheme.GOLD)
 	if _score[1] > 0:
-		Draw.text(self, Vector2(size.x - 164, 25), "%d von %d richtig" % _score, 14, PartyTheme.SOFT, 150, HORIZONTAL_ALIGNMENT_RIGHT)
+		Draw.text(self, Vector2(size.x - 164, 25), Loc.t("%d von %d richtig") % _score, 14, PartyTheme.SOFT, 150, HORIZONTAL_ALIGNMENT_RIGHT)
 	var y := 36.0
 	for row: Dictionary in _picked():
 		var side: int = (row["ids"] as Array).find(row["pick"])
@@ -167,5 +167,5 @@ func _draw_small() -> void:
 		Draw.symbol(self, symbol, Vector2(24, y + 13), 8, tint)
 		var color: Color = row["colors"][side]
 		Draw.text(self, Vector2(42, y + 18), row["names"][side], 16, color.lightened(0.45), size.x - 170)
-		Draw.text(self, Vector2(size.x - 124, y + 18), "gegen " + String(row["names"][1 - side]), 13, PartyTheme.SOFT, 110, HORIZONTAL_ALIGNMENT_RIGHT)
+		Draw.text(self, Vector2(size.x - 124, y + 18), Loc.t("gegen %s") % row["names"][1 - side], 13, PartyTheme.SOFT, 110, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += SMALL_ROW

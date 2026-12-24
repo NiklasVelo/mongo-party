@@ -417,7 +417,7 @@ func nearest(pos: Vector3) -> Dictionary:
 		var chest: Dictionary = chests[index]
 		if is_ready(index) and _near(pos, chest["pos"]) < best_distance and can_reach(pos, chest["pos"], Rules.REACH):
 			best_distance = _near(pos, chest["pos"])
-			best = { "chest": true, "id": index, "text": "Lootdrop öffnen" if is_drop(index) else "Kiste öffnen", "color": Rules.RARITY_COLORS[Rules.Rarity.GOLD], "pos": chest["pos"] }
+			best = { "chest": true, "id": index, "text": tr("Lootdrop öffnen") if is_drop(index) else tr("Kiste öffnen"), "color": Rules.RARITY_COLORS[Rules.Rarity.GOLD], "pos": chest["pos"] }
 	for id: int in items:
 		var entry: Dictionary = items[id]
 		if is_locked_here(id):

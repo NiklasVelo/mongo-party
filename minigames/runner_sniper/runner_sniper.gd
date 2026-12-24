@@ -858,11 +858,11 @@ func _on_prepare(data: Dictionary) -> void:
 			_bot_wait = randf_range(0.0, 2.0)
 	if _center_label:
 		if sniper_view:
-			_center_label.text = "Durchgang %d / %d\nDu bist SNIPER – lass keinen durch!" % [_round, Rules.ROUNDS]
+			_center_label.text = tr("Durchgang %d / %d\nDu bist SNIPER – lass keinen durch!") % [_round, Rules.ROUNDS]
 		elif _runners.has(local_id()):
-			_center_label.text = "Durchgang %d / %d\nDu bist RUNNER – ab ins Ziel!" % [_round, Rules.ROUNDS]
+			_center_label.text = tr("Durchgang %d / %d\nDu bist RUNNER – ab ins Ziel!") % [_round, Rules.ROUNDS]
 		else:
-			_center_label.text = "Durchgang %d / %d" % [_round, Rules.ROUNDS]
+			_center_label.text = tr("Durchgang %d / %d") % [_round, Rules.ROUNDS]
 		_alert_label.text = ""
 		_update_scores()
 
@@ -918,9 +918,9 @@ func _on_killed(victim: int, killer: int, points: Dictionary) -> void:
 	_add_feed("%s  →  %s" % [get_player_name(killer), get_player_name(victim)])
 	_update_scores()
 	if victim == local_id():
-		_flash("Erwischt von %s!" % get_player_name(killer), 2.0)
+		_flash(tr("Erwischt von %s!") % get_player_name(killer), 2.0)
 	elif killer == local_id():
-		_flash("Treffer! %s ist raus." % get_player_name(victim), 1.5)
+		_flash(tr("Treffer! %s ist raus.") % get_player_name(victim), 1.5)
 
 
 ## Die Schutzweste eines Runners im Ziel hat den Treffer abgefangen und ist jetzt hin.
@@ -932,7 +932,7 @@ func _on_vest_hit(victim: int, shooter: int) -> void:
 	var avatar := _avatars.get_avatar(victim)
 	if avatar:
 		Sfx.play_at("rempler", avatar.global_position, 0.0, 30.0)
-	_add_feed("Weste von %s hat gehalten" % get_player_name(victim))
+	_add_feed(tr("Weste von %s hat gehalten") % get_player_name(victim))
 	if victim == local_id():
 		_flash("Weste kaputt! Der nächste Treffer sitzt.", 2.0)
 		_fp_flinch = 1.0
@@ -959,7 +959,7 @@ func _on_progress(id: int, section: int, points: Dictionary) -> void:
 		_flash(["", "Markt geschafft! +1", "Güterbahnhof geschafft! +1", "Baustelle geschafft! +1",
 				"Im Ziel! Gewehr und Schutzweste: Hol dir den Sniper!"][section], 1.6)
 	elif section == Section.GOAL:
-		_add_feed("%s ist im Ziel und hat ein Gewehr" % get_player_name(id))
+		_add_feed(tr("%s ist im Ziel und hat ein Gewehr") % get_player_name(id))
 
 
 func _on_dash(id: int) -> void:
@@ -1523,7 +1523,7 @@ func _update_glare() -> void:
 func _update_hud() -> void:
 	_update_glare()
 	var gun := _own_gun()
-	_clock_widget.set_caption("Durchgang %d / %d" % [maxi(1, _round), Rules.ROUNDS])
+	_clock_widget.set_caption(tr("Durchgang %d / %d") % [maxi(1, _round), Rules.ROUNDS])
 	_clock_widget.set_time(_time_left)
 	_heads.show_players(self, _points.keys().filter(func(id: int) -> bool: return not _alive.has(id)))
 	_rounds.visible = _state == State.FIGHT and not gun.is_empty()
@@ -1541,17 +1541,17 @@ func _update_hud() -> void:
 	elif _own_alive():
 		_bar.visible = true
 		_bar.value = 1.0 - _dash_wait / Rules.DASH_COOLDOWN
-		_hint_label.text = Keybinds.fill("{dash}: Dash") if _dash_wait <= 0.0 else "Dash lädt …"
+		_hint_label.text = Keybinds.fill(tr("{dash}: Dash")) if _dash_wait <= 0.0 else tr("Dash lädt …")
 		_hud_sniper_alert()
 	elif _runners.has(local_id()):
 		if _alive.has(_spectated) and _runners.has(_spectated):
 			_bar.visible = true
 			_bar.value = 1.0 - _ghost_smoke_in / Rules.GHOST_SMOKE_COOLDOWN
-			_hint_label.text = Keybinds.fill("Du bist raus  ·  {jump}: Rauch für %s  ·  {spectate_prev} / {spectate_next}: wechseln") % get_player_name(_spectated)
+			_hint_label.text = Keybinds.fill(tr("Du bist raus  ·  {jump}: Rauch für %s  ·  {spectate_prev} / {spectate_next}: wechseln")) % get_player_name(_spectated)
 		else:
-			_hint_label.text = Keybinds.fill("Du bist raus  ·  {spectate_prev} / {spectate_next}: wechseln")
+			_hint_label.text = Keybinds.fill(tr("Du bist raus  ·  {spectate_prev} / {spectate_next}: wechseln"))
 	elif _avatars.local_avatar:
-		_hint_label.text = Keybinds.fill("Du bist raus  ·  {spectate_prev} / {spectate_next}: wechseln")
+		_hint_label.text = Keybinds.fill(tr("Du bist raus  ·  {spectate_prev} / {spectate_next}: wechseln"))
 	else:
 		_hint_label.text = "Du schaust zu."
 	if _avatars.local_avatar and _own_alive() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -1560,19 +1560,19 @@ func _update_hud() -> void:
 
 func _hud_gun(gun: Dictionary) -> void:
 	_rounds.set_count(gun["ammo"], BoltAction.MAG_SIZE)
-	_ammo_label.text = "Lädt nach …" if gun["reload"] > 0.0 else ""
+	_ammo_label.text = tr("Lädt nach …") if gun["reload"] > 0.0 else ""
 	_bar.visible = true
 	_bar.value = 1.0 - gun["heat"] / Rules.AIM_MAX
 	if gun["vest"]:
-		_ammo_label.text = "Weste heil" + ("  ·  " + _ammo_label.text if _ammo_label.text != "" else "")
+		_ammo_label.text = tr("Weste heil") + ("  ·  " + _ammo_label.text if _ammo_label.text != "" else "")
 	if gun["locked"]:
 		_hint_label.text = "Laser überhitzt – kurz warten"
 	elif gun["reload"] > 0.0 and (gun["bolt"] as BoltAction).mag > 0:
-		_hint_label.text = Keybinds.fill("Patronen einzeln laden  ·  {primary} oder {aim}: abbrechen")
+		_hint_label.text = Keybinds.fill(tr("Patronen einzeln laden  ·  {primary} oder {aim}: abbrechen"))
 	elif _scoped:
-		_hint_label.text = Keybinds.fill("{primary}: schießen (danach repetieren)")
+		_hint_label.text = Keybinds.fill(tr("{primary}: schießen (danach repetieren)"))
 	else:
-		_hint_label.text = Keybinds.fill("{aim} (halten): zielen  ·  {reload}: nachladen")
+		_hint_label.text = Keybinds.fill(tr("{aim} (halten): zielen  ·  {reload}: nachladen"))
 
 
 ## Für Runner: was machen die Sniper gerade?
@@ -1588,7 +1588,7 @@ func _hud_sniper_alert() -> void:
 	if count == 0:
 		_alert("Freie Bahn!", Color(0.4, 1.0, 0.5))
 	elif reload_left > 0.0:
-		_alert("LAUF! Sniper lädt nach (%.1f s)" % reload_left, Color(0.4, 1.0, 0.5))
+		_alert(tr("LAUF! Sniper lädt nach (%.1f s)") % reload_left, Color(0.4, 1.0, 0.5))
 	elif aiming:
 		_alert("Sniper zielt – Laser beachten!", Color(1.0, 0.4, 0.3))
 

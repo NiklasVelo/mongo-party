@@ -318,15 +318,15 @@ func _update_own(own: PlayerAvatar) -> void:
 		_last_left = d["left"]
 		hud.down_part = d["progress"] / Rules.REVIVE_TIME if helped else d["left"] / Rules.DOWN_TIME
 		hud.down_color = HELP_COLOR if helped else DOWN_COLOR
-		hud.down_text = "%s hilft dir auf" % _game.get_player_name(d["helper"]) if helped \
-				else "Du liegst am Boden: noch %d s%s" % [ceili(d["left"]), _guard_text(own.player_id)]
+		hud.down_text = tr("%s hilft dir auf") % _game.get_player_name(d["helper"]) if helped \
+				else tr("Du liegst am Boden: noch %d s%s") % [ceili(d["left"]), _guard_text(own.player_id)]
 	elif helping != 0:
 		own.speed_factor = 0.0
 		hud.prompt = ""
 		hud.progress = downed[helping]["progress"] / Rules.REVIVE_TIME
-		hud.progress_text = "%s aufhelfen" % _game.get_player_name(helping)
+		hud.progress_text = tr("%s aufhelfen") % _game.get_player_name(helping)
 	elif target != 0:
-		hud.prompt = "%s halten: %s aufhelfen" % [Keybinds.first_label(&"interact"), _game.get_player_name(target)]
+		hud.prompt = tr("%s halten: %s aufhelfen") % [Keybinds.first_label(&"interact"), _game.get_player_name(target)]
 		hud.prompt_color = HELP_COLOR
 
 
@@ -342,7 +342,7 @@ func _update_poses(delta: float) -> void:
 
 
 func _guard_text(id: int) -> String:
-	return " (geschützt)" if is_guarded(id) else ""
+	return tr(" (geschützt)") if is_guarded(id) else ""
 
 
 func _add_label(id: int, avatar: PlayerAvatar) -> void:
@@ -362,8 +362,8 @@ func _update_labels() -> void:
 			continue
 		var d: Dictionary = downed[id]
 		label.modulate = HELP_COLOR if d["helper"] != 0 else DOWN_COLOR
-		label.text = "steht auf: %d %%" % (100.0 * d["progress"] / Rules.REVIVE_TIME) if d["helper"] != 0 \
-				else "AM BODEN: %d s%s" % [ceili(d["left"]), _guard_text(id)]
+		label.text = tr("steht auf: %d %%") % (100.0 * d["progress"] / Rules.REVIVE_TIME) if d["helper"] != 0 \
+				else tr("AM BODEN: %d s%s") % [ceili(d["left"]), _guard_text(id)]
 
 
 # --- Nur Testbots (--bot) ----------------------------------------------------------------------

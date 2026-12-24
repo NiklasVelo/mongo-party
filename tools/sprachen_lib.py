@@ -422,14 +422,17 @@ class Project:
         value = re.compile(r'^(\w+) = (?:Packed\w+Array\()?((?:(?:, )?"(?:[^"\\]|\\.)*")+)', re.M)
         fields = {"title", "description", "controls", "record_unit", "board_title", "team_names"}
         paths = [p for f in ("core", "ui", "lobby", "minigames") for p in sorted((self.root / f).rglob("*.tscn"))]
-        for path in paths + sorted((self.root / "minigames").glob("*/info.tres")):
+        heroes = sorted((self.root / "minigames").glob("*/heroes/*.tres")) # Mongo Fighters
+        for path in paths + sorted((self.root / "minigames").glob("*/info.tres")) + heroes:
             name = path.relative_to(self.root).as_posix()
             info = path.name == "info.tres"
             for block in re.split(r"^(?=\[)", path.read_text(encoding="utf-8"), flags=re.M):
                 if "\nauto_translate_mode = 2" in block:
                     continue
+                if path in heroes and re.match(r'\[sub_resource .*id="(Light|Heavy)"', block):
+                    continue # nur der Name des Spezialangriffs ist zu sehen
                 for field, body in value.findall(block):
-                    if field in (fields if info else PROPERTIES):
+                    if field in (fields if info else {"title", "role", "description"} if path in heroes else PROPERTIES):
                         for part in re.findall(r'"((?:[^"\\]|\\.)*)"', body):
                             if has_words(unescape(part)):
                                 self.add(Text(unescape(part), "Einheit" if field == "record_unit" else "", None), "modi" if info else area_of(name), name)
