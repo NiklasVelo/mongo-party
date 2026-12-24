@@ -44,7 +44,7 @@ enum Record { NONE, HIGHEST, FASTEST }
 @export var off_by_default := false
 ## Sprachen (Kennungen, z. B. "de"), für die es Inhalte gibt, die alle gemeinsam tippen, hören oder raten
 ## (Wörter, Vorlesestimme). Leer = braucht keine. Passt die Serversprache nicht, kommt das Minispiel nicht
-## dran. Neue Sprachen tragen sich in ihrer language.json ein, nicht hier (docs/sprachen.md).
+## dran. Für neue Sprachen reicht ihre Datei in locale/<Kennung>/content/, hier ändert sich nichts (docs/sprachen.md).
 @export var content_languages: PackedStringArray = []
 @export_group("Rekord")
 ## Ewiger Rekord auf dem Server: keiner, höchster Wert (Punkte) oder kürzeste Zeit (Sekunden).
@@ -73,7 +73,8 @@ enum Record { NONE, HIGHEST, FASTEST }
 
 ## Lässt es sich mit dieser Serversprache spielen?
 func has_content_in(language: String) -> bool:
-	return content_languages.is_empty() or content_languages.has(language) or Languages.has_content(language, id)
+	return content_languages.is_empty() or content_languages.has(language) \
+			or LanguageContent.available(language, id)
 
 
 func get_mutation(mutation_id: String) -> MutationInfo:

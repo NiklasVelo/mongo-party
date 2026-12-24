@@ -10,6 +10,7 @@ const QuestionBank := preload("res://minigames/wissensabfrage/question_bank.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
 const LobbyScene := preload("res://lobby/lobby_screen.tscn")
+const ModeSettings := preload("res://core/mode_settings.gd")
 const ModeMenu := preload("res://ui/mode_menu.gd")
 const RankRow := preload("res://ui/rank_row.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -45,6 +46,7 @@ func _ready() -> void:
 	await _test_switching()
 	await _test_window_sizes()
 	_test_title_font()
+	_test_content()
 	_test_identifiers()
 	_test_saving()
 	await _test_server_language()
@@ -71,7 +73,7 @@ func _equal(value: Variant, wanted: Variant, what: String) -> void:
 
 func _write_languages() -> void:
 	# Fertig, mit Mehrzahl in drei Formen und eigenem Inhalt für ein Sprachspiel
-	_write("pl/language.json", '{"id": "pl", "name": "Testowy", "finished": true, "content": ["kritzel_raten"], "plural_rules": "nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);"}')
+	_write("pl/language.json", '{"id": "pl", "name": "Testowy", "finished": true, "plural_rules": "nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);"}')
 	_write("pl/texte.json", JSON.stringify({
 		"Einstellungen": "Ustawienia", "Grafik": "Obraz", "Mittel": "Średnio", "Fertig": "Gotowe",
 		"Ohne Übersetzung": "",
@@ -81,6 +83,18 @@ func _write_languages() -> void:
 		"%s ist raus, noch %d": "Odpada %s, zostało %d", "Weiter mit {name}": "Dalej: {name}",
 	}))
 	_write("pl/mehr.json", '{"Musik": "Muzyka"}')
+	# Inhalte: ein Sprachspiel für alle, zwei zum Lesen, dazu eine leere Vorlage und eine kaputte Datei
+	_write("pl/content/kritzel_raten.json", '{"words": ["dom", "żaba"], "letters": "ż"}')
+	_write("pl/content/fast_typers.json", '{"texts": []}')
+	_write("pl/content/spelling_bee.json", '{"words": ')
+	_write("pl/content/mongo_date.json", JSON.stringify({ "texts": { "Hallo!": "Cześć!", "Noch %d Herzen": "Serca",
+			"Na gut.": "", "Falsch": 5 } }))
+	_write("pl/content/wissensabfrage.json", JSON.stringify({ "texts": { "Natur": "Przyroda" }, "entries": {
+		"a": { "de": "Was ist rot?", "question": "Co jest czerwone?", "correct": "Mak", "wrong": ["Trawa", "Niebo", "Śnieg"] },
+		"b": { "de": "Was ist blau?", "question": "Co jest niebieskie?", "correct": "", "wrong": ["Trawa", "Mak", "Śnieg"] },
+		"c": { "question": "Co?", "correct": "Tak", "wrong": ["Nie"] }, "d": "kaputt" } }))
+	_write("sk/language.json", '{"id": "sk", "name": "Tretí jazyk", "finished": true}')
+	_write("sk/content/mongo_date.json", '{"texts": {"Hallo!": "Ahoj!", "Na gut.": "No dobre."}}')
 	# Angefangen und voller Fehler
 	_write("nl/language.json", '{"id": "nl", "name": "Testtaal", "finished": false}')
 	_write("nl/a_kaputt.json", '{"Fertig": "Klaar", ')
@@ -105,9 +119,11 @@ func _write(path: String, content: String) -> void:
 
 func _clean() -> void:
 	for id in DirAccess.get_directories_at(FOLDER) if DirAccess.dir_exists_absolute(FOLDER) else PackedStringArray():
-		for file in DirAccess.get_files_at(FOLDER.path_join(id)):
-			DirAccess.remove_absolute(FOLDER.path_join(id).path_join(file))
-		DirAccess.remove_absolute(FOLDER.path_join(id))
+		for folder: String in [FOLDER.path_join(id).path_join("content"), FOLDER.path_join(id)]:
+			for file in DirAccess.get_files_at(folder) if DirAccess.dir_exists_absolute(folder) else PackedStringArray():
+				DirAccess.remove_absolute(folder.path_join(file))
+			DirAccess.remove_absolute(folder)
+	LanguageContent.forget()
 	DirAccess.remove_absolute(FOLDER)
 
 
@@ -392,6 +408,41 @@ func _test_title_font() -> void:
 		_check(fonts.any(func(font: Font) -> bool: return font.has_char(letter.unicode_at(0))), "Titelschrift ohne „%s“" % letter)
 
 
+## Inhalte der Sprachspiele (core/language_content.gd): eigene Sprache, sonst Serversprache, sonst Deutsch.
+func _test_content() -> void:
+	var red := { "id": "a", "question": "Was ist rot?", "correct": "Mohn", "wrong": ["Gras", "Himmel", "Schnee"], "difficulty": 1 }
+	var fields := ["question", "correct", "wrong"]
+	var read := func(german: String, server: String) -> String: return LanguageContent.text("mongo_date", german, server)
+	# Deutsch bleibt Deutsch, egal, was der Server spielt
+	Languages.apply("de")
+	_equal(read.call("Hallo!", "pl"), "Hallo!", "eigene Sprache Deutsch")
+	_equal(LanguageContent.entry("wissensabfrage", "a", red, fields, "pl"), red, "Frage auf Deutsch")
+	Languages.apply("sk")
+	_equal([read.call("Hallo!", "pl"), read.call("Hallo!", "de")], ["Ahoj!", "Ahoj!"], "eigene Sprache zuerst")
+	_equal(LanguageContent.entry("wissensabfrage", "a", red, fields, "pl")["correct"], "Mak", "fehlt: Serversprache")
+	_equal(LanguageContent.entry("wissensabfrage", "a", red, fields, "de"), red, "fehlt überall: Deutsch")
+	Languages.apply("pl")
+	_equal([read.call("Hallo!", "sk"), read.call("Na gut.", "sk"), read.call("Na gut.", "de")], ["Cześć!", "No dobre.", "Na gut."], "leer: Ersatzsprache")
+	_equal([read.call("Noch %d Herzen", "de"), read.call("Falsch", "de"), read.call("Neu", "de")], ["Noch %d Herzen", "Falsch", "Neu"], "unbrauchbare Texte")
+	var polish := LanguageContent.entry("wissensabfrage", "a", red, fields, "de")
+	_equal([polish["question"], polish["wrong"][2], polish["difficulty"], red["question"]], ["Co jest czerwone?", "Śnieg", 1, "Was ist rot?"], "Frage übersetzt")
+	for id: String in ["b", "c", "d", "gibtsnicht"]: # nie halb übersetzt
+		_equal(LanguageContent.entry("wissensabfrage", id, red, fields, "de"), red, "unvollständige Frage %s" % id)
+	_equal(LanguageContent.read("pl", "kritzel_raten")["words"], ["dom", "żaba"], "Wörter für alle")
+	_equal([LanguageContent.read("de", "kritzel_raten"), LanguageContent.read("xx", "kritzel_raten"), LanguageContent.read("pl", "spelling_bee")], [{}, {}, {}], "keine Datei oder kaputt")
+	_equal(LanguageContent.path("en", "spelling_bee.bin"), "res://locale/en/content/spelling_bee.bin", "Ort der Aufnahmen")
+	Languages.apply("de")
+	# Was tools/sprachen_inhalte.py durchlässt, muss jede der beiden Schriften zeigen können
+	var source := FileAccess.get_file_as_string("res://tools/sprachen_inhalte.py")
+	var signs := source.get_slice("+ \"¡", 1).get_slice("\"\n", 0) + "ȘșȚțẞ¡"
+	var missing := ""
+	for code: int in range(0x20, 0x7F) + range(0xC0, 0x180) + Array(signs.to_utf32_buffer().to_int32_array()):
+		var fonts: Array = [PartyTheme.TitleFont] + PartyTheme.TitleFont.fallbacks
+		if not ThemeDB.fallback_font.has_char(code) or not fonts.any(func(font: Font) -> bool: return font.has_char(code)):
+			missing += char(code)
+	_check(signs.length() > 20 and missing == "", "Zeichen fehlen in den Schriften: " + missing)
+
+
 func _test_saving() -> void:
 	var old := Settings.path
 	Settings.path = "user://sprachen_test.cfg"
@@ -458,10 +509,28 @@ func _test_server_language() -> void:
 	var texts: Array = menu._cards.filter(func(c: Dictionary) -> bool: return c["info"].id == "fast_typers") \
 			.map(func(c: Dictionary) -> String: return c["players"].text)
 	_check(texts[0].contains("nicht auf Testtaal"), "Karte im Menü: %s" % [texts])
+	_check(not _swabian_note(menu)["note"].visible, "beim gesperrten Minispiel steht es zweimal")
+	# Spielt es in der Sprache, aber ohne Schwäbisch, steht das bei der Mutation
+	DirAccess.make_dir_recursive_absolute(FOLDER.path_join("nl/content"))
+	_write("nl/content/fast_typers.json", '{"texts": ["Een tekst."]}')
+	LanguageContent.forget()
+	menu._refresh()
+	var item := _swabian_note(menu)
+	_check(item["note"].visible and item["note"].text.contains("Testtaal") and item["box"].modulate.a < 1.0, "Schwäbisch: " + item["note"].text)
+	GameManager.server_language = "de"
+	menu._refresh()
+	_check(not _swabian_note(menu)["note"].visible and _swabian_note(menu)["box"].modulate.a == 1.0, "Schwäbisch auf Deutsch gesperrt")
+	DirAccess.remove_absolute(FOLDER.path_join("nl/content/fast_typers.json"))
+	LanguageContent.forget()
 	menu.queue_free()
 	lobby.queue_free()
 	GameManager.mode_settings["off"] = []
 	GameManager.server_language = "de"
+
+
+func _swabian_note(menu: Control) -> Dictionary:
+	var card: Dictionary = menu._cards.filter(func(c: Dictionary) -> bool: return c["info"].id == "fast_typers")[0]
+	return card["mutations"][0]
 
 
 func _set_server_language(id: String) -> void:
@@ -474,7 +543,18 @@ func _test_minigames() -> void:
 	var locked := MinigameRegistry.without_content("nl")
 	locked.sort()
 	_equal(locked, SHARED, "gesperrt ohne Inhalte")
-	_check(not MinigameRegistry.without_content("pl").has("kritzel_raten"), "Inhalt aus language.json zählt nicht")
+	_check(not MinigameRegistry.without_content("pl").has("kritzel_raten"), "Inhalt zählt nicht")
+	_check(["fast_typers", "spelling_bee"].all(MinigameRegistry.without_content("pl").has), "leere Vorlage oder kaputte Datei zählt")
+	# Schwäbisch nur auf Deutsch, die anderen Mutationen überall
+	for id: String in ["fast_typers", "spelling_bee"]:
+		var game := MinigameRegistry.get_info(id)
+		var settings := { "off": game.mutations.filter(func(m: MutationInfo) -> bool: return m.id != "schwaebisch") \
+				.map(func(m: MutationInfo) -> String: return ModeSettings.key(game, m)), "chances": { id + "/schwaebisch": 100 } }
+		_check(ModeSettings.roll_mutation(settings, game, 4, 0.5, "de").id == "schwaebisch", id + ": Schwäbisch fehlt auf Deutsch")
+		_check(ModeSettings.roll_mutation(settings, game, 4, 0.5, "pl") == null, id + ": Schwäbisch auf Polnisch")
+	for info in MinigameRegistry.all_infos():
+		for mutation in info.mutations:
+			_check(mutation.fits_language("pl") == (mutation.id != "schwaebisch"), "Sperre bei %s/%s" % [info.id, mutation.id])
 	GameManager.server_language = "pl"
 	var off := GameManager.unavailable_modes()
 	_check(off.has("fast_typers") and not off.has("wissensabfrage") and not off.has("mongo_date"), "Sperre: %s" % [off])

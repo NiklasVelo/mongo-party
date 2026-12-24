@@ -62,9 +62,9 @@ FILES = {
     "ui/beispiel.gd": SCRIPT, "ui/helfer.gd": HELPER, "ui/a.tscn": SCENE, "minigames/tor/info.tres": INFO,
     "assets/kosmetik/hut.json": '{"name": "Hut", "description": "Ein Hut.", "slot": "hair"}',
     "assets/emotes/winken.json": '{"name": "Winken", "description": "Hallo sagen", "text": "Moin!"}',
-    "export_presets.cfg": 'include_filter="assets/x.json, locale/*.json"\n',
+    "export_presets.cfg": 'include_filter="assets/x.json, locale/*.json, locale/*.bin"\n',
     "locale/de/language.json": '{"id": "de", "name": "Deutsch", "finished": true}',
-    "locale/en/language.json": '{"id": "en", "name": "English", "finished": false, "content": ["tor"]}',
+    "locale/en/language.json": '{"id": "en", "name": "English", "finished": false}',
 }
 
 
@@ -196,10 +196,89 @@ func _next() -> void:
         self.assertIn("Unklarer Satz zwei", unsure)
         self.assertNotIn("Nur für das Log", unsure)
 
+    def content(self, game, data, *args):
+        self.write(f"locale/en/content/{game}.json", data)
+        return self.run_tool("sprachen_pruefen.py", *args)
+
+    def test_shared_content(self):
+        words = [a + b for a in "abcdefghij" for b in ("ro", "ti", "ma", "le", "su", "no", "ke", "pa", "wi", "da")]
+        code, out = self.content("kritzel_raten", {"words": words})
+        self.assertEqual(code, 0, out)
+        self.assertIn("words 100", out)
+        self.assertEqual(self.content("kritzel_raten", {"words": []})[0], 0) # leere Vorlage
+        for change, message in ((words[:5], "mindestens 100"), (words + [""], "leerer Eintrag"), (words + ["Aro"], "doppelt"),
+                                (words + ["aro"], "doppelt"), (words + ["ice cream "], "Leerzeichen"), (words + ["café"], "nicht tippbar"),
+                                (words + ["猫猫"], "fehlen in den Schriften"), (words + [7], "kein Text"), (words + ["x" * 30], "höchstens 18"), ("aro", "Liste")):
+            code, out = self.content("kritzel_raten", {"words": change})
+            self.assertEqual(code, 1, (change, out))
+            self.assertIn(message, out)
+        self.assertEqual(self.content("kritzel_raten", {"words": words + ["café"], "letters": "é"})[0], 0)
+        self.assertIn("„wörter“ kennt das Spiel nicht", self.content("kritzel_raten", {"words": words, "wörter": []})[1])
+        (self.root / "locale/en/content/kritzel_raten.json").unlink()
+        prompts = [f"The worst name for pet {n}: ___" for n in range(50)]
+        pointen = {"prompts": prompts, "fallbacks": list("abcde"), "bot_answers": list("abcdefgh")}
+        self.assertEqual(self.content("pointen_battle", pointen)[0], 0)
+        self.assertIn("eine Lücke", self.content("pointen_battle", {**pointen, "prompts": prompts + ["Nothing to fill in"]})[1])
+        (self.root / "locale/en/content/pointen_battle.json").unlink()
+        levels = {str(n): [f"{'abcdef'[n - 1]}{a}{b}" for a in "abcdef" for b in "vwxyz"] for n in range(1, 7)}
+        self.assertEqual(self.content("spelling_bee", {"words": levels})[0], 0)
+        self.assertIn("Stufe 6“ hat 0", self.content("spelling_bee", {"words": {**levels, "6": []}})[1])
+        self.assertIn("doppelt", self.content("spelling_bee", {"words": {**levels, "6": levels["6"] + ["aav"]}})[1])
+        self.write("locale/en/content/tor.json", {})
+        self.assertIn("gehört zu keinem Sprachspiel", self.run_tool("sprachen_pruefen.py")[1])
+
+    def test_own_content(self):
+        self.write("assets/fragen/wissensabfrage.json", {"questions": [
+            {"id": "a", "type": "choice", "category": "Natur", "difficulty": 1, "question": "Was ist rot?", "correct": "Mohn", "wrong": ["Gras", "Schnee", "Kohle"]},
+            {"id": "b", "type": "estimate", "category": "Natur", "difficulty": 1, "question": "Wie hoch?", "answer": 5, "min": 1, "max": 9, "unit": "m"}]})
+        self.write("minigames/mongo_date/dates.gd", '''extends RefCounted
+const DATES: Array = [ # Kommentar mit "Text"
+	{ "id": "x", "name": "Toasti", "title": "ein Toaster", "color": "#ffb35c", "greeting": "Hallo! "
+			+ "Ich bin warm.", "questions": [{ "q": "Noch %d Mal?", "a": [["Ja.", 3, "Schön!"], ["Nein.", 0, "Oh."]] }],
+		"last": { "q": "Tschüss?", "a": [["Ja.", 3, "Ach."]] }, "farewell": ["Na ja.", "Gut.", "Toll!"],
+		"figure": { "parts": [["box", "#b8c2d0", [0.5, -1.6]]], "glow": true } },
+]
+static func count() -> int:
+	return DATES.size()
+''')
+        self.assertIn("13 Einträge fehlen", self.run_tool("sprachen_inhalte.py", "en", "mongo_date")[1])
+        self.assertFalse((self.root / "locale/en/content").exists())
+        for game in ("mongo_date", "wissensabfrage"):
+            self.run_tool("sprachen_inhalte.py", "en", game, "--schreiben")
+        code, out = self.run_tool("sprachen_pruefen.py")
+        self.assertEqual(code, 0, out)
+        self.assertIn("mongo_date.json: 0 von 13 übersetzt", out)
+        self.assertIn("wissensabfrage.json: 0 von 4 übersetzt", out)
+        dates = self.read("locale/en/content/mongo_date.json")
+        self.assertIn("Hallo! Ich bin warm.", dates["texts"])
+        self.assertNotIn("box", dates["texts"])
+        quiz = self.read("locale/en/content/wissensabfrage.json")
+        self.assertEqual(quiz["entries"]["b"], {"de": "Wie hoch?", "question": ""})
+        # Übersetztes bleibt beim Ergänzen stehen
+        dates["texts"]["Ja."] = "Yes."
+        self.write("locale/en/content/mongo_date.json", dates)
+        self.run_tool("sprachen_inhalte.py", "en", "mongo_date", "--schreiben")
+        self.assertEqual(self.read("locale/en/content/mongo_date.json"), dates)
+        good = {"de": "Was ist rot?", "question": "What is red?", "correct": "Poppy", "wrong": ["Grass", "Snow", "Coal"]}
+        for entry, message in (({"wrong": ["Grass", "Snow"]}, "drei Antworten"), ({"wrong": ["Grass", "poppy", "Coal"]}, "Antwort doppelt"),
+                               ({"correct": ""}, "nur zum Teil"), ({"question": "赤?"}, "Schriften"), ({"extra": 1}, "genau die Felder")):
+            quiz["entries"]["a"] = {**good, **entry}
+            code, out = self.content("wissensabfrage", quiz)
+            self.assertEqual(code, 1, out)
+            self.assertIn(message, out)
+        quiz["entries"]["a"] = {**good, "de": "Was war rot?"}
+        code, out = self.content("wissensabfrage", quiz)
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 von 4 übersetzt, 1 verwaist", out)
+        for text, message in (("Again?", "Platzhalter"), ("%d " + "x" * 200, "höchstens 150")):
+            code, out = self.content("mongo_date", {"texts": {"Noch %d Mal?": text}})
+            self.assertEqual(code, 1, out)
+            self.assertIn(message, out)
+
     def test_head_and_export(self):
         self.check({})
         for change, message in (({"id": "fr"}, "Ordner"), ({"name": ""}, "name"), ({"finished": "ja"}, "finished"),
-                                ({"content": ["gibtsnicht"]}, "kein Minispiel"), ({"plural_rules": "x"}, "Mehrzahlregel"),
+                                ({"content": []}, "kennt das Spiel nicht"), ({"plural_rules": "x"}, "Mehrzahlregel"),
                                 ({"decimal": ";"}, "decimal"), ({"fertig": True}, "kennt das Spiel nicht")):
             self.write("locale/en/language.json", {"id": "en", "name": "English", **change})
             code, out = self.run_tool("sprachen_pruefen.py")
@@ -208,6 +287,8 @@ func _next() -> void:
         self.write("locale/en/language.json", FILES["locale/en/language.json"])
         self.write("export_presets.cfg", 'include_filter="assets/x.json"\n')
         self.assertIn("include_filter", self.run_tool("sprachen_pruefen.py")[1])
+        self.write("export_presets.cfg", 'include_filter="locale/*.json"\n')
+        self.assertIn("locale/*.bin", self.run_tool("sprachen_pruefen.py")[1])
 
 
 if __name__ == "__main__":

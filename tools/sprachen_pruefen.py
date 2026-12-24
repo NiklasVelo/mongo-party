@@ -6,14 +6,17 @@
 
 Fehler (Ergebnis 1): kaputtes JSON, falsches Format, Platzhalter anders als im Deutschen, falsche Anzahl
 Mehrzahlformen, fertige Sätze in Servernachrichten (Loc.msg fehlt), zwei verschiedene Übersetzungen für denselben Text, locale/ fehlt im Export.
+Dazu die Inhalte der Sprachspiele in locale/<Kennung>/content/ (tools/sprachen_inhalte.py): leere, doppelte, zu lange, zu wenige
+Einträge, falsche Platzhalter, Zeichen, die niemand tippen oder die Schrift nicht zeigen kann.
 Nur gemeldet: fehlende Texte und verwaiste Einträge (den deutschen Text gibt es im Spiel nicht mehr).
 """
 import argparse, collections, re, sys
 sys.dont_write_bytecode = True
+import sprachen_inhalte as inhalte
 import sprachen_lib as lib
 
 
-def check_head(path, minigames):
+def check_head(path):
     try:
         head = lib.read_json(path)
     except (OSError, ValueError) as error:
@@ -29,18 +32,14 @@ def check_head(path, minigames):
         errors.append(f"{path}: „plural_rules“ ist keine Mehrzahlregel")
     if head.get("decimal", ".") not in (".", ","):
         errors.append(f"{path}: „decimal“ muss „.“ oder „,“ sein")
-    content = head.get("content", [])
-    for name in content if isinstance(content, list) else [content]:
-        if name not in minigames:
-            errors.append(f"{path}: „content“ nennt „{name}“, das ist kein Minispiel")
-    for name in set(head) - {"id", "name", "finished", "content", "plural_rules", "decimal"}:
+    for name in set(head) - {"id", "name", "finished", "plural_rules", "decimal"}:
         errors.append(f"{path}: „{name}“ kennt das Spiel nicht")
     return head, errors
 
 
-def check_language(folder, project, minigames, show_missing=False):
+def check_language(folder, project, show_missing=False):
     """(Fehler, Meldungen) einer Sprache."""
-    head, errors = check_head(folder / lib.HEAD, minigames)
+    head, errors = check_head(folder / lib.HEAD)
     notes = []
     forms = lib.plural_forms(head.get("plural_rules", lib.DEFAULT_PLURAL)) or 2
     seen, done = {}, set()
@@ -61,6 +60,9 @@ def check_language(folder, project, minigames, show_missing=False):
             for part in filter(None, parts):
                 if lib.placeholders(part) != lib.placeholders(text.key):
                     errors.append(f"{where}: Platzhalter {lib.placeholders(part)} statt {lib.placeholders(text.key)}")
+                strange = inhalte.bad_characters(part, inhalte.DISPLAYABLE | set(text.key) | {"\n"})
+                if strange:
+                    errors.append(f"{where}: Zeichen „{strange}“ fehlen in den Schriften des Spiels")
             if any(parts) and not all(parts):
                 errors.append(f"{where}: Mehrzahlform fehlt")
             if text in seen and seen[text][1] != value:
@@ -87,12 +89,6 @@ def check_language(folder, project, minigames, show_missing=False):
     return errors, notes
 
 
-def check_export(root):
-    path = root / "export_presets.cfg"
-    filters = re.findall(r'^include_filter="(.*)"$', path.read_text(encoding="utf-8"), re.M) if path.exists() else []
-    return [f"{path}: „locale/*.json“ fehlt in einem include_filter" for f in filters if "locale/*.json" not in f.split(", ")]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--fehlend", action="store_true")
@@ -100,13 +96,14 @@ def main():
     args = parser.parse_args()
     root = lib.pathlib.Path(args.ordner)
     project = lib.Project(root)
-    minigames = {p.parent.name for p in (root / "minigames").glob("*/info.tres")}
-    errors = check_export(root)
+    errors = inhalte.check_export(root)
     errors += [f"{place}: „{text[:60]}“ geht fertig an die Clients. Als Loc.msg(…) schicken und mit Loc.render(…) zeigen"
                for place, text in project.finished_sentences()]
     for folder in lib.language_folders(root):
-        found, notes = check_language(folder, project, minigames, args.fehlend)
-        errors += found
+        found, notes = check_language(folder, project, args.fehlend)
+        content_errors, content_notes = inhalte.check_folder(folder, root)
+        errors += found + content_errors
+        notes += content_notes
         print("\n".join(notes)) if notes else None
     for error in errors:
         print("FEHLER " + error)

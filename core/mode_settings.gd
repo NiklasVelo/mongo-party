@@ -71,12 +71,13 @@ static func get_chance(settings: Dictionary, info: MinigameInfo, mutation: Mutat
 
 ## Würfelt die Mutation einer Runde aus: höchstens eine, null = keine. roll ist eine
 ## Zufallszahl von 0 bis 1. Ergeben mehrere Mutationen zusammen mehr als 100 %, teilen sie
-## sich die 100 % im selben Verhältnis.
-static func roll_mutation(settings: Dictionary, info: MinigameInfo, player_count: int, roll: float) -> MutationInfo:
+## sich die 100 % im selben Verhältnis. language ist die Serversprache.
+static func roll_mutation(settings: Dictionary, info: MinigameInfo, player_count: int, roll: float,
+		language := Languages.ORIGINAL) -> MutationInfo:
 	if not mutations_on(settings):
 		return null
 	var options := info.mutations.filter(func(m: MutationInfo) -> bool:
-		return is_mutation_on(settings, info, m) and player_count >= m.min_players)
+		return is_mutation_on(settings, info, m) and player_count >= m.min_players and m.fits_language(language))
 	var total := 0
 	for mutation: MutationInfo in options:
 		total += get_chance(settings, info, mutation)

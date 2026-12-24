@@ -18,3 +18,10 @@ extends Resource
 @export var replaces_description := false
 ## Kommt nur vor, wenn so viele Spieler da sind.
 @export_range(1, 12) var min_players := 1
+## Nur in diesen Serversprachen (Kennungen, z. B. "de" für einen Dialekt). Leer = in allen.
+@export var server_languages: PackedStringArray = []
+
+
+## Kommt sie mit dieser Serversprache vor?
+func fits_language(language: String) -> bool:
+	return server_languages.is_empty() or server_languages.has(language)

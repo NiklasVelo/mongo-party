@@ -11,6 +11,7 @@ Mongo Party ist auf Deutsch geschrieben. Jede weitere Sprache ist ein Ordner mit
 - [Aufbau der Dateien](#aufbau-der-dateien)
 - [Eigene Sprache und Serversprache](#eigene-sprache-und-serversprache)
 - [Minispiele mit Sprachinhalt](#minispiele-mit-sprachinhalt)
+- [Inhalte für eine neue Sprache ergänzen](#inhalte-für-eine-neue-sprache-ergänzen)
 - [Werkzeuge und Tests](#werkzeuge-und-tests)
 
 ## Neue Sprache hinzufügen
@@ -26,7 +27,9 @@ Beispiel Französisch (`fr`); nur Sprachen mit lateinischer Schrift.
    `~Gefahr~`, `[b]` und Zeilenumbrüche (`\n`) ebenfalls behalten. Kurz bleiben: Der Platz ist fürs Deutsche bemessen.
 4. Prüfen: `tools/sprachen_pruefen.py` (mit `--fehlend` jeder fehlende Text). Es dürfen keine `FEHLER` dastehen.
 5. Ansehen: `godot --path . -- --lang fr`. Das geht auch mit einer unfertigen Sprache; was fehlt, ist deutsch.
-6. Fertig: in `language.json` `"finished": true` setzen. Erst dann steht die Sprache im Auswahlfeld und wird
+6. Fragen, Wörter und Date-Texte sind eigene Dateien: [Inhalte ergänzen](#inhalte-für-eine-neue-sprache-ergänzen). Ohne sie geht
+   die Sprache trotzdem, nur kommen Kritzel-Raten, Fast Typers, Spelling Bee und Pointen-Battle auf einem Server in dieser Sprache nicht dran.
+7. Fertig: in `language.json` `"finished": true` setzen. Erst dann steht die Sprache im Auswahlfeld und wird
    bei Spielern mit französischem System von selbst genommen. Vorher sieht sie niemand, man kann also jederzeit
    veröffentlichen.
 
@@ -193,6 +196,7 @@ Neue Meldung: in beide eintragen, im Dienst `raise ApiError(409, "art", text("co
 locale/en/language.json        Kopfdatei
 locale/en/einstellungen.json   Texte, nach Themen getrennt
 locale/en/…
+locale/en/content/             Inhalte der Sprachspiele, eine Datei je Minispiel (unten)
 ```
 
 `language.json`:
@@ -202,7 +206,6 @@ locale/en/…
 	"id": "en",
 	"name": "English",
 	"finished": false,
-	"content": ["kritzel_raten"],
 	"plural_rules": "nplurals=2; plural=(n != 1);"
 }
 ```
@@ -212,7 +215,6 @@ locale/en/…
 | `id` | Kennung wie der Ordner: `en`, `fr`, `pt_BR` |
 | `name` | Name der Sprache in der Sprache selbst |
 | `finished` | erst mit `true` für Spieler sichtbar |
-| `content` | Minispiele, für die es in dieser Sprache Inhalte gibt ([unten](#minispiele-mit-sprachinhalt)); darf fehlen |
 | `decimal` | Dezimalzeichen, `"."` (Standard) oder `","` |
 | `plural_rules` | Mehrzahlregel wie bei gettext; fehlt sie, gilt die gezeigte (Englisch, Spanisch, Italienisch, Niederländisch …) |
 
@@ -241,7 +243,7 @@ wird mit einer Warnung im Log übergangen und bleibt deutsch, eine Sprache mit k
 
 Code: `core/languages.gd` (`Languages`: finden, lesen, auswählen) und `core/loc.gd` (`Loc`: die Helfer). Es ist immer nur
 die gewählte Sprache in Godots `TranslationServer` geladen, damit für Fehlendes Deutsch erscheint und keine dritte Sprache.
-Exportiert wird `locale/*.json` über den `include_filter` in `export_presets.cfg`.
+Exportiert werden `locale/*.json` und `locale/*.bin` (auch in Unterordnern) über den `include_filter` in `export_presets.cfg`.
 
 ## Eigene Sprache und Serversprache
 
@@ -259,14 +261,53 @@ Serversprache in der Lobby erscheint erst, wenn es mehr als eine fertige Sprache
 
 ## Minispiele mit Sprachinhalt
 
-- **Gemeinsamer Inhalt** (alle tippen, hören oder raten dasselbe): Kritzel-Raten, Fast Typers, Spelling Bee und
-  Pointen-Battle. In ihrer `info.tres` steht `content_languages = PackedStringArray("de")`. Hat ein solches Spiel in der
-  Serversprache keinen Inhalt, wird es weder ausgelost noch zur Abstimmung gestellt (`GameManager.unavailable_modes`),
+- **Gemeinsamer Inhalt** (alle tippen, hören oder raten dasselbe, also die Serversprache): Kritzel-Raten, Fast Typers, Spelling Bee
+  und Pointen-Battle. In ihrer `info.tres` steht `content_languages = PackedStringArray("de")`. Gibt es in der Serversprache
+  keine Datei mit Inhalt, wird das Spiel weder ausgelost noch zur Abstimmung gestellt (`GameManager.unavailable_modes`),
   und das Menü „Modi & Mutationen“ sagt es. Bleibt kein Modus übrig, lässt sich nicht starten, und die Lobby nennt den Grund.
-- **Neue Sprache für so ein Spiel:** Inhalte anlegen und die Kennung des Minispiels in `content` der `language.json` eintragen,
-  nicht in die `info.tres`.
-- **Eigener Inhalt** (Wissensabfrage, Mongo Date): Jeder liest in seiner eigenen Sprache, deshalb ohne Sperre.
+- **Eigener Inhalt** (Wissensabfrage, Mongo Date): Jeder liest in seiner eigenen Sprache; was dort fehlt, kommt in der
+  Serversprache, sonst deutsch. Deshalb ohne Sperre.
 - Alle anderen lassen `content_languages` leer.
+- **Mutation nur in einer Sprache** (Schwäbisch): `server_languages = PackedStringArray("de")` bei der Mutation in der `info.tres`.
+  In anderen Serversprachen wird sie nicht ausgewürfelt, das Menü zeigt es an.
+
+## Inhalte für eine neue Sprache ergänzen
+
+Die deutschen Inhalte stehen beim Minispiel selbst. Jede andere Sprache hat dafür JSON-Dateien in `locale/<Kennung>/content/`.
+Das Spiel erkennt sie an den Dateien, am Code und an der `language.json` ändert sich nichts.
+
+1. Vorlage: `tools/sprachen_inhalte.py en mongo_date --schreiben` (Kennung und Minispiel). Ist die Datei schon da, kommt nur Fehlendes dazu.
+2. Ausfüllen (Aufbau unten). `""` heißt „noch nicht übersetzt“.
+3. Prüfen: `tools/sprachen_pruefen.py`. Es meldet leere, doppelte, zu lange und zu wenige Einträge, falsche Platzhalter und Zeichen,
+   die niemand tippen oder die Schrift nicht zeigen kann. `tools/sprachen_inhalte.py` zeigt den Stand.
+4. Ansehen: `godot --path . -- --lang en --server-lang en`.
+
+| Datei | Aufbau |
+|---|---|
+| `wissensabfrage.json` | `entries`: je Kennung der Frage `question`, `correct`, `wrong` (drei), bei Schätzfragen nur `question`. `de` ist die deutsche Frage zum Nachlesen: stehen lassen, daran merkt das Werkzeug, wenn sie sich ändert. `texts`: Kategorien und Einheiten |
+| `mongo_date.json` | `texts`: deutscher Text → Übersetzung, wie bei den Texten der Oberfläche |
+| `kritzel_raten.json` | `words`: Liste |
+| `fast_typers.json` | `texts`: Liste, 140 bis 170 Zeichen |
+| `spelling_bee.json` | `words`: je Stufe `"1"` bis `"6"` eine Liste; Aufnahmen daneben als `spelling_bee.bin` |
+| `pointen_battle.json` | `prompts` (je eine Lücke `___`), `fallbacks`, `bot_answers` |
+
+- In den vier Listen-Spielen werden eigene Inhalte **geschrieben, nicht übersetzt**. Eine halbe Liste ist ein Fehler, denn das Spiel käme damit schon
+  dran; eine leere Vorlage nicht.
+- Tippbar sind a bis z und die üblichen Satzzeichen. Weitere Buchstaben der Sprache: `"letters": "éèç"` in derselben Datei.
+
+Im Code liest `LanguageContent` (`core/language_content.gd`) die Dateien. Fehlt etwas oder passt es nicht, nimmt es von selbst die Ersatzsprache:
+
+```gdscript
+# Jeder liest für sich: eigene Sprache, sonst Serversprache, sonst Deutsch
+LanguageContent.text("mongo_date", deutscher_text, GameManager.server_language)
+LanguageContent.entry("wissensabfrage", frage["id"], frage, ["question", "correct", "wrong"], GameManager.server_language)
+# Alle benutzen dasselbe: Serversprache, leer = die deutschen Inhalte des Minispiels
+LanguageContent.read(GameManager.server_language, "kritzel_raten").get("words", [])
+LanguageContent.path(GameManager.server_language, "spelling_bee.bin")
+```
+
+`entry` nimmt eine Frage nur ganz: Fehlt ein Feld, kommt alles aus der nächsten Sprache. Übersetzt wird beim Anzeigen auf dem eigenen Rechner; über
+das Netz gehen Kennungen, keine Texte. Ein neues Sprachspiel wird in `tools/sprachen_inhalte.py` (`SHARED` oder `OWN`) eingetragen.
 
 ## Werkzeuge und Tests
 
@@ -275,7 +316,8 @@ Serversprache in der Lobby erscheint erst, wenn es mehr als eine fertige Sprache
 | `tools/sprachen_sammeln.py` | Übersicht: Texte und Wörter je Bereich, zusammengesetzte (brauchen `tr()`) und unsichere |
 | `tools/sprachen_sammeln.py en --bereich lobby [--schreiben]` | Fehlendes zeigen bzw. leer ergänzen |
 | `tools/sprachen_sammeln.py --unsicher --bereich lobby` | Texte, bei denen das Werkzeug nicht weiß, ob sie jemand sieht: mit `tr()`, `Loc` oder `# loc` kenntlich machen |
-| `tools/sprachen_pruefen.py [--fehlend]` | prüft alle Sprachen; Fehler machen den Standardlauf rot, Fehlendes und Verwaistes ist nur eine Meldung |
+| `tools/sprachen_inhalte.py [en mongo_date [--schreiben]]` | Stand der Inhalte bzw. Vorlage anlegen und ergänzen |
+| `tools/sprachen_pruefen.py [--fehlend]` | prüft alle Sprachen samt Inhalten; Fehler machen den Standardlauf rot, Fehlendes und Verwaistes ist nur eine Meldung |
 | `tools/ui_schau.tscn -- --bilder ORDNER --nur einstellungen --lang en` | Prüfbilder in einer Sprache |
 
 `tools/sprachen_werkzeug_test.py` prüft die Werkzeuge, `tools/sprachen_test.tscn` das Spiel: Es legt Test-Sprachen nur als

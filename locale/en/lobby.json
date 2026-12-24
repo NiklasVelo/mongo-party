@@ -77,5 +77,6 @@
 	"Bereit": "Ready",
 	"Bereit?": "Ready?",
 	"Alle sind bereit – du kannst starten!": "Everyone's ready – you can start!",
-	"An": "On"
+	"An": "On",
+	"Gibt es nicht auf %s": "Not available in %s"
 }

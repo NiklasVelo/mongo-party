@@ -879,9 +879,9 @@ func _choose_mutation(info: MinigameInfo, player_count: int) -> String:
 	var forced := CmdLine.get_value("mutation", "")
 	if forced == "aus":
 		return ""
-	if info.get_mutation(forced):
+	if info.get_mutation(forced) and info.get_mutation(forced).fits_language(server_language):
 		return forced
-	var mutation := ModeSettings.roll_mutation(mode_settings, info, player_count, randf())
+	var mutation := ModeSettings.roll_mutation(mode_settings, info, player_count, randf(), server_language)
 	return mutation.id if mutation else ""
 
 

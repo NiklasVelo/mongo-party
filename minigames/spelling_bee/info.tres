@@ -18,6 +18,7 @@ id = "schwaebisch"
 title = "Schwäbisch"
 description = "Heit wird gschwätzt wie im Ländle: Alle Wörter sind schwäbisch und werden kurz gezeigt statt vorgelesen. Genau so abtippen!"
 chance = 20
+server_languages = PackedStringArray("de")
 
 [sub_resource type="Resource" id="Zeichensalat"]
 script = ExtResource("2_mutation")
