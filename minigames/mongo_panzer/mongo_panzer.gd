@@ -262,10 +262,6 @@ func _alive_groups() -> Array:
 	return result
 
 
-func _group_name(group: int) -> String:
-	return Teams.team_name(group) if is_team_mode() else get_player_name(group)
-
-
 ## Trifft ein Geschoss oder eine Mine von shooter den Spieler victim? Teamkameraden nie, sich
 ## selbst schon.
 func _can_hurt(shooter: int, victim: int) -> bool:
@@ -675,7 +671,7 @@ func _on_prepare(data: Dictionary) -> void:
 	_bot_mine_wait = randf_range(3.0, 6.0)
 	_time_left = ROUND_TIME
 	if _center_label:
-		_center_label.text = "Durchgang %d / %d" % [_round, DURCHGAENGE]
+		_center_label.text = tr("Durchgang %d / %d") % [_round, DURCHGAENGE]
 		_update_scores(data.get("points", _points))
 
 
@@ -818,20 +814,21 @@ func _on_out(victim: int, killer: int, cause: Variant) -> void:
 	if Loc.render(cause) != "":
 		_add_feed(Loc.render(cause))
 	elif killer == victim:
-		_add_feed("%s hat sich selbst erwischt" % get_player_name(victim))
+		_add_feed(tr("%s hat sich selbst erwischt") % get_player_name(victim))
 	elif killer >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(killer), get_player_name(victim)])
 	else:
-		_add_feed("%s ist raus" % get_player_name(victim))
+		_add_feed(tr("%s ist raus") % get_player_name(victim))
 	if victim == local_id():
 		_center_label.text = "Getroffen! Du bist raus." if killer != victim else "Autsch, dein eigener Schuss!"
 		_after(2.0, func() -> void:
-			if _center_label.text.begins_with("Getroffen") or _center_label.text.begins_with("Autsch"):
+			if _center_label.text.begins_with("Getroffen") or _center_label.text.begins_with("Autsch"): # noloc
 				_center_label.text = "")
 	elif killer == local_id():
-		_center_label.text = "Abschuss: %s!" % get_player_name(victim)
+		var shot := tr("Abschuss: %s!") % get_player_name(victim)
+		_center_label.text = shot
 		_after(1.5, func() -> void:
-			if _center_label.text.begins_with("Abschuss"):
+			if _center_label.text == shot:
 				_center_label.text = "")
 
 
@@ -850,13 +847,13 @@ func _on_round_end(result: Dictionary) -> void:
 					avatar.forced_anim = "sit")
 	if _center_label == null:
 		return
-	var names: Array = winners.map(func(g: int) -> String: return _group_name(g))
+	var names: Array = winners.map(func(g: int) -> String: return Loc.render(group_label(g)))
 	if names.is_empty():
-		_center_label.text = "Durchgang %d: keiner übrig!" % result["round"]
+		_center_label.text = tr("Durchgang %d: keiner übrig!") % result["round"]
 	elif names.size() == 1:
-		_center_label.text = "%s gewinnt Durchgang %d!" % [names[0], result["round"]]
+		_center_label.text = tr("%s gewinnt Durchgang %d!") % [names[0], result["round"]]
 	else:
-		_center_label.text = "Zeit um! Unentschieden zwischen %s" % ", ".join(names)
+		_center_label.text = tr("Zeit um! Unentschieden zwischen %s") % ", ".join(names)
 	_update_scores(result["points"], result["gained"])
 
 
@@ -1407,7 +1404,7 @@ func _build_hud() -> void:
 	var kit := HudKit.make(self)
 	_tiles = PanzerHud.Tiles.new()
 	kit.add(_tiles, HudKit.TOP, Vector2(0, -10))
-	_clock = HudKit.Clock.new("Durchgang 1/3")
+	_clock = HudKit.Clock.new(tr("Durchgang %d/%d") % [1, DURCHGAENGE])
 	kit.add(_clock, HudKit.TOP, Vector2(0, -10))
 	_ammo = PanzerHud.Ammo.new()
 	kit.add(_ammo, HudKit.BOTTOM_RIGHT, Vector2(6, 8))
@@ -1432,7 +1429,7 @@ func _build_hud() -> void:
 
 
 func _update_hud() -> void:
-	_clock.set_caption("Durchgang %d/%d" % [maxi(1, _round), DURCHGAENGE])
+	_clock.set_caption(tr("Durchgang %d/%d") % [maxi(1, _round), DURCHGAENGE])
 	_clock.set_time(_time_left)
 	_show_tiles()
 	_ammo.visible = _own_alive()
@@ -1452,7 +1449,7 @@ func _update_hud() -> void:
 			mines -= 1
 	_ammo.set_ammo(shots, MAX_BULLETS, mines, MAX_MINES)
 	if _state == State.PREP:
-		_hint_label.text = Keybinds.fill("{move} fahren  ·  Maus zielen  ·  {primary} schießen  ·  {aim} / {jump} Mine legen")
+		_hint_label.text = Keybinds.fill(tr("{move} fahren  ·  Maus zielen  ·  {primary} schießen  ·  {aim} / {jump} Mine legen"))
 	else:
 		_hint_label.text = ""
 
@@ -1472,7 +1469,7 @@ func _show_tiles() -> void:
 		var members: Array = players.filter(func(id: int) -> bool: return _group_of(id) == group)
 		var dots: Array = members.map(func(id: int) -> bool: return _alive.has(id)) if is_team_mode() else []
 		var color: Color = Teams.team_color(group) if is_team_mode() else NetworkManager.get_player_color(group)
-		list.append({ "name": _group_name(group), "color": color, "points": int(_points.get(group, 0)),
+		list.append({ "name": Loc.render(group_label(group)), "color": color, "points": int(_points.get(group, 0)),
 				"out": not members.any(func(id: int) -> bool: return _alive.has(id)), "own": members.has(local_id()), "dots": dots,
 				"gain": " +%d" % int(_gained[group]) if int(_gained.get(group, 0)) > 0 else "" })
 	_tiles.set_tiles(list)
