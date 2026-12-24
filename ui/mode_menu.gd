@@ -197,6 +197,12 @@ func _make_mutation(entry: Dictionary, info: MinigameInfo, mutation: MutationInf
 	box.add_child(lines)
 	var head := HBoxContainer.new()
 	lines.add_child(head)
+	var image := info.get_preview(mutation.id)
+	var many := info.mutations.size() > 4 # Bild klein in die Kopfzeile, sonst werden alle Karten im Menü höher
+	if image and many:
+		var tiny := _make_image(image, 36.0)
+		tiny.custom_minimum_size.x = 64
+		head.add_child(tiny)
 	var title := _label(tr("Mutation: %s") % tr(mutation.title), 15, MUTATION_COLOR)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -204,14 +210,13 @@ func _make_mutation(entry: Dictionary, info: MinigameInfo, mutation: MutationInf
 	var on := CheckButton.new()
 	on.toggled.connect(_set_off.bind(key))
 	head.add_child(on)
-	var image := info.get_preview(mutation.id)
 	var text := _label(mutation.description, 14, Color(0.8, 0.88, 0.8))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if image and info.mutations.size() == 1:
 		lines.add_child(_make_image(image, PICTURE_HEIGHT * 0.95))
 		lines.add_child(text)
-	elif image:
+	elif image and not many:
 		# Mehrere Mutationen: kleines Bild neben dem Text, damit alle auf die Karte passen
 		var beside := HBoxContainer.new()
 		beside.add_theme_constant_override("separation", 8)

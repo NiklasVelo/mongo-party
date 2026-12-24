@@ -1,0 +1,5 @@
+<svg width="128" height="128" viewBox="0 0 128 128">
+<g stroke="#1d1430" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M46 96 H82 L88 114 H40 Z" fill="#f3b7ee"/><path d="M64 106 C40 100 14 78 10 54 C14 46 22 44 28 48 C26 34 38 26 46 32 C50 16 78 16 82 32 C90 26 102 34 100 48 C106 44 114 46 118 54 C114 78 88 100 64 106 Z" fill="#f3b7ee"/><path d="M64 102 L20 51" fill="none" stroke-width="4"/><path d="M64 102 L40 35" fill="none" stroke-width="4"/><path d="M64 102 L64 30" fill="none" stroke-width="4"/><path d="M64 102 L88 35" fill="none" stroke-width="4"/><path d="M64 102 L108 51" fill="none" stroke-width="4"/>
+</g>
+</svg>

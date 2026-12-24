@@ -1,0 +1,5 @@
+<svg width="128" height="128" viewBox="0 0 128 128">
+<g stroke="#1d1430" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M58 46 C62 74 58 94 48 114 H76 C78 92 78 70 72 46 Z" fill="#d79a5b"/><path d="M60 66 L74 63 M58 82 L76 79 M54 98 L76 95" fill="none" stroke-width="4"/><path d="M66 46 Q35 42 16 78 Q37 65 66 46 Z" fill="#57b85a"/><path d="M66 46 Q97 42 116 78 Q95 65 66 46 Z" fill="#57b85a"/><path d="M66 46 Q30 24 8 52 Q32 48 66 46 Z" fill="#6fd06a"/><path d="M66 46 Q102 24 124 52 Q100 48 66 46 Z" fill="#6fd06a"/><path d="M66 46 Q41 -1 25 15 Q42 24 66 46 Z" fill="#8fe482"/><path d="M66 46 Q91 -1 107 15 Q90 24 66 46 Z" fill="#8fe482"/><circle cx="58" cy="54" r="8" fill="#8a5630"/><circle cx="74" cy="55" r="8" fill="#8a5630"/>
+</g>
+</svg>
