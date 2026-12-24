@@ -39,7 +39,7 @@ static func apply(character: Character) -> void:
 	var worn := head.get_node_or_null("Cosmetics")
 	if worn:
 		worn.visible = false
-	for path in ["EyeL", "EyeR"]:
+	for path in ["EyeL", "EyeR"]: # noloc
 		(head.get_node(path) as Node3D).visible = false
 	if DisplayServer.get_name() != "headless":
 		var face := CosmeticMesh.make_node({ "face": FACE_ID })
@@ -67,7 +67,7 @@ static func revert(character: Character, original_color: Color) -> void:
 	var worn := head.get_node_or_null("Cosmetics")
 	if worn:
 		worn.visible = true
-	for path in ["EyeL", "EyeR"]:
+	for path in ["EyeL", "EyeR"]: # noloc
 		(head.get_node(path) as Node3D).visible = true
 
 

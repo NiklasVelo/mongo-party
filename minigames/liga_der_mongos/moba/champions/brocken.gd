@@ -8,9 +8,9 @@ const ChampionDef := preload("res://minigames/liga_der_mongos/moba/champion_def.
 static func make() -> ChampionDef:
 	var c := ChampionDef.new()
 	c.id = "brocken"
-	c.display_name = "Brocken"
-	c.role = "Tank"
-	c.description = "Großer Schild am Arm: viel Leben, langsam, hält die Gegner auf."
+	c.display_name = "Brocken" # loc
+	c.role = "Tank" # loc
+	c.description = "Großer Schild am Arm: viel Leben, langsam, hält die Gegner auf." # loc
 	c.color = Color(0.55, 0.62, 0.72)
 	c.max_health = 940.0
 	c.armor = 40.0
@@ -18,7 +18,7 @@ static func make() -> ChampionDef:
 	c.attack_damage = 40.0
 	c.attack_range = 2.4
 	c.attack_interval = 1.0
-	c.abilities = [
+	c.abilities = [ # loc
 		AbilityDef.build("Schildwurf", "Wirft den Schild: Schaden und die Getroffenen werden langsamer.",
 				AbilityDef.Targeting.DIRECTION, { "cooldown": 7.0, "range": 11.0, "radius": 0.7, "speed": 22.0, "damage": 70.0,
 				"slow_factor": 0.6, "slow_time": 1.5, "color": Color(0.7, 0.78, 0.9) }),

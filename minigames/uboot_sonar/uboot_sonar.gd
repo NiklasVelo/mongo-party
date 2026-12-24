@@ -1067,7 +1067,7 @@ func _update_hud(delta: float) -> void:
 	_glass.set_shader_parameter(&"alarm", _alarm)
 	_glass.set_shader_parameter(&"flooded", _flooded)
 	if not is_participant():
-		_hint_label.text = Keybinds.fill("Du schaust zu ({spectate_prev} / {spectate_next}: Boot wechseln)")
+		_hint_label.text = Keybinds.fill(tr("Du schaust zu ({spectate_prev} / {spectate_next}: Boot wechseln)"))
 		return
 	var sub: Dictionary = _subs[local_id()]
 	_hull.set_state(maxi(0, int(sub["hp"])), Rules.MAX_HP, NetworkManager.get_player_color(local_id()))
@@ -1080,7 +1080,7 @@ func _update_hud(delta: float) -> void:
 	elif not sub["alive"]:
 		_hint_label.text = "Versenkt … gleich tauchst du wieder auf."
 	else:
-		_hint_label.text = Keybinds.fill("{move} steuern (hinten = rückwärts)  ·  {jump} Sonar-Ping (verrät dich!)  ·  {primary} Torpedo")
+		_hint_label.text = Keybinds.fill(tr("{move} steuern (hinten = rückwärts)  ·  {jump} Sonar-Ping (verrät dich!)  ·  {primary} Torpedo"))
 
 
 func _show_center(text: String, seconds: float) -> void:

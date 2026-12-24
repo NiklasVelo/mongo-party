@@ -148,7 +148,7 @@ func _build_shop() -> void:
 	buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_theme_constant_override("separation", 3)
 	shop_box.add_child(buttons)
-	_reroll = _button(buttons, "Neu würfeln (%d)" % Rules.REROLL_COST, reroll_pressed)
+	_reroll = _button(buttons, tr("Neu würfeln (%d)") % Rules.REROLL_COST, reroll_pressed)
 	_sell = _button(buttons, "Verkaufen", sell_pressed)
 	_ready_button = _button(buttons, "Bereit", ready_pressed)
 	_ready_button.add_theme_stylebox_override("normal", _slim(PartyTheme.box(Color(0.16, 0.45, 0.24), Color(0.45, 1.0, 0.55, 0.8), 2, 10, 12, 2)))
@@ -212,8 +212,8 @@ static func unit_text(type: String, star := 1) -> String:
 	if type == "":
 		return ""
 	var def := Rules.def_of(type)
-	return "%s %s (%s, %s): %s\nMit voller Mana: %s" % [def.display_name, Rules.stars(star), def.role,
-			Rules.Units.band_label(type), def.description, Rules.SIGNATURE_TEXT[type]]
+	return Loc.t("%s %s (%s, %s): %s\nMit voller Mana: %s") % [Loc.t(def.display_name), Rules.stars(star), Loc.t(def.role),
+			Rules.Units.band_label(type), Loc.t(def.description), Loc.t(Rules.SIGNATURE_TEXT[type])]
 
 
 static func _band_hint(band: String) -> String:
@@ -221,8 +221,8 @@ static func _band_hint(band: String) -> String:
 		return ""
 	var members := PackedStringArray()
 	for type: String in Rules.Units.BAND_MEMBERS[band]:
-		members.append(Rules.def_of(type).display_name)
-	return "%s: %s. Verschiedene davon auf dem Brett stärken alle deine Helden.\nAb 2: %s. Ab 3: %s." % [Rules.Units.BAND_NAMES[band],
+		members.append(Loc.t(Rules.def_of(type).display_name))
+	return Loc.t("%s: %s. Verschiedene davon auf dem Brett stärken alle deine Helden.\nAb 2: %s. Ab 3: %s.") % [Loc.t(Rules.Units.BAND_NAMES[band]),
 			", ".join(members), Rules.Units.band_text(band, 2), Rules.Units.band_text(band, 3)]
 
 
@@ -346,7 +346,7 @@ func set_shop(shop: Array, gold: int, active: bool, can_sell: bool, sell_value: 
 			card.reveal(i * 0.07)
 	_reroll.disabled = not active or gold < Rules.REROLL_COST
 	_sell.disabled = not active or not can_sell
-	_sell.text = "Verkaufen (+%d)" % sell_value if can_sell else "Verkaufen"
+	_sell.text = tr("Verkaufen (+%d)") % sell_value if can_sell else "Verkaufen"
 	_ready_button.disabled = not active
 	_ready_button.text = "Warte auf andere …" if is_ready else "Bereit"
 

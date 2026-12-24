@@ -111,7 +111,7 @@ func set_time(seconds: float, open: bool, soon := false) -> void:
 	if soon:
 		_title.text = "MONGO-BÖRSE   –   öffnet gleich"
 		return
-	_title.text = "MONGO-BÖRSE   –   noch %d s" % ceili(seconds) if open else "MONGO-BÖRSE   –   Handelsschluss"
+	_title.text = tr("MONGO-BÖRSE   –   noch %d s") % ceili(seconds) if open else "MONGO-BÖRSE   –   Handelsschluss"
 
 
 ## Eigenes Vermögen (negativ: zuschauen). Grün, wenn man im Plus ist, sonst rot.
@@ -120,7 +120,7 @@ func set_worth(value: float) -> void:
 		_worth.text = "Du schaust zu"
 		_worth.remove_theme_color_override("font_color")
 		return
-	_worth.text = "Dein Geld: %s" % money(value)
+	_worth.text = tr("Dein Geld: %s") % money(value)
 	_worth.add_theme_color_override("font_color",
 			Market.MOOD_COLORS[Market.Mood.GOOD] if value >= Market.START_CASH else Market.MOOD_COLORS[Market.Mood.BAD])
 
@@ -175,7 +175,7 @@ static func money(value: float) -> String:
 	var whole := str(roundi(absf(value)))
 	var out := ""
 	while whole.length() > 3:
-		out = "." + whole.right(3) + out
+		out = ("," if Languages.decimal_sign() == "." else ".") + whole.right(3) + out
 		whole = whole.left(whole.length() - 3)
 	return ("-" if value < -0.5 else "") + whole + out + " T"
 
@@ -277,7 +277,7 @@ class Chart extends Control:
 		if buy_price > 0.0:
 			var y: float = to_y.call(buy_price)
 			draw_dashed_line(Vector2(0, y), Vector2(width, y), Color(1, 1, 1, 0.7), 2.0, 10.0)
-			draw_string(font, Vector2(4, y - 6), "dein Kauf", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.85))
+			draw_string(font, Vector2(4, y - 6), Loc.t("dein Kauf"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.85))
 		var last := history[-1]
 		var color := Color(0.55, 0.85, 1.0)
 		if buy_price > 0.0:

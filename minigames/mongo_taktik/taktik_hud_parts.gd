@@ -128,15 +128,17 @@ class Purse extends Control:
 		Draw.coin(self, Vector2(32, 28), 15.0, cos(_spin * TAU))
 		Draw.title(self, Vector2(56, 39), str(roundi(_shown)), 30, PartyTheme.GOLD)
 		var width := PartyTheme.TitleFont.get_string_size(str(roundi(_shown)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-		Draw.text(self, Vector2(62 + width, 37), "Gold", 15, PartyTheme.SOFT)
+		Draw.text(self, Vector2(62 + width, 37), Loc.t("Gold"), 15, PartyTheme.SOFT)
 		if _flash > 0.0 and _gain != 0:
 			Draw.title(self, Vector2(size.x - 78, 36 - (1.0 - _flash) * 14.0), "%+d" % _gain, 20, Color(GREEN if _gain > 0 else RED, minf(1.0, _flash * 2.0)), 66, HORIZONTAL_ALIGNMENT_RIGHT)
-		Draw.text(self, Vector2(16, 65), "Brett", 14, PartyTheme.SOFT)
-		for i in limit: # ein Punkt je Platz auf dem Brett
-			var at := Vector2(62 + i * 17, 60)
+		Draw.text(self, Vector2(16, 65), Loc.t("Brett"), 14, PartyTheme.SOFT)
+		# ein Punkt je Platz auf dem Brett, hinter dem Wort (in anderen Sprachen ist es länger)
+		var dots := maxf(62.0, 26.0 + ThemeDB.fallback_font.get_string_size(Loc.t("Brett"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
+		for i in limit:
+			var at := Vector2(dots + i * 17, 60)
 			draw_circle(at, 6.5, PartyTheme.INK)
 			draw_circle(at, 5.0, Color(0.4, 0.8, 1.0) if i < on_board else Color(1, 1, 1, 0.18))
-		Draw.text(self, Vector2(size.x - 76, 65), "Bank %d" % bench, 14, PartyTheme.SOFT, 64, HORIZONTAL_ALIGNMENT_RIGHT)
+		Draw.text(self, Vector2(size.x - 76, 65), Loc.t("Bank %d") % bench, 14, PartyTheme.SOFT, 64, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 class Bands extends Control:
@@ -172,7 +174,7 @@ class Bands extends Control:
 		queue_redraw()
 
 	static func row_text(band: String, count: int) -> String:
-		return ("Ab 2: " if count < 2 else "") + Rules.Units.band_text(band, count)
+		return (Loc.t("Ab 2: %s") if count < 2 else "%s") % Rules.Units.band_text(band, count)
 
 	func _draw() -> void:
 		draw_style_box(Draw.panel(), Rect2(Vector2.ZERO, size))
@@ -186,7 +188,7 @@ class Bands extends Control:
 				draw_style_box(PartyTheme.box(Color(tint, (0.2 if count >= 2 else 0.08) + glow * 0.5), Color(tint, 0.75 if count >= 2 else 0.3), 2 if count >= 3 else 1, 8), row)
 			var strength := 1.0 if count >= 2 else (0.8 if count == 1 else 0.5)
 			Draw.icon(self, icons.get(band), row.position + Vector2(17, 16.5), 28.0 + glow * 14.0, Color(1, 1, 1, strength))
-			Draw.title(self, row.position + Vector2(37, 16), Rules.Units.BAND_NAMES[band], 14, Color(PartyTheme.GOLD if count >= 2 else Color.WHITE, strength))
+			Draw.title(self, row.position + Vector2(37, 16), Loc.t(Rules.Units.BAND_NAMES[band]), 14, Color(PartyTheme.GOLD if count >= 2 else Color.WHITE, strength))
 			for k in 3:
 				var at := row.position + Vector2(row.size.x - 46 + k * 15, 10)
 				draw_circle(at, 5.5, Color(PartyTheme.INK, strength))
@@ -230,7 +232,7 @@ class Card extends Button:
 			if not front:
 				Draw.title(self, Vector2(0, size.y * 0.5 + 14), "?", 40, Color(PartyTheme.VIOLET, 0.8), size.x, HORIZONTAL_ALIGNMENT_CENTER)
 			else:
-				Draw.text(self, Vector2(0, size.y * 0.5 + 5), "gekauft", 14, Color(PartyTheme.SOFT, 0.35), size.x, HORIZONTAL_ALIGNMENT_CENTER)
+				Draw.text(self, Vector2(0, size.y * 0.5 + 5), Loc.t("gekauft"), 14, Color(PartyTheme.SOFT, 0.35), size.x, HORIZONTAL_ALIGNMENT_CENTER)
 			return
 		var def := Rules.def_of(type)
 		var merges := owned >= 2
@@ -245,7 +247,7 @@ class Card extends Button:
 		Draw.icon(self, icon_texture, Vector2(38, 48 - (2.0 * sin(_time * 6.0) if hover else 0.0)), 62.0 + (6.0 if hover else 0.0), Color(1, 1, 1, fade))
 		var left := 76.0
 		var wide := size.x - left - 8.0
-		Draw.title(self, Vector2(left, 28), def.display_name, Draw.fit(def.display_name, 18, wide - 24.0), Color(Color.WHITE, fade), wide)
+		Draw.title(self, Vector2(left, 28), Loc.t(def.display_name), Draw.fit(Loc.t(def.display_name), 18, wide - 24.0), Color(Color.WHITE, fade), wide)
 		var band := Rules.Units.band_of(type)
 		Draw.text(self, Vector2(left, 47), Rules.Units.band_label(type), 13, Color(Rules.Units.BAND_COLORS.get(band, PartyTheme.GOLD).lightened(0.35), fade), wide)
 		Draw.icon(self, band_texture, Vector2(size.x - 17, 18), 25.0, Color(1, 1, 1, fade))
@@ -330,7 +332,7 @@ class Meter extends Control:
 
 	func _draw() -> void:
 		draw_style_box(Draw.panel(), Rect2(Vector2.ZERO, size))
-		Draw.title(self, Vector2(12, 21), "Schaden", 15, PartyTheme.GOLD)
+		Draw.title(self, Vector2(12, 21), Loc.t("Schaden"), 15, PartyTheme.GOLD)
 		var most := 1.0
 		for unit: Array in _units:
 			most = maxf(most, _shown.get(unit[0], 0.0))

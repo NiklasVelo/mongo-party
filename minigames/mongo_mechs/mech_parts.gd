@@ -9,7 +9,7 @@ extends RefCounted
 ## So viele Teile stehen je Platz zur Auswahl.
 const OPTIONS := 3
 const SLOTS: Array[String] = ["legs", "arm", "weapon", "module"]
-const SLOT_NAMES := { "legs": "Beine", "arm": "Arm", "weapon": "Waffe", "module": "Modul" }
+const SLOT_NAMES := { "legs": "Beine", "arm": "Arm", "weapon": "Waffe", "module": "Modul" } # loc
 
 ## Grundwerte jedes Mechs
 const BASE_HP := 100.0
@@ -22,7 +22,7 @@ const PILOT_HEIGHT := 1.9
 
 ## Beine. speed = Faktor auf das Lauftempo der Figur, jump = Faktor auf die Sprunghöhe
 ## (0 = kann nicht springen), hp = zusätzliche Panzerung, hip = Höhe des Rumpfs (Optik, Mündung).
-const LEGS := {
+const LEGS := { # loc
 	"laeufer": { "name": "Läuferbeine", "speed": 1.05, "jump": 1.0, "hp": 15.0, "hip": 1.45,
 			"text": "Ausgewogen, gut zu Fuß" },
 	"spinne": { "name": "Spinnenbeine", "speed": 1.2, "jump": 1.2, "hp": -10.0, "hip": 1.2,
@@ -38,7 +38,7 @@ const LEGS := {
 ## Arme. armor = so viel Schaden fängt er ab (0,3 = 30 %), regen = Lebenspunkte je Sekunde, wenn
 ## man REGEN_DELAY Sekunden nicht getroffen wurde, fire = Faktor auf die Feuerrate, speed = Faktor
 ## aufs Tempo, action = was {aim} (Rechtsklick) tut.
-const ARMS := {
+const ARMS := { # loc
 	"schild": { "name": "Schildarm", "armor": 0.3, "speed": 0.94, "hp": 0.0, "regen": 0.0, "fire": 1.0, "action": "",
 			"text": "Fängt 30 % jedes Treffers ab" },
 	"faust": { "name": "Boxarm", "armor": 0.0, "speed": 1.0, "hp": 10.0, "regen": 0.0, "fire": 1.0, "action": "punch",
@@ -53,7 +53,7 @@ const ARMS := {
 
 ## Waffen. damage je Geschoss, cooldown in s, speed in m/s, reach in m, pellets = Geschosse je Schuss
 ## (im Fächer spread rad), splash = Explosionsradius (0 = keiner). melee = Nahkampf (kein Geschoss).
-const WEAPONS := {
+const WEAPONS := { # loc
 	"mg": { "name": "Maschinenkanone", "damage": 4.0, "cooldown": 0.13, "speed": 52.0, "reach": 24.0, "pellets": 1,
 			"spread": 0.05, "splash": 0.0, "melee": false, "text": "Dauerfeuer, wenig Schaden je Treffer" },
 	"rakete": { "name": "Raketenwerfer", "damage": 26.0, "cooldown": 1.35, "speed": 19.0, "reach": 34.0, "pellets": 1,
@@ -83,7 +83,7 @@ const REGEN_DELAY := 4.0
 const REGEN_LIMIT := 0.7
 
 ## Module: Sonderfähigkeit auf {interact}. cooldown = Pause bis zum nächsten Mal, time = Dauer der Wirkung (s).
-const MODULES := {
+const MODULES := { # loc
 	"kuppel": { "name": "Energiekuppel", "cooldown": 15.0, "time": 3.0, "text": "Fängt kurz fast allen Schaden ab" },
 	"schock": { "name": "Schockwelle", "cooldown": 13.0, "time": 2.5, "text": "Bremst alle Gegner ringsum aus" },
 	"drohne": { "name": "Kampfdrohne", "cooldown": 20.0, "time": 8.0, "text": "Fliegt mit und schießt von selbst" },
@@ -333,30 +333,30 @@ static func card_text(slot: String, id: String) -> String:
 	var bits: Array[String] = []
 	match slot:
 		"legs":
-			bits.append("Tempo %d %%" % roundi(float(p["speed"]) * 100.0))
-			bits.append("Sprung: nein" if float(p["jump"]) <= 0.0 else "Sprung %d %%" % roundi(float(p["jump"]) * 100.0))
-			bits.append("%+d LP" % roundi(p["hp"]))
+			bits.append(Loc.t("Tempo %d %%") % roundi(float(p["speed"]) * 100.0))
+			bits.append(Loc.t("Sprung: nein") if float(p["jump"]) <= 0.0 else Loc.t("Sprung %d %%") % roundi(float(p["jump"]) * 100.0))
+			bits.append(Loc.t("%+d LP") % roundi(p["hp"]))
 		"arm":
 			if float(p["armor"]) > 0.0:
-				bits.append("−%d %% Schaden" % roundi(float(p["armor"]) * 100.0))
+				bits.append(Loc.t("−%d %% Schaden") % roundi(float(p["armor"]) * 100.0))
 			if float(p["regen"]) > 0.0:
-				bits.append("+%d LP/s bis %d %%" % [roundi(p["regen"]), roundi(REGEN_LIMIT * 100.0)])
+				bits.append(Loc.t("+%d LP/s bis %d %%") % [roundi(p["regen"]), roundi(REGEN_LIMIT * 100.0)])
 			if float(p["fire"]) > 1.0:
-				bits.append("Feuerrate +%d %%" % roundi((float(p["fire"]) - 1.0) * 100.0))
+				bits.append(Loc.t("Feuerrate +%d %%") % roundi((float(p["fire"]) - 1.0) * 100.0))
 			if p["action"] == "punch":
-				bits.append("Schlag %d" % roundi(PUNCH_DAMAGE))
+				bits.append(Loc.t("Schlag %d") % roundi(PUNCH_DAMAGE))
 			elif p["action"] == "dash":
-				bits.append("Sprint alle %.1f s" % DASH_COOLDOWN)
+				bits.append(Loc.t("Sprint alle %.1f s") % DASH_COOLDOWN)
 			if float(p["hp"]) != 0.0:
-				bits.append("%+d LP" % roundi(p["hp"]))
+				bits.append(Loc.t("%+d LP") % roundi(p["hp"]))
 			if float(p["speed"]) < 1.0:
-				bits.append("Tempo %d %%" % roundi(float(p["speed"]) * 100.0))
+				bits.append(Loc.t("Tempo %d %%") % roundi(float(p["speed"]) * 100.0))
 		"weapon":
 			var dmg := "%d×%d" % [p["pellets"], roundi(p["damage"])] if int(p["pellets"]) > 1 else "%d" % roundi(p["damage"])
-			bits.append("Schaden %s" % dmg)
-			bits.append("Reichweite %d m" % roundi(p["reach"]))
-			bits.append("%.1f Schuss/s" % (1.0 / float(p["cooldown"])) if not p["melee"] else "%.1f Hiebe/s" % (1.0 / float(p["cooldown"])))
+			bits.append(Loc.t("Schaden %s") % dmg)
+			bits.append(Loc.t("Reichweite %d m") % roundi(p["reach"]))
+			bits.append(Loc.t("%.1f Schuss/s") % (1.0 / float(p["cooldown"])) if not p["melee"] else Loc.t("%.1f Hiebe/s") % (1.0 / float(p["cooldown"])))
 		"module":
-			bits.append(String(p["text"]))
-			bits.append("alle %d s" % roundi(p["cooldown"]))
+			bits.append(Loc.t(p["text"]))
+			bits.append(Loc.t("alle %d s") % roundi(p["cooldown"]))
 	return "  ·  ".join(bits)

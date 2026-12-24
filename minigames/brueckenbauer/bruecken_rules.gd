@@ -18,8 +18,8 @@ const MAX_PARTS := 150
 const BUILD_TIME := 90.0
 
 const KINDS: Array[int] = [Kind.ROAD, Kind.WOOD, Kind.STEEL, Kind.ROPE]
-const NAMES: Array[String] = ["Straße", "Holz", "Stahl", "Seil"]
-const INFOS: Array[String] = ["hier wird gefahren", "günstig", "stark, aber teuer", "hält nur auf Zug"]
+const NAMES: Array[String] = ["Straße", "Holz", "Stahl", "Seil"] # loc
+const INFOS: Array[String] = ["hier wird gefahren", "günstig", "stark, aber teuer", "hält nur auf Zug"] # loc
 ## Preis je Meter und größte Länge eines Bauteils (m).
 const PRICES: Array[int] = [100, 50, 130, 40]
 const MAX_LENGTH: Array[float] = [3.3, 3.45, 5.1, 9.5]
@@ -32,12 +32,12 @@ const TERMITE_WOOD := 0.5
 const TERMITE_STEEL_PRICE := 0.6
 
 ## Alle Fahrzeuge, die es gibt. gap = Achsabstand (m).
-const BIKE := { "id": "fahrrad", "name": "Fahrrad", "weight": 0.5, "gap": 1.15 }
-const SCOOTER := { "id": "roller", "name": "Roller", "weight": 1.0, "gap": 0.9 }
-const CAR := { "id": "auto", "name": "Auto", "weight": 2.5, "gap": 1.5 }
-const TRUCK := { "id": "laster", "name": "Laster", "weight": 5.0, "gap": 2.4 }
-const TANK := { "id": "panzer", "name": "Panzer", "weight": 8.5, "gap": 2.4 }
-const ELEPHANT := { "id": "elefant", "name": "Elefant", "weight": 13.0, "gap": 1.8 }
+const BIKE := { "id": "fahrrad", "name": "Fahrrad", "weight": 0.5, "gap": 1.15 } # loc
+const SCOOTER := { "id": "roller", "name": "Roller", "weight": 1.0, "gap": 0.9 } # loc
+const CAR := { "id": "auto", "name": "Auto", "weight": 2.5, "gap": 1.5 } # loc
+const TRUCK := { "id": "laster", "name": "Laster", "weight": 5.0, "gap": 2.4 } # loc
+const TANK := { "id": "panzer", "name": "Panzer", "weight": 8.5, "gap": 2.4 } # loc
+const ELEPHANT := { "id": "elefant", "name": "Elefant", "weight": 13.0, "gap": 1.8 } # loc
 const VEHICLES := [BIKE, SCOOTER, CAR, TRUCK, TANK, ELEPHANT]
 
 ## Die Kolonne: immer schwerer. VERSUCH: vorn das Fahrrad, hinten kein Elefant. Zurückdrehen nur in dieser Zeile:
@@ -48,7 +48,7 @@ const CONVOY := [BIKE, SCOOTER, CAR, TRUCK, TANK]
 ## bottom: Punkte müssen darüber liegen (y), top: höchster Punkt. anchors ohne Start (0, 0) und Ziel.
 ## blocked (nur manche Karten): Bereiche [x0, y0, x1, y1], durch die kein Bauteil gehen darf, weil dort etwas fährt oder
 ## spuckt; am Rand entlang ist erlaubt. blocked_text sagt beim Bauen, warum.
-const MAPS := [
+const MAPS := [ # loc
 	{ "id": "wald", "name": "Waldschlucht", "cols": 8, "goal": 0, "budget": 3500, "bottom": -9, "top": 6,
 		"anchors": [[0, -3], [0, -6], [8, -3], [8, -6], [4, -6]] },
 	{ "id": "wasserfall", "name": "Wasserfall", "cols": 8, "goal": 8, "budget": 4100, "bottom": -9, "top": 13,
@@ -230,17 +230,17 @@ static func joints(map: Dictionary, plan: PackedInt32Array) -> Array[Vector2i]:
 ## Warum dieses Bauteil nicht geht, "" = es geht (ohne Geld und Anschluss).
 static func problem(map: Dictionary, kind: int, a: Vector2i, b: Vector2i) -> String:
 	if a == b:
-		return "zu kurz"
+		return "zu kurz" # loc
 	if not inside(map, a) or not inside(map, b):
-		return "da ist Fels"
+		return "da ist Fels" # loc
 	if length(a, b) > MAX_LENGTH[kind] + 0.001:
-		return "zu lang"
+		return "zu lang" # loc
 	if blocked(map, a, b):
 		return map["blocked_text"]
 	if kind == Kind.ROAD:
 		var d := world(b) - world(a)
 		if absf(d.x) < 0.1 or absf(d.y / d.x) > MAX_SLOPE:
-			return "zu steil"
+			return "zu steil" # loc
 	return ""
 
 

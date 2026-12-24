@@ -235,7 +235,7 @@ func start() -> void:
 	_running = true
 	clock = 0.0
 	# Erst jetzt: in setup() lief die Ansage hinter dem Ladescreen ab
-	_show_message("%s\n%s" % [R.KITCHEN_NAMES[variant], R.KITCHEN_HINTS[variant]], 6.0)
+	_show_message("%s\n%s" % [tr(R.KITCHEN_NAMES[variant]), tr(R.KITCHEN_HINTS[variant])], 6.0)
 	_start_help()
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
@@ -648,24 +648,24 @@ func _final_note(fair: Array[int]) -> Dictionary:
 
 func _on_event(kind: String, k: int, recipe: int, points: int, id: int) -> void:
 	var mine := k == _cam_kitchen
-	var dish: String = R.RECIPES[recipe]["name"] if recipe >= 0 else "Das"
+	var dish := tr(R.RECIPES[recipe]["name"]) if recipe >= 0 else ""
 	match kind:
 		"served":
 			_celebrate(k, recipe, id)
 			if mine:
-				_add_feed("%s serviert: +%d" % [dish, points], Color(0.6, 1.0, 0.6))
+				_add_feed(tr("%s serviert: +%d") % [dish, points], Color(0.6, 1.0, 0.6))
 				Sfx.play("richtig", -12.0) # die Klingel (_celebrate) ist die Hauptsache
-				_help.explain_once("serviert", "Serviert! Je schneller, desto mehr Trinkgeld.")
+				_help.explain_once("serviert", tr("Serviert! Je schneller, desto mehr Trinkgeld."))
 			else:
 				_add_feed("%s: %s (+%d)" % [_kitchen_name(k), dish, points], Color(0.85, 0.85, 0.85))
 		"expired":
 			if mine:
-				_add_feed("%s ist verfallen: %d" % [dish, points], Color(1.0, 0.5, 0.4))
+				_add_feed(tr("%s ist verfallen: %d") % [dish, points], Color(1.0, 0.5, 0.4))
 				Sfx.play("falsch", -6.0)
-				_help.explain_once("verfallen", "Bestellung verfallen: %d Punkte! Der Balken links zeigt, wie lange ein Gast wartet." % points)
+				_help.explain_once("verfallen", tr("Bestellung verfallen: %d Punkte! Der Balken links zeigt, wie lange ein Gast wartet.") % points)
 		"wrong":
 			if id == local_id():
-				_show_message("%s hat niemand bestellt!" % dish if recipe >= 0 else "Das ist kein fertiges Gericht!", 1.6)
+				_show_message(tr("%s hat niemand bestellt!") % dish if recipe >= 0 else tr("Das ist kein fertiges Gericht!"), 1.6)
 				Sfx.play("daneben", -4.0)
 
 
@@ -702,7 +702,7 @@ func _on_bonk(id: int, dir: Vector3) -> void:
 		avatar.knockback(dir * 9.0 + Vector3.UP * 4.0)
 		_show_message("Sahur hat dich erwischt!", 1.4)
 	if kitchen_of.get(id, -1) == _cam_kitchen:
-		_add_feed("Sahur erwischt %s!" % get_player_name(id), Color(1.0, 0.75, 0.4))
+		_add_feed(tr("Sahur erwischt %s!") % get_player_name(id), Color(1.0, 0.75, 0.4))
 
 
 func _on_game_over(fair: Array) -> void:
@@ -777,10 +777,10 @@ func _line_up(fair: Array) -> void:
 
 func _kitchen_name(k: int) -> String:
 	if is_team_mode():
-		return Teams.team_name(k)
+		return tr(Teams.team_name(k))
 	if k < members.size() and not members[k].is_empty():
 		return get_player_name(members[k][0])
-	return "Küche %d" % (k + 1)
+	return tr("Küche %d") % (k + 1)
 
 
 # --- Bewegung der Küche ---------------------------------------------------------------------
@@ -1248,7 +1248,7 @@ func _build_kitchen(k: int, count: int) -> void:
 		var sahur: Character = CharacterScene.instantiate()
 		root.add_child(sahur)
 		TungLook.apply(sahur)
-		sahur.set_display_name("Sahur")
+		sahur.set_display_name("Sahur") # noloc
 		sahur.position = R.SAHUR_WAIT
 		_sahurs.append(sahur)
 
@@ -1412,7 +1412,7 @@ func _build_hud() -> void:
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint_label.position = Vector2(-600, -40)
 	_hint_label.custom_minimum_size = Vector2(1200, 0)
-	_hint_label.text = Keybinds.fill("{move} laufen · {interact} nehmen/ablegen · {primary} halten: schneiden · {jump} springen")
+	_hint_label.text = Keybinds.fill(tr("{move} laufen · {interact} nehmen/ablegen · {primary} halten: schneiden · {jump} springen"))
 	_hud.add_child(_hint_label)
 	_orders_box = VBoxContainer.new()
 	_orders_box.position = Vector2(14, HudKit.BELOW_ROUND)
@@ -1448,7 +1448,7 @@ func _update_hud(delta: float) -> void:
 	for k in members.size():
 		var text := _kitchen_name(k)
 		if sizes[k] < biggest:
-			text += " ×%s" % String.num(R.fair_factor(sizes[k], biggest), 2).replace(".", ",")
+			text += " ×%s" % Loc.decimal(String.num(R.fair_factor(sizes[k], biggest), 2))
 		var color: Color = Teams.team_color(k) if is_team_mode() else NetworkManager.get_player_color(members[k][0]) if not members[k].is_empty() else Color.GRAY
 		rows.append({ "id": k, "name": text, "color": color, "value": fair[k], "own": k == _cam_kitchen })
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["value"] > b["value"] or a["value"] == b["value"] and a["id"] < b["id"])
@@ -1460,14 +1460,14 @@ func _update_hud(delta: float) -> void:
 	if _target >= 0 and own and kitchen_of.has(own.player_id):
 		var lines: Array = _prompt_lines(_target, hand)
 		target_text = str(lines[0]).replace("\n", "  ·  ") if lines[1] else _station_text(_target)
-	_hand_label.text = ("In der Hand: %s" % R.hand_text(hand) if hand != "" else "Hände frei") \
+	_hand_label.text = (tr("In der Hand: %s") % R.hand_text(hand) if hand != "" else tr("Hände frei")) \
 			+ ("   →   " + target_text if target_text != "" else "")
 	var hand_back := _hand_label.get_theme_stylebox("normal") as StyleBoxFlat
 	if hand_back:
 		hand_back.border_color = Look.hand_color(hand) if hand != "" else Color(PartyTheme.VIOLET, 0.6)
 	_hand_label.add_theme_color_override("font_color", Look.hand_color(hand) if hand != "" else Color(0.9, 1.0, 0.9))
 	if own == null:
-		_hand_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: andere Küche")
+		_hand_label.text = Keybinds.fill(tr("{spectate_prev}/{spectate_next}: andere Küche"))
 		show_spectating(members[_cam_kitchen][0] if not members[_cam_kitchen].is_empty() else -1)
 	_update_orders()
 	_update_help(hand if own else "")
@@ -1482,19 +1482,18 @@ func _start_help() -> void:
 	if own and kitchen_of.has(own.player_id):
 		var k: int = kitchen_of[own.player_id]
 		if is_team_mode():
-			team = "Du kochst für %s." % Teams.team_name(k)
+			team = tr("Du kochst für %s. Heute: %s.") % [tr(Teams.team_name(k)), tr(R.KITCHEN_NAMES[variant])]
 			color = Teams.team_color(k)
 		else:
-			team = "Du hast deine eigene Küche."
+			team = tr("Du hast deine eigene Küche. Heute: %s.") % tr(R.KITCHEN_NAMES[variant])
 			color = NetworkManager.get_player_color(own.player_id)
-		team += " Heute: %s." % R.KITCHEN_NAMES[variant]
 	# Höchstens drei Schritte; was gerade passt, zeigen die blauen Rahmen in der Küche
-	var steps: Array = [
+	var steps: Array = [ # loc
 		"Zutat aus der Kiste ({interact}), dann aufs Brett ({primary} halten) oder Fleisch auf den Herd.",
 		"Alles auf einen Teller ({interact}). Blauer Rahmen = da passt, was du trägst.",
 		"Fertiges Gericht zur Ausgabe, bevor die Bestellung links rot wird.",
 	] if own else []
-	_kitchen_hint_after_card = _help.intro("Kocht die Bestellungen links und bringt sie zur Ausgabe!", team, color, steps)
+	_kitchen_hint_after_card = _help.intro("Kocht die Bestellungen links und bringt sie zur Ausgabe!", team, color, steps) # loc
 
 
 ## Nächster Schritt passend zur Hand, Warnung vor verbranntem Fleisch, Schild über der Ausgabe.
@@ -1504,7 +1503,7 @@ func _update_help(hand: String) -> void:
 	_center_label.visible = not _help.is_card_open()
 	if _kitchen_hint_after_card and not _help.is_card_open():
 		_kitchen_hint_after_card = false
-		_show_message("%s\n%s" % [R.KITCHEN_NAMES[variant], R.KITCHEN_HINTS[variant]], 5.0)
+		_show_message("%s\n%s" % [tr(R.KITCHEN_NAMES[variant]), tr(R.KITCHEN_HINTS[variant])], 5.0)
 	var text := _next_step(hand)
 	var early: bool = _help.elapsed < HELP_STEP_TIME
 	var urgent := hand.ends_with(":v") or R.recipe_of(hand) >= 0
@@ -1516,9 +1515,9 @@ func _update_help(hand: String) -> void:
 			continue
 		var item: String = row[s]
 		if R.state_of(item) == "b":
-			_help.explain_once("fleisch_fertig", "Fleisch ist gar! Schnell vom Herd ({interact}), sonst verbrennt es.")
+			_help.explain_once("fleisch_fertig", tr("Fleisch ist gar! Schnell vom Herd ({interact}), sonst verbrennt es."))
 		elif R.state_of(item) == "v":
-			_help.explain_once("fleisch_verbrannt", "Verbrannt! Verbranntes Fleisch gehört in den Müll.")
+			_help.explain_once("fleisch_verbrannt", tr("Verbrannt! Verbranntes Fleisch gehört in den Müll."))
 	# Gericht fertig: Schild über der Ausgabe (eins für beide Ausgabe-Felder, sie liegen nebeneinander)
 	var ready := R.recipe_of(hand) >= 0
 	if ready != _serve_marked and _cam_kitchen < _kitchens.size():
@@ -1529,7 +1528,7 @@ func _update_help(hand: String) -> void:
 				continue
 			var station: Node3D = (nodes[s] as Node3D).get_parent()
 			if ready:
-				_help.add_marker(station, "Ausgabe ▼", Color(0.6, 1.0, 0.6), 2.2, false)
+				_help.add_marker(station, "Ausgabe ▼", Color(0.6, 1.0, 0.6), 2.2, false) # loc
 			else:
 				_help.remove_marker(station)
 			break
@@ -1538,41 +1537,41 @@ func _update_help(hand: String) -> void:
 ## Was mit dem, was man trägt, als Nächstes zu tun ist.
 func _next_step(hand: String) -> String:
 	if hand == "":
-		return "Hol eine Zutat aus einer Kiste ({interact}) oder einen Teller vom Stapel."
+		return tr("Hol eine Zutat aus einer Kiste ({interact}) oder einen Teller vom Stapel.")
 	if R.is_plate(hand):
 		if R.recipe_of(hand) >= 0:
-			return "%s ist fertig: ab zur Ausgabe ({interact})!" % R.describe(hand)
+			return tr("%s ist fertig: ab zur Ausgabe ({interact})!") % R.describe(hand)
 		if R.plate_parts(hand).is_empty():
-			return "Leerer Teller: Geh zu einer fertigen Zutat und leg sie drauf ({interact})."
-		return "Noch nicht fertig: Leg die fehlenden Zutaten aus der Bestellung drauf."
+			return tr("Leerer Teller: Geh zu einer fertigen Zutat und leg sie drauf ({interact}).")
+		return tr("Noch nicht fertig: Leg die fehlenden Zutaten aus der Bestellung drauf.")
 	var ingredient := R.ingredient_of(hand)
 	match R.state_of(hand):
 		"v":
-			return "Verbrannt! Ab in den Müll ({interact})."
+			return tr("Verbrannt! Ab in den Müll ({interact}).")
 		"r":
 			if R.CHOP.has(ingredient):
-				return "Aufs Brett legen ({interact}), dann {primary} halten: schneiden."
+				return tr("Aufs Brett legen ({interact}), dann {primary} halten: schneiden.")
 			if R.COOK.has(ingredient):
-				return "Auf den Herd legen ({interact}). Rechtzeitig wieder runter, sonst verbrennt es!"
-	return "Fertig zum Anrichten: Leg es auf einen Teller ({interact})."
+				return tr("Auf den Herd legen ({interact}). Rechtzeitig wieder runter, sonst verbrennt es!")
+	return tr("Fertig zum Anrichten: Leg es auf einen Teller ({interact}).")
 
 
 func _station_text(s: int) -> String:
 	var item: String = items[_cam_kitchen][s]
 	match stations[s]["type"]:
 		R.Station.CRATE:
-			return "Kiste: " + R.INGREDIENT_NAMES[stations[s]["extra"]]
+			return tr("Kiste: %s") % R.ingredient_name(stations[s]["extra"])
 		R.Station.PLATES:
-			return "Teller"
+			return tr("Teller")
 		R.Station.SERVE:
-			return "Ausgabe"
+			return tr("Ausgabe")
 		R.Station.TRASH:
-			return "Müll"
+			return tr("Müll")
 		R.Station.BOARD:
-			return "Brett" + (": " + R.describe(item) if item != "" else "")
+			return tr("Brett", "Küche") + (": " + R.describe(item) if item != "" else "")
 		R.Station.STOVE:
-			return "Herd" + (": " + R.describe(item) if item != "" else "")
-	return R.describe(item) if item != "" else "Ablage"
+			return tr("Herd") + (": " + R.describe(item) if item != "" else "")
+	return R.describe(item) if item != "" else tr("Ablage")
 
 
 func _update_orders() -> void:

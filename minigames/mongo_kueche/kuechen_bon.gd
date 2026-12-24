@@ -16,7 +16,7 @@ func _init(recipe := 0) -> void:
 
 func _draw() -> void:
 	var recipe: Dictionary = R.RECIPES[_recipe]
-	draw_string(PartyTheme.TitleFont, Vector2(3, 18), recipe["name"], HORIZONTAL_ALIGNMENT_LEFT, 172, 18, PAPER_INK)
+	draw_string(PartyTheme.TitleFont, Vector2(3, 18), Loc.t(recipe["name"]), HORIZONTAL_ALIGNMENT_LEFT, 172, 18, PAPER_INK)
 	draw_circle(Vector2(208, 13), 15, Color(0.75, 0.5, 0.1))
 	draw_circle(Vector2(208, 12), 13, PartyTheme.GOLD)
 	draw_string(PartyTheme.TitleFont, Vector2(193, 18), str(recipe["points"]), HORIZONTAL_ALIGNMENT_CENTER, 30, 16, PAPER_INK)
@@ -32,7 +32,7 @@ func _draw() -> void:
 			_knife(at + Vector2(17, 5))
 		elif R.state_of(part) == "b":
 			_flame(at + Vector2(17, 5))
-		draw_string(ThemeDB.fallback_font, Vector2(COLUMN * i, 78), R.INGREDIENT_NAMES[what], HORIZONTAL_ALIGNMENT_CENTER, COLUMN, 12, PAPER_INK)
+		draw_string(ThemeDB.fallback_font, Vector2(COLUMN * i, 78), R.ingredient_name(what), HORIZONTAL_ALIGNMENT_CENTER, COLUMN, 12, PAPER_INK)
 
 
 func _food(what: String, at: Vector2) -> void:

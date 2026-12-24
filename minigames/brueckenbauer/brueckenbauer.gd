@@ -107,7 +107,7 @@ func start() -> void:
 	time_left = CmdLine.get_value("bauzeit", str(Rules.BUILD_TIME)).to_float() # kürzer nur zum Testen
 	if not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	help.intro("Bau eine Brücke, die die ganze Kolonne trägt!", "", Color.WHITE, [
+	help.intro("Bau eine Brücke, die die ganze Kolonne trägt!", "", Color.WHITE, [ # loc
 		"Unten einen Baustoff wählen (Mausrad), dann mit {primary} von Punkt zu Punkt ziehen. {aim} reißt ab.",
 		"Eine Straße allein bricht: Stütz sie mit Dreiecken aus Holz oder Stahl. Grün hält, Rot bricht.",
 		"{reload}: Probefahrt, so oft du willst. Am Ende zählt, wie viele Fahrzeuge es schaffen, dann das gesparte Geld.",
@@ -452,8 +452,8 @@ func _update_hud() -> void:
 	for i in Rules.CONVOY.size():
 		_convoy.states[i] = 0 if shown == null else (1 if i < shown.crossed else (2 if shown.down and i == shown.crossed else 0))
 	_title.text = "Die Kolonne kommt!" if _drive_time < 0.0 else map["name"]
-	_view_label.text = ("Brücke von %s" % get_player_name(players[_view]) if shown else "Überblick") \
-			+ Keybinds.fill("   {spectate_prev} / {spectate_next}: wechseln")
+	_view_label.text = (tr("Brücke von %s") % get_player_name(players[_view]) if shown else tr("Überblick")) \
+			+ "   " + Keybinds.fill(tr("{spectate_prev} / {spectate_next}: wechseln"))
 	var rows: Array = []
 	for id in players:
 		if _gone.has(id):

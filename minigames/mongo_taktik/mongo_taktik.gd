@@ -43,7 +43,7 @@ const GIANT_SCALE := 1.35
 const WIN_POINTS: Array[int] = [2, 3, 4]
 ## Gegner „Computer“, wenn bei ungerader Zahl einer übrig bleibt.
 const CPU := 0
-const CPU_NAME := "Wilde Mongos"
+const CPU_NAME := "Wilde Mongos" # loc
 const CELL := Battle.CELL
 const BENCH_Z := 6.3
 ## Abstand der Bretter nebeneinander (eigenes in der Mitte, die der anderen links und rechts davon).
@@ -563,7 +563,7 @@ func _rpc_battles(arenas: Array) -> void:
 ## Eine Seite des gezeigten Kampfs für die Ansage: Name, Farbe, aktive Banden und Fundstücke.
 func _versus_side(side: int) -> Array:
 	var id: int = _arenas[_view][side]
-	return [_name_or_cpu(id), CPU_COLOR if id == CPU else NetworkManager.get_player_color(id), _strengths(side)]
+	return [_shown_name(id), CPU_COLOR if id == CPU else NetworkManager.get_player_color(id), _strengths(side)]
 
 
 ## Kennungen der Banden mit Bonus und der Fundstücke einer Seite im gezeigten Kampf.
@@ -652,15 +652,15 @@ func _rpc_battle_done(index: int, winner: int, running: int) -> void:
 	if mine >= 0:
 		_own_done = true
 		_round_results[_round] = 1 if winner == mine else (3 if winner == 2 else 2)
-		var other := _name_or_cpu(_arenas[index][1 - mine])
+		var other := _shown_name(_arenas[index][1 - mine])
 		if winner == mine:
-			_hud.show_banner("Sieg gegen %s! +%d" % [other, WIN_POINTS[_round]], Color(0.5, 1.0, 0.5))
+			_hud.show_banner(tr("Sieg gegen %s! +%d") % [other, WIN_POINTS[_round]], Color(0.5, 1.0, 0.5))
 			_hud.celebrate()
 			Sfx.play("jubel", -8.0, 0.0, self)
 		elif winner == 2:
-			_hud.show_banner("Unentschieden gegen %s" % other, Color(1.0, 0.9, 0.5))
+			_hud.show_banner(tr("Unentschieden gegen %s") % other, Color(1.0, 0.9, 0.5))
 		else:
-			_hud.show_banner("Niederlage gegen %s" % other, Color(1.0, 0.5, 0.45))
+			_hud.show_banner(tr("Niederlage gegen %s") % other, Color(1.0, 0.5, 0.45))
 			Sfx.play("daneben", -8.0, 0.0, self)
 	_refresh_hud()
 
@@ -673,7 +673,7 @@ func _rpc_results(results: Array, wins: Dictionary, damage: Dictionary) -> void:
 		for side in 2:
 			if result[side] == _owner and not result[3 + side].is_empty():
 				var best: Array = result[3 + side]
-				_mvp_text = "Held des Kampfs: %s %s mit %d Schaden" % [Rules.def_of(best[0]).display_name, Rules.stars(best[1]), best[2]]
+				_mvp_text = tr("Held des Kampfs: %s %s mit %d Schaden") % [tr(Rules.def_of(best[0]).display_name), Rules.stars(best[1]), best[2]]
 	_refresh_hud()
 
 
@@ -686,7 +686,12 @@ func _show_final() -> void:
 	if _scenery:
 		_scenery.cheer(5.0)
 	if _wins.has(local_id()):
-		_hud.show_banner("Endstand: %d Siegpunkte" % _wins[local_id()], Color.WHITE, 5.0)
+		_hud.show_banner(tr("Endstand: %d Siegpunkte") % _wins[local_id()], Color.WHITE, 5.0)
+
+
+## Derselbe Name zum Anzeigen, in der eigenen Sprache (_name_or_cpu ist fürs Log).
+func _shown_name(id: int) -> String:
+	return tr(CPU_NAME) if id == CPU else get_player_name(id)
 
 
 func _name_or_cpu(id: int) -> String:
@@ -919,7 +924,7 @@ func _show_rival(id: int) -> void:
 			_cpu_commander = CharacterScene.instantiate()
 			_players_node.add_child(_cpu_commander)
 			_cpu_commander.set_color(CPU_COLOR)
-			_cpu_commander.set_display_name(CPU_NAME)
+			_cpu_commander.set_display_name(tr(CPU_NAME))
 		character = _cpu_commander
 	else:
 		character = _commanders.get(id)
@@ -1330,14 +1335,14 @@ func _add_box(parent: Node3D, mesh: BoxMesh, pos: Vector3, color: Color, kind: S
 func _update_title() -> void:
 	var what := ""
 	match _stage:
-		Stage.SHOP: what = "Einkaufen und aufstellen"
+		Stage.SHOP: what = tr("Einkaufen und aufstellen")
 		Stage.BATTLE: what = _battle_text()
-		Stage.RESULT: what = "Ergebnis"
-		Stage.OVER: what = "Ende"
-		_: what = "Gleich geht's los"
+		Stage.RESULT: what = tr("Ergebnis")
+		Stage.OVER: what = tr("Ende")
+		_: what = tr("Gleich geht's los")
 	var hurry := _stage == Stage.BATTLE and Battle.TIME_LIMIT - _time_left >= Battle.RAGE_FROM
 	if hurry:
-		what = "Endspurt! Alles tut mehr weh"
+		what = tr("Endspurt! Alles tut mehr weh")
 	_hud.set_title(what, _time_left, _phase_total if _stage in [Stage.SHOP, Stage.BATTLE] else 0.0, hurry)
 	_hud.set_rounds(_round, _round_results)
 
@@ -1345,13 +1350,13 @@ func _update_title() -> void:
 ## Wer gegen wen im gezeigten Kampf.
 func _battle_text() -> String:
 	if _rival == NO_RIVAL:
-		return "Kampf!"
+		return tr("Kampf!")
 	var near := _owner
 	if _view >= 0 and _view < _arenas.size() and _arenas[_view][1 - _view_side] == _rival:
 		near = _arenas[_view][_view_side]
 	if is_participant() and near == _owner:
-		return "Kampf gegen %s" % _name_or_cpu(_rival)
-	return "%s gegen %s" % [_name_or_cpu(near), _name_or_cpu(_rival)]
+		return tr("Kampf gegen %s") % _shown_name(_rival)
+	return tr("%s gegen %s") % [_shown_name(near), _shown_name(_rival)]
 
 
 func _refresh_hud() -> void:
@@ -1393,10 +1398,11 @@ func _single_stars(units: Dictionary) -> Dictionary:
 func _info_text(units: Dictionary) -> String:
 	if _stage == Stage.BATTLE and _view >= 0 and _view < _arenas.size():
 		if _own_done and _running > 0:
-			return "Dein Kampf ist vorbei, %s." % ("ein anderer läuft noch" if _running == 1 else "%d andere laufen noch" % _running)
+			return tr("Dein Kampf ist vorbei, ein anderer läuft noch.") if _running == 1 \
+					else tr("Dein Kampf ist vorbei, %d andere laufen noch.") % _running
 		return _rival_text()
 	if not is_participant():
-		return "Du schaust zu."
+		return tr("Du schaust zu.")
 	if _stage == Stage.RESULT:
 		return _mvp_text
 	if _stage != Stage.SHOP:
@@ -1404,8 +1410,8 @@ func _info_text(units: Dictionary) -> String:
 	if units.has(_selected):
 		return TaktikHud.unit_text(units[_selected][0], units[_selected][1])
 	if units.is_empty():
-		return "Kauf Helden im Laden! Drei gleiche verschmelzen, verschiedene aus einer Bande (links) stärken alle."
-	return "Zieh Helden aufs Brett, sonst stellen sie sich selbst auf. Auf dem Stern ist ein Held 30 % stärker."
+		return tr("Kauf Helden im Laden! Drei gleiche verschmelzen, verschiedene aus einer Bande (links) stärken alle.")
+	return tr("Zieh Helden aufs Brett, sonst stellen sie sich selbst auf. Auf dem Stern ist ein Held 30 % stärker.")
 
 
 ## Was der Gegner im gezeigten Kampf mitbringt: aktive Banden und Fundstücke.
@@ -1413,8 +1419,8 @@ func _rival_text() -> String:
 	var side := 1 - _view_side
 	var parts := PackedStringArray()
 	for id: String in _strengths(side):
-		parts.append(Rules.Units.BAND_NAMES[id] if Rules.Units.BAND_NAMES.has(id) else Rules.Perks.title(id))
-	return "" if parts.is_empty() else "%s hat: %s" % [_name_or_cpu(_rival), " · ".join(parts)]
+		parts.append(tr(Rules.Units.BAND_NAMES[id]) if Rules.Units.BAND_NAMES.has(id) else Rules.Perks.title(id))
+	return "" if parts.is_empty() else tr("%s hat: %s") % [_shown_name(_rival), " · ".join(parts)]
 
 
 # --- Testbots (--bot) ------------------------------------------------------------------

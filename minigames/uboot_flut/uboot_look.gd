@@ -125,7 +125,7 @@ func _build_room(root: Node3D, i: int) -> void:
 	# Schilder mit dem Raumnamen an beiden Stirnseiten
 	for end: float in [-1.0, 1.0]:
 		var plate := Label3D.new()
-		plate.text = Rules.ROOMS[i].to_upper()
+		plate.text = Loc.t(Rules.ROOMS[i]).to_upper()
 		plate.font_size = 72
 		plate.pixel_size = 0.0055
 		plate.outline_size = 14

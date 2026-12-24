@@ -119,7 +119,7 @@ func input(event: InputEvent) -> void:
 		_find_mouse()
 		_from = _hover
 		if _from == NONE:
-			_say("Beginne an einem Anker oder einem Ende deiner Brücke")
+			_say(tr("Beginne an einem Anker oder einem Ende deiner Brücke"))
 	elif event.is_action_released("primary"):
 		_find_mouse()
 		_place()
@@ -177,19 +177,19 @@ func _place() -> void:
 		return
 	for piece: Array in pieces:
 		if piece[2] != "":
-			var why: String = piece[2]
+			var why := tr(piece[2])
 			_say(why[0].to_upper() + why.substr(1))
 			Sfx.play("falsch", -14.0, 0.0, self)
 			return
 	if price > _left():
-		_say("Zu wenig Geld")
+		_say(tr("Zu wenig Geld"))
 		Sfx.play("falsch", -14.0, 0.0, self)
 		return
 	var next := _plan
 	for piece: Array in pieces:
 		next = Rules.with(next, _kind, piece[0], piece[1])
 	if Rules.count(next) > Rules.MAX_PARTS:
-		_say("Mehr Teile gehen nicht")
+		_say(tr("Mehr Teile gehen nicht"))
 		return
 	_change(next)
 	Sfx.play("landung", -9.0, 0.12, self)
@@ -336,9 +336,9 @@ func _update_hud() -> void:
 	var left: float = maxf(_game.time_left, 0.0)
 	_clock.text = str(ceili(left))
 	_clock.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if left < 10.0 else Color.WHITE)
-	_hint.text = Keybinds.fill("{primary} ziehen: bauen   ·   {aim}: abreißen   ·   Mausrad: Baustoff   ·   {reload}: Probefahrt")
+	_hint.text = Keybinds.fill(tr("{primary} ziehen: bauen   ·   {aim}: abreißen   ·   Mausrad: Baustoff   ·   {reload}: Probefahrt"))
 	var convoy: Hud.Convoy = _game.convoy_bar()
-	var text := "Zieh eine Straße zur anderen Seite!"
+	var text := tr("Zieh eine Straße zur anderen Seite!")
 	var color := Color.WHITE
 	for i in Rules.CONVOY.size():
 		convoy.states[i] = 0
@@ -346,15 +346,15 @@ func _update_hud() -> void:
 	if not _checked.is_empty() and Rules.count(_plan) > 0:
 		var crossed: int = _checked["crossed"]
 		if _checked["reason"] == "loch":
-			text = "Die Straße ist noch nicht durchgehend"
+			text = tr("Die Straße ist noch nicht durchgehend")
 			color = PartyTheme.GOLD
 			if not _checked["broken_first"].is_empty():
-				text = "Hält sich nicht einmal selbst!"
+				text = tr("Hält sich nicht einmal selbst!")
 				color = Hud.RED
 		else:
 			for i in Rules.CONVOY.size():
 				convoy.states[i] = 1 if i < crossed else (2 if i == crossed else 0)
-			text = "Trägt alles! Jetzt noch sparen" if crossed == Rules.CONVOY.size() else "Bricht unter: %s" % Rules.CONVOY[crossed]["name"]
+			text = tr("Trägt alles! Jetzt noch sparen") if crossed == Rules.CONVOY.size() else tr("Bricht unter: %s") % tr(Rules.CONVOY[crossed]["name"])
 			color = Hud.GREEN if crossed == Rules.CONVOY.size() else Hud.RED
 	_money.verdict = text
 	_money.verdict_color = color
@@ -371,8 +371,8 @@ func _update_cursor() -> void:
 		var problem := ""
 		for piece: Array in _pieces:
 			if piece[2] != "":
-				problem = piece[2]
-		text = problem if problem != "" else "%s: %s" % [Rules.NAMES[_kind], Hud.Draw.euro(maxi(_pieces_cost, 0))]
+				problem = tr(piece[2])
+		text = problem if problem != "" else "%s: %s" % [tr(Rules.NAMES[_kind]), Hud.Draw.euro(maxi(_pieces_cost, 0))]
 		color = Hud.RED if problem != "" or _pieces_cost > _left() else PartyTheme.GOLD
 	_cursor.text = text
 	_cursor.add_theme_color_override("font_color", color)
@@ -441,8 +441,8 @@ func _draw_blocked() -> void:
 		_overlay.draw_dashed_line(a, b, tint, 3.0, 10.0)
 		_overlay.draw_dashed_line(a, _screen(Vector2(top.x, low.y)), tint, 3.0, 10.0)
 		_overlay.draw_dashed_line(b, _screen(low), tint, 3.0, 10.0)
-		var why: String = _map["blocked_text"]
-		var text := why[0].to_upper() + why.substr(1) + ": frei lassen!"
+		var why := tr(_map["blocked_text"])
+		var text := tr("%s: frei lassen!") % (why[0].to_upper() + why.substr(1))
 		var at := Vector2(a.x, a.y + 24.0)
 		_overlay.draw_string_outline(ThemeDB.fallback_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, b.x - a.x, 14, 5, PartyTheme.INK)
 		_overlay.draw_string(ThemeDB.fallback_font, at, text, HORIZONTAL_ALIGNMENT_CENTER, b.x - a.x, 14, Color(1.0, 0.75, 0.7))

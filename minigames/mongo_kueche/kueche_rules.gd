@@ -11,15 +11,16 @@ extends RefCounted
 enum Station { COUNTER, CRATE, BOARD, STOVE, PLATES, SERVE, TRASH }
 enum Kitchen { TRUCK, FLOES, SAHUR }
 
-const KITCHEN_NAMES: Array[String] = ["Imbisslaster", "Eisschollen", "Sahur-Besuch"]
-const KITCHEN_HINTS: Array[String] = [
+const KITCHEN_NAMES: Array[String] = ["Imbisslaster", "Eisschollen", "Sahur-Besuch"] # loc
+const KITCHEN_HINTS: Array[String] = [ # loc
 	"Die Küche fährt auf einem Laster mit: Bei Kurven und Bremsungen rutschen alle.",
 	"Die Küche treibt auf zwei Eisschollen: Ab und zu reißt der Spalt auf. Springen oder warten!",
 	"Sahur rennt immer wieder durch die Küche: Wen er erwischt, lässt alles fallen.",
 ]
 
 const INGREDIENTS: Array[String] = ["tomate", "salat", "brot", "kaese", "fleisch"]
-const INGREDIENT_NAMES := { "tomate": "Tomate", "salat": "Salat", "brot": "Brötchen", "kaese": "Käse",
+const INGREDIENT_NAMES := { # loc: Zutat
+		"tomate": "Tomate", "salat": "Salat", "brot": "Brötchen", "kaese": "Käse",
 		"fleisch": "Fleisch" }
 ## Diese Zutaten müssen aufs Schneidebrett, Fleisch muss auf den Herd, das Brötchen bleibt roh.
 const CHOP: Array[String] = ["tomate", "salat", "kaese"]
@@ -29,7 +30,7 @@ const READY: Array[String] = ["tomate:g", "salat:g", "kaese:g", "brot:r", "fleis
 const PLATE := "teller:"
 const MAX_ON_PLATE := 4
 
-const RECIPES: Array[Dictionary] = [
+const RECIPES: Array[Dictionary] = [ # loc
 	{ "name": "Salat", "parts": ["salat:g", "tomate:g"], "points": 20 },
 	{ "name": "Käsebrötchen", "parts": ["brot:r", "kaese:g"], "points": 20 },
 	{ "name": "Burger", "parts": ["brot:r", "fleisch:b"], "points": 30 },
@@ -148,17 +149,28 @@ static func describe(item: String) -> String:
 	if is_plate(item):
 		var parts := plate_parts(item)
 		if parts.is_empty():
-			return "leerer Teller"
+			return Loc.t("leerer Teller")
 		var recipe := recipe_of(item)
 		if recipe >= 0:
-			return RECIPES[recipe]["name"]
-		return "Teller: " + ", ".join(parts.map(func(p: String) -> String: return INGREDIENT_NAMES.get(ingredient_of(p), "?")))
-	var state := { "r": "", "g": " (geschnitten)", "b": " (gebraten)", "v": " (verbrannt)" }
+			return Loc.t(RECIPES[recipe]["name"])
+		return Loc.t("Teller: %s") % ", ".join(parts.map(func(p: String) -> String: return ingredient_name(ingredient_of(p))))
 	var ing := ingredient_of(item)
-	var text: String = INGREDIENT_NAMES.get(ing, "?") + state.get(state_of(item), "")
-	if state_of(item) == "r" and (CHOP.has(ing) or COOK.has(ing)):
-		text += " (roh)"
-	return text
+	match state_of(item):
+		"g":
+			return Loc.t("%s (geschnitten)") % ingredient_name(ing)
+		"b":
+			return Loc.t("%s (gebraten)") % ingredient_name(ing)
+		"v":
+			return Loc.t("%s (verbrannt)") % ingredient_name(ing)
+		"r":
+			if CHOP.has(ing) or COOK.has(ing):
+				return Loc.t("%s (roh)") % ingredient_name(ing)
+	return ingredient_name(ing)
+
+
+## Name einer Zutat in der eigenen Sprache. Mit Kontext: Salat ist hier das Blatt, als Gericht der ganze Teller.
+static func ingredient_name(ingredient: String) -> String:
+	return Loc.t(INGREDIENT_NAMES[ingredient], "Zutat") if INGREDIENT_NAMES.has(ingredient) else "?"
 
 
 ## Geschnittene Fassung einer rohen Zutat oder "", wenn man sie nicht schneiden kann.
@@ -221,32 +233,32 @@ static func use(type: int, on_station: String, held: String, extra := "") -> Arr
 ## Hinweis und Regel nie auseinanderlaufen.
 static func action_text(type: int, on_station: String, held: String, extra := "") -> String:
 	if type == Station.SERVE:
-		return "servieren" if recipe_of(held) >= 0 else ""
+		return Loc.t("servieren") if recipe_of(held) >= 0 else ""
 	if type == Station.TRASH:
 		if held == "" or held == PLATE:
 			return ""
-		return "Teller leeren" if is_plate(held) else "%s wegwerfen" % _short(held)
+		return Loc.t("Teller leeren") if is_plate(held) else Loc.t("%s wegwerfen") % _short(held)
 	var result := use(type, on_station, held, extra)
 	if result[0] == on_station and result[1] == held:
 		return ""
 	match type:
 		Station.CRATE:
-			var name: String = INGREDIENT_NAMES.get(extra, "?")
-			return "%s nehmen" % name if held == "" else "%s auf den Teller" % name
+			var name := ingredient_name(extra)
+			return Loc.t("%s nehmen") % name if held == "" else Loc.t("%s auf den Teller") % name
 		Station.PLATES:
-			return "Teller nehmen" if held == "" else "auf einen Teller legen"
+			return Loc.t("Teller nehmen") if held == "" else Loc.t("auf einen Teller legen")
 	if held == "":
-		return "%s nehmen" % _short(on_station)
+		return Loc.t("%s nehmen") % _short(on_station)
 	if on_station == "":
 		match type:
 			Station.BOARD:
-				return "aufs Brett legen"
+				return Loc.t("aufs Brett legen")
 			Station.STOVE:
-				return "auf den Herd legen"
-		return "ablegen"
+				return Loc.t("auf den Herd legen")
+		return Loc.t("ablegen")
 	if result[0] == "":
-		return "%s auf den Teller" % _short(on_station)
-	return "auf den Teller legen"
+		return Loc.t("%s auf den Teller") % _short(on_station)
+	return Loc.t("auf den Teller legen")
 
 
 ## Warum an dieser Station gerade nichts geht (für den Hinweis), sonst "".
@@ -254,22 +266,22 @@ static func blocked_text(type: int, on_station: String, held: String) -> String:
 	match type:
 		Station.SERVE:
 			if is_plate(held) and not plate_parts(held).is_empty():
-				return "noch nicht fertig"
-			return "fertige Gerichte hier abgeben"
+				return Loc.t("noch nicht fertig")
+			return Loc.t("fertige Gerichte hier abgeben")
 		Station.STOVE:
 			if held != "" and on_station == "" and not COOK.has(ingredient_of(held)):
-				return "nur Fleisch kommt auf den Herd"
+				return Loc.t("nur Fleisch kommt auf den Herd")
 		Station.CRATE:
 			if held != "":
-				return "erst die Hände frei machen"
+				return Loc.t("erst die Hände frei machen")
 	if held != "" and on_station != "":
-		return "passt nicht zusammen"
+		return Loc.t("passt nicht zusammen")
 	return ""
 
 
 ## Hinweis, dass man hier gerade schneiden kann ("" = nicht).
 static func work_text(type: int, on_station: String) -> String:
-	return "halten: schneiden" if type == Station.BOARD and chopped(on_station) != "" else ""
+	return Loc.t("halten: schneiden") if type == Station.BOARD and chopped(on_station) != "" else ""
 
 
 ## Ist diese Station der nächste sinnvolle Ort für das, was man trägt (mit leeren Händen: wo
@@ -303,15 +315,15 @@ static func suggested(type: int, on_station: String, held: String, extra := "") 
 static func hand_text(item: String) -> String:
 	var recipe := recipe_of(item)
 	if recipe >= 0:
-		return "%s fertig!" % RECIPES[recipe]["name"]
+		return Loc.t("%s fertig!") % Loc.t(RECIPES[recipe]["name"])
 	return describe(item)
 
 
 static func _short(item: String) -> String:
 	if is_plate(item):
 		var recipe := recipe_of(item)
-		return str(RECIPES[recipe]["name"]) if recipe >= 0 else "Teller"
-	return INGREDIENT_NAMES.get(ingredient_of(item), "?")
+		return Loc.t(RECIPES[recipe]["name"]) if recipe >= 0 else Loc.t("Teller")
+	return ingredient_name(ingredient_of(item))
 
 
 # --- Aufbau einer Küche ---------------------------------------------------------------------
@@ -391,11 +403,11 @@ static func truck_events(seed_value: int) -> Array:
 		var kind := rng.randi_range(0, 2)
 		match kind:
 			0:
-				result.append([t, Vector3(0, 0, -1), "Linkskurve!"])
+				result.append([t, Vector3(0, 0, -1), "Linkskurve!"]) # loc
 			1:
-				result.append([t, Vector3(0, 0, 1), "Rechtskurve!"])
+				result.append([t, Vector3(0, 0, 1), "Rechtskurve!"]) # loc
 			_:
-				result.append([t, Vector3(-1, 0, 0), "Vollbremsung!"])
+				result.append([t, Vector3(-1, 0, 0), "Vollbremsung!"]) # loc
 		t += rng.randf_range(8.0, 13.0)
 	return result
 

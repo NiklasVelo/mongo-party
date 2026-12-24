@@ -232,7 +232,7 @@ func _build_order() -> void:
 	column.add_child(buttons)
 	var width := (ORDER_W - 16 - 2 * 10) / 3.0
 	for item in 3:
-		var button := _button(Rules.ITEM_NAMES[item].to_upper(), width, 74, Rules.ITEM_COLORS[item].darkened(0.25), 24)
+		var button := _button(tr(Rules.ITEM_NAMES[item]).to_upper(), width, 74, Rules.ITEM_COLORS[item].darkened(0.25), 24)
 		button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		button.position = Vector2(item * (width + 10), 0)
 		button.size = Vector2(width, 74)
@@ -271,7 +271,7 @@ func _process(delta: float) -> void:
 # --- Von außen -------------------------------------------------------------------------
 
 func set_time(seconds: float, open: bool, rush: bool) -> void:
-	_title.text = "Noch %d s" % ceili(seconds) if open else "Feierabend"
+	_title.text = tr("Noch %d s") % ceili(seconds) if open else "Feierabend"
 	_rush_on = rush and open
 	_rush.visible = _rush_on
 
@@ -283,7 +283,7 @@ func set_stand(cash: float, line: Array, rats: int, incoming: float, safe: float
 	_cash.text = "–" if spectator else money(cash)
 	_cash_caption.text = "Du schaust zu" if spectator else "Deine Kasse"
 	_next_icons[0].count = maxi(0, line.size() - 1)
-	_next_label.text = "Dahinter: %d" % maxi(0, line.size() - 1)
+	_next_label.text = tr("Dahinter: %d") % maxi(0, line.size() - 1)
 	var front: Dictionary = line[0] if not line.is_empty() else {}
 	var items: Array = [] # [Gericht, erledigt]
 	if not front.is_empty():
@@ -315,7 +315,7 @@ func set_stand(cash: float, line: Array, rats: int, incoming: float, safe: float
 	var ratted := rats > 0 and not spectator
 	chase_button.visible = ratted
 	chase_button.disabled = not can_act
-	chase_button.text = "RATTEN VERJAGEN!  (noch %d)" % rats
+	chase_button.text = tr("RATTEN VERJAGEN!  (noch %d)") % rats
 	for button in serve_buttons:
 		button.visible = not ratted
 		button.disabled = not can_act or front.is_empty() or front.get("walk", 0.0) > 0.0
@@ -331,11 +331,11 @@ func set_stand(cash: float, line: Array, rats: int, incoming: float, safe: float
 func set_rats(target: int, target_name: String, cost: float, cooldown: float, affordable: bool, can_act: bool) -> void:
 	_rat_target = target
 	if cooldown > 0.0:
-		rat_button.text = "Ratten: noch %d s" % ceili(cooldown)
+		rat_button.text = tr("Ratten: noch %d s") % ceili(cooldown)
 	elif target == 0:
 		rat_button.text = "Ratten: kein Ziel"
 	else:
-		rat_button.text = "Ratten zu %s\n(%d T)" % [target_name, roundi(cost)]
+		rat_button.text = tr("Ratten zu %s\n(%d T)") % [target_name, roundi(cost)]
 	rat_button.disabled = not can_act or target == 0 or cooldown > 0.0 or not affordable
 
 
@@ -349,7 +349,7 @@ func set_ranking(entries: Array) -> void:
 			_rank_values[i].text = ""
 			continue
 		var entry: Array = entries[i]
-		_rank_names[i].text = "%d. %s%s" % [i + 1, entry[0], "  (Ratten!)" if entry[5] else ""]
+		_rank_names[i].text = "%d. %s%s" % [i + 1, entry[0], "  " + tr("(Ratten!)") if entry[5] else ""]
 		_rank_values[i].text = money(entry[1])
 		var color: Color = entry[2]
 		_rank_names[i].add_theme_color_override("font_color", color.lightened(0.35) if not entry[3] else Color(1, 0.95, 0.5))
@@ -382,7 +382,7 @@ static func money(value: float) -> String:
 	var whole := str(roundi(absf(value)))
 	var out := ""
 	while whole.length() > 3:
-		out = "." + whole.right(3) + out
+		out = ("," if Languages.decimal_sign() == "." else ".") + whole.right(3) + out
 		whole = whole.left(whole.length() - 3)
 	return ("-" if value < -0.5 else "") + whole + out + " T"
 

@@ -124,7 +124,7 @@ func set_state(p_state: State, force := false) -> void:
 		State.EMPTY:
 			_sign.text = "NICHTS ZU SCHIEBEN"
 		_:
-			_sign.text = "DRUCK GEHT\n%s" % Rules.ROOMS_TO[_to].to_upper()
+			_sign.text = tr("DRUCK GEHT\n%s") % tr(Rules.ROOMS_TO[_to]).to_upper()
 	_sign.modulate = WARN if state in [State.USED, State.EMPTY] else Deko.COLORS[_to].lightened(0.35)
 
 

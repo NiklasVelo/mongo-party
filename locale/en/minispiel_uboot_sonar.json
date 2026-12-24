@@ -1,0 +1,20 @@
+{
+	"Niemand wurde versenkt": "Nobody was sunk",
+	"%d Boot versenkt": {
+		"plural": "%d Boote versenkt",
+		"forms": [
+			"%d sub sunk",
+			"%d subs sunk"
+		]
+	},
+	"Du schaust zu ({spectate_prev} / {spectate_next}: Boot wechseln)": "Spectating ({spectate_prev} / {spectate_next}: switch sub)",
+	"{move} steuern (hinten = rückwärts)  ·  {jump} Sonar-Ping (verrät dich!)  ·  {primary} Torpedo": "{move} steer (back = reverse)  ·  {jump} sonar ping (gives you away!)  ·  {primary} torpedo",
+	"Abtauchen! Lauscht – und pingt mit Bedacht.": "Dive! Listen – and ping wisely.",
+	"Versenkt! Gleich tauchst du woanders wieder auf …": "Sunk! You'll resurface somewhere else in a moment …",
+	"Getroffen! Noch ein Treffer und du sinkst.": "You're hit! One more and you sink.",
+	"Versenkt!": "Sunk!",
+	"Treffer!": "Hit!",
+	"Auftauchen! Die Zeit ist um.": "Surface! Time's up.",
+	"Versenkt": "Sunk",
+	"Versenkt … gleich tauchst du wieder auf.": "Sunk … you'll be back up in a moment."
+}

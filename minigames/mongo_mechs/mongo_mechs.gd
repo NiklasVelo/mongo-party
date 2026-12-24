@@ -950,16 +950,17 @@ func _on_out(victim: int, attacker: int, cause: Variant) -> void:
 	elif attacker >= 0:
 		_add_feed("%s  ✹  %s" % [get_player_name(attacker), get_player_name(victim)])
 	else:
-		_add_feed("%s ist zerstört" % get_player_name(victim))
+		_add_feed(tr("%s ist zerstört") % get_player_name(victim))
 	if victim == local_id():
 		_center_label.text = "Dein Mech ist zerstört!"
 		_after(2.0, func() -> void:
-			if _center_label.text.begins_with("Dein Mech"):
+			if _center_label.text.begins_with("Dein Mech"): # noloc
 				_center_label.text = "")
 	elif attacker == local_id():
-		_center_label.text = "Abgeschossen: %s!" % get_player_name(victim)
+		var shot := tr("Abgeschossen: %s!") % get_player_name(victim)
+		_center_label.text = shot
 		_after(1.5, func() -> void:
-			if _center_label.text.begins_with("Abgeschossen"):
+			if _center_label.text == shot:
 				_center_label.text = "")
 
 
@@ -980,11 +981,11 @@ func _on_fight_end(result: Dictionary) -> void:
 	if _center_label == null:
 		return
 	if survivors.size() == 1:
-		_center_label.text = "%s bleibt als Letzter stehen!" % get_player_name(survivors[0])
+		_center_label.text = tr("%s bleibt als Letzter stehen!") % get_player_name(survivors[0])
 	elif survivors.is_empty():
 		_center_label.text = "Alle Mechs sind Schrott!"
 	else:
-		_center_label.text = "Zeit um! %d Mechs stehen noch." % survivors.size()
+		_center_label.text = tr("Zeit um! %d Mechs stehen noch.") % survivors.size()
 	_update_scores()
 
 
@@ -1588,7 +1589,7 @@ func _fill_build_panel() -> void:
 		for part_id: String in _options.get(slot, []):
 			var button := Button.new()
 			var p := Parts.part(slot, part_id)
-			button.text = "%s\n%s" % [p["name"], Parts.card_text(slot, part_id).replace("  ·  ", "\n")]
+			button.text = "%s\n%s" % [tr(p["name"]), Parts.card_text(slot, part_id).replace("  ·  ", "\n")]
 			button.tooltip_text = p["text"]
 			button.custom_minimum_size = Vector2(196, 84 if slot != "module" else 66)
 			button.add_theme_font_size_override("font_size", 13)
@@ -1620,19 +1621,19 @@ func _refresh_build_panel() -> void:
 		(_option_buttons[key] as Button).set_pressed_no_signal(loadout.get(parts[0], "") == parts[1])
 	var stats := Parts.stats(loadout)
 	var weapon: Dictionary = stats["weapon"]
-	_stats_label.text = "%d LP  ·  Tempo %d %%  ·  %d Schaden/s  ·  %d m" % [roundi(stats["hp"]),
+	_stats_label.text = tr("%d LP  ·  Tempo %d %%  ·  %d Schaden/s  ·  %d m") % [roundi(stats["hp"]),
 			roundi(float(stats["speed"]) * 100.0), roundi(Parts.dps(loadout)), roundi(weapon["reach"])]
 	var done := _ready_ids.has(local_id())
 	_ready_button.disabled = done
-	_ready_button.text = "Fertig! (%d / %d)" % [_ready_ids.size(), players.size()] if done else "Fertig!"
+	_ready_button.text = tr("Fertig! (%d / %d)") % [_ready_ids.size(), players.size()] if done else "Fertig!"
 
 
 func _update_hud() -> void:
 	match _state:
 		State.BUILD:
-			_status_label.text = "Bauen  ·  %d s" % ceili(_time_left)
+			_status_label.text = tr("Bauen  ·  %d s") % ceili(_time_left)
 		State.FIGHT:
-			_status_label.text = "%d s   ·   %d Mechs stehen" % [ceili(_time_left), _alive.size()]
+			_status_label.text = tr("%d s   ·   %d Mechs stehen") % [ceili(_time_left), _alive.size()]
 		_:
 			_status_label.text = ""
 	_update_scores()
@@ -1646,7 +1647,7 @@ func _update_hud() -> void:
 		_hp_label.text = ""
 		_cooldown_label.text = ""
 		if _avatars.local_avatar and _state == State.FIGHT:
-			_hint_label.text = Keybinds.fill("Dein Mech ist Schrott – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
+			_hint_label.text = Keybinds.fill(tr("Dein Mech ist Schrott – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 		elif _avatars.local_avatar == null:
 			_hint_label.text = "Du schaust zu."
 		else:
@@ -1659,12 +1660,12 @@ func _update_hud() -> void:
 	_hp_label.add_theme_color_override("font_color", hp_color(share).lerp(Color(1, 0.2, 0.2), _hit_flash))
 	var stats := Parts.stats(_loadouts.get(id, {}))
 	var weapon: Dictionary = stats["weapon"]
-	var lines: Array[String] = [str(weapon["name"]) + ("  bereit" if _fire_cooldown <= 0.0 else "  …")]
+	var lines: Array[String] = [tr(weapon["name"]) + "  " + (tr("bereit") if _fire_cooldown <= 0.0 else "…")]
 	match stats["action"]:
 		"punch":
-			lines.append("Boxarm  " + ("bereit" if _arm_cooldown <= 0.0 else "%.1f s" % _arm_cooldown))
+			lines.append(tr("Boxarm") + "  " + (tr("bereit") if _arm_cooldown <= 0.0 else "%.1f s" % _arm_cooldown))
 		"dash":
-			lines.append("Düse  " + ("bereit" if _arm_cooldown <= 0.0 else "%.1f s" % _arm_cooldown))
+			lines.append(tr("Düse") + "  " + (tr("bereit") if _arm_cooldown <= 0.0 else "%.1f s" % _arm_cooldown))
 	lines.append("%s %s  %s" % [Keybinds.label(&"interact"), _modules.title(id), _modules.status_text()])
 	_cooldown_label.text = "\n".join(lines)
 	# Fadenkreuz: dort, wohin die Waffe gerade zeigt (Mündung + ein Stück voraus)
@@ -1679,10 +1680,10 @@ func _update_hud() -> void:
 		var action_hint := ""
 		match stats["action"]:
 			"punch":
-				action_hint = "  ·  {aim} zuschlagen"
+				action_hint = "  ·  " + tr("{aim} zuschlagen")
 			"dash":
-				action_hint = "  ·  {aim} Sprint"
-		_hint_label.text = Keybinds.fill(("{primary} zuschlagen" if weapon["melee"] else "{primary} schießen (halten)") + action_hint + "  ·  {interact} %s" % _modules.title(id))
+				action_hint = "  ·  " + tr("{aim} Sprint")
+		_hint_label.text = Keybinds.fill((tr("{primary} zuschlagen") if weapon["melee"] else tr("{primary} schießen (halten)")) + action_hint + "  ·  {interact} %s" % _modules.title(id))
 	else:
 		_hint_label.text = ""
 
@@ -1692,7 +1693,7 @@ func _update_scores() -> void:
 		return
 	var ids: Array = players.filter(func(id: int) -> bool: return NetworkManager.players.has(id) or _score.has(id))
 	ids.sort_custom(func(a: int, b: int) -> bool: return float(_score.get(a, 0.0)) > float(_score.get(b, 0.0)))
-	var lines: Array[String] = ["Punkte"]
+	var lines: Array[String] = [tr("Punkte")]
 	for id: int in ids.slice(0, 12):
 		var name := get_player_name(id)
 		if name.length() > 14:

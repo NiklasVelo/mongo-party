@@ -124,7 +124,7 @@ const RAIL_ZONE := 0.35
 enum Kind { HELM, MAST, CANNON }
 ## Stationen auf jedem Schiff: Steuer hinten, Mast mittig, je drei Kanonen an jeder Bordwand.
 ## side: -1 Steuerbord (rechts, +X), +1 Backbord (links, -X); pos: wo man steht (lokal, Deckhöhe).
-const STATIONS: Array[Dictionary] = [
+const STATIONS: Array[Dictionary] = [ # noloc
 	{ "kind": Kind.HELM, "pos": Vector3(0, DECK_Y, 7.6), "side": 0, "name": "Steuer" },
 	{ "kind": Kind.MAST, "pos": Vector3(0, DECK_Y, MAST_Z + 1.1), "side": 0, "name": "Mast" },
 	{ "kind": Kind.CANNON, "pos": Vector3(2.3, DECK_Y, -4.6), "side": -1, "name": "Kanone" },

@@ -3,7 +3,7 @@ extends RefCounted
 ## Spielfigur gehängt (Schild, Schwert, Stab, Schleuder, Glocke). Die Figur bleibt die des Spielers.
 ## Nur Anzeige: auf dem dedizierten Server wird nichts gebaut.
 
-const GEAR_NAME := "MobaGear"
+const GEAR_NAME := "MobaGear" # noloc
 const HAND := Vector3(0.0, -0.62, 0.0)
 
 const STEEL := Color(0.8, 0.84, 0.92)

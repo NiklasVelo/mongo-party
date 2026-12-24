@@ -31,7 +31,7 @@ func speed() -> float:
 
 
 ## Meldet Fehler in der Beschreibung (leere Liste = in Ordnung).
-func problems() -> Array[String]:
+func problems() -> Array[String]: # noloc
 	var result: Array[String] = []
 	if id == "" or display_name == "" or role == "":
 		result.append("%s: Kennung, Name oder Rolle fehlt" % id)

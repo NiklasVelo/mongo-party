@@ -25,7 +25,7 @@ class Draw:
 		node.draw_string(PartyTheme.TitleFont, pos, text, align, width, size, color)
 
 	static func euro(value: int) -> String:
-		return ("%d.%03d €" % [value / 1000, value % 1000]) if value >= 1000 else "%d €" % value
+		return ("%d%s%03d €" % [value / 1000, "," if Languages.decimal_sign() == "." else ".", value % 1000]) if value >= 1000 else "%d €" % value
 
 	## Seitenansicht eines Fahrzeugs (id aus Rules.VEHICLES), at = Mitte unten.
 	static func vehicle(node: CanvasItem, id: String, at: Vector2, color: Color, k := 1.0) -> void:
@@ -101,7 +101,7 @@ class Money extends Control:
 	func _draw() -> void:
 		var poor := preview > left
 		draw_style_box(Draw.panel(RED if poor else Color(PartyTheme.GOLD, 0.55)), Rect2(Vector2.ZERO, size))
-		draw_string(ThemeDB.fallback_font, Vector2(16, 24), "Geld", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PartyTheme.SOFT)
+		draw_string(ThemeDB.fallback_font, Vector2(16, 24), Loc.t("Geld"), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PartyTheme.SOFT)
 		Draw.title(self, Vector2(16, 56), Draw.euro(roundi(_shown / 10.0) * 10), 30, RED if poor else PartyTheme.GOLD)
 		if preview > 0:
 			Draw.title(self, Vector2(size.x - 126, 52), "−" + Draw.euro(preview), 19, RED if poor else Color.WHITE, 112, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -156,10 +156,10 @@ class Tools extends Control:
 					draw_style_box(Draw.panel(Color(PartyTheme.GOLD, 0.16), Color(PartyTheme.GOLD, 0.05), 3, 15 + ring * 3), rect.grow(3.0 + ring * 4.0))
 			draw_style_box(Draw.panel(PartyTheme.GOLD if i == selected else Color(tint, 0.5), Color(0.11, 0.06, 0.19, 0.93).lerp(tint, 0.08 + on * 0.1), 3 if i == selected else 2), rect)
 			_picture(i, Rect2(rect.position + Vector2(10, 12), Vector2(46, 40)))
-			Draw.title(self, rect.position + Vector2(64, 33), Rules.NAMES[i], 21, PartyTheme.GOLD if i == selected else Color.WHITE)
+			Draw.title(self, rect.position + Vector2(64, 33), Loc.t(Rules.NAMES[i]), 21, PartyTheme.GOLD if i == selected else Color.WHITE)
 			var each: float = Rules.PRICES[i] * (Rules.TERMITE_STEEL_PRICE if termites and i == Rules.Kind.STEEL else 1.0)
 			draw_string(ThemeDB.fallback_font, rect.position + Vector2(65, 53), "%d € / m" % roundi(each), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PartyTheme.SOFT)
-			draw_string(ThemeDB.fallback_font, rect.position + Vector2(8, 79), Rules.INFOS[i], HORIZONTAL_ALIGNMENT_CENTER, CARD.x - 16, 13, Color(PartyTheme.SOFT, 0.85))
+			draw_string(ThemeDB.fallback_font, rect.position + Vector2(8, 79), Loc.t(Rules.INFOS[i]), HORIZONTAL_ALIGNMENT_CENTER, CARD.x - 16, 13, Color(PartyTheme.SOFT, 0.85))
 
 	func _picture(kind: int, r: Rect2) -> void:
 		var c := Look.COLORS[kind].lightened(0.12)
@@ -212,7 +212,7 @@ class Convoy extends Control:
 			if states[i] > 0 or i == active:
 				draw_style_box(PartyTheme.box(Color(tint, 0.16), Color(tint, 0.8 if i != active else 0.6 + 0.4 * sin(_time * 8.0)), 2, 9), rect)
 			Draw.vehicle(self, Rules.CONVOY[i]["id"], rect.position + Vector2(rect.size.x / 2.0, 38), Color.WHITE if states[i] == 0 else tint.lightened(0.35))
-			draw_string(ThemeDB.fallback_font, rect.position + Vector2(0, 60), Rules.CONVOY[i]["name"], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, PartyTheme.SOFT)
+			draw_string(ThemeDB.fallback_font, rect.position + Vector2(0, 60), Loc.t(Rules.CONVOY[i]["name"]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, PartyTheme.SOFT)
 
 
 class Board extends Control:

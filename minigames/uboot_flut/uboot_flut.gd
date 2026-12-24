@@ -27,7 +27,7 @@ const Bot := preload("res://minigames/uboot_flut/uboot_bot.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
 
-const GOAL := "Such den sichersten Raum, bevor die Luken zugehen!"
+const GOAL := "Such den sichersten Raum, bevor die Luken zugehen!" # loc
 
 ## Pause vor der ersten Runde.
 const START_DELAY := 2.5
@@ -150,7 +150,7 @@ func start() -> void:
 	_running = true
 	MinigameMusic.play(self, MinigameMusic.SUBMARINE, -8.9) # lauter abgemischt (-4,5 dB), dazu 40 % leiser (-4,4 dB)
 	_timer = START_DELAY
-	_help.intro(GOAL, "", Color.WHITE, ["Trocken ist gut. Tropft, rinnt oder spritzt es, wird ein Raum gefährlich – das siehst du nur drinnen.",
+	_help.intro(GOAL, "", Color.WHITE, ["Trocken ist gut. Tropft, rinnt oder spritzt es, wird ein Raum gefährlich – das siehst du nur drinnen.", # loc
 			"{interact} am Handrad halten: Der Druck läuft durchs Rohr in den Nachbarraum.",
 			"Bei null läuft ein Raum voll. Wer dort oder im Gang steht, ist raus."])
 	if _avatars.local_avatar:
@@ -370,7 +370,7 @@ func _rpc_reading(room: int, pressure: int, used: bool) -> void:
 		var off := maxf(Rules.room_start(room) - own.global_position.x, own.global_position.x - Rules.room_end(room))
 		NetworkManager.log_info("U-Boot-Druck Runde %d, %s: %d%s" % [_round, Rules.ROOMS[room], pressure, " ABSEITS" if off > 2.5 else ""])
 	if room == _live_room and room >= 0 and pressure > _live_pressure:
-		_say("Es zischt: Von nebenan kommt Druck, hier wird es gefährlicher!")
+		_say(tr("Es zischt: Von nebenan kommt Druck, hier wird es gefährlicher!"))
 		Sfx.play("zischen", -8.0, 0.05, self, 1.25)
 		if _camera:
 			_camera.kick(0.25)
@@ -395,7 +395,9 @@ func _rpc_turning(id: int, room: int, to: int) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_valve_done(id: int, to: int) -> void:
-	_say("%s Druck %s geschoben: Hier wird es ruhiger, dort gefährlicher." % ["Du hast" if id == local_id() else get_player_name(id) + " hat", Rules.ROOMS_TO[to]])
+	var goal := tr(Rules.ROOMS_TO[to])
+	_say(tr("Du hast Druck %s geschoben: Hier wird es ruhiger, dort gefährlicher.") % goal if id == local_id()
+			else tr("%s hat Druck %s geschoben: Hier wird es ruhiger, dort gefährlicher.") % [get_player_name(id), goal])
 	var valve := _leak.valve(_live_room, to)
 	if valve:
 		valve.finish()
@@ -470,7 +472,7 @@ func _on_flood(flooded: Array[int], pressure: Array) -> void:
 	if _siren and is_instance_valid(_siren):
 		_siren.queue_free()
 	_siren = null
-	_center_label.text = "Wasser %s!" % " und ".join(flooded.map(func(i: int) -> String: return Rules.ROOMS_IN[i]))
+	_center_label.text = tr("Wasser %s!") % tr(" und ").join(flooded.map(func(i: int) -> String: return tr(Rules.ROOMS_IN[i])))
 	Sfx.play("schieben", -8.0, 0.05, self, 0.8)
 	Sfx.play("platsch", -6.0, 0.05, self)
 	Sfx.play("zischen", -10.0, 0.05, self, 0.7)
@@ -492,7 +494,7 @@ func _on_eliminated(ids: Array[int]) -> void:
 		_alive.erase(id)
 		var avatar := _avatars.get_avatar(id)
 		var where := Rules.room_at(avatar.global_position) if avatar else -1
-		_add_feed("%s %s" % [get_player_name(id), "stand im Gang" if where < 0 else "ist abgesoffen"])
+		_add_feed((tr("%s stand im Gang") if where < 0 else tr("%s ist abgesoffen")) % get_player_name(id))
 		Sfx.play("versinken", -12.0 if id == local_id() else -22.0, 0.05, self)
 		_sinking[id] = FLOOD_RISE * 0.8
 		if avatar and avatar.is_local:
@@ -717,7 +719,7 @@ func _update_hud() -> void:
 		_:
 			_title_label.text = ""
 	_countdown_label.text = str(ceili(_countdown)) if _phase == Phase.COUNTDOWN else ""
-	_status_label.text = "Runde %d · %d von %d übrig" % [maxi(_round, 1), _alive.size(), players.size()]
+	_status_label.text = tr("Runde %d · %d von %d übrig") % [maxi(_round, 1), _alive.size(), players.size()]
 	_countdown_label.add_theme_color_override("font_color", HudKit.RED if _countdown < 5.0 else Color.WHITE)
 	_heads.show_players(self, players.filter(func(id: int) -> bool: return not _alive.has(id)))
 	# Wie viele stehen in welchem Raum?
@@ -738,7 +740,7 @@ func _update_hud() -> void:
 	_boat.set_state({ "rooms": rooms, "own": own_room, "water": water, "pressure": _revealed if _phase in [Phase.FLOODING, Phase.DRAINING] else [] })
 	_ring.set_share(clampf(_turned / Rules.VALVE_TIME, 0.0, 1.0))
 	if own_room >= 0:
-		_room_label.text = "Du bist %s" % Rules.ROOMS_IN[own_room]
+		_room_label.text = tr("Du bist %s") % tr(Rules.ROOMS_IN[own_room])
 		_room_label.add_theme_color_override("font_color", Color.WHITE)
 	elif own_room == -1 and _phase != Phase.OVER:
 		_room_label.text = "Du stehst in keinem Raum!"
@@ -751,23 +753,23 @@ func _update_hud() -> void:
 		_hint_label.text = ""
 	elif spectating and not _alive.is_empty():
 		var watched := get_player_name(_alive[posmod(_spectate_index, _alive.size())])
-		var prefix := "Du bist raus!" if own else "Du schaust zu."
-		_hint_label.text = Keybinds.fill("%s Du siehst %s zu  –  {spectate_prev} / {spectate_next}: wechseln" % [prefix, watched])
+		var prefix := tr("Du bist raus!") if own else tr("Du schaust zu.")
+		_hint_label.text = tr("%s Du siehst %s zu  –  %s") % [prefix, watched, Keybinds.fill(tr("{spectate_prev} / {spectate_next}: wechseln"))]
 	elif not _running or _phase == Phase.WAITING:
 		_hint_label.text = "Gleich heult der Alarm: Schau dann, in welchem Raum es ruhig ist!"
 	elif _note_left > 0.0 and _turned <= 0.0:
 		_hint_label.text = _note
 		_hint_label.add_theme_color_override("font_color", PartyTheme.GOLD)
 	elif own_room >= 0 and _phase == Phase.COUNTDOWN and reading(own_room) >= 0 and Rules.valve_at(own.global_position) >= 0:
-		var goal := Rules.ROOMS_TO[Rules.valve_at(own.global_position)]
+		var goal := tr(Rules.ROOMS_TO[Rules.valve_at(own.global_position)])
 		if used(own_room):
 			_hint_label.text = "Das Ventil in diesem Raum ist für diese Runde benutzt"
 		elif reading(own_room) == 0:
 			_hint_label.text = "Hier ist nichts zu schieben: Dieser Raum ist trocken"
 		elif _turned > 0.0:
-			_hint_label.text = "Der Druck läuft durchs Rohr %s …" % goal
+			_hint_label.text = tr("Der Druck läuft durchs Rohr %s …") % goal
 		else:
-			_hint_label.text = Keybinds.fill("{interact} halten: Druck durchs Rohr %s schieben" % goal)
+			_hint_label.text = Keybinds.fill(tr("{interact} halten: Druck durchs Rohr %s schieben") % goal)
 		if _denied > 0.0:
 			_hint_label.add_theme_color_override("font_color", HudKit.RED)
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not NetworkManager.is_dedicated_server():

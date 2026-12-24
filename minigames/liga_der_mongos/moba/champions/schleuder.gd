@@ -8,9 +8,9 @@ const ChampionDef := preload("res://minigames/liga_der_mongos/moba/champion_def.
 static func make() -> ChampionDef:
 	var c := ChampionDef.new()
 	c.id = "schleuder"
-	c.display_name = "Schleuder"
-	c.role = "Schütze"
-	c.description = "Große Steinschleuder: schießt weit und hart, hält aber wenig aus."
+	c.display_name = "Schleuder" # loc
+	c.role = "Schütze" # loc
+	c.description = "Große Steinschleuder: schießt weit und hart, hält aber wenig aus." # loc
 	c.color = Color(0.45, 0.78, 0.3)
 	c.max_health = 480.0
 	c.armor = 10.0
@@ -18,7 +18,7 @@ static func make() -> ChampionDef:
 	c.attack_damage = 55.0
 	c.attack_range = 9.0
 	c.attack_interval = 0.75
-	c.abilities = [
+	c.abilities = [ # loc
 		AbilityDef.build("Durchschlag", "Ein Stein, der durch alle Gegner in der Linie fliegt.",
 				AbilityDef.Targeting.DIRECTION, { "cooldown": 7.0, "range": 12.0, "radius": 0.5, "speed": 28.0, "damage": 80.0,
 				"pierce": true, "color": Color(0.7, 0.9, 0.4) }),

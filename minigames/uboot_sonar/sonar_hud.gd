@@ -55,7 +55,7 @@ class Hull extends HudKit.Widget:
 		var low := _hp < _total
 		var border := HudKit.PANEL_BORDER.lerp(Color(HudKit.RED, 0.95), (0.6 + 0.4 * sin(_time * 7.0)) if low else 0.0)
 		draw_style_box(HudKit.Draw.panel(border), Rect2(shake, size))
-		HudKit.Draw.title(self, shake + Vector2(14, 23), "Rumpf", 16, PartyTheme.GOLD, 90)
+		HudKit.Draw.title(self, shake + Vector2(14, 23), Loc.t("Rumpf"), 16, PartyTheme.GOLD, 90)
 		HudKit.Draw.title(self, shake + Vector2(86, 23), "%d / %d" % [maxi(0, _hp), _total], 16, HudKit.RED if low else Color.WHITE, 76, HORIZONTAL_ALIGNMENT_RIGHT)
 		var middle := shake + Vector2(size.x / 2.0, 60)
 		draw_rect(Rect2(middle + Vector2(-13, -29), Vector2(26, 16)), _color.darkened(0.15)) # Turm

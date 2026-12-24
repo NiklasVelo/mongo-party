@@ -31,12 +31,12 @@ const Board := preload("res://minigames/stichfest/stich_tafel.gd")
 const CardArt := preload("res://minigames/stichfest/karten_bild.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 ## Frage über den Ansage-Knöpfen, mit kurzer Erklärung, was ein Stich ist
-const BID_QUESTION := "Wie viele Stiche glaubst du in dieser Runde zu gewinnen?"
-const BID_EXPLANATION := "Ein Stich: Jeder legt eine Karte, die stärkste gewinnt ihn. Klick deine Zahl an."
+const BID_QUESTION := "Wie viele Stiche glaubst du in dieser Runde zu gewinnen?" # loc
+const BID_EXPLANATION := "Ein Stich: Jeder legt eine Karte, die stärkste gewinnt ihn. Klick deine Zahl an." # loc
 ## Farbe des Leuchtens (Karte gewinnt gerade / würde gewinnen)
 const GLOW_COLOR := Color(1.0, 0.82, 0.25)
 ## Wertung in einer Zeile (wie CardDeck.calculate_score)
-const SCORING_TEXT := "Genau getroffen: 10 + 5 je Stich  ·  daneben: −5 je Stich  ·  Ansage 0: ±10 je Karte"
+const SCORING_TEXT := "Genau getroffen: 10 + 5 je Stich  ·  daneben: −5 je Stich  ·  Ansage 0: ±10 je Karte" # loc
 
 ## Karten je Runde, je nach Spielerzahl (mehr Spieler: kürzere Runden).
 const ROUND_PLANS := { 4: [2, 4, 6], 8: [2, 3, 4], 12: [1, 2, 3] }
@@ -149,12 +149,12 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 func start() -> void:
 	if is_server():
 		_start_round(1)
-	var steps: Array = [
+	var steps: Array = [ # loc
 		"Ansage: Wie viele Stiche glaubst du in dieser Runde zu gewinnen? Die anderen sehen es erst, wenn alle angesagt haben.",
 		"Spielen: Bedienen ist Pflicht, Schwarz ist Trumpf. Maus auf eine Karte: ihre Regel. Leuchtende Karten gewinnen gerade.",
 		"Genau getroffen: 10 + 5 je Stich. Daneben: −5 je Stich Abstand. Ansage 0: +10 oder −10 je Karte.",
 	] if is_participant() else []
-	_card_open = _help.intro("Sag an, wie viele Stiche du machst, und triff es genau!", "", Color.WHITE, steps)
+	_card_open = _help.intro("Sag an, wie viele Stiche du machst, und triff es genau!", "", Color.WHITE, steps) # loc
 	if _card_open:
 		rpc_server(&"_rpc_reading", true)
 
@@ -598,13 +598,13 @@ func _help_feedback() -> void:
 	var my_turn: bool = playing and phase == Phase.PLAYING and _state.get("current", -1) == local_id()
 	if my_turn and not _seen_turn:
 		Sfx.play("pieps", -8.0, 0.0, self)
-		_help.explain_once("dran", "Du bist dran: Klick eine helle Karte an. Graue darfst du gerade nicht spielen.")
+		_help.explain_once("dran", tr("Du bist dran: Klick eine helle Karte an. Graue darfst du gerade nicht spielen."))
 	_seen_turn = my_turn
 	if phase != _seen_phase:
 		if phase == Phase.ROUND_END and _seen_phase != -1:
 			Sfx.play("gong", -10.0, 0.0, self)
 			if playing:
-				_help.explain_once("abrechnung", "Abgerechnet: Plus gibt es nur für eine genau getroffene Ansage.")
+				_help.explain_once("abrechnung", tr("Abgerechnet: Plus gibt es nur für eine genau getroffene Ansage."))
 		elif phase == Phase.DONE and _seen_phase != -1:
 			var scores: Dictionary = _state.get("scores", {})
 			for id: int in _characters:
@@ -752,7 +752,7 @@ func _build_table_card(root: Node3D, card: Dictionary) -> void:
 		node.position.y = part[2]
 		root.add_child(node)
 	var number: bool = card.get("type", "") == CardDeck.NUMBER
-	var words := CardDeck.card_name(card)
+	var words := _card_text(card)
 	if number:
 		words = words.get_slice(" ", 0)
 	for line: Array in [[_card_symbol(card), 150, -0.12], [words.replace(" ", "\n"), 44, 0.27]]:
@@ -801,7 +801,7 @@ func _build_hud() -> void:
 	top.add_child(_result_label)
 
 	var kit := HudKit.make(self)
-	_clock = HudKit.Clock.new("Runde 1 von 3")
+	_clock = HudKit.Clock.new(tr("Runde %d von %d") % [1, 3])
 	_clock.urgent = 5.0
 	kit.add(_clock, HudKit.TOP)
 	kit.add(plate, HudKit.TOP, Vector2(0, 78))
@@ -871,21 +871,21 @@ func _update_timer_text(delta: float) -> void:
 func _status_text() -> String:
 	match _state.get("phase", Phase.DONE):
 		Phase.BIDDING:
-			return "Ansagen"
+			return tr("Ansagen")
 		Phase.PLAYING:
 			var current: int = _state.get("current", -1)
 			if current < 0:
 				return ""
-			return "Du bist dran" if current == local_id() else "%s ist dran" % get_player_name(current)
+			return tr("Du bist dran") if current == local_id() else tr("%s ist dran") % get_player_name(current)
 		Phase.ROUND_END:
-			return "Abrechnung"
-	return "Ende"
+			return tr("Abrechnung")
+	return tr("Ende")
 
 
 func _refresh_hud() -> void:
 	if _hud == null:
 		return
-	_clock.set_caption("Runde %d von %d" % [maxi(1, _state.get("round", 1)), _state.get("rounds", 3)])
+	_clock.set_caption(tr("Runde %d von %d") % [maxi(1, _state.get("round", 1)), _state.get("rounds", 3)])
 	_status_label.text = _status_text()
 	_status_label.visible = _status_label.text != ""
 	_result_label.text = Loc.render(_state.get("result"))
@@ -904,13 +904,13 @@ func _refresh_hud() -> void:
 	if not playing:
 		_hint_label.text = ""
 	elif bid_open:
-		_hint_label.text = "%s\n%s" % [BID_QUESTION, BID_EXPLANATION]
+		_hint_label.text = "%s\n%s" % [tr(BID_QUESTION), tr(BID_EXPLANATION)]
 	elif phase == Phase.BIDDING:
 		_hint_label.text = "Warte auf die anderen Ansagen …"
 	elif my_turn:
-		_hint_label.text = "Klick eine Karte an. Bedienen ist Pflicht, Schwarz ist Trumpf. Karte mit der Maus berühren: Regel."
+		_hint_label.text = tr("Klick eine Karte an. Bedienen ist Pflicht, Schwarz ist Trumpf. Karte mit der Maus berühren: Regel.")
 		if _winning_cards().has(true):
-			_hint_label.text += "\nLeuchtende Karten würden den Stich gerade gewinnen."
+			_hint_label.text += "\n" + tr("Leuchtende Karten würden den Stich gerade gewinnen.")
 	else:
 		_hint_label.text = ""
 	_hint_label.visible = _hint_label.text != ""
@@ -1003,7 +1003,7 @@ func _make_card_button(card: Dictionary) -> Button:
 	symbol.position = Vector2(4, 29)
 	symbol.size = Vector2(88, 50)
 	button.add_child(symbol)
-	var name_label := _card_label(CardDeck.card_name(card), 14, text_color)
+	var name_label := _card_label(_card_text(card), 14, text_color)
 	name_label.position = Vector2(8, 91)
 	name_label.size = Vector2(80, 38)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1034,6 +1034,11 @@ func _make_card_button(card: Dictionary) -> Button:
 	return button
 
 
+## Name einer Karte in der eigenen Sprache (CardDeck.card_name ist deutsch, fürs Log)
+func _card_text(card: Dictionary) -> String:
+	return Loc.render(CardDeck.card_message(card))
+
+
 func _card_symbol(card: Dictionary) -> String:
 	match card.get("type", ""):
 		CardDeck.NUMBER:
@@ -1041,9 +1046,9 @@ func _card_symbol(card: Dictionary) -> String:
 		CardDeck.PIRATE:
 			return "P"
 		CardDeck.MERMAID:
-			return "MJ"
+			return tr("MJ", "Karte")
 		CardDeck.SKULL_KING:
-			return "TK"
+			return tr("TK", "Karte")
 		CardDeck.WHALE:
 			return "W"
 		CardDeck.KRAKEN:
@@ -1051,7 +1056,7 @@ func _card_symbol(card: Dictionary) -> String:
 		CardDeck.FLAG:
 			return "F"
 		CardDeck.MUTINY:
-			return "M"
+			return tr("M", "Karte")
 		CardDeck.PARROT:
 			return "Pa"
 	return "?"
@@ -1101,11 +1106,11 @@ func _table_hint(index: int) -> String:
 	var entry: Dictionary = _table_entries[index]
 	var card: Dictionary = entry["card"]
 	var effective: Dictionary = entry["effective"]
-	var text := "%s (%s): %s" % [CardDeck.card_name(card), get_player_name(int(entry["id"])), CardDeck.card_hint(card)]
+	var text := "%s (%s): %s" % [_card_text(card), get_player_name(int(entry["id"])), tr(CardDeck.card_hint(card))]
 	if card.get("type", "") == CardDeck.PARROT:
-		text += "\nZählt hier als %s: %s" % [CardDeck.card_name(effective), CardDeck.card_hint(effective)]
+		text += "\n" + tr("Zählt hier als %s: %s") % [_card_text(effective), tr(CardDeck.card_hint(effective))]
 	if index == _table_winner:
-		text += "\nGewinnt den Stich gerade."
+		text += "\n" + tr("Gewinnt den Stich gerade.")
 	return text
 
 
@@ -1116,7 +1121,7 @@ func _hovered_hint(mouse: Vector2) -> String:
 			var button: Control = _card_box.get_child(i)
 			if button.get_global_rect().has_point(mouse):
 				var card := _my_hand[i]
-				return "%s: %s" % [CardDeck.card_name(card), CardDeck.card_hint(card)]
+				return "%s: %s" % [_card_text(card), tr(CardDeck.card_hint(card))]
 	if _table_entries.is_empty() or _camera == null:
 		return ""
 	var origin := _camera.project_ray_origin(mouse)

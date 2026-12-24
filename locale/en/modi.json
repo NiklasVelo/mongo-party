@@ -218,7 +218,8 @@
 	"Schaden": {
 		"contexts": {
 			"Einheit": "damage"
-		}
+		},
+		"text": "Damage"
 	},
 	"Punkte": {
 		"contexts": {

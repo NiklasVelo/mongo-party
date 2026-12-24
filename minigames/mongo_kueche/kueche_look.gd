@@ -294,12 +294,12 @@ static func build_station(parent: Node3D, body: Node3D, station: Dictionary, var
 			top_y = 1.05
 		R.Station.TRASH:
 			_trash(poly)
-			label(root, Vector3(0, 1.4, 0), "Müll", 44, Color(0.8, 0.8, 0.8))
+			label(root, Vector3(0, 1.4, 0), "Müll", 44, Color(0.8, 0.8, 0.8)) # loc
 			top_y = 0.9
 		R.Station.SERVE:
 			_serve(poly, root)
 			if pos.x < R.HALF_W - 1.0: # ein Schild über beiden Ausgaben
-				label(root, Vector3(0.5, 1.5, 0), "Ausgabe", 60, Color(0.6, 1.0, 0.65))
+				label(root, Vector3(0.5, 1.5, 0), "Ausgabe", 60, Color(0.6, 1.0, 0.65)) # loc
 			top_y = 0.96
 		_:
 			_cabinet(poly, variant, accent)

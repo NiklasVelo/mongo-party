@@ -19,7 +19,7 @@ const MobaArena := preload("res://minigames/liga_der_mongos/moba/moba_arena.gd")
 const MobaPathing := preload("res://minigames/liga_der_mongos/moba/moba_pathing.gd")
 const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
 
-const TEAM_NAMES: Array[String] = ["Team Sonne", "Team Mond"]
+const TEAM_NAMES: Array[String] = ["Team Sonne", "Team Mond"] # loc
 const TEAM_COLORS: Array[Color] = [Color(1.0, 0.76, 0.15), Color(0.2, 0.82, 0.86)]
 const GAME_TIME := 180.0
 ## So lange steht die Siegmeldung da, bevor die Ergebnistafel kommt
@@ -120,12 +120,12 @@ func _physics_process(delta: float) -> void:
 	if _arena.picking:
 		if _arena.hud:
 			# Wer wählt, sieht die Zeit im Auswahlfenster; Zuschauer hier oben
-			_arena.hud.top_text = "" if _arena.pick_panel else "Champion-Wahl: noch %d s" % ceili(_arena.pick_left)
+			_arena.hud.top_text = "" if _arena.pick_panel else tr("Champion-Wahl: noch %d s") % ceili(_arena.pick_left)
 		return # die Spielzeit läuft erst nach der Wahl
 	_time_left = maxf(0.0, _time_left - delta)
 	if _arena.hud:
-		_arena.hud.top_text = "%s Kern %d %%  ·  %d:%02d  ·  Kern %d %% %s" % [TEAM_NAMES[0], _core_percent(0),
-				int(_time_left) / 60, int(_time_left) % 60, _core_percent(1), TEAM_NAMES[1]]
+		_arena.hud.top_text = tr("%s Kern %d %%  ·  %d:%02d  ·  Kern %d %% %s") % [tr(TEAM_NAMES[0]), _core_percent(0),
+				int(_time_left) / 60, int(_time_left) % 60, _core_percent(1), tr(TEAM_NAMES[1])]
 	if is_server():
 		_log_timer -= delta
 		if _log_timer <= 0.0:
@@ -212,7 +212,7 @@ func _on_over(winner: int) -> void:
 	_playing = false
 	_arena.running = false
 	if _arena.hud:
-		_arena.hud.big_text = "%s gewinnt!" % TEAM_NAMES[winner] if winner >= 0 else "Unentschieden!"
+		_arena.hud.big_text = tr("%s gewinnt!") % tr(TEAM_NAMES[winner]) if winner >= 0 else tr("Unentschieden!")
 		_arena.hud.big_text_left = 6.0
 
 
