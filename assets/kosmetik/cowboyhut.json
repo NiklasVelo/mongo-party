@@ -6,12 +6,26 @@
 	"source": "earned",
 	"unlock": {"type": "win_minigame", "minigame": "showdown", "count": 1},
 	"parts": [
-		{"shape": "cylinder", "color": "#9a6232", "pos": [0, 0.265, 0], "radius": 0.4, "height": 0.04, "sides": 20, "scale": [0.9, 1, 1.15]},
-		{"shape": "box", "color": "#9a6232", "pos": [0.4, 0.33, 0], "rot": [0, 0, 38], "size": [0.22, 0.04, 0.62], "mirror": true},
-		{"shape": "cylinder", "color": "#a86c38", "pos": [0, 0.41, 0], "radius": 0.275, "height": 0.28, "top_radius": 0.23, "sides": 18, "scale": [0.95, 1, 1.05]},
-		{"shape": "ball", "color": "#a86c38", "pos": [0.11, 0.53, 0], "size": [0.23, 0.18, 0.46], "mirror": true},
-		{"shape": "cylinder", "color": "#3a2012", "pos": [0, 0.315, 0], "radius": 0.285, "height": 0.07, "sides": 18, "scale": [0.95, 1, 1.05]},
-		{"shape": "cylinder", "color": "#ffd23f", "pos": [0, 0.36, -0.315], "rot": [90, 0, 0], "radius": 0.075, "height": 0.03, "sides": 5},
-		{"shape": "cylinder", "color": "#ffd23f", "pos": [0, 0.36, 0.315], "rot": [90, 0, 0], "radius": 0.075, "height": 0.03, "sides": 5}
+		{"shape": "brim", "color": "#b0713a", "color2": "#8a5329", "pos": [0, 0.268, 0], "radius": 0.25, "outer": 0.6, "pull": 0.1, "lift": 0.25, "dip": 0.035, "folds": 2, "thickness": 0.034, "sides": 24, "scale": [1, 1, 1.0]},
+		{"shape": "cylinder", "color": "#b0713a", "pos": [0, 0.4, 0], "radius": 0.3, "height": 0.26, "top_radius": 0.225, "sides": 22, "scale": [0.95, 1, 1.05]},
+		{"shape": "ball", "color": "#b0713a", "pos": [0.105, 0.525, 0.02], "rot": [6, 0, 0], "size": [0.23, 0.15, 0.46], "mirror": true},
+		{"shape": "ball", "color": "#8a5329", "pos": [0, 0.528, 0.01], "size": [0.075, 0.06, 0.36], "outline": false},
+		{"shape": "cylinder", "color": "#3a2012", "pos": [0, 0.315, 0], "radius": 0.306, "height": 0.075, "top_radius": 0.29, "sides": 22, "scale": [0.95, 1, 1.05]},
+		{"shape": "ring", "color": "#e0ad3e", "pos": [0, 0.352, 0], "radius": 0.288, "thickness": 0.008, "sides": 24, "scale": [0.95, 1, 1.05], "outline": false},
+		{"shape": "ring", "color": "#e0ad3e", "pos": [0, 0.281, 0], "radius": 0.306, "thickness": 0.008, "sides": 24, "scale": [0.95, 1, 1.05], "outline": false},
+		{"shape": "cylinder", "color": "#ffd23f", "pos": [0, 0.365, -0.325], "rot": [90, 0, 0], "radius": 0.042, "height": 0.03, "sides": 10, "outline": false},
+		{"shape": "box", "color": "#ffd23f", "pos": [0.0, 0.417, -0.325], "rot": [0, 0, 0.0], "size": [0.055, 0.06, 0.03], "taper": 0.12},
+		{"shape": "box", "color": "#ffd23f", "pos": [-0.0495, 0.3811, -0.325], "rot": [0, 0, 72.0], "size": [0.055, 0.06, 0.03], "taper": 0.12},
+		{"shape": "box", "color": "#ffd23f", "pos": [-0.0306, 0.3229, -0.325], "rot": [0, 0, 144.0], "size": [0.055, 0.06, 0.03], "taper": 0.12},
+		{"shape": "box", "color": "#ffd23f", "pos": [0.0306, 0.3229, -0.325], "rot": [0, 0, 216.0], "size": [0.055, 0.06, 0.03], "taper": 0.12},
+		{"shape": "box", "color": "#ffd23f", "pos": [0.0495, 0.3811, -0.325], "rot": [0, 0, 288.0], "size": [0.055, 0.06, 0.03], "taper": 0.12},
+		{"shape": "ball", "color": "#fff3b0", "pos": [0, 0.365, -0.34], "size": [0.04, 0.04, 0.02], "outline": false},
+		{"shape": "cylinder", "color": "#ffd23f", "pos": [0, 0.365, 0.325], "rot": [-90, 0, 0], "radius": 0.042, "height": 0.03, "sides": 10, "outline": false},
+		{"shape": "box", "color": "#ffd23f", "pos": [0.0, 0.417, 0.325], "rot": [0, 0, 0.0], "size": [0.055, 0.06, 0.03], "taper": 0.12},
+		{"shape": "box", "color": "#ffd23f", "pos": [-0.0495, 0.3811, 0.325], "rot": [0, 0, 72.0], "size": [0.055, 0.06, 0.03], "taper": 0.12},
+		{"shape": "box", "color": "#ffd23f", "pos": [-0.0306, 0.3229, 0.325], "rot": [0, 0, 144.0], "size": [0.055, 0.06, 0.03], "taper": 0.12},
+		{"shape": "box", "color": "#ffd23f", "pos": [0.0306, 0.3229, 0.325], "rot": [0, 0, 216.0], "size": [0.055, 0.06, 0.03], "taper": 0.12},
+		{"shape": "box", "color": "#ffd23f", "pos": [0.0495, 0.3811, 0.325], "rot": [0, 0, 288.0], "size": [0.055, 0.06, 0.03], "taper": 0.12},
+		{"shape": "ball", "color": "#fff3b0", "pos": [0, 0.365, 0.34], "size": [0.04, 0.04, 0.02], "outline": false}
 	]
 }

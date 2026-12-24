@@ -199,6 +199,8 @@ func _save_sheet(cells: Array[Dictionary], path: String) -> void:
 	var picture: Vector2 = cells[0]["texture"].get_size()
 	var cell_size := picture + Vector2(8, 40)
 	var columns := mini(cells.size(), CmdLine.get_value("spalten", str(maxi(1, int(1700.0 / cell_size.x)))).to_int())
+	# Höher als 16384 Pixel kann keine Textur sein: lieber mehr Spalten
+	columns = maxi(columns, ceili(cells.size() / floorf(16000.0 / cell_size.y)))
 	var viewport := _make_viewport(Vector2i(cell_size) * Vector2i(columns, ceili(float(cells.size()) / columns)))
 	var back := ColorRect.new()
 	back.color = BACK

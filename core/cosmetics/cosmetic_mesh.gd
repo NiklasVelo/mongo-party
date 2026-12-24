@@ -268,6 +268,8 @@ static func _make_patches(part: Dictionary) -> Array[Patch]:
 			_coil(result, part)
 		"comb":
 			_comb(result, part)
+		"brim":
+			_brim(result, part)
 	return result
 
 
@@ -490,6 +492,42 @@ static func _comb(result: Array[Patch], part: Dictionary) -> void:
 			patch.tris.append(Vector3i(a, a + n, a + 1))
 			patch.tris.append(Vector3i(a + 1, a + n, a + n + 1))
 	result.append(patch)
+
+
+## Hutkrempe: Scheibe mit Loch ("radius" bis "outer"), deren Rand an "folds" Seiten um "lift" hochgeschlagen ist, die erste
+## bei +X (Cowboyhut: 2 Seiten, Dreispitz: 3). "pull" zieht den Rand dort nach innen (steiler), "dip" senkt ihn dazwischen.
+## Der äußerste Rand hat color2 (Borte).
+static func _brim(result: Array[Patch], part: Dictionary) -> void:
+	var inner := _num(part, "radius", 0.28)
+	var outer := _num(part, "outer", 0.45)
+	var thick := _num(part, "thickness", 0.03) / 2.0
+	var folds := roundi(_num(part, "folds", 2))
+	var steps: Array[float] = [0.0, 0.25, 0.5, 0.75, 0.93, 1.0]
+	var sides := _sides(part, 24) * 2
+	var tops: Array = []
+	var bottoms: Array = []
+	for t in steps:
+		var top: Array[Vector3] = []
+		var bottom: Array[Vector3] = []
+		for k in sides:
+			var a := TAU * k / sides
+			var fold := 0.5 + 0.5 * cos(folds * a) if folds > 0 else 0.0
+			var reach := outer - _num(part, "pull", 0.0) * fold - inner
+			var lift := _num(part, "lift", 0.0) * fold
+			var dip := _num(part, "dip", 0.0) * (1.0 - fold)
+			var slope := Vector2(reach, 1.6 * lift * pow(t, 0.6) - 2.0 * dip * t).normalized() * thick
+			var r := inner + reach * t
+			var y := lift * pow(t, 1.6) - dip * t * t
+			top.append(Vector3(cos(a) * (r - slope.y), y + slope.x, sin(a) * (r - slope.y)))
+			bottom.append(Vector3(cos(a) * (r + slope.y), y - slope.x, sin(a) * (r + slope.y)))
+		tops.append(top)
+		bottoms.push_front(bottom)
+	result.append(_grid(tops.slice(0, 5), true))
+	var edge := _grid([tops[4], tops[5], bottoms[0], bottoms[1]], true)
+	edge.weights.resize(edge.points.size())
+	edge.weights.fill(1.0)
+	result.append(edge)
+	result.append(_grid(bottoms.slice(1) + [tops[0]], true))
 
 
 ## Punkt bei t (0 bis 1) auf der weichen Kurve durch alle Punkte (Catmull-Rom).
