@@ -12,6 +12,7 @@ const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const Emote := preload("res://core/emotes/emote.gd")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
 const Wardrobe := preload("res://ui/wardrobe.gd")
+const EmoteEffect := preload("res://core/emotes/emote_effect.gd")
 const EmoteDemonShot := preload("res://core/emotes/emote_demon_shot.gd")
 const EmoteFlare := preload("res://core/emotes/emote_flare.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -320,19 +321,40 @@ func _test_demon_shot() -> void:
 	var shot: EmoteDemonShot = effect._demon_shot
 	_check(shot != null and is_instance_valid(shot.glass) and shot.glass.get_parent().name == "ArmR", "kein Glas in der rechten Hand")
 	_check(not effect.emitting, "Feuer schon am Anfang")
+	_at(figure, shot, 0.05)
+	var small := shot.glass.scale.x
+	_at(figure, shot, EmoteDemonShot.GROW_TIME)
+	_check(small < 0.5 and is_equal_approx(shot.glass.global_basis.get_scale().x, 1.0), "Glas wächst nicht auf")
 	_at(figure, shot, EmoteDemonShot.TOAST_AT)
 	_check(shot.glass.global_basis.y.normalized().dot(Vector3.UP) > 0.97, "Glas steht beim Anstoßen nicht aufrecht")
 	_check(shot.glass.global_position.y > 1.6, "Glas beim Anstoßen nicht oben: %.2f" % shot.glass.global_position.y)
 	_check(is_equal_approx(shot.liquid.scale.y, 1.0), "Glas schon beim Anstoßen leer")
 	_at(figure, shot, (EmoteDemonShot.DRINK_FROM + EmoteDemonShot.DRINK_TO) / 2.0)
-	var mouth := figure.global_transform * EmoteDemonShot.MOUTH
+	var mouth := figure.global_transform * EmoteEffect.on_head(figure, EmoteDemonShot.MOUTH)
 	var distance := shot.glass.global_position.distance_to(mouth)
-	_check(distance < 0.3, "Glas beim Trinken nicht am Mund: %.2f m" % distance)
+	_check(distance < 0.12, "Glas beim Trinken nicht am Mund: %.2f m" % distance)
+	var fist := (figure.get_node("Model/ArmR") as Node3D).global_transform * EmoteDemonShot.HAND
+	_check(shot.glass.global_position.distance_to(fist) < 0.2, "Glas beim Trinken nicht an der Faust: %.2f m" % shot.glass.global_position.distance_to(fist))
 	_check(shot.liquid.scale.y < 0.8 and shot.liquid.scale.y > 0.1, "Inhalt wird beim Trinken nicht weniger")
 	var toward_face := shot.glass.global_basis.y.normalized().dot(figure.global_basis.z.normalized())
 	_check(toward_face > 0.5, "Glas kippt nicht zum Mund: %.2f" % toward_face)
 	_at(figure, shot, EmoteDemonShot.SLAM_AT + 0.02)
 	_check(shot.glass == null, "Glas nach dem Leeren noch da")
+	var flying := shot.tossed
+	_check(is_instance_valid(flying) and not figure.is_ancestor_of(flying) and flying.get_child_count() == 1, "Glas fliegt nicht weg")
+	_check(not (flying.find_child("Inhalt", true, false) as Node3D).visible, "geworfenes Glas ist noch voll")
+	flying.set_process(false)
+	var from := figure.to_local(flying.global_position)
+	for i in 120:
+		flying._process(1.0 / 60.0)
+		if flying.landed:
+			break
+	var there := figure.to_local(flying.global_position)
+	_check(flying.landed and there.x > from.x + 0.8 and absf(there.y) < 0.1, "Glas landet nicht neben der Figur: %s" % there)
+	for i in 60:
+		if not flying.is_queued_for_deletion():
+			flying._process(1.0 / 60.0)
+	_check(flying.is_queued_for_deletion(), "geworfenes Glas bleibt liegen")
 	_at(figure, shot, (EmoteDemonShot.FIRE_FROM + EmoteDemonShot.FIRE_TO) / 2.0)
 	_check(effect.emitting, "keine Stichflamme")
 	_at(figure, shot, EmoteDemonShot.FIRE_TO + 0.1)
@@ -345,6 +367,7 @@ func _test_demon_shot() -> void:
 	figure.stop_emote()
 	await _frames(1)
 	_check(not is_instance_valid(glass), "Glas bleibt nach Abbruch")
+	_check(find_children("GeworfenesGlas*", "", true, false).is_empty(), "Glas fliegt trotz Abbruch")
 	# Vorschaubild: Haltung ohne Effekte
 	figure.hold_emote_pose(emote, emote.thumb * emote.duration)
 	var expected := deg_to_rad(emote.sample("arm_r", emote.thumb * emote.duration).x)

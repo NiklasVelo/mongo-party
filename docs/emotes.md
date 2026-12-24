@@ -176,7 +176,7 @@ Körperteile, die fehlen, bleiben ruhig.
 
 - „Links“ ist aus Sicht der Figur. Der Körper dreht sich um den Punkt zwischen den Füßen: Beim
   Liegen (`body` -88) braucht es `height` 0.22, kopfüber (180) 1.87, sonst versinkt sie.
-- Hocke ohne Knie (`haufen.json`): Beine 78 nach vorn und 25 zur Seite, Körper 15 bis 20 vor, `height` -0.3.
+- Hocke auf flachen Füßen: rechnen lassen (`stehen()`, siehe `emote_posen/haufen.py`), denn ohne Knie müssen sich die Beine in den Rumpf schieben.
 - Bäuchlings liegen: `body` 85, `height` 0.2, Kopf -50 (schaut nach vorn). Bewegtes am Boden rechnen lassen (`emote_posen/wurm.py`).
 - Ganze Drehungen: über 360 hinausgehen (`[[0, 0, 0, 0], [1, 0, 720, 0]]` = zweimal herum).
 - Läuft, fällt oder sitzt die Figur, wirken nur `head`, `arm_l` und `arm_r`. Auch dann muss man das Emote erkennen: Der
@@ -212,6 +212,10 @@ Bewegung in `assets/emotes/<id>.json`. Diese JSON-Dateien nicht von Hand ändern
   Kopf), Schultern und Knie schluchzen, Kopf in den Nacken und heulen, dann die Nase wischen. Tropfen, zwei Tränenbögen und die
   Pfütze (nur im Stehen) haben ihren Zeitplan in `emote_effect.gd` (`TEARS_FROM`, `TEARS_WAIL`, `TEARS_TO`, `PUDDLE_FROM`):
   mit `emote_posen/weinen.py` **zusammen ändern**. Ton `tropfen` über `sounds`.
+- **Haufen:** zwei Schritte vor in den breiten Stand, hocken, ein Probedrücken, dann immer stärker zittern bis zum Plopp
+  (`PLOP`, gleich `HEAP_AT` in `emote_effect.gd`: **zusammen ändern**), Ruck nach oben, Kopf in den Nacken, aufrichten und
+  zurücktreten. Die Hüfte steht beim Plopp 13 cm vor dem Platz, damit der Haufen danach vor den Füßen zu sehen ist. Den Rumpf höchstens
+  17 Grad vorbeugen, sonst ragen die hineingeschobenen Beine hinten heraus.
 - **Umfallen:** schwanken, zwei Stolperschritte vor, steif nach hinten kippen (die Füße rutschen vor, so liegt der Körper
   über dem Platz), Aufprall (`thuds`), einmal nachfedern, ein Bein zuckt zweimal, aufsetzen, aufstehen. Den liegenden Kopf
   höchstens 5 Grad zur Seite neigen, sonst steckt langes Haar (Femme Soule) im Boden (`tools/haare_test.tscn`).
@@ -237,7 +241,8 @@ Bewegung in `assets/emotes/<id>.json`. Diese JSON-Dateien nicht von Hand ändern
   sonst endet das Emote, und er sitzt im selben Bild wieder. Im Sitzen (Siegerthron) geht der ganze Ablauf mit Kopf und Armen.
 - Fließende Emotes blenden 0,2 s ein (`EMOTE_BLEND_IN`), danach folgt die Figur ihnen genau (wer kopfüber oder im
   Sprung ein neues beginnt: 0,4 s, `EMOTE_BLEND_FAR`). Bricht man mittendrin ab
-  (Loslaufen, anderes Emote), geht sie weich in den Stand zurück und wird dabei nicht in den Boden gedrückt.
+  (Loslaufen, anderes Emote), geht sie weich in den Stand zurück und wird dabei nicht in den Boden gedrückt (auch bei den
+  übrigen, z. B. beim Aufstehen vom Klavier).
 - Tests: `tools/emote_turnen_test.tscn` (Kopfstand, Salto: Bodenkontakt, Rutschen, Wurfbahn, Abbruch, Schuhe, Hut) und
   `tools/emote_boden_test.tscn` für **alle** Emotes: Fußkanten höchstens 3 cm im Boden, Hand am Anfang und Ende unter 8 m/s,
   Arm höchstens 3 cm in Kopf oder Rumpf (`-- --werte` gibt die Messwerte aus). Was noch nicht überarbeitet ist, steht dort in
@@ -267,7 +272,7 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
 | Requisiten im Vorschaubild (feste Formen statt Teilchen) | `core/emotes/emote_still.gd`, Kamera in `ui/cosmetic_thumbs.gd` |
 | Ruf und Name über dem Kopf, Töne (`sounds`) | `Character._move_tag()`, `Character._play_emote_sounds()` |
 | Haufen (Emote „Haufen“) | `core/emotes/emote_heap.gd`, Sound `assets/sounds/haufen.wav` aus `tools/sounds_erzeugen.py` |
-| Shotglas und Stichflamme (Emote „Demon Shot“) | `core/emotes/emote_demon_shot.gd`, Ton `assets/sounds/demon_shot.wav` aus `tools/sounds_erzeugen.py` |
+| Shotglas und Stichflamme (Emote „Demon Shot“) | `core/emotes/emote_demon_shot.gd`, geworfen `emote_glass.gd`, Ton `assets/sounds/demon_shot.wav` aus `tools/sounds_erzeugen.py` |
 | Freischalten, Seltenheit, Quelle (gemeinsam mit Kosmetik) | `core/unlockable.gd`, `core/cosmetics/cosmetic_stats.gd` (auch das Rad: `wheel()`), Dienst `account_service/.../rules/stats.py` |
 | Rad belegen, Vorschaubilder | `ui/wardrobe.gd` (Reiter „Emotes“), `ui/cosmetic_thumbs.gd`, `CosmeticProgress.get_emote_wheel()` |
 | Gerechnete Bewegung (alle in `tools/emote_posen/`) | `tools/turn_emotes.py`, Abläufe in `tools/emote_posen/`, `core/emotes/emote_hat.gd` (platter Hut), `core/emotes/emote_dust.gd` (Aufsetzer) |
@@ -313,7 +318,8 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
   `feuerzeug` an der Figur) eine Zigarette an, nimmt drei Züge (Glut glüht hell auf, dünner Rauchfaden
   von der Glut) und bläst dazwischen dreimal Rauch aus, dann schnippt sie die Kippe nach vorn weg. Die
   Kippe fliegt im Bogen, sprüht beim Aufprall ein paar Funken, liegt 6 s glimmend mit Rauchfaden am
-  Boden und schrumpft in 1 s weg. Der Zeitplan steht in `emote_cigarette.gd` (`PUFFS`, `EXHALES`,
+  Boden und schrumpft in 1 s weg. Bei den Zügen dreht und neigt sich der Kopf zur Hand, sonst steckte der Arm darin;
+  das Feuerzeug ragt dafür nach innen aus der Faust (`LIGHTER_AT`, `LIGHTER_TURN`). Der Zeitplan steht in `emote_cigarette.gd` (`PUFFS`, `EXHALES`,
   `THROW_AT`) und passt zu den Haltepunkten in `rauchen.json`: **beide zusammen ändern**. Die Lage
   der Zigarette in der Faust (`HOLD_AT`, `HOLD`) ist aus der Zug-Haltung ausgerechnet; der Test prüft,
   dass der Filter dann an den Lippen liegt. Die Kippe hängt wie der Haufen in der Welt (kein Körper,
@@ -322,10 +328,12 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
   weg, keine Kippe. Test: `tools/emote_rauchen_test.tscn`.
 - Demon Shot (`demon_shot`, passend zur Kosmetik „Femme Soule“): Die Figur hebt ein Shotglas mit glühend rotem
   Inhalt zum Anstoßen (Ping, rote Funken), kippt es in zwei Schlucken (das Glas neigt sich zum Mund, der Inhalt
-  sinkt), das Glas ist weg, dann spuckt sie eine rote Stichflamme, schüttelt den Kopf und jubelt. Das Glas steht
-  in der Welt aufrecht, egal wie der Arm steht. Zeitplan in `emote_demon_shot.gd` (`TOAST_AT`, `DRINK_FROM`,
+  sinkt), wirft das leere Glas zur Seite, dann spuckt sie eine rote Stichflamme, schüttelt den Kopf und jubelt. Das Glas
+  wächst in der Hand auf (`GROW_TIME`) und steht in der Welt aufrecht, egal wie der Arm steht. Zum Trinken dreht sich der Kopf
+  zur Hand und das Glas rückt von der Faust an die Lippen (`AT_LIPS`), der Arm bleibt neben dem Gesicht. Geworfen hängt es wie
+  die Kippe in der Welt (`core/emotes/emote_glass.gd`): springt einmal auf, bleibt kurz liegen, schrumpft weg. Zeitplan in `emote_demon_shot.gd` (`TOAST_AT`, `DRINK_FROM`,
   `SLAM_AT`, `FIRE_FROM`), Haltepunkte in `demon_shot.json` und der Ton `demon_shot`: **alle drei zusammen
-  ändern**. Abbruch: Glas sofort weg. Test: `tools/emote_freischalten_test.tscn`.
+  ändern**. Abbruch vor dem Wurf: Glas sofort weg. Test: `tools/emote_freischalten_test.tscn`.
 - Bengalo (`flare`, episch, nur im Shop): Die Figur hält eine Leuchtfackel in der rechten Faust (sie verlängert den
   Arm, zeigt über dem Kopf also nach oben), die linke Hand reißt die Kappe ab, die Fackel zündet mit einem Funkenstoß
   und brennt dann grell rot: ein rotes `OmniLight3D` an der Spitze (flackert über zwei Sinus, ohne Zufall, beim
@@ -342,7 +350,8 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
   (Takt 1 bis 4 und ein Schlussakkord), die rechte Hand läuft die Lagen hinauf, die Akkorde schlagen beide Hände,
   dann packt sich alles wieder ein. Zeitplan und Tempo in `emote_piano.gd` (`LAND_AT`, `MUSIC_AT`, `BEAT`,
   `PACK_AT`), Haltepunkte in `klavier.json` und der Ton `mondschein`: **alle drei zusammen ändern**. Der Flügel hat
-  keinen Deckel, damit das Gesicht von vorn frei bleibt. Alles hängt an der Figur (Knoten `Klavier`), der Ton
+  keinen Deckel, damit das Gesicht von vorn frei bleibt. Die Beinwinkel gleichen das Vorbeugen des Körpers aus
+  (`leg` = rund 66 + `body`), so bleiben die Füße am Boden. Alles hängt an der Figur (Knoten `Klavier`), der Ton
   auch: Abbruch räumt sofort alles weg. Läuft oder springt die Figur länger als `WALK_AWAY`, ist das
   Konzert vorbei (der Flügel fährt nicht mit). Sitzt sie (Siegerthron), spielt sie Luftklavier: Arme, Ton und Noten
   über den Händen, aber ohne Koffer, Flügel und Hocker. Test: `tools/emote_klavier_test.tscn`.

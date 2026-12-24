@@ -27,8 +27,11 @@ const MOUTH := Vector3(0, 1.5, -0.27)
 ## Lage in der Faust (Arm-Koordinaten, Mitte und Drehung): Bei den Zügen liegt der Filter an
 ## den Lippen und die Glut zeigt nach vorn (aus der Haltung in rauchen.json ausgerechnet, prüft
 ## tools/emote_rauchen_test.gd).
-const HOLD_AT := Vector3(-0.06, -0.56, 0.0)
-const HOLD := Vector3(-0.55, -1.97, 0.0)
+const HOLD_AT := Vector3(-0.136, -0.509, -0.058)
+const HOLD := Vector3(-0.995, -2.369, 0.0)
+## Feuerzeug in der linken Faust: ragt nach innen heraus, die Flamme steht beim Anzünden an der Glut
+const LIGHTER_AT := Vector3(0.14, -0.609, 0.0)
+const LIGHTER_TURN := Vector3(0.0, 0.0, 1.301)
 const CIG_LENGTH := 0.2
 const CIG_RADIUS := 0.022
 const EMBER_DIM := Color(1.1, 0.32, 0.06)
@@ -71,7 +74,8 @@ func setup(figure: Node3D, exhale: CPUParticles3D, particle_material: Material) 
 
 	lighter = Node3D.new()
 	lighter.name = "Feuerzeug"
-	lighter.position = HAND + Vector3(0, 0.02, 0)
+	lighter.position = LIGHTER_AT
+	lighter.rotation = LIGHTER_TURN
 	_add_box(lighter, Vector3(0.075, 0.12, 0.045), Vector3.ZERO, _plastic)
 	_add_box(lighter, Vector3(0.06, 0.03, 0.04), Vector3(0, -0.075, 0), _metal)
 	flame = _particles(particle_material, Vector3(0, -0.1, 0), Color(1.6, 0.85, 0.25))

@@ -7,7 +7,8 @@ extends Node
 ## Punkt, und auch im Sitzen und Laufen tun Arme und Kopf etwas. Tanzen: Zwischen den Schritten steht jeder Fuß fest. Umfallen: Der Körper liegt
 ## über dem Platz, federt einmal nach, ein Bein zuckt zweimal, nichts steckt im Boden.
 ## Helikopter: dreht langsam an, schnell, trudelt aus, landet tief federnd, meist sieht man das Gesicht. Wurm: Die Welle läuft vom Kopf zu
-## den Füßen, 0,5 m vor und zurück um den Platz, am Ende Kopf hoch. Endet mit 0 oder 1.
+## den Füßen, 0,5 m vor und zurück um den Platz, am Ende Kopf hoch. Haufen: hockt auf flachen Füßen, zittert bis zum Plopp, dann Ruhe.
+## Klavier: Die Füße stehen beim Spielen am Boden. Endet mit 0 oder 1.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
@@ -23,12 +24,9 @@ const LIMITS := { "fuss": 0.03, "anfang": 8.0, "ende": 8.0, "arm": 0.03 }
 const EXCEPTIONS := {
 	"kopfstand": { "ende": 10.0 }, # bleibt: die Arme sinken nach dem letzten Hüpfer zügig, ohne Ruck
 	"pissen": { "anfang": 9.0, "arm": 0.13 }, # bleibt: die Bewegung gehört Josh
-	"haufen": { "fuss": 0.18 },
-	"rauchen": { "arm": 0.1 },
-	"demon_shot": { "arm": 0.14 },
 	"bengalo": { "fuss": 0.035, "arm": 0.1 }, # bleibt: nur kurz beim Ausholen
 	"jonglieren": { "ende": 11.5, "arm": 0.04 }, # endlos, das Ende ist der Abbruch
-	"klavier": { "fuss": 0.165, "arm": 0.065 },
+	"klavier": { "arm": 0.065 }, # bleibt: Die Hände müssen an die Tasten, kurz beim Übergreifen
 }
 ## So lange gelten Anfang und Ende (s); das Ende beginnt kurz vor dem Schluss und schließt den Rückfall in den Stand ein.
 const START := 0.15
@@ -56,6 +54,9 @@ func _ready() -> void:
 			_test_upper_body(id, "run")
 	_test_steps()
 	for anim: String in ["sit", "run"]:
+		_test_upper_body("haufen", anim)
+		_test_upper_body("rauchen", anim)
+		_test_upper_body("demon_shot", anim)
 		_test_upper_body("tanzen", anim)
 		_test_upper_body("umfallen", anim)
 		_test_upper_body("helikopter", anim)
@@ -63,6 +64,9 @@ func _ready() -> void:
 	_test_falling()
 	_test_helicopter()
 	_test_worm()
+	_test_squat()
+	_test_piano_feet()
+	_test_abort()
 	_test_confetti()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -303,6 +307,96 @@ func _test_worm() -> void:
 		_check(heights[peak] > heights.min() + 0.15, "wurm: %s hebt sich kaum" % part)
 		_check(peak > last + 4, "wurm: Welle erreicht %s zu früh (Bild %d nach %d)" % [part, peak, last])
 		last = peak
+	figure.free()
+
+
+## Haufen: In der Hocke stehen beide Sohlen (fast) flach und rutschen nicht. Sie zittert immer stärker, hört beim Plopp
+## schlagartig auf, richtet sich auf, den Kopf im Nacken, und steht am Ende wieder auf ihrem Platz.
+func _test_squat() -> void:
+	var emote := EmoteRegistry.get_emote("haufen")
+	var figure := _figure()
+	var model: Node3D = figure.get_node("Model")
+	figure.play_emote(emote)
+	var time := 0.0
+	var spots := {}
+	var swings := 0 # Richtungswechsel der Neigung in der letzten Sekunde vor dem Plopp
+	var early := 0.0
+	var late := 0.0
+	var calm := 0.0
+	var before := Vector2.ZERO # Neigung und ihre Richtung im Bild davor
+	var hip := 1.0
+	while time < emote.duration + END_AFTER:
+		figure._process(STEP)
+		time += STEP
+		var tilt := rad_to_deg(model.rotation.z)
+		if time > 1.2 and time < 1.8:
+			early = maxf(early, absf(tilt))
+		if time > EmoteEffect.HEAP_AT - 1.0 and time < EmoteEffect.HEAP_AT:
+			late = maxf(late, absf(tilt))
+			var way := signf(tilt - before.x)
+			if way != before.y:
+				swings += 1
+			before = Vector2(tilt, way)
+		if time > EmoteEffect.HEAP_AT + 0.1 and time < 4.1:
+			calm = maxf(calm, absf(tilt))
+		if time > 0.75 and time < EmoteEffect.HEAP_AT:
+			hip = minf(hip, (model.transform * Vector3(0, 0.65, 0)).y)
+			_check((model.transform * Vector3(0, 0.65, 0)).y < 0.42, "haufen: hockt bei %.2f s nicht" % time)
+		if time > 0.65 and time < 4.1:
+			for leg: String in ["LegL", "LegR"]: # hintere obere Kante des Beins im Rumpf (halbe Tiefe 0,2)
+				var top := (figure.get_node("Model/" + leg) as Node3D).transform * (figure.get_node("Model/%s/Mesh" % leg) as Node3D).transform \
+						* Vector3(0, 0.325, 0.13)
+				_check(top.z < 0.215, "haufen: %s ragt bei %.2f s %.3f m hinten aus dem Rumpf" % [leg, time, top.z - 0.2])
+			for leg: String in ["LegL", "LegR"]:
+				var mesh: MeshInstance3D = figure.get_node("Model/%s/Mesh" % leg)
+				var sole := figure.to_local(mesh.global_transform * Vector3(0, -mesh.mesh.get_aabb().size.y / 2.0, 0))
+				var up := (figure.global_basis.inverse() * mesh.global_basis).y.normalized().y
+				_check(up > cos(deg_to_rad(20.0)), "haufen: %s bei %.2f s %.0f Grad gekippt" % [leg, time, rad_to_deg(acos(up))])
+				_check(absf(_sole_low(figure, leg)) < 0.015, "haufen: %s bei %.2f s nicht am Boden" % [leg, time])
+				var at := Vector2(sole.x, sole.z)
+				if not spots.has(leg):
+					spots[leg] = at
+				_check(at.distance_to(spots[leg]) < 0.03, "haufen: %s gleitet bei %.2f s" % [leg, time])
+	_check(hip > 0.3, "haufen: Hüfte im Haufen (%.2f)" % hip)
+	_check(swings >= 10 and late > 2.0 and late > early * 1.4, "haufen: zittert nicht immer stärker (%d Wechsel, %.1f nach %.1f Grad)" % [swings, late, early])
+	_check(calm < 0.5, "haufen: zittert nach dem Plopp weiter (%.1f Grad)" % calm)
+	_check(emote.sample("head", 3.3).x < -15.0 and emote.sample("body", 4.15).x < -3.0, "haufen: richtet sich nicht erleichtert auf")
+	_check(Vector2(model.position.x, model.position.z).length() < 0.02, "haufen: endet neben dem Platz")
+	figure.free()
+
+
+## Mitten in der Hocke, beim Trinken, Rauchen oder am Klavier abgebrochen: Der Weg zurück in den Stand führt nicht durch den Boden.
+func _test_abort() -> void:
+	for id: String in ["haufen", "demon_shot", "rauchen", "klavier"]:
+		for at: float in [0.5, 1.6, 2.9]:
+			var figure := _figure()
+			figure.play_emote(EmoteRegistry.get_emote(id))
+			for i in int(at / STEP):
+				figure._process(STEP)
+			figure.stop_emote()
+			var low := 0.0
+			for i in 60:
+				figure._process(STEP)
+				low = minf(low, figure._lowest_point())
+			_check(low > -0.03, "%s: nach dem Abbruch bei %.1f s %.3f m im Boden" % [id, at, -low])
+			_check(not figure._emote_pose and absf(figure._model.position.y) < 0.03, "%s: steht nach dem Abbruch nicht wieder" % id)
+			figure.free()
+
+
+## Klavier: Solange sie spielt, berühren die Füße den Boden, sie stecken nicht drin und schweben nicht.
+func _test_piano_feet() -> void:
+	var emote := EmoteRegistry.get_emote("klavier")
+	var figure := _figure()
+	figure.play_emote(emote)
+	var time := 0.0
+	while time < emote.duration:
+		figure._process(STEP)
+		if figure._emote_effect:
+			figure._emote_effect.set_process(false)
+		time += STEP
+		if time > 1.2 and time < 7.3:
+			for leg: String in ["LegL", "LegR"]:
+				_check(absf(_sole_low(figure, leg)) < 0.03, "klavier: %s bei %.2f s %.3f m über dem Boden" % [leg, time, _sole_low(figure, leg)])
 	figure.free()
 
 
