@@ -7,6 +7,10 @@ extends RefCounted
 ##
 ## Neue Lückentexte: einfach in PROMPTS ergänzen. Immer jugendfrei (albern, nie anzüglich oder
 ## gemein), die Lücke als „___“, höchstens PROMPT_MAX Zeichen. Der Test prüft das.
+## Hier stehen die deutschen Texte. Andere Sprachen haben eigene in locale/<Kennung>/content/pointen_battle.json,
+## gelesen über prompts(), fallbacks() und bot_answers() (docs/sprachen.md).
+
+const CONTENT := "pointen_battle"
 
 const BLANK := "___"
 const PROMPT_MAX := 110
@@ -118,6 +122,24 @@ const BOT_ANSWERS: Array[String] = [
 ]
 
 
+## Lückentexte dieser Serversprache. Über das Netz geht nur der Platz in dieser Liste.
+static func prompts(language: String) -> Array:
+	return _texts(language, "prompts", PROMPTS)
+
+
+static func fallbacks(language: String) -> Array:
+	return _texts(language, "fallbacks", FALLBACKS)
+
+
+static func bot_answers(language: String) -> Array:
+	return _texts(language, "bot_answers", BOT_ANSWERS)
+
+
+static func _texts(language: String, field: String, german: Array[String]) -> Array:
+	var found: Variant = LanguageContent.read(language, CONTENT).get(field)
+	return found if found is Array and not found.is_empty() else german
+
+
 ## Runden je nach Spielerzahl.
 static func round_count(player_count: int) -> int:
 	return 2 if player_count <= TWO_ROUNDS_UP_TO else 1
@@ -129,9 +151,10 @@ static func round_factor(round_index: int) -> int:
 
 
 ## Duelle einer Runde: [{ "prompt", "a", "b" }], je ein Duell pro Spieler, jeder schreibt genau
-## zwei Pointen und trifft auf zwei verschiedene Gegner (ab drei Spielern). used: schon benutzte
-## Lückentexte (Indizes), kommen nicht noch einmal und werden ergänzt.
-static func make_duels(ids: Array[int], rng: RandomNumberGenerator, used: Array) -> Array:
+## zwei Pointen und trifft auf zwei verschiedene Gegner (ab drei Spielern). "prompt" ist der Platz des
+## Lückentextes in prompts(language), prompt_count deren Anzahl. used: schon benutzte Plätze derselben
+## Sprache, kommen nicht noch einmal und werden ergänzt.
+static func make_duels(ids: Array[int], rng: RandomNumberGenerator, used: Array, prompt_count: int) -> Array:
 	var order: Array[int] = ids.duplicate()
 	order.sort()
 	for i in range(order.size() - 1, 0, -1):
@@ -140,17 +163,17 @@ static func make_duels(ids: Array[int], rng: RandomNumberGenerator, used: Array)
 		order[i] = order[j]
 		order[j] = tmp
 	var free: Array[int] = []
-	for i in PROMPTS.size():
+	for i in prompt_count:
 		if not used.has(i):
 			free.append(i)
 	var duels: Array = []
 	for k in order.size():
 		if free.is_empty(): # nur denkbar, wenn alle Texte verbraucht sind
-			for i in PROMPTS.size():
+			for i in prompt_count:
 				free.append(i)
 		var pick: int = free.pop_at(rng.randi_range(0, free.size() - 1))
 		used.append(pick)
-		duels.append({ "prompt": PROMPTS[pick], "a": order[k], "b": order[(k + 1) % order.size()] })
+		duels.append({ "prompt": pick, "a": order[k], "b": order[(k + 1) % order.size()] })
 	return duels
 
 

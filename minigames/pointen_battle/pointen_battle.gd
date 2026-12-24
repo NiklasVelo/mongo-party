@@ -7,6 +7,9 @@ extends Minigame
 ## Netz: Den Ablauf führt allein der Server. Er lost die Duelle aus (rules.gd), schickt jedem nur
 ## seine eigenen Lückentexte (_rpc_prompts), sammelt Pointen (_rpc_answer) und Stimmen (_rpc_vote)
 ## und schickt Duell (_rpc_duel, ohne Namen) und Auflösung (_rpc_reveal) an alle.
+##
+## Sprache: Alle lesen die Lückentexte in der Serversprache, egal wie ihre Menüs eingestellt sind. Über das
+## Netz geht nur der Platz des Textes in der Liste dieser Sprache (Rules.prompts), jeder schlägt ihn selbst nach.
 
 const Rules := preload("res://minigames/pointen_battle/rules.gd")
 const Scenery := preload("res://minigames/pointen_battle/comedy_keller.gd")
@@ -50,7 +53,9 @@ var _points: Dictionary = {} # Peer-ID -> Punkte (Clients: zuletzt gemeldet)
 var _characters: Dictionary = {} # Peer-ID -> Character
 var _homes: Dictionary = {} # Peer-ID -> Platz in der Reihe
 var _short := false
-## Eigene Lückentexte dieser Runde, noch offen: [[Duell-Index, Text], …]
+## Serversprache beim Aufbau. Bleibt bis zum Ende, damit Plätze und benutzte Texte immer zur selben Liste gehören.
+var _language := Languages.ORIGINAL
+## Eigene Lückentexte dieser Runde, noch offen: [[Duell-Index, Platz des Lückentextes], …]
 var _my_prompts: Array = []
 var _my_total := 0
 var _duel_index := -1
@@ -63,7 +68,7 @@ var _draft_wait := 0.0
 # Nur Server
 var _active: Array[int] = []
 var _duels: Array = [] # { "prompt", "a", "b", "answers": [String, String], "drafts": [String, String], "auto": [bool, bool], "votes": {id: Seite} }
-var _used: Array = []
+var _used: Array = [] # Plätze der schon benutzten Lückentexte in Rules.prompts(_language)
 var _timer := 0.0
 var _rng := RandomNumberGenerator.new()
 
@@ -76,6 +81,7 @@ var _bot_vote_timer := -1.0
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_short = has_mutation("kurz_und_knapp")
+	_language = GameManager.server_language
 	_rounds = Rules.round_count(p_players.size())
 	_active = p_players.duplicate()
 	for id in p_players:
@@ -161,7 +167,7 @@ func _server_next() -> void:
 
 
 func _begin_round(round_index: int) -> void:
-	_duels = Rules.make_duels(_active, _rng, _used) # nur wer noch da ist
+	_duels = Rules.make_duels(_active, _rng, _used, Rules.prompts(_language).size()) # nur wer noch da ist
 	for duel: Dictionary in _duels:
 		duel["answers"] = ["", ""]
 		duel["drafts"] = ["", ""]
@@ -240,13 +246,15 @@ func _all_answered() -> bool:
 
 
 func _end_answering() -> void:
+	var fallbacks := Rules.fallbacks(_language)
 	for duel: Dictionary in _duels:
 		for side in 2:
 			if duel["answers"][side] == "":
 				duel["answers"][side] = duel["drafts"][side]
 			if duel["answers"][side] == "":
-				duel["answers"][side] = Rules.FALLBACKS[_rng.randi_range(0, Rules.FALLBACKS.size() - 1)]
+				duel["answers"][side] = fallbacks[_rng.randi_range(0, fallbacks.size() - 1)]
 				duel["auto"][side] = true
+				NetworkManager.log_info("Pointen-Battle: Ersatzpointe für " + get_player_name(duel["a" if side == 0 else "b"]))
 	_start_vote(0)
 
 
@@ -361,12 +369,18 @@ func _rpc_prompts(round_index: int, mine: Array) -> void:
 	_show_next_prompt()
 
 
+## Lückentext an diesem Platz, in der Serversprache.
+func _prompt_text(prompt: int) -> String:
+	var texts := Rules.prompts(_language)
+	return texts[prompt] if prompt >= 0 and prompt < texts.size() else Rules.BLANK
+
+
 func _show_next_prompt() -> void:
 	_draft_sent = ""
 	if _my_prompts.is_empty():
 		_hud.show_message("Fertig! Warte auf die anderen …")
 		return
-	_hud.show_answering(_my_prompts[0][1], _my_total - _my_prompts.size() + 1, _my_total, _short, not CmdLine.has_flag("bot"))
+	_hud.show_answering(_prompt_text(_my_prompts[0][1]), _my_total - _my_prompts.size() + 1, _my_total, _short, not CmdLine.has_flag("bot"))
 	if CmdLine.has_flag("bot"):
 		_bot_answer_timer = BotLevel.reaction(randf_range(2.0, 7.0))
 
@@ -381,11 +395,11 @@ func _on_progress(done: int, total: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_duel(index: int, total: int, prompt: String, left: String, right: String, time: float, can_vote: bool) -> void:
+func _rpc_duel(index: int, total: int, prompt: int, left: String, right: String, time: float, can_vote: bool) -> void:
 	_on_duel(index, total, prompt, left, right, time, can_vote)
 
 
-func _on_duel(index: int, total: int, prompt: String, left: String, right: String, time: float, can_vote: bool) -> void:
+func _on_duel(index: int, total: int, prompt: int, left: String, right: String, time: float, can_vote: bool) -> void:
 	_stage = Stage.VOTE
 	_duel_index = index
 	_time_left = time
@@ -398,7 +412,9 @@ func _on_duel(index: int, total: int, prompt: String, left: String, right: Strin
 	_hud.set_header(tr("Runde %d von %d · Duell %d von %d") % [_round + 1, _rounds, index + 1, total])
 	var status := tr("Welche Pointe ist lustiger? Klick sie an!") if can_vote else \
 			(tr("Eine dieser Pointen ist von dir. Die anderen stimmen ab …") if _authored(index) else tr("Die anderen stimmen ab …"))
-	_hud.show_duel(prompt.replace(Rules.BLANK, "…"), left, right, can_vote, status)
+	_hud.show_duel(_prompt_text(prompt).replace(Rules.BLANK, "…"), left, right, can_vote, status)
+	if CmdLine.has_flag("bot"): # tools/pointen_battle_lauf.sh vergleicht, ob alle dasselbe lesen
+		NetworkManager.log_info("Pointen-Battle: Anzeige %d.%d: %s" % [_round + 1, index + 1, _hud.shown_prompt()])
 	if can_vote and CmdLine.has_flag("bot"):
 		_bot_vote_timer = BotLevel.reaction(randf_range(1.0, 4.0))
 
@@ -583,7 +599,7 @@ func _bot_tick(delta: float) -> void:
 	if _stage == Stage.ANSWER and not _my_prompts.is_empty() and _bot_answer_timer >= 0.0:
 		_bot_answer_timer -= delta
 		if _bot_answer_timer < 0.0:
-			_submit_answer(Rules.clean_answer(Rules.BOT_ANSWERS.pick_random(), _short))
+			_submit_answer(Rules.clean_answer(Rules.bot_answers(_language).pick_random(), _short))
 	if _stage == Stage.VOTE and _can_vote and _bot_vote_timer >= 0.0:
 		_bot_vote_timer -= delta
 		if _bot_vote_timer < 0.0:

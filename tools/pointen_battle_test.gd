@@ -3,7 +3,8 @@ extends Node
 ##   godot --headless --path . res://tools/pointen_battle_test.tscn
 ## Prüft Texte und Regeln (Duelle, Säubern, Punkte), zwei ganze Runden im Host-Modus (Pointen per
 ## Eingabefeld, Stimmen per Klick, ungültige Eingaben, Ersatzpointen, gleiche Pointen, doppelte
-## Punkte, Wertung), einen Abgang, die Mutation und mit 12 Spielern, ob alles ins Bild passt und
+## Punkte, Wertung), einen Abgang, die Mutation, die Serversprache Englisch (Texte, Menüs in anderer
+## Sprache, benutzte Lückentexte, eine Partie mit Bot) und mit 12 Spielern, ob alles ins Bild passt und
 ## alle Figuren zum Publikum schauen.
 ## Endet mit 0 (alles gut) oder 1.
 
@@ -11,7 +12,9 @@ const GameScene := preload("res://minigames/pointen_battle/pointen_battle.tscn")
 const Rules := preload("res://minigames/pointen_battle/rules.gd")
 const Info: MinigameInfo = preload("res://minigames/pointen_battle/info.tres")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const CmdLine := preload("res://core/cmdline.gd")
 const ME := 1
+const LANGUAGES := ["de", "en"]
 
 var _game: Node3D
 var _ranking: Array = []
@@ -20,6 +23,8 @@ var _checks := 0
 
 
 func _ready() -> void:
+	Languages.apply("de")
+	GameManager.server_language = "de"
 	_test_texts()
 	_test_rules()
 	NetworkManager.mode = NetworkManager.Mode.HOST
@@ -30,8 +35,12 @@ func _ready() -> void:
 	await _test_draft()
 	await _test_second_round()
 	await _test_mutation()
-	await _test_layout()
+	await _test_language()
+	await _test_bot_game()
+	for language: String in LANGUAGES:
+		await _test_layout(language)
 	_game.free()
+	GameManager.server_language = "de"
 	GameManager.phase = GameManager.Phase.LOBBY
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -55,15 +64,27 @@ func _test_texts() -> void:
 	_check(Info.mutations.size() == 1 and Info.mutations[0].id == "kurz_und_knapp", "Mutation fehlt")
 	_check(Info.get_preview() != null, "kein Menübild assets/modi/pointen_battle.webp")
 	_check(Rules.PROMPTS.size() >= 60, "nur %d Lückentexte" % Rules.PROMPTS.size())
+	_check(Rules.prompts("de") == Rules.PROMPTS and Rules.fallbacks("de") == Rules.FALLBACKS and Rules.bot_answers("de") == Rules.BOT_ANSWERS,
+			"Deutsch nimmt nicht die Listen aus rules.gd")
+	_check(Rules.prompts("xx") == Rules.PROMPTS, "Sprache ohne Inhalt nimmt nicht die deutschen Texte")
+	_check(Info.has_content_in("en"), "auf Englisch gesperrt")
+	for prompt: String in Rules.prompts("en"):
+		_check(not Rules.PROMPTS.has(prompt), "deutscher Text in der englischen Liste: " + prompt)
+	for language: String in LANGUAGES:
+		_test_lists(language)
+
+
+func _test_lists(language: String) -> void:
+	_check(Rules.prompts(language).size() >= 50, "%s: nur %d Lückentexte" % [language, Rules.prompts(language).size()])
 	var seen := {}
-	for prompt in Rules.PROMPTS:
+	for prompt: String in Rules.prompts(language):
 		_check(prompt.count(Rules.BLANK) == 1, "Lücke fehlt oder doppelt: " + prompt)
 		_check(prompt.length() <= Rules.PROMPT_MAX, "Lückentext zu lang: " + prompt)
 		_check(not seen.has(prompt.to_lower()), "Lückentext doppelt: " + prompt)
 		seen[prompt.to_lower()] = true
-	for answer in Rules.FALLBACKS:
+	for answer: String in Rules.fallbacks(language):
 		_check(Rules.clean_answer(answer) == answer, "Ersatzpointe zu lang: " + answer)
-	for answer in Rules.BOT_ANSWERS:
+	for answer: String in Rules.bot_answers(language):
 		_check(Rules.clean_answer(answer, true) == answer, "Bot-Pointe zu lang für die Mutation: " + answer)
 
 
@@ -77,12 +98,12 @@ func _test_rules() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 99
 		var used: Array = []
-		var duels := Rules.make_duels(ids, rng, used)
+		var duels := Rules.make_duels(ids, rng, used, Rules.PROMPTS.size())
 		var again_rng := RandomNumberGenerator.new()
 		again_rng.seed = 99
 		var reversed := ids.duplicate()
 		reversed.reverse()
-		_check(Rules.make_duels(reversed, again_rng, []) == duels, "%d Spieler: Duelle hängen nicht nur von der Saat ab" % count)
+		_check(Rules.make_duels(reversed, again_rng, [], Rules.PROMPTS.size()) == duels, "%d Spieler: Duelle hängen nicht nur von der Saat ab" % count)
 		_check(duels.size() == count, "%d Spieler: %d Duelle" % [count, duels.size()])
 		var per_player := {}
 		var prompts := {}
@@ -95,7 +116,7 @@ func _test_rules() -> void:
 		for id in ids:
 			var rivals: Array = per_player.get(id, [])
 			_check(rivals.size() == 2 and rivals[0] != rivals[1], "%d Spieler: %d hat Gegner %s" % [count, id, rivals])
-		var second := Rules.make_duels(ids, rng, used)
+		var second := Rules.make_duels(ids, rng, used, Rules.PROMPTS.size())
 		for duel: Dictionary in second:
 			_check(not prompts.has(duel["prompt"]), "%d Spieler: Lückentext in Runde 2 wiederholt" % count)
 	# Säubern
@@ -348,20 +369,116 @@ func _test_mutation() -> void:
 	_check(_game._duels[index]["answers"].has("das ist viel"), "Mutation kürzt nicht: %s" % [_game._duels[index]["answers"]])
 
 
-func _test_layout() -> void:
+## Lückentext auf dem Bildschirm: der Text der Serversprache an diesem Platz?
+func _shows(language: String, prompt: int, duel := false) -> bool:
+	var text: String = Rules.prompts(language)[prompt]
+	return _game._hud.shown_prompt() == (text.replace(Rules.BLANK, "…") if duel else text)
+
+
+## Serversprache Englisch, Menüs deutsch, englisch und wieder deutsch: Alle lesen denselben englischen Text.
+func _test_language() -> void:
+	var numbers := {}
+	for menu: String in LANGUAGES:
+		Languages.apply(menu)
+		GameManager.server_language = "en"
+		await _start_game([1, 2, 3, 4, 5, 6] as Array[int])
+		var hud: Control = _game._hud
+		_check(_shows("en", _game._my_prompts[0][1]), "Menü %s: Lückentext nicht englisch: %s" % [menu, hud.shown_prompt()])
+		_check(_game._my_prompts.all(func(mine: Array) -> bool: return mine[1] is int), "Lückentext geht als Text übers Netz")
+		_check(hud._hint.text.begins_with("Pointe 1 von 2" if menu == "de" else "Punchline 1 of 2"), "Menü %s: Hinweis %s" % [menu, hud._hint.text])
+		numbers[menu] = _game._duels.map(func(duel: Dictionary) -> int: return duel["prompt"])
+		_game._server_next() # niemand schreibt: Ersatzpointen
+		_check(_shows("en", _game._duels[0]["prompt"], true), "Menü %s: Duell nicht englisch: %s" % [menu, hud.shown_prompt()])
+		for duel: Dictionary in _game._duels:
+			_check(duel["answers"].all(Rules.fallbacks("en").has), "Ersatzpointe nicht englisch: %s" % [duel["answers"]])
+		# Ein Wechsel der Serversprache ändert an der laufenden Partie nichts: gleiche Liste, nichts doppelt
+		GameManager.server_language = "de"
+		while _game._stage != _game.Stage.ANSWER:
+			_game._server_next()
+		_check(_game._round == 1 and _shows("en", _game._my_prompts[0][1]), "Runde 2 nach dem Wechsel: " + hud.shown_prompt())
+		var used := {}
+		for prompt: int in _game._used:
+			used[prompt] = true
+		_check(used.size() == 12 and used.keys().max() < Rules.prompts("en").size(), "benutzte Lückentexte: %s" % [_game._used])
+		# Eigene Meldungen des Spiels folgen weiter der Menüsprache
+		for i in 2:
+			hud._field.text_submitted.emit("x%d" % i)
+		_check(hud.shown_prompt() == tr("Fertig! Warte auf die anderen …"), "Menü %s: Meldung %s" % [menu, hud.shown_prompt()])
+	_check(numbers["de"] == numbers["en"], "Menüsprache ändert die Auslosung")
+	_check(tr("Fertig! Warte auf die anderen …") != "Fertig! Warte auf die anderen …", "Meldung nicht übersetzt, Prüfung blind")
+	# Die nächste Partie auf Deutsch fängt mit leerer Merkliste und den deutschen Texten an, auch bei englischem Menü
+	await _start_game([1, 2, 3] as Array[int])
+	_check(_game._used.size() == 3 and _shows("de", _game._my_prompts[0][1]), "nach dem Wechsel nicht deutsch: " + _game._hud.shown_prompt())
+	Languages.apply("de")
+	# Beide Listen lassen sich ganz ausspielen, ohne Wiederholung und ohne über das Ende zu greifen
+	var ids: Array[int] = [1, 2, 3]
+	for language: String in LANGUAGES:
+		var count := Rules.prompts(language).size()
+		var rng := RandomNumberGenerator.new()
+		var used: Array = []
+		for i in count / 3:
+			Rules.make_duels(ids, rng, used, count)
+		var seen := {}
+		for prompt: int in used:
+			seen[prompt] = true
+		_check(seen.size() == count / 3 * 3 and used.min() >= 0 and used.max() < count, "%s: Auslosung greift daneben: %s" % [language, used])
+
+
+## Eine englische Partie bis zum Ende, ME spielt der Testbot, die Zeit läuft in Schritten.
+func _test_bot_game() -> void:
+	GameManager.server_language = "en"
+	var had_bot := CmdLine.has_flag("bot")
+	CmdLine.get_args()["bot"] = ""
+	await _start_game([1, 2, 3, 4] as Array[int])
+	var written := 0
+	var voted := 0
+	var stage := -1
+	for step in 2000:
+		if _game._stage == _game.Stage.DONE:
+			break
+		if _game._stage != stage:
+			stage = _game._stage
+			if stage == _game.Stage.ANSWER:
+				_others_answer()
+		var duel: Dictionary = _game._duels[maxi(0, _game._duel_index)]
+		if stage == _game.Stage.REVEAL and duel.get("counted") == null:
+			duel["counted"] = true
+			var side := _author_side(duel, ME)
+			if side >= 0:
+				written += int(Rules.bot_answers("en").has(duel["answers"][side]) and not duel["auto"][side])
+			else:
+				voted += int(duel["votes"].has(ME))
+		_game._process(0.5)
+	if not had_bot:
+		CmdLine.get_args().erase("bot")
+	_check(_game._stage == _game.Stage.DONE, "Partie mit Bot endet nicht")
+	_game.finish_now()
+	_check(not _ranking.is_empty(), "Partie mit Bot ohne Rangliste")
+	_check(written == 4 and voted == 4, "Bot schrieb %d von 4 englischen Pointen und stimmte %d von 4 Mal ab" % [written, voted])
+
+
+func _test_layout(language: String) -> void:
+	GameManager.server_language = language
 	get_window().size = Vector2i(1280, 720)
+	PartyTheme.install() # Schrift und Zeilenhöhe wie im Spiel
 	var ids: Array[int] = []
 	for i in 12:
 		ids.append(i + 1)
 	await _start_game(ids)
 	_check_facing("in der Reihe")
 	var screen := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
-	var long := "Ein sehr langer Lückentext mit vielen Wörtern, der fast die ganze erlaubte Länge braucht: ___"
 	var hud: Control = _game._hud
-	hud.show_answering(long, 1, 2, false)
+	hud.show_answering("Ein sehr langer Lückentext mit vielen Wörtern, der die ganze erlaubte Länge von 110 Zeichen benötigt, ja: ___", 1, 2, false)
+	await _check_screen(screen, "längste Eingabe")
+	var longest := 0
+	var texts := Rules.prompts(language)
+	for i in texts.size():
+		if texts[i].length() > texts[longest].length():
+			longest = i
+	hud.show_answering(texts[longest], 1, 2, false)
 	await _check_screen(screen, "Eingabe")
 	var answer := "W".repeat(Rules.ANSWER_MAX)
-	_game._on_duel(0, 12, long, answer, "Ein kurzer Witz mit Wörtern, die umbrechen müssen, bis es passt", 12.0, true)
+	_game._on_duel(0, 12, longest, answer, "Ein kurzer Witz mit Wörtern, die umbrechen müssen, bis es passt", 12.0, true)
 	await _check_screen(screen, "Duell")
 	for i in 2:
 		_check(hud._cards[i].get_global_rect().size.y < 150.0, "Pointe sprengt die Karte")
@@ -402,4 +519,6 @@ func _check_screen(screen: Rect2, what: String) -> float:
 		if node.is_visible_in_tree() and (node is Label or node is Button or node is PanelContainer or node is LineEdit):
 			_check(screen.grow(1.0).encloses(node.get_global_rect()), "%s: ragt hinaus: %s %s" % [what, node.name, node.get_global_rect()])
 			lowest = maxf(lowest, node.get_global_rect().end.y)
+	var prompt: Label = _game._hud._prompt
+	_check(prompt.get_line_count() <= 2, "%s: Lückentext braucht %d Zeilen" % [what, prompt.get_line_count()])
 	return lowest
