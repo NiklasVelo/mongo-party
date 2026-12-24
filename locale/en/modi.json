@@ -38,7 +38,7 @@
 	"Spring über Plattformen, Säulen und Drehbalken ins Ziel! Wer runterfällt, startet an der letzten Fahne neu.": "Jump across platforms, pillars and spinning beams to the finish! Fall and you restart at the last flag.",
 	"{move} laufen · {jump} springen · Maus: Kamera": "{move} move · {jump} jump · Mouse: camera",
 	"Kaiju-Alarm": "Kaiju Alert",
-	"Einer ist ein riesiges Monster und zertrampelt die Stadt, alle anderen sind die Armee mit Panzern, Flugzeugen und einem Mecha. Fällt die Stadt oder das Monster?": "One player is a giant monster trampling the city, everyone else is the army with tanks, planes and a mech. Which falls first, the city or the monster?",
+	"Einer ist ein riesiges Monster und zertrampelt die Stadt, alle anderen sind die Armee mit Panzern, Flugzeugen und einem Mecha. In der letzten Runde zählt in der Armee, wer den meisten Schaden macht.": "One player is a giant monster trampling the city, everyone else is the army with tanks, planes and a mech. In the last round, the army is ranked by who deals the most damage.",
 	"{move} laufen · Maus zielen · Monster: {primary} Prankenhieb, {aim} Laternenstrahl, {jump} Stampfen · Armee: {primary} schießen, {interact} in Panzer, Flugzeug oder Mecha steigen · Panzer: {move} fahren, Maus dreht den Turm · Flugzeug: Maus zeigt den Kurs": "{move} move · Mouse aims · Monster: {primary} claw swipe, {aim} lantern beam, {jump} stomp · Army: {primary} shoot, {interact} get into a tank, plane or mech · Tank: {move} drive, mouse turns the turret · Plane: mouse sets the course",
 	"Kartrennen": "Kart Race",
 	"3 Runden Go-Kart! Neben der Strecke wirst du langsam. Driften und die leuchtenden Pfeile geben Boost.": "3 laps of go-karting! Leaving the track slows you down. Drifting and the glowing arrows give you a boost.",
@@ -114,7 +114,7 @@
 	"Überläufer": "Turncoat",
 	"Wer ein fremdes Schiff betritt, läuft sofort zu dessen Mannschaft über.": "Set foot on another ship and you instantly join its crew.",
 	"Plattform-Fallen": "Falling Platforms",
-	"Jede Plattform, die du betrittst, fällt kurz danach weg. Wer unter die unterste von drei Schichten fällt, ist raus. Der Letzte gewinnt!": "Every platform you step on drops shortly after. Fall below the lowest of the three layers and you're out. Last one standing wins!",
+	"Jede Plattform fällt kurz nach dem Betreten weg. Wer unter die unterste von drei Schichten fällt, ist raus. Zwei Durchgänge: Wer sich insgesamt am besten hält, gewinnt!": "Every platform drops shortly after you step on it. Fall below the lowest of the three layers and you're out. Two rounds: whoever holds out best overall wins!",
 	"Pointen-Battle": "Punchline Battle",
 	"Füll Lückentexte mit der lustigsten Pointe. Je zwei Pointen treten anonym gegeneinander an, und alle anderen stimmen ab.": "Fill in the blanks with the funniest punchline. Two at a time face off anonymously, and everyone else votes.",
 	"Tastatur: Pointe tippen + Enter · Maus: lustigere Pointe anklicken": "Keyboard: type a punchline + Enter · Mouse: click the funnier one",
@@ -124,7 +124,7 @@
 	"Lanzenstechen im Turnier: Zwei Ritter galoppieren aufeinander zu. Senke die Lanze, wenn der Zeiger mitten auf dem Schild steht!": "A real joust: two knights gallop at each other. Lower your lance when the pointer is right in the middle of the shield!",
 	"{primary} oder {jump}: Lanze senken": "{primary} or {jump}: lower the lance",
 	"Rocket Mongos": "Rocket Mongos",
-	"Fußball mit Raketenautos: Zwei Teams, ein riesiger Ball, drei Minuten. Boosten, springen, Salto, und wer andere rammt, schubst sie weg.": "Soccer with rocket cars: two teams, one giant ball, three minutes. Boost, jump, flip, and ram the others out of the way.",
+	"Fußball mit Raketenautos: zwei Teams, ein Riesenball, drei Minuten. Boosten, springen, rammen! Bei Gleichstand bis zu 1 Minute Verlängerung: Das nächste Tor gewinnt.": "Soccer with rocket cars: two teams, one giant ball, three minutes. Boost, jump, ram! If it's a tie, up to 1 minute of overtime: the next goal wins.",
 	"{move_forward.1}/{move_back.1} Gas / Bremse (in der Luft: Nase kippen) · {move_left.1}/{move_right.1} lenken · {aim} springen, nochmal mit Richtung: Salto · {dash} Boost · {jump} Ballkamera an/aus · {look_back} gedrückt: nach hinten schauen": "{move_forward.1}/{move_back.1} throttle / brake (in the air: tilt the nose) · {move_left.1}/{move_right.1} steer · {aim} jump, again with a direction: flip · {dash} boost · {jump} ball camera on/off · hold {look_back}: look back",
 	"Flummi": "Bouncy Ball",
 	"Statt des riesigen Balls springt ein kleiner Flummi durch die Arena und wird kaum langsamer.": "Instead of the giant ball, a little rubber ball bounces around the arena and hardly ever slows down.",
@@ -223,7 +223,8 @@
 	"Punkte": {
 		"contexts": {
 			"Einheit": "points"
-		}
+		},
+		"text": "Points"
 	},
 	"Lampen": {
 		"contexts": {

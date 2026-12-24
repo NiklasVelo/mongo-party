@@ -269,10 +269,6 @@ func _alive_groups() -> Array:
 	return result
 
 
-func _group_name(group: int) -> String:
-	return Teams.team_name(group) if is_team_mode() else get_player_name(group)
-
-
 # --- Server: Ablauf ----------------------------------------------------------------
 
 func _start_round() -> void:
@@ -642,7 +638,7 @@ func _on_prepare(data: Dictionary) -> void:
 	_bot_dash_wait = randf_range(0.5, 1.5)
 	_time_left = ROUND_TIME
 	if _center_label:
-		_center_label.text = "Durchgang %d / %d" % [_round, _durchgaenge]
+		_center_label.text = tr("Durchgang %d / %d") % [_round, _durchgaenge]
 		_update_scores(data.get("points", _points))
 
 
@@ -733,16 +729,17 @@ func _on_out(victim: int, pusher: int, cause: Variant) -> void:
 	elif pusher >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(pusher), get_player_name(victim)])
 	else:
-		_add_feed("%s ist abgerutscht" % get_player_name(victim))
+		_add_feed(tr("%s ist abgerutscht") % get_player_name(victim))
 	if victim == local_id():
 		_center_label.text = "Platsch! Du bist im Wasser."
 		_after(2.0, func() -> void:
-			if _center_label.text.begins_with("Platsch"):
+			if _center_label.text.begins_with("Platsch"): # noloc
 				_center_label.text = "")
 	elif pusher == local_id():
-		_center_label.text = "Rausgeschubst: %s!" % get_player_name(victim)
+		var pushed := tr("Rausgeschubst: %s!") % get_player_name(victim)
+		_center_label.text = pushed
 		_after(1.5, func() -> void:
-			if _center_label.text.begins_with("Rausgeschubst"):
+			if _center_label.text == pushed:
 				_center_label.text = "")
 
 
@@ -760,13 +757,13 @@ func _on_round_end(result: Dictionary) -> void:
 	_scenery.cheer(END_TIME)
 	if _center_label == null:
 		return
-	var names: Array = winners.map(func(g: int) -> String: return _group_name(g))
+	var names: Array = winners.map(func(g: int) -> String: return Loc.render(group_label(g)))
 	if names.is_empty():
-		_center_label.text = "Durchgang %d: alle im Wasser!" % result["round"]
+		_center_label.text = tr("Durchgang %d: alle im Wasser!") % result["round"]
 	elif names.size() == 1:
-		_center_label.text = "%s gewinnt Durchgang %d!" % [names[0], result["round"]]
+		_center_label.text = tr("%s gewinnt Durchgang %d!") % [names[0], result["round"]]
 	else:
-		_center_label.text = "Zeit um! Unentschieden zwischen %s" % ", ".join(names)
+		_center_label.text = tr("Zeit um! Unentschieden zwischen %s") % ", ".join(names)
 	_update_scores(result["points"], result["gained"])
 
 
@@ -1215,12 +1212,12 @@ func _build_hud() -> void:
 
 func _update_hud() -> void:
 	_clock.set_time(_time_left)
-	_clock.set_caption("Durchgang %d/%d  ·  noch %d" % [maxi(1, _round), _durchgaenge, _alive.size()])
+	_clock.set_caption(tr("Durchgang %d/%d  ·  noch %d") % [maxi(1, _round), _durchgaenge, _alive.size()])
 	_dash_ring.visible = _own_alive()
 	_refresh_board()
 	if not _own_alive():
 		if _avatars.local_avatar and _state == State.FIGHT:
-			_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
+			_hint_label.text = Keybinds.fill(tr("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 		elif _avatars.local_avatar == null:
 			_hint_label.text = "Du schaust zu."
 		else:
@@ -1230,7 +1227,7 @@ func _update_hud() -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _state == State.PREP:
-		_hint_label.text = Keybinds.fill("{move} rutschen  ·  {primary} / {dash} rempeln  ·  {jump} springen")
+		_hint_label.text = Keybinds.fill(tr("{move} rutschen  ·  {primary} / {dash} rempeln  ·  {jump} springen"))
 	else:
 		_hint_label.text = ""
 
@@ -1251,7 +1248,7 @@ func _refresh_board() -> void:
 	for group: int in groups:
 		var points := int(_points.get(group, 0))
 		var color := Teams.team_color(group) if is_team_mode() else NetworkManager.get_player_color(group)
-		rows.append({ "id": group, "name": _group_name(group), "color": color, "own": group == _group_of(local_id()),
+		rows.append({ "id": group, "name": Loc.render(group_label(group)), "color": color, "own": group == _group_of(local_id()),
 				"value": "%d  +%d" % [points, _gained[group]] if _gained.has(group) else str(points),
 				"out": _state == State.FIGHT and not alive.has(group) })
 	_board.set_rows(rows)

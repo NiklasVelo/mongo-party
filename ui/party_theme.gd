@@ -115,6 +115,32 @@ static func text(content: String, font_size: int, color := SOFT) -> Label:
 	return label
 
 
+## Lange Namen nicht abschneiden: Schrift verkleinern, bis der Name in eine Zeile passt,
+## sonst in kleinster Größe auf höchstens zwei Zeilen umbrechen.
+static func fit_name(label: Label, max_size: int) -> void:
+	var width := label.size.x
+	if width <= 1.0:
+		return
+	var font := label.get_theme_font("font")
+	var min_size := 12
+	var font_size := max_size
+	while font_size > min_size and font.get_string_size(label.atr(label.text), HORIZONTAL_ALIGNMENT_LEFT, -1,
+			font_size).x > width:
+		font_size -= 1
+	var fits := font.get_string_size(label.atr(label.text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width
+	label.add_theme_font_size_override("font_size", font_size)
+	var wrap := TextServer.AUTOWRAP_OFF if fits else TextServer.AUTOWRAP_WORD_SMART
+	if label.autowrap_mode != wrap:
+		label.autowrap_mode = wrap
+		label.max_lines_visible = -1 if fits else 2
+
+
+## Dasselbe für eine Beschriftung, deren Breite erst der Container bestimmt.
+static func keep_name_fitting(label: Label) -> void:
+	var fit := fit_name.bind(label, label.get_theme_font_size("font_size"))
+	label.resized.connect(fit)
+
+
 ## Leuchtrahmen mit umlaufendem Licht um ein Feld (derselbe wie an den Karten der Abstimmung). Folgt
 ## Größe, Skalierung und Deckkraft des Felds. active 0 = dezent, 1 = kräftig.
 static func glow(target: Control, tint := VIOLET, active := 0.25, radius := 16.0) -> ShaderMaterial:

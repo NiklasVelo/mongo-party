@@ -254,7 +254,7 @@ func _resolve_if_complete() -> void:
 func _resolve() -> void:
 	var out := _rules.losers(_active, _answers)
 	for id in _active:
-		var text: String = _answers[id]["text"] if _answers.has(id) else "(zu langsam)"
+		var text: String = _answers[id]["text"] if _answers.has(id) else "(zu langsam)" # noloc
 		NetworkManager.log_info("Spelling Bee: Runde %d, Stufe %d: %s soll „%s“ tippen: „%s“ – %s" % [
 				_rules.round_no, _rules.level(), get_player_name(id), _word, text,
 				"richtig" if not out.has(id) else "raus (als Letzter)" if _answers.has(id) and _answers[id]["ok"] else "raus"])
@@ -334,12 +334,12 @@ func _on_turn(data: Dictionary) -> void:
 		return
 	_state = State.LEAD
 	_left = Rules.LEAD
-	var status := "Runde %d von %d   ·   Stufe %d von %d" % [data["round"], data["rounds"], data["level"], Rules.LEVELS]
+	var status := tr("Runde %d von %d   ·   Stufe %d von %d") % [data["round"], data["rounds"], data["level"], Rules.LEVELS]
 	if data["final"] > 0:
-		status = "Schwierigste Stufe!   ·   Runde %d von %d" % [data["final"], Rules.FINAL_ROUNDS]
+		status = tr("Schwierigste Stufe!   ·   Runde %d von %d") % [data["final"], Rules.FINAL_ROUNDS]
 	_status_label.text = status
 	var mine := _active.has(local_id())
-	_title_label.text = "Du bist dran!" if mine else "%s dran" % _names_are(_active)
+	_title_label.text = "Du bist dran!" if mine else Loc.n("%s ist dran", "%s sind dran", _active.size()) % _names(_active)
 	_title_label.add_theme_color_override("font_color", COLOR_GOLD if mine else Color.WHITE)
 	_set_big("")
 	_hint_label.text = ""
@@ -408,10 +408,10 @@ func _show_result(texts: Dictionary, out: Array) -> void:
 		_typed[id] = texts[id]
 		_set_big(_marked(texts[id], _word))
 	else:
-		_set_big("[color=#%s]Zu langsam![/color]" % COLOR_BAD.to_html(false))
+		_set_big(tr("[color=#%s]Zu langsam![/color]") % COLOR_BAD.to_html(false))
 	if lost:
 		_hint_label.text = _correction(texts.get(id, ""))
-		_title_label.text = "Du bist raus!" if id == local_id() else "%s ist raus!" % _names(out)
+		_title_label.text = "Du bist raus!" if id == local_id() else tr("%s ist raus!") % _names(out)
 		Sfx.play("falsch", -10.0, 0.0, self)
 	else:
 		_hint_label.text = "Richtig!"
@@ -427,15 +427,15 @@ func _show_together_result(texts: Dictionary, out: Array) -> void:
 	elif out.has(me):
 		_title_label.text = "Du bist raus!"
 	elif out.size() > 3:
-		_title_label.text = "%d Spieler sind raus!" % out.size()
+		_title_label.text = tr("%d Spieler sind raus!") % out.size()
 	else:
-		_title_label.text = "%s raus!" % _names_are(out)
+		_title_label.text = Loc.n("%s ist raus!", "%s sind raus!", out.size()) % _names(out)
 	if _watching_all():
 		_show_table(true)
-		_hint_label.text = "Das Wort war:  %s" % _word
+		_hint_label.text = tr("Das Wort war:  %s") % _word
 	elif not texts.has(me):
-		_set_big("[color=#%s]Zu langsam![/color]" % COLOR_BAD.to_html(false))
-		_hint_label.text = "Richtig wäre:  %s" % _word
+		_set_big(tr("[color=#%s]Zu langsam![/color]") % COLOR_BAD.to_html(false))
+		_hint_label.text = tr("Richtig wäre:  %s") % _word
 	else:
 		_set_big(_marked(texts[me], _word))
 		if not Rules.is_correct(texts[me], _word):
@@ -466,7 +466,7 @@ func _on_left(id: int) -> void:
 			_time_bar.visible = false
 			_set_big("")
 			_hint_label.text = ""
-			_title_label.text = "%s ist weg" % get_player_name(id)
+			_title_label.text = tr("%s ist weg") % get_player_name(id)
 
 
 func _on_game_over(text: Variant, winners: Array) -> void:
@@ -641,7 +641,7 @@ func _update_display(delta: float) -> void:
 				_state = State.SHOW
 				_left = _speak_time(_word)
 				if _spoken(_word):
-					_set_big("[color=#%s]Hör zu …[/color]" % COLOR_GOLD.to_html(false))
+					_set_big(tr("[color=#%s]Hör zu …[/color]") % COLOR_GOLD.to_html(false))
 					_say_word()
 				elif _swabian: # Schwäbisch: Wort zeigen, darunter klein die Bedeutung
 					var meaning := WordList.meaning(_word)
@@ -721,7 +721,7 @@ func _typing_table(marked: bool) -> String:
 ## Über den Köpfen: wer schon fertig ist (nur mit _together).
 func _show_done() -> void:
 	for id: int in _characters:
-		_characters[id].set_display_name(get_player_name(id) + ("\nfertig" if _done.has(id) else ""))
+		_characters[id].set_display_name(get_player_name(id) + ("\n" + tr("fertig") if _done.has(id) else ""))
 
 
 ## Getipptes Wort: richtige Buchstaben grün, falsche rot.
@@ -735,10 +735,9 @@ func _marked(text: String, word: String) -> String:
 
 ## Hinweis nach einer falschen Antwort, mit Extra-Satz, wenn nur Groß/klein falsch war.
 func _correction(typed: String) -> String:
-	var text := "Richtig wäre:  %s" % _word
 	if Rules.is_case_error(typed, _word):
-		text += "   (Groß/klein zählt!)"
-	return text
+		return tr("Richtig wäre:  %s   (Groß/klein zählt!)") % _word
+	return tr("Richtig wäre:  %s") % _word
 
 
 ## Eckige Klammern entschärfen, damit kein Name BBCode einschleust.
@@ -750,16 +749,11 @@ func _names(ids: Array) -> String:
 	return ", ".join(ids.map(func(id: int) -> String: return get_player_name(id)))
 
 
-## „Anna ist“ oder „Anna, Ben sind“
-func _names_are(ids: Array) -> String:
-	return "%s %s" % [_names(ids), "ist" if ids.size() == 1 else "sind"]
-
-
 func _refresh_alive() -> void:
 	var count := 0
 	for id in players:
 		count += int(not _out.has(id))
-	_alive_label.text = "Noch dabei: %d von %d" % [count, players.size()]
+	_alive_label.text = tr("Noch dabei: %d von %d") % [count, players.size()]
 
 
 func _build_hud() -> void:

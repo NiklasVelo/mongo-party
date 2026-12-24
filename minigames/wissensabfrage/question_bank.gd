@@ -61,7 +61,7 @@ static func _load() -> void:
 			push_warning("Frage übersprungen (%s): %s" % [q.get("id", "?") if q is Dictionary else "?", problem])
 
 
-static func _validate(q) -> String:
+static func _validate(q) -> String: # noloc
 	if not q is Dictionary:
 		return "kein Objekt"
 	for key in ["id", "type", "category", "difficulty", "question"]:
@@ -125,7 +125,7 @@ static func distance(q: Dictionary, guess: float, answer: float) -> float:
 	return absf(to_slider(q, guess) - to_slider(q, answer))
 
 
-## Zahl mit deutschem Tausenderpunkt und Komma.
+## Zahl mit Tausenderpunkt und Komma, wie es die eigene Sprache schreibt (1.234,5 oder 1,234.5).
 static func format_number(value: float) -> String:
 	var negative := value < 0.0
 	value = absf(value)
@@ -139,8 +139,8 @@ static func format_number(value: float) -> String:
 	var grouped := ""
 	for i in digits.length():
 		if i > 0 and (digits.length() - i) % 3 == 0:
-			grouped += "."
+			grouped += "," if Languages.decimal_sign() == "." else "."
 		grouped += digits[i]
 	if tenth > 0:
-		grouped += "," + str(tenth)
+		grouped += Languages.decimal_sign() + str(tenth)
 	return ("-" if negative else "") + grouped

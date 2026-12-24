@@ -3,7 +3,7 @@ extends Node
 ## Modusauswahl, die Karten der Abstimmung, der Ladescreen, die Ansage der Mutation, Spind, Shop, Battle Pass und Emote-Rad:
 ##   godot --headless --path . res://tools/sprachen_layout_test.tscn
 ##   … -- --bilder ORDNER [--nur en]   speichert dazu Bilder (braucht ein Fenster)
-## Endet mit 0 (alles gut) oder 1. Deutsch läuft mit, zählt aber nur als Vergleich (gekürzte Texte dort sind bekannt).
+## Endet mit 0 (alles gut) oder 1. Deutsch zählt genauso.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -55,10 +55,7 @@ func _ready() -> void:
 		_test_emote_wheel()
 		_stage.free()
 		print("%s: %d gekürzte Texte" % [id, _cut[id].size()])
-		if id == Languages.ORIGINAL:
-			print("  " + "\n  ".join(_cut[id]))
-		else:
-			_check(_cut[id].is_empty(), "%s, abgeschnitten:\n  %s" % [id, "\n  ".join(_cut[id])])
+		_check(_cut[id].is_empty(), "%s, abgeschnitten:\n  %s" % [id, "\n  ".join(_cut[id])])
 	Languages.apply("de")
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)

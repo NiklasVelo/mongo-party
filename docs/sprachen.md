@@ -5,6 +5,7 @@ Mongo Party ist auf Deutsch geschrieben. Jede weitere Sprache ist ein Ordner mit
 
 - [Neue Sprache hinzufügen](#neue-sprache-hinzufügen)
 - [Festgelegte Begriffe (Englisch)](#festgelegte-begriffe-englisch)
+- [Anzeigen eines Minispiels übersetzen](#anzeigen-eines-minispiels-übersetzen)
 - [Neue Texte im Spiel](#neue-texte-im-spiel) (Regel für alle, die am Spiel arbeiten)
 - [Servernachrichten](#servernachrichten)
 - [Aufbau der Dateien](#aufbau-der-dateien)
@@ -55,9 +56,53 @@ Femme Soule, Pirsch GT3 SR) bleiben. Witze sinngemäß. Dieselben Begriffe über
 | Treffer, ein Treffer reicht | hit, one hit is enough | | raus sein | be out |
 | Taler | thalers | | Ansage, Stich (Stichfest) | bid, trick |
 | Serversprache | server language | | Wiederherstellungscode | recovery code |
+| du bist raus / %s ist raus | you're out / %s is out | | Zeit um! | Time's up! |
+| noch dabei, noch %d | still in, %d left | | Unentschieden, Gleichstand | tie |
+| Los! / Fertig! | Go! / Done! | | %s teilen sich den Sieg | %s share the win |
+| weg (hat das Spiel verlassen) | left | | Runde (der Partie, eines Duells) | round |
+| Turnier, Freilos | tournament, bye | | Serie (ohne Fehler) | streak |
+| Bestrafung: gesperrt | locked | | Verlängerung | overtime |
+| Schaden / Leben / Treffer | damage / lives (HP: health) / hits | | Nachladen, Munition | reload, ammo |
+| wechseln (beim Zuschauen) | switch | | Klicken, um zu spielen | Click to play |
 | anmelden / abmelden | log in / log out | | Benutzername / Anzeigename | username / display name |
 
 Anführungszeichen “…”, Auslassung mit Leerzeichen davor wie im Deutschen („Saving …“).
+
+## Anzeigen eines Minispiels übersetzen
+
+Je Minispiel gibt es eine Datei `locale/en/minispiel_<id>.json`. Was in mehreren Minispielen vorkommt („Zeit um!“,
+„Du bist raus!“), steht in `minispiel_gemeinsam.json` und ist übersetzt. So können mehrere gleichzeitig an verschiedenen
+Minispielen arbeiten: jeder nur an `minigames/<id>/` und den Dateien dazu, nie an `minispiel_gemeinsam.json`, `minigames/shared`,
+den Werkzeugen und Tests oder dieser Anleitung. Fehlt dort etwas, kommt es in den Bericht. Steht derselbe Text zufällig in zwei Dateien, ist das
+nur ein Fehler, wenn er verschieden übersetzt ist: vor dem Übersetzen `grep` in `locale/en`.
+
+1. **Unsichere sortieren:** `tools/sprachen_sammeln.py --unsicher --bereich minispiel_<id>`. Jede Fundstelle ansehen, bis die Liste leer ist:
+
+   | Was ist es? | Dann |
+   |---|---|
+   | wird angezeigt, zusammengesetzt oder über eine Variable | `tr("…")` an der Stelle, wo der Text entsteht (statisch: `Loc.t`) |
+   | Tabelle mit Namen | `# loc` hinter die Tabelle, beim Einsetzen in einen Satz `tr(name)`. Allein in einem Label übersetzt Godot ihn selbst |
+   | Argument für HudKit-Anzeigen (`Board.title`, `Clock.new("…")`, `Bar.new("…")`), Teamzeilen und `GameHelp` | nur kenntlich machen (`# loc`): Diese Bausteine übersetzen selbst |
+   | selbst gezeichnet (`draw_string`, `HudKit.Draw.title/text`) | `Loc.t("…")` beim Zeichnen |
+   | Log, Fehlermeldung, Prüftext, Kennung | `# noloc`; hinter `func …:` gilt es für die ganze Funktion |
+2. **Zusammengesetztes:** Die Spalte „zus.gesetzt“ der Übersicht zählt Texte mit `%` oder `+` ohne `tr()`. Satzteile zu ganzen Sätzen
+   machen („noch 1 Leben“ und „noch %d Leben“ statt Stücke), Sieger mit `Loc.render(winner_message(namen))`. Der deutsche Text bleibt dabei, wie er ist.
+   Teamnamen in Sätzen: `tr(Teams.team_name(i))` oder `Loc.render(group_label(gruppe))`. `# loc`-Namen, die zugleich Rekordschlüssel sind (Karten), im Rekord deutsch lassen.
+3. **Vergleiche suchen:** Wird ein angezeigter Text später verglichen (`if label.text.begins_with("…")`), bricht das mit `tr()`. Den gezeigten
+   Text in eine Variable legen und mit ihr vergleichen.
+4. **Zahlen:** `Loc.decimal("%.1f" % x)` statt `.replace(".", ",")`. **Namen und Getipptes** allein in einem Label: `Loc.raw(label)`.
+5. **Übersetzen:** `tools/sprachen_sammeln.py en --bereich minispiel_<id> --schreiben`, Einträge füllen, `tools/sprachen_pruefen.py`.
+   Dieselben Wörter wie im Namen, in den Regeln und im Ladetipp des Minispiels (`modi.json`, `ladetipps.json`).
+6. **Passt es?**
+   `godot --headless --path . res://tools/sprachen_spiele_test.tscn -- --nur <id> --bot --zeiten 0.2,30,90 --ungesehen`
+   spielt das Minispiel deutsch und englisch und meldet, was nur auf Englisch abgeschnitten ist, aus dem Bild ragt oder übereinander liegt.
+   Rot heißt: kürzer übersetzen oder die Anzeige breiter machen. Dazu nennt er die Texte, die nie zu sehen waren, und wie viel breiter sie sind.
+   Mit `--zu-lang "deutscher Text"` muss er rot werden (Gegenprobe). Nicht geprüft werden Schilder in der Welt (`Label3D`) und Texte ohne `HudKit.Draw`.
+7. **Ansehen:** `godot --path . --fixed-fps 30 res://tools/modus_schau.tscn -- --lang en --modus <id> --zeiten 3,20 --bilder ORDNER`,
+   besonders für Texte aus Schritt 6, die nie zu sehen waren (besondere Lagen: `tools/schau/<id>.gd`).
+
+Gleiches Wort, andere Bedeutung: „Stufe“ ist im Battle Pass „tier“, bei einem Champion oder Schwierigkeitsgrad „level“, bei Lampenfieber „stage“.
+„Verstecken“ ist ein Modus (Hide and Seek) und eine Phase: die Phase braucht einen Kontext, `Loc.t("Verstecken", "Phase")`.
 
 ## Neue Texte im Spiel
 
@@ -70,6 +115,7 @@ Geschrieben wird weiter Deutsch, direkt im Code. Der deutsche Text ist der Schl�
 | in statischen Funktionen und bei `draw_string` | `Loc.t("…")` statt `tr("…")` |
 | Mehrzahl | `Loc.n("%d Punkt", "%d Punkte", n) % n`; beide Formen mit denselben Platzhaltern |
 | gleiches Wort, andere Bedeutung | Kontext dazu: `Loc.t("Bank", "Möbel")`. Auch nötig, wenn es denselben Text einzeln und als Mehrzahl gibt |
+| Dezimalzahl | `Loc.decimal("%.1f" % x)`: „1,5“ oder „1.5“ |
 | Tabelle (`const NAMEN := […]`) | Kommentar `# loc` in die Anweisung, damit das Werkzeug sie findet; übersetzt wird beim Anzeigen. Mit Kontext: `# loc: Fach` |
 | Tasten in Hinweisen | erst übersetzen, dann füllen: `Keybinds.fill(tr("{jump}: springen"))`. Die Tastennamen übersetzt `Keybinds` selbst |
 | **Spielernamen, Chat, alles Getippte** | **nie übersetzen: `Loc.raw(label)`** (in Szenen `auto_translate_mode = 2`), sonst wird aus dem Spieler „Fertig“ ein „Done“. Ein Name mitten in einem Satz ist ein Argument (`tr("%s ist raus") % name`) und bleibt von selbst, wie er ist |
@@ -84,7 +130,7 @@ Geschrieben wird weiter Deutsch, direkt im Code. Der deutsche Text ist der Schl�
   Rekord-Einheiten haben den Kontext „Einheit“ (Schaden: damage, klein), eine Überschrift „Schaden“ also nicht.
 - **Kennungen statt Namen:** Gespeichert und verschickt werden Kennungen (`flieger`, `partyhut`) und Rekorde unter dem deutschen Namen,
   nie das Ergebnis von `tr()`.
-- `# noloc` nimmt eine Anweisung vom Sammeln aus (z. B. eine interne Kennung, die wie Text aussieht).
+- `# noloc` nimmt eine Anweisung vom Sammeln aus (z. B. eine interne Kennung, die wie Text aussieht), hinter `func …:` die ganze Funktion.
 - Übersetzungen muss man beim Einbauen neuer Texte **nicht** mitliefern: Fehlendes ist kein roter Test, nur eine Meldung.
 
 ## Servernachrichten
@@ -167,6 +213,7 @@ locale/en/…
 | `name` | Name der Sprache in der Sprache selbst |
 | `finished` | erst mit `true` für Spieler sichtbar |
 | `content` | Minispiele, für die es in dieser Sprache Inhalte gibt ([unten](#minispiele-mit-sprachinhalt)); darf fehlen |
+| `decimal` | Dezimalzeichen, `"."` (Standard) oder `","` |
 | `plural_rules` | Mehrzahlregel wie bei gettext; fehlt sie, gilt die gezeigte (Englisch, Spanisch, Italienisch, Niederländisch …) |
 
 Andere Mehrzahlregeln:
@@ -234,5 +281,6 @@ Serversprache in der Lobby erscheint erst, wenn es mehr als eine fertige Sprache
 `tools/sprachen_werkzeug_test.py` prüft die Werkzeuge, `tools/sprachen_test.tscn` das Spiel: Es legt Test-Sprachen nur als
 Dateien unter `user://` an (auch kaputte) und wählt sie aus. `tools/sprachen_layout_test.tscn` prüft
 in jeder übersetzten Sprache, dass in Modusauswahl, Abstimmung, Ladescreen, Spind, Shop und Battle Pass kein Name und keine
-Beschreibung abgeschnitten ist (mit `-- --bilder ORDNER` samt Bildern). `tools/sprachen_lauf.sh` schickt zwei Clients
+Beschreibung abgeschnitten ist (mit `-- --bilder ORDNER` samt Bildern), auch auf Deutsch.
+`tools/sprachen_spiele_test.tscn` prüft dasselbe in den Minispielen, für die es schon eine Datei gibt ([oben](#anzeigen-eines-minispiels-übersetzen)). `tools/sprachen_lauf.sh` schickt zwei Clients
 über das echte Netz dieselben Nachrichten, einer zeigt sie deutsch, einer englisch. Alles läuft im Standardlauf.

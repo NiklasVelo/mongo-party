@@ -65,7 +65,7 @@ static func load_folder(folder: String) -> Array[Track]:
 		var json := JSON.new()
 		var track := Track.new()
 		track.id = id
-		var error := "kein gültiges JSON"
+		var error := "kein gültiges JSON" # noloc
 		if json.parse(FileAccess.get_file_as_string(path)) == OK:
 			error = read(track, json.data)
 		if error != "":
@@ -121,7 +121,7 @@ static func _load_audio(id: String, file: String) -> AudioStream:
 
 
 ## Füllt track aus dem Inhalt einer noten.json. Liefert "" oder den Fehler.
-static func read(track: Track, data: Variant) -> String:
+static func read(track: Track, data: Variant) -> String: # noloc
 	if not data is Dictionary:
 		return "muss mit { anfangen"
 	track.title = _text(data, "titel")

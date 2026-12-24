@@ -35,7 +35,7 @@ const TRACK_DEPTH := 10.4
 const MIN_LANES := 8
 const FRONT_Z := 4.6
 const CAMERA_FOV := 45.0
-const KEY_ROWS: Array[String] = ["QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "YXCVBNM,.-ß"]
+const KEY_ROWS: Array[String] = ["QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "YXCVBNM,.-ß"] # noloc
 ## Oberkante des Rasens (siehe _build_track)
 const GRASS_Y := -0.1
 ## Riesentastatur: Mitte, Neigung (Grad) und Maßstab. Steiler oder größer verschwindet sie weiter
@@ -221,7 +221,7 @@ func _play_bot(delta: float) -> void:
 	if _typist.wrong != "" and (_typist.wrong.length() >= 2 or randf() < 0.6):
 		_press(Typist.BACKSPACE)
 	elif randf() < BotLevel.miss_percent(4.0) / 100.0:
-		_press("xqy"[randi() % 3])
+		_press("xqy"[randi() % 3]) # noloc
 	else:
 		_press(_text[mini(_typist.correct + _typist.wrong.length(), _text.length() - 1)])
 
@@ -399,7 +399,7 @@ func _on_reset(epoch: int, correct: int) -> void:
 	_typist.correct = correct
 	_typist.wrong = ""
 	_lock_left = Referee.LOCK_TIME
-	_note = "So schnell tippt kein Mensch! Kurze Zwangspause."
+	_note = tr("So schnell tippt kein Mensch! Kurze Zwangspause.")
 	_refresh_text()
 
 
@@ -426,10 +426,10 @@ func _on_game_over(winners: Array) -> void:
 	elif players.size() == 1:
 		_status_label.text = "Geschafft!" if _finished_at.has(players[0]) else "Zeit vorbei!"
 	else:
-		_status_label.text = "%s gewinnt!" % names[0] if names.size() == 1 else "Gleichstand: %s" % ", ".join(names)
+		_status_label.text = tr("%s gewinnt!") % names[0] if names.size() == 1 else tr("Gleichstand: %s") % ", ".join(names)
 	if winners.size() == 1 and _finished_at.has(winners[0]):
 		var seconds: float = maxf(0.1, _finished_at[winners[0]])
-		_status_label.text += "  %s, %d Anschläge pro Minute" % [_seconds(seconds), roundi(_text.length() / seconds * 60.0)]
+		_status_label.text += tr("  %s, %d Anschläge pro Minute") % [_seconds(seconds), roundi(_text.length() / seconds * 60.0)]
 	_refresh_text()
 
 
@@ -458,12 +458,12 @@ func _update_view(delta: float) -> void:
 
 
 func _update_status() -> void:
-	var text := "Wer ist am schnellsten?  –  noch %d s" % ceili(_time_left)
+	var text := tr("Wer ist am schnellsten?  –  noch %d s") % ceili(_time_left)
 	if _ending:
-		text = "Noch %d Sekunden!" % ceili(_time_left)
+		text = tr("Noch %d Sekunden!") % ceili(_time_left)
 		var first := _get_first()
 		if first != -1:
-			text = "%s fertig!  %s" % ["Du bist" if first == local_id() else get_player_name(first) + " ist", text]
+			text = tr("Du bist fertig!  %s") % text if first == local_id() else tr("%s ist fertig!  %s") % [get_player_name(first), text]
 	_status_label.text = text
 	_status_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if _ending else Color(1, 0.85, 0.4))
 
@@ -540,7 +540,7 @@ func _rank_value(id: int) -> float:
 
 
 static func _seconds(seconds: float) -> String:
-	return ("%.1f s" % seconds).replace(".", ",")
+	return Loc.decimal("%.1f s" % seconds)
 
 
 func _push_keycap(character: String) -> void:
@@ -705,6 +705,7 @@ func _build_hud() -> void:
 	box.add_child(line)
 	_typed_label = _make_rich_label(28, 40.0)
 	_typed_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	Loc.raw(_typed_label)
 	line.add_child(_typed_label)
 	_note_label = _make_label(22, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_RIGHT)
 	line.add_child(_note_label)
@@ -742,6 +743,7 @@ func _make_row(id: int) -> Control:
 	row.add_child(line)
 	var name_label := _make_label(font_size, Color(1, 0.9, 0.5) if id == local_id() else Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	name_label.text = get_player_name(id)
+	Loc.raw(name_label)
 	name_label.clip_text = true
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(name_label)

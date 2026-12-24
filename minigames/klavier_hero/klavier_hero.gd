@@ -33,7 +33,7 @@ const COLORS: Array[Color] = [Color(0.95, 0.25, 0.35), Color(0.95, 0.9, 0.3),
 ## Farbe der Serie bei einfachen, doppelten, dreifachen und vierfachen Punkten
 const STREAK_COLORS: Array[Color] = [Color(0.8, 0.83, 0.9), Color(0.45, 0.9, 1.0), Color(1.0, 0.65, 0.25),
 	Color(1.0, 0.9, 0.3)]
-const QUALITY_NAMES: Array[String] = ["Perfekt!", "Gut"]
+const QUALITY_NAMES: Array[String] = ["Perfekt!", "Gut"] # loc
 const QUALITY_COLORS: Array[Color] = [Color(1.0, 0.85, 0.3), Color(0.5, 1.0, 0.6)]
 
 ## Vorlauf, bis der Track beginnt (Sekunden).
@@ -291,7 +291,7 @@ func _press(lane: int) -> void:
 	if note < 0:
 		_flash(lane, 0.35, Color(0.6, 0.6, 0.65))
 		_stage.stumble(local_id())
-		_verdict.say("Daneben", HudKit.RED)
+		_verdict.say(tr("Daneben"), HudKit.RED)
 		_wrong_sound.pitch_scale = randf_range(0.94, 1.06)
 		_wrong_sound.play()
 		return
@@ -303,7 +303,7 @@ func _press(lane: int) -> void:
 	_stage.rock(local_id())
 	var hint := ""
 	if _judge.last_quality > 0:
-		hint = "etwas zu spät" if _judge.last_delta > 0 else "etwas zu früh"
+		hint = tr("etwas zu spät") if _judge.last_delta > 0 else tr("etwas zu früh")
 	_verdict.say(QUALITY_NAMES[_judge.last_quality], QUALITY_COLORS[_judge.last_quality], hint)
 
 
@@ -319,9 +319,9 @@ func _release(lane: int) -> void:
 	if _judge.release(_song_ms, lane) >= 0:
 		_flash(lane, 1.0, COLORS[lane])
 		_stage.hit(Vector3(_lane_x(lane), 0.06, 0), COLORS[lane], true)
-		_verdict.say("Gehalten!", QUALITY_COLORS[0])
+		_verdict.say(tr("Gehalten!"), QUALITY_COLORS[0])
 	else:
-		_verdict.say("Zu früh losgelassen" if early else "Zu lange gehalten", Color(0.75, 0.8, 0.9))
+		_verdict.say(tr("Zu früh losgelassen") if early else tr("Zu lange gehalten"), Color(0.75, 0.8, 0.9))
 
 
 func _on_missed(notes: PackedInt32Array) -> void:
@@ -333,7 +333,7 @@ func _on_missed(notes: PackedInt32Array) -> void:
 			(_notes[note].get_child(0) as MeshInstance3D).material_override = _missed_mat
 	_set_melody(false)
 	_stage.stumble(local_id())
-	_verdict.say("Verpasst", HudKit.RED)
+	_verdict.say(tr("Verpasst"), HudKit.RED)
 
 
 ## Wer nicht trifft, hört seine Melodie nicht: Nur die Begleitung läuft weiter.
@@ -553,11 +553,11 @@ func _on_game_over(winners: Array) -> void:
 	_mute_label.hide()
 	var text := ""
 	if _judge:
-		text = "%d von %d Noten, längste Serie %d" % [_judge.hits, _track.times.size(), _judge.best_streak]
+		text = tr("%d von %d Noten, längste Serie %d") % [_judge.hits, _track.times.size(), _judge.best_streak]
 		var average := _average_delta()
 		if absi(average) >= 25:
-			text += "\nDu bist im Schnitt %d ms zu %s: Ton-Versatz mit Bild %s ändern" % [absi(average),
-					"spät" if average > 0 else "früh", "auf" if average > 0 else "ab"]
+			text += "\n" + (tr("Du bist im Schnitt %d ms zu spät: Ton-Versatz mit Bild auf ändern") if average > 0
+					else tr("Du bist im Schnitt %d ms zu früh: Ton-Versatz mit Bild ab ändern")) % absi(average)
 	_center_label.text = text
 	_center_label.offset_top = 60.0 # unter dem Kinobalken
 
@@ -673,7 +673,7 @@ func _team_rows() -> Array:
 	by_rank.sort_custom(func(a: int, b: int) -> bool: return averages[a] > averages[b])
 	return by_rank.map(func(i: int) -> Dictionary:
 		return { "team": i, "name": Teams.team_name(i), "color": Teams.team_color(i),
-				"value": "Ø %d" % roundi(averages[i]) if averages[i] >= 0.0 else "weg" })
+				"value": "Ø %d" % roundi(averages[i]) if averages[i] >= 0.0 else tr("weg") })
 
 
 func _draw_nothing(_node: CanvasItem, _at: Vector2, _radius: float, _color: Color) -> void:
@@ -860,7 +860,7 @@ func _build_hud() -> void:
 		_sheet.composer = _track.composer
 		_sheet.level = _track.level
 	else:
-		_sheet.title = "Kein Track gefunden"
+		_sheet.title = tr("Kein Track gefunden")
 	_board = _panels.add(HudKit.Board.new(), HudKit.TOP_RIGHT)
 	_board.title = "Punkte"
 	_board.width = 290.0
@@ -885,7 +885,7 @@ func _build_hud() -> void:
 
 func _update_delay_note() -> void:
 	if _points:
-		_points.set_note("Ton-Versatz: %d ms  (Bild auf/ab)" % Settings.audio_delay_ms)
+		_points.set_note(tr("Ton-Versatz: %d ms  (Bild auf/ab)") % Settings.audio_delay_ms)
 
 
 ## Zeile in der Titelschrift, oben in der Mitte.

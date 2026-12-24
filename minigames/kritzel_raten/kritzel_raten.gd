@@ -153,7 +153,7 @@ func force_finish() -> void:
 func _load_words() -> void:
 	var file := FileAccess.open(WORDS_PATH, FileAccess.READ)
 	if file == null:
-		_words = ["Haus", "Baum", "Sonne"]
+		_words = ["Haus", "Baum", "Sonne"] # noloc
 		return
 	for line in file.get_as_text().split("\n"):
 		var word := line.strip_edges()
@@ -528,10 +528,10 @@ func _on_turn(turn: int, total: int, drawer: int, mask: String) -> void:
 		if drawer != local_id() and _input.editable and not _is_bot:
 			_input.grab_focus()
 			_input.edit() # Fokus allein reicht zum Tippen nicht
-		_status_text = "Durchgang %d / %d  ·  %s zeichnet" % [turn, total, get_player_name(drawer)]
+		_status_text = tr("Durchgang %d / %d  ·  %s zeichnet") % [turn, total, get_player_name(drawer)]
 		_status_label.text = _status_text
-		_add_chat("[color=#ffd966]%s zeichnet jetzt.[/color]" % get_player_name(drawer))
-		_show_center("%s zeichnet!" % get_player_name(drawer) if drawer != local_id() else "Du zeichnest!", 2.0)
+		_add_chat(tr("[color=#ffd966]%s zeichnet jetzt.[/color]") % get_player_name(drawer))
+		_show_center(tr("%s zeichnet!") % get_player_name(drawer) if drawer != local_id() else "Du zeichnest!", 2.0)
 		_update_word()
 		_update_scores() # Stift beim Zeichner
 
@@ -552,7 +552,7 @@ func _on_chat(id: int, text: String) -> void:
 
 ## Nur beim Rater: Sein Tipp enthält das Wort („Eiszapfen“ bei „Eis“).
 func _on_close_guess(text: String) -> void:
-	_add_chat("[color=#ffb347]„%s“: Knapp, das Wort steckt darin![/color]" % _plain(text))
+	_add_chat(tr("[color=#ffb347]„%s“: Knapp, das Wort steckt darin![/color]") % _plain(text))
 	Sfx.play("pieps", -12.0, 0.0, self)
 
 
@@ -582,11 +582,11 @@ func _on_turn_end(word: String, winner: int, points: Dictionary) -> void:
 		_tools.visible = false
 		_input.editable = false
 		_input.release_focus()
-		var text := ("%s hat es erraten!" % get_player_name(winner)) if winner >= 0 else "Niemand hat es erraten."
+		var text := (tr("%s hat es erraten!") % get_player_name(winner)) if winner >= 0 else tr("Niemand hat es erraten.")
 		if winner >= 0 and is_team_mode():
-			text = "%s (%s) hat es erraten!" % [get_player_name(winner), Teams.team_name(get_team_of(winner))]
-		_add_chat("[color=#7dff8a]%s Das Wort war: %s[/color]" % [text, word])
-		_show_center("%s\nDas Wort war: %s" % [text, word], BETWEEN)
+			text = tr("%s (%s) hat es erraten!") % [get_player_name(winner), tr(Teams.team_name(get_team_of(winner)))]
+		_add_chat(tr("[color=#7dff8a]%s Das Wort war: %s[/color]") % [text, word])
+		_show_center(tr("%s\nDas Wort war: %s") % [text, word], BETWEEN)
 		_update_word()
 		_update_scores()
 
@@ -608,11 +608,11 @@ func _on_done() -> void:
 	if _status_label and not winners.is_empty():
 		var names: Array = []
 		for id: int in winners:
-			var winner_name := Teams.team_name(get_team_of(id)) if is_team_mode() else get_player_name(id)
+			var winner_name := tr(Teams.team_name(get_team_of(id))) if is_team_mode() else get_player_name(id)
 			if not names.has(winner_name):
 				names.append(winner_name)
 		_update_scores()
-		_show_center("%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"], WINNER_TIME)
+		_show_center(Loc.render(winner_message(names)), WINNER_TIME)
 
 
 func _on_player_left(id: int) -> void:
@@ -870,7 +870,7 @@ func _update_word() -> void:
 	if _word_tiles == null:
 		return
 	if _secret != "" and (_drawer == local_id() or _phase == Phase.REVEAL):
-		_word_tiles.show_word(_secret, true, "" if _phase == Phase.REVEAL else "Zeichne:")
+		_word_tiles.show_word(_secret, true, "" if _phase == Phase.REVEAL else tr("Zeichne:"))
 	else:
 		_word_tiles.show_word(_mask)
 

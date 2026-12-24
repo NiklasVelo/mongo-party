@@ -1,0 +1,17 @@
+{
+	"Durchgang %d / %d  ·  %s zeichnet": "Round %d / %d  ·  %s is drawing",
+	"[color=#ffd966]%s zeichnet jetzt.[/color]": "[color=#ffd966]%s is drawing now.[/color]",
+	"%s zeichnet!": "%s draws!",
+	"[color=#ffb347]„%s“: Knapp, das Wort steckt darin![/color]": "[color=#ffb347]“%s”: Close, the word is in there![/color]",
+	"%s hat es erraten!": "%s got it!",
+	"Niemand hat es erraten.": "Nobody guessed it.",
+	"%s (%s) hat es erraten!": "%s (%s) got it!",
+	"[color=#7dff8a]%s Das Wort war: %s[/color]": "[color=#7dff8a]%s The word was: %s[/color]",
+	"%s\nDas Wort war: %s": "%s\nThe word was: %s",
+	"Zeichne:": "Draw:",
+	"Du zeichnest gerade.": "You're drawing.",
+	"Raten: Wort eintippen + Enter": "Guess: type a word + Enter",
+	"Du zeichnest!": "You draw!",
+	"Radierer": "Eraser",
+	"Alles löschen": "Clear all"
+}

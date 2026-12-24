@@ -6,6 +6,7 @@ extends RefCounted
 ##   Loc.t("Bereit")                        übersetzen, auch in statischen Funktionen
 ##   Loc.t("Bank", "Möbel")                 mit Kontext (gleiches Wort, andere Bedeutung)
 ##   Loc.n("%d Punkt", "%d Punkte", 3) % 3  Mehrzahl
+##   Loc.decimal("%.1f" % 1.5)              „1,5“ oder „1.5“
 ##   Loc.raw(label)                         Spielernamen, Chat, Getipptes: nie übersetzen
 ##   Loc.msg("%s ist raus", [name])         Server: Schlüssel und Argumente statt eines fertigen Satzes ...
 ##   Loc.render(message)                    ... jeder Client macht daraus den Satz in seiner Sprache
@@ -25,6 +26,11 @@ static func n(singular: String, plural: String, count: int, context := "") -> St
 ## Spielern kommt: Hieße einer „Fertig“, stünde sonst bei englischer Anzeige „Done“ da.
 static func raw(node: Node) -> void:
 	node.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+
+
+## Zahl mit Punkt („1.5“, aus "%.1f" % x) mit dem Dezimalzeichen der eigenen Sprache.
+static func decimal(number: String) -> String:
+	return number.replace(".", Languages.decimal_sign())
 
 
 # --- Nachrichten vom Server -----------------------------------------------------

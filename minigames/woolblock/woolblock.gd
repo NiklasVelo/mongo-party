@@ -303,7 +303,7 @@ func _on_round(round_number: int, seed_value: int, color: int, seconds: float) -
 func _on_eliminated(ids: Array[int]) -> void:
 	for id in ids:
 		_alive.erase(id)
-		_add_feed("%s ist raus!" % get_player_name(id))
+		_add_feed(tr("%s ist raus!") % get_player_name(id))
 		Sfx.play("runter", -18.0 if id == local_id() else -25.0, 0.05, self)
 		var avatar := _avatars.get_avatar(id)
 		if avatar and avatar.is_local:
@@ -324,11 +324,11 @@ func _on_game_over(winners: Array[int]) -> void:
 	if names.is_empty():
 		_center_label.text = "Alle sind runtergefallen!"
 	elif names.size() == 1:
-		_center_label.text = "%s gewinnt!" % names[0]
+		_center_label.text = tr("%s gewinnt!") % names[0]
 	elif _alive.is_empty():
-		_center_label.text = "Alle sind runtergefallen!\nEs gewinnen alle aus der letzten Runde:\n%s" % ", ".join(names)
+		_center_label.text = tr("Alle sind runtergefallen!\nEs gewinnen alle aus der letzten Runde:\n%s") % ", ".join(names)
 	else:
-		_center_label.text = "%s gewinnen gemeinsam" % ", ".join(names)
+		_center_label.text = tr("%s gewinnen gemeinsam") % ", ".join(names)
 
 
 # --- Blöcke ------------------------------------------------------------------------
@@ -480,10 +480,11 @@ func _update_hud() -> void:
 		_color_label.text = entry["name"]
 		_color_label.add_theme_color_override("font_color", Rules.COLORS[_shown_color]["color"])
 	_countdown_label.text = str(ceili(_countdown)) if _phase == Phase.COUNTDOWN else ""
-	_status_label.text = "Runde %d   ·   %d von %d übrig" % [maxi(_round, 1), _alive.size(), players.size()]
+	_status_label.text = tr("Runde %d   ·   %d von %d übrig") % [maxi(_round, 1), _alive.size(), players.size()]
 	if Rules.tiles_for(_round) > 0 and _target >= 0 and _phase != Phase.OVER:
 		var tiles := Rules.cells_per_color(_layout)[_target]
-		_status_label.text += "   ·   %s" % ("letzter Block!" if tiles == 1 else "nur noch %d Blöcke" % tiles)
+		# Eigene Zeile, sonst reicht sie bis an die Farbe
+		_status_label.text += "\n%s" % (tr("letzter Block!") if tiles == 1 else tr("nur noch %d Blöcke") % tiles)
 	var own := _avatars.local_avatar
 	var spectating := own == null or not _alive.has(own.player_id)
 	# Unter „Du schaust zu“, und mit Mutation reicht die Rundenanzeige links bis an die Tafel
@@ -493,8 +494,8 @@ func _update_hud() -> void:
 		_hint_label.text = ""
 	elif spectating and not _alive.is_empty():
 		var watched := get_player_name(_alive[posmod(_spectate_index, _alive.size())])
-		var prefix := "Du bist raus!" if own else "Du schaust zu."
-		_hint_label.text = "%s Du siehst %s zu  –  %s" % [prefix, watched, Keybinds.fill("{spectate_prev} / {spectate_next}: wechseln")]
+		var prefix := tr("Du bist raus!") if own else tr("Du schaust zu.")
+		_hint_label.text = tr("%s Du siehst %s zu  –  %s") % [prefix, watched, Keybinds.fill(tr("{spectate_prev} / {spectate_next}: wechseln"))]
 	elif not _running or _phase == Phase.WAITING:
 		_hint_label.text = "Stell dich auf die angesagte Farbe, bevor der Countdown abläuft!"
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:

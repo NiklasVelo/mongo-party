@@ -6,6 +6,7 @@ extends Node
 ## „sprachen_test“ im Log gehören dazu.
 ## Endet mit 0 (alles gut) oder 1.
 
+const QuestionBank := preload("res://minigames/wissensabfrage/question_bank.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
 const LobbyScene := preload("res://lobby/lobby_screen.tscn")
@@ -125,6 +126,9 @@ func _test_shipped() -> void:
 	Languages.apply("en")
 	_equal(Loc.t("Einstellungen"), "Settings", "Englisch")
 	_equal(Loc.t("Gibt es nicht"), "Gibt es nicht", "ohne Übersetzung bleibt es deutsch")
+	_equal([Loc.decimal("%.1f" % 1.5), QuestionBank.format_number(1234567.0), QuestionBank.format_number(2.5)], ["1.5", "1,234,567", "2.5"], "Zahlen englisch")
+	Languages.apply("de")
+	_equal([Loc.decimal("%.1f" % 1.5), QuestionBank.format_number(1234567.0), QuestionBank.format_number(2.5)], ["1,5", "1.234.567", "2,5"], "Zahlen deutsch")
 	Languages.apply("gibtsnicht")
 	_equal([Languages.active(), Loc.t("Einstellungen")], ["de", "Einstellungen"], "unbekannte Sprache")
 

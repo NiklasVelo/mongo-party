@@ -1,0 +1,31 @@
+{
+	"Autsch.": "Ouch.",
+	"Na ja …": "Meh …",
+	"Ganz charmant!": "Quite charming!",
+	"Herzklopfen!": "Heart racing!",
+	"Herzen": "Hearts",
+	"Eingeloggt. Mal sehen, was sie dazu sagt …": "Locked in. Let's see what they say …",
+	"%s hat das beste Date!": "%s had the best date!",
+	"%s hatten die besten Dates!": "%s had the best dates!",
+	"Dein Date": "Your date",
+	"Date von %s": "%s's date",
+	"%s mit %s": "%s with %s",
+	"%s · Frage %d von %d": "%s · Question %d of %d",
+	"Klick die Antwort an, die ihr am besten gefällt.": "Click the answer they'll like best.",
+	"%d Herz – bestes Date!": {
+		"plural": "%d Herzen – bestes Date!",
+		"forms": [
+			"%d heart – best date!",
+			"%d hearts – best date!"
+		]
+	},
+	"%d Herz": {
+		"plural": "%d Herzen",
+		"forms": [
+			"%d heart",
+			"%d hearts"
+		]
+	},
+	"… Hallo? Bist du eingeschlafen?": "… Hello? Did you fall asleep?",
+	"Alle Dates sind vorbei.": "All dates are over."
+}

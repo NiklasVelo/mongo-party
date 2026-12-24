@@ -17,6 +17,13 @@ class Sheet extends HudKit.Widget:
 		super()
 		size = Vector2(540, 84)
 
+	func _level_text() -> String:
+		match level:
+			"leicht": return Loc.t("leicht", "Schwierigkeit")
+			"mittel": return Loc.t("mittel", "Schwierigkeit")
+			"schwer": return Loc.t("schwer", "Schwierigkeit")
+		return level
+
 	func set_progress(share: float) -> void:
 		if absf(share - _share) > 0.0008:
 			_share = share
@@ -24,8 +31,8 @@ class Sheet extends HudKit.Widget:
 
 	func _draw() -> void:
 		draw_style_box(HudKit.Draw.panel(), Rect2(Vector2.ZERO, size))
-		HudKit.Draw.title(self, Vector2(16, 31), title, 23, PartyTheme.GOLD, size.x - 32, HORIZONTAL_ALIGNMENT_CENTER)
-		var line := composer + ("  ·  " if composer != "" and level != "" else "") + level
+		HudKit.Draw.title(self, Vector2(16, 31), Loc.t(title), 23, PartyTheme.GOLD, size.x - 32, HORIZONTAL_ALIGNMENT_CENTER)
+		var line := composer + ("  ·  " if composer != "" and level != "" else "") + _level_text()
 		HudKit.Draw.text(self, Vector2(16, 50), line, 13, PartyTheme.SOFT, size.x - 32, HORIZONTAL_ALIGNMENT_CENTER)
 		var left := 22.0
 		var wide := size.x - 44.0
@@ -74,7 +81,7 @@ class Points extends HudKit.Widget:
 
 	func _draw() -> void:
 		draw_style_box(HudKit.Draw.panel(), Rect2(Vector2.ZERO, size))
-		HudKit.Draw.title(self, Vector2(16, 23), "Punkte", 16, PartyTheme.GOLD, size.x - 32)
+		HudKit.Draw.title(self, Vector2(16, 23), Loc.t("Punkte"), 16, PartyTheme.GOLD, size.x - 32)
 		HudKit.Draw.title(self, Vector2(16, 62), str(roundi(_shown)), 40 + int(_pop * 4.0), Color.WHITE.lerp(PartyTheme.GOLD, _pop), size.x - 32)
 		HudKit.Draw.text(self, Vector2(16, 82), _note, 12, PartyTheme.SOFT, size.x - 28)
 
@@ -125,7 +132,7 @@ class Dial extends HudKit.Widget:
 			var glow := 0.12 + 0.12 * sin(_time * 8.0) if top else 0.0
 			draw_arc(middle, RADIUS - 4.0, -PI / 2.0, -PI / 2.0 + TAU * share, 56, _color.lightened(glow), 10.0, true)
 		HudKit.Draw.title(self, middle + Vector2(-RADIUS, 17), "×%d" % factor, 44 + int(_pop * 14.0), _color, RADIUS * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
-		HudKit.Draw.title(self, Vector2(0, size.y - 10), "Serie %d" % _streak, 25, HudKit.RED if _drop > 0.3 else _color, size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		HudKit.Draw.title(self, Vector2(0, size.y - 10), Loc.t("Serie %d") % _streak, 25, HudKit.RED if _drop > 0.3 else _color, size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## Urteil zum letzten Anschlag, rechts neben den Tasten auf Höhe der Trefferlinie.
@@ -165,7 +172,7 @@ class Verdict extends HudKit.Widget:
 		var alpha := minf(1.0, _left * 3.5)
 		var pop := 1.0 + 0.35 * maxf(0.0, 1.0 - _age * 9.0)
 		draw_set_transform(Vector2(4, 40), -0.05, Vector2.ONE * pop)
-		HudKit.Draw.title(self, Vector2.ZERO, _text, 34 if _text.length() < 12 else 25, Color(_color, alpha), size.x - 20)
+		HudKit.Draw.title(self, Vector2.ZERO, Loc.t(_text), 34 if _text.length() < 12 else 25, Color(_color, alpha), size.x - 20)
 		draw_set_transform(Vector2.ZERO)
 		if _note != "":
 			HudKit.Draw.text(self, Vector2(8, 66), _note, 18, Color(PartyTheme.SOFT, alpha), size.x - 16)

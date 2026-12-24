@@ -31,7 +31,7 @@ const CHAIR_POS := Vector3(0, 0, 1.05)
 ## Kamera über der Schulter der eigenen Figur, Blick auf das Date.
 const CAMERA_POS := Vector3(1.55, 1.95, 2.9)
 const CAMERA_TARGET := Vector3(-0.25, 0.95, -0.9)
-const SILENCE := "… Hallo? Bist du eingeschlafen?"
+const SILENCE := "… Hallo? Bist du eingeschlafen?" # loc
 
 enum State { WAITING, GREETING, QUESTION, REACTION, FAREWELL, DONE }
 
@@ -368,22 +368,22 @@ func _show_view() -> void:
 	var date: Dictionary = DateBook.get_date(entry["date"])
 	var own := _view_id == local_id()
 	_hud.set_speaker(date["name"], date["title"], Color.html(date["color"]))
-	var whose := "Dein Date" if own else "Date von %s" % get_player_name(_view_id)
+	var whose := tr("Dein Date") if own else tr("Date von %s") % get_player_name(_view_id)
 	match _state:
 		State.GREETING, State.WAITING:
-			_hud.set_info("%s mit %s" % [whose, date["name"]])
+			_hud.set_info(tr("%s mit %s") % [whose, date["name"]])
 			_hud.show_line(date["greeting"], "" if own else "Du schaust zu.")
 		State.QUESTION:
-			_hud.set_info("%s · Frage %d von %d" % [whose, _number + 1, DateBook.QUESTIONS_PER_DATE])
+			_hud.set_info(tr("%s · Frage %d von %d") % [whose, _number + 1, DateBook.QUESTIONS_PER_DATE])
 			var answers: Array = []
 			for k in 4:
 				answers.append(DateBook.shown_answer(entry, _number, k)[0])
-			var note := "Klick die Antwort an, die ihr am besten gefällt." if own else "Du schaust zu."
+			var note := tr("Klick die Antwort an, die ihr am besten gefällt.") if own else tr("Du schaust zu.")
 			_hud.show_question(entry["questions"][_number]["q"], answers, own and _active.has(local_id()), note)
 			if own and _own_choice >= 0:
 				_hud.mark_chosen(_own_choice)
 		State.REACTION:
-			_hud.set_info("%s · Frage %d von %d" % [whose, _number + 1, DateBook.QUESTIONS_PER_DATE])
+			_hud.set_info(tr("%s · Frage %d von %d") % [whose, _number + 1, DateBook.QUESTIONS_PER_DATE])
 			if _last_choices.has(_view_id):
 				var shown: int = _last_choices[_view_id]
 				var answer := DateBook.shown_answer(entry, _number, shown)
@@ -396,7 +396,7 @@ func _show_view() -> void:
 			var hearts: int = _hearts.get(_view_id, 0)
 			_hud.set_info("%s · %d ♥" % [whose, hearts])
 			var won := _winners.has(_view_id)
-			_hud.show_line(DateBook.farewell(date, hearts), "%d Herzen%s" % [hearts, " – bestes Date!" if won else ""],
+			_hud.show_line(DateBook.farewell(date, hearts), (Loc.n("%d Herz – bestes Date!", "%d Herzen – bestes Date!", hearts) if won else Loc.n("%d Herz", "%d Herzen", hearts)) % hearts,
 					Color(1.0, 0.85, 0.4) if won else Color(1.0, 0.75, 0.85))
 
 

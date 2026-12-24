@@ -1,0 +1,43 @@
+{
+	"Alle Runden geschafft!": "Every round cleared!",
+	"Runde %d erreicht!": "You reached round %d!",
+	"%s und %s gewinnen!": "%s and %s win!",
+	"Runde %d von %d   ·   Stufe %d von %d": "Round %d of %d   ·   Level %d of %d",
+	"Schwierigste Stufe!   ·   Runde %d von %d": "Hardest level!   ·   Round %d of %d",
+	"%s ist dran": {
+		"plural": "%s sind dran",
+		"forms": [
+			"%s is up",
+			"%s are up"
+		]
+	},
+	"[color=#%s]Zu langsam![/color]": "[color=#%s]Too slow![/color]",
+	"%d Spieler sind raus!": "%d players are out!",
+	"%s ist raus!": {
+		"plural": "%s sind raus!",
+		"forms": [
+			"%s is out!",
+			"%s are out!"
+		]
+	},
+	"Das Wort war:  %s": "The word was:  %s",
+	"Richtig wäre:  %s": "Correct spelling:  %s",
+	"%s ist weg": "%s is gone",
+	"[color=#%s]Hör zu …[/color]": "[color=#%s]Listen …[/color]",
+	"Richtig wäre:  %s   (Groß/klein zählt!)": "Correct spelling:  %s   (capitals count!)",
+	"Noch dabei: %d von %d": "Still in: %d of %d",
+	"Du bist dran!": "You're up!",
+	"Hör gut zu – Nomen schreibt man groß!": "Listen carefully – German nouns are capitalized!",
+	"Merk dir die Zeichen – jedes einzelne!": "Remember the symbols – every single one!",
+	"Merk dir das Wort – auch Groß und klein!": "Remember the word – capitals too!",
+	"Alle tippen!": "Everyone types!",
+	"Die anderen tippen": "The others are typing",
+	"Niemand ist raus!": "Nobody's out!",
+	"Beide richtig!": "Both correct!",
+	"Richtig, aber du warst am langsamsten!": "Correct, but you were the slowest!",
+	"Richtig! Die Letzten waren gleichzeitig fertig.": "Correct! The last ones finished at the same time.",
+	"Tipp das Wort, dann Enter": "Type the word, then Enter",
+	"Schau zu, was passiert …": "Watch what happens …",
+	"Schnell tippen, dann Enter – der Langsamste fliegt!": "Type fast, then Enter – the slowest is out!",
+	"Nochmal hören  (Leertaste)": "Hear it again  (Space)"
+}

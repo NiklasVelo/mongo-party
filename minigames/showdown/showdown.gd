@@ -475,9 +475,9 @@ func _on_duel(data: Dictionary) -> void:
 	else:
 		_tribune_camera()
 	_viewmodel.visible = me >= 0
-	_center_label.text = "%s  gegen  %s" % [get_player_name(a), get_player_name(b)]
+	_center_label.text = tr("%s  gegen  %s") % [get_player_name(a), get_player_name(b)]
 	_center_label.modulate = Color.WHITE
-	_sub_label.text = Loc.render(data["note"]) if not data["note"].is_empty() else "Runde %d" % data["round"]
+	_sub_label.text = Loc.render(data["note"]) if not data["note"].is_empty() else tr("Runde %d") % data["round"]
 	if not data["bye"].is_empty():
 		_sub_label.text += "\n" + Loc.render(data["bye"])
 	_sheet.set_sheet(data["bracket"], get_player_name(a), get_player_name(b))
@@ -550,7 +550,7 @@ func _on_result(winner: int, loser: int, text: Variant) -> void:
 		_scenery.celebrate(w.global_position)
 	if l:
 		_scenery.hit(l.global_position)
-	_center_label.text = "%s gewinnt!" % get_player_name(winner)
+	_center_label.text = tr("%s gewinnt!") % get_player_name(winner)
 	_center_label.modulate = Color(1, 0.85, 0.3)
 	_sub_label.text = Loc.render(text)
 
@@ -656,9 +656,9 @@ func _update_hint(me: int) -> void:
 		return
 	match _state:
 		State.INTRO, State.READY:
-			_hint_label.text = Keybinds.fill("Warte auf „ZIEH!“ · dann {jump}/{aim} ziehen · {primary} schießen")
+			_hint_label.text = Keybinds.fill(tr("Warte auf „ZIEH!“ · dann {jump}/{aim} ziehen · {primary} schießen"))
 		State.FIGHT:
-			_hint_label.text = Keybinds.fill("{primary}: schießen!" if _drawn_local else "{jump} oder {aim}: ziehen!")
+			_hint_label.text = Keybinds.fill(tr("{primary}: schießen!") if _drawn_local else tr("{jump} oder {aim}: ziehen!"))
 		_:
 			_hint_label.text = ""
 

@@ -318,7 +318,7 @@ func _on_stage(data: Dictionary) -> void:
 	_time_bar.value = 1.0
 	_time_bar.visible = false
 	_center_label.text = ""
-	_stage_label.text = "Stufe %d   ·   %d Lampen" % [_stage, _sequence.size()]
+	_stage_label.text = tr("Stufe %d   ·   %d Lampen") % [_stage, _sequence.size()]
 	_hint_label.text = "Gut aufpassen …"
 	_theater.set_mood(Theater.WARM)
 	if _character and _alive.has(local_id()):
@@ -347,7 +347,7 @@ func _begin_input() -> void:
 	elif not _alive.has(local_id()):
 		_hint_label.text = "Du bist raus – schau, wie weit die anderen kommen."
 	else:
-		_hint_label.text = "Jetzt du!   0 / %d" % _sequence.size()
+		_hint_label.text = tr("Jetzt du!   0 / %d") % _sequence.size()
 		Sfx.play("lampe_los", -13.7, 0.0, self)
 		if CmdLine.has_flag("bot"):
 			_bot_timer = 0.6
@@ -434,7 +434,7 @@ func _click(cell: int) -> void:
 			if _character:
 				_character.anim = "cheer"
 		else:
-			_hint_label.text = "Jetzt du!   %d / %d" % [_my_clicks, _sequence.size()]
+			_hint_label.text = tr("Jetzt du!   %d / %d") % [_my_clicks, _sequence.size()]
 	else:
 		# Fehler: falsche Lampe rot, richtige grün zeigen
 		_my_clicks = _sequence.size()
@@ -669,7 +669,8 @@ func _refresh_list() -> void:
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		name_label.clip_text = true
-		name_label.text = get_player_name(id) + ("  (du)" if id == local_id() else "")
+		name_label.text = get_player_name(id) + (tr("  (du)") if id == local_id() else "")
+		Loc.raw(name_label)
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_label)
 		var state_label := _make_label(20, Color.WHITE)
@@ -680,7 +681,7 @@ func _refresh_list() -> void:
 			state_label.text = "weg"
 			row.modulate.a = 0.4
 		elif not _alive.has(id):
-			state_label.text = "raus (Stufe %d)" % _out_stage.get(id, 0)
+			state_label.text = tr("raus (Stufe %d)") % _out_stage.get(id, 0)
 			row.modulate.a = 0.45
 		elif status == "done":
 			state_label.text = "✔ geschafft"

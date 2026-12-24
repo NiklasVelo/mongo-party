@@ -17,6 +17,7 @@ extends Node
 ##   --letzte          letzte Runde der Partie (Finale) statt der ersten
 ##   --ohne-bot        die eigene Figur steht still (sonst spielt sie der Bot des Minispiels)
 ##   --ohne-anzeigen   ohne HUD
+##   --lang en         Anzeigen in dieser Sprache (docs/sprachen.md)
 ##   --lagen a,b       statt nur zuzusehen, je Lage ein Durchlauf: vorher ruft das Werkzeug
 ##                     res://tools/schau/<ID>.gd auf, siehe unten
 ##
@@ -41,6 +42,7 @@ var _finished := false
 
 
 func _ready() -> void:
+	Languages.apply(CmdLine.get_value("lang", Languages.ORIGINAL))
 	get_tree().node_added.connect(VisualStyle.on_node_added)
 	PartyTheme.install()
 	get_tree().node_added.connect(PartyTheme.on_node_added)

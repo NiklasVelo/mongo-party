@@ -370,7 +370,7 @@ func _rpc_game_over(winners: Array) -> void:
 func _on_eliminated(ids: Array[int]) -> void:
 	for id in ids:
 		_alive.erase(id)
-		_add_feed("%s ist raus!" % get_player_name(id))
+		_add_feed(tr("%s ist raus!") % get_player_name(id))
 		Sfx.play("runter", -18.0 if id == local_id() else -25.0, 0.05, self)
 		var avatar := _avatars.get_avatar(id)
 		if avatar and avatar.is_local:
@@ -381,7 +381,7 @@ func _on_round_over(winners: Array[int]) -> void:
 	_running = false
 	_between = true
 	_show_winners(winners)
-	_center_label.text += "\nGleich: Durchgang %d / %d" % [_round + 1, ROUNDS]
+	_center_label.text += tr("\nGleich: Durchgang %d / %d") % [_round + 1, ROUNDS]
 
 
 ## Neuer Durchgang: Plattformen zurücksetzen, alle zurück an den Start, kurz warten.
@@ -412,7 +412,7 @@ func _on_new_round(round_number: int) -> void:
 	if _camera and _avatars.local_avatar:
 		_camera.target = _avatars.local_avatar
 		_camera.snap_to_target()
-	_center_label.text = "Durchgang %d / %d" % [_round, ROUNDS]
+	_center_label.text = tr("Durchgang %d / %d") % [_round, ROUNDS]
 	get_tree().create_timer(ROUND_PREP).timeout.connect(func() -> void:
 		if _game_over or not is_inside_tree():
 			return
@@ -429,8 +429,8 @@ func _on_game_over(winners: Array[int]) -> void:
 	_show_winners(winners)
 	if ROUNDS > 1 and not is_team_mode() and not winners.is_empty():
 		var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
-		_center_label.text = "%s gewinnt insgesamt!" % " & ".join(names) if names.size() == 1 \
-				else "%s teilen sich den Gesamtsieg!" % " & ".join(names)
+		_center_label.text = tr("%s gewinnt insgesamt!") % " & ".join(names) if names.size() == 1 \
+				else tr("%s teilen sich den Gesamtsieg!") % " & ".join(names)
 
 
 func _show_winners(winners: Array[int]) -> void:
@@ -445,13 +445,13 @@ func _show_winners(winners: Array[int]) -> void:
 	for id in winners:
 		winning_teams[get_team_of(id)] = true
 	if is_team_mode() and winning_teams.size() == 1:
-		_center_label.text = "%s gewinnt!" % Teams.team_name(winning_teams.keys()[0])
+		_center_label.text = Loc.render(winner_message(winner_labels(winners)))
 	elif names.is_empty():
 		_center_label.text = "Alle sind runtergefallen!"
 	elif _elapsed >= TIME_LIMIT and names.size() > 1:
-		_center_label.text = "Zeit um!\n%s teilen sich den Sieg" % ", ".join(names)
+		_center_label.text = tr("Zeit um!\n%s teilen sich den Sieg") % ", ".join(names)
 	else:
-		_center_label.text = "%s gewinnt!" % " & ".join(names)
+		_center_label.text = Loc.render(winner_message(names))
 
 
 # --- Plattformen -------------------------------------------------------------------
@@ -661,16 +661,16 @@ func _update_camera() -> void:
 func _update_hud() -> void:
 	var remaining := maxf(0.0, TIME_LIMIT - _elapsed)
 	if is_team_mode():
-		var parts: Array[String] = ["Durchgang %d/%d" % [_round, ROUNDS], "%d s" % ceili(remaining)]
+		var parts: Array[String] = [tr("Durchgang %d/%d") % [_round, ROUNDS], "%d s" % ceili(remaining)]
 		for i in teams.size():
 			var count := 0
 			for id in _alive:
 				if get_team_of(id) == i:
 					count += 1
-			parts.append("%s: %d" % [Teams.team_name(i), count])
+			parts.append("%s: %d" % [tr(Teams.team_name(i)), count])
 		_status_label.text = "   ·   ".join(parts)
 	else:
-		_status_label.text = "Durchgang %d/%d   ·   %d s   ·   %d von %d übrig" % [
+		_status_label.text = tr("Durchgang %d/%d   ·   %d s   ·   %d von %d übrig") % [
 				_round, ROUNDS, ceili(remaining), _alive.size(), players.size()]
 	var own := _avatars.local_avatar
 	var spectating := own == null or not _alive.has(own.player_id)
@@ -678,10 +678,10 @@ func _update_hud() -> void:
 		_hint_label.text = ""
 	elif spectating and not _alive.is_empty():
 		var watched := get_player_name(_alive[posmod(_spectate_index, _alive.size())])
-		var prefix := "Du bist raus!" if own else "Du schaust zu."
-		_hint_label.text = "%s Du siehst %s zu  –  %s" % [prefix, watched, Keybinds.fill("{spectate_prev} / {spectate_next}: wechseln")]
+		var prefix := tr("Du bist raus!") if own else tr("Du schaust zu.")
+		_hint_label.text = tr("%s Du siehst %s zu  –  %s") % [prefix, watched, Keybinds.fill(tr("{spectate_prev} / {spectate_next}: wechseln"))]
 	elif not _running:
-		_hint_label.text = Keybinds.fill("{move} laufen  ·  {jump} springen  ·  Maus: Kamera")
+		_hint_label.text = Keybinds.fill(tr("{move} laufen  ·  {jump} springen  ·  Maus: Kamera"))
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um die Kamera mit der Maus zu steuern"
 	else:

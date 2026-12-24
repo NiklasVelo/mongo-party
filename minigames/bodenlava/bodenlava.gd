@@ -414,7 +414,7 @@ func _rpc_game_over(winners: Array) -> void:
 func _on_eliminated(ids: Array[int]) -> void:
 	for id in ids:
 		_alive.erase(id)
-		_add_feed("%s ist in der Lava gelandet!" % get_player_name(id))
+		_add_feed(tr("%s ist in der Lava gelandet!") % get_player_name(id))
 		var avatar := _avatars.get_avatar(id)
 		if avatar == null:
 			continue
@@ -449,13 +449,13 @@ func _on_game_over(winners: Array[int]) -> void:
 	for id in winners:
 		winning_teams[get_team_of(id)] = true
 	if is_team_mode() and winning_teams.size() == 1:
-		_center_label.text = "%s gewinnt!" % Teams.team_name(winning_teams.keys()[0])
+		_center_label.text = Loc.render(winner_message(winner_labels(winners)))
 	elif names.is_empty():
 		_center_label.text = "Die Lava hat alle erwischt!"
 	elif _elapsed >= TIME_LIMIT and names.size() > 1:
-		_center_label.text = "Zeit um!\n%s teilen sich den Sieg" % ", ".join(names)
+		_center_label.text = tr("Zeit um!\n%s teilen sich den Sieg") % ", ".join(names)
 	else:
-		_center_label.text = "%s gewinnt!" % " & ".join(names)
+		_center_label.text = Loc.render(winner_message(names))
 
 
 # --- Kamera, Zuschauen, Bot ------------------------------------------------------------
@@ -876,11 +876,11 @@ func _update_hud() -> void:
 	if not _game_over:
 		# Erst der Vorsprung bis zur Lava, danach die Restzeit
 		var waiting := _elapsed < GRACE
-		_clock_widget.set_caption("Lava kommt" if waiting else "noch %d dabei" % _alive.size())
+		_clock_widget.set_caption(tr("Lava kommt") if waiting else tr("noch %d dabei") % _alive.size())
 		_clock_widget.set_time(GRACE - _elapsed if waiting else left)
 	_heads.show_players(self, players.filter(func(id: int) -> bool: return not _alive.has(id)))
-	_hint_label.text = Keybinds.fill("{move} laufen · {jump} springen · Maus: Kamera") if _elapsed < 12.0 else \
-			(Keybinds.fill("{spectate_prev}/{spectate_next}: anderen zuschauen") if _avatars.local_avatar and not _alive.has(local_id()) else "")
+	_hint_label.text = Keybinds.fill(tr("{move} laufen · {jump} springen · Maus: Kamera")) if _elapsed < 12.0 else \
+			(Keybinds.fill(tr("{spectate_prev}/{spectate_next}: anderen zuschauen")) if _avatars.local_avatar and not _alive.has(local_id()) else "")
 	if lava_y > 0.0 and _running and _alive.has(local_id()):
 		var own := _avatars.local_avatar
 		if own and own.global_position.y - lava_y < 1.6:

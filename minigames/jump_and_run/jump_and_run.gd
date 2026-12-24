@@ -369,7 +369,7 @@ func _on_finished(id: int, time: float) -> void:
 		if avatar.is_local:
 			avatar.controls_enabled = false
 			Sfx.play("ziel", -10.0, 0.0, self)
-			_show_message("Im Ziel! Platz %d · %s" % [_finish_times.size(), _format_time(time)], 4.0)
+			_show_message(tr("Im Ziel! Platz %d · %s") % [_finish_times.size(), _format_time(time)], 4.0)
 
 
 func _on_time_up(everyone_done: bool, winners: Array) -> void:
@@ -550,7 +550,7 @@ func _build_hud() -> void:
 	_center_label.position.y -= 120
 	root.add_child(_center_label)
 	var hint := _label(20)
-	hint.text = Keybinds.fill("{move} laufen · {jump} springen · Maus: Kamera")
+	hint.text = Keybinds.fill(tr("{move} laufen · {jump} springen · Maus: Kamera"))
 	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hint.position.y -= 50

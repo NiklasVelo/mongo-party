@@ -12,7 +12,6 @@ const BUTTON_COLOR := Color(0.27, 0.13, 0.32)
 const CHOSEN_COLOR := Color(0.85, 0.3, 0.55)
 const PANEL_COLOR := Color(0.12, 0.06, 0.18, 0.94)
 const BORDER_COLOR := Color(1.0, 0.55, 0.75)
-const POINT_TEXTS: Array[String] = ["Autsch.", "Na ja …", "Ganz charmant!", "Herzklopfen!"]
 const POINT_COLORS: Array[Color] = [
 	Color(0.65, 0.68, 0.75), Color(1.0, 0.85, 0.55), Color(1.0, 0.6, 0.75), Color(1.0, 0.35, 0.55),
 ]
@@ -216,7 +215,7 @@ func show_reaction(text: String, points: int, index: int) -> void:
 	if index >= 0: # der gewählte Knopf zeigt, wie gut die Antwort war
 		_style_button(_buttons[index], [Color(0.4, 0.42, 0.52), Color(0.72, 0.5, 0.2), Color(0.85, 0.35, 0.6), Color(0.95, 0.22, 0.42)][points])
 	var hearts := "♥".repeat(points) if points > 0 else "♡"
-	_feedback.text = "%s  +%d %s" % [POINT_TEXTS[points], points, hearts]
+	_feedback.text = "%s  +%d %s" % [[Loc.t("Autsch."), Loc.t("Na ja …"), Loc.t("Ganz charmant!"), Loc.t("Herzklopfen!")][points], points, hearts]
 	_feedback.add_theme_color_override("font_color", POINT_COLORS[points])
 
 

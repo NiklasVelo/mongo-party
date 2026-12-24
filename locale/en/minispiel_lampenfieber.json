@@ -1,0 +1,17 @@
+{
+	"Du hast Stufe %d erreicht!": "You reached stage %d!",
+	"Stufe %d   ·   %d Lampen": "Stage %d   ·   %d lights",
+	"Jetzt du!   0 / %d": "Your turn!   0 / %d",
+	"Jetzt du!   %d / %d": "Your turn!   %d / %d",
+	"raus (Stufe %d)": "out (stage %d)",
+	"Gut aufpassen …": "Watch closely …",
+	"Du bist raus – schau, wie weit die anderen kommen.": "You're out – see how far the others get.",
+	"Alle haben sich vertan – ihr teilt euch den Sieg!": "Everyone got it wrong – you share the win!",
+	"Geschafft! Nächste Stufe: eine Lampe mehr.": "Nice! Next stage: one more light.",
+	"Richtig! Warte auf die anderen …": "Correct! Waiting for the others …",
+	"Falsch!": "Wrong!",
+	"Spieler": "Players",
+	"✔ geschafft": "✔ got it",
+	"✖ vertan": "✖ wrong",
+	"dabei": "in"
+}

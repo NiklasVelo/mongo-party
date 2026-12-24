@@ -180,10 +180,10 @@ func _wagon(poly: LowPoly, at: Vector3, turn: float) -> void:
 func _houses() -> void:
 	var paints: Array[Color] = [Color(0.74, 0.3, 0.22), Color(0.88, 0.74, 0.5), Color(0.34, 0.5, 0.56), Color(0.8, 0.5, 0.26), Color(0.5, 0.58, 0.4),
 			Color(0.62, 0.42, 0.34), Color(0.86, 0.66, 0.38), Color(0.56, 0.36, 0.46)]
-	var names := ["SCHNEIDER", "BÄCKER", "SALOON", "BANK", "SHERIFF", "HOTEL", "BARBIER", "SCHMIED", "ZEITUNG", "STALL"]
+	var names := ["SCHNEIDER", "BÄCKER", "SALOON", "BANK", "SHERIFF", "HOTEL", "BARBIER", "SCHMIED", "ZEITUNG", "STALL"] # loc
 	for i in names.size():
 		_house(Vector3(-40.5 + i * 9.0, 0, -9.0), paints[i % 8], names[i], i, 0.0)
-	var south := ["APOTHEKE", "LADEN", "POST", "TELEGRAF"]
+	var south := ["APOTHEKE", "LADEN", "POST", "TELEGRAF"] # loc
 	for i in south.size():
 		_house(Vector3([-29.0, -19.5, 19.5, 29.0][i], 0, 10.0), paints[(i * 3 + 1) % 8], south[i], i + 3, PI)
 

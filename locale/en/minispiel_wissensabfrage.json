@@ -1,0 +1,29 @@
+{
+	"Frage %d von %d   ·   %s   ·   %s": "Question %d of %d   ·   %s   ·   %s",
+	"DOPPELTE PUNKTE!": "DOUBLE POINTS!",
+	"Antwort eingeloggt – warte auf die anderen (%s)": "Answer locked in – waiting for the others (%s)",
+	"%s   ·   Geantwortet: %s": "%s   ·   Answered: %s",
+	"Geantwortet: %s": "Answered: %s",
+	"Lösung: %s": "Answer: %s",
+	"Antwort einloggen": "Lock in answer",
+	"Unentschieden!  %s": "It's a tie!  %s",
+	"%s gewinnt!  %s": {
+		"plural": "%s gewinnen!  %s",
+		"forms": [
+			"%s wins!  %s",
+			"%s win!  %s"
+		]
+	},
+	"Du bist raus – schau den anderen zu.": "You're out – watch the others.",
+	"Noch im Spiel: %d von %d": "Still in: %d of %d",
+	"Deine Leben: %s": "Your lives: %s",
+	"%s +%d Punkte (doppelt!)": "%s +%d points (double!)",
+	"%s +%d Punkte": "%s +%d points",
+	"noch 1 Leben!": "1 life left!",
+	"noch %d Leben.": "%d lives left.",
+	"Am weitesten daneben – %s": "Furthest off – %s",
+	"Keine Antwort – %s": "No answer – %s",
+	"Falsch – %s": "Wrong – %s",
+	"Nicht am weitesten daneben – weiter!": "Not the furthest off – you're safe!",
+	"Alle lagen falsch – niemand verliert ein Leben.": "Everyone was wrong – nobody loses a life."
+}

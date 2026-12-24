@@ -18,7 +18,7 @@ const FOLDER := "res://locale"
 const HEAD_FILE := "language.json"
 const DEFAULT_PLURAL_RULES := "nplurals=2; plural=(n != 1);"
 
-## Kennung -> { "id", "name", "finished", "content": [Minispiele], "plural_rules", "folder" }
+## Kennung -> { "id", "name", "finished", "content": [Minispiele], "plural_rules", "decimal", "folder" }
 static var _languages: Dictionary = {}
 static var _loaded := false
 static var _active := ORIGINAL
@@ -68,6 +68,11 @@ static func active() -> String:
 	return _active
 
 
+## Dezimalzeichen der eigenen Sprache („decimal“ in language.json, sonst Punkt).
+static func decimal_sign() -> String:
+	return _languages[_active]["decimal"] if _languages.has(_active) else ","
+
+
 # --- Auswählen ----------------------------------------------------------------
 
 ## Zeigt ab jetzt alles in dieser Sprache (Unbekanntes: Deutsch). Wirkt sofort, siehe docs/sprachen.md.
@@ -111,7 +116,7 @@ static func read_folders(folders: Array = [FOLDER]) -> void:
 				_languages[id] = head
 	if not _languages.has(ORIGINAL): # Deutsch steckt im Code und geht immer
 		_languages[ORIGINAL] = { "id": ORIGINAL, "name": "Deutsch", "finished": true, "content": [],
-				"plural_rules": DEFAULT_PLURAL_RULES, "folder": "" }
+				"plural_rules": DEFAULT_PLURAL_RULES, "decimal": ",", "folder": "" }
 
 
 static func _ensure_loaded() -> void:
@@ -137,11 +142,13 @@ static func _read_head(folder: String, id: String) -> Dictionary:
 		error = "„content“ muss eine Liste sein"
 	elif plural_forms(raw.get("plural_rules", DEFAULT_PLURAL_RULES)) == 0:
 		error = "„plural_rules“ ist keine Mehrzahlregel"
+	elif not raw.get("decimal", ".") in [".", ","]:
+		error = "„decimal“ muss „.“ oder „,“ sein"
 	if error != "":
 		push_warning("Sprache %s wird übergangen: %s" % [path, error])
 		return {}
 	return { "id": id, "name": raw["name"], "finished": raw.get("finished", false), "content": raw.get("content", []),
-			"plural_rules": raw.get("plural_rules", DEFAULT_PLURAL_RULES), "folder": folder }
+			"plural_rules": raw.get("plural_rules", DEFAULT_PLURAL_RULES), "decimal": raw.get("decimal", "," if id == ORIGINAL else "."), "folder": folder }
 
 
 ## Alle Texte einer Sprache. Dateien, die sich nicht lesen lassen, und falsche Einträge fallen weg.

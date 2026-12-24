@@ -570,6 +570,7 @@ func _make_card(cosmetic: Unlockable, worn: bool, unlocked: bool) -> Button:
 	var title := _label(cosmetic.title if cosmetic
 			else ("Standard-Kart" if standard_kart else "Doppeldecker" if standard_plane else "Nichts"), 16, Color.WHITE if unlocked else GRAY)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	PartyTheme.keep_name_fitting(title)
 	lines.add_child(title)
 	if unlocked:
 		var state_text := "Angezogen" if worn else ("Ganz ohne" if cosmetic == null and not standard else "Freigeschaltet") # loc

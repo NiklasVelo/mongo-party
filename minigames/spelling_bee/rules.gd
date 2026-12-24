@@ -32,7 +32,7 @@ const RESULT_OUT := 2.2
 const END_TIME := 2.5
 
 # --- Eingabe ---
-const LETTERS := "abcdefghijklmnopqrstuvwxyzäöüß"
+const LETTERS := "abcdefghijklmnopqrstuvwxyzäöüß" # noloc
 const MAX_LETTERS := 30
 ## Mutation „Zeichensalat“: Statt Wörtern sinnlose Folgen aus Sonderzeichen. Nur Zeichen, die auf
 ## einer deutschen Tastatur direkt oder mit Umschalt/AltGr liegen, ohne tote Tasten (^ ` ´) und
