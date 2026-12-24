@@ -5,7 +5,7 @@ import os
 
 from fastapi import FastAPI
 
-from . import API_VERSION, accounts, api, config, db, errors, origins, progress, admin_api
+from . import API_VERSION, accounts, api, config, db, errors, hashing, origins, progress, admin_api
 
 # Festes Testkonto für tools/konten_dev.sh (nur Testmodus mit MONGO_KONTEN_SEED=1): Benutzername tester.
 TEST_ACCOUNT_NUMBER = "1000000000000001"
@@ -18,10 +18,11 @@ def _seed_test_account(settings: config.Settings) -> None:
     settings_pepper = config.pepper(settings.db_path)
     conn = db.connect(settings.db_path)
     try:
+        made = accounts.make_secrets(TEST_ACCOUNT_PASSWORD, True)
         with db.Tx(conn):
             if accounts.by_number(conn, TEST_ACCOUNT_NUMBER) is None:
                 account, _ = accounts.create(conn, TEST_ACCOUNT_NAME, TEST_ACCOUNT_PASSWORD, TEST_ACCOUNT_USERNAME,
-                                             settings_pepper)
+                                             settings_pepper, made)
                 conn.execute("UPDATE accounts SET number = ? WHERE id = ?", (TEST_ACCOUNT_NUMBER, account["id"]))
     finally:
         conn.close()
@@ -35,6 +36,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     app = FastAPI(title="Mongo Party Konto-Dienst", version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
     app.state.pepper = config.pepper(settings.db_path)
+    app.state.password_queue = hashing.Queue()
     app.state.rules = progress.Rules(settings.assets_dir)
     conn = db.connect(settings.db_path)
     try:

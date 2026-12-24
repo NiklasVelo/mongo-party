@@ -24,6 +24,19 @@ Login mit Benutzername + Passwort, Wiederherstellungscode und Übernahme der Alt
 `008_benutzername.sql` + Python-Schritt `backfill.py` (läuft bei jedem Start nach den SQL-Migrationen,
 idempotent; argon2 je Altkonto ≈ 50 ms, einmalig).
 
+## Passwörter und Last
+
+Ein Passwort zu prüfen oder zu hashen dauert mit Absicht (argon2id, 64 MB, je nach Rechner 50 bis 150 ms). Deshalb gilt:
+
+- **Nie in einer Transaktion rechnen**, sonst stehen alle anderen Schreibzugriffe still. Ablauf: Konto lesen, rechnen, dann in der Transaktion
+  prüfen, dass Konto, Sitzung und Hash noch dieselben sind (`accounts.unchanged`, `accounts.still_valid`).
+- **Bremse:** Ein Versuch zählt schon vor dem Rechnen als Fehlversuch und wird bei richtigem Passwort zurückgenommen (`limits.start_login`,
+  `start_recover`). So kommen gleichzeitige Versuche nicht an der Bremse vorbei.
+- **Obergrenze:** Höchstens `MONGO_KONTEN_HASHES` Rechnungen laufen zugleich (Standard: halb so viele wie Kerne, 1 bis 4). Höchstens 16 Anfragen mit
+  Passwort sind in Arbeit, 8 je Anschluss; weitere bekommen sofort 503 `busy` (`hashing.py`). Die Grenzen gelten je Prozess, der Dienst läuft mit einem.
+
+`tests/test_password_lock.py` prüft das alles, `tools/konten_last.py` misst es.
+
 Private Runden (Migration 015, `rounds.py`): [`docs/private-runden.md`](../docs/private-runden.md). Der ältere Dienst läuft auf derselben
 Datenbank weiter.
 

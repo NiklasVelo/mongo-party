@@ -68,6 +68,31 @@ def _check(conn: sqlite3.Connection, keys: list[tuple[str, int, int]], forget: i
         raise ApiError(429, "slow_down", text("slow_down", wait), {"Retry-After": str(wait)})
 
 
+# Anmelden und Wiederherstellen prüfen das Passwort außerhalb der Transaktion. Damit gleichzeitige Versuche nicht alle an
+# der Bremse vorbeikommen, zählt jeder schon vor dem Prüfen als Fehlversuch (start_…) und wird erst zurückgenommen,
+# wenn das Passwort stimmt (…_ok). Bricht der Dienst dazwischen ab, bleibt er gezählt.
+Attempt = list[tuple[str, int, int]]   # je Zähler: Schlüssel, Zeit dieses Versuchs, Zeit des Fehlversuchs davor
+
+
+def _start(conn: sqlite3.Connection, keys: list[str]) -> Attempt:
+    """Aufrufer hält die Transaktion und hat gerade die Bremse geprüft."""
+    t = db.now()
+    attempt = []
+    for key in keys:
+        row = conn.execute("SELECT last_at FROM login_fail WHERE key = ?", (key,)).fetchone()
+        attempt.append((key, t, row["last_at"] if row else t))
+    _count(conn, keys)
+    return attempt
+
+
+def _take_back(conn: sqlite3.Connection, attempt: Attempt) -> None:
+    """Nur diesen einen Versuch zurücknehmen, andere Fehlversuche bleiben stehen."""
+    for key, at, before in attempt:
+        conn.execute("UPDATE login_fail SET count = count - 1, last_at = CASE WHEN last_at = ? THEN ? ELSE last_at END "
+                     "WHERE key = ?", (at, before, key))
+        conn.execute("DELETE FROM login_fail WHERE key = ? AND count <= 0", (key,))
+
+
 def _count(conn: sqlite3.Connection, keys: list[str], forget: int = FAIL_FORGET) -> None:
     t = db.now()
     for key in keys:
@@ -78,19 +103,19 @@ def _count(conn: sqlite3.Connection, keys: list[str], forget: int = FAIL_FORGET)
         )
 
 
-def check_login(conn: sqlite3.Connection, ip: str, who: str) -> None:
-    _check(conn, _keys(ip, who))
+def start_login(conn: sqlite3.Connection, ip: str, who: str) -> Attempt:
+    """Vor dem Prüfen des Passworts, in einer Transaktion: 429 oder als Fehlversuch zählen."""
+    keys = _keys(ip, who)
+    _check(conn, keys)
+    return _start(conn, [k for k, _, _ in keys])
 
 
-def login_failed(conn: sqlite3.Connection, ip: str, who: str) -> None:
-    _count(conn, [k for k, _, _ in _keys(ip, who)])
-
-
-def login_ok(conn: sqlite3.Connection, ip: str, who: str) -> None:
+def login_ok(conn: sqlite3.Connection, ip: str, who: str, attempt: Attempt) -> None:
+    _take_back(conn, attempt)
     conn.execute("DELETE FROM login_fail WHERE key = ?", (f"ip:{ip}|{who}",))
 
 
-def check_recover(conn: sqlite3.Connection, ip: str, who: str, account_id: int | None) -> None:
+def _check_recover(conn: sqlite3.Connection, ip: str, who: str, account_id: int | None) -> None:
     _check(conn, _rec_keys(ip, who))
     if account_id is None:
         return
@@ -100,14 +125,17 @@ def check_recover(conn: sqlite3.Connection, ip: str, who: str, account_id: int |
         raise ApiError(429, "recover_paused", text("recover_paused"), {"Retry-After": str(wait)})
 
 
-def recover_failed(conn: sqlite3.Connection, ip: str, who: str, account_id: int | None) -> None:
+def start_recover(conn: sqlite3.Connection, ip: str, who: str, account_id: int | None) -> Attempt:
+    """Wie start_login, für den Wiederherstellungscode."""
+    _check_recover(conn, ip, who, account_id)
     keys = [k for k, _, _ in _rec_keys(ip, who)]
     if account_id is not None:
         keys.append(f"rec:acct:{account_id}")
-    _count(conn, keys)
+    return _start(conn, keys)
 
 
-def recover_ok(conn: sqlite3.Connection, ip: str, who: str, account_id: int) -> None:
+def recover_ok(conn: sqlite3.Connection, ip: str, who: str, account_id: int, attempt: Attempt) -> None:
+    _take_back(conn, attempt)
     conn.execute("DELETE FROM login_fail WHERE key IN (?, ?)", (f"rec:ip:{ip}|{who}", f"rec:acct:{account_id}"))
 
 

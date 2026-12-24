@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Request
@@ -48,6 +49,13 @@ def phase_a(request: Request) -> bool:
 
 def pepper(request: Request) -> bytes:
     return request.app.state.pepper
+
+
+@contextmanager
+def password_place(request: Request) -> Iterator[None]:
+    """Um alles, was Passwörter rechnet: begrenzt, wie viele solche Anfragen gleichzeitig laufen und warten (hashing.py)."""
+    with request.app.state.password_queue.place(client_ip(request), limit_ip=not test_mode(request)):
+        yield
 
 
 class Auth:
@@ -115,15 +123,24 @@ class DeleteIn(BaseModel):
 @router.post("/register")
 def register(body: RegisterIn, request: Request, conn: Conn) -> dict:
     ip = client_ip(request)
-    with db.Tx(conn):
+
+    def check() -> None:
         if not test_mode(request):
             limits.check_register(conn, ip)
         if body.username is None and not phase_a(request):
             raise ApiError(422, "update_required", text("update_required"))
-        account, code = accounts.create(conn, body.display_name, body.password, body.username, pepper(request),
-                                        reservations=phase_a(request))
-        limits.log_register(conn, ip)
-        token, expires = accounts.new_session(conn, account["id"], body.device)
+
+    with password_place(request):
+        with db.Tx(conn):  # erst prüfen, dann rechnen; unten in der Transaktion alles noch einmal
+            check()
+            accounts.check_new(conn, body.display_name, body.password, body.username, reservations=phase_a(request))
+        made = accounts.make_secrets(body.password, body.username is not None)
+        with db.Tx(conn):
+            check()
+            account, code = accounts.create(conn, body.display_name, body.password, body.username, pepper(request), made,
+                                            reservations=phase_a(request))
+            limits.log_register(conn, ip)
+            token, expires = accounts.new_session(conn, account["id"], body.device)
     answer = {**accounts.public(account), "session_token": token, "expires_at": expires}
     if body.username is not None:  # 3.0-Spiele: dort ist die Kontonummer der Code (steht schon in public)
         answer["recovery_code"] = security.format_code(code)
@@ -145,22 +162,22 @@ def login(body: LoginIn, request: Request, conn: Conn) -> dict:
         find = lambda: accounts.by_number(conn, number)  # noqa: E731
         wrong = text("wrong_login_number")
     bremse = not test_mode(request)
-    if bremse:
-        limits.check_login(conn, ip, who)
-    with db.Tx(conn):
-        account = accounts.login(conn, find(), body.password)
-        if account is None:
-            if bremse:
-                limits.login_failed(conn, ip, who)
-            failed = True
-        else:
-            failed = False
-            limits.login_ok(conn, ip, who)
-            token, expires = accounts.new_session(conn, account["id"], body.device)
-            limits.cleanup(conn)
-    if failed:  # erst nach dem COMMIT werfen, sonst wäre der Fehlversuch nicht gezählt
-        raise ApiError(401, "wrong_login", wrong)
-    return {**accounts.public(account), "session_token": token, "expires_at": expires}
+    attempt: limits.Attempt = []
+    with password_place(request):
+        if bremse:
+            with db.Tx(conn):
+                attempt = limits.start_login(conn, ip, who)
+        checked = find()
+        if accounts.password_ok(checked, body.password):  # dauert, deshalb außerhalb der Transaktion
+            with db.Tx(conn):
+                account = find()
+                if accounts.unchanged(checked, account, "pw_hash"):
+                    limits.login_ok(conn, ip, who, attempt)
+                    conn.execute("UPDATE accounts SET last_login_at = ? WHERE id = ?", (db.now(), account["id"]))
+                    token, expires = accounts.new_session(conn, account["id"], body.device)
+                    limits.cleanup(conn)
+                    return {**accounts.public(account), "session_token": token, "expires_at": expires}
+    raise ApiError(401, "wrong_login", wrong)
 
 
 @router.post("/recover")
@@ -173,26 +190,27 @@ def recover(body: RecoverIn, request: Request, conn: Conn) -> dict:
     if problem:  # vor dem Code prüfen: ein Tippfehler im Passwort soll keinen Fehlversuch kosten
         raise ApiError(422, "bad_password", problem)
     bremse = not test_mode(request)
-    target = accounts.by_username(conn, body.username) if body.username.strip() else None
-    if bremse:
-        limits.check_recover(conn, ip, who, target["id"] if target is not None else None)
-    with db.Tx(conn):
-        account = accounts.recovery_account(conn, body.username, body.code, pepper(request))
-        if account is None:
-            if bremse:
-                limits.recover_failed(conn, ip, who, target["id"] if target is not None else None)
-            failed = True
-        else:
-            failed = False
-            code = accounts.recover(conn, account, body.new_password, pepper(request))
-            limits.recover_ok(conn, ip, who, account["id"])
-            conn.execute("UPDATE accounts SET last_login_at = ? WHERE id = ?", (db.now(), account["id"]))
-            token, expires = accounts.new_session(conn, account["id"], body.device)
-            account = accounts.by_id(conn, account["id"])
-    if failed:
-        raise ApiError(401, "wrong_recovery", text("wrong_recovery"))
-    return {**accounts.public(account), "session_token": token, "expires_at": expires,
-            "recovery_code": security.format_code(code)}
+    find = lambda: accounts.recovery_account(conn, body.username, body.code, pepper(request))  # noqa: E731
+    attempt: limits.Attempt = []
+    with password_place(request):
+        if bremse:
+            with db.Tx(conn):
+                target = accounts.by_username(conn, body.username) if body.username.strip() else None
+                attempt = limits.start_recover(conn, ip, who, target["id"] if target is not None else None)
+        checked = find()
+        if accounts.recovery_ok(checked, body.code):  # dauert, deshalb außerhalb der Transaktion
+            new_hash, code = security.hash_password(body.new_password), accounts.make_code()
+            with db.Tx(conn):
+                account = find()
+                if accounts.unchanged(checked, account, "recovery_hash"):
+                    accounts.recover(conn, account, new_hash, code, pepper(request))
+                    limits.recover_ok(conn, ip, who, account["id"], attempt)
+                    conn.execute("UPDATE accounts SET last_login_at = ? WHERE id = ?", (db.now(), account["id"]))
+                    token, expires = accounts.new_session(conn, account["id"], body.device)
+                    account = accounts.by_id(conn, account["id"])
+                    return {**accounts.public(account), "session_token": token, "expires_at": expires,
+                            "recovery_code": security.format_code(code.plain)}
+    raise ApiError(401, "wrong_recovery", text("wrong_recovery"))
 
 
 @router.post("/logout")
@@ -203,9 +221,12 @@ def logout(auth: AuthDep, conn: Conn) -> dict:
 
 
 @router.post("/password")
-def password(body: PasswordIn, auth: AuthDep, conn: Conn) -> dict:
-    with db.Tx(conn):
-        accounts.change_password(conn, auth.account, body.old, body.new, auth.session["id"])
+def password(body: PasswordIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
+    with password_place(request):
+        new_hash = accounts.check_change(auth.account, body.old, body.new)
+        with db.Tx(conn):
+            account = accounts.still_valid(conn, auth.session, auth.account)
+            accounts.change_password(conn, account, new_hash, auth.session["id"])
     return {"ok": True}
 
 
@@ -285,12 +306,15 @@ def set_username(body: UsernameIn, request: Request, auth: AuthDep, conn: Conn) 
 @router.post("/me/recovery-code")
 def new_recovery_code(body: RecoveryCodeIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
     """Neuen Wiederherstellungscode erzeugen (Passwort nötig); der alte ist sofort ungültig."""
-    if accounts.has_password(auth.account):  # sonst lehnt new_recovery_code ab (no_password)
+    accounts.need_password(auth.account)
+    with password_place(request):
         accounts.confirm(auth.account, auth.session, body.password)
-    with db.Tx(conn):
-        code = accounts.new_recovery_code(conn, auth.account, pepper(request))
-        account = accounts.by_id(conn, auth.account["id"])
-    return {"recovery_code": security.format_code(code), "recovery_set_at": account["recovery_set_at"]}
+        code = accounts.make_code()
+        with db.Tx(conn):
+            account = accounts.still_valid(conn, auth.session, auth.account)
+            accounts.new_recovery_code(conn, account, code, pepper(request))
+            account = accounts.by_id(conn, account["id"])
+    return {"recovery_code": security.format_code(code.plain), "recovery_set_at": account["recovery_set_at"]}
 
 
 @router.put("/me/name")
@@ -301,11 +325,12 @@ def set_name(body: NameIn, auth: AuthDep, conn: Conn) -> dict:
 
 
 @router.delete("/me")
-def delete_me(body: DeleteIn, auth: AuthDep, conn: Conn) -> dict:
+def delete_me(body: DeleteIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
     """Konto löschen. Bestätigung: das Passwort, bei Konten ohne Passwort eine frische Anmeldung."""
-    accounts.confirm(auth.account, auth.session, body.password)
-    with db.Tx(conn):
-        accounts.delete(conn, auth.account)
+    with password_place(request):
+        accounts.confirm(auth.account, auth.session, body.password)
+        with db.Tx(conn):
+            accounts.delete(conn, accounts.still_valid(conn, auth.session, auth.account))
     return {"ok": True}
 
 
