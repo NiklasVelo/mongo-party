@@ -1,11 +1,14 @@
 extends RefCounted
 ## Lädt die Fragen aus assets/fragen/wissensabfrage.json, prüft sie und stellt
-## eine Fragenliste für eine Runde zusammen. Nur der Server braucht die Datei.
-## Format: siehe assets/fragen/README.md
+## eine Fragenliste für eine Runde zusammen. Format: siehe assets/fragen/README.md
+##
+## Der Server schickt nur Kennung und Reihenfolge der Antworten, jeder Client setzt den Text in seiner
+## Sprache ein (localized). Andere Sprachen: locale/<Kennung>/content/wissensabfrage.json, docs/sprachen.md
 
 const PATH := "res://assets/fragen/wissensabfrage.json"
 ## Jede wievielte Frage eine Schätzfrage ist.
 const ESTIMATE_EVERY := 3
+const MINIGAME := "wissensabfrage"
 
 ## Schon gestellte Fragen (über Runden hinweg), damit sich nichts wiederholt,
 ## bevor alle einmal dran waren.
@@ -84,16 +87,52 @@ static func _validate(q) -> String: # noloc
 	return ""
 
 
-# --- Schieberegler-Mathematik (Server und Clients) --------------------------------
+# --- Kennung statt Text im Netz ---------------------------------------------------
 
-## Frage zum Fragetext (Testbots wissen so die Lösung; leeres Dictionary, wenn unbekannt).
-static func find_by_text(text: String) -> Dictionary:
+## Deutsche Frage zur Kennung (leeres Dictionary, wenn unbekannt).
+static func find(id: String) -> Dictionary:
 	_load()
 	for q: Dictionary in _all:
-		if q["question"] == text:
+		if q["id"] == id:
 			return q
 	return {}
 
+
+## Die deutschen Antworten alphabetisch. Auf ihre Plätze bezieht sich die Reihenfolge, die der Server
+## schickt: So verrät die Nachricht selbst nicht, welche richtig ist.
+static func sorted_answers(q: Dictionary) -> Array:
+	var result: Array = [q["correct"]] + q["wrong"]
+	result.sort()
+	return result
+
+
+## Wo steht die richtige Antwort, wenn die Plätze aus sorted_answers in dieser Reihenfolge erscheinen?
+static func correct_index(q: Dictionary, order: Array) -> int:
+	return order.find(sorted_answers(q).find(q["correct"]))
+
+
+## Nachricht des Servers mit den Texten für diesen Rechner: eigene Sprache, sonst Serversprache, sonst Deutsch.
+static func localized(data: Dictionary, server_language: String) -> Dictionary:
+	var german := find(data["id"])
+	var is_choice: bool = data["type"] == "choice"
+	var fields: Array = ["question", "correct", "wrong"] if is_choice else ["question"]
+	var q := LanguageContent.entry(MINIGAME, data["id"], german, fields, server_language)
+	var result := data.duplicate()
+	result["question"] = q["question"]
+	result["category"] = LanguageContent.text(MINIGAME, german["category"], server_language)
+	if is_choice:
+		var from: Array = [german["correct"]] + german["wrong"]
+		var to: Array = [q["correct"]] + q["wrong"]
+		var places := sorted_answers(german)
+		result["answers"] = data["order"].map(func(place: int) -> String: return to[from.find(places[place])])
+	else:
+		var unit: String = german.get("unit", "")
+		result["unit"] = LanguageContent.text(MINIGAME, unit, server_language) if unit != "" else ""
+		result["is_year"] = german["question"].begins_with("In welchem Jahr") # noloc
+	return result
+
+
+# --- Schieberegler-Mathematik (Server und Clients) --------------------------------
 
 ## Wert -> Reglerposition 0..1
 static func to_slider(q: Dictionary, value: float) -> float:
@@ -123,6 +162,20 @@ static func from_slider(q: Dictionary, t: float) -> float:
 ## Abstand einer Schätzung zur Lösung, gemessen auf dem Regler (0 = exakt, 1 = ganze Breite).
 static func distance(q: Dictionary, guess: float, answer: float) -> float:
 	return absf(to_slider(q, guess) - to_slider(q, answer))
+
+
+## Schätzung zur Frage q (aus localized) als Zahl. Englisch steht eine Jahreszahl ohne Trennzeichen da.
+static func format_guess(q: Dictionary, value: float) -> String:
+	if q.get("is_year", false) and Languages.active() != Languages.ORIGINAL:
+		return str(roundi(value))
+	return format_number(value)
+
+
+## Wie format_guess, mit Einheit.
+static func format_answer(q: Dictionary, value: float) -> String:
+	var unit: String = q.get("unit", "")
+	var gap := "" if unit == "" or (unit == "%" and Languages.decimal_sign() == ".") else " "
+	return format_guess(q, value) + gap + unit
 
 
 ## Zahl mit Tausenderpunkt und Komma, wie es die eigene Sprache schreibt (1.234,5 oder 1,234.5).

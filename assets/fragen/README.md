@@ -51,6 +51,20 @@ Gewertet wird der Abstand auf dem Schieberegler. Bei `"log"` zählt also das Ver
  "answer": 384400, "unit": "km", "min": 1000, "max": 100000000, "scale": "log"}
 ```
 
+## Andere Sprachen
+
+Jeder liest die Fragen in seiner Sprache. Über das Netz gehen nur Kennung und Reihenfolge der Antworten, die Texte setzt
+jeder Rechner selbst ein. Die Übersetzungen stehen in `locale/<Kennung>/content/wissensabfrage.json` (Englisch: `locale/en/…`),
+Anleitung: [`docs/sprachen.md`](../../docs/sprachen.md), „Inhalte für eine neue Sprache ergänzen“.
+
+- **Neue deutsche Frage:** `tools/sprachen_inhalte.py en wissensabfrage --schreiben` legt den leeren Eintrag an, dann ausfüllen.
+  Bis dahin erscheint die Frage deutsch.
+- **Reihenfolge behalten:** `correct` und jede Antwort in `wrong` gehören zu der deutschen an derselben Stelle.
+- **Nur auf Deutsch sinnvoll** (Wortspiel, Rechtschreibung): durch eine gleich schwere Frage ersetzen, die in der
+  anderen Sprache funktioniert. Lösung bleibt `correct`. Bei Schätzfragen geht das nicht: Zahl, Einheit und Regler gelten für alle.
+- Zahlen in der Schreibweise der Sprache (englisch `3.5` und `1,000`).
+- **Kennung nie ändern**, auch nicht, wenn sich der Text ändert. `tools/fragen_pruefen.py` prüft alle Sprachen mit.
+
 ## Vorlage für eine KI
 
 > Erzeuge N neue Fragen im JSON-Format unten (nur die Objekte, durch Kommas getrennt).

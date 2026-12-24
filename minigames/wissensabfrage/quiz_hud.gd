@@ -328,8 +328,7 @@ func _update_value_label() -> void:
 
 
 func _format(value: float) -> String:
-	var unit: String = _q.get("unit", "")
-	return QuestionBank.format_number(value) + (" " + unit if unit != "" else "")
+	return QuestionBank.format_answer(_q, value)
 
 
 func _clear_guesses() -> void:

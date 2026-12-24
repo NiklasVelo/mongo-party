@@ -1,0 +1,3458 @@
+{
+	"texts": {
+		"Skipper": "Skipper",
+		"Geografie": "Geography",
+		"Geschichte": "History",
+		"Natur": "Nature",
+		"Körper": "Human Body",
+		"Wissenschaft": "Science",
+		"Weltall": "Space",
+		"Kunst": "Art",
+		"Literatur": "Literature",
+		"Musik": "Music",
+		"Sport": "Sports",
+		"Sprache": "Language",
+		"Gesellschaft": "Society",
+		"Essen und Trinken": "Food and Drink",
+		"Technik": "Technology",
+		"Mathematik": "Mathematics",
+		"Spiele": "Games",
+		"m": "m",
+		"km": "km",
+		"Mio.": "million",
+		"km/s": "km/s",
+		"Jahre": "years",
+		"°C": "°C",
+		"km²": "km²",
+		"Liter": "liters",
+		"m/s": "m/s",
+		"Tage": "days",
+		"Milliarden Jahre": "billion years",
+		"Sekunden": "seconds",
+		"Seiten": "pages",
+		"mg": "mg",
+		"Schläge": "beats",
+		"kg": "kg",
+		"km/h": "km/h",
+		"Monate": "months",
+		"Stunden": "hours",
+		"Stufen": "steps",
+		"cm": "cm",
+		"%": "%",
+		"Minuten": "minutes"
+	},
+	"entries": {
+		"skipper-001": {
+			"de": "Wer ist dick?",
+			"question": "Who is fat?",
+			"correct": "Skipper",
+			"wrong": [
+				"Maxi",
+				"Lucky",
+				"Niklas"
+			]
+		},
+		"geo-001": {
+			"de": "Wie heißt die Hauptstadt von Australien?",
+			"question": "What is the capital of Australia?",
+			"correct": "Canberra",
+			"wrong": [
+				"Sydney",
+				"Melbourne",
+				"Perth"
+			]
+		},
+		"geo-002": {
+			"de": "Welcher Ozean ist der größte?",
+			"question": "Which ocean is the largest?",
+			"correct": "Pacific Ocean",
+			"wrong": [
+				"Atlantic Ocean",
+				"Indian Ocean",
+				"Arctic Ocean"
+			]
+		},
+		"geo-003": {
+			"de": "Wie heißt der höchste Berg Afrikas?",
+			"question": "What is the highest mountain in Africa called?",
+			"correct": "Kilimanjaro",
+			"wrong": [
+				"Mount Kenya",
+				"Rwenzori Mountains",
+				"Mount Meru"
+			]
+		},
+		"geo-004": {
+			"de": "In welchem Land liegt die antike Felsenstadt Petra?",
+			"question": "Which country is home to the ancient rock-cut city of Petra?",
+			"correct": "Jordan",
+			"wrong": [
+				"Egypt",
+				"Syria",
+				"Lebanon"
+			]
+		},
+		"geo-005": {
+			"de": "Welches Land hat (mit allen Überseegebieten) die meisten Zeitzonen?",
+			"question": "Which country has the most time zones, counting all of its overseas territories?",
+			"correct": "France",
+			"wrong": [
+				"Russia",
+				"USA",
+				"United Kingdom"
+			]
+		},
+		"ges-001": {
+			"de": "In welchem Jahr fiel die Berliner Mauer?",
+			"question": "In which year did the Berlin Wall fall?",
+			"correct": "1989",
+			"wrong": [
+				"1987",
+				"1990",
+				"1991"
+			]
+		},
+		"ges-002": {
+			"de": "Welche Stadt war von 1949 bis 1990 Regierungssitz der Bundesrepublik Deutschland?",
+			"question": "Which city was West Germany's seat of government from 1949 to 1990?",
+			"correct": "Bonn",
+			"wrong": [
+				"Frankfurt",
+				"Cologne",
+				"Berlin"
+			]
+		},
+		"ges-003": {
+			"de": "In welchem Jahr landete Apollo 11 auf dem Mond?",
+			"question": "In which year did Apollo 11 land on the Moon?",
+			"correct": "1969",
+			"wrong": [
+				"1965",
+				"1967",
+				"1971"
+			]
+		},
+		"nat-001": {
+			"de": "Wie viele Herzen hat ein Oktopus?",
+			"question": "How many hearts does an octopus have?",
+			"correct": "3",
+			"wrong": [
+				"1",
+				"2",
+				"4"
+			]
+		},
+		"nat-002": {
+			"de": "Welches ist das schnellste Landtier?",
+			"question": "Which is the fastest land animal?",
+			"correct": "Cheetah",
+			"wrong": [
+				"Lion",
+				"Pronghorn",
+				"Springbok"
+			]
+		},
+		"nat-003": {
+			"de": "Welches Säugetier kann als einziges aktiv fliegen?",
+			"question": "Which is the only mammal capable of true flight?",
+			"correct": "Bat",
+			"wrong": [
+				"Flying squirrel",
+				"Sugar glider",
+				"Colugo"
+			]
+		},
+		"nat-004": {
+			"de": "Welcher ist der längste Knochen im menschlichen Körper?",
+			"question": "Which is the longest bone in the human body?",
+			"correct": "Femur (thighbone)",
+			"wrong": [
+				"Tibia (shinbone)",
+				"Humerus (upper arm)",
+				"Fibula (calf bone)"
+			]
+		},
+		"nat-005": {
+			"de": "Welches Organ produziert Insulin?",
+			"question": "Which organ produces insulin?",
+			"correct": "Pancreas",
+			"wrong": [
+				"Liver",
+				"Spleen",
+				"Kidney"
+			]
+		},
+		"wis-001": {
+			"de": "Welches chemische Element hat das Symbol W?",
+			"question": "Which chemical element has the symbol W?",
+			"correct": "Tungsten",
+			"wrong": [
+				"Bismuth",
+				"Vanadium",
+				"Xenon"
+			]
+		},
+		"wis-002": {
+			"de": "Welches Gas macht den größten Teil der Erdatmosphäre aus?",
+			"question": "Which gas makes up most of Earth's atmosphere?",
+			"correct": "Nitrogen",
+			"wrong": [
+				"Oxygen",
+				"Carbon dioxide",
+				"Argon"
+			]
+		},
+		"wis-003": {
+			"de": "Was wird in der Einheit Becquerel gemessen?",
+			"question": "What is measured in becquerels?",
+			"correct": "Radioactivity",
+			"wrong": [
+				"Luminous intensity",
+				"Electric charge",
+				"Sound pressure"
+			]
+		},
+		"wis-004": {
+			"de": "Welcher Planet hat die meisten bestätigten Monde?",
+			"question": "Which planet has the most confirmed moons?",
+			"correct": "Saturn",
+			"wrong": [
+				"Jupiter",
+				"Uranus",
+				"Neptune"
+			]
+		},
+		"kul-001": {
+			"de": "Wer malte „Das Mädchen mit dem Perlenohrring“?",
+			"question": "Who painted “Girl with a Pearl Earring”?",
+			"correct": "Johannes Vermeer",
+			"wrong": [
+				"Rembrandt",
+				"Frans Hals",
+				"Peter Paul Rubens"
+			]
+		},
+		"kul-002": {
+			"de": "Wer schrieb „Die Verwandlung“?",
+			"question": "Who wrote “The Metamorphosis”?",
+			"correct": "Franz Kafka",
+			"wrong": [
+				"Thomas Mann",
+				"Hermann Hesse",
+				"Stefan Zweig"
+			]
+		},
+		"kul-003": {
+			"de": "Aus welchem Land stammt die Band ABBA?",
+			"question": "Which country does the band ABBA come from?",
+			"correct": "Sweden",
+			"wrong": [
+				"Norway",
+				"Denmark",
+				"Finland"
+			]
+		},
+		"kul-004": {
+			"de": "Welcher Komponist wurde in Bonn geboren?",
+			"question": "Which composer was born in Bonn?",
+			"correct": "Ludwig van Beethoven",
+			"wrong": [
+				"Wolfgang Amadeus Mozart",
+				"Johann Sebastian Bach",
+				"Johannes Brahms"
+			]
+		},
+		"kul-005": {
+			"de": "Wie viele Saiten hat eine gewöhnliche Violine?",
+			"question": "How many strings does a standard violin have?",
+			"correct": "4",
+			"wrong": [
+				"3",
+				"5",
+				"6"
+			]
+		},
+		"spo-001": {
+			"de": "Wie viele Spieler einer Mannschaft stehen beim Hallenvolleyball gleichzeitig auf dem Feld?",
+			"question": "How many players does an indoor volleyball team have on the court at once?",
+			"correct": "6",
+			"wrong": [
+				"5",
+				"7",
+				"9"
+			]
+		},
+		"spr-001": {
+			"de": "Welche Sprache hat weltweit die meisten Muttersprachler?",
+			"question": "Which language has the most native speakers worldwide?",
+			"correct": "Mandarin Chinese",
+			"wrong": [
+				"English",
+				"Spanish",
+				"Hindi"
+			]
+		},
+		"sch-001": {
+			"de": "Wie hoch ist der Mount Everest?",
+			"question": "How tall is Mount Everest?"
+		},
+		"sch-002": {
+			"de": "In welchem Jahr sank die Titanic?",
+			"question": "In which year did the Titanic sink?"
+		},
+		"sch-003": {
+			"de": "Wie lang ist die Chinesische Mauer mit allen ihren Abschnitten?",
+			"question": "How long is the Great Wall of China, counting all of its sections?"
+		},
+		"sch-004": {
+			"de": "Wie viele Knochen hat ein erwachsener Mensch?",
+			"question": "How many bones does an adult human have?"
+		},
+		"sch-005": {
+			"de": "Wie weit ist der Mond im Durchschnitt von der Erde entfernt?",
+			"question": "How far is the Moon from Earth on average?"
+		},
+		"sch-006": {
+			"de": "Wie viele Menschen leben in Deutschland?",
+			"question": "How many people live in Germany?"
+		},
+		"sch-007": {
+			"de": "Wie tief ist der Marianengraben an seiner tiefsten Stelle?",
+			"question": "How deep is the Mariana Trench at its deepest point?"
+		},
+		"sch-008": {
+			"de": "Wie viele Tasten hat ein gewöhnliches Klavier?",
+			"question": "How many keys does a standard piano have?"
+		},
+		"sch-009": {
+			"de": "Wie schnell ist Licht im Vakuum?",
+			"question": "How fast does light travel in a vacuum?"
+		},
+		"sch-010": {
+			"de": "Wie alt wurde Johann Wolfgang von Goethe?",
+			"question": "How old was Johann Wolfgang von Goethe when he died?"
+		},
+		"sch-011": {
+			"de": "Wie viele Staaten sind Mitglied der Vereinten Nationen?",
+			"question": "How many countries are members of the United Nations?"
+		},
+		"sch-012": {
+			"de": "Wie heiß ist die sichtbare Oberfläche der Sonne?",
+			"question": "How hot is the visible surface of the Sun?"
+		},
+		"neu-001": {
+			"de": "Welcher Fluss fließt durch Paris?",
+			"question": "Which river flows through Paris?",
+			"correct": "Seine",
+			"wrong": [
+				"Loire",
+				"Rhône",
+				"Garonne"
+			]
+		},
+		"neu-002": {
+			"de": "Welches Land hat die Form eines Stiefels?",
+			"question": "Which country is shaped like a boot?",
+			"correct": "Italy",
+			"wrong": [
+				"Greece",
+				"Portugal",
+				"Croatia"
+			]
+		},
+		"neu-003": {
+			"de": "Wie heißt die Hauptstadt von Kanada?",
+			"question": "What is the capital of Canada?",
+			"correct": "Ottawa",
+			"wrong": [
+				"Toronto",
+				"Vancouver",
+				"Montreal"
+			]
+		},
+		"neu-004": {
+			"de": "Auf welchem Kontinent liegt die Sahara?",
+			"question": "On which continent is the Sahara?",
+			"correct": "Africa",
+			"wrong": [
+				"Asia",
+				"Australia",
+				"South America"
+			]
+		},
+		"neu-005": {
+			"de": "Welches Land besitzt die längste Küstenlinie der Welt?",
+			"question": "Which country has the longest coastline in the world?",
+			"correct": "Canada",
+			"wrong": [
+				"Russia",
+				"Australia",
+				"Indonesia"
+			]
+		},
+		"neu-006": {
+			"de": "Durch welche Stadt fließt die Themse?",
+			"question": "Through which city does the River Thames flow?",
+			"correct": "London",
+			"wrong": [
+				"Dublin",
+				"Edinburgh",
+				"Manchester"
+			]
+		},
+		"neu-007": {
+			"de": "Welches Land liegt sowohl in Europa als auch in Asien?",
+			"question": "Which country lies in both Europe and Asia?",
+			"correct": "Turkey",
+			"wrong": [
+				"Portugal",
+				"Sweden",
+				"Ireland"
+			]
+		},
+		"neu-008": {
+			"de": "Wie heißt die Hauptstadt von Bhutan?",
+			"question": "What is the capital of Bhutan?",
+			"correct": "Thimphu",
+			"wrong": [
+				"Kathmandu",
+				"Dhaka",
+				"Vientiane"
+			]
+		},
+		"neu-009": {
+			"de": "Welches Meer liegt zwischen Europa und Afrika?",
+			"question": "Which sea lies between Europe and Africa?",
+			"correct": "Mediterranean Sea",
+			"wrong": [
+				"North Sea",
+				"Baltic Sea",
+				"Caribbean Sea"
+			]
+		},
+		"neu-010": {
+			"de": "Welcher See ist der tiefste der Erde?",
+			"question": "Which lake is the deepest on Earth?",
+			"correct": "Lake Baikal",
+			"wrong": [
+				"Lake Tanganyika",
+				"Lake Victoria",
+				"Caspian Sea"
+			]
+		},
+		"neu-011": {
+			"de": "Wer war der erste Bundeskanzler der Bundesrepublik Deutschland?",
+			"question": "Who was the first chancellor of West Germany?",
+			"correct": "Konrad Adenauer",
+			"wrong": [
+				"Willy Brandt",
+				"Helmut Schmidt",
+				"Ludwig Erhard"
+			]
+		},
+		"neu-012": {
+			"de": "In welchem Land begann die industrielle Revolution?",
+			"question": "In which country did the Industrial Revolution begin?",
+			"correct": "Great Britain",
+			"wrong": [
+				"France",
+				"Germany",
+				"USA"
+			]
+		},
+		"neu-013": {
+			"de": "Welche antike Stadt wurde beim Ausbruch des Vesuvs verschüttet?",
+			"question": "Which ancient city was buried by the eruption of Mount Vesuvius?",
+			"correct": "Pompeii",
+			"wrong": [
+				"Athens",
+				"Sparta",
+				"Troy"
+			]
+		},
+		"neu-014": {
+			"de": "Wer war der erste Mensch im Weltall?",
+			"question": "Who was the first human in space?",
+			"correct": "Yuri Gagarin",
+			"wrong": [
+				"Neil Armstrong",
+				"Alan Shepard",
+				"John Glenn"
+			]
+		},
+		"neu-015": {
+			"de": "Welches Volk errichtete die Stadt Machu Picchu?",
+			"question": "Which people built the city of Machu Picchu?",
+			"correct": "Inca",
+			"wrong": [
+				"Maya",
+				"Aztecs",
+				"Olmecs"
+			]
+		},
+		"neu-016": {
+			"de": "Wer erfand den Buchdruck mit beweglichen Lettern in Europa?",
+			"question": "Who invented printing with movable type in Europe?",
+			"correct": "Johannes Gutenberg",
+			"wrong": [
+				"Leonardo da Vinci",
+				"Galileo Galilei",
+				"Albrecht Dürer"
+			]
+		},
+		"neu-017": {
+			"de": "Welche Mauer teilte Berlin während des Kalten Krieges?",
+			"question": "Which wall divided Berlin during the Cold War?",
+			"correct": "Berlin Wall",
+			"wrong": [
+				"Great Wall of China",
+				"Hadrian's Wall",
+				"Western Wall"
+			]
+		},
+		"neu-018": {
+			"de": "Welcher französische König wurde als Sonnenkönig bezeichnet?",
+			"question": "Which French king was known as the Sun King?",
+			"correct": "Louis XIV",
+			"wrong": [
+				"Louis XVI",
+				"Francis I",
+				"Charles X"
+			]
+		},
+		"neu-019": {
+			"de": "Welches Tier ist das größte lebende Säugetier?",
+			"question": "Which is the largest living mammal?",
+			"correct": "Blue whale",
+			"wrong": [
+				"African elephant",
+				"Giraffe",
+				"Sperm whale"
+			]
+		},
+		"neu-020": {
+			"de": "Wie nennt man Tiere, die sowohl an Land als auch im Wasser leben?",
+			"question": "What do you call animals that live both on land and in water?",
+			"correct": "Amphibians",
+			"wrong": [
+				"Reptiles",
+				"Mammals",
+				"Insects"
+			]
+		},
+		"neu-021": {
+			"de": "Welcher Vogel kann rückwärts fliegen?",
+			"question": "Which bird can fly backwards?",
+			"correct": "Hummingbird",
+			"wrong": [
+				"Eagle",
+				"Penguin",
+				"Albatross"
+			]
+		},
+		"neu-022": {
+			"de": "Wie viele Beine hat eine Spinne?",
+			"question": "How many legs does a spider have?",
+			"correct": "8",
+			"wrong": [
+				"6",
+				"10",
+				"12"
+			]
+		},
+		"neu-023": {
+			"de": "Welches Tier hat drei Herzen?",
+			"question": "Which animal has three hearts?",
+			"correct": "Octopus",
+			"wrong": [
+				"Dolphin",
+				"Crocodile",
+				"Shark"
+			]
+		},
+		"neu-024": {
+			"de": "Welcher Baum trägt Eicheln?",
+			"question": "Which tree produces acorns?",
+			"correct": "Oak",
+			"wrong": [
+				"Beech",
+				"Birch",
+				"Maple"
+			]
+		},
+		"neu-025": {
+			"de": "Welches Tier ist für seine Fähigkeit bekannt, seine Farbe zu verändern?",
+			"question": "Which animal is known for its ability to change color?",
+			"correct": "Chameleon",
+			"wrong": [
+				"Iguana",
+				"Gecko",
+				"Warthog"
+			]
+		},
+		"neu-026": {
+			"de": "Welches Säugetier legt Eier?",
+			"question": "Which mammal lays eggs?",
+			"correct": "Platypus",
+			"wrong": [
+				"Koala",
+				"Wombat",
+				"Sloth"
+			]
+		},
+		"neu-027": {
+			"de": "Wie nennt man die Verwandlung einer Raupe zum Schmetterling?",
+			"question": "What is the transformation of a caterpillar into a butterfly called?",
+			"correct": "Metamorphosis",
+			"wrong": [
+				"Photosynthesis",
+				"Fermentation",
+				"Mutation"
+			]
+		},
+		"neu-028": {
+			"de": "Wie viele Zähne hat ein erwachsener Mensch normalerweise inklusive Weisheitszähnen?",
+			"question": "How many teeth does an adult human normally have, including wisdom teeth?",
+			"correct": "32",
+			"wrong": [
+				"28",
+				"30",
+				"36"
+			]
+		},
+		"neu-029": {
+			"de": "Welcher Teil des Auges reguliert den Lichteinfall?",
+			"question": "Which part of the eye controls how much light gets in?",
+			"correct": "Iris",
+			"wrong": [
+				"Retina",
+				"Cornea",
+				"Optic nerve"
+			]
+		},
+		"neu-030": {
+			"de": "Welches Organ ist hauptsächlich für die Atmung verantwortlich?",
+			"question": "Which organ is mainly responsible for breathing?",
+			"correct": "Lungs",
+			"wrong": [
+				"Liver",
+				"Stomach",
+				"Kidneys"
+			]
+		},
+		"neu-031": {
+			"de": "Welche Blutgruppe gilt als Universalspender für rote Blutkörperchen?",
+			"question": "Which blood type is the universal donor for red blood cells?",
+			"correct": "O negative",
+			"wrong": [
+				"AB positive",
+				"A positive",
+				"B negative"
+			]
+		},
+		"neu-032": {
+			"de": "Welcher Nerv ist der längste im menschlichen Körper?",
+			"question": "Which is the longest nerve in the human body?",
+			"correct": "Sciatic nerve",
+			"wrong": [
+				"Optic nerve",
+				"Vagus nerve",
+				"Facial nerve"
+			]
+		},
+		"neu-033": {
+			"de": "Wie lautet das chemische Symbol für Gold?",
+			"question": "What is the chemical symbol for gold?",
+			"correct": "Au",
+			"wrong": [
+				"Ag",
+				"Go",
+				"Gd"
+			]
+		},
+		"neu-034": {
+			"de": "Wie viele Planeten hat unser Sonnensystem?",
+			"question": "How many planets are there in our solar system?",
+			"correct": "8",
+			"wrong": [
+				"7",
+				"9",
+				"10"
+			]
+		},
+		"neu-035": {
+			"de": "Welches Element ist bei Raumtemperatur flüssig und ein Metall?",
+			"question": "Which metal is liquid at room temperature?",
+			"correct": "Mercury",
+			"wrong": [
+				"Iron",
+				"Aluminum",
+				"Copper"
+			]
+		},
+		"neu-036": {
+			"de": "Was beschreibt die Photosynthese?",
+			"question": "What happens during photosynthesis?",
+			"correct": "Light energy is turned into chemical energy",
+			"wrong": [
+				"Cells divide",
+				"Rock is broken down",
+				"Protein is digested"
+			]
+		},
+		"neu-037": {
+			"de": "Wie lautet die chemische Formel von Ozon?",
+			"question": "What is the chemical formula of ozone?",
+			"correct": "O3",
+			"wrong": [
+				"O2",
+				"CO2",
+				"H2O"
+			]
+		},
+		"neu-038": {
+			"de": "Wie nennt man die Wissenschaft von den Sternen und Planeten?",
+			"question": "What is the science of stars and planets called?",
+			"correct": "Astronomy",
+			"wrong": [
+				"Geology",
+				"Biology",
+				"Meteorology"
+			]
+		},
+		"neu-039": {
+			"de": "Welches Teilchen besitzt eine negative elektrische Ladung?",
+			"question": "Which particle has a negative electric charge?",
+			"correct": "Electron",
+			"wrong": [
+				"Proton",
+				"Neutron",
+				"Positron"
+			]
+		},
+		"neu-040": {
+			"de": "Wer formulierte die drei klassischen Bewegungsgesetze?",
+			"question": "Who formulated the three classical laws of motion?",
+			"correct": "Isaac Newton",
+			"wrong": [
+				"Albert Einstein",
+				"Galileo Galilei",
+				"Nikola Tesla"
+			]
+		},
+		"neu-041": {
+			"de": "Welcher Planet wird als roter Planet bezeichnet?",
+			"question": "Which planet is known as the Red Planet?",
+			"correct": "Mars",
+			"wrong": [
+				"Venus",
+				"Jupiter",
+				"Mercury"
+			]
+		},
+		"neu-042": {
+			"de": "Welcher Planet ist der Sonne am nächsten?",
+			"question": "Which planet is closest to the Sun?",
+			"correct": "Mercury",
+			"wrong": [
+				"Venus",
+				"Mars",
+				"Earth"
+			]
+		},
+		"neu-043": {
+			"de": "Wie heißt die Galaxie, in der sich unser Sonnensystem befindet?",
+			"question": "What is the name of the galaxy that contains our solar system?",
+			"correct": "Milky Way",
+			"wrong": [
+				"Andromeda Galaxy",
+				"Whirlpool Galaxy",
+				"Sombrero Galaxy"
+			]
+		},
+		"neu-044": {
+			"de": "Welcher Planet besitzt den Großen Roten Fleck?",
+			"question": "Which planet has the Great Red Spot?",
+			"correct": "Jupiter",
+			"wrong": [
+				"Saturn",
+				"Neptune",
+				"Uranus"
+			]
+		},
+		"neu-045": {
+			"de": "Wie heißt der natürliche Satellit der Erde?",
+			"question": "What is Earth's natural satellite called?",
+			"correct": "The Moon",
+			"wrong": [
+				"Phobos",
+				"Europa",
+				"Titan"
+			]
+		},
+		"neu-046": {
+			"de": "Wer malte die Mona Lisa?",
+			"question": "Who painted the Mona Lisa?",
+			"correct": "Leonardo da Vinci",
+			"wrong": [
+				"Michelangelo",
+				"Raphael",
+				"Vincent van Gogh"
+			]
+		},
+		"neu-047": {
+			"de": "Welcher Maler schnitt sich einen Teil seines eigenen Ohrs ab?",
+			"question": "Which painter cut off part of his own ear?",
+			"correct": "Vincent van Gogh",
+			"wrong": [
+				"Pablo Picasso",
+				"Claude Monet",
+				"Salvador Dalí"
+			]
+		},
+		"neu-048": {
+			"de": "Welcher Künstler schuf die Skulptur David in Florenz?",
+			"question": "Which artist created the statue of David in Florence?",
+			"correct": "Michelangelo",
+			"wrong": [
+				"Donatello",
+				"Bernini",
+				"Auguste Rodin"
+			]
+		},
+		"neu-049": {
+			"de": "Wer schrieb die Harry-Potter-Bücher?",
+			"question": "Who wrote the Harry Potter books?",
+			"correct": "J. K. Rowling",
+			"wrong": [
+				"Stephen King",
+				"Suzanne Collins",
+				"Cornelia Funke"
+			]
+		},
+		"neu-050": {
+			"de": "Wie heißt der berühmte Detektiv aus den Geschichten von Arthur Conan Doyle?",
+			"question": "What is the name of the famous detective in Arthur Conan Doyle's stories?",
+			"correct": "Sherlock Holmes",
+			"wrong": [
+				"Hercule Poirot",
+				"Auguste Dupin",
+				"Sam Spade"
+			]
+		},
+		"neu-051": {
+			"de": "Wer schrieb den Roman 1984?",
+			"question": "Who wrote the novel “1984”?",
+			"correct": "George Orwell",
+			"wrong": [
+				"Aldous Huxley",
+				"Ray Bradbury",
+				"H. G. Wells"
+			]
+		},
+		"neu-052": {
+			"de": "Welches Instrument hat normalerweise schwarze und weiße Tasten?",
+			"question": "Which instrument normally has black and white keys?",
+			"correct": "Piano",
+			"wrong": [
+				"Guitar",
+				"Trumpet",
+				"Violin"
+			]
+		},
+		"neu-053": {
+			"de": "Welche Band veröffentlichte das Album Abbey Road?",
+			"question": "Which band released the album “Abbey Road”?",
+			"correct": "The Beatles",
+			"wrong": [
+				"The Rolling Stones",
+				"Queen",
+				"Pink Floyd"
+			]
+		},
+		"neu-054": {
+			"de": "Welcher Komponist schrieb die Oper Die Zauberflöte?",
+			"question": "Which composer wrote the opera “The Magic Flute”?",
+			"correct": "Wolfgang Amadeus Mozart",
+			"wrong": [
+				"Richard Wagner",
+				"Giuseppe Verdi",
+				"George Frideric Handel"
+			]
+		},
+		"neu-055": {
+			"de": "Wie viele Ringe hat das olympische Symbol?",
+			"question": "How many rings are there in the Olympic symbol?",
+			"correct": "5",
+			"wrong": [
+				"4",
+				"6",
+				"7"
+			]
+		},
+		"neu-056": {
+			"de": "Wie lange dauert ein reguläres Fußballspiel ohne Nachspielzeit?",
+			"question": "How long is a regular soccer match, not counting stoppage time?",
+			"correct": "90 minutes",
+			"wrong": [
+				"80 minutes",
+				"100 minutes",
+				"120 minutes"
+			]
+		},
+		"neu-057": {
+			"de": "In welcher Sportart gibt es einen Slam Dunk?",
+			"question": "In which sport can you score with a slam dunk?",
+			"correct": "Basketball",
+			"wrong": [
+				"Volleyball",
+				"Handball",
+				"Tennis"
+			]
+		},
+		"neu-058": {
+			"de": "Wie viele Löcher hat eine reguläre Golfrunde?",
+			"question": "How many holes are there in a standard round of golf?",
+			"correct": "18",
+			"wrong": [
+				"9",
+				"12",
+				"24"
+			]
+		},
+		"neu-059": {
+			"de": "Welches Land gewann die erste Fußball-Weltmeisterschaft 1930?",
+			"question": "Which country won the first soccer World Cup in 1930?",
+			"correct": "Uruguay",
+			"wrong": [
+				"Brazil",
+				"Italy",
+				"Argentina"
+			]
+		},
+		"neu-060": {
+			"de": "Aus welchem Land stammt Sushi ursprünglich?",
+			"question": "Which country is modern sushi from?",
+			"correct": "Japan",
+			"wrong": [
+				"China",
+				"Thailand",
+				"South Korea"
+			]
+		},
+		"neu-061": {
+			"de": "Welche Frucht ist botanisch gesehen eine Beere?",
+			"question": "Which of these fruits is a berry, botanically speaking?",
+			"correct": "Banana",
+			"wrong": [
+				"Strawberry",
+				"Raspberry",
+				"Cherry"
+			]
+		},
+		"neu-062": {
+			"de": "Aus welcher Pflanze wird Kakao gewonnen?",
+			"question": "Which plant does cocoa come from?",
+			"correct": "Cacao tree",
+			"wrong": [
+				"Coffee plant",
+				"Tea plant",
+				"Vanilla orchid"
+			]
+		},
+		"neu-063": {
+			"de": "Welches Gewürz wird aus den getrockneten Narben einer Krokusart gewonnen?",
+			"question": "Which spice is made from the dried stigmas of a type of crocus?",
+			"correct": "Saffron",
+			"wrong": [
+				"Cardamom",
+				"Turmeric",
+				"Cinnamon"
+			]
+		},
+		"neu-064": {
+			"de": "Wofür steht die Abkürzung USB?",
+			"question": "What does the abbreviation USB stand for?",
+			"correct": "Universal Serial Bus",
+			"wrong": [
+				"United System Board",
+				"Universal Storage Box",
+				"Unified Signal Base"
+			]
+		},
+		"neu-065": {
+			"de": "Wer gilt als Erfinder des World Wide Web?",
+			"question": "Who is credited with inventing the World Wide Web?",
+			"correct": "Tim Berners-Lee",
+			"wrong": [
+				"Bill Gates",
+				"Steve Jobs",
+				"Alan Turing"
+			]
+		},
+		"neu-066": {
+			"de": "Welche Programmiersprache wurde nach einer Schlange benannt?",
+			"question": "Which programming language shares its name with a snake?",
+			"correct": "Python",
+			"wrong": [
+				"Java",
+				"Ruby",
+				"Swift"
+			]
+		},
+		"neu-067": {
+			"de": "Wie viele Mitglieder hat der Deutsche Bundestag mindestens laut gesetzlicher Regelgröße seit der Wahlrechtsreform?",
+			"question": "How many seats does the German Bundestag have under the electoral reform of 2023?",
+			"correct": "630",
+			"wrong": [
+				"598",
+				"650",
+				"709"
+			]
+		},
+		"neu-068": {
+			"de": "Wie hoch ist der Eiffelturm inklusive Antenne?",
+			"question": "How tall is the Eiffel Tower, including its antenna?"
+		},
+		"neu-069": {
+			"de": "Wie lang ist der Äquator ungefähr?",
+			"question": "Roughly how long is the equator?"
+		},
+		"neu-070": {
+			"de": "Wie groß ist die Fläche der Sahara ungefähr?",
+			"question": "Roughly how large is the area of the Sahara?"
+		},
+		"neu-071": {
+			"de": "Wie hoch ist die Zugspitze?",
+			"question": "How high is the Zugspitze, Germany's tallest mountain?"
+		},
+		"neu-072": {
+			"de": "Wie lang ist der Rhein ungefähr?",
+			"question": "Roughly how long is the River Rhine?"
+		},
+		"neu-073": {
+			"de": "Wie groß ist die Fläche Australiens ungefähr?",
+			"question": "Roughly how large is the area of Australia?"
+		},
+		"neu-074": {
+			"de": "In welchem Jahr wurde die Unabhängigkeitserklärung der USA verabschiedet?",
+			"question": "In which year was the US Declaration of Independence adopted?"
+		},
+		"neu-075": {
+			"de": "Wie viele Jahre dauerte der Hundertjährige Krieg tatsächlich ungefähr?",
+			"question": "Roughly how many years did the Hundred Years' War actually last?"
+		},
+		"neu-076": {
+			"de": "In welchem Jahr wurde die erste gedruckte Gutenberg-Bibel fertiggestellt?",
+			"question": "In which year was the first printed Gutenberg Bible completed?"
+		},
+		"neu-077": {
+			"de": "Wie alt kann eine Riesenschildkröte ungefähr werden?",
+			"question": "Roughly how old can a giant tortoise get?"
+		},
+		"neu-078": {
+			"de": "Wie viele Beine hat ein Tausendfüßer ungefähr maximal bei den bekannten Arten?",
+			"question": "What is roughly the highest number of legs ever counted on a millipede?"
+		},
+		"neu-079": {
+			"de": "Wie viele Liter Wasser kann ein ausgewachsener Blauwal ungefähr fassen?",
+			"question": "Roughly how much water can an adult blue whale take in with one gulp?"
+		},
+		"neu-080": {
+			"de": "Wie alt können Grönlandhaie ungefähr werden?",
+			"question": "Roughly how old can Greenland sharks get?"
+		},
+		"neu-081": {
+			"de": "Wie viel Blut hat ein erwachsener Mensch ungefähr?",
+			"question": "Roughly how much blood does an adult human have?"
+		},
+		"neu-082": {
+			"de": "Wie viele Atemzüge macht ein erwachsener Mensch in Ruhe ungefähr pro Minute?",
+			"question": "Roughly how many breaths does an adult take per minute at rest?"
+		},
+		"neu-083": {
+			"de": "Wie lang ist der Dünndarm eines erwachsenen Menschen ungefähr?",
+			"question": "Roughly how long is an adult's small intestine?"
+		},
+		"neu-084": {
+			"de": "Bei welcher Temperatur kocht Wasser auf Meereshöhe?",
+			"question": "At what temperature does water boil at sea level?"
+		},
+		"neu-085": {
+			"de": "Wie schnell ist Schall in Luft bei etwa 20 Grad Celsius?",
+			"question": "How fast does sound travel through air at about 20 degrees Celsius?"
+		},
+		"neu-086": {
+			"de": "Wie viele chemische Elemente sind derzeit offiziell anerkannt?",
+			"question": "How many chemical elements are officially recognized today?"
+		},
+		"neu-087": {
+			"de": "Wie lange braucht die Erde ungefähr für eine vollständige Umrundung der Sonne?",
+			"question": "Roughly how long does Earth take to complete one orbit around the Sun?"
+		},
+		"neu-088": {
+			"de": "Wie viele Kilometer legt Licht in einer Sekunde im Vakuum zurück?",
+			"question": "How many kilometers does light travel in one second in a vacuum?"
+		},
+		"neu-089": {
+			"de": "Wie weit ist die Erde durchschnittlich von der Sonne entfernt?",
+			"question": "How far is Earth from the Sun on average?"
+		},
+		"neu-090": {
+			"de": "Wie alt ist das Universum nach aktuellen wissenschaftlichen Schätzungen?",
+			"question": "How old is the universe according to current scientific estimates?"
+		},
+		"neu-091": {
+			"de": "Wie lange benötigt das Licht der Sonne ungefähr bis zur Erde?",
+			"question": "Roughly how long does sunlight take to reach Earth?"
+		},
+		"neu-092": {
+			"de": "Wie viele Kilometer beträgt ein Lichtjahr ungefähr?",
+			"question": "Roughly how many kilometers are there in a light-year?"
+		},
+		"neu-093": {
+			"de": "Wie viele Jahre malte Leonardo da Vinci ungefähr an der Mona Lisa?",
+			"question": "Roughly how many years did Leonardo da Vinci work on the Mona Lisa?"
+		},
+		"neu-094": {
+			"de": "Wie viele Seiten hat Goethes Faust I und II zusammen ungefähr in einer gängigen Gesamtausgabe?",
+			"question": "Roughly how many pages do parts one and two of Goethe's “Faust” take up together in a typical complete edition?"
+		},
+		"neu-095": {
+			"de": "Wie lang ist ein Marathon offiziell?",
+			"question": "How long is an official marathon?"
+		},
+		"neu-096": {
+			"de": "Wie hoch hängt ein Basketballkorb über dem Spielfeld?",
+			"question": "How high above the court is a basketball hoop?"
+		},
+		"neu-097": {
+			"de": "Wie viel Koffein enthält eine Tasse Filterkaffee mit etwa 200 ml durchschnittlich?",
+			"question": "How much caffeine is there on average in a cup of filter coffee of about 200 ml?"
+		},
+		"neu-098": {
+			"de": "In welchem Jahr wurde das erste iPhone vorgestellt?",
+			"question": "In which year was the first iPhone unveiled?"
+		},
+		"neu-099": {
+			"de": "Wie viele Transistoren hatte der erste Intel 4004 Mikroprozessor ungefähr?",
+			"question": "Roughly how many transistors did the Intel 4004, Intel's first microprocessor, have?"
+		},
+		"neu-100": {
+			"de": "Wie viele Amtssprachen hat die Europäische Union?",
+			"question": "How many official languages does the European Union have?"
+		},
+		"neu-102": {
+			"de": "Welche ungarische Hauptstadt liegt direkt an der Donau?",
+			"question": "Which of these cities on the Danube is the capital of Hungary?",
+			"correct": "Budapest",
+			"wrong": [
+				"Vienna",
+				"Belgrade",
+				"Bratislava"
+			]
+		},
+		"neu-103": {
+			"de": "Welcher Wasserfall in Venezuela gilt als der höchste der Welt?",
+			"question": "Which waterfall in Venezuela is considered the highest in the world?",
+			"correct": "Angel Falls",
+			"wrong": [
+				"Niagara Falls",
+				"Iguazú Falls",
+				"Victoria Falls"
+			]
+		},
+		"neu-104": {
+			"de": "Was ist die größte Insel der Erde?",
+			"question": "What is the largest island on Earth?",
+			"correct": "Greenland",
+			"wrong": [
+				"Madagascar",
+				"Borneo",
+				"New Guinea"
+			]
+		},
+		"neu-105": {
+			"de": "Welche Meerenge trennt Asien von Nordamerika?",
+			"question": "Which strait separates Asia from North America?",
+			"correct": "Bering Strait",
+			"wrong": [
+				"Strait of Gibraltar",
+				"Strait of Malacca",
+				"Bosporus"
+			]
+		},
+		"neu-106": {
+			"de": "Wie heißt die Hauptstadt von Marokko?",
+			"question": "What is the capital of Morocco?",
+			"correct": "Rabat",
+			"wrong": [
+				"Marrakesh",
+				"Casablanca",
+				"Fez"
+			]
+		},
+		"neu-107": {
+			"de": "Welcher Fluss ist der längste Europas?",
+			"question": "Which river is the longest in Europe?",
+			"correct": "Volga",
+			"wrong": [
+				"Danube",
+				"Rhine",
+				"Dnieper"
+			]
+		},
+		"neu-108": {
+			"de": "In welchem Land liegt die Region Transsilvanien?",
+			"question": "In which country is the region of Transylvania?",
+			"correct": "Romania",
+			"wrong": [
+				"Hungary",
+				"Bulgaria",
+				"Serbia"
+			]
+		},
+		"neu-109": {
+			"de": "Wie heißt die größte heiße Wüste der Erde?",
+			"question": "What is the largest hot desert on Earth called?",
+			"correct": "Sahara",
+			"wrong": [
+				"Gobi",
+				"Kalahari",
+				"Arabian Desert"
+			]
+		},
+		"neu-110": {
+			"de": "Welches Gebirge gilt als Teil der Grenze zwischen Europa und Asien?",
+			"question": "Which mountain range is considered part of the border between Europe and Asia?",
+			"correct": "Urals",
+			"wrong": [
+				"Alps",
+				"Pyrenees",
+				"Carpathians"
+			]
+		},
+		"neu-111": {
+			"de": "Wer war die erste Frau, die einen Nobelpreis erhielt?",
+			"question": "Who was the first woman to win a Nobel Prize?",
+			"correct": "Marie Curie",
+			"wrong": [
+				"Ada Lovelace",
+				"Florence Nightingale",
+				"Lise Meitner"
+			]
+		},
+		"neu-112": {
+			"de": "In welchem Jahr begann die Französische Revolution?",
+			"question": "In which year did the French Revolution begin?",
+			"correct": "1789",
+			"wrong": [
+				"1776",
+				"1804",
+				"1815"
+			]
+		},
+		"neu-113": {
+			"de": "In welchem Jahr wurde die Magna Carta besiegelt?",
+			"question": "In which year was Magna Carta sealed?",
+			"correct": "1215",
+			"wrong": [
+				"1066",
+				"1492",
+				"1348"
+			]
+		},
+		"neu-114": {
+			"de": "Welche Schrift ist besonders mit dem alten Ägypten verbunden?",
+			"question": "Which writing system is most closely associated with ancient Egypt?",
+			"correct": "Hieroglyphs",
+			"wrong": [
+				"Cuneiform",
+				"Runes",
+				"Cyrillic"
+			]
+		},
+		"neu-115": {
+			"de": "Wer gilt als erster römischer Kaiser?",
+			"question": "Who is considered the first Roman emperor?",
+			"correct": "Augustus",
+			"wrong": [
+				"Julius Caesar",
+				"Nero",
+				"Trajan"
+			]
+		},
+		"neu-116": {
+			"de": "Wie heißt Konstantinopel heute?",
+			"question": "What is Constantinople called today?",
+			"correct": "Istanbul",
+			"wrong": [
+				"Ankara",
+				"Izmir",
+				"Antalya"
+			]
+		},
+		"neu-117": {
+			"de": "Welcher Friedensvertrag wurde 1919 nach dem Ersten Weltkrieg mit Deutschland geschlossen?",
+			"question": "Which peace treaty was signed with Germany in 1919 after World War I?",
+			"correct": "Treaty of Versailles",
+			"wrong": [
+				"Treaty of Trianon",
+				"Treaty of Brest-Litovsk",
+				"Treaty of Saint-Germain"
+			]
+		},
+		"neu-118": {
+			"de": "Wer gründete das Mongolische Reich?",
+			"question": "Who founded the Mongol Empire?",
+			"correct": "Genghis Khan",
+			"wrong": [
+				"Kublai Khan",
+				"Attila",
+				"Tamerlane"
+			]
+		},
+		"neu-119": {
+			"de": "Welches antike Weltwunder stand in Alexandria?",
+			"question": "Which ancient wonder of the world stood in Alexandria?",
+			"correct": "The Lighthouse of Alexandria",
+			"wrong": [
+				"The Colossus of Rhodes",
+				"The Temple of Artemis",
+				"The Hanging Gardens"
+			]
+		},
+		"neu-120": {
+			"de": "Wie hieß die Hauptstadt des Inkareiches?",
+			"question": "What was the capital of the Inca Empire?",
+			"correct": "Cusco",
+			"wrong": [
+				"Lima",
+				"Quito",
+				"La Paz"
+			]
+		},
+		"neu-121": {
+			"de": "In welchem Jahr wurde die japanische Stadt Edo in Tokio umbenannt?",
+			"question": "In which year was the Japanese city of Edo renamed Tokyo?",
+			"correct": "1868",
+			"wrong": [
+				"1603",
+				"1912",
+				"1945"
+			]
+		},
+		"neu-122": {
+			"de": "Wie hieß der erste künstliche Satellit der Erde?",
+			"question": "What was the first artificial satellite of Earth called?",
+			"correct": "Sputnik 1",
+			"wrong": [
+				"Explorer 1",
+				"Apollo 1",
+				"Vostok 1"
+			]
+		},
+		"neu-123": {
+			"de": "In welcher antiken griechischen Stadt entwickelte sich die frühe Demokratie?",
+			"question": "In which ancient Greek city did early democracy develop?",
+			"correct": "Athens",
+			"wrong": [
+				"Sparta",
+				"Corinth",
+				"Thebes"
+			]
+		},
+		"neu-124": {
+			"de": "Welches Reich wurde von Süleyman dem Prächtigen regiert?",
+			"question": "Which empire was ruled by Suleiman the Magnificent?",
+			"correct": "Ottoman Empire",
+			"wrong": [
+				"Persian Empire",
+				"Mongol Empire",
+				"Byzantine Empire"
+			]
+		},
+		"neu-125": {
+			"de": "Zu welcher Tiergruppe gehören Kängurus?",
+			"question": "Which group of animals do kangaroos belong to?",
+			"correct": "Marsupials",
+			"wrong": [
+				"Rodents",
+				"Carnivores",
+				"Primates"
+			]
+		},
+		"neu-126": {
+			"de": "Welches Landtier hat den längsten Hals?",
+			"question": "Which land animal has the longest neck?",
+			"correct": "Giraffe",
+			"wrong": [
+				"Camel",
+				"Ostrich",
+				"Elephant"
+			]
+		},
+		"neu-127": {
+			"de": "Welcher Vogel ist der größte lebende Vogel der Welt?",
+			"question": "Which is the largest living bird in the world?",
+			"correct": "Ostrich",
+			"wrong": [
+				"Condor",
+				"Albatross",
+				"Emu"
+			]
+		},
+		"neu-128": {
+			"de": "Welches Insekt produziert Honig?",
+			"question": "Which insect do we get honey from?",
+			"correct": "Honeybee",
+			"wrong": [
+				"Wasp",
+				"Ant",
+				"Bumblebee"
+			]
+		},
+		"neu-129": {
+			"de": "Wie nennt man die Larve eines Frosches?",
+			"question": "What is the larva of a frog called?",
+			"correct": "Tadpole",
+			"wrong": [
+				"Caterpillar",
+				"Maggot",
+				"Nymph"
+			]
+		},
+		"neu-130": {
+			"de": "Welches Reptil ist dafür bekannt, seine alte Haut oft als Ganzes abzustreifen?",
+			"question": "Which reptile is known for often shedding its old skin in one piece?",
+			"correct": "Snake",
+			"wrong": [
+				"Turtle",
+				"Crocodile",
+				"Chameleon"
+			]
+		},
+		"neu-131": {
+			"de": "Was ist das größte heute lebende Reptil?",
+			"question": "What is the largest reptile alive today?",
+			"correct": "Saltwater crocodile",
+			"wrong": [
+				"Anaconda",
+				"Nile crocodile",
+				"Komodo dragon"
+			]
+		},
+		"neu-132": {
+			"de": "Welches Gas nehmen Pflanzen bei der Photosynthese hauptsächlich auf?",
+			"question": "Which gas do plants mainly take in during photosynthesis?",
+			"correct": "Carbon dioxide",
+			"wrong": [
+				"Oxygen",
+				"Nitrogen",
+				"Hydrogen"
+			]
+		},
+		"neu-133": {
+			"de": "Welcher Vogel kann seinen Kopf um bis zu etwa 270 Grad drehen?",
+			"question": "Which bird can turn its head by up to about 270 degrees?",
+			"correct": "Owl",
+			"wrong": [
+				"Eagle",
+				"Woodpecker",
+				"Stork"
+			]
+		},
+		"neu-134": {
+			"de": "Welche Hauptaufgabe haben die Wurzeln einer Pflanze?",
+			"question": "What is the main job of a plant's roots?",
+			"correct": "Absorbing water and minerals",
+			"wrong": [
+				"Producing flowers",
+				"Absorbing sunlight",
+				"Forming seeds"
+			]
+		},
+		"neu-135": {
+			"de": "Wie nennt man eine Gruppe von zusammenlebenden Löwen?",
+			"question": "What do you call a group of lions living together?",
+			"correct": "Pride",
+			"wrong": [
+				"Flock",
+				"Herd",
+				"Colony"
+			]
+		},
+		"neu-136": {
+			"de": "Welches Tier ist für sein schwarz-weißes Fell und seine Herkunft aus China bekannt?",
+			"question": "Which animal from China is known for its black and white fur?",
+			"correct": "Giant panda",
+			"wrong": [
+				"Koala",
+				"Raccoon",
+				"Polar bear"
+			]
+		},
+		"neu-137": {
+			"de": "Was ist das größte Organ des menschlichen Körpers?",
+			"question": "What is the largest organ of the human body?",
+			"correct": "Skin",
+			"wrong": [
+				"Liver",
+				"Lungs",
+				"Small intestine"
+			]
+		},
+		"neu-138": {
+			"de": "Wie heißt der kleinste Knochen im menschlichen Körper?",
+			"question": "What is the smallest bone in the human body called?",
+			"correct": "Stapes (stirrup)",
+			"wrong": [
+				"Malleus (hammer)",
+				"Incus (anvil)",
+				"Hyoid bone"
+			]
+		},
+		"neu-139": {
+			"de": "Wie viele Kammern hat das menschliche Herz?",
+			"question": "How many chambers does the human heart have?",
+			"correct": "4",
+			"wrong": [
+				"2",
+				"3",
+				"5"
+			]
+		},
+		"neu-140": {
+			"de": "Welches Vitamin kann der menschliche Körper mithilfe von Sonnenlicht bilden?",
+			"question": "Which vitamin can the human body produce with the help of sunlight?",
+			"correct": "Vitamin D",
+			"wrong": [
+				"Vitamin C",
+				"Vitamin B12",
+				"Vitamin K"
+			]
+		},
+		"neu-141": {
+			"de": "Welches Organ produziert die Gallenflüssigkeit?",
+			"question": "Which organ produces bile?",
+			"correct": "Liver",
+			"wrong": [
+				"Stomach",
+				"Pancreas",
+				"Kidney"
+			]
+		},
+		"neu-142": {
+			"de": "Welcher Stoff in den roten Blutkörperchen bindet Sauerstoff?",
+			"question": "Which substance in red blood cells binds oxygen?",
+			"correct": "Hemoglobin",
+			"wrong": [
+				"Insulin",
+				"Keratin",
+				"Collagen"
+			]
+		},
+		"neu-143": {
+			"de": "Wie heißt der längste Muskel des menschlichen Körpers?",
+			"question": "What is the longest muscle in the human body called?",
+			"correct": "Sartorius",
+			"wrong": [
+				"Gluteus maximus",
+				"Biceps",
+				"Trapezius"
+			]
+		},
+		"neu-144": {
+			"de": "Wie heißt die größte Arterie des menschlichen Körpers?",
+			"question": "What is the largest artery in the human body called?",
+			"correct": "Aorta",
+			"wrong": [
+				"Carotid artery",
+				"Pulmonary artery",
+				"Femoral artery"
+			]
+		},
+		"neu-145": {
+			"de": "Wie viele Knochen hat eine menschliche Hand normalerweise?",
+			"question": "How many bones does a human hand normally have?",
+			"correct": "27",
+			"wrong": [
+				"24",
+				"26",
+				"30"
+			]
+		},
+		"neu-146": {
+			"de": "Welcher Teil des Gehirns ist besonders wichtig für Gleichgewicht und Koordination?",
+			"question": "Which part of the brain is especially important for balance and coordination?",
+			"correct": "Cerebellum",
+			"wrong": [
+				"Cerebrum",
+				"Hypothalamus",
+				"Brainstem"
+			]
+		},
+		"neu-147": {
+			"de": "Welchen pH-Wert hat reines Wasser bei 25 Grad Celsius?",
+			"question": "What is the pH of pure water at 25 degrees Celsius?",
+			"correct": "7",
+			"wrong": [
+				"0",
+				"5",
+				"14"
+			]
+		},
+		"neu-148": {
+			"de": "Welches chemische Element hat das Symbol Na?",
+			"question": "Which chemical element has the symbol Na?",
+			"correct": "Sodium",
+			"wrong": [
+				"Neon",
+				"Nickel",
+				"Nitrogen"
+			]
+		},
+		"neu-149": {
+			"de": "Wie heißt die SI-Einheit der elektrischen Stromstärke?",
+			"question": "What is the SI unit of electric current?",
+			"correct": "Ampere",
+			"wrong": [
+				"Volt",
+				"Ohm",
+				"Watt"
+			]
+		},
+		"neu-150": {
+			"de": "Wie lautet die chemische Formel von Wasserstoffperoxid?",
+			"question": "What is the chemical formula of hydrogen peroxide?",
+			"correct": "H2O2",
+			"wrong": [
+				"H2O",
+				"HO2",
+				"H3O"
+			]
+		},
+		"neu-151": {
+			"de": "Welche elektromagnetische Strahlung hat die höchste Frequenz?",
+			"question": "Which type of electromagnetic radiation has the highest frequency?",
+			"correct": "Gamma rays",
+			"wrong": [
+				"Ultraviolet",
+				"Infrared",
+				"Radio waves"
+			]
+		},
+		"neu-152": {
+			"de": "Mit welchem Gerät misst man den Luftdruck?",
+			"question": "Which instrument measures air pressure?",
+			"correct": "Barometer",
+			"wrong": [
+				"Thermometer",
+				"Hygrometer",
+				"Anemometer"
+			]
+		},
+		"neu-153": {
+			"de": "Wie nennt man den Übergang eines Stoffes vom flüssigen in den gasförmigen Zustand?",
+			"question": "What is the change from liquid to gas called?",
+			"correct": "Vaporization",
+			"wrong": [
+				"Condensation",
+				"Freezing",
+				"Sublimation"
+			]
+		},
+		"neu-154": {
+			"de": "Welche Form hat die Struktur eines DNA-Moleküls?",
+			"question": "What is the shape of a DNA molecule?",
+			"correct": "Double helix",
+			"wrong": [
+				"Single ring",
+				"Cube",
+				"Single spiral"
+			]
+		},
+		"neu-155": {
+			"de": "Welches Gas geben Pflanzen bei der Photosynthese hauptsächlich ab?",
+			"question": "Which gas do plants mainly release during photosynthesis?",
+			"correct": "Oxygen",
+			"wrong": [
+				"Carbon dioxide",
+				"Nitrogen",
+				"Methane"
+			]
+		},
+		"neu-156": {
+			"de": "Nach wem ist die SI-Einheit der Kraft benannt?",
+			"question": "Who is the SI unit of force named after?",
+			"correct": "Isaac Newton",
+			"wrong": [
+				"Albert Einstein",
+				"James Joule",
+				"Michael Faraday"
+			]
+		},
+		"neu-157": {
+			"de": "Wer entwickelte eine frühe Form des heute bekannten Periodensystems der Elemente?",
+			"question": "Who developed an early form of today's periodic table of elements?",
+			"correct": "Dmitri Mendeleev",
+			"wrong": [
+				"Marie Curie",
+				"Niels Bohr",
+				"Ernest Rutherford"
+			]
+		},
+		"neu-158": {
+			"de": "Wofür steht die Abkürzung CPU?",
+			"question": "What does the abbreviation CPU stand for?",
+			"correct": "Central Processing Unit",
+			"wrong": [
+				"Computer Personal Unit",
+				"Central Program Utility",
+				"Core Processing User"
+			]
+		},
+		"neu-159": {
+			"de": "Welche Skala wird traditionell zur Angabe der Stärke von Erdbeben verwendet?",
+			"question": "Which scale is traditionally used to rate the strength of earthquakes?",
+			"correct": "Richter scale",
+			"wrong": [
+				"Beaufort scale",
+				"Fujita scale",
+				"Mohs scale"
+			]
+		},
+		"neu-160": {
+			"de": "Welche Primzahl ist die einzige gerade Primzahl?",
+			"question": "Which is the only even prime number?",
+			"correct": "2",
+			"wrong": [
+				"4",
+				"6",
+				"8"
+			]
+		},
+		"neu-161": {
+			"de": "Welcher Planet benötigt ungefähr 243 Erdentage für eine Drehung um die eigene Achse?",
+			"question": "Which planet takes about 243 Earth days to rotate once on its axis?",
+			"correct": "Venus",
+			"wrong": [
+				"Mars",
+				"Jupiter",
+				"Saturn"
+			]
+		},
+		"neu-162": {
+			"de": "Wie heißt der sonnennächste Stern außerhalb unseres Sonnensystems?",
+			"question": "What is the closest star to the Sun called?",
+			"correct": "Proxima Centauri",
+			"wrong": [
+				"Sirius",
+				"Betelgeuse",
+				"Vega"
+			]
+		},
+		"neu-163": {
+			"de": "Wie heißt die Mondphase, bei der der Mond zwischen Erde und Sonne steht?",
+			"question": "What is the phase called when the Moon is between Earth and the Sun?",
+			"correct": "New moon",
+			"wrong": [
+				"Full moon",
+				"Half moon",
+				"Crescent moon"
+			]
+		},
+		"neu-164": {
+			"de": "Wie nennt man einen Meteoriten, der die Erdoberfläche erreicht?",
+			"question": "What do you call a space rock that makes it all the way to Earth's surface?",
+			"correct": "Meteorite",
+			"wrong": [
+				"Comet",
+				"Asteroid",
+				"Shooting star"
+			]
+		},
+		"neu-165": {
+			"de": "Wer schrieb den Roman Don Quijote?",
+			"question": "Who wrote the novel “Don Quixote”?",
+			"correct": "Miguel de Cervantes",
+			"wrong": [
+				"Lope de Vega",
+				"Dante Alighieri",
+				"William Shakespeare"
+			]
+		},
+		"neu-166": {
+			"de": "Wer komponierte das Werk Die vier Jahreszeiten?",
+			"question": "Who composed “The Four Seasons”?",
+			"correct": "Antonio Vivaldi",
+			"wrong": [
+				"Johann Sebastian Bach",
+				"Frédéric Chopin",
+				"Joseph Haydn"
+			]
+		},
+		"neu-167": {
+			"de": "Welches Holzblasinstrument besitzt ein einfaches Rohrblatt?",
+			"question": "Which woodwind instrument has a single reed?",
+			"correct": "Clarinet",
+			"wrong": [
+				"Oboe",
+				"Flute",
+				"Bassoon"
+			]
+		},
+		"neu-168": {
+			"de": "Wie groß ist der Umfang des Mondes am Äquator ungefähr?",
+			"question": "Roughly how long is the Moon's circumference at its equator?"
+		},
+		"neu-169": {
+			"de": "Wie tief ist der Baikalsee an seiner tiefsten Stelle?",
+			"question": "How deep is Lake Baikal at its deepest point?"
+		},
+		"neu-170": {
+			"de": "Wie tief sind die Weltmeere im Durchschnitt ungefähr?",
+			"question": "Roughly how deep are the world's oceans on average?"
+		},
+		"neu-171": {
+			"de": "Wie viele souveräne Staaten gibt es auf dem afrikanischen Kontinent?",
+			"question": "How many sovereign states are there on the African continent?"
+		},
+		"neu-172": {
+			"de": "Wie viele Knochen hat eine menschliche Hand?",
+			"question": "How many bones does a human hand have?"
+		},
+		"neu-173": {
+			"de": "Wie viele Felder hat ein gewöhnliches Schachbrett?",
+			"question": "How many squares does a standard chessboard have?"
+		},
+		"neu-174": {
+			"de": "Wie lange benötigt das Licht des Mondes ungefähr bis zur Erde?",
+			"question": "Roughly how long does light from the Moon take to reach Earth?"
+		},
+		"neu-175": {
+			"de": "Wie lang ist das Great Barrier Reef vor Australien ungefähr?",
+			"question": "Roughly how long is the Great Barrier Reef off Australia?"
+		},
+		"neu-176": {
+			"de": "Wie viele Zähne hat ein ausgewachsener Hund normalerweise?",
+			"question": "How many teeth does an adult dog normally have?"
+		},
+		"neu-177": {
+			"de": "Wie tief ist der Bodensee an seiner tiefsten Stelle ungefähr?",
+			"question": "Roughly how deep is Lake Constance at its deepest point?"
+		},
+		"neu-178": {
+			"de": "Wie viele souveräne Staaten gibt es in Südamerika?",
+			"question": "How many sovereign states are there in South America?"
+		},
+		"neu-179": {
+			"de": "Wie lange benötigt Saturn ungefähr für einen Umlauf um die Sonne?",
+			"question": "Roughly how long does Saturn take to orbit the Sun?"
+		},
+		"neu-180": {
+			"de": "Wie heiß kann ein Blitzkanal ungefähr werden?",
+			"question": "Roughly how hot can a lightning bolt get?"
+		},
+		"neu-181": {
+			"de": "Wie oft schlägt das menschliche Herz ungefähr an einem Tag?",
+			"question": "Roughly how many times does the human heart beat in a day?"
+		},
+		"neu-182": {
+			"de": "Wie viel wiegt ein ausgewachsener Blauwal ungefähr?",
+			"question": "Roughly how much does an adult blue whale weigh?"
+		},
+		"neu-183": {
+			"de": "Wie schnell kann ein Gepard ungefähr laufen?",
+			"question": "Roughly how fast can a cheetah run?"
+		},
+		"neu-184": {
+			"de": "Wie groß ist der Durchmesser der Erde am Äquator ungefähr?",
+			"question": "How large is Earth's average diameter?"
+		},
+		"neu-185": {
+			"de": "Wie hoch ist der japanische Berg Fuji?",
+			"question": "How high is Mount Fuji in Japan?"
+		},
+		"neu-186": {
+			"de": "Wie groß ist die Flügelspannweite eines Wanderalbatros ungefähr?",
+			"question": "What is the approximate wingspan of a wandering albatross?"
+		},
+		"neu-187": {
+			"de": "Wie viele Tage benötigt Merkur für einen Umlauf um die Sonne?",
+			"question": "How many days does Mercury take to orbit the Sun?"
+		},
+		"neu-188": {
+			"de": "Wie viel Wasser fasst ein olympisches Schwimmbecken mit 50 x 25 Metern und 2 Metern Tiefe?",
+			"question": "How much water does an Olympic swimming pool hold if it is 50 by 25 meters and 2 meters deep?"
+		},
+		"neu-189": {
+			"de": "Wie viele Muskeln hat der menschliche Körper ungefähr?",
+			"question": "Roughly how many muscles does the human body have?"
+		},
+		"neu-190": {
+			"de": "Wie viele Kilometer legt die Internationale Raumstation bei einer Erdumrundung ungefähr zurück?",
+			"question": "Roughly how many kilometers does the International Space Station travel in one orbit of Earth?"
+		},
+		"neu-191": {
+			"de": "Wie viele Sekunden hat ein Tag?",
+			"question": "How many seconds are there in a day?"
+		},
+		"neu-192": {
+			"de": "Bei welcher Temperatur siedet reiner Ethanol bei Normaldruck?",
+			"question": "At what temperature does pure ethanol boil at standard pressure?"
+		},
+		"neu-193": {
+			"de": "Wie lang ist der Panamakanal ungefähr?",
+			"question": "Roughly how long is the Panama Canal?"
+		},
+		"neu-194": {
+			"de": "Wie hoch ist der Wasserfall Salto Ángel in Venezuela?",
+			"question": "How high is Angel Falls in Venezuela?"
+		},
+		"neu-195": {
+			"de": "Wie oft schlägt ein Kolibri bei vielen Arten ungefähr pro Sekunde mit den Flügeln?",
+			"question": "Roughly how many times per second do many hummingbird species beat their wings?"
+		},
+		"neu-196": {
+			"de": "Wie lang ist ein olympisches Schwimmbecken?",
+			"question": "How long is an Olympic swimming pool?"
+		},
+		"neu-197": {
+			"de": "Wie lange dauert die Tragzeit eines Elefanten ungefähr?",
+			"question": "Roughly how long is an elephant pregnant?"
+		},
+		"neu-198": {
+			"de": "Wie lange braucht das Licht der Sonne ungefähr bis zum Pluto?",
+			"question": "Roughly how long does sunlight take to reach Pluto?"
+		},
+		"neu-199": {
+			"de": "Wie groß ist der Durchmesser des Mondes ungefähr?",
+			"question": "Roughly how large is the Moon's diameter?"
+		},
+		"neu-200": {
+			"de": "Wie groß ist die gesamte Oberfläche der Erde ungefähr?",
+			"question": "Roughly how large is the entire surface of Earth?"
+		},
+		"neu-201": {
+			"de": "Wie heißt die Hauptstadt von Norwegen?",
+			"question": "What is the capital of Norway?",
+			"correct": "Oslo",
+			"wrong": [
+				"Stockholm",
+				"Copenhagen",
+				"Helsinki"
+			]
+		},
+		"neu-202": {
+			"de": "In welcher Stadt steht das Kolosseum?",
+			"question": "In which city is the Colosseum?",
+			"correct": "Rome",
+			"wrong": [
+				"Athens",
+				"Naples",
+				"Istanbul"
+			]
+		},
+		"neu-203": {
+			"de": "Wie heißt die Hauptstadt von Portugal?",
+			"question": "What is the capital of Portugal?",
+			"correct": "Lisbon",
+			"wrong": [
+				"Porto",
+				"Madrid",
+				"Faro"
+			]
+		},
+		"neu-204": {
+			"de": "Welches deutsche Bundesland ist flächenmäßig das größte?",
+			"question": "Which German state is the largest by area?",
+			"correct": "Bavaria",
+			"wrong": [
+				"Lower Saxony",
+				"North Rhine-Westphalia",
+				"Brandenburg"
+			]
+		},
+		"neu-205": {
+			"de": "Welches deutsche Bundesland ist flächenmäßig das kleinste?",
+			"question": "Which German state is the smallest by area?",
+			"correct": "Bremen",
+			"wrong": [
+				"Hamburg",
+				"Berlin",
+				"Saarland"
+			]
+		},
+		"neu-206": {
+			"de": "Wie heißt die Hauptstadt der Türkei?",
+			"question": "What is the capital of Turkey?",
+			"correct": "Ankara",
+			"wrong": [
+				"Istanbul",
+				"Izmir",
+				"Antalya"
+			]
+		},
+		"neu-207": {
+			"de": "Wie heißt die Hauptstadt von Neuseeland?",
+			"question": "What is the capital of New Zealand?",
+			"correct": "Wellington",
+			"wrong": [
+				"Auckland",
+				"Christchurch",
+				"Hamilton"
+			]
+		},
+		"neu-208": {
+			"de": "Welche Stadt ist Regierungssitz der Schweiz?",
+			"question": "Which city is Switzerland's seat of government?",
+			"correct": "Bern",
+			"wrong": [
+				"Zurich",
+				"Geneva",
+				"Basel"
+			]
+		},
+		"neu-209": {
+			"de": "Durch welche dieser Städte fließt die Elbe?",
+			"question": "Through which of these cities does the River Elbe flow?",
+			"correct": "Dresden",
+			"wrong": [
+				"Cologne",
+				"Munich",
+				"Stuttgart"
+			]
+		},
+		"neu-210": {
+			"de": "Wie heißt die Hauptstadt von Kasachstan?",
+			"question": "What is the capital of Kazakhstan?",
+			"correct": "Astana",
+			"wrong": [
+				"Almaty",
+				"Tashkent",
+				"Bishkek"
+			]
+		},
+		"neu-211": {
+			"de": "Welches Land hat keine rechteckige Flagge?",
+			"question": "Which country's flag is not rectangular?",
+			"correct": "Nepal",
+			"wrong": [
+				"Bhutan",
+				"Sri Lanka",
+				"Mongolia"
+			]
+		},
+		"neu-212": {
+			"de": "Welcher Staat liegt vollständig innerhalb von Südafrika?",
+			"question": "Which country lies entirely within South Africa?",
+			"correct": "Lesotho",
+			"wrong": [
+				"Botswana",
+				"Namibia",
+				"Zimbabwe"
+			]
+		},
+		"neu-213": {
+			"de": "Welches ist der flächenmäßig kleinste Staat der Welt?",
+			"question": "What is the smallest country in the world by area?",
+			"correct": "Vatican City",
+			"wrong": [
+				"Monaco",
+				"San Marino",
+				"Liechtenstein"
+			]
+		},
+		"neu-214": {
+			"de": "Zu welchem Land gehört die Osterinsel?",
+			"question": "Which country does Easter Island belong to?",
+			"correct": "Chile",
+			"wrong": [
+				"Peru",
+				"Ecuador",
+				"New Zealand"
+			]
+		},
+		"neu-215": {
+			"de": "Welcher Kanal verbindet das Mittelmeer mit dem Roten Meer?",
+			"question": "Which canal connects the Mediterranean with the Red Sea?",
+			"correct": "Suez Canal",
+			"wrong": [
+				"Panama Canal",
+				"Corinth Canal",
+				"Kiel Canal"
+			]
+		},
+		"neu-216": {
+			"de": "Auf welchem Kontinent liegt Ägypten zum größten Teil?",
+			"question": "On which continent does most of Egypt lie?",
+			"correct": "Africa",
+			"wrong": [
+				"Asia",
+				"Europe",
+				"South America"
+			]
+		},
+		"neu-217": {
+			"de": "Welche Stadt liegt auf zwei Kontinenten?",
+			"question": "Which city lies on two continents?",
+			"correct": "Istanbul",
+			"wrong": [
+				"Cairo",
+				"Athens",
+				"Moscow"
+			]
+		},
+		"neu-218": {
+			"de": "Welche Insel ist die größte im Mittelmeer?",
+			"question": "Which island is the largest in the Mediterranean?",
+			"correct": "Sicily",
+			"wrong": [
+				"Sardinia",
+				"Cyprus",
+				"Crete"
+			]
+		},
+		"neu-219": {
+			"de": "Wie heißt die Hauptstadt von Island?",
+			"question": "What is the capital of Iceland?",
+			"correct": "Reykjavík",
+			"wrong": [
+				"Akureyri",
+				"Tórshavn",
+				"Nuuk"
+			]
+		},
+		"neu-220": {
+			"de": "In welchem Jahr wurde Deutschland wiedervereinigt?",
+			"question": "In which year was Germany reunified?",
+			"correct": "1990",
+			"wrong": [
+				"1989",
+				"1991",
+				"1985"
+			]
+		},
+		"neu-221": {
+			"de": "Welches Volk baute die Pyramiden von Gizeh?",
+			"question": "Which people built the pyramids of Giza?",
+			"correct": "Egyptians",
+			"wrong": [
+				"Romans",
+				"Maya",
+				"Persians"
+			]
+		},
+		"neu-222": {
+			"de": "In welchem Jahr begann der Erste Weltkrieg?",
+			"question": "In which year did World War I begin?",
+			"correct": "1914",
+			"wrong": [
+				"1912",
+				"1916",
+				"1918"
+			]
+		},
+		"neu-223": {
+			"de": "Wer war der erste Präsident der USA?",
+			"question": "Who was the first president of the United States?",
+			"correct": "George Washington",
+			"wrong": [
+				"Thomas Jefferson",
+				"Abraham Lincoln",
+				"John Adams"
+			]
+		},
+		"neu-224": {
+			"de": "Wer betrat als erster Mensch den Mond?",
+			"question": "Who was the first person to set foot on the Moon?",
+			"correct": "Neil Armstrong",
+			"wrong": [
+				"Buzz Aldrin",
+				"Yuri Gagarin",
+				"Michael Collins"
+			]
+		},
+		"neu-225": {
+			"de": "Mit welchem Tier überquerte Hannibal die Alpen?",
+			"question": "Which animals did Hannibal cross the Alps with?",
+			"correct": "Elephants",
+			"wrong": [
+				"Camels",
+				"Rhinos",
+				"Lions"
+			]
+		},
+		"neu-226": {
+			"de": "Auf welche Insel wurde Napoleon zuletzt verbannt?",
+			"question": "To which island was Napoleon exiled the second and final time?",
+			"correct": "St. Helena",
+			"wrong": [
+				"Elba",
+				"Corsica",
+				"Malta"
+			]
+		},
+		"neu-227": {
+			"de": "Wie hieß das Schiff, mit dem die Pilgerväter 1620 nach Amerika fuhren?",
+			"question": "What was the name of the ship that took the Pilgrims to America in 1620?",
+			"correct": "Mayflower",
+			"wrong": [
+				"Santa Maria",
+				"Endeavour",
+				"Bounty"
+			]
+		},
+		"neu-228": {
+			"de": "In welchem Jahr erreichte Kolumbus erstmals Amerika?",
+			"question": "In which year did Columbus first reach the Americas?",
+			"correct": "1492",
+			"wrong": [
+				"1452",
+				"1512",
+				"1592"
+			]
+		},
+		"neu-229": {
+			"de": "Zwischen welchen Adelshäusern tobte in England der Rosenkrieg?",
+			"question": "Which noble houses fought each other in England's Wars of the Roses?",
+			"correct": "Lancaster and York",
+			"wrong": [
+				"Tudor and Stuart",
+				"Windsor and Hanover",
+				"Bourbon and Valois"
+			]
+		},
+		"neu-230": {
+			"de": "Wer schlug der Legende nach 1517 seine Thesen in Wittenberg an?",
+			"question": "Who, according to legend, nailed his theses to a church door in Wittenberg in 1517?",
+			"correct": "Martin Luther",
+			"wrong": [
+				"John Calvin",
+				"Philip Melanchthon",
+				"Erasmus of Rotterdam"
+			]
+		},
+		"neu-231": {
+			"de": "Welche Währung hatte Italien vor dem Euro?",
+			"question": "What was Italy's currency before the euro?",
+			"correct": "Lira",
+			"wrong": [
+				"Peseta",
+				"Escudo",
+				"Drachma"
+			]
+		},
+		"neu-232": {
+			"de": "Wie nennt man ein weibliches Pferd?",
+			"question": "What is a female horse called?",
+			"correct": "Mare",
+			"wrong": [
+				"Stallion",
+				"Foal",
+				"Gelding"
+			]
+		},
+		"neu-233": {
+			"de": "Welches Tier ist das größte Landtier?",
+			"question": "Which is the largest land animal?",
+			"correct": "African elephant",
+			"wrong": [
+				"Rhino",
+				"Hippo",
+				"Giraffe"
+			]
+		},
+		"neu-234": {
+			"de": "Wie viele Beine hat ein Insekt?",
+			"question": "How many legs does an insect have?",
+			"correct": "6",
+			"wrong": [
+				"8",
+				"4",
+				"10"
+			]
+		},
+		"neu-235": {
+			"de": "Wie nennt man ein junges Wildschwein?",
+			"question": "What is a baby kangaroo called?",
+			"correct": "Joey",
+			"wrong": [
+				"Fawn",
+				"Puppy",
+				"Calf"
+			]
+		},
+		"neu-236": {
+			"de": "Welcher Vogel ist durch seine Nahrung rosa gefärbt?",
+			"question": "Which bird gets its pink color from its food?",
+			"correct": "Flamingo",
+			"wrong": [
+				"Stork",
+				"Pelican",
+				"Heron"
+			]
+		},
+		"neu-237": {
+			"de": "Welche Farbe hat das Blut eines Oktopus?",
+			"question": "What color is an octopus's blood?",
+			"correct": "Blue",
+			"wrong": [
+				"Red",
+				"Green",
+				"Colorless"
+			]
+		},
+		"neu-238": {
+			"de": "Was fressen Koalas fast ausschließlich?",
+			"question": "What do koalas eat almost exclusively?",
+			"correct": "Eucalyptus leaves",
+			"wrong": [
+				"Bamboo",
+				"Grass",
+				"Fruit"
+			]
+		},
+		"neu-239": {
+			"de": "Welche Form haben Wombat-Häufchen?",
+			"question": "What shape are wombat droppings?",
+			"correct": "Cubes",
+			"wrong": [
+				"Balls",
+				"Spirals",
+				"Pyramids"
+			]
+		},
+		"neu-240": {
+			"de": "Bei welchem Tier trägt das Männchen die Jungen aus?",
+			"question": "In which animal does the male carry the young until birth?",
+			"correct": "Seahorse",
+			"wrong": [
+				"Dolphin",
+				"Kangaroo",
+				"Penguin"
+			]
+		},
+		"neu-241": {
+			"de": "Aus welchem Insekt gewinnt man Seide?",
+			"question": "Which insect do we get silk from?",
+			"correct": "Silk moth",
+			"wrong": [
+				"Honeybee",
+				"Ladybug",
+				"Grasshopper"
+			]
+		},
+		"neu-242": {
+			"de": "Welcher Vogel legt seine Eier in fremde Nester?",
+			"question": "Which bird lays its eggs in other birds' nests?",
+			"correct": "Cuckoo",
+			"wrong": [
+				"Blackbird",
+				"Woodpecker",
+				"Owl"
+			]
+		},
+		"neu-243": {
+			"de": "Wie heißt die Behausung eines Bibers?",
+			"question": "What is a beaver's home called?",
+			"correct": "Lodge",
+			"wrong": [
+				"Burrow",
+				"Aerie",
+				"Den"
+			]
+		},
+		"neu-244": {
+			"de": "Welcher Nadelbaum verliert im Winter seine Nadeln?",
+			"question": "Which conifer sheds its needles in winter?",
+			"correct": "Larch",
+			"wrong": [
+				"Spruce",
+				"Fir",
+				"Pine"
+			]
+		},
+		"neu-245": {
+			"de": "Welches Säugetier hat Fingerabdrücke, die menschlichen zum Verwechseln ähnlich sind?",
+			"question": "Which animal has fingerprints that are easily mistaken for human ones?",
+			"correct": "Koala",
+			"wrong": [
+				"Raccoon",
+				"Otter",
+				"Sloth"
+			]
+		},
+		"neu-246": {
+			"de": "Womit schmeckt der Mensch hauptsächlich?",
+			"question": "What do humans mainly taste with?",
+			"correct": "Tongue",
+			"wrong": [
+				"Teeth",
+				"Soft palate",
+				"Lips"
+			]
+		},
+		"neu-247": {
+			"de": "Welcher Farbstoff bestimmt die Hautfarbe?",
+			"question": "Which pigment determines skin color?",
+			"correct": "Melanin",
+			"wrong": [
+				"Hemoglobin",
+				"Carotene",
+				"Chlorophyll"
+			]
+		},
+		"neu-248": {
+			"de": "Welcher Muskel trennt Brust- und Bauchraum?",
+			"question": "Which muscle separates the chest from the abdomen?",
+			"correct": "Diaphragm",
+			"wrong": [
+				"Biceps",
+				"Trapezius",
+				"Calf muscle"
+			]
+		},
+		"neu-249": {
+			"de": "Woran liegt es, dass Muskeln nach dem Sport ein bis zwei Tage später wehtun?",
+			"question": "Why do muscles hurt a day or two after exercise?",
+			"correct": "Tiny tears in the fibers",
+			"wrong": [
+				"Too much oxygen",
+				"Broken bones",
+				"Clogged veins"
+			]
+		},
+		"neu-250": {
+			"de": "Wie heißt das härteste Material im menschlichen Körper?",
+			"question": "What is the hardest material in the human body called?",
+			"correct": "Tooth enamel",
+			"wrong": [
+				"Bone",
+				"Fingernail",
+				"Cartilage"
+			]
+		},
+		"neu-251": {
+			"de": "Welches Organ wächst nach, wenn man ein großes Stück davon entfernt?",
+			"question": "Which organ grows back if a large piece of it is removed?",
+			"correct": "Liver",
+			"wrong": [
+				"Lung",
+				"Heart",
+				"Kidney"
+			]
+		},
+		"neu-252": {
+			"de": "Wie nennt man den Schluckauf in der Fachsprache?",
+			"question": "What is the medical term for hiccups?",
+			"correct": "Singultus",
+			"wrong": [
+				"Tinnitus",
+				"Rhinitis",
+				"Pruritus"
+			]
+		},
+		"neu-253": {
+			"de": "Bei wie viel Grad Celsius gefriert Wasser?",
+			"question": "At how many degrees Celsius does water freeze?",
+			"correct": "0",
+			"wrong": [
+				"10",
+				"-10",
+				"4"
+			]
+		},
+		"neu-254": {
+			"de": "Aus welchen zwei Elementen besteht Wasser?",
+			"question": "Which two elements make up water?",
+			"correct": "Hydrogen and oxygen",
+			"wrong": [
+				"Nitrogen and oxygen",
+				"Hydrogen and helium",
+				"Carbon and oxygen"
+			]
+		},
+		"neu-255": {
+			"de": "Welches Element hat das Symbol Fe?",
+			"question": "Which element has the symbol Fe?",
+			"correct": "Iron",
+			"wrong": [
+				"Fluorine",
+				"Francium",
+				"Lead"
+			]
+		},
+		"neu-256": {
+			"de": "Welches ist das leichteste chemische Element?",
+			"question": "What is the lightest chemical element?",
+			"correct": "Hydrogen",
+			"wrong": [
+				"Helium",
+				"Lithium",
+				"Oxygen"
+			]
+		},
+		"neu-257": {
+			"de": "Aus welchem Element bestehen Diamanten?",
+			"question": "What element are diamonds made of?",
+			"correct": "Carbon",
+			"wrong": [
+				"Silicon",
+				"Quartz",
+				"Calcium"
+			]
+		},
+		"neu-258": {
+			"de": "Welches Element hat das Symbol K?",
+			"question": "Which element has the symbol K?",
+			"correct": "Potassium",
+			"wrong": [
+				"Krypton",
+				"Calcium",
+				"Cobalt"
+			]
+		},
+		"neu-259": {
+			"de": "In welcher Einheit misst man den elektrischen Widerstand?",
+			"question": "Which unit is used to measure electrical resistance?",
+			"correct": "Ohm",
+			"wrong": [
+				"Volt",
+				"Watt",
+				"Ampere"
+			]
+		},
+		"neu-260": {
+			"de": "Wer entwickelte die Relativitätstheorie?",
+			"question": "Who developed the theory of relativity?",
+			"correct": "Albert Einstein",
+			"wrong": [
+				"Isaac Newton",
+				"Max Planck",
+				"Niels Bohr"
+			]
+		},
+		"neu-261": {
+			"de": "Wer entdeckte 1928 das Penicillin?",
+			"question": "Who discovered penicillin in 1928?",
+			"correct": "Alexander Fleming",
+			"wrong": [
+				"Louis Pasteur",
+				"Robert Koch",
+				"Marie Curie"
+			]
+		},
+		"neu-262": {
+			"de": "Was misst man mit einem Hygrometer?",
+			"question": "What does a hygrometer measure?",
+			"correct": "Humidity",
+			"wrong": [
+				"Wind speed",
+				"Temperature",
+				"Loudness"
+			]
+		},
+		"neu-263": {
+			"de": "Was entsteht, wenn Wasserdampf direkt zu Eis wird, ohne flüssig zu werden?",
+			"question": "What forms when water vapor turns straight into ice without becoming liquid?",
+			"correct": "Frost",
+			"wrong": [
+				"Dew",
+				"Hail",
+				"Fog"
+			]
+		},
+		"neu-264": {
+			"de": "Welche Farbe entsteht, wenn man blaue und gelbe Malfarbe mischt?",
+			"question": "What color do you get when you mix blue and yellow paint?",
+			"correct": "Green",
+			"wrong": [
+				"Orange",
+				"Purple",
+				"Brown"
+			]
+		},
+		"neu-265": {
+			"de": "Wie viele Ecken hat ein Würfel?",
+			"question": "How many corners does a cube have?",
+			"correct": "8",
+			"wrong": [
+				"6",
+				"12",
+				"4"
+			]
+		},
+		"neu-266": {
+			"de": "Wie viele Seiten hat ein Sechseck?",
+			"question": "How many sides does a hexagon have?",
+			"correct": "6",
+			"wrong": [
+				"5",
+				"8",
+				"7"
+			]
+		},
+		"neu-267": {
+			"de": "Wie groß ist die Winkelsumme in einem ebenen Dreieck?",
+			"question": "What do the angles of a flat triangle add up to?",
+			"correct": "180 degrees",
+			"wrong": [
+				"360 degrees",
+				"90 degrees",
+				"270 degrees"
+			]
+		},
+		"neu-268": {
+			"de": "Was ist die Wurzel aus 144?",
+			"question": "What is the square root of 144?",
+			"correct": "12",
+			"wrong": [
+				"14",
+				"11",
+				"16"
+			]
+		},
+		"neu-269": {
+			"de": "Welche römische Zahl steht für 50?",
+			"question": "Which Roman numeral stands for 50?",
+			"correct": "L",
+			"wrong": [
+				"C",
+				"D",
+				"X"
+			]
+		},
+		"neu-270": {
+			"de": "Wie viele Nullen hat eine Milliarde?",
+			"question": "How many zeros are there in one billion?",
+			"correct": "9",
+			"wrong": [
+				"6",
+				"12",
+				"10"
+			]
+		},
+		"neu-271": {
+			"de": "Welche Zahl ist die kleinste zweistellige Primzahl?",
+			"question": "What is the smallest two-digit prime number?",
+			"correct": "11",
+			"wrong": [
+				"10",
+				"13",
+				"17"
+			]
+		},
+		"neu-272": {
+			"de": "Welcher Himmelskörper steht im Zentrum unseres Sonnensystems?",
+			"question": "Which celestial body is at the center of our solar system?",
+			"correct": "The Sun",
+			"wrong": [
+				"Earth",
+				"The Moon",
+				"Jupiter"
+			]
+		},
+		"neu-273": {
+			"de": "Welcher Planet ist der größte unseres Sonnensystems?",
+			"question": "Which planet is the largest in our solar system?",
+			"correct": "Jupiter",
+			"wrong": [
+				"Saturn",
+				"Neptune",
+				"Uranus"
+			]
+		},
+		"neu-274": {
+			"de": "Welcher Planet ist für seine auffälligen Ringe bekannt?",
+			"question": "Which planet is known for its striking rings?",
+			"correct": "Saturn",
+			"wrong": [
+				"Mars",
+				"Venus",
+				"Mercury"
+			]
+		},
+		"neu-275": {
+			"de": "Welcher Planet ist im Durchschnitt der heißeste?",
+			"question": "Which planet is the hottest on average?",
+			"correct": "Venus",
+			"wrong": [
+				"Mercury",
+				"Mars",
+				"Jupiter"
+			]
+		},
+		"neu-276": {
+			"de": "Wie heißt das bekannte Weltraumteleskop, das 1990 startete?",
+			"question": "What is the famous space telescope launched in 1990 called?",
+			"correct": "Hubble",
+			"wrong": [
+				"Kepler",
+				"Galileo",
+				"Cassini"
+			]
+		},
+		"neu-277": {
+			"de": "Wie heißen die beiden Monde des Mars?",
+			"question": "What are the two moons of Mars called?",
+			"correct": "Phobos and Deimos",
+			"wrong": [
+				"Io and Europa",
+				"Titan and Rhea",
+				"Triton and Nereid"
+			]
+		},
+		"neu-278": {
+			"de": "Welcher Himmelskörper verlor 2006 seinen Status als Planet?",
+			"question": "Which celestial body lost its status as a planet in 2006?",
+			"correct": "Pluto",
+			"wrong": [
+				"Ceres",
+				"Eris",
+				"Neptune"
+			]
+		},
+		"neu-279": {
+			"de": "Wie viele Spieler einer Fußballmannschaft stehen zu Spielbeginn auf dem Feld?",
+			"question": "How many players does a soccer team have on the field at kickoff?",
+			"correct": "11",
+			"wrong": [
+				"10",
+				"9",
+				"12"
+			]
+		},
+		"neu-280": {
+			"de": "In welcher Sportart benutzt man einen Puck?",
+			"question": "Which sport uses a puck?",
+			"correct": "Ice hockey",
+			"wrong": [
+				"Golf",
+				"Tennis",
+				"Curling"
+			]
+		},
+		"neu-281": {
+			"de": "Wie viele Punkte bringt ein Touchdown im American Football ohne Zusatzversuch?",
+			"question": "How many points is a touchdown worth in American football, not counting the extra try?",
+			"correct": "6",
+			"wrong": [
+				"7",
+				"3",
+				"5"
+			]
+		},
+		"neu-282": {
+			"de": "Wie heißt es beim Bowling, wenn alle Pins mit dem ersten Wurf fallen?",
+			"question": "What is it called in bowling when all the pins fall on the first throw?",
+			"correct": "Strike",
+			"wrong": [
+				"Spare",
+				"Split",
+				"Eagle"
+			]
+		},
+		"neu-283": {
+			"de": "Welche Farbe hat das Trikot des Gesamtführenden der Tour de France?",
+			"question": "What color is the overall leader's jersey in the Tour de France?",
+			"correct": "Yellow",
+			"wrong": [
+				"Green",
+				"Pink",
+				"White"
+			]
+		},
+		"neu-284": {
+			"de": "Wo fanden die ersten Olympischen Spiele der Neuzeit statt?",
+			"question": "Where were the first modern Olympic Games held?",
+			"correct": "Athens",
+			"wrong": [
+				"Paris",
+				"London",
+				"Rome"
+			]
+		},
+		"neu-285": {
+			"de": "Aus wie vielen Disziplinen besteht ein Zehnkampf?",
+			"question": "How many events are there in a decathlon?",
+			"correct": "10",
+			"wrong": [
+				"7",
+				"5",
+				"12"
+			]
+		},
+		"neu-286": {
+			"de": "Welche Zahl steht beim Darts ganz oben auf der Scheibe?",
+			"question": "Which number is at the very top of a dartboard?",
+			"correct": "20",
+			"wrong": [
+				"1",
+				"18",
+				"12"
+			]
+		},
+		"neu-287": {
+			"de": "Wie oft wurde Deutschland (Männer) bis 2022 Fußball-Weltmeister?",
+			"question": "How many men's soccer World Cups had Germany won by 2022?",
+			"correct": "4",
+			"wrong": [
+				"3",
+				"5",
+				"2"
+			]
+		},
+		"neu-288": {
+			"de": "In welchem Land wurde Judo entwickelt?",
+			"question": "In which country was judo developed?",
+			"correct": "Japan",
+			"wrong": [
+				"China",
+				"South Korea",
+				"Thailand"
+			]
+		},
+		"neu-289": {
+			"de": "Wie viele Saiten hat eine gewöhnliche Gitarre?",
+			"question": "How many strings does a standard guitar have?",
+			"correct": "6",
+			"wrong": [
+				"4",
+				"5",
+				"8"
+			]
+		},
+		"neu-290": {
+			"de": "Welches Instrument schlägt man mit Stöcken?",
+			"question": "Which instrument is played with sticks?",
+			"correct": "Drum",
+			"wrong": [
+				"Flute",
+				"Violin",
+				"Organ"
+			]
+		},
+		"neu-291": {
+			"de": "Aus welcher Stadt stammten die Beatles?",
+			"question": "Which city did the Beatles come from?",
+			"correct": "Liverpool",
+			"wrong": [
+				"London",
+				"Manchester",
+				"Dublin"
+			]
+		},
+		"neu-292": {
+			"de": "Wer war Sänger der Band Queen?",
+			"question": "Who was the lead singer of Queen?",
+			"correct": "Freddie Mercury",
+			"wrong": [
+				"David Bowie",
+				"Mick Jagger",
+				"Elton John"
+			]
+		},
+		"neu-293": {
+			"de": "Für welches Instrument schrieb Beethoven die Mondscheinsonate?",
+			"question": "For which instrument did Beethoven write the “Moonlight Sonata”?",
+			"correct": "Piano",
+			"wrong": [
+				"Violin",
+				"Organ",
+				"Cello"
+			]
+		},
+		"neu-294": {
+			"de": "Wie viele Halbtöne hat eine Oktave?",
+			"question": "How many semitones are there in an octave?",
+			"correct": "12",
+			"wrong": [
+				"8",
+				"10",
+				"7"
+			]
+		},
+		"neu-295": {
+			"de": "Was bedeutet „forte“ in der Musik?",
+			"question": "What does “forte” mean in music?",
+			"correct": "Loud",
+			"wrong": [
+				"Quiet",
+				"Fast",
+				"Slow"
+			]
+		},
+		"neu-296": {
+			"de": "Welches Instrument gehört zu den Blechbläsern?",
+			"question": "Which of these is a brass instrument?",
+			"correct": "Trombone",
+			"wrong": [
+				"Saxophone",
+				"Clarinet",
+				"Flute"
+			]
+		},
+		"neu-297": {
+			"de": "Welche Märchenfigur verliert ihren Schuh auf der Treppe?",
+			"question": "Which fairy-tale character loses her shoe on the stairs?",
+			"correct": "Cinderella",
+			"wrong": [
+				"Rapunzel",
+				"Snow White",
+				"Sleeping Beauty"
+			]
+		},
+		"neu-298": {
+			"de": "Wie viele Zwerge leben mit Schneewittchen?",
+			"question": "How many dwarfs live with Snow White?",
+			"correct": "7",
+			"wrong": [
+				"6",
+				"5",
+				"9"
+			]
+		},
+		"neu-299": {
+			"de": "Wer schrieb „Romeo und Julia“?",
+			"question": "Who wrote “Romeo and Juliet”?",
+			"correct": "William Shakespeare",
+			"wrong": [
+				"Charles Dickens",
+				"Oscar Wilde",
+				"Friedrich Schiller"
+			]
+		},
+		"neu-300": {
+			"de": "Wer schrieb „Die Räuber“?",
+			"question": "Who wrote the German play “The Robbers”?",
+			"correct": "Friedrich Schiller",
+			"wrong": [
+				"Johann Wolfgang von Goethe",
+				"Gotthold Ephraim Lessing",
+				"Heinrich Heine"
+			]
+		},
+		"neu-301": {
+			"de": "Welche Autorin schuf Pippi Langstrumpf?",
+			"question": "Which author created Pippi Longstocking?",
+			"correct": "Astrid Lindgren",
+			"wrong": [
+				"Enid Blyton",
+				"Cornelia Funke",
+				"Selma Lagerlöf"
+			]
+		},
+		"neu-302": {
+			"de": "In welchem Roman jagt Kapitän Ahab einen weißen Wal?",
+			"question": "In which novel does Captain Ahab hunt a white whale?",
+			"correct": "Moby-Dick",
+			"wrong": [
+				"Treasure Island",
+				"The Old Man and the Sea",
+				"Robinson Crusoe"
+			]
+		},
+		"neu-303": {
+			"de": "Wer schrieb „Der Steppenwolf“?",
+			"question": "Who wrote the novel “Steppenwolf”?",
+			"correct": "Hermann Hesse",
+			"wrong": [
+				"Thomas Mann",
+				"Bertolt Brecht",
+				"Max Frisch"
+			]
+		},
+		"neu-304": {
+			"de": "Wer malte die „Sternennacht“?",
+			"question": "Who painted “The Starry Night”?",
+			"correct": "Vincent van Gogh",
+			"wrong": [
+				"Claude Monet",
+				"Paul Cézanne",
+				"Edvard Munch"
+			]
+		},
+		"neu-305": {
+			"de": "Wer malte „Der Schrei“?",
+			"question": "Who painted “The Scream”?",
+			"correct": "Edvard Munch",
+			"wrong": [
+				"Pablo Picasso",
+				"Gustav Klimt",
+				"Egon Schiele"
+			]
+		},
+		"neu-306": {
+			"de": "In welchem Museum hängt die Mona Lisa?",
+			"question": "In which museum does the Mona Lisa hang?",
+			"correct": "Louvre",
+			"wrong": [
+				"Prado",
+				"Uffizi",
+				"British Museum"
+			]
+		},
+		"neu-307": {
+			"de": "Welcher Künstler malte die weichen, zerfließenden Uhren?",
+			"question": "Which artist painted the soft, melting clocks?",
+			"correct": "Salvador Dalí",
+			"wrong": [
+				"René Magritte",
+				"Joan Miró",
+				"Andy Warhol"
+			]
+		},
+		"neu-308": {
+			"de": "Woraus macht man Pommes frites?",
+			"question": "What are French fries made from?",
+			"correct": "Potatoes",
+			"wrong": [
+				"Corn",
+				"Rice",
+				"Beets"
+			]
+		},
+		"neu-309": {
+			"de": "Aus welchem Land stammt die Pizza Margherita?",
+			"question": "Which country is pizza Margherita from?",
+			"correct": "Italy",
+			"wrong": [
+				"Greece",
+				"Spain",
+				"USA"
+			]
+		},
+		"neu-310": {
+			"de": "Was ist die Hauptzutat von Guacamole?",
+			"question": "What is the main ingredient of guacamole?",
+			"correct": "Avocado",
+			"wrong": [
+				"Cucumber",
+				"Peas",
+				"Lime"
+			]
+		},
+		"neu-311": {
+			"de": "Woraus besteht Tofu?",
+			"question": "What is tofu made from?",
+			"correct": "Soybeans",
+			"wrong": [
+				"Rice",
+				"Chickpeas",
+				"Milk"
+			]
+		},
+		"neu-312": {
+			"de": "Was ist die Hauptzutat von Hummus?",
+			"question": "What is the main ingredient of hummus?",
+			"correct": "Chickpeas",
+			"wrong": [
+				"Lentils",
+				"Beans",
+				"Sesame seeds alone"
+			]
+		},
+		"neu-313": {
+			"de": "Welche Nudeln haben die Form von Schmetterlingen?",
+			"question": "Which pasta is shaped like butterflies?",
+			"correct": "Farfalle",
+			"wrong": [
+				"Penne",
+				"Fusilli",
+				"Rigatoni"
+			]
+		},
+		"neu-314": {
+			"de": "Welches Gewürz ist nach Gewicht meist das teuerste der Welt?",
+			"question": "Which spice is usually the most expensive in the world by weight?",
+			"correct": "Saffron",
+			"wrong": [
+				"Vanilla",
+				"Cardamom",
+				"Cinnamon"
+			]
+		},
+		"neu-315": {
+			"de": "Woraus wird Marzipan neben Zucker hergestellt?",
+			"question": "What is marzipan made from, besides sugar?",
+			"correct": "Almonds",
+			"wrong": [
+				"Hazelnuts",
+				"Walnuts",
+				"Cashews"
+			]
+		},
+		"neu-316": {
+			"de": "Wofür steht die Abkürzung „PC“ beim Computer?",
+			"question": "What does “PC” stand for when talking about computers?",
+			"correct": "Personal Computer",
+			"wrong": [
+				"Power Center",
+				"Private Code",
+				"Program Chip"
+			]
+		},
+		"neu-317": {
+			"de": "Wie viele Bit hat ein Byte?",
+			"question": "How many bits are there in a byte?",
+			"correct": "8",
+			"wrong": [
+				"16",
+				"4",
+				"10"
+			]
+		},
+		"neu-318": {
+			"de": "Wer baute 1886 den ersten Motorwagen mit Benzinmotor und Patent?",
+			"question": "Who built and patented the first gasoline-powered car in 1886?",
+			"correct": "Carl Benz",
+			"wrong": [
+				"Henry Ford",
+				"Rudolf Diesel",
+				"Ferdinand Porsche"
+			]
+		},
+		"neu-319": {
+			"de": "Wer baute 1941 mit der Z3 den ersten funktionsfähigen programmierbaren Digitalrechner?",
+			"question": "Who built the Z3, the first working programmable digital computer, in 1941?",
+			"correct": "Konrad Zuse",
+			"wrong": [
+				"Alan Turing",
+				"Bill Gates",
+				"Charles Babbage"
+			]
+		},
+		"neu-320": {
+			"de": "Was bedeutet das „www“ in Internetadressen?",
+			"question": "What does the “www” in web addresses stand for?",
+			"correct": "World Wide Web",
+			"wrong": [
+				"World Web Work",
+				"Wide Web World",
+				"Web Wire World"
+			]
+		},
+		"neu-321": {
+			"de": "Wie viele Bundesländer hat Deutschland?",
+			"question": "How many states does Germany have?",
+			"correct": "16",
+			"wrong": [
+				"15",
+				"14",
+				"18"
+			]
+		},
+		"neu-322": {
+			"de": "Wie viele Sterne hat die Flagge der Europäischen Union?",
+			"question": "How many stars are on the flag of the European Union?",
+			"correct": "12",
+			"wrong": [
+				"15",
+				"27",
+				"10"
+			]
+		},
+		"neu-323": {
+			"de": "Wie viele Sterne hat die Flagge der USA?",
+			"question": "How many stars are on the flag of the United States?",
+			"correct": "50",
+			"wrong": [
+				"48",
+				"52",
+				"13"
+			]
+		},
+		"neu-324": {
+			"de": "Welches Land nutzt den Euro nicht?",
+			"question": "Which country does not use the euro?",
+			"correct": "Denmark",
+			"wrong": [
+				"Finland",
+				"Ireland",
+				"Slovakia"
+			]
+		},
+		"neu-325": {
+			"de": "Ab welchem Alter darf man in Deutschland den Bundestag wählen?",
+			"question": "At what age are you allowed to vote in German federal elections?",
+			"correct": "18",
+			"wrong": [
+				"16",
+				"21",
+				"17"
+			]
+		},
+		"neu-326": {
+			"de": "Was heißt „Danke“ auf Italienisch?",
+			"question": "What is “thank you” in Italian?",
+			"correct": "Grazie",
+			"wrong": [
+				"Gracias",
+				"Merci",
+				"Obrigado"
+			]
+		},
+		"neu-327": {
+			"de": "Wie viele Buchstaben hat das griechische Alphabet?",
+			"question": "How many letters are there in the Greek alphabet?",
+			"correct": "24",
+			"wrong": [
+				"26",
+				"22",
+				"28"
+			]
+		},
+		"neu-328": {
+			"de": "Welche Sprache spricht man in Brasilien hauptsächlich?",
+			"question": "Which language is mainly spoken in Brazil?",
+			"correct": "Portuguese",
+			"wrong": [
+				"Spanish",
+				"Brazilian",
+				"English"
+			]
+		},
+		"neu-329": {
+			"de": "Wie nennt man ein Wort, das vorwärts und rückwärts gleich ist?",
+			"question": "What do you call a word that reads the same forwards and backwards?",
+			"correct": "Palindrome",
+			"wrong": [
+				"Synonym",
+				"Anagram",
+				"Acronym"
+			]
+		},
+		"neu-330": {
+			"de": "Welches dieser Wörter ist ein Palindrom?",
+			"question": "Which of these words is a palindrome?",
+			"correct": "Rotator",
+			"wrong": [
+				"Monitor",
+				"Teacher",
+				"Printer"
+			]
+		},
+		"neu-331": {
+			"de": "Was bedeutet das lateinische „Carpe diem“?",
+			"question": "What does the Latin phrase “carpe diem” mean?",
+			"correct": "Seize the day",
+			"wrong": [
+				"I think, therefore I am",
+				"In wine there is truth",
+				"The die is cast"
+			]
+		},
+		"neu-332": {
+			"de": "Welche Schachfigur zieht im „L“?",
+			"question": "Which chess piece moves in an “L” shape?",
+			"correct": "Knight",
+			"wrong": [
+				"Bishop",
+				"Rook",
+				"Queen"
+			]
+		},
+		"neu-333": {
+			"de": "Wie viele Karten hat ein Skatblatt?",
+			"question": "How many cards are there in a standard deck without jokers?",
+			"correct": "52",
+			"wrong": [
+				"48",
+				"50",
+				"54"
+			]
+		},
+		"neu-334": {
+			"de": "Wie viele Augen hat ein normaler Spielwürfel insgesamt?",
+			"question": "How many dots are there in total on a normal die?",
+			"correct": "21",
+			"wrong": [
+				"18",
+				"24",
+				"20"
+			]
+		},
+		"neu-335": {
+			"de": "Wie viele Augen ergeben gegenüberliegende Seiten eines Würfels zusammen?",
+			"question": "What do the opposite sides of a die add up to?",
+			"correct": "7",
+			"wrong": [
+				"6",
+				"8",
+				"5"
+			]
+		},
+		"neu-336": {
+			"de": "Wie viele Figuren hat jeder Spieler zu Beginn beim Schach?",
+			"question": "How many pieces does each player start with in chess?",
+			"correct": "16",
+			"wrong": [
+				"12",
+				"18",
+				"20"
+			]
+		},
+		"neu-337": {
+			"de": "Wie hoch ist der Kölner Dom?",
+			"question": "How tall is Cologne Cathedral?"
+		},
+		"neu-338": {
+			"de": "Wie hoch ist der Burj Khalifa in Dubai?",
+			"question": "How tall is the Burj Khalifa in Dubai?"
+		},
+		"neu-339": {
+			"de": "Wie hoch ist der Mont Blanc ungefähr?",
+			"question": "Roughly how high is Mont Blanc?"
+		},
+		"neu-340": {
+			"de": "Wie lang ist die Donau ungefähr?",
+			"question": "Roughly how long is the River Danube?"
+		},
+		"neu-341": {
+			"de": "Wie hoch ist der Turm des Ulmer Münsters ungefähr?",
+			"question": "Roughly how tall is the steeple of Ulm Minster in Germany?"
+		},
+		"neu-342": {
+			"de": "Wie viele Nachbarländer hat Deutschland?",
+			"question": "How many countries does Germany border?"
+		},
+		"neu-343": {
+			"de": "Wie viele Stufen führen zu Fuß bis zur zweiten Etage des Eiffelturms ungefähr?",
+			"question": "Roughly how many steps do you climb to reach the second floor of the Eiffel Tower on foot?"
+		},
+		"neu-344": {
+			"de": "Wie lang ist der Eurotunnel zwischen England und Frankreich ungefähr?",
+			"question": "Roughly how long is the Channel Tunnel between England and France?"
+		},
+		"neu-345": {
+			"de": "In welchem Jahr endete der Zweite Weltkrieg?",
+			"question": "In which year did World War II end?"
+		},
+		"neu-346": {
+			"de": "In welchem Jahr wurde Karl der Große zum Kaiser gekrönt?",
+			"question": "In which year was Charlemagne crowned emperor?"
+		},
+		"neu-347": {
+			"de": "In welchem Jahr endete der Dreißigjährige Krieg?",
+			"question": "In which year did the Thirty Years' War end?"
+		},
+		"neu-348": {
+			"de": "In welchem Jahr wurde der Euro als Bargeld eingeführt?",
+			"question": "In which year were euro notes and coins introduced?"
+		},
+		"neu-349": {
+			"de": "In welchem Jahr gelang den Brüdern Wright der erste Motorflug?",
+			"question": "In which year did the Wright brothers make the first powered flight?"
+		},
+		"neu-350": {
+			"de": "In welchem Jahr wurde die Bundesrepublik Deutschland gegründet?",
+			"question": "In which year was the Federal Republic of Germany founded?"
+		},
+		"neu-351": {
+			"de": "Wie viele Stunden am Tag schläft ein Koala ungefähr?",
+			"question": "Roughly how many hours a day does a koala sleep?"
+		},
+		"neu-352": {
+			"de": "Wie viele Tage dauert die Brutzeit eines Hühnereis ungefähr?",
+			"question": "Roughly how many days does a chicken egg take to hatch?"
+		},
+		"neu-353": {
+			"de": "Wie hoch ist der höchste bekannte Baum der Welt ungefähr?",
+			"question": "Roughly how tall is the tallest known tree in the world?"
+		},
+		"neu-354": {
+			"de": "Wie groß wird eine ausgewachsene männliche Giraffe ungefähr?",
+			"question": "Roughly how tall does an adult male giraffe get?"
+		},
+		"neu-355": {
+			"de": "Wie viele Augen haben die meisten Spinnen?",
+			"question": "How many eyes do most spiders have?"
+		},
+		"neu-356": {
+			"de": "Wie schwer wird ein männlicher Eisbär ungefähr?",
+			"question": "Roughly how heavy does a male polar bear get?"
+		},
+		"neu-357": {
+			"de": "Wie viele Milchzähne hat ein Kind normalerweise?",
+			"question": "How many baby teeth does a child normally have?"
+		},
+		"neu-358": {
+			"de": "Wie viele Halswirbel hat ein Mensch?",
+			"question": "How many vertebrae does a human have in the neck?"
+		},
+		"neu-359": {
+			"de": "Wie viele Zentimeter wachsen Kopfhaare ungefähr im Jahr?",
+			"question": "Roughly how many centimeters does the hair on your head grow in a year?"
+		},
+		"neu-360": {
+			"de": "Wie viele Menschen haben bis 2025 den Mond betreten?",
+			"question": "How many people had walked on the Moon by 2025?"
+		},
+		"neu-361": {
+			"de": "Wie viele Tage braucht der Mars für einen Umlauf um die Sonne ungefähr?",
+			"question": "Roughly how many days does Mars take to orbit the Sun?"
+		},
+		"neu-362": {
+			"de": "Wie schnell fliegt die Internationale Raumstation ungefähr?",
+			"question": "Roughly how fast does the International Space Station fly?"
+		},
+		"neu-363": {
+			"de": "Wie lang ist eine normale Laufbahn-Runde im Leichtathletikstadion?",
+			"question": "How long is one lap of a standard running track?"
+		},
+		"neu-364": {
+			"de": "Wie breit ist ein Fußballtor innen?",
+			"question": "How wide is a soccer goal on the inside?"
+		},
+		"neu-365": {
+			"de": "Wie schwer ist die Kugel beim Kugelstoßen der Männer ungefähr?",
+			"question": "Roughly how heavy is the shot in the men's shot put?"
+		},
+		"neu-366": {
+			"de": "Wie viele Kegel stehen beim klassischen Kegeln?",
+			"question": "How many pins are there in Kegeln, the traditional German form of bowling?"
+		},
+		"neu-367": {
+			"de": "In welchem Jahr wurde Wolfgang Amadeus Mozart geboren?",
+			"question": "In which year was Wolfgang Amadeus Mozart born?"
+		},
+		"neu-368": {
+			"de": "Wie viele Sinfonien vollendete Ludwig van Beethoven?",
+			"question": "How many symphonies did Ludwig van Beethoven complete?"
+		},
+		"neu-369": {
+			"de": "Wie viele Tasten hat eine deutsche Standardtastatur mit Ziffernblock ungefähr?",
+			"question": "Roughly how many keys does a standard German keyboard with a number pad have?"
+		},
+		"neu-370": {
+			"de": "In welchem Jahr wurde YouTube gegründet?",
+			"question": "In which year was YouTube founded?"
+		},
+		"neu-371": {
+			"de": "Wie viel Prozent Wasser enthält eine Gurke ungefähr?",
+			"question": "Roughly what percentage of a cucumber is water?"
+		},
+		"neu-372": {
+			"de": "Wie viele Eier legt ein Legehuhn im Jahr ungefähr?",
+			"question": "Roughly how many eggs does a laying hen produce per year?"
+		},
+		"neu-373": {
+			"de": "Wie viele Mitgliedsstaaten hat die Europäische Union seit 2020?",
+			"question": "How many member states has the European Union had since 2020?"
+		},
+		"neu-374": {
+			"de": "Wie viele Karten hat ein vollständiges Rommé-Deck mit zwei Blättern und sechs Jokern?",
+			"question": "How many cards are there in a full rummy set with two decks and six jokers?"
+		},
+		"neu-375": {
+			"de": "Wie viele Minuten hat eine Woche?",
+			"question": "How many minutes are there in a week?"
+		},
+		"neu-376": {
+			"de": "Wie viele Stunden hat ein Jahr mit 365 Tagen?",
+			"question": "How many hours are there in a year of 365 days?"
+		}
+	}
+}

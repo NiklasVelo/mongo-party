@@ -11,7 +11,8 @@ extends Minigame
 ##       Die letzte Frage zählt doppelt. Mehr Punkte gewinnt.
 ##
 ## Server: wählt Fragen, sammelt Antworten, wertet aus. Die Lösung erfahren die
-## Clients erst bei der Auflösung.
+## Clients erst bei der Auflösung. Über das Netz gehen Kennung und Reihenfolge der Antworten, die Texte
+## setzt jeder Rechner in seiner Sprache ein (QuestionBank.localized).
 
 const QuestionBank := preload("res://minigames/wissensabfrage/question_bank.gd")
 const Teams := preload("res://core/teams.gd")
@@ -47,7 +48,7 @@ enum State { WAITING, QUESTION, REVEAL, DONE }
 
 var _state := State.WAITING
 var _studio: Studio
-## Aktuelle Frage, wie die Clients sie kennen (ohne Lösung).
+## Aktuelle Frage, wie die Clients sie kennen (ohne Lösung), mit den Texten in der eigenen Sprache.
 var _current: Dictionary = {}
 var _time_left := 0.0
 ## Noch im Spiel (Solo) bzw. noch verbunden (Team).
@@ -153,26 +154,31 @@ func _ask_next() -> void:
 	var q: Dictionary = _questions[_number]
 	_number += 1
 	_answers.clear()
+	var data := _question_data(q)
+	_timer = data["time"]
+	_on_question(data)
+	rpc_clients(&"_rpc_question", data)
+
+
+## Was die Clients zur Frage bekommen: Kennung und Reihenfolge statt Texten, und nichts über die Lösung.
+func _question_data(q: Dictionary) -> Dictionary:
 	var data := {
 		"number": _number, "total": _questions.size(), "type": q["type"],
-		"category": q["category"], "difficulty": int(q["difficulty"]), "question": q["question"],
+		"id": q["id"], "difficulty": int(q["difficulty"]),
 		"double": is_team_mode() and _number == _questions.size(),
 	}
 	if q["type"] == "choice":
-		var options: Array = [q["correct"]] + q["wrong"]
-		options.shuffle()
-		_correct_index = options.find(q["correct"])
-		data["answers"] = options
+		var order := range(4)
+		order.shuffle()
+		_correct_index = QuestionBank.correct_index(q, order)
+		data["order"] = order
 		data["time"] = CHOICE_TIME
 	else:
 		data["min"] = float(q["min"])
 		data["max"] = float(q["max"])
-		data["unit"] = q.get("unit", "")
 		data["scale"] = q.get("scale", "linear")
 		data["time"] = ESTIMATE_TIME
-	_timer = data["time"]
-	_on_question(data)
-	rpc_clients(&"_rpc_question", data)
+	return data
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -349,7 +355,7 @@ func _rpc_game_over(text: Variant, winners: Array) -> void:
 
 func _on_question(data: Dictionary) -> void:
 	_state = State.QUESTION
-	_current = data
+	_current = QuestionBank.localized(data, GameManager.server_language)
 	_time_left = data["time"]
 	_answered.clear()
 	_own_answer = null
@@ -365,7 +371,7 @@ func _on_question(data: Dictionary) -> void:
 		note = tr("Du schaust in dieser Runde zu.")
 	elif not can_answer:
 		note = tr("Du bist raus – schau den anderen zu.")
-	_hud.show_question(data, can_answer, note)
+	_hud.show_question(_current, can_answer, note)
 	_hud.set_answered(0, _alive.size())
 	_symbol.text = "?"
 	_studio.question(data.get("double", false))
@@ -403,7 +409,7 @@ func _on_reveal(result: Dictionary) -> void:
 			seat["bubble"].text = LETTERS[int(answer)]
 			good = int(answer) == int(correct)
 		else:
-			seat["bubble"].text = QuestionBank.format_number(answer)
+			seat["bubble"].text = QuestionBank.format_guess(_current, answer)
 			good = QuestionBank.distance(_current, answer, correct) <= SOLO_ESTIMATE_TOLERANCE
 		seat["bubble"].visible = id != local_id() # die eigene Antwort steht schon im HUD
 		if not is_team_mode() and not is_choice:
@@ -473,11 +479,11 @@ func _bot_tick(delta: float) -> void:
 		return
 	_bot_timer -= delta
 	if _bot_timer < 0.0:
-		var known := QuestionBank.find_by_text(_current["question"]) if BotLevel.hits(BOT_KNOWS) else {}
+		var known := QuestionBank.find(_current["id"]) if BotLevel.hits(BOT_KNOWS) else {}
 		if _current["type"] == "choice":
 			var pick := randi() % 4
 			if not known.is_empty():
-				pick = int(_current["answers"].find(known["correct"]))
+				pick = QuestionBank.correct_index(known, _current["order"])
 			_submit_answer(pick)
 		else:
 			var t := randf()

@@ -31,7 +31,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 
 | Minispiel | Wirkung der Stärke |
 |---|---|
-| Wissensabfrage | Bot kennt die Lösung (aus der Fragendatei, `QuestionBank.find_by_text`) mit 55 % (mittel; leicht ≈ 21 %, schwer ≈ 87 %), sonst rät er. Schätzfragen: nah an der Lösung, Streuung nach Stärke. Antwortzeit ×Reaktion. **Änderung zu vorher:** mittel antwortet jetzt etwas besser als reines Raten (vorher 25 % bei Auswahlfragen). |
+| Wissensabfrage | Bot kennt die Lösung (aus der Fragendatei, `QuestionBank.find`) mit 55 % (mittel; leicht ≈ 21 %, schwer ≈ 87 %), sonst rät er. Schätzfragen: nah an der Lösung, Streuung nach Stärke. Antwortzeit ×Reaktion. **Änderung zu vorher:** mittel antwortet jetzt etwas besser als reines Raten (vorher 25 % bei Auswahlfragen). |
 | Spelling Bee | Fehlerquote 20 % (mittel; leicht 35 %, schwer 8 %), Startverzögerung und Tipptempo je nach Stärke. Ausdrückliches `--bot-fehler` gilt unverändert. |
 | Fast Typers | Tipptempo ×0,7 / ×1 / ×1,4, Vertipper 4 % (leicht 7 %, schwer 1,6 %). |
 | Tasten-Duell | Drückintervall ×Reaktion, falsche Taste 8 % (mittel) skaliert. |
