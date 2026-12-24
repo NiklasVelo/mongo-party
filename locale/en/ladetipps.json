@@ -12,7 +12,7 @@
 	"*Spring über die Blöcke nach oben* mit {jump}. ~Wer die Lava berührt, ist raus.~": "*Jump up the blocks* with {jump}. ~Touch the lava and you're out.~",
 	"Hast du die Kartoffel, *berühr jemanden*, um sie loszuwerden. ~Wer sie beim Platzen hält, ist raus.~": "Got the potato? *Touch someone* to get rid of it. ~Whoever holds it when it blows is out.~",
 	"Einer zeichnet, *alle anderen raten im Chat*: Wort tippen + Enter. Wer zuerst richtig liegt, gewinnt.": "One player draws, *everyone else guesses in the chat*: type the word + Enter. First to get it wins.",
-	"*Merk dir das Wort und tipp es genau ab*, Groß- und Kleinschreibung zählt. ~Vertippt = raus.~": "*Remember the word and type it exactly*, upper and lower case count. ~One typo = out.~",
+	"*Merk dir das Wort und tipp es genau ab*, auf deutschen Servern auch Groß und klein. ~Vertippt = raus.~": "*Remember the word and type it exactly* – on a German server, capitals count. ~One typo = out.~",
 	"*Schlag die Taste an, wenn die Note unten ankommt* (D F J K). Serien ohne Fehler zählen mehr.": "*Hit the key when the note reaches the bottom* (D F J K). Streaks without mistakes score more.",
 	"*Tipp den Text fehlerfrei ab!* Ist der Erste fertig, haben alle anderen ~noch 30 Sekunden~.": "*Type the text without mistakes!* Once the first is done, everyone else has ~30 seconds left~.",
 	"Warte auf *„ZIEH!“*, dann {jump} ziehen und mit {primary} zuerst treffen. ~Zu früh gezogen = verloren.~": "Wait for *“DRAW!”*, then draw with {jump} and hit first with {primary}. ~Draw too early = you lose.~",

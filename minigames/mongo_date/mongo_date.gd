@@ -332,6 +332,9 @@ func _on_farewell(text: Variant, winners: Array, hearts: Dictionary) -> void:
 		_place_camera()
 	_update_scores()
 	_show_view()
+	if _booths.has(_view_id): # dort steht jetzt die Siegerzeile; Name und Herzen zeigt die Anzeige auch
+		_booths[_view_id]["name_tag"].hide()
+		_booths[_view_id]["status"].hide()
 	_hud.show_big(Loc.render(text))
 	Sfx.play("gong", -10.0, 0.0, self)
 

@@ -16,6 +16,9 @@ const POINT_COLORS: Array[Color] = [
 	Color(0.65, 0.68, 0.75), Color(1.0, 0.85, 0.55), Color(1.0, 0.6, 0.75), Color(1.0, 0.35, 0.55),
 ]
 
+## Platz links und rechts der Siegerzeile, damit sie nicht unter die Herzen aller Spieler läuft
+const BIG_MARGIN := 280.0
+
 var _info: Label
 var _time_bar: ProgressBar
 var _board: HudKit.Board
@@ -78,7 +81,10 @@ func _ready() -> void:
 	_big.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_big.anchor_left = 0.0
 	_big.anchor_right = 1.0
+	_big.offset_left = BIG_MARGIN
+	_big.offset_right = -BIG_MARGIN
 	_big.offset_top = 90
+	_big.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_big.add_theme_constant_override("outline_size", 12)
 	_big.add_theme_color_override("font_outline_color", Color(0.2, 0.0, 0.1))
 	_big.visible = false
@@ -224,6 +230,7 @@ func show_reaction(text: String, points: int, index: int) -> void:
 
 func show_big(text: String) -> void:
 	_big.text = text
+	_big.add_theme_font_size_override("font_size", 40 if text.length() <= 120 else 26) # viele teilen sich den Sieg
 	_big.visible = text != ""
 	if _big.visible:
 		PartyTheme.pop(_big, 0.4, 0.5)

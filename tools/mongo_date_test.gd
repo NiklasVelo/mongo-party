@@ -278,6 +278,10 @@ func _test_spectator() -> void:
 	_check(_game._view_id == 6, "Zuschauer folgt nicht dem Führenden")
 	var camera: Camera3D = _game.get_node("Camera")
 	_check(camera.position.distance_to(_game._booths[6]["root"].position + _game.CAMERA_POS) < 0.01, "Kamera nicht beim Führenden")
+	_game._farewell()
+	for id: int in ids:
+		_check(_game._booths[id]["name_tag"].visible == (id != 6) and _game._booths[id]["status"].visible == (id != 6),
+				"Schilder über Date %d liegen hinter der Siegerzeile" % id)
 
 
 ## Eine Runde, zwei Bildschirme: Derselbe Stand erst deutsch, dann englisch angezeigt. Fragen, Reihenfolge der Antworten und
@@ -374,6 +378,21 @@ func _test_layout(window: Vector2i) -> void:
 	var dialog: Rect2 = hud.dialog_rect()
 	_check(Rect2(Vector2.ZERO, screen).encloses(dialog), "Textfeld ragt aus dem Bild: %s in %s" % [dialog, screen])
 	_check(dialog.position.y > screen.y * 0.45, "Textfeld zu hoch: %s" % dialog)
+	# Siegerzeile, auch bei Gleichstand aller: neben den Herzen, über dem Textfeld
+	for count: int in [1, 2, 4, 12]:
+		for language: String in ["de", "en"]:
+			Languages.apply(language)
+			var names: Array = range(count).map(func(i: int) -> String: return "Alexandra Mey %02d" % (i + 1))
+			hud.show_big(Loc.render(Loc.msg("%s hat das beste Date!", names) if count == 1 \
+					else Loc.msg("%s hatten die besten Dates!", [Loc.list(names, " & ")])))
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var line: Rect2 = hud._big.get_global_rect()
+			var hearts: Rect2 = hud._board.get_global_rect()
+			_check(line.position.x >= 0.0 and line.end.x <= hearts.position.x and line.end.y <= dialog.position.y,
+					"Siegerzeile (%d, %s) liegt auf Herzen oder Textfeld: %s, Herzen %s, Textfeld %s" % [count, language, line, hearts, dialog])
+	hud.show_big("")
+	Languages.apply("de")
 	# Alle Fragen und Antworten aller Figuren: Das Feld darf nicht über die Bildmitte wachsen
 	var highest := dialog.position.y
 	var widest := dialog.size.x

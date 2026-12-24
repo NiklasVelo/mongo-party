@@ -219,7 +219,7 @@ und im Skript `report_board(id, wert)`, auch mehrmals je Spieler: Der beste Wert
 Runden mit Mutation haben von selbst einen eigenen Rekord.
 
 Nur bei Werten, die sonst nicht vergleichbar sind: `record_variant()` überschreiben, z. B. den
-Namen der Strecke oder `lineup()` (Besetzung) zurückgeben. Der Wert muss vom Server kommen,
+Namen der Strecke, `lineup()` (Besetzung) oder die Sprache der Texte (Fast Typers: `en`, Deutsch bleibt leer) zurückgeben. Der Wert muss vom Server kommen,
 nie ungeprüft aus einem Client-RPC.
 
 ## Mutationen
