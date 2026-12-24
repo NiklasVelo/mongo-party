@@ -7,6 +7,7 @@ extends RefCounted
 ## Aufbau der Datei: Deflate-gepackt (zlib-Format; die Clips teilen sich fast denselben Vorbis-Kopf).
 ## Entpackt (alles little endian): "SBW1", Anzahl u32, je Wort { Namenslänge u16, Name (UTF-8),
 ## Größe u32 }, danach die Clips in derselben Reihenfolge.
+## Andere Serversprachen haben ihre eigene Datei (locale/<Kennung>/content/spelling_bee.bin), use() wählt sie aus.
 ## Ohne Autoloads, damit tools/spelling_bee_test.gd es prüfen kann.
 
 const PATH := "res://assets/woerter/spelling_bee.bin"
@@ -16,11 +17,23 @@ const PAUSE := 0.4
 ## So lange wird ein Wort ohne Clip angenommen (Sekunden), falls die Datei fehlt.
 const FALLBACK_LENGTH := 1.2
 
+static var _path := PATH
 static var _data := PackedByteArray()
 ## Wort -> [Beginn, Größe] in _data
 static var _index: Dictionary = {}
 static var _loaded := false
 static var _streams: Dictionary = {}
+
+
+## Ab jetzt die Aufnahmen aus dieser Datei. Entladen wird nur, wenn es eine andere ist.
+static func use(path: String) -> void:
+	if path == _path:
+		return
+	_path = path
+	_loaded = false
+	_data = PackedByteArray()
+	_index = {}
+	_streams = {}
 
 
 ## Gibt es überhaupt eine Sprachausgabe (Datei vorhanden und lesbar)?
@@ -64,9 +77,9 @@ static func _load() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	var file := FileAccess.open(PATH, FileAccess.READ)
+	var file := FileAccess.open(_path, FileAccess.READ)
 	if file == null:
-		push_warning("Spelling Bee: Sprachausgabe fehlt: " + PATH)
+		push_warning("Spelling Bee: Sprachausgabe fehlt: " + _path)
 		return
 	_data = file.get_buffer(file.get_length()).decompress_dynamic(-1, FileAccess.COMPRESSION_DEFLATE)
 	_index = parse(_data)

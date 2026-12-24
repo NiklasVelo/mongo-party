@@ -12,6 +12,9 @@ extends Minigame
 ## Mutation „Alle gleichzeitig“ (_together): Ein Zug hat alle Lebenden auf einmal (_active). Wer
 ## falsch liegt, fliegt raus; liegen alle richtig, der Langsamste. Was jemand tippt, bekommen
 ## nur die geschickt, die nicht mehr mitspielen; die anderen sehen nur, wer fertig ist.
+##
+## Wörter und Stimme gehören zur Serversprache (_use_language), die Anzeigen zur Sprache des Spielers. Groß- und
+## Kleinschreibung zählt nur auf Deutsch, nur dort schreibt man Nomen groß.
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -48,6 +51,8 @@ var _out: Dictionary = {} # id -> true, ausgeschieden oder weg
 var _together := false
 var _swabian := false # Mutation „Schwäbisch“
 var _symbols := false # Mutation „Zeichensalat“
+var _german := true # Serversprache Deutsch?
+var _letters := "" # Buchstaben, die es in einer anderen Serversprache zusätzlich gibt
 var _symbol_rng := RandomNumberGenerator.new() # nur Server
 var _done: Dictionary = {} # id -> true, hat schon abgeschickt (nur mit _together)
 
@@ -93,6 +98,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_swabian = has_mutation(Rules.SWABIAN)
 	_symbols = has_mutation(Rules.SYMBOLS_MODE)
 	_symbol_rng.randomize()
+	_use_language(GameManager.server_language)
 	_order = p_players.duplicate()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = GameManager.round_seed
@@ -107,6 +113,16 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		return
 	_build_stage()
 	_build_hud()
+
+
+## Wörter und Aufnahmen der Serversprache. Hat sie keine, wird das Spiel gar nicht ausgelost; kommt es
+## trotzdem dran (--minigame), ist es deutsch.
+func _use_language(language: String) -> void:
+	_german = language == Languages.ORIGINAL or not LanguageContent.available(language, info.id)
+	var content := {} if _german else LanguageContent.read(language, info.id)
+	_letters = content.get("letters", "")
+	WordList.use(content.get("words", {}), _letters)
+	WordAudio.use(WordAudio.PATH if _german else LanguageContent.path(language, "spelling_bee.bin"))
 
 
 func start() -> void:
@@ -183,7 +199,7 @@ func _next_turn() -> void:
 	if _swabian:
 		word = WordList.pick_swabian(_rules.level())
 	elif _symbols:
-		word = Rules.symbol_salad(_rules.level(), _symbol_rng)
+		word = Rules.symbol_salad(_rules.level(), _symbol_rng, Rules.SYMBOLS if _german else Rules.SYMBOLS_ABROAD)
 	var data := {
 		"turn": _turn + 1, "active": group, "word": word,
 		"round": _rules.round_no, "rounds": _rules.schedule.size(),
@@ -208,11 +224,11 @@ func _rpc_submit(turn: int, text: String, entered := true) -> void:
 	# Beim Tippenden läuft die Uhr etwas anders als hier: ganz knapp zu früh ist in Ordnung
 	if _server_state != State.TYPE and not (_server_state == State.SHOW and _timer < 0.3):
 		return
-	text = Rules.clean(text)
+	text = Rules.clean(text, _letters)
 	var ms := Time.get_ticks_msec()
 	if not entered and _last_typing.has(id) and _last_typing[id]["text"] == text:
 		ms = _last_typing[id]["ms"] # fertig war er schon, als das Wort zuletzt so dastand
-	_answers[id] = { "text": text, "ok": Rules.is_correct(text, _word), "entered": entered, "ms": ms }
+	_answers[id] = { "text": text, "ok": Rules.is_correct(text, _word, _german), "entered": entered, "ms": ms }
 	if _together:
 		_on_done(id)
 		rpc_clients(&"_rpc_done", _turn, id)
@@ -227,7 +243,7 @@ func _rpc_typing(turn: int, text: String) -> void:
 	var id := get_sender_id()
 	if turn != _turn or not _active.has(id) or _answers.has(id) or _server_state not in [State.SHOW, State.TYPE]:
 		return
-	text = Rules.clean(text)
+	text = Rules.clean(text, _letters)
 	_last_typing[id] = { "text": text, "ms": Time.get_ticks_msec() }
 	if not NetworkManager.allow_request(id, "spelling", TYPING_LIMIT_MS):
 		return
@@ -344,8 +360,7 @@ func _on_turn(data: Dictionary) -> void:
 	_set_big("")
 	_hint_label.text = ""
 	if mine:
-		_hint_label.text = "Hör gut zu – Nomen schreibt man groß!" if _spoken(_word) \
-				else ("Merk dir die Zeichen – jedes einzelne!" if _symbols else "Merk dir das Wort – auch Groß und klein!")
+		_hint_label.text = _listen_hint()
 	_time_bar.visible = false
 	for id: int in _characters:
 		if not _out.has(id):
@@ -355,6 +370,15 @@ func _on_turn(data: Dictionary) -> void:
 		_show_done()
 	if mine:
 		Sfx.play("frage", -10.0, 0.0, self)
+
+
+## Worauf es gleich ankommt, während das Wort vorgelesen oder gezeigt wird.
+func _listen_hint() -> String:
+	if _symbols:
+		return "Merk dir die Zeichen – jedes einzelne!" # loc
+	if _german:
+		return "Hör gut zu – Nomen schreibt man groß!" if _spoken(_word) else "Merk dir das Wort – auch Groß und klein!" # loc
+	return "Hör gut zu – Groß und klein ist egal!" if _spoken(_word) else "Merk dir das Wort – Groß und klein ist egal!" # loc
 
 
 func _on_typed(id: int, text: String) -> void:
@@ -438,7 +462,7 @@ func _show_together_result(texts: Dictionary, out: Array) -> void:
 		_hint_label.text = tr("Richtig wäre:  %s") % _word
 	else:
 		_set_big(_marked(texts[me], _word))
-		if not Rules.is_correct(texts[me], _word):
+		if not Rules.is_correct(texts[me], _word, _german):
 			_hint_label.text = _correction(texts[me])
 		elif out.has(me):
 			_hint_label.text = "Richtig, aber du warst am langsamsten!"
@@ -505,7 +529,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_say_word()
 	elif key.keycode == KEY_BACKSPACE:
 		_erase_letter()
-	elif key.unicode != 0 and Rules.is_letter(String.chr(key.unicode)):
+	elif key.unicode != 0 and Rules.is_letter(String.chr(key.unicode), _letters):
 		if not key.echo:
 			_type_letter(String.chr(key.unicode))
 	else:
@@ -571,7 +595,7 @@ func _plan_bot() -> void:
 	if randf() * 100.0 >= error_percent:
 		return
 	var at := randi() % _word.length()
-	match randi() % 4:
+	match randi() % (4 if _german else 3):
 		3: # falsche Groß-/Kleinschreibung am Anfang
 			var first := _word.left(1)
 			first = first.to_lower() if first != first.to_lower() else first.to_upper()
@@ -728,14 +752,14 @@ func _show_done() -> void:
 func _marked(text: String, word: String) -> String:
 	var result := ""
 	for i in text.length():
-		var ok := i < word.length() and Rules.is_correct(text[i], word[i])
+		var ok := i < word.length() and Rules.is_correct(text[i], word[i], _german)
 		result += "[color=#%s]%s[/color]" % [(COLOR_GOOD if ok else COLOR_BAD).to_html(false), text[i]]
 	return result
 
 
 ## Hinweis nach einer falschen Antwort, mit Extra-Satz, wenn nur Groß/klein falsch war.
 func _correction(typed: String) -> String:
-	if Rules.is_case_error(typed, _word):
+	if _german and Rules.is_case_error(typed, _word):
 		return tr("Richtig wäre:  %s   (Groß/klein zählt!)") % _word
 	return tr("Richtig wäre:  %s") % _word
 
@@ -828,7 +852,7 @@ func _build_hud() -> void:
 	_time_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_time_bar)
 
-	# Für Tastaturen ohne Umlaute
+	# Für Tastaturen ohne Umlaute bzw. ohne die Buchstaben der Serversprache (Englisch hat keine)
 	_umlauts = HBoxContainer.new()
 	_umlauts.anchor_left = 0.5
 	_umlauts.anchor_right = 0.5
@@ -839,7 +863,7 @@ func _build_hud() -> void:
 	_umlauts.alignment = BoxContainer.ALIGNMENT_CENTER
 	_umlauts.visible = false
 	_hud.add_child(_umlauts)
-	for letter: String in ["ä", "ö", "ü", "ß", "Ä", "Ö", "Ü"]:
+	for letter: String in "äöüßÄÖÜ" if _german else _letters:
 		var button := Button.new()
 		button.text = letter
 		button.focus_mode = Control.FOCUS_NONE

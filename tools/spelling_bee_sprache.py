@@ -24,6 +24,8 @@ Nur zum Erzeugen nötig, nicht zum Spielen:
           https://huggingface.co/rhasspy/piper-voices/tree/main/de/de_DE/thorsten (medium oder high)
   V/bin/python tools/spelling_bee_sprache.py --stimme PFAD/supertonic-3
 
+  --sprache en  andere Sprache: Wörter aus locale/en/content/spelling_bee.json, Aufnahmen daneben, eigene
+                Aussprachen in tools/spelling_bee_aussprache_en.json. Nur mit der Fassung supertonic
   --neu         alle Wörter neu sprechen. Zwischenstand in <Ziel>.teil, ein Abbruch läuft dort weiter
   --wieder W…   nur diese Wörter neu sprechen, der Rest bleibt
   --ziel DATEI  woandershin schreiben (zum Probieren; die Datei im Spiel bleibt, wie sie ist)
@@ -44,6 +46,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIST = ROOT / "assets/woerter/spelling_bee.txt"
 PACK = ROOT / "assets/woerter/spelling_bee.bin"
 SPECIAL = ROOT / "tools/spelling_bee_aussprache.json"
+GERMAN = "de"
 MAGIC = b"SBW1"
 # Eine Fassung: Programm, Sprechtempo (Piper: über 1 = langsamer; Supertonic: unter 1 = langsamer),
 # Abtastrate und Kompression (Vorbis, 0 bis 1; höher = kleiner und dumpfer).
@@ -60,7 +63,17 @@ SUPERTONIC_STEPS = 8
 MAX_SECONDS = 4.0
 
 
+def files(language):
+    """(Wörterliste, Aufnahmen, eigene Aussprachen) einer Sprache."""
+    if language == GERMAN:
+        return LIST, PACK, SPECIAL
+    content = ROOT / "locale" / language / "content"
+    return content / "spelling_bee.json", content / "spelling_bee.bin", ROOT / f"tools/spelling_bee_aussprache_{language}.json"
+
+
 def words(path=LIST):
+    if path.suffix == ".json":
+        return [word for level in json.loads(path.read_text(encoding="utf-8"))["words"].values() for word in level]
     result = []
     for line in path.read_text(encoding="utf-8").split("\n"):
         line = line.strip()
@@ -106,7 +119,7 @@ def clip_rate(ogg):
     return struct.unpack_from("<I", ogg, ogg.index(b"\x01vorbis") + 12)[0]
 
 
-def piper_speaker(path, version, threads):
+def piper_speaker(path, version, threads, _language=GERMAN):
     """Liefert eine Funktion Wort -> (Töne, Abtastrate)."""
     import numpy
     import onnxruntime
@@ -127,20 +140,21 @@ def piper_speaker(path, version, threads):
     return speak
 
 
-def supertonic_speaker(path, version, threads):
+def supertonic_speaker(path, version, threads, language=GERMAN):
     import numpy
     from supertonic import TTS
     tts = TTS(model="supertonic-3", model_dir=path, auto_download=False, intra_op_num_threads=threads or None)
     style = tts.get_voice_style(voice_name=SUPERTONIC_VOICE)
 
-    special = json.loads(SPECIAL.read_text(encoding="utf-8")) if SPECIAL.exists() else {}
+    file = files(language)[2]
+    special = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
 
     def speak(word):
         own = special.get(word, {})
         # Feste Saat je Wort: Jeder Lauf klingt gleich
         numpy.random.seed(zlib.crc32(word.encode("utf-8")) + own.get("saat", 0) & 0xFFFFFFFF)
-        audio, _ = tts.synthesize(own.get("text", word), voice_style=style, lang="de", speed=own.get("tempo", version.tempo),
-                                  total_steps=SUPERTONIC_STEPS)
+        audio, _ = tts.synthesize(own.get("text", word), voice_style=style, lang=language,
+                                  speed=own.get("tempo", version.tempo), total_steps=SUPERTONIC_STEPS)
         return audio.reshape(-1).astype(float), tts.sample_rate
     return speak
 
@@ -184,19 +198,24 @@ def make_clip(audio, source, version, word):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--fassung", choices=list(VERSIONS), default=DEFAULT_VERSION)
+    parser.add_argument("--sprache", default=GERMAN, help="Kennung der Sprache (Standard: de)")
     parser.add_argument("--stimme", help="Pfad zur .onnx-Datei (Piper) oder zum Modellordner (Supertonic)")
-    parser.add_argument("--ziel", type=pathlib.Path, default=PACK, help="Zieldatei (Standard: die im Spiel)")
+    parser.add_argument("--ziel", type=pathlib.Path, help="Zieldatei (Standard: die im Spiel)")
     parser.add_argument("--nur", type=pathlib.Path, help="nur die Wörter dieser Datei, braucht --ziel")
     parser.add_argument("--kerne", type=int, default=0, help="höchstens so viele Prozessorkerne")
     parser.add_argument("--neu", action="store_true", help="alle Wörter neu sprechen")
     parser.add_argument("--wieder", nargs="+", default=[], metavar="WORT", help="nur diese Wörter neu sprechen")
     parser.add_argument("--pruefen", action="store_true", help="nur prüfen")
     args = parser.parse_args()
-    if args.nur and args.ziel.resolve() == PACK:
+    if args.sprache != GERMAN and VERSIONS[args.fassung].engine != "supertonic":
+        parser.error("--sprache geht nur mit der Fassung supertonic")
+    word_list, own_pack, _ = files(args.sprache)
+    args.ziel = args.ziel or own_pack
+    if args.nur and args.ziel.resolve() == own_pack:
         parser.error("--nur würde die Datei im Spiel kürzen, bitte --ziel angeben")
     pack = args.ziel
     version = VERSIONS[args.fassung]
-    wanted = words(args.nur) if args.nur else words()
+    wanted = words(args.nur or word_list)
     clips = read_pack(pack) if pack.exists() and not args.neu else {}
     if args.pruefen:
         have = read_pack(pack) if pack.exists() else {}
@@ -215,7 +234,7 @@ def main():
         parser.error("--stimme fehlt")
     if any(clip_rate(clip) != version.sample_rate for clip in clips.values()):
         parser.error(f"{pack.name} stammt aus einer anderen Fassung als „{args.fassung}“: mit --neu alles neu sprechen")
-    speak = SPEAKERS[version.engine](args.stimme, version, args.kerne)
+    speak = SPEAKERS[version.engine](args.stimme, version, args.kerne, args.sprache)
     part = pack.with_name(f"{pack.name}.{args.fassung}.teil")
     if args.neu and part.exists():
         clips = read_pack(part)

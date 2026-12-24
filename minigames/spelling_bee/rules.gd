@@ -39,6 +39,8 @@ const MAX_LETTERS := 30
 ## ohne eckige Klammern (BBCode). Die Leertaste bleibt „nochmal hören“.
 const SYMBOLS_MODE := "zeichensalat"
 const SYMBOLS := "!\"§$%&/()=?*+#'-_.:,;<>@~|{}\\"
+## Ohne §: Das liegt nur auf der deutschen Tastatur. Für alle anderen Serversprachen.
+const SYMBOLS_ABROAD := "!\"$%&/()=?*+#'-_.:,;<>@~|{}\\"
 ## Länge je Stufe (Index = Stufe)
 const SYMBOL_LENGTHS: Array[int] = [0, 4, 5, 7, 9, 11, 13]
 ## Länger zeigen und mehr Zeit zum Tippen als bei Wörtern
@@ -102,26 +104,27 @@ static func type_time(word: String) -> float:
 
 # --- Eingabe prüfen ---------------------------------------------------------------
 
-static func is_letter(c: String) -> bool:
-	return c.length() == 1 and (LETTERS.contains(fold(c)) or SYMBOLS.contains(c))
+## extra: Buchstaben, die es in der Serversprache zusätzlich gibt („éè“).
+static func is_letter(c: String, extra := "") -> bool:
+	return c.length() == 1 and ((LETTERS + extra).contains(fold(c)) or SYMBOLS.contains(c))
 
 
 ## Zeichensalat der Stufe: zufällige Sonderzeichen, nie zweimal dasselbe hintereinander.
-static func symbol_salad(level: int, rng: RandomNumberGenerator) -> String:
+static func symbol_salad(level: int, rng: RandomNumberGenerator, symbols := SYMBOLS) -> String:
 	var length: int = SYMBOL_LENGTHS[clampi(level, 1, SYMBOL_LENGTHS.size() - 1)]
 	var result := ""
 	while result.length() < length:
-		var c := SYMBOLS[rng.randi_range(0, SYMBOLS.length() - 1)]
+		var c := symbols[rng.randi_range(0, symbols.length() - 1)]
 		if not result.ends_with(c):
 			result += c
 	return result
 
 
 ## Nur Buchstaben, höchstens MAX_LETTERS. Für alles, was von einem Client kommt.
-static func clean(text: String) -> String:
+static func clean(text: String, extra := "") -> String:
 	var result := ""
 	for c in text.left(MAX_LETTERS * 2):
-		if is_letter(c) and result.length() < MAX_LETTERS:
+		if is_letter(c, extra) and result.length() < MAX_LETTERS:
 			result += c
 	return result
 
@@ -134,7 +137,10 @@ static func fold(text: String) -> String:
 
 ## Groß- und Kleinschreibung zählt: „Hund“ ist richtig, „hund“ und „HUND“ nicht. Nur das große ẞ
 ## gilt als ß, weil kein Wort damit anfängt und es manche Tastaturen statt ß liefern.
-static func is_correct(typed: String, word: String) -> bool:
+## Mit case_matters = false (alle Serversprachen außer Deutsch) ist die Schreibung egal.
+static func is_correct(typed: String, word: String, case_matters := true) -> bool:
+	if not case_matters:
+		return fold(typed) == fold(word)
 	return typed.replace("ẞ", "ß") == word.replace("ẞ", "ß")
 
 

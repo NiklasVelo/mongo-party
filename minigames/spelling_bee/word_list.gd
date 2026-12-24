@@ -1,5 +1,6 @@
 extends RefCounted
 ## Wörter von „Spelling Bee“ aus assets/woerter/spelling_bee.txt (Aufbau: siehe Kopf der Datei).
+## Andere Serversprachen: locale/<Kennung>/content/spelling_bee.json, übergeben mit use().
 
 const Rules := preload("res://minigames/spelling_bee/rules.gd")
 const PATH := "res://assets/woerter/spelling_bee.txt"
@@ -10,6 +11,8 @@ const SWABIAN_PATH := "res://assets/woerter/schwaebisch.txt"
 
 ## Stufe -> Wörter
 static var _words: Dictionary = {}
+## Stufe -> Wörter einer anderen Serversprache, leer = Deutsch
+static var _foreign: Dictionary = {}
 ## Schon dran gewesen, seit der Server läuft: klein geschriebenes Wort -> true
 static var _used: Dictionary = {}
 ## Schwäbisch: Stufe -> Wörter, Wort -> Bedeutung
@@ -17,7 +20,20 @@ static var _swabian: Dictionary = {}
 static var _meanings: Dictionary = {}
 
 
+## Ab jetzt die Wörter einer anderen Serversprache: Stufe als Text („1“) -> Liste, wie in der JSON-Datei.
+## letters: Buchstaben, die es dort zusätzlich gibt. Leer = Deutsch.
+static func use(levels: Dictionary, letters := "") -> void:
+	_foreign = {}
+	for level: String in levels:
+		_foreign[level.to_int()] = (levels[level] as Array).filter(func(w: Variant) -> bool:
+			return w is String and w != "" and Rules.clean(w, letters) == w)
+
+
 static func words(level: int) -> Array[String]:
+	if not _foreign.is_empty():
+		var found: Array[String] = []
+		found.assign(_foreign.get(level, []))
+		return found
 	if _words.is_empty():
 		var file := FileAccess.open(PATH, FileAccess.READ)
 		if file == null:
