@@ -265,6 +265,22 @@ func join_ticket(addr: String) -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, "/v1/join-ticket", {"server": addr, "instance": instance})
 
 
+## Gibt es gerade private Runden (docs/private-runden.md)? r.data: available, free, code (eigene laufende Runde).
+## Ältere Dienste kennen das nicht: r.ok ist dann false.
+func rounds_status() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "/v1/rounds")
+
+
+## Private Runde bestellen. r.data.code: Einladungscode, gilt sofort.
+func create_round() -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, "/v1/rounds", {})
+
+
+## Mit Einladungscode beitreten. r.data.state: "starting" (gleich noch einmal fragen) oder "open" mit address, port, ticket.
+func join_round(code: String) -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, "/v1/rounds/join", {"code": code.left(40), "instance": instance})
+
+
 ## Ab jetzt alle PRESENCE_INTERVAL Sekunden melden, dass dieses Fenster auf addr spielt ("" = nicht mehr).
 func set_presence(addr: String) -> void:
 	if not enabled() or not is_logged_in():
@@ -324,7 +340,10 @@ func redeem_ticket(ticket: String) -> Dictionary:
 	var extra := PackedStringArray()
 	if _server_key != "":
 		extra.append("X-Server-Key: " + _server_key)
-	return await _request(HTTPClient.METHOD_POST, "/v1/tickets/redeem", {"ticket": ticket}, false, extra)
+	var body := {"ticket": ticket}
+	if CmdLine.has_flag("round"): # private Runde: nimmt nur Tickets, die für genau sie gelten
+		body["round"] = CmdLine.get_value("round")
+	return await _request(HTTPClient.METHOD_POST, "/v1/tickets/redeem", body, false, extra)
 
 
 func is_official_server() -> bool:

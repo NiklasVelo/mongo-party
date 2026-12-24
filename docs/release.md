@@ -204,6 +204,11 @@ journalctl -u mongo-party -f                  # Log ansehen
 
 Die Spieler tragen im Hauptmenü die IP oder den Hostnamen des Servers und den Port ein.
 
+### Private Runden
+
+Freiwillig dazu: Ein Rundenverwalter startet auf demselben Rechner je privater Runde einen eigenen Serverprozess. Einrichten, Ports und
+Einstellungen: [`private-runden.md`](private-runden.md). Ohne ihn ändert sich nichts.
+
 ### Konto-Dienst (konten.halluzinator.de)
 
 Der zentrale Konto-Dienst (`account_service/`, Plan: [`docs/plan-konten.md`](plan-konten.md)) läuft auf

@@ -128,8 +128,38 @@ func _test_main_menu() -> void:
 		await _frames(2)
 		_check(not is_instance_valid(settings) and settings_button.has_focus(), "Einstellungen: B führt nicht zurück auf den Knopf")
 	await _test_pages(menu, "Hauptmenü")
+	await _test_private_round(menu)
 	menu.queue_free()
 	await _frames(2)
+
+
+## Private Runde: Der Code lässt sich ohne Tastatur eingeben, B bricht erst ab und schließt dann.
+func _test_private_round(menu: Control) -> void:
+	menu._private_button.visible = true
+	await _frames(2)
+	await _to(menu._private_button)
+	await _press(JOY_BUTTON_A)
+	await _frames(3)
+	var panel := _panel(menu, load("res://ui/private_round_panel.gd"))
+	_check(panel != null, "A öffnet „Private Runde“ nicht")
+	if panel == null:
+		return
+	_check(panel._create_button.has_focus(), "Private Runde: Fokus nicht auf „Runde erstellen“")
+	await _survey("Private Runde", panel)
+	panel._code_edit.text = ""
+	for key: String in "K7MQ4":
+		for button: Button in panel._keys.get_children():
+			if button.text == key:
+				await _to(button)
+				await _press(JOY_BUTTON_A)
+	_check(panel._code_edit.text == "K7MQ-4", "Code mit dem Controller eingeben: %s" % panel._code_edit.text)
+	panel._begin("…")
+	await _press(JOY_BUTTON_B)
+	await _frames(2)
+	_check(is_instance_valid(panel) and not panel._busy, "Private Runde: B bricht nicht erst ab")
+	await _press(JOY_BUTTON_B)
+	await _frames(2)
+	_check(not is_instance_valid(panel) and menu._private_button.has_focus(), "Private Runde: B führt nicht zurück auf den Knopf")
 
 
 ## Auswahlfeld (eigenes kleines Fenster): A klappt auf, Steuerkreuz und A wählen, B klappt nur das Feld zu.

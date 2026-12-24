@@ -67,6 +67,7 @@ Für KI-Agenten gilt zusätzlich [AGENTS.md](AGENTS.md).
 | [docs/minigames.md](docs/minigames.md) | alle Minispiele mit Regeln und Technik |
 | [docs/entwicklung.md](docs/entwicklung.md) | Ordner, Starten, Kommandozeile, neues Minispiel anlegen |
 | [docs/framework.md](docs/framework.md) | Lobby, Runden, Rekorde, Mutationen, Grafik, Spielfigur, Einstellungen, Netz-Sync |
+| [docs/private-runden.md](docs/private-runden.md) | Private Runden mit Einladungscode: Aufbau, Einrichten, Ports |
 | [docs/release.md](docs/release.md) | Bauen, Version, Release, experimenteller Build, Server betreiben |
 | [docs/kosmetik.md](docs/kosmetik.md), [docs/emotes.md](docs/emotes.md), [docs/klavier.md](docs/klavier.md) | Kosmetik, Emotes, Klavierstücke anlegen |
 | [docs/sprachen.md](docs/sprachen.md) | Sprachen: neue Sprache hinzufügen, Regeln für Texte, Serversprache |

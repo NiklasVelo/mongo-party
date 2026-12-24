@@ -11,6 +11,7 @@ KONTO = Spieler-ID, Benutzername oder (alte) Kontonummer.
   uv run mongo-konten sichern ZIELORDNER [ANZAHL]         (Standard 14 Stände behalten)
   uv run mongo-konten server-neu NAME ADRESSE...          (offizieller Server, z. B. halluzinator.de:7777)
   uv run mongo-konten server-liste | server-entfernen NAME
+  uv run mongo-konten runden                                (private Runden, die gerade laufen)
   uv run mongo-konten fortschritt KONTO                     (Pass, Zähler, Freigeschaltetes anzeigen)
   uv run mongo-konten freischalten KONTO KENNUNG...         (Kosmetik von Hand)
   uv run mongo-konten fortschritt-reset KONTO
@@ -147,6 +148,17 @@ def cmd_server_entfernen(conn, args: list[str]) -> None:
     print("Entfernt." if n else "Kein Server mit diesem Namen.")
 
 
+def cmd_runden(conn, args: list[str]) -> None:
+    for h in conn.execute("SELECT s.name, h.* FROM round_hosts h JOIN servers s ON s.id = h.server_id ORDER BY s.name"):
+        print(f"Verwalter {h['name']} ({h['address']}): höchstens {h['max_rounds']} Runden, zuletzt {_fmt_time(h['last_seen_at'])}")
+    rows = conn.execute("SELECT r.*, a.display_name FROM rounds r LEFT JOIN accounts a ON a.id = r.owner_id "
+                        "WHERE r.state != 'ended' ORDER BY r.created_at").fetchall()
+    for r in rows:  # ohne Code: Der gehört nur den Eingeladenen
+        print(f"{r['id'][:8]}  Port {r['port'] or '–':<5}  {r['state']:<9}  {r['players']:>2} Spieler  "
+              f"seit {_fmt_time(r['created_at'])}  von {r['display_name'] or '–'}")
+    print(f"{len(rows)} Runde(n)")
+
+
 def _rules():
     return progress.Rules(config.load().assets_dir)
 
@@ -212,6 +224,7 @@ COMMANDS = {
     "server-neu": cmd_server_neu,
     "server-liste": cmd_server_liste,
     "server-entfernen": cmd_server_entfernen,
+    "runden": cmd_runden,
 }
 
 

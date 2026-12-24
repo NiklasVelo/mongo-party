@@ -9,6 +9,7 @@ const SettingsPanel := preload("res://ui/settings_panel.gd")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
 const ModeMenu := preload("res://ui/mode_menu.gd")
 const HubBar := preload("res://ui/hub_bar.gd")
+const PrivateRoundPanel := preload("res://ui/private_round_panel.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 
@@ -87,6 +88,16 @@ func _build_side_panel() -> Control:
 	panel.add_child(box)
 	_info_label = _label("", 14, Color(1, 1, 1, 0.7))
 	box.add_child(_info_label)
+	if NetworkManager.round_code != "":
+		var row := HBoxContainer.new()
+		var code := _label(NetworkManager.round_code, 24, GOLD)
+		Loc.raw(code)
+		code.name = "RoundCode"
+		code.add_theme_font_override("font", TitleFont)
+		code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(code)
+		row.add_child(PrivateRoundPanel.copy_button(func() -> String: return NetworkManager.round_code, "Kopieren"))
+		box.add_child(row)
 	_unofficial_label = _label("Inoffizieller Server: Runden zählen nicht für Fortschritt.", 13,
 			Color(1.0, 0.8, 0.3))
 	_unofficial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -224,6 +235,8 @@ func _refresh() -> void:
 	_info_label.text = tr("Du bist Host (Port %d)") % NetworkManager.server_port \
 			if NetworkManager.mode == NetworkManager.Mode.HOST \
 			else tr("Server %s:%d") % [NetworkManager.server_address, NetworkManager.server_port]
+	if NetworkManager.round_code != "":
+		_info_label.text = tr("Private Runde, Einladungscode:")
 	_refresh_language(is_leader)
 	_modes_button.text = ModeMenu.summary()
 	_modes_button.disabled = false # Nicht-Spielleiter sehen die Auswahl nur an (ModeMenu prüft selbst)

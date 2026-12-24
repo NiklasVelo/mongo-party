@@ -4,7 +4,7 @@ extends Node
 ##       [--tragen ID,ID+ID,…]  Kosmetiks der Spieler, der Reihe nach (mit „+“ zusammen getragen)
 ##       [--lang en] [--server-lang en]  eigene Sprache und Serversprache (docs/sprachen.md)
 ## Namen: abstimmung, finale, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
-## einstellungen, credits, tasten, modi, netz, konto, anmelden, preise. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
+## einstellungen, privat, credits, tasten, modi, netz, konto, anmelden, preise. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
 
 const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -68,6 +68,8 @@ func _ready() -> void:
 					node._bar.select(tab)
 					await _shoot("reiter_" + tab, [2.5])
 			node.queue_free()
+	if _wanted("privat"):
+		await _run_private_round()
 	if _wanted("einstellungen"):
 		var panel: Node = load("res://ui/settings_panel.gd").new()
 		add_child(panel)
@@ -111,6 +113,39 @@ func _ready() -> void:
 					"rank": 2, "records": 2, "wins": 2 }), "name": NAMES[0], "color": 0, "cosmetics": {} })
 		await _run("preise", GameManager.Phase.AWARDS, [0.5, 3.4, 6.4])
 	get_tree().quit()
+
+
+## Private Runde: Knopf im Hauptmenü, Fenster (leer, startet, Fehler, mit Controller-Tastatur), Code in der Lobby
+func _run_private_round() -> void:
+	const MenuPad := preload("res://ui/menu_pad.gd")
+	GameManager.phase = GameManager.Phase.LOBBY
+	Account.token = "schau"
+	Account.display_name = NAMES[0]
+	var menu: Control = load("res://ui/main_menu.tscn").instantiate()
+	add_child(menu)
+	await _shoot("privat_menue", [1.5])
+	menu._private_button.visible = true # erst jetzt: Der Dienst antwortet hier nicht und blendet ihn aus
+	menu.show_message("")
+	await _shoot("privat_menue", [0.3])
+	var panel: Control = menu.open_private_round()
+	await _shoot("privat_fenster", [0.8])
+	panel._begin("Die Runde startet, gleich geht es los …")
+	panel._show_own_code("K7MQ-4XPT")
+	await _shoot("privat_startet", [0.3])
+	panel._fail(Loc.t("Diesen Code gibt es nicht. Bitte prüfen und noch einmal eingeben."))
+	panel._code_edit.text = "K7MQ-4XPD"
+	await _shoot("privat_fehler", [0.3])
+	MenuPad.using = true
+	panel._show("")
+	await _shoot("privat_controller", [0.3])
+	MenuPad.using = false
+	menu.queue_free()
+	NetworkManager.round_code = "K7MQ-4XPT"
+	var lobby: Node = load("res://lobby/lobby_screen.tscn").instantiate()
+	add_child(lobby)
+	await _shoot("privat_lobby", [1.5])
+	lobby.queue_free()
+	NetworkManager.round_code = ""
 
 
 func _press(root: Node, text: String) -> void:

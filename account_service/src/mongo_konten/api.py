@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, joining, limits, mood, progress, records, security, shop
+from . import accounts, db, joining, limits, mood, progress, records, rounds, security, shop
 from .errors import ApiError
 from .messages import text
 
@@ -324,6 +324,7 @@ class PresenceIn(BaseModel):
 
 class RedeemIn(BaseModel):
     ticket: str = Field(max_length=100)
+    round: str = Field(default="", max_length=40)                # Kennung der privaten Runde (sonst leer)
 
 
 @router.post("/join-ticket")
@@ -350,11 +351,52 @@ def redeem(body: RedeemIn, conn: Conn, rules: RulesDep, x_server_key: Annotated[
         server = joining.server_by_key(conn, x_server_key)
         if x_server_key and server is None:
             raise ApiError(403, "bad_server_key", text("bad_server_key"))
-        answer = joining.redeem(conn, body.ticket, server)
+        answer = joining.redeem(conn, body.ticket, server, body.round)
     account = accounts.by_player_id(conn, answer["player_id"])
     assert account is not None  # eben eingelöst
     data = progress.load(conn, account["id"], rules)
     return {**answer, "equipped": progress.worn(data, rules), "unlocked": data["unlocked"]}
+
+
+# --- Private Runden (rounds.py) ---------------------------------------------------------------------
+
+class RoundJoinIn(BaseModel):
+    code: str = Field(max_length=40)
+    instance: str = Field(min_length=8, max_length=64)
+
+
+def _may_play(auth: Auth) -> None:
+    if auth.account["must_change_pw"]:
+        raise ApiError(403, "must_change_pw", text("must_change_pw"))
+
+
+@router.get("/rounds")
+def rounds_status(auth: AuthDep, conn: Conn) -> dict:
+    """Bietet unser Server gerade private Runden an? Sonst zeigt das Menü sie nicht."""
+    return rounds.status(conn, auth.account["id"])
+
+
+@router.post("/rounds")
+def rounds_create(request: Request, auth: AuthDep, conn: Conn) -> dict:
+    """Runde bestellen; der Code gilt sofort, beitreten geht, sobald der Serverprozess läuft."""
+    _may_play(auth)
+    with db.Tx(conn):
+        return rounds.create(conn, auth.account["id"], limited=not test_mode(request))
+
+
+@router.post("/rounds/join")
+def rounds_join(body: RoundJoinIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
+    _may_play(auth)
+    ip, limited = client_ip(request), not test_mode(request)
+    with db.Tx(conn):
+        if limited:  # in der Transaktion: Gleichzeitige Versuche kommen so nicht an der Bremse vorbei
+            limits.check_code(conn, ip, auth.account["id"])
+        row = rounds.find(conn, body.code)
+        if row is not None:
+            return rounds.join(conn, row, auth.account["id"], body.instance)
+        if limited:
+            limits.code_failed(conn, ip, auth.account["id"])
+    raise ApiError(404, "round_unknown", text("round_unknown"))  # nach dem COMMIT, sonst zählte der Fehlversuch nicht
 
 
 # --- Fortschritt von offiziellen Servern (Etappe 5) -------------------------------------------------
@@ -367,6 +409,27 @@ def require_official(conn: Conn, x_server_key: Annotated[str | None, Header()] =
 
 
 OfficialDep = Annotated[sqlite3.Row, Depends(require_official)]
+
+
+class RoundReport(BaseModel):
+    id: str = Field(min_length=1, max_length=40)
+    state: str = Field(pattern="^(starting|open|ended)$")
+    port: int = Field(default=0, ge=0, le=65535)
+    players: int = Field(default=0, ge=0, le=100)
+    reason: str = Field(default="", max_length=20)
+
+
+class RoundSyncIn(BaseModel):
+    address: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9.\-:\[\]]+$")
+    max_rounds: int = Field(ge=0, le=500)
+    rounds: list[RoundReport] = Field(default_factory=list, max_length=1000)
+
+
+@router.post("/server/rounds")
+def server_rounds(body: RoundSyncIn, server: OfficialDep, conn: Conn) -> dict:
+    """Regelmäßige Meldung des Rundenverwalters (tools/runden_verwalter.py). Antwort: { start: [id], stop: [id] }."""
+    with db.Tx(conn):
+        return rounds.sync(conn, server["id"], body.address, body.max_rounds, [r.model_dump() for r in body.rounds])
 
 
 # Spieler werden über die Spieler-ID geführt (Feld player_id). Das Feld account_number heißt aus

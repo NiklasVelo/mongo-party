@@ -55,26 +55,26 @@ def _delay(count: int, free: int, max_delay: int = MAX_DELAY) -> int:
     return min(max_delay, BASE_DELAY * 2 ** (count - free))
 
 
-def _check(conn: sqlite3.Connection, keys: list[tuple[str, int, int]]) -> None:
+def _check(conn: sqlite3.Connection, keys: list[tuple[str, int, int]], forget: int = FAIL_FORGET) -> None:
     """Wirft 429 mit Retry-After, wenn seit dem letzten Fehlversuch noch nicht lange genug gewartet wurde."""
     t = db.now()
     wait = 0
     for key, free, max_delay in keys:
         row = conn.execute("SELECT count, last_at FROM login_fail WHERE key = ?", (key,)).fetchone()
-        if not row or t - row["last_at"] > FAIL_FORGET:
+        if not row or t - row["last_at"] > forget:
             continue
         wait = max(wait, row["last_at"] + _delay(row["count"], free, max_delay) - t)
     if wait > 0:
         raise ApiError(429, "slow_down", text("slow_down", wait), {"Retry-After": str(wait)})
 
 
-def _count(conn: sqlite3.Connection, keys: list[str]) -> None:
+def _count(conn: sqlite3.Connection, keys: list[str], forget: int = FAIL_FORGET) -> None:
     t = db.now()
     for key in keys:
         conn.execute(
             "INSERT INTO login_fail (key, count, last_at) VALUES (?, 1, ?) "
             "ON CONFLICT(key) DO UPDATE SET count = CASE WHEN ? - last_at > ? THEN 1 ELSE count + 1 END, last_at = ?",
-            (key, t, t, FAIL_FORGET, t),
+            (key, t, t, forget, t),
         )
 
 
@@ -109,6 +109,25 @@ def recover_failed(conn: sqlite3.Connection, ip: str, who: str, account_id: int 
 
 def recover_ok(conn: sqlite3.Connection, ip: str, who: str, account_id: int) -> None:
     conn.execute("DELETE FROM login_fail WHERE key IN (?, ?)", (f"rec:ip:{ip}|{who}", f"rec:acct:{account_id}"))
+
+
+# Einladungscodes privater Runden: Wer rät, muss nach wenigen Fehlversuchen immer länger warten. Ein richtiger Code
+# setzt den Zähler nicht zurück, sonst käme man mit einer eigenen Runde an der Bremse vorbei.
+CODE_FREE_ACCOUNT = 8
+CODE_FREE_IP = 30
+CODE_FORGET = 3600
+
+
+def _code_keys(ip: str, account_id: int) -> list[tuple[str, int, int]]:
+    return [(f"round:acct:{account_id}", CODE_FREE_ACCOUNT, MAX_DELAY), (f"round:ip:{ip}", CODE_FREE_IP, MAX_DELAY)]
+
+
+def check_code(conn: sqlite3.Connection, ip: str, account_id: int) -> None:
+    _check(conn, _code_keys(ip, account_id), CODE_FORGET)
+
+
+def code_failed(conn: sqlite3.Connection, ip: str, account_id: int) -> None:
+    _count(conn, [k for k, _, _ in _code_keys(ip, account_id)], CODE_FORGET)
 
 
 def cleanup(conn: sqlite3.Connection) -> None:

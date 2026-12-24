@@ -134,6 +134,11 @@ func server_refresh(id: int) -> void:
 	_fetch_worn(id)
 
 
+## Nur Server: so viele Ergebnisse sind noch auf dem Weg zum Konto-Dienst.
+func pending_reports() -> int:
+	return _reporter.pending()
+
+
 ## Darf der Spieler dieses Emote machen? Nur, was er freigeschaltet hat (Gäste: was jeder hat). Ist es
 ## noch gesperrt, fragt der Server einmal beim Dienst nach (vielleicht gerade gekauft).
 func server_may_emote(id: int, emote_id: String) -> bool:
