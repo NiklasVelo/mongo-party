@@ -151,8 +151,9 @@ def test_banned_stays_banned(conn, linked, tmp_path, monkeypatch):
 
 def test_admin_reset_only_with_username(conn, client, linked):
     account, _ = linked()
-    raises("no_username", accounts.admin_reset_password, conn, account)
+    raises("no_username", accounts.admin_reset_password, conn, account, "hash")
     accounts.set_username(conn, account, "linus", by_admin=True)
-    temp = accounts.admin_reset_password(conn, accounts.by_id(conn, account["id"]))
+    temp, temp_hash = accounts.temp_password()
+    accounts.admin_reset_password(conn, accounts.by_id(conn, account["id"]), temp_hash)
     r = client.post("/v1/login", json={"username": "linus", "password": temp}).json()
     assert r["must_change_pw"] is True and r["has_password"] is True and r["needs_username"] is False

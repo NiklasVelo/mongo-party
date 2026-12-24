@@ -59,9 +59,10 @@ def cmd_liste(conn, args: list[str]) -> None:
 
 
 def cmd_passwort_reset(conn, args: list[str]) -> None:
+    temp, temp_hash = accounts.temp_password()
     with db.Tx(conn):
         account = _account(conn, " ".join(args))
-        temp = accounts.admin_reset_password(conn, account)
+        accounts.admin_reset_password(conn, account, temp_hash)
     print(f"Neues Einmal-Passwort für {account['display_name']}: {temp}")
     print("Der Spieler muss beim nächsten Anmelden ein eigenes Passwort wählen. Alle Sitzungen sind beendet.")
 

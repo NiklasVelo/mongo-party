@@ -22,6 +22,7 @@
 	"Melde dich mit deinem Benutzernamen an. Benutzernamen vergessen? Nutze „Passwort vergessen“ mit deinem Wiederherstellungscode.": "Log in with your username. Forgot it? Use “Forgot password” with your recovery code.",
 	"Konnte keine Kontonummer erzeugen. Bitte noch einmal versuchen.": "Couldn't create an account number. Please try again.",
 	"Von diesem Anschluss wurden heute schon zu viele Konten angelegt. Morgen wieder oder beim Admin melden.": "Too many accounts were created from this connection today. Try again tomorrow or contact the admin.",
+	"Gerade ist viel los. Bitte in ein paar Sekunden noch einmal versuchen.": "It's busy right now. Please try again in a few seconds.",
 	"Zu viele Fehlversuche. Bitte %d s warten.": "Too many failed attempts. Please wait %d s.",
 	"Für dieses Konto gab es zu viele falsche Codes. Die Wiederherstellung ist für einen Tag pausiert; mit dem Passwort anmelden geht weiter.": "Too many wrong codes for this account. Recovery is paused for a day; logging in with your password still works.",
 	"Das Passwort braucht mindestens %d Zeichen.": "The password needs at least %d characters.",

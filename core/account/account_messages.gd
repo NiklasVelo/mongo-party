@@ -21,6 +21,7 @@ const TEXTS := { # loc
 	"number_login_ended": "Melde dich mit deinem Benutzernamen an. Benutzernamen vergessen? Nutze „Passwort vergessen“ mit deinem Wiederherstellungscode.",
 	"no_number": "Konnte keine Kontonummer erzeugen. Bitte noch einmal versuchen.",
 	"register_limit": "Von diesem Anschluss wurden heute schon zu viele Konten angelegt. Morgen wieder oder beim Admin melden.",
+	"busy": "Gerade ist viel los. Bitte in ein paar Sekunden noch einmal versuchen.",
 	"slow_down": "Zu viele Fehlversuche. Bitte %d s warten.",
 	"recover_paused": "Für dieses Konto gab es zu viele falsche Codes. Die Wiederherstellung ist für einen Tag pausiert; mit dem Passwort anmelden geht weiter.",
 	"password_short": "Das Passwort braucht mindestens %d Zeichen.",

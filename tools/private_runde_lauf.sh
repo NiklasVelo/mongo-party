@@ -4,6 +4,7 @@
 # Runde. Dazu: falscher Code, Beitritt ohne Code direkt auf den Port, zweite Runde daneben, leere Runde endet, Verwalter
 # stirbt mit kill -9. Dauert gut zwei Minuten.
 # Aufruf (im Projektordner): tools/private_runde_lauf.sh AUSGABEORDNER [PORT]
+# Mit dem fertigen Spiel statt des Projekts, wie auf dem echten Server: SPIEL=/pfad/MongoParty.x86_64 davor (docs/private-runden.md)
 # Testlauf-Zeit: 420
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
@@ -16,7 +17,11 @@ KPORT=$((PORT + 1000)); URL="http://127.0.0.1:$KPORT"; KDB="$O/konten.db"
 # Ports der Runden: knapp unter 11900, damit sie nie auf dem Server eines anderen Laufs liegen (lauf_port.py ab 12000)
 RPORT=$((10000 + PORT % 1900)); PORTS="$RPORT-$((RPORT + 3))"
 G=${GODOT:-godot}
-LAUF_GODOT=(timeout -k 10 200 "$G")
+LAUF_GODOT=(timeout -k 10 200 "$G" --headless --path .); PROGRAMM="$G --path $PWD"
+if [ -n "${SPIEL:-}" ]; then
+	PROGRAMM=$(realpath "$SPIEL")
+	LAUF_GODOT=(timeout -k 10 200 stdbuf -oL "$PROGRAMM" --headless) # sonst stünde der Code erst beim Beenden im Log
+fi
 MONGO_KONTEN_DB="$KDB" timeout -k 5 400 "$(dirname "${BASH_SOURCE[0]}")/konten_dev.sh" "$KPORT" > "$O/konten.log" 2>&1 &
 lauf_konten_bereit "$O/konten.log" $!
 (cd "$(dirname "${BASH_SOURCE[0]}")/../account_service" && MONGO_KONTEN_DB="$KDB" \
@@ -28,13 +33,13 @@ warte() { # warte SEKUNDEN BEDINGUNG
 db() { python3 -c 'import sqlite3, sys; print(*sqlite3.connect(sys.argv[1]).execute(sys.argv[2]).fetchone())' "$KDB" "$1"; }
 verwalter() {
 	timeout -k 10 400 python3 -I tools/runden_verwalter.py --schluessel-datei "$O/server.key" --adresse 127.0.0.1 --ports "$PORTS" \
-		--hoechstens 3 --dienst "$URL" --programm "$G --path $PWD" --daten "$O/runden" --leer 5 --spiel-argumente \
+		--hoechstens 3 --dienst "$URL" --programm "$PROGRAMM" --daten "$O/runden" --leer 5 --spiel-argumente \
 		"--rounds 1 --quick --minigame tasten_duell --mutation aus" >> "$O/verwalter.log" 2>&1 &
 	VERWALTER=$!
 }
 client() { # client NAME ARGUMENTE…
 	local name=$1; shift
-	"${LAUF_GODOT[@]}" --headless --path . -- --no-intro --accounts-url "$URL" --test-account "$name" --bot "$@" > "$O/$name.log" 2>&1 &
+	"${LAUF_GODOT[@]}" -- --no-intro --accounts-url "$URL" --test-account "$name" --bot "$@" > "$O/$name.log" 2>&1 &
 }
 code() { sed -n 's/^Private Runde erstellt, Code //p' "$O/$1.log" 2> /dev/null; }
 
@@ -48,16 +53,17 @@ check "Anna bekommt einen Code" 'warte 40 "[ -n \"\$(code Anna)\" ]"'
 check "Anna ist in ihrer Runde" 'warte 60 "grep -q \"Beigetreten als\" \"$O/Anna.log\""'
 client Falsch --join-round BBBB-BBBB --autoquit 10
 client Clara --create-round --autoquit 25
-"${LAUF_GODOT[@]}" --headless --path . -- --no-intro --join 127.0.0.1 --port "$RPORT" --name Gast --bot --autoquit 15 > "$O/Gast.log" 2>&1 &
+"${LAUF_GODOT[@]}" -- --no-intro --join 127.0.0.1 --port "$RPORT" --name Gast --bot --autoquit 15 > "$O/Gast.log" 2>&1 &
 client Bert --join-round "$(code Anna)" --auto-ready --autoquit 65; BERT=$!
 check "Bert kommt mit dem Code dazu" 'warte 60 "grep -q \"Beigetreten als\" \"$O/Bert.log\""'
 check "zweite Runde läuft daneben" 'warte 60 "grep -q \"Beigetreten als\" \"$O/Clara.log\"" && [ "$(code Clara)" != "$(code Anna)" ]'
 wait $ANNA $BERT
 check "falscher Code führt nirgendwohin" '! grep -q "Beigetreten als" "$O/Falsch.log"'
 check "ohne Code kommt niemand hinein" 'grep -q "verlangt ein Konto" "$O/Gast.log" && ! grep -q "Beigetreten als" "$O/Gast.log"'
+check "leere Runden enden" 'warte 40 "[ \"\$(db \"SELECT COUNT(*) FROM rounds WHERE state != '"'ended'"'\")\" = 0 ]"'
+# erst jetzt: Das fertige Spiel schreibt sein Log gepuffert, es steht erst nach dem Ende sicher in der Datei
 check "eine Runde wurde gespielt" 'grep -q "Rundenergebnis" "$O"/runden/runde-*/server.log*'
 check "sie zählt für Anna und Bert" '[ "$(db "SELECT COUNT(DISTINCT account_id) FROM results")" = 2 ]'
-check "leere Runden enden" 'warte 40 "[ \"\$(db \"SELECT COUNT(*) FROM rounds WHERE state != '"'ended'"'\")\" = 0 ]"'
 check "niemand ist abgestürzt" '! grep -Eq "\((crash|failed)" "$O/verwalter.log"'
 client Dora --create-round --autoquit 60
 check "Dora ist in ihrer Runde" 'warte 60 "grep -q \"Beigetreten als\" \"$O/Dora.log\""'

@@ -1,8 +1,13 @@
-"""Konten und Sitzungen: Logik ohne HTTP (benutzt von api.py und admin.py)."""
+"""Konten und Sitzungen: Logik ohne HTTP (benutzt von api.py und admin.py).
+
+Passwörter und Codes prüfen und hashen dauert mit Absicht (argon2) und passiert deshalb nie in einer Transaktion, sonst stünden
+alle anderen Schreibzugriffe still. Der Ablauf ist immer: Konto lesen, rechnen, dann in der Transaktion mit unchanged()
+bzw. still_valid() sicherstellen, dass das Konto noch gilt und sich das Geprüfte nicht inzwischen geändert hat."""
 from __future__ import annotations
 
 import secrets
 import sqlite3
+from typing import NamedTuple
 
 from . import db, origins, security
 from .errors import ApiError
@@ -62,11 +67,22 @@ def username_taken(conn: sqlite3.Connection, key: str, except_id: int | None = N
     return False
 
 
-def _store_recovery(conn: sqlite3.Connection, account_id: int, code: str, has_username: bool, pepper: bytes) -> None:
-    """Code (normalisiert) als Hash speichern; Suchschlüssel nur, solange kein Benutzername gewählt ist."""
-    lookup = None if has_username else security.recovery_lookup(pepper, code)
+class Code(NamedTuple):
+    """Wiederherstellungscode: Klartext (normalisiert) und Hash."""
+    plain: str
+    hash: str
+
+
+def make_code() -> Code:
+    plain = security.new_recovery_code()
+    return Code(plain, security.hash_password(plain))
+
+
+def _store_recovery(conn: sqlite3.Connection, account_id: int, code: Code, has_username: bool, pepper: bytes) -> None:
+    """Code als Hash speichern; Suchschlüssel nur, solange kein Benutzername gewählt ist."""
+    lookup = None if has_username else security.recovery_lookup(pepper, code.plain)
     conn.execute("UPDATE accounts SET recovery_hash = ?, recovery_lookup = ?, recovery_set_at = ? WHERE id = ?",
-                 (security.hash_password(code), lookup, db.now(), account_id))
+                 (code.hash, lookup, db.now(), account_id))
 
 
 def _new_player_id(conn: sqlite3.Connection) -> str:
@@ -76,10 +92,23 @@ def _new_player_id(conn: sqlite3.Connection) -> str:
             return pid
 
 
-def create(conn: sqlite3.Connection, display_name: str, password: str, username: str | None = None,
-           pepper: bytes = b"", reservations: bool = True) -> tuple[sqlite3.Row, str]:
-    """Neues Konto. Liefert (Konto, Wiederherstellungscode im Klartext, nur dieses eine Mal).
-    Ohne Benutzernamen (3.0-Spiele, nur Phase A) ist der Code die Kontonummer. Aufrufer hält die Transaktion."""
+class Secrets(NamedTuple):
+    """Alles für ein neues Konto, dessen Berechnung dauert."""
+    number: str
+    pw_hash: str
+    code: Code
+
+
+def make_secrets(password: str, with_username: bool) -> Secrets:
+    """Ohne Benutzernamen (3.0-Spiele, nur Phase A) ist der Code die Kontonummer."""
+    number = security.new_account_number()
+    return Secrets(number, security.hash_password(password),
+                   make_code() if with_username else Code(number, security.hash_password(number)))
+
+
+def check_new(conn: sqlite3.Connection, display_name: str, password: str, username: str | None,
+              reservations: bool = True) -> tuple[str, str, str | None, str | None]:
+    """Geht dieses neue Konto? Liefert (Name, Schlüssel, Benutzername, Schlüssel)."""
     name, key = _name_or_raise(display_name)
     user = ukey = None
     if username is not None:
@@ -89,17 +118,24 @@ def create(conn: sqlite3.Connection, display_name: str, password: str, username:
         raise ApiError(409, "username_taken", text("username_taken"))
     if _name_taken(conn, key):
         raise ApiError(409, "name_taken", text("name_taken"))
-    account = _insert(conn, name, key, security.hash_password(password), user, ukey)
-    code = security.new_recovery_code() if user is not None else account["number"]
-    _store_recovery(conn, account["id"], code, user is not None, pepper)
-    return by_id(conn, account["id"]), code
+    return name, key, user, ukey
+
+
+def create(conn: sqlite3.Connection, display_name: str, password: str, username: str | None, pepper: bytes,
+           made: Secrets, reservations: bool = True) -> tuple[sqlite3.Row, str]:
+    """Neues Konto. Liefert (Konto, Wiederherstellungscode im Klartext, nur dieses eine Mal).
+    made: vorher mit make_secrets berechnet. Aufrufer hält die Transaktion."""
+    name, key, user, ukey = check_new(conn, display_name, password, username, reservations)
+    account = _insert(conn, name, key, made.pw_hash, user, ukey, made.number)
+    _store_recovery(conn, account["id"], made.code, user is not None, pepper)
+    return by_id(conn, account["id"]), made.code.plain
 
 
 def _insert(conn: sqlite3.Connection, name: str, key: str, pw_hash: str | None, user: str | None = None,
-            ukey: str | None = None) -> sqlite3.Row:
+            ukey: str | None = None, fixed_number: str | None = None) -> sqlite3.Row:
     """Zeile mit freier Kontonummer und Spieler-ID anlegen; alles andere hat der Aufrufer geprüft."""
     for _ in range(NUMBER_TRIES):
-        number = security.new_account_number()
+        number = fixed_number or security.new_account_number()
         if conn.execute("SELECT 1 FROM accounts WHERE number = ?", (number,)).fetchone():
             continue
         cur = conn.execute(
@@ -201,12 +237,30 @@ def end_sessions(conn: sqlite3.Connection, account_id: int, keep_session_id: int
     conn.execute("DELETE FROM sessions WHERE account_id = ? AND id IS NOT ?", (account_id, keep_session_id))
 
 
-def login(conn: sqlite3.Connection, account: sqlite3.Row | None, password: str) -> sqlite3.Row | None:
-    """Konto bei richtigem Passwort, sonst None (gleiche Antwort und Zeit für unbekannte Konten)."""
-    pw_hash = account["pw_hash"] if account is not None and account["status"] == "active" else None
-    if not security.verify_password(pw_hash, password):
-        return None
-    conn.execute("UPDATE accounts SET last_login_at = ? WHERE id = ?", (db.now(), account["id"]))
+def password_ok(account: sqlite3.Row | None, password: str) -> bool:
+    """Stimmt das Passwort? Rechnet auch für unbekannte und gesperrte Konten (gleiche Antwort und Zeit)."""
+    return security.verify_password(account["pw_hash"] if usable(account) else None, password)
+
+
+def usable(account: sqlite3.Row | None) -> bool:
+    return account is not None and account["status"] == "active"
+
+
+def unchanged(checked: sqlite3.Row, now: sqlite3.Row | None, column: str) -> bool:
+    """In der Transaktion: Ist es noch dasselbe, aktive Konto mit demselben Hash (pw_hash oder recovery_hash) wie beim Prüfen?"""
+    return usable(now) and now["id"] == checked["id"] and now[column] == checked[column]
+
+
+def still_valid(conn: sqlite3.Connection, session: sqlite3.Row, checked: sqlite3.Row) -> sqlite3.Row:
+    """Für Endpunkte mit Sitzung, in der Transaktion nach dem Prüfen des Passworts: Sitzung noch da, Konto und Passwort noch
+    dieselben? Liefert das Konto frisch gelesen."""
+    if conn.execute("SELECT 1 FROM sessions WHERE id = ? AND token_hash = ?", (session["id"], session["token_hash"])).fetchone() is None:
+        raise ApiError(401, "not_logged_in", text("not_logged_in"))
+    account = by_id(conn, checked["id"])
+    if not usable(account):
+        raise ApiError(401, "not_logged_in", text("not_logged_in"))
+    if not unchanged(checked, account, "pw_hash"):
+        raise ApiError(403, "wrong_password", text("wrong_password"))
     return account
 
 
@@ -224,17 +278,22 @@ def confirm(account: sqlite3.Row, session: sqlite3.Row, password: str) -> None:
         raise ApiError(403, "reauth_required", text("reauth_required"))
 
 
-def _need_password(account: sqlite3.Row) -> None:
+def need_password(account: sqlite3.Row) -> None:
     if not has_password(account):
         raise ApiError(409, "no_password", text("no_password"))
 
 
-def change_password(conn: sqlite3.Connection, account: sqlite3.Row, old: str, new: str, keep_session_id: int | None) -> None:
-    _need_password(account)
+def check_change(account: sqlite3.Row, old: str, new: str) -> str:
+    """Bisheriges Passwort prüfen; liefert den Hash des neuen für change_password."""
+    need_password(account)
     if not security.verify_password(account["pw_hash"], old):
         raise ApiError(403, "wrong_password", text("wrong_old_password"))
     _password_or_raise(new)
-    conn.execute("UPDATE accounts SET pw_hash = ?, must_change_pw = 0 WHERE id = ?", (security.hash_password(new), account["id"]))
+    return security.hash_password(new)
+
+
+def change_password(conn: sqlite3.Connection, account: sqlite3.Row, new_hash: str, keep_session_id: int | None) -> None:
+    conn.execute("UPDATE accounts SET pw_hash = ?, must_change_pw = 0 WHERE id = ?", (new_hash, account["id"]))
     end_sessions(conn, account["id"], keep_session_id)
     db.audit(conn, f"account:{account['id']}", "password")
 
@@ -310,52 +369,53 @@ def suggest_username(conn: sqlite3.Connection, account: sqlite3.Row, reservation
     return ""
 
 
-def new_recovery_code(conn: sqlite3.Connection, account: sqlite3.Row, pepper: bytes, actor: str = "") -> str:
-    """Neuen Code erzeugen; der alte ist sofort ungültig. Liefert den Klartext (nur dieses eine Mal).
+def new_recovery_code(conn: sqlite3.Connection, account: sqlite3.Row, code: Code, pepper: bytes) -> None:
+    """Neuen Code (make_code) eintragen; der alte ist sofort ungültig.
     Konten ohne Passwort bekommen keinen: Er setzt nur ein Passwort neu und wäre hier ein zweiter Zugang."""
-    _need_password(account)
-    code = security.new_recovery_code()
+    need_password(account)
     _store_recovery(conn, account["id"], code, account["username"] is not None, pepper)
-    db.audit(conn, actor or f"account:{account['id']}", "recovery_code")
-    return code
+    db.audit(conn, f"account:{account['id']}", "recovery_code")
 
 
 def recovery_account(conn: sqlite3.Connection, username: str, code: str, pepper: bytes) -> sqlite3.Row | None:
-    """Konto zu Benutzername + Code. Ohne Benutzernamen: Code allein, aber nur für Konten, die noch
-    keinen Benutzernamen haben (Suchspalte). Gleiche Antwortzeit für unbekannte Konten."""
+    """Konto zu Benutzername + Code, noch ohne den Code zu prüfen (recovery_ok). Ohne Benutzernamen: Code allein, aber
+    nur für Konten, die noch keinen Benutzernamen haben (Suchspalte)."""
     normalized = security.normalize_code(code)
     if username.strip():
-        account = by_username(conn, username)
-    elif normalized:
-        account = conn.execute("SELECT * FROM accounts WHERE recovery_lookup = ? AND username IS NULL",
-                               (security.recovery_lookup(pepper, normalized),)).fetchone()
-    else:
-        account = None
-    usable = account is not None and account["status"] == "active"
-    if not security.verify_password(account["recovery_hash"] if usable else None, normalized or code):
-        return None
-    return account
+        return by_username(conn, username)
+    if normalized:
+        return conn.execute("SELECT * FROM accounts WHERE recovery_lookup = ? AND username IS NULL",
+                            (security.recovery_lookup(pepper, normalized),)).fetchone()
+    return None
 
 
-def recover(conn: sqlite3.Connection, account: sqlite3.Row, new_password: str, pepper: bytes) -> str:
-    """Passwort per Code neu setzen: alle Sitzungen enden, neuer Code (Klartext zurück, alter ungültig)."""
-    _password_or_raise(new_password)
-    conn.execute("UPDATE accounts SET pw_hash = ?, must_change_pw = 0 WHERE id = ?",
-                 (security.hash_password(new_password), account["id"]))
+def recovery_ok(account: sqlite3.Row | None, code: str) -> bool:
+    """Stimmt der Code? Rechnet auch für unbekannte Konten (gleiche Antwortzeit)."""
+    return security.verify_password(account["recovery_hash"] if usable(account) else None, security.normalize_code(code) or code)
+
+
+def recover(conn: sqlite3.Connection, account: sqlite3.Row, new_hash: str, new_code: Code, pepper: bytes) -> None:
+    """Passwort per Code neu setzen: alle Sitzungen enden, neuer Code (alter ungültig)."""
+    conn.execute("UPDATE accounts SET pw_hash = ?, must_change_pw = 0 WHERE id = ?", (new_hash, account["id"]))
     end_sessions(conn, account["id"])
     db.audit(conn, f"account:{account['id']}", "recover")
-    return new_recovery_code(conn, account, pepper)
+    new_recovery_code(conn, account, new_code, pepper)
 
 
-def admin_reset_password(conn: sqlite3.Connection, account: sqlite3.Row) -> str:
+def temp_password() -> tuple[str, str]:
+    """Einmal-Passwort für den Admin-Reset: (Klartext, Hash), z. B. 3f9a-0c1e-77d2."""
+    temp = "-".join(secrets.token_hex(2) for _ in range(3))
+    return temp, security.hash_password(temp)
+
+
+def admin_reset_password(conn: sqlite3.Connection, account: sqlite3.Row, temp_hash: str) -> None:
+    """temp_hash: aus temp_password()."""
     if not has_password(account) and account["username"] is None:
         # Mit dem Passwort allein könnte sich niemand anmelden, und das Spiel hielte es für ein Altkonto.
         raise ApiError(409, "no_username", text("no_username"))
-    temp = "-".join(secrets.token_hex(2) for _ in range(3))  # z. B. 3f9a-0c1e-77d2
-    conn.execute("UPDATE accounts SET pw_hash = ?, must_change_pw = 1 WHERE id = ?", (security.hash_password(temp), account["id"]))
+    conn.execute("UPDATE accounts SET pw_hash = ?, must_change_pw = 1 WHERE id = ?", (temp_hash, account["id"]))
     end_sessions(conn, account["id"])
     db.audit(conn, "admin", "password_reset", account["player_id"] or "")
-    return temp
 
 
 def public(account: sqlite3.Row) -> dict:

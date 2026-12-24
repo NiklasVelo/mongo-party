@@ -111,6 +111,9 @@ Mehrere Spielserver gehen auch: je einer mit eigenem Schlüssel und eigenem Verw
 | Konto-Dienst weg | laufende Runden gehen weiter, neue und Beitritte gehen nicht; Ergebnisse werden nachgereicht |
 | Runde endet, bevor alle Ergebnisse beim Dienst sind | sie liegen im Ordner des Ports; die nächste Runde nimmt diesen Port zuerst und reicht sie nach |
 
+Das fertige Spiel schreibt `server.log` gepuffert: Die letzten Zeilen stehen erst in der Datei, wenn der Prozess normal endet, nach `kill -9` fehlen
+sie. Den aktuellen Stand zeigen das Log des Verwalters und `mongo-konten runden`.
+
 ## Wie viele Runden gehen?
 
 Gemessen am 24.12.2026 mit `tools/runden_last.py` (12 Bots, Godot-Editor-Fassung) auf einem geteilten Server mit 16 virtuellen Kernen, auf dem
@@ -126,13 +129,23 @@ nebenher andere Arbeit lief. Die Zahlen sind also grob; vor dem Start auf dem ec
 Drei Runden nebeneinander kosteten je Runde gleich viel wie eine. Faustregel mit halber Reserve: **zwei bis drei Runden je Kern und 200 MB je
 Runde**, bei 4 Kernen und 4 GB also rund 10. Mehr als drei gleichzeitige Runden sind hochgerechnet, nicht gemessen. Für den Anfang reichen 4.
 
-Der Konto-Dienst (`tools/konten_last.py`, ohne HTTPS, 16 gleichzeitige Spieler) schaffte dort 11 Anmeldungen mit Passwort, 57 Beitritte und 283 Herzschläge je
-Sekunde. Die Anmeldung ist absichtlich teuer (argon2) und hält dabei die Datenbank für alle anderen Schreibzugriffe an. Ein Spieler
-schickt alle 3 Sekunden einen Herzschlag, 283 je Sekunde reichen also für etwa 850 Spieler gleichzeitig.
+Der Konto-Dienst (`tools/konten_last.py`, ohne HTTPS, 16 gleichzeitige Spieler, dazu 16, die sich zugleich anmelden) auf demselben Server bei Last 14
+bis 24, mehrere Läufe. Vorher rechnete er Passwörter unter der Schreibsperre der Datenbank, jetzt außerhalb (`account_service/README.md`, „Passwörter und Last“):
+
+| je Sekunde | vorher | jetzt | vorher, nur 4 Kerne | jetzt, nur 4 Kerne |
+|---|---|---|---|---|
+| Anmeldungen mit Passwort | 7 bis 10 | 26 bis 28 | 7 bis 8 | 12 |
+| neue Konten | 3 bis 6, dazu Serverfehler | 12 bis 14 | 4, dazu Serverfehler | 7 |
+| Herzschläge, während sich andere anmelden | 4 bis 7 | 44 bis 177 | 4 bis 5 | 230 |
+| Herzschläge allein | 224 bis 273 | 241 bis 260 | 284 bis 307 | 316 |
+
+Ein Spieler schickt alle 3 Sekunden einen Herzschlag. Rund 240 bis 300 je Sekunde reichen also für etwa 700 bis 900 Spieler gleichzeitig, und das
+begrenzt jetzt den Dienst: ein einzelner Python-Prozess, unabhängig von den Anmeldungen. Für mehr müssten Herzschläge seltener oder billiger werden.
 
 ## Entwickeln und testen
 
-- `tools/private_runde_lauf.sh ORDNER` spielt alles mit echtem Dienst, Verwalter und Clients durch (langer Lauf).
+- `tools/private_runde_lauf.sh ORDNER` spielt alles mit echtem Dienst, Verwalter und Clients durch (langer Lauf). Mit
+  `SPIEL=/pfad/MongoParty.x86_64` davor laufen Server und Clients mit dem fertig exportierten Spiel.
 - `tools/runden_verwalter_test.py`, `tools/private_runde_test.tscn` und `account_service/tests/test_rounds.py` prüfen die Teile einzeln.
 - Clients per Kommandozeile: `--create-round` erstellt eine Runde (der Code steht im Log), `--join-round CODE` tritt bei.
 - `tools/last_lauf.sh ORDNER` misst Runden und Konto-Dienst. Nie auf dem Rechner, auf dem gerade gespielt wird.

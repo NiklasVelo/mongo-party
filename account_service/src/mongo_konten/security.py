@@ -10,6 +10,7 @@ import unicodedata
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
+from .hashing import Slots, default_slots
 from .messages import Message, text
 
 PASSWORD_MIN = 8
@@ -19,17 +20,22 @@ NAME_MAX = 16  # wie MAX_NAME_LENGTH im Spiel (core/network_manager.gd)
 NUMBER_DIGITS = 16
 
 _hasher = PasswordHasher()  # argon2id mit Standardparametern
+_slots = Slots(default_slots())  # so viele Rechnungen höchstens gleichzeitig (hashing.py)
 # Für unbekannte Kontonummern trotzdem einmal prüfen, damit die Antwortzeit nichts verrät.
 _DUMMY_HASH = _hasher.hash("mongo-party-dummy-passwort")
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    """Dauert (Absicht). Nie in einer Transaktion aufrufen (hashing.py)."""
+    with _slots:
+        return _hasher.hash(password)
 
 
 def verify_password(pw_hash: str | None, password: str) -> bool:
+    """Dauert (Absicht). Nie in einer Transaktion aufrufen (hashing.py)."""
     try:
-        return _hasher.verify(pw_hash or _DUMMY_HASH, password) and pw_hash is not None
+        with _slots:
+            return _hasher.verify(pw_hash or _DUMMY_HASH, password) and pw_hash is not None
     except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
 

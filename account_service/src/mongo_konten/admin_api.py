@@ -115,8 +115,9 @@ class CoinsIn(BaseModel):
 
 @router.post("/accounts/{ident}/password-reset")
 def password_reset(ident: str, conn: Conn) -> dict:
+    temp, temp_hash = accounts.temp_password()
     with db.Tx(conn):
-        temp = accounts.admin_reset_password(conn, _account(conn, ident))
+        accounts.admin_reset_password(conn, _account(conn, ident), temp_hash)
     return {"ok": True, "temp_password": temp}
 
 
