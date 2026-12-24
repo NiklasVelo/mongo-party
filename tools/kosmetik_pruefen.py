@@ -20,10 +20,11 @@ RARITIES = ("common", "rare", "epic", "legendary")
 SOURCES = ("start", "pass", "shop", "earned")
 COUNT_TYPES = ("rounds", "wins", "matches", "match_wins", "last_places", "win_streak",
                "different_wins", "team_wins", "points", "tung_hits", "pass")
-SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill", "coil", "comb")
+SHAPES = ("box", "ball", "cylinder", "ring", "tube", "drill", "coil", "comb", "brim")
 PART_KEYS = {"shape", "color", "color2", "pos", "rot", "scale", "mirror", "outline", "size", "taper",
              "half", "radius", "top_radius", "height", "sides", "thickness", "points", "radii",
-             "flat", "length", "tip_radius", "turns", "ridge", "band", "lines", "strands"}
+             "flat", "length", "tip_radius", "turns", "ridge", "band", "lines", "strands",
+             "outer", "folds", "lift", "pull", "dip"}
 FILE_KEYS = {"name", "description", "slot", "rarity", "source", "unlock", "with_crown", "full_head", "parts", "groups", "wheels", "exhaust", "lift", "propeller", "price", "sleeves"}
 GROUP_KEYS = {"pivot", "swing", "spin", "hang", "mirror", "parts"}
 MAX_TRIANGLES = 4000
@@ -169,6 +170,30 @@ def comb(p):
     return pts, tris, True, weights
 
 
+def brim(p):
+    """Hutkrempe, Aufbau siehe _brim in cosmetic_mesh.gd."""
+    inner, outer, thick, folds = p["radius"], p["outer"], p.get("thickness", 0.03) / 2, p.get("folds", 2)
+    sides, tops, bottoms = p.get("sides", 24) * 2, [], []
+    for t in (0.0, 0.25, 0.5, 0.75, 0.93, 1.0):
+        top, bottom = [], []
+        for k in range(sides):
+            a = math.tau * k / sides
+            fold = 0.5 + 0.5 * math.cos(folds * a) if folds > 0 else 0.0
+            reach = outer - p.get("pull", 0) * fold - inner
+            lift, dip = p.get("lift", 0) * fold, p.get("dip", 0) * (1 - fold)
+            sx, sy = reach, 1.6 * lift * t ** 0.6 - 2 * dip * t
+            l = math.hypot(sx, sy)
+            sx, sy = sx / l * thick, sy / l * thick
+            r, y = inner + reach * t, lift * t ** 1.6 - dip * t * t
+            top.append((math.cos(a) * (r - sy), y + sx, math.sin(a) * (r - sy)))
+            bottom.append((math.cos(a) * (r + sy), y - sx, math.sin(a) * (r + sy)))
+        tops.append(top)
+        bottoms.insert(0, bottom)
+    edge = grid([tops[4], tops[5], bottoms[0], bottoms[1]])
+    return [(*grid(tops[:5]), True, None), (*edge, True, [1.0] * len(edge[0])),
+            (*grid(bottoms[1:] + [tops[0]]), True, None)]
+
+
 def shape_patches(p):
     shape = p["shape"]
     flat = []
@@ -273,6 +298,8 @@ def shape_patches(p):
             flat.append((*cap([line[i] for line in lines], i != 0), False, [0.0] * 7))
     elif shape == "comb":
         flat.append(comb(p))
+    elif shape == "brim":
+        flat += brim(p)
     return flat
 
 
@@ -379,9 +406,9 @@ def check_part(p, where, errors, vehicle=False):
             errors.append(f"{where}: {key} muss true oder false sein")
     need = {"box": (), "ball": (), "cylinder": ("radius", "height"), "ring": ("radius", "thickness"), "tube": (),
             "drill": ("radius", "tip_radius", "length", "turns"),
-            "coil": ("radius", "tip_radius", "length", "turns"), "comb": ()}[shape]
+            "coil": ("radius", "tip_radius", "length", "turns"), "comb": (), "brim": ("radius", "outer")}[shape]
     for key in ("radius", "height", "thickness", "tip_radius", "length", "turns", "top_radius", "sides",
-                "ridge", "taper", "flat", "band"):
+                "ridge", "taper", "flat", "band", "outer", "lift", "pull", "dip"):
         if (key in need or key in p) and not numbers([p.get(key)]):
             errors.append(f"{where}: {key} muss eine Zahl sein")
     if isinstance(p.get("sides"), (int, float)) and not (3 <= p["sides"] <= 24 and p["sides"] == int(p["sides"])):
@@ -394,6 +421,11 @@ def check_part(p, where, errors, vehicle=False):
         errors.append(f"{where}: turns muss bei coil zwischen 1.5 und 8 liegen")
     if shape == "coil" and "band" in p and numbers([p["band"]]) and not 0.1 <= p["band"] <= 1:
         errors.append(f"{where}: band muss zwischen 0.1 und 1 liegen")
+    if shape == "brim":
+        if "folds" in p and not (isinstance(p["folds"], int) and 0 <= p["folds"] <= 6):
+            errors.append(f"{where}: folds muss eine ganze Zahl von 0 bis 6 sein")
+        if numbers([p.get("radius"), p.get("outer"), p.get("pull", 0)]) and p["outer"] - max(p.get("pull", 0), 0) <= p["radius"]:
+            errors.append(f"{where}: outer minus pull muss größer als radius sein")
     if shape == "tube":
         pts = p.get("points")
         if not isinstance(pts, list) or not 2 <= len(pts) <= 12 or not all(numbers(q, 3) for q in pts):

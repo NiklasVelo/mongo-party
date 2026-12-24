@@ -385,6 +385,7 @@ aufgesetzte Details).
 | `drill` | `radius`, `tip_radius`, `length`, `turns` (1 bis 8); `ridge`, `color2` = Farbe der Rillen. Bohrlocke, hängt nach unten |
 | `coil` | `radius`, `tip_radius`, `length`, `turns` (1.5 bis 8); `band` (0.1 bis 1: wie viel jede Windung vom Abstand zur nächsten füllt, der Rest ist Lücke), `thickness`, `sides` (Ecken je Windung), `color2` = Farbe der Innenseite. Offene Locke aus einem breiten Band um eine leere Mitte, hängt nach unten; beginnt bei +X, die Kante mit `rot` [0, 180, 0] zum Kopf drehen |
 | `comb` | `lines` (2 bis 12 Führungslinien mit gleich vielen Punkten, jede vom Scheitel oder Haaransatz zum Haarhalter; rechts hinten der Reihe nach vom Oberkopf über den Nacken zur Seite, sonst zeigt die Fläche nach innen), `strands` (1 bis 12 Strähnen), `ridge` (Höhe der Strähnen in m), `color2` = Farbe der Rillen. Glatt zum Zopf gekämmtes Haar als eine Fläche, z. B. der Hinterkopf von `miku_twintails.json` |
+| `brim` | `radius` (innen, an der Krone), `outer` (Außenrand); `folds` (0 bis 6: so viele Seiten sind hochgeschlagen, die erste bei +X), `lift` (Höhe dort), `pull` (zieht den Rand dort nach innen, also steiler), `dip` (senkt den Rand dazwischen), `thickness`, `color2` = Farbe der Borte am Rand. Geschwungene Hutkrempe, z. B. `cowboyhut.json` (Seiten hoch) und `piratenhut.json` (mit `rot` [0, 90, 0] vorn und hinten hoch) |
 
 ### Wie es im Spiel funktioniert
 
