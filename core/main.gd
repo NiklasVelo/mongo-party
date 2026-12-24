@@ -36,6 +36,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _ready() -> void:
 	get_tree().node_added.connect(VisualStyle.on_node_added)
+	# Eigene Sprache. Der dedizierte Server zeigt nichts an und schreibt sein Log deutsch.
+	if not CmdLine.has_flag("server"):
+		Languages.apply(Settings.start_language())
+		NetworkManager.log_info("Eigene Sprache: " + Languages.active())
 	# Aussehen aller Fenster und Knöpfe (ui/party_theme.gd)
 	if DisplayServer.get_name() != "headless":
 		PartyTheme.install()

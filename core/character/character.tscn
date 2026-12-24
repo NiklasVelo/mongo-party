@@ -104,6 +104,7 @@ mesh = SubResource("LegMesh")
 surface_material_override/0 = SubResource("PlaceholderMat")
 
 [node name="NameTag" type="Label3D" parent="Model"]
+auto_translate_mode = 2
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
 pixel_size = 0.0007
 billboard = 1

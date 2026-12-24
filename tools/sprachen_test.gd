@@ -1,0 +1,332 @@
+extends Node
+## Test der Sprachen (docs/sprachen.md): Eine neue Sprache kommt allein durch Dateien dazu, Kaputtes bleibt
+## deutsch, eigene Sprache und Serversprache lassen sich wählen, Sprachspiele ohne Inhalt kommen nicht dran:
+##   godot --headless --path . res://tools/sprachen_test.tscn
+## Die Test-Sprachen legt der Test selbst unter user:// an, sie werden nie ausgeliefert. Warnungen zu
+## „sprachen_test“ im Log gehören dazu.
+## Endet mit 0 (alles gut) oder 1.
+
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const SettingsPanel := preload("res://ui/settings_panel.gd")
+const LobbyScene := preload("res://lobby/lobby_screen.tscn")
+const ModeMenu := preload("res://ui/mode_menu.gd")
+const RankRow := preload("res://ui/rank_row.gd")
+const CharacterScene := preload("res://core/character/character.tscn")
+const FOLDER := "user://sprachen_test"
+const SHARED := ["fast_typers", "kritzel_raten", "pointen_battle", "spelling_bee"]
+
+var _failed := 0
+var _checks := 0
+
+
+func _ready() -> void:
+	PartyTheme.install()
+	get_tree().node_added.connect(PartyTheme.on_node_added)
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	NetworkManager.set("_joined", true)
+	GameManager.set_process(false)
+	for id in range(1, 5):
+		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id - 1, "ready": true, "order": id, "cosmetics": {} }
+	GameManager.server_language = Languages.ORIGINAL
+	_clean()
+	_test_shipped()
+	_test_choose_start()
+	_write_languages()
+	Languages.read_folders([Languages.FOLDER, FOLDER])
+	_test_new_language()
+	_test_broken_files()
+	_test_helper()
+	await _test_labels()
+	await _test_settings_panel()
+	_test_saving()
+	await _test_server_language()
+	_test_minigames()
+	Languages.read_folders()
+	Languages.apply(Languages.ORIGINAL)
+	_clean()
+	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		printerr("FEHLER: ", what)
+
+
+func _equal(value: Variant, wanted: Variant, what: String) -> void:
+	_check(value == wanted, "%s: %s statt %s" % [what, value, wanted])
+
+
+# --- Test-Sprachen nur als Dateien ------------------------------------------------
+
+func _write_languages() -> void:
+	# Fertig, mit Mehrzahl in drei Formen und eigenem Inhalt für ein Sprachspiel
+	_write("pl/language.json", '{"id": "pl", "name": "Testowy", "finished": true, "content": ["kritzel_raten"], "plural_rules": "nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);"}')
+	_write("pl/texte.json", JSON.stringify({
+		"Einstellungen": "Ustawienia", "Grafik": "Obraz", "Mittel": "Średnio", "Fertig": "Gotowe",
+		"Ohne Übersetzung": "",
+		"%d Punkt": { "plural": "%d Punkte", "forms": ["%d punkt", "%d punkty", "%d punktów"] },
+		"Bank": { "text": "bank", "contexts": { "Möbel": "ławka",
+				"Zahl": { "plural": "Bänke", "forms": ["1 ławka", "2 ławki", "5 ławek"] } } },
+		"%s ist raus, noch %d": "Odpada %s, zostało %d", "Weiter mit {name}": "Dalej: {name}",
+	}))
+	_write("pl/mehr.json", '{"Musik": "Muzyka"}')
+	# Angefangen und voller Fehler
+	_write("nl/language.json", '{"id": "nl", "name": "Testtaal", "finished": false}')
+	_write("nl/a_kaputt.json", '{"Fertig": "Klaar", ')
+	_write("nl/b_liste.json", '["Fertig"]')
+	_write("nl/c_falsch.json", JSON.stringify({
+		"Grafik": 5, "%d Runden": "%s rondes", "Noch %d": "Nog", "Weiter mit {name}": "Verder met {naam}",
+		"%d Punkt": { "plural": "%d Punkte", "forms": ["%d punt"] }, "%d Bot": { "plural": "%d Bots", "forms": ["%d bot", "bots"] },
+		"Tor": { "contexts": 7 }, "Musik": "Muziek",
+	}))
+	# Gar keine Sprachen
+	_write("fr/language.json", '{"id": "fr", "name": ')
+	_write("es/language.json", '{"id": "it", "name": "Falsche Kennung", "finished": true}')
+	_write("cs/language.json", '{"id": "cs", "name": "Falsche Mehrzahl", "finished": true, "plural_rules": "viele"}')
+	_write("sv/texte.json", '{"Fertig": "Klar"}')
+	_write("Klingonisch/language.json", '{"id": "Klingonisch", "name": "Klingonisch", "finished": true}')
+
+
+func _write(path: String, content: String) -> void:
+	DirAccess.make_dir_recursive_absolute(FOLDER.path_join(path).get_base_dir())
+	FileAccess.open(FOLDER.path_join(path), FileAccess.WRITE).store_string(content)
+
+
+func _clean() -> void:
+	for id in DirAccess.get_directories_at(FOLDER) if DirAccess.dir_exists_absolute(FOLDER) else PackedStringArray():
+		for file in DirAccess.get_files_at(FOLDER.path_join(id)):
+			DirAccess.remove_absolute(FOLDER.path_join(id).path_join(file))
+		DirAccess.remove_absolute(FOLDER.path_join(id))
+	DirAccess.remove_absolute(FOLDER)
+
+
+# --- Prüfungen ----------------------------------------------------------------------
+
+## Was wirklich ausgeliefert wird.
+func _test_shipped() -> void:
+	Languages.read_folders()
+	_check(Languages.is_finished("de") and Languages.exists("en"), "Deutsch und Englisch fehlen")
+	_equal(Languages.get_language_name("en"), "English", "Name")
+	_equal(Languages.choices()[0], "de", "Deutsch zuerst")
+	_equal(Languages.choices().has("en"), Languages.is_finished("en"), "Unfertiges steht nicht zur Auswahl")
+	_check(Languages.choices(["en"]).has("en"), "die laufende Sprache steht immer zur Auswahl")
+	_check(not Languages.exists("pl"), "die Test-Sprache wird mit ausgeliefert")
+	_equal(Languages.choices(["gibtsnicht"]), Languages.choices(), "Unbekanntes in der Auswahl")
+	Languages.apply("en")
+	_equal(Loc.t("Einstellungen"), "Settings", "Englisch")
+	_equal(Loc.t("Gibt es nicht"), "Gibt es nicht", "ohne Übersetzung bleibt es deutsch")
+	Languages.apply("gibtsnicht")
+	_equal([Languages.active(), Loc.t("Einstellungen")], ["de", "Einstellungen"], "unbekannte Sprache")
+
+
+func _test_choose_start() -> void:
+	var en := "en" if Languages.is_finished("en") else "de"
+	_equal(Languages.choose_start("en", "", "de_DE"), "en", "--lang geht auch unfertig")
+	_equal(Languages.choose_start("", "en", "de_DE"), en, "gespeichert")
+	_equal(Languages.choose_start("", "", "en_US"), en, "Systemsprache")
+	_equal(Languages.choose_start("", "", "ja_JP"), "de", "fremde Systemsprache")
+	_equal(Languages.choose_start("xx", "", "ja"), "de", "--lang mit Unbekanntem")
+
+
+## Der Beleg: nur Dateien dazu, schon ist die Sprache da.
+func _test_new_language() -> void:
+	_check(Languages.is_finished("pl") and Languages.choices().has("pl"), "neue Sprache nicht gefunden")
+	_equal(Languages.choose_start("", "", "pl_PL"), "pl", "neue Sprache als Systemsprache")
+	Languages.apply("pl")
+	_equal([Loc.t("Einstellungen"), Loc.t("Musik")], ["Ustawienia", "Muzyka"], "Texte aus mehreren Dateien")
+	_equal(tr("Einstellungen"), "Ustawienia", "tr()")
+	_equal(Loc.t("Ohne Übersetzung"), "Ohne Übersetzung", "leer = noch nicht übersetzt")
+	_equal([1, 3, 5, 22].map(func(n: int) -> String: return Loc.n("%d Punkt", "%d Punkte", n) % n),
+			["1 punkt", "3 punkty", "5 punktów", "22 punkty"], "Mehrzahl")
+	_equal([Loc.t("Bank"), Loc.t("Bank", "Möbel"), Loc.n("Bank", "Bänke", 5, "Zahl")], ["bank", "ławka", "5 ławek"], "Kontext")
+	_equal([1, 2].map(func(n: int) -> String: return Loc.n("%d Stück", "%d Stücke", n) % n), ["1 Stück", "2 Stücke"],
+			"Mehrzahl ohne Übersetzung")
+	Languages.apply("de")
+	_equal([1, 2].map(func(n: int) -> String: return Loc.n("%d Punkt", "%d Punkte", n) % n), ["1 Punkt", "2 Punkte"],
+			"Mehrzahl deutsch")
+
+
+func _test_broken_files() -> void:
+	for id: String in ["fr", "es", "it", "cs", "sv", "Klingonisch"]:
+		_check(not Languages.exists(id), "%s hat eine kaputte language.json und ist trotzdem da" % id)
+	Languages.apply("nl")
+	_equal(Loc.t("Musik"), "Muziek", "das Gute aus einer Sprache mit Fehlern")
+	for text: String in ["Fertig", "Grafik", "%d Runden", "Noch %d", "Weiter mit {name}", "Tor", "Einstellungen"]:
+		_equal(Loc.t(text), text, "falscher Eintrag bleibt deutsch")
+	_equal(Loc.n("%d Punkt", "%d Punkte", 2), "%d Punkte", "falsche Mehrzahl bleibt deutsch")
+	_equal(Loc.n("%d Bot", "%d Bots", 2), "%d Bots", "Platzhalter in der Mehrzahl")
+	_equal(Languages.placeholders("%s: %5.1f %% {b} {a} 50 % da"), ["%s", "%5.1f", "%%", "{a}", "{b}"] as Array[String],
+			"Platzhalter")
+
+
+func _test_helper() -> void:
+	Languages.apply("pl")
+	var message := Loc.msg("%s ist raus, noch %d", ["Fertig", 3])
+	_equal(Loc.render(message), "Odpada Fertig, zostało 3", "Nachricht: Spielernamen bleiben")
+	_equal(bytes_to_var(var_to_bytes(message)), message, "Nachricht geht durchs Netz")
+	_equal(Loc.render(Loc.msg("Weiter mit {name}", { "name": Loc.msg("Grafik") })), "Dalej: Obraz", "Nachricht in Nachricht")
+	_equal(Loc.render(Loc.msg_n("%d Punkt", "%d Punkte", 5)), "5 punktów", "Nachricht mit Mehrzahl")
+	_equal(Loc.render(Loc.msg("Bank", null, "Möbel")), "ławka", "Nachricht mit Kontext")
+	_equal([Loc.render("Fertig"), Loc.render(7), Loc.render({})], ["Fertig", "7", "{  }"], "alles andere bleibt, wie es ist")
+	Languages.apply("de")
+	_equal(Loc.render(message), "Fertig ist raus, noch 3", "dieselbe Nachricht deutsch")
+
+
+## Fester Text übersetzt sich selbst und wechselt sofort mit, Spielernamen nie.
+func _test_labels() -> void:
+	var label := Label.new()
+	label.text = "Fertig"
+	add_child(label)
+	var row := RankRow.new()
+	add_child(row)
+	row.setup("Fertig", Color.RED, Vector2(600, 40), null)
+	var figure := CharacterScene.instantiate()
+	add_child(figure)
+	figure.set_display_name("Fertig")
+	await get_tree().process_frame
+	var german := label.get_minimum_size().x
+	Languages.apply("pl")
+	await get_tree().process_frame
+	_equal(label.atr(label.text), "Gotowe", "Label")
+	_check(label.get_minimum_size().x != german, "Label zeichnet noch den alten Text")
+	_equal(label.text, "Fertig", "im Code bleibt der deutsche Text")
+	_equal(row.name_label.atr("Fertig"), "Fertig", "Name in der Rangliste")
+	_equal(figure.get_node("Model/NameTag").atr("Fertig"), "Fertig", "Namensschild")
+	Loc.raw(label)
+	_equal(label.atr(label.text), "Fertig", "Loc.raw")
+	Languages.apply("de")
+	for node: Node in [label, row, figure]:
+		node.queue_free()
+
+
+func _test_settings_panel() -> void:
+	var panel := SettingsPanel.new()
+	add_child(panel)
+	await get_tree().process_frame
+	var option: OptionButton = panel._language_option
+	var names := range(option.item_count).map(func(i: int) -> String: return option.get_item_text(i))
+	_check(names.has("Deutsch") and names.has("Testowy") and not names.has("Testtaal"), "Auswahl: %s" % [names])
+	_equal(option.get_item_text(option.selected), "Deutsch", "Auswahl zeigt die laufende Sprache")
+	option.item_selected.emit(names.find("Testowy"))
+	_equal([Languages.active(), Settings.language], ["pl", "pl"], "Auswahl wirkt sofort")
+	_equal(option.atr("Fertig"), "Fertig", "Namen der Sprachen werden nicht übersetzt")
+	panel.queue_free()
+	# In jeder Sprache muss das Fenster ins Bild passen
+	for id: String in Languages.choices(["en"]):
+		Languages.apply(id)
+		var again := SettingsPanel.new()
+		add_child(again)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var need := again.get_combined_minimum_size()
+		_check(need.y <= 720.0 and need.x <= 1280.0, "Einstellungsfenster zu groß (%s): %s" % [id, need])
+		_equal(again._language_option.get_item_text(again._language_option.selected), Languages.get_language_name(id), "Auswahl")
+		again.queue_free()
+	Languages.apply("de")
+
+
+func _test_saving() -> void:
+	var old := Settings.path
+	Settings.path = "user://sprachen_test.cfg"
+	for language: String in ["pl", ""]:
+		DirAccess.remove_absolute(Settings.path)
+		Settings.language = language
+		Settings.save()
+		Settings.language = "falsch"
+		Settings._loaded = false
+		Settings._ensure_loaded()
+		_equal(Settings.language, language, "gespeicherte Sprache")
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = old
+
+
+func _test_server_language() -> void:
+	var lobby := LobbyScene.instantiate()
+	add_child(lobby)
+	await get_tree().process_frame
+	_check(lobby._language_row.visible, "Serversprache fehlt in der Lobby")
+	# Nur der Spielleiter, nur fertige Sprachen
+	GameManager._server_set_server_language(2, "pl")
+	_equal(GameManager.server_language, "de", "nicht der Spielleiter")
+	_set_server_language("nl")
+	_equal(GameManager.server_language, "de", "unfertige Serversprache")
+	_set_server_language("pl")
+	_equal(GameManager.server_language, "pl", "Serversprache gesetzt")
+	_equal(Languages.active(), "de", "die eigene Sprache ändert sich dabei nicht")
+	_equal(lobby._language_option.get_item_text(lobby._language_option.selected), "Testowy", "Auswahl in der Lobby")
+	# Wer später kommt, bekommt sie mit dem Zustand
+	var state: Dictionary = bytes_to_var(var_to_bytes(GameManager._get_state()))
+	GameManager.server_language = "de"
+	GameManager._rpc_sync_state(state)
+	_equal(GameManager.server_language, "pl", "Zustand für später Beigetretene")
+	# Nur zwischen den Partien
+	GameManager.phase = GameManager.Phase.STANDINGS
+	_set_server_language("de")
+	_equal(GameManager.server_language, "pl", "Wechsel mitten in der Partie")
+	GameManager.phase = GameManager.Phase.LOBBY
+	# Allein mit Deutsch gibt es nichts zu wählen
+	Languages.read_folders()
+	_set_server_language("de")
+	GameManager._broadcast_state()
+	_equal(lobby._language_row.visible, Languages.choices().size() > 1, "Auswahl ohne zweite Sprache")
+	Languages.read_folders([Languages.FOLDER, FOLDER])
+	# Kein Modus übrig: klare Meldung, Start gesperrt, nichts hängt
+	GameManager.server_language = "nl"
+	GameManager.mode_settings["off"] = MinigameRegistry.all_infos().map(func(i: MinigameInfo) -> String: return i.id) \
+			.filter(func(id: String) -> bool: return id not in SHARED)
+	GameManager._broadcast_state()
+	_check(GameManager.is_blocked_by_language() and lobby._start_button.disabled, "Start trotz fehlender Inhalte")
+	_check(lobby._hint_label.text.contains("Testtaal"), "Hinweis: " + lobby._hint_label.text)
+	GameManager.request_start_game()
+	_equal(GameManager.phase, GameManager.Phase.LOBBY, "Partie gestartet, obwohl kein Modus geht")
+	# Mitten in der Partie kann dasselbe passieren, wenn Spieler gehen: Dann endet sie
+	GameManager.phase = GameManager.Phase.STANDINGS
+	GameManager.round_index = 1
+	GameManager._next_round()
+	_check(GameManager.phase in [GameManager.Phase.AWARDS, GameManager.Phase.FINAL_RESULTS], "Partie hängt")
+	GameManager._server_return_to_lobby()
+	var menu := ModeMenu.new()
+	add_child(menu)
+	await get_tree().process_frame
+	var texts: Array = menu._cards.filter(func(c: Dictionary) -> bool: return c["info"].id == "fast_typers") \
+			.map(func(c: Dictionary) -> String: return c["players"].text)
+	_check(texts[0].contains("nicht auf Testtaal"), "Karte im Menü: %s" % [texts])
+	menu.queue_free()
+	lobby.queue_free()
+	GameManager.mode_settings["off"] = []
+	GameManager.server_language = "de"
+
+
+func _set_server_language(id: String) -> void:
+	NetworkManager._last_requests.clear() # ohne die Bremse gegen zu viele Anfragen
+	GameManager.request_set_server_language(id)
+
+
+func _test_minigames() -> void:
+	_equal(MinigameRegistry.without_content("de"), [], "auf Deutsch geht alles")
+	var locked := MinigameRegistry.without_content("nl")
+	locked.sort()
+	_equal(locked, SHARED, "gesperrt ohne Inhalte")
+	_check(not MinigameRegistry.without_content("pl").has("kritzel_raten"), "Inhalt aus language.json zählt nicht")
+	GameManager.server_language = "pl"
+	var off := GameManager.unavailable_modes()
+	_check(off.has("fast_typers") and not off.has("wissensabfrage") and not off.has("mongo_date"), "Sperre: %s" % [off])
+	var drawn := {}
+	var played: Array[String] = []
+	for i in 60: # öfter als es Minispiele gibt, also kommt jedes mögliche dran
+		var info := MinigameRegistry.pick(4, played, false, off)
+		played.append(info.id)
+		drawn[info.id] = true
+	_check(drawn.has("kritzel_raten") and not drawn.has("fast_typers") and not drawn.has("spelling_bee")
+			and not drawn.has("pointen_battle"), "Auslosung")
+	# Abstimmung: nur ein Sprachspiel an, dazu drei andere
+	GameManager.mode_settings["off"] = MinigameRegistry.all_infos().map(func(i: MinigameInfo) -> String: return i.id) \
+			.filter(func(id: String) -> bool: return id not in ["fast_typers", "malerei", "bodenlava", "flieger"])
+	for i in 30:
+		var options := MinigameRegistry.pick_several(3, 4, [] as Array[String], false, GameManager.unavailable_modes())
+		_check(options.size() == 3 and not options.has("fast_typers"), "Abstimmung: %s" % [options])
+	GameManager.mode_settings["off"] = []
+	GameManager.server_language = "de"

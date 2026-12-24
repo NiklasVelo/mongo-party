@@ -98,6 +98,9 @@ var team_drawn := false
 var mutation_id := ""
 ## Vom Spielleiter ein- und ausgeschaltete Minispiele und Mutationen, siehe ModeSettings.
 var mode_settings: Dictionary = ModeSettings.defaults()
+## Sprache für alles, was alle gemeinsam tippen, hören oder raten (Kennung, siehe Languages). Stellt der
+## Spielleiter in der Lobby ein, mitten in der Partie bleibt sie gleich.
+var server_language := _start_server_language()
 ## Zufallswert der Runde, auf allen Instanzen gleich (z. B. für die Auswahl einer Karte).
 var round_seed := 0
 ## Ergebnis der letzten Runde: [{ id, name, color, place, points }], place 0 = nicht gewertet.
@@ -301,7 +304,7 @@ func is_last_round() -> bool:
 ## Kann die letzte Runde solo sein? Falsch nur, wenn für so viele Spieler bloß reine Team-Minispiele an sind.
 func can_end_solo() -> bool:
 	return MinigameRegistry.any_playable(NetworkManager.players.size(), CmdLine.has_flag("test-minigames"),
-			mode_settings["off"], true)
+			unavailable_modes(), true)
 
 
 ## Darf der Spieler am eigenen Rechner die letzte Runde gerade bewerten?
@@ -333,6 +336,17 @@ func get_current_mutation() -> MutationInfo:
 ## Passt mindestens ein eingeschaltetes Minispiel zur Spielerzahl in der Lobby?
 func has_playable_minigame() -> bool:
 	return CmdLine.has_flag("minigame") or MinigameRegistry.any_playable(NetworkManager.players.size(),
+			CmdLine.has_flag("test-minigames"), unavailable_modes())
+
+
+## Minispiele, die nicht drankommen: ausgeschaltete und die ohne Inhalte in der Serversprache.
+func unavailable_modes(settings := mode_settings) -> Array:
+	return settings["off"] + MinigameRegistry.without_content(server_language)
+
+
+## Liegt es nur an der Serversprache, dass kein eingeschaltetes Minispiel passt?
+func is_blocked_by_language() -> bool:
+	return not has_playable_minigame() and MinigameRegistry.any_playable(NetworkManager.players.size(),
 			CmdLine.has_flag("test-minigames"), mode_settings["off"])
 
 
@@ -360,6 +374,14 @@ func request_set_modes(settings: Dictionary) -> void:
 		_server_set_modes(NetworkManager.local_id(), settings)
 	else:
 		_rpc_set_modes.rpc_id(1, settings)
+
+
+## Spielleiter in der Lobby: Serversprache einstellen.
+func request_set_server_language(id: String) -> void:
+	if NetworkManager.is_server():
+		_server_set_server_language(NetworkManager.local_id(), id)
+	else:
+		_rpc_set_server_language.rpc_id(1, id)
 
 
 ## Spielleiter, jederzeit (auch während der Runde): Netz-Sync (Vorhersage fremder Spieler)
@@ -428,6 +450,12 @@ func _rpc_set_modes(settings: Dictionary) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
+func _rpc_set_server_language(id: String) -> void:
+	if NetworkManager.is_server():
+		_server_set_server_language(multiplayer.get_remote_sender_id(), id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_set_net_sync(settings: Dictionary) -> void:
 	if NetworkManager.is_server():
 		_server_set_net_sync(multiplayer.get_remote_sender_id(), settings)
@@ -488,6 +516,30 @@ func _server_set_modes(sender: int, settings: Dictionary) -> void:
 		mode_settings = clean
 	# Auch nach einer Ablehnung, damit das Menü wieder den gültigen Stand zeigt
 	_broadcast_state()
+
+
+func _server_set_server_language(sender: int, id: String) -> void:
+	if sender != NetworkManager.get_leader_id() or not is_in_lobby() \
+			or not NetworkManager.allow_request(sender, "server_language", 50):
+		return
+	if server_language_choices().has(id) and id != server_language:
+		server_language = id
+		NetworkManager.log_info("Serversprache: " + id)
+	# Auch nach einer Ablehnung, damit das Auswahlfeld wieder den gültigen Stand zeigt
+	_broadcast_state()
+
+
+## Was der Spielleiter wählen kann: fertige Sprachen, dazu die gerade eingestellte und die aus --server-lang.
+func server_language_choices() -> Array[String]:
+	return Languages.choices([server_language, _start_server_language()])
+
+
+## Server: --server-lang en (auch unfertige Sprachen), sonst Deutsch.
+static func _start_server_language() -> String:
+	var wish := CmdLine.get_value("server-lang")
+	if wish != "" and not Languages.exists(wish):
+		push_warning("--server-lang: Sprache „%s“ gibt es nicht" % wish)
+	return wish if Languages.exists(wish) else Languages.ORIGINAL
 
 
 func _server_set_net_sync(sender: int, settings: Dictionary) -> void:
@@ -578,7 +630,7 @@ func _server_start_game(sender: int) -> void:
 		return
 	if not NetworkManager.all_ready() or not has_playable_minigame():
 		return
-	NetworkManager.log_info("Partie gestartet mit %d Runden" % rounds_total)
+	NetworkManager.log_info("Partie gestartet mit %d Runden, Serversprache %s" % [rounds_total, server_language])
 	_scores.clear()
 	for id in NetworkManager.get_sorted_ids():
 		_ensure_score_entry(id)
@@ -631,7 +683,7 @@ func _choose_vote_options() -> Array:
 	if forced != "an" and randf() >= VOTE_CHANCE:
 		return []
 	var options := MinigameRegistry.pick_several(VOTE_OPTIONS, NetworkManager.players.size(), _played_ids,
-			CmdLine.has_flag("test-minigames"), mode_settings["off"], _wants_solo())
+			CmdLine.has_flag("test-minigames"), unavailable_modes(), _wants_solo())
 	return options if options.size() == VOTE_OPTIONS else []
 
 
@@ -783,9 +835,9 @@ func _start_round(chosen: MinigameInfo = null, counted := false) -> void:
 	vote = {}
 	var info := chosen
 	# Während der Abstimmung können Spieler gegangen oder gekommen sein: Passt die Wahl nicht mehr, entscheidet der Zufall
-	if info == null or not MinigameRegistry.fits(info, ids.size(), mode_settings["off"]):
+	if info == null or not MinigameRegistry.fits(info, ids.size(), unavailable_modes()):
 		info = MinigameRegistry.pick(ids.size(), _played_ids, CmdLine.has_flag("test-minigames"),
-				mode_settings["off"], _wants_solo())
+				unavailable_modes(), _wants_solo())
 	# Zum Testen: --minigame ID spielt immer dieses Minispiel
 	var forced := MinigameRegistry.get_info(CmdLine.get_value("minigame", ""))
 	if forced:
@@ -1236,6 +1288,7 @@ func _get_state() -> Dictionary:
 		"minigame_id": minigame_id,
 		"mutation_id": mutation_id,
 		"mode_settings": mode_settings.duplicate(true),
+		"server_language": server_language,
 		"net_sync": RemoteMotion.config.duplicate(true),
 		"participants": participants.duplicate(),
 		"teams": teams.duplicate(true),
@@ -1265,6 +1318,9 @@ func _apply_state(state: Dictionary) -> void:
 	minigame_id = state["minigame_id"]
 	mutation_id = state["mutation_id"]
 	mode_settings = state["mode_settings"]
+	if server_language != state["server_language"]:
+		server_language = state["server_language"]
+		NetworkManager.log_info("Serversprache: " + server_language)
 	if state.has("net_sync"):
 		_apply_net_sync(state["net_sync"])
 	participants.assign(state["participants"])
@@ -1416,6 +1472,7 @@ func _on_disconnected(_reason: String) -> void:
 	minigame_id = ""
 	mutation_id = ""
 	mode_settings = ModeSettings.defaults()
+	server_language = _start_server_language()
 	_apply_net_sync(RemoteMotion.defaults())
 	participants = []
 	teams = []

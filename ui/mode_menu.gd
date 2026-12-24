@@ -37,7 +37,8 @@ var _cards: Array[Dictionary] = []
 static func summary() -> String:
 	var infos := MinigameRegistry.all_infos()
 	var on := infos.filter(func(info: MinigameInfo) -> bool:
-		return ModeSettings.is_minigame_on(GameManager.mode_settings, info)).size()
+		return ModeSettings.is_minigame_on(GameManager.mode_settings, info) \
+				and info.has_content_in(GameManager.server_language)).size()
 	return "Modi (%d/%d) & Mutationen" % [on, infos.size()]
 
 
@@ -298,7 +299,7 @@ func _refresh() -> void:
 	for entry in _cards:
 		_refresh_card(entry, settings, leader, active, count, master)
 	_set_hint("" if leader else "Nur der Spielleiter kann hier etwas ändern.", GRAY)
-	if not MinigameRegistry.any_playable(count, CmdLine.has_flag("test-minigames"), settings["off"]):
+	if not MinigameRegistry.any_playable(count, CmdLine.has_flag("test-minigames"), GameManager.unavailable_modes(settings)):
 		_set_hint("Kein eingeschalteter Modus passt zu %d Spielern, so lässt sich nicht starten." % count, AMBER)
 	elif leader and active == 1:
 		_set_hint("Mindestens ein Modus bleibt an.", GRAY)
@@ -323,6 +324,9 @@ func _refresh_card(entry: Dictionary, settings: Dictionary, leader: bool, active
 	var fits := count >= info.min_players and count <= info.max_players
 	var players: Label = entry["players"]
 	players.text = _players_text(info) + ("" if fits else " – passt nicht zu %d" % count)
+	if not info.has_content_in(GameManager.server_language):
+		fits = false
+		players.text += " – gibt es nicht auf " + Languages.get_language_name(GameManager.server_language)
 	players.add_theme_color_override("font_color", GRAY if fits else AMBER)
 	for item: Dictionary in entry["mutations"]:
 		var mutation: MutationInfo = item["mutation"]
