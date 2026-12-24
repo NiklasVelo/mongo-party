@@ -39,8 +39,8 @@ class _Evidence:
     def __init__(self, conn: sqlite3.Connection, account_id: int, data: dict, catalog: dict):
         self.data, self.catalog = data, catalog
         self.bought = {r["item"]: r for r in conn.execute(
-            "SELECT id, item, at FROM purchases WHERE account_id = ? AND currency = 'coins' AND refunded_at IS NULL",
-            (account_id,))}
+            "SELECT id, item, at FROM purchases WHERE account_id = ? AND currency = 'coins' AND refunded_at IS NULL "
+            "AND reset_at IS NULL", (account_id,))}
         self.by_admin: dict[str, int] = {}
         account = conn.execute("SELECT number, player_id FROM accounts WHERE id = ?", (account_id,)).fetchone()
         idents = (account["number"], account["player_id"]) if account else ()

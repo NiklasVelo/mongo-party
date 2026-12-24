@@ -121,7 +121,8 @@ progress      account_id PK FK, data TEXT (JSON, Aufbau wie heute CosmeticStats 
 results       id PK, server_id FK, round_key TEXT, account_id FK, payload TEXT, applied_at
               UNIQUE(server_id, round_key, account_id)   (jede Runde zählt genau einmal)
 coin_ledger   id PK, account_id FK, delta INTEGER, reason ('pass'|'shop'|'admin'|'refund'), ref, at
-purchases     id PK, account_id FK, item TEXT, price INTEGER, currency ('coins'|später 'eur'), at, refunded_at
+purchases     id PK, account_id FK, item TEXT, price INTEGER, currency ('coins'|später 'eur'), at, refunded_at,
+              reset_at   (gültig ist je Konto und Stück höchstens ein Kauf: weder erstattet noch zurückgesetzt)
 records       board TEXT, account_id FK, value, meta TEXT, at   (Aufbau wie core/highscores.gd)
 board_entries key, holder, account_id FK, name, value, fastest, date, at, server_id FK, game_version
               (records ebenso mit server_id und game_version; leer = vor Migration 013)
@@ -150,6 +151,9 @@ erst, wenn das Konto einen Benutzernamen hat.
 `legacy` (unbekannt/übernommen). Was freigeschaltet ist, steht weiter allein in `progress`. Es zählt die erste Herkunft.
 Ein neuer Weg zu einem Stück gibt sie bei `progress.save(…, gained)` mit. Für den Altbestand trägt der Dienst beim Start
 nur ein, was Käufe, Admin-Protokoll oder erfüllte Bedingungen belegen.
+
+**Zurücksetzen** (`progress.reset`): Zähler, Freischaltungen samt Herkunft, Pass und Münzen sind weg. Käufe, Münzbuch und
+Protokoll bleiben als Nachweis; die Käufe bekommen `reset_at` und sperren einen neuen Kauf desselben Stücks nicht.
 
 ### API (v1, JSON)
 

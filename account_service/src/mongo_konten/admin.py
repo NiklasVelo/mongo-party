@@ -181,8 +181,7 @@ def cmd_freischalten(conn, args: list[str]) -> None:
 def cmd_fortschritt_reset(conn, args: list[str]) -> None:
     with db.Tx(conn):
         account = _account(conn, " ".join(args))
-        conn.execute("DELETE FROM progress WHERE account_id = ?", (account["id"],))
-        origins.forget(conn, account["id"])
+        progress.reset(conn, account["id"])
         db.audit(conn, "admin", "progress_reset", account["player_id"])
     print(f"{account['display_name']}: Fortschritt zurückgesetzt (Zähler, Freischaltungen, Pass, Münzen).")
 

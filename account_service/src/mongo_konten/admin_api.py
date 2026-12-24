@@ -184,8 +184,7 @@ def unlock_all(ident: str, request: Request, conn: Conn) -> dict:
 def progress_reset(ident: str, conn: Conn) -> dict:
     with db.Tx(conn):
         account = _account(conn, ident)
-        conn.execute("DELETE FROM progress WHERE account_id = ?", (account["id"],))
-        origins.forget(conn, account["id"])
+        progress.reset(conn, account["id"])
         db.audit(conn, WHO, "progress_reset", account["player_id"])
     return {"ok": True}
 
