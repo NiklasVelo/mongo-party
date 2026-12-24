@@ -81,6 +81,12 @@ func _ready() -> void:
 		_press(settings, "Credits …")
 		await _shoot("credits", [0.8])
 		var credits := get_child(-1)
+		credits._scroll.scroll_vertical = 100000
+		await _shoot("credits_unten", [0.2])
+		_press(credits, "Lizenztexte")
+		await _shoot("credits_lizenzen", [0.3])
+		credits._scroll.scroll_vertical = 1500
+		await _shoot("credits_lizenzen_mitte", [0.3])
 		_press(credits, "Fertig")
 		await _shoot("credits_zu", [0.3])
 		print("Credits geschlossen: ", not is_instance_valid(credits) and settings.visible)

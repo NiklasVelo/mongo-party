@@ -675,7 +675,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   `--wieder WORT`. Andere Fassungen (`--fassung`) mit ihren Lizenzen stehen im Skript.
 - Lizenz der Stimme: Supertonic 3, BigScience Open RAIL-M. Der Hersteller beansprucht keine Rechte an der
   Ausgabe, verlangt aber den klaren Hinweis, dass sie künstlich erzeugt ist. Er steht in den Credits
-  (Einstellungen → „Credits …“, `ui/credits_panel.gd`) und darf nicht entfallen, solange die Stimme im Spiel ist.
+  (Einstellungen → „Credits …“, `core/credits.gd`) und darf nicht entfallen, solange die Stimme im Spiel ist.
 - Englische Wörter gibt es noch nicht. Sie können später mit derselben Stimme entstehen: Supertonic 3 spricht
   auch Englisch, dafür in `supertonic_speaker` `lang="en"` statt `"de"` übergeben und eine eigene Zieldatei nehmen.
 - Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es Knöpfe für ä, ö, ü,

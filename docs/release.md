@@ -18,10 +18,10 @@ Die Exporteinstellungen liegen in `export_presets.cfg` (Presets „Linux“ und 
 Linux: Die Spieldaten sind in die Datei eingebettet (**eine Datei**). Windows: `MongoParty.exe`
 plus `MongoParty.pck` daneben. Grund: Eine Exe mit eingebetteten Daten melden Chrome und
 Windows Defender oft fälschlich als Virus; so ist die Exe die offizielle Godot-Vorlage, in der
-nur Icon und Versionsangaben ersetzt sind. Zum Weitergeben beide Dateien zippen:
+nur Icon und Versionsangaben ersetzt sind. Zum Weitergeben beide Dateien und die Credits (siehe unten) zippen:
 
 ```bash
-cd build && python3 -c "import zipfile; z = zipfile.ZipFile('MongoParty-Windows.zip', 'w', zipfile.ZIP_DEFLATED); [z.write('windows/' + f, 'MongoParty/' + f) for f in ('MongoParty.exe', 'MongoParty.pck')]"
+cd build && python3 -c "import zipfile; z = zipfile.ZipFile('MongoParty-Windows.zip', 'w', zipfile.ZIP_DEFLATED); [z.write('windows/' + f, 'MongoParty/' + f) for f in ('MongoParty.exe', 'MongoParty.pck', 'CREDITS-UND-LIZENZEN.txt')]"
 ```
 Die Fragen und die Kosmetik (`assets/fragen/*.json`, `assets/kosmetik/*.json`) werden automatisch mit exportiert.
 
@@ -32,11 +32,21 @@ godot --headless --import                     # einmalig nach dem Auschecken
 mkdir -p build/linux build/windows
 godot --headless --export-release "Linux"   build/linux/MongoParty.x86_64
 godot --headless --export-release "Windows" build/windows/MongoParty.exe
+godot --headless --path . --script res://tools/credits_schreiben.gd -- build/windows   # ebenso für build/linux
 ```
 
 Beides geht von Linux aus; für Windows ist kein Windows-Rechner nötig. Der Ordner `build/`
 steht in `.gitignore`. Die fertigen Dateien an die Mitspieler weitergeben; sie starten sie
 einfach per Doppelklick (Linux: vorher `chmod +x MongoParty.x86_64`).
+
+### Credits und Lizenzen
+
+Manche Bestandteile dürfen wir nur benutzen, wenn wir sie nennen (CC BY) oder ihren Lizenztext mitgeben (Godot, Schrift).
+Beides steht im Spiel unter Einstellungen → „Credits …“ und in `CREDITS-UND-LIZENZEN.txt` neben dem Spiel; `tools/release.sh`
+und `tools/experimental_build.sh` legen die Datei in jedes Zip. Einzige Quelle für beides ist `core/credits.gd`: Kommt etwas mit
+Namensnennung dazu, dort eine Zeile eintragen (Urheber, Quelle, Lizenz mit Link, was geändert wurde). `tools/credits_test.tscn` wird
+rot, wenn eine CC-BY-Quelle aus `assets/sounds/QUELLEN.md`, `assets/musik/QUELLE.txt` oder den Klavierstücken fehlt. Die Lizenzen der Engine
+und ihrer Bibliotheken liefert Godot selbst (`Engine.get_license_text()`, `get_copyright_info()`, `get_license_info()`), immer passend zur Version.
 
 ### Icon
 

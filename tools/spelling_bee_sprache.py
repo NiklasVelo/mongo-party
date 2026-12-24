@@ -11,7 +11,7 @@ Welche Stimme und wie stark gepackt wird, sagt die Fassung (--fassung, Tabelle V
   high        Piper „thorsten“ high; NICHT verkaufen: aus der Stimme „lessac“ weitertrainiert,
               deren Aufnahmen nur für Forschung freigegeben sind
   supertonic  Supertonic 3, Stimme M1, auf 24 kHz gerechnet: die Fassung im Spiel. Lizenz OpenRAIL-M,
-              Ausgabe frei nutzbar, aber mit Hinweis „künstlich erzeugt“ (ui/credits_panel.gd)
+              Ausgabe frei nutzbar, aber mit Hinweis „künstlich erzeugt“ (core/credits.gd)
 
 Einzelne Wörter, die im ersten Anlauf undeutlich waren, stehen in tools/spelling_bee_aussprache.json mit
 eigener Saat, eigenem Tempo oder eigener Schreibweise für die Stimme. Dort nachbessern, dann --wieder.

@@ -2,27 +2,31 @@ intro.mp3: Klavierklang "Salamander Grand Piano V3" von Alexander Holm,
 https://archive.org/details/SalamanderGrandPianoV3, Lizenz CC BY 3.0
 (https://creativecommons.org/licenses/by/3.0/). Daraus gerendert und als MP3 gespeichert.
 
-rennen_musik_goofy.mp3: vom Nutzer geliefert (song.wav, eigene Aufnahme aus goofy.mid), als MP3
+Die sieben Stücke „von Josh geliefert“ (rennen_musik_goofy, spring_musik, uboot_musik, schleuder_musik, sumo_musik,
+showdown_musik, lasertag_musik) hat Josh (devjosh8) selbst komponiert, eigens für Mongo Party (bestätigt am 24.12.2026).
+Er steht dafür in den Credits (core/credits.gd).
+
+rennen_musik_goofy.mp3: von Josh geliefert (song.wav, eigene Aufnahme aus goofy.mid), als MP3
 (160 kbit/s) gespeichert. Läuft in Kartrennen und Seifenkistenrennen (minigames/shared/minigame_music.gd, RACE).
 
-spring_musik.mp3: vom Nutzer geliefert (song.wav, eigene Aufnahme aus jump.mid), als MP3
+spring_musik.mp3: von Josh geliefert (song.wav, eigene Aufnahme aus jump.mid), als MP3
 (160 kbit/s) gespeichert. Läuft in Jump and Run und Bodenlava (minigames/shared/minigame_music.gd, JUMP).
 
-uboot_musik.mp3: vom Nutzer geliefert (uboot.mp3, trauriges Streichquartett), unverändert übernommen.
+uboot_musik.mp3: von Josh geliefert (uboot.mp3, trauriges Streichquartett), unverändert übernommen.
 Läuft in Leck im U-Boot in Schleife (minigames/shared/minigame_music.gd, SUBMARINE).
 
-schleuder_musik.mp3: vom Nutzer geliefert (schleuder.mp3), unverändert übernommen.
+schleuder_musik.mp3: von Josh geliefert (schleuder.mp3), unverändert übernommen.
 Läuft in Schleuder Mongos in Schleife (minigames/shared/minigame_music.gd, SLINGSHOT).
 
-sumo_musik.mp3: vom Nutzer geliefert (mongo_sumo.wav), Stille am Ende abgeschnitten, als MP3
+sumo_musik.mp3: von Josh geliefert (mongo_sumo.wav), Stille am Ende abgeschnitten, als MP3
 (160 kbit/s) gespeichert. Läuft im Sumo-Ring, in jedem Durchgang von vorn, Wiederholung nach 10 s
 Pause (minigames/shared/minigame_music.gd, SUMO).
 
-showdown_musik.mp3: vom Nutzer geliefert (mongo_showdown.wav), Stille am Anfang abgeschnitten, als MP3
+showdown_musik.mp3: von Josh geliefert (mongo_showdown.wav), Stille am Anfang abgeschnitten, als MP3
 (160 kbit/s) gespeichert. Läuft in Showdown durchgehend, Wiederholung nach 10 s Pause
 (minigames/shared/minigame_music.gd, SHOWDOWN).
 
-lasertag_musik.mp3: vom Nutzer geliefert (mongo_lasertag.wav), Stille am Anfang abgeschnitten, als MP3
+lasertag_musik.mp3: von Josh geliefert (mongo_lasertag.wav), Stille am Anfang abgeschnitten, als MP3
 (160 kbit/s) gespeichert. Läuft leise in Lasertag, Wiederholung nach 10 s Pause
 (minigames/shared/minigame_music.gd, LASERTAG).
 
