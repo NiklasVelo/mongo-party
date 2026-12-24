@@ -925,7 +925,7 @@ entworfen; vom allgemeinen Prinzip der Stichspiele bleiben Ansage, Bedienpflicht
 bitte ebenso selbst erfinden, nichts aus vorhandenen Kartenspielen nachbauen.
 
 - **Hilfen im Spiel:** Startmeldung, beim ersten Mal eine Karte mit Ansage, Spielregeln und Wertung; in der Ansage-Phase steht die Wertung unten („Genau getroffen: 10 + 5 je Stich · daneben: −5 je Stich · Ansage 0: ±10 je Karte“). Über der Punktliste eine Legende, die eigene Zeile wird grün bei genau erreichter Ansage, rot bei zu vielen Stichen. Töne: „du bist dran“ (pieps), eigener Stich (richtig), Rundenende (gong).
-- **Anzeige-Hilfen (ändern keine Regel):** Über den Ansage-Knöpfen steht „Wie viele Stiche glaubst du in dieser Runde zu gewinnen?“ mit einem Satz, was ein Stich ist. Mit der Maus über einer Karte (Hand oder Tisch) erscheint sofort ihre Regel (`CardDeck.card_hint`); beim Papagei auf dem Tisch auch, als was er zählt. Die Karte, die den Stich gerade gewinnt, liegt auf einem leuchtenden Rahmen; in der eigenen Hand leuchten die erlaubten Karten, die ihn nach dem aktuellen Stand gewinnen würden („gewinnt“). Beides rechnen `CardDeck.winning_index`/`would_win` mit `evaluate`, also genau wie die Wertung des Servers. Auf versenkten und gefressenen Karten steht das auch drauf.
+- **Anzeige-Hilfen (ändern keine Regel):** Über den Ansage-Knöpfen steht „Wie viele Stiche glaubst du in diesem Durchgang zu gewinnen?“ mit einem Satz, was ein Stich ist. Mit der Maus über einer Karte (Hand oder Tisch) erscheint sofort ihre Regel (`CardDeck.card_hint`); beim Papagei auf dem Tisch auch, als was er zählt. Die Karte, die den Stich gerade gewinnt, liegt auf einem leuchtenden Rahmen; in der eigenen Hand leuchten die erlaubten Karten, die ihn nach dem aktuellen Stand gewinnen würden („gewinnt“). Beides rechnen `CardDeck.winning_index`/`would_win` mit `evaluate`, also genau wie die Wertung des Servers. Versenkte und gefressene Karten sind abgedunkelt und tragen quer einen roten Stempel. Startmeldung und Erklärungen (`goal_width`, `note_width`) bleiben links neben der Punktetafel.
 - **Aussehen:** Schiff in einer Tropenlagune (`piratendeck.gd`, Wasser `lagune.gdshader`). Die Kulisse dreht sich je Rechner so, dass der Bug
   vom eigenen Platz wegzeigt; vorher hatte der Platz gegenüber den Mast in der Kamera. Auf dem Tisch (`kartentisch.gdshader`) leuchtet
   der Rand vor dem, der dran ist, und vor jedem liegt je gewonnenem Stich eine Münze. Punktetafel `stich_tafel.gd`, Handkarten `karten_bild.gd`, Bilder der Farben und Sonderkarten `karten/*.svg` (eigene Zeichnungen);
@@ -986,6 +986,9 @@ bitte ebenso selbst erfinden, nichts aus vorhandenen Kartenspielen nachbauen.
   Stichwertung an 3000 zufälligen Stichen, Tooltips in Hand und Tisch), über das Netz
   `tools/stichfest_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]`. Zahlen zum Balancieren (wie oft welche Karte
   gewinnt, Trefferquote der Bots, Vorteil je Karte): `tools/stichfest_messung.tscn`.
+- Prüfbilder: `tools/modus_schau.tscn -- --modus stichfest --ohne-bot --lagen ansage,tisch,zug,stich,abrechnung …` (alle Lagen im Kopf von
+  `tools/schau/stichfest.gd`). Die Menübilder sind Ausschnitte der Lagen `bild_…` (1920×1080), Lade-Clip und Vorschauvideo zeigen die Lage
+  `partie` mit `--spieler 5 --saat 41 --sprung 6.1`: Der Kaiju frisst den Raketen-Mongo, und Krabbe 10 gewinnt.
 
 ## Leck im U-Boot
 

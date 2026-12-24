@@ -539,6 +539,27 @@ func _test_layout() -> void:
 	_check(not camera.is_position_behind(Vector3(0, GameScript.TABLE_TOP, 0)), "Kamera sieht den Tisch nicht")
 	var center := camera.unproject_position(Vector3(0, GameScript.TABLE_TOP, 0))
 	_check(center.y > 100 and center.y < cards.position.y, "Tischmitte von den Handkarten verdeckt: %s" % center)
+	# Namen aller Kartenarten passen in ihr Band, auch zweizeilig (Raketen-Mongo)
+	for card: Dictionary in CardDeck.create_deck():
+		var button: Button = _game._make_card_button(card)
+		add_child(button)
+		var text: Label = button.get_children().filter(func(node: Node) -> bool:
+			return node is Label and node.autowrap_mode != TextServer.AUTOWRAP_OFF)[0]
+		await get_tree().process_frame
+		_check(text.position.y + text.size.y <= 130.0, "Name ragt aus der Karte: %s bis %s" % [text.text, text.position.y + text.size.y])
+		button.free()
+	# Abrechnung mit zwölf Ergebnissen: Die Erklärung steht unter der Statuszeile und neben der Tafel
+	for id in ids:
+		_game._bids[id] = 0
+		_game._tricks[id] = 0
+	_game._phase = GameScript.Phase.PLAYING
+	_game._help._show_note("Abgerechnet: Plus gibt es nur für eine genau getroffene Ansage.", 1.0)
+	_game._finish_round()
+	for i in 3:
+		await get_tree().process_frame
+	var note: Rect2 = _game._help._note_label.get_global_rect()
+	_check(not note.intersects(board.get_global_rect()) and not note.intersects(_game._plate.get_global_rect()),
+			"Erklärung %s liegt über Tafel oder Statuszeile %s" % [note, _game._plate.get_global_rect()])
 	_game.force_finish()
 
 
@@ -623,7 +644,7 @@ func _test_glow_display() -> void:
 	await _start_game(ids)
 	_check(_game._hint_label.text.begins_with(GameScript.BID_QUESTION) and _game._hint_label.visible,
 			"Frage bei der Ansage fehlt: %s" % _game._hint_label.text)
-	_check(Loc.german(_game._last_result).contains("glaubst du zu gewinnen"), "Rundenstart fragt nicht")
+	_check(Loc.german(_game._last_result).contains("Durchgänge mit"), "Rundenstart nennt den Plan nicht")
 	for id in ids:
 		_game._bids[id] = 1
 	_game._finish_bidding()

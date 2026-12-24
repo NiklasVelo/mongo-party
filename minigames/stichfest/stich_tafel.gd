@@ -5,7 +5,7 @@ extends "res://minigames/shared/hud_kit.gd".Widget
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Draw := HudKit.Draw
 
-const WIDTH := 300.0
+const WIDTH := 286.0 # schmal: In der Zwölferrunde sitzen rechts Leute dicht daneben
 const HEAD := 28.0
 
 ## Je Zeile: name, color, score, tricks, bid (Text), state (-1 zu viele, 0 offen, 1 genau), own, turn, gone
@@ -28,8 +28,8 @@ func _draw() -> void:
 	draw_style_box(Draw.panel(), Rect2(Vector2.ZERO, size))
 	var dim := Color(PartyTheme.SOFT, 0.75)
 	Draw.text(self, Vector2(38, 20), Loc.t("Name"), 12, dim)
-	Draw.text(self, Vector2(150, 20), Loc.t("Stiche/Ansage"), 12, dim, 92, HORIZONTAL_ALIGNMENT_RIGHT)
-	Draw.text(self, Vector2(236, 20), Loc.t("Punkte"), 12, dim, 52, HORIZONTAL_ALIGNMENT_RIGHT)
+	Draw.text(self, Vector2(130, 20), Loc.t("Stiche/Ansage"), 12, dim, 92, HORIZONTAL_ALIGNMENT_RIGHT)
+	Draw.text(self, Vector2(222, 20), Loc.t("Punkte"), 12, dim, 52, HORIZONTAL_ALIGNMENT_RIGHT)
 	var line := _line()
 	for i in _rows.size():
 		var row: Dictionary = _rows[i]
@@ -47,8 +47,8 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-9, -6), tip + Vector2(-9, 6)]), PartyTheme.INK)
 		Draw.text(self, Vector2(38, base), row["name"], 15, Color(1, 1, 1, alpha), 140)
 		if row["gone"]:
-			Draw.text(self, Vector2(182, base), "weg", 14, dim, 60, HORIZONTAL_ALIGNMENT_RIGHT)
+			Draw.text(self, Vector2(168, base), "weg", 14, dim, 60, HORIZONTAL_ALIGNMENT_RIGHT)
 		else:
 			var tint: Color = [HudKit.RED, Color.WHITE, HudKit.GREEN][int(row["state"]) + 1]
-			Draw.title(self, Vector2(182, base), "%d/%s" % [row["tricks"], row["bid"]], 16, tint, 60, HORIZONTAL_ALIGNMENT_RIGHT)
-		Draw.title(self, Vector2(236, base), str(row["score"]), 17, Color(PartyTheme.GOLD, alpha), 50, HORIZONTAL_ALIGNMENT_RIGHT)
+			Draw.title(self, Vector2(168, base), "%d/%s" % [row["tricks"], row["bid"]], 16, tint, 60, HORIZONTAL_ALIGNMENT_RIGHT)
+		Draw.title(self, Vector2(222, base), str(row["score"]), 17, Color(PartyTheme.GOLD, alpha), 50, HORIZONTAL_ALIGNMENT_RIGHT)
