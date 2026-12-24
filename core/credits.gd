@@ -9,6 +9,7 @@ const FILE_NAME := "CREDITS-UND-LIZENZEN.txt"
 ## [Überschrift, Text]. Belege: assets/musik/QUELLE.txt, assets/sounds/QUELLEN.md, docs/klavier.md,
 ## assets/klavier/<id>/noten.json, assets/fonts/ (die Angaben der Schrift stehen in der Schriftdatei selbst).
 const ENTRIES := [ # loc
+	["Einsatz von KI", "Einige Elemente im Spiel können mit KI erzeugt sein."],
 	["Musik von Josh", "Josh (devjosh8) hat eigens für Mongo Party komponiert: die Musik in Kartrennen und Seifenkistenrennen, in Jump and Run und Bodenlava, in Schleuder Mongos, Sumo-Ring, Showdown und Lasertag, das Streichquartett in „Leck im U-Boot“ und den Sieg-Sound nach jeder Runde"],
 	["Stimme in Spelling Bee", "Künstlich erzeugt: Eine Computerstimme liest die Wörter vor.\nErzeugt mit Supertonic 3 (Stimme M1), Copyright © 2026 Supertone Inc.\nModell unter der Lizenz BigScience Open RAIL-M: huggingface.co/supertone-oss-archive/supertonic-3"],
 	["Klavier in der Einleitung", "Klang „Salamander Grand Piano V3“ von Alexander Holm, daraus gerendert\narchive.org/details/SalamanderGrandPianoV3\nLizenz CC BY 3.0: creativecommons.org/licenses/by/3.0"],

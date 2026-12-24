@@ -12,6 +12,9 @@ const CreditsPanel := preload("res://ui/credits_panel.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 const WINDOWS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1280, 800), Vector2i(1024, 768),
 		Vector2i(800, 600), Vector2i(3440, 1440), Vector2i(3840, 1080)]
+## Sprache -> [Überschrift, Text] des allgemeinen KI-Hinweises, wie er zu lesen ist
+const AI_NOTE := { "de": ["Einsatz von KI", "Einige Elemente im Spiel können mit KI erzeugt sein."],
+		"en": ["Use of AI", "Some elements in the game may have been created with AI."] }
 
 var _failed := 0
 var _checks := 0
@@ -23,6 +26,7 @@ func _ready() -> void:
 	_test_sources()
 	_test_licenses()
 	_test_file()
+	await _test_ai_note()
 	for window in WINDOWS:
 		await _test_layout(window)
 	await _test_controls()
@@ -83,6 +87,22 @@ func _test_file() -> void:
 		_check(entry[0] in text and entry[1] in text, "In der Datei fehlt „%s“" % entry[0])
 	for script: String in ["release.sh", "experimental_build.sh"]:
 		_check(Credits.FILE_NAME in FileAccess.get_file_as_string("res://tools/" + script), "tools/%s packt die Datei nicht ein" % script)
+
+
+## Die Datei neben dem Spiel ist immer deutsch, das Fenster folgt der eigenen Sprache.
+func _test_ai_note() -> void:
+	_check("\n%s\n%s\n" % AI_NOTE["de"] in Credits.file_text(), "In der Datei fehlt der KI-Hinweis")
+	for language: String in AI_NOTE:
+		Languages.apply(language)
+		var opened := await _open(Vector2i(1280, 720))
+		var list: Rect2 = opened[1]._scroll.get_global_rect()
+		var shown: Array = opened[1]._names.get_children().filter(func(label: Label) -> bool:
+			return list.encloses(label.get_global_rect())).map(func(label: Label) -> String: return label.atr(label.text))
+		for line: String in AI_NOTE[language]:
+			_check(line in shown, "Im Fenster (%s) ist „%s“ nicht zu lesen" % [language, line])
+		opened[0].queue_free()
+		await _frames(1)
+	Languages.apply(Languages.ORIGINAL)
 
 
 ## Größe der Oberfläche in einem Fenster (project.godot: canvas_items, 1280×720, „expand“).
