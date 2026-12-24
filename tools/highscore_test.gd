@@ -170,7 +170,7 @@ func _test_round() -> void:
 
 	# Erster Rekord
 	await _start_round()
-	_check(GameManager.record == { "variant": "" }, "vor der ersten Runde: %s" % GameManager.record)
+	_check(GameManager.record == { "variant": {} }, "vor der ersten Runde: %s" % GameManager.record)
 	_finish_round({ 2: 50, 3: 70 })
 	_check(GameManager.record.get("broken") == true and GameManager.record.get("name") == "S3"
 			and GameManager.record.get("value") == 70.0, "erster Rekord: %s" % GameManager.record)
@@ -242,7 +242,7 @@ func _test_round() -> void:
 	run.call("_end_game")
 	var course: String = run.get("_course")["name"]
 	_check(GameManager.record.get("broken") == true and GameManager.record.get("name") == "S3"
-			and GameManager.record.get("variant") == course, "Jump and Run: %s" % GameManager.record)
+			and Loc.german(GameManager.record.get("variant")) == course, "Jump and Run: %s" % GameManager.record)
 	_check(Highscores.new(PATH).get_record("jump_and_run/" + course).get("value") == 61.5, "Streckenrekord fehlt")
 	CmdLine.get_args()["minigame"] = "lasertag"
 	CmdLine.get_args()["mode"] = "solo"

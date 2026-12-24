@@ -141,13 +141,13 @@ func _make_card(award: Dictionary) -> Control:
 	icon.position = Vector2((card.size.x - 150.0) / 2.0, 0)
 	icon.pivot_offset = icon.size / 2.0
 	card.add_child(icon)
-	var title := _label(String(award["title"]).to_upper(), 58, GOLD, true)
+	var title := _label(Loc.render(award["title"]).to_upper(), 58, GOLD, true)
 	while title.get_theme_font_size("font_size") > 30 and TITLE_FONT.get_string_size(title.text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, title.get_theme_font_size("font_size")).x > card.size.x - 20.0:
 		title.add_theme_font_size_override("font_size", title.get_theme_font_size("font_size") - 2)
 	var player := _label(award["name"], 46, tint, true)
 	Loc.raw(player)
-	var text := _label(award["text"], 25, Color(0.95, 0.93, 1.0), false)
+	var text := _label(Loc.render(award["text"]), 25, Color(0.95, 0.93, 1.0), false)
 	var y := 164.0
 	var tween := create_tween().set_parallel()
 	icon.scale = Vector2.ZERO

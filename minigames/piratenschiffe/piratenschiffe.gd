@@ -187,7 +187,8 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		var crew: Array = crews[i]
 		var spawn := Rules.spawn(i, crews.size())
 		var hp := Rules.max_hp(crew.size(), biggest)
-		_crews.append({ "members": crew.duplicate(), "name": _ship_name(i, crew), "color": _ship_color(i, crew), "out": -1 })
+		_crews.append({ "members": crew.duplicate(), "name": _ship_name(i, crew), "color": _ship_color(i, crew), "out": -1,
+				"label": _ship_label(i, crew) })
 		_ships.append({ "owner": i, "name": _crews[i]["name"], "color": _crews[i]["color"],
 				"pos": spawn[0], "yaw": spawn[1], "speed": 0.0, "sail": 0.0, "rudder": 0.0, "throttle": 0.0,
 				"hp": hp, "max_hp": hp, "sunk": -1, "sink_age": 0.0, "reload": {} })
@@ -264,6 +265,10 @@ func record_variant() -> String:
 	return lineup() if is_team_mode() else "%d Schiffe" % _ships.size()
 
 
+func record_label() -> Dictionary:
+	return super() if is_team_mode() else Loc.msg_n("%d Schiffe", "%d Schiffe", _ships.size())
+
+
 ## Dieselbe Mannschaft? (Mannschaftskameraden schlägt und schubst man nicht)
 func _friends(a: int, b: int) -> bool:
 	return int(_people.get(a, {}).get("home", -1)) == int(_people.get(b, {}).get("home", -2))
@@ -307,6 +312,12 @@ func body_point(id: int) -> Vector3:
 	if int(person["station"]) == Rules.MAST:
 		local = Vector3(0, Rules.NEST_Y - 1.0 + Rules.BODY_MID, Rules.MAST_Z)
 	return Rules.to_world(ship["pos"], ship["yaw"], local)
+
+
+## Wie _ship_name, für Servernachrichten: Der Name eines Spielers wird nie übersetzt, der eines Schiffs schon.
+func _ship_label(index: int, crew: Array) -> Variant:
+	var ship := _ship_name(index, crew)
+	return ship if crew.size() == 1 and not is_team_mode() else Loc.msg(ship)
 
 
 func _ship_name(index: int, crew: Array) -> String:
@@ -652,13 +663,13 @@ func _finish_game() -> void:
 	for i in _crews.size():
 		if is_equal_approx(float(values[i]), float(values[best])):
 			winners.append(i)
-	var names: Array = winners.map(func(i: int) -> String: return _crews[i]["name"])
-	var verb := "gewinnt" if names.size() == 1 else "gewinnen"
-	var text := "%s %s!" % [" & ".join(names), verb]
+	var names: Array = winners.map(func(i: int) -> Variant: return _crews[i]["label"])
+	var text := winner_message(names)
 	if _crews_left() == 1 and _crews.size() > 1:
-		text = "%s gewinnt: als letzte Mannschaft am Leben!" % names[0]
+		text = Loc.msg("%s gewinnt: als letzte Mannschaft am Leben!", [names[0]])
 	elif _crews_left() > 1:
-		text = "Zeit um! %s %s: die meisten Leute am Leben." % [" & ".join(names), verb]
+		text = Loc.msg_n("Zeit um! %s gewinnt: die meisten Leute am Leben.", "Zeit um! %s gewinnen: die meisten Leute am Leben.",
+				names.size(), [Loc.list(names, " & ")])
 	NetworkManager.log_info("Piratenschiffe: Endstand %s" % str(values))
 	_on_game_over(text, winners, values)
 	rpc_clients(&"_rpc_game_over", text, winners, values)
@@ -1093,7 +1104,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array, values: Array) -> void:
+func _rpc_game_over(text: Variant, winners: Array, values: Array) -> void:
 	_on_game_over(text, winners, values)
 
 
@@ -1533,7 +1544,7 @@ func _on_player_left(id: int) -> void:
 	_check_crews_out()
 
 
-func _on_game_over(text: String, winners: Array, values: Array) -> void:
+func _on_game_over(text: Variant, winners: Array, values: Array) -> void:
 	_state = State.DONE
 	final_values = values.duplicate()
 	_clear_balls()
@@ -1542,7 +1553,7 @@ func _on_game_over(text: String, winners: Array, values: Array) -> void:
 		if character and _people[id]["alive"]:
 			character.anim = "cheer" if winners.has(int(_people[id]["home"])) else "idle"
 	if _center_label:
-		_center_label.text = text
+		_center_label.text = Loc.render(text)
 		_update_scores()
 
 

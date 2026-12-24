@@ -405,14 +405,14 @@ func _check_round() -> void:
 	elif snipers.is_empty() and not _free_run:
 		_free_run = true
 		_limit_time(Rules.FREE_RUN_TIME)
-		_notice("Freie Bahn! Lauft!")
+		_notice(Loc.msg("Freie Bahn! Lauft!"))
 	elif all_armed and not _free_run and not _duel:
 		_duel = true
 		_limit_time(Rules.DUEL_TIME)
-		_notice("Duell!")
+		_notice(Loc.msg("Duell!"))
 
 
-func _notice(text: String) -> void:
+func _notice(text: Variant) -> void:
 	_on_notice(text)
 	rpc_clients(&"_rpc_notice", text)
 
@@ -434,7 +434,7 @@ func _end_round() -> void:
 	var names := _hits.map(func(id: int) -> String: return get_player_name(id))
 	NetworkManager.log_info("Sniper vs Runner: Durchgang %d – getroffen: %s, Sniper +%d" % [_round, ", ".join(names), sniper_points])
 	_timer = Rules.END_TIME
-	var text := "%d von %d Runnern erwischt · Sniper +%d" % [_hits.size(), _runners.size(), sniper_points]
+	var text := Loc.msg("%d von %d Runnern erwischt · Sniper +%d", [_hits.size(), _runners.size(), sniper_points])
 	_on_round_end(text, _points.duplicate())
 	rpc_clients(&"_rpc_round_end", text, _points.duplicate())
 
@@ -448,8 +448,7 @@ func _finish_game() -> void:
 		best = group.filter(func(id: int) -> bool: return NetworkManager.players.has(id))
 		if not best.is_empty():
 			break
-	var names := best.map(func(id: int) -> String: return get_player_name(id))
-	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
+	var text := winner_message(best.map(get_player_name))
 	_on_game_over(text, best)
 	rpc_clients(&"_rpc_game_over", text, best)
 	finish(ranking)
@@ -793,12 +792,12 @@ func _rpc_correct(pos: Vector3) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_notice(text: String) -> void:
+func _rpc_notice(text: Variant) -> void:
 	_on_notice(text)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_round_end(text: String, points: Dictionary) -> void:
+func _rpc_round_end(text: Variant, points: Dictionary) -> void:
 	_on_round_end(text, points)
 
 
@@ -808,7 +807,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array) -> void:
+func _rpc_game_over(text: Variant, winners: Array) -> void:
 	_on_game_over(text, winners)
 
 
@@ -1007,11 +1006,11 @@ func _on_correct(pos: Vector3) -> void:
 		_dash_left = 0.0
 
 
-func _on_notice(text: String) -> void:
-	_flash(text, 2.0)
+func _on_notice(text: Variant) -> void:
+	_flash(Loc.render(text), 2.0)
 
 
-func _on_round_end(text: String, points: Dictionary) -> void:
+func _on_round_end(text: Variant, points: Dictionary) -> void:
 	_state = State.END
 	_scoped = false
 	_points = points
@@ -1020,7 +1019,7 @@ func _on_round_end(text: String, points: Dictionary) -> void:
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 	if _center_label:
-		_center_label.text = text
+		_center_label.text = Loc.render(text)
 		_alert_label.text = ""
 		_update_scores()
 
@@ -1040,7 +1039,7 @@ func _on_player_left(id: int) -> void:
 		_lasers.erase(id)
 
 
-func _on_game_over(text: String, winners: Array) -> void:
+func _on_game_over(text: Variant, winners: Array) -> void:
 	_state = State.DONE
 	_scoped = false
 	_guns.clear()
@@ -1049,7 +1048,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 		avatar.visible = true
 		avatar.forced_anim = "cheer" if winners.has(avatar.player_id) else "idle"
 	if _center_label:
-		_center_label.text = text
+		_center_label.text = Loc.render(text)
 
 
 # --- Lokal: Kamera, Eingabe ----------------------------------------------------------

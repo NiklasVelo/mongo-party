@@ -238,8 +238,8 @@ func _test_rules() -> void:
 	_check(FightRules.rounds_needed(12) == 4 and FightRules.rounds_needed(2) == 1 and FightRules.rounds_needed(5) == 3, "rounds_needed")
 	_check(FightRules.fight_time(2, 12) == FightRules.FIGHT_TIME_FINAL and FightRules.fight_time(8, 8) == FightRules.FIGHT_TIME
 			and FightRules.fight_time(12, 12) == FightRules.FIGHT_TIME_CROWD, "Zeitlimit")
-	_check(FightRules.round_name(2, 3) == "Finale" and FightRules.round_name(3, 2) == "Halbfinale"
-			and FightRules.round_name(7, 1) == "Viertelfinale" and FightRules.round_name(12, 1) == "Runde 1", "Rundennamen")
+	_check(Loc.german(FightRules.round_name(2, 3)) == "Finale" and Loc.german(FightRules.round_name(3, 2)) == "Halbfinale"
+			and Loc.german(FightRules.round_name(7, 1)) == "Viertelfinale" and Loc.german(FightRules.round_name(12, 1)) == "Runde 1", "Rundennamen")
 	# Zeit abgelaufen: Reihenfolge der Entscheidung
 	var a := { "id": 1, "hp": 50.0, "max_hp": 100.0, "dealt": 10.0 }
 	var b := { "id": 2, "hp": 60.0, "max_hp": 130.0, "dealt": 30.0 }
@@ -582,18 +582,18 @@ func _test_tips() -> void:
 func _test_tip_count() -> void:
 	var names := func(id: int) -> String: return ["", "Lena", "Tim", "Ben", "Ida"][id]
 	var tips := BenchTips.new()
-	_check(tips.best_line([1, 2, 3], names) == "", "Zeile ohne Tipps")
+	_check(Loc.german(tips.best_line([1, 2, 3], names)) == "", "Zeile ohne Tipps")
 	for i in 7: # Lena 5 von 7, Tim 4 von 7, Ben 5 von 8
 		tips.new_round()
 		tips.place(1, 0, 10 if i < 5 else 11)
 		tips.place(2, 0, 10 if i < 4 else 11)
 		tips.place(3, 0, 10 if i < 5 else 11)
 		tips.settle(0, 10)
-	_check(tips.best_line([1, 2, 3], names) == "Bester Riecher: Lena und Ben, 5 von 7", "Gleichstand: " + tips.best_line([1, 2, 3], names))
+	_check(Loc.german(tips.best_line([1, 2, 3], names)) == "Bester Riecher: Lena und Ben, 5 von 7", "Gleichstand: " + Loc.german(tips.best_line([1, 2, 3], names)))
 	tips.place(3, 1, 11)
 	tips.settle(1, 10)
-	_check(tips.best_line([1, 2, 3], names) == "Bester Riecher: Lena, 5 von 7", "bessere Quote vorn: " + tips.best_line([1, 2, 3], names))
-	_check(tips.best_line([2], names) == "Bester Riecher: Tim, 4 von 7", "wer weg ist, zählt mit")
+	_check(Loc.german(tips.best_line([1, 2, 3], names)) == "Bester Riecher: Lena, 5 von 7", "bessere Quote vorn: " + Loc.german(tips.best_line([1, 2, 3], names)))
+	_check(Loc.german(tips.best_line([2], names)) == "Bester Riecher: Tim, 4 von 7", "wer weg ist, zählt mit")
 	tips.settle(0, 10)
 	_check(tips.score_of(1) == [5, 7], "Kampf zählt doppelt")
 	tips.new_round()

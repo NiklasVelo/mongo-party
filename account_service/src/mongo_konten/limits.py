@@ -5,6 +5,7 @@ import sqlite3
 
 from . import db
 from .errors import ApiError
+from .messages import text
 
 REGISTER_PER_IP_PER_DAY = 10
 DAY = 86400
@@ -31,7 +32,7 @@ def check_register(conn: sqlite3.Connection, ip: str) -> None:
         return
     count = conn.execute("SELECT COUNT(*) FROM register_log WHERE ip = ? AND created_at > ?", (ip, t - DAY)).fetchone()[0]
     if count >= REGISTER_PER_IP_PER_DAY:
-        raise ApiError(429, "register_limit", "Von diesem Anschluss wurden heute schon zu viele Konten angelegt. Morgen wieder oder beim Admin melden.")
+        raise ApiError(429, "register_limit", text("register_limit"))
 
 
 def log_register(conn: sqlite3.Connection, ip: str) -> None:
@@ -64,7 +65,7 @@ def _check(conn: sqlite3.Connection, keys: list[tuple[str, int, int]]) -> None:
             continue
         wait = max(wait, row["last_at"] + _delay(row["count"], free, max_delay) - t)
     if wait > 0:
-        raise ApiError(429, "slow_down", f"Zu viele Fehlversuche. Bitte {wait} s warten.", {"Retry-After": str(wait)})
+        raise ApiError(429, "slow_down", text("slow_down", wait), {"Retry-After": str(wait)})
 
 
 def _count(conn: sqlite3.Connection, keys: list[str]) -> None:
@@ -96,8 +97,7 @@ def check_recover(conn: sqlite3.Connection, ip: str, who: str, account_id: int |
     row = conn.execute("SELECT count, last_at FROM login_fail WHERE key = ?", (f"rec:acct:{account_id}",)).fetchone()
     if row and row["count"] >= REC_ACCOUNT_MAX and db.now() - row["last_at"] < REC_ACCOUNT_PAUSE:
         wait = row["last_at"] + REC_ACCOUNT_PAUSE - db.now()
-        raise ApiError(429, "recover_paused", "Für dieses Konto gab es zu viele falsche Codes. Die Wiederherstellung "
-                       "ist für einen Tag pausiert; mit dem Passwort anmelden geht weiter.", {"Retry-After": str(wait)})
+        raise ApiError(429, "recover_paused", text("recover_paused"), {"Retry-After": str(wait)})
 
 
 def recover_failed(conn: sqlite3.Connection, ip: str, who: str, account_id: int | None) -> None:

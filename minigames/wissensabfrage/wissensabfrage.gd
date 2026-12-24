@@ -278,22 +278,22 @@ func _is_over() -> bool:
 func _finish_game() -> void:
 	if _state == State.DONE or not is_server():
 		return
-	var text := ""
+	var text := {}
 	var ranking: Array
 	var winners: Array[int] = []
 	if is_team_mode():
 		var best: int = _team_totals.max()
-		var best_names: Array[String] = []
+		var best_teams: Array = []
 		for i in teams.size():
 			if _team_totals[i] == best:
-				best_names.append(Teams.team_name(i))
+				best_teams.append(group_label(i))
 				for id: int in teams[i]:
 					winners.append(id)
 		var totals := " : ".join(_team_totals.map(func(t: int) -> String: return str(t)))
-		if best_names.size() == teams.size():
-			text = "Unentschieden!  %s" % totals
+		if best_teams.size() == teams.size():
+			text = Loc.msg("Unentschieden!  %s", [totals])
 		else:
-			text = "%s %s!  %s" % [" & ".join(best_names), "gewinnt" if best_names.size() == 1 else "gewinnen", totals]
+			text = Loc.msg_n("%s gewinnt!  %s", "%s gewinnen!  %s", best_teams.size(), [Loc.list(best_teams, " & "), totals])
 		ranking = make_team_ranking(_team_totals)
 	else:
 		# Wer später rausfliegt, ist besser; Übrige nach verbleibenden Leben.
@@ -308,11 +308,11 @@ func _finish_game() -> void:
 				winners.append(id)
 		var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
 		if names.is_empty():
-			text = "Alle sind raus!"
+			text = Loc.msg("Alle sind raus!")
 		elif names.size() == 1:
-			text = "%s gewinnt!" % names[0]
+			text = winner_message(names)
 		else:
-			text = "%s teilen sich den Sieg!" % " & ".join(names)
+			text = Loc.msg("%s teilen sich den Sieg!", [Loc.list(names, " & ")])
 		ranking = make_ranking(score)
 	_on_game_over(text, winners)
 	rpc_clients(&"_rpc_game_over", text, winners)
@@ -343,7 +343,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array) -> void:
+func _rpc_game_over(text: Variant, winners: Array) -> void:
 	_on_game_over(text, winners)
 
 
@@ -439,10 +439,10 @@ func _on_player_left(id: int) -> void:
 		_sink_seat(id)
 
 
-func _on_game_over(text: String, winners: Array) -> void:
+func _on_game_over(text: Variant, winners: Array) -> void:
 	_state = State.DONE
 	_bot_timer = -1.0
-	_hud.show_game_over(text)
+	_hud.show_game_over(Loc.render(text))
 	var spots: Array[Vector3] = []
 	for id: int in winners:
 		if _seats.has(id):

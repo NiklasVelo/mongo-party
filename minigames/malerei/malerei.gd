@@ -373,12 +373,7 @@ func _finish_game() -> void:
 			by_player[players[i]] = counts[i]
 		ranking = make_ranking(by_player)
 	var best: Array = ranking[0] if not ranking.is_empty() else []
-	var names: Array = []
-	for id: int in best:
-		var n := Teams.team_name(get_team_of(id)) if is_team_mode() else get_player_name(id)
-		if not names.has(n):
-			names.append(n)
-	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
+	var text := winner_message(winner_labels(best))
 	NetworkManager.log_info("Malerei-Arena: Felder %s" % str(counts))
 	_on_game_over(text, best)
 	rpc_clients(&"_rpc_game_over", text, best)
@@ -510,7 +505,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array) -> void:
+func _rpc_game_over(text: Variant, winners: Array) -> void:
 	_on_game_over(text, winners)
 
 
@@ -529,7 +524,7 @@ func _on_bonk(victim: int, impulse: Vector3) -> void:
 		avatar.knockback(impulse)
 
 
-func _on_game_over(text: String, winners: Array) -> void:
+func _on_game_over(text: Variant, winners: Array) -> void:
 	_running = false
 	_done = true
 	Sfx.play("gong", -10.0, 0.0, self)
@@ -539,7 +534,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 		if winners.has(avatar.player_id):
 			_fx.confetti(avatar.global_position + Vector3(0, 2.0, 0))
 	if _center_label:
-		_center_label.text = text
+		_center_label.text = Loc.render(text)
 
 
 # --- Lokal ----------------------------------------------------------------------------

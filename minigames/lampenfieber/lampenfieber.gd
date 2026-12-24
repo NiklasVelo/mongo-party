@@ -262,13 +262,13 @@ func _finish_game() -> void:
 	for id in _alive:
 		_score[id] = 1000000
 	var names: Array = _alive.map(func(id: int) -> String: return get_player_name(id))
-	var text := "Alle sind raus!"
+	var text := Loc.msg("Alle sind raus!")
 	if names.size() == 1:
-		text = "%s gewinnt!" % names[0]
+		text = winner_message(names)
 	elif names.size() > 1:
-		text = "%s teilen sich den Sieg!" % " & ".join(names)
+		text = Loc.msg("%s teilen sich den Sieg!", [Loc.list(names, " & ")])
 	if players.size() == 1:
-		text = "Du hast Stufe %d erreicht!" % _stage
+		text = Loc.msg("Du hast Stufe %d erreicht!", [_stage])
 	_on_game_over(text, _alive.duplicate())
 	rpc_clients(&"_rpc_game_over", text, _alive)
 	finish(make_ranking(_score))
@@ -298,7 +298,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array) -> void:
+func _rpc_game_over(text: Variant, winners: Array) -> void:
 	_on_game_over(text, winners)
 
 
@@ -389,12 +389,12 @@ func _on_player_left(id: int) -> void:
 	_refresh_list()
 
 
-func _on_game_over(text: String, winners: Array) -> void:
+func _on_game_over(text: Variant, winners: Array) -> void:
 	_state = State.DONE
 	_bot_timer = -1.0
 	if _lamp_nodes.is_empty():
 		return
-	_center_label.text = text
+	_center_label.text = Loc.render(text)
 	_theater.set_mood(Theater.WARM, true)
 	_hint_label.text = ""
 	_time_bar.visible = false

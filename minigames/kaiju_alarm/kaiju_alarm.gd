@@ -796,13 +796,14 @@ func _end(monster_won: bool) -> void:
 			"das Monster" if monster_won else "die Armee", destroyed * 100.0, _monster_hp, _monster_max])
 	rpc_clients(&"_rpc_game_over", monster_won)
 	_game_over_fx(monster_won)
-	var text := "Die Stadt liegt in Trümmern" if destroyed >= Rules.DESTROY_GOAL else "Die Zeit ist um: Das Monster war näher am Ziel"
+	var text := Loc.msg("Die Stadt liegt in Trümmern") if destroyed >= Rules.DESTROY_GOAL \
+			else Loc.msg("Die Zeit ist um: Das Monster war näher am Ziel")
 	if not monster_won:
-		text = "Das Monster ist besiegt" if _monster_hp <= 0.0 else "Die Stadt ist gerettet"
+		text = Loc.msg("Das Monster ist besiegt") if _monster_hp <= 0.0 else Loc.msg("Die Stadt ist gerettet")
 		if by_damage and best >= 0:
-			text += " · meister Schaden: %d" % roundi(float(_damage.get(best, 0.0)))
+			text = Loc.msg("%s · meister Schaden: %d", [text, roundi(float(_damage.get(best, 0.0)))])
 	elif _army.is_empty():
-		text = "Niemand ist mehr da, der es aufhält"
+		text = Loc.msg("Niemand ist mehr da, der es aufhält")
 	_finale.play(make_ranking(score), text, FINALE_TIME)
 
 

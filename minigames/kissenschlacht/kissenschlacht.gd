@@ -214,7 +214,7 @@ func start() -> void:
 
 func on_player_left(id: int) -> void:
 	if _alive.has(id) and _state == State.FIGHT:
-		_eliminate(id, "hat das Spiel verlassen")
+		_eliminate(id, Loc.msg("%s hat das Spiel verlassen", [get_player_name(id)]))
 	_alive.erase(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_on_player_left(id)
@@ -500,14 +500,14 @@ func _share_place(from: int) -> void:
 		_out_order.append(same)
 
 
-func _eliminate(victim: int, cause: String) -> void:
+func _eliminate(victim: int, cause: Variant) -> void:
 	var group := _group_of(victim)
 	_alive.erase(victim)
 	var pusher := -1
 	if _last_hit.has(victim) and Time.get_ticks_msec() - int(_last_hit[victim][1]) < CREDIT_TIME * 1000.0:
 		pusher = _last_hit[victim][0]
 	NetworkManager.log_info("Kissenschlacht: %s ist raus (%s)" % [get_player_name(victim),
-			cause if cause != "" else "geschubst von %s" % get_player_name(pusher) if pusher >= 0 else "gefallen"])
+			Loc.german(cause) if Loc.german(cause) != "" else "geschubst von %s" % get_player_name(pusher) if pusher >= 0 else "gefallen"])
 	if not _alive_groups().has(group):
 		_out_order.append([group])
 	_on_out(victim, pusher, cause)
@@ -551,12 +551,7 @@ func _finish_game() -> void:
 	else:
 		ranking = make_ranking(_points)
 	var best: Array = ranking[0] if not ranking.is_empty() else []
-	var names: Array = []
-	for id: int in best:
-		var n := _group_name(_group_of(id))
-		if not names.has(n):
-			names.append(n)
-	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
+	var text := winner_message(winner_labels(best))
 	_on_game_over(text, best)
 	rpc_clients(&"_rpc_game_over", text, best)
 	finish_after(ranking)
@@ -595,7 +590,7 @@ func _rpc_gust(angle: float, speed: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_out(victim: int, pusher: int, cause: String) -> void:
+func _rpc_out(victim: int, pusher: int, cause: Variant) -> void:
 	_alive.erase(victim)
 	_on_out(victim, pusher, cause)
 
@@ -612,7 +607,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array) -> void:
+func _rpc_game_over(text: Variant, winners: Array) -> void:
 	_on_game_over(text, winners)
 
 
@@ -720,7 +715,7 @@ func _on_gust(angle: float, speed: float) -> void:
 		Sfx.play("wind", -6.0, 0.05, self)
 
 
-func _on_out(victim: int, pusher: int, cause: String) -> void:
+func _on_out(victim: int, pusher: int, cause: Variant) -> void:
 	var avatar := _avatars.get_avatar(victim)
 	if avatar:
 		avatar.controls_enabled = false
@@ -731,8 +726,8 @@ func _on_out(victim: int, pusher: int, cause: String) -> void:
 		_fluff_tags[victim].visible = false
 	if _feed == null:
 		return
-	if cause != "":
-		_add_feed("%s %s" % [get_player_name(victim), cause])
+	if Loc.render(cause) != "":
+		_add_feed(Loc.render(cause))
 	elif pusher >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(pusher), get_player_name(victim)])
 	else:
@@ -779,7 +774,7 @@ func _on_player_left(id: int) -> void:
 	_fluff_tags.erase(id)
 
 
-func _on_game_over(text: String, winners: Array) -> void:
+func _on_game_over(text: Variant, winners: Array) -> void:
 	_state = State.DONE
 	_clear_pillows()
 	_gust_time = 99.0
@@ -789,7 +784,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 		if winners.has(avatar.player_id):
 			_fx.confetti(avatar.global_position + Vector3(0, 2.0, 0))
 	if _center_label:
-		_center_label.text = text
+		_center_label.text = Loc.render(text)
 
 
 func _clear_pillows() -> void:

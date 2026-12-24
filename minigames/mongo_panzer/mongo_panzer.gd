@@ -190,7 +190,7 @@ func start() -> void:
 
 func on_player_left(id: int) -> void:
 	if _alive.has(id) and _state == State.FIGHT:
-		_eliminate(id, -1, "hat das Spiel verlassen")
+		_eliminate(id, -1, Loc.msg("%s hat das Spiel verlassen", [get_player_name(id)]))
 	_alive.erase(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_on_player_left(id)
@@ -449,7 +449,7 @@ func _explode_mine(mine_id: int) -> void:
 			_eliminate(id, owner, "")
 
 
-func _eliminate(victim: int, killer: int, cause: String) -> void:
+func _eliminate(victim: int, killer: int, cause: Variant) -> void:
 	if not _alive.has(victim):
 		return
 	var group := _group_of(victim)
@@ -459,7 +459,7 @@ func _eliminate(victim: int, killer: int, cause: String) -> void:
 		var killer_group := _group_of(killer)
 		_round_kills[killer_group] = int(_round_kills.get(killer_group, 0)) + 1
 	NetworkManager.log_info("Mongo-Panzer: %s ist raus (%s)" % [get_player_name(victim),
-			cause if cause != "" else "eigener Schuss" if killer == victim else "von %s" % get_player_name(killer)])
+			Loc.german(cause) if Loc.german(cause) != "" else "eigener Schuss" if killer == victim else "von %s" % get_player_name(killer)])
 	if not _alive_groups().has(group):
 		_out_order.append([group])
 	_on_out(victim, killer, cause)
@@ -514,12 +514,7 @@ func _finish_game() -> void:
 	if best_id >= 0 and _kills.values().count(best_kills) == 1:
 		report_record([best_id], best_kills)
 	var best: Array = ranking[0] if not ranking.is_empty() else []
-	var names: Array = []
-	for id: int in best:
-		var n := _group_name(_group_of(id))
-		if not names.has(n):
-			names.append(n)
-	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
+	var text := winner_message(winner_labels(best))
 	_on_game_over(text, best)
 	rpc_clients(&"_rpc_game_over", text, best)
 	finish_after(ranking)
@@ -630,7 +625,7 @@ func _rpc_aims(aims: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_out(victim: int, killer: int, cause: String) -> void:
+func _rpc_out(victim: int, killer: int, cause: Variant) -> void:
 	_alive.erase(victim)
 	_on_out(victim, killer, cause)
 
@@ -647,7 +642,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array) -> void:
+func _rpc_game_over(text: Variant, winners: Array) -> void:
 	_on_game_over(text, winners)
 
 
@@ -810,7 +805,7 @@ func _on_mine_boom(mine_id: int, crates: Array) -> void:
 				body.queue_free()
 
 
-func _on_out(victim: int, killer: int, cause: String) -> void:
+func _on_out(victim: int, killer: int, cause: Variant) -> void:
 	var avatar := _avatars.get_avatar(victim)
 	if avatar:
 		avatar.controls_enabled = false
@@ -820,8 +815,8 @@ func _on_out(victim: int, killer: int, cause: String) -> void:
 			Explosion.spawn(_effects, avatar.global_position + Vector3(0, 0.6, 0), 0.6, 30.0)
 	if _feed == null:
 		return
-	if cause != "":
-		_add_feed("%s %s" % [get_player_name(victim), cause])
+	if Loc.render(cause) != "":
+		_add_feed(Loc.render(cause))
 	elif killer == victim:
 		_add_feed("%s hat sich selbst erwischt" % get_player_name(victim))
 	elif killer >= 0:
@@ -873,7 +868,7 @@ func _on_player_left(id: int) -> void:
 	_avatars.remove(id)
 
 
-func _on_game_over(text: String, winners: Array) -> void:
+func _on_game_over(text: Variant, winners: Array) -> void:
 	_state = State.DONE
 	_clear_projectiles()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
@@ -882,7 +877,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 			avatar.hide_model = false
 			avatar.forced_anim = "cheer"
 	if _center_label:
-		_center_label.text = text
+		_center_label.text = Loc.render(text)
 
 
 func _clear_projectiles() -> void:

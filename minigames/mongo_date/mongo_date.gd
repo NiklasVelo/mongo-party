@@ -197,11 +197,11 @@ func _farewell() -> void:
 		best = maxi(best, _hearts[id])
 	var winners: Array = _active.filter(func(id: int) -> bool: return _hearts[id] == best)
 	var names: Array = winners.map(get_player_name)
-	var text := ""
+	var text := {}
 	if names.size() == 1:
-		text = "%s hat das beste Date!" % names[0]
+		text = Loc.msg("%s hat das beste Date!", names)
 	elif names.size() > 1:
-		text = "%s hatten die besten Dates!" % " & ".join(names)
+		text = Loc.msg("%s hatten die besten Dates!", [Loc.list(names, " & ")])
 	_timer = FAREWELL_TIME
 	_on_farewell(text, winners, _hearts.duplicate())
 	rpc_clients(&"_rpc_farewell", text, winners, _hearts.duplicate())
@@ -225,7 +225,7 @@ func _rpc_reveal(result: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_farewell(text: String, winners: Array, hearts: Dictionary) -> void:
+func _rpc_farewell(text: Variant, winners: Array, hearts: Dictionary) -> void:
 	_on_farewell(text, winners, hearts)
 
 
@@ -299,7 +299,7 @@ func _on_reveal(result: Dictionary) -> void:
 	_show_view()
 
 
-func _on_farewell(text: String, winners: Array, hearts: Dictionary) -> void:
+func _on_farewell(text: Variant, winners: Array, hearts: Dictionary) -> void:
 	_state = State.FAREWELL
 	_bot_timer = -1.0
 	_time_left = FAREWELL_TIME
@@ -319,7 +319,7 @@ func _on_farewell(text: String, winners: Array, hearts: Dictionary) -> void:
 		_place_camera()
 	_update_scores()
 	_show_view()
-	_hud.show_big(text)
+	_hud.show_big(Loc.render(text))
 	Sfx.play("gong", -10.0, 0.0, self)
 
 

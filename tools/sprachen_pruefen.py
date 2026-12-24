@@ -5,7 +5,7 @@
   tools/sprachen_pruefen.py --fehlend    zusätzlich jeden fehlenden Text nennen
 
 Fehler (Ergebnis 1): kaputtes JSON, falsches Format, Platzhalter anders als im Deutschen, falsche Anzahl
-Mehrzahlformen, zwei verschiedene Übersetzungen für denselben Text, locale/ fehlt im Export.
+Mehrzahlformen, fertige Sätze in Servernachrichten (Loc.msg fehlt), zwei verschiedene Übersetzungen für denselben Text, locale/ fehlt im Export.
 Nur gemeldet: fehlende Texte und verwaiste Einträge (den deutschen Text gibt es im Spiel nicht mehr).
 """
 import argparse, collections, re, sys
@@ -100,6 +100,8 @@ def main():
     project = lib.Project(root)
     minigames = {p.parent.name for p in (root / "minigames").glob("*/info.tres")}
     errors = check_export(root)
+    errors += [f"{place}: „{text[:60]}“ geht fertig an die Clients. Als Loc.msg(…) schicken und mit Loc.render(…) zeigen"
+               for place, text in project.finished_sentences()]
     for folder in lib.language_folders(root):
         found, notes = check_language(folder, project, minigames, args.fehlend)
         errors += found

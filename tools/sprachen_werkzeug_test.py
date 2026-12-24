@@ -152,6 +152,30 @@ class Tools(unittest.TestCase):
         self.write("locale/en/y.json", {"Hut": "Cap"})
         self.assertIn("anders übersetzt", self.check({"Hut": "Hat"})[1])
 
+    def test_finished_sentences_from_the_server(self):
+        self.write("minigames/tor/tor.gd", '''extends Minigame
+func _end() -> void:
+	var text := "Alle sind raus!" if done else Loc.msg("Sauber gelöst!")
+	rpc_clients(&"_rpc_over", text)
+	rpc_clients(&"_rpc_note", "Direkt gesendet")
+	rpc_clients(&"_rpc_kind", "kopfschuss", { "key wort": 1 })
+	_finish(1, "Über einen Parameter")
+	_finish(2, Loc.msg("Auch sauber %s", [names]))
+	var data := { "title": "Im Wörterbuch" }
+	rpc_clients(&"_rpc_data", data)
+	rpc_clients(&"_rpc_word", "Geheimes Wort") # noloc
+	NetworkManager.log_info("Nur im Log")
+	var other := "Nie verschickt"
+func _finish(id: int, text: Variant) -> void:
+	rpc_clients(&"_rpc_result", id, text)
+''')
+        found = [t for _, t in lib.Project(self.root).finished_sentences()]
+        self.assertEqual(sorted(found), ["Alle sind raus!", "Direkt gesendet", "Im Wörterbuch", "Über einen Parameter"])
+        self.write("locale/en/x.json", {})
+        code, out = self.run_tool("sprachen_pruefen.py")
+        self.assertEqual(code, 1)
+        self.assertIn("tor.gd:5: „Direkt gesendet“ geht fertig an die Clients", out)
+
     def test_head_and_export(self):
         self.check({})
         for change, message in (({"id": "fr"}, "Ordner"), ({"name": ""}, "name"), ({"finished": "ja"}, "finished"),

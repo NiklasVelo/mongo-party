@@ -341,7 +341,7 @@ func _make_card(place: int, entry: Dictionary, compact: bool) -> Control:
 			15 if compact else 18, Color.WHITE))
 	for award: Dictionary in GameManager.awards:
 		if award["name"] == entry["name"]:
-			box.add_child(_label(award["title"], 12 if compact else 14, Color(1.0, 0.82, 0.3)))
+			box.add_child(_label(Loc.render(award["title"]), 12 if compact else 14, Color(1.0, 0.82, 0.3)))
 	return panel
 
 

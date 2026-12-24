@@ -28,7 +28,7 @@ const SYNC_TELEPORT := 40.0
 const Flak := preload("res://minigames/flieger/flak.gd")
 ## Mutation: Flakgeschütze am Boden schießen auf alle (siehe flak.gd)
 const FLAK := "flak"
-const FLAK_CAUSE := "Von der Flak abgeschossen"
+const FLAK_CAUSE := "Von der Flak abgeschossen" # loc
 
 ## Durchgänge: 2, ab 5 Spielern 1 (siehe setup)
 var _durchgaenge := 2
@@ -215,7 +215,7 @@ func start() -> void:
 
 func on_player_left(id: int) -> void:
 	if _alive.has(id) and _state == State.FIGHT:
-		_eliminate(id, -1, "hat das Spiel verlassen")
+		_eliminate(id, -1, Loc.msg("hat das Spiel verlassen"))
 	_alive.erase(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_on_player_left(id)
@@ -381,7 +381,7 @@ func _server_tick(delta: float) -> void:
 	var out_before := _out_order.size()
 	for id in crashed:
 		if _alive.has(id):
-			_eliminate(id, _credited_killer(id), "Zusammenstoß")
+			_eliminate(id, _credited_killer(id), Loc.msg("Zusammenstoß"))
 	if not crashed.is_empty():
 		_share_place(out_before)
 		_check_round_over()
@@ -417,7 +417,7 @@ func _flak_burst(pos: Vector3, round_number: int) -> void:
 		_on_damage(id, _hp[id], -1, "flak")
 		rpc_clients(&"_rpc_damage", id, _hp[id], -1, "flak")
 		if _hp[id] <= 0:
-			_eliminate(id, -1, FLAK_CAUSE)
+			_eliminate(id, -1, Loc.msg(FLAK_CAUSE))
 			hit = true
 	if hit:
 		_share_place(out_before)
@@ -525,7 +525,7 @@ func _rpc_crash() -> void:
 	var killer := _credited_killer(id)
 	var flak_hit: int = _flak_hits.get(id, -100000)
 	var by_flak := killer < 0 and Time.get_ticks_msec() - flak_hit < KILL_CREDIT_TIME * 1000.0
-	_eliminate(id, killer, FLAK_CAUSE if by_flak else "Absturz")
+	_eliminate(id, killer, Loc.msg(FLAK_CAUSE) if by_flak else Loc.msg("Absturz"))
 	_check_round_over()
 
 
@@ -548,13 +548,13 @@ func _share_place(from: int) -> void:
 		_out_order.append(same)
 
 
-func _eliminate(victim: int, killer: int, cause: String) -> void:
+func _eliminate(victim: int, killer: int, cause: Variant) -> void:
 	var group := _group_of(victim)
 	_alive.erase(victim)
 	if killer >= 0 and _is_enemy(killer, victim):
 		_kills_round[killer] = int(_kills_round.get(killer, 0)) + 1
 	NetworkManager.log_info("Flieger: %s abgeschossen von %s %s" % [get_player_name(victim),
-			get_player_name(killer) if killer >= 0 else "-", cause])
+			get_player_name(killer) if killer >= 0 else "-", Loc.german(cause)])
 	if not _alive_groups().has(group):
 		_out_order.append([group])
 	_on_killed(victim, killer, cause)
@@ -609,12 +609,7 @@ func _finish_game() -> void:
 	else:
 		ranking = make_ranking(_points)
 	var best: Array = ranking[0] if not ranking.is_empty() else []
-	var names: Array = []
-	for id: int in best:
-		var n := _group_name(_group_of(id))
-		if not names.has(n):
-			names.append(n)
-	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
+	var text := winner_message(winner_labels(best))
 	_on_game_over(text)
 	rpc_clients(&"_rpc_game_over", text)
 	finish(ranking)
@@ -638,7 +633,7 @@ func _rpc_damage(victim: int, hp: int, shooter: int, part: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_killed(victim: int, killer: int, cause: String) -> void:
+func _rpc_killed(victim: int, killer: int, cause: Variant) -> void:
 	_alive.erase(victim)
 	_on_killed(victim, killer, cause)
 
@@ -655,7 +650,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String) -> void:
+func _rpc_game_over(text: Variant) -> void:
 	_on_game_over(text)
 
 
@@ -723,7 +718,7 @@ func _on_damage(victim: int, hp: int, shooter: int, _part: String) -> void:
 		_show_message("Flak-Treffer!", 1.0)
 
 
-func _on_killed(victim: int, killer: int, cause: String) -> void:
+func _on_killed(victim: int, killer: int, cause: Variant) -> void:
 	var plane: Biplane = _planes.get(victim)
 	if plane:
 		plane.set_hitboxes(false)
@@ -741,9 +736,9 @@ func _on_killed(victim: int, killer: int, cause: String) -> void:
 	if killer >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(killer), get_player_name(victim)])
 	else:
-		_add_feed("%s: %s" % [get_player_name(victim), cause if cause != "" else "raus"])
+		_add_feed("%s: %s" % [get_player_name(victim), Loc.render(cause) if Loc.render(cause) != "" else "raus"])
 	if victim == local_id():
-		var text := "Abgeschossen von %s!" % get_player_name(killer) if killer >= 0 else "%s!" % cause
+		var text := "Abgeschossen von %s!" % get_player_name(killer) if killer >= 0 else "%s!" % Loc.render(cause)
 		_show_message(text, 2.5)
 	elif killer == local_id():
 		_show_message("Abschuss! %s ist raus." % get_player_name(victim), 2.0)
@@ -774,11 +769,11 @@ func _on_player_left(id: int) -> void:
 		_sync_debug.untrack(id)
 
 
-func _on_game_over(text: String) -> void:
+func _on_game_over(text: Variant) -> void:
 	_state = State.DONE
 	_firing = false
 	if _center_label:
-		_show_message(text, 30.0)
+		_show_message(Loc.render(text), 30.0)
 
 
 # --- Eigenes Flugzeug ----------------------------------------------------------------------

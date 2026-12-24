@@ -7,6 +7,7 @@ import sqlite3
 from . import db, progress, rotation
 from .rules import stats
 from .errors import ApiError
+from .messages import text
 
 
 def shop_ids(rules: progress.Rules) -> list[str]:
@@ -40,17 +41,17 @@ def buy(conn: sqlite3.Connection, account_id: int, item: str, price: int, rules:
     """price: der Preis, den der Spieler gesehen hat. Weicht er ab, wird nicht gekauft (veraltete Anzeige)."""
     c = rules.catalog.get(item)
     if c is None or c.source != "shop" or c.price <= 0:
-        raise ApiError(404, "not_in_shop", "Dieses Stück gibt es nicht im Shop.")
+        raise ApiError(404, "not_in_shop", text("not_in_shop"))
     if not rotation.buyable(item, shop_ids(rules)):
-        raise ApiError(409, "not_today", "Das gibt es heute nicht im Shop. Schau morgen wieder rein!")
+        raise ApiError(409, "not_today", text("not_today"))
     if price != c.price:
-        raise ApiError(409, "price_changed", f"Der Preis hat sich geändert: jetzt {c.price} Münzen.")
+        raise ApiError(409, "price_changed", text("price_changed", c.price))
     data = progress.load(conn, account_id, rules)
     if item in data["unlocked"]:
-        raise ApiError(409, "already_owned", "Das hast du schon.")
+        raise ApiError(409, "already_owned", text("already_owned"))
     coins = data["pass"]["coins"]
     if coins < c.price:
-        raise ApiError(402, "not_enough_coins", f"Dafür fehlen dir noch {c.price - coins} Münzen.")
+        raise ApiError(402, "not_enough_coins", text("not_enough_coins", c.price - coins))
     data["pass"]["coins"] = coins - c.price
     data["unlocked"].append(item)
     stats.place_new_emotes(data, [item], rules.catalog)  # gekauftes Emote gleich aufs Rad, wenn Platz ist

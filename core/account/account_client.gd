@@ -332,7 +332,7 @@ func is_official_server() -> bool:
 ## ("/v1/server/events") melden. r.data.players: { Spieler-ID: { fresh, progress } }
 func report(path: String, body: Dictionary) -> Dictionary:
 	if _server_key == "":
-		return _fail(0, "not_official", "Kein offizieller Server.")
+		return _fail(0, "not_official", Loc.msg("Kein offizieller Server."))
 	return await _request(HTTPClient.METHOD_POST, path, body, false, PackedStringArray(["X-Server-Key: " + _server_key]))
 
 
@@ -365,7 +365,7 @@ func _allowed_url(url: String) -> bool:
 func _request(method: int, path: String, body: Variant = null, with_auth := true,
 		extra_headers := PackedStringArray(), in_thread := false) -> Dictionary:
 	if not enabled():
-		return _fail(0, "disabled", "Konten sind nicht eingeschaltet.")
+		return _fail(0, "disabled", Loc.msg("Konten sind nicht eingeschaltet."))
 	var http := HTTPRequest.new()
 	http.timeout = TIMEOUT
 	http.use_threads = in_thread # Herzschlag läuft mitten im Spiel: Verbindungsaufbau nicht im Hauptthread
@@ -382,13 +382,13 @@ func _request(method: int, path: String, body: Variant = null, with_auth := true
 	var err := http.request(base_url + path, headers, method, payload)
 	if err != OK:
 		http.queue_free()
-		return _fail(0, "offline", "Anmeldedienst nicht erreichbar.")
+		return _fail(0, "offline", Loc.msg("Anmeldedienst nicht erreichbar."))
 	var res: Array = await http.request_completed
 	http.queue_free()
 	var result: int = res[0]
 	var status: int = res[1]
 	if result != HTTPRequest.RESULT_SUCCESS:
-		return _fail(0, "offline", "Anmeldedienst nicht erreichbar. Internet da?")
+		return _fail(0, "offline", Loc.msg("Anmeldedienst nicht erreichbar. Internet da?"))
 	var parsed: Variant = JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
 	var data: Dictionary = parsed if parsed is Dictionary else {}
 	if status >= 200 and status < 300:
@@ -396,12 +396,12 @@ func _request(method: int, path: String, body: Variant = null, with_auth := true
 	if status == 401 and with_auth and token != "":
 		_forget() # Sitzung abgelaufen oder beendet (z. B. Passwort woanders geändert)
 	var code := String(data.get("error", "http_%d" % status))
-	var message := String(data.get("message", "Fehler beim Anmeldedienst (%d)." % status))
-	return _fail(status, code, message)
+	return _fail(status, code, AccountMessages.read(data, status))
 
 
-func _fail(status: int, code: String, message: String) -> Dictionary:
-	return {"ok": false, "status": status, "data": {}, "error": code, "message": message}
+## message: fertiger Satz in der eigenen Sprache, reason: derselbe als Servernachricht zum Weiterschicken
+func _fail(status: int, code: String, reason: Dictionary) -> Dictionary:
+	return {"ok": false, "status": status, "data": {}, "error": code, "message": Loc.render(reason), "reason": reason}
 
 
 func _take_session(data: Dictionary) -> void:

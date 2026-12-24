@@ -36,11 +36,12 @@ const STOCK_NAME := "Mongo AG"
 ## Farbe je Stimmung: grün gut, rot schlecht, gelb unklar
 const MOOD_COLORS: Array[Color] = [Color(0.35, 1.0, 0.45), Color(1.0, 0.38, 0.32), Color(1.0, 0.85, 0.25)]
 
-const SOURCES: Array[String] = ["Dein Friseur", "Ein Typ im Bus", "Oma Gertrud", "Ein anonymer Zettel",
+const SOURCES: Array[String] = [ # loc
+	"Dein Friseur", "Ein Typ im Bus", "Oma Gertrud", "Ein anonymer Zettel",
 	"Die Taube am Fenster", "Dein Horoskop", "Ein Praktikant", "Ein Mann im Trenchcoat", "Dein Zahnarzt",
 	"Ein Glückskeks"]
 ## Gerüchte je Stimmung (Reihenfolge wie Mood)
-const TEXTS: Array = [
+const TEXTS: Array = [ # loc
 	[
 		"Die Mongo AG hat eine Goldader im Keller gefunden",
 		"Alle Promis kaufen gerade Mongo-Aktien",
@@ -131,7 +132,8 @@ func make_rumor() -> Dictionary:
 		total *= -0.3 # Falsches Gerücht: es passiert wenig, eher das Gegenteil
 	_effects.append({ "start": start, "end": start + duration, "rate": total / duration, "shake": shake })
 	var texts: Array = TEXTS[mood]
-	var text := "%s: „%s“" % [SOURCES[rng.randi() % SOURCES.size()], texts[rng.randi() % texts.size()]]
+	var source := SOURCES[rng.randi() % SOURCES.size()]
+	var text := Loc.msg("%s: „%s“", [Loc.msg(source), Loc.msg(texts[rng.randi() % texts.size()])])
 	return { "mood": mood, "text": text, "true": truth, "move": total }
 
 

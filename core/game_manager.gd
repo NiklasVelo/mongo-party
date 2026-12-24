@@ -109,16 +109,17 @@ var round_results: Array = []
 var standings: Array = []
 ## Ewiger Rekord des laufenden Minispiels: { "variant", "value", "name", "date" }, nach einem
 ## neuen Rekord zusätzlich "broken": true und "old" (vorheriger Eintrag oder {}). Ohne "name"
-## gibt es noch keinen; {} = dieses Minispiel hat keine Rekorde.
+## gibt es noch keinen; "variant" ist eine Servernachricht (Loc.msg); {} = dieses Minispiel hat keine Rekorde.
 var record: Dictionary = {}
-## Bestenliste des laufenden Minispiels: { "title", "entries": [{ "value", "name", "date" }] }, nach
+## Bestenliste des laufenden Minispiels: { "title" (Servernachricht), "entries": [{ "value", "name", "date" }] }, nach
 ## der Runde neue Einträge mit "new": true. {} = dieses Minispiel hat keine.
 var board: Dictionary = {}
 ## Laufende Abstimmung: { "options": [Kennungen], "votes": { Spieler-ID: Index }, "winner": -1 oder Index,
 ## "first": Platz der Karte, bei der das Licht losläuft (VoteDraw.path) }. {} = keine. Steht der Gewinner fest,
 ## ändern sich die Stimmen nicht mehr. Der Bildschirm zeigt ihn erst nach der Auslosung.
 var vote: Dictionary = {}
-## Spezialpreise der Partie: [{ "id", "title", "text", "name", "color", "cosmetics" }], erst nach der letzten Runde.
+## Spezialpreise der Partie: [{ "id", "title", "text", "name", "color", "cosmetics" }] (title und text als
+## Servernachricht), erst nach der letzten Runde.
 var awards: Array = []
 
 # --- Lokal --------------------------------------------------------------------
@@ -807,7 +808,7 @@ func _finish_match() -> void:
 				"color": entry["color"], "cosmetics": entry.get("cosmetics", {}) })
 	if not awards.is_empty():
 		NetworkManager.log_info("Spezialpreise: " + ", ".join(awards.map(func(a: Dictionary) -> String:
-			return "%s: %s" % [a["title"], a["name"]])))
+			return "%s: %s" % [Loc.german(a["title"]), a["name"]])))
 	_set_phase(Phase.FINAL_RESULTS if awards.is_empty() else Phase.AWARDS)
 
 
@@ -1170,6 +1171,15 @@ func _record_variant() -> String:
 	return variant
 
 
+## Derselbe Text zum Anzeigen, als Servernachricht ({} = keiner).
+func _record_label() -> Dictionary:
+	var parts: Array = [minigame.record_label()] if minigame.record_variant() != "" else []
+	var mutation := get_current_mutation()
+	if mutation:
+		parts.append(Loc.msg("Mutation %s", [Loc.msg(mutation.title)]))
+	return Loc.list(parts) if not parts.is_empty() else {}
+
+
 ## Schickt allen den bisherigen Rekord des gerade geladenen Minispiels.
 func _show_record() -> void:
 	if minigame == null:
@@ -1183,10 +1193,10 @@ func _show_record() -> void:
 		if minigame == null or minigame != shown:
 			return
 	if minigame.info.board != MinigameInfo.Record.NONE:
-		board = { "title": minigame.info.board_title, "entries": _get_highscores().get_board(_record_key()) }
+		board = { "title": Loc.msg(minigame.info.board_title), "entries": _get_highscores().get_board(_record_key()) }
 	if minigame.info.record != MinigameInfo.Record.NONE:
 		record = _get_highscores().get_record(_record_key())
-		record["variant"] = _record_variant()
+		record["variant"] = _record_label()
 	if not record.is_empty() or not board.is_empty():
 		_broadcast_state()
 
@@ -1206,7 +1216,7 @@ func _update_record() -> void:
 		return
 	record = result
 	record["broken"] = true
-	record["variant"] = _record_variant()
+	record["variant"] = _record_label()
 	for holder in String(best["name"]).split(" & "):
 		_count_extra_name(holder, "records")
 	NetworkManager.log_info("Neuer Rekord: %s von %s" % [
@@ -1223,10 +1233,10 @@ func _update_board() -> void:
 			Time.get_date_string_from_system())
 	if entries.is_empty():
 		return
-	board = { "title": minigame.info.board_title, "entries": entries }
+	board = { "title": Loc.msg(minigame.info.board_title), "entries": entries }
 	for entry: Dictionary in entries:
 		if entry.has("new"):
-			NetworkManager.log_info("Bestenliste „%s“: %s von %s" % [board["title"],
+			NetworkManager.log_info("Bestenliste „%s“: %s von %s" % [Loc.german(board["title"]),
 					Highscores.format_value(entry["value"], fastest, minigame.info.record_unit), entry["name"]])
 
 

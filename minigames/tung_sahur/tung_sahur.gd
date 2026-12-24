@@ -520,7 +520,7 @@ func _end(hunter_won: bool) -> void:
 	rpc_clients(&"_rpc_game_over", hunter_won)
 	# finish_after hält die Wertung fest (Weggang, Zeitlimit), finale.gd zeigt so lange den Sieger
 	var ranking := make_ranking(score)
-	var text := "hat alle erwischt" if hunter_won else ("hat überlebt" if _alive.size() == 1 else "haben überlebt")
+	var text := Loc.msg("hat alle erwischt") if hunter_won else Loc.msg_n("hat überlebt", "haben überlebt", _alive.size(), [])
 	finish_after(ranking, FINALE_TIME)
 	_finale.play(ranking, text, FINALE_TIME)
 

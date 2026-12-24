@@ -42,7 +42,7 @@ var server_port := DEFAULT_PORT
 
 var _local_name := ""
 var _joined := false
-var _kick_reason := ""
+var _kick_reason: Variant = "" # Servernachricht
 var _next_order := 0
 var _join_attempt := 0
 ## Nur Server: abgewiesene Peers, die gleich getrennt werden (id -> true).
@@ -125,7 +125,7 @@ func join_game(player_name: String, address: String, port: int, ticket := "") ->
 	var attempt := _join_attempt
 	get_tree().create_timer(JOIN_TIMEOUT_SEC).timeout.connect(func() -> void:
 		if attempt == _join_attempt and mode == Mode.CLIENT and not _joined:
-			_end("Zeitüberschreitung: Der Server antwortet nicht.")
+			_end(Loc.msg("Zeitüberschreitung: Der Server antwortet nicht."))
 	)
 	return OK
 
@@ -153,11 +153,13 @@ func _create_server(port: int) -> Error:
 	return OK
 
 
-func _end(reason: String) -> void:
+## reason: Servernachricht (Loc.msg) oder "" = selbst verlassen
+func _end(reason: Variant) -> void:
 	if mode == Mode.OFFLINE:
 		return
-	if reason != "":
-		log_info("Verbindung beendet: " + reason)
+	var shown := Loc.render(reason)
+	if shown != "":
+		log_info("Verbindung beendet: " + Loc.german(reason))
 	mode = Mode.OFFLINE
 	_join_attempt += 1
 	var peer := multiplayer.multiplayer_peer
@@ -173,7 +175,7 @@ func _end(reason: String) -> void:
 	_joined = false
 	_kick_reason = ""
 	players_changed.emit()
-	disconnected.emit(reason)
+	disconnected.emit(shown)
 
 
 # --- Abfragen -----------------------------------------------------------------
@@ -277,7 +279,7 @@ func _server_register(id: int, player_name: String, account: String) -> void:
 	if players.has(id) or _kicked.has(id):
 		return
 	if players.size() >= MAX_PLAYERS:
-		_kick(id, "Der Server ist voll (max. %d Spieler)." % MAX_PLAYERS)
+		_kick(id, Loc.msg_n("Der Server ist voll (max. %d Spieler).", "Der Server ist voll (max. %d Spieler).", MAX_PLAYERS))
 		return
 	var own_name := _sanitize_name(player_name)
 	var final_name := _make_unique_name(own_name)
@@ -329,9 +331,9 @@ func server_reset_ready() -> void:
 	_broadcast_players()
 
 
-func _kick(id: int, reason: String) -> void:
+func _kick(id: int, reason: Dictionary) -> void:
 	_kicked[id] = true
-	log_info("Spieler %d abgewiesen: %s" % [id, reason])
+	log_info("Spieler %d abgewiesen: %s" % [id, Loc.german(reason)])
 	_rpc_kicked.rpc_id(id, reason)
 	# Kurz warten, damit die Nachricht vor dem Trennen ankommt.
 	get_tree().create_timer(0.5).timeout.connect(func() -> void:
@@ -578,7 +580,7 @@ func _rpc_sync_players(new_players: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_kicked(reason: String) -> void:
+func _rpc_kicked(reason: Variant) -> void:
 	_kick_reason = reason
 
 
@@ -614,19 +616,19 @@ func _on_auth_received(id: int, data: PackedByteArray) -> void:
 		# trennt ihn die Zeitüberschreitung der Anmeldung (auth_timeout).
 		log_info("Spieler %d abgewiesen: Version %s statt %s" % [id, other.c_escape(), GameVersion.current()])
 	else:
-		_end_attempt.call_deferred("Andere Spielversion: Server %s, du %s. Beide brauchen dieselbe Version."
-				% [other, GameVersion.current()], _join_attempt)
+		_end_attempt.call_deferred(Loc.msg("Andere Spielversion: Server %s, du %s. Beide brauchen dieselbe Version.",
+				[other, GameVersion.current()]), _join_attempt)
 
 
 func _on_peer_authentication_failed(id: int) -> void:
 	_last_requests.erase(id)
 	if mode == Mode.CLIENT:
-		_end_attempt.call_deferred("Anmeldung fehlgeschlagen. Haben du und der Server dieselbe Spielversion?",
+		_end_attempt.call_deferred(Loc.msg("Anmeldung fehlgeschlagen. Haben du und der Server dieselbe Spielversion?"),
 				_join_attempt)
 
 
 ## Beendet nur diesen Verbindungsversuch (nicht einen inzwischen neu gestarteten).
-func _end_attempt(reason: String, attempt: int) -> void:
+func _end_attempt(reason: Variant, attempt: int) -> void:
 	if attempt == _join_attempt:
 		_end(reason)
 
@@ -660,7 +662,7 @@ func _server_guest_login(id: int, player_name: String) -> void:
 		return # schon angemeldet (oder nie aufgefordert)
 	_pending_logins.erase(id)
 	if Account.is_official_server() and not CmdLine.has_flag("allow-bots"):
-		_kick(id, "Dieser Server verlangt ein Konto. Bitte melde dich im Hauptmenü an (aktuelle Spielversion nötig).")
+		_kick(id, Loc.msg("Dieser Server verlangt ein Konto. Bitte melde dich im Hauptmenü an (aktuelle Spielversion nötig)."))
 		return
 	_server_register(id, player_name, "")
 
@@ -679,13 +681,13 @@ func _server_account_login(id: int, ticket: String) -> void:
 	if not multiplayer.get_peers().has(id) or players.has(id):
 		return # inzwischen getrennt
 	if not r.ok:
-		_kick(id, "Anmeldung abgelehnt: " + String(r.message))
+		_kick(id, Loc.msg("Anmeldung abgelehnt: %s", [r.reason]))
 		return
 	# Spieler-ID (neuer Dienst); ältere Dienste liefern nur account_number (dort die Kontonummer).
 	var number := String(r.data.get("player_id", r.data.get("account_number", "")))
 	var old: Variant = _accounts.find_key(number)
 	if number == "" or old == 1: # 1 = der Host selbst
-		_kick(id, "Dieses Konto spielt schon auf diesem Server.")
+		_kick(id, Loc.msg("Dieses Konto spielt schon auf diesem Server."))
 		return
 	if old != null:
 		_replace_connection(old)
@@ -699,7 +701,7 @@ func _server_account_login(id: int, ticket: String) -> void:
 func _replace_connection(old: int) -> void:
 	log_info("Spieler %d ersetzt: Konto hat sich neu verbunden" % old)
 	if is_peer_connected(old):
-		_rpc_kicked.rpc_id(old, "Dein Konto hat sich in einem anderen Fenster angemeldet.")
+		_rpc_kicked.rpc_id(old, Loc.msg("Dein Konto hat sich in einem anderen Fenster angemeldet."))
 	(multiplayer as SceneMultiplayer).disconnect_peer(old)
 	_on_peer_disconnected(old) # disconnect_peer löst das Signal nicht aus
 
@@ -718,11 +720,11 @@ func _on_connected_to_server() -> void:
 
 
 func _on_connection_failed() -> void:
-	_end("Verbindung fehlgeschlagen. Läuft der Server? IP und Port prüfen.")
+	_end(Loc.msg("Verbindung fehlgeschlagen. Läuft der Server? IP und Port prüfen."))
 
 
 func _on_server_disconnected() -> void:
-	_end(_kick_reason if _kick_reason != "" else "Die Verbindung zum Server wurde getrennt.")
+	_end(_kick_reason if Loc.render(_kick_reason) != "" else Loc.msg("Die Verbindung zum Server wurde getrennt."))
 
 
 func _on_peer_connected(id: int) -> void:

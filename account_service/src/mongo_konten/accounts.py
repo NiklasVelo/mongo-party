@@ -6,6 +6,7 @@ import sqlite3
 
 from . import db, security
 from .errors import ApiError
+from .messages import text
 
 SESSION_DAYS = 90
 SESSION_SECONDS = SESSION_DAYS * 86400
@@ -84,9 +85,9 @@ def create(conn: sqlite3.Connection, display_name: str, password: str, username:
         user, ukey = _username_or_raise(username)
     _password_or_raise(password)
     if ukey is not None and username_taken(conn, ukey, reservations=reservations):
-        raise ApiError(409, "username_taken", "Dieser Benutzername ist schon vergeben.")
+        raise ApiError(409, "username_taken", text("username_taken"))
     if _name_taken(conn, key):
-        raise ApiError(409, "name_taken", "Dieser Name ist schon vergeben.")
+        raise ApiError(409, "name_taken", text("name_taken"))
     pw_hash = security.hash_password(password)
     for _ in range(NUMBER_TRIES):
         number = security.new_account_number()
@@ -101,7 +102,7 @@ def create(conn: sqlite3.Connection, display_name: str, password: str, username:
         _store_recovery(conn, cur.lastrowid, code, user is not None, pepper)
         db.audit(conn, f"account:{cur.lastrowid}", "register")
         return by_id(conn, cur.lastrowid), code
-    raise ApiError(500, "no_number", "Konnte keine Kontonummer erzeugen. Bitte noch einmal versuchen.")
+    raise ApiError(500, "no_number", text("no_number"))
 
 
 def by_id(conn: sqlite3.Connection, account_id: int) -> sqlite3.Row | None:
@@ -188,7 +189,7 @@ def login(conn: sqlite3.Connection, account: sqlite3.Row | None, password: str) 
 
 def change_password(conn: sqlite3.Connection, account: sqlite3.Row, old: str, new: str, keep_session_id: int | None) -> None:
     if not security.verify_password(account["pw_hash"], old):
-        raise ApiError(403, "wrong_password", "Das bisherige Passwort stimmt nicht.")
+        raise ApiError(403, "wrong_password", text("wrong_old_password"))
     _password_or_raise(new)
     conn.execute("UPDATE accounts SET pw_hash = ?, must_change_pw = 0 WHERE id = ?", (security.hash_password(new), account["id"]))
     end_sessions(conn, account["id"], keep_session_id)
@@ -200,9 +201,9 @@ def rename(conn: sqlite3.Connection, account: sqlite3.Row, raw: str, by_admin: b
     t = db.now()
     if not by_admin and account["name_changed_at"] and t - account["name_changed_at"] < NAME_COOLDOWN:
         days = (account["name_changed_at"] + NAME_COOLDOWN - t + 86399) // 86400
-        raise ApiError(429, "name_cooldown", f"Den Namen kannst du in {days} Tag(en) wieder ändern.")
+        raise ApiError(429, "name_cooldown", text("name_cooldown", days))
     if _name_taken(conn, key, account["id"]):
-        raise ApiError(409, "name_taken", "Dieser Name ist schon vergeben.")
+        raise ApiError(409, "name_taken", text("name_taken"))
     conn.execute(
         "UPDATE accounts SET display_name = ?, name_key = ?, name_changed_at = ? WHERE id = ?",
         (name, key, account["name_changed_at"] if by_admin else t, account["id"]),
@@ -230,10 +231,10 @@ def set_username(conn: sqlite3.Connection, account: sqlite3.Row, raw: str, reser
                  by_admin: bool = False) -> str:
     """Spieler: genau einmal (Altkonten). Admin: jederzeit, auch reservierte Namen."""
     if account["username"] is not None and not by_admin:
-        raise ApiError(409, "username_set", "Du hast schon einen Benutzernamen. Ändern kann ihn nur der Admin.")
+        raise ApiError(409, "username_set", text("username_set"))
     name, key = _username_or_raise(raw, admin=by_admin)
     if username_taken(conn, key, account["id"], reservations=reservations and not by_admin):
-        raise ApiError(409, "username_taken", "Dieser Benutzername ist schon vergeben.")
+        raise ApiError(409, "username_taken", text("username_taken"))
     # Eigene Reservierung gibt es danach nicht mehr; die Suchspalte braucht es mit Benutzernamen nicht.
     conn.execute("UPDATE accounts SET username = ?, username_key = ?, username_reserved_key = NULL, "
                  "recovery_lookup = NULL WHERE id = ?", (name, key, account["id"]))

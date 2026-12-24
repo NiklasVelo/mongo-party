@@ -249,7 +249,7 @@ func _show_finale() -> void:
 	hud.add(HudKit.Board.new(), HudKit.TOP_RIGHT).show_scores(_game, { 1: 4, 2: 9, 3: 14, 4: 2 })
 	var finale := Finale.make(_game)
 	await _faces(0)
-	finale.play([[3], [2], [1], [4]], "mit 14 Punkten", 4.0)
+	finale.play([[3], [2], [1], [4]], Loc.msg_n("mit %d Punkt", "mit %d Punkten", 14), 4.0)
 	for i in 3:
 		await _wait([0.35, 0.65, 1.3][i])
 		await _save("finale_%d" % (i + 1))

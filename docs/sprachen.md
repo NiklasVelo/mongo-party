@@ -5,6 +5,7 @@ Mongo Party ist auf Deutsch geschrieben. Jede weitere Sprache ist ein Ordner mit
 
 - [Neue Sprache hinzufügen](#neue-sprache-hinzufügen)
 - [Neue Texte im Spiel](#neue-texte-im-spiel) (Regel für alle, die am Spiel arbeiten)
+- [Servernachrichten](#servernachrichten)
 - [Aufbau der Dateien](#aufbau-der-dateien)
 - [Eigene Sprache und Serversprache](#eigene-sprache-und-serversprache)
 - [Minispiele mit Sprachinhalt](#minispiele-mit-sprachinhalt)
@@ -44,7 +45,7 @@ Geschrieben wird weiter Deutsch, direkt im Code. Der deutsche Text ist der Schl�
 | gleiches Wort, andere Bedeutung | Kontext dazu: `Loc.t("Bank", "Möbel")`. Auch nötig, wenn es denselben Text einzeln und als Mehrzahl gibt |
 | Tabelle (`const NAMEN := […]`) | Kommentar `# loc` in die Anweisung, damit das Werkzeug sie findet; übersetzt wird beim Anzeigen |
 | **Spielernamen, Chat, alles Getippte** | **nie übersetzen: `Loc.raw(label)`** (in Szenen `auto_translate_mode = 2`), sonst wird aus dem Spieler „Fertig“ ein „Done“. Ein Name mitten in einem Satz ist ein Argument (`tr("%s ist raus") % name`) und bleibt von selbst, wie er ist |
-| Satz, den der Server verschickt | Der Server kennt die Sprachen der Spieler nicht: `Loc.msg("%s ist raus", [name])` schicken, der Client zeigt `Loc.render(nachricht)`. Ist ein Argument selbst Spieltext (Titel eines Minispiels), wieder `Loc.msg(titel)` |
+| Satz, den der Server verschickt | nie fertig: `Loc.msg("%s ist raus", [name])` schicken, `Loc.render(nachricht)` anzeigen, siehe [Servernachrichten](#servernachrichten) |
 
 - **Umschalten:** Anzeigen mit zusammengesetzten Texten, die lange stehen bleiben, bauen sie bei
   `NOTIFICATION_TRANSLATION_CHANGED` neu (in `_notification`). Was sich ohnehin laufend auffrischt, braucht nichts.
@@ -52,6 +53,60 @@ Geschrieben wird weiter Deutsch, direkt im Code. Der deutsche Text ist der Schl�
   nie das Ergebnis von `tr()`. Log-Ausgaben bleiben deutsch und werden nicht übersetzt.
 - `# noloc` nimmt eine Anweisung vom Sammeln aus (z. B. eine interne Kennung, die wie Text aussieht).
 - Übersetzungen muss man beim Einbauen neuer Texte **nicht** mitliefern: Fehlendes ist kein roter Test, nur eine Meldung.
+
+## Servernachrichten
+
+Der Server kennt die Sprachen der Spieler nicht. Er schickt deshalb Schlüssel und Argumente, und jeder Client macht daraus
+den Satz in seiner Sprache:
+
+```gdscript
+# Server (im Host-Modus auch die eigene Anzeige)
+var text := Loc.msg("%s stößt %s vom Pferd!", [get_player_name(a), get_player_name(b)])
+_on_result(text)
+rpc_clients(&"_rpc_result", text)
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_result(text: Variant) -> void:   # Variant, nicht String
+	_on_result(text)
+
+func _on_result(text: Variant) -> void:
+	_label.text = Loc.render(text)         # erst hier wird übersetzt
+```
+
+| Fall | So |
+|---|---|
+| Mehrzahl | `Loc.msg_n("%d Boot versenkt", "%d Boote versenkt", n)`; mit weiteren Werten die Liste dahinter: `…, n, [name, n])` |
+| Aufzählung | `Loc.list([name_a, name_b], " & ")` als ein Argument |
+| Spielername, Chat, Getipptes | einfach als Text ins Argument. Texte in Argumenten werden **nie** übersetzt, auch wenn einer wie ein Schlüssel heißt |
+| Teamname, Titel, Kartenname | wieder eine Nachricht: `Loc.msg(info.title)` |
+| Sieger eines Minispiels | `winner_message(winner_labels(ranking[0]))` → „Anna & Ben gewinnen!“; einzelne Gruppe: `group_label(gruppe)` (alles in `core/minigame.gd`) |
+| Zeile im Schlussbild | `_finale.play(ranking, Loc.msg_n("mit %d Punkt", "mit %d Punkten", n))` |
+| kein Text | `{}` (nicht mit `""` vergleichen, sondern `is_empty()` oder das Ergebnis von `Loc.render`) |
+| Log | `Loc.german(text)`: immer deutsch |
+| Rekord unter einem Namen | `record_variant()` bleibt deutsch, denn es ist der Schlüssel in der Datenbank; angezeigt wird `record_label()` |
+
+- **Nie nach dem Satz entscheiden.** Muss der Client wissen, was passiert ist, bekommt er eine Kennung oder ein Enum dazu
+  (`Verdict.KO` in Mongo Fighters), nicht `if text == "K.O.!"`.
+- `Loc.render` traut dem Netz nicht: Fehlt ein Argument oder passt seine Art nicht, steht „?“ da, zu Langes wird gekürzt
+  (`Loc.MAX_TEXT`), Unbekanntes bleibt deutsch.
+- `tools/sprachen_pruefen.py` meldet als Fehler, wenn ein RPC einen fertigen deutschen Satz verschickt, auch über Variablen und
+  Parameter derselben Datei. Ist es keiner (z. B. ein Lösungswort), `# noloc` in die Zeile. Nicht verfolgt werden Texte in
+  Eigenschaften (`_last_result`) und im Zustand des `GameManager`: dort selbst aufpassen.
+- **Netzformat:** Server und Client spielen nur mit genau derselben Spielversion zusammen (`GameVersion`, geprüft vor dem ersten
+  RPC). Nachrichten dürfen sich also von Version zu Version ändern. Nur zwei verschiedene Stände von `dev` mit derselben
+  `…-dev`-Nummer hält das nicht auseinander: beim Testen überall denselben Commit nehmen.
+
+### Meldungen des Konto-Dienstes
+
+Der Dienst läuft unabhängig von der Spielversion, deshalb schickt er weiter den fertigen deutschen Satz (`message`) und dazu einen
+festen Code mit Zahlen (`message_code`, `message_args`). Die Texte stehen auf beiden Seiten gleich, in
+`account_service/src/mongo_konten/messages.py` und `core/account/account_messages.gd`; `tools/konto_texte_test.py` vergleicht sie.
+Neue Meldung: in beide eintragen, im Dienst `raise ApiError(409, "art", text("code", zahl))`. Codes und Platzhalter nie ändern.
+
+| | alter Dienst | neuer Dienst |
+|---|---|---|
+| altes Spiel | wie bisher | liest nur `message`, wie bisher |
+| neues Spiel | Sätze ohne Zahl werden trotzdem übersetzt (der deutsche Satz ist der Schlüssel), die mit Zahl bleiben deutsch | alles in der eigenen Sprache |
 
 ## Aufbau der Dateien
 
@@ -144,4 +199,5 @@ Serversprache in der Lobby erscheint erst, wenn es mehr als eine fertige Sprache
 | `tools/ui_schau.tscn -- --bilder ORDNER --nur einstellungen --lang en` | Prüfbilder in einer Sprache |
 
 `tools/sprachen_werkzeug_test.py` prüft die Werkzeuge, `tools/sprachen_test.tscn` das Spiel: Es legt Test-Sprachen nur als
-Dateien unter `user://` an (auch kaputte) und wählt sie aus. Beides läuft im Standardlauf.
+Dateien unter `user://` an (auch kaputte) und wählt sie aus. `tools/sprachen_lauf.sh` schickt zwei Clients
+über das echte Netz dieselben Nachrichten, einer zeigt sie deutsch, einer englisch. Alles läuft im Standardlauf.

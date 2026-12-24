@@ -59,12 +59,12 @@ static func timeout_winner(a: Dictionary, b: Dictionary, last_hitter: int, coin:
 	var share_a := float(a["hp"]) / maxf(1.0, float(a["max_hp"]))
 	var share_b := float(b["hp"]) / maxf(1.0, float(b["max_hp"]))
 	if absf(share_a - share_b) > HP_EPSILON:
-		return [a["id"] if share_a > share_b else b["id"], "mehr Leben übrig"]
+		return [a["id"] if share_a > share_b else b["id"], Loc.msg("mehr Leben übrig")]
 	if absf(float(a["dealt"]) - float(b["dealt"])) > 0.01:
-		return [a["id"] if float(a["dealt"]) > float(b["dealt"]) else b["id"], "Gleichstand: mehr Schaden ausgeteilt"]
+		return [a["id"] if float(a["dealt"]) > float(b["dealt"]) else b["id"], Loc.msg("Gleichstand: mehr Schaden ausgeteilt")]
 	if last_hitter == a["id"] or last_hitter == b["id"]:
-		return [last_hitter, "Gleichstand: letzter Treffer"]
-	return [a["id"] if coin else b["id"], "Gleichstand: Münzwurf"]
+		return [last_hitter, Loc.msg("Gleichstand: letzter Treffer")]
+	return [a["id"] if coin else b["id"], Loc.msg("Gleichstand: Münzwurf")]
 
 
 ## Ein Treffer gegen einen Kämpfer mit dem Kombo-Zustand state ({} beim ersten Mal; wird
@@ -92,14 +92,14 @@ static func is_guarded(state: Dictionary, now: float) -> bool:
 
 
 ## Name einer Turnierrunde nach der Zahl der Kämpfer darin.
-static func round_name(fighters: int, round_number: int) -> String:
+static func round_name(fighters: int, round_number: int) -> Dictionary:
 	if fighters <= 2:
-		return "Finale"
+		return Loc.msg("Finale")
 	if fighters <= 4:
-		return "Halbfinale"
+		return Loc.msg("Halbfinale")
 	if fighters <= 8:
-		return "Viertelfinale"
-	return "Runde %d" % round_number
+		return Loc.msg("Viertelfinale")
+	return Loc.msg("Runde %d", [round_number])
 
 
 ## Wie viele Turnierrunden braucht es für so viele Spieler?

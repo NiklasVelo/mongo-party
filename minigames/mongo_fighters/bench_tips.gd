@@ -56,15 +56,15 @@ func best(ids: Array) -> Array:
 	return result
 
 
-## Zeile fürs Schlussbild, z. B. „Bester Riecher: Lena, 5 von 7“. Leer ohne richtigen Tipp.
-func best_line(ids: Array, name_of: Callable) -> String:
+## Zeile fürs Schlussbild, z. B. „Bester Riecher: Lena, 5 von 7“. Leer ohne richtigen Tipp. Als Servernachricht.
+func best_line(ids: Array, name_of: Callable) -> Dictionary:
 	var winners := best(ids)
 	if winners.is_empty():
-		return ""
-	var who: String = name_of.call(winners[0])
+		return {}
+	var who: Variant = name_of.call(winners[0])
 	if winners.size() == 2:
-		who += " und " + String(name_of.call(winners[1]))
+		who = Loc.msg("%s und %s", [who, name_of.call(winners[1])])
 	elif winners.size() > 2:
-		who += " und %d weitere" % (winners.size() - 1)
+		who = Loc.msg_n("%s und %d weitere", "%s und %d weitere", winners.size() - 1, [who, winners.size() - 1])
 	var score := score_of(winners[0])
-	return "Bester Riecher: %s, %d von %d" % [who, score[0], score[1]]
+	return Loc.msg("Bester Riecher: %s, %d von %d", [who, score[0], score[1]])

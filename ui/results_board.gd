@@ -277,8 +277,9 @@ func _build_side(info: MinigameInfo) -> Control:
 		var fastest := info.record == MinigameInfo.Record.FASTEST
 		var head := PartyTheme.title("NEUER REKORD!" if broken else "Rekord", 28 if broken else 22)
 		box.add_child(head)
-		if record["variant"] != "":
-			_line(box, record["variant"], 14, Color(0.75, 0.72, 0.86))
+		var variant := Loc.render(record["variant"])
+		if variant != "":
+			_line(box, variant, 14, Color(0.75, 0.72, 0.86))
 		if not record.has("name"):
 			_line(box, "Noch keiner, hol ihn dir!", 17, Color.WHITE)
 		else:
@@ -294,7 +295,7 @@ func _build_side(info: MinigameInfo) -> Control:
 			box.add_child(HSeparator.new())
 		if board_broken:
 			box.add_child(PartyTheme.title("NEUER REKORD!", 28))
-		box.add_child(PartyTheme.title(board["title"], 20))
+		box.add_child(PartyTheme.title(Loc.render(board["title"]), 20))
 		var entries: Array = board["entries"]
 		if entries.is_empty():
 			_line(box, "Noch kein Eintrag, hol dir Platz 1!", 16, Color.WHITE)

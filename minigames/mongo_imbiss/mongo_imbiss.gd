@@ -175,7 +175,7 @@ func _server_tick(dt: float) -> void:
 	var was_rush := Rules.is_rush(_elapsed - dt)
 	_rules.step(dt, _elapsed)
 	if Rules.is_rush(_elapsed) and not was_rush:
-		_broadcast_news("Ansturm! Jetzt kommen viele Kunden mit großen Bestellungen.", 1)
+		_broadcast_news(Loc.msg("Ansturm! Jetzt kommen viele Kunden mit großen Bestellungen."), 1)
 	var books := _rules.books()
 	_apply_state(_elapsed, books)
 	rpc_clients(&"_rpc_state", _elapsed, books)
@@ -235,7 +235,7 @@ func _rpc_action(kind: int, arg: int, cid: int) -> void:
 
 
 ## tone: 0 normal, 1 gut (gelb), 2 Ratten (rot)
-func _broadcast_news(text: String, tone: int) -> void:
+func _broadcast_news(text: Variant, tone: int) -> void:
 	_on_news(text, tone)
 	rpc_clients(&"_rpc_news", text, tone)
 
@@ -373,12 +373,12 @@ func _rpc_done(kind: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_news(text: String, tone: int) -> void:
+func _rpc_news(text: Variant, tone: int) -> void:
 	_on_news(text, tone)
 
 
-func _on_news(text: String, tone: int) -> void:
-	_hud.add_news(text, [Color.WHITE, Color(1, 0.9, 0.45), Color(1, 0.55, 0.45)][clampi(tone, 0, 2)])
+func _on_news(text: Variant, tone: int) -> void:
+	_hud.add_news(Loc.render(text), [Color.WHITE, Color(1, 0.9, 0.45), Color(1, 0.55, 0.45)][clampi(tone, 0, 2)])
 
 
 @rpc("authority", "call_remote", "reliable")

@@ -322,6 +322,69 @@ class Project:
             elif looks_like_text(t.value):
                 self.add(Text(t.value, "", None), area, place, False)
 
+    # --- Servernachrichten: fertige Sätze in RPCs -------------------------------------------------
+
+    def finished_sentences(self):
+        """[(Stelle, Text)]: deutsche Texte, die ein RPC verschickt, ohne dass sie in Loc.msg() stehen. Verfolgt
+        auch Variablen derselben Funktion und Parameter, die in einem RPC landen (_end_duel(…, text)), aber keine
+        Eigenschaften wie _last_result und nicht den Zustand des GameManager."""
+        self.sent_params, self.sent_by_name = {}, collections.defaultdict(set)
+        changed = True
+        while changed:
+            changed = False
+            for script in self.scripts.values():
+                for name, (params, a, b) in script.functions.items():
+                    known = self.sent_params.setdefault((script.path, name), set())
+                    for begin, end in self._sent_ranges(script, a, b):
+                        for k in range(begin, end):
+                            t = script.tokens[k]
+                            if t.kind == "name" and t.value in params and params.index(t.value) not in known \
+                                    and script.tokens[k + 1].value not in ("(", "[") and not self._inside_silent(script, begin, k):
+                                known.add(params.index(t.value))
+                                self.sent_by_name[name].add(params.index(t.value))
+                                changed = True
+        result = {}
+        for script in self.scripts.values():
+            if script.path in CONTENT:
+                continue
+            for name, (_, a, b) in script.functions.items():
+                for begin, end in self._sent_ranges(script, a, b):
+                    for k, t in script.strings(begin, end):
+                        if looks_like_text(t.value) and script.marks.get(k) != "noloc" and not self._inside_call(script, begin, k, "Loc."):
+                            result[f"{script.path}:{t.line}", t.value] = None
+        return list(result)
+
+    def _inside_call(self, script, begin, k, prefix):
+        depth = script.tokens[k].depth
+        for i in range(k - 1, begin - 1, -1):
+            t = script.tokens[i]
+            if t.kind == "open" and t.depth < depth:
+                if t.value == "(" and script.tokens[i - 1].kind == "name" and script.tokens[i - 1].value.startswith(prefix):
+                    return True
+                depth = t.depth
+        return False
+
+    def _sent_ranges(self, script, a, b):
+        tokens, variables = script.tokens, set()
+        for i in range(a, b - 1):
+            t = tokens[i]
+            if t.kind != "name" or tokens[i + 1].value != "(" or tokens[i - 1].value == "func":
+                continue
+            *owner, name = t.value.split(".")
+            args = script.arguments(i + 1)
+            if name not in ("rpc_clients", "rpc_all", "rpc_id", "rpc", "rpc_server"):
+                spots = self.sent_params.get((script.path, name), set()) if not owner else \
+                    self.sent_by_name.get(name, set()) if owner[-1].startswith("_") else set()
+                args = [args[s] for s in spots if s < len(args)]
+            for begin, end in args:
+                yield begin, end
+                if end - begin == 1 and tokens[begin].kind == "name":
+                    variables.add(tokens[begin].value)
+        for i in range(a, b - 1):
+            t = tokens[i]
+            if t.kind == "name" and t.value in variables and tokens[i + 1].value in ("=", ":=", "+="):
+                yield script.right_side(i + 1)
+
     def _scan_resources(self):
         value = re.compile(r'^(\w+) = (?:Packed\w+Array\()?((?:(?:, )?"(?:[^"\\]|\\.)*")+)', re.M)
         fields = {"title", "description", "controls", "record_unit", "board_title", "team_names"}

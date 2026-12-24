@@ -300,12 +300,12 @@ func _plot(elapsed: float, price: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_rumor(text: String, mood: int) -> void:
+func _rpc_rumor(text: Variant, mood: int) -> void:
 	_on_rumor(text, mood)
 
 
-func _on_rumor(text: String, mood: int) -> void:
-	_hud.add_rumor(text, mood)
+func _on_rumor(text: Variant, mood: int) -> void:
+	_hud.add_rumor(Loc.render(text), mood)
 	_hud.chart.marks.append([_history.size() - 1, mood])
 	_hud.chart.queue_redraw()
 	Sfx.play(["pieps", "faellt", "frage"][mood], -10.0, 0.0, self)

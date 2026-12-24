@@ -636,13 +636,12 @@ func _end_game() -> void:
 
 
 ## Zeile unter dem Namen im Schlussbild: Punkte der besten Küche, bei nur einer auch ihre Gerichte.
-func _final_note(fair: Array[int]) -> String:
+func _final_note(fair: Array[int]) -> Dictionary:
 	var best: int = fair.max()
-	var text := "Feierabend! %d Punkte" % best
 	if fair.count(best) == 1:
 		var dishes := served[fair.find(best)]
-		text += " mit %d %s" % [dishes, "Gericht" if dishes == 1 else "Gerichten"]
-	return text
+		return Loc.msg_n("Feierabend! %d Punkte mit %d Gericht", "Feierabend! %d Punkte mit %d Gerichten", dishes, [best, dishes])
+	return Loc.msg("Feierabend! %d Punkte", [best])
 
 
 # --- Ereignisse auf allen Rechnern ---------------------------------------------------------

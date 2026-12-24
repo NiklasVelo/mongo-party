@@ -50,10 +50,10 @@ const TOLERANCE := 0.12
 const JOY_DEADZONE := 0.35
 ## So lange bleibt die Kamera nach einem K.o. nah am Verlierer, bevor sie zum Sieger schwenkt
 const KO_LOOK := 1.3
-## Ende des Grunds, wenn ein Kampf nur durch einen Weggang endet: Tipps darauf verfallen
-const LEFT_REASON := " ist weg."
 const MOVE_KEYS: Array[String] = ["light", "heavy", "special"]
 
+## Wodurch ein Kampf endet. Ist nur jemand gegangen, verfallen die Tipps darauf.
+enum Verdict { KO, TIME, LEFT }
 enum Phase { WAIT, SELECT, INTRO, FIGHT, RESULT, DONE }
 
 var _phase := Phase.WAIT
@@ -216,7 +216,7 @@ func on_player_left(id: int) -> void:
 	if index >= 0 and not _fights[index]["over"] and _phase in [Phase.INTRO, Phase.FIGHT]:
 		var fight: Dictionary = _fights[index]
 		var other: int = fight["b"] if fight["a"] == id else fight["a"]
-		_end_fight(index, other, id, get_player_name(id) + LEFT_REASON)
+		_end_fight(index, other, id, Loc.msg("%s ist weg.", [get_player_name(id)]), Verdict.LEFT)
 	rpc_clients(&"_rpc_player_left", id)
 	_on_player_left(id)
 	if _phase == Phase.SELECT and _all_locked():
@@ -336,10 +336,10 @@ func _time_up() -> void:
 				{ "id": b, "hp": fight["hp"][b], "max_hp": fight["max"][b], "dealt": fight["dealt"][b] },
 				fight["last"], _rng.randf() < 0.5)
 		var winner: int = result[0]
-		_end_fight(i, winner, b if winner == a else a, "Zeit! " + String(result[1]))
+		_end_fight(i, winner, b if winner == a else a, Loc.msg("Zeit! %s", [result[1]]), Verdict.TIME)
 
 
-func _end_fight(index: int, winner: int, loser: int, reason: String) -> void:
+func _end_fight(index: int, winner: int, loser: int, reason: Variant, verdict := Verdict.KO) -> void:
 	var fight: Dictionary = _fights[index]
 	if fight["over"]:
 		return
@@ -348,18 +348,18 @@ func _end_fight(index: int, winner: int, loser: int, reason: String) -> void:
 	if NetworkManager.players.has(winner):
 		_next.append(winner)
 	NetworkManager.log_info("Mongo Fighters: %s besiegt %s (%s, Leben %d:%d)" % [get_player_name(winner), get_player_name(loser),
-			reason, ceili(float(fight["hp"].get(winner, 0.0))), ceili(float(fight["hp"].get(loser, 0.0)))])
-	if reason.ends_with(LEFT_REASON):
+			Loc.german(reason), ceili(float(fight["hp"].get(winner, 0.0))), ceili(float(fight["hp"].get(loser, 0.0)))])
+	if verdict == Verdict.LEFT:
 		_tips.drop(index)
 	else:
 		_tips.settle(index, winner)
-	_on_fight_over(index, winner, loser, reason)
-	rpc_clients(&"_rpc_fight_over", index, winner, loser, reason)
+	_on_fight_over(index, winner, loser, reason, verdict)
+	rpc_clients(&"_rpc_fight_over", index, winner, loser, reason, verdict)
 	if _fights.all(func(f: Dictionary) -> bool: return f["over"]):
 		_phase = Phase.RESULT
 		_timer = RESULT_TIME if _next.size() > 1 else LAST_RESULT_TIME
 		var names: Array = _next.map(get_player_name)
-		var text := "Weiter: " + ", ".join(names) if _next.size() > 1 else ""
+		var text := Loc.msg("Weiter: %s", [Loc.list(names)]) if _next.size() > 1 else {}
 		_on_round_over(text)
 		rpc_clients(&"_rpc_round_over", text)
 
@@ -377,8 +377,8 @@ func _finish_tournament(at_once := false) -> void:
 	var ranking := make_ranking(_score)
 	var here: Array = players.filter(func(id: int) -> bool: return NetworkManager.players.has(id))
 	var best := _tips.best_line(here, get_player_name)
-	if best != "":
-		NetworkManager.log_info("Mongo Fighters: " + best)
+	if not best.is_empty():
+		NetworkManager.log_info("Mongo Fighters: " + Loc.german(best))
 	if at_once or champion < 0:
 		finish(ranking)
 	else:
@@ -535,7 +535,7 @@ func _server_hit(attacker: int, defender: int, move: FighterMove, from: Vector2,
 	_on_hit(data)
 	rpc_clients(&"_rpc_hit", data)
 	if hp <= 0.0:
-		_end_fight(index, attacker, defender, "K.O.!")
+		_end_fight(index, attacker, defender, Loc.msg("K.O.!"))
 
 
 func _server_spawn_shot(index: int, owner: int, origin: Vector2, face: int, key: String) -> void:
@@ -800,7 +800,7 @@ func _on_round(data: Dictionary) -> void:
 	_phase = Phase.INTRO
 	_round_over_text = ""
 	_round_no = data["round"]
-	_round_title = data["title"]
+	_round_title = Loc.render(data["title"])
 	_fight_time = data["time"]
 	_fight_left = _fight_time
 	_bye = data["bye"]
@@ -937,21 +937,21 @@ func _on_hit(data: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_fight_over(index: int, winner: int, loser: int, reason: String) -> void:
-	_on_fight_over(index, winner, loser, reason)
+func _rpc_fight_over(index: int, winner: int, loser: int, reason: Variant, verdict: int) -> void:
+	_on_fight_over(index, winner, loser, reason, verdict)
 
 
-func _on_fight_over(index: int, winner: int, loser: int, reason: String) -> void:
+func _on_fight_over(index: int, winner: int, loser: int, reason: Variant, verdict: int) -> void:
 	if index < 0 or index >= _fights.size():
 		return
 	var fight: Dictionary = _fights[index]
 	fight["over"] = true
 	fight["winner"] = winner
-	fight["ko"] = reason == "K.O.!"
+	fight["ko"] = verdict == Verdict.KO
 	fight["age"] = 0.0
-	if reason == "K.O.!":
+	if verdict == Verdict.KO:
 		event_counts["ko"] += 1
-	elif reason.begins_with("Zeit!"):
+	elif verdict == Verdict.TIME:
 		event_counts["zeit"] += 1
 	if not _out.has(loser):
 		_out.append(loser)
@@ -968,27 +968,27 @@ func _on_fight_over(index: int, winner: int, loser: int, reason: String) -> void
 	if _hud == null:
 		return
 	(_arenas[index] as Arena).cheer(5.0)
-	_settle_my_tip(index, winner, reason)
+	_settle_my_tip(index, winner, verdict)
 	if winner == local_id() or loser == local_id() or index == _watch:
 		_verdict_left = VERDICT_TIME
 	if winner == local_id():
-		_hud.message("SIEG!", reason, 3.0, true)
+		_hud.message("SIEG!", Loc.render(reason), 3.0, true)
 		Sfx.play("jubel", -6.0)
 	elif loser == local_id():
-		_hud.message("K.O." if reason == "K.O.!" else "VERLOREN", reason, 3.0, true)
+		_hud.message("K.O." if verdict == Verdict.KO else "VERLOREN", Loc.render(reason), 3.0, true)
 	elif index == _watch:
-		_hud.message("%s gewinnt" % get_player_name(winner), reason, 2.5, true)
+		_hud.message("%s gewinnt" % get_player_name(winner), Loc.render(reason), 2.5, true)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_round_over(text: String) -> void:
+func _rpc_round_over(text: Variant) -> void:
 	_on_round_over(text)
 
 
-func _on_round_over(text: String) -> void:
+func _on_round_over(text: Variant) -> void:
 	_phase = Phase.RESULT
 	if _hud:
-		_round_over_text = text # sobald das Urteil des eigenen Kampfs lang genug stand (_process)
+		_round_over_text = Loc.render(text) # sobald das Urteil des eigenen Kampfs lang genug stand (_process)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1122,9 +1122,9 @@ func _on_tip_taken(round_no: int, index: int, winner: int) -> void:
 
 
 ## Eigenen Tipp auswerten, sobald der Kampf entschieden ist (nur Anzeige, der Server zählt selbst).
-func _settle_my_tip(index: int, winner: int, reason: String) -> void:
+func _settle_my_tip(index: int, winner: int, verdict: int) -> void:
 	var result := 2 # zählt nicht
-	if _my_picks.has(index) and not reason.ends_with(LEFT_REASON):
+	if _my_picks.has(index) and verdict != Verdict.LEFT:
 		var right: bool = _my_picks[index] == winner
 		result = 1 if right else -1
 		_my_tips[0] += 1 if right else 0

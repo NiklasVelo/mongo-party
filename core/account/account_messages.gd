@@ -1,0 +1,68 @@
+class_name AccountMessages
+extends RefCounted
+## Texte zu den Meldungen des Konto-Dienstes. Der Dienst schickt zu jeder Meldung einen festen Code
+## (account_service/src/mongo_konten/messages.py, dieselben Codes und deutschen Texte), hier wird daraus eine
+## übersetzbare Nachricht (Loc.msg). tools/konto_texte_test.py vergleicht beide Listen.
+## Fehlt der Code (älterer Dienst) oder ist er unbekannt (neuerer), gilt der deutsche Satz des Dienstes.
+
+const TEXTS := { # loc
+	"invalid": "Ungültige Anfrage.",
+	"unknown_account": "Konto unbekannt.",
+	"unknown_count": "Unbekannter Zähler.",
+	"progress_too_big": "Fortschritt zu groß.",
+	"not_logged_in": "Bitte neu anmelden.",
+	"wrong_login": "Benutzername oder Passwort falsch.",
+	"wrong_login_number": "Kontonummer oder Passwort falsch.",
+	"wrong_recovery": "Benutzername oder Code falsch.",
+	"wrong_password": "Das Passwort stimmt nicht.",
+	"wrong_old_password": "Das bisherige Passwort stimmt nicht.",
+	"must_change_pw": "Bitte zuerst ein eigenes Passwort festlegen.",
+	"update_required": "Bitte das Spiel aktualisieren: Konten brauchen jetzt einen Benutzernamen.",
+	"number_login_ended": "Melde dich mit deinem Benutzernamen an. Benutzernamen vergessen? Nutze „Passwort vergessen“ mit deinem Wiederherstellungscode.",
+	"no_number": "Konnte keine Kontonummer erzeugen. Bitte noch einmal versuchen.",
+	"register_limit": "Von diesem Anschluss wurden heute schon zu viele Konten angelegt. Morgen wieder oder beim Admin melden.",
+	"slow_down": "Zu viele Fehlversuche. Bitte %d s warten.",
+	"recover_paused": "Für dieses Konto gab es zu viele falsche Codes. Die Wiederherstellung ist für einen Tag pausiert; mit dem Passwort anmelden geht weiter.",
+	"password_short": "Das Passwort braucht mindestens %d Zeichen.",
+	"password_long": "Das Passwort darf höchstens %d Zeichen haben.",
+	"name_short": "Der Name braucht mindestens %d Zeichen.",
+	"name_long": "Der Name darf höchstens %d Zeichen haben.",
+	"name_taken": "Dieser Name ist schon vergeben.",
+	"name_cooldown": "Den Namen kannst du in %d Tag(en) wieder ändern.",
+	"username_short": "Der Benutzername braucht mindestens %d Zeichen.",
+	"username_long": "Der Benutzername darf höchstens %d Zeichen haben.",
+	"username_chars": "Im Benutzernamen gehen nur Buchstaben a–z, Ziffern und _ . - (keine Umlaute, keine Leerzeichen).",
+	"username_start": "Der Benutzername muss mit einem Buchstaben oder einer Ziffer beginnen.",
+	"username_marks": "Im Benutzernamen dürfen _ . - nicht direkt hintereinander stehen.",
+	"username_digits": "Der Benutzername darf nicht nur aus Ziffern bestehen.",
+	"username_reserved": "Dieser Benutzername ist reserviert.",
+	"username_taken": "Dieser Benutzername ist schon vergeben.",
+	"username_set": "Du hast schon einen Benutzernamen. Ändern kann ihn nur der Admin.",
+	"bad_server": "Ungültige Server-Adresse.",
+	"no_address": "Mindestens eine Adresse angeben, z. B. halluzinator.de:7777",
+	"already_playing": "Dieses Konto spielt schon.",
+	"already_playing_until": "Dieses Konto spielt schon (in einem anderen Fenster oder auf einem anderen PC). Nach einem Absturz geht es in spätestens %d s wieder.",
+	"ticket_expired": "Anmeldung abgelaufen. Bitte noch einmal beitreten.",
+	"ticket_other_server": "Dieses Ticket gilt für einen anderen Server.",
+	"account_inactive": "Konto nicht aktiv.",
+	"bad_server_key": "Unbekannter Server-Schlüssel.",
+	"not_official": "Nur offizielle Server dürfen Ergebnisse melden.",
+	"not_in_shop": "Dieses Stück gibt es nicht im Shop.",
+	"not_today": "Das gibt es heute nicht im Shop. Schau morgen wieder rein!",
+	"price_changed": "Der Preis hat sich geändert: jetzt %d Münzen.",
+	"already_owned": "Das hast du schon.",
+	"not_enough_coins": "Dafür fehlen dir noch %d Münzen.",
+}
+
+
+## Nachricht aus der Antwort des Dienstes. Was darin steht, ist nicht vertrauenswürdig.
+static func read(data: Dictionary, status: int) -> Dictionary:
+	var code: Variant = data.get("message_code")
+	if code is String and TEXTS.has(code):
+		var args: Variant = data.get("message_args")
+		var numbers: Array = args if args is Array else []
+		if numbers.size() == TEXTS[code].count("%d") and numbers.all(func(n: Variant) -> bool: return n is int or n is float):
+			return Loc.msg(TEXTS[code], numbers)
+	if data.get("message") is String and data["message"] != "":
+		return Loc.msg(data["message"]) # Sätze ohne Zahl sind selbst schon der Schlüssel
+	return Loc.msg("Fehler beim Anmeldedienst (%d).", [status])

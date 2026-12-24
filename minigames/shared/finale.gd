@@ -5,7 +5,7 @@ extends Node
 ##   const Finale := preload("res://minigames/shared/finale.gd")
 ##   _finale = Finale.make(self)              # in setup(), auf JEDEM Rechner (der Knoten spricht übers Netz)
 ##   _finale.play(make_ranking(_scores))      # nur Server, statt finish(ranking)
-##   _finale.play(ranking, "mit 14 Punkten", 4.0)
+##   _finale.play(ranking, Loc.msg_n("mit %d Punkt", "mit %d Punkten", points), 4.0)
 ##
 ## play() schickt das Bild an alle Zuschauer und ruft nach der Zeit genau einmal game.finish(ranking) auf. Vorher
 ## wie bisher report_record/report_board, danach die eigene Spiellogik anhalten (is_running()).
@@ -70,9 +70,9 @@ func _ready() -> void:
 		_fx = Fx.of(_game)
 
 
-## Nur Server: Schlussbild zeigen und danach finish(ranking). text steht klein unter dem Namen. Ein zweiter
-## Aufruf, während es läuft, wird ignoriert.
-func play(ranking: Array, text := "", seconds := 4.0) -> void:
+## Nur Server: Schlussbild zeigen und danach finish(ranking). text (Nachricht aus Loc.msg) steht
+## klein unter dem Namen. Ein zweiter Aufruf, während es läuft, wird ignoriert.
+func play(ranking: Array, text: Variant = "", seconds := 4.0) -> void:
 	if not _game.is_server() or _game.is_finished() or is_running():
 		return
 	_ranking = ranking.duplicate(true)
@@ -110,11 +110,11 @@ func is_shown() -> bool:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_show(winners: Array, text: String) -> void:
+func _rpc_show(winners: Array, text: Variant) -> void:
 	_show(winners, text)
 
 
-func _show(winners: Array, text: String) -> void:
+func _show(winners: Array, text: Variant) -> void:
 	if _shown:
 		return
 	_shown = true
@@ -132,7 +132,7 @@ func _show(winners: Array, text: String) -> void:
 	_banner.small = "Sieger" if winners.size() == 1 or team >= 0 else "Gleichstand"
 	if _is_group_win(winners, tied):
 		_banner.small = "Gemeinsamer Sieg"
-	_banner.note = text
+	_banner.note = Loc.render(text)
 	_banner.color = color.lightened(0.2) if winners.size() == 1 or team >= 0 else PartyTheme.GOLD
 	var layer := CanvasLayer.new()
 	layer.layer = 6 # über HUD, Hilfen und „Du schaust zu“, unter den Bildschirmen (10)

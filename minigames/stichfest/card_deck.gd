@@ -203,22 +203,29 @@ static func card_name(card: Dictionary) -> String:
 		NUMBER:
 			return "%s %d" % [color_name(card["color"]), card["value"]]
 		PIRATE:
-			return "Pirat"
+			return "Pirat" # loc
 		MERMAID:
-			return "Meerjungfrau"
+			return "Meerjungfrau" # loc
 		SKULL_KING:
-			return "Totenkopf-König"
+			return "Totenkopf-König" # loc
 		WHALE:
-			return "Weißer Wal"
+			return "Weißer Wal" # loc
 		KRAKEN:
-			return "Kraken"
+			return "Kraken" # loc
 		FLAG:
-			return "Weiße Fahne"
+			return "Weiße Fahne" # loc
 		MUTINY:
-			return "Meuterei"
+			return "Meuterei" # loc
 		PARROT:
-			return "Papagei"
-	return "Karte"
+			return "Papagei" # loc
+	return "Karte" # loc
+
+
+## card_name als Servernachricht
+static func card_message(card: Dictionary) -> Dictionary:
+	if card.get("type", "") == NUMBER:
+		return Loc.msg("%s %d", [Loc.msg(color_name(card["color"])), card["value"]])
+	return Loc.msg(card_name(card))
 
 
 ## Kurze Regel zur Karte (Tooltip).
@@ -278,13 +285,13 @@ static func card_color(card: Dictionary) -> Color:
 static func color_name(color: String) -> String:
 	match color:
 		"yellow":
-			return "Gelb"
+			return "Gelb" # loc
 		"purple":
-			return "Violett"
+			return "Violett" # loc
 		"green":
-			return "Grün"
+			return "Grün" # loc
 		"black":
-			return "Schwarz"
+			return "Schwarz" # loc
 	return ""
 
 

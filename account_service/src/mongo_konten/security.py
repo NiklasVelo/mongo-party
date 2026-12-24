@@ -10,6 +10,8 @@ import unicodedata
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
+from .messages import Message, text
+
 PASSWORD_MIN = 8
 PASSWORD_MAX = 128
 NAME_MIN = 3
@@ -32,12 +34,12 @@ def verify_password(pw_hash: str | None, password: str) -> bool:
         return False
 
 
-def password_problem(password: str) -> str | None:
+def password_problem(password: str) -> Message | None:
     """Deutscher Fehlertext oder None."""
     if len(password) < PASSWORD_MIN:
-        return f"Das Passwort braucht mindestens {PASSWORD_MIN} Zeichen."
+        return text("password_short", PASSWORD_MIN)
     if len(password) > PASSWORD_MAX:
-        return f"Das Passwort darf höchstens {PASSWORD_MAX} Zeichen haben."
+        return text("password_long", PASSWORD_MAX)
     return None
 
 
@@ -76,11 +78,11 @@ def name_key(name: str) -> str:
     return unicodedata.normalize("NFKC", name).casefold()
 
 
-def name_problem(name: str) -> str | None:
+def name_problem(name: str) -> Message | None:
     if len(name) < NAME_MIN:
-        return f"Der Name braucht mindestens {NAME_MIN} Zeichen."
+        return text("name_short", NAME_MIN)
     if len(name) > NAME_MAX:
-        return f"Der Name darf höchstens {NAME_MAX} Zeichen haben."
+        return text("name_long", NAME_MAX)
     return None
 
 
@@ -103,22 +105,22 @@ def username_key(name: str) -> str:
     return name.strip().lower()
 
 
-def username_problem(name: str, admin: bool = False) -> str | None:
+def username_problem(name: str, admin: bool = False) -> Message | None:
     """Deutscher Fehlertext oder None. admin=True erlaubt reservierte Namen."""
     if len(name) < USERNAME_MIN:
-        return f"Der Benutzername braucht mindestens {USERNAME_MIN} Zeichen."
+        return text("username_short", USERNAME_MIN)
     if len(name) > USERNAME_MAX:
-        return f"Der Benutzername darf höchstens {USERNAME_MAX} Zeichen haben."
+        return text("username_long", USERNAME_MAX)
     if not name.isascii() or any(not (ch.isalnum() or ch in _PUNCT) for ch in name):
-        return "Im Benutzernamen gehen nur Buchstaben a–z, Ziffern und _ . - (keine Umlaute, keine Leerzeichen)."
+        return text("username_chars")
     if not name[0].isalnum():
-        return "Der Benutzername muss mit einem Buchstaben oder einer Ziffer beginnen."
+        return text("username_start")
     if not _USERNAME_RE.fullmatch(name):
-        return "Im Benutzernamen dürfen _ . - nicht direkt hintereinander stehen."
+        return text("username_marks")
     if name.isdigit():
-        return "Der Benutzername darf nicht nur aus Ziffern bestehen."
+        return text("username_digits")
     if not admin and "".join(ch for ch in name.lower() if ch not in _PUNCT) in RESERVED:
-        return "Dieser Benutzername ist reserviert."
+        return text("username_reserved")
     return None
 
 

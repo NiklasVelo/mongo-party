@@ -115,7 +115,11 @@ func start() -> void:
 
 
 func record_variant() -> String:
-	return Rules.record_variant(map)
+	return Loc.german(record_label())
+
+
+func record_label() -> Dictionary:
+	return Rules.record_label(map)
 
 
 func termites() -> bool:
