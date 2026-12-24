@@ -1,8 +1,18 @@
 #!/usr/bin/env python3
-"""Prüft assets/fragen/wissensabfrage.json (gleiche Regeln wie das Spiel)."""
-import json, sys, pathlib
+"""Prüft die Fragen der Wissensabfrage: die deutschen (gleiche Regeln wie das Spiel) und jede Übersetzung daneben.
 
-path = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else \
+  tools/fragen_pruefen.py [ORDNER/assets/fragen/wissensabfrage.json]
+
+Übersetzungen (locale/<Kennung>/content/wissensabfrage.json) brauchen dieselben Kennungen, gleich viele Antworten und
+passende Längen; Regeln: check_question in tools/sprachen_inhalte.py. Fehlt eine Frage oder hat sich ihr deutscher Text
+geändert, ist das nur ein Hinweis: Das Spiel nimmt für Fehlendes die Serversprache oder Deutsch.
+"""
+import json, re, sys, pathlib
+sys.dont_write_bytecode = True
+import sprachen_inhalte
+import sprachen_lib
+
+path = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else \
     pathlib.Path(__file__).resolve().parent.parent / "assets/fragen/wissensabfrage.json"
 data = json.loads(path.read_text(encoding="utf-8"))
 errors, ids, counts = [], set(), {"choice": 0, "estimate": 0}
@@ -44,7 +54,56 @@ for i, q in enumerate(data.get("questions", [])):
         errors.append(f"{where}: type muss 'choice' oder 'estimate' sein")
     if t in counts:
         counts[t] += 1
+german_errors = len(errors)
+
+
+def check_language(folder, questions):
+    """Fehler und Hinweise zu den Fragen einer Sprache, folder = locale/<Kennung>."""
+    name = folder.name
+    try:
+        data = sprachen_lib.read_json(folder / "content/wissensabfrage.json")
+        head = sprachen_lib.read_json(folder / "language.json")
+    except (OSError, ValueError) as error:
+        return [f"{name}: {error}"], [], 0
+    entries, texts = data.get("entries", {}), data.get("texts", {})
+    if not isinstance(entries, dict) or not isinstance(texts, dict):
+        return [f"{name}: „entries“ und „texts“ müssen mit {{ beginnen"], [], 0
+    found, missing, changed, done = [], [], [], 0
+    # 3,5 statt 3.5 (nur in Sprachen mit Dezimalpunkt)
+    comma = re.compile(r"\d,\d(?!\d\d(?!\d))") if head.get("decimal", ".") == "." else None
+    for key, question in questions.items():
+        if key not in entries:
+            missing.append(key)
+            continue
+        problem, complete, old = sprachen_inhalte.check_question(entries[key], question)
+        if problem:
+            found.append(f"{name}, {key}: {problem}")
+        elif not complete:
+            missing.append(key)
+        else:
+            done += 1
+            shown = [entries[key]["question"], entries[key].get("correct", ""), *entries[key].get("wrong", [])]
+            found += [f"{name}, {key}: „{t}“: Dezimalzeichen ist der Punkt" for t in shown if comma and comma.search(t)]
+        changed += [key] if old else []
+    found += [f"{name}, {key}: diese Kennung gibt es im Deutschen nicht" for key in entries if key not in questions]
+    for german in {q[f]: 0 for q in questions.values() for f in ("category", "unit") if q.get(f)}:
+        if not texts.get(german):
+            missing.append(german)
+        elif sprachen_inhalte.text_problem(texts[german], 60):
+            found.append(f"{name}, „{german}“: {sprachen_inhalte.text_problem(texts[german], 60)}")
+    notes = [f"{name}: {what}: {', '.join(keys)}" for what, keys in
+             (("nicht übersetzt", missing), ("deutsche Frage seitdem geändert, Übersetzung nachsehen", changed)) if keys]
+    return found, notes, done
+
+
+summary = [f"{len(ids)} Fragen: {counts['choice']} Auswahl, {counts['estimate']} Schätzung, {german_errors} Fehler"]
+if not errors: # auf kaputte deutsche Fragen lässt sich nichts beziehen
+    questions = {q["id"]: q for q in data["questions"]}
+    for file in sorted(path.parents[2].glob("locale/*/content/wissensabfrage.json")) if len(path.parents) > 2 else []:
+        found, notes, done = check_language(file.parents[1], questions)
+        errors += found
+        summary += [f"{file.parents[1].name}: {done} von {len(ids)} übersetzt, {len(found)} Fehler", *("  Hinweis: " + n for n in notes)]
 for e in errors:
     print("FEHLER:", e)
-print(f"{len(ids)} Fragen: {counts['choice']} Auswahl, {counts['estimate']} Schätzung, {len(errors)} Fehler")
+print("\n".join(summary))
 sys.exit(1 if errors else 0)
