@@ -24,7 +24,7 @@ const REPORT_AFTER := 15.0
 ## Springt er gerade ein?
 var active := false
 ## Was das System liefert; Tests setzen eigene.
-var enabled := OS.get_name() == "Windows" and DisplayServer.get_name() != "headless"
+var enabled := DisplayServer.get_name() == "Windows"
 var read_cursor := func() -> Vector2: return Vector2(DisplayServer.mouse_get_position() - get_window().position)
 var is_captured := func() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and get_window().has_focus()
 var recenter := _recenter
@@ -165,5 +165,5 @@ static func describe() -> String:
 		return "%s/%s" % [info.get("vendor_id", "?"), info.get("product_id", "?")])
 	var factors := Settings.MOUSE_KINDS.keys().map(func(kind: String) -> String: return "%s %.2f" % [kind, Settings.mouse(kind)])
 	return "%s, Mausmodus %d, Fokus %s, Vollbild %s, Bildschirme %d, Steuerung %s, Controller %d %s (benutzt: %s), Empfindlichkeit %s" % [
-			OS.get_name(), Input.mouse_mode, (Engine.get_main_loop() as SceneTree).root.has_focus(), Settings.fullscreen, DisplayServer.get_screen_count(),
+			DisplayServer.get_name(), Input.mouse_mode, (Engine.get_main_loop() as SceneTree).root.has_focus(), Settings.fullscreen, DisplayServer.get_screen_count(),
 			Settings.input_device, pads.size(), kinds, MenuPad.using, ", ".join(factors)]
