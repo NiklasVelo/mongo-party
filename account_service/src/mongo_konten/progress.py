@@ -56,6 +56,15 @@ def save(conn: sqlite3.Connection, account_id: int, data: dict, rules: Rules,
     origins.sync(conn, account_id, data, rules.catalog, gained)
 
 
+def reset(conn: sqlite3.Connection, account_id: int) -> None:
+    """Fortschritt auf null (nur Admin): Zähler, Freischaltungen, Pass und Münzen. Käufe bleiben als Nachweis
+    stehen, gelten aber nicht mehr; dasselbe Stück lässt sich neu kaufen. Aufrufer hält die Transaktion."""
+    conn.execute("DELETE FROM progress WHERE account_id = ?", (account_id,))
+    origins.forget(conn, account_id)
+    conn.execute("UPDATE purchases SET reset_at = ? WHERE account_id = ? AND refunded_at IS NULL AND reset_at IS NULL",
+                 (db.now(), account_id))
+
+
 def public(data: dict) -> dict:
     """Was Spiel und Server sehen (ohne die alten Doppelzähl-Schlüssel)."""
     return {k: v for k, v in data.items() if k not in ("last_round", "last_match")}

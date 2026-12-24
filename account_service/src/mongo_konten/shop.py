@@ -49,6 +49,14 @@ def buy(conn: sqlite3.Connection, account_id: int, item: str, price: int, rules:
     data = progress.load(conn, account_id, rules)
     if item in data["unlocked"]:
         raise ApiError(409, "already_owned", text("already_owned"))
+    paid = conn.execute("SELECT id FROM purchases WHERE account_id = ? AND item = ? AND refunded_at IS NULL "
+                        "AND reset_at IS NULL", (account_id, item)).fetchone()
+    if paid is not None:  # gültig bezahlt, aber nicht (mehr) im Fortschritt: aushändigen, nicht noch einmal abziehen
+        data["unlocked"].append(item)
+        stats.place_new_emotes(data, [item], rules.catalog)
+        progress.save(conn, account_id, data, rules, {item: (origins.COINS, str(paid["id"]))})
+        db.audit(conn, f"account:{account_id}", "buy_restored", item)
+        return {**view(data, rules), "bought": item}
     coins = data["pass"]["coins"]
     if coins < c.price:
         raise ApiError(402, "not_enough_coins", text("not_enough_coins", c.price - coins))
