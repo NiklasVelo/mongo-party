@@ -50,13 +50,7 @@ const CLOSE_CAMERA := 0.6
 const HELP_STEP_TIME := 15.0
 const HELP_LAST_SECONDS := 10.0
 ## Hinweiszeile unten in den ersten Sekunden.
-const SERVE_HINT := "Klick, was der vorderste Kunde will  ·  grün bedient = Trinkgeld  ·  falsch: er geht"
-## Die drei Schritte der Startmeldung (Zahlen aus imbiss_rules.gd).
-static var HELP_STEPS: Array[String] = [
-	"Klick unten, was der vorderste Kunde will: Wurst, Pommes oder Limo. Falsch geklickt, geht er sauer.",
-	"Schnell bedient (grüne Blase) gibt %d T Trinkgeld. Kurze Schlangen locken neue Kunden an." % int(Rules.TIP_GREEN),
-	"Ratten (%d T, rechts) klauen beim Reichsten für dich und verscheuchen seine Kunden. Kommen welche zu dir: schnell wegklicken!" % int(Rules.RAT_COST),
-]
+const SERVE_HINT := "Klick, was der vorderste Kunde will  ·  grün bedient = Trinkgeld  ·  falsch: er geht" # loc
 
 @onready var _hud_layer: CanvasLayer = $HUD
 @onready var _world: Node3D = $World
@@ -123,7 +117,7 @@ func start() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_hud.add_news("Der Imbiss ist offen! Kunden bedienen, schneller als die anderen.", Color.WHITE)
 	if _plague:
-		_hud.add_news("Rattenplage: Ratten kosten nur %d T und kommen auch von selbst." % int(Rules.PLAGUE_RAT_COST),
+		_hud.add_news(tr("Rattenplage: Ratten kosten nur %d T und kommen auch von selbst.") % int(Rules.PLAGUE_RAT_COST),
 				Color(1, 0.7, 0.5))
 	_refresh()
 	_start_help()
@@ -132,6 +126,10 @@ func start() -> void:
 ## Eigener Rekord für die Ein-Minuten-Fassung (die alte lief 2:15 und hatte viel mehr Taler).
 func record_variant() -> String:
 	return "1 Minute"
+
+
+func record_label() -> Dictionary:
+	return Loc.msg("1 Minute")
 
 
 func on_player_left(id: int) -> void:
@@ -300,7 +298,7 @@ func _on_events(events: Array) -> void:
 		var id: int = event.get("id", 0)
 		match event["type"]:
 			"served":
-				_customer_leaves(event["cid"], "served")
+				_customer_leaves(event["cid"], "served") # noloc
 				if _stands.has(id):
 					_stands[id].pop()
 					_cheer_left[id] = 0.5
@@ -308,32 +306,32 @@ func _on_events(events: Array) -> void:
 				if id == me:
 					var tip: float = event["tip"]
 					Sfx.play("antwort", -14.0, 0.15, self)
-					_hud.feedback("+%d T%s" % [roundi(event["money"]), "  Trinkgeld!" if tip >= Rules.TIP_GREEN else ""],
+					_hud.feedback("+%d T" % roundi(event["money"]) + ("  " + tr("Trinkgeld!") if tip >= Rules.TIP_GREEN else ""),
 							Rules.PATIENCE_COLORS[0])
 					if _stands.has(id):
 						_help.float_text(_stands[id], "+%d T" % roundi(event["money"]), Color(1, 0.9, 0.4), 3.4)
 			"angry":
-				_customer_leaves(event["cid"], "angry")
+				_customer_leaves(event["cid"], "angry") # noloc
 				if id == me:
 					Sfx.play("falsch", -10.0, 0.0, self)
 					_hud.feedback("Falsch! Kunde weg", Rules.PATIENCE_COLORS[2])
-					_help.explain_once("falsch", "Falsches Gericht: Der Kunde geht sauer. Schau auf die Kacheln unten, die Haken zeigen, was schon da ist.")
+					_help.explain_once("falsch", tr("Falsches Gericht: Der Kunde geht sauer. Schau auf die Kacheln unten, die Haken zeigen, was schon da ist."))
 			"gone":
-				_customer_leaves(event["cid"], "gone")
+				_customer_leaves(event["cid"], "gone") # noloc
 				if id == me:
 					Sfx.play("daneben", -12.0, 0.0, self)
 					_hud.feedback("Zu lange gewartet!", Rules.PATIENCE_COLORS[2])
-					_help.explain_once("weg", "Zu lange gewartet: Der Kunde ist gegangen. Wird die Blase rot, beeil dich!")
+					_help.explain_once("weg", tr("Zu lange gewartet: Der Kunde ist gegangen. Wird die Blase rot, beeil dich!"))
 			"flee":
 				if event["to"] == 0:
-					_customer_leaves(event["cid"], "flee")
+					_customer_leaves(event["cid"], "flee") # noloc
 			"rats_sent":
 				var from: int = event["from"]
 				_spawn_runners(from, id)
 				if from == 0:
-					_on_news("Ein Rattenrudel rennt zu %s!" % get_player_name(id), 2)
+					_on_news(tr("Ein Rattenrudel rennt zu %s!") % get_player_name(id), 2)
 				else:
-					_on_news("%s hetzt %s Ratten auf den Hals!" % [get_player_name(from), get_player_name(id)], 2)
+					_on_news(tr("%s hetzt %s Ratten auf den Hals!") % [get_player_name(from), get_player_name(id)], 2)
 				if id == me:
 					Sfx.play("zischen", -8.0, 0.1, self)
 			"rats_arrive":
@@ -343,14 +341,14 @@ func _on_events(events: Array) -> void:
 					Sfx.play("jubel", -16.0, 0.1, self)
 					_hud.feedback("Ratten angekommen!", Color(1, 0.9, 0.4))
 				if id == me:
-					_help.explain_once("ratten", "Ratten! Sie klauen aus deiner Kasse, und solange sie da sind, verkaufst du nichts. Klick sie weg!")
+					_help.explain_once("ratten", tr("Ratten! Sie klauen aus deiner Kasse, und solange sie da sind, verkaufst du nichts. Klick sie weg!"))
 			"steal":
 				_loot[id] = _loot.get(id, 0.0) + float(event["amount"])
 				if event["from"] == me:
-					_hud.feedback("+%d T geklaut" % roundi(_loot[id]), Rules.PATIENCE_COLORS[0])
+					_hud.feedback(tr("+%d T geklaut") % roundi(_loot[id]), Rules.PATIENCE_COLORS[0])
 					Sfx.play("pieps", -20.0, 0.3, self, 1.6)
 				if id == me:
-					_hud.feedback("−%d T geklaut!" % roundi(_loot[id]), Rules.PATIENCE_COLORS[2])
+					_hud.feedback(tr("−%d T geklaut!") % roundi(_loot[id]), Rules.PATIENCE_COLORS[2])
 				if _stands.has(id) and not NetworkManager.is_dedicated_server():
 					_help.float_text(_stands[id], "−%d T" % roundi(event["amount"]), Rules.PATIENCE_COLORS[2], 2.2)
 			"chase":
@@ -359,7 +357,7 @@ func _on_events(events: Array) -> void:
 					Sfx.play("pieps", -14.0, 0.2, self)
 			"rats_gone":
 				if id != me:
-					_on_news("%s hat die Ratten verjagt." % get_player_name(id), 0)
+					_on_news(tr("%s hat die Ratten verjagt.") % get_player_name(id), 0)
 				else:
 					_hud.feedback("Ratten weg!", Rules.PATIENCE_COLORS[0])
 	_refresh()
@@ -403,9 +401,9 @@ func _on_game_over(money: Dictionary) -> void:
 		var won: bool = total.has(id) and is_equal_approx(total[id], best)
 		_characters[id].anim = "cheer" if won else "idle"
 	for cid: int in _customers.keys():
-		_customer_leaves(cid, "flee")
+		_customer_leaves(cid, "flee") # noloc
 	if money.has(local_id()):
-		_hud.add_news("Feierabend! In deiner Kasse: %s" % ImbissHud.money(money[local_id()]), Color.WHITE)
+		_hud.add_news(tr("Feierabend! In deiner Kasse: %s") % ImbissHud.money(money[local_id()]), Color.WHITE)
 	_refresh()
 
 
@@ -500,7 +498,7 @@ func _sync_customers() -> void:
 				customer.show_order(PackedInt32Array(), PackedInt32Array(), 0.0)
 	for cid: int in _customers.keys():
 		if not seen.has(cid):
-			_customer_leaves(cid, "flee")
+			_customer_leaves(cid, "flee") # noloc
 
 
 func _make_customer(cid: int) -> Customer:
@@ -581,24 +579,33 @@ func _move_runners(delta: float) -> void:
 
 # --- Hilfen ------------------------------------------------------------------------------------
 
+## Die drei Schritte der Startmeldung (Zahlen aus imbiss_rules.gd).
+static func help_steps() -> Array[String]:
+	return [
+		Loc.t("Klick unten, was der vorderste Kunde will: Wurst, Pommes oder Limo. Falsch geklickt, geht er sauer."),
+		Loc.t("Schnell bedient (grüne Blase) gibt %d T Trinkgeld. Kurze Schlangen locken neue Kunden an.") % int(Rules.TIP_GREEN),
+		Loc.t("Ratten (%d T, rechts) klauen beim Reichsten für dich und verscheuchen seine Kunden. Kommen welche zu dir: schnell wegklicken!") % int(Rules.RAT_COST),
+	]
+
+
 func _start_help() -> void:
 	var mine := _own_row()
 	if mine.is_empty():
-		_help.intro("Jeder führt eine Imbissbude. Wer am Ende am meisten Geld hat, gewinnt.")
+		_help.intro(tr("Jeder führt eine Imbissbude. Wer am Ende am meisten Geld hat, gewinnt."))
 		return
-	var team := "Deine Bude: %s" % Rules.shop_name(int(mine[Rules.Col.SHOP]))
+	var team := tr("Deine Bude: %s") % tr(Rules.shop_name(int(mine[Rules.Col.SHOP])))
 	var color := NetworkManager.get_player_color(local_id())
 	if is_team_mode():
 		var t := get_team_of(local_id())
-		team = "Du spielst für %s (in der Rangliste T%d): Euer Geld zählt zusammen." % [Teams.team_name(t), t + 1]
+		team = tr("Du spielst für %s (in der Rangliste T%d): Euer Geld zählt zusammen.") % [tr(Teams.team_name(t)), t + 1]
 		color = Teams.team_color(t)
-	var steps := HELP_STEPS.duplicate()
+	var steps := help_steps()
 	if _plague:
-		steps[2] = "Rattenplage: Ratten kosten nur %d T und rennen alle %d s von selbst zur längsten Schlange. Schnell wegklicken!" % [
+		steps[2] = tr("Rattenplage: Ratten kosten nur %d T und rennen alle %d s von selbst zur längsten Schlange. Schnell wegklicken!") % [
 				int(Rules.PLAGUE_RAT_COST), int(Rules.PLAGUE_EVERY)]
-	_help.intro("Bediene deine Kunden schneller als die Konkurrenz!", team, color, steps)
+	_help.intro(tr("Bediene deine Kunden schneller als die Konkurrenz!"), team, color, steps)
 	if _stands.has(local_id()):
-		_help.add_marker(_stands[local_id()], "Deine Bude ▼", Color(1, 0.95, 0.5), 4.4, false)
+		_help.add_marker(_stands[local_id()], "Deine Bude ▼", Color(1, 0.95, 0.5), 4.4, false) # loc
 
 
 ## Hinweiszeile unten, Erklärungen, wenn eine Regel zum ersten Mal zählt.
@@ -613,12 +620,12 @@ func _update_help(mine: PackedFloat32Array) -> void:
 	var target := Rules.best_rat_target(local_id(), _books, _team_of)
 	if target != 0 and mine[Rules.Col.CASH] >= _rules.rat_cost() + 4.0 and mine[Rules.Col.COOLDOWN] <= 0.0 \
 			and _elapsed > 8.0:
-		_help.explain_once("ratten_schicken", "Du hast %d T: Schick Ratten (rechts) zu %s, sie klauen dort für dich!" % [
+		_help.explain_once("ratten_schicken", tr("Du hast %d T: Schick Ratten (rechts) zu %s, sie klauen dort für dich!") % [
 				int(_rules.rat_cost()), get_player_name(target)])
 	if Rules.is_rush(_elapsed):
-		_help.explain_once("ansturm", "Ansturm: mehr Kunden, größere Bestellungen. Jetzt schnell sein!")
+		_help.explain_once("ansturm", tr("Ansturm: mehr Kunden, größere Bestellungen. Jetzt schnell sein!"))
 	if MARKET_TIME - _elapsed < HELP_LAST_SECONDS:
-		_help.explain_once("schluss", "Gleich Feierabend: Jeder Kunde zählt noch!")
+		_help.explain_once("schluss", tr("Gleich Feierabend: Jeder Kunde zählt noch!"))
 
 
 ## Pflasterplatz mit Brunnen in der Mitte, Buden im Bogen mit Wimpelketten, Häuser und Bäume dahinter.

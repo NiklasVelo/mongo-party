@@ -252,7 +252,7 @@ func _test_mode_texts() -> void:
 	_check(CardDeck.calculate_score(0, 0, 3) == 30 and CardDeck.calculate_score(0, 1, 3) == -30, "Stichfest: „Ansage 0: ±10 je Karte“ stimmt nicht")
 	_check(StichfestScript.SCORING_TEXT.contains("10 + 5 je Stich"), "Stichfest: Wertung fehlt")
 	# Imbiss: Gerichte, Trinkgeld und Rattenpreis in der Startmeldung stimmen mit den Regeln
-	var imbiss_steps := " ".join(ImbissScript.HELP_STEPS)
+	var imbiss_steps := " ".join(ImbissScript.help_steps())
 	for item_name: String in ImbissRules.ITEM_NAMES:
 		_check(imbiss_steps.contains(item_name), "Imbiss: %s fehlt in der Anleitung" % item_name)
 	_check(imbiss_steps.contains("%d T Trinkgeld" % int(ImbissRules.TIP_GREEN)), "Imbiss: Trinkgeld stimmt nicht")

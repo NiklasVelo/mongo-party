@@ -17,7 +17,7 @@ extends RefCounted
 ## So lange stehen sie schon in der Schlange, sind aber noch nicht da (keine Geduld, nicht bedienbar).
 
 enum Item { WURST, POMMES, LIMO }
-const ITEM_NAMES: Array[String] = ["Wurst", "Pommes", "Limo"]
+const ITEM_NAMES: Array[String] = ["Wurst", "Pommes", "Limo"] # loc
 const ITEM_COLORS: Array[Color] = [Color(0.92, 0.26, 0.2), Color(1.0, 0.8, 0.12), Color(0.24, 0.56, 1.0)]
 ## Geduld wie die Stimmungen der Börse: grün (Trinkgeld), gelb (etwas Trinkgeld), rot (gleich weg).
 const PATIENCE_COLORS: Array[Color] = [Color(0.35, 1.0, 0.45), Color(1.0, 0.85, 0.25), Color(1.0, 0.38, 0.32)]
@@ -64,7 +64,7 @@ const SAFE_TIME := 6.0
 ## Mutation „Rattenplage“: so oft läuft von selbst ein Rudel in eine Bude (das Gestohlene ist weg).
 const PLAGUE_EVERY := 8.0
 
-const SHOP_NAMES: Array[String] = ["Mongo-Grill", "Zur Lava-Wurst", "Donner-Bude", "Pommes-Palast",
+const SHOP_NAMES: Array[String] = ["Mongo-Grill", "Zur Lava-Wurst", "Donner-Bude", "Pommes-Palast", # loc
 	"Wackel-Imbiss", "Knall-Kiosk", "Turbo-Theke", "Sumo-Snacks", "Panzer-Pommes", "Ritter-Imbiss",
 	"Piraten-Kombüse", "Kissen-Kiosk", "Brücken-Bistro", "Tung-Tung-Theke"]
 
