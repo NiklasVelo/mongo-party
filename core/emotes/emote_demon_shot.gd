@@ -1,7 +1,7 @@
 extends RefCounted
 ## Emote „Demon Shot“ (effect "demon_shot"): ein Shotglas mit glühend rotem Inhalt in der rechten Hand.
-## Anstoßen (Glas hoch, rote Funken), an den Mund, in zwei Schlucken leeren, Glas weg, dann spuckt die
-## Figur eine rote Stichflamme. Nur Optik, keine Kollision, keine Spielwirkung. Jeder Rechner spielt das
+## Anstoßen (Glas hoch, rote Funken), an den Mund, in zwei Schlucken leeren, Glas wegwerfen (emote_glass.gd), dann
+## spuckt die Figur eine rote Stichflamme. Nur Optik, keine Kollision, keine Spielwirkung. Jeder Rechner spielt das
 ## selbst ab (das Emote kommt schon übers Netz), also ohne eigene Nachricht.
 ## Zeiten passen zu den Haltepunkten in assets/emotes/demon_shot.json (Dauer 3,6 s) und zum Ton
 ## demon_shot (tools/sounds_erzeugen.py): alle drei zusammen ändern.
@@ -9,19 +9,30 @@ extends RefCounted
 ## Vertex-Farbe), zur Laufzeit ändern sich nur Werte (Größe des Inhalts, Sichtbarkeit).
 
 const SOUND := preload("res://assets/sounds/demon_shot.wav")
+const EmoteEffect := preload("res://core/emotes/emote_effect.gd")
+const EmoteGlass := preload("res://core/emotes/emote_glass.gd")
 
 ## Zeitplan in Sekunden ab Start des Emotes
+const GROW_TIME := 0.18 ## so lange wächst das Glas in der Hand auf
 const TOAST_AT := 0.85 ## Glas oben: Ping und ein Funkenregen
 const DRINK_FROM := 1.4 ## am Mund: der Inhalt wird weniger
 const DRINK_TO := 1.75
-const SLAM_AT := 1.9 ## Glas weg
+const SLAM_AT := 1.9 ## die Hand schleudert das leere Glas weg
 const FIRE_FROM := 1.95 ## Stichflamme aus dem Mund
 const FIRE_TO := 2.45
 ## Glas zum Mund gekippt (Grad, um die Querachse der Figur), solange getrunken wird
 const DRINK_TILT := 75.0
+## Ansetzen: So lange vor bis nach DRINK_FROM wandert das Glas von der Faust an die Lippen und kippt
+const LIPS_BEFORE := 0.15
+const LIPS_AFTER := 0.05
+## Glasmitte vor den Lippen (Figur-Koordinaten), gekippt liegt der Rand dann auf der Unterlippe
+const AT_LIPS := Vector3(0, 0, -0.085)
+## Wurf nach rechts zur Seite (Figur-Koordinaten, m/s)
+const TOSS := Vector3(2.2, 2.3, -0.5)
 
 ## Hand am Ende des Arms (Arm 0,6 m lang, siehe character.tscn)
 const HAND := Vector3(0, -0.6, 0)
+const IN_HAND := Vector3(0, -0.62, 0)
 ## Mund in Figur-Koordinaten (Kopf 1,62 m, Vorderseite 0,24 m vor der Mitte)
 const MOUTH := Vector3(0, 1.5, -0.27)
 const GLASS_RADIUS := 0.075
@@ -35,6 +46,8 @@ static var _glass_mat: StandardMaterial3D
 static var _liquid_mat: StandardMaterial3D
 
 var glass: Node3D
+## Das geworfene Glas in der Welt (überlebt das Emote um einen Augenblick)
+var tossed: Node3D
 var liquid: MeshInstance3D
 var sparks: CPUParticles3D
 var _figure: Node3D
@@ -53,7 +66,7 @@ func setup(figure: Node3D, fire: CPUParticles3D, particle_material: Material) ->
 		return
 	glass = build_glass()
 	liquid = glass.get_node("Inhalt")
-	glass.position = HAND + Vector3(0, -0.02, 0)
+	glass.position = IN_HAND
 	arm_r.add_child(glass)
 	sparks = CPUParticles3D.new()
 	sparks.emitting = false # sonst pufft es am Ursprung (AGENTS.md)
@@ -75,7 +88,7 @@ func setup(figure: Node3D, fire: CPUParticles3D, particle_material: Material) ->
 	spark.surface_set_material(0, particle_material)
 	sparks.mesh = spark
 	glass.add_child(sparks)
-	_keep_upright(0.0)
+	_hold(0.0, 0.0)
 
 
 ## Shotglas: dicker Boden, glühender Inhalt, dünner Rand oben. Achse Y, Boden bei -GLASS_HEIGHT/2.
@@ -120,15 +133,13 @@ func update(t: float) -> void:
 	if glass == null:
 		return
 	if t >= SLAM_AT:
-		clear()
+		_toss()
 		return
 	if not _toasted and t >= TOAST_AT:
 		_toasted = true
 		sparks.restart() # one_shot: einmal sprühen
-	var tilt := 0.0
-	if t >= DRINK_FROM - 0.15 and t < SLAM_AT:
-		tilt = deg_to_rad(DRINK_TILT) * smoothstep(DRINK_FROM - 0.15, DRINK_FROM + 0.05, t)
-	_keep_upright(tilt)
+	_hold(smoothstep(0.0, GROW_TIME, t), smoothstep(DRINK_FROM - LIPS_BEFORE, DRINK_FROM + LIPS_AFTER, t)
+			* (1.0 - smoothstep(DRINK_TO, SLAM_AT, t)))
 	liquid.scale.y = maxf(0.02, 1.0 - drunk(t))
 	liquid.position.y = GLASS_HEIGHT * (0.075 - 0.325 * (1.0 - liquid.scale.y))
 
@@ -138,15 +149,28 @@ static func drunk(t: float) -> float:
 	return smoothstep(DRINK_FROM, DRINK_TO, t)
 
 
-## Das Glas steht in der Welt aufrecht (nur zum Trinken zum Mund gekippt), egal wie der Arm steht.
-func _keep_upright(tilt: float) -> void:
+## Das Glas steht in der Welt aufrecht, egal wie der Arm steht. sip 0 bis 1: von der Faust an die Lippen und zum Mund
+## gekippt (die Faust kommt nicht ganz heran, ohne im Gesicht zu stecken, sie hält es dann seitlich).
+func _hold(size: float, sip: float) -> void:
 	if not glass.is_inside_tree():
 		return
 	var yaw := _figure.global_basis.get_euler().y
-	glass.global_basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, tilt)
+	glass.position = IN_HAND
+	if sip > 0.0:
+		var lips := _figure.global_transform * (EmoteEffect.on_head(_figure, MOUTH) + AT_LIPS)
+		glass.global_position = glass.global_position.lerp(lips, sip)
+	glass.global_basis = (Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, deg_to_rad(DRINK_TILT) * sip)).scaled(
+			Vector3.ONE * maxf(size, 0.01))
 
 
-## Emote vorbei oder abgebrochen: Glas weg.
+## Leeres Glas aus der Hand in die Welt.
+func _toss() -> void:
+	liquid.visible = false
+	tossed = EmoteGlass.toss(_figure, glass, Basis(Vector3.UP, _figure.global_rotation.y) * TOSS, GLASS_RADIUS)
+	glass = null
+
+
+## Emote vorbei oder abgebrochen: Glas weg (ein schon geworfenes fliegt weiter).
 func clear() -> void:
 	if is_instance_valid(glass):
 		glass.queue_free()

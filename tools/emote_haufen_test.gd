@@ -32,9 +32,14 @@ func _ready() -> void:
 		c._process(0.05)
 	var model: Node3D = c.get_node("Model")
 	_check(model.position.y < -0.2, "Figur geht nicht in die Hocke (Höhe %.2f)" % model.position.y)
-	for leg: String in ["Model/LegL", "Model/LegR"]:
-		var foot := (c.get_node(leg) as Node3D).global_transform * Vector3(0, -0.65, 0)
-		_check(foot.y > -0.08, "%s steckt im Boden (%.2f)" % [leg, foot.y])
+	for leg: String in ["Model/LegL/Mesh", "Model/LegR/Mesh"]:
+		var mesh: MeshInstance3D = c.get_node(leg) # in der Hocke in den Rumpf geschoben, deshalb nicht ab dem Gelenk
+		var half := mesh.mesh.get_aabb().size / 2.0
+		var low := INF
+		for x: float in [-half.x, half.x]:
+			for z: float in [-half.z, half.z]:
+				low = minf(low, (mesh.global_transform * Vector3(x, -half.y, z)).y)
+		_check(low > -0.03 and low < 0.03, "%s nicht am Boden (%.2f)" % [leg, low])
 
 	# Echte Zeit: Sound kurz vor dem Haufen, der Haufen nach EmoteEffect.HEAP_AT
 	c.play_emote(emote)

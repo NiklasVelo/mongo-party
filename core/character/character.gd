@@ -760,6 +760,9 @@ func _process(delta: float) -> void:
 		if from_far or (_emote_acrobatic and not acrobatic):
 			# Mitten im Turnen abgebrochen: Auf dem Weg zurück in den Stand nicht durch den Boden
 			_model.position.y += maxf(0.0, -_lowest_point())
+		elif _emote == null and anim in EMOTE_FULL_BODY:
+			# Andere abgebrochen (Klavier im Sitzen): ebenso, bis auf das bisschen, das der ruhige Stand selbst einsinkt
+			_model.position.y += maxf(0.0, -_lowest_point() - 0.02)
 		# Der Name bleibt oben, auch wenn die Figur kopfsteht
 		_move_tag(delta)
 		if _emote == null and _head.rotation.length() < 0.01 \

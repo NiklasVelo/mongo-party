@@ -9,6 +9,7 @@ extends Node3D
 const CharacterScene := preload("res://core/character/character.tscn")
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const EmoteCigarette := preload("res://core/emotes/emote_cigarette.gd")
+const EmoteEffect := preload("res://core/emotes/emote_effect.gd")
 const EmoteButt := preload("res://core/emotes/emote_butt.gd")
 
 var _failed := 0
@@ -47,7 +48,8 @@ func _ready() -> void:
 	var flame_seen := false
 	var heard := false
 	var lighter_near := INF
-	var mouth_near := INF
+	var mouth_far := 0.0 # weiteste Entfernung bei den Zügen
+	var sagging := 0.0 # so weit neigt sich der Kopf nach dem Wegschnippen nach vorn (Grad)
 	var glow_puff := 0.0
 	var glow_rest := INF
 	var smoke_seen := false
@@ -60,7 +62,9 @@ func _ready() -> void:
 		t = effect._time
 		if not is_instance_valid(effect) or effect._cigarette == null:
 			break
-		var mouth := c.global_transform * EmoteCigarette.MOUTH
+		var mouth := c.global_transform * EmoteEffect.on_head(c, EmoteCigarette.MOUTH) # wo die Lippen gerade sind
+		if cig.thrown:
+			sagging = maxf(sagging, rad_to_deg(-(c.get_node("Model").transform * c.get_node("Model/Head").transform).basis.get_euler().x))
 		if cig.flame.emitting:
 			flame_seen = true
 			lighter_near = minf(lighter_near, cig.flame.global_position.distance_to(_tip(cig.cigarette)))
@@ -69,7 +73,7 @@ func _ready() -> void:
 		if is_instance_valid(cig.cigarette):
 			var filter := cig.cigarette.global_transform * Vector3(0, 0, EmoteCigarette.CIG_LENGTH * 0.5)
 			if EmoteCigarette.puff_strength(t) > 0.9:
-				mouth_near = minf(mouth_near, filter.distance_to(mouth))
+				mouth_far = maxf(mouth_far, filter.distance_to(mouth))
 				# Filter vor den Lippen (nicht im Kopf), Glut weiter vorn
 				var head: Node3D = c.get_node("Model/Head")
 				var f := head.global_transform.affine_inverse() * filter
@@ -87,7 +91,8 @@ func _ready() -> void:
 			butt_ok = true
 	_check(flame_seen and heard, "beim Anzünden keine Flamme oder kein Ton")
 	_check(lighter_near < 0.15, "Flamme nicht an der Zigarette (%.2f m)" % lighter_near)
-	_check(mouth_near < 0.05, "Filter bei den Zügen nicht am Mund (%.2f m)" % mouth_near)
+	_check(mouth_far > 0.0 and mouth_far < 0.05, "Filter bei den Zügen nicht am Mund (%.2f m)" % mouth_far)
+	_check(sagging < 8.0, "knickt nach dem Wegschnippen ab (%.0f Grad)" % sagging)
 	_check(not in_head, "Zigarette steckt bei einem Zug im Kopf oder zeigt nicht nach vorn")
 	_check(glow_puff > glow_rest + 1.0, "Glut glüht beim Zug nicht auf (%.2f / %.2f)" % [glow_puff, glow_rest])
 	_check(smoke_seen and smoke_off_between, "kein Rauch beim Ausatmen oder Rauch ohne Pause")
