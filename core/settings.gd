@@ -1,7 +1,7 @@
 class_name Settings
 extends RefCounted
 ## Spielereinstellungen, gespeichert in user://settings.cfg (gleiche Datei wie Name/IP):
-## Sprache, Grafik (Vollbild, VSync, Qualität), Lautstärke und Mausempfindlichkeit getrennt nach Art
+## Sprache, Eingabegerät, Grafik (Vollbild, VSync, Qualität), Lautstärke und Mausempfindlichkeit getrennt nach Art
 ## des Minispiels (Faktor, 1.0 = Standard). main.gd ruft beim Start apply_all() auf.
 
 const CmdLine := preload("res://core/cmdline.gd")
@@ -22,6 +22,19 @@ const MAX_FACTOR := 3.0
 ## Grafikqualität: 0 niedrig (ohne SSAO und Leuchten, 75 % 3D-Auflösung), 1 mittel (ohne
 ## SSAO), 2 hoch (alles an)
 const QUALITY_NAMES: Array[String] = ["Niedrig", "Mittel", "Hoch"] # loc
+
+## Womit gespielt wird (Einstellung „Steuerung“, angewendet in ui/menu_pad.gd). Kennung -> Anzeigename.
+## AUTO: das zuletzt benutzte Gerät. KEYBOARD: Controller werden ganz ignoriert. CONTROLLER: der Controller, wo
+## er unterstützt wird; Maus und Tastatur gehen trotzdem weiter, damit sich niemand aussperrt.
+const INPUT_AUTO := "auto"
+const INPUT_KEYBOARD := "keyboard"
+const INPUT_CONTROLLER := "controller"
+const INPUT_DEVICES := { # loc
+	"auto": "Automatisch",
+	"keyboard": "Maus und Tastatur",
+	"controller": "Controller",
+}
+static var input_device := INPUT_AUTO
 
 ## Eigene Sprache (Kennung, siehe Languages), "" = noch nie gewählt: dann gilt die des Systems.
 static var language := ""
@@ -89,7 +102,14 @@ static func mouse(kind: String) -> float:
 
 static func set_mouse(kind: String, factor: float) -> void:
 	_ensure_loaded()
-	_mouse[kind] = clampf(factor, MIN_FACTOR, MAX_FACTOR)
+	_mouse[kind] = _mouse_factor(factor)
+
+
+## Kaputte Werte (kein Zahlenwert, nan) zählen als Standard: Mit nan stünde der Blick für immer still.
+static func _mouse_factor(value: Variant) -> float:
+	if not (value is float or value is int) or not is_finite(value):
+		return 1.0
+	return clampf(value, MIN_FACTOR, MAX_FACTOR)
 
 
 ## Speichert die Mauswerte; andere Abschnitte der Datei bleiben erhalten.
@@ -100,6 +120,7 @@ static func save() -> void:
 		cfg.set_value("mouse", kind, _mouse[kind])
 	if language != "":
 		cfg.set_value("general", "language", language)
+	cfg.set_value("input", "device", input_device)
 	cfg.set_value("graphics", "fullscreen", fullscreen)
 	cfg.set_value("graphics", "vsync", vsync)
 	cfg.set_value("graphics", "quality", quality)
@@ -118,8 +139,10 @@ static func _ensure_loaded() -> void:
 	if cfg.load(path) != OK:
 		return
 	for kind: String in MOUSE_KINDS:
-		_mouse[kind] = clampf(float(cfg.get_value("mouse", kind, 1.0)), MIN_FACTOR, MAX_FACTOR)
+		_mouse[kind] = _mouse_factor(cfg.get_value("mouse", kind, 1.0))
 	language = str(cfg.get_value("general", "language", ""))
+	var device := str(cfg.get_value("input", "device", INPUT_AUTO))
+	input_device = device if INPUT_DEVICES.has(device) else INPUT_AUTO
 	fullscreen = bool(cfg.get_value("graphics", "fullscreen", false))
 	vsync = bool(cfg.get_value("graphics", "vsync", true))
 	quality = clampi(int(cfg.get_value("graphics", "quality", 2)), 0, 2)

@@ -1,5 +1,5 @@
 extends CenterContainer
-## Einstellungsfenster (aus Hauptmenü und Pausenmenü): Sprache, Grafik (Vollbild, VSync, Qualität),
+## Einstellungsfenster (aus Hauptmenü und Pausenmenü): Sprache, Steuerung (Eingabegerät), Grafik (Vollbild, VSync, Qualität),
 ## Lautstärke (gesamt, Musik, Effekte) und Mausempfindlichkeit je Spielart; von hier geht es
 ## zur Tastenbelegung (keybind_panel.gd) und zu den Credits (credits_panel.gd).
 ## Änderungen gelten sofort und werden beim Schließen gespeichert.
@@ -40,6 +40,7 @@ func _ready() -> void:
 	PartyTheme.make_title(title, 32)
 	box.add_child(title)
 	box.add_child(_language_row())
+	box.add_child(_input_row())
 	# Grafik
 	box.add_child(_section("Grafik"))
 	var gfx := GridContainer.new()
@@ -149,6 +150,26 @@ func _language_row() -> Control:
 	option.item_selected.connect(func(index: int) -> void:
 		Settings.language = ids[index]
 		Languages.apply(ids[index]))
+	row.add_child(option)
+	return row
+
+
+## Eingabegerät, wirkt sofort (ui/menu_pad.gd). Das Fenster bleibt in jeder Stellung mit der Maus bedienbar.
+func _input_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var label := _text("Steuerung")
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var option := OptionButton.new()
+	option.tooltip_text = "Automatisch: das Gerät, das du zuletzt benutzt hast.\nMaus und Tastatur: Controller werden ignoriert.\nController: gilt in Menüs und wo ein Spiel ihn unterstützt, sonst Maus und Tastatur."
+	var ids := Settings.INPUT_DEVICES.keys()
+	for id: String in ids:
+		option.add_item(Settings.INPUT_DEVICES[id])
+	option.select(ids.find(Settings.input_device))
+	option.item_selected.connect(func(index: int) -> void:
+		Settings.input_device = ids[index]
+		MenuPad.apply_choice())
 	row.add_child(option)
 	return row
 

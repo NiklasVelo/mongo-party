@@ -7,11 +7,15 @@ extends Node
 ##   auch danach nichts aus, erst der nächste; ebenso Steuerkreuz und Stick nach oben (springen).
 ## - Wer in der Abstimmung A noch hält, wenn die Runde beginnt, wählt damit keinen Helden.
 ## - Ein Textfeld des Minispiels bekommt den Fokus nach dem Pausenmenü zurück.
+## - Einstellung „Steuerung“: Bei „Maus und Tastatur“ kommt vom Controller nichts an, bei „Automatisch“ gilt das
+##   zuletzt benutzte Gerät und ein driftender Stick nie, bei „Controller“ bleibt er trotz Mausbewegung. Die
+##   Mausbewegung selbst kommt in jeder Stellung an.
 ## Endet mit 0 (alles gut) oder 1.
 
 const PAD := "res://ui/menu_pad.gd"
 const Overlay := preload("res://ui/round_overlay.tscn")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const DT := 1.0 / 60.0
 
 var _failed := 0
@@ -21,6 +25,8 @@ var _overlay: Control
 ## Was seit dem letzten _reset() beim Kämpfer ankam
 var _seen := { "jump": 0, "special": 0 }
 var _watch := false
+## Bewegung, die bis zu _unhandled_input durchkam (dort lesen die Minispiele die Maus)
+var _looked := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -45,6 +51,7 @@ func _ready() -> void:
 	await _test_start_of_round(ui)
 	await _test_fight()
 	await _test_pause()
+	await _test_choice()
 	await _test_text_field(ui)
 	print("Controller im Spiel: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed else 0)
@@ -149,6 +156,67 @@ func _test_pause() -> void:
 	await _button(JOY_BUTTON_START)
 	await _frames(2)
 	_check(not menu.visible, "Start schließt das Pausenmenü nicht")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_looked += event.relative
+
+
+func _test_choice() -> void:
+	# Automatisch, Maus zuletzt: Ein driftender Stick läuft nicht, springt nicht und schaltet nicht um
+	await _move_mouse("Automatisch")
+	_check(not MenuPad.using and MenuPad.pad() == -1, "Nach der Maus gilt noch der Controller")
+	MenuPad._rested.clear()
+	_reset()
+	for y: float in [-0.75, -0.8, -0.74, -0.8]:
+		Input.parse_input_event(_stick(y))
+		await _frames(2)
+	_check(not MenuPad.using, "Driftender Stick schaltet auf den Controller um")
+	_check(_seen["jump"] == 0, "Driftender Stick springt")
+	await _move_mouse("Automatisch, Stick driftet")
+	# In die Mitte und wieder hinaus ist gewollt
+	Input.parse_input_event(_stick(0.05))
+	await _frames(2)
+	_check(not MenuPad.using, "Stick in der Mitte schaltet auf den Controller um")
+	Input.parse_input_event(_stick(-0.9))
+	await _frames(2)
+	_check(MenuPad.using, "Ein gewollter Ausschlag schaltet nicht auf den Controller um")
+	Input.parse_input_event(_stick(0.0))
+	await _frames(2)
+	# Maus und Tastatur: nichts vom Controller
+	Settings.input_device = Settings.INPUT_KEYBOARD
+	MenuPad.apply_choice()
+	_check(not MenuPad.using, "„Maus und Tastatur“ wirkt nicht sofort")
+	await _expect("A bei „Maus und Tastatur“", JOY_BUTTON_A, 0, 0)
+	await _expect("B bei „Maus und Tastatur“", JOY_BUTTON_B, 0, 0)
+	await _expect("Start bei „Maus und Tastatur“", JOY_BUTTON_START, 0, 0)
+	_check(MenuPad.pad() == -1 and not MenuPad.is_down(0, JOY_BUTTON_A), "„Maus und Tastatur“: Minispiele sehen den Controller noch")
+	await _move_mouse("Maus und Tastatur")
+	# Controller: bleibt bei Mausbewegung, geht aber sofort wieder; die Maus kommt trotzdem an
+	Settings.input_device = Settings.INPUT_CONTROLLER
+	MenuPad._device = -1
+	MenuPad.apply_choice()
+	_check(not MenuPad.using, "„Controller“ ohne Controller: Maus und Tastatur gelten nicht")
+	await _expect("A bei „Controller“", JOY_BUTTON_A, 1, 0)
+	await _move_mouse("Controller")
+	_check(MenuPad.using, "„Controller“: Mausbewegung schaltet ihn ab")
+	# Abgezogen: Maus und Tastatur gelten wieder
+	Input.joy_connection_changed.emit(0, false)
+	_check(not MenuPad.using and MenuPad.pad() == -1, "Abgezogener Controller gilt weiter")
+	Settings.input_device = Settings.INPUT_AUTO
+	MenuPad.apply_choice()
+	_reset()
+
+
+func _move_mouse(what: String) -> void:
+	_looked = Vector2.ZERO
+	var event := InputEventMouseMotion.new()
+	event.position = get_viewport().get_visible_rect().size * 0.5
+	event.relative = Vector2(30, 0)
+	Input.parse_input_event(event)
+	await _frames(2)
+	_check(_looked.x > 0.0, "%s: Mausbewegung kommt nicht beim Minispiel an" % what)
 
 
 func _test_text_field(ui: CanvasLayer) -> void:

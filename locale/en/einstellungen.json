@@ -1,6 +1,11 @@
 {
 	"Einstellungen": "Settings",
 	"Sprache / Language": "Language / Sprache",
+	"Steuerung": "Controls",
+	"Automatisch": "Automatic",
+	"Maus und Tastatur": "Mouse and keyboard",
+	"Controller": "Controller",
+	"Automatisch: das Gerät, das du zuletzt benutzt hast.\nMaus und Tastatur: Controller werden ignoriert.\nController: gilt in Menüs und wo ein Spiel ihn unterstützt, sonst Maus und Tastatur.": "Automatic: the device you used last.\nMouse and keyboard: controllers are ignored.\nController: used in menus and wherever a game supports it, otherwise mouse and keyboard.",
 	"Grafik": "Graphics",
 	"Vollbild (auch F11)": "Fullscreen (or F11)",
 	"VSync": "VSync",

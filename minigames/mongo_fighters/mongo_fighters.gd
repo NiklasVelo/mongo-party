@@ -678,7 +678,7 @@ func _read_input(delta: float) -> Dictionary:
 	return input
 
 
-## Gamepad (das erste angeschlossene), feste Belegung: Stick/Steuerkreuz laufen, nach oben oder A
+## Gamepad (MenuPad.pad(): das benutzte, sonst keins), feste Belegung: Stick/Steuerkreuz laufen, nach oben oder A
 ## springen, nach unten ducken, LB/RB blocken, X leicht, Y schwer, B Spezial.
 ## Gedrückt-Werte (jump, light …) nur im ersten Schritt nach dem Drücken.
 func _joy_state() -> Dictionary:

@@ -410,6 +410,8 @@ Tests: `godot --headless --path . --script tools/emote_test.gd`.
 - Mausempfindlichkeit getrennt
   für Lauf-Spiele (Third-Person), Ego-Sicht (Scharfschützen), Flugspiel und Autospiel
   (Umschauen), je Faktor 0,2–3,0. Gespeichert in `user://settings.cfg`, Abschnitt `mouse`.
+- Steuerung: „Automatisch“ (Standard), „Maus und Tastatur“, „Controller“ (Abschnitt `input`, `Settings.input_device`),
+  wirkt sofort. Regeln unten in „Menüs mit dem Controller“.
 - Code: `core/settings.gd` (`Settings.mouse("flight")` usw.), Fenster `ui/settings_panel.gd`.
   Neue Minispiele mit Maussteuerung multiplizieren ihre Empfindlichkeit mit dem passenden Faktor.
 
@@ -467,10 +469,32 @@ trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel habe
 - Liegt ein Knopf in einem anderen (Shop) oder weit weg, braucht er `focus_neighbor_…`, sonst findet ihn das Steuerkreuz nicht.
 - Minispiele fragen Controller-Knöpfe über `MenuPad.is_down(MenuPad.pad(), JOY_BUTTON_A)` ab, nicht über `Input`: Was
   noch vom Bedienen eines Menüs gedrückt ist, zählt dort erst nach dem Loslassen.
+- Welches Gerät gilt, entscheidet allein `MenuPad` (Einstellung „Steuerung“): `MenuPad.pad()` ist -1, solange der
+  Controller nicht dran ist, dann zählen nur Maus und Tastatur. „Automatisch“: das zuletzt benutzte Gerät; ein nur
+  angeschlossener oder driftender Controller schaltet nie um (der Stick muss vorher in der Mitte gewesen sein). „Maus und Tastatur“:
+  Controller werden überall übergangen. „Controller“: bleibt trotz Mausbewegung an, bis geklickt oder getippt wird. Maus
+  und Tastatur gehen in jeder Stellung weiter, auch in Minispielen mit Controller-Steuerung.
+- Wer Controller-Ereignisse selbst in `_input` auswertet, fragt vorher `MenuPad.skips(event)`.
+- Im Spiel selbst unterstützt bisher nur Mongo Fighters den Controller.
 - Tippen (Name, Adresse, Anmeldung, Chat) und neue Tasten belegen geht nur mit der Tastatur; aus einem Textfeld kommt man mit
   dem Steuerkreuz oder B immer wieder heraus.
 - Tests: `tools/menue_controller_test.tscn` (jedes Menü: alles erreichbar, überall ein Weg zurück) und
   `tools/controller_spiel_test.tscn` (nichts löst doppelt aus). Ein neues Menü dort eintragen.
+
+## Umschauen mit gefangener Maus
+
+Minispiele lesen die Maus in `_unhandled_input` (`InputEventMouseMotion`, nur bei `MOUSE_MODE_CAPTURED`). In der Bildmitte
+darf dabei kein Bedienfeld mit `MOUSE_FILTER_STOP` liegen, sonst verschluckt es die Bewegung.
+
+Unter Windows kommt die Bewegung der gefangenen Maus nur über „Raw Input“. Der bleibt in Godot 4.7.2 auf einzelnen Rechnern
+aus (godot#126574, oft nach einem Fensterwechsel; über Fernzugriff godot#95501): Laufen und Klicken gehen, der Blick steht.
+`core/mouse_guard.gd` (Knoten in `core/main.gd`) merkt, dass sich der Zeiger bewegt, ohne dass Ereignisse kommen, und schickt
+die Bewegung selbst, für alle Minispiele. Kommt wieder eine echte, hört er auf. Er schreibt Zeilen mit `[Eingabe]` ins
+Protokoll (`user://logs/godot.log`): Mausmodus, Fokus, Steuerung, Zahl und Typ der Controller, Empfindlichkeit, und ob
+Bewegung ankommt. Mit Godot ab 4.8 lässt sich der Fehler auch an der Wurzel abstellen
+(`input_devices/compatibility/windows/disable_raw_event_bulk_processing`).
+
+Test: `tools/maus_umschauen_test.tscn` (Wächter und jedes Minispiel mit gefangener Maus).
 
 ## Hilfen im Spiel
 

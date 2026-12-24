@@ -17,6 +17,7 @@ const EmoteWheel := preload("res://ui/emote_wheel.gd")
 ## manchmal im Ladescreen hängen.
 const PlayerAvatarScene := preload("res://core/character/player_avatar.tscn")
 const MenuPad := preload("res://ui/menu_pad.gd")
+const MouseGuard := preload("res://core/mouse_guard.gd")
 const SplashScreen := preload("res://ui/splash_screen.gd")
 
 enum Screen { NONE, MAIN_MENU, LOBBY, IN_GAME }
@@ -64,6 +65,7 @@ func _ready() -> void:
 	add_child(MenuPad.new())
 	move_child(get_child(-1), 0) # erster Knoten: sieht Eingaben nach allen anderen
 	add_child(EmoteWheel.new())
+	add_child(MouseGuard.new())
 
 	# Einleitung mit Musik (Logo, Kamerafahrt, Titel). Zum Testen überspringen: --no-intro
 	var splash: SplashScreen = null
