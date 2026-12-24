@@ -1869,7 +1869,9 @@ eines Teams bekommen deshalb dieselben Punkte.
 - **Beweglich:** Erntewagen, Zug und Kranlast fahren vor der Strecke hin und her (`SHUTTLES`),
   Hubwände kommen aus dem Boden (`LIFT_WALLS`), Werbetafeln drehen sich (`TURNING_BOARDS`), in jeder
   Sprungstrecke schweben Plattformen; dazu Windmühle und Baukran als Kulisse. Alles ist nur eine
-  Funktion der Zeit (`Course.update`), also ohne Netzverkehr überall gleich.
+  Funktion der Zeit (`Course.update`), also ohne Netzverkehr überall gleich. Ihre Uhr läuft im
+  Physikschritt und springt nie (`_move_course`): Rückt eine Plattform auf einmal weiter, gibt sie
+  dem, der gerade abspringt, dieses Tempo mit und schleudert ihn weg.
 - **Umland** (`horizont.gd`, nur Bild): Oasenstadt und geschichtete Berge hinter der Strecke, Zeltlager, Wasserturm und Oase hinter dem Turm, Ballons.
   Bewusst blasser als die Strecke, damit Runner davor auffallen; liegt außerhalb von `Course.FIELD` und ändert keine Schusslinie.
   Anzeigen aus dem HudKit: Uhr mit Durchgang, Köpfe aller Spieler, Punktetafel (Fadenkreuz = Sniper), Magazin mit Patronen.
