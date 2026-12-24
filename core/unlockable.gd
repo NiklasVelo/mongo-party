@@ -111,13 +111,13 @@ func rarity_rank() -> int:
 	return RARITIES.keys().find(rarity)
 
 
-## Sortierung für Listen (Spind): seltenste Stufe zuerst, in einer Stufe nach Name, zuletzt nach Kennung.
+## Sortierung für Listen (Spind): seltenste Stufe zuerst, in einer Stufe nach Name (in der eigenen Sprache), zuletzt nach Kennung.
 static func rarer_first(a: Variant, b: Variant) -> bool: # zwei Unlockable (Kosmetik oder Emote)
 	var rank_a: int = a.rarity_rank()
 	var rank_b: int = b.rarity_rank()
 	if rank_a != rank_b:
 		return rank_a > rank_b
-	var by_title: int = a.title.naturalnocasecmp_to(b.title)
+	var by_title: int = Loc.t(a.title).naturalnocasecmp_to(Loc.t(b.title))
 	return by_title < 0 if by_title != 0 else a.id < b.id
 
 

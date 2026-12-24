@@ -35,8 +35,9 @@ seine Übersetzung von Hand zum neuen verschieben und den alten löschen.
 
 ## Festgelegte Begriffe (Englisch)
 
-Locker und kurz, amerikanische Schreibweise (color), du-Ton, keine Übersetzung Wort für Wort. Namen von Modi, Figuren und
-Eigennamen (Mongo Party, Battle Pass, Tung Tung Tung Sahur) bleiben, wie sie sind. Dieselben Begriffe überall:
+Locker und kurz, amerikanische Schreibweise (color), du-Ton, keine Übersetzung Wort für Wort. Sprechende Namen von
+Modi, Mutationen und Kosmetik werden übersetzt (`locale/en/modi.json`), Eigennamen (Mongo …, Battle Pass, Tung Tung Tung Sahur,
+Femme Soule, Pirsch GT3 SR) bleiben. Witze sinngemäß. Dieselben Begriffe überall:
 
 | Deutsch | Englisch | | Deutsch | Englisch |
 |---|---|---|---|---|
@@ -50,6 +51,9 @@ Eigennamen (Mongo Party, Battle Pass, Tung Tung Tung Sahur) bleiben, wie sie sin
 | zuschauen | spectate | | Mongo-Münzen | Mongo Coins |
 | Los, Auslosung | raffle ticket, draw | | abholen | claim |
 | Rekord | record | | gewöhnlich, selten, episch, legendär | common, rare, epic, legendary |
+| laufen / springen / ducken | move / jump / crouch | | Durchgang | round (3 rounds) |
+| Treffer, ein Treffer reicht | hit, one hit is enough | | raus sein | be out |
+| Taler | thalers | | Ansage, Stich (Stichfest) | bid, trick |
 | Serversprache | server language | | Wiederherstellungscode | recovery code |
 | anmelden / abmelden | log in / log out | | Benutzername / Anzeigename | username / display name |
 
@@ -76,8 +80,10 @@ Geschrieben wird weiter Deutsch, direkt im Code. Der deutsche Text ist der Schl�
   Vorlagen: `ui/hub_bar.gd` (baut die offene Seite neu), `ui/round_overlay.gd`, `lobby/lobby_screen.gd`.
 - **Nie mit angezeigtem Text rechnen:** Vergleiche, Schlüssel und Rekorde benutzen Kennungen oder den deutschen Text,
   nie das Ergebnis von `tr()`. Log-Ausgaben bleiben deutsch und werden nicht übersetzt.
-- **Gleiche Wörter prüfen:** Ein Label übersetzt auch Titel von Minispielen. „Flieger“ ist ein Modus (bleibt) und ein Fach im Spind
-  (Planes), deshalb hat das Fach einen Kontext.
+- **Gleiche Wörter prüfen:** „Flieger“ ist ein Modus (Dogfight) und ein Fach im Spind (Planes), deshalb hat das Fach einen Kontext.
+  Rekord-Einheiten haben den Kontext „Einheit“ (Schaden: damage, klein), eine Überschrift „Schaden“ also nicht.
+- **Kennungen statt Namen:** Gespeichert und verschickt werden Kennungen (`flieger`, `partyhut`) und Rekorde unter dem deutschen Namen,
+  nie das Ergebnis von `tr()`.
 - `# noloc` nimmt eine Anweisung vom Sammeln aus (z. B. eine interne Kennung, die wie Text aussieht).
 - Übersetzungen muss man beim Einbauen neuer Texte **nicht** mitliefern: Fehlendes ist kein roter Test, nur eine Meldung.
 
@@ -226,5 +232,7 @@ Serversprache in der Lobby erscheint erst, wenn es mehr als eine fertige Sprache
 | `tools/ui_schau.tscn -- --bilder ORDNER --nur einstellungen --lang en` | Prüfbilder in einer Sprache |
 
 `tools/sprachen_werkzeug_test.py` prüft die Werkzeuge, `tools/sprachen_test.tscn` das Spiel: Es legt Test-Sprachen nur als
-Dateien unter `user://` an (auch kaputte) und wählt sie aus. `tools/sprachen_lauf.sh` schickt zwei Clients
+Dateien unter `user://` an (auch kaputte) und wählt sie aus. `tools/sprachen_layout_test.tscn` prüft
+in jeder übersetzten Sprache, dass in Modusauswahl, Abstimmung, Ladescreen, Spind, Shop und Battle Pass kein Name und keine
+Beschreibung abgeschnitten ist (mit `-- --bilder ORDNER` samt Bildern). `tools/sprachen_lauf.sh` schickt zwei Clients
 über das echte Netz dieselben Nachrichten, einer zeigt sie deutsch, einer englisch. Alles läuft im Standardlauf.

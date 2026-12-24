@@ -50,7 +50,7 @@ enum Record { NONE, HIGHEST, FASTEST }
 ## Ewiger Rekord auf dem Server: keiner, höchster Wert (Punkte) oder kürzeste Zeit (Sekunden).
 ## Siehe docs/framework.md, „Rekorde“.
 @export var record: Record = Record.NONE
-## Einheit hinter Punkten, z. B. "Anschläge".
+## Einheit hinter Punkten, z. B. "Anschläge". Übersetzt mit dem Kontext „Einheit“.
 @export var record_unit := ""
 ## Was außerhalb liegt, ist unmöglich und wird kein Rekord (record_max 0 = keine Grenze).
 @export var record_min := 0.0

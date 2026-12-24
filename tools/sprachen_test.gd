@@ -44,6 +44,7 @@ func _ready() -> void:
 	await _test_switching()
 	await _test_window_sizes()
 	_test_title_font()
+	_test_identifiers()
 	_test_saving()
 	await _test_server_language()
 	_test_minigames()
@@ -325,8 +326,8 @@ func _test_switching() -> void:
 			"englische Lobby: %s" % [english])
 	_equal(lobby._bar._tabs["spind"].atr("Spind"), "Locker", "Reiter")
 	_equal(Keybinds.fill("{jump} · {primary}"), "Space · Left click", "Tastennamen")
-	# „Flieger“ ist ein Minispiel und ein Fach im Spind: Der Name des Minispiels bleibt
-	_equal([tr("Flieger"), tr("Flieger", "Fach")], ["Flieger", "Planes"], "gleiches Wort, andere Bedeutung")
+	# „Flieger“ ist ein Minispiel und ein Fach im Spind
+	_equal([tr("Flieger"), tr("Flieger", "Fach")], ["Dogfight", "Planes"], "gleiches Wort, andere Bedeutung")
 	Languages.apply("de")
 	for i in 3:
 		await get_tree().process_frame
@@ -349,6 +350,35 @@ func _test_window_sizes() -> void:
 			_check(need.x <= 1280.0 and need.y <= 720.0, "%s zu groß (%s): %s" % [path.get_file(), id, need])
 			panel.queue_free()
 	Languages.apply("de")
+
+
+## Was gespeichert oder verschickt wird, hängt nie an der eigenen Sprache: Rekorde, Abstimmung, Freischaltungen.
+func _test_identifiers() -> void:
+	const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
+	var seen := {}
+	for id: String in ["de", "en"]:
+		Languages.apply(id)
+		var rows: Array = []
+		for info in MinigameRegistry.all_infos():
+			var game := Minigame.new()
+			game.info = info
+			game.players = [1, 2, 3, 4]
+			GameManager.minigame = game
+			GameManager.minigame_id = info.id
+			for mutation in info.mutations:
+				GameManager.mutation_id = mutation.id
+				rows.append([GameManager._record_key(), GameManager._record_variant(), var_to_bytes(GameManager._record_label())])
+			GameManager.mutation_id = ""
+			rows.append([GameManager._title_of(info.id), GameManager._record_key(), Minigame.winner_message(["Anna"])])
+			GameManager.minigame = null
+			game.free()
+		rows.append(ModeMenu.ModeSettings.sanitize({ "off": ["flieger", "flieger/flak"], "chances": {} }))
+		for item: String in ["partyhut", "flieger_dreidecker", "tanzen"]:
+			rows.append(CosmeticStats.find_item(item).id)
+		seen[id] = rows
+	_check(tr("Flieger") == "Dogfight" and seen["de"] == seen["en"], "Kennungen hängen an der Sprache")
+	Languages.apply("de")
+	GameManager.minigame_id = ""
 
 
 ## Was der Titelschrift fehlt, kommt aus der Ersatzschrift.

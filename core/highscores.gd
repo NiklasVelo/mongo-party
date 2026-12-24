@@ -152,7 +152,7 @@ static func best_entry(entries: Array, fastest: bool) -> Dictionary:
 
 static func format_value(value: float, fastest: bool, unit: String) -> String:
 	if not fastest:
-		return ("%d %s" % [roundi(value), Loc.t(unit)]).strip_edges()
+		return ("%d %s" % [roundi(value), Loc.t(unit, "Einheit")]).strip_edges()
 	var hundredths := roundi(value * 100.0)
 	if hundredths < 6000:
 		return "%d.%02d s" % [hundredths / 100, hundredths % 100]
