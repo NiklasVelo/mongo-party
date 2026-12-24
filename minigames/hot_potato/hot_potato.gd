@@ -344,12 +344,12 @@ func _on_holder(k: int, id: int, giver: int) -> void:
 	if giver >= 0:
 		_add_feed("%s → %s" % [get_player_name(giver), get_player_name(id)])
 	else:
-		_add_feed("%s hat %s Kartoffel!" % [get_player_name(id), "die" if _spuds.size() == 1 else "eine"])
+		_add_feed((tr("%s hat die Kartoffel!") if _spuds.size() == 1 else tr("%s hat eine Kartoffel!")) % get_player_name(id))
 	var taker := _avatars.get_avatar(id)
 	if taker:
 		_fx.ring(taker.global_position + Vector3(0, 0.1, 0), Color(1.0, 0.5, 0.12), 2.6)
 	if id == local_id():
-		_show_message("Du hast %s Kartoffel!" % ("die" if _spuds.size() == 1 else "eine"), 1.2)
+		_show_message(tr("Du hast die Kartoffel!") if _spuds.size() == 1 else tr("Du hast eine Kartoffel!"), 1.2)
 		if _camera:
 			_camera.kick(0.35, 4.0)
 
@@ -359,7 +359,7 @@ func _on_exploded(k: int, id: int) -> void:
 	_spuds[k].node.visible = false
 	_alive.erase(id)
 	var avatar := _avatars.get_avatar(id)
-	_add_feed("BUMM! %s ist raus" % get_player_name(id))
+	_add_feed(tr("BUMM! %s ist raus") % get_player_name(id))
 	if avatar:
 		if _camera:
 			Explosion.spawn(_world, avatar.global_position + Vector3(0, 1.2, 0))
@@ -394,7 +394,7 @@ func _on_game_over(winners: Array[int]) -> void:
 			_fx.confetti(avatar.global_position + Vector3(0, 2.0, 0))
 	if _center_label:
 		_message_time = 99.0
-		_center_label.text = ("%s gewinnt!" % get_player_name(winners[0])) if not winners.is_empty() else "Niemand übrig!"
+		_center_label.text = (tr("%s gewinnt!") % get_player_name(winners[0])) if not winners.is_empty() else "Niemand übrig!"
 
 
 # --- Sprint ---------------------------------------------------------------------------
@@ -808,21 +808,21 @@ func _update_hud(delta: float) -> void:
 		for spud in _spuds:
 			if spud.holder >= 0:
 				holders.append(get_player_name(spud.holder))
-		var holder_text := "Gleich kommt eine neue Kartoffel …"
+		var holder_text := tr("Gleich kommt eine neue Kartoffel …")
 		if holders.size() == 1:
-			holder_text = "%s hat %s Kartoffel" % [holders[0], "die" if _spuds.size() == 1 else "eine"]
+			holder_text = (tr("%s hat die Kartoffel") if _spuds.size() == 1 else tr("%s hat eine Kartoffel")) % holders[0]
 		elif holders.size() == 2:
-			holder_text = "Kartoffeln: %s + %s" % holders
-		_status_label.text = "Noch %d%s  ·  %s" % [_alive.size(), "" if _spuds.size() > 1 else " im Spiel", holder_text]
+			holder_text = tr("Kartoffeln: %s + %s") % holders
+		_status_label.text = (tr("Noch %d  ·  %s") if _spuds.size() > 1 else tr("Noch %d im Spiel  ·  %s")) % [_alive.size(), holder_text]
 	var own_spud := _spud_of(local_id())
 	_warn_label.visible = own_spud >= 0 and not _game_over
 	_danger.set_shader_parameter(&"power", lerpf(0.45, 1.0, _spuds[own_spud].heat) if _warn_label.visible else 0.0)
 	if _warn_label.visible:
 		_warn_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 1000.0 * TAU * lerpf(1.5, 6.0, _spuds[own_spud].heat))
 	if _avatars.local_avatar and not _alive.has(local_id()) and not _game_over:
-		_hint_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: anderen zuschauen")
+		_hint_label.text = Keybinds.fill(tr("{spectate_prev}/{spectate_next}: anderen zuschauen"))
 	elif _elapsed < 10.0:
-		_hint_label.text = Keybinds.fill("{move} laufen · {dash} sprinten (Ausdauer) · {jump} springen · Kartoffel weitergeben: jemanden berühren")
+		_hint_label.text = Keybinds.fill(tr("{move} laufen · {dash} sprinten (Ausdauer) · {jump} springen · Kartoffel weitergeben: jemanden berühren"))
 	else:
 		_hint_label.text = ""
 
@@ -853,7 +853,8 @@ func _build_hud() -> void:
 	_warn_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_warn_label.position = Vector2(-500, -150)
 	_warn_label.custom_minimum_size = Vector2(1000, 0)
-	_warn_label.text = "Du hast %s Kartoffel – berühr jemanden!" % ("die" if _spuds.size() == 1 else "eine")
+	_warn_label.text = tr("Du hast die Kartoffel – berühr jemanden!") if _spuds.size() == 1 \
+			else tr("Du hast eine Kartoffel – berühr jemanden!")
 	_warn_label.visible = false
 	PartyTheme.make_title(_warn_label, 32, Color(1.0, 0.55, 0.25))
 	_hud.add_child(_warn_label)
