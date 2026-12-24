@@ -111,6 +111,9 @@ Mehrere Spielserver gehen auch: je einer mit eigenem Schlüssel und eigenem Verw
 | Konto-Dienst weg | laufende Runden gehen weiter, neue und Beitritte gehen nicht; Ergebnisse werden nachgereicht |
 | Runde endet, bevor alle Ergebnisse beim Dienst sind | sie liegen im Ordner des Ports; die nächste Runde nimmt diesen Port zuerst und reicht sie nach |
 
+Das fertige Spiel schreibt `server.log` gepuffert: Die letzten Zeilen stehen erst in der Datei, wenn der Prozess normal endet, nach `kill -9` fehlen
+sie. Den aktuellen Stand zeigen das Log des Verwalters und `mongo-konten runden`.
+
 ## Wie viele Runden gehen?
 
 Gemessen am 24.12.2026 mit `tools/runden_last.py` (12 Bots, Godot-Editor-Fassung) auf einem geteilten Server mit 16 virtuellen Kernen, auf dem
@@ -141,7 +144,8 @@ begrenzt jetzt den Dienst: ein einzelner Python-Prozess, unabhängig von den Anm
 
 ## Entwickeln und testen
 
-- `tools/private_runde_lauf.sh ORDNER` spielt alles mit echtem Dienst, Verwalter und Clients durch (langer Lauf).
+- `tools/private_runde_lauf.sh ORDNER` spielt alles mit echtem Dienst, Verwalter und Clients durch (langer Lauf). Mit
+  `SPIEL=/pfad/MongoParty.x86_64` davor laufen Server und Clients mit dem fertig exportierten Spiel.
 - `tools/runden_verwalter_test.py`, `tools/private_runde_test.tscn` und `account_service/tests/test_rounds.py` prüfen die Teile einzeln.
 - Clients per Kommandozeile: `--create-round` erstellt eine Runde (der Code steht im Log), `--join-round CODE` tritt bei.
 - `tools/last_lauf.sh ORDNER` misst Runden und Konto-Dienst. Nie auf dem Rechner, auf dem gerade gespielt wird.
