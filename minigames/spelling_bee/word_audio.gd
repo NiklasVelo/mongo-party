@@ -1,7 +1,7 @@
 extends RefCounted
 ## Sprachausgabe von „Spelling Bee“: Die Wörter werden nicht angezeigt, sondern vorgelesen.
 ## Alle Wörter stecken als Ogg-Vorbis-Clips in EINER Datei (assets/woerter/spelling_bee.bin,
-## erzeugt von tools/spelling_bee_sprache.py mit einer deutschen Piper-Stimme). So klingt es auf
+## erzeugt von tools/spelling_bee_sprache.py mit einer künstlichen Stimme). So klingt es auf
 ## jedem Rechner gleich und braucht keine Systemstimme.
 ##
 ## Aufbau der Datei: Deflate-gepackt (zlib-Format; die Clips teilen sich fast denselben Vorbis-Kopf).

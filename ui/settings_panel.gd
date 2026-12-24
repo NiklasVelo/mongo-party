@@ -1,13 +1,14 @@
 extends CenterContainer
 ## Einstellungsfenster (aus Hauptmenü und Pausenmenü): Sprache, Grafik (Vollbild, VSync, Qualität),
 ## Lautstärke (gesamt, Musik, Effekte) und Mausempfindlichkeit je Spielart; von hier geht es
-## zur Tastenbelegung (keybind_panel.gd).
+## zur Tastenbelegung (keybind_panel.gd) und zu den Credits (credits_panel.gd).
 ## Änderungen gelten sofort und werden beim Schließen gespeichert.
 
 signal closed
 
 const KeybindPanel := preload("res://ui/keybind_panel.gd")
 const AccountSettingsPanel := preload("res://ui/account_settings_panel.gd")
+const CreditsPanel := preload("res://ui/credits_panel.gd")
 
 var _keys_button: Button
 var _language_option: OptionButton
@@ -116,6 +117,11 @@ func _ready() -> void:
 		account.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		account.pressed.connect(_open_account.bind(account))
 		row.add_child(account)
+	var credits := Button.new()
+	credits.text = "Credits …"
+	credits.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	credits.pressed.connect(_open_credits.bind(credits))
+	row.add_child(credits)
 	var close := Button.new()
 	close.text = "Fertig"
 	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -163,6 +169,16 @@ func _open_account(button: Button) -> void:
 		if not Account.is_logged_in():
 			_close()
 			return
+		visible = true
+		button.grab_focus())
+	add_sibling(panel)
+
+
+## Credits statt dieses Fensters zeigen; danach geht es hier weiter.
+func _open_credits(button: Button) -> void:
+	var panel := CreditsPanel.new()
+	visible = false
+	panel.closed.connect(func() -> void:
 		visible = true
 		button.grab_focus())
 	add_sibling(panel)

@@ -4,7 +4,7 @@ extends Node
 ##       [--tragen ID,ID+ID,…]  Kosmetiks der Spieler, der Reihe nach (mit „+“ zusammen getragen)
 ##       [--lang en] [--server-lang en]  eigene Sprache und Serversprache (docs/sprachen.md)
 ## Namen: abstimmung, finale, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
-## einstellungen. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
+## einstellungen, credits. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
 
 const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -69,7 +69,25 @@ func _ready() -> void:
 		var panel: Node = load("res://ui/settings_panel.gd").new()
 		add_child(panel)
 		await _shoot("einstellungen", [0.8])
+		panel.queue_free()
+	if _wanted("credits"):
+		# Wie ein Spieler: aus den Einstellungen öffnen, „Fertig“ drücken, danach stehen die Einstellungen wieder da
+		var settings: Control = load("res://ui/settings_panel.gd").new()
+		add_child(settings)
+		await get_tree().process_frame
+		_press(settings, "Credits …")
+		await _shoot("credits", [0.8])
+		var credits := get_child(-1)
+		_press(credits, "Fertig")
+		await _shoot("credits_zu", [0.3])
+		print("Credits geschlossen: ", not is_instance_valid(credits) and settings.visible)
 	get_tree().quit()
+
+
+func _press(root: Node, text: String) -> void:
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button.text == text:
+			button.pressed.emit()
 
 
 func _worn(index: int) -> Dictionary:
