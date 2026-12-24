@@ -21,8 +21,12 @@ const NAMES: Array[String] = ["Bauernhof", "Wald", "Stadt"] # loc
 ## Unsichtbare Wand: Höhe und Dicke (Zäune und Mauern am Rand sind höchstens 2,5 m hoch)
 const WALL_HEIGHT := 40.0
 const WALL_THICKNESS := 2.0
-## Halbe Kantenlänge jeder Karte (alle gleich groß)
-const HALF_SIZE := 32.0
+## Halbe Kantenlänge jeder Karte (alle gleich groß): 78,4 x 78,4 m, das 1,5-fache der früheren 64 x 64 m.
+## Boden, Wege, Zaun, Wand, Verteilung und Umland richten sich danach; feste Plätze (Häuser …) stehen unten je Karte.
+const HALF_SIZE := 39.2
+## Innerer Teil jeder Karte (halbe Kante). Der Streifen darum hat ein Drittel der Fläche und bekommt jedes dritte
+## verteilte Objekt: Sonst ziehen die Häufchen alles zur Mitte, und am Rand gäbe es kaum Verstecke.
+const INNER_HALF := 32.0
 ## Mitte bleibt frei für die Startplätze
 const START_AREA := Rect2(-4, -4, 8, 8)
 
@@ -91,7 +95,7 @@ func _build_farm() -> Array[Vector3]:
 	block(Vector3(0, -0.5, 0), Vector3(half * 2 + 4, 1, half * 2 + 4), Color(0.45, 0.68, 0.32), G.GRASS)
 	deco(Vector3(0, 0.01, 0), Vector3(5, 0.02, half * 2), Color(0.66, 0.56, 0.4), G.DIRT)
 	deco(Vector3(0, 0.012, 0), Vector3(half * 2, 0.02, 4), Color(0.66, 0.56, 0.4), G.DIRT)
-	deco(Vector3(-half / 2.0, 0.011, -half / 2.0), Vector3(3, 0.02, half), Color(0.66, 0.56, 0.4), G.DIRT)
+	deco(Vector3(-16, 0.011, -half / 2.0), Vector3(3, 0.02, half), Color(0.66, 0.56, 0.4), G.DIRT)
 	_edge(1.2, 0.3, Color(0.72, 0.55, 0.36), G.WOOD) # Zaun ringsum
 	# Gebäude als Sichtschutz: [Mitte, Größe, Wand, Dach]
 	var buildings := [ # loc
@@ -99,9 +103,13 @@ func _build_farm() -> Array[Vector3]:
 		[Vector3(21, 0, 19), Vector3(8, 4, 7), Color(0.92, 0.88, 0.78), Color(0.5, 0.25, 0.2), "Wohnhaus"],
 		[Vector3(20, 0, -21), Vector3(6, 3, 5), Color(0.55, 0.42, 0.3), Color(0.35, 0.3, 0.28), "Schuppen"],
 		[Vector3(-21, 0, 19), Vector3(5, 2.5, 8), Color(0.6, 0.5, 0.36), Color(0.38, 0.32, 0.26), "Stall"],
-		[Vector3(-27, 0, 0), Vector3(4, 3, 6), Color(0.5, 0.45, 0.4), Color(0.32, 0.3, 0.3), "Geräteschuppen"],
-		[Vector3(27, 0, 1), Vector3(6, 4, 9), Color(0.7, 0.3, 0.2), Color(0.38, 0.3, 0.28), "Scheune"],
+		[Vector3(-33, 0, 0), Vector3(4, 3, 6), Color(0.5, 0.45, 0.4), Color(0.32, 0.3, 0.3), "Geräteschuppen"],
+		[Vector3(32.5, 0, 1), Vector3(6, 4, 9), Color(0.7, 0.3, 0.2), Color(0.38, 0.3, 0.28), "Scheune"],
 		[Vector3(-9, 0, 25), Vector3(5, 2.5, 4), Color(0.8, 0.8, 0.75), Color(0.45, 0.45, 0.5), "Werkstatt"],
+		[Vector3(30, 0, -32.5), Vector3(9, 4, 6), Color(0.72, 0.26, 0.2), Color(0.4, 0.3, 0.28), "Scheune"],
+		[Vector3(30, 0, 33.5), Vector3(8, 3, 5), Color(0.62, 0.46, 0.32), Color(0.38, 0.3, 0.26), "Schuppen"],
+		[Vector3(-34, 0, -29), Vector3(5, 3, 8), Color(0.9, 0.86, 0.76), Color(0.46, 0.28, 0.22), "Stall"],
+		[Vector3(-32, 0, 33), Vector3(8, 3.5, 5), Color(0.58, 0.46, 0.34), Color(0.36, 0.3, 0.26), "Stall"],
 	]
 	var blocked: Array[Rect2] = [START_AREA]
 	for b: Array in buildings:
@@ -110,21 +118,24 @@ func _build_farm() -> Array[Vector3]:
 	# Hühnerstall: kleinstes Haus, als Objekt gebaut, damit man sich in ihn verwandeln kann
 	prop(Props.HUT, Vector3(9, 0, 26), 0.0)
 	blocked.append(Rect2(7, 24.5, 4, 3))
-	# Silo (rund, hoch)
-	_silo(Vector3(-8, 0, -27))
-	blocked.append(Rect2(-10.5, -29.5, 5, 5))
+	# Silos (rund, hoch)
+	for p in [Vector3(-8, 0, -27), Vector3(-26, 0, -33.5)]:
+		_silo(p)
+		blocked.append(Rect2(p.x - 2.5, p.z - 2.5, 5, 5))
 	# Bäume
 	for p in [Vector3(-4, 0, -17), Vector3(6, 0, -8), Vector3(-17, 0, 3), Vector3(16, 0, -2),
 			Vector3(-6, 0, 9), Vector3(5, 0, 16), Vector3(-28, 0, -12), Vector3(28, 0, -14),
 			Vector3(12, 0, -28), Vector3(-15, 0, 28), Vector3(27, 0, 28), Vector3(-27, 0, 27),
-			Vector3(14, 0, 8), Vector3(-13, 0, -7)]:
+			Vector3(14, 0, 8), Vector3(-13, 0, -7),
+			Vector3(35.5, 0, -21), Vector3(35.5, 0, 16), Vector3(16, 0, -35), Vector3(-15, 0, -35),
+			Vector3(-35.5, 0, 13), Vector3(7, 0, 35), Vector3(-19, 0, 34.5)]:
 		# Verschieden gedreht, sonst fiele ein Verwandelter an seiner Drehung auf
 		prop(Props.TREE, p, p.x * 1.7 + p.z * 0.9)
 		blocked.append(Rect2(p.x - 0.5, p.z - 0.5, 1.0, 1.0))
 	var kinds: Array[int] = []
 	for k in Props.SCATTERED:
 		kinds.append(k)
-	return scatter(5150, kinds, 220, blocked)
+	return scatter(5150, kinds, 330, blocked)
 
 
 func _silo(center: Vector3) -> void:
@@ -148,23 +159,26 @@ func _build_forest() -> Array[Vector3]:
 	block(Vector3(0, -0.5, 0), Vector3(half * 2 + 4, 1, half * 2 + 4), Color(0.33, 0.5, 0.24), G.GRASS)
 	_edge(1.4, 0.3, Color(0.5, 0.36, 0.22), G.WOOD) # Wildzaun
 	# Waldwege (Erde), in Stücken, damit sie sich schlängeln
-	var path := [Vector3(0, 0, 0), Vector3(6, 0, -8), Vector3(4, 0, -18), Vector3(12, 0, -26),
-			Vector3(0, 0, 0), Vector3(-9, 0, 6), Vector3(-14, 0, 16), Vector3(-22, 0, 22),
-			Vector3(0, 0, 0), Vector3(10, 0, 6), Vector3(18, 0, 12)]
+	var path := [Vector3(0, 0, 0), Vector3(6, 0, -8), Vector3(4, 0, -18), Vector3(12, 0, -26), Vector3(17, 0, -37),
+			Vector3(0, 0, 0), Vector3(-9, 0, 6), Vector3(-14, 0, 16), Vector3(-22, 0, 22), Vector3(-26, 0, 37),
+			Vector3(0, 0, 0), Vector3(10, 0, 6), Vector3(18, 0, 12), Vector3(27, 0, 12), Vector3(37, 0, 19)]
 	for i in path.size() - 1:
 		if path[i + 1] == Vector3.ZERO:
 			continue
 		_strip(path[i], path[i + 1], 2.6, Color(0.5, 0.4, 0.28), G.DIRT)
 	deco(Vector3(0, 0.013, 0), Vector3(9, 0.02, 9), Color(0.42, 0.58, 0.28), G.GRASS) # Lichtung
 	var blocked: Array[Rect2] = [START_AREA.grow(1.0)]
-	# Försterhütte und Holzschuppen
+	# Försterhütte und zwei Holzschuppen
 	building(Vector3(-19, 0, -19), Vector3(8, 3.5, 6), Color(0.52, 0.36, 0.22), Color(0.3, 0.24, 0.2), "Försterhütte") # loc
 	blocked.append(Rect2(-23, -22, 8, 6))
 	building(Vector3(-25, 0, -8), Vector3(4, 2.5, 5), Color(0.46, 0.32, 0.2), Color(0.28, 0.22, 0.18), "Holzschuppen") # loc
 	blocked.append(Rect2(-27, -10.5, 4, 5))
-	# Hochsitz
-	_stand(Vector3(21, 0, -18))
-	blocked.append(Rect2(19.5, -19.5, 3, 3))
+	building(Vector3(31, 0, -31), Vector3(6, 2.6, 5), Color(0.5, 0.35, 0.22), Color(0.3, 0.23, 0.18), "Holzschuppen") # loc
+	blocked.append(Rect2(28, -33.5, 6, 5))
+	# Hochsitze
+	for p in [Vector3(21, 0, -18), Vector3(-34, 0, 27)]:
+		_stand(p)
+		blocked.append(Rect2(p.x - 1.5, p.z - 1.5, 3, 3))
 	# Teich mit Steinen am Ufer (flach, man kann durchlaufen)
 	deco(Vector3(15, 0.015, 18), Vector3(9, 0.02, 7), Color(0.2, 0.42, 0.55))
 	deco(Vector3(15, 0.016, 18), Vector3(7, 0.02, 9), Color(0.2, 0.42, 0.55))
@@ -172,7 +186,8 @@ func _build_forest() -> Array[Vector3]:
 	# Große Felsbrocken und umgestürzte Stämme als Sichtschutz
 	for r: Array in [[Vector3(-6, 0, -24), Vector3(4, 2.2, 3)], [Vector3(26, 0, 4), Vector3(3, 2.6, 4)],
 			[Vector3(-27, 0, 12), Vector3(3.5, 2.0, 3)], [Vector3(6, 0, 27), Vector3(4, 1.8, 2.5)],
-			[Vector3(-12, 0, -4), Vector3(2.5, 1.6, 2.5)]]:
+			[Vector3(-12, 0, -4), Vector3(2.5, 1.6, 2.5)], [Vector3(34.5, 0, -14), Vector3(3, 2.2, 4)],
+			[Vector3(-34, 0, -29), Vector3(3.5, 2.4, 3)], [Vector3(-13, 0, 34), Vector3(4, 2.0, 2.5)]]:
 		var size: Vector3 = r[1]
 		var cap := Vector3(size.x * 0.5, 0.6, size.z * 0.6)
 		var cap_center := Vector3(size.x * 0.3, size.y + 0.3, 0)
@@ -182,7 +197,8 @@ func _build_forest() -> Array[Vector3]:
 		], [[Vector3(0, size.y / 2.0, 0), size], [cap_center, cap]])
 		blocked.append(Rect2(r[0].x - r[1].x / 2.0, r[0].z - r[1].z / 2.0, r[1].x, r[1].z))
 	for l: Array in [[Vector3(14, 0, -6), Vector3(7, 0.9, 0.9)], [Vector3(-16, 0, 6), Vector3(0.9, 0.9, 8)],
-			[Vector3(-4, 0, 20), Vector3(6, 0.8, 0.8)], [Vector3(8, 0, -27), Vector3(0.8, 0.8, 5)]]:
+			[Vector3(-4, 0, 20), Vector3(6, 0.8, 0.8)], [Vector3(8, 0, -27), Vector3(0.8, 0.8, 5)],
+			[Vector3(27, 0, 33), Vector3(7, 0.9, 0.9)], [Vector3(-35, 0, 1), Vector3(0.9, 0.9, 7)]]:
 		big("Baumstamm", l[0], [["box", l[1], Vector3(0, l[1].y / 2.0, 0), Color(0.42, 0.3, 0.2), G.WOOD]], # loc
 				[[Vector3(0, l[1].y / 2.0, 0), l[1]]])
 		blocked.append(Rect2(l[0].x - l[1].x / 2.0, l[0].z - l[1].z / 2.0, l[1].x, l[1].z))
@@ -191,7 +207,7 @@ func _build_forest() -> Array[Vector3]:
 	rng.seed = 7331
 	var trees: Array[Vector3] = []
 	var tries := 0
-	while trees.size() < 52 and tries < 4000:
+	while trees.size() < 78 and tries < 6000:
 		tries += 1
 		var p := Vector3(rng.randf_range(-half + 2.0, half - 2.0), 0, rng.randf_range(-half + 2.0, half - 2.0))
 		var free := true
@@ -209,7 +225,7 @@ func _build_forest() -> Array[Vector3]:
 		blocked.append(Rect2(t.x - 0.5, t.z - 0.5, 1.0, 1.0))
 	var kinds: Array[int] = [Props.STUMP, Props.ROCK, Props.MUSHROOM, Props.FERN, Props.LEAVES,
 			6, 8, Props.STUMP, Props.FERN] # dazu Busch und Holzstapel
-	return scatter(8642, kinds, 190, blocked)
+	return scatter(8642, kinds, 285, blocked)
 
 
 ## Hochsitz: vier Pfosten, Plattform und Dach (oben kommt niemand hin, nur Sichtschutz).
@@ -241,8 +257,8 @@ func _build_city() -> Array[Vector3]:
 	# Straßenkreuz mit Mittelstreifen
 	deco(Vector3(0, 0.01, 0), Vector3(8, 0.02, half * 2), asphalt, G.STONE)
 	deco(Vector3(0, 0.012, 0), Vector3(half * 2, 0.02, 8), asphalt, G.STONE)
-	for i in 14:
-		var t := -half + 2.5 + i * 4.6
+	for i in 17:
+		var t := -half + 2.4 + i * 4.3
 		if absf(t) < 5.0:
 			continue
 		deco(Vector3(0, 0.02, t), Vector3(0.2, 0.02, 2.0), Color(0.95, 0.95, 0.9))
@@ -257,23 +273,29 @@ func _build_city() -> Array[Vector3]:
 	var blocked: Array[Rect2] = [START_AREA]
 	# Häuser: [Mitte, Größe, Farbe]
 	var houses := [ # loc
-		[Vector3(12, 0, 26), Vector3(12, 9, 8), Color(0.86, 0.78, 0.62), "Wohnblock"],
-		[Vector3(26, 0, 24), Vector3(8, 6, 12), Color(0.7, 0.45, 0.38), "Stadthaus"],
+		[Vector3(12, 0, 33), Vector3(12, 9, 8), Color(0.86, 0.78, 0.62), "Wohnblock"],
+		[Vector3(33, 0, 27), Vector3(8, 6, 12), Color(0.7, 0.45, 0.38), "Stadthaus"],
 		[Vector3(25, 0, 10), Vector3(10, 12, 8), Color(0.78, 0.8, 0.84), "Bürohaus"],
 		[Vector3(10, 0, 13), Vector3(4, 3, 3), Color(0.95, 0.7, 0.3), "Kiosk"],
-		[Vector3(-26, 0, 27), Vector3(8, 7, 6), Color(0.82, 0.62, 0.5), "Stadthaus"],
-		[Vector3(10, 0, -25), Vector3(10, 16, 10), Color(0.55, 0.62, 0.7), "Hochhaus"],
-		[Vector3(25, 0, -26), Vector3(8, 5, 8), Color(0.9, 0.86, 0.7), "Stadthaus"],
-		[Vector3(24, 0, -10), Vector3(10, 7, 6), Color(0.66, 0.72, 0.58), "Stadthaus"],
-		[Vector3(-12, 0, -25), Vector3(14, 8, 8), Color(0.78, 0.55, 0.45), "Wohnblock"],
-		[Vector3(-27, 0, -12), Vector3(6, 6, 14), Color(0.88, 0.84, 0.78), "Wohnblock"],
-		[Vector3(-27, 0, 9), Vector3(6, 5, 6), Color(0.72, 0.7, 0.82), "Stadthaus"],
+		[Vector3(21, 0, 21), Vector3(6, 6, 6), Color(0.84, 0.72, 0.56), "Stadthaus"],
+		[Vector3(23.5, 0, 34), Vector3(6, 7, 6), Color(0.62, 0.7, 0.76), "Stadthaus"],
+		[Vector3(-32, 0, 33), Vector3(8, 7, 6), Color(0.82, 0.62, 0.5), "Stadthaus"],
+		[Vector3(-16, 0, 34), Vector3(10, 8, 6), Color(0.74, 0.58, 0.5), "Wohnblock"],
+		[Vector3(-34, 0, 21), Vector3(3, 3, 4), Color(0.5, 0.74, 0.7), "Kiosk"],
+		[Vector3(11, 0, -32), Vector3(10, 16, 10), Color(0.55, 0.62, 0.7), "Hochhaus"],
+		[Vector3(31, 0, -32), Vector3(8, 5, 8), Color(0.9, 0.86, 0.7), "Stadthaus"],
+		[Vector3(31.5, 0, -10), Vector3(10, 7, 6), Color(0.66, 0.72, 0.58), "Stadthaus"],
+		[Vector3(22, 0, -21), Vector3(8, 9, 8), Color(0.8, 0.54, 0.42), "Wohnblock"],
+		[Vector3(-12, 0, -32.5), Vector3(14, 8, 8), Color(0.78, 0.55, 0.45), "Wohnblock"],
+		[Vector3(-33.5, 0, -12), Vector3(6, 6, 14), Color(0.88, 0.84, 0.78), "Wohnblock"],
+		[Vector3(-30, 0, -30), Vector3(10, 6, 8), Color(0.7, 0.76, 0.66), "Stadthaus"],
+		[Vector3(-33.5, 0, 9), Vector3(6, 5, 6), Color(0.72, 0.7, 0.82), "Stadthaus"],
 	]
 	for h: Array in houses:
 		_house(h[0], h[1], h[2], h[3])
 		blocked.append(Rect2(h[0].x - h[1].x / 2.0, h[0].z - h[1].z / 2.0, h[1].x, h[1].z))
 	# Park mit Brunnen (Viertel links vorn)
-	deco(Vector3(-15, 0.014, 16), Vector3(18, 0.02, 16), Color(0.4, 0.62, 0.3), G.GRASS)
+	deco(Vector3(-17, 0.014, 18), Vector3(24, 0.02, 20), Color(0.4, 0.62, 0.3), G.GRASS)
 	big("Brunnen", Vector3(-15, 0, 15), [ # loc
 		["box", Vector3(4, 0.7, 4), Vector3(0, 0.35, 0), Color(0.7, 0.7, 0.68), G.STONE],
 		["box", Vector3(3.4, 0.02, 3.4), Vector3(0, 0.72, 0), Color(0.3, 0.55, 0.75)],
@@ -281,38 +303,46 @@ func _build_city() -> Array[Vector3]:
 	], [[Vector3(0, 0.35, 0), Vector3(4, 0.7, 4)], [Vector3(0, 1.2, 0), Vector3(0.6, 1.0, 0.6)]])
 	blocked.append(Rect2(-17, 13, 4, 4))
 	for p in [Vector3(-22, 0, 12), Vector3(-9, 0, 20), Vector3(-20, 0, 21), Vector3(-10, 0, 10),
-			Vector3(-23, 0, 18), Vector3(-6, 0, 15)]:
+			Vector3(-23, 0, 18), Vector3(-6, 0, 15), Vector3(-26, 0, 25), Vector3(-13, 0, 26), Vector3(-27.5, 0, 13)]:
 		prop(Props.TREE, p, p.x * 1.3 + p.z * 0.7)
 		blocked.append(Rect2(p.x - 0.5, p.z - 0.5, 1.0, 1.0))
 	# Straßenbäume
-	for p in [Vector3(5.5, 0, 20), Vector3(-5.5, 0, -14), Vector3(17, 0, 5.5), Vector3(-18, 0, -5.5)]:
+	for p in [Vector3(5.5, 0, 20), Vector3(-5.5, 0, -14), Vector3(17, 0, 5.5), Vector3(-18, 0, -5.5),
+			Vector3(-5.5, 0, 31), Vector3(28, 0, -5.5)]:
 		prop(Props.TREE, p, p.x * 0.9 - p.z)
 		blocked.append(Rect2(p.x - 0.5, p.z - 0.5, 1.0, 1.0))
-	# Parkende Autos am Straßenrand und auf dem Parkplatz (rechts hinten)
+	# Parkende Autos am Straßenrand und auf den Parkplätzen (rechts hinten und hinter dem Bürohaus)
 	var cars: Array[Vector3] = [Vector3(2.6, 0, 11), Vector3(-2.6, 0, 17), Vector3(2.6, 0, -12),
-			Vector3(-2.6, 0, -22), Vector3(-2.6, 0, 26)]
+			Vector3(-2.6, 0, -22), Vector3(-2.6, 0, 26), Vector3(2.6, 0, 34)]
 	for i in cars.size():
 		prop(Props.CAR, cars[i], PI / 2.0 if i % 2 == 0 else -PI / 2.0)
-	var lot: Array[Vector3] = [Vector3(9, 0, -8), Vector3(9, 0, -13), Vector3(15, 0, -15)]
+	var lot: Array[Vector3] = [Vector3(9, 0, -8), Vector3(9, 0, -13), Vector3(15, 0, -15),
+			Vector3(22, 0, 2.6), Vector3(34.5, 0, 9), Vector3(34.5, 0, 14)]
 	for i in lot.size():
 		prop(Props.CAR, lot[i], 0.0 if i % 2 == 0 else PI)
 	for c in cars + lot:
 		blocked.append(Rect2(c.x - 2.0, c.z - 2.0, 4.0, 4.0))
 	for k in 4:
 		deco(Vector3(6.5 + k * 3.0, 0.015, -13), Vector3(0.15, 0.02, 4.5), Color(0.95, 0.95, 0.9))
+	for k in 3:
+		deco(Vector3(34.5, 0.015, 6.5 + k * 5.0), Vector3(4.5, 0.02, 0.15), Color(0.95, 0.95, 0.9))
 	# Baustelle (links hinten): Bauzaun-Stücke und Container
-	for f: Array in [[Vector3(-14, 0, -14), Vector3(8, 1.6, 0.15)], [Vector3(-18, 0, -10.5), Vector3(0.15, 1.6, 5)]]:
+	for f: Array in [[Vector3(-14, 0, -14), Vector3(8, 1.6, 0.15)], [Vector3(-18, 0, -10.5), Vector3(0.15, 1.6, 5)],
+			[Vector3(-13, 0, -25), Vector3(10, 1.6, 0.15)]]:
 		block(f[0] + Vector3(0, f[1].y / 2.0, 0), f[1], Color(0.95, 0.75, 0.2))
 	blocked.append(Rect2(-18.5, -14.5, 9, 0.9))
 	blocked.append(Rect2(-18.5, -13.5, 0.9, 6))
+	blocked.append(Rect2(-18.5, -25.5, 11, 0.9))
 	prop(Props.SKIP, Vector3(-12, 0, -10), 0.3)
 	prop(Props.SKIP, Vector3(-21, 0, -18), 1.7)
+	prop(Props.SKIP, Vector3(-11, 0, -20), 1.2)
 	blocked.append(Rect2(-13.5, -11.5, 3, 3))
 	blocked.append(Rect2(-22.5, -19.5, 3, 3))
+	blocked.append(Rect2(-12.5, -21.5, 3, 3))
 	var kinds: Array[int] = [Props.BIN, Props.HYDRANT, Props.MAILBOX, Props.BENCH, Props.CONE,
 			Props.COLUMN, Props.PLANTER, Props.SKIP, Props.BIN, Props.CONE, Props.PLANTER,
 			0, 1, 4, 6, 10] # dazu Kiste, Fass, Sack, Busch und Reifen
-	return scatter(4711, kinds, 180, blocked)
+	return scatter(4711, kinds, 270, blocked)
 
 
 ## Stadthaus: Block mit Flachdach, Fensterreihen pro Stockwerk vorn und hinten, Tür vorn.
@@ -379,8 +409,9 @@ func _edge(height: float, thickness: float, color: Color, kind: int) -> void:
 	for i in 4:
 		var turn := Basis(Vector3.UP, i * PI / 2.0)
 		poly.box(Vector3(half * 2 + thickness, 0.12, thickness + 0.1), Transform3D(turn, turn * Vector3(0, height + 0.05, -half - 0.05)), color.lightened(0.15))
-		for k in 17:
-			poly.box(Vector3(0.36, height + 0.3, 0.3), Transform3D(turn, turn * Vector3(-half + k * half / 8.0, (height + 0.3) / 2.0, -half - thickness / 2.0 - 0.1)), color.darkened(0.18))
+		var gaps := roundi(half / 2.0) # alle 4 m ein Pfosten
+		for k in gaps + 1:
+			poly.box(Vector3(0.36, height + 0.3, 0.3), Transform3D(turn, turn * Vector3(-half + k * half * 2.0 / gaps, (height + 0.3) / 2.0, -half - thickness / 2.0 - 0.1)), color.darkened(0.18))
 	poly.commit(world)
 
 
@@ -403,7 +434,7 @@ func scatter(seed_value: int, kinds: Array[int], count: int, blocked: Array[Rect
 	rng.seed = seed_value
 	var placed: Array[Vector3] = []
 	var tries := 0
-	while placed.size() < count and tries < 8000:
+	while placed.size() < count and tries < 20000:
 		tries += 1
 		var kind := kinds[rng.randi() % kinds.size()]
 		var pos := Vector3(rng.randf_range(-half + 1.5, half - 1.5), 0,
@@ -412,6 +443,8 @@ func scatter(seed_value: int, kinds: Array[int], count: int, blocked: Array[Rect
 		if placed.size() > 0 and rng.randf() < 0.55:
 			pos = placed[rng.randi() % placed.size()] + Vector3(rng.randf_range(-2.2, 2.2), 0, rng.randf_range(-2.2, 2.2))
 		var free := absf(pos.x) < half - 1.0 and absf(pos.z) < half - 1.0
+		if (maxf(absf(pos.x), absf(pos.z)) > INNER_HALF) != (placed.size() % 3 == 2):
+			free = false
 		for r in blocked:
 			if r.grow(0.8).has_point(Vector2(pos.x, pos.z)):
 				free = false

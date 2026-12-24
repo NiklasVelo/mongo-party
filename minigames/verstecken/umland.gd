@@ -6,7 +6,7 @@ extends "res://minigames/seifenkiste/renn_kulisse.gd"
 
 const GAP := 6.0
 
-var _half := 32.0
+var _half := 0.0 # setzt build_around
 
 
 func build_around(id: String, half: float) -> void:
