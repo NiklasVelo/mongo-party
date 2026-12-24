@@ -103,6 +103,10 @@ var _hp_dirty: Dictionary = {}
 var _hp_send := 0.0
 
 # Nur Testbots
+const BOT_TURN := 16.0 # so schnell dreht der Oberkörper zum Ziel (Anteil je Sekunde)
+const BOT_AIMED := 1.2 # erst schießen, wenn er grob (rad) hinzeigt; das kostet ihn höchstens ein paar Bilder
+const BOT_KEEP := 0.5 # ein anderer Gegner muss so viele Meter näher sein, damit der Bot umschwenkt
+var _bot_target_id := -1
 var _bot_build_wait := 2.0
 var _bot_strafe := 1.0
 var _bot_strafe_wait := 1.0
@@ -1363,9 +1367,13 @@ func _bot_target(pos: Vector3) -> PlayerAvatar:
 		if id == own.player_id or _same_team(id, own.player_id):
 			continue
 		var other := _avatars.get_avatar(id)
-		if other and other.global_position.distance_to(pos) < best_distance:
-			best_distance = other.global_position.distance_to(pos)
+		if other == null:
+			continue
+		var distance := other.global_position.distance_to(pos) - (BOT_KEEP if id == _bot_target_id else 0.0)
+		if distance < best_distance:
+			best_distance = distance
 			best = other
+	_bot_target_id = best.player_id if best else -1
 	return best
 
 
@@ -1386,12 +1394,16 @@ func _bot_tick(delta: float) -> void:
 	var to := target.global_position - own.global_position
 	to.y = 0.0
 	var distance := to.length()
-	var yaw := atan2(-to.x, -to.z) if weapon["melee"] else aim_yaw(own.global_position, target.global_position, stats)
-	yaw += randf_range(-0.02, 0.02)
-	own.camera_yaw = yaw
+	var aim := atan2(-to.x, -to.z) if weapon["melee"] else aim_yaw(own.global_position, target.global_position, stats)
+	# Oberkörper und Kamera drehen weich mit; die Streuung bekommt nur der einzelne Schuss. Beides zusammen
+	# ließ den Mech früher in jedem Bild zucken.
+	own.camera_yaw = lerp_angle(own.camera_yaw, aim, 1.0 - exp(-BOT_TURN * delta))
 	if _camera:
-		_camera.yaw = yaw
-	if weapon["melee"]:
+		_camera.yaw = own.camera_yaw
+	var yaw := aim + randf_range(-0.02, 0.02)
+	if absf(angle_difference(own.camera_yaw, aim)) > BOT_AIMED:
+		pass # dreht sich erst noch zum neuen Ziel
+	elif weapon["melee"]:
 		if distance < float(weapon["reach"]) + Parts.RADIUS - 0.3:
 			_try_fire(yaw)
 	elif distance < float(weapon["reach"]) * 0.95:

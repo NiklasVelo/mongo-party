@@ -436,15 +436,31 @@ func _test_bots() -> void:
 	_put(game, 2, Vector3(12, 0.05, -4))
 	await _physics(2)
 	game._fire_cooldown = 0.0
-	game._bot_tick(0.01)
+	# Erst dreht er sich weich zum Ziel, dann schießt er und hält die Blickrichtung still
+	var own: PlayerAvatar = game._avatars.local_avatar
+	var aim: float = game.aim_yaw(own.global_position, game._avatars.get_avatar(2).global_position, game.Parts.stats(game._loadouts[1]))
+	own.camera_yaw = aim + 2.0
+	game._bot_tick(1.0 / 60.0)
+	_check(game._server_shots.is_empty(), "Bot schießt, bevor er zum Ziel schaut")
+	var turned := own.camera_yaw
+	_check(absf(angle_difference(turned, aim + 2.0)) < 0.5, "Bot springt zum Ziel, statt sich zu drehen")
+	for i in 60:
+		game._bot_tick(1.0 / 60.0)
 	_check(game._server_shots.size() == 1, "Bot schießt nicht")
+	var shake := 0.0
+	for i in 30:
+		var before := own.camera_yaw
+		game._bot_tick(1.0 / 60.0)
+		shake = maxf(shake, absf(angle_difference(before, own.camera_yaw)))
+	_check(shake < 0.002, "Bot zittert beim Zielen (%.4f rad je Bild)" % shake)
 	game._server_shots.clear()
 	_put(game, 1, Vector3(0, 0.05, 6))
 	_put(game, 2, Vector3(0, 0.05, -6))
 	await _physics(2)
 	NetworkManager._last_requests.clear()
 	game._fire_cooldown = 0.0
-	game._bot_tick(0.01)
+	for i in 60:
+		game._bot_tick(1.0 / 60.0)
 	_check(game._server_shots.is_empty(), "Bot schießt in die Deckung")
 	# Bauen: Bot wählt und meldet sich fertig
 	game.free()
