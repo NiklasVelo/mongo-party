@@ -660,7 +660,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   nur Wörter mit mindestens 4 Buchstaben (die Stimme spricht kürzere schlecht aus). Die Liste bleibt unverändert;
   nur Stufe 1 hat 37 kurze Wörter, jede Stufe behält >200. Wäre eine Stufe leer, zählen wieder alle.
 - Sprachausgabe: Alle Wörter liegen als Ogg-Clips in **einer** Datei, `assets/woerter/spelling_bee.bin`
-  (zlib-gepackt, rund 8 MB, Stimme „thorsten“ von Piper, CC0; Aufbau und Laden in
+  (zlib-gepackt, rund 17 MB, künstliche Stimme M1 von Supertonic 3; Aufbau und Laden in
   `minigames/spelling_bee/word_audio.gd`). Jeder Rechner spielt die Clips selbst ab, so hören auch
   Clients das Wort, ohne dass eine Systemstimme (Godot-TTS) nötig wäre: Die fehlt unter Linux oft
   und klingt überall anders. Wer dran ist, kann das Wort mit der **Leertaste** oder dem Knopf
@@ -668,12 +668,16 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   und Clients lesen die Länge aus demselben Clip, die Tippzeit beginnt nach dem Vorlesen + 0,4 s.
   Fehlt zu einem Wort der Clip (Datei nicht neu erzeugt), wird es wie früher kurz angezeigt.
   Nach dem Ändern von `spelling_bee.txt` die Datei neu erzeugen (bleibt für alte Wörter gleich):
-  `python3 -m venv V && V/bin/pip install piper-tts soundfile`, Stimme laden (Pfad im Skriptkopf), dann
-  `V/bin/python tools/spelling_bee_sprache.py --stimme …onnx`; `--pruefen` prüft ohne Piper, dass
-  Liste und Datei zusammenpassen.
-  Welche Stimme und wie stark gepackt wird, wählt `--fassung` (`heute`, `klar`, `high`, `supertonic`; Tabelle
-  und Lizenzen im Skript). Alle Wörter umstellen: `DEFAULT_VERSION` ändern, einmal mit `--neu` laufen
-  lassen. Zum Probieren mit `--ziel` in eine andere Datei schreiben.
+  `python3 -m venv V && V/bin/pip install supertonic soundfile`, Stimme laden (Adresse im Skriptkopf), dann
+  `V/bin/python tools/spelling_bee_sprache.py --stimme PFAD/supertonic-3`; `--pruefen` prüft ohne Stimme,
+  dass Liste und Datei zusammenpassen. Klingt ein Wort undeutlich: in `tools/spelling_bee_aussprache.json`
+  eine andere Saat, ein anderes Tempo oder eine andere Schreibweise für die Stimme eintragen, dann
+  `--wieder WORT`. Andere Fassungen (`--fassung`) mit ihren Lizenzen stehen im Skript.
+- Lizenz der Stimme: Supertonic 3, BigScience Open RAIL-M. Der Hersteller beansprucht keine Rechte an der
+  Ausgabe, verlangt aber den klaren Hinweis, dass sie künstlich erzeugt ist. Er steht in den Credits
+  (Einstellungen → „Credits …“, `ui/credits_panel.gd`) und darf nicht entfallen, solange die Stimme im Spiel ist.
+- Englische Wörter gibt es noch nicht. Sie können später mit derselben Stimme entstehen: Supertonic 3 spricht
+  auch Englisch, dafür in `supertonic_speaker` `lang="en"` statt `"de"` übergeben und eine eigene Zieldatei nehmen.
 - Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es Knöpfe für ä, ö, ü,
   ß, Ä, Ö und Ü.
 - Sechs Stufen, jede Runde wird schwieriger; die schwierigste läuft dreimal, dann gewinnen alle,

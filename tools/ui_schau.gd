@@ -3,7 +3,7 @@ extends Node
 ##   DISPLAY=:99 godot --path . res://tools/ui_schau.tscn -- --bilder ORDNER [--spieler N] [--nur warten,ergebnis,…]
 ##       [--tragen ID,ID+ID,…]  Kosmetiks der Spieler, der Reihe nach (mit „+“ zusammen getragen)
 ## Namen: abstimmung, finale, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
-## einstellungen. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
+## einstellungen, credits. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
 
 const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -67,6 +67,10 @@ func _ready() -> void:
 		var panel: Node = load("res://ui/settings_panel.gd").new()
 		add_child(panel)
 		await _shoot("einstellungen", [0.8])
+		panel.queue_free()
+	if _wanted("credits"):
+		add_child(load("res://ui/credits_panel.gd").new())
+		await _shoot("credits", [0.8])
 	get_tree().quit()
 
 
