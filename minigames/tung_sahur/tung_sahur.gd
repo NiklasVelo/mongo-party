@@ -207,7 +207,7 @@ static func time_limit(count: int) -> float:
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	Map.build(_world)
 	_finale = Finale.make(self)
-	_finale.group_name = "Die Gejagten" # mehrere Überlebende gewinnen gemeinsam, das ist kein Gleichstand
+	_finale.group_name = "Die Gejagten" # loc mehrere Überlebende gewinnen gemeinsam, das ist kein Gleichstand
 	_zug = TungZug.new()
 	_world.add_child(_zug)
 	_alive = p_players.duplicate()
@@ -270,11 +270,11 @@ func _begin(hunter: int, limit: float) -> void:
 		avatar.character.holds_item = true
 		_attach_bat(avatar)
 		_transform_hunter(avatar)
-	_add_feed("%s ist Tung Tung Tung Sahur!" % get_player_name(hunter))
+	_add_feed(tr("%s ist Tung Tung Tung Sahur!") % get_player_name(hunter))
 	if hunter == local_id():
 		_show_message("Du bist Tung Tung Tung Sahur!\nTrifft sie alle!", 3.5)
 	else:
-		_show_message("Lauft! %s ist Tung Tung Tung Sahur!" % get_player_name(hunter), 3.5)
+		_show_message(tr("Lauft! %s ist Tung Tung Tung Sahur!") % get_player_name(hunter), 3.5)
 	Sfx.play("tung_trommel", -4.0)
 	_set_local_controls()
 	if _avatars.local_avatar and can_capture_mouse() and not _avatars.local_avatar.bot:
@@ -650,7 +650,7 @@ func _hit(victim: int, from: Vector3, dir: Vector3) -> void:
 	_alive.erase(victim)
 	_carry.erase(victim)
 	var avatar := _avatars.get_avatar(victim)
-	_add_feed("%s wurde weggeschlagen!" % get_player_name(victim))
+	_add_feed(tr("%s wurde weggeschlagen!") % get_player_name(victim))
 	Sfx.play_at("tung_schlag", from, 2.0, 40.0)
 	if avatar:
 		avatar.hide_model = true
@@ -684,7 +684,7 @@ func _game_over_fx(hunter_won: bool) -> void:
 	if _center_label:
 		_message_time = 99.0
 		if hunter_won:
-			_center_label.text = "%s hat alle erwischt!" % get_player_name(_hunter)
+			_center_label.text = tr("%s hat alle erwischt!") % get_player_name(_hunter)
 		else:
 			_center_label.text = "Zeit um – die Gejagten überleben!"
 	if not hunter_won:
@@ -716,7 +716,7 @@ func _random_trap() -> int:
 
 
 func _trap_name(kind: int) -> String:
-	return "Fangnetz" if kind == Trap.NET else "Bärenfalle"
+	return tr("Fangnetz") if kind == Trap.NET else tr("Bärenfalle")
 
 
 func _tick_crates(delta: float) -> void:
@@ -833,7 +833,7 @@ func _tick_nets(delta: float) -> void:
 		if end:
 			_srv_projs.erase(net)
 			if hit:
-				_server_stun("Netz")
+				_server_stun("Netz") # noloc
 			rpc_clients(&"_rpc_net_end", net["id"], to, hit)
 			_net_end(net["id"], to, hit)
 
@@ -848,7 +848,7 @@ func _tick_mines() -> void:
 		var offset: Vector3 = hunter.global_position - (mine["pos"] as Vector3)
 		if Vector2(offset.x, offset.z).length() < MINE_RADIUS and absf(offset.y) < 1.0:
 			_srv_mines.erase(mine)
-			_server_stun("Bärenfalle")
+			_server_stun("Bärenfalle") # noloc
 			rpc_clients(&"_rpc_mine_sprung", mine["id"])
 			_mine_sprung(mine["id"])
 			return
@@ -956,11 +956,11 @@ func _crate_taken(index: int, id: int, kind: int) -> void:
 		_puff(pos + Vector3(0, 0.4, 0))
 	Sfx.play_at("item", pos, 0.0, 20.0)
 	if id == local_id():
-		_show_message("%s gefunden!\n%s" % [_trap_name(kind), _use_hint(kind)], 3.0)
+		_show_message(tr("%s gefunden!\n%s") % [_trap_name(kind), _use_hint(kind)], 3.0)
 
 
 func _use_hint(kind: int) -> String:
-	return Keybinds.fill("{primary}: werfen") if kind == Trap.NET else Keybinds.fill("{primary}: hinlegen")
+	return Keybinds.fill(tr("{primary}: werfen")) if kind == Trap.NET else Keybinds.fill(tr("{primary}: hinlegen"))
 
 
 func _trap_used(id: int) -> void:
@@ -1025,9 +1025,9 @@ func _stun_fx(seconds: float, by_train := false) -> void:
 	event_counts["festgesetzt"] += 1
 	_stun_until = _elapsed + seconds
 	Sfx.play("gong", -2.0)
-	_add_feed(("%s wurde vom Zug erwischt!" if by_train else "%s sitzt in der Falle!") % get_player_name(_hunter))
+	_add_feed((tr("%s wurde vom Zug erwischt!") if by_train else tr("%s sitzt in der Falle!")) % get_player_name(_hunter))
 	if _hunter == local_id():
-		_show_message("%s\n%d s lang geht nichts" % ["VOM ZUG ERWISCHT!" if by_train else "FESTGESETZT!", ceili(seconds)], seconds)
+		_show_message((tr("VOM ZUG ERWISCHT!\n%d s lang geht nichts") if by_train else tr("FESTGESETZT!\n%d s lang geht nichts")) % ceili(seconds), seconds)
 	else:
 		_show_message("Der Zug hat Sahur erwischt! Lauft!" if by_train else "Sahur sitzt fest! Lauft oder legt nach!", 2.5)
 	_flash_screen(STUN_FLASH, 1.0)
@@ -1071,7 +1071,7 @@ func _tick_train(delta: float) -> void:
 		rpc_clients(&"_rpc_train_hit", id, impulse)
 		_train_hit(id, impulse)
 		if id == _hunter:
-			_server_stun("Zug", TRAIN_STUN, true)
+			_server_stun("Zug", TRAIN_STUN, true) # noloc
 
 
 func _tick_final() -> void:
@@ -1121,7 +1121,7 @@ func _train_hit(id: int, impulse: Vector3) -> void:
 	if id == _hunter:
 		return # Meldung und Sterne kommen mit der Betäubung
 	_safe_until[id] = _elapsed + TRAIN_SAFE
-	_add_feed("%s wurde vom Zug geschleudert!" % get_player_name(id))
+	_add_feed(tr("%s wurde vom Zug geschleudert!") % get_player_name(id))
 	if id == local_id():
 		_show_message("Vom Zug geschleudert!", 1.5)
 
@@ -1134,7 +1134,7 @@ func _train_safe(id: int) -> bool:
 func _final_begins() -> void:
 	event_counts["endspurt"] += 1
 	_final = true
-	_show_message("Noch %d Sekunden!\nSahur wird schneller!" % int(FINAL_TIME), 2.0)
+	_show_message(tr("Noch %d Sekunden!\nSahur wird schneller!") % int(FINAL_TIME), 2.0)
 
 
 func _hunter_speed() -> float:
@@ -1791,8 +1791,8 @@ func _update_hud(delta: float) -> void:
 	if _message_time <= 0.0 and not _game_over:
 		_center_label.text = ""
 	if not _game_over:
-		var left := "%d Gejagte übrig" % _alive.size() if _alive.size() != 1 else "1 Gejagter übrig"
-		var prefix := "Sahur wacht auf … %d" % ceili(_grace_left) if _grace_left > 0.0 and _hunter >= 0 else _fmt_time(_time_left)
+		var left := Loc.n("%d Gejagter übrig", "%d Gejagte übrig", _alive.size()) % _alive.size()
+		var prefix := tr("Sahur wacht auf … %d") % ceili(_grace_left) if _grace_left > 0.0 and _hunter >= 0 else _fmt_time(_time_left)
 		_status_label.text = "%s  ·  %s" % [prefix, left]
 	var own_id := local_id()
 	_naehe.update(_hunter_distance(), delta)
@@ -1802,14 +1802,14 @@ func _update_hud(delta: float) -> void:
 		_hint_label.text = ""
 		return
 	if own_id == _hunter:
-		_perk_label.text = "Festgesetzt: noch %d s" % ceili(_stun_until - _elapsed) if _stunned() else ""
+		_perk_label.text = tr("Festgesetzt: noch %d s") % ceili(_stun_until - _elapsed) if _stunned() else ""
 		_hint_label.text = "Triff die Gejagten mit dem Schläger – wer getroffen wird, fliegt davon" if _elapsed < 12.0 else ""
 	elif _avatars.local_avatar and not _alive.has(own_id):
 		_perk_label.text = ""
-		_hint_label.text = Keybinds.fill("{spectate_prev}/{spectate_next}: anderen zuschauen")
+		_hint_label.text = Keybinds.fill(tr("{spectate_prev}/{spectate_next}: anderen zuschauen"))
 	else:
 		_perk_label.text = "Verlangsamt!" if _elapsed < _slow_until else ""
-		_hint_label.text = Keybinds.fill("{move} laufen · {jump} springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn.") if _elapsed < 12.0 else ""
+		_hint_label.text = Keybinds.fill(tr("{move} laufen · {jump} springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn.")) if _elapsed < 12.0 else ""
 
 
 ## Ringe unten: für den Jäger, für Gejagte, sonst keine.

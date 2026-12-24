@@ -1,0 +1,57 @@
+{
+	"Schlagen": "Swing",
+	"Trommeln": "Drum",
+	"Werfen": "Throw",
+	"Boost": "Boost",
+	"Unterwegs": "In flight",
+	"Keine Falle": "No trap",
+	"Fangnetz": "Net",
+	"Bärenfalle": "Bear trap",
+	"Gleis 1": "Track 1",
+	"Gleis 2": "Track 2",
+	"MONGO-HBF": "MONGO CENTRAL",
+	"KIOSK": "KIOSK",
+	"%s ist Tung Tung Tung Sahur!": "%s is Tung Tung Tung Sahur!",
+	"Lauft! %s ist Tung Tung Tung Sahur!": "Run! %s is Tung Tung Tung Sahur!",
+	"hat alle erwischt": "caught everyone",
+	"hat überlebt": {
+		"plural": "haben überlebt",
+		"forms": [
+			"survived",
+			"survived"
+		]
+	},
+	"%s wurde weggeschlagen!": "%s got knocked away!",
+	"%s hat alle erwischt!": "%s caught everyone!",
+	"%s gefunden!\n%s": "%s found!\n%s",
+	"{primary}: werfen": "{primary}: throw",
+	"{primary}: hinlegen": "{primary}: place",
+	"%s wurde vom Zug erwischt!": "%s got hit by the train!",
+	"%s sitzt in der Falle!": "%s is trapped!",
+	"VOM ZUG ERWISCHT!\n%d s lang geht nichts": "HIT BY THE TRAIN!\nYou can't do anything for %d s",
+	"FESTGESETZT!\n%d s lang geht nichts": "TRAPPED!\nYou can't do anything for %d s",
+	"%s wurde vom Zug geschleudert!": "%s got flung by the train!",
+	"Noch %d Sekunden!\nSahur wird schneller!": "%d seconds left!\nSahur is speeding up!",
+	"%d Gejagter übrig": {
+		"plural": "%d Gejagte übrig",
+		"forms": [
+			"%d runner left",
+			"%d runners left"
+		]
+	},
+	"Sahur wacht auf … %d": "Sahur is waking up … %d",
+	"Festgesetzt: noch %d s": "Trapped: %d s left",
+	"{move} laufen · {jump} springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn.": "{move} move · {jump} jump (onto the tracks and back) · Get away from the hunter! Look for hidden crates: traps slow him down.",
+	"Die Gejagten": "The runners",
+	"Du bist Tung Tung Tung Sahur!\nTrifft sie alle!": "You are Tung Tung Tung Sahur!\nGet them all!",
+	"TUNG TUNG TUNG!": "TUNG TUNG TUNG!",
+	"Die Trommel macht langsam!": "The drum slows you down!",
+	"Weggeschlagen! Du bist raus.": "Knocked away! You're out.",
+	"Zeit um – die Gejagten überleben!": "Time's up – the runners survive!",
+	"Der Zug hat Sahur erwischt! Lauft!": "The train hit Sahur! Run!",
+	"Sahur sitzt fest! Lauft oder legt nach!": "Sahur is stuck! Run or hit him again!",
+	"Zug fährt durch auf Gleis 2!\nRunter vom Gleis!": "Train passing through on track 2!\nGet off the tracks!",
+	"Vom Zug geschleudert!": "Flung by the train!",
+	"Triff die Gejagten mit dem Schläger – wer getroffen wird, fliegt davon": "Hit the runners with the bat – whoever gets hit goes flying",
+	"Verlangsamt!": "Slowed!"
+}
