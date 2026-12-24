@@ -599,6 +599,9 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Test `tools/freilos_test.tscn`). Der Turnierbaum steht rechts oben.
 - Zwei stehen sich auf der Hauptstraße einer Westernstadt gegenüber (14 m), alle anderen
   sitzen auf der Holztribüne; ihre Kamera schaut von hinter der Tribüne auf das Duell.
+- **Probe für Neulinge** (`minigames/shared/practice.gd`, höchstens 16 s): Vor dem ersten Duell steht jeder für sich an einer
+  Schießbude (`schiessbude.gd`): 1,5 bis 3 s warten, „ZIEH!“, ziehen, den Holzcowboy treffen, gleiche Trefferzone wie im Duell. Zu
+  früh gezogen gibt ein rotes Kreuz. Haben alle zweimal getroffen, geht es sofort los. Auch bei „Zu Pferd“ wird zu Fuß geübt.
 - **Aussehen** (`westernstadt.gd`): Hauptstraße im Abendlicht mit 14 Holzhäusern, Kirche am einen und Bahnhof am anderen Ende, Tafelbergen,
   Steppenläufern, Geiern und Zuschauern auf den Veranden. Bei „ZIEH!“ schwingt die Kirchenglocke. In der Schusslinie steht nichts. Das Turnierblatt
   (`minigames/shared/turnier_blatt.gd`) teilt sich der Modus mit dem Ritterturnier.
@@ -702,6 +705,9 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Spelling Bee
 
+- **Probe für Neulinge** (`minigames/shared/practice.gd`, rund 13 s): ein Probewort der ersten Stufe, auf Deutsch immer mit großem Anfang.
+  Alle tippen gleichzeitig und haben 4 s mehr Zeit. Wer es klein schreibt, erfährt, dass Groß und klein zählt. Für die Regeln
+  (`rules.gd`) gibt es das Probewort nicht. Bei „Schwäbisch“ und „Zeichensalat“ kommt es aus deren Vorrat.
 - **Aussehen:** Bühne in einem Bienenstock (`bienenstock.gd`), Wabenwand in `waben.gdshader`. Bei einem richtigen Wort schwärmen
   die Bienen aus, bei einem falschen stocken sie. Das getippte Wort steht absichtlich nicht in der Titelschrift: Darin
   sehen große und kleine Buchstaben gleich aus.
@@ -837,6 +843,9 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   der Countdown. Läuft er ab, verschwinden alle andersfarbigen Blöcke gleichzeitig; wer nicht auf
   der Farbe steht, fällt und ist raus. Dann kommt die Plattform neu verteilt zurück (die Blöcke tragen sofort), die nächste
   Farbe wird angesagt (nie zweimal dieselbe).
+- **Probe für Neulinge** (`minigames/shared/practice.gd`, rund 12 s): ein Durchgang mit 7 s Countdown auf der Startplattform, ein Pfeil
+  in der Farbe zeigt auf die nächste passende Fläche. Wer fällt, bekommt ein Kreuz und steht gleich wieder auf einem Block. Danach
+  liegt die Plattform wie vorher, alle stehen am Startplatz, und Runde 1 beginnt.
 - Countdown: 8 s in der ersten Runde, jede Runde 0,8 s kürzer, mindestens 2,5 s. In der letzten
   Sekunde zittern die Blöcke, die gleich verschwinden.
 - Endphase (`ENDGAME_TILES`, `ENDGAME_JITTER` in `woolblock_rules.gd`): Ab der ersten Runde, deren
@@ -1048,6 +1057,9 @@ bitte ebenso selbst erfinden, nichts aus vorhandenen Kartenspielen nachbauen.
   Maschinenraum (je 9 x 8 m, Möbel nur an den Wänden). Zwischen zwei Räumen liegt ein kurzer Gang
   (2,4 m) mit je einer Luke an beiden Enden. Schilder an den Stirnwänden und eine Leiste unten
   zeigen, welcher Raum wo ist und wie viele Spieler gerade drinstehen.
+- **Probe für Neulinge** (`minigames/shared/practice.gd`, rund 19 s): ein Probealarm mit 11 s Countdown. Die vier Räume haben genau die
+  vier Stufen von trocken bis Strahl, der schlimmste läuft voll, niemand scheidet aus; Haken oder Kreuz sagen, warum. Ventile gehen
+  schon. Danach stehen alle wieder am Startplatz. Wer neu ist, bekommt dafür keine Karte „So geht's“.
 - **Aussehen** (`uboot_deko.gd`): genietete Platten mit Rost (`stahlplatte.gdshader`), Bullaugen mit Fischen (`bullauge.gdshader`), laufende Kolben,
   Sonarschirme, Kojen mit Wäscheleine. Jeder Raum hat eine eigene Farbe (`COLORS`) auf Boden, Schild, Pfeilen im Gang und in der Anzeige. Beim Fluten
   spritzt Wasser aus den Rohren (`flutwasser.gdshader` für die Oberfläche).
@@ -2748,6 +2760,9 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
 Prügelspiel von der Seite (Kennung `mongo_fighters`, `minigames/mongo_fighters/`), nur solo, 2–12 Spieler,
 immer **1 gegen 1 im K.-o.-Turnier**.
 
+- **Probe für Neulinge** (`minigames/shared/practice.gd`, höchstens 22 s, nach der Heldenwahl): Jeder steht allein mit dem gewählten
+  Helden an einem Sandsack auf einer Feder (`training.gd`). Oben stehen vier Schritte mit Taste: Schlag, starker Schlag, Spezial,
+  Blocken. Ist das Blocken dran, holt der Sack aus und schwingt zurück. Rechnet nur der eigene Rechner mit den Trefferboxen des Kampfs.
 - **Arenen** (`arena.gd`, nur Bild): sechs Schauplätze, einer je Arena-Nummer (Tempel, Hafen bei Nacht, Bambusgarten, Rummelplatz, Dampfwerk,
   Bergkloster) mit eigenem Licht (`LIGHTS`), Farben (`THEMES`) und gemaltem Himmel (`himmel.gdshader`). Gezeichnet wird nur die gezeigte
   Arena (`set_shown`). Das Publikum jubelt bei Treffern und beim K.O.

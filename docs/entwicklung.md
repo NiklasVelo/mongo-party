@@ -82,6 +82,7 @@ Für schnelleres Testen gibt es Entwickler-Argumente:
 | `--autoquit SEK`    | Instanz nach SEK Sekunden beenden (für automatische Tests)     |
 | `--bot`             | Client spielt automatisch (Minispiele, die das unterstützen), als Gast ohne Konto |
 | `--bot-staerke S`   | zu `--bot`: `leicht`, `mittel` (Standard) oder `schwer`; Reaktion, Treffer-/Fehlerquote, Zielfehler, Tempo (siehe docs/bots.md) |
+| `--probe`           | gilt überall als Neuling: Modi mit Probephase beginnen mit der Probe (auch mit `--bot`, siehe docs/framework.md, „Probephase“) |
 | `--open-wardrobe`   | Reiter „Spind“ im Hauptmenü gleich öffnen                      |
 | `--open-battle-pass` | Reiter „Battle Pass“ im Hauptmenü gleich öffnen                |
 | `--lobby-tab ID`    | in der Lobby gleich den Reiter `spind`, `shop` oder `pass` öffnen |

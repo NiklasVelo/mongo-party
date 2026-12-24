@@ -5,7 +5,10 @@ extends Minigame
 ## Verlierer sitzen auf der Bank, schauen zu und tippen je Runde, wer gewinnt (bench_tips.gd); bei ungerader
 ## Zahl gibt es ein Freilos.
 ##
-## Ablauf: Heldenauswahl -> [Ansage -> Kampf -> Ergebnis] je Turnierrunde -> Schlussbild (finale.gd).
+## Ablauf: Heldenauswahl -> (Übungskampf) -> [Ansage -> Kampf -> Ergebnis] je Turnierrunde -> Schlussbild (finale.gd).
+##
+## Übungskampf (minigames/shared/practice.gd), nur wenn jemand Mongo Fighters noch nicht kennt: Jeder probiert allein an
+## einem Sandsack (training.gd) seinen Helden aus. Rechnet nur der eigene Rechner, der Server erfährt nichts davon.
 ##
 ## Netz (wie die anderen Kampfspiele): Jeder rechnet seinen eigenen Kämpfer selbst
 ## (fighter_sim.gd) und schickt den Zustand an den Server, der alle bündelt und weiterschickt.
@@ -30,6 +33,9 @@ const Arena := preload("res://minigames/mongo_fighters/arena.gd")
 const FighterFx := preload("res://minigames/mongo_fighters/fighter_fx.gd")
 const BenchTips := preload("res://minigames/mongo_fighters/bench_tips.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
+const Practice := preload("res://minigames/shared/practice.gd")
+const Training := preload("res://minigames/mongo_fighters/training.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 
 const GAME_ID := "mongo_fighters"
 const SELECT_TIME := 12.0
@@ -42,6 +48,9 @@ const FINALE_TIME := 4.0
 const VERDICT_TIME := 2.0
 ## Startabstand von der Mitte
 const START_X := 3.0
+## Übungskampf: höchstens so lange, und wo der eigene Kämpfer dabei anfängt
+const PRACTICE_TIME := 22.0
+const PRACTICE_X := -1.0
 const SEND_INTERVAL := 1.0 / 30.0
 ## So weit darf der gemeldete Ort eines Angriffs vom zuletzt gemeldeten Zustand abweichen (m).
 const MAX_CLAIM_ERROR := 1.5
@@ -55,7 +64,7 @@ const MOVE_KEYS: Array[String] = ["light", "heavy", "special"]
 
 ## Wodurch ein Kampf endet. Ist nur jemand gegangen, verfallen die Tipps darauf.
 enum Verdict { KO, TIME, LEFT }
-enum Phase { WAIT, SELECT, INTRO, FIGHT, RESULT, DONE }
+enum Phase { WAIT, SELECT, INTRO, FIGHT, RESULT, DONE, PRACTICE }
 
 var _phase := Phase.WAIT
 ## Spieler-ID -> Kennung des Helden (auf allen Rechnern gleich, der Server verteilt sie)
@@ -90,6 +99,11 @@ var _is_bot := false
 var _bot: FighterBot
 var _bot_pick_at := -1.0
 var _select_index := 0
+
+# Übungskampf (nur, solange er läuft)
+var _practice: Practice
+var _training: Training
+var _steps: Training.Steps
 
 # Fremde Kämpfer
 ## Spieler-ID -> StateBuffer (Server) bzw. RemoteMotion (Clients), Positionen in Weltkoordinaten
@@ -170,6 +184,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_finale.figure_of = func(id: int) -> Node3D:
 		var view: FighterView = _views.get(id)
 		return view.character if view and view.visible else null
+	_practice = Practice.make(self, GAME_ID)
+	_practice.began.connect(_on_practice_began)
+	_practice.ended.connect(_on_practice_ended)
 	if NetworkManager.is_dedicated_server():
 		return
 	_fx = FighterFx.new()
@@ -225,6 +242,7 @@ func on_player_left(id: int) -> void:
 
 
 func force_finish() -> void:
+	_practice.stop(false)
 	if not _finale.finish_now():
 		_finish_tournament(true)
 
@@ -263,7 +281,11 @@ func _server_process(delta: float) -> void:
 	_timer -= delta
 	match _phase:
 		Phase.SELECT:
-			if _timer <= 0.0 or _all_locked():
+			if _timer > 0.0 and not _all_locked():
+				pass
+			elif _practice.wanted():
+				_practice.begin(PRACTICE_TIME, true)
+			else:
 				_begin_round()
 		Phase.INTRO:
 			if _timer <= 0.0:
@@ -621,6 +643,9 @@ func _push_remote(id: int, time: float, pos: Vector2, flags: int, move_index: in
 
 
 func _local_physics(delta: float) -> void:
+	if _training:
+		_practice_physics(delta)
+		return
 	if _sim == null or not _arena_of.has(local_id()) or _arena_of[local_id()] < 0:
 		return
 	if _phase not in [Phase.INTRO, Phase.FIGHT, Phase.RESULT]:
@@ -650,12 +675,114 @@ func _local_physics(delta: float) -> void:
 			_rpc_state.rpc_id(1, _clock, _sim.pos, _sim.vel, _sim.flags(), move_index, _sim.move_serial)
 
 
+# --- Übungskampf ----------------------------------------------------------------------
+
+## Jeder allein in der Arena, in der er schon bei der Heldenwahl stand.
+func _on_practice_began() -> void:
+	_phase = Phase.PRACTICE
+	if _hud == null:
+		return
+	_hud.hide_select()
+	if not is_participant():
+		_hud.message("Übungskampf", "", 0.0)
+		return
+	for id: int in _views:
+		(_views[id] as FighterView).visible = id == local_id()
+	_training = Training.new()
+	(_arenas[_arena_of[local_id()]] as Node3D).add_child(_training)
+	_training.build()
+	_training.struck.connect(_on_practice_struck)
+	_training.swung.connect(_on_practice_swung)
+	_training.thrown.connect(_on_practice_thrown)
+	_training.step_done.connect(func(_key: String) -> void:
+		Sfx.play("richtig", -12.0)
+		if _training.next_step() == "":
+			_practice.verdict(true, "Bereit für den Kampf!") # loc
+			_practice.done())
+	_steps = Training.Steps.new()
+	_steps.training = _training
+	HudKit.make(self, 6).add(_steps, HudKit.TOP, Vector2(0, 40))
+	_sim.hero = _hero_of(local_id())
+	_sim.reset(PRACTICE_X, 1)
+	_sim.frozen = _is_bot
+	(_views[local_id()] as FighterView).place_at(Arena.origin_of(_arena_of[local_id()]), PRACTICE_X, 1)
+	(_views[local_id()] as FighterView).on_guard = true
+	_snap_camera()
+
+
+func _on_practice_ended(real: bool) -> void:
+	for number: int in _shots.keys():
+		_on_shot_end(number)
+	if _training:
+		_training.queue_free()
+		_training = null
+		_steps.get_parent().queue_free()
+		_steps = null
+		_sim.reset(PRACTICE_X, 1)
+		_sim.frozen = true
+		for id: int in _views:
+			(_views[id] as FighterView).visible = NetworkManager.players.has(id)
+	if _hud:
+		_hud.message("")
+		_hud.hide_special()
+	if is_server() and real:
+		_begin_round()
+
+
+func _practice_physics(delta: float) -> void:
+	var input := _read_input(delta) if not _is_bot else {}
+	var p0 := _sim.pos
+	var v0 := _sim.vel
+	var crouched := _sim.crouching
+	var started := _sim.tick(delta, input, Vector2(_training.spot, 0.0))
+	if started != "" and _sim.current_move().sound != "":
+		Sfx.play_on(_sim.current_move().sound, _views[local_id()], -4.0)
+	_training.step(delta, _sim, started, p0, v0, crouched)
+	_practice_shots()
+
+
+func _practice_shots() -> void:
+	for number: int in _shots.keys():
+		var shot: Dictionary = _shots[number]
+		var move: FighterMove = shot["move"]
+		if _training.hurtbox().grow(move.projectile_size / 2.0).has_point(shot["pos"]):
+			_on_shot_end(number)
+			_training.take_hit("special", move, shot["dir"], shot["pos"])
+		elif float(shot["flown"]) >= move.projectile_range or absf(float(shot["pos"].x)) > FighterSim.HALF_WIDTH + 0.5:
+			_on_shot_end(number)
+
+
+func _on_practice_struck(move: FighterMove, at: Vector2) -> void:
+	var origin := Arena.origin_of(_arena_of[local_id()])
+	var heavy := move.damage >= 12.0
+	_fx.hit(origin + Vector3(at.x, at.y, 0.5), move.damage, false, heavy, false, true)
+	if move.kind == FighterMove.Kind.SHOCKWAVE:
+		_fx.wave(origin + Vector3(_sim.pos.x, 0.05, 0.0), _sim.hero.accent)
+	(_views[local_id()] as FighterView).hold(FighterFx.hold_time(false, heavy, false), false)
+	_shake = maxf(_shake, 0.22 if heavy else 0.12)
+	Sfx.play("tung_schlag" if heavy else "rempler", -6.0, 0.15)
+
+
+func _on_practice_swung(blocked: bool) -> void:
+	(_views[local_id()] as FighterView).hold(FighterFx.hold_time(blocked, false, false), not blocked)
+	_shake = maxf(_shake, 0.1)
+	Sfx.play("druck" if blocked else "rempler", -6.0, 0.15)
+	if not blocked:
+		_practice.verdict(false, "Autsch! Halte {dash}, wenn er ausholt.", 1.6) # loc
+
+
+func _on_practice_thrown(at: Vector2, facing: int, key: String) -> void:
+	_shot_seq += 1
+	_on_shot(-_shot_seq, _arena_of[local_id()], local_id(), at, facing, key)
+	event_counts["geschoss"] -= 1 # zählt nicht
+
+
 # --- Eingabe ---------------------------------------------------------------------------
 
 ## Eingabe dieses Schritts: Tastatur (über die Tastenbelegung), Gamepad (fest) oder Bot.
 func _read_input(delta: float) -> Dictionary:
 	var input := { "x": 0.0, "jump": false, "crouch": false, "block": false, "attack": "" }
-	if _phase != Phase.FIGHT or _sim.frozen:
+	if _phase != Phase.FIGHT and _phase != Phase.PRACTICE or _sim.frozen:
 		return input
 	if _bot:
 		return _bot.think(delta, _sim, _bot_view_of_opponent(), _bot_shots())
@@ -1273,6 +1400,10 @@ func _update_camera(delta: float) -> void:
 		var own: Vector3 = (_views[local_id()] as FighterView).position
 		target = own + Vector3(0, 0.7, 0)
 		dist = 5.5
+	elif _training and _views.has(local_id()):
+		var own := _sim.pos
+		target = origin + Vector3((own.x + _training.spot) / 2.0, 1.5, 0)
+		dist = clampf(6.0 + absf(own.x - _training.spot) * 0.55, 7.0, 10.0)
 	elif _watch < _fights.size() and _fights[_watch]["over"] and _views.has(_fights[_watch]["winner"]):
 		# Entschieden: beim K.o. erst nah an den Verlierer, dann zum jubelnden Sieger
 		var fight: Dictionary = _fights[_watch]
@@ -1324,6 +1455,22 @@ static func fight_hint() -> String:
 	return Keybinds.fill(Loc.t("[{primary}] Schlag        [{interact}] Spezial"))
 
 
+## Übungskampf: was jetzt zu tun ist.
+func _practice_hint() -> String:
+	if _training == null:
+		return ""
+	match _training.next_step():
+		"light":
+			return Keybinds.fill(tr("Lauf hin und schlag zu: [{primary}]"))
+		"heavy":
+			return Keybinds.fill(tr("Jetzt stark: [{aim}]"))
+		"special":
+			return Keybinds.fill(tr("Dein Spezial: [{interact}]"))
+		"block":
+			return Keybinds.fill(tr("Er holt aus! [{dash}] halten") if _training.is_winding_up() else tr("Bleib nah dran und blocke: [{dash}] halten"))
+	return ""
+
+
 func _update_hud() -> void:
 	if _hud == null:
 		return
@@ -1336,6 +1483,17 @@ func _update_hud() -> void:
 		_hud.set_round("")
 		_hud.set_hint(Keybinds.fill(tr("{move_left}/{move_right} Held wählen · {jump} bestätigen (Gamepad: Stick, A)")))
 		_refresh_select(false)
+		return
+	if _phase == Phase.PRACTICE:
+		_hud.set_timer("")
+		_hud.set_round("")
+		_hud.set_bracket("")
+		for side in 2:
+			_hud.set_fighter(side, "", Color.WHITE, "", 0, 1)
+		_hud.set_hint(_practice_hint(), true)
+		if _training:
+			var move := _sim.hero.special
+			_hud.show_special(_sim.hero, _sim.cooldown_left("special"), maxf(move.cooldown, move.total()))
 		return
 	if _watch < _fights.size():
 		var fight: Dictionary = _fights[_watch]

@@ -41,5 +41,11 @@
 	"Tipp das Wort, dann Enter": "Type the word, then Enter",
 	"Schau zu, was passiert …": "Watch what happens …",
 	"Schnell tippen, dann Enter – der Langsamste fliegt!": "Type fast, then Enter – the slowest is out!",
-	"Nochmal hören  (Leertaste)": "Hear it again  (Space)"
+	"Nochmal hören  (Leertaste)": "Hear it again  (Space)",
+	"Probewort": "Practice word",
+	"Richtig! Gleich tippt ihr nacheinander.": "Correct! Next you take turns.",
+	"Richtig! Gleich fliegt auch der Langsamste.": "Correct! Next the slowest is out too.",
+	"Groß und klein zählt! Ab gleich bist du damit raus.": "Capital letters count! From now on that means you're out.",
+	"Ab gleich bist du mit einem Fehler raus.": "From now on one mistake means you're out.",
+	"Richtig! So geht es weiter.": "Correct! It goes on like this."
 }

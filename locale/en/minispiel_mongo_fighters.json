@@ -64,5 +64,17 @@
 	"Blitzschritt": "Lightning Step",
 	"Wiesel": "Weasel",
 	"flink, Doppelsprung": "nimble, double jump",
-	"Schnell, wendig und kann in der Luft noch einmal springen, steckt aber wenig ein. Ihr Blitzschritt schießt quer durch die Arena.": "Fast, agile and able to jump again in midair, but can't take much. Her Lightning Step shoots right across the arena."
+	"Schnell, wendig und kann in der Luft noch einmal springen, steckt aber wenig ein. Ihr Blitzschritt schießt quer durch die Arena.": "Fast, agile and able to jump again in midair, but can't take much. Her Lightning Step shoots right across the arena.",
+	"Lauf hin und schlag zu: [{primary}]": "Walk up and hit it: [{primary}]",
+	"Jetzt stark: [{aim}]": "Now a heavy one: [{aim}]",
+	"Dein Spezial: [{interact}]": "Your special: [{interact}]",
+	"Er holt aus! [{dash}] halten": "It's winding up! Hold [{dash}]",
+	"Bleib nah dran und blocke: [{dash}] halten": "Stay close and block: hold [{dash}]",
+	"Übungskampf": "Practice fight",
+	"Bereit für den Kampf!": "Ready to fight!",
+	"Autsch! Halte {dash}, wenn er ausholt.": "Ouch! Hold {dash} when it winds up.",
+	"Schlag": "Punch",
+	"Starker Schlag": "Heavy punch",
+	"Spezial": "Special",
+	"Blocken": "Block"
 }

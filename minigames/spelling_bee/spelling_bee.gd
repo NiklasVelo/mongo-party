@@ -13,6 +13,9 @@ extends Minigame
 ## falsch liegt, fliegt raus; liegen alle richtig, der Langsamste. Was jemand tippt, bekommen
 ## nur die geschickt, die nicht mehr mitspielen; die anderen sehen nur, wer fertig ist.
 ##
+## Probe (minigames/shared/practice.gd), nur wenn jemand Spelling Bee noch nicht kennt: ein leichtes Probewort, das alle
+## gleichzeitig tippen (Daten des Zugs mit "practice"). Die Regeln (_rules) erfahren davon nichts, niemand scheidet aus.
+##
 ## Wörter und Stimme gehören zur Serversprache (_use_language), die Anzeigen zur Sprache des Spielers. Groß- und
 ## Kleinschreibung zählt nur auf Deutsch, nur dort schreibt man Nomen groß.
 
@@ -23,10 +26,14 @@ const Scenery := preload("res://minigames/spelling_bee/bienenstock.gd")
 const Rules := preload("res://minigames/spelling_bee/rules.gd")
 const WordList := preload("res://minigames/spelling_bee/word_list.gd")
 const WordAudio := preload("res://minigames/spelling_bee/word_audio.gd")
+const Practice := preload("res://minigames/shared/practice.gd")
 
 ## So oft (s) geht der getippte Stand an die Zuschauer.
 const TYPING_INTERVAL := 0.1
 const TYPING_LIMIT_MS := 40
+## Probewort: so viel mehr Zeit zum Tippen, und so lange steht das Ergebnis.
+const PRACTICE_EXTRA := 4.0
+const PRACTICE_RESULT := 3.0
 const SPOT := Vector3(0, 0, 1.3)
 const COLOR_GOOD := Color(0.45, 1.0, 0.55)
 const COLOR_BAD := Color(1.0, 0.4, 0.35)
@@ -54,6 +61,7 @@ var _symbols := false # Mutation „Zeichensalat“
 var _german := true # Serversprache Deutsch?
 var _letters := "" # Buchstaben, die es in einer anderen Serversprache zusätzlich gibt
 var _symbol_rng := RandomNumberGenerator.new() # nur Server
+var _practice: Practice
 var _done: Dictionary = {} # id -> true, hat schon abgeschickt (nur mit _together)
 
 # Nur Server
@@ -109,6 +117,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_order[j] = other
 	if is_server():
 		_rules = Rules.new(_order, _together)
+	_practice = Practice.make(self, "spelling_bee")
+	_practice.ended.connect(_on_practice_ended)
 	if NetworkManager.is_dedicated_server():
 		return
 	_build_stage()
@@ -148,6 +158,7 @@ func on_player_left(id: int) -> void:
 
 
 func force_finish() -> void:
+	_practice.stop(false)
 	if _server_state != State.DONE:
 		_game_over()
 	finish(make_ranking(_rules.scores()))
@@ -181,6 +192,12 @@ func _server_tick(delta: float) -> void:
 
 
 func _next_turn() -> void:
+	if _server_state == State.WAITING and not _practice.running and _turn == 0 and _practice.wanted():
+		_practice_turn()
+		return
+	if _practice.running: # Das Probewort ist durch
+		_practice.stop()
+		return
 	if _rules.is_decided_early():
 		_game_over()
 		return
@@ -194,21 +211,40 @@ func _next_turn() -> void:
 			_groups = _rules.turn_groups()
 		# Wer inzwischen weg ist, wird übersprungen
 		group.assign((_groups.pop_front() as Array).filter(func(id: int) -> bool: return _rules.alive.has(id)))
-	# Wird vorgelesen, keine Wörter mit 3 Buchstaben oder weniger (die Stimme spricht sie schlecht aus)
-	var word := WordList.pick(_rules.level(), WordList.MIN_SPOKEN_LENGTH if WordAudio.available() else 0)
-	if _swabian:
-		word = WordList.pick_swabian(_rules.level())
-	elif _symbols:
-		word = Rules.symbol_salad(_rules.level(), _symbol_rng, Rules.SYMBOLS if _german else Rules.SYMBOLS_ABROAD)
-	var data := {
-		"turn": _turn + 1, "active": group, "word": word,
+	_send_turn({
+		"turn": _turn + 1, "active": group, "word": _pick_word(_rules.level()),
 		"round": _rules.round_no, "rounds": _rules.schedule.size(),
 		"level": _rules.level(), "final": _rules.final_round(),
-	}
+	})
+
+
+## Probewort für alle zugleich, auf Deutsch mit großem Anfang: Genau daran scheitern Neulinge.
+func _practice_turn() -> void:
+	var word := _pick_word(1)
+	for i in 30:
+		if not _german or _symbols or word.left(1) != word.left(1).to_lower():
+			break
+		word = _pick_word(1)
+	var seconds := Rules.LEAD + _speak_time(word) + _type_time(word) + PRACTICE_EXTRA + Rules.GRACE + PRACTICE_RESULT
+	_practice.begin(seconds + 1.0) # die letzte Sekunde ist nur Reserve
+	_send_turn({ "turn": _turn + 1, "active": _rules.alive.duplicate(), "word": word, "practice": true,
+			"round": 0, "rounds": _rules.schedule.size(), "level": 1, "final": 0 })
+
+
+func _pick_word(level: int) -> String:
+	if _swabian:
+		return WordList.pick_swabian(level)
+	if _symbols:
+		return Rules.symbol_salad(level, _symbol_rng, Rules.SYMBOLS if _german else Rules.SYMBOLS_ABROAD)
+	# Wird vorgelesen, keine Wörter mit 3 Buchstaben oder weniger (die Stimme spricht sie schlecht aus)
+	return WordList.pick(level, WordList.MIN_SPOKEN_LENGTH if WordAudio.available() else 0)
+
+
+func _send_turn(data: Dictionary) -> void:
 	_answers.clear()
 	_last_typing.clear()
 	_server_state = State.SHOW
-	_timer = Rules.LEAD + _speak_time(word)
+	_timer = Rules.LEAD + _speak_time(data["word"])
 	_on_turn(data)
 	rpc_clients(&"_rpc_turn", data)
 
@@ -268,6 +304,15 @@ func _resolve_if_complete() -> void:
 
 
 func _resolve() -> void:
+	var texts := {}
+	for id: int in _answers:
+		texts[id] = _answers[id]["text"]
+	if _practice.running: # zählt nicht
+		_server_state = State.RESULT
+		_timer = PRACTICE_RESULT
+		_on_result(texts, [])
+		rpc_clients(&"_rpc_result", texts, [])
+		return
 	var out := _rules.losers(_active, _answers)
 	for id in _active:
 		var text: String = _answers[id]["text"] if _answers.has(id) else "(zu langsam)" # noloc
@@ -278,9 +323,6 @@ func _resolve() -> void:
 		_rules.eliminate(id)
 	_server_state = State.RESULT
 	_timer = Rules.RESULT_OK if out.is_empty() else Rules.RESULT_OUT
-	var texts := {}
-	for id: int in _answers:
-		texts[id] = _answers[id]["text"]
 	_on_result(texts, out)
 	rpc_clients(&"_rpc_result", texts, out)
 
@@ -353,7 +395,8 @@ func _on_turn(data: Dictionary) -> void:
 	var status := tr("Runde %d von %d   ·   Stufe %d von %d") % [data["round"], data["rounds"], data["level"], Rules.LEVELS]
 	if data["final"] > 0:
 		status = tr("Schwierigste Stufe!   ·   Runde %d von %d") % [data["final"], Rules.FINAL_ROUNDS]
-	_status_label.text = status
+	var practice: bool = data.get("practice", false)
+	_status_label.text = tr("Probewort") if practice else status
 	var mine := _active.has(local_id())
 	_title_label.text = "Du bist dran!" if mine else Loc.n("%s ist dran", "%s sind dran", _active.size()) % _names(_active)
 	_title_label.add_theme_color_override("font_color", COLOR_GOLD if mine else Color.WHITE)
@@ -364,8 +407,8 @@ func _on_turn(data: Dictionary) -> void:
 	_time_bar.visible = false
 	for id: int in _characters:
 		if not _out.has(id):
-			_place(id, not _together and _active.has(id))
-	if _together:
+			_place(id, not _together and not practice and _active.has(id))
+	if _together or practice:
 		_title_label.text = "Alle tippen!" if mine else "Die anderen tippen"
 		_show_done()
 	if mine:
@@ -403,7 +446,11 @@ func _on_result(texts: Dictionary, out: Array) -> void:
 	_time_bar.visible = false
 	_umlauts.visible = false
 	_replay.visible = false
-	if _together:
+	if _practice.running:
+		_done.clear()
+		_show_done()
+		_show_practice_result(texts)
+	elif _together:
 		_done.clear()
 		_show_done()
 		_show_together_result(texts, out)
@@ -417,12 +464,57 @@ func _on_result(texts: Dictionary, out: Array) -> void:
 			if out.has(other):
 				_drop(other, first)
 				first = false
-			else:
+			elif not _practice.running or Rules.is_correct(texts.get(other, ""), _word, _german):
 				_characters[other].anim = "cheer"
 				_scenery.cheer((_characters[other] as Character).global_position)
 	if not out.is_empty():
 		_scenery.startle()
 	_refresh_alive()
+
+
+## Probewort vorbei (auch mittendrin, wenn nur einer übrig bleibt): Tafel leer, dann der erste echte Zug.
+func _on_practice_ended(real: bool) -> void:
+	if not real:
+		return
+	_server_state = State.WAITING
+	_timer = Practice.GO_TIME
+	_state = State.WAITING
+	_active.clear()
+	_answers.clear()
+	_typed.clear()
+	if _big_label == null:
+		return
+	_time_bar.visible = false
+	_umlauts.visible = false
+	_replay.visible = false
+	_status_label.text = ""
+	_title_label.text = "Gleich geht's los …"
+	_title_label.add_theme_color_override("font_color", Color.WHITE)
+	_hint_label.text = ""
+	_set_big("")
+	for id: int in _characters:
+		_characters[id].anim = "idle"
+
+
+## Probewort: Jeder sieht nur, wie es bei ihm war.
+func _show_practice_result(texts: Dictionary) -> void:
+	var me := local_id()
+	_title_label.text = ""
+	_hint_label.text = tr("Das Wort war:  %s") % _word # nicht in der Titelschrift: Dort sieht man Groß und klein nicht
+	if not _active.has(me):
+		_set_big("")
+		return
+	var text: String = texts.get(me, "")
+	_set_big(_marked(text, _word) if text != "" else tr("[color=#%s]Zu langsam![/color]") % COLOR_BAD.to_html(false))
+	if Rules.is_correct(text, _word, _german):
+		var next := "Richtig! Gleich fliegt auch der Langsamste." if _together else "Richtig! Gleich tippt ihr nacheinander." # loc
+		if players.size() == 1:
+			next = "Richtig! So geht es weiter." # loc
+		_practice.verdict(true, next, PRACTICE_RESULT)
+	elif _german and Rules.is_case_error(text, _word):
+		_practice.verdict(false, "Groß und klein zählt! Ab gleich bist du damit raus.", PRACTICE_RESULT) # loc
+	else:
+		_practice.verdict(false, "Ab gleich bist du mit einem Fehler raus.", PRACTICE_RESULT) # loc
 
 
 func _show_result(texts: Dictionary, out: Array) -> void:
@@ -625,7 +717,7 @@ func _bot_tick(delta: float) -> void:
 
 ## Zeit vom Beginn des Vorlesens bis zum Tippen. Ohne Clip wird das Wort wie früher kurz gezeigt.
 func _type_time(word: String) -> float:
-	return Rules.type_time(word) * (Rules.SYMBOLS_TYPE_FACTOR if _symbols else 1.0)
+	return Rules.type_time(word) * (Rules.SYMBOLS_TYPE_FACTOR if _symbols else 1.0) + (PRACTICE_EXTRA if _practice.running else 0.0)
 
 
 func _speak_time(word: String) -> float:
@@ -694,7 +786,7 @@ func _begin_typing() -> void:
 	_umlauts.visible = mine
 	_replay.visible = mine and _spoken(_word)
 	_hint_label.text = "Tipp das Wort, dann Enter" if mine else "Schau zu, was passiert …"
-	if mine and _together and _active.size() > 1:
+	if mine and _together and _active.size() > 1 and not _practice.running:
 		_hint_label.text = "Schnell tippen, dann Enter – der Langsamste fliegt!"
 	if mine and CmdLine.has_flag("bot"):
 		_plan_bot()

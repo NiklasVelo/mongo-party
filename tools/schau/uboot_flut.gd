@@ -9,7 +9,11 @@ extends RefCounted
 const Rules := preload("res://minigames/uboot_flut/uboot_rules.gd")
 
 
+## probe, probe_nass, probe_trocken: Probealarm für Neulinge (mit --probe --ohne-bot).
 static func lage(game: Minigame, name: String) -> void:
+	if name.begins_with("probe"):
+		await _practice(game, name)
+		return
 	game._avatars.local_avatar.bot_brain = func(_pos: Vector3) -> Vector2: return Vector2.ZERO
 	game._rng.seed = 4
 	var ids := game.players
@@ -65,6 +69,18 @@ static func lage(game: Minigame, name: String) -> void:
 			while Rules.pick_flooded(1, game._pressure, _probe(game)) != [1]:
 				game._rng.randi()
 			game._countdown = 0.0
+
+
+static func _practice(game: Minigame, name: String) -> void:
+	await _wait(game, 1.2)
+	game._pressure.assign([3, 1, 0, 2])
+	var rooms := { 1: 0 if name == "probe_nass" else 2 }
+	for i in range(1, game.players.size()):
+		rooms[game.players[i]] = [2, 0, 1, 3, 2, 2, 1][(i - 1) % 7]
+	_place(game, rooms)
+	if name != "probe":
+		await _wait(game, 3.5) # bis die Startmeldung weg ist
+		game._countdown = 0.0
 
 
 static func _probe(game: Minigame) -> RandomNumberGenerator:

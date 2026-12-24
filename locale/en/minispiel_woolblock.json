@@ -14,5 +14,8 @@
 	"GELB": "YELLOW",
 	"ORANGE": "ORANGE",
 	"LILA": "PURPLE",
-	"FARBE": "COLOR"
+	"FARBE": "COLOR",
+	"Runtergefallen! Ab gleich bist du damit raus.": "You fell! From now on that means you're out.",
+	"Genau so: rechtzeitig auf die Farbe!": "Just like that: on the color in time!",
+	"Probedurchgang": "Trial round"
 }

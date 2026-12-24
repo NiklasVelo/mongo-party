@@ -13,6 +13,9 @@ extends Minigame
 ## auch Bots und Ausgeschiedene erfahren nicht mehr. Am Ventil dreht man 2,5 s und schiebt damit 1 Druck in
 ## den Nachbarraum, je Raum und Runde einmal. Sind die Luken zu, erfahren alle den Druck jedes Raums.
 ##
+## Probe (minigames/shared/practice.gd), nur wenn jemand das U-Boot noch nicht kennt: ein Probealarm als Runde 0. Die vier
+## Räume haben dabei die vier verschiedenen Stufen, der schlimmste läuft voll, und niemand scheidet aus.
+##
 ## Regeln: uboot_rules.gd, Aussehen: uboot_look.gd und uboot_deko.gd, Anzeichen für den Druck:
 ## uboot_druck.gd, Ventile: uboot_ventil.gd, Anzeige: uboot_hud.gd, Bot: uboot_bot.gd.
 ## Server: sagt die Runden an, lost Druck und Räume aus, prüft die Ventile, liest beim Schließen die
@@ -26,6 +29,7 @@ const Leak := preload("res://minigames/uboot_flut/uboot_druck.gd")
 const Bot := preload("res://minigames/uboot_flut/uboot_bot.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
+const Practice := preload("res://minigames/shared/practice.gd")
 
 const GOAL := "Such den sichersten Raum, bevor die Luken zugehen!" # loc
 
@@ -38,6 +42,9 @@ const FLOOD_HOLD := 1.8
 const DRAIN_TIME := 2.5
 ## Luken fahren so schnell (Sekunden für ganz auf oder zu).
 const HATCH_TIME := 0.45
+## Probealarm: Pause davor und Countdown. Fluten und Abpumpen dauern wie sonst.
+const PRACTICE_LEAD := 1.0
+const PRACTICE_COUNTDOWN := 11.0
 
 enum Phase { WAITING, COUNTDOWN, FLOODING, DRAINING, OVER }
 
@@ -48,6 +55,8 @@ var _look := Look.new()
 var _leak := Leak.new()
 var _help: CanvasLayer
 var _finale: Node
+var _practice: Practice
+var _home: Array = [] # eigener Startplatz: [Position, Blickrichtung]
 var _camera: ThirdPersonCamera
 var _running := false
 var _phase := Phase.WAITING
@@ -130,6 +139,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_avatars.local_avatar.bot_brain = _bot_brain
 	_finale = Finale.make(self)
 	_help = GameHelp.make(self, "uboot_flut")
+	if is_participant():
+		_home = [positions[p_players.find(local_id())], facings[p_players.find(local_id())]]
+	_practice = Practice.make(self, "uboot_flut")
+	_practice.sign_bottom = 118.0 # über dem Schnitt durchs Boot
+	_practice.ended.connect(_on_practice_ended)
 	_build_hud()
 	if not NetworkManager.is_dedicated_server():
 		_camera = ThirdPersonCamera.new()
@@ -150,9 +164,16 @@ func start() -> void:
 	_running = true
 	MinigameMusic.play(self, MinigameMusic.SUBMARINE, -8.9) # lauter abgemischt (-4,5 dB), dazu 40 % leiser (-4,4 dB)
 	_timer = START_DELAY
-	_help.intro(GOAL, "", Color.WHITE, ["Trocken ist gut. Tropft, rinnt oder spritzt es, wird ein Raum gefährlich – das siehst du nur drinnen.", # loc
-			"{interact} am Handrad halten: Der Druck läuft durchs Rohr in den Nachbarraum.",
-			"Bei null läuft ein Raum voll. Wer dort oder im Gang steht, ist raus."])
+	if _practice.wanted():
+		_timer = PRACTICE_LEAD
+		_practice.begin(PRACTICE_LEAD + PRACTICE_COUNTDOWN + FLOOD_RISE + FLOOD_HOLD + DRAIN_TIME + 1.0) # die letzte Sekunde ist Reserve
+	var steps: Array = [ # loc
+		"Trocken ist gut. Tropft, rinnt oder spritzt es, wird ein Raum gefährlich – das siehst du nur drinnen.",
+		"{interact} am Handrad halten: Der Druck läuft durchs Rohr in den Nachbarraum.",
+		"Bei null läuft ein Raum voll. Wer dort oder im Gang steht, ist raus.",
+	]
+	# Wer neu ist, lernt es im Probealarm statt auf der Karte
+	_help.intro(GOAL, "", Color.WHITE, [] if _practice.is_new_here else steps)
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
 		if can_capture_mouse():
@@ -175,6 +196,7 @@ func on_player_left(id: int) -> void:
 
 ## Zeitlimit des Frameworks: Wer noch dabei ist, gewinnt gemeinsam.
 func force_finish() -> void:
+	_practice.stop(false)
 	if _finale.finish_now():
 		return
 	_ending = true
@@ -204,8 +226,14 @@ func _physics_process(delta: float) -> void:
 func _server_tick(delta: float) -> void:
 	match _phase:
 		Phase.WAITING, Phase.DRAINING:
-			if _timer <= 0.0:
+			if _timer > 0.0:
+				pass
+			elif not _practice.running:
 				_begin_round()
+			elif _phase == Phase.WAITING:
+				_begin_practice()
+			else:
+				_practice.stop()
 		Phase.COUNTDOWN:
 			_turn_valves(delta)
 			_send_readings()
@@ -226,6 +254,17 @@ func _begin_round() -> void:
 	_told.clear()
 	_on_round(round_number, seconds)
 	rpc_clients(&"_rpc_round", round_number, seconds)
+
+
+## Probealarm: jede Stufe von 0 bis 3 genau einmal, damit man den Unterschied sieht.
+func _begin_practice() -> void:
+	_pressure.assign([0, 1, 2, 3])
+	_pressure.shuffle()
+	_valve_used = [false, false, false, false]
+	_turning.clear()
+	_told.clear()
+	_on_round(0, PRACTICE_COUNTDOWN)
+	rpc_clients(&"_rpc_round", 0, PRACTICE_COUNTDOWN)
 
 
 ## Jedem Spieler den Druck des Raums melden, in dem er steht, sobald sich daran etwas ändert. Mehr nicht:
@@ -301,6 +340,12 @@ func _turn_valves(delta: float) -> void:
 
 ## Countdown abgelaufen: Positionen lesen, Räume nach Druck auslosen, wer falsch steht, ist raus.
 func _close_hatches() -> void:
+	if _practice.running: # Der schlimmste Raum läuft voll, niemand scheidet aus
+		_turning.clear()
+		var worst: Array[int] = [_pressure.find(_pressure.max())]
+		_on_flood(worst, _pressure)
+		rpc_clients(&"_rpc_flood", worst, _pressure)
+		return
 	var flooded := Rules.pick_flooded(_round, _pressure, _rng)
 	var positions := {}
 	for id in _alive:
@@ -318,6 +363,10 @@ func _close_hatches() -> void:
 
 
 func _finish_round() -> void:
+	if _practice.running:
+		_on_drain()
+		rpc_clients(&"_rpc_drain")
+		return
 	var result := Rules.resolve_round(_alive_before, _alive)
 	if result["over"]:
 		var winners: Array[int] = []
@@ -341,6 +390,7 @@ func _end_game(winners: Array[int]) -> void:
 	if _ending:
 		return
 	_ending = true
+	_practice.stop(false)
 	var present: Array[int] = []
 	for id in winners:
 		if NetworkManager.players.has(id):
@@ -478,6 +528,40 @@ func _on_flood(flooded: Array[int], pressure: Array) -> void:
 	Sfx.play("zischen", -10.0, 0.05, self, 0.7)
 	if _camera:
 		_camera.kick(0.35)
+	var own := _avatars.local_avatar
+	if _practice.running and own:
+		var room := Rules.room_at(own.global_position)
+		if room < 0:
+			_practice.verdict(false, "Im Gang erwischt es dich immer!", 3.5) # loc
+		elif flooded.has(room):
+			_practice.verdict(false, "Erwischt! Such einen Raum, in dem es trocken ist.", 3.5) # loc
+		else:
+			_practice.verdict(true, "Trocken! Je nasser ein Raum, desto gefährlicher.", 3.5) # loc
+
+
+## Probealarm vorbei: Boot leer, alle zurück an ihren Platz, die echte Runde 1 beginnt nach der üblichen Pause.
+func _on_practice_ended(real: bool) -> void:
+	if not real:
+		return
+	_round = 0
+	_phase = Phase.WAITING
+	_timer = START_DELAY
+	_countdown = 0.0
+	_flooded.clear()
+	_revealed = []
+	_live_room = -1
+	_want_valve = -1
+	_note_left = 0.0
+	_seen_turning.clear()
+	_look.deko.set_flooding([])
+	_leak.dry()
+	_center_label.text = ""
+	if _siren and is_instance_valid(_siren):
+		_siren.queue_free()
+	_siren = null
+	var own := _avatars.local_avatar
+	if own:
+		own.teleport(_home[0], _home[1])
 
 
 func _on_drain() -> void:
@@ -711,7 +795,7 @@ func _update_hud() -> void:
 		return
 	match _phase:
 		Phase.COUNTDOWN:
-			_title_label.text = "TAUCHALARM! Ab in einen Raum!"
+			_title_label.text = "PROBEALARM! Ab in einen Raum!" if _practice.running else "TAUCHALARM! Ab in einen Raum!"
 		Phase.FLOODING:
 			_title_label.text = "Luken dicht!"
 		Phase.DRAINING:
@@ -720,6 +804,8 @@ func _update_hud() -> void:
 			_title_label.text = ""
 	_countdown_label.text = str(ceili(_countdown)) if _phase == Phase.COUNTDOWN else ""
 	_status_label.text = tr("Runde %d · %d von %d übrig") % [maxi(_round, 1), _alive.size(), players.size()]
+	if _practice.running:
+		_status_label.text = "Probealarm"
 	_countdown_label.add_theme_color_override("font_color", HudKit.RED if _countdown < 5.0 else Color.WHITE)
 	_heads.show_players(self, players.filter(func(id: int) -> bool: return not _alive.has(id)))
 	# Wie viele stehen in welchem Raum?
@@ -772,6 +858,8 @@ func _update_hud() -> void:
 			_hint_label.text = Keybinds.fill(tr("{interact} halten: Druck durchs Rohr %s schieben") % goal)
 		if _denied > 0.0:
 			_hint_label.add_theme_color_override("font_color", HudKit.RED)
+	elif _practice.running and _phase == Phase.COUNTDOWN:
+		_hint_label.text = "Schau in mehrere Räume: Trocken ist gut!"
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not NetworkManager.is_dedicated_server():
 		_hint_label.text = "Klicken, um die Kamera mit der Maus zu steuern"
 	else:

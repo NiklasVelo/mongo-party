@@ -48,5 +48,11 @@
 	"in den Maschinenraum": "to the engine room",
 	"DRUCK GEHT\n%s": "PRESSURE GOES\n%s",
 	"SCHON BENUTZT": "ALREADY USED",
-	"NICHTS ZU SCHIEBEN": "NOTHING TO PUSH"
+	"NICHTS ZU SCHIEBEN": "NOTHING TO PUSH",
+	"Im Gang erwischt es dich immer!": "In the corridor it always gets you!",
+	"Erwischt! Such einen Raum, in dem es trocken ist.": "Got you! Find a room that is dry.",
+	"Trocken! Je nasser ein Raum, desto gefährlicher.": "Dry! The wetter a room, the more dangerous.",
+	"PROBEALARM! Ab in einen Raum!": "DRILL! Get into a room!",
+	"Probealarm": "Drill",
+	"Schau in mehrere Räume: Trocken ist gut!": "Look into several rooms: dry is good!"
 }

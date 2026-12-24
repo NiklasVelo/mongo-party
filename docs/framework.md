@@ -528,6 +528,36 @@ _help.intro("Ziel in einem Satz", "Team Gold", farbe, ["Schritt 1", "Schritt 2",
   Rechner keine Erklärungen „verbraucht“; Testbots (`--bot`) kennen jeden Modus.
 - Test: `godot --headless --path . res://tools/hilfen_test.tscn`.
 
+## Probephase
+
+Wo ein früher Fehler das Aus bedeutet, hilft kein Text: Dort darf man vor der echten Runde einmal ausprobieren. Der Baustein
+`minigames/shared/practice.gd` klärt, ob geprobt wird, hält auf allen Rechnern die Zeit und zeigt überall dasselbe Bild
+(Absperrband rundum, Schild „PROBE · zählt nicht“ mit Restzeit, am Ende „Jetzt gilt's!“). Was man probt, baut jedes Minispiel
+selbst. Eingebaut in Showdown, Mongo Fighters, Woolblock, Leck im U-Boot und Spelling Bee; das Ritterturnier hat seinen eigenen
+Probe-Ritt. Welcher Modus was braucht: [probephase-modi.md](probephase-modi.md).
+
+```gdscript
+const Practice := preload("res://minigames/shared/practice.gd")
+_practice = Practice.make(self, "mein_spiel")       # in setup(), auf jedem Rechner
+_practice.began.connect(_on_practice_began)         # aufbauen
+_practice.ended.connect(_on_practice_ended)         # abräumen; der Server beginnt hier die echte Runde
+if _practice.wanted():                              # Server, in start() oder später
+	_practice.begin(15.0, true)                     # true: endet früher, wenn alle done() gemeldet haben
+```
+
+- **Wann:** nur, wenn mindestens ein Teilnehmer den Modus noch nicht kennt (`GameHelp.is_new`, je Rechner gemerkt; sein Rechner
+  meldet es beim Aufbau). Kennen ihn alle, vergeht keine Zeit. Testbots kennen alles, mit `--probe` gilt jeder als neu.
+- **Regeln:** kurz (höchstens gut 20 s), alle tun etwas, nichts zählt. Der Baustein legt die Dauer auf das Zeitlimit der Runde
+  drauf (`GameManager.extend_play_time`), die Runde selbst wird also nicht kürzer. In `ended` alles auf den Stand vor dem Start setzen.
+- **Zwei Arten:** Übt jeder für sich (Showdown, Fighters), rechnet nur der eigene Rechner und der Server erfährt nichts. Üben alle
+  zusammen (Woolblock, U-Boot, Spelling Bee), läuft ein Durchgang mit den echten Regeln, aber ohne Ausscheiden.
+- **Rückmeldung:** `verdict(true, "Getroffen!")` zeigt einen großen Haken, `verdict(false, …)` ein Kreuz. Höchstens ein kurzer Satz.
+- **Abgänge:** Auf Gegangene wartet niemand; bleibt nur eine Partei übrig, endet die Probe. Endet das ganze Spiel (`force_finish`,
+  Sieg durch Weggang), vorher `_practice.stop(false)` rufen, dann kommt `ended(false)` und kein „Jetzt gilt's!“.
+- **Schild:** steht unten rechts, `sign_bottom` hebt es über eine Anzeige.
+- Prüfbilder: `tools/modus_schau.tscn -- --modus ID --probe --ohne-bot --lagen …`. Tests: `tools/probe_test.tscn`, neue Modi dort in
+  `MODES` und `_snapshot` eintragen; übers Netz `tools/probe_lauf.sh AUSGABEORDNER`.
+
 ## Gemeinsame Bausteine
 
 Fertige Teile in `minigames/shared/` für jedes Minispiel, im Aussehen von `PartyTheme`. Alle sind reine Optik, brauchen keine

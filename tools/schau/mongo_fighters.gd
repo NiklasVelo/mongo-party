@@ -15,7 +15,11 @@ const FighterMove := preload("res://minigames/mongo_fighters/fighter_move.gd")
 const Arena := preload("res://minigames/mongo_fighters/arena.gd")
 
 
+## probe, probe_treffer, probe_block: Übungskampf für Neulinge (mit --probe --ohne-bot)
 static func lage(game: Minigame, name: String) -> void:
+	if name.begins_with("probe"):
+		await _practice(game, name)
+		return
 	var parts := name.split("_")
 	game._rng.seed = 5
 	game._bot = null
@@ -112,6 +116,29 @@ static func _finish_round(game: Minigame, own_wins: bool) -> void:
 			if own_wins:
 				loser = fight["b"] if fight["a"] == 1 else fight["a"]
 		game._end_fight(i, fight["a"] if loser == fight["b"] else fight["b"], loser, "K.O.!")
+
+
+static func _practice(game: Minigame, name: String) -> void:
+	for id in game.players:
+		game._locked[id] = true
+	await _wait(game, 1.2)
+	game.set_physics_process(false) # Eingaben von hier
+	var goals: Dictionary = { "probe": [], "probe_treffer": ["light", "heavy"], "probe_block": ["light", "heavy", "special"] }
+	var training: Node3D = game._training
+	for key: String in goals[name]:
+		if key != goals[name][-1] or name == "probe_block":
+			training.done[key] = true
+	var last := name == "probe_treffer"
+	for i in 400:
+		var near: bool = absf(game._sim.pos.x - training.spot) < 1.25
+		var input := { "x": 0.0 if near or name == "probe" else 1.0, "attack": "heavy" if last and near else "", "block": name == "probe_block" and near }
+		var p0: Vector2 = game._sim.pos
+		var v0: Vector2 = game._sim.vel
+		var started: String = game._sim.tick(1.0 / 60.0, input, Vector2(training.spot, 0.0))
+		training.step(1.0 / 60.0, game._sim, started, p0, v0, false)
+		await game.get_tree().process_frame
+		if last and training.done.has("heavy") or name == "probe" and i > 40 or name == "probe_block" and training.is_winding_up() and training._swing > 0.5:
+			return
 
 
 static func _wait(game: Minigame, seconds: float) -> void:
