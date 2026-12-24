@@ -1,0 +1,5 @@
+<svg width="128" height="128" viewBox="0 0 128 128">
+<g stroke="#1d1430" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<circle cx="64" cy="64" r="52" fill="#ffd257"/><circle cx="64" cy="64" r="39" fill="#ffbe2e" stroke="#a86a0a" stroke-width="4"/><path d="M40 84 V46 L52 46 L64 64 L76 46 L88 46 V84 H77 V64 L64 82 L51 64 V84 Z" fill="#fff3b8" stroke="#a86a0a" stroke-width="4"/>
+</g>
+</svg>

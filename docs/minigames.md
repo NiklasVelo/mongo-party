@@ -920,55 +920,72 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
 Kartenspiel mit Stichansage an einem runden Tisch auf einem Schiffsdeck (Kennung `stichfest`,
 `minigames/stichfest/`). **Idee und erste Fassung von Nico** (GitHub: nicolasbecker2605-lab),
-für Mongo Party angepasst.
+für Mongo Party angepasst. Farben, Zahlen, Sonderkarten, Boni und Varianten sind eigens für Mongo Party
+entworfen; vom allgemeinen Prinzip der Stichspiele bleiben Ansage, Bedienpflicht und ein Trumpf. Neue Karten
+bitte ebenso selbst erfinden, nichts aus vorhandenen Kartenspielen nachbauen.
 
 - **Hilfen im Spiel:** Startmeldung, beim ersten Mal eine Karte mit Ansage, Spielregeln und Wertung; in der Ansage-Phase steht die Wertung unten („Genau getroffen: 10 + 5 je Stich · daneben: −5 je Stich · Ansage 0: ±10 je Karte“). Über der Punktliste eine Legende, die eigene Zeile wird grün bei genau erreichter Ansage, rot bei zu vielen Stichen. Töne: „du bist dran“ (pieps), eigener Stich (richtig), Rundenende (gong).
-- **Anzeige-Hilfen (ändern keine Regel):** Über den Ansage-Knöpfen steht „Wie viele Stiche glaubst du in dieser Runde zu gewinnen?“ mit einem Satz, was ein Stich ist. Mit der Maus über einer Karte (Hand oder Tisch) erscheint sofort ihre Regel (`CardDeck.card_hint`); beim Papagei auf dem Tisch auch, als was er zählt. Die Karte, die den Stich gerade gewinnt, liegt auf einem leuchtenden Rahmen; in der eigenen Hand leuchten die erlaubten Karten, die ihn nach dem aktuellen Stand gewinnen würden („gewinnt“). Beides rechnen `CardDeck.winning_index`/`would_win` mit `evaluate`, also genau wie die Wertung des Servers; hinfällige Stiche (Kraken, Wal ohne Zahl) leuchten nicht.
+- **Anzeige-Hilfen (ändern keine Regel):** Über den Ansage-Knöpfen steht „Wie viele Stiche glaubst du in dieser Runde zu gewinnen?“ mit einem Satz, was ein Stich ist. Mit der Maus über einer Karte (Hand oder Tisch) erscheint sofort ihre Regel (`CardDeck.card_hint`); beim Papagei auf dem Tisch auch, als was er zählt. Die Karte, die den Stich gerade gewinnt, liegt auf einem leuchtenden Rahmen; in der eigenen Hand leuchten die erlaubten Karten, die ihn nach dem aktuellen Stand gewinnen würden („gewinnt“). Beides rechnen `CardDeck.winning_index`/`would_win` mit `evaluate`, also genau wie die Wertung des Servers. Auf versenkten und gefressenen Karten steht das auch drauf.
 - **Aussehen:** Schiff in einer Tropenlagune (`piratendeck.gd`, Wasser `lagune.gdshader`). Die Kulisse dreht sich je Rechner so, dass der Bug
   vom eigenen Platz wegzeigt; vorher hatte der Platz gegenüber den Mast in der Kamera. Auf dem Tisch (`kartentisch.gdshader`) leuchtet
-  der Rand vor dem, der dran ist, und vor jedem liegt je gewonnenem Stich eine Münze. Punktetafel `stich_tafel.gd`, Handkarten `karten_bild.gd`;
+  der Rand vor dem, der dran ist, und vor jedem liegt je gewonnenem Stich eine Münze. Punktetafel `stich_tafel.gd`, Handkarten `karten_bild.gd`, Bilder der Farben und Sonderkarten `karten/*.svg` (eigene Zeichnungen);
   ab 10 Spielern liegen die Tischkarten kleiner, damit jede frei liegt.
 - **Spieler:** 2 bis 12, nur solo. Alle sitzen in Sesseln um den Tisch (Sitzordnung nach ID, auf
   allen Rechnern gleich); die Kamera schaut von hinter dem eigenen Platz steil auf den Tisch,
   Zuschauer vom Platz des ersten Spielers.
-- **Ablauf:** drei Runden; die Kartenzahl wächst (bis 4 Spieler 2/4/6, bis 8 Spieler 2/3/4,
-  sonst 1/2/3; `round_plan`). Jede Runde: alle sagen gleichzeitig an, wie viele Stiche sie machen
+- **Ablauf:** 3 bis 7 Durchgänge. Der Server würfelt die Zahl aus der Saat der Runde (`ROUND_WEIGHTS`, 1:2:3:2:1, also
+  meistens 5) und legt damit den Plan der Partie fest (`make_plan`, `round_plan`); er steht als `plan` im
+  Zustand. Die Hand wächst von Durchgang zu Durchgang (`HAND_RANGE`: zu zweit 3 bis 8 Karten, zu dritt 2 bis 6, zu viert 2 bis 5,
+  bis 6 Spieler 1 bis 4, sonst 1 bis 3). Jeder Plan wird gedeckelt: Hand × Spieler höchstens 48 Karten
+  (`MAX_DEALT`), höchstens 10 je Hand, und dauert er geschätzt länger als `PLAN_TIME` (640 s), werden alle Hände im
+  selben Verhältnis kleiner. Jeder Durchgang: alle sagen gleichzeitig an, wie viele Stiche sie machen
   (12 s; die Ansagen der anderen sind erst sichtbar, wenn alle angesagt haben). Dann wird reihum
-  gespielt, 15 s pro Zug; wer den Stich gewinnt, spielt den nächsten an. Die erste Runde beginnt der
-  erste Platz, jede weitere der nächste.
-- **Karten** (`card_deck.gd`, 74 Stück, `COUNTS`): Gelb, Violett, Grün und Schwarz je 1–14,
-  Schwarz ist Trumpf. Bedienpflicht für Zahlen; Sonderkarten gehen immer. Sonderkarten:
-  Pirat (5×) schlägt jede Zahl und die Meerjungfrau, der erste gewinnt. Meerjungfrau (2×)
-  schlägt jede Zahl und den Totenkopf-König, verliert gegen den Piraten (liegen alle drei im Stich,
-  gewinnt sie). Totenkopf-König (1×) schlägt Piraten und Zahlen. Weißer Wal (1×): Sonderkarten zählen
-  wie Fahnen, die höchste Zahl gewinnt (egal welche Farbe), liegt keine Zahl da, zählt der Stich
-  nicht. Kraken (1×): der Stich zählt für niemanden, wer ihn gewonnen hätte, spielt an. Wal und
-  Kraken: Die zuletzt gespielte der beiden gilt. Weiße Fahne (4×) verliert immer. Meuterei (2×)
-  dreht den Stich um: Fahnen vorn, kleine Zahlen und Abwürfe schlagen große, Totenkopf-König und Piraten
-  hinten; sie selbst gewinnt nie. Papagei (2×) wiederholt die Karte davor (als erste Karte:
-  Fahne). Bei Gleichstand gewinnt die zuerst gespielte Karte.
-  Früher fehlten Meerjungfrau, Totenkopf-König, Wal und Kraken im Deck ganz; es gab nur „Kapitäne“
-  (jetzt Pirat, intern `PIRATE`).
-- **Punkte je Runde:** Ansage getroffen 10 + 5 je Stich, daneben −5 je Stich Abweichung. Wer
-  **0 ansagt**, bekommt bei 0 Stichen +10 je Handkarte der Runde, sonst −10 je Handkarte.
-  **Bonus** (`evaluate`, nur wenn die Ansage stimmt, sonst verfällt er): erbeutete 14 in Gelb,
-  Violett, Grün +10, Schwarze 14 +20; Pirat fängt Meerjungfrau +20; Totenkopf-König fängt Pirat +30
-  (je Pirat); Meerjungfrau fängt Totenkopf-König +40. Bei Meuterei und Wal zählen die Fang-Boni nicht
-  (die Rangfolge ist aufgehoben), die 14er schon. Die meisten Punkte nach drei Runden gewinnen.
+  gespielt, 15 s pro Zug; wer den Stich gewinnt, spielt den nächsten an. Den ersten Durchgang beginnt der
+  erste Platz, jeden weiteren der nächste.
+- **Karten** (`card_deck.gd`, 76 Stück): Krabbe (rot), Anker (blau), Palme (grün) und Muschel (violett) je 1–12, Gold
+  1–10. Gold ist Trumpf. Bedienpflicht für Zahlen; Sonderkarten (`COUNTS`) gehen immer:
+
+  | Karte | Kennung | Anzahl | Wirkung |
+  |---|---|---|---|
+  | Raketen-Mongo | `rocket` | 4 | schlägt jede Zahl; liegen mehrere, gewinnt der letzte, +20 je überholtem |
+  | Kaiju | `kaiju` | 2 | frisst die stärkste Karte im Stich, die zweitstärkste gewinnt und bekommt +20 (mehrere fressen nur einmal) |
+  | Kanone | `cannon` | 3 | versenkt die Karte direkt davor: Sie zählt und wirkt nicht mehr, auch ihr Bonus ist weg; ihre Farbe muss man weiter bedienen |
+  | Heiße Kartoffel | `potato` | 5 | schwächste Karte; der Gewinner des Stichs bekommt −10 (nur einmal je Stich) |
+  | Meuterei | `mutiny` | 2 | dreht die Rangfolge um: Kartoffeln vorn, dann kleine Zahlen, Raketen-Mongos hinten; gewinnt selbst nie |
+  | Papagei | `parrot` | 2 | wiederholt die Karte davor (als erste Karte: Heiße Kartoffel) |
+
+  Kaiju, Kanone und Meuterei gewinnen nur, wenn sonst nichts übrig ist (zu zweit also Kaiju und Kanone als zweite Karte).
+  Bei Gleichstand gewinnt die zuerst gespielte Karte. Jeder Stich hat einen Gewinner.
+- **Punkte je Durchgang** (`calculate_score`): Ansage getroffen 10 + 5 je Stich, daneben −5 je Stich Abweichung. Wer
+  **0 ansagt**, bekommt bei 0 Stichen +10 je ausgeteilter Karte, sonst −10 je Karte.
+  **Bonus** (`evaluate`, nur wenn die Ansage stimmt, sonst verfällt er): jede 7 im Stich +10, dazu die Boni der Tabelle oben.
+  Die meisten Punkte nach allen Durchgängen gewinnen.
+- **Mutationen** (je 10 %, `MUTATION_PLANS`; bei vielen Spielern werden die Hände im selben Verhältnis kleiner):
+
+  | Mutation | Karten je Durchgang | Dreh |
+  |---|---|---|
+  | „Springflut“ (`springflut`) | 1, 2, 4, 8 | verdoppelt sich |
+  | „Ebbe“ (`ebbe`) | 6, 5, 4, 3, 2, 1 | wird immer weniger |
+  | „Drehwind“ (`drehwind`) | 4, 4, 4, 4 | Trumpf ist der Reihe nach Krabbe, Anker, Palme, Muschel; Gold ist eine gewöhnliche Farbe |
+  | „Kartenberg“ (`kartenberg`) | 10, 10, 10 | wenige Durchgänge, riesige Hände |
+  | „Langfinger“ (`langfinger`) | 2, 4, 2, 4, 2, 4, 2 | nach den Ansagen wandert eine zufällige Karte jeder Hand zum Nächsten in der Reihe („neu“ auf der Karte) |
 - **Zeit:** 15 s pro Karte. Wer die ganze Zeit verstreichen lässt, bekommt eine Ansage bzw. Karte
   vom Server (wie ein Bot) und danach nur noch 5 s pro Zug, bis er wieder selbst spielt.
   Solange beim ersten Spiel jemand die Erklärkarte offen hat, steht die Uhr der ersten Ansage (`_rpc_reading`,
-  höchstens 12 s). Bleibt nur einer übrig, ist Schluss. `max_duration` 1200 s (rechnerisch höchstens 1160 s).
+  höchstens 12 s). Bleibt nur einer übrig, ist Schluss. Lassen sich alle sehr viel Zeit, macht
+  `_fitting_cards` die restlichen Durchgänge kleiner oder lässt sie weg, sodass nach spätestens 1180 s (`TIME_LIMIT`) Schluss ist, nie
+  mitten im Stich (`max_duration` 1200 s).
 - **Netz:** Der Server mischt mit der Saat der Runde, schickt jedem nur seine eigene Hand
   (`_rpc_hand`), prüft Ansage (Runde, Bereich, nur einmal) und Karte (dran, auf der Hand,
   Bedienpflicht) und wertet die Stiche aus. Clients schicken nur Ansage bzw. Kartenkennung; den
-  Rest (Stich, Stiche, Punkte, wer dran ist) bekommen alle per `_rpc_state`. Abgänge: Der
+  Rest (Plan `plan`, Trumpf `trump`, Stich, Stiche, Punkte, wer dran ist) bekommen alle per `_rpc_state`. Abgänge: Der
   Gegangene behält seine Punkte, die übrigen spielen weiter.
 - **Bots:** siehe `docs/bots.md`.
-- Tests: `godot --headless --path . res://tools/stichfest_test.tscn` (Regeln, Punkte, ganzer
-  Ablauf, ungültige Eingaben, Abgänge, Zeitablauf, Bild mit 12 Spielern, Leuchten gegen die
+- Tests: `godot --headless --path . res://tools/stichfest_test.tscn` (Regeln, Punkte, Pläne für 2 bis 12 Spieler, Mutationen, ganzer
+  Ablauf, ungültige Eingaben, Abgänge, Zeitablauf, Bild mit 12 Spielern und mit zehn Handkarten, Leuchten gegen die
   Stichwertung an 3000 zufälligen Stichen, Tooltips in Hand und Tisch), über das Netz
-  `tools/stichfest_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+  `tools/stichfest_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]`. Zahlen zum Balancieren (wie oft welche Karte
+  gewinnt, Trefferquote der Bots, Vorteil je Karte): `tools/stichfest_messung.tscn`.
 
 ## Leck im U-Boot
 

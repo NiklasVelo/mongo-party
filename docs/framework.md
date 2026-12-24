@@ -279,7 +279,7 @@ Test: `godot --headless --path . res://tools/mutation_test.tscn`. Die Regeln des
 `core/mode_settings.gd`, das Menü selbst in `ui/mode_menu.gd`.
 
 Die Karten ordnet `ui/card_grid.gd` an: Ein Modus mit Mutationen bekommt genau die doppelte Höhe
-(zwei normale Karten plus Abstand), daneben stehen zwei normale untereinander. Das ergibt sich aus
+(zwei normale Karten plus Abstand), daneben stehen zwei normale untereinander. Ab fünf Mutationen steht deren Bild klein in der Kopfzeile, damit die Karte nicht zu hoch wird. Das ergibt sich aus
 der `info.tres`; braucht eine Karte mehr Platz, werden alle Felder höher.
 
 **Tasten-Duell „Zufallstasten“ (30 %):** Statt der Leertaste gilt immer die angezeigte Taste
@@ -310,6 +310,7 @@ Normalfall. Idee von bscjannis (Discord).
 | Woolblock | „Falsche Farbe“ (`falsche_farbe`) | Farbwort in anderer Schriftfarbe, es gilt das Wort | `_shown_color` |
 | Mongo-Panzer | „Querschläger“ (`querschlaeger`) | 5 statt 2 Abpraller | `panzer_rules.gd`, `WILD_BOUNCES` |
 | Kissenschlacht | „Orkan“ (`orkan`) | Dauerwind, dreht etwa alle 6 s | `STORM_…`, `_storm_push` |
+| Stichfest | „Springflut“, „Ebbe“, „Drehwind“, „Kartenberg“, „Langfinger“ (je 10 %) | eigene Reihe von Durchgängen, Trumpfwechsel, wandernde Karte ([minigames.md](minigames.md#stichfest)) | `MUTATION_PLANS` |
 
 **Tasten-Duell „Marathon“ (20 %):** Die Runde dauert 90 s statt 20 s (`MARATHON_DURATION`).
 Dafür steht `max_duration` auf 110 s und `record_max` auf 1800; der Rekord ist ohnehin eigen.

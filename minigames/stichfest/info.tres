@@ -1,12 +1,48 @@
-[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="MinigameInfo" format=3]
 
 [ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+[ext_resource type="Script" path="res://core/mutation_info.gd" id="2_mutation"]
+
+[sub_resource type="Resource" id="Springflut"]
+script = ExtResource("2_mutation")
+id = "springflut"
+title = "Springflut"
+description = "Vier Durchgänge, die Flut steigt: 1, 2, 4 und am Ende bis zu 8 Karten auf der Hand."
+chance = 10
+
+[sub_resource type="Resource" id="Ebbe"]
+script = ExtResource("2_mutation")
+id = "ebbe"
+title = "Ebbe"
+description = "Erst die größte Hand, dann immer weniger: Am Ende entscheidet eine einzige Karte."
+chance = 10
+
+[sub_resource type="Resource" id="Drehwind"]
+script = ExtResource("2_mutation")
+id = "drehwind"
+title = "Drehwind"
+description = "Vier gleich große Durchgänge, und in jedem ist eine andere Farbe Trumpf statt Gold."
+chance = 10
+
+[sub_resource type="Resource" id="Kartenberg"]
+script = ExtResource("2_mutation")
+id = "kartenberg"
+title = "Kartenberg"
+description = "Nur drei Durchgänge, aber mit riesigen Händen: bis zu zehn Karten für jeden."
+chance = 10
+
+[sub_resource type="Resource" id="Langfinger"]
+script = ExtResource("2_mutation")
+id = "langfinger"
+title = "Langfinger"
+description = "Sieben kurze Durchgänge. Nach den Ansagen wandert je eine zufällige Karte zum Nächsten."
+chance = 10
 
 [resource]
 script = ExtResource("1_info")
 id = "stichfest"
 title = "Stichfest"
-description = "Kartenspiel an Deck: Sag an, wie viele Stiche du machst, und triff deine Ansage genau. Piraten, Meerjungfrauen, Totenkopf-König und viele Sonderkarten mischen mit."
+description = "Kartenspiel an Deck: Sag an, wie viele Stiche du machst, und triff deine Ansage genau. Raketen-Mongos, Kaijus, Kanonen und Heiße Kartoffeln mischen mit."
 controls = "Maus: Ansage und Karte anklicken"
 scene_path = "res://minigames/stichfest/stichfest.tscn"
 supports_solo = true
@@ -14,3 +50,4 @@ supports_teams = false
 min_players = 2
 max_players = 12
 max_duration = 1200.0
+mutations = Array[ExtResource("2_mutation")]([SubResource("Springflut"), SubResource("Ebbe"), SubResource("Drehwind"), SubResource("Kartenberg"), SubResource("Langfinger")])

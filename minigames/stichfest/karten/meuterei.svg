@@ -1,0 +1,5 @@
+<svg width="128" height="128" viewBox="0 0 128 128">
+<g stroke="#1d1430" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<path transform="rotate(0 64 64)" d="M12 66 C10 32 42 8 78 18 L82 4 L110 32 L72 50 L75 36 C52 30 32 44 32 66 Z" fill="#ff6b5a"/><path transform="rotate(180 64 64)" d="M12 66 C10 32 42 8 78 18 L82 4 L110 32 L72 50 L75 36 C52 30 32 44 32 66 Z" fill="#ff6b5a"/><path d="M64 46 L69 58 L82 59 L72 67 L75 80 L64 73 L53 80 L56 67 L46 59 L59 58 Z" fill="#ffd257" stroke-width="4"/>
+</g>
+</svg>
