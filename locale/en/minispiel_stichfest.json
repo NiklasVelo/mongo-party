@@ -38,7 +38,7 @@
 	"Anker": "Anchor",
 	"Palme": "Palm",
 	"Muschel": "Shell",
-	"%d Durchgänge mit %s Karten. Wie viele Stiche glaubst du zu gewinnen?": "%d rounds with %s cards. How many tricks do you think you'll win?",
+	"%d Durchgänge mit %s Karten": "%d rounds with %s cards",
 	"Durchgang %d: Wie viele Stiche glaubst du zu gewinnen?": "Round %d: how many tricks do you think you'll win?",
 	"Langfinger! Eine Karte ist zum Nächsten gewandert. Ansagen: %s": "Sticky fingers! One card moved on to the next player. Bids: %s",
 	"%s gewinnt den Stich! Bonus: %+d (nur bei getroffener Ansage).": "%s wins the trick! Bonus: %+d (only if the bid is hit).",

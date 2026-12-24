@@ -2,6 +2,7 @@ extends Node
 ## Prüfbilder der Bildschirme zwischen den Spielen, ohne Server und ohne ganze Partie:
 ##   DISPLAY=:99 godot --path . res://tools/ui_schau.tscn -- --bilder ORDNER [--spieler N] [--nur warten,ergebnis,…]
 ##       [--tragen ID,ID+ID,…]  Kosmetiks der Spieler, der Reihe nach (mit „+“ zusammen getragen)
+##       [--karte ID]  bei modi zusätzlich die Karte dieses Minispiels
 ##       [--lang en] [--server-lang en]  eigene Sprache und Serversprache (docs/sprachen.md)
 ## Namen: abstimmung, finale, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
 ## einstellungen, privat, credits, tasten, modi, netz, konto, anmelden, preise. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
@@ -98,6 +99,8 @@ func _ready() -> void:
 			var panel: Node = load(window[1]).new()
 			add_child(panel)
 			await _shoot(window[0], [0.8])
+			if window[0] == "modi" and CmdLine.has_flag("karte"):
+				await _shoot_mode_card(panel, CmdLine.get_value("karte"))
 			panel.queue_free()
 	if _wanted("anmelden"):
 		var panel: Node = load("res://ui/account_panel.gd").new()
@@ -113,6 +116,20 @@ func _ready() -> void:
 					"rank": 2, "records": 2, "wins": 2 }), "name": NAMES[0], "color": 0, "cosmetics": {} })
 		await _run("preise", GameManager.Phase.AWARDS, [0.5, 3.4, 6.4])
 	get_tree().quit()
+
+
+## Karte eines Minispiels im Fenster „Modi & Mutationen“, oben und unten
+func _shoot_mode_card(panel: Node, id: String) -> void:
+	for entry: Dictionary in panel._cards:
+		var card: Control = entry["card"]
+		if entry["info"].id == id:
+			var scroll: ScrollContainer = card.get_parent().get_parent()
+			print("Karte %s: %s, alle Karten: %s" % [id, card.size,
+					panel._cards.map(func(e: Dictionary) -> String: return "%s %d/%d" % [e["info"].id, e["card"].get_combined_minimum_size().y, e["card"].size.y])])
+			scroll.scroll_vertical = int(card.position.y)
+			await _shoot("modi_%s_oben" % id, [0.3])
+			scroll.scroll_vertical = int(card.position.y + card.size.y - scroll.size.y)
+			await _shoot("modi_%s_unten" % id, [0.3])
 
 
 ## Private Runde: Knopf im Hauptmenü, Fenster (leer, startet, Fehler, mit Controller-Tastatur), Code in der Lobby

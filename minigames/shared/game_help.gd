@@ -51,6 +51,10 @@ var step_bottom := 118.0
 var intro_center := 0.42
 ## Höhe (Anteil von oben) der Oberkante der Erklärungen (explain_once).
 var note_top := 0.24
+## Breite der Erklärungen; schmaler, wenn rechts oder links eine Tafel steht.
+var note_width := 900.0
+## Breite der Startmeldung, ebenso.
+var goal_width := 1000.0
 
 var _quiet := false
 var _running := false
@@ -211,6 +215,8 @@ func show_goal(goal: String, team := "", team_color := Color.WHITE, seconds := G
 	_team_label.visible = team != ""
 	_team_label.add_theme_color_override("font_color", team_color.lightened(0.25))
 	_goal_left = seconds
+	for part: Control in [_goal_box, _goal_label, _team_label]:
+		part.custom_minimum_size.x = goal_width
 	_goal_box.visible = true
 	_goal_box.modulate.a = 1.0
 	_goal_box.reset_size()
@@ -295,7 +301,9 @@ func note_text() -> String:
 
 func _show_note(text: String, seconds: float) -> void:
 	_note_label.text = Keybinds.fill(Loc.t(text))
-	_note_label.position = Vector2((_screen().x - 900.0) / 2.0, _screen().y * note_top)
+	_note_label.custom_minimum_size.x = note_width
+	_note_label.size = Vector2(note_width, 0)
+	_note_label.position = Vector2((_screen().x - note_width) / 2.0, _screen().y * note_top)
 	_note_label.visible = true
 	_note_label.modulate.a = 1.0
 	_note_left = seconds

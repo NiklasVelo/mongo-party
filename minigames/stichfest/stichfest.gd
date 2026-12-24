@@ -221,6 +221,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_help = GameHelp.make(self, "stichfest")
 	_help.step_bottom = 290.0 # über Ansage-Knöpfen und Handkarten
 	_help.intro_center = 0.36
+	# Neben der Punktetafel und unter der Statuszeile, auch wenn dort zwölf Ergebnisse stehen
+	_help.goal_width = 620.0
+	_help.note_width = 620.0
+	_help.note_top = 0.365
 	_apply_state(_state_data())
 
 
@@ -338,7 +342,7 @@ func _start_round(number: int) -> void:
 	_bonus.clear()
 	_current = -1
 	if number == 1:
-		_last_result = Loc.msg("%d Durchgänge mit %s Karten. Wie viele Stiche glaubst du zu gewinnen?",
+		_last_result = Loc.msg("%d Durchgänge mit %s Karten",
 				[_plan.size(), Loc.list(_plan.map(func(cards: int) -> String: return str(cards)), " · ")])
 	else:
 		_last_result = Loc.msg("Durchgang %d: Wie viele Stiche glaubst du zu gewinnen?", [number])
@@ -656,7 +660,8 @@ func _rpc_cheer(winner: int) -> void:
 	if winner == local_id() and not NetworkManager.is_dedicated_server():
 		Sfx.play("richtig", -8.0, 0.0, self)
 	for id: int in _characters:
-		_characters[id].anim = "cheer" if id == winner else "sit"
+		# Die eigene Figur bleibt sitzen: Stehend verdeckt sie die Karte, mit der man gewonnen hat
+		_characters[id].anim = "cheer" if id == winner and id != local_id() else "sit"
 	if _characters.has(winner):
 		_scenery.celebrate((_characters[winner] as Character).global_position)
 	get_tree().create_timer(TRICK_PAUSE).timeout.connect(func() -> void:
@@ -826,13 +831,13 @@ func _update_table_cards() -> void:
 		child.queue_free()
 	# Jede Karte liegt vor dem, der sie gespielt hat, lesbar von der eigenen Kamera aus
 	var view := _view_dir()
-	var card_scale := clampf(9.0 / _seats.size(), 0.72, 1.0) # in großen Runden kleiner, damit jede Karte frei liegt
+	var card_scale := clampf(9.0 / _seats.size(), 0.74, 1.0) # in großen Runden kleiner, damit jede Karte frei liegt
 	for i in trick.size():
 		var entry: Dictionary = trick[i]
 		var card: Dictionary = entry["effective"]
 		var root := Node3D.new()
 		root.scale = Vector3.ONE * card_scale
-		root.position = _seat_dir(entry["id"]) * (1.2 if card_scale > 0.9 else 1.3) + Vector3.UP * 0.01 * i
+		root.position = _seat_dir(entry["id"]) * (1.2 if card_scale > 0.9 else 1.36) + Vector3.UP * 0.01 * i
 		root.rotation.y = atan2(view.x, view.z)
 		_build_table_card(root, card, tr("gefressen") if i == int(result["eaten"]) else (tr("versenkt") if result["sunk"].has(i) else ""))
 		_table_cards.add_child(root)
@@ -848,6 +853,10 @@ func _update_table_cards() -> void:
 			root.position = _seat_dir(entry["id"]) * 2.4 + Vector3.UP * 0.7
 			var tween := root.create_tween()
 			tween.tween_property(root, "position", goal, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			if i == _table_winner: # der Leuchtrahmen fliegt mit, sonst liegt er kurz leer auf dem Tisch
+				var frame_goal := _glow_frame.position
+				_glow_frame.position += root.position - goal
+				tween.parallel().tween_property(_glow_frame, "position", frame_goal, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_glow_frame.visible = _table_winner >= 0
 
 
@@ -856,7 +865,7 @@ func _build_table_card(root: Node3D, card: Dictionary, mark := "") -> void:
 		return
 	var trump: bool = card.get("color", "") == _trump
 	for part: Array in [[Vector3(0.68, 0.02, 0.94), GLOW_COLOR.darkened(0.1) if trump else Color(0.97, 0.94, 0.86), 0.0],
-			[Vector3(0.6, 0.02, 0.86), CardDeck.card_color(card), 0.004]]:
+			[Vector3(0.6, 0.02, 0.86), CardDeck.card_color(card).darkened(0.55 if mark != "" else 0.0), 0.004]]:
 		var node := MeshInstance3D.new()
 		var mesh := BoxMesh.new()
 		mesh.size = part[0]
@@ -874,8 +883,6 @@ func _build_table_card(root: Node3D, card: Dictionary, mark := "") -> void:
 	var lines: Array = [[words.replace(" ", "\n").replace("-", "-\n"), 44, 0.27, Color.WHITE]]
 	if number:
 		lines.append([str(card["value"]), 150, -0.12, Color.WHITE])
-	if mark != "":
-		lines.append([mark, 60, 0.0, Color(1.0, 0.35, 0.25)])
 	for line: Array in lines:
 		var label := Label3D.new()
 		label.text = line[0]
@@ -890,9 +897,8 @@ func _build_table_card(root: Node3D, card: Dictionary, mark := "") -> void:
 		label.position = Vector3(0, 0.018, line[2])
 		label.rotation.x = -PI / 2.0
 		root.add_child(label)
-		if line[0] == mark:
-			label.position.y = 0.03
-			label.rotation.y = 0.35
+	if mark != "":
+		_add_stamp(root, mark)
 	# Bild der Karte: bei Zahlen klein in den Ecken, sonst groß in der Mitte
 	var texture: Texture2D = CardArt.picture(card)
 	for spot: Vector3 in ([Vector3(-0.2, 0.016, -0.33), Vector3(0.2, 0.016, -0.33)] if number else [Vector3(0, 0.016, -0.13)]):
@@ -902,7 +908,35 @@ func _build_table_card(root: Node3D, card: Dictionary, mark := "") -> void:
 		sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		sprite.position = spot
 		sprite.rotation.x = -PI / 2.0
+		if mark != "":
+			sprite.modulate = Color(0.45, 0.45, 0.45)
 		root.add_child(sprite)
+
+
+## Stempel „gefressen“ oder „versenkt“: rotes Band quer über der (abgedunkelten) Karte.
+func _add_stamp(root: Node3D, text: String) -> void:
+	var stamp := Node3D.new()
+	stamp.position.y = 0.035
+	stamp.rotation.y = 0.3
+	root.add_child(stamp)
+	var band := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.8, 0.01, 0.23)
+	band.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.72, 0.08, 0.06)
+	material.roughness = 0.7
+	band.material_override = material
+	stamp.add_child(band)
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 48
+	label.pixel_size = 0.0031
+	label.outline_size = 8
+	label.outline_modulate = PartyTheme.INK
+	label.position.y = 0.012
+	label.rotation.x = -PI / 2.0
+	stamp.add_child(label)
 
 
 # --- Anzeige -------------------------------------------------------------------------
@@ -958,6 +992,12 @@ func _build_hud() -> void:
 	root.add_child(bottom)
 	_hint_label = _make_label(18)
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Dunkle Fläche dahinter: Der Hinweis liegt über Figuren, Namen und Tisch
+	_hint_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var hint_style := HudKit.Draw.flat(Color(PartyTheme.NIGHT, 0.78), 8)
+	hint_style.content_margin_left = 14
+	hint_style.content_margin_right = 14
+	_hint_label.add_theme_stylebox_override("normal", hint_style)
 	bottom.add_child(_hint_label)
 	_bid_box = HBoxContainer.new()
 	_bid_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -999,7 +1039,9 @@ func _update_timer_text(delta: float) -> void:
 		return
 	if not _state.get("reading", false):
 		_state["time"] = maxf(0.0, float(_state.get("time", 0.0)) - delta)
-	_clock.set_time(float(_state.get("time", 0.0)))
+	# Liegt ein fertiger Stich, ist niemand dran: Die Uhr bleibt stehen, statt rot 0:00 zu zeigen
+	if _state["phase"] != Phase.PLAYING or _state.get("current", -1) >= 0:
+		_clock.set_time(float(_state.get("time", 0.0)))
 	_plate.reset_size() # schrumpft auch wieder, wenn der Text kürzer wird
 	_status_label.text = _status_text()
 
@@ -1145,7 +1187,7 @@ func _make_card_button(card: Dictionary) -> Button:
 		symbol.position = Vector2(4, 29)
 		symbol.size = Vector2(88, 50)
 		button.add_child(symbol)
-	var name_label := _card_label(_card_text(card).replace("-", "-\n"), 14, Color.WHITE)
+	var name_label := _card_label(_card_text(card).replace("-", "- "), 14, Color.WHITE)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # vor der Größe, sonst wächst das Schild mit dem Text
 	name_label.add_theme_constant_override("line_spacing", -5)
 	name_label.position = Vector2(8, 91)
@@ -1172,8 +1214,9 @@ func _make_card_button(card: Dictionary) -> Button:
 	glow_style.shadow_size = 14
 	glow.add_theme_stylebox_override("panel", glow_style)
 	var tag := _card_label("gewinnt", 12, GLOW_COLOR)
-	tag.position = Vector2(4, 3)
-	tag.size = Vector2(88, 18)
+	tag.add_theme_stylebox_override("normal", HudKit.Draw.flat(PartyTheme.NIGHT, 6)) # deckt die Ecksymbole ab
+	tag.position = Vector2(17, 3)
+	tag.size = Vector2(62, 18)
 	tag.add_theme_color_override("font_outline_color", Color.BLACK)
 	tag.add_theme_constant_override("outline_size", 4)
 	glow.add_child(tag)
