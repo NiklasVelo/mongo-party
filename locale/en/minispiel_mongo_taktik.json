@@ -26,7 +26,12 @@
 	"Such dir ein Fundstück aus!": "Pick a treasure!",
 	"Warte auf andere …": "Waiting for others …",
 	"Gold": "Gold",
-	"Brett": "Board",
+	"Brett": {
+		"text": "Board",
+		"contexts": {
+			"Küche": "Board"
+		}
+	},
 	"Bank %d": "Bench %d",
 	"Ab 2: %s": "With 2: %s",
 	"gekauft": "bought",

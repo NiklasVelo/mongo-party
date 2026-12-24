@@ -221,7 +221,12 @@
 	"Klappert beim Reden. Und beim Kauen. Und immer.": "Clacks when you talk. And when you chew. And always.",
 	"Teto-Bohrlocken": "Teto Drill Curls",
 	"Zwei kurze Bohrlocken. Im Baumarkt leider ausverkauft.": "Two short drill curls. Sadly sold out at the hardware store.",
-	"Tomate": "Tomato",
+	"Tomate": {
+		"text": "Tomato",
+		"contexts": {
+			"Zutat": "tomato"
+		}
+	},
 	"Wird nach jeder Niederlage noch ein bisschen röter. Obst oder Gemüse? Egal.": "Gets a little redder with every defeat. Fruit or vegetable? Who cares.",
 	"Triple-T": "Triple T",
 	"Ein volles Tung-Tung-Tung-Sahur-Gesicht aus Holz. Sahur!": "A full Tung Tung Tung Sahur face made of wood. Sahur!",

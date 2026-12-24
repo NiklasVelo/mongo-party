@@ -132,8 +132,10 @@ class Purse extends Control:
 		if _flash > 0.0 and _gain != 0:
 			Draw.title(self, Vector2(size.x - 78, 36 - (1.0 - _flash) * 14.0), "%+d" % _gain, 20, Color(GREEN if _gain > 0 else RED, minf(1.0, _flash * 2.0)), 66, HORIZONTAL_ALIGNMENT_RIGHT)
 		Draw.text(self, Vector2(16, 65), Loc.t("Brett"), 14, PartyTheme.SOFT)
-		for i in limit: # ein Punkt je Platz auf dem Brett
-			var at := Vector2(62 + i * 17, 60)
+		# ein Punkt je Platz auf dem Brett, hinter dem Wort (in anderen Sprachen ist es länger)
+		var dots := maxf(62.0, 26.0 + ThemeDB.fallback_font.get_string_size(Loc.t("Brett"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
+		for i in limit:
+			var at := Vector2(dots + i * 17, 60)
 			draw_circle(at, 6.5, PartyTheme.INK)
 			draw_circle(at, 5.0, Color(0.4, 0.8, 1.0) if i < on_board else Color(1, 1, 1, 0.18))
 		Draw.text(self, Vector2(size.x - 76, 65), Loc.t("Bank %d") % bench, 14, PartyTheme.SOFT, 64, HORIZONTAL_ALIGNMENT_RIGHT)
