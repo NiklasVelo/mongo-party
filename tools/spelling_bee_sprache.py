@@ -6,20 +6,26 @@ Datei geschrieben (Aufbau siehe minigames/spelling_bee/word_audio.gd). Neue Wör
 Skript neu laufen lassen; bereits vorhandene Wörter bleiben unverändert (--neu spricht alles neu).
 
 Welche Stimme und wie stark gepackt wird, sagt die Fassung (--fassung, Tabelle VERSIONS):
-  heute       Piper „thorsten“ medium, auf 16 kHz gerechnet, stark gepackt (die Datei im Spiel)
+  alt         Piper „thorsten“ medium, auf 16 kHz gerechnet, stark gepackt (im Spiel bis 3.5.1)
   klar        dieselbe Stimme mit ihren vollen 22 kHz und weniger gepackt
   high        Piper „thorsten“ high; NICHT verkaufen: aus der Stimme „lessac“ weitertrainiert,
               deren Aufnahmen nur für Forschung freigegeben sind
-  supertonic  Supertonic 3, Stimme M1, auf 24 kHz gerechnet (Modell OpenRAIL-M, Ausgabe frei nutzbar)
-Eine andere Fassung für alle Wörter: DEFAULT_VERSION ändern und einmal mit --neu laufen lassen.
+  supertonic  Supertonic 3, Stimme M1, auf 24 kHz gerechnet: die Fassung im Spiel. Lizenz OpenRAIL-M,
+              Ausgabe frei nutzbar, aber mit Hinweis „künstlich erzeugt“ (ui/credits_panel.gd)
+
+Einzelne Wörter, die im ersten Anlauf undeutlich waren, stehen in tools/spelling_bee_aussprache.json mit
+eigener Saat, eigenem Tempo oder eigener Schreibweise für die Stimme. Dort nachbessern, dann --wieder.
 
 Nur zum Erzeugen nötig, nicht zum Spielen:
-  python3 -m venv V && V/bin/pip install piper-tts soundfile      (für supertonic: supertonic soundfile)
-  Stimme: Piper: .onnx und .onnx.json aus
+  python3 -m venv V && V/bin/pip install supertonic soundfile     (für Piper: piper-tts soundfile)
+  Stimme: Supertonic: Ordner mit onnx/ und voice_styles/ von
+          https://huggingface.co/supertone-oss-archive/supertonic-3 (vom Hersteller archiviert)
+          Piper: .onnx und .onnx.json aus
           https://huggingface.co/rhasspy/piper-voices/tree/main/de/de_DE/thorsten (medium oder high)
-          Supertonic: Ordner mit onnx/ und voice_styles/ von https://huggingface.co/Supertone/supertonic-3
-  V/bin/python tools/spelling_bee_sprache.py --fassung klar --neu --stimme PFAD/de_DE-thorsten-medium.onnx
+  V/bin/python tools/spelling_bee_sprache.py --stimme PFAD/supertonic-3
 
+  --neu         alle Wörter neu sprechen. Zwischenstand in <Ziel>.teil, ein Abbruch läuft dort weiter
+  --wieder W…   nur diese Wörter neu sprechen, der Rest bleibt
   --ziel DATEI  woandershin schreiben (zum Probieren; die Datei im Spiel bleibt, wie sie ist)
   --nur DATEI   nur die Wörter dieser Datei (eines je Zeile), nur zusammen mit --ziel
   --kerne N     höchstens N Prozessorkerne
@@ -28,6 +34,7 @@ Nur zum Erzeugen nötig, nicht zum Spielen:
 import argparse
 import collections
 import io
+import json
 import pathlib
 import struct
 import zlib
@@ -36,17 +43,18 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIST = ROOT / "assets/woerter/spelling_bee.txt"
 PACK = ROOT / "assets/woerter/spelling_bee.bin"
+SPECIAL = ROOT / "tools/spelling_bee_aussprache.json"
 MAGIC = b"SBW1"
 # Eine Fassung: Programm, Sprechtempo (Piper: über 1 = langsamer; Supertonic: unter 1 = langsamer),
 # Abtastrate und Kompression (Vorbis, 0 bis 1; höher = kleiner und dumpfer).
 Version = collections.namedtuple("Version", "engine tempo sample_rate compression")
 VERSIONS = {
-    "heute": Version("piper", 1.15, 16000, 0.9),
+    "alt": Version("piper", 1.15, 16000, 0.9),
     "klar": Version("piper", 1.15, 22050, 0.5),
     "high": Version("piper", 1.15, 22050, 0.5),
     "supertonic": Version("supertonic", 0.9, 24000, 0.5),
 }
-DEFAULT_VERSION = "heute"
+DEFAULT_VERSION = "supertonic"
 SUPERTONIC_VOICE = "M1"
 SUPERTONIC_STEPS = 8
 MAX_SECONDS = 4.0
@@ -120,12 +128,18 @@ def piper_speaker(path, version, threads):
 
 
 def supertonic_speaker(path, version, threads):
+    import numpy
     from supertonic import TTS
     tts = TTS(model="supertonic-3", model_dir=path, auto_download=False, intra_op_num_threads=threads or None)
     style = tts.get_voice_style(voice_name=SUPERTONIC_VOICE)
 
+    special = json.loads(SPECIAL.read_text(encoding="utf-8")) if SPECIAL.exists() else {}
+
     def speak(word):
-        audio, _ = tts.synthesize(word, voice_style=style, lang="de", speed=version.tempo,
+        own = special.get(word, {})
+        # Feste Saat je Wort: Jeder Lauf klingt gleich
+        numpy.random.seed(zlib.crc32(word.encode("utf-8")) + own.get("saat", 0) & 0xFFFFFFFF)
+        audio, _ = tts.synthesize(own.get("text", word), voice_style=style, lang="de", speed=own.get("tempo", version.tempo),
                                   total_steps=SUPERTONIC_STEPS)
         return audio.reshape(-1).astype(float), tts.sample_rate
     return speak
@@ -175,6 +189,7 @@ def main():
     parser.add_argument("--nur", type=pathlib.Path, help="nur die Wörter dieser Datei, braucht --ziel")
     parser.add_argument("--kerne", type=int, default=0, help="höchstens so viele Prozessorkerne")
     parser.add_argument("--neu", action="store_true", help="alle Wörter neu sprechen")
+    parser.add_argument("--wieder", nargs="+", default=[], metavar="WORT", help="nur diese Wörter neu sprechen")
     parser.add_argument("--pruefen", action="store_true", help="nur prüfen")
     args = parser.parse_args()
     if args.nur and args.ziel.resolve() == PACK:
@@ -201,15 +216,21 @@ def main():
     if any(clip_rate(clip) != version.sample_rate for clip in clips.values()):
         parser.error(f"{pack.name} stammt aus einer anderen Fassung als „{args.fassung}“: mit --neu alles neu sprechen")
     speak = SPEAKERS[version.engine](args.stimme, version, args.kerne)
+    part = pack.with_name(f"{pack.name}.{args.fassung}.teil")
+    if args.neu and part.exists():
+        clips = read_pack(part)
+        print(f"Weiter ab {len(clips)} Wörtern aus {part.name}")
     for name in list(clips):
-        if name not in set(wanted):
+        if name not in set(wanted) or name in args.wieder:
             del clips[name]
     todo = [w for w in wanted if w not in clips]
     for i, word in enumerate(todo, 1):
         clips[word] = make_clip(*speak(word), version, word)
         if i % 200 == 0:
+            write_pack(part, clips)
             print(f"{i}/{len(todo)}", flush=True)
     write_pack(pack, clips)
+    part.unlink(missing_ok=True)
     print(f"{len(clips)} Wörter, {pack.stat().st_size / 1e6:.1f} MB")
     return 0
 
