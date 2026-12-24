@@ -27,6 +27,7 @@ func _ready() -> void:
 	_test_legacy_account()
 	await _test_panel_pages()
 	await _test_settings()
+	await _test_without_password()
 	if online != "":
 		Account.base_url = online.trim_suffix("/")
 		await _test_online()
@@ -64,6 +65,7 @@ func _reset_account() -> void:
 	Account.account_number_display = ""
 	Account.display_name = ""
 	Account.must_change_pw = false
+	Account.has_password = true
 	Account.recovery_set_at = 0
 	Account.last_recovery_code = ""
 
@@ -227,6 +229,51 @@ func _test_settings() -> void:
 	var code: Label = _find(settings, "CodeLabel")
 	_check(code != null and code.text == "K7QX-9M2D-HT4R-0BWE" and Account.last_recovery_code == "",
 		"Einstellungen: neuer Code nicht einmal gezeigt")
+	settings.queue_free()
+	await _frames(1)
+	_reset_account()
+
+
+## Konto ohne Passwort (/v1/me liefert has_password false): kein Pflichtfenster, kein Passwort-Feld in den
+## Einstellungen. Fehlt das Feld (älterer Dienst, alte konto.json), gilt das Konto als eines mit Passwort.
+func _test_without_password() -> void:
+	_reset_account()
+	Account.token = "x"
+	Account._take_account({"username": null, "player_id": "00000000000099cd", "needs_username": false,
+		"has_password": false, "display_name": "Linus", "must_change_pw": false, "recovery_set_at": null})
+	_check(not Account.needs_username and not Account.must_change_pw and not Account.has_password,
+		"ohne Passwort: Pflichtfenster ginge auf")
+	var persist_before: bool = Account._persist
+	Account._persist = true
+	Account._save()
+	Account.has_password = true
+	Account._load()
+	_check(not Account.has_password and not Account.needs_username, "ohne Passwort: nach dem Neustart vergessen")
+	var all := Account._read_file()
+	all[Account.base_url].erase("has_password")
+	var file := FileAccess.open(Account.PATH, FileAccess.WRITE)
+	file.store_string(JSON.stringify(all))
+	file.close()
+	Account._load()
+	_check(Account.has_password, "alte konto.json: gilt nicht als Konto mit Passwort")
+	Account._persist = persist_before
+	Account.has_password = false
+	var settings := AccountSettings.new()
+	add_child(settings)
+	await _frames(2)
+	_check(_find(settings, "NewCode") == null and not _texts(settings).contains("Passwort"),
+		"ohne Passwort: Einstellungen verlangen eines")
+	settings._build_delete()
+	await _frames(2)
+	var field: LineEdit = _find(settings, "DeletePassword")
+	_check(field != null and not field.visible and _texts(settings).contains("00000000000099cd"),
+		"ohne Passwort: Löschen verlangt eines")
+	Account._take_account({"username": "Max_99", "display_name": "Max"}) # älterer Dienst
+	_check(Account.has_password, "älterer Dienst: gilt nicht als Konto mit Passwort")
+	settings._build_delete()
+	await _frames(2)
+	field = _find(settings, "DeletePassword")
+	_check(field != null and field.visible, "mit Passwort: Löschen fragt nicht danach")
 	settings.queue_free()
 	await _frames(1)
 	_reset_account()

@@ -5,6 +5,7 @@ extends Node
 
 const Highscores := preload("res://core/highscores.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const AccountReporter := preload("res://core/account/account_reporter.gd")
 const OverlayScene := preload("res://ui/round_overlay.tscn")
 const PATH := "user://rekorde_test.json"
 const DAY := "2026-12-31"
@@ -42,6 +43,27 @@ func _write(text: String) -> void:
 	var file := FileAccess.open(PATH, FileAccess.WRITE)
 	file.store_string(text)
 	file.close()
+
+
+class FakeReporter extends AccountReporter:
+	var sent: Array = []
+
+	func send(path: String, body: Dictionary) -> void:
+		sent.append([path, body])
+
+
+## Meldung an den Konto-Dienst: Rekorde nennen die Spielversion des Servers.
+func _test_service_report() -> void:
+	var reporter := FakeReporter.new()
+	var before := PlayerProfiles._reporter
+	PlayerProfiles._reporter = reporter
+	Account._server_key = "test"
+	GameManager._report_records()
+	Account._server_key = ""
+	PlayerProfiles._reporter = before
+	_check(reporter.sent.size() == 1 and reporter.sent[0][0] == "/v1/server/records"
+			and reporter.sent[0][1].get("game_version") == GameVersion.current(), "Meldung ohne Spielversion: %s" % [reporter.sent])
+	reporter.free()
 
 
 # --- Speicher, Richtung, Gleichstand -----------------------------------------------------
@@ -212,6 +234,7 @@ func _test_round() -> void:
 	await _start_round()
 	_finish_round({ 2: 75, 3: 70 })
 	_check(GameManager.record.get("old", {}).get("value") == 70.0, "alter Rekord fehlt: %s" % GameManager.record)
+	_test_service_report()
 	var sent: Dictionary = bytes_to_var(var_to_bytes(GameManager._get_state()))
 	NetworkManager.mode = NetworkManager.Mode.CLIENT
 	GameManager.record = {}

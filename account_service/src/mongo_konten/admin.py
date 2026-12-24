@@ -27,7 +27,7 @@ from pathlib import Path
 
 import json
 
-from . import accounts, config, db, joining, progress, security, shop
+from . import accounts, config, db, joining, origins, progress, security, shop
 from .rules import stats
 
 
@@ -173,7 +173,7 @@ def cmd_freischalten(conn, args: list[str]) -> None:
         new = [cid for cid in args[1:] if cid not in data["unlocked"]]
         data["unlocked"].extend(new)
         stats.place_new_emotes(data, new, rules.catalog)
-        progress.save(conn, account["id"], data)
+        progress.save(conn, account["id"], data, rules, {cid: (origins.ADMIN, "") for cid in new})
         db.audit(conn, "admin", "unlock", f"{account['player_id']} {' '.join(new)}")
     print(f"{account['display_name']}: freigeschaltet {', '.join(new) or '(alles schon vorhanden)'}")
 
@@ -182,6 +182,7 @@ def cmd_fortschritt_reset(conn, args: list[str]) -> None:
     with db.Tx(conn):
         account = _account(conn, " ".join(args))
         conn.execute("DELETE FROM progress WHERE account_id = ?", (account["id"],))
+        origins.forget(conn, account["id"])
         db.audit(conn, "admin", "progress_reset", account["player_id"])
     print(f"{account['display_name']}: Fortschritt zurückgesetzt (Zähler, Freischaltungen, Pass, Münzen).")
 

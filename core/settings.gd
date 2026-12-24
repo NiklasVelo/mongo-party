@@ -60,10 +60,10 @@ static func apply_all(tree: SceneTree) -> void:
 			apply_quality(env)
 
 
-## Sprache beim Start: --lang, sonst die gewählte, sonst die des Systems (Languages.choose_start).
+## Sprache beim Start: --lang, sonst die gewählte, sonst die der Plattform bzw. des Systems (Languages.choose_start).
 static func start_language() -> String:
 	_ensure_loaded()
-	return Languages.choose_start(CmdLine.get_value("lang"), language, OS.get_locale())
+	return Languages.choose_start(CmdLine.get_value("lang"), language, Platform.language())
 
 
 static func _apply_volume(bus: StringName, value: float) -> void:

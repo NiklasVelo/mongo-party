@@ -7,7 +7,7 @@ sys.dont_write_bytecode = True
 import sprachen_lib as lib
 
 SERVICE = lib.ROOT / "account_service/src/mongo_konten"
-NOT_FOR_PLAYERS = {"not_found", "no_account"} # nur im Admin-Portal
+NOT_FOR_PLAYERS = {"not_found", "no_account", "no_username"} # nur im Admin-Portal
 
 
 def service_texts():

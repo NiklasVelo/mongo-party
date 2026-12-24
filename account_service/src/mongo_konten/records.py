@@ -19,6 +19,7 @@ BOARD_SIZE = 10
 MAX_VALUE = 1e9
 DELETED_NAME = "gelöschter Spieler"
 GUEST_NAME_LENGTH = 16
+VERSION_LENGTH = 40
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -111,12 +112,17 @@ def _date(raw: str) -> str:
     return raw if _DATE.match(raw or "") else _today()
 
 
+def _version(raw: str) -> str:
+    """Spielversion des meldenden Servers, "" = unbekannt. Zu lang wird gekürzt: Daran soll kein Rekord scheitern."""
+    return security.clean_name(raw)[:VERSION_LENGTH]
+
+
 def _today() -> str:
     return time.strftime("%Y-%m-%d", time.gmtime(db.now()))
 
 
 def submit_record(conn: sqlite3.Connection, server_id: int, key: str, fastest: bool, entries: list[dict],
-                  date: str, allow_number: bool = True) -> dict:
+                  date: str, allow_number: bool = True, game_version: str = "") -> dict:
     """entries: [{players: [{player_id (oder account_number), name}], value}]. Wie Highscores.best_entry: der beste Wert,
     gleich gute teilen sich den Rekord. Liefert {broken, record, old}."""
     old_row = conn.execute("SELECT * FROM records WHERE key = ?", (key,)).fetchone()
@@ -137,16 +143,16 @@ def submit_record(conn: sqlite3.Connection, server_id: int, key: str, fastest: b
     if best is None or not is_better(best, old_row["value"] if old_row else None, fastest):
         return {"broken": False, "record": old, "old": None}
     conn.execute(
-        "INSERT INTO records (key, value, fastest, holders, date, server_id, at) VALUES (?, ?, ?, ?, ?, ?, ?) "
+        "INSERT INTO records (key, value, fastest, holders, date, server_id, at, game_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(key) DO UPDATE SET value = excluded.value, holders = excluded.holders, date = excluded.date, "
-        "server_id = excluded.server_id, at = excluded.at",
-        (key, best, int(fastest), json.dumps(holders), _date(date), server_id, db.now()),
+        "server_id = excluded.server_id, at = excluded.at, game_version = excluded.game_version",
+        (key, best, int(fastest), json.dumps(holders), _date(date), server_id, db.now(), _version(game_version)),
     )
     return {"broken": True, "record": get_record(conn, key), "old": old}
 
 
-def submit_board(conn: sqlite3.Connection, key: str, fastest: bool, entries: list[dict], date: str,
-                 allow_number: bool = True) -> dict:
+def submit_board(conn: sqlite3.Connection, server_id: int, key: str, fastest: bool, entries: list[dict], date: str,
+                 allow_number: bool = True, game_version: str = "") -> dict:
     """entries: [{player_id (oder account_number), name, value}], mehrere je Spieler erlaubt (der beste zählt).
     Liefert {board, new: [Plätze ab 0, die neu sind]}."""
     first = conn.execute("SELECT fastest FROM board_entries WHERE key = ? LIMIT 1", (key,)).fetchone()
@@ -163,10 +169,12 @@ def submit_board(conn: sqlite3.Connection, key: str, fastest: bool, entries: lis
         if not is_better(value, old["value"] if old else None, fastest):
             continue
         conn.execute(
-            "INSERT INTO board_entries (key, holder, account_id, name, value, fastest, date, at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key, holder) DO UPDATE SET value = excluded.value, "
-            "name = excluded.name, date = excluded.date, at = excluded.at",
-            (key, hkey, holder["account_id"], holder["name"], snap(value), int(fastest), _date(date), db.now()),
+            "INSERT INTO board_entries (key, holder, account_id, name, value, fastest, date, at, server_id, "
+            "game_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key, holder) DO UPDATE SET value = excluded.value, "
+            "name = excluded.name, date = excluded.date, at = excluded.at, server_id = excluded.server_id, "
+            "game_version = excluded.game_version",
+            (key, hkey, holder["account_id"], holder["name"], snap(value), int(fastest), _date(date), db.now(),
+             server_id, _version(game_version)),
         )
         changed.add(hkey)
     new = [i for i, r in enumerate(_ordered(conn, key)[:BOARD_SIZE]) if r["holder"] in changed]

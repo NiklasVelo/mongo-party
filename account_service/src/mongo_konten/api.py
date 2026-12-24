@@ -107,7 +107,7 @@ class NameIn(BaseModel):
 
 
 class DeleteIn(BaseModel):
-    password: str = Field(max_length=500)
+    password: str = Field(default="", max_length=500)            # leer nur bei Konten ohne Passwort
 
 
 # --- Endpunkte ------------------------------------------------------------------------------
@@ -285,8 +285,8 @@ def set_username(body: UsernameIn, request: Request, auth: AuthDep, conn: Conn) 
 @router.post("/me/recovery-code")
 def new_recovery_code(body: RecoveryCodeIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
     """Neuen Wiederherstellungscode erzeugen (Passwort nötig); der alte ist sofort ungültig."""
-    if not security.verify_password(auth.account["pw_hash"], body.password):
-        raise ApiError(403, "wrong_password", text("wrong_password"))
+    if accounts.has_password(auth.account):  # sonst lehnt new_recovery_code ab (no_password)
+        accounts.confirm(auth.account, auth.session, body.password)
     with db.Tx(conn):
         code = accounts.new_recovery_code(conn, auth.account, pepper(request))
         account = accounts.by_id(conn, auth.account["id"])
@@ -302,8 +302,8 @@ def set_name(body: NameIn, auth: AuthDep, conn: Conn) -> dict:
 
 @router.delete("/me")
 def delete_me(body: DeleteIn, auth: AuthDep, conn: Conn) -> dict:
-    if not security.verify_password(auth.account["pw_hash"], body.password):
-        raise ApiError(403, "wrong_password", text("wrong_password"))
+    """Konto löschen. Bestätigung: das Passwort, bei Konten ohne Passwort eine frische Anmeldung."""
+    accounts.confirm(auth.account, auth.session, body.password)
     with db.Tx(conn):
         accounts.delete(conn, auth.account)
     return {"ok": True}
@@ -451,6 +451,7 @@ class RecordsIn(BaseModel):
     fastest: bool = False          # Rekord: kleiner ist besser (Zeiten)
     board_fastest: bool | None = None  # Bestenliste, fehlt = wie fastest
     date: str = Field(default="", max_length=10)
+    game_version: str = Field(default="", max_length=200)      # fehlt bei Servern bis 3.5
     record: list[RecordEntry] = Field(default_factory=list, max_length=32)   # Rekord-Kandidaten der Runde
     board: list[BoardEntry] = Field(default_factory=list, max_length=200)    # Werte für die Bestenliste
 
@@ -464,12 +465,12 @@ def server_records(body: RecordsIn, request: Request, server: OfficialDep, conn:
         if body.record:
             answer["record"] = records.submit_record(conn, server["id"], body.key, body.fastest,
                                                      [e.model_dump() for e in body.record], body.date,
-                                                     phase_a(request))
+                                                     phase_a(request), body.game_version)
         if body.board:
             board_fastest = body.fastest if body.board_fastest is None else body.board_fastest
-            answer["board"] = records.submit_board(conn, body.key, board_fastest,
+            answer["board"] = records.submit_board(conn, server["id"], body.key, board_fastest,
                                                    [e.model_dump() for e in body.board], body.date,
-                                                   phase_a(request))
+                                                   phase_a(request), body.game_version)
     return answer
 
 

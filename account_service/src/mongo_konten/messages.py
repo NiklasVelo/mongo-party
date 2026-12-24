@@ -43,6 +43,11 @@ TEXTS = {
     "username_reserved": "Dieser Benutzername ist reserviert.",
     "username_taken": "Dieser Benutzername ist schon vergeben.",
     "username_set": "Du hast schon einen Benutzernamen. Ändern kann ihn nur der Admin.",
+    "no_password": "Dieses Konto hat kein Passwort.",
+    "reauth_required": "Bitte melde dich zur Sicherheit neu an und versuche es dann noch einmal.",
+    "identity_taken": "Diese Anmeldung gehört schon zu einem anderen Konto.",
+    "already_linked": "Dein Konto ist dort schon mit einer anderen Anmeldung verknüpft.",
+    "no_username": "Dieses Konto hat keinen Benutzernamen. Bitte zuerst einen vergeben.",
     # Beitreten, Server
     "bad_server": "Ungültige Server-Adresse.",
     "no_address": "Mindestens eine Adresse angeben, z. B. halluzinator.de:7777",

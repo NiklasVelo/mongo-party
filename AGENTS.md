@@ -109,6 +109,7 @@ automatisch ein Release** an alle Spieler.
 | Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (`docs/framework.md`, „Rekorde“) |
 | Konten, Erfolge und Freischaltungen | Konto-Dienst `account_service/`, Client `core/account/` (Autoload `Account`), Zählen `core/player_profiles.gd` (Autoload `PlayerProfiles`) ([`docs/kosmetik.md`](docs/kosmetik.md), „Konto und Fortschritt“) |
 | Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (`docs/framework.md`, „Mutationen“) |
+| Plattform (Zwischenschicht: Sprache, Gerät, Anmeldung; nie direkt fragen) | `core/platform/` (`Platform`, `docs/framework.md`, „Plattform“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in `docs/entwicklung.md` |
 | Tastenbelegung (InputMap, Fenster, Platzhalter `{jump}` in Hinweisen) | `core/keybinds.gd`, `ui/keybind_panel.gd` (`docs/framework.md`, „Tastenbelegung“) |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |

@@ -23,3 +23,10 @@ Login mit Benutzername + Passwort, Wiederherstellungscode und Übernahme der Alt
 [`docs/konzepte/login-benutzername-passwort.md`](../docs/konzepte/login-benutzername-passwort.md). Migration
 `008_benutzername.sql` + Python-Schritt `backfill.py` (läuft bei jedem Start nach den SQL-Migrationen,
 idempotent; argon2 je Altkonto ≈ 50 ms, einmalig).
+
+Migrationen 011 bis 013 (Verknüpfung mit anderen Anbietern, Herkunft der Freischaltungen, Server und Version der
+Rekorde) ergänzen nur Tabellen und Spalten; der Python-Schritt `origins.backfill` trägt beim Start die Herkunft des
+Altbestands ein. Ausrollen: vorher `mongo-konten sichern ~/mongo-konten/sicherung` mit dem **alten** Stand, dann den Dienst, dann Server
+und Spiel. Zurück geht es mit `deploy.sh ALTER_STAND` auf derselben Datenbank: Der alte Dienst übersieht die neuen Tabellen und
+Spalten. Solange Konten ohne Passwort existieren, nicht zurückgehen: Der alte Dienst öffnet dort das Pflichtfenster für den
+Benutzernamen.
