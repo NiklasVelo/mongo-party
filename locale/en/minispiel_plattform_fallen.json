@@ -1,0 +1,8 @@
+{
+	"\nGleich: Durchgang %d / %d": "\nUp next: round %d / %d",
+	"%s gewinnt insgesamt!": "%s wins overall!",
+	"%s teilen sich den Gesamtsieg!": "%s share the overall win!",
+	"Durchgang %d/%d": "Round %d/%d",
+	"Durchgang %d/%d   ·   %d s   ·   %d von %d übrig": "Round %d/%d   ·   %d s   ·   %d of %d left",
+	"{move} laufen  ·  {jump} springen  ·  Maus: Kamera": "{move} move  ·  {jump} jump  ·  Mouse: camera"
+}

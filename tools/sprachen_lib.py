@@ -8,7 +8,8 @@ Ein Text gilt als sicher sichtbar („sicher“), wenn er
     erkennt das Werkzeug selbst am Rumpf der Funktion),
   - in einer Anweisung mit dem Kommentar „# loc“ steht (Tabellen mit Texten; mit Kontext: „# loc: Fach“),
   - in Szenen, info.tres, Kosmetik-, Emote-, Klavier- oder Ladetipp-Dateien an der passenden Stelle steht.
-Alles andere, was nach Text aussieht, ist „unsicher“ und wird nur gezählt. „# noloc“ nimmt eine Anweisung aus.
+Alles andere, was nach Text aussieht, ist „unsicher“ und wird nur gezählt. „# noloc“ nimmt eine Anweisung aus,
+hinter „func …:“ die ganze Funktion.
 """
 import collections, json, pathlib, re
 
@@ -17,7 +18,8 @@ ORIGINAL = "de"
 HEAD = "language.json"
 DEFAULT_PLURAL = "nplurals=2; plural=(n != 1);"
 # Eigenschaften, deren Text zu sehen ist, und Methoden, die Text anzeigen (Name: Stelle des Arguments)
-PROPERTIES = {"text", "tooltip_text", "placeholder_text", "dialog_text", "ok_button_text", "cancel_button_text"}
+PROPERTIES = {"text", "tooltip_text", "placeholder_text", "dialog_text", "ok_button_text", "cancel_button_text",
+              "title", "caption", "value_text"} # die letzten drei: Rangliste, Uhr und Balken aus dem HudKit
 METHODS = {"add_item": 0, "set_item_text": 1, "append_text": 0, "add_text": 0, "set_text": 0, "add_button": 0,
            "draw_string": 2, "draw_string_outline": 2, "draw_multiline_string": 2}
 # Aufrufe, deren Text ausdrücklich übersetzt wird: Stelle von Text, Mehrzahl, Kontext
@@ -155,6 +157,10 @@ class Script:
                         self.marks.update(dict.fromkeys(range(start, i), m[1]))
                         self.contexts.update(dict.fromkeys(range(start, i), m[2] or "") if m[1] == "loc" else {})
                 start = i + 1
+        # „# noloc“ hinter „func …:“ nimmt die ganze Funktion aus
+        for _, first, end in self.functions.values():
+            if self.marks.get(first) == "noloc":
+                self.marks.update(dict.fromkeys(range(first, end), "noloc"))
 
     def arguments(self, i):
         """Token i ist „(“: [(Anfang, Ende)] der Argumente."""
@@ -219,11 +225,14 @@ class Project:
         self.found.append(Found(text, area, place, sure, composed))
 
     def sure(self):
-        """{Text: Bereich} aller sicheren Texte, jeder einmal, in der Reihenfolge der Fundstellen."""
+        """{Text: Bereich} aller sicheren Texte, jeder einmal, in der Reihenfolge der Fundstellen. Was mehrere
+        Minispiele benutzen, gehört zu minispiel_gemeinsam: So übersetzt es nur einer."""
         result = {}
         for f in self.found:
             if f.sure:
-                result.setdefault(f.text, f.area)
+                area = result.setdefault(f.text, f.area)
+                if f.area != area and f.area.startswith("minispiel_") and area.startswith("minispiel_"):
+                    result[f.text] = "minispiel_gemeinsam"
         # Die Mehrzahl deckt den einzelnen Text mit ab (Godot führt beides unter demselben Schlüssel)
         for text in [t for t in result if t.plural is not None]:
             result.pop(text._replace(plural=None), None)

@@ -87,6 +87,7 @@ func _ready() -> void:
 		card.custom_minimum_size = CARD
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.clip_text = true
+		Loc.raw(card) # die Pointen haben Spieler getippt
 		card.focus_mode = Control.FOCUS_NONE
 		card.add_theme_font_size_override("font_size", CARD_FONT)
 		var style := StyleBoxFlat.new()
@@ -155,8 +156,8 @@ func show_answering(prompt: String, number: int, total: int, short: bool, focus 
 	_prompt.text = prompt
 	_field.clear()
 	_field.editable = true
-	_hint.text = "Pointe %d von %d · Enter schickt sie ab%s" % [number, total,
-			" · höchstens %d Wörter!" % Rules.SHORT_WORDS if short else ""]
+	_hint.text = tr("Pointe %d von %d · Enter schickt sie ab · höchstens %d Wörter!") % [number, total, Rules.SHORT_WORDS] if short \
+			else tr("Pointe %d von %d · Enter schickt sie ab") % [number, total]
 	_status.text = ""
 	if focus:
 		_field.grab_focus()
@@ -214,7 +215,7 @@ func show_reveal(sides: Array, winner: int, status: String) -> void:
 		if i == winner:
 			PartyTheme.pop(_cards[i], 1.12, 0.45)
 			PartyTheme.burst(_cards[i], _cards[i].size / 2.0, _cards[i].size / 2.0, side["color"], 40)
-		var text := "%s · %d %s · +%d" % [side["name"], side["votes"], "Stimme" if side["votes"] == 1 else "Stimmen", side["points"]]
+		var text := Loc.n("%s · %d Stimme · +%d", "%s · %d Stimmen · +%d", side["votes"]) % [side["name"], side["votes"], side["points"]]
 		if side["note"] != "":
 			text += "\n" + side["note"]
 		_results[i].text = text

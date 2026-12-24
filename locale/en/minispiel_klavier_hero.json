@@ -1,0 +1,41 @@
+{
+	"Daneben": "Wrong key",
+	"etwas zu spät": "a bit late",
+	"etwas zu früh": "a bit early",
+	"Gehalten!": "Held!",
+	"Zu früh losgelassen": "Let go too early",
+	"Zu lange gehalten": "Held too long",
+	"Verpasst": "Missed",
+	"im Schnitt %d Punkte": {
+		"plural": "im Schnitt %d Punkte",
+		"forms": [
+			"%d point on average",
+			"%d points on average"
+		]
+	},
+	"%d von %d Noten, längste Serie %d": "%d of %d notes, longest streak %d",
+	"Du bist im Schnitt %d ms zu spät: Ton-Versatz mit Bild auf ändern": "You're %d ms late on average: adjust the audio offset with Page Up",
+	"Du bist im Schnitt %d ms zu früh: Ton-Versatz mit Bild ab ändern": "You're %d ms early on average: adjust the audio offset with Page Down",
+	"Kein Track gefunden": "No track found",
+	"Ton-Versatz: %d ms  (Bild auf/ab)": "Audio offset: %d ms  (Page Up/Down)",
+	"Perfekt!": "Perfect!",
+	"Gut": "Good",
+	"Finger auf D  F  J  K  oder die Pfeiltasten!": "Fingers on D  F  J  K  or the arrow keys!",
+	"Deine Musik ist stumm! Mach sie in den Einstellungen lauter, sonst fehlt dir der Takt.": "Your music is muted! Turn it up in the settings or you'll miss the beat.",
+	"leicht": {
+		"contexts": {
+			"Schwierigkeit": "easy"
+		}
+	},
+	"mittel": {
+		"contexts": {
+			"Schwierigkeit": "medium"
+		}
+	},
+	"schwer": {
+		"contexts": {
+			"Schwierigkeit": "hard"
+		}
+	},
+	"Serie %d": "Streak %d"
+}

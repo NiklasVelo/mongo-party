@@ -1,0 +1,9 @@
+{
+	"%s wurde vom Schneeball erwischt": "%s got hit by a snowball",
+	"%s ist abgerutscht": "%s slipped off",
+	"Rausgeschubst: %s!": "Pushed out: %s!",
+	"Durchgang %d: alle im Wasser!": "Round %d: everyone's in the water!",
+	"Durchgang %d/%d  ·  noch %d": "Round %d/%d  ·  %d left",
+	"{move} rutschen  ·  {primary} / {dash} rempeln  ·  {jump} springen": "{move} slide  ·  {primary} / {dash} bump  ·  {jump} jump",
+	"Platsch! Du bist im Wasser.": "Splash! You're in the water."
+}

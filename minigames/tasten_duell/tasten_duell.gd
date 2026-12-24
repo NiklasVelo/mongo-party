@@ -134,7 +134,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		character.setup_for_player(id)
 		var team := get_team_of(id)
 		if team >= 0:
-			character.set_display_name("%s\nTeam %d" % [get_player_name(id), team + 1])
+			character.set_display_name("%s\n%s" % [get_player_name(id), tr("Team %d") % (team + 1)])
 		character.rotation.y = PI
 		character.position = column.position
 		character.anim = "sit"
@@ -257,9 +257,9 @@ func _send_hint(id: int, verdict: int) -> void:
 func _rpc_hint(verdict: int, count: int) -> void:
 	_my_count = count
 	_hint_time = HINT_TIME
-	_hint_text = "Zu gleichmäßig – Autoklicker? Diese Drücke zählen nicht." \
+	_hint_text = tr("Zu gleichmäßig – Autoklicker? Diese Drücke zählen nicht.") \
 			if verdict == PressGuard.Verdict.TOO_REGULAR \
-			else "Zu schnell – Autoklicker? Diese Drücke zählen nicht."
+			else tr("Zu schnell – Autoklicker? Diese Drücke zählen nicht.")
 	_update_hud()
 
 
@@ -373,13 +373,13 @@ func _build_key_display() -> void:
 ## Beschriftung der Taste für KEY_ACTIONS[key], so wie der Spieler sie belegt hat.
 func _key_name(key: int) -> String:
 	var text := Keybinds.first_label(KEY_ACTIONS[key])
-	return "LEER" if text == "Leertaste" else text.to_upper()
+	return tr("LEER") if text == tr("Leertaste") else text.to_upper()
 
 
 func _update_key_display() -> void:
 	_key_panel.visible = _running and is_participant()
 	var stunned := _my_stun > 0.0
-	_key_label.text = "GESPERRT %.1f s" % _my_stun if stunned else _key_name(_key_at(_my_step))
+	_key_label.text = tr("GESPERRT %.1f s") % _my_stun if stunned else _key_name(_key_at(_my_step))
 	_key_label.modulate = Color.WHITE if stunned else Color(0.1, 0.1, 0.14)
 	var style: StyleBoxFlat = _key_panel.get_theme_stylebox("panel")
 	style.bg_color = Color(0.65, 0.12, 0.12) if stunned else Color(0.96, 0.95, 0.9)
@@ -487,21 +487,21 @@ func _update_hud() -> void:
 	if _random_keys:
 		_update_key_display()
 	if not is_participant():
-		_hud_label.text = "Du schaust zu – %.1f s" % _time_left
+		_hud_label.text = tr("Du schaust zu – %.1f s") % _time_left
 	elif not _running and _time_left > 0.0:
 		_hud_label.text = "Gleich geht's los: drück immer die Taste, die unten erscheint!" if _random_keys \
 				else "Gleich geht's los: hau dann auf jede Taste, so schnell du kannst!" if _any_key \
-				else "Gleich geht's los: %s statt %s, so oft du kannst!" % [Keybinds.label(&"primary").to_upper(),
+				else tr("Gleich geht's los: %s statt %s, so oft du kannst!") % [Keybinds.label(&"primary").to_upper(),
 						Keybinds.label(&"jump").to_upper()] if _left_click \
-				else "Gleich geht's los: drück dann %s so oft du kannst!" % Keybinds.label(&"jump").to_upper()
+				else tr("Gleich geht's los: drück dann %s so oft du kannst!") % Keybinds.label(&"jump").to_upper()
 	elif _random_keys:
-		_hud_label.text = "%d richtig   –   noch %.1f s" % [_my_count, _time_left]
+		_hud_label.text = tr("%d richtig   –   noch %.1f s") % [_my_count, _time_left]
 	elif _any_key:
-		_hud_label.text = "JEDE TASTE! %d×   –   noch %.1f s" % [_my_count, _time_left]
+		_hud_label.text = tr("JEDE TASTE! %d×   –   noch %.1f s") % [_my_count, _time_left]
 	elif _left_click:
-		_hud_label.text = "%s! (nicht %s) %d×   –   noch %.1f s" % [Keybinds.label(&"primary").to_upper(),
+		_hud_label.text = tr("%s! (nicht %s) %d×   –   noch %.1f s") % [Keybinds.label(&"primary").to_upper(),
 				Keybinds.label(&"jump"), _my_count, _time_left]
 	else:
-		_hud_label.text = "%s drücken! %d×   –   noch %.1f s" % [Keybinds.label(&"jump").to_upper(), _my_count, _time_left]
+		_hud_label.text = tr("%s drücken! %d×   –   noch %.1f s") % [Keybinds.label(&"jump").to_upper(), _my_count, _time_left]
 	if _hint_time > 0.0 and _running and is_participant():
 		_hud_label.text += "\n" + _hint_text

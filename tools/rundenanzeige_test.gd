@@ -41,6 +41,24 @@ var _seen := {} # gemeldete Funde, damit jeder nur einmal je Aufstellung dasteht
 
 
 func _ready() -> void:
+	await _start()
+	for canvas in CANVASES:
+		await _resize(canvas)
+		_check(_overlay.size == Vector2(canvas), "Bildschirm %s kommt nicht an: %s" % [canvas, _overlay.size])
+	var split := CmdLine.get_value("teil", "1/1").split("/")
+	var infos := MinigameRegistry.all_infos()
+	for i in infos.size():
+		if CmdLine.has_flag("nur") and not CmdLine.get_value("nur").split(",").has(infos[i].id):
+			continue
+		if i % maxi(1, int(split[1])) == int(split[0]) - 1:
+			await _test_minigame(infos[i])
+	_check(_boards > 0 or CmdLine.has_flag("bilder"), "Rundenergebnis und Zwischenstand kamen nie")
+	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Baut die Bühne auf wie die Hauptszene des Spiels.
+func _start() -> void:
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	NetworkManager._joined = true
 	# Aussehen wie im Spiel, sonst sind Ränder und Schrift schmaler
@@ -62,19 +80,6 @@ func _ready() -> void:
 	GameManager.set_process(false) # die Phasen schaltet der Test weiter
 	_overlay = RoundOverlayScene.instantiate()
 	ui.add_child(_overlay)
-	for canvas in CANVASES:
-		await _resize(canvas)
-		_check(_overlay.size == Vector2(canvas), "Bildschirm %s kommt nicht an: %s" % [canvas, _overlay.size])
-	var split := CmdLine.get_value("teil", "1/1").split("/")
-	var infos := MinigameRegistry.all_infos()
-	for i in infos.size():
-		if CmdLine.has_flag("nur") and not CmdLine.get_value("nur").split(",").has(infos[i].id):
-			continue
-		if i % maxi(1, int(split[1])) == int(split[0]) - 1:
-			await _test_minigame(infos[i])
-	_check(_boards > 0 or CmdLine.has_flag("bilder"), "Rundenergebnis und Zwischenstand kamen nie")
-	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
-	get_tree().quit(1 if _failed > 0 else 0)
 
 
 func _check(ok: bool, what: String) -> void:
@@ -165,6 +170,7 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String, fi
 		while time < goal and GameManager.phase == GameManager.Phase.PLAYING:
 			await get_tree().process_frame
 			time += get_process_delta_time()
+			_watch(what, game)
 		Engine.time_scale = 1.0
 		if GameManager.phase == GameManager.Phase.PLAYING:
 			await _look("%s, %.1f s" % [what, goal], game)
@@ -182,6 +188,11 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String, fi
 	_seen.clear()
 	GameManager._server_return_to_lobby()
 	await _frames(2)
+
+
+## Jedes Bild während des Spiels (tools/sprachen_spiele_test.gd schaut hier nach Texten).
+func _watch(_what: String, _game: Minigame) -> void:
+	pass
 
 
 # --- Rechtecke ---------------------------------------------------------------------

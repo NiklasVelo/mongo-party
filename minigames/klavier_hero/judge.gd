@@ -150,7 +150,7 @@ func handle(now: int, code: int) -> void:
 ## Nur Server: Meldung eines Spielers prüfen und werten.
 ## data = [jetzt, Zeit, Code, Zeit, Code, …], Codes siehe handle(). Liefert "" oder den Grund, warum sie
 ## unmöglich ist; dann wird die ganze Meldung verworfen.
-func apply_report(data: PackedInt32Array, server_ms: int) -> String:
+func apply_report(data: PackedInt32Array, server_ms: int) -> String: # noloc
 	if data.size() % 2 != 1 or data.size() > 1 + 2 * MAX_PRESSES:
 		return "falscher Aufbau"
 	var now := data[0]

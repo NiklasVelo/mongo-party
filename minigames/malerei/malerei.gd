@@ -718,7 +718,7 @@ func _update_hud() -> void:
 	var rows: Array = []
 	for g: int in groups:
 		var color := _group_colors[g]
-		rows.append({ "id": g, "name": Teams.team_name(g) if is_team_mode() else get_player_name(players[g]), "color": color,
+		rows.append({ "id": g, "name": tr(Teams.team_name(g)) if is_team_mode() else get_player_name(players[g]), "color": color,
 				"value": roundi(100.0 * counts[g] / maxf(1.0, _paintable)), "own": g == own_group })
 	_board.set_rows(rows)
 	_bomb_ring.visible = _avatars.local_avatar != null
@@ -728,7 +728,7 @@ func _update_hud() -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not _done:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _time_left > GAME_TIME - 5.0:
-		_hint_label.text = Keybinds.fill("Laufen = malen  ·  {primary}: Farbbombe  ·  Farbeimer einsammeln = Extra-Bombe  ·  in der Luft malst du nicht")
+		_hint_label.text = Keybinds.fill(tr("Laufen = malen  ·  {primary}: Farbbombe  ·  Farbeimer einsammeln = Extra-Bombe  ·  in der Luft malst du nicht"))
 	else:
 		_hint_label.text = ""
 

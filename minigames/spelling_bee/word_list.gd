@@ -34,7 +34,7 @@ static func words(level: int) -> Array[String]:
 static func pick(level: int, min_length := 0) -> String:
 	var all := words(level)
 	if all.is_empty():
-		return "Ersatzwort"
+		return "Ersatzwort" # noloc
 	var eligible := all.filter(func(w: String) -> bool: return w.length() >= min_length)
 	if not eligible.is_empty():
 		all.assign(eligible)
@@ -87,7 +87,7 @@ static func pick_swabian(level: int) -> String:
 			break
 		all = swabian_words(lower)
 	if all.is_empty():
-		return "Grombiera"
+		return "Grombiera" # noloc
 	var fresh := all.filter(func(w: String) -> bool: return not _used.has(Rules.fold(w)))
 	if fresh.is_empty():
 		for w in all:

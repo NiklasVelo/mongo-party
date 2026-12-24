@@ -362,9 +362,9 @@ func _on_question(data: Dictionary) -> void:
 	var can_answer := _alive.has(local_id())
 	var note := ""
 	if not is_participant():
-		note = "Du schaust in dieser Runde zu."
+		note = tr("Du schaust in dieser Runde zu.")
 	elif not can_answer:
-		note = "Du bist raus – schau den anderen zu."
+		note = tr("Du bist raus – schau den anderen zu.")
 	_hud.show_question(data, can_answer, note)
 	_hud.set_answered(0, _alive.size())
 	_symbol.text = "?"
@@ -604,14 +604,14 @@ func _update_hearts() -> void:
 
 func _scores_text() -> String:
 	if not is_team_mode():
-		var text := "Noch im Spiel: %d von %d" % [_alive.size(), players.size()]
+		var text := tr("Noch im Spiel: %d von %d") % [_alive.size(), players.size()]
 		if _lives.has(local_id()):
 			var lives: int = _lives[local_id()]
-			text += "\nDeine Leben: " + "♥".repeat(lives) + "♡".repeat(maxi(0, SOLO_LIVES - lives))
+			text += "\n" + tr("Deine Leben: %s") % ("♥".repeat(lives) + "♡".repeat(maxi(0, SOLO_LIVES - lives)))
 		return text
 	var lines: Array[String] = []
 	for i in teams.size():
-		lines.append("%s  %d" % [Teams.team_name(i), _team_totals[i]])
+		lines.append("%s  %d" % [tr(Teams.team_name(i)), _team_totals[i]])
 	return "\n".join(lines)
 
 
@@ -630,23 +630,23 @@ func _own_feedback(result: Dictionary) -> String:
 	if not is_participant():
 		return ""
 	if (result["out"] as Array).has(id):
-		return "Du bist raus!"
+		return tr("Du bist raus!")
 	var answer = (result["answers"] as Dictionary).get(id)
 	if is_team_mode():
 		var team := get_team_of(id)
 		var gained: int = result["team_points"][team] if team >= 0 else 0
-		var double_text := " (doppelt!)" if _current.get("double", false) else ""
-		return "%s +%d Punkte%s" % [Teams.team_name(team), gained, double_text]
+		var text := tr("%s +%d Punkte (doppelt!)") if _current.get("double", false) else tr("%s +%d Punkte")
+		return text % [tr(Teams.team_name(team)), gained]
 	if not _alive.has(id):
 		return ""
 	var lives: int = _lives.get(id, 0)
-	var lives_text := "noch 1 Leben!" if lives == 1 else "noch %d Leben." % lives
+	var lives_text := tr("noch 1 Leben!") if lives == 1 else tr("noch %d Leben.") % lives
 	if (result["lost"] as Array).has(id):
 		if _current["type"] == "estimate":
-			return "Am weitesten daneben – " + lives_text
-		return ("Keine Antwort – " if answer == null else "Falsch – ") + lives_text
+			return tr("Am weitesten daneben – %s") % lives_text
+		return (tr("Keine Antwort – %s") if answer == null else tr("Falsch – %s")) % lives_text
 	if _current["type"] == "estimate":
-		return "Nicht am weitesten daneben – weiter!"
+		return tr("Nicht am weitesten daneben – weiter!")
 	if answer == null or int(answer) != int(result["correct"]):
-		return "Alle lagen falsch – niemand verliert ein Leben."
-	return "Richtig!"
+		return tr("Alle lagen falsch – niemand verliert ein Leben.")
+	return tr("Richtig!")

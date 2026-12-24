@@ -1,0 +1,18 @@
+{
+	"Alle sind runtergefallen!\nEs gewinnen alle aus der letzten Runde:\n%s": "Everyone fell off!\nEveryone from the last round wins:\n%s",
+	"%s gewinnen gemeinsam": "%s win together",
+	"Runde %d   ·   %d von %d übrig": "Round %d   ·   %d of %d left",
+	"letzter Block!": "last block!",
+	"nur noch %d Blöcke": "only %d blocks left",
+	"Endphase: Jede Runde bleiben weniger Blöcke stehen, nahe der Mitte!": "Endgame: fewer blocks remain each round, close to the middle!",
+	"Letzte Runde: nur noch ein Block!": "Last round: only one block left!",
+	"Stell dich auf die angesagte Farbe, bevor der Countdown abläuft!": "Get on the announced color before the countdown ends!",
+	"Es gilt das WORT, nicht die Schriftfarbe!": "The WORD counts, not its color!",
+	"ROT": "RED",
+	"HELLBLAU": "LIGHT BLUE",
+	"GRÜN": "GREEN",
+	"GELB": "YELLOW",
+	"ORANGE": "ORANGE",
+	"LILA": "PURPLE",
+	"FARBE": "COLOR"
+}

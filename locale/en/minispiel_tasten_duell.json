@@ -1,0 +1,16 @@
+{
+	"Team %d": "Team %d",
+	"Zu gleichmäßig – Autoklicker? Diese Drücke zählen nicht.": "Too steady – autoclicker? These presses don't count.",
+	"Zu schnell – Autoklicker? Diese Drücke zählen nicht.": "Too fast – autoclicker? These presses don't count.",
+	"LEER": "SPACE",
+	"GESPERRT %.1f s": "LOCKED %.1f s",
+	"Du schaust zu – %.1f s": "Spectating – %.1f s",
+	"Gleich geht's los: %s statt %s, so oft du kannst!": "Get ready: %s instead of %s, as often as you can!",
+	"Gleich geht's los: drück dann %s so oft du kannst!": "Get ready: press %s as often as you can!",
+	"%d richtig   –   noch %.1f s": "%d correct   –   %.1f s left",
+	"JEDE TASTE! %d×   –   noch %.1f s": "ANY KEY! %d×   –   %.1f s left",
+	"%s! (nicht %s) %d×   –   noch %.1f s": "%s! (not %s) %d×   –   %.1f s left",
+	"%s drücken! %d×   –   noch %.1f s": "PRESS %s! %d×   –   %.1f s left",
+	"Gleich geht's los: drück immer die Taste, die unten erscheint!": "Get ready: always press the key shown below!",
+	"Gleich geht's los: hau dann auf jede Taste, so schnell du kannst!": "Get ready: smash any key as fast as you can!"
+}

@@ -347,8 +347,8 @@ func _on_round(round_index: int, time: float) -> void:
 	_draft_wait = 0.0
 	_home_all()
 	Sfx.play("frage", -8.0, 0.0, self)
-	_hud.set_header("Runde %d von %d · Pointen schreiben" % [round_index + 1, _rounds])
-	var sub := "Diese Runde zählt doppelt!" if round_index > 0 else "Je zwei Pointen treten gegeneinander an, alle anderen stimmen ab."
+	_hud.set_header(tr("Runde %d von %d · Pointen schreiben") % [round_index + 1, _rounds])
+	var sub := tr("Diese Runde zählt doppelt!") if round_index > 0 else tr("Je zwei Pointen treten gegeneinander an, alle anderen stimmen ab.")
 	_hud.show_message("Gleich kommen deine Lückentexte …" if is_participant() else "Die Spieler schreiben ihre Pointen …", sub)
 
 
@@ -377,7 +377,7 @@ func _rpc_progress(done: int, total: int) -> void:
 
 
 func _on_progress(done: int, total: int) -> void:
-	_hud.set_status("%d von %d sind fertig" % [done, total])
+	_hud.set_status(tr("%d von %d sind fertig") % [done, total])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -395,9 +395,9 @@ func _on_duel(index: int, total: int, prompt: String, left: String, right: Strin
 	for spot in _spots:
 		spot.light_energy = 0.0
 	Sfx.play("antwort", -10.0, 0.0, self)
-	_hud.set_header("Runde %d von %d · Duell %d von %d" % [_round + 1, _rounds, index + 1, total])
-	var status := "Welche Pointe ist lustiger? Klick sie an!" if can_vote else \
-			("Eine dieser Pointen ist von dir. Die anderen stimmen ab …" if _authored(index) else "Die anderen stimmen ab …")
+	_hud.set_header(tr("Runde %d von %d · Duell %d von %d") % [_round + 1, _rounds, index + 1, total])
+	var status := tr("Welche Pointe ist lustiger? Klick sie an!") if can_vote else \
+			(tr("Eine dieser Pointen ist von dir. Die anderen stimmen ab …") if _authored(index) else tr("Die anderen stimmen ab …"))
 	_hud.show_duel(prompt.replace(Rules.BLANK, "…"), left, right, can_vote, status)
 	if can_vote and CmdLine.has_flag("bot"):
 		_bot_vote_timer = BotLevel.reaction(randf_range(1.0, 4.0))
@@ -414,7 +414,7 @@ func _rpc_vote_count(count: int, total: int) -> void:
 
 func _on_vote_count(count: int, total: int) -> void:
 	if not _can_vote:
-		_hud.set_status("%d von %d haben abgestimmt" % [count, total])
+		_hud.set_status(tr("%d von %d haben abgestimmt") % [count, total])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -437,14 +437,14 @@ func _on_reveal(_index: int, data: Array, points: Dictionary) -> void:
 		var id: int = data[side]
 		var note := ""
 		if data[8 + side]:
-			note = "Ersatzpointe vom Spiel, keine Punkte"
+			note = tr("Ersatzpointe vom Spiel, keine Punkte")
 		elif data[6] == side:
-			note = "ABRÄUMER! Alle Stimmen, +%d Bonus" % (Rules.SWEEP_BONUS * Rules.round_factor(_round))
+			note = tr("ABRÄUMER! Alle Stimmen, +%d Bonus") % (Rules.SWEEP_BONUS * Rules.round_factor(_round))
 		sides.append({ "name": get_player_name(id), "color": NetworkManager.get_player_color(id), "votes": data[2 + side],
 				"points": data[4 + side], "note": note })
 		_step_forward(id, side, winner == side, winner == 1 - side or data[7])
-	var status := "Gleiche Pointe! Keiner bekommt Punkte." if data[7] else \
-			("Unentschieden!" if winner < 0 else "%s gewinnt das Duell!" % get_player_name(data[winner]))
+	var status := tr("Gleiche Pointe! Keiner bekommt Punkte.") if data[7] else \
+			(tr("Unentschieden!") if winner < 0 else tr("%s gewinnt das Duell!") % get_player_name(data[winner]))
 	_hud.show_reveal(sides, winner, status)
 	var votes := maxf(1.0, data[2] + data[3])
 	_scenery.reveal([data[2] / votes, data[3] / votes], data[6] >= 0, MIC_SPOTS[maxi(0, winner)], winner >= 0)

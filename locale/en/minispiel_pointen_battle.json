@@ -1,0 +1,31 @@
+{
+	"HAHA!": "HAHA!",
+	"Runde %d von %d · Pointen schreiben": "Round %d of %d · Write punchlines",
+	"Diese Runde zählt doppelt!": "This round counts double!",
+	"Je zwei Pointen treten gegeneinander an, alle anderen stimmen ab.": "Punchlines face off in pairs, everyone else votes.",
+	"%d von %d sind fertig": "%d of %d are done",
+	"Runde %d von %d · Duell %d von %d": "Round %d of %d · Duel %d of %d",
+	"Welche Pointe ist lustiger? Klick sie an!": "Which punchline is funnier? Click it!",
+	"Eine dieser Pointen ist von dir. Die anderen stimmen ab …": "One of these punchlines is yours. The others are voting …",
+	"Die anderen stimmen ab …": "The others are voting …",
+	"%d von %d haben abgestimmt": "%d of %d have voted",
+	"Ersatzpointe vom Spiel, keine Punkte": "Backup punchline from the game, no points",
+	"ABRÄUMER! Alle Stimmen, +%d Bonus": "CLEAN SWEEP! Every vote, +%d bonus",
+	"Gleiche Pointe! Keiner bekommt Punkte.": "Same punchline! Nobody gets points.",
+	"%s gewinnt das Duell!": "%s wins the duel!",
+	"Gleich kommen deine Lückentexte …": "Your blanks are on their way …",
+	"Die Spieler schreiben ihre Pointen …": "The players are writing their punchlines …",
+	"Schluss!": "That's it!",
+	"Das war das Pointen-Battle!": "That was the Punchline Battle!",
+	"Die meisten Punkte gewinnen.": "Most points win.",
+	"Pointe %d von %d · Enter schickt sie ab · höchstens %d Wörter!": "Punchline %d of %d · Enter to submit · %d words max!",
+	"Pointe %d von %d · Enter schickt sie ab": "Punchline %d of %d · Enter to submit",
+	"%s · %d Stimme · +%d": {
+		"plural": "%s · %d Stimmen · +%d",
+		"forms": [
+			"%s · %d vote · +%d",
+			"%s · %d votes · +%d"
+		]
+	},
+	"Deine Pointe eintippen + Enter": "Type your punchline + Enter"
+}

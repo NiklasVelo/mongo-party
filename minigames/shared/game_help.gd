@@ -205,7 +205,7 @@ func intro(goal: String, team := "", team_color := Color.WHITE, steps: Array = [
 func show_goal(goal: String, team := "", team_color := Color.WHITE, seconds := GOAL_TIME) -> void:
 	if _quiet:
 		return
-	_goal_label.text = Keybinds.fill(goal)
+	_goal_label.text = Keybinds.fill(Loc.t(goal))
 	_team_label.text = team
 	_team_label.visible = team != ""
 	_team_label.add_theme_color_override("font_color", team_color.lightened(0.25))
@@ -222,14 +222,14 @@ func show_card(goal: String, team: String, team_color: Color, steps: Array, seco
 		return
 	_goal_left = 0.0
 	_goal_box.visible = false
-	_card_title.text = Keybinds.fill(goal)
+	_card_title.text = Keybinds.fill(Loc.t(goal))
 	_card_team.text = team
 	_card_team.visible = team != ""
 	_card_team.add_theme_color_override("font_color", team_color.lightened(0.25))
 	for i in _card_steps.size():
 		var on := i < steps.size()
 		_card_steps[i].visible = on
-		_card_steps[i].text = "%d.  %s" % [i + 1, Keybinds.fill(str(steps[i]))] if on else ""
+		_card_steps[i].text = "%d.  %s" % [i + 1, Keybinds.fill(Loc.t(str(steps[i])))] if on else ""
 	_card_left = seconds
 	_card_time = seconds
 	_card_shown = 0.0
@@ -253,7 +253,7 @@ func is_goal_open() -> bool:
 func step(text: String) -> void:
 	if _quiet:
 		return
-	var filled := Keybinds.fill(text) if text != "" else ""
+	var filled := Keybinds.fill(Loc.t(text)) if text != "" else ""
 	if filled == _step_label.text:
 		return
 	_step_label.text = filled
@@ -293,7 +293,7 @@ func note_text() -> String:
 
 
 func _show_note(text: String, seconds: float) -> void:
-	_note_label.text = Keybinds.fill(text)
+	_note_label.text = Keybinds.fill(Loc.t(text))
 	_note_label.position = Vector2((_screen().x - 900.0) / 2.0, _screen().y * note_top)
 	_note_label.visible = true
 	_note_label.modulate.a = 1.0
@@ -316,7 +316,7 @@ func add_marker(target: Node3D, text: String, color: Color, height := 3.0, edge 
 		arrow = _make_label(22, color)
 		arrow.visible = false
 		_root.add_child(arrow)
-	_markers.append({ "target": target, "label": label, "edge": arrow, "text": text, "height": height })
+	_markers.append({ "target": target, "label": label, "edge": arrow, "text": Loc.t(text), "height": height })
 
 
 func remove_marker(target: Node3D) -> void:

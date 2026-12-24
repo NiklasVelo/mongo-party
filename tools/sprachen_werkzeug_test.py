@@ -176,11 +176,31 @@ func _finish(id: int, text: Variant) -> void:
         self.assertEqual(code, 1)
         self.assertIn("tor.gd:5: „Direkt gesendet“ geht fertig an die Clients", out)
 
+    def test_minigames(self):
+        for name in ("eins", "zwei"):
+            self.write(f"minigames/{name}/{name}.gd", f'''extends Minigame
+func _over() -> void:
+	_label.text = "Zeit ist um"
+	_board.title = "Punkte von {name}"
+	_start("Unklarer Satz {name}")
+func _problem() -> String: # noloc
+	return "Nur für das Log"
+func _next() -> void:
+	_start("Wieder ein Satz")
+''')
+        project = lib.Project(self.root)
+        areas = {t.key: a for t, a in project.sure().items()}
+        self.assertEqual((areas["Zeit ist um"], areas["Punkte von eins"]), ("minispiel_gemeinsam", "minispiel_eins"))
+        unsure = {t.key for t in project.unsure()}
+        self.assertIn("Wieder ein Satz", unsure)
+        self.assertIn("Unklarer Satz zwei", unsure)
+        self.assertNotIn("Nur für das Log", unsure)
+
     def test_head_and_export(self):
         self.check({})
         for change, message in (({"id": "fr"}, "Ordner"), ({"name": ""}, "name"), ({"finished": "ja"}, "finished"),
                                 ({"content": ["gibtsnicht"]}, "kein Minispiel"), ({"plural_rules": "x"}, "Mehrzahlregel"),
-                                ({"fertig": True}, "kennt das Spiel nicht")):
+                                ({"decimal": ";"}, "decimal"), ({"fertig": True}, "kennt das Spiel nicht")):
             self.write("locale/en/language.json", {"id": "en", "name": "English", **change})
             code, out = self.run_tool("sprachen_pruefen.py")
             self.assertEqual(code, 1, change)

@@ -300,6 +300,10 @@ class Widget extends Control:
 	func touch() -> void:
 		_dirty = true
 
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_TRANSLATION_CHANGED:
+			touch()
+
 	func _process(delta: float) -> void:
 		if not is_visible_in_tree():
 			return
@@ -412,7 +416,7 @@ class Board extends Widget:
 	func _draw() -> void:
 		draw_style_box(Draw.panel(), Rect2(Vector2.ZERO, size))
 		if title != "":
-			Draw.title(self, Vector2(14, 29), title, 19, PartyTheme.GOLD, size.x - 28)
+			Draw.title(self, Vector2(14, 29), Loc.t(title), 19, PartyTheme.GOLD, size.x - 28)
 		# Die eigene Zeile zuletzt: Sie gleitet beim Überholen über die anderen
 		for own in 2:
 			for line: Dictionary in _lines:
@@ -429,7 +433,7 @@ class Board extends Widget:
 		var color: Color = data["color"]
 		if line["team_line"]:
 			draw_style_box(Draw.flat(Color(color, 0.24), 7), rect)
-			Draw.title(self, Vector2(14, base + 1), data["name"], font_size + 2, color.lightened(0.25), size.x - 110)
+			Draw.title(self, Vector2(14, base + 1), Loc.t(data["name"]), font_size + 2, color.lightened(0.25), size.x - 110)
 			Draw.title(self, Vector2(size.x - 104, base + 1), _value_text(now["value"]), font_size + 3,
 					Color.WHITE.lerp(PartyTheme.GOLD, now["flash"]), 90, HORIZONTAL_ALIGNMENT_RIGHT)
 			return
@@ -446,7 +450,7 @@ class Board extends Widget:
 		elif data.has("place"):
 			text_center(box, str(data["place"]), int(tile * 0.66), PartyTheme.INK if color.get_luminance() > 0.4 else Color.WHITE)
 		# Rechts der Wert, davor die Marken, der Rest gehört dem Namen
-		var value := "weg" if data.get("gone", false) else _value_text(now["value"])
+		var value := Loc.t("weg") if data.get("gone", false) else _value_text(now["value"])
 		var value_width := maxf(34.0, PartyTheme.TitleFont.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size + 1).x + 4.0)
 		value_width = minf(value_width, size.x * 0.45)
 		var right := size.x - 14.0
@@ -649,7 +653,7 @@ class Ring extends Widget:
 		if usable and _left > 0.0:
 			var share := clampf(1.0 - _left / _total, 0.0, 1.0)
 			draw_arc(middle, RADIUS - 2.5, -PI / 2.0, -PI / 2.0 + TAU * share, 48, color, 4.0, true)
-			var left := str(ceili(_left)) if _left >= 1.0 else ("%.1f" % _left).replace(".", ",")
+			var left := str(ceili(_left)) if _left >= 1.0 else Loc.decimal("%.1f" % _left)
 			Draw.title(self, middle + Vector2(-RADIUS, 8), left, 22, Color.WHITE, RADIUS * 2.0, HORIZONTAL_ALIGNMENT_CENTER)
 		if _charges >= 0:
 			var at := middle + Vector2(RADIUS * 0.75, -RADIUS * 0.7)
@@ -726,8 +730,8 @@ class Bar extends Widget:
 			left = 30.0
 		var bar := Rect2(left, size.y - 22, size.x - left, 20)
 		if label != "":
-			Draw.title(self, Vector2(left + 2, bar.position.y - 7), label, 17, Color.WHITE, bar.size.x * 0.6)
-			var amount := value_text if value_text != "" else "%d / %d" % [roundi(_value), roundi(_total)]
+			Draw.title(self, Vector2(left + 2, bar.position.y - 7), Loc.t(label), 17, Color.WHITE, bar.size.x * 0.6)
+			var amount := Loc.t(value_text) if value_text != "" else "%d / %d" % [roundi(_value), roundi(_total)]
 			Draw.title(self, Vector2(bar.position.x + bar.size.x * 0.6, bar.position.y - 7), amount, 15, PartyTheme.SOFT,
 					bar.size.x * 0.4 - 2, HORIZONTAL_ALIGNMENT_RIGHT)
 		draw_style_box(Draw.flat(Color(PartyTheme.INK, 0.85), 8, Color(1, 1, 1, 0.22), 2), bar)
@@ -785,4 +789,4 @@ class Clock extends Widget:
 		var font_size := 32 + int(beat * 5.0)
 		Draw.title(self, Vector2(0, 26 + font_size * 0.35), Draw.time_text(_left), font_size, color, size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		if caption != "":
-			Draw.text(self, Vector2(6, 63), caption, 14, PartyTheme.SOFT, size.x - 12, HORIZONTAL_ALIGNMENT_CENTER)
+			Draw.text(self, Vector2(6, 63), Loc.t(caption), 14, PartyTheme.SOFT, size.x - 12, HORIZONTAL_ALIGNMENT_CENTER)

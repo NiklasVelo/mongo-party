@@ -27,11 +27,13 @@ def check_head(path, minigames):
         errors.append(f"{path}: „finished“ muss true oder false sein")
     if not lib.plural_forms(head.get("plural_rules", lib.DEFAULT_PLURAL)):
         errors.append(f"{path}: „plural_rules“ ist keine Mehrzahlregel")
+    if head.get("decimal", ".") not in (".", ","):
+        errors.append(f"{path}: „decimal“ muss „.“ oder „,“ sein")
     content = head.get("content", [])
     for name in content if isinstance(content, list) else [content]:
         if name not in minigames:
             errors.append(f"{path}: „content“ nennt „{name}“, das ist kein Minispiel")
-    for name in set(head) - {"id", "name", "finished", "content", "plural_rules"}:
+    for name in set(head) - {"id", "name", "finished", "content", "plural_rules", "decimal"}:
         errors.append(f"{path}: „{name}“ kennt das Spiel nicht")
     return head, errors
 

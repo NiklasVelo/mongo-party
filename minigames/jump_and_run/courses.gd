@@ -5,7 +5,7 @@ extends RefCounted
 
 const ALL: Array[Dictionary] = [
 	{
-		"name": "Wolkenpfad",
+		"name": "Wolkenpfad", # loc
 		"sky_top": Color(0.35, 0.6, 0.95), "sky_horizon": Color(0.85, 0.9, 1.0),
 		"main": Color(0.74, 0.78, 0.9), "main2": Color(0.52, 0.66, 0.9),
 		"accent": Color(0.9, 0.55, 0.68), "crumble": Color(0.85, 0.75, 0.55),

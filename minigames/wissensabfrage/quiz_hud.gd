@@ -191,9 +191,9 @@ func show_question(q: Dictionary, can_answer: bool, note: String) -> void:
 	_q = q
 	_locked = not can_answer
 	var stars := "★".repeat(int(q.get("difficulty", 1)))
-	_info.text = "Frage %d von %d   ·   %s   ·   %s" % [q["number"], q["total"], q["category"], stars]
+	_info.text = tr("Frage %d von %d   ·   %s   ·   %s") % [q["number"], q["total"], q["category"], stars]
 	if q.get("double", false):
-		_info.text += "   ·   DOPPELTE PUNKTE!"
+		_info.text += "   ·   " + tr("DOPPELTE PUNKTE!")
 	_info.visible = true
 	_question.text = q["question"]
 	_question_panel.visible = true
@@ -241,11 +241,11 @@ func set_answered(count: int, of: int) -> void:
 func _refresh_status() -> void:
 	var counter := "%d/%d" % [_answered_count, _answered_of]
 	if _own_locked:
-		_status.text = "Antwort eingeloggt – warte auf die anderen (%s)" % counter
+		_status.text = tr("Antwort eingeloggt – warte auf die anderen (%s)") % counter
 	elif _note != "":
-		_status.text = "%s   ·   Geantwortet: %s" % [_note, counter]
+		_status.text = tr("%s   ·   Geantwortet: %s") % [tr(_note), counter]
 	else:
-		_status.text = "Geantwortet: %s" % counter
+		_status.text = tr("Geantwortet: %s") % counter
 
 
 func set_scores(text: String) -> void:
@@ -277,7 +277,7 @@ func show_reveal(q: Dictionary, result: Dictionary, names: Array, feedback: Stri
 		_slider.editable = false
 		_lock_button.visible = false
 		_slider.set_value_no_signal(QuestionBank.to_slider(q, answer))
-		_value_label.text = "Lösung: " + _format(answer)
+		_value_label.text = tr("Lösung: %s") % _format(answer)
 		var sorted := names.duplicate()
 		sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return QuestionBank.distance(q, a["value"], answer) < QuestionBank.distance(q, b["value"], answer))

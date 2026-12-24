@@ -6,7 +6,7 @@ extends RefCounted
 ## Neue Lackierung: einen Eintrag in SKINS ergänzen (Kennung klein, ohne Leerzeichen). Die Flecken
 ## liegen bei allen Panzern an derselben Stelle (feste Saat je Kennung), also auf jedem Rechner gleich.
 
-const SKINS := {
+const SKINS := { # loc
 	"standard": { "name": "Oliv", "base": Color(0.36, 0.42, 0.24), "spots": [], "pattern": "" },
 	"wald": { "name": "Wald", "base": Color(0.33, 0.4, 0.22),
 			"spots": [Color(0.17, 0.24, 0.12), Color(0.38, 0.29, 0.18), Color(0.1, 0.1, 0.09)], "pattern": "spots" },
@@ -31,7 +31,7 @@ static func sanitize(id: String) -> String:
 
 ## Anzeigename, z. B. für den Hinweis beim Umlackieren.
 static func display_name(id: String) -> String:
-	return SKINS[sanitize(id)]["name"]
+	return Loc.t(SKINS[sanitize(id)]["name"])
 
 
 ## Nächste Lackierung in der Reihe.

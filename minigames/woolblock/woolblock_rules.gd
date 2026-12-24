@@ -5,7 +5,7 @@ extends RefCounted
 
 ## Name (in Großbuchstaben, so steht er im Spiel) und Farbe.
 const COLORS: Array[Dictionary] = [
-	{ "name": "ROT", "color": Color(0.92, 0.16, 0.16) },
+	{ "name": "ROT", "color": Color(0.92, 0.16, 0.16) }, # loc
 	{ "name": "HELLBLAU", "color": Color(0.45, 0.8, 1.0) },
 	{ "name": "GRÜN", "color": Color(0.2, 0.78, 0.28) },
 	{ "name": "GELB", "color": Color(1.0, 0.9, 0.2) },
@@ -104,7 +104,7 @@ static func fallback_layout(n: int) -> PackedInt32Array:
 
 ## Was an einer Verteilung nicht stimmt (leer = in Ordnung): Farbe zu selten, Fläche zu klein
 ## (also einzelne Blöcke), Farbe nicht über die Arena verteilt.
-static func problems(layout: PackedInt32Array, n: int) -> Array[String]:
+static func problems(layout: PackedInt32Array, n: int) -> Array[String]: # noloc
 	var result: Array[String] = []
 	if layout.size() != n * n:
 		result.append("falsche Größe")
