@@ -541,7 +541,7 @@ func _on_hit(victim: int, shooter: int, points: Dictionary) -> void:
 		Sfx.play("fund", -14.0)
 		_crosshair.hit(true)
 		var text := "%s ausgeschaltet!" % get_player_name(victim)
-		_center_label.text = Loc.render(text)
+		_center_label.text = text
 		_after(0.9, func() -> void:
 			if _center_label.text == text:
 				_center_label.text = "")
@@ -563,7 +563,7 @@ func _on_game_over(text: Variant, winners: Array) -> void:
 		avatar.visible = true
 		avatar.forced_anim = "cheer" if winners.has(avatar.player_id) else "idle"
 	if _center_label:
-		_center_label.text = text
+		_center_label.text = Loc.render(text)
 
 
 # --- Lokal: Kamera, Waffe, Eingabe -------------------------------------------------
