@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from . import db, progress, rotation
+from . import db, origins, progress, rotation
 from .rules import stats
 from .errors import ApiError
 from .messages import text
@@ -55,9 +55,9 @@ def buy(conn: sqlite3.Connection, account_id: int, item: str, price: int, rules:
     data["pass"]["coins"] = coins - c.price
     data["unlocked"].append(item)
     stats.place_new_emotes(data, [item], rules.catalog)  # gekauftes Emote gleich aufs Rad, wenn Platz ist
-    progress.save(conn, account_id, data)
-    conn.execute("INSERT INTO purchases (account_id, item, price, at) VALUES (?, ?, ?, ?)",
-                 (account_id, item, c.price, db.now()))
+    cur = conn.execute("INSERT INTO purchases (account_id, item, price, at) VALUES (?, ?, ?, ?)",
+                       (account_id, item, c.price, db.now()))
+    progress.save(conn, account_id, data, rules, {item: (origins.COINS, str(cur.lastrowid))})
     ledger(conn, account_id, -c.price, "shop", item, data["pass"]["coins"])
     db.audit(conn, f"account:{account_id}", "buy", f"{item} {c.price}")
     return {**view(data, rules), "bought": item}
@@ -66,7 +66,7 @@ def buy(conn: sqlite3.Connection, account_id: int, item: str, price: int, rules:
 def admin_coins(conn: sqlite3.Connection, account_id: int, delta: int, rules: progress.Rules) -> int:
     data = progress.load(conn, account_id, rules)
     data["pass"]["coins"] = max(0, data["pass"]["coins"] + delta)
-    progress.save(conn, account_id, data)
+    progress.save(conn, account_id, data, rules)
     ledger(conn, account_id, delta, "admin", "", data["pass"]["coins"])
     db.audit(conn, "admin", "coins", str(delta))
     return data["pass"]["coins"]

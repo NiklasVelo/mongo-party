@@ -156,7 +156,8 @@ Mit Konten ([`plan-konten.md`](plan-konten.md), Etappe 6) liegen Rekorde und Bes
 im Konto-Dienst statt in `rekorde.json`: Der Server lädt sie beim ersten Bedarf (`GET /v1/records`), rechnet
 für die sofortige Anzeige lokal und meldet als offizieller Server über die Warteschlange
 (`POST /v1/server/records`); der Dienst entscheidet endgültig. Einträge hängen an der Spieler-ID des Kontos, angezeigt
-wird der aktuelle Name (gelöschte Konten: „gelöschter Spieler“). Inoffizielle Server zeigen Rekorde nur an.
+wird der aktuelle Name (gelöschte Konten: „gelöschter Spieler“). Der Dienst merkt sich zu jedem Eintrag auch den
+meldenden Server und dessen Spielversion (`game_version`; bei älteren Einträgen unbekannt). Inoffizielle Server zeigen Rekorde nur an.
 
 | Minispiel | Rekord | getrennt nach |
 |---|---|---|
@@ -411,6 +412,18 @@ Tests: `godot --headless --path . --script tools/emote_test.gd`.
   (Umschauen), je Faktor 0,2–3,0. Gespeichert in `user://settings.cfg`, Abschnitt `mouse`.
 - Code: `core/settings.gd` (`Settings.mouse("flight")` usw.), Fenster `ui/settings_panel.gd`.
   Neue Minispiele mit Maussteuerung multiplizieren ihre Empfindlichkeit mit dem passenden Faktor.
+
+### Plattform
+
+Was von der Plattform abhängt, auf der das Spiel läuft, fragt das Spiel nur über `Platform`
+(`core/platform/platform.gd`): Vorgabe für die Sprache (`language()`), Gerätehinweis (`device_name()`), Name und
+Anmeldung bei der Plattform (`player_name()`, `can_login()`, `await login_proof()`). Ohne Plattform antwortet
+`PlatformBackend` mit dem, was das System liefert, und ohne Anmeldung; das ist heute immer so.
+
+- Eine Plattform ist ein Skript, das `PlatformBackend` erbt und nur ihren Teil überschreibt. Eingetragen wird es in
+  `Platform.BACKENDS` unter dem Merkmal ihres Export-Presets. Fehlt es, läuft das Spiel ohne Plattform weiter.
+- Im übrigen Code steht nie der Name einer Plattform, und jedes Fenster muss ohne Plattform funktionieren.
+- Test: `godot --headless --path . --script tools/plattform_test.gd`.
 
 ### Tastenbelegung
 

@@ -16,7 +16,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, joining, mood, progress, security, shop
+from . import accounts, db, identities, joining, mood, origins, progress, security, shop
 from .api import Conn
 from .errors import ApiError
 from .messages import text
@@ -96,7 +96,9 @@ def detail(ident: str, request: Request, conn: Conn) -> dict:
     account = _account(conn, ident)
     data = progress.load(conn, account["id"], _rules(request))
     out = _row(account, _online(conn), data)
-    out.update(counts=data["counts"], unlocked_ids=sorted(data["unlocked"]), equipped=data.get("equipped", {}))
+    out.update(counts=data["counts"], unlocked_ids=sorted(data["unlocked"]), equipped=data.get("equipped", {}),
+               origins=origins.of_account(conn, account["id"]), has_password=accounts.has_password(account),
+               identities=identities.of_account(conn, account["id"]))
     out["audit"] = [dict(r) for r in conn.execute(
         "SELECT at, actor, action, detail FROM audit WHERE detail LIKE ? OR detail LIKE ? OR actor = ? "
         "ORDER BY id DESC LIMIT 20", (f"%{account['number']}%", f"%{account['player_id']}%", f"account:{account['id']}"))]
@@ -173,7 +175,7 @@ def unlock_all(ident: str, request: Request, conn: Conn) -> dict:
         data = progress.load(conn, account["id"], rules)
         new = [cid for cid in sorted(rules.catalog) if cid not in data["unlocked"]]
         data["unlocked"].extend(new)
-        progress.save(conn, account["id"], data)
+        progress.save(conn, account["id"], data, rules, {cid: (origins.ADMIN, "") for cid in new})
         db.audit(conn, WHO, "unlock_all", f"{account['player_id']} +{len(new)}")
     return {"ok": True, "added": len(new), "unlocked": len(data["unlocked"])}
 
@@ -183,6 +185,7 @@ def progress_reset(ident: str, conn: Conn) -> dict:
     with db.Tx(conn):
         account = _account(conn, ident)
         conn.execute("DELETE FROM progress WHERE account_id = ?", (account["id"],))
+        origins.forget(conn, account["id"])
         db.audit(conn, WHO, "progress_reset", account["player_id"])
     return {"ok": True}
 

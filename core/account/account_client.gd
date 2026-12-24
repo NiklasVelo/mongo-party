@@ -49,6 +49,8 @@ var account_number := ""
 var account_number_display := ""
 var display_name := ""
 var must_change_pw := false
+## false = Konto ohne Passwort (meldet sich über eine Plattform an): kein Pflichtfenster, kein Passwort-Feld.
+var has_password := true
 ## Unix-Zeit, zu der der Wiederherstellungscode erzeugt wurde (0 = unbekannt).
 var recovery_set_at := 0
 ## Eben erzeugter Wiederherstellungscode (Registrieren, Wiederherstellen, neu erzeugt). Nur im Speicher,
@@ -107,7 +109,7 @@ func account_key() -> String:
 func register(user: String, player_name: String, password: String) -> Dictionary:
 	var r := await _request(HTTPClient.METHOD_POST, "/v1/register",
 		{"username": user.strip_edges(), "display_name": player_name, "password": password,
-		"device": OS.get_name()}, false)
+		"device": Platform.device_name()}, false)
 	if r.ok:
 		last_recovery_code = String(r.data.get("recovery_code", ""))
 		_take_session(r.data)
@@ -127,7 +129,7 @@ static func looks_like_number(text: String) -> bool:
 
 
 func login(user_or_number: String, password: String) -> Dictionary:
-	var body := {"password": password, "device": OS.get_name()}
+	var body := {"password": password, "device": Platform.device_name()}
 	if looks_like_number(user_or_number):
 		body["account_number"] = user_or_number.strip_edges()
 	else:
@@ -143,7 +145,7 @@ func login(user_or_number: String, password: String) -> Dictionary:
 func recover(user: String, code: String, new_password: String) -> Dictionary:
 	var r := await _request(HTTPClient.METHOD_POST, "/v1/recover",
 		{"username": user.strip_edges(), "code": code.strip_edges(), "new_password": new_password,
-		"device": OS.get_name()}, false)
+		"device": Platform.device_name()}, false)
 	if r.ok:
 		last_recovery_code = String(r.data.get("recovery_code", ""))
 		_take_session(r.data)
@@ -243,6 +245,7 @@ func rename(new_name: String) -> Dictionary:
 	return r
 
 
+## Konten ohne Passwort: password "", dafür verlangt der Dienst eine frische Anmeldung (reauth_required).
 func delete_account(password: String) -> Dictionary:
 	var r := await _request(HTTPClient.METHOD_DELETE, "/v1/me", {"password": password})
 	if r.ok:
@@ -432,6 +435,7 @@ func _take_account(data: Dictionary) -> void:
 		account_number_display = String(data.get("account_number_display", account_number_display))
 	display_name = String(data.get("display_name", display_name))
 	must_change_pw = bool(data.get("must_change_pw", must_change_pw))
+	has_password = bool(data.get("has_password", true)) # fehlt bei älteren Diensten
 	_move_cosmetic_cache(old_key, account_key())
 	account_changed.emit()
 
@@ -457,6 +461,7 @@ func _forget() -> void:
 	expires_at = 0
 	must_change_pw = false
 	needs_username = false
+	has_password = true
 	last_recovery_code = ""
 	progress = {}
 	if not _persist:
@@ -480,7 +485,7 @@ func _save() -> void:
 	var entry := {
 		"token": token, "expires_at": expires_at, "username": username, "player_id": player_id,
 		"display_name": display_name, "must_change_pw": must_change_pw, "needs_username": needs_username,
-		"recovery_set_at": recovery_set_at,
+		"recovery_set_at": recovery_set_at, "has_password": has_password,
 	}
 	if username == "" and account_number != "": # Altkonto bis zur Wahl des Benutzernamens
 		entry["account_number"] = account_number
@@ -504,6 +509,7 @@ func _load() -> void:
 	display_name = String(entry.get("display_name", ""))
 	must_change_pw = bool(entry.get("must_change_pw", false))
 	recovery_set_at = int(entry.get("recovery_set_at", 0))
+	has_password = bool(entry.get("has_password", true))
 	# Altstand (3.0) hat das Feld nicht: ohne Benutzernamen gilt er als nötig.
 	needs_username = bool(entry.get("needs_username", username == ""))
 	if not is_logged_in():

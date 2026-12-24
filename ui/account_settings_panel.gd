@@ -2,6 +2,7 @@ extends CenterContainer
 ## Einstellungen → Konto (docs/plan-konten.md, Etappe 3; docs/konzepte/login-benutzername-passwort.md):
 ## Benutzername (nur lesen), Wiederherstellungscode neu erzeugen (Passwort nötig; der Code selbst ist nicht
 ## mehr abrufbar), Anzeigenamen ändern (1× pro Woche), Passwort ändern, Abmelden, Konto löschen.
+## Konten ohne Passwort (Account.has_password) sehen nur, was ohne eines geht.
 
 const AccountPanel := preload("res://ui/account_panel.gd")
 
@@ -57,13 +58,14 @@ func _build() -> void:
 	user.add_theme_color_override("font_color", OK_COLOR)
 	_box.add_child(user)
 	_box.add_child(_hint("Zum Anmelden. Sieht nur du; ändern kann ihn nur der Admin."))
-	# Wiederherstellungscode
-	_box.add_child(_section("Wiederherstellungscode"))
-	var code_box := VBoxContainer.new()
-	code_box.name = "CodeBox"
-	code_box.add_theme_constant_override("separation", 8)
-	_box.add_child(code_box)
-	_build_code_section(code_box)
+	# Wiederherstellungscode (setzt ein Passwort neu, Konten ohne Passwort brauchen keinen)
+	if Account.has_password:
+		_box.add_child(_section("Wiederherstellungscode"))
+		var code_box := VBoxContainer.new()
+		code_box.name = "CodeBox"
+		code_box.add_theme_constant_override("separation", 8)
+		_box.add_child(code_box)
+		_build_code_section(code_box)
 	# Name
 	_box.add_child(_section("Anzeigename (1× pro Woche änderbar)"))
 	var name_row := HBoxContainer.new()
@@ -78,23 +80,8 @@ func _build() -> void:
 	rename.text = "Ändern"
 	rename.pressed.connect(func() -> void: _do_rename(name_edit.text))
 	name_row.add_child(rename)
-	# Passwort
-	_box.add_child(_section("Passwort ändern"))
-	var old := _edit("Bisheriges Passwort", true)
-	_box.add_child(old)
-	var new_row := HBoxContainer.new()
-	new_row.add_theme_constant_override("separation", 8)
-	_box.add_child(new_row)
-	var pw := _edit("Neues Passwort", true)
-	pw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	new_row.add_child(pw)
-	var pw2 := _edit("Wiederholen", true)
-	pw2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	new_row.add_child(pw2)
-	var change := Button.new()
-	change.text = "Passwort ändern"
-	change.pressed.connect(func() -> void: _do_password(old.text, pw.text, pw2.text))
-	_box.add_child(change)
+	if Account.has_password:
+		_build_password_section()
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -120,6 +107,25 @@ func _build() -> void:
 	close.pressed.connect(_close)
 	row.add_child(close)
 	close.grab_focus.call_deferred()
+
+
+func _build_password_section() -> void:
+	_box.add_child(_section("Passwort ändern"))
+	var old := _edit("Bisheriges Passwort", true)
+	_box.add_child(old)
+	var new_row := HBoxContainer.new()
+	new_row.add_theme_constant_override("separation", 8)
+	_box.add_child(new_row)
+	var pw := _edit("Neues Passwort", true)
+	pw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	new_row.add_child(pw)
+	var pw2 := _edit("Wiederholen", true)
+	pw2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	new_row.add_child(pw2)
+	var change := Button.new()
+	change.text = "Passwort ändern"
+	change.pressed.connect(func() -> void: _do_password(old.text, pw.text, pw2.text))
+	_box.add_child(change)
 
 
 ## Stand des Codes und „Neuen erzeugen“ (mit Passwort). Ein frisch erzeugter Code steht einmal hier.
@@ -173,7 +179,8 @@ func _build_code_section(code_box: VBoxContainer) -> void:
 	password.text_submitted.connect(func(_t: String) -> void: _do_new_code(password.text, code_box))
 
 
-## Bestätigung fürs Löschen: Passwort noch einmal eingeben.
+## Bestätigung fürs Löschen: Passwort noch einmal eingeben (Konten ohne Passwort: der Dienst verlangt eine
+## frische Anmeldung).
 func _build_delete() -> void:
 	for child in _box.get_children():
 		_box.remove_child(child) # sofort weg: neue Knoten behalten ihre Namen
@@ -186,10 +193,13 @@ func _build_delete() -> void:
 	_box.add_child(title)
 	var text := Label.new()
 	text.text = tr("Dein Konto %s (%s) wird gelöscht, mit allem Fortschritt, allen Freischaltungen und Münzen. "
-		+ "Das lässt sich nicht rückgängig machen. Dein Anzeigename wird sofort wieder frei, der Benutzername nach 30 Tagen.") % [Account.display_name, Account.username]
+		+ "Das lässt sich nicht rückgängig machen. Dein Anzeigename wird sofort wieder frei, der Benutzername nach 30 Tagen.") % [Account.display_name,
+		Account.username if Account.username != "" else Account.player_id]
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(text)
 	var password := _edit("Passwort zur Bestätigung", true)
+	password.name = "DeletePassword"
+	password.visible = Account.has_password
 	_box.add_child(password)
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -209,7 +219,10 @@ func _build_delete() -> void:
 	really.add_theme_color_override("font_color", ERROR_COLOR)
 	really.pressed.connect(func() -> void: _do_delete(password.text))
 	row.add_child(really)
-	password.grab_focus.call_deferred()
+	if Account.has_password:
+		password.grab_focus.call_deferred()
+	else:
+		back.grab_focus.call_deferred()
 
 
 # --- Aktionen -----------------------------------------------------------------------------------

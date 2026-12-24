@@ -6,7 +6,7 @@ zu BATCH Konten je Transaktion. Für jedes Altkonto:
 - recovery_hash = argon2id(Kontonummer): die bisherige Nummer ist der Wiederherstellungscode,
 - recovery_lookup = HMAC(pepper, Nummer), solange kein Benutzername gewählt ist,
 - username_reserved_key: Namensschutz, wenn der Anzeigename die Benutzernamen-Regeln schon erfüllt.
-Gelöschte Konten bekommen nur die Spieler-ID (kein Code).
+Gelöschte Konten und Konten ohne Passwort bekommen nur die Spieler-ID (kein Code).
 """
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def _recovery(conn: sqlite3.Connection, pepper: bytes) -> int:
     while True:
         rows = conn.execute(
             "SELECT id, number, display_name, username FROM accounts "
-            "WHERE recovery_hash IS NULL AND status != 'deleted' LIMIT ?", (BATCH,)).fetchall()
+            "WHERE recovery_hash IS NULL AND status != 'deleted' AND pw_hash IS NOT NULL LIMIT ?", (BATCH,)).fetchall()
         if not rows:
             return done
         hashes = [security.hash_password(r["number"]) for r in rows]  # außerhalb der Schreibsperre rechnen
@@ -70,6 +70,7 @@ def run(conn: sqlite3.Connection, db_path: Path) -> dict:
         return {"player_id": 0, "recovery": 0}
     pids = _player_ids(conn)
     recovery = 0
-    if conn.execute("SELECT 1 FROM accounts WHERE recovery_hash IS NULL AND status != 'deleted' LIMIT 1").fetchone():
+    if conn.execute("SELECT 1 FROM accounts WHERE recovery_hash IS NULL AND status != 'deleted' "
+                    "AND pw_hash IS NOT NULL LIMIT 1").fetchone():
         recovery = _recovery(conn, config.pepper(db_path))
     return {"player_id": pids, "recovery": recovery}

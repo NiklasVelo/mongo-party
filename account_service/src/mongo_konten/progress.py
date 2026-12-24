@@ -9,7 +9,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from . import accounts, db
+from . import accounts, db, origins
 from .errors import ApiError
 from .messages import text
 from .rules import battle_pass, catalog, stats
@@ -41,7 +41,10 @@ def load(conn: sqlite3.Connection, account_id: int, rules: Rules) -> dict:
     return data
 
 
-def save(conn: sqlite3.Connection, account_id: int, data: dict) -> None:
+def save(conn: sqlite3.Connection, account_id: int, data: dict, rules: Rules,
+         gained: dict[str, origins.Origin] | None = None) -> None:
+    """gained: Herkunft der Stücke, die gerade eben dazukamen (origins.py). Neue Wege zu einem Stück geben sie
+    immer mit, sonst steht dort „unbekannt“."""
     raw = json.dumps(data, separators=(",", ":"))
     if len(raw) > MAX_DATA:
         raise ApiError(507, "progress_too_big", text("progress_too_big"))
@@ -50,6 +53,7 @@ def save(conn: sqlite3.Connection, account_id: int, data: dict) -> None:
         "ON CONFLICT(account_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
         (account_id, raw, db.now()),
     )
+    origins.sync(conn, account_id, data, rules.catalog, gained)
 
 
 def public(data: dict) -> dict:
@@ -65,7 +69,7 @@ def worn(data: dict, rules: Rules) -> dict:
 def set_equipped(conn: sqlite3.Connection, account_id: int, wanted: dict, rules: Rules) -> dict:
     data = load(conn, account_id, rules)
     data["equipped"] = stats.allowed_equipped(wanted, data, rules.catalog)
-    save(conn, account_id, data)
+    save(conn, account_id, data, rules)
     return data["equipped"]
 
 
@@ -73,7 +77,7 @@ def set_emote_wheel(conn: sqlite3.Connection, account_id: int, wanted: list, rul
     """Belegung des Emote-Rads speichern; nur freigeschaltete Emotes ([] = von selbst belegen)."""
     data = load(conn, account_id, rules)
     data["emote_wheel"] = stats.allowed_wheel(wanted, data, rules.catalog)
-    save(conn, account_id, data)
+    save(conn, account_id, data, rules)
     return data["emote_wheel"]
 
 
@@ -93,13 +97,17 @@ def _claim(conn: sqlite3.Connection, server_id: int, key: str, account_id: int, 
     return cur.rowcount == 1
 
 
-def _finish(data: dict, rules: Rules) -> list[str]:
+def _finish(data: dict, rules: Rules) -> tuple[list[str], dict[str, origins.Origin]]:
+    """Neue Stufen und Stücke vergeben. Liefert (Meldungen fürs Spiel, Herkunft der neuen Stücke)."""
     before = set(data["unlocked"])
     tiers = battle_pass.advance(data, rules.cfg, rules.catalog)
     from_pass = [cid for cid in data["unlocked"] if cid not in before]
     fresh = stats.collect_unlocks(data, rules.catalog)
     stats.place_new_emotes(data, from_pass + fresh, rules.catalog)
-    return fresh + [f"{battle_pass.FRESH_PREFIX}{t}" for t in tiers]
+    gained = {cid: origins.by_rule(rules.catalog[cid]) for cid in fresh}
+    by_item = {rules.cfg.REWARDS.get(t): t for t in tiers}
+    gained.update({cid: (origins.PASS, str(by_item[cid])) for cid in from_pass})
+    return fresh + [f"{battle_pass.FRESH_PREFIX}{t}" for t in tiers], gained
 
 
 def _ident(p: dict) -> str:
@@ -137,8 +145,8 @@ def apply_round(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rul
                 battle_pass.add_xp(data, battle_pass.round_xp(
                     data["counts"]["points"] - before["points"], data["counts"]["wins"] > before["wins"],
                     body["seconds"], rules.cfg), rules.cfg)
-                fresh = _finish(data, rules)
-                save(conn, account_id, data)
+                fresh, gained = _finish(data, rules)
+                save(conn, account_id, data, rules, gained)
         answer[_ident(p)] = {"fresh": fresh, "progress": public(data)}
     return answer
 
@@ -162,8 +170,8 @@ def apply_match(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rul
             if stats.add_match(data, standings, f"#{i}", body["round_key"]):
                 battle_pass.add_xp(data, battle_pass.match_xp(data["counts"]["match_wins"] > wins_before, rules.cfg),
                                    rules.cfg)
-                fresh = _finish(data, rules)
-                save(conn, account_id, data)
+                fresh, gained = _finish(data, rules)
+                save(conn, account_id, data, rules, gained)
         answer[_ident(p)] = {"fresh": fresh, "progress": public(data)}
     return answer
 
@@ -181,6 +189,6 @@ def apply_event(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rul
     fresh: list[str] = []
     if _claim(conn, server_id, "event:" + body["event_key"], account_id, {"kind": "event", **body}):
         if stats.add_count(data, body["key"], body["amount"]):
-            fresh = _finish(data, rules)
-            save(conn, account_id, data)
+            fresh, gained = _finish(data, rules)
+            save(conn, account_id, data, rules, gained)
     return {ident: {"fresh": fresh, "progress": public(data)}}

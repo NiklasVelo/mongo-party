@@ -123,6 +123,11 @@ results       id PK, server_id FK, round_key TEXT, account_id FK, payload TEXT, 
 coin_ledger   id PK, account_id FK, delta INTEGER, reason ('pass'|'shop'|'admin'|'refund'), ref, at
 purchases     id PK, account_id FK, item TEXT, price INTEGER, currency ('coins'|später 'eur'), at, refunded_at
 records       board TEXT, account_id FK, value, meta TEXT, at   (Aufbau wie core/highscores.gd)
+board_entries key, holder, account_id FK, name, value, fastest, date, at, server_id FK, game_version
+              (records ebenso mit server_id und game_version; leer = vor Migration 013)
+account_identities  provider, subject, account_id FK, created_at   (Anmeldung über andere Anbieter;
+              eindeutig je (provider, subject) und je (provider, account_id))
+unlock_origins  account_id FK, item, source, ref, at   (Herkunft jeder Freischaltung, PK (account_id, item))
 register_log  ip TEXT, created_at                 (Rate-Limit Registrierung)
 login_fail    key TEXT (Konto bzw. IP), count, window_start   (Login-Bremse)
 audit         id, at, actor ('admin'|server-id|account-id), action, detail
@@ -133,6 +138,18 @@ audit         id, at, actor ('admin'|server-id|account-id), action, detail
   Sie ist **kein Geheimnis** (wie ein Benutzername). Andere Spieler sehen sie nie, nur den Anzeigenamen.
 - **Passwort:** argon2id (`argon2-cffi`, Standardparameter), 8–128 Zeichen, nie geloggt.
 - **Tokens:** 32 Byte Zufall, base64url. In der DB nur der SHA-256-Hash.
+
+**Konten ohne Passwort** (`pw_hash` NULL, Status `active`) melden sich nur über einen Anbieter an
+(`accounts.create_without_password`, `identities.py`). Es gibt dafür noch **keinen Endpunkt**; wer einen baut, muss die
+Kennung vorher beim Anbieter prüfen. `/v1/me` liefert `has_password: false` und `needs_username: false`, das Pflichtfenster
+bleibt also zu. Löschen verlangt statt des Passworts eine höchstens 10 Minuten alte Anmeldung (`reauth_required`). Einen
+Wiederherstellungscode gibt es nicht (`no_password`), er setzt ja nur ein Passwort neu. Passwort-Reset durch den Admin geht
+erst, wenn das Konto einen Benutzernamen hat.
+
+**Herkunft** (`origins.py`): `start`, `achievement` (Erfolg), `pass` (`ref` = Stufe), `coins` (`ref` = Kauf), `admin`,
+`legacy` (unbekannt/übernommen). Was freigeschaltet ist, steht weiter allein in `progress`. Es zählt die erste Herkunft.
+Ein neuer Weg zu einem Stück gibt sie bei `progress.save(…, gained)` mit. Für den Altbestand trägt der Dienst beim Start
+nur ein, was Käufe, Admin-Protokoll oder erfüllte Bedingungen belegen.
 
 ### API (v1, JSON)
 
