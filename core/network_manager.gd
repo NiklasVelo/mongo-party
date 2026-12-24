@@ -39,6 +39,8 @@ var mode: Mode = Mode.OFFLINE
 var players: Dictionary = {}
 var server_address := ""
 var server_port := DEFAULT_PORT
+## Nur Client: Einladungscode der privaten Runde, in der wir sind ("" = gewöhnlicher Server)
+var round_code := ""
 
 var _local_name := ""
 var _joined := false
@@ -108,7 +110,8 @@ func host_game(player_name: String, port: int) -> Error:
 
 
 ## ticket: Einmal-Ticket vom Konto-Dienst (Account.join_ticket), "" = Gast (nur Testbots).
-func join_game(player_name: String, address: String, port: int, ticket := "") -> Error:
+## code: Einladungscode, wenn es in eine private Runde geht (Account.join_round).
+func join_game(player_name: String, address: String, port: int, ticket := "", code := "") -> Error:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
 	if err != OK:
@@ -119,6 +122,7 @@ func join_game(player_name: String, address: String, port: int, ticket := "") ->
 	server_port = port
 	_local_name = player_name
 	_account_ticket = ticket
+	round_code = code
 	_kick_reason = ""
 	# Eigene Zeitüberschreitung, damit man nicht ewig auf "Verbinde..." hängt.
 	_join_attempt += 1
@@ -171,6 +175,7 @@ func _end(reason: Variant) -> void:
 	_accounts.clear()
 	_endless_emotes.clear()
 	_account_ticket = ""
+	round_code = ""
 	Account.set_presence("")
 	_joined = false
 	_kick_reason = ""

@@ -13,6 +13,7 @@ const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
 const AccountPanel := preload("res://ui/account_panel.gd")
 const ShopPanel := preload("res://ui/shop_panel.gd")
 const HubBar := preload("res://ui/hub_bar.gd")
+const PrivateRoundPanel := preload("res://ui/private_round_panel.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 
@@ -31,6 +32,8 @@ var _background: PartyBackground
 ## Mit Konto: Anzeigename statt Namensfeld (das Namensfeld haben nur Testbots ohne Konto).
 var _account_label: Label
 var _account_panel: Control
+## „Private Runde …“, nur zu sehen, wenn unser Server gerade welche anbietet
+var _private_button: Button
 
 
 func _ready() -> void:
@@ -77,6 +80,7 @@ func _ready() -> void:
 		add_child(SettingsPanel.new())
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
 	_name_edit.text_changed.connect(func(_t: String) -> void: _show_self())
+	_add_private_button()
 	_load_settings()
 	if Account.enabled():
 		_setup_account()
@@ -117,6 +121,33 @@ func _setup_account() -> void:
 		_refresh_account()
 	else:
 		_show_account_panel()
+
+
+func _add_private_button() -> void:
+	_private_button = Button.new()
+	_private_button.text = "Private Runde …"
+	_private_button.visible = false
+	_private_button.pressed.connect(func() -> void: open_private_round())
+	$Center/Panel/Margin/VBox/ButtonRow.add_sibling(_private_button)
+	Account.logged_in.connect(_check_private_rounds)
+	_check_private_rounds()
+
+
+func _check_private_rounds() -> void:
+	if not Account.enabled() or not Account.is_logged_in():
+		return
+	var r: Dictionary = await Account.rounds_status()
+	_private_button.visible = r.ok and r.data.get("available") == true
+	if r.ok and String(r.data.get("code", "")) != "":
+		PrivateRoundPanel.last_code = PrivateRoundPanel.format_code(String(r.data["code"]))
+
+
+func open_private_round() -> PrivateRoundPanel:
+	if not _check_name():
+		return null
+	var panel := PrivateRoundPanel.new()
+	add_child(panel)
+	return panel
 
 
 func _refresh_account() -> void:
@@ -217,7 +248,7 @@ func show_message(text: String, is_error: bool = false) -> void:
 
 
 ## Vom Launcher: --address HOST --port N (nur eintragen, nicht beitreten).
-## Entwickler-Abkürzungen: --name X, --join [IP], --host
+## Entwickler-Abkürzungen: --name X, --join [IP], --host, --create-round, --join-round CODE
 func apply_cmdline() -> void:
 	if Account.enabled() and CmdLine.has_flag("test-account") and not Account.is_logged_in():
 		# Nur Testläufe: Konto im Testdienst anlegen (Name + Zufallszahl, zufälliges Passwort)
@@ -236,6 +267,12 @@ func apply_cmdline() -> void:
 		_port_spin.value = CmdLine.get_value("port").to_int()
 	if CmdLine.has_flag("host"):
 		_on_host_pressed()
+	elif CmdLine.has_flag("create-round") or CmdLine.has_flag("join-round"):
+		var panel := open_private_round()
+		if panel and CmdLine.has_flag("join-round"):
+			panel.join(CmdLine.get_value("join-round"))
+		elif panel:
+			panel.create()
 	elif CmdLine.has_flag("join"):
 		_ip_edit.text = CmdLine.get_value("join", "127.0.0.1")
 		_on_join_pressed()
@@ -308,6 +345,7 @@ func _player_name() -> String:
 func _set_busy(busy: bool) -> void:
 	_join_button.disabled = busy
 	_host_button.disabled = busy
+	_private_button.disabled = busy
 	_cancel_button.visible = busy
 
 

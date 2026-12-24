@@ -34,7 +34,8 @@ def playing_elsewhere(conn: sqlite3.Connection, account_id: int, instance: str) 
     return None
 
 
-def new_ticket(conn: sqlite3.Connection, account_id: int, instance: str, server: str) -> str:
+def new_ticket(conn: sqlite3.Connection, account_id: int, instance: str, server: str, round_id: str | None = None) -> str:
+    """round_id: Ticket für eine private Runde (rounds.py), gilt nur dort."""
     other = playing_elsewhere(conn, account_id, instance)
     if other:
         raise ApiError(409, "already_playing", text("already_playing_until", other['gone_at'] - db.now()))
@@ -42,8 +43,8 @@ def new_ticket(conn: sqlite3.Connection, account_id: int, instance: str, server:
     t = db.now()
     conn.execute("DELETE FROM join_tickets WHERE expires_at < ?", (t - 3600,))
     conn.execute(
-        "INSERT INTO join_tickets (ticket_hash, account_id, instance, server_addr, expires_at) VALUES (?, ?, ?, ?, ?)",
-        (security.token_hash(ticket), account_id, instance, normalize_addr(server), t + TICKET_SECONDS),
+        "INSERT INTO join_tickets (ticket_hash, account_id, instance, server_addr, expires_at, round_id) VALUES (?, ?, ?, ?, ?, ?)",
+        (security.token_hash(ticket), account_id, instance, normalize_addr(server), t + TICKET_SECONDS, round_id),
     )
     return ticket
 
@@ -54,13 +55,21 @@ def server_by_key(conn: sqlite3.Connection, key: str | None) -> sqlite3.Row | No
     return conn.execute("SELECT * FROM servers WHERE key_hash = ?", (security.token_hash(key),)).fetchone()
 
 
-def redeem(conn: sqlite3.Connection, ticket: str, server: sqlite3.Row | None) -> dict:
-    """Ticket einlösen (genau einmal). Offizielle Server nehmen nur Tickets für ihre eigenen Adressen."""
+def _in_round(conn: sqlite3.Connection, server: sqlite3.Row | None, round_id: str) -> bool:
+    return server is not None and conn.execute(
+        "SELECT 1 FROM rounds WHERE id = ? AND server_id = ? AND state != 'ended'", (round_id, server["id"])).fetchone() is not None
+
+
+def redeem(conn: sqlite3.Connection, ticket: str, server: sqlite3.Row | None, round_id: str = "") -> dict:
+    """Ticket einlösen (genau einmal). Offizielle Server nehmen nur Tickets für ihre eigenen Adressen, private Runden
+    (round_id) nur solche, die für genau diese Runde ausgestellt sind."""
     row = conn.execute("SELECT * FROM join_tickets WHERE ticket_hash = ?", (security.token_hash(ticket),)).fetchone()
     t = db.now()
     if row is None or row["used_at"] is not None or row["expires_at"] <= t:
         raise ApiError(403, "bad_ticket", text("ticket_expired"))
-    if server is not None and row["server_addr"] not in json.loads(server["addresses"]):
+    if (row["round_id"] or "") != round_id or (round_id and not _in_round(conn, server, round_id)):
+        raise ApiError(403, "wrong_server", text("ticket_other_server"))
+    if not round_id and server is not None and row["server_addr"] not in json.loads(server["addresses"]):
         raise ApiError(403, "wrong_server", text("ticket_other_server"))
     account = conn.execute("SELECT * FROM accounts WHERE id = ?", (row["account_id"],)).fetchone()
     if account is None or account["status"] != "active":

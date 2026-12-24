@@ -24,6 +24,9 @@ Login mit Benutzername + Passwort, Wiederherstellungscode und Übernahme der Alt
 `008_benutzername.sql` + Python-Schritt `backfill.py` (läuft bei jedem Start nach den SQL-Migrationen,
 idempotent; argon2 je Altkonto ≈ 50 ms, einmalig).
 
+Private Runden (Migration 015, `rounds.py`): [`docs/private-runden.md`](../docs/private-runden.md). Der ältere Dienst läuft auf derselben
+Datenbank weiter.
+
 Migrationen 011 bis 013 (Verknüpfung mit anderen Anbietern, Herkunft der Freischaltungen, Server und Version der
 Rekorde) ergänzen nur Tabellen und Spalten; der Python-Schritt `origins.backfill` trägt beim Start die Herkunft des
 Altbestands ein. Ausrollen: vorher `mongo-konten sichern ~/mongo-konten/sicherung` mit dem **alten** Stand, dann den Dienst, dann Server

@@ -65,7 +65,8 @@ func _ready() -> void:
 func _on_joined() -> void:
 	var network := get_node("/root/NetworkManager")
 	if auto_sync and network.mode == network.Mode.CLIENT:
-		sync(network.server_address, network.server_port)
+		# Private Runden haben eigene Ports; die Videos gibt es auf demselben Rechner nur beim öffentlichen Server
+		sync(network.server_address, network.DEFAULT_PORT if network.round_code != "" else network.server_port)
 
 
 ## Pfad des Videos im Cache ("" = keins da). video_name: Minispiel-ID oder „ID-Mutation“.

@@ -1,0 +1,138 @@
+# Private Runden
+
+Ein Spieler erstellt im Hauptmenü eine private Runde und bekommt einen Einladungscode (`K7MQ-4XPT`), andere kommen mit
+dem Code dazu. Jede Runde ist ein eigener Serverprozess mit eigenem Port und wie immer höchstens 12 Spielern. Der öffentliche
+Server läuft unabhängig davon weiter.
+
+Das Ganze ist **aus, bis jemand den Rundenverwalter startet**. Ohne ihn zeigt das Menü keinen Knopf und alles ist wie vorher.
+
+## Wer macht was
+
+| Teil | Aufgabe |
+|---|---|
+| Konto-Dienst (`account_service/src/mongo_konten/rounds.py`) | vergibt Codes, prüft den Beitritt, gibt Adresse und Ticket heraus |
+| Rundenverwalter (`tools/runden_verwalter.py`) | läuft auf dem Spielserver, startet je Bestellung einen Serverprozess, überwacht und beendet ihn |
+| Serverprozess (`core/round_server.gd`, Server mit `--round`) | das normale Spiel als Server; schreibt seinen Stand in eine Datei, endet leer von selbst |
+| Spiel (`ui/private_round_panel.gd`) | Fenster „Private Runde“, Code in der Lobby |
+
+1. `POST /v1/rounds`: Der Spieler bestellt eine Runde und bekommt sofort den Code.
+2. `POST /v1/server/rounds`: Der Verwalter meldet jede Sekunde alle seine Runden und bekommt die Bestellungen. Er baut nur
+   ausgehende Verbindungen auf und braucht selbst keinen offenen Port.
+3. `POST /v1/rounds/join`: Mit dem Code gibt es, sobald der Prozess läuft (gut zwei Sekunden), Adresse, Port und ein Einmal-Ticket.
+4. Der Serverprozess löst das Ticket beim Dienst ein, mit seiner Kennung (`--round`). Danach läuft alles wie auf dem öffentlichen Server,
+   auch Fortschritt und Rekorde.
+
+**Code:** 8 Zeichen aus 24 (keine Vokale, nichts Verwechselbares), rund 110 Milliarden Möglichkeiten, aus dem Zufallsgenerator
+des Betriebssystems. `8`, `5`, `2` … werden beim Eingeben als `B`, `S`, `Z` gelesen. Nach 8 falschen Codes je Konto oder 30 je Anschluss
+wird die Wartezeit immer länger (bis 15 Minuten). Der Code geht nur per HTTPS an den Dienst, nie über die Spielverbindung.
+
+**Ohne Code kein Zutritt:** Ein Ticket gilt nur für die Runde, für die es ausgestellt ist. Wer einen Port errät, kommt weder ohne Ticket noch
+mit dem einer anderen Runde oder des öffentlichen Servers hinein.
+
+**Grenzen:** höchstens `--hoechstens` Runden gleichzeitig, je Konto 2 offene und 12 in der Stunde.
+
+## Einrichten (Josh)
+
+Reihenfolge: erst den Konto-Dienst ausrollen (Migration 015), dann das Spiel-Release, zuletzt den Verwalter.
+
+1. Schlüssel anlegen, wo der Konto-Dienst läuft. Die Adresse hier ist nur ein Name, die Runden haben eigene Ports:
+   ```bash
+   cd ~/mongo-konten/app/account_service && .venv/bin/mongo-konten server-neu runden halluzinator.de:7801
+   ```
+2. Auf dem Spielserver Verwalter und Schlüssel ablegen:
+   ```bash
+   curl -fsSLO https://raw.githubusercontent.com/devjosh8/mongo-party/dev/tools/runden_verwalter.py
+   sudo install -D -m 755 runden_verwalter.py /usr/local/lib/mongo-party/runden_verwalter.py
+   sudo install -D -m 600 -o mongoparty /dev/null /etc/mongo-party/runden.key
+   sudoedit /etc/mongo-party/runden.key        # Schlüssel aus Schritt 1 einfügen
+   ```
+3. `/etc/systemd/system/mongo-party-runden.service`:
+   ```ini
+   [Unit]
+   Description=Mongo Party: private Runden
+   Wants=network-online.target
+   After=network-online.target
+
+   [Service]
+   ExecStart=/usr/bin/python3 -I /usr/local/lib/mongo-party/runden_verwalter.py \
+       --schluessel-datei /etc/mongo-party/runden.key --adresse halluzinator.de \
+       --ports 7801-7820 --hoechstens 4
+   Restart=always
+   RestartSec=3
+   TimeoutStopSec=30
+   KillMode=mixed
+   User=mongoparty
+   StateDirectory=mongo-party-runden
+   NoNewPrivileges=yes
+   PrivateTmp=yes
+   ProtectSystem=strict
+   ProtectHome=yes
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+4. Ports öffnen und starten:
+   ```bash
+   sudo ufw allow 7801:7820/udp
+   sudo systemctl daemon-reload && sudo systemctl enable --now mongo-party-runden
+   journalctl -u mongo-party-runden -f        # „Verwalter bereit: …“
+   ```
+5. Prüfen: Im Hauptmenü steht jetzt „Private Runde …“. `mongo-konten runden` zeigt alle laufenden Runden (ohne Codes).
+
+**Abschalten:** `sudo systemctl disable --now mongo-party-runden`. Der Knopf verschwindet, laufende private Runden enden.
+
+**Updates:** `mongo-party-update` bleibt, wie es ist. Der Verwalter nimmt für jede neue Runde das gerade installierte Spiel; laufende Runden behalten
+ihre Fassung (er legt sich je Fassung eine Kopie an). Wer schon aktualisiert hat, kommt in eine alte Runde nicht mehr hinein und sieht die
+übliche Meldung zur Spielversion.
+
+## Einstellungen des Verwalters
+
+| Schalter | Umgebung | Standard | Bedeutung |
+|---|---|---|---|
+| `--schluessel-datei` | `MONGO_RUNDEN_SCHLUESSEL` | – | Schlüssel eines offiziellen Servers |
+| `--adresse` | `MONGO_RUNDEN_ADRESSE` | – | öffentlicher Name dieses Rechners, ohne Port |
+| `--ports` | `MONGO_RUNDEN_PORTS` | `7801-7820` | UDP-Ports; ein belegter wird übersprungen |
+| `--hoechstens` | `MONGO_RUNDEN_HOECHSTENS` | 10 | feste Obergrenze gleichzeitiger Runden |
+| `--dienst` | `MONGO_RUNDEN_DIENST` | `https://konten.halluzinator.de` | Konto-Dienst |
+| `--programm` | `MONGO_RUNDEN_PROGRAMM` | `/opt/mongo-party/MongoParty.x86_64` | das Spiel, oder zum Entwickeln `"godot --path ORDNER"` |
+| `--daten` | `MONGO_RUNDEN_DATEN` | `/var/lib/mongo-party-runden` | Logs und Daten, ein Ordner je Port |
+| `--warten`, `--leer` | | 180, 60 | Sekunden, bis eine nie betretene bzw. verlassene Runde schließt |
+| `--hoechstdauer` | | 12 | Stunden, nach denen eine Runde auf jeden Fall endet |
+
+Mehrere Spielserver gehen auch: je einer mit eigenem Schlüssel und eigenem Verwalter. Der Dienst nimmt den mit den meisten freien Plätzen.
+
+## Wenn etwas schiefgeht
+
+| Fall | Was passiert |
+|---|---|
+| Serverprozess stürzt ab | Port und Platz sind sofort frei, der Code meldet „beendet“, andere Runden merken nichts. Log: `<Daten>/runde-<Port>/server.log` |
+| Prozess startet nicht (45 s) oder hängt (60 s ohne Lebenszeichen) | der Verwalter beendet ihn, der Spieler bekommt eine Meldung |
+| Verwalter stirbt, auch mit `kill -9` | Linux beendet alle seine Serverprozesse mit; nach dem Neustart gelten die alten Runden als beendet |
+| Konto-Dienst weg | laufende Runden gehen weiter, neue und Beitritte gehen nicht; Ergebnisse werden nachgereicht |
+| Runde endet, bevor alle Ergebnisse beim Dienst sind | sie liegen im Ordner des Ports; die nächste Runde nimmt diesen Port zuerst und reicht sie nach |
+
+## Wie viele Runden gehen?
+
+Gemessen am 24.12.2026 mit `tools/runden_last.py` (12 Bots, Godot-Editor-Fassung) auf einem geteilten Server mit 16 virtuellen Kernen, auf dem
+nebenher andere Arbeit lief. Die Zahlen sind also grob; vor dem Start auf dem echten Rechner wiederholen, wenn dort niemand spielt.
+
+| Serverprozess | Wert |
+|---|---|
+| CPU, während 12 Spieler spielen (6 Minispiele) | 7 bis 19 % eines Kerns, 95 % der Messungen höchstens 20 % |
+| CPU, leer | rund 3 % eines Kerns |
+| Speicher | 160 bis 200 MB, davon 90 bis 130 MB nur für diesen Prozess |
+| Bildrate | immer 60 je Sekunde, Rechenzeit je Bild bis etwa 8 ms, längstes Bild 35 ms |
+
+Drei Runden nebeneinander kosteten je Runde gleich viel wie eine. Faustregel mit halber Reserve: **zwei bis drei Runden je Kern und 200 MB je
+Runde**, bei 4 Kernen und 4 GB also rund 10. Mehr als drei gleichzeitige Runden sind hochgerechnet, nicht gemessen. Für den Anfang reichen 4.
+
+Der Konto-Dienst (`tools/konten_last.py`, ohne HTTPS, 16 gleichzeitige Spieler) schaffte dort 11 Anmeldungen mit Passwort, 57 Beitritte und 283 Herzschläge je
+Sekunde. Die Anmeldung ist absichtlich teuer (argon2) und hält dabei die Datenbank für alle anderen Schreibzugriffe an. Ein Spieler
+schickt alle 3 Sekunden einen Herzschlag, 283 je Sekunde reichen also für etwa 850 Spieler gleichzeitig.
+
+## Entwickeln und testen
+
+- `tools/private_runde_lauf.sh ORDNER` spielt alles mit echtem Dienst, Verwalter und Clients durch (langer Lauf).
+- `tools/runden_verwalter_test.py`, `tools/private_runde_test.tscn` und `account_service/tests/test_rounds.py` prüfen die Teile einzeln.
+- Clients per Kommandozeile: `--create-round` erstellt eine Runde (der Code steht im Log), `--join-round CODE` tritt bei.
+- `tools/last_lauf.sh ORDNER` misst Runden und Konto-Dienst. Nie auf dem Rechner, auf dem gerade gespielt wird.

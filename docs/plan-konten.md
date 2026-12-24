@@ -115,7 +115,9 @@ accounts      id INTEGER PK, number TEXT UNIQUE (16 Ziffern), pw_hash TEXT (argo
               must_change_pw INTEGER (nach Admin-Reset)
 sessions      id PK, account_id FK, token_hash TEXT UNIQUE (SHA-256), created_at, expires_at,
               last_used_at, device TEXT (kurzer Hinweis, z. B. "Windows")
-join_tickets  ticket_hash PK, account_id FK, expires_at, used_at, redeemed_by TEXT
+join_tickets  ticket_hash PK, account_id FK, expires_at, used_at, redeemed_by TEXT, round_id   (gilt nur in dieser privaten Runde)
+round_hosts   server_id PK FK, address, max_rounds, last_seen_at   (Rundenverwalter, docs/private-runden.md)
+rounds        id PK, code UNIQUE, server_id FK, owner_id FK, state, port, players, reason, created_at, ended_at
 servers       id PK, name TEXT, key_hash TEXT UNIQUE, official INTEGER, created_at, last_seen_at
 progress      account_id PK FK, data TEXT (JSON, Aufbau wie heute CosmeticStats inkl. "pass"), updated_at
 results       id PK, server_id FK, round_key TEXT, account_id FK, payload TEXT, applied_at
@@ -154,6 +156,9 @@ nur ein, was Käufe, Admin-Protokoll oder erfüllte Bedingungen belegen.
 
 **Zurücksetzen** (`progress.reset`): Zähler, Freischaltungen samt Herkunft, Pass und Münzen sind weg. Käufe, Münzbuch und
 Protokoll bleiben als Nachweis; die Käufe bekommen `reset_at` und sperren einen neuen Kauf desselben Stücks nicht.
+Das Münzbuch bekommt in derselben Transaktion eine Ausgleichszeile (`admin`, `ref` = `fortschritt-reset`), seine Summe ist
+danach wieder der Kontostand. Münzen aus dem Pass stehen sonst nicht im Buch; fehlen sie, trägt eine Zeile davor sie nach
+(`ref` = `battle-pass`).
 
 ### API (v1, JSON)
 

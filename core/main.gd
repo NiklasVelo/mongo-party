@@ -103,6 +103,12 @@ func _start_dedicated_server() -> void:
 	Engine.max_fps = 60
 	var port := CmdLine.get_value("port", str(NetworkManager.DEFAULT_PORT)).to_int()
 	var err := NetworkManager.start_dedicated_server(port)
+	if err == OK and CmdLine.has_flag("round"): # Serverprozess einer privaten Runde (docs/private-runden.md)
+		if not Account.is_official_server(): # ohne Schlüssel käme jeder als Gast hinein, auch ohne Code
+			printerr("Private Runde ohne gültigen --server-key-file, Abbruch")
+			get_tree().quit(1)
+			return
+		add_child(preload("res://core/round_server.gd").new())
 	if err != OK:
 		printerr("Server konnte nicht gestartet werden (Port %d belegt?): %s" % [port, error_string(err)])
 		get_tree().quit(1)

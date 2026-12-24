@@ -46,7 +46,7 @@ Femme Soule, Pirsch GT3 SR) bleiben. Witze sinngemäß. Dieselben Begriffe über
 | Deutsch | Englisch | | Deutsch | Englisch |
 |---|---|---|---|---|
 | Spielleiter | leader (nie „host“, das ist der Server) | | Spind | locker |
-| Partie / Runde | match / round | | Kosmetik, Stück | cosmetics, item |
+| Partie / Runde (aber: private Runde) | match / round (private game) | | Kosmetik, Stück | cosmetics, item |
 | Modus / Minispiel | mode / minigame | | anziehen / Anprobe | wear / trying on |
 | Punkte, Pkt. | points, pts | | Emote-Rad, Platz | emote wheel, slot |
 | Platz (Rang) | place | | freigeschaltet / gesperrt | unlocked / locked |

@@ -108,6 +108,7 @@ automatisch ein Release** an alle Spieler.
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
 | Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (`docs/framework.md`, „Rekorde“) |
 | Konten, Erfolge und Freischaltungen | Konto-Dienst `account_service/`, Client `core/account/` (Autoload `Account`), Zählen `core/player_profiles.gd` (Autoload `PlayerProfiles`) ([`docs/kosmetik.md`](docs/kosmetik.md), „Konto und Fortschritt“) |
+| Private Runden mit Einladungscode (Verwalter, Serverprozess, Fenster) | `tools/runden_verwalter.py`, `core/round_server.gd`, `ui/private_round_panel.gd`, **Anleitung: [`docs/private-runden.md`](docs/private-runden.md)** |
 | Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (`docs/framework.md`, „Mutationen“) |
 | Plattform (Zwischenschicht: Sprache, Gerät, Anmeldung; nie direkt fragen) | `core/platform/` (`Platform`, `docs/framework.md`, „Plattform“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in `docs/entwicklung.md` |

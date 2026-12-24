@@ -106,6 +106,7 @@ Nur für den Server (bzw. Host):
 | `--accounts-url URL` | anderen Konto-Dienst nehmen (Standard `https://konten.halluzinator.de`), z. B. den Testdienst aus `tools/konten_dev.sh` |
 | `--test-account NAME` | Nur Testläufe mit Konten: legt im Testdienst ein Konto „NAME <Zahl>“ an (nur im Speicher) und tritt damit bei; auch für `--bot`. |
 | `--open-shop`       | Reiter „Shop“ im Hauptmenü gleich öffnen |
+| `--create-round` / `--join-round CODE` | private Runde erstellen (Code steht im Log) bzw. mit Code beitreten, z. B. mit `--test-account` (docs/private-runden.md) |
 | `--allow-bots`      | Server mit Konten: Gäste ohne Konto (Testbots) zulassen. Nie auf dem echten Server. |
 | `--server-key-file PFAD` | Server mit Konten: Schlüssel eines offiziellen Servers (`mongo-konten server-neu NAME ADRESSE…`). Ohne ihn ist der Server inoffiziell. |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |

@@ -9,7 +9,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from . import accounts, db, origins
+from . import accounts, db, ledger, origins
 from .errors import ApiError
 from .messages import text
 from .rules import battle_pass, catalog, stats
@@ -56,9 +56,19 @@ def save(conn: sqlite3.Connection, account_id: int, data: dict, rules: Rules,
     origins.sync(conn, account_id, data, rules.catalog, gained)
 
 
+def _coins(conn: sqlite3.Connection, account_id: int) -> int:
+    row = conn.execute("SELECT data FROM progress WHERE account_id = ?", (account_id,)).fetchone()
+    try:
+        return max(0, int(json.loads(row["data"])["pass"]["coins"])) if row else 0
+    except (ValueError, KeyError, TypeError):
+        return 0
+
+
 def reset(conn: sqlite3.Connection, account_id: int) -> None:
-    """Fortschritt auf null (nur Admin): Zähler, Freischaltungen, Pass und Münzen. Käufe bleiben als Nachweis
-    stehen, gelten aber nicht mehr; dasselbe Stück lässt sich neu kaufen. Aufrufer hält die Transaktion."""
+    """Fortschritt auf null (nur Admin): Zähler, Freischaltungen, Pass und Münzen. Das Münzbuch bekommt eine
+    Ausgleichszeile, seine Summe passt danach zum Kontostand. Käufe bleiben als Nachweis stehen, gelten aber nicht
+    mehr; dasselbe Stück lässt sich neu kaufen. Aufrufer hält die Transaktion."""
+    ledger.close(conn, account_id, _coins(conn, account_id))
     conn.execute("DELETE FROM progress WHERE account_id = ?", (account_id,))
     origins.forget(conn, account_id)
     conn.execute("UPDATE purchases SET reset_at = ? WHERE account_id = ? AND refunded_at IS NULL AND reset_at IS NULL",
