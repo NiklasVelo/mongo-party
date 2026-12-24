@@ -278,7 +278,7 @@ func _alive_groups() -> Array:
 
 
 func _group_name(group: int) -> String:
-	return Teams.team_name(group) if is_team_mode() else get_player_name(group)
+	return Loc.render(group_label(group))
 
 
 func _is_enemy(a: int, b: int) -> bool:
@@ -697,7 +697,7 @@ func _on_prepare(data: Dictionary) -> void:
 	if own:
 		_aim_dir = -own.global_basis.z
 	if _center_label:
-		_center_label.text = "Durchgang %d / %d" % [_round, _durchgaenge]
+		_center_label.text = tr("Durchgang %d / %d") % [_round, _durchgaenge]
 		_update_scores()
 
 
@@ -736,12 +736,12 @@ func _on_killed(victim: int, killer: int, cause: Variant) -> void:
 	if killer >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(killer), get_player_name(victim)])
 	else:
-		_add_feed("%s: %s" % [get_player_name(victim), Loc.render(cause) if Loc.render(cause) != "" else "raus"])
+		_add_feed("%s: %s" % [get_player_name(victim), Loc.render(cause) if Loc.render(cause) != "" else tr("raus")])
 	if victim == local_id():
-		var text := "Abgeschossen von %s!" % get_player_name(killer) if killer >= 0 else "%s!" % Loc.render(cause)
+		var text := tr("Abgeschossen von %s!") % get_player_name(killer) if killer >= 0 else "%s!" % Loc.render(cause)
 		_show_message(text, 2.5)
 	elif killer == local_id():
-		_show_message("Abschuss! %s ist raus." % get_player_name(victim), 2.0)
+		_show_message(tr("Abschuss! %s ist raus.") % get_player_name(victim), 2.0)
 
 
 func _on_round_end(result: Dictionary) -> void:
@@ -752,9 +752,9 @@ func _on_round_end(result: Dictionary) -> void:
 		return
 	var winners: Array = result["winners"]
 	if winners.size() == 1:
-		_show_message("%s gewinnt Durchgang %d!" % [_group_name(winners[0]), result["round"]], END_TIME)
+		_show_message(tr("%s gewinnt Durchgang %d!") % [_group_name(winners[0]), result["round"]], END_TIME)
 	else:
-		_show_message("Durchgang %d vorbei" % result["round"], END_TIME)
+		_show_message(tr("Durchgang %d vorbei") % result["round"], END_TIME)
 	_update_scores(result["gained"])
 
 
@@ -1155,19 +1155,19 @@ func _build_hud() -> void:
 	PartyTheme.make_title(_warning_label, 36, HudKit.RED)
 	var kit := HudKit.make(self)
 	_kit = kit
-	_clock = HudKit.Clock.new("Durchgang 1")
+	_clock = HudKit.Clock.new("Durchgang 1") # loc
 	kit.add(_clock, HudKit.TOP)
 	_heads = HudKit.Heads.new() # wer noch fliegt
 	_heads.head = 34.0
 	_heads.max_width = 520.0
 	kit.add(_heads, HudKit.TOP, Vector2(0, 80))
-	_hp_bar = HudKit.Bar.new("Zustand", HudKit.GREEN, &"heart")
+	_hp_bar = HudKit.Bar.new("Zustand", HudKit.GREEN, &"heart") # loc
 	_hp_bar.warn_below = 0.31
 	kit.add(_hp_bar, HudKit.BOTTOM_LEFT)
 	_ammo_bar = HudKit.Bar.new("MG", PartyTheme.GOLD, &"bolt")
 	_ammo_bar.warn_below = 0.0
 	kit.add(_ammo_bar, HudKit.BOTTOM_RIGHT)
-	_gas_bar = HudKit.Bar.new("Gas", Color(0.45, 0.75, 1.0), &"arrow")
+	_gas_bar = HudKit.Bar.new("Gas", Color(0.45, 0.75, 1.0), &"arrow") # loc
 	_gas_bar.warn_below = 0.0
 	kit.add(_gas_bar, HudKit.BOTTOM_RIGHT, Vector2(0, -58))
 	_board = HudKit.Board.new()
@@ -1177,7 +1177,7 @@ func _build_hud() -> void:
 	kit.add(_board, HudKit.TOP_RIGHT)
 	var hint := _label(root, 16, Control.PRESET_CENTER_BOTTOM, Vector2(0, -24))
 	hint.add_theme_color_override("font_color", PartyTheme.SOFT)
-	hint.text = Keybinds.fill("Maus lenken · {move_forward.1}/{move_back.1} Gas · {move_left.1}/{move_right.1} rollen · {primary} MG · {reload} nachladen")
+	hint.text = Keybinds.fill(tr("Maus lenken · {move_forward.1}/{move_back.1} Gas · {move_left.1}/{move_right.1} rollen · {primary} MG · {reload} nachladen"))
 	_feed = VBoxContainer.new()
 	_feed.position = Vector2(20, 80)
 	root.add_child(_feed)
@@ -1204,14 +1204,14 @@ func _label(root: Control, size: int, preset: Control.LayoutPreset, offset: Vect
 func _update_hud(delta: float) -> void:
 	_hit_flash = maxf(0.0, _hit_flash - delta)
 	_clock.set_time(_time_left)
-	_clock.set_caption("Durchgang %d/%d" % [maxi(_round, 1), _durchgaenge])
+	_clock.set_caption(tr("Durchgang %d/%d") % [maxi(_round, 1), _durchgaenge])
 	_heads.show_players(self, players.filter(func(id: int) -> bool: return not _alive.has(id)))
 	var alive := _own_alive() and _fall_time < 0.0
 	for bar: HudKit.Bar in [_hp_bar, _ammo_bar, _gas_bar]:
 		bar.visible = alive
 	if alive:
 		var loading := _reload_left > 0.0
-		_ammo_bar.label = "Lädt nach" if loading else "MG"
+		_ammo_bar.label = tr("Lädt nach") if loading else "MG"
 		_ammo_bar.value_text = "%.1f s" % _reload_left if loading else "%d / %d" % [_ammo, MAG_SIZE]
 		_ammo_bar.set_value(0.0 if loading else float(_ammo), MAG_SIZE)
 		if loading:
@@ -1229,7 +1229,7 @@ func _update_hud(delta: float) -> void:
 	if _autopilot:
 		_warning_label.text = "Autopilot bringt dich zurück …"
 	elif _out_time > 0.0:
-		_warning_label.text = "Kehr um!  %d" % ceili(AUTOPILOT_DELAY - _out_time)
+		_warning_label.text = tr("Kehr um!  %d") % ceili(AUTOPILOT_DELAY - _out_time)
 	_reticle.queue_redraw()
 
 

@@ -59,7 +59,7 @@ const LIGHTS: Array[Vector3] = [Vector3(-84, 0, -30), Vector3(-78, 0, 66), Vecto
 const LIGHT_HOLD := 9.0
 
 ## hp: Treffer bis zum Absturz. half: halbe Ausmaße der Trefferbox (Spannweite, Höhe, Länge).
-const KINDS := {
+const KINDS := { # loc: Flugzeug
 	Kind.BOMBER: { "name": "Bomber", "hp": 10, "points": 3, "speed": Vector2(42, 52),
 			"half": Vector3(12.5, 2.0, 9.0), "radius": 15.5 },
 	Kind.FIGHTER: { "name": "Jäger", "hp": 4, "points": 4, "speed": Vector2(64, 76),

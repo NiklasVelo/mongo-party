@@ -1,0 +1,18 @@
+{
+	"hat das Spiel verlassen": "left the game",
+	"Zusammenstoß": "Collision",
+	"Absturz": "Crash",
+	"raus": "out",
+	"Abgeschossen von %s!": "Shot down by %s!",
+	"Abschuss! %s ist raus.": "Kill! %s is out.",
+	"Durchgang %d vorbei": "Round %d over",
+	"Maus lenken · {move_forward.1}/{move_back.1} Gas · {move_left.1}/{move_right.1} rollen · {primary} MG · {reload} nachladen": "Mouse steers · {move_forward.1}/{move_back.1} throttle · {move_left.1}/{move_right.1} roll · {primary} machine gun · {reload} reload",
+	"Lädt nach": "Reloading",
+	"Kehr um!  %d": "Turn back!  %d",
+	"Von der Flak abgeschossen": "Shot down by flak",
+	"Flak-Treffer!": "Flak hit!",
+	"Durchgang 1": "Round 1",
+	"Zustand": "Condition",
+	"Gas": "Throttle",
+	"Autopilot bringt dich zurück …": "Autopilot is taking you back …"
+}

@@ -78,7 +78,7 @@ const UNIT_SPEED := { Unit.FOOT: 1.0, Unit.TANK: 1.0, Unit.JET: 1.0, Unit.MECHA:
 const UNIT_DAMAGE := { Unit.FOOT: 4.0, Unit.TANK: 20.0, Unit.JET: 12.0, Unit.MECHA: 35.0 }
 const UNIT_COOLDOWN := { Unit.FOOT: 0.4, Unit.TANK: 1.6, Unit.JET: 0.6, Unit.MECHA: 0.9 }
 const UNIT_RANGE := { Unit.FOOT: 70.0, Unit.TANK: 90.0, Unit.JET: 80.0, Unit.MECHA: 15.0 }
-const UNIT_NAMES := { Unit.FOOT: "Soldat", Unit.TANK: "Panzer", Unit.JET: "Flugzeug", Unit.MECHA: "Mecha",
+const UNIT_NAMES := { Unit.FOOT: "Soldat", Unit.TANK: "Panzer", Unit.JET: "Flugzeug", Unit.MECHA: "Mecha", # loc
 		Unit.DOWN: "erwischt" }
 ## So lange wartet ein Erwischter auf die Rückkehr in der Basis
 const RESPAWN_TIME := 5.0

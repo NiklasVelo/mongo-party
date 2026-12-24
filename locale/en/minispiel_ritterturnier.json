@@ -1,0 +1,59 @@
+{
+	"Lanze nicht gesenkt": {
+		"contexts": {
+			"Lanze": "Lance not lowered"
+		}
+	},
+	"Daneben": {
+		"contexts": {
+			"Lanze": "Miss"
+		}
+	},
+	"Streifschuss": {
+		"contexts": {
+			"Lanze": "Glancing blow"
+		}
+	},
+	"Treffer": {
+		"contexts": {
+			"Lanze": "Hit"
+		}
+	},
+	"Volltreffer": {
+		"contexts": {
+			"Lanze": "Bullseye"
+		}
+	},
+	"%s stößt %s mit einem Volltreffer vom Pferd!": "%s knocks %s off the horse with a bullseye!",
+	"Völlig gleich – das Los entscheidet für %s.": "Dead even – the coin toss goes to %s.",
+	"%d : %d Punkte": "%d : %d points",
+	"gleiche Punkte, aber genauer gezielt": "same points, but better aim",
+	"%s gewinnt nach %d Ritten (%s).": {
+		"plural": "%s gewinnt nach %d Ritten (%s).",
+		"forms": [
+			"%s wins after %d pass (%s).",
+			"%s wins after %d passes (%s)."
+		]
+	},
+	"%s ist Turniersieger!": "%s wins the tournament!",
+	"Ritt %d von %d": "Pass %d of %d",
+	"Probe-Ritt  ·  %d": "Practice run  ·  %d",
+	"So wirfst du ihn vom Pferd.": "That knocks them off the horse.",
+	"Ziel: die blaue Mitte.": "Aim for the blue middle.",
+	"Probe, zählt nicht: {primary} oder {jump} drücken, wenn der Zeiger in der blauen Mitte ist": "Practice, doesn't count: press {primary} or {jump} when the pointer is in the blue middle",
+	"Gleich geht es los · {primary} oder {jump}: Lanze senken, wenn der Zeiger in der Mitte ist": "Starting soon · {primary} or {jump}: lower the lance when the pointer is in the middle",
+	"Lanze gesenkt!": "Lance lowered!",
+	"{primary} oder {jump}: Lanze senken!": "{primary} or {jump}: lower the lance!",
+	"Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!": "Lower your lance when the pointer is in the blue middle!",
+	"K.-o.-Turnier: Wer sein Duell verliert, schaut ab da zu.": "Knockout tournament: lose your duel and you watch from then on.",
+	"Immer zwei Ritter reiten gegeneinander, alle anderen sitzen auf der Tribüne.": "It's always two knights against each other, everyone else sits in the stands.",
+	"Unten pendelt ein Zeiger: {primary} oder {jump} drücken, wenn er in der blauen Mitte steht. Nur einmal pro Ritt!": "A pointer swings at the bottom: press {primary} or {jump} when it's in the blue middle. Only once per pass!",
+	"Volltreffer wirft vom Pferd, sonst zählen die Punkte aus drei Ritten.": "A bullseye knocks them off the horse, otherwise the points from three passes count.",
+	"Gleichstand – Stechen!": "Tie – sudden death!",
+	"Dein Duell! Zeiger in die blaue Mitte, dann {primary} oder {jump}.": "Your duel! Pointer in the blue middle, then {primary} or {jump}.",
+	"Probe-Ritt": "Practice run",
+	"Alle üben gleichzeitig. Das zählt noch nicht!": "Everyone practices at once. This doesn't count yet!",
+	"Volltreffer wirft vom Pferd: Das Duell ist sofort entschieden!": "A bullseye knocks the rider off the horse: the duel is decided right away!",
+	"Ausgeschieden. Von der Tribüne siehst du, wie die anderen es machen.": "You're out. From the stands you can see how the others do it.",
+	"Die Ritter üben, gleich beginnt das Turnier.": "The knights are practicing, the tournament is about to begin."
+}

@@ -14,9 +14,9 @@ const HOLE_SPACING := 26.0
 ## Karten: Kennung (Kommandozeile --map) und Name. Die Runde wählt eine Karte per round_seed.
 enum Map { MEADOW, REICHSTAG, CASTLE }
 const MAP_IDS: Array[String] = ["wiese", "reichstag", "schloss"]
-const MAP_NAMES: Array[String] = ["Wiese", "Reichstag", "Drachenschloss"]
+const MAP_NAMES: Array[String] = ["Wiese", "Reichstag", "Drachenschloss"] # loc
 ## Namen der Bahnen je Karte (Nummer der Bahn auf der Karte).
-const HOLE_NAMES := [
+const HOLE_NAMES := [ # loc
 	["Windmühle", "Looping", "Lava"],
 	["Westportal", "Dachterrasse", "Glaskuppel", "Rohrpost", "Hammelsprung", "Plenarsaal"],
 	["Zugbrücke", "Fallgitter", "Lavafluss", "Feuerbalken", "Stampfblöcke", "Thronsaal"],

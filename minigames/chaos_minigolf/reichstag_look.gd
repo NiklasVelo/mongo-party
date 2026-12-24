@@ -30,8 +30,8 @@ const STYLES: Array = [
 	{ "wall": Color(0.45, 0.27, 0.18), "rail": Color(1.0, 0.84, 0.45), "turf": Color(0.2, 0.31, 0.5) },
 	{ "wall": Color(0.46, 0.49, 0.56), "rail": Color(0.96, 0.97, 1.0), "turf": Color(0.42, 0.46, 0.54) },
 ]
-## Abstimmungstüren: Aufschrift und Farbe
-const VOTES: Array = [["JA", Color(0.25, 0.68, 0.36)], ["NEIN", Color(0.86, 0.25, 0.27)], ["ENTHALTUNG", Color(0.95, 0.72, 0.22)]]
+## Abstimmungstüren: Farben für JA, NEIN und ENTHALTUNG
+const VOTES: Array[Color] = [Color(0.25, 0.68, 0.36), Color(0.86, 0.25, 0.27), Color(0.95, 0.72, 0.22)]
 ## Rohrpost: Farbe je Rohr (Saugöffnung und Auswurf gleich)
 const TUBE_COLORS: Array[Color] = [Color(1.0, 0.72, 0.16), Color(0.24, 0.56, 0.95)]
 const ARROW_GAP := 1.3
@@ -433,7 +433,7 @@ func _door(world: Node3D, index: int, door: Dictionary, pick: int) -> void:
 	var a: Vector2 = door["a"]
 	var b: Vector2 = door["b"]
 	var middle := (a + b) * 0.5
-	var color: Color = VOTES[pick][1]
+	var color: Color = VOTES[pick]
 	var poly := LowPoly.new(2)
 	poly.block(Vector3(a.distance_to(b), 0.012, 1.3), _v(middle, 0.006), color.darkened(0.25)) # Schwelle
 	poly.commit(world, false)
@@ -446,7 +446,7 @@ func _door(world: Node3D, index: int, door: Dictionary, pick: int) -> void:
 	arch.block(Vector3(2.7, 0.62, 0.34), _v(middle, 2.86), color.darkened(0.12))
 	arch.block(Vector3(2.8, 0.1, 0.44), _v(middle, 3.2), GOLD)
 	arch.commit(frame, false)
-	var text := _text(VOTES[pick][0], 0.0052, Color.WHITE)
+	var text := _text([Loc.t("JA"), Loc.t("NEIN"), Loc.t("ENTHALTUNG")][pick], 0.0052, Color.WHITE)
 	text.position = _v(middle, 2.86) - Vector3(0, 0, 0.19)
 	frame.add_child(text)
 	_tops[index].append([frame, Rect2(a.x - 0.4, 12.0, 2.6, 1.4)])

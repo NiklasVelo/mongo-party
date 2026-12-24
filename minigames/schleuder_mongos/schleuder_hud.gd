@@ -45,7 +45,7 @@ func _draw() -> void:
 	var gap := minf(26.0, (size.x - 40.0) / maxf(1.0, _data[5]))
 	for i: int in _data[5]:
 		_cup(Vector2(26 + i * gap, 95), gold.lerp(Color.WHITE, _flash) if i < _data[4] else Color(1, 1, 1, 0.2))
-	HudKit.Draw.text(self, Vector2(14, 129), "Alle Pokale: +%d je übrigem Schuss" % _data[6], 14, PartyTheme.SOFT, size.x - 28)
+	HudKit.Draw.text(self, Vector2(14, 129), Loc.t("Alle Pokale: +%d je übrigem Schuss") % _data[6], 14, PartyTheme.SOFT, size.x - 28)
 
 
 ## Kleiner Pokal um at.

@@ -235,7 +235,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_show_vehicles()
 	_finale = Finale.make(self)
 	# Die Armee gewinnt gemeinsam, das ist kein Gleichstand. Nur in der letzten Runde zählt jeder für sich (_end)
-	_finale.group_name = "" if GameManager.is_last_round() else "Die Armee"
+	_finale.group_name = "" if GameManager.is_last_round() else "Die Armee" # loc
 	_help = GameHelp.make(self, "kaiju_alarm")
 	var kit: HudKit.Layer = null
 	if not NetworkManager.is_dedicated_server():
@@ -258,18 +258,18 @@ func start() -> void:
 	Sfx.play("schiffshupe", -2.0)
 	if local_id() == _monster:
 		_help.mode_id = "kaiju_alarm_monster" # beide Rollen erklären sich beim ersten Mal je für sich
-		_help.intro("Du bist das MONSTER!", "Zerstöre %d %% der Stadt" % roundi(Rules.DESTROY_GOAL * 100.0),
+		_help.intro("Du bist das MONSTER!", tr("Zerstöre %d %% der Stadt") % roundi(Rules.DESTROY_GOAL * 100.0),
 				NetworkManager.get_player_color(_monster),
-				["{primary}: Hieb, {aim}: Laternenstrahl (lädt kurz), {jump}: Stampfen", "Lauf mitten durch die Häuser, auch das macht sie kaputt",
+				["{primary}: Hieb, {aim}: Laternenstrahl (lädt kurz), {jump}: Stampfen", "Lauf mitten durch die Häuser, auch das macht sie kaputt", # loc
 				"Die Armee schießt auf dich: Fällst du, hat sie gewonnen"])
 	elif is_participant():
 		var last := GameManager.is_last_round() # dann ist die Wertung anders (_end); wer das Monster ist, steht auch im Verlauf
-		_help.intro("Haltet das Monster auf!", "Letzte Runde: Siegt ihr, gewinnt der meiste Schaden am Monster" if last \
-				else "%s greift die Stadt an" % get_player_name(_monster),
+		_help.intro("Haltet das Monster auf!", tr("Letzte Runde: Siegt ihr, gewinnt der meiste Schaden am Monster") if last \
+				else tr("%s greift die Stadt an") % get_player_name(_monster),
 				PartyTheme.GOLD if last else NetworkManager.get_player_color(_monster),
-				["Folge den Pfeilen: {interact} steigt in Panzer, Flugzeug oder Mecha", "Schießen mit {primary}, Häuser halten Schüsse auf",
+				["Folge den Pfeilen: {interact} steigt in Panzer, Flugzeug oder Mecha", "Schießen mit {primary}, Häuser halten Schüsse auf", # loc
 				"Roter Streifen am Boden? Raus da, gleich trifft der Strahl!"])
-	_add_feed("%s ist das Monster!" % get_player_name(_monster))
+	_add_feed(tr("%s ist das Monster!") % get_player_name(_monster))
 
 
 func record_variant() -> String:
@@ -853,7 +853,7 @@ func _rpc_game_over(monster_won: bool) -> void:
 
 func _player_left(id: int) -> void:
 	_vehicle_nodes.erase(id)
-	_add_feed("%s ist weg." % get_player_name(id))
+	_add_feed(tr("%s ist weg.") % get_player_name(id))
 
 
 func _apply_buildings(data: PackedInt32Array) -> void:
@@ -961,21 +961,21 @@ func _set_unit(id: int, u: int, hp: float, teleport: bool, pos: Vector3) -> void
 			DeathAnimation.play_avatar(avatar, true) # Wiedereinstieg in der Basis
 		_attach_vehicle(id, avatar, u)
 		if u == DOWN:
-			_add_feed("%s wurde erwischt!" % get_player_name(id) if old == FOOT else
-					"%s: %s zerstört!" % [get_player_name(id), Rules.UNIT_NAMES[old]])
+			_add_feed(tr("%s wurde erwischt!") % get_player_name(id) if old == FOOT else
+					tr("%s: %s zerstört!") % [get_player_name(id), tr(Rules.UNIT_NAMES[old])])
 			if not NetworkManager.is_dedicated_server():
 				Explosion.spawn(_fx, avatar.global_position + Vector3(0, 1, 0), 0.5 if old == FOOT else 1.4, 50.0)
 			if id == local_id():
-				_show_message("Erwischt! Zurück in die Basis in %d s." % roundi(Rules.RESPAWN_TIME), 3.0)
+				_show_message(tr("Erwischt! Zurück in die Basis in %d s.") % roundi(Rules.RESPAWN_TIME), 3.0)
 		elif u == MECHA:
-			_add_feed("Der Mecha ist gestartet! Pilot: %s" % get_player_name(id))
+			_add_feed(tr("Der Mecha ist gestartet! Pilot: %s") % get_player_name(id))
 			Sfx.play("verwandeln", -2.0)
 			if id == local_id():
 				_show_message("Du steuerst den Mecha!\nHau das Monster!", 3.0)
 		elif u == JET and id == local_id():
 			_show_message("Abheben! Die Maus zeigt, wohin du fliegst.", 2.5)
 		elif u == TANK and id == local_id():
-			_show_message("Panzer! %s" % Keybinds.fill("{move} fahren, die Maus dreht den Turm"), 2.5)
+			_show_message(Keybinds.fill(tr("Panzer! {move} fahren, die Maus dreht den Turm")), 2.5)
 	var facing := avatar.facing
 	if u == TANK:
 		for tank: Dictionary in _tanks:
@@ -1072,7 +1072,7 @@ func _build_world() -> void:
 		_building_nodes.append(node)
 	for i in _tanks.size():
 		var tank: TankVehicle = TankScene.instantiate()
-		tank.build(PARKED_COLOR, "standard")
+		tank.build(PARKED_COLOR, "standard") # noloc
 		_world.add_child(tank)
 		_tank_nodes.append(tank)
 		_parked_labels["tank%d" % i] = _vehicle_label("Panzer", tank, 4.2)
@@ -1391,7 +1391,7 @@ func _update_boarding() -> void:
 		var label: Label3D = _parked_labels.get(old_key)
 		if label:
 			label.modulate = LABEL_BOARD if lit else LABEL_COLOR
-			label.text = Keybinds.fill("{interact}: einsteigen") if lit else str(label.get_meta(&"title"))
+			label.text = Keybinds.fill(tr("{interact}: einsteigen")) if lit else str(label.get_meta(&"title"))
 	_board_key = key
 	if key != "":
 		Sfx.play("pieps", -12.0)
@@ -1430,7 +1430,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Panzer umlackieren (die Wahl bleibt für die nächsten Runden)
 		_my_tank_skin = TankSkins.next(_skin_of(own.player_id))
 		rpc_server(&"_rpc_tank_skin", _my_tank_skin)
-		_show_message("Lackierung: %s" % TankSkins.display_name(_my_tank_skin), 1.2)
+		_show_message(tr("Lackierung: %s") % TankSkins.display_name(_my_tank_skin), 1.2)
 
 
 func _try_attack(kind: int, yaw: float, pitch: float) -> void:
@@ -2006,9 +2006,9 @@ func _update_hud(delta: float) -> void:
 	_hp_back.offset_right = _hp_offsets.y + shake.x
 	_hp_back.offset_top = _hp_offsets.z + shake.y
 	_hp_back.offset_bottom = _hp_offsets.w + shake.y
-	_hp_label.text = "Monster: %d / %d" % [ceili(_monster_hp), roundi(_monster_max)]
+	_hp_label.text = tr("Monster: %d / %d") % [ceili(_monster_hp), roundi(_monster_max)]
 	_city_fill.size.x = 480.0 * clampf(destroyed / Rules.DESTROY_GOAL, 0.0, 1.0)
-	_city_label.text = "Stadt zerstört: %d %% von %d %%" % [floori(destroyed * 100.0), roundi(Rules.DESTROY_GOAL * 100.0)]
+	_city_label.text = tr("Stadt zerstört: %d %% von %d %%") % [floori(destroyed * 100.0), roundi(Rules.DESTROY_GOAL * 100.0)]
 	var own := _avatars.local_avatar
 	_cross.visible = false
 	_perk_label.visible = not _game_over and own != null
@@ -2018,8 +2018,8 @@ func _update_hud(delta: float) -> void:
 		return
 	var id := own.player_id
 	if id == _monster:
-		_perk_label.text = Keybinds.fill("{primary}: Prankenhieb %s   ·   {aim}: Laternenstrahl %s   ·   {jump}: Stampfen %s") % [
-				_cd_text(_local_cd[0]), "lädt" if _beam_root > 0.0 else _cd_text(_local_cd[1]), _cd_text(_local_cd[2])]
+		_perk_label.text = Keybinds.fill(tr("{primary}: Prankenhieb %s   ·   {aim}: Laternenstrahl %s   ·   {jump}: Stampfen %s")) % [
+				_cd_text(_local_cd[0]), tr("lädt") if _beam_root > 0.0 else _cd_text(_local_cd[1]), _cd_text(_local_cd[2])]
 		_hint_label.text = "Lauf durch die Häuser und hau sie um! Die Armee will dich aufhalten." if _elapsed < 12.0 else ""
 		return
 	var u: int = _unit.get(id, FOOT)
@@ -2030,29 +2030,29 @@ func _update_hud(delta: float) -> void:
 			_perk_label.text = "Erwischt – gleich geht es in der Basis weiter"
 			_hint_label.text = ""
 		FOOT:
-			_perk_label.text = Keybinds.fill("{primary}: schießen   ·   {interact}: in Panzer, Flugzeug oder Mecha steigen")
+			_perk_label.text = Keybinds.fill(tr("{primary}: schießen   ·   {interact}: in Panzer, Flugzeug oder Mecha steigen"))
 			_hint_label.text = _foot_hint()
 		TANK:
-			_perk_label.text = Keybinds.fill("Panzer %d/%d   ·   {move}: fahren   ·   {primary}: Kanone %s   ·   {reload}: Lack (%s)   ·   {interact}: aussteigen") % [
+			_perk_label.text = Keybinds.fill(tr("Panzer %d/%d   ·   {move}: fahren   ·   {primary}: Kanone %s   ·   {reload}: Lack (%s)   ·   {interact}: aussteigen")) % [
 					ceili(_unit_hp[id]), roundi(Rules.UNIT_HP[TANK]), _cd_text(_local_fire_cd), TankSkins.display_name(_skin_of(id))]
 			_hint_label.text = "Der Turm dreht sich zur Maus, der Kreis zeigt, wohin das Rohr gerade zielt." if _elapsed < 25.0 else ""
 		JET:
-			_perk_label.text = Keybinds.fill("Flugzeug: Maus zeigt den Kurs   ·   {move}: Gas und Rollen   ·   {primary}: Raketen   ·   {interact}: landen")
-			_hint_label.text = "Treibstoff: %d s   ·   Raketen finden das Monster, wenn es vor dir ist" % ceili(maxf(0.0, Rules.JET_FUEL - _flight_time)) \
+			_perk_label.text = Keybinds.fill(tr("Flugzeug: Maus zeigt den Kurs   ·   {move}: Gas und Rollen   ·   {primary}: Raketen   ·   {interact}: landen"))
+			_hint_label.text = tr("Treibstoff: %d s   ·   Raketen finden das Monster, wenn es vor dir ist") % ceili(maxf(0.0, Rules.JET_FUEL - _flight_time)) \
 					if _flight_time >= 0.0 else ""
 		MECHA:
-			_perk_label.text = Keybinds.fill("Mecha %d/%d   ·   {primary}: Faustschlag (aus der Nähe)   ·   {interact}: aussteigen") % [
+			_perk_label.text = Keybinds.fill(tr("Mecha %d/%d   ·   {primary}: Faustschlag (aus der Nähe)   ·   {interact}: aussteigen")) % [
 					ceili(_unit_hp[id]), roundi(Rules.UNIT_HP[MECHA])]
 			_hint_label.text = "Lauf zum Monster und hau zu!"
 
 
 func _foot_hint() -> String:
 	if _board_key != "":
-		var names := { "tank": "den Panzer", "jet": "das Flugzeug", "mecha": "den Mecha" }
-		var kind := "mecha" if _board_key == "mecha" else ("tank" if _board_key.begins_with("tank") else "jet")
-		return Keybinds.fill("{interact}: in %s einsteigen") % names[kind]
+		if _board_key == "mecha":
+			return Keybinds.fill(tr("{interact}: in den Mecha einsteigen"))
+		return Keybinds.fill(tr("{interact}: in den Panzer einsteigen") if _board_key.begins_with("tank") else tr("{interact}: in das Flugzeug einsteigen"))
 	if _elapsed < 15.0:
-		return "Panzer stehen in der Basis, Flugzeuge auf dem Flugfeld im Westen, der Mecha auf seiner Plattform. Jeder kann allein einsteigen."
+		return tr("Panzer stehen in der Basis, Flugzeuge auf dem Flugfeld im Westen, der Mecha auf seiner Plattform. Jeder kann allein einsteigen.")
 	return ""
 
 
@@ -2075,12 +2075,12 @@ func _update_aim_mark(own: PlayerAvatar, u: int) -> void:
 
 
 func _cd_text(cd: float) -> String:
-	return "bereit" if cd <= 0.05 else "%d s" % ceili(cd)
+	return tr("bereit") if cd <= 0.05 else "%d s" % ceili(cd)
 
 
 func _build_hud() -> HudKit.Layer:
 	var kit := HudKit.make(self)
-	_clock_widget = HudKit.Clock.new("Alarm")
+	_clock_widget = HudKit.Clock.new("Alarm") # loc
 	kit.add(_clock_widget, HudKit.TOP, Vector2(-340, 0))
 	var board := Panel.new() # Tafel hinter beiden Balken
 	board.size = Vector2(512, 78)

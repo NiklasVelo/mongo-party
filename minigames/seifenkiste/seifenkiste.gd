@@ -162,7 +162,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 
 func start() -> void:
 	_running = true
-	_show_message("%s – Anschieben!" % _track.layout_name, PUSH_TIME)
+	_show_message(tr("%s – Anschieben!") % tr(_track.layout_name), PUSH_TIME)
 	MinigameMusic.play(self, MinigameMusic.RACE)
 
 
@@ -363,7 +363,7 @@ func _drive(delta: float) -> void:
 				_kick(0.0, 0.6)
 				Sfx.play("stroh", -5.0, 0.1, self)
 				if not _is_bot:
-					_show_message("Rumms! " + _track.obstacle_name(_track.hay_kind[k]), 1.0)
+					_show_message(tr("Rumms! %s") % tr(_track.obstacle_name(_track.hay_kind[k])), 1.0)
 	# Andere Kisten wegschieben
 	for id: int in _boxes:
 		if id == local_id():
@@ -656,7 +656,7 @@ func _on_finished(id: int, place: int, time: float) -> void:
 	if id == local_id():
 		_finished_local = true
 		Sfx.play("ziel", -10.0, 0.0, self)
-		_show_message("Ziel!  Platz %d  ·  %s" % [place, _fmt_time(time)], 4.0)
+		_show_message(tr("Ziel!  Platz %d  ·  %s") % [place, _fmt_time(time)], 4.0)
 
 
 func _on_game_over() -> void:
@@ -771,19 +771,19 @@ func _update_hud(delta: float) -> void:
 		_center_label.text = ""
 	var own := _boxes.has(local_id())
 	var left := maxf(0.0, TIME_LIMIT - _time)
-	var extra := "  ·  Ziel schließt bald" if not _finish_order.is_empty() and not _done else ""
-	_status_label.text = "%s  ·  %s%s" % [_track.layout_name, _fmt_time(_time), extra]
+	var extra := "  ·  " + tr("Ziel schließt bald") if not _finish_order.is_empty() and not _done else ""
+	_status_label.text = "%s  ·  %s%s" % [tr(_track.layout_name), _fmt_time(_time), extra]
 	if left < 15.0 and _running:
-		_status_label.text += "  ·  noch %d s" % ceili(left)
+		_status_label.text += "  ·  " + tr("noch %d s") % ceili(left)
 	_place_label.text = ("%d." % _place_of(local_id())) if own else ""
-	_speed_label.text = ("%d km/h%s" % [roundi(_speed * 3.6), "  ·  geduckt" if _tuck else ""]) if own else ""
+	_speed_label.text = ("%d km/h%s" % [roundi(_speed * 3.6), "  ·  " + tr("geduckt") if _tuck else ""]) if own else ""
 	_push_bar.visible = own and _running and not _rolling
 	_push_bar.value = _push
 	if _running and not _rolling and own:
-		_center_label.text = "Anschieben!  %d" % ceili(PUSH_TIME - _time)
-		_hint_label.text = Keybinds.fill("{jump} schnell drücken: mehr Schwung am Start")
+		_center_label.text = tr("Anschieben!  %d") % ceili(PUSH_TIME - _time)
+		_hint_label.text = Keybinds.fill(tr("{jump} schnell drücken: mehr Schwung am Start"))
 	elif _time < PUSH_TIME + 8.0 and own:
-		_hint_label.text = Keybinds.fill("{move_left.1}/{move_right.1} lenken · {move_forward.1} ducken (schneller, aber träger) · {move_back.1} bremsen · Strohballen meiden!")
+		_hint_label.text = Keybinds.fill(tr("{move_left.1}/{move_right.1} lenken · {move_forward.1} ducken (schneller, aber träger) · {move_back.1} bremsen · Strohballen meiden!"))
 	else:
 		_hint_label.text = ""
 	var ids: Array = _boxes.keys()

@@ -13,10 +13,10 @@ enum Mat { WOOD, STONE, ICE, TARGET, TNT }
 enum Map { MEADOW, GLACIER, DESERT }
 
 ## Name und Kennung (Kommandozeile --map) je Karte.
-const MAP_NAMES := { Map.MEADOW: "Wiese", Map.GLACIER: "Gletscher", Map.DESERT: "Wüste" }
+const MAP_NAMES := { Map.MEADOW: "Wiese", Map.GLACIER: "Gletscher", Map.DESERT: "Wüste" } # loc
 const MAP_IDS := { Map.MEADOW: "wiese", Map.GLACIER: "gletscher", Map.DESERT: "wueste" }
 ## Namen der fünf Level je Karte (Reihenfolge wie in build_level).
-const LEVEL_NAMES := {
+const LEVEL_NAMES := { # loc
 	Map.MEADOW: ["Burg", "Brücke", "Hochstand", "Hüttendorf", "Fachwerkhaus"],
 	Map.GLACIER: ["Eistürme", "Eiswall", "Eistor", "Eistreppe", "Eisschollen"],
 	Map.DESERT: ["Pyramide", "Tempel", "Obelisk", "Wehrturm", "Kistenberg"],

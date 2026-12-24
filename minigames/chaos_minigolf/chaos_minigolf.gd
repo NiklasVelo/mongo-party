@@ -117,7 +117,7 @@ func start() -> void:
 	_phase = Phase.PLAY
 	if _camera and is_participant() and can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_show_message("%s · Bahn 1: %s" % [Course.MAP_NAMES[Course.current_map()], Course.hole_name(0)], 2.5)
+	_show_message(tr("%s · Bahn 1: %s") % [tr(Course.MAP_NAMES[Course.current_map()]), tr(Course.hole_name(0))], 2.5)
 
 
 ## Emotes nur, wenn man gerade nicht am Schlag ist (eingelocht, Pause, Zuschauer).
@@ -443,11 +443,11 @@ func _on_holed(i: int, strokes: int) -> void:
 	_cheer_until[i] = _time + 2.5
 	var cup: Vector2 = Course.hole(_hole)["cup"]
 	Sfx.play_at("ziel", Vector3(cup.x, 0.2, cup.y), -2.0, 25.0)
-	var word := "ASS!" if strokes == 1 else "%d Schläge" % strokes
+	var word := tr("ASS!") if strokes == 1 else tr("%d Schläge") % strokes
 	if players[i] == local_id():
-		_show_message("Eingelocht! %s" % word, 2.5)
+		_show_message(tr("Eingelocht! %s") % word, 2.5)
 	else:
-		_show_message("%s locht ein (%s)" % [get_player_name(players[i]), word], 1.8)
+		_show_message(tr("%s locht ein (%s)") % [get_player_name(players[i]), word], 1.8)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -539,7 +539,7 @@ func _on_hole_end(index: int, result: Dictionary) -> void:
 		NetworkManager.log_info("Minigolf-Ende: %s" % result_line())
 	if _camera:
 		Sfx.play("gong", -6.0)
-		_show_message("Geschafft!" if last else "Bahn %d geschafft" % (index + 1), BREAK_TIME)
+		_show_message(tr("Geschafft!") if last else tr("Bahn %d geschafft") % (index + 1), BREAK_TIME)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -553,7 +553,7 @@ func _on_hole_start(index: int) -> void:
 	_begin_hole(index)
 	_phase = Phase.PLAY
 	if _camera:
-		_show_message("Bahn %d: %s" % [index + 1, Course.hole_name(index)], 2.0)
+		_show_message(tr("Bahn %d: %s") % [index + 1, tr(Course.hole_name(index))], 2.0)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -807,7 +807,7 @@ func _update_aim() -> void:
 func _build_hud() -> void:
 	_hud = $HudLayer/Hud
 	var kit := HudKit.make(self)
-	_time_widget = HudKit.Clock.new("Bahn 1/%d" % Course.HOLE_COUNT)
+	_time_widget = HudKit.Clock.new(tr("Bahn 1/%d") % Course.HOLE_COUNT)
 	_time_widget.size.x = 232.0
 	kit.add(_time_widget, HudKit.TOP)
 	_board = HudKit.Board.new()
@@ -815,7 +815,7 @@ func _build_hud() -> void:
 	_board.width = 290.0
 	_board.row_height = 28.0
 	kit.add(_board, HudKit.TOP_LEFT)
-	_power_bar = HudKit.Bar.new("Kraft", PartyTheme.GOLD, &"bolt")
+	_power_bar = HudKit.Bar.new("Kraft", PartyTheme.GOLD, &"bolt") # loc
 	_power_bar.size.x = 340.0
 	_power_bar.warn_below = 0.0
 	_power_bar.value_text = " "
@@ -863,7 +863,7 @@ func _show_message(text: String, seconds: float) -> void:
 func _update_hud() -> void:
 	if _board == null:
 		return
-	_time_widget.set_caption("Bahn %d/%d · %s" % [_hole + 1, Course.HOLE_COUNT, Course.hole_name(_hole)])
+	_time_widget.set_caption(tr("Bahn %d/%d · %s") % [_hole + 1, Course.HOLE_COUNT, tr(Course.hole_name(_hole))])
 	_time_widget.set_time(_hole_left if _phase == Phase.PLAY or _phase == Phase.WAIT else 0.0)
 	var rows: Array = []
 	for i in players.size():
@@ -879,10 +879,10 @@ func _update_hud() -> void:
 	_power_bar.visible = me >= 0 and _can_shoot(local_id())
 	_power_bar.set_value(charge_power(_charge_time) if _charging else 0.0)
 	if me < 0:
-		_hint_label.text = Keybinds.fill("Du schaust zu · {spectate_prev}/{spectate_next}: anderen Ball ansehen")
+		_hint_label.text = Keybinds.fill(tr("Du schaust zu · {spectate_prev}/{spectate_next}: anderen Ball ansehen"))
 	elif _balls[me].state == Course.State.HOLED or _gone.has(local_id()):
-		_hint_label.text = Keybinds.fill("Eingelocht! Warte auf die anderen · {spectate_prev}/{spectate_next}: zuschauen")
+		_hint_label.text = Keybinds.fill(tr("Eingelocht! Warte auf die anderen · {spectate_prev}/{spectate_next}: zuschauen"))
 	elif _balls[me].strokes >= Course.MAX_STROKES and _balls[me].resting():
-		_hint_label.text = "Keine Schläge mehr auf dieser Bahn (%d Punkte Strafe)" % Course.MISS_SCORE
+		_hint_label.text = tr("Keine Schläge mehr auf dieser Bahn (%d Punkte Strafe)") % Course.MISS_SCORE
 	else:
-		_hint_label.text = Keybinds.fill("Maus: zielen · {primary} halten: Kraft wählen, loslassen: schlagen · {aim}: abbrechen")
+		_hint_label.text = Keybinds.fill(tr("Maus: zielen · {primary} halten: Kraft wählen, loslassen: schlagen · {aim}: abbrechen"))

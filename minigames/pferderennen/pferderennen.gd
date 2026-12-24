@@ -242,7 +242,7 @@ func _begin_reveal(picks: Dictionary) -> void:
 	for id: int in _characters:
 		var pick: int = picks.get(id, -1)
 		var character: Character = _characters[id]
-		var horse_text := RaceCourse.HORSES[pick] if pick >= 0 else "kein Tipp"
+		var horse_text := tr(RaceCourse.HORSES[pick]) if pick >= 0 else tr("kein Tipp")
 		character.set_display_name("%s\n%s" % [get_player_name(id), horse_text])
 		character.anim = "cheer" if pick == _winner else "sit"
 		won = won or (id == local_id() and pick == _winner)
@@ -421,7 +421,7 @@ func _build_horses() -> void:
 			girl.build(i)
 			_dust.append(_make_dust(girl))
 			var tag := Label3D.new()
-			tag.text = "%d  %s" % [i + 1, RaceCourse.HORSES[i]]
+			tag.text = "%d  %s" % [i + 1, tr(RaceCourse.HORSES[i])]
 			tag.font = PartyTheme.TitleFont
 			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			tag.font_size = 72
@@ -532,7 +532,7 @@ func _build_hud() -> void:
 	_picker.offset_bottom = -40
 	for i in RaceCourse.COUNT:
 		var button := Button.new()
-		button.text = "%d\n%s" % [i + 1, RaceCourse.HORSES[i]]
+		button.text = "%d\n%s" % [i + 1, tr(RaceCourse.HORSES[i])]
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(190, 84)
 		button.add_theme_font_override("font", PartyTheme.TitleFont)
@@ -596,15 +596,15 @@ func _fill_reveal() -> void:
 	for child in _reveal_box.get_children():
 		child.queue_free()
 	var head := Label.new()
-	head.text = "Gewonnen hat %s!" % RaceCourse.HORSES[_winner]
+	head.text = tr("Gewonnen hat %s!") % tr(RaceCourse.HORSES[_winner])
 	var size := 24 if players.size() <= 8 else 19
 	head.add_theme_font_size_override("font_size", size + 4)
 	_reveal_box.add_child(head)
 	for id in players:
 		var pick: int = _revealed.get(id, -1)
 		var row := Label.new()
-		var result := "%d. im Ziel" % (_course.finish_order().find(pick) + 1) if pick >= 0 else "letzter Platz"
-		row.text = "%s  –  %s  –  %s" % [get_player_name(id), RaceCourse.HORSES[pick] if pick >= 0 else "kein Tipp", result]
+		var result := tr("%d. im Ziel") % (_course.finish_order().find(pick) + 1) if pick >= 0 else tr("letzter Platz")
+		row.text = "%s  –  %s  –  %s" % [get_player_name(id), tr(RaceCourse.HORSES[pick]) if pick >= 0 else tr("kein Tipp"), result]
 		row.add_theme_font_size_override("font_size", size)
 		row.add_theme_color_override("font_color", NetworkManager.get_player_color(id).lightened(0.45) if pick == _winner \
 				else Color(0.75, 0.75, 0.78))
@@ -620,33 +620,33 @@ func _update_hud() -> void:
 			_title_label.text = ""
 		State.PICK:
 			if not is_participant():
-				_title_label.text = "Du schaust zu – %d s" % ceili(_time_left)
+				_title_label.text = tr("Du schaust zu – %d s") % ceili(_time_left)
 			elif _my_pick < 0:
-				_title_label.text = "Auf wen setzt du? (Taste 1–5)   %d s" % ceili(_time_left)
+				_title_label.text = tr("Auf wen setzt du? (Taste 1–5)   %d s") % ceili(_time_left)
 			else:
-				_title_label.text = "Du hast auf %s gesetzt – geheim bis zum Ende!   %d s" % [RaceCourse.HORSES[_my_pick], ceili(_time_left)]
+				_title_label.text = tr("Du hast auf %s gesetzt – geheim bis zum Ende!   %d s") % [tr(RaceCourse.HORSES[_my_pick]), ceili(_time_left)]
 		State.LOCKED:
 			_title_label.text = "Es geht los …" if _my_pick >= 0 or not is_participant() \
 					else "Zu spät – du hast auf niemanden gesetzt und verlierst."
 		State.RACE:
 			_title_label.text = "Das Rennen läuft!"
 			if _race_time >= RaceCourse.WINNER_TIME:
-				_banner_label.text = "%s gewinnt!" % RaceCourse.HORSES[_winner]
+				_banner_label.text = tr("%s gewinnt!") % tr(RaceCourse.HORSES[_winner])
 			_standings_label.text = _standings_text()
 		State.REVEAL:
 			_title_label.text = "Auflösung"
-			_banner_label.text = "%s gewinnt!" % RaceCourse.HORSES[_winner]
+			_banner_label.text = tr("%s gewinnt!") % tr(RaceCourse.HORSES[_winner])
 		State.DONE:
 			_title_label.text = ""
 	var picked := _has_picked.size()
-	_status_label.text = "Getippt: %d von %d" % [picked, players.size()] if _state == State.PICK else ""
+	_status_label.text = tr("Getippt: %d von %d") % [picked, players.size()] if _state == State.PICK else ""
 
 
 func _standings_text() -> String:
 	var lines := PackedStringArray()
 	var place := 1
 	for horse: int in _course.standings(_race_time):
-		var mine := "  (dein Tipp)" if horse == _my_pick else ""
-		lines.append("%d. %s%s" % [place, RaceCourse.HORSES[horse], mine])
+		var mine := "  " + tr("(dein Tipp)") if horse == _my_pick else ""
+		lines.append("%d. %s%s" % [place, tr(RaceCourse.HORSES[horse]), mine])
 		place += 1
 	return "\n".join(lines)

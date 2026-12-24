@@ -159,7 +159,7 @@ func start() -> void:
 			_on_practice(PRACTICE_TIME)
 		else:
 			_next_duel()
-	_help.intro("Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!",
+	_help.intro("Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!", # loc
 			"K.-o.-Turnier: Wer sein Duell verliert, schaut ab da zu.", Color(1, 0.6, 0.5), [
 				"Immer zwei Ritter reiten gegeneinander, alle anderen sitzen auf der Tribüne.",
 				"Unten pendelt ein Zeiger: {primary} oder {jump} drücken, wenn er in der blauen Mitte steht. Nur einmal pro Ritt!",
@@ -482,16 +482,16 @@ func _on_pass(data: Dictionary) -> void:
 	var me := _duel.find(local_id())
 	if me < 0:
 		_tribune_camera()
-	_center_label.text = "%s  gegen  %s" % [get_player_name(a), get_player_name(b)]
+	_center_label.text = tr("%s  gegen  %s") % [get_player_name(a), get_player_name(b)]
 	_center_label.modulate = Color.WHITE
 	if not data["note"].is_empty():
 		_sub_label.text = Loc.render(data["note"])
 	elif _pass >= Rules.PASSES:
 		_sub_label.text = "Gleichstand – Stechen!"
 	elif _pass == 0:
-		_sub_label.text = "Runde %d" % data["round"]
+		_sub_label.text = tr("Runde %d") % data["round"]
 	else:
-		_sub_label.text = "Ritt %d von %d" % [_pass + 1, Rules.PASSES]
+		_sub_label.text = tr("Ritt %d von %d") % [_pass + 1, Rules.PASSES]
 	if not data["bye"].is_empty():
 		_sub_label.text += "\n" + Loc.render(data["bye"])
 	_sheet.set_sheet(data["bracket"], get_player_name(a), get_player_name(b))
@@ -499,7 +499,7 @@ func _on_pass(data: Dictionary) -> void:
 	_meter.visible = me >= 0
 	_meter.set_locked(false)
 	if me >= 0 and _pass == 0:
-		_help.explain_once("eigenes_duell", "Dein Duell! Zeiger in die blaue Mitte, dann {primary} oder {jump}.")
+		_help.explain_once("eigenes_duell", "Dein Duell! Zeiger in die blaue Mitte, dann {primary} oder {jump}.") # loc
 
 
 ## Probe-Ritt: Jeder Teilnehmer übt mit dem eigenen Zeiger, nichts zählt.
@@ -524,7 +524,7 @@ func _on_practice(seconds: float) -> void:
 ## Lokal: Zeiger im Probe-Ritt bewegen, Restzeit anzeigen.
 func _practice_tick(delta: float) -> void:
 	_practice_left = maxf(0.0, _practice_left - delta)
-	_center_label.text = "Probe-Ritt  ·  %d" % ceili(_practice_left)
+	_center_label.text = tr("Probe-Ritt  ·  %d") % ceili(_practice_left)
 	if _practice_shown > 0.0:
 		_practice_shown -= delta
 		if _practice_shown <= 0.0:
@@ -544,8 +544,8 @@ func _practice_lock() -> void:
 	_set_needle(value)
 	_meter.set_locked(true)
 	_practice_shown = PRACTICE_SHOW
-	_sub_label.text = "%s! %s" % [Rules.points_text(value, true, _zone_scale),
-			"So wirfst du ihn vom Pferd." if pts == 3 else "Ziel: die blaue Mitte."]
+	_sub_label.text = "%s! %s" % [tr(Rules.points_text(value, true, _zone_scale), "Lanze"),
+			tr("So wirfst du ihn vom Pferd.") if pts == 3 else tr("Ziel: die blaue Mitte.")]
 	Sfx.play("richtig" if pts >= 2 else "daneben", -8.0)
 
 
@@ -580,10 +580,10 @@ func _on_impact(data: Dictionary) -> void:
 	if _camera == null:
 		return
 	if down >= 0:
-		_help.explain_once("abwurf", "Volltreffer wirft vom Pferd: Das Duell ist sofort entschieden!")
+		_help.explain_once("abwurf", "Volltreffer wirft vom Pferd: Das Duell ist sofort entschieden!") # loc
 	var lines: Array[String] = []
 	for i in 2:
-		lines.append("%s: %s (%d)" % [get_player_name(_duel[i]), Rules.points_text(values[i], locked[i], _zone_scale), pts[i]])
+		lines.append("%s: %s (%d)" % [get_player_name(_duel[i]), tr(Rules.points_text(values[i], locked[i], _zone_scale), "Lanze"), pts[i]])
 	_center_label.text = "\n".join(lines)
 	_center_label.modulate = Color(1, 0.85, 0.3) if pts.max() > 0 else Color.WHITE
 	_sub_label.text = ""
@@ -616,11 +616,11 @@ func _show_result(winner: int, loser: int, text: Variant) -> void:
 	_scenery.cheer(2.5)
 	if w:
 		_scenery.celebrate(w.global_position)
-	_center_label.text = "%s gewinnt!" % get_player_name(winner)
+	_center_label.text = tr("%s gewinnt!") % get_player_name(winner)
 	_center_label.modulate = Color(1, 0.85, 0.3)
 	_sub_label.text = Loc.render(text)
 	if loser == local_id():
-		_help.explain_once("raus", "Ausgeschieden. Von der Tribüne siehst du, wie die anderen es machen.")
+		_help.explain_once("raus", "Ausgeschieden. Von der Tribüne siehst du, wie die anderen es machen.") # loc
 
 
 func _on_player_left(id: int) -> void:
@@ -758,7 +758,7 @@ func _local_tick(delta: float) -> void:
 
 func _update_hint(me: int) -> void:
 	if _state == State.PRACTICE:
-		_hint_label.text = Keybinds.fill("Probe, zählt nicht: {primary} oder {jump} drücken, wenn der Zeiger in der blauen Mitte ist") \
+		_hint_label.text = Keybinds.fill(tr("Probe, zählt nicht: {primary} oder {jump} drücken, wenn der Zeiger in der blauen Mitte ist")) \
 				if is_participant() else "Die Ritter üben, gleich beginnt das Turnier."
 		return
 	if me < 0:
@@ -766,9 +766,9 @@ func _update_hint(me: int) -> void:
 		return
 	match _state:
 		State.INTRO:
-			_hint_label.text = Keybinds.fill("Gleich geht es los · {primary} oder {jump}: Lanze senken, wenn der Zeiger in der Mitte ist")
+			_hint_label.text = Keybinds.fill(tr("Gleich geht es los · {primary} oder {jump}: Lanze senken, wenn der Zeiger in der Mitte ist"))
 		State.CHARGE:
-			_hint_label.text = "Lanze gesenkt!" if _locked_local else Keybinds.fill("{primary} oder {jump}: Lanze senken!")
+			_hint_label.text = tr("Lanze gesenkt!") if _locked_local else Keybinds.fill(tr("{primary} oder {jump}: Lanze senken!"))
 		_:
 			_hint_label.text = ""
 
