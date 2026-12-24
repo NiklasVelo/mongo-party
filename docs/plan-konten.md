@@ -154,6 +154,9 @@ nur ein, was Käufe, Admin-Protokoll oder erfüllte Bedingungen belegen.
 
 **Zurücksetzen** (`progress.reset`): Zähler, Freischaltungen samt Herkunft, Pass und Münzen sind weg. Käufe, Münzbuch und
 Protokoll bleiben als Nachweis; die Käufe bekommen `reset_at` und sperren einen neuen Kauf desselben Stücks nicht.
+Das Münzbuch bekommt in derselben Transaktion eine Ausgleichszeile (`admin`, `ref` = `fortschritt-reset`), seine Summe ist
+danach wieder der Kontostand. Münzen aus dem Pass stehen sonst nicht im Buch; fehlen sie, trägt eine Zeile davor sie nach
+(`ref` = `battle-pass`).
 
 ### API (v1, JSON)
 
