@@ -18,7 +18,7 @@ const FighterPart := preload("res://minigames/mongo_fighters/fighter_part.gd")
 ## Kennfarbe für Karte und Effekte.
 @export var accent := Color(1, 0.8, 0.2)
 
-@export_group("Werte")
+@export_group("Werte") # noloc
 @export var max_hp := 100.0
 @export var walk_speed := 4.5
 @export var jump_speed := 9.5
@@ -27,12 +27,12 @@ const FighterPart := preload("res://minigames/mongo_fighters/fighter_part.gd")
 ## Rückstoß, den dieser Held einsteckt, wird damit multipliziert (schwer = kleiner).
 @export var knockback_taken := 1.0
 
-@export_group("Angriffe")
+@export_group("Angriffe") # noloc
 @export var light: FighterMove
 @export var heavy: FighterMove
 @export var special: FighterMove
 
-@export_group("Aussehen")
+@export_group("Aussehen") # noloc
 ## Hüte und Haare aus der Kosmetik ausblenden, weil der Held selbst etwas auf dem Kopf trägt.
 @export var hides_hat := false
 ## Größe der Figur (1 = normal). Die Trefferzone wächst mit.
@@ -53,7 +53,7 @@ func move(key: String) -> FighterMove:
 
 
 ## Leer = in Ordnung, sonst eine Beschreibung des Fehlers (für den Test und die Registry).
-func problems() -> String:
+func problems() -> String: # noloc
 	if id == "" or title == "":
 		return "id oder title fehlt"
 	if max_hp <= 0.0 or walk_speed <= 0.0 or jump_speed <= 0.0:

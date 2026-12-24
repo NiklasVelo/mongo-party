@@ -25,8 +25,8 @@ const LAPS := 3
 ## Menschen (Bots fahren normal). Ohne Rekorde und Bestenliste, die gelten für die normale Runde.
 const MIXED_UP := "verdreht"
 const MIXED_UP_LAPS := 1
-const HINT := "{move_forward.1} Gas · {move_back.1} Bremse/Rückwärts · {move_left.1}/{move_right.1} lenken · {jump} beim Lenken: Driften (lange driften = Boost) · {interact}: Hupe"
-const MIXED_UP_HINT := "Vertauscht! {move_back.1} Gas · {move_forward.1} Bremse/Rückwärts · {move_right.1}/{move_left.1} lenken · {jump} beim Lenken: Driften · {interact}: Hupe"
+const HINT := "{move_forward.1} Gas · {move_back.1} Bremse/Rückwärts · {move_left.1}/{move_right.1} lenken · {jump} beim Lenken: Driften (lange driften = Boost) · {interact}: Hupe" # loc
+const MIXED_UP_HINT := "Vertauscht! {move_back.1} Gas · {move_forward.1} Bremse/Rückwärts · {move_right.1}/{move_left.1} lenken · {jump} beim Lenken: Driften · {interact}: Hupe" # loc
 const TIME_LIMIT := 210.0
 ## Nach dem ersten Zieleinlauf haben die anderen noch so lange Zeit
 const AFTER_FIRST := 30.0
@@ -606,7 +606,7 @@ func _apply_progress(progress: Dictionary, laps: Dictionary) -> void:
 		var before: int = _laps.get(id, 0)
 		_laps[id] = laps[id]
 		if id == local_id() and laps[id] > before and laps[id] < _lap_count:
-			_show_message("Letzte Runde!" if laps[id] == _lap_count - 1 else "Runde %d / %d" % [laps[id] + 1, _lap_count], 1.5)
+			_show_message(Loc.t("Letzte Runde!", "Rennen") if laps[id] == _lap_count - 1 else Loc.t("Runde %d / %d", "Rennen") % [laps[id] + 1, _lap_count], 1.5)
 
 
 func _server_tick(delta: float) -> void:
@@ -811,14 +811,14 @@ func _on_finished(id: int, place: int, time: float) -> void:
 	if _finish_order.size() == 1:
 		_end_timer = AFTER_FIRST
 		if id != local_id() and _karts.has(local_id()):
-			_show_message("%s ist im Ziel!" % get_player_name(id), 2.5)
+			_show_message(tr("%s ist im Ziel!") % get_player_name(id), 2.5)
 	if _karts.has(id):
 		_karts[id].character.anim = "cheer"
 	if _scenery:
 		_scenery.cheer()
 	if id == local_id():
 		_finished_local = true
-		_show_message("Ziel!  Platz %d  ·  %s" % [place, _fmt_time(time)], 4.0)
+		_show_message(tr("Ziel!  Platz %d  ·  %s") % [place, _fmt_time(time)], 4.0)
 
 
 ## Jemand hat eine gültige Runde fertig gefahren.
@@ -968,18 +968,17 @@ func _update_hud(delta: float) -> void:
 	var extra := ""
 	if not _finish_order.is_empty() and not _done:
 		left = minf(left, maxf(0.0, _end_timer))
-		extra = "  ·  Ziel schließt in %d s" % ceili(left)
+		extra = "  ·  " + tr("Ziel schließt in %d s") % ceili(left)
 	elif left < 15.0 and _running:
-		extra = "  ·  noch %d s" % ceili(left)
-	_status_label.text = ("Runde %d / %d  ·  %s%s" % [lap, _lap_count, _fmt_time(_time), extra]) if own \
-			else "%s  ·  %s%s" % [_track.layout["name"], _fmt_time(_time), extra]
+		extra = "  ·  " + tr("noch %d s") % ceili(left)
+	_status_label.text = "%s  ·  %s%s" % [Loc.t("Runde %d / %d", "Rennen") % [lap, _lap_count] if own else tr(_track.layout["name"]), _fmt_time(_time), extra]
 	_lap_flash -= delta
 	_lap_label.modulate = Color(1, 0.82, 0.25) if _lap_flash > 0.0 else Color.WHITE
 	_lap_label.text = _lap_text()
 	_place_label.text = ("%d." % _place_of(local_id())) if own else ""
 	_speed_label.text = ("%d km/h" % roundi(absf(_speed) * 3.6)) if own else ""
 	# Ganz kleine Boni nicht anzeigen, sonst flackert die Zeile an der Schwelle
-	_comeback_label.text = ("Aufholbonus +%d %%" % roundi(_comeback * 100.0)) if own and _comeback >= 0.01 else ""
+	_comeback_label.text = (tr("Aufholbonus +%d %%") % roundi(_comeback * 100.0)) if own and _comeback >= 0.01 else ""
 	# Rangliste
 	var ids: Array = _karts.keys()
 	ids.sort_custom(func(a: int, b: int) -> bool: return _place_of(a) < _place_of(b))
@@ -989,7 +988,7 @@ func _update_hud(delta: float) -> void:
 				"own": id == local_id(), "value": _fmt_time(_finish_times[id]) if _finish_times.has(id) else "" })
 	_board.set_rows(rows)
 	_speed_label.visible = own
-	_hint_label.text = Keybinds.fill(MIXED_UP_HINT if _mixed_up else HINT) if _time < 8.0 else ""
+	_hint_label.text = Keybinds.fill(tr(MIXED_UP_HINT if _mixed_up else HINT)) if _time < 8.0 else ""
 	_minimap.queue_redraw()
 
 
@@ -997,14 +996,14 @@ func _update_hud(delta: float) -> void:
 func _lap_text() -> String:
 	var lines: Array[String] = []
 	if _last_lap > 0.0:
-		lines.append("Letzte Runde %s  ·  Beste %s" % [Highscores.format_value(_last_lap, true, ""),
+		lines.append(tr("Letzte Runde %s  ·  Beste %s") % [Highscores.format_value(_last_lap, true, ""),
 				Highscores.format_value(_best_lap, true, "")])
 	if _lap_flash > 0.0:
-		lines.append("NEUER RUNDENREKORD!")
+		lines.append(tr("NEUER RUNDENREKORD!"))
 	else:
 		var best := _lap_record()
 		if not best.is_empty():
-			lines.append("Rundenrekord %s (%s)" % [Highscores.format_value(best["value"], true, ""), best["name"]])
+			lines.append(tr("Rundenrekord %s (%s)") % [Highscores.format_value(best["value"], true, ""), best["name"]])
 	return "\n".join(lines)
 
 

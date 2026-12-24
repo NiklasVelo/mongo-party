@@ -1,0 +1,27 @@
+{
+	"Du bist an der 2-cm-Flak 38   ·   {interact}: verlassen": "You're at the 2 cm Flak 38   ·   {interact}: leave",
+	"%s holt einen %s runter (+%d), im Scheinwerferlicht": "%s shoots down a %s (+%d), in the searchlight",
+	"%s holt einen %s runter (+%d)": "%s shoots down a %s (+%d)",
+	"Abschüsse": "Kills",
+	"Flugzeuge in %d s": "Planes in %d s",
+	"{interact}: an die Flak setzen": "{interact}: man the flak gun",
+	"Magazin %d / %d   ·   Innerer Ring: Vorhalt Bomber, äußerer: Jäger": "Magazine %d / %d   ·   Inner ring: lead for bombers, outer: fighters",
+	"Such dir eine freie Flak deines Teams aus": "Find a free flak gun of your team",
+	"Fliegeralarm!": "Air raid!",
+	"Feuer frei!": "Fire at will!",
+	"Flak\n▼": "Flak\n▼",
+	"Abschuss im Licht!": "Kill in the light!",
+	"Abschuss!": "Kill!",
+	"Lauf zu einer freien Flak deines Teams (Markierung)": "Run to a free flak gun of your team (marker)",
+	"Magazinwechsel …": "Changing magazine …",
+	"Bomber": {
+		"contexts": {
+			"Flugzeug": "bomber"
+		}
+	},
+	"Jäger": {
+		"contexts": {
+			"Flugzeug": "fighter"
+		}
+	}
+}

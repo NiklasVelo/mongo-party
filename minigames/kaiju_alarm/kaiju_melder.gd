@@ -82,11 +82,11 @@ func tick(before: float, left: float) -> void:
 func _alert() -> void:
 	_alerted = true
 	_siren = Sfx.play("sirene", -9.0, 0.0, self)
-	var rest := "Noch %d %%!" % roundi(ALERT_REST * 100.0)
+	var rest := tr("Noch %d %%!") % roundi(ALERT_REST * 100.0)
 	if _game.local_id() == _game._monster:
-		_game._show_message(rest + "\nGleich gehört die Stadt dir!", 3.0)
+		_game._show_message(rest + "\n" + tr("Gleich gehört die Stadt dir!"), 3.0)
 	else:
-		_game._show_message(rest + "\nDann fällt die Stadt!", 3.0)
+		_game._show_message(rest + "\n" + tr("Dann fällt die Stadt!"), 3.0)
 
 
 ## Schluss: nichts davon soll in das Schlussbild ragen.
@@ -224,7 +224,7 @@ class DamageLine extends HudKit.Widget:
 			touch()
 
 	func text() -> String:
-		return "Dein Schaden %d" % amount + (" · Platz %d" % place if place > 0 else "")
+		return Loc.t("Dein Schaden %d · Platz %d") % [amount, place] if place > 0 else Loc.t("Dein Schaden %d") % amount
 
 	func _tick(delta: float) -> bool:
 		if _pop <= 0.0:

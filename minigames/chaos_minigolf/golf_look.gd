@@ -169,7 +169,7 @@ func _build_hole(world: Node3D, index: int) -> void:
 		_castle.decorate(world, Course.hole_number(index), h)
 	# Schild am Abschlag
 	var sign := Label3D.new()
-	sign.text = "Bahn %d · %s" % [index + 1, Course.hole_name(index)]
+	sign.text = Loc.t("Bahn %d · %s") % [index + 1, Loc.t(Course.hole_name(index))]
 	sign.font = PartyTheme.TitleFont
 	sign.font_size = 96
 	sign.outline_size = 24

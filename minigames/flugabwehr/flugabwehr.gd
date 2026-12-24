@@ -720,7 +720,7 @@ func _seat(id: int, station: int, mag := Rules.MAGAZINE, reload_left := 0.0) -> 
 		model.set_flak_view(true)
 	for mark: Label3D in _free_marks.values():
 		mark.visible = false
-	_role_label.text = Keybinds.fill("Du bist an der 2-cm-Flak 38   ·   {interact}: verlassen")
+	_role_label.text = Keybinds.fill(tr("Du bist an der 2-cm-Flak 38   ·   {interact}: verlassen"))
 	_gear_sound = Sfx.loop("kurbel", self)
 	Sfx.play_at("flak_leer", _models[station].global_position, -4.0, 10.0)
 	_show_center("Bereit!" if _game_time() < Rules.PREP_TIME else "Feuer frei!", 1.5)
@@ -984,9 +984,8 @@ func _on_down(plane: int, t: float, team: int, shooter: int, lit: bool, gain: in
 	_burst(pos, 9.0)
 	Sfx.play_at("flak_treffer", pos, 6.0, 220.0, 0.1, 0.8)
 	_update_scores()
-	var text := "%s holt einen %s runter (+%d)" % [get_player_name(shooter), Rules.KINDS[kind]["name"], gain]
-	if lit:
-		text += ", im Scheinwerferlicht"
+	var text := (tr("%s holt einen %s runter (+%d), im Scheinwerferlicht") if lit else tr("%s holt einen %s runter (+%d)")) \
+			% [get_player_name(shooter), Loc.t(Rules.KINDS[kind]["name"], "Flugzeug"), gain]
 	_add_feed(text, Teams.team_color(team) if is_team_mode() else Color.WHITE)
 	if shooter == local_id():
 		_show_center("Abschuss im Licht!" if lit else "Abschuss!", 1.5)
@@ -1267,7 +1266,7 @@ func _label(size: int) -> Label:
 
 func _update_scores() -> void:
 	for team in _score_labels.size():
-		var name := Teams.team_name(team) if is_team_mode() else "Abschüsse"
+		var name := tr(Teams.team_name(team)) if is_team_mode() else tr("Abschüsse")
 		_score_labels[team].text = "%s: %d" % [name, _team_score[team]]
 
 
@@ -1309,7 +1308,7 @@ func _update_hud(delta: float, t: float) -> void:
 		_center_left -= delta
 		_center_label.modulate.a = clampf(_center_left / 0.5, 0.0, 1.0)
 	if _running and t < Rules.PREP_TIME:
-		_time_label.text = "Flugzeuge in %d s" % ceili(Rules.PREP_TIME - t)
+		_time_label.text = tr("Flugzeuge in %d s") % ceili(Rules.PREP_TIME - t)
 	if _team < 0:
 		_status_label.text = ""
 		return
@@ -1319,7 +1318,7 @@ func _update_hud(delta: float, t: float) -> void:
 		if own:
 			near = _rules.nearest_free(_team, own.global_position, Rules.SIT_RANGE - 0.3)
 		if near >= 0:
-			_status_label.text = Keybinds.fill("{interact}: an die Flak setzen")
+			_status_label.text = Keybinds.fill(tr("{interact}: an die Flak setzen"))
 		else:
 			_status_label.text = "Lauf zu einer freien Flak deines Teams (Markierung)"
 		_status_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6) if near >= 0 else Color(0.9, 0.9, 0.85))
@@ -1328,5 +1327,5 @@ func _update_hud(delta: float, t: float) -> void:
 		_status_label.text = "Magazinwechsel …"
 		_status_label.add_theme_color_override("font_color", Color(1.0, 0.7, 0.4))
 	else:
-		_status_label.text = "Magazin %d / %d   ·   Innerer Ring: Vorhalt Bomber, äußerer: Jäger" % [_mag, Rules.MAGAZINE]
+		_status_label.text = tr("Magazin %d / %d   ·   Innerer Ring: Vorhalt Bomber, äußerer: Jäger") % [_mag, Rules.MAGAZINE]
 		_status_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.85))

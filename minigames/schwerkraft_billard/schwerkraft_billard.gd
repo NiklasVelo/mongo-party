@@ -309,7 +309,7 @@ func _broadcast() -> void:
 func result_line() -> String:
 	var parts: Array[String] = []
 	for id in players:
-		parts.append("%s %d (%d Abschüsse, %d selbst)" % [get_player_name(id), _points[id], _knockouts[id], _falls[id]])
+		parts.append("%s %d (%d Abschüsse, %d selbst)" % [get_player_name(id), _points[id], _knockouts[id], _falls[id]]) # noloc
 	parts.sort()
 	return ", ".join(parts)
 
@@ -416,16 +416,16 @@ func _on_sun(i: int, hitter: int, change: Dictionary) -> void:
 		_cheer_until[hi] = _time + 2.0
 	var me := local_id()
 	if hitter < 0:
-		_show_message("Du bist in die Sonne gefallen! −1" if victim == me else "%s fällt in die Sonne (−1)" % get_player_name(victim), 2.2)
+		_show_message(tr("Du bist in die Sonne gefallen! −1") if victim == me else tr("%s fällt in die Sonne (−1)") % get_player_name(victim), 2.2)
 	elif int(change.get(hitter, 0)) < 0:
-		_show_message("%s schießt den eigenen Teamkollegen in die Sonne! −1" % get_player_name(hitter), 2.2)
+		_show_message(tr("%s schießt den eigenen Teamkollegen in die Sonne! −1") % get_player_name(hitter), 2.2)
 	elif hitter == me:
-		_show_message("Treffer! %s verglüht (+1)" % get_player_name(victim), 2.2)
+		_show_message(tr("Treffer! %s verglüht (+1)") % get_player_name(victim), 2.2)
 		Sfx.play("jubel", -8.0)
 	elif victim == me:
-		_show_message("%s hat dich in die Sonne geschossen!" % get_player_name(hitter), 2.2)
+		_show_message(tr("%s hat dich in die Sonne geschossen!") % get_player_name(hitter), 2.2)
 	else:
-		_show_message("%s schießt %s in die Sonne" % [get_player_name(hitter), get_player_name(victim)], 1.8)
+		_show_message(tr("%s schießt %s in die Sonne") % [get_player_name(hitter), get_player_name(victim)], 1.8)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -667,7 +667,7 @@ func _build_hud() -> void:
 	_board.width = 270.0
 	_board.row_height = 29.0
 	kit.add(_board, HudKit.TOP_LEFT)
-	_power_bar = HudKit.Bar.new("Kraft", PartyTheme.GOLD, &"bolt")
+	_power_bar = HudKit.Bar.new("Kraft", PartyTheme.GOLD, &"bolt") # loc
 	_power_bar.size.x = 340.0
 	_power_bar.warn_below = 0.0
 	_power_bar.value_text = " "
@@ -735,6 +735,6 @@ func _update_hud() -> void:
 	elif _moons[me].state == Space.State.DEAD:
 		_hint_label.text = "Verglüht! Dein Mond kommt gleich zurück …"
 	elif _reload[me] > 0.0:
-		_hint_label.text = "Lädt nach … %.1f s" % _reload[me]
+		_hint_label.text = tr("Lädt nach … %.1f s") % _reload[me]
 	else:
-		_hint_label.text = Keybinds.fill("Maus: zielen · {primary} halten: Kraft, loslassen: schießen · {aim}: abbrechen")
+		_hint_label.text = Keybinds.fill(tr("Maus: zielen · {primary} halten: Kraft, loslassen: schießen · {aim}: abbrechen"))

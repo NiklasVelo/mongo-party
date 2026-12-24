@@ -121,6 +121,7 @@ func _build_bar(side: int) -> void:
 	var ax := 0.0 if side == 0 else 1.0
 	var align := HORIZONTAL_ALIGNMENT_LEFT if side == 0 else HORIZONTAL_ALIGNMENT_RIGHT
 	var name_label := _label(24, align)
+	Loc.raw(name_label)
 	_anchor(name_label, ax, 0.0, x, 50, BAR_WIDTH, 32)
 	PartyTheme.make_title(name_label, 24)
 	_names.append(name_label)
@@ -332,7 +333,7 @@ static func _draw_quake(node: CanvasItem, at: Vector2, radius: float, color: Col
 func show_combo(side: int, count: int) -> void:
 	if count < 2:
 		return
-	_combos[side].text = "%d Treffer!" % count
+	_combos[side].text = tr("%d Treffer!") % count
 	_combo_left[side] = COMBO_TIME
 	PartyTheme.pop(_combos[side], 1.35 + 0.15 * count, 0.3)
 
@@ -399,10 +400,10 @@ func build_cards(heroes: Array) -> void:
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.clip_text = false
 		desc.custom_minimum_size = Vector2(width - 24, 92)
-		_card_label(box, "Leben  " + _stars(hero.max_hp, 80.0, 130.0), 14, Color(0.6, 1.0, 0.6))
-		_card_label(box, "Tempo  " + _stars(hero.walk_speed, 3.5, 6.0), 14, Color(0.6, 0.85, 1.0))
-		_card_label(box, "Sprung " + _stars(hero.jump_speed + hero.air_jumps * 3.0, 8.0, 13.0), 14, Color(1.0, 0.85, 0.5))
-		_card_label(box, "Spezial: " + hero.special.title, 15, hero.accent.lightened(0.4))
+		_card_label(box, tr("Leben  %s") % _stars(hero.max_hp, 80.0, 130.0), 14, Color(0.6, 1.0, 0.6))
+		_card_label(box, tr("Tempo  %s") % _stars(hero.walk_speed, 3.5, 6.0), 14, Color(0.6, 0.85, 1.0))
+		_card_label(box, tr("Sprung %s") % _stars(hero.jump_speed + hero.air_jumps * 3.0, 8.0, 13.0), 14, Color(1.0, 0.85, 0.5))
+		_card_label(box, tr("Spezial: %s") % tr(hero.special.title), 15, hero.accent.lightened(0.4))
 		var state := _card_label(box, "", 16, Color(0.5, 1.0, 0.5))
 		_cards.append(card)
 		_card_states.append(state)

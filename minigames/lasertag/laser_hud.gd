@@ -63,7 +63,7 @@ class Cells extends HudKit.Widget:
 		if _reload > 0.0:
 			draw_rect(Rect2(40, 12, 220, 28), Color(PartyTheme.INK, 0.7))
 			draw_rect(Rect2(40, 12, 220.0 * _reload, 28), Color(PartyTheme.GOLD, 0.85))
-			HudKit.Draw.title(self, Vector2(40, 33), "Lädt", 18, Color.WHITE, 220, HORIZONTAL_ALIGNMENT_CENTER)
+			HudKit.Draw.title(self, Vector2(40, 33), Loc.t("Lädt"), 18, Color.WHITE, 220, HORIZONTAL_ALIGNMENT_CENTER)
 			return
 		var tint := HudKit.RED if _shots <= 3 else color.lightened(0.15)
 		for i in _most:

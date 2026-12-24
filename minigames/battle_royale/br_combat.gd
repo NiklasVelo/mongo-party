@@ -923,10 +923,10 @@ func _update_hud(item: Dictionary, weapon: bool, scoped: bool) -> void:
 	_hud.progress = -1.0
 	if _own_use >= 0.0 and not item.is_empty() and not weapon:
 		_hud.progress = 1.0 - _own_use / maxf(0.1, Rules.ITEMS[item["kind"]]["use"])
-		_hud.progress_text = Rules.ITEMS[item["kind"]]["name"]
+		_hud.progress_text = Rules.title(item["kind"])
 	elif _own_reload >= 0.0 and weapon:
 		_hud.progress = 1.0 - _own_reload / Rules.WEAPONS[item["kind"]]["reload"]
-		_hud.progress_text = "Nachladen"
+		_hud.progress_text = tr("Nachladen")
 	_hud.prompt = ""
 	if not _target.is_empty():
 		_hud.prompt = Keybinds.first_label(&"interact") + ": " + _target["text"]

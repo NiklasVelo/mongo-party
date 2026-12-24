@@ -858,11 +858,11 @@ func _on_round(data: Dictionary) -> void:
 		_hud.reset_bars()
 		var sub := ""
 		if mine >= 0:
-			sub = "%s  gegen  %s" % [get_player_name(_fights[mine]["a"]), get_player_name(_fights[mine]["b"])]
+			sub = tr("%s  gegen  %s") % [get_player_name(_fights[mine]["a"]), get_player_name(_fights[mine]["b"])]
 		elif _bye == local_id():
-			sub = "Freilos! Du bist kampflos weiter."
+			sub = tr("Freilos! Du bist kampflos weiter.")
 		elif _out.has(local_id()):
-			sub = "Tippe, wer gewinnt!"
+			sub = tr("Tippe, wer gewinnt!")
 		_hud.message(_round_title, sub, INTRO_TIME)
 		_snap_camera()
 
@@ -977,7 +977,7 @@ func _on_fight_over(index: int, winner: int, loser: int, reason: Variant, verdic
 	elif loser == local_id():
 		_hud.message("K.O." if verdict == Verdict.KO else "VERLOREN", Loc.render(reason), 3.0, true)
 	elif index == _watch:
-		_hud.message("%s gewinnt" % get_player_name(winner), Loc.render(reason), 2.5, true)
+		_hud.message(tr("%s gewinnt") % get_player_name(winner), Loc.render(reason), 2.5, true)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1008,7 +1008,7 @@ func _on_game_over(champion: int) -> void:
 		if arena >= 0:
 			_watch = arena
 	if _hud:
-		_hud.message("%s gewinnt das Turnier!" % get_player_name(champion) if champion >= 0 else "Turnier vorbei", "", 0.0, true)
+		_hud.message(tr("%s gewinnt das Turnier!") % get_player_name(champion) if champion >= 0 else "Turnier vorbei", "", 0.0, true)
 		if champion >= 0:
 			Sfx.play("sieg", -6.0)
 
@@ -1053,7 +1053,7 @@ func _open_tips() -> void:
 	for fight: Dictionary in _fights:
 		var ids := [fight["a"], fight["b"]]
 		rows.append({ "ids": ids, "names": ids.map(get_player_name), "pick": -1, "result": 0,
-				"heroes": ids.map(func(id: int) -> String: return _hero_of(id).title),
+				"heroes": ids.map(func(id: int) -> String: return tr(_hero_of(id).title)),
 				"colors": ids.map(func(id: int) -> Color: return NetworkManager.get_player_color(id)) })
 	_hud.tips.open(rows, _tips_left)
 	if _is_bot:
@@ -1320,7 +1320,7 @@ func _update_camera(delta: float) -> void:
 # Hinweiszeile im Kampf: für Neulinge nur zwei Tasten (Schlag, Spezial). Springen, Ducken,
 # Blocken und schwerer Schlag funktionieren unverändert weiter, stehen nur nicht mehr dort.
 static func fight_hint() -> String:
-	return Keybinds.fill("[{primary}] Schlag        [{interact}] Spezial")
+	return Keybinds.fill(Loc.t("[{primary}] Schlag        [{interact}] Spezial"))
 
 
 func _update_hud() -> void:
@@ -1333,7 +1333,7 @@ func _update_hud() -> void:
 		_hud.hide_special()
 		_hud.set_bracket("")
 		_hud.set_round("")
-		_hud.set_hint(Keybinds.fill("{move_left}/{move_right} Held wählen · {jump} bestätigen (Gamepad: Stick, A)"))
+		_hud.set_hint(Keybinds.fill(tr("{move_left}/{move_right} Held wählen · {jump} bestätigen (Gamepad: Stick, A)")))
 		_refresh_select(false)
 		return
 	if _watch < _fights.size():
@@ -1342,10 +1342,10 @@ func _update_hud() -> void:
 			var id: int = fight["a"] if side == 0 else fight["b"]
 			var hero := _hero_of(id)
 			_hud.set_fighter(side, get_player_name(id), NetworkManager.get_player_color(id) if NetworkManager.players.has(id) else Color.GRAY,
-					hero.title + " · " + hero.role, float(fight["hp"][id]), float(fight["max"][id]))
+					tr(hero.title) + " · " + tr(hero.role), float(fight["hp"][id]), float(fight["max"][id]))
 	var shown_time := _fight_left if _phase == Phase.FIGHT else (_fight_time if _phase == Phase.INTRO else 0.0)
 	_hud.set_timer("%d" % ceili(shown_time) if _phase in [Phase.INTRO, Phase.FIGHT] else "")
-	_hud.set_round("%s · Arena %d" % [_round_title, _watch + 1] if _round_title != "" else "")
+	_hud.set_round(tr("%s · Arena %d") % [_round_title, _watch + 1] if _round_title != "" else "")
 	_hud.set_bracket(_bracket_text())
 	_hud.set_spectating(_watching_others() and _watch != _fight_index_of(local_id()))
 	var mine := _fight_index_of(local_id())
@@ -1355,7 +1355,7 @@ func _update_hud() -> void:
 		if _hud.show_special(_sim.hero, _sim.cooldown_left("special"), maxf(special.cooldown, special.total())):
 			Sfx.play("item_da", -9.0, 0.0, null, 1.25)
 	elif _watching_others():
-		_hud.set_hint(Keybinds.fill("{spectate_prev}/{spectate_next}: andere Arena"))
+		_hud.set_hint(Keybinds.fill(tr("{spectate_prev}/{spectate_next}: andere Arena")))
 		_hud.hide_special()
 	else:
 		_hud.set_hint("")
@@ -1370,8 +1370,8 @@ func _refresh_select(force: bool) -> void:
 	for id in players:
 		if _locked.get(id, false):
 			ready += 1
-	var info := "%d von %d bereit" % [ready, players.size()]
-	var title := "Wähle deinen Kämpfer!" if is_participant() else "Die Kämpfer wählen …"
+	var info := tr("%d von %d bereit") % [ready, players.size()]
+	var title := tr("Wähle deinen Kämpfer!") if is_participant() else tr("Die Kämpfer wählen …")
 	var key := [_select_index, locked, info, title]
 	if not force and key == _select_shown:
 		return
@@ -1380,7 +1380,7 @@ func _refresh_select(force: bool) -> void:
 
 
 func _bracket_text() -> String:
-	var lines: Array[String] = ["%s (Runde %d)" % [_round_title, _round_no]]
+	var lines: Array[String] = [tr("%s (Runde %d)") % [_round_title, _round_no]]
 	for i in _fights.size():
 		var fight: Dictionary = _fights[i]
 		var a := get_player_name(fight["a"])
@@ -1392,7 +1392,7 @@ func _bracket_text() -> String:
 				b = b + " ✔"
 		lines.append("%d: %s  vs  %s" % [i + 1, a, b])
 	if _bye >= 0:
-		lines.append("Freilos: %s" % get_player_name(_bye))
+		lines.append(tr("Freilos: %s") % get_player_name(_bye))
 	return "\n".join(lines)
 
 

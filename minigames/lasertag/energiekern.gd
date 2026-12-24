@@ -125,7 +125,7 @@ func _apply(p_up: bool, p_holder: int) -> void:
 		avatar.add_child(_badge)
 	if taken:
 		Sfx.play("item", -8.0)
-		_game._add_feed("%s hat den Energiekern!" % _game.get_player_name(holder))
+		_game._add_feed(tr("%s hat den Energiekern!") % _game.get_player_name(holder))
 
 
 ## Rundenende: nichts mehr anzeigen.
@@ -137,7 +137,7 @@ func stop() -> void:
 func hint() -> String:
 	if holder != _game.local_id() or _left <= 0.0:
 		return ""
-	return "Energiekern: Jeder Treffer nimmt %d Leben (%d)" % [POWER, ceili(_left)]
+	return tr("Energiekern: Jeder Treffer nimmt %d Leben (%d)") % [POWER, ceili(_left)]
 
 
 func _orb(radius: float, at: Vector3) -> MeshInstance3D:

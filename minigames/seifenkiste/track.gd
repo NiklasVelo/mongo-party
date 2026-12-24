@@ -29,7 +29,7 @@ const JUMPS: Array[float] = [0.14, 0.28, 0.42, 0.56, 0.7, 0.84]
 ## Alle Strecken. control: Stützpunkte (die ersten ~70 m gerade, das ist die Startrampe),
 ## jumps: Schanzen als Anteil der Strecke, grade: mittleres Gefälle, theme: Optik (THEMES).
 const LAYOUTS: Array[Dictionary] = [
-	{ "name": "Heuwiese", "theme": "wiese", "control": CONTROL, "jumps": JUMPS, "grade": 0.12,
+	{ "name": "Heuwiese", "theme": "wiese", "control": CONTROL, "jumps": JUMPS, "grade": 0.12, # loc
 		"obstacle_seed": 5150, "decor_seed": 7311 },
 	{ "name": "Schneehang", "theme": "winter", "grade": 0.13, "obstacle_seed": 6262, "decor_seed": 6263,
 		"jumps": [0.12, 0.25, 0.38, 0.5, 0.62, 0.74, 0.86],
@@ -59,7 +59,7 @@ const LAYOUTS: Array[Dictionary] = [
 ## Optik je Thema: Farben, Namen der Hindernisse (Meldung beim Aufprall: [rund, klein]),
 ## Himmel und Nebel (fog: Faktor auf die Dichte), rise: Höhe der Talhänge.
 const THEMES := {
-	"wiese": { "terrain": Color(0.4, 0.6, 0.3), "terrain_kind": SurfaceMaterial.Kind.GRASS,
+	"wiese": { "terrain": Color(0.4, 0.6, 0.3), "terrain_kind": SurfaceMaterial.Kind.GRASS, # loc
 		"road": Color(0.55, 0.47, 0.36), "road_kind": SurfaceMaterial.Kind.DIRT,
 		"stripe": Color(0.92, 0.9, 0.82), "border": Color(0.86, 0.72, 0.38), "mud": Color(0.26, 0.17, 0.09),
 		"banner": Color(0.85, 0.2, 0.15), "obstacles": ["Strohballen", "Reifen"], "rise": 14.0 },

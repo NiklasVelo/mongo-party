@@ -430,7 +430,7 @@ func _track_player(id: int, delta: float) -> void:
 			elif _air_time[id] > MAX_AIR_TIME:
 				_avatars.force_position(id, pos + Vector3.DOWN * altitude)
 				_set_phase(id, Phase.GROUND)
-				_correct(id, "zu lange in der Luft")
+				_correct(id, "zu lange in der Luft") # noloc
 			elif _phase[id] == Phase.FALL and altitude <= CHUTE_HEIGHT:
 				_set_phase(id, Phase.CHUTE)
 		Phase.GROUND:
@@ -569,14 +569,14 @@ func announce_down(id: int, by: int) -> void:
 	if _feed == null:
 		return
 	if by >= 0 and by != id:
-		_add_feed("%s bringt %s zu Boden" % [get_player_name(by), get_player_name(id)])
+		_add_feed(tr("%s bringt %s zu Boden") % [get_player_name(by), get_player_name(id)])
 	else:
-		_add_feed("%s liegt am Boden" % get_player_name(id))
+		_add_feed(tr("%s liegt am Boden") % get_player_name(id))
 	if id == local_id():
 		_show_center("Du liegst am Boden!", 3.0)
 		Sfx.play("runter", -8.0)
 	elif is_participant() and same_unit(id, local_id()):
-		_show_center("%s liegt am Boden – hilf auf!" % get_player_name(id), 3.0)
+		_show_center(tr("%s liegt am Boden – hilf auf!") % get_player_name(id), 3.0)
 		Sfx.play("lampe_falsch", -8.0)
 
 
@@ -586,9 +586,9 @@ func announce_up(id: int, helper: int) -> void:
 				get_player_name(id), get_player_name(helper), _clock])
 	if _feed == null:
 		return
-	_add_feed("%s hilft %s auf" % [get_player_name(helper), get_player_name(id)])
+	_add_feed(tr("%s hilft %s auf") % [get_player_name(helper), get_player_name(id)])
 	if is_participant() and same_unit(id, local_id()):
-		_show_center("Du stehst wieder!" if id == local_id() else "%s steht wieder!" % get_player_name(id), 2.0)
+		_show_center(tr("Du stehst wieder!") if id == local_id() else tr("%s steht wieder!") % get_player_name(id), 2.0)
 		Sfx.play("richtig", -8.0)
 
 
@@ -714,11 +714,11 @@ func _check_report(id: int, pos: Vector3, facing: float, anim: String, time: flo
 	if airborne and up > 2.0:
 		if _air_time[id] < 1.0:
 			return false # noch unterwegs: Meldung aus dem Flugzeug, kurz vor dem Absprung
-		return _correct(id, "steigt in der Luft")
+		return _correct(id, "steigt in der Luft") # noloc
 	if absf(pos.x) > BrMap.EDGE or absf(pos.z) > BrMap.EDGE or pos.y < _map.ground_y(pos.x, pos.z) - 0.8:
-		return _correct(id, "außerhalb der Karte")
+		return _correct(id, "außerhalb der Karte") # noloc
 	if side > g["side"] or up > g["up"] or -up > g["down"]:
-		return _correct(id, "zu schnell")
+		return _correct(id, "zu schnell") # noloc
 	g["side"] -= side
 	if up > 0.0:
 		g["up"] -= up
@@ -738,7 +738,7 @@ func _check_ground(id: int, pos: Vector3, delta: float) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(solid + Vector3.UP, pos + Vector3.UP, 1)
 		if not space.intersect_ray(ray).is_empty():
 			_avatars.force_position(id, solid)
-			_correct(id, "durch die Wand")
+			_correct(id, "durch die Wand") # noloc
 			return
 	g["walking"] = true
 	g["solid"] = pos
@@ -841,18 +841,18 @@ func _on_out(id: int, cause: Cause, by: int) -> void:
 	if _feed == null:
 		return
 	if by == id:
-		_add_feed("%s hat sich selbst erwischt" % get_player_name(id))
+		_add_feed(tr("%s hat sich selbst erwischt") % get_player_name(id))
 	elif by >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(by), get_player_name(id)])
 	else:
-		_add_feed("%s ist raus%s" % [get_player_name(id), " (Zone)" if cause == Cause.ZONE else ""])
+		_add_feed((tr("%s ist raus (Zone)") if cause == Cause.ZONE else tr("%s ist raus")) % get_player_name(id))
 	if id == local_id():
 		if is_team_mode():
 			var fights_on := _alive_units().has(_unit_of(id))
-			_show_center("Du bist raus! Dein Team kämpft weiter" if fights_on
-					else "Dein Team ist raus! Platz %d" % (_alive_units().size() + 1), 3.0)
+			_show_center(tr("Du bist raus! Dein Team kämpft weiter") if fights_on
+					else tr("Dein Team ist raus! Platz %d") % (_alive_units().size() + 1), 3.0)
 		else:
-			_show_center("Du bist raus! Platz %d" % (_alive_units().size() + 1), 3.0)
+			_show_center(tr("Du bist raus! Platz %d") % (_alive_units().size() + 1), 3.0)
 		Sfx.play("runter", -8.0)
 
 
@@ -865,7 +865,7 @@ func _on_player_left(id: int) -> void:
 	_health.erase(id)
 	_shield.erase(id)
 	if _feed:
-		_add_feed("%s hat das Spiel verlassen" % get_player_name(id))
+		_add_feed(tr("%s hat das Spiel verlassen") % get_player_name(id))
 
 
 func _on_game_over(winners: Array) -> void:
@@ -878,9 +878,9 @@ func _on_game_over(winners: Array) -> void:
 			avatar.forced_anim = "cheer"
 	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
 	if is_team_mode() and not winners.is_empty() and winners.all(func(id: int) -> bool: return same_unit(id, winners[0])):
-		_show_center("%s gewinnt!\n%s" % [Teams.team_name(get_team_of(winners[0])), " & ".join(names)], 0.0)
+		_show_center(Loc.render(winner_message([group_label(get_team_of(winners[0]))])) + "\n" + " & ".join(names), 0.0)
 	elif not names.is_empty():
-		_show_center("%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"], 0.0)
+		_show_center(Loc.render(winner_message(names)), 0.0)
 
 
 # --- Lokal: Kamera und Anzeige ----------------------------------------------------------
@@ -976,13 +976,13 @@ func _update_zone(own_alive: bool) -> void:
 		_zone_tint.color = Color(1, 0.15, 0.1, 0.12 + 0.08 * sin(Time.get_ticks_msec() / 150.0))
 		_hint_label.text = "Außerhalb der Zone! Lauf in den Kreis (Karte oben rechts)"
 	elif own_alive and _phase[local_id()] == Phase.PLANE and _state == State.RUNNING:
-		_hint_label.text = Keybinds.fill("{jump}: abspringen · {emote_menu}: Emote") if _clock >= JUMP_FROM else Keybinds.fill("{emote_menu}: Emote")
+		_hint_label.text = Keybinds.fill(tr("{jump}: abspringen · {emote_menu}: Emote")) if _clock >= JUMP_FROM else Keybinds.fill(tr("{emote_menu}: Emote"))
 	elif own_alive and is_down(local_id()):
-		_hint_label.text = Keybinds.fill("{move}: kriechen – ein Mitspieler muss bei dir {interact.1} halten")
+		_hint_label.text = Keybinds.fill(tr("{move}: kriechen – ein Mitspieler muss bei dir {interact.1} halten"))
 	elif own_alive and _own_air:
-		_hint_label.text = Keybinds.fill("{move}: lenken")
+		_hint_label.text = Keybinds.fill(tr("{move}: lenken"))
 	elif not own_alive and _state == State.RUNNING:
-		_hint_label.text = Keybinds.fill("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)" if is_participant() else "Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
+		_hint_label.text = Keybinds.fill(tr("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)") if is_participant() else tr("Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 	else:
 		_hint_label.text = ""
 
@@ -991,12 +991,12 @@ func _update_hud(own_alive: bool) -> void:
 	var seconds := ceili(_zone.time_to_change(_clock))
 	var zone_text := ""
 	if _zone.is_shrinking(_clock):
-		zone_text = "Zone schrumpft noch %d:%02d" % [seconds / 60, seconds % 60]
+		zone_text = tr("Zone schrumpft noch %d:%02d") % [seconds / 60, seconds % 60]
 	elif seconds > 0:
-		zone_text = "Zone schrumpft in %d:%02d" % [seconds / 60, seconds % 60]
-	var left_text := "%d übrig" % _alive.size()
+		zone_text = tr("Zone schrumpft in %d:%02d") % [seconds / 60, seconds % 60]
+	var left_text := tr("%d übrig") % _alive.size()
 	if is_team_mode():
-		left_text = "%d Teams, %d Spieler übrig" % [_alive_units().size(), _alive.size()]
+		left_text = tr("%d Teams, %d Spieler übrig") % [_alive_units().size(), _alive.size()]
 	_status_label.text = "%s   ·   %s" % [left_text, zone_text]
 	_update_team()
 	_minimap.zone = _zone.circle(_clock)
@@ -1021,9 +1021,9 @@ func _update_team() -> void:
 			var color := NetworkManager.get_player_color(id)
 			var state := ""
 			if not _alive.has(id):
-				state = "ist raus"
+				state = tr("ist raus")
 			elif is_down(id):
-				state = "am Boden: noch %d s" % ceili(_revive.downed[id]["left"])
+				state = tr("am Boden: noch %d s") % ceili(_revive.downed[id]["left"])
 			rows.append({ "name": get_player_name(id), "color": color, "state": state,
 					"health": health_of(id), "shield": shield_of(id) })
 			var avatar := _avatars.get_avatar(id)

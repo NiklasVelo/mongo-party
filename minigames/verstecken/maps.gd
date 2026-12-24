@@ -17,7 +17,7 @@ const Props := preload("res://minigames/verstecken/props.gd")
 const LowPoly := preload("res://minigames/shared/low_poly.gd")
 
 const IDS: Array[String] = ["hof", "wald", "stadt"]
-const NAMES: Array[String] = ["Bauernhof", "Wald", "Stadt"]
+const NAMES: Array[String] = ["Bauernhof", "Wald", "Stadt"] # loc
 ## Unsichtbare Wand: Höhe und Dicke (Zäune und Mauern am Rand sind höchstens 2,5 m hoch)
 const WALL_HEIGHT := 40.0
 const WALL_THICKNESS := 2.0
@@ -94,7 +94,7 @@ func _build_farm() -> Array[Vector3]:
 	deco(Vector3(-half / 2.0, 0.011, -half / 2.0), Vector3(3, 0.02, half), Color(0.66, 0.56, 0.4), G.DIRT)
 	_edge(1.2, 0.3, Color(0.72, 0.55, 0.36), G.WOOD) # Zaun ringsum
 	# Gebäude als Sichtschutz: [Mitte, Größe, Wand, Dach]
-	var buildings := [
+	var buildings := [ # loc
 		[Vector3(-20, 0, -21), Vector3(12, 6, 9), Color(0.72, 0.22, 0.18), Color(0.4, 0.3, 0.28), "Scheune"],
 		[Vector3(21, 0, 19), Vector3(8, 4, 7), Color(0.92, 0.88, 0.78), Color(0.5, 0.25, 0.2), "Wohnhaus"],
 		[Vector3(20, 0, -21), Vector3(6, 3, 5), Color(0.55, 0.42, 0.3), Color(0.35, 0.3, 0.28), "Schuppen"],
@@ -128,7 +128,7 @@ func _build_farm() -> Array[Vector3]:
 
 
 func _silo(center: Vector3) -> void:
-	big("Silo", center, [
+	big("Silo", center, [ # loc
 		["cyl", Vector3(2.3, 9.0, 0), Vector3(0, 4.5, 0), Color(0.75, 0.75, 0.78), SurfaceMaterial.Kind.PLASTER],
 		["cone", Vector3(2.5, 1.6, 0.2), Vector3(0, 9.8, 0), Color(0.72, 0.28, 0.24)],
 		["cyl", Vector3(2.36, 0.2, 0), Vector3(0, 0.6, 0), Color(0.5, 0.52, 0.56)],
@@ -158,9 +158,9 @@ func _build_forest() -> Array[Vector3]:
 	deco(Vector3(0, 0.013, 0), Vector3(9, 0.02, 9), Color(0.42, 0.58, 0.28), G.GRASS) # Lichtung
 	var blocked: Array[Rect2] = [START_AREA.grow(1.0)]
 	# Försterhütte und Holzschuppen
-	building(Vector3(-19, 0, -19), Vector3(8, 3.5, 6), Color(0.52, 0.36, 0.22), Color(0.3, 0.24, 0.2), "Försterhütte")
+	building(Vector3(-19, 0, -19), Vector3(8, 3.5, 6), Color(0.52, 0.36, 0.22), Color(0.3, 0.24, 0.2), "Försterhütte") # loc
 	blocked.append(Rect2(-23, -22, 8, 6))
-	building(Vector3(-25, 0, -8), Vector3(4, 2.5, 5), Color(0.46, 0.32, 0.2), Color(0.28, 0.22, 0.18), "Holzschuppen")
+	building(Vector3(-25, 0, -8), Vector3(4, 2.5, 5), Color(0.46, 0.32, 0.2), Color(0.28, 0.22, 0.18), "Holzschuppen") # loc
 	blocked.append(Rect2(-27, -10.5, 4, 5))
 	# Hochsitz
 	_stand(Vector3(21, 0, -18))
@@ -176,14 +176,14 @@ func _build_forest() -> Array[Vector3]:
 		var size: Vector3 = r[1]
 		var cap := Vector3(size.x * 0.5, 0.6, size.z * 0.6)
 		var cap_center := Vector3(size.x * 0.3, size.y + 0.3, 0)
-		big("Felsbrocken", r[0], [
+		big("Felsbrocken", r[0], [ # loc
 			["box", size, Vector3(0, size.y / 2.0, 0), Color(0.5, 0.5, 0.48), G.STONE],
 			["box", cap, cap_center, Color(0.56, 0.56, 0.54), G.STONE],
 		], [[Vector3(0, size.y / 2.0, 0), size], [cap_center, cap]])
 		blocked.append(Rect2(r[0].x - r[1].x / 2.0, r[0].z - r[1].z / 2.0, r[1].x, r[1].z))
 	for l: Array in [[Vector3(14, 0, -6), Vector3(7, 0.9, 0.9)], [Vector3(-16, 0, 6), Vector3(0.9, 0.9, 8)],
 			[Vector3(-4, 0, 20), Vector3(6, 0.8, 0.8)], [Vector3(8, 0, -27), Vector3(0.8, 0.8, 5)]]:
-		big("Baumstamm", l[0], [["box", l[1], Vector3(0, l[1].y / 2.0, 0), Color(0.42, 0.3, 0.2), G.WOOD]],
+		big("Baumstamm", l[0], [["box", l[1], Vector3(0, l[1].y / 2.0, 0), Color(0.42, 0.3, 0.2), G.WOOD]], # loc
 				[[Vector3(0, l[1].y / 2.0, 0), l[1]]])
 		blocked.append(Rect2(l[0].x - l[1].x / 2.0, l[0].z - l[1].z / 2.0, l[1].x, l[1].z))
 	# Bäume an festen (gesäten) Plätzen, je verschieden gedreht
@@ -226,7 +226,7 @@ func _stand(center: Vector3) -> void:
 	parts.append(["box", Vector3(2.9, 0.9, 0.1), Vector3(0, 3.5, 1.4), wood, SurfaceMaterial.Kind.WOOD])
 	boxes.append([Vector3(0, 3.5, 1.4), Vector3(2.9, 0.9, 0.1)])
 	parts.append(["box", Vector3(3.3, 0.2, 3.3), Vector3(0, 4.6, 0), Color(0.3, 0.24, 0.2)])
-	big("Hochsitz", center, parts, boxes)
+	big("Hochsitz", center, parts, boxes) # loc
 
 
 # --- Stadt --------------------------------------------------------------------------
@@ -256,7 +256,7 @@ func _build_city() -> Array[Vector3]:
 	_edge(2.5, 0.5, Color(0.62, 0.3, 0.22), G.STONE) # Backsteinmauer
 	var blocked: Array[Rect2] = [START_AREA]
 	# Häuser: [Mitte, Größe, Farbe]
-	var houses := [
+	var houses := [ # loc
 		[Vector3(12, 0, 26), Vector3(12, 9, 8), Color(0.86, 0.78, 0.62), "Wohnblock"],
 		[Vector3(26, 0, 24), Vector3(8, 6, 12), Color(0.7, 0.45, 0.38), "Stadthaus"],
 		[Vector3(25, 0, 10), Vector3(10, 12, 8), Color(0.78, 0.8, 0.84), "Bürohaus"],
@@ -274,7 +274,7 @@ func _build_city() -> Array[Vector3]:
 		blocked.append(Rect2(h[0].x - h[1].x / 2.0, h[0].z - h[1].z / 2.0, h[1].x, h[1].z))
 	# Park mit Brunnen (Viertel links vorn)
 	deco(Vector3(-15, 0.014, 16), Vector3(18, 0.02, 16), Color(0.4, 0.62, 0.3), G.GRASS)
-	big("Brunnen", Vector3(-15, 0, 15), [
+	big("Brunnen", Vector3(-15, 0, 15), [ # loc
 		["box", Vector3(4, 0.7, 4), Vector3(0, 0.35, 0), Color(0.7, 0.7, 0.68), G.STONE],
 		["box", Vector3(3.4, 0.02, 3.4), Vector3(0, 0.72, 0), Color(0.3, 0.55, 0.75)],
 		["box", Vector3(0.6, 1.0, 0.6), Vector3(0, 1.2, 0), Color(0.7, 0.7, 0.68), G.STONE],
@@ -333,7 +333,7 @@ func _house(center: Vector3, size: Vector3, wall: Color, label: String) -> void:
 	parts.append(["box", Vector3(1.4, 0.9, 1.2), Vector3(size.x * 0.22, size.y + 0.7, -size.z * 0.2), Color(0.7, 0.71, 0.74)])
 	parts.append(["box", Vector3(0.08, 2.2, 0.08), Vector3(-size.x * 0.3, size.y + 1.3, 0), Color(0.3, 0.3, 0.33)])
 	parts.append(["box", Vector3(0.9, 0.06, 0.06), Vector3(-size.x * 0.3, size.y + 2.1, 0), Color(0.3, 0.3, 0.33)])
-	if label in ["Kiosk", "Wohnblock", "Stadthaus"]: # Vordach über der Tür, 2,6 m hoch
+	if label in ["Kiosk", "Wohnblock", "Stadthaus"]: # Vordach über der Tür, 2,6 m hoch # noloc
 		for k in 5:
 			parts.append(["box", Vector3(0.44, 0.12, 0.8), Vector3((k - 2) * 0.44, 2.62, size.z / 2.0 + 0.4), Color(0.85, 0.32, 0.28) if k % 2 == 0 else trim])
 	for level in int(size.y / 3.0): # Seitenfenster

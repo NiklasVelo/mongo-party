@@ -1,0 +1,22 @@
+{
+	"%s – Anschieben!": "%s – Push off!",
+	"Rumms! %s": "Crash! %s",
+	"Ziel schließt bald": "Finish closes soon",
+	"geduckt": "ducked",
+	"Anschieben!  %d": "Push off!  %d",
+	"{jump} schnell drücken: mehr Schwung am Start": "Tap {jump} fast: more speed at the start",
+	"{move_left.1}/{move_right.1} lenken · {move_forward.1} ducken (schneller, aber träger) · {move_back.1} bremsen · Strohballen meiden!": "{move_left.1}/{move_right.1} steer · {move_forward.1} duck (faster, but sluggish) · {move_back.1} brake · Avoid the hay bales!",
+	"Boost!": "Boost!",
+	"Heuwiese": "Hay Meadow",
+	"Schneehang": "Snowy Slope",
+	"Waldweg": "Forest Trail",
+	"Strohballen": "Hay Bale",
+	"Reifen": "Tires",
+	"Schneemann": "Snowman",
+	"Eisblock": "Ice Block",
+	"Baumstumpf": "Tree Stump",
+	"Felsbrocken": "Boulder",
+	"Kaktus": "Cactus",
+	"START": "START",
+	"ZIEL": "FINISH"
+}

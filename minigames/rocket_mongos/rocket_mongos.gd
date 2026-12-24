@@ -34,7 +34,7 @@ const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const GAME_ID := "rocket_mongos"
 ## Mutation „Flummi“ (Werte in ball_physics.gd)
 const BOUNCY := "flummi"
-const TEAM_NAMES: Array[String] = ["Team Orange", "Team Blau"]
+const TEAM_NAMES: Array[String] = ["Team Orange", "Team Blau"] # loc
 const TEAM_COLORS: Array[Color] = [Color(1.0, 0.5, 0.12), Color(0.22, 0.52, 1.0)]
 ## Zum Testen: --rocket-time S
 const GAME_TIME := 180.0
@@ -655,7 +655,7 @@ func _server_tick(delta: float) -> void:
 	_log_timer -= delta
 	if _log_timer <= 0.0 and _phase != Phase.WAIT and _phase != Phase.OVER:
 		_log_timer = 20.0
-		_log_status("Rocket Mongos: noch %d s" % ceili(_time_left))
+		_log_status("Rocket Mongos: noch %d s" % ceili(_time_left)) # noloc
 
 
 func _log_status(prefix: String) -> void:
@@ -728,7 +728,7 @@ func _finish_by_score() -> void:
 	if _phase == Phase.OVER or is_finished():
 		return
 	if _scores[0] == _scores[1]:
-		_log_status("Rocket Mongos: Unentschieden")
+		_log_status("Rocket Mongos: Unentschieden") # noloc
 		_on_over(-1)
 		rpc_clients(&"_rpc_over", -1)
 		finish([players.duplicate()])
@@ -739,7 +739,7 @@ func _finish_by_score() -> void:
 func _finish_with(winner: int) -> void:
 	if _phase == Phase.OVER or is_finished():
 		return
-	_log_status("Rocket Mongos: Sieger %s" % TEAM_NAMES[winner])
+	_log_status("Rocket Mongos: Sieger %s" % TEAM_NAMES[winner]) # noloc
 	_on_over(winner)
 	rpc_clients(&"_rpc_over", winner)
 	finish([_split[winner].duplicate(), _split[1 - winner].duplicate()])
@@ -848,8 +848,8 @@ func _on_goal(team: int, scorer: int, own_goal: bool, pos: Vector3, score_a: int
 		_shake = 1.0
 		var who := ""
 		if scorer != 0:
-			who = ("Eigentor von %s" if own_goal else "%s trifft!") % get_player_name(scorer)
-		_show_message("TOR für %s!\n%s" % [TEAM_NAMES[team], who], GOAL_PAUSE - 0.3)
+			who = (tr("Eigentor von %s") if own_goal else tr("%s trifft!")) % get_player_name(scorer)
+		_show_message(tr("TOR für %s!") % tr(TEAM_NAMES[team]) + "\n" + who, GOAL_PAUSE - 0.3)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -890,7 +890,7 @@ func _on_over(winner: int) -> void:
 	_phase = Phase.OVER
 	if _camera:
 		Sfx.play("gong", -6.0)
-		_show_message("Unentschieden!" if winner < 0 else "%s gewinnt!" % TEAM_NAMES[winner], 6.0)
+		_show_message("Unentschieden!" if winner < 0 else tr("%s gewinnt!") % tr(TEAM_NAMES[winner]), 6.0)
 	for id: int in _cars:
 		if winner >= 0 and _team_of[id] == winner:
 			_cars[id].character.anim = "cheer"
@@ -1130,16 +1130,16 @@ func _update_hud(delta: float) -> void:
 	if _overtime:
 		clock = "+" + clock
 	_score_label.text = "[center][color=#%s]%s  %d[/color]   %s   [color=#%s]%d  %s[/color][/center]" % [
-			c0, TEAM_NAMES[0].to_upper(), _scores[0], clock, c1, _scores[1], TEAM_NAMES[1].to_upper()]
+			c0, tr(TEAM_NAMES[0]).to_upper(), _scores[0], clock, c1, _scores[1], tr(TEAM_NAMES[1]).to_upper()]
 	if _own:
 		_boost_label.text = "%d" % roundi(_car.boost)
 		_boost_gauge.queue_redraw()
 	var lines: Array[String] = []
 	for team in 2:
 		var color := TEAM_COLORS[team].lightened(0.25).to_html(false)
-		var head := TEAM_NAMES[team]
+		var head := tr(TEAM_NAMES[team])
 		if _is_small_team(team):
-			head += "\nUnterzahl: mehr Boost, schwerer"
+			head += "\n" + tr("Unterzahl: mehr Boost, schwerer")
 		lines.append("[color=#%s][b]%s[/b][/color]" % [color, head])
 		for id: int in _split[team]:
 			if not _cars.has(id):
@@ -1148,7 +1148,7 @@ func _update_hud(delta: float) -> void:
 			var goals: int = _goals.get(id, 0)
 			lines.append("[color=#%s]%s%s%s[/color]" % [color, mark, get_player_name(id), "  ⚽ %d" % goals if goals > 0 else ""])
 	_board.text = "[right]%s[/right]" % "\n".join(lines)
-	_hint_label.text = Keybinds.fill("{move_forward.1}/{move_back.1} Gas/Bremse (in der Luft: kippen) · {move_left.1}/{move_right.1} lenken · {aim} springen, zweimal: Salto · {dash} Boost · {jump} Ballkamera") \
+	_hint_label.text = Keybinds.fill(tr("{move_forward.1}/{move_back.1} Gas/Bremse (in der Luft: kippen) · {move_left.1}/{move_right.1} lenken · {aim} springen, zweimal: Salto · {dash} Boost · {jump} Ballkamera")) \
 			if _own and (_phase == Phase.KICKOFF and _kickoff_serial <= 1 or _game_time - _time_left < 8.0) else ""
 
 

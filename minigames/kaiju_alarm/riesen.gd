@@ -19,7 +19,7 @@ static func mecha(color: Color) -> Node3D:
 	var paint := color.lerp(Color(0.95, 0.92, 0.88), 0.1)
 	for side: float in [-1.0, 1.0]:
 		var leg := Node3D.new()
-		leg.name = "LegL" if side < 0.0 else "LegR"
+		leg.name = "LegL" if side < 0.0 else "LegR" # noloc
 		leg.position = Vector3(side * 1.6, 5.6, 0)
 		root.add_child(leg)
 		var poly := LowPoly.new(1)
@@ -37,7 +37,7 @@ static func mecha(color: Color) -> Node3D:
 		poly.block(Vector3(1.7, 0.3, 2.6), Vector3(0, -4.78, -0.35), paint)
 		poly.commit(leg)
 		var arm := Node3D.new()
-		arm.name = "ArmL" if side < 0.0 else "ArmR"
+		arm.name = "ArmL" if side < 0.0 else "ArmR" # noloc
 		arm.position = Vector3(side * 3.45, 9.4, 0)
 		root.add_child(arm)
 		var limb := LowPoly.new(2)
@@ -134,7 +134,7 @@ static func monster(model: Node3D, root: Node3D, color: Color) -> void:
 		poly.block(Vector3(0.2, 0.03, 0.16), Vector3(side * 0.3, -0.13, 1.2), corals[0], Vector3(0, side * 0.75, side * 0.2))
 	poly.commit(tail)
 	# Klauen und Schwimmhäute
-	for arm in ["ArmL", "ArmR"]:
+	for arm in ["ArmL", "ArmR"]: # noloc
 		var holder: Node3D = model.get_node(arm)
 		var claw := LowPoly.new(7)
 		for k in 3:

@@ -63,10 +63,15 @@ static func points(value: float, scale := 1.0) -> int:
 	return 0
 
 
+## Ergebnis eines Ritts nach Punkten 0 bis 3.
+const RESULTS: Array[String] = ["Daneben", "Streifschuss", "Treffer", "Volltreffer"] # loc: Lanze
+
+
+## Deutsch, denn das Log ist überall gleich; zum Anzeigen tr(…, "Lanze").
 static func points_text(value: float, locked: bool, scale := 1.0) -> String:
 	if not locked:
-		return "Lanze nicht gesenkt"
-	return ["Daneben", "Streifschuss", "Treffer", "Volltreffer"][points(value, scale)]
+		return "Lanze nicht gesenkt" # loc: Lanze
+	return RESULTS[points(value, scale)]
 
 
 ## Zurückgelegter Weg (m) seit dem Start: antraben, Galopp, nach der Mitte bremsen.

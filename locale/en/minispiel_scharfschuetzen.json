@@ -1,0 +1,34 @@
+{
+	"mit %d Punkt": {
+		"plural": "mit %d Punkten",
+		"forms": [
+			"with %d point",
+			"with %d points"
+		]
+	},
+	"Durchgang %d von %d": "Round %d of %d",
+	"Erwischt von %s": "Taken out by %s",
+	"aus %d m": "from %d m",
+	"Die Zone hat dich erwischt": "The zone got you",
+	"Treffer auf %d m": "Hit at %d m",
+	"Niemand übrig": "Nobody left",
+	"Unentschieden zwischen %s": "Tie between %s",
+	"Unentschieden zwischen %d Teams": "Tie between %d teams",
+	"Unentschieden zwischen %d Spielern": "Tie between %d players",
+	"Schutzzeit: noch %d s zählt kein Treffer": "Protection: hits don't count for %d s",
+	"Ein Treffer reicht!": "One hit is enough!",
+	"{aim} halten: Zielfernrohr, {primary}: schießen": "Hold {aim}: scope, {primary}: shoot",
+	"Nach jedem Schuss die Deckung wechseln, {crouch} duckt": "Change cover after every shot, {crouch} crouches",
+	"Nach 45 s schrumpft die Zone: Lauf in den weißen Kreis auf der Karte": "The zone shrinks after 45 s: run into the white circle on the map",
+	"Gleich schrumpft die Zone. Der weiße Kreis auf der Karte bleibt sicher.": "The zone is about to shrink. The white circle on the map stays safe.",
+	"Du bist raus. {spectate_prev} / {spectate_next}: anderen zusehen": "You're out. {spectate_prev} / {spectate_next}: watch others",
+	"{primary} schießen · {aim} halten: Zielfernrohr · {crouch} ducken": "{primary} shoot · hold {aim}: scope · {crouch} crouch",
+	"Außerhalb der Zone! Lauf dem Pfeil nach": "Outside the zone! Follow the arrow",
+	"{primary} oder {aim}: Laden abbrechen": "{primary} or {aim}: stop reloading",
+	"lädt nach": "reloading",
+	"{reload}: nachladen": "{reload}: reload",
+	"Leben": "Health",
+	"Bauernhof": "Farm",
+	"Bergdorf": "Mountain Village",
+	"Hafen": "Harbor"
+}

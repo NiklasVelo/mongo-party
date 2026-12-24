@@ -21,7 +21,7 @@ const LOST_DEPTH := -2.0
 ## Umgebung (ground, road, kerb, wall, wall_height, sky_top, sky_horizon, fog), deco und seed.
 const LAYOUTS: Array[Dictionary] = [
 	{
-		"name": "Wiesenring",
+		"name": "Wiesenring", # loc
 		# Enge Kehren und Schikanen, damit sich Driften lohnt
 		"control": [
 			Vector2(0, -62), Vector2(50, -70), Vector2(84, -64), Vector2(94, -42), Vector2(76, -26),

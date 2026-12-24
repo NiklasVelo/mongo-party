@@ -1,0 +1,20 @@
+{
+	"kein Tipp": "no bet",
+	"Gewonnen hat %s!": "The winner is %s!",
+	"%d. im Ziel": "place %d",
+	"letzter Platz": "last place",
+	"Du schaust zu – %d s": "Spectating – %d s",
+	"Auf wen setzt du? (Taste 1–5)   %d s": "Who are you betting on? (keys 1–5)   %d s",
+	"Du hast auf %s gesetzt – geheim bis zum Ende!   %d s": "You bet on %s – secret until the end!   %d s",
+	"Getippt: %d von %d": "Bets in: %d of %d",
+	"(dein Tipp)": "(your bet)",
+	"Es geht los …": "Here we go …",
+	"Zu spät – du hast auf niemanden gesetzt und verlierst.": "Too late – you didn't bet on anyone and lose.",
+	"Das Rennen läuft!": "The race is on!",
+	"Auflösung": "Results",
+	"Kirsch Komet": "Cherry Comet",
+	"Wilde Welle": "Wild Wave",
+	"Donner Dotter": "Buttercup Bolt",
+	"Lavendel Turbo": "Lavender Turbo",
+	"Minze Mirakel": "Minty Miracle"
+}

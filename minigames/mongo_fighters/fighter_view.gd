@@ -21,7 +21,7 @@ const FighterSim := preload("res://minigames/mongo_fighters/fighter_sim.gd")
 ## Zur Kamera gedreht (Bogenmaß), damit man Gesicht und Fäuste sieht.
 const TURN_TO_CAMERA := 0.35
 const ATTACH_PATHS := { "head": "Model/Head", "torso": "Model/Torso", "arm_l": "Model/ArmL", "arm_r": "Model/ArmR",
-		"leg_l": "Model/LegL", "leg_r": "Model/LegR", "root": "Model" }
+		"leg_l": "Model/LegL", "leg_r": "Model/LegR", "root": "Model" } # noloc
 ## So schnell holt das Bild nach einer Trefferpause den wahren Stand ein (1/s).
 const CATCH_UP := 16.0
 ## Der Sieger jubelt erst, wenn der letzte Schlag zu sehen war.

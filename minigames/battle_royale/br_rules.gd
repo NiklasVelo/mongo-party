@@ -8,7 +8,7 @@ extends RefCounted
 # --- Seltenheit ---
 enum Rarity { GRAY, GREEN, BLUE, PURPLE, GOLD }
 
-const RARITY_NAMES: Array[String] = ["Grau", "Grün", "Blau", "Lila", "Gold"]
+const RARITY_NAMES: Array[String] = ["Grau", "Grün", "Blau", "Lila", "Gold"] # loc
 const RARITY_COLORS: Array[Color] = [
 	Color(0.68, 0.7, 0.72), Color(0.25, 0.85, 0.3), Color(0.25, 0.55, 1.0), Color(0.72, 0.3, 1.0), Color(1.0, 0.75, 0.15),
 ]
@@ -23,7 +23,7 @@ const RARITY_WEIGHTS: Array[float] = [35, 30, 20, 11, 4]
 ## (aus der Hüfte / gezielt). head: Kopftreffer. auto: Dauerfeuer. rarity: eigene Anteile der
 ## Stufen statt RARITY_WEIGHTS. reserve: Schuss zum Nachladen (-1 = unbegrenzt).
 const WEAPONS := {
-	"pistol": { "name": "Pistole", "chance": 25.0, "damage": 25.0, "pellets": 1, "mag": 12, "cooldown": 0.25,
+	"pistol": { "name": "Pistole", "chance": 25.0, "damage": 25.0, "pellets": 1, "mag": 12, "cooldown": 0.25, # loc
 		"reload": 1.2, "reserve": -1, "head": 1.5, "spread": 1.6, "spread_aim": 0.5, "range": 120.0, "auto": false,
 		"rarity": [45, 35, 20, 0, 0] },
 	"smg": { "name": "Maschinenpistole", "chance": 23.0, "damage": 12.0, "pellets": 1, "mag": 30, "cooldown": 0.08,
@@ -44,7 +44,7 @@ const WEAPONS := {
 ## chance: Anteil an allen gefundenen Gegenständen (%). stack: so viele passen auf einen Platz,
 ## found: so viele liegen an einer Fundstelle. use: Dauer der Benutzung.
 const ITEMS := {
-	"grenade": { "name": "Granate", "chance": 25.0, "stack": 3, "found": 2, "use": 0.0, "color": Color(0.5, 0.6, 0.3) },
+	"grenade": { "name": "Granate", "chance": 25.0, "stack": 3, "found": 2, "use": 0.0, "color": Color(0.5, 0.6, 0.3) }, # loc
 	"bandage": { "name": "Verband", "chance": 25.0, "stack": 3, "found": 2, "use": 2.0, "color": Color(0.95, 0.9, 0.85) },
 	"medkit": { "name": "Verbandskasten", "chance": 10.0, "stack": 1, "found": 1, "use": 5.0, "color": Color(0.35, 0.9, 0.45) },
 	"shield": { "name": "Schildtrank", "chance": 40.0, "stack": 2, "found": 1, "use": 3.0, "color": Color(0.3, 0.6, 1.0) },
@@ -59,7 +59,7 @@ const KNIFE_SLOT := 0
 ## Jeder hat es ab dem Absprung fest auf dem ersten Platz: nicht ablegbar, nicht tauschbar, liegt nie in
 ## Kisten oder am Boden. Grau, also schwach. range: Reichweite ab der Brust bis zur Trefferzone,
 ## cone: halber Öffnungswinkel vor der Figur (Grad).
-const KNIFE := { "name": "Messer", "damage": 20.0, "cooldown": 0.6, "range": 1.6, "cone": 60.0 }
+const KNIFE := { "name": "Messer", "damage": 20.0, "cooldown": 0.6, "range": 1.6, "cone": 60.0 } # loc
 
 const MAX_HEALTH := 100.0
 const MAX_SHIELD := 100.0
@@ -211,11 +211,11 @@ static func is_knife(item: Dictionary) -> bool:
 	return item.get("kind", "") == "knife"
 
 
-## Name ohne Stufe und Anzahl.
+## Name ohne Stufe und Anzahl, in der eigenen Sprache.
 static func title(kind: String) -> String:
 	if kind == "knife":
-		return KNIFE["name"]
-	return WEAPONS[kind]["name"] if WEAPONS.has(kind) else ITEMS[kind]["name"]
+		return Loc.t(KNIFE["name"])
+	return Loc.t(WEAPONS[kind]["name"] if WEAPONS.has(kind) else ITEMS[kind]["name"])
 
 
 ## Anzeigename, bei Waffen mit Stufe, z. B. „Sturmgewehr (Lila)“ oder „Granate x2“.
@@ -223,8 +223,8 @@ static func label(item: Dictionary) -> String:
 	if item.is_empty():
 		return ""
 	if is_weapon(item) or is_knife(item):
-		return "%s (%s)" % [title(item["kind"]), RARITY_NAMES[item["rarity"]]]
-	var text: String = ITEMS[item["kind"]]["name"]
+		return "%s (%s)" % [title(item["kind"]), Loc.t(RARITY_NAMES[item["rarity"]])]
+	var text := title(item["kind"])
 	return text if item["count"] <= 1 else "%s x%d" % [text, item["count"]]
 
 

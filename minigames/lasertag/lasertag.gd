@@ -241,7 +241,7 @@ func _group_of(id: int) -> int:
 
 
 func _group_name(group: int) -> String:
-	return Teams.team_name(group) if is_team_mode() else get_player_name(group)
+	return Loc.render(group_label(group))
 
 
 func _color_of(id: int) -> Color:
@@ -535,12 +535,12 @@ func _on_hit(victim: int, shooter: int, points: Dictionary) -> void:
 	if victim == local_id():
 		_reload_left = 0.0
 		Sfx.play("laser_treffer", -8.0)
-		_center_label.text = "Ausgeschaltet von %s!" % get_player_name(shooter)
+		_center_label.text = tr("Ausgeschaltet von %s!") % get_player_name(shooter)
 		_flash(0.4)
 	elif shooter == local_id():
 		Sfx.play("fund", -14.0)
 		_crosshair.hit(true)
-		var text := "%s ausgeschaltet!" % get_player_name(victim)
+		var text := tr("%s ausgeschaltet!") % get_player_name(victim)
 		_center_label.text = text
 		_after(0.9, func() -> void:
 			if _center_label.text == text:
@@ -965,7 +965,7 @@ func _update_hud() -> void:
 		_hearts.set_lives(int(_lives.get(local_id(), _max_lives())), _max_lives())
 		_cells.set_cells(_ammo, MAG_SIZE, clampf(1.0 - _reload_left / RELOAD_TIME, 0.01, 1.0) if _reload_left > 0.0 else 0.0)
 	if _avatars.local_avatar == null:
-		_hint_label.text = Keybinds.fill("Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)")
+		_hint_label.text = Keybinds.fill(tr("Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and _state == State.PLAY:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _state == State.PLAY and not playing:

@@ -665,7 +665,7 @@ func _on_stage(stage: int) -> void:
 	_pulling = false
 	_cam_pan = 0.0
 	if not NetworkManager.is_dedicated_server():
-		_add_feed("Level %d: %s" % [stage + 1, _level_name(stage)], Color(1.0, 0.85, 0.4))
+		_add_feed(tr("Level %d: %s") % [stage + 1, _level_name(stage)], Color(1.0, 0.85, 0.4))
 		Sfx.play("jubel", -12.0, 0.0, self)
 		_place_camera(true)
 
@@ -736,10 +736,10 @@ func _on_knocked(id: int, hit: PackedInt32Array, score: int, shots: int, bonus: 
 	if id != local_id():
 		return
 	if bonus > 0:
-		_add_feed("Alle Pokale! Bonus +%d" % bonus, Color(1.0, 0.85, 0.3))
+		_add_feed(tr("Alle Pokale! Bonus +%d") % bonus, Color(1.0, 0.85, 0.3))
 		Sfx.play("jubel", -6.0, 0.0, self)
 	elif gained > 0:
-		_add_feed(("+%d  Pokal!" % gained) if targets > 0 else "+%d" % gained,
+		_add_feed((tr("+%d  Pokal!") % gained) if targets > 0 else "+%d" % gained,
 				Color(1.0, 0.85, 0.3) if targets > 0 else Color(0.9, 0.95, 1.0))
 
 
@@ -974,7 +974,7 @@ func _build_hud() -> void:
 	var kit := HudKit.make(self)
 	_state = Hud.new()
 	kit.add(_state, HudKit.TOP_LEFT)
-	_clock = HudKit.Clock.new("Level 1 von %d" % _levels.size())
+	_clock = HudKit.Clock.new(tr("Level 1 von %d") % _levels.size())
 	kit.add(_clock, HudKit.TOP)
 	_board = HudKit.Board.new()
 	_board.title = "Punkte"
@@ -1003,11 +1003,11 @@ func _update_hud() -> void:
 	var total := Rules.count_targets(_fort)
 	_state.visible = playing and not over
 	if _state.visible:
-		_state.show_state(["%s: %s" % [Rules.MAP_NAMES[_map], _level_name(_stage)], _score[me], _shots[me], Rules.SHOTS,
+		_state.show_state(["%s: %s" % [tr(Rules.MAP_NAMES[_map]), _level_name(_stage)], _score[me], _shots[me], Rules.SHOTS,
 				total - _targets_left(me), total, Rules.bonus_per_shot(_fort)])
 	_clock.visible = not over
 	_clock.set_time(_time_left)
-	_clock.set_caption("Gleich: Level %d" % (_stage + 1) if _pause_left > 0.0 else "Level %d von %d" % [_stage + 1, _levels.size()])
+	_clock.set_caption(tr("Gleich: Level %d") % (_stage + 1) if _pause_left > 0.0 else tr("Level %d von %d") % [_stage + 1, _levels.size()])
 	var extra := {}
 	for id in players:
 		extra[id] = { "gone": _gone.has(id) }
@@ -1019,13 +1019,13 @@ func _update_hud() -> void:
 	if _view < 0:
 		_view_label.text = "Alle Bahnen"
 	else:
-		_view_label.text = "Deine Bahn" if owner == me else "Bahn von %s" % get_player_name(owner)
+		_view_label.text = tr("Deine Bahn") if owner == me else tr("Bahn von %s") % get_player_name(owner)
 	if over:
-		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom")
+		_hint_label.text = Keybinds.fill(tr("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom"))
 	elif playing and _view >= 0 and owner == me and _can_shoot(me):
-		_hint_label.text = Keybinds.fill("{primary} gedrückt halten und nach hinten ziehen, loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen · {move_left} / {move_right}: Kamera · Mausrad: Zoom")
+		_hint_label.text = Keybinds.fill(tr("{primary} gedrückt halten und nach hinten ziehen, loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen · {move_left} / {move_right}: Kamera · Mausrad: Zoom"))
 	else:
-		_hint_label.text = Keybinds.fill("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom")
+		_hint_label.text = Keybinds.fill(tr("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom"))
 
 
 ## Flugspur der gezeigten Bahn, auf den anderen aus.
@@ -1097,7 +1097,7 @@ func _place(node: Control, ax: float, ay: float, left: float, top: float, right:
 
 
 func _level_name(stage: int) -> String:
-	return Rules.LEVEL_NAMES[_map][_levels[stage]]
+	return tr(Rules.LEVEL_NAMES[_map][_levels[stage]])
 
 
 func _add_feed(text: String, color: Color) -> void:

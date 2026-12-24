@@ -91,7 +91,7 @@ func _draw_inventory() -> void:
 	for i in mini(slots.size(), Rules.SLOTS):
 		var raised := -8.0 if i == selected else 0.0
 		draw_slot(self, Rect2(start + Vector2(i * (SLOT.x + GAP), raised), SLOT), i, slots[i], i == selected)
-	_text(Vector2(start.x - 112.0, size.y - 22.0), "Tab: Inventar", 14, Color(1, 1, 1, 0.75), 100.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(start.x - 112.0, size.y - 22.0), Loc.t("Tab: Inventar"), 14, Color(1, 1, 1, 0.75), 100.0, HORIZONTAL_ALIGNMENT_RIGHT)
 	# Leben und Schild darüber, mit dem Namen des gewählten Gegenstands
 	var y := start.y - 22.0
 	_bar(Rect2(start.x, y, width, 14), health / Rules.MAX_HEALTH, Color(0.3, 0.85, 0.35), ceili(health))
@@ -99,7 +99,7 @@ func _draw_inventory() -> void:
 	var chosen: Dictionary = slots[selected] if selected < slots.size() else {}
 	if not chosen.is_empty():
 		_text(Vector2(start.x, y - 28), Rules.label(chosen), 20, Rules.color(chosen).lightened(0.2))
-	_text(Vector2(start.x, y - 28), "Abschüsse: %d" % kills, 18, Color.WHITE, width, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(start.x, y - 28), Loc.t("Abschüsse: %d") % kills, 18, Color.WHITE, width, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 ## Beschriftung eines Platzes: das Messer zeigt seine Taste, die Beuteplätze 1 bis 5.
@@ -128,7 +128,7 @@ static func draw_slot(on: Control, rect: Rect2, index: int, item: Dictionary, ch
 		return
 	if Rules.is_knife(item): # keine Munition, keine Anzahl
 		if big or icon == null:
-			text(on, rect.position + Vector2(2, rect.size.y - 10.0), Rules.title("knife"), 13 if big else 12,
+			text(on, rect.position + Vector2(2, rect.size.y - 10.0), Rules.title("knife"), 13 if big else 12, # noloc
 					Color.WHITE, rect.size.x - 4.0, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var amount := "x%d" % item["count"]
