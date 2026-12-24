@@ -352,6 +352,7 @@ func _make_card(tier: int, reached: bool, is_next: bool) -> PanelContainer:
 		lines.add_child(coin)
 	var name_label := _label(cosmetic.title if cosmetic else BattlePass.reward_text(tier), 13, Color.WHITE if reached or is_next else Color(0.85, 0.85, 0.9))
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	PartyTheme.keep_name_fitting(name_label)
 	name_label.custom_minimum_size.x = CARD_SIZE.x - 12.0
 	lines.add_child(name_label)
 	var kind := _label(cosmetic.rarity_name() if cosmetic else "Münzen", 13, grade)

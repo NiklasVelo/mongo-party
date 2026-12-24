@@ -93,10 +93,16 @@ func setup(info: MinigameInfo, tint: Color) -> void:
 	var text := _label(info.description, 14, Color(0.86, 0.84, 0.93))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	text.max_lines_visible = 4
 	text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	text.position = Vector2(18, 240)
 	text.size = Vector2(SIZE.x - 36, 84)
+	# Lange Beschreibungen kleiner statt abgeschnitten
+	var font := ThemeDB.fallback_font
+	for font_size in [14, 13, 12, 11]:
+		text.add_theme_font_size_override("font_size", font_size)
+		text.max_lines_visible = int(text.size.y / font.get_height(font_size))
+		if font.get_multiline_string_size(tr(info.description), HORIZONTAL_ALIGNMENT_LEFT, text.size.x, font_size).y <= text.size.y:
+			break
 	add_child(text)
 	_chip_row.position = Vector2(0, 328)
 	_chip_row.size = Vector2(SIZE.x, CHIP * 2.0)

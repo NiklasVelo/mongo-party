@@ -149,6 +149,7 @@ func _make_card(info: MinigameInfo) -> Control:
 	var title := _label(info.title, 20, Color.WHITE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	PartyTheme.keep_name_fitting(title)
 	head.add_child(title)
 	var only := Button.new()
 	only.text = "Nur diesen"
