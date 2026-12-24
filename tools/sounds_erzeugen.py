@@ -1007,6 +1007,23 @@ def sand_rieseln():
     return buf
 
 
+def sprung_bereit():
+    """Der Sprung ist wieder geladen (Sand Run): zwei kurze helle Töne nach oben, weich angeschlagen und schnell weg."""
+    return notes(0.3, 0.07, (0.0, 1319), (0.06, 1976))
+
+
+def sprung_gesperrt():
+    """Der Sprung lädt noch (Sand Run): ein dumpfes, kurzes „Bup“ nach unten, mit etwas Oberton für kleine Lautsprecher."""
+    buf = silence(0.2)
+    phase = 0.0
+    for i in range(len(buf)):
+        t = i / R
+        phase += 2 * math.pi * (195 + 150 * math.exp(-t / 0.03)) / R
+        tone = math.sin(phase) + 0.55 * math.sin(2 * phase) + 0.3 * math.sin(3 * phase)
+        buf[i] = tone * min(1.0, t / 0.003) * math.exp(-t / 0.055)
+    return buf
+
+
 def plopp():
     """Der Kopf geht ab oder rastet ein (Emote „Kopfkreisel“): ein Korken, kurz und hohl, mit etwas Luft dahinter."""
     buf = silence(0.26)
@@ -1051,8 +1068,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, wind_leise, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel, sand_rieseln]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel, sand_rieseln]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel, sand_rieseln, sprung_bereit, sprung_gesperrt]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel, sand_rieseln, sprung_bereit, sprung_gesperrt]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, wind_leise, kurbel, scheinwerfer, bomber, jaeger]
 
 

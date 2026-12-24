@@ -3,7 +3,8 @@ extends Node
 ##   godot --headless --path . res://tools/sand_run_test.tscn
 ## Prüft das Feld (Größe, Startplätze, Betreten, Wegbrechen, Kanten, verlorene Pakete), dass ein Client mit verspäteten
 ## Meldungen am Ende denselben Sand hat wie der Server, die echte Laufphysik (Stehenbleiben fällt, Rennen trägt, ein
-## Sprung schafft zwei Felder und lädt dann), Ausscheiden, Sieg, Gleichstand, Teams, Weggang, Rekord, den sicheren Stand
+## Sprung schafft zwei Felder und lädt dann), das nötige Tempo (Durchrennen trägt, Feld für Feld gehen bricht ein), die
+## Töne zum Sprung (bereit, lädt noch), Ausscheiden, Sieg, Gleichstand, Teams, Weggang, Rekord, den sicheren Stand
 ## des Siegers und ganze Bot-Runden. Endet mit 0 (alles gut) oder 1.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -26,7 +27,7 @@ func _ready() -> void:
 	GameManager.set_process(false)
 	await get_tree().process_frame
 	var tests: Array[Callable] = [_test_info, _test_field, _test_tread, _test_rescue, _test_reports, _test_same_sand, _test_walking,
-			_test_jump, _test_rim, _test_out, _test_tie, _test_alone, _test_teams, _test_leaver, _test_timeout, _test_winner_stands, _test_bots]
+			_test_pace, _test_jump, _test_jump_sounds, _test_rim, _test_out, _test_tie, _test_alone, _test_teams, _test_leaver, _test_timeout, _test_winner_stands, _test_bots]
 	for test in tests:
 		await test.call()
 		_done += 1 # ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
@@ -252,6 +253,146 @@ func _test_walking() -> void:
 		own.teleport(spot, 0.0)
 		await _run_own(game, 2.0, func(_pos: Vector3) -> Vector2: return Vector2.ZERO)
 		_check(own.global_position.y < -2.0, "Wer bei %s stehen bleibt, fällt nicht (y %.2f)" % [spot, own.global_position.y])
+	game.free()
+
+
+## Durchrennen trägt, auch schräg über Ecken, in Schlangenlinien, im engen Kreis, aus dem Stand und nach dem Sturz auf die
+## nächste Ebene. Wer Feld für Feld geht und dazwischen kurz anhält, bricht ein.
+func _test_pace() -> void:
+	Engine.time_scale = 8.0
+	Engine.physics_ticks_per_second = 480
+	var game := _start(12) # die Stehenden der anderen brechen weit außen ein, abseits der Wege hier
+	game._running = true
+	game._crumble_quiet = INF # viele Töne im Zeitraffer bringen Godots Tonmischer ab und zu zum Absturz
+	var own: PlayerAvatar = game._avatars.local_avatar
+	for i in 6:
+		var way := Vector2.from_angle(TAU * i / 6.0 + 0.4)
+		var across := Vector3(way.x, 0, way.y)
+		for style: String in ["geradeaus", "Schlangenlinie", "Kreis", "aus dem Stand", "nach dem Sturz", "Schritte"]:
+			_refill(game)
+			own.teleport(across * -7.0 + Vector3(0.3, 7.0 if style == "nach dem Sturz" else 0.02, 0.1 * i), 0.0)
+			own.velocity = Vector3.ZERO
+			# Anlauf in der Schonzeit, außer wenn das Loslaufen selbst geprüft wird
+			game._elapsed = Game.GRACE - (0.0 if style in ["aus dem Stand", "nach dem Sturz"] else 0.3)
+			var time := [0.0]
+			var ground := [-1.0]
+			var from := [own.global_position]
+			var pause := [0.0]
+			var lowest := [INF]
+			await _run_own(game, 2.6, func(pos: Vector3) -> Vector2:
+				time[0] += DT
+				match style:
+					"Schlangenlinie":
+						return way.rotated(sin(time[0] * 5.0))
+					"Kreis":
+						return way.rotated(time[0] * PlayerAvatar.SPEED / 3.5) # in 2,6 s nicht ganz herum
+					"nach dem Sturz": # erst gelandet, dann 0,1 s später los
+						if ground[0] < 0.0 and pos.y < 0.05:
+							ground[0] = time[0]
+						return way if ground[0] >= 0.0 and time[0] - ground[0] >= 0.1 else Vector2.ZERO
+					"Schritte": # ein Feld weit, ausbremsen, 0,1 s stehen
+						pause[0] -= DT
+						if pause[0] <= 0.0 and Vector2(pos.x - from[0].x, pos.z - from[0].z).length() >= Field.TILE - 0.4:
+							pause[0] = 0.15 + 0.1
+							from[0] = pos + across * 0.4
+						return Vector2.ZERO if pause[0] > 0.0 else way
+				return way, func() -> void: lowest[0] = minf(lowest[0], own.global_position.y))
+			_check((lowest[0] < -0.6) == (style == "Schritte"), "%s, Richtung %d: tiefster Punkt %.2f" % [style, i, lowest[0]])
+	game.free()
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
+
+
+func _refill(game: Game) -> void:
+	for index in game._field.states.size():
+		if game._field.states[index] in [Field.State.SINKING, GONE]:
+			game._field.restore(index)
+			game._view.show_restored(index)
+	game._field._due.clear()
+	game._last_report.clear()
+
+
+## Der Bereit-Ton kommt je Aufladung einmal, der Sperr-Ton nur beim Drücken während des Ladens. Beide nur für den Spieler
+## an diesem Gerät, solange er lebt und die Runde läuft.
+func _test_jump_sounds() -> void:
+	var game := _start(8)
+	var own: PlayerAvatar = game._avatars.local_avatar
+	own.bot = false
+	own.controls_enabled = true
+	var heard := { "sprung_bereit": 0, "sprung_gesperrt": 0 }
+	game.child_entered_tree.connect(func(node: Node) -> void:
+		for sound: String in heard:
+			if node is AudioStreamPlayer and (node as AudioStreamPlayer).stream == Sfx.SOUNDS[sound][0]:
+				_check((node as AudioStreamPlayer).bus == Sfx.BUS, "%s hört nicht auf den Regler für Effekte" % sound)
+				heard[sound] += 1)
+	var tap := func() -> void: # ein Tastendruck, ein Physikschritt lang
+		await get_tree().physics_frame
+		Input.action_press("jump")
+		game._physics_process(DT)
+		await get_tree().physics_frame
+		Input.action_release("jump")
+		game._physics_process(DT)
+	var wait := func(seconds: float) -> void:
+		for i in roundi(seconds / DT):
+			await get_tree().physics_frame
+			game._physics_process(DT)
+	var expect := func(ready: int, denied: int, when: String) -> void:
+		_check(heard["sprung_bereit"] == ready and heard["sprung_gesperrt"] == denied, "%s: Töne %s statt %d/%d" % [when, heard, ready, denied])
+	# Vor „Los!“
+	game._jump_left[1] = 0.3
+	await tap.call()
+	await wait.call(0.5)
+	expect.call(0, 0, "vor dem Start")
+	game._jump_left.clear()
+	game._running = true
+	game._elapsed = -1000.0 # der Sand soll liegen bleiben
+	own.teleport(Vector3(0.3, 0.02, 0.3), 0.0)
+	own.velocity = Vector3.ZERO
+	await wait.call(0.3)
+	expect.call(0, 0, "ohne Sprung")
+	# Absprung, gleich noch einmal gedrückt: stumm. Später gedrückt: gesperrt, Hämmern zählt einmal.
+	await tap.call()
+	await wait.call(0.2)
+	_check(not own.is_on_floor() and not game.jump_ready(1), "Taste löst keinen Sprung aus")
+	await tap.call()
+	expect.call(0, 0, "in der Luft")
+	await wait.call(0.8)
+	for i in 4:
+		await tap.call()
+	expect.call(0, 1, "Hämmern während des Ladens")
+	await wait.call(0.5)
+	await tap.call()
+	expect.call(0, 2, "zweiter Druck")
+	await wait.call(3.0)
+	expect.call(1, 2, "nach dem Laden")
+	await tap.call()
+	await wait.call(4.0)
+	expect.call(2, 2, "zweiter Sprung")
+	# Mitspieler, Bots, offenes Menü, Ausgeschiedene und das Spielende bleiben stumm
+	var other: PlayerAvatar = game._avatars.get_avatar(2)
+	other.is_local = true
+	other.collision_mask = 1
+	game._jump_left[2] = 0.7
+	await tap.call()
+	await wait.call(4.0)
+	expect.call(3, 2, "Ladezeit einer anderen Figur")
+	for case: String in ["Bot", "Menü", "versunken", "Spielende"]:
+		var before := heard.duplicate()
+		own.bot = case == "Bot"
+		GameManager.local_menu_open = case == "Menü"
+		if case == "versunken":
+			game._alive.erase(1)
+		else:
+			game._alive.assign(game.players)
+		if case == "Spielende":
+			game._on_game_over(PackedInt32Array())
+		own.jump_factor = 0.0
+		game._jump_left[1] = 1.0
+		await tap.call()
+		await wait.call(1.2)
+		var ready: int = 1 if case == "Menü" else 0 # dort läuft das Spiel weiter, nur die Taste zählt nicht
+		expect.call(before["sprung_bereit"] + ready, before["sprung_gesperrt"], case)
+	GameManager.local_menu_open = false
 	game.free()
 
 

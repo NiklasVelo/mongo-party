@@ -7,7 +7,7 @@ shader_type spatial;
 
 uniform float now = 0.0;
 uniform bool crumble = false;
-uniform float sink_time = 0.4;
+uniform float sink_time = 0.25; // setzt sand_view.gd aus SINK_TIME
 // Blick auf die eigene Figur: Felder höherer Ebenen, die zwischen Kamera (eye) und Figur (focus) liegen, weichen aus.
 uniform vec3 eye = vec3(0.0, 100.0, 0.0);
 uniform vec3 focus = vec3(0.0, 100.0, 0.0);

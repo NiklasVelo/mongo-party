@@ -159,12 +159,18 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   obersten `√(78 × Spieler + 130)` Felder (2 Spieler 17, 4: 21, 8: 27, 12: 33). Jede Ebene ragt ringsum 2,5 Felder über
   die darüber hinaus: Wer oben über den Rand rennt und bremst, landet auf der nächsten. Startplätze liegen auf einem Kreis,
   alle gleich weit von Mitte und Rand.
-- **Sand:** Ein betretenes Feld sackt sofort ab und bricht nach 0,4 s weg (`SINK_TIME`); wer rennt (6,5 m/s), ist dann
-  zwei Felder weiter. Nur das Feld unter der Mitte der Figur zählt, ein Läufer zieht also eine Spur von einem Feld.
+- **Sand:** Ein betretenes Feld sackt sofort ab und bricht nach 0,25 s weg (`SINK_TIME`, bis 25.12.2026 0,4 s); wer rennt
+  (6,5 m/s), ist dann im nächsten oder übernächsten Feld. Nachgemessen mit echter Laufphysik (30 Versuche je Zahl, eigener
+  Rechner ohne Ping): Geradeaus in jede Richtung, Schlangenlinien, Kurven bis 90°, Loslaufen aus dem Stand und nach dem Sturz
+  auf die nächste Ebene halten immer. Feld für Feld gehen und dazwischen 0,1 s stehen bricht binnen 2,3 s in 97 % ein (mit
+  0,4 s nur in 10 %). Bei 0,22 s misslingt schon jeder zehnte Neustart nach einem Sturz (0,15 s Reaktionszeit). Nur das Feld unter der Mitte der Figur zählt, ein Läufer zieht also eine Spur von einem Feld.
   Steht die Mitte über einem Loch, zählen die Felder, auf deren Kante die Figur noch steht. Die erste Sekunde nach „Los!“
   hält der Sand.
 - **Springen** reicht aus dem Lauf über zwei fehlende Felder (`JUMP_FACTOR` 0,85) und lädt danach 3 s nach (Ring unten
-  rechts). Dauerspringen bringt deshalb nichts: höchstens ein Fünftel der Zeit in der Luft.
+  rechts). Dauerspringen bringt deshalb nichts: höchstens ein Fünftel der Zeit in der Luft. Man hört es auch: `sprung_bereit`
+  (zwei helle Töne nach oben), sobald er geladen ist, `sprung_gesperrt` (dumpfer Ton), wenn man währenddessen die Sprungtaste
+  drückt, höchstens alle 0,4 s und nicht in den ersten 0,6 s nach dem Absprung. Beides nur beim Spieler selbst, solange er
+  läuft, nie für Bots, Mitspieler oder Zuschauer.
 - **Raus** ist, wer im Treibsand unter der letzten Ebene ankommt. Im selben Augenblick versunken = gleicher Platz. Danach schaut
   man zu (`spectate_prev`/`spectate_next`). Dem Sieger gibt der Server den Sand unter den Füßen zurück (`rescue`), damit er beim
   Jubeln nicht einbricht; das Schlussbild macht `minigames/shared/finale.gd`.
@@ -181,9 +187,11 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 - **Bots:** siehe [bots.md](bots.md). Messreihe ohne Netz: `tools/sand_run_messreihe.tscn` (Dauer, Rest an Sand, Startplätze).
 - **Gemessen mit Bots** (mittel, 24.12.2026, 19 bis 99 Runden je Zahl; Mitte der Rundendauer, in Klammern kürzeste und
   längste): 1 Spieler 69 s (41–95), 2: 49 s (33–70), 4: 47 s (36–56), 8: 43 s (34–51), 12: 43 s (36–65). Der Erste ist bei 4
-  Spielern nach 37 s raus, bei 12 nach 26 s. Kein Startplatz ist bevorzugt (99 Runden zu zwölft: 4 bis 14 Siege je Platz, mit
+  Spielern nach 37 s raus, bei 12 nach 26 s. Das war noch mit 0,4 s; mit 0,25 s (25.12.2026, 8 bis 10 Runden je Zahl) fast
+  dasselbe: 1 Spieler 66 s (43–90), 4: 43 s (36–49), 8: 40 s (32–44), 12: 44 s (36–50), der Erste ist bei 4 nach 35 s, bei
+  12 nach 26 s raus. Das Feld blieb deshalb gleich groß. Kein Startplatz ist bevorzugt (99 Runden zu zwölft: 4 bis 14 Siege je Platz, mit
   Zufall allein genauso zu erwarten, Chi-Quadrat 9,2 bei 11 Freiheitsgraden).
-- Tests: `tools/sand_run_test.tscn` (Feld, Regeln, verspätete Meldungen, Laufen und Springen mit echter Physik, Ende in allen
+- Tests: `tools/sand_run_test.tscn` (Feld, Regeln, verspätete Meldungen, Laufen und Springen mit echter Physik, nötiges Tempo, Töne, Ende in allen
   Fällen, Bot-Runden), über das Netz `tools/sand_run_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (am Ende überall Feld für Feld
   derselbe Sand).
 
