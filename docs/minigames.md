@@ -250,8 +250,11 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 - Tempo und Sprung sind um 20 % erhöht (Sprung ca. 1,9 m hoch, ca. 6 m weit). Allgemein
   gibt es jetzt etwas Spielraum beim Springen: kurz nach der Kante und kurz vor der Landung.
 - Zeitlimit 140 s. Wertung: wer im Ziel ist nach Zeit, alle anderen nach Fortschritt.
-  Sind alle im Ziel oder ist die Zeit um, fliegen alle außer dem Sieger in die Luft; der
-  Sieger jubelt noch 2 s.
+  Ab zwei Teilnehmern endet die Runde, sobald mindestens einer im Ziel ist und höchstens
+  einer noch läuft (auch weil jemand gegangen ist); der Übrige ist Letzter („Rennen vorbei!“).
+  Zu zweit endet sie also mit dem ersten Zieleinlauf. Ist noch niemand im Ziel, läuft sie weiter.
+  Sind alle im Ziel, nur noch einer unterwegs oder die Zeit um, fliegen alle außer dem Sieger in
+  die Luft; der Sieger jubelt noch 2 s.
   Rechts oben steht die Live-Rangliste.
 - **Aussehen:** `kulisse.gd` baut je Strecke eine Umgebung (Wolkenreich mit Inseln, Ballons und Regenbogen; Festung über der
   Lava mit Vulkan; versunkener Dschungeltempel mit Pyramide). Neben der Strecke bleibt ein Streifen von 15 m frei, damit

@@ -5,6 +5,7 @@ extends Minigame
 ##
 ## Wertung: Wer im Ziel ist, nach Zielzeit. Wer es nach TIME_LIMIT nicht geschafft
 ## hat, nach Fortschritt (weiteste erreichte Stelle auf festem Boden).
+## Ab zwei Teilnehmern endet die Runde auch, wenn nach dem ersten Zieleinlauf nur noch einer läuft.
 ##
 ## Server: verfolgt Fortschritt und Zieleinlauf anhand der Positionen und beendet das Spiel.
 ## Clients: steuern ihre Figur. Checkpoints, Neustart nach Absturz, bröckelnde Platten
@@ -32,6 +33,9 @@ const CRUMBLE_RESPAWN := 3.0
 const KNOCKBACK_SPEED := 10.0
 ## Zum Schluss fliegen alle außer dem Sieger in die Luft, der Sieger jubelt noch so lange (s)
 const CELEBRATE_TIME := 2.0
+
+## Warum die Runde endet
+enum End { ALL_DONE, LAST_ONE, TIME }
 
 @onready var _course_root: Node3D = $Course
 @onready var _avatars: AvatarSync = $Avatars
@@ -312,17 +316,20 @@ func _server_tick(delta: float) -> void:
 			NetworkManager.log_info("Jump and Run: %s im Ziel nach %.1f s" % [get_player_name(id), _clock])
 			_on_finished(id, _clock)
 			rpc_clients(&"_rpc_finished", id, _clock)
-	var everyone_done := true
+	var open := 0
 	for id in players:
 		if _avatars.avatars.has(id) and not _finish_times.has(id):
-			everyone_done = false
-	if _end_timer < 0.0 and (everyone_done or _clock >= TIME_LIMIT):
+			open += 1
+	# Wer als Einziger noch läuft, ist ohnehin Letzter
+	var last_one := open == 1 and players.size() > 1 and not _finish_times.is_empty()
+	if _end_timer < 0.0 and (open == 0 or last_one or _clock >= TIME_LIMIT):
+		var reason := End.ALL_DONE if open == 0 else (End.LAST_ONE if last_one else End.TIME)
 		_end_timer = CELEBRATE_TIME
 		# Jetzt festhalten, danach ändert sich nichts mehr an der Wertung
 		_ranking = _make_final_ranking()
 		var winners: Array = _ranking[0] if not _ranking.is_empty() else []
-		_on_time_up(everyone_done, winners)
-		rpc_clients(&"_rpc_time_up", everyone_done, winners)
+		_on_round_over(reason, winners)
+		rpc_clients(&"_rpc_round_over", reason, winners)
 	if _end_timer >= 0.0:
 		_end_timer -= delta
 		if _end_timer < 0.0:
@@ -350,8 +357,8 @@ func _rpc_finished(id: int, time: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_time_up(everyone_done: bool, winners: Array) -> void:
-	_on_time_up(everyone_done, winners)
+func _rpc_round_over(reason: End, winners: Array) -> void:
+	_on_round_over(reason, winners)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -372,12 +379,15 @@ func _on_finished(id: int, time: float) -> void:
 			_show_message(tr("Im Ziel! Platz %d · %s") % [_finish_times.size(), _format_time(time)], 4.0)
 
 
-func _on_time_up(everyone_done: bool, winners: Array) -> void:
+func _on_round_over(reason: End, winners: Array) -> void:
 	_running = false
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
-	if not everyone_done:
-		_show_message("Zeit um!", 5.0)
+	match reason:
+		End.LAST_ONE:
+			_show_message("Rennen vorbei!", 5.0)
+		End.TIME:
+			_show_message("Zeit um!", 5.0)
 	_play_finale(winners)
 
 
